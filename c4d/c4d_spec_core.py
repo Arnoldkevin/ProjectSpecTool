@@ -82,6 +82,86 @@ def save_global_config(cfg):
     with open(cfg_path, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
 
+def get_default_rules():
+    return {
+        "scanRoots": {
+            "CG": {"dir": "04_CG三维工程", "ext": ".c4d"},
+            "draftFolderName": "00_测试草稿",
+        },
+        "namingRules": [
+            {
+                "key": "CG_PROJ",
+                "dir": r"04_CG三维工程\01_三维源工程",
+                "template": "{P}_CG_{O}_{V}_{A}",
+                "draftDir": r"04_CG三维工程\01_三维源工程\00_测试草稿",
+                "draftTemplate": "{O}_{D}_{SEQ}",
+                "defaultContent": "主场景",
+                "defaultExt": ".c4d",
+            },
+            {
+                "key": "CG_RENDER_DIR",
+                "dir": r"04_CG三维工程\04_渲染序列_RENDER\{D}_{O}_{SEQ}",
+                "template": "{O}_{SEQ}_",
+                "defaultContent": "场景渲染",
+                "defaultExt": "",
+            },
+        ],
+    }
+
+
+def load_spec_rules():
+    default = get_default_rules()
+    root = get_tool_root()
+    loaded = None
+    if root:
+        for fn in ("rules.json", "rules.default.json"):
+            rp = os.path.join(root, fn)
+            if os.path.isfile(rp):
+                try:
+                    with open(rp, "r", encoding="utf-8-sig") as f:
+                        loaded = json.load(f)
+                    break
+                except Exception:
+                    loaded = None
+    if not isinstance(loaded, dict):
+        return default
+    if not isinstance(loaded.get("scanRoots"), dict):
+        loaded["scanRoots"] = default["scanRoots"]
+    if not isinstance(loaded["scanRoots"].get("CG"), dict):
+        loaded["scanRoots"]["CG"] = default["scanRoots"]["CG"]
+    if not loaded["scanRoots"].get("draftFolderName"):
+        loaded["scanRoots"]["draftFolderName"] = default["scanRoots"]["draftFolderName"]
+    if not isinstance(loaded.get("namingRules"), list):
+        loaded["namingRules"] = default["namingRules"]
+    return loaded
+
+
+def get_naming_rule(rules, key):
+    for r in rules.get("namingRules", []):
+        if isinstance(r, dict) and r.get("key") == key:
+            return r
+    for r in get_default_rules()["namingRules"]:
+        if r.get("key") == key:
+            return r
+    return None
+
+
+def expand_spec_template(tpl, vars_dict):
+    out = tpl or ""
+    o_val = str(vars_dict.get("O") or "")
+    out = out.replace("{_O}", f"_{o_val}" if o_val else "")
+    for k in ("P", "O", "V", "D", "A", "R", "SEQ"):
+        out = out.replace("{" + k + "}", str(vars_dict.get(k) or ""))
+    return out
+
+
+def get_version_prefix_from_template(tpl, vars_dict):
+    if not tpl or "{V}" not in tpl:
+        return ""
+    before = tpl.split("{V}", 1)[0]
+    return expand_spec_template(before, vars_dict)
+
+
 
 def sanitize_name(s):
     return re.sub(r'[\\/:*?"<>|]', "_", (s or "").strip())
@@ -195,7 +275,7 @@ def get_next_version_in_dir(target_dir, prefix_filter, mode):
     max_min = 0
     if os.path.isdir(target_dir):
         for fn in os.listdir(target_dir):
-            if not fn.lower().endswith(".c4d"):
+            if not fn.lower().endswith(cg_ext):
                 continue
             if prefix_filter and not fn.startswith(prefix_filter):
                 continue
@@ -595,11 +675,19 @@ def format_cg_display_name(file_name, proj_prefix="", show_full=False):
         stripped = re.sub(rf"^{re.escape(proj_prefix)}_CG_", "", base, flags=re.IGNORECASE)
         if stripped != base:
             return stripped
+        stripped2 = re.sub(rf"^{re.escape(proj_prefix)}_", "", base, flags=re.IGNORECASE)
+        if stripped2 != base:
+            return stripped2
     return re.sub(r"^[^_]+_CG_", "", base, flags=re.IGNORECASE)
 
 
 def scan_cg_files(proj_path):
-    cg_root = os.path.join(proj_path, "04_CG三维工程")
+    rules = load_spec_rules()
+    cg_cfg = rules.get("scanRoots", {}).get("CG", {})
+    cg_rel = (cg_cfg.get("dir") or "04_CG三维工程").replace("/", os.sep).replace("\\", os.sep).strip(os.sep)
+    cg_ext = (cg_cfg.get("ext") or ".c4d").lower()
+    draft_name = rules.get("scanRoots", {}).get("draftFolderName") or "00_测试草稿"
+    cg_root = os.path.join(proj_path, cg_rel)
     if not os.path.isdir(cg_root):
         return []
     notes = load_project_notes(proj_path)
@@ -619,7 +707,7 @@ def scan_cg_files(proj_path):
             meta = note_map.get(rel.lower())
             star = meta.get("star", "") if meta else ""
             note = meta.get("note", "") if meta else ""
-            is_draft = ("00_测试草稿" in rel)
+            is_draft = (draft_name in rel) if draft_name else False
             rank = 0 if star == "main" else (1 if star == "key" else (3 if (star == "test" or is_draft) else 2))
             try:
                 mtime = os.path.getmtime(full)
@@ -1257,12 +1345,25 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         proj = self._get_selected_project()
         if not proj:
             return None, None
-        content = sanitize_name(self.GetString(self.ID_REN_CONTENT)) or "场景渲染"
-        render_root = os.path.join(proj["path"], "04_CG三维工程", "04_渲染序列_RENDER")
+        rules = load_spec_rules()
+        rule = get_naming_rule(rules, "CG_RENDER_DIR")
+        default_c = (rule.get("defaultContent") if rule else None) or "场景渲染"
+        content = sanitize_name(self.GetString(self.ID_REN_CONTENT)) or default_c
         today = datetime.datetime.now().strftime("%Y%m%d")
-        seq = get_next_date_seq(render_root, today)
-        target_dir = os.path.join(render_root, f"{today}_{content}_{seq}")
-        prefix = os.path.join(target_dir, f"{content}_{seq}_")
+        vars_dict = {"P": proj.get("prefix", ""), "O": content, "V": "V01", "D": today, "A": sanitize_name(self.GetString(self.ID_AUTHOR)) or "未署名", "R": "1080p", "SEQ": "01"}
+        dir_tpl = (rule.get("dir") if rule else r"04_CG三维工程\04_渲染序列_RENDER\{D}_{O}_{SEQ}").replace("/", os.sep).replace("\\", os.sep).strip(os.sep)
+        file_tpl = (rule.get("template") if rule else "{O}_{SEQ}_")
+        if "{SEQ}" in dir_tpl:
+            segs = dir_tpl.split(os.sep)
+            before = [expand_spec_template(s, vars_dict) for s in segs[:next(i for i, s in enumerate(segs) if "{SEQ}" in s)]]
+            scan_parent = os.path.join(proj["path"], *before) if before else proj["path"]
+            vars_dict["SEQ"] = get_next_date_seq(scan_parent, today)
+            target_dir = os.path.join(proj["path"], expand_spec_template(dir_tpl, vars_dict))
+        else:
+            target_dir = os.path.join(proj["path"], expand_spec_template(dir_tpl, vars_dict))
+            if "{SEQ}" in file_tpl:
+                vars_dict["SEQ"] = get_next_date_seq(target_dir, today)
+        prefix = os.path.join(target_dir, expand_spec_template(file_tpl, vars_dict) + (rule.get("defaultExt") or ""))
         return target_dir, prefix
 
     def _update_render_preview(self):
@@ -1302,21 +1403,33 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             c4d.gui.MessageDialog("请先在顶部下拉框选择一个项目（或点【新建】创建项目）。")
             return
         doc = c4d.documents.GetActiveDocument()
+        rules = load_spec_rules()
+        cg_rule = get_naming_rule(rules, "CG_PROJ")
+        ext = (cg_rule.get("defaultExt") if cg_rule else None) or ".c4d"
+        default_c = (cg_rule.get("defaultContent") if cg_rule else None) or "主场景"
         prefix = sanitize_name(self.GetString(self.ID_PREFIX)) or "项目"
         author = sanitize_name(self.GetString(self.ID_AUTHOR)) or "未署名"
-        scene = sanitize_name(self.GetString(self.ID_SCENE)) or "主场景"
-        base_dir = os.path.join(proj["path"], "04_CG三维工程", "01_三维源工程")
+        scene = sanitize_name(self.GetString(self.ID_SCENE)) or default_c
+        today = datetime.datetime.now().strftime("%Y%m%d")
+        vars_dict = {"P": prefix, "O": scene, "V": "V01", "D": today, "A": author, "R": "1080p", "SEQ": "01"}
+        base_rel = (cg_rule.get("dir") if cg_rule else r"04_CG三维工程\01_三维源工程").replace("/", os.sep).replace("\\", os.sep).strip(os.sep)
+        base_dir = os.path.join(proj["path"], expand_spec_template(base_rel, vars_dict))
 
         if mode == "draft":
-            draft_dir = os.path.join(base_dir, "00_测试草稿")
-            today = datetime.datetime.now().strftime("%Y%m%d")
-            seq = get_next_date_seq(draft_dir, today)
-            target = os.path.join(draft_dir, f"{scene}_{today}_{seq}.c4d")
+            draft_rel = (cg_rule.get("draftDir") if cg_rule and cg_rule.get("draftDir") else os.path.join(base_rel, "00_测试草稿")).replace("/", os.sep).replace("\\", os.sep).strip(os.sep)
+            draft_dir = os.path.join(proj["path"], expand_spec_template(draft_rel, vars_dict))
+            vars_dict["SEQ"] = get_next_date_seq(draft_dir, today)
+            draft_tpl = (cg_rule.get("draftTemplate") if cg_rule and cg_rule.get("draftTemplate") else "{O}_{D}_{SEQ}")
+            target = os.path.join(draft_dir, expand_spec_template(draft_tpl, vars_dict) + ext)
         elif mode == "vf":
-            target = os.path.join(base_dir, f"{prefix}_CG_{scene}_VF_{author}.c4d")
+            vars_dict["V"] = "VF"
+            tpl = (cg_rule.get("template") if cg_rule else "{P}_CG_{O}_{V}_{A}")
+            target = os.path.join(base_dir, expand_spec_template(tpl, vars_dict) + ext)
         else:
-            ver = get_next_version_in_dir(base_dir, f"{prefix}_CG_{scene}_", mode)
-            target = os.path.join(base_dir, f"{prefix}_CG_{scene}_{ver}_{author}.c4d")
+            tpl = (cg_rule.get("template") if cg_rule else "{P}_CG_{O}_{V}_{A}")
+            ver_prefix = get_version_prefix_from_template(tpl, vars_dict) or f"{prefix}_CG_{scene}_"
+            vars_dict["V"] = get_next_version_in_dir(base_dir, ver_prefix, mode)
+            target = os.path.join(base_dir, expand_spec_template(tpl, vars_dict) + ext)
 
         if not self._confirm_target_project(proj, "保存工程", target):
             return

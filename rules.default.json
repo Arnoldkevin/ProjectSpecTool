@@ -1,0 +1,201 @@
+{
+  "version": 1,
+  "schemeName": "标准后期项目规范（默认）",
+  "project": {
+    "idPrefix": "P",
+    "idDigits": 3,
+    "folderTemplate": "{ID}_{DATE}_{CLIENT}_{PROJECT}",
+    "defaultProjectTypes": [
+      "企业宣传片",
+      "产品宣传片",
+      "片头",
+      "片尾",
+      "三维动画",
+      "发布会主视觉",
+      "短视频"
+    ],
+    "defaultResolutions": [
+      "1080p",
+      "4K",
+      "1080x1920",
+      "2K"
+    ]
+  },
+  "scanRoots": {
+    "PR": {
+      "dir": "02_PRO剪辑工程",
+      "ext": ".prproj"
+    },
+    "AE": {
+      "dir": "03_AE合成工程",
+      "ext": ".aep"
+    },
+    "CG": {
+      "dir": "04_CG三维工程",
+      "ext": ".c4d"
+    },
+    "draftFolderName": "00_测试草稿"
+  },
+  "folders": [
+    "01_RAW原始素材\\01_CAM拍摄原片",
+    "01_RAW原始素材\\02_CLIENT客户提供素材",
+    "01_RAW原始素材\\03_AUDIO音频素材",
+    "01_RAW原始素材\\04_IMG图片素材",
+    "02_PRO剪辑工程\\01_主工程文件",
+    "02_PRO剪辑工程\\02_工程缓存",
+    "02_PRO剪辑工程\\03_工程备份",
+    "03_AE合成工程\\01_主工程文件",
+    "03_AE合成工程\\01_主工程文件\\00_测试草稿",
+    "03_AE合成工程\\02_工程素材",
+    "03_AE合成工程\\03_AE模版",
+    "03_AE合成工程\\04_工程缓存",
+    "03_AE合成工程\\05_工程备份",
+    "03_AE合成工程\\06_AE渲染输出\\01_测试小样",
+    "03_AE合成工程\\06_AE渲染输出\\02_交付合成与剪辑",
+    "04_CG三维工程\\01_三维源工程",
+    "04_CG三维工程\\01_三维源工程\\00_测试草稿",
+    "04_CG三维工程\\02_模型资产_MODEL",
+    "04_CG三维工程\\03_材质贴图_TEXTURE",
+    "04_CG三维工程\\04_渲染序列_RENDER",
+    "04_CG三维工程\\05_三维参考图_REF",
+    "05_AI生成内容\\01_AI图片_IMG",
+    "05_AI生成内容\\02_AI视频_CLIP",
+    "05_AI生成内容\\03_AI提示词文档_PROMPT",
+    "05_AI生成内容\\04_AI草稿版本_DRAFT",
+    "06_EXPORT输出成片\\01_DRAFT草稿版",
+    "06_EXPORT输出成片\\02_REVIEW审片版",
+    "06_EXPORT输出成片\\03_FINAL最终交付版",
+    "06_EXPORT输出成片\\04_POSTER封面截图",
+    "07_ASSET包装资产\\01_LOGO图形",
+    "07_ASSET包装资产\\02_LUT调色文件",
+    "07_ASSET包装资产\\03_动态图形素材",
+    "08_DOC资料文档\\01_脚本分镜方案",
+    "08_DOC资料文档\\02_客户修改记录",
+    "08_DOC资料文档\\03_交付清单",
+    "08_DOC资料文档\\04_合同授权文件"
+  ],
+  "namingRules": [
+    {
+      "key": "AE_DRAFT",
+      "label": "AE 过程小样",
+      "dir": "03_AE合成工程\\06_AE渲染输出\\01_测试小样",
+      "template": "{P}_{O}_{D}_{SEQ}_{R}",
+      "defaultContent": "小样",
+      "defaultExt": ".mp4",
+      "showInDesktop": true
+    },
+    {
+      "key": "AE_HANDOFF",
+      "label": "AE 交付同事/剪辑",
+      "dir": "03_AE合成工程\\06_AE渲染输出\\02_交付合成与剪辑",
+      "template": "{P}_{O}_{D}_{SEQ}_{A}",
+      "defaultContent": "合成片段",
+      "defaultExt": ".mov",
+      "showInDesktop": true
+    },
+    {
+      "key": "EXPORT_DRAFT",
+      "label": "整片 · 草稿版",
+      "dir": "06_EXPORT输出成片\\01_DRAFT草稿版",
+      "template": "{P}{_O}_{D}_{SEQ}_{R}",
+      "defaultContent": "",
+      "defaultExt": ".mp4",
+      "showInDesktop": true
+    },
+    {
+      "key": "EXPORT_REVIEW",
+      "label": "整片 · 审片版",
+      "dir": "06_EXPORT输出成片\\02_REVIEW审片版",
+      "template": "{P}_{V}_{R}",
+      "conflictTemplate": "{P}_{V}_{D}_{SEQ}_{R}",
+      "defaultContent": "",
+      "defaultExt": ".mp4",
+      "showInDesktop": true
+    },
+    {
+      "key": "EXPORT_FINAL",
+      "label": "整片 · 最终交付",
+      "dir": "06_EXPORT输出成片\\03_FINAL最终交付版",
+      "template": "{P}_VF_{R}",
+      "defaultContent": "",
+      "defaultExt": ".mp4",
+      "showInDesktop": true
+    },
+    {
+      "key": "PR_PROJ",
+      "label": "PR 剪辑工程",
+      "dir": "02_PRO剪辑工程\\01_主工程文件",
+      "template": "{P}{_O}_{V}_{D}_{A}",
+      "defaultContent": "",
+      "defaultExt": ".prproj",
+      "showInDesktop": true
+    },
+    {
+      "key": "AE_PROJ",
+      "label": "AE 合成工程",
+      "dir": "03_AE合成工程\\01_主工程文件",
+      "template": "{P}_AE_{O}_{V}_{A}",
+      "draftDir": "03_AE合成工程\\01_主工程文件\\00_测试草稿",
+      "draftTemplate": "{O}_{D}_{SEQ}",
+      "defaultContent": "主合成",
+      "defaultExt": ".aep",
+      "showInDesktop": true
+    },
+    {
+      "key": "CG_PROJ",
+      "label": "C4D 三维工程",
+      "dir": "04_CG三维工程\\01_三维源工程",
+      "template": "{P}_CG_{O}_{V}_{A}",
+      "draftDir": "04_CG三维工程\\01_三维源工程\\00_测试草稿",
+      "draftTemplate": "{O}_{D}_{SEQ}",
+      "defaultContent": "主场景",
+      "defaultExt": ".c4d",
+      "showInDesktop": true
+    },
+    {
+      "key": "CG_RENDER_DIR",
+      "label": "C4D 渲染输出序列",
+      "dir": "04_CG三维工程\\04_渲染序列_RENDER\\{D}_{O}_{SEQ}",
+      "template": "{O}_{SEQ}_",
+      "defaultContent": "场景渲染",
+      "defaultExt": "",
+      "showInDesktop": false
+    },
+    {
+      "key": "AI_IMG",
+      "label": "AI 图片",
+      "dir": "05_AI生成内容\\01_AI图片_IMG",
+      "template": "{P}_AI_IMG_{O}_{V}",
+      "defaultContent": "参考图",
+      "defaultExt": ".png",
+      "showInDesktop": true
+    },
+    {
+      "key": "AI_CLIP",
+      "label": "AI 视频",
+      "dir": "05_AI生成内容\\02_AI视频_CLIP",
+      "template": "{P}_AI_CLIP_{O}_{V}",
+      "defaultContent": "S01",
+      "defaultExt": ".mp4",
+      "showInDesktop": true
+    },
+    {
+      "key": "AI_PROMPT",
+      "label": "AI 提示词",
+      "dir": "05_AI生成内容\\03_AI提示词文档_PROMPT",
+      "template": "{P}_AI_PROMPT_{O}",
+      "defaultContent": "S01",
+      "defaultExt": ".docx",
+      "showInDesktop": true
+    },
+    {
+      "key": "DOC_GENERAL",
+      "label": "文档（修改记录等）",
+      "dir": "08_DOC资料文档\\02_客户修改记录",
+      "template": "{P}_{O}_{D}",
+      "defaultContent": "修改记录",
+      "defaultExt": ".docx",
+      "showInDesktop": true
+    }
+  ]
+}

@@ -396,6 +396,166 @@ $globalCfg = Get-GlobalConfig
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
+
+            <!-- Tab 5: Rules Template Manager -->
+            <TabItem Header="  5. 规则模板管理  ">
+                <Grid Margin="14">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="当前规范方案：" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                            <TextBox Grid.Column="1" x:Name="TxtRuleSchemeName" Margin="6,0,12,0"/>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                <Button x:Name="BtnSaveRules" Content="保存规范到 rules.json" Style="{StaticResource GreenBtn}"/>
+                                <Button x:Name="BtnImportRules" Content="导入方案..." Style="{StaticResource SecondaryBtn}"/>
+                                <Button x:Name="BtnExportRules" Content="导出方案..." Style="{StaticResource SecondaryBtn}"/>
+                                <Button x:Name="BtnResetRules" Content="恢复默认" Style="{StaticResource SecondaryBtn}"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="340"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <GroupBox Grid.Column="0" Header="项目结构与目录树模板" Padding="8">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <Grid Grid.Row="0" Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="68"/>
+                                        <ColumnDefinition Width="60"/>
+                                        <ColumnDefinition Width="68"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="编号前缀：" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Column="1" x:Name="TxtRuleIdPrefix" Margin="0,0,8,0"/>
+                                    <TextBlock Grid.Column="2" Text="编号位数：" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Column="3" x:Name="TxtRuleIdDigits"/>
+                                </Grid>
+                                <StackPanel Grid.Row="1" Margin="0,0,0,6">
+                                    <TextBlock Text="项目根文件夹模板（{ID} {DATE} {CLIENT} {PROJECT}）：" FontSize="11" Foreground="#475569"/>
+                                    <TextBox x:Name="TxtRuleFolderTpl" Margin="0,3,0,0"/>
+                                </StackPanel>
+                                <Grid Grid.Row="2" Margin="0,0,0,6">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="62"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="62"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="AE扫描：" VerticalAlignment="Center" FontSize="11"/>
+                                    <TextBox Grid.Row="0" Grid.Column="1" x:Name="TxtRuleScanAE" Margin="0,2,6,2"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="2" Text="CG扫描：" VerticalAlignment="Center" FontSize="11"/>
+                                    <TextBox Grid.Row="0" Grid.Column="3" x:Name="TxtRuleScanCG" Margin="0,2,0,2"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="PR扫描：" VerticalAlignment="Center" FontSize="11"/>
+                                    <TextBox Grid.Row="1" Grid.Column="1" x:Name="TxtRuleScanPR" Margin="0,2,6,2"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="2" Text="草稿目录：" VerticalAlignment="Center" FontSize="11"/>
+                                    <TextBox Grid.Row="1" Grid.Column="3" x:Name="TxtRuleDraftFolder" Margin="0,2,0,2"/>
+                                </Grid>
+                                <TextBlock Grid.Row="3" Text="项目子目录树（每行一个相对路径）：" FontSize="11" Foreground="#475569" Margin="0,2,0,3"/>
+                                <TextBox Grid.Row="4" x:Name="TxtRuleFolders" AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" VerticalContentAlignment="Top" FontFamily="Consolas" FontSize="12"/>
+                            </Grid>
+                        </GroupBox>
+
+                        <GroupBox Grid.Column="2" Header="文件命名与输出规则模板（桌面 / AE / C4D 共用）" Padding="8">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="135"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <ListBox Grid.Row="0" x:Name="LstNamingRules" BorderBrush="#CBD5E1" BorderThickness="1" Margin="0,0,0,8"/>
+                                <Border Grid.Row="1" Background="#EFF6FF" CornerRadius="4" Padding="7,5" Margin="0,0,0,8">
+                                    <TextBlock Text="可用占位符：{P}项目前缀  {O}内容/模块名  {_O}有内容时加下划线  {V}版本  {D}日期  {A}署名  {R}分辨率  {SEQ}当日递增序号" FontSize="11" Foreground="#1E40AF" TextWrapping="Wrap"/>
+                                </Border>
+                                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="95"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="规则标识：" VerticalAlignment="Center" Margin="0,3"/>
+                                        <Grid Grid.Row="0" Grid.Column="1" Margin="0,3">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="120"/>
+                                                <ColumnDefinition Width="70"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Grid.Column="0" x:Name="TxtNRKey" IsReadOnly="True" Background="#F1F5F9"/>
+                                            <TextBlock Grid.Column="1" Text="显示名：" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                            <TextBox Grid.Column="2" x:Name="TxtNRLabel"/>
+                                        </Grid>
+
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="目标相对目录：" VerticalAlignment="Center" Margin="0,3"/>
+                                        <TextBox Grid.Row="1" Grid.Column="1" x:Name="TxtNRDir" Margin="0,3"/>
+
+                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="文件名模板：" VerticalAlignment="Center" Margin="0,3"/>
+                                        <TextBox Grid.Row="2" Grid.Column="1" x:Name="TxtNRTemplate" Margin="0,3"/>
+
+                                        <TextBlock Grid.Row="3" Grid.Column="0" Text="默认内容/扩展名：" VerticalAlignment="Center" Margin="0,3"/>
+                                        <Grid Grid.Row="3" Grid.Column="1" Margin="0,3">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="75"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Grid.Column="0" x:Name="TxtNRDefaultContent" Margin="0,0,6,0" ToolTip="内容名为空时使用的默认名称"/>
+                                            <TextBox Grid.Column="1" x:Name="TxtNRDefaultExt" Margin="0,0,8,0" ToolTip="默认扩展名（如 .aep / .mp4）"/>
+                                            <CheckBox Grid.Column="2" x:Name="ChkNRShowDesktop" Content="桌面端显示" VerticalAlignment="Center"/>
+                                        </Grid>
+
+                                        <TextBlock Grid.Row="4" Grid.Column="0" Text="草稿子目录：" VerticalAlignment="Center" Margin="0,3"/>
+                                        <TextBox Grid.Row="4" Grid.Column="1" x:Name="TxtNRDraftDir" Margin="0,3" ToolTip="仅 AE_PROJ / CG_PROJ 存测试草稿时使用"/>
+
+                                        <TextBlock Grid.Row="5" Grid.Column="0" Text="草稿文件名模板：" VerticalAlignment="Center" Margin="0,3"/>
+                                        <TextBox Grid.Row="5" Grid.Column="1" x:Name="TxtNRDraftTemplate" Margin="0,3"/>
+
+                                        <TextBlock Grid.Row="6" Grid.Column="0" Text="重名兜底模板：" VerticalAlignment="Center" Margin="0,3"/>
+                                        <TextBox Grid.Row="6" Grid.Column="1" x:Name="TxtNRConflictTemplate" Margin="0,3" ToolTip="仅 EXPORT_REVIEW 审片输出遇到重名文件时使用"/>
+
+                                        <TextBlock Grid.Row="7" Grid.Column="0" Text="示例预览：" VerticalAlignment="Center" Margin="0,5" Foreground="#64748B"/>
+                                        <TextBox Grid.Row="7" Grid.Column="1" x:Name="TxtNRPreview" IsReadOnly="True" Background="#EEF2FF" Foreground="#1E3A8A" FontWeight="Bold" Margin="0,5"/>
+                                    </Grid>
+                                </ScrollViewer>
+                            </Grid>
+                        </GroupBox>
+                    </Grid>
+                </Grid>
+            </TabItem>
         </TabControl>
 
         <!-- Bottom Status Message -->
@@ -418,27 +578,116 @@ $xaml.SelectNodes("//*[@*[local-name()='Name']]") | ForEach-Object {
     if ($name) { $ctrl[$name] = $window.FindName($name) }
 }
 
-$ruleItems = @(
-    @{ Key = "AE_DRAFT";      Label = "AE 过程小样 → 03_AE合成工程\06_AE渲染输出\01_测试小样" },
-    @{ Key = "AE_HANDOFF";    Label = "AE 交付同事/剪辑 → 03_AE合成工程\06_AE渲染输出\02_交付合成与剪辑" },
-    @{ Key = "EXPORT_DRAFT";  Label = "整片 · 草稿版 → 06_EXPORT输出成片\01_DRAFT草稿版" },
-    @{ Key = "EXPORT_REVIEW"; Label = "整片 · 审片版 → 06_EXPORT输出成片\02_REVIEW审片版" },
-    @{ Key = "EXPORT_FINAL";  Label = "整片 · 最终交付 → 06_EXPORT输出成片\03_FINAL最终交付版" },
-    @{ Key = "PR_PROJ";       Label = "PR 剪辑工程 → 02_PRO剪辑工程\01_主工程文件" },
-    @{ Key = "AE_PROJ";       Label = "AE 合成工程 → 03_AE合成工程\01_主工程文件" },
-    @{ Key = "CG_PROJ";       Label = "C4D 三维工程 → 04_CG三维工程\01_三维源工程" },
-    @{ Key = "AI_IMG";        Label = "AI 图片 → 05_AI生成内容\01_AI图片_IMG" },
-    @{ Key = "AI_CLIP";       Label = "AI 视频 → 05_AI生成内容\02_AI视频_CLIP" },
-    @{ Key = "AI_PROMPT";     Label = "AI 提示词 → 05_AI生成内容\03_AI提示词文档_PROMPT" },
-    @{ Key = "DOC_GENERAL";   Label = "文档（修改记录等） → 08_DOC资料文档\02_客户修改记录" }
-)
-foreach ($r in $ruleItems) {
-    $item = New-Object System.Windows.Controls.ComboBoxItem
-    $item.Content = $r.Label
-    $item.Tag = $r.Key
-    $ctrl["CmbRuleType"].Items.Add($item) | Out-Null
+$Script:EditingRules = Get-SpecRules
+$Script:IsLoadingRuleEditor = $false
+
+function Refresh-RulesBindings {
+    $rules = Get-SpecRules
+    $prevTypeKey = if ($ctrl["CmbRuleType"].SelectedItem) { $ctrl["CmbRuleType"].SelectedItem.Tag } else { "" }
+    $ctrl["CmbRuleType"].Items.Clear()
+    $selRuleIdx = 0
+    $idx = 0
+    foreach ($r in @($rules.namingRules)) {
+        if ($r.showInDesktop -eq $false) { continue }
+        $item = New-Object System.Windows.Controls.ComboBoxItem
+        $item.Content = "$($r.label) → $($r.dir)"
+        $item.Tag = $r.key
+        $ctrl["CmbRuleType"].Items.Add($item) | Out-Null
+        if ($prevTypeKey -and $r.key -eq $prevTypeKey) { $selRuleIdx = $idx }
+        $idx++
+    }
+    if ($ctrl["CmbRuleType"].Items.Count -gt 0) { $ctrl["CmbRuleType"].SelectedIndex = $selRuleIdx }
+
+    if ($rules.project.defaultProjectTypes) {
+        $prevPt = $ctrl["CmbProjectType"].Text
+        $ctrl["CmbProjectType"].Items.Clear()
+        foreach ($pt in @($rules.project.defaultProjectTypes)) {
+            $cb = New-Object System.Windows.Controls.ComboBoxItem
+            $cb.Content = [string]$pt
+            $ctrl["CmbProjectType"].Items.Add($cb) | Out-Null
+        }
+        if ($prevPt) { $ctrl["CmbProjectType"].Text = $prevPt }
+    }
+
+    if ($rules.project.defaultResolutions) {
+        $prevRes = $ctrl["CmbRes"].Text
+        $ctrl["CmbRes"].Items.Clear()
+        foreach ($rs in @($rules.project.defaultResolutions)) {
+            $cb = New-Object System.Windows.Controls.ComboBoxItem
+            $cb.Content = [string]$rs
+            $ctrl["CmbRes"].Items.Add($cb) | Out-Null
+        }
+        if ($prevRes) { $ctrl["CmbRes"].Text = $prevRes }
+    }
 }
-$ctrl["CmbRuleType"].SelectedIndex = 0
+
+function Update-NamingRulePreview {
+    $item = $ctrl["LstNamingRules"].SelectedItem
+    if (-not $item -or -not $item.Tag) { $ctrl["TxtNRPreview"].Text = ""; return }
+    $r = $item.Tag
+    $today = Get-Date -Format "yyyyMMdd"
+    $oVal = if ($r.defaultContent) { [string]$r.defaultContent } else { "模块" }
+    $vars = @{ P = "久设宣传片"; O = $oVal; V = "V01"; D = $today; A = "张三"; R = "1080p"; SEQ = "01" }
+    $d = Expand-SpecTemplate -Template ([string]$r.dir) -Vars $vars
+    $f = (Expand-SpecTemplate -Template ([string]$r.template) -Vars $vars) + ([string]$r.defaultExt)
+    $ctrl["TxtNRPreview"].Text = (Join-Path $d $f)
+}
+
+function Load-SelectedNamingRuleToFields {
+    $item = $ctrl["LstNamingRules"].SelectedItem
+    if (-not $item -or -not $item.Tag) { return }
+    $r = $item.Tag
+    $Script:IsLoadingRuleEditor = $true
+    try {
+        $ctrl["TxtNRKey"].Text = [string]$r.key
+        $ctrl["TxtNRLabel"].Text = [string]$r.label
+        $ctrl["TxtNRDir"].Text = [string]$r.dir
+        $ctrl["TxtNRTemplate"].Text = [string]$r.template
+        $ctrl["TxtNRDefaultContent"].Text = [string]$r.defaultContent
+        $ctrl["TxtNRDefaultExt"].Text = [string]$r.defaultExt
+        $ctrl["TxtNRDraftDir"].Text = if ($r.draftDir) { [string]$r.draftDir } else { "" }
+        $ctrl["TxtNRDraftTemplate"].Text = if ($r.draftTemplate) { [string]$r.draftTemplate } else { "" }
+        $ctrl["TxtNRConflictTemplate"].Text = if ($r.conflictTemplate) { [string]$r.conflictTemplate } else { "" }
+        $ctrl["ChkNRShowDesktop"].IsChecked = ($r.showInDesktop -ne $false)
+        Update-NamingRulePreview
+    } finally {
+        $Script:IsLoadingRuleEditor = $false
+    }
+}
+
+function Load-RuleManagerUI {
+    $Script:EditingRules = Get-SpecRules
+    $r = $Script:EditingRules
+    $Script:IsLoadingRuleEditor = $true
+    try {
+        $ctrl["TxtRuleSchemeName"].Text = [string]$r.schemeName
+        $ctrl["TxtRuleIdPrefix"].Text = [string]$r.project.idPrefix
+        $ctrl["TxtRuleIdDigits"].Text = [string]$r.project.idDigits
+        $ctrl["TxtRuleFolderTpl"].Text = [string]$r.project.folderTemplate
+        $ctrl["TxtRuleScanAE"].Text = [string]$r.scanRoots.AE.dir
+        $ctrl["TxtRuleScanCG"].Text = [string]$r.scanRoots.CG.dir
+        $ctrl["TxtRuleScanPR"].Text = [string]$r.scanRoots.PR.dir
+        $ctrl["TxtRuleDraftFolder"].Text = [string]$r.scanRoots.draftFolderName
+        $ctrl["TxtRuleFolders"].Text = (@($r.folders) -join "`r`n")
+
+        $ctrl["LstNamingRules"].Items.Clear()
+        foreach ($nr in @($r.namingRules)) {
+            $li = New-Object System.Windows.Controls.ListBoxItem
+            $li.Content = "[$($nr.key)] $($nr.label)  →  $($nr.template)$($nr.defaultExt)"
+            $li.Tag = $nr
+            $ctrl["LstNamingRules"].Items.Add($li) | Out-Null
+        }
+    } finally {
+        $Script:IsLoadingRuleEditor = $false
+    }
+    if ($ctrl["LstNamingRules"].Items.Count -gt 0) {
+        $ctrl["LstNamingRules"].SelectedIndex = 0
+        Load-SelectedNamingRuleToFields
+    }
+}
+
+Refresh-RulesBindings
+Load-RuleManagerUI
 $ctrl["CmbRes"].Text = if ($globalCfg.defaultResolution) { $globalCfg.defaultResolution } else { "1080p" }
 
 $Script:PrefixEditedManually = $false
@@ -557,10 +806,15 @@ function Update-CreatePreview {
         $ctrl["TxtFilePrefix"].Text = Get-DefaultFilePrefix -ClientName $cl -ProjectName $pn
     }
     $pre = $ctrl["TxtFilePrefix"].Text.Trim()
+    $rules = Get-SpecRules
+    $fTpl = if ($rules.project.folderTemplate) { [string]$rules.project.folderTemplate } else { "{ID}_{DATE}_{CLIENT}_{PROJECT}" }
     if ($cl -or $pn) {
-        $ctrl["TxtPreviewProjPath"].Text = (Join-Path $cfg.projectsRoot "${id}_${dt}_${cl}_${pn}") + "  （文件将如：${pre}_AE_片头_V01_署名.aep）"
+        $dirName = Expand-SpecTemplate -Template $fTpl -Vars @{ ID = $id; DATE = $dt; CLIENT = $cl; PROJECT = $pn }
+        $aeEx = Build-StandardTarget -ProjectPath "X:" -RuleKey "AE_PROJ" -FilePrefix $pre -ContentName "片头" -VersionTag "V01" -Author "署名" -Resolution "1080p" -OrigExt "" -Rules $rules
+        $ctrl["TxtPreviewProjPath"].Text = (Join-Path $cfg.projectsRoot $dirName) + "  （文件将如：$($aeEx.FileName)）"
     } else {
-        $ctrl["TxtPreviewProjPath"].Text = Join-Path $cfg.projectsRoot "${id}_${dt}_客户名称_项目类型"
+        $dirName = Expand-SpecTemplate -Template $fTpl -Vars @{ ID = $id; DATE = $dt; CLIENT = "客户名称"; PROJECT = "项目类型" }
+        $ctrl["TxtPreviewProjPath"].Text = Join-Path $cfg.projectsRoot $dirName
     }
 }
 
@@ -963,6 +1217,107 @@ $ctrl["BtnInstallPlugins"].Add_Click({
     if ($errCount -gt 0) { $summary += "`n有 $errCount 个插件安装失败。" }
     $ctrl["TxtStatus"].Text = "插件同步完成：成功 $okCount，需权限 $adminCount，失败 $errCount"
     [System.Windows.MessageBox]::Show($summary, "插件安装结果")
+})
+
+# Tab 5: Rule Manager events
+$ctrl["LstNamingRules"].Add_SelectionChanged({ Load-SelectedNamingRuleToFields })
+
+$syncRuleField = {
+    if ($Script:IsLoadingRuleEditor) { return }
+    $item = $ctrl["LstNamingRules"].SelectedItem
+    if (-not $item -or -not $item.Tag) { return }
+    $nr = $item.Tag
+    $nr.label = $ctrl["TxtNRLabel"].Text.Trim()
+    $nr.dir = $ctrl["TxtNRDir"].Text.Trim()
+    $nr.template = $ctrl["TxtNRTemplate"].Text.Trim()
+    $nr.defaultContent = $ctrl["TxtNRDefaultContent"].Text.Trim()
+    $nr.defaultExt = $ctrl["TxtNRDefaultExt"].Text.Trim()
+    $nr | Add-Member -NotePropertyName showInDesktop -NotePropertyValue ([bool]$ctrl["ChkNRShowDesktop"].IsChecked) -Force
+    $dd = $ctrl["TxtNRDraftDir"].Text.Trim()
+    $dt = $ctrl["TxtNRDraftTemplate"].Text.Trim()
+    $ct = $ctrl["TxtNRConflictTemplate"].Text.Trim()
+    if ($dd) { $nr | Add-Member -NotePropertyName draftDir -NotePropertyValue $dd -Force }
+    if ($dt) { $nr | Add-Member -NotePropertyName draftTemplate -NotePropertyValue $dt -Force }
+    if ($ct) { $nr | Add-Member -NotePropertyName conflictTemplate -NotePropertyValue $ct -Force }
+    $item.Content = "[$($nr.key)] $($nr.label)  →  $($nr.template)$($nr.defaultExt)"
+    Update-NamingRulePreview
+}
+
+foreach ($fn in @("TxtNRLabel", "TxtNRDir", "TxtNRTemplate", "TxtNRDefaultContent", "TxtNRDefaultExt", "TxtNRDraftDir", "TxtNRDraftTemplate", "TxtNRConflictTemplate")) {
+    $ctrl[$fn].Add_TextChanged($syncRuleField)
+}
+$ctrl["ChkNRShowDesktop"].Add_Click($syncRuleField)
+
+$ctrl["BtnSaveRules"].Add_Click({
+    try {
+        $r = $Script:EditingRules
+        $r.schemeName = $ctrl["TxtRuleSchemeName"].Text.Trim()
+        $r.project.idPrefix = if ($ctrl["TxtRuleIdPrefix"].Text.Trim()) { $ctrl["TxtRuleIdPrefix"].Text.Trim() } else { "P" }
+        $digits = 3
+        if ([int]::TryParse($ctrl["TxtRuleIdDigits"].Text.Trim(), [ref]$digits) -and $digits -ge 1 -and $digits -le 6) {
+            $r.project.idDigits = $digits
+        }
+        $r.project.folderTemplate = if ($ctrl["TxtRuleFolderTpl"].Text.Trim()) { $ctrl["TxtRuleFolderTpl"].Text.Trim() } else { "{ID}_{DATE}_{CLIENT}_{PROJECT}" }
+        $r.scanRoots.AE.dir = $ctrl["TxtRuleScanAE"].Text.Trim()
+        $r.scanRoots.CG.dir = $ctrl["TxtRuleScanCG"].Text.Trim()
+        $r.scanRoots.PR.dir = $ctrl["TxtRuleScanPR"].Text.Trim()
+        $r.scanRoots.draftFolderName = $ctrl["TxtRuleDraftFolder"].Text.Trim()
+        $foldersArr = @($ctrl["TxtRuleFolders"].Text -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+        if ($foldersArr.Count -eq 0) { throw "项目子目录树不能为空。" }
+        $r.folders = $foldersArr
+        Save-SpecRules -RulesObj $r -ToolRoot $Script:ToolRoot
+        Refresh-RulesBindings
+        Refresh-AllUI
+        $ctrl["TxtStatus"].Text = "已保存规范方案到 rules.json，AE / C4D 与桌面端已同步生效。"
+        [System.Windows.MessageBox]::Show("规范模板已保存到 rules.json！`n桌面端、AE 与 C4D 插件已立即生效。", "保存成功", "OK", "Information")
+    } catch {
+        [System.Windows.MessageBox]::Show($_.Exception.Message, "保存失败", "OK", "Warning")
+    }
+})
+
+$ctrl["BtnImportRules"].Add_Click({
+    $ofd = New-Object System.Windows.Forms.OpenFileDialog
+    $ofd.Filter = "JSON 规范文件 (*.json)|*.json"
+    $ofd.Title = "导入团队规范模板 (rules.json)"
+    if ($ofd.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+        try {
+            $imp = Read-Utf8Json -Path $ofd.FileName
+            if (-not $imp -or (-not $imp.folders -and -not $imp.namingRules)) {
+                throw "所选文件不是有效的 ProjectSpecTool 规范模板。"
+            }
+            Save-SpecRules -RulesObj $imp -ToolRoot $Script:ToolRoot
+            Load-RuleManagerUI
+            Refresh-RulesBindings
+            Refresh-AllUI
+            $ctrl["TxtStatus"].Text = "已导入规范方案：$($ofd.FileName)"
+            [System.Windows.MessageBox]::Show("导入成功！规范已生效。", "导入完成", "OK", "Information")
+        } catch {
+            [System.Windows.MessageBox]::Show($_.Exception.Message, "导入失败", "OK", "Warning")
+        }
+    }
+})
+
+$ctrl["BtnExportRules"].Add_Click({
+    $sfd = New-Object System.Windows.Forms.SaveFileDialog
+    $sfd.Filter = "JSON 规范文件 (*.json)|*.json"
+    $sfd.FileName = "rules.json"
+    $sfd.Title = "导出当前规范模板以分享给团队"
+    if ($sfd.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+        $json = (Merge-SpecRulesWithDefaults -Loaded $Script:EditingRules) | ConvertTo-Json -Depth 8
+        Write-Utf8NoBom -Path $sfd.FileName -Text $json
+        $ctrl["TxtStatus"].Text = "已导出规范方案到：$($sfd.FileName)"
+    }
+})
+
+$ctrl["BtnResetRules"].Add_Click({
+    $ans = [System.Windows.MessageBox]::Show("确定要将目录树与命名规则恢复为出厂默认规范吗？", "恢复默认规范", "YesNo", "Question")
+    if ($ans -eq "Yes") {
+        Reset-SpecRules -ToolRoot $Script:ToolRoot | Out-Null
+        Load-RuleManagerUI
+        Refresh-RulesBindings
+        Refresh-AllUI
+        $ctrl["TxtStatus"].Text = "已恢复默认规范模板。"
+    }
 })
 
 Refresh-AllUI

@@ -342,6 +342,7 @@ function Invoke-OneClickDeploy {
     )
     Save-ToolRootMarker -ToolRoot $ToolRoot
     $cfgState = Initialize-ToolConfig -ToolRoot $ToolRoot
+    Initialize-ToolRules -ToolRoot $ToolRoot | Out-Null
     $pluginReport = Install-ProjectSpecPlugins -ToolRoot $ToolRoot -AeTargets $AeTargets -C4dTargets $C4dTargets
     $shortcutPath = ""
     if (-not $SkipShortcut) {
@@ -394,6 +395,193 @@ function Save-GlobalConfig {
     $json = $Config | ConvertTo-Json -Depth 5
     Write-Utf8NoBom -Path $Script:GlobalConfigPath -Text $json
 }
+function Get-DefaultSpecRules {
+    return [PSCustomObject]@{
+        version = 1
+        schemeName = "标准后期项目规范（默认）"
+        project = [PSCustomObject]@{
+            idPrefix = "P"
+            idDigits = 3
+            folderTemplate = "{ID}_{DATE}_{CLIENT}_{PROJECT}"
+            defaultProjectTypes = @("企业宣传片", "产品宣传片", "片头", "片尾", "三维动画", "发布会主视觉", "短视频")
+            defaultResolutions = @("1080p", "4K", "1080x1920", "2K")
+        }
+        scanRoots = [PSCustomObject]@{
+            PR = [PSCustomObject]@{ dir = "02_PRO剪辑工程"; ext = ".prproj" }
+            AE = [PSCustomObject]@{ dir = "03_AE合成工程"; ext = ".aep" }
+            CG = [PSCustomObject]@{ dir = "04_CG三维工程"; ext = ".c4d" }
+            draftFolderName = "00_测试草稿"
+        }
+        folders = @(
+            "01_RAW原始素材\01_CAM拍摄原片",
+            "01_RAW原始素材\02_CLIENT客户提供素材",
+            "01_RAW原始素材\03_AUDIO音频素材",
+            "01_RAW原始素材\04_IMG图片素材",
+            "02_PRO剪辑工程\01_主工程文件",
+            "02_PRO剪辑工程\02_工程缓存",
+            "02_PRO剪辑工程\03_工程备份",
+            "03_AE合成工程\01_主工程文件",
+            "03_AE合成工程\01_主工程文件\00_测试草稿",
+            "03_AE合成工程\02_工程素材",
+            "03_AE合成工程\03_AE模版",
+            "03_AE合成工程\04_工程缓存",
+            "03_AE合成工程\05_工程备份",
+            "03_AE合成工程\06_AE渲染输出\01_测试小样",
+            "03_AE合成工程\06_AE渲染输出\02_交付合成与剪辑",
+            "04_CG三维工程\01_三维源工程",
+            "04_CG三维工程\01_三维源工程\00_测试草稿",
+            "04_CG三维工程\02_模型资产_MODEL",
+            "04_CG三维工程\03_材质贴图_TEXTURE",
+            "04_CG三维工程\04_渲染序列_RENDER",
+            "04_CG三维工程\05_三维参考图_REF",
+            "05_AI生成内容\01_AI图片_IMG",
+            "05_AI生成内容\02_AI视频_CLIP",
+            "05_AI生成内容\03_AI提示词文档_PROMPT",
+            "05_AI生成内容\04_AI草稿版本_DRAFT",
+            "06_EXPORT输出成片\01_DRAFT草稿版",
+            "06_EXPORT输出成片\02_REVIEW审片版",
+            "06_EXPORT输出成片\03_FINAL最终交付版",
+            "06_EXPORT输出成片\04_POSTER封面截图",
+            "07_ASSET包装资产\01_LOGO图形",
+            "07_ASSET包装资产\02_LUT调色文件",
+            "07_ASSET包装资产\03_动态图形素材",
+            "08_DOC资料文档\01_脚本分镜方案",
+            "08_DOC资料文档\02_客户修改记录",
+            "08_DOC资料文档\03_交付清单",
+            "08_DOC资料文档\04_合同授权文件"
+        )
+        namingRules = @(
+            [PSCustomObject]@{ key = "AE_DRAFT"; label = "AE 过程小样"; dir = "03_AE合成工程\06_AE渲染输出\01_测试小样"; template = "{P}_{O}_{D}_{SEQ}_{R}"; defaultContent = "小样"; defaultExt = ".mp4"; showInDesktop = $true },
+            [PSCustomObject]@{ key = "AE_HANDOFF"; label = "AE 交付同事/剪辑"; dir = "03_AE合成工程\06_AE渲染输出\02_交付合成与剪辑"; template = "{P}_{O}_{D}_{SEQ}_{A}"; defaultContent = "合成片段"; defaultExt = ".mov"; showInDesktop = $true },
+            [PSCustomObject]@{ key = "EXPORT_DRAFT"; label = "整片 · 草稿版"; dir = "06_EXPORT输出成片\01_DRAFT草稿版"; template = "{P}{_O}_{D}_{SEQ}_{R}"; defaultContent = ""; defaultExt = ".mp4"; showInDesktop = $true },
+            [PSCustomObject]@{ key = "EXPORT_REVIEW"; label = "整片 · 审片版"; dir = "06_EXPORT输出成片\02_REVIEW审片版"; template = "{P}_{V}_{R}"; conflictTemplate = "{P}_{V}_{D}_{SEQ}_{R}"; defaultContent = ""; defaultExt = ".mp4"; showInDesktop = $true },
+            [PSCustomObject]@{ key = "EXPORT_FINAL"; label = "整片 · 最终交付"; dir = "06_EXPORT输出成片\03_FINAL最终交付版"; template = "{P}_VF_{R}"; defaultContent = ""; defaultExt = ".mp4"; showInDesktop = $true },
+            [PSCustomObject]@{ key = "PR_PROJ"; label = "PR 剪辑工程"; dir = "02_PRO剪辑工程\01_主工程文件"; template = "{P}{_O}_{V}_{D}_{A}"; defaultContent = ""; defaultExt = ".prproj"; showInDesktop = $true },
+            [PSCustomObject]@{ key = "AE_PROJ"; label = "AE 合成工程"; dir = "03_AE合成工程\01_主工程文件"; template = "{P}_AE_{O}_{V}_{A}"; draftDir = "03_AE合成工程\01_主工程文件\00_测试草稿"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "主合成"; defaultExt = ".aep"; showInDesktop = $true },
+            [PSCustomObject]@{ key = "CG_PROJ"; label = "C4D 三维工程"; dir = "04_CG三维工程\01_三维源工程"; template = "{P}_CG_{O}_{V}_{A}"; draftDir = "04_CG三维工程\01_三维源工程\00_测试草稿"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "主场景"; defaultExt = ".c4d"; showInDesktop = $true },
+            [PSCustomObject]@{ key = "CG_RENDER_DIR"; label = "C4D 渲染输出序列"; dir = "04_CG三维工程\04_渲染序列_RENDER\{D}_{O}_{SEQ}"; template = "{O}_{SEQ}_"; defaultContent = "场景渲染"; defaultExt = ""; showInDesktop = $false },
+            [PSCustomObject]@{ key = "AI_IMG"; label = "AI 图片"; dir = "05_AI生成内容\01_AI图片_IMG"; template = "{P}_AI_IMG_{O}_{V}"; defaultContent = "参考图"; defaultExt = ".png"; showInDesktop = $true },
+            [PSCustomObject]@{ key = "AI_CLIP"; label = "AI 视频"; dir = "05_AI生成内容\02_AI视频_CLIP"; template = "{P}_AI_CLIP_{O}_{V}"; defaultContent = "S01"; defaultExt = ".mp4"; showInDesktop = $true },
+            [PSCustomObject]@{ key = "AI_PROMPT"; label = "AI 提示词"; dir = "05_AI生成内容\03_AI提示词文档_PROMPT"; template = "{P}_AI_PROMPT_{O}"; defaultContent = "S01"; defaultExt = ".docx"; showInDesktop = $true },
+            [PSCustomObject]@{ key = "DOC_GENERAL"; label = "文档（修改记录等）"; dir = "08_DOC资料文档\02_客户修改记录"; template = "{P}_{O}_{D}"; defaultContent = "修改记录"; defaultExt = ".docx"; showInDesktop = $true }
+        )
+    }
+}
+
+function Get-SpecRulesPath {
+    param([string]$ToolRoot = $Script:ToolRoot)
+    return (Join-Path $ToolRoot "rules.json")
+}
+
+function Get-DefaultSpecRulesPath {
+    param([string]$ToolRoot = $Script:ToolRoot)
+    return (Join-Path $ToolRoot "rules.default.json")
+}
+
+function Merge-SpecRulesWithDefaults {
+    param($Loaded)
+    $def = Get-DefaultSpecRules
+    if (-not $Loaded) { return $def }
+    if (-not $Loaded.schemeName) { $Loaded | Add-Member -NotePropertyName schemeName -NotePropertyValue $def.schemeName -Force }
+    if (-not $Loaded.project) { $Loaded | Add-Member -NotePropertyName project -NotePropertyValue $def.project -Force }
+    else {
+        foreach ($prop in @("idPrefix", "idDigits", "folderTemplate", "defaultProjectTypes", "defaultResolutions")) {
+            if ($null -eq $Loaded.project.$prop -or ($Loaded.project.$prop -is [string] -and -not $Loaded.project.$prop)) {
+                $Loaded.project | Add-Member -NotePropertyName $prop -NotePropertyValue $def.project.$prop -Force
+            }
+        }
+    }
+    if (-not $Loaded.scanRoots) { $Loaded | Add-Member -NotePropertyName scanRoots -NotePropertyValue $def.scanRoots -Force }
+    else {
+        foreach ($prop in @("PR", "AE", "CG", "draftFolderName")) {
+            if ($null -eq $Loaded.scanRoots.$prop) {
+                $Loaded.scanRoots | Add-Member -NotePropertyName $prop -NotePropertyValue $def.scanRoots.$prop -Force
+            }
+        }
+    }
+    if (-not $Loaded.folders -or @($Loaded.folders).Count -eq 0) {
+        $Loaded | Add-Member -NotePropertyName folders -NotePropertyValue $def.folders -Force
+    }
+    if (-not $Loaded.namingRules -or @($Loaded.namingRules).Count -eq 0) {
+        $Loaded | Add-Member -NotePropertyName namingRules -NotePropertyValue $def.namingRules -Force
+    }
+    return $Loaded
+}
+
+function Get-SpecRules {
+    param([string]$ToolRoot = $Script:ToolRoot)
+    $rulesPath = Get-SpecRulesPath -ToolRoot $ToolRoot
+    $loaded = Read-Utf8Json -Path $rulesPath
+    if (-not $loaded) {
+        $loaded = Read-Utf8Json -Path (Get-DefaultSpecRulesPath -ToolRoot $ToolRoot)
+    }
+    return (Merge-SpecRulesWithDefaults -Loaded $loaded)
+}
+
+function Save-SpecRules {
+    param($RulesObj, [string]$ToolRoot = $Script:ToolRoot)
+    $merged = Merge-SpecRulesWithDefaults -Loaded $RulesObj
+    $json = $merged | ConvertTo-Json -Depth 8
+    Write-Utf8NoBom -Path (Get-SpecRulesPath -ToolRoot $ToolRoot) -Text $json
+}
+
+function Initialize-ToolRules {
+    param([string]$ToolRoot = $Script:ToolRoot)
+    $rulesPath = Get-SpecRulesPath -ToolRoot $ToolRoot
+    if (Test-Path -LiteralPath $rulesPath) { return "exists" }
+    $defPath = Get-DefaultSpecRulesPath -ToolRoot $ToolRoot
+    if (Test-Path -LiteralPath $defPath) {
+        $raw = [System.IO.File]::ReadAllText($defPath, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
+        Write-Utf8NoBom -Path $rulesPath -Text $raw
+    } else {
+        Save-SpecRules -RulesObj (Get-DefaultSpecRules) -ToolRoot $ToolRoot
+    }
+    return "created"
+}
+
+function Reset-SpecRules {
+    param([string]$ToolRoot = $Script:ToolRoot)
+    $defPath = Get-DefaultSpecRulesPath -ToolRoot $ToolRoot
+    $rulesPath = Get-SpecRulesPath -ToolRoot $ToolRoot
+    if (Test-Path -LiteralPath $defPath) {
+        $raw = [System.IO.File]::ReadAllText($defPath, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
+        Write-Utf8NoBom -Path $rulesPath -Text $raw
+        return (Get-SpecRules -ToolRoot $ToolRoot)
+    }
+    $def = Get-DefaultSpecRules
+    Save-SpecRules -RulesObj $def -ToolRoot $ToolRoot
+    return $def
+}
+
+function Get-NamingRule {
+    param($Rules, [string]$RuleKey)
+    if (-not $Rules) { $Rules = Get-SpecRules }
+    foreach ($r in @($Rules.namingRules)) {
+        if ($r.key -eq $RuleKey) { return $r }
+    }
+    foreach ($r in @((Get-DefaultSpecRules).namingRules)) {
+        if ($r.key -eq $RuleKey) { return $r }
+    }
+    return $null
+}
+
+function Expand-SpecTemplate {
+    param(
+        [string]$Template,
+        [hashtable]$Vars
+    )
+    if (-not $Template) { return "" }
+    $out = $Template
+    $oVal = if ($Vars.ContainsKey("O") -and $Vars["O"]) { [string]$Vars["O"] } else { "" }
+    $optO = if ($oVal) { "_$oVal" } else { "" }
+    $out = $out.Replace("{_O}", $optO)
+    foreach ($k in $Vars.Keys) {
+        if ($k -eq "_O") { continue }
+        $v = if ($null -ne $Vars[$k]) { [string]$Vars[$k] } else { "" }
+        $out = $out.Replace("{$k}", $v)
+    }
+    return $out
+}
 
 function Get-DefaultFilePrefix {
     param([string]$ClientName, [string]$ProjectName)
@@ -410,59 +598,27 @@ function Get-DefaultFilePrefix {
 
 function Get-NextProjectNumber {
     param([string]$ProjectsRoot)
+    $rules = Get-SpecRules
+    $idPrefix = if ($rules.project.idPrefix) { [string]$rules.project.idPrefix } else { "P" }
+    $idDigits = if ($rules.project.idDigits -and [int]$rules.project.idDigits -gt 0) { [int]$rules.project.idDigits } else { 3 }
+    $escPrefix = [regex]::Escape($idPrefix)
     $maxNum = 0
     if (Test-Path -LiteralPath $ProjectsRoot) {
         $dirs = Get-ChildItem -LiteralPath $ProjectsRoot -Directory -Depth 1 -ErrorAction SilentlyContinue
         foreach ($d in $dirs) {
-            if ($d.Name -match '^P(\d+)[_-]') {
+            if ($d.Name -match "^${escPrefix}(\d+)[_-]") {
                 $num = [int]$Matches[1]
                 if ($num -gt $maxNum) { $maxNum = $num }
             }
         }
     }
     $next = $maxNum + 1
-    return ("P{0:D3}" -f $next)
+    return ($idPrefix + $next.ToString("D$idDigits"))
 }
 
 function Get-ProjectFoldersSpec {
-    return @(
-        "01_RAW原始素材\01_CAM拍摄原片",
-        "01_RAW原始素材\02_CLIENT客户提供素材",
-        "01_RAW原始素材\03_AUDIO音频素材",
-        "01_RAW原始素材\04_IMG图片素材",
-        "02_PRO剪辑工程\01_主工程文件",
-        "02_PRO剪辑工程\02_工程缓存",
-        "02_PRO剪辑工程\03_工程备份",
-        "03_AE合成工程\01_主工程文件",
-        "03_AE合成工程\01_主工程文件\00_测试草稿",
-        "03_AE合成工程\02_工程素材",
-        "03_AE合成工程\03_AE模版",
-        "03_AE合成工程\04_工程缓存",
-        "03_AE合成工程\05_工程备份",
-        "03_AE合成工程\06_AE渲染输出\01_测试小样",
-        "03_AE合成工程\06_AE渲染输出\02_交付合成与剪辑",
-        "04_CG三维工程\01_三维源工程",
-        "04_CG三维工程\01_三维源工程\00_测试草稿",
-        "04_CG三维工程\02_模型资产_MODEL",
-        "04_CG三维工程\03_材质贴图_TEXTURE",
-        "04_CG三维工程\04_渲染序列_RENDER",
-        "04_CG三维工程\05_三维参考图_REF",
-        "05_AI生成内容\01_AI图片_IMG",
-        "05_AI生成内容\02_AI视频_CLIP",
-        "05_AI生成内容\03_AI提示词文档_PROMPT",
-        "05_AI生成内容\04_AI草稿版本_DRAFT",
-        "06_EXPORT输出成片\01_DRAFT草稿版",
-        "06_EXPORT输出成片\02_REVIEW审片版",
-        "06_EXPORT输出成片\03_FINAL最终交付版",
-        "06_EXPORT输出成片\04_POSTER封面截图",
-        "07_ASSET包装资产\01_LOGO图形",
-        "07_ASSET包装资产\02_LUT调色文件",
-        "07_ASSET包装资产\03_动态图形素材",
-        "08_DOC资料文档\01_脚本分镜方案",
-        "08_DOC资料文档\02_客户修改记录",
-        "08_DOC资料文档\03_交付清单",
-        "08_DOC资料文档\04_合同授权文件"
-    )
+    $rules = Get-SpecRules
+    return @($rules.folders | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -ne "" })
 }
 
 function New-ReadmeContent {
@@ -473,11 +629,24 @@ function New-ReadmeContent {
         [string]$Author,
         [string]$FilePrefix
     )
+    $rules = Get-SpecRules
     $examplePrefix = if ($FilePrefix) { $FilePrefix } else { "久设宣传片" }
     $authorName = if ($Author) { $Author } else { "制作人" }
+    $todayStr = Get-Date -Format "yyyyMMdd"
+    $ruleLines = New-Object System.Text.StringBuilder
+    foreach ($nr in @($rules.namingRules)) {
+        $exO = if ($nr.defaultContent) { $nr.defaultContent } else { "模块" }
+        $exName = Expand-SpecTemplate -Template $nr.template -Vars @{ P = $examplePrefix; O = $exO; V = "V01"; D = $todayStr; A = $authorName; R = "1080p"; SEQ = "01" }
+        [void]$ruleLines.AppendLine("$($nr.label)：$($nr.template)$($nr.defaultExt)  （存于 $($nr.dir)）")
+        [void]$ruleLines.AppendLine("  例：${exName}$($nr.defaultExt)")
+    }
+    $aeRule = Get-NamingRule -Rules $rules -RuleKey "AE_PROJ"
+    $aeDir = if ($aeRule) { $aeRule.dir } else { "03_AE合成工程\01_主工程文件" }
+    $draftDirName = if ($rules.scanRoots.draftFolderName) { $rules.scanRoots.draftFolderName } else { "00_测试草稿" }
     return @"
 视频后期项目归档说明（README）
 ================================
+规范方案：$($rules.schemeName)
 项目编号：$ProjectId
 客户：$ClientName
 项目名称：$ProjectName
@@ -492,15 +661,8 @@ function New-ReadmeContent {
 渲染信息：渲染器 / 分辨率 / 帧率：____
 
 【AE合成说明】
-AE工程位置：03_AE合成工程\01_主工程文件
-AE模版：03_AE合成工程\03_AE模版
-AE过程输出：03_AE合成工程\06_AE渲染输出
+AE工程位置：$aeDir
 使用到的包装/动效：____（片头片尾 / 字幕 / 转场 / 特效合成）
-
-【AI生成说明】
-AI工具：____
-用到的镜头：____
-提示词存放位置：05_AI生成内容\03_AI提示词文档_PROMPT
 
 【归档自检清单】（交付归档前逐项打勾）
 □ 源素材齐全
@@ -513,23 +675,11 @@ AI工具：____
 
 【归档红线】
 必须保留：原始拍摄素材、CG源工程、模型贴图、AI素材+提示词、最终剪辑工程、交付成片、修改记录
-可删除：00_测试草稿、渲染缓存、无用临时小样、重复废弃版本
+可删除：$draftDirName、渲染缓存、无用临时小样、重复废弃版本
 
-【命名规范速查】
-项目根文件夹：P编号_启动日期_客户简称_项目名
-  例：P042_20261008_久设装饰_企业宣传片
-剪辑/AE工程：项目名_V版本号_日期_制作人
-  例：${examplePrefix}_V01_20261008_${authorName}.prproj
-AE合成工程：项目名_AE_合成名_V版本_制作人
-  例：${examplePrefix}_AE_片头_V02_${authorName}.aep
-AE模版：模版名_V版本.aep（存于 03_AE合成工程\03_AE模版）
-三维CG工程：项目名_CG_场景名_V版本_制作人
-  例：${examplePrefix}_CG_生产线场景_V02_${authorName}.c4d
-AI图片：项目名_AI_IMG_用途_V版本.png
-AI视频：项目名_AI_CLIP_镜头号_V版本.mp4
-AI提示词：项目名_AI_PROMPT_镜头号.docx
-成片：项目名_版本_分辨率.mp4
-文档：项目名_文档类型_日期.docx
+【当前命名规范速查】
+项目根文件夹：$($rules.project.folderTemplate)
+$($ruleLines.ToString().TrimEnd())
 "@
 }
 
@@ -550,7 +700,9 @@ function New-StandardProject {
     if (-not $StartDate) { $StartDate = (Get-Date -Format "yyyyMMdd") }
     if (-not $FilePrefix) { $FilePrefix = Get-DefaultFilePrefix -ClientName $ClientName -ProjectName $ProjectName }
 
-    $folderName = "${ProjectId}_${StartDate}_${ClientName}_${ProjectName}"
+    $rules = Get-SpecRules
+    $folderTpl = if ($rules.project.folderTemplate) { [string]$rules.project.folderTemplate } else { "{ID}_{DATE}_{CLIENT}_{PROJECT}" }
+    $folderName = Expand-SpecTemplate -Template $folderTpl -Vars @{ ID = $ProjectId; DATE = $StartDate; CLIENT = $ClientName; PROJECT = $ProjectName }
     $projectPath = Join-Path $ProjectsRoot $folderName
 
     if (-not (Test-Path -LiteralPath $ProjectsRoot)) {
@@ -726,100 +878,47 @@ function Build-StandardTarget {
         [string]$VersionTag,
         [string]$Author,
         [string]$Resolution,
-        [string]$OrigExt
+        [string]$OrigExt,
+        $Rules = $null
     )
+    if (-not $Rules) { $Rules = Get-SpecRules }
+    $rule = Get-NamingRule -Rules $Rules -RuleKey $RuleKey
+    if (-not $rule) { throw "未知规则类型: $RuleKey" }
+
     $dateStr = Get-Date -Format "yyyyMMdd"
     $safePrefix = if ($FilePrefix) { $FilePrefix.Trim() } else { "项目" }
     $safeName = ($ContentName -replace '[\\/:*?"<>|]', '_').Trim()
+    if (-not $safeName -and $rule.defaultContent) { $safeName = [string]$rule.defaultContent }
     $safeAuthor = if ($Author) { ($Author -replace '[\\/:*?"<>|]', '_').Trim() } else { "未署名" }
     $safeRes = if ($Resolution) { $Resolution.Trim() } else { "1080p" }
     $ver = if ($VersionTag) { $VersionTag.Trim() } else { "V01" }
+    $ext = if ($OrigExt) { $OrigExt } elseif ($rule.defaultExt) { [string]$rule.defaultExt } else { "" }
 
-    switch ($RuleKey) {
-        "PR_PROJ" {
-            $dir = Join-Path $ProjectPath "02_PRO剪辑工程\01_主工程文件"
-            $ext = if ($OrigExt) { $OrigExt } else { ".prproj" }
-            $namePart = if ($safeName) { "_$safeName" } else { "" }
-            $file = "${safePrefix}${namePart}_${ver}_${dateStr}_${safeAuthor}${ext}"
+    $vars = @{ P = $safePrefix; O = $safeName; V = $ver; D = $dateStr; A = $safeAuthor; R = $safeRes; SEQ = "01" }
+    $dirTpl = ([string]$rule.dir).Replace('/', '\').TrimStart('\')
+    $fileTpl = [string]$rule.template
+
+    if ($dirTpl -match '\{SEQ\}') {
+        $segs = $dirTpl -split '\\'
+        $beforeSeq = @()
+        foreach ($s in $segs) {
+            if ($s -match '\{SEQ\}') { break }
+            $beforeSeq += (Expand-SpecTemplate -Template $s -Vars $vars)
         }
-        "AE_PROJ" {
-            $dir = Join-Path $ProjectPath "03_AE合成工程\01_主工程文件"
-            $ext = if ($OrigExt) { $OrigExt } else { ".aep" }
-            $mod = if ($safeName) { $safeName } else { "主合成" }
-            $file = "${safePrefix}_AE_${mod}_${ver}_${safeAuthor}${ext}"
-        }
-        "AE_DRAFT" {
-            $dir = Join-Path $ProjectPath "03_AE合成工程\06_AE渲染输出\01_测试小样"
-            $ext = if ($OrigExt) { $OrigExt } else { ".mp4" }
-            $mod = if ($safeName) { $safeName } else { "小样" }
-            $seq = Get-NextDateSeq -TargetDir $dir -DateStr $dateStr
-            $file = "${safePrefix}_${mod}_${dateStr}_${seq}_${safeRes}${ext}"
-        }
-        "AE_HANDOFF" {
-            $dir = Join-Path $ProjectPath "03_AE合成工程\06_AE渲染输出\02_交付合成与剪辑"
-            $ext = if ($OrigExt) { $OrigExt } else { ".mov" }
-            $mod = if ($safeName) { $safeName } else { "合成片段" }
-            $seq = Get-NextDateSeq -TargetDir $dir -DateStr $dateStr
-            $file = "${safePrefix}_${mod}_${dateStr}_${seq}_${safeAuthor}${ext}"
-        }
-        "CG_PROJ" {
-            $dir = Join-Path $ProjectPath "04_CG三维工程\01_三维源工程"
-            $ext = if ($OrigExt) { $OrigExt } else { ".c4d" }
-            $mod = if ($safeName) { $safeName } else { "主场景" }
-            $file = "${safePrefix}_CG_${mod}_${ver}_${safeAuthor}${ext}"
-        }
-        "CG_RENDER_DIR" {
-            $parentDir = Join-Path $ProjectPath "04_CG三维工程\04_渲染序列_RENDER"
-            $mod = if ($safeName) { $safeName } else { "场景渲染" }
-            $seq = Get-NextDateSeq -TargetDir $parentDir -DateStr $dateStr
-            $dir = Join-Path $parentDir "${dateStr}_${mod}_${seq}"
-            $file = "${mod}_${seq}_"
-        }
-        "EXPORT_DRAFT" {
-            $dir = Join-Path $ProjectPath "06_EXPORT输出成片\01_DRAFT草稿版"
-            $ext = if ($OrigExt) { $OrigExt } else { ".mp4" }
-            $seq = Get-NextDateSeq -TargetDir $dir -DateStr $dateStr
-            $modPart = if ($safeName) { "_$safeName" } else { "" }
-            $file = "${safePrefix}${modPart}_${dateStr}_${seq}_${safeRes}${ext}"
-        }
-        "EXPORT_REVIEW" {
-            $dir = Join-Path $ProjectPath "06_EXPORT输出成片\02_REVIEW审片版"
-            $ext = if ($OrigExt) { $OrigExt } else { ".mp4" }
-            $file = "${safePrefix}_${ver}_${safeRes}${ext}"
-        }
-        "EXPORT_FINAL" {
-            $dir = Join-Path $ProjectPath "06_EXPORT输出成片\03_FINAL最终交付版"
-            $ext = if ($OrigExt) { $OrigExt } else { ".mp4" }
-            $file = "${safePrefix}_VF_${safeRes}${ext}"
-        }
-        "AI_IMG" {
-            $dir = Join-Path $ProjectPath "05_AI生成内容\01_AI图片_IMG"
-            $ext = if ($OrigExt) { $OrigExt } else { ".png" }
-            $mod = if ($safeName) { $safeName } else { "参考图" }
-            $file = "${safePrefix}_AI_IMG_${mod}_${ver}${ext}"
-        }
-        "AI_CLIP" {
-            $dir = Join-Path $ProjectPath "05_AI生成内容\02_AI视频_CLIP"
-            $ext = if ($OrigExt) { $OrigExt } else { ".mp4" }
-            $mod = if ($safeName) { $safeName } else { "S01" }
-            $file = "${safePrefix}_AI_CLIP_${mod}_${ver}${ext}"
-        }
-        "AI_PROMPT" {
-            $dir = Join-Path $ProjectPath "05_AI生成内容\03_AI提示词文档_PROMPT"
-            $ext = if ($OrigExt) { $OrigExt } else { ".docx" }
-            $mod = if ($safeName) { $safeName } else { "S01" }
-            $file = "${safePrefix}_AI_PROMPT_${mod}${ext}"
-        }
-        "DOC_GENERAL" {
-            $dir = Join-Path $ProjectPath "08_DOC资料文档\02_客户修改记录"
-            $ext = if ($OrigExt) { $OrigExt } else { ".docx" }
-            $mod = if ($safeName) { $safeName } else { "修改记录" }
-            $file = "${safePrefix}_${mod}_${dateStr}${ext}"
-        }
-        default {
-            throw "未知规则类型: $RuleKey"
+        $scanParent = if ($beforeSeq.Count -gt 0) { Join-Path $ProjectPath ($beforeSeq -join '\') } else { $ProjectPath }
+        $vars["SEQ"] = Get-NextDateSeq -TargetDir $scanParent -DateStr $dateStr
+        $relDir = Expand-SpecTemplate -Template $dirTpl -Vars $vars
+        $dir = Join-Path $ProjectPath $relDir
+    } else {
+        $relDir = Expand-SpecTemplate -Template $dirTpl -Vars $vars
+        $dir = Join-Path $ProjectPath $relDir
+        if ($fileTpl -match '\{SEQ\}') {
+            $vars["SEQ"] = Get-NextDateSeq -TargetDir $dir -DateStr $dateStr
         }
     }
+
+    $fileBase = Expand-SpecTemplate -Template $fileTpl -Vars $vars
+    $file = "${fileBase}${ext}"
 
     return [PSCustomObject]@{
         TargetDir = $dir
@@ -948,10 +1047,18 @@ function Get-ProjectEngineeringFiles {
         $noteMap[$k] = $it
     }
 
+    $rules = Get-SpecRules
+    $prDir = if ($rules.scanRoots.PR.dir) { $rules.scanRoots.PR.dir } else { "02_PRO剪辑工程" }
+    $prExt = if ($rules.scanRoots.PR.ext) { $rules.scanRoots.PR.ext } else { ".prproj" }
+    $aeDir = if ($rules.scanRoots.AE.dir) { $rules.scanRoots.AE.dir } else { "03_AE合成工程" }
+    $aeExt = if ($rules.scanRoots.AE.ext) { $rules.scanRoots.AE.ext } else { ".aep" }
+    $cgDir = if ($rules.scanRoots.CG.dir) { $rules.scanRoots.CG.dir } else { "04_CG三维工程" }
+    $cgExt = if ($rules.scanRoots.CG.ext) { $rules.scanRoots.CG.ext } else { ".c4d" }
+    $draftName = if ($rules.scanRoots.draftFolderName) { [string]$rules.scanRoots.draftFolderName } else { "00_测试草稿" }
     $scanRoots = @(
-        @{ Dir = (Join-Path $ProjectPath "02_PRO剪辑工程"); Kind = "PR";  Ext = ".prproj" },
-        @{ Dir = (Join-Path $ProjectPath "03_AE合成工程");  Kind = "AE";  Ext = ".aep" },
-        @{ Dir = (Join-Path $ProjectPath "04_CG三维工程");  Kind = "CG";  Ext = ".c4d" }
+        @{ Dir = (Join-Path $ProjectPath $prDir); Kind = "PR"; Ext = $prExt },
+        @{ Dir = (Join-Path $ProjectPath $aeDir); Kind = "AE"; Ext = $aeExt },
+        @{ Dir = (Join-Path $ProjectPath $cgDir); Kind = "CG"; Ext = $cgExt }
     )
     $excludePattern = '\\(Adobe Premiere Pro Auto-Save|Adobe Premiere Pro Audio Previews|Adobe After Effects 自动保存|Adobe After Effects Auto-Save|02_工程缓存|03_工程备份|04_工程缓存|05_工程备份|备份|xuanyun\\备份)(\\|$)'
 
@@ -969,7 +1076,7 @@ function Get-ProjectEngineeringFiles {
             $meta = if ($noteMap.ContainsKey($key)) { $noteMap[$key] } else { $null }
             $star = if ($meta) { [string]$meta.star } else { "" }
             $note = if ($meta) { [string]$meta.note } else { "" }
-            $isDraft = ($rel -match '00_测试草稿')
+            $isDraft = ($draftName -and $rel -match [regex]::Escape($draftName))
             if ($StarredOnly -and -not $star) { continue }
             $starLabel = if ($star -eq "main") { "★ 主工程" } elseif ($star -eq "key") { "☆ 重点" } elseif ($star -eq "test" -or $isDraft) { "测试" } else { "" }
             $sortRank = if ($star -eq "main") { 0 } elseif ($star -eq "key") { 1 } elseif ($star -eq "test" -or $isDraft) { 3 } else { 2 }
