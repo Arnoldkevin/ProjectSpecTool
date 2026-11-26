@@ -610,7 +610,7 @@
         }
 
         var etCurNote = grpCurNote.add("edittext", undefined, "", { multiline: true, wantReturn: true });
-        etCurNote.preferredSize.height = 54;
+        etCurNote.preferredSize.height = 92;
 
         var txtStatus = tabMain.add("statictext", undefined, "就绪", { multiline: true });
         txtStatus.preferredSize.height = 30;
