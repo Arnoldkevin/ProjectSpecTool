@@ -84,6 +84,19 @@ def save_global_config(cfg):
 
 def get_default_rules():
     return {
+        "formats": {
+            "dateFormat": "yyyyMMdd",
+            "seqDigits": 2,
+            "versionPrefix": "V",
+            "versionDigits": 2,
+            "minorSeparator": "_",
+            "minorDigits": 2,
+            "finalTag": "VF",
+            "cleanEmptySeparators": True,
+        },
+        "scanApps": [
+            {"kind": "CG", "label": "C4D 工程", "dir": "04_CG三维工程", "ext": ".c4d"}
+        ],
         "scanRoots": {
             "CG": {"dir": "04_CG三维工程", "ext": ".c4d"},
             "draftFolderName": "00_测试草稿",
@@ -91,19 +104,23 @@ def get_default_rules():
         "namingRules": [
             {
                 "key": "CG_PROJ",
+                "label": "C4D 三维工程",
                 "dir": r"04_CG三维工程\01_三维源工程",
                 "template": "{P}_CG_{O}_{V}_{A}",
                 "draftDir": r"04_CG三维工程\01_三维源工程\00_测试草稿",
                 "draftTemplate": "{O}_{D}_{SEQ}",
                 "defaultContent": "主场景",
                 "defaultExt": ".c4d",
+                "targetApps": ["desktop", "c4d_save"],
             },
             {
                 "key": "CG_RENDER_DIR",
+                "label": "C4D 渲染输出序列",
                 "dir": r"04_CG三维工程\04_渲染序列_RENDER\{D}_{O}_{SEQ}",
                 "template": "{O}_{SEQ}_",
                 "defaultContent": "场景渲染",
                 "defaultExt": "",
+                "targetApps": ["c4d_render"],
             },
         ],
     }
@@ -125,6 +142,12 @@ def load_spec_rules():
                     loaded = None
     if not isinstance(loaded, dict):
         return default
+    if not isinstance(loaded.get("formats"), dict):
+        loaded["formats"] = dict(default["formats"])
+    else:
+        for k, v in default["formats"].items():
+            if loaded["formats"].get(k) in (None, ""):
+                loaded["formats"][k] = v
     if not isinstance(loaded.get("scanRoots"), dict):
         loaded["scanRoots"] = default["scanRoots"]
     if not isinstance(loaded["scanRoots"].get("CG"), dict):
@@ -134,6 +157,13 @@ def load_spec_rules():
     if not isinstance(loaded.get("namingRules"), list):
         loaded["namingRules"] = default["namingRules"]
     return loaded
+
+
+def get_cg_scan_config(rules):
+    for sa in rules.get("scanApps", []):
+        if isinstance(sa, dict) and sa.get("kind") == "CG":
+            return sa
+    return rules.get("scanRoots", {}).get("CG", {"dir": "04_CG三维工程", "ext": ".c4d"})
 
 
 def get_naming_rule(rules, key):
@@ -146,12 +176,60 @@ def get_naming_rule(rules, key):
     return None
 
 
-def expand_spec_template(tpl, vars_dict):
-    out = tpl or ""
+def get_c4d_render_rules(rules):
+    out = []
+    for r in rules.get("namingRules", []):
+        if not isinstance(r, dict):
+            continue
+        apps = r.get("targetApps")
+        if isinstance(apps, list):
+            if "c4d_render" in apps:
+                out.append(r)
+        elif r.get("key") == "CG_RENDER_DIR":
+            out.append(r)
+    if not out:
+        out = [get_naming_rule(rules, "CG_RENDER_DIR")]
+    return out
+
+
+def format_spec_date(formats):
+    fmt = (formats or {}).get("dateFormat") or "yyyyMMdd"
+    now = datetime.datetime.now()
+    return (
+        fmt.replace("yyyy", now.strftime("%Y"))
+        .replace("yy", now.strftime("%y"))
+        .replace("MM", now.strftime("%m"))
+        .replace("dd", now.strftime("%d"))
+    )
+
+
+def format_spec_version(maj, min_v, mode, formats):
+    fmt = formats or {}
+    vp = fmt.get("versionPrefix") or "V"
+    vd = int(fmt.get("versionDigits") or 2)
+    ms = fmt.get("minorSeparator") or "_"
+    md = int(fmt.get("minorDigits") or 2)
+    maj_str = f"{vp}{maj:0{vd}d}"
+    if mode == "minor":
+        return f"{maj_str}{ms}{min_v:0{md}d}"
+    return maj_str
+
+
+def expand_spec_template(tpl, vars_dict, clean_sep=True):
+    raw = tpl or ""
+    ends_with_sep = raw.endswith(("_", "-"))
+    out = raw
     o_val = str(vars_dict.get("O") or "")
     out = out.replace("{_O}", f"_{o_val}" if o_val else "")
     for k in ("P", "O", "V", "D", "A", "R", "SEQ"):
         out = out.replace("{" + k + "}", str(vars_dict.get(k) or ""))
+    if clean_sep:
+        out = re.sub(r"_{2,}", "_", out)
+        out = re.sub(r"-{2,}", "-", out)
+        out = re.sub(r"[_-]{2,}", "_", out)
+        out = out.lstrip("_-")
+        if not ends_with_sep:
+            out = out.rstrip("_-")
     return out
 
 
@@ -159,7 +237,7 @@ def get_version_prefix_from_template(tpl, vars_dict):
     if not tpl or "{V}" not in tpl:
         return ""
     before = tpl.split("{V}", 1)[0]
-    return expand_spec_template(before, vars_dict)
+    return expand_spec_template(before, vars_dict, clean_sep=False)
 
 
 
@@ -256,30 +334,52 @@ def list_managed_projects(cfg):
 
 
 def parse_scene_from_doc(doc):
+    rules = load_spec_rules()
+    fmt = rules.get("formats", {})
+    cg_rule = get_naming_rule(rules, "CG_PROJ")
+    default_c = (cg_rule.get("defaultContent") if cg_rule else None) or "主场景"
     if not doc:
-        return "主场景"
+        return default_c
     nm = doc.GetDocumentName() or ""
     low = nm.lower()
     if not nm or low.startswith("untitled") or nm.startswith("未标题"):
-        return "主场景"
-    base = re.sub(r"\.c4d$", "", nm, flags=re.IGNORECASE)
+        return default_c
+    ext = (cg_rule.get("defaultExt") if cg_rule else None) or ".c4d"
+    base = re.sub(rf"{re.escape(ext)}$", "", nm, flags=re.IGNORECASE)
+    vp = re.escape(fmt.get("versionPrefix") or "V")
+    ft = re.escape(fmt.get("finalTag") or "VF")
+    tpl = (cg_rule.get("template") if cg_rule else "") or ""
+    if "{O}" in tpl:
+        before_o, after_o = tpl.split("{O}", 1)
+        before_pat = re.sub(r"\{[^}]+\}", ".+?", before_o)
+        m_sep = re.match(r"^([^\{]*)", after_o)
+        sep_after = re.escape(m_sep.group(1)) if m_sep else "_"
+        if sep_after:
+            m = re.match(rf"^{before_pat}(.+?){sep_after}(?:{vp}\d+|{ft})", base, flags=re.IGNORECASE)
+            if m:
+                return m.group(1)
     m = re.match(r"^.+?_CG_(.+?)_(?:V\d+|VF)", base, flags=re.IGNORECASE)
     if m:
         return m.group(1)
-    base = re.sub(r"_V\d+(_\d+)?.*$", "", base, flags=re.IGNORECASE)
-    return base or "主场景"
+    ms = re.escape(fmt.get("minorSeparator") or "_")
+    base = re.sub(rf"[_-](?:{vp}\d+(?:{ms}\d+)?|{ft}).*$", "", base, flags=re.IGNORECASE)
+    return base or default_c
 
 
-def get_next_version_in_dir(target_dir, prefix_filter, mode):
+def get_next_version_in_dir(target_dir, prefix_filter, mode, formats=None):
+    fmt = formats or {"versionPrefix": "V", "versionDigits": 2, "minorSeparator": "_", "minorDigits": 2}
+    vp = re.escape(fmt.get("versionPrefix") or "V")
+    ms = re.escape(fmt.get("minorSeparator") or "_")
+    ver_re = re.compile(rf"(?:^|[_-]){vp}(\d{{1,4}})(?:{ms}(\d{{1,3}}))?(?:[_.-]|$)", flags=re.IGNORECASE)
     max_maj = 0
     max_min = 0
     if os.path.isdir(target_dir):
         for fn in os.listdir(target_dir):
-            if not fn.lower().endswith(cg_ext):
+            if not fn.lower().endswith(".c4d"):
                 continue
             if prefix_filter and not fn.startswith(prefix_filter):
                 continue
-            m = re.search(r"_V(\d{2})(?:_(\d{2}))?(?:_|\.)", fn, flags=re.IGNORECASE)
+            m = ver_re.search(fn)
             if m:
                 maj = int(m.group(1))
                 mn = int(m.group(2)) if m.group(2) else 0
@@ -288,17 +388,18 @@ def get_next_version_in_dir(target_dir, prefix_filter, mode):
                 elif maj == max_maj and mn > max_min:
                     max_min = mn
     if max_maj == 0:
-        return "V01_01" if mode == "minor" else "V01"
+        return format_spec_version(1, 1, mode, fmt)
     if mode == "minor":
-        return f"V{max_maj:02d}_{max_min + 1:02d}"
-    return f"V{max_maj + 1:02d}"
+        return format_spec_version(max_maj, max_min + 1, "minor", fmt)
+    return format_spec_version(max_maj + 1, 0, "major", fmt)
 
 
-def get_next_date_seq(target_dir, date_str):
+def get_next_date_seq(target_dir, date_str, seq_digits=2):
+    sd = int(seq_digits or 2)
     max_seq = 0
     if os.path.isdir(target_dir):
-        pat_dir = re.compile(rf"^{re.escape(date_str)}_.*_(\d{{2,3}})$")
-        pat_file = re.compile(rf"{re.escape(date_str)}_(\d{{2,3}})(?:_|$)")
+        pat_dir = re.compile(rf"^{re.escape(date_str)}[_-].*[_-](\d{{2,4}})$")
+        pat_file = re.compile(rf"{re.escape(date_str)}[_-](\d{{2,4}})(?:[_-]|$)")
         for fn in os.listdir(target_dir):
             base = os.path.splitext(fn)[0]
             m = pat_dir.match(base) or pat_file.search(base)
@@ -306,7 +407,7 @@ def get_next_date_seq(target_dir, date_str):
                 n = int(m.group(1))
                 if n > max_seq:
                     max_seq = n
-    return f"{max_seq + 1:02d}"
+    return f"{max_seq + 1:0{sd}d}"
 
 
 class SaveCgDialog(c4d.gui.GeDialog):
@@ -327,6 +428,18 @@ class SaveCgDialog(c4d.gui.GeDialog):
     def __init__(self, doc):
         super().__init__()
         self.doc = doc
+        rules = load_spec_rules()
+        fmt = rules.get("formats", {})
+        final_tag = fmt.get("finalTag") or "VF"
+        self.SetString(self.ID_BTN_SAVE_VF, f"存最终版 ({final_tag})")
+        self.render_rules = get_c4d_render_rules(rules)
+        self.FreeChildren(self.ID_REN_RULE)
+        for idx_r, rr in enumerate(self.render_rules):
+            self.AddChild(self.ID_REN_RULE, idx_r, rr.get("label") or rr.get("key") or "渲染输出")
+        self.SetInt32(self.ID_REN_RULE, 0)
+        self.HideElement(self.ID_REN_RULE_ROW, len(self.render_rules) <= 1)
+        self.LayoutChanged(self.ID_GRP_SAVE_RENDER)
+
         self.cfg = load_global_config()
         self.projects = list_managed_projects(self.cfg)
         self.detected = find_project_from_doc(doc)
@@ -683,7 +796,7 @@ def format_cg_display_name(file_name, proj_prefix="", show_full=False):
 
 def scan_cg_files(proj_path):
     rules = load_spec_rules()
-    cg_cfg = rules.get("scanRoots", {}).get("CG", {})
+    cg_cfg = get_cg_scan_config(rules)
     cg_rel = (cg_cfg.get("dir") or "04_CG三维工程").replace("/", os.sep).replace("\\", os.sep).strip(os.sep)
     cg_ext = (cg_cfg.get("ext") or ".c4d").lower()
     draft_name = rules.get("scanRoots", {}).get("draftFolderName") or "00_测试草稿"
@@ -700,7 +813,7 @@ def scan_cg_files(proj_path):
     for root, dirs, files in os.walk(cg_root):
         dirs[:] = [d for d in dirs if d not in excluded_dirs]
         for fn in files:
-            if not fn.lower().endswith(".c4d"):
+            if not fn.lower().endswith(cg_ext):
                 continue
             full = os.path.join(root, fn)
             rel = _get_rel_path_in_project(proj_path, full)
@@ -943,6 +1056,8 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
     ID_SYNC_MP = 3022
     ID_REN_PREVIEW = 3023
     ID_BTN_APPLY_RENDER = 3024
+    ID_REN_RULE = 3025
+    ID_REN_RULE_ROW = 3026
     ID_CUR_STAR = 3034
     ID_CUR_NOTE = 3035
     ID_BTN_SAVE_CUR_NOTE = 3036
@@ -964,6 +1079,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         super().__init__()
         self.cfg = load_global_config()
         self.projects = []
+        self.render_rules = []
         self.tree_items = []
         self.quick_tab = None
         self.tree_gui = None
@@ -1042,6 +1158,11 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 1, 0, "渲染输出（自动防重名并打开渲染设置）")
         self.GroupBorder(c4d.BORDER_GROUP_IN)
         self.GroupBorderSpace(6, 4, 6, 6)
+
+        self.GroupBegin(self.ID_REN_RULE_ROW, c4d.BFH_SCALEFIT, 2, 0, "")
+        self.AddStaticText(0, c4d.BFH_LEFT, 64, 0, "输出规则：")
+        self.AddComboBox(self.ID_REN_RULE, c4d.BFH_SCALEFIT, 100, 0)
+        self.GroupEnd()
 
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 3, 0, "")
         self.AddStaticText(0, c4d.BFH_LEFT, 64, 0, "渲染名：")
@@ -1341,29 +1462,40 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             return self.projects[idx - 1]
         return None
 
+    def _get_selected_render_rule(self, rules):
+        r_list = self.render_rules or get_c4d_render_rules(rules)
+        idx = self.GetInt32(self.ID_REN_RULE)
+        if 0 <= idx < len(r_list):
+            return r_list[idx]
+        return r_list[0]
+
     def _compute_render_target(self):
         proj = self._get_selected_project()
         if not proj:
             return None, None
         rules = load_spec_rules()
-        rule = get_naming_rule(rules, "CG_RENDER_DIR")
+        fmt = rules.get("formats", {})
+        clean_sep = fmt.get("cleanEmptySeparators", True) is not False
+        seq_digits = int(fmt.get("seqDigits") or 2)
+        rule = self._get_selected_render_rule(rules)
         default_c = (rule.get("defaultContent") if rule else None) or "场景渲染"
         content = sanitize_name(self.GetString(self.ID_REN_CONTENT)) or default_c
-        today = datetime.datetime.now().strftime("%Y%m%d")
-        vars_dict = {"P": proj.get("prefix", ""), "O": content, "V": "V01", "D": today, "A": sanitize_name(self.GetString(self.ID_AUTHOR)) or "未署名", "R": "1080p", "SEQ": "01"}
+        today = format_spec_date(fmt)
+        v1 = format_spec_version(1, 0, "major", fmt)
+        vars_dict = {"P": proj.get("prefix", ""), "O": content, "V": v1, "D": today, "A": sanitize_name(self.GetString(self.ID_AUTHOR)) or "未署名", "R": "1080p", "SEQ": f"{1:0{seq_digits}d}"}
         dir_tpl = (rule.get("dir") if rule else r"04_CG三维工程\04_渲染序列_RENDER\{D}_{O}_{SEQ}").replace("/", os.sep).replace("\\", os.sep).strip(os.sep)
         file_tpl = (rule.get("template") if rule else "{O}_{SEQ}_")
         if "{SEQ}" in dir_tpl:
             segs = dir_tpl.split(os.sep)
-            before = [expand_spec_template(s, vars_dict) for s in segs[:next(i for i, s in enumerate(segs) if "{SEQ}" in s)]]
+            before = [expand_spec_template(s, vars_dict, clean_sep) for s in segs[:next(i for i, s in enumerate(segs) if "{SEQ}" in s)]]
             scan_parent = os.path.join(proj["path"], *before) if before else proj["path"]
-            vars_dict["SEQ"] = get_next_date_seq(scan_parent, today)
-            target_dir = os.path.join(proj["path"], expand_spec_template(dir_tpl, vars_dict))
+            vars_dict["SEQ"] = get_next_date_seq(scan_parent, today, seq_digits)
+            target_dir = os.path.join(proj["path"], expand_spec_template(dir_tpl, vars_dict, clean_sep))
         else:
-            target_dir = os.path.join(proj["path"], expand_spec_template(dir_tpl, vars_dict))
+            target_dir = os.path.join(proj["path"], expand_spec_template(dir_tpl, vars_dict, clean_sep))
             if "{SEQ}" in file_tpl:
-                vars_dict["SEQ"] = get_next_date_seq(target_dir, today)
-        prefix = os.path.join(target_dir, expand_spec_template(file_tpl, vars_dict) + (rule.get("defaultExt") or ""))
+                vars_dict["SEQ"] = get_next_date_seq(target_dir, today, seq_digits)
+        prefix = os.path.join(target_dir, expand_spec_template(file_tpl, vars_dict, clean_sep) + (rule.get("defaultExt") or ""))
         return target_dir, prefix
 
     def _update_render_preview(self):
@@ -1404,32 +1536,36 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             return
         doc = c4d.documents.GetActiveDocument()
         rules = load_spec_rules()
+        fmt = rules.get("formats", {})
+        clean_sep = fmt.get("cleanEmptySeparators", True) is not False
+        seq_digits = int(fmt.get("seqDigits") or 2)
         cg_rule = get_naming_rule(rules, "CG_PROJ")
         ext = (cg_rule.get("defaultExt") if cg_rule else None) or ".c4d"
         default_c = (cg_rule.get("defaultContent") if cg_rule else None) or "主场景"
         prefix = sanitize_name(self.GetString(self.ID_PREFIX)) or "项目"
         author = sanitize_name(self.GetString(self.ID_AUTHOR)) or "未署名"
         scene = sanitize_name(self.GetString(self.ID_SCENE)) or default_c
-        today = datetime.datetime.now().strftime("%Y%m%d")
-        vars_dict = {"P": prefix, "O": scene, "V": "V01", "D": today, "A": author, "R": "1080p", "SEQ": "01"}
+        today = format_spec_date(fmt)
+        v1 = format_spec_version(1, 0, "major", fmt)
+        vars_dict = {"P": prefix, "O": scene, "V": v1, "D": today, "A": author, "R": "1080p", "SEQ": f"{1:0{seq_digits}d}"}
         base_rel = (cg_rule.get("dir") if cg_rule else r"04_CG三维工程\01_三维源工程").replace("/", os.sep).replace("\\", os.sep).strip(os.sep)
-        base_dir = os.path.join(proj["path"], expand_spec_template(base_rel, vars_dict))
+        base_dir = os.path.join(proj["path"], expand_spec_template(base_rel, vars_dict, clean_sep))
 
         if mode == "draft":
             draft_rel = (cg_rule.get("draftDir") if cg_rule and cg_rule.get("draftDir") else os.path.join(base_rel, "00_测试草稿")).replace("/", os.sep).replace("\\", os.sep).strip(os.sep)
-            draft_dir = os.path.join(proj["path"], expand_spec_template(draft_rel, vars_dict))
-            vars_dict["SEQ"] = get_next_date_seq(draft_dir, today)
+            draft_dir = os.path.join(proj["path"], expand_spec_template(draft_rel, vars_dict, clean_sep))
+            vars_dict["SEQ"] = get_next_date_seq(draft_dir, today, seq_digits)
             draft_tpl = (cg_rule.get("draftTemplate") if cg_rule and cg_rule.get("draftTemplate") else "{O}_{D}_{SEQ}")
-            target = os.path.join(draft_dir, expand_spec_template(draft_tpl, vars_dict) + ext)
+            target = os.path.join(draft_dir, expand_spec_template(draft_tpl, vars_dict, clean_sep) + ext)
         elif mode == "vf":
-            vars_dict["V"] = "VF"
+            vars_dict["V"] = fmt.get("finalTag") or "VF"
             tpl = (cg_rule.get("template") if cg_rule else "{P}_CG_{O}_{V}_{A}")
-            target = os.path.join(base_dir, expand_spec_template(tpl, vars_dict) + ext)
+            target = os.path.join(base_dir, expand_spec_template(tpl, vars_dict, clean_sep) + ext)
         else:
             tpl = (cg_rule.get("template") if cg_rule else "{P}_CG_{O}_{V}_{A}")
             ver_prefix = get_version_prefix_from_template(tpl, vars_dict) or f"{prefix}_CG_{scene}_"
-            vars_dict["V"] = get_next_version_in_dir(base_dir, ver_prefix, mode)
-            target = os.path.join(base_dir, expand_spec_template(tpl, vars_dict) + ext)
+            vars_dict["V"] = get_next_version_in_dir(base_dir, ver_prefix, mode, fmt)
+            target = os.path.join(base_dir, expand_spec_template(tpl, vars_dict, clean_sep) + ext)
 
         if not self._confirm_target_project(proj, "保存工程", target):
             return
@@ -1619,6 +1755,8 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         elif id == self.ID_BTN_DETECT_SCENE:
             scene = parse_scene_from_doc(c4d.documents.GetActiveDocument())
             self.SetString(self.ID_SCENE, scene)
+        elif id == self.ID_REN_RULE:
+            self._update_render_preview()
         elif id == self.ID_BTN_SYNC_SCENE:
             self.SetString(self.ID_REN_CONTENT, self.GetString(self.ID_SCENE))
             self._update_render_preview()

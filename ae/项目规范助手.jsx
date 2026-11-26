@@ -189,7 +189,9 @@
 
     function scanAeFiles(projPath) {
         var rules = loadSpecRules();
-        var aeRelDir = (rules.scanRoots && rules.scanRoots.AE && rules.scanRoots.AE.dir) ? normalizePath(rules.scanRoots.AE.dir) : "03_AE合成工程";
+        var aeCfg = getAeScanConfig(rules);
+        var aeRelDir = (aeCfg && aeCfg.dir) ? normalizePath(aeCfg.dir) : "03_AE合成工程";
+        var aeExtRe = new RegExp(escapeRegexGlobal((aeCfg && aeCfg.ext) ? aeCfg.ext : ".aep") + "$", "i");
         var draftName = (rules.scanRoots && rules.scanRoots.draftFolderName) ? String(rules.scanRoots.draftFolderName) : "00_测试草稿";
         var aeRoot = new Folder(normalizePath(projPath) + "/" + aeRelDir.replace(/^\/+/, ""));
         if (!aeRoot.exists) return [];
@@ -214,7 +216,7 @@
                     }
                 } else if (item instanceof File) {
                     var fn = decodeURI(item.name);
-                    if (/\.aep$/i.test(fn)) {
+                    if (aeExtRe.test(fn)) {
                         var rel = getRelPathInProject(projPath, item.fsName);
                         var meta = noteMap[rel.toLowerCase()];
                         var star = meta ? (meta.star || "") : "";
@@ -339,19 +341,47 @@
 
     function getDefaultSpecRules() {
         return {
+            formats: {
+                dateFormat: "yyyyMMdd",
+                seqDigits: 2,
+                versionPrefix: "V",
+                versionDigits: 2,
+                minorSeparator: "_",
+                minorDigits: 2,
+                finalTag: "VF",
+                cleanEmptySeparators: true
+            },
+            scanApps: [
+                { kind: "AE", label: "AE 工程", dir: "03_AE合成工程", ext: ".aep" }
+            ],
             scanRoots: {
                 AE: { dir: "03_AE合成工程", ext: ".aep" },
                 draftFolderName: "00_测试草稿"
             },
             namingRules: [
-                { key: "AE_PROJ", dir: "03_AE合成工程\\01_主工程文件", template: "{P}_AE_{O}_{V}_{A}", draftDir: "03_AE合成工程\\01_主工程文件\\00_测试草稿", draftTemplate: "{O}_{D}_{SEQ}", defaultContent: "主合成", defaultExt: ".aep" },
-                { key: "AE_DRAFT", dir: "03_AE合成工程\\06_AE渲染输出\\01_测试小样", template: "{P}_{O}_{D}_{SEQ}_{R}", defaultContent: "小样", defaultExt: ".mp4" },
-                { key: "AE_HANDOFF", dir: "03_AE合成工程\\06_AE渲染输出\\02_交付合成与剪辑", template: "{P}_{O}_{D}_{SEQ}_{A}", defaultContent: "合成片段", defaultExt: ".mov" },
-                { key: "EXPORT_DRAFT", dir: "06_EXPORT输出成片\\01_DRAFT草稿版", template: "{P}{_O}_{D}_{SEQ}_{R}", defaultContent: "", defaultExt: ".mp4" },
-                { key: "EXPORT_REVIEW", dir: "06_EXPORT输出成片\\02_REVIEW审片版", template: "{P}_{V}_{R}", conflictTemplate: "{P}_{V}_{D}_{SEQ}_{R}", defaultContent: "", defaultExt: ".mp4" },
-                { key: "EXPORT_FINAL", dir: "06_EXPORT输出成片\\03_FINAL最终交付版", template: "{P}_VF_{R}", defaultContent: "", defaultExt: ".mp4" }
+                { key: "AE_PROJ", label: "AE 合成工程", dir: "03_AE合成工程\\01_主工程文件", template: "{P}_AE_{O}_{V}_{A}", draftDir: "03_AE合成工程\\01_主工程文件\\00_测试草稿", draftTemplate: "{O}_{D}_{SEQ}", defaultContent: "主合成", defaultExt: ".aep", targetApps: ["desktop", "ae_save"] },
+                { key: "AE_DRAFT", label: "AE 过程小样", dir: "03_AE合成工程\\06_AE渲染输出\\01_测试小样", template: "{P}_{O}_{D}_{SEQ}_{R}", defaultContent: "小样", defaultExt: ".mp4", targetApps: ["desktop", "ae_output"] },
+                { key: "AE_HANDOFF", label: "AE 交付同事/剪辑", dir: "03_AE合成工程\\06_AE渲染输出\\02_交付合成与剪辑", template: "{P}_{O}_{D}_{SEQ}_{A}", defaultContent: "合成片段", defaultExt: ".mov", targetApps: ["desktop", "ae_output"] },
+                { key: "EXPORT_DRAFT", label: "整片 · 草稿版", dir: "06_EXPORT输出成片\\01_DRAFT草稿版", template: "{P}{_O}_{D}_{SEQ}_{R}", defaultContent: "", defaultExt: ".mp4", targetApps: ["desktop", "ae_output"] },
+                { key: "EXPORT_REVIEW", label: "整片 · 审片版", dir: "06_EXPORT输出成片\\02_REVIEW审片版", template: "{P}_{V}_{R}", conflictTemplate: "{P}_{V}_{D}_{SEQ}_{R}", defaultContent: "", defaultExt: ".mp4", targetApps: ["desktop", "ae_output"] },
+                { key: "EXPORT_FINAL", label: "整片 · 最终交付", dir: "06_EXPORT输出成片\\03_FINAL最终交付版", template: "{P}_VF_{R}", defaultContent: "", defaultExt: ".mp4", targetApps: ["desktop", "ae_output"] }
             ]
         };
+    }
+
+    function padNum(n, digits) {
+        var s = String(n);
+        var d = digits || 2;
+        while (s.length < d) s = "0" + s;
+        return s;
+    }
+
+    function arrayContains(arr, val) {
+        if (!(arr instanceof Array)) return false;
+        for (var i = 0; i < arr.length; i++) {
+            if (arr[i] === val) return true;
+        }
+        return false;
     }
 
     function loadSpecRules() {
@@ -363,11 +393,31 @@
             if (!loaded) loaded = parseJsonSafe(readTextFile(root + "/rules.default.json"));
         }
         if (!loaded) return def;
+        if (!loaded.formats) loaded.formats = def.formats;
+        else {
+            var fk = ["dateFormat", "seqDigits", "versionPrefix", "versionDigits", "minorSeparator", "minorDigits", "finalTag"];
+            for (var i = 0; i < fk.length; i++) {
+                if (loaded.formats[fk[i]] === undefined || loaded.formats[fk[i]] === null || loaded.formats[fk[i]] === "") {
+                    loaded.formats[fk[i]] = def.formats[fk[i]];
+                }
+            }
+            if (loaded.formats.cleanEmptySeparators === undefined) loaded.formats.cleanEmptySeparators = true;
+        }
         if (!loaded.scanRoots) loaded.scanRoots = def.scanRoots;
         if (!loaded.scanRoots.AE) loaded.scanRoots.AE = def.scanRoots.AE;
         if (!loaded.scanRoots.draftFolderName) loaded.scanRoots.draftFolderName = def.scanRoots.draftFolderName;
         if (!(loaded.namingRules instanceof Array)) loaded.namingRules = def.namingRules;
         return loaded;
+    }
+
+    function getAeScanConfig(rules) {
+        if (rules && (rules.scanApps instanceof Array)) {
+            for (var i = 0; i < rules.scanApps.length; i++) {
+                var sa = rules.scanApps[i];
+                if (sa && sa.kind === "AE") return sa;
+            }
+        }
+        return (rules && rules.scanRoots && rules.scanRoots.AE) ? rules.scanRoots.AE : { dir: "03_AE合成工程", ext: ".aep" };
     }
 
     function getNamingRule(rules, key) {
@@ -386,8 +436,53 @@
         return null;
     }
 
-    function expandSpecTemplate(tpl, vars) {
-        var out = String(tpl || "");
+    function getAeOutputRules(rules) {
+        var out = [];
+        var i;
+        if (rules && (rules.namingRules instanceof Array)) {
+            for (i = 0; i < rules.namingRules.length; i++) {
+                var r = rules.namingRules[i];
+                if (!r) continue;
+                if (r.targetApps instanceof Array) {
+                    if (arrayContains(r.targetApps, "ae_output")) out.push(r);
+                } else if (r.key === "AE_DRAFT" || r.key === "AE_HANDOFF" || r.key === "EXPORT_DRAFT" || r.key === "EXPORT_REVIEW" || r.key === "EXPORT_FINAL") {
+                    out.push(r);
+                }
+            }
+        }
+        if (out.length === 0) {
+            var def = getDefaultSpecRules();
+            for (i = 0; i < def.namingRules.length; i++) {
+                if (arrayContains(def.namingRules[i].targetApps, "ae_output")) out.push(def.namingRules[i]);
+            }
+        }
+        return out;
+    }
+
+    function formatSpecDate(formats) {
+        var fmt = (formats && formats.dateFormat) ? String(formats.dateFormat) : "yyyyMMdd";
+        var d = new Date();
+        var yyyy = String(d.getFullYear());
+        var yy = yyyy.substring(2);
+        var mm = pad2(d.getMonth() + 1);
+        var dd = pad2(d.getDate());
+        return fmt.split("yyyy").join(yyyy).split("yy").join(yy).split("MM").join(mm).split("dd").join(dd);
+    }
+
+    function formatSpecVersion(maj, min, mode, formats) {
+        var vp = (formats && formats.versionPrefix) ? String(formats.versionPrefix) : "V";
+        var vd = (formats && formats.versionDigits) ? parseInt(formats.versionDigits, 10) : 2;
+        var ms = (formats && formats.minorSeparator) ? String(formats.minorSeparator) : "_";
+        var md = (formats && formats.minorDigits) ? parseInt(formats.minorDigits, 10) : 2;
+        var majStr = vp + padNum(maj, vd);
+        if (mode === "minor") return majStr + ms + padNum(min, md);
+        return majStr;
+    }
+
+    function expandSpecTemplate(tpl, vars, cleanSep) {
+        var raw = String(tpl || "");
+        var endsWithSep = /[_-]$/.test(raw);
+        var out = raw;
         var oVal = (vars && vars.O) ? String(vars.O) : "";
         var optO = oVal ? ("_" + oVal) : "";
         out = out.split("{_O}").join(optO);
@@ -397,6 +492,11 @@
             var v = (vars && vars[k] !== undefined && vars[k] !== null) ? String(vars[k]) : "";
             out = out.split("{" + k + "}").join(v);
         }
+        if (cleanSep !== false) {
+            out = out.replace(/_{2,}/g, "_").replace(/-{2,}/g, "-").replace(/[_-]{2,}/g, "_");
+            out = out.replace(/^[_-]+/, "");
+            if (!endsWithSep) out = out.replace(/[_-]+$/, "");
+        }
         return out;
     }
 
@@ -404,7 +504,11 @@
         var s = String(tpl || "");
         var idx = s.indexOf("{V}");
         if (idx <= 0) return "";
-        return expandSpecTemplate(s.substring(0, idx), vars);
+        return expandSpecTemplate(s.substring(0, idx), vars, false);
+    }
+
+    function escapeRegexGlobal(str) {
+        return String(str || "").replace(/([.*+?^${}()|\[\]\\/])/g, "\$1");
     }
 
     function findProjectFromCurrentAep() {
@@ -492,18 +596,43 @@
 
     function parseModuleFromCurrentAep() {
         if (!app.project || !app.project.file) return "";
-        var nm = decodeURI(app.project.file.name).replace(/\.aep$/i, "");
-        // Match <prefix>_AE_<module>_V...
+        var rules = loadSpecRules();
+        var fmt = rules.formats || {};
+        var aeRule = getNamingRule(rules, "AE_PROJ");
+        var extRe = new RegExp(escapeRegexGlobal((aeRule && aeRule.defaultExt) ? aeRule.defaultExt : ".aep") + "$", "i");
+        var nm = decodeURI(app.project.file.name).replace(extRe, "");
+        var vp = escapeRegexGlobal(fmt.versionPrefix || "V");
+        var ft = escapeRegexGlobal(fmt.finalTag || "VF");
+        if (aeRule && aeRule.template) {
+            var tpl = String(aeRule.template);
+            var oi = tpl.indexOf("{O}");
+            if (oi !== -1) {
+                var beforeO = tpl.substring(0, oi).replace(/\{[^}]+\}/g, ".+?");
+                var afterO = tpl.substring(oi + 3);
+                var nextTok = afterO.match(/^([^\{]*)/);
+                var sepAfter = nextTok ? escapeRegexGlobal(nextTok[1]) : "_";
+                if (sepAfter) {
+                    var dynRe = new RegExp("^" + beforeO + "(.+?)" + sepAfter + "(?:" + vp + "\\d+|" + ft + ")", "i");
+                    var dm = nm.match(dynRe);
+                    if (dm) return dm[1];
+                }
+            }
+        }
         var m = nm.match(/^.+?_AE_(.+?)_V\d+/i);
         if (m) return m[1];
         var m2 = nm.match(/^.+?_AE_(.+?)_VF/i);
         if (m2) return m2[1];
-        // Strip trailing _V01 etc.
-        nm = nm.replace(/_V\d+(_\d+)?.*$/i, "");
+        var ms = escapeRegexGlobal(fmt.minorSeparator || "_");
+        var stripRe = new RegExp("[_-](?:" + vp + "\\d+(?:" + ms + "\\d+)?|" + ft + ").*$", "i");
+        nm = nm.replace(stripRe, "");
         return nm;
     }
 
-    function getNextVersionInDir(dirPath, prefixFilter, mode) {
+    function getNextVersionInDir(dirPath, prefixFilter, mode, formats) {
+        var fmt = formats || { versionPrefix: "V", versionDigits: 2, minorSeparator: "_", minorDigits: 2 };
+        var vp = escapeRegexGlobal(fmt.versionPrefix || "V");
+        var ms = escapeRegexGlobal(fmt.minorSeparator || "_");
+        var verRe = new RegExp("(?:^|[_-])" + vp + "(\\d{1,4})(?:" + ms + "(\\d{1,3}))?(?:[_.-]|$)", "i");
         var folder = new Folder(normalizePath(dirPath));
         var maxMaj = 0;
         var maxMin = 0;
@@ -513,7 +642,7 @@
                 if (!(files[i] instanceof File)) continue;
                 var nm = decodeURI(files[i].name);
                 if (prefixFilter && nm.indexOf(prefixFilter) !== 0) continue;
-                var m = nm.match(/_V(\d{2})(?:_(\d{2}))?(?:_|\.)/i);
+                var m = nm.match(verRe);
                 if (m) {
                     var maj = parseInt(m[1], 10);
                     var min = m[2] ? parseInt(m[2], 10) : 0;
@@ -527,20 +656,22 @@
             }
         }
         if (maxMaj === 0) {
-            return mode === "minor" ? "V01_01" : "V01";
+            return formatSpecVersion(1, 1, mode, fmt);
         }
         if (mode === "minor") {
-            return "V" + pad2(maxMaj) + "_" + pad2(maxMin + 1);
+            return formatSpecVersion(maxMaj, maxMin + 1, "minor", fmt);
         }
-        return "V" + pad2(maxMaj + 1);
+        return formatSpecVersion(maxMaj + 1, 0, "major", fmt);
     }
 
-    function getNextDateSeqInDir(dirPath, dateStr) {
+    function getNextDateSeqInDir(dirPath, dateStr, seqDigits) {
+        var sd = seqDigits || 2;
+        var escD = escapeRegexGlobal(dateStr);
         var folder = new Folder(normalizePath(dirPath));
         var maxSeq = 0;
         if (folder.exists) {
             var files = folder.getFiles();
-            var re = new RegExp(dateStr + "_(\\d{2,3})(?:_|$|\\.)");
+            var re = new RegExp(escD + "[_-](\\d{2,4})(?:[_-]|$|\\.)");
             for (var i = 0; i < files.length; i++) {
                 var nm = decodeURI(files[i].name);
                 var m = nm.match(re);
@@ -550,7 +681,7 @@
                 }
             }
         }
-        return pad2(maxSeq + 1);
+        return padNum(maxSeq + 1, sd);
     }
 
     function getCompResTag(comp, fallback) {
@@ -668,24 +799,11 @@
         var etReviewVer = rowRenOpt.add("edittext", undefined, "V02");
         etReviewVer.preferredSize.width = 40;
 
-        var rowRenBtns1 = grpRender.add("group");
-        rowRenBtns1.orientation = "row";
-        rowRenBtns1.alignChildren = ["fill", "center"];
-        var btnRenDraft = rowRenBtns1.add("button", undefined, "AE 试看小样");
-        btnRenDraft.helpTip = "03_AE合成工程\\06_AE渲染输出\\01_测试小样";
-        var btnRenHandoff = rowRenBtns1.add("button", undefined, "交付同事/剪辑");
-        btnRenHandoff.helpTip = "03_AE合成工程\\06_AE渲染输出\\02_交付合成与剪辑";
-
-        var rowRenBtns2 = grpRender.add("group");
-        rowRenBtns2.orientation = "row";
-        rowRenBtns2.alignChildren = ["fill", "center"];
-        var btnRenFilmDraft = rowRenBtns2.add("button", undefined, "整片草稿");
-        btnRenFilmDraft.helpTip = "06_EXPORT输出成片\\01_DRAFT草稿版";
-        var btnRenReview = rowRenBtns2.add("button", undefined, "整片审片");
-        btnRenReview.helpTip = "06_EXPORT输出成片\\02_REVIEW审片版";
-
-        var btnRenFinal = grpRender.add("button", undefined, "整片最终交付 (VF)");
-        btnRenFinal.helpTip = "06_EXPORT输出成片\\03_FINAL最终交付版";
+        var pnlOutBtns = grpRender.add("group");
+        pnlOutBtns.orientation = "column";
+        pnlOutBtns.alignChildren = ["fill", "top"];
+        pnlOutBtns.spacing = 4;
+        pnlOutBtns.margins = 0;
 
         var grpCurNote = tabMain.add("panel", undefined, "当前工程标记与备忘（支持多行 1/2/3 分点）");
         grpCurNote.orientation = "column";
@@ -835,6 +953,42 @@
         // State
         var projects = [];
         var aeListRows = [];
+        var lastRuleSig = "";
+
+        function bindOutButton(btn, ruleObj) {
+            btn.onClick = function () { queueRenderRule(ruleObj); };
+        }
+
+        function rebuildRuleDrivenUI() {
+            var rules = loadSpecRules();
+            var fmt = rules.formats || {};
+            var finalTag = fmt.finalTag || "VF";
+            btnSaveVF.text = "存终版(" + finalTag + ")";
+            var outRules = getAeOutputRules(rules);
+            var sigParts = [finalTag];
+            for (var s = 0; s < outRules.length; s++) {
+                sigParts.push((outRules[s].key || "") + ":" + (outRules[s].label || "") + ":" + (outRules[s].dir || ""));
+            }
+            var sig = sigParts.join("|");
+            if (sig === lastRuleSig) return;
+            lastRuleSig = sig;
+            while (pnlOutBtns.children.length > 0) {
+                pnlOutBtns.remove(0);
+            }
+            var curRow = null;
+            for (var i = 0; i < outRules.length; i++) {
+                var r = outRules[i];
+                if (i % 2 === 0) {
+                    curRow = pnlOutBtns.add("group");
+                    curRow.orientation = "row";
+                    curRow.alignChildren = ["fill", "center"];
+                }
+                var b = curRow.add("button", undefined, r.label || r.key || "输出");
+                b.helpTip = (r.dir || "") + " -> " + (r.template || "") + (r.defaultExt || "");
+                bindOutButton(b, r);
+            }
+            try { win.layout.layout(true); } catch (eLay) {}
+        }
 
         function starToIdx(star) {
             if (star === "main") return 1;
@@ -954,6 +1108,7 @@
         }
 
         function refreshState() {
+            rebuildRuleDrivenUI();
             var cfg = loadGlobalConfig();
             projects = listManagedProjects(cfg);
             ddProj.removeAll();
@@ -1212,32 +1367,37 @@
             }
 
             var rules = loadSpecRules();
+            var fmt = rules.formats || {};
+            var cleanSep = (fmt.cleanEmptySeparators !== false);
+            var seqDigits = parseInt(fmt.seqDigits || 2, 10);
             var aeRule = getNamingRule(rules, "AE_PROJ");
             var ext = (aeRule && aeRule.defaultExt) ? aeRule.defaultExt : ".aep";
             if (!trimStr(etModule.text) && aeRule && aeRule.defaultContent) mod = sanitizeName(aeRule.defaultContent);
-            var today = getTodayStr();
+            var today = formatSpecDate(fmt);
             var baseRelDir = (aeRule && aeRule.dir) ? normalizePath(aeRule.dir).replace(/^\/+/, "") : "03_AE合成工程/01_主工程文件";
-            var baseDir = normalizePath(p.path) + "/" + expandSpecTemplate(baseRelDir, { P: prefix, O: mod, V: "V01", D: today, A: author, R: "1080p", SEQ: "01" });
+            var initSeq = padNum(1, seqDigits);
+            var baseVars = { P: prefix, O: mod, V: formatSpecVersion(1, 0, "major", fmt), D: today, A: author, R: "1080p", SEQ: initSeq };
+            var baseDir = normalizePath(p.path) + "/" + expandSpecTemplate(baseRelDir, baseVars, cleanSep);
             var targetPath = "";
 
             if (mode === "draft") {
                 var draftRel = (aeRule && aeRule.draftDir) ? normalizePath(aeRule.draftDir).replace(/^\/+/, "") : (baseRelDir + "/00_测试草稿");
-                var draftDir = normalizePath(p.path) + "/" + expandSpecTemplate(draftRel, { P: prefix, O: mod, V: "V01", D: today, A: author, R: "1080p", SEQ: "01" });
+                var draftDir = normalizePath(p.path) + "/" + expandSpecTemplate(draftRel, baseVars, cleanSep);
                 var df = new Folder(draftDir);
                 if (!df.exists) df.create();
-                var seq = getNextDateSeqInDir(draftDir, today);
+                var seq = getNextDateSeqInDir(draftDir, today, seqDigits);
                 var draftTpl = (aeRule && aeRule.draftTemplate) ? aeRule.draftTemplate : "{O}_{D}_{SEQ}";
-                targetPath = draftDir + "/" + expandSpecTemplate(draftTpl, { P: prefix, O: mod, V: "V01", D: today, A: author, R: "1080p", SEQ: seq }) + ext;
+                targetPath = draftDir + "/" + expandSpecTemplate(draftTpl, { P: prefix, O: mod, V: baseVars.V, D: today, A: author, R: "1080p", SEQ: seq }, cleanSep) + ext;
             } else {
                 var mf = new Folder(baseDir);
                 if (!mf.exists) mf.create();
                 var fileTpl = (aeRule && aeRule.template) ? aeRule.template : "{P}_AE_{O}_{V}_{A}";
-                var ver = "VF";
+                var ver = (fmt && fmt.finalTag) ? String(fmt.finalTag) : "VF";
                 if (mode === "minor" || mode === "major") {
-                    var verPrefix = getVersionPrefixFromTemplate(fileTpl, { P: prefix, O: mod, D: today, A: author, R: "1080p", SEQ: "01" });
-                    ver = getNextVersionInDir(baseDir, verPrefix || (prefix + "_AE_" + mod + "_"), mode);
+                    var verPrefix = getVersionPrefixFromTemplate(fileTpl, baseVars);
+                    ver = getNextVersionInDir(baseDir, verPrefix || (prefix + "_AE_" + mod + "_"), mode, fmt);
                 }
-                targetPath = baseDir + "/" + expandSpecTemplate(fileTpl, { P: prefix, O: mod, V: ver, D: today, A: author, R: "1080p", SEQ: "01" }) + ext;
+                targetPath = baseDir + "/" + expandSpecTemplate(fileTpl, { P: prefix, O: mod, V: ver, D: today, A: author, R: "1080p", SEQ: initSeq }, cleanSep) + ext;
             }
 
             var outFile = new File(targetPath);
@@ -1266,7 +1426,7 @@
         btnSaveVF.onClick = function () { saveAep("vf"); };
         btnSaveDraft.onClick = function () { saveAep("draft"); };
 
-        function queueRender(mode) {
+        function queueRenderRule(rule) {
             var p = getSelectedProject();
             if (!p) {
                 alert("请先在上方选择一个项目！");
@@ -1282,38 +1442,32 @@
                 etRenderName.text = comp.name;
             }
 
+            var rules = loadSpecRules();
+            var fmt = rules.formats || {};
+            var cleanSep = (fmt.cleanEmptySeparators !== false);
+            var seqDigits = parseInt(fmt.seqDigits || 2, 10);
             var prefix = sanitizeName(etPrefix.text) || "项目";
             var rName = sanitizeName(etRenderName.text) || sanitizeName(comp.name);
             var author = sanitizeName(etAuthor.text) || "未署名";
             var resTag = getCompResTag(comp, "1080p");
-            var today = getTodayStr();
+            var today = formatSpecDate(fmt);
             var root = normalizePath(p.path);
 
-            var rules = loadSpecRules();
-            var ruleKeyMap = {
-                ae_draft: "AE_DRAFT",
-                ae_handoff: "AE_HANDOFF",
-                film_draft: "EXPORT_DRAFT",
-                film_review: "EXPORT_REVIEW",
-                film_final: "EXPORT_FINAL"
-            };
-            var rk = ruleKeyMap[mode];
-            var rule = getNamingRule(rules, rk);
-            var rv = sanitizeName(etReviewVer.text) || "V02";
-            var verForRule = (mode === "film_final") ? "VF" : rv;
+            var rv = sanitizeName(etReviewVer.text) || formatSpecVersion(2, 0, "major", fmt);
+            var verForRule = (rule && rule.key === "EXPORT_FINAL") ? (fmt.finalTag || "VF") : rv;
             var outExt = (rule && rule.defaultExt) ? rule.defaultExt : ".mp4";
             var relDir = (rule && rule.dir) ? normalizePath(rule.dir).replace(/^\/+/, "") : "";
-            var vars = { P: prefix, O: rName, V: verForRule, D: today, A: author, R: resTag, SEQ: "01" };
-            var targetDir = root + "/" + expandSpecTemplate(relDir, vars);
+            var vars = { P: prefix, O: rName, V: verForRule, D: today, A: author, R: resTag, SEQ: padNum(1, seqDigits) };
+            var targetDir = root + "/" + expandSpecTemplate(relDir, vars, cleanSep);
             if (rule && rule.template && rule.template.indexOf("{SEQ}") !== -1) {
-                vars.SEQ = getNextDateSeqInDir(targetDir, today);
+                vars.SEQ = getNextDateSeqInDir(targetDir, today, seqDigits);
             }
-            var fileName = expandSpecTemplate(rule.template, vars) + outExt;
-            if (mode === "film_review" && rule && rule.conflictTemplate) {
+            var fileName = expandSpecTemplate(rule.template, vars, cleanSep) + outExt;
+            if (rule && rule.conflictTemplate) {
                 var testF = new File(targetDir + "/" + fileName);
                 if (testF.exists) {
-                    vars.SEQ = getNextDateSeqInDir(targetDir, today);
-                    fileName = expandSpecTemplate(rule.conflictTemplate, vars) + outExt;
+                    vars.SEQ = getNextDateSeqInDir(targetDir, today, seqDigits);
+                    fileName = expandSpecTemplate(rule.conflictTemplate, vars, cleanSep) + outExt;
                 }
             }
 
@@ -1408,11 +1562,7 @@
             }
         }
 
-        btnRenDraft.onClick = function () { queueRender("ae_draft"); };
-        btnRenHandoff.onClick = function () { queueRender("ae_handoff"); };
-        btnRenFilmDraft.onClick = function () { queueRender("film_draft"); };
-        btnRenReview.onClick = function () { queueRender("film_review"); };
-        btnRenFinal.onClick = function () { queueRender("film_final"); };
+        rebuildRuleDrivenUI();
 
         refreshState();
         win.layout.layout(true);
