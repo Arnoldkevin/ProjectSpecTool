@@ -573,70 +573,44 @@
         ddCurStar.selection = 0;
         ddCurStar.preferredSize.width = 82;
         ddCurStar.alignment = ["left", "center"];
+        var btnPopupCurNote = rowCurNote1.add("button", undefined, "大窗编辑");
+        btnPopupCurNote.preferredSize = [64, 22];
+        btnPopupCurNote.alignment = ["right", "center"];
+        btnPopupCurNote.helpTip = "打开可随意拖拉边角调整大小的窗口来编辑长备注";
         var btnSaveCurNote = rowCurNote1.add("button", undefined, "存备忘");
-        btnSaveCurNote.preferredSize = [64, 22];
+        btnSaveCurNote.preferredSize = [56, 22];
         btnSaveCurNote.alignment = ["right", "center"];
 
-        var dragState = null;
-        function addDragResizeGrip(parentGrp, targetEdit, minH, maxH) {
-            var grip = parentGrp.add("group");
-            grip.alignment = ["fill", "top"];
-            grip.preferredSize.height = 10;
-            grip.minimumSize.height = 10;
-            grip.helpTip = "按住鼠标上下拖动，可直接拉高或调矮备注框";
-            grip.onDraw = function () {
-                var g = this.graphics;
-                var w = this.size[0];
-                var h = this.size[1];
-                var cx = Math.round(w / 2);
-                var y1 = Math.round(h / 2) - 1;
-                var y2 = y1 + 3;
-                var pen = g.newPen(g.PenType.SOLID_COLOR, [0.55, 0.55, 0.55, 1], 1);
-                g.newPath();
-                g.moveTo(cx - 18, y1);
-                g.lineTo(cx + 18, y1);
-                g.moveTo(cx - 12, y2);
-                g.lineTo(cx + 12, y2);
-                g.strokePath(pen);
+        function openNotePopupDialog(title, initialText, onConfirm) {
+            var dlg = new Window("dialog", title, undefined, { resizeable: true });
+            dlg.orientation = "column";
+            dlg.alignChildren = ["fill", "fill"];
+            dlg.margins = 10;
+            dlg.spacing = 8;
+            dlg.preferredSize = [460, 320];
+
+            var et = dlg.add("edittext", undefined, initialText || "", { multiline: true, wantReturn: true });
+            et.alignment = ["fill", "fill"];
+            et.minimumSize = [260, 160];
+
+            var rowBtns = dlg.add("group");
+            rowBtns.orientation = "row";
+            rowBtns.alignment = ["right", "bottom"];
+            var btnOk = rowBtns.add("button", undefined, "保存备注");
+            var btnCancel = rowBtns.add("button", undefined, "取消");
+            btnOk.onClick = function () {
+                if (onConfirm) onConfirm(et.text);
+                dlg.close(1);
             };
-            grip.addEventListener("mousedown", function (e) {
-                var sy = (typeof e.screenY === "number") ? e.screenY : e.clientY;
-                var curH = targetEdit.size ? targetEdit.size[1] : targetEdit.preferredSize.height;
-                dragState = {
-                    startY: sy,
-                    startH: curH || targetEdit.preferredSize.height,
-                    lastH: curH || targetEdit.preferredSize.height,
-                    target: targetEdit,
-                    minH: minH,
-                    maxH: maxH
-                };
-            });
-            return grip;
+            btnCancel.onClick = function () { dlg.close(0); };
+            dlg.onResizing = dlg.onResize = function () { this.layout.resize(); };
+            dlg.layout.layout(true);
+            dlg.center();
+            dlg.show();
         }
 
-        win.addEventListener("mousemove", function (e) {
-            if (!dragState) return;
-            if (typeof e.buttons === "number" && e.buttons === 0) {
-                dragState = null;
-                return;
-            }
-            var sy = (typeof e.screenY === "number") ? e.screenY : e.clientY;
-            var dy = sy - dragState.startY;
-            var nextH = Math.max(dragState.minH, Math.min(dragState.maxH, Math.round(dragState.startH + dy)));
-            if (Math.abs(nextH - dragState.lastH) >= 2) {
-                dragState.lastH = nextH;
-                dragState.target.preferredSize.height = nextH;
-                win.layout.layout(true);
-            }
-        }, true);
-
-        win.addEventListener("mouseup", function () {
-            dragState = null;
-        }, true);
-
         var etCurNote = grpCurNote.add("edittext", undefined, "", { multiline: true, wantReturn: true });
-        etCurNote.preferredSize.height = 52;
-        addDragResizeGrip(grpCurNote, etCurNote, 42, 240);
+        etCurNote.preferredSize.height = 54;
 
         var txtStatus = tabMain.add("statictext", undefined, "就绪", { multiline: true });
         txtStatus.preferredSize.height = 30;
@@ -687,12 +661,15 @@
         var ddListStar = rowListStar.add("dropdownlist", undefined, ["普通", "★主工程", "☆重点", "测试"]);
         ddListStar.selection = 0;
         ddListStar.alignment = ["fill", "center"];
+        var btnPopupListNote = rowListStar.add("button", undefined, "大窗编辑");
+        btnPopupListNote.preferredSize = [64, 20];
+        btnPopupListNote.alignment = ["right", "center"];
+        btnPopupListNote.helpTip = "打开可拖拉边角调大小的窗口来编辑长备注";
 
         var etListNote = tabView.add("edittext", undefined, "", { multiline: true, wantReturn: true });
-        etListNote.preferredSize.height = 68;
-        etListNote.minimumSize.height = 50;
+        etListNote.preferredSize.height = 72;
+        etListNote.minimumSize.height = 54;
         etListNote.alignment = ["fill", "top"];
-        addDragResizeGrip(tabView, etListNote, 50, 300);
 
         var rowListBtns = tabView.add("group");
         rowListBtns.orientation = "row";
@@ -935,6 +912,28 @@
             }
             app.open(targetFile);
             refreshState();
+        };
+
+        btnPopupListNote.onClick = function () {
+            if (!lstFiles.selection || aeListRows.length === 0) {
+                alert("请先在列表里选中一个 AE 工程。");
+                return;
+            }
+            var item = aeListRows[lstFiles.selection.index];
+            openNotePopupDialog("编辑备注 - " + item.fileName, etListNote.text, function (newTxt) {
+                etListNote.text = newTxt;
+                btnSaveListNote.onClick();
+            });
+        };
+
+        btnPopupCurNote.onClick = function () {
+            var fn = (app.project && app.project.file) ? decodeURI(app.project.file.name) : "当前工程";
+            openNotePopupDialog("编辑备注 - " + fn, etCurNote.text, function (newTxt) {
+                etCurNote.text = newTxt;
+                if (getSelectedProject() && app.project && app.project.file) {
+                    btnSaveCurNote.onClick();
+                }
+            });
         };
 
         btnSaveCurNote.onClick = function () {
