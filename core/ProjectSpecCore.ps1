@@ -526,12 +526,21 @@ function Save-ProjectNotes {
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.AppendLine("项目重点工程与版本备忘（由《项目规范助手》自动同步）")
     [void]$sb.AppendLine("================================================")
-    $ordered = $itemsArr | Sort-Object @{ Expression = { if ($_.star -eq "main") { 0 } elseif ($_.star -eq "key") { 1 } else { 2 } } }, @{ Expression = { $_.updatedAt }; Descending = $true }
+    $ordered = $itemsArr | Sort-Object @{ Expression = { if ($_.star -eq "main") { 0 } elseif ($_.star -eq "key") { 1 } elseif ($_.star -eq "test") { 3 } else { 2 } } }, @{ Expression = { $_.updatedAt }; Descending = $true }
     foreach ($it in $ordered) {
-        $tag = if ($it.star -eq "main") { "[★主工程]" } elseif ($it.star -eq "key") { "[☆重点]" } else { "[备注]" }
+        $tag = if ($it.star -eq "main") { "[★主工程]" } elseif ($it.star -eq "key") { "[☆重点]" } elseif ($it.star -eq "test") { "[测试]" } else { "[备注]" }
         $fileName = Split-Path -Leaf $it.relPath
-        $noteTxt = if ($it.note) { " —— $($it.note)" } else { "" }
-        [void]$sb.AppendLine("$tag [$($it.kind)] $fileName$noteTxt")
+        $rawNote = ([string]$it.note) -replace "`r`n", "`n" -replace "`r", "`n"
+        $noteLines = @($rawNote -split "`n" | Where-Object { $_.Trim() -ne "" })
+        if ($noteLines.Count -le 1) {
+            $noteTxt = if ($noteLines.Count -eq 1) { " —— $($noteLines[0].TrimEnd())" } else { "" }
+            [void]$sb.AppendLine("$tag [$($it.kind)] $fileName$noteTxt")
+        } else {
+            [void]$sb.AppendLine("$tag [$($it.kind)] $fileName")
+            foreach ($ln in $noteLines) {
+                [void]$sb.AppendLine("   $($ln.TrimEnd())")
+            }
+        }
         [void]$sb.AppendLine("   路径: $($it.relPath)  (更新: $($it.updatedAt))")
     }
     if ($itemsArr.Count -eq 0) {
@@ -557,7 +566,7 @@ function Set-ProjectFileNote {
             [void]$newItems.Add($it)
         }
     }
-    $cleanStar = if ($Star -in @("main", "key")) { $Star } else { "" }
+    $cleanStar = if ($Star -in @("main", "key", "test")) { $Star } else { "" }
     $cleanNote = if ($Note) { $Note.Trim() } else { "" }
     if ($cleanStar -or $cleanNote) {
         [void]$newItems.Add([PSCustomObject]@{
@@ -607,9 +616,11 @@ function Get-ProjectEngineeringFiles {
             $meta = if ($noteMap.ContainsKey($key)) { $noteMap[$key] } else { $null }
             $star = if ($meta) { [string]$meta.star } else { "" }
             $note = if ($meta) { [string]$meta.note } else { "" }
+            $isDraft = ($rel -match '00_测试草稿')
             if ($StarredOnly -and -not $star) { continue }
-            $starLabel = if ($star -eq "main") { "★ 主工程" } elseif ($star -eq "key") { "☆ 重点" } else { "" }
-            $sortRank = if ($star -eq "main") { 0 } elseif ($star -eq "key") { 1 } else { 2 }
+            $starLabel = if ($star -eq "main") { "★ 主工程" } elseif ($star -eq "key") { "☆ 重点" } elseif ($star -eq "test" -or $isDraft) { "测试" } else { "" }
+            $sortRank = if ($star -eq "main") { 0 } elseif ($star -eq "key") { 1 } elseif ($star -eq "test" -or $isDraft) { 3 } else { 2 }
+            $notePreview = (($note -replace '[\r\n]+', '  ').Trim())
             $rows += [PSCustomObject]@{
                 Star = $star
                 StarLabel = $starLabel
@@ -617,6 +628,7 @@ function Get-ProjectEngineeringFiles {
                 Kind = $sr.Kind
                 FileName = $f.Name
                 Note = $note
+                NotePreview = $notePreview
                 Modified = $f.LastWriteTime.ToString("yyyy-MM-dd HH:mm")
                 LastWriteTime = $f.LastWriteTime
                 RelPath = $rel

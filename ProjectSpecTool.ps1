@@ -183,7 +183,7 @@ $globalCfg = Get-GlobalConfig
                     </Grid.RowDefinitions>
 
                     <Border Grid.Row="0" Background="#EFF6FF" CornerRadius="4" Padding="8,6" Margin="0,0,0,8">
-                        <TextBlock Text="不改原工程文件名、不移动文件夹位置，仅在工具内部标注重点工程（支持多个 ★/☆）和一句话备注，AE 与 C4D 插件会自动同步读取。" Foreground="#1E40AF" FontSize="12" TextWrapping="Wrap"/>
+                        <TextBlock Text="不改原工程文件名、不移动文件夹位置，仅在工具内部标注工程等级（★主工程 / ☆重点 / 测试）和详细多行备注，AE 与 C4D 插件会自动同步读取。" Foreground="#1E40AF" FontSize="12" TextWrapping="Wrap"/>
                     </Border>
 
                     <Grid Grid.Row="1" Margin="0,0,0,8">
@@ -216,7 +216,7 @@ $globalCfg = Get-GlobalConfig
                                 <GridViewColumn Header="标记" Width="82" DisplayMemberBinding="{Binding StarLabel}"/>
                                 <GridViewColumn Header="类型" Width="48" DisplayMemberBinding="{Binding Kind}"/>
                                 <GridViewColumn Header="工程文件名" Width="265" DisplayMemberBinding="{Binding FileName}"/>
-                                <GridViewColumn Header="一句话备注" Width="260" DisplayMemberBinding="{Binding Note}"/>
+                                <GridViewColumn Header="工程备注" Width="260" DisplayMemberBinding="{Binding NotePreview}"/>
                                 <GridViewColumn Header="修改时间" Width="125" DisplayMemberBinding="{Binding Modified}"/>
                             </GridView>
                         </ListView.View>
@@ -231,6 +231,7 @@ $globalCfg = Get-GlobalConfig
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
                                 <Button x:Name="BtnStarMain" Content="标为 ★ 主工程" Style="{StaticResource GreenBtn}"/>
                                 <Button x:Name="BtnStarKey" Content="标为 ☆ 重点工程"/>
+                                <Button x:Name="BtnStarTest" Content="标为 测试工程" Style="{StaticResource SecondaryBtn}"/>
                                 <Button x:Name="BtnStarClear" Content="取消标记" Style="{StaticResource SecondaryBtn}"/>
                                 <Button x:Name="BtnOpenEngFile" Content="用软件打开选中工程" Style="{StaticResource SecondaryBtn}" Margin="16,4,4,4"/>
                                 <Button x:Name="BtnOpenMemoTxt" Content="查看工程备忘.txt" Style="{StaticResource SecondaryBtn}"/>
@@ -241,9 +242,9 @@ $globalCfg = Get-GlobalConfig
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="改动备注：" VerticalAlignment="Center"/>
-                                <TextBox Grid.Column="1" x:Name="TxtSelectedNote" Margin="0,0,6,0" ToolTip="选中上方某个工程后，写一句用途或改动说明"/>
-                                <Button Grid.Column="2" x:Name="BtnSaveFileNote" Content="保存备注"/>
+                                <TextBlock Grid.Column="0" Text="工程备注：" VerticalAlignment="Top" Margin="0,4,0,0"/>
+                                <TextBox Grid.Column="1" x:Name="TxtSelectedNote" Margin="0,0,6,0" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Height="64" VerticalContentAlignment="Top" ToolTip="选中上方工程后，可填写多行备注（如 1. 2. 3. 分点说明）"/>
+                                <Button Grid.Column="2" x:Name="BtnSaveFileNote" Content="保存备注" VerticalAlignment="Top"/>
                             </Grid>
                         </Grid>
                     </Border>
@@ -733,6 +734,7 @@ function Update-SelectedFileBookmark {
 
 $ctrl["BtnStarMain"].Add_Click({ Update-SelectedFileBookmark -NewStar "main" })
 $ctrl["BtnStarKey"].Add_Click({ Update-SelectedFileBookmark -NewStar "key" })
+$ctrl["BtnStarTest"].Add_Click({ Update-SelectedFileBookmark -NewStar "test" })
 $ctrl["BtnStarClear"].Add_Click({ Update-SelectedFileBookmark -NewStar "" })
 $ctrl["BtnSaveFileNote"].Add_Click({ Update-SelectedFileBookmark -KeepExistingStar $true })
 

@@ -491,7 +491,7 @@ def save_project_notes(proj_path, notes_obj):
 
     items = list(notes_obj.get("items", []))
     items.sort(key=lambda x: x.get("updatedAt", ""), reverse=True)
-    items.sort(key=lambda x: 0 if x.get("star") == "main" else (1 if x.get("star") == "key" else 2))
+    items.sort(key=lambda x: 0 if x.get("star") == "main" else (1 if x.get("star") == "key" else (3 if x.get("star") == "test" else 2)))
 
     lines = [
         "项目重点工程与版本备忘（由《项目规范助手》自动同步）",
@@ -499,11 +499,18 @@ def save_project_notes(proj_path, notes_obj):
     ]
     for it in items:
         star = it.get("star", "")
-        tag = "[★主工程]" if star == "main" else ("[☆重点]" if star == "key" else "[备注]")
+        tag = "[★主工程]" if star == "main" else ("[☆重点]" if star == "key" else ("[测试]" if star == "test" else "[备注]"))
         rel = it.get("relPath", "").replace("/", "\\")
         fn = os.path.basename(rel)
-        note_txt = f" —— {it['note']}" if it.get("note") else ""
-        lines.append(f"{tag} [{it.get('kind', '')}] {fn}{note_txt}")
+        note_txt = it.get("note") or ""
+        note_lines = [ln.rstrip() for ln in note_txt.splitlines() if ln.strip()]
+        if len(note_lines) <= 1:
+            suffix = f" —— {note_lines[0]}" if note_lines else ""
+            lines.append(f"{tag} [{it.get('kind', '')}] {fn}{suffix}")
+        else:
+            lines.append(f"{tag} [{it.get('kind', '')}] {fn}")
+            for ln in note_lines:
+                lines.append(f"   {ln}")
         lines.append(f"   路径: {rel}  (更新: {it.get('updatedAt', '')})")
     if not items:
         lines.append("（暂无重点工程标注或备注）")
@@ -519,7 +526,7 @@ def upsert_project_note(proj_path, rel_path, kind, star, note):
         it for it in data.get("items", [])
         if it.get("relPath", "").replace("/", "\\").lstrip("\\").lower() != norm_rel.lower()
     ]
-    clean_star = star if star in ("main", "key") else ""
+    clean_star = star if star in ("main", "key", "test") else ""
     clean_note = (note or "").strip()
     if clean_star or clean_note:
         next_items.append({
@@ -555,7 +562,7 @@ def scan_cg_files(proj_path):
             star = meta.get("star", "") if meta else ""
             note = meta.get("note", "") if meta else ""
             is_draft = ("00_测试草稿" in rel)
-            rank = 0 if star == "main" else (1 if star == "key" else (3 if is_draft else 2))
+            rank = 0 if star == "main" else (1 if star == "key" else (3 if (star == "test" or is_draft) else 2))
             try:
                 mtime = os.path.getmtime(full)
             except Exception:
@@ -669,11 +676,12 @@ class CgFilesTreeModel(c4d.gui.TreeViewFunctions):
 
         star = obj.get("star", "")
         if col == 0:
-            txt = "★主" if star == "main" else ("☆重" if star == "key" else ("草稿" if obj.get("isDraft") else "-"))
+            txt = "★主" if star == "main" else ("☆重" if star == "key" else ("测试" if (star == "test" or obj.get("isDraft")) else "-"))
         elif col == 1:
             txt = obj.get("fileName", "")
         else:
-            txt = obj.get("note", "")
+            raw_note = obj.get("note", "") or ""
+            txt = "  ".join(ln.strip() for ln in raw_note.splitlines() if ln.strip())
 
         if is_sel:
             fg = c4d.Vector(1.0, 1.0, 1.0)
@@ -681,7 +689,7 @@ class CgFilesTreeModel(c4d.gui.TreeViewFunctions):
             fg = c4d.Vector(1.0, 0.82, 0.35)
         elif col == 0 and star == "key":
             fg = c4d.Vector(0.55, 0.82, 1.0)
-        elif col == 0 and obj.get("isDraft"):
+        elif col == 0 and (star == "test" or obj.get("isDraft")):
             fg = c4d.Vector(0.65, 0.65, 0.65)
         else:
             fg = c4d.Vector(0.88, 0.88, 0.88)
@@ -833,14 +841,14 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.AddButton(self.ID_BTN_APPLY_RENDER, c4d.BFH_SCALEFIT, 100, 22, "写入渲染路径并打开渲染设置")
         self.GroupEnd()
 
-        self.GroupBegin(0, c4d.BFH_SCALEFIT, 1, 0, "当前工程标记与备忘")
+        self.GroupBegin(0, c4d.BFH_SCALEFIT, 1, 0, "当前工程标记与备忘（支持多行 1/2/3 分点）")
         self.GroupBorder(c4d.BORDER_GROUP_IN)
         self.GroupBorderSpace(6, 4, 6, 6)
-        self.GroupBegin(0, c4d.BFH_SCALEFIT, 3, 0, "")
-        self.AddComboBox(self.ID_CUR_STAR, c4d.BFH_LEFT, 76, 0)
-        self.AddEditText(self.ID_CUR_NOTE, c4d.BFH_SCALEFIT, 60, 0)
-        self.AddButton(self.ID_BTN_SAVE_CUR_NOTE, c4d.BFH_RIGHT, 58, 18, "存备注")
+        self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
+        self.AddComboBox(self.ID_CUR_STAR, c4d.BFH_LEFT, 82, 0)
+        self.AddButton(self.ID_BTN_SAVE_CUR_NOTE, c4d.BFH_RIGHT, 68, 18, "存备注")
         self.GroupEnd()
+        self.AddMultiLineEditText(self.ID_CUR_NOTE, c4d.BFH_SCALEFIT, 100, 48, 0)
         self.AddStaticText(self.ID_STATUS, c4d.BFH_SCALEFIT, 80, 0, "就绪")
         self.GroupEnd()
 
@@ -878,7 +886,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.AddComboBox(self.ID_TREE_STAR, c4d.BFH_SCALEFIT, 80, 0)
         self.GroupEnd()
 
-        self.AddMultiLineEditText(self.ID_TREE_NOTE, c4d.BFH_SCALEFIT, 100, 44, 0)
+        self.AddMultiLineEditText(self.ID_TREE_NOTE, c4d.BFH_SCALEFIT, 100, 74, 0)
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
         self.AddButton(self.ID_BTN_SAVE_TREE_NOTE, c4d.BFH_SCALEFIT, 90, 20, "保存标记与备注")
         self.AddButton(self.ID_BTN_OPEN_TREE_FILE, c4d.BFH_RIGHT, 68, 20, "打开工程")
@@ -917,11 +925,12 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             self.AddChild(cid, 0, "普通")
             self.AddChild(cid, 1, "★主工程")
             self.AddChild(cid, 2, "☆重点")
+            self.AddChild(cid, 3, "测试")
         self.FreeChildren(self.ID_FILTER_MODE)
         self.AddChild(self.ID_FILTER_MODE, 0, "全部")
-        self.AddChild(self.ID_FILTER_MODE, 1, "★/☆重点")
-        self.AddChild(self.ID_FILTER_MODE, 2, "正片工程")
-        self.AddChild(self.ID_FILTER_MODE, 3, "草稿")
+        self.AddChild(self.ID_FILTER_MODE, 1, "★主工程")
+        self.AddChild(self.ID_FILTER_MODE, 2, "☆重点")
+        self.AddChild(self.ID_FILTER_MODE, 3, "测试")
         self.SetInt32(self.ID_FILTER_MODE, 0)
 
         if self.tree_gui:
@@ -967,10 +976,16 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                 return it
         return None
 
+    def _star_to_idx(self, star):
+        return {"main": 1, "key": 2, "test": 3}.get(star, 0)
+
+    def _idx_to_star(self, idx):
+        return {1: "main", 2: "key", 3: "test"}.get(idx, "")
+
     def _on_tree_select(self, obj):
         star = obj.get("star", "")
         self.SetString(self.ID_TREE_SEL_NAME, f"已选：{obj.get('fileName', '')}")
-        self.SetInt32(self.ID_TREE_STAR, 1 if star == "main" else (2 if star == "key" else 0))
+        self.SetInt32(self.ID_TREE_STAR, self._star_to_idx(star))
         self.SetString(self.ID_TREE_NOTE, obj.get("note", ""))
 
     def _on_tree_doubleclick(self, obj):
@@ -999,11 +1014,11 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         filtered = []
         selected_item = None
         for idx, row in enumerate(rows):
-            if fmode == 1 and row["star"] not in ("main", "key"):
+            if fmode == 1 and row["star"] != "main":
                 continue
-            if fmode == 2 and row["isDraft"]:
+            if fmode == 2 and row["star"] != "key":
                 continue
-            if fmode == 3 and not row["isDraft"]:
+            if fmode == 3 and not (row["star"] == "test" or row["isDraft"]):
                 continue
             if kw:
                 hay = f"{row['fileName']} {row['note']} {row['relPath']}".lower()
@@ -1050,9 +1065,9 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                 break
         if match:
             star = match.get("star", "")
-            self.SetInt32(self.ID_CUR_STAR, 1 if star == "main" else (2 if star == "key" else 0))
+            self.SetInt32(self.ID_CUR_STAR, self._star_to_idx(star))
             self.SetString(self.ID_CUR_NOTE, match.get("note", ""))
-            lbl = "★主工程" if star == "main" else ("☆重点" if star == "key" else "已备注")
+            lbl = "★主工程" if star == "main" else ("☆重点" if star == "key" else ("测试" if star == "test" else "已备注"))
             self.SetString(self.ID_STATUS, f"当前：{lbl}")
         else:
             self.SetInt32(self.ID_CUR_STAR, 0)
@@ -1150,8 +1165,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                 self.cfg["defaultAuthor"] = author_val
             save_global_config(self.cfg)
 
-            star_idx = self.GetInt32(self.ID_CUR_STAR)
-            star_val = "main" if star_idx == 1 else ("key" if star_idx == 2 else "")
+            star_val = self._idx_to_star(self.GetInt32(self.ID_CUR_STAR))
             note_str = self.GetString(self.ID_CUR_NOTE).strip()
             if star_val or note_str:
                 rel = _get_rel_path_in_project(proj["path"], target)
@@ -1172,8 +1186,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             c4d.gui.MessageDialog("请先保存当前 C4D 工程，再保存备注。")
             return
         rel = _get_rel_path_in_project(proj["path"], cur_full)
-        star_idx = self.GetInt32(self.ID_CUR_STAR)
-        star_val = "main" if star_idx == 1 else ("key" if star_idx == 2 else "")
+        star_val = self._idx_to_star(self.GetInt32(self.ID_CUR_STAR))
         note_val = self.GetString(self.ID_CUR_NOTE).strip()
         upsert_project_note(proj["path"], rel, "CG", star_val, note_val)
         self.refresh_current_doc_note()
@@ -1186,8 +1199,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         if not proj or not item:
             c4d.gui.MessageDialog("请先在列表里点选一个工程文件。")
             return
-        star_idx = self.GetInt32(self.ID_TREE_STAR)
-        star_val = "main" if star_idx == 1 else ("key" if star_idx == 2 else "")
+        star_val = self._idx_to_star(self.GetInt32(self.ID_TREE_STAR))
         note_val = self.GetString(self.ID_TREE_NOTE).strip()
         upsert_project_note(proj["path"], item["relPath"], "CG", star_val, note_val)
         self.refresh_current_doc_note()

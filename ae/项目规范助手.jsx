@@ -126,8 +126,8 @@
         // Sync human-readable memo file
         var items = (notesObj && notesObj.items) ? notesObj.items.slice(0) : [];
         items.sort(function (a, b) {
-            var ra = a.star === "main" ? 0 : (a.star === "key" ? 1 : 2);
-            var rb = b.star === "main" ? 0 : (b.star === "key" ? 1 : 2);
+            var ra = a.star === "main" ? 0 : (a.star === "key" ? 1 : (a.star === "test" ? 3 : 2));
+            var rb = b.star === "main" ? 0 : (b.star === "key" ? 1 : (b.star === "test" ? 3 : 2));
             if (ra !== rb) return ra - rb;
             return String(b.updatedAt || "") > String(a.updatedAt || "") ? 1 : -1;
         });
@@ -137,11 +137,26 @@
         ];
         for (var i = 0; i < items.length; i++) {
             var it = items[i];
-            var tag = it.star === "main" ? "[★主工程]" : (it.star === "key" ? "[☆重点]" : "[备注]");
+            var tag = it.star === "main" ? "[★主工程]" : (it.star === "key" ? "[☆重点]" : (it.star === "test" ? "[测试]" : "[备注]"));
             var parts = toWinSlash(it.relPath).split("\\");
             var fn = parts[parts.length - 1];
-            var noteTxt = it.note ? (" —— " + it.note) : "";
-            lines.push(tag + " [" + (it.kind || "") + "] " + fn + noteTxt);
+            var rawNote = String(it.note || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+            var noteLines = [];
+            if (rawNote) {
+                var splitLines = rawNote.split("\n");
+                for (var j = 0; j < splitLines.length; j++) {
+                    if (trimStr(splitLines[j])) noteLines.push(splitLines[j].replace(/\s+$/, ""));
+                }
+            }
+            if (noteLines.length <= 1) {
+                var oneNote = noteLines.length === 1 ? (" —— " + noteLines[0]) : "";
+                lines.push(tag + " [" + (it.kind || "") + "] " + fn + oneNote);
+            } else {
+                lines.push(tag + " [" + (it.kind || "") + "] " + fn);
+                for (var k = 0; k < noteLines.length; k++) {
+                    lines.push("   " + noteLines[k]);
+                }
+            }
             lines.push("   路径: " + toWinSlash(it.relPath) + "  (更新: " + (it.updatedAt || "") + ")");
         }
         if (items.length === 0) lines.push("（暂无重点工程标注或备注）");
@@ -158,7 +173,7 @@
                 nextItems.push(it);
             }
         }
-        var cleanStar = (star === "main" || star === "key") ? star : "";
+        var cleanStar = (star === "main" || star === "key" || star === "test") ? star : "";
         var cleanNote = trimStr(note);
         if (cleanStar || cleanNote) {
             nextItems.push({
@@ -203,7 +218,7 @@
                         var star = meta ? (meta.star || "") : "";
                         var note = meta ? (meta.note || "") : "";
                         var isDraft = rel.indexOf("00_测试草稿") !== -1;
-                        var rank = star === "main" ? 0 : (star === "key" ? 1 : (isDraft ? 3 : 2));
+                        var rank = star === "main" ? 0 : (star === "key" ? 1 : ((star === "test" || isDraft) ? 3 : 2));
                         var modTime = item.modified ? item.modified.getTime() : 0;
                         results.push({
                             relPath: rel,
@@ -519,17 +534,25 @@
         var btnRenFinal = grpRender.add("button", undefined, "整片最终交付 (VF)");
         btnRenFinal.helpTip = "06_EXPORT输出成片\\03_FINAL最终交付版";
 
-        var rowCurNote1 = tabMain.add("group");
+        var grpCurNote = tabMain.add("panel", undefined, "当前工程标记与备忘（支持多行 1/2/3 分点）");
+        grpCurNote.orientation = "column";
+        grpCurNote.alignChildren = ["fill", "top"];
+        grpCurNote.spacing = 4;
+        grpCurNote.margins = 8;
+
+        var rowCurNote1 = grpCurNote.add("group");
         rowCurNote1.orientation = "row";
         rowCurNote1.alignChildren = ["fill", "center"];
-        var ddCurStar = rowCurNote1.add("dropdownlist", undefined, ["普通", "★主", "☆重点"]);
+        var ddCurStar = rowCurNote1.add("dropdownlist", undefined, ["普通", "★主工程", "☆重点", "测试"]);
         ddCurStar.selection = 0;
-        ddCurStar.preferredSize.width = 62;
-        var etCurNote = rowCurNote1.add("edittext", undefined, "");
-        etCurNote.preferredSize.width = 100;
-        etCurNote.alignment = ["fill", "center"];
+        ddCurStar.preferredSize.width = 82;
+        ddCurStar.alignment = ["left", "center"];
         var btnSaveCurNote = rowCurNote1.add("button", undefined, "存备忘");
-        btnSaveCurNote.preferredSize = [54, 20];
+        btnSaveCurNote.preferredSize = [64, 22];
+        btnSaveCurNote.alignment = ["right", "center"];
+
+        var etCurNote = grpCurNote.add("edittext", undefined, "", { multiline: true, wantReturn: true });
+        etCurNote.preferredSize.height = 48;
 
         var txtStatus = tabMain.add("statictext", undefined, "就绪", { multiline: true });
         txtStatus.preferredSize.height = 30;
@@ -548,9 +571,9 @@
         etSearch.preferredSize.width = 100;
         etSearch.alignment = ["fill", "center"];
         etSearch.helpTip = "输入关键词筛选工程名或备注";
-        var ddFilter = rowSearch.add("dropdownlist", undefined, ["全部", "★/☆重点", "正片", "草稿"]);
+        var ddFilter = rowSearch.add("dropdownlist", undefined, ["全部", "★主工程", "☆重点", "测试"]);
         ddFilter.selection = 0;
-        ddFilter.preferredSize.width = 68;
+        ddFilter.preferredSize.width = 76;
 
         var lstFiles = tabView.add("listbox", undefined, undefined, {
             numberOfColumns: 3,
@@ -565,12 +588,12 @@
         rowListStar.orientation = "row";
         rowListStar.alignChildren = ["fill", "center"];
         rowListStar.add("statictext", undefined, "标记:").preferredSize.width = 34;
-        var ddListStar = rowListStar.add("dropdownlist", undefined, ["普通", "★主工程", "☆重点"]);
+        var ddListStar = rowListStar.add("dropdownlist", undefined, ["普通", "★主工程", "☆重点", "测试"]);
         ddListStar.selection = 0;
         ddListStar.alignment = ["fill", "center"];
 
-        var etListNote = tabView.add("edittext", undefined, "", { multiline: true });
-        etListNote.preferredSize.height = 44;
+        var etListNote = tabView.add("edittext", undefined, "", { multiline: true, wantReturn: true });
+        etListNote.preferredSize.height = 72;
 
         var rowListBtns = tabView.add("group");
         rowListBtns.orientation = "row";
@@ -618,6 +641,20 @@
         var projects = [];
         var aeListRows = [];
 
+        function starToIdx(star) {
+            if (star === "main") return 1;
+            if (star === "key") return 2;
+            if (star === "test") return 3;
+            return 0;
+        }
+
+        function idxToStar(idx) {
+            if (idx === 1) return "main";
+            if (idx === 2) return "key";
+            if (idx === 3) return "test";
+            return "";
+        }
+
         function getSelectedProject() {
             if (!ddProj.selection) return null;
             return projects[ddProj.selection.index];
@@ -641,17 +678,17 @@
 
             for (var i = 0; i < allRows.length; i++) {
                 var r = allRows[i];
-                if (fIdx === 1 && r.star !== "main" && r.star !== "key") continue;
-                if (fIdx === 2 && r.isDraft) continue;
-                if (fIdx === 3 && !r.isDraft) continue;
+                if (fIdx === 1 && r.star !== "main") continue;
+                if (fIdx === 2 && r.star !== "key") continue;
+                if (fIdx === 3 && !(r.star === "test" || r.isDraft)) continue;
                 if (kw) {
                     var hay = (r.fileName + " " + r.note + " " + r.relPath).toLowerCase();
                     if (hay.indexOf(kw) === -1) continue;
                 }
-                var colTag = r.star === "main" ? "  ★主" : (r.star === "key" ? "  ☆重" : (r.isDraft ? "  草稿" : "  -"));
+                var colTag = r.star === "main" ? "  ★主" : (r.star === "key" ? "  ☆重" : ((r.star === "test" || r.isDraft) ? "  测试" : "  -"));
                 var li = lstFiles.add("item", colTag);
                 li.subItems[0].text = r.fileName;
-                li.subItems[1].text = r.note || "";
+                li.subItems[1].text = trimStr(String(r.note || "").replace(/[\r\n]+/g, "  "));
                 if (targetRel && r.relPath.toLowerCase() === targetRel) {
                     selIdx = aeListRows.length;
                 }
@@ -660,7 +697,7 @@
             if (aeListRows.length > 0) {
                 lstFiles.selection = selIdx >= 0 ? selIdx : 0;
                 var activeItem = aeListRows[lstFiles.selection.index];
-                ddListStar.selection = activeItem.star === "main" ? 1 : (activeItem.star === "key" ? 2 : 0);
+                ddListStar.selection = starToIdx(activeItem.star);
                 etListNote.text = activeItem.note || "";
             } else {
                 ddListStar.selection = 0;
@@ -686,11 +723,12 @@
                 }
             }
             if (curMatch) {
-                ddCurStar.selection = curMatch.star === "main" ? 1 : (curMatch.star === "key" ? 2 : 0);
+                ddCurStar.selection = starToIdx(curMatch.star);
                 etCurNote.text = curMatch.note || "";
                 if (curMatch.star || curMatch.note) {
-                    var lbl = curMatch.star === "main" ? "★主工程" : (curMatch.star === "key" ? "☆重点" : "已备注");
-                    txtStatus.text = "当前[" + lbl + "]" + (curMatch.note ? (" | " + curMatch.note) : "");
+                    var lbl = curMatch.star === "main" ? "★主工程" : (curMatch.star === "key" ? "☆重点" : (curMatch.star === "test" ? "测试" : "已备注"));
+                    var noteOneLine = trimStr(String(curMatch.note || "").replace(/[\r\n]+/g, "  "));
+                    txtStatus.text = "当前[" + lbl + "]" + (noteOneLine ? (" | " + noteOneLine) : "");
                 }
             } else {
                 ddCurStar.selection = 0;
@@ -739,7 +777,7 @@
             if (!lstFiles.selection || aeListRows.length === 0) return;
             var item = aeListRows[lstFiles.selection.index];
             if (!item) return;
-            ddListStar.selection = item.star === "main" ? 1 : (item.star === "key" ? 2 : 0);
+            ddListStar.selection = starToIdx(item.star);
             etListNote.text = item.note || "";
         };
 
@@ -754,7 +792,7 @@
             }
             var item = aeListRows[lstFiles.selection.index];
             var sIdx = ddListStar.selection ? ddListStar.selection.index : 0;
-            var sVal = sIdx === 1 ? "main" : (sIdx === 2 ? "key" : "");
+            var sVal = idxToStar(sIdx);
             var nVal = trimStr(etListNote.text);
             try {
                 upsertProjectNote(p.path, item.relPath, "AE", sVal, nVal);
@@ -786,7 +824,7 @@
             }
             var rel = getRelPathInProject(p.path, app.project.file.fsName);
             var starIdx = ddCurStar.selection ? ddCurStar.selection.index : 0;
-            var starVal = starIdx === 1 ? "main" : (starIdx === 2 ? "key" : "");
+            var starVal = idxToStar(starIdx);
             var noteVal = trimStr(etCurNote.text);
             try {
                 upsertProjectNote(p.path, rel, "AE", starVal, noteVal);
@@ -909,7 +947,7 @@
             }
             app.project.save(outFile);
             var starIdxSave = ddCurStar.selection ? ddCurStar.selection.index : 0;
-            var starToSet = starIdxSave === 1 ? "main" : (starIdxSave === 2 ? "key" : "");
+            var starToSet = idxToStar(starIdxSave);
             var noteStr = trimStr(etCurNote.text);
             if (starToSet || noteStr) {
                 try {
