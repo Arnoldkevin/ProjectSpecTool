@@ -397,8 +397,19 @@ function Save-GlobalConfig {
 }
 function Get-DefaultSpecRules {
     return [PSCustomObject]@{
-        version = 1
+        version = 2
         schemeName = "标准后期项目规范（默认）"
+        formats = [PSCustomObject]@{
+            dateFormat = "yyyyMMdd"
+            seqDigits = 2
+            versionPrefix = "V"
+            versionDigits = 2
+            minorSeparator = "_"
+            minorDigits = 2
+            finalTag = "VF"
+            prefixMode = "smart_cn"
+            cleanEmptySeparators = $true
+        }
         project = [PSCustomObject]@{
             idPrefix = "P"
             idDigits = 3
@@ -406,6 +417,11 @@ function Get-DefaultSpecRules {
             defaultProjectTypes = @("企业宣传片", "产品宣传片", "片头", "片尾", "三维动画", "发布会主视觉", "短视频")
             defaultResolutions = @("1080p", "4K", "1080x1920", "2K")
         }
+        scanApps = @(
+            [PSCustomObject]@{ kind = "PR"; label = "PR 工程"; dir = "02_PRO剪辑工程"; ext = ".prproj" },
+            [PSCustomObject]@{ kind = "AE"; label = "AE 工程"; dir = "03_AE合成工程"; ext = ".aep" },
+            [PSCustomObject]@{ kind = "CG"; label = "C4D 工程"; dir = "04_CG三维工程"; ext = ".c4d" }
+        )
         scanRoots = [PSCustomObject]@{
             PR = [PSCustomObject]@{ dir = "02_PRO剪辑工程"; ext = ".prproj" }
             AE = [PSCustomObject]@{ dir = "03_AE合成工程"; ext = ".aep" }
@@ -451,21 +467,133 @@ function Get-DefaultSpecRules {
             "08_DOC资料文档\04_合同授权文件"
         )
         namingRules = @(
-            [PSCustomObject]@{ key = "AE_DRAFT"; label = "AE 过程小样"; dir = "03_AE合成工程\06_AE渲染输出\01_测试小样"; template = "{P}_{O}_{D}_{SEQ}_{R}"; defaultContent = "小样"; defaultExt = ".mp4"; showInDesktop = $true },
-            [PSCustomObject]@{ key = "AE_HANDOFF"; label = "AE 交付同事/剪辑"; dir = "03_AE合成工程\06_AE渲染输出\02_交付合成与剪辑"; template = "{P}_{O}_{D}_{SEQ}_{A}"; defaultContent = "合成片段"; defaultExt = ".mov"; showInDesktop = $true },
-            [PSCustomObject]@{ key = "EXPORT_DRAFT"; label = "整片 · 草稿版"; dir = "06_EXPORT输出成片\01_DRAFT草稿版"; template = "{P}{_O}_{D}_{SEQ}_{R}"; defaultContent = ""; defaultExt = ".mp4"; showInDesktop = $true },
-            [PSCustomObject]@{ key = "EXPORT_REVIEW"; label = "整片 · 审片版"; dir = "06_EXPORT输出成片\02_REVIEW审片版"; template = "{P}_{V}_{R}"; conflictTemplate = "{P}_{V}_{D}_{SEQ}_{R}"; defaultContent = ""; defaultExt = ".mp4"; showInDesktop = $true },
-            [PSCustomObject]@{ key = "EXPORT_FINAL"; label = "整片 · 最终交付"; dir = "06_EXPORT输出成片\03_FINAL最终交付版"; template = "{P}_VF_{R}"; defaultContent = ""; defaultExt = ".mp4"; showInDesktop = $true },
-            [PSCustomObject]@{ key = "PR_PROJ"; label = "PR 剪辑工程"; dir = "02_PRO剪辑工程\01_主工程文件"; template = "{P}{_O}_{V}_{D}_{A}"; defaultContent = ""; defaultExt = ".prproj"; showInDesktop = $true },
-            [PSCustomObject]@{ key = "AE_PROJ"; label = "AE 合成工程"; dir = "03_AE合成工程\01_主工程文件"; template = "{P}_AE_{O}_{V}_{A}"; draftDir = "03_AE合成工程\01_主工程文件\00_测试草稿"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "主合成"; defaultExt = ".aep"; showInDesktop = $true },
-            [PSCustomObject]@{ key = "CG_PROJ"; label = "C4D 三维工程"; dir = "04_CG三维工程\01_三维源工程"; template = "{P}_CG_{O}_{V}_{A}"; draftDir = "04_CG三维工程\01_三维源工程\00_测试草稿"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "主场景"; defaultExt = ".c4d"; showInDesktop = $true },
-            [PSCustomObject]@{ key = "CG_RENDER_DIR"; label = "C4D 渲染输出序列"; dir = "04_CG三维工程\04_渲染序列_RENDER\{D}_{O}_{SEQ}"; template = "{O}_{SEQ}_"; defaultContent = "场景渲染"; defaultExt = ""; showInDesktop = $false },
-            [PSCustomObject]@{ key = "AI_IMG"; label = "AI 图片"; dir = "05_AI生成内容\01_AI图片_IMG"; template = "{P}_AI_IMG_{O}_{V}"; defaultContent = "参考图"; defaultExt = ".png"; showInDesktop = $true },
-            [PSCustomObject]@{ key = "AI_CLIP"; label = "AI 视频"; dir = "05_AI生成内容\02_AI视频_CLIP"; template = "{P}_AI_CLIP_{O}_{V}"; defaultContent = "S01"; defaultExt = ".mp4"; showInDesktop = $true },
-            [PSCustomObject]@{ key = "AI_PROMPT"; label = "AI 提示词"; dir = "05_AI生成内容\03_AI提示词文档_PROMPT"; template = "{P}_AI_PROMPT_{O}"; defaultContent = "S01"; defaultExt = ".docx"; showInDesktop = $true },
-            [PSCustomObject]@{ key = "DOC_GENERAL"; label = "文档（修改记录等）"; dir = "08_DOC资料文档\02_客户修改记录"; template = "{P}_{O}_{D}"; defaultContent = "修改记录"; defaultExt = ".docx"; showInDesktop = $true }
+            [PSCustomObject]@{ key = "AE_DRAFT"; label = "AE 过程小样"; dir = "03_AE合成工程\06_AE渲染输出\01_测试小样"; template = "{P}_{O}_{D}_{SEQ}_{R}"; defaultContent = "小样"; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
+            [PSCustomObject]@{ key = "AE_HANDOFF"; label = "AE 交付同事/剪辑"; dir = "03_AE合成工程\06_AE渲染输出\02_交付合成与剪辑"; template = "{P}_{O}_{D}_{SEQ}_{A}"; defaultContent = "合成片段"; defaultExt = ".mov"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
+            [PSCustomObject]@{ key = "EXPORT_DRAFT"; label = "整片 · 草稿版"; dir = "06_EXPORT输出成片\01_DRAFT草稿版"; template = "{P}{_O}_{D}_{SEQ}_{R}"; defaultContent = ""; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
+            [PSCustomObject]@{ key = "EXPORT_REVIEW"; label = "整片 · 审片版"; dir = "06_EXPORT输出成片\02_REVIEW审片版"; template = "{P}_{V}_{R}"; conflictTemplate = "{P}_{V}_{D}_{SEQ}_{R}"; defaultContent = ""; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
+            [PSCustomObject]@{ key = "EXPORT_FINAL"; label = "整片 · 最终交付"; dir = "06_EXPORT输出成片\03_FINAL最终交付版"; template = "{P}_VF_{R}"; defaultContent = ""; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
+            [PSCustomObject]@{ key = "PR_PROJ"; label = "PR 剪辑工程"; dir = "02_PRO剪辑工程\01_主工程文件"; template = "{P}{_O}_{V}_{D}_{A}"; defaultContent = ""; defaultExt = ".prproj"; showInDesktop = $true; targetApps = @("desktop") },
+            [PSCustomObject]@{ key = "AE_PROJ"; label = "AE 合成工程"; dir = "03_AE合成工程\01_主工程文件"; template = "{P}_AE_{O}_{V}_{A}"; draftDir = "03_AE合成工程\01_主工程文件\00_测试草稿"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "主合成"; defaultExt = ".aep"; showInDesktop = $true; targetApps = @("desktop", "ae_save") },
+            [PSCustomObject]@{ key = "CG_PROJ"; label = "C4D 三维工程"; dir = "04_CG三维工程\01_三维源工程"; template = "{P}_CG_{O}_{V}_{A}"; draftDir = "04_CG三维工程\01_三维源工程\00_测试草稿"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "主场景"; defaultExt = ".c4d"; showInDesktop = $true; targetApps = @("desktop", "c4d_save") },
+            [PSCustomObject]@{ key = "CG_RENDER_DIR"; label = "C4D 渲染输出序列"; dir = "04_CG三维工程\04_渲染序列_RENDER\{D}_{O}_{SEQ}"; template = "{O}_{SEQ}_"; defaultContent = "场景渲染"; defaultExt = ""; showInDesktop = $false; targetApps = @("c4d_render") },
+            [PSCustomObject]@{ key = "AI_IMG"; label = "AI 图片"; dir = "05_AI生成内容\01_AI图片_IMG"; template = "{P}_AI_IMG_{O}_{V}"; defaultContent = "参考图"; defaultExt = ".png"; showInDesktop = $true; targetApps = @("desktop") },
+            [PSCustomObject]@{ key = "AI_CLIP"; label = "AI 视频"; dir = "05_AI生成内容\02_AI视频_CLIP"; template = "{P}_AI_CLIP_{O}_{V}"; defaultContent = "S01"; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop") },
+            [PSCustomObject]@{ key = "AI_PROMPT"; label = "AI 提示词"; dir = "05_AI生成内容\03_AI提示词文档_PROMPT"; template = "{P}_AI_PROMPT_{O}"; defaultContent = "S01"; defaultExt = ".docx"; showInDesktop = $true; targetApps = @("desktop") },
+            [PSCustomObject]@{ key = "DOC_GENERAL"; label = "文档（修改记录等）"; dir = "08_DOC资料文档\02_客户修改记录"; template = "{P}_{O}_{D}"; defaultContent = "修改记录"; defaultExt = ".docx"; showInDesktop = $true; targetApps = @("desktop") }
         )
     }
+}
+
+function Get-BuiltinRulePresets {
+    $p1 = Get-DefaultSpecRules
+
+    $p2 = [PSCustomObject]@{
+        version = 2
+        schemeName = "短视频 / 自媒体轻量版"
+        formats = [PSCustomObject]@{
+            dateFormat = "yyMMdd"
+            seqDigits = 2
+            versionPrefix = "v"
+            versionDigits = 2
+            minorSeparator = "."
+            minorDigits = 1
+            finalTag = "FINAL"
+            prefixMode = "project_only"
+            cleanEmptySeparators = $true
+        }
+        project = [PSCustomObject]@{
+            idPrefix = "V"
+            idDigits = 3
+            folderTemplate = "{DATE}_{CLIENT}_{PROJECT}"
+            defaultProjectTypes = @("抖音口播", "产品种草", "Vlog", "横屏科普", "混剪")
+            defaultResolutions = @("1080x1920", "1080p", "4K")
+        }
+        scanApps = @(
+            [PSCustomObject]@{ kind = "PR"; label = "PR 剪辑"; dir = "02_工程文件"; ext = ".prproj" },
+            [PSCustomObject]@{ kind = "AE"; label = "AE 包装"; dir = "02_工程文件"; ext = ".aep" },
+            [PSCustomObject]@{ kind = "CG"; label = "C4D 三维"; dir = "02_工程文件"; ext = ".c4d" }
+        )
+        scanRoots = [PSCustomObject]@{
+            PR = [PSCustomObject]@{ dir = "02_工程文件"; ext = ".prproj" }
+            AE = [PSCustomObject]@{ dir = "02_工程文件"; ext = ".aep" }
+            CG = [PSCustomObject]@{ dir = "02_工程文件"; ext = ".c4d" }
+            draftFolderName = "00_草稿"
+        }
+        folders = @(
+            "01_原始素材\视频",
+            "01_原始素材\音频配乐",
+            "01_原始素材\图片贴纸",
+            "02_工程文件",
+            "02_工程文件\00_草稿",
+            "03_输出成片\01_审片小样",
+            "03_输出成片\02_最终成片"
+        )
+        namingRules = @(
+            [PSCustomObject]@{ key = "AE_PROJ"; label = "AE 工程"; dir = "02_工程文件"; template = "{P}_{O}_{V}"; draftDir = "02_工程文件\00_草稿"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "包装"; defaultExt = ".aep"; showInDesktop = $true; targetApps = @("desktop", "ae_save") },
+            [PSCustomObject]@{ key = "PR_PROJ"; label = "PR 工程"; dir = "02_工程文件"; template = "{P}_{O}_{V}_{D}"; defaultContent = "剪辑"; defaultExt = ".prproj"; showInDesktop = $true; targetApps = @("desktop") },
+            [PSCustomObject]@{ key = "CG_PROJ"; label = "C4D 工程"; dir = "02_工程文件"; template = "{P}_{O}_{V}"; draftDir = "02_工程文件\00_草稿"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "三维"; defaultExt = ".c4d"; showInDesktop = $true; targetApps = @("desktop", "c4d_save") },
+            [PSCustomObject]@{ key = "CG_RENDER_DIR"; label = "C4D 渲染序列"; dir = "03_输出成片\01_审片小样\{D}_{O}_{SEQ}"; template = "{O}_{SEQ}_"; defaultContent = "CG片段"; defaultExt = ""; showInDesktop = $false; targetApps = @("c4d_render") },
+            [PSCustomObject]@{ key = "OUT_PREVIEW"; label = "审片小样"; dir = "03_输出成片\01_审片小样"; template = "{P}_{O}_{D}_{SEQ}"; defaultContent = "预览"; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
+            [PSCustomObject]@{ key = "OUT_LANDSCAPE"; label = "横屏成片(16:9)"; dir = "03_输出成片\02_最终成片"; template = "{P}_{O}_{V}_横屏_{R}"; defaultContent = ""; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
+            [PSCustomObject]@{ key = "OUT_VERTICAL"; label = "竖屏成片(9:16)"; dir = "03_输出成片\02_最终成片"; template = "{P}_{O}_{V}_竖屏_{R}"; defaultContent = ""; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop", "ae_output") }
+        )
+    }
+
+    $p3 = [PSCustomObject]@{
+        version = 2
+        schemeName = "CG / 视效工作室版"
+        formats = [PSCustomObject]@{
+            dateFormat = "yyyy-MM-dd"
+            seqDigits = 3
+            versionPrefix = "v"
+            versionDigits = 3
+            minorSeparator = "_"
+            minorDigits = 2
+            finalTag = "Master"
+            prefixMode = "client_project"
+            cleanEmptySeparators = $true
+        }
+        project = [PSCustomObject]@{
+            idPrefix = "PRJ"
+            idDigits = 3
+            folderTemplate = "{ID}_{CLIENT}_{PROJECT}"
+            defaultProjectTypes = @("CG短片", "产品三维", "裸眼3D", "特效镜头")
+            defaultResolutions = @("4K", "2K", "1080p")
+        }
+        scanApps = @(
+            [PSCustomObject]@{ kind = "CG"; label = "C4D 工程"; dir = "02_CG"; ext = ".c4d" },
+            [PSCustomObject]@{ kind = "AE"; label = "AE 合成"; dir = "03_COMP"; ext = ".aep" },
+            [PSCustomObject]@{ kind = "PR"; label = "PR 剪辑"; dir = "04_EDIT"; ext = ".prproj" }
+        )
+        scanRoots = [PSCustomObject]@{
+            PR = [PSCustomObject]@{ dir = "04_EDIT"; ext = ".prproj" }
+            AE = [PSCustomObject]@{ dir = "03_COMP"; ext = ".aep" }
+            CG = [PSCustomObject]@{ dir = "02_CG"; ext = ".c4d" }
+            draftFolderName = "_WIP"
+        }
+        folders = @(
+            "01_ASSETS\MODELS",
+            "01_ASSETS\TEXTURES",
+            "02_CG\01_SCENES",
+            "02_CG\01_SCENES\_WIP",
+            "02_CG\02_RENDERS",
+            "03_COMP\01_AEP",
+            "03_COMP\01_AEP\_WIP",
+            "03_COMP\02_OUT",
+            "04_EDIT",
+            "05_DELIVERY"
+        )
+        namingRules = @(
+            [PSCustomObject]@{ key = "CG_PROJ"; label = "C4D 场景工程"; dir = "02_CG\01_SCENES"; template = "{P}_{O}_{V}_{A}"; draftDir = "02_CG\01_SCENES\_WIP"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "SH010"; defaultExt = ".c4d"; showInDesktop = $true; targetApps = @("desktop", "c4d_save") },
+            [PSCustomObject]@{ key = "CG_RENDER_EXR"; label = "动画序列 (3D Render)"; dir = "02_CG\02_RENDERS\{O}\{D}_{SEQ}"; template = "{P}_{O}_{SEQ}_"; defaultContent = "SH010"; defaultExt = ""; showInDesktop = $false; targetApps = @("c4d_render") },
+            [PSCustomObject]@{ key = "CG_RENDER_STILL"; label = "单帧静帧测试"; dir = "02_CG\02_RENDERS\_STILL\{D}"; template = "{P}_{O}_{SEQ}_"; defaultContent = "Lookdev"; defaultExt = ""; showInDesktop = $false; targetApps = @("c4d_render") },
+            [PSCustomObject]@{ key = "AE_PROJ"; label = "AE 合成工程"; dir = "03_COMP\01_AEP"; template = "{P}_{O}_comp_{V}_{A}"; draftDir = "03_COMP\01_AEP\_WIP"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "SH010"; defaultExt = ".aep"; showInDesktop = $true; targetApps = @("desktop", "ae_save") },
+            [PSCustomObject]@{ key = "AE_WIP"; label = "合成 WIP 试看"; dir = "03_COMP\02_OUT"; template = "{P}_{O}_{D}_{SEQ}_{R}"; defaultContent = "SH010"; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
+            [PSCustomObject]@{ key = "DELIVERY_MASTER"; label = "母版交付 (Master)"; dir = "05_DELIVERY"; template = "{P}_{O}_{V}_{R}"; defaultContent = "Full"; defaultExt = ".mov"; showInDesktop = $true; targetApps = @("desktop", "ae_output") }
+        )
+    }
+
+    return @($p1, $p2, $p3)
 }
 
 function Get-SpecRulesPath {
@@ -478,11 +606,37 @@ function Get-DefaultSpecRulesPath {
     return (Join-Path $ToolRoot "rules.default.json")
 }
 
+function Get-ScanAppsSpec {
+    param($Rules)
+    if (-not $Rules) { $Rules = Get-SpecRules }
+    if ($Rules.scanApps -and @($Rules.scanApps).Count -gt 0) {
+        return @($Rules.scanApps)
+    }
+    $sr = $Rules.scanRoots
+    $list = @()
+    if ($sr) {
+        if ($sr.PR) { $list += [PSCustomObject]@{ kind = "PR"; label = "PR 工程"; dir = [string]$sr.PR.dir; ext = [string]$sr.PR.ext } }
+        if ($sr.AE) { $list += [PSCustomObject]@{ kind = "AE"; label = "AE 工程"; dir = [string]$sr.AE.dir; ext = [string]$sr.AE.ext } }
+        if ($sr.CG) { $list += [PSCustomObject]@{ kind = "CG"; label = "C4D 工程"; dir = [string]$sr.CG.dir; ext = [string]$sr.CG.ext } }
+    }
+    if ($list.Count -eq 0) { return @((Get-DefaultSpecRules).scanApps) }
+    return $list
+}
+
 function Merge-SpecRulesWithDefaults {
     param($Loaded)
     $def = Get-DefaultSpecRules
     if (-not $Loaded) { return $def }
     if (-not $Loaded.schemeName) { $Loaded | Add-Member -NotePropertyName schemeName -NotePropertyValue $def.schemeName -Force }
+    if (-not $Loaded.formats) {
+        $Loaded | Add-Member -NotePropertyName formats -NotePropertyValue $def.formats -Force
+    } else {
+        foreach ($prop in @("dateFormat", "seqDigits", "versionPrefix", "versionDigits", "minorSeparator", "minorDigits", "finalTag", "prefixMode", "cleanEmptySeparators")) {
+            if ($null -eq $Loaded.formats.$prop -or ($Loaded.formats.$prop -is [string] -and -not $Loaded.formats.$prop)) {
+                $Loaded.formats | Add-Member -NotePropertyName $prop -NotePropertyValue $def.formats.$prop -Force
+            }
+        }
+    }
     if (-not $Loaded.project) { $Loaded | Add-Member -NotePropertyName project -NotePropertyValue $def.project -Force }
     else {
         foreach ($prop in @("idPrefix", "idDigits", "folderTemplate", "defaultProjectTypes", "defaultResolutions")) {
@@ -499,11 +653,26 @@ function Merge-SpecRulesWithDefaults {
             }
         }
     }
+    if (-not $Loaded.scanApps -or @($Loaded.scanApps).Count -eq 0) {
+        $Loaded | Add-Member -NotePropertyName scanApps -NotePropertyValue (Get-ScanAppsSpec -Rules $Loaded) -Force
+    }
     if (-not $Loaded.folders -or @($Loaded.folders).Count -eq 0) {
         $Loaded | Add-Member -NotePropertyName folders -NotePropertyValue $def.folders -Force
     }
     if (-not $Loaded.namingRules -or @($Loaded.namingRules).Count -eq 0) {
         $Loaded | Add-Member -NotePropertyName namingRules -NotePropertyValue $def.namingRules -Force
+    } else {
+        foreach ($nr in @($Loaded.namingRules)) {
+            if (-not $nr.targetApps -or @($nr.targetApps).Count -eq 0) {
+                $apps = @()
+                if ($nr.showInDesktop -ne $false) { $apps += "desktop" }
+                if ($nr.key -in @("AE_DRAFT", "AE_HANDOFF", "EXPORT_DRAFT", "EXPORT_REVIEW", "EXPORT_FINAL")) { $apps += "ae_output" }
+                elseif ($nr.key -eq "AE_PROJ") { $apps += "ae_save" }
+                elseif ($nr.key -eq "CG_PROJ") { $apps += "c4d_save" }
+                elseif ($nr.key -eq "CG_RENDER_DIR") { $apps += "c4d_render" }
+                $nr | Add-Member -NotePropertyName targetApps -NotePropertyValue $apps -Force
+            }
+        }
     }
     return $Loaded
 }
@@ -521,6 +690,12 @@ function Get-SpecRules {
 function Save-SpecRules {
     param($RulesObj, [string]$ToolRoot = $Script:ToolRoot)
     $merged = Merge-SpecRulesWithDefaults -Loaded $RulesObj
+    # Keep scanRoots synced for legacy readers
+    foreach ($sa in @($merged.scanApps)) {
+        if ($sa.kind -in @("PR", "AE", "CG")) {
+            $merged.scanRoots | Add-Member -NotePropertyName $sa.kind -NotePropertyValue ([PSCustomObject]@{ dir = $sa.dir; ext = $sa.ext }) -Force
+        }
+    }
     $json = $merged | ConvertTo-Json -Depth 8
     Write-Utf8NoBom -Path (Get-SpecRulesPath -ToolRoot $ToolRoot) -Text $json
 }
@@ -565,12 +740,42 @@ function Get-NamingRule {
     return $null
 }
 
+function Format-SpecDate {
+    param($Formats)
+    $fmt = if ($Formats -and $Formats.dateFormat) { [string]$Formats.dateFormat } else { "yyyyMMdd" }
+    try {
+        return (Get-Date -Format $fmt)
+    } catch {
+        return (Get-Date -Format "yyyyMMdd")
+    }
+}
+
+function Format-SpecVersion {
+    param(
+        [int]$Major = 1,
+        [int]$Minor = 0,
+        [string]$Mode = "major",
+        $Formats = $null
+    )
+    $vp = if ($Formats -and $Formats.versionPrefix) { [string]$Formats.versionPrefix } else { "V" }
+    $vd = if ($Formats -and $Formats.versionDigits -and [int]$Formats.versionDigits -gt 0) { [int]$Formats.versionDigits } else { 2 }
+    $ms = if ($Formats -and $Formats.minorSeparator) { [string]$Formats.minorSeparator } else { "_" }
+    $md = if ($Formats -and $Formats.minorDigits -and [int]$Formats.minorDigits -gt 0) { [int]$Formats.minorDigits } else { 2 }
+    $majStr = $vp + $Major.ToString("D$vd")
+    if ($Mode -eq "minor") {
+        return ($majStr + $ms + $Minor.ToString("D$md"))
+    }
+    return $majStr
+}
+
 function Expand-SpecTemplate {
     param(
         [string]$Template,
-        [hashtable]$Vars
+        [hashtable]$Vars,
+        [bool]$CleanEmptySeparators = $true
     )
     if (-not $Template) { return "" }
+    $endsWithSep = ($Template -match '[_-]$')
     $out = $Template
     $oVal = if ($Vars.ContainsKey("O") -and $Vars["O"]) { [string]$Vars["O"] } else { "" }
     $optO = if ($oVal) { "_$oVal" } else { "" }
@@ -580,14 +785,27 @@ function Expand-SpecTemplate {
         $v = if ($null -ne $Vars[$k]) { [string]$Vars[$k] } else { "" }
         $out = $out.Replace("{$k}", $v)
     }
+    if ($CleanEmptySeparators) {
+        $out = $out -replace '_{2,}', '_' -replace '-{2,}', '-' -replace '[_-]{2,}', '_'
+        $out = $out -replace '^[_-]+', ''
+        if (-not $endsWithSep) {
+            $out = $out -replace '[_-]+$', ''
+        }
+    }
     return $out
 }
 
 function Get-DefaultFilePrefix {
-    param([string]$ClientName, [string]$ProjectName)
+    param([string]$ClientName, [string]$ProjectName, [string]$PrefixMode = "")
+    if (-not $PrefixMode) {
+        try { $PrefixMode = [string](Get-SpecRules).formats.prefixMode } catch {}
+    }
     $c = ($ClientName -replace '\s+', '').Trim()
     $p = ($ProjectName -replace '\s+', '').Trim()
     if (-not $c -and -not $p) { return "" }
+    if ($PrefixMode -eq "project_only") { return $(if ($p) { $p } else { $c }) }
+    if ($PrefixMode -eq "client_only") { return $(if ($c) { $c } else { $p }) }
+    if ($PrefixMode -eq "client_project") { return "$c$p" }
     $cShort = if ($c.Length -ge 4) { $c.Substring(0, 2) } else { $c }
     $pShort = $p
     if ($pShort.StartsWith("企业") -and $pShort.Length -gt 2) {
@@ -693,16 +911,18 @@ function New-StandardProject {
         [string]$FilePrefix,
         [string]$Author
     )
-    if (-not $ProjectsRoot) { throw "ProjectsRoot 不能为空" }
-    if (-not $ProjectId) { throw "项目编号不能为空" }
-    if (-not $ClientName) { throw "客户名称不能为空" }
-    if (-not $ProjectName) { throw "项目名称不能为空" }
-    if (-not $StartDate) { $StartDate = (Get-Date -Format "yyyyMMdd") }
-    if (-not $FilePrefix) { $FilePrefix = Get-DefaultFilePrefix -ClientName $ClientName -ProjectName $ProjectName }
-
     $rules = Get-SpecRules
     $folderTpl = if ($rules.project.folderTemplate) { [string]$rules.project.folderTemplate } else { "{ID}_{DATE}_{CLIENT}_{PROJECT}" }
-    $folderName = Expand-SpecTemplate -Template $folderTpl -Vars @{ ID = $ProjectId; DATE = $StartDate; CLIENT = $ClientName; PROJECT = $ProjectName }
+    if (-not $ProjectsRoot) { throw "ProjectsRoot 不能为空" }
+    if (($folderTpl -match '\{ID\}') -and -not $ProjectId) { throw "项目编号不能为空" }
+    if (($folderTpl -match '\{CLIENT\}') -and -not $ClientName) { throw "客户名称不能为空" }
+    if (($folderTpl -match '\{PROJECT\}') -and -not $ProjectName) { throw "项目名称不能为空" }
+    if (-not $StartDate) { $StartDate = Format-SpecDate -Formats $rules.formats }
+    if (-not $FilePrefix) { $FilePrefix = Get-DefaultFilePrefix -ClientName $ClientName -ProjectName $ProjectName -PrefixMode $rules.formats.prefixMode }
+    if (-not $ClientName -and -not $ProjectName) { throw "客户名称或项目类型至少填写一项" }
+
+    $cleanSep = ($rules.formats.cleanEmptySeparators -ne $false)
+    $folderName = Expand-SpecTemplate -Template $folderTpl -Vars @{ ID = $ProjectId; DATE = $StartDate; CLIENT = $ClientName; PROJECT = $ProjectName } -CleanEmptySeparators $cleanSep
     $projectPath = Join-Path $ProjectsRoot $folderName
 
     if (-not (Test-Path -LiteralPath $ProjectsRoot)) {
@@ -816,38 +1036,49 @@ function Get-NextDateSeq {
     param(
         [string]$TargetDir,
         [string]$PrefixPattern,
-        [string]$DateStr
+        [string]$DateStr,
+        [int]$SeqDigits = 2
     )
+    if ($SeqDigits -lt 1) { $SeqDigits = 2 }
+    $escDate = [regex]::Escape($DateStr)
     $maxSeq = 0
     if (Test-Path -LiteralPath $TargetDir) {
         $items = Get-ChildItem -LiteralPath $TargetDir -ErrorAction SilentlyContinue
         foreach ($it in $items) {
             $base = [System.IO.Path]::GetFileNameWithoutExtension($it.Name)
-            if ($base -match "^${DateStr}_.*_(\d{2,3})$") {
+            if ($base -match "^${escDate}[_-].*[_-](\d{2,4})$") {
                 $n = [int]$Matches[1]
                 if ($n -gt $maxSeq) { $maxSeq = $n }
-            } elseif ($base -match "${DateStr}_(\d{2,3})(?:_|$)") {
+            } elseif ($base -match "${escDate}[_-](\d{2,4})(?:[_-]|$)") {
+                $n = [int]$Matches[1]
+                if ($n -gt $maxSeq) { $maxSeq = $n }
+            } elseif ($base -match "(?:^|[_-])(\d{$SeqDigits,4})[_-]?$") {
                 $n = [int]$Matches[1]
                 if ($n -gt $maxSeq) { $maxSeq = $n }
             }
         }
     }
-    return ("{0:D2}" -f ($maxSeq + 1))
+    return (($maxSeq + 1).ToString("D$SeqDigits"))
 }
 
 function Get-NextVersionTag {
     param(
         [string]$TargetDir,
         [string]$PrefixMatch,
-        [string]$Mode # "minor" or "major"
+        [string]$Mode,
+        $Formats = $null
     )
+    if (-not $Formats) { $Formats = (Get-SpecRules).formats }
+    $vp = if ($Formats -and $Formats.versionPrefix) { [regex]::Escape([string]$Formats.versionPrefix) } else { "V" }
+    $ms = if ($Formats -and $Formats.minorSeparator) { [regex]::Escape([string]$Formats.minorSeparator) } else { "_" }
+    $pat = "(?:^|[_-])${vp}(\d{1,4})(?:${ms}(\d{1,3}))?(?:[_.-]|$)"
     $maxMajor = 0
     $maxMinor = 0
     if (Test-Path -LiteralPath $TargetDir) {
         $files = Get-ChildItem -LiteralPath $TargetDir -File -ErrorAction SilentlyContinue
         foreach ($f in $files) {
             if ($PrefixMatch -and -not $f.Name.StartsWith($PrefixMatch)) { continue }
-            if ($f.Name -match '_V(\d{2})(?:_(\d{2}))?(?:_|\.)') {
+            if ($f.Name -match $pat) {
                 $maj = [int]$Matches[1]
                 $min = if ($Matches[2]) { [int]$Matches[2] } else { 0 }
                 if ($maj -gt $maxMajor) {
@@ -860,13 +1091,12 @@ function Get-NextVersionTag {
         }
     }
     if ($maxMajor -eq 0) {
-        if ($Mode -eq "minor") { return "V01_01" }
-        return "V01"
+        return (Format-SpecVersion -Major 1 -Minor 1 -Mode $Mode -Formats $Formats)
     }
     if ($Mode -eq "minor") {
-        return ("V{0:D2}_{1:D2}" -f $maxMajor, ($maxMinor + 1))
+        return (Format-SpecVersion -Major $maxMajor -Minor ($maxMinor + 1) -Mode "minor" -Formats $Formats)
     }
-    return ("V{0:D2}" -f ($maxMajor + 1))
+    return (Format-SpecVersion -Major ($maxMajor + 1) -Minor 0 -Mode "major" -Formats $Formats)
 }
 
 function Build-StandardTarget {
@@ -885,16 +1115,21 @@ function Build-StandardTarget {
     $rule = Get-NamingRule -Rules $Rules -RuleKey $RuleKey
     if (-not $rule) { throw "未知规则类型: $RuleKey" }
 
-    $dateStr = Get-Date -Format "yyyyMMdd"
+    $fmt = $Rules.formats
+    $dateStr = Format-SpecDate -Formats $fmt
+    $seqDigits = if ($fmt -and $fmt.seqDigits) { [int]$fmt.seqDigits } else { 2 }
+    $cleanSep = if ($fmt) { ($fmt.cleanEmptySeparators -ne $false) } else { $true }
     $safePrefix = if ($FilePrefix) { $FilePrefix.Trim() } else { "项目" }
     $safeName = ($ContentName -replace '[\\/:*?"<>|]', '_').Trim()
     if (-not $safeName -and $rule.defaultContent) { $safeName = [string]$rule.defaultContent }
     $safeAuthor = if ($Author) { ($Author -replace '[\\/:*?"<>|]', '_').Trim() } else { "未署名" }
     $safeRes = if ($Resolution) { $Resolution.Trim() } else { "1080p" }
-    $ver = if ($VersionTag) { $VersionTag.Trim() } else { "V01" }
+    $defaultV = Format-SpecVersion -Major 1 -Minor 0 -Mode "major" -Formats $fmt
+    $ver = if ($VersionTag) { $VersionTag.Trim() } else { $defaultV }
+    if ($RuleKey -eq "EXPORT_FINAL" -and $ver -eq "VF" -and $fmt -and $fmt.finalTag) { $ver = [string]$fmt.finalTag }
     $ext = if ($OrigExt) { $OrigExt } elseif ($rule.defaultExt) { [string]$rule.defaultExt } else { "" }
 
-    $vars = @{ P = $safePrefix; O = $safeName; V = $ver; D = $dateStr; A = $safeAuthor; R = $safeRes; SEQ = "01" }
+    $vars = @{ P = $safePrefix; O = $safeName; V = $ver; D = $dateStr; A = $safeAuthor; R = $safeRes; SEQ = ((1).ToString("D$seqDigits")) }
     $dirTpl = ([string]$rule.dir).Replace('/', '\').TrimStart('\')
     $fileTpl = [string]$rule.template
 
@@ -903,21 +1138,21 @@ function Build-StandardTarget {
         $beforeSeq = @()
         foreach ($s in $segs) {
             if ($s -match '\{SEQ\}') { break }
-            $beforeSeq += (Expand-SpecTemplate -Template $s -Vars $vars)
+            $beforeSeq += (Expand-SpecTemplate -Template $s -Vars $vars -CleanEmptySeparators $cleanSep)
         }
         $scanParent = if ($beforeSeq.Count -gt 0) { Join-Path $ProjectPath ($beforeSeq -join '\') } else { $ProjectPath }
-        $vars["SEQ"] = Get-NextDateSeq -TargetDir $scanParent -DateStr $dateStr
-        $relDir = Expand-SpecTemplate -Template $dirTpl -Vars $vars
+        $vars["SEQ"] = Get-NextDateSeq -TargetDir $scanParent -DateStr $dateStr -SeqDigits $seqDigits
+        $relDir = Expand-SpecTemplate -Template $dirTpl -Vars $vars -CleanEmptySeparators $cleanSep
         $dir = Join-Path $ProjectPath $relDir
     } else {
-        $relDir = Expand-SpecTemplate -Template $dirTpl -Vars $vars
+        $relDir = Expand-SpecTemplate -Template $dirTpl -Vars $vars -CleanEmptySeparators $cleanSep
         $dir = Join-Path $ProjectPath $relDir
         if ($fileTpl -match '\{SEQ\}') {
-            $vars["SEQ"] = Get-NextDateSeq -TargetDir $dir -DateStr $dateStr
+            $vars["SEQ"] = Get-NextDateSeq -TargetDir $dir -DateStr $dateStr -SeqDigits $seqDigits
         }
     }
 
-    $fileBase = Expand-SpecTemplate -Template $fileTpl -Vars $vars
+    $fileBase = Expand-SpecTemplate -Template $fileTpl -Vars $vars -CleanEmptySeparators $cleanSep
     $file = "${fileBase}${ext}"
 
     return [PSCustomObject]@{
@@ -1048,18 +1283,13 @@ function Get-ProjectEngineeringFiles {
     }
 
     $rules = Get-SpecRules
-    $prDir = if ($rules.scanRoots.PR.dir) { $rules.scanRoots.PR.dir } else { "02_PRO剪辑工程" }
-    $prExt = if ($rules.scanRoots.PR.ext) { $rules.scanRoots.PR.ext } else { ".prproj" }
-    $aeDir = if ($rules.scanRoots.AE.dir) { $rules.scanRoots.AE.dir } else { "03_AE合成工程" }
-    $aeExt = if ($rules.scanRoots.AE.ext) { $rules.scanRoots.AE.ext } else { ".aep" }
-    $cgDir = if ($rules.scanRoots.CG.dir) { $rules.scanRoots.CG.dir } else { "04_CG三维工程" }
-    $cgExt = if ($rules.scanRoots.CG.ext) { $rules.scanRoots.CG.ext } else { ".c4d" }
     $draftName = if ($rules.scanRoots.draftFolderName) { [string]$rules.scanRoots.draftFolderName } else { "00_测试草稿" }
-    $scanRoots = @(
-        @{ Dir = (Join-Path $ProjectPath $prDir); Kind = "PR"; Ext = $prExt },
-        @{ Dir = (Join-Path $ProjectPath $aeDir); Kind = "AE"; Ext = $aeExt },
-        @{ Dir = (Join-Path $ProjectPath $cgDir); Kind = "CG"; Ext = $cgExt }
-    )
+    $scanRoots = @()
+    foreach ($sa in (Get-ScanAppsSpec -Rules $rules)) {
+        if ($sa.dir -and $sa.ext) {
+            $scanRoots += @{ Dir = (Join-Path $ProjectPath ([string]$sa.dir)); Kind = [string]$sa.kind; Ext = [string]$sa.ext }
+        }
+    }
     $excludePattern = '\\(Adobe Premiere Pro Auto-Save|Adobe Premiere Pro Audio Previews|Adobe After Effects 自动保存|Adobe After Effects Auto-Save|02_工程缓存|03_工程备份|04_工程缓存|05_工程备份|备份|xuanyun\\备份)(\\|$)'
 
     $rows = @()

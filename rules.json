@@ -1,6 +1,17 @@
 {
-  "version": 1,
+  "version": 2,
   "schemeName": "标准后期项目规范（默认）",
+  "formats": {
+    "dateFormat": "yyyyMMdd",
+    "seqDigits": 2,
+    "versionPrefix": "V",
+    "versionDigits": 2,
+    "minorSeparator": "_",
+    "minorDigits": 2,
+    "finalTag": "VF",
+    "prefixMode": "smart_cn",
+    "cleanEmptySeparators": true
+  },
   "project": {
     "idPrefix": "P",
     "idDigits": 3,
@@ -21,6 +32,26 @@
       "2K"
     ]
   },
+  "scanApps": [
+    {
+      "kind": "PR",
+      "label": "PR 工程",
+      "dir": "02_PRO剪辑工程",
+      "ext": ".prproj"
+    },
+    {
+      "kind": "AE",
+      "label": "AE 工程",
+      "dir": "03_AE合成工程",
+      "ext": ".aep"
+    },
+    {
+      "kind": "CG",
+      "label": "C4D 工程",
+      "dir": "04_CG三维工程",
+      "ext": ".c4d"
+    }
+  ],
   "scanRoots": {
     "PR": {
       "dir": "02_PRO剪辑工程",
@@ -82,7 +113,8 @@
       "template": "{P}_{O}_{D}_{SEQ}_{R}",
       "defaultContent": "小样",
       "defaultExt": ".mp4",
-      "showInDesktop": true
+      "showInDesktop": true,
+      "targetApps": ["desktop", "ae_output"]
     },
     {
       "key": "AE_HANDOFF",
@@ -91,7 +123,8 @@
       "template": "{P}_{O}_{D}_{SEQ}_{A}",
       "defaultContent": "合成片段",
       "defaultExt": ".mov",
-      "showInDesktop": true
+      "showInDesktop": true,
+      "targetApps": ["desktop", "ae_output"]
     },
     {
       "key": "EXPORT_DRAFT",
@@ -100,7 +133,8 @@
       "template": "{P}{_O}_{D}_{SEQ}_{R}",
       "defaultContent": "",
       "defaultExt": ".mp4",
-      "showInDesktop": true
+      "showInDesktop": true,
+      "targetApps": ["desktop", "ae_output"]
     },
     {
       "key": "EXPORT_REVIEW",
@@ -110,7 +144,8 @@
       "conflictTemplate": "{P}_{V}_{D}_{SEQ}_{R}",
       "defaultContent": "",
       "defaultExt": ".mp4",
-      "showInDesktop": true
+      "showInDesktop": true,
+      "targetApps": ["desktop", "ae_output"]
     },
     {
       "key": "EXPORT_FINAL",
@@ -119,7 +154,8 @@
       "template": "{P}_VF_{R}",
       "defaultContent": "",
       "defaultExt": ".mp4",
-      "showInDesktop": true
+      "showInDesktop": true,
+      "targetApps": ["desktop", "ae_output"]
     },
     {
       "key": "PR_PROJ",
@@ -128,7 +164,8 @@
       "template": "{P}{_O}_{V}_{D}_{A}",
       "defaultContent": "",
       "defaultExt": ".prproj",
-      "showInDesktop": true
+      "showInDesktop": true,
+      "targetApps": ["desktop"]
     },
     {
       "key": "AE_PROJ",
@@ -139,7 +176,8 @@
       "draftTemplate": "{O}_{D}_{SEQ}",
       "defaultContent": "主合成",
       "defaultExt": ".aep",
-      "showInDesktop": true
+      "showInDesktop": true,
+      "targetApps": ["desktop", "ae_save"]
     },
     {
       "key": "CG_PROJ",
@@ -150,7 +188,8 @@
       "draftTemplate": "{O}_{D}_{SEQ}",
       "defaultContent": "主场景",
       "defaultExt": ".c4d",
-      "showInDesktop": true
+      "showInDesktop": true,
+      "targetApps": ["desktop", "c4d_save"]
     },
     {
       "key": "CG_RENDER_DIR",
@@ -159,7 +198,8 @@
       "template": "{O}_{SEQ}_",
       "defaultContent": "场景渲染",
       "defaultExt": "",
-      "showInDesktop": false
+      "showInDesktop": false,
+      "targetApps": ["c4d_render"]
     },
     {
       "key": "AI_IMG",
@@ -168,7 +208,8 @@
       "template": "{P}_AI_IMG_{O}_{V}",
       "defaultContent": "参考图",
       "defaultExt": ".png",
-      "showInDesktop": true
+      "showInDesktop": true,
+      "targetApps": ["desktop"]
     },
     {
       "key": "AI_CLIP",
@@ -177,7 +218,8 @@
       "template": "{P}_AI_CLIP_{O}_{V}",
       "defaultContent": "S01",
       "defaultExt": ".mp4",
-      "showInDesktop": true
+      "showInDesktop": true,
+      "targetApps": ["desktop"]
     },
     {
       "key": "AI_PROMPT",
@@ -186,7 +228,8 @@
       "template": "{P}_AI_PROMPT_{O}",
       "defaultContent": "S01",
       "defaultExt": ".docx",
-      "showInDesktop": true
+      "showInDesktop": true,
+      "targetApps": ["desktop"]
     },
     {
       "key": "DOC_GENERAL",
@@ -195,7 +238,8 @@
       "template": "{P}_{O}_{D}",
       "defaultContent": "修改记录",
       "defaultExt": ".docx",
-      "showInDesktop": true
+      "showInDesktop": true,
+      "targetApps": ["desktop"]
     }
   ]
 }
