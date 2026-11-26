@@ -552,8 +552,14 @@
         ddFilter.selection = 0;
         ddFilter.preferredSize.width = 68;
 
-        var lstFiles = tabView.add("listbox", undefined, [], { multiselect: false });
-        lstFiles.preferredSize.height = 175;
+        var lstFiles = tabView.add("listbox", undefined, undefined, {
+            numberOfColumns: 3,
+            showHeaders: true,
+            columnTitles: ["  标记", "文件名", "备注"],
+            columnWidths: [64, 190, 175],
+            multiselect: false
+        });
+        lstFiles.preferredSize.height = 185;
 
         var rowListStar = tabView.add("group");
         rowListStar.orientation = "row";
@@ -642,9 +648,10 @@
                     var hay = (r.fileName + " " + r.note + " " + r.relPath).toLowerCase();
                     if (hay.indexOf(kw) === -1) continue;
                 }
-                var tag = r.star === "main" ? "★ " : (r.star === "key" ? "☆ " : (r.isDraft ? "[草稿] " : ""));
-                var notePart = r.note ? ("  |  " + r.note) : "";
-                lstFiles.add("item", tag + r.fileName + notePart);
+                var colTag = r.star === "main" ? "  ★主" : (r.star === "key" ? "  ☆重" : (r.isDraft ? "  草稿" : "  -"));
+                var li = lstFiles.add("item", colTag);
+                li.subItems[0].text = r.fileName;
+                li.subItems[1].text = r.note || "";
                 if (targetRel && r.relPath.toLowerCase() === targetRel) {
                     selIdx = aeListRows.length;
                 }

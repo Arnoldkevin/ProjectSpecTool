@@ -770,12 +770,12 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             0,
         )
         self.GroupBegin(0, c4d.BFH_SCALEFIT | c4d.BFV_TOP, 1, 0, "")
-        self.GroupBorderSpace(4, 4, 4, 4)
+        self.GroupBorderSpace(6, 4, 14, 4)
 
         # Compact 1-line project header + QuickTab pill bar (native C4D blue pills)
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
-        self.AddStaticText(self.ID_PROJ_BADGE, c4d.BFH_SCALEFIT, 100, 0, "项目：未选择")
-        self.AddButton(self.ID_BTN_REFRESH, c4d.BFH_RIGHT, 40, 16, "刷新")
+        self.AddStaticText(self.ID_PROJ_BADGE, c4d.BFH_SCALEFIT, 60, 0, "项目：未选择")
+        self.AddButton(self.ID_BTN_REFRESH, c4d.BFH_RIGHT, 42, 16, "刷新")
         self.GroupEnd()
 
         qt_bc = c4d.BaseContainer()
@@ -913,9 +913,11 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
     def InitValues(self):
         self.SetBool(self.ID_SYNC_MP, True)
         for cid in (self.ID_CUR_STAR, self.ID_TREE_STAR):
+            self.FreeChildren(cid)
             self.AddChild(cid, 0, "普通")
             self.AddChild(cid, 1, "★主工程")
             self.AddChild(cid, 2, "☆重点")
+        self.FreeChildren(self.ID_FILTER_MODE)
         self.AddChild(self.ID_FILTER_MODE, 0, "全部")
         self.AddChild(self.ID_FILTER_MODE, 1, "★/☆重点")
         self.AddChild(self.ID_FILTER_MODE, 2, "正片工程")
