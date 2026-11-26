@@ -449,16 +449,17 @@
         rowTop.orientation = "row";
         rowTop.alignment = ["fill", "top"];
         rowTop.maximumSize.height = 26;
+        rowTop.spacing = 4;
         rowTop.alignChildren = ["fill", "center"];
-        rowTop.add("statictext", undefined, "项目:").preferredSize.width = 34;
+        rowTop.add("statictext", undefined, "项目:").preferredSize.width = 32;
         var ddProj = rowTop.add("dropdownlist", undefined, []);
-        ddProj.preferredSize.width = 140;
+        ddProj.preferredSize.width = 90;
         ddProj.alignment = ["fill", "center"];
         var btnRefresh = rowTop.add("button", undefined, "刷新");
-        btnRefresh.preferredSize = [42, 22];
+        btnRefresh.preferredSize = [38, 22];
         btnRefresh.alignment = ["right", "center"];
         var btnTopNewProj = rowTop.add("button", undefined, "新建");
-        btnTopNewProj.preferredSize = [42, 22];
+        btnTopNewProj.preferredSize = [38, 22];
         btnTopNewProj.alignment = ["right", "center"];
         btnTopNewProj.helpTip = "打开桌面端《项目规范助手》新建或管理项目";
 
@@ -466,11 +467,13 @@
         rowBadge.orientation = "row";
         rowBadge.alignment = ["fill", "top"];
         rowBadge.maximumSize.height = 22;
+        rowBadge.spacing = 4;
         rowBadge.alignChildren = ["fill", "center"];
         var txtProjBadge = rowBadge.add("statictext", undefined, "来源：检测中...");
+        txtProjBadge.preferredSize.width = 110;
         txtProjBadge.alignment = ["fill", "center"];
         var btnSetGlobal = rowBadge.add("button", undefined, "设为全局");
-        btnSetGlobal.preferredSize = [64, 20];
+        btnSetGlobal.preferredSize = [58, 20];
         btnSetGlobal.alignment = ["right", "center"];
         btnSetGlobal.helpTip = "把当前下拉选中的项目设为全局激活项目（其他软件和桌面端也会同步默认用它）";
 
@@ -605,13 +608,16 @@
             columnWidths: [58, 165, 86, 150],
             multiselect: false
         });
-        lstFiles.preferredSize.height = 180;
+        lstFiles.preferredSize.height = 220;
+        lstFiles.minimumSize.height = 150;
+        lstFiles.alignment = ["fill", "fill"];
 
         var txtListSelInfo = tabView.add("statictext", undefined, "未选中工程");
         txtListSelInfo.alignment = ["fill", "top"];
 
         var rowListStar = tabView.add("group");
         rowListStar.orientation = "row";
+        rowListStar.alignment = ["fill", "top"];
         rowListStar.alignChildren = ["fill", "center"];
         rowListStar.add("statictext", undefined, "标记:").preferredSize.width = 34;
         var ddListStar = rowListStar.add("dropdownlist", undefined, ["普通", "★主工程", "☆重点", "测试"]);
@@ -622,13 +628,13 @@
         btnToggleNoteSize.alignment = ["right", "center"];
 
         var etListNote = tabView.add("edittext", undefined, "", { multiline: true, wantReturn: true });
-        etListNote.preferredSize.height = 96;
-        etListNote.minimumSize.height = 72;
-        etListNote.alignment = ["fill", "fill"];
+        etListNote.preferredSize.height = 68;
+        etListNote.minimumSize.height = 50;
+        etListNote.alignment = ["fill", "top"];
 
         var rowListBtns = tabView.add("group");
         rowListBtns.orientation = "row";
-        rowListBtns.alignment = ["fill", "bottom"];
+        rowListBtns.alignment = ["fill", "top"];
         var btnSaveListNote = rowListBtns.add("button", undefined, "保存标记与备注");
         var btnOpenListFile = rowListBtns.add("button", undefined, "打开");
         btnOpenListFile.preferredSize.width = 50;
@@ -889,7 +895,7 @@
         var isNoteExpanded = false;
         btnToggleNoteSize.onClick = function () {
             isNoteExpanded = !isNoteExpanded;
-            etListNote.preferredSize.height = isNoteExpanded ? 220 : 96;
+            etListNote.preferredSize.height = isNoteExpanded ? 200 : 68;
             btnToggleNoteSize.text = isNoteExpanded ? "还原高度" : "拉高备注";
             win.layout.layout(true);
         };
