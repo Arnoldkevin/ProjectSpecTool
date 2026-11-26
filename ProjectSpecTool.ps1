@@ -385,8 +385,12 @@ $globalCfg = Get-GlobalConfig
 
                         <GroupBox Header="AE &amp; C4D 已安装的自动化脚本状态" Padding="10">
                             <StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <Button x:Name="BtnInstallPlugins" Content="一键安装 / 更新 AE &amp; C4D 插件" Style="{StaticResource GreenBtn}"/>
+                                    <Button x:Name="BtnRefreshPlugins" Content="刷新检测" Style="{StaticResource SecondaryBtn}"/>
+                                </StackPanel>
                                 <TextBlock x:Name="TxtPluginStatus" TextWrapping="Wrap" FontFamily="Consolas" Background="#F8FAFC" Padding="10"/>
-                                <TextBlock Text="使用提示：&#x0a;• AE 2025 / 2026：在顶部菜单【窗口(Window)】最下方打开【项目规范助手.jsx】，停靠在工作区即可。&#x0a;• C4D 2023 ~ 2026：在顶部菜单【扩展(Extensions)】里打开【项目规范助手】插件面板，可直接停靠到工作区布局中。" Foreground="#475569" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                <TextBlock Text="使用提示：&#x0a;• After Effects：在顶部菜单【窗口(Window)】最下方打开【项目规范助手.jsx】，停靠在工作区即可（如安装在 Program Files 下，安装插件时会申请管理员权限）。&#x0a;• Cinema 4D (2023 ~ 2026)：在顶部菜单【扩展(Extensions)】里打开【项目规范助手】插件面板，可直接停靠到工作区布局中。" Foreground="#475569" TextWrapping="Wrap" Margin="0,8,0,0"/>
                             </StackPanel>
                         </GroupBox>
                     </StackPanel>
@@ -591,18 +595,23 @@ function Update-RenamePreview {
 
 function Update-PluginStatus {
     $sb = New-Object System.Text.StringBuilder
-    $aePaths = Get-ChildItem "C:\Program Files\Adobe\Adobe After Effects*\Support Files\Scripts\ScriptUI Panels" -Directory -ErrorAction SilentlyContinue
-    foreach ($p in $aePaths) {
-        $jsx = Join-Path $p.FullName "项目规范助手.jsx"
-        $state = if (Test-Path -LiteralPath $jsx) { "[已安装]" } else { "[未安装]" }
-        [void]$sb.AppendLine("$state AE 面板: $jsx")
+    $aeTargets = Find-AfterEffectsTargets -ToolRoot $Script:ToolRoot
+    if (@($aeTargets).Count -eq 0) {
+        [void]$sb.AppendLine("[未检测到] 本机未发现 After Effects 安装目录")
+    } else {
+        foreach ($t in $aeTargets) {
+            $state = if (-not $t.Installed) { "[未安装]" } elseif ($t.UpToDate) { "[已安装·最新]" } else { "[已安装·需更新]" }
+            [void]$sb.AppendLine("$state AE 面板 ($($t.Name)): $($t.TargetFile)")
+        }
     }
-    $c4dPaths = Get-ChildItem "$env:APPDATA\Maxon\Maxon Cinema 4D*" -Directory -ErrorAction SilentlyContinue
-    foreach ($p in $c4dPaths) {
-        $pDir = Join-Path $p.FullName "plugins\ProjectSpecHelper"
-        $pyp = Join-Path $pDir "ProjectSpecHelper.pyp"
-        $state = if (Test-Path -LiteralPath $pyp) { "[已安装]" } else { "[未安装]" }
-        [void]$sb.AppendLine("$state C4D 插件: $($p.Name)\plugins\ProjectSpecHelper\ProjectSpecHelper.pyp")
+    $c4dTargets = Find-Cinema4DTargets -ToolRoot $Script:ToolRoot
+    if (@($c4dTargets).Count -eq 0) {
+        [void]$sb.AppendLine("[未检测到] 本机未发现 C4D (2023+) 配置或安装目录")
+    } else {
+        foreach ($t in $c4dTargets) {
+            $state = if (-not $t.Installed) { "[未安装]" } elseif ($t.UpToDate) { "[已安装·最新]" } else { "[已安装·需更新]" }
+            [void]$sb.AppendLine("$state C4D 插件 ($($t.Name)): $($t.TargetFile)")
+        }
     }
     $ctrl["TxtPluginStatus"].Text = $sb.ToString().TrimEnd()
 }
@@ -913,6 +922,47 @@ $ctrl["BtnCreateShortcut"].Add_Click({
     $lnkPath = New-ProjectSpecDesktopShortcut -ToolRoot $Script:ToolRoot
     $ctrl["TxtStatus"].Text = "桌面快捷方式已创建：$lnkPath"
     [System.Windows.MessageBox]::Show("已在桌面创建快捷方式：项目规范助手", "完成")
+})
+
+$ctrl["BtnRefreshPlugins"].Add_Click({
+    Update-PluginStatus
+    $ctrl["TxtStatus"].Text = "已刷新本机 AE / C4D 插件状态。"
+})
+
+$ctrl["BtnInstallPlugins"].Add_Click({
+    Save-ToolRootMarker -ToolRoot $Script:ToolRoot
+    $aeTargets = Find-AfterEffectsTargets -ToolRoot $Script:ToolRoot
+    $c4dTargets = Find-Cinema4DTargets -ToolRoot $Script:ToolRoot
+    $needAdmin = (@($aeTargets) + @($c4dTargets) | Where-Object { $_.NeedsAdmin }).Count -gt 0
+    if ($needAdmin -and -not (Test-IsAdministrator)) {
+        $installer = Join-Path $Script:ToolRoot "install.ps1"
+        if (Test-Path -LiteralPath $installer) {
+            try {
+                $argList = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$installer`"", "-NoPause", "-SkipShortcut", "-NoElevate", "-ToolRoot", "`"$($Script:ToolRoot)`"")
+                $proc = Start-Process -FilePath "powershell.exe" -ArgumentList $argList -Verb RunAs -Wait -PassThru
+                Update-PluginStatus
+                if ($proc.ExitCode -eq 0) {
+                    $ctrl["TxtStatus"].Text = "已完成 AE / C4D 插件一键安装与更新。"
+                    [System.Windows.MessageBox]::Show("已完成 AE & C4D 插件安装/更新！", "完成", "OK", "Information")
+                } else {
+                    $ctrl["TxtStatus"].Text = "插件安装进程返回代码：$($proc.ExitCode)"
+                }
+                return
+            } catch {
+                [System.Windows.MessageBox]::Show("已取消管理员授权，将继续安装无需管理员权限的插件。", "提示", "OK", "Warning")
+            }
+        }
+    }
+    $report = Install-ProjectSpecPlugins -ToolRoot $Script:ToolRoot -AeTargets $aeTargets -C4dTargets $c4dTargets
+    Update-PluginStatus
+    $okCount = @($report | Where-Object { $_.Status -eq "ok" }).Count
+    $adminCount = @($report | Where-Object { $_.Status -eq "needs_admin" }).Count
+    $errCount = @($report | Where-Object { $_.Status -eq "error" }).Count
+    $summary = "已成功安装/更新 $okCount 个插件。"
+    if ($adminCount -gt 0) { $summary += "`n有 $adminCount 个插件需要管理员权限（请右键以管理员身份运行《一键安装部署.bat》）。" }
+    if ($errCount -gt 0) { $summary += "`n有 $errCount 个插件安装失败。" }
+    $ctrl["TxtStatus"].Text = "插件同步完成：成功 $okCount，需权限 $adminCount，失败 $errCount"
+    [System.Windows.MessageBox]::Show($summary, "插件安装结果")
 })
 
 Refresh-AllUI

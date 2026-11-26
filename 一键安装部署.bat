@@ -1,0 +1,4 @@
+@echo off
+chcp 65001 >nul
+set "TOOL_DIR=%~dp0"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%TOOL_DIR%install.ps1" %*

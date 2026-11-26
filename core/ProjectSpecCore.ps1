@@ -23,8 +23,11 @@ function Save-ToolRootMarker {
 }
 
 function New-ProjectSpecDesktopShortcut {
-    param([string]$ToolRoot = $Script:ToolRoot)
-    $desktop = [Environment]::GetFolderPath("Desktop")
+    param(
+        [string]$ToolRoot = $Script:ToolRoot,
+        [string]$ShortcutDir
+    )
+    $desktop = if ($ShortcutDir) { $ShortcutDir } else { [Environment]::GetFolderPath("Desktop") }
     $lnkPath = Join-Path $desktop "项目规范助手.lnk"
     $exePath = Join-Path $ToolRoot "项目规范助手.exe"
     $batPath = Join-Path $ToolRoot "启动项目规范助手.bat"
@@ -41,6 +44,316 @@ function New-ProjectSpecDesktopShortcut {
     $sc.Description = "视频后期项目规范助手"
     $sc.Save()
     return $lnkPath
+}
+function Test-IsAdministrator {
+    $id = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+    $p = New-Object System.Security.Principal.WindowsPrincipal($id)
+    return $p.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+function Test-DirectoryWritable {
+    param([string]$DirPath)
+    $checkDir = $DirPath
+    while ($checkDir -and -not (Test-Path -LiteralPath $checkDir)) {
+        $parent = Split-Path -Parent $checkDir
+        if ($parent -eq $checkDir) { break }
+        $checkDir = $parent
+    }
+    if (-not $checkDir -or -not (Test-Path -LiteralPath $checkDir)) { return $false }
+    $probe = Join-Path $checkDir (".pst_probe_" + [guid]::NewGuid().ToString("N") + ".tmp")
+    try {
+        [System.IO.File]::WriteAllText($probe, "1")
+        Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue
+        return $true
+    } catch {
+        return $false
+    }
+}
+
+function Test-FilesEqual {
+    param([string]$PathA, [string]$PathB)
+    if (-not (Test-Path -LiteralPath $PathA) -or -not (Test-Path -LiteralPath $PathB)) {
+        return $false
+    }
+    try {
+        $fa = Get-Item -LiteralPath $PathA
+        $fb = Get-Item -LiteralPath $PathB
+        if ($fa.Length -ne $fb.Length) { return $false }
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try {
+            $sa = [System.IO.File]::OpenRead($PathA)
+            $sb = [System.IO.File]::OpenRead($PathB)
+            try {
+                $ha = [BitConverter]::ToString($sha.ComputeHash($sa))
+                $hb = [BitConverter]::ToString($sha.ComputeHash($sb))
+                return ($ha -eq $hb)
+            } finally {
+                $sa.Dispose()
+                $sb.Dispose()
+            }
+        } finally {
+            $sha.Dispose()
+        }
+    } catch {
+        return $false
+    }
+}
+
+function Initialize-ToolConfig {
+    param([string]$ToolRoot = $Script:ToolRoot)
+    $cfgPath = Join-Path $ToolRoot "config.json"
+    if (Test-Path -LiteralPath $cfgPath) {
+        return "exists"
+    }
+    $examplePath = Join-Path $ToolRoot "config.example.json"
+    if (Test-Path -LiteralPath $examplePath) {
+        $raw = [System.IO.File]::ReadAllText($examplePath, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
+        Write-Utf8NoBom -Path $cfgPath -Text $raw
+    } else {
+        $defaultCfg = [PSCustomObject]@{
+            projectsRoot = "D:\Project\2026"
+            defaultAuthor = ""
+            lastProjectPath = ""
+            defaultResolution = "1080p"
+        }
+        Write-Utf8NoBom -Path $cfgPath -Text ($defaultCfg | ConvertTo-Json -Depth 5)
+    }
+    return "created"
+}
+
+function Find-AfterEffectsTargets {
+    param(
+        [string]$ToolRoot = $Script:ToolRoot,
+        [string[]]$SearchRoots
+    )
+    $srcJsx = Join-Path $ToolRoot "ae\项目规范助手.jsx"
+    $candidates = New-Object System.Collections.Generic.List[string]
+
+    if ($SearchRoots -and $SearchRoots.Count -gt 0) {
+        foreach ($sr in $SearchRoots) {
+            if ($sr -and (Test-Path -LiteralPath $sr)) {
+                $dirs = Get-ChildItem -LiteralPath $sr -Directory -Filter "Adobe After Effects*" -ErrorAction SilentlyContinue
+                foreach ($d in $dirs) { $candidates.Add($d.FullName) }
+            }
+        }
+    } else {
+        # 1. Registry discovery
+        foreach ($regRoot in @("HKLM:\SOFTWARE\Adobe\After Effects", "HKLM:\SOFTWARE\WOW6432Node\Adobe\After Effects")) {
+            if (Test-Path $regRoot) {
+                Get-ChildItem $regRoot -ErrorAction SilentlyContinue | ForEach-Object {
+                    $props = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
+                    if ($props -and $props.InstallPath) {
+                        $p = $props.InstallPath.TrimEnd('\', '/')
+                        if ((Split-Path -Leaf $p) -ieq "Support Files") {
+                            $p = Split-Path -Parent $p
+                        }
+                        if ($p) { $candidates.Add($p) }
+                    }
+                }
+            }
+        }
+        # 2. Fixed drive scan across standard install locations
+        $drives = [System.IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady }
+        foreach ($drv in $drives) {
+            foreach ($sub in @("Program Files\Adobe", "Program Files (x86)\Adobe", "Adobe", "Program Files")) {
+                $base = Join-Path $drv.RootDirectory.FullName $sub
+                if (Test-Path -LiteralPath $base) {
+                    Get-ChildItem -LiteralPath $base -Directory -Filter "Adobe After Effects*" -ErrorAction SilentlyContinue | ForEach-Object {
+                        $candidates.Add($_.FullName)
+                    }
+                }
+            }
+        }
+    }
+
+    $seen = @{}
+    $results = @()
+    foreach ($aeRoot in $candidates) {
+        $normRoot = $aeRoot.TrimEnd('\', '/')
+        $supportDir = Join-Path $normRoot "Support Files"
+        $exePath = Join-Path $supportDir "AfterFX.exe"
+        $scriptsDir = Join-Path $supportDir "Scripts"
+        if (-not (Test-Path -LiteralPath $exePath) -or -not (Test-Path -LiteralPath $scriptsDir)) {
+            continue
+        }
+        $panelDir = Join-Path $scriptsDir "ScriptUI Panels"
+        $key = $panelDir.ToLowerInvariant()
+        if ($seen.ContainsKey($key)) { continue }
+        $seen[$key] = $true
+
+        $targetFile = Join-Path $panelDir "项目规范助手.jsx"
+        $installed = Test-Path -LiteralPath $targetFile
+        $upToDate = if ($installed -and (Test-Path -LiteralPath $srcJsx)) {
+            Test-FilesEqual -PathA $srcJsx -PathB $targetFile
+        } else { $false }
+
+        $results += [PSCustomObject]@{
+            App = "AE"
+            Name = Split-Path -Leaf $normRoot
+            TargetDir = $panelDir
+            TargetFile = $targetFile
+            Installed = $installed
+            UpToDate = $upToDate
+            NeedsAdmin = (-not (Test-DirectoryWritable -DirPath $panelDir))
+        }
+    }
+    return @($results | Sort-Object Name)
+}
+
+function Find-Cinema4DTargets {
+    param(
+        [string]$ToolRoot = $Script:ToolRoot,
+        [string]$AppDataMaxonOverride,
+        [string[]]$ProgramSearchRoots
+    )
+    $srcPyp = Join-Path $ToolRoot "c4d\ProjectSpecHelper.pyp"
+    $maxonAppData = if ($AppDataMaxonOverride) { $AppDataMaxonOverride } else { Join-Path $env:APPDATA "Maxon" }
+
+    $seen = @{}
+    $coveredVersions = @{}
+    $results = @()
+
+    # 1. User AppData GUI profiles (Python 3 C4D: R23+ / 2023+)
+    if ($maxonAppData -and (Test-Path -LiteralPath $maxonAppData)) {
+        $dirs = Get-ChildItem -LiteralPath $maxonAppData -Directory -ErrorAction SilentlyContinue | Sort-Object Name
+        foreach ($d in $dirs) {
+            if ($d.Name -match '^Maxon Cinema 4D (R2[3-9]|20[2-9]\d)_[0-9A-Fa-f]{8}$') {
+                $verToken = $Matches[1]
+                $coveredVersions[$verToken.ToUpperInvariant()] = $true
+                $pluginDir = Join-Path $d.FullName "plugins\ProjectSpecHelper"
+                $key = $pluginDir.ToLowerInvariant()
+                if ($seen.ContainsKey($key)) { continue }
+                $seen[$key] = $true
+
+                $targetFile = Join-Path $pluginDir "ProjectSpecHelper.pyp"
+                $installed = Test-Path -LiteralPath $targetFile
+                $upToDate = if ($installed -and (Test-Path -LiteralPath $srcPyp)) {
+                    Test-FilesEqual -PathA $srcPyp -PathB $targetFile
+                } else { $false }
+
+                $results += [PSCustomObject]@{
+                    App = "C4D"
+                    Name = $d.Name
+                    TargetDir = $pluginDir
+                    TargetFile = $targetFile
+                    Installed = $installed
+                    UpToDate = $upToDate
+                    NeedsAdmin = (-not (Test-DirectoryWritable -DirPath $pluginDir))
+                }
+            }
+        }
+    }
+
+    # 2. Fallback: installed C4D executables with no AppData profile yet (avoids duplicate PLUGIN_ID)
+    $progRoots = @()
+    if ($ProgramSearchRoots -and $ProgramSearchRoots.Count -gt 0) {
+        $progRoots = $ProgramSearchRoots
+    } else {
+        $drives = [System.IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady }
+        foreach ($drv in $drives) {
+            foreach ($sub in @("Program Files", "Program Files (x86)")) {
+                $p = Join-Path $drv.RootDirectory.FullName $sub
+                if (Test-Path -LiteralPath $p) { $progRoots += $p }
+            }
+            $progRoots += $drv.RootDirectory.FullName
+        }
+    }
+
+    foreach ($pr in $progRoots) {
+        if (-not (Test-Path -LiteralPath $pr)) { continue }
+        Get-ChildItem -LiteralPath $pr -Directory -Filter "Maxon Cinema 4D*" -ErrorAction SilentlyContinue | ForEach-Object {
+            $exe = Join-Path $_.FullName "Cinema 4D.exe"
+            if (-not (Test-Path -LiteralPath $exe)) { return }
+            if ($_.Name -match '(R2[3-9]|20[2-9]\d)') {
+                $verToken = $Matches[1].ToUpperInvariant()
+                if ($coveredVersions.ContainsKey($verToken)) { return }
+            }
+            $pluginDir = Join-Path $_.FullName "plugins\ProjectSpecHelper"
+            $key = $pluginDir.ToLowerInvariant()
+            if ($seen.ContainsKey($key)) { return }
+            $seen[$key] = $true
+
+            $targetFile = Join-Path $pluginDir "ProjectSpecHelper.pyp"
+            $installed = Test-Path -LiteralPath $targetFile
+            $upToDate = if ($installed -and (Test-Path -LiteralPath $srcPyp)) {
+                Test-FilesEqual -PathA $srcPyp -PathB $targetFile
+            } else { $false }
+
+            $results += [PSCustomObject]@{
+                App = "C4D"
+                Name = $_.Name + " (安装目录)"
+                TargetDir = $pluginDir
+                TargetFile = $targetFile
+                Installed = $installed
+                UpToDate = $upToDate
+                NeedsAdmin = (-not (Test-DirectoryWritable -DirPath $pluginDir))
+            }
+        }
+    }
+
+    return @($results)
+}
+
+function Install-ProjectSpecPlugins {
+    param(
+        [string]$ToolRoot = $Script:ToolRoot,
+        [array]$AeTargets,
+        [array]$C4dTargets
+    )
+    if ($null -eq $AeTargets) { $AeTargets = Find-AfterEffectsTargets -ToolRoot $ToolRoot }
+    if ($null -eq $C4dTargets) { $C4dTargets = Find-Cinema4DTargets -ToolRoot $ToolRoot }
+
+    $srcJsx = Join-Path $ToolRoot "ae\项目规范助手.jsx"
+    $srcPyp = Join-Path $ToolRoot "c4d\ProjectSpecHelper.pyp"
+    $report = @()
+
+    $batches = @(
+        @{ App = "AE";  Src = $srcJsx; Targets = @($AeTargets) },
+        @{ App = "C4D"; Src = $srcPyp; Targets = @($C4dTargets) }
+    )
+    foreach ($b in $batches) {
+        foreach ($t in $b.Targets) {
+            try {
+                if (-not (Test-Path -LiteralPath $b.Src)) { throw "源文件不存在：$($b.Src)" }
+                if (-not (Test-Path -LiteralPath $t.TargetDir)) {
+                    New-Item -ItemType Directory -Path $t.TargetDir -Force | Out-Null
+                }
+                Copy-Item -LiteralPath $b.Src -Destination $t.TargetFile -Force
+                $report += [PSCustomObject]@{ App = $b.App; Name = $t.Name; TargetFile = $t.TargetFile; Status = "ok"; Message = "已安装/更新" }
+            } catch [System.UnauthorizedAccessException] {
+                $report += [PSCustomObject]@{ App = $b.App; Name = $t.Name; TargetFile = $t.TargetFile; Status = "needs_admin"; Message = "需要管理员权限" }
+            } catch {
+                $msg = $_.Exception.Message
+                $st = if ($msg -match 'Access.*denied|拒绝访问|Unauthorized') { "needs_admin" } else { "error" }
+                $report += [PSCustomObject]@{ App = $b.App; Name = $t.Name; TargetFile = $t.TargetFile; Status = $st; Message = $msg }
+            }
+        }
+    }
+
+    return $report
+}
+
+function Invoke-OneClickDeploy {
+    param(
+        [string]$ToolRoot = $Script:ToolRoot,
+        [switch]$SkipShortcut,
+        [array]$AeTargets,
+        [array]$C4dTargets
+    )
+    Save-ToolRootMarker -ToolRoot $ToolRoot
+    $cfgState = Initialize-ToolConfig -ToolRoot $ToolRoot
+    $pluginReport = Install-ProjectSpecPlugins -ToolRoot $ToolRoot -AeTargets $AeTargets -C4dTargets $C4dTargets
+    $shortcutPath = ""
+    if (-not $SkipShortcut) {
+        $shortcutPath = New-ProjectSpecDesktopShortcut -ToolRoot $ToolRoot
+    }
+    return [PSCustomObject]@{
+        ToolRoot = $ToolRoot
+        MarkerPath = (Get-ToolRootMarkerPath)
+        ConfigState = $cfgState
+        Plugins = $pluginReport
+        ShortcutPath = $shortcutPath
+    }
 }
 
 function Write-Utf8NoBom {
