@@ -851,10 +851,10 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
 
         # Compact header: visible project dropdown + refresh/new + source badge + set-global button
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 4, 0, "")
-        self.AddStaticText(0, c4d.BFH_LEFT, 42, 0, "项目：")
-        self.AddComboBox(self.ID_PROJ, c4d.BFH_SCALEFIT, 70, 0)
-        self.AddButton(self.ID_BTN_REFRESH, c4d.BFH_RIGHT, 40, 16, "刷新")
-        self.AddButton(self.ID_BTN_NEW_PROJ, c4d.BFH_RIGHT, 40, 16, "新建")
+        self.AddStaticText(0, c4d.BFH_LEFT, 48, 0, "项目：")
+        self.AddComboBox(self.ID_PROJ, c4d.BFH_SCALEFIT, 120, 0)
+        self.AddButton(self.ID_BTN_REFRESH, c4d.BFH_RIGHT, 42, 16, "刷新")
+        self.AddButton(self.ID_BTN_NEW_PROJ, c4d.BFH_RIGHT, 42, 16, "新建")
         self.GroupEnd()
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
         self.AddStaticText(self.ID_PROJ_BADGE, c4d.BFH_SCALEFIT, 80, 0, "来源：检测中...")
@@ -888,7 +888,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.GroupBorderSpace(6, 4, 6, 6)
 
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 3, 0, "")
-        self.AddStaticText(0, c4d.BFH_LEFT, 58, 0, "场景名：")
+        self.AddStaticText(0, c4d.BFH_LEFT, 64, 0, "场景名：")
         self.AddEditText(self.ID_SCENE, c4d.BFH_SCALEFIT, 60, 0)
         self.AddButton(self.ID_BTN_DETECT_SCENE, c4d.BFH_RIGHT, 62, 18, "读文件名")
         self.GroupEnd()
@@ -906,7 +906,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.GroupBorderSpace(6, 4, 6, 6)
 
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 3, 0, "")
-        self.AddStaticText(0, c4d.BFH_LEFT, 58, 0, "渲染名：")
+        self.AddStaticText(0, c4d.BFH_LEFT, 64, 0, "渲染名：")
         self.AddEditText(self.ID_REN_CONTENT, c4d.BFH_SCALEFIT, 60, 0)
         self.AddButton(self.ID_BTN_SYNC_SCENE, c4d.BFH_RIGHT, 62, 18, "同场景名")
         self.GroupEnd()
@@ -923,7 +923,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.AddComboBox(self.ID_CUR_STAR, c4d.BFH_LEFT, 82, 0)
         self.AddButton(self.ID_BTN_SAVE_CUR_NOTE, c4d.BFH_RIGHT, 68, 18, "存备注")
         self.GroupEnd()
-        self.AddMultiLineEditText(self.ID_CUR_NOTE, c4d.BFH_SCALEFIT, 100, 48, 0)
+        self.AddMultiLineEditText(self.ID_CUR_NOTE, c4d.BFH_SCALEFIT, 100, 76, 0)
         self.AddStaticText(self.ID_STATUS, c4d.BFH_SCALEFIT, 80, 0, "就绪")
         self.GroupEnd()
 

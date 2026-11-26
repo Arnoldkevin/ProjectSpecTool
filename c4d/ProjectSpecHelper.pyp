@@ -23,8 +23,8 @@ class ProjectSpecCommand(c4d.plugins.CommandData):
         ok = self.dlg.Open(
             c4d.DLG_TYPE_ASYNC,
             pluginid=PLUGIN_ID,
-            defaultw=270,
-            defaulth=260,
+            defaultw=400,
+            defaulth=580,
         )
         if ok:
             self.dlg.refresh_state()
