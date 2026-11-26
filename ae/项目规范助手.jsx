@@ -462,9 +462,17 @@
         btnTopNewProj.alignment = ["right", "center"];
         btnTopNewProj.helpTip = "打开桌面端《项目规范助手》新建或管理项目";
 
-        var txtProjBadge = win.add("statictext", undefined, "来源：检测中...");
-        txtProjBadge.alignment = ["fill", "top"];
-        txtProjBadge.maximumSize.height = 18;
+        var rowBadge = win.add("group");
+        rowBadge.orientation = "row";
+        rowBadge.alignment = ["fill", "top"];
+        rowBadge.maximumSize.height = 22;
+        rowBadge.alignChildren = ["fill", "center"];
+        var txtProjBadge = rowBadge.add("statictext", undefined, "来源：检测中...");
+        txtProjBadge.alignment = ["fill", "center"];
+        var btnSetGlobal = rowBadge.add("button", undefined, "设为全局");
+        btnSetGlobal.preferredSize = [64, 20];
+        btnSetGlobal.alignment = ["right", "center"];
+        btnSetGlobal.helpTip = "把当前下拉选中的项目设为全局激活项目（其他软件和桌面端也会同步默认用它）";
 
         var tabs = win.add("tabbedpanel");
         tabs.alignment = ["fill", "fill"];
@@ -609,13 +617,18 @@
         var ddListStar = rowListStar.add("dropdownlist", undefined, ["普通", "★主工程", "☆重点", "测试"]);
         ddListStar.selection = 0;
         ddListStar.alignment = ["fill", "center"];
+        var btnToggleNoteSize = rowListStar.add("button", undefined, "拉高备注");
+        btnToggleNoteSize.preferredSize = [66, 20];
+        btnToggleNoteSize.alignment = ["right", "center"];
 
         var etListNote = tabView.add("edittext", undefined, "", { multiline: true, wantReturn: true });
-        etListNote.preferredSize.height = 72;
+        etListNote.preferredSize.height = 96;
+        etListNote.minimumSize.height = 72;
+        etListNote.alignment = ["fill", "fill"];
 
         var rowListBtns = tabView.add("group");
         rowListBtns.orientation = "row";
-        rowListBtns.alignChildren = ["fill", "center"];
+        rowListBtns.alignment = ["fill", "bottom"];
         var btnSaveListNote = rowListBtns.add("button", undefined, "保存标记与备注");
         var btnOpenListFile = rowListBtns.add("button", undefined, "打开");
         btnOpenListFile.preferredSize.width = 50;
@@ -872,6 +885,31 @@
                 alert("找不到桌面助手启动文件：D:/Tools/ProjectSpecTool/项目规范助手.exe");
             }
         }
+
+        var isNoteExpanded = false;
+        btnToggleNoteSize.onClick = function () {
+            isNoteExpanded = !isNoteExpanded;
+            etListNote.preferredSize.height = isNoteExpanded ? 220 : 96;
+            btnToggleNoteSize.text = isNoteExpanded ? "还原高度" : "拉高备注";
+            win.layout.layout(true);
+        };
+
+        btnSetGlobal.onClick = function () {
+            var p = getSelectedProject();
+            if (!p) {
+                alert("请先在顶部下拉框选择一个项目。");
+                return;
+            }
+            try {
+                var cfg = loadGlobalConfig();
+                cfg.lastProjectPath = p.path;
+                saveGlobalConfig(cfg);
+                txtProjBadge.text = "来源：已设为全局激活项目";
+                txtStatus.text = "已将【" + p.name + "】设为全局激活项目";
+            } catch (e) {
+                alert(e.message);
+            }
+        };
 
         btnOpenDesktop.onClick = openDesktopTool;
         btnTopNewProj.onClick = openDesktopTool;

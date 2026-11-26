@@ -723,6 +723,43 @@ class CgFilesTreeModel(c4d.gui.TreeViewFunctions):
         return True
 
 
+class NotePopupDialog(c4d.gui.GeDialog):
+    ID_EDIT = 4001
+    ID_BTN_OK = 4002
+    ID_BTN_CANCEL = 4003
+
+    def __init__(self, title, initial_text):
+        super().__init__()
+        self._title = title
+        self._text = initial_text
+        self.confirmed = False
+
+    def CreateLayout(self):
+        self.SetTitle(self._title)
+        self.GroupBegin(0, c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT, 1, 0, "")
+        self.GroupBorderSpace(8, 8, 8, 8)
+        self.AddMultiLineEditText(self.ID_EDIT, c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT, 360, 220, 0)
+        self.GroupBegin(0, c4d.BFH_RIGHT, 2, 0, "")
+        self.AddButton(self.ID_BTN_OK, c4d.BFH_RIGHT, 90, 22, "保存备注")
+        self.AddButton(self.ID_BTN_CANCEL, c4d.BFH_RIGHT, 70, 22, "取消")
+        self.GroupEnd()
+        self.GroupEnd()
+        return True
+
+    def InitValues(self):
+        self.SetString(self.ID_EDIT, self._text or "")
+        return True
+
+    def Command(self, id, msg):
+        if id == self.ID_BTN_OK:
+            self._text = self.GetString(self.ID_EDIT)
+            self.confirmed = True
+            self.Close()
+        elif id == self.ID_BTN_CANCEL:
+            self.Close()
+        return True
+
+
 class DockableCgSpecDialog(c4d.gui.GeDialog):
     ID_SCROLL = 3999
     ID_QUICKTAB = 3900
@@ -734,6 +771,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
     ID_PROJ = 3001
     ID_BTN_REFRESH = 3002
     ID_BTN_NEW_PROJ = 3008
+    ID_BTN_SET_GLOBAL = 3014
     ID_PREFIX = 3003
     ID_AUTHOR = 3004
     ID_BTN_SAVE_AUTHOR = 3005
@@ -762,6 +800,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
     ID_TREE_SEL_NAME = 3048
     ID_TREE_STAR = 3044
     ID_TREE_NOTE = 3045
+    ID_BTN_POPUP_NOTE = 3049
     ID_BTN_SAVE_TREE_NOTE = 3046
     ID_BTN_OPEN_TREE_FILE = 3047
 
@@ -792,14 +831,17 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.GroupBegin(0, c4d.BFH_SCALEFIT | c4d.BFV_TOP, 1, 0, "")
         self.GroupBorderSpace(6, 4, 14, 4)
 
-        # Compact header: visible project dropdown + refresh/new + source badge
+        # Compact header: visible project dropdown + refresh/new + source badge + set-global button
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 4, 0, "")
         self.AddStaticText(0, c4d.BFH_LEFT, 42, 0, "项目：")
         self.AddComboBox(self.ID_PROJ, c4d.BFH_SCALEFIT, 70, 0)
         self.AddButton(self.ID_BTN_REFRESH, c4d.BFH_RIGHT, 40, 16, "刷新")
         self.AddButton(self.ID_BTN_NEW_PROJ, c4d.BFH_RIGHT, 40, 16, "新建")
         self.GroupEnd()
+        self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
         self.AddStaticText(self.ID_PROJ_BADGE, c4d.BFH_SCALEFIT, 80, 0, "来源：检测中...")
+        self.AddButton(self.ID_BTN_SET_GLOBAL, c4d.BFH_RIGHT, 56, 16, "设为全局")
+        self.GroupEnd()
 
         qt_bc = c4d.BaseContainer()
         qt_bc.SetBool(c4d.QUICKTAB_BAR, False)
@@ -870,7 +912,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.GroupEnd()  # end Page 0
 
         # --- Page 1: View & Edit All CG Files inside C4D ---
-        self.GroupBegin(self.ID_GRP_VIEW_FILES, c4d.BFH_SCALEFIT | c4d.BFV_TOP, 1, 0, "")
+        self.GroupBegin(self.ID_GRP_VIEW_FILES, c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT, 1, 0, "")
         self.GroupBorderSpace(2, 4, 2, 2)
 
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 3, 0, "")
@@ -891,17 +933,18 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             "",
             c4d.BFH_SCALEFIT,
             100,
-            175,
+            170,
             tv_bc,
         )
 
         self.AddStaticText(self.ID_TREE_SEL_NAME, c4d.BFH_SCALEFIT, 100, 0, "未选中工程")
-        self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
+        self.GroupBegin(0, c4d.BFH_SCALEFIT, 3, 0, "")
         self.AddStaticText(0, c4d.BFH_LEFT, 44, 0, "标记：")
         self.AddComboBox(self.ID_TREE_STAR, c4d.BFH_SCALEFIT, 80, 0)
+        self.AddButton(self.ID_BTN_POPUP_NOTE, c4d.BFH_RIGHT, 62, 18, "大窗编辑")
         self.GroupEnd()
 
-        self.AddMultiLineEditText(self.ID_TREE_NOTE, c4d.BFH_SCALEFIT, 100, 74, 0)
+        self.AddMultiLineEditText(self.ID_TREE_NOTE, c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT, 100, 92, 0)
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
         self.AddButton(self.ID_BTN_SAVE_TREE_NOTE, c4d.BFH_SCALEFIT, 90, 20, "保存标记与备注")
         self.AddButton(self.ID_BTN_OPEN_TREE_FILE, c4d.BFH_RIGHT, 68, 20, "打开工程")
@@ -1348,6 +1391,26 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             self._update_render_preview()
         elif id in (self.ID_BTN_NEW_PROJ, self.ID_BTN_OPEN_DESKTOP):
             self._open_desktop_tool()
+        elif id == self.ID_BTN_SET_GLOBAL:
+            p = self._get_selected_project()
+            if not p:
+                c4d.gui.MessageDialog("请先在顶部下拉框选择一个项目。")
+                return True
+            self.cfg = load_global_config()
+            self.cfg["lastProjectPath"] = p["path"]
+            save_global_config(self.cfg)
+            self.SetString(self.ID_PROJ_BADGE, "来源：已设为全局激活项目")
+            self.SetString(self.ID_STATUS, f"已设为全局：{p['name']}")
+        elif id == self.ID_BTN_POPUP_NOTE:
+            item = self._get_selected_tree_item()
+            if not item:
+                c4d.gui.MessageDialog("请先在列表里点选一个工程文件。")
+                return True
+            pop = NotePopupDialog(f"编辑备注 - {item['fileName']}", self.GetString(self.ID_TREE_NOTE))
+            pop.Open(c4d.DLG_TYPE_MODAL_RESIZEABLE, defaultw=420, defaulth=300)
+            if pop.confirmed:
+                self.SetString(self.ID_TREE_NOTE, pop._text)
+                self._save_tree_item_note()
         elif id in (self.ID_SEARCH, self.ID_FILTER_MODE, self.ID_BTN_SCAN_TREE):
             self.refresh_tree_list()
         elif id == self.ID_BTN_SAVE_TREE_NOTE:

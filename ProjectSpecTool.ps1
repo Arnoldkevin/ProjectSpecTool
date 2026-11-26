@@ -183,8 +183,9 @@ $globalCfg = Get-GlobalConfig
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="2*" MinHeight="150"/>
+                        <RowDefinition Height="6"/>
+                        <RowDefinition Height="1*" MinHeight="120"/>
                     </Grid.RowDefinitions>
 
                     <Border Grid.Row="0" Background="#EFF6FF" CornerRadius="4" Padding="8,6" Margin="0,0,0,8">
@@ -227,11 +228,13 @@ $globalCfg = Get-GlobalConfig
                         </ListView.View>
                     </ListView>
 
-                    <Border Grid.Row="3" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,8,0,0">
+                    <GridSplitter Grid.Row="3" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="#E2E8F0" ResizeDirection="Rows" ShowsPreview="True" Cursor="SizeNS" ToolTip="上下拖动可调整工程列表与备注框高度"/>
+
+                    <Border Grid.Row="4" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,4,0,0">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
                                 <Button x:Name="BtnStarMain" Content="标为 ★ 主工程" Style="{StaticResource GreenBtn}"/>
@@ -248,7 +251,7 @@ $globalCfg = Get-GlobalConfig
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="工程备注：" VerticalAlignment="Top" Margin="0,4,0,0"/>
-                                <TextBox Grid.Column="1" x:Name="TxtSelectedNote" Margin="0,0,6,0" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Height="64" VerticalContentAlignment="Top" ToolTip="选中上方工程后，可填写多行备注（如 1. 2. 3. 分点说明）"/>
+                                <TextBox Grid.Column="1" x:Name="TxtSelectedNote" Margin="0,0,6,0" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MinHeight="64" VerticalAlignment="Stretch" VerticalContentAlignment="Top" ToolTip="选中上方工程后，可填写多行备注（如 1. 2. 3. 分点说明）；拖动上方分隔条可调大输入区域"/>
                                 <Button Grid.Column="2" x:Name="BtnSaveFileNote" Content="保存备注" VerticalAlignment="Top"/>
                             </Grid>
                         </Grid>
