@@ -7,7 +7,8 @@ Add-Type -AssemblyName WindowsBase
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName Microsoft.VisualBasic
 
-. "D:\Tools\ProjectSpecTool\core\ProjectSpecCore.ps1"
+. (Join-Path $PSScriptRoot "core\ProjectSpecCore.ps1")
+Save-ToolRootMarker
 
 $globalCfg = Get-GlobalConfig
 
@@ -15,7 +16,6 @@ $globalCfg = Get-GlobalConfig
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="项目规范助手 - AE / C4D / 交付归档工具"
-        Icon="D:\Tools\ProjectSpecTool\app.ico"
         Height="740" Width="880" MinHeight="660" MinWidth="780"
         WindowStartupLocation="CenterScreen"
         Background="#F4F6F9" FontFamily="Microsoft YaHei UI" FontSize="13">
@@ -402,6 +402,10 @@ $globalCfg = Get-GlobalConfig
 
 $reader = New-Object System.Xml.XmlNodeReader $xaml
 $window = [Windows.Markup.XamlReader]::Load($reader)
+$icoPath = Join-Path $Script:ToolRoot "app.ico"
+if (Test-Path -LiteralPath $icoPath) {
+    try { $window.Icon = [System.Windows.Media.Imaging.BitmapFrame]::Create([Uri]::new($icoPath)) } catch {}
+}
 
 # Bind controls
 $ctrl = @{}
@@ -906,17 +910,7 @@ $ctrl["BtnSaveSettings"].Add_Click({
 })
 
 $ctrl["BtnCreateShortcut"].Add_Click({
-    $desktop = [Environment]::GetFolderPath("Desktop")
-    $lnkPath = Join-Path $desktop "项目规范助手.lnk"
-    $wsh = New-Object -ComObject WScript.Shell
-    $sc = $wsh.CreateShortcut($lnkPath)
-    $sc.TargetPath = "D:\Tools\ProjectSpecTool\启动项目规范助手.bat"
-    $sc.WorkingDirectory = "D:\Tools\ProjectSpecTool"
-    if (Test-Path -LiteralPath "D:\Tools\ProjectSpecTool\app.ico") {
-        $sc.IconLocation = "D:\Tools\ProjectSpecTool\app.ico,0"
-    }
-    $sc.Description = "视频后期项目规范助手"
-    $sc.Save()
+    $lnkPath = New-ProjectSpecDesktopShortcut -ToolRoot $Script:ToolRoot
     $ctrl["TxtStatus"].Text = "桌面快捷方式已创建：$lnkPath"
     [System.Windows.MessageBox]::Show("已在桌面创建快捷方式：项目规范助手", "完成")
 })

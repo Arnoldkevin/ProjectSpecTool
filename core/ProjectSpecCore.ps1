@@ -1,7 +1,47 @@
 ﻿# ProjectSpecCore.ps1 - Core project scaffolding & naming logic
 
-$Script:ToolRoot = "D:\Tools\ProjectSpecTool"
+$Script:ToolRoot = if ($env:PROJECT_SPEC_TOOL_ROOT) {
+    $env:PROJECT_SPEC_TOOL_ROOT
+} else {
+    Split-Path -Parent $PSScriptRoot
+}
 $Script:GlobalConfigPath = Join-Path $Script:ToolRoot "config.json"
+
+function Get-ToolRootMarkerPath {
+    $localApp = $env:LOCALAPPDATA
+    if (-not $localApp) {
+        $localApp = [Environment]::GetFolderPath("LocalApplicationData")
+    }
+    return (Join-Path $localApp "ProjectSpecTool\tool_root.txt")
+}
+
+function Save-ToolRootMarker {
+    param([string]$ToolRoot = $Script:ToolRoot)
+    if ($env:PROJECT_SPEC_NO_MARKER -eq "1") { return }
+    if (-not $ToolRoot -or -not (Test-Path -LiteralPath $ToolRoot)) { return }
+    Write-Utf8NoBom -Path (Get-ToolRootMarkerPath) -Text $ToolRoot.Trim()
+}
+
+function New-ProjectSpecDesktopShortcut {
+    param([string]$ToolRoot = $Script:ToolRoot)
+    $desktop = [Environment]::GetFolderPath("Desktop")
+    $lnkPath = Join-Path $desktop "项目规范助手.lnk"
+    $exePath = Join-Path $ToolRoot "项目规范助手.exe"
+    $batPath = Join-Path $ToolRoot "启动项目规范助手.bat"
+    $targetPath = if (Test-Path -LiteralPath $exePath) { $exePath } else { $batPath }
+    $icoPath = Join-Path $ToolRoot "app.ico"
+
+    $wsh = New-Object -ComObject WScript.Shell
+    $sc = $wsh.CreateShortcut($lnkPath)
+    $sc.TargetPath = $targetPath
+    $sc.WorkingDirectory = $ToolRoot
+    if (Test-Path -LiteralPath $icoPath) {
+        $sc.IconLocation = "$icoPath,0"
+    }
+    $sc.Description = "视频后期项目规范助手"
+    $sc.Save()
+    return $lnkPath
+}
 
 function Write-Utf8NoBom {
     param([string]$Path, [string]$Text)

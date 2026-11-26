@@ -7,7 +7,6 @@
  *    自动防重名递增序号并跳转到渲染队列页面等待用户核对后手动渲染
  */
 (function (thisObj) {
-    var GLOBAL_CFG_PATH = "D:/Tools/ProjectSpecTool/config.json";
 
     // --- Minimal ES3 JSON utilities ---
     function trimStr(s) {
@@ -263,8 +262,59 @@
         return String(p || "").replace(/\\/g, "/");
     }
 
+    function isValidToolRootDir(dirPath) {
+        if (!dirPath) return false;
+        var norm = normalizePath(trimStr(dirPath)).replace(/\/+$/, "");
+        if (!norm) return false;
+        var f = new Folder(norm);
+        if (!f.exists) return false;
+        return (new File(norm + "/ProjectSpecTool.ps1")).exists ||
+               (new File(norm + "/config.json")).exists ||
+               (new File(norm + "/config.example.json")).exists;
+    }
+
+    function resolveToolRoot() {
+        var envRoot = "";
+        try { envRoot = $.getenv("PROJECT_SPEC_TOOL_ROOT"); } catch (e0) { envRoot = ""; }
+        if (isValidToolRootDir(envRoot)) {
+            return normalizePath(trimStr(envRoot)).replace(/\/+$/, "");
+        }
+        try {
+            var selfFile = new File($.fileName);
+            var selfDir = selfFile.parent;
+            if (selfDir) {
+                var sidecar = readTextFile(selfDir.fsName + "/ProjectSpecTool_root.txt");
+                if (sidecar && isValidToolRootDir(sidecar)) {
+                    return normalizePath(trimStr(sidecar)).replace(/\/+$/, "");
+                }
+                if (selfDir.parent && isValidToolRootDir(selfDir.parent.fsName)) {
+                    return normalizePath(selfDir.parent.fsName).replace(/\/+$/, "");
+                }
+            }
+        } catch (e1) {}
+        var localApp = "";
+        try { localApp = $.getenv("LOCALAPPDATA"); } catch (e2) { localApp = ""; }
+        if (!localApp && Folder.userData && Folder.userData.parent) {
+            localApp = Folder.userData.parent.fsName + "/Local";
+        }
+        if (localApp) {
+            var markerPath = normalizePath(localApp).replace(/\/+$/, "") + "/ProjectSpecTool/tool_root.txt";
+            var markerRoot = readTextFile(markerPath);
+            if (markerRoot && isValidToolRootDir(markerRoot)) {
+                return normalizePath(trimStr(markerRoot)).replace(/\/+$/, "");
+            }
+        }
+        return "";
+    }
+
+    function getGlobalConfigPath() {
+        var root = resolveToolRoot();
+        return root ? (root + "/config.json") : "";
+    }
+
     function loadGlobalConfig() {
-        var cfg = parseJsonSafe(readTextFile(GLOBAL_CFG_PATH));
+        var cfgPath = getGlobalConfigPath();
+        var cfg = cfgPath ? parseJsonSafe(readTextFile(cfgPath)) : null;
         if (!cfg) {
             cfg = {
                 projectsRoot: "D:\\Project\\2026",
@@ -277,7 +327,11 @@
     }
 
     function saveGlobalConfig(cfg) {
-        writeTextFile(GLOBAL_CFG_PATH, serializeFlatJson(cfg));
+        var cfgPath = getGlobalConfigPath();
+        if (!cfgPath) {
+            throw new Error("未定位到 ProjectSpecTool 工具目录。\n请先运行一次《项目规范助手.exe》或执行一键安装脚本。");
+        }
+        writeTextFile(cfgPath, serializeFlatJson(cfg));
     }
 
     function findProjectFromCurrentAep() {
@@ -957,16 +1011,21 @@
         };
 
         function openDesktopTool() {
-            var exeFile = new File("D:/Tools/ProjectSpecTool/项目规范助手.exe");
+            var root = resolveToolRoot();
+            if (!root) {
+                alert("未定位到 ProjectSpecTool 工具目录。\n请先手动运行一次《项目规范助手.exe》或执行一键安装脚本以登记目录位置。");
+                return;
+            }
+            var exeFile = new File(root + "/项目规范助手.exe");
             if (exeFile.exists) {
                 exeFile.execute();
                 return;
             }
-            var batFile = new File("D:/Tools/ProjectSpecTool/启动项目规范助手.bat");
+            var batFile = new File(root + "/启动项目规范助手.bat");
             if (batFile.exists) {
                 batFile.execute();
             } else {
-                alert("找不到桌面助手启动文件：D:/Tools/ProjectSpecTool/项目规范助手.exe");
+                alert("找不到桌面助手启动文件：" + toWinSlash(root + "/项目规范助手.exe"));
             }
         }
 

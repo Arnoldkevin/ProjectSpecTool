@@ -9,13 +9,60 @@ import re
 import subprocess
 import c4d
 
-GLOBAL_CFG_PATH = r"D:\Tools\ProjectSpecTool\config.json"
+def _is_valid_tool_root(path):
+    if not path or not os.path.isdir(path):
+        return False
+    return (
+        os.path.isfile(os.path.join(path, "ProjectSpecTool.ps1"))
+        or os.path.isfile(os.path.join(path, "config.json"))
+        or os.path.isfile(os.path.join(path, "config.example.json"))
+    )
+
+
+def _read_root_marker(path):
+    if not path or not os.path.isfile(path):
+        return ""
+    try:
+        with open(path, "r", encoding="utf-8-sig") as f:
+            val = f.read().strip()
+        return val if _is_valid_tool_root(val) else ""
+    except Exception:
+        return ""
+
+
+def get_tool_root():
+    env_root = os.environ.get("PROJECT_SPEC_TOOL_ROOT", "").strip()
+    if _is_valid_tool_root(env_root):
+        return os.path.normpath(env_root)
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    parent_root = os.path.dirname(here)
+    if _is_valid_tool_root(parent_root):
+        return os.path.normpath(parent_root)
+
+    sidecar = _read_root_marker(os.path.join(here, "tool_root.txt"))
+    if sidecar:
+        return os.path.normpath(sidecar)
+
+    local_app = os.environ.get("LOCALAPPDATA", "").strip()
+    if local_app:
+        marker = _read_root_marker(os.path.join(local_app, "ProjectSpecTool", "tool_root.txt"))
+        if marker:
+            return os.path.normpath(marker)
+
+    return ""
+
+
+def get_global_cfg_path():
+    root = get_tool_root()
+    return os.path.join(root, "config.json") if root else ""
 
 
 def load_global_config():
-    if os.path.exists(GLOBAL_CFG_PATH):
+    cfg_path = get_global_cfg_path()
+    if cfg_path and os.path.exists(cfg_path):
         try:
-            with open(GLOBAL_CFG_PATH, "r", encoding="utf-8-sig") as f:
+            with open(cfg_path, "r", encoding="utf-8-sig") as f:
                 return json.load(f)
         except Exception:
             pass
@@ -28,8 +75,11 @@ def load_global_config():
 
 
 def save_global_config(cfg):
-    os.makedirs(os.path.dirname(GLOBAL_CFG_PATH), exist_ok=True)
-    with open(GLOBAL_CFG_PATH, "w", encoding="utf-8") as f:
+    cfg_path = get_global_cfg_path()
+    if not cfg_path:
+        raise RuntimeError("未定位到 ProjectSpecTool 工具目录，请先运行一次《项目规范助手.exe》或执行一键安装。")
+    os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
+    with open(cfg_path, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
 
 
@@ -1220,13 +1270,17 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.SetString(self.ID_REN_PREVIEW, prefix or "请先在【项目设置】选项目")
 
     def _open_desktop_tool(self):
-        exe_path = r"D:\Tools\ProjectSpecTool\项目规范助手.exe"
-        bat_path = r"D:\Tools\ProjectSpecTool\启动项目规范助手.bat"
+        tool_root = get_tool_root()
+        if not tool_root:
+            c4d.gui.MessageDialog("未定位到 ProjectSpecTool 工具目录。\n请先手动运行一次《项目规范助手.exe》或执行一键安装脚本。")
+            return
+        exe_path = os.path.join(tool_root, "项目规范助手.exe")
+        bat_path = os.path.join(tool_root, "启动项目规范助手.bat")
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         if os.path.exists(exe_path):
-            subprocess.Popen([exe_path], cwd=r"D:\Tools\ProjectSpecTool")
+            subprocess.Popen([exe_path], cwd=tool_root)
         elif os.path.exists(bat_path):
-            subprocess.Popen(["cmd.exe", "/c", bat_path], cwd=r"D:\Tools\ProjectSpecTool", creationflags=flags)
+            subprocess.Popen(["cmd.exe", "/c", bat_path], cwd=tool_root, creationflags=flags)
         else:
             c4d.gui.MessageDialog(f"找不到桌面端启动程序：\n{exe_path}")
 
