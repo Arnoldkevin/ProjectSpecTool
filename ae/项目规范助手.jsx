@@ -592,20 +592,26 @@
 
         var rowSearch = tabView.add("group");
         rowSearch.orientation = "row";
+        rowSearch.alignment = ["fill", "top"];
+        rowSearch.spacing = 4;
         rowSearch.alignChildren = ["fill", "center"];
         var etSearch = rowSearch.add("edittext", undefined, "");
-        etSearch.preferredSize.width = 100;
+        etSearch.preferredSize.width = 80;
         etSearch.alignment = ["fill", "center"];
         etSearch.helpTip = "输入关键词筛选工程名或备注";
         var ddFilter = rowSearch.add("dropdownlist", undefined, ["全部", "★主工程", "☆重点", "测试"]);
         ddFilter.selection = 0;
-        ddFilter.preferredSize.width = 76;
+        ddFilter.preferredSize.width = 72;
+        var chkFullName = rowSearch.add("checkbox", undefined, "全名");
+        chkFullName.value = false;
+        chkFullName.alignment = ["right", "center"];
+        chkFullName.helpTip = "勾选后在列表里显示带项目前缀与后缀的完整文件名";
 
         var lstFiles = tabView.add("listbox", undefined, undefined, {
             numberOfColumns: 4,
             showHeaders: true,
             columnTitles: ["  标记", "文件名", "修改时间", "备注"],
-            columnWidths: [58, 165, 86, 150],
+            columnWidths: [54, 128, 82, 165],
             multiselect: false
         });
         lstFiles.preferredSize.height = 220;
@@ -684,6 +690,21 @@
             return "";
         }
 
+        function escapeRegex(str) {
+            return String(str || "").replace(/([.*+?^${}()|\[\]\\\/])/g, "\\$1");
+        }
+
+        function formatAeDisplayName(fileName, projPrefix, showFull) {
+            if (showFull || !fileName) return fileName;
+            var base = String(fileName).replace(/\.aep$/i, "");
+            if (projPrefix) {
+                var rePref = new RegExp("^" + escapeRegex(projPrefix) + "_AE_", "i");
+                var stripped = base.replace(rePref, "");
+                if (stripped !== base) return stripped;
+            }
+            return base.replace(/^[^_]+_AE_/i, "");
+        }
+
         function getSelectedProject() {
             if (!ddProj.selection || ddProj.selection.index <= 0) return null;
             return projects[ddProj.selection.index - 1];
@@ -715,8 +736,9 @@
                     if (hay.indexOf(kw) === -1) continue;
                 }
                 var colTag = r.star === "main" ? "  ★主" : (r.star === "key" ? "  ☆重" : ((r.star === "test" || r.isDraft) ? "  测试" : "  -"));
+                var dispName = formatAeDisplayName(r.fileName, p.prefix, chkFullName.value);
                 var li = lstFiles.add("item", colTag);
-                li.subItems[0].text = r.fileName;
+                li.subItems[0].text = dispName;
                 li.subItems[1].text = r.mtimeShort || "";
                 li.subItems[2].text = trimStr(String(r.note || "").replace(/[\r\n]+/g, "  "));
                 if (targetRel && r.relPath.toLowerCase() === targetRel) {
@@ -825,6 +847,7 @@
 
         etSearch.onChanging = function () { refreshListUI(""); };
         ddFilter.onChange = function () { refreshListUI(""); };
+        chkFullName.onClick = function () { refreshListUI(""); };
 
         btnSaveListNote.onClick = function () {
             var p = getSelectedProject();

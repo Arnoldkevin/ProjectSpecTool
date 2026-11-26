@@ -537,6 +537,17 @@ def upsert_project_note(proj_path, rel_path, kind, star, note):
     save_project_notes(proj_path, data)
 
 
+def format_cg_display_name(file_name, proj_prefix="", show_full=False):
+    if show_full or not file_name:
+        return file_name
+    base = re.sub(r"\.c4d$", "", file_name, flags=re.IGNORECASE)
+    if proj_prefix:
+        stripped = re.sub(rf"^{re.escape(proj_prefix)}_CG_", "", base, flags=re.IGNORECASE)
+        if stripped != base:
+            return stripped
+    return re.sub(r"^[^_]+_CG_", "", base, flags=re.IGNORECASE)
+
+
 def scan_cg_files(proj_path):
     cg_root = os.path.join(proj_path, "04_CG三维工程")
     if not os.path.isdir(cg_root):
@@ -635,14 +646,20 @@ class CgFilesTreeModel(c4d.gui.TreeViewFunctions):
         if self.on_select:
             self.on_select(obj)
 
+    def IsResizeColAllowed(self, root, userdata, lColID):
+        return True
+
+    def IsMoveColAllowed(self, root, userdata, lColID):
+        return True
+
     def GetColumnWidth(self, root, userdata, obj, col, area):
         if col == 0:
-            return 48
+            return 46
         if col == 1:
-            return 145
+            return 118
         if col == 2:
-            return 80
-        return 150
+            return 78
+        return 170
 
     def GetLineHeight(self, root, userdata, obj, col, area):
         try:
@@ -684,7 +701,7 @@ class CgFilesTreeModel(c4d.gui.TreeViewFunctions):
         if col == 0:
             txt = "★主" if star == "main" else ("☆重" if star == "key" else ("测试" if (star == "test" or obj.get("isDraft")) else "-"))
         elif col == 1:
-            txt = obj.get("fileName", "")
+            txt = obj.get("displayName", obj.get("fileName", ""))
         elif col == 2:
             txt = obj.get("mtimeStr", "")
         else:
@@ -796,6 +813,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
     ID_SEARCH = 3040
     ID_FILTER_MODE = 3041
     ID_BTN_SCAN_TREE = 3042
+    ID_CHK_FULLNAME = 3050
     ID_TREE = 3043
     ID_TREE_SEL_NAME = 3048
     ID_TREE_STAR = 3044
@@ -915,10 +933,11 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.GroupBegin(self.ID_GRP_VIEW_FILES, c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT, 1, 0, "")
         self.GroupBorderSpace(2, 4, 2, 2)
 
-        self.GroupBegin(0, c4d.BFH_SCALEFIT, 3, 0, "")
-        self.AddEditText(self.ID_SEARCH, c4d.BFH_SCALEFIT, 60, 0)
-        self.AddComboBox(self.ID_FILTER_MODE, c4d.BFH_RIGHT, 74, 0)
-        self.AddButton(self.ID_BTN_SCAN_TREE, c4d.BFH_RIGHT, 44, 18, "刷新")
+        self.GroupBegin(0, c4d.BFH_SCALEFIT, 4, 0, "")
+        self.AddEditText(self.ID_SEARCH, c4d.BFH_SCALEFIT, 50, 0)
+        self.AddComboBox(self.ID_FILTER_MODE, c4d.BFH_RIGHT, 70, 0)
+        self.AddCheckbox(self.ID_CHK_FULLNAME, c4d.BFH_RIGHT, 0, 0, "全名")
+        self.AddButton(self.ID_BTN_SCAN_TREE, c4d.BFH_RIGHT, 40, 18, "刷新")
         self.GroupEnd()
 
         tv_bc = c4d.BaseContainer()
@@ -927,6 +946,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         tv_bc.SetBool(c4d.TREEVIEW_ALTERNATE_BG, True)
         tv_bc.SetBool(c4d.TREEVIEW_NO_MULTISELECT, True)
         tv_bc.SetBool(c4d.TREEVIEW_RESIZE_HEADER, True)
+        tv_bc.SetBool(c4d.TREEVIEW_MOVE_COLUMN, True)
         self.tree_gui = self.AddCustomGui(
             self.ID_TREE,
             c4d.CUSTOMGUI_TREEVIEW,
@@ -1064,6 +1084,8 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
 
         kw = self.GetString(self.ID_SEARCH).strip().lower()
         fmode = self.GetInt32(self.ID_FILTER_MODE)
+        show_full = self.GetBool(self.ID_CHK_FULLNAME)
+        proj_prefix = proj.get("prefix", "")
         rows = scan_cg_files(proj["path"])
         doc = c4d.documents.GetActiveDocument()
         cur_full = self._get_doc_fullpath(doc)
@@ -1084,6 +1106,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                 if kw not in hay:
                     continue
             row["id"] = idx + 1
+            row["displayName"] = format_cg_display_name(row["fileName"], proj_prefix, show_full)
             row["selected"] = False
             if target_rel and row["relPath"].lower() == target_rel:
                 row["selected"] = True
@@ -1411,7 +1434,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             if pop.confirmed:
                 self.SetString(self.ID_TREE_NOTE, pop._text)
                 self._save_tree_item_note()
-        elif id in (self.ID_SEARCH, self.ID_FILTER_MODE, self.ID_BTN_SCAN_TREE):
+        elif id in (self.ID_SEARCH, self.ID_FILTER_MODE, self.ID_CHK_FULLNAME, self.ID_BTN_SCAN_TREE):
             self.refresh_tree_list()
         elif id == self.ID_BTN_SAVE_TREE_NOTE:
             self._save_tree_item_note()
