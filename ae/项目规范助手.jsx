@@ -421,45 +421,33 @@
             : new Window("palette", "项目规范助手", undefined, { resizeable: true });
 
         win.orientation = "column";
-        win.alignChildren = ["fill", "top"];
-        win.spacing = 6;
-        win.margins = 10;
+        win.alignChildren = ["fill", "fill"];
+        win.spacing = 4;
+        win.margins = 6;
 
-        // 1. Project & Author section
-        var grpProj = win.add("panel", undefined, "项目与署名");
-        grpProj.orientation = "column";
-        grpProj.alignChildren = ["fill", "top"];
-        grpProj.spacing = 4;
-        grpProj.margins = 8;
+        // Compact header
+        var rowTop = win.add("group");
+        rowTop.orientation = "row";
+        rowTop.alignChildren = ["fill", "center"];
+        var txtProjBadge = rowTop.add("statictext", undefined, "项目：未选择");
+        txtProjBadge.alignment = ["fill", "center"];
+        var btnRefresh = rowTop.add("button", undefined, "刷新");
+        btnRefresh.preferredSize = [42, 20];
 
-        var rowProj = grpProj.add("group");
-        rowProj.orientation = "row";
-        rowProj.alignChildren = ["fill", "center"];
-        rowProj.add("statictext", undefined, "项目:").preferredSize.width = 34;
-        var ddProj = rowProj.add("dropdownlist", undefined, []);
-        ddProj.preferredSize.width = 160;
-        ddProj.alignment = ["fill", "center"];
-        var btnRefresh = rowProj.add("button", undefined, "刷新");
-        btnRefresh.preferredSize = [44, 22];
+        var tabs = win.add("tabbedpanel");
+        tabs.alignChildren = ["fill", "fill"];
 
-        var rowPrefix = grpProj.add("group");
-        rowPrefix.orientation = "row";
-        rowPrefix.alignChildren = ["left", "center"];
-        rowPrefix.add("statictext", undefined, "前缀:").preferredSize.width = 34;
-        var etPrefix = rowPrefix.add("edittext", undefined, "");
-        etPrefix.preferredSize.width = 88;
-        rowPrefix.add("statictext", undefined, "署名:").preferredSize.width = 34;
-        var etAuthor = rowPrefix.add("edittext", undefined, "");
-        etAuthor.preferredSize.width = 62;
-        var btnSaveAuthor = rowPrefix.add("button", undefined, "记");
-        btnSaveAuthor.preferredSize = [28, 22];
-        btnSaveAuthor.helpTip = "保存默认署名到全局配置";
+        // === Tab 0: Save & Render ===
+        var tabMain = tabs.add("tab", undefined, "保存与输出");
+        tabMain.orientation = "column";
+        tabMain.alignChildren = ["fill", "top"];
+        tabMain.spacing = 5;
+        tabMain.margins = 8;
 
-        // 2. Save Project section (locked module name)
-        var grpSave = win.add("panel", undefined, "工程保存（模块名锁定，切合成不改名）");
+        var grpSave = tabMain.add("panel", undefined, "工程保存（锁定模块名，切合成不改名）");
         grpSave.orientation = "column";
         grpSave.alignChildren = ["fill", "top"];
-        grpSave.spacing = 5;
+        grpSave.spacing = 4;
         grpSave.margins = 8;
 
         var rowMod = grpSave.add("group");
@@ -467,33 +455,27 @@
         rowMod.alignChildren = ["fill", "center"];
         rowMod.add("statictext", undefined, "模块名:").preferredSize.width = 46;
         var etModule = rowMod.add("edittext", undefined, "主合成");
-        etModule.preferredSize.width = 120;
+        etModule.preferredSize.width = 110;
         etModule.alignment = ["fill", "center"];
-        var btnDetectMod = rowMod.add("button", undefined, "读文件名");
-        btnDetectMod.preferredSize = [62, 22];
-        btnDetectMod.helpTip = "从当前 .aep 文件名重新识别模块名";
+        var btnDetectMod = rowMod.add("button", undefined, "读名");
+        btnDetectMod.preferredSize = [46, 20];
 
         var rowSaveBtns1 = grpSave.add("group");
         rowSaveBtns1.orientation = "row";
         rowSaveBtns1.alignChildren = ["fill", "center"];
-        var btnSaveMinor = rowSaveBtns1.add("button", undefined, "存小版本 (+0.1)");
-        btnSaveMinor.helpTip = "保存到 03_AE合成工程\\01_主工程文件（如 V01_01）";
-        var btnSaveMajor = rowSaveBtns1.add("button", undefined, "存正式版 (V+1)");
-        btnSaveMajor.helpTip = "保存到 03_AE合成工程\\01_主工程文件（如 V01 / V02）";
+        var btnSaveMinor = rowSaveBtns1.add("button", undefined, "存小版(+0.1)");
+        var btnSaveMajor = rowSaveBtns1.add("button", undefined, "存正式(V+1)");
 
         var rowSaveBtns2 = grpSave.add("group");
         rowSaveBtns2.orientation = "row";
         rowSaveBtns2.alignChildren = ["fill", "center"];
-        var btnSaveVF = rowSaveBtns2.add("button", undefined, "存最终版 (VF)");
-        btnSaveVF.helpTip = "保存为最终交付工程 VF";
+        var btnSaveVF = rowSaveBtns2.add("button", undefined, "存终版(VF)");
         var btnSaveDraft = rowSaveBtns2.add("button", undefined, "存测试草稿");
-        btnSaveDraft.helpTip = "保存到 03_AE合成工程\\01_主工程文件\\00_测试草稿";
 
-        // 3. Render Queue section
-        var grpRender = win.add("panel", undefined, "一键输出（自动填路径并跳到渲染队列）");
+        var grpRender = tabMain.add("panel", undefined, "一键输出（自动填路径并跳到渲染队列）");
         grpRender.orientation = "column";
         grpRender.alignChildren = ["fill", "top"];
-        grpRender.spacing = 5;
+        grpRender.spacing = 4;
         grpRender.margins = 8;
 
         var rowRenName = grpRender.add("group");
@@ -501,72 +483,179 @@
         rowRenName.alignChildren = ["fill", "center"];
         rowRenName.add("statictext", undefined, "渲染名:").preferredSize.width = 46;
         var etRenderName = rowRenName.add("edittext", undefined, "");
-        etRenderName.preferredSize.width = 120;
+        etRenderName.preferredSize.width = 110;
         etRenderName.alignment = ["fill", "center"];
         var btnGrabComp = rowRenName.add("button", undefined, "抓当前");
-        btnGrabComp.preferredSize = [56, 22];
-        btnGrabComp.helpTip = "抓取当前激活的合成名称";
+        btnGrabComp.preferredSize = [52, 20];
 
         var rowRenOpt = grpRender.add("group");
         rowRenOpt.orientation = "row";
         rowRenOpt.alignChildren = ["left", "center"];
         var chkAutoGrab = rowRenOpt.add("checkbox", undefined, "跟随当前合成");
         chkAutoGrab.value = true;
-        rowRenOpt.add("statictext", undefined, "审片号:");
+        rowRenOpt.add("statictext", undefined, "审片:");
         var etReviewVer = rowRenOpt.add("edittext", undefined, "V02");
-        etReviewVer.preferredSize.width = 44;
+        etReviewVer.preferredSize.width = 40;
 
         var rowRenBtns1 = grpRender.add("group");
         rowRenBtns1.orientation = "row";
         rowRenBtns1.alignChildren = ["fill", "center"];
         var btnRenDraft = rowRenBtns1.add("button", undefined, "AE 试看小样");
-        btnRenDraft.helpTip = "输出到：03_AE合成工程\\06_AE渲染输出\\01_测试小样";
+        btnRenDraft.helpTip = "03_AE合成工程\\06_AE渲染输出\\01_测试小样";
         var btnRenHandoff = rowRenBtns1.add("button", undefined, "交付同事/剪辑");
-        btnRenHandoff.helpTip = "输出到：03_AE合成工程\\06_AE渲染输出\\02_交付合成与剪辑";
+        btnRenHandoff.helpTip = "03_AE合成工程\\06_AE渲染输出\\02_交付合成与剪辑";
 
         var rowRenBtns2 = grpRender.add("group");
         rowRenBtns2.orientation = "row";
         rowRenBtns2.alignChildren = ["fill", "center"];
         var btnRenFilmDraft = rowRenBtns2.add("button", undefined, "整片草稿");
-        btnRenFilmDraft.helpTip = "输出到：06_EXPORT输出成片\\01_DRAFT草稿版";
+        btnRenFilmDraft.helpTip = "06_EXPORT输出成片\\01_DRAFT草稿版";
         var btnRenReview = rowRenBtns2.add("button", undefined, "整片审片");
-        btnRenReview.helpTip = "输出到：06_EXPORT输出成片\\02_REVIEW审片版";
+        btnRenReview.helpTip = "06_EXPORT输出成片\\02_REVIEW审片版";
 
         var btnRenFinal = grpRender.add("button", undefined, "整片最终交付 (VF)");
-        btnRenFinal.helpTip = "输出到：06_EXPORT输出成片\\03_FINAL最终交付版";
+        btnRenFinal.helpTip = "06_EXPORT输出成片\\03_FINAL最终交付版";
 
-        var txtStatus = win.add("statictext", undefined, "就绪", { multiline: true });
-        txtStatus.preferredSize.height = 32;
-
-        // 4. Compact current-file note & desktop launcher at BOTTOM (no bulky file dropdown)
-        var grpCurNote = win.add("panel", undefined, "当前工程备忘");
-        grpCurNote.orientation = "column";
-        grpCurNote.alignChildren = ["fill", "top"];
-        grpCurNote.spacing = 4;
-        grpCurNote.margins = 8;
-
-        var rowCurNote1 = grpCurNote.add("group");
+        var rowCurNote1 = tabMain.add("group");
         rowCurNote1.orientation = "row";
         rowCurNote1.alignChildren = ["fill", "center"];
         var ddCurStar = rowCurNote1.add("dropdownlist", undefined, ["普通", "★主", "☆重点"]);
         ddCurStar.selection = 0;
-        ddCurStar.preferredSize.width = 64;
+        ddCurStar.preferredSize.width = 62;
         var etCurNote = rowCurNote1.add("edittext", undefined, "");
-        etCurNote.preferredSize.width = 120;
+        etCurNote.preferredSize.width = 100;
         etCurNote.alignment = ["fill", "center"];
+        var btnSaveCurNote = rowCurNote1.add("button", undefined, "存备忘");
+        btnSaveCurNote.preferredSize = [54, 20];
 
-        var rowCurNote2 = grpCurNote.add("group");
-        rowCurNote2.orientation = "row";
-        rowCurNote2.alignChildren = ["fill", "center"];
-        var btnSaveCurNote = rowCurNote2.add("button", undefined, "存当前备忘");
-        var btnOpenDesktop = rowCurNote2.add("button", undefined, "桌面查全部工程");
+        var txtStatus = tabMain.add("statictext", undefined, "就绪", { multiline: true });
+        txtStatus.preferredSize.height = 30;
+
+        // === Tab 1: View & Edit All AE Files inside AE ===
+        var tabView = tabs.add("tab", undefined, "查看工程");
+        tabView.orientation = "column";
+        tabView.alignChildren = ["fill", "top"];
+        tabView.spacing = 5;
+        tabView.margins = 8;
+
+        var rowSearch = tabView.add("group");
+        rowSearch.orientation = "row";
+        rowSearch.alignChildren = ["fill", "center"];
+        var etSearch = rowSearch.add("edittext", undefined, "");
+        etSearch.preferredSize.width = 100;
+        etSearch.alignment = ["fill", "center"];
+        etSearch.helpTip = "输入关键词筛选工程名或备注";
+        var ddFilter = rowSearch.add("dropdownlist", undefined, ["全部", "★/☆重点", "正片", "草稿"]);
+        ddFilter.selection = 0;
+        ddFilter.preferredSize.width = 68;
+
+        var lstFiles = tabView.add("listbox", undefined, [], { multiselect: false });
+        lstFiles.preferredSize.height = 175;
+
+        var rowListStar = tabView.add("group");
+        rowListStar.orientation = "row";
+        rowListStar.alignChildren = ["fill", "center"];
+        rowListStar.add("statictext", undefined, "标记:").preferredSize.width = 34;
+        var ddListStar = rowListStar.add("dropdownlist", undefined, ["普通", "★主工程", "☆重点"]);
+        ddListStar.selection = 0;
+        ddListStar.alignment = ["fill", "center"];
+
+        var etListNote = tabView.add("edittext", undefined, "", { multiline: true });
+        etListNote.preferredSize.height = 44;
+
+        var rowListBtns = tabView.add("group");
+        rowListBtns.orientation = "row";
+        rowListBtns.alignChildren = ["fill", "center"];
+        var btnSaveListNote = rowListBtns.add("button", undefined, "保存标记与备注");
+        var btnOpenListFile = rowListBtns.add("button", undefined, "打开");
+        btnOpenListFile.preferredSize.width = 50;
+
+        // === Tab 2: Project & Author Settings ===
+        var tabCfg = tabs.add("tab", undefined, "项目设置");
+        tabCfg.orientation = "column";
+        tabCfg.alignChildren = ["fill", "top"];
+        tabCfg.spacing = 6;
+        tabCfg.margins = 8;
+
+        var rowProj = tabCfg.add("group");
+        rowProj.orientation = "row";
+        rowProj.alignChildren = ["fill", "center"];
+        rowProj.add("statictext", undefined, "项目:").preferredSize.width = 36;
+        var ddProj = rowProj.add("dropdownlist", undefined, []);
+        ddProj.preferredSize.width = 160;
+        ddProj.alignment = ["fill", "center"];
+
+        var rowPrefix = tabCfg.add("group");
+        rowPrefix.orientation = "row";
+        rowPrefix.alignChildren = ["fill", "center"];
+        rowPrefix.add("statictext", undefined, "前缀:").preferredSize.width = 36;
+        var etPrefix = rowPrefix.add("edittext", undefined, "");
+        etPrefix.alignment = ["fill", "center"];
+
+        var rowAuthor = tabCfg.add("group");
+        rowAuthor.orientation = "row";
+        rowAuthor.alignChildren = ["fill", "center"];
+        rowAuthor.add("statictext", undefined, "署名:").preferredSize.width = 36;
+        var etAuthor = rowAuthor.add("edittext", undefined, "");
+        etAuthor.alignment = ["fill", "center"];
+        var btnSaveAuthor = rowAuthor.add("button", undefined, "保存");
+        btnSaveAuthor.preferredSize = [48, 22];
+
+        var btnOpenDesktop = tabCfg.add("button", undefined, "打开桌面端《项目规范助手》");
+
+        tabs.selection = tabMain;
 
         // State
         var projects = [];
+        var aeListRows = [];
 
         function getSelectedProject() {
             if (!ddProj.selection) return null;
             return projects[ddProj.selection.index];
+        }
+
+        function refreshListUI(keepRel) {
+            lstFiles.removeAll();
+            aeListRows = [];
+            var p = getSelectedProject();
+            if (!p) {
+                ddListStar.selection = 0;
+                etListNote.text = "";
+                return;
+            }
+            var kw = trimStr(etSearch.text).toLowerCase();
+            var fIdx = ddFilter.selection ? ddFilter.selection.index : 0;
+            var allRows = scanAeFiles(p.path);
+            var curRel = (app.project && app.project.file) ? getRelPathInProject(p.path, app.project.file.fsName) : "";
+            var targetRel = (keepRel || curRel).toLowerCase();
+            var selIdx = -1;
+
+            for (var i = 0; i < allRows.length; i++) {
+                var r = allRows[i];
+                if (fIdx === 1 && r.star !== "main" && r.star !== "key") continue;
+                if (fIdx === 2 && r.isDraft) continue;
+                if (fIdx === 3 && !r.isDraft) continue;
+                if (kw) {
+                    var hay = (r.fileName + " " + r.note + " " + r.relPath).toLowerCase();
+                    if (hay.indexOf(kw) === -1) continue;
+                }
+                var tag = r.star === "main" ? "★ " : (r.star === "key" ? "☆ " : (r.isDraft ? "[草稿] " : ""));
+                var notePart = r.note ? ("  |  " + r.note) : "";
+                lstFiles.add("item", tag + r.fileName + notePart);
+                if (targetRel && r.relPath.toLowerCase() === targetRel) {
+                    selIdx = aeListRows.length;
+                }
+                aeListRows.push(r);
+            }
+            if (aeListRows.length > 0) {
+                lstFiles.selection = selIdx >= 0 ? selIdx : 0;
+                var activeItem = aeListRows[lstFiles.selection.index];
+                ddListStar.selection = activeItem.star === "main" ? 1 : (activeItem.star === "key" ? 2 : 0);
+                etListNote.text = activeItem.note || "";
+            } else {
+                ddListStar.selection = 0;
+                etListNote.text = "";
+            }
         }
 
         function refreshBookmarksUI() {
@@ -617,6 +706,9 @@
             if (projects.length > 0) {
                 ddProj.selection = selIdx;
                 etPrefix.text = projects[selIdx].prefix;
+                txtProjBadge.text = "项目：" + projects[selIdx].prefix;
+            } else {
+                txtProjBadge.text = "项目：未检测到";
             }
             etAuthor.text = cfg.defaultAuthor || "";
 
@@ -627,10 +719,54 @@
                 etRenderName.text = app.project.activeItem.name;
             }
             txtStatus.text = projects.length > 0
-                ? ("已加载：" + projects[selIdx].name)
-                : "未找到项目，请先用桌面【项目规范助手】创建或关联项目。";
+                ? ("就绪：" + projects[selIdx].name)
+                : "未找到项目，请先用桌面【项目规范助手】建项";
             refreshBookmarksUI();
+            refreshListUI("");
         }
+
+        lstFiles.onChange = function () {
+            if (!lstFiles.selection || aeListRows.length === 0) return;
+            var item = aeListRows[lstFiles.selection.index];
+            if (!item) return;
+            ddListStar.selection = item.star === "main" ? 1 : (item.star === "key" ? 2 : 0);
+            etListNote.text = item.note || "";
+        };
+
+        etSearch.onChanging = function () { refreshListUI(""); };
+        ddFilter.onChange = function () { refreshListUI(""); };
+
+        btnSaveListNote.onClick = function () {
+            var p = getSelectedProject();
+            if (!p || !lstFiles.selection || aeListRows.length === 0) {
+                alert("请先在列表里选中一个 AE 工程。");
+                return;
+            }
+            var item = aeListRows[lstFiles.selection.index];
+            var sIdx = ddListStar.selection ? ddListStar.selection.index : 0;
+            var sVal = sIdx === 1 ? "main" : (sIdx === 2 ? "key" : "");
+            var nVal = trimStr(etListNote.text);
+            try {
+                upsertProjectNote(p.path, item.relPath, "AE", sVal, nVal);
+                refreshBookmarksUI();
+                refreshListUI(item.relPath);
+                txtStatus.text = "已存备忘：" + item.fileName;
+            } catch (e) {
+                alert(e.message);
+            }
+        };
+
+        btnOpenListFile.onClick = function () {
+            if (!lstFiles.selection || aeListRows.length === 0) return;
+            var item = aeListRows[lstFiles.selection.index];
+            var targetFile = new File(item.fsName);
+            if (!targetFile.exists) {
+                alert("找不到文件：\n" + targetFile.fsName);
+                return;
+            }
+            app.open(targetFile);
+            refreshState();
+        };
 
         btnSaveCurNote.onClick = function () {
             var p = getSelectedProject();
@@ -645,6 +781,7 @@
             try {
                 upsertProjectNote(p.path, rel, "AE", starVal, noteVal);
                 refreshBookmarksUI();
+                refreshListUI(rel);
                 txtStatus.text = "已存备忘：" + decodeURI(app.project.file.name);
             } catch (e) {
                 alert(e.message);
@@ -660,10 +797,11 @@
                     saveGlobalConfig(cfg);
                 } catch (e) {}
             }
-            try {
-                system.callSystem('start "" powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "D:\\Tools\\ProjectSpecTool\\ProjectSpecTool.ps1" -StartTab 1');
-            } catch (e2) {
-                alert("无法拉起桌面助手，请双击桌面【项目规范助手】查看。\n" + e2.message);
+            var batFile = new File("D:/Tools/ProjectSpecTool/启动项目规范助手.bat");
+            if (batFile.exists) {
+                batFile.execute();
+            } else {
+                alert("找不到桌面助手启动文件：D:/Tools/ProjectSpecTool/启动项目规范助手.bat");
             }
         };
 
@@ -671,12 +809,14 @@
             var p = getSelectedProject();
             if (p) {
                 etPrefix.text = p.prefix;
+                txtProjBadge.text = "项目：" + p.prefix;
                 try {
                     var cfg = loadGlobalConfig();
                     cfg.lastProjectPath = p.path;
                     saveGlobalConfig(cfg);
                 } catch (e) {}
                 refreshBookmarksUI();
+                refreshListUI("");
                 txtStatus.text = "当前项目：" + p.name;
             }
         };
@@ -768,6 +908,7 @@
                 } catch (eNote) {}
             }
             refreshBookmarksUI();
+            refreshListUI(getRelPathInProject(p.path, outFile.fsName));
             txtStatus.text = "已保存工程：" + decodeURI(outFile.name);
         }
 
