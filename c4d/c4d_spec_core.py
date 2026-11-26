@@ -611,6 +611,8 @@ class CgFilesTreeModel(c4d.gui.TreeViewFunctions):
         return bool(obj.get("selected", False))
 
     def Select(self, root, userdata, obj, mode):
+        if obj is None:
+            return
         if mode == c4d.SELECTION_NEW:
             for item in root:
                 item["selected"] = False
@@ -624,31 +626,78 @@ class CgFilesTreeModel(c4d.gui.TreeViewFunctions):
 
     def GetColumnWidth(self, root, userdata, obj, col, area):
         if col == 0:
-            return 46
+            return 52
         if col == 1:
-            return 145
-        return 140
+            return 175
+        return 160
 
     def GetLineHeight(self, root, userdata, obj, col, area):
-        return 18
+        try:
+            fh = area.DrawGetFontHeight() if area else 14
+        except Exception:
+            fh = 14
+        return max(24, fh + 10)
 
     def GetBackgroundColor(self, root, userdata, obj, line, col):
         if obj.get("selected"):
-            return c4d.COLOR_BG_HIGHLIGHT
+            return c4d.Vector(0.22, 0.35, 0.56)
         return c4d.COLOR_BG_DARK1 if (line % 2 == 0) else c4d.COLOR_BG_DARK2
+
+    def _fit_text(self, frame, txt, max_w):
+        if not txt or max_w <= 12:
+            return ""
+        if frame.DrawGetTextWidth(txt) <= max_w:
+            return txt
+        ell = "..."
+        ell_w = frame.DrawGetTextWidth(ell)
+        lo, hi = 0, len(txt)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if frame.DrawGetTextWidth(txt[:mid]) + ell_w <= max_w:
+                lo = mid
+            else:
+                hi = mid - 1
+        return txt[:lo] + ell
 
     def DrawCell(self, root, userdata, obj, col, drawinfo, bgcolor):
         frame = drawinfo["frame"]
-        txt_col = c4d.COLOR_TEXT_BUTTON_EMPHASIZED if obj.get("selected") else c4d.COLOR_TEXT
-        frame.DrawSetTextCol(txt_col, c4d.COLOR_TRANS)
+        xpos = int(drawinfo.get("xpos", 0))
+        ypos = int(drawinfo.get("ypos", 0))
+        width = int(drawinfo.get("width", 100))
+        height = int(drawinfo.get("height", 24))
+        is_sel = bool(obj.get("selected"))
+
+        star = obj.get("star", "")
         if col == 0:
-            star = obj.get("star", "")
             txt = "★主" if star == "main" else ("☆重" if star == "key" else ("草稿" if obj.get("isDraft") else "-"))
         elif col == 1:
             txt = obj.get("fileName", "")
         else:
             txt = obj.get("note", "")
-        frame.DrawText(txt, drawinfo["xpos"] + 4, drawinfo["ypos"] + 2)
+
+        if is_sel:
+            fg = c4d.Vector(1.0, 1.0, 1.0)
+        elif col == 0 and star == "main":
+            fg = c4d.Vector(1.0, 0.82, 0.35)
+        elif col == 0 and star == "key":
+            fg = c4d.Vector(0.55, 0.82, 1.0)
+        elif col == 0 and obj.get("isDraft"):
+            fg = c4d.Vector(0.65, 0.65, 0.65)
+        else:
+            fg = c4d.Vector(0.88, 0.88, 0.88)
+
+        frame.SetClippingRegion(xpos, ypos, max(1, width - 2), max(1, height))
+        try:
+            frame.DrawSetTextCol(fg, c4d.COLOR_TRANS)
+            fitted = self._fit_text(frame, txt, width - 10)
+            try:
+                fh = frame.DrawGetFontHeight()
+            except Exception:
+                fh = 14
+            text_y = ypos + max(2, (height - fh) // 2)
+            frame.DrawText(fitted, xpos + 5, text_y)
+        finally:
+            frame.ClearClippingRegion()
 
     def DoubleClick(self, root, userdata, obj, col, mouseinfo):
         if self.on_doubleclick:
@@ -690,6 +739,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
     ID_FILTER_MODE = 3041
     ID_BTN_SCAN_TREE = 3042
     ID_TREE = 3043
+    ID_TREE_SEL_NAME = 3048
     ID_TREE_STAR = 3044
     ID_TREE_NOTE = 3045
     ID_BTN_SAVE_TREE_NOTE = 3046
@@ -746,44 +796,54 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             self.quick_tab.AppendString(2, "项目设置", False)
             self.quick_tab.DoLayoutChange()
 
-        # --- Page 0: Save & Render ---
+        # --- Page 0: Save & Render (familiar full labels + 2x2 button grid) ---
         self.GroupBegin(self.ID_GRP_SAVE_RENDER, c4d.BFH_SCALEFIT | c4d.BFV_TOP, 1, 0, "")
         self.GroupBorderSpace(2, 4, 2, 2)
 
+        self.GroupBegin(0, c4d.BFH_SCALEFIT, 1, 0, "CG 工程规范保存（平时仍可 Ctrl+S）")
+        self.GroupBorder(c4d.BORDER_GROUP_IN)
+        self.GroupBorderSpace(6, 4, 6, 6)
+
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 3, 0, "")
-        self.AddStaticText(0, c4d.BFH_LEFT, 44, 0, "场景名:")
+        self.AddStaticText(0, c4d.BFH_LEFT, 58, 0, "场景名：")
         self.AddEditText(self.ID_SCENE, c4d.BFH_SCALEFIT, 60, 0)
-        self.AddButton(self.ID_BTN_DETECT_SCENE, c4d.BFH_RIGHT, 48, 16, "读名")
+        self.AddButton(self.ID_BTN_DETECT_SCENE, c4d.BFH_RIGHT, 62, 18, "读文件名")
         self.GroupEnd()
 
-        self.GroupBegin(0, c4d.BFH_SCALEFIT, 4, 0, "")
-        self.AddButton(self.ID_BTN_SAVE_MINOR, c4d.BFH_SCALEFIT, 50, 18, "存小版")
-        self.AddButton(self.ID_BTN_SAVE_MAJOR, c4d.BFH_SCALEFIT, 50, 18, "存正式")
-        self.AddButton(self.ID_BTN_SAVE_VF, c4d.BFH_SCALEFIT, 46, 18, "终版VF")
-        self.AddButton(self.ID_BTN_SAVE_DRAFT, c4d.BFH_SCALEFIT, 46, 18, "存草稿")
+        self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
+        self.AddButton(self.ID_BTN_SAVE_MINOR, c4d.BFH_SCALEFIT, 90, 20, "存小版本 (+0.1)")
+        self.AddButton(self.ID_BTN_SAVE_MAJOR, c4d.BFH_SCALEFIT, 90, 20, "存正式版 (V+1)")
+        self.AddButton(self.ID_BTN_SAVE_VF, c4d.BFH_SCALEFIT, 90, 20, "存最终版 (VF)")
+        self.AddButton(self.ID_BTN_SAVE_DRAFT, c4d.BFH_SCALEFIT, 90, 20, "存测试草稿")
+        self.GroupEnd()
         self.GroupEnd()
 
-        self.AddSeparatorH(0)
+        self.GroupBegin(0, c4d.BFH_SCALEFIT, 1, 0, "渲染输出（自动防重名并打开渲染设置）")
+        self.GroupBorder(c4d.BORDER_GROUP_IN)
+        self.GroupBorderSpace(6, 4, 6, 6)
 
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 3, 0, "")
-        self.AddStaticText(0, c4d.BFH_LEFT, 44, 0, "渲染名:")
+        self.AddStaticText(0, c4d.BFH_LEFT, 58, 0, "渲染名：")
         self.AddEditText(self.ID_REN_CONTENT, c4d.BFH_SCALEFIT, 60, 0)
-        self.AddButton(self.ID_BTN_SYNC_SCENE, c4d.BFH_RIGHT, 48, 16, "同场景")
+        self.AddButton(self.ID_BTN_SYNC_SCENE, c4d.BFH_RIGHT, 62, 18, "同场景名")
         self.GroupEnd()
 
         self.AddCheckbox(self.ID_SYNC_MP, c4d.BFH_LEFT, 0, 0, "同步 Multi-Pass / Octane 路径")
         self.AddEditText(self.ID_REN_PREVIEW, c4d.BFH_SCALEFIT, 80, 0, c4d.BORDER_NONE)
-        self.AddButton(self.ID_BTN_APPLY_RENDER, c4d.BFH_SCALEFIT, 100, 20, "写入渲染路径并打开渲染设置")
-
-        self.AddSeparatorH(0)
-
-        self.GroupBegin(0, c4d.BFH_SCALEFIT, 3, 0, "")
-        self.AddComboBox(self.ID_CUR_STAR, c4d.BFH_LEFT, 68, 0)
-        self.AddEditText(self.ID_CUR_NOTE, c4d.BFH_SCALEFIT, 60, 0)
-        self.AddButton(self.ID_BTN_SAVE_CUR_NOTE, c4d.BFH_RIGHT, 52, 16, "存备注")
+        self.AddButton(self.ID_BTN_APPLY_RENDER, c4d.BFH_SCALEFIT, 100, 22, "写入渲染路径并打开渲染设置")
         self.GroupEnd()
 
+        self.GroupBegin(0, c4d.BFH_SCALEFIT, 1, 0, "当前工程标记与备忘")
+        self.GroupBorder(c4d.BORDER_GROUP_IN)
+        self.GroupBorderSpace(6, 4, 6, 6)
+        self.GroupBegin(0, c4d.BFH_SCALEFIT, 3, 0, "")
+        self.AddComboBox(self.ID_CUR_STAR, c4d.BFH_LEFT, 76, 0)
+        self.AddEditText(self.ID_CUR_NOTE, c4d.BFH_SCALEFIT, 60, 0)
+        self.AddButton(self.ID_BTN_SAVE_CUR_NOTE, c4d.BFH_RIGHT, 58, 18, "存备注")
+        self.GroupEnd()
         self.AddStaticText(self.ID_STATUS, c4d.BFH_SCALEFIT, 80, 0, "就绪")
+        self.GroupEnd()
+
         self.GroupEnd()  # end Page 0
 
         # --- Page 1: View & Edit All CG Files inside C4D ---
@@ -792,8 +852,8 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
 
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 3, 0, "")
         self.AddEditText(self.ID_SEARCH, c4d.BFH_SCALEFIT, 60, 0)
-        self.AddComboBox(self.ID_FILTER_MODE, c4d.BFH_RIGHT, 68, 0)
-        self.AddButton(self.ID_BTN_SCAN_TREE, c4d.BFH_RIGHT, 40, 16, "刷新")
+        self.AddComboBox(self.ID_FILTER_MODE, c4d.BFH_RIGHT, 74, 0)
+        self.AddButton(self.ID_BTN_SCAN_TREE, c4d.BFH_RIGHT, 44, 18, "刷新")
         self.GroupEnd()
 
         tv_bc = c4d.BaseContainer()
@@ -808,19 +868,20 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             "",
             c4d.BFH_SCALEFIT,
             100,
-            150,
+            175,
             tv_bc,
         )
 
+        self.AddStaticText(self.ID_TREE_SEL_NAME, c4d.BFH_SCALEFIT, 100, 0, "未选中工程")
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
-        self.AddStaticText(0, c4d.BFH_LEFT, 36, 0, "标记:")
+        self.AddStaticText(0, c4d.BFH_LEFT, 44, 0, "标记：")
         self.AddComboBox(self.ID_TREE_STAR, c4d.BFH_SCALEFIT, 80, 0)
         self.GroupEnd()
 
-        self.AddMultiLineEditText(self.ID_TREE_NOTE, c4d.BFH_SCALEFIT, 100, 38, 0)
+        self.AddMultiLineEditText(self.ID_TREE_NOTE, c4d.BFH_SCALEFIT, 100, 44, 0)
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
-        self.AddButton(self.ID_BTN_SAVE_TREE_NOTE, c4d.BFH_SCALEFIT, 80, 18, "保存标记与备注")
-        self.AddButton(self.ID_BTN_OPEN_TREE_FILE, c4d.BFH_RIGHT, 56, 18, "打开")
+        self.AddButton(self.ID_BTN_SAVE_TREE_NOTE, c4d.BFH_SCALEFIT, 90, 20, "保存标记与备注")
+        self.AddButton(self.ID_BTN_OPEN_TREE_FILE, c4d.BFH_RIGHT, 68, 20, "打开工程")
         self.GroupEnd()
         self.GroupEnd()  # end Page 1
 
@@ -829,19 +890,19 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.GroupBorderSpace(2, 4, 2, 2)
 
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
-        self.AddStaticText(0, c4d.BFH_LEFT, 38, 0, "项目:")
+        self.AddStaticText(0, c4d.BFH_LEFT, 46, 0, "项目：")
         self.AddComboBox(self.ID_PROJ, c4d.BFH_SCALEFIT, 80, 0)
         self.GroupEnd()
 
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
-        self.AddStaticText(0, c4d.BFH_LEFT, 38, 0, "前缀:")
+        self.AddStaticText(0, c4d.BFH_LEFT, 46, 0, "前缀：")
         self.AddEditText(self.ID_PREFIX, c4d.BFH_SCALEFIT, 80, 0)
         self.GroupEnd()
 
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 3, 0, "")
-        self.AddStaticText(0, c4d.BFH_LEFT, 38, 0, "署名:")
+        self.AddStaticText(0, c4d.BFH_LEFT, 46, 0, "署名：")
         self.AddEditText(self.ID_AUTHOR, c4d.BFH_SCALEFIT, 60, 0)
-        self.AddButton(self.ID_BTN_SAVE_AUTHOR, c4d.BFH_RIGHT, 48, 18, "保存")
+        self.AddButton(self.ID_BTN_SAVE_AUTHOR, c4d.BFH_RIGHT, 52, 18, "保存")
         self.GroupEnd()
         self.GroupEnd()  # end Page 2
 
@@ -878,8 +939,11 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
     def _switch_tab(self, tab_idx):
         self._active_tab = tab_idx
         if self.quick_tab:
-            for i in (0, 1, 2):
-                self.quick_tab.Select(i, i == tab_idx)
+            self.quick_tab.ClearStrings()
+            self.quick_tab.AppendString(0, "保存与渲染", tab_idx == 0)
+            self.quick_tab.AppendString(1, "查看工程", tab_idx == 1)
+            self.quick_tab.AppendString(2, "项目设置", tab_idx == 2)
+            self.quick_tab.DoLayoutChange()
         self.HideElement(self.ID_GRP_SAVE_RENDER, tab_idx != 0)
         self.HideElement(self.ID_GRP_VIEW_FILES, tab_idx != 1)
         self.HideElement(self.ID_GRP_SETTINGS, tab_idx != 2)
@@ -903,6 +967,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
 
     def _on_tree_select(self, obj):
         star = obj.get("star", "")
+        self.SetString(self.ID_TREE_SEL_NAME, f"已选：{obj.get('fileName', '')}")
         self.SetInt32(self.ID_TREE_STAR, 1 if star == "main" else (2 if star == "key" else 0))
         self.SetString(self.ID_TREE_NOTE, obj.get("note", ""))
 
@@ -918,6 +983,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             if self.tree_gui:
                 self.tree_gui.SetRoot(self.tree_items, self.tree_model, None)
                 self.tree_gui.Refresh()
+            self.SetString(self.ID_TREE_SEL_NAME, "未选中工程")
             return
 
         kw = self.GetString(self.ID_SEARCH).strip().lower()
@@ -960,6 +1026,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         if selected_item:
             self._on_tree_select(selected_item)
         else:
+            self.SetString(self.ID_TREE_SEL_NAME, "未选中工程")
             self.SetInt32(self.ID_TREE_STAR, 0)
             self.SetString(self.ID_TREE_NOTE, "")
 
