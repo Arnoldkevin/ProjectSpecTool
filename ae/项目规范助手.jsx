@@ -220,6 +220,8 @@
                         var isDraft = rel.indexOf("00_测试草稿") !== -1;
                         var rank = star === "main" ? 0 : (star === "key" ? 1 : ((star === "test" || isDraft) ? 3 : 2));
                         var modTime = item.modified ? item.modified.getTime() : 0;
+                        var mtimeShort = modTime ? (pad2(item.modified.getMonth() + 1) + "-" + pad2(item.modified.getDate()) + " " + pad2(item.modified.getHours()) + ":" + pad2(item.modified.getMinutes())) : "";
+                        var mtimeFull = modTime ? (item.modified.getFullYear() + "-" + mtimeShort) : "";
                         results.push({
                             relPath: rel,
                             fsName: item.fsName,
@@ -228,7 +230,9 @@
                             note: note,
                             isDraft: isDraft,
                             rank: rank,
-                            mtime: modTime
+                            mtime: modTime,
+                            mtimeShort: mtimeShort,
+                            mtimeFull: mtimeFull
                         });
                     }
                 }
@@ -440,16 +444,27 @@
         win.spacing = 6;
         win.margins = 6;
 
-        // Compact header
+        // Compact top bar with visible project selector + source status
         var rowTop = win.add("group");
         rowTop.orientation = "row";
         rowTop.alignment = ["fill", "top"];
         rowTop.maximumSize.height = 26;
         rowTop.alignChildren = ["fill", "center"];
-        var txtProjBadge = rowTop.add("statictext", undefined, "项目：未选择");
-        txtProjBadge.alignment = ["fill", "center"];
+        rowTop.add("statictext", undefined, "项目:").preferredSize.width = 34;
+        var ddProj = rowTop.add("dropdownlist", undefined, []);
+        ddProj.preferredSize.width = 140;
+        ddProj.alignment = ["fill", "center"];
         var btnRefresh = rowTop.add("button", undefined, "刷新");
-        btnRefresh.preferredSize = [46, 22];
+        btnRefresh.preferredSize = [42, 22];
+        btnRefresh.alignment = ["right", "center"];
+        var btnTopNewProj = rowTop.add("button", undefined, "新建");
+        btnTopNewProj.preferredSize = [42, 22];
+        btnTopNewProj.alignment = ["right", "center"];
+        btnTopNewProj.helpTip = "打开桌面端《项目规范助手》新建或管理项目";
+
+        var txtProjBadge = win.add("statictext", undefined, "来源：检测中...");
+        txtProjBadge.alignment = ["fill", "top"];
+        txtProjBadge.maximumSize.height = 18;
 
         var tabs = win.add("tabbedpanel");
         tabs.alignment = ["fill", "fill"];
@@ -576,13 +591,16 @@
         ddFilter.preferredSize.width = 76;
 
         var lstFiles = tabView.add("listbox", undefined, undefined, {
-            numberOfColumns: 3,
+            numberOfColumns: 4,
             showHeaders: true,
-            columnTitles: ["  标记", "文件名", "备注"],
-            columnWidths: [64, 190, 175],
+            columnTitles: ["  标记", "文件名", "修改时间", "备注"],
+            columnWidths: [58, 165, 86, 150],
             multiselect: false
         });
-        lstFiles.preferredSize.height = 185;
+        lstFiles.preferredSize.height = 180;
+
+        var txtListSelInfo = tabView.add("statictext", undefined, "未选中工程");
+        txtListSelInfo.alignment = ["fill", "top"];
 
         var rowListStar = tabView.add("group");
         rowListStar.orientation = "row";
@@ -608,14 +626,6 @@
         tabCfg.alignChildren = ["fill", "top"];
         tabCfg.spacing = 6;
         tabCfg.margins = 8;
-
-        var rowProj = tabCfg.add("group");
-        rowProj.orientation = "row";
-        rowProj.alignChildren = ["fill", "center"];
-        rowProj.add("statictext", undefined, "项目:").preferredSize.width = 36;
-        var ddProj = rowProj.add("dropdownlist", undefined, []);
-        ddProj.preferredSize.width = 160;
-        ddProj.alignment = ["fill", "center"];
 
         var rowPrefix = tabCfg.add("group");
         rowPrefix.orientation = "row";
@@ -688,7 +698,8 @@
                 var colTag = r.star === "main" ? "  ★主" : (r.star === "key" ? "  ☆重" : ((r.star === "test" || r.isDraft) ? "  测试" : "  -"));
                 var li = lstFiles.add("item", colTag);
                 li.subItems[0].text = r.fileName;
-                li.subItems[1].text = trimStr(String(r.note || "").replace(/[\r\n]+/g, "  "));
+                li.subItems[1].text = r.mtimeShort || "";
+                li.subItems[2].text = trimStr(String(r.note || "").replace(/[\r\n]+/g, "  "));
                 if (targetRel && r.relPath.toLowerCase() === targetRel) {
                     selIdx = aeListRows.length;
                 }
@@ -697,9 +708,11 @@
             if (aeListRows.length > 0) {
                 lstFiles.selection = selIdx >= 0 ? selIdx : 0;
                 var activeItem = aeListRows[lstFiles.selection.index];
+                txtListSelInfo.text = "已选：" + activeItem.fileName + (activeItem.mtimeFull ? ("  (" + activeItem.mtimeFull + ")") : "");
                 ddListStar.selection = starToIdx(activeItem.star);
                 etListNote.text = activeItem.note || "";
             } else {
+                txtListSelInfo.text = "未选中工程";
                 ddListStar.selection = 0;
                 etListNote.text = "";
             }
@@ -754,9 +767,13 @@
             if (projects.length > 0) {
                 ddProj.selection = selIdx;
                 etPrefix.text = projects[selIdx].prefix;
-                txtProjBadge.text = "项目：" + projects[selIdx].prefix;
+                if (detectedPath) {
+                    txtProjBadge.text = "来源：本工程所属项目（已识别）";
+                } else {
+                    txtProjBadge.text = "来源：全局激活项目（当前工程未保存或不在项目内）";
+                }
             } else {
-                txtProjBadge.text = "项目：未检测到";
+                txtProjBadge.text = "未找到项目，请点右侧【新建】创建或关联项目";
             }
             etAuthor.text = cfg.defaultAuthor || "";
 
@@ -777,6 +794,7 @@
             if (!lstFiles.selection || aeListRows.length === 0) return;
             var item = aeListRows[lstFiles.selection.index];
             if (!item) return;
+            txtListSelInfo.text = "已选：" + item.fileName + (item.mtimeFull ? ("  (" + item.mtimeFull + ")") : "");
             ddListStar.selection = starToIdx(item.star);
             etListNote.text = item.note || "";
         };
@@ -836,7 +854,7 @@
             }
         };
 
-        btnOpenDesktop.onClick = function () {
+        function openDesktopTool() {
             var p = getSelectedProject();
             if (p) {
                 try {
@@ -845,19 +863,32 @@
                     saveGlobalConfig(cfg);
                 } catch (e) {}
             }
+            var exeFile = new File("D:/Tools/ProjectSpecTool/项目规范助手.exe");
+            if (exeFile.exists) {
+                exeFile.execute();
+                return;
+            }
             var batFile = new File("D:/Tools/ProjectSpecTool/启动项目规范助手.bat");
             if (batFile.exists) {
                 batFile.execute();
             } else {
-                alert("找不到桌面助手启动文件：D:/Tools/ProjectSpecTool/启动项目规范助手.bat");
+                alert("找不到桌面助手启动文件：D:/Tools/ProjectSpecTool/项目规范助手.exe");
             }
-        };
+        }
+
+        btnOpenDesktop.onClick = openDesktopTool;
+        btnTopNewProj.onClick = openDesktopTool;
 
         ddProj.onChange = function () {
             var p = getSelectedProject();
             if (p) {
                 etPrefix.text = p.prefix;
-                txtProjBadge.text = "项目：" + p.prefix;
+                var detected = findProjectFromCurrentAep();
+                if (detected && normalizePath(detected).toLowerCase() === normalizePath(p.path).toLowerCase()) {
+                    txtProjBadge.text = "来源：本工程所属项目（已识别）";
+                } else {
+                    txtProjBadge.text = "来源：手动切换 / 激活项目";
+                }
                 try {
                     var cfg = loadGlobalConfig();
                     cfg.lastProjectPath = p.path;
@@ -898,6 +929,19 @@
                 alert("请先在项目面板或时间线中激活一个合成(Comp)。");
             }
         };
+
+        function confirmTargetProject(p, actionLabel, targetPath) {
+            var curDetected = findProjectFromCurrentAep();
+            if (curDetected && normalizePath(curDetected).toLowerCase() === normalizePath(p.path).toLowerCase()) {
+                return true;
+            }
+            return confirm(
+                "当前工程尚未保存（或不在所选项目文件夹内）。\n\n" +
+                "即将按项目【" + p.name + "】" + actionLabel + "到：\n" + targetPath + "\n\n" +
+                "确认保存/归入这个项目吗？\n" +
+                "（如果是新项目，请点“否”，先在顶部下拉切换项目，或点【新建】在桌面端创建新项目）"
+            );
+        }
 
         function saveAep(mode) {
             var p = getSelectedProject();
@@ -942,10 +986,12 @@
             }
 
             var outFile = new File(targetPath);
+            if (!confirmTargetProject(p, "保存工程", outFile.fsName)) return;
             if (outFile.exists) {
                 if (!confirm("文件已存在，是否覆盖？\n" + outFile.fsName)) return;
             }
             app.project.save(outFile);
+            txtProjBadge.text = "来源：本工程所属项目（已识别）";
             var starIdxSave = ddCurStar.selection ? ddCurStar.selection.index : 0;
             var starToSet = idxToStar(starIdxSave);
             var noteStr = trimStr(etCurNote.text);
@@ -1016,6 +1062,10 @@
                 targetDir = root + "/06_EXPORT输出成片/03_FINAL最终交付版";
                 fileName = prefix + "_VF_" + resTag + ".mp4";
             }
+
+            var folderFs = toWinSlash(targetDir);
+            var outPreviewFs = folderFs + "\\" + fileName + "_...";
+            if (!confirmTargetProject(p, "设置渲染输出", outPreviewFs)) return;
 
             var folderObj = new Folder(targetDir);
             if (!folderObj.exists) {

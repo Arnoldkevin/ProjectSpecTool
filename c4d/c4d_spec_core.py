@@ -6,6 +6,7 @@ import datetime
 import json
 import os
 import re
+import subprocess
 import c4d
 
 GLOBAL_CFG_PATH = r"D:\Tools\ProjectSpecTool\config.json"
@@ -565,8 +566,13 @@ def scan_cg_files(proj_path):
             rank = 0 if star == "main" else (1 if star == "key" else (3 if (star == "test" or is_draft) else 2))
             try:
                 mtime = os.path.getmtime(full)
+                dt = datetime.datetime.fromtimestamp(mtime)
+                mtime_short = dt.strftime("%m-%d %H:%M")
+                mtime_full = dt.strftime("%Y-%m-%d %H:%M")
             except Exception:
                 mtime = 0
+                mtime_short = ""
+                mtime_full = ""
             rows.append({
                 "relPath": rel,
                 "fullPath": full,
@@ -576,6 +582,8 @@ def scan_cg_files(proj_path):
                 "isDraft": is_draft,
                 "rank": rank,
                 "mtime": mtime,
+                "mtimeStr": mtime_short,
+                "mtimeFull": mtime_full,
             })
     rows.sort(key=lambda x: x["mtime"], reverse=True)
     rows.sort(key=lambda x: x["rank"])
@@ -633,10 +641,12 @@ class CgFilesTreeModel(c4d.gui.TreeViewFunctions):
 
     def GetColumnWidth(self, root, userdata, obj, col, area):
         if col == 0:
-            return 52
+            return 48
         if col == 1:
-            return 175
-        return 160
+            return 145
+        if col == 2:
+            return 80
+        return 150
 
     def GetLineHeight(self, root, userdata, obj, col, area):
         try:
@@ -679,6 +689,8 @@ class CgFilesTreeModel(c4d.gui.TreeViewFunctions):
             txt = "★主" if star == "main" else ("☆重" if star == "key" else ("测试" if (star == "test" or obj.get("isDraft")) else "-"))
         elif col == 1:
             txt = obj.get("fileName", "")
+        elif col == 2:
+            txt = obj.get("mtimeStr", "")
         else:
             raw_note = obj.get("note", "") or ""
             txt = "  ".join(ln.strip() for ln in raw_note.splitlines() if ln.strip())
@@ -691,6 +703,8 @@ class CgFilesTreeModel(c4d.gui.TreeViewFunctions):
             fg = c4d.Vector(0.55, 0.82, 1.0)
         elif col == 0 and (star == "test" or obj.get("isDraft")):
             fg = c4d.Vector(0.65, 0.65, 0.65)
+        elif col == 2:
+            fg = c4d.Vector(0.68, 0.68, 0.68)
         else:
             fg = c4d.Vector(0.88, 0.88, 0.88)
 
@@ -723,9 +737,11 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
     ID_PROJ_BADGE = 3000
     ID_PROJ = 3001
     ID_BTN_REFRESH = 3002
+    ID_BTN_NEW_PROJ = 3008
     ID_PREFIX = 3003
     ID_AUTHOR = 3004
     ID_BTN_SAVE_AUTHOR = 3005
+    ID_BTN_OPEN_DESKTOP = 3009
 
     ID_SCENE = 3006
     ID_BTN_DETECT_SCENE = 3007
@@ -780,11 +796,14 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.GroupBegin(0, c4d.BFH_SCALEFIT | c4d.BFV_TOP, 1, 0, "")
         self.GroupBorderSpace(6, 4, 14, 4)
 
-        # Compact 1-line project header + QuickTab pill bar (native C4D blue pills)
-        self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
-        self.AddStaticText(self.ID_PROJ_BADGE, c4d.BFH_SCALEFIT, 60, 0, "项目：未选择")
-        self.AddButton(self.ID_BTN_REFRESH, c4d.BFH_RIGHT, 42, 16, "刷新")
+        # Compact header: visible project dropdown + refresh/new + source badge
+        self.GroupBegin(0, c4d.BFH_SCALEFIT, 4, 0, "")
+        self.AddStaticText(0, c4d.BFH_LEFT, 42, 0, "项目：")
+        self.AddComboBox(self.ID_PROJ, c4d.BFH_SCALEFIT, 70, 0)
+        self.AddButton(self.ID_BTN_REFRESH, c4d.BFH_RIGHT, 40, 16, "刷新")
+        self.AddButton(self.ID_BTN_NEW_PROJ, c4d.BFH_RIGHT, 40, 16, "新建")
         self.GroupEnd()
+        self.AddStaticText(self.ID_PROJ_BADGE, c4d.BFH_SCALEFIT, 80, 0, "来源：检测中...")
 
         qt_bc = c4d.BaseContainer()
         qt_bc.SetBool(c4d.QUICKTAB_BAR, False)
@@ -898,11 +917,6 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.GroupBorderSpace(2, 4, 2, 2)
 
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
-        self.AddStaticText(0, c4d.BFH_LEFT, 46, 0, "项目：")
-        self.AddComboBox(self.ID_PROJ, c4d.BFH_SCALEFIT, 80, 0)
-        self.GroupEnd()
-
-        self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
         self.AddStaticText(0, c4d.BFH_LEFT, 46, 0, "前缀：")
         self.AddEditText(self.ID_PREFIX, c4d.BFH_SCALEFIT, 80, 0)
         self.GroupEnd()
@@ -912,6 +926,8 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.AddEditText(self.ID_AUTHOR, c4d.BFH_SCALEFIT, 60, 0)
         self.AddButton(self.ID_BTN_SAVE_AUTHOR, c4d.BFH_RIGHT, 52, 18, "保存")
         self.GroupEnd()
+
+        self.AddButton(self.ID_BTN_OPEN_DESKTOP, c4d.BFH_SCALEFIT, 100, 20, "打开桌面端《项目规范助手》")
         self.GroupEnd()  # end Page 2
 
         self.GroupEnd()  # end outer Group
@@ -938,10 +954,12 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             layout.SetInt32(0, c4d.LV_USER)
             layout.SetInt32(1, c4d.LV_USER)
             layout.SetInt32(2, c4d.LV_USER)
-            self.tree_gui.SetLayout(3, layout)
+            layout.SetInt32(3, c4d.LV_USER)
+            self.tree_gui.SetLayout(4, layout)
             self.tree_gui.SetHeaderText(0, "标记")
             self.tree_gui.SetHeaderText(1, "文件名")
-            self.tree_gui.SetHeaderText(2, "备注")
+            self.tree_gui.SetHeaderText(2, "修改时间")
+            self.tree_gui.SetHeaderText(3, "备注")
 
         self._switch_tab(0)
         self.refresh_state()
@@ -984,7 +1002,9 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
 
     def _on_tree_select(self, obj):
         star = obj.get("star", "")
-        self.SetString(self.ID_TREE_SEL_NAME, f"已选：{obj.get('fileName', '')}")
+        mtime_full = obj.get("mtimeFull", "")
+        suffix = f"  ({mtime_full})" if mtime_full else ""
+        self.SetString(self.ID_TREE_SEL_NAME, f"已选：{obj.get('fileName', '')}{suffix}")
         self.SetInt32(self.ID_TREE_STAR, self._star_to_idx(star))
         self.SetString(self.ID_TREE_NOTE, obj.get("note", ""))
 
@@ -1091,9 +1111,12 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         if self.projects:
             self.SetInt32(self.ID_PROJ, sel_idx)
             self.SetString(self.ID_PREFIX, self.projects[sel_idx]["prefix"])
-            self.SetString(self.ID_PROJ_BADGE, f"项目：{self.projects[sel_idx]['prefix']}")
+            if detected:
+                self.SetString(self.ID_PROJ_BADGE, "来源：本工程所属项目（已识别）")
+            else:
+                self.SetString(self.ID_PROJ_BADGE, "来源：全局激活项目（当前工程未保存或不在项目内）")
         else:
-            self.SetString(self.ID_PROJ_BADGE, "项目：未检测到")
+            self.SetString(self.ID_PROJ_BADGE, "未找到项目，请点【新建】创建或关联")
             self.SetString(self.ID_STATUS, "请先用桌面助手建项/关联")
 
         self.SetString(self.ID_AUTHOR, self.cfg.get("defaultAuthor", ""))
@@ -1128,6 +1151,33 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         _, prefix = self._compute_render_target()
         self.SetString(self.ID_REN_PREVIEW, prefix or "请先在【项目设置】选项目")
 
+    def _open_desktop_tool(self):
+        proj = self._get_selected_project()
+        if proj:
+            self.cfg["lastProjectPath"] = proj["path"]
+            save_global_config(self.cfg)
+        exe_path = r"D:\Tools\ProjectSpecTool\项目规范助手.exe"
+        bat_path = r"D:\Tools\ProjectSpecTool\启动项目规范助手.bat"
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        if os.path.exists(exe_path):
+            subprocess.Popen([exe_path], cwd=r"D:\Tools\ProjectSpecTool")
+        elif os.path.exists(bat_path):
+            subprocess.Popen(["cmd.exe", "/c", bat_path], cwd=r"D:\Tools\ProjectSpecTool", creationflags=flags)
+        else:
+            c4d.gui.MessageDialog(f"找不到桌面端启动程序：\n{exe_path}")
+
+    def _confirm_target_project(self, proj, action_label, target_path):
+        doc = c4d.documents.GetActiveDocument()
+        detected = find_project_from_doc(doc)
+        if detected and os.path.normpath(detected).lower() == os.path.normpath(proj["path"]).lower():
+            return True
+        return c4d.gui.QuestionDialog(
+            f"当前工程尚未保存（或不在所选项目目录内）。\n\n"
+            f"即将按项目【{proj['name']}】{action_label}到：\n{target_path}\n\n"
+            f"确认保存到这个项目吗？\n"
+            f"（如果是做新项目，请点“否”，先在顶部下拉切换项目，或点“新建”打开桌面端建项）"
+        )
+
     def _save_project(self, mode):
         proj = self._get_selected_project()
         if not proj:
@@ -1150,6 +1200,8 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             ver = get_next_version_in_dir(base_dir, f"{prefix}_CG_{scene}_", mode)
             target = os.path.join(base_dir, f"{prefix}_CG_{scene}_{ver}_{author}.c4d")
 
+        if not self._confirm_target_project(proj, "保存工程", target):
+            return
         if os.path.exists(target):
             if not c4d.gui.QuestionDialog(f"文件已存在，是否覆盖？\n{target}"):
                 return
@@ -1159,6 +1211,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             doc.SetDocumentPath(os.path.dirname(target))
             doc.SetDocumentName(os.path.basename(target))
             self._last_doc_fullpath = target
+            self.SetString(self.ID_PROJ_BADGE, "来源：本工程所属项目（已识别）")
             self.cfg["lastProjectPath"] = proj["path"]
             author_val = self.GetString(self.ID_AUTHOR).strip()
             if author_val:
@@ -1216,9 +1269,12 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             c4d.gui.MessageDialog(f"找不到文件：\n{fp}")
 
     def _apply_render(self):
+        proj = self._get_selected_project()
         target_dir, prefix = self._compute_render_target()
-        if not target_dir:
+        if not proj or not target_dir:
             c4d.gui.MessageDialog("未检测到项目，请先用桌面【项目规范助手】创建或关联项目。")
+            return
+        if not self._confirm_target_project(proj, "设置渲染输出", target_dir):
             return
         doc = c4d.documents.GetActiveDocument()
         os.makedirs(target_dir, exist_ok=True)
@@ -1248,8 +1304,10 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                         if os.path.normpath(p["path"]).lower() == os.path.normpath(detected).lower():
                             self.SetInt32(self.ID_PROJ, idx)
                             self.SetString(self.ID_PREFIX, p["prefix"])
-                            self.SetString(self.ID_PROJ_BADGE, f"项目：{p['prefix']}")
+                            self.SetString(self.ID_PROJ_BADGE, "来源：本工程所属项目（已识别）")
                             break
+                elif self.projects:
+                    self.SetString(self.ID_PROJ_BADGE, "来源：全局激活项目（当前工程未保存或不在项目内）")
                 scene = parse_scene_from_doc(doc)
                 self.SetString(self.ID_SCENE, scene)
                 self.SetString(self.ID_REN_CONTENT, scene)
@@ -1270,12 +1328,18 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             p = self._get_selected_project()
             if p:
                 self.SetString(self.ID_PREFIX, p["prefix"])
-                self.SetString(self.ID_PROJ_BADGE, f"项目：{p['prefix']}")
+                detected = find_project_from_doc(c4d.documents.GetActiveDocument())
+                if detected and os.path.normpath(detected).lower() == os.path.normpath(p["path"]).lower():
+                    self.SetString(self.ID_PROJ_BADGE, "来源：本工程所属项目（已识别）")
+                else:
+                    self.SetString(self.ID_PROJ_BADGE, "来源：手动切换 / 激活项目")
                 self.cfg["lastProjectPath"] = p["path"]
                 save_global_config(self.cfg)
             self.refresh_current_doc_note()
             self.refresh_tree_list()
             self._update_render_preview()
+        elif id in (self.ID_BTN_NEW_PROJ, self.ID_BTN_OPEN_DESKTOP):
+            self._open_desktop_tool()
         elif id in (self.ID_SEARCH, self.ID_FILTER_MODE, self.ID_BTN_SCAN_TREE):
             self.refresh_tree_list()
         elif id == self.ID_BTN_SAVE_TREE_NOTE:

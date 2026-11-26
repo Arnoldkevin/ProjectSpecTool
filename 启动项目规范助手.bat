@@ -1,3 +1,3 @@
 @echo off
-chcp 65001 >nul
-start "" powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "D:\Tools\ProjectSpecTool\ProjectSpecTool.ps1"
+start "" "D:\Tools\ProjectSpecTool\项目规范助手.exe" %*
+

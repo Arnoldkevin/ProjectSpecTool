@@ -159,10 +159,11 @@ $globalCfg = Get-GlobalConfig
                                 <ListView Grid.Row="1" x:Name="LstProjects" BorderBrush="#CBD5E1" BorderThickness="1">
                                     <ListView.View>
                                         <GridView>
-                                            <GridViewColumn Header="项目文件夹名称" Width="320" DisplayMemberBinding="{Binding Name}"/>
-                                            <GridViewColumn Header="文件前缀" Width="120" DisplayMemberBinding="{Binding FilePrefix}"/>
-                                            <GridViewColumn Header="门牌状态" Width="90" DisplayMemberBinding="{Binding MetaStatus}"/>
-                                            <GridViewColumn Header="完整路径" Width="260" DisplayMemberBinding="{Binding Path}"/>
+                                            <GridViewColumn Header="激活状态" Width="88" DisplayMemberBinding="{Binding ActiveLabel}"/>
+                                            <GridViewColumn Header="项目文件夹名称" Width="280" DisplayMemberBinding="{Binding Name}"/>
+                                            <GridViewColumn Header="文件前缀" Width="115" DisplayMemberBinding="{Binding FilePrefix}"/>
+                                            <GridViewColumn Header="门牌状态" Width="80" DisplayMemberBinding="{Binding MetaStatus}"/>
+                                            <GridViewColumn Header="完整路径" Width="240" DisplayMemberBinding="{Binding Path}"/>
                                         </GridView>
                                     </ListView.View>
                                 </ListView>
@@ -470,7 +471,9 @@ function Refresh-AllUI {
     $selectedIdx = 0
     $idx = 0
     foreach ($p in $projects) {
+        $isActive = ($cfg.lastProjectPath -and $p.Path -eq $cfg.lastProjectPath)
         $row = [PSCustomObject]@{
+            ActiveLabel = if ($isActive) { "★ 当前激活" } else { "" }
             Name = $p.Name
             FilePrefix = $p.FilePrefix
             MetaStatus = if ($p.HasMeta) { "已贴门牌" } else { "未贴门牌" }
