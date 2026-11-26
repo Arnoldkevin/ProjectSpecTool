@@ -421,21 +421,24 @@
             : new Window("palette", "项目规范助手", undefined, { resizeable: true });
 
         win.orientation = "column";
-        win.alignChildren = ["fill", "fill"];
-        win.spacing = 4;
+        win.alignChildren = ["fill", "top"];
+        win.spacing = 6;
         win.margins = 6;
 
         // Compact header
         var rowTop = win.add("group");
         rowTop.orientation = "row";
+        rowTop.alignment = ["fill", "top"];
+        rowTop.maximumSize.height = 26;
         rowTop.alignChildren = ["fill", "center"];
         var txtProjBadge = rowTop.add("statictext", undefined, "项目：未选择");
         txtProjBadge.alignment = ["fill", "center"];
         var btnRefresh = rowTop.add("button", undefined, "刷新");
-        btnRefresh.preferredSize = [42, 20];
+        btnRefresh.preferredSize = [46, 22];
 
         var tabs = win.add("tabbedpanel");
-        tabs.alignChildren = ["fill", "fill"];
+        tabs.alignment = ["fill", "fill"];
+        tabs.alignChildren = ["fill", "top"];
 
         // === Tab 0: Save & Render ===
         var tabMain = tabs.add("tab", undefined, "保存与输出");
