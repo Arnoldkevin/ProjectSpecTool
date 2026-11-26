@@ -312,12 +312,11 @@ class SaveCgDialog(c4d.gui.GeDialog):
             if ok:
                 self.doc.SetDocumentPath(os.path.dirname(target))
                 self.doc.SetDocumentName(os.path.basename(target))
-                idx = self.GetInt32(self.ID_PROJ)
-                self.cfg["lastProjectPath"] = self.projects[idx]["path"]
                 author_val = self.GetString(self.ID_AUTHOR).strip()
-                if author_val:
+                if author_val and author_val != self.cfg.get("defaultAuthor", ""):
+                    self.cfg = load_global_config()
                     self.cfg["defaultAuthor"] = author_val
-                save_global_config(self.cfg)
+                    save_global_config(self.cfg)
                 c4d.EventAdd()
                 self.Close()
                 c4d.gui.MessageDialog(f"已规范保存工程：\n{target}")
@@ -442,9 +441,6 @@ class SetCgRenderDialog(c4d.gui.GeDialog):
                 rd[c4d.RDATA_MULTIPASS_FILENAME] = prefix
                 _update_octane_pass_path(rd, prefix)
 
-            idx = self.GetInt32(self.ID_PROJ)
-            self.cfg["lastProjectPath"] = self.projects[idx]["path"]
-            save_global_config(self.cfg)
             c4d.EventAdd()
             self.Close()
             # Open C4D Render Settings window for user inspection
@@ -1100,24 +1096,30 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.cfg = load_global_config()
         self.projects = list_managed_projects(self.cfg)
         self.FreeChildren(self.ID_PROJ)
+        self.AddChild(self.ID_PROJ, 0, "（请选择项目...）")
 
         detected = find_project_from_doc(doc)
         target = detected or self.cfg.get("lastProjectPath", "")
         sel_idx = 0
         for idx, p in enumerate(self.projects):
-            self.AddChild(self.ID_PROJ, idx, p["name"])
+            self.AddChild(self.ID_PROJ, idx + 1, p["name"])
             if target and os.path.normpath(p["path"]).lower() == os.path.normpath(target).lower():
-                sel_idx = idx
-        if self.projects:
-            self.SetInt32(self.ID_PROJ, sel_idx)
-            self.SetString(self.ID_PREFIX, self.projects[sel_idx]["prefix"])
+                sel_idx = idx + 1
+        self.SetInt32(self.ID_PROJ, sel_idx)
+        if sel_idx > 0:
+            active_proj = self.projects[sel_idx - 1]
+            self.SetString(self.ID_PREFIX, active_proj["prefix"])
             if detected:
                 self.SetString(self.ID_PROJ_BADGE, "来源：本工程所属项目（已识别）")
             else:
-                self.SetString(self.ID_PROJ_BADGE, "来源：全局激活项目（当前工程未保存或不在项目内）")
+                self.SetString(self.ID_PROJ_BADGE, "来源：桌面端全局激活项目（新工程请核对）")
         else:
-            self.SetString(self.ID_PROJ_BADGE, "未找到项目，请点【新建】创建或关联")
-            self.SetString(self.ID_STATUS, "请先用桌面助手建项/关联")
+            self.SetString(self.ID_PREFIX, "")
+            if self.projects:
+                self.SetString(self.ID_PROJ_BADGE, "无全局激活项目：请先在上方选项目或点【新建】")
+            else:
+                self.SetString(self.ID_PROJ_BADGE, "未找到项目，请点【新建】创建或关联")
+                self.SetString(self.ID_STATUS, "请先用桌面助手建项/关联")
 
         self.SetString(self.ID_AUTHOR, self.cfg.get("defaultAuthor", ""))
         scene = parse_scene_from_doc(doc)
@@ -1131,8 +1133,8 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         if not self.projects:
             return None
         idx = self.GetInt32(self.ID_PROJ)
-        if 0 <= idx < len(self.projects):
-            return self.projects[idx]
+        if 1 <= idx <= len(self.projects):
+            return self.projects[idx - 1]
         return None
 
     def _compute_render_target(self):
@@ -1152,10 +1154,6 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.SetString(self.ID_REN_PREVIEW, prefix or "请先在【项目设置】选项目")
 
     def _open_desktop_tool(self):
-        proj = self._get_selected_project()
-        if proj:
-            self.cfg["lastProjectPath"] = proj["path"]
-            save_global_config(self.cfg)
         exe_path = r"D:\Tools\ProjectSpecTool\项目规范助手.exe"
         bat_path = r"D:\Tools\ProjectSpecTool\启动项目规范助手.bat"
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -1181,7 +1179,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
     def _save_project(self, mode):
         proj = self._get_selected_project()
         if not proj:
-            c4d.gui.MessageDialog("未检测到项目，请先用桌面【项目规范助手】创建或关联项目。")
+            c4d.gui.MessageDialog("请先在顶部下拉框选择一个项目（或点【新建】创建项目）。")
             return
         doc = c4d.documents.GetActiveDocument()
         prefix = sanitize_name(self.GetString(self.ID_PREFIX)) or "项目"
@@ -1212,11 +1210,11 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             doc.SetDocumentName(os.path.basename(target))
             self._last_doc_fullpath = target
             self.SetString(self.ID_PROJ_BADGE, "来源：本工程所属项目（已识别）")
-            self.cfg["lastProjectPath"] = proj["path"]
             author_val = self.GetString(self.ID_AUTHOR).strip()
-            if author_val:
+            if author_val and author_val != self.cfg.get("defaultAuthor", ""):
+                self.cfg = load_global_config()
                 self.cfg["defaultAuthor"] = author_val
-            save_global_config(self.cfg)
+                save_global_config(self.cfg)
 
             star_val = self._idx_to_star(self.GetInt32(self.ID_CUR_STAR))
             note_str = self.GetString(self.ID_CUR_NOTE).strip()
@@ -1272,7 +1270,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         proj = self._get_selected_project()
         target_dir, prefix = self._compute_render_target()
         if not proj or not target_dir:
-            c4d.gui.MessageDialog("未检测到项目，请先用桌面【项目规范助手】创建或关联项目。")
+            c4d.gui.MessageDialog("请先在顶部下拉框选择一个项目（或点【新建】创建项目）。")
             return
         if not self._confirm_target_project(proj, "设置渲染输出", target_dir):
             return
@@ -1284,10 +1282,6 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         if self.GetBool(self.ID_SYNC_MP):
             rd[c4d.RDATA_MULTIPASS_FILENAME] = prefix
             _update_octane_pass_path(rd, prefix)
-        proj = self._get_selected_project()
-        if proj:
-            self.cfg["lastProjectPath"] = proj["path"]
-            save_global_config(self.cfg)
         c4d.EventAdd()
         self.SetString(self.ID_STATUS, "已写入路径，请核对渲染设置")
         c4d.CallCommand(12161)
@@ -1302,12 +1296,25 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                 if detected:
                     for idx, p in enumerate(self.projects):
                         if os.path.normpath(p["path"]).lower() == os.path.normpath(detected).lower():
-                            self.SetInt32(self.ID_PROJ, idx)
+                            self.SetInt32(self.ID_PROJ, idx + 1)
                             self.SetString(self.ID_PREFIX, p["prefix"])
                             self.SetString(self.ID_PROJ_BADGE, "来源：本工程所属项目（已识别）")
                             break
-                elif self.projects:
-                    self.SetString(self.ID_PROJ_BADGE, "来源：全局激活项目（当前工程未保存或不在项目内）")
+                else:
+                    self.cfg = load_global_config()
+                    last_p = self.cfg.get("lastProjectPath", "")
+                    matched_idx = 0
+                    for idx, p in enumerate(self.projects):
+                        if last_p and os.path.normpath(p["path"]).lower() == os.path.normpath(last_p).lower():
+                            matched_idx = idx + 1
+                            break
+                    self.SetInt32(self.ID_PROJ, matched_idx)
+                    if matched_idx > 0:
+                        self.SetString(self.ID_PREFIX, self.projects[matched_idx - 1]["prefix"])
+                        self.SetString(self.ID_PROJ_BADGE, "来源：桌面端全局激活项目（新工程请核对）")
+                    else:
+                        self.SetString(self.ID_PREFIX, "")
+                        self.SetString(self.ID_PROJ_BADGE, "无全局激活项目：请先在上方选项目或点【新建】")
                 scene = parse_scene_from_doc(doc)
                 self.SetString(self.ID_SCENE, scene)
                 self.SetString(self.ID_REN_CONTENT, scene)
@@ -1332,9 +1339,10 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                 if detected and os.path.normpath(detected).lower() == os.path.normpath(p["path"]).lower():
                     self.SetString(self.ID_PROJ_BADGE, "来源：本工程所属项目（已识别）")
                 else:
-                    self.SetString(self.ID_PROJ_BADGE, "来源：手动切换 / 激活项目")
-                self.cfg["lastProjectPath"] = p["path"]
-                save_global_config(self.cfg)
+                    self.SetString(self.ID_PROJ_BADGE, "来源：仅当前 C4D 面板切换（不影响其他软件）")
+            else:
+                self.SetString(self.ID_PREFIX, "")
+                self.SetString(self.ID_PROJ_BADGE, "未选定项目：请在上方下拉选择或点【新建】")
             self.refresh_current_doc_note()
             self.refresh_tree_list()
             self._update_render_preview()

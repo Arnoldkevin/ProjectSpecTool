@@ -80,7 +80,10 @@ $globalCfg = Get-GlobalConfig
                     <TextBox x:Name="TxtTopAuthor" Width="90" Margin="4,0"/>
                     <Button x:Name="BtnSaveTopAuthor" Content="保存署名" Style="{StaticResource SecondaryBtn}"/>
                 </StackPanel>
-                <Button Grid.Column="2" x:Name="BtnOpenActiveDir" Content="打开项目文件夹" Style="{StaticResource SecondaryBtn}" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="BtnOpenActiveDir" Content="打开项目文件夹" Style="{StaticResource SecondaryBtn}"/>
+                    <Button x:Name="BtnDeactivateTop" Content="取消激活" Style="{StaticResource SecondaryBtn}"/>
+                </StackPanel>
             </Grid>
         </Border>
 
@@ -154,6 +157,7 @@ $globalCfg = Get-GlobalConfig
                                 <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
                                     <Button x:Name="BtnLinkExisting" Content="关联老项目（只放小标签，绝不改原文件）" Style="{StaticResource SecondaryBtn}"/>
                                     <Button x:Name="BtnSetSelectedActive" Content="设为当前激活项目" Style="{StaticResource SecondaryBtn}"/>
+                                    <Button x:Name="BtnClearActive" Content="取消激活项目" Style="{StaticResource SecondaryBtn}"/>
                                     <Button x:Name="BtnRefreshProjects" Content="刷新列表" Style="{StaticResource SecondaryBtn}"/>
                                 </StackPanel>
                                 <ListView Grid.Row="1" x:Name="LstProjects" BorderBrush="#CBD5E1" BorderThickness="1">
@@ -443,7 +447,7 @@ function Refresh-AllUI {
     if ($cfg.lastProjectPath -and (Test-Path -LiteralPath $cfg.lastProjectPath)) {
         $ctrl["TxtActiveProject"].Text = $cfg.lastProjectPath
     } else {
-        $ctrl["TxtActiveProject"].Text = "尚未选择项目"
+        $ctrl["TxtActiveProject"].Text = "当前无全局激活项目（AE / C4D 新建工程需手动选项目）"
     }
 
     # Refresh project lists
@@ -693,19 +697,20 @@ $ctrl["LstProjects"].Add_MouseDoubleClick({
     $ctrl["TxtStatus"].Text = "已激活项目：$($item.Name)"
 })
 
+function Clear-ActiveProject {
+    $cfg = Get-GlobalConfig
+    $cfg.lastProjectPath = ""
+    Save-GlobalConfig -Config $cfg
+    Refresh-AllUI
+    $ctrl["TxtStatus"].Text = "已取消全局激活项目（AE / C4D 已归档工程仍自动识别，新建工程需手动选项目）"
+}
+
+$ctrl["BtnDeactivateTop"].Add_Click({ Clear-ActiveProject })
+$ctrl["BtnClearActive"].Add_Click({ Clear-ActiveProject })
 $ctrl["BtnRefreshProjects"].Add_Click({ Refresh-AllUI })
 
 # Tab 2: Overview & Bookmarks events
 $ctrl["CmbOverviewProject"].Add_SelectionChanged({
-    if (-not $Script:IsRefreshing) {
-        $sel = $ctrl["CmbOverviewProject"].SelectedItem
-        if ($sel -and $sel.Tag) {
-            $cfg = Get-GlobalConfig
-            $cfg.lastProjectPath = $sel.Tag.Path
-            Save-GlobalConfig -Config $cfg
-            $ctrl["TxtActiveProject"].Text = $sel.Tag.Path
-        }
-    }
     Refresh-OverviewList
 })
 $ctrl["CmbKindFilter"].Add_SelectionChanged({ $window.Dispatcher.BeginInvoke([action]{ Refresh-OverviewList }) | Out-Null })
@@ -771,12 +776,6 @@ $ctrl["CmbTargetProject"].Add_SelectionChanged({
     $sel = $ctrl["CmbTargetProject"].SelectedItem
     if ($sel -and $sel.Tag) {
         $ctrl["TxtRenamePrefix"].Text = $sel.Tag.FilePrefix
-        if (-not $Script:IsRefreshing) {
-            $cfg = Get-GlobalConfig
-            $cfg.lastProjectPath = $sel.Tag.Path
-            Save-GlobalConfig -Config $cfg
-            $ctrl["TxtActiveProject"].Text = $sel.Tag.Path
-        }
     }
     Update-RenamePreview
 })

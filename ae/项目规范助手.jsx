@@ -666,8 +666,8 @@
         }
 
         function getSelectedProject() {
-            if (!ddProj.selection) return null;
-            return projects[ddProj.selection.index];
+            if (!ddProj.selection || ddProj.selection.index <= 0) return null;
+            return projects[ddProj.selection.index - 1];
         }
 
         function refreshListUI(keepRel) {
@@ -753,6 +753,7 @@
             var cfg = loadGlobalConfig();
             projects = listManagedProjects(cfg);
             ddProj.removeAll();
+            ddProj.add("item", "（请选择项目...）");
 
             var detectedPath = findProjectFromCurrentAep();
             var targetPath = detectedPath || cfg.lastProjectPath || "";
@@ -760,20 +761,24 @@
 
             for (var i = 0; i < projects.length; i++) {
                 ddProj.add("item", projects[i].name);
-                if (normalizePath(projects[i].path).toLowerCase() === normalizePath(targetPath).toLowerCase()) {
-                    selIdx = i;
+                if (targetPath && normalizePath(projects[i].path).toLowerCase() === normalizePath(targetPath).toLowerCase()) {
+                    selIdx = i + 1;
                 }
             }
-            if (projects.length > 0) {
-                ddProj.selection = selIdx;
-                etPrefix.text = projects[selIdx].prefix;
+            ddProj.selection = selIdx;
+            if (selIdx > 0) {
+                var activeProj = projects[selIdx - 1];
+                etPrefix.text = activeProj.prefix;
                 if (detectedPath) {
                     txtProjBadge.text = "来源：本工程所属项目（已识别）";
                 } else {
-                    txtProjBadge.text = "来源：全局激活项目（当前工程未保存或不在项目内）";
+                    txtProjBadge.text = "来源：桌面端全局激活项目（新工程请核对）";
                 }
             } else {
-                txtProjBadge.text = "未找到项目，请点右侧【新建】创建或关联项目";
+                etPrefix.text = "";
+                txtProjBadge.text = projects.length > 0
+                    ? "无全局激活项目：请先在上方选项目或点【新建】"
+                    : "未找到项目，请点右侧【新建】创建或关联项目";
             }
             etAuthor.text = cfg.defaultAuthor || "";
 
@@ -783,9 +788,9 @@
             if (chkAutoGrab.value && app.project && app.project.activeItem instanceof CompItem) {
                 etRenderName.text = app.project.activeItem.name;
             }
-            txtStatus.text = projects.length > 0
-                ? ("就绪：" + projects[selIdx].name)
-                : "未找到项目，请先用桌面【项目规范助手】建项";
+            txtStatus.text = selIdx > 0
+                ? ("就绪：" + projects[selIdx - 1].name)
+                : (projects.length > 0 ? "当前未选定项目（请在顶部下拉选择）" : "未找到项目，请先用桌面【项目规范助手】建项");
             refreshBookmarksUI();
             refreshListUI("");
         }
@@ -855,14 +860,6 @@
         };
 
         function openDesktopTool() {
-            var p = getSelectedProject();
-            if (p) {
-                try {
-                    var cfg = loadGlobalConfig();
-                    cfg.lastProjectPath = p.path;
-                    saveGlobalConfig(cfg);
-                } catch (e) {}
-            }
             var exeFile = new File("D:/Tools/ProjectSpecTool/项目规范助手.exe");
             if (exeFile.exists) {
                 exeFile.execute();
@@ -887,16 +884,17 @@
                 if (detected && normalizePath(detected).toLowerCase() === normalizePath(p.path).toLowerCase()) {
                     txtProjBadge.text = "来源：本工程所属项目（已识别）";
                 } else {
-                    txtProjBadge.text = "来源：手动切换 / 激活项目";
+                    txtProjBadge.text = "来源：仅当前 AE 面板切换（不影响其他软件）";
                 }
-                try {
-                    var cfg = loadGlobalConfig();
-                    cfg.lastProjectPath = p.path;
-                    saveGlobalConfig(cfg);
-                } catch (e) {}
                 refreshBookmarksUI();
                 refreshListUI("");
-                txtStatus.text = "当前项目：" + p.name;
+                txtStatus.text = "当前 AE 项目：" + p.name;
+            } else {
+                etPrefix.text = "";
+                txtProjBadge.text = "未选定项目：请在上方下拉选择或点【新建】";
+                refreshBookmarksUI();
+                refreshListUI("");
+                txtStatus.text = "当前未选定项目";
             }
         };
 
@@ -955,11 +953,10 @@
 
             try {
                 var cfg = loadGlobalConfig();
-                if (trimStr(etAuthor.text)) {
+                if (trimStr(etAuthor.text) && trimStr(etAuthor.text) !== (cfg.defaultAuthor || "")) {
                     cfg.defaultAuthor = trimStr(etAuthor.text);
+                    saveGlobalConfig(cfg);
                 }
-                cfg.lastProjectPath = p.path;
-                saveGlobalConfig(cfg);
             } catch (e) {
                 alert(e.message);
                 return;
