@@ -1,0 +1,92 @@
+# ProjectSpecTool `rules.json` Schema Reference (v2)
+
+## 1. 顶层结构
+
+```json
+{
+  "version": 2,
+  "schemeName": "规范方案显示名称",
+  "formats": { ... },
+  "project": { ... },
+  "scanApps": [ ... ],
+  "scanRoots": { "draftFolderName": "00_测试草稿" },
+  "folders": [ "相对路径1", "相对路径2" ],
+  "namingRules": [ ... ]
+}
+```
+
+---
+
+## 2. `formats` 格式规范
+
+| 字段 | 类型 | 说明 | 示例 |
+|---|---|---|---|
+| `dateFormat` | string | 日期格式，支持 `yyyyMMdd` / `yyMMdd` / `yyyy-MM-dd` / `yyyy_MM_dd` | `"yyyyMMdd"` |
+| `seqDigits` | int (1~4) | `{SEQ}` 当天递增序号位数 | `2` (`01`), `3` (`001`) |
+| `versionPrefix` | string | 版本号前缀字母 | `"V"` 或 `"v"` |
+| `versionDigits` | int (1~4) | 主版本号位数 | `2` (`V01`), `3` (`v001`) |
+| `minorSeparator` | string | 小版本分隔符 | `"_"` (`V01_01`) 或 `"."` (`v01.1`) |
+| `minorDigits` | int (1~4) | 小版本号位数 | `2` 或 `1` |
+| `finalTag` | string | 终版按钮与终版标签文字 | `"VF"` / `"FINAL"` / `"Master"` |
+| `prefixMode` | string | 自动提取前缀方式：`smart_cn` / `client_project` / `project_only` / `client_only` | `"smart_cn"` |
+| `cleanEmptySeparators` | bool | 当某占位符为空时自动清理多余 `_` / `-` | `true` |
+
+---
+
+## 3. `project` 项目建项规则
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `idPrefix` | string | 编号前缀（如 `"P"`、`"PRJ"`） |
+| `idDigits` | int (1~6) | 编号位数（如 `3` → `P001`） |
+| `folderTemplate` | string | 根文件夹名模板，支持 `{ID}` `{DATE}` `{CLIENT}` `{PROJECT}`。若模板中不含 `{ID}`，建项时不强制填写编号。 |
+| `defaultProjectTypes` | string[] | 新建项目「项目类型」下拉预设 |
+| `defaultResolutions` | string[] | 常用分辨率预设 |
+
+---
+
+## 4. `scanApps` 与 `scanRoots`
+
+- `scanApps`: 工程总览页签要扫描的软件类型数组，每项包含：
+  - `kind`: 简短标识（如 `"PR"`, `"AE"`, `"CG"`, `"BLENDER"`）
+  - `label`: 下拉筛选显示名称（如 `"AE 工程"`）
+  - `dir`: 相对项目根目录的扫描路径（如 `"03_AE合成工程"`）
+  - `ext`: 工程扩展名（如 `".aep"`）
+- `scanRoots.draftFolderName`: 测试草稿目录名（如 `"00_测试草稿"` 或 `"_WIP"`），命中该目录名时列表会自动归类为 `测试`。
+
+---
+
+## 5. `folders` 目录树
+
+- 相对项目根目录的子目录列表，建议使用 Windows 反斜杠 `\\`（在 JSON 中写为 `\\`）。
+- 禁止绝对路径、禁止 `..`、禁止非法文件名字符 `* ? " < > |`。
+
+---
+
+## 6. `namingRules` 命名与输出规则
+
+每条规则为一个对象：
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `key` | 是 | 唯一英文标识（字母/数字/下划线）。约定关键保留 Key：`AE_PROJ`（AE工程保存）、`CG_PROJ`（C4D工程保存）。 |
+| `label` | 是 | 界面按钮/下拉显示名称（如 `"竖屏成片(9:16)"`） |
+| `dir` | 是 | 目标相对目录（支持日期/内容/序号占位符，如 `"02_CG\\RENDERS\\{D}_{SEQ}"`） |
+| `template` | 是 | 文件名模板（不含扩展名）。**若用于 C4D 序列前缀且需要末尾下划线，请以 `_` 结尾**（如 `"{O}_{SEQ}_"`）。 |
+| `defaultContent` | 否 | `{O}` 为空时使用的默认内容名（可为 `""`） |
+| `defaultExt` | 否 | 默认扩展名（如 `".aep"`、`".mp4"`、`""`） |
+| `contentLabel` | 否 | 界面输入框标签覆盖（仅用于 `AE_PROJ` / `CG_PROJ`，如 `"镜头号"` 替代默认的 `"模块名"` / `"场景名"`） |
+| `targetApps` | 是 | 适用端数组，决定规则出现在哪里：<br>• `"desktop"`: 桌面端【3. 文件改名与归档】下拉<br>• `"ae_save"`: AE 工程保存主规则（`AE_PROJ`）<br>• `"ae_output"`: **AE 面板动态生成的输出按钮**（按数组顺序排列）<br>• `"c4d_save"`: C4D 工程保存主规则（`CG_PROJ`）<br>• `"c4d_render"`: **C4D 渲染输出预设**（1条时简洁模式，多条时出现下拉切换） |
+| `draftDir` | 否 | 测试草稿存放目录（仅 `AE_PROJ` / `CG_PROJ`） |
+| `draftTemplate` | 否 | 测试草稿文件名模板（仅 `AE_PROJ` / `CG_PROJ`） |
+| `conflictTemplate` | 否 | 输出文件重名时的兜底模板（如 `"{P}_{V}_{D}_{SEQ}_{R}"`） |
+
+### 文件模板可用占位符
+- `{P}`: 项目前缀（短名）
+- `{O}`: 内容 / 模块 / 场景 / 镜头名
+- `{_O}`: 当 `{O}` 非空时自动拼为 `_内容`，为空时自动省略
+- `{V}`: 版本号（保存时自动递增；或终版标签 `finalTag`）
+- `{D}`: 当天日期（按 `formats.dateFormat` 格式化）
+- `{A}`: 制作人署名
+- `{R}`: 分辨率（AE 自动识别当前合成分辨率）
+- `{SEQ}`: 当天递增流水序号（按 `formats.seqDigits` 补零）

@@ -755,7 +755,8 @@
         var rowMod = grpSave.add("group");
         rowMod.orientation = "row";
         rowMod.alignChildren = ["fill", "center"];
-        rowMod.add("statictext", undefined, "模块名:").preferredSize.width = 46;
+        var lblModule = rowMod.add("statictext", undefined, "模块名:");
+        lblModule.preferredSize.width = 50;
         var etModule = rowMod.add("edittext", undefined, "主合成");
         etModule.preferredSize.width = 110;
         etModule.alignment = ["fill", "center"];
@@ -964,6 +965,8 @@
             var fmt = rules.formats || {};
             var finalTag = fmt.finalTag || "VF";
             btnSaveVF.text = "存终版(" + finalTag + ")";
+            var aeSaveRule = getNamingRule(rules, "AE_PROJ");
+            lblModule.text = ((aeSaveRule && aeSaveRule.contentLabel) ? String(aeSaveRule.contentLabel) : "模块名") + ":";
             var outRules = getAeOutputRules(rules);
             var sigParts = [finalTag];
             for (var s = 0; s < outRules.length; s++) {

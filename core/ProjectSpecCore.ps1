@@ -584,16 +584,50 @@ function Get-BuiltinRulePresets {
             "05_DELIVERY"
         )
         namingRules = @(
-            [PSCustomObject]@{ key = "CG_PROJ"; label = "C4D 场景工程"; dir = "02_CG\01_SCENES"; template = "{P}_{O}_{V}_{A}"; draftDir = "02_CG\01_SCENES\_WIP"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "SH010"; defaultExt = ".c4d"; showInDesktop = $true; targetApps = @("desktop", "c4d_save") },
+            [PSCustomObject]@{ key = "CG_PROJ"; label = "C4D 场景工程"; dir = "02_CG\01_SCENES"; template = "{P}_{O}_{V}_{A}"; draftDir = "02_CG\01_SCENES\_WIP"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "SH010"; contentLabel = "镜头号"; defaultExt = ".c4d"; showInDesktop = $true; targetApps = @("desktop", "c4d_save") },
             [PSCustomObject]@{ key = "CG_RENDER_EXR"; label = "动画序列 (3D Render)"; dir = "02_CG\02_RENDERS\{O}\{D}_{SEQ}"; template = "{P}_{O}_{SEQ}_"; defaultContent = "SH010"; defaultExt = ""; showInDesktop = $false; targetApps = @("c4d_render") },
             [PSCustomObject]@{ key = "CG_RENDER_STILL"; label = "单帧静帧测试"; dir = "02_CG\02_RENDERS\_STILL\{D}"; template = "{P}_{O}_{SEQ}_"; defaultContent = "Lookdev"; defaultExt = ""; showInDesktop = $false; targetApps = @("c4d_render") },
-            [PSCustomObject]@{ key = "AE_PROJ"; label = "AE 合成工程"; dir = "03_COMP\01_AEP"; template = "{P}_{O}_comp_{V}_{A}"; draftDir = "03_COMP\01_AEP\_WIP"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "SH010"; defaultExt = ".aep"; showInDesktop = $true; targetApps = @("desktop", "ae_save") },
+            [PSCustomObject]@{ key = "AE_PROJ"; label = "AE 合成工程"; dir = "03_COMP\01_AEP"; template = "{P}_{O}_comp_{V}_{A}"; draftDir = "03_COMP\01_AEP\_WIP"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "SH010"; contentLabel = "镜头号"; defaultExt = ".aep"; showInDesktop = $true; targetApps = @("desktop", "ae_save") },
             [PSCustomObject]@{ key = "AE_WIP"; label = "合成 WIP 试看"; dir = "03_COMP\02_OUT"; template = "{P}_{O}_{D}_{SEQ}_{R}"; defaultContent = "SH010"; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
             [PSCustomObject]@{ key = "DELIVERY_MASTER"; label = "母版交付 (Master)"; dir = "05_DELIVERY"; template = "{P}_{O}_{V}_{R}"; defaultContent = "Full"; defaultExt = ".mov"; showInDesktop = $true; targetApps = @("desktop", "ae_output") }
         )
     }
 
     return @($p1, $p2, $p3)
+}
+
+function Get-AiRuleArchitectPrompt {
+    param([string]$ToolRoot = $Script:ToolRoot)
+    $skillPath = Join-Path $ToolRoot "skills\project-spec-architect\SKILL.md"
+    $schemaPath = Join-Path $ToolRoot "skills\project-spec-architect\references\rules-schema.md"
+    $validatorPath = Join-Path $ToolRoot "skills\project-spec-architect\scripts\validate_rules.py"
+    $rulesPath = Join-Path $ToolRoot "rules.json"
+
+    $skillText = if (Test-Path -LiteralPath $skillPath) {
+        [System.IO.File]::ReadAllText($skillPath, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
+    } else { "" }
+    $schemaText = if (Test-Path -LiteralPath $schemaPath) {
+        [System.IO.File]::ReadAllText($schemaPath, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
+    } else { "" }
+
+    return @"
+请阅读并执行以下 ProjectSpecTool 规范架构师 Skill，帮我定制一套符合我团队习惯的目录结构与文件命名规范。
+
+【当前工具目录】
+ToolRoot: $ToolRoot
+目标写入文件: $rulesPath
+校验脚本: python "$validatorPath" "$rulesPath"
+
+【请先判断我属于哪种情况】
+- 如果我提供了老项目文件夹路径或公司文档：请只读扫描目录与工程文件名，总结提炼规范后向我确认，再写入 rules.json 并运行校验脚本。
+- 如果我没有现成规范：请充当后期制片顾问，用后期人听得懂的语言问我几个关键问题，一起定好方案后写入 rules.json 并运行校验脚本。
+
+---
+$skillText
+
+---
+$schemaText
+"@
 }
 
 function Get-SpecRulesPath {

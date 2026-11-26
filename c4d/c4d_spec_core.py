@@ -432,6 +432,9 @@ class SaveCgDialog(c4d.gui.GeDialog):
         fmt = rules.get("formats", {})
         final_tag = fmt.get("finalTag") or "VF"
         self.SetString(self.ID_BTN_SAVE_VF, f"存最终版 ({final_tag})")
+        cg_save_rule = get_naming_rule(rules, "CG_PROJ")
+        scene_lbl = (cg_save_rule.get("contentLabel") if cg_save_rule else None) or "场景名"
+        self.SetString(self.ID_SCENE_LABEL, f"{scene_lbl}：")
         self.render_rules = get_c4d_render_rules(rules)
         self.FreeChildren(self.ID_REN_RULE)
         for idx_r, rr in enumerate(self.render_rules):
@@ -1046,6 +1049,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
     ID_BTN_OPEN_DESKTOP = 3009
 
     ID_SCENE = 3006
+    ID_SCENE_LABEL = 3015
     ID_BTN_DETECT_SCENE = 3007
     ID_BTN_SAVE_MINOR = 3010
     ID_BTN_SAVE_MAJOR = 3011
@@ -1142,7 +1146,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.GroupBorderSpace(6, 4, 6, 6)
 
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 3, 0, "")
-        self.AddStaticText(0, c4d.BFH_LEFT, 64, 0, "场景名：")
+        self.AddStaticText(self.ID_SCENE_LABEL, c4d.BFH_LEFT, 64, 0, "场景名：")
         self.AddEditText(self.ID_SCENE, c4d.BFH_SCALEFIT, 60, 0)
         self.AddButton(self.ID_BTN_DETECT_SCENE, c4d.BFH_RIGHT, 62, 18, "读文件名")
         self.GroupEnd()
