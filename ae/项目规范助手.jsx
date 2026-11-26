@@ -59,14 +59,118 @@
             .replace(/\n/g, "\\n");
     }
 
-    function serializeFlatJson(obj) {
-        var parts = [];
-        for (var k in obj) {
-            if (obj.hasOwnProperty(k)) {
-                parts.push('  "' + jsonEscape(k) + '": "' + jsonEscape(obj[k]) + '"');
+    function serializeJson(val, indentLevel) {
+        var lvl = indentLevel || 0;
+        var pad = "";
+        for (var p = 0; p < lvl; p++) pad += "  ";
+        var nextPad = pad + "  ";
+
+        if (val === null || val === undefined) return "null";
+        var t = typeof val;
+        if (t === "boolean" || t === "number") return String(val);
+        if (t === "string") return '"' + jsonEscape(val) + '"';
+        if (val instanceof Array) {
+            if (val.length === 0) return "[]";
+            var arrParts = [];
+            for (var i = 0; i < val.length; i++) {
+                arrParts.push(nextPad + serializeJson(val[i], lvl + 1));
+            }
+            return "[\n" + arrParts.join(",\n") + "\n" + pad + "]";
+        }
+        var objParts = [];
+        for (var k in val) {
+            if (val.hasOwnProperty(k)) {
+                objParts.push(nextPad + '"' + jsonEscape(k) + '": ' + serializeJson(val[k], lvl + 1));
             }
         }
-        return "{\n" + parts.join(",\n") + "\n}\n";
+        if (objParts.length === 0) return "{}";
+        return "{\n" + objParts.join(",\n") + "\n" + pad + "}";
+    }
+
+    function serializeFlatJson(obj) {
+        return serializeJson(obj, 0) + "\n";
+    }
+
+    function getDateTimeStr() {
+        var d = new Date();
+        return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+    }
+
+    function toWinSlash(p) {
+        return String(p || "").replace(/\//g, "\\");
+    }
+
+    function getRelPathInProject(projPath, fileFsPath) {
+        var root = normalizePath(projPath).replace(/\/+$/, "");
+        var full = normalizePath(fileFsPath);
+        if (full.toLowerCase().indexOf(root.toLowerCase() + "/") === 0) {
+            return toWinSlash(full.substring(root.length + 1));
+        }
+        return toWinSlash(fileFsPath);
+    }
+
+    function loadProjectNotes(projPath) {
+        if (!projPath) return { version: 1, items: [] };
+        var p = normalizePath(projPath).replace(/\/+$/, "");
+        var data = parseJsonSafe(readTextFile(p + "/.project_notes.json"));
+        if (!data || !(data.items instanceof Array)) {
+            return { version: 1, items: [] };
+        }
+        return data;
+    }
+
+    function saveProjectNotes(projPath, notesObj) {
+        var p = normalizePath(projPath).replace(/\/+$/, "");
+        writeTextFile(p + "/.project_notes.json", serializeJson(notesObj, 0) + "\n");
+
+        // Sync human-readable memo file
+        var items = (notesObj && notesObj.items) ? notesObj.items.slice(0) : [];
+        items.sort(function (a, b) {
+            var ra = a.star === "main" ? 0 : (a.star === "key" ? 1 : 2);
+            var rb = b.star === "main" ? 0 : (b.star === "key" ? 1 : 2);
+            if (ra !== rb) return ra - rb;
+            return String(b.updatedAt || "") > String(a.updatedAt || "") ? 1 : -1;
+        });
+        var lines = [
+            "项目重点工程与版本备忘（由《项目规范助手》自动同步）",
+            "================================================"
+        ];
+        for (var i = 0; i < items.length; i++) {
+            var it = items[i];
+            var tag = it.star === "main" ? "[★主工程]" : (it.star === "key" ? "[☆重点]" : "[备注]");
+            var parts = toWinSlash(it.relPath).split("\\");
+            var fn = parts[parts.length - 1];
+            var noteTxt = it.note ? (" —— " + it.note) : "";
+            lines.push(tag + " [" + (it.kind || "") + "] " + fn + noteTxt);
+            lines.push("   路径: " + toWinSlash(it.relPath) + "  (更新: " + (it.updatedAt || "") + ")");
+        }
+        if (items.length === 0) lines.push("（暂无重点工程标注或备注）");
+        writeTextFile(p + "/工程备忘.txt", lines.join("\n") + "\n");
+    }
+
+    function upsertProjectNote(projPath, relPath, kind, star, note) {
+        var normRel = toWinSlash(relPath).replace(/^\\+/, "");
+        var data = loadProjectNotes(projPath);
+        var nextItems = [];
+        for (var i = 0; i < data.items.length; i++) {
+            var it = data.items[i];
+            if (toWinSlash(it.relPath).replace(/^\\+/, "").toLowerCase() !== normRel.toLowerCase()) {
+                nextItems.push(it);
+            }
+        }
+        var cleanStar = (star === "main" || star === "key") ? star : "";
+        var cleanNote = trimStr(note);
+        if (cleanStar || cleanNote) {
+            nextItems.push({
+                relPath: normRel,
+                kind: kind,
+                star: cleanStar,
+                note: cleanNote,
+                updatedAt: getDateTimeStr()
+            });
+        }
+        data.items = nextItems;
+        saveProjectNotes(projPath, data);
     }
 
     function pad2(n) {
@@ -297,6 +401,32 @@
         btnSaveAuthor.preferredSize = [28, 22];
         btnSaveAuthor.helpTip = "保存默认署名到全局配置";
 
+        // 1.5 Starred AE Projects & Notes section
+        var grpStar = win.add("panel", undefined, "重点 AE 工程 & 备忘");
+        grpStar.orientation = "column";
+        grpStar.alignChildren = ["fill", "top"];
+        grpStar.spacing = 4;
+        grpStar.margins = 8;
+
+        var txtCurStar = grpStar.add("statictext", undefined, "当前状态：未打开或未标记");
+        var rowStarPick = grpStar.add("group");
+        rowStarPick.orientation = "row";
+        rowStarPick.alignChildren = ["fill", "center"];
+        var ddBookmarks = rowStarPick.add("dropdownlist", undefined, []);
+        ddBookmarks.preferredSize.width = 165;
+        ddBookmarks.alignment = ["fill", "center"];
+        var btnOpenBookmark = rowStarPick.add("button", undefined, "打开");
+        btnOpenBookmark.preferredSize = [46, 22];
+
+        var txtBookmarkNote = grpStar.add("statictext", undefined, "备注：无", { multiline: true });
+        txtBookmarkNote.preferredSize.height = 28;
+
+        var rowStarBtns = grpStar.add("group");
+        rowStarBtns.orientation = "row";
+        rowStarBtns.alignChildren = ["fill", "center"];
+        var btnStarCurMain = rowStarBtns.add("button", undefined, "标当前为 ★主工程");
+        var btnStarCurKey = rowStarBtns.add("button", undefined, "标当前为 ☆重点");
+
         // 2. Save Project section (locked module name)
         var grpSave = win.add("panel", undefined, "工程保存（模块名锁定，切合成不改名）");
         grpSave.orientation = "column";
@@ -314,6 +444,16 @@
         var btnDetectMod = rowMod.add("button", undefined, "读文件名");
         btnDetectMod.preferredSize = [62, 22];
         btnDetectMod.helpTip = "从当前 .aep 文件名重新识别模块名";
+
+        var rowSaveNote = grpSave.add("group");
+        rowSaveNote.orientation = "row";
+        rowSaveNote.alignChildren = ["fill", "center"];
+        rowSaveNote.add("statictext", undefined, "备注:").preferredSize.width = 36;
+        var etSaveNote = rowSaveNote.add("edittext", undefined, "");
+        etSaveNote.preferredSize.width = 115;
+        etSaveNote.alignment = ["fill", "center"];
+        var chkMarkStar = rowSaveNote.add("checkbox", undefined, "存后标☆重点");
+        chkMarkStar.value = false;
 
         var rowSaveBtns1 = grpSave.add("group");
         rowSaveBtns1.orientation = "row";
@@ -382,10 +522,75 @@
 
         // State
         var projects = [];
+        var aeBookmarks = [];
 
         function getSelectedProject() {
             if (!ddProj.selection) return null;
             return projects[ddProj.selection.index];
+        }
+
+        function refreshBookmarksUI() {
+            ddBookmarks.removeAll();
+            aeBookmarks = [];
+            var p = getSelectedProject();
+            if (!p) {
+                txtCurStar.text = "当前状态：请先选择项目";
+                txtBookmarkNote.text = "备注：无";
+                return;
+            }
+            var notes = loadProjectNotes(p.path);
+            var list = [];
+            for (var i = 0; i < notes.items.length; i++) {
+                var it = notes.items[i];
+                if (it.kind === "AE" && (it.star === "main" || it.star === "key")) {
+                    list.push(it);
+                }
+            }
+            list.sort(function (a, b) {
+                var ra = a.star === "main" ? 0 : 1;
+                var rb = b.star === "main" ? 0 : 1;
+                if (ra !== rb) return ra - rb;
+                return String(b.updatedAt || "") > String(a.updatedAt || "") ? 1 : -1;
+            });
+            aeBookmarks = list;
+
+            var curRel = (app.project && app.project.file) ? getRelPathInProject(p.path, app.project.file.fsName) : "";
+            var curMatch = null;
+            var selBmIdx = 0;
+
+            for (var j = 0; j < list.length; j++) {
+                var bm = list[j];
+                var parts = toWinSlash(bm.relPath).split("\\");
+                var fn = parts[parts.length - 1];
+                var icon = bm.star === "main" ? "★ " : "☆ ";
+                ddBookmarks.add("item", icon + fn);
+                if (curRel && toWinSlash(bm.relPath).toLowerCase() === curRel.toLowerCase()) {
+                    curMatch = bm;
+                    selBmIdx = j;
+                }
+            }
+            if (list.length > 0) {
+                ddBookmarks.selection = selBmIdx;
+                txtBookmarkNote.text = "备注：" + (list[selBmIdx].note || "（无）");
+            } else {
+                txtBookmarkNote.text = "备注：暂无重点 AE 工程";
+            }
+
+            if (!app.project || !app.project.file) {
+                txtCurStar.text = list.length > 0
+                    ? ("未打开工程（本项目有 " + list.length + " 个重点 AE）")
+                    : "当前工程未保存";
+            } else if (curMatch) {
+                var lbl = curMatch.star === "main" ? "★ 主工程" : "☆ 重点工程";
+                txtCurStar.text = "当前：" + lbl + (curMatch.note ? (" | " + curMatch.note) : "");
+                if (curMatch.note && !trimStr(etSaveNote.text)) {
+                    etSaveNote.text = curMatch.note;
+                }
+            } else {
+                txtCurStar.text = list.length > 0
+                    ? ("⚠ 当前非重点（共有 " + list.length + " 个重点 AE）")
+                    : "当前工程未标重点";
+            }
         }
 
         function refreshState() {
@@ -415,10 +620,57 @@
             if (chkAutoGrab.value && app.project && app.project.activeItem instanceof CompItem) {
                 etRenderName.text = app.project.activeItem.name;
             }
+            refreshBookmarksUI();
             txtStatus.text = projects.length > 0
                 ? ("已加载项目：" + projects[selIdx].name)
                 : "未找到项目，请先用桌面【项目规范助手】创建或关联项目。";
         }
+
+        ddBookmarks.onChange = function () {
+            if (!ddBookmarks.selection) return;
+            var bm = aeBookmarks[ddBookmarks.selection.index];
+            if (bm) {
+                txtBookmarkNote.text = "备注：" + (bm.note || "（无）");
+            }
+        };
+
+        btnOpenBookmark.onClick = function () {
+            var p = getSelectedProject();
+            if (!p || !ddBookmarks.selection) {
+                alert("当前没有可打开的重点工程。");
+                return;
+            }
+            var bm = aeBookmarks[ddBookmarks.selection.index];
+            var fullPath = normalizePath(p.path) + "/" + normalizePath(bm.relPath);
+            var targetFile = new File(fullPath);
+            if (!targetFile.exists) {
+                alert("找不到文件：\n" + targetFile.fsName);
+                return;
+            }
+            app.open(targetFile);
+            etSaveNote.text = "";
+            refreshState();
+        };
+
+        function starCurrentOpenAep(starType) {
+            var p = getSelectedProject();
+            if (!p) { alert("请先选择项目。"); return; }
+            if (!app.project || !app.project.file) {
+                alert("请先保存当前 AE 工程，再标记为重点。");
+                return;
+            }
+            try {
+                var rel = getRelPathInProject(p.path, app.project.file.fsName);
+                upsertProjectNote(p.path, rel, "AE", starType, trimStr(etSaveNote.text));
+                refreshBookmarksUI();
+                txtStatus.text = "已标为" + (starType === "main" ? "★主工程" : "☆重点") + "：" + decodeURI(app.project.file.name);
+            } catch (e) {
+                alert(e.message);
+            }
+        }
+
+        btnStarCurMain.onClick = function () { starCurrentOpenAep("main"); };
+        btnStarCurKey.onClick = function () { starCurrentOpenAep("key"); };
 
         ddProj.onChange = function () {
             var p = getSelectedProject();
@@ -429,6 +681,7 @@
                     cfg.lastProjectPath = p.path;
                     saveGlobalConfig(cfg);
                 } catch (e) {}
+                refreshBookmarksUI();
                 txtStatus.text = "当前项目：" + p.name;
             }
         };
@@ -510,6 +763,17 @@
                 if (!confirm("文件已存在，是否覆盖？\n" + outFile.fsName)) return;
             }
             app.project.save(outFile);
+            var noteStr = trimStr(etSaveNote.text);
+            if (chkMarkStar.value || noteStr) {
+                try {
+                    var rel = getRelPathInProject(p.path, outFile.fsName);
+                    var starToSet = chkMarkStar.value ? "key" : "";
+                    upsertProjectNote(p.path, rel, "AE", starToSet, noteStr);
+                    refreshBookmarksUI();
+                } catch (eNote) {}
+            } else {
+                refreshBookmarksUI();
+            }
             txtStatus.text = "已保存工程：" + decodeURI(outFile.name);
         }
 

@@ -24,7 +24,7 @@ class ProjectSpecCommand(c4d.plugins.CommandData):
             c4d.DLG_TYPE_ASYNC,
             pluginid=PLUGIN_ID,
             defaultw=340,
-            defaulth=430,
+            defaulth=550,
         )
         if ok:
             self.dlg.refresh_state()
