@@ -485,8 +485,8 @@
         var tabMain = tabs.add("tab", undefined, "保存与输出");
         tabMain.orientation = "column";
         tabMain.alignChildren = ["fill", "top"];
-        tabMain.spacing = 5;
-        tabMain.margins = 8;
+        tabMain.spacing = 12;
+        tabMain.margins = 10;
 
         var grpSave = tabMain.add("panel", undefined, "工程保存（锁定模块名，切合成不改名）");
         grpSave.orientation = "column";
@@ -577,8 +577,66 @@
         btnSaveCurNote.preferredSize = [64, 22];
         btnSaveCurNote.alignment = ["right", "center"];
 
+        var dragState = null;
+        function addDragResizeGrip(parentGrp, targetEdit, minH, maxH) {
+            var grip = parentGrp.add("group");
+            grip.alignment = ["fill", "top"];
+            grip.preferredSize.height = 10;
+            grip.minimumSize.height = 10;
+            grip.helpTip = "按住鼠标上下拖动，可直接拉高或调矮备注框";
+            grip.onDraw = function () {
+                var g = this.graphics;
+                var w = this.size[0];
+                var h = this.size[1];
+                var cx = Math.round(w / 2);
+                var y1 = Math.round(h / 2) - 1;
+                var y2 = y1 + 3;
+                var pen = g.newPen(g.PenType.SOLID_COLOR, [0.55, 0.55, 0.55, 1], 1);
+                g.newPath();
+                g.moveTo(cx - 18, y1);
+                g.lineTo(cx + 18, y1);
+                g.moveTo(cx - 12, y2);
+                g.lineTo(cx + 12, y2);
+                g.strokePath(pen);
+            };
+            grip.addEventListener("mousedown", function (e) {
+                var sy = (typeof e.screenY === "number") ? e.screenY : e.clientY;
+                var curH = targetEdit.size ? targetEdit.size[1] : targetEdit.preferredSize.height;
+                dragState = {
+                    startY: sy,
+                    startH: curH || targetEdit.preferredSize.height,
+                    lastH: curH || targetEdit.preferredSize.height,
+                    target: targetEdit,
+                    minH: minH,
+                    maxH: maxH
+                };
+            });
+            return grip;
+        }
+
+        win.addEventListener("mousemove", function (e) {
+            if (!dragState) return;
+            if (typeof e.buttons === "number" && e.buttons === 0) {
+                dragState = null;
+                return;
+            }
+            var sy = (typeof e.screenY === "number") ? e.screenY : e.clientY;
+            var dy = sy - dragState.startY;
+            var nextH = Math.max(dragState.minH, Math.min(dragState.maxH, Math.round(dragState.startH + dy)));
+            if (Math.abs(nextH - dragState.lastH) >= 2) {
+                dragState.lastH = nextH;
+                dragState.target.preferredSize.height = nextH;
+                win.layout.layout(true);
+            }
+        }, true);
+
+        win.addEventListener("mouseup", function () {
+            dragState = null;
+        }, true);
+
         var etCurNote = grpCurNote.add("edittext", undefined, "", { multiline: true, wantReturn: true });
-        etCurNote.preferredSize.height = 48;
+        etCurNote.preferredSize.height = 52;
+        addDragResizeGrip(grpCurNote, etCurNote, 42, 240);
 
         var txtStatus = tabMain.add("statictext", undefined, "就绪", { multiline: true });
         txtStatus.preferredSize.height = 30;
@@ -629,14 +687,12 @@
         var ddListStar = rowListStar.add("dropdownlist", undefined, ["普通", "★主工程", "☆重点", "测试"]);
         ddListStar.selection = 0;
         ddListStar.alignment = ["fill", "center"];
-        var btnToggleNoteSize = rowListStar.add("button", undefined, "拉高备注");
-        btnToggleNoteSize.preferredSize = [66, 20];
-        btnToggleNoteSize.alignment = ["right", "center"];
 
         var etListNote = tabView.add("edittext", undefined, "", { multiline: true, wantReturn: true });
         etListNote.preferredSize.height = 68;
         etListNote.minimumSize.height = 50;
         etListNote.alignment = ["fill", "top"];
+        addDragResizeGrip(tabView, etListNote, 50, 300);
 
         var rowListBtns = tabView.add("group");
         rowListBtns.orientation = "row";
@@ -914,14 +970,6 @@
                 alert("找不到桌面助手启动文件：D:/Tools/ProjectSpecTool/项目规范助手.exe");
             }
         }
-
-        var isNoteExpanded = false;
-        btnToggleNoteSize.onClick = function () {
-            isNoteExpanded = !isNoteExpanded;
-            etListNote.preferredSize.height = isNoteExpanded ? 200 : 68;
-            btnToggleNoteSize.text = isNoteExpanded ? "还原高度" : "拉高备注";
-            win.layout.layout(true);
-        };
 
         btnSetGlobal.onClick = function () {
             var p = getSelectedProject();
