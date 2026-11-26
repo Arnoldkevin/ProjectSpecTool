@@ -171,8 +171,82 @@ $globalCfg = Get-GlobalConfig
                 </ScrollViewer>
             </TabItem>
 
-            <!-- Tab 2: File Rename & Archive -->
-            <TabItem Header="  2. 文件改名与归档（拖拽 / 复制）  ">
+            <!-- Tab 2: Engineering Overview & Bookmarks -->
+            <TabItem Header="  2. 工程总览与备忘(★)  ">
+                <Grid Margin="14">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Background="#EFF6FF" CornerRadius="4" Padding="8,6" Margin="0,0,0,8">
+                        <TextBlock Text="不改原工程文件名、不移动文件夹位置，仅在工具内部标注重点工程（支持多个 ★/☆）和一句话备注，AE 与 C4D 插件会自动同步读取。" Foreground="#1E40AF" FontSize="12" TextWrapping="Wrap"/>
+                    </Border>
+
+                    <Grid Grid.Row="1" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="75"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="查看项目：" VerticalAlignment="Center"/>
+                        <ComboBox Grid.Column="1" x:Name="CmbOverviewProject" Margin="0,0,8,0"/>
+                        <ComboBox Grid.Column="2" x:Name="CmbKindFilter" Width="90" Margin="0,0,8,0">
+                            <ComboBoxItem Content="全部软件" Tag="ALL" IsSelected="True"/>
+                            <ComboBoxItem Content="AE 工程" Tag="AE"/>
+                            <ComboBoxItem Content="C4D 工程" Tag="CG"/>
+                            <ComboBoxItem Content="PR 工程" Tag="PR"/>
+                        </ComboBox>
+                        <CheckBox Grid.Column="3" x:Name="ChkStarredOnly" Content="只看 ★/☆ 重点" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <Button Grid.Column="4" x:Name="BtnScanOverview" Content="刷新扫描" Style="{StaticResource SecondaryBtn}"/>
+                    </Grid>
+
+                    <ListView Grid.Row="2" x:Name="LstEngFiles" BorderBrush="#CBD5E1" BorderThickness="1">
+                        <ListView.View>
+                            <GridView>
+                                <GridViewColumn Header="标记" Width="82" DisplayMemberBinding="{Binding StarLabel}"/>
+                                <GridViewColumn Header="类型" Width="48" DisplayMemberBinding="{Binding Kind}"/>
+                                <GridViewColumn Header="工程文件名" Width="265" DisplayMemberBinding="{Binding FileName}"/>
+                                <GridViewColumn Header="一句话备注" Width="260" DisplayMemberBinding="{Binding Note}"/>
+                                <GridViewColumn Header="修改时间" Width="125" DisplayMemberBinding="{Binding Modified}"/>
+                            </GridView>
+                        </ListView.View>
+                    </ListView>
+
+                    <Border Grid.Row="3" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,8,0,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
+                                <Button x:Name="BtnStarMain" Content="标为 ★ 主工程" Style="{StaticResource GreenBtn}"/>
+                                <Button x:Name="BtnStarKey" Content="标为 ☆ 重点工程"/>
+                                <Button x:Name="BtnStarClear" Content="取消标记" Style="{StaticResource SecondaryBtn}"/>
+                                <Button x:Name="BtnOpenEngFile" Content="用软件打开选中工程" Style="{StaticResource SecondaryBtn}" Margin="16,4,4,4"/>
+                                <Button x:Name="BtnOpenMemoTxt" Content="查看工程备忘.txt" Style="{StaticResource SecondaryBtn}"/>
+                            </StackPanel>
+                            <Grid Grid.Row="1">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="75"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="改动备注：" VerticalAlignment="Center"/>
+                                <TextBox Grid.Column="1" x:Name="TxtSelectedNote" Margin="0,0,6,0" ToolTip="选中上方某个工程后，写一句用途或改动说明"/>
+                                <Button Grid.Column="2" x:Name="BtnSaveFileNote" Content="保存备注"/>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 3: File Rename & Archive -->
+            <TabItem Header="  3. 文件改名与归档（拖拽 / 复制）  ">
                 <Grid Margin="14">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -264,8 +338,8 @@ $globalCfg = Get-GlobalConfig
                 </Grid>
             </TabItem>
 
-            <!-- Tab 3: Settings & Plugins -->
-            <TabItem Header="  3. 软件插件状态 &amp; 全局设置  ">
+            <!-- Tab 4: Settings & Plugins -->
+            <TabItem Header="  4. 软件插件状态 &amp; 全局设置  ">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14">
                     <StackPanel>
                         <GroupBox Header="全局路径与默认参数" Padding="10" Margin="0,0,0,12">
@@ -386,6 +460,7 @@ function Refresh-AllUI {
 
     $ctrl["LstProjects"].Items.Clear()
     $ctrl["CmbTargetProject"].Items.Clear()
+    $ctrl["CmbOverviewProject"].Items.Clear()
     $selectedIdx = 0
     $idx = 0
     foreach ($p in $projects) {
@@ -401,19 +476,46 @@ function Refresh-AllUI {
         $cb.Content = "$($p.Name)  [$($p.FilePrefix)]"
         $cb.Tag = $p
         $ctrl["CmbTargetProject"].Items.Add($cb) | Out-Null
+
+        $cb2 = New-Object System.Windows.Controls.ComboBoxItem
+        $cb2.Content = "$($p.Name)  [$($p.FilePrefix)]"
+        $cb2.Tag = $p
+        $ctrl["CmbOverviewProject"].Items.Add($cb2) | Out-Null
+
         if ($p.Path -eq $cfg.lastProjectPath) { $selectedIdx = $idx }
         $idx++
     }
     if ($ctrl["CmbTargetProject"].Items.Count -gt 0) {
         $ctrl["CmbTargetProject"].SelectedIndex = $selectedIdx
+        $ctrl["CmbOverviewProject"].SelectedIndex = $selectedIdx
     }
 
     Update-CreatePreview
     Update-RenamePreview
     Update-PluginStatus
+    Refresh-OverviewList
     } finally {
         $Script:IsRefreshing = $false
     }
+}
+
+function Refresh-OverviewList {
+    param([string]$KeepRelPath = "")
+    if (-not $ctrl["LstEngFiles"]) { return }
+    $ctrl["LstEngFiles"].Items.Clear()
+    $sel = $ctrl["CmbOverviewProject"].SelectedItem
+    if (-not $sel -or -not $sel.Tag) { return }
+    $proj = $sel.Tag
+    $kindItem = $ctrl["CmbKindFilter"].SelectedItem
+    $kind = if ($kindItem -and $kindItem.Tag) { [string]$kindItem.Tag } else { "ALL" }
+    $starredOnly = [bool]$ctrl["ChkStarredOnly"].IsChecked
+    $files = Get-ProjectEngineeringFiles -ProjectPath $proj.Path -KindFilter $kind -StarredOnly $starredOnly
+    $reselect = $null
+    foreach ($f in $files) {
+        $ctrl["LstEngFiles"].Items.Add($f) | Out-Null
+        if ($KeepRelPath -and $f.RelPath -eq $KeepRelPath) { $reselect = $f }
+    }
+    if ($reselect) { $ctrl["LstEngFiles"].SelectedItem = $reselect }
 }
 
 function Update-CreatePreview {
@@ -579,7 +681,76 @@ $ctrl["LstProjects"].Add_MouseDoubleClick({
 
 $ctrl["BtnRefreshProjects"].Add_Click({ Refresh-AllUI })
 
-# Tab 2 events
+# Tab 2: Overview & Bookmarks events
+$ctrl["CmbOverviewProject"].Add_SelectionChanged({
+    if (-not $Script:IsRefreshing) {
+        $sel = $ctrl["CmbOverviewProject"].SelectedItem
+        if ($sel -and $sel.Tag) {
+            $cfg = Get-GlobalConfig
+            $cfg.lastProjectPath = $sel.Tag.Path
+            Save-GlobalConfig -Config $cfg
+            $ctrl["TxtActiveProject"].Text = $sel.Tag.Path
+        }
+    }
+    Refresh-OverviewList
+})
+$ctrl["CmbKindFilter"].Add_SelectionChanged({ $window.Dispatcher.BeginInvoke([action]{ Refresh-OverviewList }) | Out-Null })
+$ctrl["ChkStarredOnly"].Add_Click({ Refresh-OverviewList })
+$ctrl["BtnScanOverview"].Add_Click({ Refresh-OverviewList })
+
+$ctrl["LstEngFiles"].Add_SelectionChanged({
+    $item = $ctrl["LstEngFiles"].SelectedItem
+    if ($item) {
+        $ctrl["TxtSelectedNote"].Text = $item.Note
+    }
+})
+
+function Update-SelectedFileBookmark {
+    param([string]$NewStar, [bool]$KeepExistingStar = $false)
+    $selProj = $ctrl["CmbOverviewProject"].SelectedItem
+    $item = $ctrl["LstEngFiles"].SelectedItem
+    if (-not $selProj -or -not $item) {
+        [System.Windows.MessageBox]::Show("请先在上方列表中选中一个工程文件。", "提示")
+        return
+    }
+    $starVal = if ($KeepExistingStar) { $item.Star } else { $NewStar }
+    $noteVal = $ctrl["TxtSelectedNote"].Text
+    Set-ProjectFileNote -ProjectPath $selProj.Tag.Path -RelPath $item.RelPath -Kind $item.Kind -Star $starVal -Note $noteVal
+    Refresh-OverviewList -KeepRelPath $item.RelPath
+    $ctrl["TxtStatus"].Text = "已更新工程标注与备注：$($item.FileName)"
+}
+
+$ctrl["BtnStarMain"].Add_Click({ Update-SelectedFileBookmark -NewStar "main" })
+$ctrl["BtnStarKey"].Add_Click({ Update-SelectedFileBookmark -NewStar "key" })
+$ctrl["BtnStarClear"].Add_Click({ Update-SelectedFileBookmark -NewStar "" })
+$ctrl["BtnSaveFileNote"].Add_Click({ Update-SelectedFileBookmark -KeepExistingStar $true })
+
+$ctrl["BtnOpenEngFile"].Add_Click({
+    $item = $ctrl["LstEngFiles"].SelectedItem
+    if (-not $item) {
+        [System.Windows.MessageBox]::Show("请先在列表中选中要打开的工程文件。", "提示")
+        return
+    }
+    if (Test-Path -LiteralPath $item.FullPath) {
+        Start-Process -FilePath $item.FullPath
+        $ctrl["TxtStatus"].Text = "正在启动打开：$($item.FileName)"
+    } else {
+        [System.Windows.MessageBox]::Show("文件不存在：$($item.FullPath)", "提示")
+    }
+})
+
+$ctrl["BtnOpenMemoTxt"].Add_Click({
+    $selProj = $ctrl["CmbOverviewProject"].SelectedItem
+    if (-not $selProj) { return }
+    $memoPath = Join-Path $selProj.Tag.Path "工程备忘.txt"
+    if (-not (Test-Path -LiteralPath $memoPath)) {
+        $notes = Get-ProjectNotes -ProjectPath $selProj.Tag.Path
+        Save-ProjectNotes -ProjectPath $selProj.Tag.Path -NotesObj $notes
+    }
+    Start-Process notepad.exe $memoPath
+})
+
+# Tab 3 events
 $ctrl["CmbTargetProject"].Add_SelectionChanged({
     $sel = $ctrl["CmbTargetProject"].SelectedItem
     if ($sel -and $sel.Tag) {

@@ -474,3 +474,155 @@ function Build-StandardTarget {
         FullPath = (Join-Path $dir $file)
     }
 }
+
+function Get-RelativeProjectPath {
+    param([string]$ProjectPath, [string]$FilePath)
+    $root = [System.IO.Path]::GetFullPath($ProjectPath).TrimEnd('\', '/')
+    $full = [System.IO.Path]::GetFullPath($FilePath)
+    if ($full.StartsWith($root + "\", [System.StringComparison]::OrdinalIgnoreCase)) {
+        return $full.Substring($root.Length + 1)
+    }
+    return $full
+}
+
+function Get-ProjectNotes {
+    param([string]$ProjectPath)
+    $notesPath = Join-Path $ProjectPath ".project_notes.json"
+    $data = Read-Utf8Json -Path $notesPath
+    $items = @()
+    if ($data -and $data.items) {
+        $items = @($data.items)
+    }
+    return [PSCustomObject]@{
+        version = 1
+        items = $items
+    }
+}
+
+function Save-ProjectNotes {
+    param([string]$ProjectPath, $NotesObj)
+    $notesPath = Join-Path $ProjectPath ".project_notes.json"
+    $itemsArr = @()
+    if ($NotesObj -and $NotesObj.items) {
+        $itemsArr = @($NotesObj.items)
+    }
+    $payload = [PSCustomObject]@{
+        version = 1
+        items = $itemsArr
+    }
+    # Force JSON array formatting even for 0 or 1 item in PowerShell 5.1
+    if ($itemsArr.Count -eq 0) {
+        $json = "{`n  `"version`": 1,`n  `"items`": []`n}"
+    } elseif ($itemsArr.Count -eq 1) {
+        $one = $itemsArr[0] | ConvertTo-Json -Depth 4
+        $json = "{`n  `"version`": 1,`n  `"items`": [`n$one`n  ]`n}"
+    } else {
+        $json = $payload | ConvertTo-Json -Depth 5
+    }
+    Write-Utf8NoBom -Path $notesPath -Text $json
+
+    # Sync human-readable memo file for colleagues
+    $memoPath = Join-Path $ProjectPath "工程备忘.txt"
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.AppendLine("项目重点工程与版本备忘（由《项目规范助手》自动同步）")
+    [void]$sb.AppendLine("================================================")
+    $ordered = $itemsArr | Sort-Object @{ Expression = { if ($_.star -eq "main") { 0 } elseif ($_.star -eq "key") { 1 } else { 2 } } }, @{ Expression = { $_.updatedAt }; Descending = $true }
+    foreach ($it in $ordered) {
+        $tag = if ($it.star -eq "main") { "[★主工程]" } elseif ($it.star -eq "key") { "[☆重点]" } else { "[备注]" }
+        $fileName = Split-Path -Leaf $it.relPath
+        $noteTxt = if ($it.note) { " —— $($it.note)" } else { "" }
+        [void]$sb.AppendLine("$tag [$($it.kind)] $fileName$noteTxt")
+        [void]$sb.AppendLine("   路径: $($it.relPath)  (更新: $($it.updatedAt))")
+    }
+    if ($itemsArr.Count -eq 0) {
+        [void]$sb.AppendLine("（暂无重点工程标注或备注）")
+    }
+    Write-Utf8NoBom -Path $memoPath -Text $sb.ToString()
+}
+
+function Set-ProjectFileNote {
+    param(
+        [string]$ProjectPath,
+        [string]$RelPath,
+        [string]$Kind,
+        [string]$Star,
+        [string]$Note
+    )
+    $normRel = ($RelPath -replace '/', '\').TrimStart('\')
+    $notes = Get-ProjectNotes -ProjectPath $ProjectPath
+    $newItems = New-Object System.Collections.ArrayList
+    foreach ($it in @($notes.items)) {
+        $itRel = ($it.relPath -replace '/', '\').TrimStart('\')
+        if (-not $itRel.Equals($normRel, [System.StringComparison]::OrdinalIgnoreCase)) {
+            [void]$newItems.Add($it)
+        }
+    }
+    $cleanStar = if ($Star -in @("main", "key")) { $Star } else { "" }
+    $cleanNote = if ($Note) { $Note.Trim() } else { "" }
+    if ($cleanStar -or $cleanNote) {
+        [void]$newItems.Add([PSCustomObject]@{
+            relPath = $normRel
+            kind = $Kind
+            star = $cleanStar
+            note = $cleanNote
+            updatedAt = (Get-Date -Format "yyyy-MM-dd HH:mm")
+        })
+    }
+    $notes.items = @($newItems.ToArray())
+    Save-ProjectNotes -ProjectPath $ProjectPath -NotesObj $notes
+}
+
+function Get-ProjectEngineeringFiles {
+    param(
+        [string]$ProjectPath,
+        [string]$KindFilter = "ALL",
+        [bool]$StarredOnly = $false
+    )
+    if (-not (Test-Path -LiteralPath $ProjectPath)) { return @() }
+    $notes = Get-ProjectNotes -ProjectPath $ProjectPath
+    $noteMap = @{}
+    foreach ($it in @($notes.items)) {
+        $k = (($it.relPath -replace '/', '\').TrimStart('\')).ToLowerInvariant()
+        $noteMap[$k] = $it
+    }
+
+    $scanRoots = @(
+        @{ Dir = (Join-Path $ProjectPath "02_PRO剪辑工程"); Kind = "PR";  Ext = ".prproj" },
+        @{ Dir = (Join-Path $ProjectPath "03_AE合成工程");  Kind = "AE";  Ext = ".aep" },
+        @{ Dir = (Join-Path $ProjectPath "04_CG三维工程");  Kind = "CG";  Ext = ".c4d" }
+    )
+    $excludePattern = '\\(Adobe Premiere Pro Auto-Save|Adobe Premiere Pro Audio Previews|Adobe After Effects 自动保存|Adobe After Effects Auto-Save|02_工程缓存|03_工程备份|04_工程缓存|05_工程备份|备份|xuanyun\\备份)(\\|$)'
+
+    $rows = @()
+    foreach ($sr in $scanRoots) {
+        if ($KindFilter -ne "ALL" -and $KindFilter -ne $sr.Kind) { continue }
+        if (-not (Test-Path -LiteralPath $sr.Dir)) { continue }
+        $files = Get-ChildItem -LiteralPath $sr.Dir -Recurse -File -ErrorAction SilentlyContinue | Where-Object {
+            $_.Extension.Equals($sr.Ext, [System.StringComparison]::OrdinalIgnoreCase) -and
+            ($_.FullName -notmatch $excludePattern)
+        }
+        foreach ($f in $files) {
+            $rel = Get-RelativeProjectPath -ProjectPath $ProjectPath -FilePath $f.FullName
+            $key = $rel.ToLowerInvariant()
+            $meta = if ($noteMap.ContainsKey($key)) { $noteMap[$key] } else { $null }
+            $star = if ($meta) { [string]$meta.star } else { "" }
+            $note = if ($meta) { [string]$meta.note } else { "" }
+            if ($StarredOnly -and -not $star) { continue }
+            $starLabel = if ($star -eq "main") { "★ 主工程" } elseif ($star -eq "key") { "☆ 重点" } else { "" }
+            $sortRank = if ($star -eq "main") { 0 } elseif ($star -eq "key") { 1 } else { 2 }
+            $rows += [PSCustomObject]@{
+                Star = $star
+                StarLabel = $starLabel
+                SortRank = $sortRank
+                Kind = $sr.Kind
+                FileName = $f.Name
+                Note = $note
+                Modified = $f.LastWriteTime.ToString("yyyy-MM-dd HH:mm")
+                LastWriteTime = $f.LastWriteTime
+                RelPath = $rel
+                FullPath = $f.FullName
+            }
+        }
+    }
+    return @($rows | Sort-Object SortRank, @{ Expression = { $_.LastWriteTime }; Descending = $true })
+}
