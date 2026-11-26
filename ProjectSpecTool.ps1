@@ -1,0 +1,736 @@
+﻿# ProjectSpecTool.ps1 - Windows WPF GUI for Video Post-Production Naming & Scaffolding
+
+Add-Type -AssemblyName PresentationFramework
+Add-Type -AssemblyName PresentationCore
+Add-Type -AssemblyName WindowsBase
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName Microsoft.VisualBasic
+
+. "D:\Tools\ProjectSpecTool\core\ProjectSpecCore.ps1"
+
+$globalCfg = Get-GlobalConfig
+
+[xml]$xaml = @"
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="项目规范助手 - AE / C4D / 交付归档工具"
+        Icon="D:\Tools\ProjectSpecTool\app.ico"
+        Height="740" Width="880" MinHeight="660" MinWidth="780"
+        WindowStartupLocation="CenterScreen"
+        Background="#F4F6F9" FontFamily="Microsoft YaHei UI" FontSize="13">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="Margin" Value="4"/>
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style x:Key="SecondaryBtn" TargetType="Button">
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="Margin" Value="4"/>
+            <Setter Property="Background" Value="#E2E8F0"/>
+            <Setter Property="Foreground" Value="#1E293B"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style x:Key="GreenBtn" TargetType="Button">
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="Margin" Value="4"/>
+            <Setter Property="Background" Value="#16A34A"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Top Status Bar -->
+        <Border Grid.Row="0" Background="White" CornerRadius="6" Padding="12,8" Margin="0,0,0,10" BorderBrush="#E2E8F0" BorderThickness="1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Vertical">
+                    <TextBlock Text="当前激活项目（AE / C4D 新建未命名工程时默认使用此项目）：" FontSize="11" Foreground="#64748B"/>
+                    <TextBlock x:Name="TxtActiveProject" Text="未选择项目" FontWeight="Bold" Foreground="#0F172A" Margin="0,2,0,0"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0">
+                    <TextBlock Text="默认署名：" VerticalAlignment="Center" Foreground="#475569"/>
+                    <TextBox x:Name="TxtTopAuthor" Width="90" Margin="4,0"/>
+                    <Button x:Name="BtnSaveTopAuthor" Content="保存署名" Style="{StaticResource SecondaryBtn}"/>
+                </StackPanel>
+                <Button Grid.Column="2" x:Name="BtnOpenActiveDir" Content="打开项目文件夹" Style="{StaticResource SecondaryBtn}" VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+
+        <!-- Main Tabs -->
+        <TabControl Grid.Row="1" Background="White" BorderBrush="#E2E8F0">
+            <!-- Tab 1: New / Link Project -->
+            <TabItem Header="  1. 新建 / 关联项目  ">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14">
+                    <StackPanel>
+                        <GroupBox Header="新建标准项目（直接创建在项目根目录下）" Padding="10" Margin="0,0,0,12">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="105"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="105"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="项目编号：" VerticalAlignment="Center" Margin="0,5"/>
+                                <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Margin="0,5,12,5">
+                                    <TextBox x:Name="TxtProjId" Width="90"/>
+                                    <Button x:Name="BtnRefreshId" Content="自动检测" Style="{StaticResource SecondaryBtn}" Margin="6,0,0,0"/>
+                                </StackPanel>
+
+                                <TextBlock Grid.Row="0" Grid.Column="2" Text="启动日期：" VerticalAlignment="Center" Margin="0,5"/>
+                                <TextBox Grid.Row="0" Grid.Column="3" x:Name="TxtStartDate" Margin="0,5"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="客户名称：" VerticalAlignment="Center" Margin="0,5"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" x:Name="TxtClientName" Margin="0,5,12,5"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="2" Text="项目类型：" VerticalAlignment="Center" Margin="0,5"/>
+                                <ComboBox Grid.Row="1" Grid.Column="3" x:Name="CmbProjectType" IsEditable="True" Margin="0,5" ToolTip="可下拉选择或直接输入，如：企业宣传片、片头、片尾、三维动画">
+                                    <ComboBoxItem Content="企业宣传片"/>
+                                    <ComboBoxItem Content="产品宣传片"/>
+                                    <ComboBoxItem Content="片头"/>
+                                    <ComboBoxItem Content="片尾"/>
+                                    <ComboBoxItem Content="三维动画"/>
+                                    <ComboBoxItem Content="发布会主视觉"/>
+                                    <ComboBoxItem Content="短视频"/>
+                                </ComboBox>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="文件前缀(短名)：" VerticalAlignment="Center" Margin="0,5"/>
+                                <TextBox Grid.Row="2" Grid.Column="1" x:Name="TxtFilePrefix" Margin="0,5,12,5" ToolTip="每个工程和成片文件名最前面的短名称（自动拼接，不满意可微调）"/>
+
+                                <TextBlock Grid.Row="2" Grid.Column="2" Text="制作人署名：" VerticalAlignment="Center" Margin="0,5"/>
+                                <TextBox Grid.Row="2" Grid.Column="3" x:Name="TxtCreateAuthor" Margin="0,5"/>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="生成预览：" VerticalAlignment="Center" Foreground="#64748B" Margin="0,5"/>
+                                <TextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" x:Name="TxtPreviewProjPath" Foreground="#2563EB" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,5"/>
+
+                                <StackPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,8,0,0">
+                                    <Button x:Name="BtnCreateProject" Content="一键创建项目文件夹 + 门牌" Style="{StaticResource GreenBtn}"/>
+                                    <TextBlock Text="包含 01~08 全套目录、00_测试草稿 及 03_AE合成工程\06_AE渲染输出" VerticalAlignment="Center" Foreground="#64748B" FontSize="11" Margin="8,0,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                        </GroupBox>
+
+                        <GroupBox Header="已有项目列表（双击设为当前激活项目 — 新建未命名工程默认归入此项目）" Padding="10">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="180"/>
+                                </Grid.RowDefinitions>
+                                <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+                                    <Button x:Name="BtnLinkExisting" Content="关联老项目（只放小标签，绝不改原文件）" Style="{StaticResource SecondaryBtn}"/>
+                                    <Button x:Name="BtnSetSelectedActive" Content="设为当前激活项目" Style="{StaticResource SecondaryBtn}"/>
+                                    <Button x:Name="BtnRefreshProjects" Content="刷新列表" Style="{StaticResource SecondaryBtn}"/>
+                                </StackPanel>
+                                <ListView Grid.Row="1" x:Name="LstProjects" BorderBrush="#CBD5E1" BorderThickness="1">
+                                    <ListView.View>
+                                        <GridView>
+                                            <GridViewColumn Header="项目文件夹名称" Width="320" DisplayMemberBinding="{Binding Name}"/>
+                                            <GridViewColumn Header="文件前缀" Width="120" DisplayMemberBinding="{Binding FilePrefix}"/>
+                                            <GridViewColumn Header="门牌状态" Width="90" DisplayMemberBinding="{Binding MetaStatus}"/>
+                                            <GridViewColumn Header="完整路径" Width="260" DisplayMemberBinding="{Binding Path}"/>
+                                        </GridView>
+                                    </ListView.View>
+                                </ListView>
+                            </Grid>
+                        </GroupBox>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- Tab 2: File Rename & Archive -->
+            <TabItem Header="  2. 文件改名与归档（拖拽 / 复制）  ">
+                <Grid Margin="14">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="95"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="85"/>
+                            <ColumnDefinition Width="150"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="目标项目：" VerticalAlignment="Center"/>
+                        <ComboBox Grid.Column="1" x:Name="CmbTargetProject" Margin="0,0,10,0"/>
+                        <TextBlock Grid.Column="2" Text="文件前缀：" VerticalAlignment="Center"/>
+                        <TextBox Grid.Column="3" x:Name="TxtRenamePrefix"/>
+                    </Grid>
+
+                    <Grid Grid.Row="1" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="95"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="85"/>
+                            <ColumnDefinition Width="150"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="文件用途：" VerticalAlignment="Center"/>
+                        <ComboBox Grid.Column="1" x:Name="CmbRuleType" Margin="0,0,10,0"/>
+                        <TextBlock Grid.Column="2" Text="分辨率：" VerticalAlignment="Center"/>
+                        <ComboBox Grid.Column="3" x:Name="CmbRes" IsEditable="True">
+                            <ComboBoxItem Content="1080p"/>
+                            <ComboBoxItem Content="4K"/>
+                            <ComboBoxItem Content="1080x1920"/>
+                            <ComboBoxItem Content="2K"/>
+                        </ComboBox>
+                    </Grid>
+
+                    <Grid Grid.Row="2" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="95"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="85"/>
+                            <ColumnDefinition Width="180"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="内容/场景名：" VerticalAlignment="Center"/>
+                        <TextBox Grid.Column="1" x:Name="TxtContentName" Margin="0,0,10,0" Text="主合成"/>
+                        <TextBlock Grid.Column="2" Text="版本号：" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Column="3" Orientation="Horizontal">
+                            <TextBox x:Name="TxtVersion" Width="75" Text="V01"/>
+                            <Button x:Name="BtnVerV01" Content="V01" Style="{StaticResource SecondaryBtn}" Padding="6,4" Margin="4,0,0,0"/>
+                            <Button x:Name="BtnVerV02" Content="V02" Style="{StaticResource SecondaryBtn}" Padding="6,4" Margin="2,0,0,0"/>
+                            <Button x:Name="BtnVerVF" Content="VF" Style="{StaticResource SecondaryBtn}" Padding="6,4" Margin="2,0,0,0"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Drag & Drop Zone -->
+                    <Border Grid.Row="3" x:Name="DropZone" AllowDrop="True" Background="#F8FAFC" BorderBrush="#94A3B8" BorderThickness="2" CornerRadius="8" Padding="12">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <Border Grid.Row="0" Background="#FEF3C7" CornerRadius="4" Padding="8,6" Margin="0,0,0,8">
+                                <TextBlock Text="用途：把 AI 图片/视频、Word 文档、或 PR 导出的成品视频按规范改名归位。&#x0a;⚠️ 注意：已被 AE / PR 工程链接引用的素材或贴图，请勿直接移动改名，以免工程丢链接！" Foreground="#92400E" FontSize="12" TextWrapping="Wrap"/>
+                            </Border>
+                            <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,6">
+                                <CheckBox x:Name="ChkKeepOriginal" Content="保留原文件（仅复制改名过去，不删源文件，更安全）" IsChecked="True" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#0F172A"/>
+                            </StackPanel>
+                            <ListBox Grid.Row="2" x:Name="LstDroppedFiles" BorderBrush="#CBD5E1" BorderThickness="1" AllowDrop="True"/>
+                            <StackPanel Grid.Row="3" Orientation="Vertical" Margin="0,8,0,0">
+                                <TextBlock Text="生成路径与文件名预览：" FontSize="11" Foreground="#64748B"/>
+                                <TextBox x:Name="TxtRenamePreview" IsReadOnly="True" Background="#EEF2FF" Foreground="#1E3A8A" FontWeight="Bold" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button x:Name="BtnExecMove" Content="执行规范改名并归档" Style="{StaticResource GreenBtn}"/>
+                        <Button x:Name="BtnCopyFileName" Content="仅复制规范文件名（给 PR 导出粘贴）"/>
+                        <Button x:Name="BtnCopyDirPath" Content="复制目标文件夹路径" Style="{StaticResource SecondaryBtn}"/>
+                        <Button x:Name="BtnOpenRuleDir" Content="打开目标文件夹" Style="{StaticResource SecondaryBtn}"/>
+                        <Button x:Name="BtnClearDrop" Content="清空列表" Style="{StaticResource SecondaryBtn}"/>
+                    </StackPanel>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 3: Settings & Plugins -->
+            <TabItem Header="  3. 软件插件状态 &amp; 全局设置  ">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14">
+                    <StackPanel>
+                        <GroupBox Header="全局路径与默认参数" Padding="10" Margin="0,0,0,12">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="120"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="项目总根目录：" VerticalAlignment="Center" Margin="0,5"/>
+                                <TextBox Grid.Row="0" Grid.Column="1" x:Name="TxtCfgRoot" Margin="0,5"/>
+                                <Button Grid.Row="0" Grid.Column="2" x:Name="BtnBrowseRoot" Content="浏览..." Style="{StaticResource SecondaryBtn}"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="默认制作人署名：" VerticalAlignment="Center" Margin="0,5"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" x:Name="TxtCfgAuthor" Margin="0,5"/>
+
+                                <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,8,0,0">
+                                    <Button x:Name="BtnSaveSettings" Content="保存全局设置" Style="{StaticResource GreenBtn}"/>
+                                    <Button x:Name="BtnCreateShortcut" Content="在桌面创建快捷方式" Style="{StaticResource SecondaryBtn}"/>
+                                </StackPanel>
+                            </Grid>
+                        </GroupBox>
+
+                        <GroupBox Header="AE &amp; C4D 已安装的自动化脚本状态" Padding="10">
+                            <StackPanel>
+                                <TextBlock x:Name="TxtPluginStatus" TextWrapping="Wrap" FontFamily="Consolas" Background="#F8FAFC" Padding="10"/>
+                                <TextBlock Text="使用提示：&#x0a;• AE 2025 / 2026：在顶部菜单【窗口(Window)】最下方打开【项目规范助手.jsx】，停靠在工作区即可。&#x0a;• C4D 2023 ~ 2026：在顶部菜单【扩展(Extensions)】里打开【项目规范助手】插件面板，可直接停靠到工作区布局中。" Foreground="#475569" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                            </StackPanel>
+                        </GroupBox>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+
+        <!-- Bottom Status Message -->
+        <TextBlock Grid.Row="2" x:Name="TxtStatus" Text="就绪。" Foreground="#475569" Margin="2,8,2,0"/>
+    </Grid>
+</Window>
+"@
+
+$reader = New-Object System.Xml.XmlNodeReader $xaml
+$window = [Windows.Markup.XamlReader]::Load($reader)
+
+# Bind controls
+$ctrl = @{}
+$xaml.SelectNodes("//*[@*[local-name()='Name']]") | ForEach-Object {
+    $name = $_.GetAttribute("Name", "http://schemas.microsoft.com/winfx/2006/xaml")
+    if ($name) { $ctrl[$name] = $window.FindName($name) }
+}
+
+$ruleItems = @(
+    @{ Key = "AE_DRAFT";      Label = "AE 过程小样 → 03_AE合成工程\06_AE渲染输出\01_测试小样" },
+    @{ Key = "AE_HANDOFF";    Label = "AE 交付同事/剪辑 → 03_AE合成工程\06_AE渲染输出\02_交付合成与剪辑" },
+    @{ Key = "EXPORT_DRAFT";  Label = "整片 · 草稿版 → 06_EXPORT输出成片\01_DRAFT草稿版" },
+    @{ Key = "EXPORT_REVIEW"; Label = "整片 · 审片版 → 06_EXPORT输出成片\02_REVIEW审片版" },
+    @{ Key = "EXPORT_FINAL";  Label = "整片 · 最终交付 → 06_EXPORT输出成片\03_FINAL最终交付版" },
+    @{ Key = "PR_PROJ";       Label = "PR 剪辑工程 → 02_PRO剪辑工程\01_主工程文件" },
+    @{ Key = "AE_PROJ";       Label = "AE 合成工程 → 03_AE合成工程\01_主工程文件" },
+    @{ Key = "CG_PROJ";       Label = "C4D 三维工程 → 04_CG三维工程\01_三维源工程" },
+    @{ Key = "AI_IMG";        Label = "AI 图片 → 05_AI生成内容\01_AI图片_IMG" },
+    @{ Key = "AI_CLIP";       Label = "AI 视频 → 05_AI生成内容\02_AI视频_CLIP" },
+    @{ Key = "AI_PROMPT";     Label = "AI 提示词 → 05_AI生成内容\03_AI提示词文档_PROMPT" },
+    @{ Key = "DOC_GENERAL";   Label = "文档（修改记录等） → 08_DOC资料文档\02_客户修改记录" }
+)
+foreach ($r in $ruleItems) {
+    $item = New-Object System.Windows.Controls.ComboBoxItem
+    $item.Content = $r.Label
+    $item.Tag = $r.Key
+    $ctrl["CmbRuleType"].Items.Add($item) | Out-Null
+}
+$ctrl["CmbRuleType"].SelectedIndex = 0
+$ctrl["CmbRes"].Text = if ($globalCfg.defaultResolution) { $globalCfg.defaultResolution } else { "1080p" }
+
+$Script:PrefixEditedManually = $false
+$Script:IsRefreshing = $false
+
+function Refresh-AllUI {
+    $Script:IsRefreshing = $true
+    try {
+    $cfg = Get-GlobalConfig
+    $ctrl["TxtTopAuthor"].Text = $cfg.defaultAuthor
+    $ctrl["TxtCreateAuthor"].Text = $cfg.defaultAuthor
+    $ctrl["TxtCfgRoot"].Text = $cfg.projectsRoot
+    $ctrl["TxtCfgAuthor"].Text = $cfg.defaultAuthor
+    $ctrl["TxtProjId"].Text = Get-NextProjectNumber -ProjectsRoot $cfg.projectsRoot
+    $ctrl["TxtStartDate"].Text = Get-Date -Format "yyyyMMdd"
+
+    if ($cfg.lastProjectPath -and (Test-Path -LiteralPath $cfg.lastProjectPath)) {
+        $ctrl["TxtActiveProject"].Text = $cfg.lastProjectPath
+    } else {
+        $ctrl["TxtActiveProject"].Text = "尚未选择项目"
+    }
+
+    # Refresh project lists
+    $projects = Get-ManagedProjects -ProjectsRoot $cfg.projectsRoot
+    # Include lastProjectPath if outside root or nested
+    if ($cfg.lastProjectPath -and (Test-Path -LiteralPath $cfg.lastProjectPath)) {
+        $exists = $projects | Where-Object { $_.Path -eq $cfg.lastProjectPath }
+        if (-not $exists) {
+            $meta = Read-Utf8Json -Path (Join-Path $cfg.lastProjectPath ".project_spec.json")
+            $leaf = Split-Path -Leaf $cfg.lastProjectPath
+            $pObj = [PSCustomObject]@{
+                Name = $leaf
+                Path = $cfg.lastProjectPath
+                FilePrefix = if ($meta -and $meta.filePrefix) { $meta.filePrefix } else { $leaf }
+                HasMeta = [bool]$meta
+                Meta = $meta
+            }
+            $projects = @($pObj) + @($projects)
+        }
+    }
+
+    $ctrl["LstProjects"].Items.Clear()
+    $ctrl["CmbTargetProject"].Items.Clear()
+    $selectedIdx = 0
+    $idx = 0
+    foreach ($p in $projects) {
+        $row = [PSCustomObject]@{
+            Name = $p.Name
+            FilePrefix = $p.FilePrefix
+            MetaStatus = if ($p.HasMeta) { "已贴门牌" } else { "未贴门牌" }
+            Path = $p.Path
+        }
+        $ctrl["LstProjects"].Items.Add($row) | Out-Null
+
+        $cb = New-Object System.Windows.Controls.ComboBoxItem
+        $cb.Content = "$($p.Name)  [$($p.FilePrefix)]"
+        $cb.Tag = $p
+        $ctrl["CmbTargetProject"].Items.Add($cb) | Out-Null
+        if ($p.Path -eq $cfg.lastProjectPath) { $selectedIdx = $idx }
+        $idx++
+    }
+    if ($ctrl["CmbTargetProject"].Items.Count -gt 0) {
+        $ctrl["CmbTargetProject"].SelectedIndex = $selectedIdx
+    }
+
+    Update-CreatePreview
+    Update-RenamePreview
+    Update-PluginStatus
+    } finally {
+        $Script:IsRefreshing = $false
+    }
+}
+
+function Update-CreatePreview {
+    $cfg = Get-GlobalConfig
+    $id = $ctrl["TxtProjId"].Text.Trim()
+    $dt = $ctrl["TxtStartDate"].Text.Trim()
+    $cl = $ctrl["TxtClientName"].Text.Trim()
+    $pn = $ctrl["CmbProjectType"].Text.Trim()
+    if (-not $Script:PrefixEditedManually) {
+        $ctrl["TxtFilePrefix"].Text = Get-DefaultFilePrefix -ClientName $cl -ProjectName $pn
+    }
+    $pre = $ctrl["TxtFilePrefix"].Text.Trim()
+    if ($cl -or $pn) {
+        $ctrl["TxtPreviewProjPath"].Text = (Join-Path $cfg.projectsRoot "${id}_${dt}_${cl}_${pn}") + "  （文件将如：${pre}_AE_片头_V01_署名.aep）"
+    } else {
+        $ctrl["TxtPreviewProjPath"].Text = Join-Path $cfg.projectsRoot "${id}_${dt}_客户名称_项目类型"
+    }
+}
+
+function Get-SelectedRenameTarget {
+    $selProj = $ctrl["CmbTargetProject"].SelectedItem
+    if (-not $selProj) { return $null }
+    $proj = $selProj.Tag
+    $selRule = $ctrl["CmbRuleType"].SelectedItem
+    if (-not $selRule) { return $null }
+    $ruleKey = $selRule.Tag
+    $prefix = $ctrl["TxtRenamePrefix"].Text.Trim()
+    $content = $ctrl["TxtContentName"].Text.Trim()
+    $ver = $ctrl["TxtVersion"].Text.Trim()
+    $res = $ctrl["CmbRes"].Text.Trim()
+    $author = $ctrl["TxtTopAuthor"].Text.Trim()
+    $ext = ""
+    if ($ctrl["LstDroppedFiles"].Items.Count -gt 0) {
+        $firstFile = $ctrl["LstDroppedFiles"].Items[0].ToString()
+        $ext = [System.IO.Path]::GetExtension($firstFile)
+    }
+    return (Build-StandardTarget -ProjectPath $proj.Path -RuleKey $ruleKey -FilePrefix $prefix -ContentName $content -VersionTag $ver -Author $author -Resolution $res -OrigExt $ext)
+}
+
+function Update-RenamePreview {
+    $t = Get-SelectedRenameTarget
+    if ($t) {
+        $ctrl["TxtRenamePreview"].Text = $t.FullPath
+    } else {
+        $ctrl["TxtRenamePreview"].Text = "请先在【1. 新建 / 关联项目】里创建或关联至少一个项目"
+    }
+}
+
+function Update-PluginStatus {
+    $sb = New-Object System.Text.StringBuilder
+    $aePaths = Get-ChildItem "C:\Program Files\Adobe\Adobe After Effects*\Support Files\Scripts\ScriptUI Panels" -Directory -ErrorAction SilentlyContinue
+    foreach ($p in $aePaths) {
+        $jsx = Join-Path $p.FullName "项目规范助手.jsx"
+        $state = if (Test-Path -LiteralPath $jsx) { "[已安装]" } else { "[未安装]" }
+        [void]$sb.AppendLine("$state AE 面板: $jsx")
+    }
+    $c4dPaths = Get-ChildItem "$env:APPDATA\Maxon\Maxon Cinema 4D*" -Directory -ErrorAction SilentlyContinue
+    foreach ($p in $c4dPaths) {
+        $pDir = Join-Path $p.FullName "plugins\ProjectSpecHelper"
+        $pyp = Join-Path $pDir "ProjectSpecHelper.pyp"
+        $state = if (Test-Path -LiteralPath $pyp) { "[已安装]" } else { "[未安装]" }
+        [void]$sb.AppendLine("$state C4D 插件: $($p.Name)\plugins\ProjectSpecHelper\ProjectSpecHelper.pyp")
+    }
+    $ctrl["TxtPluginStatus"].Text = $sb.ToString().TrimEnd()
+}
+
+# Events
+$ctrl["BtnSaveTopAuthor"].Add_Click({
+    $cfg = Get-GlobalConfig
+    $cfg.defaultAuthor = $ctrl["TxtTopAuthor"].Text.Trim()
+    Save-GlobalConfig -Config $cfg
+    $ctrl["TxtCreateAuthor"].Text = $cfg.defaultAuthor
+    $ctrl["TxtCfgAuthor"].Text = $cfg.defaultAuthor
+    $ctrl["TxtStatus"].Text = "已更新默认制作人署名为：$($cfg.defaultAuthor)"
+    Update-RenamePreview
+})
+
+$ctrl["BtnOpenActiveDir"].Add_Click({
+    $cfg = Get-GlobalConfig
+    if ($cfg.lastProjectPath -and (Test-Path -LiteralPath $cfg.lastProjectPath)) {
+        Start-Process explorer.exe $cfg.lastProjectPath
+    } else {
+        [System.Windows.MessageBox]::Show("当前尚未选定有效项目目录。", "提示")
+    }
+})
+
+$ctrl["TxtClientName"].Add_TextChanged({ Update-CreatePreview })
+$ctrl["CmbProjectType"].Add_KeyUp({ Update-CreatePreview })
+$ctrl["CmbProjectType"].Add_SelectionChanged({ $window.Dispatcher.BeginInvoke([action]{ Update-CreatePreview }) | Out-Null })
+$ctrl["TxtProjId"].Add_TextChanged({ Update-CreatePreview })
+$ctrl["TxtStartDate"].Add_TextChanged({ Update-CreatePreview })
+$ctrl["TxtFilePrefix"].Add_KeyUp({ $Script:PrefixEditedManually = $true })
+
+$ctrl["BtnRefreshId"].Add_Click({
+    $cfg = Get-GlobalConfig
+    $ctrl["TxtProjId"].Text = Get-NextProjectNumber -ProjectsRoot $cfg.projectsRoot
+    Update-CreatePreview
+})
+
+$ctrl["BtnCreateProject"].Add_Click({
+    try {
+        $cfg = Get-GlobalConfig
+        $Script:PrefixEditedManually = $false
+        $newPath = New-StandardProject `
+            -ProjectsRoot $cfg.projectsRoot `
+            -ProjectId $ctrl["TxtProjId"].Text.Trim() `
+            -StartDate $ctrl["TxtStartDate"].Text.Trim() `
+            -ClientName $ctrl["TxtClientName"].Text.Trim() `
+            -ProjectName $ctrl["CmbProjectType"].Text.Trim() `
+            -FilePrefix $ctrl["TxtFilePrefix"].Text.Trim() `
+            -Author $ctrl["TxtCreateAuthor"].Text.Trim()
+        $ctrl["TxtClientName"].Text = ""
+        $ctrl["CmbProjectType"].Text = ""
+        Refresh-AllUI
+        $ctrl["TxtStatus"].Text = "成功创建项目：$newPath"
+        $ans = [System.Windows.MessageBox]::Show("项目创建成功！`n$newPath`n`n是否立即打开该项目文件夹？", "创建成功", "YesNo", "Information")
+        if ($ans -eq "Yes") { Start-Process explorer.exe $newPath }
+    } catch {
+        [System.Windows.MessageBox]::Show($_.Exception.Message, "创建失败", "OK", "Warning")
+    }
+})
+
+$ctrl["BtnLinkExisting"].Add_Click({
+    $fbd = New-Object System.Windows.Forms.FolderBrowserDialog
+    $fbd.Description = "请选择要关联的已有项目根文件夹（绝不修改原文件，只放置门牌配置）"
+    $cfg = Get-GlobalConfig
+    if (Test-Path -LiteralPath $cfg.projectsRoot) { $fbd.SelectedPath = $cfg.projectsRoot }
+    if ($fbd.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+        $selPath = $fbd.SelectedPath
+        $leaf = Split-Path -Leaf $selPath
+        $suggested = $leaf
+        if ($leaf -match '^P\d+_\d+_([^_]+)_(.+)$') {
+            $suggested = Get-DefaultFilePrefix -ClientName $Matches[1] -ProjectName $Matches[2]
+        }
+        $inputPrefix = [Microsoft.VisualBasic.Interaction]::InputBox("请确认该项目用于文件命名的简称前缀（可随时修改）：", "设置文件名前缀", $suggested)
+        if ($inputPrefix) {
+            Link-ExistingProject -ProjectPath $selPath -FilePrefix $inputPrefix -Author $ctrl["TxtTopAuthor"].Text.Trim() | Out-Null
+            Refresh-AllUI
+            $ctrl["TxtStatus"].Text = "已关联项目并设为当前激活项目：$selPath"
+        }
+    }
+})
+
+$ctrl["BtnSetSelectedActive"].Add_Click({
+    $item = $ctrl["LstProjects"].SelectedItem
+    if (-not $item) { return }
+    $cfg = Get-GlobalConfig
+    $cfg.lastProjectPath = $item.Path
+    Save-GlobalConfig -Config $cfg
+    Refresh-AllUI
+    $ctrl["TxtStatus"].Text = "当前激活项目已切换为：$($item.Path)"
+})
+
+$ctrl["LstProjects"].Add_MouseDoubleClick({
+    $item = $ctrl["LstProjects"].SelectedItem
+    if (-not $item) { return }
+    $cfg = Get-GlobalConfig
+    $cfg.lastProjectPath = $item.Path
+    Save-GlobalConfig -Config $cfg
+    Refresh-AllUI
+    $ctrl["TxtStatus"].Text = "已激活项目：$($item.Name)"
+})
+
+$ctrl["BtnRefreshProjects"].Add_Click({ Refresh-AllUI })
+
+# Tab 2 events
+$ctrl["CmbTargetProject"].Add_SelectionChanged({
+    $sel = $ctrl["CmbTargetProject"].SelectedItem
+    if ($sel -and $sel.Tag) {
+        $ctrl["TxtRenamePrefix"].Text = $sel.Tag.FilePrefix
+        if (-not $Script:IsRefreshing) {
+            $cfg = Get-GlobalConfig
+            $cfg.lastProjectPath = $sel.Tag.Path
+            Save-GlobalConfig -Config $cfg
+            $ctrl["TxtActiveProject"].Text = $sel.Tag.Path
+        }
+    }
+    Update-RenamePreview
+})
+$ctrl["CmbRuleType"].Add_SelectionChanged({ Update-RenamePreview })
+$ctrl["TxtRenamePrefix"].Add_TextChanged({ Update-RenamePreview })
+$ctrl["TxtContentName"].Add_TextChanged({ Update-RenamePreview })
+$ctrl["TxtVersion"].Add_TextChanged({ Update-RenamePreview })
+$ctrl["CmbRes"].Add_KeyUp({ Update-RenamePreview })
+$ctrl["CmbRes"].Add_SelectionChanged({ $window.Dispatcher.BeginInvoke([action]{ Update-RenamePreview }) | Out-Null })
+
+$ctrl["BtnVerV01"].Add_Click({ $ctrl["TxtVersion"].Text = "V01" })
+$ctrl["BtnVerV02"].Add_Click({ $ctrl["TxtVersion"].Text = "V02" })
+$ctrl["BtnVerVF"].Add_Click({ $ctrl["TxtVersion"].Text = "VF" })
+
+$dropHandler = {
+    param($sender, $e)
+    if ($e.Data.GetDataPresent([Windows.DataFormats]::FileDrop)) {
+        $files = $e.Data.GetData([Windows.DataFormats]::FileDrop)
+        foreach ($f in $files) {
+            if (Test-Path -LiteralPath $f -PathType Leaf) {
+                if (-not $ctrl["LstDroppedFiles"].Items.Contains($f)) {
+                    $ctrl["LstDroppedFiles"].Items.Add($f) | Out-Null
+                }
+            }
+        }
+        Update-RenamePreview
+    }
+}
+$ctrl["DropZone"].Add_Drop($dropHandler)
+$ctrl["LstDroppedFiles"].Add_Drop($dropHandler)
+
+$ctrl["BtnClearDrop"].Add_Click({
+    $ctrl["LstDroppedFiles"].Items.Clear()
+    Update-RenamePreview
+})
+
+$ctrl["BtnCopyFileName"].Add_Click({
+    $t = Get-SelectedRenameTarget
+    if (-not $t) { return }
+    [System.Windows.Clipboard]::SetText($t.FileName)
+    $ctrl["TxtStatus"].Text = "已复制规范文件名：$($t.FileName)"
+})
+
+$ctrl["BtnCopyDirPath"].Add_Click({
+    $t = Get-SelectedRenameTarget
+    if (-not $t) { return }
+    if (-not (Test-Path -LiteralPath $t.TargetDir)) {
+        New-Item -ItemType Directory -Path $t.TargetDir -Force | Out-Null
+    }
+    [System.Windows.Clipboard]::SetText($t.TargetDir)
+    $ctrl["TxtStatus"].Text = "已复制目标文件夹路径：$($t.TargetDir)"
+})
+
+$ctrl["BtnOpenRuleDir"].Add_Click({
+    $t = Get-SelectedRenameTarget
+    if (-not $t) { return }
+    if (-not (Test-Path -LiteralPath $t.TargetDir)) {
+        New-Item -ItemType Directory -Path $t.TargetDir -Force | Out-Null
+    }
+    Start-Process explorer.exe $t.TargetDir
+})
+
+$ctrl["BtnExecMove"].Add_Click({
+    if ($ctrl["LstDroppedFiles"].Items.Count -eq 0) {
+        [System.Windows.MessageBox]::Show("请先将需要改名归档的文件拖入列表框中。", "提示")
+        return
+    }
+    $selProj = $ctrl["CmbTargetProject"].SelectedItem
+    $selRule = $ctrl["CmbRuleType"].SelectedItem
+    if (-not $selProj -or -not $selRule) { return }
+
+    $proj = $selProj.Tag
+    $ruleKey = $selRule.Tag
+    $prefix = $ctrl["TxtRenamePrefix"].Text.Trim()
+    $content = $ctrl["TxtContentName"].Text.Trim()
+    $ver = $ctrl["TxtVersion"].Text.Trim()
+    $res = $ctrl["CmbRes"].Text.Trim()
+    $author = $ctrl["TxtTopAuthor"].Text.Trim()
+
+    $movedCount = 0
+    $items = @($ctrl["LstDroppedFiles"].Items)
+    foreach ($src in $items) {
+        if (-not (Test-Path -LiteralPath $src)) { continue }
+        $ext = [System.IO.Path]::GetExtension($src)
+        $t = Build-StandardTarget -ProjectPath $proj.Path -RuleKey $ruleKey -FilePrefix $prefix -ContentName $content -VersionTag $ver -Author $author -Resolution $res -OrigExt $ext
+        if (-not (Test-Path -LiteralPath $t.TargetDir)) {
+            New-Item -ItemType Directory -Path $t.TargetDir -Force | Out-Null
+        }
+        $dest = $t.FullPath
+        $n = 1
+        while (Test-Path -LiteralPath $dest) {
+            $base = [System.IO.Path]::GetFileNameWithoutExtension($t.FileName)
+            $dest = Join-Path $t.TargetDir ("{0}_{1:D2}{2}" -f $base, $n, $ext)
+            $n++
+        }
+        if ($ctrl["ChkKeepOriginal"].IsChecked) {
+            Copy-Item -LiteralPath $src -Destination $dest
+        } else {
+            Move-Item -LiteralPath $src -Destination $dest
+        }
+        $movedCount++
+    }
+    $ctrl["LstDroppedFiles"].Items.Clear()
+    Update-RenamePreview
+    $ctrl["TxtStatus"].Text = "已完成 $movedCount 个文件的规范改名与归档。"
+    [System.Windows.MessageBox]::Show("已成功处理 $movedCount 个文件！", "完成", "OK", "Information")
+})
+
+# Tab 3 events
+$ctrl["BtnBrowseRoot"].Add_Click({
+    $fbd = New-Object System.Windows.Forms.FolderBrowserDialog
+    $fbd.SelectedPath = $ctrl["TxtCfgRoot"].Text
+    if ($fbd.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+        $ctrl["TxtCfgRoot"].Text = $fbd.SelectedPath
+    }
+})
+
+$ctrl["BtnSaveSettings"].Add_Click({
+    $cfg = Get-GlobalConfig
+    $cfg.projectsRoot = $ctrl["TxtCfgRoot"].Text.Trim()
+    $cfg.defaultAuthor = $ctrl["TxtCfgAuthor"].Text.Trim()
+    Save-GlobalConfig -Config $cfg
+    Refresh-AllUI
+    $ctrl["TxtStatus"].Text = "全局设置已保存。"
+})
+
+$ctrl["BtnCreateShortcut"].Add_Click({
+    $desktop = [Environment]::GetFolderPath("Desktop")
+    $lnkPath = Join-Path $desktop "项目规范助手.lnk"
+    $wsh = New-Object -ComObject WScript.Shell
+    $sc = $wsh.CreateShortcut($lnkPath)
+    $sc.TargetPath = "D:\Tools\ProjectSpecTool\启动项目规范助手.bat"
+    $sc.WorkingDirectory = "D:\Tools\ProjectSpecTool"
+    if (Test-Path -LiteralPath "D:\Tools\ProjectSpecTool\app.ico") {
+        $sc.IconLocation = "D:\Tools\ProjectSpecTool\app.ico,0"
+    }
+    $sc.Description = "视频后期项目规范助手"
+    $sc.Save()
+    $ctrl["TxtStatus"].Text = "桌面快捷方式已创建：$lnkPath"
+    [System.Windows.MessageBox]::Show("已在桌面创建快捷方式：项目规范助手", "完成")
+})
+
+Refresh-AllUI
+$window.ShowDialog() | Out-Null

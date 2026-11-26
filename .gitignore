@@ -1,0 +1,10 @@
+# Local personal settings & runtime caches
+config.json
+__pycache__/
+*.pyc
+*.pyo
+_test_sandbox/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
