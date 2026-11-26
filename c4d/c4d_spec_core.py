@@ -532,18 +532,55 @@ def upsert_project_note(proj_path, rel_path, kind, star, note):
     save_project_notes(proj_path, data)
 
 
+def scan_cg_files(proj_path):
+    cg_root = os.path.join(proj_path, "04_CG三维工程")
+    if not os.path.isdir(cg_root):
+        return []
+    notes = load_project_notes(proj_path)
+    note_map = {
+        it.get("relPath", "").replace("/", "\\").lstrip("\\").lower(): it
+        for it in notes.get("items", [])
+    }
+    excluded_dirs = {"备份", "02_模型资产_MODEL", "03_材质贴图_TEXTURE", "04_渲染序列_RENDER", "05_三维参考图_REF"}
+    rows = []
+    for root, dirs, files in os.walk(cg_root):
+        dirs[:] = [d for d in dirs if d not in excluded_dirs]
+        for fn in files:
+            if not fn.lower().endswith(".c4d"):
+                continue
+            full = os.path.join(root, fn)
+            rel = _get_rel_path_in_project(proj_path, full)
+            meta = note_map.get(rel.lower())
+            star = meta.get("star", "") if meta else ""
+            note = meta.get("note", "") if meta else ""
+            is_draft = ("00_测试草稿" in rel)
+            rank = 0 if star == "main" else (1 if star == "key" else (3 if is_draft else 2))
+            try:
+                mtime = os.path.getmtime(full)
+            except Exception:
+                mtime = 0
+            rows.append({
+                "relPath": rel,
+                "fullPath": full,
+                "fileName": fn,
+                "star": star,
+                "note": note,
+                "isDraft": is_draft,
+                "rank": rank,
+                "mtime": mtime,
+            })
+    rows.sort(key=lambda x: x["mtime"], reverse=True)
+    rows.sort(key=lambda x: x["rank"])
+    return rows
+
+
 class DockableCgSpecDialog(c4d.gui.GeDialog):
+    ID_SCROLL = 3999
     ID_PROJ = 3001
     ID_BTN_REFRESH = 3002
     ID_PREFIX = 3003
     ID_AUTHOR = 3004
     ID_BTN_SAVE_AUTHOR = 3005
-    ID_CUR_STAR_STATUS = 3008
-    ID_BOOKMARKS = 3009
-    ID_BTN_OPEN_BM = 3014
-    ID_BM_NOTE = 3015
-    ID_BTN_STAR_MAIN = 3016
-    ID_BTN_STAR_KEY = 3017
     ID_SCENE = 3006
     ID_BTN_DETECT_SCENE = 3007
     ID_SAVE_NOTE = 3018
@@ -558,104 +595,130 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
     ID_REN_PREVIEW = 3023
     ID_BTN_APPLY_RENDER = 3024
     ID_STATUS = 3030
+    ID_BTN_TOGGLE_INSPECT = 3031
+    ID_GRP_INSPECT = 3032
+    ID_ALL_FILES = 3033
+    ID_INSPECT_STAR = 3034
+    ID_INSPECT_NOTE = 3035
+    ID_BTN_SAVE_INSPECT = 3036
+    ID_BTN_OPEN_INSPECT = 3037
 
     def __init__(self):
         super().__init__()
         self.cfg = load_global_config()
         self.projects = []
-        self.cg_bookmarks = []
+        self.cg_files = []
         self._last_doc_fullpath = None
+        self._inspect_expanded = False
 
     def CreateLayout(self):
         self.SetTitle("项目规范助手")
 
+        # ScrollGroup allows docking in narrow sidebars without crushing panels below
+        self.ScrollGroupBegin(
+            self.ID_SCROLL,
+            c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT,
+            c4d.SCROLLGROUP_VERT | c4d.SCROLLGROUP_AUTOVERT,
+            0,
+            0,
+        )
+        self.GroupBegin(0, c4d.BFH_SCALEFIT | c4d.BFV_TOP, 1, 0, "")
+        self.GroupBorderSpace(6, 6, 6, 6)
+
         # 1. Project & Author
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 1, 0, "项目与署名")
         self.GroupBorder(c4d.BORDER_GROUP_IN)
-        self.GroupBorderSpace(8, 6, 8, 8)
+        self.GroupBorderSpace(6, 5, 6, 6)
 
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 3, 0, "")
-        self.AddStaticText(0, c4d.BFH_LEFT, 55, 0, "项目：")
-        self.AddComboBox(self.ID_PROJ, c4d.BFH_SCALEFIT, 180, 0)
-        self.AddButton(self.ID_BTN_REFRESH, c4d.BFH_RIGHT, 48, 18, "刷新")
+        self.AddStaticText(0, c4d.BFH_LEFT, 40, 0, "项目:")
+        self.AddComboBox(self.ID_PROJ, c4d.BFH_SCALEFIT, 80, 0)
+        self.AddButton(self.ID_BTN_REFRESH, c4d.BFH_RIGHT, 42, 18, "刷新")
         self.GroupEnd()
 
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 5, 0, "")
-        self.AddStaticText(0, c4d.BFH_LEFT, 45, 0, "前缀：")
-        self.AddEditText(self.ID_PREFIX, c4d.BFH_SCALEFIT, 80, 0)
-        self.AddStaticText(0, c4d.BFH_LEFT, 45, 0, "署名：")
-        self.AddEditText(self.ID_AUTHOR, c4d.BFH_SCALEFIT, 70, 0)
-        self.AddButton(self.ID_BTN_SAVE_AUTHOR, c4d.BFH_RIGHT, 34, 18, "记")
+        self.AddStaticText(0, c4d.BFH_LEFT, 36, 0, "前缀:")
+        self.AddEditText(self.ID_PREFIX, c4d.BFH_SCALEFIT, 50, 0)
+        self.AddStaticText(0, c4d.BFH_LEFT, 36, 0, "署名:")
+        self.AddEditText(self.ID_AUTHOR, c4d.BFH_SCALEFIT, 45, 0)
+        self.AddButton(self.ID_BTN_SAVE_AUTHOR, c4d.BFH_RIGHT, 28, 18, "记")
+        self.GroupEnd()
         self.GroupEnd()
 
-        self.GroupEnd()
-
-        # 1.5 Starred CG Projects & Notes
-        self.GroupBegin(0, c4d.BFH_SCALEFIT, 1, 0, "重点 CG 工程 & 备忘")
+        # 2. Save CG Project (Primary)
+        self.GroupBegin(0, c4d.BFH_SCALEFIT, 1, 0, "CG 工程规范保存（平时仍可 Ctrl+S）")
         self.GroupBorder(c4d.BORDER_GROUP_IN)
-        self.GroupBorderSpace(8, 6, 8, 8)
-
-        self.AddStaticText(self.ID_CUR_STAR_STATUS, c4d.BFH_SCALEFIT, 280, 16, "当前状态：检测中...")
-        self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
-        self.AddComboBox(self.ID_BOOKMARKS, c4d.BFH_SCALEFIT, 210, 0)
-        self.AddButton(self.ID_BTN_OPEN_BM, c4d.BFH_RIGHT, 58, 18, "打开")
-        self.GroupEnd()
-
-        self.AddMultiLineEditText(self.ID_BM_NOTE, c4d.BFH_SCALEFIT, 280, 34, c4d.DR_MULTILINE_READONLY)
-        self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
-        self.AddButton(self.ID_BTN_STAR_MAIN, c4d.BFH_SCALEFIT, 130, 20, "标当前为 ★主工程")
-        self.AddButton(self.ID_BTN_STAR_KEY, c4d.BFH_SCALEFIT, 130, 20, "标当前为 ☆重点")
-        self.GroupEnd()
-        self.GroupEnd()
-
-        # 2. Save CG Project
-        self.GroupBegin(0, c4d.BFH_SCALEFIT, 1, 0, "CG 工程规范保存（平时仍可正常 Ctrl+S）")
-        self.GroupBorder(c4d.BORDER_GROUP_IN)
-        self.GroupBorderSpace(8, 6, 8, 8)
+        self.GroupBorderSpace(6, 5, 6, 6)
 
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 3, 0, "")
-        self.AddStaticText(0, c4d.BFH_LEFT, 68, 0, "场景名：")
-        self.AddEditText(self.ID_SCENE, c4d.BFH_SCALEFIT, 150, 0)
-        self.AddButton(self.ID_BTN_DETECT_SCENE, c4d.BFH_RIGHT, 74, 18, "从文件名读")
+        self.AddStaticText(0, c4d.BFH_LEFT, 48, 0, "场景名:")
+        self.AddEditText(self.ID_SCENE, c4d.BFH_SCALEFIT, 70, 0)
+        self.AddButton(self.ID_BTN_DETECT_SCENE, c4d.BFH_RIGHT, 58, 18, "读文件名")
         self.GroupEnd()
 
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 3, 0, "")
-        self.AddStaticText(0, c4d.BFH_LEFT, 48, 0, "备注：")
-        self.AddEditText(self.ID_SAVE_NOTE, c4d.BFH_SCALEFIT, 130, 0)
-        self.AddCheckbox(self.ID_CHK_MARK_STAR, c4d.BFH_RIGHT, 0, 0, "存后标☆重点")
+        self.AddStaticText(0, c4d.BFH_LEFT, 38, 0, "备注:")
+        self.AddEditText(self.ID_SAVE_NOTE, c4d.BFH_SCALEFIT, 70, 0)
+        self.AddCheckbox(self.ID_CHK_MARK_STAR, c4d.BFH_RIGHT, 0, 0, "标☆重点")
         self.GroupEnd()
 
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
-        self.AddButton(self.ID_BTN_SAVE_MINOR, c4d.BFH_SCALEFIT, 130, 22, "存小版本 (+0.1)")
-        self.AddButton(self.ID_BTN_SAVE_MAJOR, c4d.BFH_SCALEFIT, 130, 22, "存正式版 (V+1)")
-        self.AddButton(self.ID_BTN_SAVE_VF, c4d.BFH_SCALEFIT, 130, 22, "存最终版 (VF)")
-        self.AddButton(self.ID_BTN_SAVE_DRAFT, c4d.BFH_SCALEFIT, 130, 22, "存测试草稿")
+        self.AddButton(self.ID_BTN_SAVE_MINOR, c4d.BFH_SCALEFIT, 80, 20, "存小版本(+0.1)")
+        self.AddButton(self.ID_BTN_SAVE_MAJOR, c4d.BFH_SCALEFIT, 80, 20, "存正式版(V+1)")
+        self.AddButton(self.ID_BTN_SAVE_VF, c4d.BFH_SCALEFIT, 80, 20, "存最终版(VF)")
+        self.AddButton(self.ID_BTN_SAVE_DRAFT, c4d.BFH_SCALEFIT, 80, 20, "存测试草稿")
+        self.GroupEnd()
         self.GroupEnd()
 
-        self.GroupEnd()
-
-        # 3. Render Output
-        self.GroupBegin(0, c4d.BFH_SCALEFIT, 1, 0, "渲染输出路径（自动防重名并打开渲染设置）")
+        # 3. Render Output (Primary)
+        self.GroupBegin(0, c4d.BFH_SCALEFIT, 1, 0, "渲染输出（自动防重名并打开渲染设置）")
         self.GroupBorder(c4d.BORDER_GROUP_IN)
-        self.GroupBorderSpace(8, 6, 8, 8)
+        self.GroupBorderSpace(6, 5, 6, 6)
 
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 3, 0, "")
-        self.AddStaticText(0, c4d.BFH_LEFT, 68, 0, "渲染名：")
-        self.AddEditText(self.ID_REN_CONTENT, c4d.BFH_SCALEFIT, 150, 0)
-        self.AddButton(self.ID_BTN_SYNC_SCENE, c4d.BFH_RIGHT, 74, 18, "同场景名")
+        self.AddStaticText(0, c4d.BFH_LEFT, 48, 0, "渲染名:")
+        self.AddEditText(self.ID_REN_CONTENT, c4d.BFH_SCALEFIT, 70, 0)
+        self.AddButton(self.ID_BTN_SYNC_SCENE, c4d.BFH_RIGHT, 58, 18, "同场景名")
         self.GroupEnd()
 
-        self.AddCheckbox(self.ID_SYNC_MP, c4d.BFH_LEFT, 0, 0, "同步 Multi-Pass / Octane 通道路径")
-        self.AddMultiLineEditText(self.ID_REN_PREVIEW, c4d.BFH_SCALEFIT, 280, 44, c4d.DR_MULTILINE_READONLY)
-        self.AddButton(self.ID_BTN_APPLY_RENDER, c4d.BFH_SCALEFIT, 260, 24, "写入渲染路径并打开渲染设置")
+        self.AddCheckbox(self.ID_SYNC_MP, c4d.BFH_LEFT, 0, 0, "同步 Multi-Pass / Octane 路径")
+        self.AddMultiLineEditText(self.ID_REN_PREVIEW, c4d.BFH_SCALEFIT, 100, 36, c4d.DR_MULTILINE_READONLY)
+        self.AddButton(self.ID_BTN_APPLY_RENDER, c4d.BFH_SCALEFIT, 100, 22, "写入渲染路径并打开渲染设置")
         self.GroupEnd()
 
-        self.AddMultiLineEditText(self.ID_STATUS, c4d.BFH_SCALEFIT, 280, 38, c4d.DR_MULTILINE_READONLY)
+        # Status bar
+        self.AddMultiLineEditText(self.ID_STATUS, c4d.BFH_SCALEFIT, 100, 30, c4d.DR_MULTILINE_READONLY)
+
+        # 4. Auxiliary collapsible section at BOTTOM: View & Edit All CG Files + Notes
+        self.AddButton(self.ID_BTN_TOGGLE_INSPECT, c4d.BFH_SCALEFIT, 100, 20, "▸ 查看本项目全部 CG 工程与备忘（辅助）")
+        self.GroupBegin(self.ID_GRP_INSPECT, c4d.BFH_SCALEFIT, 1, 0, "工程清单与备忘")
+        self.GroupBorder(c4d.BORDER_GROUP_IN)
+        self.GroupBorderSpace(6, 5, 6, 6)
+
+        self.AddComboBox(self.ID_ALL_FILES, c4d.BFH_SCALEFIT, 100, 0)
+        self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
+        self.AddStaticText(0, c4d.BFH_LEFT, 42, 0, "标记:")
+        self.AddComboBox(self.ID_INSPECT_STAR, c4d.BFH_SCALEFIT, 80, 0)
+        self.GroupEnd()
+        self.AddMultiLineEditText(self.ID_INSPECT_NOTE, c4d.BFH_SCALEFIT, 100, 44, 0)
+        self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
+        self.AddButton(self.ID_BTN_SAVE_INSPECT, c4d.BFH_SCALEFIT, 90, 20, "保存标记与备注")
+        self.AddButton(self.ID_BTN_OPEN_INSPECT, c4d.BFH_SCALEFIT, 60, 20, "打开")
+        self.GroupEnd()
+        self.GroupEnd()
+
+        self.GroupEnd()
+        self.GroupEnd()
         return True
 
     def InitValues(self):
         self.SetBool(self.ID_SYNC_MP, True)
         self.SetBool(self.ID_CHK_MARK_STAR, False)
+        self.AddChild(self.ID_INSPECT_STAR, 0, "普通")
+        self.AddChild(self.ID_INSPECT_STAR, 1, "★ 主工程")
+        self.AddChild(self.ID_INSPECT_STAR, 2, "☆ 重点工程")
+        self._inspect_expanded = False
+        self.HideElement(self.ID_GRP_INSPECT, True)
         self.refresh_state()
         return True
 
@@ -668,60 +731,54 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             return os.path.join(dp, dn)
         return ""
 
-    def refresh_bookmarks_ui(self):
-        self.FreeChildren(self.ID_BOOKMARKS)
-        self.cg_bookmarks = []
+    def _load_selected_inspect_details(self):
+        if not self.cg_files:
+            self.SetInt32(self.ID_INSPECT_STAR, 0)
+            self.SetString(self.ID_INSPECT_NOTE, "")
+            return
+        idx = self.GetInt32(self.ID_ALL_FILES)
+        if idx < 0 or idx >= len(self.cg_files):
+            return
+        item = self.cg_files[idx]
+        star_idx = 1 if item["star"] == "main" else (2 if item["star"] == "key" else 0)
+        self.SetInt32(self.ID_INSPECT_STAR, star_idx)
+        self.SetString(self.ID_INSPECT_NOTE, item.get("note", ""))
+
+    def refresh_all_files_ui(self, keep_rel=""):
+        self.FreeChildren(self.ID_ALL_FILES)
+        self.cg_files = []
         proj = self._get_selected_project()
         if not proj:
-            self.SetString(self.ID_CUR_STAR_STATUS, "当前状态：请先选择项目")
-            self.SetString(self.ID_BM_NOTE, "备注：无")
+            self.SetString(self.ID_INSPECT_NOTE, "")
             return
 
-        notes = load_project_notes(proj["path"])
-        bms = [
-            it for it in notes.get("items", [])
-            if it.get("kind") == "CG" and it.get("star") in ("main", "key")
-        ]
-        bms.sort(key=lambda x: x.get("updatedAt", ""), reverse=True)
-        bms.sort(key=lambda x: 0 if x.get("star") == "main" else 1)
-        self.cg_bookmarks = bms
-
+        rows = scan_cg_files(proj["path"])
+        self.cg_files = rows
         doc = c4d.documents.GetActiveDocument()
         cur_full = self._get_doc_fullpath(doc)
         cur_rel = _get_rel_path_in_project(proj["path"], cur_full) if cur_full else ""
+        target_rel = (keep_rel or cur_rel).lower()
+        sel_idx = 0
         cur_match = None
-        sel_bm = 0
 
-        for idx, bm in enumerate(bms):
-            fn = os.path.basename(bm.get("relPath", "").replace("/", "\\"))
-            icon = "★ " if bm.get("star") == "main" else "☆ "
-            self.AddChild(self.ID_BOOKMARKS, idx, icon + fn)
-            if cur_rel and bm.get("relPath", "").replace("/", "\\").lower() == cur_rel.lower():
-                cur_match = bm
-                sel_bm = idx
+        for idx, row in enumerate(rows):
+            prefix_tag = "★ " if row["star"] == "main" else ("☆ " if row["star"] == "key" else ("[草稿] " if row["isDraft"] else ""))
+            self.AddChild(self.ID_ALL_FILES, idx, prefix_tag + row["fileName"])
+            if target_rel and row["relPath"].lower() == target_rel:
+                sel_idx = idx
+            if cur_rel and row["relPath"].lower() == cur_rel.lower():
+                cur_match = row
 
-        if bms:
-            self.SetInt32(self.ID_BOOKMARKS, sel_bm)
-            self.SetString(self.ID_BM_NOTE, f"备注：{bms[sel_bm].get('note') or '（无）'}")
+        if rows:
+            self.SetInt32(self.ID_ALL_FILES, sel_idx)
+        self._load_selected_inspect_details()
+
+        if cur_match and (cur_match["star"] or cur_match["note"]):
+            lbl = "★主工程" if cur_match["star"] == "main" else ("☆重点" if cur_match["star"] == "key" else "已备注")
+            note_txt = f" | {cur_match['note']}" if cur_match["note"] else ""
+            self.SetString(self.ID_STATUS, f"当前[{lbl}]{note_txt}")
         else:
-            self.SetString(self.ID_BM_NOTE, "备注：暂无重点 CG 工程")
-
-        if not cur_full:
-            self.SetString(
-                self.ID_CUR_STAR_STATUS,
-                f"当前未保存（本项目有 {len(bms)} 个重点 CG）" if bms else "当前工程未保存",
-            )
-        elif cur_match:
-            lbl = "★ 主工程" if cur_match.get("star") == "main" else "☆ 重点工程"
-            note_part = f" | {cur_match['note']}" if cur_match.get("note") else ""
-            self.SetString(self.ID_CUR_STAR_STATUS, f"当前：{lbl}{note_part}")
-            if cur_match.get("note") and not self.GetString(self.ID_SAVE_NOTE).strip():
-                self.SetString(self.ID_SAVE_NOTE, cur_match["note"])
-        else:
-            self.SetString(
-                self.ID_CUR_STAR_STATUS,
-                f"⚠ 当前非重点（共有 {len(bms)} 个重点 CG）" if bms else "当前工程未标重点",
-            )
+            self.SetString(self.ID_STATUS, f"项目共 {len(rows)} 个 CG 工程（点下方可查全部与写备注）")
 
     def refresh_state(self):
         doc = c4d.documents.GetActiveDocument()
@@ -740,7 +797,6 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         if self.projects:
             self.SetInt32(self.ID_PROJ, sel_idx)
             self.SetString(self.ID_PREFIX, self.projects[sel_idx]["prefix"])
-            self.SetString(self.ID_STATUS, f"就绪：{self.projects[sel_idx]['name']}")
         else:
             self.SetString(self.ID_STATUS, "未检测到项目，请先用桌面【项目规范助手】创建或关联项目。")
 
@@ -748,7 +804,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         scene = parse_scene_from_doc(doc)
         self.SetString(self.ID_SCENE, scene)
         self.SetString(self.ID_REN_CONTENT, scene)
-        self.refresh_bookmarks_ui()
+        self.refresh_all_files_ui()
         self._update_render_preview()
 
     def _get_selected_project(self):
@@ -818,43 +874,38 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                 rel = _get_rel_path_in_project(proj["path"], target)
                 upsert_project_note(proj["path"], rel, "CG", "key" if mark_star else "", note_str)
 
-            self.refresh_bookmarks_ui()
+            self.refresh_all_files_ui()
             c4d.EventAdd()
             self.SetString(self.ID_STATUS, f"已保存：{os.path.basename(target)}")
         else:
             c4d.gui.MessageDialog("保存失败，请检查权限或路径。")
 
-    def _star_current_doc(self, star_type):
+    def _save_inspect_note(self):
         proj = self._get_selected_project()
-        if not proj:
-            c4d.gui.MessageDialog("请先选择项目。")
+        if not proj or not self.cg_files:
+            c4d.gui.MessageDialog("当前没有可编辑的工程文件。")
             return
-        doc = c4d.documents.GetActiveDocument()
-        cur_full = self._get_doc_fullpath(doc)
-        if not cur_full:
-            c4d.gui.MessageDialog("请先保存当前 C4D 工程，再标记为重点。")
+        idx = self.GetInt32(self.ID_ALL_FILES)
+        if idx < 0 or idx >= len(self.cg_files):
             return
-        rel = _get_rel_path_in_project(proj["path"], cur_full)
-        note_str = self.GetString(self.ID_SAVE_NOTE).strip()
-        upsert_project_note(proj["path"], rel, "CG", star_type, note_str)
-        self.refresh_bookmarks_ui()
-        lbl = "★主工程" if star_type == "main" else "☆重点"
-        self.SetString(self.ID_STATUS, f"已标为{lbl}：{os.path.basename(cur_full)}")
+        item = self.cg_files[idx]
+        star_idx = self.GetInt32(self.ID_INSPECT_STAR)
+        star_val = "main" if star_idx == 1 else ("key" if star_idx == 2 else "")
+        note_val = self.GetString(self.ID_INSPECT_NOTE).strip()
+        upsert_project_note(proj["path"], item["relPath"], "CG", star_val, note_val)
+        self.refresh_all_files_ui(keep_rel=item["relPath"])
+        self.SetString(self.ID_STATUS, f"已保存备注：{item['fileName']}")
 
-    def _open_selected_bookmark(self):
-        proj = self._get_selected_project()
-        if not proj or not self.cg_bookmarks:
-            c4d.gui.MessageDialog("当前没有可打开的重点工程。")
+    def _open_selected_inspect(self):
+        if not self.cg_files:
             return
-        idx = self.GetInt32(self.ID_BOOKMARKS)
-        if idx < 0 or idx >= len(self.cg_bookmarks):
-            return
-        bm = self.cg_bookmarks[idx]
-        full_path = os.path.join(proj["path"], bm["relPath"].replace("/", "\\"))
-        if not os.path.exists(full_path):
-            c4d.gui.MessageDialog(f"找不到文件：\n{full_path}")
-            return
-        c4d.documents.LoadFile(full_path)
+        idx = self.GetInt32(self.ID_ALL_FILES)
+        if 0 <= idx < len(self.cg_files):
+            fp = self.cg_files[idx]["fullPath"]
+            if os.path.exists(fp):
+                c4d.documents.LoadFile(fp)
+            else:
+                c4d.gui.MessageDialog(f"找不到文件：\n{fp}")
 
     def _apply_render(self):
         target_dir, prefix = self._compute_render_target()
@@ -894,7 +945,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                 self.SetString(self.ID_SCENE, scene)
                 self.SetString(self.ID_REN_CONTENT, scene)
                 self.SetString(self.ID_SAVE_NOTE, "")
-                self.refresh_bookmarks_ui()
+                self.refresh_all_files_ui()
                 self._update_render_preview()
         return super().CoreMessage(id, msg)
 
@@ -905,19 +956,22 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                 self.SetString(self.ID_PREFIX, p["prefix"])
                 self.cfg["lastProjectPath"] = p["path"]
                 save_global_config(self.cfg)
-                self.SetString(self.ID_STATUS, f"当前项目：{p['name']}")
-            self.refresh_bookmarks_ui()
+            self.refresh_all_files_ui()
             self._update_render_preview()
-        elif id == self.ID_BOOKMARKS:
-            idx = self.GetInt32(self.ID_BOOKMARKS)
-            if 0 <= idx < len(self.cg_bookmarks):
-                self.SetString(self.ID_BM_NOTE, f"备注：{self.cg_bookmarks[idx].get('note') or '（无）'}")
-        elif id == self.ID_BTN_OPEN_BM:
-            self._open_selected_bookmark()
-        elif id == self.ID_BTN_STAR_MAIN:
-            self._star_current_doc("main")
-        elif id == self.ID_BTN_STAR_KEY:
-            self._star_current_doc("key")
+        elif id == self.ID_BTN_TOGGLE_INSPECT:
+            self._inspect_expanded = not self._inspect_expanded
+            self.HideElement(self.ID_GRP_INSPECT, not self._inspect_expanded)
+            self.SetString(
+                self.ID_BTN_TOGGLE_INSPECT,
+                "▾ 收起工程清单与备忘" if self._inspect_expanded else "▸ 查看本项目全部 CG 工程与备忘（辅助）",
+            )
+            self.LayoutChanged(self.ID_SCROLL)
+        elif id == self.ID_ALL_FILES:
+            self._load_selected_inspect_details()
+        elif id == self.ID_BTN_SAVE_INSPECT:
+            self._save_inspect_note()
+        elif id == self.ID_BTN_OPEN_INSPECT:
+            self._open_selected_inspect()
         elif id == self.ID_BTN_REFRESH:
             self.refresh_state()
         elif id == self.ID_BTN_SAVE_AUTHOR:

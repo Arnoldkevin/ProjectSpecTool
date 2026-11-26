@@ -173,6 +173,60 @@
         saveProjectNotes(projPath, data);
     }
 
+    function scanAeFiles(projPath) {
+        var aeRoot = new Folder(normalizePath(projPath) + "/03_AE合成工程");
+        if (!aeRoot.exists) return [];
+        var notes = loadProjectNotes(projPath);
+        var noteMap = {};
+        for (var i = 0; i < notes.items.length; i++) {
+            var it = notes.items[i];
+            var k = toWinSlash(it.relPath).replace(/^\\+/, "").toLowerCase();
+            noteMap[k] = it;
+        }
+        var results = [];
+        var skipRe = /(Adobe After Effects 自动保存|Adobe After Effects Auto-Save|02_工程素材|03_AE模版|04_工程缓存|05_工程备份|06_AE渲染输出)/i;
+
+        function walk(folder) {
+            var children = folder.getFiles();
+            for (var c = 0; c < children.length; c++) {
+                var item = children[c];
+                if (item instanceof Folder) {
+                    var dn = decodeURI(item.name);
+                    if (!skipRe.test(dn)) {
+                        walk(item);
+                    }
+                } else if (item instanceof File) {
+                    var fn = decodeURI(item.name);
+                    if (/\.aep$/i.test(fn)) {
+                        var rel = getRelPathInProject(projPath, item.fsName);
+                        var meta = noteMap[rel.toLowerCase()];
+                        var star = meta ? (meta.star || "") : "";
+                        var note = meta ? (meta.note || "") : "";
+                        var isDraft = rel.indexOf("00_测试草稿") !== -1;
+                        var rank = star === "main" ? 0 : (star === "key" ? 1 : (isDraft ? 3 : 2));
+                        var modTime = item.modified ? item.modified.getTime() : 0;
+                        results.push({
+                            relPath: rel,
+                            fsName: item.fsName,
+                            fileName: fn,
+                            star: star,
+                            note: note,
+                            isDraft: isDraft,
+                            rank: rank,
+                            mtime: modTime
+                        });
+                    }
+                }
+            }
+        }
+        walk(aeRoot);
+        results.sort(function (a, b) {
+            if (a.rank !== b.rank) return a.rank - b.rank;
+            return b.mtime - a.mtime;
+        });
+        return results;
+    }
+
     function pad2(n) {
         return (n < 10 ? "0" : "") + n;
     }
@@ -401,32 +455,6 @@
         btnSaveAuthor.preferredSize = [28, 22];
         btnSaveAuthor.helpTip = "保存默认署名到全局配置";
 
-        // 1.5 Starred AE Projects & Notes section
-        var grpStar = win.add("panel", undefined, "重点 AE 工程 & 备忘");
-        grpStar.orientation = "column";
-        grpStar.alignChildren = ["fill", "top"];
-        grpStar.spacing = 4;
-        grpStar.margins = 8;
-
-        var txtCurStar = grpStar.add("statictext", undefined, "当前状态：未打开或未标记");
-        var rowStarPick = grpStar.add("group");
-        rowStarPick.orientation = "row";
-        rowStarPick.alignChildren = ["fill", "center"];
-        var ddBookmarks = rowStarPick.add("dropdownlist", undefined, []);
-        ddBookmarks.preferredSize.width = 165;
-        ddBookmarks.alignment = ["fill", "center"];
-        var btnOpenBookmark = rowStarPick.add("button", undefined, "打开");
-        btnOpenBookmark.preferredSize = [46, 22];
-
-        var txtBookmarkNote = grpStar.add("statictext", undefined, "备注：无", { multiline: true });
-        txtBookmarkNote.preferredSize.height = 28;
-
-        var rowStarBtns = grpStar.add("group");
-        rowStarBtns.orientation = "row";
-        rowStarBtns.alignChildren = ["fill", "center"];
-        var btnStarCurMain = rowStarBtns.add("button", undefined, "标当前为 ★主工程");
-        var btnStarCurKey = rowStarBtns.add("button", undefined, "标当前为 ☆重点");
-
         // 2. Save Project section (locked module name)
         var grpSave = win.add("panel", undefined, "工程保存（模块名锁定，切合成不改名）");
         grpSave.orientation = "column";
@@ -518,78 +546,95 @@
         btnRenFinal.helpTip = "输出到：06_EXPORT输出成片\\03_FINAL最终交付版";
 
         var txtStatus = win.add("statictext", undefined, "就绪", { multiline: true });
-        txtStatus.preferredSize.height = 40;
+        txtStatus.preferredSize.height = 36;
+
+        // 4. Auxiliary collapsible section at BOTTOM: View & Edit All AE Files + Notes
+        var btnToggleInspect = win.add("button", undefined, "▸ 查看本项目全部 AE 工程与备忘（辅助）");
+        var grpInspect = win.add("panel", undefined, "工程清单与备忘");
+        grpInspect.orientation = "column";
+        grpInspect.alignChildren = ["fill", "top"];
+        grpInspect.spacing = 4;
+        grpInspect.margins = 8;
+
+        var ddAllAe = grpInspect.add("dropdownlist", undefined, []);
+        ddAllAe.preferredSize.width = 180;
+
+        var rowInspStar = grpInspect.add("group");
+        rowInspStar.orientation = "row";
+        rowInspStar.alignChildren = ["fill", "center"];
+        rowInspStar.add("statictext", undefined, "标记:").preferredSize.width = 34;
+        var ddInspectStar = rowInspStar.add("dropdownlist", undefined, ["普通", "★ 主工程", "☆ 重点工程"]);
+        ddInspectStar.selection = 0;
+        ddInspectStar.alignment = ["fill", "center"];
+
+        var etInspectNote = grpInspect.add("edittext", undefined, "", { multiline: true });
+        etInspectNote.preferredSize.height = 44;
+
+        var rowInspBtns = grpInspect.add("group");
+        rowInspBtns.orientation = "row";
+        rowInspBtns.alignChildren = ["fill", "center"];
+        var btnSaveInspect = rowInspBtns.add("button", undefined, "保存标记与备注");
+        var btnOpenInspect = rowInspBtns.add("button", undefined, "打开");
+        btnOpenInspect.preferredSize.width = 50;
+
+        var inspectExpanded = false;
+        grpInspect.visible = false;
+        grpInspect.maximumSize.height = 0;
 
         // State
         var projects = [];
-        var aeBookmarks = [];
+        var aeFiles = [];
 
         function getSelectedProject() {
             if (!ddProj.selection) return null;
             return projects[ddProj.selection.index];
         }
 
-        function refreshBookmarksUI() {
-            ddBookmarks.removeAll();
-            aeBookmarks = [];
-            var p = getSelectedProject();
-            if (!p) {
-                txtCurStar.text = "当前状态：请先选择项目";
-                txtBookmarkNote.text = "备注：无";
+        function loadSelectedInspectDetails() {
+            if (!ddAllAe.selection || aeFiles.length === 0) {
+                ddInspectStar.selection = 0;
+                etInspectNote.text = "";
                 return;
             }
-            var notes = loadProjectNotes(p.path);
-            var list = [];
-            for (var i = 0; i < notes.items.length; i++) {
-                var it = notes.items[i];
-                if (it.kind === "AE" && (it.star === "main" || it.star === "key")) {
-                    list.push(it);
-                }
-            }
-            list.sort(function (a, b) {
-                var ra = a.star === "main" ? 0 : 1;
-                var rb = b.star === "main" ? 0 : 1;
-                if (ra !== rb) return ra - rb;
-                return String(b.updatedAt || "") > String(a.updatedAt || "") ? 1 : -1;
-            });
-            aeBookmarks = list;
+            var item = aeFiles[ddAllAe.selection.index];
+            if (!item) return;
+            ddInspectStar.selection = item.star === "main" ? 1 : (item.star === "key" ? 2 : 0);
+            etInspectNote.text = item.note || "";
+        }
 
+        function refreshBookmarksUI(keepRel) {
+            ddAllAe.removeAll();
+            aeFiles = [];
+            var p = getSelectedProject();
+            if (!p) {
+                ddInspectStar.selection = 0;
+                etInspectNote.text = "";
+                return;
+            }
+            aeFiles = scanAeFiles(p.path);
             var curRel = (app.project && app.project.file) ? getRelPathInProject(p.path, app.project.file.fsName) : "";
+            var targetRel = (keepRel || curRel).toLowerCase();
+            var selIdx = 0;
             var curMatch = null;
-            var selBmIdx = 0;
 
-            for (var j = 0; j < list.length; j++) {
-                var bm = list[j];
-                var parts = toWinSlash(bm.relPath).split("\\");
-                var fn = parts[parts.length - 1];
-                var icon = bm.star === "main" ? "★ " : "☆ ";
-                ddBookmarks.add("item", icon + fn);
-                if (curRel && toWinSlash(bm.relPath).toLowerCase() === curRel.toLowerCase()) {
-                    curMatch = bm;
-                    selBmIdx = j;
-                }
+            for (var i = 0; i < aeFiles.length; i++) {
+                var row = aeFiles[i];
+                var tag = row.star === "main" ? "★ " : (row.star === "key" ? "☆ " : (row.isDraft ? "[草稿] " : ""));
+                ddAllAe.add("item", tag + row.fileName);
+                if (targetRel && row.relPath.toLowerCase() === targetRel) selIdx = i;
+                if (curRel && row.relPath.toLowerCase() === curRel.toLowerCase()) curMatch = row;
             }
-            if (list.length > 0) {
-                ddBookmarks.selection = selBmIdx;
-                txtBookmarkNote.text = "备注：" + (list[selBmIdx].note || "（无）");
-            } else {
-                txtBookmarkNote.text = "备注：暂无重点 AE 工程";
+            if (aeFiles.length > 0) {
+                ddAllAe.selection = selIdx;
             }
+            loadSelectedInspectDetails();
 
-            if (!app.project || !app.project.file) {
-                txtCurStar.text = list.length > 0
-                    ? ("未打开工程（本项目有 " + list.length + " 个重点 AE）")
-                    : "当前工程未保存";
-            } else if (curMatch) {
-                var lbl = curMatch.star === "main" ? "★ 主工程" : "☆ 重点工程";
-                txtCurStar.text = "当前：" + lbl + (curMatch.note ? (" | " + curMatch.note) : "");
+            if (curMatch && (curMatch.star || curMatch.note)) {
+                var lbl = curMatch.star === "main" ? "★主工程" : (curMatch.star === "key" ? "☆重点" : "已备注");
+                txtStatus.text = "当前[" + lbl + "]" + (curMatch.note ? (" | " + curMatch.note) : "");
                 if (curMatch.note && !trimStr(etSaveNote.text)) {
                     etSaveNote.text = curMatch.note;
                 }
-            } else {
-                txtCurStar.text = list.length > 0
-                    ? ("⚠ 当前非重点（共有 " + list.length + " 个重点 AE）")
-                    : "当前工程未标重点";
             }
         }
 
@@ -620,29 +665,47 @@
             if (chkAutoGrab.value && app.project && app.project.activeItem instanceof CompItem) {
                 etRenderName.text = app.project.activeItem.name;
             }
-            refreshBookmarksUI();
             txtStatus.text = projects.length > 0
-                ? ("已加载项目：" + projects[selIdx].name)
+                ? ("已加载：" + projects[selIdx].name)
                 : "未找到项目，请先用桌面【项目规范助手】创建或关联项目。";
+            refreshBookmarksUI("");
         }
 
-        ddBookmarks.onChange = function () {
-            if (!ddBookmarks.selection) return;
-            var bm = aeBookmarks[ddBookmarks.selection.index];
-            if (bm) {
-                txtBookmarkNote.text = "备注：" + (bm.note || "（无）");
+        btnToggleInspect.onClick = function () {
+            inspectExpanded = !inspectExpanded;
+            grpInspect.visible = inspectExpanded;
+            grpInspect.maximumSize.height = inspectExpanded ? 1000 : 0;
+            btnToggleInspect.text = inspectExpanded
+                ? "▾ 收起工程清单与备忘"
+                : "▸ 查看本项目全部 AE 工程与备忘（辅助）";
+            win.layout.layout(true);
+        };
+
+        ddAllAe.onChange = loadSelectedInspectDetails;
+
+        btnSaveInspect.onClick = function () {
+            var p = getSelectedProject();
+            if (!p || !ddAllAe.selection || aeFiles.length === 0) {
+                alert("当前没有可编辑的 AE 工程。");
+                return;
+            }
+            var item = aeFiles[ddAllAe.selection.index];
+            var starIdx = ddInspectStar.selection ? ddInspectStar.selection.index : 0;
+            var starVal = starIdx === 1 ? "main" : (starIdx === 2 ? "key" : "");
+            var noteVal = trimStr(etInspectNote.text);
+            try {
+                upsertProjectNote(p.path, item.relPath, "AE", starVal, noteVal);
+                refreshBookmarksUI(item.relPath);
+                txtStatus.text = "已保存备忘：" + item.fileName;
+            } catch (e) {
+                alert(e.message);
             }
         };
 
-        btnOpenBookmark.onClick = function () {
-            var p = getSelectedProject();
-            if (!p || !ddBookmarks.selection) {
-                alert("当前没有可打开的重点工程。");
-                return;
-            }
-            var bm = aeBookmarks[ddBookmarks.selection.index];
-            var fullPath = normalizePath(p.path) + "/" + normalizePath(bm.relPath);
-            var targetFile = new File(fullPath);
+        btnOpenInspect.onClick = function () {
+            if (!ddAllAe.selection || aeFiles.length === 0) return;
+            var item = aeFiles[ddAllAe.selection.index];
+            var targetFile = new File(item.fsName);
             if (!targetFile.exists) {
                 alert("找不到文件：\n" + targetFile.fsName);
                 return;
@@ -651,26 +714,6 @@
             etSaveNote.text = "";
             refreshState();
         };
-
-        function starCurrentOpenAep(starType) {
-            var p = getSelectedProject();
-            if (!p) { alert("请先选择项目。"); return; }
-            if (!app.project || !app.project.file) {
-                alert("请先保存当前 AE 工程，再标记为重点。");
-                return;
-            }
-            try {
-                var rel = getRelPathInProject(p.path, app.project.file.fsName);
-                upsertProjectNote(p.path, rel, "AE", starType, trimStr(etSaveNote.text));
-                refreshBookmarksUI();
-                txtStatus.text = "已标为" + (starType === "main" ? "★主工程" : "☆重点") + "：" + decodeURI(app.project.file.name);
-            } catch (e) {
-                alert(e.message);
-            }
-        }
-
-        btnStarCurMain.onClick = function () { starCurrentOpenAep("main"); };
-        btnStarCurKey.onClick = function () { starCurrentOpenAep("key"); };
 
         ddProj.onChange = function () {
             var p = getSelectedProject();
