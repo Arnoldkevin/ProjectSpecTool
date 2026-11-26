@@ -1,4 +1,5 @@
 ﻿# ProjectSpecTool.ps1 - Windows WPF GUI for Video Post-Production Naming & Scaffolding
+param([int]$StartTab = 0)
 
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore
@@ -84,7 +85,7 @@ $globalCfg = Get-GlobalConfig
         </Border>
 
         <!-- Main Tabs -->
-        <TabControl Grid.Row="1" Background="White" BorderBrush="#E2E8F0">
+        <TabControl x:Name="MainTabs" Grid.Row="1" Background="White" BorderBrush="#E2E8F0">
             <!-- Tab 1: New / Link Project -->
             <TabItem Header="  1. 新建 / 关联项目  ">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14">
@@ -190,19 +191,23 @@ $globalCfg = Get-GlobalConfig
                             <ColumnDefinition Width="75"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="130"/>
+                            <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="查看项目：" VerticalAlignment="Center"/>
                         <ComboBox Grid.Column="1" x:Name="CmbOverviewProject" Margin="0,0,8,0"/>
-                        <ComboBox Grid.Column="2" x:Name="CmbKindFilter" Width="90" Margin="0,0,8,0">
+                        <TextBlock Grid.Column="2" Text="搜索：" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                        <TextBox Grid.Column="3" x:Name="TxtSearchOverview" Margin="0,0,8,0" ToolTip="按文件名或备注关键词实时筛选"/>
+                        <ComboBox Grid.Column="4" x:Name="CmbKindFilter" Width="88" Margin="0,0,8,0">
                             <ComboBoxItem Content="全部软件" Tag="ALL" IsSelected="True"/>
                             <ComboBoxItem Content="AE 工程" Tag="AE"/>
                             <ComboBoxItem Content="C4D 工程" Tag="CG"/>
                             <ComboBoxItem Content="PR 工程" Tag="PR"/>
                         </ComboBox>
-                        <CheckBox Grid.Column="3" x:Name="ChkStarredOnly" Content="只看 ★/☆ 重点" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <Button Grid.Column="4" x:Name="BtnScanOverview" Content="刷新扫描" Style="{StaticResource SecondaryBtn}"/>
+                        <CheckBox Grid.Column="5" x:Name="ChkStarredOnly" Content="只看 ★/☆" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <Button Grid.Column="6" x:Name="BtnScanOverview" Content="刷新" Style="{StaticResource SecondaryBtn}"/>
                     </Grid>
 
                     <ListView Grid.Row="2" x:Name="LstEngFiles" BorderBrush="#CBD5E1" BorderThickness="1">
@@ -509,9 +514,14 @@ function Refresh-OverviewList {
     $kindItem = $ctrl["CmbKindFilter"].SelectedItem
     $kind = if ($kindItem -and $kindItem.Tag) { [string]$kindItem.Tag } else { "ALL" }
     $starredOnly = [bool]$ctrl["ChkStarredOnly"].IsChecked
+    $kw = if ($ctrl["TxtSearchOverview"]) { $ctrl["TxtSearchOverview"].Text.Trim().ToLowerInvariant() } else { "" }
     $files = Get-ProjectEngineeringFiles -ProjectPath $proj.Path -KindFilter $kind -StarredOnly $starredOnly
     $reselect = $null
     foreach ($f in $files) {
+        if ($kw) {
+            $hay = ($f.FileName + " " + $f.Note + " " + $f.RelPath).ToLowerInvariant()
+            if (-not $hay.Contains($kw)) { continue }
+        }
         $ctrl["LstEngFiles"].Items.Add($f) | Out-Null
         if ($KeepRelPath -and $f.RelPath -eq $KeepRelPath) { $reselect = $f }
     }
@@ -695,6 +705,7 @@ $ctrl["CmbOverviewProject"].Add_SelectionChanged({
     Refresh-OverviewList
 })
 $ctrl["CmbKindFilter"].Add_SelectionChanged({ $window.Dispatcher.BeginInvoke([action]{ Refresh-OverviewList }) | Out-Null })
+$ctrl["TxtSearchOverview"].Add_TextChanged({ Refresh-OverviewList })
 $ctrl["ChkStarredOnly"].Add_Click({ Refresh-OverviewList })
 $ctrl["BtnScanOverview"].Add_Click({ Refresh-OverviewList })
 
@@ -904,4 +915,7 @@ $ctrl["BtnCreateShortcut"].Add_Click({
 })
 
 Refresh-AllUI
+if ($StartTab -ge 0 -and $StartTab -lt $ctrl["MainTabs"].Items.Count) {
+    $ctrl["MainTabs"].SelectedIndex = $StartTab
+}
 $window.ShowDialog() | Out-Null
