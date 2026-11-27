@@ -902,16 +902,35 @@
             }
         };
 
-        btnOpenListFile.onClick = function () {
-            if (!lstFiles.selection || aeListRows.length === 0) return;
-            var item = aeListRows[lstFiles.selection.index];
+        function confirmAndOpenListItem(item) {
+            if (!item) return;
             var targetFile = new File(item.fsName);
             if (!targetFile.exists) {
                 alert("找不到文件：\n" + targetFile.fsName);
                 return;
             }
+            var timeLine = item.mtimeFull ? ("\n修改时间：" + item.mtimeFull) : "";
+            if (!confirm(
+                "即将打开 AE 工程：\n文件名：" + item.fileName + timeLine + "\n\n" +
+                "确认打开此工程吗？（若当前工程有未保存改动请先保存）"
+            )) {
+                return;
+            }
             app.open(targetFile);
             refreshState();
+        }
+
+        btnOpenListFile.onClick = function () {
+            if (!lstFiles.selection || aeListRows.length === 0) {
+                alert("请先在列表里选中一个 AE 工程。");
+                return;
+            }
+            confirmAndOpenListItem(aeListRows[lstFiles.selection.index]);
+        };
+
+        lstFiles.onDoubleClick = function () {
+            if (!lstFiles.selection || aeListRows.length === 0) return;
+            confirmAndOpenListItem(aeListRows[lstFiles.selection.index]);
         };
 
         btnPopupListNote.onClick = function () {

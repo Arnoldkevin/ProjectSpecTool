@@ -1073,10 +1073,25 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.SetInt32(self.ID_TREE_STAR, self._star_to_idx(star))
         self.SetString(self.ID_TREE_NOTE, obj.get("note", ""))
 
+    def _confirm_and_open_item(self, item):
+        if not item:
+            return
+        fp = item.get("fullPath", "")
+        if not fp or not os.path.exists(fp):
+            c4d.gui.MessageDialog(f"找不到文件：\n{fp}")
+            return
+        fn = item.get("fileName", os.path.basename(fp))
+        mt = item.get("mtimeFull", "")
+        time_line = f"\n修改时间：{mt}" if mt else ""
+        if not c4d.gui.QuestionDialog(
+            f"即将打开 C4D 工程：\n文件名：{fn}{time_line}\n\n"
+            f"确认打开此工程吗？（若当前场景有未保存改动，请先保存）"
+        ):
+            return
+        c4d.documents.LoadFile(fp)
+
     def _on_tree_doubleclick(self, obj):
-        fp = obj.get("fullPath", "")
-        if fp and os.path.exists(fp):
-            c4d.documents.LoadFile(fp)
+        self._confirm_and_open_item(obj)
 
     def refresh_tree_list(self, keep_rel=""):
         proj = self._get_selected_project()
@@ -1351,12 +1366,9 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
     def _open_tree_item(self):
         item = self._get_selected_tree_item()
         if not item:
+            c4d.gui.MessageDialog("请先在列表里点选一个工程文件。")
             return
-        fp = item["fullPath"]
-        if os.path.exists(fp):
-            c4d.documents.LoadFile(fp)
-        else:
-            c4d.gui.MessageDialog(f"找不到文件：\n{fp}")
+        self._confirm_and_open_item(item)
 
     def _apply_render(self):
         proj = self._get_selected_project()
