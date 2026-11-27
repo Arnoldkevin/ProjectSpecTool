@@ -4,6 +4,7 @@ __pycache__/
 *.pyc
 *.pyo
 _test_sandbox/
+dist/
 *.log
 *.tmp
 .DS_Store
