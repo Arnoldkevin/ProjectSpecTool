@@ -779,6 +779,7 @@ class NotePopupDialog(c4d.gui.GeDialog):
 
 class DockableCgSpecDialog(c4d.gui.GeDialog):
     ID_SCROLL = 3999
+    ID_SCROLL_VIEW = 3997
     ID_GRP_PAGES = 3998
     ID_QUICKTAB = 3900
     ID_GRP_SAVE_RENDER = 3901
@@ -815,7 +816,12 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
     ID_FILTER_MODE = 3041
     ID_BTN_SCAN_TREE = 3042
     ID_CHK_FULLNAME = 3050
+    ID_BTN_PREV_PAGE = 3051
+    ID_TXT_PAGE = 3052
+    ID_BTN_NEXT_PAGE = 3053
+    ID_CHK_SHOW_ALL = 3054
     ID_TREE = 3043
+    PAGE_SIZE = 6
     ID_TREE_SEL_NAME = 3048
     ID_TREE_STAR = 3044
     ID_TREE_NOTE = 3045
@@ -835,6 +841,8 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             on_doubleclick=self._on_tree_doubleclick,
         )
         self._active_tab = 0
+        self._tree_page = 0
+        self._total_pages = 1
         self._last_doc_fullpath = None
 
     def CreateLayout(self):
@@ -935,9 +943,17 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.GroupEnd()  # end ScrollGroup
         self.GroupEnd()  # end Page 0
 
-        # --- Page 1: View & Edit All CG Files inside C4D (TreeView owns its scroll; note box stays pinned) ---
+        # --- Page 1: View & Edit All CG Files inside C4D (ScrollGroup unlocks Attribute Manager; 6-row pagination keeps note visible) ---
         self.GroupBegin(self.ID_GRP_VIEW_FILES, c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT, 1, 0, "")
-        self.GroupBorderSpace(2, 4, 2, 2)
+        self.ScrollGroupBegin(
+            self.ID_SCROLL_VIEW,
+            c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT,
+            c4d.SCROLLGROUP_VERT | c4d.SCROLLGROUP_AUTOVERT,
+            0,
+            0,
+        )
+        self.GroupBegin(0, c4d.BFH_SCALEFIT | c4d.BFV_TOP, 1, 0, "")
+        self.GroupBorderSpace(2, 4, 8, 2)
 
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 4, 0, "")
         self.AddEditText(self.ID_SEARCH, c4d.BFH_SCALEFIT, 50, 0)
@@ -957,11 +973,18 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             self.ID_TREE,
             c4d.CUSTOMGUI_TREEVIEW,
             "",
-            c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT,
+            c4d.BFH_SCALEFIT | c4d.BFV_TOP,
             100,
-            135,
+            140,
             tv_bc,
         )
+
+        self.GroupBegin(0, c4d.BFH_SCALEFIT, 4, 0, "")
+        self.AddButton(self.ID_BTN_PREV_PAGE, c4d.BFH_LEFT, 36, 16, "上页")
+        self.AddStaticText(self.ID_TXT_PAGE, c4d.BFH_SCALEFIT, 70, 0, "1/1页 (0)")
+        self.AddButton(self.ID_BTN_NEXT_PAGE, c4d.BFH_RIGHT, 36, 16, "下页")
+        self.AddCheckbox(self.ID_CHK_SHOW_ALL, c4d.BFH_RIGHT, 0, 0, "全部")
+        self.GroupEnd()
 
         self.AddStaticText(self.ID_TREE_SEL_NAME, c4d.BFH_SCALEFIT, 100, 0, "未选中工程")
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 3, 0, "")
@@ -970,11 +993,13 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.AddButton(self.ID_BTN_POPUP_NOTE, c4d.BFH_RIGHT, 62, 18, "大窗编辑")
         self.GroupEnd()
 
-        self.AddMultiLineEditText(self.ID_TREE_NOTE, c4d.BFH_SCALEFIT | c4d.BFV_TOP, 100, 74, 0)
+        self.AddMultiLineEditText(self.ID_TREE_NOTE, c4d.BFH_SCALEFIT | c4d.BFV_TOP, 100, 62, 0)
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
         self.AddButton(self.ID_BTN_SAVE_TREE_NOTE, c4d.BFH_SCALEFIT, 90, 20, "保存标记与备注")
         self.AddButton(self.ID_BTN_OPEN_TREE_FILE, c4d.BFH_RIGHT, 68, 20, "打开工程")
         self.GroupEnd()
+        self.GroupEnd()  # end inner View Files
+        self.GroupEnd()  # end ScrollGroup View
         self.GroupEnd()  # end Page 1
 
         # --- Page 2: Project & Author Settings ---
@@ -1093,19 +1118,23 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
     def _on_tree_doubleclick(self, obj):
         self._confirm_and_open_item(obj)
 
-    def refresh_tree_list(self, keep_rel=""):
+    def refresh_tree_list(self, keep_rel="", keep_page=False):
         proj = self._get_selected_project()
         if not proj:
             self.tree_items = []
+            self._total_pages = 1
+            self._tree_page = 0
             if self.tree_gui:
                 self.tree_gui.SetRoot(self.tree_items, self.tree_model, None)
                 self.tree_gui.Refresh()
+            self.SetString(self.ID_TXT_PAGE, "0/0页")
             self.SetString(self.ID_TREE_SEL_NAME, "未选中工程")
             return
 
         kw = self.GetString(self.ID_SEARCH).strip().lower()
         fmode = self.GetInt32(self.ID_FILTER_MODE)
         show_full = self.GetBool(self.ID_CHK_FULLNAME)
+        show_all = self.GetBool(self.ID_CHK_SHOW_ALL)
         proj_prefix = proj.get("prefix", "")
         rows = scan_cg_files(proj["path"])
         doc = c4d.documents.GetActiveDocument()
@@ -1114,7 +1143,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         target_rel = (keep_rel or cur_rel).lower()
 
         filtered = []
-        selected_item = None
+        match_pos = -1
         for idx, row in enumerate(rows):
             if fmode == 1 and row["star"] != "main":
                 continue
@@ -1130,18 +1159,38 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             row["displayName"] = format_cg_display_name(row["fileName"], proj_prefix, show_full)
             row["selected"] = False
             if target_rel and row["relPath"].lower() == target_rel:
-                row["selected"] = True
-                selected_item = row
+                match_pos = len(filtered)
             filtered.append(row)
 
-        if not selected_item and filtered:
-            filtered[0]["selected"] = True
-            selected_item = filtered[0]
+        if show_all:
+            self._total_pages = 1
+            self._tree_page = 0
+            visible = filtered
+            self.SetString(self.ID_TXT_PAGE, f"共{len(filtered)}个")
+        else:
+            self._total_pages = max(1, (len(filtered) + self.PAGE_SIZE - 1) // self.PAGE_SIZE)
+            if not keep_page and match_pos >= 0:
+                self._tree_page = match_pos // self.PAGE_SIZE
+            self._tree_page = max(0, min(self._tree_page, self._total_pages - 1))
+            start = self._tree_page * self.PAGE_SIZE
+            visible = filtered[start : start + self.PAGE_SIZE]
+            self.SetString(self.ID_TXT_PAGE, f"{self._tree_page + 1}/{self._total_pages}页 (共{len(filtered)})")
 
-        self.tree_items = filtered
+        selected_item = None
+        for r in visible:
+            if target_rel and r["relPath"].lower() == target_rel:
+                r["selected"] = True
+                selected_item = r
+                break
+        if not selected_item and visible:
+            visible[0]["selected"] = True
+            selected_item = visible[0]
+
+        self.tree_items = visible
         if self.tree_gui:
             self.tree_gui.SetRoot(self.tree_items, self.tree_model, None)
             self.tree_gui.Refresh()
+        self.LayoutChanged(self.ID_SCROLL_VIEW)
 
         if selected_item:
             self._on_tree_select(selected_item)
@@ -1472,8 +1521,19 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             if pop.confirmed:
                 self.SetString(self.ID_TREE_NOTE, pop._text)
                 self._save_tree_item_note()
-        elif id in (self.ID_SEARCH, self.ID_FILTER_MODE, self.ID_CHK_FULLNAME, self.ID_BTN_SCAN_TREE):
-            self.refresh_tree_list()
+        elif id in (self.ID_SEARCH, self.ID_FILTER_MODE):
+            self._tree_page = 0
+            self.refresh_tree_list(keep_page=True)
+        elif id in (self.ID_CHK_FULLNAME, self.ID_CHK_SHOW_ALL, self.ID_BTN_SCAN_TREE):
+            self.refresh_tree_list(keep_page=True)
+        elif id == self.ID_BTN_PREV_PAGE:
+            if self._tree_page > 0:
+                self._tree_page -= 1
+                self.refresh_tree_list(keep_page=True)
+        elif id == self.ID_BTN_NEXT_PAGE:
+            if self._tree_page + 1 < self._total_pages:
+                self._tree_page += 1
+                self.refresh_tree_list(keep_page=True)
         elif id == self.ID_BTN_SAVE_TREE_NOTE:
             self._save_tree_item_note()
         elif id == self.ID_BTN_OPEN_TREE_FILE:
