@@ -275,7 +275,7 @@ def get_next_version_in_dir(target_dir, prefix_filter, mode):
     max_min = 0
     if os.path.isdir(target_dir):
         for fn in os.listdir(target_dir):
-            if not fn.lower().endswith(cg_ext):
+            if not fn.lower().endswith(".c4d"):
                 continue
             if prefix_filter and not fn.startswith(prefix_filter):
                 continue
@@ -700,7 +700,7 @@ def scan_cg_files(proj_path):
     for root, dirs, files in os.walk(cg_root):
         dirs[:] = [d for d in dirs if d not in excluded_dirs]
         for fn in files:
-            if not fn.lower().endswith(".c4d"):
+            if not fn.lower().endswith(cg_ext):
                 continue
             full = os.path.join(root, fn)
             rel = _get_rel_path_in_project(proj_path, full)
