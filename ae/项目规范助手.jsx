@@ -1032,16 +1032,35 @@
             }
         };
 
-        btnOpenListFile.onClick = function () {
-            if (!lstFiles.selection || aeListRows.length === 0) return;
-            var item = aeListRows[lstFiles.selection.index];
+        function confirmAndOpenListItem(item) {
+            if (!item) return;
             var targetFile = new File(item.fsName);
             if (!targetFile.exists) {
                 alert("找不到文件：\n" + targetFile.fsName);
                 return;
             }
+            var timeLine = item.mtimeFull ? ("\n修改时间：" + item.mtimeFull) : "";
+            if (!confirm(
+                "即将打开 AE 工程：\n文件名：" + item.fileName + timeLine + "\n\n" +
+                "确认打开此工程吗？（若当前工程有未保存改动请先保存）"
+            )) {
+                return;
+            }
             app.open(targetFile);
             refreshState();
+        }
+
+        btnOpenListFile.onClick = function () {
+            if (!lstFiles.selection || aeListRows.length === 0) {
+                alert("请先在列表里选中一个 AE 工程。");
+                return;
+            }
+            confirmAndOpenListItem(aeListRows[lstFiles.selection.index]);
+        };
+
+        lstFiles.onDoubleClick = function () {
+            if (!lstFiles.selection || aeListRows.length === 0) return;
+            confirmAndOpenListItem(aeListRows[lstFiles.selection.index]);
         };
 
         btnPopupListNote.onClick = function () {
@@ -1240,11 +1259,32 @@
                 targetPath = baseDir + "/" + expandSpecTemplate(fileTpl, { P: prefix, O: mod, V: ver, D: today, A: author, R: "1080p", SEQ: "01" }) + ext;
             }
 
+            var modeLabels = {
+                minor: "小版本 (+0.1)",
+                major: "正式版 (V+1)",
+                vf: "最终版 (VF)",
+                draft: "测试草稿"
+            };
+            var modeLbl = modeLabels[mode] || mode;
+            var curDetected = findProjectFromCurrentAep();
+            var inProj = Boolean(curDetected && normalizePath(curDetected).toLowerCase() === normalizePath(p.path).toLowerCase());
             var outFile = new File(targetPath);
-            if (!confirmTargetProject(p, "保存工程", outFile.fsName)) return;
-            if (outFile.exists) {
-                if (!confirm("文件已存在，是否覆盖？\n" + outFile.fsName)) return;
+            var msgParts = [];
+            if (!inProj) {
+                msgParts.push("当前工程尚未保存（或不在所选项目文件夹内）。\n");
             }
+            msgParts.push("即将另存为【" + modeLbl + "】：");
+            msgParts.push("文件名：" + decodeURI(outFile.name));
+            msgParts.push("目录：" + toWinSlash(outFile.parent ? outFile.parent.fsName : ""));
+            msgParts.push("项目：" + p.name);
+            if (outFile.exists) {
+                msgParts.push("\n⚠️ 注意：目标文件已存在，继续将覆盖原文件！");
+            }
+            msgParts.push("\n确认执行保存吗？（防卡顿误触保护；日常保存请继续 Ctrl+S）");
+            if (!inProj) {
+                msgParts.push("（如果是新项目，请点“否”，先在顶部下拉切换项目，或点【新建】创建新项目）");
+            }
+            if (!confirm(msgParts.join("\n"))) return;
             app.project.save(outFile);
             txtProjBadge.text = "来源：本工程所属项目（已识别）";
             var starIdxSave = ddCurStar.selection ? ddCurStar.selection.index : 0;

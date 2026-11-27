@@ -917,6 +917,8 @@ class NotePopupDialog(c4d.gui.GeDialog):
 
 class DockableCgSpecDialog(c4d.gui.GeDialog):
     ID_SCROLL = 3999
+    ID_SCROLL_VIEW = 3997
+    ID_GRP_PAGES = 3998
     ID_QUICKTAB = 3900
     ID_GRP_SAVE_RENDER = 3901
     ID_GRP_VIEW_FILES = 3902
@@ -952,7 +954,12 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
     ID_FILTER_MODE = 3041
     ID_BTN_SCAN_TREE = 3042
     ID_CHK_FULLNAME = 3050
+    ID_BTN_PREV_PAGE = 3051
+    ID_TXT_PAGE = 3052
+    ID_BTN_NEXT_PAGE = 3053
+    ID_CHK_SHOW_ALL = 3054
     ID_TREE = 3043
+    PAGE_SIZE = 6
     ID_TREE_SEL_NAME = 3048
     ID_TREE_STAR = 3044
     ID_TREE_NOTE = 3045
@@ -972,20 +979,15 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             on_doubleclick=self._on_tree_doubleclick,
         )
         self._active_tab = 0
+        self._tree_page = 0
+        self._total_pages = 1
         self._last_doc_fullpath = None
 
     def CreateLayout(self):
         self.SetTitle("项目规范助手")
 
-        self.ScrollGroupBegin(
-            self.ID_SCROLL,
-            c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT,
-            c4d.SCROLLGROUP_VERT | c4d.SCROLLGROUP_AUTOVERT,
-            0,
-            0,
-        )
-        self.GroupBegin(0, c4d.BFH_SCALEFIT | c4d.BFV_TOP, 1, 0, "")
-        self.GroupBorderSpace(6, 4, 14, 4)
+        self.GroupBegin(0, c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT, 1, 0, "")
+        self.GroupBorderSpace(6, 4, 8, 4)
 
         # Compact header: visible project dropdown + refresh/new + source badge + set-global button
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 4, 0, "")
@@ -1017,9 +1019,19 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             self.quick_tab.AppendString(2, "项目设置", False)
             self.quick_tab.DoLayoutChange()
 
-        # --- Page 0: Save & Render (familiar full labels + 2x2 button grid) ---
-        self.GroupBegin(self.ID_GRP_SAVE_RENDER, c4d.BFH_SCALEFIT | c4d.BFV_TOP, 1, 0, "")
-        self.GroupBorderSpace(2, 4, 2, 2)
+        self.GroupBegin(self.ID_GRP_PAGES, c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT, 1, 0, "")
+
+        # --- Page 0: Save & Render (scrolls safely when docked in a short panel) ---
+        self.GroupBegin(self.ID_GRP_SAVE_RENDER, c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT, 1, 0, "")
+        self.ScrollGroupBegin(
+            self.ID_SCROLL,
+            c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT,
+            c4d.SCROLLGROUP_VERT | c4d.SCROLLGROUP_AUTOVERT,
+            0,
+            0,
+        )
+        self.GroupBegin(0, c4d.BFH_SCALEFIT | c4d.BFV_TOP, 1, 0, "")
+        self.GroupBorderSpace(2, 4, 8, 2)
 
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 1, 0, "CG 工程规范保存（平时仍可 Ctrl+S）")
         self.GroupBorder(c4d.BORDER_GROUP_IN)
@@ -1065,11 +1077,21 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.AddStaticText(self.ID_STATUS, c4d.BFH_SCALEFIT, 80, 0, "就绪")
         self.GroupEnd()
 
+        self.GroupEnd()  # end inner Save & Render
+        self.GroupEnd()  # end ScrollGroup
         self.GroupEnd()  # end Page 0
 
-        # --- Page 1: View & Edit All CG Files inside C4D ---
+        # --- Page 1: View & Edit All CG Files inside C4D (ScrollGroup unlocks Attribute Manager; 6-row pagination keeps note visible) ---
         self.GroupBegin(self.ID_GRP_VIEW_FILES, c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT, 1, 0, "")
-        self.GroupBorderSpace(2, 4, 2, 2)
+        self.ScrollGroupBegin(
+            self.ID_SCROLL_VIEW,
+            c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT,
+            c4d.SCROLLGROUP_VERT | c4d.SCROLLGROUP_AUTOVERT,
+            0,
+            0,
+        )
+        self.GroupBegin(0, c4d.BFH_SCALEFIT | c4d.BFV_TOP, 1, 0, "")
+        self.GroupBorderSpace(2, 4, 8, 2)
 
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 4, 0, "")
         self.AddEditText(self.ID_SEARCH, c4d.BFH_SCALEFIT, 50, 0)
@@ -1089,11 +1111,18 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             self.ID_TREE,
             c4d.CUSTOMGUI_TREEVIEW,
             "",
-            c4d.BFH_SCALEFIT,
+            c4d.BFH_SCALEFIT | c4d.BFV_TOP,
             100,
-            170,
+            140,
             tv_bc,
         )
+
+        self.GroupBegin(0, c4d.BFH_SCALEFIT, 4, 0, "")
+        self.AddButton(self.ID_BTN_PREV_PAGE, c4d.BFH_LEFT, 36, 16, "上页")
+        self.AddStaticText(self.ID_TXT_PAGE, c4d.BFH_SCALEFIT, 70, 0, "1/1页 (0)")
+        self.AddButton(self.ID_BTN_NEXT_PAGE, c4d.BFH_RIGHT, 36, 16, "下页")
+        self.AddCheckbox(self.ID_CHK_SHOW_ALL, c4d.BFH_RIGHT, 0, 0, "全部")
+        self.GroupEnd()
 
         self.AddStaticText(self.ID_TREE_SEL_NAME, c4d.BFH_SCALEFIT, 100, 0, "未选中工程")
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 3, 0, "")
@@ -1102,11 +1131,13 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.AddButton(self.ID_BTN_POPUP_NOTE, c4d.BFH_RIGHT, 62, 18, "大窗编辑")
         self.GroupEnd()
 
-        self.AddMultiLineEditText(self.ID_TREE_NOTE, c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT, 100, 92, 0)
+        self.AddMultiLineEditText(self.ID_TREE_NOTE, c4d.BFH_SCALEFIT | c4d.BFV_TOP, 100, 62, 0)
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
         self.AddButton(self.ID_BTN_SAVE_TREE_NOTE, c4d.BFH_SCALEFIT, 90, 20, "保存标记与备注")
         self.AddButton(self.ID_BTN_OPEN_TREE_FILE, c4d.BFH_RIGHT, 68, 20, "打开工程")
         self.GroupEnd()
+        self.GroupEnd()  # end inner View Files
+        self.GroupEnd()  # end ScrollGroup View
         self.GroupEnd()  # end Page 1
 
         # --- Page 2: Project & Author Settings ---
@@ -1127,8 +1158,8 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.AddButton(self.ID_BTN_OPEN_DESKTOP, c4d.BFH_SCALEFIT, 100, 20, "打开桌面端《项目规范助手》")
         self.GroupEnd()  # end Page 2
 
+        self.GroupEnd()  # end ID_GRP_PAGES
         self.GroupEnd()  # end outer Group
-        self.GroupEnd()  # end ScrollGroup
         return True
 
     def InitValues(self):
@@ -1173,7 +1204,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.HideElement(self.ID_GRP_SAVE_RENDER, tab_idx != 0)
         self.HideElement(self.ID_GRP_VIEW_FILES, tab_idx != 1)
         self.HideElement(self.ID_GRP_SETTINGS, tab_idx != 2)
-        self.LayoutChanged(self.ID_SCROLL)
+        self.LayoutChanged(self.ID_GRP_PAGES)
 
     def _get_doc_fullpath(self, doc):
         if not doc:
@@ -1205,24 +1236,43 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.SetInt32(self.ID_TREE_STAR, self._star_to_idx(star))
         self.SetString(self.ID_TREE_NOTE, obj.get("note", ""))
 
-    def _on_tree_doubleclick(self, obj):
-        fp = obj.get("fullPath", "")
-        if fp and os.path.exists(fp):
-            c4d.documents.LoadFile(fp)
+    def _confirm_and_open_item(self, item):
+        if not item:
+            return
+        fp = item.get("fullPath", "")
+        if not fp or not os.path.exists(fp):
+            c4d.gui.MessageDialog(f"找不到文件：\n{fp}")
+            return
+        fn = item.get("fileName", os.path.basename(fp))
+        mt = item.get("mtimeFull", "")
+        time_line = f"\n修改时间：{mt}" if mt else ""
+        if not c4d.gui.QuestionDialog(
+            f"即将打开 C4D 工程：\n文件名：{fn}{time_line}\n\n"
+            f"确认打开此工程吗？（若当前场景有未保存改动，请先保存）"
+        ):
+            return
+        c4d.documents.LoadFile(fp)
 
-    def refresh_tree_list(self, keep_rel=""):
+    def _on_tree_doubleclick(self, obj):
+        self._confirm_and_open_item(obj)
+
+    def refresh_tree_list(self, keep_rel="", keep_page=False):
         proj = self._get_selected_project()
         if not proj:
             self.tree_items = []
+            self._total_pages = 1
+            self._tree_page = 0
             if self.tree_gui:
                 self.tree_gui.SetRoot(self.tree_items, self.tree_model, None)
                 self.tree_gui.Refresh()
+            self.SetString(self.ID_TXT_PAGE, "0/0页")
             self.SetString(self.ID_TREE_SEL_NAME, "未选中工程")
             return
 
         kw = self.GetString(self.ID_SEARCH).strip().lower()
         fmode = self.GetInt32(self.ID_FILTER_MODE)
         show_full = self.GetBool(self.ID_CHK_FULLNAME)
+        show_all = self.GetBool(self.ID_CHK_SHOW_ALL)
         proj_prefix = proj.get("prefix", "")
         rows = scan_cg_files(proj["path"])
         doc = c4d.documents.GetActiveDocument()
@@ -1231,7 +1281,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         target_rel = (keep_rel or cur_rel).lower()
 
         filtered = []
-        selected_item = None
+        match_pos = -1
         for idx, row in enumerate(rows):
             if fmode == 1 and row["star"] != "main":
                 continue
@@ -1247,18 +1297,38 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             row["displayName"] = format_cg_display_name(row["fileName"], proj_prefix, show_full)
             row["selected"] = False
             if target_rel and row["relPath"].lower() == target_rel:
-                row["selected"] = True
-                selected_item = row
+                match_pos = len(filtered)
             filtered.append(row)
 
-        if not selected_item and filtered:
-            filtered[0]["selected"] = True
-            selected_item = filtered[0]
+        if show_all:
+            self._total_pages = 1
+            self._tree_page = 0
+            visible = filtered
+            self.SetString(self.ID_TXT_PAGE, f"共{len(filtered)}个")
+        else:
+            self._total_pages = max(1, (len(filtered) + self.PAGE_SIZE - 1) // self.PAGE_SIZE)
+            if not keep_page and match_pos >= 0:
+                self._tree_page = match_pos // self.PAGE_SIZE
+            self._tree_page = max(0, min(self._tree_page, self._total_pages - 1))
+            start = self._tree_page * self.PAGE_SIZE
+            visible = filtered[start : start + self.PAGE_SIZE]
+            self.SetString(self.ID_TXT_PAGE, f"{self._tree_page + 1}/{self._total_pages}页 (共{len(filtered)})")
 
-        self.tree_items = filtered
+        selected_item = None
+        for r in visible:
+            if target_rel and r["relPath"].lower() == target_rel:
+                r["selected"] = True
+                selected_item = r
+                break
+        if not selected_item and visible:
+            visible[0]["selected"] = True
+            selected_item = visible[0]
+
+        self.tree_items = visible
         if self.tree_gui:
             self.tree_gui.SetRoot(self.tree_items, self.tree_model, None)
             self.tree_gui.Refresh()
+        self.LayoutChanged(self.ID_SCROLL_VIEW)
 
         if selected_item:
             self._on_tree_select(selected_item)
@@ -1431,11 +1501,31 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             vars_dict["V"] = get_next_version_in_dir(base_dir, ver_prefix, mode)
             target = os.path.join(base_dir, expand_spec_template(tpl, vars_dict) + ext)
 
-        if not self._confirm_target_project(proj, "保存工程", target):
-            return
+        mode_labels = {
+            "minor": "小版本 (+0.1)",
+            "major": "正式版 (V+1)",
+            "vf": "最终版 (VF)",
+            "draft": "测试草稿",
+        }
+        mode_lbl = mode_labels.get(mode, mode)
+        detected = find_project_from_doc(doc)
+        in_proj = bool(detected and os.path.normpath(detected).lower() == os.path.normpath(proj["path"]).lower())
+        fn = os.path.basename(target)
+        parent_dir = os.path.dirname(target)
+        parts = []
+        if not in_proj:
+            parts.append("当前工程尚未保存（或不在所选项目目录内）。\n")
+        parts.append(f"即将另存为【{mode_lbl}】：")
+        parts.append(f"文件名：{fn}")
+        parts.append(f"目录：{parent_dir}")
+        parts.append(f"项目：{proj['name']}")
         if os.path.exists(target):
-            if not c4d.gui.QuestionDialog(f"文件已存在，是否覆盖？\n{target}"):
-                return
+            parts.append("\n⚠️ 注意：目标文件已存在，继续将覆盖原文件！")
+        parts.append("\n确认执行保存吗？（防卡顿误触保护；日常保存请继续 Ctrl+S）")
+        if not in_proj:
+            parts.append("（如果是做新项目，请点“否”，先在顶部切换项目或点“新建”）")
+        if not c4d.gui.QuestionDialog("\n".join(parts)):
+            return
         os.makedirs(os.path.dirname(target), exist_ok=True)
         ok = c4d.documents.SaveDocument(doc, target, c4d.SAVEDOCUMENTFLAGS_0, c4d.FORMAT_C4DEXPORT)
         if ok:
@@ -1492,12 +1582,9 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
     def _open_tree_item(self):
         item = self._get_selected_tree_item()
         if not item:
+            c4d.gui.MessageDialog("请先在列表里点选一个工程文件。")
             return
-        fp = item["fullPath"]
-        if os.path.exists(fp):
-            c4d.documents.LoadFile(fp)
-        else:
-            c4d.gui.MessageDialog(f"找不到文件：\n{fp}")
+        self._confirm_and_open_item(item)
 
     def _apply_render(self):
         proj = self._get_selected_project()
@@ -1601,8 +1688,19 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             if pop.confirmed:
                 self.SetString(self.ID_TREE_NOTE, pop._text)
                 self._save_tree_item_note()
-        elif id in (self.ID_SEARCH, self.ID_FILTER_MODE, self.ID_CHK_FULLNAME, self.ID_BTN_SCAN_TREE):
-            self.refresh_tree_list()
+        elif id in (self.ID_SEARCH, self.ID_FILTER_MODE):
+            self._tree_page = 0
+            self.refresh_tree_list(keep_page=True)
+        elif id in (self.ID_CHK_FULLNAME, self.ID_CHK_SHOW_ALL, self.ID_BTN_SCAN_TREE):
+            self.refresh_tree_list(keep_page=True)
+        elif id == self.ID_BTN_PREV_PAGE:
+            if self._tree_page > 0:
+                self._tree_page -= 1
+                self.refresh_tree_list(keep_page=True)
+        elif id == self.ID_BTN_NEXT_PAGE:
+            if self._tree_page + 1 < self._total_pages:
+                self._tree_page += 1
+                self.refresh_tree_list(keep_page=True)
         elif id == self.ID_BTN_SAVE_TREE_NOTE:
             self._save_tree_item_note()
         elif id == self.ID_BTN_OPEN_TREE_FILE:
