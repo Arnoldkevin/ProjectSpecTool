@@ -1,7 +1,8 @@
-﻿# build_release.ps1 - Build portable ZIP and single-file GUI Setup.exe for distribution
+﻿# build_release.ps1 - Build portable ZIP and single-file GUI Setup.exe into a clean release folder outside the repo
 param(
     [string]$Version = "v2.0",
-    [string]$ToolRoot = $PSScriptRoot
+    [string]$ToolRoot = (Split-Path -Parent $PSScriptRoot),
+    [string]$OutDir = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -9,16 +10,19 @@ $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-$distDir = Join-Path $ToolRoot "dist"
-if (-not (Test-Path -LiteralPath $distDir)) {
-    New-Item -ItemType Directory -Path $distDir -Force | Out-Null
+if ([string]::IsNullOrWhiteSpace($OutDir)) {
+    $parentRoot = Split-Path -Parent $ToolRoot
+    $OutDir = Join-Path (Join-Path $parentRoot "ProjectSpecTool_Releases") $Version
+}
+if (-not (Test-Path -LiteralPath $OutDir)) {
+    New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 }
 
 $stageDir = Join-Path $env:TEMP ("pst_release_stage_" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
 
 try {
-    # 1. Stage clean distributable files (exclude .git, config.json, dist, caches)
+    # 1. Stage clean distributable files (exclude .git, config.json, dist, build, caches)
     $copyItems = @(
         "ProjectSpecTool.ps1",
         "install.ps1",
@@ -73,7 +77,7 @@ try {
 
     # 2. Build portable ZIP (UTF-8 filenames + POSIX forward slashes)
     $zipName = "ProjectSpecTool_${Version}_绿色免安装版.zip"
-    $zipPath = Join-Path $distDir $zipName
+    $zipPath = Join-Path $OutDir $zipName
     if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
     $stagePrefixLen = $stageDir.TrimEnd('\').Length + 1
     $archive = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create, [System.Text.Encoding]::UTF8)
@@ -97,10 +101,10 @@ try {
     if (-not (Test-Path -LiteralPath $csc)) {
         throw "未找到 .NET C# 编译器：$csc"
     }
-    $setupCs = Join-Path $ToolRoot "SetupLauncher.cs"
+    $setupCs = Join-Path $PSScriptRoot "SetupLauncher.cs"
     $icoPath = Join-Path $ToolRoot "app.ico"
     $setupExeName = "ProjectSpecTool_${Version}_Setup.exe"
-    $setupExePath = Join-Path $distDir $setupExeName
+    $setupExePath = Join-Path $OutDir $setupExeName
     if (Test-Path -LiteralPath $setupExePath) { Remove-Item -LiteralPath $setupExePath -Force }
 
     $cscArgs = @(
@@ -119,8 +123,9 @@ try {
     }
 
     Write-Host "==========================================" -ForegroundColor Cyan
-    Write-Host "  打包完成！（可直接发送给同事安装）" -ForegroundColor Cyan
+    Write-Host "  打包完成！（已归类存放于版本发布目录）" -ForegroundColor Cyan
     Write-Host "==========================================" -ForegroundColor Cyan
+    Write-Host "发布目录：$OutDir" -ForegroundColor Yellow
     Write-Host "1. 单文件安装程序：$setupExePath ($([math]::Round((Get-Item $setupExePath).Length / 1KB, 1)) KB)" -ForegroundColor Green
     Write-Host "2. 绿色免安装压缩包：$zipPath ($([math]::Round((Get-Item $zipPath).Length / 1KB, 1)) KB)" -ForegroundColor Green
 } finally {
