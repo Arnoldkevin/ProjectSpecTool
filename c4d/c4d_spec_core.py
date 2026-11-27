@@ -779,6 +779,7 @@ class NotePopupDialog(c4d.gui.GeDialog):
 
 class DockableCgSpecDialog(c4d.gui.GeDialog):
     ID_SCROLL = 3999
+    ID_GRP_PAGES = 3998
     ID_QUICKTAB = 3900
     ID_GRP_SAVE_RENDER = 3901
     ID_GRP_VIEW_FILES = 3902
@@ -839,15 +840,8 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
     def CreateLayout(self):
         self.SetTitle("项目规范助手")
 
-        self.ScrollGroupBegin(
-            self.ID_SCROLL,
-            c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT,
-            c4d.SCROLLGROUP_VERT | c4d.SCROLLGROUP_AUTOVERT,
-            0,
-            0,
-        )
-        self.GroupBegin(0, c4d.BFH_SCALEFIT | c4d.BFV_TOP, 1, 0, "")
-        self.GroupBorderSpace(6, 4, 14, 4)
+        self.GroupBegin(0, c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT, 1, 0, "")
+        self.GroupBorderSpace(6, 4, 8, 4)
 
         # Compact header: visible project dropdown + refresh/new + source badge + set-global button
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 4, 0, "")
@@ -879,9 +873,19 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             self.quick_tab.AppendString(2, "项目设置", False)
             self.quick_tab.DoLayoutChange()
 
-        # --- Page 0: Save & Render (familiar full labels + 2x2 button grid) ---
-        self.GroupBegin(self.ID_GRP_SAVE_RENDER, c4d.BFH_SCALEFIT | c4d.BFV_TOP, 1, 0, "")
-        self.GroupBorderSpace(2, 4, 2, 2)
+        self.GroupBegin(self.ID_GRP_PAGES, c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT, 1, 0, "")
+
+        # --- Page 0: Save & Render (scrolls safely when docked in a short panel) ---
+        self.GroupBegin(self.ID_GRP_SAVE_RENDER, c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT, 1, 0, "")
+        self.ScrollGroupBegin(
+            self.ID_SCROLL,
+            c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT,
+            c4d.SCROLLGROUP_VERT | c4d.SCROLLGROUP_AUTOVERT,
+            0,
+            0,
+        )
+        self.GroupBegin(0, c4d.BFH_SCALEFIT | c4d.BFV_TOP, 1, 0, "")
+        self.GroupBorderSpace(2, 4, 8, 2)
 
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 1, 0, "CG 工程规范保存（平时仍可 Ctrl+S）")
         self.GroupBorder(c4d.BORDER_GROUP_IN)
@@ -927,9 +931,11 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.AddStaticText(self.ID_STATUS, c4d.BFH_SCALEFIT, 80, 0, "就绪")
         self.GroupEnd()
 
+        self.GroupEnd()  # end inner Save & Render
+        self.GroupEnd()  # end ScrollGroup
         self.GroupEnd()  # end Page 0
 
-        # --- Page 1: View & Edit All CG Files inside C4D ---
+        # --- Page 1: View & Edit All CG Files inside C4D (TreeView owns its scroll; note box stays pinned) ---
         self.GroupBegin(self.ID_GRP_VIEW_FILES, c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT, 1, 0, "")
         self.GroupBorderSpace(2, 4, 2, 2)
 
@@ -951,9 +957,9 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             self.ID_TREE,
             c4d.CUSTOMGUI_TREEVIEW,
             "",
-            c4d.BFH_SCALEFIT,
+            c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT,
             100,
-            170,
+            135,
             tv_bc,
         )
 
@@ -964,7 +970,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.AddButton(self.ID_BTN_POPUP_NOTE, c4d.BFH_RIGHT, 62, 18, "大窗编辑")
         self.GroupEnd()
 
-        self.AddMultiLineEditText(self.ID_TREE_NOTE, c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT, 100, 92, 0)
+        self.AddMultiLineEditText(self.ID_TREE_NOTE, c4d.BFH_SCALEFIT | c4d.BFV_TOP, 100, 74, 0)
         self.GroupBegin(0, c4d.BFH_SCALEFIT, 2, 0, "")
         self.AddButton(self.ID_BTN_SAVE_TREE_NOTE, c4d.BFH_SCALEFIT, 90, 20, "保存标记与备注")
         self.AddButton(self.ID_BTN_OPEN_TREE_FILE, c4d.BFH_RIGHT, 68, 20, "打开工程")
@@ -989,8 +995,8 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.AddButton(self.ID_BTN_OPEN_DESKTOP, c4d.BFH_SCALEFIT, 100, 20, "打开桌面端《项目规范助手》")
         self.GroupEnd()  # end Page 2
 
+        self.GroupEnd()  # end ID_GRP_PAGES
         self.GroupEnd()  # end outer Group
-        self.GroupEnd()  # end ScrollGroup
         return True
 
     def InitValues(self):
@@ -1035,7 +1041,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.HideElement(self.ID_GRP_SAVE_RENDER, tab_idx != 0)
         self.HideElement(self.ID_GRP_VIEW_FILES, tab_idx != 1)
         self.HideElement(self.ID_GRP_SETTINGS, tab_idx != 2)
-        self.LayoutChanged(self.ID_SCROLL)
+        self.LayoutChanged(self.ID_GRP_PAGES)
 
     def _get_doc_fullpath(self, doc):
         if not doc:
@@ -1264,11 +1270,31 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             ver = get_next_version_in_dir(base_dir, f"{prefix}_CG_{scene}_", mode)
             target = os.path.join(base_dir, f"{prefix}_CG_{scene}_{ver}_{author}.c4d")
 
-        if not self._confirm_target_project(proj, "保存工程", target):
-            return
+        mode_labels = {
+            "minor": "小版本 (+0.1)",
+            "major": "正式版 (V+1)",
+            "vf": "最终版 (VF)",
+            "draft": "测试草稿",
+        }
+        mode_lbl = mode_labels.get(mode, mode)
+        detected = find_project_from_doc(doc)
+        in_proj = bool(detected and os.path.normpath(detected).lower() == os.path.normpath(proj["path"]).lower())
+        fn = os.path.basename(target)
+        parent_dir = os.path.dirname(target)
+        parts = []
+        if not in_proj:
+            parts.append("当前工程尚未保存（或不在所选项目目录内）。\n")
+        parts.append(f"即将另存为【{mode_lbl}】：")
+        parts.append(f"文件名：{fn}")
+        parts.append(f"目录：{parent_dir}")
+        parts.append(f"项目：{proj['name']}")
         if os.path.exists(target):
-            if not c4d.gui.QuestionDialog(f"文件已存在，是否覆盖？\n{target}"):
-                return
+            parts.append("\n⚠️ 注意：目标文件已存在，继续将覆盖原文件！")
+        parts.append("\n确认执行保存吗？（防卡顿误触保护；日常保存请继续 Ctrl+S）")
+        if not in_proj:
+            parts.append("（如果是做新项目，请点“否”，先在顶部切换项目或点“新建”）")
+        if not c4d.gui.QuestionDialog("\n".join(parts)):
+            return
         os.makedirs(os.path.dirname(target), exist_ok=True)
         ok = c4d.documents.SaveDocument(doc, target, c4d.SAVEDOCUMENTFLAGS_0, c4d.FORMAT_C4DEXPORT)
         if ok:
