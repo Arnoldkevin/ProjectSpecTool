@@ -1,0 +1,562 @@
+# -*- coding: utf-8 -*-
+"""
+blender_spec_core.py - Shared Blender (2.80 ~ 4.x+) helper for ProjectSpecTool
+"""
+import datetime
+import json
+import os
+import re
+import subprocess
+
+
+def _is_valid_tool_root(path):
+    if not path or not os.path.isdir(path):
+        return False
+    return (
+        os.path.isfile(os.path.join(path, "ProjectSpecTool.ps1"))
+        or os.path.isfile(os.path.join(path, "config.json"))
+        or os.path.isfile(os.path.join(path, "config.example.json"))
+    )
+
+
+def _read_root_marker(path):
+    if not path or not os.path.isfile(path):
+        return ""
+    try:
+        with open(path, "r", encoding="utf-8-sig") as f:
+            val = f.read().strip()
+        return val if _is_valid_tool_root(val) else ""
+    except Exception:
+        return ""
+
+
+def get_tool_root():
+    env_root = os.environ.get("PROJECT_SPEC_TOOL_ROOT", "").strip()
+    if _is_valid_tool_root(env_root):
+        return os.path.normpath(env_root)
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    parent_root = os.path.dirname(here)
+    if _is_valid_tool_root(parent_root):
+        return os.path.normpath(parent_root)
+
+    sidecar = _read_root_marker(os.path.join(here, "tool_root.txt"))
+    if sidecar:
+        return os.path.normpath(sidecar)
+
+    local_app = os.environ.get("LOCALAPPDATA", "").strip()
+    if local_app:
+        marker = _read_root_marker(os.path.join(local_app, "ProjectSpecTool", "tool_root.txt"))
+        if marker:
+            return os.path.normpath(marker)
+
+    return ""
+
+
+def get_global_cfg_path():
+    root = get_tool_root()
+    return os.path.join(root, "config.json") if root else ""
+
+
+def load_global_config():
+    cfg_path = get_global_cfg_path()
+    if cfg_path and os.path.exists(cfg_path):
+        try:
+            with open(cfg_path, "r", encoding="utf-8-sig") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {
+        "projectsRoot": r"D:\Project\2026",
+        "defaultAuthor": "",
+        "lastProjectPath": "",
+        "defaultResolution": "1080p",
+    }
+
+
+def save_global_config(cfg):
+    cfg_path = get_global_cfg_path()
+    if not cfg_path:
+        raise RuntimeError("未定位到 ProjectSpecTool 工具目录，请先运行一次《项目规范助手.exe》或执行一键安装。")
+    os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
+    with open(cfg_path, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, ensure_ascii=False, indent=2)
+
+
+def get_default_rules():
+    return {
+        "scanRoots": {
+            "CG": {"dir": "04_CG三维工程", "ext": ".c4d", "exts": [".c4d", ".blend"]},
+            "draftFolderName": "00_测试草稿",
+        },
+        "namingRules": [
+            {
+                "key": "CG_PROJ",
+                "dir": r"04_CG三维工程\01_三维源工程",
+                "template": "{P}_CG_{O}_{V}_{A}",
+                "draftDir": r"04_CG三维工程\01_三维源工程\00_测试草稿",
+                "draftTemplate": "{O}_{D}_{SEQ}",
+                "defaultContent": "主场景",
+                "defaultExt": ".c4d",
+            },
+            {
+                "key": "CG_RENDER_DIR",
+                "dir": r"04_CG三维工程\04_渲染序列_RENDER\{D}_{O}_{SEQ}",
+                "template": "{O}_{SEQ}_",
+                "defaultContent": "场景渲染",
+                "defaultExt": "",
+            },
+        ],
+    }
+
+
+def load_spec_rules():
+    default = get_default_rules()
+    root = get_tool_root()
+    loaded = None
+    if root:
+        for fn in ("rules.json", "rules.default.json"):
+            rp = os.path.join(root, fn)
+            if os.path.isfile(rp):
+                try:
+                    with open(rp, "r", encoding="utf-8-sig") as f:
+                        loaded = json.load(f)
+                    break
+                except Exception:
+                    loaded = None
+    if not isinstance(loaded, dict):
+        return default
+    if not isinstance(loaded.get("scanRoots"), dict):
+        loaded["scanRoots"] = default["scanRoots"]
+    if not isinstance(loaded["scanRoots"].get("CG"), dict):
+        loaded["scanRoots"]["CG"] = default["scanRoots"]["CG"]
+    if not loaded["scanRoots"].get("draftFolderName"):
+        loaded["scanRoots"]["draftFolderName"] = default["scanRoots"]["draftFolderName"]
+    if not isinstance(loaded.get("namingRules"), list):
+        loaded["namingRules"] = default["namingRules"]
+    return loaded
+
+
+def get_naming_rule(rules, key):
+    for r in rules.get("namingRules", []):
+        if isinstance(r, dict) and r.get("key") == key:
+            return r
+    for r in get_default_rules()["namingRules"]:
+        if r.get("key") == key:
+            return r
+    return None
+
+
+def expand_spec_template(tpl, vars_dict):
+    out = tpl or ""
+    o_val = str(vars_dict.get("O") or "")
+    out = out.replace("{_O}", f"_{o_val}" if o_val else "")
+    for k in ("P", "O", "V", "D", "A", "R", "SEQ"):
+        out = out.replace("{" + k + "}", str(vars_dict.get(k) or ""))
+    return out
+
+
+def get_version_prefix_from_template(tpl, vars_dict):
+    if not tpl or "{V}" not in tpl:
+        return ""
+    before = tpl.split("{V}", 1)[0]
+    return expand_spec_template(before, vars_dict)
+
+
+def sanitize_name(s):
+    return re.sub(r'[\\/:*?"<>|]', "_", (s or "").strip())
+
+
+def default_prefix_from_folder(folder_name):
+    m = re.match(r"^P\d+_\d+_([^_]+)_(.+)$", folder_name)
+    if m:
+        c = m.group(1)[:2] if len(m.group(1)) >= 4 else m.group(1)
+        p = m.group(2)
+        if p.startswith("企业") and len(p) > 2:
+            p = p[2:]
+        return c + p
+    return folder_name
+
+
+def read_project_meta(proj_path):
+    meta_path = os.path.join(proj_path, ".project_spec.json")
+    if os.path.exists(meta_path):
+        try:
+            with open(meta_path, "r", encoding="utf-8-sig") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    name = os.path.basename(proj_path.rstrip("\\/"))
+    return {
+        "filePrefix": default_prefix_from_folder(name),
+        "defaultAuthor": "",
+    }
+
+
+def find_project_from_filepath(filepath):
+    if not filepath:
+        return None
+    cur = os.path.dirname(os.path.abspath(filepath))
+    for _ in range(7):
+        if not cur:
+            break
+        if os.path.exists(os.path.join(cur, ".project_spec.json")):
+            return os.path.normpath(cur)
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    return None
+
+
+def list_managed_projects(cfg=None):
+    if cfg is None:
+        cfg = load_global_config()
+    projects = []
+    seen = set()
+
+    def add_proj(path):
+        if not path:
+            return
+        norm = os.path.normpath(path)
+        key = norm.lower()
+        if key in seen or not os.path.isdir(norm):
+            return
+        seen.add(key)
+        meta = read_project_meta(norm)
+        projects.append({
+            "name": os.path.basename(norm),
+            "path": norm,
+            "prefix": meta.get("filePrefix") or os.path.basename(norm),
+        })
+
+    add_proj(cfg.get("lastProjectPath", ""))
+    root = cfg.get("projectsRoot") or r"D:\Project\2026"
+    if os.path.isdir(root):
+        try:
+            entries = sorted(os.listdir(root), reverse=True)
+        except Exception:
+            entries = []
+        for entry in entries:
+            full = os.path.join(root, entry)
+            if not os.path.isdir(full):
+                continue
+            has_meta = os.path.exists(os.path.join(full, ".project_spec.json"))
+            if has_meta or re.match(r"^P\d+_", entry):
+                add_proj(full)
+            else:
+                try:
+                    for sub in sorted(os.listdir(full), reverse=True):
+                        sfull = os.path.join(full, sub)
+                        if os.path.isdir(sfull):
+                            s_meta = os.path.exists(os.path.join(sfull, ".project_spec.json"))
+                            if s_meta or re.match(r"^P\d+_", sub):
+                                add_proj(sfull)
+                except Exception:
+                    pass
+    return projects
+
+
+def parse_scene_from_filepath(filepath):
+    if not filepath:
+        return "主场景"
+    nm = os.path.basename(filepath)
+    low = nm.lower()
+    if not nm or low.startswith("untitled") or nm.startswith("未标题"):
+        return "主场景"
+    base = re.sub(r"\.blend\d*$", "", nm, flags=re.IGNORECASE)
+    m = re.match(r"^.+?_CG_(.+?)_(?:V\d+|VF)", base, flags=re.IGNORECASE)
+    if m:
+        return m.group(1)
+    base = re.sub(r"_V\d+(_\d+)?.*$", "", base, flags=re.IGNORECASE)
+    return base or "主场景"
+
+
+def get_next_version_in_dir(target_dir, prefix_filter, mode, ext=".blend"):
+    max_maj = 0
+    max_min = 0
+    ext_low = (ext or ".blend").lower()
+    if os.path.isdir(target_dir):
+        for fn in os.listdir(target_dir):
+            if not fn.lower().endswith(ext_low):
+                continue
+            if prefix_filter and not fn.startswith(prefix_filter):
+                continue
+            m = re.search(r"_V(\d{2})(?:_(\d{2}))?(?:_|\.)", fn, flags=re.IGNORECASE)
+            if m:
+                maj = int(m.group(1))
+                mn = int(m.group(2)) if m.group(2) else 0
+                if maj > max_maj:
+                    max_maj, max_min = maj, mn
+                elif maj == max_maj and mn > max_min:
+                    max_min = mn
+    if max_maj == 0:
+        return "V01_01" if mode == "minor" else "V01"
+    if mode == "minor":
+        return f"V{max_maj:02d}_{max_min + 1:02d}"
+    return f"V{max_maj + 1:02d}"
+
+
+def get_next_date_seq(target_dir, date_str):
+    max_seq = 0
+    if os.path.isdir(target_dir):
+        pat_dir = re.compile(rf"^{re.escape(date_str)}_.*_(\d{{2,3}})$")
+        pat_file = re.compile(rf"{re.escape(date_str)}_(\d{{2,3}})(?:_|$)")
+        for fn in os.listdir(target_dir):
+            base = os.path.splitext(fn)[0]
+            m = pat_dir.match(base) or pat_file.search(base)
+            if m:
+                n = int(m.group(1))
+                if n > max_seq:
+                    max_seq = n
+    return f"{max_seq + 1:02d}"
+
+
+def compute_blend_save_path(proj_path, file_prefix, author, scene, mode, rules=None):
+    if not proj_path:
+        return ""
+    if rules is None:
+        rules = load_spec_rules()
+    cg_rule = get_naming_rule(rules, "CG_PROJ")
+    ext = ".blend"
+    default_c = (cg_rule.get("defaultContent") if cg_rule else None) or "主场景"
+    prefix = sanitize_name(file_prefix) or "项目"
+    safe_author = sanitize_name(author) or "未署名"
+    safe_scene = sanitize_name(scene) or default_c
+    today = datetime.datetime.now().strftime("%Y%m%d")
+    vars_dict = {
+        "P": prefix,
+        "O": safe_scene,
+        "V": "V01",
+        "D": today,
+        "A": safe_author,
+        "R": "1080p",
+        "SEQ": "01",
+    }
+    base_rel = (
+        (cg_rule.get("dir") if cg_rule else r"04_CG三维工程\01_三维源工程")
+        .replace("/", os.sep)
+        .replace("\\", os.sep)
+        .strip(os.sep)
+    )
+    base_dir = os.path.join(proj_path, expand_spec_template(base_rel, vars_dict))
+
+    if mode == "draft":
+        draft_rel = (
+            (cg_rule.get("draftDir") if cg_rule and cg_rule.get("draftDir") else os.path.join(base_rel, "00_测试草稿"))
+            .replace("/", os.sep)
+            .replace("\\", os.sep)
+            .strip(os.sep)
+        )
+        draft_dir = os.path.join(proj_path, expand_spec_template(draft_rel, vars_dict))
+        vars_dict["SEQ"] = get_next_date_seq(draft_dir, today)
+        draft_tpl = (cg_rule.get("draftTemplate") if cg_rule and cg_rule.get("draftTemplate") else "{O}_{D}_{SEQ}")
+        return os.path.join(draft_dir, expand_spec_template(draft_tpl, vars_dict) + ext)
+
+    tpl = (cg_rule.get("template") if cg_rule else "{P}_CG_{O}_{V}_{A}")
+    if mode == "vf":
+        vars_dict["V"] = "VF"
+    else:
+        ver_prefix = get_version_prefix_from_template(tpl, vars_dict) or f"{prefix}_CG_{safe_scene}_"
+        vars_dict["V"] = get_next_version_in_dir(base_dir, ver_prefix, mode, ext=ext)
+    return os.path.join(base_dir, expand_spec_template(tpl, vars_dict) + ext)
+
+
+def compute_render_target(proj_path, content, rules=None):
+    if not proj_path:
+        return None, None
+    if rules is None:
+        rules = load_spec_rules()
+    render_rule = get_naming_rule(rules, "CG_RENDER_DIR")
+    cg_cfg = rules.get("scanRoots", {}).get("CG", {})
+    cg_rel = (cg_cfg.get("dir") or "04_CG三维工程").replace("/", os.sep).replace("\\", os.sep).strip(os.sep)
+
+    safe_content = sanitize_name(content) or (render_rule.get("defaultContent") if render_rule else None) or "场景渲染"
+    today = datetime.datetime.now().strftime("%Y%m%d")
+    vars_dict = {"P": "", "O": safe_content, "V": "V01", "D": today, "A": "", "R": "1080p", "SEQ": "01"}
+
+    dir_tpl = (
+        (render_rule.get("dir") if render_rule else os.path.join(cg_rel, "04_渲染序列_RENDER", "{D}_{O}_{SEQ}"))
+        .replace("/", os.sep)
+        .replace("\\", os.sep)
+        .strip(os.sep)
+    )
+    segs = dir_tpl.split(os.sep)
+    before_seq = []
+    for seg in segs:
+        if "{SEQ}" in seg:
+            break
+        before_seq.append(expand_spec_template(seg, vars_dict))
+    scan_parent = os.path.join(proj_path, *before_seq) if before_seq else proj_path
+    vars_dict["SEQ"] = get_next_date_seq(scan_parent, today)
+
+    target_dir = os.path.join(proj_path, expand_spec_template(dir_tpl, vars_dict))
+    file_tpl = (render_rule.get("template") if render_rule and render_rule.get("template") else "{O}_{SEQ}_")
+    prefix = os.path.join(target_dir, expand_spec_template(file_tpl, vars_dict))
+    return target_dir, prefix
+
+
+def get_rel_path_in_project(proj_path, file_path):
+    root = os.path.normpath(proj_path).rstrip("\\/")
+    full = os.path.normpath(file_path)
+    if full.lower().startswith(root.lower() + os.sep):
+        return full[len(root) + 1:].replace("/", "\\")
+    return full.replace("/", "\\")
+
+
+def load_project_notes(proj_path):
+    notes_path = os.path.join(proj_path, ".project_notes.json")
+    if os.path.exists(notes_path):
+        try:
+            with open(notes_path, "r", encoding="utf-8-sig") as f:
+                data = json.load(f)
+                if isinstance(data, dict) and isinstance(data.get("items"), list):
+                    return data
+        except Exception:
+            pass
+    return {"version": 1, "items": []}
+
+
+def save_project_notes(proj_path, notes_obj):
+    notes_path = os.path.join(proj_path, ".project_notes.json")
+    with open(notes_path, "w", encoding="utf-8") as f:
+        json.dump(notes_obj, f, ensure_ascii=False, indent=2)
+
+    items = list(notes_obj.get("items", []))
+    rank_map = {"main": 0, "key": 1, "test": 3}
+    items.sort(key=lambda x: x.get("updatedAt", ""), reverse=True)
+    items.sort(key=lambda x: rank_map.get(x.get("star", ""), 2))
+
+    lines = [
+        "项目重点工程与版本备忘（由《项目规范助手》自动同步）",
+        "================================================",
+    ]
+    for it in items:
+        st = it.get("star", "")
+        tag = "[★主工程]" if st == "main" else ("[☆重点]" if st == "key" else ("[测试]" if st == "test" else "[备注]"))
+        fn = os.path.basename(it.get("relPath", ""))
+        kind = it.get("kind", "BL")
+        raw_note = (it.get("note") or "").replace("\r\n", "\n").replace("\r", "\n")
+        note_lines = [ln.rstrip() for ln in raw_note.split("\n") if ln.strip()]
+        if len(note_lines) <= 1:
+            tail = f" —— {note_lines[0]}" if note_lines else ""
+            lines.append(f"{tag} [{kind}] {fn}{tail}")
+        else:
+            lines.append(f"{tag} [{kind}] {fn}")
+            for ln in note_lines:
+                lines.append(f"   {ln}")
+        lines.append(f"   路径: {it.get('relPath', '')}  (更新: {it.get('updatedAt', '')})")
+    if not items:
+        lines.append("（暂无重点工程标注或备注）")
+
+    memo_path = os.path.join(proj_path, "工程备忘.txt")
+    with open(memo_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def upsert_project_note(proj_path, rel_path, kind, star_val, note_text):
+    norm_rel = rel_path.replace("/", "\\").lstrip("\\")
+    notes = load_project_notes(proj_path)
+    new_items = [
+        it for it in notes.get("items", [])
+        if it.get("relPath", "").replace("/", "\\").lstrip("\\").lower() != norm_rel.lower()
+    ]
+    clean_star = star_val if star_val in ("main", "key", "test") else ""
+    clean_note = (note_text or "").strip()
+    if clean_star or clean_note:
+        new_items.append({
+            "relPath": norm_rel,
+            "kind": kind or "BL",
+            "star": clean_star,
+            "note": clean_note,
+            "updatedAt": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+        })
+    notes["items"] = new_items
+    save_project_notes(proj_path, notes)
+
+
+def scan_blend_files(proj_path, rules=None):
+    if not proj_path or not os.path.isdir(proj_path):
+        return []
+    if rules is None:
+        rules = load_spec_rules()
+    cg_cfg = rules.get("scanRoots", {}).get("CG", {})
+    cg_rel = (cg_cfg.get("dir") or "04_CG三维工程").replace("/", os.sep).replace("\\", os.sep).strip(os.sep)
+    draft_name = rules.get("scanRoots", {}).get("draftFolderName") or "00_测试草稿"
+    cg_root = os.path.join(proj_path, cg_rel)
+    if not os.path.isdir(cg_root):
+        return []
+
+    notes = load_project_notes(proj_path)
+    note_map = {
+        it.get("relPath", "").replace("/", "\\").lstrip("\\").lower(): it
+        for it in notes.get("items", [])
+    }
+    excluded_dirs = {"备份", "02_模型资产_MODEL", "03_材质贴图_TEXTURE", "04_渲染序列_RENDER", "05_三维参考图_REF"}
+    rows = []
+    for root, dirs, files in os.walk(cg_root):
+        dirs[:] = [d for d in dirs if d not in excluded_dirs]
+        for fn in files:
+            # Exact .blend only — automatically ignores Blender .blend1/.blend2 backup files
+            if not fn.lower().endswith(".blend"):
+                continue
+            full = os.path.join(root, fn)
+            rel = get_rel_path_in_project(proj_path, full)
+            meta = note_map.get(rel.lower())
+            star = meta.get("star", "") if meta else ""
+            note = meta.get("note", "") if meta else ""
+            is_draft = (draft_name in rel) if draft_name else False
+            rank = 0 if star == "main" else (1 if star == "key" else (3 if (star == "test" or is_draft) else 2))
+            try:
+                mtime = os.path.getmtime(full)
+                dt = datetime.datetime.fromtimestamp(mtime)
+                mtime_short = dt.strftime("%m-%d %H:%M")
+                mtime_full = dt.strftime("%Y-%m-%d %H:%M")
+            except Exception:
+                mtime = 0
+                mtime_short = ""
+                mtime_full = ""
+            rows.append({
+                "relPath": rel,
+                "fullPath": full,
+                "fileName": fn,
+                "star": star,
+                "note": note,
+                "isDraft": is_draft,
+                "rank": rank,
+                "mtime": mtime,
+                "mtimeStr": mtime_short,
+                "mtimeFull": mtime_full,
+            })
+    rows.sort(key=lambda x: x["mtime"], reverse=True)
+    rows.sort(key=lambda x: x["rank"])
+    return rows
+
+
+def format_display_name(file_name, proj_prefix="", show_full=False):
+    if show_full:
+        return file_name
+    base = re.sub(r"\.blend$", "", file_name, flags=re.IGNORECASE)
+    if proj_prefix:
+        m = re.match(rf"^{re.escape(proj_prefix)}_CG_(.+)$", base, flags=re.IGNORECASE)
+        if m:
+            return m.group(1)
+    return re.sub(r"^[^_]+_CG_", "", base, flags=re.IGNORECASE)
+
+
+def launch_desktop_tool():
+    root = get_tool_root()
+    if not root:
+        return False, "未定位到 ProjectSpecTool 目录"
+    exe_path = os.path.join(root, "项目规范助手.exe")
+    if os.path.isfile(exe_path):
+        subprocess.Popen([exe_path], cwd=root)
+        return True, exe_path
+    ps1_path = os.path.join(root, "ProjectSpecTool.ps1")
+    if os.path.isfile(ps1_path):
+        subprocess.Popen(
+            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps1_path],
+            cwd=root,
+        )
+        return True, ps1_path
+    return False, exe_path

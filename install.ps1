@@ -24,7 +24,8 @@ Write-Host "工具目录：$ToolRoot"
 
 $aeTargets = Find-AfterEffectsTargets -ToolRoot $ToolRoot
 $c4dTargets = Find-Cinema4DTargets -ToolRoot $ToolRoot
-$needAdmin = (@($aeTargets) + @($c4dTargets) | Where-Object { $_.NeedsAdmin }).Count -gt 0
+$blenderTargets = Find-BlenderTargets -ToolRoot $ToolRoot
+$needAdmin = (@($aeTargets) + @($c4dTargets) + @($blenderTargets) | Where-Object { $_.NeedsAdmin }).Count -gt 0
 
 if ($needAdmin -and -not (Test-IsAdministrator) -and -not $NoElevate) {
     Write-Host ""
@@ -40,7 +41,7 @@ if ($needAdmin -and -not (Test-IsAdministrator) -and -not $NoElevate) {
     }
 }
 
-$res = Invoke-OneClickDeploy -ToolRoot $ToolRoot -SkipShortcut:$SkipShortcut -AeTargets $aeTargets -C4dTargets $c4dTargets
+$res = Invoke-OneClickDeploy -ToolRoot $ToolRoot -SkipShortcut:$SkipShortcut -AeTargets $aeTargets -C4dTargets $c4dTargets -BlenderTargets $blenderTargets
 
 Write-Host ""
 Write-Host "[1] 工具路径登记：$($res.MarkerPath)" -ForegroundColor Green
@@ -52,7 +53,7 @@ if ($res.ConfigState -eq "created") {
 
 Write-Host "[3] 软件插件部署结果：" -ForegroundColor Green
 if (@($res.Plugins).Count -eq 0) {
-    Write-Host "    - 未检测到本机 After Effects 或 Cinema 4D (2023+)" -ForegroundColor Yellow
+    Write-Host "    - 未检测到本机 After Effects、Cinema 4D (2023+) 或 Blender" -ForegroundColor Yellow
 } else {
     foreach ($p in $res.Plugins) {
         $tag = switch ($p.Status) {

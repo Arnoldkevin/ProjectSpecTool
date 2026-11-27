@@ -32,7 +32,8 @@
     },
     "CG": {
       "dir": "04_CG三维工程",
-      "ext": ".c4d"
+      "ext": ".c4d",
+      "exts": [".c4d", ".blend"]
     },
     "draftFolderName": "00_测试草稿"
   },
