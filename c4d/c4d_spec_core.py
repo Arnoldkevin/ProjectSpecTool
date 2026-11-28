@@ -160,9 +160,10 @@ def load_spec_rules():
 
 
 def get_cg_scan_config(rules):
-    for sa in rules.get("scanApps", []):
-        if isinstance(sa, dict) and sa.get("kind") == "CG":
-            return sa
+    for kind_target in ("C4D", "CG"):
+        for sa in rules.get("scanApps", []):
+            if isinstance(sa, dict) and sa.get("kind") == kind_target:
+                return sa
     return rules.get("scanRoots", {}).get("CG", {"dir": "04_CG三维工程", "ext": ".c4d"})
 
 
@@ -174,6 +175,13 @@ def get_naming_rule(rules, key):
         if r.get("key") == key:
             return r
     return None
+
+
+def get_cg_save_rule(rules):
+    for r in rules.get("namingRules", []):
+        if isinstance(r, dict) and isinstance(r.get("targetApps"), list) and "c4d_save" in r["targetApps"]:
+            return r
+    return get_naming_rule(rules, "CG_PROJ")
 
 
 def get_c4d_render_rules(rules):
@@ -307,6 +315,9 @@ def list_managed_projects(cfg):
         })
 
     add_proj(cfg.get("lastProjectPath", ""))
+    rules = load_spec_rules()
+    id_pref = ((rules.get("project") or {}).get("idPrefix")) or "P"
+    id_re = re.compile(rf"^(?:{re.escape(id_pref)}|P)\d+[_-]")
     root = cfg.get("projectsRoot") or r"D:\Project\2026"
     if os.path.isdir(root):
         try:
@@ -318,7 +329,7 @@ def list_managed_projects(cfg):
             if not os.path.isdir(full):
                 continue
             has_meta = os.path.exists(os.path.join(full, ".project_spec.json"))
-            if has_meta or re.match(r"^P\d+_", entry):
+            if has_meta or id_re.match(entry):
                 add_proj(full)
             else:
                 try:
@@ -326,7 +337,7 @@ def list_managed_projects(cfg):
                         sfull = os.path.join(full, sub)
                         if os.path.isdir(sfull):
                             s_meta = os.path.exists(os.path.join(sfull, ".project_spec.json"))
-                            if s_meta or re.match(r"^P\d+_", sub):
+                            if s_meta or id_re.match(sub):
                                 add_proj(sfull)
                 except Exception:
                     pass
@@ -336,7 +347,7 @@ def list_managed_projects(cfg):
 def parse_scene_from_doc(doc):
     rules = load_spec_rules()
     fmt = rules.get("formats", {})
-    cg_rule = get_naming_rule(rules, "CG_PROJ")
+    cg_rule = get_cg_save_rule(rules)
     default_c = (cg_rule.get("defaultContent") if cg_rule else None) or "主场景"
     if not doc:
         return default_c
@@ -804,10 +815,19 @@ def scan_cg_files(proj_path):
         it.get("relPath", "").replace("/", "\\").lstrip("\\").lower(): it
         for it in notes.get("items", [])
     }
-    excluded_dirs = {"备份", "02_模型资产_MODEL", "03_材质贴图_TEXTURE", "04_渲染序列_RENDER", "05_三维参考图_REF"}
+    excluded_dirs_low = {"备份"}
+    root_excl = (rules.get("scanRoots") or {}).get("excludeDirs")
+    app_excl = cg_cfg.get("excludeDirs") if isinstance(cg_cfg, dict) else None
+    if isinstance(root_excl, list) or isinstance(app_excl, list):
+        for d_name in (root_excl or []) + (app_excl or []):
+            if d_name:
+                excluded_dirs_low.add(str(d_name).strip().lower())
+    else:
+        for d_name in ("02_模型资产_MODEL", "03_材质贴图_TEXTURE", "04_渲染序列_RENDER", "05_三维参考图_REF"):
+            excluded_dirs_low.add(d_name.lower())
     rows = []
     for root, dirs, files in os.walk(cg_root):
-        dirs[:] = [d for d in dirs if d not in excluded_dirs]
+        dirs[:] = [d for d in dirs if d.lower() not in excluded_dirs_low]
         for fn in files:
             if not fn.lower().endswith(cg_ext):
                 continue
@@ -1489,7 +1509,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         fmt = rules.get("formats", {})
         final_tag = fmt.get("finalTag") or "VF"
         self.SetString(self.ID_BTN_SAVE_VF, f"存最终版 ({final_tag})")
-        cg_save_rule = get_naming_rule(rules, "CG_PROJ")
+        cg_save_rule = get_cg_save_rule(rules)
         scene_lbl = (cg_save_rule.get("contentLabel") if cg_save_rule else None) or "场景名"
         self.SetString(self.ID_SCENE_LABEL, f"{scene_lbl}：")
         self.render_rules = get_c4d_render_rules(rules)
@@ -1621,7 +1641,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         fmt = rules.get("formats", {})
         clean_sep = fmt.get("cleanEmptySeparators", True) is not False
         seq_digits = int(fmt.get("seqDigits") or 2)
-        cg_rule = get_naming_rule(rules, "CG_PROJ")
+        cg_rule = get_cg_save_rule(rules)
         ext = (cg_rule.get("defaultExt") if cg_rule else None) or ".c4d"
         default_c = (cg_rule.get("defaultContent") if cg_rule else None) or "主场景"
         prefix = sanitize_name(self.GetString(self.ID_PREFIX)) or "项目"

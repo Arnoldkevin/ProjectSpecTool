@@ -40,7 +40,8 @@ try {
         "core",
         "ae",
         "c4d",
-        "blender"
+        "blender",
+        "skills"
     )
 
     foreach ($rel in $copyItems) {
@@ -69,7 +70,7 @@ try {
         }
     }
 
-    foreach ($mustExist in @("ae\项目规范助手.jsx", "c4d\ProjectSpecHelper.pyp", "c4d\c4d_spec_core.py", "blender\project_spec_helper.py", "blender\blender_spec_core.py", "core\ProjectSpecCore.ps1", "项目规范助手.exe")) {
+    foreach ($mustExist in @("ae\项目规范助手.jsx", "c4d\ProjectSpecHelper.pyp", "c4d\c4d_spec_core.py", "blender\project_spec_helper.py", "blender\blender_spec_core.py", "core\ProjectSpecCore.ps1", "skills\project-spec-architect\SKILL.md", "项目规范助手.exe")) {
         $chk = Join-Path $stageDir $mustExist
         if (-not (Test-Path -LiteralPath $chk)) {
             throw "暂存目录缺少关键文件：$mustExist"

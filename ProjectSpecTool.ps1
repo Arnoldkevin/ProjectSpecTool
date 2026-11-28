@@ -15,7 +15,7 @@ $globalCfg = Get-GlobalConfig
 [xml]$xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="项目规范助手 - AE / C4D / 交付归档工具"
+        Title="项目规范助手 - AE / C4D / Blender / 交付归档工具"
         Height="740" Width="880" MinHeight="660" MinWidth="780"
         WindowStartupLocation="CenterScreen"
         Background="#F4F6F9" FontFamily="Microsoft YaHei UI" FontSize="13">
@@ -410,11 +410,12 @@ $globalCfg = Get-GlobalConfig
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Margin="0,0,12,0">
                                 <TextBlock Text="AI 规范架构师（内置 Skill：skills\project-spec-architect\SKILL.md）" FontWeight="Bold" Foreground="#1E3A8A" FontSize="13"/>
-                                <TextBlock Text="• 已有自己规范：把老项目文件夹路径或规范文档发给桌面 AI / Agent，自动只读分析并生成你的 rules.json。&#x0a;• 还没有规范：复制引导指令发给 AI，跟 AI 聊几句业务需求即可自动设计目录树与命名规则并校验生效。" Foreground="#1E40AF" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                <TextBlock Text="1. 先由 AI 帮你梳理并确认自己的项目文件夹结构与命名习惯（支持扫描老项目反推，或对话从零设计）。&#x0a;2. 你确认满意后，AI 会生成《项目规范手册.md》和 rules.json，桌面端与 AE / C4D / Blender 自动适配生效。" Foreground="#1E40AF" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Vertical" VerticalAlignment="Center">
                                 <Button x:Name="BtnCopyAiPrompt" Content="复制 AI 规范生成指令" Style="{StaticResource GreenBtn}" Margin="0,0,0,4"/>
                                 <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="BtnOpenManual" Content="查看规范手册" Style="{StaticResource SecondaryBtn}" Padding="8,4" Margin="0,0,4,0"/>
                                     <Button x:Name="BtnOpenRulesFile" Content="打开 rules.json" Style="{StaticResource SecondaryBtn}" Padding="8,4" Margin="0,0,4,0"/>
                                     <Button x:Name="BtnReloadRules" Content="重新加载规范" Style="{StaticResource SecondaryBtn}" Padding="8,4" Margin="0"/>
                                 </StackPanel>
@@ -462,7 +463,7 @@ $globalCfg = Get-GlobalConfig
                             </Grid>
                         </GroupBox>
 
-                        <GroupBox Grid.Column="2" Header="当前命名与输出规则一览（桌面 / AE / C4D 同步执行）" Padding="8">
+                        <GroupBox Grid.Column="2" Header="当前命名与输出规则一览（桌面 / AE / C4D / Blender 同步执行）" Padding="8">
                             <ListView x:Name="LstRuleOverview" BorderBrush="#CBD5E1" BorderThickness="1">
                                 <ListView.View>
                                     <GridView>
@@ -628,6 +629,8 @@ function Load-RuleManagerUI {
                     "ae_output" { "AE输出" }
                     "c4d_save" { "CG保存" }
                     "c4d_render" { "CG渲染" }
+                    "blender_save" { "Blender保存" }
+                    "blender_render" { "Blender渲染" }
                     default { $_ }
                 }
             }) -join " / "
@@ -1191,8 +1194,18 @@ $ctrl["BtnInstallPlugins"].Add_Click({
 $ctrl["BtnCopyAiPrompt"].Add_Click({
     $prompt = Get-AiRuleArchitectPrompt -ToolRoot $Script:ToolRoot
     [System.Windows.Clipboard]::SetText($prompt)
-    $ctrl["TxtStatus"].Text = "已复制 AI 规范架构师引导指令（含 Skill 与 Schema），直接粘贴给任意桌面 AI 即可。"
-    [System.Windows.MessageBox]::Show("已复制 AI 规范生成指令到剪贴板！`n`n你可以直接粘贴给 Antigravity / Cursor / 豆包桌面版等 AI：`n• 已有规范：把老项目文件夹路径或文档发给 AI，让它总结并写入 rules.json`n• 没有规范：直接跟 AI 聊需求，它会帮你设计并写入 rules.json`n`n完成后回来点一下「重新加载规范」即可。", "已复制", "OK", "Information")
+    $ctrl["TxtStatus"].Text = "已复制 AI 规范架构师引导指令（含 Skill 与 Schema），直接粘贴给本机 AI 工具即可。"
+    [System.Windows.MessageBox]::Show("已复制 AI 规范生成指令到剪贴板！`n`n你可以直接粘贴给本机 AI 工具（Antigravity / Cursor / Claude Code 等）：`n• AI 会先帮你梳理/设计属于你自己的项目文件夹结构和命名体系；`n• 确认满意后，AI 会自动生成《项目规范手册.md》与 rules.json，让本工具适配你的习惯。`n`n完成后回来点一下「重新加载规范」即可。", "已复制", "OK", "Information")
+})
+
+$ctrl["BtnOpenManual"].Add_Click({
+    $manualPath = Join-Path $Script:ToolRoot "项目规范手册.md"
+    if (-not (Test-Path -LiteralPath $manualPath)) {
+        $md = New-SpecManualMarkdown -ToolRoot $Script:ToolRoot
+        Write-Utf8NoBom -Path $manualPath -Text $md
+    }
+    Start-Process -FilePath $manualPath
+    $ctrl["TxtStatus"].Text = "已打开项目规范手册：$manualPath"
 })
 
 $ctrl["BtnOpenRulesFile"].Add_Click({
@@ -1219,7 +1232,7 @@ $ctrl["BtnApplyPreset"].Add_Click({
         Load-RuleManagerUI
         Refresh-RulesBindings
         Refresh-AllUI
-        $ctrl["TxtStatus"].Text = "已切换到预设【$($sel.Content)】，桌面端与 AE / C4D 已同步。"
+        $ctrl["TxtStatus"].Text = "已切换到预设【$($sel.Content)】，桌面端与 AE / C4D / Blender 已同步。"
     }
 })
 

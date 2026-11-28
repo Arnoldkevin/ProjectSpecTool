@@ -524,6 +524,10 @@ function Get-DefaultSpecRules {
             AE = [PSCustomObject]@{ dir = "03_AE合成工程"; ext = ".aep" }
             CG = [PSCustomObject]@{ dir = "04_CG三维工程"; ext = ".c4d"; exts = @(".c4d", ".blend") }
             draftFolderName = "00_测试草稿"
+            excludeDirs = @(
+                "02_工程素材", "02_工程缓存", "03_工程备份", "03_AE模版", "04_工程缓存", "05_工程备份", "06_AE渲染输出",
+                "02_模型资产_MODEL", "03_材质贴图_TEXTURE", "04_渲染序列_RENDER", "05_三维参考图_REF", "备份"
+            )
         }
         folders = @(
             "01_RAW原始素材\01_CAM拍摄原片",
@@ -615,6 +619,7 @@ function Get-BuiltinRulePresets {
             AE = [PSCustomObject]@{ dir = "02_工程文件"; ext = ".aep" }
             CG = [PSCustomObject]@{ dir = "02_工程文件"; ext = ".c4d"; exts = @(".c4d", ".blend") }
             draftFolderName = "00_草稿"
+            excludeDirs = @("03_输出成片", "备份")
         }
         folders = @(
             "01_原始素材\视频",
@@ -667,6 +672,7 @@ function Get-BuiltinRulePresets {
             AE = [PSCustomObject]@{ dir = "03_COMP"; ext = ".aep" }
             CG = [PSCustomObject]@{ dir = "02_CG"; ext = ".c4d"; exts = @(".c4d", ".blend") }
             draftFolderName = "_WIP"
+            excludeDirs = @("02_RENDERS", "02_OUT", "_STILL", "MODELS", "TEXTURES", "备份")
         }
         folders = @(
             "01_ASSETS\MODELS",
@@ -699,6 +705,7 @@ function Get-AiRuleArchitectPrompt {
     $schemaPath = Join-Path $ToolRoot "skills\project-spec-architect\references\rules-schema.md"
     $validatorPath = Join-Path $ToolRoot "skills\project-spec-architect\scripts\validate_rules.py"
     $rulesPath = Join-Path $ToolRoot "rules.json"
+    $manualPath = Join-Path $ToolRoot "项目规范手册.md"
 
     $skillText = if (Test-Path -LiteralPath $skillPath) {
         [System.IO.File]::ReadAllText($skillPath, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
@@ -708,16 +715,21 @@ function Get-AiRuleArchitectPrompt {
     } else { "" }
 
     return @"
-请阅读并执行以下 ProjectSpecTool 规范架构师 Skill，帮我定制一套符合我团队习惯的目录结构与文件命名规范。
+请阅读并执行以下 ProjectSpecTool 规范架构师 Skill，先帮我梳理并确认一套贴合我个人/团队工作习惯的「项目文件夹结构 + 命名体系」；等我拍板确认后，再让 ProjectSpecTool 适配我的这套规范。
 
 【当前工具目录】
 ToolRoot: $ToolRoot
-目标写入文件: $rulesPath
+规范配置文件: $rulesPath
+团队规范手册: $manualPath
 校验脚本: python "$validatorPath" "$rulesPath"
 
-【请先判断我属于哪种情况】
-- 如果我提供了老项目文件夹路径或公司文档：请只读扫描目录与工程文件名，总结提炼规范后向我确认，再写入 rules.json 并运行校验脚本。
-- 如果我没有现成规范：请充当后期制片顾问，用后期人听得懂的语言问我几个关键问题，一起定好方案后写入 rules.json 并运行校验脚本。
+【执行原则（两段式）】
+1. 第一阶段（只谈习惯，不讲工具配置术语）：
+   - 如果我提供了老项目文件夹或现有文档：只读扫描，诊断结构与命名规律，整理成直观目录树与真实文件名示例让我确认。
+   - 如果我还没有规范：以制片顾问视角用大白话聊清业务、软件、协作与版本习惯，给出方案让我反复微调，直到我确认“以后就按这套规范来”。
+2. 第二阶段（我确认后再适配工具）：
+   - 同时生成/更新：$manualPath（给人看的项目规范手册）和 $rulesPath（给桌面端、AE、C4D、Blender 适配执行的规则文件）。
+   - 运行校验脚本确保通过，并提醒我在桌面端点击「重新加载规范」。
 
 ---
 $skillText
@@ -787,6 +799,9 @@ function Merge-SpecRulesWithDefaults {
                 $Loaded.scanRoots | Add-Member -NotePropertyName $prop -NotePropertyValue $def.scanRoots.$prop -Force
             }
         }
+        if ($null -eq $Loaded.scanRoots.excludeDirs) {
+            $Loaded.scanRoots | Add-Member -NotePropertyName excludeDirs -NotePropertyValue $def.scanRoots.excludeDirs -Force
+        }
         if ($Loaded.scanRoots.CG -and $null -eq $Loaded.scanRoots.CG.exts) {
             $baseExt = if ($Loaded.scanRoots.CG.ext) { [string]$Loaded.scanRoots.CG.ext } else { ".c4d" }
             $mergedExts = @($baseExt, ".blend") | Select-Object -Unique
@@ -817,7 +832,9 @@ function Merge-SpecRulesWithDefaults {
                 if ($nr.key -in @("AE_DRAFT", "AE_HANDOFF", "EXPORT_DRAFT", "EXPORT_REVIEW", "EXPORT_FINAL")) { $apps += "ae_output" }
                 elseif ($nr.key -eq "AE_PROJ") { $apps += "ae_save" }
                 elseif ($nr.key -eq "CG_PROJ") { $apps += "c4d_save" }
+                elseif ($nr.key -eq "BL_PROJ") { $apps += "blender_save" }
                 elseif ($nr.key -eq "CG_RENDER_DIR") { $apps += "c4d_render" }
+                elseif ($nr.key -eq "BL_RENDER_DIR") { $apps += "blender_render" }
                 $nr | Add-Member -NotePropertyName targetApps -NotePropertyValue $apps -Force
             }
         }
@@ -1000,56 +1017,107 @@ function New-ReadmeContent {
         [string]$FilePrefix
     )
     $rules = Get-SpecRules
-    $examplePrefix = if ($FilePrefix) { $FilePrefix } else { "久设宣传片" }
+    $fmt = $rules.formats
+    $cleanSep = if ($fmt) { ($fmt.cleanEmptySeparators -ne $false) } else { $true }
+    $v1 = Format-SpecVersion -Major 1 -Minor 0 -Mode "major" -Formats $fmt
+    $v2 = Format-SpecVersion -Major 2 -Minor 0 -Mode "major" -Formats $fmt
+    $vf = if ($fmt -and $fmt.finalTag) { [string]$fmt.finalTag } else { "VF" }
+    $todayStr = Format-SpecDate -Formats $fmt
+    $sd = if ($fmt -and $fmt.seqDigits) { [int]$fmt.seqDigits } else { 2 }
+    $seq1 = (1).ToString("D$sd")
+
+    $examplePrefix = if ($FilePrefix) { $FilePrefix } else { "示例片" }
     $authorName = if ($Author) { $Author } else { "制作人" }
-    $todayStr = Get-Date -Format "yyyyMMdd"
     $ruleLines = New-Object System.Text.StringBuilder
     foreach ($nr in @($rules.namingRules)) {
-        $exO = if ($nr.defaultContent) { $nr.defaultContent } else { "模块" }
-        $exName = Expand-SpecTemplate -Template $nr.template -Vars @{ P = $examplePrefix; O = $exO; V = "V01"; D = $todayStr; A = $authorName; R = "1080p"; SEQ = "01" }
-        [void]$ruleLines.AppendLine("$($nr.label)：$($nr.template)$($nr.defaultExt)  （存于 $($nr.dir)）")
+        $exO = if ($nr.defaultContent) { [string]$nr.defaultContent } else { "模块" }
+        $exVars = @{ P = $examplePrefix; O = $exO; V = $v1; D = $todayStr; A = $authorName; R = "1080p"; SEQ = $seq1 }
+        $exDir = Expand-SpecTemplate -Template ([string]$nr.dir) -Vars $exVars -CleanEmptySeparators $cleanSep
+        $exName = Expand-SpecTemplate -Template ([string]$nr.template) -Vars $exVars -CleanEmptySeparators $cleanSep
+        [void]$ruleLines.AppendLine("$($nr.label)：$($nr.template)$($nr.defaultExt)  （存于 $exDir）")
         [void]$ruleLines.AppendLine("  例：${exName}$($nr.defaultExt)")
     }
-    $aeRule = Get-NamingRule -Rules $rules -RuleKey "AE_PROJ"
-    $aeDir = if ($aeRule) { $aeRule.dir } else { "03_AE合成工程\01_主工程文件" }
-    $draftDirName = if ($rules.scanRoots.draftFolderName) { $rules.scanRoots.draftFolderName } else { "00_测试草稿" }
+    $folderLines = New-Object System.Text.StringBuilder
+    foreach ($fd in @($rules.folders)) {
+        [void]$folderLines.AppendLine("  - $fd")
+    }
+    $draftDirName = if ($rules.scanRoots.draftFolderName) { [string]$rules.scanRoots.draftFolderName } else { "00_测试草稿" }
+    $idLine = if ($ProjectId) { "项目编号：$ProjectId`r`n" } else { "" }
     return @"
-视频后期项目归档说明（README）
+项目归档与规范说明（README）
 ================================
 规范方案：$($rules.schemeName)
-项目编号：$ProjectId
-客户：$ClientName
+${idLine}客户：$ClientName
 项目名称：$ProjectName
 文件名前缀：$examplePrefix
 负责人：$Author
 交付日期：
-版本记录：V01粗剪｜V02一稿｜V03二稿｜VF最终版
+版本体系：$v1 / $v2 ... ｜ 终版：$vf
 
-【CG三维说明】
-三维软件：C4D / Blender / Maya / 其他：____
-场景数量：____
-渲染信息：渲染器 / 分辨率 / 帧率：____
+【归档自检清单】（交付归档前逐项核对）
+□ 原始素材与工程依赖（贴图 / 模型 / 字体 / 音频）已完整归位
+□ 主工程文件已按规范保存最新正式/终版（$vf）
+□ 交付成片、客户修改记录与交付清单已留存
+□ 临时草稿（$draftDirName）、渲染缓存等大体积临时文件已按需清理
 
-【AE合成说明】
-AE工程位置：$aeDir
-使用到的包装/动效：____（片头片尾 / 字幕 / 转场 / 特效合成）
-
-【归档自检清单】（交付归档前逐项打勾）
-□ 源素材齐全
-□ PR/AE最终工程已保存
-□ CG三维源工程完整（含模型、贴图）
-□ AI素材 + 提示词文档已存档
-□ 交付成片完整
-□ 客户修改记录已留存
-□ 已在归档台账登记
-
-【归档红线】
-必须保留：原始拍摄素材、CG源工程、模型贴图、AI素材+提示词、最终剪辑工程、交付成片、修改记录
-可删除：$draftDirName、渲染缓存、无用临时小样、重复废弃版本
+【项目目录结构】
+$($folderLines.ToString().TrimEnd())
 
 【当前命名规范速查】
 项目根文件夹：$($rules.project.folderTemplate)
 $($ruleLines.ToString().TrimEnd())
+"@
+}
+
+function New-SpecManualMarkdown {
+    param([string]$ToolRoot = $Script:ToolRoot)
+    $rules = Get-SpecRules -ToolRoot $ToolRoot
+    $fmt = $rules.formats
+    $cleanSep = if ($fmt) { ($fmt.cleanEmptySeparators -ne $false) } else { $true }
+    $v1 = Format-SpecVersion -Major 1 -Minor 0 -Mode "major" -Formats $fmt
+    $v1Min = Format-SpecVersion -Major 1 -Minor 1 -Mode "minor" -Formats $fmt
+    $vf = if ($fmt -and $fmt.finalTag) { [string]$fmt.finalTag } else { "VF" }
+    $today = Format-SpecDate -Formats $fmt
+    $sd = if ($fmt -and $fmt.seqDigits) { [int]$fmt.seqDigits } else { 2 }
+    $seq1 = (1).ToString("D$sd")
+
+    $folderBlock = (@($rules.folders) | ForEach-Object { "├── $_" }) -join "`r`n"
+    $rows = New-Object System.Text.StringBuilder
+    foreach ($nr in @($rules.namingRules)) {
+        $oVal = if ($nr.defaultContent) { [string]$nr.defaultContent } else { "主内容" }
+        $vars = @{ P = "示例项目"; O = $oVal; V = $v1; D = $today; A = "张三"; R = "1080p"; SEQ = $seq1 }
+        $dOut = Expand-SpecTemplate -Template ([string]$nr.dir) -Vars $vars -CleanEmptySeparators $cleanSep
+        $fOut = (Expand-SpecTemplate -Template ([string]$nr.template) -Vars $vars -CleanEmptySeparators $cleanSep) + ([string]$nr.defaultExt)
+        [void]$rows.AppendLine("| $($nr.label) | ``$dOut`` | ``$fOut`` |")
+    }
+    $draftName = if ($rules.scanRoots.draftFolderName) { [string]$rules.scanRoots.draftFolderName } else { "00_测试草稿" }
+    return @"
+# 项目文件夹与文件命名规范手册
+
+> 当前方案：**$($rules.schemeName)**  
+> 本文档由 **ProjectSpecTool** 自动同步自 `rules.json`，供团队成员日常建项、归档与交接对照使用。
+
+---
+
+## 一、项目根文件夹与目录结构
+
+- **根目录命名**：``$($rules.project.folderTemplate)``
+- **日期与序号格式**：``$($fmt.dateFormat)`` / $sd 位流水号（示例：``$today`` / ``$seq1``）
+- **版本号体系**：正式版 ``$v1`` · 小版本 ``$v1Min`` · 终版 ``$vf``
+- **测试草稿目录**：``$draftName``
+
+```text
+项目根目录/
+$folderBlock
+```
+
+---
+
+## 二、各类文件命名规则与示例
+
+| 用途 / 软件 | 存放目录 | 文件名示例 |
+|---|---|---|
+$($rows.ToString().TrimEnd())
 "@
 }
 
@@ -1162,10 +1230,14 @@ function Get-ManagedProjects {
     $result = @()
     if (-not (Test-Path -LiteralPath $ProjectsRoot)) { return $result }
 
+    $rules = Get-SpecRules
+    $idPrefix = if ($rules.project.idPrefix) { [regex]::Escape([string]$rules.project.idPrefix) } else { "P" }
+    $idPat = "^(?:${idPrefix}|P)\d+[_-]"
+
     $dirs = Get-ChildItem -LiteralPath $ProjectsRoot -Directory -Depth 1 -ErrorAction SilentlyContinue | Sort-Object Name -Descending
     foreach ($d in $dirs) {
         $metaPath = Join-Path $d.FullName ".project_spec.json"
-        if ((Test-Path -LiteralPath $metaPath) -or ($d.Name -match '^P\d+_')) {
+        if ((Test-Path -LiteralPath $metaPath) -or ($d.Name -match $idPat)) {
             $meta = Read-Utf8Json -Path $metaPath
             $prefix = if ($meta -and $meta.filePrefix) { $meta.filePrefix } else {
                 if ($d.Name -match '^P\d+_\d+_([^_]+)_(.+)$') {
@@ -1420,6 +1492,40 @@ function Set-ProjectFileNote {
     Save-ProjectNotes -ProjectPath $ProjectPath -NotesObj $notes
 }
 
+function Get-FilteredFilesRecursive {
+    param(
+        [string]$BaseDir,
+        [string[]]$ActiveExts,
+        [string[]]$ExcludeDirNames
+    )
+    $out = New-Object System.Collections.Generic.List[System.IO.FileInfo]
+    if (-not (Test-Path -LiteralPath $BaseDir)) { return $out }
+    $exclSet = @{}
+    foreach ($dn in @($ExcludeDirNames)) {
+        if ($dn) { $exclSet[([string]$dn).Trim().ToLowerInvariant()] = $true }
+    }
+    $stack = New-Object System.Collections.Generic.Stack[string]
+    $stack.Push($BaseDir)
+    while ($stack.Count -gt 0) {
+        $cur = $stack.Pop()
+        $entries = Get-ChildItem -LiteralPath $cur -Force -ErrorAction SilentlyContinue
+        foreach ($ent in $entries) {
+            if ($ent.PSIsContainer) {
+                $nameLow = $ent.Name.ToLowerInvariant()
+                if ($exclSet.ContainsKey($nameLow)) { continue }
+                if ($ent.FullName -match '\\xuanyun\\备份(\\|$)') { continue }
+                $stack.Push($ent.FullName)
+            } else {
+                $ext = $ent.Extension
+                if (($ActiveExts | Where-Object { $_.Equals($ext, [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0) {
+                    [void]$out.Add($ent)
+                }
+            }
+        }
+    }
+    return $out
+}
+
 function Get-ProjectEngineeringFiles {
     param(
         [string]$ProjectPath,
@@ -1436,6 +1542,17 @@ function Get-ProjectEngineeringFiles {
 
     $rules = Get-SpecRules
     $draftName = if ($rules.scanRoots.draftFolderName) { [string]$rules.scanRoots.draftFolderName } else { "00_测试草稿" }
+    $globalExcludes = @(
+        "Adobe Premiere Pro Auto-Save",
+        "Adobe Premiere Pro Audio Previews",
+        "Adobe After Effects 自动保存",
+        "Adobe After Effects Auto-Save",
+        "备份"
+    )
+    if ($rules.scanRoots.excludeDirs) {
+        $globalExcludes += @($rules.scanRoots.excludeDirs | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -ne "" })
+    }
+
     $scanRoots = @()
     foreach ($sa in (Get-ScanAppsSpec -Rules $rules)) {
         $exts = if ($sa.exts -and @($sa.exts).Count -gt 0) {
@@ -1445,11 +1562,14 @@ function Get-ProjectEngineeringFiles {
         } else {
             @()
         }
+        $appExcludes = @($globalExcludes)
+        if ($sa.excludeDirs) {
+            $appExcludes += @($sa.excludeDirs | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -ne "" })
+        }
         if ($sa.dir -and $exts.Count -gt 0) {
-            $scanRoots += @{ Dir = (Join-Path $ProjectPath ([string]$sa.dir)); KindGroup = [string]$sa.kind; Exts = $exts }
+            $scanRoots += @{ Dir = (Join-Path $ProjectPath ([string]$sa.dir)); KindGroup = [string]$sa.kind; Exts = $exts; ExcludeDirs = $appExcludes }
         }
     }
-    $excludePattern = '\\(Adobe Premiere Pro Auto-Save|Adobe Premiere Pro Audio Previews|Adobe After Effects 自动保存|Adobe After Effects Auto-Save|02_工程缓存|03_工程备份|04_工程缓存|05_工程备份|备份|xuanyun\\备份)(\\|$)'
 
     $rows = @()
     foreach ($sr in $scanRoots) {
@@ -1468,11 +1588,7 @@ function Get-ProjectEngineeringFiles {
             $activeExts = @($sr.Exts | Where-Object { $_.Equals($wantExt, [System.StringComparison]::OrdinalIgnoreCase) })
             if ($activeExts.Count -eq 0) { continue }
         }
-        $files = Get-ChildItem -LiteralPath $sr.Dir -Recurse -File -ErrorAction SilentlyContinue | Where-Object {
-            $ext = $_.Extension
-            ($activeExts | Where-Object { $_.Equals($ext, [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0 -and
-            ($_.FullName -notmatch $excludePattern)
-        }
+        $files = Get-FilteredFilesRecursive -BaseDir $sr.Dir -ActiveExts $activeExts -ExcludeDirNames $sr.ExcludeDirs
         foreach ($f in $files) {
             $rel = Get-RelativeProjectPath -ProjectPath $ProjectPath -FilePath $f.FullName
             $key = $rel.ToLowerInvariant()
@@ -1486,6 +1602,8 @@ function Get-ProjectEngineeringFiles {
             $notePreview = (($note -replace '[\r\n]+', '  ').Trim())
             $rowKind = if ($sr.KindGroup -eq "CG") {
                 if ($f.Extension.Equals(".blend", [System.StringComparison]::OrdinalIgnoreCase)) { "BL" } else { "C4D" }
+            } elseif ($sr.KindGroup -eq "BLENDER") {
+                "BL"
             } else { $sr.KindGroup }
             $rows += [PSCustomObject]@{
                 Star = $star

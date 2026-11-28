@@ -203,7 +203,17 @@
             noteMap[k] = it;
         }
         var results = [];
-        var skipRe = /(Adobe After Effects 自动保存|Adobe After Effects Auto-Save|02_工程素材|03_AE模版|04_工程缓存|05_工程备份|06_AE渲染输出)/i;
+        var skipAlwaysRe = /^(Adobe After Effects 自动保存|Adobe After Effects Auto-Save|备份)$/i;
+        var exclMap = {};
+        var customExcl = (aeCfg && aeCfg.excludeDirs instanceof Array) ? aeCfg.excludeDirs : null;
+        var rootExcl = (rules.scanRoots && rules.scanRoots.excludeDirs instanceof Array) ? rules.scanRoots.excludeDirs : null;
+        if (customExcl || rootExcl) {
+            if (rootExcl) { for (var e1 = 0; e1 < rootExcl.length; e1++) exclMap[String(rootExcl[e1]).toLowerCase()] = true; }
+            if (customExcl) { for (var e2 = 0; e2 < customExcl.length; e2++) exclMap[String(customExcl[e2]).toLowerCase()] = true; }
+        } else {
+            var legacyExcl = ["02_工程素材", "03_AE模版", "04_工程缓存", "05_工程备份", "06_AE渲染输出"];
+            for (var e3 = 0; e3 < legacyExcl.length; e3++) exclMap[legacyExcl[e3].toLowerCase()] = true;
+        }
 
         function walk(folder) {
             var children = folder.getFiles();
@@ -211,7 +221,7 @@
                 var item = children[c];
                 if (item instanceof Folder) {
                     var dn = decodeURI(item.name);
-                    if (!skipRe.test(dn)) {
+                    if (!skipAlwaysRe.test(dn) && !exclMap[dn.toLowerCase()]) {
                         walk(item);
                     }
                 } else if (item instanceof File) {
@@ -436,6 +446,18 @@
         return null;
     }
 
+    function getAeSaveRule(rules) {
+        if (rules && (rules.namingRules instanceof Array)) {
+            for (var i = 0; i < rules.namingRules.length; i++) {
+                var r = rules.namingRules[i];
+                if (r && (r.targetApps instanceof Array) && arrayContains(r.targetApps, "ae_save")) {
+                    return r;
+                }
+            }
+        }
+        return getNamingRule(rules, "AE_PROJ");
+    }
+
     function getAeOutputRules(rules) {
         var out = [];
         var i;
@@ -566,6 +588,9 @@
         }
 
         if (cfg.lastProjectPath) addProj(cfg.lastProjectPath);
+        var rulesObj = loadSpecRules();
+        var idPref = (rulesObj && rulesObj.project && rulesObj.project.idPrefix) ? String(rulesObj.project.idPrefix) : "P";
+        var idRe = new RegExp("^(?:" + escapeRegexGlobal(idPref) + "|P)\\d+[_-]");
         var rootFolder = new Folder(normalizePath(cfg.projectsRoot || "D:/Project/2026"));
         if (rootFolder.exists) {
             var items = rootFolder.getFiles();
@@ -574,7 +599,7 @@
                 if (items[i] instanceof Folder) {
                     var nm = decodeURI(items[i].name);
                     var hasMeta = (new File(items[i].fsName + "/.project_spec.json")).exists;
-                    if (hasMeta || /^P\d+_/.test(nm)) {
+                    if (hasMeta || idRe.test(nm)) {
                         addProj(items[i].fsName);
                     } else {
                         var subItems = items[i].getFiles();
@@ -582,7 +607,7 @@
                             if (subItems[j] instanceof Folder) {
                                 var snm = decodeURI(subItems[j].name);
                                 var sMeta = (new File(subItems[j].fsName + "/.project_spec.json")).exists;
-                                if (sMeta || /^P\d+_/.test(snm)) {
+                                if (sMeta || idRe.test(snm)) {
                                     addProj(subItems[j].fsName);
                                 }
                             }
@@ -598,7 +623,7 @@
         if (!app.project || !app.project.file) return "";
         var rules = loadSpecRules();
         var fmt = rules.formats || {};
-        var aeRule = getNamingRule(rules, "AE_PROJ");
+        var aeRule = getAeSaveRule(rules);
         var extRe = new RegExp(escapeRegexGlobal((aeRule && aeRule.defaultExt) ? aeRule.defaultExt : ".aep") + "$", "i");
         var nm = decodeURI(app.project.file.name).replace(extRe, "");
         var vp = escapeRegexGlobal(fmt.versionPrefix || "V");
@@ -971,7 +996,7 @@
             var fmt = rules.formats || {};
             var finalTag = fmt.finalTag || "VF";
             btnSaveVF.text = "存终版(" + finalTag + ")";
-            var aeSaveRule = getNamingRule(rules, "AE_PROJ");
+            var aeSaveRule = getAeSaveRule(rules);
             lblModule.text = ((aeSaveRule && aeSaveRule.contentLabel) ? String(aeSaveRule.contentLabel) : "模块名") + ":";
             var outRules = getAeOutputRules(rules);
             var sigParts = [finalTag];
@@ -1398,7 +1423,7 @@
             var fmt = rules.formats || {};
             var cleanSep = (fmt.cleanEmptySeparators !== false);
             var seqDigits = parseInt(fmt.seqDigits || 2, 10);
-            var aeRule = getNamingRule(rules, "AE_PROJ");
+            var aeRule = getAeSaveRule(rules);
             var ext = (aeRule && aeRule.defaultExt) ? aeRule.defaultExt : ".aep";
             if (!trimStr(etModule.text) && aeRule && aeRule.defaultContent) mod = sanitizeName(aeRule.defaultContent);
             var today = formatSpecDate(fmt);

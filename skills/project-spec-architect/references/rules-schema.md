@@ -9,7 +9,10 @@
   "formats": { ... },
   "project": { ... },
   "scanApps": [ ... ],
-  "scanRoots": { "draftFolderName": "00_测试草稿" },
+  "scanRoots": {
+    "draftFolderName": "00_测试草稿",
+    "excludeDirs": [ "缓存或渲染输出目录名" ]
+  },
   "folders": [ "相对路径1", "相对路径2" ],
   "namingRules": [ ... ]
 }
@@ -48,11 +51,14 @@
 ## 4. `scanApps` 与 `scanRoots`
 
 - `scanApps`: 工程总览页签要扫描的软件类型数组，每项包含：
-  - `kind`: 简短标识（如 `"PR"`, `"AE"`, `"CG"`, `"BLENDER"`）
-  - `label`: 下拉筛选显示名称（如 `"AE 工程"`）
+  - `kind`: 简短标识（如 `"PR"`, `"AE"`, `"CG"`, `"C4D"`, `"BLENDER"`）
+  - `label`: 下拉筛选显示名称（如 `"AE 工程"`、`"三维 (C4D+BL)"`）
   - `dir`: 相对项目根目录的扫描路径（如 `"03_AE合成工程"`）
-  - `ext`: 工程扩展名（如 `".aep"`）
+  - `ext`: 主工程扩展名（如 `".aep"`）
+  - `exts` *(可选)*: 多扩展名数组（如 `[".c4d", ".blend"]`，用于 C4D 与 Blender 共用同一目录时；若 C4D 与 Blender 分目录，可分别配 `"C4D"` 与 `"BLENDER"` 两项）
+  - `excludeDirs` *(可选)*: 该软件扫描时额外跳过的子目录名数组
 - `scanRoots.draftFolderName`: 测试草稿目录名（如 `"00_测试草稿"` 或 `"_WIP"`），命中该目录名时列表会自动归类为 `测试`。
+- `scanRoots.excludeDirs` *(可选)*: 全局扫描工程时跳过的目录名数组（如渲染输出、缓存、素材、贴图、备份目录，避免扫描大量渲染序列帧）。
 
 ---
 
@@ -69,14 +75,14 @@
 
 | 字段 | 必填 | 说明 |
 |---|---|---|
-| `key` | 是 | 唯一英文标识（字母/数字/下划线）。约定关键保留 Key：`AE_PROJ`（AE工程保存）、`CG_PROJ`（C4D工程保存）。 |
+| `key` | 是 | 唯一英文标识（字母/数字/下划线）。保存主规则通常使用 `AE_PROJ` / `CG_PROJ` / `BL_PROJ`（或通过 `targetApps` 指定）。 |
 | `label` | 是 | 界面按钮/下拉显示名称（如 `"竖屏成片(9:16)"`） |
 | `dir` | 是 | 目标相对目录（支持日期/内容/序号占位符，如 `"02_CG\\RENDERS\\{D}_{SEQ}"`） |
-| `template` | 是 | 文件名模板（不含扩展名）。**若用于 C4D 序列前缀且需要末尾下划线，请以 `_` 结尾**（如 `"{O}_{SEQ}_"`）。 |
+| `template` | 是 | 文件名模板（不含扩展名）。**若用于 C4D/Blender 序列前缀且需要末尾下划线，请以 `_` 结尾**（如 `"{O}_{SEQ}_"`）。 |
 | `defaultContent` | 否 | `{O}` 为空时使用的默认内容名（可为 `""`） |
 | `defaultExt` | 否 | 默认扩展名（如 `".aep"`、`".mp4"`、`""`） |
-| `contentLabel` | 否 | 界面输入框标签覆盖（仅用于 `AE_PROJ` / `CG_PROJ`，如 `"镜头号"` 替代默认的 `"模块名"` / `"场景名"`） |
-| `targetApps` | 是 | 适用端数组，决定规则出现在哪里：<br>• `"desktop"`: 桌面端【3. 文件改名与归档】下拉<br>• `"ae_save"`: AE 工程保存主规则（`AE_PROJ`）<br>• `"ae_output"`: **AE 面板动态生成的输出按钮**（按数组顺序排列）<br>• `"c4d_save"`: C4D 工程保存主规则（`CG_PROJ`）<br>• `"c4d_render"`: **C4D 渲染输出预设**（1条时简洁模式，多条时出现下拉切换） |
+| `contentLabel` | 否 | 界面输入框标签覆盖（用于保存主规则，如 `"镜头号"` 替代默认的 `"模块名"` / `"场景名"`） |
+| `targetApps` | 是 | 适用端数组，决定规则出现在哪里：<br>• `"desktop"`: 桌面端【3. 文件改名与归档】下拉<br>• `"ae_save"`: AE 工程保存主规则<br>• `"ae_output"`: **AE 面板动态生成的输出按钮**（按数组顺序排列）<br>• `"c4d_save"`: C4D 工程保存主规则（若未单独配 `blender_save`，Blender 也会共用此规则）<br>• `"c4d_render"`: **C4D 渲染输出预设**（若未单独配 `blender_render`，Blender 也会共用）<br>• `"blender_save"`: *(可选)* Blender 独立保存主规则（仅当 Blender 与 C4D 路径/命名不同时配置）<br>• `"blender_render"`: *(可选)* Blender 独立渲染输出预设 |
 | `draftDir` | 否 | 测试草稿存放目录（仅 `AE_PROJ` / `CG_PROJ`） |
 | `draftTemplate` | 否 | 测试草稿文件名模板（仅 `AE_PROJ` / `CG_PROJ`） |
 | `conflictTemplate` | 否 | 输出文件重名时的兜底模板（如 `"{P}_{V}_{D}_{SEQ}_{R}"`） |

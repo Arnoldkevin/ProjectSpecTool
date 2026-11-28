@@ -161,9 +161,10 @@ def load_spec_rules():
 
 
 def get_cg_scan_config(rules):
-    for sa in rules.get("scanApps", []):
-        if isinstance(sa, dict) and sa.get("kind") == "CG":
-            return sa
+    for kind_target in ("BLENDER", "CG"):
+        for sa in rules.get("scanApps", []):
+            if isinstance(sa, dict) and sa.get("kind") == kind_target:
+                return sa
     return rules.get("scanRoots", {}).get("CG", {"dir": "04_CG三维工程", "ext": ".c4d", "exts": [".c4d", ".blend"]})
 
 
@@ -177,22 +178,34 @@ def get_naming_rule(rules, key):
     return None
 
 
+def get_blender_save_rule(rules):
+    for target in ("blender_save", "c4d_save"):
+        for r in rules.get("namingRules", []):
+            if isinstance(r, dict) and isinstance(r.get("targetApps"), list) and target in r["targetApps"]:
+                return r
+    return get_naming_rule(rules, "BL_PROJ") or get_naming_rule(rules, "CG_PROJ")
+
+
 def get_cg_render_rules(rules):
-    out = []
+    bl_out = []
+    cg_out = []
     for r in rules.get("namingRules", []):
         if not isinstance(r, dict):
             continue
         apps = r.get("targetApps")
         if isinstance(apps, list):
-            if "c4d_render" in apps or "blender_render" in apps:
-                out.append(r)
+            if "blender_render" in apps:
+                bl_out.append(r)
+            if "c4d_render" in apps:
+                cg_out.append(r)
         elif r.get("key") == "CG_RENDER_DIR":
-            out.append(r)
-    if not out:
-        fallback = get_naming_rule(rules, "CG_RENDER_DIR")
-        if fallback:
-            out = [fallback]
-    return out
+            cg_out.append(r)
+    if bl_out:
+        return bl_out
+    if cg_out:
+        return cg_out
+    fallback = get_naming_rule(rules, "CG_RENDER_DIR")
+    return [fallback] if fallback else []
 
 
 def format_spec_date(formats):
@@ -311,6 +324,9 @@ def list_managed_projects(cfg=None):
         })
 
     add_proj(cfg.get("lastProjectPath", ""))
+    rules = load_spec_rules()
+    id_pref = ((rules.get("project") or {}).get("idPrefix")) or "P"
+    id_re = re.compile(rf"^(?:{re.escape(id_pref)}|P)\d+[_-]")
     root = cfg.get("projectsRoot") or r"D:\Project\2026"
     if os.path.isdir(root):
         try:
@@ -322,7 +338,7 @@ def list_managed_projects(cfg=None):
             if not os.path.isdir(full):
                 continue
             has_meta = os.path.exists(os.path.join(full, ".project_spec.json"))
-            if has_meta or re.match(r"^P\d+_", entry):
+            if has_meta or id_re.match(entry):
                 add_proj(full)
             else:
                 try:
@@ -330,7 +346,7 @@ def list_managed_projects(cfg=None):
                         sfull = os.path.join(full, sub)
                         if os.path.isdir(sfull):
                             s_meta = os.path.exists(os.path.join(sfull, ".project_spec.json"))
-                            if s_meta or re.match(r"^P\d+_", sub):
+                            if s_meta or id_re.match(sub):
                                 add_proj(sfull)
                 except Exception:
                     pass
@@ -341,7 +357,7 @@ def parse_scene_from_filepath(filepath, rules=None, proj_prefix=""):
     if rules is None:
         rules = load_spec_rules()
     fmt = rules.get("formats", {})
-    cg_rule = get_naming_rule(rules, "CG_PROJ")
+    cg_rule = get_blender_save_rule(rules)
     default_c = (cg_rule.get("defaultContent") if cg_rule else None) or "主场景"
     if not filepath:
         return default_c
@@ -433,7 +449,7 @@ def compute_blend_save_path(proj_path, file_prefix, author, scene, mode, rules=N
     fmt = rules.get("formats", {})
     clean_sep = fmt.get("cleanEmptySeparators", True) is not False
     seq_digits = int(fmt.get("seqDigits") or 2)
-    cg_rule = get_naming_rule(rules, "CG_PROJ")
+    cg_rule = get_blender_save_rule(rules)
     ext = ".blend"
     default_c = (cg_rule.get("defaultContent") if cg_rule else None) or "主场景"
     prefix = sanitize_name(file_prefix) or "项目"
@@ -629,10 +645,19 @@ def scan_blend_files(proj_path, rules=None):
         it.get("relPath", "").replace("/", "\\").lstrip("\\").lower(): it
         for it in notes.get("items", [])
     }
-    excluded_dirs = {"备份", "02_模型资产_MODEL", "03_材质贴图_TEXTURE", "04_渲染序列_RENDER", "05_三维参考图_REF"}
+    excluded_dirs_low = {"备份"}
+    root_excl = (rules.get("scanRoots") or {}).get("excludeDirs")
+    app_excl = cg_cfg.get("excludeDirs") if isinstance(cg_cfg, dict) else None
+    if isinstance(root_excl, list) or isinstance(app_excl, list):
+        for d_name in (root_excl or []) + (app_excl or []):
+            if d_name:
+                excluded_dirs_low.add(str(d_name).strip().lower())
+    else:
+        for d_name in ("02_模型资产_MODEL", "03_材质贴图_TEXTURE", "04_渲染序列_RENDER", "05_三维参考图_REF"):
+            excluded_dirs_low.add(d_name.lower())
     rows = []
     for root, dirs, files in os.walk(cg_root):
-        dirs[:] = [d for d in dirs if d not in excluded_dirs]
+        dirs[:] = [d for d in dirs if d.lower() not in excluded_dirs_low]
         for fn in files:
             # Exact .blend only — automatically ignores Blender .blend1/.blend2 backup files
             if not fn.lower().endswith(".blend"):

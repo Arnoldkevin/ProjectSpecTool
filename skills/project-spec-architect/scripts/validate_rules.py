@@ -9,7 +9,7 @@ import re
 import sys
 
 ILLEGAL_PATH_CHARS = set('*?"<>|')
-VALID_APPS = {"desktop", "ae_save", "ae_output", "c4d_save", "c4d_render"}
+VALID_APPS = {"desktop", "ae_save", "ae_output", "c4d_save", "c4d_render", "blender_save", "blender_render"}
 
 
 def format_date(fmt):
@@ -100,8 +100,14 @@ def validate_rules_file(path):
             errors.append("scanApps 若提供则必须是非空数组")
         else:
             for idx, sa in enumerate(scan_apps):
-                if not isinstance(sa, dict) or not sa.get("kind") or not sa.get("dir") or not sa.get("ext"):
-                    errors.append(f"scanApps[{idx}] 必须包含 kind, dir, ext")
+                if not isinstance(sa, dict) or not sa.get("kind") or not sa.get("dir") or (not sa.get("ext") and not sa.get("exts")):
+                    errors.append(f"scanApps[{idx}] 必须包含 kind, dir, ext(或 exts)")
+                if isinstance(sa, dict) and "excludeDirs" in sa and not isinstance(sa["excludeDirs"], list):
+                    errors.append(f"scanApps[{idx}].excludeDirs 必须是数组")
+
+    sr = data.get("scanRoots")
+    if isinstance(sr, dict) and "excludeDirs" in sr and not isinstance(sr["excludeDirs"], list):
+        errors.append("scanRoots.excludeDirs 必须是数组")
 
     # namingRules
     rules = data.get("namingRules")

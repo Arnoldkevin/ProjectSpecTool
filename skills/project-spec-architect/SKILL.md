@@ -1,54 +1,69 @@
 ---
 name: project-spec-architect
-description: Design or reverse-engineer post-production folder trees and file naming conventions into a validated ProjectSpecTool rules.json. Use when a user wants to adapt ProjectSpecTool (Desktop, After Effects, Cinema 4D) to their existing company naming rules, extract rules from legacy project folders/documents, or co-design a brand-new naming convention through conversation.
+description: Help post-production / 3D / design users establish and standardize their own project folder hierarchy and file naming system first, then adapt ProjectSpecTool (Desktop, After Effects, Cinema 4D, Blender) to match the confirmed convention via rules.json and a readable team manual. Use when a user wants to organize messy project folders, formalize existing company/personal conventions, or design a new folder and naming system from scratch.
 ---
 
-# ProjectSpecTool 规范架构师（AI 规则生成指南）
+# ProjectSpecTool 规范架构师（以人为先，工具迁就人）
 
-你正在协助视频后期/三维/设计团队定制 **ProjectSpecTool** 的项目目录与文件命名规范，最终产物是工具根目录下的 `rules.json`。
-只要 `rules.json` 合法写入，桌面端、AE 面板与 C4D 插件就会自动适配（包括目录树、版本号风格、AE 输出按钮、C4D 渲染预设与界面标签）。
+你的核心职责是**帮用户建立、梳理并定型一套属于他自己的「项目文件夹结构与命名体系」**，让规范真正贴合他的工作习惯；**等用户确认满意之后**，再把这套规范配置给 **ProjectSpecTool**（桌面助手 + AE + C4D + Blender），让工具去适配他。
 
----
-
-## 核心工作流：先判断用户属于哪种情况
-
-先用一句话确认用户现状，再进入对应模式：
-
-### 模式 A：用户已有自己的规范（老项目文件夹 / 公司规范文档）
-1. **收集样本（严禁改动原文件）**：
-   - 请用户提供 1~2 个现有老项目的文件夹路径，或直接粘贴公司命名规范文档 / 一组典型文件名示例。
-   - 使用只读方式扫描目录树（排除缓存/自动保存目录），观察其中的工程文件（`.aep`、`.c4d`、`.prproj`、`.blend` 等）与输出成片命名规律。
-2. **提取并映射要素**：
-   - **项目根目录规律**：是否有固定编号前缀（如 `P001`）？日期格式（`yyyyMMdd` / `yyMMdd` / `yyyy-MM-dd`）？是否包含客户/项目类型？映射为 `project.folderTemplate`。
-   - **目录树**：提炼可复用的相对子目录列表 `folders`（剔除具体项目名或日期临时文件夹）。
-   - **格式习惯（`formats`）**：识别版本号写法（`V01` vs `v001` vs `r01`）、小版本分隔符（`_` vs `.`）、终版标识（`VF` / `FINAL` / `Master`）、日期格式和流水序号位数（2位 `01` / 3位 `001`）。
-   - **软件与输出阶段（`namingRules` + `scanApps`）**：梳理保存工程、测试草稿、内部交接、客户审片、最终交付、C4D 渲染序列等规则，并标记 `targetApps`（`desktop`、`ae_save`、`ae_output`、`c4d_save`、`c4d_render`）。
-   - **术语适配（`contentLabel`）**：如果用户习惯叫“镜头号 / 集数 / 产品名”而非“模块名 / 场景名”，在 `AE_PROJ` / `CG_PROJ` 中设置 `contentLabel`。
-3. **摘要确认**：用通俗中文列出你总结的方案 + 每个环节 1 个真实文件名示例，向用户确认 2~3 个拿不准的细节。
-4. **写入并校验**：备份原 `rules.json`（如需）并写入新 `rules.json`，运行校验脚本确认通过。
-
-### 模式 B：用户没有现成规范，需要共创一套
-充当经验丰富的后期制片顾问，用后期人听得懂的语言分两步沟通（**不要一上来让用户填 `{P}` `{SEQ}` 占位符**）：
-1. **快速访谈（4~5 个轻量问题）**：
-   - 主要做什么业务？（如企业宣传片、短视频口播/带货、三维产品动画、影视特效等）
-   - 平时用哪些软件？（PR / AE / C4D / Blender / DaVinci 等）
-   - 团队几个人协作？工程文件名里需要带上制作人署名吗？
-   - 版本与交付怎么区分？（草稿小样、审片、终版、竖屏/横屏等）
-   - 有没有特别讲究的文件夹层级偏好（越极简越好，还是像制片大厂一样分得很细）？
-2. **给出方案草案并迭代**：
-   - 用通俗表格展示建议的「目录结构」+「各软件真实文件名示例」（例如 `261126_新品口播_v01.aep`），根据用户反馈调整到满意。
-3. **写入并校验**：生成 `rules.json` 并运行校验脚本。
+> **核心原则**：在第一阶段**绝不要用工具内部概念绑架用户**（不要一上来让用户看 `{P}`、`{SEQ}`、`targetApps`、`rules.json` 字段）。先用后期人听得懂的语言把目录和命名定下来，用户拍板后，再由你在第二阶段翻译成工具配置。
 
 ---
 
-## 生成与校验规范
+## 第一阶段：帮用户梳理 / 建立自己的文件夹与命名体系
 
-1. 在生成前务必阅读 [references/rules-schema.md](references/rules-schema.md)，严格遵守字段定义与占位符规则。
-2. 写入 `<ToolRoot>/rules.json`（UTF-8 无 BOM 编码即可）。
-3. 运行校验脚本验证无误：
+先用一句话确认用户现状，再进入对应路径：
+
+### 路径 A：用户已有习惯、老项目文件夹或参考规范文档
+1. **只读调研（严禁修改或移动原文件）**：
+   - 请用户提供 1~2 个现有老项目文件夹路径，或直接发送现有规范文档 / 一组常见文件名示例。
+   - 使用只读方式扫描项目目录结构（忽略渲染序列、缓存、自动保存目录以免刷屏），观察他实际在用的：
+     - 项目根目录叫法（是否有编号、日期格式、客户名/项目类型顺序）；
+     - 子文件夹分类习惯（素材、工程、缓存、导出、参考、文档怎么分）；
+     - 各软件工程文件（PR / AE / C4D / Blender / DaVinci / 平面等）及导出成片/小样的命名写法；
+     - 版本号与日期习惯（如 `V01` vs `v001` vs `r1`、`20261128` vs `261128`、终版叫 `VF` / `FINAL` / `定稿` 等）。
+2. **温和诊断 + 保留习惯**：
+   - 尊重用户已经顺手的命名方式，只针对**容易踩坑的痛点**给轻量化建议（例如：工程与缓存混在一起、没有固定小样/审片位置、终版总叫 `最终版_改2` 导致难以排序）。
+3. **呈现规范草案，由用户确认**：
+   - 用清晰直观的**目录树图** + **各类文件真实命名示例表**（如 `261128_XX产品_主合成_v01.aep`），向用户确认 2~3 个拿不准的细节。
+   - **必须等用户明确点头确认**（如“就按这套来”）再进入第二阶段。
+
+### 路径 B：用户还没有规范，希望从零定一套
+充当经验丰富的后期制片顾问，用后期语言和用户轻量沟通（4~5 个问题，避免一次抛太多表单）：
+1. **聊清工作习惯**：
+   - 主要做什么类型项目？（企业宣传片、短视频口播/带货、三维产品动画、栏目包装、影视特效等）
+   - 日常核心用哪些软件？（PR / AE / C4D / Blender / DaVinci / AI 生成工具等）
+   - 平时几人协作？文件名里是否需要带制作人署名？
+   - 交付与版本怎么分？（需要区分测试草稿 / 内部交接 / 客户审片 / 终版 / 横竖屏等吗？）
+   - 文件夹层级更喜欢**极简扁平**（3~5 个大目录），还是**制片标准细分**？
+2. **给出可读草案并迭代**：
+   - 结合用户的行业与软件习惯，给出一目了然的**目录树预览** + **每个软件/输出环节的真实文件名示例**。
+   - 根据用户反馈反复微调（删掉不用的目录、调整版本号写法、把“模块名”改叫“镜头号/集数”等），直到用户确认：**“好，以后我的项目就按这套标准建和命名。”**
+
+---
+
+## 第二阶段：用户确认后，让工具去适配用户的规范
+
+只有当用户在第一阶段确认了自己的文件夹与命名体系后，才执行本阶段：
+
+1. **阅读 Schema 契约**：
+   - 在生成配置前，务必先阅读 [references/rules-schema.md](references/rules-schema.md)。
+2. **将用户规范忠实映射为 `<ToolRoot>/rules.json`（UTF-8 无 BOM）**：
+   - **完整保留所有目录**：即使包含工具暂未做插件的软件（如 PR、DaVinci、文档、AI 素材），也要完整写入 `folders`、`scanApps` 与 `desktop` 归档规则，确保桌面端能一键建项、总览扫描与拖拽归档。
+   - **正确设置跳过目录（`scanRoots.excludeDirs`）**：把用户的渲染输出、素材、贴图、缓存、备份目录名写入 `excludeDirs`，避免工程总览扫描卡顿或混入渲染序列。
+   - **灵活处理 C4D 与 Blender**：
+     - 若用户把三维工程放在同一个目录共用命名，使用统一的 `CG`（`exts: [".c4d", ".blend"]`）与 `CG_PROJ`（`targetApps: ["desktop", "c4d_save"]`）；
+     - 若用户的规范明确把 **C4D** 和 **Blender** 分开不同目录或不同命名规则，则分别为其配置独立规则（Blender 使用 `blender_save` / `blender_render` 及 `scanApps` 中单独的 `BLENDER` 项）。
+   - **适配术语标签（`contentLabel`）**：若用户习惯叫“镜头号 / 集数 / 产品款号 / 篇名”，在保存主规则中填入 `contentLabel`，让 AE / C4D / Blender 界面输入框自动跟着改名。
+   - **坦诚说明边界**：如果用户确认的规范中某一条超出了当前工具自动化能力（例如需要插件内动态新增额外输入框），如实告诉用户目前用 `内容名`/多条输出规则如何等价实现，不悄悄篡改用户原本的命名约定。
+3. **同时生成一份人类可读的团队规范手册**：
+   - 写入 `<ToolRoot>/项目规范手册.md`（UTF-8），包含：这套规范的适用场景、项目根目录结构图、各类文件命名规则表与真实示例、版本流转与归档自检建议，方便用户保存或发给团队同事直接查阅。
+4. **运行校验脚本**：
    ```bash
    python "<ToolRoot>/skills/project-spec-architect/scripts/validate_rules.py" "<ToolRoot>/rules.json"
    ```
-4. 完成后提醒用户：
-   - 在桌面端【5. 规则模板管理】点击 **「重新加载规范」** 即可立即生效。
-   - 已打开的 AE / C4D 面板点击右上角 **「刷新」**，即可同步显示新的输出按钮与界面标签。
+   - 确认返回 `[OK]` 且预览示例与第一阶段用户确认的结果完全一致。
+5. **收尾提示用户**：
+   - 告诉用户可在桌面端 **【5. AI 规范中心与模板】** 点击 **「重新加载规范」** 与 **「查看规范手册」**；
+   - 已打开的 **AE / C4D / Blender** 面板点击 **「刷新」**，即可立即按新规范运行。

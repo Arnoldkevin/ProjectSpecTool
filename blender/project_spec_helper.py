@@ -123,7 +123,7 @@ def _rebuild_rules_cache():
         ("draft", "测试草稿", f"存入 {draft_folder} 并按日期递增序号", 3),
     ]
 
-    cg_rule = core.get_naming_rule(rules, "CG_PROJ")
+    cg_rule = core.get_blender_save_rule(rules)
     _SCENE_LABEL = (cg_rule.get("contentLabel") if cg_rule else None) or "场景名"
     _DEFAULT_SCENE_NAME = (cg_rule.get("defaultContent") if cg_rule else None) or "主场景"
 
