@@ -42,7 +42,8 @@
 |---|---|---|
 | `idPrefix` | string | 编号前缀（如 `"P"`、`"PRJ"`） |
 | `idDigits` | int (1~6) | 编号位数（如 `3` → `P001`） |
-| `folderTemplate` | string | 根文件夹名模板，支持 `{ID}` `{DATE}` `{CLIENT}` `{PROJECT}`。若模板中不含 `{ID}`，建项时不强制填写编号。 |
+| `folderTemplate` | string | 根文件夹名模板，支持 `{ID}` `{DATE}` `{CLIENT}` `{PROJECT}`，以及可选段 `{_CLIENT}` `{_ID}` `{_PROJECT}`（有值才拼接 `_值`，为空自动省略不报错）。若模板中不含 `{ID}`，建项时不强制填写编号。 |
+| `categories` | string[] *(可选)* | 项目顶层分组目录（如 `["商业项目", "个人项目"]`）。非空时桌面端【1. 新建项目】会自动出现「所属分组」下拉，创建在 `<projectsRoot>/<分组>/<项目目录>` 下。 |
 | `defaultProjectTypes` | string[] | 新建项目「项目类型」下拉预设 |
 | `defaultResolutions` | string[] | 常用分辨率预设 |
 
@@ -91,7 +92,7 @@
 - `{P}`: 项目前缀（短名）
 - `{O}`: 内容 / 模块 / 场景 / 镜头名
 - `{_O}`: 当 `{O}` 非空时自动拼为 `_内容`，为空时自动省略
-- `{V}`: 版本号（保存时自动递增；或终版标签 `finalTag`）
+- `{V}`: 版本号（保存时自动递增；C4D/Blender 渲染规则使用 `{V}` 时会自动读取当前工程文件名中的版本号；或终版标签 `finalTag`）
 - `{D}`: 当天日期（按 `formats.dateFormat` 格式化）
 - `{A}`: 制作人署名
 - `{R}`: 分辨率（AE 自动识别当前合成分辨率）

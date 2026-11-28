@@ -26,8 +26,10 @@ def format_date(fmt):
 def expand_preview(tpl, vars_dict, clean_sep=True):
     raw = tpl or ""
     ends_sep = raw.endswith(("_", "-"))
-    o_val = str(vars_dict.get("O") or "")
-    out = raw.replace("{_O}", f"_{o_val}" if o_val else "")
+    out = raw
+    for opt_k in ("O", "CLIENT", "ID", "PROJECT"):
+        opt_v = str(vars_dict.get(opt_k) or "")
+        out = out.replace("{_" + opt_k + "}", f"_{opt_v}" if opt_v else "")
     for k, v in vars_dict.items():
         out = out.replace("{" + k + "}", str(v or ""))
     if clean_sep:
@@ -78,6 +80,8 @@ def validate_rules_file(path):
     else:
         if not proj.get("folderTemplate"):
             errors.append("project.folderTemplate 不能为空")
+        if "categories" in proj and not isinstance(proj["categories"], list):
+            errors.append("project.categories 必须是字符串数组")
 
     # folders
     folders = data.get("folders")

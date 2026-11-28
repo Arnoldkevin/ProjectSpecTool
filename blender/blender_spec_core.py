@@ -396,6 +396,19 @@ def parse_scene_from_filepath(filepath, rules=None, proj_prefix=""):
     return base or default_c
 
 
+def parse_version_from_filename(name_or_path, formats=None):
+    fmt = formats or {}
+    vp = re.escape(fmt.get("versionPrefix") or "V")
+    ms = re.escape(fmt.get("minorSeparator") or "_")
+    ft = re.escape(fmt.get("finalTag") or "VF")
+    if name_or_path:
+        nm = os.path.basename(str(name_or_path))
+        m = re.search(rf"(?:^|[_-])({vp}\d{{1,4}}(?:{ms}\d{{1,3}})?|{ft})(?:[_.-]|$)", nm, flags=re.IGNORECASE)
+        if m:
+            return m.group(1)
+    return format_spec_version(1, 0, "major", fmt)
+
+
 def get_next_version_in_dir(target_dir, prefix_filter, mode, ext=".blend", formats=None):
     fmt = formats or {"versionPrefix": "V", "versionDigits": 2, "minorSeparator": "_", "minorDigits": 2}
     vp = re.escape(fmt.get("versionPrefix") or "V")
@@ -495,7 +508,7 @@ def compute_blend_save_path(proj_path, file_prefix, author, scene, mode, rules=N
     return os.path.join(base_dir, expand_spec_template(tpl, vars_dict, clean_sep) + ext)
 
 
-def compute_render_target(proj_path, content, rules=None, render_rule=None, file_prefix="", author=""):
+def compute_render_target(proj_path, content, rules=None, render_rule=None, file_prefix="", author="", version_tag=""):
     if not proj_path:
         return None, None
     if rules is None:
@@ -511,11 +524,11 @@ def compute_render_target(proj_path, content, rules=None, render_rule=None, file
 
     safe_content = sanitize_name(content) or (render_rule.get("defaultContent") if render_rule else None) or "场景渲染"
     today = format_spec_date(fmt)
-    v1 = format_spec_version(1, 0, "major", fmt)
+    cur_ver = (version_tag or "").strip() or format_spec_version(1, 0, "major", fmt)
     vars_dict = {
         "P": sanitize_name(file_prefix) or "",
         "O": safe_content,
-        "V": v1,
+        "V": cur_ver,
         "D": today,
         "A": sanitize_name(author) or "未署名",
         "R": "1080p",
@@ -645,7 +658,7 @@ def scan_blend_files(proj_path, rules=None):
         it.get("relPath", "").replace("/", "\\").lstrip("\\").lower(): it
         for it in notes.get("items", [])
     }
-    excluded_dirs_low = {"备份"}
+    excluded_dirs_low = {"备份", "backup"}
     root_excl = (rules.get("scanRoots") or {}).get("excludeDirs")
     app_excl = cg_cfg.get("excludeDirs") if isinstance(cg_cfg, dict) else None
     if isinstance(root_excl, list) or isinstance(app_excl, list):

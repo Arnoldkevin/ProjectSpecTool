@@ -560,6 +560,7 @@ class PST_OT_ApplyRenderPath(bpy.types.Operator):
             render_rule=_get_active_render_rule(props),
             file_prefix=props.file_prefix,
             author=props.author,
+            version_tag=core.parse_version_from_filename(bpy.data.filepath or ""),
         )
         if not target_dir or not prefix:
             self.report({"ERROR"}, "无法生成渲染输出路径")
@@ -755,6 +756,7 @@ class PST_PT_MainPanel(bpy.types.Panel):
                 render_rule=_get_active_render_rule(props),
                 file_prefix=props.file_prefix,
                 author=props.author,
+                version_tag=core.parse_version_from_filename(bpy.data.filepath or ""),
             )
             if rprefix:
                 box_rnd.label(text=f"序列：{os.path.basename(os.path.dirname(rprefix))}\\{os.path.basename(rprefix)}")

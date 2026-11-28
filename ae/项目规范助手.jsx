@@ -203,7 +203,7 @@
             noteMap[k] = it;
         }
         var results = [];
-        var skipAlwaysRe = /^(Adobe After Effects 自动保存|Adobe After Effects Auto-Save|备份)$/i;
+        var skipAlwaysRe = /^(Adobe After Effects 自动保存|Adobe After Effects Auto-Save|备份|backup)$/i;
         var exclMap = {};
         var customExcl = (aeCfg && aeCfg.excludeDirs instanceof Array) ? aeCfg.excludeDirs : null;
         var rootExcl = (rules.scanRoots && rules.scanRoots.excludeDirs instanceof Array) ? rules.scanRoots.excludeDirs : null;

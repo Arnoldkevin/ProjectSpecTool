@@ -385,6 +385,19 @@ def parse_scene_from_doc(doc):
     return base or default_c
 
 
+def parse_version_from_filename(name_or_path, formats=None):
+    fmt = formats or {}
+    vp = re.escape(fmt.get("versionPrefix") or "V")
+    ms = re.escape(fmt.get("minorSeparator") or "_")
+    ft = re.escape(fmt.get("finalTag") or "VF")
+    if name_or_path:
+        nm = os.path.basename(str(name_or_path))
+        m = re.search(rf"(?:^|[_-])({vp}\d{{1,4}}(?:{ms}\d{{1,3}})?|{ft})(?:[_.-]|$)", nm, flags=re.IGNORECASE)
+        if m:
+            return m.group(1)
+    return format_spec_version(1, 0, "major", fmt)
+
+
 def get_next_version_in_dir(target_dir, prefix_filter, mode, formats=None):
     fmt = formats or {"versionPrefix": "V", "versionDigits": 2, "minorSeparator": "_", "minorDigits": 2}
     vp = re.escape(fmt.get("versionPrefix") or "V")
@@ -815,7 +828,7 @@ def scan_cg_files(proj_path):
         it.get("relPath", "").replace("/", "\\").lstrip("\\").lower(): it
         for it in notes.get("items", [])
     }
-    excluded_dirs_low = {"备份"}
+    excluded_dirs_low = {"备份", "backup"}
     root_excl = (rules.get("scanRoots") or {}).get("excludeDirs")
     app_excl = cg_cfg.get("excludeDirs") if isinstance(cg_cfg, dict) else None
     if isinstance(root_excl, list) or isinstance(app_excl, list):
@@ -1583,8 +1596,9 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         default_c = (rule.get("defaultContent") if rule else None) or "场景渲染"
         content = sanitize_name(self.GetString(self.ID_REN_CONTENT)) or default_c
         today = format_spec_date(fmt)
-        v1 = format_spec_version(1, 0, "major", fmt)
-        vars_dict = {"P": proj.get("prefix", ""), "O": content, "V": v1, "D": today, "A": sanitize_name(self.GetString(self.ID_AUTHOR)) or "未署名", "R": "1080p", "SEQ": f"{1:0{seq_digits}d}"}
+        doc = c4d.documents.GetActiveDocument()
+        cur_ver = parse_version_from_filename(doc.GetDocumentName() if doc else "", fmt)
+        vars_dict = {"P": proj.get("prefix", ""), "O": content, "V": cur_ver, "D": today, "A": sanitize_name(self.GetString(self.ID_AUTHOR)) or "未署名", "R": "1080p", "SEQ": f"{1:0{seq_digits}d}"}
         dir_tpl = (rule.get("dir") if rule else r"04_CG三维工程\04_渲染序列_RENDER\{D}_{O}_{SEQ}").replace("/", os.sep).replace("\\", os.sep).strip(os.sep)
         file_tpl = (rule.get("template") if rule else "{O}_{SEQ}_")
         if "{SEQ}" in dir_tpl:

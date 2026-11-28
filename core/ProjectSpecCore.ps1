@@ -511,6 +511,7 @@ function Get-DefaultSpecRules {
             idPrefix = "P"
             idDigits = 3
             folderTemplate = "{ID}_{DATE}_{CLIENT}_{PROJECT}"
+            categories = @()
             defaultProjectTypes = @("企业宣传片", "产品宣传片", "片头", "片尾", "三维动画", "发布会主视觉", "短视频")
             defaultResolutions = @("1080p", "4K", "1080x1920", "2K")
         }
@@ -526,7 +527,7 @@ function Get-DefaultSpecRules {
             draftFolderName = "00_测试草稿"
             excludeDirs = @(
                 "02_工程素材", "02_工程缓存", "03_工程备份", "03_AE模版", "04_工程缓存", "05_工程备份", "06_AE渲染输出",
-                "02_模型资产_MODEL", "03_材质贴图_TEXTURE", "04_渲染序列_RENDER", "05_三维参考图_REF", "备份"
+                "02_模型资产_MODEL", "03_材质贴图_TEXTURE", "04_渲染序列_RENDER", "05_三维参考图_REF", "备份", "backup"
             )
         }
         folders = @(
@@ -619,7 +620,7 @@ function Get-BuiltinRulePresets {
             AE = [PSCustomObject]@{ dir = "02_工程文件"; ext = ".aep" }
             CG = [PSCustomObject]@{ dir = "02_工程文件"; ext = ".c4d"; exts = @(".c4d", ".blend") }
             draftFolderName = "00_草稿"
-            excludeDirs = @("03_输出成片", "备份")
+            excludeDirs = @("03_输出成片", "备份", "backup")
         }
         folders = @(
             "01_原始素材\视频",
@@ -672,7 +673,7 @@ function Get-BuiltinRulePresets {
             AE = [PSCustomObject]@{ dir = "03_COMP"; ext = ".aep" }
             CG = [PSCustomObject]@{ dir = "02_CG"; ext = ".c4d"; exts = @(".c4d", ".blend") }
             draftFolderName = "_WIP"
-            excludeDirs = @("02_RENDERS", "02_OUT", "_STILL", "MODELS", "TEXTURES", "备份")
+            excludeDirs = @("02_RENDERS", "02_OUT", "_STILL", "MODELS", "TEXTURES", "备份", "backup")
         }
         folders = @(
             "01_ASSETS\MODELS",
@@ -786,7 +787,7 @@ function Merge-SpecRulesWithDefaults {
     }
     if (-not $Loaded.project) { $Loaded | Add-Member -NotePropertyName project -NotePropertyValue $def.project -Force }
     else {
-        foreach ($prop in @("idPrefix", "idDigits", "folderTemplate", "defaultProjectTypes", "defaultResolutions")) {
+        foreach ($prop in @("idPrefix", "idDigits", "folderTemplate", "categories", "defaultProjectTypes", "defaultResolutions")) {
             if ($null -eq $Loaded.project.$prop -or ($Loaded.project.$prop -is [string] -and -not $Loaded.project.$prop)) {
                 $Loaded.project | Add-Member -NotePropertyName $prop -NotePropertyValue $def.project.$prop -Force
             }
@@ -946,11 +947,12 @@ function Expand-SpecTemplate {
     if (-not $Template) { return "" }
     $endsWithSep = ($Template -match '[_-]$')
     $out = $Template
-    $oVal = if ($Vars.ContainsKey("O") -and $Vars["O"]) { [string]$Vars["O"] } else { "" }
-    $optO = if ($oVal) { "_$oVal" } else { "" }
-    $out = $out.Replace("{_O}", $optO)
+    foreach ($optKey in @("O", "CLIENT", "ID", "PROJECT")) {
+        $optVal = if ($Vars.ContainsKey($optKey) -and $Vars[$optKey]) { [string]$Vars[$optKey] } else { "" }
+        $out = $out.Replace("{_${optKey}}", $(if ($optVal) { "_$optVal" } else { "" }))
+    }
     foreach ($k in $Vars.Keys) {
-        if ($k -eq "_O") { continue }
+        if ($k -like "_*") { continue }
         $v = if ($null -ne $Vars[$k]) { [string]$Vars[$k] } else { "" }
         $out = $out.Replace("{$k}", $v)
     }
@@ -1129,7 +1131,8 @@ function New-StandardProject {
         [string]$ClientName,
         [string]$ProjectName,
         [string]$FilePrefix,
-        [string]$Author
+        [string]$Author,
+        [string]$Category = ""
     )
     $rules = Get-SpecRules
     $folderTpl = if ($rules.project.folderTemplate) { [string]$rules.project.folderTemplate } else { "{ID}_{DATE}_{CLIENT}_{PROJECT}" }
@@ -1143,10 +1146,11 @@ function New-StandardProject {
 
     $cleanSep = ($rules.formats.cleanEmptySeparators -ne $false)
     $folderName = Expand-SpecTemplate -Template $folderTpl -Vars @{ ID = $ProjectId; DATE = $StartDate; CLIENT = $ClientName; PROJECT = $ProjectName } -CleanEmptySeparators $cleanSep
-    $projectPath = Join-Path $ProjectsRoot $folderName
+    $baseRoot = if ($Category) { Join-Path $ProjectsRoot ($Category.Trim()) } else { $ProjectsRoot }
+    $projectPath = Join-Path $baseRoot $folderName
 
-    if (-not (Test-Path -LiteralPath $ProjectsRoot)) {
-        New-Item -ItemType Directory -Path $ProjectsRoot -Force | Out-Null
+    if (-not (Test-Path -LiteralPath $baseRoot)) {
+        New-Item -ItemType Directory -Path $baseRoot -Force | Out-Null
     }
     if (Test-Path -LiteralPath $projectPath) {
         throw "项目目录已存在：$projectPath"
@@ -1196,11 +1200,18 @@ function Link-ExistingProject {
     $clientName = ""
     $projectName = $dirName
 
-    if ($dirName -match '^(P\d+)_(\d{8})_([^_]+)_(.+)$') {
+    if ($dirName -match '^(P\d+)_(\d{6,8})_([^_]+)_(.+)$') {
         $projectId = $Matches[1]
         $startDate = $Matches[2]
         $clientName = $Matches[3]
         $projectName = $Matches[4]
+    } elseif ($dirName -match '^(\d{6,8})_([^_]+)_(.+)$') {
+        $startDate = $Matches[1]
+        $clientName = $Matches[2]
+        $projectName = $Matches[3]
+    } elseif ($dirName -match '^(\d{6,8})_(.+)$') {
+        $startDate = $Matches[1]
+        $projectName = $Matches[2]
     }
     if (-not $FilePrefix) {
         $FilePrefix = Get-DefaultFilePrefix -ClientName $clientName -ProjectName $projectName
@@ -1547,7 +1558,8 @@ function Get-ProjectEngineeringFiles {
         "Adobe Premiere Pro Audio Previews",
         "Adobe After Effects 自动保存",
         "Adobe After Effects Auto-Save",
-        "备份"
+        "备份",
+        "backup"
     )
     if ($rules.scanRoots.excludeDirs) {
         $globalExcludes += @($rules.scanRoots.excludeDirs | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -ne "" })

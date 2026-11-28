@@ -101,6 +101,7 @@ $globalCfg = Get-GlobalConfig
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="105"/>
@@ -109,20 +110,23 @@ $globalCfg = Get-GlobalConfig
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
 
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="项目编号：" VerticalAlignment="Center" Margin="0,5"/>
-                                <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Margin="0,5,12,5">
+                                <TextBlock Grid.Row="0" Grid.Column="0" x:Name="LblProjCategory" Text="所属分组：" VerticalAlignment="Center" Margin="0,5" Visibility="Collapsed"/>
+                                <ComboBox Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="3" x:Name="CmbProjCategory" Margin="0,5" Visibility="Collapsed" ToolTip="由当前规范 rules.json 的 project.categories 自动提供"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="项目编号：" VerticalAlignment="Center" Margin="0,5"/>
+                                <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,5,12,5">
                                     <TextBox x:Name="TxtProjId" Width="90"/>
                                     <Button x:Name="BtnRefreshId" Content="自动检测" Style="{StaticResource SecondaryBtn}" Margin="6,0,0,0"/>
                                 </StackPanel>
 
-                                <TextBlock Grid.Row="0" Grid.Column="2" Text="启动日期：" VerticalAlignment="Center" Margin="0,5"/>
-                                <TextBox Grid.Row="0" Grid.Column="3" x:Name="TxtStartDate" Margin="0,5"/>
+                                <TextBlock Grid.Row="1" Grid.Column="2" Text="启动日期：" VerticalAlignment="Center" Margin="0,5"/>
+                                <TextBox Grid.Row="1" Grid.Column="3" x:Name="TxtStartDate" Margin="0,5"/>
 
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="客户名称：" VerticalAlignment="Center" Margin="0,5"/>
-                                <TextBox Grid.Row="1" Grid.Column="1" x:Name="TxtClientName" Margin="0,5,12,5"/>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="客户名称：" VerticalAlignment="Center" Margin="0,5"/>
+                                <TextBox Grid.Row="2" Grid.Column="1" x:Name="TxtClientName" Margin="0,5,12,5"/>
 
-                                <TextBlock Grid.Row="1" Grid.Column="2" Text="项目类型：" VerticalAlignment="Center" Margin="0,5"/>
-                                <ComboBox Grid.Row="1" Grid.Column="3" x:Name="CmbProjectType" IsEditable="True" Margin="0,5" ToolTip="可下拉选择或直接输入，如：企业宣传片、片头、片尾、三维动画">
+                                <TextBlock Grid.Row="2" Grid.Column="2" Text="项目类型：" VerticalAlignment="Center" Margin="0,5"/>
+                                <ComboBox Grid.Row="2" Grid.Column="3" x:Name="CmbProjectType" IsEditable="True" Margin="0,5" ToolTip="可下拉选择或直接输入，如：企业宣传片、片头、片尾、三维动画">
                                     <ComboBoxItem Content="企业宣传片"/>
                                     <ComboBoxItem Content="产品宣传片"/>
                                     <ComboBoxItem Content="片头"/>
@@ -132,18 +136,18 @@ $globalCfg = Get-GlobalConfig
                                     <ComboBoxItem Content="短视频"/>
                                 </ComboBox>
 
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="文件前缀(短名)：" VerticalAlignment="Center" Margin="0,5"/>
-                                <TextBox Grid.Row="2" Grid.Column="1" x:Name="TxtFilePrefix" Margin="0,5,12,5" ToolTip="每个工程和成片文件名最前面的短名称（自动拼接，不满意可微调）"/>
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="文件前缀(短名)：" VerticalAlignment="Center" Margin="0,5"/>
+                                <TextBox Grid.Row="3" Grid.Column="1" x:Name="TxtFilePrefix" Margin="0,5,12,5" ToolTip="每个工程和成片文件名最前面的短名称（自动拼接，不满意可微调）"/>
 
-                                <TextBlock Grid.Row="2" Grid.Column="2" Text="制作人署名：" VerticalAlignment="Center" Margin="0,5"/>
-                                <TextBox Grid.Row="2" Grid.Column="3" x:Name="TxtCreateAuthor" Margin="0,5"/>
+                                <TextBlock Grid.Row="3" Grid.Column="2" Text="制作人署名：" VerticalAlignment="Center" Margin="0,5"/>
+                                <TextBox Grid.Row="3" Grid.Column="3" x:Name="TxtCreateAuthor" Margin="0,5"/>
 
-                                <TextBlock Grid.Row="3" Grid.Column="0" Text="生成预览：" VerticalAlignment="Center" Foreground="#64748B" Margin="0,5"/>
-                                <TextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" x:Name="TxtPreviewProjPath" Foreground="#2563EB" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,5"/>
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="生成预览：" VerticalAlignment="Center" Foreground="#64748B" Margin="0,5"/>
+                                <TextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" x:Name="TxtPreviewProjPath" Foreground="#2563EB" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,5"/>
 
-                                <StackPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,8,0,0">
+                                <StackPanel Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,8,0,0">
                                     <Button x:Name="BtnCreateProject" Content="一键创建项目文件夹 + 门牌" Style="{StaticResource GreenBtn}"/>
-                                    <TextBlock Text="包含 01~08 全套目录、00_测试草稿 及 03_AE合成工程\06_AE渲染输出" VerticalAlignment="Center" Foreground="#64748B" FontSize="11" Margin="8,0,0,0"/>
+                                    <TextBlock x:Name="TxtCreateHint" Text="将按当前规范自动生成整套子目录与项目说明" VerticalAlignment="Center" Foreground="#64748B" FontSize="11" Margin="8,0,0,0"/>
                                 </StackPanel>
                             </Grid>
                         </GroupBox>
@@ -567,6 +571,35 @@ function Refresh-RulesBindings {
     $ctrl["BtnVerV02"].Content = $v2
     $ctrl["BtnVerVF"].Content = $vf
 
+    if ($rules.project.categories -and @($rules.project.categories).Count -gt 0) {
+        $prevCat = if ($ctrl["CmbProjCategory"].SelectedItem) { [string]$ctrl["CmbProjCategory"].SelectedItem } else { "" }
+        $ctrl["CmbProjCategory"].Items.Clear()
+        $selCatIdx = 0; $cIdx = 0
+        foreach ($cat in @($rules.project.categories)) {
+            $cStr = ([string]$cat).Trim()
+            if (-not $cStr) { continue }
+            $ctrl["CmbProjCategory"].Items.Add($cStr) | Out-Null
+            if ($prevCat -and $cStr -eq $prevCat) { $selCatIdx = $cIdx }
+            $cIdx++
+        }
+        if ($ctrl["CmbProjCategory"].Items.Count -gt 0) {
+            $ctrl["CmbProjCategory"].SelectedIndex = $selCatIdx
+            $ctrl["LblProjCategory"].Visibility = [System.Windows.Visibility]::Visible
+            $ctrl["CmbProjCategory"].Visibility = [System.Windows.Visibility]::Visible
+        } else {
+            $ctrl["LblProjCategory"].Visibility = [System.Windows.Visibility]::Collapsed
+            $ctrl["CmbProjCategory"].Visibility = [System.Windows.Visibility]::Collapsed
+        }
+    } else {
+        $ctrl["CmbProjCategory"].Items.Clear()
+        $ctrl["LblProjCategory"].Visibility = [System.Windows.Visibility]::Collapsed
+        $ctrl["CmbProjCategory"].Visibility = [System.Windows.Visibility]::Collapsed
+    }
+
+    if ($ctrl["TxtCreateHint"]) {
+        $ctrl["TxtCreateHint"].Text = "包含 $(@($rules.folders).Count) 个子目录，根目录模板：$($rules.project.folderTemplate)"
+    }
+
     if ($rules.project.defaultProjectTypes) {
         $prevPt = $ctrl["CmbProjectType"].Text
         $ctrl["CmbProjectType"].Items.Clear()
@@ -769,13 +802,15 @@ function Update-CreatePreview {
     $pre = $ctrl["TxtFilePrefix"].Text.Trim()
     $rules = Get-SpecRules
     $fTpl = if ($rules.project.folderTemplate) { [string]$rules.project.folderTemplate } else { "{ID}_{DATE}_{CLIENT}_{PROJECT}" }
+    $catDir = if ($ctrl["CmbProjCategory"] -and $ctrl["CmbProjCategory"].Visibility -eq [System.Windows.Visibility]::Visible -and $ctrl["CmbProjCategory"].SelectedItem) { [string]$ctrl["CmbProjCategory"].SelectedItem } else { "" }
+    $baseRoot = if ($catDir) { Join-Path $cfg.projectsRoot $catDir } else { $cfg.projectsRoot }
     if ($cl -or $pn) {
         $dirName = Expand-SpecTemplate -Template $fTpl -Vars @{ ID = $id; DATE = $dt; CLIENT = $cl; PROJECT = $pn }
         $aeEx = Build-StandardTarget -ProjectPath "X:" -RuleKey "AE_PROJ" -FilePrefix $pre -ContentName "片头" -VersionTag "V01" -Author "署名" -Resolution "1080p" -OrigExt "" -Rules $rules
-        $ctrl["TxtPreviewProjPath"].Text = (Join-Path $cfg.projectsRoot $dirName) + "  （文件将如：$($aeEx.FileName)）"
+        $ctrl["TxtPreviewProjPath"].Text = (Join-Path $baseRoot $dirName) + "  （文件将如：$($aeEx.FileName)）"
     } else {
         $dirName = Expand-SpecTemplate -Template $fTpl -Vars @{ ID = $id; DATE = $dt; CLIENT = "客户名称"; PROJECT = "项目类型" }
-        $ctrl["TxtPreviewProjPath"].Text = Join-Path $cfg.projectsRoot $dirName
+        $ctrl["TxtPreviewProjPath"].Text = Join-Path $baseRoot $dirName
     }
 }
 
@@ -860,6 +895,7 @@ $ctrl["BtnOpenActiveDir"].Add_Click({
     }
 })
 
+$ctrl["CmbProjCategory"].Add_SelectionChanged({ $window.Dispatcher.BeginInvoke([action]{ Update-CreatePreview }) | Out-Null })
 $ctrl["TxtClientName"].Add_TextChanged({ Update-CreatePreview })
 $ctrl["CmbProjectType"].Add_KeyUp({ Update-CreatePreview })
 $ctrl["CmbProjectType"].Add_SelectionChanged({ $window.Dispatcher.BeginInvoke([action]{ Update-CreatePreview }) | Out-Null })
@@ -877,6 +913,7 @@ $ctrl["BtnCreateProject"].Add_Click({
     try {
         $cfg = Get-GlobalConfig
         $Script:PrefixEditedManually = $false
+        $catDir = if ($ctrl["CmbProjCategory"] -and $ctrl["CmbProjCategory"].Visibility -eq [System.Windows.Visibility]::Visible -and $ctrl["CmbProjCategory"].SelectedItem) { [string]$ctrl["CmbProjCategory"].SelectedItem } else { "" }
         $newPath = New-StandardProject `
             -ProjectsRoot $cfg.projectsRoot `
             -ProjectId $ctrl["TxtProjId"].Text.Trim() `
@@ -884,7 +921,8 @@ $ctrl["BtnCreateProject"].Add_Click({
             -ClientName $ctrl["TxtClientName"].Text.Trim() `
             -ProjectName $ctrl["CmbProjectType"].Text.Trim() `
             -FilePrefix $ctrl["TxtFilePrefix"].Text.Trim() `
-            -Author $ctrl["TxtCreateAuthor"].Text.Trim()
+            -Author $ctrl["TxtCreateAuthor"].Text.Trim() `
+            -Category $catDir
         $ctrl["TxtClientName"].Text = ""
         $ctrl["CmbProjectType"].Text = ""
         Refresh-AllUI
@@ -907,6 +945,10 @@ $ctrl["BtnLinkExisting"].Add_Click({
         $suggested = $leaf
         if ($leaf -match '^P\d+_\d+_([^_]+)_(.+)$') {
             $suggested = Get-DefaultFilePrefix -ClientName $Matches[1] -ProjectName $Matches[2]
+        } elseif ($leaf -match '^\d{6,8}_([^_]+)_(.+)$') {
+            $suggested = Get-DefaultFilePrefix -ClientName $Matches[1] -ProjectName $Matches[2]
+        } elseif ($leaf -match '^\d{6,8}_(.+)$') {
+            $suggested = $Matches[1]
         }
         $inputPrefix = [Microsoft.VisualBasic.Interaction]::InputBox("请确认该项目用于文件命名的简称前缀（可随时修改）：", "设置文件名前缀", $suggested)
         if ($inputPrefix) {
