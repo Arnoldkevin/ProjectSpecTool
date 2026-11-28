@@ -189,7 +189,7 @@ $globalCfg = Get-GlobalConfig
                     </Grid.RowDefinitions>
 
                     <Border Grid.Row="0" Background="#EFF6FF" CornerRadius="4" Padding="8,6" Margin="0,0,0,8">
-                        <TextBlock Text="不改原工程文件名、不移动文件夹位置，仅在工具内部标注工程等级（★主工程 / ☆重点 / 测试）和详细多行备注，AE 与 C4D 插件会自动同步读取。" Foreground="#1E40AF" FontSize="12" TextWrapping="Wrap"/>
+                        <TextBlock Text="不改原工程文件名、不移动文件夹位置，仅在工具内部标注工程等级（★主工程 / ☆重点 / 测试）和详细多行备注，AE / C4D / Blender 插件会自动同步读取。" Foreground="#1E40AF" FontSize="12" TextWrapping="Wrap"/>
                     </Border>
 
                     <Grid Grid.Row="1" Margin="0,0,0,8">
@@ -206,7 +206,7 @@ $globalCfg = Get-GlobalConfig
                         <ComboBox Grid.Column="1" x:Name="CmbOverviewProject" Margin="0,0,8,0"/>
                         <TextBlock Grid.Column="2" Text="搜索：" VerticalAlignment="Center" Margin="0,0,4,0"/>
                         <TextBox Grid.Column="3" x:Name="TxtSearchOverview" Margin="0,0,8,0" ToolTip="按文件名或备注关键词实时筛选"/>
-                        <ComboBox Grid.Column="4" x:Name="CmbKindFilter" Width="96" Margin="0,0,8,0"/>
+                        <ComboBox Grid.Column="4" x:Name="CmbKindFilter" Width="116" Margin="0,0,8,0"/>
                         <CheckBox Grid.Column="5" x:Name="ChkStarredOnly" Content="只看 ★/☆" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <Button Grid.Column="6" x:Name="BtnScanOverview" Content="刷新" Style="{StaticResource SecondaryBtn}"/>
                     </Grid>
@@ -378,14 +378,14 @@ $globalCfg = Get-GlobalConfig
                             </Grid>
                         </GroupBox>
 
-                        <GroupBox Header="AE &amp; C4D 已安装的自动化脚本状态" Padding="10">
+                        <GroupBox Header="AE / C4D / Blender 已安装的自动化插件状态" Padding="10">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                    <Button x:Name="BtnInstallPlugins" Content="一键安装 / 更新 AE &amp; C4D 插件" Style="{StaticResource GreenBtn}"/>
+                                    <Button x:Name="BtnInstallPlugins" Content="一键安装 / 更新 AE / C4D / Blender 插件" Style="{StaticResource GreenBtn}"/>
                                     <Button x:Name="BtnRefreshPlugins" Content="刷新检测" Style="{StaticResource SecondaryBtn}"/>
                                 </StackPanel>
                                 <TextBlock x:Name="TxtPluginStatus" TextWrapping="Wrap" FontFamily="Consolas" Background="#F8FAFC" Padding="10"/>
-                                <TextBlock Text="使用提示：&#x0a;• After Effects：在顶部菜单【窗口(Window)】最下方打开【项目规范助手.jsx】，停靠在工作区即可（如安装在 Program Files 下，安装插件时会申请管理员权限）。&#x0a;• Cinema 4D (2023 ~ 2026)：在顶部菜单【扩展(Extensions)】里打开【项目规范助手】插件面板，可直接停靠到工作区布局中。" Foreground="#475569" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                <TextBlock Text="使用提示：&#x0a;• After Effects：在顶部菜单【窗口(Window)】最下方打开【项目规范助手.jsx】，停靠在工作区即可。&#x0a;• Cinema 4D (2023 ~ 2026)：在顶部菜单【扩展(Extensions)】里打开【项目规范助手】插件面板，可直接停靠。&#x0a;• Blender (2.80 ~ 4.x+)：首次安装后在【编辑 → 偏好设置 → 插件(Add-ons)】搜索并勾选启用 ProjectSpecTool，即可在 3D 视图右侧边栏(N 键 → 项目规范)使用。" Foreground="#475569" TextWrapping="Wrap" Margin="0,8,0,0"/>
                             </StackPanel>
                         </GroupBox>
                     </StackPanel>
@@ -535,12 +535,26 @@ function Refresh-RulesBindings {
     $ctrl["CmbKindFilter"].Items.Add($allItem) | Out-Null
     $selKindIdx = 0; $kIdx = 1
     foreach ($sa in (Get-ScanAppsSpec -Rules $rules)) {
+        $exts = if ($sa.exts -and @($sa.exts).Count -gt 0) { @($sa.exts) } else { @($sa.ext) }
         $ki = New-Object System.Windows.Controls.ComboBoxItem
         $ki.Content = [string]$sa.label
         $ki.Tag = [string]$sa.kind
         $ctrl["CmbKindFilter"].Items.Add($ki) | Out-Null
         if ($prevKind -eq [string]$sa.kind) { $selKindIdx = $kIdx }
         $kIdx++
+        if ($exts.Count -gt 1) {
+            foreach ($ex in $exts) {
+                $exLow = ([string]$ex).ToLowerInvariant()
+                $subTag = if ($exLow -eq ".c4d") { "C4D" } elseif ($exLow -eq ".blend") { "BLENDER" } else { "EXT:$exLow" }
+                $subLbl = if ($exLow -eq ".c4d") { "C4D (.c4d)" } elseif ($exLow -eq ".blend") { "Blender (.blend)" } else { "$($sa.kind) ($exLow)" }
+                $subItem = New-Object System.Windows.Controls.ComboBoxItem
+                $subItem.Content = $subLbl
+                $subItem.Tag = $subTag
+                $ctrl["CmbKindFilter"].Items.Add($subItem) | Out-Null
+                if ($prevKind -eq $subTag) { $selKindIdx = $kIdx }
+                $kIdx++
+            }
+        }
     }
     $ctrl["CmbKindFilter"].SelectedIndex = $selKindIdx
 
@@ -585,7 +599,10 @@ function Load-RuleManagerUI {
     $sd = if ($fmt.seqDigits) { [int]$fmt.seqDigits } else { 2 }
     $cleanSep = ($fmt.cleanEmptySeparators -ne $false)
 
-    $scanDesc = (@((Get-ScanAppsSpec -Rules $r) | ForEach-Object { "$($_.kind)($($_.ext))" }) -join ", ")
+    $scanDesc = (@((Get-ScanAppsSpec -Rules $r) | ForEach-Object {
+        $extList = if ($_.exts -and @($_.exts).Count -gt 0) { @($_.exts) -join "/" } else { [string]$_.ext }
+        "$($_.kind)($extList)"
+    }) -join ", ")
     $ctrl["TxtRuleSummary"].Text = @"
 方案名称：$($r.schemeName)
 根目录模板：$($r.project.folderTemplate)
@@ -609,8 +626,8 @@ function Load-RuleManagerUI {
                     "desktop" { "桌面" }
                     "ae_save" { "AE保存" }
                     "ae_output" { "AE输出" }
-                    "c4d_save" { "C4D保存" }
-                    "c4d_render" { "C4D渲染" }
+                    "c4d_save" { "CG保存" }
+                    "c4d_render" { "CG渲染" }
                     default { $_ }
                 }
             }) -join " / "
@@ -806,6 +823,15 @@ function Update-PluginStatus {
         foreach ($t in $c4dTargets) {
             $state = if (-not $t.Installed) { "[未安装]" } elseif ($t.UpToDate) { "[已安装·最新]" } else { "[已安装·需更新]" }
             [void]$sb.AppendLine("$state C4D 插件 ($($t.Name)): $($t.TargetFile)")
+        }
+    }
+    $blenderTargets = Find-BlenderTargets -ToolRoot $Script:ToolRoot
+    if (@($blenderTargets).Count -eq 0) {
+        [void]$sb.AppendLine("[未检测到] 本机未发现 Blender 配置或安装目录")
+    } else {
+        foreach ($t in $blenderTargets) {
+            $state = if (-not $t.Installed) { "[未安装]" } elseif ($t.UpToDate) { "[已安装·最新]" } else { "[已安装·需更新]" }
+            [void]$sb.AppendLine("$state Blender 插件 ($($t.Name)): $($t.TargetFile)")
         }
     }
     $ctrl["TxtPluginStatus"].Text = $sb.ToString().TrimEnd()
@@ -1121,14 +1147,15 @@ $ctrl["BtnCreateShortcut"].Add_Click({
 
 $ctrl["BtnRefreshPlugins"].Add_Click({
     Update-PluginStatus
-    $ctrl["TxtStatus"].Text = "已刷新本机 AE / C4D 插件状态。"
+    $ctrl["TxtStatus"].Text = "已刷新本机 AE / C4D / Blender 插件状态。"
 })
 
 $ctrl["BtnInstallPlugins"].Add_Click({
     Save-ToolRootMarker -ToolRoot $Script:ToolRoot
     $aeTargets = Find-AfterEffectsTargets -ToolRoot $Script:ToolRoot
     $c4dTargets = Find-Cinema4DTargets -ToolRoot $Script:ToolRoot
-    $needAdmin = (@($aeTargets) + @($c4dTargets) | Where-Object { $_.NeedsAdmin }).Count -gt 0
+    $blenderTargets = Find-BlenderTargets -ToolRoot $Script:ToolRoot
+    $needAdmin = (@($aeTargets) + @($c4dTargets) + @($blenderTargets) | Where-Object { $_.NeedsAdmin }).Count -gt 0
     if ($needAdmin -and -not (Test-IsAdministrator)) {
         $installer = Join-Path $Script:ToolRoot "install.ps1"
         if (Test-Path -LiteralPath $installer) {
@@ -1137,8 +1164,8 @@ $ctrl["BtnInstallPlugins"].Add_Click({
                 $proc = Start-Process -FilePath "powershell.exe" -ArgumentList $argList -Verb RunAs -Wait -PassThru
                 Update-PluginStatus
                 if ($proc.ExitCode -eq 0) {
-                    $ctrl["TxtStatus"].Text = "已完成 AE / C4D 插件一键安装与更新。"
-                    [System.Windows.MessageBox]::Show("已完成 AE & C4D 插件安装/更新！", "完成", "OK", "Information")
+                    $ctrl["TxtStatus"].Text = "已完成 AE / C4D / Blender 插件一键安装与更新。"
+                    [System.Windows.MessageBox]::Show("已完成 AE / C4D / Blender 插件安装与更新！", "完成", "OK", "Information")
                 } else {
                     $ctrl["TxtStatus"].Text = "插件安装进程返回代码：$($proc.ExitCode)"
                 }
@@ -1148,7 +1175,7 @@ $ctrl["BtnInstallPlugins"].Add_Click({
             }
         }
     }
-    $report = Install-ProjectSpecPlugins -ToolRoot $Script:ToolRoot -AeTargets $aeTargets -C4dTargets $c4dTargets
+    $report = Install-ProjectSpecPlugins -ToolRoot $Script:ToolRoot -AeTargets $aeTargets -C4dTargets $c4dTargets -BlenderTargets $blenderTargets
     Update-PluginStatus
     $okCount = @($report | Where-Object { $_.Status -eq "ok" }).Count
     $adminCount = @($report | Where-Object { $_.Status -eq "needs_admin" }).Count

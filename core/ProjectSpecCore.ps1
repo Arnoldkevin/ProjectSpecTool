@@ -293,23 +293,119 @@ function Find-Cinema4DTargets {
 
     return @($results)
 }
+function Find-BlenderTargets {
+    param(
+        [string]$ToolRoot = $Script:ToolRoot,
+        [string]$AppDataBlenderOverride,
+        [string[]]$ProgramSearchRoots
+    )
+    $srcPy = Join-Path $ToolRoot "blender\project_spec_helper.py"
+    $blenderAppData = if ($AppDataBlenderOverride) { $AppDataBlenderOverride } else { Join-Path $env:APPDATA "Blender Foundation\Blender" }
+
+    $seen = @{}
+    $coveredVersions = @{}
+    $results = @()
+
+    # 1. User AppData Blender profiles (2.80 ~ 4.x+)
+    if ($blenderAppData -and (Test-Path -LiteralPath $blenderAppData)) {
+        $dirs = Get-ChildItem -LiteralPath $blenderAppData -Directory -ErrorAction SilentlyContinue | Sort-Object Name
+        foreach ($d in $dirs) {
+            if ($d.Name -match '^(\d+\.\d+)$') {
+                $verToken = $Matches[1]
+                $coveredVersions[$verToken] = $true
+                $addonDir = Join-Path $d.FullName "scripts\addons"
+                $key = $addonDir.ToLowerInvariant()
+                if ($seen.ContainsKey($key)) { continue }
+                $seen[$key] = $true
+
+                $targetFile = Join-Path $addonDir "project_spec_helper.py"
+                $installed = Test-Path -LiteralPath $targetFile
+                $upToDate = if ($installed -and (Test-Path -LiteralPath $srcPy)) {
+                    Test-FilesEqual -PathA $srcPy -PathB $targetFile
+                } else { $false }
+
+                $results += [PSCustomObject]@{
+                    App = "Blender"
+                    Name = "Blender " + $verToken
+                    TargetDir = $addonDir
+                    TargetFile = $targetFile
+                    Installed = $installed
+                    UpToDate = $upToDate
+                    NeedsAdmin = (-not (Test-DirectoryWritable -DirPath $addonDir))
+                }
+            }
+        }
+    }
+
+    # 2. Fallback: installed Blender executables without AppData profile yet
+    $progRoots = @()
+    if ($ProgramSearchRoots -and $ProgramSearchRoots.Count -gt 0) {
+        $progRoots = $ProgramSearchRoots
+    } else {
+        $drives = [System.IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady }
+        foreach ($drv in $drives) {
+            foreach ($sub in @("Program Files\Blender Foundation", "Program Files (x86)\Blender Foundation", "Blender Foundation")) {
+                $p = Join-Path $drv.RootDirectory.FullName $sub
+                if (Test-Path -LiteralPath $p) { $progRoots += $p }
+            }
+        }
+    }
+
+    foreach ($pr in $progRoots) {
+        if (-not (Test-Path -LiteralPath $pr)) { continue }
+        Get-ChildItem -LiteralPath $pr -Directory -Filter "Blender*" -ErrorAction SilentlyContinue | ForEach-Object {
+            $exe = Join-Path $_.FullName "blender.exe"
+            if (-not (Test-Path -LiteralPath $exe)) { return }
+            $verDir = Get-ChildItem -LiteralPath $_.FullName -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(\d+\.\d+)$' } | Select-Object -First 1
+            if (-not $verDir) { return }
+            if ($coveredVersions.ContainsKey($verDir.Name)) { return }
+
+            $addonDir = Join-Path $verDir.FullName "scripts\addons"
+            $key = $addonDir.ToLowerInvariant()
+            if ($seen.ContainsKey($key)) { continue }
+            $seen[$key] = $true
+
+            $targetFile = Join-Path $addonDir "project_spec_helper.py"
+            $installed = Test-Path -LiteralPath $targetFile
+            $upToDate = if ($installed -and (Test-Path -LiteralPath $srcPy)) {
+                Test-FilesEqual -PathA $srcPy -PathB $targetFile
+            } else { $false }
+
+            $results += [PSCustomObject]@{
+                App = "Blender"
+                Name = $_.Name + " (安装目录)"
+                TargetDir = $addonDir
+                TargetFile = $targetFile
+                Installed = $installed
+                UpToDate = $upToDate
+                NeedsAdmin = (-not (Test-DirectoryWritable -DirPath $addonDir))
+            }
+        }
+    }
+
+    return @($results)
+}
 
 function Install-ProjectSpecPlugins {
     param(
         [string]$ToolRoot = $Script:ToolRoot,
         [array]$AeTargets,
-        [array]$C4dTargets
+        [array]$C4dTargets,
+        [array]$BlenderTargets
     )
     if ($null -eq $AeTargets) { $AeTargets = Find-AfterEffectsTargets -ToolRoot $ToolRoot }
     if ($null -eq $C4dTargets) { $C4dTargets = Find-Cinema4DTargets -ToolRoot $ToolRoot }
+    if ($null -eq $BlenderTargets) { $BlenderTargets = Find-BlenderTargets -ToolRoot $ToolRoot }
 
     $srcJsx = Join-Path $ToolRoot "ae\项目规范助手.jsx"
     $srcPyp = Join-Path $ToolRoot "c4d\ProjectSpecHelper.pyp"
+    $srcBlender = Join-Path $ToolRoot "blender\project_spec_helper.py"
     $report = @()
 
     $batches = @(
-        @{ App = "AE";  Src = $srcJsx; Targets = @($AeTargets) },
-        @{ App = "C4D"; Src = $srcPyp; Targets = @($C4dTargets) }
+        @{ App = "AE";      Src = $srcJsx;     Targets = @($AeTargets) },
+        @{ App = "C4D";     Src = $srcPyp;     Targets = @($C4dTargets) },
+        @{ App = "Blender"; Src = $srcBlender; Targets = @($BlenderTargets) }
     )
     foreach ($b in $batches) {
         foreach ($t in $b.Targets) {
@@ -338,12 +434,13 @@ function Invoke-OneClickDeploy {
         [string]$ToolRoot = $Script:ToolRoot,
         [switch]$SkipShortcut,
         [array]$AeTargets,
-        [array]$C4dTargets
+        [array]$C4dTargets,
+        [array]$BlenderTargets
     )
     Save-ToolRootMarker -ToolRoot $ToolRoot
     $cfgState = Initialize-ToolConfig -ToolRoot $ToolRoot
     Initialize-ToolRules -ToolRoot $ToolRoot | Out-Null
-    $pluginReport = Install-ProjectSpecPlugins -ToolRoot $ToolRoot -AeTargets $AeTargets -C4dTargets $C4dTargets
+    $pluginReport = Install-ProjectSpecPlugins -ToolRoot $ToolRoot -AeTargets $AeTargets -C4dTargets $C4dTargets -BlenderTargets $BlenderTargets
     $shortcutPath = ""
     if (-not $SkipShortcut) {
         $shortcutPath = New-ProjectSpecDesktopShortcut -ToolRoot $ToolRoot
@@ -420,12 +517,12 @@ function Get-DefaultSpecRules {
         scanApps = @(
             [PSCustomObject]@{ kind = "PR"; label = "PR 工程"; dir = "02_PRO剪辑工程"; ext = ".prproj" },
             [PSCustomObject]@{ kind = "AE"; label = "AE 工程"; dir = "03_AE合成工程"; ext = ".aep" },
-            [PSCustomObject]@{ kind = "CG"; label = "C4D 工程"; dir = "04_CG三维工程"; ext = ".c4d" }
+            [PSCustomObject]@{ kind = "CG"; label = "三维 (C4D+BL)"; dir = "04_CG三维工程"; ext = ".c4d"; exts = @(".c4d", ".blend") }
         )
         scanRoots = [PSCustomObject]@{
             PR = [PSCustomObject]@{ dir = "02_PRO剪辑工程"; ext = ".prproj" }
             AE = [PSCustomObject]@{ dir = "03_AE合成工程"; ext = ".aep" }
-            CG = [PSCustomObject]@{ dir = "04_CG三维工程"; ext = ".c4d" }
+            CG = [PSCustomObject]@{ dir = "04_CG三维工程"; ext = ".c4d"; exts = @(".c4d", ".blend") }
             draftFolderName = "00_测试草稿"
         }
         folders = @(
@@ -511,12 +608,12 @@ function Get-BuiltinRulePresets {
         scanApps = @(
             [PSCustomObject]@{ kind = "PR"; label = "PR 剪辑"; dir = "02_工程文件"; ext = ".prproj" },
             [PSCustomObject]@{ kind = "AE"; label = "AE 包装"; dir = "02_工程文件"; ext = ".aep" },
-            [PSCustomObject]@{ kind = "CG"; label = "C4D 三维"; dir = "02_工程文件"; ext = ".c4d" }
+            [PSCustomObject]@{ kind = "CG"; label = "三维 (C4D+BL)"; dir = "02_工程文件"; ext = ".c4d"; exts = @(".c4d", ".blend") }
         )
         scanRoots = [PSCustomObject]@{
             PR = [PSCustomObject]@{ dir = "02_工程文件"; ext = ".prproj" }
             AE = [PSCustomObject]@{ dir = "02_工程文件"; ext = ".aep" }
-            CG = [PSCustomObject]@{ dir = "02_工程文件"; ext = ".c4d" }
+            CG = [PSCustomObject]@{ dir = "02_工程文件"; ext = ".c4d"; exts = @(".c4d", ".blend") }
             draftFolderName = "00_草稿"
         }
         folders = @(
@@ -561,14 +658,14 @@ function Get-BuiltinRulePresets {
             defaultResolutions = @("4K", "2K", "1080p")
         }
         scanApps = @(
-            [PSCustomObject]@{ kind = "CG"; label = "C4D 工程"; dir = "02_CG"; ext = ".c4d" },
+            [PSCustomObject]@{ kind = "CG"; label = "三维 (C4D+BL)"; dir = "02_CG"; ext = ".c4d"; exts = @(".c4d", ".blend") },
             [PSCustomObject]@{ kind = "AE"; label = "AE 合成"; dir = "03_COMP"; ext = ".aep" },
             [PSCustomObject]@{ kind = "PR"; label = "PR 剪辑"; dir = "04_EDIT"; ext = ".prproj" }
         )
         scanRoots = [PSCustomObject]@{
             PR = [PSCustomObject]@{ dir = "04_EDIT"; ext = ".prproj" }
             AE = [PSCustomObject]@{ dir = "03_COMP"; ext = ".aep" }
-            CG = [PSCustomObject]@{ dir = "02_CG"; ext = ".c4d" }
+            CG = [PSCustomObject]@{ dir = "02_CG"; ext = ".c4d"; exts = @(".c4d", ".blend") }
             draftFolderName = "_WIP"
         }
         folders = @(
@@ -651,7 +748,11 @@ function Get-ScanAppsSpec {
     if ($sr) {
         if ($sr.PR) { $list += [PSCustomObject]@{ kind = "PR"; label = "PR 工程"; dir = [string]$sr.PR.dir; ext = [string]$sr.PR.ext } }
         if ($sr.AE) { $list += [PSCustomObject]@{ kind = "AE"; label = "AE 工程"; dir = [string]$sr.AE.dir; ext = [string]$sr.AE.ext } }
-        if ($sr.CG) { $list += [PSCustomObject]@{ kind = "CG"; label = "C4D 工程"; dir = [string]$sr.CG.dir; ext = [string]$sr.CG.ext } }
+        if ($sr.CG) {
+            $cgExts = if ($sr.CG.exts) { @($sr.CG.exts) } else { @([string]$sr.CG.ext, ".blend") | Select-Object -Unique }
+            $cgLabel = if ($cgExts.Count -gt 1) { "三维 (C4D+BL)" } else { "C4D 工程" }
+            $list += [PSCustomObject]@{ kind = "CG"; label = $cgLabel; dir = [string]$sr.CG.dir; ext = [string]$sr.CG.ext; exts = $cgExts }
+        }
     }
     if ($list.Count -eq 0) { return @((Get-DefaultSpecRules).scanApps) }
     return $list
@@ -686,9 +787,22 @@ function Merge-SpecRulesWithDefaults {
                 $Loaded.scanRoots | Add-Member -NotePropertyName $prop -NotePropertyValue $def.scanRoots.$prop -Force
             }
         }
+        if ($Loaded.scanRoots.CG -and $null -eq $Loaded.scanRoots.CG.exts) {
+            $baseExt = if ($Loaded.scanRoots.CG.ext) { [string]$Loaded.scanRoots.CG.ext } else { ".c4d" }
+            $mergedExts = @($baseExt, ".blend") | Select-Object -Unique
+            $Loaded.scanRoots.CG | Add-Member -NotePropertyName exts -NotePropertyValue $mergedExts -Force
+        }
     }
     if (-not $Loaded.scanApps -or @($Loaded.scanApps).Count -eq 0) {
         $Loaded | Add-Member -NotePropertyName scanApps -NotePropertyValue (Get-ScanAppsSpec -Rules $Loaded) -Force
+    } else {
+        foreach ($sa in @($Loaded.scanApps)) {
+            if ($sa.kind -eq "CG" -and $null -eq $sa.exts) {
+                $baseExt = if ($sa.ext) { [string]$sa.ext } else { ".c4d" }
+                $cgExts = if ($Loaded.scanRoots.CG -and $Loaded.scanRoots.CG.exts) { @($Loaded.scanRoots.CG.exts) } else { @($baseExt, ".blend") | Select-Object -Unique }
+                $sa | Add-Member -NotePropertyName exts -NotePropertyValue $cgExts -Force
+            }
+        }
     }
     if (-not $Loaded.folders -or @($Loaded.folders).Count -eq 0) {
         $Loaded | Add-Member -NotePropertyName folders -NotePropertyValue $def.folders -Force
@@ -727,7 +841,11 @@ function Save-SpecRules {
     # Keep scanRoots synced for legacy readers
     foreach ($sa in @($merged.scanApps)) {
         if ($sa.kind -in @("PR", "AE", "CG")) {
-            $merged.scanRoots | Add-Member -NotePropertyName $sa.kind -NotePropertyValue ([PSCustomObject]@{ dir = $sa.dir; ext = $sa.ext }) -Force
+            $srObj = [PSCustomObject]@{ dir = $sa.dir; ext = $sa.ext }
+            if ($sa.exts -and @($sa.exts).Count -gt 0) {
+                $srObj | Add-Member -NotePropertyName exts -NotePropertyValue @($sa.exts) -Force
+            }
+            $merged.scanRoots | Add-Member -NotePropertyName $sa.kind -NotePropertyValue $srObj -Force
         }
     }
     $json = $merged | ConvertTo-Json -Depth 8
@@ -1320,18 +1438,39 @@ function Get-ProjectEngineeringFiles {
     $draftName = if ($rules.scanRoots.draftFolderName) { [string]$rules.scanRoots.draftFolderName } else { "00_测试草稿" }
     $scanRoots = @()
     foreach ($sa in (Get-ScanAppsSpec -Rules $rules)) {
-        if ($sa.dir -and $sa.ext) {
-            $scanRoots += @{ Dir = (Join-Path $ProjectPath ([string]$sa.dir)); Kind = [string]$sa.kind; Ext = [string]$sa.ext }
+        $exts = if ($sa.exts -and @($sa.exts).Count -gt 0) {
+            @($sa.exts | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -ne "" })
+        } elseif ($sa.ext) {
+            @([string]$sa.ext)
+        } else {
+            @()
+        }
+        if ($sa.dir -and $exts.Count -gt 0) {
+            $scanRoots += @{ Dir = (Join-Path $ProjectPath ([string]$sa.dir)); KindGroup = [string]$sa.kind; Exts = $exts }
         }
     }
     $excludePattern = '\\(Adobe Premiere Pro Auto-Save|Adobe Premiere Pro Audio Previews|Adobe After Effects 自动保存|Adobe After Effects Auto-Save|02_工程缓存|03_工程备份|04_工程缓存|05_工程备份|备份|xuanyun\\备份)(\\|$)'
 
     $rows = @()
     foreach ($sr in $scanRoots) {
-        if ($KindFilter -ne "ALL" -and $KindFilter -ne $sr.Kind) { continue }
+        $isExtFilter = ($KindFilter -like "EXT:*")
+        $matchGroup = ($KindFilter -eq "ALL") -or ($KindFilter -eq $sr.KindGroup) -or ($sr.KindGroup -eq "CG" -and $KindFilter -in @("C4D", "BLENDER")) -or $isExtFilter
+        if (-not $matchGroup) { continue }
         if (-not (Test-Path -LiteralPath $sr.Dir)) { continue }
+
+        $activeExts = $sr.Exts
+        if ($sr.KindGroup -eq "CG") {
+            if ($KindFilter -eq "C4D") { $activeExts = @(".c4d") }
+            elseif ($KindFilter -eq "BLENDER") { $activeExts = @(".blend") }
+        }
+        if ($isExtFilter) {
+            $wantExt = $KindFilter.Substring(4)
+            $activeExts = @($sr.Exts | Where-Object { $_.Equals($wantExt, [System.StringComparison]::OrdinalIgnoreCase) })
+            if ($activeExts.Count -eq 0) { continue }
+        }
         $files = Get-ChildItem -LiteralPath $sr.Dir -Recurse -File -ErrorAction SilentlyContinue | Where-Object {
-            $_.Extension.Equals($sr.Ext, [System.StringComparison]::OrdinalIgnoreCase) -and
+            $ext = $_.Extension
+            ($activeExts | Where-Object { $_.Equals($ext, [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0 -and
             ($_.FullName -notmatch $excludePattern)
         }
         foreach ($f in $files) {
@@ -1345,11 +1484,14 @@ function Get-ProjectEngineeringFiles {
             $starLabel = if ($star -eq "main") { "★ 主工程" } elseif ($star -eq "key") { "☆ 重点" } elseif ($star -eq "test" -or $isDraft) { "测试" } else { "" }
             $sortRank = if ($star -eq "main") { 0 } elseif ($star -eq "key") { 1 } elseif ($star -eq "test" -or $isDraft) { 3 } else { 2 }
             $notePreview = (($note -replace '[\r\n]+', '  ').Trim())
+            $rowKind = if ($sr.KindGroup -eq "CG") {
+                if ($f.Extension.Equals(".blend", [System.StringComparison]::OrdinalIgnoreCase)) { "BL" } else { "C4D" }
+            } else { $sr.KindGroup }
             $rows += [PSCustomObject]@{
                 Star = $star
                 StarLabel = $starLabel
                 SortRank = $sortRank
-                Kind = $sr.Kind
+                Kind = $rowKind
                 FileName = $f.Name
                 Note = $note
                 NotePreview = $notePreview
