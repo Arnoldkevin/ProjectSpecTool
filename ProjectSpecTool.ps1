@@ -809,7 +809,8 @@ function Update-CreatePreview {
         $aeEx = Build-StandardTarget -ProjectPath "X:" -RuleKey "AE_PROJ" -FilePrefix $pre -ContentName "片头" -VersionTag "V01" -Author "署名" -Resolution "1080p" -OrigExt "" -Rules $rules
         $ctrl["TxtPreviewProjPath"].Text = (Join-Path $baseRoot $dirName) + "  （文件将如：$($aeEx.FileName)）"
     } else {
-        $dirName = Expand-SpecTemplate -Template $fTpl -Vars @{ ID = $id; DATE = $dt; CLIENT = "客户名称"; PROJECT = "项目类型" }
+        $clHint = if ($fTpl -match '\{_CLIENT\}') { "客户(可选)" } else { "客户名称" }
+        $dirName = Expand-SpecTemplate -Template $fTpl -Vars @{ ID = $id; DATE = $dt; CLIENT = $clHint; PROJECT = "项目类型" }
         $ctrl["TxtPreviewProjPath"].Text = Join-Path $baseRoot $dirName
     }
 }
