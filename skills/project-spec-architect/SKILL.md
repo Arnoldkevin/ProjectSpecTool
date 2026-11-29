@@ -93,11 +93,12 @@ description: 帮后期 / 三维 / 设计用户先建立或梳理自己的项目�
    ```bash
    python "<ToolRoot>/skills/project-spec-architect/scripts/validate_rules.py" "<ToolRoot>/rules.json"
    ```
-   返回 `[OK]` 后，再自己核对这 5 条（脚本能查前面几条，但你要看懂为什么）：
+   返回 `[OK]` 后，再自己核对这 6 条（脚本能查前面几条，但你要看懂为什么）：
    - 每条 `namingRules.dir` 都落在 `folders` 里，否则建项时不会创建该目录
    - 每个 `scanApps.dir` 下确实存在工程目录，否则总览永远扫不到文件
    - `excludeDirs` 没有误伤工程目录
    - 用到 `categories` 时，根模板应写 `{_CLIENT}` 而不是必填 `{CLIENT}`
+   - 用了 `categories` 就给每组配 `defaultProjectTypesByCategory`，别让"商单合作"里冒出"口播测评"
    - `ae_save` / `c4d_save` / `ae_output` / `c4d_render` / `desktop` 各有至少一条规则
 6. **收尾**：让他在桌面端【5. AI 规范中心与模板】点「重新加载规范」、看「查看规范手册」；已打开的 AE / C4D / Blender 面板点「刷新」。
 

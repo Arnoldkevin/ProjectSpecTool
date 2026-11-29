@@ -140,6 +140,47 @@ def _check_project(proj, errors, warnings):
         elif "{_CLIENT}" not in tpl:
             warnings.append("project.categories 已启用，但根目录模板不含任何客户占位符，请确认是否有意")
 
+    _check_types_by_category(proj, cats, errors, warnings)
+
+
+def _check_types_by_category(proj, cats, errors, warnings):
+    """作品类型按分组分开配置时的内部一致性：拼错的分组名会让整组静默回退到共用清单。"""
+    mapping = proj.get("defaultProjectTypesByCategory")
+    if mapping is None:
+        if cats:
+            warnings.append(
+                "project.categories 已启用但未配置 defaultProjectTypesByCategory，"
+                "所有分组会共用同一份作品类型清单"
+            )
+        return
+    if not isinstance(mapping, dict):
+        errors.append("project.defaultProjectTypesByCategory 必须是对象（分组名 -> 类型数组）")
+        return
+
+    cat_set = set(cats)
+    for name, items in mapping.items():
+        if cats and name not in cat_set:
+            warnings.append(
+                f"defaultProjectTypesByCategory 里的「{name}」不在 project.categories 中，这段配置不会生效"
+            )
+        if not isinstance(items, list):
+            errors.append(f"defaultProjectTypesByCategory[{name!r}] 必须是字符串数组")
+            continue
+        if not items:
+            warnings.append(f"defaultProjectTypesByCategory[{name!r}] 是空数组，该分组会回退到共用清单")
+        for idx, t in enumerate(items):
+            if not isinstance(t, str) or not t.strip():
+                errors.append(f"defaultProjectTypesByCategory[{name!r}][{idx}] 不能为空")
+            elif any(ch in t for ch in "\\/:"):
+                errors.append(f"defaultProjectTypesByCategory[{name!r}][{idx}] 含路径分隔符，不能进文件夹名: {t!r}")
+
+    if cats:
+        for name in cats:
+            if name not in mapping:
+                warnings.append(
+                    f"分组「{name}」没有单独的作品类型清单，会回退到共用清单"
+                )
+
 
 def _check_folders(folders, errors):
     folder_set = set()

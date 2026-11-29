@@ -508,6 +508,7 @@ function Get-GlobalConfig {
             enableAuthor = $true
             enableProjectId = $null
             customProjectTypes = @()
+            customProjectTypesByCategory = [PSCustomObject]@{}
         }
         Save-GlobalConfig -Config $cfg
     }
@@ -520,7 +521,69 @@ function Get-GlobalConfig {
     if ($null -eq $cfg.PSObject.Properties["customProjectTypes"]) {
         $cfg | Add-Member -NotePropertyName customProjectTypes -NotePropertyValue @() -Force
     }
+    if ($null -eq $cfg.PSObject.Properties["customProjectTypesByCategory"]) {
+        $cfg | Add-Member -NotePropertyName customProjectTypesByCategory -NotePropertyValue ([PSCustomObject]@{}) -Force
+    }
     return $cfg
+}
+
+# 作品类型清单：分组（大类）各存一份，避免"商单合作"里出现"口播测评"这种串味。
+# 存储放在 config.json 的 customProjectTypesByCategory，形如：
+#   { "商单合作": ["TVC", "企业宣传片"], "自媒体日常": ["口播测评", "Vlog日常"] }
+# 老版本只有一份全局 customProjectTypes，仍作为"所有分组共用的兜底"继续生效。
+function Get-CustomCategoryTypes {
+    param([string]$Category = "", $Config = $null)
+    if (-not $Config) { $Config = Get-GlobalConfig }
+    $cat = if ($null -ne $Category) { ([string]$Category).Trim() } else { "" }
+    if (-not $cat) { return $null }
+    if (-not $Config.PSObject.Properties["customProjectTypesByCategory"]) { return $null }
+    $map = $Config.customProjectTypesByCategory
+    if (-not $map) { return $null }
+    $prop = $map.PSObject.Properties[$cat]
+    if (-not $prop -or $null -eq $prop.Value) { return $null }
+    $items = @($prop.Value | Where-Object { $_ -and ([string]$_).Trim() })
+    if ($items.Count -eq 0) { return $null }
+    return $items
+}
+
+function Set-CustomCategoryTypes {
+    param([string]$Category = "", [array]$Items = @(), $Config = $null)
+    if (-not $Config) { $Config = Get-GlobalConfig }
+    $cat = if ($null -ne $Category) { ([string]$Category).Trim() } else { "" }
+    if (-not $cat) { return $Config }
+    if (-not $Config.PSObject.Properties["customProjectTypesByCategory"]) {
+        $Config | Add-Member -NotePropertyName customProjectTypesByCategory -NotePropertyValue ([PSCustomObject]@{}) -Force
+    }
+    $clean = @($Items | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    $Config.customProjectTypesByCategory | Add-Member -NotePropertyName $cat -NotePropertyValue $clean -Force
+    return $Config
+}
+
+# 取值优先级：该分组的自定义 → 该分组在 rules.json 里的预设 → 全局自定义（旧版）→ 规范整体预设 → 内置兜底
+function Get-EffectiveProjectTypes {
+    param($Rules = $null, $Config = $null, [string]$Category = "")
+    if (-not $Config) { $Config = Get-GlobalConfig }
+    $cat = if ($null -ne $Category) { ([string]$Category).Trim() } else { "" }
+
+    $perCat = Get-CustomCategoryTypes -Category $cat -Config $Config
+    if ($perCat) { return $perCat }
+
+    if (-not $Rules) { $Rules = Get-SpecRules }
+    if ($cat -and $Rules.project -and $Rules.project.defaultProjectTypesByCategory) {
+        $prop = $Rules.project.defaultProjectTypesByCategory.PSObject.Properties[$cat]
+        if ($prop -and $prop.Value) {
+            $items = @($prop.Value | Where-Object { $_ -and ([string]$_).Trim() })
+            if ($items.Count -gt 0) { return $items }
+        }
+    }
+
+    if ($Config.customProjectTypes -and @($Config.customProjectTypes).Count -gt 0) {
+        return @($Config.customProjectTypes | Where-Object { $_ -and ([string]$_).Trim() })
+    }
+    if ($Rules.project -and $Rules.project.defaultProjectTypes) {
+        return @($Rules.project.defaultProjectTypes | Where-Object { $_ -and ([string]$_).Trim() })
+    }
+    return @("企业宣传片", "产品宣传片", "口播测评", "短片", "三维动画")
 }
 
 function Get-EffectiveProjectFolderTemplate {
@@ -667,6 +730,10 @@ function Get-BuiltinRulePresets {
             categories = @("商业项目", "个人项目")
             folderTemplate = "{DATE}{_CLIENT}_{PROJECT}"
             defaultProjectTypes = @("产品三维片", "宣传片", "视觉包装", "材质练习", "个人作品")
+            defaultProjectTypesByCategory = [PSCustomObject]@{
+                "商业项目" = @("产品三维片", "宣传片", "视觉包装", "品牌发布视频", "发布会主视觉")
+                "个人项目" = @("材质练习", "个人作品", "概念短片", "技术测试")
+            }
             defaultResolutions = @("1080p", "4K", "1080x1920", "2K")
         }
         scanApps = @(
@@ -741,6 +808,11 @@ function Get-BuiltinRulePresets {
             categories = @("自媒体日常", "商单合作", "个人练习")
             folderTemplate = "{DATE}{_CLIENT}_{PROJECT}"
             defaultProjectTypes = @("口播测评", "产品种草", "Vlog日常", "科普讲解", "电商带货")
+            defaultProjectTypesByCategory = [PSCustomObject]@{
+                "自媒体日常" = @("口播测评", "产品种草", "Vlog日常", "科普讲解", "电商带货")
+                "商单合作" = @("品牌宣传片", "产品TVC", "种草合作", "活动记录", "探店")
+                "个人练习" = @("剪辑练习", "调色练习", "混剪", "仿拍", "概念短片")
+            }
             defaultResolutions = @("4K", "1080x1920", "1080p")
         }
         scanApps = @(
@@ -797,6 +869,10 @@ function Get-BuiltinRulePresets {
             categories = @("商业项目", "个人项目")
             folderTemplate = "{DATE}{_CLIENT}_{PROJECT}"
             defaultProjectTypes = @("新品三维广告", "产品视觉", "裸眼3D", "技术测试")
+            defaultProjectTypesByCategory = [PSCustomObject]@{
+                "商业项目" = @("新品三维广告", "产品视觉", "裸眼3D", "品牌视觉包装")
+                "个人项目" = @("技术测试", "材质研究", "概念短片", "个人作品")
+            }
             defaultResolutions = @("4K", "2K", "1080p")
         }
         scanApps = @(

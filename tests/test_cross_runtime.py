@@ -81,10 +81,43 @@ $res = [ordered]@{{
     tpl_eff_no_cl_keep_id = Get-EffectiveProjectFolderTemplate -BaseTemplate "{{ID}}_{{DATE}}_{{CLIENT}}_{{PROJECT}}" -EnableId $true -AllowClient $false
 }}
 
+# 作品类型按分组取值的优先级：分组自定义 > 该组预设 > 全局共用 > 规范整体预设
+$rulesCat = [PSCustomObject]@{{
+    project = [PSCustomObject]@{{
+        defaultProjectTypes = @("共用A", "共用B")
+        defaultProjectTypesByCategory = [PSCustomObject]@{{
+            "自媒体日常" = @("口播测评", "Vlog日常")
+            "商单合作" = @("品牌宣传片", "产品TVC")
+        }}
+    }}
+}}
+$cfgEmpty = [PSCustomObject]@{{
+    customProjectTypes = @()
+    customProjectTypesByCategory = [PSCustomObject]@{{}}
+}}
+$tMedia = (@(Get-EffectiveProjectTypes -Rules $rulesCat -Config $cfgEmpty -Category "自媒体日常")) -join "|"
+$tBrand = (@(Get-EffectiveProjectTypes -Rules $rulesCat -Config $cfgEmpty -Category "商单合作")) -join "|"
+$tFallback = (@(Get-EffectiveProjectTypes -Rules $rulesCat -Config $cfgEmpty -Category "个人练习")) -join "|"
+if ($tMedia -ne "口播测评|Vlog日常") {{ throw "types(自媒体日常) = $tMedia" }}
+if ($tBrand -ne "品牌宣传片|产品TVC") {{ throw "types(商单合作) = $tBrand" }}
+if ($tFallback -ne "共用A|共用B") {{ throw "types(未配置的分组) = $tFallback" }}
+
+$cfgCat = Set-CustomCategoryTypes -Category "商单合作" -Items @("自定义1", "自定义2") -Config ([PSCustomObject]@{{
+    customProjectTypes = @()
+    customProjectTypesByCategory = [PSCustomObject]@{{}}
+}})
+$tCustom = (@(Get-EffectiveProjectTypes -Rules $rulesCat -Config $cfgCat -Category "商单合作")) -join "|"
+$tOtherCat = (@(Get-EffectiveProjectTypes -Rules $rulesCat -Config $cfgCat -Category "自媒体日常")) -join "|"
+if ($tCustom -ne "自定义1|自定义2") {{ throw "types(自定义覆盖) = $tCustom" }}
+if ($tOtherCat -ne "口播测评|Vlog日常") {{ throw "自定义串到别的分组了: $tOtherCat" }}
+$res["types_media"] = $tMedia
+$res["types_brand"] = $tBrand
+$res["types_fallback"] = $tFallback
+$res["types_custom"] = $tCustom
+
 function Get-GlobalConfig {{
     return [PSCustomObject]@{{ projectsRoot = "{tmpdir}"; defaultAuthor = "kk"; enableAuthor = $false; enableProjectId = $false }}
-}}
-$noAuthTarget = Build-StandardTarget -ProjectPath "{tmpdir}" -RuleKey ((Get-SpecRules).namingRules[0].key) -FilePrefix "Demo" -ContentName "Main" -VersionTag "V01" -Author "kk" -Resolution "1080p" -OrigExt ".aep"
+}}$noAuthTarget = Build-StandardTarget -ProjectPath "{tmpdir}" -RuleKey ((Get-SpecRules).namingRules[0].key) -FilePrefix "Demo" -ContentName "Main" -VersionTag "V01" -Author "kk" -Resolution "1080p" -OrigExt ".aep"
 if ($noAuthTarget.FileName -match "kk|未署名") {{ throw "PS enableAuthor=false leaked author into filename: $($noAuthTarget.FileName)" }}
 if ($noAuthTarget.FileName -match "_\\.") {{ throw "PS enableAuthor=false left trailing separator: $($noAuthTarget.FileName)" }}
 $res["no_author_file"] = $noAuthTarget.FileName
@@ -466,6 +499,12 @@ def main():
     assert ps_res["next_std_min"] == "V02_02"
     assert ps_res["next_dot_maj"] == "v003"
     assert ps_res["next_dot_min"] == "v002.2"
+
+    # 作品类型必须按分组分开取，不能把"口播测评"塞进"商单合作"
+    assert ps_res["types_media"] == "口播测评|Vlog日常"
+    assert ps_res["types_brand"] == "品牌宣传片|产品TVC"
+    assert ps_res["types_fallback"] == "共用A|共用B"
+    assert ps_res["types_custom"] == "自定义1|自定义2"
 
     # Additional C4D & Blender version parsing checks
     assert c4d_mod.parse_version_from_filename("银河E8_镜头03_V03.c4d", {"versionPrefix": "V"}) == "V03"
