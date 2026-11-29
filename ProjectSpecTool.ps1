@@ -12,6 +12,17 @@ Save-ToolRootMarker
 
 $globalCfg = Get-GlobalConfig
 
+# 任务栏图标：程序由 项目规范助手.exe 转发给 powershell.exe 运行，窗口归属于
+# powershell 进程，Windows 因此按 PowerShell 分组并显示 PowerShell 图标。
+# 必须在本进程创建任何窗口之前声明 AppUserModelID 才生效，所以放在最前面。
+try {
+    Add-Type -Namespace Win32 -Name ShellHelper -MemberDefinition @'
+[DllImport("shell32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+public static extern void SetCurrentProcessExplicitAppUserModelID(string AppID);
+'@
+    [Win32.ShellHelper]::SetCurrentProcessExplicitAppUserModelID("ChenKaiwen.ProjectSpecTool")
+} catch { }
+
 [xml]$xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -89,8 +100,18 @@ $globalCfg = Get-GlobalConfig
 
         <!-- Main Tabs -->
         <TabControl x:Name="MainTabs" Grid.Row="1" Background="White" BorderBrush="#E2E8F0">
+            <TabControl.Resources>
+                <!-- 固定宽度，保证 5 个页签始终在一行。原先标题太长（合计约 990px）
+                     超过 880 窗口宽度被折成两行，WPF 换行时选中项会跳行。 -->
+                <Style TargetType="TabItem">
+                    <Setter Property="Width" Value="168"/>
+                    <Setter Property="Padding" Value="0,8"/>
+                    <Setter Property="FontSize" Value="13"/>
+                    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                </Style>
+            </TabControl.Resources>
             <!-- Tab 1: New / Link Project -->
-            <TabItem Header="  1. 新建 / 关联项目  ">
+            <TabItem Header="1  新建项目">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14">
                     <StackPanel>
                         <GroupBox Header="新建标准项目（直接创建在项目根目录下）" Padding="10" Margin="0,0,0,12">
@@ -182,7 +203,7 @@ $globalCfg = Get-GlobalConfig
             </TabItem>
 
             <!-- Tab 2: Engineering Overview & Bookmarks -->
-            <TabItem Header="  2. 工程总览与备忘(★)  ">
+            <TabItem Header="2  工程总览">
                 <Grid Margin="14">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -259,7 +280,7 @@ $globalCfg = Get-GlobalConfig
             </TabItem>
 
             <!-- Tab 3: File Rename & Archive -->
-            <TabItem Header="  3. 文件改名与归档（拖拽 / 复制）  ">
+            <TabItem Header="3  改名归档">
                 <Grid Margin="14">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -352,7 +373,7 @@ $globalCfg = Get-GlobalConfig
             </TabItem>
 
             <!-- Tab 4: Settings & Plugins -->
-            <TabItem Header="  4. 软件插件状态 &amp; 全局设置  ">
+            <TabItem Header="4  插件与设置">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14">
                     <StackPanel>
                         <GroupBox Header="全局路径与默认参数" Padding="10" Margin="0,0,0,12">
@@ -397,16 +418,18 @@ $globalCfg = Get-GlobalConfig
             </TabItem>
 
             <!-- Tab 5: AI Spec Center & Rules Overview -->
-            <TabItem Header="  5. AI 规范中心与模板  ">
+            <TabItem Header="5  AI 规范">
                 <Grid Margin="14">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <!-- AI Architect Banner -->
-                    <Border Grid.Row="0" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,10">
+                    <!-- 顺序：先看"我现在的方案长什么样"→ 再决定要不要换 → 最后才是"用 AI 重新设计"
+                         原先 AI 卡片占着最显眼的第一屏，用户打开这一页不知道该看哪里。 -->
+                    <!-- AI Architect Banner（底部，想重新设计规范时才用） -->
+                    <Border Grid.Row="2" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,10,0,0">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -428,7 +451,7 @@ $globalCfg = Get-GlobalConfig
                     </Border>
 
                     <!-- Preset & Scheme Bar -->
-                    <Border Grid.Row="1" Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10">
+                    <Border Grid.Row="0" Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
@@ -441,22 +464,23 @@ $globalCfg = Get-GlobalConfig
                             <ComboBox Grid.Column="1" x:Name="CmbRulePresets" Margin="6,0,6,0"/>
                             <Button Grid.Column="2" x:Name="BtnApplyPreset" Content="应用此预设"/>
                             <StackPanel Grid.Column="4" Orientation="Horizontal">
-                                <Button x:Name="BtnImportRules" Content="导入方案..." Style="{StaticResource SecondaryBtn}"/>
-                                <Button x:Name="BtnExportRules" Content="导出分享..." Style="{StaticResource SecondaryBtn}"/>
-                                <Button x:Name="BtnResetRules" Content="恢复出厂默认" Style="{StaticResource SecondaryBtn}"/>
+                                <Button x:Name="BtnImportRules" Content="导入方案" Style="{StaticResource SecondaryBtn}" ToolTip="从 json 文件导入别人分享的规范"/>
+                                <Button x:Name="BtnExportRules" Content="导出分享" Style="{StaticResource SecondaryBtn}" ToolTip="把当前规范导出成 json 发给别人"/>
+                                <Button x:Name="BtnUndoPreset" Content="撤销切换" Style="{StaticResource SecondaryBtn}" ToolTip="恢复到上一次切换预设之前的规范"/>
+                                <Button x:Name="BtnResetRules" Content="恢复默认" Style="{StaticResource SecondaryBtn}" ToolTip="恢复到出厂自带的标准后期规范"/>
                             </StackPanel>
                         </Grid>
                     </Border>
 
                     <!-- Clean Read-Only Overview of Active Rules -->
-                    <Grid Grid.Row="2">
+                    <Grid Grid.Row="1">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="320"/>
                             <ColumnDefinition Width="10"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
 
-                        <GroupBox Grid.Column="0" Header="当前方案与目录结构" Padding="8">
+                        <GroupBox Grid.Column="0" x:Name="GrpCurrentScheme" Header="当前方案与目录结构" Padding="8">
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/>
@@ -492,7 +516,8 @@ $globalCfg = Get-GlobalConfig
 
 $reader = New-Object System.Xml.XmlNodeReader $xaml
 $window = [Windows.Markup.XamlReader]::Load($reader)
-$icoPath = Join-Path $Script:ToolRoot "app.ico"
+
+$icoPath = Join-Path $PSScriptRoot "app.ico"
 if (Test-Path -LiteralPath $icoPath) {
     try { $window.Icon = [System.Windows.Media.Imaging.BitmapFrame]::Create([Uri]::new($icoPath)) } catch {}
 }
@@ -506,13 +531,20 @@ $xaml.SelectNodes("//*[@*[local-name()='Name']]") | ForEach-Object {
 
 $Script:BuiltinPresets = @(Get-BuiltinRulePresets)
 $ctrl["CmbRulePresets"].Items.Clear()
+# 第一项永远是「当前生效的方案」，方便用户从任意预设预览点回自己的现状。
+$curItem = New-Object System.Windows.Controls.ComboBoxItem
+$curItem.Content = "▶ 当前生效的方案"
+$curItem.Tag = "CURRENT"
+$ctrl["CmbRulePresets"].Items.Add($curItem) | Out-Null
 foreach ($pr in $Script:BuiltinPresets) {
     $pi = New-Object System.Windows.Controls.ComboBoxItem
-    $pi.Content = [string]$pr.schemeName
+    $pi.Content = "预设：" + [string]$pr.schemeName
     $pi.Tag = $pr
     $ctrl["CmbRulePresets"].Items.Add($pi) | Out-Null
 }
 if ($ctrl["CmbRulePresets"].Items.Count -gt 0) { $ctrl["CmbRulePresets"].SelectedIndex = 0 }
+# 默认选中的是「当前生效的方案」，此时没有可应用的东西
+if ($ctrl["BtnApplyPreset"]) { $ctrl["BtnApplyPreset"].IsEnabled = $false }
 
 function Refresh-RulesBindings {
     $rules = Get-SpecRules
@@ -624,7 +656,12 @@ function Refresh-RulesBindings {
 }
 
 function Load-RuleManagerUI {
-    $r = Get-SpecRules
+    param(
+        # 传预设对象 = 只渲染它的样子（预览，不落盘）；不传 = 渲染当前生效的 rules.json
+        $RulesObj = $null,
+        [string]$PreviewLabel = ""
+    )
+    $r = if ($RulesObj) { $RulesObj } else { Get-SpecRules }
     $fmt = $r.formats
     $v1 = Format-SpecVersion -Major 1 -Minor 0 -Mode "major" -Formats $fmt
     $v1Min = Format-SpecVersion -Major 1 -Minor 1 -Mode "minor" -Formats $fmt
@@ -637,7 +674,14 @@ function Load-RuleManagerUI {
         $extList = if ($_.exts -and @($_.exts).Count -gt 0) { @($_.exts) -join "/" } else { [string]$_.ext }
         "$($_.kind)($extList)"
     }) -join ", ")
-    $ctrl["TxtRuleSummary"].Text = @"
+    $previewBanner = if ($PreviewLabel) {
+        "【预览中】这是「$PreviewLabel」的样子，还没有应用。点「应用此预设」才会写入 rules.json。`r`n`r`n"
+    } else { "" }
+    # 标题直接写清"你正在看谁"，比让用户自己从字段里推断要直观
+    if ($ctrl["GrpCurrentScheme"]) {
+        $ctrl["GrpCurrentScheme"].Header = if ($PreviewLabel) { "预览：$PreviewLabel（尚未生效）" } else { "当前方案：$($r.schemeName)" }
+    }
+    $ctrl["TxtRuleSummary"].Text = $previewBanner + @"
 方案名称：$($r.schemeName)
 根目录模板：$($r.project.folderTemplate)
 日期 / 序号：$($fmt.dateFormat) / $sd 位 ($today / $((1).ToString("D$sd")))
@@ -1265,17 +1309,64 @@ $ctrl["BtnReloadRules"].Add_Click({
     $ctrl["TxtStatus"].Text = "已从 rules.json 重新加载规范，桌面端已即时同步。"
 })
 
+# 只切换下拉 = 只换预览，不改文件。放心在几个预设之间来回看，看清了再点应用。
+$ctrl["CmbRulePresets"].Add_SelectionChanged({
+    $sel = $ctrl["CmbRulePresets"].SelectedItem
+    if (-not $sel) { return }
+    if ($sel.Tag -is [string] -and $sel.Tag -eq "CURRENT") {
+        Load-RuleManagerUI
+        if ($ctrl["BtnApplyPreset"]) { $ctrl["BtnApplyPreset"].IsEnabled = $false }
+        $ctrl["TxtStatus"].Text = "正在显示当前已生效的方案。"
+    } else {
+        if (-not $sel.Tag) { return }
+        $label = if ($sel.Tag.schemeName) { [string]$sel.Tag.schemeName } else { [string]$sel.Content }
+        Load-RuleManagerUI -RulesObj $sel.Tag -PreviewLabel $label
+        if ($ctrl["BtnApplyPreset"]) { $ctrl["BtnApplyPreset"].IsEnabled = $true }
+        $ctrl["TxtStatus"].Text = "正在预览预设【$label】——右侧只是样子，还没有生效。"
+    }
+})
+
 $ctrl["BtnApplyPreset"].Add_Click({
     $sel = $ctrl["CmbRulePresets"].SelectedItem
-    if (-not $sel -or -not $sel.Tag) { return }
-    $ans = [System.Windows.MessageBox]::Show("确定将当前规范切换为【$($sel.Content)】并保存到 rules.json 吗？", "切换预设规范", "YesNo", "Question")
+    if (-not $sel) { return }
+    if ($sel.Tag -is [string] -and $sel.Tag -eq "CURRENT") {
+        $ctrl["TxtStatus"].Text = "现在显示的就是已生效的方案，不需要应用。"
+        return
+    }
+    if (-not $sel.Tag) { return }
+    $ans = [System.Windows.MessageBox]::Show(
+        "确定把当前规范切换为【$($sel.Content)】吗？`r`n`r`n当前规则会先备份为 rules.backup.json，点「撤销切换」可以退回。",
+        "切换预设规范", "YesNo", "Question")
     if ($ans -eq "Yes") {
+        $rulesPath = Get-SpecRulesPath -ToolRoot $Script:ToolRoot
+        if (Test-Path -LiteralPath $rulesPath) {
+            Copy-Item -LiteralPath $rulesPath -Destination (Join-Path $Script:ToolRoot "rules.backup.json") -Force
+        }
         $copy = ($sel.Tag | ConvertTo-Json -Depth 8 | ConvertFrom-Json)
         Save-SpecRules -RulesObj $copy -ToolRoot $Script:ToolRoot
         Load-RuleManagerUI
         Refresh-RulesBindings
         Refresh-AllUI
-        $ctrl["TxtStatus"].Text = "已切换到预设【$($sel.Content)】，桌面端与 AE / C4D / Blender 已同步。"
+        $ctrl["CmbRulePresets"].SelectedIndex = 0
+        $ctrl["TxtStatus"].Text = "已切换到预设【$($sel.Content)】，并已备份切换前的规范（可点「撤销切换」退回）。"
+    }
+})
+
+$ctrl["BtnUndoPreset"].Add_Click({
+    $backupPath = Join-Path $Script:ToolRoot "rules.backup.json"
+    if (-not (Test-Path -LiteralPath $backupPath)) {
+        $ctrl["TxtStatus"].Text = "没有可撤销的记录（还没切换过预设）。"
+        return
+    }
+    $ans = [System.Windows.MessageBox]::Show(
+        "恢复到上一次切换前的规范吗？当前配置会被覆盖。", "撤销切换", "YesNo", "Question")
+    if ($ans -eq "Yes") {
+        Copy-Item -LiteralPath $backupPath -Destination (Get-SpecRulesPath -ToolRoot $Script:ToolRoot) -Force
+        Load-RuleManagerUI
+        Refresh-RulesBindings
+        Refresh-AllUI
+        $ctrl["CmbRulePresets"].SelectedIndex = 0
+        $ctrl["TxtStatus"].Text = "已撤销，恢复到切换前的规范。"
     }
 })
 
@@ -1314,13 +1405,18 @@ $ctrl["BtnExportRules"].Add_Click({
 })
 
 $ctrl["BtnResetRules"].Add_Click({
-    $ans = [System.Windows.MessageBox]::Show("确定要将目录树与命名规则恢复为出厂默认规范吗？", "恢复默认规范", "YesNo", "Question")
+    $ans = [System.Windows.MessageBox]::Show("确定要将目录树与命名规则恢复为出厂默认规范吗？`r`n`r`n当前规则会先备份为 rules.backup.json。", "恢复默认规范", "YesNo", "Question")
     if ($ans -eq "Yes") {
+        $rulesPath = Get-SpecRulesPath -ToolRoot $Script:ToolRoot
+        if (Test-Path -LiteralPath $rulesPath) {
+            Copy-Item -LiteralPath $rulesPath -Destination (Join-Path $Script:ToolRoot "rules.backup.json") -Force
+        }
         Reset-SpecRules -ToolRoot $Script:ToolRoot | Out-Null
         Load-RuleManagerUI
         Refresh-RulesBindings
         Refresh-AllUI
-        $ctrl["TxtStatus"].Text = "已恢复默认规范模板。"
+        $ctrl["CmbRulePresets"].SelectedIndex = 0
+        $ctrl["TxtStatus"].Text = "已恢复默认规范模板（原规则已备份，可点「撤销切换」退回）。"
     }
 })
 

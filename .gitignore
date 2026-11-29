@@ -1,5 +1,7 @@
 # Local personal settings & runtime caches
 config.json
+# 切换预设 / 恢复默认前自动备份的上一份规则
+rules.backup.json
 __pycache__/
 *.pyc
 *.pyo
