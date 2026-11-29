@@ -87,8 +87,10 @@ Write-Utf8NoBom -Path "{manual_tmp}" -Text $manual
 if (-not (Test-Path -LiteralPath "{manual_tmp}")) {{ throw "Temp manual write failed" }}
 
 $prompt = Get-AiRuleArchitectPrompt -ToolRoot "{ROOT}"
-if (-not $prompt.Contains("industry-presets.md")) {{ throw "AI prompt missing industry-presets.md reference" }}
-if (-not $prompt.Contains("5 大文件命名流派")) {{ throw "AI prompt missing industry-presets.md content" }}
+foreach ($req in @("SKILL.md", "industry-presets.md", "rules-schema.md", "validate_rules.py", "rules.json", "项目规范手册.md")) {{
+    if (-not $prompt.Contains($req)) {{ throw "AI prompt missing required path reference: $req" }}
+}}
+if ($prompt.Length -gt 2000) {{ throw "AI prompt unexpectedly large (should stay path-only)" }}
 
 Write-Output ($res | ConvertTo-Json -Compress)
 ''')

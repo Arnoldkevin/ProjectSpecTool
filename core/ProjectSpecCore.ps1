@@ -709,42 +709,28 @@ function Get-AiRuleArchitectPrompt {
     $rulesPath = Join-Path $ToolRoot "rules.json"
     $manualPath = Join-Path $ToolRoot "项目规范手册.md"
 
-    $skillText = if (Test-Path -LiteralPath $skillPath) {
-        [System.IO.File]::ReadAllText($skillPath, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
-    } else { "" }
-    $schemaText = if (Test-Path -LiteralPath $schemaPath) {
-        [System.IO.File]::ReadAllText($schemaPath, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
-    } else { "" }
-    $presetsText = if (Test-Path -LiteralPath $presetsPath) {
-        [System.IO.File]::ReadAllText($presetsPath, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
-    } else { "" }
-
     return @"
-请阅读并执行以下 ProjectSpecTool 规范架构师 Skill，先像同行搭档一样与我一起分析并定型一套贴合我个人/团队工作习惯的「项目文件夹结构 + 命名体系」；等我拍板确认后，再让 ProjectSpecTool 适配我的这套规范。
+请先读取并严格执行以下目录中的 ProjectSpecTool 规范架构师 Skill，再开始和我对话。
 
-【当前工具目录】
-ToolRoot: $ToolRoot
-规范配置文件: $rulesPath
-团队规范手册: $manualPath
-行业参考与命名流派库: $presetsPath
-校验脚本: python "$validatorPath" "$rulesPath"
+【Skill 与文档路径（请先读取再行动）】
+- Skill 主指南：$skillPath
+- 行业参考与 5 大命名流派库：$presetsPath
+- rules.json 字段契约：$schemaPath
+- 校验脚本：python "$validatorPath" "$rulesPath"
 
-【执行原则（两段式）】
-1. 第一阶段（只谈习惯，一起分析利弊，不讲工具配置术语）：
-   - 如果我提供了老项目文件夹或现有文档：只读扫描，分析现状与潜在摩擦，整理成完整多层目录树与真实文件名示例一起探讨定稿。
-   - 如果我还没有规范：参考下方骨架与命名流派（仅作积木启发，不强行套用），从业务大类、软件流程、文件边界与找文件习惯一起分析取舍，反复微调直到我确认“以后就按这套规范来”。
-2. 第二阶段（我确认后再适配工具）：
-   - 同时生成/更新：$manualPath（给人看的项目规范手册）和 $rulesPath（给桌面端、AE、C4D、Blender 适配执行的规则文件）。
-   - 运行校验脚本确保通过，并提醒我在桌面端点击「重新加载规范」。
+【当前工具目标路径】
+- ToolRoot：$ToolRoot
+- 规范配置文件：$rulesPath
+- 团队规范手册：$manualPath
 
----
-$skillText
-
----
-$presetsText
-
----
-$schemaText
+【执行要求（两段式）】
+1. 第一阶段（只谈习惯、一起分析利弊，不讲工具配置术语）：
+   - 先用简短的一句话确认我是想“梳理已有老项目/现有规范”，还是“从零琢磨一套新规范”。
+   - 若我提供老项目路径或文件清单：仅只读扫描（跳过缓存与序列帧），分析现状与潜在摩擦，整理成完整多层目录树和真实示例与我一起探讨调整。
+   - 若我从零开始：参考 $presetsPath（仅作积木启发，不强行套用），像同行搭档一样陪我分析文件边界、存放大类、使用软件与找文件习惯，反复微调直到我明确确认“就按这套来”。
+2. 第二阶段（我明确确认后再写入工具）：
+   - 仔细对照 $schemaPath，生成或更新 $rulesPath 与 $manualPath 。
+   - 运行校验脚本确保返回 [OK]，再提醒我在桌面端【5. AI 规范中心与模板】点击「重新加载规范」。
 "@
 }
 
