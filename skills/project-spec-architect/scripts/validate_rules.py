@@ -187,7 +187,7 @@ def _check_scan_apps(scan_apps, folder_set, exclude_set, errors, warnings):
             )
 
 
-def _check_naming_rules(rules, folder_set, exclude_set, errors, warnings):
+def _check_naming_rules(rules, folder_set, exclude_set, errors, warnings, scan_apps=None):
     seen_keys = set()
     seen_targets = {}
     flags = {"ae_save": False, "c4d_save": False, "ae_output": False,
@@ -265,13 +265,20 @@ def _check_naming_rules(rules, folder_set, exclude_set, errors, warnings):
             else:
                 seen_targets[sig] = key
 
-    if not flags["ae_save"]:
+    # 只在用户真的会用到该软件时才提醒缺规则：纯剪辑团队看到「C4D 将回退默认」
+    # 只会以为自己配错了。scanApps 为空说明没配扫描，无法判断，保持全部提醒。
+    kinds = {str((sa or {}).get("kind") or "").strip().upper()
+             for sa in (scan_apps or []) if isinstance(sa, dict)}
+    cares_ae = (not kinds) or ("AE" in kinds)
+    cares_cg = (not kinds) or bool(kinds & {"CG", "C4D", "BLENDER"})
+
+    if cares_ae and not flags["ae_save"]:
         warnings.append("未配置 AE_PROJ (ae_save) 规则，AE 工程保存将回退默认规则")
-    if not flags["c4d_save"]:
+    if cares_cg and not flags["c4d_save"]:
         warnings.append("未配置 CG_PROJ (c4d_save) 规则，C4D 工程保存将回退默认规则")
-    if not flags["ae_output"]:
+    if cares_ae and not flags["ae_output"]:
         warnings.append("没有 targetApps 包含 ae_output 的规则，AE 面板输出区将回退默认按钮")
-    if not flags["c4d_render"]:
+    if cares_cg and not flags["c4d_render"]:
         warnings.append("没有 targetApps 包含 c4d_render 的规则，C4D 渲染区将回退默认规则")
     if not flags["desktop"]:
         warnings.append("没有 targetApps 包含 desktop 的规则，桌面端【3. 改名与归档】下拉将为空")
@@ -356,7 +363,7 @@ def validate_rules_file(path):
         errors.append("namingRules 必须是非空数组")
         rules = []
     else:
-        _check_naming_rules(rules, folder_set, set(excl), errors, warnings)
+        _check_naming_rules(rules, folder_set, set(excl), errors, warnings, scan_apps)
 
     return errors, warnings, data
 
