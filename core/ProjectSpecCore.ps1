@@ -704,6 +704,7 @@ function Get-AiRuleArchitectPrompt {
     param([string]$ToolRoot = $Script:ToolRoot)
     $skillPath = Join-Path $ToolRoot "skills\project-spec-architect\SKILL.md"
     $schemaPath = Join-Path $ToolRoot "skills\project-spec-architect\references\rules-schema.md"
+    $presetsPath = Join-Path $ToolRoot "skills\project-spec-architect\references\industry-presets.md"
     $validatorPath = Join-Path $ToolRoot "skills\project-spec-architect\scripts\validate_rules.py"
     $rulesPath = Join-Path $ToolRoot "rules.json"
     $manualPath = Join-Path $ToolRoot "项目规范手册.md"
@@ -714,26 +715,33 @@ function Get-AiRuleArchitectPrompt {
     $schemaText = if (Test-Path -LiteralPath $schemaPath) {
         [System.IO.File]::ReadAllText($schemaPath, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
     } else { "" }
+    $presetsText = if (Test-Path -LiteralPath $presetsPath) {
+        [System.IO.File]::ReadAllText($presetsPath, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
+    } else { "" }
 
     return @"
-请阅读并执行以下 ProjectSpecTool 规范架构师 Skill，先帮我梳理并确认一套贴合我个人/团队工作习惯的「项目文件夹结构 + 命名体系」；等我拍板确认后，再让 ProjectSpecTool 适配我的这套规范。
+请阅读并执行以下 ProjectSpecTool 规范架构师 Skill，先像同行搭档一样与我一起分析并定型一套贴合我个人/团队工作习惯的「项目文件夹结构 + 命名体系」；等我拍板确认后，再让 ProjectSpecTool 适配我的这套规范。
 
 【当前工具目录】
 ToolRoot: $ToolRoot
 规范配置文件: $rulesPath
 团队规范手册: $manualPath
+行业参考与命名流派库: $presetsPath
 校验脚本: python "$validatorPath" "$rulesPath"
 
 【执行原则（两段式）】
-1. 第一阶段（只谈习惯，不讲工具配置术语）：
-   - 如果我提供了老项目文件夹或现有文档：只读扫描，诊断结构与命名规律，整理成直观目录树与真实文件名示例让我确认。
-   - 如果我还没有规范：以制片顾问视角用大白话聊清业务、软件、协作与版本习惯，给出方案让我反复微调，直到我确认“以后就按这套规范来”。
+1. 第一阶段（只谈习惯，一起分析利弊，不讲工具配置术语）：
+   - 如果我提供了老项目文件夹或现有文档：只读扫描，分析现状与潜在摩擦，整理成完整多层目录树与真实文件名示例一起探讨定稿。
+   - 如果我还没有规范：参考下方骨架与命名流派（仅作积木启发，不强行套用），从业务大类、软件流程、文件边界与找文件习惯一起分析取舍，反复微调直到我确认“以后就按这套规范来”。
 2. 第二阶段（我确认后再适配工具）：
    - 同时生成/更新：$manualPath（给人看的项目规范手册）和 $rulesPath（给桌面端、AE、C4D、Blender 适配执行的规则文件）。
    - 运行校验脚本确保通过，并提醒我在桌面端点击「重新加载规范」。
 
 ---
 $skillText
+
+---
+$presetsText
 
 ---
 $schemaText
@@ -1093,25 +1101,29 @@ function New-SpecManualMarkdown {
         [void]$rows.AppendLine("| $($nr.label) | ``$dOut`` | ``$fOut`` |")
     }
     $draftName = if ($rules.scanRoots.draftFolderName) { [string]$rules.scanRoots.draftFolderName } else { "00_测试草稿" }
+    $cats = if ($rules.project -and $rules.project.categories) { @($rules.project.categories | Where-Object { $_ }) } else { @() }
+    $catLine = if ($cats.Count -gt 0) { "- **项目大类分组**：$($cats -join ' / ')`r`n" } else { "" }
+    $bt = [char]96
+    $fence = "$bt$bt$bt"
     return @"
 # 项目文件夹与文件命名规范手册
 
 > 当前方案：**$($rules.schemeName)**  
-> 本文档由 **ProjectSpecTool** 自动同步自 `rules.json`，供团队成员日常建项、归档与交接对照使用。
+> 本文档由 **ProjectSpecTool** 自动同步自 ${bt}rules.json${bt}，供团队成员日常建项、归档与交接对照使用。
 
 ---
 
 ## 一、项目根文件夹与目录结构
 
-- **根目录命名**：``$($rules.project.folderTemplate)``
-- **日期与序号格式**：``$($fmt.dateFormat)`` / $sd 位流水号（示例：``$today`` / ``$seq1``）
-- **版本号体系**：正式版 ``$v1`` · 小版本 ``$v1Min`` · 终版 ``$vf``
-- **测试草稿目录**：``$draftName``
+${catLine}- **根目录命名**：${bt}$($rules.project.folderTemplate)${bt}
+- **日期与序号格式**：${bt}$($fmt.dateFormat)${bt} / $sd 位流水号（示例：${bt}$today${bt} / ${bt}$seq1${bt}）
+- **版本号体系**：正式版 ${bt}$v1${bt} · 小版本 ${bt}$v1Min${bt} · 终版 ${bt}$vf${bt}
+- **测试草稿目录**：${bt}$draftName${bt}
 
-```text
+${fence}text
 项目根目录/
 $folderBlock
-```
+${fence}
 
 ---
 
