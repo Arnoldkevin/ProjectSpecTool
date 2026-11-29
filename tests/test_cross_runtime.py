@@ -311,6 +311,37 @@ def check_preview_structure():
         assert p2.returncode != 0, "覆盖保护失效：对已存在的项目目录第二次 --make 应被拒绝"
 
 
+def check_builtin_presets_valid(val_mod):
+    """Every preset returned by Get-BuiltinRulePresets must pass validate_rules_file
+    with 0 errors and 0 warnings, and expand cleanly in New-SpecManualMarkdown."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        ps_dump = os.path.join(tmpdir, "dump_presets.ps1")
+        out_dir = os.path.join(tmpdir, "presets")
+        os.makedirs(out_dir, exist_ok=True)
+        with open(ps_dump, "w", encoding="utf-8-sig") as f:
+            f.write(f'''$ErrorActionPreference = "Stop"
+. "{os.path.join(ROOT, "core", "ProjectSpecCore.ps1")}"
+$presets = @(Get-BuiltinRulePresets)
+for ($i = 0; $i -lt $presets.Count; $i++) {{
+    $p = Join-Path "{out_dir}" ("preset_" + $i + ".json")
+    Write-Utf8NoBom -Path $p -Text ($presets[$i] | ConvertTo-Json -Depth 8)
+}}
+Write-Output $presets.Count
+''')
+        proc = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps_dump],
+            capture_output=True, text=True, encoding="utf-8", errors="replace"
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(f"dump_presets failed:\n{proc.stderr}\n{proc.stdout}")
+        preset_files = sorted(fn for fn in os.listdir(out_dir) if fn.endswith(".json"))
+        assert len(preset_files) == 5, f"Expected 5 builtin presets, got {len(preset_files)}"
+        for fn in preset_files:
+            fp = os.path.join(out_dir, fn)
+            errs, warns, data = val_mod.validate_rules_file(fp)
+            assert not errs and not warns, f"{fn} ({data.get('schemeName') if data else '?'}) failed validation: errors={errs}, warnings={warns}"
+
+
 def main():
     check_ps1_bom()
     with tempfile.TemporaryDirectory() as fix_tmp:
@@ -325,6 +356,7 @@ def main():
 
     val_mod = load_validator()
     val_res = run_validator_tests(val_mod)
+    check_builtin_presets_valid(val_mod)
     check_preview_structure()
 
     shared_keys = [

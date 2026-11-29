@@ -99,25 +99,49 @@ function Test-FilesEqual {
     }
 }
 
+function Get-DefaultProjectsRootPath {
+    if (Test-Path -LiteralPath "D:\") {
+        return "D:\Project\2026"
+    }
+    try {
+        $otherDrive = [System.IO.DriveInfo]::GetDrives() | Where-Object {
+            $_.DriveType -eq 'Fixed' -and $_.IsReady -and $_.Name -ne "C:\"
+        } | Select-Object -First 1
+        if ($otherDrive) {
+            return (Join-Path $otherDrive.RootDirectory.FullName "Project\2026")
+        }
+    } catch {}
+    $docs = [Environment]::GetFolderPath("MyDocuments")
+    if ($docs) { return (Join-Path $docs "ProjectSpecProjects") }
+    return "C:\Project\2026"
+}
+
 function Initialize-ToolConfig {
     param([string]$ToolRoot = $Script:ToolRoot)
     $cfgPath = Join-Path $ToolRoot "config.json"
     if (Test-Path -LiteralPath $cfgPath) {
         return "exists"
     }
+    $fallbackRoot = Get-DefaultProjectsRootPath
     $examplePath = Join-Path $ToolRoot "config.example.json"
     if (Test-Path -LiteralPath $examplePath) {
-        $raw = [System.IO.File]::ReadAllText($examplePath, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
-        Write-Utf8NoBom -Path $cfgPath -Text $raw
-    } else {
-        $defaultCfg = [PSCustomObject]@{
-            projectsRoot = "D:\Project\2026"
-            defaultAuthor = ""
-            lastProjectPath = ""
-            defaultResolution = "1080p"
+        $cfgObj = Read-Utf8Json -Path $examplePath
+        if ($cfgObj) {
+            $rootDrive = if ($cfgObj.projectsRoot) { [System.IO.Path]::GetPathRoot([string]$cfgObj.projectsRoot) } else { "" }
+            if (-not $cfgObj.projectsRoot -or ($rootDrive -and -not (Test-Path -LiteralPath $rootDrive))) {
+                $cfgObj.projectsRoot = $fallbackRoot
+            }
+            Write-Utf8NoBom -Path $cfgPath -Text ($cfgObj | ConvertTo-Json -Depth 5)
+            return "created"
         }
-        Write-Utf8NoBom -Path $cfgPath -Text ($defaultCfg | ConvertTo-Json -Depth 5)
     }
+    $defaultCfg = [PSCustomObject]@{
+        projectsRoot = $fallbackRoot
+        defaultAuthor = ""
+        lastProjectPath = ""
+        defaultResolution = "1080p"
+    }
+    Write-Utf8NoBom -Path $cfgPath -Text ($defaultCfg | ConvertTo-Json -Depth 5)
     return "created"
 }
 
@@ -477,7 +501,7 @@ function Get-GlobalConfig {
     $cfg = Read-Utf8Json -Path $Script:GlobalConfigPath
     if (-not $cfg) {
         $cfg = [PSCustomObject]@{
-            projectsRoot = "D:\Project\2026"
+            projectsRoot = (Get-DefaultProjectsRootPath)
             defaultAuthor = ""
             lastProjectPath = ""
             defaultResolution = "1080p"
@@ -591,7 +615,81 @@ function Get-BuiltinRulePresets {
 
     $p2 = [PSCustomObject]@{
         version = 2
-        schemeName = "短视频 / 自媒体轻量版"
+        schemeName = "多软件三维与后期综合版（商业 / 个人）"
+        formats = [PSCustomObject]@{
+            dateFormat = "yyMMdd"
+            seqDigits = 2
+            versionPrefix = "V"
+            versionDigits = 2
+            minorSeparator = "_"
+            minorDigits = 2
+            finalTag = "VF"
+            prefixMode = "project_only"
+            cleanEmptySeparators = $true
+        }
+        project = [PSCustomObject]@{
+            idPrefix = "P"
+            idDigits = 3
+            categories = @("商业项目", "个人项目")
+            folderTemplate = "{DATE}{_CLIENT}_{PROJECT}"
+            defaultProjectTypes = @("产品三维片", "宣传片", "视觉包装", "材质练习", "个人作品")
+            defaultResolutions = @("1080p", "4K", "1080x1920", "2K")
+        }
+        scanApps = @(
+            [PSCustomObject]@{ kind = "C4D"; label = "C4D 工程"; dir = "02_工程\01_C4D"; ext = ".c4d" },
+            [PSCustomObject]@{ kind = "AE"; label = "AE 合成"; dir = "02_工程\02_AE"; ext = ".aep" },
+            [PSCustomObject]@{ kind = "PR"; label = "PR 剪辑"; dir = "02_工程\03_PR"; ext = ".prproj" },
+            [PSCustomObject]@{ kind = "BLENDER"; label = "Blender 工程"; dir = "02_工程\05_Blender与辅助"; ext = ".blend" }
+        )
+        scanRoots = [PSCustomObject]@{
+            C4D = [PSCustomObject]@{ dir = "02_工程\01_C4D"; ext = ".c4d" }
+            AE = [PSCustomObject]@{ dir = "02_工程\02_AE"; ext = ".aep" }
+            PR = [PSCustomObject]@{ dir = "02_工程\03_PR"; ext = ".prproj" }
+            BLENDER = [PSCustomObject]@{ dir = "02_工程\05_Blender与辅助"; ext = ".blend" }
+            draftFolderName = "00_草稿"
+            excludeDirs = @("01_参考", "03_素材", "04_渲染", "05_输出", "06_交付", "00_草稿", "backup", "Auto-Save", "Adobe Premiere Pro Auto-Save", "Adobe After Effects Auto-Save")
+        }
+        folders = @(
+            "01_参考\01_图片",
+            "01_参考\02_视频",
+            "01_参考\03_文档",
+            "02_工程\01_C4D",
+            "02_工程\01_C4D\00_草稿",
+            "02_工程\02_AE",
+            "02_工程\02_AE\00_草稿",
+            "02_工程\03_PR",
+            "02_工程\04_PS",
+            "02_工程\05_Blender与辅助",
+            "02_工程\05_Blender与辅助\00_草稿",
+            "03_素材\01_模型",
+            "03_素材\02_贴图与HDR",
+            "03_素材\03_AI生成",
+            "03_素材\04_音频",
+            "03_素材\05_平面与字体",
+            "04_渲染\01_三维序列",
+            "04_渲染\02_AE中间层",
+            "05_输出\01_小样",
+            "05_输出\02_审片",
+            "05_输出\03_成片",
+            "06_交付"
+        )
+        namingRules = @(
+            [PSCustomObject]@{ key = "CG_PROJ"; label = "C4D 三维工程"; dir = "02_工程\01_C4D"; template = "{P}_{O}_{V}"; draftDir = "02_工程\01_C4D\00_草稿"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "主场景"; defaultExt = ".c4d"; showInDesktop = $true; targetApps = @("desktop", "c4d_save") },
+            [PSCustomObject]@{ key = "BL_PROJ"; label = "Blender 三维工程"; dir = "02_工程\05_Blender与辅助"; template = "{P}_{O}_{V}"; draftDir = "02_工程\05_Blender与辅助\00_草稿"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "主场景"; defaultExt = ".blend"; showInDesktop = $true; targetApps = @("desktop", "blender_save") },
+            [PSCustomObject]@{ key = "CG_RENDER_SEQ"; label = "三维序列输出 (C4D/BL)"; dir = "04_渲染\01_三维序列\{O}_{V}"; template = "{P}_{O}_{V}_"; defaultContent = "镜头01"; defaultExt = ""; showInDesktop = $false; targetApps = @("c4d_render", "blender_render") },
+            [PSCustomObject]@{ key = "AE_PROJ"; label = "AE 合成工程"; dir = "02_工程\02_AE"; template = "{P}_{O}_{V}"; draftDir = "02_工程\02_AE\00_草稿"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "主合成"; defaultExt = ".aep"; showInDesktop = $true; targetApps = @("desktop", "ae_save") },
+            [PSCustomObject]@{ key = "PR_PROJ"; label = "PR 剪辑工程"; dir = "02_工程\03_PR"; template = "{P}_{O}_{V}"; defaultContent = "剪辑"; defaultExt = ".prproj"; showInDesktop = $true; targetApps = @("desktop") },
+            [PSCustomObject]@{ key = "AE_PASS"; label = "AE 给剪辑中间层"; dir = "04_渲染\02_AE中间层"; template = "{P}_{O}_{V}"; defaultContent = "合成层"; defaultExt = ".mov"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
+            [PSCustomObject]@{ key = "OUT_PREVIEW"; label = "输出 · 过程小样"; dir = "05_输出\01_小样"; template = "{P}_{O}_{D}_{SEQ}"; defaultContent = "小样"; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
+            [PSCustomObject]@{ key = "OUT_REVIEW"; label = "输出 · 审片版"; dir = "05_输出\02_审片"; template = "{P}_审片_{V}_{R}"; conflictTemplate = "{P}_审片_{V}_{D}_{SEQ}_{R}"; defaultContent = ""; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
+            [PSCustomObject]@{ key = "EXPORT_FINAL"; label = "输出 · 最终成片"; dir = "05_输出\03_成片"; template = "{P}_{O}_VF_{R}"; defaultContent = "16x9"; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
+            [PSCustomObject]@{ key = "DELIVERY_PKG"; label = "交付打包归档"; dir = "06_交付"; template = "{P}_{O}_{D}"; defaultContent = "交付成片"; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop") }
+        )
+    }
+
+    $p3 = [PSCustomObject]@{
+        version = 2
+        schemeName = "轻剪辑快节奏版（自媒体日常 / 商单）"
         formats = [PSCustomObject]@{
             dateFormat = "yyMMdd"
             seqDigits = 2
@@ -606,50 +704,53 @@ function Get-BuiltinRulePresets {
         project = [PSCustomObject]@{
             idPrefix = "V"
             idDigits = 3
-            folderTemplate = "{DATE}_{CLIENT}_{PROJECT}"
-            defaultProjectTypes = @("抖音口播", "产品种草", "Vlog", "横屏科普", "混剪")
-            defaultResolutions = @("1080x1920", "1080p", "4K")
+            categories = @("自媒体日常", "商单合作", "个人练习")
+            folderTemplate = "{DATE}{_CLIENT}_{PROJECT}"
+            defaultProjectTypes = @("口播测评", "产品种草", "Vlog日常", "科普讲解", "电商带货")
+            defaultResolutions = @("4K", "1080x1920", "1080p")
         }
         scanApps = @(
-            [PSCustomObject]@{ kind = "PR"; label = "PR 剪辑"; dir = "02_工程文件"; ext = ".prproj" },
-            [PSCustomObject]@{ kind = "AE"; label = "AE 包装"; dir = "02_工程文件"; ext = ".aep" },
-            [PSCustomObject]@{ kind = "CG"; label = "三维 (C4D+BL)"; dir = "02_工程文件"; ext = ".c4d"; exts = @(".c4d", ".blend") }
+            [PSCustomObject]@{ kind = "PR"; label = "PR 剪辑工程"; dir = "05_剪辑与包装工程\01_PR剪辑工程"; ext = ".prproj" },
+            [PSCustomObject]@{ kind = "AE"; label = "AE 花字动效"; dir = "05_剪辑与包装工程\02_AE花字与局部动效"; ext = ".aep" }
         )
         scanRoots = [PSCustomObject]@{
-            PR = [PSCustomObject]@{ dir = "02_工程文件"; ext = ".prproj" }
-            AE = [PSCustomObject]@{ dir = "02_工程文件"; ext = ".aep" }
-            CG = [PSCustomObject]@{ dir = "02_工程文件"; ext = ".c4d"; exts = @(".c4d", ".blend") }
+            PR = [PSCustomObject]@{ dir = "05_剪辑与包装工程\01_PR剪辑工程"; ext = ".prproj" }
+            AE = [PSCustomObject]@{ dir = "05_剪辑与包装工程\02_AE花字与局部动效"; ext = ".aep" }
             draftFolderName = "00_草稿"
-            excludeDirs = @("03_输出成片", "备份", "backup")
+            excludeDirs = @("02_原始视频素材", "07_导出与成片", "00_草稿", "备份", "backup")
         }
         folders = @(
-            "01_原始素材\视频",
-            "01_原始素材\音频配乐",
-            "01_原始素材\图片贴纸",
-            "02_工程文件",
-            "02_工程文件\00_草稿",
-            "03_输出成片\01_审片小样",
-            "03_输出成片\02_最终成片"
+            "01_文案与脚本",
+            "02_原始视频素材\01_A机主机位",
+            "02_原始视频素材\02_B机特写",
+            "02_原始视频素材\03_手机与录屏",
+            "03_音频素材",
+            "04_图片与封面素材",
+            "05_剪辑与包装工程\00_草稿",
+            "05_剪辑与包装工程\01_PR剪辑工程",
+            "05_剪辑与包装工程\02_AE花字与局部动效",
+            "06_修改意见截图",
+            "07_导出与成片\01_审片小样",
+            "07_导出与成片\02_最终成片"
         )
         namingRules = @(
-            [PSCustomObject]@{ key = "AE_PROJ"; label = "AE 工程"; dir = "02_工程文件"; template = "{P}_{O}_{V}"; draftDir = "02_工程文件\00_草稿"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "包装"; defaultExt = ".aep"; showInDesktop = $true; targetApps = @("desktop", "ae_save") },
-            [PSCustomObject]@{ key = "PR_PROJ"; label = "PR 工程"; dir = "02_工程文件"; template = "{P}_{O}_{V}_{D}"; defaultContent = "剪辑"; defaultExt = ".prproj"; showInDesktop = $true; targetApps = @("desktop") },
-            [PSCustomObject]@{ key = "CG_PROJ"; label = "C4D 工程"; dir = "02_工程文件"; template = "{P}_{O}_{V}"; draftDir = "02_工程文件\00_草稿"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "三维"; defaultExt = ".c4d"; showInDesktop = $true; targetApps = @("desktop", "c4d_save") },
-            [PSCustomObject]@{ key = "CG_RENDER_DIR"; label = "C4D 渲染序列"; dir = "03_输出成片\01_审片小样\{D}_{O}_{SEQ}"; template = "{O}_{SEQ}_"; defaultContent = "CG片段"; defaultExt = ""; showInDesktop = $false; targetApps = @("c4d_render") },
-            [PSCustomObject]@{ key = "OUT_PREVIEW"; label = "审片小样"; dir = "03_输出成片\01_审片小样"; template = "{P}_{O}_{D}_{SEQ}"; defaultContent = "预览"; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
-            [PSCustomObject]@{ key = "OUT_LANDSCAPE"; label = "横屏成片(16:9)"; dir = "03_输出成片\02_最终成片"; template = "{P}_{O}_{V}_横屏_{R}"; defaultContent = ""; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
-            [PSCustomObject]@{ key = "OUT_VERTICAL"; label = "竖屏成片(9:16)"; dir = "03_输出成片\02_最终成片"; template = "{P}_{O}_{V}_竖屏_{R}"; defaultContent = ""; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop", "ae_output") }
+            [PSCustomObject]@{ key = "PR_PROJ"; label = "PR 剪辑工程"; dir = "05_剪辑与包装工程\01_PR剪辑工程"; template = "{P}_{O}_{V}_{A}"; defaultContent = "剪辑"; defaultExt = ".prproj"; showInDesktop = $true; targetApps = @("desktop") },
+            [PSCustomObject]@{ key = "AE_PROJ"; label = "AE 花字与动效"; dir = "05_剪辑与包装工程\02_AE花字与局部动效"; template = "{P}_{O}_{V}"; draftDir = "05_剪辑与包装工程\00_草稿"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "包装"; defaultExt = ".aep"; showInDesktop = $true; targetApps = @("desktop", "ae_save") },
+            [PSCustomObject]@{ key = "OUT_REVIEW"; label = "审片小样"; dir = "07_导出与成片\01_审片小样"; template = "{P}_{O}_{D}_{SEQ}"; defaultContent = "审片"; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
+            [PSCustomObject]@{ key = "OUT_LANDSCAPE"; label = "横屏成片(16:9)"; dir = "07_导出与成片\02_最终成片"; template = "{P}_横屏_{V}_{R}"; defaultContent = ""; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
+            [PSCustomObject]@{ key = "OUT_VERTICAL"; label = "竖屏成片(9:16)"; dir = "07_导出与成片\02_最终成片"; template = "{P}_竖屏_{V}_{R}"; defaultContent = ""; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
+            [PSCustomObject]@{ key = "COVER_ART"; label = "封面图归档"; dir = "04_图片与封面素材"; template = "{P}_{O}_{V}"; defaultContent = "封面"; defaultExt = ".png"; showInDesktop = $true; targetApps = @("desktop") }
         )
     }
 
-    $p3 = [PSCustomObject]@{
+    $p4 = [PSCustomObject]@{
         version = 2
-        schemeName = "CG / 视效工作室版"
+        schemeName = "三维动效工作室版（强隔离贴图与缓存）"
         formats = [PSCustomObject]@{
-            dateFormat = "yyyy-MM-dd"
-            seqDigits = 3
+            dateFormat = "yyMMdd"
+            seqDigits = 2
             versionPrefix = "v"
-            versionDigits = 3
+            versionDigits = 2
             minorSeparator = "_"
             minorDigits = 2
             finalTag = "Master"
@@ -657,47 +758,111 @@ function Get-BuiltinRulePresets {
             cleanEmptySeparators = $true
         }
         project = [PSCustomObject]@{
-            idPrefix = "PRJ"
+            idPrefix = "CG"
             idDigits = 3
-            folderTemplate = "{ID}_{CLIENT}_{PROJECT}"
-            defaultProjectTypes = @("CG短片", "产品三维", "裸眼3D", "特效镜头")
+            categories = @("商业项目", "个人项目")
+            folderTemplate = "{DATE}{_CLIENT}_{PROJECT}"
+            defaultProjectTypes = @("新品三维广告", "产品视觉", "裸眼3D", "技术测试")
             defaultResolutions = @("4K", "2K", "1080p")
         }
         scanApps = @(
-            [PSCustomObject]@{ kind = "CG"; label = "三维 (C4D+BL)"; dir = "02_CG"; ext = ".c4d"; exts = @(".c4d", ".blend") },
-            [PSCustomObject]@{ kind = "AE"; label = "AE 合成"; dir = "03_COMP"; ext = ".aep" },
-            [PSCustomObject]@{ kind = "PR"; label = "PR 剪辑"; dir = "04_EDIT"; ext = ".prproj" }
+            [PSCustomObject]@{ kind = "CG"; label = "三维 (C4D+BL)"; dir = "03_三维与合成工程\01_三维工程"; ext = ".c4d"; exts = @(".c4d", ".blend") },
+            [PSCustomObject]@{ kind = "AE"; label = "AE 合成"; dir = "03_三维与合成工程\02_AE合成工程"; ext = ".aep" },
+            [PSCustomObject]@{ kind = "PR"; label = "PR 剪辑"; dir = "03_三维与合成工程\03_PR剪辑工程"; ext = ".prproj" }
         )
         scanRoots = [PSCustomObject]@{
-            PR = [PSCustomObject]@{ dir = "04_EDIT"; ext = ".prproj" }
-            AE = [PSCustomObject]@{ dir = "03_COMP"; ext = ".aep" }
-            CG = [PSCustomObject]@{ dir = "02_CG"; ext = ".c4d"; exts = @(".c4d", ".blend") }
-            draftFolderName = "_WIP"
-            excludeDirs = @("02_RENDERS", "02_OUT", "_STILL", "MODELS", "TEXTURES", "备份", "backup")
+            PR = [PSCustomObject]@{ dir = "03_三维与合成工程\03_PR剪辑工程"; ext = ".prproj" }
+            AE = [PSCustomObject]@{ dir = "03_三维与合成工程\02_AE合成工程"; ext = ".aep" }
+            CG = [PSCustomObject]@{ dir = "03_三维与合成工程\01_三维工程"; ext = ".c4d"; exts = @(".c4d", ".blend") }
+            draftFolderName = "_草稿"
+            excludeDirs = @("02_贴图库", "04_模拟与渲染缓存", "04_中间渲染输出", "05_最终交付", "_草稿", "backup")
         }
         folders = @(
-            "01_ASSETS\MODELS",
-            "01_ASSETS\TEXTURES",
-            "02_CG\01_SCENES",
-            "02_CG\01_SCENES\_WIP",
-            "02_CG\02_RENDERS",
-            "03_COMP\01_AEP",
-            "03_COMP\01_AEP\_WIP",
-            "03_COMP\02_OUT",
-            "04_EDIT",
-            "05_DELIVERY"
+            "00_需求与分镜\01_情绪板",
+            "00_需求与分镜\02_分镜脚本",
+            "00_需求与分镜\03_客户需求与修改记录",
+            "01_外部素材\01_音频与配音",
+            "01_外部素材\02_实拍与参考视频",
+            "01_外部素材\03_平面Logo与矢量",
+            "01_外部素材\04_CAD与外部模型",
+            "02_贴图库",
+            "03_三维与合成工程\01_三维工程",
+            "03_三维与合成工程\01_三维工程\_草稿",
+            "03_三维与合成工程\02_AE合成工程",
+            "03_三维与合成工程\02_AE合成工程\_草稿",
+            "03_三维与合成工程\03_PR剪辑工程",
+            "03_三维与合成工程\04_模拟与渲染缓存",
+            "04_中间渲染输出\01_三维预览与序列",
+            "04_中间渲染输出\02_AE输出中间层",
+            "05_最终交付\01_高清母版_ProRes",
+            "05_最终交付\02_网络与审片压缩版_MP4"
         )
         namingRules = @(
-            [PSCustomObject]@{ key = "CG_PROJ"; label = "C4D 场景工程"; dir = "02_CG\01_SCENES"; template = "{P}_{O}_{V}_{A}"; draftDir = "02_CG\01_SCENES\_WIP"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "SH010"; contentLabel = "镜头号"; defaultExt = ".c4d"; showInDesktop = $true; targetApps = @("desktop", "c4d_save") },
-            [PSCustomObject]@{ key = "CG_RENDER_EXR"; label = "动画序列 (3D Render)"; dir = "02_CG\02_RENDERS\{O}\{D}_{SEQ}"; template = "{P}_{O}_{SEQ}_"; defaultContent = "SH010"; defaultExt = ""; showInDesktop = $false; targetApps = @("c4d_render") },
-            [PSCustomObject]@{ key = "CG_RENDER_STILL"; label = "单帧静帧测试"; dir = "02_CG\02_RENDERS\_STILL\{D}"; template = "{P}_{O}_{SEQ}_"; defaultContent = "Lookdev"; defaultExt = ""; showInDesktop = $false; targetApps = @("c4d_render") },
-            [PSCustomObject]@{ key = "AE_PROJ"; label = "AE 合成工程"; dir = "03_COMP\01_AEP"; template = "{P}_{O}_comp_{V}_{A}"; draftDir = "03_COMP\01_AEP\_WIP"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "SH010"; contentLabel = "镜头号"; defaultExt = ".aep"; showInDesktop = $true; targetApps = @("desktop", "ae_save") },
-            [PSCustomObject]@{ key = "AE_WIP"; label = "合成 WIP 试看"; dir = "03_COMP\02_OUT"; template = "{P}_{O}_{D}_{SEQ}_{R}"; defaultContent = "SH010"; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
-            [PSCustomObject]@{ key = "DELIVERY_MASTER"; label = "母版交付 (Master)"; dir = "05_DELIVERY"; template = "{P}_{O}_{V}_{R}"; defaultContent = "Full"; defaultExt = ".mov"; showInDesktop = $true; targetApps = @("desktop", "ae_output") }
+            [PSCustomObject]@{ key = "CG_PROJ"; label = "三维场景工程"; dir = "03_三维与合成工程\01_三维工程"; template = "{P}_{O}_{V}"; draftDir = "03_三维与合成工程\01_三维工程\_草稿"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "镜头01_动画"; contentLabel = "镜头/工序"; defaultExt = ".c4d"; showInDesktop = $true; targetApps = @("desktop", "c4d_save") },
+            [PSCustomObject]@{ key = "CG_RENDER_SEQ"; label = "三维序列输出"; dir = "04_中间渲染输出\01_三维预览与序列\{O}_{V}"; template = "{P}_{O}_{V}_"; defaultContent = "镜头01"; defaultExt = ""; showInDesktop = $false; targetApps = @("c4d_render") },
+            [PSCustomObject]@{ key = "CG_RENDER_STILL"; label = "灯光测试静帧"; dir = "04_中间渲染输出\01_三维预览与序列\静帧_{D}"; template = "{P}_{O}_{SEQ}_"; defaultContent = "灯光测试"; defaultExt = ""; showInDesktop = $false; targetApps = @("c4d_render") },
+            [PSCustomObject]@{ key = "AE_PROJ"; label = "AE 合成工程"; dir = "03_三维与合成工程\02_AE合成工程"; template = "{P}_{O}_合成_{V}_{A}"; draftDir = "03_三维与合成工程\02_AE合成工程\_草稿"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "总合成"; contentLabel = "镜头/合成"; defaultExt = ".aep"; showInDesktop = $true; targetApps = @("desktop", "ae_save") },
+            [PSCustomObject]@{ key = "AE_INTERMEDIATE"; label = "AE 输出中间层"; dir = "04_中间渲染输出\02_AE输出中间层"; template = "{P}_{O}_{V}"; defaultContent = "镜头合成"; defaultExt = ".mov"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
+            [PSCustomObject]@{ key = "DELIVERY_PRORES"; label = "最终母版 (ProRes)"; dir = "05_最终交付\01_高清母版_ProRes"; template = "{D}_{P}_母版_{V}"; defaultContent = ""; defaultExt = ".mov"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
+            [PSCustomObject]@{ key = "DELIVERY_MP4"; label = "审片与网络压缩版"; dir = "05_最终交付\02_网络与审片压缩版_MP4"; template = "{D}_{P}_{O}_{V}_{R}"; defaultContent = "审片"; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop", "ae_output") }
         )
     }
 
-    return @($p1, $p2, $p3)
+    $p5 = [PSCustomObject]@{
+        version = 2
+        schemeName = "多镜头动画 / 特效管线版（镜头号驱动）"
+        formats = [PSCustomObject]@{
+            dateFormat = "yyyyMMdd"
+            seqDigits = 3
+            versionPrefix = "v"
+            versionDigits = 3
+            minorSeparator = "_"
+            minorDigits = 2
+            finalTag = "Master"
+            prefixMode = "project_only"
+            cleanEmptySeparators = $true
+        }
+        project = [PSCustomObject]@{
+            idPrefix = "PRJ"
+            idDigits = 3
+            folderTemplate = "{ID}_{PROJECT}"
+            defaultProjectTypes = @("动画短片", "特效剧集", "系列CG宣传", "电影预览")
+            defaultResolutions = @("4K", "2K", "1080p")
+        }
+        scanApps = @(
+            [PSCustomObject]@{ kind = "CG"; label = "三维镜头 (BL+C4D)"; dir = "03_镜头工程"; ext = ".blend"; exts = @(".blend", ".c4d") },
+            [PSCustomObject]@{ kind = "AE"; label = "AE 镜头合成"; dir = "06_合成工程"; ext = ".aep" }
+        )
+        scanRoots = [PSCustomObject]@{
+            CG = [PSCustomObject]@{ dir = "03_镜头工程"; ext = ".blend"; exts = @(".blend", ".c4d") }
+            AE = [PSCustomObject]@{ dir = "06_合成工程"; ext = ".aep" }
+            draftFolderName = "_草稿测试"
+            excludeDirs = @("02_资产库", "04_缓存与交换数据", "05_渲染序列", "07_总剪与交付", "_草稿测试", "backup")
+        }
+        folders = @(
+            "01_前期策划与剪辑参考\01_概念设计与分镜",
+            "01_前期策划与剪辑参考\02_动态分镜与剪辑参考线",
+            "02_资产库\01_角色",
+            "02_资产库\02_道具",
+            "02_资产库\03_场景环境",
+            "03_镜头工程\_草稿测试",
+            "03_镜头工程\SH010",
+            "04_缓存与交换数据",
+            "05_渲染序列",
+            "06_合成工程",
+            "06_合成工程\_草稿测试",
+            "07_总剪与交付"
+        )
+        namingRules = @(
+            [PSCustomObject]@{ key = "CG_PROJ"; label = "三维镜头工程 (BL/C4D)"; dir = "03_镜头工程\{O}"; template = "{P}_{O}_{V}_{A}"; draftDir = "03_镜头工程\_草稿测试"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "SH010"; contentLabel = "镜头号"; defaultExt = ".blend"; showInDesktop = $true; targetApps = @("desktop", "blender_save", "c4d_save") },
+            [PSCustomObject]@{ key = "SHOT_RENDER"; label = "镜头三维序列渲染"; dir = "05_渲染序列\{O}_{V}"; template = "{P}_{O}_{V}_"; defaultContent = "SH010"; defaultExt = ""; showInDesktop = $false; targetApps = @("blender_render", "c4d_render") },
+            [PSCustomObject]@{ key = "AE_PROJ"; label = "AE 镜头合成"; dir = "06_合成工程"; template = "{P}_{O}_合成_{V}_{A}"; draftDir = "06_合成工程\_草稿测试"; draftTemplate = "{O}_{D}_{SEQ}"; defaultContent = "SH010"; contentLabel = "镜头号"; defaultExt = ".aep"; showInDesktop = $true; targetApps = @("desktop", "ae_save") },
+            [PSCustomObject]@{ key = "AE_WIP"; label = "镜头合成试看"; dir = "07_总剪与交付"; template = "{P}_{O}_WIP_{D}_{SEQ}"; defaultContent = "SH010"; defaultExt = ".mp4"; showInDesktop = $true; targetApps = @("desktop", "ae_output") },
+            [PSCustomObject]@{ key = "DELIVERY_MASTER"; label = "镜头母版输出"; dir = "07_总剪与交付"; template = "{P}_{O}_{V}_{R}"; defaultContent = "SH010"; defaultExt = ".mov"; showInDesktop = $true; targetApps = @("desktop", "ae_output") }
+        )
+    }
+
+    return @($p1, $p2, $p3, $p4, $p5)
 }
 
 function Get-AiRuleArchitectPrompt {
@@ -1135,6 +1300,10 @@ function New-StandardProject {
     $rules = Get-SpecRules
     $folderTpl = if ($rules.project.folderTemplate) { [string]$rules.project.folderTemplate } else { "{ID}_{DATE}_{CLIENT}_{PROJECT}" }
     if (-not $ProjectsRoot) { throw "ProjectsRoot 不能为空" }
+    $rootDrive = [System.IO.Path]::GetPathRoot($ProjectsRoot)
+    if ($rootDrive -and -not (Test-Path -LiteralPath $rootDrive)) {
+        throw "当前「项目总根目录」所在盘符不存在：$ProjectsRoot`n请先在左侧【4 插件与全局设置】中重新选择本机存在的硬盘路径。"
+    }
     if (($folderTpl -match '\{ID\}') -and -not $ProjectId) { throw "项目编号不能为空" }
     if (($folderTpl -match '\{CLIENT\}') -and -not $ClientName) { throw "客户名称不能为空" }
     if (($folderTpl -match '\{PROJECT\}') -and -not $ProjectName) { throw "项目名称不能为空" }
