@@ -1,7 +1,9 @@
 ﻿# ProjectSpecTool.ps1 - Windows WPF GUI for Video Post-Production Naming & Scaffolding
 param(
     [int]$StartTab = 0,
-    [switch]$VerifyOnly
+    [switch]$VerifyOnly,
+    # 仅用于出图/排错：把第 1 页和第 5 页渲染成 PNG 到指定目录后退出，不弹窗
+    [string]$CaptureDir = ""
 )
 
 Add-Type -AssemblyName PresentationFramework
@@ -661,7 +663,7 @@ public static extern void SetCurrentProcessExplicitAppUserModelID(string AppID);
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="260"/>
+                                        <ColumnDefinition Width="300"/>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
@@ -724,16 +726,29 @@ public static extern void SetCurrentProcessExplicitAppUserModelID(string AppID);
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="*"/>
                                     </Grid.RowDefinitions>
-                                    <TextBlock Grid.Row="0" Text="按不同软件与输出用途，文件实际会存到哪、叫什么名字" FontSize="13.5" FontWeight="SemiBold" Foreground="#0F172A" Margin="0,0,0,10"/>
-                                    <ListView Grid.Row="1" x:Name="LstRuleOverview" BorderBrush="#E2E8F0" BorderThickness="1">
-                                        <ListView.View>
-                                            <GridView>
-                                                <GridViewColumn Header="用途 / 环节" Width="115" DisplayMemberBinding="{Binding Label}"/>
-                                                <GridViewColumn Header="实际放进哪个文件夹" Width="155" DisplayMemberBinding="{Binding Dir}"/>
-                                                <GridViewColumn Header="示例文件名" Width="190" DisplayMemberBinding="{Binding Preview}"/>
-                                                <GridViewColumn Header="适用软件/界面" Width="95" DisplayMemberBinding="{Binding Apps}"/>
-                                            </GridView>
-                                        </ListView.View>
+                                    <TextBlock Grid.Row="0" Text="每种文件存到哪、叫什么名字（用途 / 落点目录 / 示例文件名）" FontSize="13.5" FontWeight="SemiBold" Foreground="#0F172A" Margin="0,0,0,10"/>
+                                    <ListView Grid.Row="1" x:Name="LstRuleOverview" BorderBrush="#E2E8F0" BorderThickness="1" HorizontalContentAlignment="Stretch">
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="2,5">
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                    </Grid.RowDefinitions>
+                                                    <Grid Grid.Row="0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="{Binding Label}" FontSize="12.5" FontWeight="SemiBold" Foreground="#0F172A"/>
+                                                        <TextBlock Grid.Column="1" Text="{Binding Apps}" FontSize="11" Foreground="#64748B" Margin="8,1,0,0"/>
+                                                    </Grid>
+                                                    <TextBlock Grid.Row="1" Text="{Binding Dir}" FontSize="11.5" Foreground="#475569" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                                    <TextBlock Grid.Row="2" Text="{Binding Preview}" FontSize="12" FontFamily="Consolas, Microsoft YaHei UI" Foreground="#1D4ED8" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
                                     </ListView>
                                 </Grid>
                             </Border>
@@ -798,6 +813,13 @@ for ($i = 0; $i -lt $navButtons.Count; $i++) {
         }.GetNewClosure())
     }
 }
+# 反向同步：页签被别人切走（键盘、引导条、代码）时，左侧高亮也要跟过去
+$ctrl["MainTabs"].Add_SelectionChanged({
+    $idx = $ctrl["MainTabs"].SelectedIndex
+    if ($idx -ge 0 -and $idx -lt $navButtons.Count -and $navButtons[$idx] -and -not $navButtons[$idx].IsChecked) {
+        $navButtons[$idx].IsChecked = $true
+    }
+})
 if ($ctrl["BtnGuideStep1"]) { $ctrl["BtnGuideStep1"].Add_Click({ Select-MainTab -Index 4 }) }
 if ($ctrl["BtnGuideStep2"]) { $ctrl["BtnGuideStep2"].Add_Click({ Select-MainTab -Index 3 }) }
 if ($ctrl["BtnGuideStep3"]) { $ctrl["BtnGuideStep3"].Add_Click({ Select-MainTab -Index 0 }) }
@@ -840,19 +862,6 @@ function Get-CategoryMode {
     return "commercial"
 }
 
-function Get-EffectiveProjectTypes {
-    param($Rules = $null, $Config = $null)
-    if (-not $Config) { $Config = Get-GlobalConfig }
-    if ($Config.customProjectTypes -and @($Config.customProjectTypes).Count -gt 0) {
-        return @($Config.customProjectTypes | Where-Object { $_ -and ([string]$_).Trim() })
-    }
-    if (-not $Rules) { $Rules = Get-SpecRules }
-    if ($Rules.project -and $Rules.project.defaultProjectTypes) {
-        return @($Rules.project.defaultProjectTypes | Where-Object { $_ -and ([string]$_).Trim() })
-    }
-    return @("企业宣传片", "产品宣传片", "口播测评", "短片", "三维动画")
-}
-
 function Get-ComposedProjectSegment {
     param([string]$Title, [string]$TypeTag, [bool]$IncludeType = $false)
     $t = if ($Title) { $Title.Trim() } else { "" }
@@ -863,6 +872,40 @@ function Get-ComposedProjectSegment {
     }
     if ($IncludeType -and $k) { return $k }
     return ""
+}
+
+function Get-SelectedProjectCategory {
+    if ($ctrl["CmbProjCategory"] -and $ctrl["CmbProjCategory"].Visibility -eq [System.Windows.Visibility]::Visible -and $ctrl["CmbProjCategory"].SelectedItem) {
+        return ([string]$ctrl["CmbProjCategory"].SelectedItem).Trim()
+    }
+    return ""
+}
+
+# 按当前分组重填「作品类型」下拉。切分组时必须重填，否则会拿上一组的类型去建目录。
+function Update-ProjectTypeCombo {
+    param([switch]$KeepText, $Rules = $null)
+    if (-not $ctrl["CmbProjectType"]) { return }
+    if (-not $Rules) { $Rules = Get-SpecRules }
+    $cat = Get-SelectedProjectCategory
+    $types = @(Get-EffectiveProjectTypes -Rules $Rules -Category $cat)
+    $prev = if ($KeepText) { $ctrl["CmbProjectType"].Text } else { "" }
+    $ctrl["CmbProjectType"].Items.Clear()
+    foreach ($pt in $types) {
+        $cb = New-Object System.Windows.Controls.ComboBoxItem
+        $cb.Content = [string]$pt
+        $ctrl["CmbProjectType"].Items.Add($cb) | Out-Null
+    }
+    if ($prev) {
+        $ctrl["CmbProjectType"].Text = $prev
+    } elseif ($ctrl["CmbProjectType"].Items.Count -gt 0) {
+        # 空着看起来像坏了；默认选第一个，反正"拼入目录名"默认不勾，不影响目录名
+        $ctrl["CmbProjectType"].SelectedIndex = 0
+    }
+    $ctrl["CmbProjectType"].ToolTip = if ($cat) {
+        "「$cat」分组的常用类型，可下拉选择或直接输入；点「自定义」只改这一组"
+    } else {
+        "可下拉选择或自定义常用作品类型，如：企业宣传片、口播测评、VLOG"
+    }
 }
 
 function Update-CreateFormLayout {
@@ -920,7 +963,13 @@ function Update-CreateFormLayout {
 }
 
 function Show-CustomTypesDialog {
-    param($OwnerWindow)
+    param($OwnerWindow, [string]$Category = "")
+    $catName = if ($Category) { ([string]$Category).Trim() } else { "" }
+    $scopeHint = if ($catName) {
+        "正在编辑「$catName」分组的常用类型——只影响这一组，其它分组不受影响。"
+    } else {
+        "当前规范没有分组，这里的类型对所有项目生效。"
+    }
     $dlgXaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -934,7 +983,7 @@ function Show-CustomTypesDialog {
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <TextBlock Grid.Row="0" Text="管理「作品类型(标签)」常用预设，保存后永久生效：" FontSize="12.5" Foreground="#334155" Margin="0,0,0,10"/>
+        <TextBlock Grid.Row="0" x:Name="TxtScopeHint" Text="$scopeHint" FontSize="12.5" Foreground="#334155" Margin="0,0,0,10" TextWrapping="Wrap"/>
         <Grid Grid.Row="1" Margin="0,0,0,10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
@@ -965,7 +1014,8 @@ function Show-CustomTypesDialog {
     if ($OwnerWindow) { $dlg.Owner = $OwnerWindow }
     $txtNew = $dlg.FindName("TxtNewType")
     $lst = $dlg.FindName("LstTypes")
-    foreach ($pt in @(Get-EffectiveProjectTypes)) { $lst.Items.Add([string]$pt) | Out-Null }
+    $currentTypes = @(Get-EffectiveProjectTypes -Category $catName)
+    foreach ($pt in $currentTypes) { $lst.Items.Add([string]$pt) | Out-Null }
 
     $dlg.FindName("BtnAddType").Add_Click({
         $v = $txtNew.Text.Trim()
@@ -981,7 +1031,14 @@ function Show-CustomTypesDialog {
     $dlg.FindName("BtnResetTypes").Add_Click({
         $lst.Items.Clear()
         $r = Get-SpecRules
-        $defs = if ($r.project -and $r.project.defaultProjectTypes) { @($r.project.defaultProjectTypes) } else { @("企业宣传片", "产品宣传片", "口播测评", "短片", "三维动画") }
+        $defs = @()
+        if ($catName -and $r.project -and $r.project.defaultProjectTypesByCategory) {
+            $prop = $r.project.defaultProjectTypesByCategory.PSObject.Properties[$catName]
+            if ($prop -and $prop.Value) { $defs = @($prop.Value) }
+        }
+        if ($defs.Count -eq 0) {
+            $defs = if ($r.project -and $r.project.defaultProjectTypes) { @($r.project.defaultProjectTypes) } else { @("企业宣传片", "产品宣传片", "口播测评", "短片", "三维动画") }
+        }
         foreach ($pt in $defs) { if ($pt) { $lst.Items.Add([string]$pt) | Out-Null } }
     })
     $dlg.FindName("BtnCancelTypes").Add_Click({ $dlg.DialogResult = $false; $dlg.Close() })
@@ -992,7 +1049,31 @@ function Show-CustomTypesDialog {
             if ($s) { $items += $s }
         }
         $cfg = Get-GlobalConfig
-        $cfg.customProjectTypes = @($items)
+        if (-not $catName) {
+            # 没有分组：沿用旧字段，保持向后兼容
+            $cfg.customProjectTypes = @($items)
+        } else {
+            # 与预设默认完全一致就视为"回到预设"：删掉覆盖项，以后换预设还能跟着变
+            $r = Get-SpecRules
+            $presetDefs = @()
+            if ($r.project -and $r.project.defaultProjectTypesByCategory) {
+                $pp = $r.project.defaultProjectTypesByCategory.PSObject.Properties[$catName]
+                if ($pp -and $pp.Value) {
+                    $presetDefs = @($pp.Value | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+                }
+            }
+            if ($presetDefs.Count -eq 0 -and $r.project -and $r.project.defaultProjectTypes) {
+                $presetDefs = @($r.project.defaultProjectTypes | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+            }
+            $same = ($items.Count -eq $presetDefs.Count) -and (@(Compare-Object -ReferenceObject @($presetDefs) -DifferenceObject @($items)).Count -eq 0)
+            if ($same) {
+                if ($cfg.PSObject.Properties["customProjectTypesByCategory"]) {
+                    $cfg.customProjectTypesByCategory.PSObject.Properties.Remove($catName)
+                }
+            } else {
+                $cfg = Set-CustomCategoryTypes -Category $catName -Items $items -Config $cfg
+            }
+        }
         Save-GlobalConfig -Config $cfg
         $dlg.DialogResult = $true
         $dlg.Close()
@@ -1144,15 +1225,7 @@ function Refresh-RulesBindings {
         $ctrl["TxtSidebarScheme"].Text = [string]$rules.schemeName
     }
 
-    $effectiveTypes = @(Get-EffectiveProjectTypes -Rules $rules)
-    $prevPt = $ctrl["CmbProjectType"].Text
-    $ctrl["CmbProjectType"].Items.Clear()
-    foreach ($pt in $effectiveTypes) {
-        $cb = New-Object System.Windows.Controls.ComboBoxItem
-        $cb.Content = [string]$pt
-        $ctrl["CmbProjectType"].Items.Add($cb) | Out-Null
-    }
-    if ($prevPt) { $ctrl["CmbProjectType"].Text = $prevPt }
+    Update-ProjectTypeCombo -Rules $rules -KeepText
 
     Update-CreateFormLayout
 
@@ -1558,6 +1631,7 @@ $ctrl["BtnOpenActiveDir"].Add_Click({
 $ctrl["CmbProjCategory"].Add_SelectionChanged({
     if ($Script:IsRefreshing) { return }
     $window.Dispatcher.BeginInvoke([action]{
+        Update-ProjectTypeCombo
         Update-CreateFormLayout
         Update-CreatePreview
     }) | Out-Null
@@ -1572,10 +1646,11 @@ if ($ctrl["ChkIncludeTypeInFolder"]) {
 }
 if ($ctrl["BtnManageTypes"]) {
     $ctrl["BtnManageTypes"].Add_Click({
-        if (Show-CustomTypesDialog -OwnerWindow $window) {
-            Refresh-RulesBindings
+        $cat = Get-SelectedProjectCategory
+        if (Show-CustomTypesDialog -OwnerWindow $window -Category $cat) {
+            Update-ProjectTypeCombo -KeepText
             Update-CreatePreview
-            $ctrl["TxtStatus"].Text = "已保存自定义作品类型预设。"
+            $ctrl["TxtStatus"].Text = if ($cat) { "已保存「$cat」分组的作品类型预设。" } else { "已保存自定义作品类型预设。" }
         }
     })
 }
@@ -2141,6 +2216,32 @@ if ($StartTab -ge 0 -and $StartTab -lt $ctrl["MainTabs"].Items.Count) {
     $ctrl["MainTabs"].SelectedIndex = $StartTab
     if ($navButtons[$StartTab]) { $navButtons[$StartTab].IsChecked = $true }
 }
+if ($CaptureDir) {
+    New-Item -ItemType Directory -Path $CaptureDir -Force | Out-Null
+    $w = 1040; $h = 760
+    $rootEl = $window.Content
+    $size = New-Object System.Windows.Size($w, $h)
+    $rect = New-Object System.Windows.Rect(0, 0, $w, $h)
+    if ($ctrl["TxtClientName"]) { $ctrl["TxtClientName"].Text = "Apple" }
+    if ($ctrl["TxtProjectTitle"]) { $ctrl["TxtProjectTitle"].Text = "新品发布" }
+    Update-CreatePreview
+    foreach ($tabIdx in @(0, 4)) {
+        $ctrl["MainTabs"].SelectedIndex = $tabIdx
+        $window.Dispatcher.Invoke([System.Windows.Threading.DispatcherPriority]::Background, [action]{})
+        $rootEl.Measure($size)
+        $rootEl.Arrange($rect)
+        $rootEl.UpdateLayout()
+        $rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap($w, $h, 96, 96, [System.Windows.Media.PixelFormats]::Pbgra32)
+        $rtb.Render($rootEl)
+        $enc = New-Object System.Windows.Media.Imaging.PngBitmapEncoder
+        $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb))
+        $outPath = Join-Path $CaptureDir ("tab{0}.png" -f ($tabIdx + 1))
+        $fs = [System.IO.File]::Create($outPath)
+        try { $enc.Save($fs) } finally { $fs.Close() }
+        Write-Output "CAPTURED:$outPath"
+    }
+    return
+}
 if ($VerifyOnly) {
     $ctrl["TxtClientName"].Text = "Apple"
     if ($ctrl["TxtProjectTitle"]) { $ctrl["TxtProjectTitle"].Text = "新品发布" }
@@ -2155,15 +2256,26 @@ if ($VerifyOnly) {
         $cn = [string]$ctrl["CmbProjCategory"].Items[$ci]
         if ((Get-CategoryMode -CategoryName $cn) -eq "personal") { $pIdx = $ci; break }
     }
+    $typeSigBefore = (@($ctrl["CmbProjectType"].Items) | ForEach-Object { [string]$_.Content }) -join "|"
+    $typeSigAfter = ""
     if ($pIdx -ge 0) {
         $ctrl["CmbProjCategory"].SelectedIndex = $pIdx
         $window.Dispatcher.Invoke([System.Windows.Threading.DispatcherPriority]::Background, [action]{})
         Update-CreateFormLayout
         Update-CreatePreview
         $personalOk = ($ctrl["TxtClientName"].Visibility -eq [System.Windows.Visibility]::Collapsed) -and (-not $ctrl["TxtPreviewProjPath"].Text.Contains("Apple"))
+        # 必须在切回原分组之前取样，否则前后两份一样，断言等于没写
+        $typeSigAfter = (@($ctrl["CmbProjectType"].Items) | ForEach-Object { [string]$_.Content }) -join "|"
         $ctrl["CmbProjCategory"].SelectedIndex = 0
         $window.Dispatcher.Invoke([System.Windows.Threading.DispatcherPriority]::Background, [action]{})
         Update-CreateFormLayout
+    }
+    # 切分组后作品类型清单必须跟着换；只有规范确实按分组配了类型时才断言
+    $typeRules = Get-SpecRules
+    if ($typeRules.project -and $typeRules.project.defaultProjectTypesByCategory) {
+        if ((-not $typeSigBefore) -or (-not $typeSigAfter) -or ($typeSigBefore -eq $typeSigAfter)) {
+            throw "切分组后作品类型没有跟着换：before=[$typeSigBefore] after=[$typeSigAfter]"
+        }
     }
 
     $ctrl["TxtClientName"].Text = ""
