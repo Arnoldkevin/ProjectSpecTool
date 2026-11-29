@@ -31,29 +31,48 @@ public static extern void SetCurrentProcessExplicitAppUserModelID(string AppID);
         WindowStartupLocation="CenterScreen"
         Background="#F4F6F9" FontFamily="Microsoft YaHei UI" FontSize="13">
     <Window.Resources>
-        <Style TargetType="Button">
-            <Setter Property="Padding" Value="12,6"/>
+        <!-- 统一按钮外观：圆角 + 悬停反馈 + 禁用态变灰。
+             默认 WPF 按钮是直角且禁用时几乎看不出来，配合"未选预设时不可应用"会把用户搞懵。 -->
+        <Style x:Key="BaseBtn" TargetType="Button">
+            <Setter Property="Padding" Value="14,7"/>
             <Setter Property="Margin" Value="4"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.87"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.72"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bd" Property="Background" Value="#E2E8F0"/>
+                                <Setter TargetName="bd" Property="Opacity" Value="0.75"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="Button" BasedOn="{StaticResource BaseBtn}">
             <Setter Property="Background" Value="#2563EB"/>
             <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Cursor" Value="Hand"/>
         </Style>
-        <Style x:Key="SecondaryBtn" TargetType="Button">
-            <Setter Property="Padding" Value="10,6"/>
-            <Setter Property="Margin" Value="4"/>
+        <Style x:Key="SecondaryBtn" TargetType="Button" BasedOn="{StaticResource BaseBtn}">
+            <Setter Property="Padding" Value="11,6"/>
             <Setter Property="Background" Value="#E2E8F0"/>
             <Setter Property="Foreground" Value="#1E293B"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Cursor" Value="Hand"/>
         </Style>
-        <Style x:Key="GreenBtn" TargetType="Button">
-            <Setter Property="Padding" Value="12,6"/>
-            <Setter Property="Margin" Value="4"/>
+        <Style x:Key="GreenBtn" TargetType="Button" BasedOn="{StaticResource BaseBtn}">
             <Setter Property="Background" Value="#16A34A"/>
             <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Cursor" Value="Hand"/>
         </Style>
         <Style TargetType="TextBox">
             <Setter Property="Padding" Value="6,4"/>
@@ -105,9 +124,18 @@ public static extern void SetCurrentProcessExplicitAppUserModelID(string AppID);
                      超过 880 窗口宽度被折成两行，WPF 换行时选中项会跳行。 -->
                 <Style TargetType="TabItem">
                     <Setter Property="Width" Value="168"/>
-                    <Setter Property="Padding" Value="0,8"/>
+                    <Setter Property="Padding" Value="0,9"/>
                     <Setter Property="FontSize" Value="13"/>
                     <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                    <Style.Triggers>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="FontWeight" Value="SemiBold"/>
+                            <Setter Property="Foreground" Value="#1D4ED8"/>
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="False">
+                            <Setter Property="Foreground" Value="#64748B"/>
+                        </Trigger>
+                    </Style.Triggers>
                 </Style>
             </TabControl.Resources>
             <!-- Tab 1: New / Link Project -->
