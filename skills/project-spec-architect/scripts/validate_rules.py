@@ -314,11 +314,13 @@ def _check_naming_rules(rules, folder_set, exclude_set, errors, warnings, scan_a
     cares_cg = (not kinds) or bool(kinds & {"CG", "C4D", "BLENDER"})
 
     if cares_ae and not flags["ae_save"]:
-        warnings.append("未配置 AE_PROJ (ae_save) 规则，AE 工程保存将回退默认规则")
+        warnings.append("没有 targetApps 含 ae_save 的规则：AE 面板保存区会停用并提示补规则（不会偷偷存到内置目录）。"
+                        "若规则写了 .aep 扩展名，面板会按扩展名认领，但仍建议显式标注")
     if cares_cg and not flags["c4d_save"]:
         warnings.append("未配置 CG_PROJ (c4d_save) 规则，C4D 工程保存将回退默认规则")
     if cares_ae and not flags["ae_output"]:
-        warnings.append("没有 targetApps 包含 ae_output 的规则，AE 面板输出区将回退默认按钮")
+        warnings.append("没有 targetApps 含 ae_output 的规则：AE 面板不会显示输出按钮（会提示补规则）。"
+                        "若输出规则写了 .mp4/.mov 等扩展名，面板会按扩展名认领")
     if cares_cg and not flags["c4d_render"]:
         warnings.append("没有 targetApps 包含 c4d_render 的规则，C4D 渲染区将回退默认规则")
     if not flags["desktop"]:

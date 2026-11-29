@@ -1,10 +1,16 @@
 ﻿/*
  * 项目规范助手.jsx - Adobe After Effects 2025 / 2026 停靠面板
+ *
+ * 面板上有什么按钮，由 rules.json 决定，不由这份脚本决定：
+ *   - targetApps 含 "ae_save"   的规则 -> 保存区（多条时出现「存到」下拉）
+ *   - targetApps 含 "ae_output" 的规则 -> 输出按钮（按规范顺序排列）
+ *   - 一条都没有 -> 明确提示「你的规范里没有 AE 工程文件」，并停用按钮
+ * 任何情况下都不会退回写死的 03_AE合成工程。
+ *
  * 功能：
  * 1. 自动识别当前工程所属项目（或使用桌面助手选定的当前项目）
- * 2. 锁定 AE 工程模块名（切合成不会乱改工程名），一键存小版本 / 正式版 / VF / 测试草稿
- * 3. 一键按用途匹配输出目录（AE过程小样 / 交付同事剪辑 / 整片草稿 / 审片 / 最终交付），
- *    自动防重名递增序号并跳转到渲染队列页面等待用户核对后手动渲染
+ * 2. 锁定 AE 工程模块名（切合成不会乱改工程名），按规范存小版本 / 正式版 / VF / 草稿
+ * 3. 输出时按规范填目录与文件名，自动防重名递增序号，跳到渲染队列等人工核对
  */
 (function (thisObj) {
 
@@ -190,7 +196,10 @@
     function scanAeFiles(projPath) {
         var rules = loadSpecRules();
         var aeCfg = getAeScanConfig(rules);
-        var aeRelDir = (aeCfg && aeCfg.dir) ? normalizePath(aeCfg.dir) : "03_AE合成工程";
+        // 规范里没有 AE 工程文件，就真的没有可扫的东西。以前这里会退回
+        // 03_AE合成工程，于是面板显示一堆别的规范遗留的旧工程，反而误导人。
+        if (!aeCfg || !aeCfg.dir) return [];
+        var aeRelDir = normalizePath(aeCfg.dir);
         var aeExtRe = new RegExp(escapeRegexGlobal((aeCfg && aeCfg.ext) ? aeCfg.ext : ".aep") + "$", "i");
         var draftName = (rules.scanRoots && rules.scanRoots.draftFolderName) ? String(rules.scanRoots.draftFolderName) : "00_测试草稿";
         var aeRoot = new Folder(normalizePath(projPath) + "/" + aeRelDir.replace(/^\/+/, ""));
@@ -402,7 +411,11 @@
             loaded = parseJsonSafe(readTextFile(root + "/rules.json"));
             if (!loaded) loaded = parseJsonSafe(readTextFile(root + "/rules.default.json"));
         }
-        if (!loaded) return def;
+        if (!loaded) {
+            def._source = "builtin";
+            return def;
+        }
+        loaded._source = "rules.json";
         if (!loaded.formats) loaded.formats = def.formats;
         else {
             var fk = ["dateFormat", "seqDigits", "versionPrefix", "versionDigits", "minorSeparator", "minorDigits", "finalTag"];
@@ -420,6 +433,119 @@
         return loaded;
     }
 
+    // 能被 AE 渲染出来的扩展名。仅在规范没有显式 targetApps 标记时，用来把规则
+    // 认成「AE 输出」，属于对用户自己规则的推断，不是内置默认值。
+    var AE_MEDIA_EXTS = [
+        ".mp4", ".mov", ".mxf", ".avi", ".mkv", ".m4v",
+        ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".exr", ".psd",
+        ".wav", ".mp3", ".aif"
+    ];
+
+    function normRuleExt(rule) {
+        var e = (rule && rule.defaultExt) ? String(rule.defaultExt) : "";
+        if (!e) return "";
+        if (e.charAt(0) !== ".") e = "." + e;
+        return e.toLowerCase();
+    }
+
+    function getNamingRule(rules, key) {
+        if (!key) return null;
+        if (rules && (rules.namingRules instanceof Array)) {
+            for (var i = 0; i < rules.namingRules.length; i++) {
+                if (rules.namingRules[i] && rules.namingRules[i].key === key) {
+                    return rules.namingRules[i];
+                }
+            }
+        }
+        return null;
+    }
+
+    function hasOtherAppTag(rule) {
+        if (!(rule && rule.targetApps instanceof Array)) return false;
+        for (var i = 0; i < rule.targetApps.length; i++) {
+            var t = String(rule.targetApps[i] || "").toLowerCase();
+            if (!t || t === "desktop" || t === "ae") continue;
+            if (t.indexOf("ae_") === 0) continue;
+            // 规则已经明说是别的软件的（c4d_render / blender_save / pr_export…），
+            // 就不能再按扩展名把它硬拉进 AE 面板。.png 谁都可能是。
+            return true;
+        }
+        return false;
+    }
+
+    /*
+     * resolveAePanelPlan（纯函数，不碰文件系统，测试可直接跑）
+     *
+     * 面板上画什么，全部由规范决定：
+     *   1. targetApps 含 "ae_save"   -> 保存入口
+     *   2. targetApps 含 "ae_output" -> 输出按钮
+     *   3. 一条显式标记都没有时，按 defaultExt 推断（.aep -> 保存，视频/图片 -> 输出），
+     *      并把 inferred* 置 true，让界面能坦白写出「按扩展名推断」。
+     *
+     * 这里刻意不查内置默认规范：规范里没有 AE，就是没有 AE，面板如实说没有。
+     * 以前那套「找不到就悄悄用 03_AE合成工程」正是让人适配工具的原因。
+     */
+    function resolveAePanelPlan(rules) {
+        var list = (rules && rules.namingRules instanceof Array) ? rules.namingRules : [];
+        var saveRules = [];
+        var outRules = [];
+        var i, r, ta;
+
+        for (i = 0; i < list.length; i++) {
+            r = list[i];
+            if (!r) continue;
+            ta = (r.targetApps instanceof Array) ? r.targetApps : null;
+            if (ta && arrayContains(ta, "ae_save")) saveRules.push(r);
+            else if (ta && arrayContains(ta, "ae_output")) outRules.push(r);
+        }
+
+        var inferredSave = false;
+        var inferredOutput = false;
+
+        if (saveRules.length === 0 && outRules.length === 0) {
+            for (i = 0; i < list.length; i++) {
+                r = list[i];
+                if (!r || hasOtherAppTag(r)) continue;
+                var ext = normRuleExt(r);
+                if (ext === ".aep" || ext === ".aet") {
+                    saveRules.push(r);
+                    inferredSave = true;
+                }
+            }
+            for (i = 0; i < list.length; i++) {
+                r = list[i];
+                if (!r || hasOtherAppTag(r)) continue;
+                if (arrayContains(saveRules, r)) continue;
+                var ext2 = normRuleExt(r);
+                if (ext2 && arrayContains(AE_MEDIA_EXTS, ext2)) {
+                    outRules.push(r);
+                    inferredOutput = true;
+                }
+            }
+        }
+
+        return {
+            saveRules: saveRules,
+            outputRules: outRules,
+            inferredSave: inferredSave,
+            inferredOutput: inferredOutput,
+            hasSave: saveRules.length > 0,
+            hasOutput: outRules.length > 0,
+            source: (rules && rules._source) ? String(rules._source) : "unknown"
+        };
+    }
+
+    function getAeSaveRule(rules, idx) {
+        var plan = resolveAePanelPlan(rules);
+        var i = parseInt(idx || 0, 10);
+        if (isNaN(i) || i < 0 || i >= plan.saveRules.length) i = 0;
+        return plan.saveRules.length > 0 ? plan.saveRules[i] : null;
+    }
+
+    function getAeOutputRules(rules) {
+        return resolveAePanelPlan(rules).outputRules;
+    }
+
     function getAeScanConfig(rules) {
         if (rules && (rules.scanApps instanceof Array)) {
             for (var i = 0; i < rules.scanApps.length; i++) {
@@ -427,58 +553,19 @@
                 if (sa && sa.kind === "AE") return sa;
             }
         }
-        return (rules && rules.scanRoots && rules.scanRoots.AE) ? rules.scanRoots.AE : { dir: "03_AE合成工程", ext: ".aep" };
-    }
-
-    function getNamingRule(rules, key) {
-        var i;
-        if (rules && (rules.namingRules instanceof Array)) {
-            for (i = 0; i < rules.namingRules.length; i++) {
-                if (rules.namingRules[i] && rules.namingRules[i].key === key) {
-                    return rules.namingRules[i];
-                }
-            }
-        }
-        var def = getDefaultSpecRules();
-        for (i = 0; i < def.namingRules.length; i++) {
-            if (def.namingRules[i].key === key) return def.namingRules[i];
+        // 规范没写 scanApps.AE 时，用「AE 保存规则所在的目录」当扫描起点。
+        // 这仍然是用户自己的规范，不是内置的 03_AE合成工程。
+        var plan = resolveAePanelPlan(rules);
+        if (plan.saveRules.length > 0 && plan.saveRules[0].dir) {
+            return {
+                kind: "AE",
+                label: plan.saveRules[0].label || "AE 工程",
+                dir: plan.saveRules[0].dir,
+                ext: plan.saveRules[0].defaultExt || ".aep",
+                inferred: true
+            };
         }
         return null;
-    }
-
-    function getAeSaveRule(rules) {
-        if (rules && (rules.namingRules instanceof Array)) {
-            for (var i = 0; i < rules.namingRules.length; i++) {
-                var r = rules.namingRules[i];
-                if (r && (r.targetApps instanceof Array) && arrayContains(r.targetApps, "ae_save")) {
-                    return r;
-                }
-            }
-        }
-        return getNamingRule(rules, "AE_PROJ");
-    }
-
-    function getAeOutputRules(rules) {
-        var out = [];
-        var i;
-        if (rules && (rules.namingRules instanceof Array)) {
-            for (i = 0; i < rules.namingRules.length; i++) {
-                var r = rules.namingRules[i];
-                if (!r) continue;
-                if (r.targetApps instanceof Array) {
-                    if (arrayContains(r.targetApps, "ae_output")) out.push(r);
-                } else if (r.key === "AE_DRAFT" || r.key === "AE_HANDOFF" || r.key === "EXPORT_DRAFT" || r.key === "EXPORT_REVIEW" || r.key === "EXPORT_FINAL") {
-                    out.push(r);
-                }
-            }
-        }
-        if (out.length === 0) {
-            var def = getDefaultSpecRules();
-            for (i = 0; i < def.namingRules.length; i++) {
-                if (arrayContains(def.namingRules[i].targetApps, "ae_output")) out.push(def.namingRules[i]);
-            }
-        }
-        return out;
     }
 
     function formatSpecDate(formats) {
@@ -787,18 +874,31 @@
         tabMain.spacing = 12;
         tabMain.margins = 10;
 
-        var grpSave = tabMain.add("panel", undefined, "工程保存（锁定模块名，切合成不改名）");
+        var grpSave = tabMain.add("panel", undefined, "工程保存");
         grpSave.orientation = "column";
         grpSave.alignChildren = ["fill", "top"];
         grpSave.spacing = 4;
         grpSave.margins = 8;
+
+        // 规范里给这条 AE 规则起的名字（不是代码里写死的「模块名」）
+        var txtSaveRuleInfo = grpSave.add("statictext", undefined, "");
+        txtSaveRuleInfo.alignment = ["fill", "top"];
+
+        var rowPick = grpSave.add("group");
+        rowPick.orientation = "row";
+        rowPick.alignChildren = ["fill", "center"];
+        var lblPick = rowPick.add("statictext", undefined, "存到:");
+        lblPick.preferredSize.width = 50;
+        var ddSaveTarget = rowPick.add("dropdownlist", undefined, []);
+        ddSaveTarget.alignment = ["fill", "center"];
+        ddSaveTarget.helpTip = "规范里有多条 AE 工程规则时，在这里选存到哪一类";
 
         var rowMod = grpSave.add("group");
         rowMod.orientation = "row";
         rowMod.alignChildren = ["fill", "center"];
         var lblModule = rowMod.add("statictext", undefined, "模块名:");
         lblModule.preferredSize.width = 50;
-        var etModule = rowMod.add("edittext", undefined, "主合成");
+        var etModule = rowMod.add("edittext", undefined, "");
         etModule.preferredSize.width = 110;
         etModule.alignment = ["fill", "center"];
         var btnDetectMod = rowMod.add("button", undefined, "读名");
@@ -816,11 +916,26 @@
         var btnSaveVF = rowSaveBtns2.add("button", undefined, "存终版(VF)");
         var btnSaveDraft = rowSaveBtns2.add("button", undefined, "存测试草稿");
 
-        var grpRender = tabMain.add("panel", undefined, "一键输出（自动填路径并跳到渲染队列）");
+        // 存之前就能看见文件会落在哪，不用猜规范写成什么样
+        var txtSavePreview = grpSave.add("statictext", undefined, "", { multiline: true });
+        txtSavePreview.preferredSize.height = 26;
+        txtSavePreview.alignment = ["fill", "top"];
+
+        var txtSaveEmpty = grpSave.add("statictext", undefined, "", { multiline: true });
+        txtSaveEmpty.alignment = ["fill", "top"];
+        txtSaveEmpty.visible = false;
+
+        var btnSaveEmptyHelp = grpSave.add("button", undefined, "打开桌面端，补一条 AE 工程规则");
+        btnSaveEmptyHelp.visible = false;
+
+        var grpRender = tabMain.add("panel", undefined, "输出");
         grpRender.orientation = "column";
         grpRender.alignChildren = ["fill", "top"];
         grpRender.spacing = 4;
         grpRender.margins = 8;
+
+        var txtOutRuleInfo = grpRender.add("statictext", undefined, "");
+        txtOutRuleInfo.alignment = ["fill", "top"];
 
         var rowRenName = grpRender.add("group");
         rowRenName.orientation = "row";
@@ -846,6 +961,10 @@
         pnlOutBtns.alignChildren = ["fill", "top"];
         pnlOutBtns.spacing = 4;
         pnlOutBtns.margins = 0;
+
+        var txtOutEmpty = grpRender.add("statictext", undefined, "", { multiline: true });
+        txtOutEmpty.alignment = ["fill", "top"];
+        txtOutEmpty.visible = false;
 
         var grpCurNote = tabMain.add("panel", undefined, "当前工程标记与备忘（支持多行 1/2/3 分点）");
         grpCurNote.orientation = "column";
@@ -996,43 +1115,170 @@
         var projects = [];
         var aeListRows = [];
         var lastRuleSig = "";
+        var selectedSaveIdx = 0;
+        var cachedRules = null;
+        var lastAutoModule = "";
+
+        // 规则换了，就把「模块名」输入框切到这条规则自己的默认内容；
+        // 用户手改过的值不动（只有输入框为空、或还停在上一条的默认值时才会被替换）
+        function applySaveRuleToForm(rule, rules) {
+            if (!rule) return;
+            lblModule.text = ((rule.contentLabel ? String(rule.contentLabel) : "模块名")) + ":";
+            var dc = rule.defaultContent ? String(rule.defaultContent) : "";
+            if (dc && (!trimStr(etModule.text) || etModule.text === lastAutoModule)) {
+                etModule.text = dc;
+                lastAutoModule = dc;
+            }
+            txtSavePreview.text = previewSavePath(rule, rules);
+        }
 
         function bindOutButton(btn, ruleObj) {
             btn.onClick = function () { queueRenderRule(ruleObj); };
+        }
+
+        function currentSaveRule(rules) {
+            var plan = resolveAePanelPlan(rules);
+            if (plan.saveRules.length === 0) return null;
+            if (selectedSaveIdx < 0 || selectedSaveIdx >= plan.saveRules.length) selectedSaveIdx = 0;
+            return plan.saveRules[selectedSaveIdx];
+        }
+
+        // 把「会存成什么名字、落在哪个目录」直接摆出来，不让人去猜规范写了什么
+        function previewSavePath(rule, rules) {
+            if (!rule) return "";
+            rules = rules || loadSpecRules();
+            var fmt = rules.formats || {};
+            var cleanSep = (fmt.cleanEmptySeparators !== false);
+            var seqDigits = parseInt(fmt.seqDigits || 2, 10);
+            var prefix = sanitizeName(etPrefix.text) || "项目";
+            var mod = sanitizeName(etModule.text) || sanitizeName(rule.defaultContent || "") || "模块名";
+            var vars = {
+                P: prefix,
+                O: mod,
+                V: formatSpecVersion(1, 0, "major", fmt),
+                D: formatSpecDate(fmt),
+                A: "署名",
+                R: "1080p",
+                SEQ: padNum(1, seqDigits)
+            };
+            var dir = expandSpecTemplate(normalizePath(rule.dir || "").replace(/^\/+/, ""), vars, cleanSep);
+            var tpl = rule.template || "{O}";
+            var ext = rule.defaultExt ? String(rule.defaultExt) : ".aep";
+            return "→ " + toWinSlash(dir) + "\\" + expandSpecTemplate(tpl, vars, cleanSep) + ext;
         }
 
         function rebuildRuleDrivenUI() {
             var rules = loadSpecRules();
             var fmt = rules.formats || {};
             var finalTag = fmt.finalTag || "VF";
+            var plan = resolveAePanelPlan(rules);
+            var i, r;
+
             btnSaveVF.text = "存终版(" + finalTag + ")";
-            var aeSaveRule = getAeSaveRule(rules);
-            lblModule.text = ((aeSaveRule && aeSaveRule.contentLabel) ? String(aeSaveRule.contentLabel) : "模块名") + ":";
-            var outRules = getAeOutputRules(rules);
-            var sigParts = [finalTag];
-            for (var s = 0; s < outRules.length; s++) {
-                sigParts.push((outRules[s].key || "") + ":" + (outRules[s].label || "") + ":" + (outRules[s].dir || ""));
+
+            var sigParts = [
+                finalTag,
+                plan.source,
+                plan.hasSave ? "1" : "0",
+                plan.inferredSave ? "i" : "e",
+                plan.hasOutput ? "1" : "0",
+                plan.inferredOutput ? "i" : "e"
+            ];
+            for (i = 0; i < plan.saveRules.length; i++) {
+                r = plan.saveRules[i];
+                sigParts.push("S" + [r.key || "", r.label || "", r.dir || "", r.template || "", r.defaultExt || "", r.defaultContent || "", r.contentLabel || "", r.draftDir || "", r.draftTemplate || ""].join("~"));
+            }
+            for (i = 0; i < plan.outputRules.length; i++) {
+                r = plan.outputRules[i];
+                sigParts.push("O" + [r.key || "", r.label || "", r.dir || "", r.template || "", r.defaultExt || ""].join("~"));
             }
             var sig = sigParts.join("|");
-            if (sig === lastRuleSig) return;
+            var changed = (sig !== lastRuleSig);
             lastRuleSig = sig;
-            while (pnlOutBtns.children.length > 0) {
-                pnlOutBtns.remove(0);
-            }
-            var curRow = null;
-            for (var i = 0; i < outRules.length; i++) {
-                var r = outRules[i];
-                if (i % 2 === 0) {
-                    curRow = pnlOutBtns.add("group");
-                    curRow.orientation = "row";
-                    curRow.alignChildren = ["fill", "center"];
+
+            if (changed) {
+                // ---------- 保存区 ----------
+                var hasSave = plan.hasSave;
+                txtSaveRuleInfo.visible = hasSave;
+                rowPick.visible = false;
+                rowMod.visible = hasSave;
+                rowSaveBtns1.visible = hasSave;
+                rowSaveBtns2.visible = hasSave;
+                txtSavePreview.visible = hasSave;
+                txtSaveEmpty.visible = !hasSave;
+                btnSaveEmptyHelp.visible = !hasSave;
+
+                if (!hasSave) {
+                    txtSaveEmpty.text = (plan.source === "builtin")
+                        ? "没读到 rules.json，现在用的是内置示例规范，所以没有你的 AE 规则。\n先运行一次桌面端《项目规范助手》生成规范，这块才会跟着你的目录走。"
+                        : "你的规范里没有「AE 工程文件」这一类，所以这里不给保存按钮。\n不会偷偷往别的目录存。让 AI 或桌面端补一条带 ae_save 的规则，这里会自己长出来。";
+                } else {
+                    var cur = plan.saveRules[selectedSaveIdx >= plan.saveRules.length ? 0 : selectedSaveIdx];
+                    ddSaveTarget.removeAll();
+                    for (i = 0; i < plan.saveRules.length; i++) {
+                        ddSaveTarget.add("item", plan.saveRules[i].label || plan.saveRules[i].key || ("规则 " + (i + 1)));
+                    }
+                    if (selectedSaveIdx >= plan.saveRules.length) selectedSaveIdx = 0;
+                    ddSaveTarget.selection = selectedSaveIdx;
+                    rowPick.visible = (plan.saveRules.length > 1);
+
+                    if (plan.saveRules.length > 1) {
+                        txtSaveRuleInfo.text = "这个规范里有 " + plan.saveRules.length + " 类 AE 工程，选一类存：";
+                    } else {
+                        txtSaveRuleInfo.text = "规范：" + (cur.label || cur.key || "") + (plan.inferredSave ? "（按 .aep 推断，规范里没标 ae_save）" : "");
+                    }
+
+                    applySaveRuleToForm(cur, rules);
+
+                    // 草稿目录也是规范里的一项，没写就没有这个按钮，不再替它编一个 00_测试草稿
+                    btnSaveDraft.visible = !!(cur.draftDir || cur.draftTemplate);
                 }
-                var b = curRow.add("button", undefined, r.label || r.key || "输出");
-                b.helpTip = (r.dir || "") + " -> " + (r.template || "") + (r.defaultExt || "");
-                bindOutButton(b, r);
+
+                // ---------- 输出区 ----------
+                while (pnlOutBtns.children.length > 0) {
+                    pnlOutBtns.remove(0);
+                }
+                var curRow = null;
+                for (i = 0; i < plan.outputRules.length; i++) {
+                    r = plan.outputRules[i];
+                    if (i % 2 === 0) {
+                        curRow = pnlOutBtns.add("group");
+                        curRow.orientation = "row";
+                        curRow.alignChildren = ["fill", "center"];
+                    }
+                    var b = curRow.add("button", undefined, r.label || r.key || "输出");
+                    b.helpTip = toWinSlash(r.dir || "") + "  ·  " + (r.template || "") + (r.defaultExt || "");
+                    bindOutButton(b, r);
+                }
+                txtOutEmpty.visible = !plan.hasOutput;
+                txtOutRuleInfo.visible = plan.hasOutput;
+                if (!plan.hasOutput) {
+                    txtOutEmpty.text = (plan.source === "builtin")
+                        ? "内置示例规范里的输出规则没读到。"
+                        : "你的规范里没有「AE 输出」这一类文件，所以这里没有输出按钮。\n补一条带 ae_output 的规则，或者给输出规则写上 .mp4 / .mov 扩展名，按钮就会出现。";
+                } else {
+                    txtOutRuleInfo.text = "规范：" + plan.outputRules.length + " 类输出" + (plan.inferredOutput ? "（按扩展名推断，规范里没标 ae_output）" : "");
+                }
             }
+
+            if (plan.hasSave) {
+                txtSavePreview.text = previewSavePath(currentSaveRule(rules), rules);
+            }
+
+            cachedRules = rules;
             try { win.layout.layout(true); } catch (eLay) {}
         }
+
+        ddSaveTarget.onChange = function () {
+            selectedSaveIdx = ddSaveTarget.selection ? ddSaveTarget.selection.index : 0;
+            var rules = cachedRules || loadSpecRules();
+            applySaveRuleToForm(currentSaveRule(rules), rules);
+        };
+
+        etModule.onChanging = function () {
+            var rules = cachedRules || loadSpecRules();
+            txtSavePreview.text = previewSavePath(currentSaveRule(rules), rules);
+        };
 
         function starToIdx(star) {
             if (star === "main") return 1;
@@ -1342,6 +1588,7 @@
 
         btnOpenDesktop.onClick = openDesktopTool;
         btnTopNewProj.onClick = openDesktopTool;
+        btnSaveEmptyHelp.onClick = openDesktopTool;
 
         ddProj.onChange = function () {
             var p = getSelectedProject();
@@ -1415,7 +1662,7 @@
                 return;
             }
             var prefix = sanitizeName(etPrefix.text) || "项目";
-            var mod = sanitizeName(etModule.text) || "主合成";
+            var mod = sanitizeName(etModule.text) || "";
             var cfg;
             try {
                 cfg = loadGlobalConfig();
@@ -1437,32 +1684,53 @@
             var fmt = rules.formats || {};
             var cleanSep = (fmt.cleanEmptySeparators !== false);
             var seqDigits = parseInt(fmt.seqDigits || 2, 10);
-            var aeRule = getAeSaveRule(rules);
-            var ext = (aeRule && aeRule.defaultExt) ? aeRule.defaultExt : ".aep";
-            if (!trimStr(etModule.text) && aeRule && aeRule.defaultContent) mod = sanitizeName(aeRule.defaultContent);
+            var aeRule = currentSaveRule(rules);
+            if (!aeRule) {
+                alert("你的规范里没有「AE 工程文件」这一类，所以没有地方可存。\n\n"
+                    + "请让 AI 或桌面端补一条 targetApps 含 ae_save 的命名规则（要有 dir 和 template），"
+                    + "再回到这个面板。\n\n"
+                    + "这里不会替你存到内置的 03_AE合成工程。");
+                return;
+            }
+            if (!aeRule.dir) {
+                alert("规范里这条 AE 规则没写目录（dir）：\n\n" + (aeRule.label || aeRule.key || "")
+                    + "\n\n补上目录后再存。");
+                return;
+            }
+            if (mode !== "draft" && !aeRule.template) {
+                alert("规范里这条 AE 规则没写文件名模板（template）：\n\n" + (aeRule.label || aeRule.key || "")
+                    + "\n\n补上模板后再存。");
+                return;
+            }
+            var ext = aeRule.defaultExt ? String(aeRule.defaultExt) : ".aep";
+            if (!mod) mod = sanitizeName(aeRule.defaultContent || "") || "未命名";
             var today = formatSpecDate(fmt);
-            var baseRelDir = (aeRule && aeRule.dir) ? normalizePath(aeRule.dir).replace(/^\/+/, "") : "03_AE合成工程/01_主工程文件";
+            var baseRelDir = normalizePath(aeRule.dir).replace(/^\/+/, "");
             var initSeq = padNum(1, seqDigits);
             var baseVars = { P: prefix, O: mod, V: formatSpecVersion(1, 0, "major", fmt), D: today, A: author, R: "1080p", SEQ: initSeq };
             var baseDir = normalizePath(p.path) + "/" + expandSpecTemplate(baseRelDir, baseVars, cleanSep);
             var targetPath = "";
 
             if (mode === "draft") {
-                var draftRel = (aeRule && aeRule.draftDir) ? normalizePath(aeRule.draftDir).replace(/^\/+/, "") : (baseRelDir + "/00_测试草稿");
+                if (!aeRule.draftDir && !aeRule.draftTemplate) {
+                    alert("这条规则没配草稿位置（draftDir / draftTemplate）：\n\n" + (aeRule.label || aeRule.key || ""));
+                    return;
+                }
+                var draftRel = aeRule.draftDir ? normalizePath(aeRule.draftDir).replace(/^\/+/, "") : baseRelDir;
                 var draftDir = normalizePath(p.path) + "/" + expandSpecTemplate(draftRel, baseVars, cleanSep);
                 var df = new Folder(draftDir);
                 if (!df.exists) df.create();
                 var seq = getNextDateSeqInDir(draftDir, today, seqDigits);
-                var draftTpl = (aeRule && aeRule.draftTemplate) ? aeRule.draftTemplate : "{O}_{D}_{SEQ}";
+                var draftTpl = aeRule.draftTemplate || aeRule.template || "{O}_{D}_{SEQ}";
                 targetPath = draftDir + "/" + expandSpecTemplate(draftTpl, { P: prefix, O: mod, V: baseVars.V, D: today, A: author, R: "1080p", SEQ: seq }, cleanSep) + ext;
             } else {
                 var mf = new Folder(baseDir);
                 if (!mf.exists) mf.create();
-                var fileTpl = (aeRule && aeRule.template) ? aeRule.template : "{P}_AE_{O}_{V}_{A}";
+                var fileTpl = aeRule.template;
                 var ver = (fmt && fmt.finalTag) ? String(fmt.finalTag) : "VF";
                 if (mode === "minor" || mode === "major") {
                     var verPrefix = getVersionPrefixFromTemplate(fileTpl, baseVars);
-                    ver = getNextVersionInDir(baseDir, verPrefix || (prefix + "_AE_" + mod + "_"), mode, fmt);
+                    ver = getNextVersionInDir(baseDir, verPrefix || (prefix + "_" + mod + "_"), mode, fmt);
                 }
                 targetPath = baseDir + "/" + expandSpecTemplate(fileTpl, { P: prefix, O: mod, V: ver, D: today, A: author, R: "1080p", SEQ: initSeq }, cleanSep) + ext;
             }
@@ -1531,6 +1799,16 @@
                 etRenderName.text = comp.name;
             }
 
+            if (!rule || !rule.template) {
+                alert("这条输出规则不完整（缺 template），没法拼文件名：\n\n" + (rule ? (rule.label || rule.key || "") : "(没有规则)")
+                    + "\n\n去桌面端或让 AI 补上模板。");
+                return;
+            }
+            if (!rule.dir) {
+                alert("这条输出规则没写目录（dir），不会给你存到项目根目录里乱放：\n\n" + (rule.label || rule.key || ""));
+                return;
+            }
+
             var rules = loadSpecRules();
             var fmt = rules.formats || {};
             var cleanSep = (fmt.cleanEmptySeparators !== false);
@@ -1546,9 +1824,14 @@
             var root = normalizePath(p.path);
 
             var rv = sanitizeName(etReviewVer.text) || formatSpecVersion(2, 0, "major", fmt);
-            var verForRule = (rule && rule.key === "EXPORT_FINAL") ? (fmt.finalTag || "VF") : rv;
-            var outExt = (rule && rule.defaultExt) ? rule.defaultExt : ".mp4";
-            var relDir = (rule && rule.dir) ? normalizePath(rule.dir).replace(/^\/+/, "") : "";
+            var finalTag = fmt.finalTag ? String(fmt.finalTag) : "VF";
+            // 「用终版标记」不该靠 key 名字猜：规则自己声明 useFinalTag，或者模板里就写着 VF
+            var useFinalTag = (rule.useFinalTag === true)
+                || (rule.key === "EXPORT_FINAL")
+                || (String(rule.template).indexOf(finalTag) !== -1);
+            var verForRule = useFinalTag ? finalTag : rv;
+            var outExt = rule.defaultExt ? String(rule.defaultExt) : ".mp4";
+            var relDir = normalizePath(rule.dir).replace(/^\/+/, "");
             var vars = { P: prefix, O: rName, V: verForRule, D: today, A: author, R: resTag, SEQ: padNum(1, seqDigits) };
             var targetDir = root + "/" + expandSpecTemplate(relDir, vars, cleanSep);
             if (rule && rule.template && rule.template.indexOf("{SEQ}") !== -1) {

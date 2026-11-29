@@ -84,10 +84,23 @@
 | `defaultContent` | 否 | `{O}` 为空时使用的默认内容名（可为 `""`） |
 | `defaultExt` | 否 | 默认扩展名（如 `".aep"`、`".mp4"`、`""`） |
 | `contentLabel` | 否 | 界面输入框标签覆盖（用于保存主规则，如 `"镜头号"` 替代默认的 `"模块名"` / `"场景名"`） |
-| `targetApps` | 是 | 适用端数组，决定规则出现在哪里：<br>• `"desktop"`: 桌面端【3. 文件改名与归档】下拉<br>• `"ae_save"`: AE 工程保存主规则<br>• `"ae_output"`: **AE 面板动态生成的输出按钮**（按数组顺序排列）<br>• `"c4d_save"`: C4D 工程保存主规则（若未单独配 `blender_save`，Blender 也会共用此规则）<br>• `"c4d_render"`: **C4D 渲染输出预设**（若未单独配 `blender_render`，Blender 也会共用）<br>• `"blender_save"`: *(可选)* Blender 独立保存主规则（仅当 Blender 与 C4D 路径/命名不同时配置）<br>• `"blender_render"`: *(可选)* Blender 独立渲染输出预设 |
-| `draftDir` | 否 | 测试草稿存放目录（仅 `AE_PROJ` / `CG_PROJ`） |
+| `targetApps` | 是 | 适用端数组，决定规则出现在哪里：<br>• `"desktop"`: 桌面端【3. 文件改名与归档】下拉<br>• `"ae_save"`: AE 工程保存主规则（可多条，面板会出现「存到」下拉）<br>• `"ae_output"`: **AE 面板动态生成的输出按钮**（按数组顺序排列）<br>• `"c4d_save"`: C4D 工程保存主规则（若未单独配 `blender_save`，Blender 也会共用此规则）<br>• `"c4d_render"`: **C4D 渲染输出预设**（若未单独配 `blender_render`，Blender 也会共用）<br>• `"blender_save"`: *(可选)* Blender 独立保存主规则（仅当 Blender 与 C4D 路径/命名不同时配置）<br>• `"blender_render"`: *(可选)* Blender 独立渲染输出预设 |
+| `draftDir` | 否 | 测试草稿存放目录。**AE 面板只在规则写了这一项时才显示「存测试草稿」按钮**，不会替用户编一个 `00_测试草稿` |
 | `draftTemplate` | 否 | 测试草稿文件名模板（仅 `AE_PROJ` / `CG_PROJ`） |
 | `conflictTemplate` | 否 | 输出文件重名时的兜底模板（如 `"{P}_{V}_{D}_{SEQ}_{R}"`） |
+| `useFinalTag` | 否 | `true` 时该输出规则用 `formats.finalTag`（终版标记）当 `{V}`。不写则按模板是否含 `finalTag` 字面量判断 |
+
+### `targetApps` 与「面板长什么样」
+
+AE 面板**完全由 `targetApps` 渲染**，代码里没有任何固定的“工程保存 / 一键输出”区块：
+
+- 有几条 `ae_save`，保存区就有几个「存到」选项（1 条时不显示下拉）
+- 有几条 `ae_output`，就生成几个输出按钮，按钮文字即 `label`
+- 一条 AE 标记都没有时，面板显示“你的规范里没有 AE 工程文件”，并停用按钮，**不会回退到内置的 `03_AE合成工程`**
+
+推断规则（只在**整份规范一条 `ae_*` 都没写**时生效）：`defaultExt` 为 `.aep` 的规则当作保存入口；`.mp4/.mov/.png/...` 等媒体扩展名当作输出。此时面板会标注“按扩展名推断”。已经被 `c4d_*` / `blender_*` / `pr_*` 等标记认领的规则不会被拉进 AE。
+
+> 因此写规范时**务必显式标 `targetApps`**。推断只是给老规范的救生索，不是推荐做法。
 
 ### 文件模板可用占位符
 - `{P}`: 项目前缀（短名）

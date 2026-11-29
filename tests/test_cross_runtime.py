@@ -10,6 +10,7 @@ import datetime
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -372,6 +373,257 @@ def check_es3_regex_safety():
     )
 
 
+def check_es3_syntax_subset():
+    """ExtendScript is ES3: no arrow functions, let/const, template literals,
+    Array.isArray, or ES5 array methods (forEach/map/filter). Node accepts all of
+    them, so a stray `=>` only blows up when the artist opens the panel in AE.
+    """
+    path = os.path.join(ROOT, "ae", "项目规范助手.jsx")
+    src = open(path, encoding="utf-8-sig").read()
+    # 注释里写箭头函数是允许的，先把 // 与 /* */ 去掉再查
+    code = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+    code = re.sub(r"//[^\n]*", "", code)
+    banned = {
+        "箭头函数": re.compile(r"=>"),
+        "let/const 声明": re.compile(r"(?:^|[\s;{}(,])(?:let|const)\s+[A-Za-z_$]"),
+        "模板字符串": re.compile(r"`"),
+        "Array.isArray": re.compile(r"Array\s*\.\s*isArray"),
+        "ES5 数组方法": re.compile(r"\.\s*(?:forEach|map|filter|reduce|some|every|bind)\s*\("),
+        "Object.keys": re.compile(r"Object\s*\.\s*keys"),
+    }
+    hits = []
+    for label, pat in banned.items():
+        for m in pat.finditer(code):
+            line = code[:m.start()].count("\n") + 1
+            hits.append(f"{label} (line~{line})")
+    assert not hits, "AE 面板用了 ES3 不支持的语法，AE 里会直接报「无法执行脚本」: " + "; ".join(hits)
+
+
+def check_ae_panel_plan():
+    """The AE panel must be shaped by the user's rules.json, not by built-in defaults.
+
+    Feeds resolveAePanelPlan() several completely different specs and asserts the
+    resulting panel plan (which buttons exist, where they point, whether the plan
+    was inferred from file extensions). Guards against reintroducing the old
+    "silently fall back to 03_AE合成工程" behaviour that forced users to adapt
+    their folder structure to the tool.
+    """
+    path = os.path.join(ROOT, "ae", "项目规范助手.jsx")
+    src = open(path, encoding="utf-8-sig").read()
+    start = src.find("function arrayContains(")
+    end = src.find("function formatSpecDate(")
+    assert start != -1 and end != -1 and start < end, "AE JSX slice for resolveAePanelPlan not found"
+    slice_src = src[start:end]
+    assert "function resolveAePanelPlan(" in slice_src, "resolveAePanelPlan must live inside the helper slice"
+
+    specs = {
+        # A: 自媒体口播，AE 只做花字，输出分成三档
+        "talk": {"namingRules": [
+            {"key": "AE_PROJ", "label": "AE 花字与动效", "dir": "05_剪辑与包装工程\\02_AE花字与局部动效",
+             "template": "{P}_AE_{O}_{V}_{A}", "draftDir": "05_剪辑与包装工程\\00_草稿",
+             "draftTemplate": "{O}_{D}_{SEQ}", "defaultContent": "花字", "defaultExt": ".aep",
+             "targetApps": ["desktop", "ae_save"]},
+            {"key": "OUT_REVIEW", "label": "审片小样", "dir": "07_导出与成片\\01_审片小样",
+             "template": "{P}_{O}_{V}_{R}", "defaultExt": ".mp4", "targetApps": ["desktop", "ae_output"]},
+            {"key": "OUT_L", "label": "横屏成片", "dir": "07_导出与成片\\02_最终成片",
+             "template": "{P}_{O}_16x9", "defaultExt": ".mp4", "targetApps": ["desktop", "ae_output"]},
+            {"key": "OUT_V", "label": "竖屏成片", "dir": "07_导出与成片\\02_最终成片",
+             "template": "{P}_{O}_9x16", "defaultExt": ".mp4", "targetApps": ["desktop", "ae_output"]},
+        ]},
+        # B: 三维/CG 项目，两个 AE 工程 + 两个输出，跟 A 毫无共同点
+        "cg": {"namingRules": [
+            {"key": "ae_main", "label": "主合成工程", "dir": "02_工程\\01_AE主合成",
+             "template": "{P}_{O}_{V}", "defaultExt": ".aep", "targetApps": ["ae_save"]},
+            {"key": "ae_pre", "label": "预合成工程", "dir": "02_工程\\02_AE预合成",
+             "template": "{P}_PRE_{O}_{V}", "defaultExt": ".aep", "targetApps": ["ae_save"]},
+            {"key": "out_prev", "label": "内部预览", "dir": "04_输出\\00_预览",
+             "template": "{P}_{O}_{D}", "defaultExt": ".mov", "targetApps": ["ae_output"]},
+            {"key": "out_final", "label": "客户交付", "dir": "04_输出\\01_交付",
+             "template": "{P}_VF_{R}", "defaultExt": ".mov", "targetApps": ["ae_output"]},
+        ]},
+        # C: 纯 C4D 规范，一条 AE 都没有 —— 面板必须承认"没有"，不许编
+        "c4d_only": {"namingRules": [
+            {"key": "c4d_proj", "label": "C4D 工程", "dir": "工程\\C4D",
+             "template": "{P}_{O}_{V}", "defaultExt": ".c4d", "targetApps": ["c4d_save"]},
+            {"key": "c4d_ren", "label": "C4D 渲染", "dir": "输出\\渲染",
+             "template": "{P}_{O}_{V}_{R}", "defaultExt": ".png", "targetApps": ["c4d_render"]},
+        ]},
+        # D: AI 生成的老规范，压根没写 targetApps —— 只能按扩展名认，且必须标记为推断
+        "no_target_apps": {"namingRules": [
+            {"key": "x1", "label": "AE 工程", "dir": "工程/AE", "template": "{P}_{O}", "defaultExt": ".aep"},
+            {"key": "x2", "label": "预览", "dir": "输出", "template": "{P}_{O}_{D}", "defaultExt": ".mp4"},
+        ]},
+        # E: 有 AE 工程，但完全没有输出规则
+        "no_output": {"namingRules": [
+            {"key": "ae_only", "label": "AE 工程", "dir": "工程", "template": "{P}_{O}",
+             "defaultExt": ".aep", "targetApps": ["ae_save"]},
+        ]},
+    }
+
+    runner = r'''
+const fs = require("fs");
+const vm = require("vm");
+const src = fs.readFileSync(process.argv[1], "utf8");
+const specs = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+function brief(plan, rules) {
+    var dirs = [], labels = [];
+    for (var i = 0; i < plan.saveRules.length; i++) dirs.push(String(plan.saveRules[i].dir || ""));
+    for (var i = 0; i < plan.outputRules.length; i++) {
+        dirs.push(String(plan.outputRules[i].dir || ""));
+        labels.push(String(plan.outputRules[i].label || ""));
+    }
+    var scan = getAeScanConfig(rules);
+    return {
+        saveCount: plan.saveRules.length,
+        outCount: plan.outputRules.length,
+        inferredSave: plan.inferredSave,
+        inferredOutput: plan.inferredOutput,
+        dirs: dirs,
+        labels: labels,
+        scanDir: scan ? String(scan.dir || "") : null
+    };
+}
+var out = {};
+for (var k in specs) out[k] = brief(resolveAePanelPlan(specs[k]), specs[k]);
+console.log(JSON.stringify(out));
+'''
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as fh:
+        json.dump(specs, fh, ensure_ascii=False)
+        specs_path = fh.name
+    try:
+        proc = subprocess.run(
+            ["node", "-e", slice_src + "\n" + runner, path, specs_path],
+            capture_output=True, text=True, encoding="utf-8"
+        )
+    finally:
+        os.unlink(specs_path)
+    if proc.returncode != 0:
+        raise RuntimeError(f"AE panel plan test failed:\n{proc.stderr}\n{proc.stdout}")
+    got = json.loads(proc.stdout.strip())
+
+    def expect(name, save, out, inf_save, inf_out):
+        g = got[name]
+        assert (g["saveCount"], g["outCount"]) == (save, out), f"{name}: expected {save}/{out} buttons, got {g['saveCount']}/{g['outCount']} -> {g}"
+        assert g["inferredSave"] is inf_save, f"{name}: inferredSave should be {inf_save}, got {g}"
+        assert g["inferredOutput"] is inf_out, f"{name}: inferredOutput should be {inf_out}, got {g}"
+
+    expect("talk", 1, 3, False, False)
+    expect("cg", 2, 2, False, False)
+    expect("c4d_only", 0, 0, False, False)
+    expect("no_target_apps", 1, 1, True, True)
+    expect("no_output", 1, 0, False, False)
+
+    # 每条按钮都必须指向规范里写的目录，不能凭空出现内置目录
+    assert got["talk"]["dirs"][0].startswith("05_剪辑与包装工程"), got["talk"]["dirs"]
+    assert got["cg"]["dirs"][1].startswith("02_工程"), got["cg"]["dirs"]
+    assert got["cg"]["labels"] == ["内部预览", "客户交付"], got["cg"]["labels"]
+    assert got["no_target_apps"]["dirs"][0] == "工程/AE", got["no_target_apps"]["dirs"]
+
+    # 没有任何 AE 规则时，扫描根也必须为空 —— 以前这里会退回 03_AE合成工程
+    assert got["c4d_only"]["scanDir"] is None, f"c4d_only spec must not fall back to a scan dir, got {got['c4d_only']['scanDir']}"
+    assert got["no_target_apps"]["scanDir"] == "工程/AE", got["no_target_apps"]["scanDir"]
+    assert got["talk"]["scanDir"].startswith("05_剪辑与包装工程"), got["talk"]["scanDir"]
+
+    # 内置默认目录不能出现在任何「用户自己的规范」的解析结果里
+    for name in ("talk", "cg", "c4d_only", "no_target_apps", "no_output"):
+        joined = "|".join([d for d in got[name]["dirs"] if d] + [got[name]["scanDir"] or ""])
+        assert "03_AE合成工程" not in joined, f"{name} leaked the built-in 03_AE合成工程: {joined}"
+
+    # 保存逻辑（saveAep 函数体）里不能再出现写死的兜底目录/模板；
+    # 内置示例规范 getDefaultSpecRules() 里保留这些字面量是允许的。
+    save_start = src.find("function saveAep(")
+    save_end = src.find("btnSaveMinor.onClick")
+    assert save_start != -1 and save_end > save_start, "could not locate saveAep body"
+    save_body = src[save_start:save_end]
+    for hardcoded in ("03_AE合成工程/01_主工程文件", "/00_测试草稿", "{P}_AE_{O}_{V}_{A}"):
+        assert hardcoded not in save_body, f"saveAep still hardcodes {hardcoded}"
+
+    return got
+
+
+def run_ae_ui_smoke(rules_obj):
+    """Boot buildUI against a throwaway tool root and report what the panel became.
+
+    Uses tests/ae_ui_smoke.js (minimal ScriptUI stand-in). This is the closest we
+    can get to "open the panel" without After Effects, so a regression that makes
+    the panel throw on load fails here instead of on the user's machine.
+    """
+    jsx_path = os.path.join(ROOT, "ae", "项目规范助手.jsx")
+    harness = os.path.join(ROOT, "tests", "ae_ui_smoke.js")
+    with tempfile.TemporaryDirectory() as tmp:
+        with open(os.path.join(tmp, "rules.json"), "w", encoding="utf-8") as fh:
+            json.dump(rules_obj, fh, ensure_ascii=False, indent=2)
+        with open(os.path.join(tmp, "config.json"), "w", encoding="utf-8") as fh:
+            json.dump({"projectsRoot": tmp, "defaultAuthor": "kk", "lastProjectPath": ""}, fh, ensure_ascii=False)
+        proc = subprocess.run(
+            ["node", harness, jsx_path, tmp],
+            capture_output=True, text=True, encoding="utf-8"
+        )
+    if proc.returncode != 0:
+        raise RuntimeError(f"AE UI smoke harness crashed:\n{proc.stderr}\n{proc.stdout}")
+    out = json.loads(proc.stdout.strip())
+    assert "buildError" not in out, f"buildUI threw while loading the panel:\n{out.get('buildError')}"
+    return out
+
+
+def check_ae_ui_smoke():
+    """End-to-end: same binary panel, three specs, three different panels."""
+    talk = {
+        "formats": {"dateFormat": "yyyyMMdd", "seqDigits": 2, "versionPrefix": "V", "versionDigits": 2,
+                    "minorSeparator": "_", "minorDigits": 2, "finalTag": "FINAL", "cleanEmptySeparators": True},
+        "folders": ["05_剪辑与包装工程", "05_剪辑与包装工程\\02_AE花字与局部动效", "07_导出与成片"],
+        "namingRules": [
+            {"key": "AE_PROJ", "label": "AE 花字与动效", "dir": "05_剪辑与包装工程\\02_AE花字与局部动效",
+             "template": "{P}_{O}_{V}", "draftDir": "05_剪辑与包装工程\\00_草稿",
+             "draftTemplate": "{O}_{D}_{SEQ}", "defaultContent": "包装", "defaultExt": ".aep",
+             "targetApps": ["desktop", "ae_save"]},
+            {"key": "OUT_REVIEW", "label": "审片小样", "dir": "07_导出与成片\\01_审片小样",
+             "template": "{P}_{O}_{V}_{R}", "defaultExt": ".mp4", "targetApps": ["desktop", "ae_output"]},
+        ]
+    }
+    res = run_ae_ui_smoke(talk)
+    assert "审片小样" in res["buttons"], f"output button missing, got {res['buttons']}"
+    assert res["saveEmptyVisible"] is False, res
+    assert res["saveTargetCount"] == 1, res
+    assert res["savePreview"].startswith("→ 05_剪辑与包装工程"), res
+    assert res["saveInfo"] == "规范：AE 花字与动效", res
+    assert "存测试草稿" in res["buttons"], "rule declares draftDir, so the draft button must show"
+    assert not res["alerts"], f"panel raised alerts on load: {res['alerts']}"
+
+    # 一条 AE 都没有：必须显示「没有」，并把保存/输出按钮全部收起来
+    c4d_only = {
+        "formats": {"dateFormat": "yyyyMMdd", "seqDigits": 2, "finalTag": "VF"},
+        "namingRules": [
+            {"key": "c4d_proj", "label": "C4D 工程", "dir": "工程\\C4D", "template": "{P}_{O}",
+             "defaultExt": ".c4d", "targetApps": ["c4d_save"]},
+            {"key": "c4d_ren", "label": "C4D 渲染", "dir": "输出\\渲染", "template": "{P}_{O}_{R}",
+             "defaultExt": ".png", "targetApps": ["c4d_render"]},
+        ]
+    }
+    res = run_ae_ui_smoke(c4d_only)
+    assert res["saveEmptyVisible"] is True, res
+    assert res["savePreview"] == "", res
+    assert "C4D 渲染" not in res["buttons"] and "C4D 工程" not in res["buttons"], res["buttons"]
+    assert "存小版(+0.1)" not in res["buttons"], res["buttons"]
+    assert "打开桌面端，补一条 AE 工程规则" in res["buttons"], res["buttons"]
+    assert not res["alerts"], res["alerts"]
+
+    # 没写 targetApps 的老规范：仍然要能出按钮，但必须标注「按扩展名推断」
+    legacy = {
+        "formats": {"dateFormat": "yyyyMMdd", "seqDigits": 2, "finalTag": "VF"},
+        "namingRules": [
+            {"key": "a", "label": "AE 工程", "dir": "工程/AE", "template": "{P}_{O}", "defaultExt": ".aep"},
+            {"key": "b", "label": "预览", "dir": "输出", "template": "{P}_{O}_{D}", "defaultExt": ".mp4"}
+        ]
+    }
+    res = run_ae_ui_smoke(legacy)
+    assert "预览" in res["buttons"], res["buttons"]
+    assert "推断" in res["saveInfo"], res
+    assert res["saveTargetCount"] == 1, res
+    assert not res["alerts"], res["alerts"]
+    return True
+
+
 def setup_version_fixtures(base_tmp):
     d_empty = os.path.join(base_tmp, "empty")
     d_std = os.path.join(base_tmp, "std")
@@ -535,6 +787,9 @@ def check_enable_author_false(ps_res, c4d_mod, bl_mod):
 def main():
     check_ps1_bom()
     check_es3_regex_safety()
+    check_es3_syntax_subset()
+    check_ae_panel_plan()
+    check_ae_ui_smoke()
     with tempfile.TemporaryDirectory() as fix_tmp:
         ver_dirs = setup_version_fixtures(fix_tmp)
 
