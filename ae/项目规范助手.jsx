@@ -530,7 +530,17 @@
     }
 
     function escapeRegexGlobal(str) {
-        return String(str || "").replace(/([.*+?^${}()|\[\]\\/])/g, "\\$1");
+        // ExtendScript 的 ES3 正则词法器会把这行原来写法里的 \/ 当成正则结束符，
+        // 报「在行 533 无法执行脚本。应为: )」。改成逐字符转义，任何引擎都能解析，
+        // 转义字符集与原来完全一致：. * + ? ^ $ { } ( ) | [ ] \ /
+        var s = String(str || "");
+        var special = "\\^$.*+?()[]{}|/";
+        var out = "";
+        for (var i = 0; i < s.length; i++) {
+            var ch = s.charAt(i);
+            out += (special.indexOf(ch) >= 0) ? ("\\" + ch) : ch;
+        }
+        return out;
     }
 
     function findProjectFromCurrentAep() {

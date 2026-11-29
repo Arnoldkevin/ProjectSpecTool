@@ -289,6 +289,89 @@ def check_ps1_bom():
         assert raw == b"\xef\xbb\xbf", f"{rel} missing UTF-8 BOM!"
 
 
+def _regex_literals(src):
+    """Yield (offset, body) for every regex literal, skipping strings and comments."""
+    i, n, prev = 0, len(src), ""
+    while i < n:
+        c = src[i]
+        if c in "\"'":
+            q, i = c, i + 1
+            while i < n:
+                if src[i] == "\\":
+                    i += 2
+                    continue
+                if src[i] == q:
+                    i += 1
+                    break
+                i += 1
+            prev = q
+            continue
+        if c == "/" and i + 1 < n and src[i + 1] in "/*":
+            if src[i + 1] == "/":
+                while i < n and src[i] != "\n":
+                    i += 1
+            else:
+                i += 2
+                while i + 1 < n and not (src[i] == "*" and src[i + 1] == "/"):
+                    i += 1
+                i += 2
+            continue
+        if c == "/" and prev and prev in "(,=:[!&|?{};\n":
+            start, i = i, i + 1
+            body_start, in_class = i, False
+            while i < n:
+                ch = src[i]
+                if ch == "\\":
+                    i += 2
+                    continue
+                if ch == "[":
+                    in_class = True
+                elif ch == "]":
+                    in_class = False
+                elif ch == "/" and not in_class:
+                    break
+                i += 1
+            yield start, src[body_start:i]
+            i += 1
+            while i < n and src[i].isalpha():
+                i += 1
+            prev = "/"
+            continue
+        if not c.isspace():
+            prev = c
+        i += 1
+
+
+def check_es3_regex_safety():
+    """ExtendScript's ES3 lexer ends a regex literal at an unescaped '/' even
+    inside a character class, so /[.*+?^${}()|\\[\\]\\/]/ fails to parse and AE
+    reports '在行 N 无法执行脚本。应为: )'. Node accepts it, so `node --check`
+    never catches this. Rule: every '/' inside [...] must be backslash-escaped.
+    """
+    path = os.path.join(ROOT, "ae", "项目规范助手.jsx")
+    src = open(path, encoding="utf-8-sig").read()
+    bad = []
+    for off, body in _regex_literals(src):
+        in_class, i = False, 0
+        while i < len(body):
+            ch = body[i]
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == "[":
+                in_class = True
+            elif ch == "]":
+                in_class = False
+            elif ch == "/" and in_class:
+                bad.append((src[:off].count("\n") + 1, body))
+                break
+            i += 1
+    assert not bad, (
+        "ExtendScript 解析不了这些正则（字符类里的 / 未转义，AE 会报「应为: )」）: "
+        + "; ".join(f"line {ln}: /{b}/" for ln, b in bad)
+    )
+
+
 def setup_version_fixtures(base_tmp):
     d_empty = os.path.join(base_tmp, "empty")
     d_std = os.path.join(base_tmp, "std")
@@ -451,6 +534,7 @@ def check_enable_author_false(ps_res, c4d_mod, bl_mod):
 
 def main():
     check_ps1_bom()
+    check_es3_regex_safety()
     with tempfile.TemporaryDirectory() as fix_tmp:
         ver_dirs = setup_version_fixtures(fix_tmp)
 
