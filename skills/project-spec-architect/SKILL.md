@@ -25,6 +25,7 @@ description: 帮后期 / 三维 / 设计用户先建立或梳理自己的项目�
 | 有老项目文件夹 / 现有规范文档 | 请他给 1~2 个路径，**只读**扫描（跳过缓存、序列帧、备份目录），先读出他现在的真实逻辑 |
 | 从零开始，没概念 | 直接问"平时接哪几类活、主要用哪些软件"，再往下聊 |
 | 只想改现有方案 | 跳到本文末尾的「增量修改」 |
+| 只想要目录和命名，不想装工具 | 照常走第一阶段；第二阶段照样产出，但配置和手册写到**他指定的位置**即可，最后用 `preview_structure.py --make` 直接把第一套目录建出来。**不要要求他先装工具** |
 | 说"就按默认的吧" | 走快速通道：用内置预设（默认后期全流程 / 短视频轻量版 / CG 视效工作室版）打底，**只确认 2 个关键取舍**——大类要不要分、命名打头是项目名还是日期。其余全默认，不要拖着他走完长流程 |
 
 ### 2. 五个分析维度（随聊到的环节自然带出，不要逐条念）
@@ -54,6 +55,8 @@ description: 帮后期 / 三维 / 设计用户先建立或梳理自己的项目�
 
 ## 第二阶段：编译成配置
 
+> 文中的 `<ToolRoot>` 指 ProjectSpecTool 安装目录。用户没装工具时，它就是**他指定存放规范的目录**，其余步骤不变。
+
 1. **先读契约**：[references/rules-schema.md](references/rules-schema.md)。字段含义以它为准，不要凭印象写。
 2. **忠实映射**：
    - `folders` 要**完整保留所有目录**，包括工具暂不做插件的软件（PR、剪映、DaVinci、文档、AI 素材）——桌面端的建项、扫描、拖拽归档都依赖它。
@@ -69,9 +72,23 @@ description: 帮后期 / 三维 / 设计用户先建立或梳理自己的项目�
    | 每集 / 每期一个子项目 | 用 `{O}` 承载集数，或把集数写进项目名 |
    | 剪映工程自动保存 | 无插件；只帮管目录、素材、外部成片命名与草稿备份包归档 |
 
-4. **产出两个文件**（UTF-8，`rules.json` 建议无 BOM）：
+4. **产出两个文件**（都写 UTF-8，`rules.json` 不带 BOM）：
    - `<ToolRoot>/rules.json`
    - `<ToolRoot>/项目规范手册.md`：适用场景、目录树与存放边界、命名流派与真实示例、版本流转与归档自检建议。
+
+   写完**先让用户看见结果，别只丢一个 JSON**：
+
+   ```bash
+   python "<ToolRoot>/skills/project-spec-architect/scripts/preview_structure.py" "<ToolRoot>/rules.json"
+   ```
+
+   它会把整棵树和每条规则的真实文件名展开成一张图——用户能拍板的是这张图，不是配置。
+   想让他直接看到盘上长什么样，加 `--make <一个空目录>`（只新建、不覆盖，目标非空会拒绝）：
+
+   ```bash
+   python ".../preview_structure.py" "<ToolRoot>/rules.json" --client 吉利 --project 银河E8 --make "D:\临时样板"
+   ```
+
 5. **校验 + 自检**（两道都要过）：
    ```bash
    python "<ToolRoot>/skills/project-spec-architect/scripts/validate_rules.py" "<ToolRoot>/rules.json"
@@ -83,6 +100,28 @@ description: 帮后期 / 三维 / 设计用户先建立或梳理自己的项目�
    - 用到 `categories` 时，根模板应写 `{_CLIENT}` 而不是必填 `{CLIENT}`
    - `ae_save` / `c4d_save` / `ae_output` / `c4d_render` / `desktop` 各有至少一条规则
 6. **收尾**：让他在桌面端【5. AI 规范中心与模板】点「重新加载规范」、看「查看规范手册」；已打开的 AE / C4D / Blender 面板点「刷新」。
+
+---
+
+## 写文件 / 跑命令：Windows 中文环境的编码坑
+
+中文 Windows 的默认代码页是 GBK（936），而这套工具链全程要求 UTF-8。下面四种写法会**静默产出坏文件或假失败**（都实测过），务必避开：
+
+| 错误写法 | 实际后果 | 正确做法 |
+|---|---|---|
+| PowerShell 5.1 用 `规则内容 > rules.json` 或 `Out-File` | 文件变 **UTF-16LE**（开头 `FF FE`），工具读不出，报 JSON 解析失败 | 用写文件工具直接写；或 `[IO.File]::WriteAllText($p, $s, New-Object Text.UTF8Encoding $false)` |
+| PowerShell 5.1 `Get-Content rules.json` 读 UTF-8 无 BOM | 中文变「椤圭洰绱犳潗」，接着校验报一堆"字段不存在" | 加 `-Encoding UTF8` |
+| 两个脚本之间用管道传中文（PS → Python 等） | 上游按 GBK 写、下游按 UTF-8 读 → `UnicodeDecodeError`，或断言假失败、报错信息还指向别处 | 中间结果**写临时文件再读**，别走管道 |
+| Python 写 json 不指定编码、或 `ensure_ascii=True` | 前者按系统 locale 落盘（GBK，带中文的目录名全废）；后者中文变 `\u9879`，工具能读但用户打开看不懂 | `open(..., encoding="utf-8")` + `json.dump(..., ensure_ascii=False)` |
+
+**判断法**：出现「中文变乱码 / `UnicodeDecodeError` / 字段名突然不存在 / 校验说 JSON 无效」，**先怀疑编码，不要去改规则内容**——改了只会越错越远。
+
+**乱码不等于文件坏了**。你的运行环境可能设了 `PYTHONIOENCODING=utf-8` 而控制台还是 GBK(936)，这时屏幕上一片「瑙勫垯鏍￠獙」但文件其实是好的。验证顺序：
+1. 把输出重定向到文件再读（`python ... > out.txt`），看文件里是否正常
+2. 或直接 `python -c "print(open('rules.json',encoding='utf-8').read()[:40])"`
+3. 确认是文件问题才动内容；只是显示问题就换终端 / `chcp 65001`
+
+**给用户生成 .ps1 时**：含中文的 `.ps1` 必须存成 **UTF-8 带 BOM**。PowerShell 5.1 会把无 BOM 的 UTF-8 当 ANSI 解析，中文注释和字符串全乱（本仓库所有 PS1 都带 BOM，测试里也在守这条）。
 
 ---
 
