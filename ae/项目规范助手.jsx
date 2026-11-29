@@ -14,6 +14,10 @@
  */
 (function (thisObj) {
 
+    // 面板构建标记。AE 加载的是 ScriptUI Panels 目录里的副本，不是仓库里的这份；
+    // 两边不同步时，屏幕上这个时间就是证据。改完 jsx 记得跑 build/sync_panel.ps1。
+    var PANEL_BUILD = "2026-11-29 22:36";
+
     // --- Minimal ES3 JSON utilities ---
     function trimStr(s) {
         return String(s || "").replace(/^\s+|\s+$/g, "");
@@ -1108,6 +1112,11 @@
         btnSaveAuthor.preferredSize = [48, 22];
 
         var btnOpenDesktop = tabCfg.add("button", undefined, "打开桌面端《项目规范助手》");
+
+        var txtBuildInfo = tabCfg.add("statictext", undefined, "面板版本：" + PANEL_BUILD, { multiline: true });
+        txtBuildInfo.alignment = ["fill", "top"];
+        txtBuildInfo.helpTip = "这个时间来自脚本文件本身。如果它比仓库里的旧，说明 AE 加载的是 ScriptUI Panels 里的旧副本，"
+            + "需要同步一次（桌面端黄色提示条 -> 一键同步，或运行 build/sync_panel.ps1）";
 
         tabs.selection = tabMain;
 
