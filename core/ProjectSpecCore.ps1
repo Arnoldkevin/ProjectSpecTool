@@ -505,10 +505,44 @@ function Get-GlobalConfig {
             defaultAuthor = ""
             lastProjectPath = ""
             defaultResolution = "1080p"
+            enableAuthor = $true
+            enableProjectId = $null
+            customProjectTypes = @()
         }
         Save-GlobalConfig -Config $cfg
     }
+    if ($null -eq $cfg.PSObject.Properties["enableAuthor"]) {
+        $cfg | Add-Member -NotePropertyName enableAuthor -NotePropertyValue $true -Force
+    }
+    if ($null -eq $cfg.PSObject.Properties["enableProjectId"]) {
+        $cfg | Add-Member -NotePropertyName enableProjectId -NotePropertyValue $null -Force
+    }
+    if ($null -eq $cfg.PSObject.Properties["customProjectTypes"]) {
+        $cfg | Add-Member -NotePropertyName customProjectTypes -NotePropertyValue @() -Force
+    }
     return $cfg
+}
+
+function Get-EffectiveProjectFolderTemplate {
+    param(
+        [string]$BaseTemplate,
+        [bool]$EnableId = $false,
+        [bool]$AllowClient = $true
+    )
+    $tpl = if ($BaseTemplate) { $BaseTemplate } else { "{DATE}{_CLIENT}_{PROJECT}" }
+    if (-not $AllowClient) {
+        $tpl = $tpl -replace '\{_?CLIENT\}', ''
+    }
+    $hasId = ($tpl -match '\{_?ID\}')
+    if ($EnableId -and -not $hasId) {
+        $tpl = "{ID}_$tpl"
+    } elseif (-not $EnableId -and $hasId) {
+        $tpl = $tpl -replace '\{_?ID\}', ''
+    }
+    $tpl = $tpl -replace '_{2,}', '_'
+    $tpl = $tpl.Trim('_').Trim('-')
+    if (-not $tpl) { $tpl = "{PROJECT}" }
+    return $tpl
 }
 
 function Save-GlobalConfig {
@@ -1295,10 +1329,15 @@ function New-StandardProject {
         [string]$ProjectName,
         [string]$FilePrefix,
         [string]$Author,
-        [string]$Category = ""
+        [string]$Category = "",
+        [Nullable[bool]]$EnableId = $null,
+        [bool]$AllowClient = $true
     )
     $rules = Get-SpecRules
-    $folderTpl = if ($rules.project.folderTemplate) { [string]$rules.project.folderTemplate } else { "{ID}_{DATE}_{CLIENT}_{PROJECT}" }
+    $rawTpl = if ($rules.project.folderTemplate) { [string]$rules.project.folderTemplate } else { "{ID}_{DATE}_{CLIENT}_{PROJECT}" }
+    $cfgNow = Get-GlobalConfig
+    $effectiveEnableId = if ($null -ne $EnableId) { [bool]$EnableId } elseif ($null -ne $cfgNow.enableProjectId) { [bool]$cfgNow.enableProjectId } else { ($rawTpl -match '\{_?ID\}') }
+    $folderTpl = Get-EffectiveProjectFolderTemplate -BaseTemplate $rawTpl -EnableId $effectiveEnableId -AllowClient $AllowClient
     if (-not $ProjectsRoot) { throw "ProjectsRoot 不能为空" }
     $rootDrive = [System.IO.Path]::GetPathRoot($ProjectsRoot)
     if ($rootDrive -and -not (Test-Path -LiteralPath $rootDrive)) {
@@ -1308,11 +1347,12 @@ function New-StandardProject {
     if (($folderTpl -match '\{CLIENT\}') -and -not $ClientName) { throw "客户名称不能为空" }
     if (($folderTpl -match '\{PROJECT\}') -and -not $ProjectName) { throw "项目名称不能为空" }
     if (-not $StartDate) { $StartDate = Format-SpecDate -Formats $rules.formats }
-    if (-not $FilePrefix) { $FilePrefix = Get-DefaultFilePrefix -ClientName $ClientName -ProjectName $ProjectName -PrefixMode $rules.formats.prefixMode }
-    if (-not $ClientName -and -not $ProjectName) { throw "客户名称或项目类型至少填写一项" }
+    $effectiveClient = if ($AllowClient) { $ClientName } else { "" }
+    if (-not $FilePrefix) { $FilePrefix = Get-DefaultFilePrefix -ClientName $effectiveClient -ProjectName $ProjectName -PrefixMode $rules.formats.prefixMode }
+    if (-not $effectiveClient -and -not $ProjectName) { throw "作品名称不能为空" }
 
     $cleanSep = ($rules.formats.cleanEmptySeparators -ne $false)
-    $folderName = Expand-SpecTemplate -Template $folderTpl -Vars @{ ID = $ProjectId; DATE = $StartDate; CLIENT = $ClientName; PROJECT = $ProjectName } -CleanEmptySeparators $cleanSep
+    $folderName = Expand-SpecTemplate -Template $folderTpl -Vars @{ ID = $ProjectId; DATE = $StartDate; CLIENT = $effectiveClient; PROJECT = $ProjectName } -CleanEmptySeparators $cleanSep
     $baseRoot = if ($Category) { Join-Path $ProjectsRoot ($Category.Trim()) } else { $ProjectsRoot }
     $projectPath = Join-Path $baseRoot $folderName
 
@@ -1524,7 +1564,9 @@ function Build-StandardTarget {
     $safePrefix = if ($FilePrefix) { $FilePrefix.Trim() } else { "项目" }
     $safeName = ($ContentName -replace '[\\/:*?"<>|]', '_').Trim()
     if (-not $safeName -and $rule.defaultContent) { $safeName = [string]$rule.defaultContent }
-    $safeAuthor = if ($Author) { ($Author -replace '[\\/:*?"<>|]', '_').Trim() } else { "未署名" }
+    $cfgAuthorCheck = Get-GlobalConfig
+    $authorEnabled = ($null -eq $cfgAuthorCheck) -or ($cfgAuthorCheck.enableAuthor -ne $false)
+    $safeAuthor = if (-not $authorEnabled) { "" } elseif ($Author) { ($Author -replace '[\\/:*?"<>|]', '_').Trim() } else { "未署名" }
     $safeRes = if ($Resolution) { $Resolution.Trim() } else { "1080p" }
     $defaultV = Format-SpecVersion -Major 1 -Minor 0 -Mode "major" -Formats $fmt
     $ver = if ($VersionTag) { $VersionTag.Trim() } else { $defaultV }

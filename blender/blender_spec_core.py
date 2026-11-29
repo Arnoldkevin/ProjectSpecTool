@@ -466,7 +466,8 @@ def compute_blend_save_path(proj_path, file_prefix, author, scene, mode, rules=N
     ext = ".blend"
     default_c = (cg_rule.get("defaultContent") if cg_rule else None) or "主场景"
     prefix = sanitize_name(file_prefix) or "项目"
-    safe_author = sanitize_name(author) or "未署名"
+    author_enabled = load_global_config().get("enableAuthor", True) is not False
+    safe_author = (sanitize_name(author) or "未署名") if author_enabled else ""
     safe_scene = sanitize_name(scene) or default_c
     today = format_spec_date(fmt)
     v1 = format_spec_version(1, 0, "major", fmt)
@@ -525,12 +526,13 @@ def compute_render_target(proj_path, content, rules=None, render_rule=None, file
     safe_content = sanitize_name(content) or (render_rule.get("defaultContent") if render_rule else None) or "场景渲染"
     today = format_spec_date(fmt)
     cur_ver = (version_tag or "").strip() or format_spec_version(1, 0, "major", fmt)
+    author_enabled = load_global_config().get("enableAuthor", True) is not False
     vars_dict = {
         "P": sanitize_name(file_prefix) or "",
         "O": safe_content,
         "V": cur_ver,
         "D": today,
-        "A": sanitize_name(author) or "未署名",
+        "A": (sanitize_name(author) or "未署名") if author_enabled else "",
         "R": "1080p",
         "SEQ": f"{1:0{seq_digits}d}",
     }

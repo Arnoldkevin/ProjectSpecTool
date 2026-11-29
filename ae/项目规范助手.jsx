@@ -1406,17 +1406,21 @@
             }
             var prefix = sanitizeName(etPrefix.text) || "项目";
             var mod = sanitizeName(etModule.text) || "主合成";
-            var author = sanitizeName(etAuthor.text) || "未署名";
-
+            var cfg;
             try {
-                var cfg = loadGlobalConfig();
-                if (trimStr(etAuthor.text) && trimStr(etAuthor.text) !== (cfg.defaultAuthor || "")) {
-                    cfg.defaultAuthor = trimStr(etAuthor.text);
-                    saveGlobalConfig(cfg);
-                }
+                cfg = loadGlobalConfig();
             } catch (e) {
                 alert(e.message);
                 return;
+            }
+            var authorEnabled = (!cfg || cfg.enableAuthor !== false);
+            var author = authorEnabled ? (sanitizeName(etAuthor.text) || "未署名") : "";
+
+            if (authorEnabled && trimStr(etAuthor.text) && trimStr(etAuthor.text) !== (cfg.defaultAuthor || "")) {
+                try {
+                    cfg.defaultAuthor = trimStr(etAuthor.text);
+                    saveGlobalConfig(cfg);
+                } catch (eSave) {}
             }
 
             var rules = loadSpecRules();
@@ -1523,7 +1527,10 @@
             var seqDigits = parseInt(fmt.seqDigits || 2, 10);
             var prefix = sanitizeName(etPrefix.text) || "项目";
             var rName = sanitizeName(etRenderName.text) || sanitizeName(comp.name);
-            var author = sanitizeName(etAuthor.text) || "未署名";
+            var cfgOut = null;
+            try { cfgOut = loadGlobalConfig(); } catch (eCfg) {}
+            var authorOutEnabled = (!cfgOut || cfgOut.enableAuthor !== false);
+            var author = authorOutEnabled ? (sanitizeName(etAuthor.text) || "未署名") : "";
             var resTag = getCompResTag(comp, "1080p");
             var today = formatSpecDate(fmt);
             var root = normalizePath(p.path);

@@ -238,7 +238,7 @@ public static extern void SetCurrentProcessExplicitAppUserModelID(string AppID);
                         <TextBlock Text="当前激活项目（AE / C4D / Blender 新建未命名工程时默认使用此项目）" FontSize="11" Foreground="#64748B"/>
                         <TextBlock x:Name="TxtActiveProject" Text="未选择项目" FontWeight="Bold" FontSize="13" Foreground="#0F172A" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0">
+                    <StackPanel x:Name="PnlTopAuthor" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0">
                         <TextBlock Text="默认署名：" VerticalAlignment="Center" Foreground="#475569" FontSize="12"/>
                         <TextBox x:Name="TxtTopAuthor" Width="88" Margin="4,0,6,0"/>
                         <Button x:Name="BtnSaveTopAuthor" Content="保存署名" Style="{StaticResource SecondaryBtn}" Padding="10,5"/>
@@ -282,8 +282,20 @@ public static extern void SetCurrentProcessExplicitAppUserModelID(string AppID);
                         <StackPanel>
                             <Border Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,10">
                                 <StackPanel>
-                                    <TextBlock Text="新建标准项目" FontSize="14" FontWeight="SemiBold" Foreground="#0F172A"/>
-                                    <TextBlock Text="填好基本信息后一键创建整套目录树、README 说明与项目门牌标签（若不需编号会自动隐藏编号栏）" FontSize="11.5" Foreground="#64748B" Margin="0,2,0,0"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="新建标准项目" FontSize="14" FontWeight="SemiBold" Foreground="#0F172A"/>
+                                            <TextBlock Text="填好基本信息后一键创建整套目录树、README 说明与项目门牌标签" FontSize="11.5" Foreground="#64748B" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <CheckBox x:Name="ChkEnableProjId" Content="启用项目编号" VerticalAlignment="Center" Margin="0,0,14,0" Foreground="#334155" FontSize="12" ToolTip="关闭后新建项目不再强制生成 P001 编号"/>
+                                            <CheckBox x:Name="ChkEnableAuthor" Content="文件带制作人署名" VerticalAlignment="Center" Foreground="#334155" FontSize="12" ToolTip="个人单兵创作可关闭此项，工程和成片名不再带署名后缀"/>
+                                        </StackPanel>
+                                    </Grid>
                                     <Border Height="1" Background="#F1F5F9" Margin="0,8,0,10"/>
 
                                     <Grid>
@@ -294,16 +306,17 @@ public static extern void SetCurrentProcessExplicitAppUserModelID(string AppID);
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="112"/>
+                                            <ColumnDefinition Width="116"/>
                                             <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="100"/>
+                                            <ColumnDefinition Width="118"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
 
                                         <TextBlock Grid.Row="0" Grid.Column="0" x:Name="LblProjCategory" Text="所属分组：" VerticalAlignment="Center" Margin="0,4" Visibility="Collapsed"/>
-                                        <ComboBox Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="3" x:Name="CmbProjCategory" Margin="0,4" Visibility="Collapsed" ToolTip="由当前规范 rules.json 的 project.categories 自动提供"/>
+                                        <ComboBox Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="3" x:Name="CmbProjCategory" Margin="0,4" Visibility="Collapsed" ToolTip="由当前规范 rules.json 的 project.categories 自动提供，选择不同分组会自动切换表单字段"/>
 
                                         <TextBlock Grid.Row="1" Grid.Column="0" x:Name="LblStartDate" Text="启动日期：" VerticalAlignment="Center" Margin="0,4"/>
                                         <TextBox Grid.Row="1" Grid.Column="1" x:Name="TxtStartDate" Margin="0,4,14,4"/>
@@ -314,32 +327,36 @@ public static extern void SetCurrentProcessExplicitAppUserModelID(string AppID);
                                             <Button x:Name="BtnRefreshId" Content="自动检测" Style="{StaticResource SecondaryBtn}" Padding="10,5" Margin="6,0,0,0"/>
                                         </StackPanel>
 
-                                        <TextBlock Grid.Row="2" Grid.Column="0" x:Name="LblClientName" Text="客户名称：" VerticalAlignment="Center" Margin="0,4"/>
-                                        <TextBox Grid.Row="2" Grid.Column="1" x:Name="TxtClientName" Margin="0,4,14,4" ToolTip="若当前模板支持可选客户，个人/自制项目留空会自动省略"/>
+                                        <TextBlock Grid.Row="2" Grid.Column="0" x:Name="LblProjectTitle" Text="项目 / 作品名称：" VerticalAlignment="Center" Margin="0,4"/>
+                                        <TextBox Grid.Row="2" Grid.Column="1" x:Name="TxtProjectTitle" Margin="0,4,14,4" ToolTip="填具体作品或选题名，如：银河E8、MacBook M4开箱、个人练习测试"/>
 
-                                        <TextBlock Grid.Row="2" Grid.Column="2" Text="项目类型：" VerticalAlignment="Center" Margin="0,4"/>
-                                        <ComboBox Grid.Row="2" Grid.Column="3" x:Name="CmbProjectType" IsEditable="True" Margin="0,4" ToolTip="可下拉选择或直接输入，如：企业宣传片、片头、片尾、三维动画">
-                                            <ComboBoxItem Content="企业宣传片"/>
-                                            <ComboBoxItem Content="产品宣传片"/>
-                                            <ComboBoxItem Content="片头"/>
-                                            <ComboBoxItem Content="片尾"/>
-                                            <ComboBoxItem Content="三维动画"/>
-                                            <ComboBoxItem Content="发布会主视觉"/>
-                                            <ComboBoxItem Content="短视频"/>
-                                        </ComboBox>
+                                        <TextBlock Grid.Row="2" Grid.Column="2" x:Name="LblClientName" Text="客户名称：" VerticalAlignment="Center" Margin="0,4"/>
+                                        <TextBox Grid.Row="2" Grid.Column="3" x:Name="TxtClientName" Margin="0,4" ToolTip="商业项目填甲方/客户名；自媒体可填平台/栏目或留空"/>
 
-                                        <TextBlock Grid.Row="3" Grid.Column="0" Text="文件前缀(短名)：" VerticalAlignment="Center" Margin="0,4"/>
-                                        <TextBox Grid.Row="3" Grid.Column="1" x:Name="TxtFilePrefix" Margin="0,4,14,4" ToolTip="每个工程和成片文件名最前面的短名称（自动拼接，不满意可微调）"/>
+                                        <TextBlock Grid.Row="3" Grid.Column="0" x:Name="LblProjectType" Text="作品类型(标签)：" VerticalAlignment="Center" Margin="0,4"/>
+                                        <Grid Grid.Row="3" Grid.Column="1" Margin="0,4,14,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox Grid.Column="0" x:Name="CmbProjectType" IsEditable="True" ToolTip="可下拉选择或自定义常用作品类型，如：企业宣传片、口播测评、VLOG"/>
+                                            <Button Grid.Column="1" x:Name="BtnManageTypes" Content="自定义" Style="{StaticResource SecondaryBtn}" Padding="8,4" Margin="6,0,0,0" ToolTip="添加、删除或重置自己的常用作品类型"/>
+                                        </Grid>
 
-                                        <TextBlock Grid.Row="3" Grid.Column="2" Text="制作人署名：" VerticalAlignment="Center" Margin="0,4"/>
+                                        <TextBlock Grid.Row="3" Grid.Column="2" x:Name="LblCreateAuthor" Text="制作人署名：" VerticalAlignment="Center" Margin="0,4"/>
                                         <TextBox Grid.Row="3" Grid.Column="3" x:Name="TxtCreateAuthor" Margin="0,4"/>
 
-                                        <TextBlock Grid.Row="4" Grid.Column="0" Text="生成预览：" VerticalAlignment="Center" Foreground="#64748B" Margin="0,5"/>
-                                        <Border Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,5">
+                                        <TextBlock Grid.Row="4" Grid.Column="0" Text="文件前缀(短名)：" VerticalAlignment="Center" Margin="0,4"/>
+                                        <TextBox Grid.Row="4" Grid.Column="1" x:Name="TxtFilePrefix" Margin="0,4,14,4" ToolTip="每个工程和成片文件名最前面的短名称（自动拼接，不满意可微调）"/>
+
+                                        <CheckBox Grid.Row="4" Grid.Column="2" Grid.ColumnSpan="2" x:Name="ChkIncludeTypeInFolder" Content="把作品类型拼入目录名（如 作品名_宣传片）" VerticalAlignment="Center" Margin="0,4" Foreground="#475569" FontSize="12" ToolTip="不勾选时文件夹仅使用具体的「作品名称」；勾选后会在后面附上类型标签"/>
+
+                                        <TextBlock Grid.Row="5" Grid.Column="0" Text="生成预览：" VerticalAlignment="Center" Foreground="#64748B" Margin="0,5"/>
+                                        <Border Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,5">
                                             <TextBlock x:Name="TxtPreviewProjPath" Foreground="#1D4ED8" FontWeight="Medium" VerticalAlignment="Center" TextWrapping="Wrap"/>
                                         </Border>
 
-                                        <StackPanel Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,8,0,0">
+                                        <StackPanel Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,8,0,0">
                                             <Button x:Name="BtnCreateProject" Content="一键创建项目文件夹 + 门牌" Style="{StaticResource GreenBtn}"/>
                                             <TextBlock x:Name="TxtCreateHint" Text="将按当前规范自动生成整套子目录与项目说明" VerticalAlignment="Center" Foreground="#64748B" FontSize="11.5" Margin="12,0,0,0"/>
                                         </StackPanel>
@@ -577,6 +594,7 @@ public static extern void SetCurrentProcessExplicitAppUserModelID(string AppID);
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="120"/>
@@ -588,10 +606,16 @@ public static extern void SetCurrentProcessExplicitAppUserModelID(string AppID);
                                         <TextBox Grid.Row="0" Grid.Column="1" x:Name="TxtCfgRoot" Margin="0,5,8,5"/>
                                         <Button Grid.Row="0" Grid.Column="2" x:Name="BtnBrowseRoot" Content="浏览..." Style="{StaticResource SecondaryBtn}" Margin="0,5"/>
 
-                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="默认制作人署名：" VerticalAlignment="Center" Margin="0,5" Foreground="#475569"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="0" x:Name="LblCfgAuthor" Text="默认制作人署名：" VerticalAlignment="Center" Margin="0,5" Foreground="#475569"/>
                                         <TextBox Grid.Row="1" Grid.Column="1" x:Name="TxtCfgAuthor" Margin="0,5,8,5"/>
 
-                                        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,10,0,0">
+                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="功能开关：" VerticalAlignment="Center" Margin="0,5" Foreground="#475569"/>
+                                        <StackPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,5">
+                                            <CheckBox x:Name="ChkCfgEnableProjId" Content="新建项目启用编号" VerticalAlignment="Center" Margin="0,0,18,0" Foreground="#334155" FontSize="12"/>
+                                            <CheckBox x:Name="ChkCfgEnableAuthor" Content="文件名带制作人署名" VerticalAlignment="Center" Foreground="#334155" FontSize="12"/>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Margin="0,10,0,0">
                                             <Button x:Name="BtnSaveSettings" Content="保存全局设置" Style="{StaticResource GreenBtn}" Margin="0,0,8,0"/>
                                             <Button x:Name="BtnCreateShortcut" Content="在桌面创建快捷方式" Style="{StaticResource SecondaryBtn}"/>
                                         </StackPanel>
@@ -779,19 +803,239 @@ if ($ctrl["BtnGuideStep2"]) { $ctrl["BtnGuideStep2"].Add_Click({ Select-MainTab 
 if ($ctrl["BtnGuideStep3"]) { $ctrl["BtnGuideStep3"].Add_Click({ Select-MainTab -Index 0 }) }
 
 $Script:BuiltinPresets = @(Get-BuiltinRulePresets)
-$ctrl["CmbRulePresets"].Items.Clear()
-$curItem = New-Object System.Windows.Controls.ComboBoxItem
-$curItem.Content = "▶ 当前正在使用的方案"
-$curItem.Tag = "CURRENT"
-$ctrl["CmbRulePresets"].Items.Add($curItem) | Out-Null
-foreach ($pr in $Script:BuiltinPresets) {
-    $pi = New-Object System.Windows.Controls.ComboBoxItem
-    $pi.Content = "预设：" + [string]$pr.schemeName
-    $pi.Tag = $pr
-    $ctrl["CmbRulePresets"].Items.Add($pi) | Out-Null
+$Script:ActivePresetIndex = -1
+$Script:SuppressPresetComboEvent = $false
+
+function Get-EffectiveEnableProjectId {
+    param($Config = $null, $Rules = $null)
+    if (-not $Config) { $Config = Get-GlobalConfig }
+    if ($null -ne $Config.PSObject.Properties["enableProjectId"] -and $null -ne $Config.enableProjectId) {
+        return [bool]$Config.enableProjectId
+    }
+    if (-not $Rules) { $Rules = Get-SpecRules }
+    $fTpl = if ($Rules.project -and $Rules.project.folderTemplate) { [string]$Rules.project.folderTemplate } else { "{ID}_{DATE}_{CLIENT}_{PROJECT}" }
+    return (($fTpl -match '\{ID\}') -or ($fTpl -match '\{_ID\}'))
 }
-if ($ctrl["CmbRulePresets"].Items.Count -gt 0) { $ctrl["CmbRulePresets"].SelectedIndex = 0 }
-if ($ctrl["BtnApplyPreset"]) { $ctrl["BtnApplyPreset"].IsEnabled = $false }
+
+function Get-EffectiveEnableAuthor {
+    param($Config = $null)
+    if (-not $Config) { $Config = Get-GlobalConfig }
+    if ($null -ne $Config.PSObject.Properties["enableAuthor"] -and $null -ne $Config.enableAuthor) {
+        return [bool]$Config.enableAuthor
+    }
+    return $true
+}
+
+function Get-CategoryMode {
+    param([string]$CategoryName = "", $Rules = $null)
+    $c = if ($CategoryName) { $CategoryName.Trim() } else { "" }
+    if ($c) {
+        if (($c -match '个人|练习|实验|创作') -and ($c -notmatch '商业|商单|客户')) { return "personal" }
+        if (($c -match '自媒体|日常|账号|B站|抖音|小红书') -and ($c -notmatch '商单|商业|客户')) { return "media_daily" }
+        return "commercial"
+    }
+    if (-not $Rules) { $Rules = Get-SpecRules }
+    $tpl = if ($Rules.project -and $Rules.project.folderTemplate) { [string]$Rules.project.folderTemplate } else { "" }
+    if ($tpl -and ($tpl -notmatch '\{_?CLIENT\}')) { return "personal" }
+    return "commercial"
+}
+
+function Get-EffectiveProjectTypes {
+    param($Rules = $null, $Config = $null)
+    if (-not $Config) { $Config = Get-GlobalConfig }
+    if ($Config.customProjectTypes -and @($Config.customProjectTypes).Count -gt 0) {
+        return @($Config.customProjectTypes | Where-Object { $_ -and ([string]$_).Trim() })
+    }
+    if (-not $Rules) { $Rules = Get-SpecRules }
+    if ($Rules.project -and $Rules.project.defaultProjectTypes) {
+        return @($Rules.project.defaultProjectTypes | Where-Object { $_ -and ([string]$_).Trim() })
+    }
+    return @("企业宣传片", "产品宣传片", "口播测评", "短片", "三维动画")
+}
+
+function Get-ComposedProjectSegment {
+    param([string]$Title, [string]$TypeTag, [bool]$IncludeType = $false)
+    $t = if ($Title) { $Title.Trim() } else { "" }
+    $k = if ($TypeTag) { $TypeTag.Trim() } else { "" }
+    if ($t) {
+        if ($IncludeType -and $k -and ($t -ne $k)) { return "${t}_${k}" }
+        return $t
+    }
+    if ($IncludeType -and $k) { return $k }
+    return ""
+}
+
+function Update-CreateFormLayout {
+    $cfg = Get-GlobalConfig
+    $rules = Get-SpecRules
+    $catDir = if ($ctrl["CmbProjCategory"] -and $ctrl["CmbProjCategory"].Visibility -eq [System.Windows.Visibility]::Visible -and $ctrl["CmbProjCategory"].SelectedItem) { [string]$ctrl["CmbProjCategory"].SelectedItem } else { "" }
+    $catMode = Get-CategoryMode -CategoryName $catDir -Rules $rules
+    $idEnabled = Get-EffectiveEnableProjectId -Config $cfg -Rules $rules
+    $authorEnabled = Get-EffectiveEnableAuthor -Config $cfg
+
+    if ($ctrl["LblProjId"] -and $ctrl["PnlProjId"]) {
+        $idVis = if ($idEnabled) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
+        $ctrl["LblProjId"].Visibility = $idVis
+        $ctrl["PnlProjId"].Visibility = $idVis
+    }
+
+    $authVis = if ($authorEnabled) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
+    if ($ctrl["PnlTopAuthor"]) { $ctrl["PnlTopAuthor"].Visibility = $authVis }
+    if ($ctrl["LblCreateAuthor"] -and $ctrl["TxtCreateAuthor"]) {
+        $ctrl["LblCreateAuthor"].Visibility = $authVis
+        $ctrl["TxtCreateAuthor"].Visibility = $authVis
+    }
+    if ($ctrl["LblCfgAuthor"] -and $ctrl["TxtCfgAuthor"]) {
+        $ctrl["LblCfgAuthor"].Visibility = $authVis
+        $ctrl["TxtCfgAuthor"].Visibility = $authVis
+    }
+
+    if ($ctrl["LblClientName"] -and $ctrl["TxtClientName"] -and $ctrl["LblProjectTitle"]) {
+        switch ($catMode) {
+            "personal" {
+                $ctrl["LblProjectTitle"].Text = "作品 / 练习名称："
+                $ctrl["TxtProjectTitle"].ToolTip = "填写这次个人作品或练习的名字，如：材质练习、概念短片"
+                $ctrl["LblClientName"].Visibility = [System.Windows.Visibility]::Collapsed
+                $ctrl["TxtClientName"].Visibility = [System.Windows.Visibility]::Collapsed
+            }
+            "media_daily" {
+                $ctrl["LblProjectTitle"].Text = "选题 / 作品名称："
+                $ctrl["TxtProjectTitle"].ToolTip = "填写这期视频/作品的具体名称，如：MacBook开箱、第12期教程"
+                $ctrl["LblClientName"].Text = "平台 / 栏目(可选)："
+                $ctrl["TxtClientName"].ToolTip = "可选，如 B站 / 小红书 / 抖音，在自己账号日常更新留空即可"
+                $ctrl["LblClientName"].Visibility = [System.Windows.Visibility]::Visible
+                $ctrl["TxtClientName"].Visibility = [System.Windows.Visibility]::Visible
+            }
+            default {
+                $ctrl["LblProjectTitle"].Text = "项目 / 作品名称："
+                $ctrl["TxtProjectTitle"].ToolTip = "填写具体项目或作品名字，如：银河E8主视觉、新品发布会"
+                $fTplBind = if ($rules.project -and $rules.project.folderTemplate) { [string]$rules.project.folderTemplate } else { "{ID}_{DATE}_{CLIENT}_{PROJECT}" }
+                $ctrl["LblClientName"].Text = if ($fTplBind -match '\{_CLIENT\}' -and -not $catDir) { "客户名称(可选)：" } else { "客户名称：" }
+                $ctrl["TxtClientName"].ToolTip = "填写甲方或客户名称，如：Apple、吉利"
+                $ctrl["LblClientName"].Visibility = [System.Windows.Visibility]::Visible
+                $ctrl["TxtClientName"].Visibility = [System.Windows.Visibility]::Visible
+            }
+        }
+    }
+}
+
+function Show-CustomTypesDialog {
+    param($OwnerWindow)
+    $dlgXaml = @"
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="自定义作品类型预设" Width="420" Height="420"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        Background="#F8FAFC" FontFamily="Microsoft YaHei UI">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="管理「作品类型(标签)」常用预设，保存后永久生效：" FontSize="12.5" Foreground="#334155" Margin="0,0,0,10"/>
+        <Grid Grid.Row="1" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="TxtNewType" Height="30" Padding="8,4" FontSize="12.5" VerticalContentAlignment="Center"/>
+            <Button Grid.Column="1" x:Name="BtnAddType" Content="添加" Width="68" Height="30" Margin="8,0,0,0" Background="#2563EB" Foreground="White" BorderThickness="0"/>
+        </Grid>
+        <ListBox x:Name="LstTypes" Grid.Row="2" BorderBrush="#CBD5E1" BorderThickness="1" Padding="4" FontSize="12.5"/>
+        <Grid Grid.Row="3" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Button Grid.Column="0" x:Name="BtnDelType" Content="删除选中" Height="30" Padding="10,0" Background="#FFFFFF" BorderBrush="#CBD5E1" Foreground="#334155"/>
+            <Button Grid.Column="1" x:Name="BtnResetTypes" Content="恢复预设默认" Height="30" Padding="10,0" Margin="8,0,0,0" Background="#FFFFFF" BorderBrush="#CBD5E1" Foreground="#334155"/>
+            <Button Grid.Column="3" x:Name="BtnCancelTypes" Content="取消" Width="68" Height="30" Margin="0,0,8,0" Background="#FFFFFF" BorderBrush="#CBD5E1" Foreground="#334155"/>
+            <Button Grid.Column="4" x:Name="BtnSaveTypes" Content="保存应用" Width="82" Height="30" Background="#16A34A" Foreground="White" BorderThickness="0"/>
+        </Grid>
+    </Grid>
+</Window>
+"@
+    $dXml = New-Object System.Xml.XmlNodeReader ([xml]$dlgXaml)
+    $dlg = [Windows.Markup.XamlReader]::Load($dXml)
+    if ($OwnerWindow) { $dlg.Owner = $OwnerWindow }
+    $txtNew = $dlg.FindName("TxtNewType")
+    $lst = $dlg.FindName("LstTypes")
+    foreach ($pt in @(Get-EffectiveProjectTypes)) { $lst.Items.Add([string]$pt) | Out-Null }
+
+    $dlg.FindName("BtnAddType").Add_Click({
+        $v = $txtNew.Text.Trim()
+        if ($v -and -not ($lst.Items -contains $v)) {
+            $lst.Items.Add($v) | Out-Null
+            $txtNew.Text = ""
+            $txtNew.Focus()
+        }
+    })
+    $dlg.FindName("BtnDelType").Add_Click({
+        if ($lst.SelectedIndex -ge 0) { $lst.Items.RemoveAt($lst.SelectedIndex) }
+    })
+    $dlg.FindName("BtnResetTypes").Add_Click({
+        $lst.Items.Clear()
+        $r = Get-SpecRules
+        $defs = if ($r.project -and $r.project.defaultProjectTypes) { @($r.project.defaultProjectTypes) } else { @("企业宣传片", "产品宣传片", "口播测评", "短片", "三维动画") }
+        foreach ($pt in $defs) { if ($pt) { $lst.Items.Add([string]$pt) | Out-Null } }
+    })
+    $dlg.FindName("BtnCancelTypes").Add_Click({ $dlg.DialogResult = $false; $dlg.Close() })
+    $dlg.FindName("BtnSaveTypes").Add_Click({
+        $items = @()
+        foreach ($it in $lst.Items) {
+            $s = ([string]$it).Trim()
+            if ($s) { $items += $s }
+        }
+        $cfg = Get-GlobalConfig
+        $cfg.customProjectTypes = @($items)
+        Save-GlobalConfig -Config $cfg
+        $dlg.DialogResult = $true
+        $dlg.Close()
+    })
+    return $dlg.ShowDialog()
+}
+
+function Sync-RulePresetsDropdown {
+    $activeRules = Get-SpecRules
+    $activeScheme = if ($activeRules.schemeName) { [string]$activeRules.schemeName } else { "" }
+    $Script:BuiltinPresets = @(Get-BuiltinRulePresets)
+    $prevSuppress = $Script:SuppressPresetComboEvent
+    $Script:SuppressPresetComboEvent = $true
+    try {
+        $ctrl["CmbRulePresets"].Items.Clear()
+        $matchIdx = -1
+        for ($i = 0; $i -lt $Script:BuiltinPresets.Count; $i++) {
+            $pr = $Script:BuiltinPresets[$i]
+            $pi = New-Object System.Windows.Controls.ComboBoxItem
+            $pi.Content = [string]$pr.schemeName
+            $pi.Tag = $pr
+            $ctrl["CmbRulePresets"].Items.Add($pi) | Out-Null
+            if ($activeScheme -and [string]$pr.schemeName -eq $activeScheme) {
+                $matchIdx = $i
+            }
+        }
+        if ($matchIdx -lt 0) {
+            $customItem = New-Object System.Windows.Controls.ComboBoxItem
+            $label = if ($activeScheme) { $activeScheme } else { "自定义方案" }
+            $customItem.Content = "当前定制：$label"
+            $customItem.Tag = "CURRENT_CUSTOM"
+            $ctrl["CmbRulePresets"].Items.Add($customItem) | Out-Null
+            $matchIdx = $ctrl["CmbRulePresets"].Items.Count - 1
+        }
+        $Script:ActivePresetIndex = $matchIdx
+        $ctrl["CmbRulePresets"].SelectedIndex = $matchIdx
+        if ($ctrl["BtnApplyPreset"]) { $ctrl["BtnApplyPreset"].IsEnabled = $false }
+    } finally {
+        $Script:SuppressPresetComboEvent = $prevSuppress
+    }
+}
+
+Sync-RulePresetsDropdown
 
 function Format-FoldersAsTreeText {
     param([string[]]$Folders, [string]$ExampleRoot = "")
@@ -900,38 +1144,17 @@ function Refresh-RulesBindings {
         $ctrl["TxtSidebarScheme"].Text = [string]$rules.schemeName
     }
 
-    $fTplBind = if ($rules.project -and $rules.project.folderTemplate) { [string]$rules.project.folderTemplate } else { "{ID}_{DATE}_{CLIENT}_{PROJECT}" }
-    $usesId = ($fTplBind -match '\{ID\}') -or ($fTplBind -match '\{_ID\}')
-    if ($ctrl["LblProjId"] -and $ctrl["PnlProjId"]) {
-        $idVis = if ($usesId) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
-        $ctrl["LblProjId"].Visibility = $idVis
-        $ctrl["PnlProjId"].Visibility = $idVis
+    $effectiveTypes = @(Get-EffectiveProjectTypes -Rules $rules)
+    $prevPt = $ctrl["CmbProjectType"].Text
+    $ctrl["CmbProjectType"].Items.Clear()
+    foreach ($pt in $effectiveTypes) {
+        $cb = New-Object System.Windows.Controls.ComboBoxItem
+        $cb.Content = [string]$pt
+        $ctrl["CmbProjectType"].Items.Add($cb) | Out-Null
     }
-    if ($ctrl["LblClientName"] -and $ctrl["TxtClientName"]) {
-        if ($fTplBind -match '\{_CLIENT\}') {
-            $ctrl["LblClientName"].Text = "客户名称(可选)："
-            $ctrl["LblClientName"].Visibility = [System.Windows.Visibility]::Visible
-            $ctrl["TxtClientName"].Visibility = [System.Windows.Visibility]::Visible
-        } elseif ($fTplBind -match '\{CLIENT\}') {
-            $ctrl["LblClientName"].Text = "客户名称："
-            $ctrl["LblClientName"].Visibility = [System.Windows.Visibility]::Visible
-            $ctrl["TxtClientName"].Visibility = [System.Windows.Visibility]::Visible
-        } else {
-            $ctrl["LblClientName"].Visibility = [System.Windows.Visibility]::Collapsed
-            $ctrl["TxtClientName"].Visibility = [System.Windows.Visibility]::Collapsed
-        }
-    }
+    if ($prevPt) { $ctrl["CmbProjectType"].Text = $prevPt }
 
-    if ($rules.project.defaultProjectTypes) {
-        $prevPt = $ctrl["CmbProjectType"].Text
-        $ctrl["CmbProjectType"].Items.Clear()
-        foreach ($pt in @($rules.project.defaultProjectTypes)) {
-            $cb = New-Object System.Windows.Controls.ComboBoxItem
-            $cb.Content = [string]$pt
-            $ctrl["CmbProjectType"].Items.Add($cb) | Out-Null
-        }
-        if ($prevPt) { $ctrl["CmbProjectType"].Text = $prevPt }
-    }
+    Update-CreateFormLayout
 
     if ($rules.project.defaultResolutions) {
         $prevRes = $ctrl["CmbRes"].Text
@@ -1007,9 +1230,10 @@ ${diffLine}📁 示例建出目录：$exFullFolder
 
     $ctrl["LstRuleOverview"].Items.Clear()
     $exPrefix = Get-DefaultFilePrefix -ClientName "吉利" -ProjectName "银河E8" -PrefixMode $fmt.prefixMode
+    $exAuthor = if (Get-EffectiveEnableAuthor) { "张三" } else { "" }
     foreach ($nr in @($r.namingRules)) {
         $oVal = if ($nr.defaultContent) { [string]$nr.defaultContent } else { "主片" }
-        $vars = @{ P = $exPrefix; O = $oVal; V = $v1; D = $today; A = "张三"; R = "1080p"; SEQ = ((1).ToString("D$sd")) }
+        $vars = @{ P = $exPrefix; O = $oVal; V = $v1; D = $today; A = $exAuthor; R = "1080p"; SEQ = ((1).ToString("D$sd")) }
         $dOut = Expand-SpecTemplate -Template ([string]$nr.dir) -Vars $vars -CleanEmptySeparators $cleanSep
         $fOut = (Expand-SpecTemplate -Template ([string]$nr.template) -Vars $vars -CleanEmptySeparators $cleanSep) + ([string]$nr.defaultExt)
         $appsTxt = if ($nr.targetApps) {
@@ -1053,13 +1277,22 @@ function Refresh-AllUI {
     $Script:IsRefreshing = $true
     try {
     $cfg = Get-GlobalConfig
+    $curRules = Get-SpecRules
+    $idEnabled = Get-EffectiveEnableProjectId -Config $cfg -Rules $curRules
+    $authorEnabled = Get-EffectiveEnableAuthor -Config $cfg
+
+    if ($ctrl["ChkEnableProjId"]) { $ctrl["ChkEnableProjId"].IsChecked = $idEnabled }
+    if ($ctrl["ChkEnableAuthor"]) { $ctrl["ChkEnableAuthor"].IsChecked = $authorEnabled }
+    if ($ctrl["ChkCfgEnableProjId"]) { $ctrl["ChkCfgEnableProjId"].IsChecked = $idEnabled }
+    if ($ctrl["ChkCfgEnableAuthor"]) { $ctrl["ChkCfgEnableAuthor"].IsChecked = $authorEnabled }
+
     $ctrl["TxtTopAuthor"].Text = $cfg.defaultAuthor
     $ctrl["TxtCreateAuthor"].Text = $cfg.defaultAuthor
     $ctrl["TxtCfgRoot"].Text = $cfg.projectsRoot
     $ctrl["TxtCfgAuthor"].Text = $cfg.defaultAuthor
     $ctrl["TxtProjId"].Text = Get-NextProjectNumber -ProjectsRoot $cfg.projectsRoot
-    $curRules = Get-SpecRules
     $ctrl["TxtStartDate"].Text = Format-SpecDate -Formats $curRules.formats
+    Update-CreateFormLayout
 
     if ($cfg.lastProjectPath -and (Test-Path -LiteralPath $cfg.lastProjectPath)) {
         $ctrl["TxtActiveProject"].Text = $cfg.lastProjectPath
@@ -1153,19 +1386,30 @@ function Refresh-OverviewList {
 
 function Update-CreatePreview {
     $cfg = Get-GlobalConfig
-    $id = $ctrl["TxtProjId"].Text.Trim()
+    $rules = Get-SpecRules
+    $idEnabled = Get-EffectiveEnableProjectId -Config $cfg -Rules $rules
+    $authorEnabled = Get-EffectiveEnableAuthor -Config $cfg
+    $catDir = if ($ctrl["CmbProjCategory"] -and $ctrl["CmbProjCategory"].Visibility -eq [System.Windows.Visibility]::Visible -and $ctrl["CmbProjCategory"].SelectedItem) { [string]$ctrl["CmbProjCategory"].SelectedItem } else { "" }
+    $catMode = Get-CategoryMode -CategoryName $catDir -Rules $rules
+    $allowClient = ($catMode -ne "personal")
+
+    $id = if ($idEnabled) { $ctrl["TxtProjId"].Text.Trim() } else { "" }
     $dt = $ctrl["TxtStartDate"].Text.Trim()
-    $cl = $ctrl["TxtClientName"].Text.Trim()
-    $pn = $ctrl["CmbProjectType"].Text.Trim()
+    $cl = if ($allowClient) { $ctrl["TxtClientName"].Text.Trim() } else { "" }
+    $title = if ($ctrl["TxtProjectTitle"]) { $ctrl["TxtProjectTitle"].Text.Trim() } else { "" }
+    $typeTag = $ctrl["CmbProjectType"].Text.Trim()
+    $incType = [bool]($ctrl["ChkIncludeTypeInFolder"] -and $ctrl["ChkIncludeTypeInFolder"].IsChecked)
+    $pn = Get-ComposedProjectSegment -Title $title -TypeTag $typeTag -IncludeType $incType
+
     if (-not $Script:PrefixEditedManually) {
         $ctrl["TxtFilePrefix"].Text = Get-DefaultFilePrefix -ClientName $cl -ProjectName $pn
     }
     $pre = $ctrl["TxtFilePrefix"].Text.Trim()
-    $rules = Get-SpecRules
-    $fTpl = if ($rules.project.folderTemplate) { [string]$rules.project.folderTemplate } else { "{ID}_{DATE}_{CLIENT}_{PROJECT}" }
-    $catDir = if ($ctrl["CmbProjCategory"] -and $ctrl["CmbProjCategory"].Visibility -eq [System.Windows.Visibility]::Visible -and $ctrl["CmbProjCategory"].SelectedItem) { [string]$ctrl["CmbProjCategory"].SelectedItem } else { "" }
+    $rawTpl = if ($rules.project.folderTemplate) { [string]$rules.project.folderTemplate } else { "{ID}_{DATE}_{CLIENT}_{PROJECT}" }
+    $fTpl = Get-EffectiveProjectFolderTemplate -BaseTemplate $rawTpl -EnableId $idEnabled -AllowClient $allowClient
     $rootPath = if ($cfg.projectsRoot) { [string]$cfg.projectsRoot } else { Get-DefaultProjectsRootPath }
     $baseRoot = if ($catDir) { [System.IO.Path]::Combine($rootPath, $catDir) } else { $rootPath }
+
     if ($cl -or $pn) {
         $dirName = Expand-SpecTemplate -Template $fTpl -Vars @{ ID = $id; DATE = $dt; CLIENT = $cl; PROJECT = $pn }
         $sampleRule = @($rules.namingRules | Where-Object { $_.targetApps -contains "ae_save" -or $_.targetApps -contains "c4d_save" -or $_.targetApps -contains "blender_save" } | Select-Object -First 1)
@@ -1173,14 +1417,20 @@ function Update-CreatePreview {
         $sampleSuffix = ""
         if ($sampleRule -and $sampleRule[0]) {
             try {
-                $exTarget = Build-StandardTarget -ProjectPath $baseRoot -RuleKey ([string]$sampleRule[0].key) -FilePrefix $pre -ContentName "主片" -VersionTag "" -Author "署名" -Resolution "1080p" -OrigExt "" -Rules $rules
+                $exAuthor = if ($authorEnabled) { if ($ctrl["TxtCreateAuthor"].Text.Trim()) { $ctrl["TxtCreateAuthor"].Text.Trim() } else { "署名" } } else { "" }
+                $exTarget = Build-StandardTarget -ProjectPath $baseRoot -RuleKey ([string]$sampleRule[0].key) -FilePrefix $pre -ContentName "主片" -VersionTag "" -Author $exAuthor -Resolution "1080p" -OrigExt "" -Rules $rules
                 $sampleSuffix = "  （文件如：$($exTarget.FileName)）"
             } catch {}
         }
         $ctrl["TxtPreviewProjPath"].Text = ([System.IO.Path]::Combine($baseRoot, $dirName)) + $sampleSuffix
     } else {
-        $clHint = if ($fTpl -match '\{_CLIENT\}') { "客户(可选)" } else { "客户名称" }
-        $dirName = Expand-SpecTemplate -Template $fTpl -Vars @{ ID = $id; DATE = $dt; CLIENT = $clHint; PROJECT = "项目类型" }
+        $clHint = if (-not $allowClient) { "" } elseif ($catMode -eq "media_daily") { "平台(可选)" } elseif ($fTpl -match '\{_CLIENT\}') { "客户(可选)" } else { "客户名称" }
+        $projHint = switch ($catMode) {
+            "personal" { "作品或练习名" }
+            "media_daily" { "选题或作品名" }
+            default { "项目或作品名" }
+        }
+        $dirName = Expand-SpecTemplate -Template $fTpl -Vars @{ ID = $id; DATE = $dt; CLIENT = $clHint; PROJECT = $projHint }
         $ctrl["TxtPreviewProjPath"].Text = [System.IO.Path]::Combine($baseRoot, $dirName)
     }
 }
@@ -1196,7 +1446,7 @@ function Get-SelectedRenameTarget {
     $content = $ctrl["TxtContentName"].Text.Trim()
     $ver = $ctrl["TxtVersion"].Text.Trim()
     $res = $ctrl["CmbRes"].Text.Trim()
-    $author = $ctrl["TxtTopAuthor"].Text.Trim()
+    $author = if (Get-EffectiveEnableAuthor) { $ctrl["TxtTopAuthor"].Text.Trim() } else { "" }
     $ext = ""
     if ($ctrl["LstDroppedFiles"].Items.Count -gt 0) {
         $firstFile = $ctrl["LstDroppedFiles"].Items[0].ToString()
@@ -1305,10 +1555,72 @@ $ctrl["BtnOpenActiveDir"].Add_Click({
     }
 })
 
-$ctrl["CmbProjCategory"].Add_SelectionChanged({ $window.Dispatcher.BeginInvoke([action]{ Update-CreatePreview }) | Out-Null })
+$ctrl["CmbProjCategory"].Add_SelectionChanged({
+    if ($Script:IsRefreshing) { return }
+    $window.Dispatcher.BeginInvoke([action]{
+        Update-CreateFormLayout
+        Update-CreatePreview
+    }) | Out-Null
+})
 $ctrl["TxtClientName"].Add_TextChanged({ Update-CreatePreview })
+if ($ctrl["TxtProjectTitle"]) { $ctrl["TxtProjectTitle"].Add_TextChanged({ Update-CreatePreview }) }
 $ctrl["CmbProjectType"].Add_KeyUp({ Update-CreatePreview })
 $ctrl["CmbProjectType"].Add_SelectionChanged({ $window.Dispatcher.BeginInvoke([action]{ Update-CreatePreview }) | Out-Null })
+if ($ctrl["ChkIncludeTypeInFolder"]) {
+    $ctrl["ChkIncludeTypeInFolder"].Add_Checked({ Update-CreatePreview })
+    $ctrl["ChkIncludeTypeInFolder"].Add_Unchecked({ Update-CreatePreview })
+}
+if ($ctrl["BtnManageTypes"]) {
+    $ctrl["BtnManageTypes"].Add_Click({
+        if (Show-CustomTypesDialog -OwnerWindow $window) {
+            Refresh-RulesBindings
+            Update-CreatePreview
+            $ctrl["TxtStatus"].Text = "已保存自定义作品类型预设。"
+        }
+    })
+}
+
+function Set-GlobalTogglesAndRefresh {
+    param([Nullable[bool]]$EnableId = $null, [Nullable[bool]]$EnableAuthor = $null)
+    if ($Script:IsRefreshing) { return }
+    $cfg = Get-GlobalConfig
+    if ($null -ne $EnableId) { $cfg.enableProjectId = [bool]$EnableId }
+    if ($null -ne $EnableAuthor) { $cfg.enableAuthor = [bool]$EnableAuthor }
+    Save-GlobalConfig -Config $cfg
+    $Script:IsRefreshing = $true
+    try {
+        $idOn = Get-EffectiveEnableProjectId -Config $cfg
+        $auOn = Get-EffectiveEnableAuthor -Config $cfg
+        if ($ctrl["ChkEnableProjId"]) { $ctrl["ChkEnableProjId"].IsChecked = $idOn }
+        if ($ctrl["ChkCfgEnableProjId"]) { $ctrl["ChkCfgEnableProjId"].IsChecked = $idOn }
+        if ($ctrl["ChkEnableAuthor"]) { $ctrl["ChkEnableAuthor"].IsChecked = $auOn }
+        if ($ctrl["ChkCfgEnableAuthor"]) { $ctrl["ChkCfgEnableAuthor"].IsChecked = $auOn }
+    } finally {
+        $Script:IsRefreshing = $false
+    }
+    Update-CreateFormLayout
+    Update-CreatePreview
+    Update-RenamePreview
+    Load-RuleManagerUI
+}
+
+if ($ctrl["ChkEnableProjId"]) {
+    $ctrl["ChkEnableProjId"].Add_Checked({ Set-GlobalTogglesAndRefresh -EnableId $true })
+    $ctrl["ChkEnableProjId"].Add_Unchecked({ Set-GlobalTogglesAndRefresh -EnableId $false })
+}
+if ($ctrl["ChkEnableAuthor"]) {
+    $ctrl["ChkEnableAuthor"].Add_Checked({ Set-GlobalTogglesAndRefresh -EnableAuthor $true })
+    $ctrl["ChkEnableAuthor"].Add_Unchecked({ Set-GlobalTogglesAndRefresh -EnableAuthor $false })
+}
+if ($ctrl["ChkCfgEnableProjId"]) {
+    $ctrl["ChkCfgEnableProjId"].Add_Checked({ Set-GlobalTogglesAndRefresh -EnableId $true })
+    $ctrl["ChkCfgEnableProjId"].Add_Unchecked({ Set-GlobalTogglesAndRefresh -EnableId $false })
+}
+if ($ctrl["ChkCfgEnableAuthor"]) {
+    $ctrl["ChkCfgEnableAuthor"].Add_Checked({ Set-GlobalTogglesAndRefresh -EnableAuthor $true })
+    $ctrl["ChkCfgEnableAuthor"].Add_Unchecked({ Set-GlobalTogglesAndRefresh -EnableAuthor $false })
+}
+
 $ctrl["TxtProjId"].Add_TextChanged({ Update-CreatePreview })
 $ctrl["TxtStartDate"].Add_TextChanged({ Update-CreatePreview })
 $ctrl["TxtFilePrefix"].Add_KeyUp({ $Script:PrefixEditedManually = $true })
@@ -1322,19 +1634,45 @@ $ctrl["BtnRefreshId"].Add_Click({
 $ctrl["BtnCreateProject"].Add_Click({
     try {
         $cfg = Get-GlobalConfig
-        $Script:PrefixEditedManually = $false
+        $rules = Get-SpecRules
+        $idEnabled = Get-EffectiveEnableProjectId -Config $cfg -Rules $rules
+        $authorEnabled = Get-EffectiveEnableAuthor -Config $cfg
         $catDir = if ($ctrl["CmbProjCategory"] -and $ctrl["CmbProjCategory"].Visibility -eq [System.Windows.Visibility]::Visible -and $ctrl["CmbProjCategory"].SelectedItem) { [string]$ctrl["CmbProjCategory"].SelectedItem } else { "" }
+        $catMode = Get-CategoryMode -CategoryName $catDir -Rules $rules
+        $allowClient = ($catMode -ne "personal")
+
+        $title = if ($ctrl["TxtProjectTitle"]) { $ctrl["TxtProjectTitle"].Text.Trim() } else { "" }
+        $typeTag = $ctrl["CmbProjectType"].Text.Trim()
+        $incType = [bool]($ctrl["ChkIncludeTypeInFolder"] -and $ctrl["ChkIncludeTypeInFolder"].IsChecked)
+        $clientVal = if ($allowClient) { $ctrl["TxtClientName"].Text.Trim() } else { "" }
+        $projSegment = Get-ComposedProjectSegment -Title $title -TypeTag $typeTag -IncludeType $incType
+        if (-not $projSegment -and $typeTag) {
+            if ($clientVal) {
+                $projSegment = $typeTag
+            } else {
+                throw "请填写「作品 / 选题名称」（例如：MacBook开箱、产品主视觉），以免文件夹仅出现「$typeTag」显得太宽泛。"
+            }
+        }
+        if (-not $projSegment) {
+            throw "请填写「作品 / 选题名称」！"
+        }
+
+        $Script:PrefixEditedManually = $false
+        $projIdVal = if ($idEnabled) { $ctrl["TxtProjId"].Text.Trim() } else { "" }
+        $authorVal = if ($authorEnabled) { $ctrl["TxtCreateAuthor"].Text.Trim() } else { "" }
         $newPath = New-StandardProject `
             -ProjectsRoot $cfg.projectsRoot `
-            -ProjectId $ctrl["TxtProjId"].Text.Trim() `
+            -ProjectId $projIdVal `
             -StartDate $ctrl["TxtStartDate"].Text.Trim() `
-            -ClientName $ctrl["TxtClientName"].Text.Trim() `
-            -ProjectName $ctrl["CmbProjectType"].Text.Trim() `
+            -ClientName $clientVal `
+            -ProjectName $projSegment `
             -FilePrefix $ctrl["TxtFilePrefix"].Text.Trim() `
-            -Author $ctrl["TxtCreateAuthor"].Text.Trim() `
-            -Category $catDir
+            -Author $authorVal `
+            -Category $catDir `
+            -EnableId $idEnabled `
+            -AllowClient $allowClient
         $ctrl["TxtClientName"].Text = ""
-        $ctrl["CmbProjectType"].Text = ""
+        if ($ctrl["TxtProjectTitle"]) { $ctrl["TxtProjectTitle"].Text = "" }
         Refresh-AllUI
         $ctrl["TxtStatus"].Text = "成功创建项目：$newPath"
         $ans = [System.Windows.MessageBox]::Show("项目创建成功！`n$newPath`n`n是否立即打开该项目文件夹？", "创建成功", "YesNo", "Information")
@@ -1589,8 +1927,11 @@ $ctrl["BtnSaveSettings"].Add_Click({
     $cfg = Get-GlobalConfig
     $cfg.projectsRoot = $ctrl["TxtCfgRoot"].Text.Trim()
     $cfg.defaultAuthor = $ctrl["TxtCfgAuthor"].Text.Trim()
+    if ($ctrl["ChkCfgEnableProjId"]) { $cfg.enableProjectId = [bool]$ctrl["ChkCfgEnableProjId"].IsChecked }
+    if ($ctrl["ChkCfgEnableAuthor"]) { $cfg.enableAuthor = [bool]$ctrl["ChkCfgEnableAuthor"].IsChecked }
     Save-GlobalConfig -Config $cfg
     Refresh-AllUI
+    Load-RuleManagerUI
     $ctrl["TxtStatus"].Text = "全局设置已保存。"
 })
 
@@ -1671,17 +2012,20 @@ $ctrl["BtnReloadRules"].Add_Click({
     Load-RuleManagerUI
     Refresh-RulesBindings
     Refresh-AllUI
-    $ctrl["CmbRulePresets"].SelectedIndex = 0
+    Sync-RulePresetsDropdown
     $ctrl["TxtStatus"].Text = "已从 rules.json 重新加载规范，桌面端已即时同步。"
 })
 
 $ctrl["CmbRulePresets"].Add_SelectionChanged({
+    if ($Script:SuppressPresetComboEvent) { return }
     $sel = $ctrl["CmbRulePresets"].SelectedItem
     if (-not $sel) { return }
-    if ($sel.Tag -is [string] -and $sel.Tag -eq "CURRENT") {
+    $idx = $ctrl["CmbRulePresets"].SelectedIndex
+    $isCurrentActive = ($idx -eq $Script:ActivePresetIndex) -or ($sel.Tag -is [string] -and $sel.Tag -eq "CURRENT_CUSTOM")
+    if ($isCurrentActive) {
         Load-RuleManagerUI
         if ($ctrl["BtnApplyPreset"]) { $ctrl["BtnApplyPreset"].IsEnabled = $false }
-        $ctrl["TxtStatus"].Text = "正在显示当前已生效的方案。"
+        $ctrl["TxtStatus"].Text = "正在显示当前已生效的方案：$($sel.Content)"
     } else {
         if (-not $sel.Tag) { return }
         $label = if ($sel.Tag.schemeName) { [string]$sel.Tag.schemeName } else { [string]$sel.Content }
@@ -1694,8 +2038,10 @@ $ctrl["CmbRulePresets"].Add_SelectionChanged({
 $ctrl["BtnApplyPreset"].Add_Click({
     $sel = $ctrl["CmbRulePresets"].SelectedItem
     if (-not $sel) { return }
-    if ($sel.Tag -is [string] -and $sel.Tag -eq "CURRENT") {
-        $ctrl["TxtStatus"].Text = "现在显示的就是已生效的方案，不需要应用。"
+    $idx = $ctrl["CmbRulePresets"].SelectedIndex
+    $isCurrentActive = ($idx -eq $Script:ActivePresetIndex) -or ($sel.Tag -is [string] -and $sel.Tag -eq "CURRENT_CUSTOM")
+    if ($isCurrentActive) {
+        $ctrl["TxtStatus"].Text = "现在选中的就是当前已生效的方案，无需重复应用。"
         return
     }
     if (-not $sel.Tag) { return }
@@ -1712,7 +2058,7 @@ $ctrl["BtnApplyPreset"].Add_Click({
         Load-RuleManagerUI
         Refresh-RulesBindings
         Refresh-AllUI
-        $ctrl["CmbRulePresets"].SelectedIndex = 0
+        Sync-RulePresetsDropdown
         $ctrl["TxtStatus"].Text = "已切换到预设【$($sel.Content)】，并已备份切换前的规范（可点「撤销上次切换」退回）。"
     }
 })
@@ -1730,7 +2076,7 @@ $ctrl["BtnUndoPreset"].Add_Click({
         Load-RuleManagerUI
         Refresh-RulesBindings
         Refresh-AllUI
-        $ctrl["CmbRulePresets"].SelectedIndex = 0
+        Sync-RulePresetsDropdown
         $ctrl["TxtStatus"].Text = "已撤销，恢复到切换前的规范。"
     }
 })
@@ -1753,7 +2099,7 @@ $ctrl["BtnImportRules"].Add_Click({
             Load-RuleManagerUI
             Refresh-RulesBindings
             Refresh-AllUI
-            $ctrl["CmbRulePresets"].SelectedIndex = 0
+            Sync-RulePresetsDropdown
             $ctrl["TxtStatus"].Text = "已导入规范方案：$($ofd.FileName)（原方案已备份，可撤销）"
             [System.Windows.MessageBox]::Show("导入成功！规范已生效。", "导入完成", "OK", "Information")
         } catch {
@@ -1785,7 +2131,7 @@ $ctrl["BtnResetRules"].Add_Click({
         Load-RuleManagerUI
         Refresh-RulesBindings
         Refresh-AllUI
-        $ctrl["CmbRulePresets"].SelectedIndex = 0
+        Sync-RulePresetsDropdown
         $ctrl["TxtStatus"].Text = "已恢复默认规范模板（原规则已备份，可点「撤销上次切换」退回）。"
     }
 })
@@ -1797,19 +2143,45 @@ if ($StartTab -ge 0 -and $StartTab -lt $ctrl["MainTabs"].Items.Count) {
 }
 if ($VerifyOnly) {
     $ctrl["TxtClientName"].Text = "Apple"
+    if ($ctrl["TxtProjectTitle"]) { $ctrl["TxtProjectTitle"].Text = "新品发布" }
     $ctrl["CmbProjectType"].Text = "宣传片"
     Update-CreatePreview
-    $nonEmptyPreviewOk = $ctrl["TxtPreviewProjPath"].Text.Contains("Apple")
+    $nonEmptyPreviewOk = $ctrl["TxtPreviewProjPath"].Text.Contains("Apple") -and $ctrl["TxtPreviewProjPath"].Text.Contains("新品发布")
+
+    # Test Category mode switching (commercial vs personal)
+    $personalOk = $true
+    $pIdx = -1
+    for ($ci = 0; $ci -lt $ctrl["CmbProjCategory"].Items.Count; $ci++) {
+        $cn = [string]$ctrl["CmbProjCategory"].Items[$ci]
+        if ((Get-CategoryMode -CategoryName $cn) -eq "personal") { $pIdx = $ci; break }
+    }
+    if ($pIdx -ge 0) {
+        $ctrl["CmbProjCategory"].SelectedIndex = $pIdx
+        $window.Dispatcher.Invoke([System.Windows.Threading.DispatcherPriority]::Background, [action]{})
+        Update-CreateFormLayout
+        Update-CreatePreview
+        $personalOk = ($ctrl["TxtClientName"].Visibility -eq [System.Windows.Visibility]::Collapsed) -and (-not $ctrl["TxtPreviewProjPath"].Text.Contains("Apple"))
+        $ctrl["CmbProjCategory"].SelectedIndex = 0
+        $window.Dispatcher.Invoke([System.Windows.Threading.DispatcherPriority]::Background, [action]{})
+        Update-CreateFormLayout
+    }
+
     $ctrl["TxtClientName"].Text = ""
-    $ctrl["CmbProjectType"].Text = ""
+    if ($ctrl["TxtProjectTitle"]) { $ctrl["TxtProjectTitle"].Text = "" }
     Update-CreatePreview
-    $ctrl["CmbRulePresets"].SelectedIndex = 1
+
+    # Test Preset dropdown: active scheme selected initially (BtnApplyPreset false), switch to another (BtnApplyPreset true), switch back (false)
+    $activeIdx = if ($Script:ActivePresetIndex -ge 0) { $Script:ActivePresetIndex } else { 0 }
+    $altIdx = if ($activeIdx -eq 0 -and $ctrl["CmbRulePresets"].Items.Count -gt 1) { 1 } else { 0 }
+    $initDisabledOk = (-not $ctrl["BtnApplyPreset"].IsEnabled) -and ($ctrl["CmbRulePresets"].SelectedIndex -eq $activeIdx)
+    $ctrl["CmbRulePresets"].SelectedIndex = $altIdx
     $window.Dispatcher.Invoke([System.Windows.Threading.DispatcherPriority]::Background, [action]{})
     $previewTreeOk = $ctrl["TxtRuleFoldersPreview"].Text.Contains("├─") -or $ctrl["TxtRuleFoldersPreview"].Text.Contains("└─")
     $previewEnabledOk = $ctrl["BtnApplyPreset"].IsEnabled
-    $ctrl["CmbRulePresets"].SelectedIndex = 0
+    $ctrl["CmbRulePresets"].SelectedIndex = $activeIdx
     $window.Dispatcher.Invoke([System.Windows.Threading.DispatcherPriority]::Background, [action]{})
-    Write-Output ("EXE_GUI_VERIFY_OK:" + $ctrl["MainTabs"].Items.Count + ":" + $previewEnabledOk + ":" + $ctrl["BtnApplyPreset"].IsEnabled + ":" + $previewTreeOk + ":" + $nonEmptyPreviewOk)
+    $backDisabledOk = (-not $ctrl["BtnApplyPreset"].IsEnabled)
+    Write-Output ("EXE_GUI_VERIFY_OK:" + $ctrl["MainTabs"].Items.Count + ":" + $initDisabledOk + ":" + $previewEnabledOk + ":" + $backDisabledOk + ":" + $previewTreeOk + ":" + $nonEmptyPreviewOk + ":" + $personalOk)
     return
 }
 $window.ShowDialog() | Out-Null

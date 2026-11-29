@@ -529,7 +529,8 @@ class SaveCgDialog(c4d.gui.GeDialog):
             return None
         proj = self.projects[idx]
         prefix = sanitize_name(self.GetString(self.ID_PREFIX)) or "项目"
-        author = sanitize_name(self.GetString(self.ID_AUTHOR)) or "未署名"
+        author_enabled = self.cfg.get("enableAuthor", True) is not False
+        author = (sanitize_name(self.GetString(self.ID_AUTHOR)) or "未署名") if author_enabled else ""
         scene = sanitize_name(self.GetString(self.ID_SCENE)) or "主场景"
         mode = self.GetInt32(self.ID_MODE)
 
@@ -1598,7 +1599,9 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         today = format_spec_date(fmt)
         doc = c4d.documents.GetActiveDocument()
         cur_ver = parse_version_from_filename(doc.GetDocumentName() if doc else "", fmt)
-        vars_dict = {"P": proj.get("prefix", ""), "O": content, "V": cur_ver, "D": today, "A": sanitize_name(self.GetString(self.ID_AUTHOR)) or "未署名", "R": "1080p", "SEQ": f"{1:0{seq_digits}d}"}
+        author_enabled = self.cfg.get("enableAuthor", True) is not False
+        cur_author = (sanitize_name(self.GetString(self.ID_AUTHOR)) or "未署名") if author_enabled else ""
+        vars_dict = {"P": proj.get("prefix", ""), "O": content, "V": cur_ver, "D": today, "A": cur_author, "R": "1080p", "SEQ": f"{1:0{seq_digits}d}"}
         dir_tpl = (rule.get("dir") if rule else r"04_CG三维工程\04_渲染序列_RENDER\{D}_{O}_{SEQ}").replace("/", os.sep).replace("\\", os.sep).strip(os.sep)
         file_tpl = (rule.get("template") if rule else "{O}_{SEQ}_")
         if "{SEQ}" in dir_tpl:
@@ -1659,7 +1662,8 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         ext = (cg_rule.get("defaultExt") if cg_rule else None) or ".c4d"
         default_c = (cg_rule.get("defaultContent") if cg_rule else None) or "主场景"
         prefix = sanitize_name(self.GetString(self.ID_PREFIX)) or "项目"
-        author = sanitize_name(self.GetString(self.ID_AUTHOR)) or "未署名"
+        author_enabled = self.cfg.get("enableAuthor", True) is not False
+        author = (sanitize_name(self.GetString(self.ID_AUTHOR)) or "未署名") if author_enabled else ""
         scene = sanitize_name(self.GetString(self.ID_SCENE)) or default_c
         today = format_spec_date(fmt)
         v1 = format_spec_version(1, 0, "major", fmt)

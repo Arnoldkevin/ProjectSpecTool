@@ -75,7 +75,19 @@ $res = [ordered]@{{
     next_std_min = Get-NextVersionTag -TargetDir "{d_std}" -PrefixMatch "银河E8_镜头_" -Mode "minor" -Formats $fmtStd
     next_dot_maj = Get-NextVersionTag -TargetDir "{d_dot}" -PrefixMatch "SH010_" -Mode "major" -Formats $fmtDot
     next_dot_min = Get-NextVersionTag -TargetDir "{d_dot}" -PrefixMatch "SH010_" -Mode "minor" -Formats $fmtDot
+    tpl_eff_no_id_no_cl = Get-EffectiveProjectFolderTemplate -BaseTemplate "{{ID}}_{{DATE}}_{{CLIENT}}_{{PROJECT}}" -EnableId $false -AllowClient $false
+    tpl_eff_add_id = Get-EffectiveProjectFolderTemplate -BaseTemplate "{{DATE}}{{_CLIENT}}_{{PROJECT}}" -EnableId $true -AllowClient $true
+    tpl_eff_no_id_keep_cl = Get-EffectiveProjectFolderTemplate -BaseTemplate "{{DATE}}{{_CLIENT}}_{{PROJECT}}" -EnableId $false -AllowClient $true
+    tpl_eff_no_cl_keep_id = Get-EffectiveProjectFolderTemplate -BaseTemplate "{{ID}}_{{DATE}}_{{CLIENT}}_{{PROJECT}}" -EnableId $true -AllowClient $false
 }}
+
+function Get-GlobalConfig {{
+    return [PSCustomObject]@{{ projectsRoot = "{tmpdir}"; defaultAuthor = "kk"; enableAuthor = $false; enableProjectId = $false }}
+}}
+$noAuthTarget = Build-StandardTarget -ProjectPath "{tmpdir}" -RuleKey ((Get-SpecRules).namingRules[0].key) -FilePrefix "Demo" -ContentName "Main" -VersionTag "V01" -Author "kk" -Resolution "1080p" -OrigExt ".aep"
+if ($noAuthTarget.FileName -match "kk|未署名") {{ throw "PS enableAuthor=false leaked author into filename: $($noAuthTarget.FileName)" }}
+if ($noAuthTarget.FileName -match "_\\.") {{ throw "PS enableAuthor=false left trailing separator: $($noAuthTarget.FileName)" }}
+$res["no_author_file"] = $noAuthTarget.FileName
 
 # Verify New-SpecManualMarkdown in memory & temp file without touching repo root
 $manual = New-SpecManualMarkdown -ToolRoot "{ROOT}"
@@ -350,6 +362,60 @@ Write-Output $presets.Count
             assert not errs and not warns, f"{fn} ({data.get('schemeName') if data else '?'}) failed validation: errors={errs}, warnings={warns}"
 
 
+def check_enable_author_false(ps_res, c4d_mod, bl_mod):
+    assert ps_res["tpl_eff_no_id_no_cl"] == "{DATE}_{PROJECT}", ps_res["tpl_eff_no_id_no_cl"]
+    assert ps_res["tpl_eff_add_id"] == "{ID}_{DATE}{_CLIENT}_{PROJECT}", ps_res["tpl_eff_add_id"]
+    assert ps_res["tpl_eff_no_id_keep_cl"] == "{DATE}{_CLIENT}_{PROJECT}", ps_res["tpl_eff_no_id_keep_cl"]
+    assert ps_res["tpl_eff_no_cl_keep_id"] == "{ID}_{DATE}_{PROJECT}", ps_res["tpl_eff_no_cl_keep_id"]
+
+    # AE JSX source check + template expansion when author omitted
+    jsx_path = os.path.join(ROOT, "ae", "项目规范助手.jsx")
+    jsx_src = open(jsx_path, "r", encoding="utf-8").read()
+    assert "enableAuthor !== false" in jsx_src, "AE JSX missing enableAuthor toggle guard"
+    assert jsx_src.count("enableAuthor !== false") >= 2, "AE JSX saveAep and queueRenderRule must both guard enableAuthor"
+
+    # Blender compute_blend_save_path & compute_render_target with enableAuthor=False
+    orig_bl_cfg = bl_mod.load_global_config
+    with tempfile.TemporaryDirectory() as tmp:
+        bl_mod.load_global_config = lambda: {"enableAuthor": False, "defaultAuthor": "kk"}
+        try:
+            blend_path = bl_mod.compute_blend_save_path(tmp, "Demo", "kk", "Scene", "major")
+            blend_name = os.path.basename(blend_path)
+            assert "未署名" not in blend_name and "kk" not in blend_name, f"Blender leaked author: {blend_name}"
+            assert not blend_name.endswith("_.blend"), f"Blender left trailing sep: {blend_name}"
+            _, ren_prefix = bl_mod.compute_render_target(
+                tmp, "Main",
+                render_rule={"dir": "Render", "template": "{P}_{O}_{V}_{A}", "defaultExt": ".png"},
+                file_prefix="Demo", author="kk", version_tag="V01",
+            )
+            ren_name = os.path.basename(ren_prefix)
+            assert ren_name == "Demo_Main_V01.png", f"Unexpected Blender render target: {ren_name}"
+        finally:
+            bl_mod.load_global_config = orig_bl_cfg
+
+    # C4D DockableCgSpecDialog._compute_render_target with enableAuthor=False
+    with tempfile.TemporaryDirectory() as tmp:
+        orig_doc = getattr(c4d_mod.c4d.documents, "GetActiveDocument", None)
+        c4d_mod.c4d.documents.GetActiveDocument = lambda: types.SimpleNamespace(GetDocumentName=lambda: "Demo_Scene_V01.c4d")
+        try:
+            stub = types.SimpleNamespace(
+                cfg={"enableAuthor": False, "defaultAuthor": "kk"},
+                ID_REN_CONTENT=1,
+                ID_AUTHOR=2,
+                _get_selected_project=lambda: {"path": tmp, "prefix": "Demo"},
+                _get_selected_render_rule=lambda rules: {
+                    "key": "cg_ren", "dir": "Render", "template": "{P}_{O}_{V}_{A}", "defaultExt": ".png", "defaultContent": "Scene"
+                },
+                GetString=lambda cid: "kk" if cid == 2 else "Main",
+            )
+            _, c4d_ren = c4d_mod.DockableCgSpecDialog._compute_render_target(stub)
+            c4d_name = os.path.basename(c4d_ren)
+            assert c4d_name == "Demo_Main_V01.png", f"Unexpected C4D enableAuthor=False render target: {c4d_name}"
+        finally:
+            if orig_doc is not None:
+                c4d_mod.c4d.documents.GetActiveDocument = orig_doc
+
+
 def main():
     check_ps1_bom()
     with tempfile.TemporaryDirectory() as fix_tmp:
@@ -366,6 +432,7 @@ def main():
     val_res = run_validator_tests(val_mod)
     check_builtin_presets_valid(val_mod)
     check_preview_structure()
+    check_enable_author_false(ps_res, c4d_mod, bl_mod)
 
     shared_keys = [
         "date_full", "date_short", "date_dash",
