@@ -2,8 +2,9 @@
 """
 tests/test_cross_runtime.py
 Cross-runtime consistency tests verifying that Desktop (PowerShell), After Effects (JSX via Node vm),
-Cinema 4D (Python), and Blender (Python) produce identical results for shared formatting and template rules,
-plus checks for New-SpecManualMarkdown, Get-AiRuleArchitectPrompt, UTF-8 BOM, and validate_rules.py.
+Cinema 4D (Python), and Blender (Python) produce identical results for shared formatting, template
+expansion, and directory version-increment rules, plus checks for New-SpecManualMarkdown,
+Get-AiRuleArchitectPrompt, UTF-8 BOM, and validate_rules.py.
 """
 import datetime
 import json
@@ -37,21 +38,28 @@ def load_blender_core():
     return blender_spec_core
 
 
-def run_ps_tests():
+def run_ps_tests(ver_dirs):
     today_yyyymmdd = datetime.datetime.now().strftime("%Y%m%d")
     today_yymmdd = datetime.datetime.now().strftime("%y%m%d")
-    ps_script = os.path.join(tempfile.gettempdir(), "pst_cross_runtime_check.ps1")
-    manual_out = os.path.join(ROOT, "项目规范手册.md")
-    with open(ps_script, "w", encoding="utf-8-sig") as f:
-        f.write(f'''$ErrorActionPreference = "Stop"
+    with tempfile.TemporaryDirectory() as tmpdir:
+        ps_script = os.path.join(tmpdir, "pst_cross_runtime_check.ps1")
+        manual_tmp = os.path.join(tmpdir, "manual_test.md")
+        d_empty = ver_dirs["empty"]
+        d_std = ver_dirs["std"]
+        d_dot = ver_dirs["dot"]
+        with open(ps_script, "w", encoding="utf-8-sig") as f:
+            f.write(f'''$ErrorActionPreference = "Stop"
 . "{os.path.join(ROOT, "core", "ProjectSpecCore.ps1")}"
+
+$fmtStd = [PSCustomObject]@{{ versionPrefix = "V"; versionDigits = 2; minorSeparator = "_"; minorDigits = 2 }}
+$fmtDot = [PSCustomObject]@{{ versionPrefix = "v"; versionDigits = 3; minorSeparator = "."; minorDigits = 1 }}
 
 $res = [ordered]@{{
     date_full = Format-SpecDate -Formats ([PSCustomObject]@{{ dateFormat = "yyyyMMdd" }})
     date_short = Format-SpecDate -Formats ([PSCustomObject]@{{ dateFormat = "yyMMdd" }})
     date_dash = Format-SpecDate -Formats ([PSCustomObject]@{{ dateFormat = "yyyy-MM-dd" }})
-    ver_maj = Format-SpecVersion -Major 1 -Minor 0 -Mode "major" -Formats ([PSCustomObject]@{{ versionPrefix = "V"; versionDigits = 2; minorSeparator = "_"; minorDigits = 2 }})
-    ver_min = Format-SpecVersion -Major 1 -Minor 2 -Mode "minor" -Formats ([PSCustomObject]@{{ versionPrefix = "v"; versionDigits = 3; minorSeparator = "."; minorDigits = 1 }})
+    ver_maj = Format-SpecVersion -Major 1 -Minor 0 -Mode "major" -Formats $fmtStd
+    ver_min = Format-SpecVersion -Major 1 -Minor 2 -Mode "minor" -Formats $fmtDot
     tpl_basic = Expand-SpecTemplate -Template "{{P}}_AE_{{O}}_{{V}}_{{A}}" -Vars @{{ P = "银河E8"; O = "片头"; V = "V01"; A = "张三" }} -CleanEmptySeparators $true
     tpl_opt_o_empty = Expand-SpecTemplate -Template "{{P}}{{_O}}_{{V}}_{{R}}" -Vars @{{ P = "银河E8"; O = ""; V = "V02"; R = "1080p" }} -CleanEmptySeparators $true
     tpl_opt_o_val = Expand-SpecTemplate -Template "{{P}}{{_O}}_{{V}}_{{R}}" -Vars @{{ P = "银河E8"; O = "竖屏"; V = "V02"; R = "1080x1920" }} -CleanEmptySeparators $true
@@ -59,18 +67,24 @@ $res = [ordered]@{{
     tpl_no_prefix = Expand-SpecTemplate -Template "{{O}}_{{V}}" -Vars @{{ P = "银河E8"; O = "主场景"; V = "v01" }} -CleanEmptySeparators $true
     tpl_client_empty = Expand-SpecTemplate -Template "{{DATE}}{{_CLIENT}}_{{PROJECT}}" -Vars @{{ DATE = "261129"; CLIENT = ""; PROJECT = "产品练习" }} -CleanEmptySeparators $true
     tpl_client_val = Expand-SpecTemplate -Template "{{DATE}}{{_CLIENT}}_{{PROJECT}}" -Vars @{{ DATE = "261129"; CLIENT = "吉利"; PROJECT = "银河E8" }} -CleanEmptySeparators $true
+    next_empty_maj = Get-NextVersionTag -TargetDir "{d_empty}" -PrefixMatch "银河E8_镜头_" -Mode "major" -Formats $fmtStd
+    next_empty_min = Get-NextVersionTag -TargetDir "{d_empty}" -PrefixMatch "银河E8_镜头_" -Mode "minor" -Formats $fmtStd
+    next_std_maj = Get-NextVersionTag -TargetDir "{d_std}" -PrefixMatch "银河E8_镜头_" -Mode "major" -Formats $fmtStd
+    next_std_min = Get-NextVersionTag -TargetDir "{d_std}" -PrefixMatch "银河E8_镜头_" -Mode "minor" -Formats $fmtStd
+    next_dot_maj = Get-NextVersionTag -TargetDir "{d_dot}" -PrefixMatch "SH010_" -Mode "major" -Formats $fmtDot
+    next_dot_min = Get-NextVersionTag -TargetDir "{d_dot}" -PrefixMatch "SH010_" -Mode "minor" -Formats $fmtDot
 }}
 
-# Verify New-SpecManualMarkdown has no corrupted PowerShell backtick escapes
+# Verify New-SpecManualMarkdown in memory & temp file without touching repo root
 $manual = New-SpecManualMarkdown -ToolRoot "{ROOT}"
-if (-not $manual.Contains("``rules.json``") -and -not $manual.Contains([char]96 + "rules.json" + [char]96)) {{
-    throw "Manual markdown missing literal backticked rules.json"
-}}
 $bt = [char]96
 if (-not $manual.Contains("${{bt}}rules.json${{bt}}")) {{ throw "Manual markdown corrupted rules.json backticks" }}
 if (-not $manual.Contains("${{bt}}${{bt}}${{bt}}text")) {{ throw "Manual markdown corrupted code fence" }}
-if ($manual.Contains("`rules.json") -or $manual.Contains("`text")) {{ throw "Manual markdown contains raw escape artifact" }}
-Write-Utf8NoBom -Path "{manual_out}" -Text $manual
+if ($manual.Contains(([char]13) + "ules.json") -or $manual.Contains(([char]9) + "ext")) {{
+    throw "Manual markdown contains escaped CR/Tab artifact"
+}}
+Write-Utf8NoBom -Path "{manual_tmp}" -Text $manual
+if (-not (Test-Path -LiteralPath "{manual_tmp}")) {{ throw "Temp manual write failed" }}
 
 $prompt = Get-AiRuleArchitectPrompt -ToolRoot "{ROOT}"
 if (-not $prompt.Contains("industry-presets.md")) {{ throw "AI prompt missing industry-presets.md reference" }}
@@ -78,73 +92,118 @@ if (-not $prompt.Contains("5 大文件命名流派")) {{ throw "AI prompt missin
 
 Write-Output ($res | ConvertTo-Json -Compress)
 ''')
-    proc = subprocess.run(
-        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps_script],
-        capture_output=True, text=True, encoding="utf-8"
-    )
-    if proc.returncode != 0:
-        raise RuntimeError(f"PowerShell test failed:\n{proc.stderr}\n{proc.stdout}")
-    ps_res = json.loads(proc.stdout.strip().splitlines()[-1])
-    assert ps_res["date_full"] == today_yyyymmdd
-    assert ps_res["date_short"] == today_yymmdd
-    assert ps_res["tpl_client_empty"] == "261129_产品练习"
-    assert ps_res["tpl_client_val"] == "261129_吉利_银河E8"
-    return ps_res
+        proc = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps_script],
+            capture_output=True, text=True, encoding="utf-8"
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(f"PowerShell test failed:\n{proc.stderr}\n{proc.stdout}")
+        ps_res = json.loads(proc.stdout.strip().splitlines()[-1])
+        assert ps_res["date_full"] == today_yyyymmdd
+        assert ps_res["date_short"] == today_yymmdd
+        assert ps_res["tpl_client_empty"] == "261129_产品练习"
+        assert ps_res["tpl_client_val"] == "261129_吉利_银河E8"
+        return ps_res
 
 
-def run_ae_jsx_tests():
+def run_ae_jsx_tests(ver_dirs):
     jsx_path = os.path.join(ROOT, "ae", "项目规范助手.jsx")
     jsx_src = open(jsx_path, "r", encoding="utf-8").read()
-    # Extract the inner helpers by loading inside a vm sandbox with dummy UI/AE objects
     js_runner = r'''
 const fs = require("fs");
+const path = require("path");
 const vm = require("vm");
 const jsxCode = fs.readFileSync(process.argv[1], "utf8");
-// Extract helper functions including padNum, pad2, formatSpecDate, formatSpecVersion, expandSpecTemplate
+const verDirs = JSON.parse(process.argv[2]);
 const startIdx = jsxCode.indexOf("function pad2(");
-const endIdx = jsxCode.indexOf("function escapeRegexGlobal(");
+const endIdx = jsxCode.indexOf("function getNextDateSeqInDir(");
 const helperSlice = jsxCode.slice(startIdx, endIdx);
-const sandbox = { result: null };
-vm.runInNewContext(helperSlice + `
-function runTests() {
-    return {
-        date_full: formatSpecDate({ dateFormat: "yyyyMMdd" }),
-        date_short: formatSpecDate({ dateFormat: "yyMMdd" }),
-        date_dash: formatSpecDate({ dateFormat: "yyyy-MM-dd" }),
-        ver_maj: formatSpecVersion(1, 0, "major", { versionPrefix: "V", versionDigits: 2, minorSeparator: "_", minorDigits: 2 }),
-        ver_min: formatSpecVersion(1, 2, "minor", { versionPrefix: "v", versionDigits: 3, minorSeparator: ".", minorDigits: 1 }),
-        tpl_basic: expandSpecTemplate("{P}_AE_{O}_{V}_{A}", { P: "银河E8", O: "片头", V: "V01", A: "张三" }, true),
-        tpl_opt_o_empty: expandSpecTemplate("{P}{_O}_{V}_{R}", { P: "银河E8", O: "", V: "V02", R: "1080p" }, true),
-        tpl_opt_o_val: expandSpecTemplate("{P}{_O}_{V}_{R}", { P: "银河E8", O: "竖屏", V: "V02", R: "1080x1920" }, true),
-        tpl_trailing_sep: expandSpecTemplate("{O}_{V}_", { O: "镜头03", V: "V02" }, true),
-        tpl_no_prefix: expandSpecTemplate("{O}_{V}", { P: "银河E8", O: "主场景", V: "v01" }, true)
-    };
+
+function MockFile(fsName) {
+    this.fsName = fsName;
+    this.name = encodeURI(path.basename(fsName));
+    this.exists = fs.existsSync(fsName);
 }
-result = runTests();
+function MockFolder(fsName) {
+    this.fsName = fsName;
+    this.exists = fs.existsSync(fsName) && fs.statSync(fsName).isDirectory();
+}
+MockFolder.prototype.getFiles = function(mask) {
+    if (!this.exists) return [];
+    const extFilter = (mask && mask.startsWith("*.")) ? mask.slice(1).toLowerCase() : "";
+    return fs.readdirSync(this.fsName)
+        .filter(fn => !extFilter || fn.toLowerCase().endsWith(extFilter))
+        .map(fn => new MockFile(path.join(this.fsName, fn)));
+};
+
+const sandbox = {
+    result: null,
+    File: MockFile,
+    Folder: MockFolder,
+    normalizePath: (p) => String(p || ""),
+    verDirs: verDirs
+};
+vm.runInNewContext(helperSlice + `
+var fmtStd = { versionPrefix: "V", versionDigits: 2, minorSeparator: "_", minorDigits: 2 };
+var fmtDot = { versionPrefix: "v", versionDigits: 3, minorSeparator: ".", minorDigits: 1 };
+result = {
+    date_full: formatSpecDate({ dateFormat: "yyyyMMdd" }),
+    date_short: formatSpecDate({ dateFormat: "yyMMdd" }),
+    date_dash: formatSpecDate({ dateFormat: "yyyy-MM-dd" }),
+    ver_maj: formatSpecVersion(1, 0, "major", fmtStd),
+    ver_min: formatSpecVersion(1, 2, "minor", fmtDot),
+    tpl_basic: expandSpecTemplate("{P}_AE_{O}_{V}_{A}", { P: "银河E8", O: "片头", V: "V01", A: "张三" }, true),
+    tpl_opt_o_empty: expandSpecTemplate("{P}{_O}_{V}_{R}", { P: "银河E8", O: "", V: "V02", R: "1080p" }, true),
+    tpl_opt_o_val: expandSpecTemplate("{P}{_O}_{V}_{R}", { P: "银河E8", O: "竖屏", V: "V02", R: "1080x1920" }, true),
+    tpl_trailing_sep: expandSpecTemplate("{O}_{V}_", { O: "镜头03", V: "V02" }, true),
+    tpl_no_prefix: expandSpecTemplate("{O}_{V}", { P: "银河E8", O: "主场景", V: "v01" }, true),
+    next_empty_maj: getNextVersionInDir(verDirs.empty, "银河E8_镜头_", "major", fmtStd),
+    next_empty_min: getNextVersionInDir(verDirs.empty, "银河E8_镜头_", "minor", fmtStd),
+    next_std_maj: getNextVersionInDir(verDirs.std, "银河E8_镜头_", "major", fmtStd),
+    next_std_min: getNextVersionInDir(verDirs.std, "银河E8_镜头_", "minor", fmtStd),
+    next_dot_maj: getNextVersionInDir(verDirs.dot, "SH010_", "major", fmtDot),
+    next_dot_min: getNextVersionInDir(verDirs.dot, "SH010_", "minor", fmtDot)
+};
 `, sandbox);
 console.log(JSON.stringify(sandbox.result));
 '''
-    # Check startIdx is valid
-    if "function pad2(" not in jsx_src or "function escapeRegexGlobal(" not in jsx_src:
+    if "function pad2(" not in jsx_src or "function getNextDateSeqInDir(" not in jsx_src:
         raise RuntimeError("Could not locate helper slice in AE JSX")
-    proc = subprocess.run(["node", "-e", js_runner, jsx_path], capture_output=True, text=True, encoding="utf-8")
+    proc = subprocess.run(
+        ["node", "-e", js_runner, jsx_path, json.dumps(ver_dirs)],
+        capture_output=True, text=True, encoding="utf-8"
+    )
     if proc.returncode != 0:
         raise RuntimeError(f"Node JSX test failed:\n{proc.stderr}\n{proc.stdout}")
     return json.loads(proc.stdout.strip())
 
 
-def run_py_core_tests(mod, name):
+def run_py_core_tests(mod, ext, ver_dirs):
+    fmt_std = {"versionPrefix": "V", "versionDigits": 2, "minorSeparator": "_", "minorDigits": 2}
+    fmt_dot = {"versionPrefix": "v", "versionDigits": 3, "minorSeparator": ".", "minorDigits": 1}
+
+    def call_next(d, pfx, mode, fmt):
+        if "ext" in mod.get_next_version_in_dir.__code__.co_varnames:
+            return mod.get_next_version_in_dir(d, pfx, mode, ext=ext, formats=fmt)
+        return mod.get_next_version_in_dir(d, pfx, mode, formats=fmt)
+
     return {
         "date_full": mod.format_spec_date({"dateFormat": "yyyyMMdd"}),
         "date_short": mod.format_spec_date({"dateFormat": "yyMMdd"}),
         "date_dash": mod.format_spec_date({"dateFormat": "yyyy-MM-dd"}),
-        "ver_maj": mod.format_spec_version(1, 0, "major", {"versionPrefix": "V", "versionDigits": 2, "minorSeparator": "_", "minorDigits": 2}),
-        "ver_min": mod.format_spec_version(1, 2, "minor", {"versionPrefix": "v", "versionDigits": 3, "minorSeparator": ".", "minorDigits": 1}),
+        "ver_maj": mod.format_spec_version(1, 0, "major", fmt_std),
+        "ver_min": mod.format_spec_version(1, 2, "minor", fmt_dot),
         "tpl_basic": mod.expand_spec_template("{P}_AE_{O}_{V}_{A}", {"P": "银河E8", "O": "片头", "V": "V01", "A": "张三"}, True),
         "tpl_opt_o_empty": mod.expand_spec_template("{P}{_O}_{V}_{R}", {"P": "银河E8", "O": "", "V": "V02", "R": "1080p"}, True),
         "tpl_opt_o_val": mod.expand_spec_template("{P}{_O}_{V}_{R}", {"P": "银河E8", "O": "竖屏", "V": "V02", "R": "1080x1920"}, True),
         "tpl_trailing_sep": mod.expand_spec_template("{O}_{V}_", {"O": "镜头03", "V": "V02"}, True),
         "tpl_no_prefix": mod.expand_spec_template("{O}_{V}", {"P": "银河E8", "O": "主场景", "V": "v01"}, True),
+        "next_empty_maj": call_next(ver_dirs["empty"], "银河E8_镜头_", "major", fmt_std),
+        "next_empty_min": call_next(ver_dirs["empty"], "银河E8_镜头_", "minor", fmt_std),
+        "next_std_maj": call_next(ver_dirs["std"], "银河E8_镜头_", "major", fmt_std),
+        "next_std_min": call_next(ver_dirs["std"], "银河E8_镜头_", "minor", fmt_std),
+        "next_dot_maj": call_next(ver_dirs["dot"], "SH010_", "major", fmt_dot),
+        "next_dot_min": call_next(ver_dirs["dot"], "SH010_", "minor", fmt_dot),
     }
 
 
@@ -154,20 +213,57 @@ def check_ps1_bom():
         assert raw == b"\xef\xbb\xbf", f"{rel} missing UTF-8 BOM!"
 
 
+def setup_version_fixtures(base_tmp):
+    d_empty = os.path.join(base_tmp, "empty")
+    d_std = os.path.join(base_tmp, "std")
+    d_dot = os.path.join(base_tmp, "dot")
+    os.makedirs(d_empty)
+    os.makedirs(d_std)
+    os.makedirs(d_dot)
+
+    # Create sample files for all 3 extensions (.aep, .c4d, .blend) plus unrelated files
+    for ext in (".aep", ".c4d", ".blend"):
+        for name in (
+            f"银河E8_镜头_V01_张三{ext}",
+            f"银河E8_镜头_V01_02_张三{ext}",
+            f"银河E8_镜头_V02_李四{ext}",
+            f"银河E8_镜头_V02_01_李四{ext}",
+            f"银河E8_其他镜头_V09_王五{ext}",
+            f"银河E8_镜头_VF_张三{ext}",
+        ):
+            open(os.path.join(d_std, name), "w").close()
+        for name in (
+            f"SH010_v001{ext}",
+            f"SH010_v001.2{ext}",
+            f"SH010_v002{ext}",
+            f"SH010_v002.1{ext}",
+            f"SH020_v009{ext}",
+        ):
+            open(os.path.join(d_dot, name), "w").close()
+
+    return {"empty": d_empty, "std": d_std, "dot": d_dot}
+
+
 def main():
     check_ps1_bom()
-    ps_res = run_ps_tests()
-    ae_res = run_ae_jsx_tests()
-    c4d_mod = load_c4d_core()
-    bl_mod = load_blender_core()
-    c4d_res = run_py_core_tests(c4d_mod, "c4d")
-    bl_res = run_py_core_tests(bl_mod, "blender")
+    with tempfile.TemporaryDirectory() as fix_tmp:
+        ver_dirs = setup_version_fixtures(fix_tmp)
+
+        ps_res = run_ps_tests(ver_dirs)
+        ae_res = run_ae_jsx_tests(ver_dirs)
+        c4d_mod = load_c4d_core()
+        bl_mod = load_blender_core()
+        c4d_res = run_py_core_tests(c4d_mod, ".c4d", ver_dirs)
+        bl_res = run_py_core_tests(bl_mod, ".blend", ver_dirs)
 
     shared_keys = [
         "date_full", "date_short", "date_dash",
         "ver_maj", "ver_min",
         "tpl_basic", "tpl_opt_o_empty", "tpl_opt_o_val",
         "tpl_trailing_sep", "tpl_no_prefix",
+        "next_empty_maj", "next_empty_min",
+        "next_std_maj", "next_std_min",
+        "next_dot_maj", "next_dot_min",
     ]
     for k in shared_keys:
         vals = {
@@ -178,6 +274,13 @@ def main():
         }
         if len(set(vals.values())) != 1:
             raise AssertionError(f"Mismatch for key '{k}': {vals}")
+
+    assert ps_res["next_empty_maj"] == "V01"
+    assert ps_res["next_empty_min"] == "V01_01"
+    assert ps_res["next_std_maj"] == "V03"
+    assert ps_res["next_std_min"] == "V02_02"
+    assert ps_res["next_dot_maj"] == "v003"
+    assert ps_res["next_dot_min"] == "v002.2"
 
     # Additional C4D & Blender version parsing checks
     assert c4d_mod.parse_version_from_filename("银河E8_镜头03_V03.c4d", {"versionPrefix": "V"}) == "V03"
