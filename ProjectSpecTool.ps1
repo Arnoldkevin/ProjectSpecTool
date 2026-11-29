@@ -218,15 +218,16 @@ public static extern void SetCurrentProcessExplicitAppUserModelID(string AppID);
         </Border>
 
         <!-- 右侧工作区 -->
-        <Grid Grid.Column="1" Margin="16,14,16,12">
+        <Grid Grid.Column="1" Margin="16,12,16,10">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
             <!-- 顶部激活项目信息卡片 -->
-            <Border Grid.Row="0" Background="White" CornerRadius="10" Padding="14,10" Margin="0,0,0,12" BorderBrush="#E2E8F0" BorderThickness="1">
+            <Border Grid.Row="0" Background="White" CornerRadius="10" Padding="14,9" Margin="0,0,0,8" BorderBrush="#E2E8F0" BorderThickness="1">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -235,22 +236,40 @@ public static extern void SetCurrentProcessExplicitAppUserModelID(string AppID);
                     </Grid.ColumnDefinitions>
                     <StackPanel Orientation="Vertical" VerticalAlignment="Center">
                         <TextBlock Text="当前激活项目（AE / C4D / Blender 新建未命名工程时默认使用此项目）" FontSize="11" Foreground="#64748B"/>
-                        <TextBlock x:Name="TxtActiveProject" Text="未选择项目" FontWeight="Bold" FontSize="13" Foreground="#0F172A" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+                        <TextBlock x:Name="TxtActiveProject" Text="未选择项目" FontWeight="Bold" FontSize="13" Foreground="#0F172A" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0">
-                        <TextBlock Text="默认署名：" VerticalAlignment="Center" Foreground="#475569" FontSize="12.5"/>
-                        <TextBox x:Name="TxtTopAuthor" Width="92" Margin="4,0,6,0"/>
-                        <Button x:Name="BtnSaveTopAuthor" Content="保存署名" Style="{StaticResource SecondaryBtn}"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0">
+                        <TextBlock Text="默认署名：" VerticalAlignment="Center" Foreground="#475569" FontSize="12"/>
+                        <TextBox x:Name="TxtTopAuthor" Width="88" Margin="4,0,6,0"/>
+                        <Button x:Name="BtnSaveTopAuthor" Content="保存署名" Style="{StaticResource SecondaryBtn}" Padding="10,5"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="BtnOpenActiveDir" Content="打开文件夹" Style="{StaticResource SecondaryBtn}" Margin="0,0,6,0"/>
-                        <Button x:Name="BtnDeactivateTop" Content="取消激活" Style="{StaticResource SecondaryBtn}"/>
+                        <Button x:Name="BtnOpenActiveDir" Content="打开文件夹" Style="{StaticResource SecondaryBtn}" Padding="10,5" Margin="0,0,6,0"/>
+                        <Button x:Name="BtnDeactivateTop" Content="取消激活" Style="{StaticResource SecondaryBtn}" Padding="10,5"/>
                     </StackPanel>
                 </Grid>
             </Border>
 
+            <!-- 新手 3 步快速上手引导条（点击直接跳页，实时提醒路径/插件是否需要设置） -->
+            <Border Grid.Row="1" x:Name="BorderGuideBar" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="8" Padding="10,6" Margin="0,0,0,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="上手步骤：" FontWeight="SemiBold" Foreground="#1E3A8A" FontSize="12" VerticalAlignment="Center" Margin="2,0,8,0"/>
+                    <Button Grid.Column="1" x:Name="BtnGuideStep1" Content="① 选规范 / AI 定制" Style="{StaticResource SecondaryBtn}" Padding="9,4" FontSize="11.5" Margin="0,0,8,0" ToolTip="点击跳转到【5 规范中心】，先挑好要用的目录和命名规范"/>
+                    <Button Grid.Column="2" x:Name="BtnGuideStep2" Content="② 设路径与更新插件" Style="{StaticResource SecondaryBtn}" Padding="9,4" FontSize="11.5" Margin="0,0,8,0" ToolTip="点击跳转到【4 插件与全局设置】，指定项目存放根目录并安装/更新插件"/>
+                    <Button Grid.Column="3" x:Name="BtnGuideStep3" Content="③ 新建项目开干" Style="{StaticResource SecondaryBtn}" Padding="9,4" FontSize="11.5" Margin="0,0,10,0" ToolTip="点击跳转到【1 新建/关联项目】，一键生成项目文件夹"/>
+                    <TextBlock Grid.Column="4" x:Name="TxtGuideStatus" Text="正在检查环境..." Foreground="#1E40AF" FontSize="11.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </Grid>
+            </Border>
+
             <!-- 主页面内容容器：隐藏默认 TabStrip，完全由左侧导航驱动 -->
-            <TabControl x:Name="MainTabs" Grid.Row="1" Background="Transparent" BorderThickness="0" Padding="0">
+            <TabControl x:Name="MainTabs" Grid.Row="2" Background="Transparent" BorderThickness="0" Padding="0">
                 <TabControl.Template>
                     <ControlTemplate TargetType="TabControl">
                         <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
@@ -261,11 +280,11 @@ public static extern void SetCurrentProcessExplicitAppUserModelID(string AppID);
                 <TabItem Header="新建项目">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
                         <StackPanel>
-                            <Border Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,12">
+                            <Border Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,10">
                                 <StackPanel>
                                     <TextBlock Text="新建标准项目" FontSize="14" FontWeight="SemiBold" Foreground="#0F172A"/>
-                                    <TextBlock Text="填写基本要素后一键创建整套目录树、README 说明与项目门牌标签" FontSize="11.5" Foreground="#64748B" Margin="0,2,0,0"/>
-                                    <Border Height="1" Background="#F1F5F9" Margin="0,10,0,12"/>
+                                    <TextBlock Text="填好基本信息后一键创建整套目录树、README 说明与项目门牌标签（若不需编号会自动隐藏编号栏）" FontSize="11.5" Foreground="#64748B" Margin="0,2,0,0"/>
+                                    <Border Height="1" Background="#F1F5F9" Margin="0,8,0,10"/>
 
                                     <Grid>
                                         <Grid.RowDefinitions>
@@ -277,29 +296,29 @@ public static extern void SetCurrentProcessExplicitAppUserModelID(string AppID);
                                             <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="105"/>
+                                            <ColumnDefinition Width="112"/>
                                             <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="105"/>
+                                            <ColumnDefinition Width="100"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
 
-                                        <TextBlock Grid.Row="0" Grid.Column="0" x:Name="LblProjCategory" Text="所属分组：" VerticalAlignment="Center" Margin="0,5" Visibility="Collapsed"/>
-                                        <ComboBox Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="3" x:Name="CmbProjCategory" Margin="0,5" Visibility="Collapsed" ToolTip="由当前规范 rules.json 的 project.categories 自动提供"/>
+                                        <TextBlock Grid.Row="0" Grid.Column="0" x:Name="LblProjCategory" Text="所属分组：" VerticalAlignment="Center" Margin="0,4" Visibility="Collapsed"/>
+                                        <ComboBox Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="3" x:Name="CmbProjCategory" Margin="0,4" Visibility="Collapsed" ToolTip="由当前规范 rules.json 的 project.categories 自动提供"/>
 
-                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="项目编号：" VerticalAlignment="Center" Margin="0,5"/>
-                                        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,5,14,5">
-                                            <TextBox x:Name="TxtProjId" Width="96"/>
-                                            <Button x:Name="BtnRefreshId" Content="自动检测" Style="{StaticResource SecondaryBtn}" Margin="6,0,0,0"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="0" x:Name="LblStartDate" Text="启动日期：" VerticalAlignment="Center" Margin="0,4"/>
+                                        <TextBox Grid.Row="1" Grid.Column="1" x:Name="TxtStartDate" Margin="0,4,14,4"/>
+
+                                        <TextBlock Grid.Row="1" Grid.Column="2" x:Name="LblProjId" Text="项目编号：" VerticalAlignment="Center" Margin="0,4"/>
+                                        <StackPanel Grid.Row="1" Grid.Column="3" x:Name="PnlProjId" Orientation="Horizontal" Margin="0,4">
+                                            <TextBox x:Name="TxtProjId" Width="100"/>
+                                            <Button x:Name="BtnRefreshId" Content="自动检测" Style="{StaticResource SecondaryBtn}" Padding="10,5" Margin="6,0,0,0"/>
                                         </StackPanel>
 
-                                        <TextBlock Grid.Row="1" Grid.Column="2" Text="启动日期：" VerticalAlignment="Center" Margin="0,5"/>
-                                        <TextBox Grid.Row="1" Grid.Column="3" x:Name="TxtStartDate" Margin="0,5"/>
+                                        <TextBlock Grid.Row="2" Grid.Column="0" x:Name="LblClientName" Text="客户名称：" VerticalAlignment="Center" Margin="0,4"/>
+                                        <TextBox Grid.Row="2" Grid.Column="1" x:Name="TxtClientName" Margin="0,4,14,4" ToolTip="若当前模板支持可选客户，个人/自制项目留空会自动省略"/>
 
-                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="客户名称：" VerticalAlignment="Center" Margin="0,5"/>
-                                        <TextBox Grid.Row="2" Grid.Column="1" x:Name="TxtClientName" Margin="0,5,14,5"/>
-
-                                        <TextBlock Grid.Row="2" Grid.Column="2" Text="项目类型：" VerticalAlignment="Center" Margin="0,5"/>
-                                        <ComboBox Grid.Row="2" Grid.Column="3" x:Name="CmbProjectType" IsEditable="True" Margin="0,5" ToolTip="可下拉选择或直接输入，如：企业宣传片、片头、片尾、三维动画">
+                                        <TextBlock Grid.Row="2" Grid.Column="2" Text="项目类型：" VerticalAlignment="Center" Margin="0,4"/>
+                                        <ComboBox Grid.Row="2" Grid.Column="3" x:Name="CmbProjectType" IsEditable="True" Margin="0,4" ToolTip="可下拉选择或直接输入，如：企业宣传片、片头、片尾、三维动画">
                                             <ComboBoxItem Content="企业宣传片"/>
                                             <ComboBoxItem Content="产品宣传片"/>
                                             <ComboBoxItem Content="片头"/>
@@ -309,18 +328,18 @@ public static extern void SetCurrentProcessExplicitAppUserModelID(string AppID);
                                             <ComboBoxItem Content="短视频"/>
                                         </ComboBox>
 
-                                        <TextBlock Grid.Row="3" Grid.Column="0" Text="文件前缀(短名)：" VerticalAlignment="Center" Margin="0,5"/>
-                                        <TextBox Grid.Row="3" Grid.Column="1" x:Name="TxtFilePrefix" Margin="0,5,14,5" ToolTip="每个工程和成片文件名最前面的短名称（自动拼接，不满意可微调）"/>
+                                        <TextBlock Grid.Row="3" Grid.Column="0" Text="文件前缀(短名)：" VerticalAlignment="Center" Margin="0,4"/>
+                                        <TextBox Grid.Row="3" Grid.Column="1" x:Name="TxtFilePrefix" Margin="0,4,14,4" ToolTip="每个工程和成片文件名最前面的短名称（自动拼接，不满意可微调）"/>
 
-                                        <TextBlock Grid.Row="3" Grid.Column="2" Text="制作人署名：" VerticalAlignment="Center" Margin="0,5"/>
-                                        <TextBox Grid.Row="3" Grid.Column="3" x:Name="TxtCreateAuthor" Margin="0,5"/>
+                                        <TextBlock Grid.Row="3" Grid.Column="2" Text="制作人署名：" VerticalAlignment="Center" Margin="0,4"/>
+                                        <TextBox Grid.Row="3" Grid.Column="3" x:Name="TxtCreateAuthor" Margin="0,4"/>
 
-                                        <TextBlock Grid.Row="4" Grid.Column="0" Text="生成预览：" VerticalAlignment="Center" Foreground="#64748B" Margin="0,6"/>
-                                        <Border Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,6">
+                                        <TextBlock Grid.Row="4" Grid.Column="0" Text="生成预览：" VerticalAlignment="Center" Foreground="#64748B" Margin="0,5"/>
+                                        <Border Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,5">
                                             <TextBlock x:Name="TxtPreviewProjPath" Foreground="#1D4ED8" FontWeight="Medium" VerticalAlignment="Center" TextWrapping="Wrap"/>
                                         </Border>
 
-                                        <StackPanel Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,10,0,0">
+                                        <StackPanel Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,8,0,0">
                                             <Button x:Name="BtnCreateProject" Content="一键创建项目文件夹 + 门牌" Style="{StaticResource GreenBtn}"/>
                                             <TextBlock x:Name="TxtCreateHint" Text="将按当前规范自动生成整套子目录与项目说明" VerticalAlignment="Center" Foreground="#64748B" FontSize="11.5" Margin="12,0,0,0"/>
                                         </StackPanel>
@@ -328,12 +347,12 @@ public static extern void SetCurrentProcessExplicitAppUserModelID(string AppID);
                                 </StackPanel>
                             </Border>
 
-                            <Border Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16">
+                            <Border Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14,12">
                                 <Grid>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="195"/>
+                                        <RowDefinition Height="165"/>
                                     </Grid.RowDefinitions>
                                     <Grid Grid.Row="0" Margin="0,0,0,10">
                                         <Grid.ColumnDefinitions>
@@ -588,7 +607,10 @@ public static extern void SetCurrentProcessExplicitAppUserModelID(string AppID);
 
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                                         <Button x:Name="BtnInstallPlugins" Content="一键安装 / 更新 AE / C4D / Blender 插件" Style="{StaticResource GreenBtn}" Margin="0,0,8,0"/>
-                                        <Button x:Name="BtnRefreshPlugins" Content="刷新检测" Style="{StaticResource SecondaryBtn}"/>
+                                        <Button x:Name="BtnRefreshPlugins" Content="刷新检测" Style="{StaticResource SecondaryBtn}" Margin="0,0,10,0"/>
+                                        <Border x:Name="BorderPluginHint" Background="#FEF3C7" CornerRadius="6" Padding="10,5" VerticalAlignment="Center">
+                                            <TextBlock x:Name="TxtPluginHint" Text="正在检测本机插件状态..." Foreground="#92400E" FontSize="12" FontWeight="SemiBold"/>
+                                        </Border>
                                     </StackPanel>
                                     <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="12">
                                         <TextBlock x:Name="TxtPluginStatus" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" Foreground="#1E293B"/>
@@ -712,7 +734,7 @@ public static extern void SetCurrentProcessExplicitAppUserModelID(string AppID);
             </TabControl>
 
             <!-- 底部状态栏 -->
-            <Border Grid.Row="2" Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="12,7" Margin="0,10,0,0">
+            <Border Grid.Row="3" Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="12,7" Margin="0,10,0,0">
                 <TextBlock x:Name="TxtStatus" Text="就绪。" Foreground="#475569" FontSize="12"/>
             </Border>
         </Grid>
@@ -737,6 +759,13 @@ $xaml.SelectNodes("//*[@*[local-name()='Name']]") | ForEach-Object {
 
 # 绑定左侧导航与隐藏的 MainTabs
 $navButtons = @($ctrl["NavTab0"], $ctrl["NavTab1"], $ctrl["NavTab2"], $ctrl["NavTab3"], $ctrl["NavTab4"])
+function Select-MainTab {
+    param([int]$Index)
+    if ($Index -ge 0 -and $Index -lt $ctrl["MainTabs"].Items.Count) {
+        $ctrl["MainTabs"].SelectedIndex = $Index
+        if ($navButtons[$Index]) { $navButtons[$Index].IsChecked = $true }
+    }
+}
 for ($i = 0; $i -lt $navButtons.Count; $i++) {
     $idxCapture = $i
     if ($navButtons[$i]) {
@@ -745,6 +774,9 @@ for ($i = 0; $i -lt $navButtons.Count; $i++) {
         }.GetNewClosure())
     }
 }
+if ($ctrl["BtnGuideStep1"]) { $ctrl["BtnGuideStep1"].Add_Click({ Select-MainTab -Index 4 }) }
+if ($ctrl["BtnGuideStep2"]) { $ctrl["BtnGuideStep2"].Add_Click({ Select-MainTab -Index 3 }) }
+if ($ctrl["BtnGuideStep3"]) { $ctrl["BtnGuideStep3"].Add_Click({ Select-MainTab -Index 0 }) }
 
 $Script:BuiltinPresets = @(Get-BuiltinRulePresets)
 $ctrl["CmbRulePresets"].Items.Clear()
@@ -866,6 +898,28 @@ function Refresh-RulesBindings {
     }
     if ($ctrl["TxtSidebarScheme"]) {
         $ctrl["TxtSidebarScheme"].Text = [string]$rules.schemeName
+    }
+
+    $fTplBind = if ($rules.project -and $rules.project.folderTemplate) { [string]$rules.project.folderTemplate } else { "{ID}_{DATE}_{CLIENT}_{PROJECT}" }
+    $usesId = ($fTplBind -match '\{ID\}') -or ($fTplBind -match '\{_ID\}')
+    if ($ctrl["LblProjId"] -and $ctrl["PnlProjId"]) {
+        $idVis = if ($usesId) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
+        $ctrl["LblProjId"].Visibility = $idVis
+        $ctrl["PnlProjId"].Visibility = $idVis
+    }
+    if ($ctrl["LblClientName"] -and $ctrl["TxtClientName"]) {
+        if ($fTplBind -match '\{_CLIENT\}') {
+            $ctrl["LblClientName"].Text = "客户名称(可选)："
+            $ctrl["LblClientName"].Visibility = [System.Windows.Visibility]::Visible
+            $ctrl["TxtClientName"].Visibility = [System.Windows.Visibility]::Visible
+        } elseif ($fTplBind -match '\{CLIENT\}') {
+            $ctrl["LblClientName"].Text = "客户名称："
+            $ctrl["LblClientName"].Visibility = [System.Windows.Visibility]::Visible
+            $ctrl["TxtClientName"].Visibility = [System.Windows.Visibility]::Visible
+        } else {
+            $ctrl["LblClientName"].Visibility = [System.Windows.Visibility]::Collapsed
+            $ctrl["TxtClientName"].Visibility = [System.Windows.Visibility]::Collapsed
+        }
     }
 
     if ($rules.project.defaultProjectTypes) {
@@ -1110,15 +1164,24 @@ function Update-CreatePreview {
     $rules = Get-SpecRules
     $fTpl = if ($rules.project.folderTemplate) { [string]$rules.project.folderTemplate } else { "{ID}_{DATE}_{CLIENT}_{PROJECT}" }
     $catDir = if ($ctrl["CmbProjCategory"] -and $ctrl["CmbProjCategory"].Visibility -eq [System.Windows.Visibility]::Visible -and $ctrl["CmbProjCategory"].SelectedItem) { [string]$ctrl["CmbProjCategory"].SelectedItem } else { "" }
-    $baseRoot = if ($catDir) { Join-Path $cfg.projectsRoot $catDir } else { $cfg.projectsRoot }
+    $rootPath = if ($cfg.projectsRoot) { [string]$cfg.projectsRoot } else { Get-DefaultProjectsRootPath }
+    $baseRoot = if ($catDir) { [System.IO.Path]::Combine($rootPath, $catDir) } else { $rootPath }
     if ($cl -or $pn) {
         $dirName = Expand-SpecTemplate -Template $fTpl -Vars @{ ID = $id; DATE = $dt; CLIENT = $cl; PROJECT = $pn }
-        $aeEx = Build-StandardTarget -ProjectPath "X:" -RuleKey "AE_PROJ" -FilePrefix $pre -ContentName "片头" -VersionTag "V01" -Author "署名" -Resolution "1080p" -OrigExt "" -Rules $rules
-        $ctrl["TxtPreviewProjPath"].Text = (Join-Path $baseRoot $dirName) + "  （文件将如：$($aeEx.FileName)）"
+        $sampleRule = @($rules.namingRules | Where-Object { $_.targetApps -contains "ae_save" -or $_.targetApps -contains "c4d_save" -or $_.targetApps -contains "blender_save" } | Select-Object -First 1)
+        if (-not $sampleRule) { $sampleRule = @($rules.namingRules | Select-Object -First 1) }
+        $sampleSuffix = ""
+        if ($sampleRule -and $sampleRule[0]) {
+            try {
+                $exTarget = Build-StandardTarget -ProjectPath $baseRoot -RuleKey ([string]$sampleRule[0].key) -FilePrefix $pre -ContentName "主片" -VersionTag "" -Author "署名" -Resolution "1080p" -OrigExt "" -Rules $rules
+                $sampleSuffix = "  （文件如：$($exTarget.FileName)）"
+            } catch {}
+        }
+        $ctrl["TxtPreviewProjPath"].Text = ([System.IO.Path]::Combine($baseRoot, $dirName)) + $sampleSuffix
     } else {
         $clHint = if ($fTpl -match '\{_CLIENT\}') { "客户(可选)" } else { "客户名称" }
         $dirName = Expand-SpecTemplate -Template $fTpl -Vars @{ ID = $id; DATE = $dt; CLIENT = $clHint; PROJECT = "项目类型" }
-        $ctrl["TxtPreviewProjPath"].Text = Join-Path $baseRoot $dirName
+        $ctrl["TxtPreviewProjPath"].Text = [System.IO.Path]::Combine($baseRoot, $dirName)
     }
 }
 
@@ -1153,11 +1216,13 @@ function Update-RenamePreview {
 
 function Update-PluginStatus {
     $sb = New-Object System.Text.StringBuilder
+    $needActionCount = 0
     $aeTargets = Find-AfterEffectsTargets -ToolRoot $Script:ToolRoot
     if (@($aeTargets).Count -eq 0) {
         [void]$sb.AppendLine("[未检测到] 本机未发现 After Effects 安装目录")
     } else {
         foreach ($t in $aeTargets) {
+            if (-not $t.Installed -or -not $t.UpToDate) { $needActionCount++ }
             $state = if (-not $t.Installed) { "[未安装]" } elseif ($t.UpToDate) { "[已安装·最新]" } else { "[已安装·需更新]" }
             [void]$sb.AppendLine("$state AE 面板 ($($t.Name)): $($t.TargetFile)")
         }
@@ -1167,6 +1232,7 @@ function Update-PluginStatus {
         [void]$sb.AppendLine("[未检测到] 本机未发现 C4D (2023+) 配置或安装目录")
     } else {
         foreach ($t in $c4dTargets) {
+            if (-not $t.Installed -or -not $t.UpToDate) { $needActionCount++ }
             $state = if (-not $t.Installed) { "[未安装]" } elseif ($t.UpToDate) { "[已安装·最新]" } else { "[已安装·需更新]" }
             [void]$sb.AppendLine("$state C4D 插件 ($($t.Name)): $($t.TargetFile)")
         }
@@ -1176,11 +1242,47 @@ function Update-PluginStatus {
         [void]$sb.AppendLine("[未检测到] 本机未发现 Blender 配置或安装目录")
     } else {
         foreach ($t in $blenderTargets) {
+            if (-not $t.Installed -or -not $t.UpToDate) { $needActionCount++ }
             $state = if (-not $t.Installed) { "[未安装]" } elseif ($t.UpToDate) { "[已安装·最新]" } else { "[已安装·需更新]" }
             [void]$sb.AppendLine("$state Blender 插件 ($($t.Name)): $($t.TargetFile)")
         }
     }
     $ctrl["TxtPluginStatus"].Text = $sb.ToString().TrimEnd()
+
+    $cfg = Get-GlobalConfig
+    $rootDrive = if ($cfg.projectsRoot) { [System.IO.Path]::GetPathRoot([string]$cfg.projectsRoot) } else { "" }
+    $rootOk = [bool]($cfg.projectsRoot -and $rootDrive -and (Test-Path -LiteralPath $rootDrive))
+
+    if ($ctrl["BorderPluginHint"] -and $ctrl["TxtPluginHint"]) {
+        if ($needActionCount -gt 0) {
+            $ctrl["BorderPluginHint"].Background = "#FEF3C7"
+            $ctrl["TxtPluginHint"].Foreground = "#92400E"
+            $ctrl["TxtPluginHint"].Text = "⚠️ 检测到 $needActionCount 处插件待安装或更新，建议点左方绿色按钮一键同步"
+        } else {
+            $ctrl["BorderPluginHint"].Background = "#DCFCE7"
+            $ctrl["TxtPluginHint"].Foreground = "#166534"
+            $ctrl["TxtPluginHint"].Text = "✅ 所有检测到的 AE / C4D / Blender 插件均为最新"
+        }
+    }
+
+    if ($ctrl["BorderGuideBar"] -and $ctrl["TxtGuideStatus"]) {
+        if (-not $rootOk) {
+            $ctrl["BorderGuideBar"].Background = "#FEF3C7"
+            $ctrl["BorderGuideBar"].BorderBrush = "#FDE68A"
+            $ctrl["TxtGuideStatus"].Foreground = "#92400E"
+            $ctrl["TxtGuideStatus"].Text = "👉 请先点「② 设路径与更新插件」设置存在的项目总目录"
+        } elseif ($needActionCount -gt 0) {
+            $ctrl["BorderGuideBar"].Background = "#FEF3C7"
+            $ctrl["BorderGuideBar"].BorderBrush = "#FDE68A"
+            $ctrl["TxtGuideStatus"].Foreground = "#92400E"
+            $ctrl["TxtGuideStatus"].Text = "👉 检测到 $needActionCount 个软件插件待更新（点「② 设路径与更新插件」去同步）"
+        } else {
+            $ctrl["BorderGuideBar"].Background = "#EFF6FF"
+            $ctrl["BorderGuideBar"].BorderBrush = "#BFDBFE"
+            $ctrl["TxtGuideStatus"].Foreground = "#1E40AF"
+            $ctrl["TxtGuideStatus"].Text = "✓ 路径与插件已就绪 · 总目录：$($cfg.projectsRoot)"
+        }
+    }
 }
 
 # Events
@@ -1694,13 +1796,20 @@ if ($StartTab -ge 0 -and $StartTab -lt $ctrl["MainTabs"].Items.Count) {
     if ($navButtons[$StartTab]) { $navButtons[$StartTab].IsChecked = $true }
 }
 if ($VerifyOnly) {
+    $ctrl["TxtClientName"].Text = "Apple"
+    $ctrl["CmbProjectType"].Text = "宣传片"
+    Update-CreatePreview
+    $nonEmptyPreviewOk = $ctrl["TxtPreviewProjPath"].Text.Contains("Apple")
+    $ctrl["TxtClientName"].Text = ""
+    $ctrl["CmbProjectType"].Text = ""
+    Update-CreatePreview
     $ctrl["CmbRulePresets"].SelectedIndex = 1
     $window.Dispatcher.Invoke([System.Windows.Threading.DispatcherPriority]::Background, [action]{})
     $previewTreeOk = $ctrl["TxtRuleFoldersPreview"].Text.Contains("├─") -or $ctrl["TxtRuleFoldersPreview"].Text.Contains("└─")
     $previewEnabledOk = $ctrl["BtnApplyPreset"].IsEnabled
     $ctrl["CmbRulePresets"].SelectedIndex = 0
     $window.Dispatcher.Invoke([System.Windows.Threading.DispatcherPriority]::Background, [action]{})
-    Write-Output ("EXE_GUI_VERIFY_OK:" + $ctrl["MainTabs"].Items.Count + ":" + $previewEnabledOk + ":" + $ctrl["BtnApplyPreset"].IsEnabled + ":" + $previewTreeOk)
+    Write-Output ("EXE_GUI_VERIFY_OK:" + $ctrl["MainTabs"].Items.Count + ":" + $previewEnabledOk + ":" + $ctrl["BtnApplyPreset"].IsEnabled + ":" + $previewTreeOk + ":" + $nonEmptyPreviewOk)
     return
 }
 $window.ShowDialog() | Out-Null

@@ -279,7 +279,10 @@ def check_preview_structure():
     """preview_structure.py 是用户拍板前唯一看得见的东西：它建的目录必须和 folders 完全一致，
     且第二次 --make 必须被拒绝（绝不覆盖用户已有目录）。"""
     script = os.path.join(ROOT, "skills", "project-spec-architect", "scripts", "preview_structure.py")
-    rules_path = os.path.join(ROOT, "rules.json")
+    # 始终用 rules.default.json（若含 categories 则同样支持下探大类目录），避免本地切换预设影响基线断言
+    rules_path = os.path.join(ROOT, "rules.default.json")
+    if not os.path.isfile(rules_path):
+        rules_path = os.path.join(ROOT, "rules.json")
     with open(rules_path, "r", encoding="utf-8-sig") as f:
         rules = json.load(f)
 
@@ -298,8 +301,13 @@ def check_preview_structure():
         assert ("_" + "0" * seq_digits + "\\") not in p.stdout, "目录里的 SEQ 与文件名不一致"
 
         tops = os.listdir(target)
-        assert len(tops) == 1, f"应只建出一个示例项目目录，实际: {tops}"
+        assert len(tops) == 1, f"应只建出一个顶层目录，实际: {tops}"
         proj_root = os.path.join(target, tops[0])
+        cats = (rules.get("project") or {}).get("categories") or []
+        if cats:
+            sub = os.listdir(proj_root)
+            assert len(sub) == 1, f"启用大类时大类下应只建出一个示例项目，实际: {sub}"
+            proj_root = os.path.join(proj_root, sub[0])
         missing = [
             rel for rel in (rules.get("folders") or [])
             if not os.path.isdir(os.path.join(proj_root, rel.replace("\\", os.sep)))

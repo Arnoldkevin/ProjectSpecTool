@@ -1542,13 +1542,13 @@ function Build-StandardTarget {
             if ($s -match '\{SEQ\}') { break }
             $beforeSeq += (Expand-SpecTemplate -Template $s -Vars $vars -CleanEmptySeparators $cleanSep)
         }
-        $scanParent = if ($beforeSeq.Count -gt 0) { Join-Path $ProjectPath ($beforeSeq -join '\') } else { $ProjectPath }
+        $scanParent = if ($beforeSeq.Count -gt 0) { [System.IO.Path]::Combine($ProjectPath, ($beforeSeq -join '\')) } else { $ProjectPath }
         $vars["SEQ"] = Get-NextDateSeq -TargetDir $scanParent -DateStr $dateStr -SeqDigits $seqDigits
         $relDir = Expand-SpecTemplate -Template $dirTpl -Vars $vars -CleanEmptySeparators $cleanSep
-        $dir = Join-Path $ProjectPath $relDir
+        $dir = if ($relDir) { [System.IO.Path]::Combine($ProjectPath, $relDir) } else { $ProjectPath }
     } else {
         $relDir = Expand-SpecTemplate -Template $dirTpl -Vars $vars -CleanEmptySeparators $cleanSep
-        $dir = Join-Path $ProjectPath $relDir
+        $dir = if ($relDir) { [System.IO.Path]::Combine($ProjectPath, $relDir) } else { $ProjectPath }
         if ($fileTpl -match '\{SEQ\}') {
             $vars["SEQ"] = Get-NextDateSeq -TargetDir $dir -DateStr $dateStr -SeqDigits $seqDigits
         }
@@ -1560,7 +1560,7 @@ function Build-StandardTarget {
     return [PSCustomObject]@{
         TargetDir = $dir
         FileName = $file
-        FullPath = (Join-Path $dir $file)
+        FullPath = ([System.IO.Path]::Combine($dir, $file))
     }
 }
 
