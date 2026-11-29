@@ -2,11 +2,12 @@
 """
 tests/test_cross_runtime.py
 Cross-runtime consistency tests verifying that Desktop (PowerShell), After Effects (JSX via Node vm),
-Cinema 4D (Python), and Blender (Python) produce identical results for shared formatting, template
-expansion, and directory version-increment rules, plus checks for New-SpecManualMarkdown,
-Get-AiRuleArchitectPrompt, UTF-8 BOM, and validate_rules.py.
+Cinema 4D (Python), Blender (Python) and the validate_rules.py preview produce identical results for
+shared formatting, template expansion, and directory version-increment rules, plus checks for
+New-SpecManualMarkdown, Get-AiRuleArchitectPrompt, UTF-8 BOM, and validate_rules.py.
 """
 import datetime
+import importlib.util
 import json
 import os
 import subprocess
@@ -44,6 +45,7 @@ def run_ps_tests(ver_dirs):
     with tempfile.TemporaryDirectory() as tmpdir:
         ps_script = os.path.join(tmpdir, "pst_cross_runtime_check.ps1")
         manual_tmp = os.path.join(tmpdir, "manual_test.md")
+        res_tmp = os.path.join(tmpdir, "ps_res.json")
         d_empty = ver_dirs["empty"]
         d_std = ver_dirs["std"]
         d_dot = ver_dirs["dot"]
@@ -92,15 +94,18 @@ foreach ($req in @("SKILL.md", "industry-presets.md", "rules-schema.md", "valida
 }}
 if ($prompt.Length -gt 2000) {{ throw "AI prompt unexpectedly large (should stay path-only)" }}
 
-Write-Output ($res | ConvertTo-Json -Compress)
+# Write results to a UTF-8 file instead of stdout: on a zh-CN Windows the console
+# pipe uses GBK, so decoding stdout as UTF-8 mangles every Chinese value.
+Write-Utf8NoBom -Path "{res_tmp}" -Text ($res | ConvertTo-Json -Compress)
 ''')
         proc = subprocess.run(
             ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps_script],
-            capture_output=True, text=True, encoding="utf-8"
+            capture_output=True, text=True, encoding="utf-8", errors="replace"
         )
         if proc.returncode != 0:
             raise RuntimeError(f"PowerShell test failed:\n{proc.stderr}\n{proc.stdout}")
-        ps_res = json.loads(proc.stdout.strip().splitlines()[-1])
+        with open(res_tmp, "r", encoding="utf-8-sig") as f:
+            ps_res = json.loads(f.read())
         assert ps_res["date_full"] == today_yyyymmdd
         assert ps_res["date_short"] == today_yymmdd
         assert ps_res["tpl_client_empty"] == "261129_产品练习"
@@ -209,6 +214,30 @@ def run_py_core_tests(mod, ext, ver_dirs):
     }
 
 
+def load_validator():
+    path = os.path.join(ROOT, "skills", "project-spec-architect", "scripts", "validate_rules.py")
+    spec = importlib.util.spec_from_file_location("ps_validate_rules", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def run_validator_tests(mod):
+    """validate_rules.py carries its own preview implementation - the 5th runtime.
+    Its preview is what users actually read when confirming a draft, so it must
+    agree with the four product runtimes."""
+    return {
+        "date_full": mod.format_date("yyyyMMdd"),
+        "date_short": mod.format_date("yyMMdd"),
+        "date_dash": mod.format_date("yyyy-MM-dd"),
+        "tpl_basic": mod.expand_preview("{P}_AE_{O}_{V}_{A}", {"P": "银河E8", "O": "片头", "V": "V01", "A": "张三"}, True),
+        "tpl_opt_o_empty": mod.expand_preview("{P}{_O}_{V}_{R}", {"P": "银河E8", "O": "", "V": "V02", "R": "1080p"}, True),
+        "tpl_opt_o_val": mod.expand_preview("{P}{_O}_{V}_{R}", {"P": "银河E8", "O": "竖屏", "V": "V02", "R": "1080x1920"}, True),
+        "tpl_trailing_sep": mod.expand_preview("{O}_{V}_", {"O": "镜头03", "V": "V02"}, True),
+        "tpl_no_prefix": mod.expand_preview("{O}_{V}", {"P": "银河E8", "O": "主场景", "V": "v01"}, True),
+    }
+
+
 def check_ps1_bom():
     for rel in ["ProjectSpecTool.ps1", os.path.join("core", "ProjectSpecCore.ps1"), "install.ps1"]:
         raw = open(os.path.join(ROOT, rel), "rb").read(3)
@@ -258,6 +287,9 @@ def main():
         c4d_res = run_py_core_tests(c4d_mod, ".c4d", ver_dirs)
         bl_res = run_py_core_tests(bl_mod, ".blend", ver_dirs)
 
+    val_mod = load_validator()
+    val_res = run_validator_tests(val_mod)
+
     shared_keys = [
         "date_full", "date_short", "date_dash",
         "ver_maj", "ver_min",
@@ -267,6 +299,11 @@ def main():
         "next_std_maj", "next_std_min",
         "next_dot_maj", "next_dot_min",
     ]
+    # validate_rules.py has date/template previews but no version-increment logic,
+    # so it only joins the shared comparison for those keys.
+    validator_keys = [k for k in shared_keys if k.startswith(("date_", "tpl_"))]
+    assert len(validator_keys) == 8, validator_keys
+
     for k in shared_keys:
         vals = {
             "ps": ps_res[k],
@@ -274,6 +311,8 @@ def main():
             "c4d": c4d_res[k],
             "blender": bl_res[k],
         }
+        if k in validator_keys:
+            vals["validator"] = val_res[k]
         if len(set(vals.values())) != 1:
             raise AssertionError(f"Mismatch for key '{k}': {vals}")
 
