@@ -9,3 +9,6 @@ dist/
 *.tmp
 .DS_Store
 Thumbs.db
+
+# Local agent workspace (session memory, per-machine scratch)
+.workbuddy/
