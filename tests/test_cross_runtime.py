@@ -291,6 +291,12 @@ def check_preview_structure():
         if p.returncode != 0:
             raise RuntimeError("preview_structure 失败:\n" + (p.stderr or "") + (p.stdout or ""))
 
+        # 预览里目录与文件名共用一组示例值：SEQ 必须从 1 起，否则会出现
+        # 「..._00 目录 / ..._01_ 文件」这种自相矛盾的预览
+        seq_digits = int((rules.get("formats") or {}).get("seqDigits") or 2)
+        assert str(1).zfill(seq_digits) in p.stdout, "预览的 SEQ 应从 01 起（与工具实际递增一致）"
+        assert ("_" + "0" * seq_digits + "\\") not in p.stdout, "目录里的 SEQ 与文件名不一致"
+
         tops = os.listdir(target)
         assert len(tops) == 1, f"应只建出一个示例项目目录，实际: {tops}"
         proj_root = os.path.join(target, tops[0])

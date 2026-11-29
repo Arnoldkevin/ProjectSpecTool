@@ -87,7 +87,7 @@ def sample_vars(rules, args):
         "P": client[:3] if client else project[:4],   # 短前缀，贴真实使用
         "A": "<制作人>",
         "R": "1920x1080",
-        "SEQ": "0" * int(fmt.get("seqDigits") or 2),
+        "SEQ": str(1).zfill(int(fmt.get("seqDigits") or 2)),
         "V": vprefix + str(1).zfill(vdigits),
     }
 
@@ -136,12 +136,10 @@ def main():
 
     # 命名示例：把每组规则的真实落点展开给人看
     rows = []
-    seq = int(fmt.get("seqDigits") or 2)
     for nr in rules.get("namingRules") or []:
+        # 目录与文件名必须用同一组示例值，否则会出现「目录 _00 / 文件 _01」这种自相矛盾的预览
         d = expand_preview(str(nr.get("dir") or ""), vars_dict, clean)
-        v = dict(vars_dict)
-        v["SEQ"] = str(1).zfill(seq)
-        n = expand_preview(str(nr.get("template") or ""), v, clean)
+        n = expand_preview(str(nr.get("template") or ""), vars_dict, clean)
         ext = str(nr.get("defaultExt") or "")
         label = str(nr.get("label") or nr.get("key") or "")
         rows.append((label, (d + "\\" if d else "") + n + ext))
