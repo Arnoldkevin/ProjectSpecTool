@@ -275,6 +275,36 @@ def setup_version_fixtures(base_tmp):
     return {"empty": d_empty, "std": d_std, "dot": d_dot}
 
 
+def check_preview_structure():
+    """preview_structure.py 是用户拍板前唯一看得见的东西：它建的目录必须和 folders 完全一致，
+    且第二次 --make 必须被拒绝（绝不覆盖用户已有目录）。"""
+    script = os.path.join(ROOT, "skills", "project-spec-architect", "scripts", "preview_structure.py")
+    rules_path = os.path.join(ROOT, "rules.json")
+    with open(rules_path, "r", encoding="utf-8-sig") as f:
+        rules = json.load(f)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        target = os.path.join(tmp, "sample")
+        cmd = [sys.executable, script, rules_path, "--make", target]
+        p = subprocess.run(cmd, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
+        if p.returncode != 0:
+            raise RuntimeError("preview_structure 失败:\n" + (p.stderr or "") + (p.stdout or ""))
+
+        tops = os.listdir(target)
+        assert len(tops) == 1, f"应只建出一个示例项目目录，实际: {tops}"
+        proj_root = os.path.join(target, tops[0])
+        missing = [
+            rel for rel in (rules.get("folders") or [])
+            if not os.path.isdir(os.path.join(proj_root, rel.replace("\\", os.sep)))
+        ]
+        assert not missing, f"preview_structure 漏建目录: {missing}"
+
+        p2 = subprocess.run(cmd, capture_output=True, text=True,
+                            encoding="utf-8", errors="replace")
+        assert p2.returncode != 0, "覆盖保护失效：对已存在的项目目录第二次 --make 应被拒绝"
+
+
 def main():
     check_ps1_bom()
     with tempfile.TemporaryDirectory() as fix_tmp:
@@ -289,6 +319,7 @@ def main():
 
     val_mod = load_validator()
     val_res = run_validator_tests(val_mod)
+    check_preview_structure()
 
     shared_keys = [
         "date_full", "date_short", "date_dash",
