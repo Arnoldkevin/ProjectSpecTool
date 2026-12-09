@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>项目规范助手 v3.0 · 结构线框</title>
+<title>项目规范助手 v3.0 · 结构线框（第 3 版）</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; border-radius: 0; }
   html { font-size: 12px; }
@@ -14,6 +14,7 @@
   .gray { color: #888; }
   .b { font-weight: bold; }
   .t13 { font-size: 13px; }
+  [hidden] { display: none !important; }
 
   /* ---------- 查看器外壳（不属于线框本体） ---------- */
   #top {
@@ -23,8 +24,21 @@
   #top .title { font-size: 13px; font-weight: bold; margin-right: 8px; }
   #top .spacer { flex: 1; }
   #legend { color: #888; }
+  #fb { border-bottom: 1px solid #000; padding: 6px 12px; display: flex; gap: 8px; align-items: center; }
+  #fb .fb-t { color: #888; flex: none; }
   #main { padding: 12px; }
   #main.all { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+
+  /* ---------- 可点反馈：hover / 按下 / 选中 ---------- */
+  .btn, .link, .sw, .ent-l, .lrow, .orow, .wrow2, .box.click { cursor: pointer; }
+  .btn:hover, .sw:hover, .ent-l:hover, .lrow:hover, .orow:hover, .wrow2:hover, .box.click:hover { background: #eee; }
+  .btn:active, .sw:active, .ent-l:active, .lrow:active, .orow:active, .wrow2:active, .box.click:active { background: #888; }
+  .btn.pri:hover { background: #888; color: #fff; }
+  .btn.on:hover { background: #000; color: #fff; }
+  .link:hover { color: #000; }
+  .btn:focus, .sw:focus, input:focus, [contenteditable="true"]:focus { outline: 1px solid #000; outline-offset: 0; }
+  .lrow.head, .orow.head, .wrow2.head { cursor: default; }
+  .lrow.head:hover, .orow.head:hover, .wrow2.head:hover { background: #fff; }
 
   button, .btn {
     font: inherit; color: #000; background: #fff;
@@ -38,14 +52,24 @@
   .tag { border: 1px solid #000; padding: 0 4px; background: #000; color: #fff; }
   .tag.sec { background: #fff; color: #000; border-color: #888; }
   .link { color: #888; text-decoration: underline; cursor: pointer; }
+  .sw { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 4px; border: 1px solid #888; }
+  .sw .sw-box { width: 10px; height: 10px; border: 1px solid #000; background: #fff; display: inline-block; }
+  .sw.on .sw-box { background: #000; }
+  .sw.on { border-color: #000; }
 
   input.box, .box {
     border: 1px solid #000; height: 26px; padding: 0 6px; background: #fff;
     display: flex; align-items: center; overflow: hidden; white-space: nowrap;
   }
+  input.box { font: inherit; color: #000; display: block; }
+  input.box::placeholder { color: #888; }
   .box.ph { color: #888; }
   .box.dash { border-style: dashed; border-color: #888; }
   .box.multi { height: auto; padding: 6px; white-space: pre-wrap; word-break: break-all; align-items: flex-start; }
+
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: #eee; }
+  ::-webkit-scrollbar-thumb { background: #888; border: 1px solid #fff; }
 
   /* ---------- 画布与标注 ---------- */
   .stage { display: flex; gap: 12px; align-items: flex-start; }
@@ -55,10 +79,8 @@
     width: 860px; height: 520px; border: 1px solid #000; background: #fff;
     position: relative; overflow: hidden; transform-origin: top left;
   }
-  .frame.tall { height: 540px; }
-  .note {
-    width: 260px; flex: none; border: 1px dashed #888; padding: 8px; color: #000;
-  }
+  .frame.tall { height: 620px; }
+  .note { width: 260px; flex: none; border: 1px dashed #888; padding: 8px; color: #000; }
   #main.all .note { width: auto; }
   .note h4 { font-size: 12px; margin-bottom: 4px; }
   .note p { color: #888; margin-bottom: 4px; }
@@ -68,67 +90,69 @@
   .dim { color: #888; }
 
   /* ---------- 通用区块 ---------- */
-  .titlebar {
-    height: 28px; border-bottom: 1px solid #000; padding: 0 10px;
-    display: flex; align-items: center; gap: 8px;
-  }
+  .titlebar { height: 28px; border-bottom: 1px solid #000; padding: 0 10px; display: flex; align-items: center; gap: 8px; }
   .titlebar .spacer { flex: 1; }
-  .toolbar {
-    height: 44px; border-bottom: 1px solid #000; padding: 0 12px;
-    display: flex; align-items: center; gap: 8px;
-  }
+  .toolbar { height: 44px; border-bottom: 1px solid #000; padding: 0 12px; display: flex; align-items: center; gap: 8px; }
   .toolbar .spacer { flex: 1; }
+  .filterbar { height: 32px; border-bottom: 1px solid #000; padding: 0 12px; display: flex; align-items: center; gap: 6px; }
+  .filterbar .spacer { flex: 1; }
   .row { display: flex; align-items: center; gap: 8px; }
   .label { width: 96px; flex: none; }
   .label.w120 { width: 120px; }
 
-  /* ---------- 画布 1：首屏「最近改动」条目流 ---------- */
-  .grp {
-    height: 24px; border-bottom: 1px solid #000; padding: 0 8px;
-    display: flex; align-items: center; gap: 8px;
-  }
+  /* ---------- 画布 1：首屏「最近改动」 ---------- */
+  .stream { height: 515px; overflow-y: auto; }
+  .grp { height: 24px; border-bottom: 1px solid #000; padding: 0 8px; display: flex; align-items: center; gap: 8px; }
   .grp.fold { border-bottom: 1px dashed #888; }
   .grp .spacer { flex: 1; }
+  .mgrp { height: 20px; border-bottom: 1px dashed #888; padding: 0 8px 0 20px; display: flex; align-items: center; gap: 8px; }
+  .mgrp .spacer { flex: 1; }
   .ent { border-bottom: 1px solid #eee; padding: 4px 8px; }
   .ent.sel { background: #eee; border-bottom: 1px solid #000; }
+  .ent-main { display: flex; gap: 8px; }
+  .ent-l { flex: 1; min-width: 0; }
+  .ent-r { width: 224px; flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
   .e1 { display: flex; align-items: center; gap: 8px; height: 22px; }
   .e-mark { width: 24px; flex: none; }
   .e-kind { width: 52px; flex: none; }
   .e-name { flex: 1; min-width: 0; white-space: normal; word-break: break-all; }
-  .e-act { display: flex; gap: 4px; flex: none; }
   .e2 { display: flex; align-items: center; gap: 8px; height: 20px; }
-  .e-proj { width: 250px; flex: none; overflow: hidden; white-space: nowrap; }
+  .e-proj { width: 230px; flex: none; overflow: hidden; white-space: nowrap; }
   .e-mod { width: 175px; flex: none; white-space: nowrap; }
-  .e-marks { width: 115px; flex: none; display: flex; gap: 4px; align-items: center; white-space: nowrap; }
   .e-note { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .e3 { display: flex; align-items: center; gap: 6px; height: 26px; margin-top: 4px; }
+  .ent-x { display: flex; align-items: center; gap: 6px; height: 26px; margin-top: 4px; }
   .more { height: 24px; padding: 0 8px; display: flex; align-items: center; gap: 8px; }
 
-  /* ---------- 画布 2：项目详情 ---------- */
+  /* ---------- 画布 2：项目详情（工程 + 产出两段） ---------- */
   .phead { height: 52px; border-bottom: 1px solid #000; padding: 6px 12px; }
   .phead .l1 { display: flex; align-items: center; gap: 8px; height: 20px; }
   .phead .l1 .spacer { flex: 1; }
   .phead .l2 { display: flex; align-items: center; gap: 8px; height: 20px; }
   .phead .l2 .spacer { flex: 1; }
-  .subbar {
-    height: 36px; border-bottom: 1px solid #000; padding: 0 12px;
-    display: flex; align-items: center; gap: 6px;
-  }
+  .subbar { height: 36px; border-bottom: 1px solid #000; padding: 0 12px; display: flex; align-items: center; gap: 6px; }
   .subbar .spacer { flex: 1; }
-  .body { display: flex; height: 422px; }
-  .list { width: 578px; border-right: 1px solid #000; position: relative; }
-  .lrow { display: flex; align-items: center; height: 28px; border-bottom: 1px solid #eee; padding: 0 8px; }
-  .lrow.head { border-bottom: 1px solid #000; }
-  .lrow.sel { background: #eee; border-bottom: 1px solid #000; border-top: 1px solid #000; }
+  .body { display: flex; height: 503px; }
+  .col-l { width: 578px; border-right: 1px solid #000; }
+  .seg { height: 24px; border-bottom: 1px solid #000; padding: 0 8px; display: flex; align-items: center; gap: 8px; }
+  .seg .spacer { flex: 1; }
+  .lrow, .orow { display: flex; align-items: center; height: 28px; border-bottom: 1px solid #eee; padding: 0 8px; }
+  .lrow.head, .orow.head { border-bottom: 1px solid #000; }
+  .lrow.sel, .orow.sel { background: #eee; border-bottom: 1px solid #000; border-top: 1px solid #000; }
+  .orow { display: block; height: 50px; padding: 4px 8px; }
+  .o1 { height: 22px; display: flex; align-items: center; }
+  .o2 { height: 20px; display: flex; align-items: center; gap: 8px; }
   .c-mark { width: 40px; flex: none; }
   .c-kind { width: 52px; flex: none; }
   .c-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 8px; }
   .c-mod { width: 120px; flex: none; padding-right: 8px; }
   .c-note { width: 150px; flex: none; color: #888; overflow: hidden; white-space: nowrap; }
-  .drop {
-    position: absolute; left: 8px; right: 8px; bottom: 8px; height: 76px;
-    border: 1px dashed #888; padding: 6px 8px;
-  }
+  .o-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .o-use { width: 105px; flex: none; white-space: nowrap; }
+  .o-date { width: 125px; flex: none; white-space: nowrap; }
+  .o-res { width: 120px; flex: none; white-space: nowrap; }
+  .o-note { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .drop { margin: 8px; height: 76px; border: 1px dashed #888; padding: 6px 8px; }
+  .drop.over { border-style: solid; border-color: #000; background: #eee; }
   .drop .d1 { height: 20px; }
   .drop .d2 { display: flex; align-items: center; gap: 6px; height: 24px; margin-top: 4px; }
   .insp { width: 280px; flex: none; padding: 8px 10px; }
@@ -136,28 +160,26 @@
   .insp .sec:last-child { border-bottom: 0; }
   .insp .h { color: #888; margin-bottom: 4px; }
 
-  /* ---------- 画布 3：全部项目 ---------- */
-  .wall-grid { padding: 12px; display: grid; grid-template-columns: repeat(3, 270px); gap: 12px; }
+  /* ---------- 画布 3：全部项目（项目列表） ---------- */
+  .wrow2 { display: flex; align-items: center; height: 28px; border-bottom: 1px solid #eee; padding: 0 8px; }
+  .wrow2.head { border-bottom: 1px solid #000; }
+  .wrow2.sel { background: #eee; border-bottom: 1px solid #000; border-top: 1px solid #000; }
+  .w-id { width: 90px; flex: none; }
+  .w-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 8px; }
+  .w-cnt { width: 70px; flex: none; }
+  .w-mod { width: 150px; flex: none; }
+  .w-st { width: 100px; flex: none; }
+  .w-op { width: 90px; flex: none; text-align: right; }
   .statusbar {
     position: absolute; left: 0; right: 0; bottom: 0; height: 24px;
-    border-top: 1px solid #000; padding: 0 12px; display: flex; align-items: center; gap: 8px;
+    border-top: 1px solid #000; padding: 0 12px; display: flex; align-items: center; gap: 8px; background: #fff;
   }
   .statusbar .spacer { flex: 1; }
-  .card { width: 270px; height: 96px; border: 1px solid #888; padding: 8px; }
-  .card.active { border-color: #000; background: #eee; }
-  .card .r1 { display: flex; align-items: center; height: 18px; }
-  .card .r1 .spacer { flex: 1; }
-  .card .r2 { font-size: 13px; font-weight: bold; height: 22px; overflow: hidden; white-space: nowrap; }
-  .card .r3, .card .r4 { height: 18px; display: flex; }
-  .card .r3 span:first-child, .card .r4 span:first-child { width: 60px; color: #888; }
 
   /* ---------- 画布 4：新建弹层 ---------- */
   .dimmed { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #eee; }
   .ghost { border: 1px dashed #888; height: 96px; }
-  .modal {
-    position: absolute; left: 170px; top: 56px; width: 520px; height: 400px;
-    background: #fff; border: 1px solid #000;
-  }
+  .modal { position: absolute; left: 170px; top: 56px; width: 520px; height: 400px; background: #fff; border: 1px solid #000; }
   .modal .mhead { height: 32px; border-bottom: 1px solid #000; padding: 0 10px; display: flex; align-items: center; }
   .modal .mhead .spacer { flex: 1; }
   .modal .mbody { padding: 12px; }
@@ -171,10 +193,7 @@
 
   /* ---------- 画布 5：设置窗口 ---------- */
   .desk { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #eee; }
-  .win {
-    position: absolute; left: 150px; top: 20px; width: 560px; height: 480px;
-    background: #fff; border: 1px solid #000;
-  }
+  .win { position: absolute; left: 150px; top: 20px; width: 560px; height: 480px; background: #fff; border: 1px solid #000; }
   .win .whead { height: 32px; border-bottom: 1px solid #000; padding: 0 10px; display: flex; align-items: center; }
   .win .whead .spacer { flex: 1; }
   .win .wbody { padding: 10px 12px; }
@@ -194,7 +213,7 @@
 <body>
 
 <div id="top">
-  <span class="title">v3.0 结构线框 · 只讨论结构，不谈视觉</span>
+  <span class="title">v3.0 结构线框 · 第 3 版 · 只讨论结构</span>
   <button id="btn-home" data-mode="home">最近改动（首屏）</button>
   <button id="btn-detail" data-mode="detail">项目详情</button>
   <button id="btn-wall" data-mode="wall">全部项目</button>
@@ -204,217 +223,552 @@
   <span class="spacer"></span>
   <span id="legend">实线 = 常驻结构　虚线 = 条件出现 / 拖放落点 / 标注</span>
 </div>
+<div id="fb">
+  <span class="fb-t">操作反馈</span>
+  <span id="fb-text">原型可点：按钮有 hover / 按下 / 选中 / 跳转反馈；真实动作（打开工程、写文件）只提示不执行。</span>
+</div>
 
 <div id="main" class="all">
 
   <!-- ============ 画布 1：首屏「最近改动」（跨项目条目流） ============ -->
-  <div class="stage" data-mode="home" data-w="860" data-h="540">
+  <div class="stage" data-mode="home" data-w="860" data-h="620">
     <div class="frame-wrap"><div class="frame tall" id="f-home">
       <div class="titlebar">
         <span class="b">项目规范助手</span>
         <span class="gray">v3.0</span>
         <span class="gray">当前激活</span>
-        <span class="box" style="width:210px;height:20px">P2026-018 品牌片头_春季战役 ▾</span>
+        <span class="box click" style="width:210px;height:20px" data-act="menu" data-name="切换当前激活项目（插件端读它）">P2026-018 品牌片头_春季战役 ▾</span>
         <span class="spacer"></span>
         <span class="dim">标题栏 28px · 激活项目切换是配角（插件端读它）</span>
-        <span class="btn sm">全部项目</span>
-        <span class="btn sm">设置</span>
+        <span class="btn sm" data-nav="wall">全部项目</span>
+        <span class="btn sm" data-nav="settings">设置</span>
       </div>
       <div class="toolbar">
-        <div class="box ph" style="width:300px">搜索全部项目里的工程名 / 备注</div>
-        <span class="btn sm on">全部</span>
-        <span class="btn sm">AE</span>
-        <span class="btn sm">C4D</span>
-        <span class="btn sm">Blender</span>
-        <span class="btn sm">Premiere</span>
+        <input class="box" style="width:300px" placeholder="搜索全部项目里的工程名 / 备注" data-act="search">
+        <span class="gray">跨全部 8 个项目 · 共 312 个工程</span>
+        <span class="spacer"></span>
+        <span class="dim">工具栏 44px</span>
+        <span class="btn sec" data-nav="modal">+ 新建项目</span>
+      </div>
+      <div class="filterbar" data-group="type">
+        <span class="dim">类型</span>
+        <span class="btn sm on" data-filter>全部</span>
+        <span class="btn sm" data-filter>AE</span>
+        <span class="btn sm" data-filter>C4D</span>
+        <span class="btn sm" data-filter>Blender</span>
+        <span class="btn sm" data-filter>Premiere</span>
         <span class="gray">|</span>
-        <span class="btn sm">★</span>
-        <span class="btn sm">☆</span>
-        <span class="btn sm">测试</span>
+        <span class="sw" data-toggle="star" tabindex="0"><span class="sw-box"></span>只看 ★/☆</span>
         <span class="spacer"></span>
-        <span class="btn sec">+ 新建项目</span>
+        <span class="dim">筛选条 32px</span>
       </div>
 
-      <div class="grp">
-        <span class="b">今天</span><span class="dim">3 条 · 本地日期 00:00 起</span>
-        <span class="spacer"></span>
-        <span class="dim">分组头 24px</span>
-      </div>
-      <div class="ent sel">
-        <div class="e1">
-          <span class="e-mark">★</span>
-          <span class="e-kind">AE</span>
-          <span class="e-name mono">P2026-018_品牌片头_主合成_V03.aep</span>
-          <span class="e-act"><span class="btn sm">打开</span><span class="btn sm">打开所在文件夹</span><span class="btn sm">写备注</span></span>
+      <div class="stream" id="home-stream">
+        <div class="grp">
+          <span class="b">今天</span><span>5 条</span><span class="dim">本地日期 00:00 起</span>
+          <span class="spacer"></span>
+          <span class="dim">分组头 24px</span>
+          <span class="btn sm" data-act="more" data-target="g-today">加载更多（还有 2 条）</span>
         </div>
-        <div class="e2">
-          <span class="e-proj"><span class="gray">项目 </span><span class="mono">P2026-018</span> 品牌片头_春季战役</span>
-          <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-08 19:20</span></span>
-          <span class="e-marks"><span class="gray">标记 </span><span class="tag sec">★</span><span class="tag sec">☆</span><span class="tag sec">测试</span></span>
-          <span class="e-note"><span class="gray">备注 </span>1. 主合成，渲染前核对输出用途</span>
-        </div>
-        <div class="e3">
-          <span class="gray">行内改备注</span>
-          <div class="box dash" style="width:520px;height:22px">1. 主合成，渲染前核对输出用途</div>
-          <span class="btn sm">保存</span>
-          <span class="btn sm">取消</span>
-          <span class="dim">展开态 +26px，不跳走</span>
-        </div>
-      </div>
-      <div class="ent">
-        <div class="e1">
-          <span class="e-mark">☆</span>
-          <span class="e-kind">C4D</span>
-          <span class="e-name mono">P2026-017_电商大促_主视觉KV_三维字_V02.c4d</span>
-          <span class="e-act"><span class="btn sm">打开</span><span class="btn sm">打开所在文件夹</span><span class="btn sm">写备注</span></span>
-        </div>
-        <div class="e2">
-          <span class="e-proj"><span class="gray">项目 </span><span class="mono">P2026-017</span> 电商大促_主视觉KV</span>
-          <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-08 15:02</span></span>
-          <span class="e-marks"><span class="gray">标记 </span><span class="tag sec">★</span><span class="tag sec">☆</span><span class="tag sec">测试</span></span>
-          <span class="e-note"><span class="gray">备注 </span>Octane 渲染，输出到 06</span>
-        </div>
-      </div>
+        <div id="g-today">
+          <div class="ent sel" data-mark="★">
+            <div class="ent-main">
+              <div class="ent-l" data-act="open" data-name="P2026-018_品牌片头_主合成_V03.aep">
+                <div class="e1"><span class="e-mark">★</span><span class="e-kind">AE</span><span class="e-name mono">P2026-018_品牌片头_主合成_V03.aep</span></div>
+                <div class="e2">
+                  <span class="e-proj link" data-nav="detail">项目 P2026-018 品牌片头_春季战役</span>
+                  <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-08 19:20</span></span>
+                  <span class="e-note"><span class="gray">备注 </span><span class="note-text">1. 主合成，渲染前核对输出用途</span></span>
+                </div>
+              </div>
+              <div class="ent-r">
+                <span class="btn sm" data-act="open" data-name="P2026-018_品牌片头_主合成_V03.aep">打开</span>
+                <span class="btn sm" data-act="folder" data-name="03_AE合成工程">打开文件夹</span>
+                <span class="btn sm" data-act="note">备注</span>
+                <span class="btn sm" data-act="mark">标记</span>
+              </div>
+            </div>
+            <div class="ent-x" hidden>
+              <span class="gray">行内改备注</span>
+              <input class="box" style="width:480px;height:22px" value="1. 主合成，渲染前核对输出用途">
+              <span class="btn sm" data-act="note-save">保存</span>
+              <span class="btn sm" data-act="note-cancel">取消</span>
+              <span class="dim">展开态 +26px，不跳走</span>
+            </div>
+            <div class="ent-x" hidden>
+              <span class="gray">改标记</span>
+              <span class="btn sm" data-act="mark-set" data-mark="★">★</span>
+              <span class="btn sm" data-act="mark-set" data-mark="☆">☆</span>
+              <span class="btn sm" data-act="mark-set" data-mark="测试">测试</span>
+              <span class="btn sm" data-act="mark-set" data-mark="">无</span>
+            </div>
+          </div>
 
-      <div class="grp">
-        <span class="b">昨天</span><span class="dim">5 条 · 昨天 00:00–23:59</span>
-        <span class="spacer"></span>
-        <span class="dim">条目 50px（文件名换行时 72px，不截断）</span>
-      </div>
-      <div class="ent">
-        <div class="e1">
-          <span class="e-mark"></span>
-          <span class="e-kind">Blender</span>
-          <span class="e-name mono">P2026-018_背景循环_V02.blend</span>
-          <span class="e-act"><span class="btn sm">打开</span><span class="btn sm">打开所在文件夹</span><span class="btn sm">写备注</span></span>
-        </div>
-        <div class="e2">
-          <span class="e-proj"><span class="gray">项目 </span><span class="mono">P2026-018</span> 品牌片头_春季战役</span>
-          <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-07 18:33</span></span>
-          <span class="e-marks"><span class="gray">标记 </span><span class="tag sec">★</span><span class="tag sec">☆</span><span class="tag sec">测试</span></span>
-          <span class="e-note"><span class="gray">备注 </span>测试草稿</span>
-        </div>
-      </div>
-      <div class="ent">
-        <div class="e1">
-          <span class="e-mark">★</span>
-          <span class="e-kind">Premiere</span>
-          <span class="e-name mono">P2026-016_产品发布会_开场_剪辑_V04.prproj</span>
-          <span class="e-act"><span class="btn sm">打开</span><span class="btn sm">打开所在文件夹</span><span class="btn sm">写备注</span></span>
-        </div>
-        <div class="e2">
-          <span class="e-proj"><span class="gray">项目 </span><span class="mono">P2026-016</span> 产品发布会_开场</span>
-          <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-07 11:20</span></span>
-          <span class="e-marks"><span class="gray">标记 </span><span class="tag sec">★</span><span class="tag sec">☆</span><span class="tag sec">测试</span></span>
-          <span class="e-note"><span class="gray">备注 </span>1. 多通道输出 2. 字幕待定</span>
-        </div>
-      </div>
+          <div class="ent" data-mark="☆">
+            <div class="ent-main">
+              <div class="ent-l" data-act="open" data-name="P2026-017_电商大促_主视觉KV_三维字_V02.c4d">
+                <div class="e1"><span class="e-mark">☆</span><span class="e-kind">C4D</span><span class="e-name mono">P2026-017_电商大促_主视觉KV_三维字_V02.c4d</span></div>
+                <div class="e2">
+                  <span class="e-proj link" data-nav="detail">项目 P2026-017 电商大促_主视觉KV</span>
+                  <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-08 15:02</span></span>
+                  <span class="e-note"><span class="gray">备注 </span><span class="note-text">Octane 渲染，输出到 06</span></span>
+                </div>
+              </div>
+              <div class="ent-r">
+                <span class="btn sm" data-act="open" data-name="P2026-017_电商大促_主视觉KV_三维字_V02.c4d">打开</span>
+                <span class="btn sm" data-act="folder" data-name="04_C4D">打开文件夹</span>
+                <span class="btn sm" data-act="note">备注</span>
+                <span class="btn sm" data-act="mark">标记</span>
+              </div>
+            </div>
+          </div>
 
-      <div class="grp">
-        <span class="b">本周</span><span class="dim">12 条 · 本周一 00:00 起（不含今天 / 昨天）</span>
-        <span class="spacer"></span>
-        <span class="btn sm">加载更多（还有 9 条）</span>
-      </div>
-      <div class="ent">
-        <div class="e1">
-          <span class="e-mark">☆</span>
-          <span class="e-kind">AE</span>
-          <span class="e-name mono">P2026-015_城市宣传片_30s_字幕条_V01.aep</span>
-          <span class="e-act"><span class="btn sm">打开</span><span class="btn sm">打开所在文件夹</span><span class="btn sm">写备注</span></span>
-        </div>
-        <div class="e2">
-          <span class="e-proj"><span class="gray">项目 </span><span class="mono">P2026-015</span> 城市宣传片_30s</span>
-          <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-05 14:51</span></span>
-          <span class="e-marks"><span class="gray">标记 </span><span class="tag sec">★</span><span class="tag sec">☆</span><span class="tag sec">测试</span></span>
-          <span class="e-note"><span class="gray">备注 </span>标题层待客户确认</span>
-        </div>
-      </div>
+          <div class="ent" data-mark="">
+            <div class="ent-main">
+              <div class="ent-l" data-act="open" data-name="P2026-016_产品发布会_开场_剪辑_V04.prproj">
+                <div class="e1"><span class="e-mark"></span><span class="e-kind">Premiere</span><span class="e-name mono">P2026-016_产品发布会_开场_剪辑_V04.prproj</span></div>
+                <div class="e2">
+                  <span class="e-proj link" data-nav="detail">项目 P2026-016 产品发布会_开场</span>
+                  <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-08 11:20</span></span>
+                  <span class="e-note"><span class="gray">备注 </span><span class="note-text">字幕待定，等客户回</span></span>
+                </div>
+              </div>
+              <div class="ent-r">
+                <span class="btn sm" data-act="open" data-name="P2026-016_产品发布会_开场_剪辑_V04.prproj">打开</span>
+                <span class="btn sm" data-act="folder" data-name="02_PR">打开文件夹</span>
+                <span class="btn sm" data-act="note">备注</span>
+                <span class="btn sm" data-act="mark">标记</span>
+              </div>
+            </div>
+          </div>
 
-      <div class="grp fold">
-        <span class="b">更早</span><span class="dim">128 条 · 本周一之前 · 默认折叠，展开后按周懒加载</span>
-        <span class="spacer"></span>
-        <span class="btn sm">展开 ▸</span>
-      </div>
-      <div class="more">
-        <span class="dim">每组默认最多渲染 100 条，超出走「加载更多」；不做虚拟滚动（原因见右侧说明）</span>
+          <div class="ent" data-mark="★" hidden>
+            <div class="ent-main">
+              <div class="ent-l" data-act="open" data-name="P2026-018_片头_标题动画_V02.aep">
+                <div class="e1"><span class="e-mark">★</span><span class="e-kind">AE</span><span class="e-name mono">P2026-018_片头_标题动画_V02.aep</span></div>
+                <div class="e2">
+                  <span class="e-proj link" data-nav="detail">项目 P2026-018 品牌片头_春季战役</span>
+                  <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-08 09:47</span></span>
+                  <span class="e-note"><span class="gray">备注 </span><span class="note-text">标题层待客户确认</span></span>
+                </div>
+              </div>
+              <div class="ent-r">
+                <span class="btn sm" data-act="open" data-name="P2026-018_片头_标题动画_V02.aep">打开</span>
+                <span class="btn sm" data-act="folder" data-name="03_AE合成工程">打开文件夹</span>
+                <span class="btn sm" data-act="note">备注</span>
+                <span class="btn sm" data-act="mark">标记</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="ent" data-mark="" hidden>
+            <div class="ent-main">
+              <div class="ent-l" data-act="open" data-name="P2026-015_城市宣传片_30s_调色_V01.prproj">
+                <div class="e1"><span class="e-mark"></span><span class="e-kind">Premiere</span><span class="e-name mono">P2026-015_城市宣传片_30s_调色_V01.prproj</span></div>
+                <div class="e2">
+                  <span class="e-proj link" data-nav="detail">项目 P2026-015 城市宣传片_30s</span>
+                  <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-08 08:15</span></span>
+                  <span class="e-note"><span class="gray">备注 </span><span class="note-text">调色第一版</span></span>
+                </div>
+              </div>
+              <div class="ent-r">
+                <span class="btn sm" data-act="open" data-name="P2026-015_城市宣传片_30s_调色_V01.prproj">打开</span>
+                <span class="btn sm" data-act="folder" data-name="02_PR">打开文件夹</span>
+                <span class="btn sm" data-act="note">备注</span>
+                <span class="btn sm" data-act="mark">标记</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grp">
+          <span class="b">昨天</span><span>3 条</span><span class="dim">昨天 00:00–23:59</span>
+          <span class="spacer"></span>
+          <span class="dim">条目 50px（文件名换行时 72px，不截断）</span>
+          <span class="btn sm" data-act="more" data-target="g-yesterday">加载更多（还有 1 条）</span>
+        </div>
+        <div id="g-yesterday">
+          <div class="ent" data-mark="">
+            <div class="ent-main">
+              <div class="ent-l" data-act="open" data-name="P2026-018_背景循环_V02.blend">
+                <div class="e1"><span class="e-mark"></span><span class="e-kind">Blender</span><span class="e-name mono">P2026-018_背景循环_V02.blend</span></div>
+                <div class="e2">
+                  <span class="e-proj link" data-nav="detail">项目 P2026-018 品牌片头_春季战役</span>
+                  <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-07 18:33</span></span>
+                  <span class="e-note"><span class="gray">备注 </span><span class="note-text">测试草稿</span></span>
+                </div>
+              </div>
+              <div class="ent-r">
+                <span class="btn sm" data-act="open" data-name="P2026-018_背景循环_V02.blend">打开</span>
+                <span class="btn sm" data-act="folder" data-name="05_Blender">打开文件夹</span>
+                <span class="btn sm" data-act="note">备注</span>
+                <span class="btn sm" data-act="mark">标记</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="ent" data-mark="★">
+            <div class="ent-main">
+              <div class="ent-l" data-act="open" data-name="P2026-018_产品镜头_主工程_V05.c4d">
+                <div class="e1"><span class="e-mark">★</span><span class="e-kind">C4D</span><span class="e-name mono">P2026-018_产品镜头_主工程_V05.c4d</span></div>
+                <div class="e2">
+                  <span class="e-proj link" data-nav="detail">项目 P2026-018 品牌片头_春季战役</span>
+                  <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-07 11:20</span></span>
+                  <span class="e-note"><span class="gray">备注 </span><span class="note-text">1. 多通道输出 2. 字幕待定</span></span>
+                </div>
+              </div>
+              <div class="ent-r">
+                <span class="btn sm" data-act="open" data-name="P2026-018_产品镜头_主工程_V05.c4d">打开</span>
+                <span class="btn sm" data-act="folder" data-name="04_C4D">打开文件夹</span>
+                <span class="btn sm" data-act="note">备注</span>
+                <span class="btn sm" data-act="mark">标记</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="ent" data-mark="☆" hidden>
+            <div class="ent-main">
+              <div class="ent-l" data-act="open" data-name="P2026-017_电商大促_主视觉KV_平面_V03.aep">
+                <div class="e1"><span class="e-mark">☆</span><span class="e-kind">AE</span><span class="e-name mono">P2026-017_电商大促_主视觉KV_平面_V03.aep</span></div>
+                <div class="e2">
+                  <span class="e-proj link" data-nav="detail">项目 P2026-017 电商大促_主视觉KV</span>
+                  <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-07 09:05</span></span>
+                  <span class="e-note"><span class="gray">备注 </span><span class="note-text">KV 已过稿</span></span>
+                </div>
+              </div>
+              <div class="ent-r">
+                <span class="btn sm" data-act="open" data-name="P2026-017_电商大促_主视觉KV_平面_V03.aep">打开</span>
+                <span class="btn sm" data-act="folder" data-name="03_AE合成工程">打开文件夹</span>
+                <span class="btn sm" data-act="note">备注</span>
+                <span class="btn sm" data-act="mark">标记</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grp">
+          <span class="b">本周</span><span>6 条</span><span class="dim">本周一 00:00 起（不含今天 / 昨天）</span>
+          <span class="spacer"></span>
+          <span class="btn sm" data-act="more" data-target="g-week">加载更多（还有 4 条）</span>
+        </div>
+        <div id="g-week">
+          <div class="ent" data-mark="☆">
+            <div class="ent-main">
+              <div class="ent-l" data-act="open" data-name="P2026-015_城市宣传片_30s_字幕条_V01.aep">
+                <div class="e1"><span class="e-mark">☆</span><span class="e-kind">AE</span><span class="e-name mono">P2026-015_城市宣传片_30s_字幕条_V01.aep</span></div>
+                <div class="e2">
+                  <span class="e-proj link" data-nav="detail">项目 P2026-015 城市宣传片_30s</span>
+                  <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-05 14:51</span></span>
+                  <span class="e-note"><span class="gray">备注 </span><span class="note-text">标题层待客户确认</span></span>
+                </div>
+              </div>
+              <div class="ent-r">
+                <span class="btn sm" data-act="open" data-name="P2026-015_城市宣传片_30s_字幕条_V01.aep">打开</span>
+                <span class="btn sm" data-act="folder" data-name="03_AE合成工程">打开文件夹</span>
+                <span class="btn sm" data-act="note">备注</span>
+                <span class="btn sm" data-act="mark">标记</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="ent" data-mark="">
+            <div class="ent-main">
+              <div class="ent-l" data-act="open" data-name="P2026-013_栏目包装_片头合集_V02.aep">
+                <div class="e1"><span class="e-mark"></span><span class="e-kind">AE</span><span class="e-name mono">P2026-013_栏目包装_片头合集_V02.aep</span></div>
+                <div class="e2">
+                  <span class="e-proj link" data-nav="detail">项目 P2026-013 栏目包装_片头合集</span>
+                  <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-04 10:15</span></span>
+                  <span class="e-note"><span class="gray">备注 </span><span class="note-text">—</span></span>
+                </div>
+              </div>
+              <div class="ent-r">
+                <span class="btn sm" data-act="open" data-name="P2026-013_栏目包装_片头合集_V02.aep">打开</span>
+                <span class="btn sm" data-act="folder" data-name="03_AE合成工程">打开文件夹</span>
+                <span class="btn sm" data-act="note">备注</span>
+                <span class="btn sm" data-act="mark">标记</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="ent" data-mark="" hidden>
+            <div class="ent-main">
+              <div class="ent-l" data-act="open" data-name="P2026-012_展会循环屏_4K_主工程_V01.c4d">
+                <div class="e1"><span class="e-mark"></span><span class="e-kind">C4D</span><span class="e-name mono">P2026-012_展会循环屏_4K_主工程_V01.c4d</span></div>
+                <div class="e2">
+                  <span class="e-proj link" data-nav="detail">项目 P2026-012 展会循环屏_4K</span>
+                  <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-03 17:40</span></span>
+                  <span class="e-note"><span class="gray">备注 </span><span class="note-text">4K 输出，渲染慢</span></span>
+                </div>
+              </div>
+              <div class="ent-r">
+                <span class="btn sm" data-act="open" data-name="P2026-012_展会循环屏_4K_主工程_V01.c4d">打开</span>
+                <span class="btn sm" data-act="folder" data-name="04_C4D">打开文件夹</span>
+                <span class="btn sm" data-act="note">备注</span>
+                <span class="btn sm" data-act="mark">标记</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="ent" data-mark="★" hidden>
+            <div class="ent-main">
+              <div class="ent-l" data-act="open" data-name="P2026-018_品牌片头_主合成_V02.aep">
+                <div class="e1"><span class="e-mark">★</span><span class="e-kind">AE</span><span class="e-name mono">P2026-018_品牌片头_主合成_V02.aep</span></div>
+                <div class="e2">
+                  <span class="e-proj link" data-nav="detail">项目 P2026-018 品牌片头_春季战役</span>
+                  <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-02 16:09</span></span>
+                  <span class="e-note"><span class="gray">备注 </span><span class="note-text">上一版，留档</span></span>
+                </div>
+              </div>
+              <div class="ent-r">
+                <span class="btn sm" data-act="open" data-name="P2026-018_品牌片头_主合成_V02.aep">打开</span>
+                <span class="btn sm" data-act="folder" data-name="03_AE合成工程">打开文件夹</span>
+                <span class="btn sm" data-act="note">备注</span>
+                <span class="btn sm" data-act="mark">标记</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="ent" data-mark="" hidden>
+            <div class="ent-main">
+              <div class="ent-l" data-act="open" data-name="P2026-014_品牌片头_冬季_主合成_V01.aep">
+                <div class="e1"><span class="e-mark"></span><span class="e-kind">AE</span><span class="e-name mono">P2026-014_品牌片头_冬季_主合成_V01.aep</span></div>
+                <div class="e2">
+                  <span class="e-proj link" data-nav="detail">项目 P2026-014 品牌片头_冬季</span>
+                  <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-01 14:12</span></span>
+                  <span class="e-note"><span class="gray">备注 </span><span class="note-text">—</span></span>
+                </div>
+              </div>
+              <div class="ent-r">
+                <span class="btn sm" data-act="open" data-name="P2026-014_品牌片头_冬季_主合成_V01.aep">打开</span>
+                <span class="btn sm" data-act="folder" data-name="03_AE合成工程">打开文件夹</span>
+                <span class="btn sm" data-act="note">备注</span>
+                <span class="btn sm" data-act="mark">标记</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="ent" data-mark="" hidden>
+            <div class="ent-main">
+              <div class="ent-l" data-act="open" data-name="P2026-013_栏目包装_片头合集_V01.aep">
+                <div class="e1"><span class="e-mark"></span><span class="e-kind">AE</span><span class="e-name mono">P2026-013_栏目包装_片头合集_V01.aep</span></div>
+                <div class="e2">
+                  <span class="e-proj link" data-nav="detail">项目 P2026-013 栏目包装_片头合集</span>
+                  <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-01 09:30</span></span>
+                  <span class="e-note"><span class="gray">备注 </span><span class="note-text">旧版，可删</span></span>
+                </div>
+              </div>
+              <div class="ent-r">
+                <span class="btn sm" data-act="open" data-name="P2026-013_栏目包装_片头合集_V01.aep">打开</span>
+                <span class="btn sm" data-act="folder" data-name="03_AE合成工程">打开文件夹</span>
+                <span class="btn sm" data-act="note">备注</span>
+                <span class="btn sm" data-act="mark">标记</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grp fold">
+          <span class="b">更早</span><span>298 条</span><span class="dim">本周一之前 · 按月分组</span>
+          <span class="spacer"></span>
+          <span class="btn sm" data-act="fold" data-target="g-months">展开 ▸</span>
+        </div>
+        <div id="g-months" hidden>
+          <div class="mgrp">
+            <span class="b">2026-11</span><span>96 条</span>
+            <span class="spacer"></span>
+            <span class="btn sm" data-act="more" data-target="m-11">加载更多（还有 95 条）</span>
+          </div>
+          <div id="m-11">
+            <div class="ent" data-mark="">
+              <div class="ent-main">
+                <div class="ent-l" data-act="open" data-name="P2026-013_栏目包装_片头合集_V00.aep">
+                  <div class="e1"><span class="e-mark"></span><span class="e-kind">AE</span><span class="e-name mono">P2026-013_栏目包装_片头合集_V00.aep</span></div>
+                  <div class="e2">
+                    <span class="e-proj link" data-nav="detail">项目 P2026-013 栏目包装_片头合集</span>
+                    <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-11-21 10:02</span></span>
+                    <span class="e-note"><span class="gray">备注 </span><span class="note-text">—</span></span>
+                  </div>
+                </div>
+                <div class="ent-r">
+                  <span class="btn sm" data-act="open" data-name="P2026-013_栏目包装_片头合集_V00.aep">打开</span>
+                  <span class="btn sm" data-act="folder" data-name="03_AE合成工程">打开文件夹</span>
+                  <span class="btn sm" data-act="note">备注</span>
+                  <span class="btn sm" data-act="mark">标记</span>
+                </div>
+              </div>
+            </div>
+            <div class="ent" data-mark="☆" hidden>
+              <div class="ent-main">
+                <div class="ent-l" data-act="open" data-name="P2026-012_展会循环屏_4K_贴图_V02.c4d">
+                  <div class="e1"><span class="e-mark">☆</span><span class="e-kind">C4D</span><span class="e-name mono">P2026-012_展会循环屏_4K_贴图_V02.c4d</span></div>
+                  <div class="e2">
+                    <span class="e-proj link" data-nav="detail">项目 P2026-012 展会循环屏_4K</span>
+                    <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-11-18 15:20</span></span>
+                    <span class="e-note"><span class="gray">备注 </span><span class="note-text">贴图已替换</span></span>
+                  </div>
+                </div>
+                <div class="ent-r">
+                  <span class="btn sm" data-act="open" data-name="P2026-012_展会循环屏_4K_贴图_V02.c4d">打开</span>
+                  <span class="btn sm" data-act="folder" data-name="04_C4D">打开文件夹</span>
+                  <span class="btn sm" data-act="note">备注</span>
+                  <span class="btn sm" data-act="mark">标记</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mgrp">
+            <span class="b">2026-10</span><span>118 条</span>
+            <span class="spacer"></span>
+            <span class="btn sm" data-act="more" data-target="m-10">加载更多（还有 117 条）</span>
+          </div>
+          <div id="m-10">
+            <div class="ent" data-mark="">
+              <div class="ent-main">
+                <div class="ent-l" data-act="open" data-name="P2026-012_展会循环屏_4K_主工程_V00.c4d">
+                  <div class="e1"><span class="e-mark"></span><span class="e-kind">C4D</span><span class="e-name mono">P2026-012_展会循环屏_4K_主工程_V00.c4d</span></div>
+                  <div class="e2">
+                    <span class="e-proj link" data-nav="detail">项目 P2026-012 展会循环屏_4K</span>
+                    <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-10-28 09:44</span></span>
+                    <span class="e-note"><span class="gray">备注 </span><span class="note-text">旧版，可删</span></span>
+                  </div>
+                </div>
+                <div class="ent-r">
+                  <span class="btn sm" data-act="open" data-name="P2026-012_展会循环屏_4K_主工程_V00.c4d">打开</span>
+                  <span class="btn sm" data-act="folder" data-name="04_C4D">打开文件夹</span>
+                  <span class="btn sm" data-act="note">备注</span>
+                  <span class="btn sm" data-act="mark">标记</span>
+                </div>
+              </div>
+            </div>
+            <div class="ent" data-mark="" hidden>
+              <div class="ent-main">
+                <div class="ent-l" data-act="open" data-name="P2026-011_品牌片头_2026全年合集_主合成_V12.aep">
+                  <div class="e1"><span class="e-mark"></span><span class="e-kind">AE</span><span class="e-name mono">P2026-011_品牌片头_2026全年合集_主合成_V12.aep</span></div>
+                  <div class="e2">
+                    <span class="e-proj link" data-nav="detail">项目 P2026-011 品牌片头_2026 全年合集</span>
+                    <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-10-12 11:08</span></span>
+                    <span class="e-note"><span class="gray">备注 </span><span class="note-text">全年合集，已封版</span></span>
+                  </div>
+                </div>
+                <div class="ent-r">
+                  <span class="btn sm" data-act="open" data-name="P2026-011_品牌片头_2026全年合集_主合成_V12.aep">打开</span>
+                  <span class="btn sm" data-act="folder" data-name="03_AE合成工程">打开文件夹</span>
+                  <span class="btn sm" data-act="note">备注</span>
+                  <span class="btn sm" data-act="mark">标记</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mgrp">
+            <span class="b">2026-09 及更早</span><span>84 条</span>
+            <span class="spacer"></span>
+            <span class="btn sm" data-act="more" data-target="m-09">加载更多（还有 83 条）</span>
+          </div>
+          <div id="m-09">
+            <div class="ent" data-mark="★" hidden>
+              <div class="ent-main">
+                <div class="ent-l" data-act="open" data-name="P2026-011_品牌片头_2026全年合集_片尾_V03.aep">
+                  <div class="e1"><span class="e-mark">★</span><span class="e-kind">AE</span><span class="e-name mono">P2026-011_品牌片头_2026全年合集_片尾_V03.aep</span></div>
+                  <div class="e2">
+                    <span class="e-proj link" data-nav="detail">项目 P2026-011 品牌片头_2026 全年合集</span>
+                    <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-09-19 16:41</span></span>
+                    <span class="e-note"><span class="gray">备注 </span><span class="note-text">片尾定稿</span></span>
+                  </div>
+                </div>
+                <div class="ent-r">
+                  <span class="btn sm" data-act="open" data-name="P2026-011_品牌片头_2026全年合集_片尾_V03.aep">打开</span>
+                  <span class="btn sm" data-act="folder" data-name="03_AE合成工程">打开文件夹</span>
+                  <span class="btn sm" data-act="note">备注</span>
+                  <span class="btn sm" data-act="mark">标记</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="more">
+          <span class="dim">每组默认最多渲染 100 条，超出走「加载更多」；更早按月分组、懒加载；不做虚拟滚动（原因见右侧说明）</span>
+        </div>
       </div>
     </div></div>
     <div class="note">
       <h4>画布 1 · 最近改动（首屏）</h4>
-      <p>对应旧页签：2「工程总览与备忘(★)」的工程列表 + 备忘，被抽出来跨项目聚合；3「文件改名与归档」不在这里。</p>
-      <p>为什么是条目流，不是项目卡片墙：</p>
+      <p>对应旧页签：2「工程总览与备忘(★)」的工程列表 + 备忘，抽出来跨项目聚合；3「文件改名与归档」不在这里。</p>
+      <p>点击路径：</p>
       <ul>
-        <li>每天多次的动作是「回到正在干的活」，而活分布在 1~3 个项目里；墙要求先选项目，多一次点击，还看不到上次改到哪。</li>
-        <li>条目流把打开 / 打开所在文件夹 / 写备注 / 改标记直接放在条目上，不用先进项目。</li>
-        <li>工程来源有 AE / C4D / Blender / Premiere 四种，跨项目聚合才能一眼看全今天动了什么。</li>
-        <li>卡片墙只适合「选项目」（低频），所以降为画布 3 的二级入口，不是删掉。</li>
+        <li>点工程行（文件名 / 行内空白）= 打开工程（原型只提示）。</li>
+        <li>点「项目 P2026-0xx …」= 进画布 2 项目详情。</li>
+        <li>标题栏「全部项目」→ 画布 3；「设置」→ 画布 5；工具栏「+ 新建项目」→ 画布 4。</li>
       </ul>
-      <p>分组边界：</p>
+      <p>这一版加了什么：</p>
       <ul>
-        <li>今天 = 本地日期今天 00:00 起；昨天 = 昨天 00:00–23:59；本周 = 本周一 00:00 起且不含今天 / 昨天；更早 = 本周一之前。</li>
-        <li>按自然日而不是「24 小时内」，避免跨零点后同一批工程跳组；周起点取周一。</li>
-        <li>更早默认折叠，展开后按周再分，不一次性铺开。</li>
+        <li>筛选条：全部 / AE / C4D / Blender / Premiere + 「只看 ★/☆」开关（单选 + 开关，原型可点）。</li>
+        <li>动作收成右侧一组并右对齐：打开 / 打开文件夹 / 备注 / 标记，各行完全对齐。</li>
+        <li>分组头带数量：今天 5 条、昨天 3 条、本周 6 条、更早 298 条（展开后按月分组）。</li>
+        <li>副标题「跨全部 8 个项目 · 共 312 个工程」，说明在看全量。</li>
       </ul>
-      <p>条目很多时怎么翻：</p>
-      <ul>
-        <li>每组默认最多渲染 100 条，超出在组头显示「加载更多（还有 N 条）」。</li>
-        <li>更早组折叠 + 按周懒加载；扫描按 mtime 倒序取前 N 条再渲染，不整盘排序。</li>
-        <li>不做虚拟滚动：文件名要求完整不截断，行高会在 50 / 72 之间变，可变行高虚拟滚动容易抖动；分组分页每组只有几十到一百条，DOM 量可控。</li>
-      </ul>
-      <p>配角与次级入口：</p>
-      <ul>
-        <li>标题栏保留「当前激活项目」切换（插件端读这个全局设置），只是配角。</li>
-        <li>「全部项目」在标题栏；「+ 新建项目」在工具栏最右，更次级。</li>
-        <li>尺寸：标题栏 28px、工具栏 44px、分组头 24px、条目 50px（换行 72px）、行内备注展开 +26px。</li>
-      </ul>
+      <p>为什么是条目流不是卡片墙：每天多次的动作分布在 1~3 个项目里，墙要先选项目；条目流把动作直接放在条目上；四种工程来源需要跨项目聚合。</p>
+      <p>分组边界：今天 = 本地今天 00:00 起；昨天 = 昨天 00:00–23:59；本周 = 本周一 00:00 起且不含今天 / 昨天；更早 = 本周一之前。按自然日不按「24 小时内」，避免跨零点跳组。</p>
+      <p>翻页：每组最多渲染 100 条，超出在组头「加载更多」；更早折叠 + 按月懒加载。不做虚拟滚动：文件名不截断导致行高在 50 / 72px 间变，可变行高虚拟滚动易抖动。</p>
+      <p>尺寸：标题栏 28px、工具栏 44px、筛选条 32px、分组头 24px、月分组头 20px、条目 50px（换行 72px）、动作组宽 224px、行内编辑 +26px。</p>
     </div>
   </div>
 
-  <!-- ============ 画布 2：项目详情 ============ -->
-  <div class="stage" data-mode="detail" data-w="860" data-h="540">
+  <!-- ============ 画布 2：项目详情（工程 + 产出两段） ============ -->
+  <div class="stage" data-mode="detail" data-w="860" data-h="620">
     <div class="frame-wrap"><div class="frame tall" id="f-detail">
       <div class="titlebar">
         <span class="b">项目规范助手</span>
         <span class="gray">v3.0</span>
         <span class="spacer"></span>
         <span class="dim">标题栏 28px</span>
-        <span class="btn sm">全部项目</span>
-        <span class="btn sm">设置</span>
+        <span class="btn sm" data-nav="wall">全部项目</span>
+        <span class="btn sm" data-nav="settings">设置</span>
       </div>
       <div class="phead">
         <div class="l1">
-          <span class="btn sm sec">← 最近改动</span>
+          <span class="btn sm sec" data-nav="home">← 最近改动</span>
           <span class="t13 b">品牌片头_春季战役</span>
           <span class="mono gray">P2026-018</span>
           <span class="tag">当前激活</span>
           <span class="spacer"></span>
+          <span>工程 23 · 产出 41</span>
           <span class="dim">项目头 52px</span>
         </div>
         <div class="l2">
-          <span class="gray">路径</span>
+          <span class="gray">根目录</span>
           <span class="mono">D:\Projects\P2026-018_品牌片头_春季战役</span>
-          <span class="btn sm">复制</span>
+          <span class="btn sm" data-act="copy" data-name="D:\Projects\P2026-018_品牌片头_春季战役">复制</span>
           <span class="spacer"></span>
-          <span class="dim">从首屏条目的「项目」或全部项目卡片进入</span>
+          <span class="dim">从首屏条目的「项目」或全部项目列表的一行进入</span>
         </div>
       </div>
       <div class="subbar">
-        <div class="box ph" style="width:180px;height:24px">搜索本项目工程名 / 备注</div>
-        <span class="btn sm on">全部</span>
-        <span class="btn sm">AE</span>
-        <span class="btn sm">C4D</span>
-        <span class="btn sm">Blender</span>
-        <span class="btn sm">Premiere</span>
+        <input class="box" style="width:180px;height:24px" placeholder="搜索本项目工程 / 产出" data-act="search">
         <span class="gray">|</span>
-        <span class="btn sm">★</span>
-        <span class="btn sm">☆</span>
+        <span data-group="dtype" style="display:flex;gap:6px">
+          <span class="btn sm on" data-filter>全部</span>
+          <span class="btn sm" data-filter>AE</span>
+          <span class="btn sm" data-filter>C4D</span>
+          <span class="btn sm" data-filter>Blender</span>
+          <span class="btn sm" data-filter>Premiere</span>
+        </span>
+        <span class="gray">|</span>
+        <span class="sw" data-toggle="star" tabindex="0"><span class="sw-box"></span>只看 ★/☆</span>
         <span class="spacer"></span>
         <span class="dim">筛选栏 36px</span>
-        <span class="box" style="width:110px;height:24px">最后修改 ↓</span>
-        <span class="btn sm">重新扫描</span>
+        <span class="box click" style="width:110px;height:24px" data-act="sort" data-name="最后修改 ↓">最后修改 ↓</span>
+        <span class="btn sm" data-act="rescan">重新扫描</span>
       </div>
       <div class="body">
-        <div class="list">
+        <div class="col-l">
+          <div class="seg">
+            <span class="b">工程</span><span>23</span><span class="dim">工程文件（.aep / .c4d / .blend / .prproj）</span>
+            <span class="spacer"></span>
+            <span class="dim">段头 24px · 行高 28px</span>
+          </div>
           <div class="lrow head">
             <span class="c-mark">标记</span>
             <span class="c-kind">类型</span>
@@ -422,116 +776,173 @@
             <span class="c-mod">最后修改 ↓</span>
             <span class="c-note">备注预览</span>
           </div>
-          <div class="lrow sel">
+          <div class="lrow sel" data-act="select" data-type="工程" data-kind="AE" data-mark="★ 主工程"
+               data-path="D:\Projects\P2026-018_品牌片头_春季战役\03_AE合成工程\P2026-018_品牌片头_主合成_V03.aep"
+               data-note="1. 主合成，渲染前先核对输出用途&#10;2. 字幕条工程不要覆盖&#10;3. 客户确认后锁版本">
             <span class="c-mark">★</span>
             <span class="c-kind">AE</span>
             <span class="c-name mono">P2026-018_品牌片头_主合成_V03.aep</span>
             <span class="c-mod mono">2026-12-08 19:20</span>
             <span class="c-note">1. 主合成，渲染前核对…</span>
           </div>
-          <div class="lrow">
+          <div class="lrow" data-act="select" data-type="工程" data-kind="AE" data-mark="☆ 重点"
+               data-path="D:\Projects\P2026-018_品牌片头_春季战役\03_AE合成工程\P2026-018_片头_标题动画_V02.aep"
+               data-note="标题层待客户确认">
             <span class="c-mark">☆</span>
             <span class="c-kind">AE</span>
             <span class="c-name mono">P2026-018_片头_标题动画_V02.aep</span>
             <span class="c-mod mono">2026-12-08 15:02</span>
             <span class="c-note">标题层待客户确认</span>
           </div>
-          <div class="lrow">
+          <div class="lrow" data-act="select" data-type="工程" data-kind="C4D" data-mark="无"
+               data-path="D:\Projects\P2026-018_品牌片头_春季战役\04_C4D\P2026-018_三维LOGO_V01.c4d"
+               data-note="Octane 渲染，输出到 06">
             <span class="c-mark"></span>
             <span class="c-kind">C4D</span>
             <span class="c-name mono">P2026-018_三维LOGO_V01.c4d</span>
             <span class="c-mod mono">2026-12-07 18:33</span>
             <span class="c-note">Octane 渲染，输出到 06</span>
           </div>
-          <div class="lrow">
+          <div class="lrow" data-act="select" data-type="工程" data-kind="C4D" data-mark="★ 主工程"
+               data-path="D:\Projects\P2026-018_品牌片头_春季战役\04_C4D\P2026-018_产品镜头_主工程_V05.c4d"
+               data-note="1. 多通道输出&#10;2. 字幕待定">
             <span class="c-mark">★</span>
             <span class="c-kind">C4D</span>
             <span class="c-name mono">P2026-018_产品镜头_主工程_V05.c4d</span>
             <span class="c-mod mono">2026-12-07 11:20</span>
             <span class="c-note">1. 多通道输出 2. …</span>
           </div>
-          <div class="lrow">
+          <div class="lrow" data-act="select" data-type="工程" data-kind="Blender" data-mark="测试"
+               data-path="D:\Projects\P2026-018_品牌片头_春季战役\05_Blender\P2026-018_背景循环_V02.blend"
+               data-note="测试草稿">
             <span class="c-mark"></span>
             <span class="c-kind">Blender</span>
             <span class="c-name mono">P2026-018_背景循环_V02.blend</span>
             <span class="c-mod mono">2026-12-06 16:09</span>
             <span class="c-note">测试草稿</span>
           </div>
-          <div class="lrow">
-            <span class="c-mark">☆</span>
-            <span class="c-kind">AE</span>
-            <span class="c-name mono">P2026-018_字幕条_V01.aep</span>
-            <span class="c-mod mono">2026-12-05 14:51</span>
-            <span class="c-note"></span>
+
+          <div class="seg">
+            <span class="b">产出</span><span>41</span><span class="dim">渲染输出 / 交付文件</span>
+            <span class="spacer"></span>
+            <span class="dim">用途：AE 小样 / 交付同事 / 整片草稿 / 审片 / 最终交付</span>
           </div>
-          <div class="lrow">
-            <span class="c-mark"></span>
-            <span class="c-kind">AE</span>
-            <span class="c-name mono">P2026-018_片尾_V02.aep</span>
-            <span class="c-mod mono">2026-12-04 10:15</span>
-            <span class="c-note"></span>
+          <div class="orow" data-act="select" data-type="产出" data-use="审片" data-res="1920×1080" data-date="2026-12-08"
+               data-path="D:\Projects\P2026-018_品牌片头_春季战役\06_渲染输出\P2026-018_品牌片头_主合成_审片_V03.mp4"
+               data-note="给客户看，带水印">
+            <div class="o1"><span class="o-name mono">P2026-018_品牌片头_主合成_审片_V03.mp4</span></div>
+            <div class="o2">
+              <span class="o-use"><span class="gray">用途 </span>审片</span>
+              <span class="o-date"><span class="gray">日期 </span><span class="mono">2026-12-08</span></span>
+              <span class="o-res"><span class="gray">分辨率 </span><span class="mono">1920×1080</span></span>
+              <span class="o-note"><span class="gray">备注 </span>给客户看，带水印</span>
+            </div>
           </div>
-          <div class="lrow" style="border-bottom:0">
-            <span class="c-mark"></span>
-            <span class="c-kind">Blender</span>
-            <span class="c-name mono">P2026-018_背景循环_V01.blend</span>
-            <span class="c-mod mono">2026-12-03 09:44</span>
-            <span class="c-note">旧版，可删</span>
+          <div class="orow" data-act="select" data-type="产出" data-use="AE 小样" data-res="1920×1080" data-date="2026-12-08"
+               data-path="D:\Projects\P2026-018_品牌片头_春季战役\03_AE合成工程\06_AE渲染输出\P2026-018_标题动画_小样_V02.mov"
+               data-note="标题层动效确认用">
+            <div class="o1"><span class="o-name mono">P2026-018_标题动画_小样_V02.mov</span></div>
+            <div class="o2">
+              <span class="o-use"><span class="gray">用途 </span>AE 小样</span>
+              <span class="o-date"><span class="gray">日期 </span><span class="mono">2026-12-08</span></span>
+              <span class="o-res"><span class="gray">分辨率 </span><span class="mono">1920×1080</span></span>
+              <span class="o-note"><span class="gray">备注 </span>标题层动效确认用</span>
+            </div>
           </div>
-          <div class="drop">
+          <div class="orow" data-act="select" data-type="产出" data-use="交付同事" data-res="3840×2160" data-date="2026-12-07"
+               data-path="D:\Projects\P2026-018_品牌片头_春季战役\06_渲染输出\P2026-018_产品镜头_交付同事_V05.mov"
+               data-note="给合成同事，ProRes 4444">
+            <div class="o1"><span class="o-name mono">P2026-018_产品镜头_交付同事_V05.mov</span></div>
+            <div class="o2">
+              <span class="o-use"><span class="gray">用途 </span>交付同事</span>
+              <span class="o-date"><span class="gray">日期 </span><span class="mono">2026-12-07</span></span>
+              <span class="o-res"><span class="gray">分辨率 </span><span class="mono">3840×2160</span></span>
+              <span class="o-note"><span class="gray">备注 </span>给合成同事，ProRes 4444</span>
+            </div>
+          </div>
+          <div class="orow" data-act="select" data-type="产出" data-use="最终交付" data-res="3840×2160" data-date="2026-12-05"
+               data-path="D:\Projects\P2026-018_品牌片头_春季战役\08_DOC\P2026-018_最终交付_V01.mov"
+               data-note="已发客户，勿再改">
+            <div class="o1"><span class="o-name mono">P2026-018_最终交付_V01.mov</span></div>
+            <div class="o2">
+              <span class="o-use"><span class="gray">用途 </span>最终交付</span>
+              <span class="o-date"><span class="gray">日期 </span><span class="mono">2026-12-05</span></span>
+              <span class="o-res"><span class="gray">分辨率 </span><span class="mono">3840×2160</span></span>
+              <span class="o-note"><span class="gray">备注 </span>已发客户，勿再改</span>
+            </div>
+          </div>
+
+          <div class="drop" id="dropzone">
             <div class="d1">把文件拖到这里 → 按规范改名并归档到当前项目<span class="dim">　（拖拽时整页都是落点，此框只标位置）</span></div>
             <div class="d2">
               <span class="dim">拖入后展开：</span>
-              <span class="box dash" style="width:96px;height:22px">文件用途 ▾</span>
-              <span class="box dash" style="width:80px;height:22px">分辨率 ▾</span>
-              <span class="box dash" style="width:110px;height:22px">内容/场景名</span>
-              <span class="box dash" style="width:56px;height:22px">V01</span>
-              <span class="dim">☐ 保留原文件</span>
+              <span class="box dash click" style="width:96px;height:22px" data-act="menu" data-name="文件用途">文件用途 ▾</span>
+              <span class="box dash click" style="width:80px;height:22px" data-act="menu" data-name="分辨率">分辨率 ▾</span>
+              <span class="box dash click" style="width:110px;height:22px" data-act="menu" data-name="内容/场景名">内容/场景名</span>
+              <span class="box dash click" style="width:56px;height:22px" data-act="menu" data-name="版本号">V01</span>
+              <span class="dim sw" data-toggle="keep" tabindex="0"><span class="sw-box"></span>保留原文件</span>
             </div>
-            <div class="dim" style="height:18px">拖放区 76px · 列表行高 28px · 表头行高 28px · 改名归档只在项目内有落点</div>
+            <div class="dim" id="drop-hint" style="height:18px">拖放区 76px · 改名归档只在项目内有落点（原型可真的拖文件进来）</div>
           </div>
         </div>
         <div class="insp">
           <div class="sec">
             <div class="h">检查器 280px</div>
-            <div class="h">完整路径</div>
-            <div class="box multi mono" style="border-color:#888">D:\Projects\P2026-018_品牌片头_春季战役\03_AE合成工程\P2026-018_品牌片头_主合成_V03.aep</div>
+            <div class="h">选中：<span id="insp-type">工程</span></div>
+            <div class="box multi mono" id="insp-path" style="border-color:#888">D:\Projects\P2026-018_品牌片头_春季战役\03_AE合成工程\P2026-018_品牌片头_主合成_V03.aep</div>
             <div style="height:4px"></div>
-            <span class="btn sm">复制路径</span>
+            <span class="btn sm" data-act="copy" data-target="insp-path">复制路径</span>
           </div>
-          <div class="sec">
-            <div class="h">标记</div>
+          <div class="sec" id="insp-marks-sec">
+            <div class="h">标记 · 类型</div>
             <div class="row"><span class="tag sec">★ 主工程</span><span class="tag sec">☆ 重点</span><span class="tag sec">测试</span></div>
+            <div class="dim" id="insp-meta" style="margin-top:4px">类型 AE · 当前标记 ★ 主工程</div>
+          </div>
+          <div class="sec" id="insp-out-sec" hidden>
+            <div class="h">用途 · 规格</div>
+            <div class="dim" id="insp-out">用途 审片 · 1920×1080 · 2026-12-08</div>
           </div>
           <div class="sec">
-            <div class="h">备注</div>
-            <div class="box multi" style="height:84px;border-color:#888">1. 主合成，渲染前先核对输出用途
+            <div class="h">备注（工程与产出都能写）</div>
+            <div class="box multi" id="insp-note" style="height:84px;border-color:#888">1. 主合成，渲染前先核对输出用途
 2. 字幕条工程不要覆盖
 3. 客户确认后锁版本</div>
             <div style="height:4px"></div>
-            <span class="btn sm">编辑备注</span>
+            <span class="btn sm" id="insp-edit" data-act="editnote">编辑备注</span>
           </div>
           <div class="sec">
             <div class="h">操作</div>
-            <div class="row"><span class="btn">打开</span><span class="btn">打开所在文件夹</span></div>
+            <div class="row">
+              <span class="btn" data-act="open" data-target="insp-path">打开</span>
+              <span class="btn" data-act="folder" data-target="insp-path">打开所在文件夹</span>
+            </div>
           </div>
         </div>
       </div>
     </div></div>
     <div class="note">
-      <h4>画布 2 · 项目详情（单项目工作台）</h4>
+      <h4>画布 2 · 项目详情（工程 + 产出两段）</h4>
       <p>对应旧页签：2「工程总览与备忘(★)」；3「文件改名与归档（拖拽 / 复制）」。</p>
+      <p>点击路径：</p>
       <ul>
-        <li>不再是首屏：只有「要在这个项目里连续干活」时才进来，入口是首屏条目的「项目」、全部项目卡片、标题栏激活项目切换。</li>
-        <li>保留检查器：长备注在这里看得全、改得细；首屏只给一行预览 + 行内改。</li>
-        <li>保留拖放区：改名归档必须先确定目标项目，所以落点只在项目详情里，首屏不做。</li>
-        <li>取舍：工程用行不用卡片 —— 一个项目 20~60 个工程，行能一屏看全、列可排序。</li>
-        <li>尺寸：项目头 52px、筛选栏 36px、列表行高 28px、检查器 280px（唯一的侧栏）。</li>
+        <li>首屏（画布 1）点「项目 P2026-0xx」→ 本画布。</li>
+        <li>全部项目（画布 3）点一行 → 本画布。</li>
+        <li>本画布「← 最近改动」→ 画布 1；标题栏「全部项目」→ 画布 3；「设置」→ 画布 5。</li>
       </ul>
+      <p>怎么分段：左列上下两段，右列一个检查器。</p>
+      <ul>
+        <li>上段「工程」：文件名、类型、时间、标记、备注预览（原有那套），单行 28px。</li>
+        <li>下段「产出」：渲染输出 / 交付文件，一行一条，字段是文件名、用途、日期、分辨率、备注。用途取值：AE 小样 / 交付同事 / 整片草稿 / 审片 / 最终交付。</li>
+        <li>产出行和首屏条目一样是两行（50px）：第一行完整文件名，第二行用途 / 日期 / 分辨率 / 备注。理由：产出文件名比工程名更长，5 个字段在 578px 里放不进一行。</li>
+        <li>两段共用右侧检查器：点任一行，检查器切到「选中：工程」或「选中：产出」，都带完整路径、备注（可编辑）、打开 / 打开所在文件夹。</li>
+        <li>顶部项目信息：编号 + 名称、根目录（可复制）、工程 23 · 产出 41。</li>
+        <li>拖放区留在最下面：改名归档必须先确定目标项目。</li>
+      </ul>
+      <p>尺寸：项目头 52px、筛选栏 36px、段头 24px、工程行 28px、产出行 50px、检查器 280px、拖放区 76px。</p>
     </div>
   </div>
 
-  <!-- ============ 画布 3：全部项目（二级入口） ============ -->
+  <!-- ============ 画布 3：全部项目（项目列表） ============ -->
   <div class="stage" data-mode="wall" data-w="860" data-h="520">
     <div class="frame-wrap"><div class="frame" id="f-wall">
       <div class="titlebar">
@@ -539,90 +950,114 @@
         <span class="gray">v3.0</span>
         <span class="spacer"></span>
         <span class="dim">标题栏 28px</span>
-        <span class="btn sm">设置</span>
+        <span class="btn sm" data-nav="settings">设置</span>
       </div>
       <div class="toolbar">
-        <span class="btn sec">← 最近改动</span>
-        <div class="box ph" style="width:300px">搜索编号 / 项目名 / 路径</div>
-        <div class="box" style="width:140px">按最后修改 ▾</div>
+        <span class="btn sec" data-nav="home">← 最近改动</span>
+        <input class="box" style="width:300px" placeholder="搜索编号 / 项目名 / 路径" data-act="search">
+        <span class="box click" style="width:140px" data-act="sort" data-name="按最后改动 ▾">按最后改动 ▾</span>
         <span class="spacer"></span>
         <span class="dim">工具栏 44px</span>
-        <span class="btn sec">关联已有项目</span>
-        <span class="btn sec">新建项目</span>
+        <span class="btn sec" data-act="link">关联已有项目</span>
+        <span class="btn sec" data-nav="modal">新建项目</span>
       </div>
-      <div class="wall-grid">
-        <div class="card active">
-          <div class="r1"><span class="mono">P2026-018</span><span class="spacer"></span><span class="tag">当前激活</span></div>
-          <div class="r2">品牌片头_春季战役</div>
-          <div class="r3"><span>最后修改</span><span class="mono">2026-12-08 19:20</span></div>
-          <div class="r4"><span>工程数量</span><span class="mono">23</span></div>
-        </div>
-        <div class="card">
-          <div class="r1"><span class="mono">P2026-017</span><span class="spacer"></span><span class="link">设为激活</span></div>
-          <div class="r2">电商大促_主视觉KV</div>
-          <div class="r3"><span>最后修改</span><span class="mono">2026-12-07 11:05</span></div>
-          <div class="r4"><span>工程数量</span><span class="mono">41</span></div>
-        </div>
-        <div class="card">
-          <div class="r1"><span class="mono">P2026-016</span><span class="spacer"></span><span class="link">设为激活</span></div>
-          <div class="r2">产品发布会_开场</div>
-          <div class="r3"><span>最后修改</span><span class="mono">2026-12-05 16:48</span></div>
-          <div class="r4"><span>工程数量</span><span class="mono">12</span></div>
-        </div>
-        <div class="card">
-          <div class="r1"><span class="mono">P2026-015</span><span class="spacer"></span><span class="link">设为激活</span></div>
-          <div class="r2">城市宣传片_30s</div>
-          <div class="r3"><span>最后修改</span><span class="mono">2026-12-02 09:30</span></div>
-          <div class="r4"><span>工程数量</span><span class="mono">57</span></div>
-        </div>
-        <div class="card">
-          <div class="r1"><span class="mono">P2026-014</span><span class="spacer"></span><span class="link">设为激活</span></div>
-          <div class="r2">品牌片头_冬季</div>
-          <div class="r3"><span>最后修改</span><span class="mono">2026-11-28 14:12</span></div>
-          <div class="r4"><span>工程数量</span><span class="mono">8</span></div>
-        </div>
-        <div class="card">
-          <div class="r1"><span class="mono">P2026-013</span><span class="spacer"></span><span class="link">设为激活</span></div>
-          <div class="r2">栏目包装_片头合集</div>
-          <div class="r3"><span>最后修改</span><span class="mono">2026-11-21 10:02</span></div>
-          <div class="r4"><span>工程数量</span><span class="mono">34</span></div>
-        </div>
-        <div class="card">
-          <div class="r1"><span class="mono">P2026-012</span><span class="spacer"></span><span class="link">设为激活</span></div>
-          <div class="r2">展会循环屏_4K</div>
-          <div class="r3"><span>最后修改</span><span class="mono">2026-11-15 17:40</span></div>
-          <div class="r4"><span>工程数量</span><span class="mono">19</span></div>
-        </div>
-        <div class="card">
-          <div class="r1"><span class="mono">P2026-011</span><span class="spacer"></span><span class="link">设为激活</span></div>
-          <div class="r2">招聘宣传片</div>
-          <div class="r3"><span>最后修改</span><span class="mono">2026-11-06 13:26</span></div>
-          <div class="r4"><span>工程数量</span><span class="mono">6</span></div>
-        </div>
-        <div class="card" style="border-style:dashed">
-          <div class="r1"><span class="gray">卡片 270×96 · 间距 12 · 3 列</span></div>
-          <div class="r2 gray">（空态：还没有项目）</div>
-          <div class="r3"><span class="gray">说明</span><span class="gray">虚线 = 空态占位</span></div>
-        </div>
+      <div class="wrow2 head">
+        <span class="w-id">编号</span>
+        <span class="w-name">项目名称</span>
+        <span class="w-cnt">工程数</span>
+        <span class="w-mod">最后改动时间</span>
+        <span class="w-st">状态</span>
+        <span class="w-op">操作</span>
+      </div>
+      <div class="wrow2 sel" data-nav="detail" data-id="P2026-018">
+        <span class="w-id mono">P2026-018</span>
+        <span class="w-name">品牌片头_春季战役</span>
+        <span class="w-cnt mono">23</span>
+        <span class="w-mod mono">2026-12-08 19:20</span>
+        <span class="w-st"><span class="tag">当前激活</span></span>
+        <span class="w-op"><span class="btn sm" data-nav="detail">进入项目</span></span>
+      </div>
+      <div class="wrow2" data-nav="detail" data-id="P2026-017">
+        <span class="w-id mono">P2026-017</span>
+        <span class="w-name">电商大促_主视觉KV</span>
+        <span class="w-cnt mono">41</span>
+        <span class="w-mod mono">2026-12-08 15:02</span>
+        <span class="w-st"><span class="link" data-act="active">设为激活</span></span>
+        <span class="w-op"><span class="btn sm" data-nav="detail">进入项目</span></span>
+      </div>
+      <div class="wrow2" data-nav="detail" data-id="P2026-016">
+        <span class="w-id mono">P2026-016</span>
+        <span class="w-name">产品发布会_开场</span>
+        <span class="w-cnt mono">12</span>
+        <span class="w-mod mono">2026-12-08 11:20</span>
+        <span class="w-st"><span class="link" data-act="active">设为激活</span></span>
+        <span class="w-op"><span class="btn sm" data-nav="detail">进入项目</span></span>
+      </div>
+      <div class="wrow2" data-nav="detail" data-id="P2026-015">
+        <span class="w-id mono">P2026-015</span>
+        <span class="w-name">城市宣传片_30s</span>
+        <span class="w-cnt mono">57</span>
+        <span class="w-mod mono">2026-12-05 14:51</span>
+        <span class="w-st"><span class="link" data-act="active">设为激活</span></span>
+        <span class="w-op"><span class="btn sm" data-nav="detail">进入项目</span></span>
+      </div>
+      <div class="wrow2" data-nav="detail" data-id="P2026-014">
+        <span class="w-id mono">P2026-014</span>
+        <span class="w-name">品牌片头_冬季</span>
+        <span class="w-cnt mono">8</span>
+        <span class="w-mod mono">2026-12-01 14:12</span>
+        <span class="w-st"><span class="link" data-act="active">设为激活</span></span>
+        <span class="w-op"><span class="btn sm" data-nav="detail">进入项目</span></span>
+      </div>
+      <div class="wrow2" data-nav="detail" data-id="P2026-013">
+        <span class="w-id mono">P2026-013</span>
+        <span class="w-name">栏目包装_片头合集</span>
+        <span class="w-cnt mono">34</span>
+        <span class="w-mod mono">2026-11-21 10:02</span>
+        <span class="w-st"><span class="link" data-act="active">设为激活</span></span>
+        <span class="w-op"><span class="btn sm" data-nav="detail">进入项目</span></span>
+      </div>
+      <div class="wrow2" data-nav="detail" data-id="P2026-012">
+        <span class="w-id mono">P2026-012</span>
+        <span class="w-name">展会循环屏_4K</span>
+        <span class="w-cnt mono">19</span>
+        <span class="w-mod mono">2026-11-15 17:40</span>
+        <span class="w-st"><span class="link" data-act="active">设为激活</span></span>
+        <span class="w-op"><span class="btn sm" data-nav="detail">进入项目</span></span>
+      </div>
+      <div class="wrow2" data-nav="detail" data-id="P2026-011">
+        <span class="w-id mono">P2026-011</span>
+        <span class="w-name">品牌片头_2026 全年合集</span>
+        <span class="w-cnt mono">118</span>
+        <span class="w-mod mono">2026-11-06 13:26</span>
+        <span class="w-st"><span class="link" data-act="active">设为激活</span></span>
+        <span class="w-op"><span class="btn sm" data-nav="detail">进入项目</span></span>
       </div>
       <div class="statusbar">
-        <span>共 8 个项目</span>
+        <span>共 8 个项目 · 312 个工程</span>
         <span class="gray">当前激活</span>
-        <span class="mono">P2026-018</span>
+        <span class="mono" id="wall-active">P2026-018</span>
         <span class="spacer"></span>
-        <span class="dim">状态栏 24px</span>
+        <span class="dim">状态栏 24px · 行高 28px</span>
       </div>
     </div></div>
     <div class="note">
-      <h4>画布 3 · 全部项目（二级入口）</h4>
+      <h4>画布 3 · 全部项目（项目列表，二级入口）</h4>
       <p>对应旧页签：1「新建 / 关联项目」的已有项目列表；2 顶部的项目切换下拉。</p>
+      <p>点击路径：</p>
       <ul>
-        <li>从首屏标题栏「全部项目」进入，只在换项目 / 找老项目时来。</li>
-        <li>点击卡片 → 进画布 2；「设为激活」换掉全局激活项目（插件端跟着变）。</li>
-        <li>新建 / 关联都是低频：工具栏右侧两个次级按钮，首屏另有一个更次级的入口。</li>
-        <li>取舍：项目用卡片不用行 —— 项目只有十几个、每项 5 个字段，卡片能一眼看出「当前激活」。</li>
-        <li>尺寸：标题栏 28px、工具栏 44px、卡片 270×96、间距 12、3 列、状态栏 24px。无侧栏，故无侧栏宽。</li>
+        <li>首屏（画布 1）标题栏「全部项目」→ 本画布。</li>
+        <li>本画布点任意一行（或行内「进入项目」）→ 画布 2 项目详情。</li>
+        <li>本画布「← 最近改动」→ 画布 1；「新建项目」→ 画布 4；「设置」→ 画布 5。</li>
       </ul>
+      <p>这一版改了什么：</p>
+      <ul>
+        <li>从卡片墙改成项目列表：编号、项目名称、工程数、最后改动时间、状态、操作。</li>
+        <li>原因：这里的作用是「找项目」，四列字段用行比对更省事；卡片墙的强项（一眼看当前激活）在这里只需要一列状态。</li>
+        <li>列表本身不是某个项目，必须点一行才进项目详情。</li>
+        <li>「设为激活」换掉全局激活项目（插件端跟着变），原型状态栏会跟着改。</li>
+      </ul>
+      <p>尺寸：标题栏 28px、工具栏 44px、行高 28px、状态栏 24px；列宽 90 / 自适应 / 70 / 150 / 100 / 90。</p>
     </div>
   </div>
 
@@ -632,7 +1067,8 @@
       <div class="dimmed">
         <div style="padding:12px">
           <div class="ghost" style="height:28px;margin-bottom:8px"></div>
-          <div class="ghost" style="height:44px;margin-bottom:12px"></div>
+          <div class="ghost" style="height:44px;margin-bottom:8px"></div>
+          <div class="ghost" style="height:32px;margin-bottom:8px"></div>
           <div class="ghost" style="height:24px;margin-bottom:8px"></div>
           <div class="ghost" style="height:50px;margin-bottom:8px"></div>
           <div class="ghost" style="height:50px"></div>
@@ -644,22 +1080,22 @@
           <span class="b t13">新建项目</span>
           <span class="spacer"></span>
           <span class="dim">弹层 520×400 · 标签列 96px · 行高 28px</span>
-          <span class="btn sm">×</span>
+          <span class="btn sm" data-act="back">×</span>
         </div>
         <div class="mbody">
           <div class="mrow">
             <span class="label">项目编号</span>
-            <div class="box mono" style="width:160px">P2026-019</div>
+            <input class="box mono" style="width:160px" value="P2026-019">
             <span class="dim">按规则自动递增，可手改</span>
           </div>
           <div class="mrow">
             <span class="label">项目名</span>
-            <div class="box" style="width:380px"></div>
+            <input class="box" style="width:380px" placeholder="例如 品牌片头_夏季">
           </div>
           <div class="mrow">
             <span class="label">根目录</span>
-            <div class="box mono" style="width:296px">D:\Projects\</div>
-            <span class="btn">浏览...</span>
+            <input class="box mono" style="width:296px" value="D:\Projects\">
+            <span class="btn" data-act="browse">浏览...</span>
           </div>
           <div class="mrow" style="height:20px;margin-bottom:2px">
             <span class="label">目录树预览</span>
@@ -678,10 +1114,10 @@
 └─ 08_DOC/</div>
         </div>
         <div class="mfoot">
-          <span class="link">改为关联已有目录…</span>
+          <span class="link" data-act="link">改为关联已有目录…</span>
           <span class="spacer"></span>
-          <span class="btn">取消</span>
-          <span class="btn pri">创建</span>
+          <span class="btn" data-act="back">取消</span>
+          <span class="btn pri" data-nav="detail">创建</span>
         </div>
       </div>
     </div></div>
@@ -689,10 +1125,10 @@
       <h4>画布 4 · 新建项目弹层（更次级）</h4>
       <p>对应旧页签：1「新建 / 关联项目」的左侧新建表单；5「规则模板管理」的目录树模板。</p>
       <ul>
-        <li>入口：首屏工具栏最右「+ 新建项目」或画布 3 工具栏；一个项目只做一次，不占首屏主体。</li>
-        <li>不做向导：一张表单 + 创建，创建完进该项目的画布 2，没有「下一步」。</li>
+        <li>入口：首屏工具栏最右「+ 新建项目」或画布 3 工具栏；一个项目只做一次。</li>
+        <li>不做向导：一张表单 + 创建，创建完进该项目的画布 2。</li>
         <li>合并：目录树模板在这里只读预览；编辑仍在设置 → 规则模板管理。</li>
-        <li>移走：旧页签 1 的「已有项目列表」→ 画布 3；「关联已有目录」→ 本弹层左下角链接。</li>
+        <li>原型里「取消 / ×」回到上一个画布，「创建」进画布 2。</li>
         <li>尺寸：弹层 520×400、标签列 96px、行高 28px、目录树预览 150px。</li>
       </ul>
     </div>
@@ -709,22 +1145,22 @@
           <span class="b t13">设置</span>
           <span class="spacer"></span>
           <span class="dim">窗口 560×480 · 标签列 120px</span>
-          <span class="btn sm">×</span>
+          <span class="btn sm" data-act="back">×</span>
         </div>
         <div class="wbody">
           <div class="wsec">
-            <div class="h"><span class="b">插件状态</span><span class="spacer"></span><span class="btn sm">刷新检测</span><span class="btn sm">一键安装 / 更新全部</span></div>
+            <div class="h"><span class="b">插件状态</span><span class="spacer"></span><span class="btn sm" data-act="refresh">刷新检测</span><span class="btn sm" data-act="install-all">一键安装 / 更新全部</span></div>
             <div class="prow head">
               <span class="p-sw">软件</span><span class="p-st">状态</span><span class="p-ver">版本</span><span class="p-op">操作</span>
             </div>
             <div class="prow">
-              <span class="p-sw">After Effects</span><span class="p-st">已装</span><span class="p-ver mono">1.2.0</span><span class="p-op"><span class="btn sm">更新</span></span>
+              <span class="p-sw">After Effects</span><span class="p-st">已装</span><span class="p-ver mono">1.2.0</span><span class="p-op"><span class="btn sm" data-act="update">更新</span></span>
             </div>
             <div class="prow">
-              <span class="p-sw">Cinema 4D</span><span class="p-st">已装</span><span class="p-ver mono">1.2.0</span><span class="p-op"><span class="btn sm">更新</span></span>
+              <span class="p-sw">Cinema 4D</span><span class="p-st">已装</span><span class="p-ver mono">1.2.0</span><span class="p-op"><span class="btn sm" data-act="update">更新</span></span>
             </div>
-            <div class="prow" style="border-bottom:0">
-              <span class="p-sw">Blender</span><span class="p-st">未装</span><span class="p-ver mono gray">—</span><span class="p-op"><span class="btn sm">安装</span></span>
+            <div class="prow">
+              <span class="p-sw">Blender</span><span class="p-st">未装</span><span class="p-ver mono gray">—</span><span class="p-op"><span class="btn sm" data-act="install">安装</span></span>
             </div>
             <div class="dim">插件行高 36px · 表头行高 24px · 列宽 100 / 100 / 100 / 120</div>
           </div>
@@ -732,17 +1168,17 @@
             <div class="h"><span class="b">全局路径</span></div>
             <div class="wrow">
               <span class="label w120">项目总根目录</span>
-              <div class="box mono" style="width:280px">D:\Projects</div>
-              <span class="btn">浏览...</span>
+              <input class="box mono" style="width:280px" value="D:\Projects">
+              <span class="btn" data-act="browse">浏览...</span>
             </div>
             <div class="wrow">
               <span class="label w120">默认制作人署名</span>
-              <div class="box" style="width:280px"></div>
+              <input class="box" style="width:280px" placeholder="写进规范文件名">
             </div>
             <div class="wrow" style="margin-bottom:0">
               <span class="label w120"></span>
-              <span class="btn">保存全局设置</span>
-              <span class="btn sec">在桌面创建快捷方式</span>
+              <span class="btn" data-act="save">保存全局设置</span>
+              <span class="btn sec" data-act="shortcut">在桌面创建快捷方式</span>
             </div>
           </div>
           <div class="wsec">
@@ -752,7 +1188,7 @@
               <span class="mono">rules.json</span>
               <span class="dim">13 条规则 · 目录树模板 10 项</span>
               <span class="spacer"></span>
-              <span class="btn">打开规则模板管理…</span>
+              <span class="btn" data-act="rules">打开规则模板管理…</span>
             </div>
           </div>
         </div>
@@ -762,9 +1198,10 @@
       <h4>画布 5 · 设置窗口（极低频）</h4>
       <p>对应旧页签：4「软件插件状态 &amp; 全局设置」；5「规则模板管理」。</p>
       <ul>
-        <li>合并：页签 4 原样搬进独立窗口，从首屏 / 全部项目右上角「设置」进入。</li>
+        <li>合并：页签 4 原样搬进独立窗口，从首屏 / 项目详情 / 全部项目右上角「设置」进入。</li>
         <li>降级：页签 5 不再是主窗口页签，变成这里的一个入口，点开仍是独立窗口。</li>
         <li>插件状态从「一大段文本」改成三行结构化表格：软件 / 状态 / 版本 / 操作。</li>
+        <li>原型里「安装 / 更新」会把该行状态改成已装，「×」回到上一个画布。</li>
         <li>尺寸：窗口 560×480、插件行高 36px、标签列 120px。</li>
       </ul>
     </div>
@@ -777,25 +1214,23 @@
   var main = document.getElementById('main');
   var stages = Array.prototype.slice.call(document.querySelectorAll('.stage'));
   var buttons = Array.prototype.slice.call(document.querySelectorAll('#top button'));
+  var fb = document.getElementById('fb-text');
   var mode = 'all';
+  var prevMode = 'home';
 
   function layout() {
-    var topH = document.getElementById('top').offsetHeight;
+    var topH = document.getElementById('top').offsetHeight + document.getElementById('fb').offsetHeight;
     var pad = 24;
-
     stages.forEach(function (st) {
       var visible = (mode === 'all') || (st.getAttribute('data-mode') === mode);
       st.style.display = visible ? '' : 'none';
       if (!visible) return;
-
       var W = parseInt(st.getAttribute('data-w'), 10);
       var H = parseInt(st.getAttribute('data-h'), 10);
       var frame = st.querySelector('.frame');
       var wrap = st.querySelector('.frame-wrap');
       var scale;
-
       if (mode === 'all') {
-        // 全览：两列网格，按列宽等比缩放保证字可读，说明文字排在各自画布下方，页面纵向滚动
         var colW = (main.clientWidth - pad - 12) / 2;
         scale = Math.min(1, colW / W);
       } else {
@@ -804,7 +1239,6 @@
         scale = Math.min(1, availW / W, availH / H);
       }
       scale = Math.max(0.5, scale);
-
       frame.style.transform = 'scale(' + scale + ')';
       wrap.style.width = Math.round(W * scale) + 'px';
       wrap.style.height = Math.round(H * scale) + 'px';
@@ -812,6 +1246,7 @@
   }
 
   function setMode(m) {
+    if (m !== mode && mode !== 'all') prevMode = mode;
     mode = m;
     main.className = (m === 'all') ? 'all' : '';
     buttons.forEach(function (b) {
@@ -825,8 +1260,233 @@
   });
   window.addEventListener('resize', layout);
 
+  function say(text) { fb.textContent = text; }
+
+  /* 最内层命中：data-nav / data-act / data-filter / data-toggle 谁在最里层谁生效 */
+  function hit(el) {
+    while (el && el !== document.body) {
+      if (el.hasAttribute && (el.hasAttribute('data-nav') || el.hasAttribute('data-act') ||
+          el.hasAttribute('data-filter') || el.hasAttribute('data-toggle'))) return el;
+      el = el.parentNode;
+    }
+    return null;
+  }
+
+  function ensureBoxes(ent) {
+    if (ent.querySelector('.ent-x')) return;
+    var noteText = ent.querySelector('.note-text');
+    var note = document.createElement('div');
+    note.className = 'ent-x';
+    note.hidden = true;
+    note.innerHTML = '<span class="gray">行内改备注</span>' +
+      '<input class="box" style="width:480px;height:22px">' +
+      '<span class="btn sm" data-act="note-save">保存</span>' +
+      '<span class="btn sm" data-act="note-cancel">取消</span>';
+    note.querySelector('input').value = noteText ? noteText.textContent : '';
+    var mark = document.createElement('div');
+    mark.className = 'ent-x';
+    mark.hidden = true;
+    mark.innerHTML = '<span class="gray">改标记</span>' +
+      '<span class="btn sm" data-act="mark-set" data-mark="★">★</span>' +
+      '<span class="btn sm" data-act="mark-set" data-mark="☆">☆</span>' +
+      '<span class="btn sm" data-act="mark-set" data-mark="测试">测试</span>' +
+      '<span class="btn sm" data-act="mark-set" data-mark="">无</span>';
+    ent.appendChild(note);
+    ent.appendChild(mark);
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (t.closest && t.closest('#top')) return;
+    var el = hit(t);
+    if (!el) return;
+
+    if (el.hasAttribute('data-nav')) {
+      var to = el.getAttribute('data-nav');
+      var row = el.closest('.wrow2');
+      var label = (el.textContent || '').trim();
+      if (row && row.getAttribute('data-id')) label = '项目 ' + row.getAttribute('data-id');
+      setMode(to);
+      say('跳转：' + label + ' → 画布 ' + to);
+      return;
+    }
+
+    if (el.hasAttribute('data-filter')) {
+      var group = el.closest('[data-group]');
+      if (group) {
+        Array.prototype.forEach.call(group.querySelectorAll('[data-filter]'), function (b) { b.classList.remove('on'); });
+      }
+      el.classList.add('on');
+      say('筛选类型：' + (el.textContent || '').trim());
+      return;
+    }
+
+    if (el.hasAttribute('data-toggle')) {
+      el.classList.toggle('on');
+      say('开关：' + (el.textContent || '').trim() + ' = ' + (el.classList.contains('on') ? '开' : '关'));
+      return;
+    }
+
+    var name = el.getAttribute('data-act');
+    var targetText = function () {
+      var id = el.getAttribute('data-target');
+      return id ? document.getElementById(id).textContent : (el.getAttribute('data-name') || '');
+    };
+
+    if (name === 'open' || name === 'folder') {
+      say((name === 'open' ? '打开：' : '打开所在文件夹：') + targetText() + '（原型只提示）');
+      return;
+    }
+    if (name === 'copy') { say('已复制：' + targetText()); return; }
+
+    if (name === 'note' || name === 'mark') {
+      var ent = el.closest('.ent');
+      ensureBoxes(ent);
+      var boxes = ent.querySelectorAll('.ent-x');
+      var idx = (name === 'note') ? 0 : 1;
+      var show = boxes[idx].hasAttribute('hidden');
+      boxes[0].setAttribute('hidden', '');
+      boxes[1].setAttribute('hidden', '');
+      if (show) boxes[idx].removeAttribute('hidden');
+      say((name === 'note' ? '行内改备注' : '改标记') + (show ? '：已展开' : '：已收起'));
+      return;
+    }
+    if (name === 'note-save' || name === 'note-cancel') {
+      var ent2 = el.closest('.ent');
+      var editor = ent2.querySelectorAll('.ent-x')[0];
+      if (name === 'note-save') {
+        ent2.querySelector('.note-text').textContent = editor.querySelector('input').value || '—';
+      }
+      editor.setAttribute('hidden', '');
+      say(name === 'note-save' ? '备注已保存（原型只改显示）' : '已取消');
+      return;
+    }
+    if (name === 'mark-set') {
+      var ent3 = el.closest('.ent');
+      var mark = el.getAttribute('data-mark');
+      ent3.setAttribute('data-mark', mark);
+      ent3.querySelector('.e-mark').textContent = mark;
+      ent3.querySelectorAll('.ent-x')[1].setAttribute('hidden', '');
+      say('标记已改为：' + (mark || '无'));
+      return;
+    }
+    if (name === 'more') {
+      var box = document.getElementById(el.getAttribute('data-target'));
+      var hiddenRows = box ? box.querySelectorAll('.ent[hidden]') : [];
+      if (hiddenRows.length) {
+        Array.prototype.forEach.call(hiddenRows, function (r) { r.removeAttribute('hidden'); });
+        el.textContent = '已全部显示';
+        el.classList.add('on');
+      }
+      say('加载更多：' + (hiddenRows.length ? '显示 ' + hiddenRows.length + ' 条' : '没有更多了'));
+      return;
+    }
+    if (name === 'fold') {
+      var months = document.getElementById(el.getAttribute('data-target'));
+      var open = months.hasAttribute('hidden');
+      if (open) { months.removeAttribute('hidden'); el.textContent = '收起 ▴'; }
+      else { months.setAttribute('hidden', ''); el.textContent = '展开 ▸'; }
+      say('更早：' + (open ? '已按月展开' : '已折叠'));
+      return;
+    }
+    if (name === 'select') {
+      var scope = el.closest('.col-l');
+      Array.prototype.forEach.call(scope.querySelectorAll('.lrow, .orow'), function (r) { r.classList.remove('sel'); });
+      el.classList.add('sel');
+      var type = el.getAttribute('data-type');
+      document.getElementById('insp-type').textContent = type;
+      document.getElementById('insp-path').textContent = el.getAttribute('data-path');
+      document.getElementById('insp-note').textContent = el.getAttribute('data-note');
+      var isOut = (type === '产出');
+      document.getElementById('insp-marks-sec').hidden = isOut;
+      document.getElementById('insp-out-sec').hidden = !isOut;
+      if (isOut) {
+        document.getElementById('insp-out').textContent =
+          '用途 ' + el.getAttribute('data-use') + ' · ' + el.getAttribute('data-res') + ' · ' + el.getAttribute('data-date');
+      } else {
+        document.getElementById('insp-meta').textContent =
+          '类型 ' + el.getAttribute('data-kind') + ' · 当前标记 ' + el.getAttribute('data-mark');
+      }
+      say('选中' + type + '：' + el.getAttribute('data-path'));
+      return;
+    }
+    if (name === 'editnote') {
+      var note = document.getElementById('insp-note');
+      var editing = note.getAttribute('contenteditable') === 'true';
+      if (editing) {
+        note.setAttribute('contenteditable', 'false');
+        note.style.borderColor = '#888';
+        el.textContent = '编辑备注';
+        say('备注已保存（原型只改显示）');
+      } else {
+        note.setAttribute('contenteditable', 'true');
+        note.style.borderColor = '#000';
+        el.textContent = '保存备注';
+        say('备注可编辑：直接改上面的框，再点一次保存');
+      }
+      return;
+    }
+    if (name === 'active') {
+      var row2 = el.closest('.wrow2');
+      Array.prototype.forEach.call(document.querySelectorAll('#f-wall .wrow2'), function (r) {
+        if (r.classList.contains('head')) return;
+        r.classList.remove('sel');
+        r.querySelector('.w-st').innerHTML = '<span class="link" data-act="active">设为激活</span>';
+      });
+      row2.classList.add('sel');
+      row2.querySelector('.w-st').innerHTML = '<span class="tag">当前激活</span>';
+      var id2 = row2.getAttribute('data-id');
+      document.getElementById('wall-active').textContent = id2;
+      say('已设为当前激活项目：' + id2 + '（插件端会跟着换）');
+      return;
+    }
+    if (name === 'install' || name === 'update' || name === 'install-all') {
+      Array.prototype.forEach.call(document.querySelectorAll('#f-settings .prow'), function (r) {
+        if (r.classList.contains('head')) return;
+        r.querySelector('.p-st').textContent = '已装';
+        var ver = r.querySelector('.p-ver');
+        ver.textContent = '1.2.0';
+        ver.classList.remove('gray');
+        var op = r.querySelector('.p-op .btn');
+        op.textContent = '更新';
+        op.setAttribute('data-act', 'update');
+      });
+      say(name === 'install' ? '已安装（原型只改显示）' : '已更新到 1.2.0（原型只改显示）');
+      return;
+    }
+    if (name === 'back') { setMode(prevMode); say('返回：画布 ' + prevMode); return; }
+    if (name === 'search') { say('搜索框可输入：原型不接数据'); return; }
+    if (name === 'rescan') { say('重新扫描：原型不接数据'); return; }
+    if (name === 'menu' || name === 'sort') {
+      say((name === 'sort' ? '排序：' : '下拉：') + (el.getAttribute('data-name') || (el.textContent || '').trim()) + '（原型不展开列表）');
+      return;
+    }
+
+    say('已点击：' + (el.textContent || name).trim());
+  });
+
+  var dz = document.getElementById('dropzone');
+  var dzHint = document.getElementById('drop-hint');
+  if (dz) {
+    dz.addEventListener('dragover', function (e) { e.preventDefault(); dz.classList.add('over'); });
+    dz.addEventListener('dragleave', function () { dz.classList.remove('over'); });
+    dz.addEventListener('drop', function (e) {
+      e.preventDefault();
+      dz.classList.remove('over');
+      var files = (e.dataTransfer && e.dataTransfer.files)
+        ? Array.prototype.map.call(e.dataTransfer.files, function (f) { return f.name; }) : [];
+      dzHint.textContent = files.length
+        ? '已拖入 ' + files.length + ' 个文件：' + files.join('、')
+        : '已拖入（原型不真的改名归档）';
+      say('拖放区：拖入 ' + files.length + ' 个文件');
+    });
+    dz.addEventListener('click', function () {
+      say('拖放区：把文件拖进来，或先在下面选用途 / 分辨率 / 内容名 / 版本号');
+    });
+  }
+
   setMode('all');
-  window.__wireframe = { setMode: setMode, mode: function () { return mode; } };
+  window.__wireframe = { setMode: setMode, mode: function () { return mode; }, say: say };
 })();
 </script>
 </body>
