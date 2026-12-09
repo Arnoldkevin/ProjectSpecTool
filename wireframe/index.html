@@ -125,9 +125,9 @@
   .ent.sel { background: #eee; border-bottom: 1px solid #000; border-top: 1px solid #000; }
   .e-main { display: flex; align-items: center; gap: 8px; height: 22px; }
   .m-col { width: 72px; flex: none; margin-right: 8px; }
-  .e-name { flex: 1; min-width: 0; white-space: normal; word-break: break-all; }
+  .e-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; color: #000; white-space: normal; word-break: break-all; }
   .e-time { width: 44px; flex: none; text-align: right; font-size: 11px; color: #888; }
-  .e-sub { height: 20px; font-size: 11px; color: #888; padding-left: 80px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .e-sub { height: 20px; font-size: 11px; color: #888; padding-left: 88px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .srch-off, .off { display: none !important; }
   .segfilters { display: flex; align-items: center; gap: 6px; flex: none; }
   .more { height: 24px; padding: 0 8px; display: flex; align-items: center; gap: 8px; }
@@ -156,15 +156,17 @@
   .lrow.sel, .orow.sel { background: #eee; border-bottom: 1px solid #000; border-top: 1px solid #000; }
   .r1 { display: flex; align-items: center; gap: 8px; height: 22px; }
   .r2 { height: 20px; font-size: 11px; color: #888; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .lrow .r2 { padding-left: 80px; }
-  .c-mark { width: 72px; flex: none; }
+  .lrow .r2 { padding-left: 88px; }
+  .c-mark { width: 72px; flex: none; margin-right: 8px; }
   .c-kind { width: 34px; flex: none; }
-  .c-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 8px; }
+  .c-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; color: #000; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 8px; }
   .c-mod { width: 130px; flex: none; text-align: right; font-size: 11px; color: #888; }
-  .o-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 8px; }
-  .o-use { width: 110px; flex: none; white-space: nowrap; }
-  .o-date { width: 140px; flex: none; white-space: nowrap; }
-  .o-res { width: 130px; flex: none; white-space: nowrap; }
+  .o-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; color: #000; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 8px; }
+  .o-use { width: 110px; flex: none; white-space: nowrap; text-align: left; }
+  .o-date { width: 140px; flex: none; white-space: nowrap; text-align: right; }
+  .o-res { width: 130px; flex: none; white-space: nowrap; text-align: right; }
+  /* 表头行：24px，列宽与数据行一致，列左右对齐 */
+  .thead { height: 24px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-bottom: 1px solid #000; }
   .dropbar { margin: 8px; height: 32px; border: 1px dashed #888; padding: 0 8px; display: flex; align-items: center; gap: 8px; }
   .dropbar.over { border-style: solid; border-color: #000; background: #eee; }
   .dropbar .spacer { flex: 1; }
@@ -246,7 +248,7 @@
 <body>
 
 <div id="top">
-  <span class="title">v3.0 结构线框 · 第 11 版</span>
+  <span class="title">v3.0 结构线框 · 第 12 版</span>
   <button id="btn-home" data-mode="home">最近改动（首屏）</button>
   <button id="btn-detail" data-mode="detail">项目详情</button>
   <button id="btn-wall" data-mode="wall">全部项目</button>
@@ -679,9 +681,14 @@
           <div id="view-proj">
             <div class="seg-title">
               <span class="b t13">工程</span>
-              <span class="anno">标记 / 类型 / 工程名 / 最后修改 / 备注</span>
               <span class="spacer"></span>
               <span class="anno">标题区与列表间距 12px</span>
+            </div>
+            <div class="thead">
+              <span class="c-mark">标记</span>
+              <span class="c-name">工程名</span>
+              <span class="c-kind"></span>
+              <span class="c-mod">最近修改</span>
             </div>
             <div class="lrow" data-act="select" data-type="工程" data-kind="AE" data-mk="solid"
                  data-name="P2026-018_品牌片头_主合成_V03.aep"
@@ -755,26 +762,19 @@
               </div>
               <div class="r2"></div>
             </div>
-            <div class="lrow" data-act="select" data-type="工程" data-kind="AE" data-mk=""
-                 data-name="P2026-018_片尾_V02.aep"
-                 data-path="D:\Projects\P2026-018_品牌片头_春季战役\03_AE合成工程\P2026-018_片尾_V02.aep"
-                 data-note="">
-              <div class="r1">
-                <span class="c-mark"></span>
-                <span class="c-name mono">P2026-018_片尾_V02.aep</span>
-                <span class="c-kind"><span class="kd">AE</span></span>
-                <span class="c-mod mono">2026-12-04 10:15</span>
-              </div>
-              <div class="r2"></div>
-            </div>
           </div>
 
           <div id="view-out" hidden>
             <div class="seg-title">
               <span class="b t13">产出</span>
-              <span class="anno">文件名 / 用途 / 日期 / 分辨率 / 备注</span>
               <span class="spacer"></span>
-              <span class="anno">用途：AE 小样 / 交付同事 / 整片草稿 / 审片 / 最终交付</span>
+              <span class="anno">标题区与列表间距 12px</span>
+            </div>
+            <div class="thead">
+              <span class="o-name">文件名</span>
+              <span class="o-use">用途</span>
+              <span class="o-date">日期</span>
+              <span class="o-res">分辨率</span>
             </div>
             <div class="orow" data-act="select" data-type="产出" data-use="审片" data-res="1920×1080" data-date="2026-12-09"
                  data-name="P2026-018_品牌片头_主合成_审片_V03.mp4"
@@ -782,9 +782,9 @@
                  data-note="给客户看，带水印">
               <div class="r1">
                 <span class="o-name mono">P2026-018_品牌片头_主合成_审片_V03.mp4</span>
-                <span class="o-use"><span class="gray">用途 </span>审片</span>
-                <span class="o-date"><span class="gray">日期 </span><span class="mono">2026-12-09</span></span>
-                <span class="o-res"><span class="gray">分辨率 </span><span class="mono">1920×1080</span></span>
+                <span class="o-use">审片</span>
+                <span class="o-date mono">2026-12-09</span></span>
+                <span class="o-res mono">1920×1080</span></span>
               </div>
               <div class="r2">给客户看，带水印</div>
             </div>
@@ -794,9 +794,9 @@
                  data-note="标题层动效确认用">
               <div class="r1">
                 <span class="o-name mono">P2026-018_标题动画_小样_V02.mov</span>
-                <span class="o-use"><span class="gray">用途 </span>AE 小样</span>
-                <span class="o-date"><span class="gray">日期 </span><span class="mono">2026-12-09</span></span>
-                <span class="o-res"><span class="gray">分辨率 </span><span class="mono">1920×1080</span></span>
+                <span class="o-use">AE 小样</span>
+                <span class="o-date mono">2026-12-09</span></span>
+                <span class="o-res mono">1920×1080</span></span>
               </div>
               <div class="r2">标题层动效确认用</div>
             </div>
@@ -806,9 +806,9 @@
                  data-note="给合成同事，ProRes 4444">
               <div class="r1">
                 <span class="o-name mono">P2026-018_产品镜头_交付同事_V05.mov</span>
-                <span class="o-use"><span class="gray">用途 </span>交付同事</span>
-                <span class="o-date"><span class="gray">日期 </span><span class="mono">2026-12-08</span></span>
-                <span class="o-res"><span class="gray">分辨率 </span><span class="mono">3840×2160</span></span>
+                <span class="o-use">交付同事</span>
+                <span class="o-date mono">2026-12-08</span></span>
+                <span class="o-res mono">3840×2160</span></span>
               </div>
               <div class="r2">给合成同事，ProRes 4444</div>
             </div>
@@ -818,9 +818,9 @@
                  data-note="内部过一遍节奏">
               <div class="r1">
                 <span class="o-name mono">P2026-018_整片草稿_V01.mp4</span>
-                <span class="o-use"><span class="gray">用途 </span>整片草稿</span>
-                <span class="o-date"><span class="gray">日期 </span><span class="mono">2026-12-07</span></span>
-                <span class="o-res"><span class="gray">分辨率 </span><span class="mono">1920×1080</span></span>
+                <span class="o-use">整片草稿</span>
+                <span class="o-date mono">2026-12-07</span></span>
+                <span class="o-res mono">1920×1080</span></span>
               </div>
               <div class="r2">内部过一遍节奏</div>
             </div>
@@ -830,9 +830,9 @@
                  data-note="已发客户，勿再改">
               <div class="r1">
                 <span class="o-name mono">P2026-018_最终交付_V01.mov</span>
-                <span class="o-use"><span class="gray">用途 </span>最终交付</span>
-                <span class="o-date"><span class="gray">日期 </span><span class="mono">2026-12-05</span></span>
-                <span class="o-res"><span class="gray">分辨率 </span><span class="mono">3840×2160</span></span>
+                <span class="o-use">最终交付</span>
+                <span class="o-date mono">2026-12-05</span></span>
+                <span class="o-res mono">3840×2160</span></span>
               </div>
               <div class="r2">已发客户，勿再改</div>
             </div>
@@ -916,7 +916,7 @@
 
           <div class="dropbar" id="dropzone">
             <span>把文件拖到这里按规则改名并归档</span>
-            <span class="gray" id="drop-hint">拖入后展开：文件用途 / 分辨率 / 内容名 / 版本号</span>
+            <span class="gray" id="drop-hint"></span>
             <span class="spacer"></span>
             <span class="anno">投放条 32px</span>
           </div>
@@ -966,7 +966,17 @@
       <span class="anno-tag">标注·不进入成品</span>
       <h4>说明</h4>
       <p>主任务：这个项目里有什么、最近动过什么。对应旧页签 2「工程总览与备忘(★)」+ 3「文件改名与归档」。</p>
-      <p>第 11 版改了什么：</p>
+      <p>第 12 版改了什么：</p>
+      <ul>
+        <li>首屏备注行缩进 = 标记块 72px + 间距 16px = 88px，与工程名左边缘对齐。</li>
+        <li>首屏工程名 14px / 字重 600 / 纯黑；备注固定一行，超出省略号，悬停 title 显示全文；行高仍是 56px。</li>
+        <li>项目详情工程视图与首屏完全同一套：标记块 72×18、标记到工程名 16px、备注缩进 88px、工程名 14px / 600。</li>
+        <li>两个视图都加了 24px 表头：工程 = 标记 | 工程名 | 最近修改；产出 = 文件名 | 用途 | 日期 | 分辨率；表头与数据列左右边界对齐。</li>
+        <li>行内的「用途 / 日期 / 分辨率 / 备注」这类灰色小标签全部去掉，只留值；说明性文字只留在本面板。</li>
+        <li>新建弹层根目录修好了：完整显示 D:\Projects\P2026-019_项目名，单行不换行；路径太长时省略中间（保留盘符和最后一级），悬停显示完整路径；「更改」链接跟在后面。</li>
+      </ul>
+      <p>产出的用途取值：AE 小样 / 交付同事 / 整片草稿 / 审片 / 最终交付。</p>
+      <p>第 11 版继续保留：</p>
       <ul>
         <li>首屏标记块与工程名之间拉开到 16px（行内其余间距仍是 8px）。</li>
         <li>项目详情左侧的「←」返回按钮删掉了（顶部导航已常驻并高亮，重复）；项目名左对齐到标题栏起点，也没有面包屑。</li>
@@ -1173,9 +1183,12 @@
           </div>
           <div class="mrow">
             <span class="label">根目录</span>
-            <div class="box mono" id="modal-path" style="width:330px;height:24px">D:\Projects\P2026-019_项目名</div>
+            <div class="box mono" id="modal-path" style="width:250px;height:24px;flex:none">D:\Projects\P2026-019_项目名</div>
             <span class="link" data-act="browse">更改</span>
-            <span class="anno">只读 · 实际创建位置 = 设置里的项目根目录 + 编号_项目名</span>
+          </div>
+          <div class="mrow" style="height:16px;margin-bottom:6px">
+            <span class="label"></span>
+            <span class="anno">只读 · 创建位置 = 项目根目录 + 编号_项目名</span>
           </div>
           <div class="mrow" style="height:20px;margin-bottom:2px">
             <span class="label">目录树预览</span>
@@ -1413,6 +1426,7 @@
         (!state.home.star || mark === 'solid' || mark === 'light');
       r.classList.toggle('off', !ok);
       sub.innerHTML = (q && !inName && !inPath && inNote) ? snippet(note, q) : esc(note);
+      sub.setAttribute('title', note || '');
     });
     Array.prototype.forEach.call(document.querySelectorAll('#home-stream .grp-wrap'), function (w) {
       var n = w.querySelector('.g-n');
@@ -1452,6 +1466,7 @@
         (!isOut || state.detail.use === '全部' || r.getAttribute('data-use') === state.detail.use);
       r.classList.toggle('off', !ok);
       sub.innerHTML = (q && !inName && !inPath && inNote) ? snippet(note, q) : esc(note);
+      sub.setAttribute('title', note || '');
     });
     var sel = detailRow();
     if (sel && sel.classList.contains('off')) clearDetail();
@@ -1953,16 +1968,31 @@
     });
   }
 
-  /* 新建弹层：根目录只读，随编号 / 项目名实时拼出实际创建路径 */
+  /* 新建弹层：根目录只读，随编号 / 项目名实时拼出实际创建路径；空间不够时省略中间（保留盘符和最后一级） */
+  function fitPath(box, full) {
+    box.textContent = full;
+    if (box.scrollWidth <= box.clientWidth) return full;
+    for (var max = full.length - 1; max > 8; max--) {
+      var candidate = full.slice(0, 3) + '…' + full.slice(-(max - 4));
+      box.textContent = candidate;
+      if (box.scrollWidth <= box.clientWidth) return candidate;
+    }
+    return box.textContent;
+  }
   function updateModalPath() {
     var idv = (document.getElementById('modal-id').value || '').trim() || 'P2026-019';
     var nm = (document.getElementById('modal-name').value || '').trim() || '项目名';
-    document.getElementById('modal-path').textContent = 'D:\\Projects\\' + idv + '_' + nm;
+    var full = 'D:\\Projects\\' + idv + '_' + nm;
+    var box = document.getElementById('modal-path');
+    fitPath(box, full);
+    box.setAttribute('title', full);
   }
   document.getElementById('modal-id').addEventListener('input', updateModalPath);
   document.getElementById('modal-name').addEventListener('input', updateModalPath);
+  window.addEventListener('resize', updateModalPath);
 
   setActive(activeProject);
+  applyDetailFilter();
   setMode('all');
   window.__wireframe = { setMode: setMode, mode: function () { return mode; }, say: say };
 })();
