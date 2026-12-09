@@ -33,9 +33,9 @@
   #main.all { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
 
   /* ---------- 可点反馈：hover / 按下 / 选中 ---------- */
-  .btn, .link, .sw, .ent, .lrow, .orow, .wrow2, .wcard, .box.click, .grp, .seg-btn, .mk.pick { cursor: pointer; }
-  .btn:hover, .sw:hover, .ent:hover, .lrow:hover, .orow:hover, .wrow2:hover, .wcard:hover, .box.click:hover, .grp:hover, .seg-btn:hover, .mk.pick:hover { background: #eee; }
-  .btn:active, .sw:active, .ent:active, .lrow:active, .orow:active, .wrow2:active, .wcard:active, .box.click:active, .seg-btn:active, .mk.pick:active { background: #888; }
+  .btn, .link, .sw, .ent, .lrow, .orow, .wrow2, .wcard, .srow, .box.click, .grp, .seg-btn, .mk.pick { cursor: pointer; }
+  .btn:hover, .sw:hover, .ent:hover, .lrow:hover, .orow:hover, .wrow2:hover, .wcard:hover, .srow:hover, .box.click:hover, .grp:hover, .seg-btn:hover, .mk.pick:hover { background: #eee; }
+  .btn:active, .sw:active, .ent:active, .lrow:active, .orow:active, .wrow2:active, .wcard:active, .srow:active, .box.click:active, .seg-btn:active, .mk.pick:active { background: #888; }
   .btn.pri:hover { background: #888; color: #fff; }
   .btn.on:hover, .seg-btn.on:hover, .btn.cur:hover { background: #000; color: #fff; }
   .link:hover { color: #000; }
@@ -168,6 +168,23 @@
   .dropbar { margin: 8px; height: 32px; border: 1px dashed #888; padding: 0 8px; display: flex; align-items: center; gap: 8px; }
   .dropbar.over { border-style: solid; border-color: #000; background: #eee; }
   .dropbar .spacer { flex: 1; }
+
+  /* ---------- 画布 2：结构视图（目录体检） ---------- */
+  .struct-sum { height: 28px; padding: 0 8px; display: flex; align-items: center; gap: 6px; margin-bottom: 12px; }
+  .struct-sum .spacer { flex: 1; }
+  .miss { font-weight: bold; border: 1px dashed #000; padding: 0 4px; white-space: nowrap; }
+  .srow { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-bottom: 1px solid #eee; }
+  .srow.head { border-bottom: 1px solid #000; cursor: default; }
+  .srow.head:hover { background: #fff; }
+  .srow.miss { cursor: default; }
+  .srow.miss:hover { background: #fff; }
+  .s-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 8px; }
+  .s-cnt { width: 90px; flex: none; text-align: right; }
+  .s-size { width: 110px; flex: none; text-align: right; }
+  .s-st { width: 100px; flex: none; }
+  .s-op { width: 90px; flex: none; text-align: right; }
+  .st-empty { border: 1px dashed #888; padding: 0 4px; }
+  .st-miss { font-weight: bold; border: 1px dashed #000; padding: 0 4px; }
 
   /* ---------- 画布 3：全部项目（列表 / 卡片） ---------- */
   .wrow2 { display: flex; align-items: center; height: 28px; border-bottom: 1px solid #eee; padding: 0 8px; }
@@ -621,6 +638,7 @@
         <span class="segctl">
           <span class="seg-btn on" data-act="seg" data-view="proj">工程</span>
           <span class="seg-btn" data-act="seg" data-view="out">产出</span>
+          <span class="seg-btn" data-act="seg" data-view="struct">结构</span>
         </span>
         <span class="segfilters" id="seg-filter-proj">
           <span class="gray">类型</span>
@@ -817,6 +835,80 @@
             </div>
           </div>
 
+          <div id="view-struct" hidden>
+            <div class="struct-sum">
+              <span>8 个标准目录</span><span class="gray">·</span>
+              <span class="s-has">7 个已有</span><span class="gray">·</span>
+              <span>素材 12.4 GB</span><span class="gray">·</span>
+              <span class="miss">缺 08_DOC</span>
+              <span class="spacer"></span>
+              <span class="anno">汇总行 28px · 缺失项加粗 + 虚线框（不用红色）</span>
+            </div>
+            <div class="srow head">
+              <span class="s-name">标准目录</span>
+              <span class="s-cnt">文件数</span>
+              <span class="s-size">占用</span>
+              <span class="s-st">状态</span>
+              <span class="s-op">操作</span>
+            </div>
+            <div class="srow" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\01_RAW">
+              <span class="s-name"><span class="mono">01_RAW</span> 素材</span>
+              <span class="s-cnt mono">128</span>
+              <span class="s-size mono">12.4 GB</span>
+              <span class="s-st">正常</span>
+              <span class="s-op"><span class="btn sm" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\01_RAW">打开</span></span>
+            </div>
+            <div class="srow" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\02_PR">
+              <span class="s-name"><span class="mono">02_PR</span> 工程</span>
+              <span class="s-cnt mono">6</span>
+              <span class="s-size mono">1.8 GB</span>
+              <span class="s-st">正常</span>
+              <span class="s-op"><span class="btn sm" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\02_PR">打开</span></span>
+            </div>
+            <div class="srow" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\03_AE合成工程">
+              <span class="s-name"><span class="mono">03_AE合成工程</span></span>
+              <span class="s-cnt mono">23</span>
+              <span class="s-size mono">640 MB</span>
+              <span class="s-st">正常</span>
+              <span class="s-op"><span class="btn sm" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\03_AE合成工程">打开</span></span>
+            </div>
+            <div class="srow" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\04_C4D">
+              <span class="s-name"><span class="mono">04_C4D</span></span>
+              <span class="s-cnt mono">9</span>
+              <span class="s-size mono">2.1 GB</span>
+              <span class="s-st">正常</span>
+              <span class="s-op"><span class="btn sm" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\04_C4D">打开</span></span>
+            </div>
+            <div class="srow" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\05_Blender">
+              <span class="s-name"><span class="mono">05_Blender</span></span>
+              <span class="s-cnt mono">0</span>
+              <span class="s-size mono">0 B</span>
+              <span class="s-st"><span class="st-empty">空</span></span>
+              <span class="s-op"><span class="btn sm" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\05_Blender">打开</span></span>
+            </div>
+            <div class="srow" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\06_渲染输出">
+              <span class="s-name"><span class="mono">06_渲染输出</span></span>
+              <span class="s-cnt mono">37</span>
+              <span class="s-size mono">8.6 GB</span>
+              <span class="s-st">正常</span>
+              <span class="s-op"><span class="btn sm" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\06_渲染输出">打开</span></span>
+            </div>
+            <div class="srow" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\07_成片">
+              <span class="s-name"><span class="mono">07_成片</span></span>
+              <span class="s-cnt mono">5</span>
+              <span class="s-size mono">3.2 GB</span>
+              <span class="s-st">正常</span>
+              <span class="s-op"><span class="btn sm" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\07_成片">打开</span></span>
+            </div>
+            <div class="srow miss" data-name="D:\Projects\P2026-018_品牌片头_春季战役\08_DOC">
+              <span class="s-name"><span class="mono">08_DOC</span> 文档</span>
+              <span class="s-cnt mono gray">—</span>
+              <span class="s-size mono gray">—</span>
+              <span class="s-st"><span class="st-miss">缺失</span></span>
+              <span class="s-op"><span class="btn sm" data-act="createdir" data-name="08_DOC">创建</span></span>
+            </div>
+          </div>
+
           <div class="dropbar" id="dropzone">
             <span>把文件拖到这里按规则改名并归档</span>
             <span class="gray" id="drop-hint">拖入后展开：文件用途 / 分辨率 / 内容名 / 版本号</span>
@@ -869,7 +961,14 @@
       <span class="anno-tag">标注·不进入成品</span>
       <h4>说明</h4>
       <p>主任务：这个项目里有什么、最近动过什么。对应旧页签 2「工程总览与备忘(★)」+ 3「文件改名与归档」。</p>
-      <p>第 9 版改了什么：</p>
+      <p>第 10 版改了什么：</p>
+      <ul>
+        <li>分段栏变成「工程 | 产出 | 结构」；结构视图下筛选条隐藏。</li>
+        <li>结构视图 = 目录体检：顶部一行汇总「8 个标准目录 · 7 个已有 · 素材 12.4 GB · 缺 08_DOC」，缺失项用加粗 + 虚线框标出（不用红色）。</li>
+        <li>下面 8 行，一行一个标准目录：目录名、文件数、占用大小、状态（正常 / 空 / 缺失）、右侧「打开」；行高 32px 单行，不展开里面的文件。</li>
+        <li>行点击 = 在资源管理器打开该目录；缺失的行不可点，右侧显示「创建」，点创建后该行变「空」、汇总不再提示缺失。</li>
+      </ul>
+      <p>第 9 版的改动继续保留：</p>
       <ul>
         <li>搜索独立一行并占满宽度；筛选条跟着视图走，不再挂在搜索那一行。</li>
         <li>工程视图：分段栏右侧是「类型（AE/C4D/BL/PR）+ 标记（★ / ☆ / 测试，可多选）」。</li>
@@ -886,9 +985,9 @@
       </ul>
       <p>点击路径：</p>
       <ul>
-        <li>全部项目（画布 3）点一行或一张卡片 → 本画布，默认「工程」视图。</li>
-        <li>本画布「←」→ 画布 1；标题栏「全部项目」→ 画布 3；「设置」→ 画布 5。</li>
+        <li>点击路径：全部项目（画布 3）点一行或一张卡片 → 本画布，默认「工程」视图；「←」→ 画布 1；标题栏「全部项目」→ 画布 3；「设置」→ 画布 5。</li>
         <li>单击行只推入检查器；分段切换会清空选中并收起检查器。</li>
+        <li>结构视图的行不是「选中」而是「打开」：点行 = 在资源管理器打开该目录，所以结构视图下不出现检查器。</li>
       </ul>
       <p>尺寸：标题栏 28px、项目头 62px（8 + 22 + 8 + 16 + 16）、搜索 + 筛选 36px、分段栏 40px、标题区 24px + 间距 12px、行高 52px（固定）、检查器 280px、投放条 32px。</p>
     </div>
@@ -1338,7 +1437,16 @@
     });
     var sel = detailRow();
     if (sel && sel.classList.contains('off')) clearDetail();
-    return rows.filter(function (r) { return !r.classList.contains('off'); }).length;
+    /* 结构视图：按目录名 / 路径过滤 */
+    Array.prototype.forEach.call(document.querySelectorAll('#view-struct .srow[data-name]'), function (r) {
+      var nm = r.querySelector('.s-name').textContent.toLowerCase();
+      var p = (r.getAttribute('data-name') || '').toLowerCase();
+      r.classList.toggle('off', !!q && nm.indexOf(q) < 0 && p.indexOf(q) < 0);
+    });
+    var structHits = Array.prototype.filter.call(document.querySelectorAll('#view-struct .srow[data-name]'), function (r) {
+      return !r.classList.contains('off');
+    }).length;
+    return rows.filter(function (r) { return !r.classList.contains('off'); }).length + structHits;
   }
 
   function setActive(id) {
@@ -1440,6 +1548,9 @@
   function resetDetailView() {
     document.getElementById('view-proj').hidden = false;
     document.getElementById('view-out').hidden = true;
+    document.getElementById('view-struct').hidden = true;
+    document.getElementById('seg-filter-proj').hidden = false;
+    document.getElementById('seg-filter-out').hidden = true;
     Array.prototype.forEach.call(document.querySelectorAll('#f-detail .seg-btn'), function (b) {
       b.classList.toggle('on', b.getAttribute('data-view') === 'proj');
     });
@@ -1511,9 +1622,10 @@
     if (t.closest && t.closest('#top')) return;
     var el = hit(t);
     if (!el) {
+      /* 点列表空白处 → 收起检查器（没有选中行时不做任何事，缺失目录行也就真的不可点） */
       if (t.closest && t.closest('.stream, .col-l') && !(t.closest && t.closest('.insp'))) {
-        if (mode === 'home') { clearHome(); say('检查器已收起，列表占满整宽'); }
-        if (mode === 'detail') { clearDetail(); say('检查器已收起，列表占满整宽'); }
+        if (mode === 'home' && homeRow()) { clearHome(); say('检查器已收起，列表占满整宽'); }
+        if (mode === 'detail' && detailRow()) { clearDetail(); say('检查器已收起，列表占满整宽'); }
       }
       return;
     }
@@ -1635,12 +1747,43 @@
       var view = el.getAttribute('data-view');
       document.getElementById('view-proj').hidden = (view !== 'proj');
       document.getElementById('view-out').hidden = (view !== 'out');
+      document.getElementById('view-struct').hidden = (view !== 'struct');
       document.getElementById('seg-filter-proj').hidden = (view !== 'proj');
       document.getElementById('seg-filter-out').hidden = (view !== 'out');
       Array.prototype.forEach.call(el.parentNode.querySelectorAll('.seg-btn'), function (b) { b.classList.remove('on'); });
       el.classList.add('on');
       clearDetail();
-      say('页内视图：' + (view === 'proj' ? '工程（筛选换成 类型 + 标记）' : '产出（筛选换成 用途）') + '（已清空选中并收起检查器）');
+      say('页内视图：' + (view === 'proj' ? '工程（筛选：类型 + 标记）'
+        : view === 'out' ? '产出（筛选：用途）'
+        : '结构（目录体检，筛选条隐藏）') + '（已清空选中并收起检查器）');
+      return;
+    }
+
+    if (name === 'openfolder') {
+      say('在资源管理器打开目录：' + (el.getAttribute('data-name') || '') + '（原型只提示）');
+      return;
+    }
+    if (name === 'createdir') {
+      var srow = el.closest('.srow');
+      if (!srow) return;
+      srow.classList.remove('miss');
+      srow.setAttribute('data-act', 'openfolder');
+      srow.querySelector('.s-cnt').textContent = '0';
+      srow.querySelector('.s-cnt').classList.remove('gray');
+      srow.querySelector('.s-size').textContent = '0 B';
+      srow.querySelector('.s-size').classList.remove('gray');
+      srow.querySelector('.s-st').innerHTML = '<span class="st-empty">空</span>';
+      srow.querySelector('.s-op').innerHTML = '<span class="btn sm" data-act="openfolder" data-name="' +
+        srow.getAttribute('data-name') + '">打开</span>';
+      var miss = document.querySelector('#view-struct .struct-sum .miss');
+      if (miss) {
+        var dot = miss.previousElementSibling;
+        if (dot && dot.classList.contains('gray')) dot.remove();
+        miss.remove();
+      }
+      var has = document.querySelector('#view-struct .struct-sum .s-has');
+      if (has) has.textContent = '8 个已有';
+      say('已创建目录 ' + el.getAttribute('data-name') + '（原型只改显示：状态变「空」，汇总不再提示缺失）');
       return;
     }
 
