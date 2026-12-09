@@ -124,7 +124,7 @@
   .ent { min-height: 56px; padding: 6px 8px; border-bottom: 1px solid #eee; }
   .ent.sel { background: #eee; border-bottom: 1px solid #000; border-top: 1px solid #000; }
   .e-main { display: flex; align-items: center; gap: 8px; height: 22px; }
-  .m-col { width: 72px; flex: none; }
+  .m-col { width: 72px; flex: none; margin-right: 8px; }
   .e-name { flex: 1; min-width: 0; white-space: normal; word-break: break-all; }
   .e-time { width: 44px; flex: none; text-align: right; font-size: 11px; color: #888; }
   .e-sub { height: 20px; font-size: 11px; color: #888; padding-left: 80px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -133,7 +133,7 @@
   .more { height: 24px; padding: 0 8px; display: flex; align-items: center; gap: 8px; }
 
   /* ---------- 画布 2：项目详情 ---------- */
-  .phead { border-bottom: 1px solid #000; padding: 8px 12px 15px 12px; }
+  .phead { border-bottom: 1px solid #000; padding: 8px 10px 15px 10px; }
   .phead .l1 { display: flex; align-items: center; gap: 8px; height: 22px; }
   .phead .l1 .spacer { flex: 1; }
   .pname { font-size: 16px; font-weight: bold; }
@@ -170,8 +170,12 @@
   .dropbar .spacer { flex: 1; }
 
   /* ---------- 画布 2：结构视图（目录体检） ---------- */
-  .struct-sum { height: 28px; padding: 0 8px; display: flex; align-items: center; gap: 6px; margin-bottom: 12px; }
+  .struct-sum { height: 28px; padding: 0 8px; display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
   .struct-sum .spacer { flex: 1; }
+  .struct-sum.loading { outline: 1px dashed #888; }
+  .struct-note { height: 16px; padding: 0 8px; font-size: 11px; color: #888; margin-bottom: 12px; }
+  .srow.flash { background: #eee; }
+  .opened { font-size: 12px; }
   .miss { font-weight: bold; border: 1px dashed #000; padding: 0 4px; white-space: nowrap; }
   .srow { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-bottom: 1px solid #eee; }
   .srow.head { border-bottom: 1px solid #000; cursor: default; }
@@ -242,7 +246,7 @@
 <body>
 
 <div id="top">
-  <span class="title">v3.0 结构线框 · 第 9 版</span>
+  <span class="title">v3.0 结构线框 · 第 11 版</span>
   <button id="btn-home" data-mode="home">最近改动（首屏）</button>
   <button id="btn-detail" data-mode="detail">项目详情</button>
   <button id="btn-wall" data-mode="wall">全部项目</button>
@@ -615,7 +619,6 @@
       </div>
       <div class="phead">
         <div class="l1">
-          <span class="btn sm sec" data-nav="home">←</span>
           <span class="pname">品牌片头_春季战役</span>
           <span class="mono gray">P2026-018</span>
           <span class="tag">当前激活</span>
@@ -839,11 +842,13 @@
             <div class="struct-sum">
               <span>8 个标准目录</span><span class="gray">·</span>
               <span class="s-has">7 个已有</span><span class="gray">·</span>
-              <span>素材 12.4 GB</span><span class="gray">·</span>
+              <span class="s-raw">素材 12.4 GB</span><span class="gray">·</span>
               <span class="miss">缺 08_DOC</span>
               <span class="spacer"></span>
+              <span class="btn sm" data-act="rescan-struct">重新扫描</span>
               <span class="anno">汇总行 28px · 缺失项加粗 + 虚线框（不用红色）</span>
             </div>
+            <div class="struct-note">目录清单来自规则模板（设置 → 命名规则），出厂默认 01_RAW ~ 08_DOC</div>
             <div class="srow head">
               <span class="s-name">标准目录</span>
               <span class="s-cnt">文件数</span>
@@ -853,58 +858,58 @@
             </div>
             <div class="srow" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\01_RAW">
               <span class="s-name"><span class="mono">01_RAW</span> 素材</span>
-              <span class="s-cnt mono">128</span>
-              <span class="s-size mono">12.4 GB</span>
-              <span class="s-st">正常</span>
+              <span class="s-cnt mono raw-cnt">128</span>
+              <span class="s-size mono raw-size">12.4 GB</span>
+              <span class="s-st" title="目录存在且有文件">正常</span>
               <span class="s-op"><span class="btn sm" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\01_RAW">打开</span></span>
             </div>
             <div class="srow" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\02_PR">
               <span class="s-name"><span class="mono">02_PR</span> 工程</span>
               <span class="s-cnt mono">6</span>
               <span class="s-size mono">1.8 GB</span>
-              <span class="s-st">正常</span>
+              <span class="s-st" title="目录存在且有文件">正常</span>
               <span class="s-op"><span class="btn sm" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\02_PR">打开</span></span>
             </div>
             <div class="srow" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\03_AE合成工程">
               <span class="s-name"><span class="mono">03_AE合成工程</span></span>
               <span class="s-cnt mono">23</span>
               <span class="s-size mono">640 MB</span>
-              <span class="s-st">正常</span>
+              <span class="s-st" title="目录存在且有文件">正常</span>
               <span class="s-op"><span class="btn sm" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\03_AE合成工程">打开</span></span>
             </div>
             <div class="srow" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\04_C4D">
               <span class="s-name"><span class="mono">04_C4D</span></span>
               <span class="s-cnt mono">9</span>
               <span class="s-size mono">2.1 GB</span>
-              <span class="s-st">正常</span>
+              <span class="s-st" title="目录存在且有文件">正常</span>
               <span class="s-op"><span class="btn sm" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\04_C4D">打开</span></span>
             </div>
             <div class="srow" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\05_Blender">
               <span class="s-name"><span class="mono">05_Blender</span></span>
               <span class="s-cnt mono">0</span>
               <span class="s-size mono">0 B</span>
-              <span class="s-st"><span class="st-empty">空</span></span>
+              <span class="s-st" title="目录存在但没有文件"><span class="st-empty">空</span></span>
               <span class="s-op"><span class="btn sm" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\05_Blender">打开</span></span>
             </div>
             <div class="srow" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\06_渲染输出">
               <span class="s-name"><span class="mono">06_渲染输出</span></span>
               <span class="s-cnt mono">37</span>
               <span class="s-size mono">8.6 GB</span>
-              <span class="s-st">正常</span>
+              <span class="s-st" title="目录存在且有文件">正常</span>
               <span class="s-op"><span class="btn sm" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\06_渲染输出">打开</span></span>
             </div>
             <div class="srow" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\07_成片">
               <span class="s-name"><span class="mono">07_成片</span></span>
               <span class="s-cnt mono">5</span>
               <span class="s-size mono">3.2 GB</span>
-              <span class="s-st">正常</span>
+              <span class="s-st" title="目录存在且有文件">正常</span>
               <span class="s-op"><span class="btn sm" data-act="openfolder" data-name="D:\Projects\P2026-018_品牌片头_春季战役\07_成片">打开</span></span>
             </div>
             <div class="srow miss" data-name="D:\Projects\P2026-018_品牌片头_春季战役\08_DOC">
               <span class="s-name"><span class="mono">08_DOC</span> 文档</span>
               <span class="s-cnt mono gray">—</span>
               <span class="s-size mono gray">—</span>
-              <span class="s-st"><span class="st-miss">缺失</span></span>
+              <span class="s-st" title="规则模板要求有该目录，但项目里不存在"><span class="st-miss">缺失</span></span>
               <span class="s-op"><span class="btn sm" data-act="createdir" data-name="08_DOC">创建</span></span>
             </div>
           </div>
@@ -961,7 +966,17 @@
       <span class="anno-tag">标注·不进入成品</span>
       <h4>说明</h4>
       <p>主任务：这个项目里有什么、最近动过什么。对应旧页签 2「工程总览与备忘(★)」+ 3「文件改名与归档」。</p>
-      <p>第 10 版改了什么：</p>
+      <p>第 11 版改了什么：</p>
+      <ul>
+        <li>首屏标记块与工程名之间拉开到 16px（行内其余间距仍是 8px）。</li>
+        <li>项目详情左侧的「←」返回按钮删掉了（顶部导航已常驻并高亮，重复）；项目名左对齐到标题栏起点，也没有面包屑。</li>
+        <li>结构视图点击反馈：点行时该行背景闪一下（#eee，200ms），行尾临时出现「已打开」，1.5 秒后消失；顶部操作反馈保留。</li>
+        <li>结构视图汇总行右侧加了「重新扫描」，点击后有 300ms loading（按钮变「扫描中…」+ 汇总行虚线框），然后汇总和 8 行数字刷新一次。</li>
+        <li>汇总下方加了一行 11px 灰字：「目录清单来自规则模板（设置 → 命名规则），出厂默认 01_RAW ~ 08_DOC」。</li>
+        <li>状态列加了 hover 说明（title）：正常 = 目录存在且有文件；空 = 目录存在但没有文件；缺失 = 规则模板要求有该目录，但项目里不存在。</li>
+        <li>新建弹层的根目录改成只读：显示实际会创建到的完整路径，右侧一个「更改」文字链接；点「更改」才弹目录选择（原型只做视觉反馈）；设置里的「项目根目录」保留作默认值。</li>
+      </ul>
+      <p>第 10 版继续保留：</p>
       <ul>
         <li>分段栏变成「工程 | 产出 | 结构」；结构视图下筛选条隐藏。</li>
         <li>结构视图 = 目录体检：顶部一行汇总「8 个标准目录 · 7 个已有 · 素材 12.4 GB · 缺 08_DOC」，缺失项用加粗 + 虚线框标出（不用红色）。</li>
@@ -988,6 +1003,7 @@
         <li>点击路径：全部项目（画布 3）点一行或一张卡片 → 本画布，默认「工程」视图；「←」→ 画布 1；标题栏「全部项目」→ 画布 3；「设置」→ 画布 5。</li>
         <li>单击行只推入检查器；分段切换会清空选中并收起检查器。</li>
         <li>结构视图的行不是「选中」而是「打开」：点行 = 在资源管理器打开该目录，所以结构视图下不出现检查器。</li>
+        <li>第 11 版起本画布没有「←」返回按钮了：回最近改动走顶部导航（常驻并高亮）。</li>
       </ul>
       <p>尺寸：标题栏 28px、项目头 62px（8 + 22 + 8 + 16 + 16）、搜索 + 筛选 36px、分段栏 40px、标题区 24px + 间距 12px、行高 52px（固定）、检查器 280px、投放条 32px。</p>
     </div>
@@ -1148,17 +1164,18 @@
         <div class="mbody">
           <div class="mrow">
             <span class="label">项目编号</span>
-            <input class="box mono" style="width:160px" value="P2026-019">
+            <input class="box mono" id="modal-id" style="width:160px" value="P2026-019">
             <span class="anno">按规则自动递增，可手改</span>
           </div>
           <div class="mrow">
             <span class="label">项目名</span>
-            <input class="box" style="width:380px" placeholder="例如 品牌片头_夏季">
+            <input class="box" id="modal-name" style="width:380px" placeholder="例如 品牌片头_夏季">
           </div>
           <div class="mrow">
             <span class="label">根目录</span>
-            <input class="box mono" style="width:296px" value="D:\Projects\">
-            <span class="btn" data-act="browse">浏览...</span>
+            <div class="box mono" id="modal-path" style="width:330px;height:24px">D:\Projects\P2026-019_项目名</div>
+            <span class="link" data-act="browse">更改</span>
+            <span class="anno">只读 · 实际创建位置 = 设置里的项目根目录 + 编号_项目名</span>
           </div>
           <div class="mrow" style="height:20px;margin-bottom:2px">
             <span class="label">目录树预览</span>
@@ -1190,6 +1207,7 @@
       <p>新建项目弹层（更次级，不是层级）。对应旧页签 1 的新建表单 + 5 的目录树模板。</p>
       <ul>
         <li>入口：首屏工具栏最右「+ 新建项目」或画布 3 工具栏；一个项目只做一次。</li>
+        <li>根目录只读：显示「设置里的项目根目录 + 编号_项目名」拼出的实际创建路径（改编号或项目名时实时更新），右侧「更改」才弹目录选择。设置里的「项目根目录」是默认值。</li>
         <li>不做向导：一张表单 + 创建，创建完进该项目的画布 2。</li>
         <li>目录树模板在这里只读预览；编辑仍在设置 → 规则模板管理。</li>
         <li>原型里「取消 / ×」回到上一个画布，「创建」进画布 2。</li>
@@ -1570,6 +1588,17 @@
     say('打开：' + name + '（双击 / 回车，原型只提示）');
   }
 
+  /* 结构视图：点行时行背景闪一下（#eee 200ms），行尾临时显示「已打开」1.5 秒 */
+  function flashRow(row) {
+    row.classList.add('flash');
+    setTimeout(function () { row.classList.remove('flash'); }, 200);
+    var op = row.querySelector('.s-op');
+    if (!op || op.querySelector('.opened')) return;
+    var prev = op.innerHTML;
+    op.innerHTML = '<span class="opened">已打开</span>';
+    setTimeout(function () { if (op.querySelector('.opened')) op.innerHTML = prev; }, 1500);
+  }
+
   /* ---------- 搜索：文件名 / 完整路径 / 备注全文 ---------- */
   function snippet(text, q) {
     var idx = text.toLowerCase().indexOf(q);
@@ -1761,6 +1790,35 @@
 
     if (name === 'openfolder') {
       say('在资源管理器打开目录：' + (el.getAttribute('data-name') || '') + '（原型只提示）');
+      var srowOpen = el.closest('.srow');
+      if (srowOpen) flashRow(srowOpen);
+      return;
+    }
+    if (name === 'rescan-struct') {
+      var sum = document.querySelector('#view-struct .struct-sum');
+      var label = el.textContent;
+      el.textContent = '扫描中…';
+      sum.classList.add('loading');
+      say('正在重新扫描目录结构…');
+      setTimeout(function () {
+        el.textContent = label;
+        sum.classList.remove('loading');
+        var rawCnt = document.querySelector('#view-struct .raw-cnt');
+        var rawSize = document.querySelector('#view-struct .raw-size');
+        var rawSum = document.querySelector('#view-struct .s-raw');
+        if (rawCnt) rawCnt.textContent = '131';
+        if (rawSize) rawSize.textContent = '12.6 GB';
+        if (rawSum) rawSum.textContent = '素材 12.6 GB';
+        say('结构已重新扫描：汇总与 8 行数字已刷新（原型示意）');
+      }, 300);
+      return;
+    }
+    if (name === 'browse') {
+      if (el.closest('#f-modal')) {
+        say('打开目录选择（原型只做视觉反馈）；默认值来自设置里的「项目根目录」');
+      } else {
+        say('打开目录选择（原型只做视觉反馈）');
+      }
       return;
     }
     if (name === 'createdir') {
@@ -1894,6 +1952,15 @@
       say('投放条：拖入 ' + files.length + ' 个文件');
     });
   }
+
+  /* 新建弹层：根目录只读，随编号 / 项目名实时拼出实际创建路径 */
+  function updateModalPath() {
+    var idv = (document.getElementById('modal-id').value || '').trim() || 'P2026-019';
+    var nm = (document.getElementById('modal-name').value || '').trim() || '项目名';
+    document.getElementById('modal-path').textContent = 'D:\\Projects\\' + idv + '_' + nm;
+  }
+  document.getElementById('modal-id').addEventListener('input', updateModalPath);
+  document.getElementById('modal-name').addEventListener('input', updateModalPath);
 
   setActive(activeProject);
   setMode('all');
