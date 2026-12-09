@@ -5,7 +5,7 @@ project_spec_helper.py - Blender Add-on (2.80 ~ 4.x+) for ProjectSpecTool
 bl_info = {
     "name": "ProjectSpecTool 项目规范助手",
     "author": "ProjectSpecTool",
-    "version": (2, 1, 0),
+    "version": (2, 2, 0),
     "blender": (2, 80, 0),
     "location": "3D 视图 > 侧边栏 (N) > 项目规范",
     "description": "按团队规范保存 .blend 工程、设置渲染输出序列目录、查看工程列表与云同步备忘",
@@ -16,6 +16,9 @@ import os
 import sys
 import bpy
 from bpy.app.handlers import persistent
+
+# 当前工程加载进备注框时的原文，用来判断用户是否真的改过备注
+_LOADED_NOTE = ""
 
 
 def _read_root_file(path):
@@ -109,6 +112,7 @@ def _on_project_changed(self, context):
 
 
 def refresh_current_doc_note(context):
+    global _LOADED_NOTE
     wm = getattr(context, "window_manager", None)
     if wm is None or not hasattr(wm, "pst_props"):
         return
@@ -118,6 +122,7 @@ def refresh_current_doc_note(context):
     if not proj_path or proj_path == "__NONE__" or not cur_fp:
         props.cur_star = "NONE"
         props.cur_note = ""
+        _LOADED_NOTE = ""
         return
     rel = core.get_rel_path_in_project(proj_path, cur_fp).lower()
     notes = core.load_project_notes(proj_path)
@@ -130,9 +135,11 @@ def refresh_current_doc_note(context):
         st = matched.get("star", "")
         props.cur_star = st if st in ("main", "key", "test") else "NONE"
         props.cur_note = matched.get("note", "") or ""
+        _LOADED_NOTE = (matched.get("note", "") or "").strip()
     else:
         props.cur_star = "NONE"
         props.cur_note = ""
+        _LOADED_NOTE = ""
 
 
 def refresh_blend_file_list(context, keep_rel=""):
@@ -232,6 +239,10 @@ def _get_active_project(props):
 
 
 def _compute_save_target(props):
+    return _compute_save_target_named(props, props.scene_name)
+
+
+def _compute_save_target_named(props, scene_name):
     proj = _get_active_project(props)
     if not proj:
         return ""
@@ -239,7 +250,7 @@ def _compute_save_target(props):
         proj["path"],
         props.file_prefix,
         props.author,
-        props.scene_name,
+        scene_name,
         props.save_mode,
     )
 
@@ -264,7 +275,7 @@ class PST_WindowProperties(bpy.types.PropertyGroup):
     )
     file_prefix: bpy.props.StringProperty(name="文件前缀", default="")
     author: bpy.props.StringProperty(name="制作人署名", default="")
-    scene_name: bpy.props.StringProperty(name="场景名", default="主场景")
+    scene_name: bpy.props.StringProperty(name="工程名", default="主场景")
     save_mode: bpy.props.EnumProperty(
         name="保存类型",
         items=[
@@ -409,12 +420,15 @@ class PST_OT_LaunchDesktop(bpy.types.Operator):
 class PST_OT_SaveBlendSpec(bpy.types.Operator):
     bl_idname = "pst.save_blend_spec"
     bl_label = "确认规范保存 (.blend)"
-    bl_description = "按团队规范生成路径并另存当前 Blender 工程（保存前弹出二次确认）"
+    bl_description = "按团队规范生成路径并另存当前 Blender 工程（保存前可修改工程名并预览最终文件名）"
 
-    _target_path = ""
+    save_name: bpy.props.StringProperty(
+        name="工程名",
+        description="文件名里的工程名，版本号由保存类型自动计算",
+    )
+
     _proj_name = ""
     _in_proj = True
-    _exists = False
 
     def invoke(self, context, event):
         props = context.window_manager.pst_props
@@ -422,31 +436,39 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
         if not proj:
             self.report({"WARNING"}, "请先选择一个项目（或点击“桌面助手”新建项目）")
             return {"CANCELLED"}
-        self._target_path = _compute_save_target(props)
+        self.save_name = props.scene_name or "主场景"
         self._proj_name = proj["name"]
         detected = core.find_project_from_filepath(bpy.data.filepath or "")
         self._in_proj = bool(detected and os.path.normpath(detected).lower() == os.path.normpath(proj["path"]).lower())
-        self._exists = os.path.exists(self._target_path)
-        return context.window_manager.invoke_props_dialog(self, width=520)
+        return context.window_manager.invoke_props_dialog(self, width=560)
 
     def draw(self, context):
         layout = self.layout
+        props = context.window_manager.pst_props
         if not self._in_proj:
-            layout.label(text="提示：当前工程尚未保存（或不在所选项目目录内）", icon="INFO")
-        layout.label(text=f"项目：{self._proj_name}")
-        layout.label(text=f"文件名：{os.path.basename(self._target_path)}")
-        layout.label(text=f"目录：{os.path.dirname(self._target_path)}")
-        if self._exists:
-            layout.label(text="警告：目标文件已存在，确认后将覆盖原文件！", icon="ERROR")
+            layout.label(text="提示：当前工程尚未保存（或不在所选项目目录内），保存后会归入该项目", icon="INFO")
+        layout.prop(self, "save_name")
+        target = _compute_save_target_named(props, self.save_name)
+        if target:
+            layout.label(text=f"文件名：{os.path.basename(target)}")
+            layout.label(text=f"目录：{os.path.dirname(target)}")
+            if os.path.exists(target):
+                layout.label(text="警告：目标文件已存在，确认后将覆盖原文件！", icon="ERROR")
+        layout.label(text="版本号由保存类型自动计算，不需要写进工程名。")
         layout.label(text="日常小改请直接 Ctrl+S；确认按上述规范另存吗？")
 
     def execute(self, context):
         props = context.window_manager.pst_props
         proj = _get_active_project(props)
-        target = _compute_save_target(props)
+        scene_name = (self.save_name or "").strip() or "主场景"
+        target = _compute_save_target_named(props, scene_name)
         if not proj or not target:
             self.report({"ERROR"}, "无效的项目或目标路径")
             return {"CANCELLED"}
+
+        props.scene_name = scene_name
+        old_fp = bpy.data.filepath or ""
+        old_rel = core.get_rel_path_in_project(proj["path"], old_fp) if old_fp else ""
 
         os.makedirs(os.path.dirname(target), exist_ok=True)
         bpy.ops.wm.save_as_mainfile(filepath=target)
@@ -460,8 +482,14 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
 
         star_val = "" if props.cur_star == "NONE" else props.cur_star
         note_str = (props.cur_note or "").strip()
+        if note_str == _LOADED_NOTE.strip():
+            note_str = ""
+        rel = core.get_rel_path_in_project(proj["path"], target)
+        if star_val and old_rel and old_rel.lower() != rel.lower():
+            core.clear_star_for_rel(proj["path"], old_rel)
+        if star_val == "main":
+            core.clear_main_except(proj["path"], rel)
         if star_val or note_str:
-            rel = core.get_rel_path_in_project(proj["path"], target)
             core.upsert_project_note(proj["path"], rel, "BL", star_val, note_str)
 
         sync_all_state(context, force_reset_fields=False)
@@ -475,6 +503,31 @@ class PST_OT_ApplyRenderPath(bpy.types.Operator):
     bl_label = "写入渲染输出路径"
     bl_description = "按规范生成渲染序列目录并写入 Blender 渲染输出路径"
 
+    render_name: bpy.props.StringProperty(
+        name="渲染名",
+        description="渲染序列里的内容名，目录和序号由工具自动生成",
+    )
+
+    def invoke(self, context, event):
+        props = context.window_manager.pst_props
+        if not _get_active_project(props):
+            self.report({"WARNING"}, "请先选择一个项目")
+            return {"CANCELLED"}
+        self.render_name = props.render_content or "场景渲染"
+        return context.window_manager.invoke_props_dialog(self, width=560)
+
+    def draw(self, context):
+        layout = self.layout
+        props = context.window_manager.pst_props
+        proj = _get_active_project(props)
+        layout.prop(self, "render_name")
+        if proj:
+            target_dir, prefix = core.compute_render_target(proj["path"], self.render_name)
+            if target_dir and prefix:
+                layout.label(text=f"序列目录：{os.path.basename(target_dir)}")
+                layout.label(text=f"文件前缀：{os.path.basename(prefix)}<帧号>")
+        layout.label(text="日期、序号由工具自动生成，不需要写进渲染名。")
+
     def execute(self, context):
         props = context.window_manager.pst_props
         proj = _get_active_project(props)
@@ -482,7 +535,9 @@ class PST_OT_ApplyRenderPath(bpy.types.Operator):
             self.report({"WARNING"}, "请先选择一个项目")
             return {"CANCELLED"}
 
-        target_dir, prefix = core.compute_render_target(proj["path"], props.render_content)
+        render_name = (self.render_name or "").strip() or "场景渲染"
+        props.render_content = render_name
+        target_dir, prefix = core.compute_render_target(proj["path"], render_name)
         if not target_dir or not prefix:
             self.report({"ERROR"}, "无法生成渲染输出路径")
             return {"CANCELLED"}
@@ -659,7 +714,7 @@ class PST_PT_MainPanel(bpy.types.Panel):
         preview = _compute_save_target(props)
         if preview:
             col_pre = box_save.column(align=True)
-            col_pre.label(text=f"目标：{os.path.basename(preview)}")
+            col_pre.label(text=f"将保存为：{os.path.basename(preview)}")
         box_save.operator("pst.save_blend_spec", text="按规范保存工程 (.blend)", icon="EXPORT")
 
         # 3. Render Output Path

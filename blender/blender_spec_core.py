@@ -475,6 +475,49 @@ def upsert_project_note(proj_path, rel_path, kind, star_val, note_text):
     save_project_notes(proj_path, notes)
 
 
+def clear_star_for_rel(proj_path, rel_path):
+    """保存新版本时把标记从旧文件摘掉（备注保留）。"""
+    norm_rel = rel_path.replace("/", "\\").lstrip("\\").lower()
+    notes = load_project_notes(proj_path)
+    new_items = []
+    changed = False
+    for it in notes.get("items", []):
+        if it.get("relPath", "").replace("/", "\\").lstrip("\\").lower() == norm_rel:
+            if it.get("star"):
+                it["star"] = ""
+                it["updatedAt"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+                changed = True
+            if not it.get("star") and not (it.get("note") or "").strip():
+                changed = True
+                continue
+        new_items.append(it)
+    if changed:
+        notes["items"] = new_items
+        save_project_notes(proj_path, notes)
+    return changed
+
+
+def clear_main_except(proj_path, keep_rel_path):
+    """主工程全项目唯一：设新主工程时，把其它 main 降为普通。"""
+    keep = keep_rel_path.replace("/", "\\").lstrip("\\").lower()
+    notes = load_project_notes(proj_path)
+    new_items = []
+    changed = False
+    for it in notes.get("items", []):
+        k = it.get("relPath", "").replace("/", "\\").lstrip("\\").lower()
+        if it.get("star") == "main" and k != keep:
+            it["star"] = ""
+            it["updatedAt"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+            changed = True
+            if not (it.get("note") or "").strip():
+                continue
+        new_items.append(it)
+    if changed:
+        notes["items"] = new_items
+        save_project_notes(proj_path, notes)
+    return changed
+
+
 def scan_blend_files(proj_path, rules=None):
     if not proj_path or not os.path.isdir(proj_path):
         return []
