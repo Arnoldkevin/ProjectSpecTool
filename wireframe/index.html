@@ -82,22 +82,29 @@
   .label { width: 96px; flex: none; }
   .label.w120 { width: 120px; }
 
-  /* ---------- 画布 2：全部项目（项目墙） ---------- */
-  .wall-grid { padding: 12px; display: grid; grid-template-columns: repeat(3, 270px); gap: 12px; }
-  .statusbar {
-    position: absolute; left: 0; right: 0; bottom: 0; height: 24px;
-    border-top: 1px solid #000; padding: 0 12px; display: flex; align-items: center; gap: 8px;
+  /* ---------- 画布 1：首屏「最近改动」条目流 ---------- */
+  .grp {
+    height: 24px; border-bottom: 1px solid #000; padding: 0 8px;
+    display: flex; align-items: center; gap: 8px;
   }
-  .statusbar .spacer { flex: 1; }
-  .card { width: 270px; height: 96px; border: 1px solid #888; padding: 8px; }
-  .card.active { border-color: #000; background: #eee; }
-  .card .r1 { display: flex; align-items: center; height: 18px; }
-  .card .r1 .spacer { flex: 1; }
-  .card .r2 { font-size: 13px; font-weight: bold; height: 22px; overflow: hidden; white-space: nowrap; }
-  .card .r3, .card .r4 { height: 18px; display: flex; }
-  .card .r3 span:first-child, .card .r4 span:first-child { width: 60px; color: #888; }
+  .grp.fold { border-bottom: 1px dashed #888; }
+  .grp .spacer { flex: 1; }
+  .ent { border-bottom: 1px solid #eee; padding: 4px 8px; }
+  .ent.sel { background: #eee; border-bottom: 1px solid #000; }
+  .e1 { display: flex; align-items: center; gap: 8px; height: 22px; }
+  .e-mark { width: 24px; flex: none; }
+  .e-kind { width: 52px; flex: none; }
+  .e-name { flex: 1; min-width: 0; white-space: normal; word-break: break-all; }
+  .e-act { display: flex; gap: 4px; flex: none; }
+  .e2 { display: flex; align-items: center; gap: 8px; height: 20px; }
+  .e-proj { width: 250px; flex: none; overflow: hidden; white-space: nowrap; }
+  .e-mod { width: 175px; flex: none; white-space: nowrap; }
+  .e-marks { width: 115px; flex: none; display: flex; gap: 4px; align-items: center; white-space: nowrap; }
+  .e-note { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .e3 { display: flex; align-items: center; gap: 6px; height: 26px; margin-top: 4px; }
+  .more { height: 24px; padding: 0 8px; display: flex; align-items: center; gap: 8px; }
 
-  /* ---------- 画布 1：当前项目（首屏） ---------- */
+  /* ---------- 画布 2：项目详情 ---------- */
   .phead { height: 52px; border-bottom: 1px solid #000; padding: 6px 12px; }
   .phead .l1 { display: flex; align-items: center; gap: 8px; height: 20px; }
   .phead .l1 .spacer { flex: 1; }
@@ -129,7 +136,22 @@
   .insp .sec:last-child { border-bottom: 0; }
   .insp .h { color: #888; margin-bottom: 4px; }
 
-  /* ---------- 画布 3：新建弹层 ---------- */
+  /* ---------- 画布 3：全部项目 ---------- */
+  .wall-grid { padding: 12px; display: grid; grid-template-columns: repeat(3, 270px); gap: 12px; }
+  .statusbar {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 24px;
+    border-top: 1px solid #000; padding: 0 12px; display: flex; align-items: center; gap: 8px;
+  }
+  .statusbar .spacer { flex: 1; }
+  .card { width: 270px; height: 96px; border: 1px solid #888; padding: 8px; }
+  .card.active { border-color: #000; background: #eee; }
+  .card .r1 { display: flex; align-items: center; height: 18px; }
+  .card .r1 .spacer { flex: 1; }
+  .card .r2 { font-size: 13px; font-weight: bold; height: 22px; overflow: hidden; white-space: nowrap; }
+  .card .r3, .card .r4 { height: 18px; display: flex; }
+  .card .r3 span:first-child, .card .r4 span:first-child { width: 60px; color: #888; }
+
+  /* ---------- 画布 4：新建弹层 ---------- */
   .dimmed { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #eee; }
   .ghost { border: 1px dashed #888; height: 96px; }
   .modal {
@@ -147,7 +169,7 @@
   }
   .modal .mfoot .spacer { flex: 1; }
 
-  /* ---------- 画布 4：设置窗口 ---------- */
+  /* ---------- 画布 5：设置窗口 ---------- */
   .desk { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #eee; }
   .win {
     position: absolute; left: 150px; top: 20px; width: 560px; height: 480px;
@@ -173,7 +195,8 @@
 
 <div id="top">
   <span class="title">v3.0 结构线框 · 只讨论结构，不谈视觉</span>
-  <button id="btn-home" data-mode="home">当前项目（首屏）</button>
+  <button id="btn-home" data-mode="home">最近改动（首屏）</button>
+  <button id="btn-detail" data-mode="detail">项目详情</button>
   <button id="btn-wall" data-mode="wall">全部项目</button>
   <button id="btn-modal" data-mode="modal">新建弹层</button>
   <button id="btn-settings" data-mode="settings">设置窗口</button>
@@ -184,41 +207,204 @@
 
 <div id="main" class="all">
 
-  <!-- ============ 画布 1：当前项目（首屏） ============ -->
+  <!-- ============ 画布 1：首屏「最近改动」（跨项目条目流） ============ -->
   <div class="stage" data-mode="home" data-w="860" data-h="540">
     <div class="frame-wrap"><div class="frame tall" id="f-home">
       <div class="titlebar">
         <span class="b">项目规范助手</span>
         <span class="gray">v3.0</span>
+        <span class="gray">当前激活</span>
+        <span class="box" style="width:210px;height:20px">P2026-018 品牌片头_春季战役 ▾</span>
+        <span class="spacer"></span>
+        <span class="dim">标题栏 28px · 激活项目切换是配角（插件端读它）</span>
+        <span class="btn sm">全部项目</span>
+        <span class="btn sm">设置</span>
+      </div>
+      <div class="toolbar">
+        <div class="box ph" style="width:300px">搜索全部项目里的工程名 / 备注</div>
+        <span class="btn sm on">全部</span>
+        <span class="btn sm">AE</span>
+        <span class="btn sm">C4D</span>
+        <span class="btn sm">Blender</span>
+        <span class="btn sm">Premiere</span>
+        <span class="gray">|</span>
+        <span class="btn sm">★</span>
+        <span class="btn sm">☆</span>
+        <span class="btn sm">测试</span>
+        <span class="spacer"></span>
+        <span class="btn sec">+ 新建项目</span>
+      </div>
+
+      <div class="grp">
+        <span class="b">今天</span><span class="dim">3 条 · 本地日期 00:00 起</span>
+        <span class="spacer"></span>
+        <span class="dim">分组头 24px</span>
+      </div>
+      <div class="ent sel">
+        <div class="e1">
+          <span class="e-mark">★</span>
+          <span class="e-kind">AE</span>
+          <span class="e-name mono">P2026-018_品牌片头_主合成_V03.aep</span>
+          <span class="e-act"><span class="btn sm">打开</span><span class="btn sm">打开所在文件夹</span><span class="btn sm">写备注</span></span>
+        </div>
+        <div class="e2">
+          <span class="e-proj"><span class="gray">项目 </span><span class="mono">P2026-018</span> 品牌片头_春季战役</span>
+          <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-08 19:20</span></span>
+          <span class="e-marks"><span class="gray">标记 </span><span class="tag sec">★</span><span class="tag sec">☆</span><span class="tag sec">测试</span></span>
+          <span class="e-note"><span class="gray">备注 </span>1. 主合成，渲染前核对输出用途</span>
+        </div>
+        <div class="e3">
+          <span class="gray">行内改备注</span>
+          <div class="box dash" style="width:520px;height:22px">1. 主合成，渲染前核对输出用途</div>
+          <span class="btn sm">保存</span>
+          <span class="btn sm">取消</span>
+          <span class="dim">展开态 +26px，不跳走</span>
+        </div>
+      </div>
+      <div class="ent">
+        <div class="e1">
+          <span class="e-mark">☆</span>
+          <span class="e-kind">C4D</span>
+          <span class="e-name mono">P2026-017_电商大促_主视觉KV_三维字_V02.c4d</span>
+          <span class="e-act"><span class="btn sm">打开</span><span class="btn sm">打开所在文件夹</span><span class="btn sm">写备注</span></span>
+        </div>
+        <div class="e2">
+          <span class="e-proj"><span class="gray">项目 </span><span class="mono">P2026-017</span> 电商大促_主视觉KV</span>
+          <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-08 15:02</span></span>
+          <span class="e-marks"><span class="gray">标记 </span><span class="tag sec">★</span><span class="tag sec">☆</span><span class="tag sec">测试</span></span>
+          <span class="e-note"><span class="gray">备注 </span>Octane 渲染，输出到 06</span>
+        </div>
+      </div>
+
+      <div class="grp">
+        <span class="b">昨天</span><span class="dim">5 条 · 昨天 00:00–23:59</span>
+        <span class="spacer"></span>
+        <span class="dim">条目 50px（文件名换行时 72px，不截断）</span>
+      </div>
+      <div class="ent">
+        <div class="e1">
+          <span class="e-mark"></span>
+          <span class="e-kind">Blender</span>
+          <span class="e-name mono">P2026-018_背景循环_V02.blend</span>
+          <span class="e-act"><span class="btn sm">打开</span><span class="btn sm">打开所在文件夹</span><span class="btn sm">写备注</span></span>
+        </div>
+        <div class="e2">
+          <span class="e-proj"><span class="gray">项目 </span><span class="mono">P2026-018</span> 品牌片头_春季战役</span>
+          <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-07 18:33</span></span>
+          <span class="e-marks"><span class="gray">标记 </span><span class="tag sec">★</span><span class="tag sec">☆</span><span class="tag sec">测试</span></span>
+          <span class="e-note"><span class="gray">备注 </span>测试草稿</span>
+        </div>
+      </div>
+      <div class="ent">
+        <div class="e1">
+          <span class="e-mark">★</span>
+          <span class="e-kind">Premiere</span>
+          <span class="e-name mono">P2026-016_产品发布会_开场_剪辑_V04.prproj</span>
+          <span class="e-act"><span class="btn sm">打开</span><span class="btn sm">打开所在文件夹</span><span class="btn sm">写备注</span></span>
+        </div>
+        <div class="e2">
+          <span class="e-proj"><span class="gray">项目 </span><span class="mono">P2026-016</span> 产品发布会_开场</span>
+          <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-07 11:20</span></span>
+          <span class="e-marks"><span class="gray">标记 </span><span class="tag sec">★</span><span class="tag sec">☆</span><span class="tag sec">测试</span></span>
+          <span class="e-note"><span class="gray">备注 </span>1. 多通道输出 2. 字幕待定</span>
+        </div>
+      </div>
+
+      <div class="grp">
+        <span class="b">本周</span><span class="dim">12 条 · 本周一 00:00 起（不含今天 / 昨天）</span>
+        <span class="spacer"></span>
+        <span class="btn sm">加载更多（还有 9 条）</span>
+      </div>
+      <div class="ent">
+        <div class="e1">
+          <span class="e-mark">☆</span>
+          <span class="e-kind">AE</span>
+          <span class="e-name mono">P2026-015_城市宣传片_30s_字幕条_V01.aep</span>
+          <span class="e-act"><span class="btn sm">打开</span><span class="btn sm">打开所在文件夹</span><span class="btn sm">写备注</span></span>
+        </div>
+        <div class="e2">
+          <span class="e-proj"><span class="gray">项目 </span><span class="mono">P2026-015</span> 城市宣传片_30s</span>
+          <span class="e-mod"><span class="gray">最后修改 </span><span class="mono">2026-12-05 14:51</span></span>
+          <span class="e-marks"><span class="gray">标记 </span><span class="tag sec">★</span><span class="tag sec">☆</span><span class="tag sec">测试</span></span>
+          <span class="e-note"><span class="gray">备注 </span>标题层待客户确认</span>
+        </div>
+      </div>
+
+      <div class="grp fold">
+        <span class="b">更早</span><span class="dim">128 条 · 本周一之前 · 默认折叠，展开后按周懒加载</span>
+        <span class="spacer"></span>
+        <span class="btn sm">展开 ▸</span>
+      </div>
+      <div class="more">
+        <span class="dim">每组默认最多渲染 100 条，超出走「加载更多」；不做虚拟滚动（原因见右侧说明）</span>
+      </div>
+    </div></div>
+    <div class="note">
+      <h4>画布 1 · 最近改动（首屏）</h4>
+      <p>对应旧页签：2「工程总览与备忘(★)」的工程列表 + 备忘，被抽出来跨项目聚合；3「文件改名与归档」不在这里。</p>
+      <p>为什么是条目流，不是项目卡片墙：</p>
+      <ul>
+        <li>每天多次的动作是「回到正在干的活」，而活分布在 1~3 个项目里；墙要求先选项目，多一次点击，还看不到上次改到哪。</li>
+        <li>条目流把打开 / 打开所在文件夹 / 写备注 / 改标记直接放在条目上，不用先进项目。</li>
+        <li>工程来源有 AE / C4D / Blender / Premiere 四种，跨项目聚合才能一眼看全今天动了什么。</li>
+        <li>卡片墙只适合「选项目」（低频），所以降为画布 3 的二级入口，不是删掉。</li>
+      </ul>
+      <p>分组边界：</p>
+      <ul>
+        <li>今天 = 本地日期今天 00:00 起；昨天 = 昨天 00:00–23:59；本周 = 本周一 00:00 起且不含今天 / 昨天；更早 = 本周一之前。</li>
+        <li>按自然日而不是「24 小时内」，避免跨零点后同一批工程跳组；周起点取周一。</li>
+        <li>更早默认折叠，展开后按周再分，不一次性铺开。</li>
+      </ul>
+      <p>条目很多时怎么翻：</p>
+      <ul>
+        <li>每组默认最多渲染 100 条，超出在组头显示「加载更多（还有 N 条）」。</li>
+        <li>更早组折叠 + 按周懒加载；扫描按 mtime 倒序取前 N 条再渲染，不整盘排序。</li>
+        <li>不做虚拟滚动：文件名要求完整不截断，行高会在 50 / 72 之间变，可变行高虚拟滚动容易抖动；分组分页每组只有几十到一百条，DOM 量可控。</li>
+      </ul>
+      <p>配角与次级入口：</p>
+      <ul>
+        <li>标题栏保留「当前激活项目」切换（插件端读这个全局设置），只是配角。</li>
+        <li>「全部项目」在标题栏；「+ 新建项目」在工具栏最右，更次级。</li>
+        <li>尺寸：标题栏 28px、工具栏 44px、分组头 24px、条目 50px（换行 72px）、行内备注展开 +26px。</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ============ 画布 2：项目详情 ============ -->
+  <div class="stage" data-mode="detail" data-w="860" data-h="540">
+    <div class="frame-wrap"><div class="frame tall" id="f-detail">
+      <div class="titlebar">
+        <span class="b">项目规范助手</span>
+        <span class="gray">v3.0</span>
         <span class="spacer"></span>
         <span class="dim">标题栏 28px</span>
+        <span class="btn sm">全部项目</span>
         <span class="btn sm">设置</span>
       </div>
       <div class="phead">
         <div class="l1">
-          <span class="btn sm sec">全部项目</span>
+          <span class="btn sm sec">← 最近改动</span>
           <span class="t13 b">品牌片头_春季战役</span>
           <span class="mono gray">P2026-018</span>
           <span class="tag">当前激活</span>
           <span class="spacer"></span>
-          <span class="btn sm sec">+ 新建项目</span>
+          <span class="dim">项目头 52px</span>
         </div>
         <div class="l2">
           <span class="gray">路径</span>
           <span class="mono">D:\Projects\P2026-018_品牌片头_春季战役</span>
           <span class="btn sm">复制</span>
           <span class="spacer"></span>
-          <span class="dim">项目头 52px</span>
+          <span class="dim">从首屏条目的「项目」或全部项目卡片进入</span>
         </div>
       </div>
       <div class="subbar">
-        <div class="box ph" style="width:170px;height:24px">搜索工程名 / 备注</div>
-        <span class="btn sm on">最近改动</span>
-        <span class="btn sm">全部</span>
-        <span class="gray">|</span>
+        <div class="box ph" style="width:180px;height:24px">搜索本项目工程名 / 备注</div>
+        <span class="btn sm on">全部</span>
         <span class="btn sm">AE</span>
         <span class="btn sm">C4D</span>
         <span class="btn sm">Blender</span>
+        <span class="btn sm">Premiere</span>
         <span class="gray">|</span>
         <span class="btn sm">★</span>
         <span class="btn sm">☆</span>
@@ -302,7 +488,7 @@
               <span class="box dash" style="width:56px;height:22px">V01</span>
               <span class="dim">☐ 保留原文件</span>
             </div>
-            <div class="dim" style="height:18px">拖放区 76px · 列表行高 28px · 表头行高 28px</div>
+            <div class="dim" style="height:18px">拖放区 76px · 列表行高 28px · 表头行高 28px · 改名归档只在项目内有落点</div>
           </div>
         </div>
         <div class="insp">
@@ -333,23 +519,19 @@
       </div>
     </div></div>
     <div class="note">
-      <h4>画布 1 · 当前项目（首屏）</h4>
+      <h4>画布 2 · 项目详情（单项目工作台）</h4>
       <p>对应旧页签：2「工程总览与备忘(★)」；3「文件改名与归档（拖拽 / 复制）」。</p>
-      <p>为什么首屏是「当前项目」，不是项目列表也不是新建：</p>
       <ul>
-        <li>频率决定首屏：每天多次的动作全落在当前项目里——看工程列表和版本、打开工程、写备注、改★/☆、拖文件归档。首屏给的就是「回到正在干的活」。</li>
-        <li>不是项目列表：项目墙是「选项目」的动作，只在换项目时用；放首屏等于每天先做一次低频选择。</li>
-        <li>不是新建：新建项目一个项目只做一次，放首屏就是把一次性动作塞进每天的路径；所以它降级为右上角「+ 新建项目」，也不做向导式流程。</li>
-        <li>「最近改动」不另开一块：工程列表默认按最后修改倒序，最上面几行就是最近改动，避免同一份数据两个入口。</li>
-        <li>合并：页签 2 的工程列表是主体，长备注从「点开弹窗」改成右侧检查器直接可读可改。</li>
-        <li>合并：页签 3 整页降级为本页底部拖放区，参数行拖入后才展开，目标项目固定为当前项目。</li>
+        <li>不再是首屏：只有「要在这个项目里连续干活」时才进来，入口是首屏条目的「项目」、全部项目卡片、标题栏激活项目切换。</li>
+        <li>保留检查器：长备注在这里看得全、改得细；首屏只给一行预览 + 行内改。</li>
+        <li>保留拖放区：改名归档必须先确定目标项目，所以落点只在项目详情里，首屏不做。</li>
         <li>取舍：工程用行不用卡片 —— 一个项目 20~60 个工程，行能一屏看全、列可排序。</li>
         <li>尺寸：项目头 52px、筛选栏 36px、列表行高 28px、检查器 280px（唯一的侧栏）。</li>
       </ul>
     </div>
   </div>
 
-  <!-- ============ 画布 2：全部项目（项目墙，二级入口） ============ -->
+  <!-- ============ 画布 3：全部项目（二级入口） ============ -->
   <div class="stage" data-mode="wall" data-w="860" data-h="520">
     <div class="frame-wrap"><div class="frame" id="f-wall">
       <div class="titlebar">
@@ -360,7 +542,7 @@
         <span class="btn sm">设置</span>
       </div>
       <div class="toolbar">
-        <span class="btn sec">← 返回当前项目</span>
+        <span class="btn sec">← 最近改动</span>
         <div class="box ph" style="width:300px">搜索编号 / 项目名 / 路径</div>
         <div class="box" style="width:140px">按最后修改 ▾</div>
         <span class="spacer"></span>
@@ -432,31 +614,30 @@
       </div>
     </div></div>
     <div class="note">
-      <h4>画布 2 · 全部项目（二级入口）</h4>
+      <h4>画布 3 · 全部项目（二级入口）</h4>
       <p>对应旧页签：1「新建 / 关联项目」的已有项目列表；2 顶部的项目切换下拉。</p>
       <ul>
-        <li>不再是启动页：从首屏项目头的「全部项目」进入，只在换项目时来。</li>
-        <li>点击卡片 → 进入该项目并回到画布 1；「设为激活」把另一个项目切成当前项目。</li>
-        <li>新建 / 关联都是低频：在这里是工具栏右侧的两个次级按钮，不是主按钮；首屏另有一个角落入口。</li>
+        <li>从首屏标题栏「全部项目」进入，只在换项目 / 找老项目时来。</li>
+        <li>点击卡片 → 进画布 2；「设为激活」换掉全局激活项目（插件端跟着变）。</li>
+        <li>新建 / 关联都是低频：工具栏右侧两个次级按钮，首屏另有一个更次级的入口。</li>
         <li>取舍：项目用卡片不用行 —— 项目只有十几个、每项 5 个字段，卡片能一眼看出「当前激活」。</li>
         <li>尺寸：标题栏 28px、工具栏 44px、卡片 270×96、间距 12、3 列、状态栏 24px。无侧栏，故无侧栏宽。</li>
       </ul>
     </div>
   </div>
 
-  <!-- ============ 画布 3：新建弹层 ============ -->
+  <!-- ============ 画布 4：新建弹层 ============ -->
   <div class="stage" data-mode="modal" data-w="860" data-h="520">
     <div class="frame-wrap"><div class="frame" id="f-modal">
       <div class="dimmed">
         <div style="padding:12px">
           <div class="ghost" style="height:28px;margin-bottom:8px"></div>
-          <div class="ghost" style="height:52px;margin-bottom:12px"></div>
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">
-            <div class="ghost"></div><div class="ghost"></div><div class="ghost"></div>
-            <div class="ghost"></div><div class="ghost"></div><div class="ghost"></div>
-          </div>
+          <div class="ghost" style="height:44px;margin-bottom:12px"></div>
+          <div class="ghost" style="height:24px;margin-bottom:8px"></div>
+          <div class="ghost" style="height:50px;margin-bottom:8px"></div>
+          <div class="ghost" style="height:50px"></div>
         </div>
-        <div class="dim" style="position:absolute;left:12px;bottom:8px">底层 = 当前项目首屏（遮蔽态，用 #eee 平涂表示，不做透明度）</div>
+        <div class="dim" style="position:absolute;left:12px;bottom:8px">底层 = 首屏「最近改动」（遮蔽态，用 #eee 平涂表示，不做透明度）</div>
       </div>
       <div class="modal">
         <div class="mhead">
@@ -505,19 +686,19 @@
       </div>
     </div></div>
     <div class="note">
-      <h4>画布 3 · 新建项目弹层（低频，角落动作）</h4>
+      <h4>画布 4 · 新建项目弹层（更次级）</h4>
       <p>对应旧页签：1「新建 / 关联项目」的左侧新建表单；5「规则模板管理」的目录树模板。</p>
       <ul>
-        <li>入口：首屏右上角「+ 新建项目」或画布 2 工具栏；不占首屏主体，也不是任何流程的第一步。</li>
-        <li>不做向导：只有一张表单 + 创建，创建完直接进该项目的画布 1，没有「下一步」。</li>
+        <li>入口：首屏工具栏最右「+ 新建项目」或画布 3 工具栏；一个项目只做一次，不占首屏主体。</li>
+        <li>不做向导：一张表单 + 创建，创建完进该项目的画布 2，没有「下一步」。</li>
         <li>合并：目录树模板在这里只读预览；编辑仍在设置 → 规则模板管理。</li>
-        <li>移走：旧页签 1 的「已有项目列表」→ 画布 2；「关联已有目录」→ 本弹层左下角链接。</li>
+        <li>移走：旧页签 1 的「已有项目列表」→ 画布 3；「关联已有目录」→ 本弹层左下角链接。</li>
         <li>尺寸：弹层 520×400、标签列 96px、行高 28px、目录树预览 150px。</li>
       </ul>
     </div>
   </div>
 
-  <!-- ============ 画布 4：设置窗口 ============ -->
+  <!-- ============ 画布 5：设置窗口 ============ -->
   <div class="stage" data-mode="settings" data-w="860" data-h="520">
     <div class="frame-wrap"><div class="frame" id="f-settings">
       <div class="desk">
@@ -578,7 +759,7 @@
       </div>
     </div></div>
     <div class="note">
-      <h4>画布 4 · 设置窗口（极低频）</h4>
+      <h4>画布 5 · 设置窗口（极低频）</h4>
       <p>对应旧页签：4「软件插件状态 &amp; 全局设置」；5「规则模板管理」。</p>
       <ul>
         <li>合并：页签 4 原样搬进独立窗口，从首屏 / 全部项目右上角「设置」进入。</li>
@@ -599,7 +780,6 @@
   var mode = 'all';
 
   function layout() {
-    var vh = window.innerHeight;
     var topH = document.getElementById('top').offsetHeight;
     var pad = 24;
 
@@ -615,13 +795,12 @@
       var scale;
 
       if (mode === 'all') {
-        // 全览：4 个画布 2×2，按列宽与半屏高度缩放，说明文字排在各自画布下方（页面可纵向滚动）
+        // 全览：两列网格，按列宽等比缩放保证字可读，说明文字排在各自画布下方，页面纵向滚动
         var colW = (main.clientWidth - pad - 12) / 2;
-        var rowH = (vh - topH - pad) / 2;
-        scale = Math.min(1, colW / W, rowH / H);
+        scale = Math.min(1, colW / W);
       } else {
         var availW = main.clientWidth - pad - 260 - 12;
-        var availH = vh - topH - pad - 8;
+        var availH = window.innerHeight - topH - pad - 8;
         scale = Math.min(1, availW / W, availH / H);
       }
       scale = Math.max(0.5, scale);
