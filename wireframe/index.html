@@ -101,6 +101,7 @@
   .insp .h { color: #888; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
   .insp .h .spacer { flex: 1; }
   .insp .marks { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .insp .projline { height: 20px; display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
 
   /* ---------- 画布 1：首屏「最近改动」 ---------- */
   .hbody { display: flex; height: 515px; }
@@ -514,6 +515,7 @@
         <div class="insp" id="home-insp" hidden>
           <div class="sec">
             <div class="h">检查器 280px · 选中才出现<span class="spacer"></span><span class="btn sm" data-act="inspclose-home">×</span></div>
+            <div class="projline"><span class="gray">所属项目 </span><span class="link" id="hi-proj" data-nav="detail">—</span></div>
             <div class="h">工程名（完整）</div>
             <div class="box multi mono" id="hi-name" style="border-color:#888"></div>
           </div>
@@ -561,7 +563,7 @@
       <ul>
         <li>单击行 → 选中 + 检查器；双击行 → 打开工程；↑↓ / 回车 / Esc。</li>
         <li>标题栏「全部项目」→ 画布 3；「设置」→ 画布 5；工具栏「+ 新建项目」→ 画布 4。</li>
-        <li>首屏进项目详情：走「全部项目」→ 点一行（本版首屏行不再带「进入项目」入口）。</li>
+        <li>首屏进项目详情：选中一条工程后，点检查器顶部的「所属项目」（编号 + 短名，文字链接）→ 画布 2，默认落在「工程」视图；或走标题栏「全部项目」→ 点一行。</li>
       </ul>
       <p>尺寸：标题栏 28px、工具栏 44px、分组头 28px、组间 16px、标记块 64×18px、类型徽标 34px、行高 56px（固定）、检查器 280px。</p>
     </div>
@@ -1216,6 +1218,9 @@
     document.getElementById('hi-name').textContent = row.getAttribute('data-name');
     document.getElementById('hi-path').textContent = rowPath(row);
     document.getElementById('hi-note').textContent = row.getAttribute('data-note') || '';
+    var proj = row.getAttribute('data-proj') || '';
+    var cut = proj.indexOf('_');
+    document.getElementById('hi-proj').textContent = cut > 0 ? proj.slice(0, cut) + ' ' + proj.slice(cut + 1) : proj;
     paintChips('hi-marks', row.getAttribute('data-mark') || '');
     say('选中：' + row.getAttribute('data-name') + '（检查器滑出；双击行打开，↑↓ 切换，回车打开）');
   }
@@ -1261,6 +1266,15 @@
   }
   function detailRow() { return document.querySelector('#f-detail .lrow.sel, #f-detail .orow.sel'); }
 
+  /* 进项目详情时默认落在「工程」视图 */
+  function resetDetailView() {
+    document.getElementById('view-proj').hidden = false;
+    document.getElementById('view-out').hidden = true;
+    Array.prototype.forEach.call(document.querySelectorAll('#f-detail .seg-btn'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-view') === 'proj');
+    });
+  }
+
   function activeRows() {
     if (mode === 'home') return visible('#home-stream .ent');
     if (mode === 'detail') {
@@ -1293,6 +1307,7 @@
       var row = el.closest('.wrow2');
       var label = (el.textContent || '').trim();
       if (row && row.getAttribute('data-id')) label = '项目 ' + row.getAttribute('data-id');
+      if (to === 'detail') resetDetailView();
       setMode(to);
       say('跳转：' + label + ' → 画布 ' + to);
       return;
