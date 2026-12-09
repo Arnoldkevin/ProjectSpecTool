@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>项目规范助手 v3.0 · 结构线框</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; border-radius: 0; }
+  html { font-size: 12px; }
+  body {
+    font: 12px/1.5 "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    color: #000; background: #fff;
+  }
+  .mono { font-family: Consolas, "Courier New", monospace; }
+  .gray { color: #888; }
+  .b { font-weight: bold; }
+  .t13 { font-size: 13px; }
+
+  /* ---------- 查看器外壳（不属于线框本体） ---------- */
+  #top {
+    border-bottom: 1px solid #000; padding: 8px 12px;
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  #top .title { font-size: 13px; font-weight: bold; margin-right: 8px; }
+  #top .spacer { flex: 1; }
+  #legend { color: #888; }
+  #main { padding: 12px; }
+  #main.all { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+
+  button, .btn {
+    font: inherit; color: #000; background: #fff;
+    border: 1px solid #000; height: 24px; padding: 0 10px;
+    cursor: pointer; white-space: nowrap;
+  }
+  .btn.sec { border-color: #888; color: #000; }
+  .btn.pri { background: #000; color: #fff; }
+  .btn.sm { height: 20px; padding: 0 6px; }
+  .btn.on { background: #000; color: #fff; }
+  .tag { border: 1px solid #000; padding: 0 4px; background: #000; color: #fff; }
+  .tag.sec { background: #fff; color: #000; border-color: #888; }
+  .link { color: #888; text-decoration: underline; cursor: pointer; }
+
+  input.box, .box {
+    border: 1px solid #000; height: 26px; padding: 0 6px; background: #fff;
+    display: flex; align-items: center; overflow: hidden; white-space: nowrap;
+  }
+  .box.ph { color: #888; }
+  .box.dash { border-style: dashed; border-color: #888; }
+  .box.multi { height: auto; padding: 6px; white-space: pre-wrap; word-break: break-all; align-items: flex-start; }
+
+  /* ---------- 画布与标注 ---------- */
+  .stage { display: flex; gap: 12px; align-items: flex-start; }
+  #main.all .stage { flex-direction: column; gap: 6px; }
+  .frame-wrap { overflow: hidden; flex: none; }
+  .frame {
+    width: 860px; height: 520px; border: 1px solid #000; background: #fff;
+    position: relative; overflow: hidden; transform-origin: top left;
+  }
+  .frame.tall { height: 540px; }
+  .note {
+    width: 260px; flex: none; border: 1px dashed #888; padding: 8px; color: #000;
+  }
+  #main.all .note { width: auto; }
+  .note h4 { font-size: 12px; margin-bottom: 4px; }
+  .note p { color: #888; margin-bottom: 4px; }
+  .note ul { list-style: none; }
+  .note li { margin-bottom: 3px; }
+  .note li:before { content: "· "; color: #888; }
+  .dim { color: #888; }
+  .dimline { border-top: 1px dashed #888; }
+  .cap { padding: 4px 12px; color: #888; border-bottom: 1px dashed #888; }
+
+  /* ---------- 通用区块 ---------- */
+  .titlebar {
+    height: 28px; border-bottom: 1px solid #000; padding: 0 10px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .titlebar .spacer { flex: 1; }
+  .toolbar {
+    height: 44px; border-bottom: 1px solid #000; padding: 0 12px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .toolbar .spacer { flex: 1; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .label { width: 96px; flex: none; }
+  .label.w120 { width: 120px; }
+
+  /* ---------- 1 项目墙 ---------- */
+  .wall-grid { padding: 12px; display: grid; grid-template-columns: repeat(3, 270px); gap: 12px; }
+  .statusbar {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 24px;
+    border-top: 1px solid #000; padding: 0 12px; display: flex; align-items: center; gap: 8px;
+  }
+  .statusbar .spacer { flex: 1; }
+  .card { width: 270px; height: 96px; border: 1px solid #888; padding: 8px; }
+  .card.active { border-color: #000; border-width: 1px; background: #eee; }
+  .card .r1 { display: flex; align-items: center; height: 18px; }
+  .card .r1 .spacer { flex: 1; }
+  .card .r2 { font-size: 13px; font-weight: bold; height: 22px; overflow: hidden; white-space: nowrap; }
+  .card .r3, .card .r4 { height: 18px; display: flex; }
+  .card .r3 span:first-child, .card .r4 span:first-child { width: 60px; color: #888; }
+
+  /* ---------- 2 项目详情 ---------- */
+  .phead { height: 52px; border-bottom: 1px solid #000; padding: 6px 12px; }
+  .phead .l1 { display: flex; align-items: center; gap: 8px; height: 20px; }
+  .phead .l2 { display: flex; align-items: center; gap: 8px; height: 20px; }
+  .subbar {
+    height: 36px; border-bottom: 1px solid #000; padding: 0 12px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .subbar .spacer { flex: 1; }
+  .body { display: flex; height: 422px; }
+  .list { width: 578px; border-right: 1px solid #000; position: relative; }
+  .lrow { display: flex; align-items: center; height: 28px; border-bottom: 1px solid #eee; padding: 0 8px; }
+  .lrow.head { border-bottom: 1px solid #000; }
+  .lrow.sel { background: #eee; border-bottom: 1px solid #000; border-top: 1px solid #000; }
+  .c-mark { width: 40px; flex: none; }
+  .c-kind { width: 52px; flex: none; }
+  .c-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 8px; }
+  .c-mod { width: 120px; flex: none; padding-right: 8px; }
+  .c-note { width: 150px; flex: none; color: #888; overflow: hidden; white-space: nowrap; }
+  .drop {
+    position: absolute; left: 8px; right: 8px; bottom: 8px; height: 76px;
+    border: 1px dashed #888; padding: 6px 8px;
+  }
+  .drop .d1 { height: 20px; }
+  .drop .d2 { display: flex; align-items: center; gap: 6px; height: 24px; margin-top: 4px; }
+  .insp { width: 280px; flex: none; padding: 8px 10px; }
+  .insp .sec { border-bottom: 1px dashed #888; padding: 5px 0; }
+  .insp .sec:last-child { border-bottom: 0; }
+  .insp .h { color: #888; margin-bottom: 4px; }
+
+  /* ---------- 3 新建弹层 ---------- */
+  .dimmed { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #eee; }
+  .ghost { border: 1px dashed #888; height: 96px; }
+  .modal {
+    position: absolute; left: 170px; top: 56px; width: 520px; height: 400px;
+    background: #fff; border: 1px solid #000;
+  }
+  .modal .mhead { height: 32px; border-bottom: 1px solid #000; padding: 0 10px; display: flex; align-items: center; }
+  .modal .mhead .spacer { flex: 1; }
+  .modal .mbody { padding: 12px; }
+  .modal .mrow { display: flex; align-items: center; gap: 8px; height: 28px; margin-bottom: 6px; }
+  .modal .tree { border: 1px solid #888; height: 150px; padding: 6px 8px; overflow: hidden; white-space: pre; line-height: 16px; }
+  .modal .mfoot {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 44px;
+    border-top: 1px solid #000; padding: 0 12px; display: flex; align-items: center; gap: 8px;
+  }
+  .modal .mfoot .spacer { flex: 1; }
+
+  /* ---------- 4 设置窗口 ---------- */
+  .desk { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #eee; }
+  .win {
+    position: absolute; left: 150px; top: 20px; width: 560px; height: 480px;
+    background: #fff; border: 1px solid #000;
+  }
+  .win .whead { height: 32px; border-bottom: 1px solid #000; padding: 0 10px; display: flex; align-items: center; }
+  .win .whead .spacer { flex: 1; }
+  .win .wbody { padding: 10px 12px; }
+  .win .wsec { border-bottom: 1px dashed #888; padding: 8px 0; }
+  .win .wsec:last-child { border-bottom: 0; }
+  .win .wsec .h { display: flex; align-items: center; height: 22px; margin-bottom: 4px; }
+  .win .wsec .h .spacer { flex: 1; }
+  .prow { display: flex; align-items: center; height: 36px; border-bottom: 1px solid #eee; }
+  .prow.head { height: 24px; color: #888; border-bottom: 1px solid #000; }
+  .p-sw { width: 100px; flex: none; }
+  .p-st { width: 100px; flex: none; }
+  .p-ver { width: 100px; flex: none; }
+  .p-op { width: 120px; flex: none; }
+  .wrow { display: flex; align-items: center; gap: 8px; height: 28px; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+
+<div id="top">
+  <span class="title">v3.0 结构线框 · 只讨论结构，不谈视觉</span>
+  <button id="btn-wall" data-mode="wall">项目墙</button>
+  <button id="btn-detail" data-mode="detail">项目详情</button>
+  <button id="btn-modal" data-mode="modal">新建弹层</button>
+  <button id="btn-settings" data-mode="settings">设置窗口</button>
+  <button id="btn-all" data-mode="all">并排全览</button>
+  <span class="spacer"></span>
+  <span id="legend">实线 = 常驻结构　虚线 = 条件出现 / 拖放落点 / 标注</span>
+</div>
+
+<div id="main" class="all">
+
+  <!-- ============ 画布 1：项目墙 ============ -->
+  <div class="stage" data-mode="wall" data-w="860" data-h="520">
+    <div class="frame-wrap"><div class="frame" id="f-wall">
+      <div class="titlebar">
+        <span class="b">项目规范助手</span>
+        <span class="gray">v3.0</span>
+        <span class="spacer"></span>
+        <span class="dim">标题栏 28px</span>
+        <span class="btn sm">设置</span>
+      </div>
+      <div class="toolbar">
+        <div class="box ph" style="width:320px">搜索编号 / 项目名 / 路径</div>
+        <div class="box" style="width:140px">按最后修改 ▾</div>
+        <span class="spacer"></span>
+        <span class="dim">工具栏 44px</span>
+        <span class="btn sec">关联已有项目</span>
+        <span class="btn pri">新建项目</span>
+      </div>
+      <div class="wall-grid">
+        <div class="card active">
+          <div class="r1"><span class="mono">P2026-018</span><span class="spacer"></span><span class="tag">当前激活</span></div>
+          <div class="r2">品牌片头_春季战役</div>
+          <div class="r3"><span>最后修改</span><span class="mono">2026-12-08 19:20</span></div>
+          <div class="r4"><span>工程数量</span><span class="mono">23</span></div>
+        </div>
+        <div class="card">
+          <div class="r1"><span class="mono">P2026-017</span><span class="spacer"></span><span class="link">设为激活</span></div>
+          <div class="r2">电商大促_主视觉KV</div>
+          <div class="r3"><span>最后修改</span><span class="mono">2026-12-07 11:05</span></div>
+          <div class="r4"><span>工程数量</span><span class="mono">41</span></div>
+        </div>
+        <div class="card">
+          <div class="r1"><span class="mono">P2026-016</span><span class="spacer"></span><span class="link">设为激活</span></div>
+          <div class="r2">产品发布会_开场</div>
+          <div class="r3"><span>最后修改</span><span class="mono">2026-12-05 16:48</span></div>
+          <div class="r4"><span>工程数量</span><span class="mono">12</span></div>
+        </div>
+        <div class="card">
+          <div class="r1"><span class="mono">P2026-015</span><span class="spacer"></span><span class="link">设为激活</span></div>
+          <div class="r2">城市宣传片_30s</div>
+          <div class="r3"><span>最后修改</span><span class="mono">2026-12-02 09:30</span></div>
+          <div class="r4"><span>工程数量</span><span class="mono">57</span></div>
+        </div>
+        <div class="card">
+          <div class="r1"><span class="mono">P2026-014</span><span class="spacer"></span><span class="link">设为激活</span></div>
+          <div class="r2">品牌片头_冬季</div>
+          <div class="r3"><span>最后修改</span><span class="mono">2026-11-28 14:12</span></div>
+          <div class="r4"><span>工程数量</span><span class="mono">8</span></div>
+        </div>
+        <div class="card">
+          <div class="r1"><span class="mono">P2026-013</span><span class="spacer"></span><span class="link">设为激活</span></div>
+          <div class="r2">栏目包装_片头合集</div>
+          <div class="r3"><span>最后修改</span><span class="mono">2026-11-21 10:02</span></div>
+          <div class="r4"><span>工程数量</span><span class="mono">34</span></div>
+        </div>
+        <div class="card">
+          <div class="r1"><span class="mono">P2026-012</span><span class="spacer"></span><span class="link">设为激活</span></div>
+          <div class="r2">展会循环屏_4K</div>
+          <div class="r3"><span>最后修改</span><span class="mono">2026-11-15 17:40</span></div>
+          <div class="r4"><span>工程数量</span><span class="mono">19</span></div>
+        </div>
+        <div class="card">
+          <div class="r1"><span class="mono">P2026-011</span><span class="spacer"></span><span class="link">设为激活</span></div>
+          <div class="r2">招聘宣传片</div>
+          <div class="r3"><span>最后修改</span><span class="mono">2026-11-06 13:26</span></div>
+          <div class="r4"><span>工程数量</span><span class="mono">6</span></div>
+        </div>
+        <div class="card" style="border-style:dashed">
+          <div class="r1"><span class="gray">卡片 270×96 · 间距 12 · 3 列</span></div>
+          <div class="r2 gray">（空态：还没有项目）</div>
+          <div class="r3"><span class="gray">说明</span><span class="gray">虚线 = 空态占位</span></div>
+        </div>
+      </div>
+      <div class="statusbar">
+        <span>共 8 个项目</span>
+        <span class="gray">当前激活</span>
+        <span class="mono">P2026-018</span>
+        <span class="spacer"></span>
+        <span class="dim">状态栏 24px</span>
+      </div>
+    </div></div>
+    <div class="note">
+      <h4>画布 1 · 项目墙（启动页）</h4>
+      <p>对应旧页签：1「新建 / 关联项目」的已有项目列表；2 顶部的项目切换下拉。</p>
+      <ul>
+        <li>启动即项目墙，不再有页签栏，也没有左侧导航。</li>
+        <li>合并：激活 / 取消激活从「列表双击」改成卡片右上角的「设为激活」标记。</li>
+        <li>移走：新建表单 → 画布 3 弹层；关联已有项目 → 工具栏次级按钮（旧页签 1 里它和新建混在一起）。</li>
+        <li>移走：设置不再是页签，从右上角「设置」进画布 4。</li>
+        <li>尺寸：标题栏 28px、工具栏 44px、卡片 270×96、间距 12、3 列、状态栏 24px。无侧栏，故无侧栏宽。</li>
+        <li>取舍：项目用卡片不用行 —— 项目只有十几个、每项 5 个字段，卡片能一眼看出「当前激活」；行留给工程列表。</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ============ 画布 2：项目详情 ============ -->
+  <div class="stage" data-mode="detail" data-w="860" data-h="540">
+    <div class="frame-wrap"><div class="frame tall" id="f-detail">
+      <div class="titlebar">
+        <span class="b">项目规范助手</span>
+        <span class="gray">v3.0</span>
+        <span class="spacer"></span>
+        <span class="dim">标题栏 28px</span>
+        <span class="btn sm">设置</span>
+      </div>
+      <div class="phead">
+        <div class="l1">
+          <span class="btn sm">← 返回项目墙</span>
+          <span class="t13 b">品牌片头_春季战役</span>
+          <span class="mono gray">P2026-018</span>
+          <span class="tag">当前激活</span>
+          <span class="spacer"></span>
+          <span class="dim">项目头 52px</span>
+        </div>
+        <div class="l2">
+          <span class="gray">路径</span>
+          <span class="mono">D:\Projects\P2026-018_品牌片头_春季战役</span>
+          <span class="btn sm">复制</span>
+        </div>
+      </div>
+      <div class="subbar">
+        <div class="box ph" style="width:200px;height:24px">搜索工程名 / 备注</div>
+        <span class="btn sm on">全部</span>
+        <span class="btn sm">AE</span>
+        <span class="btn sm">C4D</span>
+        <span class="btn sm">Blender</span>
+        <span class="gray">|</span>
+        <span class="btn sm">★</span>
+        <span class="btn sm">☆</span>
+        <span class="spacer"></span>
+        <span class="dim">筛选栏 36px</span>
+        <span class="btn sm">重新扫描</span>
+      </div>
+      <div class="body">
+        <div class="list">
+          <div class="lrow head">
+            <span class="c-mark">标记</span>
+            <span class="c-kind">类型</span>
+            <span class="c-name">工程名</span>
+            <span class="c-mod">最后修改</span>
+            <span class="c-note">备注预览</span>
+          </div>
+          <div class="lrow sel">
+            <span class="c-mark">★</span>
+            <span class="c-kind">AE</span>
+            <span class="c-name mono">P2026-018_品牌片头_主合成_V03.aep</span>
+            <span class="c-mod mono">2026-12-08 19:20</span>
+            <span class="c-note">1. 主合成，渲染前核对…</span>
+          </div>
+          <div class="lrow">
+            <span class="c-mark">☆</span>
+            <span class="c-kind">AE</span>
+            <span class="c-name mono">P2026-018_片头_标题动画_V02.aep</span>
+            <span class="c-mod mono">2026-12-08 15:02</span>
+            <span class="c-note">标题层待客户确认</span>
+          </div>
+          <div class="lrow">
+            <span class="c-mark"></span>
+            <span class="c-kind">C4D</span>
+            <span class="c-name mono">P2026-018_三维LOGO_V01.c4d</span>
+            <span class="c-mod mono">2026-12-07 18:33</span>
+            <span class="c-note">Octane 渲染，输出到 06</span>
+          </div>
+          <div class="lrow">
+            <span class="c-mark">★</span>
+            <span class="c-kind">C4D</span>
+            <span class="c-name mono">P2026-018_产品镜头_主工程_V05.c4d</span>
+            <span class="c-mod mono">2026-12-07 11:20</span>
+            <span class="c-note">1. 多通道输出 2. …</span>
+          </div>
+          <div class="lrow">
+            <span class="c-mark"></span>
+            <span class="c-kind">Blender</span>
+            <span class="c-name mono">P2026-018_背景循环_V02.blend</span>
+            <span class="c-mod mono">2026-12-06 16:09</span>
+            <span class="c-note">测试草稿</span>
+          </div>
+          <div class="lrow">
+            <span class="c-mark">☆</span>
+            <span class="c-kind">AE</span>
+            <span class="c-name mono">P2026-018_字幕条_V01.aep</span>
+            <span class="c-mod mono">2026-12-05 14:51</span>
+            <span class="c-note"></span>
+          </div>
+          <div class="lrow">
+            <span class="c-mark"></span>
+            <span class="c-kind">AE</span>
+            <span class="c-name mono">P2026-018_片尾_V02.aep</span>
+            <span class="c-mod mono">2026-12-04 10:15</span>
+            <span class="c-note"></span>
+          </div>
+          <div class="lrow" style="border-bottom:0">
+            <span class="c-mark"></span>
+            <span class="c-kind">Blender</span>
+            <span class="c-name mono">P2026-018_背景循环_V01.blend</span>
+            <span class="c-mod mono">2026-12-03 09:44</span>
+            <span class="c-note">旧版，可删</span>
+          </div>
+          <div class="drop">
+            <div class="d1">把文件拖到这里 → 按规范改名并归档到当前项目<span class="dim">　（拖拽时整页都是落点，此框只标位置）</span></div>
+            <div class="d2">
+              <span class="dim">拖入后展开：</span>
+              <span class="box dash" style="width:96px;height:22px">文件用途 ▾</span>
+              <span class="box dash" style="width:80px;height:22px">分辨率 ▾</span>
+              <span class="box dash" style="width:110px;height:22px">内容/场景名</span>
+              <span class="box dash" style="width:56px;height:22px">V01</span>
+              <span class="dim">☐ 保留原文件</span>
+            </div>
+            <div class="dim" style="height:18px">拖放区 76px · 列表行高 28px · 表头行高 28px</div>
+          </div>
+        </div>
+        <div class="insp">
+          <div class="sec">
+            <div class="h">检查器 280px</div>
+            <div class="h">完整路径</div>
+            <div class="box multi mono" style="border-color:#888">D:\Projects\P2026-018_品牌片头_春季战役\03_AE合成工程\P2026-018_品牌片头_主合成_V03.aep</div>
+            <div style="height:4px"></div>
+            <span class="btn sm">复制路径</span>
+          </div>
+          <div class="sec">
+            <div class="h">标记</div>
+            <div class="row"><span class="tag sec">★ 主工程</span><span class="tag sec">☆ 重点</span><span class="tag sec">测试</span></div>
+          </div>
+          <div class="sec">
+            <div class="h">备注</div>
+            <div class="box multi" style="height:84px;border-color:#888">1. 主合成，渲染前先核对输出用途
+2. 字幕条工程不要覆盖
+3. 客户确认后锁版本</div>
+            <div style="height:4px"></div>
+            <span class="btn sm">编辑备注</span>
+          </div>
+          <div class="sec">
+            <div class="h">操作</div>
+            <div class="row"><span class="btn">打开</span><span class="btn">打开所在文件夹</span></div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+    <div class="note">
+      <h4>画布 2 · 项目详情</h4>
+      <p>对应旧页签：2「工程总览与备忘(★)」；3「文件改名与归档（拖拽 / 复制）」。</p>
+      <ul>
+        <li>合并：页签 2 的工程列表成为主体；长备注从「点开弹窗」改成右侧检查器里直接可读可改。</li>
+        <li>合并：页签 3 整页降级为本页底部的拖放区，参数行（用途 / 分辨率 / 内容名 / 版本号）拖入后才展开，目标项目固定为当前项目，不再需要下拉选项目。</li>
+        <li>移走：项目切换下拉 → 「← 返回项目墙」。</li>
+        <li>取舍：工程用行不用卡片 —— 一个项目 20~60 个工程，行能一屏看全、列可排序；卡片只适合项目墙那种十几个项目的场合。</li>
+        <li>尺寸：项目头 52px、筛选栏 36px、列表行高 28px、检查器 280px（唯一的侧栏）。</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ============ 画布 3：新建弹层 ============ -->
+  <div class="stage" data-mode="modal" data-w="860" data-h="520">
+    <div class="frame-wrap"><div class="frame" id="f-modal">
+      <div class="dimmed">
+        <div style="padding:12px">
+          <div class="ghost" style="height:28px;margin-bottom:8px"></div>
+          <div class="ghost" style="height:44px;margin-bottom:12px"></div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">
+            <div class="ghost"></div><div class="ghost"></div><div class="ghost"></div>
+            <div class="ghost"></div><div class="ghost"></div><div class="ghost"></div>
+          </div>
+        </div>
+        <div class="dim" style="position:absolute;left:12px;bottom:8px">底层 = 项目墙（遮蔽态，用 #eee 平涂表示，不做透明度）</div>
+      </div>
+      <div class="modal">
+        <div class="mhead">
+          <span class="b t13">新建项目</span>
+          <span class="spacer"></span>
+          <span class="dim">弹层 520×400 · 标签列 96px · 行高 28px</span>
+          <span class="btn sm">×</span>
+        </div>
+        <div class="mbody">
+          <div class="mrow">
+            <span class="label">项目编号</span>
+            <div class="box mono" style="width:160px">P2026-019</div>
+            <span class="dim">按规则自动递增，可手改</span>
+          </div>
+          <div class="mrow">
+            <span class="label">项目名</span>
+            <div class="box" style="width:380px"></div>
+          </div>
+          <div class="mrow">
+            <span class="label">根目录</span>
+            <div class="box mono" style="width:296px">D:\Projects\</div>
+            <span class="btn">浏览...</span>
+          </div>
+          <div class="mrow" style="height:20px;margin-bottom:2px">
+            <span class="label">目录树预览</span>
+            <span class="dim">只读 · 来自规则模板 · 不可在此编辑</span>
+          </div>
+          <div class="tree mono">P2026-019_项目名/
+├─ 00_测试草稿/
+├─ 01_RAW/
+├─ 02_PR/
+├─ 03_AE合成工程/
+│  └─ 06_AE渲染输出/
+├─ 04_C4D/
+├─ 05_Blender/
+├─ 06_渲染输出/
+├─ 07_成片/
+└─ 08_DOC/</div>
+        </div>
+        <div class="mfoot">
+          <span class="link">改为关联已有目录…</span>
+          <span class="spacer"></span>
+          <span class="btn">取消</span>
+          <span class="btn pri">创建</span>
+        </div>
+      </div>
+    </div></div>
+    <div class="note">
+      <h4>画布 3 · 新建项目弹层</h4>
+      <p>对应旧页签：1「新建 / 关联项目」的左侧新建表单；5「规则模板管理」的目录树模板。</p>
+      <ul>
+        <li>合并：新建表单从页签变成弹层，浮在项目墙之上，创建完直接进画布 2。</li>
+        <li>合并：目录树模板在这里只读预览；编辑仍在设置 → 规则模板管理。</li>
+        <li>移走：旧页签 1 的「已有项目列表」→ 画布 1；「关联已有目录」→ 弹层左下角链接。</li>
+        <li>尺寸：弹层 520×400、标签列 96px、行高 28px、目录树预览 150px。</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ============ 画布 4：设置窗口 ============ -->
+  <div class="stage" data-mode="settings" data-w="860" data-h="520">
+    <div class="frame-wrap"><div class="frame" id="f-settings">
+      <div class="desk">
+        <div class="dim" style="position:absolute;left:12px;bottom:8px">桌面底（#eee）· 设置是独立窗口，不占主窗口页签</div>
+      </div>
+      <div class="win">
+        <div class="whead">
+          <span class="b t13">设置</span>
+          <span class="spacer"></span>
+          <span class="dim">窗口 560×480 · 标签列 120px</span>
+          <span class="btn sm">×</span>
+        </div>
+        <div class="wbody">
+          <div class="wsec">
+            <div class="h"><span class="b">插件状态</span><span class="spacer"></span><span class="btn sm">刷新检测</span><span class="btn sm">一键安装 / 更新全部</span></div>
+            <div class="prow head">
+              <span class="p-sw">软件</span><span class="p-st">状态</span><span class="p-ver">版本</span><span class="p-op">操作</span>
+            </div>
+            <div class="prow">
+              <span class="p-sw">After Effects</span><span class="p-st">已装</span><span class="p-ver mono">1.2.0</span><span class="p-op"><span class="btn sm">更新</span></span>
+            </div>
+            <div class="prow">
+              <span class="p-sw">Cinema 4D</span><span class="p-st">已装</span><span class="p-ver mono">1.2.0</span><span class="p-op"><span class="btn sm">更新</span></span>
+            </div>
+            <div class="prow" style="border-bottom:0">
+              <span class="p-sw">Blender</span><span class="p-st">未装</span><span class="p-ver mono gray">—</span><span class="p-op"><span class="btn sm">安装</span></span>
+            </div>
+            <div class="dim">插件行高 36px · 表头行高 24px · 列宽 100 / 100 / 100 / 120</div>
+          </div>
+          <div class="wsec">
+            <div class="h"><span class="b">全局路径</span></div>
+            <div class="wrow">
+              <span class="label w120">项目总根目录</span>
+              <div class="box mono" style="width:280px">D:\Projects</div>
+              <span class="btn">浏览...</span>
+            </div>
+            <div class="wrow">
+              <span class="label w120">默认制作人署名</span>
+              <div class="box" style="width:280px"></div>
+            </div>
+            <div class="wrow" style="margin-bottom:0">
+              <span class="label w120"></span>
+              <span class="btn">保存全局设置</span>
+              <span class="btn sec">在桌面创建快捷方式</span>
+            </div>
+          </div>
+          <div class="wsec">
+            <div class="h"><span class="b">规则模板</span></div>
+            <div class="wrow" style="margin-bottom:0">
+              <span class="label w120">当前方案</span>
+              <span class="mono">rules.json</span>
+              <span class="dim">13 条规则 · 目录树模板 10 项</span>
+              <span class="spacer"></span>
+              <span class="btn">打开规则模板管理…</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+    <div class="note">
+      <h4>画布 4 · 设置窗口</h4>
+      <p>对应旧页签：4「软件插件状态 &amp; 全局设置」；5「规则模板管理」。</p>
+      <ul>
+        <li>合并：页签 4 原样搬进独立窗口，从项目墙 / 详情的右上角「设置」进入。</li>
+        <li>降级：页签 5 不再是主窗口页签，变成这里的一个入口，点开仍是独立窗口。</li>
+        <li>插件状态从「一大段文本」改成三行结构化表格：软件 / 状态 / 版本 / 操作。</li>
+        <li>尺寸：窗口 560×480、插件行高 36px、标签列 120px。</li>
+      </ul>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(function () {
+  var main = document.getElementById('main');
+  var stages = Array.prototype.slice.call(document.querySelectorAll('.stage'));
+  var buttons = Array.prototype.slice.call(document.querySelectorAll('#top button'));
+  var mode = 'all';
+
+  function layout() {
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
+    var topH = document.getElementById('top').offsetHeight;
+    var pad = 24;
+
+    stages.forEach(function (st) {
+      var visible = (mode === 'all') || (st.getAttribute('data-mode') === mode);
+      st.style.display = visible ? '' : 'none';
+      if (!visible) return;
+
+      var W = parseInt(st.getAttribute('data-w'), 10);
+      var H = parseInt(st.getAttribute('data-h'), 10);
+      var frame = st.querySelector('.frame');
+      var wrap = st.querySelector('.frame-wrap');
+      var note = st.querySelector('.note');
+      var scale;
+
+      if (mode === 'all') {
+        // 全览：4 个画布 2×2，按列宽与半屏高度缩放，说明文字排在各自画布下方（页面可纵向滚动）
+        var colW = (main.clientWidth - pad - 12) / 2;
+        var rowH = (vh - topH - pad) / 2;
+        scale = Math.min(1, colW / W, rowH / H);
+      } else {
+        var availW = main.clientWidth - pad - 260 - 12;
+        var availH = vh - topH - pad - 8;
+        scale = Math.min(1, availW / W, availH / H);
+      }
+      scale = Math.max(0.5, scale);
+
+      frame.style.transform = 'scale(' + scale + ')';
+      wrap.style.width = Math.round(W * scale) + 'px';
+      wrap.style.height = Math.round(H * scale) + 'px';
+    });
+  }
+
+  function setMode(m) {
+    mode = m;
+    main.className = (m === 'all') ? 'all' : '';
+    buttons.forEach(function (b) {
+      b.className = (b.getAttribute('data-mode') === m) ? 'on' : '';
+    });
+    layout();
+  }
+
+  buttons.forEach(function (b) {
+    b.addEventListener('click', function () { setMode(b.getAttribute('data-mode')); });
+  });
+  window.addEventListener('resize', layout);
+
+  setMode('all');
+  window.__wireframe = { setMode: setMode, mode: function () { return mode; } };
+})();
+</script>
+</body>
+</html>
