@@ -208,8 +208,8 @@
   .w-mod { width: 150px; flex: none; font-size: 12px; color: #888; }
   .w-st { width: 100px; flex: none; font-size: 12px; color: #888; }
   .w-op { width: 90px; flex: none; text-align: right; }
-  .wcards { padding: 12px; display: grid; grid-template-columns: repeat(auto-fill, 280px); gap: 10px; height: 402px; overflow-y: auto; align-content: start; }
-  .wcard { width: 280px; height: 104px; border: 1px solid #888; padding: 8px; }
+  .wcards { padding: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; height: 402px; overflow-y: auto; align-content: start; }
+  .wcard { width: 100%; height: 104px; border: 1px solid #888; padding: 8px; }
   .wcard.sel { border-color: #000; background: #eee; }
   .wcard .r1 { display: flex; align-items: center; height: 18px; font-size: 12px; color: #888; }
   .wcard .r1 .spacer { flex: 1; }
@@ -253,7 +253,7 @@
 <body>
 
 <div id="top">
-  <span class="title">v3.0 结构线框 · 第 13 版</span>
+  <span class="title">v3.0 结构线框 · 第 14 版</span>
   <button id="btn-home" data-mode="home">最近改动（首屏）</button>
   <button id="btn-detail" data-mode="detail">项目详情</button>
   <button id="btn-wall" data-mode="wall">全部项目</button>
@@ -279,7 +279,6 @@
         <span class="sw" data-toggle="onlycurrent" tabindex="0"><span class="sw-box"></span>只看当前项目</span>
         <span class="link fs11" id="home-active" data-nav="settings">当前：P2026-018 品牌片头_春季战役</span>
         <span class="spacer"></span>
-        <span class="anno">标题栏 28px</span>
         <span class="btn sm navitem" data-nav="wall">全部项目</span>
         <span class="btn sm navitem" data-nav="settings">设置</span>
       </div>
@@ -557,7 +556,7 @@
 
         <div class="insp" id="home-insp" hidden>
           <div class="sec">
-            <div class="h"><span class="anno">检查器 280px · 选中才出现</span><span class="spacer"></span><span class="btn sm" data-act="inspclose-home">×</span></div>
+            <div class="h"><span class="anno">检查器 · 选中才出现</span><span class="spacer"></span><span class="btn sm" data-act="inspclose-home">×</span></div>
             <div class="projline"><span class="gray">所属项目 </span><span class="link" id="hi-proj" data-nav="detail">—</span></div>
             <div class="h">工程名（完整）</div>
             <div class="box multi mono" id="hi-name" style="border-color:#888"></div>
@@ -609,7 +608,8 @@
         <li>标题栏「全部项目」→ 画布 3；「设置」→ 画布 5；工具栏「+ 新建项目」→ 画布 4。</li>
         <li>标题栏小字「当前：…」→ 画布 5 设置（改当前激活项目）。</li>
       </ul>
-      <p>尺寸：标题栏 28px、工具栏 44px、分组头 28px、组间 16px、标记块 72×18px、类型徽标 34px、行高 56px（固定）、检查器 280px。</p>
+      <p>尺寸：标题栏 28px、工具栏 44px、分组头 28px、组间 16px、标记块 72×18px、类型徽标 34px、行高 56px（固定）、检查器 280px。px 标注统一放在本面板，画布内不再压内容。</p>
+      <p>响应式规则见「全部项目」画布的注释面板。</p>
     </div>
   </div>
 
@@ -620,7 +620,7 @@
         <span class="b">项目规范助手</span>
         <span class="gray">v3.0</span>
         <span class="spacer"></span>
-        <span class="anno">标题栏 28px · 产出不在顶部导航里</span>
+        <span class="anno">产出不在顶部导航里</span>
         <span class="btn sm navitem" data-nav="wall">全部项目</span>
         <span class="btn sm navitem" data-nav="settings">设置</span>
       </div>
@@ -630,7 +630,6 @@
           <span class="mono gray">P2026-018</span>
           <span class="tag">当前激活</span>
           <span class="spacer"></span>
-          <span class="anno">项目头：名称 16px / 根目录 11px / 间距 8px</span>
         </div>
         <div class="l2">
           <span>根目录</span>
@@ -841,7 +840,7 @@
               <span class="miss">缺 08_DOC</span>
               <span class="spacer"></span>
               <span class="btn sm" data-act="rescan-struct">重新扫描</span>
-              <span class="anno">汇总行 28px · 缺失项加粗 + 虚线框（不用红色）</span>
+              <span class="anno">缺失项加粗 + 虚线框（不用红色）</span>
             </div>
             <div class="struct-note">目录清单来自规则模板（设置 → 命名规则），出厂默认 01_RAW ~ 08_DOC</div>
             <div class="srow head">
@@ -913,13 +912,12 @@
             <span>把文件拖到这里按规则改名并归档</span>
             <span class="gray" id="drop-hint"></span>
             <span class="spacer"></span>
-            <span class="anno">投放条 32px</span>
           </div>
         </div>
 
         <div class="insp" id="insp" hidden>
           <div class="sec">
-            <div class="h"><span class="anno">检查器 280px · 选中才出现</span><span class="spacer"></span><span class="btn sm" data-act="inspclose">×</span></div>
+            <div class="h"><span class="anno">检查器 · 选中才出现</span><span class="spacer"></span><span class="btn sm" data-act="inspclose">×</span></div>
             <div class="h">选中：<span id="insp-type">工程</span></div>
             <div class="box multi mono" id="insp-name" style="border-color:#888"></div>
           </div>
@@ -1017,7 +1015,8 @@
         <li>结构视图的行不是「选中」而是「打开」：点行 = 在资源管理器打开该目录，所以结构视图下不出现检查器。</li>
         <li>第 11 版起本画布没有「←」返回按钮了：回最近改动走顶部导航（常驻并高亮）。</li>
       </ul>
-      <p>尺寸：标题栏 28px、项目头 62px（8 + 22 + 8 + 16 + 16）、搜索 + 筛选 36px、分段栏 40px、标题区 24px + 间距 12px、行高 52px（固定）、检查器 280px、投放条 32px。</p>
+      <p>尺寸（1440×900 基准）：标题栏 28px、项目头 70px（8 + 名称 22 + 8 + 根目录 16 + 15 + 1）、分段栏 40px、搜索行 36px、表头 24px、行高 52px（固定）、检查器 280px、投放条 32px；产出列 用途 110 / 日期 96 / 分辨率 90、文件名最小 420px；工程列 最近修改 110px、工程名最小 320px。px 标注统一放在本面板，画布内不再压内容。</p>
+      <p>响应式规则见「全部项目」画布的注释面板。</p>
     </div>
   </div>
 
@@ -1121,7 +1120,7 @@
 
       <div id="wall-cards" hidden>
         <div class="wcards" id="wall-cards-grid"></div>
-        <div style="padding:0 12px"><span class="anno">卡片 280×104 · 间距 10 · 280px 卡片在 834px 里放不下 3 列，改 2 列</span></div>
+        <div style="padding:0 12px"><span class="anno">卡片 auto-fill minmax(280px, 1fr) · 间距 10 · 卡片吃掉剩余宽度</span></div>
       </div>
 
       <div class="statusbar">
@@ -1129,7 +1128,7 @@
         <span class="gray">当前激活</span>
         <span class="mono" id="wall-active">P2026-018</span>
         <span class="spacer"></span>
-        <span class="anno">状态栏 24px · 行高 28px</span>
+        <span class="anno">状态栏 24px · 列表行高 40px</span>
       </div>
     </div></div>
     <div class="note">
@@ -1149,7 +1148,15 @@
         <li>「设为激活」只换全局激活项目，不跳转。</li>
       </ul>
       <p>按你的要求去掉「最近改动」后，本画布内没有回首屏的入口了 —— 成品里应由顶部导航承担；如果要在这里留一个入口，告诉我加在哪。</p>
-      <p>尺寸：标题栏 28px、工具栏 44px、行高 28px、卡片 270×96、间距 12、3 列、状态栏 24px。</p>
+      <p>尺寸：标题栏 28px、工具栏 44px、列表行高 40px、卡片高 104px、卡片最小宽 280px、间距 10、状态栏 24px。</p>
+      <h4>响应式规则</h4>
+      <p>线框里标的 px 是 1440×900 下的基准值，不是死值。实现时按下面规则：</p>
+      <ul>
+        <li>固定不变：字号（12 / 13 / 14）、行高（56 / 52 / 32）、控件高（30 / 32 / 40）、侧栏 200、检查器 280。</li>
+        <li>弹性：列表列宽（文件名列吃掉剩余、最小 420）、卡片列数（auto-fill）、搜索框宽度、右侧面板。</li>
+        <li>窗口最小 1100×720；再窄就只保留列表视图，并允许表内横向滚动。</li>
+        <li>检查器可拖拽改宽（240 ~ 400）。</li>
+      </ul>
     </div>
   </div>
 
