@@ -147,7 +147,7 @@
   .seg-btn { height: 28px; padding: 0 16px; border: 1px solid #000; margin-left: -1px; background: #fff; display: inline-flex; align-items: center; flex: none; white-space: nowrap; font-size: 13px; }
   .seg-btn.on { background: #000; color: #fff; }
   .body { display: flex; height: 444px; }
-  .col-l { flex: 1; min-width: 0; }
+  .col-l { flex: 1; min-width: 0; overflow-x: auto; }
   #f-detail.has-sel .col-l { width: 578px; flex: none; border-right: 1px solid #000; }
   .seg-title { height: 24px; padding: 0 8px; display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
   .seg-title .spacer { flex: 1; }
@@ -159,12 +159,17 @@
   .lrow .r2 { padding-left: 88px; }
   .c-mark { width: 72px; flex: none; margin-right: 8px; }
   .c-kind { width: 34px; flex: none; }
-  .c-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; color: #000; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 8px; }
-  .c-mod { width: 130px; flex: none; text-align: right; font-size: 11px; color: #888; }
-  .o-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; color: #000; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 8px; }
-  .o-use { width: 110px; flex: none; white-space: nowrap; text-align: left; }
-  .o-date { width: 140px; flex: none; white-space: nowrap; text-align: right; }
-  .o-res { width: 130px; flex: none; white-space: nowrap; text-align: right; }
+  .c-name { flex: 1 1 320px; min-width: 320px; font-size: 14px; font-weight: 600; color: #000; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .c-mod { width: var(--w-mod, 110px); flex: none; text-align: right; font-size: 11px; color: #888; }
+  .o-name { flex: 1 1 420px; min-width: 420px; font-size: 14px; font-weight: 600; color: #000; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .o-use { width: var(--w-use, 110px); flex: none; white-space: nowrap; text-align: left; }
+  .o-date { width: var(--w-date, 96px); flex: none; white-space: nowrap; text-align: right; }
+  .o-res { width: var(--w-res, 90px); flex: none; white-space: nowrap; text-align: right; }
+  .orow .r1, #view-out .thead { gap: 12px; }
+  /* 表头列之间可拖拽的分隔条：可见分隔线 + hover 变宽 + col-resize 光标 */
+  .thead > span { position: relative; }
+  .col-resizer { position: absolute; right: -6px; top: 0; bottom: 0; width: 5px; cursor: col-resize; border-left: 1px solid #888; }
+  .col-resizer:hover { width: 9px; background: #eee; }
   /* 表头行：24px，列宽与数据行一致，列左右对齐 */
   .thead { height: 24px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-bottom: 1px solid #000; }
   .dropbar { margin: 8px; height: 32px; border: 1px dashed #888; padding: 0 8px; display: flex; align-items: center; gap: 8px; }
@@ -193,24 +198,24 @@
   .st-miss { font-weight: bold; border: 1px dashed #000; padding: 0 4px; }
 
   /* ---------- 画布 3：全部项目（列表 / 卡片） ---------- */
-  .wrow2 { display: flex; align-items: center; height: 28px; border-bottom: 1px solid #eee; padding: 0 8px; }
+  .wrow2 { display: flex; align-items: center; height: 40px; border-bottom: 1px solid #eee; padding: 0 8px; }
   .wrow2.head { border-bottom: 1px solid #000; cursor: default; }
   .wrow2.head:hover { background: #fff; }
   .wrow2.sel { background: #eee; border-bottom: 1px solid #000; border-top: 1px solid #000; }
-  .w-id { width: 90px; flex: none; }
-  .w-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 8px; }
-  .w-cnt { width: 70px; flex: none; }
-  .w-mod { width: 150px; flex: none; }
-  .w-st { width: 100px; flex: none; }
+  .w-id { width: 100px; flex: none; font-size: 12px; color: #888; }
+  .w-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 8px; font-size: 14px; font-weight: 600; color: #000; }
+  .w-cnt { width: 80px; flex: none; font-size: 12px; color: #888; }
+  .w-mod { width: 150px; flex: none; font-size: 12px; color: #888; }
+  .w-st { width: 100px; flex: none; font-size: 12px; color: #888; }
   .w-op { width: 90px; flex: none; text-align: right; }
-  .wcards { padding: 12px; display: grid; grid-template-columns: repeat(3, 270px); gap: 12px; }
-  .wcard { width: 270px; height: 96px; border: 1px solid #888; padding: 8px; }
+  .wcards { padding: 12px; display: grid; grid-template-columns: repeat(auto-fill, 280px); gap: 10px; height: 402px; overflow-y: auto; align-content: start; }
+  .wcard { width: 280px; height: 104px; border: 1px solid #888; padding: 8px; }
   .wcard.sel { border-color: #000; background: #eee; }
-  .wcard .r1 { display: flex; align-items: center; height: 18px; }
+  .wcard .r1 { display: flex; align-items: center; height: 18px; font-size: 12px; color: #888; }
   .wcard .r1 .spacer { flex: 1; }
-  .wcard .r2 { font-size: 13px; font-weight: bold; height: 22px; overflow: hidden; white-space: nowrap; }
-  .wcard .r3, .wcard .r4 { height: 18px; display: flex; }
-  .wcard .r3 span:first-child, .wcard .r4 span:first-child { width: 60px; color: #888; }
+  .wcard .r2 { font-size: 14px; font-weight: 600; color: #000; height: 24px; overflow: hidden; white-space: nowrap; }
+  .wcard .r3, .wcard .r4 { height: 20px; display: flex; font-size: 12px; color: #888; }
+  .wcard .r3 span:first-child, .wcard .r4 span:first-child { width: 60px; }
   .statusbar { position: absolute; left: 0; right: 0; bottom: 0; height: 24px; border-top: 1px solid #000; padding: 0 12px; display: flex; align-items: center; gap: 8px; background: #fff; }
   .statusbar .spacer { flex: 1; }
 
@@ -248,7 +253,7 @@
 <body>
 
 <div id="top">
-  <span class="title">v3.0 结构线框 · 第 12 版</span>
+  <span class="title">v3.0 结构线框 · 第 13 版</span>
   <button id="btn-home" data-mode="home">最近改动（首屏）</button>
   <button id="btn-detail" data-mode="detail">项目详情</button>
   <button id="btn-wall" data-mode="wall">全部项目</button>
@@ -635,10 +640,6 @@
           <span class="anno">项目信息 → 搜索 + 筛选 → 工程|产出 → 列表</span>
         </div>
       </div>
-      <div class="searchbar">
-        <input class="box" id="detail-search" style="flex:1;height:24px" placeholder="搜索工程名、路径或备注" data-act="search">
-        <span class="btn sm" data-act="rescan">重新扫描</span>
-      </div>
       <div class="segbar">
         <span class="segctl">
           <span class="seg-btn on" data-act="seg" data-view="proj">工程</span>
@@ -676,19 +677,18 @@
         <span class="box click" style="width:100px;height:24px;flex:none" data-act="sort" data-name="最后修改 ↓">最后修改 ↓</span>
         <span>工程 23 · 产出 41</span>
       </div>
+      <div class="searchbar">
+        <input class="box" id="detail-search" style="flex:1;height:24px" placeholder="搜索工程名、路径或备注" data-act="search">
+        <span class="btn sm" data-act="rescan">重新扫描</span>
+      </div>
       <div class="body">
         <div class="col-l">
           <div id="view-proj">
-            <div class="seg-title">
-              <span class="b t13">工程</span>
-              <span class="spacer"></span>
-              <span class="anno">标题区与列表间距 12px</span>
-            </div>
             <div class="thead">
               <span class="c-mark">标记</span>
               <span class="c-name">工程名</span>
               <span class="c-kind"></span>
-              <span class="c-mod">最近修改</span>
+              <span class="c-mod">最近修改<span class="col-resizer" data-col="mod"></span></span>
             </div>
             <div class="lrow" data-act="select" data-type="工程" data-kind="AE" data-mk="solid"
                  data-name="P2026-018_品牌片头_主合成_V03.aep"
@@ -765,15 +765,10 @@
           </div>
 
           <div id="view-out" hidden>
-            <div class="seg-title">
-              <span class="b t13">产出</span>
-              <span class="spacer"></span>
-              <span class="anno">标题区与列表间距 12px</span>
-            </div>
             <div class="thead">
               <span class="o-name">文件名</span>
-              <span class="o-use">用途</span>
-              <span class="o-date">日期</span>
+              <span class="o-use">用途<span class="col-resizer" data-col="use"></span></span>
+              <span class="o-date">日期<span class="col-resizer" data-col="date"></span></span>
               <span class="o-res">分辨率</span>
             </div>
             <div class="orow" data-act="select" data-type="产出" data-use="审片" data-res="1920×1080" data-date="2026-12-09"
@@ -966,7 +961,14 @@
       <span class="anno-tag">标注·不进入成品</span>
       <h4>说明</h4>
       <p>主任务：这个项目里有什么、最近动过什么。对应旧页签 2「工程总览与备忘(★)」+ 3「文件改名与归档」。</p>
-      <p>第 12 版改了什么：</p>
+      <p>第 13 版改了什么：</p>
+      <ul>
+        <li>删掉了分段栏下面重复的「工程」「产出」区块标题，表头直接跟在分段栏 / 搜索行下面。</li>
+        <li>列宽：文件名列拿走剩余空间且最小 420px，永远先满足它；用途 110px、日期 96px、分辨率 90px，三列间距 12px；工程视图同理，工程名拿走剩余空间、最近修改 110px。表头列之间加了可拖拽分隔条（可见分隔线 + hover 变宽 + col-resize 光标），拖动会真的改列宽。检查器打开、容器变窄时列表区横向滚动，保证文件名不被挤掉。</li>
+        <li>搜索行挪到分段栏下面：项目信息 → 分段栏（工程|产出|结构 + 右侧筛选）→ 搜索框 + 重新扫描 → 表头 → 列表；搜索框占满剩余宽度，「重新扫描」贴右边。</li>
+        <li>全部项目：列表项目名 14px / 600 / 纯黑，编号与元信息 12px 灰，行高 40px；卡片 280×104、项目名 14px / 600、编号 12px 灰；两种视图的「工程数 / 最后改动 / 状态」统一 12px。</li>
+      </ul>
+      <p>第 12 版继续保留：</p>
       <ul>
         <li>首屏备注行缩进 = 标记块 72px + 间距 16px = 88px，与工程名左边缘对齐。</li>
         <li>首屏工程名 14px / 字重 600 / 纯黑；备注固定一行，超出省略号，悬停 title 显示全文；行高仍是 56px。</li>
@@ -1119,7 +1121,7 @@
 
       <div id="wall-cards" hidden>
         <div class="wcards" id="wall-cards-grid"></div>
-        <div style="padding:0 12px"><span class="anno">卡片 270×96 · 间距 12 · 3 列 · 内容与列表一致</span></div>
+        <div style="padding:0 12px"><span class="anno">卡片 280×104 · 间距 10 · 280px 卡片在 834px 里放不下 3 列，改 2 列</span></div>
       </div>
 
       <div class="statusbar">
@@ -1990,6 +1992,31 @@
   document.getElementById('modal-id').addEventListener('input', updateModalPath);
   document.getElementById('modal-name').addEventListener('input', updateModalPath);
   window.addEventListener('resize', updateModalPath);
+
+  /* ---------- 表头列宽拖拽 ---------- */
+  (function () {
+    var drag = null;
+    document.addEventListener('mousedown', function (e) {
+      var r = e.target.closest && e.target.closest('.col-resizer');
+      if (!r) return;
+      var col = r.getAttribute('data-col');
+      var host = document.getElementById('f-detail');
+      var cur = parseFloat(getComputedStyle(host).getPropertyValue('--w-' + col)) ||
+        { mod: 110, use: 110, date: 96, res: 90 }[col];
+      drag = { col: col, startX: e.clientX, startW: cur, host: host };
+      e.preventDefault();
+    });
+    document.addEventListener('mousemove', function (e) {
+      if (!drag) return;
+      var w = Math.max(48, drag.startW + (e.clientX - drag.startX));
+      drag.host.style.setProperty('--w-' + drag.col, w + 'px');
+    });
+    document.addEventListener('mouseup', function () {
+      if (!drag) return;
+      say('列宽已调整：' + drag.col + ' = ' + drag.host.style.getPropertyValue('--w-' + drag.col));
+      drag = null;
+    });
+  })();
 
   setActive(activeProject);
   applyDetailFilter();
