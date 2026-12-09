@@ -66,8 +66,6 @@
   .note li { margin-bottom: 3px; }
   .note li:before { content: "· "; color: #888; }
   .dim { color: #888; }
-  .dimline { border-top: 1px dashed #888; }
-  .cap { padding: 4px 12px; color: #888; border-bottom: 1px dashed #888; }
 
   /* ---------- 通用区块 ---------- */
   .titlebar {
@@ -84,7 +82,7 @@
   .label { width: 96px; flex: none; }
   .label.w120 { width: 120px; }
 
-  /* ---------- 1 项目墙 ---------- */
+  /* ---------- 画布 2：全部项目（项目墙） ---------- */
   .wall-grid { padding: 12px; display: grid; grid-template-columns: repeat(3, 270px); gap: 12px; }
   .statusbar {
     position: absolute; left: 0; right: 0; bottom: 0; height: 24px;
@@ -92,17 +90,19 @@
   }
   .statusbar .spacer { flex: 1; }
   .card { width: 270px; height: 96px; border: 1px solid #888; padding: 8px; }
-  .card.active { border-color: #000; border-width: 1px; background: #eee; }
+  .card.active { border-color: #000; background: #eee; }
   .card .r1 { display: flex; align-items: center; height: 18px; }
   .card .r1 .spacer { flex: 1; }
   .card .r2 { font-size: 13px; font-weight: bold; height: 22px; overflow: hidden; white-space: nowrap; }
   .card .r3, .card .r4 { height: 18px; display: flex; }
   .card .r3 span:first-child, .card .r4 span:first-child { width: 60px; color: #888; }
 
-  /* ---------- 2 项目详情 ---------- */
+  /* ---------- 画布 1：当前项目（首屏） ---------- */
   .phead { height: 52px; border-bottom: 1px solid #000; padding: 6px 12px; }
   .phead .l1 { display: flex; align-items: center; gap: 8px; height: 20px; }
+  .phead .l1 .spacer { flex: 1; }
   .phead .l2 { display: flex; align-items: center; gap: 8px; height: 20px; }
+  .phead .l2 .spacer { flex: 1; }
   .subbar {
     height: 36px; border-bottom: 1px solid #000; padding: 0 12px;
     display: flex; align-items: center; gap: 6px;
@@ -129,7 +129,7 @@
   .insp .sec:last-child { border-bottom: 0; }
   .insp .h { color: #888; margin-bottom: 4px; }
 
-  /* ---------- 3 新建弹层 ---------- */
+  /* ---------- 画布 3：新建弹层 ---------- */
   .dimmed { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #eee; }
   .ghost { border: 1px dashed #888; height: 96px; }
   .modal {
@@ -147,7 +147,7 @@
   }
   .modal .mfoot .spacer { flex: 1; }
 
-  /* ---------- 4 设置窗口 ---------- */
+  /* ---------- 画布 4：设置窗口 ---------- */
   .desk { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #eee; }
   .win {
     position: absolute; left: 150px; top: 20px; width: 560px; height: 480px;
@@ -173,8 +173,8 @@
 
 <div id="top">
   <span class="title">v3.0 结构线框 · 只讨论结构，不谈视觉</span>
-  <button id="btn-wall" data-mode="wall">项目墙</button>
-  <button id="btn-detail" data-mode="detail">项目详情</button>
+  <button id="btn-home" data-mode="home">当前项目（首屏）</button>
+  <button id="btn-wall" data-mode="wall">全部项目</button>
   <button id="btn-modal" data-mode="modal">新建弹层</button>
   <button id="btn-settings" data-mode="settings">设置窗口</button>
   <button id="btn-all" data-mode="all">并排全览</button>
@@ -184,104 +184,9 @@
 
 <div id="main" class="all">
 
-  <!-- ============ 画布 1：项目墙 ============ -->
-  <div class="stage" data-mode="wall" data-w="860" data-h="520">
-    <div class="frame-wrap"><div class="frame" id="f-wall">
-      <div class="titlebar">
-        <span class="b">项目规范助手</span>
-        <span class="gray">v3.0</span>
-        <span class="spacer"></span>
-        <span class="dim">标题栏 28px</span>
-        <span class="btn sm">设置</span>
-      </div>
-      <div class="toolbar">
-        <div class="box ph" style="width:320px">搜索编号 / 项目名 / 路径</div>
-        <div class="box" style="width:140px">按最后修改 ▾</div>
-        <span class="spacer"></span>
-        <span class="dim">工具栏 44px</span>
-        <span class="btn sec">关联已有项目</span>
-        <span class="btn pri">新建项目</span>
-      </div>
-      <div class="wall-grid">
-        <div class="card active">
-          <div class="r1"><span class="mono">P2026-018</span><span class="spacer"></span><span class="tag">当前激活</span></div>
-          <div class="r2">品牌片头_春季战役</div>
-          <div class="r3"><span>最后修改</span><span class="mono">2026-12-08 19:20</span></div>
-          <div class="r4"><span>工程数量</span><span class="mono">23</span></div>
-        </div>
-        <div class="card">
-          <div class="r1"><span class="mono">P2026-017</span><span class="spacer"></span><span class="link">设为激活</span></div>
-          <div class="r2">电商大促_主视觉KV</div>
-          <div class="r3"><span>最后修改</span><span class="mono">2026-12-07 11:05</span></div>
-          <div class="r4"><span>工程数量</span><span class="mono">41</span></div>
-        </div>
-        <div class="card">
-          <div class="r1"><span class="mono">P2026-016</span><span class="spacer"></span><span class="link">设为激活</span></div>
-          <div class="r2">产品发布会_开场</div>
-          <div class="r3"><span>最后修改</span><span class="mono">2026-12-05 16:48</span></div>
-          <div class="r4"><span>工程数量</span><span class="mono">12</span></div>
-        </div>
-        <div class="card">
-          <div class="r1"><span class="mono">P2026-015</span><span class="spacer"></span><span class="link">设为激活</span></div>
-          <div class="r2">城市宣传片_30s</div>
-          <div class="r3"><span>最后修改</span><span class="mono">2026-12-02 09:30</span></div>
-          <div class="r4"><span>工程数量</span><span class="mono">57</span></div>
-        </div>
-        <div class="card">
-          <div class="r1"><span class="mono">P2026-014</span><span class="spacer"></span><span class="link">设为激活</span></div>
-          <div class="r2">品牌片头_冬季</div>
-          <div class="r3"><span>最后修改</span><span class="mono">2026-11-28 14:12</span></div>
-          <div class="r4"><span>工程数量</span><span class="mono">8</span></div>
-        </div>
-        <div class="card">
-          <div class="r1"><span class="mono">P2026-013</span><span class="spacer"></span><span class="link">设为激活</span></div>
-          <div class="r2">栏目包装_片头合集</div>
-          <div class="r3"><span>最后修改</span><span class="mono">2026-11-21 10:02</span></div>
-          <div class="r4"><span>工程数量</span><span class="mono">34</span></div>
-        </div>
-        <div class="card">
-          <div class="r1"><span class="mono">P2026-012</span><span class="spacer"></span><span class="link">设为激活</span></div>
-          <div class="r2">展会循环屏_4K</div>
-          <div class="r3"><span>最后修改</span><span class="mono">2026-11-15 17:40</span></div>
-          <div class="r4"><span>工程数量</span><span class="mono">19</span></div>
-        </div>
-        <div class="card">
-          <div class="r1"><span class="mono">P2026-011</span><span class="spacer"></span><span class="link">设为激活</span></div>
-          <div class="r2">招聘宣传片</div>
-          <div class="r3"><span>最后修改</span><span class="mono">2026-11-06 13:26</span></div>
-          <div class="r4"><span>工程数量</span><span class="mono">6</span></div>
-        </div>
-        <div class="card" style="border-style:dashed">
-          <div class="r1"><span class="gray">卡片 270×96 · 间距 12 · 3 列</span></div>
-          <div class="r2 gray">（空态：还没有项目）</div>
-          <div class="r3"><span class="gray">说明</span><span class="gray">虚线 = 空态占位</span></div>
-        </div>
-      </div>
-      <div class="statusbar">
-        <span>共 8 个项目</span>
-        <span class="gray">当前激活</span>
-        <span class="mono">P2026-018</span>
-        <span class="spacer"></span>
-        <span class="dim">状态栏 24px</span>
-      </div>
-    </div></div>
-    <div class="note">
-      <h4>画布 1 · 项目墙（启动页）</h4>
-      <p>对应旧页签：1「新建 / 关联项目」的已有项目列表；2 顶部的项目切换下拉。</p>
-      <ul>
-        <li>启动即项目墙，不再有页签栏，也没有左侧导航。</li>
-        <li>合并：激活 / 取消激活从「列表双击」改成卡片右上角的「设为激活」标记。</li>
-        <li>移走：新建表单 → 画布 3 弹层；关联已有项目 → 工具栏次级按钮（旧页签 1 里它和新建混在一起）。</li>
-        <li>移走：设置不再是页签，从右上角「设置」进画布 4。</li>
-        <li>尺寸：标题栏 28px、工具栏 44px、卡片 270×96、间距 12、3 列、状态栏 24px。无侧栏，故无侧栏宽。</li>
-        <li>取舍：项目用卡片不用行 —— 项目只有十几个、每项 5 个字段，卡片能一眼看出「当前激活」；行留给工程列表。</li>
-      </ul>
-    </div>
-  </div>
-
-  <!-- ============ 画布 2：项目详情 ============ -->
-  <div class="stage" data-mode="detail" data-w="860" data-h="540">
-    <div class="frame-wrap"><div class="frame tall" id="f-detail">
+  <!-- ============ 画布 1：当前项目（首屏） ============ -->
+  <div class="stage" data-mode="home" data-w="860" data-h="540">
+    <div class="frame-wrap"><div class="frame tall" id="f-home">
       <div class="titlebar">
         <span class="b">项目规范助手</span>
         <span class="gray">v3.0</span>
@@ -291,22 +196,26 @@
       </div>
       <div class="phead">
         <div class="l1">
-          <span class="btn sm">← 返回项目墙</span>
+          <span class="btn sm sec">全部项目</span>
           <span class="t13 b">品牌片头_春季战役</span>
           <span class="mono gray">P2026-018</span>
           <span class="tag">当前激活</span>
           <span class="spacer"></span>
-          <span class="dim">项目头 52px</span>
+          <span class="btn sm sec">+ 新建项目</span>
         </div>
         <div class="l2">
           <span class="gray">路径</span>
           <span class="mono">D:\Projects\P2026-018_品牌片头_春季战役</span>
           <span class="btn sm">复制</span>
+          <span class="spacer"></span>
+          <span class="dim">项目头 52px</span>
         </div>
       </div>
       <div class="subbar">
-        <div class="box ph" style="width:200px;height:24px">搜索工程名 / 备注</div>
-        <span class="btn sm on">全部</span>
+        <div class="box ph" style="width:170px;height:24px">搜索工程名 / 备注</div>
+        <span class="btn sm on">最近改动</span>
+        <span class="btn sm">全部</span>
+        <span class="gray">|</span>
         <span class="btn sm">AE</span>
         <span class="btn sm">C4D</span>
         <span class="btn sm">Blender</span>
@@ -315,6 +224,7 @@
         <span class="btn sm">☆</span>
         <span class="spacer"></span>
         <span class="dim">筛选栏 36px</span>
+        <span class="box" style="width:110px;height:24px">最后修改 ↓</span>
         <span class="btn sm">重新扫描</span>
       </div>
       <div class="body">
@@ -323,7 +233,7 @@
             <span class="c-mark">标记</span>
             <span class="c-kind">类型</span>
             <span class="c-name">工程名</span>
-            <span class="c-mod">最后修改</span>
+            <span class="c-mod">最后修改 ↓</span>
             <span class="c-note">备注预览</span>
           </div>
           <div class="lrow sel">
@@ -423,14 +333,113 @@
       </div>
     </div></div>
     <div class="note">
-      <h4>画布 2 · 项目详情</h4>
+      <h4>画布 1 · 当前项目（首屏）</h4>
       <p>对应旧页签：2「工程总览与备忘(★)」；3「文件改名与归档（拖拽 / 复制）」。</p>
+      <p>为什么首屏是「当前项目」，不是项目列表也不是新建：</p>
       <ul>
-        <li>合并：页签 2 的工程列表成为主体；长备注从「点开弹窗」改成右侧检查器里直接可读可改。</li>
-        <li>合并：页签 3 整页降级为本页底部的拖放区，参数行（用途 / 分辨率 / 内容名 / 版本号）拖入后才展开，目标项目固定为当前项目，不再需要下拉选项目。</li>
-        <li>移走：项目切换下拉 → 「← 返回项目墙」。</li>
-        <li>取舍：工程用行不用卡片 —— 一个项目 20~60 个工程，行能一屏看全、列可排序；卡片只适合项目墙那种十几个项目的场合。</li>
+        <li>频率决定首屏：每天多次的动作全落在当前项目里——看工程列表和版本、打开工程、写备注、改★/☆、拖文件归档。首屏给的就是「回到正在干的活」。</li>
+        <li>不是项目列表：项目墙是「选项目」的动作，只在换项目时用；放首屏等于每天先做一次低频选择。</li>
+        <li>不是新建：新建项目一个项目只做一次，放首屏就是把一次性动作塞进每天的路径；所以它降级为右上角「+ 新建项目」，也不做向导式流程。</li>
+        <li>「最近改动」不另开一块：工程列表默认按最后修改倒序，最上面几行就是最近改动，避免同一份数据两个入口。</li>
+        <li>合并：页签 2 的工程列表是主体，长备注从「点开弹窗」改成右侧检查器直接可读可改。</li>
+        <li>合并：页签 3 整页降级为本页底部拖放区，参数行拖入后才展开，目标项目固定为当前项目。</li>
+        <li>取舍：工程用行不用卡片 —— 一个项目 20~60 个工程，行能一屏看全、列可排序。</li>
         <li>尺寸：项目头 52px、筛选栏 36px、列表行高 28px、检查器 280px（唯一的侧栏）。</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ============ 画布 2：全部项目（项目墙，二级入口） ============ -->
+  <div class="stage" data-mode="wall" data-w="860" data-h="520">
+    <div class="frame-wrap"><div class="frame" id="f-wall">
+      <div class="titlebar">
+        <span class="b">项目规范助手</span>
+        <span class="gray">v3.0</span>
+        <span class="spacer"></span>
+        <span class="dim">标题栏 28px</span>
+        <span class="btn sm">设置</span>
+      </div>
+      <div class="toolbar">
+        <span class="btn sec">← 返回当前项目</span>
+        <div class="box ph" style="width:300px">搜索编号 / 项目名 / 路径</div>
+        <div class="box" style="width:140px">按最后修改 ▾</div>
+        <span class="spacer"></span>
+        <span class="dim">工具栏 44px</span>
+        <span class="btn sec">关联已有项目</span>
+        <span class="btn sec">新建项目</span>
+      </div>
+      <div class="wall-grid">
+        <div class="card active">
+          <div class="r1"><span class="mono">P2026-018</span><span class="spacer"></span><span class="tag">当前激活</span></div>
+          <div class="r2">品牌片头_春季战役</div>
+          <div class="r3"><span>最后修改</span><span class="mono">2026-12-08 19:20</span></div>
+          <div class="r4"><span>工程数量</span><span class="mono">23</span></div>
+        </div>
+        <div class="card">
+          <div class="r1"><span class="mono">P2026-017</span><span class="spacer"></span><span class="link">设为激活</span></div>
+          <div class="r2">电商大促_主视觉KV</div>
+          <div class="r3"><span>最后修改</span><span class="mono">2026-12-07 11:05</span></div>
+          <div class="r4"><span>工程数量</span><span class="mono">41</span></div>
+        </div>
+        <div class="card">
+          <div class="r1"><span class="mono">P2026-016</span><span class="spacer"></span><span class="link">设为激活</span></div>
+          <div class="r2">产品发布会_开场</div>
+          <div class="r3"><span>最后修改</span><span class="mono">2026-12-05 16:48</span></div>
+          <div class="r4"><span>工程数量</span><span class="mono">12</span></div>
+        </div>
+        <div class="card">
+          <div class="r1"><span class="mono">P2026-015</span><span class="spacer"></span><span class="link">设为激活</span></div>
+          <div class="r2">城市宣传片_30s</div>
+          <div class="r3"><span>最后修改</span><span class="mono">2026-12-02 09:30</span></div>
+          <div class="r4"><span>工程数量</span><span class="mono">57</span></div>
+        </div>
+        <div class="card">
+          <div class="r1"><span class="mono">P2026-014</span><span class="spacer"></span><span class="link">设为激活</span></div>
+          <div class="r2">品牌片头_冬季</div>
+          <div class="r3"><span>最后修改</span><span class="mono">2026-11-28 14:12</span></div>
+          <div class="r4"><span>工程数量</span><span class="mono">8</span></div>
+        </div>
+        <div class="card">
+          <div class="r1"><span class="mono">P2026-013</span><span class="spacer"></span><span class="link">设为激活</span></div>
+          <div class="r2">栏目包装_片头合集</div>
+          <div class="r3"><span>最后修改</span><span class="mono">2026-11-21 10:02</span></div>
+          <div class="r4"><span>工程数量</span><span class="mono">34</span></div>
+        </div>
+        <div class="card">
+          <div class="r1"><span class="mono">P2026-012</span><span class="spacer"></span><span class="link">设为激活</span></div>
+          <div class="r2">展会循环屏_4K</div>
+          <div class="r3"><span>最后修改</span><span class="mono">2026-11-15 17:40</span></div>
+          <div class="r4"><span>工程数量</span><span class="mono">19</span></div>
+        </div>
+        <div class="card">
+          <div class="r1"><span class="mono">P2026-011</span><span class="spacer"></span><span class="link">设为激活</span></div>
+          <div class="r2">招聘宣传片</div>
+          <div class="r3"><span>最后修改</span><span class="mono">2026-11-06 13:26</span></div>
+          <div class="r4"><span>工程数量</span><span class="mono">6</span></div>
+        </div>
+        <div class="card" style="border-style:dashed">
+          <div class="r1"><span class="gray">卡片 270×96 · 间距 12 · 3 列</span></div>
+          <div class="r2 gray">（空态：还没有项目）</div>
+          <div class="r3"><span class="gray">说明</span><span class="gray">虚线 = 空态占位</span></div>
+        </div>
+      </div>
+      <div class="statusbar">
+        <span>共 8 个项目</span>
+        <span class="gray">当前激活</span>
+        <span class="mono">P2026-018</span>
+        <span class="spacer"></span>
+        <span class="dim">状态栏 24px</span>
+      </div>
+    </div></div>
+    <div class="note">
+      <h4>画布 2 · 全部项目（二级入口）</h4>
+      <p>对应旧页签：1「新建 / 关联项目」的已有项目列表；2 顶部的项目切换下拉。</p>
+      <ul>
+        <li>不再是启动页：从首屏项目头的「全部项目」进入，只在换项目时来。</li>
+        <li>点击卡片 → 进入该项目并回到画布 1；「设为激活」把另一个项目切成当前项目。</li>
+        <li>新建 / 关联都是低频：在这里是工具栏右侧的两个次级按钮，不是主按钮；首屏另有一个角落入口。</li>
+        <li>取舍：项目用卡片不用行 —— 项目只有十几个、每项 5 个字段，卡片能一眼看出「当前激活」。</li>
+        <li>尺寸：标题栏 28px、工具栏 44px、卡片 270×96、间距 12、3 列、状态栏 24px。无侧栏，故无侧栏宽。</li>
       </ul>
     </div>
   </div>
@@ -441,13 +450,13 @@
       <div class="dimmed">
         <div style="padding:12px">
           <div class="ghost" style="height:28px;margin-bottom:8px"></div>
-          <div class="ghost" style="height:44px;margin-bottom:12px"></div>
+          <div class="ghost" style="height:52px;margin-bottom:12px"></div>
           <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">
             <div class="ghost"></div><div class="ghost"></div><div class="ghost"></div>
             <div class="ghost"></div><div class="ghost"></div><div class="ghost"></div>
           </div>
         </div>
-        <div class="dim" style="position:absolute;left:12px;bottom:8px">底层 = 项目墙（遮蔽态，用 #eee 平涂表示，不做透明度）</div>
+        <div class="dim" style="position:absolute;left:12px;bottom:8px">底层 = 当前项目首屏（遮蔽态，用 #eee 平涂表示，不做透明度）</div>
       </div>
       <div class="modal">
         <div class="mhead">
@@ -496,12 +505,13 @@
       </div>
     </div></div>
     <div class="note">
-      <h4>画布 3 · 新建项目弹层</h4>
+      <h4>画布 3 · 新建项目弹层（低频，角落动作）</h4>
       <p>对应旧页签：1「新建 / 关联项目」的左侧新建表单；5「规则模板管理」的目录树模板。</p>
       <ul>
-        <li>合并：新建表单从页签变成弹层，浮在项目墙之上，创建完直接进画布 2。</li>
+        <li>入口：首屏右上角「+ 新建项目」或画布 2 工具栏；不占首屏主体，也不是任何流程的第一步。</li>
+        <li>不做向导：只有一张表单 + 创建，创建完直接进该项目的画布 1，没有「下一步」。</li>
         <li>合并：目录树模板在这里只读预览；编辑仍在设置 → 规则模板管理。</li>
-        <li>移走：旧页签 1 的「已有项目列表」→ 画布 1；「关联已有目录」→ 弹层左下角链接。</li>
+        <li>移走：旧页签 1 的「已有项目列表」→ 画布 2；「关联已有目录」→ 本弹层左下角链接。</li>
         <li>尺寸：弹层 520×400、标签列 96px、行高 28px、目录树预览 150px。</li>
       </ul>
     </div>
@@ -568,10 +578,10 @@
       </div>
     </div></div>
     <div class="note">
-      <h4>画布 4 · 设置窗口</h4>
+      <h4>画布 4 · 设置窗口（极低频）</h4>
       <p>对应旧页签：4「软件插件状态 &amp; 全局设置」；5「规则模板管理」。</p>
       <ul>
-        <li>合并：页签 4 原样搬进独立窗口，从项目墙 / 详情的右上角「设置」进入。</li>
+        <li>合并：页签 4 原样搬进独立窗口，从首屏 / 全部项目右上角「设置」进入。</li>
         <li>降级：页签 5 不再是主窗口页签，变成这里的一个入口，点开仍是独立窗口。</li>
         <li>插件状态从「一大段文本」改成三行结构化表格：软件 / 状态 / 版本 / 操作。</li>
         <li>尺寸：窗口 560×480、插件行高 36px、标签列 120px。</li>
@@ -589,7 +599,6 @@
   var mode = 'all';
 
   function layout() {
-    var vw = window.innerWidth;
     var vh = window.innerHeight;
     var topH = document.getElementById('top').offsetHeight;
     var pad = 24;
@@ -603,7 +612,6 @@
       var H = parseInt(st.getAttribute('data-h'), 10);
       var frame = st.querySelector('.frame');
       var wrap = st.querySelector('.frame-wrap');
-      var note = st.querySelector('.note');
       var scale;
 
       if (mode === 'all') {
