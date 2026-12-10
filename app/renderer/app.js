@@ -1,0 +1,868 @@
+'use strict';
+
+/* 项目规范助手 v3.0 桌面版 — 渲染进程
+   原生 HTML/CSS/JS，通过 window.api（contextBridge）访问只读数据。 */
+
+/* =====================================================================
+   图标
+   ===================================================================== */
+const ICONS = {
+  search: '<circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2L17 17"/>',
+  plus: '<path d="M10 4.5v11M4.5 10h11"/>',
+  minus: '<path d="M4.5 10h11"/>',
+  close: '<path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/>',
+  square: '<rect x="5.5" y="5.5" width="9" height="9" rx="1.5"/>',
+  settings: '<path d="M8.6 3.2h2.8l.45 2.15 1.6.92 2.02-.93 1.98 1.98-.93 2.02.92 1.6 2.15.45v2.8l-2.15.45-.92 1.6.93 2.02-1.98 1.98-2.02-.93-1.6.92-.45 2.15H8.6l-.45-2.15-1.6-.92-2.02.93-1.98-1.98.93-2.02-.92-1.6L.41 13.18v-2.8l2.15-.45.92-1.6-.93-2.02L4.53 4.3l2.02.93 1.6-.92z" transform="translate(1.5 0) scale(0.93)" fill="none"/><circle cx="10" cy="10.8" r="2.6"/>',
+  sliders: '<path d="M3 6h9M15.5 6H17M3 14h2.5M9 14h8"/><circle cx="13.2" cy="6" r="2.1"/><circle cx="6.7" cy="14" r="2.1"/>',
+  grid: '<rect x="3.25" y="3.25" width="5.5" height="5.5" rx="1.2"/><rect x="11.25" y="3.25" width="5.5" height="5.5" rx="1.2"/><rect x="3.25" y="11.25" width="5.5" height="5.5" rx="1.2"/><rect x="11.25" y="11.25" width="5.5" height="5.5" rx="1.2"/>',
+  list: '<path d="M7.5 5.5h9.5M7.5 10h9.5M7.5 14.5h9.5"/><circle cx="3.7" cy="5.5" r=".9" fill="currentColor" stroke="none"/><circle cx="3.7" cy="10" r=".9" fill="currentColor" stroke="none"/><circle cx="3.7" cy="14.5" r=".9" fill="currentColor" stroke="none"/>',
+  history: '<path d="M3.4 10a6.6 6.6 0 1 0 1.96-4.68L3.2 6.6"/><path d="M3.2 3.2v3.4h3.4"/><path d="M10 6.6V10l2.4 1.5"/>',
+  folder: '<path d="M3 6.2c0-.9.7-1.7 1.7-1.7h3l1.7 1.8h6c.9 0 1.7.7 1.7 1.7v6.3c0 .9-.8 1.7-1.7 1.7H4.7c-1 0-1.7-.8-1.7-1.7z"/>',
+  folderOpen: '<path d="M3 15.2V6c0-.9.7-1.5 1.6-1.5h3.2l1.7 1.8h5.6c.9 0 1.6.7 1.6 1.6v1"/><path d="M3.1 15.4l1.9-5.6c.2-.6.8-1 1.4-1h11c.7 0 1.2.7 1 1.4l-1.6 4.6c-.2.6-.8 1-1.4 1H4.3c-.7 0-1.3-.5-1.2-1.4z"/>',
+  external: '<path d="M11.5 4h4.5v4.5M16 4l-6.2 6.2"/><path d="M15 11.5V15a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 15V6.5A1.5 1.5 0 0 1 5 5h3.5"/>',
+  chevronRight: '<path d="M8 5.5L12.5 10 8 14.5"/>',
+  chevronDown: '<path d="M5.5 8l4.5 4.5L14.5 8"/>',
+  chevronUp: '<path d="M5.5 12L10 7.5l4.5 4.5"/>',
+  copy: '<rect x="7" y="7" width="9.5" height="9.5" rx="2"/><path d="M13 7V5.5A1.5 1.5 0 0 0 11.5 4h-6A1.5 1.5 0 0 0 4 5.5v6A1.5 1.5 0 0 0 5.5 13H7"/>',
+  star: '<path d="M10 3.2l2.06 4.18 4.61.67-3.34 3.25.79 4.6L10 13.74l-4.12 2.16.79-4.6L3.33 8.05l4.61-.67z"/>',
+  flask: '<path d="M8.2 3h3.6M8.8 3v5.2l-4.3 7.1c-.5.9.1 1.9 1.1 1.9h8.8c1 0 1.6-1 1.1-1.9l-4.3-7.1V3"/><path d="M6.2 13h7.6"/>',
+  dot: '<circle cx="10" cy="10" r="2.2" fill="currentColor" stroke="none"/>',
+  clock: '<circle cx="10" cy="10" r="6.6"/><path d="M10 6.4V10l2.5 1.6"/>',
+  refresh: '<path d="M16.4 10a6.4 6.4 0 1 1-1.9-4.6"/><path d="M16.6 3.4v4.2h-4.2"/>',
+  scan: '<path d="M3.5 7V5A1.5 1.5 0 0 1 5 3.5h2M13 3.5h2A1.5 1.5 0 0 1 16.5 5v2M16.5 13v2a1.5 1.5 0 0 1-1.5 1.5h-2M7 16.5H5A1.5 1.5 0 0 1 3.5 15v-2"/><path d="M3.8 10h12.4"/>',
+  file: '<path d="M5.5 3.5h6l3.5 3.5v9a.5.5 0 0 1-.5.5H5.5a.5.5 0 0 1-.5-.5v-12a.5.5 0 0 1 .5-.5z"/><path d="M11.3 3.6v3.6h3.6"/>',
+  folderPlain: '<path d="M3.5 6c0-.6.4-1 1-1h3.2l1.6 1.7h6.2c.6 0 1 .4 1 1v7.3c0 .6-.4 1-1 1h-11c-.6 0-1-.4-1-1z"/>',
+  check: '<path d="M4.5 10.5l3.5 3.5 7.5-8"/>',
+  alert: '<path d="M10 3.8l7 12.2H3z"/><path d="M10 8.4v3"/><circle cx="10" cy="13.8" r=".9" fill="currentColor" stroke="none"/>',
+  info: '<circle cx="10" cy="10" r="6.6"/><path d="M10 9v4.4"/><circle cx="10" cy="6.6" r=".9" fill="currentColor" stroke="none"/>',
+  brand: '<rect x="3" y="3" width="14" height="14" rx="4"/><path d="M7 13.2V6.8l3 4.2 3-4.2v6.4"/>',
+  layout: '<rect x="3.5" y="4" width="13" height="12" rx="1.6"/><path d="M3.5 8h13M10.5 8v8"/>',
+  back: '<path d="M12 5.5L7.5 10 12 14.5"/>',
+  restore: '<rect x="4.5" y="6.5" width="9" height="9" rx="1.5"/><path d="M6.5 6.5V5A1.5 1.5 0 0 1 8 3.5h6A1.5 1.5 0 0 1 15.5 5v6a1.5 1.5 0 0 1-1.5 1.5h-1.5"/>',
+  sort: '<path d="M5.5 4v12M2.8 13.3L5.5 16l2.7-2.7"/><path d="M14.5 16V4M11.8 6.7L14.5 4l2.7 2.7"/>'
+};
+
+function icon(name, size) {
+  const body = ICONS[name] || ICONS.dot;
+  const s = size || 16;
+  return '<svg class="ic" width="' + s + '" height="' + s + '" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>';
+}
+
+/* =====================================================================
+   工具
+   ===================================================================== */
+function esc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function firstLine(s) { return String(s || '').split('\n')[0].trim(); }
+
+const MARK_LABEL = { main: '主工程', key: '重点', test: '测试' };
+const KIND_TITLE = { AE: 'After Effects', C4D: 'Cinema 4D', BL: 'Blender', PR: 'Premiere Pro' };
+
+function markHtml(mark) {
+  if (!mark) return '<span class="mark mark-none"></span>';
+  return '<span class="mark mark-' + mark + '">' + MARK_LABEL[mark] + '</span>';
+}
+function kindTag(k) {
+  return '<span class="kind kind-' + k + '" title="' + KIND_TITLE[k] + '">' + k + '</span>';
+}
+function avatar(name) {
+  const ch = (name || '?').charAt(0).toUpperCase();
+  return '<span class="pavatar" aria-hidden="true">' + esc(ch) + '</span>';
+}
+function seg(items, active, cls) {
+  return '<div class="segseg' + (cls ? ' ' + cls : '') + '" role="tablist">' + items.map(function (it) {
+    return '<button type="button" class="segseg-i' + (it.key === active ? ' is-on' : '') + '" data-key="' + it.key + '">' +
+      (it.icon ? icon(it.icon, 15) : '') + '<span>' + it.label + '</span>' +
+      (it.n != null ? '<b class="segseg-n">' + it.n + '</b>' : '') + '</button>';
+  }).join('') + '</div>';
+}
+function toggle(label, on, dataKey) {
+  return '<button type="button" class="toggle' + (on ? ' is-on' : '') + '" role="switch" aria-checked="' + !!on + '" data-key="' + (dataKey || '') + '">' +
+    '<i class="toggle-trk"><i class="toggle-kn"></i></i><span>' + label + '</span></button>';
+}
+function searchBox(id, placeholder) {
+  return '<div class="searchbox">' + icon('search', 16) + '<input id="' + id + '" type="search" placeholder="' + placeholder + '" autocomplete="off" spellcheck="false"></div>';
+}
+function btn(label, opts) {
+  opts = opts || {};
+  return '<button type="button" class="btn' + (opts.cls ? ' ' + opts.cls : '') + '"' + (opts.dataKey ? ' data-key="' + opts.dataKey + '"' : '') + '>' +
+    (opts.icon ? icon(opts.icon, 15) : '') + (label ? '<span>' + label + '</span>' : '') + '</button>';
+}
+
+/* =====================================================================
+   状态
+   ===================================================================== */
+const S = {
+  state: null,
+  page: 'recent',          // recent | all | settings | detail
+  wallMode: 'list',
+  detailPath: null,
+  detail: null,
+  detailView: 'proj',      // proj | out | struct
+  selected: null,          // 选中的工程 fullPath（最近改动）
+  detailSelected: null,
+  recentKind: 'all',       // all | AE | C4D | BL | PR
+  onlyActive: false,
+  recentQuery: '',
+  detailQuery: '',
+  wallQuery: ''
+};
+
+let toastTimer = null;
+function toast(msg, isErr) {
+  const old = document.querySelector('.toast');
+  if (old) old.remove();
+  const t = document.createElement('div');
+  t.className = 'toast' + (isErr ? ' toast-err' : '');
+  t.textContent = msg;
+  document.body.appendChild(t);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.remove(); }, 2200);
+}
+
+/* =====================================================================
+   主渲染入口
+   ===================================================================== */
+const main = document.getElementById('main');
+
+function render() {
+  renderNav();
+  if (S.page === 'recent') renderRecent();
+  else if (S.page === 'all') renderWall();
+  else if (S.page === 'settings') renderSettings();
+  else if (S.page === 'detail') renderDetail();
+}
+
+function renderNav() {
+  const navs = document.querySelectorAll('#tb-nav .navi');
+  navs.forEach(n => {
+    const p = n.dataset.page;
+    const cur = S.page === 'detail' ? 'all' : S.page;
+    n.classList.toggle('is-cur', p === cur);
+  });
+}
+
+/* =====================================================================
+   最近改动
+   ===================================================================== */
+function filteredRecent() {
+  const items = [];
+  S.state.recent.forEach(g => g.items.forEach(it => items.push(it)));
+  return items.filter(it => {
+    if (S.recentKind !== 'all' && it.kind !== S.recentKind) return false;
+    if (S.onlyActive && S.state.activeProject && it.projId !== S.state.activeProject.id) return false;
+    if (S.recentQuery) {
+      const q = S.recentQuery.toLowerCase();
+      const hay = (it.name + ' ' + it.relPath + ' ' + it.note + ' ' + it.projName + ' ' + it.projClient).toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function groupedRecent(items) {
+  const order = ['today', 'yesterday', 'week', 'older'];
+  const map = {};
+  order.forEach(k => map[k] = { key: k, title: { today: '今天', yesterday: '昨天', week: '本周', older: '更早' }[k], items: [] });
+  items.forEach(it => {
+    const gk = groupKeyOf(it.mtime);
+    map[gk].items.push(it);
+  });
+  return order.filter(k => map[k].items.length > 0).map(k => map[k]);
+}
+
+function groupKeyOf(mtime) {
+  const now = Date.now();
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const y = today.getTime() - 86400000;
+  const monday = new Date(today);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  if (mtime >= today.getTime()) return 'today';
+  if (mtime >= y) return 'yesterday';
+  if (mtime >= monday.getTime()) return 'week';
+  return 'older';
+}
+
+function recentRowHtml(it, sel) {
+  const projName = it.projName || it.projClient || it.projId;
+  return '<div class="row row-recent' + (sel ? ' is-sel' : '') + '" data-key="' + esc(it.key) + '" data-mark="' + (it.mark || '') + '">' +
+    '<div class="row-a">' + markHtml(it.mark) + '</div>' +
+    '<div class="row-b">' +
+      '<div class="row-name">' + esc(it.name) + '</div>' +
+      '<div class="row-sub">' +
+        (it.note ? '<span class="row-note">' + esc(firstLine(it.note)) + '</span>' : '<span class="row-note is-empty">无备注</span>') +
+      '</div>' +
+    '</div>' +
+    '<div class="row-p">' +
+      '<button type="button" class="row-proj" data-proj="' + esc(it.projPath) + '" title="进入项目详情">' +
+        avatar(projName) + '<span>' + esc(projName) + '</span>' + icon('chevronRight', 12) +
+      '</button>' +
+    '</div>' +
+    '<div class="row-c">' + kindTag(it.kind) + '</div>' +
+    '<div class="row-d">' + esc(it.time) + '</div>' +
+  '</div>';
+}
+
+function renderRecent() {
+  const st = S.state;
+  const all = filteredRecent();
+  const groups = groupedRecent(all);
+
+  let body = '';
+  if (!st.rootExists) {
+    body = emptyState('项目根目录不存在', 'config.json 指向的根目录「' + esc(st.root) + '」不存在。请在设置里确认路径，或修改 config.json 后重新扫描。', 'folder');
+  } else if (groups.length === 0) {
+    body = emptyState('没有匹配的工程', '当前筛选条件下没有工程文件。可以清空搜索或切换「只看当前项目」。', 'search');
+  } else {
+    body = '<div class="stream">' + groups.map(g => {
+      return '<section class="grp">' +
+        '<div class="gh">' +
+          '<span class="gh-t">' + g.title + '</span>' +
+          '<span class="gh-sp"></span>' +
+          '<span class="gh-n">' + g.items.length + ' 条</span>' +
+        '</div>' +
+        '<div class="grp-body">' + g.items.map(it => recentRowHtml(it, S.selected === it.key)).join('') + '</div>' +
+      '</section>';
+    }).join('') +
+    '<div class="stream-end">' + icon('info', 14) + ' 单击选中 · 双击打开 · ↑↓ 切换 · 回车打开 · Esc 收起</div>' +
+    '</div>';
+  }
+
+  const c = S.state.stats;
+  const sub = '<div class="subbar">' +
+    '<span class="subbar-k">' + icon('clock', 14) + '共 ' + all.length + ' 条改动</span>' +
+    '<span class="subbar-sep"></span>' +
+    '<span class="subbar-k"><i class="dot dot-main"></i>' + c.totalMain + ' 主工程</span>' +
+    '<span class="subbar-k"><i class="dot dot-key"></i>' + c.totalKey + ' 重点</span>' +
+    '<span class="subbar-k"><i class="dot dot-test"></i>' + c.totalTest + ' 测试</span>' +
+    '<span class="tb-sp"></span>' +
+    '<button type="button" class="btn btn-ghost btn-sm" data-act="rescan">' + icon('refresh', 15) + '<span>重新扫描</span></button>' +
+  '</div>';
+
+  const toolbar = '<div class="toolbar">' +
+    searchBox('recent-search', '搜索工程名、路径或备注') +
+    '<div class="filters">' +
+      seg([
+        { key: 'all', label: '全部' }, { key: 'AE', label: 'AE' }, { key: 'C4D', label: 'C4D' }, { key: 'BL', label: 'BL' }, { key: 'PR', label: 'PR' }
+      ], S.recentKind) +
+      toggle('只看当前项目', S.onlyActive, 'only-active') +
+    '</div>' +
+  '</div>';
+
+  const insp = S.selected ? inspectorHtml(findRecentByKey(S.selected)) : '';
+  const html = '<div class="page page-recent' + (S.selected ? ' has-insp' : '') + '">' +
+    '<div class="content">' + toolbar + sub + '<div class="scrollarea">' + body + '</div></div>' +
+    insp +
+  '</div>';
+  main.innerHTML = html;
+
+  const si = document.getElementById('recent-search');
+  if (si) { si.value = S.recentQuery; si.addEventListener('input', e => { S.recentQuery = e.target.value; renderRecent(); si.focus(); }); }
+}
+
+function findRecentByKey(key) {
+  if (!S.state) return null;
+  for (const g of S.state.recent) for (const it of g.items) if (it.key === key) return it;
+  return null;
+}
+
+/* =====================================================================
+   检查器
+   ===================================================================== */
+function inspectorHtml(it) {
+  if (!it) return '';
+  const projName = it.projName || it.projClient || it.projId;
+  return '<aside class="insp">' +
+    '<div class="insp-head">' +
+      '<div class="insp-eyebrow">' + kindTag(it.kind) + '<span>工程</span><span class="tb-sp"></span>' +
+        '<button type="button" class="iconbtn" data-act="close-insp" title="收起检查器">' + icon('close', 15) + '</button></div>' +
+      '<div class="insp-title">' + esc(it.name) + '</div>' +
+      '<button type="button" class="insp-proj" data-proj="' + esc(it.projPath) + '" title="进入项目详情">' +
+        avatar(projName) + '<span>' + esc(projName) + '</span>' + icon('chevronRight', 13) +
+      '</button>' +
+    '</div>' +
+    '<div class="insp-body">' +
+      '<div class="insp-acts">' +
+        '<button type="button" class="btn btn-primary btn-block" data-act="open-file" data-path="' + esc(it.fullPath) + '">' + icon('external', 15) + '<span>打开工程</span></button>' +
+        '<button type="button" class="btn btn-default btn-icon" data-act="open-folder" data-path="' + esc(dirOf(it.fullPath)) + '" title="打开所在文件夹">' + icon('folderOpen', 16) + '</button>' +
+      '</div>' +
+      '<section class="field">' +
+        '<div class="field-h">标记<span class="field-hint">只读 · 第一版</span></div>' +
+        '<div class="markpick">' +
+          markPick('main', it.mark, '主工程') +
+          markPick('key', it.mark, '重点') +
+          markPick('test', it.mark, '测试') +
+        '</div>' +
+      '</section>' +
+      '<section class="field">' +
+        '<div class="field-h">备注<span class="field-hint">只读 · 第一版</span></div>' +
+        (it.note ? '<div class="notebox">' + esc(it.note) + '</div>' : '<div class="notebox is-empty">无备注</div>') +
+      '</section>' +
+      '<section class="field">' +
+        '<div class="field-h">完整路径</div>' +
+        '<div class="pathbox">' + icon('file', 14) + '<span>' + esc(it.fullPath) + '</span></div>' +
+        '<div class="field-row"><span class="muted">最后修改 ' + esc(it.modified) + ' · ' + esc(it.sizeLabel) + '</span>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-act="copy" data-path="' + esc(it.fullPath) + '">' + icon('copy', 14) + '<span>复制</span></button></div>' +
+      '</section>' +
+      '<section class="field">' +
+        '<div class="field-kv"><span>所在目录</span><b>' + esc(it.dir) + '</b></div>' +
+        '<div class="field-kv"><span>工程类型</span><b>' + KIND_TITLE[it.kind] + '</b></div>' +
+        '<div class="field-kv"><span>所属项目</span>' +
+          '<button type="button" class="linkbtn" data-proj="' + esc(it.projPath) + '">' + esc(projName) + '</button></div>' +
+      '</section>' +
+    '</div>' +
+  '</aside>';
+}
+
+function markPick(kind, cur, label) {
+  return '<button type="button" class="mark mark-' + kind + ' is-pick' + (cur === kind ? ' is-on' : '') + '" data-mark="' + kind + '">' + label + '</button>';
+}
+
+function dirOf(p) {
+  const i = Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/'));
+  return i > 0 ? p.slice(0, i) : p;
+}
+
+/* =====================================================================
+   全部项目
+   ===================================================================== */
+function wallProjects() {
+  const st = S.state;
+  let list = st.projects.slice();
+  if (S.wallQuery) {
+    const q = S.wallQuery.toLowerCase();
+    list = list.filter(p => (p.id + ' ' + p.name + ' ' + p.client + ' ' + p.path).toLowerCase().includes(q));
+  }
+  return list;
+}
+
+function renderWall() {
+  const st = S.state;
+  const list = wallProjects();
+
+  const toolbar = '<div class="toolbar toolbar-wall">' +
+    '<div class="wall-head"><div class="wall-title">全部项目<span class="wall-count">' + list.length + '</span></div>' +
+      '<div class="muted">' + st.stats.totalProjects + ' 个项目 · ' + st.stats.totalEng + ' 个工程 · ' + st.stats.totalSize + '</div></div>' +
+    '<span class="tb-sp"></span>' +
+    searchBox('wall-search', '搜索编号 / 项目名 / 路径') +
+    seg([{ key: 'list', label: '列表', icon: 'list' }, { key: 'cards', label: '卡片', icon: 'grid' }], S.wallMode, 'segseg-sm') +
+  '</div>';
+
+  let body = '';
+  if (list.length === 0) {
+    body = emptyState('没有项目', st.rootExists ? '根目录下没有符合 Pxxx_YYYYMMDD_客户_项目名 命名的项目文件夹。' : '项目根目录不存在，请到设置里确认路径。', 'folder');
+  } else if (S.wallMode === 'cards') {
+    body = '<div class="wall-cards">' + list.map(p => wallCardHtml(p)).join('') + '</div>';
+  } else {
+    body = '<div class="wall-list">' +
+      '<div class="thead thead-wall">' +
+        '<div class="w-id">编号</div><div class="w-name">项目名称</div><div class="w-cnt">工程</div><div class="w-out">主/重</div><div class="w-mod">最后改动</div><div class="w-st">状态</div><div class="w-op"></div>' +
+      '</div>' +
+      '<div class="rows">' + list.map(p => wallRowHtml(p)).join('') + '</div>' +
+    '</div>';
+  }
+
+  const statusbar = '<div class="statusbar"><span>共 ' + st.stats.totalProjects + ' 个项目 · ' + st.stats.totalEng + ' 个工程</span><span class="tb-sp"></span>' +
+    (st.activeProject ? '<span>当前激活 <b class="mono">' + esc(st.activeProject.id) + '</b> ' + esc(st.activeProject.name) + '</span>' : '') +
+    '<span class="statusbar-sep"></span><span>双击打开项目目录</span></div>';
+
+  main.innerHTML = '<div class="page page-wall">' +
+    '<div class="content">' + toolbar + body + statusbar + '</div>' +
+  '</div>';
+
+  const si = document.getElementById('wall-search');
+  if (si) { si.value = S.wallQuery; si.addEventListener('input', e => { S.wallQuery = e.target.value; renderWall(); si.focus(); }); }
+}
+
+function wallRowHtml(p) {
+  const isActive = S.state.activeProject && p.id === S.state.activeProject.id;
+  return '<div class="wrow' + (isActive ? ' is-active' : '') + '" data-proj="' + esc(p.path) + '">' +
+    '<div class="w-id">' + avatar(p.name || p.client) + '<span>' + esc(p.id) + '</span></div>' +
+    '<div class="w-name">' + esc(p.name || p.fullName) + '</div>' +
+    '<div class="w-cnt">' + p.count + '</div>' +
+    '<div class="w-out">' + p.mainCount + '/' + p.keyCount + '</div>' +
+    '<div class="w-mod">' + esc(p.mtimeLabel || '—') + '</div>' +
+    '<div class="w-st">' + (isActive ? '<span class="badge-active badge-sm">' + icon('dot', 11) + '当前激活</span>' : '') + '</div>' +
+    '<div class="w-op">' + icon('chevronRight', 15) + '</div>' +
+  '</div>';
+}
+
+function wallCardHtml(p) {
+  const isActive = S.state.activeProject && p.id === S.state.activeProject.id;
+  return '<div class="wcard' + (isActive ? ' is-active' : '') + '" data-proj="' + esc(p.path) + '">' +
+    '<div class="wcard-top">' + avatar(p.name || p.client) + '<span class="wcard-id">' + esc(p.id) + '</span><span class="tb-sp"></span>' +
+      (isActive ? '<span class="badge-active badge-sm">' + icon('dot', 11) + '当前激活</span>' : '') + '</div>' +
+    '<div class="wcard-name">' + esc(p.name || p.fullName) + '</div>' +
+    '<div class="wcard-meta"><span>' + p.count + ' 工程</span><i></i><span>' + p.mainCount + ' 主</span><i></i><span>' + p.keyCount + ' 重点</span></div>' +
+    '<div class="wcard-foot"><span>' + icon('clock', 13) + esc(p.mtimeLabel || '—') + '</span><span class="tb-sp"></span><span class="wcard-go">进入项目' + icon('chevronRight', 13) + '</span></div>' +
+  '</div>';
+}
+
+/* =====================================================================
+   项目详情
+   ===================================================================== */
+async function openProjectDetail(projectPath) {
+  const res = await window.api.getProjectDetail(projectPath);
+  if (!res.ok) { toast('读取项目详情失败：' + (res.error || '未知错误'), true); return; }
+  S.page = 'detail';
+  S.detailPath = projectPath;
+  S.detail = res.detail;
+  S.detailView = 'proj';
+  S.detailSelected = null;
+  S.detailQuery = '';
+  render();
+}
+
+function renderDetail() {
+  const d = S.detail;
+  if (!d) { main.innerHTML = emptyState('无法读取项目', '项目详情数据为空。', 'folder'); return; }
+
+  const header = '<header class="phead">' +
+    '<div class="phead-main">' +
+      avatar(d.name || d.client) + ' ' +
+      '<div class="phead-txt">' +
+        '<div class="phead-name">' + esc(d.name || d.fullName) + '</div>' +
+        '<div class="phead-id">' + esc(d.id) + ' · ' + esc(d.client) + '</div>' +
+        '<button type="button" class="phead-path" data-act="open-folder" data-path="' + esc(d.path) + '" title="在资源管理器打开">' +
+          icon('folder', 13) + '<span>' + esc(d.path) + '</span>' + icon('copy', 12) +
+        '</button>' +
+      '</div>' +
+      '<span class="tb-sp"></span>' +
+      '<div class="phead-stats">' +
+        '<div class="stat"><span class="stat-n">' + d.stats.eng + '</span><span class="stat-l">工程</span></div>' +
+        '<div class="stat"><span class="stat-n">' + d.stats.outputs + '</span><span class="stat-l">产出</span></div>' +
+        '<div class="stat"><span class="stat-n">' + d.stats.dirsOk + '/' + d.stats.dirsTotal + '</span><span class="stat-l">标准目录</span></div>' +
+      '</div>' +
+      '<button type="button" class="btn btn-ghost btn-icon" data-act="open-folder" data-path="' + esc(d.path) + '" title="在资源管理器打开">' + icon('folderOpen', 16) + '</button>' +
+    '</div>' +
+  '</header>';
+
+  const secbar = '<div class="secbar">' +
+    seg([
+      { key: 'proj', label: '工程', n: d.stats.eng },
+      { key: 'out', label: '产出', n: d.stats.outputs },
+      { key: 'struct', label: '结构' }
+    ], S.detailView, 'segseg-lg') +
+    '<span class="tb-sp"></span>' +
+    '<button type="button" class="btn btn-ghost btn-sm" data-act="back">' + icon('back', 14) + '<span>返回</span></button>' +
+  '</div>';
+
+  let searchbar = '';
+  let body = '';
+  if (S.detailView === 'proj') {
+    searchbar = '<div class="searchbar">' + searchBox('detail-search', '搜索工程名、路径或备注') +
+      '<span class="searchmeta">' + d.stats.main + ' 主工程 · ' + d.stats.key + ' 重点 · ' + d.stats.test + ' 测试</span></div>';
+    body = viewEng();
+  } else if (S.detailView === 'out') {
+    searchbar = '<div class="searchbar">' + searchBox('detail-search', '搜索文件名') + '</div>';
+    body = viewOut();
+  } else {
+    searchbar = '<div class="searchbar"><span class="searchmeta">' + icon('clock', 13) + '按规则模板检查目录，只读</span><span class="tb-sp"></span></div>';
+    body = viewStruct();
+  }
+
+  const insp = (S.detailView !== 'struct' && S.detailSelected) ? detailInspectorHtml() : '';
+  const html = '<div class="page page-detail' + (insp ? ' has-insp' : '') + '">' +
+    '<div class="content">' + header + secbar + searchbar + '<div class="pagebody">' + body + '</div></div>' +
+    insp +
+  '</div>';
+  main.innerHTML = html;
+
+  const si = document.getElementById('detail-search');
+  if (si) {
+    si.value = S.detailQuery;
+    si.addEventListener('input', e => { S.detailQuery = e.target.value; renderDetail(); si.focus(); });
+  }
+}
+
+function filteredEng() {
+  let list = S.detail.eng.slice();
+  if (S.detailQuery) {
+    const q = S.detailQuery.toLowerCase();
+    list = list.filter(e => (e.name + ' ' + e.relPath + ' ' + e.note).toLowerCase().includes(q));
+  }
+  return list;
+}
+
+function viewEng() {
+  const list = filteredEng();
+  if (list.length === 0) {
+    return '<div class="listwrap">' + emptyState('没有工程', '该项目下未扫描到工程文件，或搜索无结果。', 'search') + '</div>';
+  }
+  return '<div class="listwrap">' +
+    '<div class="thead thead-proj">' +
+      '<div class="c-mark">标记</div><div class="c-name">工程名</div><div class="c-dir">所在目录</div><div class="c-mod">最近修改</div><div class="c-size">大小</div><div class="c-kind"></div>' +
+    '</div>' +
+    '<div class="rows">' + list.map(e => {
+      return '<div class="row trow-proj' + (S.detailSelected === e.key ? ' is-sel' : '') + '" data-key="' + esc(e.key) + '">' +
+        '<div class="c-mark">' + markHtml(e.mark) + '</div>' +
+        '<div class="c-name"><div class="row-name">' + esc(e.name) + '</div>' +
+          '<div class="row-sub">' + (e.note ? '<span class="row-note">' + esc(firstLine(e.note)) + '</span>' : '<span class="row-note is-empty">无备注</span>') + '</div></div>' +
+        '<div class="c-dir">' + esc(e.relPath) + '</div>' +
+        '<div class="c-mod">' + esc(e.modified) + '</div>' +
+        '<div class="c-size">' + esc(e.sizeLabel) + '</div>' +
+        '<div class="c-kind">' + kindTag(e.kind) + '</div>' +
+      '</div>';
+    }).join('') + '</div>' +
+  '</div>';
+}
+
+function filteredOut() {
+  let list = S.detail.outputs.slice();
+  if (S.detailQuery) {
+    const q = S.detailQuery.toLowerCase();
+    list = list.filter(o => o.name.toLowerCase().includes(q));
+  }
+  return list;
+}
+
+function viewOut() {
+  const list = filteredOut();
+  if (list.length === 0) {
+    return '<div class="listwrap">' + emptyState('没有产出', '该项目下未扫描到成片/小样文件。', 'search') + '</div>';
+  }
+  return '<div class="listwrap">' +
+    '<div class="thead thead-out">' +
+      '<div class="o-name">文件名</div><div class="o-use">用途</div><div class="o-date">修改时间</div><div class="o-size">大小</div>' +
+    '</div>' +
+    '<div class="rows">' + list.map(o => {
+      return '<div class="row trow-out">' +
+        '<div class="o-name"><div class="row-name">' + esc(o.name) + '</div></div>' +
+        '<div class="o-use"><span class="use' + (o.use === '最终交付' ? ' use-final' : '') + '">' + esc(o.use) + '</span></div>' +
+        '<div class="o-date">' + esc(o.date) + '</div>' +
+        '<div class="o-size">' + esc(o.sizeLabel) + '</div>' +
+      '</div>';
+    }).join('') + '</div>' +
+  '</div>';
+}
+
+function viewStruct() {
+  const d = S.detail;
+  const rows = d.structure;
+  const missingNames = rows.filter(s => s.status === 'missing').map(s => s.name).join('、');
+  return '<div class="struct">' +
+    '<div class="statsum">' +
+      '<div class="ss-item"><span class="ss-n">' + d.stats.dirsTotal + '</span><span class="ss-l">标准目录</span></div>' +
+      '<div class="ss-item"><span class="ss-n">' + d.stats.dirsOk + '</span><span class="ss-l">已有</span></div>' +
+      '<div class="ss-item"><span class="ss-n">' + d.stats.engSize + '</span><span class="ss-l">工程占用</span></div>' +
+      (d.stats.dirsMissing > 0 ? '<div class="ss-item ss-alert">' + icon('alert', 14) + '<span class="ss-l">缺 ' + d.stats.dirsMissing + ' 个：' + missingNames + '</span></div>' : '') +
+      '<span class="tb-sp"></span>' +
+      '<span class="muted">按规则模板检查，只读</span>' +
+    '</div>' +
+    '<div class="thead thead-struct"><div class="s-name">标准目录</div><div class="s-cnt">文件数</div><div class="s-size">占用</div><div class="s-st">状态</div><div class="s-op"></div></div>' +
+    '<div class="rows">' + rows.map(s => {
+      const st = s.status === 'ok'
+        ? '<span class="status status-ok">' + icon('check', 12) + '正常</span>'
+        : s.status === 'empty'
+          ? '<span class="status status-empty">空</span>'
+          : '<span class="status status-miss">' + icon('alert', 12) + '缺失</span>';
+      return '<div class="srow srow-' + s.status + '">' +
+        '<div class="s-name">' + icon(s.status === 'missing' ? 'folder' : 'folderPlain', 15) + '<span class="s-dir">' + esc(s.name) + '</span></div>' +
+        '<div class="s-cnt">' + s.count + '</div><div class="s-size">' + s.sizeLabel + '</div>' +
+        '<div class="s-st">' + st + '</div>' +
+        '<div class="s-op">' + (s.exists ? '<button type="button" class="btn btn-ghost btn-sm" data-act="open-folder" data-path="' + esc(s.path) + '">' + icon('folderOpen', 14) + '<span>打开</span></button>' : '') + '</div>' +
+      '</div>';
+    }).join('') + '</div>' +
+  '</div>';
+}
+
+function detailInspectorHtml() {
+  const e = S.detail.eng.find(x => x.key === S.detailSelected);
+  if (!e) return '';
+  const it = { ...e, projName: S.detail.name, projPath: S.detail.path, dir: topDirOf(e.relPath) };
+  return inspectorHtml(it);
+}
+function topDirOf(rel) { return rel.split(/[\\/]/)[0] || ''; }
+
+/* =====================================================================
+   设置
+   ===================================================================== */
+function renderSettings() {
+  const st = S.state;
+  const nav = [
+    { key: 'plugins', label: '软件与插件', ic: 'layout' },
+    { key: 'paths', label: '全局路径', ic: 'folder' },
+    { key: 'rules', label: '规则模板', ic: 'sliders' },
+    { key: 'about', label: '关于', ic: 'info' }
+  ];
+  const body = settingsBody(st);
+  main.innerHTML = '<div class="page page-settings"><div class="setwrap">' +
+    '<nav class="setnav">' +
+      '<div class="setnav-title">设置</div>' +
+      nav.map(n => '<button type="button" class="setnav-i' + (n.key === 'paths' ? ' is-on' : '') + '" data-key="' + n.key + '">' + icon(n.ic, 16) + '<span>' + n.label + '</span></button>').join('') +
+      '<div class="setnav-foot">' + icon('brand', 14) + '<span>项目规范助手<br><b>' + esc(st.version) + '</b></span></div>' +
+    '</nav>' +
+    '<div class="setscroll"><div class="setmain">' + body + '</div></div>' +
+  '</div></div>';
+}
+
+function settingsBody(st) {
+  return '' +
+  // 全局路径
+  '<section class="card">' +
+    '<div class="card-h"><div><div class="card-title">全局路径</div><div class="card-desc">只读展示 · 第一版不支持修改</div></div>' +
+      '<div class="card-acts">' + btn('打开配置文件', { cls: 'btn-ghost btn-sm', icon: 'folder', dataKey: 'reveal-config' }) + '</div></div>' +
+    '<div class="formrow"><label>项目总根目录</label><div class="formctl">' +
+      '<div class="input mono">' + icon('folder', 14) + '<span>' + esc(st.root || '（未配置）') + '</span><span class="tb-sp"></span>' +
+      (st.rootExists ? '<span class="status status-ok">' + icon('check', 12) + '存在</span>' : '<span class="status status-miss">' + icon('alert', 12) + '不存在</span>') +
+      '</div></div></div>' +
+    '<div class="formrow"><label>默认制作人署名</label><div class="formctl"><div class="input"><span>' + esc(st.config.defaultAuthor || '—') + '</span></div></div></div>' +
+    '<div class="formrow"><label>默认分辨率</label><div class="formctl"><div class="input mono"><span>' + esc(st.config.defaultResolution || '—') + '</span></div></div></div>' +
+    '<div class="formrow"><label>当前激活项目</label><div class="formctl">' +
+      (st.activeProject
+        ? '<button type="button" class="input input-btn" data-act="open-detail" data-proj="' + esc(st.activeProject.path) + '">' + avatar(st.activeProject.name) + '<span>' + esc(st.activeProject.id) + ' · ' + esc(st.activeProject.name) + '</span><span class="tb-sp"></span>' + icon('chevronRight', 13) + '</button>'
+        : '<div class="input"><span class="placeholder">未激活</span></div>') +
+      '</div></div>' +
+    '<div class="formrow"><label>配置文件来源</label><div class="formctl"><div class="input mono"><span>' + (st.configSource === 'example' ? 'config.example.json（默认）' : 'config.json') + '</span></div></div></div>' +
+  '</section>' +
+  // 插件状态
+  '<section class="card">' +
+    '<div class="card-h"><div><div class="card-title">软件与插件</div><div class="card-desc">检测本机 After Effects / Cinema 4D / Blender 是否已安装（只读展示）</div></div>' +
+      '<div class="card-acts">' + btn('重新检测', { cls: 'btn-ghost btn-sm', icon: 'refresh', dataKey: 'rescan' }) + '</div></div>' +
+    '<div class="plist">' + st.plugins.map(p => {
+      return '<div class="prow">' +
+        '<span class="p-icon">' + icon('layout', 17) + '</span>' +
+        '<span class="p-app"><span class="p-name">' + esc(p.app) + '</span><span class="p-ver">' + esc(p.ver) + '</span></span>' +
+        '<span class="p-status">' + (p.installed
+          ? '<span class="status status-ok">' + icon('check', 12) + '已安装</span>'
+          : '<span class="status status-idle" style="color:var(--t3)">未检测到</span>') + '</span>' +
+      '</div>';
+    }).join('') + '</div>' +
+  '</section>' +
+  // 规则模板
+  '<section class="card">' +
+    '<div class="card-h"><div><div class="card-title">规则模板</div><div class="card-desc">编号规则、目录树模板与文件命名规则</div></div></div>' +
+    '<div class="rules">' +
+      '<div class="rule"><span class="rule-k">当前方案</span><span class="rule-v mono">rules.json</span></div>' +
+      '<div class="rule"><span class="rule-k">方案名</span><span class="rule-v">' + esc(st.rulesSchemeName || '标准后期项目规范') + '</span></div>' +
+      '<div class="rule"><span class="rule-k">项目模板</span><span class="rule-v mono">Pxxx_YYYYMMDD_客户_项目名</span></div>' +
+    '</div>' +
+  '</section>' +
+  // 关于
+  '<section class="card">' +
+    '<div class="card-h"><div><div class="card-title">关于</div><div class="card-desc">项目规范助手 v3.0 桌面版（只读第一版）</div></div></div>' +
+    '<div class="rules">' +
+      '<div class="rule"><span class="rule-k">版本</span><span class="rule-v mono">' + esc(st.version) + '</span></div>' +
+      '<div class="rule"><span class="rule-k">数据</span><span class="rule-v">只读 · 不写任何文件，不改项目内容</span></div>' +
+    '</div>' +
+  '</section>';
+}
+
+/* =====================================================================
+   空态
+   ===================================================================== */
+function emptyState(title, desc, ic) {
+  return '<div class="empty">' +
+    '<span class="empty-ic">' + icon(ic || 'info', 40) + '</span>' +
+    '<div class="empty-title">' + esc(title) + '</div>' +
+    '<div class="empty-desc">' + esc(desc) + '</div>' +
+  '</div>';
+}
+
+/* =====================================================================
+   事件委托
+   ===================================================================== */
+main.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-act],[data-key],[data-proj],[data-mark],[data-page]');
+  if (!el) return;
+
+  // 行选中（最近改动）
+  if (el.classList && el.classList.contains('row') && el.dataset.key && S.page === 'recent') {
+    selectRecent(el.dataset.key);
+    return;
+  }
+  // 详情里的工程行
+  if (el.classList && el.classList.contains('row') && el.dataset.key && S.page === 'detail') {
+    S.detailSelected = el.dataset.key;
+    renderDetail();
+    return;
+  }
+
+  // 项目跳转
+  if (el.dataset.proj) {
+    openProjectDetail(el.dataset.proj);
+    return;
+  }
+
+  // 标记三选（只读提示）
+  if (el.dataset.mark && el.classList.contains('is-pick')) {
+    toast('只读版暂不支持修改标记，下一版开放', false);
+    return;
+  }
+
+  // 操作
+  const act = el.dataset.act;
+  if (act === 'close-insp') { S.selected = null; renderRecent(); return; }
+  if (act === 'rescan') { await loadState(); toast('已重新扫描'); return; }
+  if (act === 'back') { S.page = 'all'; S.detail = null; render(); return; }
+  if (act === 'open-file') { const r = await window.api.openFile(el.dataset.path); if (!r.ok) toast('打开失败：' + r.error, true); return; }
+  if (act === 'open-folder') { const r = await window.api.openFolder(el.dataset.path); if (!r.ok) toast('打开失败：' + r.error, true); return; }
+  if (act === 'reveal-config') { await window.api.revealConfig(); return; }
+  if (act === 'open-detail') { openProjectDetail(el.dataset.proj); return; }
+  if (act === 'copy') {
+    window.api.writeClipboard(el.dataset.path);
+    toast('已复制路径');
+    return;
+  }
+});
+
+// 双击行 = 打开工程；双击项目行 = 打开项目目录
+main.addEventListener('dblclick', async (e) => {
+  const row = e.target.closest('.row[data-key]');
+  if (row && S.page === 'recent') {
+    const it = findRecentByKey(row.dataset.key);
+    if (it) await window.api.openFile(it.fullPath);
+    return;
+  }
+  if (row && S.page === 'detail' && S.detailView === 'proj') {
+    const it = S.detail.eng.find(x => x.key === row.dataset.key);
+    if (it) await window.api.openFile(it.fullPath);
+    return;
+  }
+  const wrow = e.target.closest('.wrow[data-proj], .wcard[data-proj]');
+  if (wrow && S.page === 'all') {
+    await window.api.openFolder(wrow.dataset.proj);
+    return;
+  }
+});
+
+// 顶部导航
+document.getElementById('tb-nav').addEventListener('click', (e) => {
+  const navi = e.target.closest('.navi');
+  if (!navi) return;
+  const p = navi.dataset.page;
+  if (p === 'recent') { S.page = 'recent'; S.selected = null; }
+  else if (p === 'all') { S.page = 'all'; S.detail = null; }
+  else if (p === 'settings') { S.page = 'settings'; }
+  render();
+});
+
+// 顶部工具栏里的 toggle / seg 通过全局 click 处理（在 main 委托之外，因在 content 内但 main 已覆盖）
+// 分页内 seg / toggle 事件
+main.addEventListener('click', (e) => {
+  const segBtn = e.target.closest('.segseg-i');
+  if (segBtn) {
+    const parent = segBtn.closest('.segseg');
+    const key = segBtn.dataset.key;
+    // 最近改动类型筛选
+    if (parent && !parent.classList.contains('segseg-lg') && S.page === 'recent') {
+      S.recentKind = key;
+      renderRecent();
+      return;
+    }
+    // 全部项目 列表/卡片
+    if (parent && S.page === 'all' && (key === 'list' || key === 'cards')) {
+      S.wallMode = key;
+      renderWall();
+      return;
+    }
+    // 项目详情 工程/产出/结构
+    if (parent && parent.classList.contains('segseg-lg') && S.page === 'detail') {
+      S.detailView = key;
+      S.detailSelected = null;
+      S.detailQuery = '';
+      renderDetail();
+      return;
+    }
+    return;
+  }
+  const tg = e.target.closest('.toggle');
+  if (tg && tg.dataset.key === 'only-active') {
+    S.onlyActive = !S.onlyActive;
+    S.selected = null;
+    renderRecent();
+    return;
+  }
+});
+
+// 窗口控制
+document.getElementById('win-min').addEventListener('click', () => window.api.windowControl('minimize'));
+document.getElementById('win-max').addEventListener('click', () => window.api.windowControl('maximize'));
+document.getElementById('win-close').addEventListener('click', () => window.api.windowControl('close'));
+
+// 键盘：↑↓ 切换，回车打开，Esc 收起
+document.addEventListener('keydown', async (e) => {
+  const typing = e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA';
+  if (S.page === 'recent' && !typing) {
+    const items = filteredRecent();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const idx = items.findIndex(it => it.key === S.selected);
+      let next = -1;
+      if (idx < 0) next = e.key === 'ArrowDown' ? 0 : items.length - 1;
+      else next = e.key === 'ArrowDown' ? Math.min(idx + 1, items.length - 1) : Math.max(idx - 1, 0);
+      if (items[next]) selectRecent(items[next].key, true);
+      return;
+    }
+    if (e.key === 'Enter' && S.selected) {
+      const it = findRecentByKey(S.selected);
+      if (it) await window.api.openFile(it.fullPath);
+      return;
+    }
+    if (e.key === 'Escape' && S.selected) { S.selected = null; renderRecent(); return; }
+  }
+  if (S.page === 'detail' && !typing) {
+    if (e.key === 'Escape' && S.detailSelected) { S.detailSelected = null; renderDetail(); return; }
+    if (e.key === 'Backspace') { S.page = 'all'; S.detail = null; render(); return; }
+  }
+});
+
+function selectRecent(key, scroll) {
+  S.selected = key;
+  renderRecent();
+  if (scroll) {
+    const row = main.querySelector('.row[data-key="' + CSS.escape(key) + '"]');
+    if (row) row.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+/* =====================================================================
+   加载
+   ===================================================================== */
+async function loadState() {
+  const res = await window.api.getState();
+  if (!res.ok) {
+    main.innerHTML = emptyState('加载失败', res.error || '未知错误', 'alert');
+    return;
+  }
+  S.state = res.state;
+  document.getElementById('tb-ver').textContent = 'v' + res.state.version;
+  render();
+}
+
+window.api.onMaximized((max) => {
+  const btn = document.getElementById('win-max');
+  if (!btn) return;
+  btn.innerHTML = icon(max ? 'restore' : 'square', 13);
+  btn.title = max ? '还原' : '最大化';
+});
+
+// 初始化 titlebar 里的占位图标
+document.querySelectorAll('[data-ic]').forEach(el => {
+  el.innerHTML = icon(el.dataset.ic, el.closest('.winbtn') ? 13 : 16);
+});
+
+/* 截图/测试钩子（仅用于自动化，正常使用不可见） */
+window.__pst = {
+  hasState: () => !!S.state,
+  async apply(spec) {
+    if (!spec) return;
+    if (spec.page) S.page = spec.page;
+    if ('wallMode' in spec) S.wallMode = spec.wallMode;
+    if ('recentKind' in spec) S.recentKind = spec.recentKind;
+    if ('select' in spec) S.selected = spec.select;
+    if ('detailPath' in spec) {
+      S.page = 'detail';
+      S.detailPath = spec.detailPath;
+      const r = await window.api.getProjectDetail(spec.detailPath);
+      if (r.ok) S.detail = r.detail;
+    }
+    if ('detailView' in spec) S.detailView = spec.detailView;
+    if ('detailSelected' in spec) S.detailSelected = spec.detailSelected;
+    render();
+    await new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)));
+  }
+};
+
+loadState();

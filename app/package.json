@@ -1,0 +1,48 @@
+{
+  "name": "project-spec-tool",
+  "productName": "项目规范助手",
+  "version": "3.0.0",
+  "description": "项目规范助手 v3.0 桌面版（只读第一版）",
+  "main": "main.js",
+  "author": "ProjectSpecTool",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.projectspec.tool",
+    "productName": "项目规范助手",
+    "directories": {
+      "output": "../dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "rules.json",
+      "config.example.json",
+      "app.ico"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "app.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    }
+  }
+}
