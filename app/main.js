@@ -533,31 +533,52 @@ function detectPlugins() {
   res.push({ app: 'After Effects', ver: '2023 – 2026', installed: aeInstalled });
 
   // Cinema 4D
-  const c4dRoots = [
-    process.env['ProgramFiles'] && path.join(process.env['ProgramFiles'], 'Maxon'),
-    process.env['ProgramFiles'] && path.join(process.env['ProgramFiles'], 'MAXON')
+  // 实际安装可能有两种：
+  //   C:\Program Files\Maxon Cinema 4D 2026   （新版 Maxon App 直接装在 Program Files 根下）
+  //   C:\Program Files\Maxon\Cinema 4D 2026  （旧版装在 Maxon 子目录）
+  const pfDirs = [
+    process.env['ProgramFiles'],
+    process.env['ProgramFiles(x86)']
   ].filter(Boolean);
   let c4dInstalled = false;
-  for (const r of c4dRoots) {
-    if (!fs.existsSync(r)) continue;
+  for (const pf of pfDirs) {
+    if (!fs.existsSync(pf)) continue;
     try {
-      if (fs.readdirSync(r).some(n => /^Cinema 4D/.test(n) || /^Maxon Cinema/.test(n))) { c4dInstalled = true; break; }
+      if (fs.readdirSync(pf).some(n => /^(Maxon )?Cinema 4D/i.test(n))) { c4dInstalled = true; break; }
     } catch (e) {}
+    for (const sub of ['Maxon', 'MAXON']) {
+      const r = path.join(pf, sub);
+      if (!fs.existsSync(r)) continue;
+      try {
+        if (fs.readdirSync(r).some(n => /^(Maxon )?Cinema 4D/i.test(n))) { c4dInstalled = true; break; }
+      } catch (e) {}
+    }
+    if (c4dInstalled) break;
   }
   res.push({ app: 'Cinema 4D', ver: 'R23 – 2026', installed: c4dInstalled });
 
   // Blender
+  // 可能装在 C: 或 D: 的 Program Files 下，也可能在用户目录 Programs 下
   let blenderInstalled = false;
-  const blenderRoots = [
-    process.env['ProgramFiles'] && path.join(process.env['ProgramFiles'], 'Blender Foundation'),
-    process.env['ProgramFiles'] && path.join(process.env['ProgramFiles'], 'Blender'),
-    process.env['LOCALAPPDATA'] && path.join(process.env['LOCALAPPDATA'], 'Programs', 'Blender Foundation')
-  ].filter(Boolean);
-  for (const r of blenderRoots) {
-    if (!fs.existsSync(r)) continue;
-    blenderInstalled = true; break;
+  const blenderRoots = [];
+  for (const drive of ['C', 'D', 'E', 'F', 'G']) {
+    const base = drive + ':' + path.sep + 'Program Files';
+    if (!fs.existsSync(base)) continue;
+    try {
+      if (fs.readdirSync(base).some(n => /^Blender/i.test(n))) { blenderInstalled = true; break; }
+    } catch (e) {}
   }
-  res.push({ app: 'Blender', ver: '2.80 – 4.x', installed: blenderInstalled });
+  if (!blenderInstalled) {
+    blenderRoots.push(
+      process.env['ProgramFiles'] && path.join(process.env['ProgramFiles'], 'Blender Foundation'),
+      process.env['ProgramFiles'] && path.join(process.env['ProgramFiles'], 'Blender'),
+      process.env['LOCALAPPDATA'] && path.join(process.env['LOCALAPPDATA'], 'Programs', 'Blender Foundation')
+    );
+    for (const r of blenderRoots.filter(Boolean)) {
+      if (fs.existsSync(r)) { blenderInstalled = true; break; }
+    }
+  }
+  res.push({ app: 'Blender', ver: '2.80 – 5.x', installed: blenderInstalled });
 
   return res;
 }
