@@ -8,10 +8,22 @@ const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const pluginDeploy = require('./plugin-deploy');
+const sampleProjects = require('./sample-projects');
+
+/* 自动化测试专用：把 userData 重定向到临时目录，避免读写真实用户配置。
+ * 必须在 app ready 之前设置。正常运行不设置该变量。 */
+if (process.env.PST_USER_DATA) {
+  try {
+    app.setPath('userData', path.resolve(String(process.env.PST_USER_DATA)));
+  } catch (e) {
+    console.error('[pst] PST_USER_DATA 设置失败：', e && e.message || e);
+  }
+}
 
 const APP_DIR = __dirname;
 const CONFIG_EXAMPLE_PATH = path.join(APP_DIR, 'config.example.json');
 const LEGACY_CONFIG_PATH = path.join(APP_DIR, 'config.json');
+const APP_VERSION = app.getVersion();
 
 /* ------------------------------------------------------------------ */
 /* 通用工具                                                            */
@@ -97,8 +109,9 @@ function ensureConfigSeeded() {
   if (fs.existsSync(cfgPath)) return { seeded: false, from: 'userData' };
 
   // 旧位置迁移（开发目录里通常有 config.json）
+  // 首次启动引导 E2E 需要干净配置，可用 PST_E2E_IGNORE_LEGACY_CONFIG 跳过迁移。
   try {
-    if (fs.existsSync(LEGACY_CONFIG_PATH)) {
+    if (process.env.PST_E2E_IGNORE_LEGACY_CONFIG !== '1' && fs.existsSync(LEGACY_CONFIG_PATH)) {
       const raw = fs.readFileSync(LEGACY_CONFIG_PATH);
       writeFileAtomic(cfgPath, raw);
       return { seeded: true, from: 'legacy' };
@@ -111,6 +124,7 @@ function ensureConfigSeeded() {
   const cfg = (example && typeof example === 'object' && !Array.isArray(example))
     ? example
     : { projectsRoot: '', defaultAuthor: '', lastProjectPath: '', defaultResolution: '1080p' };
+  if (!Object.prototype.hasOwnProperty.call(cfg, 'firstRunCompleted')) cfg.firstRunCompleted = false;
   writeJsonAtomic(cfgPath, cfg);
   return { seeded: true, from: 'example' };
 }
@@ -130,22 +144,44 @@ function loadConfig() {
   const seeded = ensureConfigSeeded();
   const cfg = readConfigObject();
   const projectsRoot = (cfg.projectsRoot || '').replace(/\\/g, path.sep).replace(/\//g, path.sep);
+
+  // 首次启动引导：显式 firstRunCompleted 优先；
+  // 升级前已经配置过项目根目录的老用户视为已完成引导，不再弹出。
+  const hadFlag = Object.prototype.hasOwnProperty.call(cfg, 'firstRunCompleted');
+  let firstRunCompleted = cfg.firstRunCompleted === true;
+  if (!hadFlag && projectsRoot) {
+    firstRunCompleted = true;
+    try {
+      cfg.firstRunCompleted = true;
+      saveConfigObject(cfg);
+    } catch (e) {}
+  }
+
   return {
     source: 'userData',
     seededFrom: seeded.from,
     projectsRoot,
     defaultAuthor: cfg.defaultAuthor || '',
     lastProjectPath: cfg.lastProjectPath || '',
+    noActiveProject: cfg.noActiveProject === true,
     defaultResolution: cfg.defaultResolution || '1080p',
+    firstRunCompleted,
     configPath: userConfigPath()
   };
 }
 
+function loadRulesPath() {
+  return path.join(APP_DIR, 'rules.json');
+}
+
 function loadRules() {
-  const rules = readJsonSafe(path.join(APP_DIR, 'rules.json')) || {};
+  const rulesPath = loadRulesPath();
+  const rules = readJsonSafe(rulesPath) || {};
   const sr = rules.scanRoots || {};
   return {
+    sourcePath: rulesPath,
     schemeName: rules.schemeName || '',
+    version: rules.version || 1,
     project: rules.project || {},
     scanRoots: {
       PR: { dir: (sr.PR && sr.PR.dir) || '02_PRO剪辑工程', exts: [(sr.PR && sr.PR.ext) || '.prproj'] },
@@ -939,9 +975,9 @@ function buildState() {
     const m = projectList.find(pr => path.resolve(pr.path) === path.resolve(config.lastProjectPath));
     if (m) activeId = m.id;
   }
-  if (!activeId && projectList.length) activeId = projectList[0].id;
+  if (!activeId && !config.noActiveProject && projectList.length) activeId = projectList[0].id;
 
-  const activeProject = projectList.find(pr => pr.id === activeId) || projectList[0] || null;
+  const activeProject = projectList.find(pr => pr.id === activeId) || null;
 
   const stats = {
     totalProjects: projectList.length,
@@ -953,19 +989,38 @@ function buildState() {
   };
 
   return {
-    version: '3.0.0',
+    version: APP_VERSION,
     rootExists: !!config.projectsRoot && fs.existsSync(config.projectsRoot),
     root: config.projectsRoot,
     configSource: config.source,
     configSeededFrom: config.seededFrom || '',
     configPath: config.configPath,
+    firstRunCompleted: !!config.firstRunCompleted,
     config: {
       projectsRoot: config.projectsRoot,
       defaultAuthor: config.defaultAuthor,
       lastProjectPath: config.lastProjectPath,
-      defaultResolution: config.defaultResolution
+      noActiveProject: !!config.noActiveProject,
+      defaultResolution: config.defaultResolution,
+      firstRunCompleted: !!config.firstRunCompleted
     },
     rulesSchemeName: rules.schemeName,
+    rules: {
+      sourcePath: rules.sourcePath,
+      sourceLabel: app.isPackaged ? '安装包内置 rules.json（只读）' : '仓库 app/rules.json（开发模式）',
+      schemeName: rules.schemeName,
+      version: rules.version,
+      folderTemplate: (rules.project && rules.project.folderTemplate) || '{ID}_{DATE}_{CLIENT}_{PROJECT}',
+      idPrefix: (rules.project && rules.project.idPrefix) || 'P',
+      idDigits: (rules.project && rules.project.idDigits) || 3,
+      defaultProjectTypes: (rules.project && rules.project.defaultProjectTypes) || [],
+      defaultResolutions: (rules.project && rules.project.defaultResolutions) || ['1080p', '4K', '1080x1920', '2K'],
+      folders: rules.folders,
+      scanRoots: rules.scanRoots,
+      draftFolderName: rules.draftFolderName,
+      namingRules: rules.namingRules
+    },
+    demo: sampleProjects.getDemoInfo(),
     activeId,
     activeProject,
     projects: projectList,
@@ -1082,6 +1137,14 @@ async function runCapture(win, dir) {
       await new Promise(r => setTimeout(r, 200));
     }
 
+    // 首次启动引导 / 空目录首次启动 E2E：只跑引导相关场景
+    if (process.env.PST_ONBOARD_E2E) {
+      await runOnboardingScenarios(win, dir, String(process.env.PST_ONBOARD_E2E));
+      console.log('[capture] done ->', dir);
+      app.quit();
+      return;
+    }
+
     const shots = [
       ['1-recent.png', { page: 'recent' }],
       ['2-inspector.png', firstRecent ? { page: 'recent', select: firstRecent.key } : { page: 'recent' }],
@@ -1110,6 +1173,342 @@ async function runCapture(win, dir) {
     console.error('[capture] failed:', e);
     app.quit();
   }
+}
+
+/* 首次启动引导 / 空目录首次启动 E2E。
+ * mode = 'full'：完整走完 4 步引导并加载示例项目；
+ * mode = 'empty'：空目录首次启动，验证不会自动写真实项目/插件目录后跳过。 */
+async function runOnboardingScenarios(win, dir, mode) {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const checks = [];
+  const check = (pass, name, detail) => {
+    checks.push({ name, pass: !!pass, detail: detail == null ? '' : String(detail) });
+    console.log('[onboard-e2e] ' + (pass ? 'PASS' : 'FAIL') + ' ' + name + (detail == null ? '' : ' :: ' + detail));
+  };
+  const shot = async name => {
+    await sleep(300);
+    const img = await win.webContents.capturePage();
+    fs.writeFileSync(path.join(dir, name), img.toPNG());
+    console.log('[capture]', name);
+  };
+  const js = code => win.webContents.executeJavaScript(code);
+  const waitJs = async (expr, timeout) => {
+    const end = Date.now() + (timeout || 12000);
+    while (Date.now() < end) {
+      try { if (await js(expr)) return true; } catch (e) {}
+      await sleep(120);
+    }
+    return false;
+  };
+  const click = sel => js('(function(){var e=document.querySelector(' + JSON.stringify(sel) + ');if(!e)return false;e.click();return true;})()');
+  const textOf = sel => js('(function(){var e=document.querySelector(' + JSON.stringify(sel) + ');return e?e.textContent:"";})()');
+  const stateRoot = () => js('window.__pst ? window.__pst.stateRoot() : ""');
+  const stats = () => js('window.__pst ? window.__pst.stateStats() : null');
+
+  const tempRoot = process.env.PST_E2E_ROOT;
+  const tempRoot2 = process.env.PST_E2E_ROOT2;
+  let origDialog = null;
+
+  // 老用户升级：配置里已有项目根目录、但没有 firstRunCompleted，升级后不应弹引导。
+  if (mode === 'olduser') {
+    try {
+      const loaded = await waitJs('!!window.__pst && window.__pst.hasState()', 15000);
+      check(loaded, '老用户配置加载完成');
+      await sleep(1600);
+      check(!(await js('!!document.querySelector(\'[data-ob-step]\')')), '已配置根目录的老用户升级后不弹引导');
+      check((await js('window.__pst.firstRun()')) === true, '老用户 firstRunCompleted 自动视为已完成');
+      const cfg = readConfigObject();
+      check(cfg.firstRunCompleted === true, '已完成标记写回配置文件', cfg.firstRunCompleted);
+      check(await js('!!document.querySelector(".page-recent")'), '老用户直接进入最近改动');
+      await shot('olduser-upgrade-recent.png');
+    } catch (e) {
+      check(false, '老用户升级 E2E 执行异常', e && e.message || e);
+    }
+    const failedOld = checks.filter(c => !c.pass);
+    console.log('[onboard-e2e] RESULT ' + (failedOld.length ? 'FAIL' : 'PASS') + ' (' + (checks.length - failedOld.length) + '/' + checks.length + ')');
+    try {
+      fs.writeFileSync(path.join(dir, 'e2e-olduser-report.json'), JSON.stringify({
+        pass: failedOld.length === 0,
+        mode,
+        checks,
+        finishedAt: new Date().toISOString()
+      }, null, 2));
+    } catch (e) {}
+    return;
+  }
+
+  try {
+    if (!tempRoot) throw new Error('PST_E2E_ROOT 未设置，拒绝运行首次启动引导 E2E');
+    const expectedDemoDir = sampleProjects.demoDestDir();
+
+    // ---------- 第 1 步 ----------
+    const sawStep1 = await waitJs('!!document.querySelector(\'[data-ob-step="1"]\')', 15000);
+    check(sawStep1, '首次启动显示引导第 1 步（欢迎）');
+    const welcomeText = await textOf('.ob-body');
+    check(/项目/.test(welcomeText) && /AE|After Effects|C4D|Blender/i.test(welcomeText),
+      '欢迎页说明软件用途', welcomeText.slice(0, 60));
+    check(await js('!!document.querySelector(".page-onboarding")'), '引导以应用内页面展示');
+    await shot(mode === 'empty' ? 'firstrun-empty-1-welcome.png' : 'onboarding-1-welcome.png');
+
+    // ---------- 第 2 步：选择项目根目录 ----------
+    await click('[data-act="ob-next"]');
+    check(await waitJs('!!document.querySelector(\'[data-ob-step="2"]\')', 8000), '进入引导第 2 步（选择项目根目录）');
+    const ruleText = await textOf('.ob-body');
+    check(/P001_20261201_客户_项目名|P\d{3}_\d{8}_/.test(ruleText) && /命名/.test(ruleText),
+      '第 2 步说明项目命名规则', ruleText.slice(0, 80));
+    await shot(mode === 'empty' ? 'firstrun-empty-2-root.png' : 'onboarding-2-root.png');
+
+    origDialog = dialog.showOpenDialog;
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [tempRoot] });
+    await click('[data-act="ob-choose-root"]');
+    const rootPicked = await waitJs('window.__pst.stateRoot() && window.__pst.stateRoot().toLowerCase()===' +
+      JSON.stringify(path.resolve(tempRoot).toLowerCase()), 15000);
+    check(rootPicked, '文件夹选择器能设置项目根目录', await stateRoot());
+    await shot(mode === 'empty' ? 'firstrun-empty-2b-root-picked.png' : 'onboarding-2b-root-picked.png');
+
+    // ---------- 第 3 步 ----------
+    await click('[data-act="ob-next"]');
+    check(await waitJs('!!document.querySelector(\'[data-ob-step="3"]\')', 8000), '进入引导第 3 步（示例 / 自有目录二选一）');
+    const choiceText = await textOf('.ob-body');
+    check(/示例项目/.test(choiceText) && /自己的项目/.test(choiceText), '第 3 步提供加载示例与自有目录两种选择');
+    await shot(mode === 'empty' ? 'firstrun-empty-3-choice.png' : 'onboarding-3-choice.png');
+
+    if (mode === 'full') {
+      // ---------- 加载示例项目 ----------
+      await click('[data-act="ob-load-demo"]');
+      const loaded = await waitJs('(function(){var s=window.__pst.stateStats();var r=window.__pst.stateRoot()||"";return !!s&&s.totalProjects===8&&/demo-projects$/i.test(r);})()', 40000);
+      const demoStats = await stats();
+      const rootNow = await stateRoot();
+      check(loaded, '加载示例项目后扫描出 8 个项目', demoStats && demoStats.totalProjects);
+      check(path.resolve(rootNow).toLowerCase() === path.resolve(expectedDemoDir).toLowerCase(),
+        '项目根目录已指向 userData/demo-projects', rootNow);
+      check(!/program files|\\windows\\/i.test(rootNow), '示例目标位于用户可写目录，不在 Program Files', rootNow);
+      await sleep(2300);
+      await shot('onboarding-3-demo-loaded.png');
+
+      // 项目与目录结构
+      const projects = await js('window.__pst.stateProjects()');
+      const ids = (projects || []).map(p => p.id).sort();
+      check(JSON.stringify(ids) === JSON.stringify(['P001', 'P002', 'P003', 'P004', 'P005', 'P006', 'P007', 'P008']),
+        '示例项目编号为 P001–P008', ids.join(','));
+      const rules = loadRules();
+      let foldersOk = 0;
+      for (const p of projects || []) {
+        const missing = rules.folders.filter(f => {
+          try { return !fs.statSync(path.join(p.path, f.replace(/\\/g, path.sep))).isDirectory(); } catch (e) { return true; }
+        });
+        if (missing.length === 0) foldersOk++;
+      }
+      check(foldersOk === 8, '每个示例项目都包含完整标准目录树', foldersOk + '/8');
+
+      // 工程与产出文件大小 / 扩展名 / 标记
+      const det = buildProjectDetail(projects[0].path);
+      const allSizes = [];
+      let extOk = true;
+      for (const p of projects || []) {
+        const d = buildProjectDetail(p.path);
+        for (const e of d.eng) {
+          allSizes.push(e.size);
+          if (!/\.(aep|c4d|prproj|blend)$/i.test(e.name)) extOk = false;
+        }
+        for (const o of d.outputs) allSizes.push(o.size);
+      }
+      const minSize = Math.min.apply(null, allSizes);
+      const maxSize = Math.max.apply(null, allSizes);
+      check(allSizes.length > 0 && minSize >= 20 * 1024 && maxSize <= 200 * 1024,
+        '工程/成片文件大小均在 20–200KB', allSizes.length + ' 个，' + (minSize / 1024).toFixed(1) + '–' + (maxSize / 1024).toFixed(1) + 'KB');
+      check(extOk, '工程文件扩展名使用 .aep/.c4d/.prproj/.blend');
+
+      let totalSize = 0;
+      (function walk(d) {
+        let entries = [];
+        try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { return; }
+        for (const ent of entries) {
+          const full = path.join(d, ent.name);
+          if (ent.isDirectory()) walk(full);
+          else { try { totalSize += fs.statSync(full).size; } catch (e) {} }
+        }
+      })(expectedDemoDir);
+      check(totalSize <= 20 * 1024 * 1024, '示例项目总体积不超过 20MB', (totalSize / 1024 / 1024).toFixed(2) + 'MB');
+
+      const stars = new Set();
+      for (const p of projects || []) {
+        const notes = readNotes(p.path);
+        for (const it of notes.items) stars.add(it.star === undefined ? '' : it.star);
+      }
+      const validStars = Array.from(stars).every(s => s === '' || s === 'main' || s === 'key' || s === 'test');
+      check(validStars && stars.has('main') && stars.has('key') && stars.has('test'),
+        '示例标记仅使用 main / key / test', Array.from(stars).join(','));
+      check(!!det && det.stats.eng >= 3 && det.stats.outputs >= 3, '示例项目含工程与 DRAFT/REVIEW/FINAL 产出', det && (det.stats.eng + ' 工程 / ' + det.stats.outputs + ' 产出'));
+
+      // 第 4 步 + 完成
+      await click('[data-act="ob-next"]');
+      check(await waitJs('!!document.querySelector(\'[data-ob-step="4"]\')', 8000), '进入引导第 4 步（完成）');
+      await shot('onboarding-4-done.png');
+      await click('[data-act="ob-finish"]');
+      check(await waitJs('!document.querySelector(\'[data-ob-step]\') && !!document.querySelector(".page-recent")', 10000),
+        '完成引导后进入主界面');
+
+      const cfgAfter = readConfigObject();
+      check(cfgAfter.firstRunCompleted === true, '完成引导后持久化 firstRunCompleted', cfgAfter.firstRunCompleted);
+      await sleep(2300);
+      await shot('after-load-recent.png');
+      await js('window.__pst.apply({ page: "all", wallMode: "cards" })');
+      await shot('after-load-all-cards.png');
+      const cardCount = await js('document.querySelectorAll(".wcard").length');
+      check(cardCount === 8, '全部项目页面渲染 8 张项目卡片', cardCount);
+    }
+
+    // ---------- 空目录首次启动：跳过并确认没有自动写入 ----------
+    if (mode === 'empty') {
+      check((await stats()).totalProjects === 0, '空目录首次启动项目数为 0', (await stats()).totalProjects);
+      check(path.resolve(await stateRoot()).toLowerCase() === path.resolve(tempRoot).toLowerCase(),
+        '空目录根目录为临时目录', await stateRoot());
+      check(path.resolve(await stateRoot()).toLowerCase() !== path.resolve('D:\\Project\\2026').toLowerCase(),
+        '没有自动指向真实项目目录 D:\\Project\\2026');
+      check(!fs.existsSync(expectedDemoDir), '未点击加载示例前不复制示例项目', expectedDemoDir);
+      check((await js('window.__pst.stateProjects()')).length === 0, '空目录下没有项目卡片数据');
+
+      await click('[data-act="ob-skip"]');
+      check(await waitJs('!document.querySelector(\'[data-ob-step]\')', 8000), '空目录首次启动可跳过引导');
+      check(readConfigObject().firstRunCompleted === true, '空目录跳过引导已持久化');
+      const emptyShown = await waitJs('!!document.querySelector(".empty-title")', 8000);
+      check(emptyShown, '主界面显示根目录/项目为空的引导状态', await textOf('.empty-title'));
+      await shot('firstrun-empty-skip.png');
+
+      // 空根目录没有被自动写入任何标准目录
+      let rootEntries = [];
+      try { rootEntries = fs.readdirSync(tempRoot); } catch (e) {}
+      check(rootEntries.length === 0, '空项目根目录未被自动写入', rootEntries.join(',') || '0 项');
+      if (tempRoot2) {
+        let entries2 = [];
+        try { entries2 = fs.readdirSync(tempRoot2); } catch (e) {}
+        check(entries2.length === 0, '备用空目录同样未被写入', entries2.join(',') || '0 项');
+      }
+    }
+
+    // ---------- 设置页 6 个分项 ----------
+    await js('window.__pst.apply({ page: "settings" })');
+    await waitJs('!!document.querySelector(\'[data-set-panel="root"]\')', 8000);
+    const sections = [
+      { key: 'root', name: '项目根目录', shot: 'settings-1-root.png' },
+      { key: 'defaults', name: '默认值', shot: 'settings-2-defaults.png' },
+      { key: 'active', name: '当前激活项目', shot: 'settings-3-active.png' },
+      { key: 'plugins', name: '软件与插件', shot: 'settings-4-plugins.png' },
+      { key: 'rules', name: '规则模板', shot: 'settings-5-rules.png' },
+      { key: 'about', name: '关于', shot: 'settings-6-about.png' }
+    ];
+    for (const sec of sections) {
+      const opened = await click('[data-setnav="' + sec.key + '"]');
+      const shown = await waitJs('!!document.querySelector(\'[data-set-panel="' + sec.key + '"]\')', 8000);
+      const panelText = shown ? await textOf('[data-set-panel="' + sec.key + '"]') : '';
+      check(opened && shown && panelText.length > 20, '设置分项「' + sec.name + '」可打开', panelText.slice(0, 50));
+      await shot((mode === 'empty' ? 'firstrun-empty-' : '') + sec.shot);
+    }
+
+    // 根目录页要素
+    await click('[data-setnav="root"]');
+    await waitJs('!!document.querySelector(\'[data-set-panel="root"]\')', 5000);
+    const rootPanel = await textOf('[data-set-panel="root"]');
+    check(/命名规则/.test(rootPanel) && /P\d{3}_\d{8}_/.test(rootPanel), '根目录页展示命名规则说明');
+    check(await js('!!document.querySelector(\'[data-key="load-demo"]\')'), '根目录页提供「加载示例项目」按钮');
+    check(await js('!!document.querySelector(\'[data-key="choose-root"]\')'), '根目录页提供「更改项目根目录」按钮');
+    check(await js('!!document.querySelector(\'[data-act="rescan"]\')'), '根目录页提供「重新扫描」按钮');
+    check(/配置文件/.test(rootPanel), '根目录页显示配置文件位置');
+
+    // 设置页加载示例：目标已存在时先询问是否覆盖
+    if (mode === 'full') {
+      await click('[data-key="load-demo"]');
+      const demoPrompt = await waitJs('!!document.querySelector(\'[data-act="demo-overwrite"]\')', 10000);
+      check(demoPrompt, '设置页加载示例时已存在先提示覆盖');
+      if (demoPrompt) {
+        await click('[data-act="demo-overwrite"]');
+        const reloaded = await waitJs('(function(){var s=window.__pst.stateStats();return !!s&&s.totalProjects===8;})()', 30000);
+        check(reloaded, '确认覆盖后示例项目仍为 8 个');
+      }
+    }
+
+    // 默认值保存
+    const beforeAuthor = readConfigObject().defaultAuthor || '';
+    await click('[data-setnav="defaults"]');
+    await waitJs('!!document.getElementById("set-author")', 5000);
+    await js('(function(){var a=document.getElementById("set-author");a.value="E2E制作人";a.dispatchEvent(new Event("input",{bubbles:true}));var r=document.getElementById("set-resolution");if(r){r.value="4K";r.dispatchEvent(new Event("change",{bubbles:true}));}return true;})()');
+    await click('[data-act="save-defaults"]');
+    const defSaved = await waitJs('(function(){var s=window.__pst.stateDefaults();return !!s&&s.defaultAuthor==="E2E制作人"&&s.defaultResolution==="4K";})()', 8000);
+    check(defSaved, '默认制作人与默认分辨率可保存', JSON.stringify(await js('window.__pst.stateDefaults()')));
+    await shot((mode === 'empty' ? 'firstrun-empty-' : '') + 'settings-2b-defaults-saved.png');
+
+    // 当前激活项目：显示 + 清除
+    await click('[data-setnav="active"]');
+    await waitJs('!!document.querySelector(\'[data-set-panel="active"]\')', 5000);
+    const activeBefore = await js('window.__pst.stateActive()');
+    if (mode === 'full') {
+      check(!!activeBefore, '当前激活项目页显示激活项目', activeBefore && activeBefore.id);
+      const cleared = await click('[data-act="clear-active"]');
+      const gone = await waitJs('window.__pst.stateActive()===null', 8000);
+      check(cleared && gone, '可清除当前激活项目');
+      check(readConfigObject().noActiveProject === true, '清除激活项目已持久化');
+      await shot('settings-3b-active-cleared.png');
+    }
+
+    // 规则模板来源
+    await click('[data-setnav="rules"]');
+    await waitJs('!!document.querySelector(\'[data-set-panel="rules"]\')', 5000);
+    const rulesPanel = await textOf('[data-set-panel="rules"]');
+    check(/rules\.json/.test(rulesPanel) && (await js('window.__pst.stateRules().folders.length')) > 10,
+      '规则模板页展示来源与标准目录', rulesPanel.slice(0, 60));
+
+    // 关于：版本 / 配置路径 / 重新查看引导
+    await click('[data-setnav="about"]');
+    await waitJs('!!document.querySelector(\'[data-set-panel="about"]\')', 5000);
+    const aboutPanel = await textOf('[data-set-panel="about"]');
+    const ver = await js('window.__pst.stateVersion()');
+    check(aboutPanel.includes(ver), '关于页显示版本号', ver);
+    check(aboutPanel.includes(userConfigPath()), '关于页显示配置文件完整路径', userConfigPath());
+    check(/用户设置|不是程序文件/.test(aboutPanel), '关于页说明配置文件是用户设置');
+
+    // 重新查看引导：不覆盖已有配置
+    const rootBeforeReopen = await stateRoot();
+    await click('[data-act="ob-reopen"]');
+    check(await waitJs('!!document.querySelector(\'[data-ob-step="1"]\')', 8000), '「重新查看引导」可再次打开引导');
+    check((await stateRoot()) === rootBeforeReopen, '重新查看引导不覆盖已有配置', await stateRoot());
+    await shot((mode === 'empty' ? 'firstrun-empty-' : '') + 'onboarding-reopen.png');
+    await click('[data-act="ob-skip"]');
+    check(await waitJs('!document.querySelector(\'[data-ob-step]\')', 8000), '重新查看引导可跳过返回');
+    check((await stateRoot()) === rootBeforeReopen, '跳过重新引导不改变项目根目录');
+
+    // 跳过流程：重置完成标记后跳过，应持久化且不再自动弹出
+    if (mode === 'full') {
+      const cfg = readConfigObject();
+      cfg.firstRunCompleted = false;
+      saveConfigObject(cfg);
+      await js('window.__pst.reloadState()');
+      check(await waitJs('!!document.querySelector(\'[data-ob-step="1"]\')', 10000), '完成标记重置后再次显示引导');
+      await shot('onboarding-skip.png');
+      await click('[data-act="ob-skip"]');
+      check(await waitJs('!document.querySelector(\'[data-ob-step]\')', 8000), '跳过引导后进入主界面');
+      check(readConfigObject().firstRunCompleted === true, '跳过引导也持久化 firstRunCompleted');
+      await js('window.__pst.reloadState()');
+      await sleep(600);
+      check(!(await js('!!document.querySelector(\'[data-ob-step]\')')), '跳过之后刷新不再弹出引导');
+    }
+  } catch (e) {
+    check(false, '首次启动引导 E2E 执行异常', e && e.message || e);
+  } finally {
+    if (origDialog) dialog.showOpenDialog = origDialog;
+  }
+
+  const failed = checks.filter(c => !c.pass);
+  const reportName = mode === 'empty' ? 'e2e-firstrun-report.json' : 'e2e-onboarding-report.json';
+  console.log('[onboard-e2e] RESULT ' + (failed.length ? 'FAIL' : 'PASS') + ' (' + (checks.length - failed.length) + '/' + checks.length + ')');
+  try {
+    fs.writeFileSync(path.join(dir, reportName), JSON.stringify({
+      pass: failed.length === 0,
+      mode,
+      checks,
+      finishedAt: new Date().toISOString()
+    }, null, 2));
+  } catch (e) {}
 }
 
 /* 写入功能自动化验收：只允许在 PST_E2E_ROOT 指定的临时项目根目录上运行。 */
@@ -1230,7 +1629,7 @@ async function runWriteScenarios(win, dir) {
     // 2) 备注可写（失焦保存）
     const noteText = 'E2E 备注 ' + Date.now() + '\n第二行：含特殊字符 <>&"';
     await js('(function(){var t=document.getElementById("note-edit");t.focus();t.value=' + JSON.stringify(noteText) +
-      ';t.dispatchEvent(new Event("input",{bubbles:true}));t.blur();return true;})()');
+      ';t.dispatchEvent(new Event("input",{bubbles:true}));t.dispatchEvent(new FocusEvent("focusout",{bubbles:true}));t.blur();return true;})()');
     let noteOk = false;
     for (let i = 0; i < 50; i++) {
       const obj = readJsonSafe(notesPath);
@@ -1391,7 +1790,7 @@ async function runWriteScenarios(win, dir) {
         fs.writeFileSync(p17Notes, brokenText);
         await js('window.__pst.apply(' + JSON.stringify({ page: 'recent', select: p17Item.key }) + ')');
         await sleep(300);
-        await js('(function(){var t=document.getElementById("note-edit");t.focus();t.value="失败测试备注";t.dispatchEvent(new Event("input",{bubbles:true}));t.blur();return true;})()');
+        await js('(function(){var t=document.getElementById("note-edit");t.focus();t.value="失败测试备注";t.dispatchEvent(new Event("input",{bubbles:true}));t.dispatchEvent(new FocusEvent("focusout",{bubbles:true}));t.blur();return true;})()');
         let failShown = false;
         for (let i = 0; i < 40; i++) {
           const statusText = await js('(function(){var e=document.getElementById("note-status");return e?e.textContent:"";})()');
@@ -1553,6 +1952,82 @@ function registerIpc() {
       cfg.projectsRoot = picked;
       // 旧激活项目不在新根目录下时清空，避免读取越界
       if (cfg.lastProjectPath && !isInsideOrEqual(picked, cfg.lastProjectPath)) cfg.lastProjectPath = '';
+      cfg.noActiveProject = false;
+      saveConfigObject(cfg);
+      return { ok: true, state: buildState() };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  // 完成 / 跳过首次引导：记 firstRunCompleted；可选同时保存项目根目录
+  ipcMain.handle('app:completeOnboarding', (_e, payload) => {
+    try {
+      const cfg = readConfigObject();
+      const root = payload && typeof payload.projectsRoot === 'string' ? payload.projectsRoot.trim() : '';
+      if (root) {
+        let st = null;
+        try { st = fs.statSync(root); } catch (e) { return { ok: false, error: '所选目录不存在或无法访问' }; }
+        if (!st.isDirectory()) return { ok: false, error: '所选路径不是文件夹' };
+        cfg.projectsRoot = root;
+        cfg.noActiveProject = false;
+        if (cfg.lastProjectPath && !isInsideOrEqual(root, cfg.lastProjectPath)) cfg.lastProjectPath = '';
+      }
+      cfg.firstRunCompleted = true;
+      saveConfigObject(cfg);
+      return { ok: true, state: buildState() };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  // 内置示例项目信息（只读）
+  ipcMain.handle('app:getDemoInfo', () => {
+    try { return { ok: true, info: sampleProjects.getDemoInfo() }; }
+    catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+  });
+
+  // 一键加载示例项目：复制到 userData/demo-projects 并切换根目录
+  ipcMain.handle('app:loadSampleProjects', (_e, payload) => {
+    try {
+      const res = sampleProjects.loadSampleProjects({ overwrite: !!(payload && payload.overwrite) });
+      if (!res.ok) return res;
+      const cfg = readConfigObject();
+      cfg.projectsRoot = res.targetDir;
+      cfg.noActiveProject = false;
+      if (cfg.lastProjectPath && !isInsideOrEqual(res.targetDir, cfg.lastProjectPath)) cfg.lastProjectPath = '';
+      saveConfigObject(cfg);
+      return { ok: true, info: res, state: buildState() };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  // 保存默认值（默认制作人 / 默认分辨率）
+  ipcMain.handle('app:saveDefaults', (_e, payload) => {
+    try {
+      const author = payload && typeof payload.defaultAuthor === 'string' ? payload.defaultAuthor.trim() : null;
+      const resolution = payload && typeof payload.defaultResolution === 'string' ? payload.defaultResolution.trim() : null;
+      if (author != null && author.length > 40) return { ok: false, error: '默认制作人最多 40 个字符' };
+      if (resolution != null && (resolution.length > 20 || /[\\/:*?"<>|\u0000-\u001f]/.test(resolution))) {
+        return { ok: false, error: '默认分辨率包含非法字符' };
+      }
+      const cfg = readConfigObject();
+      if (author != null) cfg.defaultAuthor = author;
+      if (resolution != null) cfg.defaultResolution = resolution;
+      saveConfigObject(cfg);
+      return { ok: true, state: buildState() };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  // 清除当前激活项目（保留根目录与其它设置）
+  ipcMain.handle('app:clearActiveProject', () => {
+    try {
+      const cfg = readConfigObject();
+      cfg.lastProjectPath = '';
+      cfg.noActiveProject = true;
       saveConfigObject(cfg);
       return { ok: true, state: buildState() };
     } catch (e) {

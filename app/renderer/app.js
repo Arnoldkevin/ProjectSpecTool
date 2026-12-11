@@ -88,6 +88,7 @@ function btn(label, opts) {
   opts = opts || {};
   return '<button type="button" class="btn' + (opts.cls ? ' ' + opts.cls : '') + '"' +
     (opts.dataKey ? ' data-key="' + opts.dataKey + '"' : '') +
+    (opts.dataAct ? ' data-act="' + opts.dataAct + '"' : '') +
     (opts.dataDeployId ? ' data-deploy-id="' + esc(opts.dataDeployId) + '"' : '') +
     (opts.title ? ' title="' + esc(opts.title) + '"' : '') +
     (opts.disabled ? ' disabled' : '') + '>' +
@@ -99,7 +100,7 @@ function btn(label, opts) {
    ===================================================================== */
 const S = {
   state: null,
-  page: 'recent',          // recent | all | settings | detail
+  page: 'recent',          // recent | all | settings | detail | onboarding
   wallMode: 'list',
   detailPath: null,
   detail: null,
@@ -115,6 +116,18 @@ const S = {
   renameDraft: '',
   renamePreview: null,
   renameToken: 0,
+  settingsSection: 'root', // root | defaults | active | plugins | rules | about
+  settingsDemoConfirm: false,
+  defaultsDraft: null,     // { defaultAuthor, defaultResolution }
+  onboarding: {
+    active: false,
+    step: 1,
+    returnTo: 'recent',
+    demoConfirm: false,
+    demoBusy: false,
+    error: '',
+    scanned: false
+  },
   pluginBusy: false,
   pluginProgress: null,
   pluginResults: null
@@ -138,8 +151,11 @@ function toast(msg, isErr) {
 const main = document.getElementById('main');
 
 function render() {
+  const appEl = document.getElementById('app');
+  if (appEl) appEl.classList.toggle('is-onboarding', !!S.onboarding.active);
   renderNav();
-  if (S.page === 'recent') renderRecent();
+  if (S.onboarding.active) renderOnboarding();
+  else if (S.page === 'recent') renderRecent();
   else if (S.page === 'all') renderWall();
   else if (S.page === 'settings') renderSettings();
   else if (S.page === 'detail') renderDetail();
@@ -844,34 +860,265 @@ function detailInspectorHtml() {
 function topDirOf(rel) { return rel.split(/[\\/]/)[0] || ''; }
 
 /* =====================================================================
+   首次启动引导
+   ===================================================================== */
+const OB_STEPS = [
+  { n: 1, title: '欢迎使用', desc: '软件能做什么' },
+  { n: 2, title: '项目根目录', desc: '项目文件夹放在哪里' },
+  { n: 3, title: '开始使用', desc: '示例项目或自有目录' },
+  { n: 4, title: '完成', desc: '进入主界面' }
+];
+
+function onboardingState() {
+  return S.state || { root: '', rootExists: false, stats: { totalProjects: 0 }, config: {} };
+}
+
+function renderOnboarding() {
+  const ob = S.onboarding;
+  const st = onboardingState();
+  const step = Math.max(1, Math.min(4, ob.step));
+  ob.step = step;
+  const info = (st.demo) || {};
+
+  let body = '';
+  if (step === 1) {
+    body = '<div class="ob-hero">' +
+      '<span class="ob-badge">' + icon('brand', 14) + '<span>首次使用</span></span>' +
+      '<h1 class="ob-h1">把后期项目收拾得<br>明明白白</h1>' +
+      '<p class="ob-lead">项目规范助手会把项目文件夹里的 After Effects、Cinema 4D、Premiere Pro、Blender 工程按项目整理展示，标注主工程 / 重点 / 测试，并记住每个工程的备注。</p>' +
+      '<div class="ob-points">' +
+        '<div class="ob-point"><span class="ob-point-ic">' + icon('grid', 18) + '</span><b>按项目归类</b><span>P001_20261201_客户_项目名，一眼找到工程</span></div>' +
+        '<div class="ob-point"><span class="ob-point-ic">' + icon('star', 18) + '</span><b>标记与备注</b><span>主工程 / 重点 / 测试，备注跟着工程走</span></div>' +
+        '<div class="ob-point"><span class="ob-point-ic">' + icon('external', 18) + '</span><b>一键打开</b><span>双击用对应软件打开工程或文件夹</span></div>' +
+      '</div>' +
+    '</div>';
+  } else if (step === 2) {
+    body = '<div class="ob-step-head"><span class="ob-eyebrow">第 2 步</span><h2 class="ob-h2">选择项目根目录</h2>' +
+      '<p class="ob-lead">所有 P 开头的项目文件夹都放在这个目录下。软件只读取这个目录，不会改动你的素材和工程文件。</p></div>' +
+      '<div class="ob-rootbox">' +
+        '<div class="ob-root-ic">' + icon('folderOpen', 22) + '</div>' +
+        '<div class="ob-root-txt"><span class="ob-root-label">当前项目根目录</span>' +
+          '<span class="ob-root-path mono">' + esc(st.root || '（尚未选择）') + '</span>' +
+          (st.root ? (st.rootExists
+            ? '<span class="status status-ok">' + icon('check', 12) + '目录存在</span>'
+            : '<span class="status status-miss">' + icon('alert', 12) + '目录不存在</span>') : '') +
+        '</div>' +
+        '<button type="button" class="btn btn-primary" data-act="ob-choose-root">' + icon('folderOpen', 15) + '<span>选择文件夹</span></button>' +
+      '</div>' +
+      '<div class="ob-note">' + icon('info', 15) + '<div><b>命名规则：</b><span class="mono">P001_20261201_客户_项目名</span>' +
+        '<span>，即「编号_日期_客户_项目名」。不符合这个命名的文件夹不会显示，已有项目可以按此规则重命名后再选择。</span></div></div>' +
+      (ob.error ? '<div class="notice-err ob-error">' + icon('alert', 14) + '<span>' + esc(ob.error) + '</span></div>' : '');
+  } else if (step === 3) {
+    const demoReady = info.targetExists && info.targetCount > 0;
+    body = '<div class="ob-step-head"><span class="ob-eyebrow">第 3 步</span><h2 class="ob-h2">从哪里开始？</h2>' +
+      '<p class="ob-lead">可以先加载一套内置示例项目熟悉界面，也可以直接使用自己的项目文件夹。</p></div>' +
+      '<div class="ob-choices">' +
+        '<button type="button" class="ob-choice ob-choice-primary" data-act="ob-load-demo"' + (ob.demoBusy ? ' disabled' : '') + '>' +
+          '<span class="ob-choice-ic">' + icon('folderOpen', 22) + '</span>' +
+          '<span class="ob-choice-txt"><b>加载示例项目看看</b>' +
+            '<span>复制 8 个示例项目到用户数据目录，自动切换根目录并重新扫描。不会动你的真实项目。</span></span>' +
+          '<span class="ob-choice-arrow">' + icon('chevronRight', 16) + '</span>' +
+        '</button>' +
+        '<button type="button" class="ob-choice" data-act="ob-own">' +
+          '<span class="ob-choice-ic">' + icon('folder', 22) + '</span>' +
+          '<span class="ob-choice-txt"><b>我有自己的项目文件夹</b>' +
+            '<span>' + (st.rootExists ? '使用当前根目录　' + esc(st.root) : '还没有选择根目录，点击后先选择文件夹。') + '</span></span>' +
+          '<span class="ob-choice-arrow">' + icon('chevronRight', 16) + '</span>' +
+        '</button>' +
+      '</div>' +
+      (ob.demoBusy ? '<div class="ob-loading">' + icon('refresh', 15) + '<span>正在复制示例项目…</span></div>' : '') +
+      (ob.demoConfirm ? '<div class="ob-confirm">' + icon('alert', 15) +
+        '<div><b>示例项目已存在</b><span>位置：<span class="mono">' + esc(info.targetDir || '') + '</span>。覆盖会替换该目录下的示例内容。</span></div>' +
+        '<span class="tb-sp"></span>' +
+        '<button type="button" class="btn btn-default btn-sm" data-act="ob-demo-overwrite">覆盖</button>' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-act="ob-demo-cancel">取消</button></div>' : '') +
+      (ob.error ? '<div class="notice-err ob-error">' + icon('alert', 14) + '<span>' + esc(ob.error) + '</span></div>' : '') +
+      (ob.scanned ? '<div class="ob-ok">' + icon('check', 15) + '<span>示例项目已加载，共扫描到 ' + (st.stats ? st.stats.totalProjects : 0) + ' 个项目。</span></div>' : '');
+  } else {
+    const total = (st.stats && st.stats.totalProjects) || 0;
+    body = '<div class="ob-step-head ob-center"><span class="ob-done-ic">' + icon('check', 30) + '</span>' +
+      '<h2 class="ob-h2">一切就绪</h2>' +
+      '<p class="ob-lead">' + (total > 0
+        ? '已在项目根目录中找到 ' + total + ' 个项目，可以开始整理工程了。'
+        : '还没有扫描到项目。进入主界面后可以在「设置 → 项目根目录」里随时调整或加载示例项目。') + '</p></div>' +
+      '<div class="ob-summary">' +
+        '<div class="ob-sum-row"><span>项目根目录</span><b class="mono">' + esc(st.root || '（未设置）') + '</b></div>' +
+        '<div class="ob-sum-row"><span>项目数量</span><b>' + total + ' 个</b></div>' +
+        '<div class="ob-sum-row"><span>配置文件</span><b class="mono">' + esc((st.configPath) || '') + '</b></div>' +
+      '</div>';
+  }
+
+  const side = '<aside class="ob-side">' +
+    '<div class="ob-brand">' + icon('brand', 20) + '<span>项目规范助手</span></div>' +
+    '<ol class="ob-steps">' + OB_STEPS.map(s => {
+      const cls = s.n === step ? ' is-cur' : (s.n < step ? ' is-done' : '');
+      return '<li class="ob-step' + cls + '"><span class="ob-step-n">' + (s.n < step ? icon('check', 12) : s.n) + '</span>' +
+        '<span class="ob-step-txt"><b>' + s.title + '</b><span>' + s.desc + '</span></span></li>';
+    }).join('') + '</ol>' +
+    '<div class="ob-side-foot">' + icon('info', 13) + '<span>所有写操作都限制在当前项目根目录内</span></div>' +
+  '</aside>';
+
+  let navBack = '';
+  let navNext = '';
+  if (step > 1) navBack = '<button type="button" class="btn btn-ghost" data-act="ob-back">' + icon('back', 15) + '<span>上一步</span></button>';
+  if (step < 4) {
+    const disabled = step === 2 && !st.rootExists;
+    navNext = '<button type="button" class="btn btn-primary" data-act="ob-next"' + (disabled ? ' disabled' : '') + '><span>下一步</span>' + icon('chevronRight', 15) + '</button>';
+  } else {
+    navNext = '<button type="button" class="btn btn-primary" data-act="ob-finish"><span>进入主界面</span>' + icon('chevronRight', 15) + '</button>';
+  }
+
+  main.innerHTML = '<div class="page page-onboarding" data-ob-step="' + step + '">' +
+    '<div class="ob-wrap">' + side +
+      '<div class="ob-main">' +
+        '<div class="ob-top"><span class="ob-progress">第 ' + step + ' 步 / 共 4 步</span><span class="tb-sp"></span>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-act="ob-skip">跳过引导</button></div>' +
+        '<div class="ob-body">' + body + '</div>' +
+        '<div class="ob-foot">' + navBack + '<span class="tb-sp"></span>' + navNext + '</div>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+async function onboardingChooseRoot() {
+  const r = await window.api.chooseProjectsRoot();
+  if (r.ok) {
+    S.state = r.state;
+    S.onboarding.error = '';
+    render();
+    toast('项目根目录已更新');
+  } else if (!r.canceled) {
+    S.onboarding.error = r.error || '选择目录失败';
+    render();
+  }
+}
+
+async function onboardingLoadDemo(overwrite) {
+  S.onboarding.demoBusy = true;
+  S.onboarding.demoConfirm = false;
+  S.onboarding.error = '';
+  render();
+  const r = await window.api.loadSampleProjects({ overwrite: !!overwrite });
+  S.onboarding.demoBusy = false;
+  if (!r.ok) {
+    if (r.exists) {
+      S.onboarding.demoConfirm = true;
+      S.state.demo = Object.assign({}, S.state.demo, { targetDir: r.targetDir, targetExists: true, targetProjects: r.projects || [] });
+    } else {
+      S.onboarding.error = r.error || '加载示例项目失败';
+    }
+    render();
+    return;
+  }
+  S.state = r.state;
+  S.onboarding.scanned = true;
+  render();
+  toast('示例项目已加载：' + r.info.count + ' 个');
+}
+
+async function onboardingOwnFolder() {
+  if (!S.state || !S.state.rootExists) {
+    await onboardingChooseRoot();
+    if (!S.state || !S.state.rootExists) return;
+  }
+  await finishOnboarding();
+}
+
+async function finishOnboarding() {
+  const r = await window.api.completeOnboarding({});
+  if (!r.ok) { toast('保存引导状态失败：' + (r.error || '未知错误'), true); return; }
+  S.state = r.state;
+  S.onboarding.active = false;
+  S.onboarding.demoConfirm = false;
+  S.onboarding.error = '';
+  S.page = S.onboarding.returnTo || 'recent';
+  S.selected = null;
+  S.detail = null;
+  render();
+  toast('设置完成，开始使用');
+}
+
+function openOnboarding() {
+  S.onboarding.returnTo = (S.page === 'onboarding') ? 'recent' : S.page;
+  S.onboarding.active = true;
+  S.onboarding.step = 1;
+  S.onboarding.demoConfirm = false;
+  S.onboarding.demoBusy = false;
+  S.onboarding.error = '';
+  render();
+}
+
+async function handleOnboardingAction(act) {
+  if (act === 'ob-next') {
+    if (S.onboarding.step < 4) { S.onboarding.step++; render(); }
+    return;
+  }
+  if (act === 'ob-back') {
+    if (S.onboarding.step > 1) { S.onboarding.step--; render(); }
+    return;
+  }
+  if (act === 'ob-skip') { await finishOnboarding(); return; }
+  if (act === 'ob-choose-root') { await onboardingChooseRoot(); return; }
+  if (act === 'ob-load-demo') { await onboardingLoadDemo(false); return; }
+  if (act === 'ob-demo-overwrite') { await onboardingLoadDemo(true); return; }
+  if (act === 'ob-demo-cancel') { S.onboarding.demoConfirm = false; render(); return; }
+  if (act === 'ob-own') { await onboardingOwnFolder(); return; }
+  if (act === 'ob-finish') { await finishOnboarding(); return; }
+}
+
+/* =====================================================================
    设置
    ===================================================================== */
+const SET_SECTIONS = [
+  { key: 'root', label: '项目根目录', ic: 'folder' },
+  { key: 'defaults', label: '默认值', ic: 'sliders' },
+  { key: 'active', label: '当前激活项目', ic: 'star' },
+  { key: 'plugins', label: '软件与插件', ic: 'layout' },
+  { key: 'rules', label: '规则模板', ic: 'list' },
+  { key: 'about', label: '关于', ic: 'info' }
+];
+
 function renderSettings() {
   const st = S.state;
-  const nav = [
-    { key: 'plugins', label: '软件与插件', ic: 'layout' },
-    { key: 'paths', label: '全局路径', ic: 'folder' },
-    { key: 'rules', label: '规则模板', ic: 'sliders' },
-    { key: 'about', label: '关于', ic: 'info' }
-  ];
-  const body = settingsBody(st);
+  const key = SET_SECTIONS.some(s => s.key === S.settingsSection) ? S.settingsSection : 'root';
+  S.settingsSection = key;
   main.innerHTML = '<div class="page page-settings"><div class="setwrap">' +
     '<nav class="setnav">' +
       '<div class="setnav-title">设置</div>' +
-      nav.map(n => '<button type="button" class="setnav-i' + (n.key === 'paths' ? ' is-on' : '') + '" data-key="' + n.key + '">' + icon(n.ic, 16) + '<span>' + n.label + '</span></button>').join('') +
-      '<div class="setnav-foot">' + icon('brand', 14) + '<span>项目规范助手<br><b>' + esc(st.version) + '</b></span></div>' +
+      SET_SECTIONS.map(n => '<button type="button" class="setnav-i' + (n.key === key ? ' is-on' : '') + '" data-setnav="' + n.key + '">' + icon(n.ic, 16) + '<span>' + n.label + '</span></button>').join('') +
+      '<div class="setnav-foot">' + icon('brand', 14) + '<span>项目规范助手<br><b>v' + esc(st.version) + '</b></span></div>' +
     '</nav>' +
-    '<div class="setscroll"><div class="setmain">' + body + '</div></div>' +
+    '<div class="setscroll"><div class="setmain">' + settingsPanelHtml(st, key) + '</div></div>' +
   '</div></div>';
 }
 
-function settingsBody(st) {
-  return '' +
-  // 全局路径
-  '<section class="card">' +
-    '<div class="card-h"><div><div class="card-title">全局路径</div><div class="card-desc">项目根目录与配置文件位置（配置保存在用户数据目录，卸载重装不丢）</div></div>' +
-      '<div class="card-acts">' + btn('在文件夹中显示配置', { cls: 'btn-ghost btn-sm', icon: 'folderOpen', dataKey: 'reveal-config' }) + '</div></div>' +
-    '<div class="formrow"><label>项目总根目录</label><div class="formctl">' +
+function settingsPanelHtml(st, key) {
+  if (key === 'root') return settingsRootHtml(st);
+  if (key === 'defaults') return settingsDefaultsHtml(st);
+  if (key === 'active') return settingsActiveHtml(st);
+  if (key === 'plugins') return settingsPluginsHtml(st);
+  if (key === 'rules') return settingsRulesHtml(st);
+  return settingsAboutHtml(st);
+}
+
+function settingsRootHtml(st) {
+  const demo = st.demo || {};
+  let demoBox = '';
+  if (S.settingsDemoConfirm) {
+    demoBox = '<div class="ob-confirm setdemo-confirm">' + icon('alert', 15) +
+      '<div><b>示例项目已存在</b><span>位置：<span class="mono">' + esc(demo.targetDir || '') + '</span>。覆盖会替换该目录下的示例内容。</span></div>' +
+      '<span class="tb-sp"></span>' +
+      '<button type="button" class="btn btn-default btn-sm" data-act="demo-overwrite">覆盖</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-act="demo-cancel">取消</button></div>';
+  }
+  return '<section class="card setpanel" data-set-panel="root">' +
+    '<div class="card-h"><div><div class="card-title">项目根目录</div>' +
+      '<div class="card-desc">所有符合命名规则的项目文件夹都放在这里；软件只读取该目录，写操作也限制在其中</div></div>' +
+      '<div class="card-acts">' +
+        btn('重新扫描', { cls: 'btn-ghost btn-sm', icon: 'refresh', dataAct: 'rescan' }) +
+        btn('加载示例项目', { cls: 'btn-default btn-sm', icon: 'folderOpen', dataKey: 'load-demo' }) +
+      '</div></div>' +
+    '<div class="formrow"><label>当前路径</label><div class="formctl">' +
       '<div class="input mono input-wide">' + icon('folder', 14) + '<span>' + esc(st.root || '（未配置）') + '</span><span class="tb-sp"></span>' +
       (st.rootExists ? '<span class="status status-ok">' + icon('check', 12) + '存在</span>' : '<span class="status status-miss">' + icon('alert', 12) + '不存在</span>') +
       '</div>' +
@@ -882,21 +1129,64 @@ function settingsBody(st) {
       '重新选择后会自动扫描；备注、标记与改名只对当前根目录内的项目生效。</span></div></div></div>' : '') +
     '<div class="formrow"><label>配置文件</label><div class="formctl">' +
       '<div class="input mono input-wide">' + icon('file', 14) + '<span>' + esc(st.configPath || '—') + '</span></div>' +
+      btn('在文件夹中显示', { cls: 'btn-ghost btn-sm', icon: 'folderOpen', dataKey: 'reveal-config' }) +
       '</div></div>' +
-    '<div class="formrow"><label>配置来源</label><div class="formctl"><div class="input"><span>' +
-      (st.configSeededFrom === 'legacy' ? '已从旧版 app/config.json 迁移到用户数据目录' :
-        st.configSeededFrom === 'example' ? '首次运行，已从 config.example.json 生成' :
-          '用户数据目录（userData/config.json）') + '</span></div></div></div>' +
-    '<div class="formrow"><label>默认制作人署名</label><div class="formctl"><div class="input"><span>' + esc(st.config.defaultAuthor || '—') + '</span></div></div></div>' +
-    '<div class="formrow"><label>默认分辨率</label><div class="formctl"><div class="input mono"><span>' + esc(st.config.defaultResolution || '—') + '</span></div></div></div>' +
-    '<div class="formrow"><label>当前激活项目</label><div class="formctl">' +
-      (st.activeProject
-        ? '<button type="button" class="input input-btn" data-act="open-detail" data-proj="' + esc(st.activeProject.path) + '">' + avatar(st.activeProject.name) + '<span>' + esc(st.activeProject.id) + ' · ' + esc(st.activeProject.name) + '</span><span class="tb-sp"></span>' + icon('chevronRight', 13) + '</button>'
-        : '<div class="input"><span class="placeholder">未激活</span></div>') +
+    demoBox +
+    '<div class="rules setrules">' +
+      '<div class="rule"><span class="rule-k">命名规则</span><span class="rule-v mono">P001_20261201_客户_项目名</span></div>' +
+      '<div class="rule"><span class="rule-k">文件夹格式</span><span class="rule-v mono">' + esc((st.rules && st.rules.folderTemplate) || '{ID}_{DATE}_{CLIENT}_{PROJECT}') + '</span></div>' +
+      '<div class="rule"><span class="rule-k">说明</span><span class="rule-v">编号_日期_客户_项目名。不符合这个命名的文件夹不会显示在列表里。</span></div>' +
+      '<div class="rule"><span class="rule-k">示例项目</span><span class="rule-v">' + (demo.sourceExists
+        ? '内置 ' + demo.sourceCount + ' 个示例，可复制到用户数据目录（' + esc(demo.targetDir || '') + '）'
+        : '未找到内置示例资源') + '</span></div>' +
+    '</div>' +
+  '</section>';
+}
+
+function settingsDefaultsHtml(st) {
+  const draft = S.defaultsDraft || {
+    defaultAuthor: (st.config && st.config.defaultAuthor) || '',
+    defaultResolution: (st.config && st.config.defaultResolution) || '1080p'
+  };
+  let opts = ((st.rules && st.rules.defaultResolutions) || ['1080p', '4K', '1080x1920', '2K']).slice();
+  if (draft.defaultResolution && opts.indexOf(draft.defaultResolution) < 0) opts.unshift(draft.defaultResolution);
+  return '<section class="card setpanel" data-set-panel="defaults">' +
+    '<div class="card-h"><div><div class="card-title">默认值</div>' +
+      '<div class="card-desc">新建与工程改名时自动填入的署名与分辨率，可随时修改</div></div></div>' +
+    '<div class="formrow"><label>默认制作人</label><div class="formctl">' +
+      '<input id="set-author" class="input input-text" type="text" maxlength="40" spellcheck="false" placeholder="例如：凯文" value="' + esc(draft.defaultAuthor) + '">' +
       '</div></div>' +
-  '</section>' +
-  // 插件状态
-  '<section class="card" data-plugin-card>' +
+    '<div class="formrow"><label>默认分辨率</label><div class="formctl">' +
+      '<select id="set-resolution" class="input input-select">' +
+        opts.map(o => '<option value="' + esc(o) + '"' + (o === draft.defaultResolution ? ' selected' : '') + '>' + esc(o) + '</option>').join('') +
+      '</select></div></div>' +
+    '<div class="formrow"><label></label><div class="formctl">' +
+      '<button type="button" class="btn btn-primary btn-sm" data-act="save-defaults">' + icon('check', 14) + '<span>保存默认值</span></button>' +
+      '<span class="muted">用于工程改名时自动填入署名与分辨率标签</span>' +
+      '</div></div>' +
+  '</section>';
+}
+
+function settingsActiveHtml(st) {
+  const p = st.activeProject;
+  return '<section class="card setpanel" data-set-panel="active">' +
+    '<div class="card-h"><div><div class="card-title">当前激活项目</div>' +
+      '<div class="card-desc">主界面列表可以只看当前项目；清除后不再自动选择最近改动的项目</div></div></div>' +
+    (p ? '<div class="setactive">' +
+      '<span class="pavatar pavatar-lg">' + esc((p.name || p.client || '?').charAt(0).toUpperCase()) + '</span>' +
+      '<div class="setactive-txt"><b>' + esc(p.name || p.fullName) + '</b>' +
+        '<span class="mono">' + esc(p.id) + ' · ' + esc(p.date) + ' · ' + esc(p.client) + '</span>' +
+        '<span class="mono setactive-path">' + esc(p.path) + '</span></div>' +
+      '<span class="tb-sp"></span>' +
+      '<button type="button" class="btn btn-default btn-sm" data-act="open-detail" data-proj="' + esc(p.path) + '">' + icon('external', 14) + '<span>打开项目</span></button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-act="clear-active">' + icon('close', 14) + '<span>清除</span></button>' +
+    '</div>' : '<div class="setactive setactive-empty">' + icon('info', 16) +
+      '<div class="setactive-txt"><b>未激活任何项目</b><span>在「全部项目」里打开项目后，这里会显示最近使用的项目。</span></div></div>') +
+  '</section>';
+}
+
+function settingsPluginsHtml(st) {
+  return '<section class="card setpanel" data-plugin-card data-set-panel="plugins">' +
     '<div class="card-h"><div><div class="card-title">软件与插件</div><div class="card-desc">' +
       '检测本机 After Effects / Cinema 4D / Blender，并部署「项目规范助手」插件（SHA-256 校验，覆盖前自动备份）' +
       (st.plugins && st.plugins.overrideEnabled ? ' · 当前为测试重定向模式' : '') + '</div></div>' +
@@ -905,25 +1195,117 @@ function settingsBody(st) {
         btn(S.pluginBusy ? '部署中…' : '一键部署全部', { cls: 'btn-primary btn-sm', icon: 'check', dataKey: 'deploy-all', disabled: S.pluginBusy }) +
       '</div></div>' +
     pluginCardBody(st) +
-  '</section>' +
-  // 规则模板
-  '<section class="card">' +
-    '<div class="card-h"><div><div class="card-title">规则模板</div><div class="card-desc">编号规则、目录树模板与文件命名规则</div></div></div>' +
-    '<div class="rules">' +
-      '<div class="rule"><span class="rule-k">当前方案</span><span class="rule-v mono">rules.json</span></div>' +
-      '<div class="rule"><span class="rule-k">方案名</span><span class="rule-v">' + esc(st.rulesSchemeName || '标准后期项目规范') + '</span></div>' +
-      '<div class="rule"><span class="rule-k">项目模板</span><span class="rule-v mono">Pxxx_YYYYMMDD_客户_项目名</span></div>' +
-    '</div>' +
-  '</section>' +
-  // 关于
-  '<section class="card">' +
-    '<div class="card-h"><div><div class="card-title">关于</div><div class="card-desc">项目规范助手 v3.0 桌面版</div></div></div>' +
-    '<div class="rules">' +
-      '<div class="rule"><span class="rule-k">版本</span><span class="rule-v mono">' + esc(st.version) + '</span></div>' +
-      '<div class="rule"><span class="rule-k">写入范围</span><span class="rule-v">仅项目内的 .project_notes.json 与工程改名；不改素材与其它文件</span></div>' +
-      '<div class="rule"><span class="rule-k">安全</span><span class="rule-v">所有写路径都校验在项目根目录内，原子写入</span></div>' +
-    '</div>' +
   '</section>';
+}
+
+function folderTreeHtml(folders) {
+  const rows = [];
+  const seen = new Set();
+  for (const f of folders || []) {
+    const segs = String(f).split(/[\\/]/).filter(Boolean);
+    let acc = '';
+    segs.forEach((seg, i) => {
+      acc = acc ? acc + '\\' + seg : seg;
+      if (seen.has(acc)) return;
+      seen.add(acc);
+      rows.push({ name: seg, depth: i, path: acc });
+    });
+  }
+  return rows.map(row => {
+    const top = row.depth === 0;
+    return '<div class="rtree-row' + (top ? ' is-top' : '') + '" style="padding-left:' + (8 + row.depth * 16) + 'px">' +
+      icon(top ? 'folder' : 'chevronRight', 13) + '<span class="rtree-name mono">' + esc(row.name) + '</span>' +
+      '</div>';
+  }).join('');
+}
+
+function settingsRulesHtml(st) {
+  const r = st.rules || {};
+  const scan = r.scanRoots || {};
+  const scanText = ['PR', 'AE', 'CG'].map(k => {
+    const g = scan[k];
+    return g ? k + '：' + g.dir + '（' + (g.exts || []).join(' / ') + '）' : '';
+  }).filter(Boolean).join('　');
+  return '<section class="card setpanel" data-set-panel="rules">' +
+    '<div class="card-h"><div><div class="card-title">规则模板</div>' +
+      '<div class="card-desc">只读展示当前生效的 rules.json；目录树与命名模板用于扫描、结构检查和工程改名</div></div></div>' +
+    '<div class="rules setrules">' +
+      '<div class="rule"><span class="rule-k">当前方案</span><span class="rule-v mono">' + esc(r.schemeName || '标准后期项目规范') + '</span></div>' +
+      '<div class="rule"><span class="rule-k">规则来源</span><span class="rule-v mono">' + esc(r.sourcePath || 'rules.json') + '</span></div>' +
+      '<div class="rule"><span class="rule-k">来源说明</span><span class="rule-v">' + esc(r.sourceLabel || '安装包内置 rules.json（只读）') + '</span></div>' +
+      '<div class="rule"><span class="rule-k">文件夹格式</span><span class="rule-v mono">' + esc(r.folderTemplate || '{ID}_{DATE}_{CLIENT}_{PROJECT}') + '</span></div>' +
+      '<div class="rule"><span class="rule-k">项目编号</span><span class="rule-v mono">' + esc((r.idPrefix || 'P') + ' + ' + (r.idDigits || 3) + ' 位数字') + '</span></div>' +
+      '<div class="rule"><span class="rule-k">标准目录</span><span class="rule-v">' + ((r.folders || []).length) + ' 个</span></div>' +
+      '<div class="rule"><span class="rule-k">草稿目录</span><span class="rule-v mono">' + esc(r.draftFolderName || '00_测试草稿') + '</span></div>' +
+      '<div class="rule"><span class="rule-k">扫描目录</span><span class="rule-v mono">' + esc(scanText || '—') + '</span></div>' +
+      '<div class="rule"><span class="rule-k">命名模板</span><span class="rule-v">' + ((r.namingRules || []).length) + ' 套（工程 / 成片 / AI 素材 / 文档）</span></div>' +
+    '</div>' +
+    '<div class="rtree"><div class="rtree-head">' + icon('list', 14) + '<span>标准目录树</span></div>' + folderTreeHtml(r.folders) + '</div>' +
+  '</section>';
+}
+
+function settingsAboutHtml(st) {
+  return '<section class="card setpanel" data-set-panel="about">' +
+    '<div class="card-h"><div><div class="card-title">关于</div><div class="card-desc">项目规范助手 v3.0 桌面版</div></div>' +
+      '<div class="card-acts">' + btn('重新查看引导', { cls: 'btn-default btn-sm', icon: 'restore', dataAct: 'ob-reopen' }) + '</div></div>' +
+    '<div class="rules setrules">' +
+      '<div class="rule"><span class="rule-k">版本</span><span class="rule-v mono">' + esc(st.version) + '</span></div>' +
+      '<div class="rule"><span class="rule-k">配置文件</span><span class="rule-v mono about-path">' + esc(st.configPath || '—') + '</span></div>' +
+      '<div class="rule"><span class="rule-k">说明</span><span class="rule-v">这是你的用户设置文件，不是程序文件。卸载重装程序不会丢失；删除它会恢复出厂设置。</span></div>' +
+      '<div class="rule"><span class="rule-k">写入范围</span><span class="rule-v">仅项目内的 .project_notes.json 与工程改名；不改素材与其它文件</span></div>' +
+      '<div class="rule"><span class="rule-k">安全</span><span class="rule-v">所有写路径都校验在项目根目录内，采用原子写入</span></div>' +
+    '</div>' +
+    '<div class="formrow"><label>配置操作</label><div class="formctl">' +
+      btn('在文件夹中显示配置', { cls: 'btn-ghost btn-sm', icon: 'folderOpen', dataKey: 'reveal-config' }) +
+      '<span class="muted">示例项目会复制到用户数据目录，不会写入 Program Files</span>' +
+    '</div></div>' +
+  '</section>';
+}
+
+async function settingsLoadDemo(overwrite) {
+  const r = await window.api.loadSampleProjects({ overwrite: !!overwrite });
+  if (!r.ok) {
+    if (r.exists) {
+      S.settingsDemoConfirm = true;
+      S.state.demo = Object.assign({}, S.state.demo, {
+        targetDir: r.targetDir,
+        targetExists: true,
+        targetProjects: r.projects || []
+      });
+      renderSettings();
+    } else {
+      toast('加载示例项目失败：' + (r.error || '未知错误'), true);
+    }
+    return;
+  }
+  S.state = r.state;
+  S.settingsDemoConfirm = false;
+  S.selected = null;
+  S.detail = null;
+  renderSettings();
+  toast('示例项目已加载：' + r.info.count + ' 个，项目根目录已切换');
+}
+
+async function saveDefaultsFromUi() {
+  const authorEl = document.getElementById('set-author');
+  const resEl = document.getElementById('set-resolution');
+  const r = await window.api.saveDefaults({
+    defaultAuthor: authorEl ? authorEl.value : '',
+    defaultResolution: resEl ? resEl.value : ''
+  });
+  if (!r.ok) { toast('保存默认值失败：' + (r.error || '未知错误'), true); return; }
+  S.state = r.state;
+  S.defaultsDraft = null;
+  renderSettings();
+  toast('默认值已保存');
+}
+
+async function clearActiveProject() {
+  const r = await window.api.clearActiveProject();
+  if (!r.ok) { toast('清除失败：' + (r.error || '未知错误'), true); return; }
+  S.state = r.state;
+  renderSettings();
+  toast('已清除当前激活项目');
 }
 
 /* =====================================================================
@@ -1079,6 +1461,25 @@ function emptyState(title, desc, ic) {
    事件委托
    ===================================================================== */
 main.addEventListener('click', async (e) => {
+  // 引导进行中：只响应引导按钮，避免误触主界面。
+  if (S.onboarding.active) {
+    const ob = e.target.closest('[data-act]');
+    if (ob && ob.dataset.act && ob.dataset.act.indexOf('ob-') === 0) {
+      await handleOnboardingAction(ob.dataset.act);
+    }
+    return;
+  }
+
+  // 设置页左侧分项
+  const setnav = e.target.closest('[data-setnav]');
+  if (setnav) {
+    S.settingsSection = setnav.dataset.setnav;
+    S.settingsDemoConfirm = false;
+    S.defaultsDraft = null;
+    renderSettings();
+    return;
+  }
+
   const el = e.target.closest('[data-act],[data-key],[data-proj],[data-mark],[data-page],[data-deploy-id]');
   if (!el) return;
 
@@ -1106,6 +1507,7 @@ main.addEventListener('click', async (e) => {
   if (el.dataset.key === 'rescan') { await loadState(); toast('已重新扫描'); return; }
   if (el.dataset.key === 'rescan-plugins') { await refreshPluginStatus(true); toast('已重新检测插件状态'); return; }
   if (el.dataset.key === 'deploy-all') { await deployPluginTargets('all'); return; }
+  if (el.dataset.key === 'load-demo') { await settingsLoadDemo(false); return; }
   if (el.dataset.deployId) { await deployPluginTargets([el.dataset.deployId]); return; }
 
   // 标记三选（点击切换，再次点击取消）
@@ -1127,6 +1529,11 @@ main.addEventListener('click', async (e) => {
   if (act === 'rename-open') { openRename(inspectorItem()); return; }
   if (act === 'rename-cancel') { cancelRename(); return; }
   if (act === 'rename-confirm') { await confirmRename(inspectorItem()); return; }
+  if (act === 'save-defaults') { await saveDefaultsFromUi(); return; }
+  if (act === 'clear-active') { await clearActiveProject(); return; }
+  if (act === 'demo-overwrite') { await settingsLoadDemo(true); return; }
+  if (act === 'demo-cancel') { S.settingsDemoConfirm = false; renderSettings(); return; }
+  if (act === 'ob-reopen') { openOnboarding(); return; }
   if (act === 'copy') {
     window.api.writeClipboard(el.dataset.path);
     toast('已复制路径');
@@ -1164,6 +1571,14 @@ main.addEventListener('input', (e) => {
     S.renameDraft = e.target.value;
     scheduleRenamePreview();
   }
+  if (e.target && (e.target.id === 'set-author' || e.target.id === 'set-resolution')) {
+    const a = document.getElementById('set-author');
+    const r = document.getElementById('set-resolution');
+    S.defaultsDraft = {
+      defaultAuthor: a ? a.value : '',
+      defaultResolution: r ? r.value : '1080p'
+    };
+  }
 });
 
 main.addEventListener('keydown', (e) => {
@@ -1181,6 +1596,7 @@ main.addEventListener('keydown', (e) => {
 
 // 顶部导航
 document.getElementById('tb-nav').addEventListener('click', (e) => {
+  if (S.onboarding.active) return;
   const navi = e.target.closest('.navi');
   if (!navi) return;
   const p = navi.dataset.page;
@@ -1235,6 +1651,7 @@ document.getElementById('win-close').addEventListener('click', () => window.api.
 
 // 键盘：↑↓ 切换，回车打开，Esc 收起
 document.addEventListener('keydown', async (e) => {
+  if (S.onboarding.active) return;
   const typing = e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA';
   if (S.page === 'recent' && !typing) {
     const items = filteredRecent();
@@ -1280,6 +1697,15 @@ async function loadState() {
   }
   S.state = res.state;
   document.getElementById('tb-ver').textContent = 'v' + res.state.version;
+  // 首次运行（配置里没有完成过引导）先进入引导页；老用户已配置根目录时后端已置为已完成。
+  if (!res.state.firstRunCompleted) {
+    S.onboarding.active = true;
+    S.onboarding.step = 1;
+    S.onboarding.returnTo = 'recent';
+    S.onboarding.demoConfirm = false;
+    S.onboarding.demoBusy = false;
+    S.onboarding.error = '';
+  }
   render();
 }
 
@@ -1309,6 +1735,19 @@ window.__pst = {
   hasState: () => !!S.state,
   stateRoot: () => (S.state ? S.state.root : ''),
   stateStats: () => (S.state ? S.state.stats : null),
+  stateVersion: () => (S.state ? S.state.version : ''),
+  stateProjects: () => (S.state ? S.state.projects : []),
+  stateActive: () => (S.state ? S.state.activeProject : null),
+  stateRules: () => (S.state ? S.state.rules : null),
+  stateDemo: () => (S.state ? S.state.demo : null),
+  stateDefaults: () => (S.state ? {
+    defaultAuthor: S.state.config.defaultAuthor,
+    defaultResolution: S.state.config.defaultResolution
+  } : null),
+  firstRun: () => (S.state ? S.state.firstRunCompleted : null),
+  onboardingActive: () => S.onboarding.active,
+  onboardingStep: () => S.onboarding.step,
+  settingsSection: () => S.settingsSection,
   selectedKey: () => S.selected,
   detailSelectedKey: () => S.detailSelected,
   renamingKey: () => S.renaming,
@@ -1328,7 +1767,13 @@ window.__pst = {
     if (spec.page) S.page = spec.page;
     if ('wallMode' in spec) S.wallMode = spec.wallMode;
     if ('recentKind' in spec) S.recentKind = spec.recentKind;
+    if ('settingsSection' in spec) S.settingsSection = spec.settingsSection;
     if ('select' in spec) S.selected = spec.select;
+    if ('onboardingStep' in spec) {
+      S.onboarding.active = true;
+      S.onboarding.step = spec.onboardingStep;
+    }
+    if (spec.onboarding === false) S.onboarding.active = false;
     if ('detailPath' in spec) {
       S.page = 'detail';
       S.detailPath = spec.detailPath;

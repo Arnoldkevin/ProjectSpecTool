@@ -1,15 +1,16 @@
 {
   "name": "project-spec-tool",
   "productName": "项目规范助手",
-  "version": "3.0.0",
-  "description": "项目规范助手 v3.0 桌面版",
+  "version": "3.0.0-rc.2",
+  "description": "项目规范助手 v3.0 RC2 桌面版",
   "main": "main.js",
   "author": "ProjectSpecTool",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder",
-    "e2e:plugins": "node scripts/run-plugin-e2e.js"
+    "e2e:plugins": "node scripts/run-plugin-e2e.js",
+    "e2e:rc2": "node scripts/run-rc2-e2e.js"
   },
   "devDependencies": {
     "electron": "^31.0.0",
@@ -30,7 +31,8 @@
       "renderer/**/*",
       "rules.json",
       "config.example.json",
-      "app.ico"
+      "app.ico",
+      "sample-projects.js"
     ],
     "asarUnpack": [
       "deploy-helper.ps1"
@@ -51,6 +53,10 @@
       {
         "from": "../config.example.json",
         "to": "plugin-src/config.example.json"
+      },
+      {
+        "from": "../demo-projects",
+        "to": "demo-projects"
       }
     ],
     "win": {
@@ -67,7 +73,8 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true
+      "createDesktopShortcut": true,
+      "artifactName": "ProjectSpecTool_v3.0_RC2_Setup.${ext}"
     }
   }
 }

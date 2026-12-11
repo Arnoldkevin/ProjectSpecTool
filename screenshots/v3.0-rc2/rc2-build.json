@@ -1,0 +1,39 @@
+{
+  "version": "3.0.0-rc.2",
+  "artifact": "dist/ProjectSpecTool_v3.0_RC2_Setup.exe",
+  "sizeBytes": 79150864,
+  "sizeMiB": 75.48,
+  "sha256": "0438bcb150df05ff1a93aacad1ee20a55e45924b20574835b3b67697bafe37af",
+  "electronVersion": "31.7.7",
+  "builder": "electron-builder 24.13.3",
+  "target": "nsis x64",
+  "createdAt": "2026-12-11T21:36:00+08:00",
+  "packagedResources": {
+    "demoProjects": true,
+    "demoProjectCount": 8,
+    "demoDirectoryCount": 369,
+    "keepPlaceholderCount": 225,
+    "pluginSrc": true
+  },
+  "packagedSmokeTest": {
+    "mode": "onboarding-full",
+    "pass": true,
+    "checks": 51,
+    "failed": 0
+  },
+  "sourceE2E": {
+    "write": { "pass": true, "checks": 43 },
+    "onboarding": { "pass": true, "checks": 51 },
+    "firstRunEmpty": { "pass": true, "checks": 38 },
+    "oldUserUpgrade": { "pass": true, "checks": 5 },
+    "total": 137
+  },
+  "pluginE2E": { "pass": true, "checks": 47 },
+  "realDirectoriesUntouched": {
+    "projectRoot": "D:\\Project\\2026",
+    "fileCount": 28189,
+    "unchanged": true,
+    "pluginFiles": 9,
+    "pluginFilesUnchanged": true
+  }
+}

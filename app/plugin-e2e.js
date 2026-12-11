@@ -172,7 +172,7 @@ async function runPluginScenarios({ win, dir, pluginDeploy }) {
 
     // -------- UI 初始状态 --------
     await js('window.__pst.reloadState()');
-    await js('window.__pst.apply({ page: "settings" })');
+    await js('window.__pst.apply({ page: "settings", settingsSection: "plugins" })');
     const cardOk = await waitJs('!!document.querySelector("[data-plugin-card]")', 8000);
     check(cardOk, '设置页渲染「软件与插件」卡片');
     const domStatuses = await js('(function(){var o={};document.querySelectorAll("[data-plugin-id]").forEach(function(el){o[el.getAttribute("data-plugin-id")]=el.getAttribute("data-plugin-status");});return o;})()');
@@ -240,7 +240,7 @@ async function runPluginScenarios({ win, dir, pluginDeploy }) {
     write(f.ae2026Target, '// LOCKED OLD AE content\n');
     pluginDeploy.invalidate();
     await js('window.__pst.refreshPlugins()');
-    await js('window.__pst.apply({ page: "settings" })');
+    await js('window.__pst.apply({ page: "settings", settingsSection: "plugins" })');
     const lockedTarget = pluginDeploy.getPluginState(true).groups.find(g => g.app === 'AE')
       .targets.find(t => /2026/.test(t.name));
     const lockReady = path.join(override, '.lock-ready.txt');
@@ -276,7 +276,7 @@ async function runPluginScenarios({ win, dir, pluginDeploy }) {
     write(f.bl42Target, '# UAC CANCELLED OLD BLENDER\n');
     pluginDeploy.invalidate();
     await js('window.__pst.refreshPlugins()');
-    await js('window.__pst.apply({ page: "settings" })');
+    await js('window.__pst.apply({ page: "settings", settingsSection: "plugins" })');
     const blTarget = pluginDeploy.getPluginState(true).groups.find(g => g.app === 'Blender')
       .targets.find(t => /4\.2/.test(t.name));
     process.env.PST_PLUGIN_FORCE_ELEVATE = '1';
