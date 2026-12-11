@@ -303,6 +303,16 @@ function syncItemNote(key, note) {
   }
 }
 
+function syncItemMark(key, mark) {
+  if (!S.state) return;
+  for (const g of S.state.recent) {
+    for (const it of g.items) if (it.key === key) it.mark = mark;
+  }
+  if (S.detail) {
+    for (const e of S.detail.eng) if (e.key === key) e.mark = mark;
+  }
+}
+
 function updateRowNoteDom(key, note) {
   const row = main.querySelector('.row[data-key="' + CSS.escape(key) + '"]');
   if (!row) return;
@@ -345,15 +355,23 @@ function saveNoteFrom(textarea) {
 
 async function toggleMark(it, mark) {
   if (!it) return;
+  const prev = it.mark || '';
+  const next = prev === mark ? '' : mark;
+  const payload = { projectPath: it.projPath, relPath: it.relPath, mark: next, kind: it.kind };
+  // 先乐观更新并重绘，再等待备注保存队列；这样快速连点同一标记时，
+  // 第二次点击能读到最新状态并正确取消，而不会读到旧状态重复写入。
+  syncItemMark(it.key, next);
+  it.mark = next;
+  render();
   await flushNoteSave();
-  const next = it.mark === mark ? '' : mark;
-  const r = await window.api.setMark({
-    projectPath: it.projPath,
-    relPath: it.relPath,
-    mark: next,
-    kind: it.kind
-  });
-  if (!r.ok) { toast('标记保存失败：' + (r.error || '未知错误'), true); return; }
+  const r = await window.api.setMark(payload);
+  if (!r.ok) {
+    syncItemMark(it.key, prev);
+    it.mark = prev;
+    render();
+    toast('标记保存失败：' + (r.error || '未知错误'), true);
+    return;
+  }
   await refreshStateSilent();
   if (S.page === 'detail') await refreshDetailSilent();
   render();

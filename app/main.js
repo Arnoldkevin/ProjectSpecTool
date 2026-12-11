@@ -1214,7 +1214,11 @@ async function runWriteScenarios(win, dir) {
 
     const all = [];
     for (const g of st0.recent) for (const it of g.items) all.push(it);
-    const ae = all.find(it => it.kind === 'AE' && it.mark !== 'key');
+    // 详情页用例固定用 P018，主改名用例避开它；草稿文件留给独立的草稿命名用例。
+    const ae = all.find(it => it.kind === 'AE' && it.mark !== 'key' && it.projId !== 'P018'
+        && !/(^|[\\/])00_测试草稿([\\/]|$)/.test(it.relPath))
+      || all.find(it => it.kind === 'AE' && it.mark !== 'key' && it.projId !== 'P018')
+      || all.find(it => it.kind === 'AE' && it.mark !== 'key');
     check(!!ae, '找到可测试的 AE 工程', ae && ae.relPath);
     if (!ae) throw new Error('没有可测试的 AE 工程');
 
@@ -1237,6 +1241,58 @@ async function runWriteScenarios(win, dir) {
     check(markedObj && markedObj.customTop && markedObj.customTop.keep === true, '保留顶层未知字段', 'customTop.keep');
     check(markedItem && markedItem.extraFlag === 'keep-me', '保留条目未知字段', markedItem && markedItem.extraFlag);
 
+    // 1b) 再点一次同一标记 = 取消，并且空标记也持久化
+    await waitJs('!!document.querySelector(\'.mark.is-pick[data-mark="key"].is-on\')', 5000);
+    await js('document.querySelector(\'.mark.is-pick[data-mark="key"]\').click(); true');
+    let cleared = false;
+    for (let i = 0; i < 50; i++) {
+      const obj = readJsonSafe(notesPath);
+      const item = obj && obj.items && obj.items.find(x => sameRelPath(x.relPath, ae.relPath));
+      if (item && item.star === '') { cleared = true; break; }
+      await sleep(100);
+    }
+    check(cleared, '标记再次点击可取消并持久化');
+    // 恢复为 key，后续改名用例继续校验标记跟随
+    await waitJs('!document.querySelector(\'.mark.is-pick[data-mark="key"].is-on\')', 5000);
+    await js('document.querySelector(\'.mark.is-pick[data-mark="key"]\').click(); true');
+    let remark = false;
+    for (let i = 0; i < 50; i++) {
+      const obj = readJsonSafe(notesPath);
+      const item = obj && obj.items && obj.items.find(x => sameRelPath(x.relPath, ae.relPath));
+      if (item && item.star === 'key') { remark = true; break; }
+      await sleep(100);
+    }
+    check(remark, '标记可再次切回并持久化');
+    await waitJs('!!document.querySelector(\'.mark.is-pick[data-mark="key"].is-on\')', 5000);
+
+    // 1c) 快速连点两次：从空标记开始第一次选中、第二次立即取消，最终应回到空标记
+    await js('document.querySelector(\'.mark.is-pick[data-mark="key"]\').click(); true');
+    let clearedForRapid = false;
+    for (let i = 0; i < 60; i++) {
+      const obj = readJsonSafe(notesPath);
+      const item = obj && obj.items && obj.items.find(x => sameRelPath(x.relPath, ae.relPath));
+      if (item && item.star === '') { clearedForRapid = true; break; }
+      await sleep(100);
+    }
+    check(clearedForRapid, '快速连点测试前已清空标记');
+    await waitJs('!document.querySelector(\'.mark.is-pick[data-mark="key"].is-on\')', 5000);
+    await sleep(400);
+    await js('(function(){var b=document.querySelector(\'.mark.is-pick[data-mark="key"]\');b.click();var b2=document.querySelector(\'.mark.is-pick[data-mark="key"]\');if(b2)b2.click();return true;})()');
+    await sleep(1200);
+    const rapidObj = readJsonSafe(notesPath);
+    const rapidItem = rapidObj && rapidObj.items && rapidObj.items.find(x => sameRelPath(x.relPath, ae.relPath));
+    check(rapidItem && rapidItem.star === '', '快速连点两次标记可正确取消', rapidItem && rapidItem.star);
+    await js('document.querySelector(\'.mark.is-pick[data-mark="key"]\').click(); true');
+    let remark2 = false;
+    for (let i = 0; i < 60; i++) {
+      const obj = readJsonSafe(notesPath);
+      const item = obj && obj.items && obj.items.find(x => sameRelPath(x.relPath, ae.relPath));
+      if (item && item.star === 'key') { remark2 = true; break; }
+      await sleep(100);
+    }
+    check(remark2, '快速连点取消后可重新标记');
+    await waitJs('!!document.querySelector(\'.mark.is-pick[data-mark="key"].is-on\')', 5000);
+
     // 2) 备注可写（失焦保存）
     const noteText = 'E2E 备注 ' + Date.now() + '\n第二行：含特殊字符 <>&"';
     await js('(function(){var t=document.getElementById("note-edit");t.focus();t.value=' + JSON.stringify(noteText) +
@@ -1251,6 +1307,8 @@ async function runWriteScenarios(win, dir) {
     check(noteOk, '备注失焦保存到项目文件', noteOk ? 'ok' : 'timeout');
     const afterNote = readJsonSafe(notesPath);
     check(afterNote && afterNote.customTop && afterNote.customTop.keep === true, '备注写入后仍保留未知字段');
+    const afterNoteItem = afterNote && afterNote.items && afterNote.items.find(x => sameRelPath(x.relPath, ae.relPath));
+    check(afterNoteItem && afterNoteItem.extraFlag === 'keep-me', '备注写入后仍保留条目未知字段');
     await shot('6-inspector-write.png');
 
     // 2b) Ctrl+Enter 保存
@@ -1283,6 +1341,22 @@ async function runWriteScenarios(win, dir) {
       check(prPlan.ok && prPlan.previewName === '星河汽车_PR改名_V03_20261203_凯文.prproj',
         'PR 命名规则与 v2.2 一致', prPlan.previewName || prPlan.error);
     }
+    const draftItem = all.find(it => /(^|[\\/])00_测试草稿([\\/]|$)/.test(it.relPath) && it.kind === 'AE');
+    if (draftItem) {
+      const draftPlan = computeRenamePlan(draftItem.projPath, draftItem.relPath, '草稿改名');
+      check(draftPlan.ok && /^草稿改名_\d{8}_\d{2,3}\.aep$/.test(draftPlan.previewName),
+        '草稿目录改名规则与 v2.2 一致', draftPlan.previewName || draftPlan.error);
+    }
+    // 只读 / 占用：Windows 下 r+ 打开只读文件会报 EACCES，应给出明确提示
+    let lockError = '';
+    try {
+      fs.chmodSync(ae.fullPath, 0o444);
+      const lockedPlan = computeRenamePlan(ae.projPath, ae.relPath, '占用测试');
+      lockError = lockedPlan.ok ? '' : (lockedPlan.error || '');
+      check(!lockedPlan.ok && /占用|权限/.test(lockError), '只读/占用文件给出明确错误', lockError);
+    } finally {
+      try { fs.chmodSync(ae.fullPath, 0o666); } catch (e) {}
+    }
     const badChar = computeRenamePlan(ae.projPath, ae.relPath, 'bad/name');
     check(!badChar.ok, '拒绝非法字符', badChar.error);
     const badEmpty = computeRenamePlan(ae.projPath, ae.relPath, '   ');
@@ -1300,6 +1374,30 @@ async function runWriteScenarios(win, dir) {
     }
     await js('document.querySelector(\'[data-act="rename-open"]\').click(); true');
     await waitJs('!!document.getElementById("rename-input")', 5000);
+
+    // 3a) 界面校验：非法字符 -> 明确红字 + 确认按钮禁用
+    await js('(function(){var i=document.getElementById("rename-input");i.focus();i.value="bad/name";i.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+    await sleep(600);
+    const uiBadErr = await js('document.getElementById("rename-err").textContent');
+    const uiBadDisabled = await js('document.getElementById("rename-confirm").disabled');
+    check(/非法字符/.test(uiBadErr), '界面提示非法字符', uiBadErr);
+    check(uiBadDisabled === true, '非法名称时确认按钮禁用');
+
+    // 3b) 界面校验：同名冲突 -> 明确红字 + 不执行
+    if (siblingPlan.ok) {
+      fs.copyFileSync(ae.fullPath, siblingPlan.previewPath);
+      try {
+        await js('(function(){var i=document.getElementById("rename-input");i.value="冲突测试";i.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+        await sleep(600);
+        const uiConflictErr = await js('document.getElementById("rename-err").textContent');
+        const uiConflictDisabled = await js('document.getElementById("rename-confirm").disabled');
+        check(/同名文件已存在/.test(uiConflictErr), '界面提示同名冲突', uiConflictErr);
+        check(uiConflictDisabled === true, '同名冲突时确认按钮禁用');
+      } finally {
+        try { fs.unlinkSync(siblingPlan.previewPath); } catch (e) {}
+      }
+    }
+
     await js('(function(){var i=document.getElementById("rename-input");i.focus();i.value=' + JSON.stringify(newContent) +
       ';i.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
     await sleep(700);
@@ -1347,6 +1445,33 @@ async function runWriteScenarios(win, dir) {
         check(detailMarked, '详情页检查器标记写入', e18.relPath);
         await shot('8b-detail-mark.png');
       }
+    }
+
+    // 3c) 备注写入失败：损坏的 .project_notes.json 不应被覆盖，且界面有失败提示
+    const p17Item = all.find(it => it.projId === 'P017' && it.kind === 'C4D');
+    if (p17Item) {
+      const p17Notes = path.join(p17Item.projPath, '.project_notes.json');
+      const notesBackup = fs.readFileSync(p17Notes);
+      const brokenText = '{ this is not json';
+      try {
+        fs.writeFileSync(p17Notes, brokenText);
+        await js('window.__pst.apply(' + JSON.stringify({ page: 'recent', select: p17Item.key }) + ')');
+        await sleep(300);
+        await js('(function(){var t=document.getElementById("note-edit");t.focus();t.value="失败测试备注";t.dispatchEvent(new Event("input",{bubbles:true}));t.blur();return true;})()');
+        let failShown = false;
+        for (let i = 0; i < 40; i++) {
+          const statusText = await js('(function(){var e=document.getElementById("note-status");return e?e.textContent:"";})()');
+          if (/保存失败/.test(statusText)) { failShown = true; break; }
+          await sleep(120);
+        }
+        check(failShown, '备注写入失败有明确界面提示');
+        check(fs.readFileSync(p17Notes, 'utf8') === brokenText, '备注写入失败不破坏原文件');
+        await shot('13-note-error.png');
+      } finally {
+        try { fs.writeFileSync(p17Notes, notesBackup); } catch (e) {}
+      }
+      await js('document.querySelector(\'[data-act="rescan"]\').click(); true');
+      await sleep(600);
     }
 
     // 4) 路径越界防护
