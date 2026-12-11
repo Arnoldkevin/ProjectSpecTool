@@ -19,6 +19,12 @@ contextBridge.exposeInMainWorld('api', {
   previewRename: (payload) => ipcRenderer.invoke('app:previewRename', payload),
   renameProjectFile: (payload) => ipcRenderer.invoke('app:renameProjectFile', payload),
   windowControl: (action) => ipcRenderer.send('win:control', action),
+  getPluginStatus: (force) => ipcRenderer.invoke('app:getPluginStatus', force),
+  deployPlugins: (payload) => ipcRenderer.invoke('app:deployPlugins', payload),
+  pluginSelfTest: (payload) => ipcRenderer.invoke('app:pluginSelfTest', payload),
+  onPluginProgress: (cb) => {
+    ipcRenderer.on('plugin:progress', (_e, val) => cb(val));
+  },
   onMaximized: (cb) => {
     ipcRenderer.on('win:maximized', (_e, val) => cb(val));
   }

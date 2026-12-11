@@ -86,7 +86,11 @@ function searchBox(id, placeholder) {
 }
 function btn(label, opts) {
   opts = opts || {};
-  return '<button type="button" class="btn' + (opts.cls ? ' ' + opts.cls : '') + '"' + (opts.dataKey ? ' data-key="' + opts.dataKey + '"' : '') + '>' +
+  return '<button type="button" class="btn' + (opts.cls ? ' ' + opts.cls : '') + '"' +
+    (opts.dataKey ? ' data-key="' + opts.dataKey + '"' : '') +
+    (opts.dataDeployId ? ' data-deploy-id="' + esc(opts.dataDeployId) + '"' : '') +
+    (opts.title ? ' title="' + esc(opts.title) + '"' : '') +
+    (opts.disabled ? ' disabled' : '') + '>' +
     (opts.icon ? icon(opts.icon, 15) : '') + (label ? '<span>' + label + '</span>' : '') + '</button>';
 }
 
@@ -110,7 +114,10 @@ const S = {
   renaming: null,          // 正在改名的工程 key
   renameDraft: '',
   renamePreview: null,
-  renameToken: 0
+  renameToken: 0,
+  pluginBusy: false,
+  pluginProgress: null,
+  pluginResults: null
 };
 
 let toastTimer = null;
@@ -889,18 +896,15 @@ function settingsBody(st) {
       '</div></div>' +
   '</section>' +
   // 插件状态
-  '<section class="card">' +
-    '<div class="card-h"><div><div class="card-title">软件与插件</div><div class="card-desc">检测本机 After Effects / Cinema 4D / Blender 是否已安装（只读展示）</div></div>' +
-      '<div class="card-acts">' + btn('重新检测', { cls: 'btn-ghost btn-sm', icon: 'refresh', dataKey: 'rescan' }) + '</div></div>' +
-    '<div class="plist">' + st.plugins.map(p => {
-      return '<div class="prow">' +
-        '<span class="p-icon">' + icon('layout', 17) + '</span>' +
-        '<span class="p-app"><span class="p-name">' + esc(p.app) + '</span><span class="p-ver">' + esc(p.ver) + '</span></span>' +
-        '<span class="p-status">' + (p.installed
-          ? '<span class="status status-ok">' + icon('check', 12) + '已安装</span>'
-          : '<span class="status status-idle" style="color:var(--t3)">未检测到</span>') + '</span>' +
-      '</div>';
-    }).join('') + '</div>' +
+  '<section class="card" data-plugin-card>' +
+    '<div class="card-h"><div><div class="card-title">软件与插件</div><div class="card-desc">' +
+      '检测本机 After Effects / Cinema 4D / Blender，并部署「项目规范助手」插件（SHA-256 校验，覆盖前自动备份）' +
+      (st.plugins && st.plugins.overrideEnabled ? ' · 当前为测试重定向模式' : '') + '</div></div>' +
+      '<div class="card-acts">' +
+        btn('重新检测', { cls: 'btn-ghost btn-sm', icon: 'refresh', dataKey: 'rescan-plugins', disabled: S.pluginBusy }) +
+        btn(S.pluginBusy ? '部署中…' : '一键部署全部', { cls: 'btn-primary btn-sm', icon: 'check', dataKey: 'deploy-all', disabled: S.pluginBusy }) +
+      '</div></div>' +
+    pluginCardBody(st) +
   '</section>' +
   // 规则模板
   '<section class="card">' +
@@ -923,6 +927,144 @@ function settingsBody(st) {
 }
 
 /* =====================================================================
+   软件与插件部署
+   ===================================================================== */
+function pluginCardBody(st) {
+  const pl = (st && st.plugins) || { groups: [] };
+  const groups = Array.isArray(pl.groups) ? pl.groups : [];
+  let html = '';
+
+  if (pl.overrideEnabled) {
+    html += '<div class="deploy-note">' + icon('info', 14) +
+      '<span>测试重定向模式：所有部署目标都写入 <b class="mono">' + esc(pl.override) +
+      '</b>，不会触碰真实 Adobe / Maxon / Blender 安装目录。</span></div>';
+  }
+
+  html += '<div class="plist">';
+  if (!groups.length) {
+    html += '<div class="ptarget ptarget-empty">' + icon('info', 14) + '<span>未检测到可部署的软件。</span></div>';
+  }
+  for (const g of groups) {
+    html += '<div class="pgroup">';
+    html += '<div class="pgroup-h">' +
+      '<span class="p-name">' + esc(g.label) + '</span>' +
+      '<span class="p-ver">' + esc(g.versionRange) + '</span>' +
+      '<span class="p-gstate">' + (g.detected ? '已检测到 ' + g.targets.length + ' 个安装' : '未检测到安装') + '</span>' +
+      '</div>';
+    if (!g.detected) {
+      html += '<div class="ptarget ptarget-empty">' + icon('info', 14) +
+        '<span>未在标准安装位置检测到 ' + esc(g.label) + '。</span></div>';
+    }
+    for (const t of g.targets) {
+      const stCls = t.status === 'current' ? 'plug-ok' : (t.status === 'outdated' ? 'plug-warn' : 'plug-miss');
+      const stIcon = t.status === 'current' ? 'check' : (t.status === 'outdated' ? 'alert' : 'dot');
+      const actionLabel = t.status === 'current' ? '已是最新' : (t.status === 'outdated' ? '更新' : '安装');
+      const disabled = S.pluginBusy || t.status === 'current';
+      html += '<div class="ptarget" data-plugin-id="' + esc(t.id) + '" data-plugin-status="' + esc(t.status) + '">' +
+        '<span class="p-icon">' + icon('layout', 16) + '</span>' +
+        '<span class="p-app">' +
+          '<span class="p-name">' + esc(t.name || g.label) + '</span>' +
+          '<span class="p-ver mono" title="' + esc(t.targetFile) + '">' + esc(t.installPath || t.targetDir) + '</span>' +
+        '</span>' +
+        '<span class="p-status">' +
+          '<span class="plug-status ' + stCls + '">' + icon(stIcon, 12) + esc(t.statusText) + '</span>' +
+          btn(actionLabel, { cls: 'btn-default btn-sm', dataDeployId: t.id, disabled }) +
+        '</span>' +
+      '</div>';
+    }
+    html += '</div>';
+  }
+  html += '</div>';
+
+  if (S.pluginBusy && S.pluginProgress) {
+    const p = S.pluginProgress;
+    const total = p.total || 0;
+    const done = Math.min(p.done || 0, total || 0);
+    const pct = total ? Math.max(6, Math.round(done / total * 100)) : 8;
+    const label = p.phase === 'elevate'
+      ? '正在请求管理员权限…'
+      : (p.phase === 'done'
+        ? '部署完成，正在刷新状态…'
+        : ('正在部署 ' + Math.min(done + 1, total) + '/' + total + (p.label ? '：' + p.label : '')));
+    html += '<div class="deploy-progress" data-plugin-progress="' + esc(p.phase || '') + '">' +
+      '<div class="dp-bar"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="dp-text">' + esc(label) + '</div>' +
+      '</div>';
+  }
+
+  if (S.pluginResults) html += pluginResultsHtml(S.pluginResults);
+  return html;
+}
+
+function pluginResultsHtml(res) {
+  const results = Array.isArray(res.results) ? res.results : [];
+  let html = '<div class="deploy-results" data-plugin-results>';
+  if (res.cancelled) {
+    html += '<div class="deploy-banner deploy-banner-warn">' + icon('alert', 14) +
+      '<span>' + esc(res.error || '已取消，未做任何修改') + '</span></div>';
+  } else if (res.error && !results.length) {
+    html += '<div class="deploy-banner deploy-banner-err">' + icon('alert', 14) +
+      '<span>' + esc(res.error) + '</span></div>';
+  }
+  const okN = results.filter(r => r.status === 'ok').length;
+  const skipN = results.filter(r => r.status === 'skipped').length;
+  const cancelN = results.filter(r => r.status === 'cancelled').length;
+  const errN = results.filter(r => r.status !== 'ok' && r.status !== 'skipped' && r.status !== 'cancelled').length;
+  html += '<div class="dr-title">部署结果' +
+    '<span class="dr-sum">成功 ' + okN + ' · 已是最新 ' + skipN + ' · 失败 ' + errN +
+    (cancelN ? ' · 已取消 ' + cancelN : '') + '</span></div>';
+  for (const r of results) {
+    const cls = r.status === 'ok' ? 'dr-ok' : (r.status === 'skipped' ? 'dr-skip' : 'dr-err');
+    const tag = r.status === 'ok' ? '成功' : (r.status === 'skipped' ? '已是最新' : (r.status === 'cancelled' ? '已取消' : '失败'));
+    html += '<div class="dr-row ' + cls + '" data-result-id="' + esc(r.id || '') + '" data-result-status="' + esc(r.status || '') + '">' +
+      '<span class="dr-tag">' + tag + '</span>' +
+      '<span class="dr-name">' + esc((r.appLabel || r.app || '') + ' · ' + (r.name || '')) + '</span>' +
+      '<span class="dr-msg">' + esc(r.message || '') +
+        (r.targetFile ? '<span class="dr-path mono">目标：' + esc(r.targetFile) + '</span>' : '') +
+        (r.backupPath ? '<span class="dr-path mono">备份：' + esc(r.backupPath) + '</span>' : '') +
+      '</span>' +
+    '</div>';
+  }
+  html += '</div>';
+  return html;
+}
+
+async function refreshPluginStatus(force) {
+  try {
+    const r = await window.api.getPluginStatus(!!force);
+    if (!r.ok) { toast('检测失败：' + (r.error || '未知错误'), true); return; }
+    if (S.state) S.state.plugins = r.state;
+    if (S.page === 'settings') renderSettings();
+  } catch (e) {
+    toast('检测失败：' + (e && e.message || e), true);
+  }
+}
+
+async function deployPluginTargets(ids) {
+  if (S.pluginBusy) return;
+  S.pluginBusy = true;
+  S.pluginResults = null;
+  S.pluginProgress = { phase: 'start', done: 0, total: 0 };
+  if (S.page === 'settings') renderSettings();
+  let res;
+  try {
+    res = await window.api.deployPlugins({ ids });
+  } catch (e) {
+    res = { ok: false, error: '部署失败：' + (e && e.message || e), results: [] };
+  }
+  S.pluginBusy = false;
+  S.pluginProgress = null;
+  S.pluginResults = res;
+  if (res && res.state && S.state) S.state.plugins = res.state;
+  else await refreshPluginStatus(true);
+  if (S.page === 'settings') renderSettings();
+  if (res && res.cancelled) toast(res.error || '已取消，未做任何修改', true);
+  else if (res && res.ok) toast('插件部署完成');
+  else if (res && res.error) toast(res.error, true);
+  else toast('插件部署完成');
+}
+
+/* =====================================================================
    空态
    ===================================================================== */
 function emptyState(title, desc, ic) {
@@ -937,7 +1079,7 @@ function emptyState(title, desc, ic) {
    事件委托
    ===================================================================== */
 main.addEventListener('click', async (e) => {
-  const el = e.target.closest('[data-act],[data-key],[data-proj],[data-mark],[data-page]');
+  const el = e.target.closest('[data-act],[data-key],[data-proj],[data-mark],[data-page],[data-deploy-id]');
   if (!el) return;
 
   // 行选中（最近改动）
@@ -962,6 +1104,9 @@ main.addEventListener('click', async (e) => {
   if (el.dataset.key === 'choose-root') { await chooseProjectsRoot(); return; }
   if (el.dataset.key === 'reveal-config') { await window.api.revealConfig(); return; }
   if (el.dataset.key === 'rescan') { await loadState(); toast('已重新扫描'); return; }
+  if (el.dataset.key === 'rescan-plugins') { await refreshPluginStatus(true); toast('已重新检测插件状态'); return; }
+  if (el.dataset.key === 'deploy-all') { await deployPluginTargets('all'); return; }
+  if (el.dataset.deployId) { await deployPluginTargets([el.dataset.deployId]); return; }
 
   // 标记三选（点击切换，再次点击取消）
   if (el.dataset.mark && el.classList.contains('is-pick')) {
@@ -1150,6 +1295,15 @@ document.querySelectorAll('[data-ic]').forEach(el => {
   el.innerHTML = icon(el.dataset.ic, el.closest('.winbtn') ? 13 : 16);
 });
 
+/* 插件部署进度（主进程推送） */
+if (window.api && typeof window.api.onPluginProgress === 'function') {
+  window.api.onPluginProgress((p) => {
+    if (!S.pluginBusy) return;
+    S.pluginProgress = p || null;
+    if (S.page === 'settings') renderSettings();
+  });
+}
+
 /* 截图/测试钩子（仅用于自动化，正常使用不可见） */
 window.__pst = {
   hasState: () => !!S.state,
@@ -1158,6 +1312,17 @@ window.__pst = {
   selectedKey: () => S.selected,
   detailSelectedKey: () => S.detailSelected,
   renamingKey: () => S.renaming,
+  pluginIdle: () => !S.pluginBusy,
+  pluginResults: () => S.pluginResults,
+  pluginMap: () => {
+    const out = {};
+    const gs = (S.state && S.state.plugins && S.state.plugins.groups) || [];
+    for (const g of gs) for (const t of (g.targets || [])) out[t.id] = t.status;
+    return out;
+  },
+  async reloadState() { await loadState(); return true; },
+  async refreshPlugins() { await refreshPluginStatus(true); return true; },
+  async deployPlugins(ids) { await deployPluginTargets(ids); return S.pluginResults; },
   async apply(spec) {
     if (!spec) return;
     if (spec.page) S.page = spec.page;

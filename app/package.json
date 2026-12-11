@@ -8,7 +8,8 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder"
+    "dist": "electron-builder",
+    "e2e:plugins": "node scripts/run-plugin-e2e.js"
   },
   "devDependencies": {
     "electron": "^31.0.0",
@@ -23,10 +24,34 @@
     "files": [
       "main.js",
       "preload.js",
+      "plugin-deploy.js",
+      "plugin-e2e.js",
+      "deploy-helper.ps1",
       "renderer/**/*",
       "rules.json",
       "config.example.json",
       "app.ico"
+    ],
+    "asarUnpack": [
+      "deploy-helper.ps1"
+    ],
+    "extraResources": [
+      {
+        "from": "../ae",
+        "to": "plugin-src/ae"
+      },
+      {
+        "from": "../c4d",
+        "to": "plugin-src/c4d"
+      },
+      {
+        "from": "../blender",
+        "to": "plugin-src/blender"
+      },
+      {
+        "from": "../config.example.json",
+        "to": "plugin-src/config.example.json"
+      }
     ],
     "win": {
       "target": [

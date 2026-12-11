@@ -7,6 +7,7 @@
 const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const pluginDeploy = require('./plugin-deploy');
 
 const APP_DIR = __dirname;
 const CONFIG_EXAMPLE_PATH = path.join(APP_DIR, 'config.example.json');
@@ -970,79 +971,8 @@ function buildState() {
     projects: projectList,
     recent,
     stats,
-    plugins: detectPlugins()
+    plugins: pluginDeploy.getPluginState()
   };
-}
-
-/* ------------------------------------------------------------------ */
-/* 插件检测（只读：是否已装）                                          */
-/* ------------------------------------------------------------------ */
-
-function detectPlugins() {
-  const res = [];
-  // After Effects
-  const aeRoots = [
-    process.env['ProgramFiles'] && path.join(process.env['ProgramFiles'], 'Adobe'),
-    process.env['ProgramFiles(x86)'] && path.join(process.env['ProgramFiles(x86)'], 'Adobe')
-  ].filter(Boolean);
-  let aeInstalled = false;
-  for (const r of aeRoots) {
-    if (!fs.existsSync(r)) continue;
-    try {
-      if (fs.readdirSync(r).some(n => /^Adobe After Effects/.test(n))) { aeInstalled = true; break; }
-    } catch (e) {}
-  }
-  res.push({ app: 'After Effects', ver: '2023 – 2026', installed: aeInstalled });
-
-  // Cinema 4D
-  // 实际安装可能有两种：
-  //   C:\Program Files\Maxon Cinema 4D 2026   （新版 Maxon App 直接装在 Program Files 根下）
-  //   C:\Program Files\Maxon\Cinema 4D 2026  （旧版装在 Maxon 子目录）
-  const pfDirs = [
-    process.env['ProgramFiles'],
-    process.env['ProgramFiles(x86)']
-  ].filter(Boolean);
-  let c4dInstalled = false;
-  for (const pf of pfDirs) {
-    if (!fs.existsSync(pf)) continue;
-    try {
-      if (fs.readdirSync(pf).some(n => /^(Maxon )?Cinema 4D/i.test(n))) { c4dInstalled = true; break; }
-    } catch (e) {}
-    for (const sub of ['Maxon', 'MAXON']) {
-      const r = path.join(pf, sub);
-      if (!fs.existsSync(r)) continue;
-      try {
-        if (fs.readdirSync(r).some(n => /^(Maxon )?Cinema 4D/i.test(n))) { c4dInstalled = true; break; }
-      } catch (e) {}
-    }
-    if (c4dInstalled) break;
-  }
-  res.push({ app: 'Cinema 4D', ver: 'R23 – 2026', installed: c4dInstalled });
-
-  // Blender
-  // 可能装在 C: 或 D: 的 Program Files 下，也可能在用户目录 Programs 下
-  let blenderInstalled = false;
-  const blenderRoots = [];
-  for (const drive of ['C', 'D', 'E', 'F', 'G']) {
-    const base = drive + ':' + path.sep + 'Program Files';
-    if (!fs.existsSync(base)) continue;
-    try {
-      if (fs.readdirSync(base).some(n => /^Blender/i.test(n))) { blenderInstalled = true; break; }
-    } catch (e) {}
-  }
-  if (!blenderInstalled) {
-    blenderRoots.push(
-      process.env['ProgramFiles'] && path.join(process.env['ProgramFiles'], 'Blender Foundation'),
-      process.env['ProgramFiles'] && path.join(process.env['ProgramFiles'], 'Blender'),
-      process.env['LOCALAPPDATA'] && path.join(process.env['LOCALAPPDATA'], 'Programs', 'Blender Foundation')
-    );
-    for (const r of blenderRoots.filter(Boolean)) {
-      if (fs.existsSync(r)) { blenderInstalled = true; break; }
-    }
-  }
-  res.push({ app: 'Blender', ver: '2.80 – 5.x', installed: blenderInstalled });
-
-  return res;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1169,6 +1099,10 @@ async function runCapture(win, dir) {
     }
     if (process.env.PST_E2E === '1') {
       await runWriteScenarios(win, dir);
+    }
+    if (process.env.PST_PLUGIN_E2E === '1') {
+      const { runPluginScenarios } = require('./plugin-e2e');
+      await runPluginScenarios({ win, dir, pluginDeploy });
     }
     console.log('[capture] done ->', dir);
     app.quit();
@@ -1715,6 +1649,40 @@ function registerIpc() {
     });
   });
 
+  // 插件状态（只读检测；force=true 跳过缓存）
+  ipcMain.handle('app:getPluginStatus', (_e, force) => {
+    try { return { ok: true, state: pluginDeploy.getPluginState(!!force) }; }
+    catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+  });
+
+  // 部署插件：payload.ids 为 'all' 或目标 id 数组
+  ipcMain.handle('app:deployPlugins', async (e, payload) => {
+    try {
+      const ids = payload && payload.ids;
+      const sender = e && e.sender;
+      const result = await Promise.resolve(pluginDeploy.deployPlugins({
+        ids,
+        onProgress: (p) => {
+          try { if (sender && !sender.isDestroyed()) sender.send('plugin:progress', p); } catch (err) {}
+        }
+      }));
+      return result;
+    } catch (err) {
+      return {
+        ok: false,
+        error: '部署失败：' + String(err && err.message || err),
+        results: [],
+        state: pluginDeploy.getPluginState(true)
+      };
+    }
+  });
+
+  // 路径白名单自检（仅在 PST_PLUGIN_TARGET_OVERRIDE 测试模式下可用）
+  ipcMain.handle('app:pluginSelfTest', (_e, payload) => {
+    try { return pluginDeploy.selfTest(payload); }
+    catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+  });
+
   ipcMain.on('win:control', (_e, action) => {
     if (!mainWindow) return;
     if (action === 'minimize') mainWindow.minimize();
@@ -1726,6 +1694,14 @@ function registerIpc() {
 }
 
 app.whenReady().then(() => {
+  if (process.env.PST_PLUGIN_E2E === '1') {
+    try {
+      require('./plugin-e2e').prepareFixture(process.env.PST_PLUGIN_TARGET_OVERRIDE);
+      pluginDeploy.invalidate();
+    } catch (e) {
+      console.error('[plugin-e2e] prepareFixture failed:', e);
+    }
+  }
   registerIpc();
   createWindow();
   app.on('activate', () => {
