@@ -1,0 +1,32 @@
+{
+  "pass": true,
+  "mode": "olduser",
+  "checks": [
+    {
+      "name": "老用户配置加载完成",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "已配置根目录的老用户升级后不弹引导",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "老用户 firstRunCompleted 自动视为已完成",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "已完成标记写回配置文件",
+      "pass": true,
+      "detail": "true"
+    },
+    {
+      "name": "老用户直接进入最近改动",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "finishedAt": "2026-12-11T15:33:22.844Z"
+}

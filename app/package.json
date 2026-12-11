@@ -1,8 +1,8 @@
 {
   "name": "project-spec-tool",
   "productName": "项目规范助手",
-  "version": "3.0.0-rc.3",
-  "description": "项目规范助手 v3.0 RC3 桌面版",
+  "version": "3.0.0-rc.4",
+  "description": "项目规范助手 v3.0 RC4 桌面版",
   "main": "main.js",
   "author": "ProjectSpecTool",
   "license": "MIT",
@@ -87,7 +87,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "deleteAppDataOnUninstall": false,
-      "artifactName": "ProjectSpecTool_v3.0_RC3_Setup.${ext}"
+      "artifactName": "ProjectSpecTool_v3.0_RC4_Setup.${ext}"
     }
   },
   "dependencies": {

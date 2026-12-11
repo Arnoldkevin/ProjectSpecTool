@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('api', {
   loadSampleProjects: (payload) => ipcRenderer.invoke('app:loadSampleProjects', payload),
   saveDefaults: (payload) => ipcRenderer.invoke('app:saveDefaults', payload),
   clearActiveProject: () => ipcRenderer.invoke('app:clearActiveProject'),
+  setActiveProject: (projectPath) => ipcRenderer.invoke('app:setActiveProject', projectPath),
+  setInspectorWidth: (width) => ipcRenderer.invoke('app:setInspectorWidth', width),
   setMark: (payload) => ipcRenderer.invoke('app:setMark', payload),
   saveNote: (payload) => ipcRenderer.invoke('app:saveNote', payload),
   previewRename: (payload) => ipcRenderer.invoke('app:previewRename', payload),

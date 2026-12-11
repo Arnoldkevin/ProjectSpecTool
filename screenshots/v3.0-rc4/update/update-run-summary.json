@@ -1,0 +1,190 @@
+{
+  "pass": true,
+  "generatedAt": "2026-12-11T15:34:33.067Z",
+  "currentVersion": "3.0.0-rc.4",
+  "nextVersion": "3.0.0-rc.5",
+  "base": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc4-update-temp3",
+  "shots": "D:\\orca\\workspaces\\ProjectSpecTool\\v3.0-app\\screenshots\\v3.0-rc4\\update",
+  "runs": [
+    {
+      "mode": "unreachable",
+      "present": true,
+      "pass": true,
+      "total": 19,
+      "failed": 0,
+      "failedNames": [],
+      "runOk": true,
+      "root": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc4-update-temp3\\unreachable\\projects",
+      "userData": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc4-update-temp3\\unreachable\\userdata"
+    },
+    {
+      "mode": "uptodate",
+      "present": true,
+      "pass": true,
+      "total": 18,
+      "failed": 0,
+      "failedNames": [],
+      "runOk": true,
+      "root": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc4-update-temp3\\uptodate\\projects",
+      "userData": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc4-update-temp3\\uptodate\\userdata"
+    },
+    {
+      "mode": "available",
+      "present": true,
+      "pass": true,
+      "total": 21,
+      "failed": 0,
+      "failedNames": [],
+      "runOk": true,
+      "root": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc4-update-temp3\\available\\projects",
+      "userData": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc4-update-temp3\\available\\userdata"
+    }
+  ],
+  "feedChecks": [
+    {
+      "mode": "uptodate",
+      "pass": true,
+      "name": "uptodate：检查请求读取了 latest.yml",
+      "detail": "/latest.yml, /latest.yml"
+    },
+    {
+      "mode": "uptodate",
+      "pass": true,
+      "name": "uptodate：未请求安装包（下载未在自动化中执行）",
+      "detail": "/latest.yml, /latest.yml"
+    },
+    {
+      "mode": "available",
+      "pass": true,
+      "name": "available：检查请求读取了 latest.yml",
+      "detail": "/latest.yml, /latest.yml"
+    },
+    {
+      "mode": "available",
+      "pass": true,
+      "name": "available：未请求安装包（下载未在自动化中执行）",
+      "detail": "/latest.yml, /latest.yml"
+    },
+    {
+      "mode": "unreachable",
+      "pass": true,
+      "name": "unreachable：使用已关闭端口模拟更新源不可达",
+      "detail": "http://127.0.0.1:1646"
+    }
+  ],
+  "realProjectRoot": {
+    "before": {
+      "root": "D:\\Project\\2026",
+      "exists": true,
+      "count": 28189,
+      "maxMtimeMs": 1796798332354.6794,
+      "newest": "D:\\Project\\2026\\玄策电力\\P043_20261105_玄策电力_企业宣传片\\03_AE合成工程\\01_主工程文件\\玄策电力宣传片_AE_磴口合成4k-VF最终工程_VF_凯文.aep"
+    },
+    "after": {
+      "root": "D:\\Project\\2026",
+      "exists": true,
+      "count": 28189,
+      "maxMtimeMs": 1796798332354.6794,
+      "newest": "D:\\Project\\2026\\玄策电力\\P043_20261105_玄策电力_企业宣传片\\03_AE合成工程\\01_主工程文件\\玄策电力宣传片_AE_磴口合成4k-VF最终工程_VF_凯文.aep"
+    },
+    "unchanged": true
+  },
+  "realPluginFiles": {
+    "before": [
+      {
+        "file": "C:\\Program Files\\Adobe\\Adobe After Effects 2025\\Support Files\\Scripts\\ScriptUI Panels\\项目规范助手.jsx",
+        "size": 74410,
+        "mtimeMs": 1796805434745.6228
+      },
+      {
+        "file": "C:\\Program Files\\Adobe\\Adobe After Effects 2026\\Support Files\\Scripts\\ScriptUI Panels\\项目规范助手.jsx",
+        "size": 74410,
+        "mtimeMs": 1796805434745.6228
+      },
+      {
+        "file": "C:\\Users\\Administrator\\AppData\\Roaming\\Maxon\\Maxon Cinema 4D 2023_BCDB4759\\plugins\\ProjectSpecHelper\\ProjectSpecHelper.pyp",
+        "size": 2464,
+        "mtimeMs": 1796026951675.4712
+      },
+      {
+        "file": "C:\\Users\\Administrator\\AppData\\Roaming\\Maxon\\Maxon Cinema 4D 2024_A5DBFF93\\plugins\\ProjectSpecHelper\\ProjectSpecHelper.pyp",
+        "size": 2464,
+        "mtimeMs": 1796026951675.4712
+      },
+      {
+        "file": "C:\\Users\\Administrator\\AppData\\Roaming\\Maxon\\Maxon Cinema 4D 2025_1EACE9B9\\plugins\\ProjectSpecHelper\\ProjectSpecHelper.pyp",
+        "size": 2464,
+        "mtimeMs": 1796026951675.4712
+      },
+      {
+        "file": "C:\\Users\\Administrator\\AppData\\Roaming\\Maxon\\Maxon Cinema 4D 2026_1ABCDC12\\plugins\\ProjectSpecHelper\\ProjectSpecHelper.pyp",
+        "size": 2464,
+        "mtimeMs": 1796026951675.4712
+      },
+      {
+        "file": "C:\\Users\\Administrator\\AppData\\Roaming\\Maxon\\Maxon Cinema 4D 2026_1ABCDC12_p\\plugins\\ProjectSpecHelper\\ProjectSpecHelper.pyp",
+        "size": 1190,
+        "mtimeMs": 1795687183906.9612
+      },
+      {
+        "file": "C:\\Users\\Administrator\\AppData\\Roaming\\Maxon\\Maxon Cinema 4D 2026_7C8E6080\\plugins\\ProjectSpecHelper\\ProjectSpecHelper.pyp",
+        "size": 2464,
+        "mtimeMs": 1796026951675.4712
+      },
+      {
+        "file": "C:\\Users\\Administrator\\AppData\\Roaming\\Blender Foundation\\Blender\\5.2\\scripts\\addons\\project_spec_helper.py",
+        "size": 32180,
+        "mtimeMs": 1796807589355.4287
+      }
+    ],
+    "after": [
+      {
+        "file": "C:\\Program Files\\Adobe\\Adobe After Effects 2025\\Support Files\\Scripts\\ScriptUI Panels\\项目规范助手.jsx",
+        "size": 74410,
+        "mtimeMs": 1796805434745.6228
+      },
+      {
+        "file": "C:\\Program Files\\Adobe\\Adobe After Effects 2026\\Support Files\\Scripts\\ScriptUI Panels\\项目规范助手.jsx",
+        "size": 74410,
+        "mtimeMs": 1796805434745.6228
+      },
+      {
+        "file": "C:\\Users\\Administrator\\AppData\\Roaming\\Maxon\\Maxon Cinema 4D 2023_BCDB4759\\plugins\\ProjectSpecHelper\\ProjectSpecHelper.pyp",
+        "size": 2464,
+        "mtimeMs": 1796026951675.4712
+      },
+      {
+        "file": "C:\\Users\\Administrator\\AppData\\Roaming\\Maxon\\Maxon Cinema 4D 2024_A5DBFF93\\plugins\\ProjectSpecHelper\\ProjectSpecHelper.pyp",
+        "size": 2464,
+        "mtimeMs": 1796026951675.4712
+      },
+      {
+        "file": "C:\\Users\\Administrator\\AppData\\Roaming\\Maxon\\Maxon Cinema 4D 2025_1EACE9B9\\plugins\\ProjectSpecHelper\\ProjectSpecHelper.pyp",
+        "size": 2464,
+        "mtimeMs": 1796026951675.4712
+      },
+      {
+        "file": "C:\\Users\\Administrator\\AppData\\Roaming\\Maxon\\Maxon Cinema 4D 2026_1ABCDC12\\plugins\\ProjectSpecHelper\\ProjectSpecHelper.pyp",
+        "size": 2464,
+        "mtimeMs": 1796026951675.4712
+      },
+      {
+        "file": "C:\\Users\\Administrator\\AppData\\Roaming\\Maxon\\Maxon Cinema 4D 2026_1ABCDC12_p\\plugins\\ProjectSpecHelper\\ProjectSpecHelper.pyp",
+        "size": 1190,
+        "mtimeMs": 1795687183906.9612
+      },
+      {
+        "file": "C:\\Users\\Administrator\\AppData\\Roaming\\Maxon\\Maxon Cinema 4D 2026_7C8E6080\\plugins\\ProjectSpecHelper\\ProjectSpecHelper.pyp",
+        "size": 2464,
+        "mtimeMs": 1796026951675.4712
+      },
+      {
+        "file": "C:\\Users\\Administrator\\AppData\\Roaming\\Blender Foundation\\Blender\\5.2\\scripts\\addons\\project_spec_helper.py",
+        "size": 32180,
+        "mtimeMs": 1796807589355.4287
+      }
+    ],
+    "unchanged": true
+  },
+  "notAutomated": "真实下载与安装需要访问 GitHub Releases 并拉起 NSIS 安装器，未在自动化中执行；E2E 覆盖检查、提示与下载入口。"
+}

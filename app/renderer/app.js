@@ -67,6 +67,36 @@ function markHtml(mark) {
 function kindTag(k) {
   return '<span class="kind kind-' + k + '" title="' + KIND_TITLE[k] + '">' + k + '</span>';
 }
+const PROJECT_COLORS = [
+  { solid: '#2f6bff', bg: '#e8f0ff', fg: '#1f4fd1', line: '#b9d0ff' },
+  { solid: '#0f9d76', bg: '#e3f7ef', fg: '#0a7155', line: '#b3e6d4' },
+  { solid: '#e8890c', bg: '#fff3e2', fg: '#9a5605', line: '#f3d3a2' },
+  { solid: '#8b5cf6', bg: '#f2eaff', fg: '#6635c7', line: '#d8c6fb' },
+  { solid: '#e5484d', bg: '#feeceb', fg: '#b3261e', line: '#f6c6c3' },
+  { solid: '#0891b2', bg: '#e2f5fb', fg: '#086f8a', line: '#b3e2ee' },
+  { solid: '#b07d3a', bg: '#f9f0e2', fg: '#7d5520', line: '#e8d3b0' },
+  { solid: '#6b8e23', bg: '#eef5e1', fg: '#4c6714', line: '#d3e2b4' }
+];
+
+function projectColor(projectId, name) {
+  const key = String(projectId || name || '?');
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  const m = key.match(/(\d+)/);
+  const idx = m ? (parseInt(m[1], 10) - 1 + PROJECT_COLORS.length * 4) % PROJECT_COLORS.length : h % PROJECT_COLORS.length;
+  return PROJECT_COLORS[idx];
+}
+function projectStyle(projectId, name) {
+  const c = projectColor(projectId, name);
+  return '--pc:' + c.solid + ';--pc-bg:' + c.bg + ';--pc-fg:' + c.fg + ';--pc-line:' + c.line;
+}
+function projectAvatar(projectId, name, cls) {
+  const ch = (name || projectId || '?').charAt(0).toUpperCase();
+  return '<span class="pavatar project-avatar' + (cls ? ' ' + cls : '') + '" style="' + projectStyle(projectId, name) + '" aria-hidden="true">' + esc(ch) + '</span>';
+}
+function projectDot(projectId, name) {
+  return '<i class="pdot" style="background:' + projectColor(projectId, name).solid + '"></i>';
+}
 function avatar(name) {
   const ch = (name || '?').charAt(0).toUpperCase();
   return '<span class="pavatar" aria-hidden="true">' + esc(ch) + '</span>';
@@ -106,6 +136,8 @@ const S = {
   detailPath: null,
   detail: null,
   detailView: 'proj',      // proj | out | struct
+  detailKind: 'all',       // 详情工程筛选：all | AE | C4D | BL | PR
+  detailOutCat: 'all',     // 详情产出筛选：all | DRAFT | REVIEW | FINAL | POSTER
   selected: null,          // 选中的工程 fullPath（最近改动）
   detailSelected: null,
   recentKind: 'all',       // all | AE | C4D | BL | PR
@@ -113,11 +145,13 @@ const S = {
   recentQuery: '',
   detailQuery: '',
   wallQuery: '',
+  inspWidth: 320,
+  inspDragging: false,
   renaming: null,          // 正在改名的工程 key
   renameDraft: '',
   renamePreview: null,
   renameToken: 0,
-  settingsSection: 'root', // root | defaults | active | plugins | rules | about
+  settingsSection: 'root', // root | defaults | plugins | rules | about
   settingsDemoConfirm: false,
   defaultsDraft: null,     // { defaultAuthor, defaultResolution }
   onboarding: {
@@ -167,7 +201,7 @@ function renderNav() {
   const navs = document.querySelectorAll('#tb-nav .navi');
   navs.forEach(n => {
     const p = n.dataset.page;
-    const cur = S.page === 'detail' ? 'all' : S.page;
+    const cur = S.page === 'detail' && p === 'detail' ? 'detail' : (S.page === 'onboarding' ? '' : S.page);
     n.classList.toggle('is-cur', p === cur);
   });
 }
@@ -213,23 +247,39 @@ function groupKeyOf(mtime) {
   return 'older';
 }
 
-function recentRowHtml(it, sel) {
+function engRowHtml(it, opts) {
+  opts = opts || {};
   const projName = it.projName || it.projClient || it.projId;
-  return '<div class="row row-recent' + (sel ? ' is-sel' : '') + '" data-key="' + esc(it.key) + '" data-mark="' + (it.mark || '') + '">' +
-    '<div class="row-a">' + markHtml(it.mark) + '</div>' +
-    '<div class="row-b">' +
+  const detail = !!opts.detail;
+  const cls = ['row', 'erow', detail ? 'erow-detail trow-proj' : 'erow-recent'];
+  return '<div class="' + cls.join(' ') + (opts.selected ? ' is-sel' : '') + '" data-key="' + esc(it.key) +
+      '" data-mark="' + (it.mark || '') + '" data-kind="' + esc(it.kind || '') + '" style="' + projectStyle(it.projId, projName) + '">' +
+    '<i class="erow-bar" aria-hidden="true"></i>' +
+    '<div class="erow-mark">' + markHtml(it.mark) + '</div>' +
+    '<div class="erow-main">' +
       '<div class="row-name">' + esc(it.name) + '</div>' +
-      '<div class="row-sub">' +
+      '<div class="erow-sub">' +
+        '<button type="button" class="pchip" data-proj="' + esc(it.projPath) + '" title="进入项目详情">' +
+          projectDot(it.projId, projName) + '<span>' + esc(projName) + '</span></button>' +
         (it.note ? '<span class="row-note">' + esc(firstLine(it.note)) + '</span>' : '<span class="row-note is-empty">无备注</span>') +
       '</div>' +
     '</div>' +
-    '<div class="row-p">' +
-      '<button type="button" class="row-proj" data-proj="' + esc(it.projPath) + '" title="进入项目详情">' +
-        avatar(projName) + '<span>' + esc(projName) + '</span>' + icon('chevronRight', 12) +
-      '</button>' +
-    '</div>' +
-    '<div class="row-c">' + kindTag(it.kind) + '</div>' +
-    '<div class="row-d">' + esc(it.time) + '</div>' +
+    (detail
+      ? '<div class="erow-dir mono">' + esc(topDirOf(it.relPath)) + '</div>' +
+        '<div class="erow-time mono">' + esc(it.modified || it.time || '') + '</div>' +
+        '<div class="erow-size mono">' + esc(it.sizeLabel || '') + '</div>'
+      : '<div class="erow-kind">' + kindTag(it.kind) + '</div>' +
+        '<div class="erow-time mono">' + esc(it.time) + '</div>') +
+  '</div>';
+}
+
+function groupHeadHtml(title, count, sub) {
+  return '<div class="gh">' +
+    '<span class="gh-bar"></span>' +
+    '<span class="gh-t">' + esc(title) + '</span>' +
+    (sub ? '<span class="gh-d">' + esc(sub) + '</span>' : '') +
+    '<span class="gh-sp"></span>' +
+    '<span class="gh-n">' + count + ' 条</span>' +
   '</div>';
 }
 
@@ -240,18 +290,14 @@ function renderRecent() {
 
   let body = '';
   if (!st.rootExists) {
-    body = emptyState('项目根目录不存在', '当前项目根目录「' + esc(st.root || '未配置') + '」不存在或无法访问。请到「设置 → 全局路径」重新选择项目根目录，然后重新扫描。', 'folder');
+    body = emptyState('项目根目录不存在', '当前项目根目录「' + esc(st.root || '未配置') + '」不存在或无法访问。请到「设置 → 项目根目录」重新选择，然后重新扫描。', 'folder');
   } else if (groups.length === 0) {
     body = emptyState('没有匹配的工程', '当前筛选条件下没有工程文件。可以清空搜索或切换「只看当前项目」。', 'search');
   } else {
     body = '<div class="stream">' + groups.map(g => {
       return '<section class="grp">' +
-        '<div class="gh">' +
-          '<span class="gh-t">' + g.title + '</span>' +
-          '<span class="gh-sp"></span>' +
-          '<span class="gh-n">' + g.items.length + ' 条</span>' +
-        '</div>' +
-        '<div class="grp-body">' + g.items.map(it => recentRowHtml(it, S.selected === it.key)).join('') + '</div>' +
+        groupHeadHtml(g.title, g.items.length, groupHint(g.key)) +
+        '<div class="grp-body">' + g.items.map(it => engRowHtml(it, { selected: S.selected === it.key })).join('') + '</div>' +
       '</section>';
     }).join('') +
     '<div class="stream-end">' + icon('info', 14) + ' 单击选中 · 双击打开 · ↑↓ 切换 · 回车打开 · Esc 收起</div>' +
@@ -259,13 +305,15 @@ function renderRecent() {
   }
 
   const c = S.state.stats;
-  const sub = '<div class="subbar">' +
-    '<span class="subbar-k">' + icon('clock', 14) + '共 ' + all.length + ' 条改动</span>' +
-    '<span class="subbar-sep"></span>' +
-    '<span class="subbar-k"><i class="dot dot-main"></i>' + c.totalMain + ' 主工程</span>' +
-    '<span class="subbar-k"><i class="dot dot-key"></i>' + c.totalKey + ' 重点</span>' +
-    '<span class="subbar-k"><i class="dot dot-test"></i>' + c.totalTest + ' 测试</span>' +
-    '<span class="tb-sp"></span>' +
+  const pagehead = '<div class="pagehead">' +
+    '<div class="ph-txt"><h1 class="ph-title">最近改动</h1>' +
+      '<div class="ph-sub">按修改时间汇总全部项目的工程文件</div></div>' +
+    '<div class="ph-stats">' +
+      '<span class="phstat"><b>' + all.length + '</b>条改动</span>' +
+      '<span class="phstat"><i class="dot dot-main"></i><b>' + c.totalMain + '</b>主工程</span>' +
+      '<span class="phstat"><i class="dot dot-key"></i><b>' + c.totalKey + '</b>重点</span>' +
+      '<span class="phstat"><i class="dot dot-test"></i><b>' + c.totalTest + '</b>测试</span>' +
+    '</div>' +
     '<button type="button" class="btn btn-ghost btn-sm" data-act="rescan">' + icon('refresh', 15) + '<span>重新扫描</span></button>' +
   '</div>';
 
@@ -280,14 +328,32 @@ function renderRecent() {
   '</div>';
 
   const insp = S.selected ? inspectorHtml(findRecentByKey(S.selected)) : '';
-  const html = '<div class="page page-recent' + (S.selected ? ' has-insp' : '') + '">' +
-    '<div class="content">' + toolbar + sub + '<div class="scrollarea">' + body + '</div></div>' +
-    insp +
+  const html = '<div class="page page-recent' + (insp ? ' has-insp' : '') + '">' +
+    '<div class="content">' + pagehead + toolbar + '<div class="scrollarea">' + body + '</div></div>' +
+    (insp ? inspSplitHtml() : '') + insp +
   '</div>';
   main.innerHTML = html;
 
   const si = document.getElementById('recent-search');
   if (si) { si.value = S.recentQuery; si.addEventListener('input', e => { S.recentQuery = e.target.value; renderRecent(); si.focus(); }); }
+}
+
+function groupHint(key) {
+  if (key === 'today') return '今天修改的工程';
+  if (key === 'yesterday') return '昨天修改的工程';
+  if (key === 'week') return '本周一以来';
+  return '更早的工程';
+}
+
+function wallGroupHint(key) {
+  if (key === 'today') return '今天修改的项目';
+  if (key === 'yesterday') return '昨天修改的项目';
+  if (key === 'week') return '本周一以来';
+  return '更早的项目';
+}
+
+function inspSplitHtml() {
+  return '<div class="insp-split" id="insp-split" role="separator" aria-orientation="vertical" title="拖动调整检查器宽度，双击恢复默认"></div>';
 }
 
 function findRecentByKey(key) {
@@ -528,52 +594,53 @@ function inspectorHtml(it) {
   if (!it) return '';
   const projName = it.projName || it.projClient || it.projId;
   const renaming = S.renaming === it.key;
-  return '<aside class="insp">' +
+  return '<aside class="insp" id="inspector" style="width:' + S.inspWidth + 'px">' +
     '<div class="insp-head">' +
-      '<div class="insp-eyebrow">' + kindTag(it.kind) + '<span>工程</span><span class="tb-sp"></span>' +
+      '<div class="insp-eyebrow">' + kindTag(it.kind) + '<span>工程详情</span><span class="tb-sp"></span>' +
         '<button type="button" class="iconbtn" data-act="close-insp" title="收起检查器">' + icon('close', 15) + '</button></div>' +
       '<div class="insp-title">' + esc(it.name) + '</div>' +
-      '<button type="button" class="insp-proj" data-proj="' + esc(it.projPath) + '" title="进入项目详情">' +
-        avatar(projName) + '<span>' + esc(projName) + '</span>' + icon('chevronRight', 13) +
+      '<button type="button" class="insp-proj" data-proj="' + esc(it.projPath) + '" title="进入项目详情" style="' + projectStyle(it.projId, projName) + '">' +
+        projectAvatar(it.projId, projName) + '<span>' + esc(projName) + '</span>' + icon('chevronRight', 13) +
       '</button>' +
-    '</div>' +
-    '<div class="insp-body">' +
       '<div class="insp-acts">' +
         '<button type="button" class="btn btn-primary btn-block" data-act="open-file" data-path="' + esc(it.fullPath) + '">' + icon('external', 15) + '<span>打开工程</span></button>' +
         '<button type="button" class="btn btn-default btn-icon" data-act="open-folder" data-path="' + esc(dirOf(it.fullPath)) + '" title="打开所在文件夹">' + icon('folderOpen', 16) + '</button>' +
       '</div>' +
-      '<section class="field">' +
-        '<div class="field-h">标记<span class="field-hint">点击切换，再次点击取消</span></div>' +
+    '</div>' +
+    '<div class="insp-body">' +
+      '<section class="ifield">' +
+        '<div class="ifield-h">标记<span class="ifield-hint">点击切换，再次点击取消</span></div>' +
         '<div class="markpick">' +
           markPick('main', it.mark, '主工程') +
           markPick('key', it.mark, '重点') +
           markPick('test', it.mark, '测试') +
         '</div>' +
       '</section>' +
-      '<section class="field">' +
-        '<div class="field-h">备注<span class="field-hint" id="note-status">失焦或 Ctrl+Enter 保存</span></div>' +
+      '<section class="ifield">' +
+        '<div class="ifield-h">备注<span class="ifield-hint" id="note-status">失焦或 Ctrl+Enter 保存</span></div>' +
         '<textarea id="note-edit" class="notebox notedit" placeholder="记录这个工程的用途、进度或注意事项…" spellcheck="false" data-key="' + esc(it.key) + '">' + esc(it.note || '') + '</textarea>' +
       '</section>' +
-      '<section class="field">' +
-        '<div class="field-h"><span class="field-h-l">工程改名</span>' +
-          '<span class="field-hint">按 v2.2 命名规则' + (it.kind ? ' · ' + (it.kind === 'C4D' || it.kind === 'BL' ? 'CG' : it.kind) : '') + '</span>' +
+      '<section class="ifield">' +
+        '<div class="ifield-h"><span class="ifield-h-l">工程改名</span>' +
           '<span class="tb-sp"></span>' +
           '<button type="button" class="btn btn-ghost btn-sm" data-act="' + (renaming ? 'rename-cancel' : 'rename-open') + '">' +
             icon('file', 14) + '<span>' + (renaming ? '取消' : '重命名') + '</span></button>' +
         '</div>' +
+        '<div class="rename-hint">' + icon('info', 13) + '<span>只改文件名，不改文件内容；按命名规则重命名</span></div>' +
         (renaming ? renamePanelHtml(it) : '') +
       '</section>' +
-      '<section class="field">' +
-        '<div class="field-h">完整路径</div>' +
+      '<section class="ifield ifield-meta">' +
+        '<div class="ifield-h">元信息</div>' +
         '<div class="pathbox">' + icon('file', 14) + '<span>' + esc(it.fullPath) + '</span></div>' +
-        '<div class="field-row"><span class="muted">最后修改 ' + esc(it.modified) + ' · ' + esc(it.sizeLabel) + '</span>' +
-          '<button type="button" class="btn btn-ghost btn-sm" data-act="copy" data-path="' + esc(it.fullPath) + '">' + icon('copy', 14) + '<span>复制</span></button></div>' +
-      '</section>' +
-      '<section class="field">' +
-        '<div class="field-kv"><span>所在目录</span><b>' + esc(it.dir) + '</b></div>' +
-        '<div class="field-kv"><span>工程类型</span><b>' + KIND_TITLE[it.kind] + '</b></div>' +
-        '<div class="field-kv"><span>所属项目</span>' +
-          '<button type="button" class="linkbtn" data-proj="' + esc(it.projPath) + '">' + esc(projName) + '</button></div>' +
+        '<div class="meta-list">' +
+          '<div class="meta-row"><span>大小</span><b>' + esc(it.sizeLabel) + '</b></div>' +
+          '<div class="meta-row"><span>最后修改</span><b>' + esc(it.modified || it.time || '—') + '</b></div>' +
+          '<div class="meta-row"><span>所在目录</span><b class="mono">' + esc(it.dir || topDirOf(it.relPath)) + '</b></div>' +
+          '<div class="meta-row"><span>工程类型</span><b>' + KIND_TITLE[it.kind] + '</b></div>' +
+        '</div>' +
+        '<div class="ifield-foot">' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-act="copy" data-path="' + esc(it.fullPath) + '">' + icon('copy', 14) + '<span>复制完整路径</span></button>' +
+        '</div>' +
       '</section>' +
     '</div>' +
   '</aside>';
@@ -613,6 +680,16 @@ function dirOf(p) {
 /* =====================================================================
    全部项目
    ===================================================================== */
+function groupHeadHtml(title, count, sub, unit) {
+  return '<div class="gh">' +
+    '<span class="gh-bar"></span>' +
+    '<span class="gh-t">' + esc(title) + '</span>' +
+    (sub ? '<span class="gh-d">' + esc(sub) + '</span>' : '') +
+    '<span class="gh-sp"></span>' +
+    '<span class="gh-n">' + count + ' ' + (unit || '条') + '</span>' +
+  '</div>';
+}
+
 function wallProjects() {
   const st = S.state;
   let list = st.projects.slice();
@@ -623,38 +700,65 @@ function wallProjects() {
   return list;
 }
 
+function wallGroups(list) {
+  const order = ['today', 'yesterday', 'week', 'older'];
+  const titles = { today: '今天', yesterday: '昨天', week: '本周', older: '更早' };
+  const map = {};
+  order.forEach(k => map[k] = { key: k, title: titles[k], items: [] });
+  list.forEach(p => map[groupKeyOf(p.modified || 0)].items.push(p));
+  order.forEach(k => map[k].items.sort((a, b) => (b.modified || 0) - (a.modified || 0)));
+  return order.filter(k => map[k].items.length > 0).map(k => map[k]);
+}
+
 function renderWall() {
   const st = S.state;
   const list = wallProjects();
+  const groups = wallGroups(list);
 
-  const toolbar = '<div class="toolbar toolbar-wall">' +
-    '<div class="wall-head"><div class="wall-title">全部项目<span class="wall-count">' + list.length + '</span></div>' +
-      '<div class="muted">' + st.stats.totalProjects + ' 个项目 · ' + st.stats.totalEng + ' 个工程 · ' + st.stats.totalSize + '</div></div>' +
-    '<span class="tb-sp"></span>' +
-    searchBox('wall-search', '搜索编号 / 项目名 / 路径') +
-    seg([{ key: 'list', label: '列表', icon: 'list' }, { key: 'cards', label: '卡片', icon: 'grid' }], S.wallMode, 'segseg-sm') +
+  const pagehead = '<div class="pagehead pagehead-wall">' +
+    '<div class="ph-txt"><h1 class="ph-title">全部项目</h1>' +
+      '<div class="ph-sub">按最近修改时间分组 · 当前激活项目高亮显示</div></div>' +
+    '<div class="ph-stats">' +
+      '<span class="phstat"><b>' + st.stats.totalProjects + '</b>个项目</span>' +
+      '<span class="phstat"><b>' + st.stats.totalEng + '</b>个工程</span>' +
+      '<span class="phstat"><b>' + st.stats.totalSize + '</b>工程占用</span>' +
+    '</div>' +
+    '<div class="ph-actions">' +
+      searchBox('wall-search', '搜索编号 / 项目名 / 路径') +
+      seg([{ key: 'list', label: '列表', icon: 'list' }, { key: 'cards', label: '卡片', icon: 'grid' }], S.wallMode, 'segseg-sm') +
+    '</div>' +
   '</div>';
 
   let body = '';
   if (list.length === 0) {
     body = emptyState('没有项目', st.rootExists ? '根目录下没有符合 Pxxx_YYYYMMDD_客户_项目名 命名的项目文件夹。' : '项目根目录不存在，请到设置里确认路径。', 'folder');
   } else if (S.wallMode === 'cards') {
-    body = '<div class="wall-cards">' + list.map(p => wallCardHtml(p)).join('') + '</div>';
+    body = '<div class="wall-scroll"><div class="wall-cards-wrap">' + groups.map(g => {
+      return '<section class="wall-group" data-group="' + g.key + '">' +
+        groupHeadHtml(g.title, g.items.length, wallGroupHint(g.key), '个项目') +
+        '<div class="wall-cards">' + g.items.map(p => wallCardHtml(p)).join('') + '</div>' +
+      '</section>';
+    }).join('') + '</div></div>';
   } else {
-    body = '<div class="wall-list">' +
+    body = '<div class="wall-scroll">' +
       '<div class="thead thead-wall">' +
         '<div class="w-id">编号</div><div class="w-name">项目名称</div><div class="w-cnt">工程</div><div class="w-out">主/重</div><div class="w-mod">最后改动</div><div class="w-st">状态</div><div class="w-op"></div>' +
       '</div>' +
-      '<div class="rows">' + list.map(p => wallRowHtml(p)).join('') + '</div>' +
+      groups.map(g => {
+        return '<section class="wall-group" data-group="' + g.key + '">' +
+          groupHeadHtml(g.title, g.items.length, wallGroupHint(g.key), '个项目') +
+          '<div class="rows">' + g.items.map(p => wallRowHtml(p)).join('') + '</div>' +
+        '</section>';
+      }).join('') +
     '</div>';
   }
 
   const statusbar = '<div class="statusbar"><span>共 ' + st.stats.totalProjects + ' 个项目 · ' + st.stats.totalEng + ' 个工程</span><span class="tb-sp"></span>' +
-    (st.activeProject ? '<span>当前激活 <b class="mono">' + esc(st.activeProject.id) + '</b> ' + esc(st.activeProject.name) + '</span>' : '') +
+    (st.activeProject ? '<span>当前激活 <b class="mono">' + esc(st.activeProject.id) + '</b> ' + esc(st.activeProject.name) + '</span>' : '<span>未激活项目</span>') +
     '<span class="statusbar-sep"></span><span>双击打开项目目录</span></div>';
 
   main.innerHTML = '<div class="page page-wall">' +
-    '<div class="content">' + toolbar + body + statusbar + '</div>' +
+    '<div class="content">' + pagehead + body + statusbar + '</div>' +
   '</div>';
 
   const si = document.getElementById('wall-search');
@@ -663,25 +767,32 @@ function renderWall() {
 
 function wallRowHtml(p) {
   const isActive = S.state.activeProject && p.id === S.state.activeProject.id;
-  return '<div class="wrow' + (isActive ? ' is-active' : '') + '" data-proj="' + esc(p.path) + '">' +
-    '<div class="w-id">' + avatar(p.name || p.client) + '<span>' + esc(p.id) + '</span></div>' +
+  return '<div class="wrow' + (isActive ? ' is-active' : '') + '" data-proj="' + esc(p.path) + '" style="' + projectStyle(p.id, p.name) + '">' +
+    '<div class="w-id">' + projectAvatar(p.id, p.name || p.client) + '<span>' + esc(p.id) + '</span></div>' +
     '<div class="w-name">' + esc(p.name || p.fullName) + '</div>' +
     '<div class="w-cnt">' + p.count + '</div>' +
     '<div class="w-out">' + p.mainCount + '/' + p.keyCount + '</div>' +
     '<div class="w-mod">' + esc(p.mtimeLabel || '—') + '</div>' +
-    '<div class="w-st">' + (isActive ? '<span class="badge-active badge-sm">' + icon('dot', 11) + '当前激活</span>' : '') + '</div>' +
+    '<div class="w-st">' + (isActive ? '<span class="badge-active">' + icon('dot', 11) + '当前激活</span>' : '') + '</div>' +
     '<div class="w-op">' + icon('chevronRight', 15) + '</div>' +
   '</div>';
 }
 
 function wallCardHtml(p) {
   const isActive = S.state.activeProject && p.id === S.state.activeProject.id;
-  return '<div class="wcard' + (isActive ? ' is-active' : '') + '" data-proj="' + esc(p.path) + '">' +
-    '<div class="wcard-top">' + avatar(p.name || p.client) + '<span class="wcard-id">' + esc(p.id) + '</span><span class="tb-sp"></span>' +
-      (isActive ? '<span class="badge-active badge-sm">' + icon('dot', 11) + '当前激活</span>' : '') + '</div>' +
+  return '<div class="wcard' + (isActive ? ' is-active' : '') + '" data-proj="' + esc(p.path) + '" style="' + projectStyle(p.id, p.name) + '">' +
+    '<div class="wcard-top">' + projectAvatar(p.id, p.name || p.client) +
+      '<div class="wcard-txt"><span class="wcard-id mono">' + esc(p.id) + '</span>' +
+        '<span class="wcard-client">' + esc(p.client || '') + '</span></div>' +
+      '<span class="tb-sp"></span>' +
+      (isActive ? '<span class="badge-active">' + icon('dot', 11) + '当前激活</span>' : '') + '</div>' +
     '<div class="wcard-name">' + esc(p.name || p.fullName) + '</div>' +
-    '<div class="wcard-meta"><span>' + p.count + ' 工程</span><i></i><span>' + p.mainCount + ' 主</span><i></i><span>' + p.keyCount + ' 重点</span></div>' +
-    '<div class="wcard-foot"><span>' + icon('clock', 13) + esc(p.mtimeLabel || '—') + '</span><span class="tb-sp"></span><span class="wcard-go">进入项目' + icon('chevronRight', 13) + '</span></div>' +
+    '<div class="wcard-meta">' +
+      '<span><b>' + p.count + '</b> 工程</span><i></i>' +
+      '<span><b>' + p.mainCount + '</b> 主工程</span><i></i>' +
+      '<span><b>' + p.keyCount + '</b> 重点</span></div>' +
+    '<div class="wcard-foot"><span>' + icon('clock', 13) + esc(p.mtimeLabel || '—') + '</span><span class="tb-sp"></span>' +
+      '<span class="wcard-go">进入项目' + icon('chevronRight', 13) + '</span></div>' +
   '</div>';
 }
 
@@ -691,36 +802,92 @@ function wallCardHtml(p) {
 async function openProjectDetail(projectPath) {
   const res = await window.api.getProjectDetail(projectPath);
   if (!res.ok) { toast('读取项目详情失败：' + (res.error || '未知错误'), true); return; }
+  if (!res.detail) { S.page = 'detail'; S.detailPath = null; S.detail = null; render(); return; }
   S.page = 'detail';
   S.detailPath = projectPath;
   S.detail = res.detail;
   S.detailView = 'proj';
+  S.detailKind = 'all';
+  S.detailOutCat = 'all';
   S.detailSelected = null;
   S.detailQuery = '';
+  // 进入项目详情即把该项目记为当前激活项目；失败不阻断浏览。
+  if (S.state) {
+    const p = (S.state.projects || []).find(x => x.path === projectPath) || null;
+    if (p) { S.state.activeProject = p; S.state.activeId = p.id; }
+    try { await window.api.setActiveProject(projectPath); } catch (e) {}
+  }
   render();
+}
+
+function openDetailPage() {
+  if (S.detailPath && S.state && (S.state.projects || []).some(p => p.path === S.detailPath)) {
+    openProjectDetail(S.detailPath);
+    return;
+  }
+  if (S.state && S.state.activeProject) {
+    openProjectDetail(S.state.activeProject.path);
+    return;
+  }
+  S.page = 'detail';
+  S.detailPath = null;
+  S.detail = null;
+  render();
+}
+
+function renderDetailEmpty() {
+  const st = S.state || {};
+  main.innerHTML = '<div class="page page-detail page-detail-empty">' +
+    '<div class="pagehead"><div class="ph-txt"><h1 class="ph-title">项目详情</h1>' +
+      '<div class="ph-sub">查看当前项目的工程、产出与目录结构</div></div></div>' +
+    '<div class="detail-empty">' +
+      '<span class="empty-ic">' + icon('layout', 44) + '</span>' +
+      '<div class="empty-title">还没有选中项目</div>' +
+      '<div class="empty-desc">从「全部项目」里选一个项目，或先加载示例项目。双击项目、或在全部项目里点击任意项目，都会进入这里。</div>' +
+      '<button type="button" class="btn btn-primary" data-act="goto-all">' + icon('grid', 16) + '<span>前往全部项目</span></button>' +
+    '</div>' +
+  '</div>';
 }
 
 function renderDetail() {
   const d = S.detail;
-  if (!d) { main.innerHTML = emptyState('无法读取项目', '项目详情数据为空。', 'folder'); return; }
+  if (!d) { renderDetailEmpty(); return; }
+
+  const isActive = S.state.activeProject && S.state.activeProject.path === d.path;
+  const projectOpts = (S.state.projects || []).map(p =>
+    '<option value="' + esc(p.path) + '"' + (p.path === d.path ? ' selected' : '') + '>' +
+      esc(p.id + ' · ' + (p.name || p.fullName)) + '</option>').join('');
 
   const header = '<header class="phead">' +
     '<div class="phead-main">' +
-      avatar(d.name || d.client) + ' ' +
+      projectAvatar(d.id, d.name || d.client, 'pavatar-lg') +
       '<div class="phead-txt">' +
-        '<div class="phead-name">' + esc(d.name || d.fullName) + '</div>' +
-        '<div class="phead-id">' + esc(d.id) + ' · ' + esc(d.client) + '</div>' +
+        '<div class="phead-titleline">' +
+          '<h1 class="phead-name">' + esc(d.name || d.fullName) + '</h1>' +
+          (isActive ? '<span class="badge-active badge-active-lg">' + icon('dot', 11) + '当前激活</span>' : '') +
+        '</div>' +
+        '<div class="phead-id">' + esc(d.id) + ' · ' + esc(d.client) + ' · ' + esc(d.date) + '</div>' +
         '<button type="button" class="phead-path" data-act="open-folder" data-path="' + esc(d.path) + '" title="在资源管理器打开">' +
           icon('folder', 13) + '<span>' + esc(d.path) + '</span>' + icon('copy', 12) +
         '</button>' +
       '</div>' +
       '<span class="tb-sp"></span>' +
+      '<div class="phead-acts">' +
+        '<label class="phead-switch"><span>切换项目</span>' +
+          '<select id="detail-proj-switch" class="input input-select">' + projectOpts + '</select></label>' +
+        '<button type="button" class="btn btn-default" data-act="open-folder" data-path="' + esc(d.path) + '">' + icon('folderOpen', 16) + '<span>打开项目目录</span></button>' +
+      '</div>' +
+    '</div>' +
+    '<div class="phead-statline">' +
       '<div class="phead-stats">' +
         '<div class="stat"><span class="stat-n">' + d.stats.eng + '</span><span class="stat-l">工程</span></div>' +
         '<div class="stat"><span class="stat-n">' + d.stats.outputs + '</span><span class="stat-l">产出</span></div>' +
         '<div class="stat"><span class="stat-n">' + d.stats.dirsOk + '/' + d.stats.dirsTotal + '</span><span class="stat-l">标准目录</span></div>' +
       '</div>' +
-      '<button type="button" class="btn btn-ghost btn-icon" data-act="open-folder" data-path="' + esc(d.path) + '" title="在资源管理器打开">' + icon('folderOpen', 16) + '</button>' +
+      '<span class="phead-statsep"></span>' +
+      '<span class="phead-statnote">工程占用 ' + d.stats.engSize + '</span>' +
+      '<span class="tb-sp"></span>' +
+      '<span class="phead-statnote">' + icon('star', 13) + d.stats.main + ' 主工程 · ' + d.stats.key + ' 重点 · ' + d.stats.test + ' 测试</span>' +
     '</div>' +
   '</header>';
 
@@ -730,40 +897,43 @@ function renderDetail() {
       { key: 'out', label: '产出', n: d.stats.outputs },
       { key: 'struct', label: '结构' }
     ], S.detailView, 'segseg-lg') +
-    '<span class="tb-sp"></span>' +
-    '<button type="button" class="btn btn-ghost btn-sm" data-act="back">' + icon('back', 14) + '<span>返回</span></button>' +
   '</div>';
 
   let searchbar = '';
   let body = '';
   if (S.detailView === 'proj') {
     searchbar = '<div class="searchbar">' + searchBox('detail-search', '搜索工程名、路径或备注') +
-      '<span class="searchmeta">' + d.stats.main + ' 主工程 · ' + d.stats.key + ' 重点 · ' + d.stats.test + ' 测试</span></div>';
+      '<span class="tb-sp"></span></div>';
     body = viewEng();
   } else if (S.detailView === 'out') {
-    searchbar = '<div class="searchbar">' + searchBox('detail-search', '搜索文件名') + '</div>';
+    searchbar = '<div class="searchbar">' + searchBox('detail-search', '搜索文件名或目录') +
+      '<span class="searchmeta">' + icon('info', 13) + '点击分类只看对应产出</span></div>';
     body = viewOut();
   } else {
     searchbar = '<div class="searchbar"><span class="searchmeta">' + icon('clock', 13) + '按规则模板检查目录，只读</span><span class="tb-sp"></span></div>';
     body = viewStruct();
   }
 
-  const insp = (S.detailView !== 'struct' && S.detailSelected) ? detailInspectorHtml() : '';
+  const insp = (S.detailView === 'proj' && S.detailSelected) ? detailInspectorHtml() : '';
   const html = '<div class="page page-detail' + (insp ? ' has-insp' : '') + '">' +
     '<div class="content">' + header + secbar + searchbar + '<div class="pagebody">' + body + '</div></div>' +
-    insp +
+    (insp ? inspSplitHtml() : '') + insp +
   '</div>';
   main.innerHTML = html;
+
+  const sw = document.getElementById('detail-proj-switch');
+  if (sw) sw.addEventListener('change', e => { openProjectDetail(e.target.value); });
 
   const si = document.getElementById('detail-search');
   if (si) {
     si.value = S.detailQuery;
-    si.addEventListener('input', e => { S.detailQuery = e.target.value; renderDetail(); si.focus(); });
+    si.addEventListener('input', e => { S.detailQuery = e.target.value; if (S.detailView === 'out') renderDetail(); else renderDetail(); si.focus(); });
   }
 }
 
 function filteredEng() {
   let list = S.detail.eng.slice();
+  if (S.detailKind !== 'all') list = list.filter(e => e.kind === S.detailKind);
   if (S.detailQuery) {
     const q = S.detailQuery.toLowerCase();
     list = list.filter(e => (e.name + ' ' + e.relPath + ' ' + e.note).toLowerCase().includes(q));
@@ -771,55 +941,110 @@ function filteredEng() {
   return list;
 }
 
+function engTypeCounts() {
+  const map = { all: S.detail.eng.length, AE: 0, C4D: 0, BL: 0, PR: 0 };
+  for (const e of S.detail.eng) map[e.kind] = (map[e.kind] || 0) + 1;
+  return map;
+}
+
+function timeGroupsOf(list) {
+  const order = ['today', 'yesterday', 'week', 'older'];
+  const titles = { today: '今天', yesterday: '昨天', week: '本周', older: '更早' };
+  const map = {};
+  order.forEach(k => map[k] = { key: k, title: titles[k], items: [] });
+  list.forEach(it => map[groupKeyOf(it.mtime)].items.push(it));
+  return order.filter(k => map[k].items.length > 0).map(k => map[k]);
+}
+
 function viewEng() {
   const list = filteredEng();
+  const counts = engTypeCounts();
+  const types = ['AE', 'C4D', 'BL', 'PR'].filter(k => counts[k] > 0);
+  const filterbar = '<div class="dfilters">' +
+    '<span class="dfilters-k">类型</span>' +
+    '<button type="button" class="dchip' + (S.detailKind === 'all' ? ' is-on' : '') + '" data-ekind="all">全部<b>' + counts.all + '</b></button>' +
+    types.map(k => '<button type="button" class="dchip' + (S.detailKind === k ? ' is-on' : '') + '" data-ekind="' + k + '">' + k + '<b>' + counts[k] + '</b></button>').join('') +
+    '<span class="tb-sp"></span>' +
+    '<span class="dfilters-note">共 ' + list.length + ' 个工程</span>' +
+  '</div>';
+
   if (list.length === 0) {
-    return '<div class="listwrap">' + emptyState('没有工程', '该项目下未扫描到工程文件，或搜索无结果。', 'search') + '</div>';
+    return filterbar + '<div class="listwrap">' + emptyState('没有工程', '当前筛选条件下没有工程文件，或该项目下未扫描到工程。', 'search') + '</div>';
   }
-  return '<div class="listwrap">' +
-    '<div class="thead thead-proj">' +
-      '<div class="c-mark">标记</div><div class="c-name">工程名</div><div class="c-dir">所在目录</div><div class="c-mod">最近修改</div><div class="c-size">大小</div><div class="c-kind"></div>' +
+  const groups = timeGroupsOf(list);
+  return filterbar + '<div class="listwrap"><div class="theads thead-proj">' +
+      '<div class="c-mark">标记</div><div class="c-name">工程名 / 所属项目</div><div class="c-dir">所在目录</div><div class="c-mod">最近修改</div><div class="c-size">大小</div><div class="c-kind"></div>' +
     '</div>' +
-    '<div class="rows">' + list.map(e => {
-      return '<div class="row trow-proj' + (S.detailSelected === e.key ? ' is-sel' : '') + '" data-key="' + esc(e.key) + '">' +
-        '<div class="c-mark">' + markHtml(e.mark) + '</div>' +
-        '<div class="c-name"><div class="row-name">' + esc(e.name) + '</div>' +
-          '<div class="row-sub">' + (e.note ? '<span class="row-note">' + esc(firstLine(e.note)) + '</span>' : '<span class="row-note is-empty">无备注</span>') + '</div></div>' +
-        '<div class="c-dir">' + esc(e.relPath) + '</div>' +
-        '<div class="c-mod">' + esc(e.modified) + '</div>' +
-        '<div class="c-size">' + esc(e.sizeLabel) + '</div>' +
-        '<div class="c-kind">' + kindTag(e.kind) + '</div>' +
-      '</div>';
-    }).join('') + '</div>' +
+    groups.map(g => '<section class="dgroup" data-group="' + g.key + '">' +
+      groupHeadHtml(g.title, g.items.length, null, '个工程') +
+      g.items.map(e => engRowHtml(e, { detail: true, selected: S.detailSelected === e.key })).join('') +
+    '</section>').join('') +
   '</div>';
 }
 
 function filteredOut() {
   let list = S.detail.outputs.slice();
+  if (S.detailOutCat !== 'all') list = list.filter(o => o.category === S.detailOutCat);
   if (S.detailQuery) {
     const q = S.detailQuery.toLowerCase();
-    list = list.filter(o => o.name.toLowerCase().includes(q));
+    list = list.filter(o => (o.name + ' ' + (o.relDir || '')).toLowerCase().includes(q));
   }
   return list;
 }
 
+const OUT_CATS = [
+  { key: 'DRAFT', label: 'DRAFT 草稿' },
+  { key: 'REVIEW', label: 'REVIEW 审片' },
+  { key: 'FINAL', label: 'FINAL 最终交付' },
+  { key: 'POSTER', label: 'POSTER 封面' }
+];
+
+function outCatIcon(cat) {
+  if (cat === 'POSTER') return 'layout';
+  if (cat === 'FINAL') return 'check';
+  if (cat === 'REVIEW') return 'clock';
+  return 'file';
+}
+
+function outputRowHtml(o) {
+  const catLabel = (OUT_CATS.find(c => c.key === o.category) || {}).label || o.category;
+  return '<div class="orow" data-cat="' + esc(o.category) + '" data-key="' + esc(o.key) + '" style="' + projectStyle(S.detail.id, S.detail.name) + '">' +
+    '<span class="othumb othumb-' + esc(o.category) + '">' + icon(outCatIcon(o.category), 18) + '<b>' + esc(o.ext) + '</b></span>' +
+    '<div class="omain">' +
+      '<div class="oname">' + esc(o.name) + '</div>' +
+      '<div class="osub"><span class="ocat ocat-' + esc(o.category) + '">' + esc(catLabel) + '</span>' +
+        '<span class="odir mono" title="' + esc(o.relDir) + '">' + esc(o.relDir) + '</span></div>' +
+    '</div>' +
+    '<div class="osize mono">' + esc(o.sizeLabel) + '</div>' +
+    '<div class="otime mono">' + esc(o.date) + '</div>' +
+    '<div class="oacts">' +
+      '<button type="button" class="btn btn-default btn-sm" data-act="open-file" data-path="' + esc(o.fullPath) + '">' + icon('external', 14) + '<span>打开</span></button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-act="show-in-folder" data-path="' + esc(o.fullPath) + '">' + icon('folderOpen', 14) + '<span>在文件夹中显示</span></button>' +
+    '</div>' +
+  '</div>';
+}
+
 function viewOut() {
+  const d = S.detail;
+  const cats = d.stats.outCats || { DRAFT: 0, REVIEW: 0, FINAL: 0, POSTER: 0 };
+  const tabs = '<div class="outtabs">' +
+    '<button type="button" class="ocat-tab' + (S.detailOutCat === 'all' ? ' is-on' : '') + '" data-ocat="all">全部<b>' + d.outputs.length + '</b></button>' +
+    OUT_CATS.map(c => '<button type="button" class="ocat-tab ocat-tab-' + c.key + (S.detailOutCat === c.key ? ' is-on' : '') + '" data-ocat="' + c.key + '">' +
+      icon(outCatIcon(c.key), 15) + '<span>' + c.label + '</span><b>' + (cats[c.key] || 0) + '</b></button>').join('') +
+  '</div>';
+
   const list = filteredOut();
   if (list.length === 0) {
-    return '<div class="listwrap">' + emptyState('没有产出', '该项目下未扫描到成片/小样文件。', 'search') + '</div>';
+    return tabs + '<div class="listwrap">' + emptyState('没有产出', S.detailOutCat === 'all' ? '该项目下未扫描到成片、小样或封面文件。' : '该分类下没有产出，切换其它分类看看。', 'search') + '</div>';
   }
-  return '<div class="listwrap">' +
-    '<div class="thead thead-out">' +
-      '<div class="o-name">文件名</div><div class="o-use">用途</div><div class="o-date">修改时间</div><div class="o-size">大小</div>' +
+  const groups = timeGroupsOf(list);
+  return tabs + '<div class="listwrap"><div class="theads thead-out">' +
+      '<div class="o-name">文件名 / 目录</div><div class="o-size">大小</div><div class="o-date">修改时间</div><div class="o-op">操作</div>' +
     '</div>' +
-    '<div class="rows">' + list.map(o => {
-      return '<div class="row trow-out">' +
-        '<div class="o-name"><div class="row-name">' + esc(o.name) + '</div></div>' +
-        '<div class="o-use"><span class="use' + (o.use === '最终交付' ? ' use-final' : '') + '">' + esc(o.use) + '</span></div>' +
-        '<div class="o-date">' + esc(o.date) + '</div>' +
-        '<div class="o-size">' + esc(o.sizeLabel) + '</div>' +
-      '</div>';
-    }).join('') + '</div>' +
+    groups.map(g => '<section class="dgroup" data-group="' + g.key + '">' +
+      groupHeadHtml(g.title, g.items.length, null, '个产出') +
+      g.items.map(o => outputRowHtml(o)).join('') +
+    '</section>').join('') +
   '</div>';
 }
 
@@ -1074,7 +1299,6 @@ async function handleOnboardingAction(act) {
 const SET_SECTIONS = [
   { key: 'root', label: '项目根目录', ic: 'folder' },
   { key: 'defaults', label: '默认值', ic: 'sliders' },
-  { key: 'active', label: '当前激活项目', ic: 'star' },
   { key: 'plugins', label: '软件与插件', ic: 'layout' },
   { key: 'rules', label: '规则模板', ic: 'list' },
   { key: 'about', label: '关于', ic: 'info' }
@@ -1097,7 +1321,6 @@ function renderSettings() {
 function settingsPanelHtml(st, key) {
   if (key === 'root') return settingsRootHtml(st);
   if (key === 'defaults') return settingsDefaultsHtml(st);
-  if (key === 'active') return settingsActiveHtml(st);
   if (key === 'plugins') return settingsPluginsHtml(st);
   if (key === 'rules') return settingsRulesHtml(st);
   return settingsAboutHtml(st);
@@ -1133,13 +1356,23 @@ function settingsRootHtml(st) {
       '<div class="input mono input-wide">' + icon('file', 14) + '<span>' + esc(st.configPath || '—') + '</span></div>' +
       btn('在文件夹中显示', { cls: 'btn-ghost btn-sm', icon: 'folderOpen', dataKey: 'reveal-config' }) +
       '</div></div>' +
+    '<div class="formrow demo-loc-row" data-demo-loc><label>示例项目位置</label><div class="formctl">' +
+      '<div class="input mono input-wide demo-path">' + icon('folder', 14) +
+        '<span data-demo-dir>' + esc(demo.targetDir || '—') + '</span>' +
+        '<span class="demo-badge">' + esc(demo.destLabel || '') + '</span></div>' +
+      (demo.targetExists ? '<span class="status status-ok">' + icon('check', 12) + '已存在 ' + demo.targetCount + ' 个</span>' : '<span class="status status-empty">尚未加载</span>') +
+      '<button type="button" class="btn btn-default btn-sm" data-act="open-folder" data-path="' + esc(demo.targetDir || '') + '">' + icon('folderOpen', 14) + '<span>打开所在文件夹</span></button>' +
+      '</div></div>' +
+    '<div class="formrow"><label>放置规则</label><div class="formctl">' +
+      '<span class="muted">安装目录可写时放在「安装目录\\DemoProjects」；不可写回退到「D:\\ProjectSpecTool\\DemoProjects」；D 盘不可用再回退用户目录。不会写入 Program Files。</span>' +
+      '</div></div>' +
     demoBox +
     '<div class="rules setrules">' +
       '<div class="rule"><span class="rule-k">命名规则</span><span class="rule-v mono">P001_20261201_客户_项目名</span></div>' +
       '<div class="rule"><span class="rule-k">文件夹格式</span><span class="rule-v mono">' + esc((st.rules && st.rules.folderTemplate) || '{ID}_{DATE}_{CLIENT}_{PROJECT}') + '</span></div>' +
       '<div class="rule"><span class="rule-k">说明</span><span class="rule-v">编号_日期_客户_项目名。不符合这个命名的文件夹不会显示在列表里。</span></div>' +
       '<div class="rule"><span class="rule-k">示例项目</span><span class="rule-v">' + (demo.sourceExists
-        ? '内置 ' + demo.sourceCount + ' 个示例，可复制到用户数据目录（' + esc(demo.targetDir || '') + '）'
+        ? '内置 ' + demo.sourceCount + ' 个示例，可复制到上方「示例项目位置」（' + esc(demo.targetDir || '') + '）'
         : '未找到内置示例资源') + '</span></div>' +
     '</div>' +
   '</section>';
@@ -1166,24 +1399,6 @@ function settingsDefaultsHtml(st) {
       '<button type="button" class="btn btn-primary btn-sm" data-act="save-defaults">' + icon('check', 14) + '<span>保存默认值</span></button>' +
       '<span class="muted">用于工程改名时自动填入署名与分辨率标签</span>' +
       '</div></div>' +
-  '</section>';
-}
-
-function settingsActiveHtml(st) {
-  const p = st.activeProject;
-  return '<section class="card setpanel" data-set-panel="active">' +
-    '<div class="card-h"><div><div class="card-title">当前激活项目</div>' +
-      '<div class="card-desc">主界面列表可以只看当前项目；清除后不再自动选择最近改动的项目</div></div></div>' +
-    (p ? '<div class="setactive">' +
-      '<span class="pavatar pavatar-lg">' + esc((p.name || p.client || '?').charAt(0).toUpperCase()) + '</span>' +
-      '<div class="setactive-txt"><b>' + esc(p.name || p.fullName) + '</b>' +
-        '<span class="mono">' + esc(p.id) + ' · ' + esc(p.date) + ' · ' + esc(p.client) + '</span>' +
-        '<span class="mono setactive-path">' + esc(p.path) + '</span></div>' +
-      '<span class="tb-sp"></span>' +
-      '<button type="button" class="btn btn-default btn-sm" data-act="open-detail" data-proj="' + esc(p.path) + '">' + icon('external', 14) + '<span>打开项目</span></button>' +
-      '<button type="button" class="btn btn-ghost btn-sm" data-act="clear-active">' + icon('close', 14) + '<span>清除</span></button>' +
-    '</div>' : '<div class="setactive setactive-empty">' + icon('info', 16) +
-      '<div class="setactive-txt"><b>未激活任何项目</b><span>在「全部项目」里打开项目后，这里会显示最近使用的项目。</span></div></div>') +
   '</section>';
 }
 
@@ -1301,7 +1516,7 @@ function settingsAboutHtml(st) {
     '</div>' +
     '<div class="formrow"><label>配置操作</label><div class="formctl">' +
       btn('在文件夹中显示配置', { cls: 'btn-ghost btn-sm', icon: 'folderOpen', dataKey: 'reveal-config' }) +
-      '<span class="muted">示例项目会复制到用户数据目录，不会写入 Program Files</span>' +
+      '<span class="muted">示例项目按「安装目录\\DemoProjects → D 盘 → 用户目录」规则放置，不会写入 Program Files</span>' +
     '</div></div>' +
   '</section>';
 }
@@ -1424,15 +1639,19 @@ function pluginCardBody(st) {
     html += '<div class="ptarget ptarget-empty">' + icon('info', 14) + '<span>未检测到可部署的软件。</span></div>';
   }
   for (const g of groups) {
-    html += '<div class="pgroup">';
+    const gid = g.app || g.label || '';
+    html += '<section class="pgroup" data-plugin-group="' + esc(gid) + '">';
     html += '<div class="pgroup-h">' +
-      '<span class="p-name">' + esc(g.label) + '</span>' +
-      '<span class="p-ver">' + esc(g.versionRange) + '</span>' +
-      '<span class="p-gstate">' + (g.detected ? '已检测到 ' + g.targets.length + ' 个安装' : '未检测到安装') + '</span>' +
+      '<span class="pgroup-ic">' + icon('layout', 17) + '</span>' +
+      '<span class="pgroup-name">' + esc(g.label) + '</span>' +
+      '<span class="pgroup-ver mono">' + esc(g.versionRange) + '</span>' +
+      '<span class="tb-sp"></span>' +
+      '<span class="pgroup-state ' + (g.detected ? 'is-on' : 'is-off') + '">' +
+        (g.detected ? icon('check', 13) + '已检测到 ' + g.targets.length + ' 个安装' : icon('info', 13) + '未检测到安装') + '</span>' +
       '</div>';
     if (!g.detected) {
       html += '<div class="ptarget ptarget-empty">' + icon('info', 14) +
-        '<span>未在标准安装位置检测到 ' + esc(g.label) + '。</span></div>';
+        '<span>未在标准安装位置检测到 ' + esc(g.label) + '，可先安装软件再点「重新检测」。</span></div>';
     }
     for (const t of g.targets) {
       const stCls = t.status === 'current' ? 'plug-ok' : (t.status === 'outdated' ? 'plug-warn' : 'plug-miss');
@@ -1451,7 +1670,7 @@ function pluginCardBody(st) {
         '</span>' +
       '</div>';
     }
-    html += '</div>';
+    html += '</section>';
   }
   html += '</div>';
 
@@ -1622,6 +1841,8 @@ main.addEventListener('click', async (e) => {
   if (act === 'open-folder') { const r = await window.api.openFolder(el.dataset.path); if (!r.ok) toast('打开失败：' + r.error, true); return; }
   if (act === 'reveal-config') { await window.api.revealConfig(); return; }
   if (act === 'choose-root') { await chooseProjectsRoot(); return; }
+  if (act === 'show-in-folder') { const r = await window.api.showInFolder(el.dataset.path); if (r && !r.ok) toast('打开失败：' + r.error, true); return; }
+  if (act === 'goto-all') { S.page = 'all'; S.detail = null; render(); return; }
   if (act === 'open-detail') { openProjectDetail(el.dataset.proj); return; }
   if (act === 'rename-open') { openRename(inspectorItem()); return; }
   if (act === 'rename-cancel') { cancelRename(); return; }
@@ -1699,15 +1920,69 @@ document.getElementById('tb-nav').addEventListener('click', (e) => {
   const navi = e.target.closest('.navi');
   if (!navi) return;
   const p = navi.dataset.page;
-  if (p === 'recent') { S.page = 'recent'; S.selected = null; }
-  else if (p === 'all') { S.page = 'all'; S.detail = null; }
-  else if (p === 'settings') { S.page = 'settings'; }
-  render();
+  if (p === 'recent') { S.page = 'recent'; S.selected = null; render(); }
+  else if (p === 'all') { S.page = 'all'; S.detail = null; render(); }
+  else if (p === 'detail') { openDetailPage(); }
+  else if (p === 'settings') { S.page = 'settings'; render(); }
+});
+
+// 检查器拖拽分栏：拖动改变宽度，双击恢复默认，宽度持久化到配置
+let inspDrag = null;
+function setInspectorDomWidth(w) {
+  S.inspWidth = w;
+  const el = document.getElementById('inspector');
+  if (el) el.style.width = w + 'px';
+}
+main.addEventListener('pointerdown', (e) => {
+  const sp = e.target.closest ? e.target.closest('.insp-split') : null;
+  if (!sp) return;
+  const el = document.getElementById('inspector');
+  if (!el) return;
+  e.preventDefault();
+  inspDrag = { startX: e.clientX, startW: el.getBoundingClientRect().width };
+  sp.classList.add('is-drag');
+  document.body.classList.add('is-col-resize');
+  try { sp.setPointerCapture(e.pointerId); } catch (_) {}
+});
+main.addEventListener('pointermove', (e) => {
+  if (!inspDrag) return;
+  const w = Math.max(260, Math.min(560, Math.round(inspDrag.startW - (e.clientX - inspDrag.startX))));
+  setInspectorDomWidth(w);
+});
+async function endInspDrag() {
+  if (!inspDrag) return;
+  inspDrag = null;
+  document.body.classList.remove('is-col-resize');
+  const sp = document.querySelector('.insp-split.is-drag');
+  if (sp) sp.classList.remove('is-drag');
+  try { await window.api.setInspectorWidth(S.inspWidth); } catch (e) {}
+}
+main.addEventListener('pointerup', endInspDrag);
+main.addEventListener('pointercancel', endInspDrag);
+main.addEventListener('dblclick', (e) => {
+  if (e.target.closest && e.target.closest('.insp-split')) {
+    setInspectorDomWidth(320);
+    try { window.api.setInspectorWidth(320); } catch (_) {}
+  }
 });
 
 // 顶部工具栏里的 toggle / seg 通过全局 click 处理（在 main 委托之外，因在 content 内但 main 已覆盖）
 // 分页内 seg / toggle 事件
 main.addEventListener('click', (e) => {
+  // 项目详情：工程类型筛选 / 产出分类筛选
+  const ek = e.target.closest('[data-ekind]');
+  if (ek && S.page === 'detail') {
+    S.detailKind = ek.dataset.ekind;
+    S.detailSelected = null;
+    renderDetail();
+    return;
+  }
+  const oc = e.target.closest('[data-ocat]');
+  if (oc && S.page === 'detail') {
+    S.detailOutCat = oc.dataset.ocat;
+    renderDetail();
+    return;
+  }
   const segBtn = e.target.closest('.segseg-i');
   if (segBtn) {
     const parent = segBtn.closest('.segseg');
@@ -1729,6 +2004,8 @@ main.addEventListener('click', (e) => {
       S.detailView = key;
       S.detailSelected = null;
       S.detailQuery = '';
+      S.detailKind = 'all';
+      S.detailOutCat = 'all';
       renderDetail();
       return;
     }
@@ -1795,6 +2072,9 @@ async function loadState() {
     return;
   }
   S.state = res.state;
+  if (res.state.ui && Number.isFinite(Number(res.state.ui.inspectorWidth))) {
+    S.inspWidth = Math.max(260, Math.min(560, Number(res.state.ui.inspectorWidth) || 320));
+  }
   document.getElementById('tb-ver').textContent = 'v' + res.state.version;
   if (res.state.update) { S.update = res.state.update; renderUpdateBadge(); }
   // 首次运行（配置里没有完成过引导）先进入引导页；老用户已配置根目录时后端已置为已完成。
@@ -1840,7 +2120,8 @@ if (tbUpdateBtn) {
 
 // 初始化 titlebar 里的占位图标
 document.querySelectorAll('[data-ic]').forEach(el => {
-  el.innerHTML = icon(el.dataset.ic, el.closest('.winbtn') ? 13 : 16);
+  const size = el.closest('.winbtn') ? 13 : (el.closest('.navi') ? 19 : 16);
+  el.innerHTML = icon(el.dataset.ic, size);
 });
 
 /* 插件部署进度（主进程推送） */
@@ -1872,6 +2153,16 @@ window.__pst = {
   settingsSection: () => S.settingsSection,
   selectedKey: () => S.selected,
   detailSelectedKey: () => S.detailSelected,
+  pageName: () => S.page,
+  detailKind: () => S.detailKind,
+  detailOutCat: () => S.detailOutCat,
+  inspectorWidth: () => S.inspWidth,
+  navItems: () => Array.prototype.map.call(document.querySelectorAll('#tb-nav .navi'), n => (n.dataset.page + ':' + n.textContent.trim())),
+  recentGroupCount: () => document.querySelectorAll('.page-recent .gh-t').length,
+  wallGroupCount: () => document.querySelectorAll('.page-wall .wall-group').length,
+  outputCatCount: () => document.querySelectorAll('.page-detail [data-ocat]').length,
+  outputRowCats: () => Array.prototype.map.call(document.querySelectorAll('.page-detail .orow'), r => r.dataset.cat),
+  engTypeCount: () => document.querySelectorAll('.page-detail [data-ekind]').length,
   renamingKey: () => S.renaming,
   pluginIdle: () => !S.pluginBusy,
   pluginResults: () => S.pluginResults,
@@ -1881,6 +2172,14 @@ window.__pst = {
     for (const g of gs) for (const t of (g.targets || [])) out[t.id] = t.status;
     return out;
   },
+  markedRecentKey: () => {
+    if (!S.state) return '';
+    for (const g of S.state.recent) for (const it of g.items) if (it.mark) return it.key;
+    return '';
+  },
+  recentGroupTitles: () => Array.prototype.map.call(document.querySelectorAll('.page-recent .gh-t'), n => n.textContent),
+  wallGroupTitles: () => Array.prototype.map.call(document.querySelectorAll('.page-wall .gh-t'), n => n.textContent),
+  activeBadges: () => document.querySelectorAll('.page-wall .badge-active, .page-detail .badge-active').length,
   async reloadState() { await loadState(); return true; },
   async refreshPlugins() { await refreshPluginStatus(true); return true; },
   async deployPlugins(ids) { await deployPluginTargets(ids); return S.pluginResults; },
@@ -1910,6 +2209,9 @@ window.__pst = {
       if (r.ok) S.detail = r.detail;
     }
     if ('detailView' in spec) S.detailView = spec.detailView;
+    if ('detailKind' in spec) S.detailKind = spec.detailKind;
+    if ('detailOutCat' in spec) S.detailOutCat = spec.detailOutCat;
+    if ('inspWidth' in spec) S.inspWidth = spec.inspWidth;
     if ('detailSelected' in spec) S.detailSelected = spec.detailSelected;
     render();
     await new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)));

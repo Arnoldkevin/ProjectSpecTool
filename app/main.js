@@ -169,8 +169,15 @@ function loadConfig() {
     noActiveProject: cfg.noActiveProject === true,
     defaultResolution: cfg.defaultResolution || '1080p',
     firstRunCompleted,
+    inspectorWidth: normalInspectorWidth(cfg.inspectorWidth),
     configPath: userConfigPath()
   };
+}
+
+function normalInspectorWidth(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 320;
+  return Math.max(260, Math.min(560, Math.round(n)));
 }
 
 function loadRulesPath() {
@@ -740,18 +747,30 @@ function walk(dir, g, projectPath, rules, notesMap, rows) {
 /* ------------------------------------------------------------------ */
 
 const MEDIA_EXTS = ['.mp4', '.mov', '.avi', '.mkv', '.mxf', '.wmv'];
+const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp'];
+const OUTPUT_EXTS = MEDIA_EXTS.concat(IMAGE_EXTS);
 
 function useForOutput(rel) {
   const lower = rel.toLowerCase();
+  if (/04_POSTER|封面/.test(rel) || IMAGE_EXTS.includes(path.extname(rel).toLowerCase())) return '封面截图';
   if (/渲染输出/.test(rel)) {
     if (/01_测试小样|测试小样|测试/.test(rel)) return 'AE 小样';
     return '交付同事';
   }
-  if (/04_POSTER|封面/.test(rel)) return '封面截图';
   if (/02_REVIEW|审片/.test(rel)) return '审片';
   if (/03_FINAL|最终交付/.test(rel)) return '最终交付';
   if (/01_DRAFT|草稿/.test(rel)) return '草稿';
   return '成片';
+}
+
+/* 产出分类（RC4）：DRAFT 草稿 / REVIEW 审片 / FINAL 最终交付 / POSTER 封面。
+ * 无法明确归类的成片按草稿处理，保证四个标签覆盖全部产出。 */
+function categoryForOutput(rel) {
+  if (/04_POSTER|封面/.test(rel) || IMAGE_EXTS.includes(path.extname(rel).toLowerCase())) return 'POSTER';
+  if (/03_FINAL|最终交付/.test(rel)) return 'FINAL';
+  if (/02_REVIEW|审片/.test(rel)) return 'REVIEW';
+  if (/06_AE渲染输出/.test(rel) && !/01_测试小样|测试小样|测试/.test(rel)) return 'FINAL';
+  return 'DRAFT';
 }
 
 function scanOutputs(projectPath, rules) {
@@ -774,7 +793,7 @@ function walkMedia(dir, projectPath, rows) {
     const full = path.join(dir, ent.name);
     if (ent.isDirectory()) { walkMedia(full, projectPath, rows); continue; }
     const ext = path.extname(ent.name).toLowerCase();
-    if (!MEDIA_EXTS.includes(ext)) continue;
+    if (!OUTPUT_EXTS.includes(ext)) continue;
     const rel = relPath(projectPath, full);
     let stat = null;
     try { stat = fs.statSync(full); } catch (e) { stat = { mtimeMs: 0, size: 0 }; }
@@ -783,6 +802,9 @@ function walkMedia(dir, projectPath, rows) {
       name: ent.name,
       fullPath: full,
       relPath: rel,
+      relDir: path.dirname(rel),
+      ext: ext.replace('.', '').toUpperCase(),
+      category: categoryForOutput(rel),
       use: useForOutput(rel),
       size: stat.size,
       sizeLabel: formatSize(stat.size),
@@ -1005,7 +1027,11 @@ function buildState() {
       lastProjectPath: config.lastProjectPath,
       noActiveProject: !!config.noActiveProject,
       defaultResolution: config.defaultResolution,
-      firstRunCompleted: !!config.firstRunCompleted
+      firstRunCompleted: !!config.firstRunCompleted,
+      inspectorWidth: config.inspectorWidth
+    },
+    ui: {
+      inspectorWidth: config.inspectorWidth
     },
     rulesSchemeName: rules.schemeName,
     rules: {
@@ -1061,6 +1087,9 @@ function buildProjectDetail(projectPath) {
   for (const o of outputs) o.date = fmtFull(o.mtime);
   const structure = scanStructure(projectPath, rules);
 
+  const outCats = { DRAFT: 0, REVIEW: 0, FINAL: 0, POSTER: 0 };
+  for (const o of outputs) outCats[o.category] = (outCats[o.category] || 0) + 1;
+
   const stats = {
     eng: eng.length,
     outputs: outputs.length,
@@ -1070,7 +1099,8 @@ function buildProjectDetail(projectPath) {
     dirsOk: structure.filter(s => s.status === 'ok').length,
     dirsTotal: structure.length,
     dirsMissing: structure.filter(s => s.status === 'missing').length,
-    engSize: formatSize(eng.reduce((s, e) => s + e.size, 0))
+    engSize: formatSize(eng.reduce((s, e) => s + e.size, 0)),
+    outCats
   };
 
   return {
@@ -1291,13 +1321,13 @@ async function runOnboardingScenarios(win, dir, mode) {
     if (mode === 'full') {
       // ---------- 加载示例项目 ----------
       await click('[data-act="ob-load-demo"]');
-      const loaded = await waitJs('(function(){var s=window.__pst.stateStats();var r=window.__pst.stateRoot()||"";return !!s&&s.totalProjects===8&&/demo-projects$/i.test(r);})()', 40000);
+      const loaded = await waitJs('(function(){var s=window.__pst.stateStats();var r=window.__pst.stateRoot()||"";return !!s&&s.totalProjects===8&&/demo-projects/i.test(r);})()', 40000);
       const demoStats = await stats();
       const rootNow = await stateRoot();
       check(loaded, '加载示例项目后扫描出 8 个项目', demoStats && demoStats.totalProjects);
       check(path.resolve(rootNow).toLowerCase() === path.resolve(expectedDemoDir).toLowerCase(),
-        '项目根目录已指向 userData/demo-projects', rootNow);
-      check(!/program files|\\windows\\/i.test(rootNow), '示例目标位于用户可写目录，不在 Program Files', rootNow);
+        '项目根目录已指向示例项目规则目录', rootNow);
+      check(!/program files|\\windows\\/i.test(rootNow), '示例目标不在 Program Files / Windows', rootNow);
       await sleep(2300);
       await shot('onboarding-3-demo-loaded.png');
 
@@ -1372,6 +1402,124 @@ async function runOnboardingScenarios(win, dir, mode) {
       await shot('after-load-all-cards.png');
       const cardCount = await js('document.querySelectorAll(".wcard").length');
       check(cardCount === 8, '全部项目页面渲染 8 张项目卡片', cardCount);
+
+      // ================= RC4 界面整改验收 =================
+      // 1) 主导航 4 项且都可达
+      const navItems = await js('window.__pst.navItems()');
+      const navKeys = (navItems || []).map(s => s.split(':')[0]);
+      check(navKeys.length === 4 && ['recent', 'all', 'detail', 'settings'].every(k => navKeys.indexOf(k) >= 0),
+        '主导航为 4 项（最近改动 / 全部项目 / 项目详情 / 设置）', (navItems || []).join(' | '));
+      let navAllOk = true;
+      const navTargets = [
+        ['recent', '.page-recent'],
+        ['all', '.page-wall'],
+        ['detail', '.page-detail'],
+        ['settings', '.page-settings']
+      ];
+      for (const [key, sel] of navTargets) {
+        const clicked = await click('[data-page="' + key + '"]');
+        const shown = await waitJs('!!document.querySelector(' + JSON.stringify(sel) + ')', 12000);
+        if (!(clicked && shown)) navAllOk = false;
+      }
+      check(navAllOk, '顶部 4 个主菜单均可切换并显示对应页面');
+
+      // 2) 项目详情是顶级入口：进入后显示当前激活项目，并可切换项目
+      await click('[data-page="detail"]');
+      const detailShown = await waitJs('!!document.querySelector(".page-detail .phead-name")', 12000);
+      const detailTitle = await textOf('.page-detail .phead-name');
+      const activeNow = await js('window.__pst.stateActive()');
+      check(detailShown && !!detailTitle && (!activeNow || detailTitle.indexOf(activeNow.name) >= 0),
+        '「项目详情」顶级入口显示当前激活项目', detailTitle);
+      check((await js('document.querySelectorAll("#detail-proj-switch option").length')) === 8,
+        '项目详情页顶部可在 8 个项目间切换');
+      check(await js('!!document.querySelector(".page-detail .badge-active")'), '项目详情页显示当前激活标识');
+      check(await js('!!document.querySelector(".phead-path") && !!document.querySelector(\'[data-act="open-folder"]\')'),
+        '项目详情页显示路径与打开项目目录入口');
+
+      // 3) 工程类型筛选（带数量）
+      const engChipCount = await js('window.__pst.engTypeCount()');
+      check(engChipCount >= 2, '工程区提供类型筛选按钮', '按钮数 ' + engChipCount);
+      const aeChip = await js('!!document.querySelector(\'[data-ekind="AE"]\')');
+      if (aeChip) {
+        await click('[data-ekind="AE"]');
+        await sleep(250);
+        const kinds = await js('(function(){return Array.prototype.map.call(document.querySelectorAll(".page-detail .erow-detail"),function(r){return r.getAttribute("data-kind");});})()');
+        check(kinds.length > 0 && kinds.every(k => k === 'AE'), '点击 AE 筛选后只显示 AE 工程', kinds.length + ' 行');
+      }
+      await shot('detail-eng-filter.png');
+
+      // 4) 产出分类：DRAFT / REVIEW / FINAL / POSTER 可点选筛选
+      await js('window.__pst.apply({ page: "detail", detailView: "out", detailOutCat: "all" })');
+      await waitJs('!!document.querySelector(".page-detail .ocat-tab")', 8000);
+      check((await js('window.__pst.outputCatCount()')) === 5, '产出区包含「全部 + 4 个分类」标签');
+      const draftTab = await js('!!document.querySelector(\'[data-ocat="DRAFT"]\')');
+      let draftOk = false;
+      if (draftTab) {
+        await click('[data-ocat="DRAFT"]');
+        await sleep(250);
+        const cats = await js('window.__pst.outputRowCats()');
+        draftOk = cats.length > 0 && cats.every(c => c === 'DRAFT');
+        check(draftOk, '点击 DRAFT 分类后只显示草稿产出', cats.length + ' 行');
+      } else {
+        check(false, '点击 DRAFT 分类后只显示草稿产出', '未找到 DRAFT 标签');
+      }
+      check(await js('!!document.querySelector(".orow .othumb") && !!document.querySelector(\'.orow [data-act="open-file"]\') && !!document.querySelector(\'.orow [data-act="show-in-folder"]\')'),
+        '产出行含类型图标、打开与在文件夹中显示入口');
+      await shot('detail-outputs.png');
+
+      // 5) 最近改动四个时间分组
+      await js('window.__pst.apply({ page: "recent" })');
+      await sleep(300);
+      const recentGroups = await js('window.__pst.recentGroupTitles()');
+      check(recentGroups.length === 4 && ['今天', '昨天', '本周', '更早'].every(t => recentGroups.indexOf(t) >= 0),
+        '最近改动按今天 / 昨天 / 本周 / 更早分成 4 组', recentGroups.join(','));
+      // 滚动到第一、二组交界，截图里同时能看到两个时间分组标题
+      await js('(function(){var gs=document.querySelectorAll(".page-recent .grp");var sc=document.querySelector(".page-recent .scrollarea");if(gs[1]&&sc){sc.scrollTop += gs[1].getBoundingClientRect().top - sc.getBoundingClientRect().top - 50;}return true;})()');
+      await sleep(250);
+      await shot('recent-time-groups.png');
+
+      // 6) 全部项目卡片 / 列表都按时间分组，当前激活明显
+      await js('window.__pst.apply({ page: "all", wallMode: "cards" })');
+      await sleep(300);
+      const cardGroups = await js('window.__pst.wallGroupTitles()');
+      check(cardGroups.length === 4, '全部项目卡片视图按时间分成 4 组', cardGroups.join(','));
+      check((await js('window.__pst.activeBadges()')) >= 1, '全部项目卡片显示「当前激活」角标');
+      await shot('all-cards-grouped.png');
+      await js('window.__pst.apply({ page: "all", wallMode: "list" })');
+      await sleep(300);
+      const listGroups = await js('window.__pst.wallGroupTitles()');
+      check(listGroups.length === 4, '全部项目列表视图按时间分成 4 组', listGroups.join(','));
+      await shot('all-list-grouped.png');
+
+      // 7) 检查器：标记选中态 + 拖拽分栏并记忆 + 双击恢复默认
+      const markedKey = await js('window.__pst.markedRecentKey()');
+      if (markedKey) {
+        await js('window.__pst.apply(' + JSON.stringify({ page: 'recent', select: markedKey }) + ')');
+        await waitJs('!!document.querySelector(\'#inspector .mark.is-pick.is-on\')', 8000);
+        const solid = await js('(function(){var e=document.querySelector("#inspector .mark.is-pick.is-on");if(!e)return "";return getComputedStyle(e).backgroundColor;})()');
+        check(!!solid && solid !== 'rgba(0, 0, 0, 0)' && solid !== 'transparent', '检查器标记选中项为实心色块', solid);
+        await shot('inspector-marks.png');
+
+        const beforeW = await js('document.getElementById("inspector").getBoundingClientRect().width');
+        await js('(function(){var s=document.getElementById("insp-split");var r=s.getBoundingClientRect();var x=r.left+3;function ev(t,cx){s.dispatchEvent(new PointerEvent(t,{bubbles:true,clientX:cx,pointerId:1}));}ev("pointerdown",x);ev("pointermove",x-110);ev("pointerup",x-110);return true;})()');
+        await sleep(700);
+        const afterW = await js('document.getElementById("inspector").getBoundingClientRect().width');
+        check(afterW > beforeW + 60, '拖动分隔条可加宽检查器', Math.round(beforeW) + ' -> ' + Math.round(afterW));
+        const cfgW = readConfigObject().inspectorWidth;
+        check(Number(cfgW) === Math.round(afterW), '检查器宽度写入用户配置', cfgW);
+        await js('window.__pst.reloadState()');
+        await sleep(600);
+        const reloadedW = await js('(function(){var e=document.getElementById("inspector");return e?e.getBoundingClientRect().width:0;})()');
+        check(Math.round(reloadedW) === Math.round(afterW), '重新加载后检查器宽度保持', Math.round(reloadedW));
+        await shot('inspector-resized.png');
+        await js('(function(){var s=document.getElementById("insp-split");s.dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));return true;})()');
+        await sleep(500);
+        check(Math.round(await js('document.getElementById("inspector").getBoundingClientRect().width')) === 320,
+          '双击分隔条恢复默认宽度 320px');
+      } else {
+        check(false, '检查器标记选中项为实心色块', '示例数据中没有带标记的工程');
+      }
+      // =====================================================
     }
 
     // ---------- 空目录首次启动：跳过并确认没有自动写入 ----------
@@ -1402,16 +1550,15 @@ async function runOnboardingScenarios(win, dir, mode) {
       }
     }
 
-    // ---------- 设置页 6 个分项 ----------
+    // ---------- 设置页 5 个分项（RC4 删除「当前激活项目」） ----------
     await js('window.__pst.apply({ page: "settings" })');
     await waitJs('!!document.querySelector(\'[data-set-panel="root"]\')', 8000);
     const sections = [
       { key: 'root', name: '项目根目录', shot: 'settings-1-root.png' },
       { key: 'defaults', name: '默认值', shot: 'settings-2-defaults.png' },
-      { key: 'active', name: '当前激活项目', shot: 'settings-3-active.png' },
-      { key: 'plugins', name: '软件与插件', shot: 'settings-4-plugins.png' },
-      { key: 'rules', name: '规则模板', shot: 'settings-5-rules.png' },
-      { key: 'about', name: '关于', shot: 'settings-6-about.png' }
+      { key: 'plugins', name: '软件与插件', shot: 'settings-3-plugins.png' },
+      { key: 'rules', name: '规则模板', shot: 'settings-4-rules.png' },
+      { key: 'about', name: '关于', shot: 'settings-5-about.png' }
     ];
     for (const sec of sections) {
       const opened = await click('[data-setnav="' + sec.key + '"]');
@@ -1420,6 +1567,8 @@ async function runOnboardingScenarios(win, dir, mode) {
       check(opened && shown && panelText.length > 20, '设置分项「' + sec.name + '」可打开', panelText.slice(0, 50));
       await shot((mode === 'empty' ? 'firstrun-empty-' : '') + sec.shot);
     }
+    check(await js('document.querySelectorAll(".setnav-i").length') === 5, '设置左侧仅保留 5 个分项');
+    check(!(await js('!!document.querySelector(\'[data-setnav="active"]\')')), '设置页不再包含「当前激活项目」分项');
 
     // 根目录页要素
     await click('[data-setnav="root"]');
@@ -1453,18 +1602,22 @@ async function runOnboardingScenarios(win, dir, mode) {
     check(defSaved, '默认制作人与默认分辨率可保存', JSON.stringify(await js('window.__pst.stateDefaults()')));
     await shot((mode === 'empty' ? 'firstrun-empty-' : '') + 'settings-2b-defaults-saved.png');
 
-    // 当前激活项目：显示 + 清除
-    await click('[data-setnav="active"]');
-    await waitJs('!!document.querySelector(\'[data-set-panel="active"]\')', 5000);
-    const activeBefore = await js('window.__pst.stateActive()');
+    // 根目录页：示例项目实际位置 + 打开所在文件夹
+    await click('[data-setnav="root"]');
+    await waitJs('!!document.querySelector(\'[data-set-panel="root"]\')', 5000);
+    const demoLocText = await textOf('[data-demo-loc]');
+    const demoDirNow = sampleProjects.demoDestDir();
+    check(demoLocText.indexOf(demoDirNow) >= 0, '根目录页显示示例项目实际位置', demoDirNow);
+    check(await js('!!document.querySelector(\'[data-demo-loc] [data-act="open-folder"]\')'), '示例项目位置提供「打开所在文件夹」');
     if (mode === 'full') {
-      check(!!activeBefore, '当前激活项目页显示激活项目', activeBefore && activeBefore.id);
-      const cleared = await click('[data-act="clear-active"]');
-      const gone = await waitJs('window.__pst.stateActive()===null', 8000);
-      check(cleared && gone, '可清除当前激活项目');
-      check(readConfigObject().noActiveProject === true, '清除激活项目已持久化');
-      await shot('settings-3b-active-cleared.png');
+      check(sampleProjects.getDemoInfo().targetCount === 8, '示例项目按新路径规则存放 8 个项目', sampleProjects.getDemoInfo().targetDir);
     }
+
+    // 软件与插件：每个软件独立分块
+    await click('[data-setnav="plugins"]');
+    await waitJs('!!document.querySelector(\'[data-set-panel="plugins"]\')', 5000);
+    check(await js('document.querySelectorAll("[data-plugin-group]").length') === 3,
+      '软件与插件按 AE / C4D / Blender 分块显示');
 
     // 规则模板来源
     await click('[data-setnav="rules"]');
@@ -2045,6 +2198,33 @@ function registerIpc() {
       cfg.noActiveProject = true;
       saveConfigObject(cfg);
       return { ok: true, state: buildState() };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  // 记住当前选中/激活项目（项目详情页切换项目时调用）
+  ipcMain.handle('app:setActiveProject', (_e, projectPath) => {
+    try {
+      const chk = assertProjectPath(projectPath);
+      if (!chk.ok) return { ok: false, error: chk.error };
+      const cfg = readConfigObject();
+      cfg.lastProjectPath = chk.project;
+      cfg.noActiveProject = false;
+      saveConfigObject(cfg);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  // 右侧检查器宽度：拖动分栏后持久化到用户配置，下次启动还原
+  ipcMain.handle('app:setInspectorWidth', (_e, width) => {
+    try {
+      const cfg = readConfigObject();
+      cfg.inspectorWidth = normalInspectorWidth(width);
+      saveConfigObject(cfg);
+      return { ok: true, width: cfg.inspectorWidth };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }

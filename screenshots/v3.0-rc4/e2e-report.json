@@ -1,0 +1,220 @@
+{
+  "pass": true,
+  "checks": [
+    {
+      "name": "E2E 初始根目录为临时目录",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc2-e2e-20261211153238\\write-root"
+    },
+    {
+      "name": "找到可测试的 AE 工程",
+      "pass": true,
+      "detail": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_品牌TVC_主合成_V04_凯文.aep"
+    },
+    {
+      "name": "标记写入 .project_notes.json",
+      "pass": true,
+      "detail": "key"
+    },
+    {
+      "name": "保留顶层未知字段",
+      "pass": true,
+      "detail": "customTop.keep"
+    },
+    {
+      "name": "保留条目未知字段",
+      "pass": true,
+      "detail": "keep-me"
+    },
+    {
+      "name": "标记再次点击可取消并持久化",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "标记可再次切回并持久化",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "快速连点测试前已清空标记",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "快速连点两次标记可正确取消",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "快速连点取消后可重新标记",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "备注失焦保存到项目文件",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "name": "备注写入后仍保留未知字段",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "备注写入后仍保留条目未知字段",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Ctrl+Enter 保存备注",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "改名预览通过校验",
+      "pass": true,
+      "detail": "星河汽车_AE_E2E改名283_V04_凯文.aep"
+    },
+    {
+      "name": "C4D 命名规则与 v2.2 一致",
+      "pass": true,
+      "detail": "星河汽车_CG_CG改名_V02_凯文.c4d"
+    },
+    {
+      "name": "PR 命名规则与 v2.2 一致",
+      "pass": true,
+      "detail": "星河汽车_PR改名_V03_20261203_凯文.prproj"
+    },
+    {
+      "name": "草稿目录改名规则与 v2.2 一致",
+      "pass": true,
+      "detail": "草稿改名_20261203_01.aep"
+    },
+    {
+      "name": "只读/占用文件给出明确错误",
+      "pass": true,
+      "detail": "工程文件可能正被其他程序占用或没有写入权限（EPERM），请关闭后重试"
+    },
+    {
+      "name": "拒绝非法字符",
+      "pass": true,
+      "detail": "工程名包含非法字符：/"
+    },
+    {
+      "name": "拒绝空工程名",
+      "pass": true,
+      "detail": "工程名不能为空"
+    },
+    {
+      "name": "冲突测试准备",
+      "pass": true,
+      "detail": "星河汽车_AE_冲突测试_V04_凯文.aep"
+    },
+    {
+      "name": "拒绝同名冲突",
+      "pass": true,
+      "detail": "同名文件已存在：星河汽车_AE_冲突测试_V04_凯文.aep"
+    },
+    {
+      "name": "界面提示非法字符",
+      "pass": true,
+      "detail": "工程名包含非法字符：/"
+    },
+    {
+      "name": "非法名称时确认按钮禁用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "界面提示同名冲突",
+      "pass": true,
+      "detail": "同名文件已存在：星河汽车_AE_冲突测试_V04_凯文.aep"
+    },
+    {
+      "name": "同名冲突时确认按钮禁用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "实时文件名预览正确",
+      "pass": true,
+      "detail": "星河汽车_AE_E2E改名283_V04_凯文.aep"
+    },
+    {
+      "name": "工程文件已重命名",
+      "pass": true,
+      "detail": "星河汽车_AE_E2E改名283_V04_凯文.aep"
+    },
+    {
+      "name": "改名后列表刷新并保持选中",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "备注相对路径随改名更新",
+      "pass": true,
+      "detail": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_E2E改名283_V04_凯文.aep"
+    },
+    {
+      "name": "改名后标记与备注保留",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "详情页检查器标记写入",
+      "pass": true,
+      "detail": "03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+    },
+    {
+      "name": "备注写入失败有明确界面提示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "备注写入失败不破坏原文件",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "拒绝根目录外的项目路径",
+      "pass": true,
+      "detail": "拒绝越界操作：项目不在当前项目根目录内"
+    },
+    {
+      "name": "拒绝 .. 越界相对路径",
+      "pass": true,
+      "detail": "拒绝越界操作：文件不在项目目录内"
+    },
+    {
+      "name": "拒绝非法标记值",
+      "pass": true,
+      "detail": "无效的标记值"
+    },
+    {
+      "name": "设置页显示配置文件位置",
+      "pass": true,
+      "detail": "配置文件C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc2-e2e-20261211153238\\userdata-wri"
+    },
+    {
+      "name": "更改根目录后立即重扫并刷新",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc2-e2e-20261211153238\\write-root2"
+    },
+    {
+      "name": "新根目录项目数正确",
+      "pass": true,
+      "detail": "1"
+    },
+    {
+      "name": "根目录缺失显示明确空状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "旧 app/config.json 自动迁移到 userData",
+      "pass": true,
+      "detail": "D:\\Project\\2026"
+    }
+  ]
+}

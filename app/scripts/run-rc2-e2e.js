@@ -27,7 +27,7 @@ const base = process.env.PST_RC2_TEMP
   : path.join(os.tmpdir(), 'pst-rc2-e2e-' + stamp);
 const shots = process.env.PST_RC2_SHOTS
   ? path.resolve(process.env.PST_RC2_SHOTS)
-  : path.join(repoDir, 'screenshots', 'v3.0-rc2');
+  : path.join(repoDir, 'screenshots', 'v3.0-rc4');
 
 function mkdirp(dir) { fs.mkdirSync(dir, { recursive: true }); }
 function rm(dir) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} }
@@ -47,7 +47,10 @@ const paths = {
   userDataEmpty: path.join(base, 'userdata-empty'),
   oldUserRoot: path.join(base, 'olduser-root'),
   userDataOld: path.join(base, 'userdata-old'),
-  pluginTargets: path.join(base, 'plugin-targets')
+  pluginTargets: path.join(base, 'plugin-targets'),
+  demoProjectsFull: path.join(base, 'demo-projects-full'),
+  demoProjectsEmpty: path.join(base, 'demo-projects-empty'),
+  demoProjectsOld: path.join(base, 'demo-projects-old')
 };
 for (const k of ['writeRoot', 'writeRoot2', 'userDataWrite', 'onboardRoot',
   'userDataOnboard', 'emptyRoot', 'emptyRoot2', 'userDataEmpty', 'oldUserRoot', 'userDataOld', 'pluginTargets']) {
@@ -159,7 +162,7 @@ function cleanEnv(extra) {
   const env = Object.assign({}, process.env, extra);
   for (const k of ['PST_E2E', 'PST_E2E_ROOT', 'PST_E2E_ROOT2', 'PST_E2E_IGNORE_LEGACY_CONFIG',
     'PST_ONBOARD_E2E', 'PST_PLUGIN_E2E', 'PST_PLUGIN_FORCE_ELEVATE', 'PST_PLUGIN_ELEVATION_STUB',
-    'PST_DEMO_SRC', 'PST_USER_DATA', 'PST_CAPTURE_DIR', 'PST_PLUGIN_TARGET_OVERRIDE']) {
+    'PST_DEMO_SRC', 'PST_DEMO_DEST', 'PST_USER_DATA', 'PST_CAPTURE_DIR', 'PST_PLUGIN_TARGET_OVERRIDE']) {
     delete env[k];
   }
   for (const k of Object.keys(extra || {})) env[k] = extra[k];
@@ -198,6 +201,7 @@ const results = {};
 results.write = runApp('写入 E2E（PST_E2E）', {
   PST_CAPTURE_DIR: shots,
   PST_E2E: '1',
+  PST_DEMO_DEST: paths.demoProjectsFull,
   PST_E2E_ROOT: paths.writeRoot,
   PST_E2E_ROOT2: paths.writeRoot2,
   PST_USER_DATA: paths.userDataWrite,
@@ -209,6 +213,7 @@ results.write.report = readReport('e2e-report.json');
 results.onboarding = runApp('首次启动引导 + 示例项目（PST_ONBOARD_E2E=full）', {
   PST_CAPTURE_DIR: shots,
   PST_ONBOARD_E2E: 'full',
+  PST_DEMO_DEST: paths.demoProjectsFull,
   PST_E2E_ROOT: paths.onboardRoot,
   PST_USER_DATA: paths.userDataOnboard,
   PST_E2E_IGNORE_LEGACY_CONFIG: '1',
@@ -220,6 +225,7 @@ results.onboarding.report = readReport('e2e-onboarding-report.json');
 results.firstrun = runApp('空目录首次启动（PST_ONBOARD_E2E=empty）', {
   PST_CAPTURE_DIR: shots,
   PST_ONBOARD_E2E: 'empty',
+  PST_DEMO_DEST: paths.demoProjectsEmpty,
   PST_E2E_ROOT: paths.emptyRoot,
   PST_E2E_ROOT2: paths.emptyRoot2,
   PST_USER_DATA: paths.userDataEmpty,
@@ -232,6 +238,7 @@ results.firstrun.report = readReport('e2e-firstrun-report.json');
 results.olduser = runApp('老用户升级（PST_ONBOARD_E2E=olduser）', {
   PST_CAPTURE_DIR: shots,
   PST_ONBOARD_E2E: 'olduser',
+  PST_DEMO_DEST: paths.demoProjectsOld,
   PST_USER_DATA: paths.userDataOld,
   PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
 });

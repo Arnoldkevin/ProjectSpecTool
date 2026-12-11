@@ -7,7 +7,12 @@
  *   - 开发期：仓库根目录 demo-projects/
  *   - 测试可用 PST_DEMO_SRC 覆盖
  *
- * 复制目标：userData/demo-projects（用户可写），绝不写入 Program Files 等程序目录。
+ * 复制目标（按顺序回退，规则见 v3.0 RC4）：
+ *   1) PST_DEMO_DEST（仅自动化测试使用，避免写入真实目录）
+ *   2) 安装目录\DemoProjects（安装目录可写时）
+ *   3) D:\ProjectSpecTool\DemoProjects（安装目录不可写、D 盘存在时）
+ *   4) userData\demo-projects（最后兜底，用户目录始终可写）
+ * 绝不写入 Program Files / Windows 等受保护目录。
  * 目标已存在时默认不覆盖，由界面询问后再以 overwrite:true 调用。
  */
 
@@ -47,9 +52,139 @@ function demoSourceDir() {
   return candidates[candidates.length - 1] || '';
 }
 
-function demoDestDir() {
-  return path.join(app.getPath('userData'), 'demo-projects');
+function installDir() {
+  try { return path.dirname(app.getPath('exe')); } catch (e) { return ''; }
 }
+
+// 真实写入探测：Windows 上 access(W_OK) 对 Program Files 不一定可靠。
+function canWriteDir(dir) {
+  if (!dir) return false;
+  let probe = '';
+  try {
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    probe = path.join(dir, '.pst-write-probe-' + process.pid + '-' + Date.now());
+    fs.writeFileSync(probe, 'pst');
+    fs.unlinkSync(probe);
+    return true;
+  } catch (e) {
+    try { if (probe) fs.unlinkSync(probe); } catch (_) {}
+    return false;
+  }
+}
+
+/* 加载示例后按「今天 / 昨天 / 本周 / 更早」重新计算 mtime，
+ * 保证无论哪一天安装，都能在界面上看到四个时间分组。
+ * 分组定义写在 demo-projects/.demo_times.json（由生成脚本产出）。 */
+function freshenDemoTimes(targetDir) {
+  let manifest = null;
+  try {
+    const raw = fs.readFileSync(path.join(targetDir, '.demo_times.json'), 'utf8');
+    manifest = JSON.parse(raw);
+  } catch (e) { return; }
+  if (!manifest || !Array.isArray(manifest.projects)) return;
+
+  const now = new Date();
+  const startToday = new Date(now); startToday.setHours(0, 0, 0, 0);
+  const monday = new Date(startToday);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+
+  function baseFor(bucket, hour, minute) {
+    const d = new Date(now);
+    if (bucket === 'today') {
+      d.setHours(hour, minute, 0, 0);
+      if (d.getTime() > now.getTime()) d.setTime(now.getTime() - 3600000);
+      return d;
+    }
+    if (bucket === 'yesterday') {
+      d.setDate(d.getDate() - 1); d.setHours(hour, minute, 0, 0); return d;
+    }
+    if (bucket === 'week') {
+      const w = new Date(monday);
+      w.setDate(w.getDate() + 1); w.setHours(hour, minute, 0, 0);
+      if (w.getTime() >= startToday.getTime()) {
+        // 周一/周二安装时「本周」与今天重叠，退到最近 2 天前
+        w.setTime(now.getTime() - 2 * 86400000);
+        w.setHours(hour, minute, 0, 0);
+      }
+      return w;
+    }
+    d.setDate(d.getDate() - (Number(manifest.olderDays) || 30));
+    d.setHours(hour, minute, 0, 0);
+    return d;
+  }
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function stamp(d) {
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+
+  for (const p of manifest.projects) {
+    const root = path.join(targetDir, p.name);
+    if (!fs.existsSync(root)) continue;
+    const base = baseFor(p.bucket, p.hour == null ? 10 : p.hour, p.minute == null ? 0 : p.minute);
+    if (p.bucket === 'older' && p.offsetDays) {
+      base.setDate(base.getDate() - (Number(p.offsetDays) - (Number(manifest.olderDays) || 30)));
+    }
+    // 备注 updatedAt 与文件时间保持一致
+    try {
+      const notesPath = path.join(root, '.project_notes.json');
+      const notes = JSON.parse(fs.readFileSync(notesPath, 'utf8'));
+      if (notes && Array.isArray(notes.items)) {
+        for (const it of notes.items) it.updatedAt = stamp(base);
+        fs.writeFileSync(notesPath, JSON.stringify(notes, null, 2) + '\n', 'utf8');
+      }
+    } catch (e) {}
+    let i = 0;
+    (function walk(dir) {
+      let entries = [];
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+      for (const ent of entries) {
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) { walk(full); continue; }
+        const t = new Date(base.getTime() + (i++ % 40) * 60000);
+        try { fs.utimesSync(full, t, t); } catch (e) {}
+      }
+    })(root);
+    try { fs.utimesSync(root, base, base); } catch (e) {}
+  }
+}
+
+function demoDestInfo() {
+  const explicit = String(process.env.PST_DEMO_DEST || '').trim();
+  if (explicit) {
+    const dir = path.resolve(explicit);
+    return { dir, source: 'override', sourceLabel: '测试重定向目录（PST_DEMO_DEST）', installDir: installDir() };
+  }
+  const inst = installDir();
+  const installTarget = inst ? path.join(inst, 'DemoProjects') : '';
+  if (installTarget && canWriteDir(inst)) {
+    return { dir: installTarget, source: 'install', sourceLabel: '安装目录可写', installDir: inst };
+  }
+  let dDrive = false;
+  try { dDrive = fs.existsSync('D:\\'); } catch (e) { dDrive = false; }
+  if (dDrive) {
+    return { dir: 'D:\\ProjectSpecTool\\DemoProjects', source: 'd-drive', sourceLabel: '安装目录不可写，回退 D 盘', installDir: inst };
+  }
+  return { dir: path.join(app.getPath('userData'), 'demo-projects'), source: 'userdata', sourceLabel: '安装目录与 D 盘均不可用，回退用户目录', installDir: inst };
+}
+
+function demoDestDir() {
+  return demoDestInfo().dir;
+}
+
+function allowedDemoDest(dir) {
+  const target = path.resolve(dir);
+  const allowed = [];
+  const explicit = String(process.env.PST_DEMO_DEST || '').trim();
+  if (explicit) allowed.push(path.resolve(explicit));
+  const inst = installDir();
+  if (inst) allowed.push(path.join(inst, 'DemoProjects'));
+  allowed.push('D:\\ProjectSpecTool\\DemoProjects');
+  try { allowed.push(path.join(app.getPath('userData'), 'demo-projects')); } catch (e) {}
+  try { allowed.push(path.join(app.getPath('documents'), 'demo-projects')); } catch (e) {}
+  return allowed.some(a => isInsideOrEqual(a, target)) && !isForbiddenDir(target);
+}
+
 
 function listProjectDirs(dir) {
   if (!dir) return [];
@@ -77,7 +212,8 @@ function dirSize(dir) {
 
 function getDemoInfo() {
   const sourceDir = demoSourceDir();
-  const targetDir = demoDestDir();
+  const dest = demoDestInfo();
+  const targetDir = dest.dir;
   const sourceProjects = listProjectDirs(sourceDir);
   const targetProjects = listProjectDirs(targetDir);
   let targetExists = false;
@@ -88,6 +224,9 @@ function getDemoInfo() {
     sourceProjects,
     sourceCount: sourceProjects.length,
     targetDir,
+    destSource: dest.source,
+    destLabel: dest.sourceLabel,
+    installDir: dest.installDir,
     targetExists,
     targetProjects,
     targetCount: targetProjects.length,
@@ -95,7 +234,7 @@ function getDemoInfo() {
   };
 }
 
-/* 把内置示例复制到 userData/demo-projects。
+/* 把内置示例复制到 demoDestDir()。
  * overwrite=false 且目标已有内容时返回 exists:true，界面确认后再覆盖。 */
 function loadSampleProjects(opts) {
   const overwrite = !!(opts && opts.overwrite);
@@ -106,12 +245,10 @@ function loadSampleProjects(opts) {
     return { ok: false, error: '未找到内置示例项目，安装包可能不完整' };
   }
 
-  // 写路径白名单：仅允许 userData / Documents 下的 demo-projects。
-  const userData = app.getPath('userData');
-  const documents = app.getPath('documents');
-  const allowed = isInsideOrEqual(userData, targetDir) || isInsideOrEqual(documents, targetDir);
-  if (!allowed || isForbiddenDir(targetDir) || path.basename(targetDir).toLowerCase() !== 'demo-projects') {
-    return { ok: false, error: '拒绝写入非用户目录：' + targetDir };
+  // 写路径白名单：安装目录\DemoProjects / D:\ProjectSpecTool\DemoProjects /
+  // userData\demo-projects / PST_DEMO_DEST 测试目录。
+  if (!allowedDemoDest(targetDir)) {
+    return { ok: false, error: '拒绝写入非示例目录：' + targetDir };
   }
 
   const sourceProjects = listProjectDirs(sourceDir);
@@ -137,6 +274,7 @@ function loadSampleProjects(opts) {
     if (existing.length > 0) fs.rmSync(targetDir, { recursive: true, force: true });
     fs.mkdirSync(path.dirname(targetDir), { recursive: true });
     fs.cpSync(sourceDir, targetDir, { recursive: true, force: true });
+    freshenDemoTimes(targetDir);
   } catch (e) {
     return { ok: false, error: '复制示例项目失败：' + (e && e.message || e) };
   }
@@ -160,4 +298,4 @@ function loadSampleProjects(opts) {
   };
 }
 
-module.exports = { demoSourceDir, demoDestDir, getDemoInfo, loadSampleProjects, listProjectDirs };
+module.exports = { demoSourceDir, demoDestDir, demoDestInfo, getDemoInfo, loadSampleProjects, listProjectDirs };

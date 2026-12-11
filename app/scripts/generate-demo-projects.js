@@ -6,11 +6,15 @@
  *   node scripts/generate-demo-projects.js
  *
  * 生成规则与 app/rules.json 保持一致：
- *   - 项目文件夹：{ID}_{DATE}_{CLIENT}_{PROJECT}，如 P001_20251201_星河汽车_品牌TVC
+ *   - 项目文件夹：{ID}_{DATE}_{CLIENT}_{PROJECT}，如 P001_20261101_星河汽车_品牌TVC
  *   - 每个项目都创建 rules.json 的完整标准目录树
  *   - 工程文件扩展名 .aep / .c4d / .prproj / .blend
- *   - 成片目录放 DRAFT / REVIEW / FINAL 小文件（每个 20~200KB）
+ *   - 成片目录放 DRAFT / REVIEW / FINAL 小文件，04_POSTER封面截图 放封面占位图
  *   - .project_notes.json 备注只使用 main / key / test 三种标记
+ *
+ * RC4 重点：8 个示例项目的时间分散到今天 2 个、昨天 2 个、本周 2 个、更早 2 个，
+ * 并同步设置所有工程/产出文件 mtime 与备注 updatedAt，让「最近改动」和「全部项目」
+ * 都能出现 今天 / 昨天 / 本周 / 更早 四个分组。
  *
  * 示例体积目标：整套 ≤ 20MB。脚本是幂等的，重复运行会先删掉 demo-projects/ 再重建。
  * 生成结果需要提交到 git，供开发模式直接读取；打包时由 extraResources 复制。
@@ -26,24 +30,43 @@ const RULES = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'app', 'rules.json
 const STANDARD_FOLDERS = RULES.folders.map(f => String(f).replace(/\\/g, path.sep));
 const DRAFT_DIR = RULES.scanRoots.draftFolderName || '00_测试草稿';
 
-const PROJECTS = [
-  { id: 'P001', date: '20251201', client: '星河汽车', name: '品牌TVC', prefix: '星河汽车', author: '凯文', type: '企业宣传片', resolution: '4K',
+const NOW = new Date();
+
+function at(daysAgo, hour, minute) {
+  const d = new Date(NOW);
+  d.setDate(d.getDate() - daysAgo);
+  d.setHours(hour, minute, 0, 0);
+  return d;
+}
+function ymd(d) {
+  return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+}
+function ymdhm(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') +
+    ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+
+/* 时间分布：今天 2 / 昨天 2 / 本周 2 / 更早 2（按当前日期动态计算）。 */
+const PROJECT_SEED = [
+  { id: 'P001', bucket: 'older', hour: 10, minute: 10, offsetDays: 45, when: at(45, 10, 10), client: '星河汽车', name: '品牌TVC', prefix: '星河汽车', author: '凯文', type: '企业宣传片', resolution: '4K',
     ae: '主合成', cg: '车漆灯光', pr: '品牌TVC', blend: '', marks: { ae: 'main', cg: 'key', pr: 'key', draft: 'test' } },
-  { id: 'P002', date: '20251203', client: '星河汽车', name: '大促KV', prefix: '星河汽车', author: '凯文', type: '发布会主视觉', resolution: '2K',
-    ae: '主视觉合成', cg: '三维字', pr: '', blend: '', marks: { ae: 'key', cg: 'main', draft: '' } },
-  { id: 'P003', date: '20251205', client: '星河汽车', name: '春季战役片头', prefix: '星河汽车', author: '小周', type: '片头', resolution: '1080p',
-    ae: '标题动画', cg: '产品镜头', pr: '春季战役', blend: '粒子镜头', marks: { ae: 'main', cg: 'key', pr: '', draft: 'test' } },
-  { id: 'P004', date: '20251208', client: '新岚科技', name: '产品宣传片', prefix: '新岚科技', author: '凯文', type: '产品宣传片', resolution: '4K',
+  { id: 'P002', bucket: 'older', hour: 15, minute: 20, offsetDays: 20, when: at(20, 15, 20), client: '新岚科技', name: '产品宣传片', prefix: '新岚科技', author: '凯文', type: '产品宣传片', resolution: '4K',
     ae: '产品合成', cg: '产品渲染', pr: '产品片', blend: '', marks: { ae: 'key', cg: 'key', pr: 'main', draft: '' } },
-  { id: 'P005', date: '20251210', client: '城市文旅', name: '发布会', prefix: '城市文旅', author: '阿林', type: '发布会主视觉', resolution: '1080x1920',
+  { id: 'P003', bucket: 'week', hour: 9, minute: 40, when: at(3, 9, 40), client: '城市文旅', name: '发布会', prefix: '城市文旅', author: '阿林', type: '发布会主视觉', resolution: '1080x1920',
     ae: '大屏主视觉', cg: '城市三维', pr: '发布会', blend: '', marks: { ae: 'main', cg: 'test', pr: '', draft: 'test' } },
-  { id: 'P006', date: '20251212', client: '咖啡品牌', name: '短视频', prefix: '咖啡品牌', author: '小周', type: '短视频', resolution: '1080x1920',
+  { id: 'P004', bucket: 'week', hour: 14, minute: 15, when: at(2, 14, 15), client: '咖啡品牌', name: '短视频', prefix: '咖啡品牌', author: '小周', type: '短视频', resolution: '1080x1920',
     ae: '竖版合成', cg: '', pr: '短视频', blend: '拉花镜头', marks: { ae: 'key', cg: '', pr: 'main', draft: 'test' } },
-  { id: 'P007', date: '20251215', client: '华为', name: '企业宣传片', prefix: '华为企业', author: '凯文', type: '企业宣传片', resolution: '4K',
+  { id: 'P005', bucket: 'yesterday', hour: 11, minute: 5, when: at(1, 11, 5), client: '星河汽车', name: '大促KV', prefix: '星河汽车', author: '凯文', type: '发布会主视觉', resolution: '2K',
+    ae: '主视觉合成', cg: '三维字', pr: '', blend: '', marks: { ae: 'key', cg: 'main', draft: '' } },
+  { id: 'P006', bucket: 'yesterday', hour: 16, minute: 30, when: at(1, 16, 30), client: '华为', name: '企业宣传片', prefix: '华为企业', author: '阿林', type: '企业宣传片', resolution: '4K',
     ae: '企业合成', cg: '产品特写', pr: '企业片', blend: '', marks: { ae: 'main', cg: 'main', pr: 'key', draft: '' } },
-  { id: 'P008', date: '20251218', client: '内部', name: '测试草稿', prefix: '内部', author: '测试', type: '三维动画', resolution: '1080p',
+  { id: 'P007', bucket: 'today', hour: 10, minute: 20, when: at(0, 10, 20), client: '星河汽车', name: '春季战役片头', prefix: '星河汽车', author: '小周', type: '片头', resolution: '1080p',
+    ae: '标题动画', cg: '产品镜头', pr: '春季战役', blend: '粒子镜头', marks: { ae: 'main', cg: 'key', pr: '', draft: 'test' } },
+  { id: 'P008', bucket: 'today', hour: 15, minute: 40, when: at(0, 15, 40), client: '内部', name: '测试草稿', prefix: '内部', author: '测试', type: '三维动画', resolution: '1080p',
     ae: '测试合成', cg: '测试场景', pr: '测试剪辑', blend: '测试布光', marks: { ae: 'test', cg: 'test', pr: 'test', draft: 'test' } }
 ];
+
+const PROJECTS = PROJECT_SEED.map(p => Object.assign({}, p, { date: ymd(p.when) }));
 
 function pad2(n) { return String(n).padStart(2, '0'); }
 
@@ -62,7 +85,6 @@ function makeContent(header, bytes, seed) {
     size += Buffer.byteLength(line, 'utf8') + 1;
     i++;
   }
-  // 补齐到精确大小附近（多退少补，保持在 20~200KB 内）
   let text = lines.join('\n');
   while (Buffer.byteLength(text, 'utf8') < bytes) text += ' ';
   return text;
@@ -75,6 +97,22 @@ function writeFile(filePath, header, bytes, seed) {
 
 function rel(p) {
   return p.split(path.sep).join('\\');
+}
+
+function setTimes(root, when) {
+  const base = when.getTime();
+  let i = 0;
+  (function walk(dir) {
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+    for (const ent of entries) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) { walk(full); continue; }
+      const t = new Date(base + (i++ % 40) * 60 * 1000);
+      try { fs.utimesSync(full, t, t); } catch (e) {}
+    }
+  })(root);
+  try { fs.utimesSync(root, when, when); } catch (e) {}
 }
 
 function buildProject(p, index) {
@@ -148,6 +186,11 @@ function buildProject(p, index) {
     `${p.prefix}_VF_${p.resolution}.mov`,
     '', '', '最终交付版，已归档',
     36 * 1024 + index * 1024, 'PST DEMO FINAL VIDEO');
+  // POSTER 封面截图（RC4 产出分类新增）
+  add(path.join('06_EXPORT输出成片', '04_POSTER封面截图'),
+    `${p.prefix}_封面_${p.resolution}.jpg`,
+    '', '', '封面截图，用于发布与归档',
+    22 * 1024 + index * 512, 'PST DEMO POSTER IMAGE');
 
   // 目录里已经有真实文件时，不需要保留占位文件
   for (const folder of STANDARD_FOLDERS) {
@@ -173,7 +216,7 @@ function buildProject(p, index) {
   };
   fs.writeFileSync(path.join(root, '.project_spec.json'), JSON.stringify(spec, null, 2) + '\n', 'utf8');
 
-  // 3) .project_notes.json（只使用 main / key / test）
+  // 3) .project_notes.json（只使用 main / key / test；updatedAt 与文件时间一致）
   const notes = {
     version: 1,
     items: files.filter(f => f.star).map(f => ({
@@ -181,21 +224,26 @@ function buildProject(p, index) {
       kind: f.kind,
       star: f.star,
       note: f.note || '',
-      updatedAt: `${p.date.slice(0, 4)}-${p.date.slice(4, 6)}-${p.date.slice(6, 8)} 10:00`
+      updatedAt: ymdhm(p.when)
     }))
   };
   fs.writeFileSync(path.join(root, '.project_notes.json'), JSON.stringify(notes, null, 2) + '\n', 'utf8');
 
-  return { fullName, root, files: files.length };
+  // 4) 统一 mtime：工程、产出、备注、占位文件全部落在该项目所属时间段
+  setTimes(root, p.when);
+
+  return { fullName, root, files: files.length, when: p.when };
 }
 
 function dirSize(dir) {
   let total = 0;
   (function walk(d) {
-    for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+    let entries = [];
+    try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { return; }
+    for (const ent of entries) {
       const full = path.join(d, ent.name);
       if (ent.isDirectory()) walk(full);
-      else total += fs.statSync(full).size;
+      else { try { total += fs.statSync(full).size; } catch (e) {} }
     }
   })(dir);
   return total;
@@ -204,6 +252,12 @@ function dirSize(dir) {
 function main() {
   if (fs.existsSync(OUT_ROOT)) fs.rmSync(OUT_ROOT, { recursive: true, force: true });
   fs.mkdirSync(OUT_ROOT, { recursive: true });
+
+  fs.writeFileSync(path.join(OUT_ROOT, '.demo_times.json'), JSON.stringify({
+    version: 1,
+    olderDays: 30,
+    projects: PROJECTS.map(p => ({ name: p.id + '_' + p.date + '_' + p.client + '_' + p.name, bucket: p.bucket, hour: p.hour, minute: p.minute, offsetDays: p.offsetDays }))
+  }, null, 2) + '\n', 'utf8');
 
   const out = PROJECTS.map(buildProject);
   let total = 0;
@@ -223,7 +277,7 @@ function main() {
         }
       }
     })(p.root);
-    console.log('[demo]', p.fullName, 'files=' + p.files, 'size=' + (projectSize / 1024).toFixed(1) + 'KB');
+    console.log('[demo]', p.fullName, 'at=' + ymdhm(p.when), 'files=' + p.files, 'size=' + (projectSize / 1024).toFixed(1) + 'KB');
   }
   console.log('[demo] total=' + (total / 1024 / 1024).toFixed(2) + 'MB', 'file-range=' + (min / 1024).toFixed(1) + '~' + (max / 1024).toFixed(1) + 'KB');
 

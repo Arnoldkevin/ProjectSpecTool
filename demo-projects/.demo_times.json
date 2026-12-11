@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "olderDays": 30,
+  "projects": [
+    {
+      "name": "P001_20261027_星河汽车_品牌TVC",
+      "bucket": "older",
+      "hour": 10,
+      "minute": 10,
+      "offsetDays": 45
+    },
+    {
+      "name": "P002_20261121_新岚科技_产品宣传片",
+      "bucket": "older",
+      "hour": 15,
+      "minute": 20,
+      "offsetDays": 20
+    },
+    {
+      "name": "P003_20261208_城市文旅_发布会",
+      "bucket": "week",
+      "hour": 9,
+      "minute": 40
+    },
+    {
+      "name": "P004_20261209_咖啡品牌_短视频",
+      "bucket": "week",
+      "hour": 14,
+      "minute": 15
+    },
+    {
+      "name": "P005_20261210_星河汽车_大促KV",
+      "bucket": "yesterday",
+      "hour": 11,
+      "minute": 5
+    },
+    {
+      "name": "P006_20261210_华为_企业宣传片",
+      "bucket": "yesterday",
+      "hour": 16,
+      "minute": 30
+    },
+    {
+      "name": "P007_20261211_星河汽车_春季战役片头",
+      "bucket": "today",
+      "hour": 10,
+      "minute": 20
+    },
+    {
+      "name": "P008_20261211_内部_测试草稿",
+      "bucket": "today",
+      "hour": 15,
+      "minute": 40
+    }
+  ]
+}

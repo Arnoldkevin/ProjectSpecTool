@@ -1,0 +1,372 @@
+{
+  "pass": true,
+  "mode": "full",
+  "checks": [
+    {
+      "name": "首次启动显示引导第 1 步（欢迎）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "欢迎页说明软件用途",
+      "pass": true,
+      "detail": "首次使用把后期项目收拾得明明白白项目规范助手会把项目文件夹里的 After Effects、Cinema 4D、Prem"
+    },
+    {
+      "name": "引导以应用内页面展示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "进入引导第 2 步（选择项目根目录）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "第 2 步说明项目命名规则",
+      "pass": true,
+      "detail": "第 2 步选择项目根目录所有 P 开头的项目文件夹都放在这个目录下。软件只读取这个目录，不会改动你的素材和工程文件。当前项目根目录（尚未选择）选择文件夹命名规则"
+    },
+    {
+      "name": "文件夹选择器能设置项目根目录",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc2-e2e-20261211153238\\onboard-root"
+    },
+    {
+      "name": "进入引导第 3 步（示例 / 自有目录二选一）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "第 3 步提供加载示例与自有目录两种选择",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "加载示例项目后扫描出 8 个项目",
+      "pass": true,
+      "detail": "8"
+    },
+    {
+      "name": "项目根目录已指向示例项目规则目录",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc2-e2e-20261211153238\\demo-projects-full"
+    },
+    {
+      "name": "示例目标不在 Program Files / Windows",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc2-e2e-20261211153238\\demo-projects-full"
+    },
+    {
+      "name": "示例项目编号为 P001–P008",
+      "pass": true,
+      "detail": "P001,P002,P003,P004,P005,P006,P007,P008"
+    },
+    {
+      "name": "每个示例项目都包含完整标准目录树",
+      "pass": true,
+      "detail": "8/8"
+    },
+    {
+      "name": "工程/成片文件大小均在 20–200KB",
+      "pass": true,
+      "detail": "73 个，20.0–45.1KB"
+    },
+    {
+      "name": "工程文件扩展名使用 .aep/.c4d/.prproj/.blend",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "示例项目总体积不超过 20MB",
+      "pass": true,
+      "detail": "2.41MB"
+    },
+    {
+      "name": "示例标记仅使用 main / key / test",
+      "pass": true,
+      "detail": "test,main,key"
+    },
+    {
+      "name": "示例项目含工程与 DRAFT/REVIEW/FINAL 产出",
+      "pass": true,
+      "detail": "5 工程 / 5 产出"
+    },
+    {
+      "name": "进入引导第 4 步（完成）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "完成引导后进入主界面",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "完成引导后持久化 firstRunCompleted",
+      "pass": true,
+      "detail": "true"
+    },
+    {
+      "name": "全部项目页面渲染 8 张项目卡片",
+      "pass": true,
+      "detail": "8"
+    },
+    {
+      "name": "主导航为 4 项（最近改动 / 全部项目 / 项目详情 / 设置）",
+      "pass": true,
+      "detail": "recent:最近改动 | all:全部项目 | detail:项目详情 | settings:设置"
+    },
+    {
+      "name": "顶部 4 个主菜单均可切换并显示对应页面",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "「项目详情」顶级入口显示当前激活项目",
+      "pass": true,
+      "detail": "测试草稿"
+    },
+    {
+      "name": "项目详情页顶部可在 8 个项目间切换",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "项目详情页显示当前激活标识",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "项目详情页显示路径与打开项目目录入口",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "工程区提供类型筛选按钮",
+      "pass": true,
+      "detail": "按钮数 5"
+    },
+    {
+      "name": "点击 AE 筛选后只显示 AE 工程",
+      "pass": true,
+      "detail": "2 行"
+    },
+    {
+      "name": "产出区包含「全部 + 4 个分类」标签",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "点击 DRAFT 分类后只显示草稿产出",
+      "pass": true,
+      "detail": "2 行"
+    },
+    {
+      "name": "产出行含类型图标、打开与在文件夹中显示入口",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "最近改动按今天 / 昨天 / 本周 / 更早分成 4 组",
+      "pass": true,
+      "detail": "今天,昨天,本周,更早"
+    },
+    {
+      "name": "全部项目卡片视图按时间分成 4 组",
+      "pass": true,
+      "detail": "今天,昨天,本周,更早"
+    },
+    {
+      "name": "全部项目卡片显示「当前激活」角标",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "全部项目列表视图按时间分成 4 组",
+      "pass": true,
+      "detail": "今天,昨天,本周,更早"
+    },
+    {
+      "name": "检查器标记选中项为实心色块",
+      "pass": true,
+      "detail": "rgb(70, 83, 106)"
+    },
+    {
+      "name": "拖动分隔条可加宽检查器",
+      "pass": true,
+      "detail": "320 -> 430"
+    },
+    {
+      "name": "检查器宽度写入用户配置",
+      "pass": true,
+      "detail": "430"
+    },
+    {
+      "name": "重新加载后检查器宽度保持",
+      "pass": true,
+      "detail": "430"
+    },
+    {
+      "name": "双击分隔条恢复默认宽度 320px",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置分项「项目根目录」可打开",
+      "pass": true,
+      "detail": "项目根目录所有符合命名规则的项目文件夹都放在这里；软件只读取该目录，写操作也限制在其中重新扫描加载示"
+    },
+    {
+      "name": "设置分项「默认值」可打开",
+      "pass": true,
+      "detail": "默认值新建与工程改名时自动填入的署名与分辨率，可随时修改默认制作人默认分辨率1080p4K1080x"
+    },
+    {
+      "name": "设置分项「软件与插件」可打开",
+      "pass": true,
+      "detail": "软件与插件检测本机 After Effects / Cinema 4D / Blender，并部署「"
+    },
+    {
+      "name": "设置分项「规则模板」可打开",
+      "pass": true,
+      "detail": "规则模板只读展示当前生效的 rules.json；目录树与命名模板用于扫描、结构检查和工程改名当前方"
+    },
+    {
+      "name": "设置分项「关于」可打开",
+      "pass": true,
+      "detail": "关于项目规范助手 v3.0 桌面版重新查看引导当前版本v3.0.0-rc.4最近检查尚未检查（启动后"
+    },
+    {
+      "name": "设置左侧仅保留 5 个分项",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置页不再包含「当前激活项目」分项",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "根目录页展示命名规则说明",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "根目录页提供「加载示例项目」按钮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "根目录页提供「更改项目根目录」按钮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "根目录页提供「重新扫描」按钮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "根目录页显示配置文件位置",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置页加载示例时已存在先提示覆盖",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "确认覆盖后示例项目仍为 8 个",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "默认制作人与默认分辨率可保存",
+      "pass": true,
+      "detail": "{\"defaultAuthor\":\"E2E制作人\",\"defaultResolution\":\"4K\"}"
+    },
+    {
+      "name": "根目录页显示示例项目实际位置",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc2-e2e-20261211153238\\demo-projects-full"
+    },
+    {
+      "name": "示例项目位置提供「打开所在文件夹」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "示例项目按新路径规则存放 8 个项目",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc2-e2e-20261211153238\\demo-projects-full"
+    },
+    {
+      "name": "软件与插件按 AE / C4D / Blender 分块显示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "规则模板页展示来源与标准目录",
+      "pass": true,
+      "detail": "规则模板只读展示当前生效的 rules.json；目录树与命名模板用于扫描、结构检查和工程改名当前方案标准后期项目规范（"
+    },
+    {
+      "name": "关于页显示版本号",
+      "pass": true,
+      "detail": "3.0.0-rc.4"
+    },
+    {
+      "name": "关于页显示配置文件完整路径",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc2-e2e-20261211153238\\userdata-onboard\\config.json"
+    },
+    {
+      "name": "关于页说明配置文件是用户设置",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "「重新查看引导」可再次打开引导",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重新查看引导不覆盖已有配置",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc2-e2e-20261211153238\\demo-projects-full"
+    },
+    {
+      "name": "重新查看引导可跳过返回",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "跳过重新引导不改变项目根目录",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "完成标记重置后再次显示引导",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "跳过引导后进入主界面",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "跳过引导也持久化 firstRunCompleted",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "跳过之后刷新不再弹出引导",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "finishedAt": "2026-12-11T15:33:14.328Z"
+}
