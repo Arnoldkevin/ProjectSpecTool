@@ -50,6 +50,73 @@
 
 ---
 
+## 自动更新（v3.0 RC3 起）
+
+从 `v3.0.0-rc.3` 开始，安装版内置 **electron-updater**，更新源为 GitHub Releases
+（`Arnoldkevin/ProjectSpecTool`，仓库公开，读取 `latest.yml` 不需要 token）。
+
+- **启动时静默检查一次**：检查失败不会弹窗、不会打断工作，只在「设置 → 关于」记录最近检查时间与失败原因。
+- **设置 → 关于**：显示当前版本号、最近检查时间、「检查更新」按钮；发现新版本时显示版本号与「下载并安装」。
+- **下载完成后自动重启安装**：只替换程序文件，**不修改 userData 里的 `config.json`，也不会写入任何项目目录**。
+- **安装方式保持 NSIS**（可选择安装目录、创建桌面快捷方式）。自动更新沿用同一个安装器，无需重新下载完整安装包。
+
+### 预发布（RC）策略
+
+本项目统一采用「**RC 也作为正式 release 发布**」：
+
+- `app/package.json` 中显式设置 `allowPrerelease = false`（见 `app/updater.js`），应用只读取 GitHub 的 **latest release**。
+- 因此发布 RC 时 **不要** 把 release 标记为 pre-release（`gh release create` 不要加 `--prerelease`，网页端不要勾选「Set as a pre-release」）。
+- 如果误标为 pre-release，`allowPrerelease=false` 的客户端将看不到该版本。
+
+> 一次性说明：`v3.0.0-rc.2` 及更早版本没有更新功能，家里电脑需要**手动安装一次 `v3.0.0-rc.3`**；之后都可在「设置 → 关于」点「检查更新 → 下载并安装」完成升级。
+
+### 发版步骤（每次升级版本）
+
+1. 修改版本号（会同时更新 `package.json` 与 `package-lock.json`，不产生 git tag）：
+   ```bash
+   cd app
+   npm version 3.0.0-rc.4 --no-git-tag-version
+   ```
+2. 构建 NSIS 安装包（自动产出 `latest.yml` 与 `.blockmap`）：
+   ```bash
+   npm run dist
+   ```
+3. 确认产物齐全：
+   ```text
+   dist/ProjectSpecTool_v3.0_RC4_Setup.exe
+   dist/ProjectSpecTool_v3.0_RC4_Setup.exe.blockmap
+   dist/latest.yml
+   ```
+4. 计算安装包 SHA-256（可选，用于发布说明留档）：
+   ```bash
+   sha256sum dist/ProjectSpecTool_v3.0_RC4_Setup.exe
+   ```
+5. 创建 **正式** release，并同时上传 exe、blockmap、latest.yml：
+   ```bash
+   gh release create v3.0.0-rc.4 \
+     "dist/ProjectSpecTool_v3.0_RC4_Setup.exe" \
+     "dist/ProjectSpecTool_v3.0_RC4_Setup.exe.blockmap" \
+     "dist/latest.yml" \
+     --repo Arnoldkevin/ProjectSpecTool \
+     --title "v3.0.0-rc.4" \
+     --notes "本次更新内容……"
+   ```
+   > 注意：`latest.yml` 必须上传，且不要加 `--prerelease`。缺少 `latest.yml` 时客户端会提示「更新源缺少 latest.yml」。
+6. 家里电脑打开「设置 → 关于」→「检查更新」→「下载并安装」，程序会自动重启完成升级。
+
+### 自动更新验收
+
+```bash
+cd app
+npm run e2e:update
+```
+
+覆盖三种状态：更新源不可达、已是最新、发现新版本（本地 generic 更新源，真实走 electron-updater 检查流程）。
+**真实下载与安装需要联网访问 GitHub Releases 并拉起 NSIS 安装器，未纳入自动化**；E2E 会验证「下载并安装」入口已接通。
+原有写入 / 引导回归与插件部署回归分别用 `npm run e2e:rc2`、`npm run e2e:plugins` 执行。
+
+---
+
 ## 自定义规范模板（`rules.json`）
 
 可在桌面端 **【5. 规则模板管理】** 直接修改并保存，也可直接编辑根目录下的 `rules.json`：

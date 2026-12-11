@@ -27,6 +27,12 @@ contextBridge.exposeInMainWorld('api', {
   getPluginStatus: (force) => ipcRenderer.invoke('app:getPluginStatus', force),
   deployPlugins: (payload) => ipcRenderer.invoke('app:deployPlugins', payload),
   pluginSelfTest: (payload) => ipcRenderer.invoke('app:pluginSelfTest', payload),
+  getUpdateState: () => ipcRenderer.invoke('app:getUpdateState'),
+  checkForUpdates: () => ipcRenderer.invoke('app:checkForUpdates'),
+  downloadUpdate: () => ipcRenderer.invoke('app:downloadUpdate'),
+  onUpdateState: (cb) => {
+    ipcRenderer.on('update:state', (_e, val) => cb(val));
+  },
   onPluginProgress: (cb) => {
     ipcRenderer.on('plugin:progress', (_e, val) => cb(val));
   },

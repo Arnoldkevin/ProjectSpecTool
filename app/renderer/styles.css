@@ -116,6 +116,15 @@ svg.ic { stroke: currentColor; }
 }
 .tb-name { font-size: 12.5px; font-weight: var(--w-brand); color: var(--t1); }
 .tb-ver { font-size: 11px; color: var(--t3); font-family: var(--ff-mono); padding-top: 1px; }
+.tb-update {
+  display: flex; align-items: center; gap: 5px; flex: none;
+  height: 24px; padding: 0 9px; border-radius: var(--r-pill);
+  background: var(--accent-soft); border: 1px solid var(--accent-soft-line);
+  color: var(--accent-text); font-size: 11px; font-weight: var(--w-med);
+  white-space: nowrap;
+}
+.tb-update:hover { background: #dbe8ff; }
+.tb-update .ic { width: 13px; height: 13px; }
 .tb-drag { flex: 1; height: 100%; }
 
 .tb-nav { display: flex; align-items: center; gap: 2px; height: 32px; padding: 3px; border-radius: 9px; background: #f1f3f7; border: 1px solid var(--line); margin-right: 10px; }
@@ -568,6 +577,8 @@ svg.ic { stroke: currentColor; }
 .srow-missing { background: #fffaf1; }
 .status { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
 .status-ok { color: var(--t2); }
+.rule-v.update-ok { color: #1f7a4d; font-weight: var(--w-strong); }
+.rule-v.update-err { color: #b3261e; font-weight: var(--w-strong); }
 .status-ok .ic { color: #1f9d63; }
 .status-empty { color: var(--t3); padding: 0 7px; height: 20px; border-radius: var(--r-xs); background: #eff2f6; }
 .status-miss { color: #8f5500; font-weight: var(--w-strong); padding: 0 7px; height: 20px; border-radius: var(--r-xs); background: #fff6e6; border: 1px dashed #e7c27f; }

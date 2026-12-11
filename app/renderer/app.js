@@ -29,6 +29,7 @@ const ICONS = {
   dot: '<circle cx="10" cy="10" r="2.2" fill="currentColor" stroke="none"/>',
   clock: '<circle cx="10" cy="10" r="6.6"/><path d="M10 6.4V10l2.5 1.6"/>',
   refresh: '<path d="M16.4 10a6.4 6.4 0 1 1-1.9-4.6"/><path d="M16.6 3.4v4.2h-4.2"/>',
+  download: '<path d="M10 3.5v9M6.4 9.2l3.6 3.6 3.6-3.6"/><path d="M4 15.5h12"/>',
   scan: '<path d="M3.5 7V5A1.5 1.5 0 0 1 5 3.5h2M13 3.5h2A1.5 1.5 0 0 1 16.5 5v2M16.5 13v2a1.5 1.5 0 0 1-1.5 1.5h-2M7 16.5H5A1.5 1.5 0 0 1 3.5 15v-2"/><path d="M3.8 10h12.4"/>',
   file: '<path d="M5.5 3.5h6l3.5 3.5v9a.5.5 0 0 1-.5.5H5.5a.5.5 0 0 1-.5-.5v-12a.5.5 0 0 1 .5-.5z"/><path d="M11.3 3.6v3.6h3.6"/>',
   folderPlain: '<path d="M3.5 6c0-.6.4-1 1-1h3.2l1.6 1.7h6.2c.6 0 1 .4 1 1v7.3c0 .6-.4 1-1 1h-11c-.6 0-1-.4-1-1z"/>',
@@ -130,7 +131,8 @@ const S = {
   },
   pluginBusy: false,
   pluginProgress: null,
-  pluginResults: null
+  pluginResults: null,
+  update: null            // { status, currentVersion, latestVersion, lastCheckedLabel, ... }
 };
 
 let toastTimer = null;
@@ -1244,15 +1246,57 @@ function settingsRulesHtml(st) {
   '</section>';
 }
 
+const UPDATE_STATUS_TITLES = {
+  idle: '尚未检查',
+  checking: '正在检查更新…',
+  'up-to-date': '已是最新版本',
+  available: '发现新版本',
+  downloading: '正在下载更新',
+  downloaded: '下载完成，准备安装',
+  error: '检查更新失败',
+  unsupported: '当前环境不支持自动更新'
+};
+
+function updateStatusLine(u) {
+  if (!u) return UPDATE_STATUS_TITLES.idle;
+  const v = u.latestVersion ? ' v' + u.latestVersion : '';
+  if (u.status === 'available') return '发现新版本' + v;
+  if (u.status === 'downloading') return '正在下载' + v + '（' + (u.progress || 0) + '%）';
+  if (u.status === 'downloaded') return '下载完成' + v + '，正在退出并自动安装…';
+  if (u.status === 'error') return '检查更新失败：' + (u.error || '未知错误');
+  if (u.status === 'unsupported') return u.error || UPDATE_STATUS_TITLES.unsupported;
+  return UPDATE_STATUS_TITLES[u.status] || UPDATE_STATUS_TITLES.idle;
+}
+
 function settingsAboutHtml(st) {
+  const u = S.update || (st && st.update) || {};
+  const busy = u.status === 'checking' || u.status === 'downloading' || u.status === 'downloaded';
+  const lastLabel = u.lastCheckedLabel || '尚未检查（启动后会自动检查一次）';
+  const feedLabel = u.feedLabel || 'GitHub · Arnoldkevin/ProjectSpecTool';
+  let updateActs = btn('检查更新', { cls: 'btn-default btn-sm', icon: 'refresh', dataAct: 'check-update', disabled: busy });
+  if (u.status === 'available') {
+    updateActs += btn('下载并安装 v' + esc(u.latestVersion || ''), { cls: 'btn-primary btn-sm', icon: 'download', dataAct: 'download-update' });
+  }
+  const statusCls = u.status === 'error' ? ' update-err'
+    : (u.status === 'available' || u.status === 'downloaded' || u.status === 'up-to-date' ? ' update-ok' : '');
   return '<section class="card setpanel" data-set-panel="about">' +
     '<div class="card-h"><div><div class="card-title">关于</div><div class="card-desc">项目规范助手 v3.0 桌面版</div></div>' +
       '<div class="card-acts">' + btn('重新查看引导', { cls: 'btn-default btn-sm', icon: 'restore', dataAct: 'ob-reopen' }) + '</div></div>' +
+    '<div class="rules setrules setupdate">' +
+      '<div class="rule"><span class="rule-k">当前版本</span><span class="rule-v mono" data-update-current>v' + esc(st.version) + '</span></div>' +
+      '<div class="rule"><span class="rule-k">最近检查</span><span class="rule-v mono" data-update-checked>' + esc(lastLabel) + '</span></div>' +
+      '<div class="rule"><span class="rule-k">更新状态</span><span class="rule-v' + statusCls + '" data-update-status>' + esc(updateStatusLine(u)) + '</span></div>' +
+      '<div class="rule"><span class="rule-k">更新源</span><span class="rule-v mono" data-update-feed>' + esc(feedLabel) + '</span></div>' +
+      '<div class="rule"><span class="rule-k">安装方式</span><span class="rule-v">NSIS 安装包增量更新，自动重启；只替换程序文件</span></div>' +
+      '<div class="rule"><span class="rule-k">写入范围</span><span class="rule-v">更新不会修改用户设置（config.json），也不会写入任何项目目录</span></div>' +
+    '</div>' +
+    '<div class="formrow"><label>自动更新</label><div class="formctl">' +
+      updateActs +
+      '<span class="muted">启动时静默检查一次，失败不打扰；发现新版本才提示，下载完成后自动重启安装</span>' +
+    '</div></div>' +
     '<div class="rules setrules">' +
-      '<div class="rule"><span class="rule-k">版本</span><span class="rule-v mono">' + esc(st.version) + '</span></div>' +
       '<div class="rule"><span class="rule-k">配置文件</span><span class="rule-v mono about-path">' + esc(st.configPath || '—') + '</span></div>' +
       '<div class="rule"><span class="rule-k">说明</span><span class="rule-v">这是你的用户设置文件，不是程序文件。卸载重装程序不会丢失；删除它会恢复出厂设置。</span></div>' +
-      '<div class="rule"><span class="rule-k">写入范围</span><span class="rule-v">仅项目内的 .project_notes.json 与工程改名；不改素材与其它文件</span></div>' +
       '<div class="rule"><span class="rule-k">安全</span><span class="rule-v">所有写路径都校验在项目根目录内，采用原子写入</span></div>' +
     '</div>' +
     '<div class="formrow"><label>配置操作</label><div class="formctl">' +
@@ -1260,6 +1304,59 @@ function settingsAboutHtml(st) {
       '<span class="muted">示例项目会复制到用户数据目录，不会写入 Program Files</span>' +
     '</div></div>' +
   '</section>';
+}
+
+/* ---------------- 自动更新界面 ---------------- */
+
+function renderUpdateBadge() {
+  const el = document.getElementById('tb-update');
+  if (!el) return;
+  const u = S.update;
+  const show = !!u && (u.status === 'available' || u.status === 'downloading' || u.status === 'downloaded');
+  el.hidden = !show;
+  if (!show) { el.innerHTML = ''; return; }
+  if (u.status === 'available') {
+    el.innerHTML = icon('download', 13) + '<span>发现新版本 v' + esc(u.latestVersion) + '</span>';
+  } else if (u.status === 'downloading') {
+    el.innerHTML = icon('download', 13) + '<span>正在下载更新 ' + (u.progress || 0) + '%</span>';
+  } else {
+    el.innerHTML = icon('check', 13) + '<span>更新已下载，重启安装</span>';
+  }
+  el.title = '打开「设置 → 关于」查看更新';
+}
+
+function applyUpdateState(u) {
+  if (!u) return;
+  S.update = u;
+  renderUpdateBadge();
+  if (!S.onboarding.active && S.page === 'settings' && S.settingsSection === 'about') renderSettings();
+}
+
+async function checkForUpdatesFromUi() {
+  S.update = Object.assign({}, S.update || {}, { status: 'checking' });
+  renderUpdateBadge();
+  if (!S.onboarding.active && S.page === 'settings' && S.settingsSection === 'about') renderSettings();
+  const r = await window.api.checkForUpdates();
+  if (r && r.state) S.update = r.state;
+  if (r && !r.ok) toast('检查更新失败：' + (r.error || '未知错误'), true);
+  else if (r && r.state) {
+    if (r.state.status === 'up-to-date') toast('已是最新版本 v' + r.state.currentVersion);
+    else if (r.state.status === 'available') toast('发现新版本 v' + r.state.latestVersion);
+    else if (r.state.status === 'error') toast('检查更新失败：' + (r.state.error || '未知错误'), true);
+    else if (r.state.status === 'unsupported') toast(r.state.error || '当前环境不支持自动更新', true);
+  }
+  renderUpdateBadge();
+  if (!S.onboarding.active && S.page === 'settings' && S.settingsSection === 'about') renderSettings();
+}
+
+async function downloadUpdateFromUi() {
+  if (!S.update || S.update.status !== 'available') return;
+  toast('开始下载更新 v' + (S.update.latestVersion || '') + '…');
+  const r = await window.api.downloadUpdate();
+  if (r && r.state) S.update = r.state;
+  if (r && !r.ok) toast('下载更新失败：' + (r.error || '未知错误'), true);
+  renderUpdateBadge();
+  if (!S.onboarding.active && S.page === 'settings' && S.settingsSection === 'about') renderSettings();
 }
 
 async function settingsLoadDemo(overwrite) {
@@ -1534,6 +1631,8 @@ main.addEventListener('click', async (e) => {
   if (act === 'demo-overwrite') { await settingsLoadDemo(true); return; }
   if (act === 'demo-cancel') { S.settingsDemoConfirm = false; renderSettings(); return; }
   if (act === 'ob-reopen') { openOnboarding(); return; }
+  if (act === 'check-update') { await checkForUpdatesFromUi(); return; }
+  if (act === 'download-update') { await downloadUpdateFromUi(); return; }
   if (act === 'copy') {
     window.api.writeClipboard(el.dataset.path);
     toast('已复制路径');
@@ -1697,6 +1796,7 @@ async function loadState() {
   }
   S.state = res.state;
   document.getElementById('tb-ver').textContent = 'v' + res.state.version;
+  if (res.state.update) { S.update = res.state.update; renderUpdateBadge(); }
   // 首次运行（配置里没有完成过引导）先进入引导页；老用户已配置根目录时后端已置为已完成。
   if (!res.state.firstRunCompleted) {
     S.onboarding.active = true;
@@ -1707,6 +1807,12 @@ async function loadState() {
     S.onboarding.error = '';
   }
   render();
+  // 启动静默检查可能刚完成，补一次最新更新状态
+  if (window.api && typeof window.api.getUpdateState === 'function') {
+    window.api.getUpdateState().then((r) => {
+      if (r && r.ok) applyUpdateState(r.state);
+    }).catch(() => {});
+  }
 }
 
 window.api.onMaximized((max) => {
@@ -1715,6 +1821,22 @@ window.api.onMaximized((max) => {
   btn.innerHTML = icon(max ? 'restore' : 'square', 13);
   btn.title = max ? '还原' : '最大化';
 });
+
+/* 自动更新状态推送（主进程在检查 / 下载 / 完成后广播） */
+if (window.api && typeof window.api.onUpdateState === 'function') {
+  window.api.onUpdateState((u) => applyUpdateState(u));
+}
+
+/* 标题栏更新提示：点击进入 设置 → 关于 */
+const tbUpdateBtn = document.getElementById('tb-update');
+if (tbUpdateBtn) {
+  tbUpdateBtn.addEventListener('click', () => {
+    if (S.onboarding.active) return;
+    S.page = 'settings';
+    S.settingsSection = 'about';
+    render();
+  });
+}
 
 // 初始化 titlebar 里的占位图标
 document.querySelectorAll('[data-ic]').forEach(el => {
@@ -1762,6 +1884,13 @@ window.__pst = {
   async reloadState() { await loadState(); return true; },
   async refreshPlugins() { await refreshPluginStatus(true); return true; },
   async deployPlugins(ids) { await deployPluginTargets(ids); return S.pluginResults; },
+  updateState: () => S.update,
+  async checkUpdate() {
+    const r = await window.api.checkForUpdates();
+    if (r && r.state) applyUpdateState(r.state);
+    return r;
+  },
+  async downloadUpdate() { return window.api.downloadUpdate(); },
   async apply(spec) {
     if (!spec) return;
     if (spec.page) S.page = spec.page;

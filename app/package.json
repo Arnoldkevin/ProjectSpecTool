@@ -1,8 +1,8 @@
 {
   "name": "project-spec-tool",
   "productName": "项目规范助手",
-  "version": "3.0.0-rc.2",
-  "description": "项目规范助手 v3.0 RC2 桌面版",
+  "version": "3.0.0-rc.3",
+  "description": "项目规范助手 v3.0 RC3 桌面版",
   "main": "main.js",
   "author": "ProjectSpecTool",
   "license": "MIT",
@@ -10,7 +10,8 @@
     "start": "electron .",
     "dist": "electron-builder",
     "e2e:plugins": "node scripts/run-plugin-e2e.js",
-    "e2e:rc2": "node scripts/run-rc2-e2e.js"
+    "e2e:rc2": "node scripts/run-rc2-e2e.js",
+    "e2e:update": "node scripts/run-update-e2e.js"
   },
   "devDependencies": {
     "electron": "^31.0.0",
@@ -25,6 +26,8 @@
     "files": [
       "main.js",
       "preload.js",
+      "updater.js",
+      "update-e2e.js",
       "plugin-deploy.js",
       "plugin-e2e.js",
       "deploy-helper.ps1",
@@ -59,6 +62,14 @@
         "to": "demo-projects"
       }
     ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Arnoldkevin",
+        "repo": "ProjectSpecTool",
+        "releaseType": "release"
+      }
+    ],
     "win": {
       "target": [
         {
@@ -72,9 +83,14 @@
     },
     "nsis": {
       "oneClick": false,
+      "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "artifactName": "ProjectSpecTool_v3.0_RC2_Setup.${ext}"
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "ProjectSpecTool_v3.0_RC3_Setup.${ext}"
     }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

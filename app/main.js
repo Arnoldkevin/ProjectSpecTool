@@ -20,6 +20,9 @@ if (process.env.PST_USER_DATA) {
   }
 }
 
+// 必须在 userData 重定向之后再加载：updater 会在模块初始化时读取应用版本。
+const updater = require('./updater');
+
 const APP_DIR = __dirname;
 const CONFIG_EXAMPLE_PATH = path.join(APP_DIR, 'config.example.json');
 const LEGACY_CONFIG_PATH = path.join(APP_DIR, 'config.json');
@@ -1026,7 +1029,8 @@ function buildState() {
     projects: projectList,
     recent,
     stats,
-    plugins: pluginDeploy.getPluginState()
+    plugins: pluginDeploy.getPluginState(),
+    update: updater.getState()
   };
 }
 
@@ -1111,6 +1115,8 @@ function createWindow() {
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
+    // 启动后静默检查一次更新：失败不弹窗，不打断当前工作。
+    updater.scheduleStartupCheck();
     if (process.env.PST_CAPTURE_DIR) {
       setTimeout(() => runCapture(mainWindow, process.env.PST_CAPTURE_DIR), 400);
     }
@@ -1140,6 +1146,15 @@ async function runCapture(win, dir) {
     // 首次启动引导 / 空目录首次启动 E2E：只跑引导相关场景
     if (process.env.PST_ONBOARD_E2E) {
       await runOnboardingScenarios(win, dir, String(process.env.PST_ONBOARD_E2E));
+      console.log('[capture] done ->', dir);
+      app.quit();
+      return;
+    }
+
+    // 自动更新 E2E：更新源不可达 / 已是最新 / 发现新版本
+    if (process.env.PST_UPDATE_E2E) {
+      const { runUpdateScenarios } = require('./update-e2e');
+      await runUpdateScenarios({ win, dir, updater });
       console.log('[capture] done ->', dir);
       app.quit();
       return;
@@ -2158,6 +2173,32 @@ function registerIpc() {
     catch (e) { return { ok: false, error: String(e && e.message || e) }; }
   });
 
+  /* ---------------- 自动更新 ---------------- */
+  ipcMain.handle('app:getUpdateState', () => {
+    try { return { ok: true, state: updater.getState() }; }
+    catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+  });
+
+  // 手动检查：与启动静默检查共用同一实现；结果通过返回值 + update:state 事件同步
+  ipcMain.handle('app:checkForUpdates', async () => {
+    try {
+      const state = await updater.checkForUpdates({ manual: true });
+      return { ok: true, state };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e), state: updater.getState() };
+    }
+  });
+
+  // 下载并安装：下载完成后 updater 会自动退出并静默安装
+  ipcMain.handle('app:downloadUpdate', async () => {
+    try {
+      const state = await updater.downloadUpdate();
+      return { ok: true, state };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e), state: updater.getState() };
+    }
+  });
+
   ipcMain.on('win:control', (_e, action) => {
     if (!mainWindow) return;
     if (action === 'minimize') mainWindow.minimize();
@@ -2169,6 +2210,7 @@ function registerIpc() {
 }
 
 app.whenReady().then(() => {
+  updater.init();
   if (process.env.PST_PLUGIN_E2E === '1') {
     try {
       require('./plugin-e2e').prepareFixture(process.env.PST_PLUGIN_TARGET_OVERRIDE);

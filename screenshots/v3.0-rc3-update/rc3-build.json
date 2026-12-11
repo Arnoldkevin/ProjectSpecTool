@@ -1,0 +1,31 @@
+{
+  "version": "3.0.0-rc.3",
+  "generatedAt": "2026-12-11T14:02:24.053Z",
+  "installer": {
+    "path": "dist/ProjectSpecTool_v3.0_RC3_Setup.exe",
+    "size": 79485486,
+    "sha256": "e21ea275553f29dc8fe833fd4d11ac66fe070c25ad402114b5afe94abf9c8ffc"
+  },
+  "blockmap": {
+    "path": "dist/ProjectSpecTool_v3.0_RC3_Setup.exe.blockmap",
+    "size": 83695,
+    "sha256": "1c69b5ab5b742f7245c816378660a481d07ffb08b0b1c1aef2e796e4b4b33bce"
+  },
+  "latestYml": {
+    "path": "dist/latest.yml"
+  },
+  "publish": {
+    "provider": "github",
+    "owner": "Arnoldkevin",
+    "repo": "ProjectSpecTool",
+    "releaseType": "release"
+  },
+  "prereleaseStrategy": "RC 作为正式 release 发布，应用 allowPrerelease=false",
+  "tests": {
+    "update": "58/58 (source assertions 5/5)",
+    "rc2": "137/137",
+    "plugins": "47/47",
+    "packagedSmoke": "18/18"
+  },
+  "notAutomated": "真实下载与安装需要联网访问 GitHub Releases 并拉起 NSIS 安装器"
+}
