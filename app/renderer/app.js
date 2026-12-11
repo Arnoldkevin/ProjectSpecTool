@@ -54,14 +54,19 @@ function kindHtml(kind) {
   return kind ? '<span class="kd">' + esc(kind) + '</span>' : '';
 }
 
+function oneLine(s) {
+  return String(s || '').replace(/\s+/g, ' ').trim();
+}
+
 function snippet(text, q) {
-  if (!q) return esc(text);
-  const idx = text.toLowerCase().indexOf(q.toLowerCase());
-  if (idx < 0) return esc(text);
+  const t = oneLine(text);
+  if (!q) return esc(t);
+  const idx = t.toLowerCase().indexOf(q.toLowerCase());
+  if (idx < 0) return esc(t);
   const s = Math.max(0, idx - 8);
-  const e = Math.min(text.length, idx + q.length + 8);
-  return (s > 0 ? '…' : '') + esc(text.slice(s, idx)) + '<b>' + esc(text.slice(idx, idx + q.length)) + '</b>' +
-    esc(text.slice(idx + q.length, e)) + (e < text.length ? '…' : '');
+  const e = Math.min(t.length, idx + q.length + 8);
+  return (s > 0 ? '…' : '') + esc(t.slice(s, idx)) + '<b>' + esc(t.slice(idx, idx + q.length)) + '</b>' +
+    esc(t.slice(idx + q.length, e)) + (e < t.length ? '…' : '');
 }
 
 function parentDir(p) {
@@ -253,7 +258,7 @@ function recentRowHtml(it) {
   const sel = S.selected && S.selected.scope === 'recent' && S.selected.key === it.key;
   const noteHit = S.recent.q && it.note && it.note.toLowerCase().includes(S.recent.q) &&
     !it.name.toLowerCase().includes(S.recent.q) && !(it.fullPath || '').toLowerCase().includes(S.recent.q);
-  const noteHtml = noteHit ? snippet(it.note, S.recent.q) : esc(it.note || '');
+  const noteHtml = noteHit ? snippet(it.note, S.recent.q) : esc(oneLine(it.note || ''));
   return '<div class="ent' + (sel ? ' sel' : '') + '" data-act="select" data-scope="recent" data-key="' + esc(it.key) + '">' +
     '<div class="e-main">' +
       '<span class="m-col">' + markHtml(it.mark) + '</span>' +
@@ -289,32 +294,34 @@ function inspectorHtml(item, scope) {
   const projLabel = item.projId ? (item.projId + ' ' + item.projName) : '';
   const parent = parentDir(item.fullPath);
 
+  const projRow = (scope === 'recent')
+    ? '<div class="kv"><span class="k">所属项目</span><span class="v"><a class="link" data-act="goto-project" data-path="' + esc(item.projPath || '') + '">' + esc(projLabel) + '</a></span></div>'
+    : '';
+
+  const typeRow = isOut
+    ? '<div class="kv"><span class="k">用途</span><span class="v">' + esc(item.use || '—') + ' · ' + esc(item.res || '—') + ' · ' + esc(item.date || '') + '</span></div>'
+    : '<div class="kv"><span class="k">工程类型</span><span class="v">' + kindHtml(item.kind) + '</span></div>' +
+      '<div class="kv"><span class="k">标记</span><span class="v"><span class="marks">' + markPicker(item.mark) + '</span></span></div>';
+
   return '<div class="resizer" data-act="insp-resize"></div>' +
     '<aside class="inspector" style="width:' + S.inspectorW + 'px">' +
       '<div class="insp-head"><span class="t">检查器</span><span class="spacer"></span>' +
         '<button class="btn ghost sm" data-act="insp-close">×</button></div>' +
       '<div class="insp-body">' +
-        (scope === 'recent'
-          ? '<div class="sec"><div class="h">所属项目</div>' +
-            '<div class="projline"><span class="link" data-act="goto-project" data-path="' + esc(item.projPath || '') + '">' + esc(projLabel) + '</span></div></div>'
-          : '') +
-        '<div class="sec"><div class="h">工程名</div><div class="box-multi">' + esc(item.name) + '</div></div>' +
-        '<div class="sec"><div class="h">完整路径</div><div class="box-multi" id="insp-path">' + esc(item.fullPath) + '</div>' +
-          '<div style="height:6px"></div><button class="btn sm ghost" data-act="copy" data-target="insp-path">复制路径</button></div>' +
-        '<div class="sec"><div class="h">所在目录</div><div class="box-multi">' + esc(parent) + '</div>' +
-          '<div style="height:6px"></div><button class="btn sm ghost" data-act="open-folder" data-path="' + esc(parent) + '">打开所在目录</button></div>' +
-        (isOut
-          ? '<div class="sec"><div class="h">用途 · 规格</div><div class="dim">' + esc(item.use || '—') + ' · ' + esc(item.res || '—') + ' · ' + esc(item.date || '') + '</div></div>'
-          : '<div class="sec"><div class="h">工程类型</div>' + kindHtml(item.kind) + '</div>' +
-            '<div class="sec"><div class="h">标记（三选 + 无）</div><div class="marks" data-act="mark-picker">' +
-              markPicker(item.mark) +
-            '</div></div>') +
-        '<div class="sec"><div class="h">备注（可编辑，失焦保存）</div>' +
-          '<div class="box-multi" contenteditable="true" data-act="note" data-scope="' + scope + '" data-key="' + esc(item.key) + '">' + noteHtml(item.note || '') + '</div></div>' +
-        '<div class="sec"><div class="h">操作</div><div class="acts">' +
+        projRow +
+        '<div class="kv"><span class="k">工程名</span><span class="v mono">' + esc(item.name) + '</span></div>' +
+        '<div class="kv"><span class="k">完整路径</span><span class="v mono">' + esc(item.fullPath) +
+          '<div class="subbtn"><button class="btn sm ghost" data-act="copy" data-copy="' + esc(item.fullPath) + '">复制路径</button></div></span></div>' +
+        '<div class="kv"><span class="k">所在目录</span><span class="v mono">' + esc(parent) +
+          '<div class="subbtn"><button class="btn sm ghost" data-act="open-folder" data-path="' + esc(parent) + '">打开所在目录</button></div></span></div>' +
+        typeRow +
+        '<div class="kv"><span class="k">备注</span><span class="v">' +
+          '<div class="note-box" contenteditable="true" data-act="note" data-scope="' + scope + '" data-key="' + esc(item.key) + '">' + noteHtml(item.note || '') + '</div>' +
+          '<div class="note-hint">失焦保存 · 本版只读，不写入磁盘</div></span></div>' +
+        '<div class="kv"><span class="k">操作</span><span class="v"><span class="acts">' +
           '<button class="btn" data-act="open-file" data-path="' + esc(item.fullPath) + '">打开工程</button>' +
           '<button class="btn" data-act="open-folder" data-path="' + esc(parent) + '">打开所在文件夹</button>' +
-        '</div></div>' +
+        '</span></span></div>' +
       '</div>' +
     '</aside>';
 }
@@ -498,7 +505,7 @@ function engRowHtml(e) {
       '<span class="c-kind">' + kindHtml(e.kind) + '</span>' +
       '<span class="c-mod">' + esc(e.modified || '') + '</span>' +
     '</div>' +
-    '<div class="r2" title="' + esc(e.note || '') + '">' + (noteHit ? snippet(e.note, S.detailFilter.q) : esc(e.note || '')) + '</div>' +
+    '<div class="r2" title="' + esc(e.note || '') + '">' + (noteHit ? snippet(e.note, S.detailFilter.q) : esc(oneLine(e.note || ''))) + '</div>' +
     '</div>';
 }
 
@@ -612,10 +619,10 @@ function renderSettings() {
         '<div class="set-sec">' +
           '<div class="h"><span class="t">全局路径</span><span class="spacer"></span></div>' +
           '<div class="formrow"><span class="label">项目总根目录</span>' +
-            '<input class="input mono" value="' + esc(st.config.projectsRoot) + '" readonly data-act="noop">' +
+            '<input class="input mono" value="' + esc(st.config.projectsRoot) + '" readonly>' +
             '<button class="btn sm ghost" data-act="browse-root">浏览…</button></div>' +
           '<div class="formrow"><span class="label">默认制作人署名</span>' +
-            '<input class="input" value="' + esc(st.config.defaultAuthor || '') + '" readonly data-act="noop"></div>' +
+            '<input class="input" value="' + esc(st.config.defaultAuthor || '') + '" readonly></div>' +
           '<div class="formrow"><span class="label">当前激活项目</span>' +
             '<select class="input" style="width:300px" data-act="set-active-select">' + projOptions + '</select>' +
             '<span class="spacer"></span>' +
@@ -801,8 +808,10 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (act === 'copy') {
+    const direct = el.getAttribute('data-copy');
     const target = el.getAttribute('data-target');
-    const text = target ? ($('#' + target) ? $('#' + target).textContent : '') : (el.textContent || '');
+    let text = direct != null ? direct : (el.textContent || '');
+    if (direct == null && target) text = $('#' + target) ? $('#' + target).textContent : '';
     window.api.writeClipboard(text);
     toast('已复制');
     return;
@@ -881,7 +890,7 @@ document.addEventListener('click', (e) => {
     toast('只读版：创建目录「' + name + '」未实现');
     return;
   }
-  if (act === 'noop') { /* 只读占位，不做事 */ return; }
+  if (act === 'noop') { toast('只读版：此功能未实现'); return; }
 });
 
 /* 搜索输入 */
