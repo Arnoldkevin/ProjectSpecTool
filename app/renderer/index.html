@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:;" />
+  <title>ProjectSpecTool 骨架版</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- 自绘标题栏：品牌 + 顶部导航 + 当前项目状态 + 窗口控制 -->
+    <header class="titlebar" id="titlebar">
+      <div class="tb-brand">
+        <span class="tb-mark" aria-hidden="true"></span>
+        <span class="tb-name">ProjectSpecTool 骨架版</span>
+      </div>
+
+      <nav class="tb-nav" id="tb-nav">
+        <button class="navi is-cur" data-page="recent" type="button">最近改动</button>
+        <button class="navi" data-page="all" type="button">全部项目</button>
+        <button class="navi" data-page="settings" type="button">设置</button>
+      </nav>
+
+      <div class="tb-drag"></div>
+
+      <div class="tb-current" id="tb-current" title="点击切换当前激活项目（进设置）" role="button"></div>
+
+      <div class="tb-win">
+        <button class="winbtn" id="win-min" title="最小化" type="button" aria-label="最小化">
+          <svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor" stroke-width="1.2"/></svg>
+        </button>
+        <button class="winbtn" id="win-max" title="最大化" type="button" aria-label="最大化">
+          <svg width="10" height="10" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
+        </button>
+        <button class="winbtn winbtn-close" id="win-close" title="关闭" type="button" aria-label="关闭">
+          <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1 1l8 8M9 1l-8 8" stroke="currentColor" stroke-width="1.2"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主内容区（由 JS 渲染） -->
+    <main id="main" class="main"></main>
+
+    <!-- 新建项目弹层 -->
+    <div class="modal-overlay" id="modal-overlay" hidden></div>
+
+    <!-- 轻提示 -->
+    <div class="toast" id="toast" hidden></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

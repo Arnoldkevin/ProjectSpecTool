@@ -1,0 +1,15 @@
+{
+  "name": "project-spec-tool-wire",
+  "productName": "ProjectSpecTool 骨架版",
+  "version": "3.0.0",
+  "description": "ProjectSpecTool v3.0 桌面版 · 骨架对照版（只读）",
+  "main": "main.js",
+  "author": "ProjectSpecTool",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^31.0.0"
+  }
+}
