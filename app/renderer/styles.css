@@ -1029,15 +1029,15 @@ body { font-size: 13px; line-height: 20px; }
 /* ---------- 标记选中态 ---------- */
 .mark.is-pick {
   height: 34px; padding: 0 10px; opacity: 1;
-  background: #fff; color: #3c475a; border: 1.5px solid #c5ccd8;
-  font-size: 12.5px; font-weight: 650;
+  background: #f7f9fc; color: #232d3d; border: 1.5px solid #8b96a8;
+  font-size: 12.5px; font-weight: 700;
 }
-.mark.is-pick:hover { border-color: #94a0b3; background: #fafbfd; }
+.mark.is-pick:hover { border-color: #5f6b7e; background: #eef2f8; }
 .mark.is-pick.is-on.mark-main { background: var(--mark-main); color: #fff; border-color: var(--mark-main); }
 .mark.is-pick.is-on.mark-key { background: var(--mark-key); color: #fff; border-color: var(--mark-key); }
 .mark.is-pick.is-on.mark-test { background: #46536a; color: #fff; border-color: #46536a; border-style: solid; }
 .mark.is-pick.is-on::before { color: #fff; }
-.mark-test { background: #fff; color: #46536a; border-color: #94a0b3; border-style: dashed; }
+.mark-test { background: #f7f9fc; color: #232d3d; border-color: #8b96a8; border-style: dashed; }
 .mark.is-pick.is-on { box-shadow: 0 3px 9px rgba(16,24,40,.18); }
 
 /* ---------- 检查器 ---------- */

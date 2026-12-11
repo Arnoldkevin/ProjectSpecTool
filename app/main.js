@@ -127,7 +127,7 @@ function ensureConfigSeeded() {
   const cfg = (example && typeof example === 'object' && !Array.isArray(example))
     ? example
     : { projectsRoot: '', defaultAuthor: '', lastProjectPath: '', defaultResolution: '1080p' };
-  if (!Object.prototype.hasOwnProperty.call(cfg, 'firstRunCompleted')) cfg.firstRunCompleted = false;
+  if (!Object.prototype.hasOwnProperty.call(cfg, 'onboardingCompleted')) cfg.onboardingCompleted = false;
   writeJsonAtomic(cfgPath, cfg);
   return { seeded: true, from: 'example' };
 }
@@ -148,17 +148,10 @@ function loadConfig() {
   const cfg = readConfigObject();
   const projectsRoot = (cfg.projectsRoot || '').replace(/\\/g, path.sep).replace(/\//g, path.sep);
 
-  // 首次启动引导：显式 firstRunCompleted 优先；
-  // 升级前已经配置过项目根目录的老用户视为已完成引导，不再弹出。
-  const hadFlag = Object.prototype.hasOwnProperty.call(cfg, 'firstRunCompleted');
-  let firstRunCompleted = cfg.firstRunCompleted === true;
-  if (!hadFlag && projectsRoot) {
-    firstRunCompleted = true;
-    try {
-      cfg.firstRunCompleted = true;
-      saveConfigObject(cfg);
-    } catch (e) {}
-  }
+  // 新手引导只看 onboardingCompleted 标记：
+  // 已有 projectsRoot 的老用户（RC1–RC4 升级上来）第一次也应看到引导，
+  // 根目录预填当前值，确认/更换/加载示例均可，不覆盖原设置。
+  const onboardingCompleted = cfg.onboardingCompleted === true;
 
   return {
     source: 'userData',
@@ -168,7 +161,8 @@ function loadConfig() {
     lastProjectPath: cfg.lastProjectPath || '',
     noActiveProject: cfg.noActiveProject === true,
     defaultResolution: cfg.defaultResolution || '1080p',
-    firstRunCompleted,
+    onboardingCompleted,
+    firstRunCompleted: onboardingCompleted,
     inspectorWidth: normalInspectorWidth(cfg.inspectorWidth),
     configPath: userConfigPath()
   };
@@ -1020,14 +1014,16 @@ function buildState() {
     configSource: config.source,
     configSeededFrom: config.seededFrom || '',
     configPath: config.configPath,
-    firstRunCompleted: !!config.firstRunCompleted,
+    onboardingCompleted: !!config.onboardingCompleted,
+    firstRunCompleted: !!config.onboardingCompleted,
     config: {
       projectsRoot: config.projectsRoot,
       defaultAuthor: config.defaultAuthor,
       lastProjectPath: config.lastProjectPath,
       noActiveProject: !!config.noActiveProject,
       defaultResolution: config.defaultResolution,
-      firstRunCompleted: !!config.firstRunCompleted,
+      onboardingCompleted: !!config.onboardingCompleted,
+      firstRunCompleted: !!config.onboardingCompleted,
       inspectorWidth: config.inspectorWidth
     },
     ui: {
@@ -1146,7 +1142,7 @@ function createWindow() {
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
     // 启动后静默检查一次更新：失败不弹窗，不打断当前工作。
-    updater.scheduleStartupCheck();
+    if (!process.env.PST_RC5_CAPTURE) updater.scheduleStartupCheck();
     if (process.env.PST_CAPTURE_DIR) {
       setTimeout(() => runCapture(mainWindow, process.env.PST_CAPTURE_DIR), 400);
     }
@@ -1171,6 +1167,15 @@ async function runCapture(win, dir) {
       const ready = await win.webContents.executeJavaScript('!!(window.__pst && window.__pst.hasState && window.__pst.hasState())');
       if (ready) break;
       await new Promise(r => setTimeout(r, 200));
+    }
+
+    // RC5 交付截图：正常模式 + 纯示例数据（见 shot-capture.js / run-rc5-shots.js）
+    if (process.env.PST_RC5_CAPTURE) {
+      const { runShotCapture } = require('./shot-capture');
+      await runShotCapture({ win, dir, mode: String(process.env.PST_RC5_CAPTURE), state: st });
+      console.log('[capture] done ->', dir);
+      app.quit();
+      return;
     }
 
     // 首次启动引导 / 空目录首次启动 E2E：只跑引导相关场景
@@ -1254,17 +1259,27 @@ async function runOnboardingScenarios(win, dir, mode) {
   const tempRoot2 = process.env.PST_E2E_ROOT2;
   let origDialog = null;
 
-  // 老用户升级：配置里已有项目根目录、但没有 firstRunCompleted，升级后不应弹引导。
+  // 老用户升级：配置里已有项目根目录、甚至 firstRunCompleted=true（RC1–RC4 用户），
+  // 只要没有 onboardingCompleted，升级后第一次也必须看到引导；根目录预填当前值。
   if (mode === 'olduser') {
     try {
       const loaded = await waitJs('!!window.__pst && window.__pst.hasState()', 15000);
       check(loaded, '老用户配置加载完成');
-      await sleep(1600);
-      check(!(await js('!!document.querySelector(\'[data-ob-step]\')')), '已配置根目录的老用户升级后不弹引导');
-      check((await js('window.__pst.firstRun()')) === true, '老用户 firstRunCompleted 自动视为已完成');
+      const shown = await waitJs('!!document.querySelector(\'[data-ob-step]\')', 8000);
+      check(shown, '老用户带配置首次升级会弹引导');
+      check((await js('window.__pst.onboardingCompleted()')) === false, '升级前 onboardingCompleted 为未完成');
+      await click('[data-act="ob-next"]');
+      await waitJs('!!document.querySelector(".ob-root-path")', 5000);
+      const prefill = await textOf('.ob-root-path');
+      check(!!prefill && !!tempRoot && prefill.toLowerCase().indexOf(String(tempRoot).toLowerCase()) >= 0,
+        '升级引导预填当前项目根目录', prefill);
+      await shot('olduser-upgrade-onboarding.png');
+      await click('[data-act="ob-skip"]');
+      const left = await waitJs('!!document.querySelector(".page-recent")', 8000);
+      check(left, '老用户跳过引导后进入最近改动');
       const cfg = readConfigObject();
-      check(cfg.firstRunCompleted === true, '已完成标记写回配置文件', cfg.firstRunCompleted);
-      check(await js('!!document.querySelector(".page-recent")'), '老用户直接进入最近改动');
+      check(cfg.onboardingCompleted === true, '跳过引导写入 onboardingCompleted', cfg.onboardingCompleted);
+      check(!!(await js('window.__pst.stateRoot()')), '跳过引导保留原项目根目录', await js('window.__pst.stateRoot()'));
       await shot('olduser-upgrade-recent.png');
     } catch (e) {
       check(false, '老用户升级 E2E 执行异常', e && e.message || e);
@@ -1395,7 +1410,7 @@ async function runOnboardingScenarios(win, dir, mode) {
         '完成引导后进入主界面');
 
       const cfgAfter = readConfigObject();
-      check(cfgAfter.firstRunCompleted === true, '完成引导后持久化 firstRunCompleted', cfgAfter.firstRunCompleted);
+      check(cfgAfter.onboardingCompleted === true, '完成引导后持久化 onboardingCompleted', cfgAfter.onboardingCompleted);
       await sleep(2300);
       await shot('after-load-recent.png');
       await js('window.__pst.apply({ page: "all", wallMode: "cards" })');
@@ -1534,7 +1549,7 @@ async function runOnboardingScenarios(win, dir, mode) {
 
       await click('[data-act="ob-skip"]');
       check(await waitJs('!document.querySelector(\'[data-ob-step]\')', 8000), '空目录首次启动可跳过引导');
-      check(readConfigObject().firstRunCompleted === true, '空目录跳过引导已持久化');
+      check(readConfigObject().onboardingCompleted === true, '空目录跳过引导已持久化 onboardingCompleted');
       const emptyShown = await waitJs('!!document.querySelector(".empty-title")', 8000);
       check(emptyShown, '主界面显示根目录/项目为空的引导状态', await textOf('.empty-title'));
       await shot('firstrun-empty-skip.png');
@@ -1648,14 +1663,16 @@ async function runOnboardingScenarios(win, dir, mode) {
     // 跳过流程：重置完成标记后跳过，应持久化且不再自动弹出
     if (mode === 'full') {
       const cfg = readConfigObject();
-      cfg.firstRunCompleted = false;
+      // 只重置 onboardingCompleted，firstRunCompleted 保持 true，验证引导只认新标记
+      cfg.onboardingCompleted = false;
+      cfg.firstRunCompleted = true;
       saveConfigObject(cfg);
       await js('window.__pst.reloadState()');
       check(await waitJs('!!document.querySelector(\'[data-ob-step="1"]\')', 10000), '完成标记重置后再次显示引导');
       await shot('onboarding-skip.png');
       await click('[data-act="ob-skip"]');
       check(await waitJs('!document.querySelector(\'[data-ob-step]\')', 8000), '跳过引导后进入主界面');
-      check(readConfigObject().firstRunCompleted === true, '跳过引导也持久化 firstRunCompleted');
+      check(readConfigObject().onboardingCompleted === true, '跳过引导也持久化 onboardingCompleted');
       await js('window.__pst.reloadState()');
       await sleep(600);
       check(!(await js('!!document.querySelector(\'[data-ob-step]\')')), '跳过之后刷新不再弹出引导');
@@ -2128,7 +2145,7 @@ function registerIpc() {
     }
   });
 
-  // 完成 / 跳过首次引导：记 firstRunCompleted；可选同时保存项目根目录
+  // 完成 / 跳过首次引导：记 onboardingCompleted；可选同时保存项目根目录
   ipcMain.handle('app:completeOnboarding', (_e, payload) => {
     try {
       const cfg = readConfigObject();
@@ -2141,6 +2158,7 @@ function registerIpc() {
         cfg.noActiveProject = false;
         if (cfg.lastProjectPath && !isInsideOrEqual(root, cfg.lastProjectPath)) cfg.lastProjectPath = '';
       }
+      cfg.onboardingCompleted = true;
       cfg.firstRunCompleted = true;
       saveConfigObject(cfg);
       return { ok: true, state: buildState() };

@@ -27,13 +27,12 @@ const base = process.env.PST_RC2_TEMP
   : path.join(os.tmpdir(), 'pst-rc2-e2e-' + stamp);
 const shots = process.env.PST_RC2_SHOTS
   ? path.resolve(process.env.PST_RC2_SHOTS)
-  : path.join(repoDir, 'screenshots', 'v3.0-rc4');
+  : path.join(base, 'shots');
 
 function mkdirp(dir) { fs.mkdirSync(dir, { recursive: true }); }
 function rm(dir) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} }
 
 mkdirp(base);
-rm(shots);
 mkdirp(shots);
 
 const paths = {
@@ -75,15 +74,17 @@ fs.writeFileSync(path.join(paths.userDataWrite, 'config.json'), JSON.stringify({
   defaultAuthor: '凯文',
   lastProjectPath: '',
   defaultResolution: '1080p',
+  onboardingCompleted: true,
   firstRunCompleted: true
 }, null, 2) + '\n', 'utf8');
 
-// 老用户升级：有根目录但没有 firstRunCompleted 的旧配置
+// 老用户升级：有根目录、firstRunCompleted=true（RC1–RC4 用户），但没有 onboardingCompleted
 fs.writeFileSync(path.join(paths.userDataOld, 'config.json'), JSON.stringify({
   projectsRoot: paths.oldUserRoot,
   defaultAuthor: '老用户',
   lastProjectPath: '',
-  defaultResolution: '1080p'
+  defaultResolution: '1080p',
+  firstRunCompleted: true
 }, null, 2) + '\n', 'utf8');
 
 let electronPath;
@@ -184,8 +185,8 @@ function runApp(label, extraEnv) {
   return { ok: res.status === 0, status: res.status };
 }
 
-function readReport(name) {
-  const p = path.join(shots, name);
+function readReport(name, dir) {
+  const p = path.join(dir || shots, name);
   try { return JSON.parse(fs.readFileSync(p, 'utf8')); }
   catch (e) { console.error('[rc2-e2e] 缺少报告：', p); return null; }
 }
@@ -198,8 +199,9 @@ console.log('[rc2-e2e] 真实项目目录快照：', beforeReal.count, '个文�
 const results = {};
 
 // 1) 原有写入 E2E
+const shotsWrite = path.join(shots, 'write'); mkdirp(shotsWrite);
 results.write = runApp('写入 E2E（PST_E2E）', {
-  PST_CAPTURE_DIR: shots,
+  PST_CAPTURE_DIR: shotsWrite,
   PST_E2E: '1',
   PST_DEMO_DEST: paths.demoProjectsFull,
   PST_E2E_ROOT: paths.writeRoot,
@@ -207,11 +209,12 @@ results.write = runApp('写入 E2E（PST_E2E）', {
   PST_USER_DATA: paths.userDataWrite,
   PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
 });
-results.write.report = readReport('e2e-report.json');
+results.write.report = readReport('e2e-report.json', shotsWrite);
 
 // 2) 完整首次启动引导 + 示例项目
+const shotsOnboard = path.join(shots, 'onboarding'); mkdirp(shotsOnboard);
 results.onboarding = runApp('首次启动引导 + 示例项目（PST_ONBOARD_E2E=full）', {
-  PST_CAPTURE_DIR: shots,
+  PST_CAPTURE_DIR: shotsOnboard,
   PST_ONBOARD_E2E: 'full',
   PST_DEMO_DEST: paths.demoProjectsFull,
   PST_E2E_ROOT: paths.onboardRoot,
@@ -219,11 +222,12 @@ results.onboarding = runApp('首次启动引导 + 示例项目（PST_ONBOARD_E2E
   PST_E2E_IGNORE_LEGACY_CONFIG: '1',
   PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
 });
-results.onboarding.report = readReport('e2e-onboarding-report.json');
+results.onboarding.report = readReport('e2e-onboarding-report.json', shotsOnboard);
 
 // 3) 空目录首次启动 + 跳过
+const shotsFirst = path.join(shots, 'firstrun'); mkdirp(shotsFirst);
 results.firstrun = runApp('空目录首次启动（PST_ONBOARD_E2E=empty）', {
-  PST_CAPTURE_DIR: shots,
+  PST_CAPTURE_DIR: shotsFirst,
   PST_ONBOARD_E2E: 'empty',
   PST_DEMO_DEST: paths.demoProjectsEmpty,
   PST_E2E_ROOT: paths.emptyRoot,
@@ -232,17 +236,19 @@ results.firstrun = runApp('空目录首次启动（PST_ONBOARD_E2E=empty）', {
   PST_E2E_IGNORE_LEGACY_CONFIG: '1',
   PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
 });
-results.firstrun.report = readReport('e2e-firstrun-report.json');
+results.firstrun.report = readReport('e2e-firstrun-report.json', shotsFirst);
 
 // 4) 老用户升级：已有根目录的旧配置不弹引导
+const shotsOld = path.join(shots, 'olduser'); mkdirp(shotsOld);
 results.olduser = runApp('老用户升级（PST_ONBOARD_E2E=olduser）', {
-  PST_CAPTURE_DIR: shots,
+  PST_CAPTURE_DIR: shotsOld,
   PST_ONBOARD_E2E: 'olduser',
   PST_DEMO_DEST: paths.demoProjectsOld,
+  PST_E2E_ROOT: paths.oldUserRoot,
   PST_USER_DATA: paths.userDataOld,
   PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
 });
-results.olduser.report = readReport('e2e-olduser-report.json');
+results.olduser.report = readReport('e2e-olduser-report.json', shotsOld);
 
 /* ---------- 运行后校验 ---------- */
 const afterReal = snapshotProjectRoot();

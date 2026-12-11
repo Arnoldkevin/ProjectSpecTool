@@ -53,6 +53,9 @@ function demoSourceDir() {
 }
 
 function installDir() {
+  // 仅截图演示可指定模拟安装目录；正常运行始终使用真实 exe 所在目录。
+  const override = String(process.env.PST_INSTALL_DIR_OVERRIDE || '').trim();
+  if (override) return path.resolve(override);
   try { return path.dirname(app.getPath('exe')); } catch (e) { return ''; }
 }
 
@@ -92,7 +95,11 @@ function freshenDemoTimes(targetDir) {
     const d = new Date(now);
     if (bucket === 'today') {
       d.setHours(hour, minute, 0, 0);
-      if (d.getTime() > now.getTime()) d.setTime(now.getTime() - 3600000);
+      if (d.getTime() > now.getTime()) {
+        // 凌晨安装时示例时间可能还没到，压到「今天 00:00 ~ 1 分钟前」，
+        // 不能减 1 小时跨到昨天，否则四个时间分组会少一组。
+        d.setTime(Math.max(startToday.getTime(), now.getTime() - 60000));
+      }
       return d;
     }
     if (bucket === 'yesterday') {
@@ -298,4 +305,4 @@ function loadSampleProjects(opts) {
   };
 }
 
-module.exports = { demoSourceDir, demoDestDir, demoDestInfo, getDemoInfo, loadSampleProjects, listProjectDirs };
+module.exports = { demoSourceDir, demoDestDir, demoDestInfo, getDemoInfo, loadSampleProjects, listProjectDirs, freshenDemoTimes };

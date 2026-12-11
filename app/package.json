@@ -1,8 +1,8 @@
 {
   "name": "project-spec-tool",
   "productName": "项目规范助手",
-  "version": "3.0.0-rc.4",
-  "description": "项目规范助手 v3.0 RC4 桌面版",
+  "version": "3.0.0-rc.5",
+  "description": "项目规范助手 v3.0 RC5 桌面版",
   "main": "main.js",
   "author": "ProjectSpecTool",
   "license": "MIT",
@@ -11,7 +11,8 @@
     "dist": "electron-builder",
     "e2e:plugins": "node scripts/run-plugin-e2e.js",
     "e2e:rc2": "node scripts/run-rc2-e2e.js",
-    "e2e:update": "node scripts/run-update-e2e.js"
+    "e2e:update": "node scripts/run-update-e2e.js",
+    "e2e:shots": "node scripts/run-rc5-shots.js"
   },
   "devDependencies": {
     "electron": "^31.0.0",
@@ -35,7 +36,8 @@
       "rules.json",
       "config.example.json",
       "app.ico",
-      "sample-projects.js"
+      "sample-projects.js",
+      "shot-capture.js"
     ],
     "asarUnpack": [
       "deploy-helper.ps1"
@@ -87,7 +89,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "deleteAppDataOnUninstall": false,
-      "artifactName": "ProjectSpecTool_v3.0_RC4_Setup.${ext}"
+      "artifactName": "ProjectSpecTool_v3.0_RC5_Setup.${ext}"
     }
   },
   "dependencies": {

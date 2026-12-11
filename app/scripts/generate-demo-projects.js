@@ -62,8 +62,8 @@ const PROJECT_SEED = [
     ae: '企业合成', cg: '产品特写', pr: '企业片', blend: '', marks: { ae: 'main', cg: 'main', pr: 'key', draft: '' } },
   { id: 'P007', bucket: 'today', hour: 10, minute: 20, when: at(0, 10, 20), client: '星河汽车', name: '春季战役片头', prefix: '星河汽车', author: '小周', type: '片头', resolution: '1080p',
     ae: '标题动画', cg: '产品镜头', pr: '春季战役', blend: '粒子镜头', marks: { ae: 'main', cg: 'key', pr: '', draft: 'test' } },
-  { id: 'P008', bucket: 'today', hour: 15, minute: 40, when: at(0, 15, 40), client: '内部', name: '测试草稿', prefix: '内部', author: '测试', type: '三维动画', resolution: '1080p',
-    ae: '测试合成', cg: '测试场景', pr: '测试剪辑', blend: '测试布光', marks: { ae: 'test', cg: 'test', pr: 'test', draft: 'test' } }
+  { id: 'P008', bucket: 'today', hour: 15, minute: 40, when: at(0, 15, 40), client: '云图科技', name: '产品形象片', prefix: '云图科技', author: '小周', type: '产品宣传片', resolution: '1080p',
+    ae: '产品合成', cg: '产品渲染', pr: '产品剪辑', blend: '灯光镜头', marks: { ae: 'test', cg: 'test', pr: 'test', draft: 'test' } }
 ];
 
 const PROJECTS = PROJECT_SEED.map(p => Object.assign({}, p, { date: ymd(p.when) }));
@@ -152,7 +152,7 @@ function buildProject(p, index) {
   // AE 草稿
   add(path.join('03_AE合成工程', '01_主工程文件', DRAFT_DIR),
     `${p.ae}_${p.date}_01.aep`,
-    'AE', p.marks.draft, p.marks.draft === 'test' ? '测试草稿，可随时删除' : '',
+    'AE', p.marks.draft, p.marks.draft === 'test' ? '早期版本，可随时删除' : '',
     Math.max(20 * 1024, size - 4096), 'PST DEMO AE DRAFT');
   // AE 小样
   add(path.join('03_AE合成工程', '06_AE渲染输出', '01_测试小样'),

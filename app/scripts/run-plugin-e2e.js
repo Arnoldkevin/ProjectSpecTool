@@ -48,16 +48,29 @@ if (typeof electronPath !== 'string') {
   process.exit(1);
 }
 
+const userData = path.join(os.tmpdir(), 'pst-plugin-e2e-' + stamp + '-userdata');
+fs.mkdirSync(userData, { recursive: true });
+fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify({
+  projectsRoot: '',
+  defaultAuthor: '插件验收',
+  lastProjectPath: '',
+  defaultResolution: '1080p',
+  onboardingCompleted: true,
+  firstRunCompleted: true
+}, null, 2) + '\n', 'utf8');
+
 const env = Object.assign({}, process.env, {
   PST_CAPTURE_DIR: shots,
   PST_PLUGIN_E2E: '1',
-  PST_PLUGIN_TARGET_OVERRIDE: targets
+  PST_PLUGIN_TARGET_OVERRIDE: targets,
+  PST_USER_DATA: userData
 });
 delete env.PST_E2E;
 delete env.PST_E2E_ROOT;
 delete env.PST_E2E_ROOT2;
 delete env.PST_PLUGIN_FORCE_ELEVATE;
 delete env.PST_PLUGIN_ELEVATION_STUB;
+delete env.PST_INSTALL_DIR_OVERRIDE;
 
 const res = spawnSync(electronPath, ['.'], {
   cwd: appDir,

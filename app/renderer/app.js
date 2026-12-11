@@ -1143,7 +1143,7 @@ function renderOnboarding() {
         '<button type="button" class="ob-choice ob-choice-primary" data-act="ob-load-demo"' + (ob.demoBusy ? ' disabled' : '') + '>' +
           '<span class="ob-choice-ic">' + icon('folderOpen', 22) + '</span>' +
           '<span class="ob-choice-txt"><b>加载示例项目看看</b>' +
-            '<span>复制 8 个示例项目到用户数据目录，自动切换根目录并重新扫描。不会动你的真实项目。</span></span>' +
+            '<span>复制 8 个示例项目到示例目录，自动切换根目录并重新扫描。不会动你的真实项目。</span></span>' +
           '<span class="ob-choice-arrow">' + icon('chevronRight', 16) + '</span>' +
         '</button>' +
         '<button type="button" class="ob-choice" data-act="ob-own">' +
@@ -2077,8 +2077,8 @@ async function loadState() {
   }
   document.getElementById('tb-ver').textContent = 'v' + res.state.version;
   if (res.state.update) { S.update = res.state.update; renderUpdateBadge(); }
-  // 首次运行（配置里没有完成过引导）先进入引导页；老用户已配置根目录时后端已置为已完成。
-  if (!res.state.firstRunCompleted) {
+  // 新手引导只看 onboardingCompleted：升级上来的老用户即使已有根目录，也先看一次引导。
+  if (!res.state.onboardingCompleted) {
     S.onboarding.active = true;
     S.onboarding.step = 1;
     S.onboarding.returnTo = 'recent';
@@ -2140,6 +2140,7 @@ window.__pst = {
   stateStats: () => (S.state ? S.state.stats : null),
   stateVersion: () => (S.state ? S.state.version : ''),
   stateProjects: () => (S.state ? S.state.projects : []),
+  stateRecent: () => (S.state ? S.state.recent : []),
   stateActive: () => (S.state ? S.state.activeProject : null),
   stateRules: () => (S.state ? S.state.rules : null),
   stateDemo: () => (S.state ? S.state.demo : null),
@@ -2147,7 +2148,8 @@ window.__pst = {
     defaultAuthor: S.state.config.defaultAuthor,
     defaultResolution: S.state.config.defaultResolution
   } : null),
-  firstRun: () => (S.state ? S.state.firstRunCompleted : null),
+  firstRun: () => (S.state ? S.state.onboardingCompleted : null),
+  onboardingCompleted: () => (S.state ? S.state.onboardingCompleted : null),
   onboardingActive: () => S.onboarding.active,
   onboardingStep: () => S.onboarding.step,
   settingsSection: () => S.settingsSection,

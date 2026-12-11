@@ -1,0 +1,54 @@
+{
+  "pass": true,
+  "mode": "onboarding",
+  "root": "D:\\ProjectSpecTool\\DemoProjects",
+  "checks": [
+    {
+      "name": "界面状态加载完成",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "老用户带 projectsRoot 升级后显示新手引导",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "升级前 onboardingCompleted=false",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "引导保留已有项目根目录",
+      "pass": true,
+      "detail": "D:\\ProjectSpecTool\\DemoProjects"
+    },
+    {
+      "name": "引导第 2 步预填当前项目根目录",
+      "pass": true,
+      "detail": "D:\\ProjectSpecTool\\DemoProjects"
+    },
+    {
+      "name": "引导第 3 步提供示例与自有目录两种选择",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "跳过引导后进入最近改动",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "跳过引导写入 onboardingCompleted",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "screenshots": [
+    "onboarding-olduser-1-welcome.png",
+    "onboarding-olduser-2-root.png",
+    "onboarding-olduser-3-choice.png",
+    "onboarding-olduser-4-after-skip.png"
+  ],
+  "finishedAt": "2026-12-11T16:04:58.309Z"
+}

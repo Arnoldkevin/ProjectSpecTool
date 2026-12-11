@@ -1,0 +1,116 @@
+{
+  "pass": true,
+  "mode": "shots",
+  "root": "D:\\ProjectSpecTool\\DemoProjects",
+  "checks": [
+    {
+      "name": "界面状态加载完成",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "示例项目共 8 个",
+      "pass": true,
+      "detail": "8"
+    },
+    {
+      "name": "示例项目名不含测试造数据",
+      "pass": true,
+      "detail": "产品形象片 | 春季战役片头 | 企业宣传片 | 大促KV | 短视频 | 发布会 | 产品宣传片 | 品牌TVC"
+    },
+    {
+      "name": "最近改动含四个时间分组",
+      "pass": true,
+      "detail": "今天,昨天,本周,更早"
+    },
+    {
+      "name": "全部项目卡片按四个时间组展示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "卡片显示当前激活角标",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "全部项目列表按四个时间组展示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "找到用于详情截图的示例项目",
+      "pass": true,
+      "detail": "春季战役片头"
+    },
+    {
+      "name": "工程类型筛选按钮带数量",
+      "pass": true,
+      "detail": "AE2"
+    },
+    {
+      "name": "AE 筛选后只显示 AE 工程",
+      "pass": true,
+      "detail": "2 行"
+    },
+    {
+      "name": "产出区含全部 + 4 个分类标签",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "点击 DRAFT 后只显示草稿产出",
+      "pass": true,
+      "detail": "2 行"
+    },
+    {
+      "name": "未选中标记状态可见",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "检查器可拖宽",
+      "pass": true,
+      "detail": "320 -> 430"
+    },
+    {
+      "name": "插件页不含测试重定向横幅/路径",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置页不含测试重定向字样",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "界面不出现 Temp 临时路径",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "screenshots": [
+    "all-projects-cards.png",
+    "all-projects-list.png",
+    "detail-eng-filter.png",
+    "detail-outputs-draft.png",
+    "inspector-mark-selected.png",
+    "inspector-mark-unselected.png",
+    "inspector-resized.png",
+    "onboarding-olduser-1-welcome.png",
+    "onboarding-olduser-2-root.png",
+    "onboarding-olduser-3-choice.png",
+    "onboarding-olduser-4-after-skip.png",
+    "plugins-page.png",
+    "recent-1-today.png",
+    "recent-2-yesterday.png",
+    "recent-3-week.png",
+    "recent-4-older.png",
+    "settings-1-root.png",
+    "settings-2-defaults.png",
+    "settings-3-plugins.png",
+    "settings-4-rules.png",
+    "settings-5-about.png"
+  ],
+  "finishedAt": "2026-12-11T16:05:13.153Z"
+}
