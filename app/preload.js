@@ -1,6 +1,7 @@
 'use strict';
 
-/* preload.js — 通过 contextBridge 暴露有限、只读的 API 给渲染进程。 */
+/* preload.js — 通过 contextBridge 暴露有限 API 给渲染进程。
+   读操作 + 备注/标记写入 + 工程改名；写路径由主进程再次校验。 */
 
 const { contextBridge, ipcRenderer, clipboard } = require('electron');
 
@@ -12,6 +13,11 @@ contextBridge.exposeInMainWorld('api', {
   openFolder: (folderPath) => ipcRenderer.invoke('app:openFolder', folderPath),
   showInFolder: (filePath) => ipcRenderer.invoke('app:showInFolder', filePath),
   revealConfig: () => ipcRenderer.invoke('app:revealConfig'),
+  chooseProjectsRoot: () => ipcRenderer.invoke('app:chooseProjectsRoot'),
+  setMark: (payload) => ipcRenderer.invoke('app:setMark', payload),
+  saveNote: (payload) => ipcRenderer.invoke('app:saveNote', payload),
+  previewRename: (payload) => ipcRenderer.invoke('app:previewRename', payload),
+  renameProjectFile: (payload) => ipcRenderer.invoke('app:renameProjectFile', payload),
   windowControl: (action) => ipcRenderer.send('win:control', action),
   onMaximized: (cb) => {
     ipcRenderer.on('win:maximized', (_e, val) => cb(val));

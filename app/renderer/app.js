@@ -1,7 +1,7 @@
 'use strict';
 
 /* 项目规范助手 v3.0 桌面版 — 渲染进程
-   原生 HTML/CSS/JS，通过 window.api（contextBridge）访问只读数据。 */
+   原生 HTML/CSS/JS，通过 window.api（contextBridge）访问数据与执行写入。 */
 
 /* =====================================================================
    图标
@@ -106,7 +106,11 @@ const S = {
   onlyActive: false,
   recentQuery: '',
   detailQuery: '',
-  wallQuery: ''
+  wallQuery: '',
+  renaming: null,          // 正在改名的工程 key
+  renameDraft: '',
+  renamePreview: null,
+  renameToken: 0
 };
 
 let toastTimer = null;
@@ -211,7 +215,7 @@ function renderRecent() {
 
   let body = '';
   if (!st.rootExists) {
-    body = emptyState('项目根目录不存在', 'config.json 指向的根目录「' + esc(st.root) + '」不存在。请在设置里确认路径，或修改 config.json 后重新扫描。', 'folder');
+    body = emptyState('项目根目录不存在', '当前项目根目录「' + esc(st.root || '未配置') + '」不存在或无法访问。请到「设置 → 全局路径」重新选择项目根目录，然后重新扫描。', 'folder');
   } else if (groups.length === 0) {
     body = emptyState('没有匹配的工程', '当前筛选条件下没有工程文件。可以清空搜索或切换「只看当前项目」。', 'search');
   } else {
@@ -268,11 +272,219 @@ function findRecentByKey(key) {
 }
 
 /* =====================================================================
+   写入：备注 / 标记 / 改名
+   ===================================================================== */
+function inspectorItem() {
+  if (S.page === 'recent' && S.selected) return findRecentByKey(S.selected);
+  if (S.page === 'detail' && S.detailSelected && S.detail) {
+    return S.detail.eng.find(x => x.key === S.detailSelected) || null;
+  }
+  return null;
+}
+
+let noteSaveChain = Promise.resolve();
+function flushNoteSave() { return noteSaveChain; }
+
+function setNoteStatus(text, isErr) {
+  const el = document.getElementById('note-status');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle('is-err', !!isErr);
+  el.classList.toggle('is-ok', !isErr && text === '已保存');
+}
+
+function syncItemNote(key, note) {
+  if (!S.state) return;
+  for (const g of S.state.recent) {
+    for (const it of g.items) if (it.key === key) it.note = note;
+  }
+  if (S.detail) {
+    for (const e of S.detail.eng) if (e.key === key) e.note = note;
+  }
+}
+
+function updateRowNoteDom(key, note) {
+  const row = main.querySelector('.row[data-key="' + CSS.escape(key) + '"]');
+  if (!row) return;
+  const cell = row.querySelector('.row-note');
+  if (!cell) return;
+  const line = firstLine(note);
+  cell.textContent = line || '无备注';
+  cell.classList.toggle('is-empty', !line);
+}
+
+function saveNoteFrom(textarea) {
+  if (!textarea) return noteSaveChain;
+  const it = inspectorItem();
+  if (!it) return noteSaveChain;
+  const value = textarea.value;
+  if (value === (it.note || '')) { setNoteStatus('已保存'); return noteSaveChain; }
+  setNoteStatus('保存中…');
+  noteSaveChain = noteSaveChain.then(async () => {
+    const r = await window.api.saveNote({
+      projectPath: it.projPath,
+      relPath: it.relPath,
+      note: value,
+      kind: it.kind
+    });
+    if (!r.ok) {
+      setNoteStatus('保存失败', true);
+      toast('备注保存失败：' + (r.error || '未知错误'), true);
+      return;
+    }
+    it.note = value;
+    syncItemNote(it.key, value);
+    updateRowNoteDom(it.key, value);
+    setNoteStatus('已保存');
+  }).catch(e => {
+    setNoteStatus('保存失败', true);
+    toast('备注保存失败：' + (e && e.message || e), true);
+  });
+  return noteSaveChain;
+}
+
+async function toggleMark(it, mark) {
+  if (!it) return;
+  await flushNoteSave();
+  const next = it.mark === mark ? '' : mark;
+  const r = await window.api.setMark({
+    projectPath: it.projPath,
+    relPath: it.relPath,
+    mark: next,
+    kind: it.kind
+  });
+  if (!r.ok) { toast('标记保存失败：' + (r.error || '未知错误'), true); return; }
+  await refreshStateSilent();
+  if (S.page === 'detail') await refreshDetailSilent();
+  render();
+  toast(next ? '已标记为「' + MARK_LABEL[next] + '」' : '已取消标记');
+}
+
+let renameTimer = null;
+async function openRename(it) {
+  if (!it) return;
+  await flushNoteSave();
+  const r = await window.api.previewRename({ projectPath: it.projPath, relPath: it.relPath });
+  if (!r.ok) { toast('无法读取改名信息：' + (r.error || '未知错误'), true); return; }
+  S.renaming = it.key;
+  S.renameDraft = r.content || '';
+  S.renamePreview = {
+    ok: true,
+    content: r.content || '',
+    previewName: r.fileName,
+    warnings: r.warnings || [],
+    unchanged: true
+  };
+  render();
+  const input = document.getElementById('rename-input');
+  if (input) { input.focus(); input.select(); }
+}
+
+function scheduleRenamePreview() {
+  const it = inspectorItem();
+  if (!it) return;
+  const token = ++S.renameToken;
+  clearTimeout(renameTimer);
+  renameTimer = setTimeout(async () => {
+    const r = await window.api.previewRename({
+      projectPath: it.projPath,
+      relPath: it.relPath,
+      newContent: S.renameDraft
+    });
+    if (token !== S.renameToken) return;
+    S.renamePreview = r;
+    updateRenamePanelDom(r);
+  }, 140);
+}
+
+function updateRenamePanelDom(r) {
+  const nameEl = document.getElementById('rename-prev-name');
+  const errEl = document.getElementById('rename-err');
+  const btn = document.getElementById('rename-confirm');
+  if (nameEl) nameEl.textContent = (r && r.previewName) || '—';
+  let msg = '';
+  if (r && r.error) msg = r.error;
+  else if (r && r.unchanged) msg = '新文件名与当前一致';
+  if (errEl) { errEl.textContent = msg; errEl.classList.toggle('is-on', !!msg); }
+  if (btn) btn.disabled = !(r && r.ok && !r.unchanged);
+}
+
+async function confirmRename(it) {
+  if (!it) return;
+  const r = await window.api.renameProjectFile({
+    projectPath: it.projPath,
+    relPath: it.relPath,
+    newContent: S.renameDraft
+  });
+  if (!r.ok) {
+    S.renamePreview = r;
+    updateRenamePanelDom(r);
+    toast('重命名失败：' + (r.error || '未知错误'), true);
+    return;
+  }
+  const wasDetail = S.page === 'detail';
+  S.renaming = null;
+  S.renamePreview = null;
+  S.renameDraft = '';
+  await refreshStateSilent();
+  if (wasDetail) {
+    await refreshDetailSilent();
+    S.detailSelected = r.newPath;
+  } else {
+    S.selected = r.newPath;
+  }
+  render();
+  toast('已重命名为 ' + r.fileName);
+  if (r.warning) toast(r.warning, true);
+}
+
+function cancelRename() {
+  clearTimeout(renameTimer);
+  S.renameToken++;
+  S.renaming = null;
+  S.renamePreview = null;
+  S.renameDraft = '';
+  render();
+}
+
+async function refreshStateSilent() {
+  const res = await window.api.getState();
+  if (!res.ok) return;
+  S.state = res.state;
+  const ver = document.getElementById('tb-ver');
+  if (ver && S.state.version) ver.textContent = 'v' + S.state.version;
+}
+
+async function refreshDetailSilent() {
+  if (!S.detailPath) return;
+  const res = await window.api.getProjectDetail(S.detailPath);
+  if (res.ok && res.detail) S.detail = res.detail;
+}
+
+async function chooseProjectsRoot() {
+  const r = await window.api.chooseProjectsRoot();
+  if (r.ok) {
+    S.state = r.state;
+    S.selected = null;
+    S.detail = null;
+    S.renaming = null;
+    S.detailSelected = null;
+    const ver = document.getElementById('tb-ver');
+    if (ver && r.state.version) ver.textContent = 'v' + r.state.version;
+    render();
+    toast('项目根目录已更新，已重新扫描');
+  } else if (!r.canceled) {
+    toast('更改根目录失败：' + (r.error || '未知错误'), true);
+  }
+}
+
+/* =====================================================================
    检查器
    ===================================================================== */
 function inspectorHtml(it) {
   if (!it) return '';
   const projName = it.projName || it.projClient || it.projId;
+  const renaming = S.renaming === it.key;
   return '<aside class="insp">' +
     '<div class="insp-head">' +
       '<div class="insp-eyebrow">' + kindTag(it.kind) + '<span>工程</span><span class="tb-sp"></span>' +
@@ -288,7 +500,7 @@ function inspectorHtml(it) {
         '<button type="button" class="btn btn-default btn-icon" data-act="open-folder" data-path="' + esc(dirOf(it.fullPath)) + '" title="打开所在文件夹">' + icon('folderOpen', 16) + '</button>' +
       '</div>' +
       '<section class="field">' +
-        '<div class="field-h">标记<span class="field-hint">只读 · 第一版</span></div>' +
+        '<div class="field-h">标记<span class="field-hint">点击切换，再次点击取消</span></div>' +
         '<div class="markpick">' +
           markPick('main', it.mark, '主工程') +
           markPick('key', it.mark, '重点') +
@@ -296,8 +508,17 @@ function inspectorHtml(it) {
         '</div>' +
       '</section>' +
       '<section class="field">' +
-        '<div class="field-h">备注<span class="field-hint">只读 · 第一版</span></div>' +
-        (it.note ? '<div class="notebox">' + esc(it.note) + '</div>' : '<div class="notebox is-empty">无备注</div>') +
+        '<div class="field-h">备注<span class="field-hint" id="note-status">失焦或 Ctrl+Enter 保存</span></div>' +
+        '<textarea id="note-edit" class="notebox notedit" placeholder="记录这个工程的用途、进度或注意事项…" spellcheck="false" data-key="' + esc(it.key) + '">' + esc(it.note || '') + '</textarea>' +
+      '</section>' +
+      '<section class="field">' +
+        '<div class="field-h"><span class="field-h-l">工程改名</span>' +
+          '<span class="field-hint">按 v2.2 命名规则' + (it.kind ? ' · ' + (it.kind === 'C4D' || it.kind === 'BL' ? 'CG' : it.kind) : '') + '</span>' +
+          '<span class="tb-sp"></span>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-act="' + (renaming ? 'rename-cancel' : 'rename-open') + '">' +
+            icon('file', 14) + '<span>' + (renaming ? '取消' : '重命名') + '</span></button>' +
+        '</div>' +
+        (renaming ? renamePanelHtml(it) : '') +
       '</section>' +
       '<section class="field">' +
         '<div class="field-h">完整路径</div>' +
@@ -315,8 +536,30 @@ function inspectorHtml(it) {
   '</aside>';
 }
 
+function renamePanelHtml(it) {
+  const p = S.renamePreview || {};
+  const previewName = p.previewName || '—';
+  let err = '';
+  if (p && p.error) err = p.error;
+  else if (p && p.unchanged) err = '新文件名与当前一致';
+  const warn = (p && p.warnings && p.warnings.length) ? p.warnings[0] : '';
+  const can = !!(p && p.ok && !p.unchanged);
+  return '<div class="renamebox">' +
+    '<label class="rename-label" for="rename-input">工程名</label>' +
+    '<input id="rename-input" class="input rename-input" type="text" spellcheck="false" autocomplete="off" value="' + esc(S.renameDraft || '') + '">' +
+    '<div class="rename-prev"><span class="rename-arrow">' + icon('chevronRight', 13) + '</span>' +
+      '<span id="rename-prev-name" class="rename-name">' + esc(previewName) + '</span></div>' +
+    '<div id="rename-err" class="rename-err' + (err ? ' is-on' : '') + '">' + esc(err) + '</div>' +
+    (warn ? '<div class="rename-warn">' + icon('info', 12) + '<span>' + esc(warn) + '</span></div>' : '') +
+    '<div class="rename-actions">' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-act="rename-cancel">取消</button>' +
+      '<button type="button" class="btn btn-primary btn-sm" id="rename-confirm" data-act="rename-confirm"' + (can ? '' : ' disabled') + '>确认重命名</button>' +
+    '</div>' +
+  '</div>';
+}
+
 function markPick(kind, cur, label) {
-  return '<button type="button" class="mark mark-' + kind + ' is-pick' + (cur === kind ? ' is-on' : '') + '" data-mark="' + kind + '">' + label + '</button>';
+  return '<button type="button" class="mark mark-' + kind + ' is-pick' + (cur === kind ? ' is-on' : '') + '" data-act="mark" data-mark="' + kind + '">' + label + '</button>';
 }
 
 function dirOf(p) {
@@ -601,12 +844,24 @@ function settingsBody(st) {
   return '' +
   // 全局路径
   '<section class="card">' +
-    '<div class="card-h"><div><div class="card-title">全局路径</div><div class="card-desc">只读展示 · 第一版不支持修改</div></div>' +
-      '<div class="card-acts">' + btn('打开配置文件', { cls: 'btn-ghost btn-sm', icon: 'folder', dataKey: 'reveal-config' }) + '</div></div>' +
+    '<div class="card-h"><div><div class="card-title">全局路径</div><div class="card-desc">项目根目录与配置文件位置（配置保存在用户数据目录，卸载重装不丢）</div></div>' +
+      '<div class="card-acts">' + btn('在文件夹中显示配置', { cls: 'btn-ghost btn-sm', icon: 'folderOpen', dataKey: 'reveal-config' }) + '</div></div>' +
     '<div class="formrow"><label>项目总根目录</label><div class="formctl">' +
-      '<div class="input mono">' + icon('folder', 14) + '<span>' + esc(st.root || '（未配置）') + '</span><span class="tb-sp"></span>' +
+      '<div class="input mono input-wide">' + icon('folder', 14) + '<span>' + esc(st.root || '（未配置）') + '</span><span class="tb-sp"></span>' +
       (st.rootExists ? '<span class="status status-ok">' + icon('check', 12) + '存在</span>' : '<span class="status status-miss">' + icon('alert', 12) + '不存在</span>') +
-      '</div></div></div>' +
+      '</div>' +
+      btn('更改项目根目录', { cls: 'btn-default btn-sm', icon: 'folderOpen', dataKey: 'choose-root' }) +
+      '</div></div>' +
+    (!st.rootExists ? '<div class="formrow"><label>状态</label><div class="formctl"><div class="notice-err">' +
+      icon('alert', 14) + '<span>' + (st.root ? '根目录「' + esc(st.root) + '」不存在或无法访问。' : '尚未配置项目根目录。') +
+      '重新选择后会自动扫描；备注、标记与改名只对当前根目录内的项目生效。</span></div></div></div>' : '') +
+    '<div class="formrow"><label>配置文件</label><div class="formctl">' +
+      '<div class="input mono input-wide">' + icon('file', 14) + '<span>' + esc(st.configPath || '—') + '</span></div>' +
+      '</div></div>' +
+    '<div class="formrow"><label>配置来源</label><div class="formctl"><div class="input"><span>' +
+      (st.configSeededFrom === 'legacy' ? '已从旧版 app/config.json 迁移到用户数据目录' :
+        st.configSeededFrom === 'example' ? '首次运行，已从 config.example.json 生成' :
+          '用户数据目录（userData/config.json）') + '</span></div></div></div>' +
     '<div class="formrow"><label>默认制作人署名</label><div class="formctl"><div class="input"><span>' + esc(st.config.defaultAuthor || '—') + '</span></div></div></div>' +
     '<div class="formrow"><label>默认分辨率</label><div class="formctl"><div class="input mono"><span>' + esc(st.config.defaultResolution || '—') + '</span></div></div></div>' +
     '<div class="formrow"><label>当前激活项目</label><div class="formctl">' +
@@ -614,7 +869,6 @@ function settingsBody(st) {
         ? '<button type="button" class="input input-btn" data-act="open-detail" data-proj="' + esc(st.activeProject.path) + '">' + avatar(st.activeProject.name) + '<span>' + esc(st.activeProject.id) + ' · ' + esc(st.activeProject.name) + '</span><span class="tb-sp"></span>' + icon('chevronRight', 13) + '</button>'
         : '<div class="input"><span class="placeholder">未激活</span></div>') +
       '</div></div>' +
-    '<div class="formrow"><label>配置文件来源</label><div class="formctl"><div class="input mono"><span>' + (st.configSource === 'example' ? 'config.example.json（默认）' : 'config.json') + '</span></div></div></div>' +
   '</section>' +
   // 插件状态
   '<section class="card">' +
@@ -641,10 +895,11 @@ function settingsBody(st) {
   '</section>' +
   // 关于
   '<section class="card">' +
-    '<div class="card-h"><div><div class="card-title">关于</div><div class="card-desc">项目规范助手 v3.0 桌面版（只读第一版）</div></div></div>' +
+    '<div class="card-h"><div><div class="card-title">关于</div><div class="card-desc">项目规范助手 v3.0 桌面版</div></div></div>' +
     '<div class="rules">' +
       '<div class="rule"><span class="rule-k">版本</span><span class="rule-v mono">' + esc(st.version) + '</span></div>' +
-      '<div class="rule"><span class="rule-k">数据</span><span class="rule-v">只读 · 不写任何文件，不改项目内容</span></div>' +
+      '<div class="rule"><span class="rule-k">写入范围</span><span class="rule-v">仅项目内的 .project_notes.json 与工程改名；不改素材与其它文件</span></div>' +
+      '<div class="rule"><span class="rule-k">安全</span><span class="rule-v">所有写路径都校验在项目根目录内，原子写入</span></div>' +
     '</div>' +
   '</section>';
 }
@@ -685,21 +940,30 @@ main.addEventListener('click', async (e) => {
     return;
   }
 
-  // 标记三选（只读提示）
+  // 设置页按钮（使用 data-key）
+  if (el.dataset.key === 'choose-root') { await chooseProjectsRoot(); return; }
+  if (el.dataset.key === 'reveal-config') { await window.api.revealConfig(); return; }
+  if (el.dataset.key === 'rescan') { await loadState(); toast('已重新扫描'); return; }
+
+  // 标记三选（点击切换，再次点击取消）
   if (el.dataset.mark && el.classList.contains('is-pick')) {
-    toast('只读版暂不支持修改标记，下一版开放', false);
+    toggleMark(inspectorItem(), el.dataset.mark);
     return;
   }
 
   // 操作
   const act = el.dataset.act;
-  if (act === 'close-insp') { S.selected = null; renderRecent(); return; }
+  if (act === 'close-insp') { S.renaming = null; S.selected = null; renderRecent(); return; }
   if (act === 'rescan') { await loadState(); toast('已重新扫描'); return; }
-  if (act === 'back') { S.page = 'all'; S.detail = null; render(); return; }
+  if (act === 'back') { S.page = 'all'; S.detail = null; S.renaming = null; S.detailSelected = null; render(); return; }
   if (act === 'open-file') { const r = await window.api.openFile(el.dataset.path); if (!r.ok) toast('打开失败：' + r.error, true); return; }
   if (act === 'open-folder') { const r = await window.api.openFolder(el.dataset.path); if (!r.ok) toast('打开失败：' + r.error, true); return; }
   if (act === 'reveal-config') { await window.api.revealConfig(); return; }
+  if (act === 'choose-root') { await chooseProjectsRoot(); return; }
   if (act === 'open-detail') { openProjectDetail(el.dataset.proj); return; }
+  if (act === 'rename-open') { openRename(inspectorItem()); return; }
+  if (act === 'rename-cancel') { cancelRename(); return; }
+  if (act === 'rename-confirm') { await confirmRename(inspectorItem()); return; }
   if (act === 'copy') {
     window.api.writeClipboard(el.dataset.path);
     toast('已复制路径');
@@ -724,6 +988,31 @@ main.addEventListener('dblclick', async (e) => {
   if (wrow && S.page === 'all') {
     await window.api.openFolder(wrow.dataset.proj);
     return;
+  }
+});
+
+// 备注编辑：失焦保存；改名输入：实时预览
+main.addEventListener('focusout', (e) => {
+  if (e.target && e.target.id === 'note-edit') saveNoteFrom(e.target);
+});
+
+main.addEventListener('input', (e) => {
+  if (e.target && e.target.id === 'rename-input') {
+    S.renameDraft = e.target.value;
+    scheduleRenamePreview();
+  }
+});
+
+main.addEventListener('keydown', (e) => {
+  if (e.target && e.target.id === 'note-edit') {
+    if (e.ctrlKey && (e.key === 'Enter' || e.keyCode === 13)) {
+      e.preventDefault();
+      saveNoteFrom(e.target);
+    }
+  }
+  if (e.target && e.target.id === 'rename-input') {
+    if (e.key === 'Enter') { e.preventDefault(); if (!document.getElementById('rename-confirm').disabled) confirmRename(inspectorItem()); }
+    else if (e.key === 'Escape') { e.preventDefault(); cancelRename(); }
   }
 });
 
@@ -846,6 +1135,11 @@ document.querySelectorAll('[data-ic]').forEach(el => {
 /* 截图/测试钩子（仅用于自动化，正常使用不可见） */
 window.__pst = {
   hasState: () => !!S.state,
+  stateRoot: () => (S.state ? S.state.root : ''),
+  stateStats: () => (S.state ? S.state.stats : null),
+  selectedKey: () => S.selected,
+  detailSelectedKey: () => S.detailSelected,
+  renamingKey: () => S.renaming,
   async apply(spec) {
     if (!spec) return;
     if (spec.page) S.page = spec.page;

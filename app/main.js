@@ -1,14 +1,16 @@
 'use strict';
 
-/* 项目规范助手 v3.0 桌面版（只读第一版）
- * 主进程：文件系统扫描 + 打开文件/文件夹 + 窗口控制。
- * 不写任何文件，不修改项目内容。 */
+/* 项目规范助手 v3.0 桌面版
+ * 主进程：文件系统扫描 + 打开文件/文件夹 + 备注/标记写入 + 工程改名 + 窗口控制。
+ * 所有写操作都限制在 config.projectsRoot 内，并采用原子写入。 */
 
 const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
 const APP_DIR = __dirname;
+const CONFIG_EXAMPLE_PATH = path.join(APP_DIR, 'config.example.json');
+const LEGACY_CONFIG_PATH = path.join(APP_DIR, 'config.json');
 
 /* ------------------------------------------------------------------ */
 /* 通用工具                                                            */
@@ -55,23 +57,86 @@ function relPath(root, full) {
 /* 配置与规则                                                          */
 /* ------------------------------------------------------------------ */
 
-function loadConfig() {
-  const cfgPath = path.join(APP_DIR, 'config.json');
-  const exPath = path.join(APP_DIR, 'config.example.json');
-  let cfg = readJsonSafe(cfgPath);
-  let source = 'config';
-  if (!cfg || !cfg.projectsRoot) {
-    cfg = readJsonSafe(exPath) || {};
-    source = 'example';
+function userConfigPath() {
+  return path.join(app.getPath('userData'), 'config.json');
+}
+
+// 原子写入：同目录临时文件 + rename，避免写一半损坏原文件。
+function writeFileAtomic(filePath, data) {
+  const dir = path.dirname(filePath);
+  const tmp = path.join(dir, '.' + path.basename(filePath) + '.tmp-' + process.pid + '-' + Date.now());
+  let fd = null;
+  try {
+    fd = fs.openSync(tmp, 'w');
+    fs.writeFileSync(fd, data);
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = null;
+    fs.renameSync(tmp, filePath);
+  } catch (e) {
+    if (fd != null) { try { fs.closeSync(fd); } catch (_) {} }
+    try { fs.unlinkSync(tmp); } catch (_) {}
+    throw e;
   }
+}
+
+function writeJsonAtomic(filePath, obj) {
+  writeFileAtomic(filePath, JSON.stringify(obj, null, 2) + '\n');
+}
+
+/* 首次运行：把包内 config.example.json 播种到 userData；
+ * 旧版 APP_DIR/config.json 存在且 userData 还没有配置时，先迁移旧配置。
+ * 迁移后只读写 userData，旧文件保留不动（不影响新版运行）。 */
+function ensureConfigSeeded() {
+  const cfgPath = userConfigPath();
+  try {
+    fs.mkdirSync(path.dirname(cfgPath), { recursive: true });
+  } catch (e) {}
+
+  if (fs.existsSync(cfgPath)) return { seeded: false, from: 'userData' };
+
+  // 旧位置迁移（开发目录里通常有 config.json）
+  try {
+    if (fs.existsSync(LEGACY_CONFIG_PATH)) {
+      const raw = fs.readFileSync(LEGACY_CONFIG_PATH);
+      writeFileAtomic(cfgPath, raw);
+      return { seeded: true, from: 'legacy' };
+    }
+  } catch (e) {
+    // 迁移失败则继续用示例配置兜底
+  }
+
+  const example = readJsonSafe(CONFIG_EXAMPLE_PATH);
+  const cfg = (example && typeof example === 'object' && !Array.isArray(example))
+    ? example
+    : { projectsRoot: '', defaultAuthor: '', lastProjectPath: '', defaultResolution: '1080p' };
+  writeJsonAtomic(cfgPath, cfg);
+  return { seeded: true, from: 'example' };
+}
+
+function readConfigObject() {
+  ensureConfigSeeded();
+  const cfg = readJsonSafe(userConfigPath());
+  return (cfg && typeof cfg === 'object' && !Array.isArray(cfg)) ? cfg : {};
+}
+
+function saveConfigObject(cfg) {
+  ensureConfigSeeded();
+  writeJsonAtomic(userConfigPath(), cfg);
+}
+
+function loadConfig() {
+  const seeded = ensureConfigSeeded();
+  const cfg = readConfigObject();
   const projectsRoot = (cfg.projectsRoot || '').replace(/\\/g, path.sep).replace(/\//g, path.sep);
   return {
-    source,
+    source: 'userData',
+    seededFrom: seeded.from,
     projectsRoot,
     defaultAuthor: cfg.defaultAuthor || '',
     lastProjectPath: cfg.lastProjectPath || '',
     defaultResolution: cfg.defaultResolution || '1080p',
-    configPath: cfgPath
+    configPath: userConfigPath()
   };
 }
 
@@ -90,7 +155,8 @@ function loadRules() {
       }
     },
     draftFolderName: sr.draftFolderName || '00_测试草稿',
-    folders: (rules.folders || []).map(s => String(s).trim()).filter(Boolean)
+    folders: (rules.folders || []).map(s => String(s).trim()).filter(Boolean),
+    namingRules: Array.isArray(rules.namingRules) ? rules.namingRules : []
   };
 }
 
@@ -171,6 +237,399 @@ function readNotes(projectPath) {
 }
 
 /* ------------------------------------------------------------------ */
+/* 写路径安全与备注写入                                                */
+/* ------------------------------------------------------------------ */
+
+// Windows 路径大小写不敏感，比较前统一小写。
+function isInsideOrEqual(parent, child) {
+  const p = path.resolve(parent);
+  const c = path.resolve(child);
+  const pl = p.toLowerCase();
+  const cl = c.toLowerCase();
+  return cl === pl || cl.startsWith(pl.endsWith(path.sep) ? pl : pl + path.sep);
+}
+
+function assertProjectPath(projectPath) {
+  const cfg = loadConfig();
+  const root = cfg.projectsRoot;
+  if (!root || !fs.existsSync(root)) return { ok: false, error: '项目根目录不存在，请先在设置里选择项目根目录' };
+  if (!projectPath) return { ok: false, error: '缺少项目路径' };
+  const project = path.resolve(projectPath);
+  if (!isInsideOrEqual(root, project) || path.resolve(root).toLowerCase() === project.toLowerCase()) {
+    return { ok: false, error: '拒绝越界操作：项目不在当前项目根目录内' };
+  }
+  let st = null;
+  try { st = fs.statSync(project); } catch (e) { return { ok: false, error: '项目文件夹不存在' }; }
+  if (!st.isDirectory()) return { ok: false, error: '项目路径不是文件夹' };
+  return { ok: true, project };
+}
+
+function resolveFileInProject(project, relPath) {
+  if (!relPath || typeof relPath !== 'string') return null;
+  const full = path.resolve(project, relPath.replace(/\//g, path.sep));
+  if (!isInsideOrEqual(project, full) || full.toLowerCase() === project.toLowerCase()) return null;
+  return full;
+}
+
+function notesFilePath(projectPath) {
+  return path.join(projectPath, '.project_notes.json');
+}
+
+function readNotesForWrite(projectPath) {
+  const p = notesFilePath(projectPath);
+  if (!fs.existsSync(p)) {
+    return { ok: true, obj: { version: 1, items: [] }, exists: false, hadBom: false };
+  }
+  let raw;
+  try {
+    raw = fs.readFileSync(p, 'utf8');
+  } catch (e) {
+    return { ok: false, error: '无法读取 .project_notes.json：' + (e && e.message || e) };
+  }
+  const hadBom = raw.charCodeAt(0) === 0xfeff;
+  const text = hadBom ? raw.slice(1) : raw;
+  let obj;
+  try {
+    obj = JSON.parse(text);
+  } catch (e) {
+    try {
+      obj = JSON.parse(text.replace(/\\([^"\\/bfnrtu])/g, '\\\\$1'));
+    } catch (e2) {
+      return { ok: false, error: '.project_notes.json 不是合法 JSON，为避免丢数据已停止写入' };
+    }
+  }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+    return { ok: false, error: '.project_notes.json 内容格式异常，已停止写入' };
+  }
+  if (!Array.isArray(obj.items)) obj.items = [];
+  return { ok: true, obj, exists: true, hadBom };
+}
+
+function sameRelPath(a, b) {
+  const na = String(a || '').replace(/\//g, '\\').replace(/^\\+/, '').toLowerCase();
+  const nb = String(b || '').replace(/\//g, '\\').replace(/^\\+/, '').toLowerCase();
+  return na === nb;
+}
+
+function formatNow() {
+  const d = new Date();
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
+
+// 串行化所有备注写入，避免备注失焦保存与标记切换同时读写同一个文件导致覆盖。
+let notesWriteChain = Promise.resolve();
+function queueNotesWrite(fn) {
+  const run = notesWriteChain.then(fn, fn);
+  notesWriteChain = run.catch(() => {});
+  return run;
+}
+
+/* 读取-修改-写回：只改目标条目的指定字段，其它字段原样保留。 */
+function mutateNotes(projectPath, relPath, kindHint, patch) {
+  const loaded = readNotesForWrite(projectPath);
+  if (!loaded.ok) return loaded;
+  const obj = loaded.obj;
+  let item = null;
+  for (const it of obj.items) {
+    if (it && sameRelPath(it.relPath, relPath)) { item = it; break; }
+  }
+  if (!item) {
+    item = {
+      relPath: relPath.replace(/\//g, '\\'),
+      kind: kindHint || kindForRelPath(relPath),
+      star: '',
+      note: '',
+      updatedAt: formatNow()
+    };
+    obj.items.push(item);
+  }
+  if (patch.relPath != null) item.relPath = String(patch.relPath).replace(/\//g, '\\');
+  if (patch.star != null) item.star = patch.star;
+  if (patch.note != null) item.note = String(patch.note);
+  if (patch.kind != null) item.kind = String(patch.kind);
+  item.updatedAt = formatNow();
+  try {
+    writeJsonAtomicPreserveBom(notesFilePath(projectPath), obj, loaded.hadBom);
+  } catch (e) {
+    return { ok: false, error: '写入 .project_notes.json 失败：' + (e && e.message || e) };
+  }
+  return { ok: true, item, created: !loaded.exists };
+}
+
+// 保留原文件是否带 BOM
+function writeJsonAtomicPreserveBom(filePath, obj, hadBom) {
+  const text = JSON.stringify(obj, null, 2) + '\n';
+  writeFileAtomic(filePath, hadBom ? '\uFEFF' + text : text);
+}
+
+/* ------------------------------------------------------------------ */
+/* 工程改名（沿用 v2.2 命名规则）                                       */
+/* ------------------------------------------------------------------ */
+
+const ILLEGAL_NAME_RE = /[\\/:*?"<>|\u0000-\u001f]/;
+const RESERVED_NAME_RE = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$/i;
+
+function expandTemplate(template, vars) {
+  let out = String(template || '');
+  if (!out) return '';
+  const oVal = vars && vars.O ? String(vars.O) : '';
+  out = out.split('{_O}').join(oVal ? '_' + oVal : '');
+  Object.keys(vars || {}).forEach(k => {
+    out = out.split('{' + k + '}').join(vars[k] == null ? '' : String(vars[k]));
+  });
+  return out;
+}
+
+// 与 v2.2 core/ProjectSpecCore.ps1 Get-DefaultFilePrefix 一致
+function defaultFilePrefix(clientName, projectName) {
+  const c = String(clientName || '').replace(/\s+/g, '').trim();
+  let p = String(projectName || '').replace(/\s+/g, '').trim();
+  if (!c && !p) return '';
+  const cShort = c.length >= 4 ? c.slice(0, 2) : c;
+  if (p.startsWith('企业') && p.length > 2) p = p.slice(2);
+  return cShort + p;
+}
+
+function namingRuleFor(rules, key) {
+  return (rules.namingRules || []).find(r => r && r.key === key) || null;
+}
+
+function renameRuleForFile(projectPath, relPath, kind) {
+  const rules = loadRules();
+  const inDraft = /(^|[\\/])00_测试草稿([\\/]|$)/.test(relPath);
+  let key = 'CG_PROJ';
+  if (kind === 'AE') key = 'AE_PROJ';
+  else if (kind === 'PR') key = 'PR_PROJ';
+  else if (kind === 'C4D' || kind === 'BL') key = 'CG_PROJ';
+  const rule = namingRuleFor(rules, key);
+  if (!rule) return { rule: null, template: '', ext: path.extname(relPath) };
+  if (inDraft && rule.draftTemplate) {
+    return { rule, template: rule.draftTemplate, ext: path.extname(relPath), draft: true };
+  }
+  return { rule, template: rule.template || '', ext: path.extname(relPath) };
+}
+
+/* 从现有文件名解析出 P / O / V / D / A，并记录 O 在文件名中的位置，
+ * 改名时只替换 O，其余字段原样保留。 */
+function parseEngineeringName(stem, kind, opts) {
+  const out = { matched: false, content: '', contentStart: 0, contentEnd: 0, version: '', date: '', author: '', prefix: '' };
+  const verPat = '(V(?:F|\\d{2}(?:_\\d{2})?))';
+  let m = null;
+
+  if (opts && opts.draft) {
+    m = stem.match(/^(.*)_(\d{8})_(\d{2,3})$/);
+    if (m) {
+      out.matched = true;
+      out.content = m[1];
+      out.contentStart = 0;
+      out.contentEnd = m[1].length;
+      out.date = m[2];
+      out.seq = m[3];
+      return out;
+    }
+    out.content = stem;
+    out.contentStart = 0;
+    out.contentEnd = stem.length;
+    return out;
+  }
+
+  if (kind === 'AE' || kind === 'C4D' || kind === 'BL') {
+    const tag = kind === 'AE' ? 'AE' : 'CG';
+    m = stem.match(new RegExp('^(.*?)_' + tag + '_(.+)' + '_' + verPat + '_([^_\\\\/]+)$'));
+    if (m) {
+      out.matched = true;
+      out.prefix = m[1];
+      out.content = m[2];
+      out.contentStart = m[1].length + tag.length + 2; // _AE_ / _CG_
+      out.contentEnd = out.contentStart + m[2].length;
+      out.version = m[3];
+      out.author = m[4];
+      return out;
+    }
+  }
+
+  if (kind === 'PR') {
+    // 完整 PR 模板：{P}{_O}_{V}_{D}_{A}
+    m = stem.match(new RegExp('^(.*?)_' + verPat + '_(\\d{8})_([^_\\\\/]+)$'));
+    if (m) {
+      out.matched = true;
+      out.prefix = m[1];
+      out.version = m[2];
+      out.date = m[3];
+      out.author = m[4];
+      const pre = m[1];
+      const idx = pre.indexOf('_');
+      if (idx >= 0) {
+        out.content = pre.slice(idx + 1);
+        out.contentStart = idx + 1;
+      } else {
+        out.content = '';
+        out.contentStart = pre.length;
+      }
+      out.contentEnd = out.contentStart + out.content.length;
+      return out;
+    }
+    // 旧文件缺少日期：{P}_(O_)_{V}_{A}
+    m = stem.match(new RegExp('^(.*?)_' + verPat + '_([^_\\\\/]+)$'));
+    if (m) {
+      out.matched = true;
+      out.prefix = m[1];
+      out.version = m[2];
+      out.author = m[3];
+      const pre = m[1];
+      const idx = pre.indexOf('_');
+      if (idx >= 0) {
+        out.content = pre.slice(idx + 1);
+        out.contentStart = idx + 1;
+      } else {
+        out.content = '';
+        out.contentStart = pre.length;
+      }
+      out.contentEnd = out.contentStart + out.content.length;
+      return out;
+    }
+  }
+
+  out.content = stem.replace(/_V(?:F|\d{2}(?:_\d{2})?)(?:_.*)?$/i, '');
+  out.contentStart = 0;
+  out.contentEnd = out.content.length;
+  return out;
+}
+
+function prefixForProject(projectPath) {
+  const meta = readJsonSafe(path.join(projectPath, '.project_spec.json'));
+  if (meta && meta.filePrefix) return String(meta.filePrefix).trim();
+  const parsed = parseProjectFolder(path.basename(projectPath));
+  if (parsed) {
+    const p = defaultFilePrefix(parsed.client, parsed.name);
+    if (p) return p;
+  }
+  return path.basename(projectPath);
+}
+
+function todayStr() {
+  const d = new Date();
+  return String(d.getFullYear()) + pad2(d.getMonth() + 1) + pad2(d.getDate());
+}
+
+/* 计算改名方案；newContent 为 null 时返回解析出的当前名称，供界面初始化。 */
+function computeRenamePlan(projectPath, relPath, newContent) {
+  const chk = assertProjectPath(projectPath);
+  if (!chk.ok) return chk;
+  const project = chk.project;
+  const oldPath = resolveFileInProject(project, relPath);
+  if (!oldPath) return { ok: false, error: '拒绝越界操作：文件不在项目目录内' };
+  let st = null;
+  try { st = fs.statSync(oldPath); } catch (e) { return { ok: false, error: '工程文件不存在，可能已被移动或删除' }; }
+  if (!st.isFile()) return { ok: false, error: '目标不是工程文件' };
+
+  const fileName = path.basename(oldPath);
+  const stem = fileName.slice(0, fileName.length - path.extname(fileName).length);
+  const kind = kindForRelPath(relPath);
+  const pick = renameRuleForFile(project, relPath, kind);
+  const parsed = parseEngineeringName(stem, kind, { draft: pick.draft });
+  const initContent = parsed.matched ? parsed.content : parsed.content;
+
+  if (newContent == null) {
+    return {
+      ok: true,
+      init: true,
+      content: initContent,
+      fileName: fileName,
+      previewName: fileName,
+      previewPath: oldPath,
+      ruleKey: pick.rule ? pick.rule.key : '',
+      ruleLabel: pick.rule ? pick.rule.label : '',
+      draft: !!pick.draft,
+      warnings: parsed.matched ? [] : ['当前文件名不符合 v2.2 命名模板，保存时将按规则重建文件名']
+    };
+  }
+
+  const content = String(newContent).trim();
+  if (!content) return { ok: false, error: '工程名不能为空' };
+  if (ILLEGAL_NAME_RE.test(content)) {
+    const bad = Array.from(new Set(content.match(new RegExp(ILLEGAL_NAME_RE.source, 'g')) || []));
+    return { ok: false, error: '工程名包含非法字符：' + bad.join(' ') };
+  }
+  if (content.length > 120) return { ok: false, error: '工程名过长（最多 120 个字符）' };
+
+  let newStem;
+  if (parsed.matched && pick.template) {
+    // 只替换 O 段，避免改动版本 / 日期 / 署名等其它字段；
+    // 原文件名没有 O 段时，补上下划线再接新工程名。
+    const anchor = parsed.content ? content : '_' + content;
+    newStem = stem.slice(0, parsed.contentStart) + anchor + stem.slice(parsed.contentEnd);
+  } else {
+    const meta = readJsonSafe(path.join(project, '.project_spec.json')) || {};
+    const cfg = loadConfig();
+    const prefix = parsed.prefix || prefixForProject(project);
+    const version = parsed.version || 'V01';
+    const author = parsed.author || meta.defaultAuthor || cfg.defaultAuthor || '未署名';
+    const date = parsed.date || todayStr();
+    const vars = {
+      P: prefix,
+      O: content,
+      V: version,
+      D: date,
+      A: author,
+      R: cfg.defaultResolution || '1080p',
+      SEQ: parsed.seq || '01'
+    };
+    newStem = expandTemplate(pick.template || '{P}_AE_{O}_{V}_{A}', vars);
+  }
+
+  if (!newStem) return { ok: false, error: '无法按命名规则生成文件名' };
+  if (/[. ]$/.test(newStem)) return { ok: false, error: '文件名不能以空格或句点结尾' };
+  if (RESERVED_NAME_RE.test(newStem)) return { ok: false, error: '文件名是 Windows 保留名，请换一个工程名' };
+  const newName = newStem + pick.ext;
+  const newPath = path.join(path.dirname(oldPath), newName);
+
+  if (!isInsideOrEqual(project, newPath)) return { ok: false, error: '拒绝越界操作：目标路径不在项目目录内' };
+  if (newPath.toLowerCase() === oldPath.toLowerCase()) {
+    return { ok: false, error: '新文件名与当前文件名一致', unchanged: true, previewName: newName, content };
+  }
+  if (fs.existsSync(newPath)) {
+    return { ok: false, error: '同名文件已存在：' + newName, conflict: true, previewName: newName, content };
+  }
+  const locked = probeWriteLock(oldPath);
+  if (locked) return { ok: false, error: locked, previewName: newName, content };
+
+  return {
+    ok: true,
+    content,
+    fileName: fileName,
+    previewName: newName,
+    previewPath: newPath,
+    ruleKey: pick.rule ? pick.rule.key : '',
+    ruleLabel: pick.rule ? pick.rule.label : '',
+    draft: !!pick.draft,
+    warnings: parsed.matched ? [] : ['当前文件名不符合 v2.2 命名模板，将按规则重建']
+  };
+}
+
+function probeWriteLock(filePath) {
+  try {
+    const fd = fs.openSync(filePath, 'r+');
+    fs.closeSync(fd);
+    return '';
+  } catch (e) {
+    const code = e && e.code;
+    if (code === 'EBUSY' || code === 'EPERM' || code === 'EACCES') {
+      return '工程文件可能正被其他程序占用或没有写入权限（' + code + '），请关闭后重试';
+    }
+    return '无法检查文件写入权限：' + (e && e.message || e);
+  }
+}
+
+function kindForRelPath(relPath) {
+  const ext = path.extname(String(relPath || '')).toLowerCase();
+  if (ext === '.aep' || ext === '.aepx') return 'AE';
+  if (ext === '.prproj') return 'PR';
+  if (ext === '.blend') return 'BL';
+  return 'C4D';
+}
+
+/* ------------------------------------------------------------------ */
 /* 工程扫描                                                            */
 /* ------------------------------------------------------------------ */
 
@@ -215,8 +674,9 @@ function walk(dir, g, projectPath, rules, notesMap, rows) {
     const rel = relPath(projectPath, full);
     if (EXCLUDE_RE.test(rel)) continue;
     const noteMeta = notesMap.get(rel.toLowerCase());
-    const star = noteMeta ? noteMeta.star : '';
     const isDraft = rel.split(/[\\/]/).includes(rules.draftFolderName);
+    // 有备注条目时以条目为准（空 star 表示用户主动清除标记），没有条目时草稿目录默认“测试”
+    const mark = noteMeta ? noteMeta.star : (isDraft ? 'test' : '');
     let stat = null;
     try { stat = fs.statSync(full); } catch (e) { stat = { mtimeMs: 0, size: 0 }; }
     rows.push({
@@ -226,7 +686,7 @@ function walk(dir, g, projectPath, rules, notesMap, rows) {
       relPath: rel,
       dir: g.dir,
       kind: kindForExt(ext, g.group),
-      mark: star || (isDraft ? 'test' : ''),
+      mark: mark,
       note: noteMeta ? noteMeta.note : '',
       size: stat.size,
       sizeLabel: formatSize(stat.size),
@@ -496,6 +956,8 @@ function buildState() {
     rootExists: !!config.projectsRoot && fs.existsSync(config.projectsRoot),
     root: config.projectsRoot,
     configSource: config.source,
+    configSeededFrom: config.seededFrom || '',
+    configPath: config.configPath,
     config: {
       projectsRoot: config.projectsRoot,
       defaultAuthor: config.defaultAuthor,
@@ -705,12 +1167,265 @@ async function runCapture(win, dir) {
       fs.writeFileSync(path.join(dir, name), img.toPNG());
       console.log('[capture]', name);
     }
+    if (process.env.PST_E2E === '1') {
+      await runWriteScenarios(win, dir);
+    }
     console.log('[capture] done ->', dir);
     app.quit();
   } catch (e) {
     console.error('[capture] failed:', e);
     app.quit();
   }
+}
+
+/* 写入功能自动化验收：只允许在 PST_E2E_ROOT 指定的临时项目根目录上运行。 */
+async function runWriteScenarios(win, dir) {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const checks = [];
+  const check = (pass, name, detail) => {
+    checks.push({ name, pass: !!pass, detail: detail == null ? '' : String(detail) });
+    console.log('[e2e] ' + (pass ? 'PASS' : 'FAIL') + ' ' + name + (detail == null ? '' : ' :: ' + detail));
+  };
+  const shot = async (name) => {
+    await sleep(260);
+    const img = await win.webContents.capturePage();
+    fs.writeFileSync(path.join(dir, name), img.toPNG());
+    console.log('[capture]', name);
+  };
+  const js = code => win.webContents.executeJavaScript(code);
+  const waitJs = async (expr, timeout) => {
+    const end = Date.now() + (timeout || 8000);
+    while (Date.now() < end) {
+      try { if (await js(expr)) return true; } catch (e) {}
+      await sleep(120);
+    }
+    return false;
+  };
+
+  try {
+    const tempRoot = process.env.PST_E2E_ROOT;
+    const root2 = process.env.PST_E2E_ROOT2;
+    const st0 = buildState();
+    check(tempRoot && st0.root && path.resolve(st0.root).toLowerCase() === path.resolve(tempRoot).toLowerCase(),
+      'E2E 初始根目录为临时目录', st0.root);
+    if (!tempRoot || path.resolve(st0.root).toLowerCase() !== path.resolve(tempRoot).toLowerCase()) {
+      throw new Error('拒绝在非临时根目录执行写入测试');
+    }
+
+    const all = [];
+    for (const g of st0.recent) for (const it of g.items) all.push(it);
+    const ae = all.find(it => it.kind === 'AE' && it.mark !== 'key');
+    check(!!ae, '找到可测试的 AE 工程', ae && ae.relPath);
+    if (!ae) throw new Error('没有可测试的 AE 工程');
+
+    await js('window.__pst.apply(' + JSON.stringify({ page: 'recent', select: ae.key }) + ')');
+    await sleep(300);
+
+    // 1) 标记可写
+    await js('document.querySelector(\'.mark.is-pick[data-mark="key"]\').click(); true');
+    let marked = false;
+    const notesPath = path.join(ae.projPath, '.project_notes.json');
+    for (let i = 0; i < 50; i++) {
+      const obj = readJsonSafe(notesPath);
+      const item = obj && obj.items && obj.items.find(x => sameRelPath(x.relPath, ae.relPath));
+      if (item && item.star === 'key') { marked = true; break; }
+      await sleep(100);
+    }
+    const markedObj = readJsonSafe(notesPath);
+    const markedItem = markedObj && markedObj.items && markedObj.items.find(x => sameRelPath(x.relPath, ae.relPath));
+    check(marked, '标记写入 .project_notes.json', markedItem && markedItem.star);
+    check(markedObj && markedObj.customTop && markedObj.customTop.keep === true, '保留顶层未知字段', 'customTop.keep');
+    check(markedItem && markedItem.extraFlag === 'keep-me', '保留条目未知字段', markedItem && markedItem.extraFlag);
+
+    // 2) 备注可写（失焦保存）
+    const noteText = 'E2E 备注 ' + Date.now() + '\n第二行：含特殊字符 <>&"';
+    await js('(function(){var t=document.getElementById("note-edit");t.focus();t.value=' + JSON.stringify(noteText) +
+      ';t.dispatchEvent(new Event("input",{bubbles:true}));t.blur();return true;})()');
+    let noteOk = false;
+    for (let i = 0; i < 50; i++) {
+      const obj = readJsonSafe(notesPath);
+      const item = obj && obj.items && obj.items.find(x => sameRelPath(x.relPath, ae.relPath));
+      if (item && item.note === noteText) { noteOk = true; break; }
+      await sleep(100);
+    }
+    check(noteOk, '备注失焦保存到项目文件', noteOk ? 'ok' : 'timeout');
+    const afterNote = readJsonSafe(notesPath);
+    check(afterNote && afterNote.customTop && afterNote.customTop.keep === true, '备注写入后仍保留未知字段');
+    await shot('6-inspector-write.png');
+
+    // 2b) Ctrl+Enter 保存
+    const noteText2 = 'E2E CtrlEnter ' + Date.now();
+    await js('(function(){var t=document.getElementById("note-edit");t.focus();t.value=' + JSON.stringify(noteText2) +
+      ';t.dispatchEvent(new Event("input",{bubbles:true}));t.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",keyCode:13,ctrlKey:true,bubbles:true}));return true;})()');
+    let ctrlOk = false;
+    for (let i = 0; i < 40; i++) {
+      const obj = readJsonSafe(notesPath);
+      const item = obj && obj.items && obj.items.find(x => sameRelPath(x.relPath, ae.relPath));
+      if (item && item.note === noteText2) { ctrlOk = true; break; }
+      await sleep(100);
+    }
+    check(ctrlOk, 'Ctrl+Enter 保存备注');
+    const noteFinal = noteText2;
+
+    // 3) 改名预览 + 校验 + 执行
+    const newContent = 'E2E改名' + (Date.now() % 1000);
+    const plan = computeRenamePlan(ae.projPath, ae.relPath, newContent);
+    check(plan.ok, '改名预览通过校验', plan.ok ? plan.previewName : plan.error);
+    const cgItem = all.find(it => it.kind === 'C4D' && it.projId === 'P014');
+    if (cgItem) {
+      const cgPlan = computeRenamePlan(cgItem.projPath, cgItem.relPath, 'CG改名');
+      check(cgPlan.ok && cgPlan.previewName === '星河汽车_CG_CG改名_V02_凯文.c4d',
+        'C4D 命名规则与 v2.2 一致', cgPlan.previewName || cgPlan.error);
+    }
+    const prItem = all.find(it => it.kind === 'PR' && it.projId === 'P014');
+    if (prItem) {
+      const prPlan = computeRenamePlan(prItem.projPath, prItem.relPath, 'PR改名');
+      check(prPlan.ok && prPlan.previewName === '星河汽车_PR改名_V03_20261203_凯文.prproj',
+        'PR 命名规则与 v2.2 一致', prPlan.previewName || prPlan.error);
+    }
+    const badChar = computeRenamePlan(ae.projPath, ae.relPath, 'bad/name');
+    check(!badChar.ok, '拒绝非法字符', badChar.error);
+    const badEmpty = computeRenamePlan(ae.projPath, ae.relPath, '   ');
+    check(!badEmpty.ok, '拒绝空工程名', badEmpty.error);
+    const siblingPlan = computeRenamePlan(ae.projPath, ae.relPath, '冲突测试');
+    check(siblingPlan.ok, '冲突测试准备', siblingPlan.ok ? siblingPlan.previewName : siblingPlan.error);
+    if (siblingPlan.ok) {
+      fs.copyFileSync(ae.fullPath, siblingPlan.previewPath);
+      try {
+        const conflict = computeRenamePlan(ae.projPath, ae.relPath, '冲突测试');
+        check(!conflict.ok && conflict.conflict, '拒绝同名冲突', conflict.error);
+      } finally {
+        try { fs.unlinkSync(siblingPlan.previewPath); } catch (e) {}
+      }
+    }
+    await js('document.querySelector(\'[data-act="rename-open"]\').click(); true');
+    await waitJs('!!document.getElementById("rename-input")', 5000);
+    await js('(function(){var i=document.getElementById("rename-input");i.focus();i.value=' + JSON.stringify(newContent) +
+      ';i.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+    await sleep(700);
+    const prevName = await js('document.getElementById("rename-prev-name").textContent');
+    check(prevName === plan.previewName, '实时文件名预览正确', prevName);
+    await shot('7-rename-preview.png');
+
+    const newPath = plan.previewPath;
+    await js('document.getElementById("rename-confirm").click(); true');
+    let renamed = false;
+    for (let i = 0; i < 60; i++) {
+      if (fs.existsSync(newPath) && !fs.existsSync(ae.fullPath)) { renamed = true; break; }
+      await sleep(100);
+    }
+    check(renamed, '工程文件已重命名', path.basename(newPath));
+    const selOk = await waitJs('window.__pst.selectedKey() && window.__pst.selectedKey().toLowerCase()===' + JSON.stringify(newPath.toLowerCase()), 5000);
+    check(selOk, '改名后列表刷新并保持选中');
+    const afterRename = readJsonSafe(notesPath);
+    const newRel = path.relative(ae.projPath, newPath);
+    const renamedItem = afterRename && afterRename.items && afterRename.items.find(x => sameRelPath(x.relPath, newRel));
+    check(!!renamedItem, '备注相对路径随改名更新', renamedItem && renamedItem.relPath);
+    check(renamedItem && renamedItem.star === 'key' && renamedItem.note === noteFinal, '改名后标记与备注保留');
+    await shot('8-renamed.png');
+
+    // 3b) 项目详情页也使用同一检查器：标记切换 + 备注
+    const stAfter = buildState();
+    const proj18 = stAfter.projects.find(p => p.id === 'P018');
+    if (proj18) {
+      const det18 = buildProjectDetail(proj18.path);
+      const e18 = det18.eng.find(e => e.kind === 'AE');
+      if (e18) {
+        await js('window.__pst.apply(' + JSON.stringify({ page: 'detail', detailPath: proj18.path, detailView: 'proj' }) + ')');
+        await sleep(300);
+        await js('(function(){var k=' + JSON.stringify(e18.key) + ';var rows=document.querySelectorAll(".trow-proj");for(var i=0;i<rows.length;i++){if(rows[i].dataset.key===k){rows[i].click();return true;}}return false;})()');
+        await sleep(300);
+        await js('document.querySelector(\'.mark.is-pick[data-mark="key"]\').click(); true');
+        let detailMarked = false;
+        const p18notes = path.join(proj18.path, '.project_notes.json');
+        for (let i = 0; i < 40; i++) {
+          const obj = readJsonSafe(p18notes);
+          const item = obj && obj.items && obj.items.find(x => sameRelPath(x.relPath, e18.relPath));
+          if (item && item.star === 'key') { detailMarked = true; break; }
+          await sleep(100);
+        }
+        check(detailMarked, '详情页检查器标记写入', e18.relPath);
+        await shot('8b-detail-mark.png');
+      }
+    }
+
+    // 4) 路径越界防护
+    const outsideProject = path.join(path.dirname(tempRoot), 'outside-project');
+    const r1 = await js('window.api.setMark(' + JSON.stringify({ projectPath: outsideProject, relPath: 'x.aep', mark: 'main' }) + ')');
+    check(r1 && r1.ok === false, '拒绝根目录外的项目路径', r1 && r1.error);
+    const r2 = await js('window.api.saveNote(' + JSON.stringify({ projectPath: ae.projPath, relPath: '..\\\\..\\\\escape.json', note: 'x' }) + ')');
+    check(r2 && r2.ok === false, '拒绝 .. 越界相对路径', r2 && r2.error);
+    const r3 = await js('window.api.setMark(' + JSON.stringify({ projectPath: ae.projPath, relPath: newRel, mark: 'hacked' }) + ')');
+    check(r3 && r3.ok === false, '拒绝非法标记值', r3 && r3.error);
+
+    // 5) 设置页：配置路径 + 更改根目录
+    await js('window.__pst.apply(' + JSON.stringify({ page: 'settings' }) + ')');
+    await sleep(400);
+    const cfgPathText = await js('(function(){var a=document.querySelectorAll(".formrow");for(var i=0;i<a.length;i++){if(/配置文件/.test(a[i].textContent))return a[i].textContent;}return "";})()');
+    check(cfgPathText.includes('config.json'), '设置页显示配置文件位置', cfgPathText.slice(0, 80));
+    await shot('9-settings-config.png');
+
+    if (root2 && fs.existsSync(root2)) {
+      const origOpen = dialog.showOpenDialog;
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root2] });
+      try {
+        await js('document.querySelector(\'[data-key="choose-root"]\').click(); true');
+        const changed = await waitJs('window.__pst.stateRoot() && window.__pst.stateRoot().toLowerCase()===' +
+          JSON.stringify(path.resolve(root2).toLowerCase()), 15000);
+        check(changed, '更改根目录后立即重扫并刷新', await js('window.__pst.stateRoot()'));
+        const stats = await js('window.__pst.stateStats()');
+        check(stats && stats.totalProjects === 1, '新根目录项目数正确', stats && stats.totalProjects);
+        await shot('10-settings-root-changed.png');
+      } finally {
+        dialog.showOpenDialog = origOpen;
+      }
+    }
+
+    // 6) 根目录不存在时不崩溃，给出空状态
+    const cfg = readConfigObject();
+    const prevRoot = cfg.projectsRoot;
+    cfg.projectsRoot = path.join(root2 || tempRoot, '__missing__');
+    saveConfigObject(cfg);
+    await js('window.__pst.apply({ page: "recent" })');
+    await sleep(200);
+    await js('document.querySelector(\'[data-act="rescan"]\').click(); true');
+    const emptyOk = await waitJs('(function(){var e=document.querySelector(".empty-title");return !!(e&&/根目录不存在/.test(e.textContent));})()', 8000);
+    check(emptyOk, '根目录缺失显示明确空状态');
+    await shot('11-root-missing.png');
+    cfg.projectsRoot = prevRoot;
+    saveConfigObject(cfg);
+
+    // 7) 旧配置迁移（仅开发目录存在 config.json 时）
+    if (fs.existsSync(LEGACY_CONFIG_PATH)) {
+      const cfgFile = userConfigPath();
+      const backup = fs.existsSync(cfgFile) ? fs.readFileSync(cfgFile) : null;
+      try {
+        try { fs.unlinkSync(cfgFile); } catch (e) {}
+        await js('document.querySelector(\'[data-act="rescan"]\').click(); true');
+        await waitJs('window.__pst.stateStats() && true', 1000);
+        await sleep(600);
+        const legacyCfg = readJsonSafe(LEGACY_CONFIG_PATH) || {};
+        const legacyRoot = String(legacyCfg.projectsRoot || '').replace(/\//g, path.sep);
+        const migrated = fs.existsSync(cfgFile)
+          && (!legacyRoot || path.resolve(readConfigObject().projectsRoot).toLowerCase() === path.resolve(legacyRoot).toLowerCase());
+        check(migrated, '旧 app/config.json 自动迁移到 userData', legacyRoot);
+        await js('window.__pst.apply({ page: "settings" })');
+        await sleep(400);
+        await shot('12-config-migrated.png');
+      } finally {
+        if (backup) writeFileAtomic(cfgFile, backup);
+        else { try { fs.unlinkSync(cfgFile); } catch (e) {} }
+      }
+    }
+  } catch (e) {
+    check(false, 'E2E 执行异常', e && e.message || e);
+  }
+
+  const failed = checks.filter(c => !c.pass);
+  console.log('[e2e] RESULT ' + (failed.length ? 'FAIL' : 'PASS') + ' (' + (checks.length - failed.length) + '/' + checks.length + ')');
+  try {
+    fs.writeFileSync(path.join(dir, 'e2e-report.json'), JSON.stringify({ pass: failed.length === 0, checks }, null, 2));
+  } catch (e) {}
 }
 
 function registerIpc() {
@@ -720,7 +1435,14 @@ function registerIpc() {
   });
 
   ipcMain.handle('app:getProjectDetail', (_e, projectPath) => {
-    try { return { ok: true, detail: buildProjectDetail(projectPath) }; }
+    try {
+      const chk = assertProjectPath(projectPath);
+      if (!chk.ok) {
+        if (!loadConfig().projectsRoot) return { ok: true, detail: null };
+        return { ok: false, error: chk.error };
+      }
+      return { ok: true, detail: buildProjectDetail(chk.project) };
+    }
     catch (e) { return { ok: false, error: String(e && e.message || e) }; }
   });
 
@@ -743,8 +1465,129 @@ function registerIpc() {
   });
 
   ipcMain.handle('app:revealConfig', () => {
-    try { shell.showItemInFolder(path.join(APP_DIR, 'config.json')); return { ok: true }; }
+    try {
+      ensureConfigSeeded();
+      const p = userConfigPath();
+      if (!fs.existsSync(p)) writeJsonAtomic(p, {});
+      shell.showItemInFolder(p);
+      return { ok: true, path: p };
+    }
     catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+  });
+
+  // 选择并保存新的项目根目录，立即重扫
+  ipcMain.handle('app:chooseProjectsRoot', async () => {
+    try {
+      const cur = loadConfig();
+      const res = await dialog.showOpenDialog(mainWindow, {
+        title: '选择项目根目录',
+        defaultPath: cur.projectsRoot && fs.existsSync(cur.projectsRoot) ? cur.projectsRoot : app.getPath('documents'),
+        properties: ['openDirectory', 'createDirectory']
+      });
+      if (res.canceled || !res.filePaths || !res.filePaths[0]) return { ok: false, canceled: true };
+      const picked = res.filePaths[0];
+      let st = null;
+      try { st = fs.statSync(picked); } catch (e) { return { ok: false, error: '所选目录不存在或无法访问' }; }
+      if (!st.isDirectory()) return { ok: false, error: '所选路径不是文件夹' };
+
+      const cfg = readConfigObject();
+      cfg.projectsRoot = picked;
+      // 旧激活项目不在新根目录下时清空，避免读取越界
+      if (cfg.lastProjectPath && !isInsideOrEqual(picked, cfg.lastProjectPath)) cfg.lastProjectPath = '';
+      saveConfigObject(cfg);
+      return { ok: true, state: buildState() };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  // 切换标记（main / key / test / 空）
+  ipcMain.handle('app:setMark', (_e, payload) => {
+    const { projectPath, relPath, mark, kind } = payload || {};
+    const chk = assertProjectPath(projectPath);
+    if (!chk.ok) return { ok: false, error: chk.error };
+    const full = resolveFileInProject(chk.project, relPath);
+    if (!full) return { ok: false, error: '拒绝越界操作：文件不在项目目录内' };
+    if (!fs.existsSync(full)) return { ok: false, error: '工程文件不存在' };
+    if (!['', 'main', 'key', 'test'].includes(mark)) return { ok: false, error: '无效的标记值' };
+    return queueNotesWrite(() => mutateNotes(chk.project, relPath, kind, { star: mark }));
+  });
+
+  // 保存备注
+  ipcMain.handle('app:saveNote', (_e, payload) => {
+    const { projectPath, relPath, note, kind } = payload || {};
+    if (typeof note !== 'string') return { ok: false, error: '备注内容无效' };
+    const chk = assertProjectPath(projectPath);
+    if (!chk.ok) return { ok: false, error: chk.error };
+    const full = resolveFileInProject(chk.project, relPath);
+    if (!full) return { ok: false, error: '拒绝越界操作：文件不在项目目录内' };
+    if (!fs.existsSync(full)) return { ok: false, error: '工程文件不存在' };
+    return queueNotesWrite(() => mutateNotes(chk.project, relPath, kind, { note: note }));
+  });
+
+  // 改名预览 / 校验
+  ipcMain.handle('app:previewRename', (_e, payload) => {
+    const { projectPath, relPath, newContent } = payload || {};
+    try { return computeRenamePlan(projectPath, relPath, newContent); }
+    catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+  });
+
+  // 执行改名
+  ipcMain.handle('app:renameProjectFile', async (_e, payload) => {
+    const { projectPath, relPath, newContent } = payload || {};
+    return queueNotesWrite(() => {
+      try {
+        const plan = computeRenamePlan(projectPath, relPath, newContent);
+        if (!plan.ok) return plan;
+        const chk = assertProjectPath(projectPath);
+        if (!chk.ok) return chk;
+        const project = chk.project;
+        const oldPath = resolveFileInProject(project, relPath);
+        const newPath = plan.previewPath;
+        if (!oldPath || !newPath) return { ok: false, error: '路径校验失败' };
+
+        try {
+          fs.renameSync(oldPath, newPath);
+        } catch (e) {
+          const code = e && e.code;
+          let msg = '重命名失败：' + (e && e.message || e);
+          if (code === 'EBUSY' || code === 'EPERM' || code === 'EACCES') msg = '重命名失败：工程文件可能正被其他程序占用（' + code + '），请关闭软件后重试';
+          else if (code === 'EEXIST' || code === 'ENOTEMPTY') msg = '重命名失败：目标文件已存在';
+          return { ok: false, error: msg };
+        }
+
+        // 同步备注里的相对路径，保持标记与备注跟随文件
+        const newRel = path.relative(project, newPath);
+        let warn = '';
+        try {
+          const loaded = readNotesForWrite(project);
+          if (loaded.ok) {
+            const item = loaded.obj.items.find(it => it && sameRelPath(it.relPath, relPath));
+            if (item) {
+              item.relPath = newRel.replace(/\//g, '\\');
+              item.kind = item.kind || kindForRelPath(newRel);
+              item.updatedAt = formatNow();
+              writeJsonAtomicPreserveBom(notesFilePath(project), loaded.obj, loaded.hadBom);
+            }
+          } else {
+            warn = loaded.error;
+          }
+        } catch (e) {
+          warn = '文件已改名，但同步备注路径失败：' + (e && e.message || e);
+        }
+        return {
+          ok: true,
+          oldPath,
+          newPath,
+          newRelPath: newRel,
+          fileName: path.basename(newPath),
+          warnings: plan.warnings || [],
+          warning: warn
+        };
+      } catch (e) {
+        return { ok: false, error: String(e && e.message || e) };
+      }
+    });
   });
 
   ipcMain.on('win:control', (_e, action) => {

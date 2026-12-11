@@ -2,7 +2,7 @@
   "name": "project-spec-tool",
   "productName": "项目规范助手",
   "version": "3.0.0",
-  "description": "项目规范助手 v3.0 桌面版（只读第一版）",
+  "description": "项目规范助手 v3.0 桌面版",
   "main": "main.js",
   "author": "ProjectSpecTool",
   "license": "MIT",
