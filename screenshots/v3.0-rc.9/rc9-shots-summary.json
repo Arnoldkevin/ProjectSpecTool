@@ -1,0 +1,324 @@
+{
+  "pass": true,
+  "demoRoot": "D:\\ProjectSpecTool\\DemoProjects",
+  "projects": [
+    "P001_20261028_星河汽车_品牌TVC",
+    "P002_20261122_新岚科技_产品宣传片",
+    "P003_20261209_城市文旅_发布会",
+    "P004_20261210_咖啡品牌_短视频",
+    "P005_20261211_星河汽车_大促KV",
+    "P006_20261211_华为_企业宣传片",
+    "P007_20261212_星河汽车_春季战役片头",
+    "P008_20261212_云图科技_产品形象片"
+  ],
+  "screenshots": [
+    "01-settings-root.png",
+    "02-settings-defaults.png",
+    "03-settings-collapsed.png",
+    "04-settings-remembered.png"
+  ],
+  "report": {
+    "pass": true,
+    "mode": "full",
+    "checks": [
+      {
+        "name": "界面状态加载完成",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "运行版本为 3.0.0-rc.9",
+        "pass": true,
+        "detail": "3.0.0-rc.9"
+      },
+      {
+        "name": "主侧栏宽度 240px",
+        "pass": true,
+        "detail": "240"
+      },
+      {
+        "name": "非设置页侧栏子项默认收起",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "侧栏收起时不渲染子项",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置入口 aria-expanded=false",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "收起时设置箭头朝下",
+        "pass": true,
+        "detail": "none"
+      },
+      {
+        "name": "点击设置后侧栏展开",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置子项在侧栏内可见",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "侧栏展开 5 个子项",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "子项顺序正确",
+        "pass": true,
+        "detail": "项目根目录 / 默认值 / 软件与插件 / 规则模板 / 关于"
+      },
+      {
+        "name": "设置入口 aria-expanded=true",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "展开时设置箭头旋转",
+        "pass": true,
+        "detail": "matrix(-1, 0, 0, -1, 0, 0)"
+      },
+      {
+        "name": "子项相对主导航缩进 16px",
+        "pass": true,
+        "detail": "16"
+      },
+      {
+        "name": "子项高度 36px",
+        "pass": true,
+        "detail": "36"
+      },
+      {
+        "name": "子项圆角 8px",
+        "pass": true,
+        "detail": "8px"
+      },
+      {
+        "name": "未选中子项没有左侧指示条",
+        "pass": true,
+        "detail": "auto"
+      },
+      {
+        "name": "默认选中「项目根目录」",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "选中子项 Jade Wash 底色",
+        "pass": true,
+        "detail": "rgb(214, 241, 236)"
+      },
+      {
+        "name": "选中子项 Jade 文字",
+        "pass": true,
+        "detail": "rgb(15, 118, 110)"
+      },
+      {
+        "name": "选中子项 3px 左侧指示条",
+        "pass": true,
+        "detail": "3px rgb(15, 118, 110)"
+      },
+      {
+        "name": "设置内容与其它页面同一起点（侧栏之后）",
+        "pass": true,
+        "detail": "240 / 240"
+      },
+      {
+        "name": "设置内容区宽度与其它页面一致",
+        "pass": true,
+        "detail": "1040 / 1040"
+      },
+      {
+        "name": "表单内容 max-width 720px",
+        "pass": true,
+        "detail": "720"
+      },
+      {
+        "name": "右侧没有第二列菜单",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置页不存在 setnav / setwrap 第二列",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置分项内容保持原样",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "页面副标题随分项更新",
+        "pass": true,
+        "detail": "项目根目录"
+      },
+      {
+        "name": "切换到「默认值」后右侧内容更新",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "子项切换不重建整页，仅替换右侧内容",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "侧栏选中态切换到「默认值」",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "当前分项状态为 defaults",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "副标题同步为「默认值」",
+        "pass": true,
+        "detail": "默认值"
+      },
+      {
+        "name": "切换分项后侧栏保持展开",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "上次分项写入用户配置",
+        "pass": true,
+        "detail": "defaults"
+      },
+      {
+        "name": "再次点击设置可收起子项",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "收起后子项不可见",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "收起后 aria-expanded=false",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "收起子项不改变右侧设置内容",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "点击「全部项目」切换主导航",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "离开设置时子项收起",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "离开设置后设置入口 aria-expanded=false",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "再次点设置重新展开",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "重新展开仍选中上次分项 defaults",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "重新展开仍为 5 个子项",
+        "pass": true,
+        "detail": ""
+      }
+    ],
+    "finishedAt": "2026-12-12T02:33:33.663Z"
+  },
+  "rememberReport": {
+    "pass": true,
+    "mode": "remember",
+    "checks": [
+      {
+        "name": "界面状态加载完成",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "运行版本为 3.0.0-rc.9",
+        "pass": true,
+        "detail": "3.0.0-rc.9"
+      },
+      {
+        "name": "重启后配置仍记住上次分项 defaults",
+        "pass": true,
+        "detail": "defaults"
+      },
+      {
+        "name": "启动时（非设置页）侧栏子项收起",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "再次进入设置展开到上次分项「默认值」",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "再次进入设置侧栏自动展开",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "侧栏选中项为上次分项 default",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "重启后设置内容仍从 240px 侧栏之后开始",
+        "pass": true,
+        "detail": "240"
+      },
+      {
+        "name": "重启后侧栏仍为 5 个子项",
+        "pass": true,
+        "detail": "5"
+      }
+    ],
+    "finishedAt": "2026-12-12T02:33:35.224Z"
+  },
+  "checksTotal": 54,
+  "checksPassed": 54,
+  "settingsSectionAfterRun": "defaults",
+  "realProjectRoot": {
+    "before": {
+      "count": 28189,
+      "maxMtimeMs": 1796798332354.6794
+    },
+    "after": {
+      "count": 28189,
+      "maxMtimeMs": 1796798332354.6794
+    },
+    "unchanged": true
+  },
+  "realPluginFiles": {
+    "before": 9,
+    "after": 9,
+    "unchanged": true
+  },
+  "generatedAt": "2026-12-12T02:33:36.938Z"
+}

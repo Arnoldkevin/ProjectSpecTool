@@ -1,0 +1,52 @@
+{
+  "pass": true,
+  "mode": "remember",
+  "checks": [
+    {
+      "name": "界面状态加载完成",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本为 3.0.0-rc.9",
+      "pass": true,
+      "detail": "3.0.0-rc.9"
+    },
+    {
+      "name": "重启后配置仍记住上次分项 defaults",
+      "pass": true,
+      "detail": "defaults"
+    },
+    {
+      "name": "启动时（非设置页）侧栏子项收起",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "再次进入设置展开到上次分项「默认值」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "再次进入设置侧栏自动展开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "侧栏选中项为上次分项 default",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后设置内容仍从 240px 侧栏之后开始",
+      "pass": true,
+      "detail": "240"
+    },
+    {
+      "name": "重启后侧栏仍为 5 个子项",
+      "pass": true,
+      "detail": "5"
+    }
+  ],
+  "finishedAt": "2026-12-12T02:33:35.224Z"
+}

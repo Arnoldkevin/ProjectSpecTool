@@ -1,0 +1,232 @@
+{
+  "pass": true,
+  "mode": "full",
+  "checks": [
+    {
+      "name": "界面状态加载完成",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本为 3.0.0-rc.9",
+      "pass": true,
+      "detail": "3.0.0-rc.9"
+    },
+    {
+      "name": "主侧栏宽度 240px",
+      "pass": true,
+      "detail": "240"
+    },
+    {
+      "name": "非设置页侧栏子项默认收起",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "侧栏收起时不渲染子项",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置入口 aria-expanded=false",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "收起时设置箭头朝下",
+      "pass": true,
+      "detail": "none"
+    },
+    {
+      "name": "点击设置后侧栏展开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置子项在侧栏内可见",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "侧栏展开 5 个子项",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "子项顺序正确",
+      "pass": true,
+      "detail": "项目根目录 / 默认值 / 软件与插件 / 规则模板 / 关于"
+    },
+    {
+      "name": "设置入口 aria-expanded=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "展开时设置箭头旋转",
+      "pass": true,
+      "detail": "matrix(-1, 0, 0, -1, 0, 0)"
+    },
+    {
+      "name": "子项相对主导航缩进 16px",
+      "pass": true,
+      "detail": "16"
+    },
+    {
+      "name": "子项高度 36px",
+      "pass": true,
+      "detail": "36"
+    },
+    {
+      "name": "子项圆角 8px",
+      "pass": true,
+      "detail": "8px"
+    },
+    {
+      "name": "未选中子项没有左侧指示条",
+      "pass": true,
+      "detail": "auto"
+    },
+    {
+      "name": "默认选中「项目根目录」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "选中子项 Jade Wash 底色",
+      "pass": true,
+      "detail": "rgb(214, 241, 236)"
+    },
+    {
+      "name": "选中子项 Jade 文字",
+      "pass": true,
+      "detail": "rgb(15, 118, 110)"
+    },
+    {
+      "name": "选中子项 3px 左侧指示条",
+      "pass": true,
+      "detail": "3px rgb(15, 118, 110)"
+    },
+    {
+      "name": "设置内容与其它页面同一起点（侧栏之后）",
+      "pass": true,
+      "detail": "240 / 240"
+    },
+    {
+      "name": "设置内容区宽度与其它页面一致",
+      "pass": true,
+      "detail": "1040 / 1040"
+    },
+    {
+      "name": "表单内容 max-width 720px",
+      "pass": true,
+      "detail": "720"
+    },
+    {
+      "name": "右侧没有第二列菜单",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置页不存在 setnav / setwrap 第二列",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置分项内容保持原样",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "页面副标题随分项更新",
+      "pass": true,
+      "detail": "项目根目录"
+    },
+    {
+      "name": "切换到「默认值」后右侧内容更新",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "子项切换不重建整页，仅替换右侧内容",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "侧栏选中态切换到「默认值」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "当前分项状态为 defaults",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "副标题同步为「默认值」",
+      "pass": true,
+      "detail": "默认值"
+    },
+    {
+      "name": "切换分项后侧栏保持展开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "上次分项写入用户配置",
+      "pass": true,
+      "detail": "defaults"
+    },
+    {
+      "name": "再次点击设置可收起子项",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "收起后子项不可见",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "收起后 aria-expanded=false",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "收起子项不改变右侧设置内容",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "点击「全部项目」切换主导航",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "离开设置时子项收起",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "离开设置后设置入口 aria-expanded=false",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "再次点设置重新展开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重新展开仍选中上次分项 defaults",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重新展开仍为 5 个子项",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "finishedAt": "2026-12-12T02:33:33.663Z"
+}

@@ -140,6 +140,7 @@ const S = {
   renamePreview: null,
   renameToken: 0,
   settingsSection: 'root', // root | defaults | plugins | rules | about
+  settingsExpanded: false, // 设置子项在侧栏内展开（进入设置时展开，离开时收起）
   settingsDemoConfirm: false,
   defaultsDraft: null,     // { defaultAuthor, defaultResolution }
   onboarding: {
@@ -177,6 +178,8 @@ const main = document.getElementById('main');
 function render() {
   const appEl = document.getElementById('app');
   if (appEl) appEl.classList.toggle('is-onboarding', !!S.onboarding.active);
+  // 离开设置页时收起侧栏子项；重新进入时再展开到上次的分项。
+  if (S.page !== 'settings') S.settingsExpanded = false;
   // 引导是覆盖在主界面之上的全窗口遮罩：主界面照常渲染，但进入 inert，不可操作。
   main.inert = !!S.onboarding.active;
   renderNav();
@@ -195,6 +198,22 @@ function renderNav() {
     const cur = S.page === 'detail' && p === 'detail' ? 'detail' : S.page;
     n.classList.toggle('is-cur', p === cur);
   });
+
+  // 设置是可展开分组：子项渲染在主导航内部，选中项与主导航同样式。
+  const settingsBtn = document.querySelector('#tb-nav .navi[data-page="settings"]');
+  if (settingsBtn) {
+    settingsBtn.classList.toggle('is-open', !!S.settingsExpanded);
+    settingsBtn.setAttribute('aria-expanded', S.settingsExpanded ? 'true' : 'false');
+  }
+  const sub = document.getElementById('side-subnav');
+  if (sub) {
+    sub.hidden = !S.settingsExpanded;
+    sub.innerHTML = S.settingsExpanded ? SET_SECTIONS.map(n => {
+      const on = S.page === 'settings' && n.key === S.settingsSection;
+      return '<button type="button" class="subnav-i' + (on ? ' is-on' : '') + '" data-setnav="' + n.key + '"' +
+        (on ? ' aria-current="page"' : '') + '>' + icon(n.ic, 16) + '<span>' + n.label + '</span></button>';
+    }).join('') : '';
+  }
 }
 
 function renderSidebar() {
@@ -1363,18 +1382,68 @@ const SET_SECTIONS = [
   { key: 'about', label: '关于', ic: 'info' }
 ];
 
+function currentSettingsSection() {
+  return SET_SECTIONS.some(s => s.key === S.settingsSection) ? S.settingsSection : 'root';
+}
+
+function settingsSectionLabel(key) {
+  const sec = SET_SECTIONS.find(s => s.key === key);
+  return sec ? sec.label : '项目根目录';
+}
+
+/* 设置页没有右侧第二列菜单：内容区紧接 240px 主侧栏，表单最大宽度 720px。 */
 function renderSettings() {
   const st = S.state;
-  const key = SET_SECTIONS.some(s => s.key === S.settingsSection) ? S.settingsSection : 'root';
+  const key = currentSettingsSection();
   S.settingsSection = key;
-  main.innerHTML = '<div class="page page-settings"><div class="setwrap">' +
-    '<nav class="setnav">' +
-      '<div class="setnav-title">设置</div>' +
-      SET_SECTIONS.map(n => '<button type="button" class="setnav-i' + (n.key === key ? ' is-on' : '') + '" data-setnav="' + n.key + '">' + icon(n.ic, 16) + '<span>' + n.label + '</span></button>').join('') +
-      '<div class="setnav-foot">' + icon('brand', 14) + '<span>项目规范助手<br><b>v' + esc(st.version) + '</b></span></div>' +
-    '</nav>' +
+  main.innerHTML = '<div class="page page-settings" data-set-section="' + esc(key) + '">' +
+    '<div class="pagehead pagehead-settings"><div class="ph-txt">' +
+      '<h1 class="ph-title">设置</h1>' +
+      '<div class="ph-sub" data-set-subtitle>' + esc(settingsSectionLabel(key)) + '</div>' +
+    '</div></div>' +
     '<div class="setscroll"><div class="setmain">' + settingsPanelHtml(st, key) + '</div></div>' +
-  '</div></div>';
+  '</div>';
+}
+
+/* 子项切换只替换右侧内容，不重建整页，也不重建侧栏。 */
+function renderSettingsPanel() {
+  const st = S.state;
+  if (!st) return;
+  const key = currentSettingsSection();
+  S.settingsSection = key;
+  const page = main.querySelector('.page-settings');
+  if (!page) { renderSettings(); return; }
+  page.dataset.setSection = key;
+  const subTitle = page.querySelector('[data-set-subtitle]');
+  if (subTitle) subTitle.textContent = settingsSectionLabel(key);
+  const panel = page.querySelector('.setmain');
+  if (panel) panel.innerHTML = settingsPanelHtml(st, key);
+  const scroll = page.querySelector('.setscroll');
+  if (scroll) scroll.scrollTop = 0;
+  document.querySelectorAll('#side-subnav .subnav-i').forEach(btn => {
+    const on = btn.dataset.setnav === key;
+    btn.classList.toggle('is-on', on);
+    if (on) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
+  });
+}
+
+async function selectSettingsSection(key, persist) {
+  const valid = SET_SECTIONS.some(s => s.key === key) ? key : 'root';
+  S.settingsSection = valid;
+  S.settingsExpanded = true;
+  S.settingsDemoConfirm = false;
+  S.defaultsDraft = null;
+  if (S.page !== 'settings') {
+    S.page = 'settings';
+    render();
+  } else {
+    renderNav();
+    renderSettingsPanel();
+  }
+  if (persist) {
+    try { await window.api.setSettingsSection(valid); } catch (e) {}
+  }
 }
 
 function settingsPanelHtml(st, key) {
@@ -1845,13 +1914,10 @@ main.addEventListener('click', async (e) => {
     return;
   }
 
-  // 设置页左侧分项
+  // 设置页侧栏分项
   const setnav = e.target.closest('[data-setnav]');
   if (setnav) {
-    S.settingsSection = setnav.dataset.setnav;
-    S.settingsDemoConfirm = false;
-    S.defaultsDraft = null;
-    renderSettings();
+    await selectSettingsSection(setnav.dataset.setnav, true);
     return;
   }
 
@@ -1988,15 +2054,28 @@ main.addEventListener('keydown', (e) => {
 });
 
 // 顶部导航
-document.getElementById('tb-nav').addEventListener('click', (e) => {
+document.getElementById('tb-nav').addEventListener('click', async (e) => {
   if (S.onboarding.active) return;
+  // 设置子项：只换右侧内容
+  const sub = e.target.closest('#side-subnav .subnav-i');
+  if (sub) { await selectSettingsSection(sub.dataset.setnav, true); return; }
   const navi = e.target.closest('.navi');
   if (!navi) return;
   const p = navi.dataset.page;
   if (p === 'recent') { S.page = 'recent'; S.selected = null; render(); }
   else if (p === 'all') { S.page = 'all'; S.detail = null; render(); }
   else if (p === 'detail') { openDetailPage(); }
-  else if (p === 'settings') { S.page = 'settings'; render(); }
+  else if (p === 'settings') {
+    // 已展开时再次点击可收起；否则进入设置并展开到上次的分项。
+    if (S.page === 'settings' && S.settingsExpanded) {
+      S.settingsExpanded = false;
+      renderNav();
+    } else {
+      S.page = 'settings';
+      S.settingsExpanded = true;
+      render();
+    }
+  }
 });
 
 // 检查器拖拽分栏：拖动改变宽度，双击恢复默认，宽度持久化到配置
@@ -2155,6 +2234,10 @@ async function loadState() {
   }
   if (res.state.ui && res.state.ui.wallGroupMode === 'month') S.wallGroup = 'month';
   else if (res.state.ui && res.state.ui.wallGroupMode === 'none') S.wallGroup = 'none';
+  // 记住上次查看的设置分项
+  if (res.state.ui && SET_SECTIONS.some(s => s.key === res.state.ui.settingsSection)) {
+    S.settingsSection = res.state.ui.settingsSection;
+  }
   document.getElementById('tb-ver').textContent = 'v' + res.state.version;
   if (res.state.update) { S.update = res.state.update; renderUpdateBadge(); }
   // 新手引导只看 onboardingCompleted：升级上来的老用户即使已有根目录，也先看一次引导。
@@ -2192,9 +2275,7 @@ const tbUpdateBtn = document.getElementById('tb-update');
 if (tbUpdateBtn) {
   tbUpdateBtn.addEventListener('click', () => {
     if (S.onboarding.active) return;
-    S.page = 'settings';
-    S.settingsSection = 'about';
-    render();
+    selectSettingsSection('about', true);
   });
 }
 
@@ -2249,6 +2330,29 @@ window.__pst = {
   onboardingActive: () => S.onboarding.active,
   onboardingStep: () => S.onboarding.step,
   settingsSection: () => S.settingsSection,
+  settingsSectionSaved: () => (S.state && S.state.ui ? S.state.ui.settingsSection : ''),
+  settingsExpanded: () => !!S.settingsExpanded,
+  settingsSubnavCount: () => document.querySelectorAll('#side-subnav .subnav-i').length,
+  settingsSubnavLabels: () => Array.prototype.map.call(document.querySelectorAll('#side-subnav .subnav-i'), n => n.textContent.trim()),
+  settingsSubnavSelected: () => {
+    const el = document.querySelector('#side-subnav .subnav-i.is-on');
+    return el ? el.dataset.setnav : '';
+  },
+  settingsSubnavVisible: () => {
+    const el = document.getElementById('side-subnav');
+    if (!el || el.hidden) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  },
+  settingsContentLeft: () => {
+    const el = document.querySelector('.page-settings');
+    return el ? Math.round(el.getBoundingClientRect().left) : -1;
+  },
+  settingsMainWidth: () => {
+    const el = document.querySelector('.page-settings .setmain');
+    return el ? Math.round(el.getBoundingClientRect().width) : -1;
+  },
+  settingsHasSecondColumn: () => !!document.querySelector('.page-settings .setnav, .page-settings .setwrap'),
   selectedKey: () => S.selected,
   detailSelectedKey: () => S.detailSelected,
   pageName: () => S.page,
@@ -2292,10 +2396,13 @@ window.__pst = {
   async apply(spec) {
     if (!spec) return;
     if (spec.page) S.page = spec.page;
+    if (spec.page === 'settings') S.settingsExpanded = true;
     if ('wallMode' in spec) S.wallMode = spec.wallMode;
     if ('wallGroup' in spec) S.wallGroup = spec.wallGroup === 'month' ? 'month' : 'none';
     if ('recentKind' in spec) S.recentKind = spec.recentKind;
-    if ('settingsSection' in spec) S.settingsSection = spec.settingsSection;
+    if ('settingsSection' in spec) { S.settingsSection = spec.settingsSection; S.settingsExpanded = true; }
+    if (spec.settingsExpanded === false) S.settingsExpanded = false;
+    if (spec.settingsExpanded === true && S.page === 'settings') S.settingsExpanded = true;
     if ('select' in spec) S.selected = spec.select;
     if ('onboardingStep' in spec) {
       S.onboarding.active = true;

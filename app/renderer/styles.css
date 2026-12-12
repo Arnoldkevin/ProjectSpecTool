@@ -253,6 +253,40 @@ svg.ic { stroke: currentColor; }
   border-radius: 0 3px 3px 0;
   background: var(--jade);
 }
+.navi-caret { margin-left: auto; display: inline-flex; flex: none; color: var(--muted); transition: transform .16s ease; }
+.navi-caret .ic { width: 14px; height: 14px; }
+.navi.is-open .navi-caret { transform: rotate(180deg); }
+.navi.is-open .navi-caret { color: var(--steel); }
+/* 设置子项：侧栏内展开，缩进 16px；选中态与主导航一致 */
+.side-subnav { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 4px 16px; }
+.side-subnav[hidden] { display: none; }
+.subnav-i {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--steel);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  transition: background .14s ease, color .14s ease;
+}
+.subnav-i .ic { width: 16px; height: 16px; color: var(--steel); flex: none; }
+.subnav-i:hover { background: var(--low); color: var(--ink); }
+.subnav-i.is-on { background: var(--jade-wash); color: var(--jade); }
+.subnav-i.is-on .ic { color: var(--jade); }
+.subnav-i.is-on::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 7px; bottom: 7px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--jade);
+}
 .side-root {
   display: flex;
   flex-direction: column;
@@ -989,30 +1023,16 @@ body.is-col-resize * { user-select: none !important; }
 .statusbar-sep { width: 1px; height: 12px; background: var(--line); }
 
 /* ============ 设置 ============ */
-.setwrap { flex: 1; display: flex; min-height: 0; }
-.setnav {
-  width: 200px; flex: none;
-  display: flex; flex-direction: column; gap: 2px;
-  padding: 16px 12px;
-  border-right: 1px solid var(--line);
-  background: var(--surface);
-}
-.setnav-title { font-size: 16px; font-weight: 600; padding: 2px 10px 14px; color: var(--ink); }
-.setnav-i {
-  display: flex; align-items: center; gap: 8px;
-  height: 36px; padding: 0 10px;
-  border-radius: var(--r);
-  color: var(--steel); font-size: 13px; font-weight: 500; text-align: left;
-  transition: background .14s ease, color .14s ease;
-}
-.setnav-i .ic { color: var(--steel); }
-.setnav-i:hover { background: var(--low); color: var(--ink); }
-.setnav-i.is-on { background: var(--jade-wash); color: var(--jade); }
-.setnav-i.is-on .ic { color: var(--jade); }
-.setnav-foot { display: flex; align-items: center; gap: 8px; padding: 10px; color: var(--muted); font-size: 11px; line-height: 16px; border-top: 1px solid var(--line); margin-top: auto; }
-.setnav-foot b { color: var(--steel); font-family: var(--ff-mono); font-weight: 500; }
+/* 设置分项在主侧栏内展开；内容区直接从 240px 侧栏之后开始，无第二列菜单。 */
 .setscroll { flex: 1; min-width: 0; overflow-y: auto; background: var(--bg); }
-.setmain { padding: 24px; display: flex; flex-direction: column; gap: 24px; max-width: 980px; }
+.setmain {
+  width: 100%;
+  max-width: 720px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
 .card {
   border-radius: var(--r-lg);
   background: var(--surface);

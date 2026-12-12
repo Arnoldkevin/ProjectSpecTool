@@ -165,12 +165,17 @@ function loadConfig() {
     firstRunCompleted: onboardingCompleted,
     inspectorWidth: normalInspectorWidth(cfg.inspectorWidth),
     wallGroupMode: normalWallGroupMode(cfg.wallGroupMode),
+    settingsSection: normalSettingsSection(cfg.settingsSection),
     configPath: userConfigPath()
   };
 }
 
 function normalWallGroupMode(v) {
   return v === 'month' ? 'month' : 'none';
+}
+
+function normalSettingsSection(v) {
+  return ['root', 'defaults', 'plugins', 'rules', 'about'].indexOf(v) >= 0 ? v : 'root';
 }
 
 function normalInspectorWidth(v) {
@@ -1030,11 +1035,13 @@ function buildState() {
       onboardingCompleted: !!config.onboardingCompleted,
       firstRunCompleted: !!config.onboardingCompleted,
       inspectorWidth: config.inspectorWidth,
-      wallGroupMode: config.wallGroupMode
+      wallGroupMode: config.wallGroupMode,
+      settingsSection: config.settingsSection
     },
     ui: {
       inspectorWidth: config.inspectorWidth,
-      wallGroupMode: config.wallGroupMode
+      wallGroupMode: config.wallGroupMode,
+      settingsSection: config.settingsSection
     },
     rulesSchemeName: rules.schemeName,
     rules: {
@@ -1149,7 +1156,7 @@ function createWindow() {
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
     // 启动后静默检查一次更新：失败不弹窗，不打断当前工作。
-    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE) updater.scheduleStartupCheck();
+    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE) updater.scheduleStartupCheck();
     if (process.env.PST_CAPTURE_DIR) {
       setTimeout(() => runCapture(mainWindow, process.env.PST_CAPTURE_DIR), 400);
     }
@@ -1174,6 +1181,15 @@ async function runCapture(win, dir) {
       const ready = await win.webContents.executeJavaScript('!!(window.__pst && window.__pst.hasState && window.__pst.hasState())');
       if (ready) break;
       await new Promise(r => setTimeout(r, 200));
+    }
+
+    // RC9 交付截图：设置入口收进主侧栏（见 shot-capture-rc9.js / run-rc9-shots.js）
+    if (process.env.PST_RC9_CAPTURE) {
+      const { runShotCapture } = require('./shot-capture-rc9');
+      await runShotCapture({ win, dir, mode: String(process.env.PST_RC9_CAPTURE), state: st });
+      console.log('[capture] done ->', dir);
+      app.quit();
+      return;
     }
 
     // RC8 交付截图：字重 / 行距 / 全部项目分组 / 详情头部（见 shot-capture-rc8.js / run-rc8-shots.js）
@@ -1650,7 +1666,10 @@ async function runOnboardingScenarios(win, dir, mode) {
       check(opened && shown && panelText.length > 20, '设置分项「' + sec.name + '」可打开', panelText.slice(0, 50));
       await shot((mode === 'empty' ? 'firstrun-empty-' : '') + sec.shot);
     }
-    check(await js('document.querySelectorAll(".setnav-i").length') === 5, '设置左侧仅保留 5 个分项');
+    check(await js('document.querySelectorAll("#side-subnav .subnav-i").length') === 5, '设置子项在主侧栏内展开为 5 个');
+    check(await js('window.__pst.settingsExpanded() === true && window.__pst.settingsSubnavVisible() === true'), '进入设置时侧栏子项展开');
+    check(await js('window.__pst.settingsHasSecondColumn() === false'), '设置页没有右侧第二列菜单');
+    check((readConfigObject().settingsSection || '') === 'about', '设置分项选择写入用户配置');
     check(!(await js('!!document.querySelector(\'[data-setnav="active"]\')')), '设置页不再包含「当前激活项目」分项');
 
     // 根目录页要素
@@ -2323,6 +2342,18 @@ function registerIpc() {
       cfg.wallGroupMode = normalWallGroupMode(mode);
       saveConfigObject(cfg);
       return { ok: true, mode: cfg.wallGroupMode };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  // 设置上次查看的分项：写入用户配置，下次进入设置时展开到该分项
+  ipcMain.handle('app:setSettingsSection', (_e, section) => {
+    try {
+      const cfg = readConfigObject();
+      cfg.settingsSection = normalSettingsSection(section);
+      saveConfigObject(cfg);
+      return { ok: true, section: cfg.settingsSection };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }

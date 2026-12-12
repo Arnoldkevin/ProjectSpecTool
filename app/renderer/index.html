@@ -21,7 +21,7 @@
         <kbd class="tb-kbd">Ctrl K</kbd>
       </button>
       <span class="tb-drag"></span>
-      <span class="tb-ver mono" id="tb-ver">v3.0.0-rc.8</span>
+      <span class="tb-ver mono" id="tb-ver">v3.0.0-rc.9</span>
       <button class="tb-update" id="tb-update" type="button" hidden></button>
       <div class="tb-win">
         <button class="winbtn" id="win-min" title="最小化" type="button" data-ic="minus"></button>
@@ -44,9 +44,12 @@
           <button class="navi" data-page="detail" type="button">
             <span class="navi-ic" data-ic="layout"></span><span class="navi-t">项目详情</span>
           </button>
-          <button class="navi" data-page="settings" type="button">
+          <button class="navi" data-page="settings" type="button" aria-expanded="false" aria-controls="side-subnav">
             <span class="navi-ic" data-ic="sliders"></span><span class="navi-t">设置</span>
+            <span class="navi-caret" data-ic="chevronDown" aria-hidden="true"></span>
           </button>
+          <!-- 设置子项：点击「设置」后在侧栏内展开，不占用右侧第二列 -->
+          <div class="side-subnav" id="side-subnav" hidden></div>
         </nav>
 
         <div class="side-label side-label-gap">当前项目根目录</div>
