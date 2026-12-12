@@ -1,0 +1,98 @@
+{
+  "pass": true,
+  "mode": "uptodate",
+  "checks": [
+    {
+      "name": "应用启动并加载主界面",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "当前版本号为 3.0.0-rc.15",
+      "pass": true,
+      "detail": "3.0.0-rc.15"
+    },
+    {
+      "name": "启动后已自动静默检查更新（无需用户点击）",
+      "pass": true,
+      "detail": "{\"currentVersion\":\"3.0.0-rc.15\",\"status\":\"up-to-date\",\"latestVersion\":\"3.0.0-rc.15\",\"lastCheckedAt\":\"2026-12-12T06:00:17.872Z\",\"lastCheckedLabel\":\"2026-12-12 14:00:17\",\"error\":\"\",\"progress\":0,\"releaseNotes\":\"\",\"feed\":\"test\",\"feedLabel\":\"本地测试更新源\",\"canCheck\":true,\"canDownload\":false}"
+    },
+    {
+      "name": "记录最近检查时间",
+      "pass": true,
+      "detail": "2026-12-12 14:00:17"
+    },
+    {
+      "name": "启动静默检查不弹错误提示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置 → 关于页可打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "关于页显示当前版本号",
+      "pass": true,
+      "detail": "3.0.0-rc.15"
+    },
+    {
+      "name": "关于页显示最近检查时间",
+      "pass": true,
+      "detail": "2026-12-12 14:00:17"
+    },
+    {
+      "name": "关于页提供「检查更新」按钮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "关于页显示更新源",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "版本一致时状态为已是最新",
+      "pass": true,
+      "detail": "up-to-date"
+    },
+    {
+      "name": "最新版本号等于当前版本号",
+      "pass": true,
+      "detail": "3.0.0-rc.15"
+    },
+    {
+      "name": "关于页显示「已是最新版本」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "点击「检查更新」后仍然是最新版本",
+      "pass": true,
+      "detail": "up-to-date"
+    },
+    {
+      "name": "手动检查会刷新最近检查时间",
+      "pass": true,
+      "detail": "2026-12-12 14:00:18"
+    },
+    {
+      "name": "检查更新未写入项目根目录",
+      "pass": true,
+      "detail": "3 -> 3 个文件"
+    },
+    {
+      "name": "检查更新未修改 userData 中的 config.json",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "主进程更新状态与当前版本一致",
+      "pass": true,
+      "detail": "3.0.0-rc.15"
+    }
+  ],
+  "notAutomated": "真实下载与安装需要访问 GitHub Releases 并拉起 NSIS 安装器，本 E2E 只验证检查/提示/入口，不执行下载与安装。",
+  "finishedAt": "2026-12-12T06:00:18.369Z"
+}

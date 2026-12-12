@@ -15,7 +15,7 @@
     {
       "name": "写入测试运行在临时根目录",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc15-reg-20261212054820\\write-root"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc15-reg-20261212055928\\write-root"
     },
     {
       "name": "找到可测试的 AE 工程",
@@ -75,7 +75,7 @@
     {
       "name": "列表备注首行同步更新",
       "pass": true,
-      "detail": "RC15 备注 1797054504221"
+      "detail": "RC15 备注 1797055171855"
     },
     {
       "name": "Ctrl+Enter 保存备注",
@@ -85,7 +85,7 @@
     {
       "name": "改名预览通过校验",
       "pass": true,
-      "detail": "星河汽车_AE_RC15改名249_V04_凯文.aep"
+      "detail": "星河汽车_AE_RC15改名876_V04_凯文.aep"
     },
     {
       "name": "检查器可打开改名面板",
@@ -105,12 +105,12 @@
     {
       "name": "实时文件名预览正确",
       "pass": true,
-      "detail": "星河汽车_AE_RC15改名249_V04_凯文.aep"
+      "detail": "星河汽车_AE_RC15改名876_V04_凯文.aep"
     },
     {
       "name": "确认后真实重命名工程文件",
       "pass": true,
-      "detail": "星河汽车_AE_RC15改名249_V04_凯文.aep"
+      "detail": "星河汽车_AE_RC15改名876_V04_凯文.aep"
     },
     {
       "name": "改名完成后退出编辑态",
@@ -120,12 +120,12 @@
     {
       "name": "改名后备注条目跟随新文件名",
       "pass": true,
-      "detail": "星河汽车_AE_RC15改名249_V04_凯文.aep"
+      "detail": "星河汽车_AE_RC15改名876_V04_凯文.aep"
     },
     {
       "name": "改名后列表选中新文件",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc15-reg-20261212054820\\write-root\\P014_20261203_星河汽车_品牌TVC\\03_AE合成工程\\01_主工程文件\\星河汽车_AE_RC15改名249_V04_凯文.aep"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc15-reg-20261212055928\\write-root\\P014_20261203_星河汽车_品牌TVC\\03_AE合成工程\\01_主工程文件\\星河汽车_AE_RC15改名876_V04_凯文.aep"
     },
     {
       "name": "最近改动渲染真实工程行",
@@ -145,7 +145,7 @@
     {
       "name": "↑↓ 可在工程间切换选中",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc15-reg-20261212054820\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc15-reg-20261212055928\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
     },
     {
       "name": "Esc 收起检查器",
@@ -188,5 +188,5 @@
       "detail": "3"
     }
   ],
-  "finishedAt": "2026-12-12T05:48:29.827Z"
+  "finishedAt": "2026-12-12T05:59:37.430Z"
 }

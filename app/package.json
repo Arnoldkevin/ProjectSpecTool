@@ -38,6 +38,7 @@
       "preload.js",
       "updater.js",
       "update-e2e.js",
+      "update-states-capture.js",
       "plugin-deploy.js",
       "plugin-e2e.js",
       "deploy-helper.ps1",

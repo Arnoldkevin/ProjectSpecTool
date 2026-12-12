@@ -232,7 +232,7 @@
       "参考 CSS 中 .thead 高 32px、.setnav 宽 196px，本机按参考实现；任务文字里的 36px / 210px 与参考不一致，以参考为准。",
       "参考 .insp 默认 380px（--insp-w），双击分隔条同样复位到 380px。"
     ],
-    "finishedAt": "2026-12-12T05:39:46.262Z"
+    "finishedAt": "2026-12-12T05:59:06.842Z"
   },
   "checksTotal": 39,
   "checksPassed": 39,
@@ -252,5 +252,5 @@
     "after": 9,
     "unchanged": true
   },
-  "generatedAt": "2026-12-12T05:39:48.071Z"
+  "generatedAt": "2026-12-12T05:59:08.651Z"
 }

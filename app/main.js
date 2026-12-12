@@ -1335,6 +1335,15 @@ async function runCapture(win, dir) {
       return;
     }
 
+    // 更新四态证据截图：注入状态，不发真实网络请求
+    if (process.env.PST_UPDATE_STATES_CAPTURE) {
+      const { runUpdateStateCapture } = require('./update-states-capture');
+      await runUpdateStateCapture({ win, dir });
+      console.log('[capture] done ->', dir);
+      app.quit();
+      return;
+    }
+
     // 自动更新 E2E：更新源不可达 / 已是最新 / 发现新版本
     if (process.env.PST_UPDATE_E2E) {
       const { runUpdateScenarios } = require('./update-e2e');

@@ -1,0 +1,105 @@
+{
+  "pass": true,
+  "currentVersion": "3.0.0-rc.15",
+  "nextVersion": "3.0.0-rc.16",
+  "injected": true,
+  "network": "none",
+  "checks": [
+    {
+      "name": "界面状态加载完成",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本为 3.0.0-rc.15",
+      "pass": true,
+      "detail": "3.0.0-rc.15"
+    },
+    {
+      "name": "无更新时 tb-update 带 hidden 属性",
+      "pass": true,
+      "detail": "{\"hidden\":true,\"display\":\"none\",\"visibility\":\"visible\",\"width\":0,\"height\":0,\"text\":\"\",\"bg\":\"rgb(248, 237, 223)\",\"color\":\"rgb(165, 90, 8)\"}"
+    },
+    {
+      "name": "无更新时胶囊计算样式 display:none（修复点）",
+      "pass": true,
+      "detail": "none"
+    },
+    {
+      "name": "无更新时胶囊不占布局空间",
+      "pass": true,
+      "detail": "0x0"
+    },
+    {
+      "name": "无更新时胶囊无文字",
+      "pass": true,
+      "detail": "\"\""
+    },
+    {
+      "name": "idle 状态不显示胶囊",
+      "pass": true,
+      "detail": "none"
+    },
+    {
+      "name": "checking 状态不显示胶囊",
+      "pass": true,
+      "detail": "none"
+    },
+    {
+      "name": "error 状态不显示胶囊",
+      "pass": true,
+      "detail": "none"
+    },
+    {
+      "name": "发现新版本时胶囊显示",
+      "pass": true,
+      "detail": "{\"hidden\":false,\"display\":\"flex\",\"visibility\":\"visible\",\"width\":156,\"height\":24,\"text\":\"发现新版本 v3.0.0-rc.16\",\"bg\":\"rgb(248, 237, 223)\",\"color\":\"rgb(165, 90, 8)\"}"
+    },
+    {
+      "name": "发现新版本时胶囊可见（flex 项按 flex 布局）",
+      "pass": true,
+      "detail": "flex"
+    },
+    {
+      "name": "胶囊文字为「发现新版本 v3.0.0-rc.16」",
+      "pass": true,
+      "detail": "发现新版本 v3.0.0-rc.16"
+    },
+    {
+      "name": "胶囊为琥珀底色 #F8EDDF",
+      "pass": true,
+      "detail": "rgb(248, 237, 223)"
+    },
+    {
+      "name": "胶囊为琥珀文字 #A55A08（rgb 165,90,8）",
+      "pass": true,
+      "detail": "rgb(165, 90, 8)"
+    },
+    {
+      "name": "下载中胶囊显示",
+      "pass": true,
+      "detail": "flex"
+    },
+    {
+      "name": "胶囊文字为「正在下载更新 42%」",
+      "pass": true,
+      "detail": "正在下载更新 42%"
+    },
+    {
+      "name": "已下载胶囊显示",
+      "pass": true,
+      "detail": "flex"
+    },
+    {
+      "name": "胶囊文字为「更新已下载，重启安装」",
+      "pass": true,
+      "detail": "更新已下载，重启安装"
+    },
+    {
+      "name": "输出 4 张更新状态截图",
+      "pass": true,
+      "detail": "4"
+    }
+  ],
+  "finishedAt": "2026-12-12T05:59:19.302Z"
+}
