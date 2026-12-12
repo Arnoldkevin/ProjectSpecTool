@@ -189,19 +189,21 @@ const main = document.getElementById('main');
 function render() {
   const appEl = document.getElementById('app');
   if (appEl) appEl.classList.toggle('is-onboarding', !!S.onboarding.active);
+  // 引导是覆盖在主界面之上的全窗口遮罩：主界面照常渲染，但进入 inert，不可操作。
+  main.inert = !!S.onboarding.active;
   renderNav();
-  if (S.onboarding.active) renderOnboarding();
-  else if (S.page === 'recent') renderRecent();
+  if (S.page === 'recent') renderRecent();
   else if (S.page === 'all') renderWall();
   else if (S.page === 'settings') renderSettings();
   else if (S.page === 'detail') renderDetail();
+  renderOnboarding();
 }
 
 function renderNav() {
   const navs = document.querySelectorAll('#tb-nav .navi');
   navs.forEach(n => {
     const p = n.dataset.page;
-    const cur = S.page === 'detail' && p === 'detail' ? 'detail' : (S.page === 'onboarding' ? '' : S.page);
+    const cur = S.page === 'detail' && p === 'detail' ? 'detail' : S.page;
     n.classList.toggle('is-cur', p === cur);
   });
 }
@@ -251,35 +253,38 @@ function engRowHtml(it, opts) {
   opts = opts || {};
   const projName = it.projName || it.projClient || it.projId;
   const detail = !!opts.detail;
+  const note = it.note ? firstLine(it.note) : '';
+  // 行样式：左标记固定宽；中工程名 + 灰色小字备注；右侧项目名（项目色点）+ 类型 + 时间。
   const cls = ['row', 'erow', detail ? 'erow-detail trow-proj' : 'erow-recent'];
   return '<div class="' + cls.join(' ') + (opts.selected ? ' is-sel' : '') + '" data-key="' + esc(it.key) +
       '" data-mark="' + (it.mark || '') + '" data-kind="' + esc(it.kind || '') + '" style="' + projectStyle(it.projId, projName) + '">' +
-    '<i class="erow-bar" aria-hidden="true"></i>' +
     '<div class="erow-mark">' + markHtml(it.mark) + '</div>' +
     '<div class="erow-main">' +
-      '<div class="row-name">' + esc(it.name) + '</div>' +
-      '<div class="erow-sub">' +
-        '<button type="button" class="pchip" data-proj="' + esc(it.projPath) + '" title="进入项目详情">' +
-          projectDot(it.projId, projName) + '<span>' + esc(projName) + '</span></button>' +
-        (it.note ? '<span class="row-note">' + esc(firstLine(it.note)) + '</span>' : '<span class="row-note is-empty">无备注</span>') +
-      '</div>' +
+      '<div class="row-name" title="' + esc(it.name) + '">' + esc(it.name) + '</div>' +
+      '<div class="row-note' + (note ? '' : ' is-empty') + '" title="' + esc(note || '无备注') + '">' + esc(note || '无备注') + '</div>' +
     '</div>' +
-    (detail
-      ? '<div class="erow-dir mono">' + esc(topDirOf(it.relPath)) + '</div>' +
-        '<div class="erow-time mono">' + esc(it.modified || it.time || '') + '</div>' +
-        '<div class="erow-size mono">' + esc(it.sizeLabel || '') + '</div>'
-      : '<div class="erow-kind">' + kindTag(it.kind) + '</div>' +
-        '<div class="erow-time mono">' + esc(it.time) + '</div>') +
+    '<div class="erow-side">' +
+      '<button type="button" class="pchip" data-proj="' + esc(it.projPath) + '" title="进入项目详情">' +
+        projectDot(it.projId, projName) + '<span>' + esc(projName) + '</span></button>' +
+      '<span class="erow-kind">' + kindTag(it.kind) + '</span>' +
+      (detail
+        ? '<span class="erow-dir mono" title="' + esc(topDirOf(it.relPath)) + '">' + esc(topDirOf(it.relPath)) + '</span>' +
+          '<span class="erow-time mono">' + esc(it.modified || it.time || '') + '</span>' +
+          '<span class="erow-size mono">' + esc(it.sizeLabel || '') + '</span>'
+        : '<span class="erow-time mono">' + esc(it.time) + '</span>') +
+    '</div>' +
   '</div>';
 }
 
-function groupHeadHtml(title, count, sub) {
+function groupHeadHtml(title, count, sub, unit) {
   return '<div class="gh">' +
-    '<span class="gh-bar"></span>' +
-    '<span class="gh-t">' + esc(title) + '</span>' +
-    (sub ? '<span class="gh-d">' + esc(sub) + '</span>' : '') +
-    '<span class="gh-sp"></span>' +
-    '<span class="gh-n">' + count + ' 条</span>' +
+    '<div class="gh-row">' +
+      '<span class="gh-t">' + esc(title) + '</span>' +
+      (sub ? '<span class="gh-d">' + esc(sub) + '</span>' : '') +
+      '<span class="gh-sp"></span>' +
+      '<span class="gh-n">' + count + ' ' + (unit || '条') + '</span>' +
+    '</div>' +
+    '<div class="gh-line" aria-hidden="true"></div>' +
   '</div>';
 }
 
@@ -680,16 +685,6 @@ function dirOf(p) {
 /* =====================================================================
    全部项目
    ===================================================================== */
-function groupHeadHtml(title, count, sub, unit) {
-  return '<div class="gh">' +
-    '<span class="gh-bar"></span>' +
-    '<span class="gh-t">' + esc(title) + '</span>' +
-    (sub ? '<span class="gh-d">' + esc(sub) + '</span>' : '') +
-    '<span class="gh-sp"></span>' +
-    '<span class="gh-n">' + count + ' ' + (unit || '条') + '</span>' +
-  '</div>';
-}
-
 function wallProjects() {
   const st = S.state;
   let list = st.projects.slice();
@@ -972,12 +967,10 @@ function viewEng() {
     return filterbar + '<div class="listwrap">' + emptyState('没有工程', '当前筛选条件下没有工程文件，或该项目下未扫描到工程。', 'search') + '</div>';
   }
   const groups = timeGroupsOf(list);
-  return filterbar + '<div class="listwrap"><div class="theads thead-proj">' +
-      '<div class="c-mark">标记</div><div class="c-name">工程名 / 所属项目</div><div class="c-dir">所在目录</div><div class="c-mod">最近修改</div><div class="c-size">大小</div><div class="c-kind"></div>' +
-    '</div>' +
+  return filterbar + '<div class="listwrap">' +
     groups.map(g => '<section class="dgroup" data-group="' + g.key + '">' +
       groupHeadHtml(g.title, g.items.length, null, '个工程') +
-      g.items.map(e => engRowHtml(e, { detail: true, selected: S.detailSelected === e.key })).join('') +
+      '<div class="dgroup-body">' + g.items.map(e => engRowHtml(e, { detail: true, selected: S.detailSelected === e.key })).join('') + '</div>' +
     '</section>').join('') +
   '</div>';
 }
@@ -1038,12 +1031,10 @@ function viewOut() {
     return tabs + '<div class="listwrap">' + emptyState('没有产出', S.detailOutCat === 'all' ? '该项目下未扫描到成片、小样或封面文件。' : '该分类下没有产出，切换其它分类看看。', 'search') + '</div>';
   }
   const groups = timeGroupsOf(list);
-  return tabs + '<div class="listwrap"><div class="theads thead-out">' +
-      '<div class="o-name">文件名 / 目录</div><div class="o-size">大小</div><div class="o-date">修改时间</div><div class="o-op">操作</div>' +
-    '</div>' +
+  return tabs + '<div class="listwrap">' +
     groups.map(g => '<section class="dgroup" data-group="' + g.key + '">' +
       groupHeadHtml(g.title, g.items.length, null, '个产出') +
-      g.items.map(o => outputRowHtml(o)).join('') +
+      '<div class="dgroup-body">' + g.items.map(o => outputRowHtml(o)).join('') + '</div>' +
     '</section>').join('') +
   '</div>';
 }
@@ -1087,20 +1078,20 @@ function detailInspectorHtml() {
 function topDirOf(rel) { return rel.split(/[\\/]/)[0] || ''; }
 
 /* =====================================================================
-   首次启动引导
+   首次启动引导（全窗口遮罩 + 居中卡片，一次一步）
    ===================================================================== */
-const OB_STEPS = [
-  { n: 1, title: '欢迎使用', desc: '软件能做什么' },
-  { n: 2, title: '项目根目录', desc: '项目文件夹放在哪里' },
-  { n: 3, title: '开始使用', desc: '示例项目或自有目录' },
-  { n: 4, title: '完成', desc: '进入主界面' }
-];
-
 function onboardingState() {
   return S.state || { root: '', rootExists: false, stats: { totalProjects: 0 }, config: {} };
 }
 
 function renderOnboarding() {
+  const layer = document.getElementById('ob-layer');
+  if (!layer) return;
+  if (!S.onboarding.active) {
+    layer.hidden = true;
+    layer.innerHTML = '';
+    return;
+  }
   const ob = S.onboarding;
   const st = onboardingState();
   const step = Math.max(1, Math.min(4, ob.step));
@@ -1111,7 +1102,7 @@ function renderOnboarding() {
   if (step === 1) {
     body = '<div class="ob-hero">' +
       '<span class="ob-badge">' + icon('brand', 14) + '<span>首次使用</span></span>' +
-      '<h1 class="ob-h1">把后期项目收拾得<br>明明白白</h1>' +
+      '<h1 class="ob-h1">把后期项目收拾得明明白白</h1>' +
       '<p class="ob-lead">项目规范助手会把项目文件夹里的 After Effects、Cinema 4D、Premiere Pro、Blender 工程按项目整理展示，标注主工程 / 重点 / 测试，并记住每个工程的备注。</p>' +
       '<div class="ob-points">' +
         '<div class="ob-point"><span class="ob-point-ic">' + icon('grid', 18) + '</span><b>按项目归类</b><span>P001_20261201_客户_项目名，一眼找到工程</span></div>' +
@@ -1175,19 +1166,15 @@ function renderOnboarding() {
       '</div>';
   }
 
-  const side = '<aside class="ob-side">' +
-    '<div class="ob-brand">' + icon('brand', 20) + '<span>项目规范助手</span></div>' +
-    '<ol class="ob-steps">' + OB_STEPS.map(s => {
-      const cls = s.n === step ? ' is-cur' : (s.n < step ? ' is-done' : '');
-      return '<li class="ob-step' + cls + '"><span class="ob-step-n">' + (s.n < step ? icon('check', 12) : s.n) + '</span>' +
-        '<span class="ob-step-txt"><b>' + s.title + '</b><span>' + s.desc + '</span></span></li>';
-    }).join('') + '</ol>' +
-    '<div class="ob-side-foot">' + icon('info', 13) + '<span>所有写操作都限制在当前项目根目录内</span></div>' +
-  '</aside>';
+  const dots = [1, 2, 3, 4].map(n => {
+    const cls = n === step ? ' is-cur' : (n < step ? ' is-done' : '');
+    return '<button type="button" class="ob-dot' + cls + '" data-act="ob-goto" data-step="' + n + '" title="第 ' + n + ' 步" aria-label="第 ' + n + ' 步">' +
+      (n < step ? icon('check', 12) : n) + '</button>';
+  }).join('');
 
   let navBack = '';
-  let navNext = '';
   if (step > 1) navBack = '<button type="button" class="btn btn-ghost" data-act="ob-back">' + icon('back', 15) + '<span>上一步</span></button>';
+  let navNext = '';
   if (step < 4) {
     const disabled = step === 2 && !st.rootExists;
     navNext = '<button type="button" class="btn btn-primary" data-act="ob-next"' + (disabled ? ' disabled' : '') + '><span>下一步</span>' + icon('chevronRight', 15) + '</button>';
@@ -1195,16 +1182,23 @@ function renderOnboarding() {
     navNext = '<button type="button" class="btn btn-primary" data-act="ob-finish"><span>进入主界面</span>' + icon('chevronRight', 15) + '</button>';
   }
 
-  main.innerHTML = '<div class="page page-onboarding" data-ob-step="' + step + '">' +
-    '<div class="ob-wrap">' + side +
-      '<div class="ob-main">' +
-        '<div class="ob-top"><span class="ob-progress">第 ' + step + ' 步 / 共 4 步</span><span class="tb-sp"></span>' +
-          '<button type="button" class="btn btn-ghost btn-sm" data-act="ob-skip">跳过引导</button></div>' +
-        '<div class="ob-body">' + body + '</div>' +
-        '<div class="ob-foot">' + navBack + '<span class="tb-sp"></span>' + navNext + '</div>' +
-      '</div>' +
-    '</div>' +
-  '</div>';
+  layer.hidden = false;
+  layer.innerHTML = '<section class="ob-card" data-ob-step="' + step + '" role="dialog" aria-modal="true" aria-label="新手引导">' +
+    '<header class="ob-card-head">' +
+      '<span class="ob-brand">' + icon('brand', 20) + '<span>项目规范助手</span></span>' +
+      '<span class="ob-step-label">第 ' + step + ' 步 / 共 4 步</span>' +
+      '<span class="tb-sp"></span>' +
+      '<button type="button" class="iconbtn ob-close" data-act="ob-skip" title="关闭引导（等同跳过）" aria-label="关闭引导">' + icon('close', 16) + '</button>' +
+    '</header>' +
+    '<div class="ob-body">' + body + '</div>' +
+    '<footer class="ob-foot">' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-act="ob-skip">跳过引导</button>' +
+      '<span class="tb-sp"></span>' +
+      '<div class="ob-dots" role="group" aria-label="引导步骤">' + dots + '</div>' +
+      '<span class="tb-sp"></span>' +
+      navBack + navNext +
+    '</footer>' +
+  '</section>';
 }
 
 async function onboardingChooseRoot() {
@@ -1275,7 +1269,12 @@ function openOnboarding() {
   render();
 }
 
-async function handleOnboardingAction(act) {
+async function handleOnboardingAction(act, el) {
+  if (act === 'ob-goto') {
+    const n = Number(el && el.dataset ? el.dataset.step : 0);
+    if (n >= 1 && n <= 4) { S.onboarding.step = n; render(); }
+    return;
+  }
   if (act === 'ob-next') {
     if (S.onboarding.step < 4) { S.onboarding.step++; render(); }
     return;
@@ -1860,6 +1859,20 @@ main.addEventListener('click', async (e) => {
     return;
   }
 });
+
+// 引导遮罩层：只响应 ob-* 操作；遮罩外的主界面已设为 inert。
+const obLayer = document.getElementById('ob-layer');
+if (obLayer) {
+  obLayer.addEventListener('click', async (e) => {
+    const el = e.target.closest('[data-act]');
+    if (!el) return;
+    const act = el.dataset.act;
+    if (act && act.indexOf('ob-') === 0) {
+      e.preventDefault();
+      await handleOnboardingAction(act, el);
+    }
+  });
+}
 
 // 双击行 = 打开工程；双击项目行 = 打开项目目录
 main.addEventListener('dblclick', async (e) => {

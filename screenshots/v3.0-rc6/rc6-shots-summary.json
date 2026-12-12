@@ -1,0 +1,308 @@
+{
+  "pass": true,
+  "demoRoot": "D:\\ProjectSpecTool\\DemoProjects",
+  "projects": [
+    "P001_20261028_星河汽车_品牌TVC",
+    "P002_20261122_新岚科技_产品宣传片",
+    "P003_20261209_城市文旅_发布会",
+    "P004_20261210_咖啡品牌_短视频",
+    "P005_20261211_星河汽车_大促KV",
+    "P006_20261211_华为_企业宣传片",
+    "P007_20261212_星河汽车_春季战役片头",
+    "P008_20261212_云图科技_产品形象片"
+  ],
+  "screenshots": [
+    "01-onboarding-1-welcome.png",
+    "02-onboarding-2-root.png",
+    "03-onboarding-3-choice.png",
+    "04-onboarding-4-done.png",
+    "05-recent-rows.png",
+    "06-recent-two-groups.png",
+    "07-detail-eng.png",
+    "08-detail-outputs.png",
+    "09-all-projects.png",
+    "10-inspector.png"
+  ],
+  "report": {
+    "pass": true,
+    "mode": "full",
+    "root": "D:\\ProjectSpecTool\\DemoProjects",
+    "checks": [
+      {
+        "name": "界面状态加载完成",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "运行版本为 3.0.0-rc.6",
+        "pass": true,
+        "detail": "3.0.0-rc.6"
+      },
+      {
+        "name": "老用户升级后显示引导",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "升级前 onboardingCompleted=false",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "引导遮罩带轻微模糊",
+        "pass": true,
+        "detail": "blur(5px)"
+      },
+      {
+        "name": "引导卡片居中",
+        "pass": true,
+        "detail": "720x468 @ 280,216"
+      },
+      {
+        "name": "底部显示 4 个步骤点",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "第 1 步无上一步、右上角有关闭",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "引导期间主界面 inert 不可操作",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "引导期间隐藏软件顶部导航",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "引导不渲染左侧四步菜单",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "进入引导第 2 步",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "第 2 步显示上一步",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "第 2 步保留并预填项目根目录",
+        "pass": true,
+        "detail": "D:\\ProjectSpecTool\\DemoProjects"
+      },
+      {
+        "name": "进入引导第 3 步",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "第 3 步保留示例项目 / 自有目录两种选择",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "进入引导第 4 步",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "步骤点只有当前步高亮",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "完成引导后进入最近改动",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "完成引导写入 onboardingCompleted",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "引导结束后主界面恢复操作",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "最近改动含四个时间分组",
+        "pass": true,
+        "detail": "今天,昨天,本周,更早"
+      },
+      {
+        "name": "最近改动渲染工程行",
+        "pass": true,
+        "detail": "33"
+      },
+      {
+        "name": "行不是圆角卡片",
+        "pass": true,
+        "detail": "0px"
+      },
+      {
+        "name": "行与行之间只用 1px 分隔线",
+        "pass": true,
+        "detail": "0px / 1px"
+      },
+      {
+        "name": "行无卡片间距与阴影",
+        "pass": true,
+        "detail": "0px / none"
+      },
+      {
+        "name": "每行上下 padding 14px",
+        "pass": true,
+        "detail": "14px / 14px"
+      },
+      {
+        "name": "工程名字号 16px、字重 600",
+        "pass": true,
+        "detail": "16px / 600"
+      },
+      {
+        "name": "备注为小号灰字",
+        "pass": true,
+        "detail": "12px / rgb(122, 132, 148)"
+      },
+      {
+        "name": "项目名在行右侧，不在工程名下面",
+        "pass": true,
+        "detail": "产品形象片"
+      },
+      {
+        "name": "分组标题滚动吸顶",
+        "pass": true,
+        "detail": "sticky"
+      },
+      {
+        "name": "分组标题为大号粗体",
+        "pass": true,
+        "detail": "20px / 750"
+      },
+      {
+        "name": "分组标题不是卡片/背景块",
+        "pass": true,
+        "detail": "0px / none"
+      },
+      {
+        "name": "分组标题下方有细分隔线并显示数量",
+        "pass": true,
+        "detail": "10 条"
+      },
+      {
+        "name": "最近改动截图可见至少两个分组标题",
+        "pass": true,
+        "detail": "2 个"
+      },
+      {
+        "name": "全部项目保留 8 张项目卡片",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "全部项目使用同一套时间分组标题",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "全部项目保留当前激活强标识",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "找到用于详情截图的示例项目",
+        "pass": true,
+        "detail": "春季战役片头"
+      },
+      {
+        "name": "项目详情-工程使用行样式",
+        "pass": true,
+        "detail": "0px / 14px"
+      },
+      {
+        "name": "项目详情-工程项目名在右侧",
+        "pass": true,
+        "detail": "16px"
+      },
+      {
+        "name": "项目详情-工程使用统一分组标题",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "项目详情-产出使用行样式",
+        "pass": true,
+        "detail": "0px / 12px"
+      },
+      {
+        "name": "项目详情-产出使用统一分组标题",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "示例数据中存在带标记的工程",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "检查器保留拖拽分隔条",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "界面不出现测试重定向横幅",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "界面不出现 Temp 临时路径",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "示例数据不出现测试造数据文件",
+        "pass": true,
+        "detail": ""
+      }
+    ],
+    "screenshots": [
+      "01-onboarding-1-welcome.png",
+      "02-onboarding-2-root.png",
+      "03-onboarding-3-choice.png",
+      "04-onboarding-4-done.png",
+      "05-recent-rows.png",
+      "06-recent-two-groups.png",
+      "07-detail-eng.png",
+      "08-detail-outputs.png",
+      "09-all-projects.png",
+      "10-inspector.png"
+    ],
+    "finishedAt": "2026-12-12T01:29:17.358Z"
+  },
+  "realProjectRoot": {
+    "before": {
+      "count": 28189,
+      "maxMtimeMs": 1796798332354.6794
+    },
+    "after": {
+      "count": 28189,
+      "maxMtimeMs": 1796798332354.6794
+    },
+    "unchanged": true
+  },
+  "realPluginFiles": {
+    "before": 9,
+    "after": 9,
+    "unchanged": true
+  },
+  "generatedAt": "2026-12-12T01:29:19.106Z"
+}

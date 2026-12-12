@@ -6,7 +6,7 @@
  * 三种模式均通过本地 generic 更新源真实走 electron-updater 的检查流程：
  *   unreachable — 更新源端口不可达，验证静默失败、不弹窗、界面不崩溃
  *   uptodate    — latest.yml 版本与当前版本一致，验证「已是最新版本」
- *   available   — latest.yml 版本为 3.0.0-rc.6，验证版本号与「下载并安装」入口
+ *   available   — latest.yml 版本为 nextVersion（由 PST_UPDATE_NEXT_VERSION 传入），验证版本号与「下载并安装」入口
  *
  * 不执行真实下载/安装（需要联网访问 GitHub 且会拉起 NSIS 安装器），
  * 该步骤在报告中明确标注为未自动化。
@@ -14,6 +14,8 @@
 
 const fs = require('fs');
 const path = require('path');
+
+const NEXT_VERSION = String(process.env.PST_UPDATE_NEXT_VERSION || '').trim();
 
 function snapshotDir(root) {
   const out = { dir: root, exists: false, count: 0, maxMtimeMs: 0 };
@@ -134,16 +136,16 @@ async function runUpdateScenarios(ctx) {
     } else if (mode === 'available') {
       let u = await updateState();
       check(u && u.status === 'available', '发现新版本时状态为 available', u && u.status);
-      check(u && u.latestVersion === '3.0.0-rc.6', '识别到新版本号 3.0.0-rc.6', u && u.latestVersion);
-      check(aboutText.indexOf('3.0.0-rc.6') >= 0, '关于页显示新版本号');
+      check(u && u.latestVersion === NEXT_VERSION, '识别到新版本号 ' + NEXT_VERSION, u && u.latestVersion);
+      check(aboutText.indexOf(NEXT_VERSION) >= 0, '关于页显示新版本号');
       check(await js('!!document.querySelector(\'[data-act="download-update"]\')'), '关于页提供「下载并安装」按钮');
       const badge = await js('(function(){var b=document.getElementById("tb-update");return b&&!b.hidden?b.textContent:"";})()');
-      check(/新版本/.test(badge) && badge.indexOf('3.0.0-rc.6') >= 0, '顶部提示发现新版本', badge);
+      check(/新版本/.test(badge) && badge.indexOf(NEXT_VERSION) >= 0, '顶部提示发现新版本', badge);
       // 通过界面按钮再检查一次
       await click('[data-act="check-update"]');
       const redone = await waitJs('(function(){var u=window.__pst.updateState();return !!u && u.status==="available";})()', 20000);
       u = await updateState();
-      check(redone && u && u.latestVersion === '3.0.0-rc.6', '手动检查仍能发现同一新版本', u && u.latestVersion);
+      check(redone && u && u.latestVersion === NEXT_VERSION, '手动检查仍能发现同一新版本', u && u.latestVersion);
       check(await js('typeof window.api.downloadUpdate === "function"'), '「下载并安装」IPC 已接通（真实下载/安装在自动化中未执行）');
       await shot('update-available-about.png');
       await js('window.__pst.apply({ page: "recent" })');

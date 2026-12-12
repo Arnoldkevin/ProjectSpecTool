@@ -1142,7 +1142,7 @@ function createWindow() {
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
     // 启动后静默检查一次更新：失败不弹窗，不打断当前工作。
-    if (!process.env.PST_RC5_CAPTURE) updater.scheduleStartupCheck();
+    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE) updater.scheduleStartupCheck();
     if (process.env.PST_CAPTURE_DIR) {
       setTimeout(() => runCapture(mainWindow, process.env.PST_CAPTURE_DIR), 400);
     }
@@ -1167,6 +1167,15 @@ async function runCapture(win, dir) {
       const ready = await win.webContents.executeJavaScript('!!(window.__pst && window.__pst.hasState && window.__pst.hasState())');
       if (ready) break;
       await new Promise(r => setTimeout(r, 200));
+    }
+
+    // RC6 交付截图：正常模式 + 纯示例数据（见 shot-capture-rc6.js / run-rc6-shots.js）
+    if (process.env.PST_RC6_CAPTURE) {
+      const { runShotCapture } = require('./shot-capture-rc6');
+      await runShotCapture({ win, dir, mode: String(process.env.PST_RC6_CAPTURE), state: st });
+      console.log('[capture] done ->', dir);
+      app.quit();
+      return;
     }
 
     // RC5 交付截图：正常模式 + 纯示例数据（见 shot-capture.js / run-rc5-shots.js）
@@ -1275,7 +1284,7 @@ async function runOnboardingScenarios(win, dir, mode) {
         '升级引导预填当前项目根目录', prefill);
       await shot('olduser-upgrade-onboarding.png');
       await click('[data-act="ob-skip"]');
-      const left = await waitJs('!!document.querySelector(".page-recent")', 8000);
+      const left = await waitJs('document.querySelector(".ob-overlay").hidden && !!document.querySelector(".page-recent")', 8000);
       check(left, '老用户跳过引导后进入最近改动');
       const cfg = readConfigObject();
       check(cfg.onboardingCompleted === true, '跳过引导写入 onboardingCompleted', cfg.onboardingCompleted);
@@ -1307,7 +1316,10 @@ async function runOnboardingScenarios(win, dir, mode) {
     const welcomeText = await textOf('.ob-body');
     check(/项目/.test(welcomeText) && /AE|After Effects|C4D|Blender/i.test(welcomeText),
       '欢迎页说明软件用途', welcomeText.slice(0, 60));
-    check(await js('!!document.querySelector(".page-onboarding")'), '引导以应用内页面展示');
+    check(await js('!!document.querySelector(".ob-overlay:not([hidden]) .ob-card")'), '引导以全窗口遮罩 + 居中卡片展示');
+    check(await js('!!document.getElementById("main").inert'), '引导期间主界面不可操作');
+    check(await js('getComputedStyle(document.querySelector(".tb-nav")).display === "none"'), '引导期间隐藏顶部导航');
+    check(await js('document.querySelectorAll(".ob-dot").length === 4'), '引导底部显示 4 个步骤点');
     await shot(mode === 'empty' ? 'firstrun-empty-1-welcome.png' : 'onboarding-1-welcome.png');
 
     // ---------- 第 2 步：选择项目根目录 ----------

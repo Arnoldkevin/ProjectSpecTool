@@ -13,7 +13,7 @@
       <div class="tb-brand">
         <span class="tb-logo" aria-hidden="true"></span>
         <span class="tb-name">项目规范助手</span>
-        <span class="tb-ver" id="tb-ver">v3.0.0-rc.5</span>
+        <span class="tb-ver" id="tb-ver">v3.0.0-rc.6</span>
       </div>
       <button class="tb-update" id="tb-update" type="button" hidden></button>
       <div class="tb-drag"></div>
@@ -40,6 +40,9 @@
 
     <!-- 主内容区（由 JS 渲染） -->
     <main id="main" class="main"></main>
+
+    <!-- 首次启动引导：全窗口遮罩 + 居中卡片（由 JS 渲染，一次一步） -->
+    <div id="ob-layer" class="ob-overlay" hidden></div>
   </div>
 
   <script src="app.js"></script>
