@@ -8,29 +8,21 @@
 </head>
 <body>
   <div id="app">
-    <!-- 自绘标题栏 -->
+    <!-- 自绘标题栏：44px，可拖动，右侧窗口按钮，中间命令 / 搜索入口 -->
     <header class="titlebar" id="titlebar">
       <div class="tb-brand">
         <span class="tb-logo" aria-hidden="true"></span>
         <span class="tb-name">项目规范助手</span>
-        <span class="tb-ver" id="tb-ver">v3.0.0-rc.6</span>
       </div>
+      <span class="tb-drag"></span>
+      <button class="tb-search" id="tb-search" type="button" title="搜索（Ctrl K）">
+        <span class="tb-search-ic" data-ic="search"></span>
+        <span class="tb-search-t">搜索项目或工程</span>
+        <kbd class="tb-kbd">Ctrl K</kbd>
+      </button>
+      <span class="tb-drag"></span>
+      <span class="tb-ver mono" id="tb-ver">v3.0.0-rc.7</span>
       <button class="tb-update" id="tb-update" type="button" hidden></button>
-      <div class="tb-drag"></div>
-      <nav class="tb-nav" id="tb-nav" aria-label="主导航">
-        <button class="navi is-cur" data-page="recent" type="button">
-          <span class="navi-ic" data-ic="history"></span><span class="navi-t">最近改动</span>
-        </button>
-        <button class="navi" data-page="all" type="button">
-          <span class="navi-ic" data-ic="grid"></span><span class="navi-t">全部项目</span>
-        </button>
-        <button class="navi" data-page="detail" type="button">
-          <span class="navi-ic" data-ic="layout"></span><span class="navi-t">项目详情</span>
-        </button>
-        <button class="navi" data-page="settings" type="button">
-          <span class="navi-ic" data-ic="sliders"></span><span class="navi-t">设置</span>
-        </button>
-      </nav>
       <div class="tb-win">
         <button class="winbtn" id="win-min" title="最小化" type="button" data-ic="minus"></button>
         <button class="winbtn" id="win-max" title="最大化" type="button" data-ic="square"></button>
@@ -38,10 +30,42 @@
       </div>
     </header>
 
-    <!-- 主内容区（由 JS 渲染） -->
-    <main id="main" class="main"></main>
+    <div class="shell">
+      <!-- 固定 240px 侧边栏：主导航 -->
+      <aside class="sidebar" id="sidebar">
+        <div class="side-label">工作区</div>
+        <nav class="tb-nav side-nav" id="tb-nav" aria-label="主导航">
+          <button class="navi is-cur" data-page="recent" type="button">
+            <span class="navi-ic" data-ic="history"></span><span class="navi-t">最近改动</span>
+          </button>
+          <button class="navi" data-page="all" type="button">
+            <span class="navi-ic" data-ic="grid"></span><span class="navi-t">全部项目</span>
+          </button>
+          <button class="navi" data-page="detail" type="button">
+            <span class="navi-ic" data-ic="layout"></span><span class="navi-t">项目详情</span>
+          </button>
+          <button class="navi" data-page="settings" type="button">
+            <span class="navi-ic" data-ic="sliders"></span><span class="navi-t">设置</span>
+          </button>
+        </nav>
 
-    <!-- 首次启动引导：全窗口遮罩 + 居中卡片（由 JS 渲染，一次一步） -->
+        <div class="side-label side-label-gap">当前项目根目录</div>
+        <div class="side-root" id="side-root">
+          <span class="side-root-path mono" id="side-root-path">—</span>
+          <span class="side-root-state" id="side-root-state"></span>
+        </div>
+
+        <div class="side-foot">
+          <span class="side-foot-mark" aria-hidden="true"></span>
+          <span>本地优先 · 只读取项目目录</span>
+        </div>
+      </aside>
+
+      <!-- 主内容区（由 JS 渲染） -->
+      <main id="main" class="main"></main>
+    </div>
+
+    <!-- 首次启动引导：纸色画布 + 居中卡片（由 JS 渲染，一次一步，无暗色遮罩） -->
     <div id="ob-layer" class="ob-overlay" hidden></div>
   </div>
 

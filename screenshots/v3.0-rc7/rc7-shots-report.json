@@ -1,0 +1,332 @@
+{
+  "pass": true,
+  "mode": "full",
+  "checks": [
+    {
+      "name": "界面状态加载完成",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本为 3.0.0-rc.7",
+      "pass": true,
+      "detail": "3.0.0-rc.7"
+    },
+    {
+      "name": "老用户升级后显示引导",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "升级前 onboardingCompleted=false",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "引导画布为纸色 #F6F6F3，无暗色遮罩",
+      "pass": true,
+      "detail": "rgb(246, 246, 243)"
+    },
+    {
+      "name": "引导不使用背景模糊",
+      "pass": true,
+      "detail": "none"
+    },
+    {
+      "name": "引导内容位于 44px 标题栏之下，铺满整窗",
+      "pass": true,
+      "detail": "44 / 856"
+    },
+    {
+      "name": "引导期间不显示侧边栏",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "引导期间主界面 inert 不可操作",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "引导显示 4 步进度",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "只有当前步高亮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "右上角显示 1 / 4",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "第 1 步没有「上一步」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "右上角有「跳过」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "引导卡片白底、1px 描边、无大阴影",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "进入引导第 2 步",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "第 2 步显示上一步",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "第 2 步保留并预填项目根目录",
+      "pass": true,
+      "detail": "D:\\ProjectSpecTool\\DemoProjects"
+    },
+    {
+      "name": "进入引导第 3 步",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "第 3 步保留示例项目 / 自有目录两种选择",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "进入引导第 4 步",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "完成引导后进入主界面",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "完成引导后持久化 onboardingCompleted",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "侧边栏主导航为 4 项",
+      "pass": true,
+      "detail": "recent:最近改动 | all:全部项目 | detail:项目详情 | settings:设置"
+    },
+    {
+      "name": "侧边栏固定 240px",
+      "pass": true,
+      "detail": "240"
+    },
+    {
+      "name": "导航项高度 36px",
+      "pass": true,
+      "detail": "36"
+    },
+    {
+      "name": "选中导航 = Jade Wash 底 + Jade 文字",
+      "pass": true,
+      "detail": "rgb(214, 241, 236) / rgb(15, 118, 110)"
+    },
+    {
+      "name": "标题栏高 44px",
+      "pass": true,
+      "detail": "44"
+    },
+    {
+      "name": "最近改动表头 36px",
+      "pass": true,
+      "detail": "36"
+    },
+    {
+      "name": "表头 sticky",
+      "pass": true,
+      "detail": "sticky"
+    },
+    {
+      "name": "表头 11px",
+      "pass": true,
+      "detail": "11px"
+    },
+    {
+      "name": "最近改动各列左对齐且与表头同一竖线",
+      "pass": true,
+      "detail": "[{\"i\":0,\"dx\":0,\"align\":\"start\"},{\"i\":1,\"dx\":0,\"align\":\"start\"},{\"i\":2,\"dx\":0,\"align\":\"start\"},{\"i\":3,\"dx\":0,\"align\":\"start\"},{\"i\":4,\"dx\":0,\"align\":\"start\"}]"
+    },
+    {
+      "name": "工程行高度在 44–56px 之间",
+      "pass": true,
+      "detail": "52"
+    },
+    {
+      "name": "工程名 15–16px / 600",
+      "pass": true,
+      "detail": "15px / 600"
+    },
+    {
+      "name": "时间列使用等宽字体",
+      "pass": true,
+      "detail": "\"Geist Mono\", \"JetBrains Mono\", \"Cascadia Mono\", \"Cascadia Code\", Consolas, ui-monospace, monospace"
+    },
+    {
+      "name": "时间列 tabular 数字",
+      "pass": true,
+      "detail": "tabular-nums"
+    },
+    {
+      "name": "今天分组标题 = Jade",
+      "pass": true,
+      "detail": "rgb(15, 118, 110)"
+    },
+    {
+      "name": "昨天分组标题 = 琥珀",
+      "pass": true,
+      "detail": "rgb(217, 119, 6)"
+    },
+    {
+      "name": "本周分组标题 = 蓝",
+      "pass": true,
+      "detail": "rgb(37, 99, 235)"
+    },
+    {
+      "name": "更早分组标题 = 弱化灰",
+      "pass": true,
+      "detail": "rgb(138, 143, 152)"
+    },
+    {
+      "name": "分组数量使用同色系 wash 胶囊",
+      "pass": true,
+      "detail": "rgb(214, 241, 236)"
+    },
+    {
+      "name": "星级 chip 使用琥珀 / 蓝 wash",
+      "pass": true,
+      "detail": "{\"main\":\"rgb(251, 238, 219)\",\"key\":\"rgb(219, 234, 254)\",\"test\":\"rgb(236, 238, 242)\",\"radius\":\"999px\",\"height\":\"20px\"}"
+    },
+    {
+      "name": "项目卡片白底 + 1px hairline",
+      "pass": true,
+      "detail": "1px rgb(226, 226, 220)"
+    },
+    {
+      "name": "项目卡片 12px 圆角 / 20px 内边距",
+      "pass": true,
+      "detail": "12px / 20px"
+    },
+    {
+      "name": "卡片没有左侧彩色竖条",
+      "pass": true,
+      "detail": "none / auto"
+    },
+    {
+      "name": "当前激活卡片为 Jade 描边 + Jade 胶囊",
+      "pass": true,
+      "detail": "rgb(15, 118, 110)"
+    },
+    {
+      "name": "卡片项目名 16px",
+      "pass": true,
+      "detail": "16px"
+    },
+    {
+      "name": "卡片分组标题沿用配色（今天 Jade）",
+      "pass": true,
+      "detail": "rgb(15, 118, 110)"
+    },
+    {
+      "name": "项目详情头部高度 ≤ 200px",
+      "pass": true,
+      "detail": "139"
+    },
+    {
+      "name": "详情头部四行齐备（名称 / 路径 / 统计 / 分段 + 搜索）",
+      "pass": true,
+      "detail": "{\"path\":true,\"stats\":true,\"seg\":true,\"search\":true}"
+    },
+    {
+      "name": "分段与搜索在同一行",
+      "pass": true,
+      "detail": "1"
+    },
+    {
+      "name": "项目详情可切换全部项目",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出分类按钮 32px / 8px 圆角",
+      "pass": true,
+      "detail": "32px / 8px"
+    },
+    {
+      "name": "产出分类选中 = Jade",
+      "pass": true,
+      "detail": "rgb(15, 118, 110) / rgb(255, 255, 255)"
+    },
+    {
+      "name": "产出列表为表头 + 分隔线行",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出列与表头对齐、行间 1px 分隔线",
+      "pass": true,
+      "detail": "{\"dx\":0,\"border\":\"1px\"}"
+    },
+    {
+      "name": "检查器默认宽度 380px",
+      "pass": true,
+      "detail": "380"
+    },
+    {
+      "name": "检查器为白色表面",
+      "pass": true,
+      "detail": "rgb(255, 255, 255)"
+    },
+    {
+      "name": "检查器打开时工程名仍有足够宽度",
+      "pass": true,
+      "detail": "{\"name\":333,\"projHidden\":true}"
+    },
+    {
+      "name": "拖动分隔条可加宽检查器",
+      "pass": true,
+      "detail": "380 -> 520"
+    },
+    {
+      "name": "双击分隔条恢复 380px",
+      "pass": true,
+      "detail": "380"
+    },
+    {
+      "name": "设置左侧保留 5 个分项",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置面板为白卡 / 12px 圆角",
+      "pass": true,
+      "detail": "12px"
+    },
+    {
+      "name": "侧边栏 4 项均可切换并显示对应页面",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设计变量与 design.md 一致",
+      "pass": true,
+      "detail": "{\"bg\":\"#F6F6F3\",\"jade\":\"#0F766E\",\"amber\":\"#D97706\",\"blue\":\"#2563EB\",\"line\":\"#E2E2DC\"}"
+    }
+  ],
+  "finishedAt": "2026-12-12T01:57:52.612Z"
+}

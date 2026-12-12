@@ -170,7 +170,7 @@ function loadConfig() {
 
 function normalInspectorWidth(v) {
   const n = Number(v);
-  if (!Number.isFinite(n)) return 320;
+  if (!Number.isFinite(n)) return 380;
   return Math.max(260, Math.min(560, Math.round(n)));
 }
 
@@ -1128,7 +1128,7 @@ function createWindow() {
     minWidth: 1100,
     minHeight: 720,
     frame: false,
-    backgroundColor: '#f6f7f9',
+    backgroundColor: '#F6F6F3',
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -1142,7 +1142,7 @@ function createWindow() {
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
     // 启动后静默检查一次更新：失败不弹窗，不打断当前工作。
-    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE) updater.scheduleStartupCheck();
+    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE) updater.scheduleStartupCheck();
     if (process.env.PST_CAPTURE_DIR) {
       setTimeout(() => runCapture(mainWindow, process.env.PST_CAPTURE_DIR), 400);
     }
@@ -1167,6 +1167,15 @@ async function runCapture(win, dir) {
       const ready = await win.webContents.executeJavaScript('!!(window.__pst && window.__pst.hasState && window.__pst.hasState())');
       if (ready) break;
       await new Promise(r => setTimeout(r, 200));
+    }
+
+    // RC7 交付截图：slate + jade 视觉体系（见 shot-capture-rc7.js / run-rc7-shots.js）
+    if (process.env.PST_RC7_CAPTURE) {
+      const { runShotCapture } = require('./shot-capture-rc7');
+      await runShotCapture({ win, dir, mode: String(process.env.PST_RC7_CAPTURE), state: st });
+      console.log('[capture] done ->', dir);
+      app.quit();
+      return;
     }
 
     // RC6 交付截图：正常模式 + 纯示例数据（见 shot-capture-rc6.js / run-rc6-shots.js）
@@ -1541,8 +1550,8 @@ async function runOnboardingScenarios(win, dir, mode) {
         await shot('inspector-resized.png');
         await js('(function(){var s=document.getElementById("insp-split");s.dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));return true;})()');
         await sleep(500);
-        check(Math.round(await js('document.getElementById("inspector").getBoundingClientRect().width')) === 320,
-          '双击分隔条恢复默认宽度 320px');
+        check(Math.round(await js('document.getElementById("inspector").getBoundingClientRect().width')) === 380,
+          '双击分隔条恢复默认宽度 380px');
       } else {
         check(false, '检查器标记选中项为实心色块', '示例数据中没有带标记的工程');
       }

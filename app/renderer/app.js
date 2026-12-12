@@ -67,28 +67,15 @@ function markHtml(mark) {
 function kindTag(k) {
   return '<span class="kind kind-' + k + '" title="' + KIND_TITLE[k] + '">' + k + '</span>';
 }
+/* design.md 只允许一个主色（Jade）。项目不再使用多色标识，
+   项目点 / 头像一律用中性色，星级颜色是唯一的语义色。 */
 const PROJECT_COLORS = [
-  { solid: '#2f6bff', bg: '#e8f0ff', fg: '#1f4fd1', line: '#b9d0ff' },
-  { solid: '#0f9d76', bg: '#e3f7ef', fg: '#0a7155', line: '#b3e6d4' },
-  { solid: '#e8890c', bg: '#fff3e2', fg: '#9a5605', line: '#f3d3a2' },
-  { solid: '#8b5cf6', bg: '#f2eaff', fg: '#6635c7', line: '#d8c6fb' },
-  { solid: '#e5484d', bg: '#feeceb', fg: '#b3261e', line: '#f6c6c3' },
-  { solid: '#0891b2', bg: '#e2f5fb', fg: '#086f8a', line: '#b3e2ee' },
-  { solid: '#b07d3a', bg: '#f9f0e2', fg: '#7d5520', line: '#e8d3b0' },
-  { solid: '#6b8e23', bg: '#eef5e1', fg: '#4c6714', line: '#d3e2b4' }
+  { solid: '#8A8F98', bg: '#F1F1ED', fg: '#555A63', line: '#E2E2DC' }
 ];
 
-function projectColor(projectId, name) {
-  const key = String(projectId || name || '?');
-  let h = 0;
-  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
-  const m = key.match(/(\d+)/);
-  const idx = m ? (parseInt(m[1], 10) - 1 + PROJECT_COLORS.length * 4) % PROJECT_COLORS.length : h % PROJECT_COLORS.length;
-  return PROJECT_COLORS[idx];
-}
-function projectStyle(projectId, name) {
-  const c = projectColor(projectId, name);
-  return '--pc:' + c.solid + ';--pc-bg:' + c.bg + ';--pc-fg:' + c.fg + ';--pc-line:' + c.line;
+function projectColor() { return PROJECT_COLORS[0]; }
+function projectStyle() {
+  return '--pc:var(--jade);--pc-bg:var(--low);--pc-fg:var(--steel);--pc-line:var(--line)';
 }
 function projectAvatar(projectId, name, cls) {
   const ch = (name || projectId || '?').charAt(0).toUpperCase();
@@ -145,7 +132,7 @@ const S = {
   recentQuery: '',
   detailQuery: '',
   wallQuery: '',
-  inspWidth: 320,
+  inspWidth: 380,
   inspDragging: false,
   renaming: null,          // 正在改名的工程 key
   renameDraft: '',
@@ -178,7 +165,7 @@ function toast(msg, isErr) {
   t.textContent = msg;
   document.body.appendChild(t);
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.remove(); }, 2200);
+  toastTimer = setTimeout(() => { t.remove(); }, 4000);
 }
 
 /* =====================================================================
@@ -192,6 +179,7 @@ function render() {
   // 引导是覆盖在主界面之上的全窗口遮罩：主界面照常渲染，但进入 inert，不可操作。
   main.inert = !!S.onboarding.active;
   renderNav();
+  renderSidebar();
   if (S.page === 'recent') renderRecent();
   else if (S.page === 'all') renderWall();
   else if (S.page === 'settings') renderSettings();
@@ -206,6 +194,17 @@ function renderNav() {
     const cur = S.page === 'detail' && p === 'detail' ? 'detail' : S.page;
     n.classList.toggle('is-cur', p === cur);
   });
+}
+
+function renderSidebar() {
+  const pathEl = document.getElementById('side-root-path');
+  const stateEl = document.getElementById('side-root-state');
+  if (!pathEl || !stateEl || !S.state) return;
+  const root = S.state.root || '';
+  pathEl.textContent = root || '未配置';
+  pathEl.title = root || '';
+  stateEl.textContent = S.state.rootExists ? '目录可访问' : (root ? '目录不存在' : '尚未选择');
+  stateEl.classList.toggle('is-bad', !S.state.rootExists);
 }
 
 /* =====================================================================
@@ -254,30 +253,32 @@ function engRowHtml(it, opts) {
   const projName = it.projName || it.projClient || it.projId;
   const detail = !!opts.detail;
   const note = it.note ? firstLine(it.note) : '';
-  // 行样式：左标记固定宽；中工程名 + 灰色小字备注；右侧项目名（项目色点）+ 类型 + 时间。
+  // 表格行：标记 | 工程名 + 备注 | 项目 / 类型 / 目录 / 时间 / 大小。
+  // 每一列都左对齐，列宽固定；时间、大小、编号使用等宽 tabular 数字。
   const cls = ['row', 'erow', detail ? 'erow-detail trow-proj' : 'erow-recent'];
   return '<div class="' + cls.join(' ') + (opts.selected ? ' is-sel' : '') + '" data-key="' + esc(it.key) +
-      '" data-mark="' + (it.mark || '') + '" data-kind="' + esc(it.kind || '') + '" style="' + projectStyle(it.projId, projName) + '">' +
-    '<div class="erow-mark">' + markHtml(it.mark) + '</div>' +
-    '<div class="erow-main">' +
+      '" data-mark="' + (it.mark || '') + '" data-kind="' + esc(it.kind || '') + '">' +
+    '<div class="erow-mark c-mark">' + markHtml(it.mark) + '</div>' +
+    '<div class="erow-main c-name">' +
       '<div class="row-name" title="' + esc(it.name) + '">' + esc(it.name) + '</div>' +
       '<div class="row-note' + (note ? '' : ' is-empty') + '" title="' + esc(note || '无备注') + '">' + esc(note || '无备注') + '</div>' +
     '</div>' +
-    '<div class="erow-side">' +
-      '<button type="button" class="pchip" data-proj="' + esc(it.projPath) + '" title="进入项目详情">' +
-        projectDot(it.projId, projName) + '<span>' + esc(projName) + '</span></button>' +
-      '<span class="erow-kind">' + kindTag(it.kind) + '</span>' +
-      (detail
-        ? '<span class="erow-dir mono" title="' + esc(topDirOf(it.relPath)) + '">' + esc(topDirOf(it.relPath)) + '</span>' +
-          '<span class="erow-time mono">' + esc(it.modified || it.time || '') + '</span>' +
-          '<span class="erow-size mono">' + esc(it.sizeLabel || '') + '</span>'
-        : '<span class="erow-time mono">' + esc(it.time) + '</span>') +
-    '</div>' +
+    (detail
+      ? '<div class="c-kind">' + kindTag(it.kind) + '</div>' +
+        '<div class="c-dir mono" title="' + esc(topDirOf(it.relPath)) + '">' + esc(topDirOf(it.relPath)) + '</div>' +
+        '<div class="c-time mono">' + esc(it.modified || it.time || '') + '</div>' +
+        '<div class="c-size mono">' + esc(it.sizeLabel || '') + '</div>'
+      : '<div class="c-proj">' +
+          '<button type="button" class="pchip" data-proj="' + esc(it.projPath) + '" title="进入项目详情">' +
+            projectDot(it.projId, projName) + '<span>' + esc(projName) + '</span></button>' +
+        '</div>' +
+        '<div class="c-kind">' + kindTag(it.kind) + '</div>' +
+        '<div class="c-time mono">' + esc(it.time) + '</div>') +
   '</div>';
 }
 
-function groupHeadHtml(title, count, sub, unit) {
-  return '<div class="gh">' +
+function groupHeadHtml(title, count, sub, unit, key) {
+  return '<div class="gh gh-' + esc(key || 'older') + '">' +
     '<div class="gh-row">' +
       '<span class="gh-t">' + esc(title) + '</span>' +
       (sub ? '<span class="gh-d">' + esc(sub) + '</span>' : '') +
@@ -294,14 +295,21 @@ function renderRecent() {
   const groups = groupedRecent(all);
 
   let body = '';
+  const tablehead = '<div class="thead thead-er">' +
+    '<div class="c-mark">标记</div>' +
+    '<div class="c-name">工程</div>' +
+    '<div class="c-proj">项目</div>' +
+    '<div class="c-kind">类型</div>' +
+    '<div class="c-time">修改时间</div>' +
+  '</div>';
   if (!st.rootExists) {
     body = emptyState('项目根目录不存在', '当前项目根目录「' + esc(st.root || '未配置') + '」不存在或无法访问。请到「设置 → 项目根目录」重新选择，然后重新扫描。', 'folder');
   } else if (groups.length === 0) {
     body = emptyState('没有匹配的工程', '当前筛选条件下没有工程文件。可以清空搜索或切换「只看当前项目」。', 'search');
   } else {
-    body = '<div class="stream">' + groups.map(g => {
+    body = tablehead + '<div class="stream">' + groups.map(g => {
       return '<section class="grp">' +
-        groupHeadHtml(g.title, g.items.length, groupHint(g.key)) +
+        groupHeadHtml(g.title, g.items.length, groupHint(g.key), '条', g.key) +
         '<div class="grp-body">' + g.items.map(it => engRowHtml(it, { selected: S.selected === it.key })).join('') + '</div>' +
       '</section>';
     }).join('') +
@@ -725,23 +733,25 @@ function renderWall() {
   '</div>';
 
   let body = '';
+  const listHead = '<div class="thead thead-wall">' +
+    '<div class="w-id">编号</div><div class="w-name">项目名称</div><div class="w-client">客户</div>' +
+    '<div class="w-cnt">工程</div><div class="w-out">主/重</div><div class="w-mod">最后改动</div>' +
+    '<div class="w-st">状态</div><div class="w-op"></div>' +
+  '</div>';
   if (list.length === 0) {
     body = emptyState('没有项目', st.rootExists ? '根目录下没有符合 Pxxx_YYYYMMDD_客户_项目名 命名的项目文件夹。' : '项目根目录不存在，请到设置里确认路径。', 'folder');
   } else if (S.wallMode === 'cards') {
     body = '<div class="wall-scroll"><div class="wall-cards-wrap">' + groups.map(g => {
       return '<section class="wall-group" data-group="' + g.key + '">' +
-        groupHeadHtml(g.title, g.items.length, wallGroupHint(g.key), '个项目') +
+        groupHeadHtml(g.title, g.items.length, wallGroupHint(g.key), '个项目', g.key) +
         '<div class="wall-cards">' + g.items.map(p => wallCardHtml(p)).join('') + '</div>' +
       '</section>';
     }).join('') + '</div></div>';
   } else {
-    body = '<div class="wall-scroll">' +
-      '<div class="thead thead-wall">' +
-        '<div class="w-id">编号</div><div class="w-name">项目名称</div><div class="w-cnt">工程</div><div class="w-out">主/重</div><div class="w-mod">最后改动</div><div class="w-st">状态</div><div class="w-op"></div>' +
-      '</div>' +
+    body = '<div class="wall-scroll">' + listHead +
       groups.map(g => {
         return '<section class="wall-group" data-group="' + g.key + '">' +
-          groupHeadHtml(g.title, g.items.length, wallGroupHint(g.key), '个项目') +
+          groupHeadHtml(g.title, g.items.length, wallGroupHint(g.key), '个项目', g.key) +
           '<div class="rows">' + g.items.map(p => wallRowHtml(p)).join('') + '</div>' +
         '</section>';
       }).join('') +
@@ -762,31 +772,33 @@ function renderWall() {
 
 function wallRowHtml(p) {
   const isActive = S.state.activeProject && p.id === S.state.activeProject.id;
-  return '<div class="wrow' + (isActive ? ' is-active' : '') + '" data-proj="' + esc(p.path) + '" style="' + projectStyle(p.id, p.name) + '">' +
-    '<div class="w-id">' + projectAvatar(p.id, p.name || p.client) + '<span>' + esc(p.id) + '</span></div>' +
+  return '<div class="wrow' + (isActive ? ' is-active' : '') + '" data-proj="' + esc(p.path) + '">' +
+    '<div class="w-id mono">' + esc(p.id) + '</div>' +
     '<div class="w-name">' + esc(p.name || p.fullName) + '</div>' +
-    '<div class="w-cnt">' + p.count + '</div>' +
-    '<div class="w-out">' + p.mainCount + '/' + p.keyCount + '</div>' +
-    '<div class="w-mod">' + esc(p.mtimeLabel || '—') + '</div>' +
-    '<div class="w-st">' + (isActive ? '<span class="badge-active">' + icon('dot', 11) + '当前激活</span>' : '') + '</div>' +
+    '<div class="w-client">' + esc(p.client || '—') + '</div>' +
+    '<div class="w-cnt mono">' + p.count + '</div>' +
+    '<div class="w-out mono">' + p.mainCount + '/' + p.keyCount + '</div>' +
+    '<div class="w-mod mono">' + esc(p.mtimeLabel || '—') + '</div>' +
+    '<div class="w-st">' + (isActive ? '<span class="badge-active">' + icon('dot', 10) + '当前激活</span>' : '') + '</div>' +
     '<div class="w-op">' + icon('chevronRight', 15) + '</div>' +
   '</div>';
 }
 
 function wallCardHtml(p) {
   const isActive = S.state.activeProject && p.id === S.state.activeProject.id;
-  return '<div class="wcard' + (isActive ? ' is-active' : '') + '" data-proj="' + esc(p.path) + '" style="' + projectStyle(p.id, p.name) + '">' +
-    '<div class="wcard-top">' + projectAvatar(p.id, p.name || p.client) +
-      '<div class="wcard-txt"><span class="wcard-id mono">' + esc(p.id) + '</span>' +
-        '<span class="wcard-client">' + esc(p.client || '') + '</span></div>' +
+  return '<div class="wcard' + (isActive ? ' is-active' : '') + '" data-proj="' + esc(p.path) + '">' +
+    '<div class="wcard-top">' +
+      '<span class="wcard-id mono">' + esc(p.id) + '</span>' +
+      '<span class="wcard-client">' + esc(p.client || '—') + '</span>' +
       '<span class="tb-sp"></span>' +
-      (isActive ? '<span class="badge-active">' + icon('dot', 11) + '当前激活</span>' : '') + '</div>' +
+      (isActive ? '<span class="badge-active">' + icon('dot', 10) + '当前激活</span>' : '') +
+    '</div>' +
     '<div class="wcard-name">' + esc(p.name || p.fullName) + '</div>' +
     '<div class="wcard-meta">' +
       '<span><b>' + p.count + '</b> 工程</span><i></i>' +
       '<span><b>' + p.mainCount + '</b> 主工程</span><i></i>' +
       '<span><b>' + p.keyCount + '</b> 重点</span></div>' +
-    '<div class="wcard-foot"><span>' + icon('clock', 13) + esc(p.mtimeLabel || '—') + '</span><span class="tb-sp"></span>' +
+    '<div class="wcard-foot"><span>' + icon('clock', 12) + esc(p.mtimeLabel || '—') + '</span><span class="tb-sp"></span>' +
       '<span class="wcard-go">进入项目' + icon('chevronRight', 13) + '</span></div>' +
   '</div>';
 }
@@ -853,65 +865,61 @@ function renderDetail() {
     '<option value="' + esc(p.path) + '"' + (p.path === d.path ? ' selected' : '') + '>' +
       esc(p.id + ' · ' + (p.name || p.fullName)) + '</option>').join('');
 
+  // 头部压到 200px 以内：名称行 / 路径行 / 统计行 / 分段 + 搜索行。
+  let rightCtl = '';
+  if (S.detailView === 'struct') {
+    rightCtl = '<span class="searchmeta">' + icon('clock', 13) + '按规则模板检查目录，只读</span>';
+  } else {
+    rightCtl = searchBox('detail-search', S.detailView === 'out' ? '搜索文件名或目录' : '搜索工程名、路径或备注');
+  }
   const header = '<header class="phead">' +
     '<div class="phead-main">' +
-      projectAvatar(d.id, d.name || d.client, 'pavatar-lg') +
       '<div class="phead-txt">' +
         '<div class="phead-titleline">' +
           '<h1 class="phead-name">' + esc(d.name || d.fullName) + '</h1>' +
-          (isActive ? '<span class="badge-active badge-active-lg">' + icon('dot', 11) + '当前激活</span>' : '') +
+          (isActive ? '<span class="badge-active">' + icon('dot', 10) + '当前激活</span>' : '') +
         '</div>' +
-        '<div class="phead-id">' + esc(d.id) + ' · ' + esc(d.client) + ' · ' + esc(d.date) + '</div>' +
-        '<button type="button" class="phead-path" data-act="open-folder" data-path="' + esc(d.path) + '" title="在资源管理器打开">' +
-          icon('folder', 13) + '<span>' + esc(d.path) + '</span>' + icon('copy', 12) +
-        '</button>' +
+        '<span class="phead-id mono">' + esc(d.id) + ' · ' + esc(d.client) + ' · ' + esc(d.date) + '</span>' +
       '</div>' +
-      '<span class="tb-sp"></span>' +
       '<div class="phead-acts">' +
         '<label class="phead-switch"><span>切换项目</span>' +
           '<select id="detail-proj-switch" class="input input-select">' + projectOpts + '</select></label>' +
-        '<button type="button" class="btn btn-default" data-act="open-folder" data-path="' + esc(d.path) + '">' + icon('folderOpen', 16) + '<span>打开项目目录</span></button>' +
+        '<button type="button" class="btn btn-default" data-act="open-folder" data-path="' + esc(d.path) + '">' + icon('folderOpen', 15) + '<span>打开项目目录</span></button>' +
       '</div>' +
     '</div>' +
+    '<button type="button" class="phead-path mono" data-act="open-folder" data-path="' + esc(d.path) + '" title="在资源管理器打开">' +
+      icon('folder', 12) + '<span>' + esc(d.path) + '</span>' + icon('copy', 11) +
+    '</button>' +
     '<div class="phead-statline">' +
       '<div class="phead-stats">' +
-        '<div class="stat"><span class="stat-n">' + d.stats.eng + '</span><span class="stat-l">工程</span></div>' +
-        '<div class="stat"><span class="stat-n">' + d.stats.outputs + '</span><span class="stat-l">产出</span></div>' +
-        '<div class="stat"><span class="stat-n">' + d.stats.dirsOk + '/' + d.stats.dirsTotal + '</span><span class="stat-l">标准目录</span></div>' +
+        '<span class="pstat"><b>' + d.stats.eng + '</b>工程</span>' +
+        '<span class="phead-sep">·</span>' +
+        '<span class="pstat"><b>' + d.stats.outputs + '</b>产出</span>' +
+        '<span class="phead-sep">·</span>' +
+        '<span class="pstat"><b>' + d.stats.dirsOk + '/' + d.stats.dirsTotal + '</b>标准目录</span>' +
       '</div>' +
-      '<span class="phead-statsep"></span>' +
-      '<span class="phead-statnote">工程占用 ' + d.stats.engSize + '</span>' +
-      '<span class="tb-sp"></span>' +
-      '<span class="phead-statnote">' + icon('star', 13) + d.stats.main + ' 主工程 · ' + d.stats.key + ' 重点 · ' + d.stats.test + ' 测试</span>' +
+      '<span class="phead-sep">·</span>' +
+      '<span class="phead-starnote">' + icon('star', 12) + d.stats.main + ' 主工程 · ' + d.stats.key + ' 重点 · ' + d.stats.test + ' 测试</span>' +
+    '</div>' +
+    '<div class="phead-row4">' +
+      seg([
+        { key: 'proj', label: '工程', n: d.stats.eng },
+        { key: 'out', label: '产出', n: d.stats.outputs },
+        { key: 'struct', label: '结构' }
+      ], S.detailView, 'segseg-lg') +
+      (S.detailView === 'proj' ? engFilterHtml() : '') +
+      rightCtl +
     '</div>' +
   '</header>';
 
-  const secbar = '<div class="secbar">' +
-    seg([
-      { key: 'proj', label: '工程', n: d.stats.eng },
-      { key: 'out', label: '产出', n: d.stats.outputs },
-      { key: 'struct', label: '结构' }
-    ], S.detailView, 'segseg-lg') +
-  '</div>';
-
-  let searchbar = '';
   let body = '';
-  if (S.detailView === 'proj') {
-    searchbar = '<div class="searchbar">' + searchBox('detail-search', '搜索工程名、路径或备注') +
-      '<span class="tb-sp"></span></div>';
-    body = viewEng();
-  } else if (S.detailView === 'out') {
-    searchbar = '<div class="searchbar">' + searchBox('detail-search', '搜索文件名或目录') +
-      '<span class="searchmeta">' + icon('info', 13) + '点击分类只看对应产出</span></div>';
-    body = viewOut();
-  } else {
-    searchbar = '<div class="searchbar"><span class="searchmeta">' + icon('clock', 13) + '按规则模板检查目录，只读</span><span class="tb-sp"></span></div>';
-    body = viewStruct();
-  }
+  if (S.detailView === 'proj') body = viewEng();
+  else if (S.detailView === 'out') body = viewOut();
+  else body = viewStruct();
 
   const insp = (S.detailView === 'proj' && S.detailSelected) ? detailInspectorHtml() : '';
   const html = '<div class="page page-detail' + (insp ? ' has-insp' : '') + '">' +
-    '<div class="content">' + header + secbar + searchbar + '<div class="pagebody">' + body + '</div></div>' +
+    '<div class="content">' + header + '<div class="pagebody">' + body + '</div></div>' +
     (insp ? inspSplitHtml() : '') + insp +
   '</div>';
   main.innerHTML = html;
@@ -922,8 +930,17 @@ function renderDetail() {
   const si = document.getElementById('detail-search');
   if (si) {
     si.value = S.detailQuery;
-    si.addEventListener('input', e => { S.detailQuery = e.target.value; if (S.detailView === 'out') renderDetail(); else renderDetail(); si.focus(); });
+    si.addEventListener('input', e => { S.detailQuery = e.target.value; renderDetail(); si.focus(); });
   }
+}
+
+function engFilterHtml() {
+  const counts = engTypeCounts();
+  const types = ['AE', 'C4D', 'BL', 'PR'].filter(k => counts[k] > 0);
+  return '<div class="phead-filters">' +
+    '<button type="button" class="dchip' + (S.detailKind === 'all' ? ' is-on' : '') + '" data-ekind="all">全部<b>' + counts.all + '</b></button>' +
+    types.map(k => '<button type="button" class="dchip' + (S.detailKind === k ? ' is-on' : '') + '" data-ekind="' + k + '">' + k + '<b>' + counts[k] + '</b></button>').join('') +
+  '</div>';
 }
 
 function filteredEng() {
@@ -953,23 +970,17 @@ function timeGroupsOf(list) {
 
 function viewEng() {
   const list = filteredEng();
-  const counts = engTypeCounts();
-  const types = ['AE', 'C4D', 'BL', 'PR'].filter(k => counts[k] > 0);
-  const filterbar = '<div class="dfilters">' +
-    '<span class="dfilters-k">类型</span>' +
-    '<button type="button" class="dchip' + (S.detailKind === 'all' ? ' is-on' : '') + '" data-ekind="all">全部<b>' + counts.all + '</b></button>' +
-    types.map(k => '<button type="button" class="dchip' + (S.detailKind === k ? ' is-on' : '') + '" data-ekind="' + k + '">' + k + '<b>' + counts[k] + '</b></button>').join('') +
-    '<span class="tb-sp"></span>' +
-    '<span class="dfilters-note">共 ' + list.length + ' 个工程</span>' +
+  const tablehead = '<div class="thead thead-er thead-detail">' +
+    '<div class="c-mark">标记</div><div class="c-name">工程</div><div class="c-kind">类型</div>' +
+    '<div class="c-dir">目录</div><div class="c-time">修改时间</div><div class="c-size">大小</div>' +
   '</div>';
-
   if (list.length === 0) {
-    return filterbar + '<div class="listwrap">' + emptyState('没有工程', '当前筛选条件下没有工程文件，或该项目下未扫描到工程。', 'search') + '</div>';
+    return '<div class="listwrap">' + emptyState('没有工程', '当前筛选条件下没有工程文件，或该项目下未扫描到工程。', 'search') + '</div>';
   }
   const groups = timeGroupsOf(list);
-  return filterbar + '<div class="listwrap">' +
+  return '<div class="listwrap">' + tablehead +
     groups.map(g => '<section class="dgroup" data-group="' + g.key + '">' +
-      groupHeadHtml(g.title, g.items.length, null, '个工程') +
+      groupHeadHtml(g.title, g.items.length, null, '个工程', g.key) +
       '<div class="dgroup-body">' + g.items.map(e => engRowHtml(e, { detail: true, selected: S.detailSelected === e.key })).join('') + '</div>' +
     '</section>').join('') +
   '</div>';
@@ -1023,7 +1034,11 @@ function viewOut() {
   const tabs = '<div class="outtabs">' +
     '<button type="button" class="ocat-tab' + (S.detailOutCat === 'all' ? ' is-on' : '') + '" data-ocat="all">全部<b>' + d.outputs.length + '</b></button>' +
     OUT_CATS.map(c => '<button type="button" class="ocat-tab ocat-tab-' + c.key + (S.detailOutCat === c.key ? ' is-on' : '') + '" data-ocat="' + c.key + '">' +
-      icon(outCatIcon(c.key), 15) + '<span>' + c.label + '</span><b>' + (cats[c.key] || 0) + '</b></button>').join('') +
+      icon(outCatIcon(c.key), 14) + '<span>' + c.label + '</span><b>' + (cats[c.key] || 0) + '</b></button>').join('') +
+  '</div>';
+  const tablehead = '<div class="thead thead-out">' +
+    '<div class="o-thumb"></div><div class="o-name">文件</div><div class="o-size">大小</div>' +
+    '<div class="o-date">修改时间</div><div class="o-op">操作</div>' +
   '</div>';
 
   const list = filteredOut();
@@ -1031,9 +1046,9 @@ function viewOut() {
     return tabs + '<div class="listwrap">' + emptyState('没有产出', S.detailOutCat === 'all' ? '该项目下未扫描到成片、小样或封面文件。' : '该分类下没有产出，切换其它分类看看。', 'search') + '</div>';
   }
   const groups = timeGroupsOf(list);
-  return tabs + '<div class="listwrap">' +
+  return tabs + '<div class="listwrap">' + tablehead +
     groups.map(g => '<section class="dgroup" data-group="' + g.key + '">' +
-      groupHeadHtml(g.title, g.items.length, null, '个产出') +
+      groupHeadHtml(g.title, g.items.length, null, '个产出', g.key) +
       '<div class="dgroup-body">' + g.items.map(o => outputRowHtml(o)).join('') + '</div>' +
     '</section>').join('') +
   '</div>';
@@ -1100,21 +1115,23 @@ function renderOnboarding() {
 
   let body = '';
   if (step === 1) {
-    body = '<div class="ob-hero">' +
-      '<span class="ob-badge">' + icon('brand', 14) + '<span>首次使用</span></span>' +
+    body = '<span class="ob-step-label">第 1 步 / 共 4 步</span>' +
       '<h1 class="ob-h1">把后期项目收拾得明明白白</h1>' +
       '<p class="ob-lead">项目规范助手会把项目文件夹里的 After Effects、Cinema 4D、Premiere Pro、Blender 工程按项目整理展示，标注主工程 / 重点 / 测试，并记住每个工程的备注。</p>' +
       '<div class="ob-points">' +
-        '<div class="ob-point"><span class="ob-point-ic">' + icon('grid', 18) + '</span><b>按项目归类</b><span>P001_20261201_客户_项目名，一眼找到工程</span></div>' +
-        '<div class="ob-point"><span class="ob-point-ic">' + icon('star', 18) + '</span><b>标记与备注</b><span>主工程 / 重点 / 测试，备注跟着工程走</span></div>' +
-        '<div class="ob-point"><span class="ob-point-ic">' + icon('external', 18) + '</span><b>一键打开</b><span>双击用对应软件打开工程或文件夹</span></div>' +
-      '</div>' +
-    '</div>';
+        '<div class="ob-point"><span class="ob-point-ic">' + icon('grid', 17) + '</span>' +
+          '<div class="ob-point-txt"><b>按项目归类</b><span>P001_20261201_客户_项目名，一眼找到工程</span></div></div>' +
+        '<div class="ob-point"><span class="ob-point-ic">' + icon('star', 17) + '</span>' +
+          '<div class="ob-point-txt"><b>标记与备注</b><span>主工程 / 重点 / 测试，备注跟着工程走</span></div></div>' +
+        '<div class="ob-point"><span class="ob-point-ic">' + icon('external', 17) + '</span>' +
+          '<div class="ob-point-txt"><b>一键打开</b><span>双击用对应软件打开工程或文件夹</span></div></div>' +
+      '</div>';
   } else if (step === 2) {
-    body = '<div class="ob-step-head"><span class="ob-eyebrow">第 2 步</span><h2 class="ob-h2">选择项目根目录</h2>' +
-      '<p class="ob-lead">所有 P 开头的项目文件夹都放在这个目录下。软件只读取这个目录，不会改动你的素材和工程文件。</p></div>' +
+    body = '<span class="ob-step-label">第 2 步 / 共 4 步</span>' +
+      '<h2 class="ob-h2">选择项目根目录</h2>' +
+      '<p class="ob-lead">所有 P 开头的项目文件夹都放在这个目录下。软件只读取这个目录，不会改动你的素材和工程文件。</p>' +
       '<div class="ob-rootbox">' +
-        '<div class="ob-root-ic">' + icon('folderOpen', 22) + '</div>' +
+        '<div class="ob-root-ic">' + icon('folderOpen', 20) + '</div>' +
         '<div class="ob-root-txt"><span class="ob-root-label">当前项目根目录</span>' +
           '<span class="ob-root-path mono">' + esc(st.root || '（尚未选择）') + '</span>' +
           (st.root ? (st.rootExists
@@ -1127,18 +1144,18 @@ function renderOnboarding() {
         '<span>，即「编号_日期_客户_项目名」。不符合这个命名的文件夹不会显示，已有项目可以按此规则重命名后再选择。</span></div></div>' +
       (ob.error ? '<div class="notice-err ob-error">' + icon('alert', 14) + '<span>' + esc(ob.error) + '</span></div>' : '');
   } else if (step === 3) {
-    const demoReady = info.targetExists && info.targetCount > 0;
-    body = '<div class="ob-step-head"><span class="ob-eyebrow">第 3 步</span><h2 class="ob-h2">从哪里开始？</h2>' +
-      '<p class="ob-lead">可以先加载一套内置示例项目熟悉界面，也可以直接使用自己的项目文件夹。</p></div>' +
+    body = '<span class="ob-step-label">第 3 步 / 共 4 步</span>' +
+      '<h2 class="ob-h2">从哪里开始？</h2>' +
+      '<p class="ob-lead">可以先加载一套内置示例项目熟悉界面，也可以直接使用自己的项目文件夹。</p>' +
       '<div class="ob-choices">' +
         '<button type="button" class="ob-choice ob-choice-primary" data-act="ob-load-demo"' + (ob.demoBusy ? ' disabled' : '') + '>' +
-          '<span class="ob-choice-ic">' + icon('folderOpen', 22) + '</span>' +
+          '<span class="ob-choice-ic">' + icon('folderOpen', 20) + '</span>' +
           '<span class="ob-choice-txt"><b>加载示例项目看看</b>' +
             '<span>复制 8 个示例项目到示例目录，自动切换根目录并重新扫描。不会动你的真实项目。</span></span>' +
           '<span class="ob-choice-arrow">' + icon('chevronRight', 16) + '</span>' +
         '</button>' +
         '<button type="button" class="ob-choice" data-act="ob-own">' +
-          '<span class="ob-choice-ic">' + icon('folder', 22) + '</span>' +
+          '<span class="ob-choice-ic">' + icon('folder', 20) + '</span>' +
           '<span class="ob-choice-txt"><b>我有自己的项目文件夹</b>' +
             '<span>' + (st.rootExists ? '使用当前根目录　' + esc(st.root) : '还没有选择根目录，点击后先选择文件夹。') + '</span></span>' +
           '<span class="ob-choice-arrow">' + icon('chevronRight', 16) + '</span>' +
@@ -1154,7 +1171,7 @@ function renderOnboarding() {
       (ob.scanned ? '<div class="ob-ok">' + icon('check', 15) + '<span>示例项目已加载，共扫描到 ' + (st.stats ? st.stats.totalProjects : 0) + ' 个项目。</span></div>' : '');
   } else {
     const total = (st.stats && st.stats.totalProjects) || 0;
-    body = '<div class="ob-step-head ob-center"><span class="ob-done-ic">' + icon('check', 30) + '</span>' +
+    body = '<div class="ob-step-head ob-center"><span class="ob-done-ic">' + icon('check', 26) + '</span>' +
       '<h2 class="ob-h2">一切就绪</h2>' +
       '<p class="ob-lead">' + (total > 0
         ? '已在项目根目录中找到 ' + total + ' 个项目，可以开始整理工程了。'
@@ -1168,8 +1185,7 @@ function renderOnboarding() {
 
   const dots = [1, 2, 3, 4].map(n => {
     const cls = n === step ? ' is-cur' : (n < step ? ' is-done' : '');
-    return '<button type="button" class="ob-dot' + cls + '" data-act="ob-goto" data-step="' + n + '" title="第 ' + n + ' 步" aria-label="第 ' + n + ' 步">' +
-      (n < step ? icon('check', 12) : n) + '</button>';
+    return '<button type="button" class="ob-dot' + cls + '" data-act="ob-goto" data-step="' + n + '" title="第 ' + n + ' 步" aria-label="第 ' + n + ' 步"></button>';
   }).join('');
 
   let navBack = '';
@@ -1183,22 +1199,26 @@ function renderOnboarding() {
   }
 
   layer.hidden = false;
-  layer.innerHTML = '<section class="ob-card" data-ob-step="' + step + '" role="dialog" aria-modal="true" aria-label="新手引导">' +
-    '<header class="ob-card-head">' +
-      '<span class="ob-brand">' + icon('brand', 20) + '<span>项目规范助手</span></span>' +
-      '<span class="ob-step-label">第 ' + step + ' 步 / 共 4 步</span>' +
-      '<span class="tb-sp"></span>' +
-      '<button type="button" class="iconbtn ob-close" data-act="ob-skip" title="关闭引导（等同跳过）" aria-label="关闭引导">' + icon('close', 16) + '</button>' +
-    '</header>' +
-    '<div class="ob-body">' + body + '</div>' +
-    '<footer class="ob-foot">' +
-      '<button type="button" class="btn btn-ghost btn-sm" data-act="ob-skip">跳过引导</button>' +
-      '<span class="tb-sp"></span>' +
-      '<div class="ob-dots" role="group" aria-label="引导步骤">' + dots + '</div>' +
-      '<span class="tb-sp"></span>' +
-      navBack + navNext +
-    '</footer>' +
-  '</section>';
+  layer.innerHTML = '<div class="ob-top">' +
+      '<span class="ob-brand">' + icon('brand', 18) + '<span>项目规范助手</span></span>' +
+      '<span class="ob-progress">' +
+        '<span class="ob-progress-text">' + step + ' / 4</span>' +
+        '<span class="ob-progress-track"><i style="width:' + (step / 4 * 100) + '%"></i></span>' +
+      '</span>' +
+      '<button type="button" class="ob-skip" data-act="ob-skip">跳过</button>' +
+    '</div>' +
+    '<div class="ob-stage">' +
+      '<section class="ob-card" data-ob-step="' + step + '" role="dialog" aria-modal="true" aria-label="新手引导">' +
+        '<div class="ob-body">' + body + '</div>' +
+        '<footer class="ob-foot">' +
+          navBack +
+          '<span class="tb-sp"></span>' +
+          '<div class="ob-dots" role="group" aria-label="引导步骤">' + dots + '</div>' +
+          '<span class="tb-sp"></span>' +
+          navNext +
+        '</footer>' +
+      '</section>' +
+    '</div>';
 }
 
 async function onboardingChooseRoot() {
@@ -1974,8 +1994,8 @@ main.addEventListener('pointerup', endInspDrag);
 main.addEventListener('pointercancel', endInspDrag);
 main.addEventListener('dblclick', (e) => {
   if (e.target.closest && e.target.closest('.insp-split')) {
-    setInspectorDomWidth(320);
-    try { window.api.setInspectorWidth(320); } catch (_) {}
+    setInspectorDomWidth(380);
+    try { window.api.setInspectorWidth(380); } catch (_) {}
   }
 });
 
@@ -2086,7 +2106,7 @@ async function loadState() {
   }
   S.state = res.state;
   if (res.state.ui && Number.isFinite(Number(res.state.ui.inspectorWidth))) {
-    S.inspWidth = Math.max(260, Math.min(560, Number(res.state.ui.inspectorWidth) || 320));
+    S.inspWidth = Math.max(260, Math.min(560, Number(res.state.ui.inspectorWidth) || 380));
   }
   document.getElementById('tb-ver').textContent = 'v' + res.state.version;
   if (res.state.update) { S.update = res.state.update; renderUpdateBadge(); }
@@ -2131,9 +2151,25 @@ if (tbUpdateBtn) {
   });
 }
 
+/* 标题栏搜索入口：聚焦当前页的搜索框 */
+function focusPageSearch() {
+  if (S.onboarding.active) return;
+  const el = main.querySelector('.searchbox input');
+  if (el) { el.focus(); el.select(); }
+}
+const tbSearchBtn = document.getElementById('tb-search');
+if (tbSearchBtn) tbSearchBtn.addEventListener('click', focusPageSearch);
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+    if (S.onboarding.active) return;
+    e.preventDefault();
+    focusPageSearch();
+  }
+});
+
 // 初始化 titlebar 里的占位图标
 document.querySelectorAll('[data-ic]').forEach(el => {
-  const size = el.closest('.winbtn') ? 13 : (el.closest('.navi') ? 19 : 16);
+  const size = el.closest('.winbtn') ? 13 : (el.closest('.navi') ? 18 : 16);
   el.innerHTML = icon(el.dataset.ic, size);
 });
 
