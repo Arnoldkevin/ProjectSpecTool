@@ -138,20 +138,10 @@ svg.ic { stroke: currentColor; }
 .tb-brand { display: flex; align-items: center; gap: 8px; flex: none; }
 .tb-logo {
   width: 20px; height: 20px; flex: none;
-  border-radius: var(--r-sm);
-  background: var(--jade);
-  position: relative;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--jade);
 }
-.tb-logo::after {
-  content: "";
-  position: absolute;
-  left: 5px; right: 5px; top: 7px;
-  height: 6px;
-  border-radius: 1.5px;
-  background:
-    linear-gradient(to bottom, #fff 0 1.5px, transparent 1.5px 4.5px, #fff 4.5px 6px);
-  opacity: .96;
-}
+.tb-logo .ic { width: 20px; height: 20px; }
 .tb-name { font-size: 14px; font-weight: 500; color: var(--ink); white-space: nowrap; }
 .tb-drag { flex: 1; height: 100%; }
 .tb-search {
@@ -174,7 +164,7 @@ svg.ic { stroke: currentColor; }
 .tb-search-t { flex: 1; text-align: left; }
 .tb-kbd {
   font-family: var(--ff-mono);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
   border: 1px solid var(--line);
   background: var(--surface);
@@ -257,6 +247,12 @@ svg.ic { stroke: currentColor; }
 .navi-caret .ic { width: 14px; height: 14px; }
 .navi.is-open .navi-caret { transform: rotate(180deg); }
 .navi.is-open .navi-caret { color: var(--steel); }
+/* 设置展开且已选中子项时，父项只表示「展开」，不再叠一层选中填充；
+   收起后才用选中态提示「当前在设置里」。 */
+.navi.is-open.is-cur { background: transparent; color: var(--steel); }
+.navi.is-open.is-cur .navi-ic { color: var(--steel); }
+.navi.is-open.is-cur::before { display: none; }
+.navi.is-open.is-cur:hover { background: var(--low); color: var(--ink); }
 /* 设置子项：侧栏内展开，缩进 16px；选中态与主导航一致 */
 .side-subnav { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 4px 16px; }
 .side-subnav[hidden] { display: none; }
@@ -449,9 +445,9 @@ svg.ic { stroke: currentColor; }
 /* ============ 类型徽标 ============ */
 .kind {
   display: inline-flex; align-items: center; justify-content: center;
-  min-width: 36px; height: 20px; padding: 0 6px;
+  min-width: 40px; height: 20px; padding: 0 6px;
   border-radius: var(--r-sm);
-  font-family: var(--ff-mono); font-size: 10px; font-weight: 500; letter-spacing: .04em; line-height: 1;
+  font-family: var(--ff-mono); font-size: 11px; font-weight: 500; letter-spacing: .04em; line-height: 1;
   background: var(--low); color: var(--steel);
   border: 1px solid var(--line);
   flex: none;
@@ -495,7 +491,7 @@ svg.ic { stroke: currentColor; }
   background: var(--surface);
 }
 .ph-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.ph-title { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: 0; color: var(--ink); }
+.ph-title { margin: 0; font-size: 20px; line-height: 28px; font-weight: 500; letter-spacing: 0; color: var(--ink); }
 .ph-sub { font-size: 12px; line-height: 16px; color: var(--muted); }
 .ph-stats { display: flex; align-items: center; gap: 16px; margin-left: auto; }
 .phstat { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -536,14 +532,14 @@ svg.ic { stroke: currentColor; }
 .wall-scroll > .thead, .listwrap > .thead { padding-left: 0; padding-right: 0; }
 .listwrap .gh, .dgroup .gh { top: var(--h-thead); }
 
-/* 列宽：所有列内左对齐，数字等宽 tabular */
+/* 数字列统一右对齐（表头同步）；项目名、工程名列保持左对齐 */
 .c-mark { width: 92px; flex: none; display: flex; align-items: center; }
 .c-name { flex: 1 1 0; min-width: 0; }
 .c-proj { width: 190px; flex: none; }
 .c-kind { width: 64px; flex: none; }
-.c-time { width: 104px; flex: none; font-variant-numeric: tabular-nums; }
+.c-time { width: 104px; flex: none; font-variant-numeric: tabular-nums; text-align: right; }
 .c-dir { width: 160px; flex: none; }
-.c-size { width: 80px; flex: none; font-variant-numeric: tabular-nums; }
+.c-size { width: 80px; flex: none; font-variant-numeric: tabular-nums; text-align: right; }
 .c-note { width: 150px; flex: none; }
 .page-detail.has-insp .c-dir, .page-detail.has-insp .c-size { display: none; }
 /* 检查器打开时内容区变窄：项目名已在检查器里，隐藏项目列并收起顶部统计，避免列被压扁 */
@@ -607,7 +603,7 @@ svg.ic { stroke: currentColor; }
 .erow-mark { width: 92px; flex: none; display: flex; align-items: center; }
 .erow-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .erow .row-name {
-  font-size: 15px; line-height: 20px; font-weight: 500; color: var(--ink);
+  font-size: 16px; line-height: 20px; font-weight: 500; color: var(--ink);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .erow.is-sel .row-name { color: var(--jade-ink); }
@@ -754,13 +750,13 @@ body.is-col-resize * { user-select: none !important; }
 }
 .input-text:focus { border-color: var(--jade); box-shadow: 0 0 0 2px var(--jade-wash); }
 .input-select {
-  flex: none; min-width: 170px; height: 32px; padding: 0 28px 0 10px;
+  flex: none; min-width: 170px; height: 32px; padding: 0 32px 0 10px;
   border-radius: var(--r); border: 1px solid var(--line-strong); background-color: var(--surface);
   font-size: 12px; color: var(--ink); outline: none; cursor: pointer;
   appearance: none;
-  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-  background-position: calc(100% - 15px) 14px, calc(100% - 10px) 14px;
-  background-size: 5px 5px, 5px 5px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%238A8F98' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 8l4.5 4.5L14.5 8'/%3E%3C/svg%3E");
+  background-position: right 10px center;
+  background-size: 16px 16px;
   background-repeat: no-repeat;
 }
 .input-select:focus { border-color: var(--jade); box-shadow: 0 0 0 2px var(--jade-wash); }
@@ -784,11 +780,11 @@ body.is-col-resize * { user-select: none !important; }
 }
 .phead-row1 { display: flex; align-items: center; gap: 16px; min-width: 0; min-height: 28px; }
 .phead-titleline { flex: 1 1 auto; display: flex; align-items: center; gap: 10px; min-width: 0; }
-.phead-name { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: 0; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phead-name { margin: 0; font-size: 20px; line-height: 28px; font-weight: 500; letter-spacing: 0; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .phead-acts { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
 .phead-acts .btn { height: 28px; padding: 0 10px; font-size: 12px; }
-.phead-switch { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-.phead-switch .input-select { min-width: 190px; height: 28px; padding: 0 26px 0 9px; background-position: calc(100% - 14px) 12px, calc(100% - 9px) 12px; }
+/* 项目切换只显示项目名，宽度收到 160px，把空间让给标题 */
+.phead-acts .input-select { width: 160px; min-width: 160px; max-width: 160px; height: 28px; padding: 0 30px 0 9px; }
 .phead-meta {
   display: flex; align-items: center; gap: 6px;
   margin-top: 8px;
@@ -796,6 +792,7 @@ body.is-col-resize * { user-select: none !important; }
   white-space: nowrap; overflow: hidden;
   font-variant-numeric: tabular-nums;
 }
+.phead-meta .badge-active { height: 18px; padding: 0 7px; }
 .phead-meta .mono { font-size: 12px; color: var(--muted); }
 .phead-dot { color: var(--line-strong); }
 .phead-path {
@@ -810,7 +807,7 @@ body.is-col-resize * { user-select: none !important; }
 .phead-path:hover { color: var(--ink); }
 .phead-row4 { display: flex; align-items: center; gap: 12px; margin-top: 16px; min-width: 0; }
 .phead-stats {
-  display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center; gap: 12px;
   font-size: 13px; line-height: 20px; color: var(--steel);
   white-space: nowrap; overflow: hidden; min-width: 0;
 }
@@ -819,7 +816,8 @@ body.is-col-resize * { user-select: none !important; }
 .phead-sep { color: var(--line-strong); }
 .phead-starnote { display: inline-flex; align-items: center; gap: 4px; color: var(--steel); }
 .phead-starnote .ic { color: var(--amber); width: 12px; height: 12px; }
-.phead-row4 .segseg { flex: none; margin-left: auto; }
+/* 工程 / 产出 / 结构 分段放在第五行右端，统计行只留统计 */
+.phead-row5 .segseg { flex: none; margin-left: auto; }
 .phead-row5 {
   display: flex; align-items: center; gap: 10px;
   margin: 8px 0 16px;
@@ -958,6 +956,8 @@ body.is-col-resize * { user-select: none !important; }
 .wall-flat .rows { padding-top: 0; }
 .pagehead-wall .ph-actions { gap: 8px; }
 .pagehead-wall .ph-actions .searchbox { flex: 0 1 240px; max-width: 240px; }
+.pagehead-wall .ph-wallsegs { display: flex; align-items: center; gap: 8px; flex: none; }
+.wall-toolbar-k { font-size: 11px; color: var(--muted); white-space: nowrap; }
 .pagehead-wall .ph-stats { gap: 12px; }
 .pagehead-wall .ph-groupseg { flex: none; }
 .ph-groupseg-k { font-size: 11px; color: var(--muted); white-space: nowrap; }
@@ -1003,12 +1003,12 @@ body.is-col-resize * { user-select: none !important; }
 .thead-wall, .wrow { gap: 12px; }
 .wrow > *, .thead-wall > * { padding: 0; }
 .wrow { padding: 0 0; }
-.w-id { width: 128px; flex: none; display: flex; align-items: center; gap: 8px; font-family: var(--ff-mono); font-size: 12px; color: var(--steel); font-variant-numeric: tabular-nums; }
+.w-id { width: 96px; flex: none; display: flex; align-items: center; gap: 8px; font-family: var(--ff-mono); font-size: 12px; color: var(--steel); font-variant-numeric: tabular-nums; }
 .w-name { flex: 1; min-width: 200px; font-size: 15px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .w-client { width: 150px; flex: none; color: var(--steel); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.w-cnt, .w-out { width: 64px; flex: none; color: var(--steel); font-family: var(--ff-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+.w-cnt, .w-out { width: 64px; flex: none; color: var(--steel); font-family: var(--ff-mono); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
 .w-out { width: 84px; }
-.w-mod { width: 140px; flex: none; color: var(--steel); font-family: var(--ff-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+.w-mod { width: 140px; flex: none; color: var(--steel); font-family: var(--ff-mono); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
 .w-st { width: 104px; flex: none; }
 .w-op { width: 24px; flex: none; display: flex; justify-content: flex-end; color: var(--muted); }
 
@@ -1023,16 +1023,23 @@ body.is-col-resize * { user-select: none !important; }
 .statusbar-sep { width: 1px; height: 12px; background: var(--line); }
 
 /* ============ 设置 ============ */
-/* 设置分项在主侧栏内展开；内容区直接从 240px 侧栏之后开始，无第二列菜单。 */
-.setscroll { flex: 1; min-width: 0; overflow-y: auto; background: var(--bg); }
+/* 设置分项在主侧栏内展开；内容区直接从 240px 侧栏之后开始，无第二列菜单。
+   整页是一块 surface + 内部 1px 分隔线，不再用整页卡片包起来。 */
+.setscroll { flex: 1; min-width: 0; overflow-y: auto; background: var(--surface); }
 .setmain {
   width: 100%;
-  max-width: 720px;
-  padding: 20px;
+  max-width: 880px;
+  padding: 20px 20px 40px;
   display: flex;
   flex-direction: column;
   gap: 20px;
 }
+.setpanel { background: transparent; border: 0; border-radius: 0; }
+.setpanel-h { display: flex; align-items: flex-start; gap: 16px; padding: 0 0 16px; }
+.setpanel-title { font-size: 16px; font-weight: 500; color: var(--ink); line-height: 24px; }
+.setpanel-desc { font-size: 12px; color: var(--muted); line-height: 18px; margin-top: 2px; max-width: 640px; text-wrap: pretty; }
+.setpanel-acts { margin-left: auto; display: flex; gap: 8px; flex: none; }
+/* card 只留给离散对象（插件目标等），不再包整页 */
 .card {
   border-radius: var(--r-lg);
   background: var(--surface);
@@ -1044,15 +1051,30 @@ body.is-col-resize * { user-select: none !important; }
 .card-desc { font-size: 12px; color: var(--muted); line-height: 18px; margin-top: 2px; }
 .card-acts { margin-left: auto; display: flex; gap: 8px; flex: none; }
 .formrow { display: flex; align-items: center; gap: 14px; padding: 10px 20px; min-height: 52px; }
+.formrow + .formrow { border-top: 1px solid var(--line); }
+.setpanel-h + .formrow { border-top: 1px solid var(--line); }
+.rules + .formrow { border-top: 1px solid var(--line); }
 .formrow label { width: 112px; flex: none; color: var(--steel); font-size: 12px; }
 .formctl { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
-.formctl .input { flex: 1; max-width: 460px; }
+.formctl .input { flex: 1; max-width: 720px; }
 .setpanel .formrow:last-child { padding-bottom: 16px; }
-.rules { padding: 16px 20px 18px; }
-.rule { display: flex; align-items: flex-start; gap: 10px; font-size: 12px; min-height: 24px; }
-.rule-k { width: 92px; flex: none; color: var(--muted); line-height: 18px; }
-.rule-v { color: var(--ink); min-width: 0; line-height: 18px; word-break: break-all; }
-.setrules .rule { min-height: 24px; }
+/* 路径框：允许换行、等宽、可复制 */
+.input-path { height: auto; min-height: 32px; align-items: flex-start; padding: 6px 10px; }
+.input-path .ic { margin-top: 1px; }
+.input-path .path-v { flex: 1; white-space: normal; word-break: break-all; line-height: 17px; font-size: 11px; }
+/* 默认值表单：两个控件同宽 460px / 32px 高 */
+.formctl .ctl-460 { width: 100%; max-width: 460px; height: 32px; font-size: 13px; flex: 0 0 auto; }
+.rules {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 14px;
+  padding: 14px 20px 16px;
+  border-top: 1px solid var(--line);
+}
+.rule { display: contents; }
+.rule-k { color: var(--muted); font-size: 12px; line-height: 18px; min-width: 0; }
+.rule-v { color: var(--ink); min-width: 0; line-height: 17px; word-break: break-all; }
+.rule-v.mono { font-size: 12px; }
 .rtree { border-top: 1px solid var(--line); padding: 12px 20px 16px; max-height: 320px; overflow-y: auto; }
 .rtree-head { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 500; color: var(--steel); margin-bottom: 6px; }
 .rtree-head .ic { color: var(--muted); }
@@ -1282,15 +1304,22 @@ body.is-col-resize * { user-select: none !important; }
 .ob-sum-row b { font-weight: 500; color: var(--ink); word-break: break-all; }
 
 /* ============ 窄窗保持可读 ============ */
+/* 全部项目：宽窗分组/视图在页头，窄窗移到 48px 工具行 */
+.wall-toolbar { display: none; }
+@media (max-width: 1365px) {
+  .pagehead-wall .ph-wallsegs { display: none; }
+  .wall-toolbar { display: flex; }
+}
+
 @media (max-width: 1300px) {
   .c-proj { width: 150px; }
   .c-dir { width: 130px; }
   .c-time { width: 92px; }
   .c-mark { width: 84px; }
   .c-size { width: 70px; }
+  .w-id { width: 88px; }
   .erow, .thead-er { gap: 10px; }
   .w-client { width: 120px; }
-  .phead-switch .input-select { min-width: 170px; }
   .tb-search { width: 220px; }
 }
 

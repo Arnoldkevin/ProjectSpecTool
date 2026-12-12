@@ -56,6 +56,11 @@ function esc(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 function firstLine(s) { return String(s || '').split('\n')[0].trim(); }
+/* 项目文件夹里的日期是 YYYYMMDD，界面统一显示为 YYYY-MM-DD。 */
+function fmtDate(s) {
+  const v = String(s || '');
+  return /^\d{8}$/.test(v) ? v.slice(0, 4) + '-' + v.slice(4, 6) + '-' + v.slice(6, 8) : v;
+}
 
 const MARK_LABEL = { main: '主工程', key: '重点', test: '测试' };
 const KIND_TITLE = { AE: 'After Effects', C4D: 'Cinema 4D', BL: 'Blender', PR: 'Premiere Pro' };
@@ -752,19 +757,22 @@ function renderWall() {
   const list = wallProjects();
   const groups = S.wallGroup === 'month' ? wallMonthGroups(list) : [];
 
+  // 页头只留标题、搜索与两个分段控件；统计并入底部状态栏。
+  // 窄窗（<1366）把两个分段移到 48px 工具行，页头只留标题与搜索。
+  const groupSeg = seg([{ key: 'none', label: '不分组' }, { key: 'month', label: '按月份' }], S.wallGroup, 'segseg-sm ph-groupseg');
+  const modeSeg = seg([{ key: 'list', label: '列表', icon: 'list' }, { key: 'cards', label: '卡片', icon: 'grid' }], S.wallMode, 'segseg-sm');
   const pagehead = '<div class="pagehead pagehead-wall">' +
     '<div class="ph-txt"><h1 class="ph-title">全部项目</h1>' +
       '<div class="ph-sub">按最近修改时间排序</div></div>' +
-    '<div class="ph-stats">' +
-      '<span class="phstat"><b>' + st.stats.totalProjects + '</b>个项目</span>' +
-      '<span class="phstat"><b>' + st.stats.totalEng + '</b>个工程</span>' +
-      '<span class="phstat"><b>' + st.stats.totalSize + '</b>工程占用</span>' +
-    '</div>' +
     '<div class="ph-actions">' +
       searchBox('wall-search', '搜索编号 / 项目名 / 路径') +
-      seg([{ key: 'none', label: '不分组' }, { key: 'month', label: '按月份' }], S.wallGroup, 'segseg-sm ph-groupseg') +
-      seg([{ key: 'list', label: '列表', icon: 'list' }, { key: 'cards', label: '卡片', icon: 'grid' }], S.wallMode, 'segseg-sm') +
+      '<div class="ph-wallsegs">' + groupSeg + modeSeg + '</div>' +
     '</div>' +
+  '</div>';
+
+  const toolbar = '<div class="toolbar wall-toolbar">' +
+    '<span class="wall-toolbar-k">分组与视图</span>' +
+    '<div class="filters">' + groupSeg + modeSeg + '</div>' +
   '</div>';
 
   let body = '';
@@ -804,12 +812,12 @@ function renderWall() {
     }
   }
 
-  const statusbar = '<div class="statusbar"><span>共 ' + st.stats.totalProjects + ' 个项目 · ' + st.stats.totalEng + ' 个工程</span><span class="tb-sp"></span>' +
+  const statusbar = '<div class="statusbar"><span>共 ' + st.stats.totalProjects + ' 个项目 · ' + st.stats.totalEng + ' 个工程 · 工程占用 ' + esc(st.stats.totalSize) + '</span><span class="tb-sp"></span>' +
     (st.activeProject ? '<span>当前激活 <b class="mono">' + esc(st.activeProject.id) + '</b> ' + esc(st.activeProject.name) + '</span>' : '<span>未激活项目</span>') +
     '<span class="statusbar-sep"></span><span>双击打开项目目录</span></div>';
 
   main.innerHTML = '<div class="page page-wall" data-wall-group="' + esc(S.wallGroup) + '">' +
-    '<div class="content">' + pagehead + body + statusbar + '</div>' +
+    '<div class="content">' + pagehead + toolbar + body + statusbar + '</div>' +
   '</div>';
 
   const si = document.getElementById('wall-search');
@@ -917,34 +925,38 @@ function renderDetail() {
   const isActive = S.state.activeProject && S.state.activeProject.path === d.path;
   const projectOpts = (S.state.projects || []).map(p =>
     '<option value="' + esc(p.path) + '"' + (p.path === d.path ? ' selected' : '') + '>' +
-      esc(p.id + ' · ' + (p.name || p.fullName)) + '</option>').join('');
+      esc(p.name || p.fullName) + '</option>').join('');
 
-  // 头部五行：名称 + 切换/打开；元信息；路径；统计 + 分段；搜索 + 筛选。
+  // 头部五行：名称 + 切换/打开；元信息；路径；统计；搜索 + 筛选 + 分段。
   // 行距依次 8 / 12 / 16px，整体高度控制在 200px 内。
+  const viewSeg = seg([
+    { key: 'proj', label: '工程', n: d.stats.eng },
+    { key: 'out', label: '产出', n: d.stats.outputs },
+    { key: 'struct', label: '结构' }
+  ], S.detailView, 'segseg-lg');
   let row5 = '';
   if (S.detailView === 'proj') {
-    row5 = searchBox('detail-search', '搜索工程名、路径或备注') + engFilterHtml();
+    row5 = searchBox('detail-search', '搜索工程名、路径或备注') + engFilterHtml() + viewSeg;
   } else if (S.detailView === 'out') {
-    row5 = searchBox('detail-search', '搜索文件名或目录') + outCatTabsHtml();
+    row5 = searchBox('detail-search', '搜索文件名或目录') + outCatTabsHtml() + viewSeg;
   } else {
-    row5 = '<span class="searchmeta">' + icon('clock', 13) + '按规则模板检查目录，只读</span>';
+    row5 = '<span class="searchmeta">' + icon('clock', 13) + '按规则模板检查目录，只读</span>' + viewSeg;
   }
   const header = '<header class="phead">' +
     '<div class="phead-row1">' +
       '<div class="phead-titleline">' +
         '<h1 class="phead-name">' + esc(d.name || d.fullName) + '</h1>' +
-        (isActive ? '<span class="badge-active">' + icon('dot', 10) + '当前激活</span>' : '') +
       '</div>' +
       '<div class="phead-acts">' +
-        '<label class="phead-switch"><span>切换项目</span>' +
-          '<select id="detail-proj-switch" class="input input-select">' + projectOpts + '</select></label>' +
+        '<select id="detail-proj-switch" class="input input-select" title="切换项目">' + projectOpts + '</select>' +
         '<button type="button" class="btn btn-default" data-act="open-folder" data-path="' + esc(d.path) + '">' + icon('folderOpen', 15) + '<span>打开项目目录</span></button>' +
       '</div>' +
     '</div>' +
     '<div class="phead-meta">' +
       '<span class="mono">' + esc(d.id) + '</span><span class="phead-dot">·</span>' +
       '<span>' + esc(d.client) + '</span><span class="phead-dot">·</span>' +
-      '<span class="mono">' + esc(d.date) + '</span>' +
+      '<span class="mono">' + esc(fmtDate(d.date)) + '</span>' +
+      (isActive ? '<span class="phead-dot">·</span><span class="badge-active">' + icon('dot', 10) + '当前激活</span>' : '') +
     '</div>' +
     '<button type="button" class="phead-path mono" data-act="copy" data-path="' + esc(d.path) + '" title="点击复制项目路径">' +
       icon('folder', 12) + '<span>' + esc(d.path) + '</span>' + icon('copy', 11) +
@@ -959,11 +971,6 @@ function renderDetail() {
         '<span class="phead-sep">·</span>' +
         '<span class="phead-starnote">' + icon('star', 12) + d.stats.main + ' 主工程 · ' + d.stats.key + ' 重点 · ' + d.stats.test + ' 测试</span>' +
       '</div>' +
-      seg([
-        { key: 'proj', label: '工程', n: d.stats.eng },
-        { key: 'out', label: '产出', n: d.stats.outputs },
-        { key: 'struct', label: '结构' }
-      ], S.detailView, 'segseg-lg') +
     '</div>' +
     '<div class="phead-row5">' + row5 + '</div>' +
   '</header>';
@@ -1464,15 +1471,15 @@ function settingsRootHtml(st) {
       '<button type="button" class="btn btn-default btn-sm" data-act="demo-overwrite">覆盖</button>' +
       '<button type="button" class="btn btn-ghost btn-sm" data-act="demo-cancel">取消</button></div>';
   }
-  return '<section class="card setpanel" data-set-panel="root">' +
-    '<div class="card-h"><div><div class="card-title">项目根目录</div>' +
-      '<div class="card-desc">所有符合命名规则的项目文件夹都放在这里；软件只读取该目录，写操作也限制在其中</div></div>' +
-      '<div class="card-acts">' +
+  return '<section class="setpanel" data-set-panel="root">' +
+    '<div class="setpanel-h"><div><div class="setpanel-title">项目根目录</div>' +
+      '<div class="setpanel-desc">所有符合命名规则的项目文件夹都放在这里；软件只读该目录，写操作也限制在其中</div></div>' +
+      '<div class="setpanel-acts">' +
         btn('重新扫描', { cls: 'btn-ghost btn-sm', icon: 'refresh', dataAct: 'rescan' }) +
         btn('加载示例项目', { cls: 'btn-default btn-sm', icon: 'folderOpen', dataKey: 'load-demo' }) +
       '</div></div>' +
     '<div class="formrow"><label>当前路径</label><div class="formctl">' +
-      '<div class="input mono input-wide">' + icon('folder', 14) + '<span>' + esc(st.root || '（未配置）') + '</span><span class="tb-sp"></span>' +
+      '<div class="input mono input-path" title="' + esc(st.root || '') + '">' + icon('folder', 14) + '<span class="path-v">' + esc(st.root || '（未配置）') + '</span>' +
       (st.rootExists ? '<span class="status status-ok">' + icon('check', 12) + '存在</span>' : '<span class="status status-miss">' + icon('alert', 12) + '不存在</span>') +
       '</div>' +
       btn('更改项目根目录', { cls: 'btn-default btn-sm', icon: 'folderOpen', dataKey: 'choose-root' }) +
@@ -1481,26 +1488,27 @@ function settingsRootHtml(st) {
       icon('alert', 14) + '<span>' + (st.root ? '根目录「' + esc(st.root) + '」不存在或无法访问。' : '尚未配置项目根目录。') +
       '重新选择后会自动扫描；备注、标记与改名只对当前根目录内的项目生效。</span></div></div></div>' : '') +
     '<div class="formrow"><label>配置文件</label><div class="formctl">' +
-      '<div class="input mono input-wide">' + icon('file', 14) + '<span>' + esc(st.configPath || '—') + '</span></div>' +
+      '<div class="input mono input-path" title="' + esc(st.configPath || '') + '">' + icon('file', 14) + '<span class="path-v">' + esc(st.configPath || '—') + '</span></div>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-act="copy" data-path="' + esc(st.configPath || '') + '" title="复制配置文件路径">' + icon('copy', 14) + '<span>复制路径</span></button>' +
       btn('在文件夹中显示', { cls: 'btn-ghost btn-sm', icon: 'folderOpen', dataKey: 'reveal-config' }) +
       '</div></div>' +
     '<div class="formrow demo-loc-row" data-demo-loc><label>示例项目位置</label><div class="formctl">' +
-      '<div class="input mono input-wide demo-path">' + icon('folder', 14) +
-        '<span data-demo-dir>' + esc(demo.targetDir || '—') + '</span>' +
-        '<span class="demo-badge">' + esc(demo.destLabel || '') + '</span></div>' +
+      '<div class="input mono input-path demo-path" title="' + esc(demo.targetDir || '') + '">' + icon('folder', 14) +
+        '<span class="path-v" data-demo-dir>' + esc(demo.targetDir || '—') + '</span></div>' +
+      '<span class="demo-badge">' + esc(demo.destLabel || '') + '</span>' +
       (demo.targetExists ? '<span class="status status-ok">' + icon('check', 12) + '已存在 ' + demo.targetCount + ' 个</span>' : '<span class="status status-empty">尚未加载</span>') +
       '<button type="button" class="btn btn-default btn-sm" data-act="open-folder" data-path="' + esc(demo.targetDir || '') + '">' + icon('folderOpen', 14) + '<span>打开所在文件夹</span></button>' +
-      '</div></div>' +
-    '<div class="formrow"><label>放置规则</label><div class="formctl">' +
-      '<span class="muted">安装目录可写时放在「安装目录\\DemoProjects」；不可写回退到「D:\\ProjectSpecTool\\DemoProjects」；D 盘不可用再回退用户目录。不会写入 Program Files。</span>' +
       '</div></div>' +
     demoBox +
     '<div class="rules setrules">' +
       '<div class="rule"><span class="rule-k">命名规则</span><span class="rule-v mono">P001_20261201_客户_项目名</span></div>' +
       '<div class="rule"><span class="rule-k">文件夹格式</span><span class="rule-v mono">' + esc((st.rules && st.rules.folderTemplate) || '{ID}_{DATE}_{CLIENT}_{PROJECT}') + '</span></div>' +
       '<div class="rule"><span class="rule-k">说明</span><span class="rule-v">编号_日期_客户_项目名。不符合这个命名的文件夹不会显示在列表里。</span></div>' +
+      '<div class="rule"><span class="rule-k">放置规则</span><span class="rule-v mono">安装目录\\DemoProjects</span></div>' +
+      '<div class="rule"><span class="rule-k">回退 1</span><span class="rule-v mono">D:\\ProjectSpecTool\\DemoProjects</span></div>' +
+      '<div class="rule"><span class="rule-k">回退 2</span><span class="rule-v mono">用户目录\\ProjectSpecTool\\DemoProjects</span></div>' +
       '<div class="rule"><span class="rule-k">示例项目</span><span class="rule-v">' + (demo.sourceExists
-        ? '内置 ' + demo.sourceCount + ' 个示例，可复制到上方「示例项目位置」（' + esc(demo.targetDir || '') + '）'
+        ? '内置 ' + demo.sourceCount + ' 个示例，可一键加载'
         : '未找到内置示例资源') + '</span></div>' +
     '</div>' +
   '</section>';
@@ -1513,29 +1521,29 @@ function settingsDefaultsHtml(st) {
   };
   let opts = ((st.rules && st.rules.defaultResolutions) || ['1080p', '4K', '1080x1920', '2K']).slice();
   if (draft.defaultResolution && opts.indexOf(draft.defaultResolution) < 0) opts.unshift(draft.defaultResolution);
-  return '<section class="card setpanel" data-set-panel="defaults">' +
-    '<div class="card-h"><div><div class="card-title">默认值</div>' +
-      '<div class="card-desc">新建与工程改名时自动填入的署名与分辨率，可随时修改</div></div></div>' +
+  return '<section class="setpanel" data-set-panel="defaults">' +
+    '<div class="setpanel-h"><div><div class="setpanel-title">默认值</div>' +
+      '<div class="setpanel-desc">新建与工程改名时自动填入的署名与分辨率，可随时修改</div></div></div>' +
     '<div class="formrow"><label>默认制作人</label><div class="formctl">' +
-      '<input id="set-author" class="input input-text" type="text" maxlength="40" spellcheck="false" placeholder="例如：凯文" value="' + esc(draft.defaultAuthor) + '">' +
+      '<input id="set-author" class="input input-text ctl-460" type="text" maxlength="40" spellcheck="false" placeholder="例如：凯文" value="' + esc(draft.defaultAuthor) + '">' +
       '</div></div>' +
     '<div class="formrow"><label>默认分辨率</label><div class="formctl">' +
-      '<select id="set-resolution" class="input input-select">' +
+      '<select id="set-resolution" class="input input-select ctl-460">' +
         opts.map(o => '<option value="' + esc(o) + '"' + (o === draft.defaultResolution ? ' selected' : '') + '>' + esc(o) + '</option>').join('') +
       '</select></div></div>' +
     '<div class="formrow"><label></label><div class="formctl">' +
-      '<button type="button" class="btn btn-primary btn-sm" data-act="save-defaults">' + icon('check', 14) + '<span>保存默认值</span></button>' +
+      '<button type="button" class="btn btn-primary" data-act="save-defaults">' + icon('check', 14) + '<span>保存默认值</span></button>' +
       '<span class="muted">用于工程改名时自动填入署名与分辨率标签</span>' +
       '</div></div>' +
   '</section>';
 }
 
 function settingsPluginsHtml(st) {
-  return '<section class="card setpanel" data-plugin-card data-set-panel="plugins">' +
-    '<div class="card-h"><div><div class="card-title">软件与插件</div><div class="card-desc">' +
+  return '<section class="setpanel" data-plugin-card data-set-panel="plugins">' +
+    '<div class="setpanel-h"><div><div class="setpanel-title">软件与插件</div><div class="setpanel-desc">' +
       '检测本机 After Effects / Cinema 4D / Blender，并部署「项目规范助手」插件（SHA-256 校验，覆盖前自动备份）' +
       (st.plugins && st.plugins.overrideEnabled ? ' · 当前为测试重定向模式' : '') + '</div></div>' +
-      '<div class="card-acts">' +
+      '<div class="setpanel-acts">' +
         btn('重新检测', { cls: 'btn-ghost btn-sm', icon: 'refresh', dataKey: 'rescan-plugins', disabled: S.pluginBusy }) +
         btn(S.pluginBusy ? '部署中…' : '一键部署全部', { cls: 'btn-primary btn-sm', icon: 'check', dataKey: 'deploy-all', disabled: S.pluginBusy }) +
       '</div></div>' +
@@ -1571,9 +1579,9 @@ function settingsRulesHtml(st) {
     const g = scan[k];
     return g ? k + '：' + g.dir + '（' + (g.exts || []).join(' / ') + '）' : '';
   }).filter(Boolean).join('　');
-  return '<section class="card setpanel" data-set-panel="rules">' +
-    '<div class="card-h"><div><div class="card-title">规则模板</div>' +
-      '<div class="card-desc">只读展示当前生效的 rules.json；目录树与命名模板用于扫描、结构检查和工程改名</div></div></div>' +
+  return '<section class="setpanel" data-set-panel="rules">' +
+    '<div class="setpanel-h"><div><div class="setpanel-title">规则模板</div>' +
+      '<div class="setpanel-desc">只读展示当前生效的 rules.json；目录树与命名模板用于扫描、结构检查和工程改名</div></div></div>' +
     '<div class="rules setrules">' +
       '<div class="rule"><span class="rule-k">当前方案</span><span class="rule-v mono">' + esc(r.schemeName || '标准后期项目规范') + '</span></div>' +
       '<div class="rule"><span class="rule-k">规则来源</span><span class="rule-v mono">' + esc(r.sourcePath || 'rules.json') + '</span></div>' +
@@ -1622,9 +1630,9 @@ function settingsAboutHtml(st) {
   }
   const statusCls = u.status === 'error' ? ' update-err'
     : (u.status === 'available' || u.status === 'downloaded' || u.status === 'up-to-date' ? ' update-ok' : '');
-  return '<section class="card setpanel" data-set-panel="about">' +
-    '<div class="card-h"><div><div class="card-title">关于</div><div class="card-desc">项目规范助手 v3.0 桌面版</div></div>' +
-      '<div class="card-acts">' + btn('重新查看引导', { cls: 'btn-default btn-sm', icon: 'restore', dataAct: 'ob-reopen' }) + '</div></div>' +
+  return '<section class="setpanel" data-set-panel="about">' +
+    '<div class="setpanel-h"><div><div class="setpanel-title">关于</div><div class="setpanel-desc">项目规范助手 v3.0 桌面版</div></div>' +
+      '<div class="setpanel-acts">' + btn('重新查看引导', { cls: 'btn-default btn-sm', icon: 'restore', dataAct: 'ob-reopen' }) + '</div></div>' +
     '<div class="rules setrules setupdate">' +
       '<div class="rule"><span class="rule-k">当前版本</span><span class="rule-v mono" data-update-current>v' + esc(st.version) + '</span></div>' +
       '<div class="rule"><span class="rule-k">最近检查</span><span class="rule-v mono" data-update-checked>' + esc(lastLabel) + '</span></div>' +

@@ -1,0 +1,247 @@
+{
+  "pass": true,
+  "mode": "full",
+  "checks": [
+    {
+      "name": "界面状态加载完成",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本为 3.0.0-rc.10",
+      "pass": true,
+      "detail": "3.0.0-rc.10"
+    },
+    {
+      "name": "页面标题字重 500",
+      "pass": true,
+      "detail": "500"
+    },
+    {
+      "name": "最近改动修改时间列右对齐",
+      "pass": true,
+      "detail": "{\"h\":\"right\",\"r\":\"right\"}"
+    },
+    {
+      "name": "标题栏快捷键提示字号 11px",
+      "pass": true,
+      "detail": "11px"
+    },
+    {
+      "name": "全部项目页头不再重复统计",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "占用信息并入底部状态栏",
+      "pass": true,
+      "detail": "共 8 个项目 · 33 个工程 · 工程占用 1.10 MB当前激活 P008 产品形象片双击打开项目目录"
+    },
+    {
+      "name": "宽窗页头保留两个分段控件",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "宽窗不显示 48px 工具行",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "项目编号列宽 96px",
+      "pass": true,
+      "detail": "96"
+    },
+    {
+      "name": "全部项目数字列右对齐",
+      "pass": true,
+      "detail": "{\"w-cnt\":\"right\",\"w-out\":\"right\",\"w-mod\":\"right\"}"
+    },
+    {
+      "name": "按月份分组可用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "窄窗页头隐藏两个分段",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "窄窗显示工具行",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "工具行高度 48px",
+      "pass": true,
+      "detail": "48"
+    },
+    {
+      "name": "窄窗编号列宽 88px",
+      "pass": true,
+      "detail": "88"
+    },
+    {
+      "name": "有可用的示例项目",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "详情头部只有一个项目名标题",
+      "pass": true,
+      "detail": "1"
+    },
+    {
+      "name": "详情头部没有「切换项目」文字",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "标题行只留项目名",
+      "pass": true,
+      "detail": "产品形象片"
+    },
+    {
+      "name": "项目切换下拉宽 160px",
+      "pass": true,
+      "detail": "160"
+    },
+    {
+      "name": "下拉选项只显示项目名",
+      "pass": true,
+      "detail": "产品形象片"
+    },
+    {
+      "name": "「当前激活」徽标移到元信息行",
+      "pass": true,
+      "detail": "0/1"
+    },
+    {
+      "name": "日期显示为 YYYY-MM-DD",
+      "pass": true,
+      "detail": "2026-12-12"
+    },
+    {
+      "name": "分段 tabs 移到第五行右端",
+      "pass": true,
+      "detail": "0/1 距右 0px"
+    },
+    {
+      "name": "详情项目名字重 500",
+      "pass": true,
+      "detail": "500"
+    },
+    {
+      "name": "统计行 gap 12px",
+      "pass": true,
+      "detail": "12px"
+    },
+    {
+      "name": "工程名字号 16px",
+      "pass": true,
+      "detail": "16px"
+    },
+    {
+      "name": "类型徽标 11px / 最小 40px",
+      "pass": true,
+      "detail": "11px / 40px"
+    },
+    {
+      "name": "详情时间/大小列右对齐",
+      "pass": true,
+      "detail": "{\"c-time\":\"right\",\"c-size\":\"right\"}"
+    },
+    {
+      "name": "设置页不再有整页 .card",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置内容区宽 880px",
+      "pass": true,
+      "detail": "880"
+    },
+    {
+      "name": "设置父项处于展开 + 当前页状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "展开时父项没有 Jade Wash 与指示条",
+      "pass": true,
+      "detail": "rgba(0, 0, 0, 0) / none"
+    },
+    {
+      "name": "表单标签列宽 112px",
+      "pass": true,
+      "detail": "112"
+    },
+    {
+      "name": "规则区与表单同一网格",
+      "pass": true,
+      "detail": "112px 674px"
+    },
+    {
+      "name": "规则区上方 1px 分隔线",
+      "pass": true,
+      "detail": "1px"
+    },
+    {
+      "name": "配置/示例路径可换行且等宽",
+      "pass": true,
+      "detail": "normal / break-all"
+    },
+    {
+      "name": "回退徽标移到路径框之外",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "放置规则拆成多条独立路径",
+      "pass": true,
+      "detail": "P001_20261201_客户_项目名 | {ID}_{DATE}_{CLIENT}_{PROJECT} | 安装目录\\DemoProjects | D:\\ProjectSpecTool\\DemoProjects | 用户目录\\Proje"
+    },
+    {
+      "name": "默认值两个控件同宽 460px",
+      "pass": true,
+      "detail": "460 / 460"
+    },
+    {
+      "name": "默认值控件 32px 高 / 13px 字",
+      "pass": true,
+      "detail": "32/32 13px/13px"
+    },
+    {
+      "name": "保存按钮使用 32px .btn",
+      "pass": true,
+      "detail": "32"
+    },
+    {
+      "name": "规则区路径值使用等宽字体",
+      "pass": true,
+      "detail": "12px"
+    },
+    {
+      "name": "收起后父项保留选中样式",
+      "pass": true,
+      "detail": "rgb(214, 241, 236) / 3px"
+    },
+    {
+      "name": "样式中没有 linear-gradient",
+      "pass": true,
+      "detail": "0"
+    },
+    {
+      "name": "标题栏 logo 使用品牌 SVG、无渐变",
+      "pass": true,
+      "detail": "none"
+    },
+    {
+      "name": "下拉箭头为 16px SVG",
+      "pass": true,
+      "detail": "16px 16px right 10px 50%"
+    }
+  ],
+  "finishedAt": "2026-12-12T03:01:06.916Z"
+}
