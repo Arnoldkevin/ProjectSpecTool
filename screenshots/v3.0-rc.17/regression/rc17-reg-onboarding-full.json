@@ -1,0 +1,382 @@
+{
+  "pass": true,
+  "mode": "onboarding-full",
+  "checks": [
+    {
+      "name": "应用启动并加载界面状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本 3.0.0-rc.17",
+      "pass": true,
+      "detail": "3.0.0-rc.17"
+    },
+    {
+      "name": "首次启动显示引导第 1 步",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "引导为全窗口遮罩 + 居中卡片",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "引导期间主界面不可操作",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "引导层下方主界面已渲染 3 项导航",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "进入第 2 步（项目根目录）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "第 2 步说明命名规则",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "选择文件夹可设置项目根目录",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212092337\\onboard-root"
+    },
+    {
+      "name": "进入第 3 步（示例 / 自有目录）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "加载示例项目后扫描出 8 个项目",
+      "pass": true,
+      "detail": "8"
+    },
+    {
+      "name": "项目根目录切到示例目录",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212092337\\demo-projects-full"
+    },
+    {
+      "name": "进入第 4 步（完成）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "完成引导后进入最近改动",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "完成引导写入 onboardingCompleted",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "侧栏三个主导航项",
+      "pass": true,
+      "detail": "最近改动 | 全部项目 | 项目详情"
+    },
+    {
+      "name": "标题栏没有假搜索框",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置入口在侧栏底部",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置入口在根目录信息块下方",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置入口在版本/本地优先之上",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置入口有分隔线",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Ctrl K 聚焦「recent」页搜索框",
+      "pass": true,
+      "detail": "recent"
+    },
+    {
+      "name": "Ctrl K 聚焦「all」页搜索框",
+      "pass": true,
+      "detail": "all"
+    },
+    {
+      "name": "Ctrl K 聚焦「detail」页搜索框",
+      "pass": true,
+      "detail": "detail"
+    },
+    {
+      "name": "三个主菜单可切换并显示对应页面",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "全部项目列表显示 8 个项目",
+      "pass": true,
+      "detail": "8"
+    },
+    {
+      "name": "全部项目按时间分组",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "卡片模式显示 8 个项目",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "项目详情显示当前激活项目",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "详情页头是当前激活项目",
+      "pass": true,
+      "detail": "产品形象片"
+    },
+    {
+      "name": "详情页头三个统计数字",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "详情页头显示项目路径",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "切换项目下拉 8 个项目",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "详情页提供打开项目目录",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "未选项目时显示空状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "空状态没有检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置页显示页内菜单",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置页不显示主界面侧栏",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置页内菜单 13 个分项",
+      "pass": true,
+      "detail": "13"
+    },
+    {
+      "name": "设置左栏 260px",
+      "pass": true,
+      "detail": "260"
+    },
+    {
+      "name": "记住来源页 detail",
+      "pass": true,
+      "detail": "detail"
+    },
+    {
+      "name": "设置分项「项目根目录」可打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置分项「外观」可打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置分项「主题」可打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置分项「界面缩放」可打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置分项「字体」可打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置分项「字号」可打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置分项「间距」可打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置分项「强调色」可打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置分项「动效」可打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置分项「侧栏与时间」可打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置分项「默认值」可打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置分项「软件与插件」可打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置分项「规则模板」可打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置分项「关于」可打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置分项写入用户配置",
+      "pass": true,
+      "detail": "about"
+    },
+    {
+      "name": "根目录页展示命名规则",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "根目录页提供加载示例 / 更改目录 / 重新扫描",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "根目录页显示配置文件位置",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "示例已存在时先提示覆盖",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "确认覆盖后示例仍为 8 个项目",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "默认制作人与分辨率可保存",
+      "pass": true,
+      "detail": "{\"defaultAuthor\":\"E2E制作人\",\"defaultResolution\":\"4K\"}"
+    },
+    {
+      "name": "软件与插件按软件分块",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "提供一键部署全部",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "规则模板展示标准目录",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "关于页显示版本号",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "关于页显示配置文件完整路径",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "关于页提供检查更新",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置页「返回应用」可点击",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "返回应用回到来源页 detail",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "可再次进入设置",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置再次打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "「重新查看引导」可再次打开引导",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重新查看引导不覆盖已有配置",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "跳过引导回到主界面",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "finishedAt": "2026-12-12T09:24:00.789Z"
+}

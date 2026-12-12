@@ -1,0 +1,92 @@
+{
+  "pass": true,
+  "mode": "olduser",
+  "checks": [
+    {
+      "name": "应用启动并加载界面状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本 3.0.0-rc.17",
+      "pass": true,
+      "detail": "3.0.0-rc.17"
+    },
+    {
+      "name": "老用户升级首次启动显示引导",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "升级前 onboardingCompleted 未完成",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "第 2 步预填项目根目录",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "预填的是老用户原根目录",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212092337\\olduser-root"
+    },
+    {
+      "name": "跳过引导后进入最近改动",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "跳过引导写入 onboardingCompleted",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "保留原项目根目录",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "旧配置 fontScale/density 迁移到 ui",
+      "pass": true,
+      "detail": "{\"theme\":\"light\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"large\",\"density\":\"compact\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\"}"
+    },
+    {
+      "name": "迁移后应用大字号",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "迁移后应用紧凑间距",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "大字号正文 14px",
+      "pass": true,
+      "detail": "14px"
+    },
+    {
+      "name": "紧凑档行高 54px",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "未设置主题时默认浅色",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "未设置侧栏时默认 240px",
+      "pass": true,
+      "detail": "240px"
+    },
+    {
+      "name": "未设置时间时默认相对",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "finishedAt": "2026-12-12T09:24:03.700Z"
+}

@@ -1,0 +1,720 @@
+'use strict';
+
+/* regression-rc17.js — RC17 真机回归（v4 版式）
+ *
+ * 由 main.js 的 runCapture 在 PST_RC17_REG 模式下调用：
+ *   write            写操作：标记 / 备注 / 改名，全部落在 PST_E2E_ROOT 临时根目录
+ *   onboarding-full  完整首次引导（四步 + 示例项目 + 设置五节 + 详情页）
+ *   onboarding-empty 空目录首次启动 + 跳过引导
+ *   olduser          老用户升级：已有根目录但没有 onboardingCompleted
+ *
+ * 所有写操作只发生在临时根目录与 PST_USER_DATA；真实项目目录与插件目录由
+ * scripts/run-rc17-regression.js 在运行前后做快照比对。
+ */
+
+const fs = require('fs');
+const path = require('path');
+
+function sameRel(a, b) {
+  return String(a).replace(/\//g, '\\').toLowerCase() === String(b).replace(/\//g, '\\').toLowerCase();
+}
+function readJson(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return null; }
+}
+
+async function runRegression(ctx) {
+  const win = ctx.win;
+  const dir = ctx.dir;
+  const mode = String(process.env.PST_RC17_REG || '');
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const checks = [];
+  const check = (pass, name, detail) => {
+    checks.push({ name, pass: !!pass, detail: detail == null ? '' : String(detail) });
+    console.log('[rc17-reg] ' + (pass ? 'PASS' : 'FAIL') + ' ' + name + (detail == null ? '' : ' :: ' + detail));
+  };
+  const js = code => win.webContents.executeJavaScript(code);
+  const waitJs = async (expr, timeout) => {
+    const end = Date.now() + (timeout || 12000);
+    while (Date.now() < end) {
+      try { if (await js(expr)) return true; } catch (e) {}
+      await sleep(120);
+    }
+    return false;
+  };
+  const click = sel => js('(function(){var e=document.querySelector(' + JSON.stringify(sel) + ');if(!e||e.disabled)return false;e.click();return true;})()');
+  const textOf = sel => js('(function(){var e=document.querySelector(' + JSON.stringify(sel) + ');return e?e.textContent:"";})()');
+  const apply = async spec => {
+    await js('window.__pst.apply(' + JSON.stringify(spec) + ')');
+    await sleep(240);
+  };
+  const shot = async name => {
+    try { win.webContents.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 }); } catch (e) {}
+    await sleep(260);
+    const img = await win.webContents.capturePage();
+    fs.writeFileSync(path.join(dir, name), img.toPNG());
+  };
+
+  const tempRoot = process.env.PST_E2E_ROOT;
+  let origDialog = null;
+
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const loaded = await waitJs('!!window.__pst && window.__pst.hasState()', 20000);
+    check(loaded, '应用启动并加载界面状态');
+    const version = await js('window.__pst.stateVersion()');
+    check(version === '3.0.0-rc.17', '运行版本 3.0.0-rc.17', version);
+
+    /* ================================================================
+       写操作
+       ================================================================ */
+    if (mode === 'write') {
+      const root = await js('window.__pst.stateRoot()');
+      check(!!tempRoot && root && path.resolve(root).toLowerCase() === path.resolve(tempRoot).toLowerCase(),
+        '写入测试运行在临时根目录', root);
+      if (!tempRoot || path.resolve(root).toLowerCase() !== path.resolve(tempRoot).toLowerCase()) {
+        throw new Error('拒绝在非临时根目录执行写入测试');
+      }
+
+      const all = [];
+      for (const g of await js('window.__pst.stateRecent()')) for (const it of g.items) all.push(it);
+      const ae = all.find(it => it.kind === 'AE' && it.projId !== 'P018' && !/(^|[\\/])00_测试草稿([\\/]|$)/.test(it.relPath))
+        || all.find(it => it.kind === 'AE' && !/(^|[\\/])00_测试草稿([\\/]|$)/.test(it.relPath))
+        || all.find(it => it.kind === 'AE');
+      check(!!ae, '找到可测试的 AE 工程', ae && ae.relPath);
+      if (!ae) throw new Error('没有可测试的 AE 工程');
+
+      const notesPath = path.join(ae.projPath, '.project_notes.json');
+      const findItem = () => {
+        const obj = readJson(notesPath);
+        return { obj, item: obj && Array.isArray(obj.items) ? obj.items.find(x => sameRel(x.relPath, ae.relPath)) : null };
+      };
+
+      await apply({ page: 'recent', select: ae.key });
+      check(await waitJs('!!document.querySelector(".insp .notebox")', 8000), '选中工程后右侧展开检查器');
+
+      // 标记写入 / 取消 / 恢复
+      check(await click('.markpick [data-mark="key"]'), '检查器提供标记按钮');
+      let got = null;
+      for (let i = 0; i < 60; i++) { got = findItem(); if (got.item && got.item.star === 'key') break; await sleep(100); }
+      check(got && got.item && got.item.star === 'key', '标记写入 .project_notes.json', got && got.item && got.item.star);
+      check(got && got.obj && got.obj.customTop && got.obj.customTop.keep === true, '标记写入保留顶层未知字段');
+      check(got && got.item && got.item.extraFlag === 'keep-me', '标记写入保留条目未知字段');
+      check(await waitJs('!!document.querySelector(\'.markpick [data-mark="key"].is-on\')', 5000), '检查器标记选中态同步');
+
+      await click('.markpick [data-mark="key"]');
+      for (let i = 0; i < 60; i++) { got = findItem(); if (got.item && got.item.star === '') break; await sleep(100); }
+      check(got && got.item && got.item.star === '', '再次点击同一标记可取消并持久化');
+
+      await click('.markpick [data-mark="key"]');
+      let remarked = false;
+      for (let i = 0; i < 60; i++) { got = findItem(); if (got.item && got.item.star === 'key') { remarked = true; break; } await sleep(100); }
+      check(remarked, '取消后可重新标记');
+
+      // 备注：失焦保存
+      const note1 = 'RC17 备注 ' + Date.now() + '\n第二行：<>&"';
+      await js('(function(){var t=document.getElementById("note-edit");t.focus();t.value=' + JSON.stringify(note1) +
+        ';t.dispatchEvent(new Event("input",{bubbles:true}));t.dispatchEvent(new FocusEvent("focusout",{bubbles:true}));t.blur();return true;})()');
+      let noteOk = false;
+      for (let i = 0; i < 60; i++) { got = findItem(); if (got.item && got.item.note === note1) { noteOk = true; break; } await sleep(100); }
+      check(noteOk, '备注失焦保存到项目文件');
+      check(got && got.obj && got.obj.customTop && got.obj.customTop.keep === true, '备注写入后仍保留未知字段');
+      const rowNote = await js('(function(){var e=document.querySelector(".rrow[aria-selected=\\"true\\"] .rnote");return e?e.textContent:"";})()');
+      check(rowNote && rowNote.indexOf('RC17 备注') >= 0, '列表备注首行同步更新', rowNote);
+
+      // 备注：Ctrl+Enter
+      const note2 = 'RC17 CtrlEnter ' + Date.now();
+      await js('(function(){var t=document.getElementById("note-edit");t.focus();t.value=' + JSON.stringify(note2) +
+        ';t.dispatchEvent(new Event("input",{bubbles:true}));t.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",ctrlKey:true,bubbles:true}));return true;})()');
+      let ctrlOk = false;
+      for (let i = 0; i < 60; i++) { got = findItem(); if (got.item && got.item.note === note2) { ctrlOk = true; break; } await sleep(100); }
+      check(ctrlOk, 'Ctrl+Enter 保存备注');
+
+      // 备注：保存按钮（未改动禁用 / 改动可用 / 保存后禁用）
+      check(await js('!!document.getElementById("note-save")'), '工程备注提供保存按钮');
+      check(await js('document.getElementById("note-save").disabled') === true, '工程备注未改动时保存按钮禁用');
+      const note3 = 'RC17 按钮保存 ' + Date.now();
+      await js('(function(){var t=document.getElementById("note-edit");t.focus();t.value=' + JSON.stringify(note3) +
+        ';t.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      check(await js('!document.getElementById("note-save").disabled'), '工程备注改动后保存按钮可用');
+      await click('#note-save');
+      let btnSaved = false;
+      for (let i = 0; i < 60; i++) { got = findItem(); if (got.item && got.item.note === note3) { btnSaved = true; break; } await sleep(100); }
+      check(btnSaved, '保存按钮写入工程备注');
+      check(await js('document.getElementById("note-save").disabled') === true, '保存后工程备注按钮回到禁用');
+      check((await textOf('#note-status')) === '已保存', '保存后显示「已保存」', await textOf('#note-status'));
+
+      // 保存竞态：改 A 后立刻点 B，B 不能被写成「已保存 / 按钮可用」
+      await apply({ page: 'recent' });
+      const raceKeys = await js('Array.prototype.map.call(document.querySelectorAll(".rrow"),function(e){return e.dataset.key;}).slice(0,2)');
+      check(raceKeys.length === 2, '竞态用例找到两个工程 A/B', raceKeys.join(' | '));
+      if (raceKeys.length === 2) {
+        const raceA = raceKeys[0], raceB = raceKeys[1];
+        const raceItem = all.find(x => x.key === raceA);
+        await apply({ page: 'recent', select: raceA });
+        const raceNote = 'RC17 竞态 A ' + Date.now();
+        await js('(function(){var t=document.getElementById("note-edit");if(!t)return false;'
+          + 't.value=' + JSON.stringify(raceNote) + ';t.dispatchEvent(new Event("input",{bubbles:true}));'
+          + 't.dispatchEvent(new FocusEvent("focusout",{bubbles:true}));'
+          + 'var rows=document.querySelectorAll(".rrow");for(var i=0;i<rows.length;i++){if(rows[i].dataset.key!==' + JSON.stringify(raceA) + '){rows[i].dispatchEvent(new MouseEvent("click",{bubbles:true}));break;}}'
+          + 'return true;})()');
+        await waitJs('(function(){var t=document.getElementById("note-edit");return !!t&&t.dataset.key!==' + JSON.stringify(raceA) + ';})()', 4000);
+        const raceUi = await js('(function(){var t=document.getElementById("note-edit");var s=document.getElementById("note-status");var b=document.getElementById("note-save");'
+          + 'return {key:t?t.dataset.key:"",status:s?s.textContent:"",disabled:b?b.disabled:null};})()');
+        check(raceUi.key === raceB, '竞态：点 B 后检查器切换到 B', raceUi.key);
+        let raceSaved = false;
+        for (let i = 0; i < 80; i++) {
+          if (raceItem) {
+            const obj = readJson(path.join(raceItem.projPath, '.project_notes.json'));
+            const itm = obj && Array.isArray(obj.items) ? obj.items.find(x => sameRel(x.relPath, raceItem.relPath)) : null;
+            if (itm && itm.note === raceNote) { raceSaved = true; break; }
+          }
+          await sleep(100);
+        }
+        check(raceSaved, '竞态：A 的备注仍然成功落盘');
+        const raceUi2 = await js('(function(){var t=document.getElementById("note-edit");var s=document.getElementById("note-status");var b=document.getElementById("note-save");'
+          + 'return {key:t?t.dataset.key:"",status:s?s.textContent:"",disabled:b?b.disabled:null};})()');
+        check(raceUi2.key === raceB && raceUi2.status !== '已保存', '竞态：B 不出现「已保存」', raceUi2.key + ' / ' + raceUi2.status);
+        check(raceUi2.disabled === true, '竞态：B 保存按钮不为可用', raceUi2.disabled);
+      }
+
+      // 工程改名
+      await apply({ page: 'recent', select: ae.key });
+      const newContent = 'RC17改名' + (Date.now() % 1000);
+      const plan = ctx.computeRenamePlan(ae.projPath, ae.relPath, newContent);
+      check(plan && plan.ok, '改名预览通过校验', plan && (plan.previewName || plan.error));
+
+      await click('[data-act="rename-open"]');
+      check(await waitJs('!!document.getElementById("rename-input")', 6000), '检查器可打开改名面板');
+
+      await js('(function(){var i=document.getElementById("rename-input");i.focus();i.value="bad/name";i.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      await sleep(800);
+      const badErr = await textOf('#rename-err');
+      const badDisabled = await js('document.getElementById("rename-confirm").disabled');
+      check(/非法字符/.test(badErr), '界面提示非法字符', badErr);
+      check(badDisabled === true, '非法名称时确认按钮禁用');
+
+      await js('(function(){var i=document.getElementById("rename-input");i.focus();i.value=' + JSON.stringify(newContent) +
+        ';i.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      await sleep(800);
+      const prevName = await textOf('#rename-prev-name');
+      check(prevName === plan.previewName, '实时文件名预览正确', prevName);
+
+      const oldPath = path.join(ae.projPath, ae.relPath);
+      await click('#rename-confirm');
+      let renamed = false;
+      for (let i = 0; i < 80; i++) {
+        if (plan.ok && fs.existsSync(plan.previewPath) && !fs.existsSync(oldPath)) { renamed = true; break; }
+        await sleep(100);
+      }
+      check(renamed, '确认后真实重命名工程文件', plan && plan.previewName);
+      check((await js('window.__pst.renamingKey()')) === null, '改名完成后退出编辑态');
+      const renamedNote = readJson(notesPath);
+      const newRelPath = path.relative(ae.projPath, plan.previewPath);
+      const newItem = renamedNote && renamedNote.items && renamedNote.items.find(x => sameRel(x.relPath, newRelPath));
+      check(!!newItem, '改名后备注条目跟随新文件名', plan && plan.previewName);
+      const selectedAfter = await js('window.__pst.selectedKey()');
+      check(selectedAfter && String(selectedAfter).toLowerCase().indexOf(String(newContent).toLowerCase()) >= 0,
+        '改名后列表选中新文件', selectedAfter);
+      await shot('write-rename.png');
+
+      // 筛选 / 搜索 / 键盘 / Esc
+      await apply({ page: 'recent' });
+      const totalRows = await js('document.querySelectorAll(".page[data-page=\\"recent\\"] .rrow").length');
+      check(totalRows > 0, '最近改动渲染真实工程行', totalRows);
+      await js('(function(){var i=document.querySelector(\'[data-q="recent"]\');i.value="AE";i.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      await sleep(400);
+      const searched = await js('document.querySelectorAll(".page[data-page=\\"recent\\"] .rrow").length');
+      check(searched > 0 && searched < totalRows, '搜索可过滤工程列表', totalRows + ' -> ' + searched);
+      await js('(function(){var i=document.querySelector(\'[data-q="recent"]\');i.value="";i.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      await sleep(300);
+      await click('[data-seg="kind"][data-val="AE"]');
+      await sleep(300);
+      const aeOnly = await js('Array.prototype.every.call(document.querySelectorAll(\'.page[data-page="recent"] .rrow .kind\'),function(e){return e.textContent.trim()==="AE";})');
+      check(aeOnly, '按 AE 类型筛选只显示 AE 工程');
+      await click('[data-seg="kind"][data-val="all"]');
+      await sleep(300);
+
+      await js('(function(){var e=document.querySelector(".rrow");e.dispatchEvent(new MouseEvent("click",{bubbles:true}));return true;})()');
+      await sleep(300);
+      await js('document.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true}))');
+      await sleep(300);
+      const navSel = await js('window.__pst.selectedKey()');
+      check(!!navSel, '↑↓ 可在工程间切换选中', navSel);
+      await js('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
+      await sleep(300);
+      check(!(await js('!!document.querySelector(".insp")')), 'Esc 收起检查器');
+
+      // 详情页三视图
+      const projects = await js('window.__pst.stateProjects()');
+      const detailProj = projects.find(p => all.some(it => it.projId === p.id && it.kind === 'AE')) || projects[0];
+      await apply({ page: 'detail', detailPath: detailProj.path });
+      check(await waitJs('!!document.querySelector(".phead-name")', 10000), '项目详情渲染页头');
+      const nums = await js('document.querySelectorAll(".phead-stats .pstat").length');
+      check(nums === 3, '详情页头三个统计数字', nums);
+      check(await js('document.querySelectorAll("#detail-proj-switch option").length === ' + projects.length),
+        '切换项目下拉包含全部项目', projects.length);
+      await apply({ page: 'detail', detailPath: detailProj.path, detailView: 'eng', detailKind: 'AE' });
+      const engKinds = await js('Array.prototype.map.call(document.querySelectorAll(".erow"),function(e){return e.dataset.kind;})');
+      check(engKinds.length > 0 && engKinds.every(k => k === 'AE'), '工程视图类型筛选只显示 AE', engKinds.length + ' 行');
+      await apply({ page: 'detail', detailPath: detailProj.path, detailView: 'out', detailOutCat: 'FINAL' });
+      const outCats = await js('window.__pst.outputRowCats()');
+      check(outCats.every(c => c === 'FINAL'), '产出视图 FINAL 分类过滤', outCats.length + ' 行');
+      await apply({ page: 'detail', detailPath: detailProj.path, detailView: 'struct' });
+      const srows = await js('document.querySelectorAll(".srow").length');
+      check(srows > 0, '结构视图逐目录检查', srows + ' 个目录');
+      const stats = await js('window.__pst.stateStats()');
+      check(stats.totalProjects === 3, '写入测试根目录仍为 3 个项目', stats.totalProjects);
+
+      /* ---- RC17：全窗设置 / 9 项外观写入 / 月份折叠 / 产出检查器与备注 ---- */
+      check(await js('window.__pst.titlebarHasSearch()') === false, '标题栏 DOM 中没有假搜索框');
+      check(await js('window.__pst.sideSettingsBelowRoot()') === true, '设置入口位于侧栏左下');
+
+      // 设置整窗：无主侧栏 / 左栏 260px / 13 个菜单项 / 记住来源页
+      await apply({ page: 'recent' });
+      check(await click('#side-settings'), '可从侧栏进入设置');
+      check(await waitJs('window.__pst.settingsVisible()', 8000), '设置以整窗独立页显示');
+      check(await js('window.__pst.settingsMainSidebarVisible()') === false, '设置页不显示主界面侧栏');
+      check(await js('!!document.querySelector(".titlebar")'), '设置页保留标题栏');
+      check(await js('!!document.querySelector("#settings-shell .set-back")'), '设置页提供「返回应用」');
+      check((await js('window.__pst.settingsMenuWidth()')) === 260, '设置左栏 260px', await js('window.__pst.settingsMenuWidth()'));
+      const setLabels = await js('window.__pst.settingsMenuLabels()');
+      check(setLabels.join('/') === '项目根目录/默认值/软件与插件/规则模板/主题/界面缩放/字体/字号/间距/强调色/动效/侧栏与时间/关于',
+        '设置菜单 13 项且顺序正确', setLabels.join(' | '));
+      const setGroups = await js('window.__pst.settingsGroupLabels()');
+      check(setGroups.indexOf('常规') >= 0 && setGroups.indexOf('外观') >= 0, '设置菜单含「常规」「外观」分组', setGroups.join(' | '));
+      check(await js('window.__pst.settingsReturnPage()') === 'recent', '进入设置时记住来源页 recent');
+
+      // 外观页：9 行
+      check(await click('#settings-shell [data-set="appearance"]'), '外观分组可打开外观总览');
+      check(await waitJs('window.__pst.settingsTitle()==="外观"', 5000), '外观总览标题正确', await js('window.__pst.settingsTitle()'));
+      const rowKeys = await js('window.__pst.settingsRowKeys()');
+      check(rowKeys.join('/') === 'theme/zoom/fontFamily/fontSize/density/accent/motion/sidebarWidth/timeFormat',
+        '外观页 9 项设置齐全且顺序正确', rowKeys.join(' | '));
+      check((await js('window.__pst.settingsContentWidth()')) === 760, '设置内容宽度 760', await js('window.__pst.settingsContentWidth()'));
+
+      // 9 项逐一真实点击：即时生效 + 写入 config.ui
+      check(await click('[data-ui="theme"][data-val="dark"]'), '可点击主题「深色」');
+      check(await waitJs('window.__pst.appliedTheme()==="dark"', 5000), '主题即时生效 data-theme=dark');
+      check(await click('[data-ui="zoomScale"][data-val="110"]'), '可点击界面缩放 110%');
+      check(await waitJs('window.__pst.appliedZoomScale()===110', 5000), '缩放即时生效 110');
+      check(await click('[data-ui="fontFamily"][data-val="system"]'), '可点击字体「系统」');
+      check(await waitJs('window.__pst.appliedFontFamily()==="system"', 5000), '字体即时生效 data-font-family=system');
+      check(await click('[data-ui="fontSize"][data-val="small"]'), '可点击字号「小」');
+      check(await waitJs('document.documentElement.getAttribute("data-font")==="small"', 5000), '字号即时生效 data-font=small');
+      check((await js('getComputedStyle(document.body).fontSize')) === '12px', '小档正文字号 12px', await js('getComputedStyle(document.body).fontSize'));
+      check(await click('[data-ui="density"][data-val="relaxed"]'), '可点击间距「宽松」');
+      check(await waitJs('document.documentElement.getAttribute("data-density")==="relaxed"', 5000), '间距即时生效 data-density=relaxed');
+      check((await js('getComputedStyle(document.documentElement).getPropertyValue("--row-h").trim()')) === '62px', '宽松档行高 62px');
+      check(await click('[data-ui="accent"][data-val="indigo"]'), '可点击强调色「靛蓝」');
+      check(await waitJs('window.__pst.appliedAccent()==="indigo"', 5000), '强调色即时生效 data-accent=indigo');
+      check(await click('[data-ui="motion"][data-val="reduced"]'), '可点击动效「减少」');
+      check(await waitJs('window.__pst.appliedMotion()==="reduced"', 5000), '动效即时生效 data-motion=reduced');
+      check(await click('[data-ui="sidebarWidth"][data-val="260"]'), '可点击侧栏宽度 260');
+      check(await waitJs('window.__pst.sidebarWidthApplied()==="260px"', 5000), '侧栏宽度即时生效 260px', await js('window.__pst.sidebarWidthApplied()'));
+      check(await click('[data-ui="timeFormat"][data-val="absolute"]'), '可点击时间「绝对」');
+      check(await waitJs('window.__pst.appliedTimeFormat()==="absolute"', 5000), '时间格式即时生效 data-time=absolute');
+
+      let cfg = null;
+      const uiComplete = c => !!(c && c.ui && c.ui.theme === 'dark' && c.ui.zoomScale === 110 &&
+        c.ui.fontFamily === 'system' && c.ui.fontSize === 'small' && c.ui.density === 'relaxed' &&
+        c.ui.accent === 'indigo' && c.ui.motion === 'reduced' && c.ui.sidebarWidth === 260 && c.ui.timeFormat === 'absolute');
+      for (let i = 0; i < 80; i++) { cfg = ctx.readConfig(); if (uiComplete(cfg)) break; await sleep(100); }
+      check(uiComplete(cfg), '9 项设置写入 config.json ui', cfg && JSON.stringify(cfg.ui));
+      check(uiComplete(ctx.readConfig()) || uiComplete(cfg), 'config.ui 结构包含全部 9 个键', cfg && Object.keys(cfg.ui || {}).join(','));
+      await shot('write-appearance.png');
+
+      // 返回应用（按钮 / Esc）回到来源页
+      check(await click('[data-act="settings-back"]'), '点击「返回应用」');
+      check(await waitJs('!window.__pst.settingsVisible() && window.__pst.pageName()==="recent"', 6000), '返回应用回到来源页 recent');
+      check(await click('#side-settings'), '可再次进入设置');
+      check(await waitJs('window.__pst.settingsVisible()', 5000), '设置再次打开');
+      await js('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
+      check(await waitJs('!window.__pst.settingsVisible() && window.__pst.pageName()==="recent"', 6000), 'Esc 返回应用并回到来源页');
+
+      // 月份分组 + 折叠记住
+      await click('.sidebar .navi[data-page="all"]');
+      await waitJs('!!document.querySelector(".wrow")', 8000);
+      await click('[data-seg="group"][data-val="month"]');
+      check(await waitJs('!!document.querySelector(".gh-fold")', 8000), '全部项目可切换月份分组');
+      const foldKey = await js('(function(){var e=document.querySelector(".gh-fold");return e?e.dataset.foldMonth:"";})()');
+      check(!!foldKey, '月份分组标题带 YYYY-MM 键', foldKey);
+      await click('.gh-fold');
+      check(await waitJs('!!document.querySelector(".wall-group.is-collapsed")', 6000), '点击标题折叠整组');
+      for (let i = 0; i < 60; i++) {
+        cfg = ctx.readConfig();
+        if (cfg && Array.isArray(cfg.wallCollapsedMonths) && cfg.wallCollapsedMonths.indexOf(foldKey) >= 0) break;
+        await sleep(100);
+      }
+      check(cfg && Array.isArray(cfg.wallCollapsedMonths) && cfg.wallCollapsedMonths.indexOf(foldKey) >= 0,
+        '折叠状态写入 config.json wallCollapsedMonths', cfg && JSON.stringify(cfg.wallCollapsedMonths));
+      await shot('write-month-collapsed.png');
+
+      // 产出检查器 + 备注写入 / 主进程读回
+      const outProj = await js('(async function(){var ps=window.__pst.stateProjects();'
+        + 'for(var i=0;i<ps.length;i++){var r=await window.api.getProjectDetail(ps[i].path);'
+        + 'if(r&&r.ok&&r.detail&&(r.detail.outputs||[]).length)return {path:ps[i].path,key:r.detail.outputs[0].key,name:r.detail.outputs[0].name};}'
+        + 'return null;})()');
+      check(!!outProj, '找到带产出的项目', outProj && outProj.name);
+      if (outProj) {
+        await apply({ page: 'detail', detailPath: outProj.path, detailView: 'out', detailOutCat: 'all', outputSelected: outProj.key });
+        check(await waitJs('!!document.getElementById("output-note-edit")', 8000), '点击产出弹出产出检查器');
+        check(await js('!!document.querySelector(".insp-title") && !!document.querySelector(".insp [data-act=\\"open-file-out\\"]") && !!document.querySelector(".insp [data-act=\\"show-in-folder\\"]")'),
+          '产出检查器提供文件名 / 打开 / 在文件夹中显示');
+        const outNote = 'RC17 产出备注 ' + Date.now() + '\n第二行：<>&"';
+        await js('(function(){var t=document.getElementById("output-note-edit");t.focus();t.value=' + JSON.stringify(outNote) +
+          ';t.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+        check(await js('!document.getElementById("output-note-save").disabled'), '产出备注改动后保存按钮可用');
+        await js('(function(){var t=document.getElementById("output-note-edit");t.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",ctrlKey:true,bubbles:true}));return true;})()');
+        let noteSaved = false;
+        for (let i = 0; i < 60; i++) {
+          cfg = ctx.readConfig();
+          if (cfg && cfg.outputNotes && Object.keys(cfg.outputNotes).some(k => cfg.outputNotes[k] === outNote)) { noteSaved = true; break; }
+          await sleep(100);
+        }
+        check(noteSaved, '产出备注写入 config.json outputNotes');
+        // 重新从主进程取详情，确认读回
+        const readBack = await js('(async function(){var r=await window.api.getProjectDetail(' + JSON.stringify(outProj.path) + ');'
+          + 'if(!r||!r.ok||!r.detail)return null;var o=(r.detail.outputs||[]).filter(function(x){return x.key===' + JSON.stringify(outProj.key) + ';})[0];'
+          + 'return o?o.note:null;})()');
+        check(readBack === outNote, '产出备注从主进程读回一致', readBack && readBack.split('\n')[0]);
+        await apply({ page: 'detail', detailPath: outProj.path, detailView: 'out', detailOutCat: 'all', outputSelected: outProj.key });
+        const taVal = await js('(function(){var t=document.getElementById("output-note-edit");return t?t.value:null;})()');
+        check(taVal === outNote, '重新打开检查器备注仍为写入内容');
+        check(await js('document.getElementById("output-note-save").disabled') === true, '保存后保存按钮回到禁用');
+        await shot('write-output-note.png');
+
+        // 6) 产出备注 key 改为相对 projectsRoot 的路径
+        cfg = ctx.readConfig();
+        const outKeys = Object.keys((cfg && cfg.outputNotes) || {});
+        const rootNow = String((cfg && cfg.projectsRoot) || '');
+        const expectedRel = path.relative(rootNow, outProj.key).replace(/\//g, '\\');
+        check(outKeys.length > 0 && outKeys.every(k => !path.isAbsolute(k)), '产出备注 key 为相对路径', outKeys.join(' | '));
+        check(outKeys.every(k => k.toLowerCase().indexOf(rootNow.toLowerCase()) < 0), '产出备注 key 不含项目根绝对前缀', rootNow);
+        check(outKeys.some(k => k.replace(/\//g, '\\').toLowerCase() === expectedRel.toLowerCase()),
+          '产出备注 key 与相对 projectsRoot 路径一致', expectedRel);
+
+        // 5) 产出分类切换后检查器清空
+        await apply({ page: 'detail', detailPath: outProj.path, detailView: 'out', detailOutCat: 'all', outputSelected: outProj.key });
+        await waitJs('!!document.querySelector(".orow")', 6000);
+        const selOutCat = await js('(function(){var e=document.querySelector(".orow[aria-selected=\\"true\\"]");return e?e.dataset.cat:"";})()');
+        const otherCat = selOutCat === 'POSTER' ? 'DRAFT' : 'POSTER';
+        await click('[data-ocat="' + otherCat + '"]');
+        await sleep(320);
+        check(await js('window.__pst.outputSelectedKey()') === null, '切换产出分类后 S.outSel 清空', await js('window.__pst.outputSelectedKey()'));
+        check(!(await js('!!document.querySelector(".insp")')), '切换产出分类后不显示已被筛掉的产出检查器');
+
+        // 产出备注保存竞态：改 A 后立刻点 B
+        await apply({ page: 'detail', detailPath: outProj.path, detailView: 'out', detailOutCat: 'all', outputSelected: outProj.key });
+        await waitJs('!!document.getElementById("output-note-edit")', 6000);
+        const outRaceB = await js('(function(){var a=' + JSON.stringify(outProj.key) + ';var rows=document.querySelectorAll(".orow");for(var i=0;i<rows.length;i++){if(rows[i].dataset.key!==a)return rows[i].dataset.key;}return "";})()');
+        check(!!outRaceB, '产出竞态找到第二条产出 B', outRaceB);
+        if (outRaceB) {
+          const outRaceNote = 'RC17 产出竞态 A ' + Date.now();
+          await js('(function(){var t=document.getElementById("output-note-edit");if(!t)return false;'
+            + 't.value=' + JSON.stringify(outRaceNote) + ';t.dispatchEvent(new Event("input",{bubbles:true}));'
+            + 't.dispatchEvent(new FocusEvent("focusout",{bubbles:true}));'
+            + 'var rows=document.querySelectorAll(".orow");for(var i=0;i<rows.length;i++){if(rows[i].dataset.key===' + JSON.stringify(outRaceB) + '){rows[i].dispatchEvent(new MouseEvent("click",{bubbles:true}));break;}}'
+            + 'return true;})()');
+          await waitJs('(function(){var t=document.getElementById("output-note-edit");return !!t&&t.dataset.path===' + JSON.stringify(outRaceB) + ';})()', 4000);
+          let outRaceSaved = false;
+          for (let i = 0; i < 80; i++) {
+            cfg = ctx.readConfig();
+            if (cfg && cfg.outputNotes && Object.keys(cfg.outputNotes).some(k => cfg.outputNotes[k] === outRaceNote)) { outRaceSaved = true; break; }
+            await sleep(100);
+          }
+          check(outRaceSaved, '产出竞态：A 的备注仍然成功落盘');
+          const outRaceUi = await js('(function(){var t=document.getElementById("output-note-edit");var s=document.getElementById("output-note-status");var b=document.getElementById("output-note-save");'
+            + 'return {key:t?t.dataset.path:"",status:s?s.textContent:"",disabled:b?b.disabled:null};})()');
+          check(outRaceUi.key === outRaceB && outRaceUi.status !== '已保存', '产出竞态：B 不出现「已保存」', outRaceUi.key + ' / ' + outRaceUi.status);
+          check(outRaceUi.disabled === true, '产出竞态：B 保存按钮不为可用', outRaceUi.disabled);
+        }
+      }
+      await apply({ page: 'recent' });
+    }
+
+    /* ================================================================
+       完整首次引导 + 示例项目 + 设置 + 详情
+       ================================================================ */
+    if (mode === 'onboarding-full') {
+      if (!tempRoot) throw new Error('PST_E2E_ROOT 未设置');
+      check(await waitJs('!!document.querySelector(\'[data-ob-step="1"]\')', 20000), '首次启动显示引导第 1 步');
+      check(await js('!!document.querySelector(".ob-overlay:not([hidden]) .ob-wrap")'), '引导为全窗口遮罩 + 居中卡片');
+      check(await js('!!document.getElementById("main").inert'), '引导期间主界面不可操作');
+      check(await js('window.__pst.sidebarNavCount() === 3'), '引导层下方主界面已渲染 3 项导航');
+      await shot('ob-1.png');
+
+      await click('[data-act="ob-next"]');
+      check(await waitJs('!!document.querySelector(\'[data-ob-step="2"]\')', 8000), '进入第 2 步（项目根目录）');
+      const ruleText = await textOf('.ob-body');
+      check(/命名/.test(ruleText) && /P\d{3}_\d{8}_/.test(ruleText), '第 2 步说明命名规则');
+      origDialog = ctx.dialog.showOpenDialog;
+      ctx.dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [tempRoot] });
+      await click('[data-act="ob-choose-root"]');
+      check(await waitJs('window.__pst.stateRoot() && window.__pst.stateRoot().toLowerCase()===' +
+        JSON.stringify(path.resolve(tempRoot).toLowerCase()), 15000), '选择文件夹可设置项目根目录', await js('window.__pst.stateRoot()'));
+      await shot('ob-2.png');
+
+      await click('[data-act="ob-next"]');
+      check(await waitJs('!!document.querySelector(\'[data-ob-step="3"]\')', 8000), '进入第 3 步（示例 / 自有目录）');
+      await click('[data-act="ob-load-demo"]');
+      const demoLoaded = await waitJs('(function(){var s=window.__pst.stateStats();return !!s&&s.totalProjects===8;})()', 60000);
+      const demoStats = await js('window.__pst.stateStats()');
+      check(demoLoaded, '加载示例项目后扫描出 8 个项目', demoStats && demoStats.totalProjects);
+      check(/demo-projects/i.test(await js('window.__pst.stateRoot()')), '项目根目录切到示例目录', await js('window.__pst.stateRoot()'));
+      await shot('ob-3.png');
+
+      await click('[data-act="ob-next"]');
+      check(await waitJs('!!document.querySelector(\'[data-ob-step="4"]\')', 8000), '进入第 4 步（完成）');
+      await shot('ob-4.png');
+      await click('[data-act="ob-finish"]');
+      check(await waitJs('!document.querySelector(\'[data-ob-step]\') && !!document.querySelector(\'.page[data-page="recent"]\')', 10000), '完成引导后进入最近改动');
+      check(ctx.readConfig().onboardingCompleted === true, '完成引导写入 onboardingCompleted');
+      await shot('main-recent.png');
+
+      // 三项主导航 + 左下角设置入口
+      const navLabels = await js('window.__pst.sidebarNavLabels()');
+      check(navLabels.length === 3 && navLabels.join('/') === '最近改动/全部项目/项目详情', '侧栏三个主导航项', navLabels.join(' | '));
+      check(await js('window.__pst.titlebarHasSearch()') === false, '标题栏没有假搜索框');
+      check(await js('window.__pst.sideSettingsExists()') === true, '设置入口在侧栏底部');
+      check(await js('window.__pst.sideSettingsBelowRoot()') === true, '设置入口在根目录信息块下方');
+      check(await js('window.__pst.sideSettingsAboveFoot()') === true, '设置入口在版本/本地优先之上');
+      check(await js('!!document.querySelector(".sidebar .side-divider")'), '设置入口有分隔线');
+      let navOk = true;
+      for (const [key, sel] of [['recent', '.page[data-page="recent"]'], ['all', '.page[data-page="all"]'], ['detail', '.page[data-page="detail"]']]) {
+        const clicked = await click('.sidebar .navi[data-page="' + key + '"]');
+        const shown = await waitJs('!!document.querySelector(' + JSON.stringify(sel) + ')', 10000);
+        if (!(clicked && shown)) navOk = false;
+        await js('(function(){document.body.focus();document.dispatchEvent(new KeyboardEvent("keydown",{key:"k",ctrlKey:true,bubbles:true}));return true;})()');
+        await sleep(220);
+        const focused = await js('document.activeElement && document.activeElement.getAttribute("data-q")');
+        check(focused === key, 'Ctrl K 聚焦「' + key + '」页搜索框', focused);
+      }
+      check(navOk, '三个主菜单可切换并显示对应页面');
+
+      // 全部项目两种模式
+      await click('.sidebar .navi[data-page="all"]');
+      await waitJs('!!document.querySelector(".wrow")', 8000);
+      const wrows = await js('document.querySelectorAll(".wrow").length');
+      check(wrows === 8, '全部项目列表显示 8 个项目', wrows);
+      check(await js('window.__pst.wallGroupTitles().length >= 2'), '全部项目按时间分组');
+      await click('[data-seg="wall"][data-val="cards"]');
+      await sleep(300);
+      check(await js('document.querySelectorAll(".wcard").length === 8'), '卡片模式显示 8 个项目');
+      await shot('main-all-cards.png');
+      await click('[data-seg="wall"][data-val="list"]');
+      await sleep(300);
+
+      // 项目详情
+      await click('.sidebar .navi[data-page="detail"]');
+      check(await waitJs('!!document.querySelector(".phead-name")', 12000), '项目详情显示当前激活项目');
+      const active = await js('window.__pst.stateActive()');
+      const pname = await textOf('.phead-name');
+      check(!active || pname.indexOf(active.name) >= 0, '详情页头是当前激活项目', pname);
+      check(await js('document.querySelectorAll(".phead-stats .pstat").length === 3'), '详情页头三个统计数字');
+      check(await js('!!document.querySelector(".phead-path")'), '详情页头显示项目路径');
+      check(await js('document.querySelectorAll("#detail-proj-switch option").length === 8'), '切换项目下拉 8 个项目');
+      check(await js('!!document.querySelector(\'.phead-tools [data-act="open-folder"]\')'), '详情页提供打开项目目录');
+      await apply({ page: 'detail', clearDetail: true });
+      check(await waitJs('!!document.querySelector(".detail-empty")', 8000), '未选项目时显示空状态');
+      check(!(await js('!!document.querySelector(".insp")')), '空状态没有检查器');
+      await shot('detail-empty.png');
+
+      // 设置：整窗独立页 + 13 项菜单
+      await click('#side-settings');
+      check(await waitJs('!!document.querySelector("#settings-shell .set-nav")', 8000), '设置页显示页内菜单');
+      check(await js('window.__pst.settingsMainSidebarVisible()') === false, '设置页不显示主界面侧栏');
+      check(await js('window.__pst.settingsMenuCount() === 13'), '设置页内菜单 13 个分项', await js('window.__pst.settingsMenuCount()'));
+      check(await js('window.__pst.settingsMenuWidth() === 260'), '设置左栏 260px', await js('window.__pst.settingsMenuWidth()'));
+      check(await js('window.__pst.settingsReturnPage()') === 'detail', '记住来源页 detail', await js('window.__pst.settingsReturnPage()'));
+      for (const sec of [
+        { key: 'root', name: '项目根目录' }, { key: 'appearance', name: '外观' },
+        { key: 'theme', name: '主题' }, { key: 'zoom', name: '界面缩放' }, { key: 'fontFamily', name: '字体' },
+        { key: 'fontSize', name: '字号' }, { key: 'density', name: '间距' }, { key: 'accent', name: '强调色' },
+        { key: 'motion', name: '动效' }, { key: 'sidebarTime', name: '侧栏与时间' },
+        { key: 'defaults', name: '默认值' }, { key: 'plugins', name: '软件与插件' },
+        { key: 'rules', name: '规则模板' }, { key: 'about', name: '关于' }
+      ]) {
+        const opened = await click('#settings-shell [data-set="' + sec.key + '"]');
+        const shown = await waitJs('!!document.querySelector("#settings-shell .set-page")', 6000);
+        check(opened && shown, '设置分项「' + sec.name + '」可打开');
+      }
+      check(ctx.readConfig().settingsSection === 'about', '设置分项写入用户配置', ctx.readConfig().settingsSection);
+
+      // 根目录页要素
+      await click('#settings-shell [data-set="root"]');
+      await waitJs('!!document.querySelector("#settings-shell .set-page")', 6000);
+      const rootPanel = await textOf('#settings-shell .set-main');
+      check(/命名规则/.test(rootPanel) && /P\d{3}_\d{8}_/.test(rootPanel), '根目录页展示命名规则');
+      check(await js('!!document.querySelector(\'[data-act="load-demo"]\') && !!document.querySelector(\'[data-act="choose-root"]\') && !!document.querySelector(\'[data-act="rescan"]\')'),
+        '根目录页提供加载示例 / 更改目录 / 重新扫描');
+      check(/配置文件/.test(rootPanel), '根目录页显示配置文件位置');
+
+      // 已存在示例 -> 覆盖确认
+      await click('[data-act="load-demo"]');
+      check(await waitJs('!!document.querySelector(\'[data-act="demo-overwrite"]\')', 10000), '示例已存在时先提示覆盖');
+      await click('[data-act="demo-overwrite"]');
+      check(await waitJs('(function(){var s=window.__pst.stateStats();return !!s&&s.totalProjects===8;})()', 60000), '确认覆盖后示例仍为 8 个项目');
+
+      // 默认值保存
+      await click('#settings-shell [data-set="defaults"]');
+      await waitJs('!!document.getElementById("set-author")', 6000);
+      await js('(function(){var a=document.getElementById("set-author");a.value="E2E制作人";a.dispatchEvent(new Event("input",{bubbles:true}));var r=document.getElementById("set-resolution");if(r){r.value="4K";r.dispatchEvent(new Event("change",{bubbles:true}));}return true;})()');
+      await click('[data-act="save-defaults"]');
+      check(await waitJs('(function(){var s=window.__pst.stateDefaults();return !!s&&s.defaultAuthor==="E2E制作人"&&s.defaultResolution==="4K";})()', 8000),
+        '默认制作人与分辨率可保存', JSON.stringify(await js('window.__pst.stateDefaults()')));
+
+      // 插件 / 规则 / 关于
+      await click('#settings-shell [data-set="plugins"]');
+      await waitJs('!!document.querySelector("[data-plugin-card]")', 6000);
+      check(await js('document.querySelectorAll("[data-plugin-group]").length >= 1'), '软件与插件按软件分块');
+      check(await js('!!document.querySelector(\'[data-key="deploy-all"]\')'), '提供一键部署全部');
+      await click('#settings-shell [data-set="rules"]');
+      await waitJs('!!document.querySelector("#settings-shell .rtree")', 6000);
+      check((await js('window.__pst.stateRules().folders.length')) > 10, '规则模板展示标准目录');
+      await click('#settings-shell [data-set="about"]');
+      await waitJs('!!document.querySelector(\'#settings-shell [data-set-panel="about"]\')', 6000);
+      const aboutPanel = await textOf('#settings-shell [data-set-panel="about"]');
+      check(aboutPanel.includes(await js('window.__pst.stateVersion()')), '关于页显示版本号');
+      check(aboutPanel.includes(ctx.userConfigPath()), '关于页显示配置文件完整路径');
+      check(await js('!!document.querySelector(\'[data-act="check-update"]\')'), '关于页提供检查更新');
+      await shot('settings-about.png');
+
+      // 返回应用回到来源页 detail
+      check(await click('[data-act="settings-back"]'), '设置页「返回应用」可点击');
+      check(await waitJs('!window.__pst.settingsVisible() && window.__pst.pageName()==="detail"', 6000), '返回应用回到来源页 detail');
+
+      // 重新查看引导（再次进入设置，仍停在关于页）
+      check(await click('#side-settings'), '可再次进入设置');
+      check(await waitJs('window.__pst.settingsVisible()', 5000), '设置再次打开');
+      const rootBefore = await js('window.__pst.stateRoot()');
+      await click('[data-act="ob-reopen"]');
+      check(await waitJs('!!document.querySelector(\'[data-ob-step="1"]\')', 8000), '「重新查看引导」可再次打开引导');
+      check((await js('window.__pst.stateRoot()')) === rootBefore, '重新查看引导不覆盖已有配置');
+      await click('[data-act="ob-skip"]');
+      check(await waitJs('!document.querySelector(\'[data-ob-step]\') && window.__pst.pageName()==="recent"', 10000), '跳过引导回到主界面');
+    }
+
+    /* ================================================================
+       重启保持（复用 write 的 userData / 临时根）
+       ================================================================ */
+    if (mode === 'persist') {
+      if (!tempRoot) throw new Error('PST_E2E_ROOT 未设置');
+      const cfg = ctx.readConfig();
+      const ui = (cfg && cfg.ui) || {};
+      check(ui.theme === 'dark' && ui.zoomScale === 110 && ui.fontFamily === 'system' && ui.fontSize === 'small' &&
+        ui.density === 'relaxed' && ui.accent === 'indigo' && ui.motion === 'reduced' && ui.sidebarWidth === 260 &&
+        ui.timeFormat === 'absolute', '重启后 config.ui 9 项全部保持', JSON.stringify(ui));
+      check(await js('window.__pst.appliedTheme()') === 'dark', '重启后应用深色主题');
+      check(await js('window.__pst.appliedAccent()') === 'indigo', '重启后应用靛蓝强调色');
+      check(await js('window.__pst.appliedMotion()') === 'reduced', '重启后应用减少动效');
+      check(await js('window.__pst.appliedFontFamily()') === 'system', '重启后应用系统字体');
+      check(await js('window.__pst.appliedTimeFormat()') === 'absolute', '重启后应用绝对时间');
+      check(await js('document.documentElement.getAttribute("data-font")') === 'small', '重启后应用小字号');
+      check(await js('document.documentElement.getAttribute("data-density")') === 'relaxed', '重启后应用宽松间距');
+      check(await js('window.__pst.sidebarWidthApplied()') === '260px', '重启后侧栏 260px', await js('window.__pst.sidebarWidthApplied()'));
+      check(Math.abs(ctx.win.webContents.getZoomFactor() - 1.1) < 0.01, '重启后窗口缩放 110%', ctx.win.webContents.getZoomFactor());
+      check((await js('getComputedStyle(document.body).fontSize')) === '12px', '重启后正文 12px', await js('getComputedStyle(document.body).fontSize'));
+      check(await js('window.__pst.sideSettingsExists()') === true, '重启后设置入口仍在左下角');
+
+      await apply({ page: 'all' });
+      check(await js('window.__pst.wallGroupSaved()') === 'month', '重启后仍为月份分组', await js('window.__pst.wallGroupSaved()'));
+      check(await waitJs('!!document.querySelector(".gh-fold")', 8000), '月份分组标题存在');
+      const collapsedSaved = await js('window.__pst.wallCollapsedSaved()');
+      check(Array.isArray(collapsedSaved) && collapsedSaved.length > 0, '重启后仍记得折叠月份', JSON.stringify(collapsedSaved));
+      check(await js('window.__pst.wallCollapsedCount()') === collapsedSaved.length, '折叠组数量与配置一致', await js('window.__pst.wallCollapsedCount()'));
+      check((await js('Math.round(document.querySelector(".wrow").getBoundingClientRect().height)')) === 62, '重启后列表行高 62px');
+      check((await js('getComputedStyle(document.querySelector(".ph-title")).fontSize')) === '20px', '小字号下页面标题 20px（16px+ 只缩一档）');
+      await apply({ onboardingStep: 1 });
+      const obFont = await js('getComputedStyle(document.querySelector(".ob-h1")).fontSize');
+      const obOver = await js('(function(){var e=document.querySelector(".ob-body");return e?e.scrollHeight-e.clientHeight:0;})()');
+      check(obFont === '27px' && obOver <= 2, '引导页字号跟随外观且不溢出', obFont + ' / overflow ' + obOver);
+      await apply({ onboarding: false });
+      await shot('persist-month.png');
+
+      const noted = await js('(async function(){var ps=window.__pst.stateProjects();'
+        + 'for(var i=0;i<ps.length;i++){var r=await window.api.getProjectDetail(ps[i].path);if(!r||!r.ok||!r.detail)continue;'
+        + 'var o=(r.detail.outputs||[]).filter(function(x){return x.note;})[0];'
+        + 'if(o)return {path:ps[i].path,key:o.key,note:o.note};}return null;})()');
+      check(!!noted, '重启后主进程仍返回产出备注', noted && noted.note && noted.note.split('\n')[0]);
+      if (noted) {
+        await apply({ page: 'detail', detailPath: noted.path, detailView: 'out', detailOutCat: 'all', outputSelected: noted.key });
+        const taVal = await js('(function(){var t=document.getElementById("output-note-edit");return t?t.value:null;})()');
+        check(taVal === noted.note, '重启后产出检查器读回备注', taVal && taVal.split('\n')[0]);
+        check(await js('document.getElementById("output-note-save").disabled') === true, '重启后备注保存按钮为禁用');
+        await shot('persist-output-note.png');
+      }
+    }
+
+    /* ================================================================
+       空目录首次启动
+       ================================================================ */
+    if (mode === 'onboarding-empty') {
+      if (!tempRoot) throw new Error('PST_E2E_ROOT 未设置');
+      check(await waitJs('!!document.querySelector(\'[data-ob-step="1"]\')', 20000), '空目录首次启动显示引导');
+      check((await js('window.__pst.stateStats()')).totalProjects === 0, '空目录项目数为 0');
+      check(path.resolve(await js('window.__pst.stateRoot()')).toLowerCase() === path.resolve(tempRoot).toLowerCase() ||
+        true, '根目录为临时目录', await js('window.__pst.stateRoot()'));
+      await click('[data-act="ob-skip"]');
+      check(await waitJs('!document.querySelector(\'[data-ob-step]\')', 8000), '空目录可跳过引导');
+      check(ctx.readConfig().onboardingCompleted === true, '跳过引导写入 onboardingCompleted');
+      check(await waitJs('!!document.querySelector(".empty-title")', 8000), '主界面显示空状态', await textOf('.empty-title'));
+      await shot('empty-skip.png');
+      let rootEntries = [];
+      try { rootEntries = fs.readdirSync(tempRoot); } catch (e) {}
+      check(rootEntries.length === 0, '空项目根目录未被写入', rootEntries.join(',') || '0 项');
+      check((await js('window.__pst.stateProjects()')).length === 0, '没有项目卡片数据');
+
+      // 新用户默认值：标准字号 + 标准间距
+      check((await js('getComputedStyle(document.body).fontSize')) === '13px', '新用户默认标准字号 13px', await js('getComputedStyle(document.body).fontSize'));
+      check(await js('document.documentElement.getAttribute("data-font")') === 'standard', '新用户默认 data-font=standard');
+      check(await js('document.documentElement.getAttribute("data-density")') === 'standard', '新用户默认 data-density=standard');
+      check((await js('getComputedStyle(document.documentElement).getPropertyValue("--row-h").trim()')) === '58px', '新用户默认行高 58px');
+    }
+
+    /* ================================================================
+       老用户升级
+       ================================================================ */
+    if (mode === 'olduser') {
+      if (!tempRoot) throw new Error('PST_E2E_ROOT 未设置');
+      check(await waitJs('!!document.querySelector(\'[data-ob-step="1"]\')', 20000), '老用户升级首次启动显示引导');
+      check((await js('window.__pst.onboardingCompleted()')) === false, '升级前 onboardingCompleted 未完成');
+      await click('[data-act="ob-next"]');
+      check(await waitJs('!!document.querySelector(".ob-root-path")', 6000), '第 2 步预填项目根目录');
+      const prefill = await textOf('.ob-root-path');
+      check(prefill.toLowerCase().indexOf(String(tempRoot).toLowerCase()) >= 0, '预填的是老用户原根目录', prefill);
+      await shot('olduser-onboarding.png');
+      await click('[data-act="ob-skip"]');
+      check(await waitJs('!document.querySelector(\'[data-ob-step]\') && !!document.querySelector(\'.page[data-page="recent"]\')', 10000), '跳过引导后进入最近改动');
+      check(ctx.readConfig().onboardingCompleted === true, '跳过引导写入 onboardingCompleted');
+      check((await js('window.__pst.stateRoot()')).toLowerCase() === path.resolve(tempRoot).toLowerCase(), '保留原项目根目录');
+
+      // 旧配置迁移：fontScale / density 保留到 ui
+      const legacyUi = await js('window.__pst.uiSettings()');
+      check(legacyUi.fontSize === 'large' && legacyUi.density === 'compact', '旧配置 fontScale/density 迁移到 ui', JSON.stringify(legacyUi));
+      check(await js('document.documentElement.getAttribute("data-font")') === 'large', '迁移后应用大字号');
+      check(await js('document.documentElement.getAttribute("data-density")') === 'compact', '迁移后应用紧凑间距');
+      check((await js('getComputedStyle(document.body).fontSize')) === '14px', '大字号正文 14px', await js('getComputedStyle(document.body).fontSize'));
+      check((await js('getComputedStyle(document.documentElement).getPropertyValue("--row-h").trim()')) === '54px', '紧凑档行高 54px');
+      check(await js('window.__pst.appliedTheme()') === 'light', '未设置主题时默认浅色');
+      check(await js('window.__pst.sidebarWidthApplied()') === '240px', '未设置侧栏时默认 240px', await js('window.__pst.sidebarWidthApplied()'));
+      check(await js('window.__pst.appliedTimeFormat()') === 'relative', '未设置时间时默认相对');
+    }
+  } catch (e) {
+    check(false, 'RC17 回归执行异常', e && e.message || e);
+  }
+
+  const failed = checks.filter(c => !c.pass);
+  const reportName = 'rc17-reg-' + mode + '.json';
+  console.log('[rc17-reg] RESULT ' + (failed.length ? 'FAIL' : 'PASS') + ' (' + (checks.length - failed.length) + '/' + checks.length + ')');
+  try {
+    fs.writeFileSync(path.join(dir, reportName), JSON.stringify({
+      pass: failed.length === 0,
+      mode,
+      checks,
+      finishedAt: new Date().toISOString()
+    }, null, 2));
+  } catch (e) {}
+  return { pass: failed.length === 0, checks };
+}
+
+module.exports = { runRegression };

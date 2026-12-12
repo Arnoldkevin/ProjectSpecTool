@@ -1,0 +1,245 @@
+'use strict';
+
+/* run-rc17-regression.js — RC17 真机回归（v4 版式）
+ *
+ *   cd app
+ *   node scripts/run-rc17-regression.js
+ *
+ * 依次启动 5 次真实 Electron（write/persist 共用 userData 与临时根，其余独立）：
+ *   1) write             标记 / 备注 / 改名 / 全窗设置 9 项外观 / 月份折叠 / 产出备注
+ *   2) persist           同一用户配置重启，验证 9 项外观 / 折叠 / 产出备注保持
+ *   3) onboarding-full   四步引导 + 示例项目 + 设置 13 项 + 详情页
+ *   4) onboarding-empty  空目录首次启动 + 跳过 + 新用户默认值
+ *   5) olduser           老用户升级（有根目录、无 onboardingCompleted、旧 fontScale/density）
+ *
+ * 运行前后快照 D:\Project\2026 与真实插件目录，确认零写入。
+ * 报告输出到 screenshots/v3.0-rc.17/regression/（可用 PST_RC17_REG_OUT 覆盖）。
+ */
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const appDir = path.resolve(__dirname, '..');
+const repoDir = path.resolve(appDir, '..');
+const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+const base = process.env.PST_RC17_REG_TEMP
+  ? path.resolve(process.env.PST_RC17_REG_TEMP)
+  : path.join(os.tmpdir(), 'pst-rc17-reg-' + stamp);
+const outDir = process.env.PST_RC17_REG_OUT
+  ? path.resolve(process.env.PST_RC17_REG_OUT)
+  : path.join(repoDir, 'screenshots', 'v3.0-rc.17', 'regression');
+
+function mkdirp(d) { fs.mkdirSync(d, { recursive: true }); }
+function rm(d) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) {} }
+function log(m) { console.log('[rc17-reg] ' + m); }
+
+mkdirp(base);
+mkdirp(outDir);
+
+const paths = {
+  writeRoot: path.join(base, 'write-root'),
+  userDataWrite: path.join(base, 'userdata-write'),
+  onboardRoot: path.join(base, 'onboard-root'),
+  userDataOnboard: path.join(base, 'userdata-onboard'),
+  emptyRoot: path.join(base, 'empty-root'),
+  userDataEmpty: path.join(base, 'userdata-empty'),
+  oldUserRoot: path.join(base, 'olduser-root'),
+  userDataOld: path.join(base, 'userdata-old'),
+  pluginTargets: path.join(base, 'plugin-targets'),
+  demoFull: path.join(base, 'demo-projects-full'),
+  demoEmpty: path.join(base, 'demo-projects-empty'),
+  demoOld: path.join(base, 'demo-projects-old')
+};
+for (const k of ['writeRoot', 'userDataWrite', 'onboardRoot', 'userDataOnboard',
+  'emptyRoot', 'userDataEmpty', 'oldUserRoot', 'userDataOld', 'pluginTargets']) mkdirp(paths[k]);
+
+const fixture = spawnSync(process.execPath, [path.join(appDir, 'scripts', 'build-write-fixture.js'), paths.writeRoot], { stdio: 'inherit' });
+if (fixture.status !== 0) { console.error('[rc17-reg] 写入 fixture 生成失败'); process.exit(1); }
+const fixture2 = spawnSync(process.execPath, [path.join(appDir, 'scripts', 'build-write-fixture.js'), paths.oldUserRoot, '--mini'], { stdio: 'inherit' });
+if (fixture2.status !== 0) { console.error('[rc17-reg] 老用户 fixture 生成失败'); process.exit(1); }
+
+fs.writeFileSync(path.join(paths.userDataWrite, 'config.json'), JSON.stringify({
+  projectsRoot: paths.writeRoot,
+  defaultAuthor: '凯文',
+  lastProjectPath: '',
+  defaultResolution: '1080p',
+  onboardingCompleted: true,
+  firstRunCompleted: true
+}, null, 2) + '\n', 'utf8');
+
+fs.writeFileSync(path.join(paths.userDataOld, 'config.json'), JSON.stringify({
+  projectsRoot: paths.oldUserRoot,
+  defaultAuthor: '老用户',
+  lastProjectPath: '',
+  defaultResolution: '1080p',
+  firstRunCompleted: true,
+  fontScale: 'large',
+  density: 'compact'
+}, null, 2) + '\n', 'utf8');
+
+let electronPath;
+try { electronPath = require('electron'); } catch (e) {
+  console.error('[rc17-reg] 未找到 electron，请先在 app/ 下执行 npm install');
+  process.exit(1);
+}
+if (typeof electronPath !== 'string') {
+  console.error('[rc17-reg] 无法解析 electron 可执行文件路径（请用 node 运行本脚本）');
+  process.exit(1);
+}
+
+function walkDir(root, out, depth) {
+  if (depth > 9) return;
+  let entries = [];
+  try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch (e) { return; }
+  for (const ent of entries) {
+    const full = path.join(root, ent.name);
+    if (ent.isDirectory()) walkDir(full, out, depth + 1);
+    else if (ent.isFile()) {
+      try {
+        const st = fs.statSync(full);
+        out.count++;
+        if (st.mtimeMs > out.maxMtimeMs) out.maxMtimeMs = st.mtimeMs;
+      } catch (e) {}
+    }
+  }
+}
+function snapshot(root) {
+  const out = { root, exists: fs.existsSync(root), count: 0, maxMtimeMs: 0 };
+  if (out.exists) walkDir(root, out, 0);
+  return out;
+}
+const PLUGIN_FILES = ['项目规范助手.jsx', 'ProjectSpecHelper.pyp', 'project_spec_helper.py'];
+function snapshotPlugins() {
+  const roots = [
+    'C:\\Program Files\\Adobe',
+    'C:\\Program Files\\Maxon',
+    path.join(process.env.APPDATA || '', 'Adobe', 'After Effects'),
+    path.join(process.env.APPDATA || '', 'Maxon'),
+    path.join(process.env.APPDATA || '', 'Blender Foundation')
+  ].filter(p => p && fs.existsSync(p));
+  const out = [];
+  for (const root of roots) {
+    (function scan(dir, depth) {
+      if (depth > 9) return;
+      let entries = [];
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+      for (const ent of entries) {
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) { scan(full, depth + 1); continue; }
+        if (PLUGIN_FILES.indexOf(ent.name) < 0) continue;
+        try { const st = fs.statSync(full); out.push({ file: full, size: st.size, mtimeMs: st.mtimeMs }); } catch (e) {}
+      }
+    })(root, 0);
+  }
+  return out;
+}
+
+function cleanEnv(extra) {
+  const env = Object.assign({}, process.env);
+  for (const k of Object.keys(env)) if (/^PST_/.test(k)) delete env[k];
+  return Object.assign(env, extra);
+}
+
+function runApp(label, extraEnv) {
+  log('--- ' + label + ' ---');
+  const res = spawnSync(electronPath, ['.'], {
+    cwd: appDir,
+    env: cleanEnv(extraEnv),
+    stdio: 'inherit',
+    windowsHide: false
+  });
+  return { ok: res.status === 0, status: res.status, error: res.error && res.error.message };
+}
+
+function readReport(name) {
+  try { return JSON.parse(fs.readFileSync(path.join(outDir, name), 'utf8')); }
+  catch (e) { return null; }
+}
+
+const beforeReal = snapshot('D:\\Project\\2026');
+const beforePlugins = snapshotPlugins();
+
+const results = {};
+results.write = runApp('写操作（标记 / 备注 / 改名）', {
+  PST_CAPTURE_DIR: outDir, PST_RC17_REG: 'write',
+  PST_E2E_ROOT: paths.writeRoot, PST_USER_DATA: paths.userDataWrite,
+  PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
+});
+results.write.report = readReport('rc17-reg-write.json');
+
+results.persist = runApp('重启保持（外观 / 月份折叠 / 产出备注）', {
+  PST_CAPTURE_DIR: outDir, PST_RC17_REG: 'persist',
+  PST_E2E_ROOT: paths.writeRoot, PST_USER_DATA: paths.userDataWrite,
+  PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
+});
+results.persist.report = readReport('rc17-reg-persist.json');
+
+results.onboarding = runApp('完整首次引导 + 示例项目', {
+  PST_CAPTURE_DIR: outDir, PST_RC17_REG: 'onboarding-full',
+  PST_E2E_ROOT: paths.onboardRoot, PST_USER_DATA: paths.userDataOnboard,
+  PST_DEMO_DEST: paths.demoFull, PST_E2E_IGNORE_LEGACY_CONFIG: '1',
+  PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
+});
+results.onboarding.report = readReport('rc17-reg-onboarding-full.json');
+
+results.empty = runApp('空目录首次启动', {
+  PST_CAPTURE_DIR: outDir, PST_RC17_REG: 'onboarding-empty',
+  PST_E2E_ROOT: paths.emptyRoot, PST_USER_DATA: paths.userDataEmpty,
+  PST_DEMO_DEST: paths.demoEmpty, PST_E2E_IGNORE_LEGACY_CONFIG: '1',
+  PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
+});
+results.empty.report = readReport('rc17-reg-onboarding-empty.json');
+
+results.olduser = runApp('老用户升级', {
+  PST_CAPTURE_DIR: outDir, PST_RC17_REG: 'olduser',
+  PST_E2E_ROOT: paths.oldUserRoot, PST_USER_DATA: paths.userDataOld,
+  PST_DEMO_DEST: paths.demoOld, PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
+});
+results.olduser.report = readReport('rc17-reg-olduser.json');
+
+const afterReal = snapshot('D:\\Project\\2026');
+const afterPlugins = snapshotPlugins();
+const realUnchanged = beforeReal.count === afterReal.count && beforeReal.maxMtimeMs === afterReal.maxMtimeMs;
+const pluginsUnchanged = JSON.stringify(beforePlugins) === JSON.stringify(afterPlugins);
+
+let total = 0, passed = 0;
+for (const r of Object.values(results)) {
+  const checks = (r.report && r.report.checks) || [];
+  total += checks.length;
+  passed += checks.filter(c => c.pass).length;
+}
+const appOk = Object.values(results).every(r => r.ok && r.report && r.report.pass);
+const pass = appOk && realUnchanged && pluginsUnchanged;
+
+const summary = {
+  pass,
+  suites: Object.fromEntries(Object.entries(results).map(([k, v]) => [k, {
+    exitOk: v.ok,
+    status: v.status,
+    total: v.report ? v.report.checks.length : 0,
+    passed: v.report ? v.report.checks.filter(c => c.pass).length : 0,
+    failed: v.report ? v.report.checks.filter(c => !c.pass).map(c => c.name + ' :: ' + c.detail) : ['缺少报告']
+  }])),
+  checksTotal: total,
+  checksPassed: passed,
+  realProjectRoot: { before: beforeReal, after: afterReal, unchanged: realUnchanged },
+  realPluginFiles: { before: beforePlugins.length, after: afterPlugins.length, unchanged: pluginsUnchanged },
+  tempBase: base,
+  finishedAt: new Date().toISOString()
+};
+fs.writeFileSync(path.join(outDir, 'rc17-regression-summary.json'), JSON.stringify(summary, null, 2) + '\n', 'utf8');
+
+console.log('\n================ RC17 回归结果 ================');
+for (const [k, v] of Object.entries(summary.suites)) {
+  console.log((v.passed === v.total && v.exitOk ? 'PASS  ' : 'FAIL  ') + k + '  ' + v.passed + '/' + v.total);
+  for (const f of v.failed) console.log('        - ' + f);
+}
+console.log('总计：' + passed + '/' + total);
+console.log('真实项目目录未变化：' + (realUnchanged ? '是' : '否') + '（' + afterReal.count + ' 个文件）');
+console.log('真实插件文件未变化：' + (pluginsUnchanged ? '是' : '否') + '（' + afterPlugins.length + ' 个）');
+console.log('报告目录：' + outDir);
+console.log('==============================================');
+
+process.exit(pass ? 0 : 1);

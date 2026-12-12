@@ -147,6 +147,7 @@ function loadConfig() {
   const seeded = ensureConfigSeeded();
   const cfg = readConfigObject();
   const projectsRoot = (cfg.projectsRoot || '').replace(/\\/g, path.sep).replace(/\//g, path.sep);
+  const ui = normalUiConfig(cfg);
 
   // 新手引导只看 onboardingCompleted 标记：
   // 已有 projectsRoot 的老用户（RC1–RC4 升级上来）第一次也应看到引导，
@@ -167,8 +168,10 @@ function loadConfig() {
     wallGroupMode: normalWallGroupMode(cfg.wallGroupMode),
     wallCollapsedMonths: normalWallCollapsedMonths(cfg.wallCollapsedMonths),
     settingsSection: normalSettingsSection(cfg.settingsSection),
-    fontScale: normalFontScale(cfg.fontScale),
-    density: normalDensity(cfg.density),
+    ui,
+    // 兼容旧字段名：RC16 及更早的渲染层 / 回归脚本读 fontScale、density。
+    fontScale: ui.fontSize,
+    density: ui.density,
     outputNotes: normalOutputNotes(cfg.outputNotes),
     configPath: userConfigPath()
   };
@@ -180,11 +183,60 @@ function normalWallGroupMode(v) {
 }
 
 function normalFontScale(v) {
-  return ['small', 'standard', 'large', 'xlarge'].indexOf(v) >= 0 ? v : 'large';
+  return ['small', 'standard', 'large', 'xlarge'].indexOf(v) >= 0 ? v : 'standard';
 }
 
-function normalDensity(v) {
-  return ['compact', 'standard', 'relaxed'].indexOf(v) >= 0 ? v : 'standard';
+/* ------------------------------------------------------------------ */
+/* 界面设置（config.ui）：主题 / 缩放 / 字体 / 字号 / 间距 / 强调色 /   */
+/* 动效 / 侧栏宽度 / 时间显示。读取时逐项校验，非法值回落到默认值。     */
+/* ------------------------------------------------------------------ */
+const UI_DEFAULTS = {
+  theme: 'light',
+  zoomScale: 100,
+  fontFamily: 'default',
+  fontSize: 'standard',
+  density: 'standard',
+  accent: 'jade',
+  motion: 'standard',
+  sidebarWidth: 240,
+  timeFormat: 'relative'
+};
+
+function normalTheme(v) { return ['light', 'dark', 'system'].indexOf(v) >= 0 ? v : UI_DEFAULTS.theme; }
+function normalZoomScale(v) { return [90, 100, 110, 125].indexOf(Number(v)) >= 0 ? Number(v) : UI_DEFAULTS.zoomScale; }
+function normalFontFamily(v) { return ['default', 'system'].indexOf(v) >= 0 ? v : UI_DEFAULTS.fontFamily; }
+function normalFontSize(v) { return ['small', 'standard', 'large', 'xlarge'].indexOf(v) >= 0 ? v : UI_DEFAULTS.fontSize; }
+function normalDensity(v) { return ['compact', 'standard', 'relaxed'].indexOf(v) >= 0 ? v : UI_DEFAULTS.density; }
+function normalAccent(v) { return ['jade', 'indigo', 'graphite'].indexOf(v) >= 0 ? v : UI_DEFAULTS.accent; }
+function normalMotion(v) { return ['standard', 'reduced'].indexOf(v) >= 0 ? v : UI_DEFAULTS.motion; }
+function normalSidebarWidth(v) { return [220, 240, 260].indexOf(Number(v)) >= 0 ? Number(v) : UI_DEFAULTS.sidebarWidth; }
+function normalTimeFormat(v) { return ['relative', 'absolute'].indexOf(v) >= 0 ? v : UI_DEFAULTS.timeFormat; }
+
+const UI_NORMALIZERS = {
+  theme: normalTheme,
+  zoomScale: normalZoomScale,
+  fontFamily: normalFontFamily,
+  fontSize: normalFontSize,
+  density: normalDensity,
+  accent: normalAccent,
+  motion: normalMotion,
+  sidebarWidth: normalSidebarWidth,
+  timeFormat: normalTimeFormat
+};
+
+function normalUiConfig(cfg) {
+  const src = (cfg && cfg.ui && typeof cfg.ui === 'object' && !Array.isArray(cfg.ui)) ? cfg.ui : {};
+  // 迁移：RC16 及更早把字号 / 间距写在 config 顶层（fontScale / density）。
+  // 老配置里已有的值优先保留，不会被新默认值覆盖。
+  const legacyFont = ['small', 'standard', 'large', 'xlarge'].indexOf(cfg && cfg.fontScale) >= 0 ? cfg.fontScale : '';
+  const legacyDensity = ['compact', 'standard', 'relaxed'].indexOf(cfg && cfg.density) >= 0 ? cfg.density : '';
+  const out = {};
+  for (const key of Object.keys(UI_DEFAULTS)) {
+    out[key] = UI_NORMALIZERS[key](src[key]);
+  }
+  if (src.fontSize == null && legacyFont) out.fontSize = normalFontSize(legacyFont);
+  if (src.density == null && legacyDensity) out.density = normalDensity(legacyDensity);
+  return out;
 }
 
 // 产出备注：key 为相对 projectsRoot 的路径（项目目录移动后仍能命中），值限制 500 字。
@@ -225,7 +277,7 @@ function normalWallCollapsedMonths(v) {
 }
 
 function normalSettingsSection(v) {
-  return ['root', 'appearance', 'defaults', 'plugins', 'rules', 'about'].indexOf(v) >= 0 ? v : 'root';
+  return ['root', 'appearance', 'theme', 'zoom', 'fontFamily', 'fontSize', 'density', 'accent', 'motion', 'sidebarTime', 'defaults', 'plugins', 'rules', 'about'].indexOf(v) >= 0 ? v : 'root';
 }
 
 function normalInspectorWidth(v) {
@@ -1101,16 +1153,18 @@ function buildState() {
       wallCollapsedMonths: config.wallCollapsedMonths,
       settingsSection: config.settingsSection,
       fontScale: config.fontScale,
-      density: config.density
+      density: config.density,
+      ui: config.ui
     },
-    ui: {
+    ui: Object.assign({}, config.ui, {
       inspectorWidth: config.inspectorWidth,
       wallGroupMode: config.wallGroupMode,
       wallCollapsedMonths: config.wallCollapsedMonths,
       settingsSection: config.settingsSection,
+      // 兼容旧字段名，同时以 ui.fontSize / ui.density 为准。
       fontScale: config.fontScale,
       density: config.density
-    },
+    }),
     rulesSchemeName: rules.schemeName,
     rules: {
       sourcePath: rules.sourcePath,
@@ -1215,6 +1269,14 @@ function buildProjectDetail(projectPath) {
 
 let mainWindow = null;
 
+// 界面缩放：用 Chromium 的页面缩放因子，整窗等比缩放并重新排版，
+// 不裁切、不错位；持久化在 config.ui.zoomScale，重启后恢复。
+function applyUiZoom(scale) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const z = normalZoomScale(scale) / 100;
+  try { mainWindow.webContents.setZoomFactor(z); } catch (e) {}
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -1233,10 +1295,14 @@ function createWindow() {
   });
 
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  mainWindow.webContents.on('did-finish-load', () => {
+    try { applyUiZoom(loadConfig().ui.zoomScale); } catch (e) {}
+  });
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
+    try { applyUiZoom(loadConfig().ui.zoomScale); } catch (e) {}
     // 启动后静默检查一次更新：失败不弹窗，不打断当前工作。
-    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE && !process.env.PST_RC10_CAPTURE && !process.env.PST_RC11_CAPTURE && !process.env.PST_RC12_CAPTURE && !process.env.PST_RC13_CAPTURE && !process.env.PST_RC14_CAPTURE && !process.env.PST_RC15_CAPTURE && !process.env.PST_RC16_CAPTURE) updater.scheduleStartupCheck();
+    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE && !process.env.PST_RC10_CAPTURE && !process.env.PST_RC11_CAPTURE && !process.env.PST_RC12_CAPTURE && !process.env.PST_RC13_CAPTURE && !process.env.PST_RC14_CAPTURE && !process.env.PST_RC15_CAPTURE && !process.env.PST_RC16_CAPTURE && !process.env.PST_RC17_CAPTURE) updater.scheduleStartupCheck();
     if (process.env.PST_CAPTURE_DIR) {
       setTimeout(() => runCapture(mainWindow, process.env.PST_CAPTURE_DIR), 400);
     }
@@ -1261,6 +1327,31 @@ async function runCapture(win, dir) {
       const ready = await win.webContents.executeJavaScript('!!(window.__pst && window.__pst.hasState && window.__pst.hasState())');
       if (ready) break;
       await new Promise(r => setTimeout(r, 200));
+    }
+
+    // RC17 回归：写操作 / 设置全窗 / 9 项外观 / 引导 / 空目录 / 老用户
+    if (process.env.PST_RC17_REG) {
+      const { runRegression } = require('./regression-rc17');
+      const r = await runRegression({
+        win, dir,
+        mode: String(process.env.PST_RC17_REG),
+        computeRenamePlan,
+        readConfig: readConfigObject,
+        userConfigPath,
+        dialog
+      });
+      console.log('[capture] rc17 regression ->', r.pass ? 'PASS' : 'FAIL');
+      app.exit(r.pass ? 0 : 1);
+      return;
+    }
+
+    // RC17 交付截图：设置全窗（浅/深）+ 9 项外观 + 深色主界面 + 缩放 / 强调色 / 侧栏 / 时间
+    if (process.env.PST_RC17_CAPTURE) {
+      const { runShotCapture } = require('./shot-capture-rc17');
+      await runShotCapture({ win, dir, mode: String(process.env.PST_RC17_CAPTURE), state: st });
+      console.log('[capture] done ->', dir);
+      app.quit();
+      return;
     }
 
     // RC16 回归：写操作 / 引导 / 空目录 / 老用户（外观 / 月份折叠 / 产出检查器）
@@ -2657,15 +2748,36 @@ function registerIpc() {
     }
   });
 
-  // 外观：字号档位与间距档位，写入用户配置，重启保持
+  // 外观：字号档位与间距档位，写入用户配置，重启保持（旧接口，内部走 config.ui）
   ipcMain.handle('app:setAppearance', (_e, payload) => {
     try {
       const cfg = readConfigObject();
       const p = payload || {};
-      if ('fontScale' in p) cfg.fontScale = normalFontScale(p.fontScale);
-      if ('density' in p) cfg.density = normalDensity(p.density);
+      const ui = normalUiConfig(cfg);
+      if ('fontScale' in p) ui.fontSize = normalFontSize(p.fontScale);
+      if ('density' in p) ui.density = normalDensity(p.density);
+      if ('fontSize' in p) ui.fontSize = normalFontSize(p.fontSize);
+      cfg.ui = ui;
       saveConfigObject(cfg);
-      return { ok: true, appearance: { fontScale: normalFontScale(cfg.fontScale), density: normalDensity(cfg.density) } };
+      return { ok: true, appearance: { fontScale: ui.fontSize, density: ui.density }, ui };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  // 界面设置（9 项）：只接受白名单键，逐项校验后写入 config.ui；缩放立即应用。
+  ipcMain.handle('app:setUiSettings', (_e, payload) => {
+    try {
+      const cfg = readConfigObject();
+      const p = payload && typeof payload === 'object' ? payload : {};
+      const ui = normalUiConfig(cfg);
+      for (const key of Object.keys(UI_NORMALIZERS)) {
+        if (Object.prototype.hasOwnProperty.call(p, key)) ui[key] = UI_NORMALIZERS[key](p[key]);
+      }
+      cfg.ui = ui;
+      saveConfigObject(cfg);
+      if (Object.prototype.hasOwnProperty.call(p, 'zoomScale')) applyUiZoom(ui.zoomScale);
+      return { ok: true, ui };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }

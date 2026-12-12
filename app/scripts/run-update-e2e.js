@@ -35,7 +35,7 @@ const base = process.env.PST_UPDATE_E2E_TEMP
   : path.join(os.tmpdir(), 'pst-update-e2e-' + stamp);
 const shots = process.env.PST_UPDATE_E2E_SHOTS
   ? path.resolve(process.env.PST_UPDATE_E2E_SHOTS)
-  : path.join(repoDir, 'screenshots', 'v3.0-rc3-update');
+  : path.join(repoDir, 'screenshots', 'v3.0-rc.17', 'update');
 
 function mkdirp(dir) { fs.mkdirSync(dir, { recursive: true }); }
 function rm(dir) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} }

@@ -48,7 +48,7 @@ async function runUpdateScenarios(ctx) {
   const dir = ctx.dir;
   const updater = ctx.updater;
   const mode = String(process.env.PST_UPDATE_E2E || '');
-  const expectedVersion = String(process.env.PST_UPDATE_EXPECT_CURRENT || '3.0.0-rc.16');
+  const expectedVersion = String(process.env.PST_UPDATE_EXPECT_CURRENT || '3.0.0-rc.17');
 
   const checks = [];
   const check = (pass, name, detail) => {
@@ -119,7 +119,7 @@ async function runUpdateScenarios(ctx) {
       check(r && r.ok && r.state && r.state.status === 'error', '手动检查不可达源返回失败而不崩溃', r && r.state && r.state.status);
       const buttonUsable = await js('(function(){var b=document.querySelector(\'[data-act="check-update"]\');return !!b && !b.disabled;})()');
       check(buttonUsable, '失败后仍可再次点击检查更新');
-      check(await js('!!document.querySelector(".page-settings")'), '检查失败后界面保持可用');
+      check(await js('!!document.querySelector("#settings-shell")'), '检查失败后界面保持可用');
       await shot('update-unreachable-about.png');
     } else if (mode === 'uptodate') {
       let u = await updateState();

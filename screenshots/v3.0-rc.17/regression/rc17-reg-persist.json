@@ -1,0 +1,127 @@
+{
+  "pass": true,
+  "mode": "persist",
+  "checks": [
+    {
+      "name": "应用启动并加载界面状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本 3.0.0-rc.17",
+      "pass": true,
+      "detail": "3.0.0-rc.17"
+    },
+    {
+      "name": "重启后 config.ui 9 项全部保持",
+      "pass": true,
+      "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"small\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":260,\"timeFormat\":\"absolute\"}"
+    },
+    {
+      "name": "重启后应用深色主题",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后应用靛蓝强调色",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后应用减少动效",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后应用系统字体",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后应用绝对时间",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后应用小字号",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后应用宽松间距",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后侧栏 260px",
+      "pass": true,
+      "detail": "260px"
+    },
+    {
+      "name": "重启后窗口缩放 110%",
+      "pass": true,
+      "detail": "1.1"
+    },
+    {
+      "name": "重启后正文 12px",
+      "pass": true,
+      "detail": "12px"
+    },
+    {
+      "name": "重启后设置入口仍在左下角",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后仍为月份分组",
+      "pass": true,
+      "detail": "month"
+    },
+    {
+      "name": "月份分组标题存在",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后仍记得折叠月份",
+      "pass": true,
+      "detail": "[\"2026-12\"]"
+    },
+    {
+      "name": "折叠组数量与配置一致",
+      "pass": true,
+      "detail": "1"
+    },
+    {
+      "name": "重启后列表行高 62px",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "小字号下页面标题 20px（16px+ 只缩一档）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "引导页字号跟随外观且不溢出",
+      "pass": true,
+      "detail": "27px / overflow 0"
+    },
+    {
+      "name": "重启后主进程仍返回产出备注",
+      "pass": true,
+      "detail": "RC17 产出竞态 A 1797067429729"
+    },
+    {
+      "name": "重启后产出检查器读回备注",
+      "pass": true,
+      "detail": "RC17 产出竞态 A 1797067429729"
+    },
+    {
+      "name": "重启后备注保存按钮为禁用",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "finishedAt": "2026-12-12T09:23:52.831Z"
+}

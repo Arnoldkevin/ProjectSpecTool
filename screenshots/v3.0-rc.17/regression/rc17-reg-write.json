@@ -1,0 +1,562 @@
+{
+  "pass": true,
+  "mode": "write",
+  "checks": [
+    {
+      "name": "应用启动并加载界面状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本 3.0.0-rc.17",
+      "pass": true,
+      "detail": "3.0.0-rc.17"
+    },
+    {
+      "name": "写入测试运行在临时根目录",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212092337\\write-root"
+    },
+    {
+      "name": "找到可测试的 AE 工程",
+      "pass": true,
+      "detail": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_品牌TVC_主合成_V04_凯文.aep"
+    },
+    {
+      "name": "选中工程后右侧展开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "检查器提供标记按钮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "标记写入 .project_notes.json",
+      "pass": true,
+      "detail": "key"
+    },
+    {
+      "name": "标记写入保留顶层未知字段",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "标记写入保留条目未知字段",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "检查器标记选中态同步",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "再次点击同一标记可取消并持久化",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "取消后可重新标记",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "备注失焦保存到项目文件",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "备注写入后仍保留未知字段",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "列表备注首行同步更新",
+      "pass": true,
+      "detail": "RC17 备注 1797067420469"
+    },
+    {
+      "name": "Ctrl+Enter 保存备注",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "工程备注提供保存按钮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "工程备注未改动时保存按钮禁用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "工程备注改动后保存按钮可用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "保存按钮写入工程备注",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "保存后工程备注按钮回到禁用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "保存后显示「已保存」",
+      "pass": true,
+      "detail": "已保存"
+    },
+    {
+      "name": "竞态用例找到两个工程 A/B",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212092337\\write-root\\P017_20261205_电商大促_主视觉KV\\04_CG三维工程\\01_三维源工程\\大促_CG_主视觉_V01_凯文.c4d | C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212092337\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+    },
+    {
+      "name": "竞态：点 B 后检查器切换到 B",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212092337\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+    },
+    {
+      "name": "竞态：A 的备注仍然成功落盘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "竞态：B 不出现「已保存」",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212092337\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep / "
+    },
+    {
+      "name": "竞态：B 保存按钮不为可用",
+      "pass": true,
+      "detail": "true"
+    },
+    {
+      "name": "改名预览通过校验",
+      "pass": true,
+      "detail": "星河汽车_AE_RC17改名321_V04_凯文.aep"
+    },
+    {
+      "name": "检查器可打开改名面板",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "界面提示非法字符",
+      "pass": true,
+      "detail": "工程名包含非法字符：/"
+    },
+    {
+      "name": "非法名称时确认按钮禁用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "实时文件名预览正确",
+      "pass": true,
+      "detail": "星河汽车_AE_RC17改名321_V04_凯文.aep"
+    },
+    {
+      "name": "确认后真实重命名工程文件",
+      "pass": true,
+      "detail": "星河汽车_AE_RC17改名321_V04_凯文.aep"
+    },
+    {
+      "name": "改名完成后退出编辑态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "改名后备注条目跟随新文件名",
+      "pass": true,
+      "detail": "星河汽车_AE_RC17改名321_V04_凯文.aep"
+    },
+    {
+      "name": "改名后列表选中新文件",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212092337\\write-root\\P014_20261203_星河汽车_品牌TVC\\03_AE合成工程\\01_主工程文件\\星河汽车_AE_RC17改名321_V04_凯文.aep"
+    },
+    {
+      "name": "最近改动渲染真实工程行",
+      "pass": true,
+      "detail": "6"
+    },
+    {
+      "name": "搜索可过滤工程列表",
+      "pass": true,
+      "detail": "6 -> 3"
+    },
+    {
+      "name": "按 AE 类型筛选只显示 AE 工程",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "↑↓ 可在工程间切换选中",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212092337\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+    },
+    {
+      "name": "Esc 收起检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "项目详情渲染页头",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "详情页头三个统计数字",
+      "pass": true,
+      "detail": "3"
+    },
+    {
+      "name": "切换项目下拉包含全部项目",
+      "pass": true,
+      "detail": "3"
+    },
+    {
+      "name": "工程视图类型筛选只显示 AE",
+      "pass": true,
+      "detail": "1 行"
+    },
+    {
+      "name": "产出视图 FINAL 分类过滤",
+      "pass": true,
+      "detail": "0 行"
+    },
+    {
+      "name": "结构视图逐目录检查",
+      "pass": true,
+      "detail": "8 个目录"
+    },
+    {
+      "name": "写入测试根目录仍为 3 个项目",
+      "pass": true,
+      "detail": "3"
+    },
+    {
+      "name": "标题栏 DOM 中没有假搜索框",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置入口位于侧栏左下",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "可从侧栏进入设置",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置以整窗独立页显示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置页不显示主界面侧栏",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置页保留标题栏",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置页提供「返回应用」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置左栏 260px",
+      "pass": true,
+      "detail": "260"
+    },
+    {
+      "name": "设置菜单 13 项且顺序正确",
+      "pass": true,
+      "detail": "项目根目录 | 默认值 | 软件与插件 | 规则模板 | 主题 | 界面缩放 | 字体 | 字号 | 间距 | 强调色 | 动效 | 侧栏与时间 | 关于"
+    },
+    {
+      "name": "设置菜单含「常规」「外观」分组",
+      "pass": true,
+      "detail": "常规 | 外观"
+    },
+    {
+      "name": "进入设置时记住来源页 recent",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "外观分组可打开外观总览",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "外观总览标题正确",
+      "pass": true,
+      "detail": "外观"
+    },
+    {
+      "name": "外观页 9 项设置齐全且顺序正确",
+      "pass": true,
+      "detail": "theme | zoom | fontFamily | fontSize | density | accent | motion | sidebarWidth | timeFormat"
+    },
+    {
+      "name": "设置内容宽度 760",
+      "pass": true,
+      "detail": "760"
+    },
+    {
+      "name": "可点击主题「深色」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "主题即时生效 data-theme=dark",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "可点击界面缩放 110%",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "缩放即时生效 110",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "可点击字体「系统」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "字体即时生效 data-font-family=system",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "可点击字号「小」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "字号即时生效 data-font=small",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "小档正文字号 12px",
+      "pass": true,
+      "detail": "12px"
+    },
+    {
+      "name": "可点击间距「宽松」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "间距即时生效 data-density=relaxed",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "宽松档行高 62px",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "可点击强调色「靛蓝」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "强调色即时生效 data-accent=indigo",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "可点击动效「减少」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "动效即时生效 data-motion=reduced",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "可点击侧栏宽度 260",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "侧栏宽度即时生效 260px",
+      "pass": true,
+      "detail": "260px"
+    },
+    {
+      "name": "可点击时间「绝对」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "时间格式即时生效 data-time=absolute",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "9 项设置写入 config.json ui",
+      "pass": true,
+      "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"small\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":260,\"timeFormat\":\"absolute\"}"
+    },
+    {
+      "name": "config.ui 结构包含全部 9 个键",
+      "pass": true,
+      "detail": "theme,zoomScale,fontFamily,fontSize,density,accent,motion,sidebarWidth,timeFormat"
+    },
+    {
+      "name": "点击「返回应用」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "返回应用回到来源页 recent",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "可再次进入设置",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置再次打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Esc 返回应用并回到来源页",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "全部项目可切换月份分组",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "月份分组标题带 YYYY-MM 键",
+      "pass": true,
+      "detail": "2026-12"
+    },
+    {
+      "name": "点击标题折叠整组",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "折叠状态写入 config.json wallCollapsedMonths",
+      "pass": true,
+      "detail": "[\"2026-12\"]"
+    },
+    {
+      "name": "找到带产出的项目",
+      "pass": true,
+      "detail": "星河汽车_草稿_1080p.mp4"
+    },
+    {
+      "name": "点击产出弹出产出检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出检查器提供文件名 / 打开 / 在文件夹中显示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出备注改动后保存按钮可用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出备注写入 config.json outputNotes",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出备注从主进程读回一致",
+      "pass": true,
+      "detail": "RC17 产出备注 1797067428245"
+    },
+    {
+      "name": "重新打开检查器备注仍为写入内容",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "保存后保存按钮回到禁用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出备注 key 为相对路径",
+      "pass": true,
+      "detail": "P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\01_DRAFT草稿版\\星河汽车_草稿_1080p.mp4"
+    },
+    {
+      "name": "产出备注 key 不含项目根绝对前缀",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212092337\\write-root"
+    },
+    {
+      "name": "产出备注 key 与相对 projectsRoot 路径一致",
+      "pass": true,
+      "detail": "P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\01_DRAFT草稿版\\星河汽车_草稿_1080p.mp4"
+    },
+    {
+      "name": "切换产出分类后 S.outSel 清空",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "切换产出分类后不显示已被筛掉的产出检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出竞态找到第二条产出 B",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212092337\\write-root\\P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\03_FINAL最终交付版\\星河汽车_VF_1080p.mp4"
+    },
+    {
+      "name": "产出竞态：A 的备注仍然成功落盘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出竞态：B 不出现「已保存」",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212092337\\write-root\\P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\03_FINAL最终交付版\\星河汽车_VF_1080p.mp4 / "
+    },
+    {
+      "name": "产出竞态：B 保存按钮不为可用",
+      "pass": true,
+      "detail": "true"
+    }
+  ],
+  "finishedAt": "2026-12-12T09:23:50.014Z"
+}

@@ -51,7 +51,7 @@ async function runUpdateStateCapture({ win, dir }) {
   };
   const lastCheckedLabel = '2026-12-12 10:24:36';
   const currentVersion = await js('window.__pst.stateVersion()');
-  const nextVersion = '3.0.0-rc.17';
+  const nextVersion = '3.0.0-rc.18';
   const base = {
     currentVersion,
     latestVersion: currentVersion,
@@ -74,7 +74,7 @@ async function runUpdateStateCapture({ win, dir }) {
   try {
     const ready = await waitJs('!!window.__pst && window.__pst.hasState()', 25000);
     check(ready, '界面状态加载完成');
-    check(currentVersion === '3.0.0-rc.16', '运行版本为 3.0.0-rc.16', currentVersion);
+    check(currentVersion === '3.0.0-rc.17', '运行版本为 3.0.0-rc.17', currentVersion);
     await js('window.__pst.apply({ page: "recent" })');
     await waitJs('!!document.querySelector(".page[data-page=\\"recent\\"]")', 10000);
 

@@ -1,0 +1,661 @@
+{
+  "pass": true,
+  "demoRoot": "D:\\ProjectSpecTool\\DemoProjects",
+  "projects": [
+    "P001_20261028_星河汽车_品牌TVC",
+    "P002_20261122_新岚科技_产品宣传片",
+    "P003_20261209_城市文旅_发布会",
+    "P004_20261210_咖啡品牌_短视频",
+    "P005_20261211_星河汽车_大促KV",
+    "P006_20261211_华为_企业宣传片",
+    "P007_20261212_星河汽车_春季战役片头",
+    "P008_20261212_云图科技_产品形象片"
+  ],
+  "screenshots": [
+    "01-设置-外观-浅色.png",
+    "02-设置-项目根目录.png",
+    "03-设置-默认值.png",
+    "04-设置-软件与插件.png",
+    "05-设置-规则模板.png",
+    "06-设置-关于.png",
+    "07-设置-主题.png",
+    "08-设置-侧栏与时间.png",
+    "09-设置-搜索-有结果.png",
+    "10-设置-搜索-无结果.png",
+    "11-设置-外观-深色.png",
+    "12-深色-最近改动.png",
+    "13-深色-全部项目.png",
+    "14-深色-详情-工程-检查器.png",
+    "15-深色-详情-产出-选中.png",
+    "16-深色-详情-结构.png",
+    "17-深色-引导-欢迎.png",
+    "18-深色-引导-根目录.png",
+    "19-深色-引导-完成.png",
+    "20-深色-弹窗提示.png",
+    "21-设置-恢复默认-二次确认.png",
+    "22-设置-恢复默认-已恢复.png",
+    "23-浅色-01-最近改动.png",
+    "24-浅色-02-全部项目-列表.png",
+    "25-浅色-03-全部项目-卡片.png",
+    "26-浅色-04-项目详情-工程.png",
+    "27-浅色-05-项目详情-产出.png",
+    "28-浅色-06-项目详情-结构.png",
+    "29-浅色-07-设置-项目根目录.png",
+    "30-浅色-08-设置-默认值.png",
+    "31-浅色-09-设置-软件与插件.png",
+    "32-浅色-10-设置-规则模板.png",
+    "33-浅色-11-设置-关于.png",
+    "34-浅色-12-项目详情-未选项目.png",
+    "35-浅色-13-引导-欢迎.png",
+    "36-浅色-14-引导-根目录.png",
+    "37-浅色-15-引导-开始.png",
+    "38-浅色-16-引导-完成.png",
+    "39-缩放90-最近改动.png",
+    "40-缩放90-详情.png",
+    "41-缩放125-最近改动.png",
+    "42-缩放125-详情.png",
+    "43-强调色-玉青.png",
+    "44-强调色-靛蓝.png",
+    "45-强调色-石墨.png",
+    "46-侧栏220.png",
+    "46-侧栏240.png",
+    "46-侧栏260.png",
+    "47-时间-相对.png",
+    "48-时间-绝对.png"
+  ],
+  "report": {
+    "pass": true,
+    "checks": [
+      {
+        "name": "应用启动并加载界面状态",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "运行版本 3.0.0-rc.17",
+        "pass": true,
+        "detail": "3.0.0-rc.17"
+      },
+      {
+        "name": "默认主题浅色",
+        "pass": true,
+        "detail": "light"
+      },
+      {
+        "name": "默认缩放 100%",
+        "pass": true,
+        "detail": "100"
+      },
+      {
+        "name": "默认随包字体",
+        "pass": true,
+        "detail": "default"
+      },
+      {
+        "name": "默认字号标准（RC15 字号）",
+        "pass": true,
+        "detail": "standard"
+      },
+      {
+        "name": "默认间距标准",
+        "pass": true,
+        "detail": "standard"
+      },
+      {
+        "name": "默认强调色玉青",
+        "pass": true,
+        "detail": "jade"
+      },
+      {
+        "name": "默认动效标准",
+        "pass": true,
+        "detail": "standard"
+      },
+      {
+        "name": "默认侧栏 240",
+        "pass": true,
+        "detail": "240"
+      },
+      {
+        "name": "默认时间相对",
+        "pass": true,
+        "detail": "relative"
+      },
+      {
+        "name": "实际应用标准字号",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "实际应用标准间距",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "点左下角设置进入设置页",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置页没有主界面侧栏",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "主界面骨架整体隐藏（不是在主内容区套一页）",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置页保留可拖动标题栏",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置页有搜索设置输入框",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置侧栏 260px",
+        "pass": true,
+        "detail": "260"
+      },
+      {
+        "name": "分组标题「常规」「外观」",
+        "pass": true,
+        "detail": "[\"常规\",\"外观\"]"
+      },
+      {
+        "name": "设置菜单 13 项与顺序正确",
+        "pass": true,
+        "detail": "[\"项目根目录\",\"默认值\",\"软件与插件\",\"规则模板\",\"主题\",\"界面缩放\",\"字体\",\"字号\",\"间距\",\"强调色\",\"动效\",\"侧栏与时间\",\"关于\"]"
+      },
+      {
+        "name": "外观总览页标题",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "外观总览 9 项设置",
+        "pass": true,
+        "detail": "[\"theme\",\"zoom\",\"fontFamily\",\"fontSize\",\"density\",\"accent\",\"motion\",\"sidebarWidth\",\"timeFormat\"]"
+      },
+      {
+        "name": "9 项顺序与预期一致",
+        "pass": true,
+        "detail": "theme,zoom,fontFamily,fontSize,density,accent,motion,sidebarWidth,timeFormat"
+      },
+      {
+        "name": "内容最大宽 760",
+        "pass": true,
+        "detail": "760"
+      },
+      {
+        "name": "内容居中偏左",
+        "pass": true,
+        "detail": "357/1280"
+      },
+      {
+        "name": "控件右侧对齐",
+        "pass": true,
+        "detail": "{\"rowR\":1117,\"ctlR\":1100}"
+      },
+      {
+        "name": "设置分页可打开：root",
+        "pass": true,
+        "detail": "项目根目录"
+      },
+      {
+        "name": "设置分页可打开：defaults",
+        "pass": true,
+        "detail": "默认值"
+      },
+      {
+        "name": "设置分页可打开：plugins",
+        "pass": true,
+        "detail": "软件与插件"
+      },
+      {
+        "name": "设置分页可打开：rules",
+        "pass": true,
+        "detail": "规则模板"
+      },
+      {
+        "name": "设置分页可打开：about",
+        "pass": true,
+        "detail": "关于"
+      },
+      {
+        "name": "设置分页可打开：theme",
+        "pass": true,
+        "detail": "主题"
+      },
+      {
+        "name": "设置分页可打开：sidebarTime",
+        "pass": true,
+        "detail": "侧栏与时间"
+      },
+      {
+        "name": "搜索「字号」过滤为 1 项",
+        "pass": true,
+        "detail": "1"
+      },
+      {
+        "name": "搜索关键词高亮",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "搜索有结果时显示对应设置页",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "回车跳到第一项（字号）",
+        "pass": true,
+        "detail": "fontSize"
+      },
+      {
+        "name": "搜索无结果显示空状态",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "Ctrl+F 聚焦搜索设置",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "进入设置前位于项目详情",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "「返回应用」回到进入前的项目详情",
+        "pass": true,
+        "detail": "detail"
+      },
+      {
+        "name": "Esc 也可返回应用",
+        "pass": true,
+        "detail": "detail"
+      },
+      {
+        "name": "可点击设置：theme = dark",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "写入 config.ui：theme = dark",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"standard\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\"}"
+      },
+      {
+        "name": "可点击设置：zoomScale = 110",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "写入 config.ui：zoomScale = 110",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"default\",\"fontSize\":\"standard\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\"}"
+      },
+      {
+        "name": "可点击设置：fontFamily = system",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "写入 config.ui：fontFamily = system",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"standard\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\"}"
+      },
+      {
+        "name": "可点击设置：fontSize = xlarge",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "写入 config.ui：fontSize = xlarge",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"xlarge\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\"}"
+      },
+      {
+        "name": "可点击设置：density = relaxed",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "写入 config.ui：density = relaxed",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"xlarge\",\"density\":\"relaxed\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\"}"
+      },
+      {
+        "name": "可点击设置：accent = indigo",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "写入 config.ui：accent = indigo",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"xlarge\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\"}"
+      },
+      {
+        "name": "可点击设置：motion = reduced",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "写入 config.ui：motion = reduced",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"xlarge\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":240,\"timeFormat\":\"relative\"}"
+      },
+      {
+        "name": "可点击设置：sidebarWidth = 260",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "写入 config.ui：sidebarWidth = 260",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"xlarge\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":260,\"timeFormat\":\"relative\"}"
+      },
+      {
+        "name": "可点击设置：timeFormat = absolute",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "写入 config.ui：timeFormat = absolute",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"xlarge\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":260,\"timeFormat\":\"absolute\"}"
+      },
+      {
+        "name": "9 项设置即时生效",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"xlarge\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":260,\"timeFormat\":\"absolute\"}"
+      },
+      {
+        "name": "深色主题实际应用",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "系统字体实际应用",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "靛蓝强调色实际应用",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "减少动效实际应用",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "绝对时间实际应用",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "系统字体族包含微软雅黑",
+        "pass": true,
+        "detail": "\"Microsoft YaHei\", \"Segoe UI\", \"PingFang SC\", system-ui, sans-serif"
+      },
+      {
+        "name": "特大字号实际应用 15px",
+        "pass": true,
+        "detail": "15px"
+      },
+      {
+        "name": "深色正文对比度 ≥ 4.5",
+        "pass": true,
+        "detail": "15.45"
+      },
+      {
+        "name": "深色设置行文字对比度 ≥ 4.5",
+        "pass": true,
+        "detail": "14.23"
+      },
+      {
+        "name": "深色最近改动无横向溢出",
+        "pass": true,
+        "detail": "{\"win\":1164,\"winH\":818,\"docW\":1164,\"bodyW\":1164,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1164,\"sidebarW\":260,\"inspR\":-1}"
+      },
+      {
+        "name": "深色详情检查器打开",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "深色产出检查器打开",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "深色引导打开",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "「恢复默认」按钮可点击",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "恢复默认需要二次确认",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "恢复默认确认条在可视区内",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "恢复默认 9 项全部生效",
+        "pass": true,
+        "detail": "{\"theme\":\"light\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"standard\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\"}"
+      },
+      {
+        "name": "恢复默认写入 config.ui",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "恢复默认后回到浅色",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "浅色基线标准字号 13px",
+        "pass": true,
+        "detail": "13px"
+      },
+      {
+        "name": "浅色基线标准行高 58",
+        "pass": true,
+        "detail": "58"
+      },
+      {
+        "name": "缩放 90% 生效",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "缩放 90%（1280）不裁切/不溢出",
+        "pass": true,
+        "detail": "{\"win\":1422,\"winH\":1000,\"docW\":1422,\"bodyW\":1422,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1422,\"sidebarW\":240,\"inspR\":-1}"
+      },
+      {
+        "name": "缩放 90%（1280）详情不裁切",
+        "pass": true,
+        "detail": "{\"win\":1422,\"winH\":1000,\"docW\":1422,\"bodyW\":1422,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1422,\"sidebarW\":240,\"inspR\":-1}"
+      },
+      {
+        "name": "缩放 125% 生效",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "缩放 125%（1280）不裁切/不溢出",
+        "pass": true,
+        "detail": "{\"win\":1024,\"winH\":720,\"docW\":1024,\"bodyW\":1024,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1024,\"sidebarW\":240,\"inspR\":-1}"
+      },
+      {
+        "name": "缩放 125%（1280）详情不裁切",
+        "pass": true,
+        "detail": "{\"win\":1024,\"winH\":720,\"docW\":1024,\"bodyW\":1024,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1024,\"sidebarW\":240,\"inspR\":-1}"
+      },
+      {
+        "name": "缩放 90%（1440）不裁切/不溢出",
+        "pass": true,
+        "detail": "{\"win\":1600,\"winH\":1000,\"docW\":1600,\"bodyW\":1600,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1600,\"sidebarW\":240,\"inspR\":-1}"
+      },
+      {
+        "name": "缩放 125%（1440）不裁切/不溢出",
+        "pass": true,
+        "detail": "{\"win\":1152,\"winH\":720,\"docW\":1152,\"bodyW\":1152,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1152,\"sidebarW\":240,\"inspR\":-1}"
+      },
+      {
+        "name": "缩放 125%（1440）详情不裁切",
+        "pass": true,
+        "detail": "{\"win\":1152,\"winH\":720,\"docW\":1152,\"bodyW\":1152,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1152,\"sidebarW\":240,\"inspR\":-1}"
+      },
+      {
+        "name": "强调色 jade 影响主按钮",
+        "pass": true,
+        "detail": "rgb(15, 118, 110)"
+      },
+      {
+        "name": "强调色 jade 实际应用",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "强调色 jade 选中态有底色",
+        "pass": true,
+        "detail": "rgb(228, 240, 237)"
+      },
+      {
+        "name": "强调色 indigo 影响主按钮",
+        "pass": true,
+        "detail": "rgb(37, 87, 214)"
+      },
+      {
+        "name": "强调色 indigo 实际应用",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "强调色 indigo 选中态有底色",
+        "pass": true,
+        "detail": "rgb(231, 236, 251)"
+      },
+      {
+        "name": "强调色 graphite 影响主按钮",
+        "pass": true,
+        "detail": "rgb(63, 70, 80)"
+      },
+      {
+        "name": "强调色 graphite 实际应用",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "强调色 graphite 选中态有底色",
+        "pass": true,
+        "detail": "rgb(236, 237, 239)"
+      },
+      {
+        "name": "标记三色仍独立存在",
+        "pass": true,
+        "detail": "{\"main\":\"rgb(248, 237, 223)\",\"key\":\"rgb(231, 236, 251)\",\"test\":\"rgb(237, 237, 233)\"}"
+      },
+      {
+        "name": "侧栏宽度 220px 生效",
+        "pass": true,
+        "detail": "220"
+      },
+      {
+        "name": "侧栏 220 内容区不溢出",
+        "pass": true,
+        "detail": "{\"win\":1280,\"winH\":900,\"docW\":1280,\"bodyW\":1280,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":898,\"sidebarW\":220,\"inspR\":1280}"
+      },
+      {
+        "name": "侧栏宽度 240px 生效",
+        "pass": true,
+        "detail": "240"
+      },
+      {
+        "name": "侧栏 240 内容区不溢出",
+        "pass": true,
+        "detail": "{\"win\":1280,\"winH\":900,\"docW\":1280,\"bodyW\":1280,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":898,\"sidebarW\":240,\"inspR\":1280}"
+      },
+      {
+        "name": "侧栏宽度 260px 生效",
+        "pass": true,
+        "detail": "260"
+      },
+      {
+        "name": "侧栏 260 内容区不溢出",
+        "pass": true,
+        "detail": "{\"win\":1280,\"winH\":900,\"docW\":1280,\"bodyW\":1280,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":898,\"sidebarW\":260,\"inspR\":1280}"
+      },
+      {
+        "name": "相对时间显示「刚刚 / N 小时前」等",
+        "pass": true,
+        "detail": "[\"1 小时前\",\"1 小时前\",\"1 小时前\",\"1 小时前\"]"
+      },
+      {
+        "name": "相对模式时间格式统一",
+        "pass": true,
+        "detail": "[]"
+      },
+      {
+        "name": "最近改动绝对时间显示 16:48 / 2026-12-12",
+        "pass": true,
+        "detail": "[]"
+      },
+      {
+        "name": "全部项目时间格式与设置一致",
+        "pass": true,
+        "detail": "[]"
+      },
+      {
+        "name": "详情工程时间格式与设置一致",
+        "pass": true,
+        "detail": "[]"
+      },
+      {
+        "name": "检查器时间格式与设置一致",
+        "pass": true,
+        "detail": "最后修改 15:59 · 45.0 KB"
+      }
+    ],
+    "generatedAt": "2026-12-12T09:16:06.756Z"
+  },
+  "checksTotal": 114,
+  "checksPassed": 114,
+  "realProjectRoot": {
+    "before": {
+      "count": 28189,
+      "maxMtimeMs": 1796798332354.6794
+    },
+    "after": {
+      "count": 28189,
+      "maxMtimeMs": 1796798332354.6794
+    },
+    "unchanged": true
+  },
+  "realPluginFiles": {
+    "before": 9,
+    "after": 9,
+    "unchanged": true
+  },
+  "generatedAt": "2026-12-12T09:16:08.616Z"
+}

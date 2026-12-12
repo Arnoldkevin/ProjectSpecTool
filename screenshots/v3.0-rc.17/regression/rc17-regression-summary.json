@@ -1,0 +1,64 @@
+{
+  "pass": true,
+  "suites": {
+    "write": {
+      "exitOk": true,
+      "status": 0,
+      "total": 111,
+      "passed": 111,
+      "failed": []
+    },
+    "persist": {
+      "exitOk": true,
+      "status": 0,
+      "total": 24,
+      "passed": 24,
+      "failed": []
+    },
+    "onboarding": {
+      "exitOk": true,
+      "status": 0,
+      "total": 75,
+      "passed": 75,
+      "failed": []
+    },
+    "empty": {
+      "exitOk": true,
+      "status": 0,
+      "total": 14,
+      "passed": 14,
+      "failed": []
+    },
+    "olduser": {
+      "exitOk": true,
+      "status": 0,
+      "total": 17,
+      "passed": 17,
+      "failed": []
+    }
+  },
+  "checksTotal": 241,
+  "checksPassed": 241,
+  "realProjectRoot": {
+    "before": {
+      "root": "D:\\Project\\2026",
+      "exists": true,
+      "count": 28189,
+      "maxMtimeMs": 1796798332354.6794
+    },
+    "after": {
+      "root": "D:\\Project\\2026",
+      "exists": true,
+      "count": 28189,
+      "maxMtimeMs": 1796798332354.6794
+    },
+    "unchanged": true
+  },
+  "realPluginFiles": {
+    "before": 9,
+    "after": 9,
+    "unchanged": true
+  },
+  "tempBase": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212092337",
+  "finishedAt": "2026-12-12T09:24:05.549Z"
+}

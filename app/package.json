@@ -1,8 +1,8 @@
 {
   "name": "project-spec-tool",
   "productName": "项目规范助手",
-  "version": "3.0.0-rc.16",
-  "description": "项目规范助手 v3.0 RC16 桌面版",
+  "version": "3.0.0-rc.17",
+  "description": "项目规范助手 v3.0 RC17 桌面版",
   "main": "main.js",
   "author": "ProjectSpecTool",
   "license": "MIT",
@@ -21,7 +21,9 @@
     "e2e:rc11-shots": "node scripts/run-rc11-shots.js",
     "e2e:rc12-shots": "node scripts/run-rc12-shots.js",
     "e2e:rc13-shots": "node scripts/run-rc13-shots.js",
-    "e2e:rc14-shots": "node scripts/run-rc14-shots.js"
+    "e2e:rc14-shots": "node scripts/run-rc14-shots.js",
+    "e2e:rc17-shots": "node scripts/run-rc17-shots.js",
+    "e2e:rc17-regression": "node scripts/run-rc17-regression.js"
   },
   "devDependencies": {
     "electron": "^31.0.0",
@@ -57,7 +59,9 @@
       "shot-capture-rc13.js",
       "shot-capture-rc14.js",
       "shot-capture-rc16.js",
-      "regression-rc16.js"
+      "shot-capture-rc17.js",
+      "regression-rc16.js",
+      "regression-rc17.js"
     ],
     "asarUnpack": [
       "deploy-helper.ps1"
@@ -110,7 +114,7 @@
       "createDesktopShortcut": true,
       "deleteAppDataOnUninstall": false
     },
-    "artifactName": "ProjectSpecTool_v3.0_RC16_Setup.${ext}"
+    "artifactName": "ProjectSpecTool_v3.0_RC17_Setup.${ext}"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"
