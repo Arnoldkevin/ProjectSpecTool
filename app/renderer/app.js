@@ -1560,8 +1560,8 @@ function settingsPluginsHtml(){
     logHtml = '<div class="deploylog"><div><span class="pill blank">尚未部署</span><span>本次启动还没有执行部署；点右上角「一键部署全部」开始。</span></div></div>';
   }
 
-  return '<section class="card" data-plugin-card>' +
-    '<div class="card-h"><span class="sp"></span><div class="card-acts">' +
+  return '<section class="plugins-shell" data-plugin-card>' +
+    '<div class="plugins-head"><div class="card-acts">' +
         '<button class="btn ghost sm" type="button" data-act="rescan-plugins" data-key="rescan-plugins"' + (S.pluginBusy ? ' disabled' : '') + '>' + ic('refresh', 14) + '重新检测</button>' +
         '<button class="btn primary sm" type="button" data-act="deploy-all" data-key="deploy-all"' + (S.pluginBusy ? ' disabled' : '') + '>' + ic('check', 14) + (S.pluginBusy ? '部署中…' : '一键部署全部') + '</button>' +
       '</div></div>' +
@@ -3091,7 +3091,14 @@ window.__pst = {
   pluginBlocks: function(){
     return Array.prototype.map.call(document.querySelectorAll('[data-plugin-group]'), function(n){
       var r = n.getBoundingClientRect();
-      return { app: n.dataset.pluginGroup, l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+      var cs = getComputedStyle(n);
+      return {
+        app: n.dataset.pluginGroup,
+        l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height),
+        bg: cs.backgroundColor, borderW: cs.borderTopWidth, borderStyle: cs.borderTopStyle,
+        radius: parseFloat(cs.borderTopLeftRadius),
+        inCard: !!(n.parentElement && n.parentElement.closest('.card'))
+      };
     });
   },
   settingsHitRow: function(){ var el = document.querySelector('#settings-shell .set-row.is-hit'); return el ? el.dataset.uiRow : ''; },

@@ -742,8 +742,12 @@ select.input{padding-right:6px}
 
 /* 插件 */
 /* RC18：一个软件一行，纵向排列，块与块之间 12px。 */
-.plugins{display:flex;flex-direction:column;gap:12px;padding:14px}
-.plugin{border:1px solid var(--line);border-radius:var(--r-md);padding:12px 14px;display:flex;flex-direction:column;gap:9px;min-width:0}
+/* RC18 复修：AE / C4D / Blender 各自独立卡片，不再套在同一个大容器里。 */
+.plugins-shell{display:flex;flex-direction:column;gap:12px;min-width:0}
+.plugins-shell + .card{margin-top:12px}
+.plugins-head{display:flex;align-items:center;justify-content:flex-end;min-height:30px}
+.plugins{display:flex;flex-direction:column;gap:12px;min-width:0}
+.plugin{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:12px 14px;display:flex;flex-direction:column;gap:9px;min-width:0}
 .plugin-top{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 .plugin-top .kind{font-size:var(--fs-3xs);padding:3px 6px;border-radius:5px}
 .plugin h3{margin:0;font-size:var(--fs-body);font-weight:600}

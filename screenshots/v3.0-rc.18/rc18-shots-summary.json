@@ -817,7 +817,7 @@
       {
         "name": "标题栏拖动后窗口坐标变化",
         "pass": true,
-        "detail": "{\"before\":[640,250],\"after\":[748,314],\"attempts\":1,\"sampled\":[[640,250],[640,250],[640,250],[640,250],[640,250],[640,250]]}"
+        "detail": "{\"before\":[640,250],\"after\":[748,313],\"attempts\":1,\"sampled\":[[640,250],[640,250],[640,250],[640,250],[640,250],[640,250]]}"
       },
       {
         "name": "双击标题栏切换最大化状态",
@@ -1067,17 +1067,52 @@
       {
         "name": "三块纵向排列互不重叠",
         "pass": true,
-        "detail": "[{\"app\":\"AE\",\"l\":372,\"t\":210,\"w\":730,\"h\":215},{\"app\":\"C4D\",\"l\":372,\"t\":437,\"w\":730,\"h\":333},{\"app\":\"Blender\",\"l\":372,\"t\":782,\"w\":730,\"h\":175}]"
+        "detail": "[{\"app\":\"AE\",\"l\":357,\"t\":188,\"w\":760,\"h\":215,\"bg\":\"rgb(255, 255, 255)\",\"borderW\":\"1px\",\"borderStyle\":\"solid\",\"radius\":10,\"inCard\":false},{\"app\":\"C4D\",\"l\":357,\"t\":415,\"w\":760,\"h\":333,\"bg\":\"rgb(255, 255, 255)\",\"borderW\":\"1px\",\"borderStyle\":\"solid\",\"radius\":10,\"inCard\":false},{\"app\":\"Blender\",\"l\":357,\"t\":760,\"w\":760,\"h\":175,\"bg\":\"rgb(255, 255, 255)\",\"borderW\":\"1px\",\"borderStyle\":\"solid\",\"radius\":10,\"inCard\":false}]"
       },
       {
         "name": "每块占满一行宽度",
         "pass": true,
-        "detail": "[730,730,730]"
+        "detail": "[760,760,760]"
+      },
+      {
+        "name": "每个软件是独立白底卡片（1px 线 / 10px 圆角）",
+        "pass": true,
+        "detail": "[{\"app\":\"AE\",\"bg\":\"rgb(255, 255, 255)\",\"border\":\"1px solid\",\"radius\":10},{\"app\":\"C4D\",\"bg\":\"rgb(255, 255, 255)\",\"border\":\"1px solid\",\"radius\":10},{\"app\":\"Blender\",\"bg\":\"rgb(255, 255, 255)\",\"border\":\"1px solid\",\"radius\":10}]"
+      },
+      {
+        "name": "插件卡片不再套在同一个大容器内",
+        "pass": true,
+        "detail": "[false,false,false]"
+      },
+      {
+        "name": "插件卡片之间间距 12px",
+        "pass": true,
+        "detail": "[12,12]"
+      },
+      {
+        "name": "深色下每个软件为独立深色卡片（1px 线 / 10px 圆角）",
+        "pass": true,
+        "detail": "[{\"app\":\"AE\",\"bg\":\"rgb(28, 31, 35)\",\"radius\":10},{\"app\":\"C4D\",\"bg\":\"rgb(28, 31, 35)\",\"radius\":10},{\"app\":\"Blender\",\"bg\":\"rgb(28, 31, 35)\",\"radius\":10}]"
+      },
+      {
+        "name": "深色插件卡片之间间距 12px",
+        "pass": true,
+        "detail": "[12,12]"
       },
       {
         "name": "窄窗口下插件块仍占满一行",
         "pass": true,
-        "detail": "[720,720,720]"
+        "detail": "[750,750,750]"
+      },
+      {
+        "name": "窄窗口下插件仍是独立卡片",
+        "pass": true,
+        "detail": "[{\"bg\":\"rgb(28, 31, 35)\",\"radius\":10,\"inCard\":false},{\"bg\":\"rgb(28, 31, 35)\",\"radius\":10,\"inCard\":false},{\"bg\":\"rgb(28, 31, 35)\",\"radius\":10,\"inCard\":false}]"
+      },
+      {
+        "name": "窄窗口插件卡片间距 12px",
+        "pass": true,
+        "detail": "[12,12]"
       },
       {
         "name": "窄窗口插件页无横向溢出",
@@ -1267,7 +1302,7 @@
       {
         "name": "相对时间显示「刚刚 / N 小时前」等",
         "pass": true,
-        "detail": "[\"5 小时前\",\"5 小时前\",\"6 小时前\",\"6 小时前\"]"
+        "detail": "[\"6 小时前\",\"6 小时前\",\"6 小时前\",\"6 小时前\"]"
       },
       {
         "name": "相对模式时间格式统一",
@@ -1282,7 +1317,7 @@
       {
         "name": "关于页最近检查跟随绝对时间",
         "pass": true,
-        "detail": "20:57"
+        "detail": "21:14"
       },
       {
         "name": "关于页最近检查跟随相对时间",
@@ -1292,7 +1327,7 @@
       {
         "name": "12/20 与 46–48 截图 md5 互不相同",
         "pass": true,
-        "detail": "12:aa00f624 20:a65c4e7a 46:9191f35e 46:8af13595 46:872101be 47:90d4a2c1 48:51fa6a3d"
+        "detail": "12:d195e276 20:bd55a23e 46:cc36ef9d 46:85984241 46:9e1faa59 47:65a9e6f3 48:51fa6a3d"
       },
       {
         "name": "全部项目时间格式与设置一致",
@@ -1310,10 +1345,10 @@
         "detail": "最后修改 15:59 · 45.0 KB"
       }
     ],
-    "generatedAt": "2026-12-12T13:57:57.685Z"
+    "generatedAt": "2026-12-12T14:15:03.448Z"
   },
-  "checksTotal": 242,
-  "checksPassed": 242,
+  "checksTotal": 249,
+  "checksPassed": 249,
   "realProjectRoot": {
     "before": {
       "count": 28189,
@@ -1330,5 +1365,5 @@
     "after": 9,
     "unchanged": true
   },
-  "generatedAt": "2026-12-12T13:58:00.155Z"
+  "generatedAt": "2026-12-12T14:15:05.316Z"
 }

@@ -598,6 +598,12 @@ async function runRegression(ctx) {
       check(pblocks.length >= 3, '软件与插件至少三块（AE / C4D / Blender）', JSON.stringify(pblocks.map(b => b.app)));
       check(pblocks.every((b, i) => i === 0 || b.t >= pblocks[i - 1].t + pblocks[i - 1].h), '三块纵向排列互不重叠', JSON.stringify(pblocks));
       check(pblocks.every(b => Math.abs(b.l - pblocks[0].l) <= 1 && b.w > 600), '每块占满一行宽度', JSON.stringify(pblocks));
+      check(pblocks.every(b => b.bg && b.bg !== 'rgba(0, 0, 0, 0)' && b.borderW === '1px' && b.borderStyle === 'solid' && b.radius === 10),
+        '每个软件卡片有独立底色 / 1px 线 / 10px 圆角',
+        JSON.stringify(pblocks.map(b => ({ app: b.app, bg: b.bg, border: b.borderW + ' ' + b.borderStyle, radius: b.radius }))));
+      check(pblocks.every(b => !b.inCard), '三个软件卡片不在同一个大容器内', JSON.stringify(pblocks.map(b => b.inCard)));
+      const pGaps = pblocks.slice(1).map((b, i) => b.t - (pblocks[i].t + pblocks[i].h));
+      check(pGaps.length >= 2 && pGaps.every(g => Math.abs(g - 12) <= 1), '软件卡片之间间距 12px', JSON.stringify(pGaps));
       check(await js('!!document.querySelector(\'[data-key="deploy-all"]\')'), '提供一键部署全部');
       await click('#settings-shell [data-set="rules"]');
       await waitJs('!!document.querySelector("#settings-shell .rtree")', 6000);

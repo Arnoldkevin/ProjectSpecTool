@@ -872,15 +872,31 @@ async function runShotCapture({ win, dir, mode, state }) {
     check(topsOk, '三块纵向排列互不重叠', JSON.stringify(pblocks));
     const widthOk = pblocks.every(b => b.w > 700);
     check(widthOk, '每块占满一行宽度', JSON.stringify(pblocks.map(b => b.w)));
+    check(pblocks.every(b => b.bg === 'rgb(255, 255, 255)' && b.borderW === '1px' && b.borderStyle === 'solid' && b.radius === 10),
+      '每个软件是独立白底卡片（1px 线 / 10px 圆角）',
+      JSON.stringify(pblocks.map(b => ({ app: b.app, bg: b.bg, border: b.borderW + ' ' + b.borderStyle, radius: b.radius }))));
+    check(pblocks.every(b => !b.inCard), '插件卡片不再套在同一个大容器内', JSON.stringify(pblocks.map(b => b.inCard)));
+    const pGaps = pblocks.slice(1).map((b, i) => b.t - (pblocks[i].t + pblocks[i].h));
+    check(pGaps.length >= 2 && pGaps.every(g => Math.abs(g - 12) <= 1), '插件卡片之间间距 12px', JSON.stringify(pGaps));
     await shot('82-插件-纵向-浅色.png');
     await clickUi('theme', 'dark');
     await gotoSettings('plugins');
     await sleep(300);
+    const darkBlocks = await js('window.__pst.pluginBlocks()');
+    check(darkBlocks.every(b => b.bg === 'rgb(28, 31, 35)' && b.borderW === '1px' && b.borderStyle === 'solid' && b.radius === 10),
+      '深色下每个软件为独立深色卡片（1px 线 / 10px 圆角）',
+      JSON.stringify(darkBlocks.map(b => ({ app: b.app, bg: b.bg, radius: b.radius }))));
+    const darkGaps = darkBlocks.slice(1).map((b, i) => b.t - (darkBlocks[i].t + darkBlocks[i].h));
+    check(darkGaps.length >= 2 && darkGaps.every(g => Math.abs(g - 12) <= 1), '深色插件卡片之间间距 12px', JSON.stringify(darkGaps));
     await shot('83-插件-纵向-深色.png');
     try { win.setContentSize(1100, 720); } catch (e) {}
     await sleep(450);
     const narrowBlocks = await js('window.__pst.pluginBlocks()');
     check(narrowBlocks.length >= 3 && narrowBlocks.every(b => b.w > 700), '窄窗口下插件块仍占满一行', JSON.stringify(narrowBlocks.map(b => b.w)));
+    check(narrowBlocks.every(b => b.bg === 'rgb(28, 31, 35)' && b.borderW === '1px' && b.radius === 10 && !b.inCard),
+      '窄窗口下插件仍是独立卡片', JSON.stringify(narrowBlocks.map(b => ({ bg: b.bg, radius: b.radius, inCard: b.inCard }))));
+    const narrowGaps = narrowBlocks.slice(1).map((b, i) => b.t - (narrowBlocks[i].t + narrowBlocks[i].h));
+    check(narrowGaps.length >= 2 && narrowGaps.every(g => Math.abs(g - 12) <= 1), '窄窗口插件卡片间距 12px', JSON.stringify(narrowGaps));
     const narrowLay = await layout();
     check(noOverflow(narrowLay), '窄窗口插件页无横向溢出', JSON.stringify(narrowLay));
     await shot('84-插件-纵向-窄窗口.png');
