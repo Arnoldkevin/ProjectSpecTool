@@ -30,7 +30,7 @@
     {
       "name": "预填的是老用户原根目录",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212092337\\olduser-root"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212094617\\olduser-root"
     },
     {
       "name": "跳过引导后进入最近改动",
@@ -88,5 +88,5 @@
       "detail": ""
     }
   ],
-  "finishedAt": "2026-12-12T09:24:03.700Z"
+  "finishedAt": "2026-12-12T09:46:44.471Z"
 }

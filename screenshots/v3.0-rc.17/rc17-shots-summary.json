@@ -61,7 +61,9 @@
     "46-侧栏240.png",
     "46-侧栏260.png",
     "47-时间-相对.png",
-    "48-时间-绝对.png"
+    "48-时间-绝对.png",
+    "49-深色-特大-筛选行-工程.png",
+    "50-深色-特大-筛选行-产出.png"
   ],
   "report": {
     "pass": true,
@@ -177,6 +179,16 @@
         "detail": ""
       },
       {
+        "name": "设置页不再显示小字面包屑",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置页只有一个大标题",
+        "pass": true,
+        "detail": ""
+      },
+      {
         "name": "外观总览 9 项设置",
         "pass": true,
         "detail": "[\"theme\",\"zoom\",\"fontFamily\",\"fontSize\",\"density\",\"accent\",\"motion\",\"sidebarWidth\",\"timeFormat\"]"
@@ -207,9 +219,29 @@
         "detail": "项目根目录"
       },
       {
+        "name": "设置分页无重复面包屑：root",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置分页只有一个大标题：root",
+        "pass": true,
+        "detail": ""
+      },
+      {
         "name": "设置分页可打开：defaults",
         "pass": true,
         "detail": "默认值"
+      },
+      {
+        "name": "设置分页无重复面包屑：defaults",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置分页只有一个大标题：defaults",
+        "pass": true,
+        "detail": ""
       },
       {
         "name": "设置分页可打开：plugins",
@@ -217,9 +249,29 @@
         "detail": "软件与插件"
       },
       {
+        "name": "设置分页无重复面包屑：plugins",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置分页只有一个大标题：plugins",
+        "pass": true,
+        "detail": ""
+      },
+      {
         "name": "设置分页可打开：rules",
         "pass": true,
         "detail": "规则模板"
+      },
+      {
+        "name": "设置分页无重复面包屑：rules",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置分页只有一个大标题：rules",
+        "pass": true,
+        "detail": ""
       },
       {
         "name": "设置分页可打开：about",
@@ -227,14 +279,44 @@
         "detail": "关于"
       },
       {
+        "name": "设置分页无重复面包屑：about",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置分页只有一个大标题：about",
+        "pass": true,
+        "detail": ""
+      },
+      {
         "name": "设置分页可打开：theme",
         "pass": true,
         "detail": "主题"
       },
       {
+        "name": "设置分页无重复面包屑：theme",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置分页只有一个大标题：theme",
+        "pass": true,
+        "detail": ""
+      },
+      {
         "name": "设置分页可打开：sidebarTime",
         "pass": true,
         "detail": "侧栏与时间"
+      },
+      {
+        "name": "设置分页无重复面包屑：sidebarTime",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置分页只有一个大标题：sidebarTime",
+        "pass": true,
+        "detail": ""
       },
       {
         "name": "搜索「字号」过滤为 1 项",
@@ -280,6 +362,126 @@
         "name": "Esc 也可返回应用",
         "pass": true,
         "detail": "detail"
+      },
+      {
+        "name": "切换到深色主题",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "深色主题写入 config.ui",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"standard\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\"}"
+      },
+      {
+        "name": "深色截图处于默认外观状态",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"standard\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\"}"
+      },
+      {
+        "name": "深色主题实际应用",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "深色正文对比度 ≥ 4.5",
+        "pass": true,
+        "detail": "15.45"
+      },
+      {
+        "name": "深色设置行文字对比度 ≥ 4.5",
+        "pass": true,
+        "detail": "14.23"
+      },
+      {
+        "name": "深色最近改动无横向溢出",
+        "pass": true,
+        "detail": "{\"win\":1280,\"winH\":900,\"docW\":1280,\"bodyW\":1280,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1280,\"sidebarW\":240,\"inspR\":-1}"
+      },
+      {
+        "name": "深色详情检查器打开",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "深色产出检查器打开",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "深色引导打开",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "为筛选行验证切换到特大字号",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "特大字号写入 config.ui",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"xlarge\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\"}"
+      },
+      {
+        "name": "工程筛选行 5 个筛选项齐全",
+        "pass": true,
+        "detail": "[\"全部5\",\"AE2\",\"C4D1\",\"BL1\",\"PR1\"]"
+      },
+      {
+        "name": "工程筛选行 BL/PR 全部在可视区内",
+        "pass": true,
+        "detail": "[{\"t\":\"全部5\",\"l\":262,\"r\":329,\"t0\":319,\"b\":347,\"vis\":true},{\"t\":\"AE2\",\"l\":335,\"r\":391,\"t0\":319,\"b\":347,\"vis\":true},{\"t\":\"C4D1\",\"l\":397,\"r\":464,\"t0\":319,\"b\":347,\"vis\":true},{\"t\":\"BL1\",\"l\":470,\"r\":527,\"t0\":319,\"b\":347,\"vis\":true},{\"t\":\"PR1\",\"l\":533,\"r\":591,\"t0\":319,\"b\":347,\"vis\":true}]"
+      },
+      {
+        "name": "工程筛选行搜索框保持右侧且不覆盖筛选项",
+        "pass": true,
+        "detail": "{\"fr\":{\"l\":240,\"r\":898,\"h\":66},\"cr\":{\"l\":262,\"r\":606,\"h\":34},\"sr\":{\"l\":616,\"r\":876,\"w\":260}}"
+      },
+      {
+        "name": "工程筛选行允许换行且高度自适应",
+        "pass": true,
+        "detail": "wrap/34"
+      },
+      {
+        "name": "工程筛选行无横向溢出",
+        "pass": true,
+        "detail": "{\"l\":240,\"r\":898,\"h\":66}"
+      },
+      {
+        "name": "产出筛选行 5 个筛选项齐全",
+        "pass": true,
+        "detail": "[\"全部5\",\"DRAFT2\",\"REVIEW1\",\"FINAL1\",\"POSTER1\"]"
+      },
+      {
+        "name": "产出 DRAFT/REVIEW/FINAL/POSTER 全部在可视区内",
+        "pass": true,
+        "detail": "[{\"t\":\"全部5\",\"l\":262,\"r\":329,\"t0\":316,\"b\":344,\"vis\":true},{\"t\":\"DRAFT2\",\"l\":335,\"r\":417,\"t0\":316,\"b\":344,\"vis\":true},{\"t\":\"REVIEW1\",\"l\":423,\"r\":514,\"t0\":316,\"b\":344,\"vis\":true},{\"t\":\"FINAL1\",\"l\":520,\"r\":597,\"t0\":316,\"b\":344,\"vis\":true},{\"t\":\"POSTER1\",\"l\":262,\"r\":353,\"t0\":350,\"b\":378,\"vis\":true}]"
+      },
+      {
+        "name": "产出筛选行搜索框保持右侧且不覆盖筛选项",
+        "pass": true,
+        "detail": "{\"fr\":{\"l\":240,\"r\":898,\"h\":94},\"cr\":{\"l\":262,\"r\":637,\"h\":62},\"sr\":{\"l\":647,\"r\":876,\"w\":229}}"
+      },
+      {
+        "name": "产出筛选行高度随换行自适应",
+        "pass": true,
+        "detail": "62"
+      },
+      {
+        "name": "产出筛选行无横向溢出",
+        "pass": true,
+        "detail": "{\"l\":240,\"r\":898,\"h\":94}"
+      },
+      {
+        "name": "筛选行验证后恢复标准字号",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "标准字号写入 config.ui",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"standard\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\"}"
       },
       {
         "name": "可点击设置：theme = dark",
@@ -410,36 +612,6 @@
         "name": "特大字号实际应用 15px",
         "pass": true,
         "detail": "15px"
-      },
-      {
-        "name": "深色正文对比度 ≥ 4.5",
-        "pass": true,
-        "detail": "15.45"
-      },
-      {
-        "name": "深色设置行文字对比度 ≥ 4.5",
-        "pass": true,
-        "detail": "14.23"
-      },
-      {
-        "name": "深色最近改动无横向溢出",
-        "pass": true,
-        "detail": "{\"win\":1164,\"winH\":818,\"docW\":1164,\"bodyW\":1164,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1164,\"sidebarW\":260,\"inspR\":-1}"
-      },
-      {
-        "name": "深色详情检查器打开",
-        "pass": true,
-        "detail": ""
-      },
-      {
-        "name": "深色产出检查器打开",
-        "pass": true,
-        "detail": ""
-      },
-      {
-        "name": "深色引导打开",
-        "pass": true,
-        "detail": ""
       },
       {
         "name": "「恢复默认」按钮可点击",
@@ -637,10 +809,10 @@
         "detail": "最后修改 15:59 · 45.0 KB"
       }
     ],
-    "generatedAt": "2026-12-12T09:16:06.756Z"
+    "generatedAt": "2026-12-12T09:46:08.158Z"
   },
-  "checksTotal": 114,
-  "checksPassed": 114,
+  "checksTotal": 148,
+  "checksPassed": 148,
   "realProjectRoot": {
     "before": {
       "count": 28189,
@@ -657,5 +829,5 @@
     "after": 9,
     "unchanged": true
   },
-  "generatedAt": "2026-12-12T09:16:08.616Z"
+  "generatedAt": "2026-12-12T09:46:10.005Z"
 }

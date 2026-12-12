@@ -489,16 +489,13 @@ input,textarea,select{font:inherit;color:inherit}
 }
 .btn.icon{width:30px;height:30px;padding:0;flex:0 0 30px}
 
-/* 统一的筛选行：三段共用，高 28，搜索框可收缩（320 → 180） */
+/* 统一的筛选行：三段共用，高 28，搜索框可收缩（320 → 180）；
+   筛选 chips 允许换行，整行高度自适应，窄内容区不把末尾筛选项挤出可视范围 */
 .filterrow{display:flex;align-items:center;gap:10px;padding:calc(var(--gap-sec) - 2px) var(--pad-x) 12px;min-height:40px}
 .fchips{
-  display:flex;align-items:center;gap:6px;flex:1 0 auto;min-width:0;height:34px;
-  overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap;
-  scrollbar-width:thin;scrollbar-color:var(--scroll-thumb-soft) transparent;
+  display:flex;align-items:center;gap:6px;row-gap:6px;flex:1 1 auto;min-width:0;min-height:34px;
+  flex-wrap:wrap;
 }
-.fchips::-webkit-scrollbar{height:4px}
-.fchips::-webkit-scrollbar-thumb{background:var(--scroll-thumb-soft);border-radius:8px}
-.fchips::-webkit-scrollbar-track{background:transparent}
 .fsummary{font-size:var(--fs-xs2);color:var(--steel);white-space:nowrap}
 .fsummary b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
 .fsummary .ok{color:var(--ok)}
@@ -511,7 +508,7 @@ input,textarea,select{font:inherit;color:inherit}
 .fchip:hover{background:var(--sunken);color:var(--ink)}
 .fchip.is-on{background:var(--jade-soft);color:var(--jade-ink);font-weight:500}
 .fchip.is-on .n{color:var(--accent-text)}
-.filterrow .search{flex:0 1 320px;width:auto;min-width:180px;margin-left:auto}
+.filterrow .search{flex:0 1 260px;width:auto;min-width:180px;margin-left:auto}
 .filterrow .searchmeta{margin-left:auto}
 .detail-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:40px 20px}
 .detail-empty .empty-ic{width:64px;height:64px;border-radius:50%;background:var(--jade-soft);color:var(--accent-text);display:grid;place-items:center;margin-bottom:6px}
@@ -847,7 +844,7 @@ select.input{padding-right:6px}
   .toolbar{gap:6px}
   .toolbar .search{flex:0 1 220px;min-width:150px}
   .toggle{padding:0 8px}
-  .filterrow .search{flex-basis:320px;width:auto;min-width:180px}
+  .filterrow .search{flex-basis:260px;width:auto;min-width:180px}
 }
 @media (max-width:1180px){
   .phead-main{flex-wrap:wrap}

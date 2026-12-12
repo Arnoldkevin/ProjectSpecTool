@@ -1208,7 +1208,6 @@ function settingsView(){
     '</aside>' +
     '<main class="set-main" id="set-main"><div class="set-page" data-set-panel="' + esc(key) + '">' +
       '<header class="set-page-head">' +
-        '<div class="set-eyebrow">' + esc(panel.eyebrow || '设置') + '</div>' +
         '<h1 class="set-title">' + esc(panel.title || '') + '</h1>' +
         '<p class="set-desc">' + esc(panel.desc || '') + '</p>' +
       '</header>' +

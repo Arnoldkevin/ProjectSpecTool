@@ -145,6 +145,8 @@ async function runShotCapture({ win, dir, mode, state }) {
 
     await gotoSettings('appearance');
     check((await textOf('#settings-shell .set-title')) === '外观', '外观总览页标题');
+    check(await js('!document.querySelector("#settings-shell .set-eyebrow")'), '设置页不再显示小字面包屑');
+    check((await js('document.querySelectorAll("#settings-shell .set-title").length')) === 1, '设置页只有一个大标题');
     const rowKeys = await js('window.__pst.settingsRowKeys()');
     check(rowKeys.length === 9, '外观总览 9 项设置', JSON.stringify(rowKeys));
     check(rowKeys.join(',') === 'theme,zoom,fontFamily,fontSize,density,accent,motion,sidebarWidth,timeFormat', '9 项顺序与预期一致', rowKeys.join(','));
@@ -166,6 +168,8 @@ async function runShotCapture({ win, dir, mode, state }) {
     ]) {
       await gotoSettings(item.key);
       check((await textOf('#settings-shell .set-title')) === (item.key === 'root' ? '项目根目录' : item.key === 'plugins' ? '软件与插件' : item.key === 'rules' ? '规则模板' : item.key === 'about' ? '关于' : item.key === 'sidebarTime' ? '侧栏与时间' : item.key === 'defaults' ? '默认值' : '主题'), '设置分页可打开：' + item.key, await textOf('#settings-shell .set-title'));
+      check(await js('!document.querySelector("#settings-shell .set-eyebrow")'), '设置分页无重复面包屑：' + item.key);
+      check((await js('document.querySelectorAll("#settings-shell .set-title").length')) === 1, '设置分页只有一个大标题：' + item.key);
       await shot(item.name);
     }
 
@@ -206,49 +210,24 @@ async function runShotCapture({ win, dir, mode, state }) {
     check((await currentPage()) === 'detail', 'Esc 也可返回应用', await currentPage());
 
     /* ============================================================
-       2. 9 项设置写入并实际生效
+       2. 深色（默认外观：玉青 / 相对时间 / 标准字号 + 标准间距 / 100%）
        ============================================================ */
     await gotoSettings('appearance');
-    const uiWrites = [
-      ['theme', 'dark'],
-      ['zoomScale', '110'],
-      ['fontFamily', 'system'],
-      ['fontSize', 'xlarge'],
-      ['density', 'relaxed'],
-      ['accent', 'indigo'],
-      ['motion', 'reduced'],
-      ['sidebarWidth', '260'],
-      ['timeFormat', 'absolute']
-    ];
-    for (const [key, val] of uiWrites) {
-      const ok = await clickUi(key, val);
-      check(ok, '可点击设置：' + key + ' = ' + val);
-      check(await waitUi(key, val), '写入 config.ui：' + key + ' = ' + val, JSON.stringify(readUi()));
-    }
-    const applied = await js('window.__pst.uiSettings()');
-    check(applied.theme === 'dark' && applied.zoomScale === 110 && applied.fontFamily === 'system' &&
-      applied.fontSize === 'xlarge' && applied.density === 'relaxed' && applied.accent === 'indigo' &&
-      applied.motion === 'reduced' && applied.sidebarWidth === 260 && applied.timeFormat === 'absolute',
-      '9 项设置即时生效', JSON.stringify(applied));
-    check((await js('window.__pst.appliedTheme()')) === 'dark', '深色主题实际应用');
-    check((await js('window.__pst.appliedFontFamily()')) === 'system', '系统字体实际应用');
-    check((await js('window.__pst.appliedAccent()')) === 'indigo', '靛蓝强调色实际应用');
-    check((await js('window.__pst.appliedMotion()')) === 'reduced', '减少动效实际应用');
-    check((await js('window.__pst.appliedTimeFormat()')) === 'absolute', '绝对时间实际应用');
-    const ff = await js('getComputedStyle(document.body).fontFamily');
-    check(/Microsoft YaHei|微软雅黑/i.test(ff), '系统字体族包含微软雅黑', ff);
-    check((await fontSize()) === '15px', '特大字号实际应用 15px', await fontSize());
-
-    /* 深色设置页亮暗对比 */
+    check(await clickUi('theme', 'dark'), '切换到深色主题');
+    check(await waitUi('theme', 'dark'), '深色主题写入 config.ui', JSON.stringify(readUi()));
+    const darkUi = await js('window.__pst.uiSettings()');
+    check(darkUi.accent === 'jade' && darkUi.timeFormat === 'relative' && darkUi.fontSize === 'standard' &&
+      darkUi.density === 'standard' && darkUi.zoomScale === 100 && darkUi.sidebarWidth === 240 &&
+      darkUi.motion === 'standard' && darkUi.fontFamily === 'default',
+      '深色截图处于默认外观状态', JSON.stringify(darkUi));
+    check(await js('window.__pst.appliedTheme()') === 'dark', '深色主题实际应用');
     await gotoSettings('appearance');
+    await sleep(250);
     await shot('11-设置-外观-深色.png');
     const darkColors = await bodyColors();
     check(contrastRatio(darkColors.fg, darkColors.bg) >= 4.5, '深色正文对比度 ≥ 4.5', contrastRatio(darkColors.fg, darkColors.bg).toFixed(2));
     check(contrastRatio(darkColors.rowFg, darkColors.rowBg) >= 4.5, '深色设置行文字对比度 ≥ 4.5', contrastRatio(darkColors.rowFg, darkColors.rowBg).toFixed(2));
 
-    /* ============================================================
-       3. 深色主界面 / 检查器 / 引导 / 弹窗
-       ============================================================ */
     const firstPath = await js('window.__pst.firstProjectPath()');
     const firstRecentKey = await js('(function(){var g=window.__pst.stateRecent();return g&&g.length&&g[0].items.length?g[0].items[0].key:"";})()');
     await apply({ page: 'recent' });
@@ -281,6 +260,86 @@ async function runShotCapture({ win, dir, mode, state }) {
     await sleep(200);
     await shot('20-深色-弹窗提示.png');
     await js('(function(){var t=document.querySelector(".toast");if(t)t.remove();return true;})()');
+
+    /* ============================================================
+       2b. 深色 + 特大 + 1280 + 检查器 380：筛选行换行后全部可见
+       ============================================================ */
+    try { win.setContentSize(1280, 900); } catch (e) {}
+    await gotoSettings('appearance');
+    check(await clickUi('fontSize', 'xlarge'), '为筛选行验证切换到特大字号');
+    check(await waitUi('fontSize', 'xlarge'), '特大字号写入 config.ui', JSON.stringify(readUi()));
+    const filterFit = view => js('(function(){var view=' + JSON.stringify(view) + ';var f=document.querySelector(".page-detail .filterrow");'
+      + 'if(!f)return null;var c=f.querySelector(".fchips");var s=f.querySelector(".search");if(!c||!s)return null;'
+      + 'var fr=f.getBoundingClientRect(),cr=c.getBoundingClientRect(),sr=s.getBoundingClientRect();'
+      + 'var chips=Array.prototype.map.call(c.querySelectorAll(".fchip"),function(x){var r=x.getBoundingClientRect();'
+      + 'return {t:x.textContent.trim(),l:Math.round(r.left),r:Math.round(r.right),t0:Math.round(r.top),b:Math.round(r.bottom),vis:r.width>0&&r.height>0};});'
+      + 'return {wrap:getComputedStyle(c).flexWrap,fr:{l:Math.round(fr.left),r:Math.round(fr.right),h:Math.round(fr.height)},'
+      + 'cr:{l:Math.round(cr.left),r:Math.round(cr.right),h:Math.round(cr.height)},'
+      + 'sr:{l:Math.round(sr.left),r:Math.round(sr.right),w:Math.round(sr.width)},chips:chips};})()');
+    await apply({ page: 'detail', detailPath: firstPath, detailView: 'eng', inspWidth: 380, detailSelected: firstRecentKey });
+    await sleep(350);
+    const engFit = await filterFit('eng');
+    check(!!engFit && engFit.chips.length === 5, '工程筛选行 5 个筛选项齐全', engFit && JSON.stringify(engFit.chips.map(x => x.t)));
+    check(!!engFit && engFit.chips.every(x => x.vis && x.l >= engFit.cr.l - 1 && x.r <= engFit.cr.r + 1),
+      '工程筛选行 BL/PR 全部在可视区内', JSON.stringify(engFit && engFit.chips));
+    check(!!engFit && engFit.sr.r <= engFit.fr.r + 1 && engFit.sr.l > engFit.cr.r - 2,
+      '工程筛选行搜索框保持右侧且不覆盖筛选项', JSON.stringify(engFit && { fr: engFit.fr, cr: engFit.cr, sr: engFit.sr }));
+    check(!!engFit && engFit.wrap === 'wrap' && engFit.cr.h >= 34, '工程筛选行允许换行且高度自适应', engFit && (engFit.wrap + '/' + engFit.cr.h));
+    check(!!engFit && engFit.fr.l >= 0 && engFit.fr.r <= 1280, '工程筛选行无横向溢出', engFit && JSON.stringify(engFit.fr));
+    await shot('49-深色-特大-筛选行-工程.png');
+
+    const outs2 = await js('window.__pst.detailOutputKeys()');
+    const outSel2 = outs2 && outs2.length ? outs2[outs2.length - 1].key : '';
+    await apply({ page: 'detail', detailPath: firstPath, detailView: 'out', inspWidth: 380, outputSelected: outSel2 });
+    await sleep(350);
+    const outFit = await filterFit('out');
+    check(!!outFit && outFit.chips.length === 5, '产出筛选行 5 个筛选项齐全', outFit && JSON.stringify(outFit.chips.map(x => x.t)));
+    check(!!outFit && outFit.chips.every(x => x.vis && x.l >= outFit.cr.l - 1 && x.r <= outFit.cr.r + 1),
+      '产出 DRAFT/REVIEW/FINAL/POSTER 全部在可视区内', JSON.stringify(outFit && outFit.chips));
+    check(!!outFit && outFit.sr.r <= outFit.fr.r + 1 && outFit.sr.l > outFit.cr.r - 2,
+      '产出筛选行搜索框保持右侧且不覆盖筛选项', JSON.stringify(outFit && { fr: outFit.fr, cr: outFit.cr, sr: outFit.sr }));
+    check(!!outFit && outFit.cr.h > 34, '产出筛选行高度随换行自适应', outFit && outFit.cr.h);
+    check(!!outFit && outFit.fr.l >= 0 && outFit.fr.r <= 1280, '产出筛选行无横向溢出', outFit && JSON.stringify(outFit.fr));
+    await shot('50-深色-特大-筛选行-产出.png');
+
+    await gotoSettings('appearance');
+    check(await clickUi('fontSize', 'standard'), '筛选行验证后恢复标准字号');
+    check(await waitUi('fontSize', 'standard'), '标准字号写入 config.ui', JSON.stringify(readUi()));
+
+
+    /* ============================================================
+       2. 9 项设置写入并实际生效
+       ============================================================ */
+    await gotoSettings('appearance');
+    const uiWrites = [
+      ['theme', 'dark'],
+      ['zoomScale', '110'],
+      ['fontFamily', 'system'],
+      ['fontSize', 'xlarge'],
+      ['density', 'relaxed'],
+      ['accent', 'indigo'],
+      ['motion', 'reduced'],
+      ['sidebarWidth', '260'],
+      ['timeFormat', 'absolute']
+    ];
+    for (const [key, val] of uiWrites) {
+      const ok = await clickUi(key, val);
+      check(ok, '可点击设置：' + key + ' = ' + val);
+      check(await waitUi(key, val), '写入 config.ui：' + key + ' = ' + val, JSON.stringify(readUi()));
+    }
+    const applied = await js('window.__pst.uiSettings()');
+    check(applied.theme === 'dark' && applied.zoomScale === 110 && applied.fontFamily === 'system' &&
+      applied.fontSize === 'xlarge' && applied.density === 'relaxed' && applied.accent === 'indigo' &&
+      applied.motion === 'reduced' && applied.sidebarWidth === 260 && applied.timeFormat === 'absolute',
+      '9 项设置即时生效', JSON.stringify(applied));
+    check((await js('window.__pst.appliedTheme()')) === 'dark', '深色主题实际应用');
+    check((await js('window.__pst.appliedFontFamily()')) === 'system', '系统字体实际应用');
+    check((await js('window.__pst.appliedAccent()')) === 'indigo', '靛蓝强调色实际应用');
+    check((await js('window.__pst.appliedMotion()')) === 'reduced', '减少动效实际应用');
+    check((await js('window.__pst.appliedTimeFormat()')) === 'absolute', '绝对时间实际应用');
+    const ff = await js('getComputedStyle(document.body).fontFamily');
+    check(/Microsoft YaHei|微软雅黑/i.test(ff), '系统字体族包含微软雅黑', ff);
+    check((await fontSize()) === '15px', '特大字号实际应用 15px', await fontSize());
 
     /* 恢复默认（二次确认） */
     await gotoSettings('appearance');
