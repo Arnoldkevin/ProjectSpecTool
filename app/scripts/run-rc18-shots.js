@@ -113,6 +113,13 @@ if (badFiles.length) {
 }
 log('示例项目：' + projects.length + ' 个，路径 ' + demoRoot);
 
+/* 默认值改名验证 fixture：截图末尾由 capture 临时创建并整体删除，这里只提供临时项目路径与清理兜底。 */
+const renameProject = path.join(demoRoot, 'P999_20261212_RC18默认值验证_临时');
+const renameRel = 'rc18-defaults-check.aep';
+function cleanupRenameFixture() {
+  try { fs.rmSync(renameProject, { recursive: true, force: true }); } catch (e) {}
+}
+
 /* ---------- 2. 正常用户配置（已完成引导，默认外观：标准字号 + 标准间距） ---------- */
 fs.rmSync(userData, { recursive: true, force: true });
 mkdirp(userData);
@@ -171,7 +178,9 @@ function runCapture() {
     PST_CAPTURE_DIR: shots,
     PST_RC18_CAPTURE: 'full',
     PST_USER_DATA: userData,
-    PST_INSTALL_DIR_OVERRIDE: 'Z:\\ProjectSpecTool'
+    PST_INSTALL_DIR_OVERRIDE: 'Z:\\ProjectSpecTool',
+    PST_RC18_RENAME_PROJECT: renameProject,
+    PST_RC18_RENAME_RELPATH: renameRel
   });
   let bin;
   let args;
@@ -194,7 +203,12 @@ function runCapture() {
 const beforeReal = snapshot('D:\\Project\\2026');
 const beforePlugins = snapshotPlugins();
 
-const ok = runCapture();
+let ok = false;
+try {
+  ok = runCapture();
+} finally {
+  cleanupRenameFixture();
+}
 
 const afterReal = snapshot('D:\\Project\\2026');
 const afterPlugins = snapshotPlugins();

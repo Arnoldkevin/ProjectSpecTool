@@ -15,12 +15,12 @@
     {
       "name": "启动后已自动静默检查更新（无需用户点击）",
       "pass": true,
-      "detail": "{\"currentVersion\":\"3.0.0-rc.18\",\"status\":\"up-to-date\",\"latestVersion\":\"3.0.0-rc.18\",\"lastCheckedAt\":\"2026-12-12T14:16:04.373Z\",\"lastCheckedMs\":1797084964373,\"lastCheckedLabel\":\"2026-12-12 22:16:04\",\"error\":\"\",\"progress\":0,\"releaseNotes\":\"\",\"feed\":\"test\",\"feedLabel\":\"本地测试更新源\",\"canCheck\":true,\"canDownload\":false}"
+      "detail": "{\"currentVersion\":\"3.0.0-rc.18\",\"status\":\"up-to-date\",\"latestVersion\":\"3.0.0-rc.18\",\"lastCheckedAt\":\"2026-12-12T16:15:13.146Z\",\"lastCheckedMs\":1797092113146,\"lastCheckedLabel\":\"2026-12-13 00:15:13\",\"error\":\"\",\"progress\":0,\"releaseNotes\":\"\",\"feed\":\"test\",\"feedLabel\":\"本地测试更新源\",\"canCheck\":true,\"canDownload\":false}"
     },
     {
       "name": "记录最近检查时间",
       "pass": true,
-      "detail": "2026-12-12 22:16:04"
+      "detail": "2026-12-13 00:15:13"
     },
     {
       "name": "启动静默检查不弹错误提示",
@@ -75,7 +75,7 @@
     {
       "name": "手动检查会刷新最近检查时间",
       "pass": true,
-      "detail": "2026-12-12 22:16:04"
+      "detail": "2026-12-13 00:15:13"
     },
     {
       "name": "检查更新未写入项目根目录",
@@ -94,5 +94,5 @@
     }
   ],
   "notAutomated": "真实下载与安装需要访问 GitHub Releases 并拉起 NSIS 安装器，本 E2E 只验证检查/提示/入口，不执行下载与安装。",
-  "finishedAt": "2026-12-12T14:16:05.005Z"
+  "finishedAt": "2026-12-12T16:15:13.784Z"
 }

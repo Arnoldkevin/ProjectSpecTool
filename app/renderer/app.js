@@ -139,6 +139,8 @@ var SET_GROUPS = [
   { key:'常规', title:'常规', sections:['root','plugins','rules'] },
   { key:'外观', title:'外观', sections:['appearance'] }
 ];
+/* 「关于」常驻左栏页脚，不参与常规分组；但搜索「关于 / 更新 / 版本」要能命中。 */
+var SET_ABOUT = { key:'about', group:'关于', label:'关于', ic:'info', kw:'关于 版本 更新 检查更新 自动更新 当前版本 软件信息 升级' };
 var SET_APPEARANCE_KEYS = ['theme','zoom','fontFamily','fontSize','density','accent','motion','sidebarWidth','timeFormat','timeGroup'];
 var APPEARANCE_ITEMS = [
   { key:'theme',       label:'主题',         kw:'主题 浅色 深色 暗色 跟随系统 外观' },
@@ -195,6 +197,7 @@ var S = {
   focusQ: null,
   scrollSel: false,
   defaults: { author:'', resolution:'1080p' },
+  defaultsComposing: false,
   renaming: null,
   renameDraft: '',
   renamePreview: null,
@@ -1012,7 +1015,7 @@ function detailView(){
         return '<button type="button" class="fchip' + (S.detailKind === k ? ' is-on' : '') + '" data-ekind="' + k + '">' + k + '<span class="n">' + (kinds[k] || 0) + '</span></button>';
       }).join('') + '</div>';
     filterRow = '<div class="filterrow">' + engChips + searchBox('detail', S.query.detail, '搜索工程名、路径或备注') + '</div>';
-    var groups = timeGroupsOf(engs);
+    var groups = timeGroupsOf(engs, null, timeGroupMode());
     var engTable = engs.length ? '<div class="thead thead-eng thead-flat">' +
       '<div>标记</div><div>工程</div><div>类型</div><div>所在目录</div><div class="r">最近修改</div><div class="r">大小</div></div>' +
       groups.map(function(g){
@@ -1042,7 +1045,7 @@ function detailView(){
     filterRow = '<div class="filterrow">' + outChips + searchBox('detail', S.query.detail, '搜索文件名或目录') + '</div>';
     var outTable = outs.length ? '<div class="thead thead-out thead-flat">' +
       '<div>文件</div><div>用途</div><div>修改时间</div><div class="r">大小</div><div></div></div>' +
-      outs.map(function(o){
+      '<div class="ogrp">' + outs.map(function(o){
         var cat = o.category;
         return '<div class="orow" data-cat="' + esc(cat) + '" data-key="' + esc(o.key) + '" data-out="1" aria-selected="' + (S.outSel === o.key) + '">' +
           '<div class="rname cell-ell" title="' + esc(o.relPath || '') + '">' + esc(o.name) + '</div>' +
@@ -1052,7 +1055,7 @@ function detailView(){
           '<div class="oacts"><button class="btn ghost sm" type="button" data-act="open-file-out" data-path="' + esc(o.fullPath) + '" title="打开产出">' + ic('external', 13) + '<span class="oact-label">打开</span></button>' +
             '<button class="btn ghost sm" type="button" data-act="show-in-folder" data-path="' + esc(o.fullPath) + '" title="在文件夹中显示">' + ic('folderOpen', 13) + '</button></div>' +
         '</div>';
-      }).join('') : emptyState('没有产出', S.outCat === 'all' ? '该项目下未扫描到成片、小样或封面文件。' : '该分类下没有产出，切换其它分类看看。', 'search');
+      }).join('') + '</div>' : emptyState('没有产出', S.outCat === 'all' ? '该项目下未扫描到成片、小样或封面文件。' : '该分类下没有产出，切换其它分类看看。', 'search');
     body = '<div class="pagebody"><div class="dtable-scroll">' + outTable + '</div></div>';
   } else {
     var rows = filteredStructure(p);
@@ -1165,7 +1168,10 @@ function highlightText(text, q){
 }
 function visibleSetSections(){
   var q = String(S.setQ || '').trim().toLowerCase();
-  return SET_SECTIONS.filter(function(def){ return settingsMatches(def, q); });
+  var out = SET_SECTIONS.filter(function(def){ return settingsMatches(def, q); });
+  // 关于只参与搜索索引，不进入左侧分组导航。
+  if (q && settingsMatches(SET_ABOUT, q)) out.push(SET_ABOUT);
+  return out;
 }
 function uiVal(key){ return S.ui ? S.ui[key] : UI_DEFAULTS[key]; }
 function segControl(key, steps, extra){
@@ -1309,7 +1315,7 @@ function settingsView(){
       '</label>' +
       '<nav class="set-nav" id="set-nav">' + settingsMenuHtml(key, q) + '</nav>' +
       '<div class="set-side-foot">' +
-        '<button class="setnav-i" type="button" data-set="about" aria-current="' + (key === 'about') + '">' + ic('info', 15) + '<span class="lbl">关于</span></button>' +
+        '<button class="setnav-i" type="button" data-set="about" aria-current="' + (key === 'about') + '">' + ic('info', 15) + '<span class="lbl">' + highlightText('关于', q) + '</span></button>' +
         '<div class="set-side-ver">项目规范助手 v' + esc(st().version || '') + '</div>' +
       '</div>' +
     '</aside>' +
@@ -2703,8 +2709,10 @@ document.addEventListener('input', function(e){
 
 document.addEventListener('compositionstart', function(e){
   if (e.target && e.target.id === 'set-search') S.setComposing = true;
+  if (e.target && (e.target.id === 'set-author' || e.target.id === 'set-resolution')) S.defaultsComposing = true;
 });
 document.addEventListener('compositionend', function(e){
+  if (e.target && (e.target.id === 'set-author' || e.target.id === 'set-resolution')) S.defaultsComposing = false;
   if (e.target && e.target.id === 'set-search') {
     S.setComposing = false;
     S.setQ = e.target.value;
@@ -2735,6 +2743,8 @@ document.addEventListener('keydown', function(e){
 
   if (typing) {
     if ((e.target.id === 'set-author' || e.target.id === 'set-resolution') && e.key === 'Enter') {
+      // 中文输入法回车确认候选时不保存，避免误关弹窗。
+      if (e.isComposing || e.keyCode === 229 || S.defaultsComposing) return;
       e.preventDefault();
       saveDefaultsFromUi();
       return;

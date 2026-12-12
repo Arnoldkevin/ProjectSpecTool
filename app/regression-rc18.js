@@ -260,9 +260,28 @@ async function runRegression(ctx) {
       await apply({ page: 'detail', detailPath: detailProj.path, detailView: 'eng', detailKind: 'AE' });
       const engKinds = await js('Array.prototype.map.call(document.querySelectorAll(".erow"),function(e){return e.dataset.kind;})');
       check(engKinds.length > 0 && engKinds.every(k => k === 'AE'), '工程视图类型筛选只显示 AE', engKinds.length + ' 行');
+      const segGap = await js('(function(){var s=document.querySelector(".page-detail .secbar .seg"),c=document.querySelector(".page-detail .filterrow .fchip");'
+        + 'if(!s||!c)return -1;return Math.round(c.getBoundingClientRect().top-s.getBoundingClientRect().bottom);})()');
+      check(segGap === 24, '详情分段与筛选行间距 24px', segGap);
       await apply({ page: 'detail', detailPath: detailProj.path, detailView: 'out', detailOutCat: 'FINAL' });
       const outCats = await js('window.__pst.outputRowCats()');
       check(outCats.every(c => c === 'FINAL'), '产出视图 FINAL 分类过滤', outCats.length + ' 行');
+      let styleOutProj = null, outKeys = [];
+      for (const p of projects) {
+        await apply({ page: 'detail', detailPath: p.path, detailView: 'out', detailOutCat: 'all' });
+        await sleep(180);
+        const ks = await js('window.__pst.detailOutputKeys()');
+        if (ks && ks.length) { styleOutProj = p; outKeys = ks; break; }
+      }
+      check(!!styleOutProj, '找到含产出文件的测试项目', outKeys.length + ' 个产出');
+      if (styleOutProj) await apply({ page: 'detail', detailPath: styleOutProj.path, detailView: 'out', detailOutCat: 'all', outputSelected: outKeys[outKeys.length - 1].key });
+      await sleep(250);
+      const outStyle = await js('(function(){var rows=document.querySelectorAll(".ogrp > .orow");if(!rows.length)return null;'
+        + 'var f=getComputedStyle(rows[0]),l=getComputedStyle(rows[rows.length-1]);'
+        + 'var sel=document.querySelector(".orow[aria-selected=\\"true\\"]");'
+        + 'return {tl:f.borderTopLeftRadius,bl:l.borderBottomLeftRadius,sel:!!sel,shadow:sel?getComputedStyle(sel).boxShadow:""};})()');
+      check(!!outStyle && parseInt(outStyle.tl, 10) >= 10 && parseInt(outStyle.bl, 10) >= 10 && outStyle.sel && /2px/.test(outStyle.shadow),
+        '产出列表首末行 10px 圆角且选中 2px 描边', JSON.stringify(outStyle));
       await apply({ page: 'detail', detailPath: detailProj.path, detailView: 'struct' });
       const srows = await js('document.querySelectorAll(".srow").length');
       check(srows > 0, '结构视图逐目录检查', srows + ' 个目录');
@@ -295,6 +314,12 @@ async function runRegression(ctx) {
         '设置菜单 5 项且顺序正确', setLabels.join(' | '));
       check(setLabels.indexOf('默认值') < 0, '设置菜单不再单独列出默认值', setLabels.join(' | '));
       check(setLabels.filter(x => x === '外观').length === 1, '外观只有一个入口', setLabels.join(' | '));
+      await js('(function(){var e=document.getElementById("set-search");e.value="版本";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      await sleep(350);
+      const aboutHit = await js('window.__pst.settingsMenuLabels().some(function(t){return t.indexOf("关于")>=0;})');
+      check(aboutHit, '设置搜索「版本」可命中关于/更新', JSON.stringify(await js('window.__pst.settingsMenuLabels()')));
+      await js('(function(){var e=document.getElementById("set-search");e.value="";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      await sleep(350);
       const setGroups = await js('window.__pst.settingsGroupLabels()');
       check(setGroups.filter(x => x === '常规').length === 1 && setGroups.filter(x => x === '外观').length === 1,
         '设置菜单含「常规」「外观」分组且各一次', setGroups.join(' | '));
@@ -355,6 +380,13 @@ async function runRegression(ctx) {
       await waitJs('!!document.querySelector(".wrow")', 8000);
       check(await waitJs('!!document.querySelector(".gh-fold")', 8000), '全部项目按月份分组（跟随外观设置）');
       check((await js('window.__pst.wallGroupTitles()')).some(t => /年/.test(t) && /月/.test(t)), '月份分组标题形如「YYYY 年 M 月」', JSON.stringify(await js('window.__pst.wallGroupTitles()')));
+      await apply({ page: 'detail', detailPath: detailProj.path, detailView: 'eng' });
+      await sleep(350);
+      const detailGroupTitles = await js('window.__pst.groupTitles(".page-detail")');
+      check(detailGroupTitles.length > 0 && detailGroupTitles.some(t => /年/.test(t) && /月/.test(t)),
+        '详情工程列表跟随按月分组', JSON.stringify(detailGroupTitles));
+      await click('.sidebar .navi[data-page="all"]');
+      await waitJs('!!document.querySelector(".wrow")', 8000);
       const foldKey = await js('(function(){var e=document.querySelector(".gh-fold");return e?e.dataset.foldGroup:"";})()');
       check(/^\d{4}-\d{2}$/.test(foldKey || '') || foldKey === 'older', '月份分组标题带 YYYY-MM 键', foldKey);
       await click('.gh-fold');

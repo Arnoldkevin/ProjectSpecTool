@@ -169,15 +169,15 @@
 }
 :root[data-theme="dark"][data-accent="jade"]{
   --accent:#0F766E; --accent-strong:#0B5C56; --accent-ink:#8FF0E4;
-  --accent-soft:#14332F; --accent-hover:#183B36; --accent-line:#2B5B55; --accent-text:#5FD8CA;
+  --accent-soft:#1B4A42; --accent-hover:#183B36; --accent-line:#3E8377; --accent-text:#5FD8CA;
 }
 :root[data-theme="dark"][data-accent="indigo"]{
   --accent:#2557D6; --accent-strong:#1B3FA0; --accent-ink:#C0D0FF;
-  --accent-soft:#1B2440; --accent-hover:#202A4A; --accent-line:#34457A; --accent-text:#8FAEFF;
+  --accent-soft:#23335C; --accent-hover:#202A4A; --accent-line:#44598F; --accent-text:#8FAEFF;
 }
 :root[data-theme="dark"][data-accent="graphite"]{
   --accent:#3F4650; --accent-strong:#2B313A; --accent-ink:#DDE2E8;
-  --accent-soft:#262A31; --accent-hover:#2C313A; --accent-line:#4A525D; --accent-text:#C3CAD4;
+  --accent-soft:#333941; --accent-hover:#2C313A; --accent-line:#5A626D; --accent-text:#C3CAD4;
 }
 
 /* 减少动效：关闭所有过渡与折叠动画（含月份折叠） */
@@ -448,7 +448,7 @@ input,textarea,select{font:inherit;color:inherit}
   background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);cursor:pointer;
   transition:background .14s ease,border-color .14s ease,transform .14s ease;
 }
-.wcard:hover{background:var(--jade-hover);border-color:var(--jade);transform:translateY(-1px)}
+.wcard:hover{background:var(--jade-hover);border-color:var(--jade)}
 .wcard.is-active{background:var(--jade-soft);border-color:var(--accent-line)}
 .wcard.is-active .wcard-name{color:var(--jade-ink)}
 .wcard-top{display:flex;align-items:center;gap:8px}
@@ -513,12 +513,12 @@ input,textarea,select{font:inherit;color:inherit}
 
 /* 统一的筛选行：三段共用，高 28，搜索框可收缩（320 → 180）；
    筛选 chips 允许换行，整行高度自适应，窄内容区不把末尾筛选项挤出可视范围 */
-.filterrow{display:flex;align-items:center;gap:10px;padding:24px var(--pad-x) 12px;min-height:40px}
+.filterrow{display:flex;align-items:flex-start;gap:10px;padding:24px var(--pad-x) 12px;min-height:40px}
 .fchips{
-  display:flex;align-items:center;gap:6px;row-gap:6px;flex:1 1 auto;min-width:0;min-height:34px;
+  display:flex;align-items:center;gap:6px;row-gap:6px;flex:1 1 auto;min-width:0;min-height:28px;
   flex-wrap:wrap;
 }
-.fsummary{font-size:var(--fs-xs2);color:var(--steel);white-space:nowrap}
+.fsummary{font-size:var(--fs-xs2);color:var(--steel);white-space:nowrap;line-height:28px}
 .fsummary b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
 .fsummary .ok{color:var(--ok)}
 .fsummary .miss{color:var(--red)}
@@ -530,7 +530,7 @@ input,textarea,select{font:inherit;color:inherit}
 .fchip:hover{background:var(--sunken);color:var(--ink)}
 .fchip.is-on{background:var(--jade-soft);color:var(--jade-ink);font-weight:500}
 .fchip.is-on .n{color:var(--accent-text)}
-.filterrow .search{flex:0 1 260px;width:auto;min-width:180px;margin-left:auto}
+.filterrow .search{flex:0 1 260px;width:auto;min-width:180px;margin-left:auto;height:28px}
 .filterrow .searchmeta{margin-left:auto}
 .detail-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:40px 20px}
 .detail-empty .empty-ic{width:64px;height:64px;border-radius:50%;background:var(--jade-soft);color:var(--accent-text);display:grid;place-items:center;margin-bottom:6px}
@@ -571,6 +571,12 @@ input,textarea,select{font:inherit;color:inherit}
 .thead-out,.orow{grid-template-columns:minmax(0,1fr) 104px 128px 76px 120px}
 .orow{display:grid;align-items:center;padding:0 14px;height:var(--row-h-out);border-bottom:1px solid var(--line);gap:12px;cursor:pointer;position:relative;transition:background .14s ease}
 .orow:last-child{border-bottom:0}
+/* RC18 复修：产出台没有 grp-body，首末行自身给 10px 圆角，hover / 选中不露直角。 */
+.ogrp > .orow:first-child{border-top-left-radius:var(--r-lg);border-top-right-radius:var(--r-lg)}
+.ogrp > .orow:last-child{border-bottom-left-radius:var(--r-lg);border-bottom-right-radius:var(--r-lg)}
+/* RC18 复修：深色下 hover 与选中拉开差距，选中再叠 2px 内描边。 */
+.rrow[aria-selected="true"],.erow[aria-selected="true"],.orow[aria-selected="true"],
+.wrow.is-active,.wcard.is-active{box-shadow:inset 0 0 0 2px var(--accent-line)}
 .orow:hover{background:var(--jade-hover);box-shadow:inset 0 0 0 1px var(--jade)}
 .orow[aria-selected="true"]{background:var(--jade-soft)}
 .orow[aria-selected="true"] .rname{color:var(--jade-ink)}

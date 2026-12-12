@@ -519,7 +519,9 @@ async function runShotCapture({ win, dir, mode, state }) {
       '工程筛选行 BL/PR 全部在可视区内', JSON.stringify(engFit && engFit.chips));
     check(!!engFit && engFit.sr.r <= engFit.fr.r + 1 && engFit.sr.l > engFit.cr.r - 2,
       '工程筛选行搜索框保持右侧且不覆盖筛选项', JSON.stringify(engFit && { fr: engFit.fr, cr: engFit.cr, sr: engFit.sr }));
-    check(!!engFit && engFit.wrap === 'wrap' && engFit.cr.h >= 34, '工程筛选行允许换行且高度自适应', engFit && (engFit.wrap + '/' + engFit.cr.h));
+    const engRows = engFit ? new Set(engFit.chips.map(x => x.t0)).size : 0;
+    check(!!engFit && engFit.wrap === 'wrap' && engFit.cr.h >= 28 && (engFit.cr.h > 34 || engRows === 1),
+      '工程筛选行允许换行且高度自适应', engFit && (engFit.wrap + '/' + engFit.cr.h + '/rows=' + engRows));
     check(!!engFit && engFit.fr.l >= 0 && engFit.fr.r <= 1280, '工程筛选行无横向溢出', engFit && JSON.stringify(engFit.fr));
     await shot('49-深色-特大-筛选行-工程.png');
 
@@ -676,25 +678,60 @@ async function runShotCapture({ win, dir, mode, state }) {
       await sleep(500);
     }
     const moved = posAfter[0] !== posBefore[0] || posAfter[1] !== posBefore[1] || sampled.some(p => p[0] !== posBefore[0] || p[1] !== posBefore[1]);
+    const deltaX = posAfter[0] - posBefore[0], deltaY = posAfter[1] - posBefore[1];
     check(moved, '标题栏拖动后窗口坐标变化', JSON.stringify({ before: posBefore, after: posAfter, attempts: attempts, sampled: sampled.slice(0, 6) }));
+    if (moved) { try { win.setPosition(posBefore[0], posBefore[1]); } catch (e) {} }
+    await sleep(500);
+
+    /* 设置页同样要能实际拖动，而不只是样式断言。 */
+    await gotoSettings('root');
+    await sleep(300);
+    const setPosBefore = win.getPosition();
+    const setDragPt = screenPoint(610, 22);
+    let setPosAfter = setPosBefore;
+    const setSampled = [];
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const fg = await osDragAsync(winHandle(), setDragPt.x, setDragPt.y, Math.round(100 * setDragPt.sf), Math.round(60 * setDragPt.sf), p => setSampled.push(p));
+      if (fg) fgLog.push('settings-attempt' + attempt + ' ' + fg.split(/\r?\n/).filter(l => /FG=|RECT/.test(l)).join(' '));
+      await sleep(400);
+      setPosAfter = win.getPosition();
+      if (setPosAfter[0] !== setPosBefore[0] || setPosAfter[1] !== setPosBefore[1]) break;
+      try { win.setPosition(setPosBefore[0], setPosBefore[1]); } catch (e) {}
+      await sleep(400);
+    }
+    const setMoved = setPosAfter[0] !== setPosBefore[0] || setPosAfter[1] !== setPosBefore[1] || setSampled.some(p => p[0] !== setPosBefore[0] || p[1] !== setPosBefore[1]);
+    check(setMoved, '设置页标题栏拖动后窗口坐标变化', JSON.stringify({ before: setPosBefore, after: setPosAfter, sampled: setSampled.slice(0, 6) }));
+    if (setMoved) { try { win.setPosition(setPosBefore[0], setPosBefore[1]); } catch (e) {} }
+    await sleep(400);
+
+    /* 系统双击：最大化与还原都必须由真实双击触发。 */
+    if (win.isMaximized()) { win.unmaximize(); await sleep(450); }
+    const wasMax = win.isMaximized();
+    const dblPt = screenPoint(610, 22);
+    osDoubleClick(dblPt.x, dblPt.y);
+    await sleep(950);
+    const maxAfterFirst = win.isMaximized();
+    /* 最大化后窗口原点变了，必须按新窗口坐标重新换算双击点。 */
+    const dblPt2 = screenPoint(610, 22);
+    osDoubleClick(dblPt2.x, dblPt2.y);
+    await sleep(950);
+    const maxAfterSecond = win.isMaximized();
+    check(maxAfterFirst !== wasMax, '双击标题栏进入最大化', JSON.stringify({ before: wasMax, after: maxAfterFirst, pt: dblPt }));
+    check(maxAfterSecond !== maxAfterFirst, '再次双击标题栏还原（非程序调用）', JSON.stringify({ afterFirst: maxAfterFirst, afterSecond: maxAfterSecond, pt: dblPt2 }));
+    if (win.isMaximized()) { win.unmaximize(); await sleep(450); }
     fs.writeFileSync(path.join(dir, 'titlebar-drag.txt'),
       '标题栏拖动验收（截图无法呈现拖动过程，记录窗口坐标变化）\r\n' +
       '窗口内容区：' + JSON.stringify(boundsBefore) + '，DPI 缩放 ' + dragPt.sf + '，页面缩放 ' + win.webContents.getZoomFactor() + '\r\n' +
-      '拖拽点：标题栏 (610, 22) CSS px → 屏幕 ' + dragPt.x + ',' + dragPt.y + '\r\n' +
-      '拖动位移：屏幕 +120,+70（已乘 DPI 缩放），按住后分 10 段移动\r\n' +
-      '尝试次数：' + attempts + '，前台窗口：' + (fgLog.join(' | ') || '未记录') + '\r\n' +
-      '窗口坐标：拖动前 ' + JSON.stringify(posBefore) + ' → 拖动后 ' + JSON.stringify(posAfter) + '\r\n' +
-      '拖动过程采样：' + JSON.stringify(sampled) + '\r\n' +
-      '结果：' + (moved ? '窗口坐标发生变化，拖动生效' : '窗口坐标未变化，拖动未生效') + '\r\n' +
-      '同时断言：标题栏计算样式 -webkit-app-region = drag，标题栏内按钮 = no-drag；双击标题栏可最大化 / 还原。\r\n');
-    if (moved) { try { win.setPosition(posBefore[0], posBefore[1]); } catch (e) {} }
-    await sleep(400);
-    const maxBefore = win.isMaximized();
-    const dblPt = screenPoint(610, 22);
-    osDoubleClick(dblPt.x, dblPt.y);
-    await sleep(900);
-    check(win.isMaximized() !== maxBefore, '双击标题栏切换最大化状态', JSON.stringify({ before: maxBefore, after: win.isMaximized() }));
-    if (win.isMaximized()) { win.unmaximize(); await sleep(450); }
+      '主界面拖拽点：标题栏 (610, 22) CSS px → 屏幕 ' + dragPt.x + ',' + dragPt.y + '\r\n' +
+      '主界面请求位移：CSS +120,+70 → 屏幕 +' + Math.round(120 * dragPt.sf) + ',+' + Math.round(70 * dragPt.sf) + '；实际窗口位移：+' + deltaX + ',+' + deltaY + '（系统 DPI 取整后可能略小），按住后分 10 段移动\r\n' +
+      '主界面尝试次数：' + attempts + '，前台窗口：' + (fgLog.filter(x => x.indexOf('settings-') < 0).join(' | ') || '未记录') + '\r\n' +
+      '主界面窗口坐标：拖动前 ' + JSON.stringify(posBefore) + ' → 拖动后 ' + JSON.stringify(posAfter) + '\r\n' +
+      '主界面拖动过程采样：' + JSON.stringify(sampled) + '\r\n' +
+      '设置页请求位移：CSS +100,+60 → 屏幕 +' + Math.round(100 * setDragPt.sf) + ',+' + Math.round(60 * setDragPt.sf) + '；实际窗口位移：+' + (setPosAfter[0] - setPosBefore[0]) + ',+' + (setPosAfter[1] - setPosBefore[1]) + '（系统 DPI 取整后可能略小）\r\n' +
+      '设置页窗口坐标：拖动前 ' + JSON.stringify(setPosBefore) + ' → 拖动后 ' + JSON.stringify(setPosAfter) + '\r\n' +
+      '设置页拖动过程采样：' + JSON.stringify(setSampled) + '\r\n' +
+      '双击结果：第一次 ' + wasMax + ' → ' + maxAfterFirst + '（最大化），第二次 ' + maxAfterFirst + ' → ' + maxAfterSecond + '（还原），均由系统双击触发。\r\n' +
+      '同时断言：标题栏计算样式 -webkit-app-region = drag，标题栏内按钮 = no-drag。\r\n');
     if (process.env.PST_RC18_TITLEBAR_ONLY) {
       const failedEarly = checks.filter(c => !c.pass);
       return { pass: failedEarly.length === 0, checks };
@@ -718,9 +755,12 @@ async function runShotCapture({ win, dir, mode, state }) {
     check(hovLast.bl >= 10 && hovLast.br >= 10 && hovLast.bg !== 'rgba(0, 0, 0, 0)', '末行 hover 圆角不变且背景可见', JSON.stringify(hovLast));
     await shot('62-hover-末行-浅色.png', { keepMouse: true });
     await apply({ page: 'all', wallMode: 'cards' });
-    await hoverSel('.page[data-page="all"] .wcard:first-child');
-    const cardHover = await js('(function(){var e=document.querySelector(".page[data-page=\\"all\\"] .wcard");var s=getComputedStyle(e);return {r:parseFloat(s.borderTopLeftRadius),bg:s.backgroundColor};})()');
-    check(cardHover.r >= 10, '卡片 hover 保持圆角', JSON.stringify(cardHover));
+    const cardSel = '.page[data-page="all"] .wcard:not(.is-active)';
+    const cardTopBefore = await js('(function(){var e=document.querySelector(' + JSON.stringify(cardSel) + ');return e?e.getBoundingClientRect().top:-1;})()');
+    await hoverSel(cardSel);
+    const cardHover = await js('(function(){var e=document.querySelector(' + JSON.stringify(cardSel) + ');if(!e)return null;var s=getComputedStyle(e);return {r:parseFloat(s.borderTopLeftRadius),bg:s.backgroundColor,borderW:s.borderTopWidth,borderColor:s.borderTopColor,top:e.getBoundingClientRect().top,transform:s.transform};})()');
+    check(!!cardHover && cardHover.r >= 10 && cardHover.borderW === '1px' && Math.abs(cardHover.top - cardTopBefore) < 0.6 && cardHover.transform === 'none',
+      '非激活卡片 hover 不位移且 1px 边框完整', JSON.stringify({ before: cardTopBefore, hover: cardHover }));
     await shot('65-hover-卡片-浅色.png', { keepMouse: true });
     await apply({ page: 'all', wallMode: 'list' });
     await clickUi('theme', 'dark');
@@ -734,10 +774,36 @@ async function runShotCapture({ win, dir, mode, state }) {
     check(darkHovLast.bl >= 10 && darkHovLast.br >= 10 && darkHovLast.bg !== 'rgba(0, 0, 0, 0)', '深色末行 hover 圆角不变且背景可见', JSON.stringify(darkHovLast));
     await shot('64-hover-末行-深色.png', { keepMouse: true });
     await apply({ page: 'all', wallMode: 'cards' });
-    await hoverSel('.page[data-page="all"] .wcard:first-child');
-    const darkCardHover = await js('(function(){var e=document.querySelector(".page[data-page=\\"all\\"] .wcard");var s=getComputedStyle(e);return {r:parseFloat(s.borderTopLeftRadius),bg:s.backgroundColor};})()');
-    check(darkCardHover.r >= 10 && darkCardHover.bg !== 'rgba(0, 0, 0, 0)', '深色卡片 hover 保持圆角且背景可见', JSON.stringify(darkCardHover));
+    const darkCardSel = '.page[data-page="all"] .wcard:not(.is-active)';
+    const darkCardTopBefore = await js('(function(){var e=document.querySelector(' + JSON.stringify(darkCardSel) + ');return e?e.getBoundingClientRect().top:-1;})()');
+    await hoverSel(darkCardSel);
+    const darkCardHover = await js('(function(){var e=document.querySelector(' + JSON.stringify(darkCardSel) + ');if(!e)return null;var s=getComputedStyle(e);return {r:parseFloat(s.borderTopLeftRadius),bg:s.backgroundColor,borderW:s.borderTopWidth,borderColor:s.borderTopColor,top:e.getBoundingClientRect().top,transform:s.transform};})()');
+    check(!!darkCardHover && darkCardHover.r >= 10 && darkCardHover.bg !== 'rgba(0, 0, 0, 0)' && darkCardHover.borderW === '1px' &&
+      Math.abs(darkCardHover.top - darkCardTopBefore) < 0.6 && darkCardHover.transform === 'none',
+      '深色非激活卡片 hover 不位移且 1px 边框完整', JSON.stringify({ before: darkCardTopBefore, hover: darkCardHover }));
     await shot('66-hover-卡片-深色.png', { keepMouse: true });
+
+    /* 深色下选中态与 hover 必须可区分：选中底色更亮 + 2px 强调色内描边（首/末行截图）。 */
+    await apply({ page: 'detail', detailPath: firstPath, detailView: 'out', detailOutCat: 'all' });
+    await sleep(220);
+    const darkOutKeys = await js('window.__pst.detailOutputKeys()');
+    check(darkOutKeys.length > 1, '深色产出列表至少两行用于选中取证', darkOutKeys.length);
+    if (darkOutKeys.length > 1) {
+      await apply({ page: 'detail', detailPath: firstPath, detailView: 'out', detailOutCat: 'all', outputSelected: darkOutKeys[0].key });
+      await sleep(250);
+      const darkSelFirst = await js('(function(){var rows=document.querySelectorAll(".ogrp > .orow");var sel=document.querySelector(".orow[aria-selected=\\"true\\"]");'
+        + 'if(!rows.length||!sel)return null;var s=getComputedStyle(sel);return {selFirst:rows[0]===sel,tl:parseFloat(getComputedStyle(rows[0]).borderTopLeftRadius),bl:parseFloat(getComputedStyle(rows[rows.length-1]).borderBottomLeftRadius),bg:s.backgroundColor,shadow:s.boxShadow};})()');
+      check(!!darkSelFirst && darkSelFirst.selFirst && darkSelFirst.tl >= 10 && /2px/.test(darkSelFirst.shadow) && darkSelFirst.bg !== darkCardHover.bg,
+        '深色选中首行 2px 描边且与 hover 底色可区分', JSON.stringify({ sel: darkSelFirst, hoverBg: darkCardHover.bg }));
+      await shot('94-深色-产出-选中首行.png');
+      await apply({ page: 'detail', detailPath: firstPath, detailView: 'out', detailOutCat: 'all', outputSelected: darkOutKeys[darkOutKeys.length - 1].key });
+      await sleep(250);
+      const darkSelLast = await js('(function(){var rows=document.querySelectorAll(".ogrp > .orow");var sel=document.querySelector(".orow[aria-selected=\\"true\\"]");'
+        + 'if(!rows.length||!sel)return null;var s=getComputedStyle(sel);return {selLast:rows[rows.length-1]===sel,bl:parseFloat(getComputedStyle(rows[rows.length-1]).borderBottomLeftRadius),br:parseFloat(getComputedStyle(rows[rows.length-1]).borderBottomRightRadius),bg:s.backgroundColor,shadow:s.boxShadow};})()');
+      check(!!darkSelLast && darkSelLast.selLast && darkSelLast.bl >= 10 && darkSelLast.br >= 10 && /2px/.test(darkSelLast.shadow) && darkSelLast.bg !== darkCardHover.bg,
+        '深色选中末行 2px 描边且与 hover 底色可区分', JSON.stringify({ sel: darkSelLast, hoverBg: darkCardHover.bg }));
+      await shot('95-深色-产出-选中末行.png');
+    }
     await clickUi('theme', 'light');
     await apply({ page: 'all', wallMode: 'list' });
     await apply({ page: 'detail', detailPath: firstPath, detailView: 'eng' });
@@ -756,7 +822,7 @@ async function runShotCapture({ win, dir, mode, state }) {
       await sleep(220);
       const si = await segInfo();
       check(!!si && si.centerDiff <= 1, label + ' 分段水平居中（1280）', si && JSON.stringify(si));
-      check(!!si && si.padTop === 24 && si.gap >= 24 && si.gap <= 34, label + ' 分段与筛选行间距 24px（1280）', si && JSON.stringify({ padTop: si.padTop, gap: si.gap }));
+      check(!!si && si.gap === 24, label + ' 分段与筛选行间距 24px（1280）', si && JSON.stringify({ padTop: si.padTop, gap: si.gap }));
       if (segHRef < 0) { segHRef = si.segH; segWRef = si.segW; }
       check(!!si && si.segH === segHRef && si.segW === segWRef, label + ' 分段位置/高度与其它段一致（1280）', si && JSON.stringify({ h: si.segH, w: si.segW }));
       await shot('67-详情-分段-' + label + '-1280.png');
@@ -768,7 +834,7 @@ async function runShotCapture({ win, dir, mode, state }) {
       await sleep(220);
       const si = await segInfo();
       check(!!si && si.centerDiff <= 1, label + ' 分段水平居中（1440）', si && JSON.stringify(si));
-      check(!!si && si.padTop === 24 && si.gap >= 24 && si.gap <= 34, label + ' 分段与筛选行间距 24px（1440）', si && JSON.stringify({ padTop: si.padTop, gap: si.gap }));
+      check(!!si && si.gap === 24, label + ' 分段与筛选行间距 24px（1440）', si && JSON.stringify({ padTop: si.padTop, gap: si.gap }));
       await shot('70-详情-分段-' + label + '-1440.png');
     }
     try { win.setContentSize(1280, 900); } catch (e) {}
@@ -809,6 +875,10 @@ async function runShotCapture({ win, dir, mode, state }) {
     const weekAll = await js('window.__pst.groupTitles(\'.page[data-page="all"]\')');
     check(weekAll.some(t => /周/.test(t)), '按周分组在全部项目生效', JSON.stringify(weekAll));
     await shot('76-全部项目-按周.png');
+    await apply({ page: 'detail', detailPath: firstPath, detailView: 'eng', detailKind: 'all', detailQuery: '' });
+    const weekDetail = await js('window.__pst.groupTitles(".page-detail")');
+    check(weekDetail.length > 0 && weekDetail.some(t => /周/.test(t)), '详情工程按周分组生效', JSON.stringify(weekDetail));
+    await shot('92-详情-按周.png');
 
     await clickUi('timeGroup', 'month');
     await apply({ page: 'recent' });
@@ -822,6 +892,10 @@ async function runShotCapture({ win, dir, mode, state }) {
     await sleep(400);
     await shot('78-全部项目-按月.png');
     await js('(function(){var h=document.querySelector(".page[data-page=\\"all\\"] .gh-fold");h.click();return true;})()');
+    await apply({ page: 'detail', detailPath: firstPath, detailView: 'eng', detailKind: 'all', detailQuery: '' });
+    const monthDetail = await js('window.__pst.groupTitles(".page-detail")');
+    check(monthDetail.length > 0 && monthDetail.some(t => /年/.test(t) && /月/.test(t)), '详情工程按月分组生效', JSON.stringify(monthDetail));
+    await shot('93-详情-按月.png');
     await clickUi('timeGroup', 'day');
 
     /* ============================================================
@@ -851,7 +925,15 @@ async function runShotCapture({ win, dir, mode, state }) {
     const markBtns = await js('window.__pst.markButtonInfo()');
     check(!!markBtns && markBtns.count === 3 && markBtns.hasSvg && /rgb\(255, 255, 255\)/.test(markBtns.fg), '检查器标记为三个图标按钮且选中态白字', JSON.stringify(markBtns));
     await shot('80-标记-四态.png');
-    await shot('81-标记-检查器.png');
+    /* 81 单独拍检查器标记按钮 hover 态，避免与 80 同图。 */
+    await hoverSel('#inspector .markpick .markbtn[data-mark="key"]');
+    await sleep(220);
+    const markBtnHover = await js('(function(){var e=document.querySelector(\'#inspector .markpick .markbtn[data-mark="key"]\');if(!e)return null;var s=getComputedStyle(e);return {bg:s.backgroundColor,fg:s.color,border:s.borderTopColor};})()');
+    check(!!markBtnHover && markBtnHover.bg !== 'rgba(0, 0, 0, 0)', '检查器标记按钮 hover 态可见', JSON.stringify(markBtnHover));
+    await shot('81-标记-检查器.png', { keepMouse: true });
+    const md5File = n => crypto.createHash('md5').update(fs.readFileSync(path.join(dir, n))).digest('hex');
+    check(md5File('80-标记-四态.png') !== md5File('81-标记-检查器.png'), '80 与 81 截图不再相同',
+      md5File('80-标记-四态.png').slice(0, 8) + ' / ' + md5File('81-标记-检查器.png').slice(0, 8));
     await clickUi('theme', 'dark');
     await apply({ page: 'detail', detailPath: markPath, detailView: 'eng', detailSelected: markProj && markProj.key });
     const darkMarks = await js('(function(){var out={};["main","key","test"].forEach(function(k){var e=document.querySelector(".page-detail .erow.is-"+k+" .mark")||document.querySelector(".page-detail .mark."+k);if(!e)return;out[k]={color:getComputedStyle(e).color,bg:getComputedStyle(e).backgroundColor};});return out;})()');
@@ -916,6 +998,60 @@ async function runShotCapture({ win, dir, mode, state }) {
     const defBefore = await js('window.__pst.defaultsModalValues()');
     check(!!defBefore && typeof defBefore.author === 'string', '弹窗读回当前默认值', JSON.stringify(defBefore));
     await shot('86-默认值-弹窗.png');
+    /* 取消：改了输入也不落盘 */
+    await js('(function(){document.getElementById("set-author").value="取消测试";return true;})()');
+    await sleep(120);
+    await shot('88-默认值-取消.png');
+    await click('[data-act="defaults-cancel"]');
+    await sleep(250);
+    check(!(await js('window.__pst.defaultsModalOpen()')), '取消关闭默认值弹窗');
+    const defAfterCancel = await js('window.__pst.stateDefaults()');
+    check(defAfterCancel.defaultAuthor === defBefore.author && defAfterCancel.defaultResolution === defBefore.resolution,
+      '取消不写入默认值', JSON.stringify(defAfterCancel));
+    /* 空值：输入清空后显示空态，不保存 */
+    await click('[data-act="defaults-open"]');
+    await sleep(250);
+    await js('(function(){document.getElementById("set-author").value="";document.getElementById("set-resolution").value="";return true;})()');
+    await sleep(150);
+    const defEmpty = await js('window.__pst.defaultsModalValues()');
+    check(!!defEmpty && defEmpty.author === '' && defEmpty.resolution === '', '默认值弹窗可显示空值', JSON.stringify(defEmpty));
+    await shot('89-默认值-空值.png');
+    await click('[data-act="defaults-cancel"]');
+    await sleep(200);
+    /* 深色 */
+    await clickUi('theme', 'dark');
+    await apply({ page: 'all', wallMode: 'list' });
+    await click('[data-act="defaults-open"]');
+    await sleep(250);
+    await shot('90-默认值-深色.png');
+    await click('[data-act="defaults-cancel"]');
+    await sleep(200);
+    await clickUi('theme', 'light');
+    /* 窄窗口 */
+    try { win.setContentSize(1100, 720); } catch (e) {}
+    await sleep(400);
+    await click('[data-act="defaults-open"]');
+    await sleep(250);
+    const narrowModal = await js('(function(){var m=document.querySelector("#defaults-modal .modal");if(!m)return null;var r=m.getBoundingClientRect();return {l:Math.round(r.left),t:Math.round(r.top),r:Math.round(r.right),b:Math.round(r.bottom),w:innerWidth,h:innerHeight,docW:document.documentElement.scrollWidth};})()');
+    check(!!narrowModal && narrowModal.l >= 0 && narrowModal.r <= narrowModal.w && narrowModal.docW <= narrowModal.w + 1,
+      '窄窗口默认值弹窗不溢出', JSON.stringify(narrowModal));
+    await shot('91-默认值-窄窗口.png');
+    await click('[data-act="defaults-cancel"]');
+    try { win.setContentSize(1280, 900); } catch (e) {}
+    await sleep(400);
+    /* 中文输入法回车确认候选不应保存并关闭 */
+    await click('[data-act="defaults-open"]');
+    await sleep(250);
+    await js('(function(){var e=document.getElementById("set-author");e.focus();e.value="pinyin";'
+      + 'e.dispatchEvent(new CompositionEvent("compositionstart",{bubbles:true,data:""}));'
+      + 'e.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",keyCode:229,which:229,bubbles:true,cancelable:true}));return true;})()');
+    await sleep(300);
+    check(await js('window.__pst.defaultsModalOpen()'), '输入法回车确认候选不保存弹窗');
+    await js('(function(){var e=document.getElementById("set-author");e.dispatchEvent(new CompositionEvent("compositionend",{bubbles:true,data:"拼音"}));return true;})()');
+    await click('[data-act="defaults-cancel"]');
+    await sleep(200);
+    await click('[data-act="defaults-open"]');
+    await sleep(250);
     await js('(function(){document.getElementById("set-author").value="RC18验收";document.getElementById("set-resolution").value="4K";return true;})()');
     await click('[data-act="defaults-save"]');
     await sleep(900);
@@ -1073,6 +1209,38 @@ async function runShotCapture({ win, dir, mode, state }) {
     await sleep(200);
     await click('[data-act="ui-reset-confirm"]');
     await sleep(600);
+
+    /* 默认值真正生效：在示例根目录临时建一个「无项目级 defaultAuthor」的项目，用不含作者/分辨率的
+       文件名跑一次真实改名，确保作者只能来自全局默认值。临时项目与文件改名后立即整体删除。 */
+    const renameProject = process.env.PST_RC18_RENAME_PROJECT || '';
+    const renameRel = process.env.PST_RC18_RENAME_RELPATH || '';
+    if (renameProject && renameRel) {
+      const fixturePath = path.join(renameProject, renameRel);
+      let renamedPath = '';
+      try {
+        fs.mkdirSync(renameProject, { recursive: true });
+        fs.writeFileSync(path.join(renameProject, '.project_spec.json'), JSON.stringify({
+          projectId: 'P999', startDate: '20261212', clientName: 'RC18', projectName: '默认值验证',
+          projectType: '临时验收', resolution: '1080p', filePrefix: 'RC18临时'
+        }, null, 2), 'utf8');
+        fs.writeFileSync(fixturePath, 'RC18 defaults rename fixture\n', 'utf8');
+        const renameSpec = JSON.stringify({ projectPath: renameProject, relPath: renameRel, newContent: '默认值验证' });
+        const preview = await js('window.api.previewRename(' + renameSpec + ')');
+        check(!!preview && preview.ok && /RC18验收/.test(preview.previewName || ''),
+          '保存默认值后改名生成名包含默认制作人', JSON.stringify(preview && { name: preview.previewName, path: preview.previewPath }));
+        const renamed = await js('window.api.renameProjectFile(' + renameSpec + ')');
+        renamedPath = (renamed && renamed.newPath) || '';
+        check(!!renamed && renamed.ok && /RC18验收/.test(renamedPath),
+          '默认值实际应用到改名', JSON.stringify(renamed && { path: renamed.newPath }));
+        const savedDef = await js('window.__pst.stateDefaults()');
+        check(!!savedDef && savedDef.defaultAuthor === 'RC18验收' && savedDef.defaultResolution === '4K',
+          '改名后默认作者与分辨率仍为保存值', JSON.stringify(savedDef));
+      } finally {
+        try { fs.rmSync(renameProject, { recursive: true, force: true }); } catch (e) {}
+      }
+    } else {
+      check(false, '默认值改名验证 fixture 未提供', JSON.stringify({ renameProject, renameRel }));
+    }
   } catch (e) {
     check(false, '截图验收执行异常', e && (e.stack || e.message) || e);
   }

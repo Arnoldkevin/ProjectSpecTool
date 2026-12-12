@@ -94,7 +94,15 @@
     "84-插件-纵向-窄窗口.png",
     "85-默认值-按钮.png",
     "86-默认值-弹窗.png",
-    "87-设置-外观-单入口.png"
+    "87-设置-外观-单入口.png",
+    "88-默认值-取消.png",
+    "89-默认值-空值.png",
+    "90-默认值-深色.png",
+    "91-默认值-窄窗口.png",
+    "92-详情-按周.png",
+    "93-详情-按月.png",
+    "94-深色-产出-选中首行.png",
+    "95-深色-产出-选中末行.png"
   ],
   "report": {
     "pass": true,
@@ -552,22 +560,22 @@
       {
         "name": "工程筛选行 BL/PR 全部在可视区内",
         "pass": true,
-        "detail": "[{\"t\":\"全部5\",\"l\":262,\"r\":329,\"t0\":332,\"b\":360,\"vis\":true},{\"t\":\"AE2\",\"l\":335,\"r\":391,\"t0\":332,\"b\":360,\"vis\":true},{\"t\":\"C4D1\",\"l\":397,\"r\":464,\"t0\":332,\"b\":360,\"vis\":true},{\"t\":\"BL1\",\"l\":470,\"r\":527,\"t0\":332,\"b\":360,\"vis\":true},{\"t\":\"PR1\",\"l\":533,\"r\":591,\"t0\":332,\"b\":360,\"vis\":true}]"
+        "detail": "[{\"t\":\"全部5\",\"l\":262,\"r\":329,\"t0\":329,\"b\":357,\"vis\":true},{\"t\":\"AE2\",\"l\":335,\"r\":391,\"t0\":329,\"b\":357,\"vis\":true},{\"t\":\"C4D1\",\"l\":397,\"r\":464,\"t0\":329,\"b\":357,\"vis\":true},{\"t\":\"BL1\",\"l\":470,\"r\":527,\"t0\":329,\"b\":357,\"vis\":true},{\"t\":\"PR1\",\"l\":533,\"r\":591,\"t0\":329,\"b\":357,\"vis\":true}]"
       },
       {
         "name": "工程筛选行搜索框保持右侧且不覆盖筛选项",
         "pass": true,
-        "detail": "{\"fr\":{\"l\":240,\"r\":898,\"h\":70},\"cr\":{\"l\":262,\"r\":606,\"h\":34},\"sr\":{\"l\":616,\"r\":876,\"w\":260}}"
+        "detail": "{\"fr\":{\"l\":240,\"r\":898,\"h\":64},\"cr\":{\"l\":262,\"r\":606,\"h\":28},\"sr\":{\"l\":616,\"r\":876,\"w\":260}}"
       },
       {
         "name": "工程筛选行允许换行且高度自适应",
         "pass": true,
-        "detail": "wrap/34"
+        "detail": "wrap/28/rows=1"
       },
       {
         "name": "工程筛选行无横向溢出",
         "pass": true,
-        "detail": "{\"l\":240,\"r\":898,\"h\":70}"
+        "detail": "{\"l\":240,\"r\":898,\"h\":64}"
       },
       {
         "name": "产出筛选行 5 个筛选项齐全",
@@ -817,12 +825,22 @@
       {
         "name": "标题栏拖动后窗口坐标变化",
         "pass": true,
-        "detail": "{\"before\":[640,250],\"after\":[748,313],\"attempts\":1,\"sampled\":[[640,250],[640,250],[640,250],[640,250],[640,250],[640,250]]}"
+        "detail": "{\"before\":[640,250],\"after\":[750,313],\"attempts\":1,\"sampled\":[[640,250],[640,250],[640,250],[640,250],[640,250],[640,250]]}"
       },
       {
-        "name": "双击标题栏切换最大化状态",
+        "name": "设置页标题栏拖动后窗口坐标变化",
         "pass": true,
-        "detail": "{\"before\":false,\"after\":true}"
+        "detail": "{\"before\":[640,250],\"after\":[730,304],\"sampled\":[[640,250],[640,250],[640,250],[640,250],[640,250],[640,250]]}"
+      },
+      {
+        "name": "双击标题栏进入最大化",
+        "pass": true,
+        "detail": "{\"before\":false,\"after\":true,\"pt\":{\"x\":1250,\"y\":272,\"sf\":1}}"
+      },
+      {
+        "name": "再次双击标题栏还原（非程序调用）",
+        "pass": true,
+        "detail": "{\"afterFirst\":true,\"afterSecond\":false,\"pt\":{\"x\":610,\"y\":22,\"sf\":1}}"
       },
       {
         "name": "最近改动无 border-left / 伪元素竖条",
@@ -845,9 +863,9 @@
         "detail": "{\"bl\":10,\"br\":10,\"bg\":\"rgb(234, 245, 242)\"}"
       },
       {
-        "name": "卡片 hover 保持圆角",
+        "name": "非激活卡片 hover 不位移且 1px 边框完整",
         "pass": true,
-        "detail": "{\"r\":10,\"bg\":\"rgb(228, 240, 237)\"}"
+        "detail": "{\"before\":193.1875,\"hover\":{\"r\":10,\"bg\":\"rgb(234, 245, 242)\",\"borderW\":\"1px\",\"borderColor\":\"rgb(15, 118, 110)\",\"top\":193.1875,\"transform\":\"none\"}}"
       },
       {
         "name": "深色首行 hover 圆角不变且背景可见",
@@ -860,9 +878,24 @@
         "detail": "{\"bl\":10,\"br\":10,\"bg\":\"rgb(24, 59, 54)\"}"
       },
       {
-        "name": "深色卡片 hover 保持圆角且背景可见",
+        "name": "深色非激活卡片 hover 不位移且 1px 边框完整",
         "pass": true,
-        "detail": "{\"r\":10,\"bg\":\"rgb(20, 51, 47)\"}"
+        "detail": "{\"before\":193.1875,\"hover\":{\"r\":10,\"bg\":\"rgb(24, 59, 54)\",\"borderW\":\"1px\",\"borderColor\":\"rgb(15, 118, 110)\",\"top\":193.1875,\"transform\":\"none\"}}"
+      },
+      {
+        "name": "深色产出列表至少两行用于选中取证",
+        "pass": true,
+        "detail": "5"
+      },
+      {
+        "name": "深色选中首行 2px 描边且与 hover 底色可区分",
+        "pass": true,
+        "detail": "{\"sel\":{\"selFirst\":true,\"tl\":10,\"bl\":10,\"bg\":\"rgb(27, 74, 66)\",\"shadow\":\"rgb(62, 131, 119) 0px 0px 0px 2px inset\"},\"hoverBg\":\"rgb(24, 59, 54)\"}"
+      },
+      {
+        "name": "深色选中末行 2px 描边且与 hover 底色可区分",
+        "pass": true,
+        "detail": "{\"sel\":{\"selLast\":true,\"bl\":10,\"br\":10,\"bg\":\"rgb(27, 74, 66)\",\"shadow\":\"rgb(62, 131, 119) 0px 0px 0px 2px inset\"},\"hoverBg\":\"rgb(24, 59, 54)\"}"
       },
       {
         "name": "详情页无 border-left / 伪元素竖条",
@@ -877,12 +910,12 @@
       {
         "name": "工程 分段水平居中（1280）",
         "pass": true,
-        "detail": "{\"segL\":574,\"segR\":946,\"segW\":372,\"segH\":34,\"centerDiff\":0,\"gap\":27,\"padTop\":24,\"chipT\":262,\"firstChipL\":262,\"filterH\":70}"
+        "detail": "{\"segL\":574,\"segR\":946,\"segW\":372,\"segH\":34,\"centerDiff\":0,\"gap\":24,\"padTop\":24,\"chipT\":259,\"firstChipL\":262,\"filterH\":64}"
       },
       {
         "name": "工程 分段与筛选行间距 24px（1280）",
         "pass": true,
-        "detail": "{\"padTop\":24,\"gap\":27}"
+        "detail": "{\"padTop\":24,\"gap\":24}"
       },
       {
         "name": "工程 分段位置/高度与其它段一致（1280）",
@@ -892,12 +925,12 @@
       {
         "name": "产出 分段水平居中（1280）",
         "pass": true,
-        "detail": "{\"segL\":574,\"segR\":946,\"segW\":372,\"segH\":34,\"centerDiff\":0,\"gap\":27,\"padTop\":24,\"chipT\":262,\"firstChipL\":262,\"filterH\":70}"
+        "detail": "{\"segL\":574,\"segR\":946,\"segW\":372,\"segH\":34,\"centerDiff\":0,\"gap\":24,\"padTop\":24,\"chipT\":259,\"firstChipL\":262,\"filterH\":64}"
       },
       {
         "name": "产出 分段与筛选行间距 24px（1280）",
         "pass": true,
-        "detail": "{\"padTop\":24,\"gap\":27}"
+        "detail": "{\"padTop\":24,\"gap\":24}"
       },
       {
         "name": "产出 分段位置/高度与其它段一致（1280）",
@@ -907,12 +940,12 @@
       {
         "name": "结构 分段水平居中（1280）",
         "pass": true,
-        "detail": "{\"segL\":574,\"segR\":946,\"segW\":372,\"segH\":34,\"centerDiff\":0,\"gap\":32,\"padTop\":24,\"chipT\":267,\"firstChipL\":262,\"filterH\":70}"
+        "detail": "{\"segL\":574,\"segR\":946,\"segW\":372,\"segH\":34,\"centerDiff\":0,\"gap\":24,\"padTop\":24,\"chipT\":259,\"firstChipL\":262,\"filterH\":64}"
       },
       {
         "name": "结构 分段与筛选行间距 24px（1280）",
         "pass": true,
-        "detail": "{\"padTop\":24,\"gap\":32}"
+        "detail": "{\"padTop\":24,\"gap\":24}"
       },
       {
         "name": "结构 分段位置/高度与其它段一致（1280）",
@@ -922,32 +955,32 @@
       {
         "name": "工程 分段水平居中（1440）",
         "pass": true,
-        "detail": "{\"segL\":654,\"segR\":1026,\"segW\":372,\"segH\":34,\"centerDiff\":0,\"gap\":27,\"padTop\":24,\"chipT\":262,\"firstChipL\":262,\"filterH\":70}"
+        "detail": "{\"segL\":654,\"segR\":1026,\"segW\":372,\"segH\":34,\"centerDiff\":0,\"gap\":24,\"padTop\":24,\"chipT\":259,\"firstChipL\":262,\"filterH\":64}"
       },
       {
         "name": "工程 分段与筛选行间距 24px（1440）",
         "pass": true,
-        "detail": "{\"padTop\":24,\"gap\":27}"
+        "detail": "{\"padTop\":24,\"gap\":24}"
       },
       {
         "name": "产出 分段水平居中（1440）",
         "pass": true,
-        "detail": "{\"segL\":654,\"segR\":1026,\"segW\":372,\"segH\":34,\"centerDiff\":0,\"gap\":27,\"padTop\":24,\"chipT\":262,\"firstChipL\":262,\"filterH\":70}"
+        "detail": "{\"segL\":654,\"segR\":1026,\"segW\":372,\"segH\":34,\"centerDiff\":0,\"gap\":24,\"padTop\":24,\"chipT\":259,\"firstChipL\":262,\"filterH\":64}"
       },
       {
         "name": "产出 分段与筛选行间距 24px（1440）",
         "pass": true,
-        "detail": "{\"padTop\":24,\"gap\":27}"
+        "detail": "{\"padTop\":24,\"gap\":24}"
       },
       {
         "name": "结构 分段水平居中（1440）",
         "pass": true,
-        "detail": "{\"segL\":654,\"segR\":1026,\"segW\":372,\"segH\":34,\"centerDiff\":0,\"gap\":32,\"padTop\":24,\"chipT\":267,\"firstChipL\":262,\"filterH\":70}"
+        "detail": "{\"segL\":654,\"segR\":1026,\"segW\":372,\"segH\":34,\"centerDiff\":0,\"gap\":24,\"padTop\":24,\"chipT\":259,\"firstChipL\":262,\"filterH\":64}"
       },
       {
         "name": "结构 分段与筛选行间距 24px（1440）",
         "pass": true,
-        "detail": "{\"padTop\":24,\"gap\":32}"
+        "detail": "{\"padTop\":24,\"gap\":24}"
       },
       {
         "name": "最近改动每个时间分组都可折叠",
@@ -987,12 +1020,17 @@
       {
         "name": "按周分组在最近改动生效",
         "pass": true,
-        "detail": "[\"本周\",\"2026 年第 47 周\",\"2026 年第 44 周\"]"
+        "detail": "[\"本周\",\"2026 年第 48 周\",\"2026 年第 44 周\"]"
       },
       {
         "name": "按周分组在全部项目生效",
         "pass": true,
-        "detail": "[\"本周\",\"2026 年第 47 周\",\"2026 年第 44 周\"]"
+        "detail": "[\"本周\",\"2026 年第 48 周\",\"2026 年第 44 周\"]"
+      },
+      {
+        "name": "详情工程按周分组生效",
+        "pass": true,
+        "detail": "[\"本周\"]"
       },
       {
         "name": "按月分组在最近改动生效",
@@ -1003,6 +1041,11 @@
         "name": "按月分组在全部项目生效",
         "pass": true,
         "detail": "[\"2026 年 12 月\",\"2026 年 11 月\",\"2026 年 10 月\"]"
+      },
+      {
+        "name": "详情工程按月分组生效",
+        "pass": true,
+        "detail": "[\"2026 年 12 月\"]"
       },
       {
         "name": "找到同时含主工程 / 重点 / 测试标记的项目",
@@ -1048,6 +1091,16 @@
         "name": "检查器标记为三个图标按钮且选中态白字",
         "pass": true,
         "detail": "{\"count\":3,\"bg\":\"rgb(165, 90, 8)\",\"fg\":\"rgb(255, 255, 255)\",\"hasSvg\":true}"
+      },
+      {
+        "name": "检查器标记按钮 hover 态可见",
+        "pass": true,
+        "detail": "{\"bg\":\"rgb(255, 255, 255)\",\"fg\":\"rgb(23, 24, 28)\",\"border\":\"rgb(207, 207, 199)\"}"
+      },
+      {
+        "name": "80 与 81 截图不再相同",
+        "pass": true,
+        "detail": "46d02878 / d019186a"
       },
       {
         "name": "深色下标记三色对比度均 ≥ 3",
@@ -1138,6 +1191,31 @@
         "name": "弹窗读回当前默认值",
         "pass": true,
         "detail": "{\"author\":\"凯文\",\"resolution\":\"1080p\"}"
+      },
+      {
+        "name": "取消关闭默认值弹窗",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "取消不写入默认值",
+        "pass": true,
+        "detail": "{\"defaultAuthor\":\"凯文\",\"defaultResolution\":\"1080p\"}"
+      },
+      {
+        "name": "默认值弹窗可显示空值",
+        "pass": true,
+        "detail": "{\"author\":\"\",\"resolution\":\"\"}"
+      },
+      {
+        "name": "窄窗口默认值弹窗不溢出",
+        "pass": true,
+        "detail": "{\"l\":320,\"t\":227,\"r\":780,\"b\":493,\"w\":1100,\"h\":720,\"docW\":1100}"
+      },
+      {
+        "name": "输入法回车确认候选不保存弹窗",
+        "pass": true,
+        "detail": ""
       },
       {
         "name": "保存后弹窗关闭",
@@ -1302,7 +1380,7 @@
       {
         "name": "相对时间显示「刚刚 / N 小时前」等",
         "pass": true,
-        "detail": "[\"6 小时前\",\"6 小时前\",\"6 小时前\",\"6 小时前\"]"
+        "detail": "[\"刚刚\",\"刚刚\",\"刚刚\",\"刚刚\"]"
       },
       {
         "name": "相对模式时间格式统一",
@@ -1317,17 +1395,17 @@
       {
         "name": "关于页最近检查跟随绝对时间",
         "pass": true,
-        "detail": "21:14"
+        "detail": "2026-12-12"
       },
       {
         "name": "关于页最近检查跟随相对时间",
         "pass": true,
-        "detail": "1 小时前"
+        "detail": "昨天 23:13"
       },
       {
         "name": "12/20 与 46–48 截图 md5 互不相同",
         "pass": true,
-        "detail": "12:d195e276 20:bd55a23e 46:cc36ef9d 46:85984241 46:9e1faa59 47:65a9e6f3 48:51fa6a3d"
+        "detail": "12:b145ede8 20:07ac0f12 46:dd529fb5 46:bf64f176 46:1d6cd112 47:cd7f8355 48:ab43c69e"
       },
       {
         "name": "全部项目时间格式与设置一致",
@@ -1342,13 +1420,28 @@
       {
         "name": "检查器时间格式与设置一致",
         "pass": true,
-        "detail": "最后修改 15:59 · 45.0 KB"
+        "detail": "最后修改 00:29 · 45.0 KB"
+      },
+      {
+        "name": "保存默认值后改名生成名包含默认制作人",
+        "pass": true,
+        "detail": "{\"name\":\"RC18临时_AE_默认值验证_V01_RC18验收.aep\",\"path\":\"D:\\\\ProjectSpecTool\\\\DemoProjects\\\\P999_20261212_RC18默认值验证_临时\\\\RC18临时_AE_默认值验证_V01_RC18验收.aep\"}"
+      },
+      {
+        "name": "默认值实际应用到改名",
+        "pass": true,
+        "detail": "{\"path\":\"D:\\\\ProjectSpecTool\\\\DemoProjects\\\\P999_20261212_RC18默认值验证_临时\\\\RC18临时_AE_默认值验证_V01_RC18验收.aep\"}"
+      },
+      {
+        "name": "改名后默认作者与分辨率仍为保存值",
+        "pass": true,
+        "detail": "{\"defaultAuthor\":\"RC18验收\",\"defaultResolution\":\"4K\"}"
       }
     ],
-    "generatedAt": "2026-12-12T14:15:03.448Z"
+    "generatedAt": "2026-12-12T16:13:59.872Z"
   },
-  "checksTotal": 249,
-  "checksPassed": 249,
+  "checksTotal": 266,
+  "checksPassed": 266,
   "realProjectRoot": {
     "before": {
       "count": 28189,
@@ -1365,5 +1458,5 @@
     "after": 9,
     "unchanged": true
   },
-  "generatedAt": "2026-12-12T14:15:05.316Z"
+  "generatedAt": "2026-12-12T16:14:02.147Z"
 }

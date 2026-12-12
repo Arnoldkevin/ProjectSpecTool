@@ -1,6 +1,6 @@
 {
   "pass": true,
-  "base": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-update-states-20261212141609",
+  "base": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-update-states-20261212161517",
   "screenshots": [
     "01-无更新.png",
     "02-发现新版本.png",
@@ -110,7 +110,7 @@
         "detail": "4"
       }
     ],
-    "finishedAt": "2026-12-12T14:16:15.885Z"
+    "finishedAt": "2026-12-12T16:15:24.700Z"
   },
   "checksTotal": 19,
   "checksPassed": 19,
@@ -134,5 +134,5 @@
     "after": 9,
     "unchanged": true
   },
-  "generatedAt": "2026-12-12T14:16:17.799Z"
+  "generatedAt": "2026-12-12T16:15:26.664Z"
 }
