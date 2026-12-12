@@ -326,19 +326,16 @@ function renderRecent() {
   }
 
   const c = S.state.stats;
-  const pagehead = '<div class="pagehead">' +
-    '<div class="ph-txt"><h1 class="ph-title">最近改动</h1>' +
-      '<div class="ph-sub">按修改时间汇总全部项目的工程文件</div></div>' +
-    '<div class="ph-stats">' +
-      '<span class="phstat"><b>' + all.length + '</b>条改动</span>' +
+  // 最近改动不设页内标题：统计、重新扫描与搜索 / 筛选全部并入同一条 48px 工具栏。
+  const toolbar = '<div class="toolbar toolbar-recent">' +
+    '<div class="ph-stats rstats">' +
+      '<span class="phstat"><b>' + all.length + '</b>改动</span>' +
       '<span class="phstat"><i class="dot dot-main"></i><b>' + c.totalMain + '</b>主工程</span>' +
       '<span class="phstat"><i class="dot dot-key"></i><b>' + c.totalKey + '</b>重点</span>' +
       '<span class="phstat"><i class="dot dot-test"></i><b>' + c.totalTest + '</b>测试</span>' +
     '</div>' +
     '<button type="button" class="btn btn-ghost btn-sm" data-act="rescan">' + icon('refresh', 15) + '<span>重新扫描</span></button>' +
-  '</div>';
-
-  const toolbar = '<div class="toolbar">' +
+    '<span class="tb-sp"></span>' +
     searchBox('recent-search', '搜索工程名、路径或备注') +
     '<div class="filters">' +
       seg([
@@ -350,7 +347,7 @@ function renderRecent() {
 
   const insp = S.selected ? inspectorHtml(findRecentByKey(S.selected)) : '';
   const html = '<div class="page page-recent' + (insp ? ' has-insp' : '') + '">' +
-    '<div class="content">' + pagehead + toolbar + '<div class="scrollarea">' + body + '</div></div>' +
+    '<div class="content">' + toolbar + '<div class="scrollarea">' + body + '</div></div>' +
     (insp ? inspSplitHtml() : '') + insp +
   '</div>';
   main.innerHTML = html;
@@ -1083,8 +1080,8 @@ function outCatTabsHtml() {
 
 function viewOut() {
   const tablehead = '<div class="thead thead-out">' +
-    '<div class="o-thumb"></div><div class="o-name">文件</div><div class="o-size">大小</div>' +
-    '<div class="o-date">修改时间</div><div class="o-op">操作</div>' +
+    '<div class="o-thumb"></div><div class="o-name">文件</div><div class="osize">大小</div>' +
+    '<div class="otime">修改时间</div><div class="o-op">操作</div>' +
   '</div>';
 
   const list = filteredOut();
@@ -1229,11 +1226,7 @@ function renderOnboarding() {
       '</div>';
   }
 
-  const dots = [1, 2, 3, 4].map(n => {
-    const cls = n === step ? ' is-cur' : (n < step ? ' is-done' : '');
-    return '<button type="button" class="ob-dot' + cls + '" data-act="ob-goto" data-step="' + n + '" title="第 ' + n + ' 步" aria-label="第 ' + n + ' 步"></button>';
-  }).join('');
-
+  // 进度只保留一套：正文「第 N 步 / 共 4 步」+ 顶部进度条；底部不再放步骤圆点。
   let navBack = '';
   if (step > 1) navBack = '<button type="button" class="btn btn-ghost" data-act="ob-back">' + icon('back', 15) + '<span>上一步</span></button>';
   let navNext = '';
@@ -1258,8 +1251,6 @@ function renderOnboarding() {
         '<div class="ob-body">' + body + '</div>' +
         '<footer class="ob-foot">' +
           navBack +
-          '<span class="tb-sp"></span>' +
-          '<div class="ob-dots" role="group" aria-label="引导步骤">' + dots + '</div>' +
           '<span class="tb-sp"></span>' +
           navNext +
         '</footer>' +
@@ -1373,14 +1364,15 @@ function currentSettingsSection() {
   return SET_SECTIONS.some(s => s.key === S.settingsSection) ? S.settingsSection : 'root';
 }
 
-function settingsSectionLabel(key) {
-  const sec = SET_SECTIONS.find(s => s.key === key);
-  return sec ? sec.label : '项目根目录';
+function settingsBackLabel() {
+  const back = S.settingsReturnPage;
+  if (back === 'all') return '全部项目';
+  if (back === 'detail') return '项目详情';
+  return '最近改动';
 }
 
 function settingsNavHtml(key) {
-  return '<div class="setnav-title">设置</div>' +
-    SET_SECTIONS.map(s => {
+  return SET_SECTIONS.map(s => {
       const on = s.key === key;
       return '<button type="button" class="setnav-i' + (on ? ' is-on' : '') + '" data-setnav="' + s.key + '"' +
         (on ? ' aria-current="page"' : '') + '>' + icon(s.ic, 16) + '<span>' + s.label + '</span></button>';
@@ -1392,12 +1384,11 @@ function renderSettings() {
   const st = S.state;
   const key = currentSettingsSection();
   S.settingsSection = key;
+  // 设置页只保留内容区标题（如「项目根目录」）；顶部只有返回按钮，不再有第二层「设置」标题。
   main.innerHTML = '<div class="page page-settings" data-set-section="' + esc(key) + '">' +
-    '<div class="pagehead pagehead-settings"><div class="ph-txt">' +
-      '<h1 class="ph-title">设置</h1>' +
-      '<div class="ph-sub">' + esc(settingsSectionLabel(key)) + '</div>' +
-    '</div>' +
-    '<button type="button" class="btn btn-ghost btn-sm" data-act="back-from-settings">' + icon('back', 15) + '<span>返回</span></button>' +
+    '<div class="setbar">' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-act="back-from-settings" title="返回' + esc(settingsBackLabel()) + '">' +
+        icon('back', 15) + '<span>返回' + esc(settingsBackLabel()) + '</span></button>' +
     '</div>' +
     '<div class="setwrap">' +
       '<nav class="setnav" aria-label="设置分项">' + settingsNavHtml(key) + '</nav>' +
@@ -1415,10 +1406,6 @@ function renderSettingsPanel() {
   const page = main.querySelector('.page-settings');
   if (!page) { renderSettings(); return; }
   page.dataset.setSection = key;
-  const subTitle = page.querySelector('[data-set-subtitle]');
-  if (subTitle) subTitle.textContent = settingsSectionLabel(key);
-  const sub = page.querySelector('.pagehead-settings .ph-sub');
-  if (sub) sub.textContent = settingsSectionLabel(key);
   const panel = page.querySelector('.setmain');
   if (panel) panel.innerHTML = settingsPanelHtml(st, key);
   const scroll = page.querySelector('.setscroll');
@@ -1499,13 +1486,18 @@ function settingsRootHtml(st) {
       '<div class="rule"><span class="rule-k">命名规则</span><span class="rule-v mono">P001_20261201_客户_项目名</span></div>' +
       '<div class="rule"><span class="rule-k">文件夹格式</span><span class="rule-v mono">' + esc((st.rules && st.rules.folderTemplate) || '{ID}_{DATE}_{CLIENT}_{PROJECT}') + '</span></div>' +
       '<div class="rule"><span class="rule-k">说明</span><span class="rule-v">编号_日期_客户_项目名。不符合这个命名的文件夹不会显示在列表里。</span></div>' +
-      '<div class="rule"><span class="rule-k">放置规则</span><span class="rule-v mono">安装目录\\DemoProjects</span></div>' +
-      '<div class="rule"><span class="rule-k">回退 1</span><span class="rule-v mono">D:\\ProjectSpecTool\\DemoProjects</span></div>' +
-      '<div class="rule"><span class="rule-k">回退 2</span><span class="rule-v mono">用户目录\\ProjectSpecTool\\DemoProjects</span></div>' +
       '<div class="rule"><span class="rule-k">示例项目</span><span class="rule-v">' + (demo.sourceExists
         ? '内置 ' + demo.sourceCount + ' 个示例，可一键加载'
         : '未找到内置示例资源') + '</span></div>' +
     '</div>' +
+    '<details class="setadv">' +
+      '<summary>高级 / 诊断</summary>' +
+      '<div class="rules setrules">' +
+        '<div class="rule"><span class="rule-k">放置规则</span><span class="rule-v mono">安装目录\\DemoProjects</span></div>' +
+        '<div class="rule"><span class="rule-k">回退 1</span><span class="rule-v mono">D:\\ProjectSpecTool\\DemoProjects</span></div>' +
+        '<div class="rule"><span class="rule-k">回退 2</span><span class="rule-v mono">用户目录\\ProjectSpecTool\\DemoProjects</span></div>' +
+      '</div>' +
+    '</details>' +
   '</section>';
 }
 
@@ -2368,6 +2360,36 @@ window.__pst = {
     return el ? Math.round(el.getBoundingClientRect().width) : -1;
   },
   settingsHasSecondColumn: () => !!document.querySelector('.page-settings .setnav'),
+  settingsTitleCount: () => document.querySelectorAll('.page-settings .ph-title, .page-settings .setnav-title, .page-settings .setpanel-title').length,
+  settingsContentTitle: () => {
+    const el = document.querySelector('.page-settings .setpanel-title');
+    return el ? el.textContent.trim() : '';
+  },
+  settingsBackLabel: () => {
+    const el = document.querySelector('[data-act="back-from-settings"]');
+    return el ? el.textContent.trim() : '';
+  },
+  recentHasPagehead: () => !!document.querySelector('.page-recent .pagehead, .page-recent .ph-title'),
+  recentToolbarStats: () => document.querySelectorAll('.page-recent .toolbar .phstat').length,
+  recentToolbarHasRescan: () => !!document.querySelector('.page-recent .toolbar [data-act="rescan"]'),
+  recentToolbarOneRow: () => {
+    const t = document.querySelector('.page-recent .toolbar');
+    if (!t) return false;
+    const kids = t.querySelectorAll('.phstat, .searchbox, .segseg, .toggle, [data-act="rescan"]');
+    if (kids.length < 3) return false;
+    const tops = Array.prototype.map.call(kids, k => Math.round(k.getBoundingClientRect().top));
+    return Math.max.apply(null, tops) - Math.min.apply(null, tops) <= 6;
+  },
+  theadInfo: () => {
+    const el = document.querySelector('.thead');
+    if (!el) return null;
+    const cs = getComputedStyle(el);
+    return { h: Math.round(el.getBoundingClientRect().height), bg: cs.backgroundColor, weight: cs.fontWeight, size: cs.fontSize };
+  },
+  onboardingProgressSets: () => ({
+    top: document.querySelectorAll('.ob-progress').length,
+    dots: document.querySelectorAll('.ob-dots, .ob-dot').length
+  }),
   maxFontWeight: () => {
     let max = 0;
     const els = document.querySelectorAll('body *');

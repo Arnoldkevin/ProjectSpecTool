@@ -48,7 +48,7 @@ async function runUpdateScenarios(ctx) {
   const dir = ctx.dir;
   const updater = ctx.updater;
   const mode = String(process.env.PST_UPDATE_E2E || '');
-  const expectedVersion = String(process.env.PST_UPDATE_EXPECT_CURRENT || '3.0.0-rc.12');
+  const expectedVersion = String(process.env.PST_UPDATE_EXPECT_CURRENT || '3.0.0-rc.13');
 
   const checks = [];
   const check = (pass, name, detail) => {

@@ -1,0 +1,351 @@
+{
+  "pass": true,
+  "demoRoot": "D:\\ProjectSpecTool\\DemoProjects",
+  "projects": [
+    "P001_20261028_星河汽车_品牌TVC",
+    "P002_20261122_新岚科技_产品宣传片",
+    "P003_20261209_城市文旅_发布会",
+    "P004_20261210_咖啡品牌_短视频",
+    "P005_20261211_星河汽车_大促KV",
+    "P006_20261211_华为_企业宣传片",
+    "P007_20261212_星河汽车_春季战役片头",
+    "P008_20261212_云图科技_产品形象片"
+  ],
+  "screenshots": [
+    "01-recent.png",
+    "02-all-cards.png",
+    "03-all-list.png",
+    "04-detail-eng.png",
+    "05-detail-out.png",
+    "06-inspector.png",
+    "07-settings-root.png",
+    "08-settings-about.png",
+    "09-onboarding.png"
+  ],
+  "report": {
+    "pass": true,
+    "mode": "full",
+    "checks": [
+      {
+        "name": "界面状态加载完成",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "运行版本为 3.0.0-rc.13",
+        "pass": true,
+        "detail": "3.0.0-rc.13"
+      },
+      {
+        "name": "保留 240px 左侧导航栏",
+        "pass": true,
+        "detail": "240"
+      },
+      {
+        "name": "左侧导航垂直排列 4 项",
+        "pass": true,
+        "detail": "最近改动 | 全部项目 | 项目详情 | 设置"
+      },
+      {
+        "name": "标题栏高 44–48px",
+        "pass": true,
+        "detail": "44"
+      },
+      {
+        "name": "标题栏没有导航与搜索框",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "标题栏显示版本号 v3.0.0-rc.13",
+        "pass": true,
+        "detail": "v3.0.0-rc.13"
+      },
+      {
+        "name": "标题栏右侧有 3 个窗口按钮",
+        "pass": true,
+        "detail": "3"
+      },
+      {
+        "name": "全站最大字重 500（无 600/700）",
+        "pass": true,
+        "detail": "500"
+      },
+      {
+        "name": "正文 13px",
+        "pass": true,
+        "detail": "13px"
+      },
+      {
+        "name": "列表行名 14px / 400",
+        "pass": true,
+        "detail": "14px/400"
+      },
+      {
+        "name": "次要文字 12px / 400",
+        "pass": true,
+        "detail": "12px/400"
+      },
+      {
+        "name": "最近改动页：16px+ 文字全部 400 字重",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "最近改动页：字号只用 11/12/13/14/16/20 阶",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "最近改动没有页内标题与说明文字",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "最近改动为 48px 工具栏，含 4 项统计",
+        "pass": true,
+        "detail": "48 / 4"
+      },
+      {
+        "name": "统计为改动 / 主工程 / 重点 / 测试",
+        "pass": true,
+        "detail": "33改动8主工程10重点13测试"
+      },
+      {
+        "name": "统计、重新扫描、搜索、类型分段、只看当前项目同处一行",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "最近改动无表头，直接按时间分组",
+        "pass": true,
+        "detail": "今天"
+      },
+      {
+        "name": "行高 60px、标记 22×22",
+        "pass": true,
+        "detail": "60 / {\"w\":22,\"h\":22}"
+      },
+      {
+        "name": "时间为相对时间，悬停显示完整时间",
+        "pass": true,
+        "detail": "刚刚"
+      },
+      {
+        "name": "全部项目卡片显示 8 个项目",
+        "pass": true,
+        "detail": "8"
+      },
+      {
+        "name": "卡片项目名 16px / 400",
+        "pass": true,
+        "detail": "16px/400"
+      },
+      {
+        "name": "卡片当前激活只有徽标 + Jade 编号，无整块底色",
+        "pass": true,
+        "detail": "rgb(255, 255, 255) / rgb(15, 118, 110)"
+      },
+      {
+        "name": "全部项目页：16px+ 文字全部 400 字重",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "全部项目页：字号只用 11/12/13/14/16/20 阶",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "卡片 hover 只改边框，不改底色、不加阴影",
+        "pass": true,
+        "detail": "rgb(255, 255, 255) -> rgb(255, 255, 255)（hover 已生效）"
+      },
+      {
+        "name": "列表为 7 列表格，行高 52px",
+        "pass": true,
+        "detail": "7 / 52"
+      },
+      {
+        "name": "表头 36px、--low 凹陷底色、11px/500",
+        "pass": true,
+        "detail": "36 / rgb(241, 241, 237) / 500 11px"
+      },
+      {
+        "name": "列表当前激活行无整行底色，只有徽标 + Jade 编号",
+        "pass": true,
+        "detail": "rgba(0, 0, 0, 0) / rgb(15, 118, 110)"
+      },
+      {
+        "name": "有可用的示例项目",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "项目详情头部高度 ≤ 200px",
+        "pass": true,
+        "detail": "120"
+      },
+      {
+        "name": "详情项目名 20px / 400",
+        "pass": true,
+        "detail": "20px/400"
+      },
+      {
+        "name": "三个大数字 20px / 400",
+        "pass": true,
+        "detail": "20px/400,20px/400,20px/400"
+      },
+      {
+        "name": "切换项目下拉（8 个）+ 打开项目目录",
+        "pass": true,
+        "detail": "8"
+      },
+      {
+        "name": "工程表头 36px 且工程行存在",
+        "pass": true,
+        "detail": "36"
+      },
+      {
+        "name": "产出分类 5 个标签且产出行存在",
+        "pass": true,
+        "detail": "5"
+      },
+      {
+        "name": "产出表头与单元格使用同类名（osize / otime）",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "产出大小 / 时间列右对齐并保留 tabular-nums",
+        "pass": true,
+        "detail": "right / right / tabular-nums"
+      },
+      {
+        "name": "产出表头 36px",
+        "pass": true,
+        "detail": "36"
+      },
+      {
+        "name": "检查器默认 380px",
+        "pass": true,
+        "detail": "380"
+      },
+      {
+        "name": "检查器工程名 16px / 400",
+        "pass": true,
+        "detail": "16px/400"
+      },
+      {
+        "name": "检查器保留标记 / 备注 / 改名 / 完整路径 / 元信息",
+        "pass": true,
+        "detail": "5"
+      },
+      {
+        "name": "项目详情 / 检查器：16px+ 文字全部 400 字重",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "项目详情 / 检查器：字号只用 11/12/13/14/16/20 阶",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置页只有内容区一个标题（项目根目录）",
+        "pass": true,
+        "detail": "1 / 项目根目录"
+      },
+      {
+        "name": "返回按钮明确回到上次页面",
+        "pass": true,
+        "detail": "返回最近改动"
+      },
+      {
+        "name": "页内菜单 210px、5 个分项",
+        "pass": true,
+        "detail": "210 / 5"
+      },
+      {
+        "name": "菜单选中态为深色文字 + 3px 主色左条（非整行 Jade Wash）",
+        "pass": true,
+        "detail": "rgba(0, 0, 0, 0) / 3px"
+      },
+      {
+        "name": "首个菜单项与内容标题对齐",
+        "pass": true,
+        "detail": "Δ 0px"
+      },
+      {
+        "name": "根目录页不再直接展示放置规则 / 回退 1 / 回退 2（收进默认收起的高级 / 诊断）",
+        "pass": true,
+        "detail": "fallback false / open false"
+      },
+      {
+        "name": "设置页：16px+ 文字全部 400 字重",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置页：字号只用 11/12/13/14/16/20 阶",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "切换设置分项后内容区标题同步更新",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "返回按钮回到进入设置前的页面（最近改动）",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "引导进度只保留顶部一套（无底部圆点）",
+        "pass": true,
+        "detail": "1 / 0"
+      },
+      {
+        "name": "正文显示第 1 步 / 共 4 步",
+        "pass": true,
+        "detail": "第 1 步 / 共 4 步"
+      },
+      {
+        "name": "引导保持居中一屏一步",
+        "pass": true,
+        "detail": "0"
+      },
+      {
+        "name": "引导页：16px+ 文字全部 400 字重",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "引导页：字号只用 11/12/13/14/16/20 阶",
+        "pass": true,
+        "detail": ""
+      }
+    ],
+    "finishedAt": "2026-12-12T03:55:44.499Z"
+  },
+  "checksTotal": 60,
+  "checksPassed": 60,
+  "realProjectRoot": {
+    "before": {
+      "count": 28189,
+      "maxMtimeMs": 1796798332354.6794
+    },
+    "after": {
+      "count": 28189,
+      "maxMtimeMs": 1796798332354.6794
+    },
+    "unchanged": true
+  },
+  "realPluginFiles": {
+    "before": 9,
+    "after": 9,
+    "unchanged": true
+  },
+  "generatedAt": "2026-12-12T03:55:46.319Z"
+}

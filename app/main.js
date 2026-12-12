@@ -1170,7 +1170,7 @@ function createWindow() {
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
     // 启动后静默检查一次更新：失败不弹窗，不打断当前工作。
-    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE && !process.env.PST_RC10_CAPTURE && !process.env.PST_RC11_CAPTURE && !process.env.PST_RC12_CAPTURE) updater.scheduleStartupCheck();
+    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE && !process.env.PST_RC10_CAPTURE && !process.env.PST_RC11_CAPTURE && !process.env.PST_RC12_CAPTURE && !process.env.PST_RC13_CAPTURE) updater.scheduleStartupCheck();
     if (process.env.PST_CAPTURE_DIR) {
       setTimeout(() => runCapture(mainWindow, process.env.PST_CAPTURE_DIR), 400);
     }
@@ -1195,6 +1195,15 @@ async function runCapture(win, dir) {
       const ready = await win.webContents.executeJavaScript('!!(window.__pst && window.__pst.hasState && window.__pst.hasState())');
       if (ready) break;
       await new Promise(r => setTimeout(r, 200));
+    }
+
+    // RC13 交付截图：字号阶 / 单行工具栏 / 36px 表头 / 设置单标题 / 激活行 / 卡片 hover / 单套引导进度
+    if (process.env.PST_RC13_CAPTURE) {
+      const { runShotCapture } = require('./shot-capture-rc13');
+      await runShotCapture({ win, dir, mode: String(process.env.PST_RC13_CAPTURE), state: st });
+      console.log('[capture] done ->', dir);
+      app.quit();
+      return;
     }
 
     // RC12 交付截图：左侧栏 + 顶部标题栏 / 字重 / 最近改动 / 全部项目 / 项目详情 / 设置页内菜单 / 引导
@@ -1401,7 +1410,8 @@ async function runOnboardingScenarios(win, dir, mode) {
     check(await js('!!document.querySelector(".ob-overlay:not([hidden]) .ob-card")'), '引导以全窗口遮罩 + 居中卡片展示');
     check(await js('!!document.getElementById("main").inert'), '引导期间主界面不可操作');
     check(await js('(function(){var e=document.querySelector(".sidebar");return !e||getComputedStyle(e).display==="none";})()'), '引导期间隐藏左侧导航');
-    check(await js('document.querySelectorAll(".ob-dot").length === 4'), '引导底部显示 4 个步骤点');
+    check(await js('document.querySelectorAll(".ob-progress").length === 1 && document.querySelectorAll(".ob-dot,.ob-dots").length === 0'),
+      '引导进度只保留顶部一套（无底部圆点）');
     await shot(mode === 'empty' ? 'firstrun-empty-1-welcome.png' : 'onboarding-1-welcome.png');
 
     // ---------- 第 2 步：选择项目根目录 ----------
@@ -1608,14 +1618,14 @@ async function runOnboardingScenarios(win, dir, mode) {
         '最近改动按今天 / 昨天 / 本周 / 更早分成 4 组', recentGroups.join(','));
       const recentRowGeom = await js('(function(){var e=document.querySelector(".page-recent .erow");if(!e)return null;var s=getComputedStyle(e);var n=e.querySelector(".row-name");return {h:e.getBoundingClientRect().height,pad:s.paddingTop+" / "+s.paddingBottom,weight:n?getComputedStyle(n).fontWeight:null,color:n?getComputedStyle(n).color:null};})()');
       check(!!recentRowGeom && recentRowGeom.h >= 56, '最近改动工程行高 ≥ 56px', recentRowGeom && Math.round(recentRowGeom.h));
-      check(!!recentRowGeom && recentRowGeom.weight === '500' && recentRowGeom.color === 'rgb(23, 24, 28)',
-        '工程名字重 500、颜色为 Ink', recentRowGeom && (recentRowGeom.weight + ' / ' + recentRowGeom.color));
+      check(!!recentRowGeom && recentRowGeom.weight === '400' && recentRowGeom.color === 'rgb(23, 24, 28)',
+        '工程名字重 400、颜色为 Ink', recentRowGeom && (recentRowGeom.weight + ' / ' + recentRowGeom.color));
       const relTimes = await js('window.__pst.recentTimes()');
       const relRe = /^(刚刚|\d+ 分钟前|\d+ 小时前|昨天 \d{2}:\d{2}|周[一二三四五六日]|\d+ 天前|\d{4}-\d{2}-\d{2})$/;
       check(Array.isArray(relTimes) && relTimes.length > 0 && relTimes.every(t => relRe.test(t)),
         '最近改动显示相对时间', (relTimes || []).slice(0, 4).join(' | '));
       const rowTitleSize = await js('(function(){var e=document.querySelector(".page-recent .erow .row-name");return e?getComputedStyle(e).fontSize:null;})()');
-      check(rowTitleSize === '15px', '最近改动行标题 15px', rowTitleSize);
+      check(rowTitleSize === '14px', '最近改动行标题 14px', rowTitleSize);
       check(await js('window.__pst.maxFontWeight() <= 500'), '界面无 600/700 字重', await js('window.__pst.maxFontWeight()'));
       // 滚动到第一、二组交界，截图里同时能看到两个时间分组标题
       await js('(function(){var gs=document.querySelectorAll(".page-recent .grp");var sc=document.querySelector(".page-recent .scrollarea");if(gs[1]&&sc){sc.scrollTop += gs[1].getBoundingClientRect().top - sc.getBoundingClientRect().top - 50;}return true;})()');
@@ -1713,8 +1723,9 @@ async function runOnboardingScenarios(win, dir, mode) {
     await js('window.__pst.apply({ page: "recent" })');
     await click('[data-page="settings"]');
     await waitJs('!!document.querySelector(\'.page-settings [data-set-panel="root"]\')', 8000);
-    check(await js('(function(){var e=document.querySelector(".pagehead-settings .ph-title");return !!e&&e.textContent.trim()==="设置";})()'),
-      '设置是独立页面并显示页面标题');
+    check(await js('(function(){var p=document.querySelector(".page-settings");if(!p)return false;'
+      + 'return p.querySelectorAll(".ph-title,.setnav-title,.setpanel-title").length===1&&!!p.querySelector(".setpanel-title");})()'),
+      '设置页只保留内容区一个标题');
     check(await js('!!document.querySelector(\'[data-act="back-from-settings"]\')'), '设置页提供返回按钮');
     await click('[data-act="back-from-settings"]');
     check(await waitJs('!!document.querySelector(".page-recent")', 8000), '设置页返回按钮回到上次页面');
