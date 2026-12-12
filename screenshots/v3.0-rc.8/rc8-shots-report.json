@@ -1,0 +1,207 @@
+{
+  "pass": true,
+  "mode": "full",
+  "checks": [
+    {
+      "name": "界面状态加载完成",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本为 3.0.0-rc.8",
+      "pass": true,
+      "detail": "3.0.0-rc.8"
+    },
+    {
+      "name": "最近改动表头 40px",
+      "pass": true,
+      "detail": "40"
+    },
+    {
+      "name": "最近改动表头 sticky",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "最近改动工程行高 ≥ 56px",
+      "pass": true,
+      "detail": "58"
+    },
+    {
+      "name": "列表工程名字重 500",
+      "pass": true,
+      "detail": "500"
+    },
+    {
+      "name": "列表工程名颜色 Ink #17181C",
+      "pass": true,
+      "detail": "rgb(23, 24, 28)"
+    },
+    {
+      "name": "列表工程名字号 15–16px",
+      "pass": true,
+      "detail": "15px"
+    },
+    {
+      "name": "备注行与标题间距 4–6px",
+      "pass": true,
+      "detail": "5"
+    },
+    {
+      "name": "列表仍为行 + 1px 分隔线，不是卡片",
+      "pass": true,
+      "detail": "0px / 1px rgb(226, 226, 220)"
+    },
+    {
+      "name": "页面大标题字重 600",
+      "pass": true,
+      "detail": "600"
+    },
+    {
+      "name": "页面大标题无中文附加字距",
+      "pass": true,
+      "detail": "normal"
+    },
+    {
+      "name": "项目详情头部 ≤ 200px",
+      "pass": true,
+      "detail": "199"
+    },
+    {
+      "name": "详情名称 → 元信息行距 ≥ 8px",
+      "pass": true,
+      "detail": "8"
+    },
+    {
+      "name": "元信息 → 路径行距 ≥ 12px",
+      "pass": true,
+      "detail": "12"
+    },
+    {
+      "name": "路径 → 统计行距 ≥ 16px",
+      "pass": true,
+      "detail": "16"
+    },
+    {
+      "name": "详情项目名 20px / 600",
+      "pass": true,
+      "detail": "600"
+    },
+    {
+      "name": "详情路径等宽 12px 可复制",
+      "pass": true,
+      "detail": "12px"
+    },
+    {
+      "name": "详情元信息 12px 弱化",
+      "pass": true,
+      "detail": "12px"
+    },
+    {
+      "name": "搜索与类型筛选同一行",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "分段控件位于统计行右端",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "详情工程行高 ≥ 56px",
+      "pass": true,
+      "detail": "58"
+    },
+    {
+      "name": "详情产出行高 ≥ 56px",
+      "pass": true,
+      "detail": "58"
+    },
+    {
+      "name": "搜索与产出分类按钮同一行",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "全部项目默认不分组",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "默认视图没有「今天 / 昨天 / 本周 / 更早」分组",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "默认平铺不出现按天 / 周分组的文案",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "全部项目表头 40px",
+      "pass": true,
+      "detail": "40"
+    },
+    {
+      "name": "全部项目行高 ≥ 56px",
+      "pass": true,
+      "detail": "56"
+    },
+    {
+      "name": "按月份分组标题为「YYYY 年 M 月 / 更早」",
+      "pass": true,
+      "detail": "2026 年 12 月,2026 年 11 月,2026 年 10 月"
+    },
+    {
+      "name": "按月份每组显示数量胶囊",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "分组标题深青 + 数量胶囊",
+      "pass": true,
+      "detail": "rgb(15, 118, 110) / rgb(214, 241, 236)"
+    },
+    {
+      "name": "分组不给整组染背景",
+      "pass": true,
+      "detail": "rgba(0, 0, 0, 0)"
+    },
+    {
+      "name": "按月份分组写入用户配置",
+      "pass": true,
+      "detail": "month"
+    },
+    {
+      "name": "重新加载后保持上次分组方式",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置页仍为 5 个分项",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置页结构未改动",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "全站没有 700 及以上字重",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "<b> / <strong> 不再使用浏览器默认 700",
+      "pass": true,
+      "detail": "{\"500\":1}"
+    },
+    {
+      "name": "按钮文字统一 500",
+      "pass": true,
+      "detail": "500"
+    }
+  ],
+  "finishedAt": "2026-12-12T02:19:47.726Z"
+}

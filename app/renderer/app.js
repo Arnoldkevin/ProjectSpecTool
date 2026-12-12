@@ -120,6 +120,7 @@ const S = {
   state: null,
   page: 'recent',          // recent | all | settings | detail | onboarding
   wallMode: 'list',
+  wallGroup: 'none',       // none（默认平铺）| month（按月份分组）
   detailPath: null,
   detail: null,
   detailView: 'proj',      // proj | out | struct
@@ -356,13 +357,6 @@ function groupHint(key) {
   if (key === 'yesterday') return '昨天修改的工程';
   if (key === 'week') return '本周一以来';
   return '更早的工程';
-}
-
-function wallGroupHint(key) {
-  if (key === 'today') return '今天修改的项目';
-  if (key === 'yesterday') return '昨天修改的项目';
-  if (key === 'week') return '本周一以来';
-  return '更早的项目';
 }
 
 function inspSplitHtml() {
@@ -700,27 +694,48 @@ function wallProjects() {
     const q = S.wallQuery.toLowerCase();
     list = list.filter(p => (p.id + ' ' + p.name + ' ' + p.client + ' ' + p.path).toLowerCase().includes(q));
   }
+  // 默认平铺与按月份分组都按最近修改倒序，编号只用于同一时间的稳定排序。
+  list.sort((a, b) => ((b.modified || 0) - (a.modified || 0)) || String(a.id).localeCompare(String(b.id)));
   return list;
 }
 
-function wallGroups(list) {
-  const order = ['today', 'yesterday', 'week', 'older'];
-  const titles = { today: '今天', yesterday: '昨天', week: '本周', older: '更早' };
-  const map = {};
-  order.forEach(k => map[k] = { key: k, title: titles[k], items: [] });
-  list.forEach(p => map[groupKeyOf(p.modified || 0)].items.push(p));
-  order.forEach(k => map[k].items.sort((a, b) => (b.modified || 0) - (a.modified || 0)));
-  return order.filter(k => map[k].items.length > 0).map(k => map[k]);
+function monthKeyOf(mtime) {
+  const n = Number(mtime);
+  if (!n) return 'older';
+  const d = new Date(n);
+  if (isNaN(d.getTime())) return 'older';
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+}
+
+function monthTitleOf(key) {
+  if (key === 'older') return '更早';
+  const parts = key.split('-');
+  return parts[0] + ' 年 ' + Number(parts[1]) + ' 月';
+}
+
+/* 按月份分组：月份倒序；没有有效修改时间的归入「更早」。
+   标题配色只作用于标题与数量胶囊，不给整组染背景。 */
+function wallMonthGroups(list) {
+  const map = new Map();
+  for (const p of list) {
+    const k = monthKeyOf(p.modified);
+    if (!map.has(k)) map.set(k, []);
+    map.get(k).push(p);
+  }
+  const keys = Array.from(map.keys()).filter(k => k !== 'older').sort().reverse();
+  const out = keys.map(k => ({ key: k, title: monthTitleOf(k), items: map.get(k) }));
+  if (map.has('older')) out.push({ key: 'older', title: '更早', items: map.get('older') });
+  return out;
 }
 
 function renderWall() {
   const st = S.state;
   const list = wallProjects();
-  const groups = wallGroups(list);
+  const groups = S.wallGroup === 'month' ? wallMonthGroups(list) : [];
 
   const pagehead = '<div class="pagehead pagehead-wall">' +
     '<div class="ph-txt"><h1 class="ph-title">全部项目</h1>' +
-      '<div class="ph-sub">按最近修改时间分组 · 当前激活项目高亮显示</div></div>' +
+      '<div class="ph-sub">按最近修改时间排序</div></div>' +
     '<div class="ph-stats">' +
       '<span class="phstat"><b>' + st.stats.totalProjects + '</b>个项目</span>' +
       '<span class="phstat"><b>' + st.stats.totalEng + '</b>个工程</span>' +
@@ -728,6 +743,7 @@ function renderWall() {
     '</div>' +
     '<div class="ph-actions">' +
       searchBox('wall-search', '搜索编号 / 项目名 / 路径') +
+      seg([{ key: 'none', label: '不分组' }, { key: 'month', label: '按月份' }], S.wallGroup, 'segseg-sm ph-groupseg') +
       seg([{ key: 'list', label: '列表', icon: 'list' }, { key: 'cards', label: '卡片', icon: 'grid' }], S.wallMode, 'segseg-sm') +
     '</div>' +
   '</div>';
@@ -741,33 +757,52 @@ function renderWall() {
   if (list.length === 0) {
     body = emptyState('没有项目', st.rootExists ? '根目录下没有符合 Pxxx_YYYYMMDD_客户_项目名 命名的项目文件夹。' : '项目根目录不存在，请到设置里确认路径。', 'folder');
   } else if (S.wallMode === 'cards') {
-    body = '<div class="wall-scroll"><div class="wall-cards-wrap">' + groups.map(g => {
-      return '<section class="wall-group" data-group="' + g.key + '">' +
-        groupHeadHtml(g.title, g.items.length, wallGroupHint(g.key), '个项目', g.key) +
-        '<div class="wall-cards">' + g.items.map(p => wallCardHtml(p)).join('') + '</div>' +
-      '</section>';
-    }).join('') + '</div></div>';
-  } else {
-    body = '<div class="wall-scroll">' + listHead +
-      groups.map(g => {
-        return '<section class="wall-group" data-group="' + g.key + '">' +
-          groupHeadHtml(g.title, g.items.length, wallGroupHint(g.key), '个项目', g.key) +
-          '<div class="rows">' + g.items.map(p => wallRowHtml(p)).join('') + '</div>' +
+    if (S.wallGroup === 'month') {
+      body = '<div class="wall-scroll"><div class="wall-cards-wrap">' + groups.map(g => {
+        return '<section class="wall-group" data-group="' + esc(g.key) + '">' +
+          groupHeadHtml(g.title, g.items.length, null, '个项目', g.key === 'older' ? 'older' : 'month') +
+          '<div class="wall-cards">' + g.items.map(p => wallCardHtml(p)).join('') + '</div>' +
         '</section>';
-      }).join('') +
-    '</div>';
+      }).join('') + '</div></div>';
+    } else {
+      body = '<div class="wall-scroll wall-flat"><div class="wall-cards">' +
+        list.map(p => wallCardHtml(p)).join('') + '</div></div>';
+    }
+  } else {
+    if (S.wallGroup === 'month') {
+      body = '<div class="wall-scroll">' + listHead +
+        groups.map(g => {
+          return '<section class="wall-group" data-group="' + esc(g.key) + '">' +
+            groupHeadHtml(g.title, g.items.length, null, '个项目', g.key === 'older' ? 'older' : 'month') +
+            '<div class="rows">' + g.items.map(p => wallRowHtml(p)).join('') + '</div>' +
+          '</section>';
+        }).join('') +
+      '</div>';
+    } else {
+      body = '<div class="wall-scroll wall-flat">' + listHead +
+        '<div class="rows">' + list.map(p => wallRowHtml(p)).join('') + '</div>' +
+      '</div>';
+    }
   }
 
   const statusbar = '<div class="statusbar"><span>共 ' + st.stats.totalProjects + ' 个项目 · ' + st.stats.totalEng + ' 个工程</span><span class="tb-sp"></span>' +
     (st.activeProject ? '<span>当前激活 <b class="mono">' + esc(st.activeProject.id) + '</b> ' + esc(st.activeProject.name) + '</span>' : '<span>未激活项目</span>') +
     '<span class="statusbar-sep"></span><span>双击打开项目目录</span></div>';
 
-  main.innerHTML = '<div class="page page-wall">' +
+  main.innerHTML = '<div class="page page-wall" data-wall-group="' + esc(S.wallGroup) + '">' +
     '<div class="content">' + pagehead + body + statusbar + '</div>' +
   '</div>';
 
   const si = document.getElementById('wall-search');
   if (si) { si.value = S.wallQuery; si.addEventListener('input', e => { S.wallQuery = e.target.value; renderWall(); si.focus(); }); }
+}
+
+async function setWallGroupMode(mode) {
+  const next = mode === 'month' ? 'month' : 'none';
+  if (S.wallGroup === next) return;
+  S.wallGroup = next;
+  renderWall();
+  try { await window.api.setWallGroupMode(next); } catch (e) {}
 }
 
 function wallRowHtml(p) {
@@ -865,21 +900,21 @@ function renderDetail() {
     '<option value="' + esc(p.path) + '"' + (p.path === d.path ? ' selected' : '') + '>' +
       esc(p.id + ' · ' + (p.name || p.fullName)) + '</option>').join('');
 
-  // 头部压到 200px 以内：名称行 / 路径行 / 统计行 / 分段 + 搜索行。
-  let rightCtl = '';
-  if (S.detailView === 'struct') {
-    rightCtl = '<span class="searchmeta">' + icon('clock', 13) + '按规则模板检查目录，只读</span>';
+  // 头部五行：名称 + 切换/打开；元信息；路径；统计 + 分段；搜索 + 筛选。
+  // 行距依次 8 / 12 / 16px，整体高度控制在 200px 内。
+  let row5 = '';
+  if (S.detailView === 'proj') {
+    row5 = searchBox('detail-search', '搜索工程名、路径或备注') + engFilterHtml();
+  } else if (S.detailView === 'out') {
+    row5 = searchBox('detail-search', '搜索文件名或目录') + outCatTabsHtml();
   } else {
-    rightCtl = searchBox('detail-search', S.detailView === 'out' ? '搜索文件名或目录' : '搜索工程名、路径或备注');
+    row5 = '<span class="searchmeta">' + icon('clock', 13) + '按规则模板检查目录，只读</span>';
   }
   const header = '<header class="phead">' +
-    '<div class="phead-main">' +
-      '<div class="phead-txt">' +
-        '<div class="phead-titleline">' +
-          '<h1 class="phead-name">' + esc(d.name || d.fullName) + '</h1>' +
-          (isActive ? '<span class="badge-active">' + icon('dot', 10) + '当前激活</span>' : '') +
-        '</div>' +
-        '<span class="phead-id mono">' + esc(d.id) + ' · ' + esc(d.client) + ' · ' + esc(d.date) + '</span>' +
+    '<div class="phead-row1">' +
+      '<div class="phead-titleline">' +
+        '<h1 class="phead-name">' + esc(d.name || d.fullName) + '</h1>' +
+        (isActive ? '<span class="badge-active">' + icon('dot', 10) + '当前激活</span>' : '') +
       '</div>' +
       '<div class="phead-acts">' +
         '<label class="phead-switch"><span>切换项目</span>' +
@@ -887,29 +922,31 @@ function renderDetail() {
         '<button type="button" class="btn btn-default" data-act="open-folder" data-path="' + esc(d.path) + '">' + icon('folderOpen', 15) + '<span>打开项目目录</span></button>' +
       '</div>' +
     '</div>' +
-    '<button type="button" class="phead-path mono" data-act="open-folder" data-path="' + esc(d.path) + '" title="在资源管理器打开">' +
+    '<div class="phead-meta">' +
+      '<span class="mono">' + esc(d.id) + '</span><span class="phead-dot">·</span>' +
+      '<span>' + esc(d.client) + '</span><span class="phead-dot">·</span>' +
+      '<span class="mono">' + esc(d.date) + '</span>' +
+    '</div>' +
+    '<button type="button" class="phead-path mono" data-act="copy" data-path="' + esc(d.path) + '" title="点击复制项目路径">' +
       icon('folder', 12) + '<span>' + esc(d.path) + '</span>' + icon('copy', 11) +
     '</button>' +
-    '<div class="phead-statline">' +
+    '<div class="phead-row4">' +
       '<div class="phead-stats">' +
         '<span class="pstat"><b>' + d.stats.eng + '</b>工程</span>' +
         '<span class="phead-sep">·</span>' +
         '<span class="pstat"><b>' + d.stats.outputs + '</b>产出</span>' +
         '<span class="phead-sep">·</span>' +
         '<span class="pstat"><b>' + d.stats.dirsOk + '/' + d.stats.dirsTotal + '</b>标准目录</span>' +
+        '<span class="phead-sep">·</span>' +
+        '<span class="phead-starnote">' + icon('star', 12) + d.stats.main + ' 主工程 · ' + d.stats.key + ' 重点 · ' + d.stats.test + ' 测试</span>' +
       '</div>' +
-      '<span class="phead-sep">·</span>' +
-      '<span class="phead-starnote">' + icon('star', 12) + d.stats.main + ' 主工程 · ' + d.stats.key + ' 重点 · ' + d.stats.test + ' 测试</span>' +
-    '</div>' +
-    '<div class="phead-row4">' +
       seg([
         { key: 'proj', label: '工程', n: d.stats.eng },
         { key: 'out', label: '产出', n: d.stats.outputs },
         { key: 'struct', label: '结构' }
       ], S.detailView, 'segseg-lg') +
-      (S.detailView === 'proj' ? engFilterHtml() : '') +
-      rightCtl +
     '</div>' +
+    '<div class="phead-row5">' + row5 + '</div>' +
   '</header>';
 
   let body = '';
@@ -1028,14 +1065,17 @@ function outputRowHtml(o) {
   '</div>';
 }
 
-function viewOut() {
+function outCatTabsHtml() {
   const d = S.detail;
   const cats = d.stats.outCats || { DRAFT: 0, REVIEW: 0, FINAL: 0, POSTER: 0 };
-  const tabs = '<div class="outtabs">' +
+  return '<div class="outtabs">' +
     '<button type="button" class="ocat-tab' + (S.detailOutCat === 'all' ? ' is-on' : '') + '" data-ocat="all">全部<b>' + d.outputs.length + '</b></button>' +
     OUT_CATS.map(c => '<button type="button" class="ocat-tab ocat-tab-' + c.key + (S.detailOutCat === c.key ? ' is-on' : '') + '" data-ocat="' + c.key + '">' +
       icon(outCatIcon(c.key), 14) + '<span>' + c.label + '</span><b>' + (cats[c.key] || 0) + '</b></button>').join('') +
   '</div>';
+}
+
+function viewOut() {
   const tablehead = '<div class="thead thead-out">' +
     '<div class="o-thumb"></div><div class="o-name">文件</div><div class="o-size">大小</div>' +
     '<div class="o-date">修改时间</div><div class="o-op">操作</div>' +
@@ -1043,10 +1083,10 @@ function viewOut() {
 
   const list = filteredOut();
   if (list.length === 0) {
-    return tabs + '<div class="listwrap">' + emptyState('没有产出', S.detailOutCat === 'all' ? '该项目下未扫描到成片、小样或封面文件。' : '该分类下没有产出，切换其它分类看看。', 'search') + '</div>';
+    return '<div class="listwrap">' + emptyState('没有产出', S.detailOutCat === 'all' ? '该项目下未扫描到成片、小样或封面文件。' : '该分类下没有产出，切换其它分类看看。', 'search') + '</div>';
   }
   const groups = timeGroupsOf(list);
-  return tabs + '<div class="listwrap">' + tablehead +
+  return '<div class="listwrap">' + tablehead +
     groups.map(g => '<section class="dgroup" data-group="' + g.key + '">' +
       groupHeadHtml(g.title, g.items.length, null, '个产出', g.key) +
       '<div class="dgroup-body">' + g.items.map(o => outputRowHtml(o)).join('') + '</div>' +
@@ -2026,6 +2066,11 @@ main.addEventListener('click', (e) => {
       renderRecent();
       return;
     }
+    // 全部项目 分组方式（默认不分组 / 按月份，选择写入配置）
+    if (parent && parent.classList.contains('ph-groupseg') && S.page === 'all') {
+      setWallGroupMode(key);
+      return;
+    }
     // 全部项目 列表/卡片
     if (parent && S.page === 'all' && (key === 'list' || key === 'cards')) {
       S.wallMode = key;
@@ -2108,6 +2153,8 @@ async function loadState() {
   if (res.state.ui && Number.isFinite(Number(res.state.ui.inspectorWidth))) {
     S.inspWidth = Math.max(260, Math.min(560, Number(res.state.ui.inspectorWidth) || 380));
   }
+  if (res.state.ui && res.state.ui.wallGroupMode === 'month') S.wallGroup = 'month';
+  else if (res.state.ui && res.state.ui.wallGroupMode === 'none') S.wallGroup = 'none';
   document.getElementById('tb-ver').textContent = 'v' + res.state.version;
   if (res.state.update) { S.update = res.state.update; renderUpdateBadge(); }
   // 新手引导只看 onboardingCompleted：升级上来的老用户即使已有根目录，也先看一次引导。
@@ -2211,6 +2258,7 @@ window.__pst = {
   navItems: () => Array.prototype.map.call(document.querySelectorAll('#tb-nav .navi'), n => (n.dataset.page + ':' + n.textContent.trim())),
   recentGroupCount: () => document.querySelectorAll('.page-recent .gh-t').length,
   wallGroupCount: () => document.querySelectorAll('.page-wall .wall-group').length,
+  wallGroupMode: () => S.wallGroup,
   outputCatCount: () => document.querySelectorAll('.page-detail [data-ocat]').length,
   outputRowCats: () => Array.prototype.map.call(document.querySelectorAll('.page-detail .orow'), r => r.dataset.cat),
   engTypeCount: () => document.querySelectorAll('.page-detail [data-ekind]').length,
@@ -2245,6 +2293,7 @@ window.__pst = {
     if (!spec) return;
     if (spec.page) S.page = spec.page;
     if ('wallMode' in spec) S.wallMode = spec.wallMode;
+    if ('wallGroup' in spec) S.wallGroup = spec.wallGroup === 'month' ? 'month' : 'none';
     if ('recentKind' in spec) S.recentKind = spec.recentKind;
     if ('settingsSection' in spec) S.settingsSection = spec.settingsSection;
     if ('select' in spec) S.selected = spec.select;

@@ -164,8 +164,13 @@ function loadConfig() {
     onboardingCompleted,
     firstRunCompleted: onboardingCompleted,
     inspectorWidth: normalInspectorWidth(cfg.inspectorWidth),
+    wallGroupMode: normalWallGroupMode(cfg.wallGroupMode),
     configPath: userConfigPath()
   };
+}
+
+function normalWallGroupMode(v) {
+  return v === 'month' ? 'month' : 'none';
 }
 
 function normalInspectorWidth(v) {
@@ -1024,10 +1029,12 @@ function buildState() {
       defaultResolution: config.defaultResolution,
       onboardingCompleted: !!config.onboardingCompleted,
       firstRunCompleted: !!config.onboardingCompleted,
-      inspectorWidth: config.inspectorWidth
+      inspectorWidth: config.inspectorWidth,
+      wallGroupMode: config.wallGroupMode
     },
     ui: {
-      inspectorWidth: config.inspectorWidth
+      inspectorWidth: config.inspectorWidth,
+      wallGroupMode: config.wallGroupMode
     },
     rulesSchemeName: rules.schemeName,
     rules: {
@@ -1142,7 +1149,7 @@ function createWindow() {
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
     // 启动后静默检查一次更新：失败不弹窗，不打断当前工作。
-    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE) updater.scheduleStartupCheck();
+    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE) updater.scheduleStartupCheck();
     if (process.env.PST_CAPTURE_DIR) {
       setTimeout(() => runCapture(mainWindow, process.env.PST_CAPTURE_DIR), 400);
     }
@@ -1167,6 +1174,15 @@ async function runCapture(win, dir) {
       const ready = await win.webContents.executeJavaScript('!!(window.__pst && window.__pst.hasState && window.__pst.hasState())');
       if (ready) break;
       await new Promise(r => setTimeout(r, 200));
+    }
+
+    // RC8 交付截图：字重 / 行距 / 全部项目分组 / 详情头部（见 shot-capture-rc8.js / run-rc8-shots.js）
+    if (process.env.PST_RC8_CAPTURE) {
+      const { runShotCapture } = require('./shot-capture-rc8');
+      await runShotCapture({ win, dir, mode: String(process.env.PST_RC8_CAPTURE), state: st });
+      console.log('[capture] done ->', dir);
+      app.quit();
+      return;
     }
 
     // RC7 交付截图：slate + jade 视觉体系（见 shot-capture-rc7.js / run-rc7-shots.js）
@@ -1471,6 +1487,16 @@ async function runOnboardingScenarios(win, dir, mode) {
       check(await js('!!document.querySelector(".page-detail .badge-active")'), '项目详情页显示当前激活标识');
       check(await js('!!document.querySelector(".phead-path") && !!document.querySelector(\'[data-act="open-folder"]\')'),
         '项目详情页显示路径与打开项目目录入口');
+      const pheadGeom = await js('(function(){' +
+        'function r(s){var e=document.querySelector(s);return e?e.getBoundingClientRect():null;}' +
+        'var h=r(".phead"),r1=r(".phead-row1"),r2=r(".phead-meta"),r3=r(".phead-path"),r4=r(".phead-row4"),r5=r(".phead-row5");' +
+        'if(!h||!r1||!r2||!r3||!r4||!r5)return null;' +
+        'return {height:h.height,g12:r2.top-r1.bottom,g23:r3.top-r2.bottom,g34:r4.top-r3.bottom,g45:r5.top-r4.bottom};})()');
+      check(!!pheadGeom && pheadGeom.height <= 200, '项目详情头部高度 ≤ 200px', pheadGeom && Math.round(pheadGeom.height));
+      check(!!pheadGeom && pheadGeom.g12 >= 7.5 && pheadGeom.g23 >= 11.5 && pheadGeom.g34 >= 15.5,
+        '详情头部行距 ≥ 8 / 12 / 16px', pheadGeom && [pheadGeom.g12, pheadGeom.g23, pheadGeom.g34].map(n => Math.round(n * 10) / 10).join(' / '));
+      const engRowH = await js('(function(){var e=document.querySelector(".page-detail .erow");return e?e.getBoundingClientRect().height:0;})()');
+      check(engRowH >= 56, '项目详情工程行高 ≥ 56px', Math.round(engRowH));
 
       // 3) 工程类型筛选（带数量）
       const engChipCount = await js('window.__pst.engTypeCount()');
@@ -1501,6 +1527,8 @@ async function runOnboardingScenarios(win, dir, mode) {
       }
       check(await js('!!document.querySelector(".orow .othumb") && !!document.querySelector(\'.orow [data-act="open-file"]\') && !!document.querySelector(\'.orow [data-act="show-in-folder"]\')'),
         '产出行含类型图标、打开与在文件夹中显示入口');
+      const outRowH = await js('(function(){var e=document.querySelector(".page-detail .orow");return e?e.getBoundingClientRect().height:0;})()');
+      check(outRowH >= 56, '项目详情产出行高 ≥ 56px', Math.round(outRowH));
       await shot('detail-outputs.png');
 
       // 5) 最近改动四个时间分组
@@ -1509,23 +1537,42 @@ async function runOnboardingScenarios(win, dir, mode) {
       const recentGroups = await js('window.__pst.recentGroupTitles()');
       check(recentGroups.length === 4 && ['今天', '昨天', '本周', '更早'].every(t => recentGroups.indexOf(t) >= 0),
         '最近改动按今天 / 昨天 / 本周 / 更早分成 4 组', recentGroups.join(','));
+      const recentRowGeom = await js('(function(){var e=document.querySelector(".page-recent .erow");if(!e)return null;var s=getComputedStyle(e);var n=e.querySelector(".row-name");return {h:e.getBoundingClientRect().height,pad:s.paddingTop+" / "+s.paddingBottom,weight:n?getComputedStyle(n).fontWeight:null,color:n?getComputedStyle(n).color:null};})()');
+      check(!!recentRowGeom && recentRowGeom.h >= 56, '最近改动工程行高 ≥ 56px', recentRowGeom && Math.round(recentRowGeom.h));
+      check(!!recentRowGeom && recentRowGeom.weight === '500' && recentRowGeom.color === 'rgb(23, 24, 28)',
+        '工程名字重 500、颜色为 Ink', recentRowGeom && (recentRowGeom.weight + ' / ' + recentRowGeom.color));
       // 滚动到第一、二组交界，截图里同时能看到两个时间分组标题
       await js('(function(){var gs=document.querySelectorAll(".page-recent .grp");var sc=document.querySelector(".page-recent .scrollarea");if(gs[1]&&sc){sc.scrollTop += gs[1].getBoundingClientRect().top - sc.getBoundingClientRect().top - 50;}return true;})()');
       await sleep(250);
       await shot('recent-time-groups.png');
 
-      // 6) 全部项目卡片 / 列表都按时间分组，当前激活明显
-      await js('window.__pst.apply({ page: "all", wallMode: "cards" })');
+      // 6) 全部项目：默认平铺；可切换按月份分组并记忆
+      await js('window.__pst.apply({ page: "all", wallMode: "cards", wallGroup: "none" })');
       await sleep(300);
-      const cardGroups = await js('window.__pst.wallGroupTitles()');
-      check(cardGroups.length === 4, '全部项目卡片视图按时间分成 4 组', cardGroups.join(','));
+      check((await js('window.__pst.wallGroupMode()')) === 'none', '全部项目默认不分组');
+      check((await js('window.__pst.wallGroupCount()')) === 0, '默认平铺时没有时间分组标题');
+      check((await js('document.querySelectorAll(".wcard").length')) === 8, '平铺卡片视图显示 8 个项目');
       check((await js('window.__pst.activeBadges()')) >= 1, '全部项目卡片显示「当前激活」角标');
-      await shot('all-cards-grouped.png');
+      await shot('all-cards-flat.png');
+      await click('.ph-groupseg [data-key="month"]');
+      await sleep(400);
+      const monthTitles = await js('window.__pst.wallGroupTitles()');
+      const monthOk = monthTitles.length > 0 && monthTitles.every(t => /年 \d+ 月/.test(t) || t === '更早');
+      check(monthOk, '切换「按月份」后按「YYYY 年 M 月 / 更早」分组', monthTitles.join(','));
+      check(await js('document.querySelectorAll(".wall-cards-wrap .gh-n").length === ' + monthTitles.length), '按月份每组显示数量');
+      check(readConfigObject().wallGroupMode === 'month', '按月份分组选择写入配置');
+      await shot('all-cards-month.png');
+      await js('window.__pst.reloadState()');
+      await sleep(500);
+      check((await js('window.__pst.wallGroupMode()')) === 'month', '重新加载后保持按月份分组');
       await js('window.__pst.apply({ page: "all", wallMode: "list" })');
       await sleep(300);
       const listGroups = await js('window.__pst.wallGroupTitles()');
-      check(listGroups.length === 4, '全部项目列表视图按时间分成 4 组', listGroups.join(','));
-      await shot('all-list-grouped.png');
+      check(listGroups.length > 0 && listGroups.every(t => /年 \d+ 月/.test(t) || t === '更早'), '列表视图同样按月份分组', listGroups.join(','));
+      await shot('all-list-month.png');
+      await click('.ph-groupseg [data-key="none"]');
+      await sleep(300);
+      check(readConfigObject().wallGroupMode === 'none', '切回「不分组」同样写入配置');
 
       // 7) 检查器：标记选中态 + 拖拽分栏并记忆 + 双击恢复默认
       const markedKey = await js('window.__pst.markedRecentKey()');
@@ -2264,6 +2311,18 @@ function registerIpc() {
       cfg.inspectorWidth = normalInspectorWidth(width);
       saveConfigObject(cfg);
       return { ok: true, width: cfg.inspectorWidth };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  // 全部项目分组方式：none（默认平铺）/ month（按月份），写入用户配置，下次启动保持
+  ipcMain.handle('app:setWallGroupMode', (_e, mode) => {
+    try {
+      const cfg = readConfigObject();
+      cfg.wallGroupMode = normalWallGroupMode(mode);
+      saveConfigObject(cfg);
+      return { ok: true, mode: cfg.wallGroupMode };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }

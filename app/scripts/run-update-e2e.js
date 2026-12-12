@@ -8,7 +8,7 @@
  * 用真实 Electron 应用 + 本地 generic 更新源，依次验证：
  *   1) 更新源不可达：静默失败、不弹窗、界面可用
  *   2) 已是最新：latest.yml 版本 == 当前版本
- *   3) 发现新版：latest.yml 版本 == 3.0.0-rc.8（比当前版本高一档），显示版本号与「下载并安装」
+ *   3) 发现新版：latest.yml 版本 == 3.0.0-rc.9（比当前版本高一档），显示版本号与「下载并安装」
  *
  * 真实下载/安装需要访问 GitHub Releases 并拉起 NSIS 安装器，未自动化。
  * 全程使用临时 userData / 临时项目根目录，且运行前后对比真实项目目录、
@@ -26,7 +26,7 @@ const appDir = path.resolve(__dirname, '..');
 const repoDir = path.resolve(appDir, '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(appDir, 'package.json'), 'utf8'));
 const currentVersion = pkg.version;
-const nextVersion = '3.0.0-rc.8';
+const nextVersion = '3.0.0-rc.9';
 
 const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
 const base = process.env.PST_UPDATE_E2E_TEMP
@@ -228,7 +228,7 @@ feeds.unreachable = { url: 'http://127.0.0.1:' + deadPort };
 // 2) 已是最新
 feeds.uptodate = await startFeed(currentVersion, 'ProjectSpecTool_v3.0_RC3_Setup.exe');
 // 3) 发现新版
-feeds.available = await startFeed(nextVersion, 'ProjectSpecTool_v3.0_RC8_Setup.exe');
+feeds.available = await startFeed(nextVersion, 'ProjectSpecTool_v3.0_RC9_Setup.exe');
 
 for (const mode of ['unreachable', 'uptodate', 'available']) {
   const root = path.join(base, mode, 'projects');
