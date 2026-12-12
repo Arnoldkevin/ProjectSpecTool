@@ -1,0 +1,496 @@
+{
+  "pass": true,
+  "checks": [
+    {
+      "name": "界面状态加载完成",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本为 3.0.0-rc.16",
+      "pass": true,
+      "detail": "3.0.0-rc.16"
+    },
+    {
+      "name": "扫描到真实项目",
+      "pass": true,
+      "detail": "8"
+    },
+    {
+      "name": "侧栏宽度 240px",
+      "pass": true,
+      "detail": "240"
+    },
+    {
+      "name": "标题栏高度 44px",
+      "pass": true,
+      "detail": "44"
+    },
+    {
+      "name": "侧栏导航只保留 3 项",
+      "pass": true,
+      "detail": "3"
+    },
+    {
+      "name": "侧栏导航为 最近改动/全部项目/项目详情",
+      "pass": true,
+      "detail": "最近改动 | 全部项目 | 项目详情"
+    },
+    {
+      "name": "标题栏不再有导航",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "标题栏没有假搜索框",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置入口在侧栏底部",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置入口在根目录信息块之下",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置入口在版本/本地优先状态之上",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置入口与上方用分隔线隔开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "纸白 #F5F5F2",
+      "pass": true,
+      "detail": "#F5F5F2"
+    },
+    {
+      "name": "玉青 #0F766E",
+      "pass": true,
+      "detail": "#0F766E"
+    },
+    {
+      "name": "分隔线 #E3E3DD",
+      "pass": true,
+      "detail": "#E3E3DD"
+    },
+    {
+      "name": "圆角 6/8/10",
+      "pass": true,
+      "detail": "6px/8px/10px"
+    },
+    {
+      "name": "最近改动列出工程",
+      "pass": true,
+      "detail": "33"
+    },
+    {
+      "name": "工具栏搜索框 320px",
+      "pass": true,
+      "detail": "320"
+    },
+    {
+      "name": "最近改动行高（间距标准）58px",
+      "pass": true,
+      "detail": "58"
+    },
+    {
+      "name": "检查器默认 380px",
+      "pass": true,
+      "detail": "380"
+    },
+    {
+      "name": "选中行玉青浅底",
+      "pass": true,
+      "detail": "rgb(228, 240, 237)"
+    },
+    {
+      "name": "最近改动按时间分组",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "分组标题为今天/昨天/本周/更早",
+      "pass": true,
+      "detail": "今天/昨天/本周/更早"
+    },
+    {
+      "name": "Ctrl K 聚焦最近改动搜索框",
+      "pass": true,
+      "detail": "recent"
+    },
+    {
+      "name": "拖动到最窄 320px",
+      "pass": true,
+      "detail": "320"
+    },
+    {
+      "name": "拖动到最宽 560px",
+      "pass": true,
+      "detail": "560"
+    },
+    {
+      "name": "双击分隔条恢复 380px",
+      "pass": true,
+      "detail": "380"
+    },
+    {
+      "name": "全部项目行高 58px",
+      "pass": true,
+      "detail": "58"
+    },
+    {
+      "name": "全部项目默认按时间分组",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "当前激活项目有实心徽标",
+      "pass": true,
+      "detail": "1"
+    },
+    {
+      "name": "当前激活列表浅玉青底",
+      "pass": true,
+      "detail": "rgb(228, 240, 237)"
+    },
+    {
+      "name": "列表当前激活徽标为实心",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "卡片网格铺满内容宽度",
+      "pass": true,
+      "detail": "{\"scroll\":1200,\"group\":1146,\"inner\":1146,\"cards\":1146,\"card\":276}"
+    },
+    {
+      "name": "详情页有头部",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "项目图标 40–44px 圆角方块",
+      "pass": true,
+      "detail": "42"
+    },
+    {
+      "name": "项目图标不旋转",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "项目名 21px（大档）/ 400",
+      "pass": true,
+      "detail": "21px/400"
+    },
+    {
+      "name": "详情页头三个统计数字",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "详情元信息横排 5 个 chips",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "打开项目目录为纯图标按钮且保留 aria-label",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "三段筛选行高度完全一致",
+      "pass": true,
+      "detail": "64/64/64"
+    },
+    {
+      "name": "三段搜索框固定 320px",
+      "pass": true,
+      "detail": "320/320/320"
+    },
+    {
+      "name": "分段与筛选行间距 20–24px",
+      "pass": true,
+      "detail": "24"
+    },
+    {
+      "name": "工程筛选 全部/AE/C4D/BL/PR 五项",
+      "pass": true,
+      "detail": "5"
+    },
+    {
+      "name": "筛选 chip 统一高 28px",
+      "pass": true,
+      "detail": "28"
+    },
+    {
+      "name": "详情工程行高 58px",
+      "pass": true,
+      "detail": "58"
+    },
+    {
+      "name": "详情页检查器 380px",
+      "pass": true,
+      "detail": "380"
+    },
+    {
+      "name": "列表标记圆形直径 24–26px",
+      "pass": true,
+      "detail": "25"
+    },
+    {
+      "name": "产出筛选 5 个分类",
+      "pass": true,
+      "detail": "5"
+    },
+    {
+      "name": "产出行高 54px",
+      "pass": true,
+      "detail": "54"
+    },
+    {
+      "name": "未选中产出时不显示检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "点击产出选中并弹出检查器",
+      "pass": true,
+      "detail": "D:\\ProjectSpecTool\\DemoProjects\\P008_20261212_云图科技_产品形象片\\06_EXPORT输出成片\\04_POSTER封面截图\\云图科技_封面_1080p.jpg"
+    },
+    {
+      "name": "选中产出不改变排序/筛选结果",
+      "pass": true,
+      "detail": "5 行"
+    },
+    {
+      "name": "详情内容不横向溢出、检查器完整可见",
+      "pass": true,
+      "detail": "{\"win\":1440,\"doc\":1440,\"page\":{\"x\":240,\"w\":1200,\"right\":1440,\"pad\":\"0px\",\"ow\":1200,\"cw\":1200,\"sw\":1200},\"content\":{\"x\":240,\"w\":818,\"right\":1058,\"pad\":\"0px\",\"ow\":818,\"cw\":818,\"sw\":818},\"insp\":{\"x\":1060,\"w\":380,\"right\":1440,\"pad\":\"0px\",\"ow\":380,\"cw\":379,\"sw\":379},\"body\":{\"x\":1061,\"w\":379,\"right\":1440,\"pad\":\"14px 16px 20px\",\"ow\":379,\"cw\":379,\"sw\":379},\"save\":{\"x\":1378,\"w\":46,\"right\":1424,\"pad\":\"0px 9px\",\"ow\":46,\"cw\":44,\"sw\":44},\"kv\":{\"x\":1077,\"w\":347,\"right\":1424,\"pad\":\"0px\",\"ow\":347,\"cw\":347,\"sw\":347},\"path\":{\"x\":1077,\"w\":347,\"right\":1424,\"pad\":\"7px 9px\",\"ow\":347,\"cw\":347,\"sw\":347}}"
+    },
+    {
+      "name": "结构行高 48px",
+      "pass": true,
+      "detail": "48"
+    },
+    {
+      "name": "设置内菜单 196px（参考 CSS）",
+      "pass": true,
+      "detail": "196"
+    },
+    {
+      "name": "设置 6 个分节（含外观）",
+      "pass": true,
+      "detail": "6"
+    },
+    {
+      "name": "设置菜单含「外观」",
+      "pass": true,
+      "detail": "项目根目录 | 外观 | 默认值 | 软件与插件 | 规则模板 | 关于"
+    },
+    {
+      "name": "外观字号四档",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "外观间距三档",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "默认字号大档 14px",
+      "pass": true,
+      "detail": "14px"
+    },
+    {
+      "name": "默认间距标准行高 58px",
+      "pass": true,
+      "detail": "58"
+    },
+    {
+      "name": "字号「small」即时生效 12px",
+      "pass": true,
+      "detail": "12px / small"
+    },
+    {
+      "name": "字号「standard」即时生效 13px",
+      "pass": true,
+      "detail": "13px / standard"
+    },
+    {
+      "name": "字号「large」即时生效 14px",
+      "pass": true,
+      "detail": "14px / large"
+    },
+    {
+      "name": "字号「xlarge」即时生效 15px",
+      "pass": true,
+      "detail": "15px / xlarge"
+    },
+    {
+      "name": "间距「compact」行高 54px",
+      "pass": true,
+      "detail": "54px / compact"
+    },
+    {
+      "name": "间距「standard」行高 58px",
+      "pass": true,
+      "detail": "58px / standard"
+    },
+    {
+      "name": "间距「relaxed」行高 62px",
+      "pass": true,
+      "detail": "62px / relaxed"
+    },
+    {
+      "name": "字号/间距写入用户配置",
+      "pass": true,
+      "detail": "{\"fontScale\":\"large\",\"density\":\"relaxed\"}"
+    },
+    {
+      "name": "未选项目时没有检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "引导时主界面不可操作（inert）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "默认字号下引导页不溢出",
+      "pass": true,
+      "detail": "0"
+    },
+    {
+      "name": "月份分组标题可折叠",
+      "pass": true,
+      "detail": "3"
+    },
+    {
+      "name": "月份标题为 YYYY 年 M 月",
+      "pass": true,
+      "detail": "2026 年 12 月/2026 年 11 月/2026 年 10 月"
+    },
+    {
+      "name": "点击标题折叠整组",
+      "pass": true,
+      "detail": "1"
+    },
+    {
+      "name": "折叠状态写入用户配置",
+      "pass": true,
+      "detail": "[\"2026-12\"]"
+    },
+    {
+      "name": "卡片当前激活：浅玉青底 + 实心徽标",
+      "pass": true,
+      "detail": "{\"bg\":\"rgb(228, 240, 237)\",\"badge\":true}"
+    },
+    {
+      "name": "详情头部检查器关闭",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "详情头部检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "360px 检查器下详情头部不溢出、工具完整",
+      "pass": true,
+      "detail": "{\"insp\":360,\"contentRight\":1078,\"toolsRight\":1056,\"nameW\":476,\"chipsRight\":1056,\"win\":1440,\"doc\":1440}"
+    },
+    {
+      "name": "产出检查器显示文件名",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出检查器标题为文件名",
+      "pass": true,
+      "detail": "云图科技_封面_1080p.jpg"
+    },
+    {
+      "name": "产出检查器副行显示所属项目",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出检查器提供打开 / 在文件夹中显示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出备注有改动时保存按钮可用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Ctrl+Enter 保存后按钮禁用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "列表标记四态齐全（未标/主/重/测）",
+      "pass": true,
+      "detail": "key/main/test/none"
+    },
+    {
+      "name": "标记直径不小于 24px",
+      "pass": true,
+      "detail": "{\"key\":{\"bg\":\"rgb(231, 236, 251)\",\"color\":\"rgb(31, 79, 216)\",\"w\":25},\"main\":{\"bg\":\"rgb(248, 237, 223)\",\"color\":\"rgb(138, 74, 5)\",\"w\":25},\"test\":{\"bg\":\"rgb(237, 237, 233)\",\"color\":\"rgb(63, 68, 75)\",\"w\":25},\"none\":{\"bg\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(185, 185, 177)\",\"w\":25}}"
+    },
+    {
+      "name": "检查器标记按钮高 30px",
+      "pass": true,
+      "detail": "30"
+    },
+    {
+      "name": "检查器标记选中态对应标记色实底",
+      "pass": true,
+      "detail": "rgb(165, 90, 8)"
+    },
+    {
+      "name": "标题栏 DOM 中没有搜索胶囊",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "表头高 32px（参考 CSS）",
+      "pass": true,
+      "detail": "32"
+    },
+    {
+      "name": "页面标题跟随字号档 21px（大档）",
+      "pass": true,
+      "detail": "21px"
+    },
+    {
+      "name": "页面标题字重 600",
+      "pass": true,
+      "detail": "600"
+    },
+    {
+      "name": "侧栏导航项高 34px",
+      "pass": true,
+      "detail": "34"
+    },
+    {
+      "name": "输出 16 页 + 21 张新增证据截图",
+      "pass": true,
+      "detail": "37"
+    }
+  ],
+  "finishedAt": "2026-12-12T07:07:46.860Z"
+}

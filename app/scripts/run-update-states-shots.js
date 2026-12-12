@@ -12,7 +12,7 @@
  *   3) 下载中：「正在下载更新 N%」
  *   4) 已下载：「更新已下载，重启安装」
  * 全程不发真实网络请求（不访问 GitHub、不读取 latest.yml、不下载安装包）。
- * 输出：<repo>/screenshots/v3.0-rc.15/update-states（可用 PST_UPDATE_STATES_OUT 覆盖）。
+ * 输出：<repo>/screenshots/v3.0-rc.16/update-states（可用 PST_UPDATE_STATES_OUT 覆盖）。
  * 运行前后对比真实项目目录与真实插件目录，确认零写入。
  */
 
@@ -29,7 +29,7 @@ const base = process.env.PST_UPDATE_STATES_TEMP
   : path.join(os.tmpdir(), 'pst-update-states-' + stamp);
 const outDir = process.env.PST_UPDATE_STATES_OUT
   ? path.resolve(process.env.PST_UPDATE_STATES_OUT)
-  : path.join(repoDir, 'screenshots', 'v3.0-rc.15', 'update-states');
+  : path.join(repoDir, 'screenshots', 'v3.0-rc.16', 'update-states');
 
 function mkdirp(d) { fs.mkdirSync(d, { recursive: true }); }
 function rm(d) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) {} }

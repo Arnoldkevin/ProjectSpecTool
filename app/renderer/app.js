@@ -1,9 +1,9 @@
 'use strict';
 
-/* 项目规范助手 v3.0 RC15 渲染层
+/* 项目规范助手 v3.0 RC16 渲染层
    结构照 design/prototype v4（240px 侧栏 + 44px 标题栏 + 360px 检查器），
    数据来自主进程真实扫描（window.api.getState / getProjectDetail），
-   写入（标记 / 备注 / 改名）全部走主进程校验后落盘。 */
+   写入（标记 / 备注 / 产出备注 / 改名）全部走主进程校验后落盘。 */
 
 /* =====================================================================
    图标
@@ -65,9 +65,22 @@ var OUT_CATS = [
   { key:'POSTER', label:'POSTER 封面' }
 ];
 
+var FONT_STEPS = [
+  { key:'small', label:'小', sample:'12px' },
+  { key:'standard', label:'标准', sample:'13px' },
+  { key:'large', label:'大', sample:'14px' },
+  { key:'xlarge', label:'特大', sample:'15px' }
+];
+var DENSITY_STEPS = [
+  { key:'compact', label:'紧凑', sample:'行高 54' },
+  { key:'standard', label:'标准', sample:'行高 58' },
+  { key:'relaxed', label:'宽松', sample:'行高 62' }
+];
+
 var SET_SECTIONS = [
   { key:'root', label:'项目根目录', ic:'folder' },
-  { key:'defaults', label:'默认值', ic:'sliders' },
+  { key:'appearance', label:'外观', ic:'sliders' },
+  { key:'defaults', label:'默认值', ic:'star' },
   { key:'plugins', label:'软件与插件', ic:'layout' },
   { key:'rules', label:'规则模板', ic:'list' },
   { key:'about', label:'关于', ic:'info' }
@@ -88,6 +101,8 @@ var S = {
   page: 'recent',
   setting: 'root',
   wallMode: 'list',
+  wallGroup: 'time',
+  wallCollapsed: [],
   detailView: 'eng',
   detailKind: 'all',
   outCat: 'all',
@@ -97,8 +112,10 @@ var S = {
   detail: null,
   selected: null,
   detailSel: null,
+  outSel: null,
   kind: 'all',
   onlyActive: false,
+  appearance: { fontScale:'large', density:'standard' },
   query: { recent:'', all:'', detail:'' },
   focusQ: null,
   scrollSel: false,
@@ -222,6 +239,38 @@ function timeGroupsOf(list, mtimeOf){
     return { key:k, title:GROUP_TITLE[k], items:map[k] };
   });
 }
+function monthKeyOf(ms){
+  var n = Number(ms) || 0;
+  if (!n) return 'older';
+  var d = new Date(n);
+  return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2);
+}
+function monthTitleOf(key){
+  if (key === 'older') return '更早';
+  var m = String(key).match(/^(\d{4})-(\d{2})$/);
+  return m ? (parseInt(m[1], 10) + ' 年 ' + parseInt(m[2], 10) + ' 月') : key;
+}
+function wallMonthGroups(list){
+  var map = {}, order = [];
+  list.forEach(function(p){
+    var k = monthKeyOf(p.modified);
+    if (!map[k]) { map[k] = []; order.push(k); }
+    map[k].push(p);
+  });
+  order.sort(function(a, b){
+    if (a === 'older') return 1;
+    if (b === 'older') return -1;
+    return a < b ? 1 : a > b ? -1 : 0;
+  });
+  return order.map(function(k){ return { key:k, title:monthTitleOf(k), items:map[k] }; });
+}
+function wallGroupsOf(list){
+  return S.wallGroup === 'month' ? wallMonthGroups(list) : timeGroupsOf(list, function(p){ return p.modified; });
+}
+function groupHintOf(g){
+  return S.wallGroup === 'month' ? (g.key === 'older' ? '没有可用修改时间' : '按最后修改月份') : wallGroupHint(g.key);
+}
+function monthCollapsed(key){ return S.wallCollapsed.indexOf(key) >= 0; }
 
 /* =====================================================================
    小组件
@@ -373,12 +422,15 @@ function inspectorHtml(it){
   body += '<section><div class="field-h">标记<span class="hint">点击切换，再次点击取消</span></div>' +
     '<div class="markpick">' +
       ['main','key','test'].map(function(m){
-        return '<button class="mark m-' + m + ' is-pick' + (it.mark === m ? ' is-on' : '') + '" type="button" data-act="mark" data-mark="' + m + '" aria-pressed="' + (it.mark === m) + '">' + MARK_LABEL[m] + '</button>';
+        return '<button class="mark m-' + m + (it.mark === m ? ' is-on' : '') + '" type="button" data-act="mark" data-mark="' + m + '" aria-pressed="' + (it.mark === m) + '">' + MARK_LABEL[m] + '</button>';
       }).join('') +
     '</div></section>';
 
-  body += '<section><div class="field-h">备注<span class="hint" id="note-status">失焦或 Ctrl+Enter 保存</span></div>' +
-    '<textarea class="notebox" id="note-edit" data-key="' + esc(it.key) + '" spellcheck="false" placeholder="记录这个工程的用途、进度或注意事项…">' + esc(it.note) + '</textarea></section>';
+  body += '<section><div class="field-h">备注<span class="hint">失焦或 Ctrl+Enter 保存</span></div>' +
+    '<textarea class="notebox" id="note-edit" data-key="' + esc(it.key) + '" data-saved="' + esc(it.note) + '" spellcheck="false" maxlength="2000" placeholder="记录这个工程的用途、进度或注意事项…">' + esc(it.note) + '</textarea>' +
+    '<div class="note-foot"><span class="note-status" id="note-status"></span>' +
+      '<button class="btn primary sm note-save" type="button" id="note-save" data-act="save-note" disabled>保存</button></div>' +
+  '</section>';
 
   body += '<section><div class="field-h">工程改名<span class="hint">按命名规则</span><span class="sp"></span>' +
     '<button class="btn ghost sm" type="button" data-act="' + (renaming ? 'rename-cancel' : 'rename-open') + '">' + ic('file', 13) + (renaming ? '取消' : '重命名') + '</button></div>' +
@@ -407,6 +459,95 @@ function inspectorHtml(it){
     '</div>' +
     '<div class="insp-body">' + body + '</div>' +
   '</aside>';
+}
+function outputInspectorHtml(o, p){
+  var catLabel = outCatLabel(o.category);
+  var note = String(o.note || '');
+  var body = '';
+  body += '<div class="acts">' +
+    '<button class="btn primary block" type="button" data-act="open-file-out" data-path="' + esc(o.fullPath) + '">' + ic('external', 15) + '打开产出</button>' +
+    '<button class="btn" type="button" data-act="show-in-folder" data-path="' + esc(o.fullPath) + '" aria-label="在文件夹中显示" title="在文件夹中显示">' + ic('folderOpen', 16) + '</button>' +
+  '</div>';
+  body += '<section><div class="field-h">文件信息</div><dl class="kv">' +
+    '<dt>类型</dt><dd>' + esc(catLabel) + '</dd>' +
+    '<dt>用途</dt><dd>' + esc(o.use || '—') + '</dd>' +
+    '<dt>格式</dt><dd>' + esc(o.ext || '—') + '</dd>' +
+    '<dt>大小</dt><dd>' + esc(o.sizeLabel || '—') + '</dd>' +
+    '<dt>修改时间</dt><dd title="' + esc(o.date || '') + '">' + esc(o.date || '—') + '</dd>' +
+    '<dt>所在目录</dt><dd title="' + esc(o.relDir || '') + '">' + esc(o.relDir || '—') + '</dd>' +
+  '</dl></section>';
+  body += '<section><div class="field-h">完整路径</div>' +
+    '<div class="pathbox outpath">' + ic('file', 13) + '<span>' + esc(o.fullPath) + '</span></div>' +
+    '<div class="field-row"><span class="sp"></span>' +
+      '<button class="btn ghost sm" type="button" data-act="copy" data-path="' + esc(o.fullPath) + '">' + ic('copy', 13) + '复制路径</button></div>' +
+  '</section>';
+  body += '<section><div class="field-h">备注<span class="hint">最多 500 字，Ctrl+Enter 保存</span></div>' +
+    '<textarea class="notebox" id="output-note-edit" data-path="' + esc(o.fullPath) + '" data-saved="' + esc(note) + '" maxlength="500" spellcheck="false" placeholder="记录这条产出的版本、修改意见或交付说明…">' + esc(note) + '</textarea>' +
+    '<div class="note-foot"><span class="note-status" id="output-note-status"></span>' +
+      '<button class="btn primary sm note-save" type="button" id="output-note-save" data-act="save-output-note" disabled>保存</button></div>' +
+  '</section>';
+  return '<aside class="insp" id="inspector" aria-label="产出检查器">' +
+    '<div class="insp-head">' +
+      '<div class="insp-eyebrow"><span class="pill use">产出</span><span class="sp"></span>' +
+        '<button class="iconbtn" type="button" data-act="close-out-insp" aria-label="收起检查器" title="收起检查器">' + ic('close', 14) + '</button></div>' +
+      '<div class="insp-title">' + esc(o.name) + '</div>' +
+      '<div class="insp-type"><span class="pill use' + (o.category === 'FINAL' ? ' final' : '') + '">' + esc(o.category) + '</span><span class="insp-sub">' + esc(o.use || '') + '</span></div>' +
+      '<button class="insp-proj" type="button" data-proj="' + esc(p.id) + '" title="进入项目详情">' +
+        avatar(p.name) + '<span>' + esc(p.name) + '</span>' + ic('chevronRight', 12) + '</button>' +
+    '</div>' +
+    '<div class="insp-body">' + body + '</div>' +
+  '</aside>';
+}
+function updateOutputNoteSaveState(){
+  var ta = document.getElementById('output-note-edit');
+  var btn = document.getElementById('output-note-save');
+  if (!ta || !btn) return;
+  var saved = ta.dataset.saved != null ? ta.dataset.saved : '';
+  btn.disabled = ta.value === saved;
+}
+function setOutputNoteStatus(text, isErr){
+  var el = document.getElementById('output-note-status');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle('is-err', !!isErr);
+  el.classList.toggle('is-ok', !isErr && text === '已保存');
+}
+var outputNoteStatusTimer = null;
+function flashOutputNoteStatus(){
+  clearTimeout(outputNoteStatusTimer);
+  outputNoteStatusTimer = setTimeout(function(){
+    var el = document.getElementById('output-note-status');
+    if (el && el.textContent === '已保存') { el.textContent = ''; el.classList.remove('is-ok'); }
+  }, 2200);
+}
+async function saveOutputNote(quiet){
+  var ta = document.getElementById('output-note-edit');
+  if (!ta || !S.detail) return;
+  var value = ta.value;
+  var saved = ta.dataset.saved != null ? ta.dataset.saved : '';
+  if (value === saved) { updateOutputNoteSaveState(); return; }
+  if (value.length > 500) { setOutputNoteStatus('最多 500 字', true); return; }
+  setOutputNoteStatus('保存中…');
+  try {
+    var r = await window.api.saveOutputNote({ projectPath: S.detail.path, filePath: ta.dataset.path, note: value });
+    if (!r || !r.ok) {
+      setOutputNoteStatus('保存失败', true);
+      updateOutputNoteSaveState();
+      toast('产出备注保存失败：' + ((r && r.error) || '未知错误'), true);
+      return;
+    }
+    var o = outputByKey(ta.dataset.path);
+    if (o) o.note = value;
+    ta.dataset.saved = value;
+    updateOutputNoteSaveState();
+    setOutputNoteStatus('已保存');
+    flashOutputNoteStatus();
+    if (!quiet) toast('产出备注已保存');
+  } catch (e) {
+    setOutputNoteStatus('保存失败', true);
+    updateOutputNoteSaveState();
+    toast('产出备注保存失败：' + (e && e.message || e), true);
+  }
 }
 function renamePanelHtml(it){
   var p = S.renamePreview || {};
@@ -443,14 +584,14 @@ function visibleProjects(){
 }
 function wallRowHtml(p){
   var isActive = activeId() && p.id === activeId();
-  return '<div class="wrow" data-proj="' + esc(p.id) + '">' +
+  return '<div class="wrow' + (isActive ? ' is-active' : '') + '" data-proj="' + esc(p.id) + '">' +
     '<div class="w-id">' + avatar(p.name) + '<span>' + esc(p.id) + '</span></div>' +
     '<div class="w-name">' + esc(p.name) + '</div>' +
     '<div class="w-client">' + esc(p.client || '—') + '</div>' +
     '<div class="r num">' + p.count + '</div>' +
     '<div class="r w-out">' + p.mainCount + '/' + p.keyCount + '</div>' +
     '<div class="w-mod" title="' + esc(p.mtimeLabel || '') + '">' + esc(p.mtimeRel || '—') + '</div>' +
-    '<div>' + (isActive ? '<span class="pill active">● 当前激活</span>' : '') + '</div>' +
+    '<div>' + (isActive ? '<span class="pill active">当前激活</span>' : '') + '</div>' +
     '<div class="w-op">' + ic('chevronRight', 14) + '</div>' +
   '</div>';
 }
@@ -459,12 +600,29 @@ function wallCardHtml(p){
   return '<button class="wcard' + (isActive ? ' is-active' : '') + '" type="button" data-proj="' + esc(p.id) + '">' +
     '<div class="wcard-top">' + avatar(p.name) + '<span class="wcard-id">' + esc(p.id) + '</span>' +
       '<span class="wcard-client">' + esc(p.client || '—') + '</span><span class="sp"></span>' +
-      (isActive ? '<span class="pill active">● 当前激活</span>' : '') + '</div>' +
+      (isActive ? '<span class="pill active">当前激活</span>' : '') + '</div>' +
     '<div class="wcard-name">' + esc(p.name) + '</div>' +
     '<div class="wcard-meta"><span>' + p.count + ' 工程</span><i></i><span>' + p.mainCount + ' 主</span><i></i><span>' + p.keyCount + ' 重点</span></div>' +
     '<div class="wcard-foot"><span>' + ic('clock', 12) + esc(p.mtimeRel || '—') + '</span><span class="sp"></span>' +
       '<span class="wcard-go">进入项目' + ic('chevronRight', 12) + '</span></div>' +
   '</button>';
+}
+function wallGroupHeadHtml(g){
+  var isMonth = S.wallGroup === 'month';
+  var collapsed = isMonth && monthCollapsed(g.key);
+  return '<div class="gh' + (isMonth ? ' gh-fold' : '') + '"' +
+    (isMonth ? ' data-fold-month="' + esc(g.key) + '" role="button" tabindex="0" aria-expanded="' + (collapsed ? 'false' : 'true') + '" title="' + (collapsed ? '展开' : '折叠') + '该组"' : '') + '>' +
+    '<span class="gh-t">' + esc(g.title) + '</span><span class="gh-d">' + esc(groupHintOf(g)) + '</span>' +
+    '<span class="ln"></span><span class="gh-count">' + g.items.length + ' 个项目</span>' +
+    (isMonth ? '<span class="gh-arrow" aria-hidden="true">' + (collapsed ? '▸' : '▾') + '</span>' : '') +
+  '</div>';
+}
+function wallGroupHtml(g, contentHtml){
+  var isMonth = S.wallGroup === 'month';
+  var collapsed = isMonth && monthCollapsed(g.key);
+  return '<section class="wall-group' + (collapsed ? ' is-collapsed' : '') + '" data-group="' + esc(g.key) + '">' +
+    wallGroupHeadHtml(g) +
+    '<div class="grp-collapse"><div class="grp-collapse-inner">' + contentHtml + '</div></div></section>';
 }
 function wallView(){
   var list = visibleProjects();
@@ -472,9 +630,7 @@ function wallView(){
   var totalEng = stats.totalEng || 0;
   var totalGb = stats.totalSize || '0 B';
 
-  var groups = GROUP_ORDER.map(function(k){
-    return { key:k, items:list.filter(function(p){ return groupKeyOf(p.modified) === k; }) };
-  }).filter(function(g){ return g.items.length > 0; });
+  var groups = wallGroupsOf(list);
 
   var body;
   if (!list.length) {
@@ -482,33 +638,31 @@ function wallView(){
       '根目录下没有符合 编号_日期_客户_项目名 命名的项目文件夹，或搜索无结果。', 'folder') + '</div>';
   } else if (S.wallMode === 'cards') {
     body = '<div class="scroll">' + groups.map(function(g){
-      return '<section class="wall-group" data-group="' + g.key + '">' +
-        '<div class="gh"><span class="gh-t">' + GROUP_TITLE[g.key] + '</span><span class="gh-d">' + wallGroupHint(g.key) + '</span>' +
-          '<span class="ln"></span><span class="n">' + g.items.length + ' 个项目</span></div>' +
-        '<div class="wall-cards">' + g.items.map(wallCardHtml).join('') + '</div></section>';
+      return wallGroupHtml(g, '<div class="wall-cards">' + g.items.map(wallCardHtml).join('') + '</div>');
     }).join('') + '</div>';
   } else {
     body = '<div class="scroll">' +
       '<div class="thead thead-wall thead-flat"><div>编号</div><div>项目名称</div><div>客户</div><div class="r">工程</div>' +
         '<div class="r">主/重</div><div>最后改动</div><div>状态</div><div></div></div>' +
       groups.map(function(g){
-        return '<section class="wall-group" data-group="' + g.key + '">' +
-          '<div class="gh"><span class="gh-t">' + GROUP_TITLE[g.key] + '</span><span class="gh-d">' + wallGroupHint(g.key) + '</span>' +
-            '<span class="ln"></span><span class="n">' + g.items.length + ' 个项目</span></div>' +
-          '<div class="grp-body">' + g.items.map(wallRowHtml).join('') + '</div></section>';
+        return wallGroupHtml(g, '<div class="grp-body">' + g.items.map(wallRowHtml).join('') + '</div>');
       }).join('') +
     '</div>';
   }
 
   var pagehead = '<div class="pagehead">' +
     '<div class="ph-txt"><h1 class="ph-title">全部项目</h1>' +
-      '<div class="ph-sub">按最近修改时间分组 · 当前激活项目高亮显示</div></div>' +
+      '<div class="ph-sub">' + (S.wallGroup === 'month' ? '按最后修改月份分组 · 点击分组标题折叠' : '按最近修改时间分组 · 当前激活项目高亮显示') + '</div></div>' +
     '<div class="ph-stats">' +
       '<span class="phstat"><b>' + projects().length + '</b>个项目</span>' +
       '<span class="phstat"><b>' + totalEng + '</b>个工程</span>' +
       '<span class="phstat"><b>' + esc(totalGb) + '</b>工程占用</span>' +
     '</div>' +
     '<div class="ph-acts">' + searchBox('all', S.query.all, '搜索编号 / 项目名 / 路径') +
+      '<div class="seg" role="group" aria-label="分组方式">' +
+        '<button type="button" data-seg="group" data-val="time" aria-pressed="' + (S.wallGroup === 'time') + '">' + ic('clock', 13) + '时间</button>' +
+        '<button type="button" data-seg="group" data-val="month" aria-pressed="' + (S.wallGroup === 'month') + '">' + ic('grid', 13) + '月份</button>' +
+      '</div>' +
       '<div class="seg" role="group" aria-label="显示方式">' +
         '<button type="button" data-seg="wall" data-val="list" aria-pressed="' + (S.wallMode === 'list') + '">' + ic('list', 13) + '列表</button>' +
         '<button type="button" data-seg="wall" data-val="cards" aria-pressed="' + (S.wallMode === 'cards') + '">' + ic('grid', 13) + '卡片</button>' +
@@ -522,6 +676,40 @@ function wallView(){
     '<span>双击打开项目目录</span></div>';
 
   return '<div class="page" data-page="all"><div class="content">' + pagehead + body + status + '</div></div>';
+}
+async function toggleWallMonth(key){
+  if (S.wallGroup !== 'month' || !key) return;
+  var idx = S.wallCollapsed.indexOf(key);
+  var willCollapse = idx < 0;
+  if (willCollapse) S.wallCollapsed.push(key);
+  else S.wallCollapsed.splice(idx, 1);
+  var sec = main.querySelector('.wall-group[data-group="' + cssEscape(key) + '"]');
+  if (sec) {
+    sec.classList.toggle('is-collapsed', willCollapse);
+    var head = sec.querySelector('.gh-fold');
+    if (head) {
+      head.setAttribute('aria-expanded', willCollapse ? 'false' : 'true');
+      head.title = (willCollapse ? '展开' : '折叠') + '该组';
+      var arrow = head.querySelector('.gh-arrow');
+      if (arrow) arrow.textContent = willCollapse ? '▸' : '▾';
+    }
+  }
+  try {
+    var r = await window.api.setWallCollapsedMonths(S.wallCollapsed.slice());
+    if (r && r.ok && Array.isArray(r.months)) S.wallCollapsed = r.months.slice();
+    if (S.state && S.state.ui) S.state.ui.wallCollapsedMonths = S.wallCollapsed.slice();
+  } catch (e) {}
+}
+async function setWallGroup(mode){
+  S.wallGroup = mode === 'month' ? 'month' : 'time';
+  render();
+  try {
+    var r = await window.api.setWallGroupMode(S.wallGroup);
+    if (r && r.ok) {
+      if (S.state && S.state.ui) S.state.ui.wallGroupMode = r.mode;
+      if (S.state && S.state.config) S.state.config.wallGroupMode = r.mode;
+    }
+  } catch (e) {}
 }
 
 /* =====================================================================
@@ -584,48 +772,54 @@ function detailView(){
   }).join('');
 
   var projEntry = projectByPath(p.path);
+  var initial = String(p.name || '?').trim().charAt(0).toUpperCase();
   var header = '<header class="phead"><div class="phead-main">' +
-    avatarLg(p.name) +
+    '<div class="phead-icon" aria-hidden="true">' + esc(initial) + '</div>' +
     '<div class="phead-txt">' +
-      '<div class="phead-name">' + esc(p.name) + '</div>' +
+      '<div class="phead-name" title="' + esc(p.name) + '">' + esc(p.name) + '</div>' +
       '<div class="phead-id"><span class="mono">' + esc(p.id) + '</span> · ' + esc(p.client || '—') + '</div>' +
       '<button class="phead-path" type="button" data-act="copy" data-path="' + esc(p.path) + '" title="复制项目路径">' +
         ic('folder', 12) + '<span>' + esc(p.path) + '</span>' + ic('copy', 11) + '</button>' +
     '</div>' +
-    '<div class="phead-stats">' +
-      '<div class="pstat"><span class="n">' + (stats.eng || 0) + '</span><span class="l">工程</span></div>' +
-      '<div class="pstat"><span class="n">' + (stats.outputs || 0) + '</span><span class="l">产出</span></div>' +
-      '<div class="pstat"><span class="n">' + dirsOk + '/' + dirsTotal + '</span><span class="l">标准目录</span></div>' +
-    '</div>' +
-    '<div class="phead-acts">' +
-      '<label class="phead-switch"><span>切换项目</span><select id="detail-proj-switch" class="input">' + options + '</select></label>' +
-      '<button class="btn" type="button" data-act="open-folder" data-path="' + esc(p.path) + '">' + ic('folderOpen', 15) + '打开项目目录</button>' +
+    '<div class="phead-right">' +
+      '<div class="phead-stats">' +
+        '<div class="pstat"><span class="n">' + (stats.eng || 0) + '</span><span class="l">工程</span></div>' +
+        '<div class="pstat"><span class="n">' + (stats.outputs || 0) + '</span><span class="l">产出</span></div>' +
+        '<div class="pstat"><span class="n">' + dirsOk + '/' + dirsTotal + '</span><span class="l">标准目录</span></div>' +
+      '</div>' +
+      '<div class="phead-tools">' +
+        '<label class="phead-switch"><span>切换项目</span><select id="detail-proj-switch" class="input">' + options + '</select></label>' +
+        '<button class="btn icon" type="button" data-act="open-folder" data-path="' + esc(p.path) + '" title="打开项目目录" aria-label="打开项目目录">' + ic('folderOpen', 15) + '</button>' +
+      '</div>' +
     '</div>' +
   '</div>' +
-  '<div class="phead-note"><span>' + ic('star', 12) + ' <b>' + c.main + '</b> 主工程 · <b>' + c.key + '</b> 重点 · <b>' + c.test + '</b> 测试</span>' +
-    '<span>·</span><span>最后改动 ' + esc((projEntry && projEntry.mtimeRel) || p.modified || '—') + '</span><span>·</span><span class="mono">' + esc(stats.engSize || '0 B') + '</span></div>' +
+  '<div class="phead-chips">' +
+    '<span class="phead-chip"><b>' + c.main + '</b>主工程</span>' +
+    '<span class="phead-chip"><b>' + c.key + '</b>重点</span>' +
+    '<span class="phead-chip"><b>' + c.test + '</b>测试</span>' +
+    '<span class="phead-chip">最后改动 <b>' + esc((projEntry && projEntry.mtimeRel) || p.modified || '—') + '</b></span>' +
+    '<span class="phead-chip mono">占用 ' + esc(stats.engSize || '0 B') + '</span>' +
+  '</div>' +
   '</header>';
 
   var secbar = '<div class="secbar"><div class="seg" role="tablist">' +
     '<button role="tab" data-dv="eng" aria-selected="' + (S.detailView === 'eng') + '">工程 <span class="n">' + (stats.eng || 0) + '</span></button>' +
     '<button role="tab" data-dv="out" aria-selected="' + (S.detailView === 'out') + '">产出 <span class="n">' + (stats.outputs || 0) + '</span></button>' +
     '<button role="tab" data-dv="struct" aria-selected="' + (S.detailView === 'struct') + '">结构</button>' +
-  '</div><span class="sp"></span>' +
-  (S.detailView === 'struct'
-    ? '<span class="searchmeta">' + ic('clock', 13) + '按规则模板检查目录，只读</span>'
-    : searchBox('detail', S.query.detail, S.detailView === 'out' ? '搜索文件名或目录' : '搜索工程名、路径或备注')) +
-  '</div>';
+  '</div></div>';
 
   var body = '';
+  var filterRow = '';
   if (S.detailView === 'eng') {
     var engs = filteredEngs(p);
-    var chips = '<div class="phead-filters dchips">' +
-      '<button type="button" class="dchip' + (S.detailKind === 'all' ? ' is-on' : '') + '" data-ekind="all">全部<b>' + kinds.all + '</b></button>' +
-      ['AE','C4D','BL','PR'].filter(function(k){ return kinds[k] > 0; }).map(function(k){
-        return '<button type="button" class="dchip' + (S.detailKind === k ? ' is-on' : '') + '" data-ekind="' + k + '">' + k + '<b>' + kinds[k] + '</b></button>';
+    var engChips = '<div class="fchips">' +
+      '<button type="button" class="fchip' + (S.detailKind === 'all' ? ' is-on' : '') + '" data-ekind="all">全部<span class="n">' + kinds.all + '</span></button>' +
+      ['AE','C4D','BL','PR'].map(function(k){
+        return '<button type="button" class="fchip' + (S.detailKind === k ? ' is-on' : '') + '" data-ekind="' + k + '">' + k + '<span class="n">' + (kinds[k] || 0) + '</span></button>';
       }).join('') + '</div>';
+    filterRow = '<div class="filterrow">' + engChips + searchBox('detail', S.query.detail, '搜索工程名、路径或备注') + '</div>';
     var groups = timeGroupsOf(engs);
-    body = '<div class="pagebody">' + chips + (engs.length ? '<div class="thead thead-eng thead-flat">' +
+    body = '<div class="pagebody">' + (engs.length ? '<div class="thead thead-eng thead-flat">' +
       '<div>标记</div><div>工程</div><div>类型</div><div>所在目录</div><div class="r">最近修改</div><div class="r">大小</div></div>' +
       groups.map(function(g){
         return '<section class="dgroup"><div class="gh"><span class="gh-t">' + g.title + '</span>' +
@@ -636,7 +830,7 @@ function detailView(){
               '<div style="min-width:0"><div class="rname" title="' + esc(e.name) + '">' + esc(e.name) + '</div>' +
                 '<div class="rnote' + (e.note ? '' : ' is-empty') + '" title="' + esc(e.note ? firstLine(e.note) : '无备注') + '">' + esc(e.note ? firstLine(e.note) : '无备注') + '</div></div>' +
               '<div>' + kindTag(e.kind) + '</div>' +
-              '<div class="cell-ell muted" style="font-family:var(--mono);font-size:11px" title="' + esc(e.relPath) + '">' + esc(e.relPath) + '</div>' +
+              '<div class="cell-ell muted" style="font-family:var(--mono);font-size:var(--fs-xs)" title="' + esc(e.relPath) + '">' + esc(e.relPath) + '</div>' +
               '<div class="mod" title="' + esc(e.modified || '') + '">' + esc(e.time || '') + '</div>' +
               '<div class="size">' + esc(e.sizeLabel || '') + '</div>' +
             '</div>';
@@ -644,18 +838,19 @@ function detailView(){
       }).join('') : emptyState('没有工程', '当前筛选条件下没有工程文件，或该项目下未扫描到工程。', 'search')) + '</div>';
   } else if (S.detailView === 'out') {
     var outs = filteredOuts(p);
-    var tabs = '<div class="outtabs">' +
-      '<button type="button" class="ocat-tab' + (S.outCat === 'all' ? ' is-on' : '') + '" data-ocat="all">全部<b>' + cats.all + '</b></button>' +
+    var outChips = '<div class="fchips">' +
+      '<button type="button" class="fchip' + (S.outCat === 'all' ? ' is-on' : '') + '" data-ocat="all">全部<span class="n">' + cats.all + '</span></button>' +
       OUT_CATS.map(function(cc){
-        return '<button type="button" class="ocat-tab ocat-tab-' + cc.key + (S.outCat === cc.key ? ' is-on' : '') + '" data-ocat="' + cc.key + '">' +
-          cc.label + '<b>' + cats[cc.key] + '</b></button>';
+        return '<button type="button" class="fchip' + (S.outCat === cc.key ? ' is-on' : '') + '" data-ocat="' + cc.key + '">' +
+          cc.key + '<span class="n">' + cats[cc.key] + '</span></button>';
       }).join('') + '</div>';
-    body = '<div class="pagebody">' + tabs + (outs.length ? '<div class="thead thead-out thead-flat">' +
+    filterRow = '<div class="filterrow">' + outChips + searchBox('detail', S.query.detail, '搜索文件名或目录') + '</div>';
+    body = '<div class="pagebody">' + (outs.length ? '<div class="thead thead-out thead-flat">' +
       '<div>文件</div><div>用途</div><div>修改时间</div><div class="r">大小</div><div></div></div>' +
       outs.map(function(o){
         var cat = o.category;
-        return '<div class="orow" data-cat="' + esc(cat) + '" data-key="' + esc(o.key) + '">' +
-          '<div class="rname cell-ell" title="' + esc(o.relDir || '') + '">' + esc(o.name) + '</div>' +
+        return '<div class="orow" data-cat="' + esc(cat) + '" data-key="' + esc(o.key) + '" data-out="1" aria-selected="' + (S.outSel === o.key) + '">' +
+          '<div class="rname cell-ell" title="' + esc(o.relPath || '') + '">' + esc(o.name) + '</div>' +
           '<div><span class="pill use' + (cat === 'FINAL' ? ' final' : '') + '" title="' + esc(outCatLabel(cat)) + '">' + esc(o.use) + '</span></div>' +
           '<div class="mod" style="text-align:left">' + esc(o.date || '') + '</div>' +
           '<div class="size">' + esc(o.sizeLabel || '') + '</div>' +
@@ -664,9 +859,10 @@ function detailView(){
         '</div>';
       }).join('') : emptyState('没有产出', S.outCat === 'all' ? '该项目下未扫描到成片、小样或封面文件。' : '该分类下没有产出，切换其它分类看看。', 'search')) + '</div>';
   } else {
-    var rows = p.structure || [];
+    var rows = filteredStructure(p);
     var missing = stats.dirsMissing || 0;
-    var missingNames = rows.filter(function(s){ return s.status === 'missing'; }).map(function(s){ return s.name; }).join('、');
+    var missingNames = (p.structure || []).filter(function(s){ return s.status === 'missing'; }).map(function(s){ return s.name; }).join('、');
+    filterRow = '<div class="filterrow"><div class="fchips"></div>' + searchBox('detail', S.query.detail, '搜索标准目录') + '</div>';
     body = '<div class="pagebody" style="padding-top:12px">' +
       '<div class="statsum">' +
         '<div class="ss"><span class="n">' + dirsTotal + '</span><span class="l">标准目录</span></div>' +
@@ -674,8 +870,8 @@ function detailView(){
         '<div class="ss"><span class="n">' + esc(stats.engSize || '0 B') + '</span><span class="l">工程占用</span></div>' +
         (missing > 0
           ? '<div class="ss alert">' + ic('alert', 13) + '缺 ' + missing + ' 个：' + esc(missingNames) + '</div>'
-          : '<div class="ss" style="color:var(--ok);display:flex;align-items:center;gap:6px;font-size:11.5px">' + ic('check', 13) + '目录齐全</div>') +
-        '<span class="sp"></span><span class="muted" style="font-size:11.5px">按规则模板检查，只读</span>' +
+          : '<div class="ss" style="color:var(--ok);display:flex;align-items:center;gap:6px;font-size:var(--fs-xs2)">' + ic('check', 13) + '目录齐全</div>') +
+        '<span class="sp"></span><span class="muted" style="font-size:var(--fs-xs2)">按规则模板检查，只读</span>' +
       '</div>' +
       '<div class="tablewrap">' +
         '<div class="thead thead-struct"><div>标准目录</div><div class="r">文件数</div><div class="r">占用</div><div>状态</div><div></div></div>' +
@@ -695,9 +891,23 @@ function detailView(){
     '</div>';
   }
 
-  var insp = (S.detailView === 'eng' && S.detailSel) ? inspectorItemForDetail() : null;
-  return '<div class="page page-detail" data-page="detail" style="--insp-w:' + S.inspW + 'px"><div class="content">' + header + secbar + body + '</div>' +
-    (insp ? '<div class="insp-split" data-act="insp-drag" title="拖动调整检查器宽度，双击恢复默认"></div>' + inspectorHtml(insp) : '') + '</div>';
+  var insp = null;
+  if (S.detailView === 'eng' && S.detailSel) insp = inspectorItemForDetail();
+  else if (S.detailView === 'out' && S.outSel) insp = outputByKey(S.outSel);
+  var inspHtml = insp ? (insp.category ? outputInspectorHtml(insp, p) : inspectorHtml(insp)) : '';
+  return '<div class="page page-detail" data-page="detail" style="--insp-w:' + S.inspW + 'px"><div class="content">' + header + secbar + filterRow + body + '</div>' +
+    (insp ? '<div class="insp-split" data-act="insp-drag" title="拖动调整检查器宽度，双击恢复默认"></div>' + inspHtml : '') + '</div>';
+}
+function outputByKey(key){
+  var outs = (S.detail && S.detail.outputs) || [];
+  for (var i = 0; i < outs.length; i++) if (outs[i].key === key) return outs[i];
+  return null;
+}
+function filteredStructure(p){
+  var q = S.query.detail.toLowerCase();
+  var rows = p.structure || [];
+  if (!q) return rows;
+  return rows.filter(function(s){ return String(s.name).toLowerCase().indexOf(q) >= 0; });
 }
 function inspectorItemForDetail(){
   if (!S.detail) return null;
@@ -727,11 +937,62 @@ function settingsView(){
   '</div></div>';
 }
 function settingsPanelHtml(key){
+  if (key === 'appearance') return settingsAppearanceHtml();
   if (key === 'defaults') return settingsDefaultsHtml();
   if (key === 'plugins') return settingsPluginsHtml();
   if (key === 'rules') return settingsRulesHtml();
   if (key === 'about') return settingsAboutHtml();
   return settingsRootHtml();
+}
+function appearanceValueLabel(kind){
+  var cur = S.appearance[kind];
+  var list = kind === 'fontScale' ? FONT_STEPS : DENSITY_STEPS;
+  for (var i = 0; i < list.length; i++) if (list[i].key === cur) return list[i].label;
+  return '';
+}
+function settingsAppearanceHtml(){
+  var a = S.appearance || {};
+  var fontBtns = FONT_STEPS.map(function(f){
+    return '<button class="choice" type="button" data-appearance="fontScale" data-val="' + f.key + '" aria-pressed="' + (a.fontScale === f.key) + '">' +
+      '<b>' + esc(f.label) + '</b><span>' + esc(f.sample) + '</span></button>';
+  }).join('');
+  var densityBtns = DENSITY_STEPS.map(function(d){
+    return '<button class="choice" type="button" data-appearance="density" data-val="' + d.key + '" aria-pressed="' + (a.density === d.key) + '">' +
+      '<b>' + esc(d.label) + '</b><span>' + esc(d.sample) + '</span></button>';
+  }).join('');
+  var preview = '<div class="appearance-preview" aria-label="外观预览">' +
+    '<div class="ap-row"><span class="mark main">主</span><span class="ap-name">星河汽车_春季战役片头</span><span class="pill active">当前激活</span></div>' +
+    '<div class="ap-row"><span class="ap-name">品牌TVC_主片_v03.aep</span><span class="ap-note">备注：等待客户确认调色</span></div>' +
+    '<div class="ap-row">' + kindTag('AE') + '<span class="mark key">重</span><span class="ap-note">标签：重点 · 今天 14:20 修改</span></div>' +
+  '</div>';
+  return '<section class="card" data-set-panel="appearance">' +
+    '<div class="card-h"><div><div class="card-title">外观</div>' +
+      '<div class="card-desc">字号与间距即时生效，写入用户配置 config.json，重启后保持；所有页面统一遵守</div></div>' +
+      '<div class="card-acts"><span class="pill blank">字号 ' + esc(appearanceValueLabel('fontScale')) + ' · 间距 ' + esc(appearanceValueLabel('density')) + '</span></div></div>' +
+    '<div class="set-group"><div class="set-group-h"><b>字号</b><span>正文基准：小 12 / 标准 13 / 大 14 / 特大 15px；16px 以上标题跟随一档</span></div>' +
+      '<div class="set-choice">' + fontBtns + '</div></div>' +
+    '<div class="set-group"><div class="set-group-h"><b>间距</b><span>列表行高 54 / 58 / 62，同时调整分组间距与内容内边距</span></div>' +
+      '<div class="set-choice">' + densityBtns + '</div></div>' +
+    '<div class="set-group"><div class="set-group-h"><b>预览</b><span>工程名 / 备注 / 标签三行，切换档位实时查看</span></div>' + preview + '</div>' +
+  '</section>';
+}
+async function setAppearanceChoice(kind, val){
+  if (kind !== 'fontScale' && kind !== 'density') return;
+  S.appearance[kind] = val;
+  applyAppearance();
+  var sel = '[data-appearance="' + kind + '"]';
+  main.querySelectorAll(sel).forEach(function(btn){
+    btn.setAttribute('aria-pressed', btn.dataset.val === val ? 'true' : 'false');
+  });
+  var badge = main.querySelector('[data-set-panel="appearance"] .card-acts .pill');
+  if (badge) badge.textContent = '字号 ' + appearanceValueLabel('fontScale') + ' · 间距 ' + appearanceValueLabel('density');
+  try {
+    var r = await window.api.setAppearance({ fontScale: S.appearance.fontScale, density: S.appearance.density });
+    if (r && r.ok && r.appearance && S.state && S.state.ui) {
+      S.state.ui.fontScale = r.appearance.fontScale;
+      S.state.ui.density = r.appearance.density;
+    }
+  } catch (e) {}
 }
 function settingsRootHtml(){
   var demo = st().demo || {};
@@ -793,7 +1054,7 @@ function settingsDefaultsHtml(){
     '</div></div>' +
     '<div class="formrow"><div class="k"></div><div class="formctl">' +
       '<button class="btn primary sm" type="button" data-act="save-defaults">' + ic('check', 14) + '保存默认值</button>' +
-      '<span class="muted" style="font-size:11.5px">用于工程改名时自动填入署名与分辨率标签</span>' +
+      '<span class="muted" style="font-size:var(--fs-xs2)">用于工程改名时自动填入署名与分辨率标签</span>' +
     '</div></div>' +
   '</section>';
 }
@@ -991,7 +1252,7 @@ function settingsAboutHtml(){
       '<div class="sr"><span class="k">写入范围</span><span class="v">更新不会修改用户设置（config.json），也不会写入任何项目目录</span></div>' +
     '</div>' +
     '<div class="formrow"><div class="k">自动更新</div><div class="formctl">' + acts +
-      '<span class="muted" style="font-size:11.5px">启动时静默检查一次，失败不打扰；发现新版本才提示</span></div></div>' +
+      '<span class="muted" style="font-size:var(--fs-xs2)">启动时静默检查一次，失败不打扰；发现新版本才提示</span></div></div>' +
     '<div class="setrules">' +
       '<div class="sr"><span class="k">配置文件</span><span class="v mono">' + esc(st().configPath || '—') + '</span></div>' +
       '<div class="sr"><span class="k">说明</span><span class="v">这是你的用户设置文件，不是程序文件。卸载重装程序不会丢失；删除它会恢复出厂设置。</span></div>' +
@@ -999,7 +1260,7 @@ function settingsAboutHtml(){
     '</div>' +
     '<div class="formrow"><div class="k">配置操作</div><div class="formctl">' +
       '<button class="btn ghost sm" type="button" data-key="reveal-config">' + ic('folderOpen', 14) + '在文件夹中显示配置</button>' +
-      '<span class="muted" style="font-size:11.5px">示例项目会复制到用户数据目录，不会写入 Program Files</span></div></div>' +
+      '<span class="muted" style="font-size:var(--fs-xs2)">示例项目会复制到用户数据目录，不会写入 Program Files</span></div></div>' +
   '</section>';
 }
 
@@ -1102,15 +1363,29 @@ function onboardingCardHtml(){
 /* =====================================================================
    渲染
    ===================================================================== */
+function applyAppearance(){
+  var a = S.appearance || {};
+  var font = ['small','standard','large','xlarge'].indexOf(a.fontScale) >= 0 ? a.fontScale : 'large';
+  var density = ['compact','standard','relaxed'].indexOf(a.density) >= 0 ? a.density : 'standard';
+  var root = document.documentElement;
+  root.setAttribute('data-font', font);
+  root.setAttribute('data-density', density);
+}
 function render(){
   var appEl = document.getElementById('app');
   if (appEl) appEl.classList.toggle('is-onboarding', !!S.obOpen);
   main.inert = !!S.obOpen;
 
+  applyAppearance();
   document.querySelectorAll('.navi').forEach(function(n){
     if (n.dataset.page === S.page) n.setAttribute('aria-current', 'true');
     else n.removeAttribute('aria-current');
   });
+  var sideSet = document.getElementById('side-settings');
+  if (sideSet) {
+    if (S.page === 'settings') sideSet.setAttribute('aria-current', 'true');
+    else sideSet.removeAttribute('aria-current');
+  }
   renderSidebar();
 
   if (S.page === 'recent') main.innerHTML = recentView();
@@ -1149,6 +1424,8 @@ function renderSidebar(){
   }
   var ver = document.getElementById('tb-ver');
   if (ver && st().version) ver.textContent = 'v' + st().version;
+  var sideVer = document.getElementById('side-ver');
+  if (sideVer && st().version) sideVer.textContent = 'v' + st().version;
 }
 function renderOnboarding(){
   if (!obLayer) return;
@@ -1191,6 +1468,14 @@ async function loadState(opts){
   if (S.state.ui && SET_SECTIONS.some(function(s){ return s.key === S.state.ui.settingsSection; })) {
     S.setting = S.state.ui.settingsSection;
   }
+  if (S.state.ui) {
+    S.appearance = {
+      fontScale: ['small','standard','large','xlarge'].indexOf(S.state.ui.fontScale) >= 0 ? S.state.ui.fontScale : 'large',
+      density: ['compact','standard','relaxed'].indexOf(S.state.ui.density) >= 0 ? S.state.ui.density : 'standard'
+    };
+    S.wallGroup = S.state.ui.wallGroupMode === 'month' ? 'month' : 'time';
+    S.wallCollapsed = Array.isArray(S.state.ui.wallCollapsedMonths) ? S.state.ui.wallCollapsedMonths.slice() : [];
+  }
   S.update = S.state.update || S.update;
   if (!S.detailId && S.state.activeProject) {
     S.detailId = S.state.activeProject.id;
@@ -1230,6 +1515,7 @@ async function openProject(pid){
   S.detailKind = 'all';
   S.outCat = 'all';
   S.detailSel = null;
+  S.outSel = null;
   S.query.detail = '';
   S.renaming = null;
   // 进入详情即记为当前激活项目
@@ -1267,18 +1553,24 @@ function saveNote(quiet){
   var it = itemOf(ta.dataset.key);
   if (!it) return noteSaveChain;
   var value = ta.value;
-  if (value === (it.note || '')) { setNoteStatus('已保存'); return noteSaveChain; }
+  if (value === (ta.dataset.saved != null ? ta.dataset.saved : (it.note || ''))) {
+    updateNoteSaveState();
+    return noteSaveChain;
+  }
   setNoteStatus('保存中…');
   noteSaveChain = noteSaveChain.then(function(){
     return window.api.saveNote({ projectPath: it.projPath, relPath: it.relPath, note: value, kind: it.kind });
   }).then(function(r){
     if (!r || !r.ok) {
       setNoteStatus('保存失败', true);
+      updateNoteSaveState();
       toast('备注保存失败：' + ((r && r.error) || '未知错误'), true);
       return;
     }
     syncLocalNote(it.key, value);
+    markNoteSaved(value);
     setNoteStatus('已保存');
+    flashNoteStatus();
     var node = main.querySelector('[data-key="' + cssEscape(it.key) + '"] .rnote');
     if (node) {
       node.textContent = value ? firstLine(value) : '无备注';
@@ -1287,9 +1579,30 @@ function saveNote(quiet){
     if (!quiet) toast('备注已保存');
   }).catch(function(e){
     setNoteStatus('保存失败', true);
+    updateNoteSaveState();
     toast('备注保存失败：' + (e && e.message || e), true);
   });
   return noteSaveChain;
+}
+function updateNoteSaveState(){
+  var ta = document.getElementById('note-edit');
+  var btn = document.getElementById('note-save');
+  if (!ta || !btn) return;
+  var saved = ta.dataset.saved != null ? ta.dataset.saved : '';
+  btn.disabled = ta.value === saved;
+}
+function markNoteSaved(value){
+  var ta = document.getElementById('note-edit');
+  if (ta) ta.dataset.saved = value;
+  updateNoteSaveState();
+}
+var noteStatusTimer = null;
+function flashNoteStatus(){
+  clearTimeout(noteStatusTimer);
+  noteStatusTimer = setTimeout(function(){
+    var el = document.getElementById('note-status');
+    if (el && el.textContent === '已保存') { el.textContent = ''; el.classList.remove('is-ok'); }
+  }, 2200);
 }
 function cssEscape(s){
   if (window.CSS && CSS.escape) return CSS.escape(s);
@@ -1300,6 +1613,7 @@ function setNoteStatus(text, isErr){
   if (!el) return;
   el.textContent = text;
   el.classList.toggle('is-err', !!isErr);
+  el.classList.toggle('is-ok', !isErr && text === '已保存');
 }
 function syncLocalNote(key, note){
   recentFlat().forEach(function(it){ if (it.key === key) it.note = note; });
@@ -1614,6 +1928,15 @@ document.addEventListener('click', async function(e){
     return;
   }
 
+  var sideSettings = e.target.closest('#side-settings');
+  if (sideSettings) {
+    S.query.detail = '';
+    S.renaming = null;
+    S.page = 'settings';
+    render();
+    return;
+  }
+
   var nav = e.target.closest('.navi');
   if (nav) {
     var page = nav.dataset.page;
@@ -1634,14 +1957,24 @@ document.addEventListener('click', async function(e){
     var type = seg.dataset.seg, val = seg.dataset.val;
     if (type === 'kind') S.kind = val;
     else if (type === 'wall') S.wallMode = val;
+    else if (type === 'group') { await setWallGroup(val); return; }
     render();
     return;
   }
+
+  var fold = e.target.closest('[data-fold-month]');
+  if (fold) { await toggleWallMonth(fold.dataset.foldMonth); return; }
+
+  var appChoice = e.target.closest('[data-appearance]');
+  if (appChoice) { await setAppearanceChoice(appChoice.dataset.appearance, appChoice.dataset.val); return; }
 
   var dv = e.target.closest('[data-dv]');
   if (dv) {
     S.detailView = dv.dataset.dv;
     S.renaming = null;
+    S.detailSel = null;
+    S.outSel = null;
+    S.query.detail = '';
     render();
     return;
   }
@@ -1713,6 +2046,8 @@ document.addEventListener('click', async function(e){
       await toggleMark(itemOf(currentEngKey()), act.dataset.mark);
       return;
     }
+    if (a === 'save-note') { await saveNote(false); return; }
+    if (a === 'save-output-note') { await saveOutputNote(false); return; }
     if (a === 'rename-open') { await openRename(itemOf(currentEngKey())); return; }
     if (a === 'rename-cancel') { cancelRename(); return; }
     if (a === 'rename-confirm') { await confirmRename(itemOf(currentEngKey())); return; }
@@ -1721,6 +2056,7 @@ document.addEventListener('click', async function(e){
       render();
       return;
     }
+    if (a === 'close-out-insp') { S.outSel = null; render(); return; }
     if (a === 'go-about') { S.page = 'settings'; S.setting = 'about'; render(); return; }
     if (a === 'save-defaults') { await saveDefaultsFromUi(); return; }
     if (a === 'demo-overwrite') { await settingsLoadDemo(true); return; }
@@ -1734,10 +2070,16 @@ document.addEventListener('click', async function(e){
     return;
   }
 
-  var row = e.target.closest('.rrow[data-key], .erow[data-key]');
+  var row = e.target.closest('.rrow[data-key], .erow[data-key], .orow[data-key]');
   if (row) {
-    if (S.page === 'detail') {
+    if (row.classList.contains('orow')) {
+      S.detailSel = null;
+      S.outSel = row.dataset.key;
+      S.scrollSel = true;
+      render();
+    } else if (S.page === 'detail') {
       S.detailSel = row.dataset.key;
+      S.outSel = null;
       S.scrollSel = true;
       render();
     } else {
@@ -1752,6 +2094,12 @@ document.addEventListener('click', async function(e){
 
 document.addEventListener('dblclick', async function(e){
   if (S.obOpen) return;
+  var orow = e.target.closest('.orow[data-key]');
+  if (orow && orow.dataset.key) {
+    var r0 = await window.api.openFile(orow.dataset.key);
+    if (!r0 || !r0.ok) toast('打开失败：' + ((r0 && r0.error) || '未知错误'), true);
+    return;
+  }
   var row = e.target.closest('.rrow[data-key], .erow[data-key]');
   if (row && row.dataset.key) {
     var it = itemOf(row.dataset.key);
@@ -1777,6 +2125,7 @@ document.addEventListener('change', function(e){
 
 document.addEventListener('focusout', function(e){
   if (e.target && e.target.id === 'note-edit') saveNote(true);
+  if (e.target && e.target.id === 'output-note-edit') saveOutputNote(true);
 });
 
 document.addEventListener('input', function(e){
@@ -1787,6 +2136,8 @@ document.addEventListener('input', function(e){
     render();
     return;
   }
+  if (e.target && e.target.id === 'note-edit') { updateNoteSaveState(); return; }
+  if (e.target && e.target.id === 'output-note-edit') { updateOutputNoteSaveState(); return; }
   if (e.target && e.target.id === 'rename-input') {
     S.renameDraft = e.target.value;
     scheduleRenamePreview();
@@ -1814,6 +2165,10 @@ document.addEventListener('keydown', function(e){
       e.preventDefault();
       saveNote(false);
     }
+    if (e.target.id === 'output-note-edit' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      saveOutputNote(false);
+    }
     if (e.target.id === 'rename-input' && e.key === 'Enter') {
       e.preventDefault();
       var b = document.getElementById('rename-confirm');
@@ -1824,10 +2179,16 @@ document.addEventListener('keydown', function(e){
   }
 
   if (e.key === 'Escape') {
-    if (S.page === 'detail') S.detailSel = null;
+    if (S.page === 'detail') { S.detailSel = null; S.outSel = null; }
     else if (S.page === 'recent') S.selected = null;
     else return;
     render();
+    return;
+  }
+  var foldKey = (e.key === 'Enter' || e.key === ' ') ? e.target.closest && e.target.closest('[data-fold-month]') : null;
+  if (foldKey) {
+    e.preventDefault();
+    toggleWallMonth(foldKey.dataset.foldMonth);
     return;
   }
 
@@ -1896,7 +2257,6 @@ document.addEventListener('dblclick', function(e){
 document.getElementById('win-min').addEventListener('click', function(){ window.api.windowControl('minimize'); });
 document.getElementById('win-max').addEventListener('click', function(){ window.api.windowControl('maximize'); });
 document.getElementById('win-close').addEventListener('click', function(){ window.api.windowControl('close'); });
-document.getElementById('tb-search').addEventListener('click', focusPageSearch);
 document.getElementById('tb-update').addEventListener('click', function(){
   S.page = 'settings'; S.setting = 'about'; render();
 });
@@ -1957,9 +2317,38 @@ window.__pst = {
   recentTimes: function(){ return Array.prototype.map.call(document.querySelectorAll('.page[data-page="recent"] .rrow .rtime'), function(n){ return n.textContent.trim(); }); },
   wallGroupCount: function(){ return document.querySelectorAll('.page[data-page="all"] .wall-group').length; },
   wallGroupTitles: function(){ return Array.prototype.map.call(document.querySelectorAll('.page[data-page="all"] .gh-t'), function(n){ return n.textContent; }); },
+  wallGroup: function(){ return S.wallGroup; },
+  wallCollapsed: function(){ return S.wallCollapsed.slice(); },
+  wallCollapsedSaved: function(){ return S.state && S.state.ui && Array.isArray(S.state.ui.wallCollapsedMonths) ? S.state.ui.wallCollapsedMonths.slice() : []; },
+  wallGroupSaved: function(){ return S.state && S.state.ui ? S.state.ui.wallGroupMode : ''; },
+  wallFoldableCount: function(){ return document.querySelectorAll('.page[data-page="all"] .gh-fold').length; },
+  wallCollapsedCount: function(){ return document.querySelectorAll('.page[data-page="all"] .wall-group.is-collapsed').length; },
   activeBadges: function(){ return document.querySelectorAll('.pill.active').length; },
+  sideSettingsExists: function(){ return !!document.querySelector('.sidebar #side-settings'); },
+  sideSettingsAboveFoot: function(){
+    var s = document.querySelector('.sidebar #side-settings');
+    var f = document.querySelector('.sidebar .side-foot');
+    if (!s || !f) return false;
+    return s.getBoundingClientRect().top < f.getBoundingClientRect().top;
+  },
+  sideSettingsBelowRoot: function(){
+    var s = document.querySelector('.sidebar #side-settings');
+    var r = document.querySelector('.sidebar .side-root');
+    if (!s || !r) return false;
+    return s.getBoundingClientRect().top > r.getBoundingClientRect().bottom;
+  },
   selectedKey: function(){ return S.selected; },
   detailSelectedKey: function(){ return S.detailSel; },
+  outputSelectedKey: function(){ return S.outSel; },
+  appearance: function(){ return { fontScale: S.appearance.fontScale, density: S.appearance.density }; },
+  appliedFont: function(){ return document.documentElement.getAttribute('data-font'); },
+  appliedDensity: function(){ return document.documentElement.getAttribute('data-density'); },
+  appearanceSaved: function(){ return S.state && S.state.ui ? { fontScale: S.state.ui.fontScale, density: S.state.ui.density } : null; },
+  outputNotes: function(){
+    var out = {};
+    ((S.detail && S.detail.outputs) || []).forEach(function(o){ if (o.note) out[o.fullPath] = o.note; });
+    return out;
+  },
   pageName: function(){ return S.page; },
   detailKind: function(){ return S.detailKind; },
   detailOutCat: function(){ return S.outCat; },
@@ -2001,6 +2390,11 @@ window.__pst = {
     if (!spec) return;
     if (spec.page) S.page = spec.page;
     if ('wallMode' in spec) S.wallMode = spec.wallMode;
+    if ('wallGroup' in spec) S.wallGroup = spec.wallGroup === 'month' ? 'month' : 'time';
+    if ('appearance' in spec && spec.appearance) {
+      if (spec.appearance.fontScale) S.appearance.fontScale = spec.appearance.fontScale;
+      if (spec.appearance.density) S.appearance.density = spec.appearance.density;
+    }
     if ('settingsSection' in spec) S.setting = spec.settingsSection;
     if ('select' in spec) S.selected = spec.select;
     if ('onboardingStep' in spec) { S.obOpen = true; S.obStep = spec.onboardingStep; }
@@ -2013,14 +2407,16 @@ window.__pst = {
       var r = await window.api.getProjectDetail(spec.detailPath);
       if (r && r.ok) S.detail = r.detail;
       else S.detail = null;
+      S.outSel = null;
     }
-    if (spec.clearDetail) { S.page = 'detail'; S.detail = null; S.detailId = null; S.detailPath = null; S.detailSel = null; }
+    if (spec.clearDetail) { S.page = 'detail'; S.detail = null; S.detailId = null; S.detailPath = null; S.detailSel = null; S.outSel = null; }
     if ('detailView' in spec) S.detailView = spec.detailView;
     if ('detailKind' in spec) S.detailKind = spec.detailKind;
     if ('detailOutCat' in spec) S.outCat = spec.detailOutCat;
     if ('inspWidth' in spec) S.inspW = spec.inspWidth;
-    if ('detailSelected' in spec) S.detailSel = spec.detailSelected;
-    if ('query' in spec) S.query[spec.page === 'all' ? 'all' : 'recent'] = spec.query;
+    if ('detailSelected' in spec) { S.detailSel = spec.detailSelected; if (spec.detailSelected) S.outSel = null; }
+    if ('outputSelected' in spec) { S.outSel = spec.outputSelected; if (spec.outputSelected) S.detailSel = null; }
+    if ('query' in spec) S.query[spec.page === 'detail' ? 'detail' : spec.page === 'all' ? 'all' : 'recent'] = spec.query;
     render();
     await new Promise(function(res){ requestAnimationFrame(function(){ requestAnimationFrame(res); }); });
   }

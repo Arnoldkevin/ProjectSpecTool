@@ -167,12 +167,40 @@ function loadConfig() {
     wallGroupMode: normalWallGroupMode(cfg.wallGroupMode),
     wallCollapsedMonths: normalWallCollapsedMonths(cfg.wallCollapsedMonths),
     settingsSection: normalSettingsSection(cfg.settingsSection),
+    fontScale: normalFontScale(cfg.fontScale),
+    density: normalDensity(cfg.density),
+    outputNotes: normalOutputNotes(cfg.outputNotes),
     configPath: userConfigPath()
   };
 }
 
+// 全部项目分组：time（今天/昨天/本周/更早，默认）/ month（按月份）
 function normalWallGroupMode(v) {
-  return v === 'month' ? 'month' : 'none';
+  return v === 'month' ? 'month' : 'time';
+}
+
+function normalFontScale(v) {
+  return ['small', 'standard', 'large', 'xlarge'].indexOf(v) >= 0 ? v : 'large';
+}
+
+function normalDensity(v) {
+  return ['compact', 'standard', 'relaxed'].indexOf(v) >= 0 ? v : 'standard';
+}
+
+// 产出备注：按绝对路径存，值限制 500 字；忽略空值与非法类型。
+function normalOutputNotes(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  const out = {};
+  let n = 0;
+  for (const k of Object.keys(v)) {
+    if (n >= 2000) break;
+    if (!k || typeof k !== 'string') continue;
+    const text = typeof v[k] === 'string' ? v[k] : '';
+    if (!text) continue;
+    out[k] = text.slice(0, 500);
+    n++;
+  }
+  return out;
 }
 
 // 按月份分组时被折叠的月份：只保留 YYYY-MM 或 older，去重，默认空 = 全部展开。
@@ -188,13 +216,13 @@ function normalWallCollapsedMonths(v) {
 }
 
 function normalSettingsSection(v) {
-  return ['root', 'defaults', 'plugins', 'rules', 'about'].indexOf(v) >= 0 ? v : 'root';
+  return ['root', 'appearance', 'defaults', 'plugins', 'rules', 'about'].indexOf(v) >= 0 ? v : 'root';
 }
 
 function normalInspectorWidth(v) {
   const n = Number(v);
   if (!Number.isFinite(n)) return 380;
-  return Math.max(260, Math.min(560, Math.round(n)));
+  return Math.max(320, Math.min(560, Math.round(n)));
 }
 
 function loadRulesPath() {
@@ -1062,13 +1090,17 @@ function buildState() {
       inspectorWidth: config.inspectorWidth,
       wallGroupMode: config.wallGroupMode,
       wallCollapsedMonths: config.wallCollapsedMonths,
-      settingsSection: config.settingsSection
+      settingsSection: config.settingsSection,
+      fontScale: config.fontScale,
+      density: config.density
     },
     ui: {
       inspectorWidth: config.inspectorWidth,
       wallGroupMode: config.wallGroupMode,
       wallCollapsedMonths: config.wallCollapsedMonths,
-      settingsSection: config.settingsSection
+      settingsSection: config.settingsSection,
+      fontScale: config.fontScale,
+      density: config.density
     },
     rulesSchemeName: rules.schemeName,
     rules: {
@@ -1123,7 +1155,14 @@ function buildProjectDetail(projectPath) {
   }
   const outputs = scanOutputs(projectPath, rules);
   outputs.sort((a, b) => b.mtime - a.mtime);
-  for (const o of outputs) o.date = fmtFull(o.mtime);
+  const noteMap = new Map();
+  for (const k of Object.keys(config.outputNotes || {})) {
+    noteMap.set(path.resolve(k).toLowerCase(), String(config.outputNotes[k] || '').slice(0, 500));
+  }
+  for (const o of outputs) {
+    o.date = fmtFull(o.mtime);
+    o.note = noteMap.get(path.resolve(o.fullPath).toLowerCase()) || '';
+  }
   const structure = scanStructure(projectPath, rules);
 
   const outCats = { DRAFT: 0, REVIEW: 0, FINAL: 0, POSTER: 0 };
@@ -1185,7 +1224,7 @@ function createWindow() {
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
     // 启动后静默检查一次更新：失败不弹窗，不打断当前工作。
-    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE && !process.env.PST_RC10_CAPTURE && !process.env.PST_RC11_CAPTURE && !process.env.PST_RC12_CAPTURE && !process.env.PST_RC13_CAPTURE && !process.env.PST_RC14_CAPTURE && !process.env.PST_RC15_CAPTURE) updater.scheduleStartupCheck();
+    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE && !process.env.PST_RC10_CAPTURE && !process.env.PST_RC11_CAPTURE && !process.env.PST_RC12_CAPTURE && !process.env.PST_RC13_CAPTURE && !process.env.PST_RC14_CAPTURE && !process.env.PST_RC15_CAPTURE && !process.env.PST_RC16_CAPTURE) updater.scheduleStartupCheck();
     if (process.env.PST_CAPTURE_DIR) {
       setTimeout(() => runCapture(mainWindow, process.env.PST_CAPTURE_DIR), 400);
     }
@@ -1210,6 +1249,31 @@ async function runCapture(win, dir) {
       const ready = await win.webContents.executeJavaScript('!!(window.__pst && window.__pst.hasState && window.__pst.hasState())');
       if (ready) break;
       await new Promise(r => setTimeout(r, 200));
+    }
+
+    // RC16 回归：写操作 / 引导 / 空目录 / 老用户（外观 / 月份折叠 / 产出检查器）
+    if (process.env.PST_RC16_REG) {
+      const { runRegression } = require('./regression-rc16');
+      const r = await runRegression({
+        win, dir,
+        mode: String(process.env.PST_RC16_REG),
+        computeRenamePlan,
+        readConfig: readConfigObject,
+        userConfigPath,
+        dialog
+      });
+      console.log('[capture] rc16 regression ->', r.pass ? 'PASS' : 'FAIL');
+      app.exit(r.pass ? 0 : 1);
+      return;
+    }
+
+    // RC16 交付截图：rc16 的 16 页 + 外观 / 月份折叠 / hover / 检查器 / 标记等新增证据
+    if (process.env.PST_RC16_CAPTURE) {
+      const { runShotCapture } = require('./shot-capture-rc16');
+      await runShotCapture({ win, dir, mode: String(process.env.PST_RC16_CAPTURE), state: st });
+      console.log('[capture] done ->', dir);
+      app.quit();
+      return;
     }
 
     // RC15 回归：写操作 / 引导 / 空目录 / 老用户（v4 版式）
@@ -2545,7 +2609,7 @@ function registerIpc() {
     }
   });
 
-  // 全部项目分组方式：none（默认平铺）/ month（按月份），写入用户配置，下次启动保持
+  // 全部项目分组方式：time（默认时间分组）/ month（按月份），写入用户配置，下次启动保持
   ipcMain.handle('app:setWallGroupMode', (_e, mode) => {
     try {
       const cfg = readConfigObject();
@@ -2576,6 +2640,48 @@ function registerIpc() {
       cfg.settingsSection = normalSettingsSection(section);
       saveConfigObject(cfg);
       return { ok: true, section: cfg.settingsSection };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  // 外观：字号档位与间距档位，写入用户配置，重启保持
+  ipcMain.handle('app:setAppearance', (_e, payload) => {
+    try {
+      const cfg = readConfigObject();
+      const p = payload || {};
+      if ('fontScale' in p) cfg.fontScale = normalFontScale(p.fontScale);
+      if ('density' in p) cfg.density = normalDensity(p.density);
+      saveConfigObject(cfg);
+      return { ok: true, appearance: { fontScale: normalFontScale(cfg.fontScale), density: normalDensity(cfg.density) } };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  // 产出备注：写回用户 config.json 的 outputNotes（按绝对路径），不走项目目录
+  ipcMain.handle('app:saveOutputNote', (_e, payload) => {
+    try {
+      const { projectPath, filePath, note } = payload || {};
+      if (typeof note !== 'string') return { ok: false, error: '备注内容无效' };
+      if (note.length > 500) return { ok: false, error: '产出备注最多 500 字' };
+      const chk = assertProjectPath(projectPath);
+      if (!chk.ok) return { ok: false, error: chk.error };
+      const full = filePath ? path.resolve(filePath) : '';
+      if (!full || !isInsideOrEqual(chk.project, full)) return { ok: false, error: '拒绝越界操作：文件不在项目目录内' };
+      if (!fs.existsSync(full)) return { ok: false, error: '产出文件不存在' };
+      const ext = path.extname(full).toLowerCase();
+      if (OUTPUT_EXTS.indexOf(ext) < 0) return { ok: false, error: '不是可识别的产出文件' };
+      const cfg = readConfigObject();
+      const map = normalOutputNotes(cfg.outputNotes);
+      // 同一路径大小写不同视为同一条，先清掉旧键再写入当前绝对路径
+      for (const k of Object.keys(map)) {
+        if (path.resolve(k).toLowerCase() === full.toLowerCase() && k !== full) delete map[k];
+      }
+      if (note) map[full] = note; else delete map[full];
+      cfg.outputNotes = map;
+      saveConfigObject(cfg);
+      return { ok: true, note: note };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }

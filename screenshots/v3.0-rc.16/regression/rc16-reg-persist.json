@@ -1,0 +1,92 @@
+{
+  "pass": true,
+  "mode": "persist",
+  "checks": [
+    {
+      "name": "应用启动并加载界面状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本 3.0.0-rc.16",
+      "pass": true,
+      "detail": "3.0.0-rc.16"
+    },
+    {
+      "name": "重启后配置仍为小字号 / 宽松间距",
+      "pass": true,
+      "detail": "small/relaxed"
+    },
+    {
+      "name": "重启后应用小字号",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后应用宽松间距",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后正文 12px",
+      "pass": true,
+      "detail": "12px"
+    },
+    {
+      "name": "重启后设置入口仍在左下角",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后仍为月份分组",
+      "pass": true,
+      "detail": "month"
+    },
+    {
+      "name": "月份分组标题存在",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后仍记得折叠月份",
+      "pass": true,
+      "detail": "[\"2026-12\"]"
+    },
+    {
+      "name": "折叠组数量与配置一致",
+      "pass": true,
+      "detail": "1"
+    },
+    {
+      "name": "重启后列表行高 62px",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "小字号下页面标题 20px（16px+ 只缩一档）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "引导页字号跟随外观且不溢出",
+      "pass": true,
+      "detail": "27px / overflow 0"
+    },
+    {
+      "name": "重启后主进程仍返回产出备注",
+      "pass": true,
+      "detail": "RC16 产出备注 1797059438374"
+    },
+    {
+      "name": "重启后产出检查器读回备注",
+      "pass": true,
+      "detail": "RC16 产出备注 1797059438374"
+    },
+    {
+      "name": "重启后备注保存按钮为禁用",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "finishedAt": "2026-12-12T07:10:42.075Z"
+}

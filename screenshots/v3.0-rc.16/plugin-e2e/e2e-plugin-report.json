@@ -1,0 +1,242 @@
+{
+  "pass": true,
+  "override": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-plugin-e2e-20261212071104-targets",
+  "checks": [
+    {
+      "name": "部署目标已重定向到临时目录",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-plugin-e2e-20261212071104-targets"
+    },
+    {
+      "name": "插件源文件齐全",
+      "pass": true,
+      "detail": "AE=ok C4D=ok Blender=ok"
+    },
+    {
+      "name": "检测到 2 个 AE 安装",
+      "pass": true,
+      "detail": "2"
+    },
+    {
+      "name": "检测到 2 个 C4D 安装",
+      "pass": true,
+      "detail": "2"
+    },
+    {
+      "name": "检测到 2 个 Blender 安装",
+      "pass": true,
+      "detail": "2"
+    },
+    {
+      "name": "AE 2025 初始状态：未安装",
+      "pass": true,
+      "detail": "missing"
+    },
+    {
+      "name": "AE 2026 初始状态：已安装旧版",
+      "pass": true,
+      "detail": "outdated"
+    },
+    {
+      "name": "C4D 2025 初始状态：已是最新",
+      "pass": true,
+      "detail": "current"
+    },
+    {
+      "name": "C4D 2026 初始状态：已安装旧版",
+      "pass": true,
+      "detail": "outdated"
+    },
+    {
+      "name": "Blender 4.2 初始状态：未安装",
+      "pass": true,
+      "detail": "missing"
+    },
+    {
+      "name": "Blender 4.5 初始状态：已是最新",
+      "pass": true,
+      "detail": "current"
+    },
+    {
+      "name": "设置页渲染「软件与插件」卡片",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "UI 列出 6 个插件目标",
+      "pass": true,
+      "detail": "6"
+    },
+    {
+      "name": "UI 状态与检测结果一致",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "存在「一键部署全部」按钮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "一键部署全部执行完成",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "一键部署整体成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "部署后所有目标均为已是最新",
+      "pass": true,
+      "detail": "{\"AE:23fc533c4a2a5669\":\"current\",\"AE:2e5feb17d55d299a\":\"current\",\"C4D:6b3511cff2185164\":\"current\",\"C4D:756e1cb78e605aa1\":\"current\",\"Blender:3e4f1281c01ac1a8\":\"current\",\"Blender:0fec5ac09a849a8b\":\"current\"}"
+    },
+    {
+      "name": "全新安装：AE 2025 文件 SHA-256 与源一致",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "已是最新：C4D 2025 未被改写且哈希一致",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "已是最新：Blender 4.5 未被改写且哈希一致",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "旧版更新：AE 2026 更新后哈希一致",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "旧版更新：C4D 2026 更新后哈希一致",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "全新安装：Blender 4.2 文件哈希一致",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "AE 覆盖前已备份 .bak-<时间戳>",
+      "pass": true,
+      "detail": "项目规范助手.jsx.bak-20261212-151108"
+    },
+    {
+      "name": "C4D 覆盖前已备份 .bak-<时间戳>",
+      "pass": true,
+      "detail": "ProjectSpecHelper.pyp.bak-20261212-151108"
+    },
+    {
+      "name": "备份内容为旧版文件",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "全新安装不产生备份",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "安装/更新 4 个目标",
+      "pass": true,
+      "detail": "4"
+    },
+    {
+      "name": "已是最新 2 个目标被跳过",
+      "pass": true,
+      "detail": "2"
+    },
+    {
+      "name": "部署结果标记 SHA-256 校验通过",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "所有写入均位于 override 临时树内",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "tool_root 标记写入临时树（未污染 LOCALAPPDATA）",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-plugin-e2e-20261212071104-targets\\.pst-tool-root.txt"
+    },
+    {
+      "name": "UI 显示每个目标的部署结果",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "已模拟 AE 占用目标文件",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "占用目标的部署请求返回",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "占用目标部署失败",
+      "pass": true,
+      "detail": "error"
+    },
+    {
+      "name": "占用错误提示「请先关闭 After Effects」",
+      "pass": true,
+      "detail": "请先关闭 After Effects 后重试（文件被占用或没有权限）"
+    },
+    {
+      "name": "占用失败时旧文件未被破坏",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "UAC 取消场景返回",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "UAC 取消被明确标记为 cancelled",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "UAC 取消提示「已取消，未做任何修改」",
+      "pass": true,
+      "detail": "已取消，未做任何修改"
+    },
+    {
+      "name": "UAC 取消后目标文件未被修改",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "拒绝包含 \"..\" 的越界路径",
+      "pass": true,
+      "detail": "拒绝越界路径：目标路径包含 \"..\""
+    },
+    {
+      "name": "拒绝白名单目录之外的路径",
+      "pass": true,
+      "detail": "拒绝越界路径：目标不在允许的安装目录内"
+    },
+    {
+      "name": "允许白名单目录内的合法路径",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "未知/伪造目标 id 被拒绝",
+      "pass": true,
+      "detail": "未找到部署目标（../../etc），请重新检测后重试"
+    }
+  ],
+  "finishedAt": "2026-12-12T07:11:11.671Z"
+}

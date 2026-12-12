@@ -1,0 +1,337 @@
+{
+  "pass": true,
+  "mode": "write",
+  "checks": [
+    {
+      "name": "应用启动并加载界面状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本 3.0.0-rc.16",
+      "pass": true,
+      "detail": "3.0.0-rc.16"
+    },
+    {
+      "name": "写入测试运行在临时根目录",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc16-reg-20261212071028\\write-root"
+    },
+    {
+      "name": "找到可测试的 AE 工程",
+      "pass": true,
+      "detail": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_品牌TVC_主合成_V04_凯文.aep"
+    },
+    {
+      "name": "选中工程后右侧展开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "检查器提供标记按钮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "标记写入 .project_notes.json",
+      "pass": true,
+      "detail": "key"
+    },
+    {
+      "name": "标记写入保留顶层未知字段",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "标记写入保留条目未知字段",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "检查器标记选中态同步",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "再次点击同一标记可取消并持久化",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "取消后可重新标记",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "备注失焦保存到项目文件",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "备注写入后仍保留未知字段",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "列表备注首行同步更新",
+      "pass": true,
+      "detail": "RC16 备注 1797059431469"
+    },
+    {
+      "name": "Ctrl+Enter 保存备注",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "工程备注提供保存按钮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "工程备注未改动时保存按钮禁用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "工程备注改动后保存按钮可用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "保存按钮写入工程备注",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "保存后工程备注按钮回到禁用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "保存后显示「已保存」",
+      "pass": true,
+      "detail": "已保存"
+    },
+    {
+      "name": "改名预览通过校验",
+      "pass": true,
+      "detail": "星河汽车_AE_RC16改名500_V04_凯文.aep"
+    },
+    {
+      "name": "检查器可打开改名面板",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "界面提示非法字符",
+      "pass": true,
+      "detail": "工程名包含非法字符：/"
+    },
+    {
+      "name": "非法名称时确认按钮禁用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "实时文件名预览正确",
+      "pass": true,
+      "detail": "星河汽车_AE_RC16改名500_V04_凯文.aep"
+    },
+    {
+      "name": "确认后真实重命名工程文件",
+      "pass": true,
+      "detail": "星河汽车_AE_RC16改名500_V04_凯文.aep"
+    },
+    {
+      "name": "改名完成后退出编辑态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "改名后备注条目跟随新文件名",
+      "pass": true,
+      "detail": "星河汽车_AE_RC16改名500_V04_凯文.aep"
+    },
+    {
+      "name": "改名后列表选中新文件",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc16-reg-20261212071028\\write-root\\P014_20261203_星河汽车_品牌TVC\\03_AE合成工程\\01_主工程文件\\星河汽车_AE_RC16改名500_V04_凯文.aep"
+    },
+    {
+      "name": "最近改动渲染真实工程行",
+      "pass": true,
+      "detail": "6"
+    },
+    {
+      "name": "搜索可过滤工程列表",
+      "pass": true,
+      "detail": "6 -> 3"
+    },
+    {
+      "name": "按 AE 类型筛选只显示 AE 工程",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "↑↓ 可在工程间切换选中",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc16-reg-20261212071028\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+    },
+    {
+      "name": "Esc 收起检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "项目详情渲染页头",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "详情页头三个统计数字",
+      "pass": true,
+      "detail": "3"
+    },
+    {
+      "name": "切换项目下拉包含全部项目",
+      "pass": true,
+      "detail": "3"
+    },
+    {
+      "name": "工程视图类型筛选只显示 AE",
+      "pass": true,
+      "detail": "1 行"
+    },
+    {
+      "name": "产出视图 FINAL 分类过滤",
+      "pass": true,
+      "detail": "0 行"
+    },
+    {
+      "name": "结构视图逐目录检查",
+      "pass": true,
+      "detail": "8 个目录"
+    },
+    {
+      "name": "写入测试根目录仍为 3 个项目",
+      "pass": true,
+      "detail": "3"
+    },
+    {
+      "name": "标题栏 DOM 中没有假搜索框",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置入口位于侧栏左下",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "外观设置页显示三行预览",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "可点击字号「小」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "字号即时生效 data-font=small",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "小档正文字号 12px",
+      "pass": true,
+      "detail": "12px"
+    },
+    {
+      "name": "字号写入 config.json",
+      "pass": true,
+      "detail": "small"
+    },
+    {
+      "name": "可点击间距「宽松」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "间距即时生效 data-density=relaxed",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "宽松档行高 62px",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "间距写入 config.json",
+      "pass": true,
+      "detail": "relaxed"
+    },
+    {
+      "name": "全部项目可切换月份分组",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "月份分组标题带 YYYY-MM 键",
+      "pass": true,
+      "detail": "2026-12"
+    },
+    {
+      "name": "点击标题折叠整组",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "折叠状态写入 config.json wallCollapsedMonths",
+      "pass": true,
+      "detail": "[\"2026-12\"]"
+    },
+    {
+      "name": "找到带产出的项目",
+      "pass": true,
+      "detail": "星河汽车_VF_1080p.mp4"
+    },
+    {
+      "name": "点击产出弹出产出检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出检查器提供文件名 / 打开 / 在文件夹中显示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出备注改动后保存按钮可用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出备注写入 config.json outputNotes",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出备注从主进程读回一致",
+      "pass": true,
+      "detail": "RC16 产出备注 1797059438374"
+    },
+    {
+      "name": "重新打开检查器备注仍为写入内容",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "保存后保存按钮回到禁用",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "finishedAt": "2026-12-12T07:10:39.257Z"
+}

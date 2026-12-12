@@ -1,8 +1,8 @@
 {
   "name": "project-spec-tool",
   "productName": "项目规范助手",
-  "version": "3.0.0-rc.15",
-  "description": "项目规范助手 v3.0 RC14 桌面版",
+  "version": "3.0.0-rc.16",
+  "description": "项目规范助手 v3.0 RC16 桌面版",
   "main": "main.js",
   "author": "ProjectSpecTool",
   "license": "MIT",
@@ -56,8 +56,8 @@
       "shot-capture-rc12.js",
       "shot-capture-rc13.js",
       "shot-capture-rc14.js",
-      "shot-capture-rc15.js",
-      "regression-rc15.js"
+      "shot-capture-rc16.js",
+      "regression-rc16.js"
     ],
     "asarUnpack": [
       "deploy-helper.ps1"
@@ -110,7 +110,7 @@
       "createDesktopShortcut": true,
       "deleteAppDataOnUninstall": false
     },
-    "artifactName": "ProjectSpecTool_v3.0_RC15_Setup.${ext}"
+    "artifactName": "ProjectSpecTool_v3.0_RC16_Setup.${ext}"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"
