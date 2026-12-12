@@ -199,7 +199,9 @@ const UI_DEFAULTS = {
   accent: 'jade',
   motion: 'standard',
   sidebarWidth: 240,
-  timeFormat: 'relative'
+  timeFormat: 'relative',
+  // RC18：时间分组方式 —— day（今天/昨天/本周/更早，默认）/ week（按周）/ month（按月）
+  timeGroup: 'day'
 };
 
 function normalTheme(v) { return ['light', 'dark', 'system'].indexOf(v) >= 0 ? v : UI_DEFAULTS.theme; }
@@ -211,6 +213,7 @@ function normalAccent(v) { return ['jade', 'indigo', 'graphite'].indexOf(v) >= 0
 function normalMotion(v) { return ['standard', 'reduced'].indexOf(v) >= 0 ? v : UI_DEFAULTS.motion; }
 function normalSidebarWidth(v) { return [220, 240, 260].indexOf(Number(v)) >= 0 ? Number(v) : UI_DEFAULTS.sidebarWidth; }
 function normalTimeFormat(v) { return ['relative', 'absolute'].indexOf(v) >= 0 ? v : UI_DEFAULTS.timeFormat; }
+function normalTimeGroup(v) { return ['day', 'week', 'month'].indexOf(v) >= 0 ? v : UI_DEFAULTS.timeGroup; }
 
 const UI_NORMALIZERS = {
   theme: normalTheme,
@@ -221,7 +224,8 @@ const UI_NORMALIZERS = {
   accent: normalAccent,
   motion: normalMotion,
   sidebarWidth: normalSidebarWidth,
-  timeFormat: normalTimeFormat
+  timeFormat: normalTimeFormat,
+  timeGroup: normalTimeGroup
 };
 
 function normalUiConfig(cfg) {
@@ -236,6 +240,8 @@ function normalUiConfig(cfg) {
   }
   if (src.fontSize == null && legacyFont) out.fontSize = normalFontSize(legacyFont);
   if (src.density == null && legacyDensity) out.density = normalDensity(legacyDensity);
+  // RC18：RC17 的全部分组方式（time/month）迁移到时间分组设置。
+  if (src.timeGroup == null && cfg && cfg.wallGroupMode === 'month') out.timeGroup = 'month';
   return out;
 }
 
@@ -264,20 +270,25 @@ function normalOutputNotes(v) {
   return out;
 }
 
-// 按月份分组时被折叠的月份：只保留 YYYY-MM 或 older，去重，默认空 = 全部展开。
+// 分组折叠状态：月份 YYYY-MM、时间组 today/yesterday/week/older、
+// 按周分组的周起始日 wYYYY-MM-DD；去重，默认空 = 全部展开。
+// 键名保持 wallCollapsedMonths 以兼容 RC17 及更早的配置文件。
 function normalWallCollapsedMonths(v) {
   if (!Array.isArray(v)) return [];
   const out = [];
   for (const item of v) {
     const k = String(item || '');
-    if (!/^(\d{4}-\d{2}|older)$/.test(k)) continue;
+    if (!/^(today|yesterday|week|older|\d{4}-\d{2}|w\d{4}-\d{2}-\d{2})$/.test(k)) continue;
     if (out.indexOf(k) < 0) out.push(k);
   }
-  return out.slice(0, 60);
+  return out.slice(0, 120);
 }
 
 function normalSettingsSection(v) {
-  return ['root', 'appearance', 'theme', 'zoom', 'fontFamily', 'fontSize', 'density', 'accent', 'motion', 'sidebarTime', 'defaults', 'plugins', 'rules', 'about'].indexOf(v) >= 0 ? v : 'root';
+  // RC18：外观并入单一入口；RC17 及更早的分项设置映射到「外观」。
+  if (['theme', 'zoom', 'fontFamily', 'fontSize', 'density', 'accent', 'motion', 'sidebarTime'].indexOf(v) >= 0) return 'appearance';
+  if (v === 'defaults') return 'root';
+  return ['root', 'appearance', 'plugins', 'rules', 'about'].indexOf(v) >= 0 ? v : 'root';
 }
 
 function normalInspectorWidth(v) {
@@ -1302,7 +1313,7 @@ function createWindow() {
     mainWindow.show();
     try { applyUiZoom(loadConfig().ui.zoomScale); } catch (e) {}
     // 启动后静默检查一次更新：失败不弹窗，不打断当前工作。
-    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE && !process.env.PST_RC10_CAPTURE && !process.env.PST_RC11_CAPTURE && !process.env.PST_RC12_CAPTURE && !process.env.PST_RC13_CAPTURE && !process.env.PST_RC14_CAPTURE && !process.env.PST_RC15_CAPTURE && !process.env.PST_RC16_CAPTURE && !process.env.PST_RC17_CAPTURE) updater.scheduleStartupCheck();
+    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE && !process.env.PST_RC10_CAPTURE && !process.env.PST_RC11_CAPTURE && !process.env.PST_RC12_CAPTURE && !process.env.PST_RC13_CAPTURE && !process.env.PST_RC14_CAPTURE && !process.env.PST_RC15_CAPTURE && !process.env.PST_RC16_CAPTURE && !process.env.PST_RC17_CAPTURE && !process.env.PST_RC18_CAPTURE) updater.scheduleStartupCheck();
     if (process.env.PST_CAPTURE_DIR) {
       setTimeout(() => runCapture(mainWindow, process.env.PST_CAPTURE_DIR), 400);
     }
@@ -1327,6 +1338,31 @@ async function runCapture(win, dir) {
       const ready = await win.webContents.executeJavaScript('!!(window.__pst && window.__pst.hasState && window.__pst.hasState())');
       if (ready) break;
       await new Promise(r => setTimeout(r, 200));
+    }
+
+    // RC18 回归：标题栏 / 圆角 / 分组 / 默认值弹窗 / 标记 / 插件纵向
+    if (process.env.PST_RC18_REG) {
+      const { runRegression } = require('./regression-rc18');
+      const r = await runRegression({
+        win, dir,
+        mode: String(process.env.PST_RC18_REG),
+        computeRenamePlan,
+        readConfig: readConfigObject,
+        userConfigPath,
+        dialog
+      });
+      console.log('[capture] rc18 regression ->', r.pass ? 'PASS' : 'FAIL');
+      app.exit(r.pass ? 0 : 1);
+      return;
+    }
+
+    // RC18 交付截图：标题栏拖动 / 无竖条 / 圆角 / 分段居中 / 时间分组 / 标记图标 / 插件纵向 / 默认值弹窗
+    if (process.env.PST_RC18_CAPTURE) {
+      const { runShotCapture } = require('./shot-capture-rc18');
+      await runShotCapture({ win, dir, mode: String(process.env.PST_RC18_CAPTURE), state: st });
+      console.log('[capture] done ->', dir);
+      app.quit();
+      return;
     }
 
     // RC17 回归：写操作 / 设置全窗 / 9 项外观 / 引导 / 空目录 / 老用户

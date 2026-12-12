@@ -1,0 +1,1334 @@
+{
+  "pass": true,
+  "binary": "D:\\orca\\workspaces\\ProjectSpecTool\\v3.0-app\\dist\\win-unpacked\\项目规范助手.exe",
+  "demoRoot": "D:\\ProjectSpecTool\\DemoProjects",
+  "projects": [
+    "P001_20261028_星河汽车_品牌TVC",
+    "P002_20261122_新岚科技_产品宣传片",
+    "P003_20261209_城市文旅_发布会",
+    "P004_20261210_咖啡品牌_短视频",
+    "P005_20261211_星河汽车_大促KV",
+    "P006_20261211_华为_企业宣传片",
+    "P007_20261212_星河汽车_春季战役片头",
+    "P008_20261212_云图科技_产品形象片"
+  ],
+  "screenshots": [
+    "01-设置-外观-浅色.png",
+    "02-设置-项目根目录.png",
+    "03-设置-软件与插件.png",
+    "04-设置-规则模板.png",
+    "05-设置-关于.png",
+    "06-设置-搜索-字号.png",
+    "06b-设置-搜索-主题.png",
+    "07-设置-搜索-无结果.png",
+    "11-设置-外观-深色.png",
+    "12-深色-最近改动.png",
+    "13-深色-全部项目.png",
+    "14-深色-详情-工程-检查器.png",
+    "15-深色-详情-产出-选中.png",
+    "16-深色-详情-结构.png",
+    "17-深色-引导-欢迎.png",
+    "18-深色-引导-根目录.png",
+    "19-深色-引导-完成.png",
+    "20-深色-弹窗提示.png",
+    "21-设置-恢复默认-二次确认.png",
+    "22-设置-恢复默认-已恢复.png",
+    "23-浅色-01-最近改动.png",
+    "24-浅色-02-全部项目-列表.png",
+    "25-浅色-03-全部项目-卡片.png",
+    "26-浅色-04-项目详情-工程.png",
+    "27-浅色-05-项目详情-产出.png",
+    "28-浅色-06-项目详情-结构.png",
+    "29-浅色-07-设置-项目根目录.png",
+    "30-浅色-08-设置-软件与插件.png",
+    "31-浅色-09-设置-规则模板.png",
+    "32-浅色-10-设置-关于.png",
+    "34-浅色-12-项目详情-未选项目.png",
+    "35-浅色-13-引导-欢迎.png",
+    "36-浅色-14-引导-根目录.png",
+    "37-浅色-15-引导-开始.png",
+    "38-浅色-16-引导-完成.png",
+    "39-缩放90-最近改动.png",
+    "40-缩放90-详情.png",
+    "41-缩放125-最近改动.png",
+    "42-缩放125-详情.png",
+    "43-强调色-玉青.png",
+    "44-强调色-靛蓝.png",
+    "45-强调色-石墨.png",
+    "46-侧栏220.png",
+    "46-侧栏240.png",
+    "46-侧栏260.png",
+    "47-时间-相对.png",
+    "48-时间-绝对.png",
+    "49-深色-特大-筛选行-工程.png",
+    "50-深色-特大-筛选行-产出.png",
+    "51-主题-跟随系统-浅色.png",
+    "52-主题-跟随系统-深色.png",
+    "53-深色-更新徽标.png",
+    "54-深色-示例覆盖确认.png",
+    "55-深色-统计色点.png",
+    "61-hover-首行-浅色.png",
+    "62-hover-末行-浅色.png",
+    "63-hover-首行-深色.png",
+    "64-hover-末行-深色.png",
+    "65-hover-卡片-浅色.png",
+    "66-hover-卡片-深色.png",
+    "67-详情-分段-产出-1280.png",
+    "67-详情-分段-工程-1280.png",
+    "67-详情-分段-结构-1280.png",
+    "70-详情-分段-产出-1440.png",
+    "70-详情-分段-工程-1440.png",
+    "70-详情-分段-结构-1440.png",
+    "73-最近改动-时间折叠.png",
+    "74-最近改动-全部展开.png",
+    "75-全部项目-时间折叠.png",
+    "76-全部项目-按周.png",
+    "77-最近改动-按周.png",
+    "78-全部项目-按月.png",
+    "79-最近改动-按月.png",
+    "80-标记-四态.png",
+    "81-标记-检查器-深色.png",
+    "81-标记-检查器.png",
+    "82-插件-纵向-浅色.png",
+    "83-插件-纵向-深色.png",
+    "84-插件-纵向-窄窗口.png",
+    "85-默认值-按钮.png",
+    "86-默认值-弹窗.png",
+    "87-设置-外观-单入口.png"
+  ],
+  "report": {
+    "pass": true,
+    "checks": [
+      {
+        "name": "应用启动并加载界面状态",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "运行版本 3.0.0-rc.18",
+        "pass": true,
+        "detail": "3.0.0-rc.18"
+      },
+      {
+        "name": "默认主题浅色",
+        "pass": true,
+        "detail": "light"
+      },
+      {
+        "name": "默认缩放 100%",
+        "pass": true,
+        "detail": "100"
+      },
+      {
+        "name": "默认随包字体",
+        "pass": true,
+        "detail": "default"
+      },
+      {
+        "name": "默认字号标准（RC15 字号）",
+        "pass": true,
+        "detail": "standard"
+      },
+      {
+        "name": "默认间距标准",
+        "pass": true,
+        "detail": "standard"
+      },
+      {
+        "name": "默认强调色玉青",
+        "pass": true,
+        "detail": "jade"
+      },
+      {
+        "name": "默认动效标准",
+        "pass": true,
+        "detail": "standard"
+      },
+      {
+        "name": "默认侧栏 240",
+        "pass": true,
+        "detail": "240"
+      },
+      {
+        "name": "默认时间相对",
+        "pass": true,
+        "detail": "relative"
+      },
+      {
+        "name": "默认时间分组 今天/昨天/本周/更早",
+        "pass": true,
+        "detail": "day"
+      },
+      {
+        "name": "实际应用标准字号",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "实际应用标准间距",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "点左下角设置进入设置页",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置页没有主界面侧栏",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "主界面骨架整体隐藏（不是在主内容区套一页）",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置页保留可拖动标题栏",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置页有搜索设置输入框",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置侧栏 260px",
+        "pass": true,
+        "detail": "260"
+      },
+      {
+        "name": "分组标题「常规」「外观」",
+        "pass": true,
+        "detail": "[\"常规\",\"外观\"]"
+      },
+      {
+        "name": "设置菜单 5 项与顺序正确（外观单入口）",
+        "pass": true,
+        "detail": "[\"项目根目录\",\"软件与插件\",\"规则模板\",\"外观\",\"关于\"]"
+      },
+      {
+        "name": "外观总览页标题",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置页不再显示小字面包屑",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置页只有一个大标题",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "外观总览 10 项设置",
+        "pass": true,
+        "detail": "[\"theme\",\"zoom\",\"fontFamily\",\"fontSize\",\"density\",\"accent\",\"motion\",\"sidebarWidth\",\"timeFormat\",\"timeGroup\"]"
+      },
+      {
+        "name": "10 项顺序与预期一致",
+        "pass": true,
+        "detail": "theme,zoom,fontFamily,fontSize,density,accent,motion,sidebarWidth,timeFormat,timeGroup"
+      },
+      {
+        "name": "内容最大宽 760",
+        "pass": true,
+        "detail": "760"
+      },
+      {
+        "name": "内容居中偏左",
+        "pass": true,
+        "detail": "357/1280"
+      },
+      {
+        "name": "控件右侧对齐",
+        "pass": true,
+        "detail": "{\"rowR\":1117,\"ctlR\":1100}"
+      },
+      {
+        "name": "设置分页可打开：root",
+        "pass": true,
+        "detail": "项目根目录"
+      },
+      {
+        "name": "设置分页无重复面包屑：root",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置分页只有一个大标题：root",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置分页可打开：plugins",
+        "pass": true,
+        "detail": "软件与插件"
+      },
+      {
+        "name": "设置分页无重复面包屑：plugins",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置分页只有一个大标题：plugins",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置分页可打开：rules",
+        "pass": true,
+        "detail": "规则模板"
+      },
+      {
+        "name": "设置分页无重复面包屑：rules",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置分页只有一个大标题：rules",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "打包版规则模板显示安装包内置来源",
+        "pass": true,
+        "detail": "{\"label\":\"安装包内置 rules.json（只读）\",\"path\":\"D:\\\\orca\\\\workspaces\\\\ProjectSpecTool\\\\v3.0-app\\\\dist\\\\win-unpacked\\\\resources\\\\app.asar\\\\rules.json\"}"
+      },
+      {
+        "name": "设置分页可打开：about",
+        "pass": true,
+        "detail": "关于"
+      },
+      {
+        "name": "设置分页无重复面包屑：about",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置分页只有一个大标题：about",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "搜索「字号」过滤为 1 项",
+        "pass": true,
+        "detail": "1"
+      },
+      {
+        "name": "搜索关键词在外观页高亮",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "搜索有结果时显示外观页",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "搜索「字号」定位到字号项",
+        "pass": true,
+        "detail": "fontSize"
+      },
+      {
+        "name": "命中项滚动到可视区",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "搜索「主题」过滤为 1 项",
+        "pass": true,
+        "detail": "1"
+      },
+      {
+        "name": "搜索「主题」定位到主题项",
+        "pass": true,
+        "detail": "theme"
+      },
+      {
+        "name": "搜索「主题」命中项在可视区",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "回车跳到外观页",
+        "pass": true,
+        "detail": "appearance"
+      },
+      {
+        "name": "搜索无结果显示空状态",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "Ctrl+F 聚焦搜索设置",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "输入法组合期间输入框不重建、焦点与光标保留",
+        "pass": true,
+        "detail": "{\"same\":true,\"focused\":true,\"caret\":5,\"nav\":4}"
+      },
+      {
+        "name": "输入法组合期间不重建筛选结果",
+        "pass": true,
+        "detail": "4"
+      },
+      {
+        "name": "组合结束后焦点与光标仍在输入框",
+        "pass": true,
+        "detail": "{\"same\":true,\"focused\":true,\"caret\":2,\"visible\":1,\"title\":\"外观\"}"
+      },
+      {
+        "name": "组合结束后才更新搜索结果",
+        "pass": true,
+        "detail": "{\"same\":true,\"focused\":true,\"caret\":2,\"visible\":1,\"title\":\"外观\"}"
+      },
+      {
+        "name": "点「关于」前搜索处于有结果状态",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "搜索时点「关于」不会被跳回第一个匹配项",
+        "pass": true,
+        "detail": "{\"section\":\"about\",\"title\":\"关于\",\"q\":\"\",\"nav\":4}"
+      },
+      {
+        "name": "点「关于」清空搜索并恢复完整菜单",
+        "pass": true,
+        "detail": "{\"section\":\"about\",\"title\":\"关于\",\"q\":\"\",\"nav\":4}"
+      },
+      {
+        "name": "无结果空状态已显示",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "无结果时点左侧分项不会被空页面卡住",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "进入设置前位于项目详情",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "「返回应用」回到进入前的项目详情",
+        "pass": true,
+        "detail": "detail"
+      },
+      {
+        "name": "Esc 也可返回应用",
+        "pass": true,
+        "detail": "detail"
+      },
+      {
+        "name": "切换到深色主题",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "深色主题写入 config.ui",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"standard\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\"}"
+      },
+      {
+        "name": "深色截图处于默认外观状态",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"standard\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\"}"
+      },
+      {
+        "name": "深色主题实际应用",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "深色正文对比度 ≥ 4.5",
+        "pass": true,
+        "detail": "15.45"
+      },
+      {
+        "name": "深色设置行文字对比度 ≥ 4.5",
+        "pass": true,
+        "detail": "14.23"
+      },
+      {
+        "name": "深色最近改动无横向溢出",
+        "pass": true,
+        "detail": "{\"win\":1280,\"winH\":900,\"docW\":1280,\"bodyW\":1280,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1280,\"sidebarW\":240,\"inspR\":-1}"
+      },
+      {
+        "name": "深色详情检查器打开",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "深色产出检查器打开",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "深色引导打开",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "深色错误 toast 对比度 ≥ 4.5",
+        "pass": true,
+        "detail": "8.95 {\"fg\":\"rgb(255, 180, 171)\",\"bg\":\"rgb(58, 30, 28)\"}"
+      },
+      {
+        "name": "深色窗口关闭按钮 hover 对比度 ≥ 4.5",
+        "pass": true,
+        "detail": "8.95 {\"fg\":\"rgb(255, 180, 171)\",\"bg\":\"rgb(58, 30, 28)\"}"
+      },
+      {
+        "name": "可切换到「跟随系统」主题",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "系统浅色时应用浅色主题",
+        "pass": true,
+        "detail": "light"
+      },
+      {
+        "name": "系统深色时应用深色主题",
+        "pass": true,
+        "detail": "dark"
+      },
+      {
+        "name": "系统主题验证后恢复深色",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "深色主题写回 config.ui",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "深色更新徽标对比度 ≥ 4.5",
+        "pass": true,
+        "detail": "8.08 {\"fg\":\"rgb(243, 190, 126)\",\"bg\":\"rgb(59, 43, 24)\"}"
+      },
+      {
+        "name": "示例覆盖确认条显示",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "深色示例覆盖确认条对比度 ≥ 4.5",
+        "pass": true,
+        "detail": "8.08 {\"fg\":\"rgb(243, 190, 126)\",\"bg\":\"rgb(59, 43, 24)\"}"
+      },
+      {
+        "name": "深色统计色点对比度 ≥ 4.5",
+        "pass": true,
+        "detail": "{\"main\":\"10.67\",\"key\":\"10.66\",\"test\":\"11.91\"}"
+      },
+      {
+        "name": "为筛选行验证切换到特大字号",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "特大字号写入 config.ui",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"xlarge\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\"}"
+      },
+      {
+        "name": "工程筛选行 5 个筛选项齐全",
+        "pass": true,
+        "detail": "[\"全部5\",\"AE2\",\"C4D1\",\"BL1\",\"PR1\"]"
+      },
+      {
+        "name": "工程筛选行 BL/PR 全部在可视区内",
+        "pass": true,
+        "detail": "[{\"t\":\"全部5\",\"l\":262,\"r\":329,\"t0\":332,\"b\":360,\"vis\":true},{\"t\":\"AE2\",\"l\":335,\"r\":391,\"t0\":332,\"b\":360,\"vis\":true},{\"t\":\"C4D1\",\"l\":397,\"r\":464,\"t0\":332,\"b\":360,\"vis\":true},{\"t\":\"BL1\",\"l\":470,\"r\":527,\"t0\":332,\"b\":360,\"vis\":true},{\"t\":\"PR1\",\"l\":533,\"r\":591,\"t0\":332,\"b\":360,\"vis\":true}]"
+      },
+      {
+        "name": "工程筛选行搜索框保持右侧且不覆盖筛选项",
+        "pass": true,
+        "detail": "{\"fr\":{\"l\":240,\"r\":898,\"h\":70},\"cr\":{\"l\":262,\"r\":606,\"h\":34},\"sr\":{\"l\":616,\"r\":876,\"w\":260}}"
+      },
+      {
+        "name": "工程筛选行允许换行且高度自适应",
+        "pass": true,
+        "detail": "wrap/34"
+      },
+      {
+        "name": "工程筛选行无横向溢出",
+        "pass": true,
+        "detail": "{\"l\":240,\"r\":898,\"h\":70}"
+      },
+      {
+        "name": "产出筛选行 5 个筛选项齐全",
+        "pass": true,
+        "detail": "[\"全部5\",\"DRAFT2\",\"REVIEW1\",\"FINAL1\",\"POSTER1\"]"
+      },
+      {
+        "name": "产出 DRAFT/REVIEW/FINAL/POSTER 全部在可视区内",
+        "pass": true,
+        "detail": "[{\"t\":\"全部5\",\"l\":262,\"r\":329,\"t0\":329,\"b\":357,\"vis\":true},{\"t\":\"DRAFT2\",\"l\":335,\"r\":417,\"t0\":329,\"b\":357,\"vis\":true},{\"t\":\"REVIEW1\",\"l\":423,\"r\":514,\"t0\":329,\"b\":357,\"vis\":true},{\"t\":\"FINAL1\",\"l\":520,\"r\":597,\"t0\":329,\"b\":357,\"vis\":true},{\"t\":\"POSTER1\",\"l\":262,\"r\":353,\"t0\":363,\"b\":391,\"vis\":true}]"
+      },
+      {
+        "name": "产出筛选行搜索框保持右侧且不覆盖筛选项",
+        "pass": true,
+        "detail": "{\"fr\":{\"l\":240,\"r\":898,\"h\":98},\"cr\":{\"l\":262,\"r\":637,\"h\":62},\"sr\":{\"l\":647,\"r\":876,\"w\":229}}"
+      },
+      {
+        "name": "产出筛选行高度随换行自适应",
+        "pass": true,
+        "detail": "62"
+      },
+      {
+        "name": "产出筛选行无横向溢出",
+        "pass": true,
+        "detail": "{\"l\":240,\"r\":898,\"h\":98}"
+      },
+      {
+        "name": "筛选行验证后恢复标准字号",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "标准字号写入 config.ui",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"standard\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\"}"
+      },
+      {
+        "name": "可点击设置：theme = dark",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "写入 config.ui：theme = dark",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"standard\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\"}"
+      },
+      {
+        "name": "可点击设置：zoomScale = 110",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "写入 config.ui：zoomScale = 110",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"default\",\"fontSize\":\"standard\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\"}"
+      },
+      {
+        "name": "可点击设置：fontFamily = system",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "写入 config.ui：fontFamily = system",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"standard\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\"}"
+      },
+      {
+        "name": "可点击设置：fontSize = xlarge",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "写入 config.ui：fontSize = xlarge",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"xlarge\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\"}"
+      },
+      {
+        "name": "可点击设置：density = relaxed",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "写入 config.ui：density = relaxed",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"xlarge\",\"density\":\"relaxed\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\"}"
+      },
+      {
+        "name": "可点击设置：accent = indigo",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "写入 config.ui：accent = indigo",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"xlarge\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\"}"
+      },
+      {
+        "name": "可点击设置：motion = reduced",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "写入 config.ui：motion = reduced",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"xlarge\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\"}"
+      },
+      {
+        "name": "可点击设置：sidebarWidth = 260",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "写入 config.ui：sidebarWidth = 260",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"xlarge\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":260,\"timeFormat\":\"relative\",\"timeGroup\":\"day\"}"
+      },
+      {
+        "name": "可点击设置：timeFormat = absolute",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "写入 config.ui：timeFormat = absolute",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"xlarge\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":260,\"timeFormat\":\"absolute\",\"timeGroup\":\"day\"}"
+      },
+      {
+        "name": "可点击设置：timeGroup = week",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "写入 config.ui：timeGroup = week",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"xlarge\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":260,\"timeFormat\":\"absolute\",\"timeGroup\":\"week\"}"
+      },
+      {
+        "name": "10 项设置即时生效",
+        "pass": true,
+        "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"xlarge\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":260,\"timeFormat\":\"absolute\",\"timeGroup\":\"week\"}"
+      },
+      {
+        "name": "深色主题实际应用",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "系统字体实际应用",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "靛蓝强调色实际应用",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "减少动效实际应用",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "绝对时间实际应用",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "系统字体族包含微软雅黑",
+        "pass": true,
+        "detail": "\"Microsoft YaHei\", \"Segoe UI\", \"PingFang SC\", system-ui, sans-serif"
+      },
+      {
+        "name": "特大字号实际应用 15px",
+        "pass": true,
+        "detail": "15px"
+      },
+      {
+        "name": "「恢复默认」按钮可点击",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "恢复默认需要二次确认",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "恢复默认确认条在可视区内",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "恢复默认 10 项全部生效",
+        "pass": true,
+        "detail": "{\"theme\":\"light\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"standard\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\"}"
+      },
+      {
+        "name": "恢复默认写入 config.ui",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "恢复默认后回到浅色",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "浅色基线标准字号 13px",
+        "pass": true,
+        "detail": "13px"
+      },
+      {
+        "name": "浅色基线标准行高 58",
+        "pass": true,
+        "detail": "58"
+      },
+      {
+        "name": "浅色统计色点对比度 ≥ 4.5",
+        "pass": true,
+        "detail": "{\"main\":\"4.73\",\"key\":\"6.07\",\"test\":\"5.81\"}"
+      },
+      {
+        "name": "浅色更新徽标对比度 ≥ 4.5",
+        "pass": true,
+        "detail": "5.93 {\"fg\":\"rgb(138, 74, 5)\",\"bg\":\"rgb(248, 237, 223)\"}"
+      },
+      {
+        "name": "浅色示例覆盖确认条显示",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "浅色示例覆盖确认条对比度 ≥ 4.5",
+        "pass": true,
+        "detail": "5.93 {\"fg\":\"rgb(138, 74, 5)\",\"bg\":\"rgb(248, 237, 223)\"}"
+      },
+      {
+        "name": "标题栏整条为 drag 区",
+        "pass": true,
+        "detail": "drag"
+      },
+      {
+        "name": "标题栏按钮全部 no-drag",
+        "pass": true,
+        "detail": "[\"no-drag\",\"no-drag\",\"no-drag\",\"no-drag\"]"
+      },
+      {
+        "name": "标题栏拖动后窗口坐标变化",
+        "pass": true,
+        "detail": "{\"before\":[640,250],\"after\":[748,314],\"attempts\":1,\"sampled\":[[640,250],[640,250],[640,250],[640,250],[640,250],[640,250]]}"
+      },
+      {
+        "name": "双击标题栏切换最大化状态",
+        "pass": true,
+        "detail": "{\"before\":false,\"after\":true}"
+      },
+      {
+        "name": "最近改动无 border-left / 伪元素竖条",
+        "pass": true,
+        "detail": "[]"
+      },
+      {
+        "name": "最近改动分组首末行自身保留 10px 圆角",
+        "pass": true,
+        "detail": "{\"first\":{\"tl\":10,\"tr\":10},\"last\":{\"bl\":10,\"br\":10},\"overflow\":\"hidden\"}"
+      },
+      {
+        "name": "首行 hover 圆角不变且背景可见",
+        "pass": true,
+        "detail": "{\"tl\":10,\"bg\":\"rgb(234, 245, 242)\"}"
+      },
+      {
+        "name": "末行 hover 圆角不变且背景可见",
+        "pass": true,
+        "detail": "{\"bl\":10,\"br\":10,\"bg\":\"rgb(234, 245, 242)\"}"
+      },
+      {
+        "name": "卡片 hover 保持圆角",
+        "pass": true,
+        "detail": "{\"r\":10,\"bg\":\"rgb(228, 240, 237)\"}"
+      },
+      {
+        "name": "深色首行 hover 圆角不变且背景可见",
+        "pass": true,
+        "detail": "{\"tl\":10,\"bg\":\"rgb(24, 59, 54)\"}"
+      },
+      {
+        "name": "深色末行 hover 圆角不变且背景可见",
+        "pass": true,
+        "detail": "{\"bl\":10,\"br\":10,\"bg\":\"rgb(24, 59, 54)\"}"
+      },
+      {
+        "name": "深色卡片 hover 保持圆角且背景可见",
+        "pass": true,
+        "detail": "{\"r\":10,\"bg\":\"rgb(20, 51, 47)\"}"
+      },
+      {
+        "name": "详情页无 border-left / 伪元素竖条",
+        "pass": true,
+        "detail": "[]"
+      },
+      {
+        "name": "详情分组首末行保留圆角",
+        "pass": true,
+        "detail": "{\"first\":{\"tl\":10,\"tr\":10},\"last\":{\"bl\":10,\"br\":10},\"overflow\":\"visible\"}"
+      },
+      {
+        "name": "工程 分段水平居中（1280）",
+        "pass": true,
+        "detail": "{\"segL\":574,\"segR\":946,\"segW\":372,\"segH\":34,\"centerDiff\":0,\"gap\":27,\"padTop\":24,\"chipT\":262,\"firstChipL\":262,\"filterH\":70}"
+      },
+      {
+        "name": "工程 分段与筛选行间距 24px（1280）",
+        "pass": true,
+        "detail": "{\"padTop\":24,\"gap\":27}"
+      },
+      {
+        "name": "工程 分段位置/高度与其它段一致（1280）",
+        "pass": true,
+        "detail": "{\"h\":34,\"w\":372}"
+      },
+      {
+        "name": "产出 分段水平居中（1280）",
+        "pass": true,
+        "detail": "{\"segL\":574,\"segR\":946,\"segW\":372,\"segH\":34,\"centerDiff\":0,\"gap\":27,\"padTop\":24,\"chipT\":262,\"firstChipL\":262,\"filterH\":70}"
+      },
+      {
+        "name": "产出 分段与筛选行间距 24px（1280）",
+        "pass": true,
+        "detail": "{\"padTop\":24,\"gap\":27}"
+      },
+      {
+        "name": "产出 分段位置/高度与其它段一致（1280）",
+        "pass": true,
+        "detail": "{\"h\":34,\"w\":372}"
+      },
+      {
+        "name": "结构 分段水平居中（1280）",
+        "pass": true,
+        "detail": "{\"segL\":574,\"segR\":946,\"segW\":372,\"segH\":34,\"centerDiff\":0,\"gap\":32,\"padTop\":24,\"chipT\":267,\"firstChipL\":262,\"filterH\":70}"
+      },
+      {
+        "name": "结构 分段与筛选行间距 24px（1280）",
+        "pass": true,
+        "detail": "{\"padTop\":24,\"gap\":32}"
+      },
+      {
+        "name": "结构 分段位置/高度与其它段一致（1280）",
+        "pass": true,
+        "detail": "{\"h\":34,\"w\":372}"
+      },
+      {
+        "name": "工程 分段水平居中（1440）",
+        "pass": true,
+        "detail": "{\"segL\":654,\"segR\":1026,\"segW\":372,\"segH\":34,\"centerDiff\":0,\"gap\":27,\"padTop\":24,\"chipT\":262,\"firstChipL\":262,\"filterH\":70}"
+      },
+      {
+        "name": "工程 分段与筛选行间距 24px（1440）",
+        "pass": true,
+        "detail": "{\"padTop\":24,\"gap\":27}"
+      },
+      {
+        "name": "产出 分段水平居中（1440）",
+        "pass": true,
+        "detail": "{\"segL\":654,\"segR\":1026,\"segW\":372,\"segH\":34,\"centerDiff\":0,\"gap\":27,\"padTop\":24,\"chipT\":262,\"firstChipL\":262,\"filterH\":70}"
+      },
+      {
+        "name": "产出 分段与筛选行间距 24px（1440）",
+        "pass": true,
+        "detail": "{\"padTop\":24,\"gap\":27}"
+      },
+      {
+        "name": "结构 分段水平居中（1440）",
+        "pass": true,
+        "detail": "{\"segL\":654,\"segR\":1026,\"segW\":372,\"segH\":34,\"centerDiff\":0,\"gap\":32,\"padTop\":24,\"chipT\":267,\"firstChipL\":262,\"filterH\":70}"
+      },
+      {
+        "name": "结构 分段与筛选行间距 24px（1440）",
+        "pass": true,
+        "detail": "{\"padTop\":24,\"gap\":32}"
+      },
+      {
+        "name": "最近改动每个时间分组都可折叠",
+        "pass": true,
+        "detail": "4"
+      },
+      {
+        "name": "最近改动时间分组标题正确",
+        "pass": true,
+        "detail": "[\"今天\",\"昨天\",\"本周\",\"更早\"]"
+      },
+      {
+        "name": "点击标题折叠最近改动分组",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "折叠状态写入 config",
+        "pass": true,
+        "detail": "[\"today\"]"
+      },
+      {
+        "name": "再次点击展开最近改动分组",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "全部项目时间分组同样可折叠",
+        "pass": true,
+        "detail": "4"
+      },
+      {
+        "name": "点击标题折叠全部项目时间分组",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "按周分组在最近改动生效",
+        "pass": true,
+        "detail": "[\"本周\",\"2026 年第 47 周\",\"2026 年第 44 周\"]"
+      },
+      {
+        "name": "按周分组在全部项目生效",
+        "pass": true,
+        "detail": "[\"本周\",\"2026 年第 47 周\",\"2026 年第 44 周\"]"
+      },
+      {
+        "name": "按月分组在最近改动生效",
+        "pass": true,
+        "detail": "[\"2026 年 12 月\",\"2026 年 11 月\",\"2026 年 10 月\"]"
+      },
+      {
+        "name": "按月分组在全部项目生效",
+        "pass": true,
+        "detail": "[\"2026 年 12 月\",\"2026 年 11 月\",\"2026 年 10 月\"]"
+      },
+      {
+        "name": "找到同时含主工程 / 重点 / 测试标记的项目",
+        "pass": true,
+        "detail": "D:\\ProjectSpecTool\\DemoProjects\\P007_20261212_星河汽车_春季战役片头"
+      },
+      {
+        "name": "标记为 26px 圆形 SVG 图标",
+        "pass": true,
+        "detail": "{\"w\":26,\"h\":26,\"cls\":\"mark main\",\"svg\":true,\"color\":\"rgb(165, 90, 8)\",\"bg\":\"rgb(248, 237, 223)\"}"
+      },
+      {
+        "name": "主工程图标对比度 ≥ 3",
+        "pass": true,
+        "detail": "4.47"
+      },
+      {
+        "name": "标记四态都使用 SVG 图标",
+        "pass": true,
+        "detail": "{\"main\":{\"color\":\"rgb(165, 90, 8)\",\"bg\":\"rgb(248, 237, 223)\",\"svg\":true},\"key\":{\"color\":\"rgb(31, 79, 216)\",\"bg\":\"rgb(231, 236, 251)\",\"svg\":true},\"test\":{\"color\":\"rgb(90, 96, 104)\",\"bg\":\"rgb(237, 237, 233)\",\"svg\":true},\"none\":{\"color\":\"rgb(102, 108, 115)\",\"bg\":\"rgba(0, 0, 0, 0)\",\"svg\":true}}"
+      },
+      {
+        "name": "标记三色对比度均 ≥ 3",
+        "pass": true,
+        "detail": "{\"main\":{\"color\":\"rgb(165, 90, 8)\",\"bg\":\"rgb(248, 237, 223)\",\"svg\":true},\"key\":{\"color\":\"rgb(31, 79, 216)\",\"bg\":\"rgb(231, 236, 251)\",\"svg\":true},\"test\":{\"color\":\"rgb(90, 96, 104)\",\"bg\":\"rgb(237, 237, 233)\",\"svg\":true},\"none\":{\"color\":\"rgb(102, 108, 115)\",\"bg\":\"rgba(0, 0, 0, 0)\",\"svg\":true}}"
+      },
+      {
+        "name": "主工程行有极淡琥珀底",
+        "pass": true,
+        "detail": "{\"bg\":\"rgb(228, 240, 237)\",\"radius\":0}"
+      },
+      {
+        "name": "重点行有极淡蓝底",
+        "pass": true,
+        "detail": "{\"bg\":\"rgba(31, 79, 216, 0.04)\",\"radius\":10}"
+      },
+      {
+        "name": "选中行底色优先于标记底色",
+        "pass": true,
+        "detail": "rgb(228, 240, 237) / #E4F0ED"
+      },
+      {
+        "name": "检查器标记为三个图标按钮且选中态白字",
+        "pass": true,
+        "detail": "{\"count\":3,\"bg\":\"rgb(165, 90, 8)\",\"fg\":\"rgb(255, 255, 255)\",\"hasSvg\":true}"
+      },
+      {
+        "name": "深色下标记三色对比度均 ≥ 3",
+        "pass": true,
+        "detail": "{\"main\":{\"color\":\"rgb(243, 190, 126)\",\"bg\":\"rgb(59, 43, 24)\"},\"key\":{\"color\":\"rgb(180, 198, 255)\",\"bg\":\"rgb(31, 42, 77)\"},\"test\":{\"color\":\"rgb(205, 211, 218)\",\"bg\":\"rgb(43, 47, 53)\"}}"
+      },
+      {
+        "name": "深色下检查器标记按钮对比度 ≥ 3",
+        "pass": true,
+        "detail": "10.39"
+      },
+      {
+        "name": "软件与插件至少三块",
+        "pass": true,
+        "detail": "[\"AE\",\"C4D\",\"Blender\"]"
+      },
+      {
+        "name": "三块纵向排列互不重叠",
+        "pass": true,
+        "detail": "[{\"app\":\"AE\",\"l\":372,\"t\":210,\"w\":730,\"h\":215},{\"app\":\"C4D\",\"l\":372,\"t\":437,\"w\":730,\"h\":333},{\"app\":\"Blender\",\"l\":372,\"t\":782,\"w\":730,\"h\":175}]"
+      },
+      {
+        "name": "每块占满一行宽度",
+        "pass": true,
+        "detail": "[730,730,730]"
+      },
+      {
+        "name": "窄窗口下插件块仍占满一行",
+        "pass": true,
+        "detail": "[720,720,720]"
+      },
+      {
+        "name": "窄窗口插件页无横向溢出",
+        "pass": true,
+        "detail": "{\"win\":1100,\"winH\":720,\"docW\":1100,\"bodyW\":1100,\"pageW\":750,\"pageL\":300,\"pageR\":1050,\"contentR\":0,\"sidebarW\":0,\"inspR\":0}"
+      },
+      {
+        "name": "全部项目页头有「默认值」按钮",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "点击「默认值」打开弹窗",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "默认值弹窗已打开",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "弹窗读回当前默认值",
+        "pass": true,
+        "detail": "{\"author\":\"凯文\",\"resolution\":\"1080p\"}"
+      },
+      {
+        "name": "保存后弹窗关闭",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "默认值保存并读回",
+        "pass": true,
+        "detail": "{\"defaultAuthor\":\"RC18验收\",\"defaultResolution\":\"4K\"}"
+      },
+      {
+        "name": "默认值保存后出现提示 toast",
+        "pass": true,
+        "detail": "默认值已保存"
+      },
+      {
+        "name": "重新打开弹窗值保持",
+        "pass": true,
+        "detail": "{\"author\":\"RC18验收\",\"resolution\":\"4K\"}"
+      },
+      {
+        "name": "Esc 关闭默认值弹窗",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置页不再有默认值入口",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "设置菜单最终 5 项",
+        "pass": true,
+        "detail": "[\"项目根目录\",\"软件与插件\",\"规则模板\",\"外观\",\"关于\"]"
+      },
+      {
+        "name": "缩放 90% 生效",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "缩放 90%（1280）不裁切/不溢出",
+        "pass": true,
+        "detail": "{\"win\":1422,\"winH\":1000,\"docW\":1422,\"bodyW\":1422,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1422,\"sidebarW\":240,\"inspR\":-1}"
+      },
+      {
+        "name": "缩放 90%（1280）详情不裁切",
+        "pass": true,
+        "detail": "{\"win\":1422,\"winH\":1000,\"docW\":1422,\"bodyW\":1422,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1422,\"sidebarW\":240,\"inspR\":-1}"
+      },
+      {
+        "name": "缩放 125% 生效",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "缩放 125%（1280）不裁切/不溢出",
+        "pass": true,
+        "detail": "{\"win\":1024,\"winH\":720,\"docW\":1024,\"bodyW\":1024,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1024,\"sidebarW\":240,\"inspR\":-1}"
+      },
+      {
+        "name": "缩放 125%（1280）详情不裁切",
+        "pass": true,
+        "detail": "{\"win\":1024,\"winH\":720,\"docW\":1024,\"bodyW\":1024,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1024,\"sidebarW\":240,\"inspR\":-1}"
+      },
+      {
+        "name": "缩放 90%（1440）不裁切/不溢出",
+        "pass": true,
+        "detail": "{\"win\":1600,\"winH\":1000,\"docW\":1600,\"bodyW\":1600,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1600,\"sidebarW\":240,\"inspR\":-1}"
+      },
+      {
+        "name": "缩放 125%（1440）不裁切/不溢出",
+        "pass": true,
+        "detail": "{\"win\":1152,\"winH\":720,\"docW\":1152,\"bodyW\":1152,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1152,\"sidebarW\":240,\"inspR\":-1}"
+      },
+      {
+        "name": "缩放 125%（1440）详情不裁切",
+        "pass": true,
+        "detail": "{\"win\":1152,\"winH\":720,\"docW\":1152,\"bodyW\":1152,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1152,\"sidebarW\":240,\"inspR\":-1}"
+      },
+      {
+        "name": "强调色 jade 影响主按钮",
+        "pass": true,
+        "detail": "rgb(15, 118, 110)"
+      },
+      {
+        "name": "强调色 jade 实际应用",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "强调色 jade 选中态有底色",
+        "pass": true,
+        "detail": "rgb(228, 240, 237)"
+      },
+      {
+        "name": "强调色 indigo 影响主按钮",
+        "pass": true,
+        "detail": "rgb(37, 87, 214)"
+      },
+      {
+        "name": "强调色 indigo 实际应用",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "强调色 indigo 选中态有底色",
+        "pass": true,
+        "detail": "rgb(231, 236, 251)"
+      },
+      {
+        "name": "强调色 graphite 影响主按钮",
+        "pass": true,
+        "detail": "rgb(63, 70, 80)"
+      },
+      {
+        "name": "强调色 graphite 实际应用",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "强调色 graphite 选中态有底色",
+        "pass": true,
+        "detail": "rgb(236, 237, 239)"
+      },
+      {
+        "name": "标记三色仍独立存在",
+        "pass": true,
+        "detail": "{\"main\":\"rgb(248, 237, 223)\",\"key\":\"rgb(231, 236, 251)\",\"test\":\"rgb(237, 237, 233)\"}"
+      },
+      {
+        "name": "侧栏宽度 220px 生效",
+        "pass": true,
+        "detail": "220"
+      },
+      {
+        "name": "侧栏 220 内容区不溢出",
+        "pass": true,
+        "detail": "{\"win\":1280,\"winH\":900,\"docW\":1280,\"bodyW\":1280,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1280,\"sidebarW\":220,\"inspR\":-1}"
+      },
+      {
+        "name": "侧栏宽度 240px 生效",
+        "pass": true,
+        "detail": "240"
+      },
+      {
+        "name": "侧栏 240 内容区不溢出",
+        "pass": true,
+        "detail": "{\"win\":1280,\"winH\":900,\"docW\":1280,\"bodyW\":1280,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1280,\"sidebarW\":240,\"inspR\":-1}"
+      },
+      {
+        "name": "侧栏宽度 260px 生效",
+        "pass": true,
+        "detail": "260"
+      },
+      {
+        "name": "侧栏 260 内容区不溢出",
+        "pass": true,
+        "detail": "{\"win\":1280,\"winH\":900,\"docW\":1280,\"bodyW\":1280,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1280,\"sidebarW\":260,\"inspR\":-1}"
+      },
+      {
+        "name": "相对时间显示「刚刚 / N 小时前」等",
+        "pass": true,
+        "detail": "[\"5 小时前\",\"5 小时前\",\"6 小时前\",\"6 小时前\"]"
+      },
+      {
+        "name": "相对模式时间格式统一",
+        "pass": true,
+        "detail": "[]"
+      },
+      {
+        "name": "最近改动绝对时间显示 16:48 / 2026-12-12",
+        "pass": true,
+        "detail": "[]"
+      },
+      {
+        "name": "关于页最近检查跟随绝对时间",
+        "pass": true,
+        "detail": "20:57"
+      },
+      {
+        "name": "关于页最近检查跟随相对时间",
+        "pass": true,
+        "detail": "1 小时前"
+      },
+      {
+        "name": "12/20 与 46–48 截图 md5 互不相同",
+        "pass": true,
+        "detail": "12:aa00f624 20:a65c4e7a 46:9191f35e 46:8af13595 46:872101be 47:90d4a2c1 48:51fa6a3d"
+      },
+      {
+        "name": "全部项目时间格式与设置一致",
+        "pass": true,
+        "detail": "[]"
+      },
+      {
+        "name": "详情工程时间格式与设置一致",
+        "pass": true,
+        "detail": "[]"
+      },
+      {
+        "name": "检查器时间格式与设置一致",
+        "pass": true,
+        "detail": "最后修改 15:59 · 45.0 KB"
+      }
+    ],
+    "generatedAt": "2026-12-12T13:57:57.685Z"
+  },
+  "checksTotal": 242,
+  "checksPassed": 242,
+  "realProjectRoot": {
+    "before": {
+      "count": 28189,
+      "maxMtimeMs": 1796798332354.6794
+    },
+    "after": {
+      "count": 28189,
+      "maxMtimeMs": 1796798332354.6794
+    },
+    "unchanged": true
+  },
+  "realPluginFiles": {
+    "before": 9,
+    "after": 9,
+    "unchanged": true
+  },
+  "generatedAt": "2026-12-12T13:58:00.155Z"
+}

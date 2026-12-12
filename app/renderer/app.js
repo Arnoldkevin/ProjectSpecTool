@@ -59,6 +59,14 @@ var MARK_LABEL = { main:'主工程', key:'重点', test:'测试' };
 var GROUP_TITLE = { today:'今天', yesterday:'昨天', week:'本周', older:'更早' };
 var GROUP_ORDER = ['today','yesterday','week','older'];
 
+/* RC18：标记图标（SVG，26px 圆形徽章；不是文字） */
+var MARK_SVG = {
+  main:'<path d="M10 2.4l2.35 4.76 5.25.76-3.8 3.7.9 5.23L10 14.38l-4.7 2.47.9-5.23-3.8-3.7 5.25-.76z" fill="currentColor" stroke="none"/>',
+  key:'<path d="M5.3 2.6v14.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/><path d="M6.1 3.1h8.6l-1.9 3.35 1.9 3.35H6.1z" fill="currentColor" stroke="none"/>',
+  test:'<path d="M8.1 3h3.8M8.5 3v4.2l-3.9 7.1A1.9 1.9 0 006.3 17.2h7.4a1.9 1.9 0 001.7-2.9L11.5 7.2V3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.4 11.6h7.2l1.5 2.6H4.9z" fill="currentColor" stroke="none"/>',
+  none:'<circle cx="10" cy="10" r="2.7" fill="none" stroke="currentColor" stroke-width="1.4"/>'
+};
+
 var OUT_CATS = [
   { key:'DRAFT',  label:'DRAFT 草稿' },
   { key:'REVIEW', label:'REVIEW 审片' },
@@ -82,7 +90,7 @@ var DENSITY_STEPS = [
 var UI_DEFAULTS = {
   theme: 'light', zoomScale: 100, fontFamily: 'default', fontSize: 'standard',
   density: 'standard', accent: 'jade', motion: 'standard',
-  sidebarWidth: 240, timeFormat: 'relative'
+  sidebarWidth: 240, timeFormat: 'relative', timeGroup: 'day'
 };
 var THEME_STEPS = [
   { key:'light', label:'浅色' },
@@ -113,28 +121,37 @@ var TIME_STEPS = [
   { key:'relative', label:'相对' },
   { key:'absolute', label:'绝对' }
 ];
+var TIME_GROUP_STEPS = [
+  { key:'day', label:'今天/昨天/本周/更早' },
+  { key:'week', label:'按周' },
+  { key:'month', label:'按月' }
+];
 
-/* 设置菜单：常规 / 外观 / 关于。外观分组标题可打开 9 项总览。 */
+/* 设置菜单：项目根目录 / 软件与插件 / 规则模板 / 外观 / 关于。
+   RC18 起外观只保留一个入口，所有可调项在右侧一页展示。 */
 var SET_SECTIONS = [
-  { key:'root',       group:'常规', label:'项目根目录', ic:'folder',   kw:'项目 根目录 路径 文件夹 扫描' },
-  { key:'defaults',   group:'常规', label:'默认值',     ic:'star',     kw:'默认 制作人 分辨率 署名' },
+  { key:'root',       group:'常规', label:'项目根目录', ic:'folder',   kw:'项目 根目录 路径 文件夹 扫描 示例' },
   { key:'plugins',    group:'常规', label:'软件与插件', ic:'layout',   kw:'软件 插件 AE C4D Blender PR 部署 安装' },
   { key:'rules',      group:'常规', label:'规则模板',   ic:'list',     kw:'规则 模板 标准目录 命名 扫描' },
-  { key:'theme',      group:'外观', label:'主题',       ic:'half',     kw:'主题 浅色 深色 暗色 跟随系统 外观' },
-  { key:'zoom',       group:'外观', label:'界面缩放',   ic:'search',   kw:'界面 缩放 比例 大小 90 100 110 125' },
-  { key:'fontFamily', group:'外观', label:'字体',       ic:'file',     kw:'字体 Geist 系统 微软雅黑 Segoe 外观' },
-  { key:'fontSize',   group:'外观', label:'字号',       ic:'list',     kw:'字号 字体大小 文字 小 标准 大 特大' },
-  { key:'density',    group:'外观', label:'间距',       ic:'sliders',  kw:'间距 行高 紧凑 标准 宽松 版式' },
-  { key:'accent',     group:'外观', label:'强调色',     ic:'dot',      kw:'强调色 主题色 玉青 靛蓝 石墨 按钮 选中' },
-  { key:'motion',     group:'外观', label:'动效',       ic:'refresh',  kw:'动效 动画 过渡 减少 折叠' },
-  { key:'sidebarTime',group:'外观', label:'侧栏与时间', ic:'clock',    kw:'侧栏 宽度 时间 相对 绝对 显示' },
-  { key:'about',      group:'',    label:'关于',       ic:'info',     kw:'关于 版本 更新 配置 引导' }
+  { key:'appearance', group:'外观', label:'外观',       ic:'half',     kw:'主题 浅色 深色 暗色 跟随系统 外观 缩放 字体 字号 间距 强调色 动效 侧栏 时间 分组 按周 按月' }
 ];
 var SET_GROUPS = [
-  { key:'常规', title:'常规', sections:['root','defaults','plugins','rules'] },
-  { key:'外观', title:'外观', sections:['theme','zoom','fontFamily','fontSize','density','accent','motion','sidebarTime'], overview:true }
+  { key:'常规', title:'常规', sections:['root','plugins','rules'] },
+  { key:'外观', title:'外观', sections:['appearance'] }
 ];
-var SET_APPEARANCE_KEYS = ['theme','zoom','fontFamily','fontSize','density','accent','motion','sidebarTime'];
+var SET_APPEARANCE_KEYS = ['theme','zoom','fontFamily','fontSize','density','accent','motion','sidebarWidth','timeFormat','timeGroup'];
+var APPEARANCE_ITEMS = [
+  { key:'theme',       label:'主题',         kw:'主题 浅色 深色 暗色 跟随系统 外观' },
+  { key:'zoom',        label:'界面缩放',     kw:'界面 缩放 比例 大小 90 100 110 125' },
+  { key:'fontFamily',  label:'界面字体',     kw:'字体 Geist 系统 微软雅黑 Segoe 外观' },
+  { key:'fontSize',    label:'字号',         kw:'字号 字体大小 文字 小 标准 大 特大' },
+  { key:'density',     label:'间距',         kw:'间距 行高 紧凑 标准 宽松 版式' },
+  { key:'accent',      label:'强调色',       kw:'强调色 主题色 玉青 靛蓝 石墨 按钮 选中' },
+  { key:'motion',      label:'动效',         kw:'动效 动画 过渡 减少 折叠' },
+  { key:'sidebarWidth',label:'侧栏宽度',     kw:'侧栏 宽度 220 240 260' },
+  { key:'timeFormat',  label:'时间显示',     kw:'时间 相对 绝对 显示 刚刚 小时前' },
+  { key:'timeGroup',   label:'时间分组方式', kw:'时间 分组 今天 昨天 本周 更早 按周 按月 折叠' }
+];
 
 
 var OB_STEPS = [
@@ -155,6 +172,7 @@ var S = {
   setQ: '',
   setComposing: false,
   focusSetQ: false,
+  pendingHitScroll: false,
   resetConfirm: false,
   wallMode: 'list',
   wallGroup: 'time',
@@ -269,27 +287,22 @@ function currentEngKey(){
 }
 
 /* =====================================================================
-   时间分组
+   时间分组（RC18：今天/昨天/本周/更早 · 按周 · 按月，全站跟随设置）
    ===================================================================== */
 function startOfDay(ms){ var d = new Date(ms); d.setHours(0,0,0,0); return d.getTime(); }
-function groupKeyOf(ms){
+function startOfWeekMs(ms){
+  var d = new Date(startOfDay(ms));
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getTime();
+}
+function dayKeyOf(ms){
   var n = Number(ms) || 0;
   if (!n) return 'older';
-  var now = Date.now();
-  var today = startOfDay(now);
+  var today = startOfDay(Date.now());
   if (n >= today) return 'today';
   if (n >= today - 86400000) return 'yesterday';
-  var d = new Date(today);
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  if (n >= d.getTime()) return 'week';
+  if (n >= startOfWeekMs(Date.now())) return 'week';
   return 'older';
-}
-function timeGroupsOf(list, mtimeOf){
-  var map = { today:[], yesterday:[], week:[], older:[] };
-  list.forEach(function(x){ map[groupKeyOf(mtimeOf ? mtimeOf(x) : x.mtime)].push(x); });
-  return GROUP_ORDER.filter(function(k){ return map[k].length > 0; }).map(function(k){
-    return { key:k, title:GROUP_TITLE[k], items:map[k] };
-  });
 }
 function monthKeyOf(ms){
   var n = Number(ms) || 0;
@@ -302,24 +315,87 @@ function monthTitleOf(key){
   var m = String(key).match(/^(\d{4})-(\d{2})$/);
   return m ? (parseInt(m[1], 10) + ' 年 ' + parseInt(m[2], 10) + ' 月') : key;
 }
-function wallMonthGroups(list){
-  var map = {}, order = [];
-  list.forEach(function(p){
-    var k = monthKeyOf(p.modified);
-    if (!map[k]) { map[k] = []; order.push(k); }
-    map[k].push(p);
+function dateKeyOf(ms){
+  var d = new Date(ms);
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+}
+function isoWeekNo(ms){
+  var d = new Date(ms);
+  var target = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  var dayNr = (target.getDay() + 6) % 7;
+  target.setDate(target.getDate() - dayNr + 3);
+  var firstThursday = new Date(target.getFullYear(), 0, 4);
+  var fd = (firstThursday.getDay() + 6) % 7;
+  firstThursday.setDate(firstThursday.getDate() - fd + 3);
+  return 1 + Math.round((target.getTime() - firstThursday.getTime()) / 604800000);
+}
+function weekTitleOf(weekStart){
+  var nowStart = startOfWeekMs(Date.now());
+  if (weekStart === nowStart) return '本周';
+  if (weekStart === nowStart - 7 * 86400000) return '上周';
+  var d = new Date(weekStart);
+  return d.getFullYear() + ' 年第 ' + isoWeekNo(weekStart) + ' 周';
+}
+function timeGroupMode(){
+  var m = S.ui && S.ui.timeGroup;
+  return ['day','week','month'].indexOf(m) >= 0 ? m : 'day';
+}
+function timeGroupSubtitle(){
+  var m = timeGroupMode();
+  if (m === 'month') return '按修改时间分组 · 按月';
+  if (m === 'week') return '按修改时间分组 · 按周';
+  return '按修改时间分组 · 今天 / 昨天 / 本周 / 更早';
+}
+function groupDefOf(ms, mode){
+  var n = Number(ms) || 0;
+  if (!n) return { key:'older', title:'更早', ms:0 };
+  if (mode === 'month') {
+    var mk = monthKeyOf(n);
+    return { key:mk, title:monthTitleOf(mk), ms:n };
+  }
+  if (mode === 'week') {
+    var ws = startOfWeekMs(n);
+    return { key:'w' + dateKeyOf(ws), title:weekTitleOf(ws), ms:n };
+  }
+  var dk = dayKeyOf(n);
+  return { key:dk, title:GROUP_TITLE[dk], ms:n };
+}
+/* 通用分组：按分组键聚合后按最近时间倒序，「更早」永远最后。 */
+function groupedBy(list, mtimeOf, mode){
+  var map = {}, maxMs = {}, order = [], titles = {};
+  (list || []).forEach(function(x){
+    var ms = Number(mtimeOf ? mtimeOf(x) : x.mtime) || 0;
+    var def = groupDefOf(ms, mode);
+    if (!map[def.key]) { map[def.key] = []; maxMs[def.key] = 0; order.push(def.key); titles[def.key] = def.title; }
+    map[def.key].push(x);
+    if (ms > maxMs[def.key]) maxMs[def.key] = ms;
   });
   order.sort(function(a, b){
     if (a === 'older') return 1;
     if (b === 'older') return -1;
+    if (maxMs[a] !== maxMs[b]) return maxMs[b] - maxMs[a];
     return a < b ? 1 : a > b ? -1 : 0;
   });
-  return order.map(function(k){ return { key:k, title:monthTitleOf(k), items:map[k] }; });
+  return order.map(function(k){ return { key:k, title:titles[k], items:map[k] }; });
+}
+function timeGroupsOf(list, mtimeOf, mode){
+  return groupedBy(list, mtimeOf || function(x){ return x.mtime; }, mode || 'day');
 }
 function wallGroupsOf(list){
-  return S.wallGroup === 'month' ? wallMonthGroups(list) : timeGroupsOf(list, function(p){ return p.modified; });
+  return groupedBy(list, function(p){ return p.modified; }, timeGroupMode());
 }
-function monthCollapsed(key){ return S.wallCollapsed.indexOf(key) >= 0; }
+function groupCollapsed(key){ return S.wallCollapsed.indexOf(key) >= 0; }
+/* 兼容旧名 */
+function monthCollapsed(key){ return groupCollapsed(key); }
+/* 可折叠分组标题：右侧数量 + ▾/▸，标题点击折叠；折叠动画遵循「动效」设置。 */
+function groupHeadHtml(g, countText){
+  var collapsed = groupCollapsed(g.key);
+  return '<div class="gh gh-fold" data-fold-group="' + esc(g.key) + '" role="button" tabindex="0"' +
+    ' aria-expanded="' + (collapsed ? 'false' : 'true') + '" title="' + (collapsed ? '展开' : '折叠') + '该组">' +
+    '<span class="gh-t">' + esc(g.title) + '</span>' +
+    '<span class="ln"></span><span class="gh-count">' + esc(countText) + '</span>' +
+    '<span class="gh-arrow" aria-hidden="true">' + (collapsed ? '▸' : '▾') + '</span></div>';
+}
 
 /* 时间显示：相对（刚刚 / 3 小时前）或绝对（16:48 / 2026-12-12）。
    全站共用同一个入口，列表、检查器、详情保持一致。 */
@@ -388,10 +464,20 @@ function kindTag(k){
   return '<span class="kind ' + esc(k) + '" title="' + esc(KINDS[k] || '') + '">' + esc(k) + '</span>';
 }
 function markHtml(m){
-  if (m === 'main') return '<span class="mark main">主</span>';
-  if (m === 'key') return '<span class="mark key">重</span>';
-  if (m === 'test') return '<span class="mark test">测</span>';
-  return '<span class="mark none">—</span>';
+  var k = (m === 'main' || m === 'key' || m === 'test') ? m : 'none';
+  var title = k === 'none' ? '未标记' : MARK_LABEL[k];
+  return '<span class="mark ' + k + '" title="' + esc(title) + '" aria-label="' + esc(title) + '">' +
+    '<svg viewBox="0 0 20 20" aria-hidden="true">' + MARK_SVG[k] + '</svg></span>';
+}
+/* 主工程 / 重点行加极淡底色；测试与未标记不加。选中行仍以玉青底为准（CSS 顺序保证）。 */
+function markRowClass(m){
+  if (m === 'main') return ' is-main';
+  if (m === 'key') return ' is-key';
+  return '';
+}
+function markBtnHtml(m, on){
+  return '<button class="markbtn m-' + m + '" type="button" data-act="mark" data-mark="' + m + '" aria-pressed="' + (!!on) + '">' +
+    '<svg viewBox="0 0 20 20" aria-hidden="true">' + MARK_SVG[m] + '</svg>' + esc(MARK_LABEL[m]) + '</button>';
 }
 function emptyState(title, desc, iconName){
   return '<div class="empty-state">' + ic(iconName || 'info', 34) +
@@ -439,8 +525,7 @@ function visibleRecent(){
   });
 }
 function recentRowHtml(it){
-  var norm = normalizeItem(it, projectById(it.projId));
-  return '<div class="rrow" data-key="' + esc(it.key) + '" aria-selected="' + (S.selected === it.key) + '">' +
+  return '<div class="rrow' + markRowClass(it.mark) + '" data-key="' + esc(it.key) + '" aria-selected="' + (S.selected === it.key) + '">' +
     markHtml(it.mark) +
     '<div style="min-width:0">' +
       '<div class="rname" title="' + esc(it.name) + '">' + esc(it.name) + '</div>' +
@@ -464,17 +549,19 @@ function recentView(){
       'search');
   } else {
     body = '<div class="thead thead-er thead-flat"><div>标记</div><div>工程</div><div>项目</div><div>类型</div><div>修改时间</div></div>' +
-      timeGroupsOf(rows).map(function(g){
-        return '<section class="grp"><div class="gh"><span class="gh-t">' + g.title + '</span>' +
-          '<span class="ln"></span><span class="n">' + g.items.length + ' 条</span></div>' +
-          '<div class="grp-body">' + g.items.map(recentRowHtml).join('') + '</div></section>';
+      timeGroupsOf(rows, function(r){ return r.mtime; }, timeGroupMode()).map(function(g){
+        var collapsed = groupCollapsed(g.key);
+        return '<section class="grp' + (collapsed ? ' is-collapsed' : '') + '" data-group="' + esc(g.key) + '">' +
+          groupHeadHtml(g, g.items.length + ' 条') +
+          '<div class="grp-collapse"><div class="grp-collapse-inner"><div class="grp-body">' +
+            g.items.map(recentRowHtml).join('') + '</div></div></div></section>';
       }).join('') +
       '<div class="stream-end">' + ic('info', 13) + ' 单击选中 · 双击打开 · ↑↓ 切换 · 回车打开 · Esc 收起</div>';
   }
 
   var pagehead = '<div class="pagehead">' +
     '<div class="ph-txt"><h1 class="ph-title">最近改动</h1>' +
-      '<div class="ph-sub">按修改时间分组 · 今天 / 昨天 / 本周 / 更早</div></div>' +
+      '<div class="ph-sub">' + esc(timeGroupSubtitle()) + '</div></div>' +
     '<div class="ph-stats">' +
       '<span class="phstat"><b>' + rows.length + '</b>条改动</span>' +
       '<span class="phstat"><i class="dot main"></i><b>' + c.main + '</b>主工程</span>' +
@@ -521,9 +608,7 @@ function inspectorHtml(it){
 
   body += '<section><div class="field-h">标记<span class="hint">点击切换，再次点击取消</span></div>' +
     '<div class="markpick">' +
-      ['main','key','test'].map(function(m){
-        return '<button class="mark m-' + m + (it.mark === m ? ' is-on' : '') + '" type="button" data-act="mark" data-mark="' + m + '" aria-pressed="' + (it.mark === m) + '">' + MARK_LABEL[m] + '</button>';
-      }).join('') +
+      ['main','key','test'].map(function(m){ return markBtnHtml(m, it.mark === m); }).join('') +
     '</div></section>';
 
   body += '<section><div class="field-h">备注<span class="hint">失焦或 Ctrl+Enter 保存</span></div>' +
@@ -720,18 +805,10 @@ function wallCardHtml(p){
   '</button>';
 }
 function wallGroupHeadHtml(g){
-  var isMonth = S.wallGroup === 'month';
-  var collapsed = isMonth && monthCollapsed(g.key);
-  return '<div class="gh' + (isMonth ? ' gh-fold' : '') + '"' +
-    (isMonth ? ' data-fold-month="' + esc(g.key) + '" role="button" tabindex="0" aria-expanded="' + (collapsed ? 'false' : 'true') + '" title="' + (collapsed ? '展开' : '折叠') + '该组"' : '') + '>' +
-    '<span class="gh-t">' + esc(g.title) + '</span>' +
-    '<span class="ln"></span><span class="gh-count">' + g.items.length + ' 个项目</span>' +
-    (isMonth ? '<span class="gh-arrow" aria-hidden="true">' + (collapsed ? '▸' : '▾') + '</span>' : '') +
-  '</div>';
+  return groupHeadHtml(g, g.items.length + ' 个项目');
 }
 function wallGroupHtml(g, contentHtml){
-  var isMonth = S.wallGroup === 'month';
-  var collapsed = isMonth && monthCollapsed(g.key);
+  var collapsed = groupCollapsed(g.key);
   return '<section class="wall-group' + (collapsed ? ' is-collapsed' : '') + '" data-group="' + esc(g.key) + '">' +
     wallGroupHeadHtml(g) +
     '<div class="grp-collapse"><div class="grp-collapse-inner">' + contentHtml + '</div></div></section>';
@@ -764,21 +841,18 @@ function wallView(){
 
   var pagehead = '<div class="pagehead">' +
     '<div class="ph-txt"><h1 class="ph-title">全部项目</h1>' +
-      '<div class="ph-sub">' + (S.wallGroup === 'month' ? '按最后修改月份分组 · 点击分组标题折叠' : '按最近修改时间分组 · 当前激活项目高亮显示') + '</div></div>' +
+      '<div class="ph-sub">' + esc(timeGroupSubtitle()) + ' · 点击分组标题折叠</div></div>' +
     '<div class="ph-stats">' +
       '<span class="phstat"><b>' + projects().length + '</b>个项目</span>' +
       '<span class="phstat"><b>' + totalEng + '</b>个工程</span>' +
       '<span class="phstat"><b>' + esc(totalGb) + '</b>工程占用</span>' +
     '</div>' +
     '<div class="ph-acts">' + searchBox('all', S.query.all, '搜索编号 / 项目名 / 路径') +
-      '<div class="seg" role="group" aria-label="分组方式">' +
-        '<button type="button" data-seg="group" data-val="time" aria-pressed="' + (S.wallGroup === 'time') + '">' + ic('clock', 13) + '时间</button>' +
-        '<button type="button" data-seg="group" data-val="month" aria-pressed="' + (S.wallGroup === 'month') + '">' + ic('grid', 13) + '月份</button>' +
-      '</div>' +
       '<div class="seg" role="group" aria-label="显示方式">' +
         '<button type="button" data-seg="wall" data-val="list" aria-pressed="' + (S.wallMode === 'list') + '">' + ic('list', 13) + '列表</button>' +
         '<button type="button" data-seg="wall" data-val="cards" aria-pressed="' + (S.wallMode === 'cards') + '">' + ic('grid', 13) + '卡片</button>' +
       '</div>' +
+      '<button class="btn sm" type="button" data-act="defaults-open" title="设置新建与改名时使用的默认制作人、分辨率">' + ic('sliders', 14) + '默认值</button>' +
     '</div>' +
   '</div>';
 
@@ -789,13 +863,14 @@ function wallView(){
 
   return '<div class="page" data-page="all"><div class="content">' + pagehead + body + status + '</div></div>';
 }
-async function toggleWallMonth(key){
-  if (S.wallGroup !== 'month' || !key) return;
+async function toggleGroup(key){
+  if (!key) return;
   var idx = S.wallCollapsed.indexOf(key);
   var willCollapse = idx < 0;
   if (willCollapse) S.wallCollapsed.push(key);
   else S.wallCollapsed.splice(idx, 1);
-  var sec = main.querySelector('.wall-group[data-group="' + cssEscape(key) + '"]');
+  // 只更新当前这一组，避免整页重绘丢失滚动位置与动画。
+  var sec = main.querySelector('[data-group="' + cssEscape(key) + '"]');
   if (sec) {
     sec.classList.toggle('is-collapsed', willCollapse);
     var head = sec.querySelector('.gh-fold');
@@ -812,16 +887,15 @@ async function toggleWallMonth(key){
     if (S.state && S.state.ui) S.state.ui.wallCollapsedMonths = S.wallCollapsed.slice();
   } catch (e) {}
 }
+/* 兼容 RC17 的月份折叠入口 */
+async function toggleWallMonth(key){
+  if (timeGroupMode() !== 'month' || !key) return;
+  await toggleGroup(key);
+}
 async function setWallGroup(mode){
-  S.wallGroup = mode === 'month' ? 'month' : 'time';
-  render();
-  try {
-    var r = await window.api.setWallGroupMode(S.wallGroup);
-    if (r && r.ok) {
-      if (S.state && S.state.ui) S.state.ui.wallGroupMode = r.mode;
-      if (S.state && S.state.config) S.state.config.wallGroupMode = r.mode;
-    }
-  } catch (e) {}
+  // 兼容旧接口：切换为月份 / 默认时间分组，同时写入外观设置。
+  var next = mode === 'month' ? 'month' : 'day';
+  await setUiChoice('timeGroup', next);
 }
 
 /* =====================================================================
@@ -945,7 +1019,7 @@ function detailView(){
         return '<section class="dgroup"><div class="gh"><span class="gh-t">' + g.title + '</span>' +
           '<span class="ln"></span><span class="n">' + g.items.length + ' 个工程</span></div>' +
           '<div class="grp-body">' + g.items.map(function(e){
-            return '<div class="erow" data-key="' + esc(e.key) + '" data-kind="' + esc(e.kind) + '" aria-selected="' + (S.detailSel === e.key) + '">' +
+            return '<div class="erow' + markRowClass(e.mark) + '" data-key="' + esc(e.key) + '" data-kind="' + esc(e.kind) + '" aria-selected="' + (S.detailSel === e.key) + '">' +
               markHtml(e.mark) +
               '<div style="min-width:0"><div class="rname" title="' + esc(e.name) + '">' + esc(e.name) + '</div>' +
                 '<div class="rnote' + (e.note ? '' : ' is-empty') + '" title="' + esc(e.note ? firstLine(e.note) : '无备注') + '">' + esc(e.note ? firstLine(e.note) : '无备注') + '</div></div>' +
@@ -1046,17 +1120,33 @@ function inspectorItemForDetail(){
    设置
    ===================================================================== */
 function currentSettingsSection(){
+  if (S.setting === 'about') return 'about';
   for (var i = 0; i < SET_SECTIONS.length; i++) if (SET_SECTIONS[i].key === S.setting) return S.setting;
-  if (S.setting === 'appearance') return 'appearance';
+  if (SET_APPEARANCE_KEYS.indexOf(S.setting) >= 0) return 'appearance';
   return 'root';
 }
 function setSectionDef(key){
   for (var i = 0; i < SET_SECTIONS.length; i++) if (SET_SECTIONS[i].key === key) return SET_SECTIONS[i];
   return null;
 }
+function appearanceItemMatches(item, q){
+  if (!q) return true;
+  return (item.label + ' ' + (item.kw || '')).toLowerCase().indexOf(q) >= 0;
+}
+function appearanceHitKey(q){
+  q = String(q || '').trim().toLowerCase();
+  if (!q) return '';
+  for (var i = 0; i < APPEARANCE_ITEMS.length; i++) if (appearanceItemMatches(APPEARANCE_ITEMS[i], q)) return APPEARANCE_ITEMS[i].key;
+  return '';
+}
 function settingsMatches(def, q){
   if (!q) return true;
-  return (def.label + ' ' + (def.group || '') + ' ' + (def.kw || '')).toLowerCase().indexOf(q) >= 0;
+  if ((def.label + ' ' + (def.group || '') + ' ' + (def.kw || '')).toLowerCase().indexOf(q) >= 0) return true;
+  // 外观只有一个入口：任一子项命中时，左侧仍显示「外观」。
+  if (def.key === 'appearance') {
+    for (var i = 0; i < APPEARANCE_ITEMS.length; i++) if (appearanceItemMatches(APPEARANCE_ITEMS[i], q)) return true;
+  }
+  return false;
 }
 function highlightText(text, q){
   var raw = String(text == null ? '' : text);
@@ -1089,8 +1179,10 @@ function segControl(key, steps, extra){
   }).join('') + '</div>';
 }
 function setRowHtml(key, title, desc, ctl){
-  return '<div class="set-row" data-ui-row="' + esc(key) + '">' +
-    '<div class="set-row-txt"><div class="set-row-title">' + esc(title) + '</div>' +
+  var q = String(S.setQ || '').trim().toLowerCase();
+  var hit = q && appearanceHitKey(q) === key ? ' is-hit' : '';
+  return '<div class="set-row' + hit + '" data-ui-row="' + esc(key) + '">' +
+    '<div class="set-row-txt"><div class="set-row-title">' + highlightText(title, q) + '</div>' +
       '<div class="set-row-desc">' + esc(desc) + '</div></div>' +
     '<div class="set-row-ctl">' + ctl + '</div>' +
   '</div>';
@@ -1112,12 +1204,11 @@ function appearanceRowHtml(key){
   if (key === 'fontFamily') return setRowHtml('fontFamily', '界面字体', fontFamilyDesc(), segControl('fontFamily', FAMILY_STEPS));
   if (key === 'fontSize') return setRowHtml('fontSize', '字号', '正文字号基准：小 12 / 标准 13 / 大 14 / 特大 15px；标题、行高与列宽跟随一档调整，默认标准。', segControl('fontSize', FONT_STEPS));
   if (key === 'density') return setRowHtml('density', '间距', '列表行高 54 / 58 / 62，同时调整分组间距与内容内边距。标准字号 + 紧凑间距 = RC15 的版式。', segControl('density', DENSITY_STEPS));
-  if (key === 'accent') return setRowHtml('accent', '强调色', '影响按钮、选中态、激活条与链接；主工程 / 重点 / 测试的标记三色保持不变。', segControl('accent', ACCENT_STEPS));
-  if (key === 'motion') return setRowHtml('motion', '动效', '「减少」会关闭过渡与折叠动画（含月份折叠），界面切换更直接。', segControl('motion', MOTION_STEPS));
-  if (key === 'sidebarTime') {
-    return setRowHtml('sidebarWidth', '侧栏宽度', '主界面左侧栏宽度 220 / 240 / 260px，内容区自动重排，不溢出。', segControl('sidebarWidth', SIDEBAR_STEPS)) +
-      setRowHtml('timeFormat', '时间显示', '相对时间显示「刚刚 / 3 小时前」，绝对时间显示「16:48 / 2026-12-12」；列表、检查器与详情全站统一。', segControl('timeFormat', TIME_STEPS));
-  }
+  if (key === 'accent') return setRowHtml('accent', '强调色', '影响按钮、选中态与链接；主工程 / 重点 / 测试的标记三色保持不变。', segControl('accent', ACCENT_STEPS));
+  if (key === 'motion') return setRowHtml('motion', '动效', '「减少」会关闭过渡与折叠动画（含时间分组、月份折叠），界面切换更直接。', segControl('motion', MOTION_STEPS));
+  if (key === 'sidebarWidth') return setRowHtml('sidebarWidth', '侧栏宽度', '主界面左侧栏宽度 220 / 240 / 260px，内容区自动重排，不溢出。', segControl('sidebarWidth', SIDEBAR_STEPS));
+  if (key === 'timeFormat') return setRowHtml('timeFormat', '时间显示', '相对时间显示「刚刚 / 3 小时前」，绝对时间显示「16:48 / 2026-12-12」；列表、检查器与详情全站统一。', segControl('timeFormat', TIME_STEPS));
+  if (key === 'timeGroup') return setRowHtml('timeGroup', '时间分组方式', '最近改动与全部项目共用：今天 / 昨天 / 本周 / 更早（默认）、按周或按月；分组标题可点击折叠，状态写入配置。', segControl('timeGroup', TIME_GROUP_STEPS));
   return '';
 }
 function appearancePageDesc(key){
@@ -1127,13 +1218,13 @@ function appearancePageDesc(key){
   if (key === 'fontSize') return '调整全站正文字号基准。默认「标准」，与 RC15 的字号一致。';
   if (key === 'density') return '调整列表行高与内容留白。标准字号 + 紧凑间距 = RC15 的版式。';
   if (key === 'accent') return '选择按钮、选中态与链接使用的强调色。标记三色独立，不随强调色变化。';
-  if (key === 'motion') return '控制过渡与折叠动画。减少动效会立即关闭所有动画，包括月份折叠。';
-  if (key === 'sidebarTime') return '主界面侧栏宽度与全站时间显示方式。';
-  return '';
+  if (key === 'motion') return '控制过渡与折叠动画。减少动效会立即关闭所有动画，包括时间分组与月份折叠。';
+  if (key === 'timeGroup') return '最近改动与全部项目的时间分组方式。折叠状态按分组键写入配置，重启保持。';
+  return '主界面侧栏宽度与全站时间显示方式。';
 }
 function appearancePageDef(key){
   var def = key === 'appearance'
-    ? { title:'外观', desc:'主题、界面缩放、字体、字号、间距、强调色、动效、侧栏与时间；所有改动即时生效并写入 config.json，重启后保持。' }
+    ? { title:'外观', desc:'主题、界面缩放、字体、字号、间距、强调色、动效、侧栏宽度、时间显示与时间分组；所有改动即时生效并写入 config.json，重启后保持。' }
     : { title:(setSectionDef(key) || {}).label || '外观', desc:appearancePageDesc(key) };
   var keys = key === 'appearance' ? SET_APPEARANCE_KEYS : [key];
   var rows = keys.map(appearanceRowHtml).join('');
@@ -1150,7 +1241,7 @@ function settingsFootHtml(appearance){
   var confirm = '';
   if (S.resetConfirm) {
     confirm = '<div class="set-reset-warn" data-ui-reset-confirm>' + ic('alert', 14) +
-      '<span>恢复默认会重置外观 9 项：浅色、100%、默认字体、标准字号、标准间距、玉青、标准动效、240 侧栏、相对时间。</span>' +
+      '<span>恢复默认会重置外观 10 项：浅色、100%、默认字体、标准字号、标准间距、玉青、标准动效、240 侧栏、相对时间、今天/昨天/本周/更早分组。</span>' +
       '<span class="sp"></span>' +
       '<button class="btn sm" type="button" data-act="ui-reset-confirm">确认恢复</button>' +
       '<button class="btn ghost sm" type="button" data-act="ui-reset-cancel">取消</button></div>';
@@ -1165,10 +1256,8 @@ function settingsMenuHtml(activeKey, q){
     var items = SET_SECTIONS.filter(function(def){ return def.group === g.key; });
     var visible = items.filter(function(def){ return settingsMatches(def, q); });
     var groupHidden = q && visible.length === 0;
-    out += '<div class="set-group-label' + (g.overview ? ' is-link' : '') + (groupHidden ? ' set-group-hidden' : '') + '"' +
-      (g.overview ? ' data-set="appearance" role="button" tabindex="0" title="查看全部外观设置"' : '') + '>' +
-      '<span>' + highlightText(g.title, q) + '</span><span class="sp"></span>' +
-      (g.overview ? ic('chevronRight', 12) : '') + '</div>';
+    out += '<div class="set-group-label' + (groupHidden ? ' set-group-hidden' : '') + '">' +
+      '<span>' + highlightText(g.title, q) + '</span><span class="sp"></span></div>';
     items.forEach(function(def){
       var hidden = q && !settingsMatches(def, q);
       out += '<button class="setnav-i' + (hidden ? ' set-item-hidden' : '') + '" type="button" data-set="' + def.key + '"' +
@@ -1226,6 +1315,14 @@ function settingsView(){
     '</aside>' +
     '<main class="set-main" id="set-main">' + settingsPageInner(key, q) + '</main>';
 }
+function applySettingsHitScroll(rootEl){
+  if (!S.pendingHitScroll) return;
+  S.pendingHitScroll = false;
+  var hit = rootEl && rootEl.querySelector('.set-row.is-hit');
+  if (!hit) return;
+  try { hit.scrollIntoView({ block:'center' }); } catch (e) {}
+  setTimeout(function(){ hit.classList.remove('is-hit'); }, 1800);
+}
 /* 搜索输入只更新导航与内容，保留输入节点本身（中文输入法组合与光标不被打断）。 */
 function updateSettingsContent(){
   if (!settingsShell || settingsShell.hidden) return;
@@ -1240,11 +1337,11 @@ function updateSettingsContent(){
     var top = main.scrollTop;
     main.innerHTML = settingsPageInner(key, q);
     main.scrollTop = top;
+    applySettingsHitScroll(main);
   }
 }
 function settingsPanelHtml(key){
-  if (SET_APPEARANCE_KEYS.indexOf(key) >= 0 || key === 'appearance') return appearancePageDef(key);
-  if (key === 'defaults') return { eyebrow:'常规', title:'默认值', desc:'新建与工程改名时自动填入的署名与分辨率，可随时修改。', body:settingsDefaultsHtml(), appearance:false };
+  if (key === 'appearance') return appearancePageDef(key);
   if (key === 'plugins') return { eyebrow:'常规', title:'软件与插件', desc:'检测本机 After Effects / Cinema 4D / Blender，并部署插件；覆盖前自动备份。', body:settingsPluginsHtml(), appearance:false };
   if (key === 'rules') return { eyebrow:'常规', title:'规则模板', desc:'只读展示当前生效的 rules.json；目录树与命名模板用于扫描、结构检查和工程改名。', body:settingsRulesHtml(), appearance:false };
   if (key === 'about') return { eyebrow:'设置', title:'关于', desc:'版本、更新与配置文件位置。', body:settingsAboutHtml(), appearance:false };
@@ -1257,6 +1354,7 @@ async function setUiChoice(key, val){
   S.ui[key] = next;
   if (key === 'fontSize') S.appearance.fontScale = next;
   if (key === 'density') S.appearance.density = next;
+  if (key === 'timeGroup') S.wallGroup = next === 'month' ? 'month' : 'time';
   applyUi();
   render();
   try {
@@ -1268,6 +1366,7 @@ async function setUiChoice(key, val){
       S.state.ui[key] = next;
       if (key === 'fontSize') { S.state.ui.fontScale = next; S.state.ui.fontSize = next; }
       if (key === 'density') S.state.ui.density = next;
+      if (key === 'timeGroup') S.state.ui.timeGroup = next;
     }
   } catch (e) {}
 }
@@ -1324,30 +1423,44 @@ function settingsRootHtml(){
     '</div>' +
   '</section>';
 }
-function settingsDefaultsHtml(){
+/* RC18：「默认值」从设置移到主界面「全部项目」页头，弹窗编辑。 */
+function defaultsModalHtml(){
   var cfg = st().config || {};
-  var draft = S.defaults || {};
-  var author = draft.author != null && draft.author !== '' ? draft.author : (cfg.defaultAuthor || '');
-  var res = draft.resolution && draft.resolution !== '' ? draft.resolution : (cfg.defaultResolution || '1080p');
+  var author = cfg.defaultAuthor || '';
+  var res = cfg.defaultResolution || '1080p';
   var opts = ((st().rules && st().rules.defaultResolutions) || ['1080p','4K','1080x1920','2K']).slice();
   if (res && opts.indexOf(res) < 0) opts.unshift(res);
-  return '<section class="card">' +
-    '<div class="formrow"><div class="k">默认制作人</div><div class="formctl">' +
-      '<input class="input" id="set-author" type="text" maxlength="40" spellcheck="false" placeholder="例如：凯文" value="' + esc(author) + '">' +
-    '</div></div>' +
-    '<div class="formrow"><div class="k">默认分辨率</div><div class="formctl">' +
-      '<select class="input" id="set-resolution">' +
-        opts.map(function(o){
-          return '<option value="' + esc(o) + '"' + (res === o ? ' selected' : '') + '>' + esc(o) + '</option>';
-        }).join('') +
-      '</select>' +
-    '</div></div>' +
-    '<div class="formrow"><div class="k"></div><div class="formctl">' +
-      '<button class="btn primary sm" type="button" data-act="save-defaults">' + ic('check', 14) + '保存默认值</button>' +
-      '<span class="muted" style="font-size:var(--fs-xs2)">用于工程改名时自动填入署名与分辨率标签</span>' +
-    '</div></div>' +
-  '</section>';
+  return '<div class="modal-layer" id="defaults-modal">' +
+    '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="defaults-title">' +
+      '<div class="modal-h"><div class="modal-h-txt">' +
+        '<div class="modal-title" id="defaults-title">默认值</div>' +
+        '<div class="modal-desc">新建与工程改名时自动填入的署名与分辨率；保存后立即生效，行为与之前一致。</div>' +
+      '</div><button class="iconbtn modal-close" type="button" data-act="defaults-cancel" aria-label="关闭">' + ic('close', 14) + '</button></div>' +
+      '<div class="modal-b">' +
+        '<div class="modal-row"><span class="k">默认制作人</span>' +
+          '<input class="input" id="set-author" type="text" maxlength="40" spellcheck="false" placeholder="例如：凯文" value="' + esc(author) + '"></div>' +
+        '<div class="modal-row"><span class="k">默认分辨率</span>' +
+          '<select class="input" id="set-resolution">' + opts.map(function(o){
+            return '<option value="' + esc(o) + '"' + (res === o ? ' selected' : '') + '>' + esc(o) + '</option>';
+          }).join('') + '</select></div>' +
+      '</div>' +
+      '<div class="modal-f"><span class="sp"></span>' +
+        '<button class="btn ghost sm" type="button" data-act="defaults-cancel">取消</button>' +
+        '<button class="btn primary sm" type="button" data-act="defaults-save">' + ic('check', 14) + '保存</button>' +
+      '</div>' +
+    '</div></div>';
 }
+function openDefaultsModal(){
+  closeDefaultsModal();
+  document.body.insertAdjacentHTML('beforeend', defaultsModalHtml());
+  var input = document.getElementById('set-author');
+  if (input) { input.focus(); try { input.select(); } catch (e) {} }
+}
+function closeDefaultsModal(){
+  var el = document.getElementById('defaults-modal');
+  if (el) el.remove();
+}
+function defaultsModalOpen(){ return !!document.getElementById('defaults-modal'); }
 function pluginGroups(){
   var pl = st().plugins || {};
   return Array.isArray(pl.groups) ? pl.groups : [];
@@ -1365,6 +1478,23 @@ function pluginStatusText(t){
 function pluginVersion(name){
   var m = String(name || '').match(/(\d+\.\d+|\d{4})/);
   return m ? m[1] : String(name || '');
+}
+function pluginBlockLogHtml(app, label){
+  if (S.pluginBusy) {
+    return '<div class="plugin-log"><div><span class="pill blank">进行中</span><span>正在部署 ' + esc(label || app || '') + '…</span></div></div>';
+  }
+  var results = (S.pluginResults && S.pluginResults.results) || [];
+  var mine = results.filter(function(r){ return r.app === app || (label && r.appLabel === label); });
+  if (!mine.length) {
+    return '<div class="plugin-log"><div><span class="pill blank">部署记录</span><span>本次启动还没有该软件的部署记录</span></div></div>';
+  }
+  return '<div class="plugin-log">' + mine.map(function(r){
+    var ok = r.status === 'ok';
+    var skip = r.status === 'skipped';
+    var labelText = ok ? '成功' : skip ? '跳过' : (r.status === 'cancelled' ? '已取消' : '失败');
+    return '<div><span class="pill ' + (ok ? 'ok' : skip ? 'blank' : 'miss') + '">' + labelText + '</span>' +
+      '<span>' + esc(r.name || '') + '</span><span class="pl-meta">' + esc(r.message || '') + '</span></div>';
+  }).join('') + '</div>';
 }
 function settingsPluginsHtml(){
   var pl = st().plugins || {};
@@ -1393,10 +1523,12 @@ function settingsPluginsHtml(){
         '<button class="btn ghost sm" type="button" data-act="plugin-help">说明</button>';
     return '<div class="plugin" data-plugin-group="' + esc(g.app || g.label) + '">' +
       '<div class="plugin-top">' + kindTag(g.app) +
-        '<div><h3>' + esc(g.label) + '</h3><div class="sub">' + esc(pluginSub(g.app)) + '</div></div>' +
+        '<div><h3>' + esc(g.label) + '</h3><div class="sub">' + esc(pluginSub(g.app)) +
+          ' · 检测状态：' + (detected ? '已检测到安装目录' : '未检测到安装目录') + '</div></div>' +
         '<span class="sp"></span><span class="pill ' + (deployed ? 'ok' : 'blank') + '">' + (deployed ? '已部署' : '未部署') + '</span></div>' +
       paths +
-      '<div class="plugin-acts" style="flex-wrap:wrap">' + acts + '</div>' +
+      '<div class="plugin-acts">' + acts + '</div>' +
+      pluginBlockLogHtml(g.app, g.label) +
     '</div>';
   }).join('');
 
@@ -1665,6 +1797,7 @@ function applyUi(){
   var accent = ['jade','indigo','graphite'].indexOf(u.accent) >= 0 ? u.accent : UI_DEFAULTS.accent;
   var motion = ['standard','reduced'].indexOf(u.motion) >= 0 ? u.motion : UI_DEFAULTS.motion;
   var timeFormat = ['relative','absolute'].indexOf(u.timeFormat) >= 0 ? u.timeFormat : UI_DEFAULTS.timeFormat;
+  var timeGroup = ['day','week','month'].indexOf(u.timeGroup) >= 0 ? u.timeGroup : UI_DEFAULTS.timeGroup;
   var sideW = [220,240,260].indexOf(Number(u.sidebarWidth)) >= 0 ? Number(u.sidebarWidth) : UI_DEFAULTS.sidebarWidth;
   var root = document.documentElement;
   root.setAttribute('data-theme', resolvedTheme());
@@ -1675,6 +1808,7 @@ function applyUi(){
   root.setAttribute('data-accent', accent);
   root.setAttribute('data-motion', motion);
   root.setAttribute('data-time', timeFormat);
+  root.setAttribute('data-time-group', timeGroup);
   root.style.setProperty('--side-w', sideW + 'px');
 }
 /* 兼容旧名：外观（字号 / 间距）在 RC17 起并入 applyUi。 */
@@ -1689,6 +1823,7 @@ function render(){
     settingsShell.hidden = !isSettings;
     settingsShell.inert = !isSettings;
     settingsShell.innerHTML = isSettings ? settingsView() : '';
+    if (isSettings) applySettingsHitScroll(settingsShell);
   }
 
   applyUi();
@@ -1790,8 +1925,11 @@ async function loadState(opts){
   if (S.state.ui && Number.isFinite(Number(S.state.ui.inspectorWidth))) {
     S.inspW = Math.max(320, Math.min(560, Number(S.state.ui.inspectorWidth) || 380));
   }
-  if (S.state.ui && SET_SECTIONS.some(function(s){ return s.key === S.state.ui.settingsSection; })) {
-    S.setting = S.state.ui.settingsSection;
+  var savedSection = S.state.settingsSection || (S.state.ui && S.state.ui.settingsSection) || '';
+  if (savedSection === 'about' || SET_SECTIONS.some(function(s){ return s.key === savedSection; })) {
+    S.setting = savedSection;
+  } else if (SET_APPEARANCE_KEYS.indexOf(savedSection) >= 0) {
+    S.setting = 'appearance';
   }
   if (S.state.ui) {
     var su = S.state.ui;
@@ -1806,12 +1944,16 @@ async function loadState(opts){
     if (['standard','reduced'].indexOf(su.motion) >= 0) ui.motion = su.motion;
     if ([220,240,260].indexOf(Number(su.sidebarWidth)) >= 0) ui.sidebarWidth = Number(su.sidebarWidth);
     if (['relative','absolute'].indexOf(su.timeFormat) >= 0) ui.timeFormat = su.timeFormat;
+    if (['day','week','month'].indexOf(su.timeGroup) >= 0) ui.timeGroup = su.timeGroup;
+    else if (su.wallGroupMode === 'month') ui.timeGroup = 'month';
     S.ui = ui;
     S.appearance = { fontScale: ui.fontSize, density: ui.density };
     if (su.settingsSection === 'appearance' || SET_SECTIONS.some(function(s){ return s.key === su.settingsSection; })) {
       S.setting = su.settingsSection;
+    } else if (SET_APPEARANCE_KEYS.indexOf(su.settingsSection) >= 0) {
+      S.setting = 'appearance';
     }
-    S.wallGroup = su.wallGroupMode === 'month' ? 'month' : 'time';
+    S.wallGroup = ui.timeGroup === 'month' ? 'month' : 'time';
     S.wallCollapsed = Array.isArray(su.wallCollapsedMonths) ? su.wallCollapsedMonths.slice() : [];
   }
   S.update = S.state.update || S.update;
@@ -2122,6 +2264,7 @@ async function saveDefaultsFromUi(){
   if (!r || !r.ok) { toast('保存默认值失败：' + ((r && r.error) || '未知错误'), true); return; }
   S.state = r.state;
   S.defaults = { author:'', resolution:'' };
+  closeDefaultsModal();
   render();
   toast('默认值已保存');
 }
@@ -2311,6 +2454,9 @@ document.addEventListener('click', async function(e){
     return;
   }
 
+  // 默认值弹窗：点遮罩关闭
+  if (e.target && e.target.id === 'defaults-modal') { closeDefaultsModal(); return; }
+
   var sideSettings = e.target.closest('#side-settings');
   if (sideSettings) {
     S.query.detail = '';
@@ -2344,8 +2490,10 @@ document.addEventListener('click', async function(e){
     return;
   }
 
-  var fold = e.target.closest('[data-fold-month]');
-  if (fold) { await toggleWallMonth(fold.dataset.foldMonth); return; }
+  var fold = e.target.closest('[data-fold-group]');
+  if (fold) { await toggleGroup(fold.dataset.foldGroup); return; }
+  var foldLegacy = e.target.closest('[data-fold-month]');
+  if (foldLegacy) { await toggleGroup(foldLegacy.dataset.foldMonth); return; }
 
   var uiBtn = e.target.closest('[data-ui]');
   if (uiBtn) { await setUiChoice(uiBtn.dataset.ui, uiBtn.dataset.val); return; }
@@ -2449,6 +2597,9 @@ document.addEventListener('click', async function(e){
     if (a === 'close-out-insp') { S.outSel = null; render(); return; }
     if (a === 'go-about') { openSettings('about'); return; }
     if (a === 'save-defaults') { await saveDefaultsFromUi(); return; }
+    if (a === 'defaults-open') { openDefaultsModal(); return; }
+    if (a === 'defaults-save') { await saveDefaultsFromUi(); return; }
+    if (a === 'defaults-cancel') { closeDefaultsModal(); return; }
     if (a === 'demo-overwrite') { await settingsLoadDemo(true); return; }
     if (a === 'demo-cancel') { S.demoConfirm = false; render(); return; }
     if (a === 'pick-blender') { toast('请在 Blender 安装后重新检测插件目录'); return; }
@@ -2524,6 +2675,7 @@ document.addEventListener('input', function(e){
     S.resetConfirm = false;
     // 中文输入法组合期间不重绘，避免打断拼音与光标；组合结束后由 compositionend 更新。
     if (e.isComposing || S.setComposing) return;
+    S.pendingHitScroll = true;
     updateSettingsContent();
     return;
   }
@@ -2557,10 +2709,16 @@ document.addEventListener('compositionend', function(e){
     S.setComposing = false;
     S.setQ = e.target.value;
     S.resetConfirm = false;
+    S.pendingHitScroll = true;
     updateSettingsContent();
   }
 });
 document.addEventListener('keydown', function(e){
+  if (e.key === 'Escape' && defaultsModalOpen()) {
+    e.preventDefault();
+    closeDefaultsModal();
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && S.page === 'settings' && (e.key === 'f' || e.key === 'F')) {
     e.preventDefault();
     focusSettingsSearch();
@@ -2576,6 +2734,11 @@ document.addEventListener('keydown', function(e){
   var typing = tag === 'input' || tag === 'textarea' || tag === 'select';
 
   if (typing) {
+    if ((e.target.id === 'set-author' || e.target.id === 'set-resolution') && e.key === 'Enter') {
+      e.preventDefault();
+      saveDefaultsFromUi();
+      return;
+    }
     if (e.target.id === 'set-search') {
       if (e.key === 'Enter') { e.preventDefault(); settingsJumpFirst(); return; }
       if (e.key === 'Escape') { e.preventDefault(); settingsBack(); return; }
@@ -2611,10 +2774,16 @@ document.addEventListener('keydown', function(e){
     render();
     return;
   }
-  var foldKey = (e.key === 'Enter' || e.key === ' ') ? e.target.closest && e.target.closest('[data-fold-month]') : null;
+  var foldKey = (e.key === 'Enter' || e.key === ' ') ? e.target.closest && e.target.closest('[data-fold-group]') : null;
   if (foldKey) {
     e.preventDefault();
-    toggleWallMonth(foldKey.dataset.foldMonth);
+    toggleGroup(foldKey.dataset.foldGroup);
+    return;
+  }
+  var foldLegacyKey = (e.key === 'Enter' || e.key === ' ') ? e.target.closest && e.target.closest('[data-fold-month]') : null;
+  if (foldLegacyKey) {
+    e.preventDefault();
+    toggleGroup(foldLegacyKey.dataset.foldMonth);
     return;
   }
   var setKey = (e.key === 'Enter' || e.key === ' ') ? e.target.closest && e.target.closest('[data-set]') : null;
@@ -2732,7 +2901,7 @@ window.__pst = {
   onboardingActive: function(){ return S.obOpen; },
   onboardingStep: function(){ return S.obStep; },
   settingsSection: function(){ return S.setting; },
-  settingsSectionSaved: function(){ return S.state && S.state.ui ? S.state.ui.settingsSection : ''; },
+  settingsSectionSaved: function(){ return S.state ? S.state.settingsSection : ''; },
   settingsMenuCount: function(){ return document.querySelectorAll('#settings-shell .setnav-i').length; },
   settingsMenuLabels: function(){ return Array.prototype.map.call(document.querySelectorAll('#settings-shell .setnav-i'), function(n){ return n.textContent.trim(); }); },
   settingsMenuSelected: function(){ var el = document.querySelector('#settings-shell .setnav-i[aria-current="true"]'); return el ? el.dataset.set : ''; },
@@ -2769,7 +2938,7 @@ window.__pst = {
   wallGroup: function(){ return S.wallGroup; },
   wallCollapsed: function(){ return S.wallCollapsed.slice(); },
   wallCollapsedSaved: function(){ return S.state && S.state.ui && Array.isArray(S.state.ui.wallCollapsedMonths) ? S.state.ui.wallCollapsedMonths.slice() : []; },
-  wallGroupSaved: function(){ return S.state && S.state.ui ? S.state.ui.wallGroupMode : ''; },
+  wallGroupSaved: function(){ return S.state && S.state.ui ? S.state.ui.timeGroup : ''; },
   wallFoldableCount: function(){ return document.querySelectorAll('.page[data-page="all"] .gh-fold').length; },
   wallCollapsedCount: function(){ return document.querySelectorAll('.page[data-page="all"] .wall-group.is-collapsed').length; },
   activeBadges: function(){ return document.querySelectorAll('.pill.active').length; },
@@ -2844,6 +3013,96 @@ window.__pst = {
     for (var i = 0; i < list.length; i++) if (list[i].mark) return list[i].key;
     return '';
   },
+  /* RC18 断言钩子 */
+  titlebarAppRegion: function(){
+    var el = document.querySelector('.titlebar');
+    return el ? getComputedStyle(el).getPropertyValue('-webkit-app-region') : '';
+  },
+  titlebarButtonRegions: function(){
+    return Array.prototype.map.call(document.querySelectorAll('.titlebar button'), function(b){
+      return getComputedStyle(b).getPropertyValue('-webkit-app-region');
+    });
+  },
+  /* 扫描当前界面，返回仍用 border-left 或 2–3px 伪元素竖条的元素。 */
+  leftBarViolations: function(){
+    var out = [];
+    var nodes = document.querySelectorAll('.rrow,.erow,.orow,.wrow,.wcard,.navi,.setnav-i,.side-settings,.gh,.fchip,.seg button');
+    Array.prototype.forEach.call(nodes, function(el){
+      var cs = getComputedStyle(el);
+      if (parseFloat(cs.borderLeftWidth) > 0 && cs.borderLeftStyle !== 'none') out.push('border:' + el.className);
+      var pb = getComputedStyle(el, '::before');
+      if (pb && pb.content && pb.content !== 'none') {
+        var w = parseFloat(pb.width), h = parseFloat(pb.height);
+        if (w > 0 && w <= 3.5 && h > 4) out.push('before:' + el.className + ':' + w);
+      }
+    });
+    return out;
+  },
+  firstLastRowRadii: function(sel){
+    var body = document.querySelector(sel || '.page[data-page="recent"] .grp-body');
+    if (!body) return null;
+    var first = body.firstElementChild, last = body.lastElementChild;
+    var f = first ? getComputedStyle(first) : null, l = last ? getComputedStyle(last) : null;
+    return {
+      first: f ? { tl: parseFloat(f.borderTopLeftRadius), tr: parseFloat(f.borderTopRightRadius) } : null,
+      last: l ? { bl: parseFloat(l.borderBottomLeftRadius), br: parseFloat(l.borderBottomRightRadius) } : null,
+      overflow: getComputedStyle(body).overflow
+    };
+  },
+  recentFoldableCount: function(){ return document.querySelectorAll('.page[data-page="recent"] .gh-fold').length; },
+  recentCollapsedCount: function(){ return document.querySelectorAll('.page[data-page="recent"] .grp.is-collapsed').length; },
+  recentGroupKeys: function(){ return Array.prototype.map.call(document.querySelectorAll('.page[data-page="recent"] .grp'), function(n){ return n.dataset.group; }); },
+  activeTimeGroup: function(){ return timeGroupMode(); },
+  appliedTimeGroup: function(){ return document.documentElement.getAttribute('data-time-group'); },
+  timeGroupSaved: function(){ return S.state && S.state.ui ? S.state.ui.timeGroup : ''; },
+  groupTitles: function(sel){
+    return Array.prototype.map.call(document.querySelectorAll((sel || '.page') + ' .gh-t'), function(n){ return n.textContent.trim(); });
+  },
+  groupCollapsedKeys: function(){ return S.wallCollapsed.slice(); },
+  groupCollapsedSaved: function(){ return S.state && S.state.ui && Array.isArray(S.state.ui.wallCollapsedMonths) ? S.state.ui.wallCollapsedMonths.slice() : []; },
+  defaultsModalOpen: function(){ return defaultsModalOpen(); },
+  defaultsModalValues: function(){
+    var a = document.getElementById('set-author'), r = document.getElementById('set-resolution');
+    if (!a || !r) return null;
+    return { author: a.value, resolution: r.value };
+  },
+  openDefaultsModal: function(){ openDefaultsModal(); return true; },
+  closeDefaultsModal: function(){ closeDefaultsModal(); return true; },
+  markBadgeCount: function(){ return document.querySelectorAll('.mark svg').length; },
+  markBadgeInfo: function(sel){
+    var el = document.querySelector(sel || '.page[data-page="recent"] .rrow .mark');
+    if (!el) return null;
+    var r = el.getBoundingClientRect();
+    return { w: Math.round(r.width), h: Math.round(r.height), cls: el.className, svg: !!el.querySelector('svg'),
+      color: getComputedStyle(el).color, bg: getComputedStyle(el).backgroundColor };
+  },
+  rowTintInfo: function(sel){
+    var el = document.querySelector(sel || '.page[data-page="recent"] .rrow.is-main');
+    if (!el) return null;
+    var cs = getComputedStyle(el);
+    return { bg: cs.backgroundColor, radius: parseFloat(cs.borderTopLeftRadius) };
+  },
+  markButtonInfo: function(){
+    var el = document.querySelector('.markpick .markbtn[aria-pressed="true"]');
+    if (!el) return null;
+    var cs = getComputedStyle(el);
+    return { count: document.querySelectorAll('.markpick .markbtn').length, bg: cs.backgroundColor, fg: cs.color, hasSvg: !!el.querySelector('svg') };
+  },
+  pluginBlocks: function(){
+    return Array.prototype.map.call(document.querySelectorAll('[data-plugin-group]'), function(n){
+      var r = n.getBoundingClientRect();
+      return { app: n.dataset.pluginGroup, l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+    });
+  },
+  settingsHitRow: function(){ var el = document.querySelector('#settings-shell .set-row.is-hit'); return el ? el.dataset.uiRow : ''; },
+  settingsHitInView: function(){
+    var el = document.querySelector('#settings-shell .set-row.is-hit');
+    var m = document.querySelector('#settings-shell .set-main');
+    if (!el || !m) return false;
+    var er = el.getBoundingClientRect(), mr = m.getBoundingClientRect();
+    return er.top >= mr.top - 1 && er.bottom <= mr.bottom + 1;
+  },
+  settingsPanelMarkCount: function(){ return document.querySelectorAll('#settings-shell .set-row mark').length; },
   maxFontWeight: function(){
     var max = 0;
     Array.prototype.forEach.call(document.querySelectorAll('body *'), function(el){
@@ -2855,7 +3114,16 @@ window.__pst = {
   },
   updateState: function(){ return updateState(); },
   toast: function(msg, isErr){ toast(msg, isErr); return true; },
-  setUpdateState: function(u){ applyUpdateState(u || null); return S.update; },
+  setUpdateState: function(u){
+    if (!u) {
+      S.update = null;
+      renderUpdateBadge();
+      if (S.page === 'settings' && S.setting === 'about') render();
+      return null;
+    }
+    applyUpdateState(u);
+    return S.update;
+  },
   async checkUpdate(){ var r = await window.api.checkForUpdates(); if (r && r.state) applyUpdateState(r.state); return r; },
   async downloadUpdate(){ return window.api.downloadUpdate(); },
   async reloadState(){ await loadState({ keepOnboarding:true }); return true; },
@@ -2868,7 +3136,10 @@ window.__pst = {
       S.page = spec.page;
     }
     if ('wallMode' in spec) S.wallMode = spec.wallMode;
-    if ('wallGroup' in spec) S.wallGroup = spec.wallGroup === 'month' ? 'month' : 'time';
+    if ('wallGroup' in spec) {
+      S.wallGroup = spec.wallGroup === 'month' ? 'month' : 'time';
+      S.ui.timeGroup = spec.wallGroup === 'month' ? 'month' : (spec.wallGroup === 'week' ? 'week' : 'day');
+    }
     if ('appearance' in spec && spec.appearance) {
       if (spec.appearance.fontScale) S.ui.fontSize = spec.appearance.fontScale;
       if (spec.appearance.density) S.ui.density = spec.appearance.density;
@@ -2898,6 +3169,7 @@ window.__pst = {
     if (spec.clearDetail) { S.page = 'detail'; S.detail = null; S.detailId = null; S.detailPath = null; S.detailSel = null; S.outSel = null; }
     if ('detailView' in spec) S.detailView = spec.detailView;
     if ('detailKind' in spec) S.detailKind = spec.detailKind;
+    if ('detailQuery' in spec) S.query.detail = spec.detailQuery || '';
     if ('detailOutCat' in spec) S.outCat = spec.detailOutCat;
     if ('inspWidth' in spec) S.inspW = spec.inspWidth;
     if ('detailSelected' in spec) { S.detailSel = spec.detailSelected; if (spec.detailSelected) S.outSel = null; }
