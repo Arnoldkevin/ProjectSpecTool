@@ -2,70 +2,67 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; font-src 'self';" />
   <title>项目规范助手</title>
+  <link rel="stylesheet" href="fonts.css" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div id="app">
-    <!-- 自绘标题栏：44px 可拖动；左边 logo + 产品名，右边版本、更新胶囊、窗口按钮；导航不在标题栏里 -->
-    <header class="titlebar" id="titlebar">
-      <div class="tb-brand">
-        <span class="tb-logo" aria-hidden="true">规</span>
-        <span class="tb-name">项目规范助手</span>
-      </div>
-      <span class="tb-drag"></span>
-      <span class="tb-ver mono" id="tb-ver">v3.0.0-rc.14</span>
-      <button class="tb-update" id="tb-update" type="button" hidden></button>
-      <div class="tb-win">
-        <button class="winbtn" id="win-min" title="最小化" type="button" data-ic="minus"></button>
-        <button class="winbtn" id="win-max" title="最大化" type="button" data-ic="square"></button>
-        <button class="winbtn winbtn-close" id="win-close" title="关闭" type="button" data-ic="close"></button>
-      </div>
-    </header>
-
-    <div class="shell">
-      <!-- 固定 240px 左侧导航：三项垂直排列，轻、安静；选中态 Jade Wash + 左侧 3px 条。
-           设置不再占主导航，像账户入口一样放在侧栏最底部（根目录信息块下方、版本信息上方）。 -->
-      <aside class="sidebar" id="sidebar">
-        <nav class="tb-nav side-nav" id="tb-nav" aria-label="主导航">
-          <button class="navi is-cur" data-page="recent" type="button">
-            <span class="navi-ic" data-ic="history"></span><span class="navi-t">最近改动</span>
-          </button>
-          <button class="navi" data-page="all" type="button">
-            <span class="navi-ic" data-ic="grid"></span><span class="navi-t">全部项目</span>
-          </button>
-          <button class="navi" data-page="detail" type="button">
-            <span class="navi-ic" data-ic="layout"></span><span class="navi-t">项目详情</span>
-          </button>
-        </nav>
-
-        <div class="side-root" id="side-root">
-          <span class="side-root-label">当前项目根目录</span>
-          <span class="side-root-path mono" id="side-root-path">—</span>
-          <span class="side-root-state" id="side-root-state"></span>
-        </div>
-
-        <div class="side-bottom">
-          <button class="navi side-settings" id="side-settings" data-act="open-settings" type="button">
-            <span class="navi-ic" data-ic="sliders"></span><span class="navi-t">设置</span>
-          </button>
-        </div>
-
-        <div class="side-foot">
-          <span class="side-foot-mark" aria-hidden="true"></span>
-          <span>本地优先 · 只读取项目目录</span>
-        </div>
-      </aside>
-
-      <!-- 主内容区（由 JS 渲染） -->
-      <main id="main" class="main"></main>
+<div class="app" id="app">
+  <header class="titlebar" id="titlebar">
+    <div class="tb-brand"><span class="tb-logo">规</span><span class="tb-name">项目规范助手</span></div>
+    <span class="tb-drag"></span>
+    <button class="tb-search" id="tb-search" type="button" title="搜索（Ctrl K）">
+      <svg class="ic" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13 13l4 4"/></svg>
+      <span class="t">搜索项目或工程</span>
+      <kbd>Ctrl K</kbd>
+    </button>
+    <span class="tb-drag"></span>
+    <span class="tb-ver" id="tb-ver">v3.0.0</span>
+    <button class="tb-update" id="tb-update" type="button" title="打开「设置 → 关于」查看更新" hidden>
+      <svg viewBox="0 0 20 20" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/></svg>
+      <span id="tb-update-text">发现新版本</span>
+    </button>
+    <div class="tb-win">
+      <button class="winbtn" id="win-min" title="最小化" type="button"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 5h6" stroke="currentColor" stroke-width="1.2"/></svg></button>
+      <button class="winbtn" id="win-max" title="最大化" type="button"><svg width="10" height="10" viewBox="0 0 10 10"><rect x="2.2" y="2.2" width="5.6" height="5.6" fill="none" stroke="currentColor" stroke-width="1.1"/></svg></button>
+      <button class="winbtn close" id="win-close" title="关闭" type="button"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2.4 2.4l5.2 5.2M7.6 2.4L2.4 7.6" stroke="currentColor" stroke-width="1.2"/></svg></button>
     </div>
+  </header>
 
-    <!-- 首次启动引导：纸色画布 + 居中卡片（由 JS 渲染，一次一步，无暗色遮罩） -->
-    <div id="ob-layer" class="ob-overlay" hidden></div>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="side-label">工作区</div>
+      <nav class="tb-nav side-nav" id="tb-nav" aria-label="主导航">
+        <button class="navi" data-page="recent" type="button">
+          <svg class="ic" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M10 6v4.2l2.8 1.6"/></svg><span>最近改动</span>
+        </button>
+        <button class="navi" data-page="all" type="button">
+          <svg class="ic" viewBox="0 0 20 20"><rect x="3" y="3.5" width="6" height="6" rx="1.2"/><rect x="11" y="3.5" width="6" height="6" rx="1.2"/><rect x="3" y="10.5" width="6" height="6" rx="1.2"/><rect x="11" y="10.5" width="6" height="6" rx="1.2"/></svg><span>全部项目</span>
+        </button>
+        <button class="navi" data-page="detail" type="button">
+          <svg class="ic" viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="1.6"/><path d="M3 8h14M8 8v8"/></svg><span>项目详情</span>
+        </button>
+        <button class="navi" data-page="settings" type="button">
+          <svg class="ic" viewBox="0 0 20 20"><path d="M4 6h12M4 10h12M4 14h12"/><circle cx="8" cy="6" r="1.5" fill="var(--surface)"/><circle cx="13" cy="10" r="1.5" fill="var(--surface)"/><circle cx="7" cy="14" r="1.5" fill="var(--surface)"/></svg><span>设置</span>
+        </button>
+      </nav>
+
+      <div class="side-label gap">当前项目根目录</div>
+      <div class="side-root">
+        <span class="side-root-path" id="side-root-path">—</span>
+        <span class="side-root-state" id="side-root-state"></span>
+      </div>
+
+      <div class="side-foot"><span>本地优先 · 只读取项目目录</span></div>
+    </aside>
+
+    <main class="appbody" id="main"></main>
   </div>
+</div>
 
-  <script src="app.js"></script>
+<div class="ob-overlay" id="ob-layer" hidden></div>
+
+<script src="app.js"></script>
 </body>
 </html>

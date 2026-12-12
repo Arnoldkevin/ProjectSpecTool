@@ -8,19 +8,19 @@
       "detail": ""
     },
     {
-      "name": "当前版本号为 3.0.0-rc.3",
+      "name": "当前版本号为 3.0.0-rc.15",
       "pass": true,
-      "detail": "3.0.0-rc.3"
+      "detail": "3.0.0-rc.15"
     },
     {
       "name": "启动后已自动静默检查更新（无需用户点击）",
       "pass": true,
-      "detail": "{\"currentVersion\":\"3.0.0-rc.3\",\"status\":\"error\",\"latestVersion\":\"\",\"lastCheckedAt\":\"2026-12-11T14:01:20.139Z\",\"lastCheckedLabel\":\"2026-12-11 22:01:20\",\"error\":\"无法连接更新源，请检查网络后重试\",\"progress\":0,\"releaseNotes\":\"\",\"feed\":\"test\",\"feedLabel\":\"本地测试更新源\",\"canCheck\":true,\"canDownload\":false}"
+      "detail": "{\"currentVersion\":\"3.0.0-rc.15\",\"status\":\"error\",\"latestVersion\":\"\",\"lastCheckedAt\":\"2026-12-12T05:49:03.447Z\",\"lastCheckedLabel\":\"2026-12-12 13:49:03\",\"error\":\"无法连接更新源，请检查网络后重试\",\"progress\":0,\"releaseNotes\":\"\",\"feed\":\"test\",\"feedLabel\":\"本地测试更新源\",\"canCheck\":true,\"canDownload\":false}"
     },
     {
       "name": "记录最近检查时间",
       "pass": true,
-      "detail": "2026-12-11 22:01:20"
+      "detail": "2026-12-12 13:49:03"
     },
     {
       "name": "启动静默检查不弹错误提示",
@@ -35,12 +35,12 @@
     {
       "name": "关于页显示当前版本号",
       "pass": true,
-      "detail": "3.0.0-rc.3"
+      "detail": "3.0.0-rc.15"
     },
     {
       "name": "关于页显示最近检查时间",
       "pass": true,
-      "detail": "2026-12-11 22:01:20"
+      "detail": "2026-12-12 13:49:03"
     },
     {
       "name": "关于页提供「检查更新」按钮",
@@ -95,9 +95,9 @@
     {
       "name": "主进程更新状态与当前版本一致",
       "pass": true,
-      "detail": "3.0.0-rc.3"
+      "detail": "3.0.0-rc.15"
     }
   ],
   "notAutomated": "真实下载与安装需要访问 GitHub Releases 并拉起 NSIS 安装器，本 E2E 只验证检查/提示/入口，不执行下载与安装。",
-  "finishedAt": "2026-12-11T14:01:22.740Z"
+  "finishedAt": "2026-12-12T05:49:06.057Z"
 }

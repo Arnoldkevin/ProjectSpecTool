@@ -1,0 +1,205 @@
+{
+  "pass": true,
+  "checks": [
+    {
+      "name": "界面状态加载完成",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本为 3.0.0-rc.15",
+      "pass": true,
+      "detail": "3.0.0-rc.15"
+    },
+    {
+      "name": "扫描到真实项目",
+      "pass": true,
+      "detail": "8"
+    },
+    {
+      "name": "侧栏宽度 240px",
+      "pass": true,
+      "detail": "240"
+    },
+    {
+      "name": "标题栏高度 44px",
+      "pass": true,
+      "detail": "44"
+    },
+    {
+      "name": "侧栏有 4 个导航项",
+      "pass": true,
+      "detail": "4"
+    },
+    {
+      "name": "标题栏不再有导航",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "纸白 #F5F5F2",
+      "pass": true,
+      "detail": "#F5F5F2"
+    },
+    {
+      "name": "玉青 #0F766E",
+      "pass": true,
+      "detail": "#0F766E"
+    },
+    {
+      "name": "分隔线 #E3E3DD",
+      "pass": true,
+      "detail": "#E3E3DD"
+    },
+    {
+      "name": "圆角 6/8/10",
+      "pass": true,
+      "detail": "6px/8px/10px"
+    },
+    {
+      "name": "最近改动列出工程",
+      "pass": true,
+      "detail": "33"
+    },
+    {
+      "name": "工具栏搜索框 320px",
+      "pass": true,
+      "detail": "320"
+    },
+    {
+      "name": "最近改动行高 52–54px",
+      "pass": true,
+      "detail": "54"
+    },
+    {
+      "name": "检查器默认 380px",
+      "pass": true,
+      "detail": "380"
+    },
+    {
+      "name": "选中行玉青浅底",
+      "pass": true,
+      "detail": "rgb(228, 240, 237)"
+    },
+    {
+      "name": "最近改动按时间分组",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "分组标题为今天/昨天/本周/更早",
+      "pass": true,
+      "detail": "今天/昨天/本周/更早"
+    },
+    {
+      "name": "拖动到最窄 320px",
+      "pass": true,
+      "detail": "320"
+    },
+    {
+      "name": "拖动到最宽 560px",
+      "pass": true,
+      "detail": "560"
+    },
+    {
+      "name": "双击分隔条恢复 380px",
+      "pass": true,
+      "detail": "380"
+    },
+    {
+      "name": "全部项目行高 52px",
+      "pass": true,
+      "detail": "52"
+    },
+    {
+      "name": "全部项目按时间分组",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "详情页有 工程/产出/结构 分段",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "详情工程行高 54px",
+      "pass": true,
+      "detail": "54"
+    },
+    {
+      "name": "详情页检查器 380px",
+      "pass": true,
+      "detail": "380"
+    },
+    {
+      "name": "详情页头 3 个统计数字",
+      "pass": true,
+      "detail": "3"
+    },
+    {
+      "name": "产出分类 5 个标签",
+      "pass": true,
+      "detail": "5"
+    },
+    {
+      "name": "产出行高 50px",
+      "pass": true,
+      "detail": "{\"h\":50,\"cssH\":\"50px\",\"bg\":\"rgba(0, 0, 0, 0)\",\"parent\":\"pagebody\",\"mb\":\"0px\",\"mt\":\"0px\",\"pad\":\"0px\"}"
+    },
+    {
+      "name": "结构行高 44px",
+      "pass": true,
+      "detail": "44"
+    },
+    {
+      "name": "设置内菜单 196px（参考 CSS）",
+      "pass": true,
+      "detail": "196"
+    },
+    {
+      "name": "设置 5 个分节",
+      "pass": true,
+      "detail": "5"
+    },
+    {
+      "name": "未选项目时没有检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "引导时主界面不可操作（inert）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "表头高 32px（参考 CSS）",
+      "pass": true,
+      "detail": "32"
+    },
+    {
+      "name": "表头字号 11px",
+      "pass": true,
+      "detail": "11px"
+    },
+    {
+      "name": "页面标题 19px / 600",
+      "pass": true,
+      "detail": "19px/600"
+    },
+    {
+      "name": "侧栏导航项高 34px",
+      "pass": true,
+      "detail": "34"
+    },
+    {
+      "name": "输出 16 张截图",
+      "pass": true,
+      "detail": "16"
+    }
+  ],
+  "notes": [
+    "参考 CSS 中 .thead 高 32px、.setnav 宽 196px，本机按参考实现；任务文字里的 36px / 210px 与参考不一致，以参考为准。",
+    "参考 .insp 默认 380px（--insp-w），双击分隔条同样复位到 380px。"
+  ],
+  "finishedAt": "2026-12-12T05:39:46.262Z"
+}

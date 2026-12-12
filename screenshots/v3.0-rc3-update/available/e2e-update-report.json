@@ -8,19 +8,19 @@
       "detail": ""
     },
     {
-      "name": "当前版本号为 3.0.0-rc.3",
+      "name": "当前版本号为 3.0.0-rc.15",
       "pass": true,
-      "detail": "3.0.0-rc.3"
+      "detail": "3.0.0-rc.15"
     },
     {
       "name": "启动后已自动静默检查更新（无需用户点击）",
       "pass": true,
-      "detail": "{\"currentVersion\":\"3.0.0-rc.3\",\"status\":\"available\",\"latestVersion\":\"3.0.0-rc.4\",\"lastCheckedAt\":\"2026-12-11T14:01:25.403Z\",\"lastCheckedLabel\":\"2026-12-11 22:01:25\",\"error\":\"\",\"progress\":0,\"releaseNotes\":\"\",\"feed\":\"test\",\"feedLabel\":\"本地测试更新源\",\"canCheck\":true,\"canDownload\":true}"
+      "detail": "{\"currentVersion\":\"3.0.0-rc.15\",\"status\":\"available\",\"latestVersion\":\"3.0.0-rc.16\",\"lastCheckedAt\":\"2026-12-12T05:49:08.768Z\",\"lastCheckedLabel\":\"2026-12-12 13:49:08\",\"error\":\"\",\"progress\":0,\"releaseNotes\":\"\",\"feed\":\"test\",\"feedLabel\":\"本地测试更新源\",\"canCheck\":true,\"canDownload\":true}"
     },
     {
       "name": "记录最近检查时间",
       "pass": true,
-      "detail": "2026-12-11 22:01:25"
+      "detail": "2026-12-12 13:49:08"
     },
     {
       "name": "启动静默检查不弹错误提示",
@@ -35,12 +35,12 @@
     {
       "name": "关于页显示当前版本号",
       "pass": true,
-      "detail": "3.0.0-rc.3"
+      "detail": "3.0.0-rc.15"
     },
     {
       "name": "关于页显示最近检查时间",
       "pass": true,
-      "detail": "2026-12-11 22:01:25"
+      "detail": "2026-12-12 13:49:08"
     },
     {
       "name": "关于页提供「检查更新」按钮",
@@ -58,9 +58,9 @@
       "detail": "available"
     },
     {
-      "name": "识别到新版本号 3.0.0-rc.4",
+      "name": "识别到新版本号 3.0.0-rc.16",
       "pass": true,
-      "detail": "3.0.0-rc.4"
+      "detail": "3.0.0-rc.16"
     },
     {
       "name": "关于页显示新版本号",
@@ -75,12 +75,12 @@
     {
       "name": "顶部提示发现新版本",
       "pass": true,
-      "detail": "发现新版本 v3.0.0-rc.4"
+      "detail": "\n      \n      发现新版本 v3.0.0-rc.16\n    "
     },
     {
       "name": "手动检查仍能发现同一新版本",
       "pass": true,
-      "detail": "3.0.0-rc.4"
+      "detail": "3.0.0-rc.16"
     },
     {
       "name": "「下载并安装」IPC 已接通（真实下载/安装在自动化中未执行）",
@@ -90,7 +90,7 @@
     {
       "name": "主界面顶部同样显示新版本提示",
       "pass": true,
-      "detail": "发现新版本 v3.0.0-rc.4"
+      "detail": "\n      \n      发现新版本 v3.0.0-rc.16\n    "
     },
     {
       "name": "检查更新未写入项目根目录",
@@ -105,9 +105,9 @@
     {
       "name": "主进程更新状态与当前版本一致",
       "pass": true,
-      "detail": "3.0.0-rc.3"
+      "detail": "3.0.0-rc.15"
     }
   ],
   "notAutomated": "真实下载与安装需要访问 GitHub Releases 并拉起 NSIS 安装器，本 E2E 只验证检查/提示/入口，不执行下载与安装。",
-  "finishedAt": "2026-12-11T14:01:26.332Z"
+  "finishedAt": "2026-12-12T05:49:09.605Z"
 }

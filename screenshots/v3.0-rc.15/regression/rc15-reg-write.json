@@ -1,0 +1,192 @@
+{
+  "pass": true,
+  "mode": "write",
+  "checks": [
+    {
+      "name": "应用启动并加载界面状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本 3.0.0-rc.15",
+      "pass": true,
+      "detail": "3.0.0-rc.15"
+    },
+    {
+      "name": "写入测试运行在临时根目录",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc15-reg-20261212054820\\write-root"
+    },
+    {
+      "name": "找到可测试的 AE 工程",
+      "pass": true,
+      "detail": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_品牌TVC_主合成_V04_凯文.aep"
+    },
+    {
+      "name": "选中工程后右侧展开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "检查器提供标记按钮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "标记写入 .project_notes.json",
+      "pass": true,
+      "detail": "key"
+    },
+    {
+      "name": "标记写入保留顶层未知字段",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "标记写入保留条目未知字段",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "检查器标记选中态同步",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "再次点击同一标记可取消并持久化",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "取消后可重新标记",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "备注失焦保存到项目文件",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "备注写入后仍保留未知字段",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "列表备注首行同步更新",
+      "pass": true,
+      "detail": "RC15 备注 1797054504221"
+    },
+    {
+      "name": "Ctrl+Enter 保存备注",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "改名预览通过校验",
+      "pass": true,
+      "detail": "星河汽车_AE_RC15改名249_V04_凯文.aep"
+    },
+    {
+      "name": "检查器可打开改名面板",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "界面提示非法字符",
+      "pass": true,
+      "detail": "工程名包含非法字符：/"
+    },
+    {
+      "name": "非法名称时确认按钮禁用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "实时文件名预览正确",
+      "pass": true,
+      "detail": "星河汽车_AE_RC15改名249_V04_凯文.aep"
+    },
+    {
+      "name": "确认后真实重命名工程文件",
+      "pass": true,
+      "detail": "星河汽车_AE_RC15改名249_V04_凯文.aep"
+    },
+    {
+      "name": "改名完成后退出编辑态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "改名后备注条目跟随新文件名",
+      "pass": true,
+      "detail": "星河汽车_AE_RC15改名249_V04_凯文.aep"
+    },
+    {
+      "name": "改名后列表选中新文件",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc15-reg-20261212054820\\write-root\\P014_20261203_星河汽车_品牌TVC\\03_AE合成工程\\01_主工程文件\\星河汽车_AE_RC15改名249_V04_凯文.aep"
+    },
+    {
+      "name": "最近改动渲染真实工程行",
+      "pass": true,
+      "detail": "6"
+    },
+    {
+      "name": "搜索可过滤工程列表",
+      "pass": true,
+      "detail": "6 -> 3"
+    },
+    {
+      "name": "按 AE 类型筛选只显示 AE 工程",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "↑↓ 可在工程间切换选中",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc15-reg-20261212054820\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+    },
+    {
+      "name": "Esc 收起检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "项目详情渲染页头",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "详情页头三个统计数字",
+      "pass": true,
+      "detail": "3"
+    },
+    {
+      "name": "切换项目下拉包含全部项目",
+      "pass": true,
+      "detail": "3"
+    },
+    {
+      "name": "工程视图类型筛选只显示 AE",
+      "pass": true,
+      "detail": "1 行"
+    },
+    {
+      "name": "产出视图 FINAL 分类过滤",
+      "pass": true,
+      "detail": "0 行"
+    },
+    {
+      "name": "结构视图逐目录检查",
+      "pass": true,
+      "detail": "8 个目录"
+    },
+    {
+      "name": "写入测试根目录仍为 3 个项目",
+      "pass": true,
+      "detail": "3"
+    }
+  ],
+  "finishedAt": "2026-12-12T05:48:29.827Z"
+}
