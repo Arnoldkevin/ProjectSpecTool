@@ -122,6 +122,16 @@
       "detail": "今天/昨天/本周/更早"
     },
     {
+      "name": "最近改动组头只留标题与数量",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "分组提示只在页面副标题出现一次",
+      "pass": true,
+      "detail": "按修改时间分组 · 今天 / 昨天 / 本周 / 更早"
+    },
+    {
       "name": "Ctrl K 聚焦最近改动搜索框",
       "pass": true,
       "detail": "recent"
@@ -187,9 +197,9 @@
       "detail": ""
     },
     {
-      "name": "项目名 21px（大档）/ 400",
+      "name": "项目名 21px（大档）/ 600",
       "pass": true,
-      "detail": "21px/400"
+      "detail": "21px/600"
     },
     {
       "name": "详情页头三个统计数字",
@@ -209,7 +219,7 @@
     {
       "name": "三段筛选行高度完全一致",
       "pass": true,
-      "detail": "64/64/64"
+      "detail": "66/66/66"
     },
     {
       "name": "三段搜索框固定 320px",
@@ -382,6 +392,16 @@
       "detail": "2026 年 12 月/2026 年 11 月/2026 年 10 月"
     },
     {
+      "name": "全部项目组头只留标题与数量",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "组头无重复分组提示（含「更早」不重复）",
+      "pass": true,
+      "detail": "2026 年 12 月6 个项目▾ | 2026 年 11 月1 个项目▾ | 2026 年 10 月1 个项目▾"
+    },
+    {
       "name": "点击标题折叠整组",
       "pass": true,
       "detail": "1"
@@ -390,6 +410,56 @@
       "name": "折叠状态写入用户配置",
       "pass": true,
       "detail": "[\"2026-12\"]"
+    },
+    {
+      "name": "列表 hover 为浅玉青底",
+      "pass": true,
+      "detail": "rgb(234, 245, 242)"
+    },
+    {
+      "name": "列表 hover 有 1px 玉青边框",
+      "pass": true,
+      "detail": "rgb(15, 118, 110) 0px 0px 0px 1px inset"
+    },
+    {
+      "name": "列表 hover 左侧 2px 竖条",
+      "pass": true,
+      "detail": "2px"
+    },
+    {
+      "name": "列表 hover 对比可测（底色 vs 白 1.11:1，边框 vs 白 5.47:1）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "hover 仍弱于 active（active 3px + 浅玉青底）",
+      "pass": true,
+      "detail": "rgb(228, 240, 237) / 3px"
+    },
+    {
+      "name": "卡片 hover 为浅玉青底",
+      "pass": true,
+      "detail": "rgb(234, 245, 242)"
+    },
+    {
+      "name": "卡片 hover 有 1px 玉青边框",
+      "pass": true,
+      "detail": "rgb(15, 118, 110)"
+    },
+    {
+      "name": "卡片 hover 左侧 2px 竖条",
+      "pass": true,
+      "detail": "2px"
+    },
+    {
+      "name": "卡片 hover 对比可测（底色 vs 白 1.11:1，边框 vs 白 5.47:1）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "卡片 hover 仍弱于 active（active 3px + 浅玉青底）",
+      "pass": true,
+      "detail": "rgb(228, 240, 237) / 3px"
     },
     {
       "name": "卡片当前激活：浅玉青底 + 实心徽标",
@@ -467,6 +537,201 @@
       "detail": ""
     },
     {
+      "name": "1280 + 380：内容区约 660px",
+      "pass": true,
+      "detail": "658"
+    },
+    {
+      "name": "1280 + 380：页面无横向溢出",
+      "pass": true,
+      "detail": "1280/1280"
+    },
+    {
+      "name": "1280 + 380：工程筛选 5 项全部可见不被裁",
+      "pass": true,
+      "detail": "[{\"t\":\"全部5\",\"x\":262,\"right\":326,\"w\":64},{\"t\":\"AE2\",\"x\":332,\"right\":386,\"w\":54},{\"t\":\"C4D1\",\"x\":392,\"right\":456,\"w\":64},{\"t\":\"BL1\",\"x\":462,\"right\":516,\"w\":54},{\"t\":\"PR1\",\"x\":522,\"right\":577,\"w\":55}]"
+    },
+    {
+      "name": "1280 + 380：工程筛选无需横向滚动",
+      "pass": true,
+      "detail": "315/315"
+    },
+    {
+      "name": "1280 + 380：产出页无横向溢出",
+      "pass": true,
+      "detail": "1280/1280"
+    },
+    {
+      "name": "1280 + 380：产出筛选 5 项全部可见（含 POSTER）",
+      "pass": true,
+      "detail": "[{\"t\":\"全部5\",\"x\":262,\"right\":326,\"w\":64},{\"t\":\"DRAFT2\",\"x\":332,\"right\":410,\"w\":78},{\"t\":\"REVIEW1\",\"x\":416,\"right\":501,\"w\":85},{\"t\":\"FINAL1\",\"x\":507,\"right\":581,\"w\":73},{\"t\":\"POSTER1\",\"x\":587,\"right\":672,\"w\":86}]"
+    },
+    {
+      "name": "1280 + 380：POSTER 可见",
+      "pass": true,
+      "detail": "{\"t\":\"POSTER1\",\"x\":587,\"right\":672,\"w\":86}"
+    },
+    {
+      "name": "1280 + 380：POSTER 可点击",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "1280 + 380：点击 POSTER 后只剩封面",
+      "pass": true,
+      "detail": "POSTER"
+    },
+    {
+      "name": "切换产出分类后检查器清空（1280）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "切换产出分类后不显示旧产出检查器（1280）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "1280 + 560：页面无横向溢出",
+      "pass": true,
+      "detail": "1280/1280"
+    },
+    {
+      "name": "1280 + 560：右侧计数/动作换到下一行",
+      "pass": true,
+      "detail": "{\"top\":153,\"bottom\":205,\"left\":262,\"right\":696,\"w\":434}"
+    },
+    {
+      "name": "1280 + 560：项目名不超出头部",
+      "pass": true,
+      "detail": "696/718"
+    },
+    {
+      "name": "1280 + 560：头部工具不溢出",
+      "pass": true,
+      "detail": "696"
+    },
+    {
+      "name": "1280 + 560：头部 chips 不裁切",
+      "pass": true,
+      "detail": "696"
+    },
+    {
+      "name": "1280 + 560：工程表格可横向滚动（表头与行同步）",
+      "pass": true,
+      "detail": "582/434"
+    },
+    {
+      "name": "1280 + 560：工程名称列不被压缩",
+      "pass": true,
+      "detail": "180"
+    },
+    {
+      "name": "1280 + 560：表头在滚动容器内",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "1280 + 560：产出页无横向溢出",
+      "pass": true,
+      "detail": "1280/1280"
+    },
+    {
+      "name": "1280 + 560：产出打开按钮只留图标",
+      "pass": true,
+      "detail": "none"
+    },
+    {
+      "name": "1280 + 560：窄产出列保留 title 提示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "1280 + 560：产出文件名列优先",
+      "pass": true,
+      "detail": "192"
+    },
+    {
+      "name": "1280 + 560：产出表格可横向滚动",
+      "pass": true,
+      "detail": "560/434"
+    },
+    {
+      "name": "1280 + 560：筛选项可横向滚动不被裁",
+      "pass": true,
+      "detail": "410/233"
+    },
+    {
+      "name": "1280 + 560：滚到末尾后 POSTER 可见",
+      "pass": true,
+      "detail": "{\"right\":495,\"fr\":495,\"x\":410,\"fl\":262}"
+    },
+    {
+      "name": "1280 + 560：POSTER 可点击",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "1280 + 560：POSTER 筛选生效",
+      "pass": true,
+      "detail": "POSTER"
+    },
+    {
+      "name": "1440 + 560：页面无横向溢出",
+      "pass": true,
+      "detail": "1440/1440"
+    },
+    {
+      "name": "1440 + 560：头部右侧换到下一行",
+      "pass": true,
+      "detail": "{\"top\":153,\"bottom\":205,\"left\":262,\"right\":856,\"w\":594}"
+    },
+    {
+      "name": "1440 + 560：项目名与工具不溢出",
+      "pass": true,
+      "detail": "856/878"
+    },
+    {
+      "name": "1440 + 560：工程表格横向滚动而非裁列",
+      "pass": true,
+      "detail": "618/594"
+    },
+    {
+      "name": "1440 + 560：工程名称列完整",
+      "pass": true,
+      "detail": "180"
+    },
+    {
+      "name": "1440 + 560：产出页无横向溢出",
+      "pass": true,
+      "detail": "1440/1440"
+    },
+    {
+      "name": "1440 + 560：产出打开按钮只留图标",
+      "pass": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440 + 560：产出文件名列优先",
+      "pass": true,
+      "detail": "226"
+    },
+    {
+      "name": "结构页筛选行左侧有摘要",
+      "pass": true,
+      "detail": "8 个标准目录 · 正常 8 / 空 0 / 缺失 0"
+    },
+    {
+      "name": "结构页筛选行不溢出",
+      "pass": true,
+      "detail": "1280/1280"
+    },
+    {
+      "name": "1280 + 380：三段筛选行高度一致",
+      "pass": true,
+      "detail": "66/66/66"
+    },
+    {
       "name": "表头高 32px（参考 CSS）",
       "pass": true,
       "detail": "32"
@@ -487,10 +752,10 @@
       "detail": "34"
     },
     {
-      "name": "输出 16 页 + 21 张新增证据截图",
+      "name": "输出 16 页 + 28 张证据截图（含窄宽度/宽检查器）",
       "pass": true,
-      "detail": "37"
+      "detail": "44"
     }
   ],
-  "finishedAt": "2026-12-12T07:07:46.860Z"
+  "finishedAt": "2026-12-12T08:39:28.171Z"
 }

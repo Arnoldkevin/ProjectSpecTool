@@ -224,14 +224,6 @@ function groupKeyOf(ms){
   if (n >= d.getTime()) return 'week';
   return 'older';
 }
-function groupHint(k){
-  return k === 'today' ? '今天修改的工程' : k === 'yesterday' ? '昨天修改的工程'
-    : k === 'week' ? '本周一以来' : '更早的工程';
-}
-function wallGroupHint(k){
-  return k === 'today' ? '今天修改的项目' : k === 'yesterday' ? '昨天修改的项目'
-    : k === 'week' ? '本周一以来' : '更早的项目';
-}
 function timeGroupsOf(list, mtimeOf){
   var map = { today:[], yesterday:[], week:[], older:[] };
   list.forEach(function(x){ map[groupKeyOf(mtimeOf ? mtimeOf(x) : x.mtime)].push(x); });
@@ -266,9 +258,6 @@ function wallMonthGroups(list){
 }
 function wallGroupsOf(list){
   return S.wallGroup === 'month' ? wallMonthGroups(list) : timeGroupsOf(list, function(p){ return p.modified; });
-}
-function groupHintOf(g){
-  return S.wallGroup === 'month' ? (g.key === 'older' ? '没有可用修改时间' : '按最后修改月份') : wallGroupHint(g.key);
 }
 function monthCollapsed(key){ return S.wallCollapsed.indexOf(key) >= 0; }
 
@@ -366,7 +355,7 @@ function recentView(){
     body = '<div class="thead thead-er thead-flat"><div>标记</div><div>工程</div><div>项目</div><div>类型</div><div>修改时间</div></div>' +
       timeGroupsOf(rows).map(function(g){
         return '<section class="grp"><div class="gh"><span class="gh-t">' + g.title + '</span>' +
-          '<span class="gh-d">' + groupHint(g.key) + '</span><span class="ln"></span><span class="n">' + g.items.length + ' 条</span></div>' +
+          '<span class="ln"></span><span class="n">' + g.items.length + ' 条</span></div>' +
           '<div class="grp-body">' + g.items.map(recentRowHtml).join('') + '</div></section>';
       }).join('') +
       '<div class="stream-end">' + ic('info', 13) + ' 单击选中 · 双击打开 · ↑↓ 切换 · 回车打开 · Esc 收起</div>';
@@ -374,7 +363,7 @@ function recentView(){
 
   var pagehead = '<div class="pagehead">' +
     '<div class="ph-txt"><h1 class="ph-title">最近改动</h1>' +
-      '<div class="ph-sub">按修改时间汇总全部项目的工程文件</div></div>' +
+      '<div class="ph-sub">按修改时间分组 · 今天 / 昨天 / 本周 / 更早</div></div>' +
     '<div class="ph-stats">' +
       '<span class="phstat"><b>' + rows.length + '</b>条改动</span>' +
       '<span class="phstat"><i class="dot main"></i><b>' + c.main + '</b>主工程</span>' +
@@ -523,29 +512,41 @@ function flashOutputNoteStatus(){
 async function saveOutputNote(quiet){
   var ta = document.getElementById('output-note-edit');
   if (!ta || !S.detail) return;
+  // 与工程备注相同：先锁定产出 key，避免保存完成时误更新另一条产出的按钮/状态。
+  var key = ta.dataset.path;
   var value = ta.value;
   var saved = ta.dataset.saved != null ? ta.dataset.saved : '';
   if (value === saved) { updateOutputNoteSaveState(); return; }
   if (value.length > 500) { setOutputNoteStatus('最多 500 字', true); return; }
   setOutputNoteStatus('保存中…');
   try {
-    var r = await window.api.saveOutputNote({ projectPath: S.detail.path, filePath: ta.dataset.path, note: value });
+    var r = await window.api.saveOutputNote({ projectPath: S.detail.path, filePath: key, note: value });
     if (!r || !r.ok) {
-      setOutputNoteStatus('保存失败', true);
-      updateOutputNoteSaveState();
+      var curErr = document.getElementById('output-note-edit');
+      if (curErr && curErr.dataset.path === key) {
+        setOutputNoteStatus('保存失败', true);
+        updateOutputNoteSaveState();
+      }
       toast('产出备注保存失败：' + ((r && r.error) || '未知错误'), true);
       return;
     }
-    var o = outputByKey(ta.dataset.path);
+    var o = outputByKey(key);
     if (o) o.note = value;
-    ta.dataset.saved = value;
-    updateOutputNoteSaveState();
-    setOutputNoteStatus('已保存');
-    flashOutputNoteStatus();
-    if (!quiet) toast('产出备注已保存');
+    var cur = document.getElementById('output-note-edit');
+    var mounted = !!(cur && cur.dataset.path === key);
+    if (mounted) {
+      cur.dataset.saved = value;
+      updateOutputNoteSaveState();
+      setOutputNoteStatus('已保存');
+      flashOutputNoteStatus();
+    }
+    if (!quiet && mounted) toast('产出备注已保存');
   } catch (e) {
-    setOutputNoteStatus('保存失败', true);
-    updateOutputNoteSaveState();
+    var curErr2 = document.getElementById('output-note-edit');
+    if (curErr2 && curErr2.dataset.path === key) {
+      setOutputNoteStatus('保存失败', true);
+      updateOutputNoteSaveState();
+    }
     toast('产出备注保存失败：' + (e && e.message || e), true);
   }
 }
@@ -612,7 +613,7 @@ function wallGroupHeadHtml(g){
   var collapsed = isMonth && monthCollapsed(g.key);
   return '<div class="gh' + (isMonth ? ' gh-fold' : '') + '"' +
     (isMonth ? ' data-fold-month="' + esc(g.key) + '" role="button" tabindex="0" aria-expanded="' + (collapsed ? 'false' : 'true') + '" title="' + (collapsed ? '展开' : '折叠') + '该组"' : '') + '>' +
-    '<span class="gh-t">' + esc(g.title) + '</span><span class="gh-d">' + esc(groupHintOf(g)) + '</span>' +
+    '<span class="gh-t">' + esc(g.title) + '</span>' +
     '<span class="ln"></span><span class="gh-count">' + g.items.length + ' 个项目</span>' +
     (isMonth ? '<span class="gh-arrow" aria-hidden="true">' + (collapsed ? '▸' : '▾') + '</span>' : '') +
   '</div>';
@@ -741,6 +742,14 @@ function outCatCounts(p){
   (p.outputs || []).forEach(function(o){ m[o.category] = (m[o.category] || 0) + 1; });
   return m;
 }
+/* 产出被筛选/搜索排除后，检查器不能继续显示已不可见的产出 */
+function reconcileOutSel(){
+  if (!S.outSel) return;
+  if (S.detailView !== 'out' || !S.detail) { S.outSel = null; return; }
+  var list = filteredOuts(S.detail);
+  for (var i = 0; i < list.length; i++) if (list[i].key === S.outSel) return;
+  S.outSel = null;
+}
 function outCatLabel(k){
   for (var i = 0; i < OUT_CATS.length; i++) if (OUT_CATS[i].key === k) return OUT_CATS[i].label;
   return k;
@@ -819,7 +828,7 @@ function detailView(){
       }).join('') + '</div>';
     filterRow = '<div class="filterrow">' + engChips + searchBox('detail', S.query.detail, '搜索工程名、路径或备注') + '</div>';
     var groups = timeGroupsOf(engs);
-    body = '<div class="pagebody">' + (engs.length ? '<div class="thead thead-eng thead-flat">' +
+    var engTable = engs.length ? '<div class="thead thead-eng thead-flat">' +
       '<div>标记</div><div>工程</div><div>类型</div><div>所在目录</div><div class="r">最近修改</div><div class="r">大小</div></div>' +
       groups.map(function(g){
         return '<section class="dgroup"><div class="gh"><span class="gh-t">' + g.title + '</span>' +
@@ -835,7 +844,8 @@ function detailView(){
               '<div class="size">' + esc(e.sizeLabel || '') + '</div>' +
             '</div>';
           }).join('') + '</div></section>';
-      }).join('') : emptyState('没有工程', '当前筛选条件下没有工程文件，或该项目下未扫描到工程。', 'search')) + '</div>';
+      }).join('') : emptyState('没有工程', '当前筛选条件下没有工程文件，或该项目下未扫描到工程。', 'search');
+    body = '<div class="pagebody"><div class="dtable-scroll">' + engTable + '</div></div>';
   } else if (S.detailView === 'out') {
     var outs = filteredOuts(p);
     var outChips = '<div class="fchips">' +
@@ -845,7 +855,7 @@ function detailView(){
           cc.key + '<span class="n">' + cats[cc.key] + '</span></button>';
       }).join('') + '</div>';
     filterRow = '<div class="filterrow">' + outChips + searchBox('detail', S.query.detail, '搜索文件名或目录') + '</div>';
-    body = '<div class="pagebody">' + (outs.length ? '<div class="thead thead-out thead-flat">' +
+    var outTable = outs.length ? '<div class="thead thead-out thead-flat">' +
       '<div>文件</div><div>用途</div><div>修改时间</div><div class="r">大小</div><div></div></div>' +
       outs.map(function(o){
         var cat = o.category;
@@ -854,15 +864,20 @@ function detailView(){
           '<div><span class="pill use' + (cat === 'FINAL' ? ' final' : '') + '" title="' + esc(outCatLabel(cat)) + '">' + esc(o.use) + '</span></div>' +
           '<div class="mod" style="text-align:left">' + esc(o.date || '') + '</div>' +
           '<div class="size">' + esc(o.sizeLabel || '') + '</div>' +
-          '<div class="oacts"><button class="btn ghost sm" type="button" data-act="open-file-out" data-path="' + esc(o.fullPath) + '">' + ic('external', 13) + '打开</button>' +
+          '<div class="oacts"><button class="btn ghost sm" type="button" data-act="open-file-out" data-path="' + esc(o.fullPath) + '" title="打开产出">' + ic('external', 13) + '<span class="oact-label">打开</span></button>' +
             '<button class="btn ghost sm" type="button" data-act="show-in-folder" data-path="' + esc(o.fullPath) + '" title="在文件夹中显示">' + ic('folderOpen', 13) + '</button></div>' +
         '</div>';
-      }).join('') : emptyState('没有产出', S.outCat === 'all' ? '该项目下未扫描到成片、小样或封面文件。' : '该分类下没有产出，切换其它分类看看。', 'search')) + '</div>';
+      }).join('') : emptyState('没有产出', S.outCat === 'all' ? '该项目下未扫描到成片、小样或封面文件。' : '该分类下没有产出，切换其它分类看看。', 'search');
+    body = '<div class="pagebody"><div class="dtable-scroll">' + outTable + '</div></div>';
   } else {
     var rows = filteredStructure(p);
     var missing = stats.dirsMissing || 0;
+    var dirsEmpty = Math.max(0, dirsTotal - dirsOk - missing);
     var missingNames = (p.structure || []).filter(function(s){ return s.status === 'missing'; }).map(function(s){ return s.name; }).join('、');
-    filterRow = '<div class="filterrow"><div class="fchips"></div>' + searchBox('detail', S.query.detail, '搜索标准目录') + '</div>';
+    var structSummary = '<div class="fchips"><span class="fsummary">' +
+      '<b>' + dirsTotal + '</b> 个标准目录 · 正常 <b class="ok">' + dirsOk + '</b> / 空 <b>' + dirsEmpty + '</b> / 缺失 <b class="miss">' + missing + '</b>' +
+      '</span></div>';
+    filterRow = '<div class="filterrow">' + structSummary + searchBox('detail', S.query.detail, '搜索标准目录') + '</div>';
     body = '<div class="pagebody" style="padding-top:12px">' +
       '<div class="statsum">' +
         '<div class="ss"><span class="n">' + dirsTotal + '</span><span class="l">标准目录</span></div>' +
@@ -1550,7 +1565,10 @@ function openFile(key){
 function saveNote(quiet){
   var ta = document.getElementById('note-edit');
   if (!ta) return noteSaveChain;
-  var it = itemOf(ta.dataset.key);
+  // 保存开始时锁定条目 key：异步完成时若检查器已切到别的工程，
+  // 只写内存，绝不把「已保存 / 按钮禁用」写到来不及保存的 B 上。
+  var key = ta.dataset.key;
+  var it = itemOf(key);
   if (!it) return noteSaveChain;
   var value = ta.value;
   if (value === (ta.dataset.saved != null ? ta.dataset.saved : (it.note || ''))) {
@@ -1562,24 +1580,34 @@ function saveNote(quiet){
     return window.api.saveNote({ projectPath: it.projPath, relPath: it.relPath, note: value, kind: it.kind });
   }).then(function(r){
     if (!r || !r.ok) {
-      setNoteStatus('保存失败', true);
-      updateNoteSaveState();
+      var curErr = document.getElementById('note-edit');
+      if (curErr && curErr.dataset.key === key) {
+        setNoteStatus('保存失败', true);
+        updateNoteSaveState();
+      }
       toast('备注保存失败：' + ((r && r.error) || '未知错误'), true);
       return;
     }
-    syncLocalNote(it.key, value);
-    markNoteSaved(value);
-    setNoteStatus('已保存');
-    flashNoteStatus();
-    var node = main.querySelector('[data-key="' + cssEscape(it.key) + '"] .rnote');
+    syncLocalNote(key, value);
+    var cur = document.getElementById('note-edit');
+    var mounted = !!(cur && cur.dataset.key === key);
+    if (mounted) {
+      markNoteSaved(value);
+      setNoteStatus('已保存');
+      flashNoteStatus();
+    }
+    var node = main.querySelector('[data-key="' + cssEscape(key) + '"] .rnote');
     if (node) {
       node.textContent = value ? firstLine(value) : '无备注';
       node.classList.toggle('is-empty', !value);
     }
-    if (!quiet) toast('备注已保存');
+    if (!quiet && mounted) toast('备注已保存');
   }).catch(function(e){
-    setNoteStatus('保存失败', true);
-    updateNoteSaveState();
+    var curErr2 = document.getElementById('note-edit');
+    if (curErr2 && curErr2.dataset.key === key) {
+      setNoteStatus('保存失败', true);
+      updateNoteSaveState();
+    }
     toast('备注保存失败：' + (e && e.message || e), true);
   });
   return noteSaveChain;
@@ -1990,6 +2018,7 @@ document.addEventListener('click', async function(e){
   var oc = e.target.closest('[data-ocat]');
   if (oc) {
     S.outCat = oc.dataset.ocat;
+    S.outSel = null;
     render();
     return;
   }
@@ -2133,6 +2162,7 @@ document.addEventListener('input', function(e){
   if (q) {
     S.query[q.dataset.q] = q.value;
     S.focusQ = q.dataset.q;
+    if (q.dataset.q === 'detail') reconcileOutSel();
     render();
     return;
   }

@@ -53,6 +53,7 @@ function buildFull() {
   write(`${p014}/${prRel}`, 'PST WRITE FIXTURE PR\n');
   write(`${p014}/${draftRel}`, 'PST WRITE FIXTURE AE DRAFT\n');
   write(`${p014}/06_EXPORT输出成片/03_FINAL最终交付版/星河汽车_VF_1080p.mp4`, 'PST WRITE FIXTURE FINAL\n');
+  write(`${p014}/06_EXPORT输出成片/01_DRAFT草稿版/星河汽车_草稿_1080p.mp4`, 'PST WRITE FIXTURE DRAFT\n');
   write(`${p014}/.project_notes.json`, JSON.stringify(notes([
     { relPath: rel(aeRel), kind: 'AE', star: '', note: '', updatedAt: '2026-12-10 09:00', extraFlag: 'keep-me' },
     { relPath: rel(cgRel), kind: 'CG', star: '', note: '车漆高光别动', updatedAt: '2026-12-10 09:10', extraFlag: 'keep-me' },

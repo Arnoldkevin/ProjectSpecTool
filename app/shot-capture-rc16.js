@@ -13,6 +13,21 @@
 const fs = require('fs');
 const path = require('path');
 
+function rgbOf(s) {
+  const m = String(s).match(/rgba?\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+function relLum(c) {
+  const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+}
+function contrastRatio(a, b) {
+  const ca = rgbOf(a), cb = rgbOf(b);
+  if (!ca || !cb) return 0;
+  const la = relLum(ca), lb = relLum(cb);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
 async function runShotCapture({ win, dir, mode, state }) {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const checks = [];
@@ -74,6 +89,36 @@ async function runShotCapture({ win, dir, mode, state }) {
   };
   const bodyFont = () => js('getComputedStyle(document.body).fontSize');
   const rowHeight = sel => js('(function(){var e=document.querySelector(' + JSON.stringify(sel) + ');return e?Math.round(e.getBoundingClientRect().height):-1;})()');
+  const auditDetail = () => js('(function(){' +
+    'var doc=document.documentElement;' +
+    'var content=document.querySelector(".page-detail .content");' +
+    'var fc=document.querySelector(".filterrow .fchips");' +
+    'var fcr=fc?fc.getBoundingClientRect():null;' +
+    'var chips=Array.prototype.map.call(document.querySelectorAll(".filterrow .fchip"),function(e){var r=e.getBoundingClientRect();return {t:e.textContent.trim(),x:Math.round(r.left),right:Math.round(r.right),w:Math.round(r.width)};});' +
+    'var wrap=document.querySelector(".dtable-scroll")||document.querySelector(".tablewrap");' +
+    'var wr=wrap?wrap.getBoundingClientRect():null;' +
+    'var phead=document.querySelector(".phead");var pr=phead?phead.getBoundingClientRect():null;' +
+    'var pn=document.querySelector(".phead-name");var pnr=pn?pn.getBoundingClientRect():null;' +
+    'var pRight=document.querySelector(".phead-right");var prr=pRight?pRight.getBoundingClientRect():null;' +
+    'var pChips=document.querySelector(".phead-chips");var pcr=pChips?pChips.getBoundingClientRect():null;' +
+    'var pTools=document.querySelector(".phead-tools");var ptr=pTools?pTools.getBoundingClientRect():null;' +
+    'var firstCell=document.querySelector(".erow .rname")||document.querySelector(".orow .rname");var fcw=firstCell?Math.round(firstCell.getBoundingClientRect().width):-1;' +
+    'var openLabel=document.querySelector(".orow [data-act=\\"open-file-out\\"] .oact-label");' +
+    'return {win:innerWidth,doc:doc.scrollWidth,content:content?Math.round(content.getBoundingClientRect().width):-1,' +
+    'fchips:fcr?{left:Math.round(fcr.left),right:Math.round(fcr.right),w:Math.round(fcr.width),sw:fc.scrollWidth,cw:fc.clientWidth}:null,' +
+    'chips:chips,' +
+    'wrap:wrap&&wr?{left:Math.round(wr.left),right:Math.round(wr.right),w:Math.round(wr.width),sw:wrap.scrollWidth,cw:wrap.clientWidth}:null,' +
+    'phead:pr?{left:Math.round(pr.left),right:Math.round(pr.right)}:null,' +
+    'name:pnr?{left:Math.round(pnr.left),right:Math.round(pnr.right),top:Math.round(pnr.top),bottom:Math.round(pnr.bottom),w:Math.round(pnr.width)}:null,' +
+    'right:prr?{top:Math.round(prr.top),bottom:Math.round(prr.bottom),left:Math.round(prr.left),right:Math.round(prr.right),w:Math.round(prr.width)}:null,' +
+    'chipsBox:pcr?{top:Math.round(pcr.top),right:Math.round(pcr.right),h:Math.round(pcr.height)}:null,' +
+    'tools:ptr?{left:Math.round(ptr.left),right:Math.round(ptr.right)}:null,' +
+    'firstCellW:fcw,openLabel:openLabel?getComputedStyle(openLabel).display:"none"};})()');
+  const clickChip = async key => {
+    const ok = await js('(function(){var e=document.querySelector(\'[data-ocat="' + key + '"]\');if(!e)return false;e.click();return true;})()');
+    await sleep(280);
+    return ok;
+  };
 
   fs.mkdirSync(dir, { recursive: true });
   try { win.setContentSize(1440, 900); } catch (e) {}
@@ -131,6 +176,9 @@ async function runShotCapture({ win, dir, mode, state }) {
     check(await js('window.__pst.recentGroupCount()') > 0, '最近改动按时间分组');
     const groupTitles = await js('window.__pst.recentGroupTitles()');
     check(groupTitles.every(t => ['今天', '昨天', '本周', '更早'].indexOf(t) >= 0), '分组标题为今天/昨天/本周/更早', groupTitles.join('/'));
+    check(await js('!document.querySelector(".page[data-page=\\"recent\\"] .gh-d")'), '最近改动组头只留标题与数量');
+    const recentSub = await js('(function(){var e=document.querySelector(".page[data-page=\\"recent\\"] .ph-sub");return e?e.textContent:"";})()');
+    check(/今天/.test(recentSub) && /更早/.test(recentSub), '分组提示只在页面副标题出现一次', recentSub);
     await shot('01-最近改动.png');
 
     /* ---------------- Ctrl K 聚焦页面搜索 ---------------- */
@@ -188,7 +236,7 @@ async function runShotCapture({ win, dir, mode, state }) {
     check(pIcon && pIcon.w >= 40 && pIcon.w <= 44, '项目图标 40–44px 圆角方块', pIcon && pIcon.w);
     check(await js('(function(){var e=document.querySelector(".phead-icon");return e?getComputedStyle(e).transform:"none";})()') === 'none', '项目图标不旋转');
     const pName = await rect('.phead-name');
-    check(pName && pName.fs === '21px' && pName.fw === '400', '项目名 21px（大档）/ 400', pName && (pName.fs + '/' + pName.fw));
+    check(pName && pName.fs === '21px' && pName.fw === '600', '项目名 21px（大档）/ 600', pName && (pName.fs + '/' + pName.fw));
     check(await js('document.querySelectorAll(".phead-stats .pstat").length') === 3, '详情页头三个统计数字');
     check(await js('document.querySelectorAll(".phead-chips .phead-chip").length') === 5, '详情元信息横排 5 个 chips');
     check(await js('!!document.querySelector(".phead-tools .btn.icon[aria-label=\\"打开项目目录\\"]")'), '打开项目目录为纯图标按钮且保留 aria-label');
@@ -324,6 +372,10 @@ async function runShotCapture({ win, dir, mode, state }) {
     check(await js('window.__pst.wallFoldableCount()') > 0, '月份分组标题可折叠', await js('window.__pst.wallFoldableCount()'));
     const monthTitles = await js('window.__pst.wallGroupTitles()');
     check(monthTitles.every(t => t === '更早' || /^\d{4} 年 \d{1,2} 月$/.test(t)), '月份标题为 YYYY 年 M 月', monthTitles.join('/'));
+    check(await js('!document.querySelector(".page[data-page=\\"all\\"] .gh-d")'), '全部项目组头只留标题与数量');
+    const monthHeadTexts = await js('Array.prototype.map.call(document.querySelectorAll(".page[data-page=\\"all\\"] .gh"),function(e){return e.textContent.replace(/\\s+/g," ").trim();})');
+    check(monthHeadTexts.every(t => !/按最后修改月份|更早的|更早 更早|今天修改|昨天修改/.test(t)),
+      '组头无重复分组提示（含「更早」不重复）', monthHeadTexts.join(' | '));
     await shot('24-全部项目-月份展开-列表.png');
     await js('(function(){var e=document.querySelector(".gh-fold");if(e)e.click();return true;})()');
     await sleep(360);
@@ -350,12 +402,36 @@ async function runShotCapture({ win, dir, mode, state }) {
 
     /* ---------------- hover / 当前激活 ---------------- */
     await hover('.wrow:not(.is-active)');
+    const hoverRow = await js('(function(){var e=document.querySelector(".wrow:hover");if(!e)return null;var cs=getComputedStyle(e);var pb=getComputedStyle(e,"::before");'
+      + 'var act=document.querySelector(".wrow.is-active");var acs=act?getComputedStyle(act):null;var apb=act?getComputedStyle(act,"::before"):null;'
+      + 'return {bg:cs.backgroundColor,shadow:cs.boxShadow,bar:pb.width,activeBg:acs?acs.backgroundColor:"",activeBar:apb?apb.width:""};})()');
+    const rowHoverContrast = hoverRow ? contrastRatio(hoverRow.bg, 'rgb(255,255,255)') : 0;
+    const rowBorderContrast = hoverRow ? contrastRatio('rgb(15,118,110)', 'rgb(255,255,255)') : 0;
+    check(hoverRow && /rgb\(234,\s*245,\s*242\)/.test(hoverRow.bg), '列表 hover 为浅玉青底', hoverRow && hoverRow.bg);
+    check(hoverRow && /rgb\(15,\s*118,\s*110\)/.test(hoverRow.shadow), '列表 hover 有 1px 玉青边框', hoverRow && hoverRow.shadow);
+    check(hoverRow && hoverRow.bar === '2px', '列表 hover 左侧 2px 竖条', hoverRow && hoverRow.bar);
+    check(rowHoverContrast >= 1.1 && rowBorderContrast >= 4.5,
+      '列表 hover 对比可测（底色 vs 白 ' + rowHoverContrast.toFixed(2) + ':1，边框 vs 白 ' + rowBorderContrast.toFixed(2) + ':1）');
+    check(hoverRow && hoverRow.activeBg && hoverRow.activeBg !== hoverRow.bg && hoverRow.activeBar === '3px',
+      'hover 仍弱于 active（active 3px + 浅玉青底）', hoverRow && (hoverRow.activeBg + ' / ' + hoverRow.activeBar));
     await shot('28-全部项目-hover-列表.png', true);
     await hover('.whead');
     await shot('29-全部项目-激活-列表.png');
     await apply({ page: 'all', wallMode: 'cards', wallGroup: 'time' });
     await waitJs('!!document.querySelector(".wcard")', 6000);
     await hover('.wcard:not(.is-active)');
+    const hoverCard = await js('(function(){var e=document.querySelector(".wcard:hover");if(!e)return null;var cs=getComputedStyle(e);var pb=getComputedStyle(e,"::before");'
+      + 'var act=document.querySelector(".wcard.is-active");var acs=act?getComputedStyle(act):null;var apb=act?getComputedStyle(act,"::before"):null;'
+      + 'return {bg:cs.backgroundColor,border:cs.borderTopColor,bar:pb.width,activeBg:acs?acs.backgroundColor:"",activeBar:apb?apb.width:""};})()');
+    const cardHoverContrast = hoverCard ? contrastRatio(hoverCard.bg, 'rgb(255,255,255)') : 0;
+    const cardBorderContrast = hoverCard ? contrastRatio(hoverCard.border, 'rgb(255,255,255)') : 0;
+    check(hoverCard && /rgb\(234,\s*245,\s*242\)/.test(hoverCard.bg), '卡片 hover 为浅玉青底', hoverCard && hoverCard.bg);
+    check(hoverCard && /rgb\(15,\s*118,\s*110\)/.test(hoverCard.border), '卡片 hover 有 1px 玉青边框', hoverCard && hoverCard.border);
+    check(hoverCard && hoverCard.bar === '2px', '卡片 hover 左侧 2px 竖条', hoverCard && hoverCard.bar);
+    check(cardHoverContrast >= 1.1 && cardBorderContrast >= 4.5,
+      '卡片 hover 对比可测（底色 vs 白 ' + cardHoverContrast.toFixed(2) + ':1，边框 vs 白 ' + cardBorderContrast.toFixed(2) + ':1）');
+    check(hoverCard && hoverCard.activeBg && hoverCard.activeBg !== hoverCard.bg && hoverCard.activeBar === '3px',
+      '卡片 hover 仍弱于 active（active 3px + 浅玉青底）', hoverCard && (hoverCard.activeBg + ' / ' + hoverCard.activeBar));
     await shot('30-全部项目-hover-卡片.png', true);
     await hover('.whead');
     await shot('31-全部项目-激活-卡片.png');
@@ -427,6 +503,108 @@ async function runShotCapture({ win, dir, mode, state }) {
     await shotRect('37-标题栏-无搜索框.png', 0, 0, 1440, 44);
     check(await js('!document.querySelector("#tb-search")'), '标题栏 DOM 中没有搜索胶囊');
 
+    /* ---------------- 38..44 窄宽度 / 宽检查器 ---------------- */
+    const setSize = async (w, h) => { try { win.setContentSize(w, h); } catch (e) {} await sleep(480); };
+    const chipsWithin = a => !!(a.fchips && a.chips.length === 5 && a.chips.every(c => c.right <= a.fchips.right + 1 && c.x >= a.fchips.left - 1));
+    const noDocOverflow = a => a.doc <= a.win;
+
+    await setSize(1280, 800);
+    await apply({ page: 'detail', detailPath: proj.path, detailView: 'eng', detailSelected: firstEng, inspWidth: 380 });
+    await waitJs('!!document.querySelector(".phead") && !!document.querySelector(".insp")', 10000);
+    const a1280eng = await auditDetail();
+    check(a1280eng.content >= 620 && a1280eng.content <= 700, '1280 + 380：内容区约 660px', a1280eng.content);
+    check(noDocOverflow(a1280eng), '1280 + 380：页面无横向溢出', a1280eng.win + '/' + a1280eng.doc);
+    check(chipsWithin(a1280eng), '1280 + 380：工程筛选 5 项全部可见不被裁', JSON.stringify(a1280eng.chips));
+    check(a1280eng.fchips && a1280eng.fchips.sw <= a1280eng.fchips.cw + 1, '1280 + 380：工程筛选无需横向滚动', a1280eng.fchips && (a1280eng.fchips.sw + '/' + a1280eng.fchips.cw));
+    await shot('38-1280-工程筛选行.png');
+
+    await apply({ page: 'detail', detailPath: proj.path, detailView: 'out', detailOutCat: 'all', inspWidth: 380 });
+    await waitJs('!!document.querySelector(".orow")', 8000);
+    const firstOutNarrow = await js('(function(){var e=document.querySelector(".orow");return e?e.dataset.key:"";})()');
+    await apply({ page: 'detail', detailPath: proj.path, detailView: 'out', detailOutCat: 'all', outputSelected: firstOutNarrow, inspWidth: 380 });
+    const a1280out = await auditDetail();
+    check(noDocOverflow(a1280out), '1280 + 380：产出页无横向溢出', a1280out.win + '/' + a1280out.doc);
+    check(chipsWithin(a1280out), '1280 + 380：产出筛选 5 项全部可见（含 POSTER）', JSON.stringify(a1280out.chips));
+    const posterChip = a1280out.chips.find(c => /POSTER/.test(c.t));
+    check(!!posterChip && posterChip.right <= a1280out.fchips.right + 1, '1280 + 380：POSTER 可见', posterChip && JSON.stringify(posterChip));
+    await shot('39-1280-产出筛选行.png');
+    check(await clickChip('POSTER'), '1280 + 380：POSTER 可点击');
+    const posterCats = await js('window.__pst.outputRowCats()');
+    check(posterCats.length > 0 && posterCats.every(c => c === 'POSTER'), '1280 + 380：点击 POSTER 后只剩封面', posterCats.join('/'));
+    check(await js('window.__pst.outputSelectedKey()') === null, '切换产出分类后检查器清空（1280）');
+    check(!(await js('!!document.querySelector(".insp")')), '切换产出分类后不显示旧产出检查器（1280）');
+
+    await setSize(1280, 800);
+    await apply({ page: 'detail', detailPath: proj.path, detailView: 'eng', detailSelected: firstEng, inspWidth: 560 });
+    await waitJs('!!document.querySelector(".insp")', 8000);
+    const a1280w = await auditDetail();
+    check(noDocOverflow(a1280w), '1280 + 560：页面无横向溢出', a1280w.win + '/' + a1280w.doc);
+    check(a1280w.right && a1280w.name && a1280w.right.top >= a1280w.name.top, '1280 + 560：右侧计数/动作换到下一行', JSON.stringify(a1280w.right));
+    check(a1280w.name && a1280w.name.right <= a1280w.phead.right + 1, '1280 + 560：项目名不超出头部', a1280w.name && a1280w.name.right + '/' + a1280w.phead.right);
+    check(a1280w.tools && a1280w.tools.right <= a1280w.phead.right + 1, '1280 + 560：头部工具不溢出', a1280w.tools && a1280w.tools.right);
+    check(a1280w.chipsBox && a1280w.chipsBox.right <= a1280w.phead.right + 1, '1280 + 560：头部 chips 不裁切', a1280w.chipsBox && a1280w.chipsBox.right);
+    check(a1280w.wrap && a1280w.wrap.sw > a1280w.wrap.cw, '1280 + 560：工程表格可横向滚动（表头与行同步）', a1280w.wrap && (a1280w.wrap.sw + '/' + a1280w.wrap.cw));
+    check(a1280w.firstCellW >= 170, '1280 + 560：工程名称列不被压缩', a1280w.firstCellW);
+    check(await rowHeight('.dtable-scroll .thead-eng') > 0, '1280 + 560：表头在滚动容器内');
+    await shot('40-1280-560-详情.png');
+
+    await apply({ page: 'detail', detailPath: proj.path, detailView: 'out', detailOutCat: 'all', outputSelected: firstOutNarrow, inspWidth: 560 });
+    await waitJs('!!document.querySelector(".orow")', 8000);
+    const a1280wo = await auditDetail();
+    check(noDocOverflow(a1280wo), '1280 + 560：产出页无横向溢出', a1280wo.win + '/' + a1280wo.doc);
+    check(a1280wo.openLabel === 'none', '1280 + 560：产出打开按钮只留图标', a1280wo.openLabel);
+    check(await js('!!document.querySelector(".orow .rname[title]") && !!document.querySelector(".orow [data-act=\\"open-file-out\\"][title]")'),
+      '1280 + 560：窄产出列保留 title 提示');
+    check(a1280wo.firstCellW >= 170, '1280 + 560：产出文件名列优先', a1280wo.firstCellW);
+    check(a1280wo.wrap && a1280wo.wrap.sw > a1280wo.wrap.cw, '1280 + 560：产出表格可横向滚动', a1280wo.wrap && (a1280wo.wrap.sw + '/' + a1280wo.wrap.cw));
+    check(a1280wo.fchips && a1280wo.fchips.sw > a1280wo.fchips.cw, '1280 + 560：筛选项可横向滚动不被裁', a1280wo.fchips && (a1280wo.fchips.sw + '/' + a1280wo.fchips.cw));
+    const posterAfterScroll = await js('(function(){var fc=document.querySelector(".filterrow .fchips");var e=document.querySelector(\'[data-ocat="POSTER"]\');if(!fc||!e)return null;fc.scrollLeft=fc.scrollWidth;var r=e.getBoundingClientRect(),f=fc.getBoundingClientRect();return {right:Math.round(r.right),fr:Math.round(f.right),x:Math.round(r.left),fl:Math.round(f.left)};})()');
+    check(posterAfterScroll && posterAfterScroll.right <= posterAfterScroll.fr + 1 && posterAfterScroll.x >= posterAfterScroll.fl - 1,
+      '1280 + 560：滚到末尾后 POSTER 可见', JSON.stringify(posterAfterScroll));
+    check(await clickChip('POSTER'), '1280 + 560：POSTER 可点击');
+    const posterCats560 = await js('window.__pst.outputRowCats()');
+    check(posterCats560.length > 0 && posterCats560.every(c => c === 'POSTER'), '1280 + 560：POSTER 筛选生效', posterCats560.join('/'));
+    await apply({ page: 'detail', detailPath: proj.path, detailView: 'out', detailOutCat: 'all', outputSelected: firstOutNarrow, inspWidth: 560 });
+    await shot('41-1280-560-产出.png');
+
+    await setSize(1440, 900);
+    await apply({ page: 'detail', detailPath: proj.path, detailView: 'eng', detailSelected: firstEng, inspWidth: 560 });
+    const a1440w = await auditDetail();
+    check(noDocOverflow(a1440w), '1440 + 560：页面无横向溢出', a1440w.win + '/' + a1440w.doc);
+    check(a1440w.right && a1440w.name && a1440w.right.top >= a1440w.name.top, '1440 + 560：头部右侧换到下一行', JSON.stringify(a1440w.right));
+    check(a1440w.name && a1440w.name.right <= a1440w.phead.right + 1 && a1440w.tools.right <= a1440w.phead.right + 1,
+      '1440 + 560：项目名与工具不溢出', a1440w.name && (a1440w.name.right + '/' + a1440w.phead.right));
+    check(a1440w.wrap && a1440w.wrap.sw > a1440w.wrap.cw, '1440 + 560：工程表格横向滚动而非裁列', a1440w.wrap && (a1440w.wrap.sw + '/' + a1440w.wrap.cw));
+    check(a1440w.firstCellW >= 170, '1440 + 560：工程名称列完整', a1440w.firstCellW);
+    await shot('42-1440-560-详情头部与表格.png');
+    await apply({ page: 'detail', detailPath: proj.path, detailView: 'out', detailOutCat: 'all', outputSelected: firstOutNarrow, inspWidth: 560 });
+    const a1440wo = await auditDetail();
+    check(noDocOverflow(a1440wo), '1440 + 560：产出页无横向溢出', a1440wo.win + '/' + a1440wo.doc);
+    check(a1440wo.openLabel === 'none', '1440 + 560：产出打开按钮只留图标', a1440wo.openLabel);
+    check(a1440wo.firstCellW >= 200, '1440 + 560：产出文件名列优先', a1440wo.firstCellW);
+    await shot('43-1440-560-产出.png');
+
+    await setSize(1280, 800);
+    await apply({ page: 'detail', detailPath: proj.path, detailView: 'struct', inspWidth: 380 });
+    await waitJs('!!document.querySelector(".filterrow .fsummary")', 8000);
+    const structSummary = await js('(function(){var e=document.querySelector(".filterrow .fsummary");return e?e.textContent.replace(/\\s+/g," ").trim():"";})()');
+    check(/个标准目录/.test(structSummary) && /正常/.test(structSummary) && /空/.test(structSummary) && /缺失/.test(structSummary),
+      '结构页筛选行左侧有摘要', structSummary);
+    const structFilter = await auditDetail();
+    check(noDocOverflow(structFilter), '结构页筛选行不溢出', structFilter.win + '/' + structFilter.doc);
+    await shot('44-1280-结构筛选行.png');
+    const filterHeightsNarrow = [];
+    for (const view of ['eng', 'out', 'struct']) {
+      await apply({ page: 'detail', detailPath: proj.path, detailView: view, inspWidth: 380 });
+      await sleep(160);
+      filterHeightsNarrow.push(await rowHeight('.filterrow'));
+    }
+    check(filterHeightsNarrow.every(h => h === filterHeightsNarrow[0]) && filterHeightsNarrow[0] > 0,
+      '1280 + 380：三段筛选行高度一致', filterHeightsNarrow.join('/'));
+
+    await setSize(1440, 900);
+    await apply({ page: 'recent', onboarding: false });
+
     /* ---------------- 表头 / 字号 ---------------- */
     await apply({ page: 'recent' });
     const thead = await rect('.page[data-page="recent"] .thead');
@@ -438,7 +616,7 @@ async function runShotCapture({ win, dir, mode, state }) {
     check(navi && navi.h === 34, '侧栏导航项高 34px', navi && navi.h);
 
     const files = fs.readdirSync(dir).filter(n => /^\d{2}-.*\.png$/.test(n)).sort();
-    check(files.length >= 37, '输出 16 页 + 21 张新增证据截图', files.length);
+    check(files.length >= 44, '输出 16 页 + 28 张证据截图（含窄宽度/宽检查器）', files.length);
   } catch (e) {
     check(false, 'RC16 截图执行异常', e && e.message || e);
   }

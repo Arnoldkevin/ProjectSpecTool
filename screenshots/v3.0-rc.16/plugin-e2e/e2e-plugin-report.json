@@ -1,11 +1,11 @@
 {
   "pass": true,
-  "override": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-plugin-e2e-20261212071104-targets",
+  "override": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-plugin-e2e-20261212084151-targets",
   "checks": [
     {
       "name": "部署目标已重定向到临时目录",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-plugin-e2e-20261212071104-targets"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-plugin-e2e-20261212084151-targets"
     },
     {
       "name": "插件源文件齐全",
@@ -90,7 +90,7 @@
     {
       "name": "部署后所有目标均为已是最新",
       "pass": true,
-      "detail": "{\"AE:23fc533c4a2a5669\":\"current\",\"AE:2e5feb17d55d299a\":\"current\",\"C4D:6b3511cff2185164\":\"current\",\"C4D:756e1cb78e605aa1\":\"current\",\"Blender:3e4f1281c01ac1a8\":\"current\",\"Blender:0fec5ac09a849a8b\":\"current\"}"
+      "detail": "{\"AE:51718aadf257c496\":\"current\",\"AE:93780a65d05084cf\":\"current\",\"C4D:8e3132f0089c4fa9\":\"current\",\"C4D:1489327aa3e0460e\":\"current\",\"Blender:476d4637dc71ce8d\":\"current\",\"Blender:e7c9795cbdc4e654\":\"current\"}"
     },
     {
       "name": "全新安装：AE 2025 文件 SHA-256 与源一致",
@@ -125,12 +125,12 @@
     {
       "name": "AE 覆盖前已备份 .bak-<时间戳>",
       "pass": true,
-      "detail": "项目规范助手.jsx.bak-20261212-151108"
+      "detail": "项目规范助手.jsx.bak-20261212-164155"
     },
     {
       "name": "C4D 覆盖前已备份 .bak-<时间戳>",
       "pass": true,
-      "detail": "ProjectSpecHelper.pyp.bak-20261212-151108"
+      "detail": "ProjectSpecHelper.pyp.bak-20261212-164155"
     },
     {
       "name": "备份内容为旧版文件",
@@ -165,7 +165,7 @@
     {
       "name": "tool_root 标记写入临时树（未污染 LOCALAPPDATA）",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-plugin-e2e-20261212071104-targets\\.pst-tool-root.txt"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-plugin-e2e-20261212084151-targets\\.pst-tool-root.txt"
     },
     {
       "name": "UI 显示每个目标的部署结果",
@@ -238,5 +238,5 @@
       "detail": "未找到部署目标（../../etc），请重新检测后重试"
     }
   ],
-  "finishedAt": "2026-12-12T07:11:11.671Z"
+  "finishedAt": "2026-12-12T08:41:58.653Z"
 }

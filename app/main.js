@@ -187,7 +187,16 @@ function normalDensity(v) {
   return ['compact', 'standard', 'relaxed'].indexOf(v) >= 0 ? v : 'standard';
 }
 
-// 产出备注：按绝对路径存，值限制 500 字；忽略空值与非法类型。
+// 产出备注：key 为相对 projectsRoot 的路径（项目目录移动后仍能命中），值限制 500 字。
+function outputNoteKeyNorm(k) {
+  return String(k || '').replace(/\//g, '\\').toLowerCase();
+}
+function outputNoteRelKey(root, fullPath) {
+  if (!root || !fullPath) return '';
+  const rel = path.relative(path.resolve(root), path.resolve(fullPath));
+  if (!rel || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) return '';
+  return rel.replace(/\//g, '\\');
+}
 function normalOutputNotes(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
   const out = {};
@@ -1156,12 +1165,15 @@ function buildProjectDetail(projectPath) {
   const outputs = scanOutputs(projectPath, rules);
   outputs.sort((a, b) => b.mtime - a.mtime);
   const noteMap = new Map();
+  const notesRoot = config.projectsRoot || '';
   for (const k of Object.keys(config.outputNotes || {})) {
-    noteMap.set(path.resolve(k).toLowerCase(), String(config.outputNotes[k] || '').slice(0, 500));
+    const nk = outputNoteKeyNorm(k);
+    if (nk) noteMap.set(nk, String(config.outputNotes[k] || '').slice(0, 500));
   }
   for (const o of outputs) {
     o.date = fmtFull(o.mtime);
-    o.note = noteMap.get(path.resolve(o.fullPath).toLowerCase()) || '';
+    const relNoteKey = outputNoteRelKey(notesRoot, o.fullPath);
+    o.note = relNoteKey ? (noteMap.get(outputNoteKeyNorm(relNoteKey)) || '') : '';
   }
   const structure = scanStructure(projectPath, rules);
 
@@ -2659,7 +2671,7 @@ function registerIpc() {
     }
   });
 
-  // 产出备注：写回用户 config.json 的 outputNotes（按绝对路径），不走项目目录
+  // 产出备注：写回用户 config.json 的 outputNotes（key 相对 projectsRoot），不走项目目录
   ipcMain.handle('app:saveOutputNote', (_e, payload) => {
     try {
       const { projectPath, filePath, note } = payload || {};
@@ -2673,15 +2685,18 @@ function registerIpc() {
       const ext = path.extname(full).toLowerCase();
       if (OUTPUT_EXTS.indexOf(ext) < 0) return { ok: false, error: '不是可识别的产出文件' };
       const cfg = readConfigObject();
+      const relKey = outputNoteRelKey(cfg.projectsRoot, full);
+      if (!relKey) return { ok: false, error: '产出不在当前项目根目录内' };
       const map = normalOutputNotes(cfg.outputNotes);
-      // 同一路径大小写不同视为同一条，先清掉旧键再写入当前绝对路径
+      // 同一文件（相对路径大小写不同，或旧版绝对路径键）只保留一条
       for (const k of Object.keys(map)) {
-        if (path.resolve(k).toLowerCase() === full.toLowerCase() && k !== full) delete map[k];
+        if (outputNoteKeyNorm(k) === outputNoteKeyNorm(relKey)) { delete map[k]; continue; }
+        if (path.isAbsolute(k) && path.resolve(k).toLowerCase() === full.toLowerCase()) delete map[k];
       }
-      if (note) map[full] = note; else delete map[full];
+      if (note) map[relKey] = note; else delete map[relKey];
       cfg.outputNotes = map;
       saveConfigObject(cfg);
-      return { ok: true, note: note };
+      return { ok: true, note: note, key: relKey };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }

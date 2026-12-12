@@ -143,7 +143,42 @@ async function runRegression(ctx) {
       check(await js('document.getElementById("note-save").disabled') === true, '保存后工程备注按钮回到禁用');
       check((await textOf('#note-status')) === '已保存', '保存后显示「已保存」', await textOf('#note-status'));
 
+      // 保存竞态：改 A 后立刻点 B，B 不能被写成「已保存 / 按钮可用」
+      await apply({ page: 'recent' });
+      const raceKeys = await js('Array.prototype.map.call(document.querySelectorAll(".rrow"),function(e){return e.dataset.key;}).slice(0,2)');
+      check(raceKeys.length === 2, '竞态用例找到两个工程 A/B', raceKeys.join(' | '));
+      if (raceKeys.length === 2) {
+        const raceA = raceKeys[0], raceB = raceKeys[1];
+        const raceItem = all.find(x => x.key === raceA);
+        await apply({ page: 'recent', select: raceA });
+        const raceNote = 'RC16 竞态 A ' + Date.now();
+        await js('(function(){var t=document.getElementById("note-edit");if(!t)return false;'
+          + 't.value=' + JSON.stringify(raceNote) + ';t.dispatchEvent(new Event("input",{bubbles:true}));'
+          + 't.dispatchEvent(new FocusEvent("focusout",{bubbles:true}));'
+          + 'var rows=document.querySelectorAll(".rrow");for(var i=0;i<rows.length;i++){if(rows[i].dataset.key!==' + JSON.stringify(raceA) + '){rows[i].dispatchEvent(new MouseEvent("click",{bubbles:true}));break;}}'
+          + 'return true;})()');
+        await waitJs('(function(){var t=document.getElementById("note-edit");return !!t&&t.dataset.key!==' + JSON.stringify(raceA) + ';})()', 4000);
+        const raceUi = await js('(function(){var t=document.getElementById("note-edit");var s=document.getElementById("note-status");var b=document.getElementById("note-save");'
+          + 'return {key:t?t.dataset.key:"",status:s?s.textContent:"",disabled:b?b.disabled:null};})()');
+        check(raceUi.key === raceB, '竞态：点 B 后检查器切换到 B', raceUi.key);
+        let raceSaved = false;
+        for (let i = 0; i < 80; i++) {
+          if (raceItem) {
+            const obj = readJson(path.join(raceItem.projPath, '.project_notes.json'));
+            const itm = obj && Array.isArray(obj.items) ? obj.items.find(x => sameRel(x.relPath, raceItem.relPath)) : null;
+            if (itm && itm.note === raceNote) { raceSaved = true; break; }
+          }
+          await sleep(100);
+        }
+        check(raceSaved, '竞态：A 的备注仍然成功落盘');
+        const raceUi2 = await js('(function(){var t=document.getElementById("note-edit");var s=document.getElementById("note-status");var b=document.getElementById("note-save");'
+          + 'return {key:t?t.dataset.key:"",status:s?s.textContent:"",disabled:b?b.disabled:null};})()');
+        check(raceUi2.key === raceB && raceUi2.status !== '已保存', '竞态：B 不出现「已保存」', raceUi2.key + ' / ' + raceUi2.status);
+        check(raceUi2.disabled === true, '竞态：B 保存按钮不为可用', raceUi2.disabled);
+      }
+
       // 工程改名
+      await apply({ page: 'recent', select: ae.key });
       const newContent = 'RC16改名' + (Date.now() % 1000);
       const plan = ctx.computeRenamePlan(ae.projPath, ae.relPath, newContent);
       check(plan && plan.ok, '改名预览通过校验', plan && (plan.previewName || plan.error));
@@ -301,6 +336,52 @@ async function runRegression(ctx) {
         check(taVal === outNote, '重新打开检查器备注仍为写入内容');
         check(await js('document.getElementById("output-note-save").disabled') === true, '保存后保存按钮回到禁用');
         await shot('write-output-note.png');
+
+        // 6) 产出备注 key 改为相对 projectsRoot 的路径
+        cfg = ctx.readConfig();
+        const outKeys = Object.keys((cfg && cfg.outputNotes) || {});
+        const rootNow = String((cfg && cfg.projectsRoot) || '');
+        const expectedRel = path.relative(rootNow, outProj.key).replace(/\//g, '\\');
+        check(outKeys.length > 0 && outKeys.every(k => !path.isAbsolute(k)), '产出备注 key 为相对路径', outKeys.join(' | '));
+        check(outKeys.every(k => k.toLowerCase().indexOf(rootNow.toLowerCase()) < 0), '产出备注 key 不含项目根绝对前缀', rootNow);
+        check(outKeys.some(k => k.replace(/\//g, '\\').toLowerCase() === expectedRel.toLowerCase()),
+          '产出备注 key 与相对 projectsRoot 路径一致', expectedRel);
+
+        // 5) 产出分类切换后检查器清空
+        await apply({ page: 'detail', detailPath: outProj.path, detailView: 'out', detailOutCat: 'all', outputSelected: outProj.key });
+        await waitJs('!!document.querySelector(".orow")', 6000);
+        const selOutCat = await js('(function(){var e=document.querySelector(".orow[aria-selected=\\"true\\"]");return e?e.dataset.cat:"";})()');
+        const otherCat = selOutCat === 'POSTER' ? 'DRAFT' : 'POSTER';
+        await click('[data-ocat="' + otherCat + '"]');
+        await sleep(320);
+        check(await js('window.__pst.outputSelectedKey()') === null, '切换产出分类后 S.outSel 清空', await js('window.__pst.outputSelectedKey()'));
+        check(!(await js('!!document.querySelector(".insp")')), '切换产出分类后不显示已被筛掉的产出检查器');
+
+        // 产出备注保存竞态：改 A 后立刻点 B
+        await apply({ page: 'detail', detailPath: outProj.path, detailView: 'out', detailOutCat: 'all', outputSelected: outProj.key });
+        await waitJs('!!document.getElementById("output-note-edit")', 6000);
+        const outRaceB = await js('(function(){var a=' + JSON.stringify(outProj.key) + ';var rows=document.querySelectorAll(".orow");for(var i=0;i<rows.length;i++){if(rows[i].dataset.key!==a)return rows[i].dataset.key;}return "";})()');
+        check(!!outRaceB, '产出竞态找到第二条产出 B', outRaceB);
+        if (outRaceB) {
+          const outRaceNote = 'RC16 产出竞态 A ' + Date.now();
+          await js('(function(){var t=document.getElementById("output-note-edit");if(!t)return false;'
+            + 't.value=' + JSON.stringify(outRaceNote) + ';t.dispatchEvent(new Event("input",{bubbles:true}));'
+            + 't.dispatchEvent(new FocusEvent("focusout",{bubbles:true}));'
+            + 'var rows=document.querySelectorAll(".orow");for(var i=0;i<rows.length;i++){if(rows[i].dataset.key===' + JSON.stringify(outRaceB) + '){rows[i].dispatchEvent(new MouseEvent("click",{bubbles:true}));break;}}'
+            + 'return true;})()');
+          await waitJs('(function(){var t=document.getElementById("output-note-edit");return !!t&&t.dataset.path===' + JSON.stringify(outRaceB) + ';})()', 4000);
+          let outRaceSaved = false;
+          for (let i = 0; i < 80; i++) {
+            cfg = ctx.readConfig();
+            if (cfg && cfg.outputNotes && Object.keys(cfg.outputNotes).some(k => cfg.outputNotes[k] === outRaceNote)) { outRaceSaved = true; break; }
+            await sleep(100);
+          }
+          check(outRaceSaved, '产出竞态：A 的备注仍然成功落盘');
+          const outRaceUi = await js('(function(){var t=document.getElementById("output-note-edit");var s=document.getElementById("output-note-status");var b=document.getElementById("output-note-save");'
+            + 'return {key:t?t.dataset.path:"",status:s?s.textContent:"",disabled:b?b.disabled:null};})()');
+          check(outRaceUi.key === outRaceB && outRaceUi.status !== '已保存', '产出竞态：B 不出现「已保存」', outRaceUi.key + ' / ' + outRaceUi.status);
+          check(outRaceUi.disabled === true, '产出竞态：B 保存按钮不为可用', outRaceUi.disabled);
+        }
       }
       await apply({ page: 'recent' });
     }
