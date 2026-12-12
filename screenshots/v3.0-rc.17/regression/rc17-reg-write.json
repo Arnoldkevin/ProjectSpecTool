@@ -15,7 +15,7 @@
     {
       "name": "写入测试运行在临时根目录",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212094617\\write-root"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212105307\\write-root"
     },
     {
       "name": "找到可测试的 AE 工程",
@@ -75,7 +75,7 @@
     {
       "name": "列表备注首行同步更新",
       "pass": true,
-      "detail": "RC17 备注 1797068780828"
+      "detail": "RC17 备注 1797072790979"
     },
     {
       "name": "Ctrl+Enter 保存备注",
@@ -115,12 +115,12 @@
     {
       "name": "竞态用例找到两个工程 A/B",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212094617\\write-root\\P017_20261205_电商大促_主视觉KV\\04_CG三维工程\\01_三维源工程\\大促_CG_主视觉_V01_凯文.c4d | C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212094617\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212105307\\write-root\\P017_20261205_电商大促_主视觉KV\\04_CG三维工程\\01_三维源工程\\大促_CG_主视觉_V01_凯文.c4d | C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212105307\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
     },
     {
       "name": "竞态：点 B 后检查器切换到 B",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212094617\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212105307\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
     },
     {
       "name": "竞态：A 的备注仍然成功落盘",
@@ -130,7 +130,7 @@
     {
       "name": "竞态：B 不出现「已保存」",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212094617\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep / "
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212105307\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep / "
     },
     {
       "name": "竞态：B 保存按钮不为可用",
@@ -140,7 +140,7 @@
     {
       "name": "改名预览通过校验",
       "pass": true,
-      "detail": "星河汽车_AE_RC17改名678_V04_凯文.aep"
+      "detail": "星河汽车_AE_RC17改名839_V04_凯文.aep"
     },
     {
       "name": "检查器可打开改名面板",
@@ -160,12 +160,12 @@
     {
       "name": "实时文件名预览正确",
       "pass": true,
-      "detail": "星河汽车_AE_RC17改名678_V04_凯文.aep"
+      "detail": "星河汽车_AE_RC17改名839_V04_凯文.aep"
     },
     {
       "name": "确认后真实重命名工程文件",
       "pass": true,
-      "detail": "星河汽车_AE_RC17改名678_V04_凯文.aep"
+      "detail": "星河汽车_AE_RC17改名839_V04_凯文.aep"
     },
     {
       "name": "改名完成后退出编辑态",
@@ -175,12 +175,12 @@
     {
       "name": "改名后备注条目跟随新文件名",
       "pass": true,
-      "detail": "星河汽车_AE_RC17改名678_V04_凯文.aep"
+      "detail": "星河汽车_AE_RC17改名839_V04_凯文.aep"
     },
     {
       "name": "改名后列表选中新文件",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212094617\\write-root\\P014_20261203_星河汽车_品牌TVC\\03_AE合成工程\\01_主工程文件\\星河汽车_AE_RC17改名678_V04_凯文.aep"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212105307\\write-root\\P014_20261203_星河汽车_品牌TVC\\03_AE合成工程\\01_主工程文件\\星河汽车_AE_RC17改名839_V04_凯文.aep"
     },
     {
       "name": "最近改动渲染真实工程行",
@@ -200,7 +200,7 @@
     {
       "name": "↑↓ 可在工程间切换选中",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212094617\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212105307\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
     },
     {
       "name": "Esc 收起检查器",
@@ -500,7 +500,7 @@
     {
       "name": "产出备注从主进程读回一致",
       "pass": true,
-      "detail": "RC17 产出备注 1797068788588"
+      "detail": "RC17 产出备注 1797072798744"
     },
     {
       "name": "重新打开检查器备注仍为写入内容",
@@ -520,7 +520,7 @@
     {
       "name": "产出备注 key 不含项目根绝对前缀",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212094617\\write-root"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212105307\\write-root"
     },
     {
       "name": "产出备注 key 与相对 projectsRoot 路径一致",
@@ -540,7 +540,7 @@
     {
       "name": "产出竞态找到第二条产出 B",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212094617\\write-root\\P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\03_FINAL最终交付版\\星河汽车_VF_1080p.mp4"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212105307\\write-root\\P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\03_FINAL最终交付版\\星河汽车_VF_1080p.mp4"
     },
     {
       "name": "产出竞态：A 的备注仍然成功落盘",
@@ -550,7 +550,7 @@
     {
       "name": "产出竞态：B 不出现「已保存」",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212094617\\write-root\\P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\03_FINAL最终交付版\\星河汽车_VF_1080p.mp4 / "
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc17-reg-20261212105307\\write-root\\P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\03_FINAL最终交付版\\星河汽车_VF_1080p.mp4 / "
     },
     {
       "name": "产出竞态：B 保存按钮不为可用",
@@ -558,5 +558,5 @@
       "detail": "true"
     }
   ],
-  "finishedAt": "2026-12-12T09:46:30.345Z"
+  "finishedAt": "2026-12-12T10:53:20.495Z"
 }

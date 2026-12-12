@@ -12,6 +12,8 @@
  */
 
 const fs = require('fs');
+const crypto = require('crypto');
+const { app, nativeTheme } = require('electron');
 const path = require('path');
 
 function rgbOf(s) {
@@ -45,9 +47,10 @@ async function runShotCapture({ win, dir, mode, state }) {
     }
     return false;
   };
-  const shot = async (name, keepMouse) => {
-    await js('(function(){var t=document.querySelector(".toast");if(t)t.remove();return true;})()');
-    if (!keepMouse) {
+  const shot = async (name, opts) => {
+    opts = opts || {};
+    if (!opts.keepToast) await js('(function(){var t=document.querySelector(".toast");if(t)t.remove();return true;})()');
+    if (!opts.keepMouse) {
       try { win.webContents.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 }); } catch (e) {}
     }
     await sleep(320);
@@ -55,6 +58,7 @@ async function runShotCapture({ win, dir, mode, state }) {
     fs.writeFileSync(path.join(dir, name), img.toPNG());
     console.log('[capture]', name);
   };
+  const colorPair = sel => js('(function(){var e=document.querySelector(' + JSON.stringify(sel) + ');if(!e)return null;var s=getComputedStyle(e);return {fg:s.color,bg:s.backgroundColor};})()');
   const apply = async spec => {
     await js('window.__pst.apply(' + JSON.stringify(spec) + ')');
     await sleep(300);
@@ -171,6 +175,16 @@ async function runShotCapture({ win, dir, mode, state }) {
       check(await js('!document.querySelector("#settings-shell .set-eyebrow")'), '设置分页无重复面包屑：' + item.key);
       check((await js('document.querySelectorAll("#settings-shell .set-title").length')) === 1, '设置分页只有一个大标题：' + item.key);
       await shot(item.name);
+      if (item.key === 'rules') {
+        const rulesState = await js('window.__pst.stateRules()');
+        if (app.isPackaged) {
+          check(/安装包内置/.test(rulesState.sourceLabel || '') && /app\.asar/i.test(rulesState.sourcePath || ''),
+            '打包版规则模板显示安装包内置来源', JSON.stringify({ label: rulesState.sourceLabel, path: rulesState.sourcePath }));
+        } else {
+          check(/开发模式/.test(rulesState.sourceLabel || '') && /app[\\/]rules\.json$/.test(rulesState.sourcePath || ''),
+            '源码运行规则模板来源为仓库文件', JSON.stringify({ label: rulesState.sourceLabel, path: rulesState.sourcePath }));
+        }
+      }
     }
 
     /* 搜索设置：有结果 / 回车跳转 / 无结果 / Ctrl+F */
@@ -193,6 +207,61 @@ async function runShotCapture({ win, dir, mode, state }) {
     await js('document.dispatchEvent(new KeyboardEvent("keydown",{key:"f",ctrlKey:true,bubbles:true}));true');
     await sleep(200);
     check(await js('document.activeElement && document.activeElement.id === "set-search"'), 'Ctrl+F 聚焦搜索设置');
+
+    /* 中文输入法：组合期间只记录关键词，不重建输入框 / 不打断焦点与光标 */
+    await gotoSettings('appearance');
+    const imeMid = await js(`(function(){
+      var e=document.getElementById('set-search');
+      e.focus(); e.value='z'; e.setSelectionRange(1,1);
+      window.__imeNode = e;
+      e.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true,data:''}));
+      e.value='zh'; e.setSelectionRange(2,2);
+      e.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true,data:'h'}));
+      e.value='zhong'; e.setSelectionRange(5,5);
+      e.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true,data:'ong'}));
+      return {
+        same: document.getElementById('set-search')===window.__imeNode,
+        focused: document.activeElement===window.__imeNode,
+        caret: window.__imeNode.selectionStart,
+        nav: window.__pst.settingsSearchVisibleItems()
+      };
+    })()`);
+    check(imeMid.same && imeMid.focused && imeMid.caret === 5, '输入法组合期间输入框不重建、焦点与光标保留', JSON.stringify(imeMid));
+    check(imeMid.nav === 12, '输入法组合期间不重建筛选结果', imeMid.nav);
+    const imeEnd = await js(`(function(){
+      var e=window.__imeNode;
+      e.value='字号'; e.setSelectionRange(2,2);
+      e.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'字号'}));
+      return {
+        same: document.getElementById('set-search')===e,
+        focused: document.activeElement===e,
+        caret: e.selectionStart,
+        visible: window.__pst.settingsSearchVisibleItems(),
+        title: (document.querySelector('#settings-shell .set-title')||{}).textContent
+      };
+    })()`);
+    check(imeEnd.same && imeEnd.focused && imeEnd.caret === 2, '组合结束后焦点与光标仍在输入框', JSON.stringify(imeEnd));
+    check(imeEnd.visible === 1 && imeEnd.title === '字号', '组合结束后才更新搜索结果', JSON.stringify(imeEnd));
+
+    /* 搜索有结果时点左侧常驻「关于」：应清空搜索并进入关于，而不是跳回第一个匹配项 */
+    await gotoSettings('appearance');
+    await js('(function(){var e=document.getElementById("set-search");e.value="字号";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+    await sleep(350);
+    check((await js('window.__pst.settingsSearchVisibleItems()')) === 1, '点「关于」前搜索处于有结果状态');
+    await js('document.querySelector(\'.set-side-foot [data-set="about"]\').click(); true');
+    await sleep(350);
+    const aboutFromSearch = await js('({section:window.__pst.settingsSection(),title:(document.querySelector("#settings-shell .set-title")||{}).textContent,q:(document.getElementById("set-search")||{}).value,nav:window.__pst.settingsSearchVisibleItems()})');
+    check(aboutFromSearch.section === 'about' && aboutFromSearch.title === '关于', '搜索时点「关于」不会被跳回第一个匹配项', JSON.stringify(aboutFromSearch));
+    check(aboutFromSearch.q === '' && aboutFromSearch.nav === 12, '点「关于」清空搜索并恢复完整菜单', JSON.stringify(aboutFromSearch));
+
+    /* 无结果空状态下点左侧分项同样直接生效 */
+    await gotoSettings('appearance');
+    await js('(function(){var e=document.getElementById("set-search");e.value="zzzz";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+    await sleep(300);
+    check(await js('window.__pst.settingsEmptyShown()'), '无结果空状态已显示');
+    await js('document.querySelector(\'.set-nav [data-set="theme"]\').click(); true');
+    await sleep(350);
+    check((await js('window.__pst.settingsSection()')) === 'theme' && (await textOf('#settings-shell .set-title')) === '主题', '无结果时点左侧分项不会被空页面卡住');
 
     /* 返回应用：回到进入前的页面（详情） */
     await apply({ page: 'recent' });
@@ -256,10 +325,70 @@ async function runShotCapture({ win, dir, mode, state }) {
     await shot('19-深色-引导-完成.png');
     await apply({ onboarding: false, page: 'recent' });
 
-    await js('window.__pst.toast("深色主题下的提示与弹窗", false); true');
-    await sleep(200);
-    await shot('20-深色-弹窗提示.png');
+    await js('window.__pst.toast("无法连接更新源，请检查网络后重试", true); true');
+    await sleep(250);
+    const errToast = await colorPair('.toast.err');
+    check(!!errToast && contrastRatio(errToast.fg, errToast.bg) >= 4.5, '深色错误 toast 对比度 ≥ 4.5',
+      errToast && (contrastRatio(errToast.fg, errToast.bg).toFixed(2) + ' ' + JSON.stringify(errToast)));
+    await shot('20-深色-弹窗提示.png', { keepToast: true });
+    const closeRect = await js('(function(){var b=document.querySelector(".winbtn.close");if(!b)return null;var r=b.getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};})()');
+    let closeC = null;
+    if (closeRect) {
+      win.webContents.sendInputEvent({ type: 'mouseMove', x: closeRect.x, y: closeRect.y });
+      await sleep(220);
+      closeC = await colorPair('.winbtn.close');
+      try { win.webContents.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 }); } catch (e) {}
+    }
+    check(!!closeC && contrastRatio(closeC.fg, closeC.bg) >= 4.5, '深色窗口关闭按钮 hover 对比度 ≥ 4.5',
+      closeC && (contrastRatio(closeC.fg, closeC.bg).toFixed(2) + ' ' + JSON.stringify(closeC)));
     await js('(function(){var t=document.querySelector(".toast");if(t)t.remove();return true;})()');
+
+    /* 跟随系统主题：用 nativeTheme 模拟系统浅色 / 深色 */
+    await gotoSettings('appearance');
+    check(await clickUi('theme', 'system'), '可切换到「跟随系统」主题');
+    nativeTheme.themeSource = 'light';
+    check(await waitJs('window.__pst.appliedThemePref()==="system" && window.__pst.appliedTheme()==="light"', 8000),
+      '系统浅色时应用浅色主题', await js('window.__pst.appliedTheme()'));
+    await sleep(220);
+    await shot('51-主题-跟随系统-浅色.png');
+    nativeTheme.themeSource = 'dark';
+    check(await waitJs('window.__pst.appliedThemePref()==="system" && window.__pst.appliedTheme()==="dark"', 8000),
+      '系统深色时应用深色主题', await js('window.__pst.appliedTheme()'));
+    await sleep(220);
+    await shot('52-主题-跟随系统-深色.png');
+    nativeTheme.themeSource = 'system';
+    check(await clickUi('theme', 'dark'), '系统主题验证后恢复深色');
+    check(await waitUi('theme', 'dark'), '深色主题写回 config.ui');
+
+    /* 深色更新徽标对比度 */
+    await js('window.__pst.setUpdateState({status:"available",latestVersion:"3.0.0-rc.18",lastCheckedMs:' + Date.now() + ',lastCheckedLabel:"2026-12-12 17:00:00",canDownload:true})');
+    await apply({ page: 'recent' });
+    const darkBadge = await colorPair('#tb-update');
+    check(!!darkBadge && contrastRatio(darkBadge.fg, darkBadge.bg) >= 4.5, '深色更新徽标对比度 ≥ 4.5',
+      darkBadge && (contrastRatio(darkBadge.fg, darkBadge.bg).toFixed(2) + ' ' + JSON.stringify(darkBadge)));
+    await shot('53-深色-更新徽标.png');
+    await js('window.__pst.setUpdateState(null)');
+
+    /* 深色「示例项目已存在」确认条对比度 */
+    await gotoSettings('root');
+    await js('window.__pst.demoConfirm(); true');
+    check(await waitJs('!!document.querySelector(".ob-confirm")', 5000), '示例覆盖确认条显示');
+    const darkConfirm = await colorPair('.ob-confirm');
+    check(!!darkConfirm && contrastRatio(darkConfirm.fg, darkConfirm.bg) >= 4.5, '深色示例覆盖确认条对比度 ≥ 4.5',
+      darkConfirm && (contrastRatio(darkConfirm.fg, darkConfirm.bg).toFixed(2) + ' ' + JSON.stringify(darkConfirm)));
+    await shot('54-深色-示例覆盖确认.png');
+    await click('[data-act="demo-cancel"]');
+
+    /* 深色统计色点对比度 */
+    await apply({ page: 'recent' });
+    const darkDots = await js('(function(){var bg=getComputedStyle(document.body).backgroundColor;var out={bg:bg};["main","key","test"].forEach(function(k){var e=document.querySelector(".phstat .dot."+k);out[k]=e?getComputedStyle(e).backgroundColor:"";});return out;})()');
+    const dotOk = darkDots && ['main', 'key', 'test'].every(k => contrastRatio(darkDots[k], darkDots.bg) >= 4.5);
+    check(dotOk, '深色统计色点对比度 ≥ 4.5', darkDots && JSON.stringify({
+      main: contrastRatio(darkDots.main, darkDots.bg).toFixed(2),
+      key: contrastRatio(darkDots.key, darkDots.bg).toFixed(2),
+      test: contrastRatio(darkDots.test, darkDots.bg).toFixed(2)
+    }));
+    await shot('55-深色-统计色点.png');
 
     /* ============================================================
        2b. 深色 + 特大 + 1280 + 检查器 380：筛选行换行后全部可见
@@ -368,6 +497,19 @@ async function runShotCapture({ win, dir, mode, state }) {
     check((await fontSize()) === '13px', '浅色基线标准字号 13px', await fontSize());
     check((await rowHeight('.page[data-page="recent"] .rrow')) === 58, '浅色基线标准行高 58', await rowHeight('.page[data-page="recent"] .rrow'));
     await shot('23-浅色-01-最近改动.png');
+    const lightDots = await js('(function(){var bg=getComputedStyle(document.body).backgroundColor;var out={bg:bg};["main","key","test"].forEach(function(k){var e=document.querySelector(".phstat .dot."+k);out[k]=e?getComputedStyle(e).backgroundColor:"";});return out;})()');
+    const lightDotOk = lightDots && ['main', 'key', 'test'].every(k => contrastRatio(lightDots[k], lightDots.bg) >= 4.5);
+    check(lightDotOk, '浅色统计色点对比度 ≥ 4.5', lightDots && JSON.stringify({
+      main: contrastRatio(lightDots.main, lightDots.bg).toFixed(2),
+      key: contrastRatio(lightDots.key, lightDots.bg).toFixed(2),
+      test: contrastRatio(lightDots.test, lightDots.bg).toFixed(2)
+    }));
+    await js('window.__pst.setUpdateState({status:"available",latestVersion:"3.0.0-rc.18",lastCheckedMs:' + Date.now() + ',lastCheckedLabel:"2026-12-12 17:00:00",canDownload:true})');
+    await sleep(200);
+    const lightBadge = await colorPair('#tb-update');
+    check(!!lightBadge && contrastRatio(lightBadge.fg, lightBadge.bg) >= 4.5, '浅色更新徽标对比度 ≥ 4.5',
+      lightBadge && (contrastRatio(lightBadge.fg, lightBadge.bg).toFixed(2) + ' ' + JSON.stringify(lightBadge)));
+    await js('window.__pst.setUpdateState(null)');
     await apply({ page: 'all', wallMode: 'list' });
     await shot('24-浅色-02-全部项目-列表.png');
     await apply({ page: 'all', wallMode: 'cards' });
@@ -379,6 +521,12 @@ async function runShotCapture({ win, dir, mode, state }) {
     await apply({ page: 'detail', detailPath: firstPath, detailView: 'struct' });
     await shot('28-浅色-06-项目详情-结构.png');
     await gotoSettings('root'); await shot('29-浅色-07-设置-项目根目录.png');
+    await js('window.__pst.demoConfirm(); true');
+    check(await waitJs('!!document.querySelector(".ob-confirm")', 5000), '浅色示例覆盖确认条显示');
+    const lightConfirm = await colorPair('.ob-confirm');
+    check(!!lightConfirm && contrastRatio(lightConfirm.fg, lightConfirm.bg) >= 4.5, '浅色示例覆盖确认条对比度 ≥ 4.5',
+      lightConfirm && (contrastRatio(lightConfirm.fg, lightConfirm.bg).toFixed(2) + ' ' + JSON.stringify(lightConfirm)));
+    await click('[data-act="demo-cancel"]');
     await gotoSettings('defaults'); await shot('30-浅色-08-设置-默认值.png');
     await gotoSettings('plugins'); await shot('31-浅色-09-设置-软件与插件.png');
     await gotoSettings('rules'); await shot('32-浅色-10-设置-规则模板.png');
@@ -450,12 +598,16 @@ async function runShotCapture({ win, dir, mode, state }) {
     const markBgs = await js('(function(){var out={};["main","key","test"].forEach(function(k){var e=document.querySelector(".mark."+k);out[k]=e?getComputedStyle(e).backgroundColor:"";});return out;})()');
     check(markBgs.main && markBgs.key && markBgs.test, '标记三色仍独立存在', JSON.stringify(markBgs));
 
+    /* 侧栏 / 时间证据统一回到玉青 + 相对时间 + 标准字号间距 + 100% */
+    await clickUi('accent', 'jade');
+    await clickUi('timeFormat', 'relative');
+
     /* ============================================================
        7. 侧栏宽度 220 / 240 / 260
        ============================================================ */
     for (const w of [220, 240, 260]) {
       await clickUi('sidebarWidth', String(w));
-      await apply({ page: 'recent' });
+      await apply({ page: 'recent', select: '' });
       const l = await layout();
       check(l.sidebarW === w, '侧栏宽度 ' + w + 'px 生效', l.sidebarW);
       check(noOverflow(l) && l.contentR <= l.win + 1, '侧栏 ' + w + ' 内容区不溢出', JSON.stringify(l));
@@ -465,19 +617,39 @@ async function runShotCapture({ win, dir, mode, state }) {
     /* ============================================================
        8. 时间显示：相对 / 绝对，全站统一
        ============================================================ */
+    await clickUi('sidebarWidth', '240');
     await clickUi('timeFormat', 'relative');
-    await apply({ page: 'recent' });
+    await apply({ page: 'recent', select: firstRecentKey });
     let times = await js('window.__pst.timeTexts()');
     check(times.length > 0 && times.some(t => /刚刚|分钟前|小时前|昨天|周.|天前/.test(t)), '相对时间显示「刚刚 / N 小时前」等', JSON.stringify(times.slice(0, 4)));
     const relPatternBad = times.filter(t => !(t === '' || /刚刚|分钟前|小时前|昨天|周.|天前|^\d{4}-\d{2}-\d{2}$/.test(t)));
     check(relPatternBad.length === 0, '相对模式时间格式统一', JSON.stringify(relPatternBad));
     await shot('47-时间-相对.png');
     await clickUi('timeFormat', 'absolute');
-    await apply({ page: 'recent' });
+    await apply({ page: 'recent', select: firstRecentKey });
     times = await js('window.__pst.timeTexts()');
     const absBad = times.filter(t => !/^(\d{2}:\d{2}|\d{4}-\d{2}-\d{2})$/.test(t));
     check(times.length > 0 && absBad.length === 0, '最近改动绝对时间显示 16:48 / 2026-12-12', JSON.stringify(absBad));
     await shot('48-时间-绝对.png');
+
+    /* 关于页「最近检查」跟随时间设置 */
+    await js('window.__pst.setUpdateState({status:"up-to-date",lastCheckedMs:' + (Date.now() - 3600000) + ',lastCheckedLabel:"2026-12-12 16:00:00",canDownload:false})');
+    await gotoSettings('about');
+    const aboutAbs = await textOf('[data-update-checked]');
+    check(/^(\d{2}:\d{2}|\d{4}-\d{2}-\d{2})$/.test(aboutAbs), '关于页最近检查跟随绝对时间', aboutAbs);
+    await clickUi('timeFormat', 'relative');
+    await gotoSettings('about');
+    const aboutRel = await textOf('[data-update-checked]');
+    check(/刚刚|分钟前|小时前|昨天|天前/.test(aboutRel), '关于页最近检查跟随相对时间', aboutRel);
+    await js('window.__pst.setUpdateState(null)');
+
+    /* 证据文件必须互不相同：20 与 46–48 */
+    const md5 = n => crypto.createHash('md5').update(fs.readFileSync(path.join(dir, n))).digest('hex');
+    const md5Names = ['12-深色-最近改动.png', '20-深色-弹窗提示.png', '46-侧栏220.png', '46-侧栏240.png', '46-侧栏260.png', '47-时间-相对.png', '48-时间-绝对.png'];
+    const md5s = md5Names.map(n => md5(n));
+    check(new Set(md5s).size === md5Names.length, '12/20 与 46–48 截图 md5 互不相同', md5Names.map((n, i) => n.split('-')[0] + ':' + md5s[i].slice(0, 8)).join(' '));
+    /* 关于页相对时间验证后恢复绝对时间，继续验证全站时间一致 */
+    await clickUi('timeFormat', 'absolute');
     await apply({ page: 'all' });
     const wallTimes = await js('(function(){return Array.prototype.map.call(document.querySelectorAll(".w-mod"),function(n){return n.textContent.trim();});})()');
     const wallBad = wallTimes.filter(t => !/^(\d{2}:\d{2}|\d{4}-\d{2}-\d{2}|—)$/.test(t));

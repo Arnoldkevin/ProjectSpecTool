@@ -29,6 +29,7 @@ const state = {
   status: 'idle',            // idle | checking | up-to-date | available | downloading | downloaded | error | unsupported
   latestVersion: '',
   lastCheckedAt: '',         // ISO
+  lastCheckedMs: 0,          // epoch ms，供界面按相对/绝对时间显示
   lastCheckedLabel: '',      // 本地时间 YYYY-MM-DD HH:mm:ss
   error: '',
   progress: 0,
@@ -86,6 +87,7 @@ function friendlyError(err) {
 function noteChecked() {
   const now = new Date();
   state.lastCheckedAt = now.toISOString();
+  state.lastCheckedMs = now.getTime();
   state.lastCheckedLabel = fmtDateTime(now);
 }
 

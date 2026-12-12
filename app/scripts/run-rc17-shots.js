@@ -8,7 +8,8 @@
  * 做法：
  *   1) 使用 D:\ProjectSpecTool\DemoProjects 的 8 个示例项目，并按当前日期刷新时间；
  *   2) 启动真实 Electron：设置整窗 + 深色主界面 + 浅色 16 页 + 缩放 / 强调色 /
- *      侧栏 / 时间，共 48 张截图与断言；
+ *      侧栏 / 时间，共 50+ 张截图与断言；设置 PST_RC17_SHOTS_EXE 可改用打包版
+ *      （dist/win-unpacked/ProjectSpecTool.exe）取证，规则来源显示安装包内置；
  *   3) 运行前后对比 D:\Project\2026 与真实插件目录，确认零改动；
  *   4) 截图输出：<repo>/screenshots/v3.0-rc.17（可用 PST_RC17_SHOTS 覆盖）。
  */
@@ -152,6 +153,13 @@ if (typeof electronPath !== 'string') {
   console.error('[rc17-shots] 无法解析 electron 可执行文件路径（请用 node 运行本脚本）'); process.exit(1);
 }
 
+/* 可选：用打包版取证（规则模板来源显示安装包内置 rules.json，而非开发模式路径）。 */
+const packagedExe = process.env.PST_RC17_SHOTS_EXE ? path.resolve(process.env.PST_RC17_SHOTS_EXE) : '';
+if (packagedExe && !fs.existsSync(packagedExe)) {
+  console.error('[rc17-shots] PST_RC17_SHOTS_EXE 不存在：' + packagedExe);
+  process.exit(1);
+}
+
 function cleanEnv(extra) {
   const env = Object.assign({}, process.env);
   for (const k of Object.keys(env)) if (/^PST_/.test(k)) delete env[k];
@@ -159,17 +167,27 @@ function cleanEnv(extra) {
 }
 
 function runCapture() {
-  log('启动 Electron：PST_RC17_CAPTURE=full');
-  const res = spawnSync(electronPath, ['.'], {
-    cwd: appDir,
-    env: cleanEnv({
-      PST_CAPTURE_DIR: shots,
-      PST_RC17_CAPTURE: 'full',
-      PST_USER_DATA: userData,
-      PST_INSTALL_DIR_OVERRIDE: 'Z:\\ProjectSpecTool'
-    }),
-    stdio: 'inherit'
+  const env = cleanEnv({
+    PST_CAPTURE_DIR: shots,
+    PST_RC17_CAPTURE: 'full',
+    PST_USER_DATA: userData,
+    PST_INSTALL_DIR_OVERRIDE: 'Z:\\ProjectSpecTool'
   });
+  let bin;
+  let args;
+  let cwd;
+  if (packagedExe) {
+    bin = packagedExe;
+    args = [];
+    cwd = path.dirname(packagedExe);
+    log('启动打包版：' + packagedExe);
+  } else {
+    bin = electronPath;
+    args = ['.'];
+    cwd = appDir;
+    log('启动 Electron：PST_RC17_CAPTURE=full');
+  }
+  const res = spawnSync(bin, args, { cwd, env, stdio: 'inherit' });
   return res.status === 0;
 }
 
@@ -190,6 +208,7 @@ const pass = !!(ok && report && report.pass && realUnchanged && pluginsUnchanged
 
 const summary = {
   pass,
+  binary: packagedExe || 'electron-dev',
   demoRoot,
   projects,
   screenshots: fs.existsSync(shots) ? fs.readdirSync(shots).filter(n => n.endsWith('.png')).sort() : [],

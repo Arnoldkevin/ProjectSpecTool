@@ -101,7 +101,7 @@ async function runUpdateStateCapture({ win, dir }) {
     check(!!b && b.display !== 'none', '发现新版本时胶囊可见（flex 项按 flex 布局）', b && b.display);
     check(!!b && b.text === '发现新版本 v' + nextVersion, '胶囊文字为「发现新版本 v' + nextVersion + '」', b && b.text);
     check(!!b && b.bg === 'rgb(248, 237, 223)', '胶囊为琥珀底色 #F8EDDF', b && b.bg);
-    check(!!b && b.color === 'rgb(165, 90, 8)', '胶囊为琥珀文字 #A55A08（rgb 165,90,8）', b && b.color);
+    check(!!b && b.color === 'rgb(138, 74, 5)', '胶囊为琥珀文字 #8A4A05（rgb 138,74,5，对比度 5.93）', b && b.color);
     await shot('02-发现新版本.png');
 
     /* ---------------- 3 下载中 ---------------- */

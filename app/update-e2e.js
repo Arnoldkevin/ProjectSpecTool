@@ -106,7 +106,7 @@ async function runUpdateScenarios(ctx) {
     const aboutText = await textOf('[data-set-panel="about"]');
     check(aboutText.indexOf('v' + current) >= 0, '关于页显示当前版本号', current);
     const checkedText = await textOf('[data-update-checked]');
-    check(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(checkedText), '关于页显示最近检查时间', checkedText);
+    check(/(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})|(刚刚|分钟前|小时前|昨天|天前)/.test(checkedText), '关于页显示最近检查时间（跟随相对/绝对设置）', checkedText);
     check(await js('!!document.querySelector(\'[data-act="check-update"]\')'), '关于页提供「检查更新」按钮');
     check(await js('!!document.querySelector(\'[data-update-feed]\')'), '关于页显示更新源');
 

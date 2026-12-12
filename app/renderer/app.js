@@ -153,6 +153,7 @@ var S = {
   returnPage: 'recent',
   setting: 'root',
   setQ: '',
+  setComposing: false,
   focusSetQ: false,
   resetConfirm: false,
   wallMode: 'list',
@@ -1177,14 +1178,17 @@ function settingsMenuHtml(activeKey, q){
   });
   return out;
 }
-function settingsView(){
+function settingsResolvedKey(){
   var q = String(S.setQ || '').trim().toLowerCase();
   var visible = visibleSetSections();
   var key = currentSettingsSection();
   if (q && visible.length && !visible.some(function(def){ return def.key === key; })) key = visible[0].key;
-  var panel;
+  return key;
+}
+function settingsPanelFor(key, q){
+  var visible = visibleSetSections();
   if (q && !visible.length) {
-    panel = {
+    return {
       eyebrow: '搜索设置',
       title: '没有找到设置项',
       desc: '换个关键词试试，例如「主题」「字号」「时间」「插件」。',
@@ -1192,9 +1196,23 @@ function settingsView(){
         '<b>没有匹配的设置</b><span>当前关键词：' + esc(S.setQ) + '</span></div>',
       appearance: false
     };
-  } else {
-    panel = settingsPanelHtml(key);
   }
+  return settingsPanelHtml(key);
+}
+function settingsPageInner(key, q){
+  var panel = settingsPanelFor(key, q);
+  return '<div class="set-page" data-set-panel="' + esc(key) + '">' +
+    '<header class="set-page-head">' +
+      '<h1 class="set-title">' + esc(panel.title || '') + '</h1>' +
+      '<p class="set-desc">' + esc(panel.desc || '') + '</p>' +
+    '</header>' +
+    panel.body +
+    settingsFootHtml(panel.appearance) +
+  '</div>';
+}
+function settingsView(){
+  var q = String(S.setQ || '').trim().toLowerCase();
+  var key = settingsResolvedKey();
   return '<aside class="set-side" aria-label="设置导航">' +
       '<button class="set-back" type="button" data-act="settings-back">' + ic('back', 16) + '<span>返回应用</span></button>' +
       '<label class="set-search">' + ic('search', 14) +
@@ -1206,14 +1224,23 @@ function settingsView(){
         '<div class="set-side-ver">项目规范助手 v' + esc(st().version || '') + '</div>' +
       '</div>' +
     '</aside>' +
-    '<main class="set-main" id="set-main"><div class="set-page" data-set-panel="' + esc(key) + '">' +
-      '<header class="set-page-head">' +
-        '<h1 class="set-title">' + esc(panel.title || '') + '</h1>' +
-        '<p class="set-desc">' + esc(panel.desc || '') + '</p>' +
-      '</header>' +
-      panel.body +
-      settingsFootHtml(panel.appearance) +
-    '</div></main>';
+    '<main class="set-main" id="set-main">' + settingsPageInner(key, q) + '</main>';
+}
+/* 搜索输入只更新导航与内容，保留输入节点本身（中文输入法组合与光标不被打断）。 */
+function updateSettingsContent(){
+  if (!settingsShell || settingsShell.hidden) return;
+  var q = String(S.setQ || '').trim().toLowerCase();
+  var key = settingsResolvedKey();
+  var nav = settingsShell.querySelector('.set-nav');
+  if (nav) nav.innerHTML = settingsMenuHtml(key, q);
+  var about = settingsShell.querySelector('.set-side-foot .setnav-i');
+  if (about) about.setAttribute('aria-current', key === 'about' ? 'true' : 'false');
+  var main = settingsShell.querySelector('.set-main');
+  if (main) {
+    var top = main.scrollTop;
+    main.innerHTML = settingsPageInner(key, q);
+    main.scrollTop = top;
+  }
 }
 function settingsPanelHtml(key){
   if (SET_APPEARANCE_KEYS.indexOf(key) >= 0 || key === 'appearance') return appearancePageDef(key);
@@ -1491,6 +1518,9 @@ function settingsAboutHtml(){
   var statusText = updateStatusText(u);
   var statusCls = (u.status === 'available' || u.status === 'downloaded' || u.status === 'up-to-date') ? 'ok'
     : u.status === 'error' ? 'err' : '';
+  var checkedText = (u.lastCheckedMs && Number(u.lastCheckedMs) > 0)
+    ? displayTime('', u.lastCheckedLabel, u.lastCheckedMs)
+    : (u.lastCheckedLabel || '尚未检查（启动后会自动检查一次）');
 
   var acts = '<button class="btn sm" type="button" data-act="check-update"' + (busy ? ' disabled' : '') + '>' + ic('refresh', 14) + '检查更新</button>';
   if (u.status === 'available') acts += '<button class="btn primary sm" type="button" data-act="download-update">' + ic('download', 14) + '下载并安装 v' + esc(u.latestVersion || '') + '</button>';
@@ -1504,7 +1534,7 @@ function settingsAboutHtml(){
       '<div class="card-acts"><button class="btn sm" type="button" data-act="ob-reopen">' + ic('restore', 14) + '重新查看引导</button></div></div>' +
     '<div class="setrules">' +
       '<div class="sr"><span class="k">当前版本</span><span class="v mono" data-update-current>v' + esc(st().version || '') + '</span></div>' +
-      '<div class="sr"><span class="k">最近检查</span><span class="v mono" data-update-checked>' + esc(u.lastCheckedLabel || '尚未检查（启动后会自动检查一次）') + '</span></div>' +
+      '<div class="sr"><span class="k">最近检查</span><span class="v mono" data-update-checked>' + esc(checkedText) + '</span></div>' +
       '<div class="sr"><span class="k">更新状态</span><span class="v ' + statusCls + '" data-update-status>' + esc(statusText) + '</span></div>' +
       '<div class="sr"><span class="k">更新源</span><span class="v mono" data-update-feed>' + esc(u.feedLabel || 'GitHub · Arnoldkevin/ProjectSpecTool') + '</span></div>' +
       '<div class="sr"><span class="k">安装方式</span><span class="v">NSIS 安装包增量更新，自动重启；只替换程序文件</span></div>' +
@@ -2350,6 +2380,8 @@ document.addEventListener('click', async function(e){
   var set = e.target.closest('[data-set]');
   if (set) {
     S.setting = set.dataset.set;
+    S.setQ = '';
+    S.setComposing = false;
     S.demoConfirm = false;
     S.defaults = { author:'', resolution:'' };
     S.resetConfirm = false;
@@ -2489,9 +2521,10 @@ document.addEventListener('focusout', function(e){
 document.addEventListener('input', function(e){
   if (e.target && e.target.id === 'set-search') {
     S.setQ = e.target.value;
-    S.focusSetQ = true;
     S.resetConfirm = false;
-    render();
+    // 中文输入法组合期间不重绘，避免打断拼音与光标；组合结束后由 compositionend 更新。
+    if (e.isComposing || S.setComposing) return;
+    updateSettingsContent();
     return;
   }
   var q = e.target.closest ? e.target.closest('[data-q]') : null;
@@ -2516,6 +2549,17 @@ document.addEventListener('input', function(e){
   }
 });
 
+document.addEventListener('compositionstart', function(e){
+  if (e.target && e.target.id === 'set-search') S.setComposing = true;
+});
+document.addEventListener('compositionend', function(e){
+  if (e.target && e.target.id === 'set-search') {
+    S.setComposing = false;
+    S.setQ = e.target.value;
+    S.resetConfirm = false;
+    updateSettingsContent();
+  }
+});
 document.addEventListener('keydown', function(e){
   if ((e.ctrlKey || e.metaKey) && S.page === 'settings' && (e.key === 'f' || e.key === 'F')) {
     e.preventDefault();
@@ -2773,6 +2817,7 @@ window.__pst = {
   timeTexts: function(){ return Array.prototype.map.call(document.querySelectorAll('.rtime'), function(n){ return n.textContent.trim(); }); },
   settingsReturnPage: function(){ return S.returnPage; },
   async setUi(key, val){ await setUiChoice(key, val); return Object.assign({}, S.ui); },
+  demoConfirm: function(){ S.demoConfirm = true; render(); return true; },
   outputNotes: function(){
     var out = {};
     ((S.detail && S.detail.outputs) || []).forEach(function(o){ if (o.note) out[o.fullPath] = o.note; });

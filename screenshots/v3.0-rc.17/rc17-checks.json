@@ -207,6 +207,11 @@
       "detail": ""
     },
     {
+      "name": "打包版规则模板显示安装包内置来源",
+      "pass": true,
+      "detail": "{\"label\":\"安装包内置 rules.json（只读）\",\"path\":\"D:\\\\orca\\\\workspaces\\\\ProjectSpecTool\\\\v3.0-app\\\\dist\\\\win-unpacked\\\\resources\\\\app.asar\\\\rules.json\"}"
+    },
+    {
       "name": "设置分页可打开：about",
       "pass": true,
       "detail": "关于"
@@ -282,6 +287,51 @@
       "detail": ""
     },
     {
+      "name": "输入法组合期间输入框不重建、焦点与光标保留",
+      "pass": true,
+      "detail": "{\"same\":true,\"focused\":true,\"caret\":5,\"nav\":12}"
+    },
+    {
+      "name": "输入法组合期间不重建筛选结果",
+      "pass": true,
+      "detail": "12"
+    },
+    {
+      "name": "组合结束后焦点与光标仍在输入框",
+      "pass": true,
+      "detail": "{\"same\":true,\"focused\":true,\"caret\":2,\"visible\":1,\"title\":\"字号\"}"
+    },
+    {
+      "name": "组合结束后才更新搜索结果",
+      "pass": true,
+      "detail": "{\"same\":true,\"focused\":true,\"caret\":2,\"visible\":1,\"title\":\"字号\"}"
+    },
+    {
+      "name": "点「关于」前搜索处于有结果状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "搜索时点「关于」不会被跳回第一个匹配项",
+      "pass": true,
+      "detail": "{\"section\":\"about\",\"title\":\"关于\",\"q\":\"\",\"nav\":12}"
+    },
+    {
+      "name": "点「关于」清空搜索并恢复完整菜单",
+      "pass": true,
+      "detail": "{\"section\":\"about\",\"title\":\"关于\",\"q\":\"\",\"nav\":12}"
+    },
+    {
+      "name": "无结果空状态已显示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "无结果时点左侧分项不会被空页面卡住",
+      "pass": true,
+      "detail": ""
+    },
+    {
       "name": "进入设置前位于项目详情",
       "pass": true,
       "detail": ""
@@ -345,6 +395,61 @@
       "name": "深色引导打开",
       "pass": true,
       "detail": ""
+    },
+    {
+      "name": "深色错误 toast 对比度 ≥ 4.5",
+      "pass": true,
+      "detail": "8.95 {\"fg\":\"rgb(255, 180, 171)\",\"bg\":\"rgb(58, 30, 28)\"}"
+    },
+    {
+      "name": "深色窗口关闭按钮 hover 对比度 ≥ 4.5",
+      "pass": true,
+      "detail": "8.95 {\"fg\":\"rgb(255, 180, 171)\",\"bg\":\"rgb(58, 30, 28)\"}"
+    },
+    {
+      "name": "可切换到「跟随系统」主题",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "系统浅色时应用浅色主题",
+      "pass": true,
+      "detail": "light"
+    },
+    {
+      "name": "系统深色时应用深色主题",
+      "pass": true,
+      "detail": "dark"
+    },
+    {
+      "name": "系统主题验证后恢复深色",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "深色主题写回 config.ui",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "深色更新徽标对比度 ≥ 4.5",
+      "pass": true,
+      "detail": "8.08 {\"fg\":\"rgb(243, 190, 126)\",\"bg\":\"rgb(59, 43, 24)\"}"
+    },
+    {
+      "name": "示例覆盖确认条显示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "深色示例覆盖确认条对比度 ≥ 4.5",
+      "pass": true,
+      "detail": "8.08 {\"fg\":\"rgb(243, 190, 126)\",\"bg\":\"rgb(59, 43, 24)\"}"
+    },
+    {
+      "name": "深色统计色点对比度 ≥ 4.5",
+      "pass": true,
+      "detail": "{\"main\":\"10.67\",\"key\":\"10.66\",\"test\":\"11.91\"}"
     },
     {
       "name": "为筛选行验证切换到特大字号",
@@ -587,6 +692,26 @@
       "detail": "58"
     },
     {
+      "name": "浅色统计色点对比度 ≥ 4.5",
+      "pass": true,
+      "detail": "{\"main\":\"4.73\",\"key\":\"6.07\",\"test\":\"5.81\"}"
+    },
+    {
+      "name": "浅色更新徽标对比度 ≥ 4.5",
+      "pass": true,
+      "detail": "5.93 {\"fg\":\"rgb(138, 74, 5)\",\"bg\":\"rgb(248, 237, 223)\"}"
+    },
+    {
+      "name": "浅色示例覆盖确认条显示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "浅色示例覆盖确认条对比度 ≥ 4.5",
+      "pass": true,
+      "detail": "5.93 {\"fg\":\"rgb(138, 74, 5)\",\"bg\":\"rgb(248, 237, 223)\"}"
+    },
+    {
       "name": "缩放 90% 生效",
       "pass": true,
       "detail": ""
@@ -689,7 +814,7 @@
     {
       "name": "侧栏 220 内容区不溢出",
       "pass": true,
-      "detail": "{\"win\":1280,\"winH\":900,\"docW\":1280,\"bodyW\":1280,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":898,\"sidebarW\":220,\"inspR\":1280}"
+      "detail": "{\"win\":1280,\"winH\":900,\"docW\":1280,\"bodyW\":1280,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1280,\"sidebarW\":220,\"inspR\":-1}"
     },
     {
       "name": "侧栏宽度 240px 生效",
@@ -699,7 +824,7 @@
     {
       "name": "侧栏 240 内容区不溢出",
       "pass": true,
-      "detail": "{\"win\":1280,\"winH\":900,\"docW\":1280,\"bodyW\":1280,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":898,\"sidebarW\":240,\"inspR\":1280}"
+      "detail": "{\"win\":1280,\"winH\":900,\"docW\":1280,\"bodyW\":1280,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1280,\"sidebarW\":240,\"inspR\":-1}"
     },
     {
       "name": "侧栏宽度 260px 生效",
@@ -709,12 +834,12 @@
     {
       "name": "侧栏 260 内容区不溢出",
       "pass": true,
-      "detail": "{\"win\":1280,\"winH\":900,\"docW\":1280,\"bodyW\":1280,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":898,\"sidebarW\":260,\"inspR\":1280}"
+      "detail": "{\"win\":1280,\"winH\":900,\"docW\":1280,\"bodyW\":1280,\"pageW\":-1,\"pageL\":-1,\"pageR\":-1,\"contentR\":1280,\"sidebarW\":260,\"inspR\":-1}"
     },
     {
       "name": "相对时间显示「刚刚 / N 小时前」等",
       "pass": true,
-      "detail": "[\"1 小时前\",\"1 小时前\",\"1 小时前\",\"1 小时前\"]"
+      "detail": "[\"2 小时前\",\"2 小时前\",\"3 小时前\",\"3 小时前\"]"
     },
     {
       "name": "相对模式时间格式统一",
@@ -725,6 +850,21 @@
       "name": "最近改动绝对时间显示 16:48 / 2026-12-12",
       "pass": true,
       "detail": "[]"
+    },
+    {
+      "name": "关于页最近检查跟随绝对时间",
+      "pass": true,
+      "detail": "17:52"
+    },
+    {
+      "name": "关于页最近检查跟随相对时间",
+      "pass": true,
+      "detail": "1 小时前"
+    },
+    {
+      "name": "12/20 与 46–48 截图 md5 互不相同",
+      "pass": true,
+      "detail": "12:195524a3 20:ea28815e 46:c54f9620 46:d0396bd0 46:8d2aa655 47:8c764dc8 48:655c498e"
     },
     {
       "name": "全部项目时间格式与设置一致",
@@ -742,5 +882,5 @@
       "detail": "最后修改 15:59 · 45.0 KB"
     }
   ],
-  "generatedAt": "2026-12-12T09:46:08.158Z"
+  "generatedAt": "2026-12-12T10:53:01.414Z"
 }

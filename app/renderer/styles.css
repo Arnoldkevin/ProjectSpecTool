@@ -33,6 +33,7 @@
   --mark-key:#1F4FD8;    --mark-key-bg:#E7ECFB;
   --mark-test:#5A6068;   --mark-test-bg:#EDEDE9;
   --red:#B3261E;         --red-bg:#FBE9E7;
+  --danger-bg:#B3261E;   --danger-fg:#FFFFFF;
   --ok:#157F4A;
   --mark-main-fg:#8A4A05; --mark-main-line:#EBD9C2;
   --mark-key-fg:#1F4FD8;  --mark-key-line:#D4DCF7;
@@ -145,6 +146,7 @@
   --mark-key-bg:#1F2A4D;
   --mark-test-bg:#2B2F35;
   --red:#FF8A80; --red-bg:#3A1E1C;
+  --danger-bg:#3A1E1C; --danger-fg:#FFB4AB;
   --ok:#5BD69A;
   --mark-main-fg:#F3BE7E; --mark-main-line:#5A4326;
   --mark-key-fg:#B4C6FF;  --mark-key-line:#33436F;
@@ -215,14 +217,14 @@ input,textarea,select{font:inherit;color:inherit}
 .tb-ver{font-family:var(--mono);font-size:var(--fs-2xs);color:var(--muted);font-weight:400;letter-spacing:0;white-space:nowrap}
 .tb-update{
   display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:99px;
-  background:var(--mark-main-bg);color:var(--mark-main);font-size:var(--fs-xs2);white-space:nowrap;
+  background:var(--mark-main-bg);color:var(--mark-main-fg);font-size:var(--fs-xs2);white-space:nowrap;
 }
 .tb-update:hover{filter:brightness(.97)}
 .tb-update[hidden]{display:none}
 .tb-win{display:flex;gap:2px}
 .winbtn{width:32px;height:28px;border-radius:5px;display:grid;place-items:center;color:var(--steel)}
 .winbtn:hover{background:var(--sunken)}
-.winbtn.close:hover{background:var(--red);color:#fff}
+.winbtn.close:hover{background:var(--danger-bg);color:var(--danger-fg)}
 
 /* ── 侧边栏：固定 240px，主导航 + 根目录 ─────────────────── */
 .shell{flex:1;min-height:0;display:flex}
@@ -324,6 +326,10 @@ input,textarea,select{font:inherit;color:inherit}
 .subbar .k{display:inline-flex;align-items:center;gap:5px}
 .dot{width:6px;height:6px;border-radius:50%;display:inline-block;background:var(--muted)}
 .dot.main{background:var(--mark-main)} .dot.key{background:var(--mark-key)} .dot.test{background:var(--mark-test)}
+/* 深色下统计色点改用标记前景色，保证在深色纸面上清晰可辨 */
+:root[data-theme="dark"] .dot.main{background:var(--mark-main-fg)}
+:root[data-theme="dark"] .dot.key{background:var(--mark-key-fg)}
+:root[data-theme="dark"] .dot.test{background:var(--mark-test-fg)}
 
 .scroll{flex:1;min-height:0;overflow-y:auto;padding:0 var(--pad-x) 20px}
 .grp{margin-bottom:var(--gap-group)}
@@ -789,7 +795,7 @@ select.input{padding-right:6px}
 .ob-sum-row span{color:var(--muted);flex:0 0 84px}
 .ob-sum-row b{font-weight:500;overflow-wrap:anywhere;text-align:left}
 .ob-ok{display:flex;gap:8px;align-items:center;color:var(--ok);font-size:var(--fs-sm)}
-.ob-confirm{display:flex;gap:9px;align-items:flex-start;padding:10px 12px;background:var(--mark-main-bg);border-radius:9px;font-size:var(--fs-xs2);color:var(--mark-main);flex-wrap:wrap}
+.ob-confirm{display:flex;gap:9px;align-items:flex-start;padding:10px 12px;background:var(--mark-main-bg);border-radius:9px;font-size:var(--fs-xs2);color:var(--mark-main-fg);flex-wrap:wrap}
 .ob-confirm div{display:flex;flex-direction:column;gap:2px}
 .ob-confirm span{color:var(--steel)}
 
@@ -806,7 +812,7 @@ select.input{padding-right:6px}
   max-width:min(460px,90vw);padding:9px 14px;border-radius:9px;background:var(--toast-bg);color:var(--toast-fg);
   font-size:var(--fs-body);text-align:center;box-shadow:0 10px 28px -10px rgba(0,0,0,.55);animation:tin .16s ease-out;
 }
-.toast.err{background:var(--red)}
+.toast.err{background:var(--danger-bg);color:var(--danger-fg)}
 @keyframes tin{from{opacity:0;transform:translate(-50%,6px)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
