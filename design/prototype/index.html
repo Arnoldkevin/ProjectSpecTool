@@ -1,0 +1,1926 @@
+<title>项目规范助手</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ── 设计令牌 ───────────────────────────────────────────────
+   结构：44px 标题栏（导航在标题栏里）+ 内容区 + 右侧 360px 检查器。
+   颜色：纸白画布、玉青强调；标记色（主工程/重点/测试）单独一套，不复用强调色。
+   字体：Geist / Noto Sans SC 正文，Geist Mono 用于路径、编号、文件名。      */
+:root{
+  --paper:#F5F5F2;
+  --surface:#FFFFFF;
+  --sunken:#EFEFEA;
+  --raised:#FBFBF9;
+  --ink:#17181C;
+  --steel:#5A6068;
+  --muted:#8B9199;
+  --line:#E3E3DD;
+  --line-2:#CFCFC7;
+  --jade:#0F766E;
+  --jade-ink:#0B5C56;
+  --jade-soft:#E4F0ED;
+  --mark-main:#A55A08;   --mark-main-bg:#F8EDDF;
+  --mark-key:#1F4FD8;    --mark-key-bg:#E7ECFB;
+  --mark-test:#5A6068;   --mark-test-bg:#EDEDE9;
+  --red:#B3261E;         --red-bg:#FBE9E7;
+  --ok:#157F4A;
+  --r-sm:6px; --r-md:8px; --r-lg:10px;
+  --sans:"Geist","Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --mono:"Geist Mono","SFMono-Regular",Consolas,monospace;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--sans);font-size:13px;line-height:1.55;
+  -webkit-font-smoothing:antialiased;overflow:hidden;
+}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,textarea,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--jade);outline-offset:2px;border-radius:4px}
+.mono{font-family:var(--mono);font-size:11.5px}
+.num{font-variant-numeric:tabular-nums}
+.ic{width:15px;height:15px;flex:0 0 auto;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.muted{color:var(--muted)}
+.sp{flex:1}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:#D6D6CE;border-radius:8px;border:3px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ── 标题栏：导航在栏内 ─────────────────────────────────── */
+.app{display:flex;flex-direction:column;height:100%}
+.titlebar{
+  height:44px;flex:0 0 44px;display:flex;align-items:center;gap:14px;
+  padding-left:max(14px,env(safe-area-inset-left,0px));
+  padding-right:max(8px,env(safe-area-inset-right,0px));
+  background:var(--surface);border-bottom:1px solid var(--line);
+}
+.tb-brand{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;white-space:nowrap}
+.tb-logo{width:20px;height:20px;border-radius:6px;background:var(--jade);color:#fff;display:grid;place-items:center;font-size:10px;font-weight:600}
+.tb-ver{font-family:var(--mono);font-size:10.5px;color:var(--muted);font-weight:400;margin-left:2px;letter-spacing:0}
+.tb-update{
+  display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:99px;
+  background:var(--mark-main-bg);color:var(--mark-main);font-size:11.5px;white-space:nowrap;
+}
+.tb-update:hover{background:#F3E3CF}
+.tb-nav{display:flex;gap:2px;margin-inline:auto}
+.navi{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:var(--r-md);color:var(--steel);font-size:12.5px;white-space:nowrap}
+.navi:hover{background:var(--sunken);color:var(--ink)}
+.navi[aria-current="true"]{background:var(--jade-soft);color:var(--jade-ink);font-weight:500}
+.tb-win{display:flex;gap:2px}
+.winbtn{width:32px;height:28px;border-radius:5px;display:grid;place-items:center;color:var(--steel)}
+.winbtn:hover{background:var(--sunken)}
+.winbtn.close:hover{background:var(--red);color:#fff}
+
+/* ── 页面骨架 ───────────────────────────────────────────── */
+.appbody{flex:1;min-height:0;display:flex;flex-direction:column}
+.page{display:flex;flex:1;min-height:0;flex-direction:row}
+.content{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
+
+/* 工具条 */
+.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:14px 20px 10px}
+.search{
+  display:flex;align-items:center;gap:7px;height:30px;padding:0 10px;background:var(--surface);
+  border:1px solid var(--line);border-radius:var(--r-md);flex:0 1 320px;min-width:200px;
+}
+.search input{border:0;outline:0;background:none;width:100%;font-size:12.5px}
+.search input::placeholder{color:var(--muted)}
+.search .ic{stroke:var(--muted);width:14px;height:14px}
+.seg{display:flex;background:var(--sunken);border-radius:var(--r-md);padding:2px;gap:2px}
+.seg button{height:26px;padding:0 10px;border-radius:6px;font-size:12px;color:var(--steel);white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);font-weight:500;box-shadow:0 1px 2px rgba(23,24,28,.08)}
+.seg button[aria-selected="true"]{background:var(--surface);color:var(--ink);font-weight:500;box-shadow:0 1px 2px rgba(23,24,28,.08)}
+.seg .n{font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+.seg button[aria-pressed="true"] .n,.seg button[aria-selected="true"] .n{color:var(--steel)}
+.toggle{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 10px;border-radius:var(--r-md);font-size:12px;color:var(--steel)}
+.toggle:hover{background:var(--sunken)}
+.sw{width:30px;height:17px;border-radius:99px;background:var(--line-2);position:relative;transition:background .15s;flex:0 0 30px}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw[aria-checked="true"]{background:var(--jade)}
+.sw[aria-checked="true"]::after{transform:translateX(13px)}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 11px;
+  border-radius:var(--r-md);border:1px solid var(--line-2);background:var(--surface);font-size:12.5px;white-space:nowrap;
+}
+.btn:hover{background:var(--raised);border-color:#BDBDB4}
+.btn.primary{background:var(--jade);border-color:var(--jade);color:#fff}
+.btn.primary:hover{background:var(--jade-ink)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--steel)}
+.btn.ghost:hover{background:var(--sunken);color:var(--ink)}
+.btn.sm{height:26px;padding:0 9px;font-size:12px}
+.btn.block{width:100%}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn[disabled]:hover{background:var(--surface);border-color:var(--line-2)}
+
+/* 二级统计条 */
+.subbar{display:flex;align-items:center;gap:14px;padding:0 20px 10px;color:var(--steel);font-size:11.5px;flex-wrap:wrap}
+.subbar .k{display:inline-flex;align-items:center;gap:5px}
+.dot{width:6px;height:6px;border-radius:50%;display:inline-block;background:var(--muted)}
+.dot.main{background:var(--mark-main)} .dot.key{background:var(--mark-key)} .dot.test{background:var(--mark-test)}
+
+.scroll{flex:1;min-height:0;overflow-y:auto;padding:0 20px 20px}
+.grp{margin-bottom:16px}
+.gh{display:flex;align-items:center;gap:10px;margin:0 0 6px;color:var(--steel);font-size:11.5px;font-weight:500}
+.gh .ln{flex:1;height:1px;background:var(--line)}
+.gh .n{color:var(--muted);font-family:var(--mono);font-size:10.5px;font-weight:400}
+.grp-body{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden}
+.stream-end{display:flex;align-items:center;gap:6px;justify-content:center;color:var(--muted);font-size:11px;padding:10px 0 2px}
+
+/* 最近改动行：标记 / 工程名+备注 / 项目 / 类型 / 时间 */
+.rrow{
+  display:grid;grid-template-columns:26px minmax(0,1fr) 168px 46px 88px;align-items:center;gap:12px;
+  padding:0 14px;height:54px;border-bottom:1px solid var(--line);cursor:pointer;
+}
+.rrow:last-child{border-bottom:0}
+.rrow:hover{background:var(--raised)}
+.rrow[aria-selected="true"]{background:var(--jade-soft)}
+.rrow[aria-selected="true"] .rname{color:var(--jade-ink)}
+.rname{font-size:12.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rnote{font-size:11.5px;color:var(--steel);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.rnote.is-empty{color:var(--muted)}
+.rproj{display:inline-flex;align-items:center;gap:6px;color:var(--steel);font-size:12px;min-width:0;max-width:100%}
+.rproj span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rproj:hover{color:var(--jade)}
+.rtime{color:var(--muted);font-size:11.5px;text-align:right;font-variant-numeric:tabular-nums}
+.avatar{
+  width:20px;height:20px;flex:0 0 20px;border-radius:5px;background:var(--sunken);color:var(--steel);
+  display:grid;place-items:center;font-size:10px;font-weight:500;
+}
+.avatar.lg{width:36px;height:36px;flex:0 0 36px;border-radius:9px;font-size:14px}
+
+/* 标记 / 类型 */
+.mark{display:inline-flex;align-items:center;justify-content:center;height:18px;padding:0 6px;border-radius:4px;font-size:10.5px;white-space:nowrap}
+.mark.main{background:var(--mark-main-bg);color:var(--mark-main)}
+.mark.key{background:var(--mark-key-bg);color:var(--mark-key)}
+.mark.test{background:var(--mark-test-bg);color:var(--mark-test)}
+.mark.none{color:var(--line-2)}
+.kind{font-family:var(--mono);font-size:9.5px;padding:1px 5px;border-radius:3px;letter-spacing:.02em}
+.kind.AE{background:#E8E9FB;color:#3B3D9B}
+.kind.PR{background:#F0E6FB;color:#6A2FA0}
+.kind.C4D{background:#E3EFFB;color:#15558F}
+.kind.BL{background:#FBEFE2;color:#96510B}
+.pill{display:inline-flex;align-items:center;gap:4px;height:19px;padding:0 7px;border-radius:99px;font-size:10.5px;white-space:nowrap}
+.pill.active{background:var(--jade-soft);color:var(--jade-ink)}
+.pill.ok{background:#E6F3EC;color:var(--ok)}
+.pill.blank{background:var(--sunken);color:var(--steel)}
+.pill.miss{background:var(--red-bg);color:var(--red)}
+.pill.use{background:var(--sunken);color:var(--steel);border-radius:4px}
+.pill.use.final{background:var(--jade-soft);color:var(--jade-ink)}
+
+/* ── 表格 ───────────────────────────────────────────────── */
+.tablewrap{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden}
+.thead{display:grid;align-items:center;height:32px;padding:0 14px;background:var(--raised);
+  border-bottom:1px solid var(--line);color:var(--muted);font-size:11px;gap:12px}
+.trow:last-child{border-bottom:0}
+.cell-ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 全部项目 */
+.thead-wall,.wrow{grid-template-columns:132px minmax(0,1fr) 58px 62px 96px 104px 20px}
+.wrow{display:grid;align-items:center;padding:0 14px;height:52px;border-bottom:1px solid var(--line);gap:12px;cursor:pointer}
+.wrow:last-child{border-bottom:0}
+.wrow:hover{background:var(--raised)}
+.wrow .w-id{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11.5px;color:var(--steel)}
+.wrow .w-name{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wrow .w-out{font-family:var(--mono);font-size:11.5px;color:var(--steel)}
+.wrow .w-mod{color:var(--muted);font-size:11.5px}
+.wrow .w-op{color:var(--line-2)}
+.wrow:hover .w-op{color:var(--steel)}
+.r{text-align:right}
+
+/* 全部项目 · 卡片 */
+.wall-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(248px,1fr));gap:12px}
+.wcard{
+  display:flex;flex-direction:column;gap:9px;text-align:left;padding:13px 14px 11px;
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);cursor:pointer;
+}
+.wcard:hover{background:var(--raised);border-color:var(--line-2)}
+.wcard.is-active{border-color:#BFDCD6;box-shadow:0 0 0 3px var(--jade-soft)}
+.wcard-top{display:flex;align-items:center;gap:8px}
+.wcard-id{font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+.wcard-name{font-size:13.5px;font-weight:600;line-height:1.4}
+.wcard-meta{display:flex;align-items:center;gap:7px;color:var(--steel);font-size:11.5px}
+.wcard-meta i{width:2px;height:2px;border-radius:50%;background:var(--line-2)}
+.wcard-foot{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:11px;border-top:1px solid var(--line);padding-top:8px;margin-top:1px}
+.wcard-go{display:inline-flex;align-items:center;gap:2px;color:var(--muted);transition:color .12s}
+.wcard:hover .wcard-go{color:var(--jade)}
+
+/* 空状态 */
+.empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;padding:54px 20px;color:var(--muted)}
+.empty-state .ic{width:34px;height:34px;stroke:var(--line-2);margin-bottom:4px}
+.empty-title{font-size:13.5px;font-weight:600;color:var(--steel)}
+.empty-desc{font-size:12px;max-width:46ch;line-height:1.7}
+
+/* 项目详情头 */
+.phead{padding:16px 20px 0}
+.phead-main{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.phead-txt{min-width:0}
+.phead-name{font-size:19px;line-height:27px;font-weight:600;letter-spacing:-.01em}
+.phead-id{color:var(--steel);font-size:12px;margin-top:2px}
+.phead-path{
+  display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:3px 7px;border-radius:var(--r-sm);
+  background:var(--sunken);color:var(--steel);font-family:var(--mono);font-size:11px;max-width:100%;
+}
+.phead-path:hover{color:var(--jade-ink)}
+.phead-path span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phead-stats{display:flex;gap:22px;margin-left:auto;padding-top:2px}
+.pstat{text-align:right}
+.pstat .n{display:block;font-size:18px;font-weight:600;line-height:24px;font-variant-numeric:tabular-nums}
+.pstat .l{color:var(--muted);font-size:11px}
+.secbar{display:flex;align-items:center;gap:10px;padding:14px 20px 0;border-bottom:1px solid var(--line)}
+.searchbar{display:flex;align-items:center;gap:10px;padding:12px 20px;flex-wrap:wrap}
+.searchbar .search{flex:0 1 300px}
+.searchmeta{color:var(--muted);font-size:11.5px;display:inline-flex;align-items:center;gap:5px}
+.pagebody{flex:1;min-height:0;overflow-y:auto;padding:0 20px 20px}
+
+/* 工程列表（详情） */
+.thead-eng,.erow{grid-template-columns:26px minmax(0,1fr) 200px 88px 68px 44px}
+.rrow > .kind{justify-self:end}
+.erow > div:last-child{justify-self:end}
+.srow > div:last-child{justify-self:end}
+.orow > .size{justify-self:end}
+.erow{display:grid;align-items:center;padding:0 14px;height:54px;border-bottom:1px solid var(--line);gap:12px;cursor:pointer}
+.erow:last-child{border-bottom:0}
+.erow:hover{background:var(--raised)}
+.erow[aria-selected="true"]{background:var(--jade-soft)}
+.erow[aria-selected="true"] .rname{color:var(--jade-ink)}
+.mod{color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums;text-align:right}
+.size{color:var(--muted);font-family:var(--mono);font-size:11px;text-align:right}
+
+/* 产出 */
+.thead-out,.orow{grid-template-columns:minmax(0,1fr) 104px 128px 76px}
+.orow{display:grid;align-items:center;padding:0 14px;height:50px;border-bottom:1px solid var(--line);gap:12px;cursor:pointer}
+.orow:last-child{border-bottom:0}
+.orow:hover{background:var(--raised)}
+
+/* 结构 */
+.statsum{display:flex;align-items:center;gap:22px;padding:4px 0 12px;flex-wrap:wrap}
+.ss .n{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+.ss .l{color:var(--muted);font-size:11px;margin-left:4px}
+.ss.alert{display:flex;align-items:center;gap:6px;color:var(--red);font-size:11.5px;background:var(--red-bg);padding:4px 9px;border-radius:var(--r-sm)}
+.thead-struct,.srow{grid-template-columns:minmax(0,1fr) 68px 76px 84px 68px}
+.srow{display:grid;align-items:center;padding:0 14px;height:44px;border-bottom:1px solid var(--line);gap:12px;font-size:12.5px}
+.srow:last-child{border-bottom:0}
+.srow:hover{background:var(--raised)}
+.sname{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow.missing .sname{color:var(--red)}
+.srow.missing{background:#FDF7F6}
+
+/* ── 检查器 ─────────────────────────────────────────────── */
+.insp{
+  width:360px;flex:0 0 360px;background:var(--surface);border-left:1px solid var(--line);
+  display:flex;flex-direction:column;min-height:0;
+}
+.insp-head{padding:14px 16px 12px;border-bottom:1px solid var(--line)}
+.insp-eyebrow{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:11px}
+.insp-eyebrow .sp{flex:1}
+.iconbtn{width:24px;height:24px;border-radius:5px;display:grid;place-items:center;color:var(--muted)}
+.iconbtn:hover{background:var(--sunken);color:var(--ink)}
+.insp-title{font-size:13.5px;font-weight:600;margin-top:6px;word-break:break-all;line-height:1.45}
+.insp-proj{display:inline-flex;align-items:center;gap:7px;margin-top:8px;font-size:12px;color:var(--steel);max-width:100%}
+.insp-proj:hover{color:var(--jade)}
+.insp-proj span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.insp-body{flex:1;overflow-y:auto;padding:14px 16px 20px;display:flex;flex-direction:column;gap:16px}
+.acts{display:flex;gap:6px}
+.field-h{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:11.5px;font-weight:500;color:var(--ink)}
+.field-h .hint{color:var(--muted);font-weight:400;font-size:11px}
+.markpick{display:flex;gap:6px}
+.markpick .mark{height:26px;padding:0 10px;font-size:11.5px;border:1px solid var(--line);background:var(--surface);color:var(--steel)}
+.markpick .mark[aria-pressed="true"].m-main{background:var(--mark-main-bg);border-color:#EBD9C2;color:var(--mark-main)}
+.markpick .mark[aria-pressed="true"].m-key{background:var(--mark-key-bg);border-color:#D4DCF7;color:var(--mark-key)}
+.markpick .mark[aria-pressed="true"].m-test{background:var(--mark-test-bg);border-color:var(--line-2);color:var(--ink)}
+.notebox{
+  width:100%;min-height:96px;resize:vertical;padding:8px 10px;border:1px solid var(--line-2);
+  border-radius:var(--r-md);background:var(--surface);font-size:12.5px;line-height:1.6;outline:0;
+}
+.notebox:focus{border-color:var(--jade);box-shadow:0 0 0 3px var(--jade-soft)}
+.pathbox{
+  display:flex;gap:7px;padding:7px 9px;background:var(--sunken);border-radius:var(--r-sm);
+  font-family:var(--mono);font-size:11px;color:var(--steel);word-break:break-all;line-height:1.6;
+}
+.field-row{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:11px;color:var(--muted)}
+.kv{display:grid;grid-template-columns:64px minmax(0,1fr);gap:7px 10px;font-size:12px;margin:0}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kv dd button{color:var(--jade)}
+.rename-prev{
+  display:flex;align-items:center;gap:7px;margin-top:7px;padding:7px 9px;border:1px dashed var(--line-2);
+  border-radius:var(--r-sm);font-family:var(--mono);font-size:11px;color:var(--steel);
+}
+.rename-prev span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.renamebox{display:flex;flex-direction:column;gap:6px}
+.rename-label{font-size:11px;color:var(--muted)}
+.rename-err{font-size:11px;color:var(--red);display:none}
+.rename-err.on{display:block}
+.rename-actions{display:flex;gap:6px;justify-content:flex-end;margin-top:2px}
+.input{height:30px;width:100%;padding:0 9px;border:1px solid var(--line-2);border-radius:var(--r-md);background:var(--surface);font-size:12.5px;outline:0}
+.input:focus{border-color:var(--jade);box-shadow:0 0 0 3px var(--jade-soft)}
+select.input{padding-right:6px}
+
+/* ── 设置 ───────────────────────────────────────────────── */
+.setwrap{flex:1;display:flex;min-height:0}
+.setnav{width:196px;flex:0 0 196px;border-right:1px solid var(--line);background:var(--surface);padding:14px 10px;display:flex;flex-direction:column}
+.setnav-title{font-size:11px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;padding:0 8px 8px}
+.setnav-i{display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:0 9px;border-radius:var(--r-md);color:var(--steel);font-size:12.5px;text-align:left}
+.setnav-i:hover{background:var(--sunken);color:var(--ink)}
+.setnav-i[aria-current="true"]{background:var(--jade-soft);color:var(--jade-ink);font-weight:500}
+.setnav-foot{margin-top:auto;padding:9px;border-top:1px solid var(--line);color:var(--muted);font-size:11px;display:flex;gap:7px;align-items:flex-start}
+.setmain{flex:1;min-width:0;overflow-y:auto;padding:20px 24px 28px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg)}
+.card + .card{margin-top:12px}
+.card-h{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.card-title{font-size:12.5px;font-weight:600}
+.card-desc{color:var(--muted);font-weight:400;font-size:11.5px;margin-top:2px;line-height:1.6}
+.card-h > div:first-child{min-width:0;flex:1}
+.card-acts{display:flex;gap:6px;flex-wrap:wrap}
+.formrow{display:grid;grid-template-columns:132px minmax(0,1fr);gap:14px;align-items:center;padding:11px 14px;border-bottom:1px solid var(--line)}
+.formrow:last-child{border-bottom:0}
+.formrow .k{font-size:12.5px;color:var(--steel)}
+.formctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.formctl .input{flex:0 1 340px}
+.input.mono{font-family:var(--mono);font-size:11.5px}
+.pathinput{display:flex;align-items:center;gap:8px;height:30px;padding:0 9px;background:var(--sunken);border-radius:var(--r-md);font-family:var(--mono);font-size:11.5px;color:var(--steel);max-width:100%}
+.pathinput span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.notice{display:flex;gap:8px;align-items:flex-start;padding:9px 11px;border-radius:var(--r-md);font-size:11.5px;line-height:1.7}
+.notice.err{background:var(--red-bg);color:var(--red)}
+.notice.ok{background:#E6F3EC;color:var(--ok)}
+.notice.info{background:var(--sunken);color:var(--steel)}
+.setrules{display:flex;flex-direction:column}
+.setrules .sr{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;padding:8px 14px;border-bottom:1px solid var(--line);font-size:12px;align-items:baseline}
+.setrules .sr:last-child{border-bottom:0}
+.setrules .sr .k{color:var(--muted)}
+.setrules .sr .v{overflow-wrap:anywhere}
+.setrules .v.err{color:var(--red)}
+.setrules .v.ok{color:var(--ok)}
+.rtree{border-top:1px solid var(--line);padding-bottom:8px}
+.rtree-head{display:flex;align-items:center;gap:7px;padding:10px 14px 6px;font-size:11.5px;color:var(--steel);font-weight:500}
+.rtree-row{display:flex;align-items:center;gap:6px;height:25px;padding-right:12px;font-size:11.5px;color:var(--steel)}
+.rtree-row.is-top{font-weight:500;color:var(--ink)}
+.rtree-row .ic{width:13px;height:13px;color:var(--muted)}
+.setactive{display:flex;align-items:center;gap:10px;padding:14px;flex-wrap:wrap}
+.setactive .avatar{width:34px;height:34px;flex:0 0 34px;border-radius:9px;font-size:14px}
+.setactive-txt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.setactive-txt b{font-size:13px}
+.setactive-txt span{font-size:11px;color:var(--muted)}
+.setactive-path{font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.setactive-empty{color:var(--muted)}
+.setactive-empty .ic{color:var(--muted)}
+
+/* 插件 */
+.plugins{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;padding:14px}
+.plugin{border:1px solid var(--line);border-radius:var(--r-md);padding:12px;display:flex;flex-direction:column;gap:9px}
+.plugin-top{display:flex;align-items:center;gap:9px}
+.plugin-top .kind{font-size:10px;padding:3px 6px;border-radius:5px}
+.plugin h3{margin:0;font-size:12.5px;font-weight:600}
+.plugin .sub{color:var(--muted);font-size:11px}
+.plugin .dst{font-family:var(--mono);font-size:10.5px;color:var(--steel);background:var(--raised);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 8px;word-break:break-all;line-height:1.5}
+.plugin-acts{display:flex;gap:6px}
+.deploylog{display:flex;flex-direction:column;gap:6px;padding:12px 14px;font-size:12px}
+.deploylog > div{display:flex;align-items:center;gap:8px}
+.upd-ver{display:flex;align-items:baseline;gap:8px}
+.upd-ver b{font-family:var(--mono);font-size:17px;font-weight:600}
+.prog{height:6px;border-radius:99px;background:var(--sunken);overflow:hidden;flex:1;min-width:120px}
+.prog i{display:block;height:100%;background:var(--jade);border-radius:99px;transition:width .18s}
+
+/* ── 首次启动引导 ───────────────────────────────────────── */
+.page-onboarding{display:block;flex:1;min-height:0;overflow-y:auto;padding:26px 20px 32px}
+.ob-wrap{display:flex;max-width:980px;margin:0 auto;min-height:566px;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.ob-side{width:250px;flex:0 0 250px;background:var(--raised);border-right:1px solid var(--line);padding:20px 16px;display:flex;flex-direction:column;gap:18px}
+.ob-brand{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}
+.ob-brand .tb-logo{width:22px;height:22px;font-size:11px}
+.ob-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.ob-step{display:flex;gap:10px;padding:9px 8px;border-radius:8px;color:var(--muted)}
+.ob-step.is-cur{background:var(--jade-soft);color:var(--jade-ink)}
+.ob-step.is-done{color:var(--steel)}
+.ob-step-n{width:20px;height:20px;flex:0 0 20px;border-radius:50%;border:1px solid var(--line-2);display:grid;place-items:center;font-size:10.5px;font-family:var(--mono);background:var(--surface)}
+.ob-step.is-cur .ob-step-n{background:var(--jade);border-color:var(--jade);color:#fff}
+.ob-step.is-done .ob-step-n{background:var(--jade-soft);border-color:#BFDCD6;color:var(--jade-ink)}
+.ob-step-n .ic{width:11px;height:11px}
+.ob-step-txt{display:flex;flex-direction:column;gap:1px}
+.ob-step-txt b{font-size:12.5px;font-weight:500}
+.ob-step-txt span{font-size:11px;color:var(--muted)}
+.ob-side-foot{display:flex;gap:6px;align-items:flex-start;margin-top:auto;font-size:10.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px;line-height:1.6}
+.ob-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.ob-top{display:flex;align-items:center;gap:8px;padding:13px 20px;border-bottom:1px solid var(--line)}
+.ob-progress{font-size:11px;color:var(--muted);font-family:var(--mono)}
+.ob-body{flex:1;padding:26px 28px;display:flex;flex-direction:column;gap:16px;min-height:0}
+.ob-foot{display:flex;align-items:center;gap:8px;padding:13px 20px;border-top:1px solid var(--line)}
+.ob-eyebrow{font-size:11px;color:var(--jade);letter-spacing:.06em;font-weight:500}
+.ob-h1{font-size:29px;line-height:1.32;font-weight:600;margin:6px 0 0;letter-spacing:-.02em;text-wrap:balance}
+.ob-h2{font-size:22px;line-height:1.35;font-weight:600;margin:0;letter-spacing:-.01em}
+.ob-lead{font-size:13px;color:var(--steel);line-height:1.85;margin:0;max-width:54ch}
+.ob-badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:99px;background:var(--jade-soft);color:var(--jade-ink);font-size:11px;align-self:flex-start}
+.ob-points{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:4px}
+.ob-point{background:var(--raised);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:5px}
+.ob-point-ic{width:30px;height:30px;border-radius:8px;background:var(--surface);border:1px solid var(--line);display:grid;place-items:center;color:var(--jade)}
+.ob-point b{font-size:12.5px;font-weight:600}
+.ob-point span{font-size:11.5px;color:var(--steel);line-height:1.65}
+.ob-step-head{display:flex;flex-direction:column;gap:6px}
+.ob-rootbox{display:flex;align-items:center;gap:12px;border:1px solid var(--line-2);border-radius:10px;padding:14px;flex-wrap:wrap}
+.ob-root-ic{width:42px;height:42px;flex:0 0 42px;border-radius:10px;background:var(--sunken);display:grid;place-items:center;color:var(--steel)}
+.ob-root-txt{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.ob-root-label{font-size:11px;color:var(--muted)}
+.ob-root-path{font-size:12px;overflow-wrap:anywhere}
+.ob-note{display:flex;gap:9px;padding:11px 12px;background:var(--raised);border:1px solid var(--line);border-radius:9px;font-size:12px;color:var(--steel);line-height:1.75}
+.ob-note b{color:var(--ink)}
+.ob-note .ic{color:var(--muted);margin-top:1px}
+.ob-choices{display:flex;flex-direction:column;gap:10px}
+.ob-choice{display:flex;align-items:center;gap:12px;text-align:left;border:1px solid var(--line-2);border-radius:10px;padding:14px;background:var(--surface)}
+.ob-choice:hover{border-color:#BDBDB4;background:var(--raised)}
+.ob-choice.primary{border-color:#BFDCD6;background:#F7FBFA}
+.ob-choice-ic{width:40px;height:40px;flex:0 0 40px;border-radius:10px;background:var(--jade-soft);color:var(--jade-ink);display:grid;place-items:center}
+.ob-choice-txt{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
+.ob-choice-txt b{font-size:13px;font-weight:600}
+.ob-choice-txt span{font-size:11.5px;color:var(--steel);line-height:1.65}
+.ob-choice-arrow{color:var(--muted)}
+.ob-center{align-items:center;text-align:center;padding-top:6px}
+.ob-done-ic{width:56px;height:56px;border-radius:50%;background:var(--jade-soft);color:var(--jade);display:grid;place-items:center;margin-bottom:4px}
+.ob-done-ic .ic{width:28px;height:28px}
+.ob-summary{border:1px solid var(--line);border-radius:10px;overflow:hidden;width:100%}
+.ob-sum-row{display:flex;align-items:center;gap:12px;padding:10px 13px;border-bottom:1px solid var(--line);font-size:12px}
+.ob-sum-row:last-child{border-bottom:0}
+.ob-sum-row span{color:var(--muted);flex:0 0 84px}
+.ob-sum-row b{font-weight:500;overflow-wrap:anywhere;text-align:left}
+.ob-ok{display:flex;gap:8px;align-items:center;color:var(--ok);font-size:12px}
+.ob-confirm{display:flex;gap:9px;align-items:flex-start;padding:10px 12px;background:var(--mark-main-bg);border-radius:9px;font-size:11.5px;color:var(--mark-main);flex-wrap:wrap}
+.ob-confirm div{display:flex;flex-direction:column;gap:2px}
+.ob-confirm span{color:var(--steel)}
+
+/* ── 底部状态条 ─────────────────────────────────────────── */
+.statusbar{
+  display:flex;align-items:center;gap:10px;height:30px;flex:0 0 30px;padding:0 20px;
+  border-top:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:11px;
+}
+.statusbar b{color:var(--steel);font-weight:500}
+
+/* ── Toast ──────────────────────────────────────────────── */
+.toast{
+  position:fixed;left:50%;bottom:30px;transform:translateX(-50%);z-index:120;
+  max-width:min(460px,90vw);padding:9px 14px;border-radius:9px;background:#22242A;color:#fff;
+  font-size:12.5px;text-align:center;box-shadow:0 10px 28px -10px rgba(0,0,0,.55);animation:tin .16s ease-out;
+}
+.toast.err{background:var(--red)}
+@keyframes tin{from{opacity:0;transform:translate(-50%,6px)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ── 响应式 ─────────────────────────────────────────────── */
+@media (max-width:1180px){
+  .phead-stats{margin-left:0;width:100%;justify-content:flex-start;gap:18px;padding-top:8px}
+  .pstat{text-align:left}
+}
+@media (max-width:900px){
+  .insp{position:fixed;inset:44px 0 0 auto;width:min(360px,90vw);z-index:30;box-shadow:-12px 0 32px -18px rgba(23,24,28,.35)}
+  .tb-nav{margin-inline:0}
+  .tb-name{display:none}
+  .ob-side{width:216px;flex-basis:216px}
+}
+@media (max-width:820px){
+  .ob-wrap{flex-direction:column;min-height:0}
+  .ob-side{width:auto;flex:0 0 auto;border-right:0;border-bottom:1px solid var(--line);gap:10px;padding:14px}
+  .ob-steps{flex-direction:row;overflow-x:auto;gap:4px}
+  .ob-step{padding:6px 8px}
+  .ob-step-txt span{display:none}
+  .ob-side-foot{display:none}
+  .ob-body{padding:18px}
+  .ob-points{grid-template-columns:1fr}
+  .ob-h1{font-size:24px}
+}
+@media (max-width:760px){
+  body{overflow:auto}
+  .app{height:auto;min-height:100%}
+  .page{flex-direction:column}
+  .titlebar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;gap:8px;flex-wrap:wrap;height:auto;padding-block:6px}
+  .tb-update{display:none}
+  .tb-nav{order:3;width:100%;overflow-x:auto;margin:0}
+  .toolbar,.subbar,.searchbar,.phead{padding-left:16px;padding-right:16px}
+  .scroll,.pagebody,.setmain{padding-left:16px;padding-right:16px}
+  .tablewrap,.wall-list{overflow-x:auto}
+  .thead-wall,.wrow,.thead-eng,.erow,.thead-out,.orow,.thead-struct,.srow{min-width:640px}
+  .rrow{grid-template-columns:22px minmax(0,1fr) 76px;height:auto;padding:9px 12px;gap:8px}
+  .rrow .rproj,.rrow .kind{display:none}
+  .setwrap{flex-direction:column}
+  .setnav{width:auto;flex:0 0 auto;border-right:0;border-bottom:1px solid var(--line);display:flex;gap:4px;overflow-x:auto;padding:8px}
+  .setnav-title,.setnav-foot{display:none}
+  .setnav-i{width:auto;white-space:nowrap}
+  .formrow{grid-template-columns:1fr;gap:6px}
+  .setrules .sr{grid-template-columns:84px minmax(0,1fr)}
+  .page-onboarding{padding:14px}
+}
+</style>
+
+<div class="app">
+  <header class="titlebar">
+    <div class="tb-brand"><span class="tb-logo">规</span><span class="tb-name">项目规范助手</span><span class="tb-ver">v3.0.0-rc.3</span></div>
+    <button class="tb-update" type="button" data-act="go-about" title="查看更新">
+      <svg viewBox="0 0 20 20" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/></svg>
+      发现新版本 v3.0.0-rc.4
+    </button>
+    <nav class="tb-nav" aria-label="主导航">
+      <button class="navi" data-page="recent" aria-current="true">
+        <svg class="ic" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M10 6v4.2l2.8 1.6"/></svg>最近改动
+      </button>
+      <button class="navi" data-page="all">
+        <svg class="ic" viewBox="0 0 20 20"><rect x="3" y="3.5" width="6" height="6" rx="1.2"/><rect x="11" y="3.5" width="6" height="6" rx="1.2"/><rect x="3" y="10.5" width="6" height="6" rx="1.2"/><rect x="11" y="10.5" width="6" height="6" rx="1.2"/></svg>全部项目
+      </button>
+      <button class="navi" data-page="settings">
+        <svg class="ic" viewBox="0 0 20 20"><path d="M4 6h12M4 10h12M4 14h12"/><circle cx="8" cy="6" r="1.5" fill="var(--surface)"/><circle cx="13" cy="10" r="1.5" fill="var(--surface)"/><circle cx="7" cy="14" r="1.5" fill="var(--surface)"/></svg>设置
+      </button>
+    </nav>
+    <div class="tb-win" aria-hidden="true">
+      <button class="winbtn" tabindex="-1"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 5h6" stroke="currentColor" stroke-width="1.2"/></svg></button>
+      <button class="winbtn" tabindex="-1"><svg width="10" height="10" viewBox="0 0 10 10"><rect x="2.2" y="2.2" width="5.6" height="5.6" fill="none" stroke="currentColor" stroke-width="1.1"/></svg></button>
+      <button class="winbtn close" tabindex="-1"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2.4 2.4l5.2 5.2M7.6 2.4L2.4 7.6" stroke="currentColor" stroke-width="1.2"/></svg></button>
+    </div>
+  </header>
+
+  <main class="appbody" id="main"></main>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* =====================================================================
+   图标
+   ===================================================================== */
+var IC = {
+  clock:'<circle cx="10" cy="10" r="7"/><path d="M10 6v4.2l2.8 1.6"/>',
+  grid:'<rect x="3.25" y="3.25" width="5.5" height="5.5" rx="1.2"/><rect x="11.25" y="3.25" width="5.5" height="5.5" rx="1.2"/><rect x="3.25" y="11.25" width="5.5" height="5.5" rx="1.2"/><rect x="11.25" y="11.25" width="5.5" height="5.5" rx="1.2"/>',
+  list:'<path d="M4 6h12M4 10h12M4 14h12"/>',
+  sliders:'<path d="M4 6h12M4 10h12M4 14h12"/><circle cx="8" cy="6" r="1.6" fill="var(--surface)"/><circle cx="13" cy="10" r="1.6" fill="var(--surface)"/><circle cx="7" cy="14" r="1.6" fill="var(--surface)"/>',
+  star:'<path d="M10 3.5l2 4.1 4.5.6-3.3 3.2.8 4.5-4-2.1-4 2.1.8-4.5L3.5 8.2 8 7.6z"/>',
+  layout:'<rect x="3" y="4" width="14" height="12" rx="1.6"/><path d="M3 8h14M8 8v8"/>',
+  info:'<circle cx="10" cy="10" r="7"/><path d="M10 9v4M10 6.6v.1"/>',
+  folder:'<path d="M3 6.5A1.5 1.5 0 014.5 5h3l1.5 2h6A1.5 1.5 0 0116.5 8.5v6A1.5 1.5 0 0115 16H4.5A1.5 1.5 0 013 14.5v-8z"/>',
+  folderOpen:'<path d="M3 15V6.5A1.5 1.5 0 014.5 5h3l1.5 2h5A1.5 1.5 0 0115.5 8.5V10"/><path d="M3 15l2-5h13l-2 5z"/>',
+  file:'<path d="M6 3h5l3 3v11H6z"/><path d="M11 3v3h3"/>',
+  copy:'<rect x="7" y="7" width="9" height="9" rx="1.2"/><path d="M13 7V4.5A1.5 1.5 0 0011.5 3h-7A1.5 1.5 0 003 4.5v7A1.5 1.5 0 004.5 13H7"/>',
+  refresh:'<path d="M16 10a6 6 0 11-1.8-4.3M16 3.6V7h-3.4"/>',
+  external:'<path d="M11 4h5v5M16 4l-7 7M8 5H5.5A1.5 1.5 0 004 6.5v8A1.5 1.5 0 005.5 16h8a1.5 1.5 0 001.5-1.5V12"/>',
+  close:'<path d="M5 5l10 10M15 5L5 15"/>',
+  check:'<path d="M4.5 10.5l3.5 3.5L15.5 6"/>',
+  alert:'<path d="M10 3l7 13H3z"/><path d="M10 8v3.5M10 13.4v.1"/>',
+  search:'<circle cx="9" cy="9" r="5.5"/><path d="M13 13l4 4"/>',
+  chevronRight:'<path d="M8 5l5 5-5 5"/>',
+  back:'<path d="M12 5l-5 5 5 5"/>',
+  download:'<path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/>',
+  restore:'<path d="M4 10a6 6 0 106-6 6 6 0 00-4.2 1.7L4 7.5"/><path d="M4 3.5V7.5h4"/>',
+  brand:'<rect x="3" y="3" width="14" height="14" rx="4"/><path d="M7 8h6M7 12h4"/>',
+  dot:'<circle cx="10" cy="10" r="3.4" style="fill:currentColor;stroke:none"/>'
+};
+function ic(name, size){
+  size = size || 15;
+  return '<svg class="ic" style="width:' + size + 'px;height:' + size + 'px" viewBox="0 0 20 20" aria-hidden="true">' + (IC[name] || '') + '</svg>';
+}
+
+/* =====================================================================
+   工具
+   ===================================================================== */
+function esc(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+    return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c];
+  });
+}
+function firstLine(s){ return String(s || '').split(/\r?\n/)[0]; }
+
+var KINDS = { AE:'After Effects', PR:'Premiere Pro', C4D:'Cinema 4D', BL:'Blender' };
+var MARK_LABEL = { main:'主工程', key:'重点', test:'测试' };
+
+/* =====================================================================
+   示例数据（工程 / 产出 / 标准目录 / 最近改动）
+   ===================================================================== */
+var DIRS = ['01_文案与脚本','02_原始视频素材','03_三维','04_图片与封面素材','05_剪辑与包装工程','06_修改意见截图','07_导出与成片','08_交付','09_参考','10_音乐与音效','11_字体','12_调色LUT'];
+var DIR_FILES = [3,142,18,26,11,0,24,6,5,12,8,4];
+var DIR_SIZES = ['1.2 MB','386 GB','1.1 GB','214 MB','1.3 GB','—','3.8 GB','2.4 GB','620 MB','84 MB','46 MB','1.7 GB'];
+
+var PROJECTS = [
+  {
+    id:'PRJ-2026-014', name:'吉利银河E8上市TVC', client:'吉利汽车',
+    path:'D:\\Project\\2026\\202604_吉利银河E8上市TVC', crown:'吉',
+    mod:'10 分钟前', sizeGb:12.4, missing:['08_交付'], engSize:'2.4 GB',
+    engs:[
+      { key:'g1', mark:'main', name:'GEELY_E8_TVC_包装_v08.aep', note:'车漆反射再压一档，车灯 flare 回退 v07。\n客户 4/13 上午看片。', rel:'05_剪辑与包装工程\\02_AE花字与局部动效', mod:'10 分钟前', size:'128.4 MB', kind:'AE' },
+      { key:'g2', mark:'key', name:'E8_Car_Rig_Lookdev_v04.c4d', note:'', rel:'03_三维\\01_车体绑定', mod:'1 小时前', size:'412.0 MB', kind:'C4D' },
+      { key:'g3', mark:'main', name:'E8_Master_Cut_v12.prproj', note:'客户确认 v12，保留 04:12 的转场。', rel:'05_剪辑与包装工程\\01_剪辑', mod:'昨天 21:40', size:'86.2 MB', kind:'PR' },
+      { key:'g4', mark:'none', name:'E8_StageLayout_v02.blend', note:'', rel:'03_三维\\02_场景', mod:'3 天前', size:'57.8 MB', kind:'BL' },
+      { key:'g5', mark:'test', name:'GEELY_E8_TVC_包装_v07.aep', note:'旧版留档，flare 用的是这一版。', rel:'05_剪辑与包装工程\\02_AE花字与局部动效', mod:'2026-04-11', size:'121.9 MB', kind:'AE' },
+      { key:'g6', mark:'main', name:'E8_Master_Cut_v11.prproj', note:'', rel:'05_剪辑与包装工程\\01_剪辑', mod:'2026-04-11', size:'85.4 MB', kind:'PR' }
+    ],
+    outs:[
+      { name:'GEELY_E8_TVC_横屏_v08_FINAL.mp4', use:'最终交付', date:'2026-04-12 09:20', size:'1.84 GB' },
+      { name:'GEELY_E8_TVC_竖屏_v08_FINAL.mp4', use:'最终交付', date:'2026-04-12 09:22', size:'1.12 GB' },
+      { name:'GEELY_E8_TVC_审片_v08_02.mp4', use:'审片小样', date:'2026-04-11 18:40', size:'412 MB' },
+      { name:'GEELY_E8_TVC_审片_v07_01.mp4', use:'审片小样', date:'2026-04-10 15:02', size:'398 MB' },
+      { name:'E8_封面_主图_v08.png', use:'封面图', date:'2026-04-11 20:11', size:'8.4 MB' },
+      { name:'E8_字幕_v08.srt', use:'字幕', date:'2026-04-11 17:30', size:'42 KB' }
+    ]
+  },
+  {
+    id:'PRJ-2026-011', name:'宁德时代工厂宣传片', client:'宁德时代',
+    path:'D:\\Project\\2026\\202611_宁德时代工厂宣传片', crown:'宁',
+    mod:'昨天', sizeGb:8.2, missing:[], engSize:'1.8 GB',
+    engs:[
+      { key:'c1', mark:'none', name:'CATL_PLANT_片头_v03.aep', note:'片头改到 6 秒，字体换思源黑。', rel:'05_剪辑与包装工程\\01_片头', mod:'昨天 16:05', size:'84.2 MB', kind:'AE' },
+      { key:'c2', mark:'main', name:'CATL_PLANT_正片_v06.prproj', note:'客户要 3 分钟版本，先剪 3:20。', rel:'05_剪辑与包装工程\\02_正片', mod:'昨天 14:20', size:'96.8 MB', kind:'PR' },
+      { key:'c3', mark:'key', name:'CATL_Factory_Hall_v02.c4d', note:'', rel:'03_三维\\01_厂房', mod:'3 天前', size:'268.0 MB', kind:'C4D' },
+      { key:'c4', mark:'none', name:'CATL_Logo_Sting_v01.aep', note:'尝试用粒子做 logo 汇聚。', rel:'05_剪辑与包装工程\\03_包装', mod:'4 天前', size:'22.4 MB', kind:'AE' },
+      { key:'c5', mark:'main', name:'CATL_PLANT_字幕版_v06.prproj', note:'', rel:'05_剪辑与包装工程\\02_正片', mod:'4 天前', size:'97.1 MB', kind:'PR' }
+    ],
+    outs:[
+      { name:'CATL_PLANT_横屏_v06_FINAL.mp4', use:'最终交付', date:'2026-04-11 17:20', size:'1.42 GB' },
+      { name:'CATL_PLANT_竖屏_v06_FINAL.mp4', use:'最终交付', date:'2026-04-11 17:22', size:'860 MB' },
+      { name:'CATL_PLANT_审片_v05.mp4', use:'审片小样', date:'2026-04-10 19:02', size:'356 MB' },
+      { name:'CATL_片头预览_v03.mp4', use:'审片小样', date:'2026-04-11 10:40', size:'48 MB' },
+      { name:'CATL_封面_v06.png', use:'封面图', date:'2026-04-11 16:10', size:'6.2 MB' }
+    ]
+  },
+  {
+    id:'PRJ-2026-009', name:'个人练习_赛博城市', client:'个人',
+    path:'D:\\Project\\2026\\202609_个人练习_赛博城市', crown:'个',
+    mod:'周二', sizeGb:3.1, missing:['02_原始视频素材','06_修改意见截图','08_交付','12_调色LUT'], engSize:'861 MB',
+    engs:[
+      { key:'y1', mark:'test', name:'CYBER_CITY_调色_v02.aep', note:'', rel:'05_剪辑与包装工程\\03_调色', mod:'周二 19:12', size:'64.7 MB', kind:'AE' },
+      { key:'y2', mark:'none', name:'CYBER_CITY_城市街区_v05.blend', note:'楼体比例还要调。', rel:'03_三维\\01_街区', mod:'周二 18:40', size:'512.0 MB', kind:'BL' },
+      { key:'y3', mark:'main', name:'CYBER_CITY_主镜头_v09.aep', note:'雨夜镜头，合成雾。', rel:'05_剪辑与包装工程\\02_合成', mod:'上周', size:'188.0 MB', kind:'AE' },
+      { key:'y4', mark:'none', name:'CYBER_CITY_neon_v03.c4d', note:'', rel:'03_三维\\02_霓虹', mod:'上周', size:'96.4 MB', kind:'C4D' }
+    ],
+    outs:[
+      { name:'CYBER_CITY_测试渲染_v09.mp4', use:'审片小样', date:'2026-04-07 19:20', size:'88 MB' },
+      { name:'CYBER_CITY_静帧_v09.png', use:'封面图', date:'2026-04-07 19:22', size:'4.8 MB' },
+      { name:'CYBER_CITY_调色对比_v02.mp4', use:'审片小样', date:'2026-04-07 18:10', size:'120 MB' },
+      { name:'CYBER_CITY_主镜头预览_v09.mp4', use:'审片小样', date:'2026-03-31 22:04', size:'76 MB' },
+      { name:'CYBER_CITY_城市街区_灰模_v05.png', use:'封面图', date:'2026-03-30 20:12', size:'3.6 MB' }
+    ]
+  },
+  {
+    id:'PRJ-2026-008', name:'自媒体_一周剪辑', client:'自有账号',
+    path:'D:\\Project\\2026\\202608_自媒体_一周剪辑', crown:'内',
+    mod:'3 天前', sizeGb:26.8, missing:[], engSize:'12.6 GB',
+    engs:[
+      { key:'v1', mark:'key', name:'VLOG_WEEK_ep12.prproj', note:'本期时长 8 分 20，剪掉两段口播。', rel:'05_剪辑与包装工程\\01_剪辑', mod:'3 天前', size:'412.0 MB', kind:'PR' },
+      { key:'v2', mark:'main', name:'VLOG_WEEK_ep12_封面_v02.aep', note:'封面换标题排版。', rel:'05_剪辑与包装工程\\03_封面', mod:'3 天前', size:'38.6 MB', kind:'AE' },
+      { key:'v3', mark:'none', name:'VLOG_WEEK_ep11.prproj', note:'', rel:'05_剪辑与包装工程\\01_剪辑', mod:'上周', size:'396.0 MB', kind:'PR' },
+      { key:'v4', mark:'main', name:'VLOG_WEEK_ep11_片头_v01.aep', note:'片头固定模板，只换标题。', rel:'05_剪辑与包装工程\\02_片头', mod:'上周', size:'28.2 MB', kind:'AE' }
+    ],
+    outs:[
+      { name:'VLOG_WEEK_ep12_成片_B站.mp4', use:'最终交付', date:'2026-04-09 20:10', size:'1.2 GB' },
+      { name:'VLOG_WEEK_ep12_竖版_抖音.mp4', use:'最终交付', date:'2026-04-09 20:12', size:'480 MB' },
+      { name:'VLOG_WEEK_ep12_封面.png', use:'封面图', date:'2026-04-09 19:40', size:'3.2 MB' },
+      { name:'VLOG_WEEK_ep12_字幕.srt', use:'字幕', date:'2026-04-09 19:02', size:'38 KB' },
+      { name:'VLOG_WEEK_ep11_成片.mp4', use:'最终交付', date:'2026-04-02 21:30', size:'1.1 GB' }
+    ]
+  },
+  {
+    id:'PRJ-2026-005', name:'商单_某品牌年会', client:'某品牌',
+    path:'D:\\Project\\2026\\202605_商单_某品牌年会', crown:'华',
+    mod:'2026-01-28', sizeGb:4.6, missing:['11_字体','12_调色LUT'], engSize:'408 MB',
+    engs:[
+      { key:'a1', mark:'main', name:'ANNUAL_MEETING_主片_v04.prproj', note:'年会开场 5 分钟。', rel:'05_剪辑与包装工程\\01_剪辑', mod:'2026-01-28', size:'210.0 MB', kind:'PR' },
+      { key:'a2', mark:'key', name:'ANNUAL_MEETING_倒计时_v02.aep', note:'', rel:'05_剪辑与包装工程\\02_包装', mod:'2026-01-27', size:'46.0 MB', kind:'AE' },
+      { key:'a3', mark:'none', name:'ANNUAL_MEETING_舞台_v01.c4d', note:'舞台结构参考。', rel:'03_三维\\01_舞台', mod:'2026-01-26', size:'152.0 MB', kind:'C4D' }
+    ],
+    outs:[
+      { name:'ANNUAL_MEETING_成片_v04.mp4', use:'最终交付', date:'2026-01-28 15:20', size:'2.1 GB' },
+      { name:'ANNUAL_MEETING_审片_v03.mp4', use:'审片小样', date:'2026-01-27 18:40', size:'640 MB' },
+      { name:'ANNUAL_MEETING_主视觉.png', use:'封面图', date:'2026-01-26 11:30', size:'12 MB' },
+      { name:'ANNUAL_MEETING_字幕.srt', use:'字幕', date:'2026-01-28 15:22', size:'36 KB' },
+      { name:'ANNUAL_MEETING_倒计时预览.mp4', use:'审片小样', date:'2026-01-27 16:10', size:'55 MB' }
+    ]
+  },
+  {
+    id:'PRJ-2026-002', name:'三维_机械臂拆解', client:'个人',
+    path:'D:\\Project\\2026\\202602_三维_机械臂拆解', crown:'埃',
+    mod:'周一', sizeGb:9.4, missing:['01_文案与脚本','06_修改意见截图','08_交付'], engSize:'5.2 GB',
+    engs:[
+      { key:'r1', mark:'main', name:'ROBOT_ARM_rig_v11.blend', note:'关节约束重做，IK 反了，待修。', rel:'03_三维\\01_绑定', mod:'周一 11:03', size:'328.0 MB', kind:'BL' },
+      { key:'r2', mark:'main', name:'ROBOT_ARM_材质_v05.c4d', note:'', rel:'03_三维\\02_材质', mod:'上周', size:'244.0 MB', kind:'C4D' },
+      { key:'r3', mark:'key', name:'ROBOT_ARM_拆解动画_v08.aep', note:'每个零件停留 2 秒。', rel:'05_剪辑与包装工程\\02_动画', mod:'上周', size:'174.0 MB', kind:'AE' },
+      { key:'r4', mark:'test', name:'ROBOT_ARM_test_IK_v02.blend', note:'测试 IK 约束。', rel:'03_三维\\01_绑定', mod:'上周', size:'96.0 MB', kind:'BL' }
+    ],
+    outs:[
+      { name:'ROBOT_ARM_拆解_预览_v08.mp4', use:'审片小样', date:'2026-04-06 17:20', size:'210 MB' },
+      { name:'ROBOT_ARM_单帧_v08.png', use:'封面图', date:'2026-04-06 17:24', size:'8.4 MB' },
+      { name:'ROBOT_ARM_绑定测试_v11.mp4', use:'审片小样', date:'2026-04-06 11:40', size:'96 MB' }
+    ]
+  }
+];
+
+var RECENT = [
+  { key:'g1', group:'today',     time:'10 分钟前' },
+  { key:'g2', group:'today',     time:'1 小时前' },
+  { key:'g3', group:'yesterday', time:'昨天 21:40' },
+  { key:'c1', group:'yesterday', time:'昨天 16:05' },
+  { key:'y1', group:'week',      time:'周二 19:12' },
+  { key:'r1', group:'week',      time:'周一 11:03' },
+  { key:'v1', group:'older',     time:'4 月 2 日' }
+];
+var GROUP_TITLE = { today:'今天', yesterday:'昨天', week:'本周', older:'更早' };
+
+var RULES = {
+  schemeName:'标准后期项目规范',
+  sourcePath:'resources\\rules.json',
+  sourceLabel:'安装包内置 rules.json（只读）',
+  folderTemplate:'{ID}_{DATE}_{CLIENT}_{PROJECT}',
+  idPrefix:'P', idDigits:3,
+  draftFolderName:'00_测试草稿',
+  folders:['01_文案与脚本','02_原始视频素材','03_三维\\01_模型','03_三维\\02_场景','04_图片与封面素材','05_剪辑与包装工程\\01_剪辑','05_剪辑与包装工程\\02_AE花字与局部动效','06_修改意见截图','07_导出与成片','08_交付','09_参考','10_音乐与音效','11_字体','12_调色LUT']
+};
+
+/* =====================================================================
+   状态
+   ===================================================================== */
+var S = {
+  page:'recent',
+  setting:'root',
+  wallMode:'list',
+  detailView:'eng',
+  detailSel:null,
+  pid:'PRJ-2026-014',
+  selected:'g1',
+  kind:'all',
+  onlyActive:false,
+  query:{ recent:'', all:'', detail:'' },
+  focusQ:null,
+  activePid:'PRJ-2026-014',
+  defaults:{ author:'张珂', resolution:'1080p' },
+  renaming:null,
+  renameDraft:'',
+  demoConfirm:false,
+  demoSaved:false,
+  update:{ status:'available', latest:'3.0.0-rc.4', checked:'2026-04-12 09:14', progress:0 },
+  ob:{ step:1, demoBusy:false, demoLoaded:false, error:'' }
+};
+
+var main = document.getElementById('main');
+var toastTimer = null;
+var updateTimer = null;
+var obTimer = null;
+
+/* =====================================================================
+   数据访问
+   ===================================================================== */
+function projectById(pid){
+  for (var i = 0; i < PROJECTS.length; i++) if (PROJECTS[i].id === pid) return PROJECTS[i];
+  return null;
+}
+function engOf(key){
+  for (var i = 0; i < PROJECTS.length; i++){
+    var es = PROJECTS[i].engs;
+    for (var j = 0; j < es.length; j++) if (es[j].key === key) return es[j];
+  }
+  return null;
+}
+function projectOfEng(key){
+  for (var i = 0; i < PROJECTS.length; i++){
+    var es = PROJECTS[i].engs;
+    for (var j = 0; j < es.length; j++) if (es[j].key === key) return PROJECTS[i];
+  }
+  return null;
+}
+function itemOf(key){
+  var e = engOf(key);
+  if (!e) return null;
+  var p = projectOfEng(key);
+  return {
+    key:e.key, mark:e.mark, name:e.name, note:e.note, rel:e.rel, mod:e.mod, size:e.size, kind:e.kind,
+    dir:e.rel.split('\\')[0],
+    full:p.path + '\\' + e.rel + '\\' + e.name,
+    pid:p.id, projName:p.name, projPath:p.path
+  };
+}
+function counts(p){
+  var main = 0, key = 0, test = 0;
+  p.engs.forEach(function(e){
+    if (e.mark === 'main') main++;
+    else if (e.mark === 'key') key++;
+    else if (e.mark === 'test') test++;
+  });
+  return { main:main, key:key, test:test };
+}
+
+/* =====================================================================
+   小组件
+   ===================================================================== */
+function avatar(name){
+  var c = String(name || '?').trim().charAt(0).toUpperCase();
+  return '<span class="avatar">' + esc(c) + '</span>';
+}
+function avatarLg(name){
+  var c = String(name || '?').trim().charAt(0).toUpperCase();
+  return '<span class="avatar lg">' + esc(c) + '</span>';
+}
+function kindTag(k){
+  return '<span class="kind ' + k + '" title="' + esc(KINDS[k] || '') + '">' + k + '</span>';
+}
+function markHtml(m){
+  if (m === 'main') return '<span class="mark main">主</span>';
+  if (m === 'key') return '<span class="mark key">重</span>';
+  if (m === 'test') return '<span class="mark test">测</span>';
+  return '<span class="mark none">—</span>';
+}
+function emptyState(title, desc, iconName){
+  return '<div class="empty-state">' + ic(iconName || 'info', 34) +
+    '<div class="empty-title">' + esc(title) + '</div>' +
+    '<div class="empty-desc">' + esc(desc) + '</div></div>';
+}
+function toast(msg, isErr){
+  var old = document.querySelector('.toast');
+  if (old) old.remove();
+  var t = document.createElement('div');
+  t.className = 'toast' + (isErr ? ' err' : '');
+  t.textContent = msg;
+  document.body.appendChild(t);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.remove(); }, 2200);
+}
+function searchBox(scope, value, placeholder){
+  return '<label class="search">' + ic('search', 14) +
+    '<input data-q="' + scope + '" value="' + esc(value) + '" placeholder="' + esc(placeholder) + '" aria-label="' + esc(placeholder) + '"></label>';
+}
+
+/* =====================================================================
+   最近改动
+   ===================================================================== */
+function visibleRecent(){
+  var q = S.query.recent.toLowerCase();
+  if (S.onlyActive && !S.activePid) return [];
+  var list = [];
+  RECENT.forEach(function(r){
+    var it = itemOf(r.key);
+    if (!it) return;
+    it.group = r.group;
+    it.time = r.time;
+    if (S.kind !== 'all' && it.kind !== S.kind) return;
+    if (S.onlyActive && it.pid !== S.activePid) return;
+    if (q && (it.name + ' ' + it.full + ' ' + it.note).toLowerCase().indexOf(q) < 0) return;
+    list.push(it);
+  });
+  return list;
+}
+function recentRowHtml(it){
+  return '<div class="rrow" data-key="' + esc(it.key) + '" aria-selected="' + (S.selected === it.key) + '">' +
+    markHtml(it.mark) +
+    '<div style="min-width:0">' +
+      '<div class="rname">' + esc(it.name) + '</div>' +
+      '<div class="rnote' + (it.note ? '' : ' is-empty') + '">' + esc(it.note ? firstLine(it.note) : '无备注') + '</div>' +
+    '</div>' +
+    '<button class="rproj" type="button" data-proj="' + esc(it.pid) + '" title="进入项目详情">' +
+      avatar(it.projName) + '<span>' + esc(it.projName) + '</span>' + ic('chevronRight', 12) + '</button>' +
+    kindTag(it.kind) +
+    '<span class="rtime">' + esc(it.time) + '</span>' +
+  '</div>';
+}
+function recentView(){
+  var rows = visibleRecent();
+  var groups = ['today','yesterday','week','older'];
+  var body = '';
+  if (!rows.length){
+    body = emptyState('没有匹配的工程',
+      (S.query.recent || S.kind !== 'all' || S.onlyActive)
+        ? '当前筛选条件下没有工程文件。清空搜索，或切回「全部」。'
+        : '项目根目录下还没有扫描到工程文件。',
+      'search');
+  } else {
+    body = groups.map(function(g){
+      var items = rows.filter(function(r){ return r.group === g; });
+      if (!items.length) return '';
+      return '<section class="grp"><div class="gh"><span>' + GROUP_TITLE[g] + '</span><span class="ln"></span><span class="n">' + items.length + ' 条</span></div>' +
+        '<div class="grp-body">' + items.map(recentRowHtml).join('') + '</div></section>';
+    }).join('') +
+    '<div class="stream-end">' + ic('info', 13) + ' 单击选中 · 双击打开 · ↑↓ 切换 · 回车打开 · Esc 收起</div>';
+  }
+
+  var c = { main:0, key:0, test:0 };
+  rows.forEach(function(r){ if (c[r.mark] != null) c[r.mark]++; });
+
+  var toolbar = '<div class="toolbar">' +
+    searchBox('recent', S.query.recent, '搜索工程名、路径或备注') +
+    '<div class="seg" role="group" aria-label="按软件筛选">' +
+      [['all','全部'],['AE','AE'],['C4D','C4D'],['BL','BL'],['PR','PR']].map(function(o){
+        return '<button type="button" data-seg="kind" data-val="' + o[0] + '" aria-pressed="' + (S.kind === o[0]) + '">' + o[1] + '</button>';
+      }).join('') +
+    '</div>' +
+    '<button class="toggle" type="button" data-act="only-active">' +
+      '<span class="sw" role="switch" aria-checked="' + (S.onlyActive ? 'true' : 'false') + '" aria-label="只看当前项目"></span>只看当前项目</button>' +
+    '<span class="sp"></span>' +
+  '</div>';
+
+  var sub = '<div class="subbar">' +
+    '<span class="k">' + ic('clock', 13) + '共 ' + rows.length + ' 条改动</span>' +
+    '<span class="k"><i class="dot main"></i>' + c.main + ' 主工程</span>' +
+    '<span class="k"><i class="dot key"></i>' + c.key + ' 重点</span>' +
+    '<span class="k"><i class="dot test"></i>' + c.test + ' 测试</span>' +
+    '<span class="sp"></span>' +
+    '<button class="btn ghost sm" type="button" data-act="rescan">' + ic('refresh', 14) + '重新扫描</button>' +
+  '</div>';
+
+  var it = S.selected ? itemOf(S.selected) : null;
+  return '<div class="page" data-page="recent"><div class="content">' +
+    toolbar + sub + '<div class="scroll">' + body + '</div>' +
+  '</div>' + (it ? inspectorHtml(it) : '') + '</div>';
+}
+
+/* =====================================================================
+   检查器
+   ===================================================================== */
+function inspectorHtml(it){
+  var renaming = S.renaming === it.key;
+  var body = '';
+
+  body += '<div class="acts">' +
+    '<button class="btn primary block" type="button" data-act="open-file" data-key="' + esc(it.key) + '">' + ic('external', 15) + '打开工程</button>' +
+    '<button class="btn" type="button" data-act="open-folder" data-path="' + esc(it.full) + '" aria-label="打开所在文件夹">' + ic('folderOpen', 16) + '</button>' +
+  '</div>';
+
+  body += '<section><div class="field-h">标记<span class="hint">点击切换，再次点击取消</span></div>' +
+    '<div class="markpick">' +
+      ['main','key','test'].map(function(m){
+        return '<button class="mark m-' + (m === 'main' ? 'main' : m) + '" type="button" data-act="mark" data-mark="' + m + '" aria-pressed="' + (it.mark === m) + '">' + MARK_LABEL[m] + '</button>';
+      }).join('') +
+    '</div></section>';
+
+  body += '<section><div class="field-h">备注<span class="hint" id="note-status">' + (S.noteSavedKey === it.key ? '已保存' : '失焦或 Ctrl+Enter 保存') + '</span></div>' +
+    '<textarea class="notebox" id="note-edit" data-key="' + esc(it.key) + '" spellcheck="false" placeholder="记录这个工程的用途、进度或注意事项…">' + esc(it.note) + '</textarea></section>';
+
+  body += '<section><div class="field-h">工程改名<span class="hint">按命名规则</span><span class="sp"></span>' +
+    '<button class="btn ghost sm" type="button" data-act="' + (renaming ? 'rename-cancel' : 'rename-open') + '">' + ic('file', 13) + (renaming ? '取消' : '重命名') + '</button></div>' +
+    (renaming ? renamePanelHtml(it) : '<div class="rename-prev">' + ic('chevronRight', 12) + '<span>' + esc(nextName(it.name)) + '</span></div>') +
+  '</section>';
+
+  body += '<section><div class="field-h">完整路径</div>' +
+    '<div class="pathbox">' + ic('file', 13) + '<span>' + esc(it.full) + '</span></div>' +
+    '<div class="field-row"><span>最后修改 ' + esc(it.mod) + ' · ' + esc(it.size) + '</span><span class="sp"></span>' +
+      '<button class="btn ghost sm" type="button" data-act="copy" data-path="' + esc(it.full) + '">' + ic('copy', 13) + '复制</button></div>' +
+  '</section>';
+
+  body += '<section><dl class="kv">' +
+    '<dt>所在目录</dt><dd>' + esc(it.dir) + '</dd>' +
+    '<dt>工程类型</dt><dd>' + esc(KINDS[it.kind]) + '</dd>' +
+    '<dt>所属项目</dt><dd><button type="button" data-proj="' + esc(it.pid) + '">' + esc(it.projName) + '</button></dd>' +
+  '</dl></section>';
+
+  return '<aside class="insp" aria-label="工程检查器">' +
+    '<div class="insp-head">' +
+      '<div class="insp-eyebrow">' + kindTag(it.kind) + '<span>工程</span><span class="sp"></span>' +
+        '<button class="iconbtn" type="button" data-act="close-insp" aria-label="收起检查器" title="收起检查器">' + ic('close', 14) + '</button></div>' +
+      '<div class="insp-title">' + esc(it.name) + '</div>' +
+      '<button class="insp-proj" type="button" data-proj="' + esc(it.pid) + '" title="进入项目详情">' +
+        avatar(it.projName) + '<span>' + esc(it.projName) + '</span>' + ic('chevronRight', 12) + '</button>' +
+    '</div>' +
+    '<div class="insp-body">' + body + '</div>' +
+  '</aside>';
+}
+
+/* 版本号 +1 的预览 */
+function splitName(name){
+  var m = String(name).match(/^(.*)_v(\d+)\.([a-z0-9]+)$/i);
+  if (!m) {
+    var dot = String(name).lastIndexOf('.');
+    return { base: dot > 0 ? name.slice(0, dot) : name, ver: 1, ext: dot > 0 ? name.slice(dot + 1) : '' };
+  }
+  return { base:m[1], ver:parseInt(m[2], 10), ext:m[3] };
+}
+function nextName(name){
+  var p = splitName(name);
+  return p.base + '_v' + ('0' + (p.ver + 1)).slice(-2) + (p.ext ? '.' + p.ext : '');
+}
+function renamePanelHtml(it){
+  var p = splitName(it.name);
+  var preview = (S.renameDraft || '').trim()
+    ? S.renameDraft.trim() + '_v' + ('0' + (p.ver + 1)).slice(-2) + (p.ext ? '.' + p.ext : '')
+    : '—';
+  var err = (S.renameDraft || '').trim() ? '' : '名称不能为空';
+  return '<div class="renamebox">' +
+    '<label class="rename-label" for="rename-input">工程内容名（不含版本号与扩展名）</label>' +
+    '<input id="rename-input" class="input mono" type="text" spellcheck="false" autocomplete="off" value="' + esc(S.renameDraft) + '">' +
+    '<div class="rename-prev">' + ic('chevronRight', 12) + '<span id="rename-preview">' + esc(preview) + '</span></div>' +
+    '<div class="rename-err' + (err ? ' on' : '') + '" id="rename-err">' + esc(err) + '</div>' +
+    '<div class="rename-actions">' +
+      '<button class="btn ghost sm" type="button" data-act="rename-cancel">取消</button>' +
+      '<button class="btn primary sm" type="button" id="rename-confirm" data-act="rename-confirm"' + (err ? ' disabled' : '') + '>确认重命名</button>' +
+    '</div>' +
+  '</div>';
+}
+
+/* =====================================================================
+   全部项目
+   ===================================================================== */
+function visibleProjects(){
+  var q = S.query.all.toLowerCase();
+  return PROJECTS.filter(function(p){
+    if (!q) return true;
+    return (p.id + ' ' + p.name + ' ' + p.client + ' ' + p.path).toLowerCase().indexOf(q) >= 0;
+  });
+}
+function wallRowHtml(p){
+  var c = counts(p), active = p.id === S.activePid;
+  return '<div class="wrow" data-proj="' + esc(p.id) + '">' +
+    '<div class="w-id">' + avatar(p.name) + '<span>' + esc(p.id) + '</span></div>' +
+    '<div class="w-name">' + esc(p.name) + '</div>' +
+    '<div class="r num">' + p.engs.length + '</div>' +
+    '<div class="r w-out">' + c.main + '/' + c.key + '</div>' +
+    '<div class="w-mod">' + esc(p.mod) + '</div>' +
+    '<div>' + (active ? '<span class="pill active">● 当前激活</span>' : '') + '</div>' +
+    '<div class="w-op">' + ic('chevronRight', 14) + '</div>' +
+  '</div>';
+}
+function wallCardHtml(p){
+  var c = counts(p), active = p.id === S.activePid;
+  return '<button class="wcard' + (active ? ' is-active' : '') + '" type="button" data-proj="' + esc(p.id) + '">' +
+    '<div class="wcard-top">' + avatar(p.name) + '<span class="wcard-id">' + esc(p.id) + '</span><span class="sp"></span>' +
+      (active ? '<span class="pill active">● 当前激活</span>' : '') + '</div>' +
+    '<div class="wcard-name">' + esc(p.name) + '</div>' +
+    '<div class="wcard-meta"><span>' + p.engs.length + ' 工程</span><i></i><span>' + c.main + ' 主</span><i></i><span>' + c.key + ' 重点</span></div>' +
+    '<div class="wcard-foot"><span>' + ic('clock', 12) + esc(p.mod) + '</span><span class="sp"></span>' +
+      '<span class="wcard-go">进入项目' + ic('chevronRight', 12) + '</span></div>' +
+  '</button>';
+}
+function wallView(){
+  var list = visibleProjects();
+  var totalEng = 0, totalGb = 0;
+  PROJECTS.forEach(function(p){ totalEng += p.engs.length; totalGb += p.sizeGb; });
+
+  var body;
+  if (!list.length){
+    body = '<div class="scroll">' + emptyState('没有项目', '根目录下没有符合 编号_日期_客户_项目名 命名的项目文件夹，或搜索无结果。', 'folder') + '</div>';
+  } else if (S.wallMode === 'cards'){
+    body = '<div class="scroll"><div class="wall-cards">' + list.map(wallCardHtml).join('') + '</div></div>';
+  } else {
+    body = '<div class="scroll"><div class="tablewrap">' +
+      '<div class="thead thead-wall"><div>编号</div><div>项目名称</div><div class="r">工程</div><div class="r">主/重</div><div>最后改动</div><div>状态</div><div></div></div>' +
+      list.map(wallRowHtml).join('') +
+    '</div></div>';
+  }
+
+  var toolbar = '<div class="toolbar">' +
+    '<div style="display:flex;flex-direction:column;gap:1px">' +
+      '<div style="display:flex;align-items:center;gap:7px;font-size:15px;font-weight:600">全部项目<span class="muted num" style="font-size:12px;font-weight:400">' + list.length + '</span></div>' +
+      '<div class="muted" style="font-size:11.5px">' + PROJECTS.length + ' 个项目 · ' + totalEng + ' 个工程 · ' + totalGb.toFixed(1) + ' GB</div>' +
+    '</div>' +
+    '<span class="sp"></span>' +
+    searchBox('all', S.query.all, '搜索编号 / 项目名 / 路径') +
+    '<div class="seg" role="group" aria-label="显示方式">' +
+      '<button type="button" data-seg="wall" data-val="list" aria-pressed="' + (S.wallMode === 'list') + '">' + ic('list', 13) + '列表</button>' +
+      '<button type="button" data-seg="wall" data-val="cards" aria-pressed="' + (S.wallMode === 'cards') + '">' + ic('grid', 13) + '卡片</button>' +
+    '</div>' +
+  '</div>';
+
+  var active = S.activePid ? projectById(S.activePid) : null;
+  var status = '<div class="statusbar"><span>共 ' + PROJECTS.length + ' 个项目 · ' + totalEng + ' 个工程</span><span class="sp"></span>' +
+    (active ? '<span>当前激活 <b class="mono">' + esc(active.id) + '</b> ' + esc(active.name) + '</span><span>·</span>' : '') +
+    '<span>双击打开项目目录</span></div>';
+
+  return '<div class="page" data-page="all"><div class="content">' + toolbar + body + status + '</div></div>';
+}
+
+/* =====================================================================
+   项目详情
+   ===================================================================== */
+function filteredEngs(p){
+  var q = S.query.detail.toLowerCase();
+  if (!q) return p.engs;
+  return p.engs.filter(function(e){
+    return (e.name + ' ' + e.rel + ' ' + e.note).toLowerCase().indexOf(q) >= 0;
+  });
+}
+function filteredOuts(p){
+  var q = S.query.detail.toLowerCase();
+  if (!q) return p.outs;
+  return p.outs.filter(function(o){ return o.name.toLowerCase().indexOf(q) >= 0; });
+}
+function structRows(p){
+  return DIRS.map(function(name, i){
+    var miss = p.missing.indexOf(name) >= 0;
+    var empty = !miss && DIR_FILES[i] === 0;
+    return {
+      name:name,
+      count: miss ? '—' : String(DIR_FILES[i]),
+      size: miss || empty ? '—' : DIR_SIZES[i],
+      status: miss ? 'missing' : empty ? 'empty' : 'ok'
+    };
+  });
+}
+function detailView(){
+  var p = projectById(S.pid);
+  if (!p) return '<div class="page" data-page="detail">' + emptyState('无法读取项目', '项目详情数据为空。', 'folder') + '</div>';
+  var dirsOk = DIRS.length - p.missing.length;
+  var c = counts(p);
+
+  var header = '<header class="phead"><div class="phead-main">' +
+    avatarLg(p.name) +
+    '<div class="phead-txt">' +
+      '<div class="phead-name">' + esc(p.name) + '</div>' +
+      '<div class="phead-id"><span class="mono">' + esc(p.id) + '</span> · ' + esc(p.client) + '</div>' +
+      '<button class="phead-path" type="button" data-act="open-folder" data-path="' + esc(p.path) + '" title="在资源管理器打开">' +
+        ic('folder', 12) + '<span>' + esc(p.path) + '</span>' + ic('copy', 11) + '</button>' +
+    '</div>' +
+    '<div class="phead-stats">' +
+      '<div class="pstat"><span class="n">' + p.engs.length + '</span><span class="l">工程</span></div>' +
+      '<div class="pstat"><span class="n">' + p.outs.length + '</span><span class="l">产出</span></div>' +
+      '<div class="pstat"><span class="n">' + dirsOk + '/' + DIRS.length + '</span><span class="l">标准目录</span></div>' +
+    '</div>' +
+    '<button class="btn" type="button" data-act="open-folder" data-path="' + esc(p.path) + '" aria-label="在资源管理器打开">' + ic('folderOpen', 16) + '</button>' +
+  '</div></header>';
+
+  var secbar = '<div class="secbar"><div class="seg" role="tablist">' +
+    '<button role="tab" data-dv="eng" aria-selected="' + (S.detailView === 'eng') + '">工程 <span class="n">' + p.engs.length + '</span></button>' +
+    '<button role="tab" data-dv="out" aria-selected="' + (S.detailView === 'out') + '">产出 <span class="n">' + p.outs.length + '</span></button>' +
+    '<button role="tab" data-dv="struct" aria-selected="' + (S.detailView === 'struct') + '">结构</button>' +
+  '</div><span class="sp"></span>' +
+  '<button class="btn ghost sm" type="button" data-act="back">' + ic('back', 13) + '返回</button></div>';
+
+  var searchbar = '', body = '';
+  if (S.detailView === 'eng'){
+    var engs = filteredEngs(p);
+    searchbar = '<div class="searchbar">' + searchBox('detail', S.query.detail, '搜索工程名、路径或备注') +
+      '<span class="searchmeta">' + c.main + ' 主工程 · ' + c.key + ' 重点 · ' + c.test + ' 测试</span></div>';
+    body = '<div class="pagebody">' + (engs.length ? '<div class="tablewrap">' +
+      '<div class="thead thead-eng"><div>标记</div><div>工程名</div><div>所在目录</div><div class="r">最近修改</div><div class="r">大小</div><div></div></div>' +
+      engs.map(function(e){
+        return '<div class="erow" data-key="' + esc(e.key) + '" aria-selected="' + (S.detailSel === e.key) + '">' +
+          markHtml(e.mark) +
+          '<div style="min-width:0"><div class="rname">' + esc(e.name) + '</div>' +
+            '<div class="rnote' + (e.note ? '' : ' is-empty') + '">' + esc(e.note ? firstLine(e.note) : '无备注') + '</div></div>' +
+          '<div class="cell-ell muted" style="font-family:var(--mono);font-size:11px" title="' + esc(e.rel) + '">' + esc(e.rel) + '</div>' +
+          '<div class="mod">' + esc(e.mod) + '</div>' +
+          '<div class="size">' + esc(e.size) + '</div>' +
+          '<div>' + kindTag(e.kind) + '</div>' +
+        '</div>';
+      }).join('') +
+    '</div>' : emptyState('没有工程', '该项目下未扫描到工程文件，或搜索无结果。', 'search')) + '</div>';
+  } else if (S.detailView === 'out'){
+    var outs = filteredOuts(p);
+    searchbar = '<div class="searchbar">' + searchBox('detail', S.query.detail, '搜索文件名') +
+      '<span class="searchmeta">按 07_导出与成片 里的文件统计</span></div>';
+    body = '<div class="pagebody">' + (outs.length ? '<div class="tablewrap">' +
+      '<div class="thead thead-out"><div>文件名</div><div>用途</div><div>修改时间</div><div class="r">大小</div></div>' +
+      outs.map(function(o){
+        return '<div class="orow">' +
+          '<div class="rname cell-ell" title="' + esc(o.name) + '">' + esc(o.name) + '</div>' +
+          '<div><span class="pill use' + (o.use === '最终交付' ? ' final' : '') + '">' + esc(o.use) + '</span></div>' +
+          '<div class="mod" style="text-align:left">' + esc(o.date) + '</div>' +
+          '<div class="size">' + esc(o.size) + '</div>' +
+        '</div>';
+      }).join('') +
+    '</div>' : emptyState('没有产出', '该项目下未扫描到成片或小样文件。', 'search')) + '</div>';
+  } else {
+    var rows = structRows(p);
+    var missing = p.missing.length;
+    searchbar = '<div class="searchbar"><span class="searchmeta">' + ic('clock', 13) + '按规则模板检查目录，只读</span></div>';
+    body = '<div class="pagebody" style="padding-top:12px">' +
+      '<div class="statsum">' +
+        '<div class="ss"><span class="n">' + DIRS.length + '</span><span class="l">标准目录</span></div>' +
+        '<div class="ss"><span class="n">' + dirsOk + '</span><span class="l">已有</span></div>' +
+        '<div class="ss"><span class="n">' + esc(p.engSize) + '</span><span class="l">工程占用</span></div>' +
+        (missing > 0
+          ? '<div class="ss alert">' + ic('alert', 13) + '缺 ' + missing + ' 个：' + esc(p.missing.join('、')) + '</div>'
+          : '<div class="ss" style="color:var(--ok);display:flex;align-items:center;gap:6px;font-size:11.5px">' + ic('check', 13) + '目录齐全</div>') +
+        '<span class="sp"></span><span class="muted" style="font-size:11.5px">按规则模板检查，只读</span>' +
+      '</div>' +
+      '<div class="tablewrap">' +
+        '<div class="thead thead-struct"><div>标准目录</div><div class="r">文件数</div><div class="r">占用</div><div>状态</div><div></div></div>' +
+        rows.map(function(s){
+          var pill = s.status === 'ok' ? '<span class="pill ok">正常</span>'
+            : s.status === 'empty' ? '<span class="pill blank">空</span>'
+            : '<span class="pill miss">缺失</span>';
+          return '<div class="srow' + (s.status === 'missing' ? ' missing' : '') + '">' +
+            '<div class="sname">' + esc(s.name) + '</div>' +
+            '<div class="r num">' + esc(s.count) + '</div>' +
+            '<div class="size">' + esc(s.size) + '</div>' +
+            '<div>' + pill + '</div>' +
+            '<div>' + (s.status === 'missing' ? '' : '<button class="btn ghost sm" type="button" data-act="open-folder" data-path="' + esc(p.path + '\\' + s.name) + '">打开</button>') + '</div>' +
+          '</div>';
+        }).join('') +
+      '</div>' +
+    '</div>';
+  }
+
+  var insp = (S.detailView !== 'struct' && S.detailSel) ? inspectorHtml(itemOf(S.detailSel)) : '';
+  return '<div class="page" data-page="detail"><div class="content">' + header + secbar + searchbar + body + '</div>' + insp + '</div>';
+}
+
+/* =====================================================================
+   设置
+   ===================================================================== */
+var SET_SECTIONS = [
+  { key:'root', label:'项目根目录', ic:'folder' },
+  { key:'defaults', label:'默认值', ic:'sliders' },
+  { key:'active', label:'当前激活项目', ic:'star' },
+  { key:'plugins', label:'软件与插件', ic:'layout' },
+  { key:'rules', label:'规则模板', ic:'list' },
+  { key:'about', label:'关于', ic:'info' }
+];
+
+function settingsRootHtml(){
+  var demo = '<div class="setrules">' +
+    '<div class="sr"><span class="k">命名规则</span><span class="v mono">P001_20261201_客户_项目名</span></div>' +
+    '<div class="sr"><span class="k">文件夹格式</span><span class="v mono">' + esc(RULES.folderTemplate) + '</span></div>' +
+    '<div class="sr"><span class="k">说明</span><span class="v">编号_日期_客户_项目名。不符合这个命名的文件夹不会显示在列表里。</span></div>' +
+    '<div class="sr"><span class="k">示例项目</span><span class="v">内置 8 个示例，可复制到用户数据目录（C:\\Users\\kk\\AppData\\Roaming\\project-spec-tool\\demo）</span></div>' +
+  '</div>';
+  var confirm = S.demoConfirm
+    ? '<div style="padding:12px 14px 0"><div class="ob-confirm">' + ic('alert', 14) +
+        '<div><b>示例项目已存在</b><span>位置：<span class="mono">C:\\Users\\kk\\AppData\\Roaming\\project-spec-tool\\demo</span>。覆盖会替换该目录下的示例内容。</span></div>' +
+        '<span class="sp"></span>' +
+        '<button class="btn sm" type="button" data-act="demo-overwrite">覆盖</button>' +
+        '<button class="btn ghost sm" type="button" data-act="demo-cancel">取消</button></div></div>'
+    : '';
+  return '<section class="card">' +
+    '<div class="card-h"><div><div class="card-title">项目根目录</div>' +
+      '<div class="card-desc">所有符合命名规则的项目文件夹都放在这里；软件只读取该目录，写操作也限制在其中</div></div>' +
+      '<div class="card-acts">' +
+        '<button class="btn ghost sm" type="button" data-act="rescan">' + ic('refresh', 14) + '重新扫描</button>' +
+        '<button class="btn sm" type="button" data-act="load-demo">' + ic('folderOpen', 14) + '加载示例项目</button>' +
+      '</div></div>' +
+    '<div class="formrow"><div class="k">当前路径</div><div class="formctl">' +
+      '<div class="pathinput">' + ic('folder', 13) + '<span>D:\\Project\\2026</span><span class="sp"></span><span class="pill ok">' + ic('check', 11) + '存在</span></div>' +
+      '<button class="btn sm" type="button" data-act="choose-root">' + ic('folderOpen', 14) + '更改项目根目录</button>' +
+    '</div></div>' +
+    '<div class="formrow"><div class="k">配置文件</div><div class="formctl">' +
+      '<div class="pathinput">' + ic('file', 13) + '<span>C:\\Users\\kk\\AppData\\Roaming\\project-spec-tool\\config.json</span></div>' +
+      '<button class="btn ghost sm" type="button" data-act="reveal-config">在文件夹中显示</button>' +
+    '</div></div>' +
+    confirm + demo +
+  '</section>';
+}
+
+function settingsDefaultsHtml(){
+  return '<section class="card">' +
+    '<div class="card-h"><div><div class="card-title">默认值</div>' +
+      '<div class="card-desc">新建与工程改名时自动填入的署名与分辨率，可随时修改</div></div></div>' +
+    '<div class="formrow"><div class="k">默认制作人</div><div class="formctl">' +
+      '<input class="input" id="set-author" type="text" maxlength="40" spellcheck="false" placeholder="例如：凯文" value="' + esc(S.defaults.author) + '">' +
+    '</div></div>' +
+    '<div class="formrow"><div class="k">默认分辨率</div><div class="formctl">' +
+      '<select class="input" id="set-resolution">' +
+        ['1080p','4K','1080x1920','2K'].map(function(o){
+          return '<option value="' + o + '"' + (S.defaults.resolution === o ? ' selected' : '') + '>' + o + '</option>';
+        }).join('') +
+      '</select>' +
+    '</div></div>' +
+    '<div class="formrow"><div class="k"></div><div class="formctl">' +
+      '<button class="btn primary sm" type="button" data-act="save-defaults">' + ic('check', 14) + '保存默认值</button>' +
+      '<span class="muted" style="font-size:11.5px">用于工程改名时自动填入署名与分辨率标签</span>' +
+    '</div></div>' +
+  '</section>';
+}
+
+function settingsActiveHtml(){
+  var p = S.activePid ? projectById(S.activePid) : null;
+  var inner = p
+    ? '<div class="setactive">' + avatarLg(p.name) +
+        '<div class="setactive-txt"><b>' + esc(p.name) + '</b>' +
+          '<span class="mono">' + esc(p.id) + ' · ' + esc(p.mod) + ' · ' + esc(p.client) + '</span>' +
+          '<span class="mono setactive-path">' + esc(p.path) + '</span></div>' +
+        '<button class="btn sm" type="button" data-act="open-active" data-proj="' + esc(p.id) + '">' + ic('external', 14) + '打开项目</button>' +
+        '<button class="btn ghost sm" type="button" data-act="clear-active">' + ic('close', 13) + '清除</button>' +
+      '</div>'
+    : '<div class="setactive setactive-empty">' + ic('info', 16) +
+        '<div class="setactive-txt"><b>未激活任何项目</b><span>在「全部项目」里打开项目后，这里会显示最近使用的项目。</span></div></div>';
+  return '<section class="card">' +
+    '<div class="card-h"><div><div class="card-title">当前激活项目</div>' +
+      '<div class="card-desc">主界面列表可以只看当前项目；清除后不再自动选择最近改动的项目</div></div></div>' +
+    inner +
+  '</section>';
+}
+
+function settingsPluginsHtml(){
+  var plugins = [
+    { kind:'AE', name:'After Effects', sub:'ExtendScript 面板', ok:true, dst:'C:\\Program Files\\Adobe\\Adobe After Effects 2024\\Support Files\\Scripts\\ScriptUI Panels' },
+    { kind:'C4D', name:'Cinema 4D', sub:'Python 3 脚本面板', ok:true, dst:'C:\\Users\\kk\\AppData\\Roaming\\Maxon\\Maxon Cinema 4D 2024\\library\\scripts' },
+    { kind:'BL', name:'Blender', sub:'Python 插件', ok:false, dst:'未检测到 Blender 的 scripts\\addons 目录' }
+  ];
+  return '<section class="card">' +
+    '<div class="card-h"><div><div class="card-title">软件与插件</div>' +
+      '<div class="card-desc">检测本机 After Effects / Cinema 4D / Blender，并部署「项目规范助手」插件（SHA-256 校验，覆盖前自动备份）</div></div>' +
+      '<div class="card-acts">' +
+        '<button class="btn ghost sm" type="button" data-act="rescan-plugins">' + ic('refresh', 14) + '重新检测</button>' +
+        '<button class="btn primary sm" type="button" data-act="deploy-all">' + ic('check', 14) + '一键部署全部</button>' +
+      '</div></div>' +
+    '<div class="plugins">' + plugins.map(function(p){
+      return '<div class="plugin">' +
+        '<div class="plugin-top">' + kindTag(p.kind) +
+          '<div><h3>' + esc(p.name) + '</h3><div class="sub">' + esc(p.sub) + '</div></div>' +
+          '<span class="sp"></span><span class="pill ' + (p.ok ? 'ok' : 'blank') + '">' + (p.ok ? '已部署' : '未部署') + '</span></div>' +
+        '<div class="dst">' + esc(p.dst) + '</div>' +
+        '<div class="plugin-acts">' +
+          (p.ok
+            ? '<button class="btn sm" type="button" data-act="deploy-one">重新部署</button><button class="btn ghost sm" type="button" data-act="open-folder" data-path="' + esc(p.dst) + '">打开目录</button>'
+            : '<button class="btn primary sm" type="button" data-act="pick-blender">选择路径</button><button class="btn ghost sm" type="button" data-act="plugin-help">说明</button>') +
+        '</div>' +
+      '</div>';
+    }).join('') + '</div>' +
+  '</section>' +
+  '<section class="card">' +
+    '<div class="card-h"><div><div class="card-title">部署记录</div>' +
+      '<div class="card-desc">最近一次 2026-04-12 09:02</div></div></div>' +
+    '<div class="deploylog">' +
+      '<div><span class="pill ok">成功</span><span>After Effects · 12 个文件</span><span class="sp"></span><span class="muted mono">09:02:14</span></div>' +
+      '<div><span class="pill ok">成功</span><span>Cinema 4D · 4 个文件</span><span class="sp"></span><span class="muted mono">09:02:15</span></div>' +
+      '<div><span class="pill blank">跳过</span><span>Blender · 未找到安装目录</span><span class="sp"></span><span class="muted mono">09:02:15</span></div>' +
+    '</div>' +
+  '</section>';
+}
+
+function folderTreeHtml(folders){
+  var rows = [], seen = {};
+  folders.forEach(function(f){
+    var segs = String(f).split(/[\\/]/).filter(Boolean);
+    var acc = '';
+    segs.forEach(function(seg, i){
+      acc = acc ? acc + '\\' + seg : seg;
+      if (seen[acc]) return;
+      seen[acc] = true;
+      rows.push({ name:seg, depth:i });
+    });
+  });
+  return rows.map(function(r){
+    var top = r.depth === 0;
+    return '<div class="rtree-row' + (top ? ' is-top' : '') + '" style="padding-left:' + (14 + r.depth * 16) + 'px">' +
+      ic(top ? 'folder' : 'chevronRight', 13) + '<span class="mono">' + esc(r.name) + '</span></div>';
+  }).join('');
+}
+
+function settingsRulesHtml(){
+  var rows = [
+    ['当前方案', RULES.schemeName, 'mono'],
+    ['规则来源', RULES.sourcePath, 'mono'],
+    ['来源说明', RULES.sourceLabel, ''],
+    ['文件夹格式', RULES.folderTemplate, 'mono'],
+    ['项目编号', RULES.idPrefix + ' + ' + RULES.idDigits + ' 位数字', 'mono'],
+    ['标准目录', DIRS.length + ' 个', ''],
+    ['草稿目录', RULES.draftFolderName, 'mono'],
+    ['扫描目录', 'PR：05_剪辑与包装工程（prproj）　AE：05_剪辑与包装工程（aep）　CG：03_三维（c4d / blend）', 'mono'],
+    ['命名模板', '4 套（工程 / 成片 / AI 素材 / 文档）', '']
+  ];
+  return '<section class="card">' +
+    '<div class="card-h"><div><div class="card-title">规则模板</div>' +
+      '<div class="card-desc">只读展示当前生效的 rules.json；目录树与命名模板用于扫描、结构检查和工程改名</div></div></div>' +
+    '<div class="setrules">' + rows.map(function(r){
+      return '<div class="sr"><span class="k">' + esc(r[0]) + '</span><span class="v ' + r[2] + '">' + esc(r[1]) + '</span></div>';
+    }).join('') + '</div>' +
+    '<div class="rtree"><div class="rtree-head">' + ic('list', 13) + '<span>标准目录树</span></div>' + folderTreeHtml(RULES.folders) + '</div>' +
+  '</section>';
+}
+
+var UPDATE_STATUS = {
+  idle:'尚未检查',
+  checking:'正在检查更新…',
+  'up-to-date':'已是最新版本',
+  available:'发现新版本',
+  downloading:'正在下载更新',
+  downloaded:'下载完成，准备安装',
+  error:'检查更新失败'
+};
+
+function settingsAboutHtml(){
+  var u = S.update;
+  var busy = u.status === 'checking' || u.status === 'downloading';
+  var statusText = UPDATE_STATUS[u.status] || u.status;
+  if (u.status === 'available') statusText = '发现新版本 v' + u.latest;
+  var statusCls = (u.status === 'available' || u.status === 'downloaded' || u.status === 'up-to-date') ? 'ok'
+    : u.status === 'error' ? 'err' : '';
+
+  var acts = '<button class="btn sm" type="button" data-act="check-update"' + (busy ? ' disabled' : '') + '>' + ic('refresh', 14) + '检查更新</button>';
+  if (u.status === 'available') acts += '<button class="btn primary sm" type="button" data-act="download-update">' + ic('download', 14) + '下载并安装 v' + esc(u.latest) + '</button>';
+  if (u.status === 'downloaded') acts += '<button class="btn primary sm" type="button" data-act="restart-install">' + ic('restore', 14) + '重启并安装</button>';
+  if (u.status === 'downloading') {
+    acts += '<div class="prog"><i style="width:' + u.progress + '%"></i></div><span class="muted mono">' + u.progress + '%</span>';
+  }
+
+  return '<section class="card">' +
+    '<div class="card-h"><div><div class="card-title">关于</div><div class="card-desc">项目规范助手 v3.0 桌面版</div></div>' +
+      '<div class="card-acts"><button class="btn sm" type="button" data-act="ob-reopen">' + ic('restore', 14) + '重新查看引导</button></div></div>' +
+    '<div class="setrules">' +
+      '<div class="sr"><span class="k">当前版本</span><span class="v mono">v3.0.0-rc.3</span></div>' +
+      '<div class="sr"><span class="k">最近检查</span><span class="v mono">' + esc(u.checked) + '</span></div>' +
+      '<div class="sr"><span class="k">更新状态</span><span class="v ' + statusCls + '">' + esc(statusText) + '</span></div>' +
+      '<div class="sr"><span class="k">更新源</span><span class="v mono">GitHub · Arnoldkevin/ProjectSpecTool</span></div>' +
+      '<div class="sr"><span class="k">安装方式</span><span class="v">NSIS 安装包增量更新，自动重启；只替换程序文件</span></div>' +
+      '<div class="sr"><span class="k">写入范围</span><span class="v">更新不会修改用户设置（config.json），也不会写入任何项目目录</span></div>' +
+    '</div>' +
+    '<div class="formrow"><div class="k">自动更新</div><div class="formctl">' + acts +
+      '<span class="muted" style="font-size:11.5px">启动时静默检查一次，失败不打扰；发现新版本才提示</span></div></div>' +
+    '<div class="setrules">' +
+      '<div class="sr"><span class="k">配置文件</span><span class="v mono">C:\\Users\\kk\\AppData\\Roaming\\project-spec-tool\\config.json</span></div>' +
+      '<div class="sr"><span class="k">说明</span><span class="v">这是你的用户设置文件，不是程序文件。卸载重装程序不会丢失；删除它会恢复出厂设置。</span></div>' +
+      '<div class="sr"><span class="k">安全</span><span class="v">所有写路径都校验在项目根目录内，采用原子写入</span></div>' +
+    '</div>' +
+    '<div class="formrow"><div class="k">配置操作</div><div class="formctl">' +
+      '<button class="btn ghost sm" type="button" data-act="reveal-config">' + ic('folderOpen', 14) + '在文件夹中显示配置</button>' +
+      '<span class="muted" style="font-size:11.5px">示例项目会复制到用户数据目录，不会写入 Program Files</span></div></div>' +
+  '</section>';
+}
+
+function settingsView(){
+  var key = SET_SECTIONS.some(function(s){ return s.key === S.setting; }) ? S.setting : 'root';
+  var panel = key === 'root' ? settingsRootHtml()
+    : key === 'defaults' ? settingsDefaultsHtml()
+    : key === 'active' ? settingsActiveHtml()
+    : key === 'plugins' ? settingsPluginsHtml()
+    : key === 'rules' ? settingsRulesHtml()
+    : settingsAboutHtml();
+  return '<div class="page" data-page="settings"><div class="setwrap">' +
+    '<nav class="setnav" aria-label="设置分节"><div class="setnav-title">设置</div>' +
+      SET_SECTIONS.map(function(n){
+        return '<button class="setnav-i" type="button" data-set="' + n.key + '" aria-current="' + (n.key === key) + '">' + ic(n.ic, 15) + n.label + '</button>';
+      }).join('') +
+      '<div class="setnav-foot">' + ic('brand', 14) + '<span>项目规范助手<br><b>v3.0.0-rc.3</b></span></div>' +
+    '</nav>' +
+    '<div class="setmain">' + panel + '</div>' +
+  '</div></div>';
+}
+
+/* =====================================================================
+   首次启动引导
+   ===================================================================== */
+var OB_STEPS = [
+  { n:1, title:'欢迎使用', desc:'软件能做什么' },
+  { n:2, title:'项目根目录', desc:'项目文件夹放在哪里' },
+  { n:3, title:'开始使用', desc:'示例项目或自有目录' },
+  { n:4, title:'完成', desc:'进入主界面' }
+];
+
+function obBody(){
+  var s = S.ob.step;
+  if (s === 1){
+    return '<span class="ob-badge">' + ic('brand', 13) + '首次使用</span>' +
+      '<h1 class="ob-h1">把后期项目收拾得<br>明明白白</h1>' +
+      '<p class="ob-lead">项目规范助手会把项目文件夹里的 After Effects、Cinema 4D、Premiere Pro、Blender 工程按项目整理展示，标注主工程 / 重点 / 测试，并记住每个工程的备注。</p>' +
+      '<div class="ob-points">' +
+        '<div class="ob-point"><span class="ob-point-ic">' + ic('grid', 17) + '</span><b>按项目归类</b><span>P001_20261201_客户_项目名，一眼找到工程</span></div>' +
+        '<div class="ob-point"><span class="ob-point-ic">' + ic('star', 17) + '</span><b>标记与备注</b><span>主工程 / 重点 / 测试，备注跟着工程走</span></div>' +
+        '<div class="ob-point"><span class="ob-point-ic">' + ic('external', 17) + '</span><b>一键打开</b><span>双击用对应软件打开工程或文件夹</span></div>' +
+      '</div>';
+  }
+  if (s === 2){
+    return '<div class="ob-step-head"><span class="ob-eyebrow">第 2 步</span><h2 class="ob-h2">选择项目根目录</h2>' +
+      '<p class="ob-lead">所有 P 开头的项目文件夹都放在这个目录下。软件只读取这个目录，不会改动你的素材和工程文件。</p></div>' +
+      '<div class="ob-rootbox">' +
+        '<div class="ob-root-ic">' + ic('folderOpen', 21) + '</div>' +
+        '<div class="ob-root-txt"><span class="ob-root-label">当前项目根目录</span>' +
+          '<span class="ob-root-path mono">D:\\Project\\2026</span>' +
+          '<span class="pill ok" style="align-self:flex-start">' + ic('check', 11) + '目录存在</span></div>' +
+        '<button class="btn primary" type="button" data-act="ob-choose-root">' + ic('folderOpen', 15) + '选择文件夹</button>' +
+      '</div>' +
+      '<div class="ob-note">' + ic('info', 15) + '<div><b>命名规则：</b><span class="mono">P001_20261201_客户_项目名</span>' +
+        '<span>，即「编号_日期_客户_项目名」。不符合这个命名的文件夹不会显示，已有项目可以按此规则重命名后再选择。</span></div></div>';
+  }
+  if (s === 3){
+    return '<div class="ob-step-head"><span class="ob-eyebrow">第 3 步</span><h2 class="ob-h2">从哪里开始？</h2>' +
+      '<p class="ob-lead">可以先加载一套内置示例项目熟悉界面，也可以直接使用自己的项目文件夹。</p></div>' +
+      '<div class="ob-choices">' +
+        '<button class="ob-choice primary" type="button" data-act="ob-load-demo"' + (S.ob.demoBusy ? ' disabled' : '') + '>' +
+          '<span class="ob-choice-ic">' + ic('folderOpen', 20) + '</span>' +
+          '<span class="ob-choice-txt"><b>加载示例项目看看</b><span>复制 8 个示例项目到用户数据目录，自动切换根目录并重新扫描。不会动你的真实项目。</span></span>' +
+          '<span class="ob-choice-arrow">' + ic('chevronRight', 15) + '</span></button>' +
+        '<button class="ob-choice" type="button" data-act="ob-own">' +
+          '<span class="ob-choice-ic">' + ic('folder', 20) + '</span>' +
+          '<span class="ob-choice-txt"><b>我有自己的项目文件夹</b><span>使用当前根目录　D:\\Project\\2026</span></span>' +
+          '<span class="ob-choice-arrow">' + ic('chevronRight', 15) + '</span></button>' +
+      '</div>' +
+      (S.ob.demoBusy ? '<div class="ob-ok">' + ic('refresh', 14) + '<span>正在复制示例项目…</span></div>' : '') +
+      (S.ob.demoLoaded ? '<div class="ob-ok">' + ic('check', 14) + '<span>示例项目已加载，共扫描到 8 个项目。</span></div>' : '');
+  }
+  return '<div class="ob-step-head ob-center"><span class="ob-done-ic">' + ic('check', 28) + '</span>' +
+    '<h2 class="ob-h2">一切就绪</h2>' +
+    '<p class="ob-lead">已在项目根目录中找到 6 个项目，可以开始整理工程了。</p></div>' +
+    '<div class="ob-summary">' +
+      '<div class="ob-sum-row"><span>项目根目录</span><b class="mono">D:\\Project\\2026</b></div>' +
+      '<div class="ob-sum-row"><span>项目数量</span><b>6 个</b></div>' +
+      '<div class="ob-sum-row"><span>配置文件</span><b class="mono">C:\\Users\\kk\\AppData\\Roaming\\project-spec-tool\\config.json</b></div>' +
+    '</div>';
+}
+
+function onboardingView(){
+  var step = Math.max(1, Math.min(4, S.ob.step));
+  var side = '<aside class="ob-side">' +
+    '<div class="ob-brand"><span class="tb-logo">规</span><span>项目规范助手</span></div>' +
+    '<ol class="ob-steps">' + OB_STEPS.map(function(s){
+      var cls = s.n === step ? ' is-cur' : (s.n < step ? ' is-done' : '');
+      return '<li class="ob-step' + cls + '"><span class="ob-step-n">' + (s.n < step ? ic('check', 11) : s.n) + '</span>' +
+        '<span class="ob-step-txt"><b>' + s.title + '</b><span>' + s.desc + '</span></span></li>';
+    }).join('') + '</ol>' +
+    '<div class="ob-side-foot">' + ic('info', 12) + '<span>所有写操作都限制在当前项目根目录内</span></div>' +
+  '</aside>';
+
+  var back = step > 1 ? '<button class="btn ghost" type="button" data-act="ob-back">' + ic('back', 14) + '上一步</button>' : '';
+  var next = step < 4
+    ? '<button class="btn primary" type="button" data-act="ob-next">下一步' + ic('chevronRight', 14) + '</button>'
+    : '<button class="btn primary" type="button" data-act="ob-finish">进入主界面' + ic('chevronRight', 14) + '</button>';
+
+  return '<div class="page page-onboarding" data-page="onboarding" data-ob-step="' + step + '">' +
+    '<div class="ob-wrap">' + side +
+      '<div class="ob-main">' +
+        '<div class="ob-top"><span class="ob-progress">第 ' + step + ' 步 / 共 4 步</span><span class="sp"></span>' +
+          '<button class="btn ghost sm" type="button" data-act="ob-skip">跳过引导</button></div>' +
+        '<div class="ob-body">' + obBody() + '</div>' +
+        '<div class="ob-foot">' + back + '<span class="sp"></span>' + next + '</div>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+/* =====================================================================
+   渲染
+   ===================================================================== */
+function render(){
+  var navKey = S.page === 'detail' ? 'all' : S.page;
+  document.querySelectorAll('.navi').forEach(function(n){
+    if (n.dataset.page === navKey) n.setAttribute('aria-current', 'true');
+    else n.removeAttribute('aria-current');
+  });
+
+  if (S.page === 'recent') main.innerHTML = recentView();
+  else if (S.page === 'all') main.innerHTML = wallView();
+  else if (S.page === 'detail') main.innerHTML = detailView();
+  else if (S.page === 'settings') main.innerHTML = settingsView();
+  else main.innerHTML = onboardingView();
+
+  if (S.focusQ){
+    var el = document.querySelector('[data-q="' + S.focusQ + '"]');
+    if (el){
+      el.focus();
+      var v = el.value;
+      try { el.setSelectionRange(v.length, v.length); } catch (err) {}
+    }
+    S.focusQ = null;
+  }
+  if (S.scrollSel){
+    var sel = document.querySelector('[aria-selected="true"]');
+    if (sel && sel.scrollIntoView) sel.scrollIntoView({ block:'nearest' });
+    S.scrollSel = false;
+  }
+  if (S.update.status === 'downloading' && updateTimer === null) startDownload();
+}
+
+/* =====================================================================
+   动作
+   ===================================================================== */
+function openProject(pid){
+  if (!pid || !projectById(pid)) return;
+  S.pid = pid;
+  S.page = 'detail';
+  S.detailView = 'eng';
+  S.detailSel = null;
+  S.query.detail = '';
+  S.activePid = pid;
+  S.renaming = null;
+  render();
+}
+function currentEngKey(){
+  return S.page === 'detail' ? S.detailSel : S.selected;
+}
+function select(key){
+  if (S.page === 'detail'){
+    S.detailSel = key;
+    S.update.status = S.update.status;
+  } else {
+    S.selected = key;
+  }
+  S.scrollSel = true;
+  render();
+}
+function openFile(key){
+  var it = itemOf(key);
+  if (!it) return;
+  toast('用 ' + KINDS[it.kind] + ' 打开 ' + it.name);
+}
+function saveNote(quiet){
+  var ta = document.getElementById('note-edit');
+  if (!ta) return;
+  var e = engOf(ta.dataset.key);
+  if (!e) return;
+  if (e.note === ta.value) return;
+  e.note = ta.value;
+  var hint = document.getElementById('note-status');
+  if (hint) hint.textContent = '已保存';
+  // 就地更新列表里的备注首行，避免重建 DOM 打断输入
+  var first = e.note ? firstLine(e.note) : '无备注';
+  document.querySelectorAll('[data-key="' + e.key + '"]').forEach(function(row){
+    var note = row.querySelector('.rnote');
+    if (note){
+      note.textContent = first;
+      note.classList.toggle('is-empty', !e.note);
+    }
+  });
+  if (!quiet) toast('备注已保存');
+}
+function startDownload(){
+  S.update.status = 'downloading';
+  S.update.progress = 0;
+  updateTimer = setInterval(function(){
+    S.update.progress = Math.min(100, S.update.progress + 7);
+    if (S.update.progress >= 100){
+      clearInterval(updateTimer);
+      updateTimer = null;
+      S.update.status = 'downloaded';
+      S.update.checked = '刚刚';
+      toast('更新包已下载，重启后安装');
+    }
+    render();
+  }, 160);
+}
+
+document.addEventListener('click', function(e){
+  var nav = e.target.closest('.navi');
+  if (nav){
+    S.page = nav.dataset.page;
+    S.query.detail = '';
+    S.renaming = null;
+    render();
+    return;
+  }
+
+  var proj = e.target.closest('[data-proj]');
+  if (proj){
+    openProject(proj.dataset.proj);
+    return;
+  }
+
+  var seg = e.target.closest('[data-seg]');
+  if (seg){
+    var type = seg.dataset.seg, val = seg.dataset.val;
+    if (type === 'kind') S.kind = val;
+    else if (type === 'wall') S.wallMode = val;
+    render();
+    return;
+  }
+
+  var dv = e.target.closest('[data-dv]');
+  if (dv){
+    S.detailView = dv.dataset.dv;
+    S.renaming = null;
+    render();
+    return;
+  }
+
+  var set = e.target.closest('[data-set]');
+  if (set){
+    S.setting = set.dataset.set;
+    render();
+    return;
+  }
+
+  var act = e.target.closest('[data-act]');
+  if (act){
+    var a = act.dataset.act;
+    if (a === 'back'){ S.page = 'all'; render(); return; }
+    if (a === 'rescan'){ toast('扫描完成 · 6 个项目 · 26 个工程'); return; }
+    if (a === 'only-active'){ S.onlyActive = !S.onlyActive; render(); return; }
+    if (a === 'open-file'){ openFile(act.dataset.key); return; }
+    if (a === 'open-folder'){ toast('已在资源管理器中打开：' + act.dataset.path); return; }
+    if (a === 'copy'){
+      var text = act.dataset.path;
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(function(){});
+      toast('路径已复制');
+      return;
+    }
+    if (a === 'mark'){
+      var key = currentEngKey();
+      var en = engOf(key);
+      if (!en) return;
+      var m = act.dataset.mark;
+      en.mark = en.mark === m ? 'none' : m;
+      render();
+      toast(en.mark === 'none' ? '已取消标记' : '已标记为' + MARK_LABEL[en.mark]);
+      return;
+    }
+    if (a === 'rename-open'){
+      var rk = currentEngKey();
+      var re = engOf(rk);
+      S.renaming = rk;
+      S.renameDraft = splitName(re.name).base;
+      render();
+      var ri = document.getElementById('rename-input');
+      if (ri){ ri.focus(); ri.select(); }
+      return;
+    }
+    if (a === 'rename-cancel'){ S.renaming = null; render(); return; }
+    if (a === 'rename-confirm'){
+      var k2 = currentEngKey();
+      var e2 = engOf(k2);
+      var draft = (S.renameDraft || '').trim();
+      if (!e2 || !draft) return;
+      var np = splitName(e2.name);
+      var newName = draft + '_v' + ('0' + (np.ver + 1)).slice(-2) + (np.ext ? '.' + np.ext : '');
+      e2.name = newName;
+      S.renaming = null;
+      render();
+      toast('已重命名为 ' + newName);
+      return;
+    }
+    if (a === 'close-insp'){
+      if (S.page === 'detail') S.detailSel = null; else S.selected = null;
+      render();
+      return;
+    }
+    if (a === 'go-about'){ S.page = 'settings'; S.setting = 'about'; render(); return; }
+    if (a === 'choose-root'){ toast('已选择项目根目录：D:\\Project\\2026'); return; }
+    if (a === 'reveal-config'){ toast('已在资源管理器中定位 config.json'); return; }
+    if (a === 'load-demo'){ S.demoConfirm = true; render(); return; }
+    if (a === 'demo-overwrite'){ S.demoConfirm = false; toast('示例项目已覆盖'); render(); return; }
+    if (a === 'demo-cancel'){ S.demoConfirm = false; render(); return; }
+    if (a === 'save-defaults'){
+      var au = document.getElementById('set-author');
+      var rs = document.getElementById('set-resolution');
+      if (au) S.defaults.author = au.value.trim();
+      if (rs) S.defaults.resolution = rs.value;
+      toast('默认值已保存');
+      return;
+    }
+    if (a === 'open-active'){
+      var ap = act.dataset.proj;
+      if (ap) openProject(ap);
+      return;
+    }
+    if (a === 'clear-active'){ S.activePid = null; toast('已清除当前激活项目'); render(); return; }
+    if (a === 'rescan-plugins'){ toast('重新检测完成 · AE / C4D 可用，Blender 未找到'); return; }
+    if (a === 'deploy-all'){ toast('已部署 2 个插件（AE 12 个文件 · C4D 4 个文件）'); return; }
+    if (a === 'deploy-one'){ toast('插件已重新部署，覆盖前已备份'); return; }
+    if (a === 'pick-blender'){ toast('请选择 Blender 安装目录下的 scripts\\addons'); return; }
+    if (a === 'plugin-help'){ toast('插件只读取项目信息，不改动工程文件'); return; }
+    if (a === 'check-update'){
+      S.update.status = 'checking';
+      render();
+      setTimeout(function(){
+        S.update.status = 'available';
+        S.update.checked = '刚刚';
+        render();
+        toast('发现新版本 v' + S.update.latest);
+      }, 900);
+      return;
+    }
+    if (a === 'download-update'){ startDownload(); return; }
+    if (a === 'restart-install'){ toast('正在退出并安装更新…'); return; }
+    if (a === 'ob-reopen'){ S.page = 'onboarding'; S.ob.step = 1; S.ob.demoLoaded = false; render(); return; }
+    if (a === 'ob-next'){
+      if (S.ob.step < 4){ S.ob.step++; render(); }
+      return;
+    }
+    if (a === 'ob-back'){ if (S.ob.step > 1){ S.ob.step--; render(); } return; }
+    if (a === 'ob-skip'){ S.page = 'recent'; toast('已跳过引导，可以在「设置 → 关于」里重新查看'); render(); return; }
+    if (a === 'ob-finish'){ S.page = 'recent'; toast('一切就绪，开始整理工程'); render(); return; }
+    if (a === 'ob-choose-root'){ toast('已选择项目根目录：D:\\Project\\2026'); return; }
+    if (a === 'ob-own'){ S.ob.step = 4; render(); return; }
+    if (a === 'ob-load-demo'){
+      S.ob.demoBusy = true;
+      S.ob.demoLoaded = false;
+      render();
+      clearTimeout(obTimer);
+      obTimer = setTimeout(function(){
+        S.ob.demoBusy = false;
+        S.ob.demoLoaded = true;
+        render();
+        toast('示例项目已加载');
+      }, 900);
+      return;
+    }
+    return;
+  }
+
+  var row = e.target.closest('.rrow, .erow');
+  if (row){
+    if (row.dataset.key) select(row.dataset.key);
+    return;
+  }
+
+  var orow = e.target.closest('.orow');
+  if (orow){
+    var nm = orow.querySelector('.rname');
+    if (nm) toast('打开 ' + nm.textContent);
+    return;
+  }
+
+  if (e.target.closest('.toggle')){
+    S.onlyActive = !S.onlyActive;
+    render();
+  }
+});
+
+/* 双击打开工程 */
+document.addEventListener('dblclick', function(e){
+  var row = e.target.closest('.rrow[data-key], .erow[data-key]');
+  if (row && row.dataset.key) openFile(row.dataset.key);
+});
+
+/* 搜索 */
+document.addEventListener('input', function(e){
+  var q = e.target.closest('[data-q]');
+  if (!q) return;
+  S.query[q.dataset.q] = q.value;
+  S.focusQ = q.dataset.q;
+  render();
+});
+
+/* 备注：失焦保存 / Ctrl+Enter 保存 */
+document.addEventListener('focusout', function(e){
+  if (e.target && e.target.id === 'note-edit') saveNote(true);
+});
+document.addEventListener('keydown', function(e){
+  var tag = (e.target.tagName || '').toLowerCase();
+  var typing = tag === 'input' || tag === 'textarea' || tag === 'select';
+
+  if (typing){
+    if (e.target.id === 'note-edit' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)){
+      e.preventDefault();
+      saveNote(false);
+      render();
+    }
+    if (e.target.id === 'rename-input'){
+      S.renameDraft = e.target.value;
+      var prev = document.getElementById('rename-preview');
+      var errEl = document.getElementById('rename-err');
+      var btn = document.getElementById('rename-confirm');
+      var it = itemOf(currentEngKey());
+      if (prev && it){
+        var sp = splitName(it.name);
+        var draft = e.target.value.trim();
+        prev.textContent = draft ? draft + '_v' + ('0' + (sp.ver + 1)).slice(-2) + (sp.ext ? '.' + sp.ext : '') : '—';
+        var bad = !draft;
+        if (errEl){ errEl.textContent = bad ? '名称不能为空' : ''; errEl.classList.toggle('on', bad); }
+        if (btn) btn.disabled = bad;
+      }
+    }
+    if (e.key === 'Escape' && e.target.blur) e.target.blur();
+    return;
+  }
+
+  if (e.key === 'Escape'){
+    if (S.page === 'detail') S.detailSel = null;
+    else if (S.page === 'recent') S.selected = null;
+    else return;
+    render();
+    return;
+  }
+
+  if (S.page === 'recent' || S.page === 'detail'){
+    var list, cur;
+    if (S.page === 'recent'){
+      list = visibleRecent();
+      cur = S.selected;
+    } else {
+      var p = projectById(S.pid);
+      list = p ? filteredEngs(p) : [];
+      cur = S.detailSel;
+    }
+    if (!list.length) return;
+    var idx = -1;
+    for (var i = 0; i < list.length; i++) if (list[i].key === cur) idx = i;
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+      e.preventDefault();
+      var n = e.key === 'ArrowDown' ? Math.min(list.length - 1, idx + 1) : Math.max(0, idx - 1);
+      if (n < 0) n = 0;
+      select(list[n].key);
+      return;
+    }
+    if (e.key === 'Enter' && idx >= 0){
+      e.preventDefault();
+      openFile(list[idx].key);
+      return;
+    }
+  }
+});
+
+/* =====================================================================
+   启动
+   ===================================================================== */
+(function boot(){
+  var params = new URLSearchParams(location.search);
+  var v = params.get('view') || 'recent';
+  var step = parseInt(params.get('step') || '', 10);
+
+  if (v.indexOf('settings') === 0){
+    S.page = 'settings';
+    var k = v.split('-')[1];
+    if (k && SET_SECTIONS.some(function(x){ return x.key === k; })) S.setting = k;
+  } else if (v === 'onboarding'){
+    S.page = 'onboarding';
+    if (step >= 1 && step <= 4) S.ob.step = step;
+    if (params.get('demo') === '1') S.ob.demoLoaded = true;
+  } else if (v.indexOf('detail') === 0){
+    S.page = 'detail';
+    S.pid = params.get('proj') && projectById(params.get('proj')) ? params.get('proj') : 'PRJ-2026-014';
+    if (v === 'detail-out') S.detailView = 'out';
+    else if (v === 'detail-struct') S.detailView = 'struct';
+    if (params.get('sel')){
+      var pp = projectById(S.pid);
+      S.detailSel = pp.engs[0].key;
+    }
+  } else if (v === 'all'){
+    S.page = 'all';
+    if (params.get('mode') === 'cards') S.wallMode = 'cards';
+  } else if (v === 'recent'){
+    S.page = 'recent';
+  }
+
+  if (params.get('q')) S.query[S.page === 'all' ? 'all' : 'recent'] = params.get('q');
+  render();
+})();
+
+})();
+</script>
