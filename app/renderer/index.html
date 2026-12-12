@@ -8,20 +8,14 @@
 </head>
 <body>
   <div id="app">
-    <!-- 自绘标题栏：44px，可拖动，右侧窗口按钮，中间命令 / 搜索入口 -->
+    <!-- 自绘标题栏：44px 可拖动；左边 logo + 产品名，右边版本、更新胶囊、窗口按钮；导航不在标题栏里 -->
     <header class="titlebar" id="titlebar">
       <div class="tb-brand">
-        <span class="tb-logo" aria-hidden="true"><svg class="ic" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="14" height="14" rx="4"/><path d="M7 13.2V6.8l3 4.2 3-4.2v6.4"/></svg></span>
+        <span class="tb-logo" aria-hidden="true">规</span>
         <span class="tb-name">项目规范助手</span>
       </div>
       <span class="tb-drag"></span>
-      <button class="tb-search" id="tb-search" type="button" title="搜索（Ctrl K）">
-        <span class="tb-search-ic" data-ic="search"></span>
-        <span class="tb-search-t">搜索项目或工程</span>
-        <kbd class="tb-kbd">Ctrl K</kbd>
-      </button>
-      <span class="tb-drag"></span>
-      <span class="tb-ver mono" id="tb-ver">v3.0.0-rc.10</span>
+      <span class="tb-ver mono" id="tb-ver">v3.0.0-rc.12</span>
       <button class="tb-update" id="tb-update" type="button" hidden></button>
       <div class="tb-win">
         <button class="winbtn" id="win-min" title="最小化" type="button" data-ic="minus"></button>
@@ -31,9 +25,8 @@
     </header>
 
     <div class="shell">
-      <!-- 固定 240px 侧边栏：主导航 -->
+      <!-- 固定 240px 左侧导航：四项垂直排列，轻、安静；选中态 Jade Wash + 左侧 3px 条 -->
       <aside class="sidebar" id="sidebar">
-        <div class="side-label">工作区</div>
         <nav class="tb-nav side-nav" id="tb-nav" aria-label="主导航">
           <button class="navi is-cur" data-page="recent" type="button">
             <span class="navi-ic" data-ic="history"></span><span class="navi-t">最近改动</span>
@@ -44,16 +37,13 @@
           <button class="navi" data-page="detail" type="button">
             <span class="navi-ic" data-ic="layout"></span><span class="navi-t">项目详情</span>
           </button>
-          <button class="navi" data-page="settings" type="button" aria-expanded="false" aria-controls="side-subnav">
+          <button class="navi" data-page="settings" type="button">
             <span class="navi-ic" data-ic="sliders"></span><span class="navi-t">设置</span>
-            <span class="navi-caret" data-ic="chevronDown" aria-hidden="true"></span>
           </button>
-          <!-- 设置子项：点击「设置」后在侧栏内展开，不占用右侧第二列 -->
-          <div class="side-subnav" id="side-subnav" hidden></div>
         </nav>
 
-        <div class="side-label side-label-gap">当前项目根目录</div>
         <div class="side-root" id="side-root">
+          <span class="side-root-label">当前项目根目录</span>
           <span class="side-root-path mono" id="side-root-path">—</span>
           <span class="side-root-state" id="side-root-state"></span>
         </div>

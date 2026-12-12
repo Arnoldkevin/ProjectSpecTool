@@ -1,0 +1,382 @@
+{
+  "pass": true,
+  "demoRoot": "D:\\ProjectSpecTool\\DemoProjects",
+  "projects": [
+    "P001_20261028_星河汽车_品牌TVC",
+    "P002_20261122_新岚科技_产品宣传片",
+    "P003_20261209_城市文旅_发布会",
+    "P004_20261210_咖啡品牌_短视频",
+    "P005_20261211_星河汽车_大促KV",
+    "P006_20261211_华为_企业宣传片",
+    "P007_20261212_星河汽车_春季战役片头",
+    "P008_20261212_云图科技_产品形象片"
+  ],
+  "screenshots": [
+    "01-recent.png",
+    "02-all-cards.png",
+    "03-all-list.png",
+    "04-detail-eng.png",
+    "05-detail-out.png",
+    "06-inspector.png",
+    "07-settings-root.png",
+    "08-settings-about.png",
+    "09-onboarding.png",
+    "10-update-pill.png"
+  ],
+  "report": {
+    "pass": true,
+    "mode": "full",
+    "checks": [
+      {
+        "name": "界面状态加载完成",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "运行版本为 3.0.0-rc.12",
+        "pass": true,
+        "detail": "3.0.0-rc.12"
+      },
+      {
+        "name": "保留 240px 左侧导航栏",
+        "pass": true,
+        "detail": "240"
+      },
+      {
+        "name": "左侧导航垂直排列 4 项",
+        "pass": true,
+        "detail": "最近改动 | 全部项目 | 项目详情 | 设置"
+      },
+      {
+        "name": "导航选中态为 Jade Wash + 左侧 3px 条",
+        "pass": true,
+        "detail": "rgb(214, 241, 236) / 3px"
+      },
+      {
+        "name": "标题栏高 44–48px",
+        "pass": true,
+        "detail": "44"
+      },
+      {
+        "name": "导航不在标题栏里",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "标题栏没有搜索框与 Ctrl K",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "标题栏左侧有 logo + 产品名",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "标题栏右侧有窗口按钮",
+        "pass": true,
+        "detail": "3"
+      },
+      {
+        "name": "标题栏显示版本号 v3.0.0-rc.12",
+        "pass": true,
+        "detail": "v3.0.0-rc.12"
+      },
+      {
+        "name": "内容区紧接 240px 侧栏，无额外留白",
+        "pass": true,
+        "detail": "240"
+      },
+      {
+        "name": "未发现新版本时不显示更新胶囊",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "发现新版本时显示「发现新版本 vX.Y.Z」",
+        "pass": true,
+        "detail": "发现新版本 v3.0.0-rc.13"
+      },
+      {
+        "name": "更新胶囊位于标题栏右侧",
+        "pass": true,
+        "detail": "1153–1308"
+      },
+      {
+        "name": "全站最大字重 500（无 600/700）",
+        "pass": true,
+        "detail": "500"
+      },
+      {
+        "name": "正文 13px",
+        "pass": true,
+        "detail": "13px"
+      },
+      {
+        "name": "页面标题 20px / 500",
+        "pass": true,
+        "detail": "20px/500"
+      },
+      {
+        "name": "行标题 15px / 500",
+        "pass": true,
+        "detail": "15px/500"
+      },
+      {
+        "name": "次要文字 12px / 400",
+        "pass": true,
+        "detail": "12px/400"
+      },
+      {
+        "name": "中文标题无字距",
+        "pass": true,
+        "detail": "normal"
+      },
+      {
+        "name": "页面头 64px",
+        "pass": true,
+        "detail": "64"
+      },
+      {
+        "name": "最近改动没有表头，直接按分组列出",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "分组标题为今天 / 昨天 / 本周 / 更早",
+        "pass": true,
+        "detail": "今天"
+      },
+      {
+        "name": "分组标题为小号灰字",
+        "pass": true,
+        "detail": "500 rgb(85, 90, 99)"
+      },
+      {
+        "name": "分组右侧数量 + 细线",
+        "pass": true,
+        "detail": "10 条"
+      },
+      {
+        "name": "最近改动行高 60px",
+        "pass": true,
+        "detail": "60"
+      },
+      {
+        "name": "行左侧小方刻度标记 22×22",
+        "pass": true,
+        "detail": "{\"t\":\"测\",\"w\":22,\"h\":22}"
+      },
+      {
+        "name": "项目名带小方色块、可点并以 › 结尾",
+        "pass": true,
+        "detail": "产产品形象片›"
+      },
+      {
+        "name": "时间为相对时间",
+        "pass": true,
+        "detail": "刚刚"
+      },
+      {
+        "name": "悬停显示完整时间",
+        "pass": true,
+        "detail": "2026-12-12 11:48"
+      },
+      {
+        "name": "全部项目卡片显示 8 个项目",
+        "pass": true,
+        "detail": "8"
+      },
+      {
+        "name": "卡片首行：编号色块 + 编号 + 客户 + 当前激活",
+        "pass": true,
+        "detail": "P008 / 云图科技"
+      },
+      {
+        "name": "卡片项目名 16px / 500",
+        "pass": true,
+        "detail": "16px/500"
+      },
+      {
+        "name": "卡片统计为工程 · 主 · 重点",
+        "pass": true,
+        "detail": "5 工程0 主0 重点"
+      },
+      {
+        "name": "卡片无阴影、无左色条",
+        "pass": true,
+        "detail": "1px / none / 1px"
+      },
+      {
+        "name": "卡片底部：相对时间 + 进入项目 ›",
+        "pass": true,
+        "detail": "刚刚进入项目›"
+      },
+      {
+        "name": "全部项目页头显示项目数 / 工程数 / 占用",
+        "pass": true,
+        "detail": "8 个项目 · 33 个工程 · 1.10 MB"
+      },
+      {
+        "name": "页头右侧有搜索 + 分组切换 + 列表/卡片切换",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "列表视图为 7 列表格，首列为编号色块",
+        "pass": true,
+        "detail": "7"
+      },
+      {
+        "name": "列表行高 52px",
+        "pass": true,
+        "detail": "52"
+      },
+      {
+        "name": "列表最后改动为相对时间",
+        "pass": true,
+        "detail": "刚刚"
+      },
+      {
+        "name": "有可用的示例项目",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "项目详情头部高度 ≤ 200px",
+        "pass": true,
+        "detail": "120"
+      },
+      {
+        "name": "详情头部：标识块 + 项目名 + 路径",
+        "pass": true,
+        "detail": "产品形象片"
+      },
+      {
+        "name": "详情头部显示编号 / 客户",
+        "pass": true,
+        "detail": "P008·云图科技·D:\\ProjectSpecTool\\DemoProjects\\P008_20261212_云图科技_产品形象片当前激活"
+      },
+      {
+        "name": "右侧三个大数字：工程 / 产出 / 标准目录",
+        "pass": true,
+        "detail": "[{\"v\":\"5\",\"l\":\"工程\",\"f\":\"20px/500\",\"lf\":\"11px\"},{\"v\":\"5\",\"l\":\"产出\",\"f\":\"20px/500\",\"lf\":\"11px\"},{\"v\":\"8/8\",\"l\":\"标准目录\",\"f\":\"20px/500\",\"lf\":\"11px\"}]"
+      },
+      {
+        "name": "大数字 20px / 500，标签 11px",
+        "pass": true,
+        "detail": "[\"20px/500\",\"20px/500\",\"20px/500\"]"
+      },
+      {
+        "name": "右上切换项目下拉 + 打开项目目录",
+        "pass": true,
+        "detail": "8 / true"
+      },
+      {
+        "name": "工程页：分段 + 搜索 + 类型筛选 + 工程行",
+        "pass": true,
+        "detail": "5"
+      },
+      {
+        "name": "工程行高 60px",
+        "pass": true,
+        "detail": "60"
+      },
+      {
+        "name": "产出页分类：草稿 / 审片 / 最终交付 / 封面（带数量）",
+        "pass": true,
+        "detail": "全部5 | DRAFT 草稿2 | REVIEW 审片1 | FINAL 最终交付1 | POSTER 封面1"
+      },
+      {
+        "name": "产出行含打开与在文件夹中显示",
+        "pass": true,
+        "detail": "5"
+      },
+      {
+        "name": "检查器默认 380px 且可拖动",
+        "pass": true,
+        "detail": "380"
+      },
+      {
+        "name": "检查器工程名 16px / 500",
+        "pass": true,
+        "detail": "16px/500"
+      },
+      {
+        "name": "检查器：标记 / 备注 / 改名 / 完整路径 / 元信息",
+        "pass": true,
+        "detail": "标记点击切换，再次点击取消 | 备注失焦或 Ctrl+Enter 保存 | 工程改名重命名 | 完整路径复制 | 元信息"
+      },
+      {
+        "name": "完整路径等宽且可复制",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "检查器元信息完整",
+        "pass": true,
+        "detail": "最近修改 | 大小 | 所在目录 | 工程类型 | 所属项目"
+      },
+      {
+        "name": "设置是独立页面：标题「设置」+ 返回按钮",
+        "pass": true,
+        "detail": "设置"
+      },
+      {
+        "name": "设置页内菜单宽 200–220px",
+        "pass": true,
+        "detail": "210"
+      },
+      {
+        "name": "设置页内菜单 5 个分项",
+        "pass": true,
+        "detail": "项目根目录 | 默认值 | 软件与插件 | 规则模板 | 关于"
+      },
+      {
+        "name": "设置菜单选中态 Jade Wash + 左侧 3px 条",
+        "pass": true,
+        "detail": "项目根目录 / 3px"
+      },
+      {
+        "name": "设置表单最大宽度 720px",
+        "pass": true,
+        "detail": "712"
+      },
+      {
+        "name": "设置页内菜单可切换并保持选中态",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "引导为浅色居中一屏一步，无左侧步骤菜单",
+        "pass": true,
+        "detail": "center 0"
+      },
+      {
+        "name": "引导共 4 步",
+        "pass": true,
+        "detail": "4"
+      }
+    ],
+    "finishedAt": "2026-12-12T03:30:19.200Z"
+  },
+  "checksTotal": 66,
+  "checksPassed": 66,
+  "realProjectRoot": {
+    "before": {
+      "count": 28189,
+      "maxMtimeMs": 1796798332354.6794
+    },
+    "after": {
+      "count": 28189,
+      "maxMtimeMs": 1796798332354.6794
+    },
+    "unchanged": true
+  },
+  "realPluginFiles": {
+    "before": 9,
+    "after": 9,
+    "unchanged": true
+  },
+  "generatedAt": "2026-12-12T03:30:20.959Z"
+}

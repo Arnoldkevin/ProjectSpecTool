@@ -1,0 +1,247 @@
+{
+  "pass": true,
+  "demoRoot": "D:\\ProjectSpecTool\\DemoProjects",
+  "projects": [
+    "P001_20261028_星河汽车_品牌TVC",
+    "P002_20261122_新岚科技_产品宣传片",
+    "P003_20261209_城市文旅_发布会",
+    "P004_20261210_咖啡品牌_短视频",
+    "P005_20261211_星河汽车_大促KV",
+    "P006_20261211_华为_企业宣传片",
+    "P007_20261212_星河汽车_春季战役片头",
+    "P008_20261212_云图科技_产品形象片"
+  ],
+  "screenshots": [
+    "01-recent.png",
+    "02-all-cards.png",
+    "03-detail.png",
+    "04-inspector.png",
+    "05-update-pill.png"
+  ],
+  "report": {
+    "pass": true,
+    "mode": "full",
+    "checks": [
+      {
+        "name": "界面状态加载完成",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "运行版本为 3.0.0-rc.11",
+        "pass": true,
+        "detail": "3.0.0-rc.11"
+      },
+      {
+        "name": "标题栏没有搜索框与 Ctrl K 提示",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "标题栏不再出现搜索文案",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "最近改动页内搜索框保留",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "最近改动时间显示为相对时间",
+        "pass": true,
+        "detail": "刚刚"
+      },
+      {
+        "name": "相对时间悬停 title 为完整日期时间",
+        "pass": true,
+        "detail": "2026-12-12 11:33"
+      },
+      {
+        "name": "最近改动项目名为可点链接并以 › 结尾",
+        "pass": true,
+        "detail": "产品形象片›"
+      },
+      {
+        "name": "行内标记为 11px 小方刻度（主/重/测）",
+        "pass": true,
+        "detail": "测 22×22 11px"
+      },
+      {
+        "name": "行高与数字右对齐 / 名称左对齐保持 RC10",
+        "pass": true,
+        "detail": "58px right/left"
+      },
+      {
+        "name": "未发现新版本时不显示更新胶囊",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "发现新版本时标题栏显示「发现新版本 vX.Y.Z」",
+        "pass": true,
+        "detail": "发现新版本 v3.0.0-rc.12"
+      },
+      {
+        "name": "更新胶囊位于标题栏左侧（logo 右边）",
+        "pass": true,
+        "detail": "223px / logo 右 128px"
+      },
+      {
+        "name": "点击更新胶囊进入 设置 → 关于",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "更新胶囊点击后定位到「检查更新」按钮",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "已是最新版本时不显示更新胶囊",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "检查更新失败时不显示更新胶囊",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "有可用的示例工程",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "检查器头部顺序：工程名 → 所属项目 → 操作按钮",
+        "pass": true,
+        "detail": "insp-eyebrow | insp-title | insp-proj | insp-acts"
+      },
+      {
+        "name": "检查器工程名 16px / 600",
+        "pass": true,
+        "detail": "16px / 600"
+      },
+      {
+        "name": "检查器提供打开工程 + 在文件夹中显示",
+        "pass": true,
+        "detail": "打开工程 | 在文件夹中显示"
+      },
+      {
+        "name": "检查器字段顺序：标记 → 备注 → 工程改名 → 完整路径 → 元信息",
+        "pass": true,
+        "detail": "标记点击切换，再次点击取消 | 备注失焦或 Ctrl+Enter 保存 | 工程改名重命名 | 完整路径复制 | 元信息"
+      },
+      {
+        "name": "完整路径等宽且可复制",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "检查器元信息按最近修改 / 大小 / 所在目录 / 工程类型 / 所属项目排列",
+        "pass": true,
+        "detail": "最近修改 | 大小 | 所在目录 | 工程类型 | 所属项目"
+      },
+      {
+        "name": "检查器最近修改显示完整时间",
+        "pass": true,
+        "detail": "2026-12-12 11:33"
+      },
+      {
+        "name": "检查器默认宽度 380px 且可拖动",
+        "pass": true,
+        "detail": "380"
+      },
+      {
+        "name": "有可用的示例项目",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "项目详情头部高度 ≤ 200px",
+        "pass": true,
+        "detail": "120"
+      },
+      {
+        "name": "详情头部左侧：标识色块 + 项目名 + 路径",
+        "pass": true,
+        "detail": "产品形象片"
+      },
+      {
+        "name": "详情头部副行显示编号 / 客户",
+        "pass": true,
+        "detail": "P008·云图科技·D:\\ProjectSpecTool\\DemoProjects\\P008_20261212_云图科技_产品形象片当前激活"
+      },
+      {
+        "name": "右侧三个大数字为工程 / 产出 / 标准目录",
+        "pass": true,
+        "detail": "[{\"v\":\"5\",\"l\":\"工程\",\"bf\":\"20px\",\"bw\":\"600\",\"lf\":\"11px\"},{\"v\":\"5\",\"l\":\"产出\",\"bf\":\"20px\",\"bw\":\"600\",\"lf\":\"11px\"},{\"v\":\"8/8\",\"l\":\"标准目录\",\"bf\":\"20px\",\"bw\":\"600\",\"lf\":\"11px\"}]"
+      },
+      {
+        "name": "大数字 20px/600，标签 11px 弱化",
+        "pass": true,
+        "detail": "[\"20px/600 11px\",\"20px/600 11px\",\"20px/600 11px\"]"
+      },
+      {
+        "name": "工具行依次为分段（工程/产出/结构）+ 搜索 + 类型筛选",
+        "pass": true,
+        "detail": "segseg segseg-lg | tb-sp | searchbox | phead-filters"
+      },
+      {
+        "name": "卡片视图显示 8 个项目",
+        "pass": true,
+        "detail": "8"
+      },
+      {
+        "name": "卡片顺序：编号行 → 项目名 → 统计 → 底部",
+        "pass": true,
+        "detail": "wcard-top | wcard-name | wcard-meta | wcard-foot"
+      },
+      {
+        "name": "卡片第一行：编号色块 + 编号 + 客户（右侧当前激活）",
+        "pass": true,
+        "detail": "P008 / 云图科技"
+      },
+      {
+        "name": "卡片项目名 16px / 500",
+        "pass": true,
+        "detail": "16px / 500"
+      },
+      {
+        "name": "卡片第三行统计为工程 / 主 / 重点",
+        "pass": true,
+        "detail": "5 工程 | 0 主 | 0 重点"
+      },
+      {
+        "name": "卡片底部分隔线 + 最近时间 / 进入项目 ›",
+        "pass": true,
+        "detail": "刚刚进入项目›"
+      },
+      {
+        "name": "卡片无阴影、无左色条，保持 1px 描边",
+        "pass": true,
+        "detail": "none / 1px / 1px"
+      }
+    ],
+    "finishedAt": "2026-12-12T03:15:35.930Z"
+  },
+  "checksTotal": 40,
+  "checksPassed": 40,
+  "realProjectRoot": {
+    "before": {
+      "count": 28189,
+      "maxMtimeMs": 1796798332354.6794
+    },
+    "after": {
+      "count": 28189,
+      "maxMtimeMs": 1796798332354.6794
+    },
+    "unchanged": true
+  },
+  "realPluginFiles": {
+    "before": 9,
+    "after": 9,
+    "unchanged": true
+  },
+  "generatedAt": "2026-12-12T03:15:37.673Z"
+}

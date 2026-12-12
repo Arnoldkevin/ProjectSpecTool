@@ -887,17 +887,26 @@ function groupKey(mtimeMs, now) {
   return 'older';
 }
 
-function fmtTime(mtimeMs, now) {
+/* 相对时间：10 分钟前 / 昨天 21:40 / 周二 / 3 天前 / 2026-04-11。
+   short=true 用于卡片等空间较小的位置，昨天省略时分。 */
+function fmtRelative(mtimeMs, now, short) {
+  const n = now == null ? Date.now() : now;
   const d = new Date(mtimeMs);
-  const today = startOfDay(now).getTime();
+  const diff = n - mtimeMs;
+  if (!isFinite(diff) || diff < 0 || diff < 60000) return '刚刚';
+  if (diff < 3600000) return Math.max(1, Math.floor(diff / 60000)) + ' 分钟前';
+  const today = startOfDay(n).getTime();
   const mday = startOfDay(d).getTime();
-  if (mday >= today) return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-  if (mday >= today - 86400000) return '昨天 ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-  if (mday >= startOfWeek(now).getTime()) {
-    const wd = ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
-    return '周' + wd + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  if (mday >= today) return Math.max(1, Math.floor(diff / 3600000)) + ' 小时前';
+  if (mday >= today - 86400000) {
+    return '昨天' + (short ? '' : ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()));
   }
-  return pad2(d.getMonth() + 1) + '/' + pad2(d.getDate());
+  if (mday >= startOfWeek(n).getTime()) {
+    return '周' + ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
+  }
+  const days = Math.round((today - mday) / 86400000);
+  if (days < 30) return days + ' 天前';
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
 }
 
 function fmtFull(mtimeMs) {
@@ -933,6 +942,7 @@ function buildState() {
     p.count = eng.length;
     p.modified = eng.length ? Math.max(...eng.map(e => e.mtime)) : 0;
     p.mtimeLabel = p.modified ? fmtFull(p.modified) : '';
+    p.mtimeRel = p.modified ? fmtRelative(p.modified, now) : '';
     projectIdToInfo.set(p.id, { project: p, notes, eng });
     for (const e of eng) {
       recentItems.push({
@@ -964,7 +974,8 @@ function buildState() {
   for (const gm of GROUP_META) groups.push({ key: gm.key, title: gm.title, count: 0, items: [] });
   for (const it of recentItems) {
     const gk = groupKey(it.mtime, now);
-    it.time = fmtTime(it.mtime, now);
+    it.time = fmtRelative(it.mtime, now);
+    it.timeShort = fmtRelative(it.mtime, now, true);
     it.modified = fmtFull(it.mtime);
     const g = groups.find(x => x.key === gk);
     g.items.push(it);
@@ -992,6 +1003,7 @@ function buildState() {
       dirs: topLevelDirs(rules).length,
       modified: p.modified,
       mtimeLabel: p.mtimeLabel,
+      mtimeRel: p.mtimeRel,
       hasNotes: p.hasNotes,
       notesCount: p.notesCount
     };
@@ -1077,6 +1089,7 @@ function buildState() {
 function buildProjectDetail(projectPath) {
   const config = loadConfig();
   const rules = loadRules();
+  const now = Date.now();
   if (!projectPath || !fs.existsSync(projectPath)) return null;
 
   const dirName = path.basename(projectPath);
@@ -1086,7 +1099,8 @@ function buildProjectDetail(projectPath) {
   const eng = scanEngineering(projectPath, rules, notes.map);
   eng.sort((a, b) => b.mtime - a.mtime);
   for (const e of eng) {
-    e.time = fmtFull(e.mtime);
+    e.time = fmtRelative(e.mtime, now);
+    e.timeShort = fmtRelative(e.mtime, now, true);
     e.modified = fmtFull(e.mtime);
     e.projId = parsed.id;
     e.projName = parsed.name;
@@ -1156,7 +1170,7 @@ function createWindow() {
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
     // 启动后静默检查一次更新：失败不弹窗，不打断当前工作。
-    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE && !process.env.PST_RC10_CAPTURE) updater.scheduleStartupCheck();
+    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE && !process.env.PST_RC10_CAPTURE && !process.env.PST_RC11_CAPTURE && !process.env.PST_RC12_CAPTURE) updater.scheduleStartupCheck();
     if (process.env.PST_CAPTURE_DIR) {
       setTimeout(() => runCapture(mainWindow, process.env.PST_CAPTURE_DIR), 400);
     }
@@ -1181,6 +1195,24 @@ async function runCapture(win, dir) {
       const ready = await win.webContents.executeJavaScript('!!(window.__pst && window.__pst.hasState && window.__pst.hasState())');
       if (ready) break;
       await new Promise(r => setTimeout(r, 200));
+    }
+
+    // RC12 交付截图：左侧栏 + 顶部标题栏 / 字重 / 最近改动 / 全部项目 / 项目详情 / 设置页内菜单 / 引导
+    if (process.env.PST_RC12_CAPTURE) {
+      const { runShotCapture } = require('./shot-capture-rc12');
+      await runShotCapture({ win, dir, mode: String(process.env.PST_RC12_CAPTURE), state: st });
+      console.log('[capture] done ->', dir);
+      app.quit();
+      return;
+    }
+
+    // RC11 交付截图：标题栏 / 相对时间 / 检查器顺序 / 详情头部 / 卡片（见 shot-capture-rc11.js / run-rc11-shots.js）
+    if (process.env.PST_RC11_CAPTURE) {
+      const { runShotCapture } = require('./shot-capture-rc11');
+      await runShotCapture({ win, dir, mode: String(process.env.PST_RC11_CAPTURE), state: st });
+      console.log('[capture] done ->', dir);
+      app.quit();
+      return;
     }
 
     // RC10 交付截图：详情头部 / 页头 / 设置版式 / 数字列 / 字号（见 shot-capture-rc10.js / run-rc10-shots.js）
@@ -1368,7 +1400,7 @@ async function runOnboardingScenarios(win, dir, mode) {
       '欢迎页说明软件用途', welcomeText.slice(0, 60));
     check(await js('!!document.querySelector(".ob-overlay:not([hidden]) .ob-card")'), '引导以全窗口遮罩 + 居中卡片展示');
     check(await js('!!document.getElementById("main").inert'), '引导期间主界面不可操作');
-    check(await js('getComputedStyle(document.querySelector(".tb-nav")).display === "none"'), '引导期间隐藏顶部导航');
+    check(await js('(function(){var e=document.querySelector(".sidebar");return !e||getComputedStyle(e).display==="none";})()'), '引导期间隐藏左侧导航');
     check(await js('document.querySelectorAll(".ob-dot").length === 4'), '引导底部显示 4 个步骤点');
     await shot(mode === 'empty' ? 'firstrun-empty-1-welcome.png' : 'onboarding-1-welcome.png');
 
@@ -1498,7 +1530,11 @@ async function runOnboardingScenarios(win, dir, mode) {
         const shown = await waitJs('!!document.querySelector(' + JSON.stringify(sel) + ')', 12000);
         if (!(clicked && shown)) navAllOk = false;
       }
-      check(navAllOk, '顶部 4 个主菜单均可切换并显示对应页面');
+      check(navAllOk, '左侧 4 个主菜单均可切换并显示对应页面');
+      check(await js('window.__pst.hasSidebar()'), '保留 240px 左侧导航栏');
+      check((await js('window.__pst.sidebarNavCount()')) === 4, '左侧导航垂直排列 4 项', (await js('window.__pst.sidebarNavLabels()')).join(' | '));
+      check(!(await js('window.__pst.titlebarHasNav()')) && !(await js('window.__pst.titlebarHasSearch()')),
+        '标题栏没有导航与搜索框');
 
       // 2) 项目详情是顶级入口：进入后显示当前激活项目，并可切换项目
       await click('[data-page="detail"]');
@@ -1507,19 +1543,27 @@ async function runOnboardingScenarios(win, dir, mode) {
       const activeNow = await js('window.__pst.stateActive()');
       check(detailShown && !!detailTitle && (!activeNow || detailTitle.indexOf(activeNow.name) >= 0),
         '「项目详情」顶级入口显示当前激活项目', detailTitle);
+      const headerNums = await js('(function(){var ns=document.querySelectorAll(".phead-nums .pnum");' +
+        'return Array.prototype.map.call(ns,function(n){return {v:(n.querySelector("b")||{}).textContent||"",l:(n.querySelector("span")||{}).textContent||""};});})()');
+      check(Array.isArray(headerNums) && headerNums.length === 3 &&
+        headerNums[0].l === '工程' && headerNums[1].l === '产出' && headerNums[2].l === '标准目录',
+        '项目详情头部右侧显示工程 / 产出 / 标准目录三个数字', JSON.stringify(headerNums));
+      check(await js('!!document.querySelector(".phead-idblock .pavatar")'), '项目详情头部左侧有项目标识色块');
       check((await js('document.querySelectorAll("#detail-proj-switch option").length')) === 8,
-        '项目详情页顶部可在 8 个项目间切换');
+        '项目详情右上提供「切换项目」下拉（8 个项目）');
+      check(await js('!!document.querySelector(\'.phead-actions [data-act="open-folder"]\')'), '项目详情右上提供「打开项目目录」');
       check(await js('!!document.querySelector(".page-detail .badge-active")'), '项目详情页显示当前激活标识');
       check(await js('!!document.querySelector(".phead-path") && !!document.querySelector(\'[data-act="open-folder"]\')'),
         '项目详情页显示路径与打开项目目录入口');
       const pheadGeom = await js('(function(){' +
         'function r(s){var e=document.querySelector(s);return e?e.getBoundingClientRect():null;}' +
-        'var h=r(".phead"),r1=r(".phead-row1"),r2=r(".phead-meta"),r3=r(".phead-path"),r4=r(".phead-row4"),r5=r(".phead-row5");' +
-        'if(!h||!r1||!r2||!r3||!r4||!r5)return null;' +
-        'return {height:h.height,g12:r2.top-r1.bottom,g23:r3.top-r2.bottom,g34:r4.top-r3.bottom,g45:r5.top-r4.bottom};})()');
+        'var r5el=document.querySelector(".phead-row5"),segEl=document.querySelector(".phead-row5 .segseg");' +
+        'var h=r(".phead"),r1=r(".phead-row1"),r5=r(".phead-row5"),seg=r(".phead-row5 .segseg"),box=r(".phead-row5 .searchbox");' +
+        'if(!h||!r1||!r5||!seg||!box||!r5el||!segEl)return null;' +
+        'return {height:h.height,gap:r5.top-r1.bottom,segFirst:seg.left<=box.left,segInRow5:r5el.contains(segEl)};})()');
       check(!!pheadGeom && pheadGeom.height <= 200, '项目详情头部高度 ≤ 200px', pheadGeom && Math.round(pheadGeom.height));
-      check(!!pheadGeom && pheadGeom.g12 >= 7.5 && pheadGeom.g23 >= 11.5 && pheadGeom.g34 >= 15.5,
-        '详情头部行距 ≥ 8 / 12 / 16px', pheadGeom && [pheadGeom.g12, pheadGeom.g23, pheadGeom.g34].map(n => Math.round(n * 10) / 10).join(' / '));
+      check(!!pheadGeom && pheadGeom.gap >= 7.5, '详情头部行间留白 ≥ 8px', pheadGeom && Math.round(pheadGeom.gap * 10) / 10);
+      check(!!pheadGeom && pheadGeom.segFirst && pheadGeom.segInRow5, '详情头部工具行以分段（工程/产出/结构）开头');
       const engRowH = await js('(function(){var e=document.querySelector(".page-detail .erow");return e?e.getBoundingClientRect().height:0;})()');
       check(engRowH >= 56, '项目详情工程行高 ≥ 56px', Math.round(engRowH));
 
@@ -1566,6 +1610,13 @@ async function runOnboardingScenarios(win, dir, mode) {
       check(!!recentRowGeom && recentRowGeom.h >= 56, '最近改动工程行高 ≥ 56px', recentRowGeom && Math.round(recentRowGeom.h));
       check(!!recentRowGeom && recentRowGeom.weight === '500' && recentRowGeom.color === 'rgb(23, 24, 28)',
         '工程名字重 500、颜色为 Ink', recentRowGeom && (recentRowGeom.weight + ' / ' + recentRowGeom.color));
+      const relTimes = await js('window.__pst.recentTimes()');
+      const relRe = /^(刚刚|\d+ 分钟前|\d+ 小时前|昨天 \d{2}:\d{2}|周[一二三四五六日]|\d+ 天前|\d{4}-\d{2}-\d{2})$/;
+      check(Array.isArray(relTimes) && relTimes.length > 0 && relTimes.every(t => relRe.test(t)),
+        '最近改动显示相对时间', (relTimes || []).slice(0, 4).join(' | '));
+      const rowTitleSize = await js('(function(){var e=document.querySelector(".page-recent .erow .row-name");return e?getComputedStyle(e).fontSize:null;})()');
+      check(rowTitleSize === '15px', '最近改动行标题 15px', rowTitleSize);
+      check(await js('window.__pst.maxFontWeight() <= 500'), '界面无 600/700 字重', await js('window.__pst.maxFontWeight()'));
       // 滚动到第一、二组交界，截图里同时能看到两个时间分组标题
       await js('(function(){var gs=document.querySelectorAll(".page-recent .grp");var sc=document.querySelector(".page-recent .scrollarea");if(gs[1]&&sc){sc.scrollTop += gs[1].getBoundingClientRect().top - sc.getBoundingClientRect().top - 50;}return true;})()');
       await sleep(250);
@@ -1659,8 +1710,16 @@ async function runOnboardingScenarios(win, dir, mode) {
     }
 
     // ---------- 设置页 5 个分项（RC4 删除「当前激活项目」） ----------
-    await js('window.__pst.apply({ page: "settings" })');
-    await waitJs('!!document.querySelector(\'[data-set-panel="root"]\')', 8000);
+    await js('window.__pst.apply({ page: "recent" })');
+    await click('[data-page="settings"]');
+    await waitJs('!!document.querySelector(\'.page-settings [data-set-panel="root"]\')', 8000);
+    check(await js('(function(){var e=document.querySelector(".pagehead-settings .ph-title");return !!e&&e.textContent.trim()==="设置";})()'),
+      '设置是独立页面并显示页面标题');
+    check(await js('!!document.querySelector(\'[data-act="back-from-settings"]\')'), '设置页提供返回按钮');
+    await click('[data-act="back-from-settings"]');
+    check(await waitJs('!!document.querySelector(".page-recent")', 8000), '设置页返回按钮回到上次页面');
+    await click('[data-page="settings"]');
+    await waitJs('!!document.querySelector(\'.page-settings [data-set-panel="root"]\')', 8000);
     const sections = [
       { key: 'root', name: '项目根目录', shot: 'settings-1-root.png' },
       { key: 'defaults', name: '默认值', shot: 'settings-2-defaults.png' },
@@ -1675,9 +1734,14 @@ async function runOnboardingScenarios(win, dir, mode) {
       check(opened && shown && panelText.length > 20, '设置分项「' + sec.name + '」可打开', panelText.slice(0, 50));
       await shot((mode === 'empty' ? 'firstrun-empty-' : '') + sec.shot);
     }
-    check(await js('document.querySelectorAll("#side-subnav .subnav-i").length') === 5, '设置子项在主侧栏内展开为 5 个');
-    check(await js('window.__pst.settingsExpanded() === true && window.__pst.settingsSubnavVisible() === true'), '进入设置时侧栏子项展开');
-    check(await js('window.__pst.settingsHasSecondColumn() === false'), '设置页没有右侧第二列菜单');
+    check(await js('window.__pst.settingsMenuCount() === 5'), '设置页内菜单为 5 个分项');
+    check(await js('window.__pst.settingsMenuWidth() >= 200 && window.__pst.settingsMenuWidth() <= 220'),
+      '设置页内菜单宽 200–220px', await js('window.__pst.settingsMenuWidth()'));
+    check(await js('window.__pst.settingsMenuSelected() === "about"'), '设置页内菜单记住上次分项');
+    check(await js('window.__pst.settingsMenuHasBar()'), '设置页内菜单选中态带左侧 3px 条');
+    check(await js('window.__pst.settingsIsStandalone()'), '设置是独立页面（页头 + 页内菜单）');
+    check(await js('window.__pst.settingsMainWidth() <= 760'), '设置内容区宽度受限', await js('window.__pst.settingsMainWidth()'));
+    check(await js('window.__pst.maxFontWeight() <= 500'), '全站最大字重 500（无 600/700）', await js('window.__pst.maxFontWeight()'));
     check((readConfigObject().settingsSection || '') === 'about', '设置分项选择写入用户配置');
     check(!(await js('!!document.querySelector(\'[data-setnav="active"]\')')), '设置页不再包含「当前激活项目」分项');
 
