@@ -132,6 +132,7 @@ const S = {
   page: 'recent',          // recent | all | settings | detail | onboarding
   wallMode: 'list',
   wallGroup: 'none',       // none（默认平铺）| month（按月份分组）
+  wallCollapsed: [],       // 按月份分组时折叠的月份 key（默认展开，存配置）
   detailPath: null,
   detail: null,
   detailView: 'proj',      // proj | out | struct
@@ -207,6 +208,9 @@ function renderNav() {
     const cur = S.page === 'detail' && p === 'detail' ? 'detail' : S.page;
     n.classList.toggle('is-cur', p === cur);
   });
+  // 设置入口在侧栏底部，不参与上面三项的选中逻辑。
+  const setBtn = document.getElementById('side-settings');
+  if (setBtn) setBtn.classList.toggle('is-cur', S.page === 'settings');
 }
 
 function renderSidebar() {
@@ -292,13 +296,23 @@ function engRowHtml(it, opts) {
   '</div>';
 }
 
-function groupHeadHtml(title, count, sub, unit, key) {
-  return '<div class="gh gh-' + esc(key || 'older') + '">' +
+/* 分组标题留在纸色背景上：标题 + 数量 +（按月份时）折叠箭头。
+   最近改动 / 项目详情不传 opts，保持纯标题。 */
+function groupHeadHtml(title, count, sub, unit, key, opts) {
+  opts = opts || {};
+  const foldable = !!opts.foldable;
+  const collapsed = !!opts.collapsed;
+  const cls = 'gh gh-' + esc(key || 'older') + (foldable ? ' gh-fold' : '') + (collapsed ? ' is-collapsed' : '');
+  const attrs = foldable
+    ? ' data-fold-month="' + esc(opts.foldKey || '') + '" role="button" tabindex="0" aria-expanded="' + (collapsed ? 'false' : 'true') + '" title="' + (collapsed ? '展开' : '折叠') + '该月份"'
+    : '';
+  return '<div class="' + cls + '"' + attrs + '>' +
     '<div class="gh-row">' +
       '<span class="gh-t">' + esc(title) + '</span>' +
       (sub ? '<span class="gh-d">' + esc(sub) + '</span>' : '') +
       '<span class="gh-sp"></span>' +
       '<span class="gh-n">' + count + ' ' + (unit || '条') + '</span>' +
+      (foldable ? '<span class="gh-arrow" aria-hidden="true">' + (collapsed ? '▸' : '▾') + '</span>' : '') +
     '</div>' +
     '<div class="gh-line" aria-hidden="true"></div>' +
   '</div>';
@@ -766,9 +780,10 @@ function renderWall() {
   } else if (S.wallMode === 'cards') {
     if (S.wallGroup === 'month') {
       body = '<div class="wall-scroll"><div class="wall-cards-wrap">' + groups.map(g => {
-        return '<section class="wall-group" data-group="' + esc(g.key) + '">' +
-          groupHeadHtml(g.title, g.items.length, null, '个项目', g.key === 'older' ? 'older' : 'month') +
-          '<div class="wall-cards">' + g.items.map(p => wallCardHtml(p)).join('') + '</div>' +
+        const collapsed = S.wallCollapsed.indexOf(g.key) >= 0;
+        return '<section class="wall-group' + (collapsed ? ' is-collapsed' : '') + '" data-group="' + esc(g.key) + '">' +
+          wallGroupHeadHtml(g, collapsed) +
+          (collapsed ? '' : '<div class="wall-cards">' + g.items.map(p => wallCardHtml(p)).join('') + '</div>') +
         '</section>';
       }).join('') + '</div></div>';
     } else {
@@ -779,9 +794,10 @@ function renderWall() {
     if (S.wallGroup === 'month') {
       body = '<div class="wall-scroll">' + listHead +
         groups.map(g => {
-          return '<section class="wall-group" data-group="' + esc(g.key) + '">' +
-            groupHeadHtml(g.title, g.items.length, null, '个项目', g.key === 'older' ? 'older' : 'month') +
-            '<div class="rows">' + g.items.map(p => wallRowHtml(p)).join('') + '</div>' +
+          const collapsed = S.wallCollapsed.indexOf(g.key) >= 0;
+          return '<section class="wall-group' + (collapsed ? ' is-collapsed' : '') + '" data-group="' + esc(g.key) + '">' +
+            wallGroupHeadHtml(g, collapsed) +
+            (collapsed ? '' : '<div class="rows">' + g.items.map(p => wallRowHtml(p)).join('') + '</div>') +
           '</section>';
         }).join('') +
       '</div>';
@@ -810,6 +826,28 @@ async function setWallGroupMode(mode) {
   S.wallGroup = next;
   renderWall();
   try { await window.api.setWallGroupMode(next); } catch (e) {}
+}
+
+/* 按月份分组标题：整块可点击折叠，右侧保留数量与 ▾ / ▸ 箭头。 */
+function wallGroupHeadHtml(g, collapsed) {
+  return groupHeadHtml(g.title, g.items.length, null, '个项目', g.key === 'older' ? 'older' : 'month', {
+    foldable: true,
+    collapsed: collapsed,
+    foldKey: g.key
+  });
+}
+
+/* 折叠状态写入用户配置；默认展开，下次进入保持。 */
+async function toggleWallMonth(key) {
+  if (S.wallGroup !== 'month' || !key) return;
+  const i = S.wallCollapsed.indexOf(key);
+  if (i >= 0) S.wallCollapsed.splice(i, 1);
+  else S.wallCollapsed.push(key);
+  renderWall();
+  try {
+    const r = await window.api.setWallCollapsedMonths(S.wallCollapsed.slice());
+    if (r && r.ok && S.state && S.state.ui) S.state.ui.wallCollapsedMonths = (r.months || S.wallCollapsed).slice();
+  } catch (e) {}
 }
 
 function wallRowHtml(p) {
@@ -908,20 +946,23 @@ function renderDetail() {
     '<option value="' + esc(p.path) + '"' + (p.path === d.path ? ' selected' : '') + '>' +
       esc(p.name || p.fullName) + '</option>').join('');
 
-  // 头部两段：左侧项目标识 + 名称 / 编号·客户·路径，右侧三个大数字；
-  // 下面一行是分段（工程/产出/结构）+ 搜索 + 类型筛选。总高控制在 200px 内。
+  // 头部三段：项目标识 + 名称 / 编号·客户·路径，右侧三个大数字；
+  // 第二行居中放 工程 / 产出 / 结构；第三行固定为「搜索 + 当前分段筛选」，
+  // 切换分段只替换右侧标签，行高不变，页面不跳。
   const viewSeg = seg([
     { key: 'proj', label: '工程', n: d.stats.eng },
     { key: 'out', label: '产出', n: d.stats.outputs },
     { key: 'struct', label: '结构' }
   ], S.detailView, 'segseg-lg');
-  let toolsRight = '';
+  let searchPlaceholder = '搜索工程名、路径或备注';
+  let toolsFilters = '';
   if (S.detailView === 'proj') {
-    toolsRight = searchBox('detail-search', '搜索工程名、路径或备注') + engFilterHtml();
+    toolsFilters = engFilterHtml();
   } else if (S.detailView === 'out') {
-    toolsRight = searchBox('detail-search', '搜索文件名或目录') + outCatTabsHtml();
+    searchPlaceholder = '搜索文件名或目录';
+    toolsFilters = outCatTabsHtml();
   } else {
-    toolsRight = '<span class="searchmeta">' + icon('clock', 13) + '按规则模板检查目录，只读</span>';
+    searchPlaceholder = '搜索标准目录';
   }
   const header = '<header class="phead">' +
     '<div class="phead-row1">' +
@@ -949,7 +990,12 @@ function renderDetail() {
         '<button type="button" class="btn btn-default phead-open" data-act="open-folder" data-path="' + esc(d.path) + '" title="打开项目目录">' + icon('folderOpen', 16) + '</button>' +
       '</div>' +
     '</div>' +
-    '<div class="phead-row5">' + viewSeg + '<span class="tb-sp"></span>' + toolsRight + '</div>' +
+    '<div class="phead-tabs">' + viewSeg + '</div>' +
+    '<div class="phead-tools">' +
+      searchBox('detail-search', searchPlaceholder) +
+      '<span class="tb-sp"></span>' +
+      toolsFilters +
+    '</div>' +
   '</header>';
 
   let body = '';
@@ -1062,8 +1108,8 @@ function outputRowHtml(o) {
     '<div class="osize mono">' + esc(o.sizeLabel) + '</div>' +
     '<div class="otime mono">' + esc(o.date) + '</div>' +
     '<div class="oacts">' +
-      '<button type="button" class="btn btn-default btn-sm" data-act="open-file" data-path="' + esc(o.fullPath) + '">' + icon('external', 14) + '<span>打开</span></button>' +
-      '<button type="button" class="btn btn-ghost btn-sm" data-act="show-in-folder" data-path="' + esc(o.fullPath) + '">' + icon('folderOpen', 14) + '<span>在文件夹中显示</span></button>' +
+      '<button type="button" class="iconbtn oact" data-act="open-file" data-path="' + esc(o.fullPath) + '" title="打开" aria-label="打开">' + icon('external', 15) + '</button>' +
+      '<button type="button" class="iconbtn oact" data-act="show-in-folder" data-path="' + esc(o.fullPath) + '" title="在文件夹中显示" aria-label="在文件夹中显示">' + icon('folderOpen', 15) + '</button>' +
     '</div>' +
   '</div>';
 }
@@ -1071,10 +1117,12 @@ function outputRowHtml(o) {
 function outCatTabsHtml() {
   const d = S.detail;
   const cats = d.stats.outCats || { DRAFT: 0, REVIEW: 0, FINAL: 0, POSTER: 0 };
+  // 详情第二行固定：只放「全部 / DRAFT / REVIEW / FINAL / POSTER」与数量，
+  // 中文说明收进 title，保证工程与产出切换时这一行不增高、不挤压。
   return '<div class="outtabs">' +
-    '<button type="button" class="ocat-tab' + (S.detailOutCat === 'all' ? ' is-on' : '') + '" data-ocat="all">全部<b>' + d.outputs.length + '</b></button>' +
-    OUT_CATS.map(c => '<button type="button" class="ocat-tab ocat-tab-' + c.key + (S.detailOutCat === c.key ? ' is-on' : '') + '" data-ocat="' + c.key + '">' +
-      icon(outCatIcon(c.key), 14) + '<span>' + c.label + '</span><b>' + (cats[c.key] || 0) + '</b></button>').join('') +
+    '<button type="button" class="ocat-tab' + (S.detailOutCat === 'all' ? ' is-on' : '') + '" data-ocat="all" title="全部产出">全部<b>' + d.outputs.length + '</b></button>' +
+    OUT_CATS.map(c => '<button type="button" class="ocat-tab ocat-tab-' + c.key + (S.detailOutCat === c.key ? ' is-on' : '') + '" data-ocat="' + c.key + '" title="' + esc(c.label) + '">' +
+      c.key + '<b>' + (cats[c.key] || 0) + '</b></button>').join('') +
   '</div>';
 }
 
@@ -1099,14 +1147,15 @@ function viewOut() {
 
 function viewStruct() {
   const d = S.detail;
-  const rows = d.structure;
+  const q = (S.detailQuery || '').trim().toLowerCase();
+  const rows = q ? d.structure.filter(s => String(s.name || '').toLowerCase().includes(q)) : d.structure;
   const missingNames = rows.filter(s => s.status === 'missing').map(s => s.name).join('、');
   return '<div class="struct">' +
     '<div class="statsum">' +
       '<div class="ss-item"><span class="ss-n">' + d.stats.dirsTotal + '</span><span class="ss-l">标准目录</span></div>' +
       '<div class="ss-item"><span class="ss-n">' + d.stats.dirsOk + '</span><span class="ss-l">已有</span></div>' +
       '<div class="ss-item"><span class="ss-n">' + d.stats.engSize + '</span><span class="ss-l">工程占用</span></div>' +
-      (d.stats.dirsMissing > 0 ? '<div class="ss-item ss-alert">' + icon('alert', 14) + '<span class="ss-l">缺 ' + d.stats.dirsMissing + ' 个：' + missingNames + '</span></div>' : '') +
+      (d.stats.dirsMissing > 0 ? '<div class="ss-item ss-alert">' + icon('alert', 14) + '<span class="ss-l">缺 ' + d.stats.dirsMissing + ' 个：' + esc(missingNames) + '</span></div>' : '') +
       '<span class="tb-sp"></span>' +
       '<span class="muted">按规则模板检查，只读</span>' +
     '</div>' +
@@ -1916,6 +1965,13 @@ main.addEventListener('click', async (e) => {
     return;
   }
 
+  // 全部项目 · 按月份分组的折叠标题
+  const fold = e.target.closest('[data-fold-month]');
+  if (fold) {
+    await toggleWallMonth(fold.dataset.foldMonth);
+    return;
+  }
+
   const el = e.target.closest('[data-act],[data-key],[data-proj],[data-mark],[data-page],[data-deploy-id]');
   if (!el) return;
 
@@ -2055,7 +2111,7 @@ main.addEventListener('keydown', (e) => {
   }
 });
 
-// 顶部四项主导航
+// 顶部三项主导航
 document.getElementById('tb-nav').addEventListener('click', async (e) => {
   if (S.onboarding.active) return;
   const navi = e.target.closest('.navi');
@@ -2064,8 +2120,25 @@ document.getElementById('tb-nav').addEventListener('click', async (e) => {
   if (p === 'recent') { S.page = 'recent'; S.selected = null; render(); }
   else if (p === 'all') { S.page = 'all'; S.detail = null; render(); }
   else if (p === 'detail') { openDetailPage(); }
-  else if (p === 'settings') {
-    if (S.page !== 'settings') { S.settingsReturnPage = S.page; S.page = 'settings'; render(); }
+});
+
+// 侧栏底部设置入口（像账户入口）：进入独立设置页，记住返回页
+const sideSettingsBtn = document.getElementById('side-settings');
+if (sideSettingsBtn) {
+  sideSettingsBtn.addEventListener('click', () => {
+    if (S.onboarding.active) return;
+    if (S.page !== 'settings') { S.settingsReturnPage = S.page; S.page = 'settings'; }
+    render();
+  });
+}
+
+// 键盘操作折叠标题（role=button）
+main.addEventListener('keydown', (e) => {
+  const fold = e.target.closest ? e.target.closest('[data-fold-month]') : null;
+  if (!fold) return;
+  if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+    e.preventDefault();
+    toggleWallMonth(fold.dataset.foldMonth);
   }
 });
 
@@ -2225,6 +2298,9 @@ async function loadState() {
   }
   if (res.state.ui && res.state.ui.wallGroupMode === 'month') S.wallGroup = 'month';
   else if (res.state.ui && res.state.ui.wallGroupMode === 'none') S.wallGroup = 'none';
+  if (res.state.ui && Array.isArray(res.state.ui.wallCollapsedMonths)) {
+    S.wallCollapsed = res.state.ui.wallCollapsedMonths.slice();
+  }
   // 记住上次查看的设置分项，以及上次选中的项目（项目详情顶级入口使用）
   if (res.state.ui && SET_SECTIONS.some(s => s.key === res.state.ui.settingsSection)) {
     S.settingsSection = res.state.ui.settingsSection;
@@ -2411,6 +2487,21 @@ window.__pst = {
   recentGroupCount: () => document.querySelectorAll('.page-recent .gh-t').length,
   wallGroupCount: () => document.querySelectorAll('.page-wall .wall-group').length,
   wallGroupMode: () => S.wallGroup,
+  wallCollapsed: () => S.wallCollapsed.slice(),
+  wallCollapsedSaved: () => (S.state && S.state.ui && Array.isArray(S.state.ui.wallCollapsedMonths)
+    ? S.state.ui.wallCollapsedMonths.slice() : []),
+  sidebarSettingsEntry: () => !!document.querySelector('.sidebar #side-settings'),
+  sidebarSettingsSelected: () => {
+    const el = document.querySelector('.sidebar #side-settings');
+    return !!el && el.classList.contains('is-cur');
+  },
+  sidebarSettingsBottom: () => {
+    const side = document.querySelector('.sidebar');
+    const btn = document.querySelector('.sidebar #side-settings');
+    if (!side || !btn) return false;
+    const nav = side.querySelector('.tb-nav');
+    return !nav.contains(btn) && btn.getBoundingClientRect().top > nav.getBoundingClientRect().bottom;
+  },
   outputCatCount: () => document.querySelectorAll('.page-detail [data-ocat]').length,
   outputRowCats: () => Array.prototype.map.call(document.querySelectorAll('.page-detail .orow'), r => r.dataset.cat),
   engTypeCount: () => document.querySelectorAll('.page-detail [data-ekind]').length,
@@ -2450,6 +2541,7 @@ window.__pst = {
     }
     if ('wallMode' in spec) S.wallMode = spec.wallMode;
     if ('wallGroup' in spec) S.wallGroup = spec.wallGroup === 'month' ? 'month' : 'none';
+    if ('wallCollapsed' in spec && Array.isArray(spec.wallCollapsed)) S.wallCollapsed = spec.wallCollapsed.slice();
     if ('recentKind' in spec) S.recentKind = spec.recentKind;
     if ('settingsSection' in spec) S.settingsSection = spec.settingsSection;
     if ('select' in spec) S.selected = spec.select;

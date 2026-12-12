@@ -15,7 +15,7 @@
         <span class="tb-name">项目规范助手</span>
       </div>
       <span class="tb-drag"></span>
-      <span class="tb-ver mono" id="tb-ver">v3.0.0-rc.13</span>
+      <span class="tb-ver mono" id="tb-ver">v3.0.0-rc.14</span>
       <button class="tb-update" id="tb-update" type="button" hidden></button>
       <div class="tb-win">
         <button class="winbtn" id="win-min" title="最小化" type="button" data-ic="minus"></button>
@@ -25,7 +25,8 @@
     </header>
 
     <div class="shell">
-      <!-- 固定 240px 左侧导航：四项垂直排列，轻、安静；选中态 Jade Wash + 左侧 3px 条 -->
+      <!-- 固定 240px 左侧导航：三项垂直排列，轻、安静；选中态 Jade Wash + 左侧 3px 条。
+           设置不再占主导航，像账户入口一样放在侧栏最底部（根目录信息块下方、版本信息上方）。 -->
       <aside class="sidebar" id="sidebar">
         <nav class="tb-nav side-nav" id="tb-nav" aria-label="主导航">
           <button class="navi is-cur" data-page="recent" type="button">
@@ -37,15 +38,18 @@
           <button class="navi" data-page="detail" type="button">
             <span class="navi-ic" data-ic="layout"></span><span class="navi-t">项目详情</span>
           </button>
-          <button class="navi" data-page="settings" type="button">
-            <span class="navi-ic" data-ic="sliders"></span><span class="navi-t">设置</span>
-          </button>
         </nav>
 
         <div class="side-root" id="side-root">
           <span class="side-root-label">当前项目根目录</span>
           <span class="side-root-path mono" id="side-root-path">—</span>
           <span class="side-root-state" id="side-root-state"></span>
+        </div>
+
+        <div class="side-bottom">
+          <button class="navi side-settings" id="side-settings" data-act="open-settings" type="button">
+            <span class="navi-ic" data-ic="sliders"></span><span class="navi-t">设置</span>
+          </button>
         </div>
 
         <div class="side-foot">

@@ -231,7 +231,7 @@ svg.ic { stroke: currentColor; }
 .side-root-state { font-size: 11px; color: var(--muted); }
 .side-root-state.is-bad { color: var(--danger); }
 .side-foot {
-  margin-top: auto;
+  margin-top: 8px;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -240,6 +240,13 @@ svg.ic { stroke: currentColor; }
   color: var(--muted);
 }
 .side-foot-mark { width: 6px; height: 6px; border-radius: 50%; background: var(--jade); flex: none; }
+/* 设置像账户入口一样放在侧栏最底部：与上面导航之间一条分隔线，版本/说明在其下方 */
+.side-bottom {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.side-settings { width: 100%; }
 
 .main { flex: 1; min-width: 0; min-height: 0; display: flex; position: relative; background: var(--bg); }
 .page { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
@@ -482,12 +489,13 @@ svg.ic { stroke: currentColor; }
 /* ============ 滚动区与时间分组 ============ */
 .scrollarea { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; background: var(--bg); }
 .stream { padding: 0 20px 24px; }
-.grp + .grp { margin-top: 4px; }
+/* 组与组之间 20–24px；组内每条工程行是独立 Box，行间 8px */
+.grp + .grp { margin-top: 12px; }
 
 /* 分组标题：小号灰字 + 右侧数量 + 细线，吸顶；不是彩色大标题 */
 .gh {
   display: block;
-  padding: 14px 0 6px;
+  padding: 12px 0 0;
   margin: 0;
   background: var(--bg);
   position: sticky; top: 0; z-index: 3;
@@ -503,22 +511,32 @@ svg.ic { stroke: currentColor; }
   font-family: var(--ff-mono);
 }
 .gh-line { height: 1px; background: var(--line); margin-top: 6px; }
+/* 按月份分组的折叠标题：整块可点，数量右侧 ▾ / ▸ */
+.gh-fold { cursor: pointer; user-select: none; }
+.gh-fold:hover .gh-t { color: var(--ink); }
+.gh-arrow {
+  flex: none; width: 12px; text-align: center;
+  font-size: 11px; line-height: 16px; color: var(--muted);
+}
+.gh-fold:hover .gh-arrow { color: var(--ink); }
+.gh-fold.is-collapsed .gh-line { background: var(--line); }
 
-/* ============ 工程行：60px，行内小方标记 + 工程名/备注 + 项目 · 类型 · 时间 ============ */
+/* ============ 工程行：60px 独立白底 Box（1px 细线 / 10px 圆角 / 行间 8px） ============ */
 .row {
   display: flex; align-items: center; gap: 12px;
   cursor: pointer; position: relative;
-  transition: background .14s ease;
+  transition: background .14s ease, border-color .14s ease;
 }
 .erow {
   min-height: 60px;
   padding: 8px 14px;
-  border-bottom: 1px solid var(--line);
-  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
 }
-.erow:hover { background: var(--low); }
-.erow:last-child { border-bottom-color: transparent; }
-.erow.is-sel, .erow.is-sel:hover { background: var(--jade-wash); }
+.erow:hover { background: var(--raised); border-color: var(--line-strong); }
+.erow.is-sel, .erow.is-sel:hover { background: var(--jade-wash); border-color: #B7E3DC; }
+.grp-body, .dgroup-body { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
 .erow-mark { width: 26px; flex: none; display: flex; align-items: center; }
 /* 行内标记：原型的小方刻度（主 / 重 / 测），11px */
 .mrow {
@@ -752,21 +770,30 @@ body.is-col-resize * { user-select: none !important; }
 .phead-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .phead-actions .input-select { width: 160px; min-width: 160px; max-width: 160px; height: 30px; font-size: 12px; }
 .phead-open { width: 32px; height: 32px; padding: 0; }
-/* 工程 / 产出 / 结构 分段 + 搜索 + 类型筛选同一行 */
-.phead-row5 {
+/* 第二行：工程 / 产出 / 结构 居中；第三行固定为搜索 + 当前分段标签。
+   切换分段只替换右侧标签，两行高度不变，页面不跳、不压。 */
+.phead-tabs {
+  display: flex; align-items: center; justify-content: center;
+  margin: 10px 0 8px;
+  min-width: 0;
+}
+.phead-tools {
   display: flex; align-items: center; gap: 10px;
-  margin: 10px 0 14px;
+  height: 32px; margin: 0 0 14px;
   min-width: 0; flex-wrap: nowrap; overflow: hidden;
 }
-.phead-row5 .searchbox { flex: 0 1 300px; margin-left: 0; max-width: 300px; }
-.phead-row5 .searchmeta { margin-left: 0; }
-.phead-row5 .outtabs { padding: 0; border: 0; background: transparent; flex-wrap: nowrap; overflow: hidden; }
+.phead-tools .searchbox { flex: 0 0 340px; width: 340px; min-width: 0; max-width: 340px; margin-left: 0; }
+.phead-tools .searchmeta { margin-left: 0; }
+.phead-tools .outtabs { padding: 0; border: 0; background: transparent; flex-wrap: nowrap; overflow: hidden; }
+.phead-tools .outtabs .ocat-tab { height: 28px; padding: 0 10px; font-size: 12px; }
 .phead-filters { display: flex; align-items: center; gap: 6px; margin-left: 0; flex: none; }
 .searchmeta { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .searchmeta .ic { color: var(--muted); }
 
 .pagebody { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
 .listwrap { flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 20px; }
+/* 表格头与 Box 行内容对齐（1px 边框 + 14px 内边距） */
+.listwrap > .thead-detail, .listwrap > .thead-out { padding-left: 15px; padding-right: 15px; }
 .dfilters {
   display: flex; align-items: center; gap: 8px;
   height: 48px; padding: 0 20px;
@@ -809,19 +836,21 @@ body.is-col-resize * { user-select: none !important; }
 .ocat-tab.is-on b { background: rgba(255,255,255,.2); color: #fff; }
 .ocat-tab-DRAFT.is-on, .ocat-tab-REVIEW.is-on, .ocat-tab-FINAL.is-on, .ocat-tab-POSTER.is-on { background: var(--jade); border-color: var(--jade); }
 
-/* 产出行 */
+/* 产出行：与工程行同一套白底 Box；操作收成两个图标按钮 */
 .thead-out .o-name { flex: 1; min-width: 200px; }
 .thead-out .o-thumb { width: 36px; flex: none; }
 .thead-out .osize { width: 80px; flex: none; text-align: right; font-family: var(--ff); font-size: 11px; font-weight: 500; color: var(--muted); }
 .thead-out .otime { width: 134px; flex: none; text-align: right; font-family: var(--ff); font-size: 11px; font-weight: 500; color: var(--muted); }
-.thead-out .o-op { width: 194px; flex: none; }
+.thead-out .o-op { width: 68px; flex: none; }
 .orow {
   display: flex; align-items: center; gap: 12px;
-  min-height: var(--h-row); padding: 8px 0;
-  border-bottom: 1px solid var(--line);
-  background: transparent;
+  min-height: var(--h-row); padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  transition: background .14s ease, border-color .14s ease;
 }
-.orow:hover { background: var(--low); }
+.orow:hover { background: var(--raised); border-color: var(--line-strong); }
 .othumb {
   width: 36px; height: 36px; flex: none; border-radius: var(--r-sm);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
@@ -843,7 +872,9 @@ body.is-col-resize * { user-select: none !important; }
 .odir { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--ff-mono); }
 .osize { width: 80px; flex: none; color: var(--steel); font-family: var(--ff-mono); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
 .otime { width: 134px; flex: none; color: var(--steel); font-family: var(--ff-mono); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
-.oacts { width: 194px; flex: none; display: flex; gap: 6px; justify-content: flex-end; }
+.oacts { width: 68px; flex: none; display: flex; gap: 4px; justify-content: flex-end; }
+.oact { width: 28px; height: 28px; color: var(--steel); }
+.oact:hover { background: var(--low); color: var(--ink); }
 
 /* 结构（只读） */
 .struct { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
@@ -883,13 +914,14 @@ body.is-col-resize * { user-select: none !important; }
 
 /* ============ 全部项目 ============ */
 .wall-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 24px; background: var(--bg); }
+/* 组与组之间 20–24px；组内行/卡片与标题之间 8px */
 .wall-group + .wall-group { margin-top: 12px; }
 .wall-scroll > .wall-group > .gh { top: var(--h-thead); }
-.wall-group > .gh { margin-top: 10px; }
 .wall-cards-wrap { padding-bottom: 8px; }
 .wall-cards-wrap > .wall-group > .gh { top: 0; }
-.wall-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(248px, 1fr)); gap: 12px; align-content: start; padding-top: 4px; }
-.wall-flat .rows { padding-top: 0; }
+.wall-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(248px, 1fr)); gap: 12px; align-content: start; padding-top: 8px; }
+.wall-scroll .rows { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
+.wall-flat .rows { padding-top: 8px; }
 .pagehead-wall { height: auto; min-height: var(--h-pagehead); padding-top: 10px; padding-bottom: 10px; flex-wrap: wrap; }
 .pagehead-wall .ph-actions { gap: 8px; }
 .pagehead-wall .ph-actions .searchbox { flex: 0 1 280px; max-width: 300px; }
@@ -901,14 +933,14 @@ body.is-col-resize * { user-select: none !important; }
   padding: 13px 14px 11px;
   border-radius: var(--r-lg);
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   cursor: pointer;
   position: relative;
   min-width: 0;
   box-shadow: none;
   transition: border-color .15s ease;
 }
-.wcard:hover { border-color: var(--line-strong); }
+.wcard:hover { border-color: var(--muted); }
 .wcard-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .wcard-top .pavatar { width: 20px; height: 20px; font-size: 11px; }
 .wcard-avatar { border-radius: 5px; }
@@ -930,25 +962,27 @@ body.is-col-resize * { user-select: none !important; }
 .wcard:hover .wcard-go { color: var(--jade); }
 .wcard-chev { color: currentColor; font-size: 13px; line-height: 1; }
 
-/* 列表：编号（色块 + 编号） / 项目名称 / 工程 / 主·重 / 最后改动 / 状态 */
-.thead-wall { padding: 0 14px; }
+/* 列表：编号（色块 + 编号） / 项目名称 / 工程 / 主·重 / 最后改动 / 状态；每行是独立白底 Box */
+.thead-wall { display: grid; padding: 0 14px; }
+.wall-scroll > .thead-wall { padding-left: 15px; padding-right: 15px; }
 .thead-wall, .wrow { gap: 12px; grid-template-columns: 132px minmax(0, 1fr) 58px 62px 96px 104px 20px; }
 .thead-wall > *, .wrow > * { padding: 0; }
 .wrow {
   display: grid; align-items: center;
   height: 52px; padding: 0 14px;
-  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
   cursor: pointer;
-  transition: background .14s ease;
+  transition: background .14s ease, border-color .14s ease;
 }
-.wrow:last-child { border-bottom: 0; }
-.wrow:hover { background: var(--raised); }
+.wrow:hover { border-color: var(--muted); }
 /* 当前激活只保留徽标 + 编号变 Jade，不给整行染底色；卡片同一规则 */
 .wrow.is-active .w-id { color: var(--jade); }
 .wcard.is-active .wcard-id { color: var(--jade); }
 .w-id { display: flex; align-items: center; gap: 8px; font-family: var(--ff-mono); font-size: 12px; color: var(--steel); font-variant-numeric: tabular-nums; }
 .w-id .pavatar { width: 20px; height: 20px; font-size: 11px; border-radius: 5px; }
-.w-name { font-size: 14px; line-height: 20px; font-weight: 400; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.w-name { font-size: 14px; line-height: 20px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .w-cnt, .w-out { color: var(--steel); font-family: var(--ff-mono); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
 .w-mod { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .w-st { display: flex; align-items: center; }

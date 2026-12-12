@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('api', {
   setActiveProject: (projectPath) => ipcRenderer.invoke('app:setActiveProject', projectPath),
   setInspectorWidth: (width) => ipcRenderer.invoke('app:setInspectorWidth', width),
   setWallGroupMode: (mode) => ipcRenderer.invoke('app:setWallGroupMode', mode),
+  setWallCollapsedMonths: (months) => ipcRenderer.invoke('app:setWallCollapsedMonths', months),
   setSettingsSection: (section) => ipcRenderer.invoke('app:setSettingsSection', section),
   setMark: (payload) => ipcRenderer.invoke('app:setMark', payload),
   saveNote: (payload) => ipcRenderer.invoke('app:saveNote', payload),

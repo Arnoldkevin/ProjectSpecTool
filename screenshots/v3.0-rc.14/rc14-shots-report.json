@@ -1,0 +1,272 @@
+{
+  "pass": true,
+  "mode": "full",
+  "checks": [
+    {
+      "name": "界面状态加载完成",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本为 3.0.0-rc.14",
+      "pass": true,
+      "detail": "3.0.0-rc.14"
+    },
+    {
+      "name": "保留 240px 左侧导航栏",
+      "pass": true,
+      "detail": "240"
+    },
+    {
+      "name": "左侧主导航为 3 项（设置已移出）",
+      "pass": true,
+      "detail": "最近改动 | 全部项目 | 项目详情"
+    },
+    {
+      "name": "设置入口位于导航下方的侧栏底部，带分隔线",
+      "pass": true,
+      "detail": "设置 / 1px"
+    },
+    {
+      "name": "标题栏高 44–48px",
+      "pass": true,
+      "detail": "44"
+    },
+    {
+      "name": "标题栏没有导航与搜索框",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "标题栏显示版本号 v3.0.0-rc.14",
+      "pass": true,
+      "detail": "v3.0.0-rc.14"
+    },
+    {
+      "name": "标题栏右侧有 3 个窗口按钮",
+      "pass": true,
+      "detail": "3"
+    },
+    {
+      "name": "最近改动每行是独立白底 Box（1px 线 / 10–12px 圆角）",
+      "pass": true,
+      "detail": "rgb(255, 255, 255) / 1px / 10px"
+    },
+    {
+      "name": "最近改动行间 8px",
+      "pass": true,
+      "detail": "8 / 8px"
+    },
+    {
+      "name": "最近改动分组标题与第一行之间 8px",
+      "pass": true,
+      "detail": "8"
+    },
+    {
+      "name": "分组标题留在纸色背景上，不给整组套大 Box",
+      "pass": true,
+      "detail": "rgb(246, 246, 243) / rgba(0, 0, 0, 0)"
+    },
+    {
+      "name": "最近改动组与组之间 20–24px",
+      "pass": true,
+      "detail": "24"
+    },
+    {
+      "name": "最近改动行高 60px、标记 22×22",
+      "pass": true,
+      "detail": "60 / 22"
+    },
+    {
+      "name": "时间为相对时间，悬停显示完整时间",
+      "pass": true,
+      "detail": "刚刚"
+    },
+    {
+      "name": "最近改动页：16px+ 文字全部 400 字重",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "最近改动页：字号只用 11/12/13/14/16/20 阶",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "全部项目卡片显示 8 个项目",
+      "pass": true,
+      "detail": "8"
+    },
+    {
+      "name": "卡片白底 + 1px 深一档细线",
+      "pass": true,
+      "detail": "rgb(255, 255, 255) / rgb(201, 201, 194)"
+    },
+    {
+      "name": "卡片项目名仍为 16px / 400",
+      "pass": true,
+      "detail": "16px/400"
+    },
+    {
+      "name": "当前激活卡片不染整块底色，只有徽标",
+      "pass": true,
+      "detail": "rgb(255, 255, 255)"
+    },
+    {
+      "name": "卡片 hover 只加深边框，不改底色、不加阴影",
+      "pass": true,
+      "detail": "rgb(201, 201, 194) -> rgb(138, 143, 152)（hover 已生效）"
+    },
+    {
+      "name": "按月份标题可折叠，默认展开，右侧有数量与 ▾",
+      "pass": true,
+      "detail": "{\"groups\":3,\"expanded\":\"true\",\"arrow\":\"▾\",\"count\":\"6 个项目\",\"cards\":8,\"key\":\"2026-12\"}"
+    },
+    {
+      "name": "全部项目页：16px+ 文字全部 400 字重",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "全部项目页：字号只用 11/12/13/14/16/20 阶",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "点击月份标题折叠该组，箭头变 ▸",
+      "pass": true,
+      "detail": "{\"expanded\":\"false\",\"arrow\":\"▸\",\"collapsed\":true,\"cards\":0}"
+    },
+    {
+      "name": "折叠状态写入用户配置",
+      "pass": true,
+      "detail": "2026-12"
+    },
+    {
+      "name": "重新进入后保持折叠状态",
+      "pass": true,
+      "detail": "{\"expanded\":\"false\",\"collapsed\":true}"
+    },
+    {
+      "name": "全部项目列表每行是白底 Box（1px 线 / 10px 圆角 / 行间 8px）",
+      "pass": true,
+      "detail": "{\"count\":8,\"bg\":\"rgb(255, 255, 255)\",\"border\":\"1px\",\"borderColor\":\"rgb(201, 201, 194)\",\"radius\":\"10px\",\"rowGap\":8,\"rowH\":52,\"theadH\":36,\"bodyGap\":\"8px\"}"
+    },
+    {
+      "name": "列表行高 52px、表头 36px",
+      "pass": true,
+      "detail": "52 / 36"
+    },
+    {
+      "name": "列表视图月份同样可折叠",
+      "pass": true,
+      "detail": "{\"expanded\":\"false\",\"rows\":0}"
+    },
+    {
+      "name": "不分组视图没有折叠标题",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "有可用的示例项目",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "项目详情头部高度 ≤ 200px",
+      "pass": true,
+      "detail": "160"
+    },
+    {
+      "name": "工程 / 产出 / 结构 三个分段居中",
+      "pass": true,
+      "detail": "3 / Δ 0"
+    },
+    {
+      "name": "第二行搜索框固定 320–360px 且靠左",
+      "pass": true,
+      "detail": "340"
+    },
+    {
+      "name": "第二行右侧工程标签与内容右对齐",
+      "pass": true,
+      "detail": "32 / 0 / 5"
+    },
+    {
+      "name": "详情工程行是白底 Box（1px 线 / 10px 圆角 / 行间 8px）",
+      "pass": true,
+      "detail": "{\"bg\":\"rgb(255, 255, 255)\",\"gap\":8,\"h\":60}"
+    },
+    {
+      "name": "切到「产出」头部高度与分段位置不变（页面不跳）",
+      "pass": true,
+      "detail": "160 vs 160"
+    },
+    {
+      "name": "第二行保持 32px：搜索固定宽度，右侧换成产出标签",
+      "pass": true,
+      "detail": "32 / 340 / 0"
+    },
+    {
+      "name": "产出标签为 全部 / DRAFT / REVIEW / FINAL / POSTER",
+      "pass": true,
+      "detail": "全部/DRAFT/REVIEW/FINAL/POSTER"
+    },
+    {
+      "name": "产出操作是图标按钮，文字保留在 title 提示",
+      "pass": true,
+      "detail": "[\"打开\",\"在文件夹中显示\"]"
+    },
+    {
+      "name": "产出操作列收窄到 48–80px",
+      "pass": true,
+      "detail": "68"
+    },
+    {
+      "name": "详情产出行同样是白底 Box",
+      "pass": true,
+      "detail": "rgb(255, 255, 255) / 59"
+    },
+    {
+      "name": "结构分段不显示标签，仅保留固定宽度搜索",
+      "pass": true,
+      "detail": "{\"height\":160,\"toolsH\":32,\"searchW\":340,\"filters\":0}"
+    },
+    {
+      "name": "侧栏底部设置可进入独立设置页",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置页标题只留一处",
+      "pass": true,
+      "detail": "1 / 项目根目录"
+    },
+    {
+      "name": "设置页内左侧菜单 210px、5 个分项、选中态 3px 左条",
+      "pass": true,
+      "detail": "5 / 210"
+    },
+    {
+      "name": "设置入口高亮，返回按钮回到进入前页面",
+      "pass": true,
+      "detail": "返回最近改动"
+    },
+    {
+      "name": "设置页：16px+ 文字全部 400 字重",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置页：字号只用 11/12/13/14/16/20 阶",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "从设置返回最近改动",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "finishedAt": "2026-12-12T05:03:58.112Z"
+}

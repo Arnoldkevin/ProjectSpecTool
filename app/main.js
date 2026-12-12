@@ -165,6 +165,7 @@ function loadConfig() {
     firstRunCompleted: onboardingCompleted,
     inspectorWidth: normalInspectorWidth(cfg.inspectorWidth),
     wallGroupMode: normalWallGroupMode(cfg.wallGroupMode),
+    wallCollapsedMonths: normalWallCollapsedMonths(cfg.wallCollapsedMonths),
     settingsSection: normalSettingsSection(cfg.settingsSection),
     configPath: userConfigPath()
   };
@@ -172,6 +173,18 @@ function loadConfig() {
 
 function normalWallGroupMode(v) {
   return v === 'month' ? 'month' : 'none';
+}
+
+// 按月份分组时被折叠的月份：只保留 YYYY-MM 或 older，去重，默认空 = 全部展开。
+function normalWallCollapsedMonths(v) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  for (const item of v) {
+    const k = String(item || '');
+    if (!/^(\d{4}-\d{2}|older)$/.test(k)) continue;
+    if (out.indexOf(k) < 0) out.push(k);
+  }
+  return out.slice(0, 60);
 }
 
 function normalSettingsSection(v) {
@@ -1048,11 +1061,13 @@ function buildState() {
       firstRunCompleted: !!config.onboardingCompleted,
       inspectorWidth: config.inspectorWidth,
       wallGroupMode: config.wallGroupMode,
+      wallCollapsedMonths: config.wallCollapsedMonths,
       settingsSection: config.settingsSection
     },
     ui: {
       inspectorWidth: config.inspectorWidth,
       wallGroupMode: config.wallGroupMode,
+      wallCollapsedMonths: config.wallCollapsedMonths,
       settingsSection: config.settingsSection
     },
     rulesSchemeName: rules.schemeName,
@@ -1170,7 +1185,7 @@ function createWindow() {
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
     // 启动后静默检查一次更新：失败不弹窗，不打断当前工作。
-    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE && !process.env.PST_RC10_CAPTURE && !process.env.PST_RC11_CAPTURE && !process.env.PST_RC12_CAPTURE && !process.env.PST_RC13_CAPTURE) updater.scheduleStartupCheck();
+    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE && !process.env.PST_RC10_CAPTURE && !process.env.PST_RC11_CAPTURE && !process.env.PST_RC12_CAPTURE && !process.env.PST_RC13_CAPTURE && !process.env.PST_RC14_CAPTURE) updater.scheduleStartupCheck();
     if (process.env.PST_CAPTURE_DIR) {
       setTimeout(() => runCapture(mainWindow, process.env.PST_CAPTURE_DIR), 400);
     }
@@ -1195,6 +1210,15 @@ async function runCapture(win, dir) {
       const ready = await win.webContents.executeJavaScript('!!(window.__pst && window.__pst.hasState && window.__pst.hasState())');
       if (ready) break;
       await new Promise(r => setTimeout(r, 200));
+    }
+
+    // RC14 交付截图：分组标题 + 行 Box / 月份折叠 / 详情两行固定 / 产出图标 / 侧栏底部设置
+    if (process.env.PST_RC14_CAPTURE) {
+      const { runShotCapture } = require('./shot-capture-rc14');
+      await runShotCapture({ win, dir, mode: String(process.env.PST_RC14_CAPTURE), state: st });
+      console.log('[capture] done ->', dir);
+      app.quit();
+      return;
     }
 
     // RC13 交付截图：字号阶 / 单行工具栏 / 36px 表头 / 设置单标题 / 激活行 / 卡片 hover / 单套引导进度
@@ -1522,29 +1546,37 @@ async function runOnboardingScenarios(win, dir, mode) {
       const cardCount = await js('document.querySelectorAll(".wcard").length');
       check(cardCount === 8, '全部项目页面渲染 8 张项目卡片', cardCount);
 
-      // ================= RC4 界面整改验收 =================
-      // 1) 主导航 4 项且都可达
+      // ================= RC4 界面整改验收（RC14 调整为三项导航 + 底部设置） =================
+      // 1) 主导航 3 项且都可达；设置入口在侧栏最底部
       const navItems = await js('window.__pst.navItems()');
       const navKeys = (navItems || []).map(s => s.split(':')[0]);
-      check(navKeys.length === 4 && ['recent', 'all', 'detail', 'settings'].every(k => navKeys.indexOf(k) >= 0),
-        '主导航为 4 项（最近改动 / 全部项目 / 项目详情 / 设置）', (navItems || []).join(' | '));
+      check(navKeys.length === 3 && ['recent', 'all', 'detail'].every(k => navKeys.indexOf(k) >= 0),
+        '主导航为 3 项（最近改动 / 全部项目 / 项目详情）', (navItems || []).join(' | '));
       let navAllOk = true;
       const navTargets = [
         ['recent', '.page-recent'],
         ['all', '.page-wall'],
-        ['detail', '.page-detail'],
-        ['settings', '.page-settings']
+        ['detail', '.page-detail']
       ];
       for (const [key, sel] of navTargets) {
         const clicked = await click('[data-page="' + key + '"]');
         const shown = await waitJs('!!document.querySelector(' + JSON.stringify(sel) + ')', 12000);
         if (!(clicked && shown)) navAllOk = false;
       }
-      check(navAllOk, '左侧 4 个主菜单均可切换并显示对应页面');
+      check(navAllOk, '左侧 3 个主菜单均可切换并显示对应页面');
       check(await js('window.__pst.hasSidebar()'), '保留 240px 左侧导航栏');
-      check((await js('window.__pst.sidebarNavCount()')) === 4, '左侧导航垂直排列 4 项', (await js('window.__pst.sidebarNavLabels()')).join(' | '));
+      check((await js('window.__pst.sidebarNavCount()')) === 3, '左侧导航垂直排列 3 项', (await js('window.__pst.sidebarNavLabels()')).join(' | '));
+      check(await js('window.__pst.sidebarSettingsEntry()') && await js('window.__pst.sidebarSettingsBottom()'),
+        '设置入口位于侧栏最底部（导航下方、版本信息上方）');
       check(!(await js('window.__pst.titlebarHasNav()')) && !(await js('window.__pst.titlebarHasSearch()')),
         '标题栏没有导航与搜索框');
+      await click('#side-settings');
+      const settingsShown = await waitJs('!!document.querySelector(".page-settings")', 10000);
+      check(settingsShown && await js('window.__pst.sidebarSettingsSelected()'),
+        '点击侧栏底部设置可进入独立设置页并高亮入口');
+      check(await js('window.__pst.settingsIsStandalone()'), '设置保持页内菜单 + 独立页面');
+      await click('[data-act="back-from-settings"]');
+      await waitJs('!!document.querySelector(".page-detail")', 8000);
 
       // 2) 项目详情是顶级入口：进入后显示当前激活项目，并可切换项目
       await click('[data-page="detail"]');
@@ -1567,13 +1599,21 @@ async function runOnboardingScenarios(win, dir, mode) {
         '项目详情页显示路径与打开项目目录入口');
       const pheadGeom = await js('(function(){' +
         'function r(s){var e=document.querySelector(s);return e?e.getBoundingClientRect():null;}' +
-        'var r5el=document.querySelector(".phead-row5"),segEl=document.querySelector(".phead-row5 .segseg");' +
-        'var h=r(".phead"),r1=r(".phead-row1"),r5=r(".phead-row5"),seg=r(".phead-row5 .segseg"),box=r(".phead-row5 .searchbox");' +
-        'if(!h||!r1||!r5||!seg||!box||!r5el||!segEl)return null;' +
-        'return {height:h.height,gap:r5.top-r1.bottom,segFirst:seg.left<=box.left,segInRow5:r5el.contains(segEl)};})()');
+        'var h=r(".phead"),r1=r(".phead-row1"),tabs=r(".phead-tabs .segseg"),row=r(".phead-tools");' +
+        'var search=r(".phead-tools .searchbox"),filters=r(".phead-tools .phead-filters");' +
+        'if(!h||!r1||!tabs||!row||!search)return null;' +
+        'return {height:h.height,gap:tabs.top-r1.bottom,rowGap:row.top-tabs.bottom,' +
+        'tabsCenter:Math.abs((tabs.left+tabs.width/2)-(h.left+h.width/2)),' +
+        'searchW:search.width,searchLeft:search.left-row.left,' +
+        'filterRightGap:filters?Math.round(row.right-filters.right):null};})()');
       check(!!pheadGeom && pheadGeom.height <= 200, '项目详情头部高度 ≤ 200px', pheadGeom && Math.round(pheadGeom.height));
-      check(!!pheadGeom && pheadGeom.gap >= 7.5, '详情头部行间留白 ≥ 8px', pheadGeom && Math.round(pheadGeom.gap * 10) / 10);
-      check(!!pheadGeom && pheadGeom.segFirst && pheadGeom.segInRow5, '详情头部工具行以分段（工程/产出/结构）开头');
+      check(!!pheadGeom && pheadGeom.gap >= 7.5 && pheadGeom.rowGap >= 7.5, '详情头部两行之间留白 ≥ 8px',
+        pheadGeom && (Math.round(pheadGeom.gap) + ' / ' + Math.round(pheadGeom.rowGap)));
+      check(!!pheadGeom && pheadGeom.tabsCenter <= 4, '工程 / 产出 / 结构 分段居中', pheadGeom && ('Δ ' + pheadGeom.tabsCenter));
+      check(!!pheadGeom && pheadGeom.searchW >= 320 && pheadGeom.searchW <= 360 && pheadGeom.searchLeft <= 1,
+        '第二行搜索框固定 320–360px 且靠左', pheadGeom && pheadGeom.searchW);
+      check(!!pheadGeom && pheadGeom.filterRightGap != null && pheadGeom.filterRightGap <= 2,
+        '第二行右侧筛选与内容区右对齐', pheadGeom && pheadGeom.filterRightGap);
       const engRowH = await js('(function(){var e=document.querySelector(".page-detail .erow");return e?e.getBoundingClientRect().height:0;})()');
       check(engRowH >= 56, '项目详情工程行高 ≥ 56px', Math.round(engRowH));
 
@@ -1606,6 +1646,12 @@ async function runOnboardingScenarios(win, dir, mode) {
       }
       check(await js('!!document.querySelector(".orow .othumb") && !!document.querySelector(\'.orow [data-act="open-file"]\') && !!document.querySelector(\'.orow [data-act="show-in-folder"]\')'),
         '产出行含类型图标、打开与在文件夹中显示入口');
+      const outActs = await js('(function(){var row=document.querySelector(".orow");var bs=row?row.querySelectorAll(".oacts button"):[];if(bs.length<2)return null;' +
+        'return {count:bs.length,text:Array.prototype.map.call(bs,function(b){return b.textContent.trim();}).join(""),' +
+        'titles:Array.prototype.map.call(bs,function(b){return b.getAttribute("title")||"";}),svg:row.querySelectorAll(".oacts button svg").length};})()');
+      check(!!outActs && outActs.count === 2 && outActs.text === '' && outActs.svg === 2 &&
+        outActs.titles.join('/') === '打开/在文件夹中显示',
+        '产出操作为图标按钮，文字保留在 title 提示', outActs && JSON.stringify(outActs));
       const outRowH = await js('(function(){var e=document.querySelector(".page-detail .orow");return e?e.getBoundingClientRect().height:0;})()');
       check(outRowH >= 56, '项目详情产出行高 ≥ 56px', Math.round(outRowH));
       await shot('detail-outputs.png');
@@ -1620,6 +1666,21 @@ async function runOnboardingScenarios(win, dir, mode) {
       check(!!recentRowGeom && recentRowGeom.h >= 56, '最近改动工程行高 ≥ 56px', recentRowGeom && Math.round(recentRowGeom.h));
       check(!!recentRowGeom && recentRowGeom.weight === '400' && recentRowGeom.color === 'rgb(23, 24, 28)',
         '工程名字重 400、颜色为 Ink', recentRowGeom && (recentRowGeom.weight + ' / ' + recentRowGeom.color));
+      const recentBox = await js('(function(){var rows=document.querySelectorAll(".page-recent .grp-body .erow");if(rows.length<2)return null;' +
+        'var a=rows[0],b=rows[1],cs=getComputedStyle(a),gs=getComputedStyle(a.parentNode);' +
+        'var gh=a.parentNode.previousElementSibling;' +
+        'return {bg:cs.backgroundColor,bw:cs.borderTopWidth,radius:cs.borderTopLeftRadius,' +
+        'rowGap:Math.round(b.getBoundingClientRect().top-a.getBoundingClientRect().bottom),' +
+        'bodyGap:gs.rowGap,titleGap:gh?Math.round(a.getBoundingClientRect().top-gh.getBoundingClientRect().bottom):null};})()');
+      check(!!recentBox && recentBox.bg === 'rgb(255, 255, 255)' && recentBox.bw === '1px' &&
+        parseFloat(recentBox.radius) >= 10 && parseFloat(recentBox.radius) <= 12 && recentBox.rowGap === 8,
+        '最近改动每行是白底 Box（1px 线 / 10–12px 圆角 / 行间 8px）',
+        recentBox && JSON.stringify(recentBox));
+      const groupGap = await js('(function(){var gs=document.querySelectorAll(".page-recent .grp");if(gs.length<2)return null;' +
+        'var rows=gs[0].querySelectorAll(".erow");if(!rows.length)return null;' +
+        'return Math.round(gs[1].querySelector(".gh-t").getBoundingClientRect().top-rows[rows.length-1].getBoundingClientRect().bottom);})()');
+      check(groupGap != null && groupGap >= 20 && groupGap <= 28, '最近改动组与组之间 20–24px', groupGap);
+      check(!!recentBox && recentBox.titleGap === 8, '最近改动分组标题与第一行之间 8px', recentBox && recentBox.titleGap);
       const relTimes = await js('window.__pst.recentTimes()');
       const relRe = /^(刚刚|\d+ 分钟前|\d+ 小时前|昨天 \d{2}:\d{2}|周[一二三四五六日]|\d+ 天前|\d{4}-\d{2}-\d{2})$/;
       check(Array.isArray(relTimes) && relTimes.length > 0 && relTimes.every(t => relRe.test(t)),
@@ -1647,18 +1708,49 @@ async function runOnboardingScenarios(win, dir, mode) {
       check(monthOk, '切换「按月份」后按「YYYY 年 M 月 / 更早」分组', monthTitles.join(','));
       check(await js('document.querySelectorAll(".wall-cards-wrap .gh-n").length === ' + monthTitles.length), '按月份每组显示数量');
       check(readConfigObject().wallGroupMode === 'month', '按月份分组选择写入配置');
-      await shot('all-cards-month.png');
+      const foldInit = await js('(function(){var h=document.querySelector(".wall-cards-wrap .gh-fold");if(!h)return null;' +
+        'return {key:h.dataset.foldMonth,expanded:h.getAttribute("aria-expanded"),arrow:(h.querySelector(".gh-arrow")||{}).textContent||"",count:!!h.querySelector(".gh-n")};})()');
+      check(!!foldInit && foldInit.expanded === 'true' && foldInit.arrow === '▾' && foldInit.count && !!foldInit.key,
+        '月份分组标题可折叠，默认展开并显示 ▾ 与数量', foldInit && JSON.stringify(foldInit));
+      await shot('all-cards-month-expanded.png');
+      await click('.wall-cards-wrap .gh-fold');
+      await sleep(300);
+      const foldAfter = await js('(function(){var h=document.querySelector(".wall-cards-wrap .gh-fold");if(!h)return null;' +
+        'var sec=h.closest(".wall-group");return {expanded:h.getAttribute("aria-expanded"),arrow:(h.querySelector(".gh-arrow")||{}).textContent||"",' +
+        'collapsed:sec.classList.contains("is-collapsed"),cards:sec.querySelectorAll(".wcard").length};})()');
+      check(!!foldAfter && foldAfter.expanded === 'false' && foldAfter.arrow === '▸' && foldAfter.collapsed && foldAfter.cards === 0,
+        '点击月份标题折叠该组（▸、不渲染卡片）', foldAfter && JSON.stringify(foldAfter));
+      const collapsedKey = foldInit && foldInit.key;
+      check((readConfigObject().wallCollapsedMonths || []).indexOf(collapsedKey) >= 0, '折叠状态写入用户配置', collapsedKey);
+      await shot('all-cards-month-collapsed.png');
       await js('window.__pst.reloadState()');
       await sleep(500);
-      check((await js('window.__pst.wallGroupMode()')) === 'month', '重新加载后保持按月份分组');
+      const foldReload = await js('(function(){var h=document.querySelector(".wall-cards-wrap .gh-fold");if(!h)return null;' +
+        'return {expanded:h.getAttribute("aria-expanded"),collapsed:h.closest(".wall-group").classList.contains("is-collapsed")};})()');
+      check((await js('window.__pst.wallGroupMode()')) === 'month' && !!foldReload &&
+        foldReload.expanded === 'false' && foldReload.collapsed,
+        '重新加载后保持按月份分组与折叠状态', foldReload && JSON.stringify(foldReload));
+      await click('.wall-cards-wrap .gh-fold');
+      await sleep(300);
+      check((await js('document.querySelector(".wall-cards-wrap .gh-fold").getAttribute("aria-expanded")')) === 'true',
+        '再次点击月份标题可展开');
       await js('window.__pst.apply({ page: "all", wallMode: "list" })');
       await sleep(300);
       const listGroups = await js('window.__pst.wallGroupTitles()');
       check(listGroups.length > 0 && listGroups.every(t => /年 \d+ 月/.test(t) || t === '更早'), '列表视图同样按月份分组', listGroups.join(','));
-      await shot('all-list-month.png');
+      await shot('all-list-month-expanded.png');
+      await click('.wall-scroll .gh-fold');
+      await sleep(300);
+      const listFold = await js('(function(){var h=document.querySelector(".wall-scroll .gh-fold");var sec=h&&h.closest(".wall-group");' +
+        'return h?{expanded:h.getAttribute("aria-expanded"),rows:sec.querySelectorAll(".wrow").length}:null;})()');
+      check(!!listFold && listFold.expanded === 'false' && listFold.rows === 0, '列表视图月份同样可折叠', listFold && JSON.stringify(listFold));
+      await shot('all-list-month-collapsed.png');
+      await click('.wall-scroll .gh-fold');
+      await sleep(250);
       await click('.ph-groupseg [data-key="none"]');
       await sleep(300);
       check(readConfigObject().wallGroupMode === 'none', '切回「不分组」同样写入配置');
+      check((await js('document.querySelectorAll(".gh-fold").length')) === 0, '不分组视图没有折叠标题');
 
       // 7) 检查器：标记选中态 + 拖拽分栏并记忆 + 双击恢复默认
       const markedKey = await js('window.__pst.markedRecentKey()');
@@ -1719,9 +1811,9 @@ async function runOnboardingScenarios(win, dir, mode) {
       }
     }
 
-    // ---------- 设置页 5 个分项（RC4 删除「当前激活项目」） ----------
+    // ---------- 设置页 5 个分项（RC4 删除「当前激活项目」；RC14 入口移到侧栏底部） ----------
     await js('window.__pst.apply({ page: "recent" })');
-    await click('[data-page="settings"]');
+    await click('#side-settings');
     await waitJs('!!document.querySelector(\'.page-settings [data-set-panel="root"]\')', 8000);
     check(await js('(function(){var p=document.querySelector(".page-settings");if(!p)return false;'
       + 'return p.querySelectorAll(".ph-title,.setnav-title,.setpanel-title").length===1&&!!p.querySelector(".setpanel-title");})()'),
@@ -1729,7 +1821,7 @@ async function runOnboardingScenarios(win, dir, mode) {
     check(await js('!!document.querySelector(\'[data-act="back-from-settings"]\')'), '设置页提供返回按钮');
     await click('[data-act="back-from-settings"]');
     check(await waitJs('!!document.querySelector(".page-recent")', 8000), '设置页返回按钮回到上次页面');
-    await click('[data-page="settings"]');
+    await click('#side-settings');
     await waitJs('!!document.querySelector(\'.page-settings [data-set-panel="root"]\')', 8000);
     const sections = [
       { key: 'root', name: '项目根目录', shot: 'settings-1-root.png' },
@@ -2426,6 +2518,18 @@ function registerIpc() {
       cfg.wallGroupMode = normalWallGroupMode(mode);
       saveConfigObject(cfg);
       return { ok: true, mode: cfg.wallGroupMode };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  // 按月份分组时折叠的月份：写入用户配置，下次进入保持
+  ipcMain.handle('app:setWallCollapsedMonths', (_e, months) => {
+    try {
+      const cfg = readConfigObject();
+      cfg.wallCollapsedMonths = normalWallCollapsedMonths(months);
+      saveConfigObject(cfg);
+      return { ok: true, months: cfg.wallCollapsedMonths };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }
