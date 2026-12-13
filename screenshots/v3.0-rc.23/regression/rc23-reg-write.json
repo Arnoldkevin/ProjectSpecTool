@@ -40,7 +40,7 @@
     {
       "name": "写入测试运行在临时根目录",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213140711\\write-root"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213154511\\write-root"
     },
     {
       "name": "找到可测试的 AE 工程",
@@ -110,7 +110,7 @@
     {
       "name": "列表备注首行同步更新",
       "pass": true,
-      "detail": "RC23 备注 1797170835208"
+      "detail": "RC23 备注 1797176715482"
     },
     {
       "name": "Ctrl+Enter 保存备注",
@@ -150,12 +150,12 @@
     {
       "name": "竞态用例找到两个工程 A/B",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213140711\\write-root\\P017_20261205_电商大促_主视觉KV\\04_CG三维工程\\01_三维源工程\\大促_CG_主视觉_V01_凯文.c4d | C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213140711\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213154511\\write-root\\P017_20261205_电商大促_主视觉KV\\04_CG三维工程\\01_三维源工程\\大促_CG_主视觉_V01_凯文.c4d | C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213154511\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
     },
     {
       "name": "竞态：点 B 后检查器切换到 B",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213140711\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213154511\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
     },
     {
       "name": "竞态：A 的备注仍然成功落盘",
@@ -165,7 +165,7 @@
     {
       "name": "竞态：B 不出现「已保存」",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213140711\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep / "
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213154511\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep / "
     },
     {
       "name": "竞态：B 保存按钮不为可用",
@@ -175,7 +175,7 @@
     {
       "name": "改名预览通过校验",
       "pass": true,
-      "detail": "星河汽车_AE_RC23改名59_V04_凯文.aep"
+      "detail": "星河汽车_AE_RC23改名326_V04_凯文.aep"
     },
     {
       "name": "检查器可打开改名面板",
@@ -195,12 +195,12 @@
     {
       "name": "实时文件名预览正确",
       "pass": true,
-      "detail": "星河汽车_AE_RC23改名59_V04_凯文.aep"
+      "detail": "星河汽车_AE_RC23改名326_V04_凯文.aep"
     },
     {
       "name": "确认后真实重命名工程文件",
       "pass": true,
-      "detail": "星河汽车_AE_RC23改名59_V04_凯文.aep"
+      "detail": "星河汽车_AE_RC23改名326_V04_凯文.aep"
     },
     {
       "name": "改名完成后退出编辑态",
@@ -210,12 +210,12 @@
     {
       "name": "改名后备注条目跟随新文件名",
       "pass": true,
-      "detail": "星河汽车_AE_RC23改名59_V04_凯文.aep"
+      "detail": "星河汽车_AE_RC23改名326_V04_凯文.aep"
     },
     {
       "name": "改名后列表选中新文件",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213140711\\write-root\\P014_20261203_星河汽车_品牌TVC\\03_AE合成工程\\01_主工程文件\\星河汽车_AE_RC23改名59_V04_凯文.aep"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213154511\\write-root\\P014_20261203_星河汽车_品牌TVC\\03_AE合成工程\\01_主工程文件\\星河汽车_AE_RC23改名326_V04_凯文.aep"
     },
     {
       "name": "最近改动渲染真实工程行",
@@ -235,7 +235,7 @@
     {
       "name": "↑↓ 可在工程间切换选中",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213140711\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213154511\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
     },
     {
       "name": "Esc 收起检查器",
@@ -695,7 +695,7 @@
     {
       "name": "产出备注从主进程读回一致",
       "pass": true,
-      "detail": "RC23 产出备注 1797170846520"
+      "detail": "RC23 产出备注 1797176726826"
     },
     {
       "name": "重新打开检查器备注仍为写入内容",
@@ -715,7 +715,7 @@
     {
       "name": "产出备注 key 不含项目根绝对前缀",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213140711\\write-root"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213154511\\write-root"
     },
     {
       "name": "产出备注 key 与相对 projectsRoot 路径一致",
@@ -735,7 +735,7 @@
     {
       "name": "产出竞态找到第二条产出 B",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213140711\\write-root\\P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\03_FINAL最终交付版\\星河汽车_VF_1080p.mp4"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213154511\\write-root\\P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\03_FINAL最终交付版\\星河汽车_VF_1080p.mp4"
     },
     {
       "name": "产出竞态：A 的备注仍然成功落盘",
@@ -745,7 +745,7 @@
     {
       "name": "产出竞态：B 不出现「已保存」",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213140711\\write-root\\P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\03_FINAL最终交付版\\星河汽车_VF_1080p.mp4 / "
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213154511\\write-root\\P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\03_FINAL最终交付版\\星河汽车_VF_1080p.mp4 / "
     },
     {
       "name": "产出竞态：B 保存按钮不为可用",
@@ -945,7 +945,7 @@
     {
       "name": "详情辅助行含 主工程/重点/测试/最后改动/占用",
       "pass": true,
-      "detail": "主工程0·重点0·测试0·最后改动22:07·占用26 B"
+      "detail": "主工程0·重点0·测试0·最后改动23:45·占用26 B"
     },
     {
       "name": "详情辅助行 12px / 次级色（浅 #55585E / 深 #A6A9AE）",
@@ -1010,12 +1010,12 @@
     {
       "name": "检查器 380 时工程表修改时间单行、不截断",
       "pass": true,
-      "detail": "{\"count\":1,\"wrapped\":0,\"truncated\":0,\"sample\":{\"row\":\"erow\",\"text\":\"22:07\",\"width\":72,\"height\":18,\"clientWidth\":72,\"scrollWidth\":72,\"whiteSpace\":\"nowrap\",\"lineCount\":1,\"overflow\":false}}"
+      "detail": "{\"count\":1,\"wrapped\":0,\"truncated\":0,\"sample\":{\"row\":\"erow\",\"text\":\"23:45\",\"width\":72,\"height\":18,\"clientWidth\":72,\"scrollWidth\":72,\"whiteSpace\":\"nowrap\",\"lineCount\":1,\"overflow\":false}}"
     },
     {
       "name": "检查器打开后页头左侧坐标不变",
       "pass": true,
-      "detail": "{\"before\":{\"hasPath\":false,\"hasStatsBlock\":false,\"hasChips\":false,\"chipRows\":0,\"chipCount\":0,\"auxText\":\"主工程0·重点0·测试0·最后改动22:07·占用26 B\",\"auxRect\":{\"left\":286,\"right\":1138,\"top\":141,\"bottom\":159,\"width\":852,\"height\":18},\"auxFontSize\":\"12px\",\"auxColor\":\"rgb(166, 169, 174)\",\"tabsText\":\"工程 1产出 0结构 1/8\",\"tabCount\":3,\"tabsRect\":{\"left\":526,\"right\":898,\"top\":179,\"bottom\":213,\"width\":372,\"height\":34},\"icon\":{\"left\":286,\"right\":334,\"top\":80,\"bottom\":128,\"width\":48,\"height\":48},\"name\":{\"left\":348,\"right\":909,\"top\":80,\"bottom\":113,\"width\":561,\"height\":33},\"id\":{\"left\":348,\"right\":909,\"top\":116,\"bottom\":134,\"width\":561,\"height\":19},\"tools\":{\"left\":923,\"right\":1138,\"top\":82,\"bottom\":114,\"width\":215,\"height\":32},\"phead\":{\"left\":260,\"right\":1164,\"top\":56,\"bottom\":159,\"width\":904,\"height\":103}},\"after\":{\"hasPath\":false,\"hasStatsBlock\":false,\"hasChips\":false,\"chipRows\":0,\"chipCount\":0,\"auxText\":\"主工程0·重点0·测试0·最后改动22:07·占用26 B\",\"auxRect\":{\"left\":286,\"right\":756,\"top\":141,\"bottom\":159,\"width\":470,\"height\":18},\"auxFontSize\":\"12px\",\"auxColor\":\"rgb(166, 169, 174)\",\"tabsText\":\"工程 1产出 0结构 1/8\",\"tabCount\":3,\"tabsRect\":{\"left\":335,\"right\":707,\"top\":179,\"bottom\":213,\"width\":372,\"height\":34},\"icon\":{\"left\":286,\"right\":334,\"top\":80,\"bottom\":128,\"width\":48,\"height\":48},\"name\":{\"left\":348,\"right\":582,\"top\":80,\"bottom\":113,\"width\":234,\"height\":33},\"id\":{\"left\":348,\"right\":582,\"top\":116,\"bottom\":134,\"width\":234,\"height\":19},\"tools\":{\"left\":596,\"right\":756,\"top\":82,\"bottom\":114,\"width\":160,\"height\":32},\"phead\":{\"left\":260,\"right\":782,\"top\":56,\"bottom\":159,\"width\":522,\"height\":103}}}"
+      "detail": "{\"before\":{\"hasPath\":false,\"hasStatsBlock\":false,\"hasChips\":false,\"chipRows\":0,\"chipCount\":0,\"auxText\":\"主工程0·重点0·测试0·最后改动23:45·占用26 B\",\"auxRect\":{\"left\":286,\"right\":1138,\"top\":141,\"bottom\":159,\"width\":852,\"height\":18},\"auxFontSize\":\"12px\",\"auxColor\":\"rgb(166, 169, 174)\",\"tabsText\":\"工程 1产出 0结构 1/8\",\"tabCount\":3,\"tabsRect\":{\"left\":526,\"right\":898,\"top\":179,\"bottom\":213,\"width\":372,\"height\":34},\"icon\":{\"left\":286,\"right\":334,\"top\":80,\"bottom\":128,\"width\":48,\"height\":48},\"name\":{\"left\":348,\"right\":909,\"top\":80,\"bottom\":113,\"width\":561,\"height\":33},\"id\":{\"left\":348,\"right\":909,\"top\":116,\"bottom\":134,\"width\":561,\"height\":19},\"tools\":{\"left\":923,\"right\":1138,\"top\":82,\"bottom\":114,\"width\":215,\"height\":32},\"phead\":{\"left\":260,\"right\":1164,\"top\":56,\"bottom\":159,\"width\":904,\"height\":103}},\"after\":{\"hasPath\":false,\"hasStatsBlock\":false,\"hasChips\":false,\"chipRows\":0,\"chipCount\":0,\"auxText\":\"主工程0·重点0·测试0·最后改动23:45·占用26 B\",\"auxRect\":{\"left\":286,\"right\":756,\"top\":141,\"bottom\":159,\"width\":470,\"height\":18},\"auxFontSize\":\"12px\",\"auxColor\":\"rgb(166, 169, 174)\",\"tabsText\":\"工程 1产出 0结构 1/8\",\"tabCount\":3,\"tabsRect\":{\"left\":335,\"right\":707,\"top\":179,\"bottom\":213,\"width\":372,\"height\":34},\"icon\":{\"left\":286,\"right\":334,\"top\":80,\"bottom\":128,\"width\":48,\"height\":48},\"name\":{\"left\":348,\"right\":582,\"top\":80,\"bottom\":113,\"width\":234,\"height\":33},\"id\":{\"left\":348,\"right\":582,\"top\":116,\"bottom\":134,\"width\":234,\"height\":19},\"tools\":{\"left\":596,\"right\":756,\"top\":82,\"bottom\":114,\"width\":160,\"height\":32},\"phead\":{\"left\":260,\"right\":782,\"top\":56,\"bottom\":159,\"width\":522,\"height\":103}}}"
     },
     {
       "name": "检查器与页头工具条无交集",
@@ -1090,7 +1090,7 @@
     {
       "name": "插件行包含版本徽标 / 路径 / 状态 / 操作 / 定位",
       "pass": true,
-      "detail": "[{\"app\":\"AE\",\"version\":\"2025\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213140711\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2025\",\"versionText\":\"2025\",\"versionTitle\":\"Adobe After Effects 2025\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213140711\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2025\",\"openAct\":\"open-folder\",\"openDisabled\":false,\"status\":\"missing\",\"pill\":\"未安装\",\"action\":\"安装\",\"hasOpen\":true,\"height\":38},{\"app\":\"AE\",\"version\":\"2026\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213140711\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2026\",\"versionText\":\"2026\",\"versionTitle\":\"Adobe After Effects 2026\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213140711\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2026\\\\Support Files\\\\Scripts\\\\ScriptUI Panels\\\\项目规范助手.jsx\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"outdated\",\"pill\":\"已安装旧版\",\"action\":\"更新\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"2025\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213140711\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2025_0A1B2C3D\",\"versionText\":\"2025\",\"versionTitle\":\"Maxon Cinema 4D 2025_0A1B2C3D\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213140711\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2025_0A1B2C3D\\\\plugins\\\\ProjectSpecHelper\\\\ProjectSpecHelper.pyp\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"current\",\"pill\":\"已是最新\",\"action\":\"重新部署\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"2026\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213140711\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2026_11223344\",\"versionText\":\"2026\",\"versionTitle\":\"Maxon Cinema 4D 2026_11223344\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213140711\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2026_11223344\\\\plugins\\\\ProjectSpecHelper\\\\ProjectSpecHelper.pyp\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"outdated\",\"pill\":\"已安装旧版\",\"action\":\"更新\",\"hasOpen\":true,\"height\":38},{\"app\":\"Blender\",\"version\":\"4.2\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213140711\\\\plugin-targets\\\\blender\\\\appdata\\\\4.2\\\\scripts\\\\addons\",\"versionText\":\"4.2\",\"versionTitle\":\"Blender 4.2\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213140711\\\\plugin-targets\\\\blender\\\\appdata\\\\4.2\\\\scripts\\\\addons\",\"openAct\":\"open-folder\",\"openDisabled\":false,\"status\":\"missing\",\"pill\":\"未安装\",\"action\":\"安装\",\"hasOpen\":true,\"height\":38},{\"app\":\"Blender\",\"version\":\"4.5\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213140711\\\\plugin-targets\\\\blender\\\\appdata\\\\4.5\\\\scripts\\\\addons\",\"versionText\":\"4.5\",\"versionTitle\":\"Blender 4.5\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213140711\\\\plugin-targets\\\\blender\\\\appdata\\\\4.5\\\\scripts\\\\addons\\\\project_spec_helper.py\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"current\",\"pill\":\"已是最新\",\"action\":\"重新部署\",\"hasOpen\":true,\"height\":38}]"
+      "detail": "[{\"app\":\"AE\",\"version\":\"2025\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213154511\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2025\",\"versionText\":\"2025\",\"versionTitle\":\"Adobe After Effects 2025\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213154511\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2025\",\"openAct\":\"open-folder\",\"openDisabled\":false,\"status\":\"missing\",\"pill\":\"未安装\",\"action\":\"安装\",\"hasOpen\":true,\"height\":38},{\"app\":\"AE\",\"version\":\"2026\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213154511\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2026\",\"versionText\":\"2026\",\"versionTitle\":\"Adobe After Effects 2026\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213154511\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2026\\\\Support Files\\\\Scripts\\\\ScriptUI Panels\\\\项目规范助手.jsx\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"outdated\",\"pill\":\"已安装旧版\",\"action\":\"更新\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"2025\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213154511\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2025_0A1B2C3D\",\"versionText\":\"2025\",\"versionTitle\":\"Maxon Cinema 4D 2025_0A1B2C3D\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213154511\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2025_0A1B2C3D\\\\plugins\\\\ProjectSpecHelper\\\\ProjectSpecHelper.pyp\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"current\",\"pill\":\"已是最新\",\"action\":\"重新部署\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"2026\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213154511\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2026_11223344\",\"versionText\":\"2026\",\"versionTitle\":\"Maxon Cinema 4D 2026_11223344\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213154511\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2026_11223344\\\\plugins\\\\ProjectSpecHelper\\\\ProjectSpecHelper.pyp\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"outdated\",\"pill\":\"已安装旧版\",\"action\":\"更新\",\"hasOpen\":true,\"height\":38},{\"app\":\"Blender\",\"version\":\"4.2\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213154511\\\\plugin-targets\\\\blender\\\\appdata\\\\4.2\\\\scripts\\\\addons\",\"versionText\":\"4.2\",\"versionTitle\":\"Blender 4.2\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213154511\\\\plugin-targets\\\\blender\\\\appdata\\\\4.2\\\\scripts\\\\addons\",\"openAct\":\"open-folder\",\"openDisabled\":false,\"status\":\"missing\",\"pill\":\"未安装\",\"action\":\"安装\",\"hasOpen\":true,\"height\":38},{\"app\":\"Blender\",\"version\":\"4.5\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213154511\\\\plugin-targets\\\\blender\\\\appdata\\\\4.5\\\\scripts\\\\addons\",\"versionText\":\"4.5\",\"versionTitle\":\"Blender 4.5\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213154511\\\\plugin-targets\\\\blender\\\\appdata\\\\4.5\\\\scripts\\\\addons\\\\project_spec_helper.py\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"current\",\"pill\":\"已是最新\",\"action\":\"重新部署\",\"hasOpen\":true,\"height\":38}]"
     },
     {
       "name": "Premiere Pro 为「无需插件」说明行",
@@ -1130,7 +1130,7 @@
     {
       "name": "找到未标记行用于主工程标记",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213140711\\write-root\\P017_20261205_电商大促_主视觉KV\\04_CG三维工程\\01_三维源工程\\大促_CG_主视觉_V01_凯文.c4d"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213154511\\write-root\\P017_20261205_电商大促_主视觉KV\\04_CG三维工程\\01_三维源工程\\大促_CG_主视觉_V01_凯文.c4d"
     },
     {
       "name": "选中行打开检查器标记按钮",
@@ -1270,12 +1270,12 @@
     {
       "name": "弹窗展示只读根目录与 8 个标准一级目录",
       "pass": true,
-      "detail": "{\"root\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213140711\\\\write-root\",\"dirs\":8}"
+      "detail": "{\"root\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213154511\\\\write-root\",\"dirs\":8}"
     },
     {
       "name": "测试模式根目录位于 PST_E2E_ROOT 内（防真实根回退）",
       "pass": true,
-      "detail": "{\"tempRoot\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213140711\\\\write-root\",\"root\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213140711\\\\write-root\"}"
+      "detail": "{\"tempRoot\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213154511\\\\write-root\",\"root\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213154511\\\\write-root\"}"
     },
     {
       "name": "编号自动建议、日期与命名模板来自 rules.json",
@@ -1300,7 +1300,7 @@
     {
       "name": "预览目标路径位于测试根之内（写入前断言）",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213140711\\write-root\\P019_20261213_回归客户_回归新建片"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213154511\\write-root\\P019_20261213_回归客户_回归新建片"
     },
     {
       "name": "名称非法字符被替换，不产生路径分隔符",
@@ -1320,7 +1320,7 @@
     {
       "name": "占位文件位于测试根之内（写入前断言）",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213140711\\write-root\\P030_20261213_占位客户_已存在目录"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213154511\\write-root\\P030_20261213_占位客户_已存在目录"
     },
     {
       "name": "目标路径已存在时明确报错并禁止创建",
@@ -1340,12 +1340,12 @@
     {
       "name": "测试模式拒绝在测试根之外创建项目",
       "pass": true,
-      "detail": "{\"ok\":false,\"error\":\"测试模式：拒绝在测试根目录之外创建项目（C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213140711\\\\rc23-outside-test-root\\\\P031_20261213_测试客户_越界测试）\",\"field\":\"path\"}"
+      "detail": "{\"ok\":false,\"error\":\"测试模式：拒绝在测试根目录之外创建项目（C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213154511\\\\rc23-outside-test-root\\\\P031_20261213_测试客户_越界测试）\",\"field\":\"path\"}"
     },
     {
       "name": "测试根之外没有留下目录",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213140711\\rc23-outside-test-root\\P031_20261213_测试客户_越界测试"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213154511\\rc23-outside-test-root\\P031_20261213_测试客户_越界测试"
     },
     {
       "name": "恢复合法输入后可创建",
@@ -1370,12 +1370,12 @@
     {
       "name": "空项目也出现在项目列表（扫描可见）",
       "pass": true,
-      "detail": "{\"id\":\"P019\",\"name\":\"回归新建片\",\"client\":\"回归客户\",\"count\":0,\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213140711\\\\write-root\\\\P019_20261213_回归客户_回归新建片\"}"
+      "detail": "{\"id\":\"P019\",\"name\":\"回归新建片\",\"client\":\"回归客户\",\"count\":0,\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213154511\\\\write-root\\\\P019_20261213_回归客户_回归新建片\"}"
     },
     {
       "name": "新项目创建路径位于测试根内",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213140711\\write-root\\P019_20261213_回归客户_回归新建片"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213154511\\write-root\\P019_20261213_回归客户_回归新建片"
     },
     {
       "name": "新建目录仅含标准子目录、工程文件数为 0",
@@ -1403,9 +1403,39 @@
       "detail": ""
     },
     {
+      "name": "卡片视图项目数与列表一致",
+      "pass": true,
+      "detail": "6"
+    },
+    {
+      "name": "1280：卡片连续 4 列、单卡约 298×186、封面 96px",
+      "pass": true,
+      "detail": "{\"cols\":4,\"cards\":[[295,186,96],[295,186,96],[295,186,96],[295,186,96],[295,186,96],[295,186,96]]}"
+    },
+    {
+      "name": "卡片连续网格无分组标题行、无横向溢出",
+      "pass": true,
+      "detail": "{\"groups\":0,\"heads\":0,\"scroll\":{\"clientWidth\":1280,\"scrollWidth\":1280}}"
+    },
+    {
+      "name": "卡片含客户色封面 / 固定母题 / 结构 X/8 / 进入项目",
+      "pass": true,
+      "detail": "{\"tone\":\"amber\",\"structure\":\"结构 1/8\",\"foot\":\"结构 1/827 B进入项目\"}"
+    },
+    {
+      "name": "空项目卡片显示「空项目」、高度 186px、无阴影",
+      "pass": true,
+      "detail": "{\"badges\":[\"当前激活\",\"空项目\"],\"h\":186,\"shadow\":\"none\"}"
+    },
+    {
+      "name": "卡片使用 1px 边框且当前项目存在专属描边",
+      "pass": true,
+      "detail": "{\"current\":\"rgb(68, 89, 143)\",\"other\":{\"id\":\"P017\",\"current\":false,\"tone\":\"amber\",\"width\":295,\"height\":186,\"top\":185,\"left\":26,\"coverHeight\":96,\"coverBg\":\"rgb(42, 35, 25)\",\"motif\":true,\"motifOpacity\":\"0.4\",\"name\":\"主视觉KV\",\"nameClipped\":false,\"nameColor\":\"rgb(236, 237, 239)\",\"meta\":\"1 工程0 主0 重23:45\",\"metaColor\":\"rgb(166, 169, 174)\",\"time\":\"本月\",\"badges\":[\"缺 7 个目录\"],\"foot\":\"结构 1/827 B进入项目\",\"structure\":\"结构 1/8\",\"bg\":\"rgb(26, 27, 30)\",\"border\":\"rgb(42, 44, 49)\",\"shadow\":\"none\"}}"
+    },
+    {
       "name": "配置缺失时强制使用测试根，不回退真实项目根",
       "pass": true,
-      "detail": "{\"root\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213140711\\\\write-root\",\"tempRoot\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213140711\\\\write-root\"}"
+      "detail": "{\"root\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213154511\\\\write-root\",\"tempRoot\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261213154511\\\\write-root\"}"
     },
     {
       "name": "配置缺失时未命中开发机真实项目根",
@@ -1413,5 +1443,5 @@
       "detail": ""
     }
   ],
-  "finishedAt": "2026-12-13T14:07:40.133Z"
+  "finishedAt": "2026-12-13T15:45:41.832Z"
 }

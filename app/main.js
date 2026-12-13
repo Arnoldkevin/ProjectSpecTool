@@ -1215,6 +1215,15 @@ function scanStructure(projectPath, rules) {
   });
 }
 
+/* 卡片只需要「存在 / 缺失」：按设计稿「结构 8/8」统计标准目录是否齐全，
+   只做 8 次 stat，不做递归计数，避免每次列表刷新重复扫盘。 */
+function scanStructureStatus(projectPath, rules) {
+  return topLevelDirs(rules).map(name => {
+    try { return fs.statSync(path.join(projectPath, name)).isDirectory() ? 'ok' : 'missing'; }
+    catch (e) { return 'missing'; }
+  });
+}
+
 /* ------------------------------------------------------------------ */
 /* 时间分组                                                            */
 /* ------------------------------------------------------------------ */
@@ -1339,6 +1348,8 @@ function buildState() {
     const eng = info ? info.eng : [];
     const mainCount = eng.filter(e => e.mark === 'main').length;
     const keyCount = eng.filter(e => e.mark === 'key').length;
+    // 卡片需要结构三态与占用；三态用浅层扫描，工程占用直接复用已扫描的 eng。
+    const structure = scanStructureStatus(p.path, rules);
     return {
       id: p.id,
       date: p.date,
@@ -1351,6 +1362,10 @@ function buildState() {
       keyCount,
       outputs: 0, // 产出数量在详情中计算，列表用工程数为主
       dirs: topLevelDirs(rules).length,
+      dirsTotal: structure.length,
+      dirsOk: structure.filter(s => s === 'ok').length,
+      dirsMissing: structure.filter(s => s === 'missing').length,
+      engSize: formatSize(eng.reduce((s, e) => s + (e.size || 0), 0)),
       modified: p.modified,
       mtimeLabel: p.mtimeLabel,
       mtimeRel: p.mtimeRel,

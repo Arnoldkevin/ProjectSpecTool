@@ -235,6 +235,111 @@ async function runShotCapture({ win, dir, mode, state }) {
   await setTheme('light');
 
   /* ============================================================
+     3b. 全部项目 C1-F 连续卡片
+     ============================================================ */
+  const rgbSum = s => (String(s).match(/\d+/g) || []).slice(0, 3).reduce((a, b) => a + Number(b), 0);
+  await resize(1280, 900);
+  await setTheme('light');
+  await apply({ page: 'all', wallMode: 'cards', query: '' });
+  const cards1280 = await js('window.__pst.wallCardsAudit()');
+  check(!!cards1280 && cards1280.count === 8, '卡片视图显示 8 个项目', cards1280 && cards1280.count);
+  check(!!cards1280 && cards1280.columns === 4, '1280 下卡片 4 列', cards1280 && JSON.stringify(cards1280.tracks));
+  check(!!cards1280 && cards1280.cards.every(c => c.width >= 290 && c.width <= 300),
+    '1280 单卡宽 290–300px', cards1280 && JSON.stringify(cards1280.cards.map(c => c.width)));
+  check(!!cards1280 && cards1280.cards.every(c => c.height === 186), '1280 单卡高 186px', cards1280 && JSON.stringify(cards1280.cards.map(c => c.height)));
+  check(!!cards1280 && cards1280.cards.every(c => c.coverHeight === 96), '封面高 96px', cards1280 && JSON.stringify(cards1280.cards.map(c => c.coverHeight)));
+  check(!!cards1280 && cards1280.groupHeads === 0 && cards1280.headCount === 0, '卡片视图无分组标题行', cards1280 && JSON.stringify({ groups: cards1280.groupHeads, heads: cards1280.headCount }));
+  check(!!cards1280 && cards1280.overflowX === false, '1280 卡片网格无横向溢出', cards1280 && JSON.stringify(cards1280.scroll));
+  check(!!cards1280 && cards1280.cards.every(c => c.tone && c.motif) && new Set(cards1280.cards.map(c => c.tone)).size >= 3,
+    '每张卡片有客户色 + 稳定几何母题', cards1280 && JSON.stringify(cards1280.cards.map(c => ({ id: c.id, tone: c.tone, motif: c.motif }))));
+  check(!!cards1280 && cards1280.cards.every(c => /^(今天|昨天|本周|更早)$/.test(c.time)),
+    '相对分组：封面角标为今天/昨天/本周/更早', cards1280 && JSON.stringify(cards1280.cards.map(c => c.time)));
+  check(!!cards1280 && cards1280.current && cards1280.current.badges.indexOf('当前激活') >= 0 &&
+    cards1280.cards.some(c => !c.current && c.border !== cards1280.current.border),
+    '当前项目 Jade 描边 +「当前激活」徽标', cards1280 && (cards1280.current && JSON.stringify({ border: cards1280.current.border, badges: cards1280.current.badges })));
+  check(!!cards1280 && cards1280.cards.every(c => /^结构 \d+\/\d+$/.test(c.structure) && /工程/.test(c.meta) && /进入项目/.test(c.foot)),
+    '卡身含工程数 / 主重 / 时间 / 占用 / 结构 / 进入项目', cards1280 && cards1280.cards[0] && JSON.stringify({ meta: cards1280.cards[0].meta, foot: cards1280.cards[0].foot }));
+  await shot('20-全部项目卡片-浅色-1280.png');
+
+  await apply({ page: 'all', wallMode: 'cards', wallGroup: 'week', query: '' });
+  const cardsWeek = await js('window.__pst.wallCardsAudit()');
+  check(!!cardsWeek && cardsWeek.cards.length === 8 && cardsWeek.cards.every(c => /^(本周|上周|\d{4} 年第 \d+ 周)$/.test(c.time)),
+    '按周分组：封面角标为本/上周或第 N 周', cardsWeek && JSON.stringify(cardsWeek.cards.map(c => c.time)));
+  await apply({ page: 'all', wallMode: 'cards', wallGroup: 'month', query: '' });
+  const cardsMonth = await js('window.__pst.wallCardsAudit()');
+  check(!!cardsMonth && cardsMonth.cards.length === 8 && cardsMonth.cards.every(c => /^(本月|上月|\d{4} 年 \d{1,2} 月)$/.test(c.time)),
+    '按月分组：封面角标为本月/上月或年月', cardsMonth && JSON.stringify(cardsMonth.cards.map(c => c.time)));
+  await apply({ page: 'all', wallMode: 'cards', wallGroup: 'day', query: '' });
+
+  await setTheme('dark');
+  await apply({ page: 'all', wallMode: 'cards', query: '' });
+  const cardsDark = await js('window.__pst.wallCardsAudit()');
+  const lightCard = cards1280 && cards1280.cards[0];
+  const darkCard = cardsDark && cardsDark.cards[0];
+  check(!!darkCard && rgbSum(darkCard.nameColor) > rgbSum(lightCard.nameColor) && rgbSum(darkCard.coverBg) < rgbSum(lightCard.coverBg),
+    '深色下卡片文字提亮、封面保持客户色', JSON.stringify({ lightName: lightCard && lightCard.nameColor, darkName: darkCard && darkCard.nameColor, lightCover: lightCard && lightCard.coverBg, darkCover: darkCard && darkCard.coverBg }));
+  check(!!cardsDark && cardsDark.shadows === 0, '卡片无阴影（深色）', cardsDark && cardsDark.shadows);
+  await shot('21-全部项目卡片-深色-1280.png');
+  await setTheme('light');
+
+  await resize(1100, 900);
+  await apply({ page: 'all', wallMode: 'cards', query: '' });
+  const cards1100 = await js('window.__pst.wallCardsAudit()');
+  check(!!cards1100 && cards1100.columns === 4 && cards1100.cards.every(c => c.width >= 245 && c.width <= 260),
+    '1100 下卡片仍 4 列、单卡约 252px', cards1100 && JSON.stringify({ cols: cards1100.columns, widths: cards1100.cards.map(c => c.width) }));
+  check(!!cards1100 && cards1100.overflowX === false && cards1100.cards.every(c => c.height === 186),
+    '1100 无溢出且卡片高度不变', cards1100 && JSON.stringify({ scroll: cards1100.scroll, heights: cards1100.cards.map(c => c.height) }));
+  await shot('22-全部项目卡片-1100.png');
+
+  await resize(900, 900);
+  await apply({ page: 'all', wallMode: 'cards', query: '' });
+  const cards900 = await js('window.__pst.wallCardsAudit()');
+  check(!!cards900 && cards900.columns >= 2 && cards900.columns <= 3, '900 下降级为 3/2 列', cards900 && JSON.stringify(cards900.tracks));
+  check(!!cards900 && cards900.overflowX === false && cards900.cards.every(c => c.height === 186),
+    '900 不横向溢出且卡片高度不变', cards900 && JSON.stringify({ scroll: cards900.scroll, heights: cards900.cards.map(c => c.height) }));
+  await shot('23-全部项目卡片-900.png');
+
+  await resize(1280, 900);
+  await apply({ page: 'all', wallMode: 'cards', query: '' });
+  const cardsAgain = await js('window.__pst.wallCardsAudit()');
+  await clipShot('24-全部项目卡片-当前态.png', '.page[data-page="all"] .wcard.is-current');
+  const hoverId = await js('(function(){var c=document.querySelector(\'.page[data-page="all"] .wcard:not(.is-current)\');if(!c)return "";c.classList.add("is-hover");return c.dataset.proj;})()');
+  await sleep(300);
+  const hoverAudit = await js('window.__pst.wallCardsAudit()');
+  const hoverBefore = cardsAgain && cardsAgain.cards.find(c => c.id === hoverId);
+  const hoverAfter = hoverAudit && hoverAudit.cards.find(c => c.id === hoverId);
+  check(!!hoverBefore && !!hoverAfter && hoverAfter.nameColor !== hoverBefore.nameColor &&
+    Number(hoverAfter.motifOpacity) > Number(hoverBefore.motifOpacity),
+    'hover 时标题转 Jade、封面母题提亮', JSON.stringify({ before: hoverBefore && hoverBefore.nameColor, after: hoverAfter && hoverAfter.nameColor,
+      motif: [hoverBefore && hoverBefore.motifOpacity, hoverAfter && hoverAfter.motifOpacity] }));
+  await clipShot('25-全部项目卡片-hover态.png', '.page[data-page="all"] .wcard.is-hover');
+  await js('(function(){var c=document.querySelector(".page[data-page=\\"all\\"] .wcard.is-hover");if(c)c.classList.remove("is-hover");return true;})()');
+
+  // 缺目录边界：把某个项目的 08 目录临时改名（保留内容），扫描后应显示「缺 1 个目录 / 结构 7/8」
+  const missProj = (await js('window.__pst.projectList()')).find(p => p.id === 'P004') || (await js('window.__pst.projectList()')).find(p => p.id !== 'P008');
+  const missDirName = missProj ? fs.readdirSync(missProj.path).find(n => /^08_/.test(n) && fs.statSync(path.join(missProj.path, n)).isDirectory()) : '';
+  check(!!missProj && !!missDirName, '找到缺目录测试项目与 08 目录', JSON.stringify({ proj: missProj && missProj.id, dir: missDirName }));
+  if (missProj && missDirName) {
+    const missFrom = path.join(missProj.path, missDirName);
+    const missTo = path.join(missProj.path, '__rc23_missing_' + missDirName);
+    fs.renameSync(missFrom, missTo);
+    try {
+      await js('window.__pst.reloadState()');
+      await waitJs('window.__pst.wallCardsAudit() && window.__pst.wallCardsAudit().missing', 10000);
+      await apply({ page: 'all', wallMode: 'cards', query: '' });
+      const missAudit = await js('window.__pst.wallCardsAudit()');
+      check(!!missAudit && !!missAudit.missing && missAudit.missing.badges.join(' ').indexOf('缺 1 个目录') >= 0 &&
+        /7\/8/.test(missAudit.missing.structure), '缺少目录的卡片显示「缺 1 个目录 / 结构 7/8」',
+        missAudit && missAudit.missing && JSON.stringify({ badges: missAudit.missing.badges, structure: missAudit.missing.structure }));
+      await shot('26-全部项目卡片-缺目录边界.png');
+    } finally {
+      fs.renameSync(missTo, missFrom);
+      await js('window.__pst.reloadState()');
+      await sleep(400);
+    }
+  }
+
+  /* ============================================================
      4. 设置：无「返回应用」/ 关于位于外观下 / 时间分组文案「相对」
      ============================================================ */
   await resize(1280, 900);
@@ -408,6 +513,16 @@ async function runShotCapture({ win, dir, mode, state }) {
   await apply({ page: 'all', wallMode: 'list', query: '' });
   const emptyBadges = await js('window.__pst.wallEmptyBadges()');
   check(emptyBadges > 0, '全部项目列表为空项目显示「空项目」标记', emptyBadges);
+  await apply({ page: 'all', wallMode: 'cards', query: '' });
+  const emptyCardAudit = await js('window.__pst.wallCardsAudit()');
+  check(!!emptyCardAudit && !!emptyCardAudit.blank && emptyCardAudit.blank.badges.indexOf('空项目') >= 0 &&
+    /^0 工程/.test(emptyCardAudit.blank.meta) && emptyCardAudit.blank.height === 186,
+    '空项目卡片：0 工程 +「空项目」徽标、高度仍 186px',
+    emptyCardAudit && emptyCardAudit.blank && JSON.stringify({ badges: emptyCardAudit.blank.badges, meta: emptyCardAudit.blank.meta, h: emptyCardAudit.blank.height }));
+  check(!!emptyCardAudit && emptyCardAudit.blank && emptyCardAudit.blank.shadow === 'none' && emptyCardAudit.overflowX === false,
+    '空项目卡片无阴影、网格无溢出', emptyCardAudit && JSON.stringify({ shadow: emptyCardAudit.blank && emptyCardAudit.blank.shadow, scroll: emptyCardAudit.scroll }));
+  await shot('27-全部项目卡片-空项目边界.png');
+  await apply({ page: 'all', wallMode: 'list', query: '' });
   await js("(function(){var s=document.querySelector('.page[data-page=\\\"all\\\"] .scroll');if(s)s.scrollTop=s.scrollHeight;return true;})()");
   await sleep(250);
   await shot('17-创建成功-全部项目-浅色.png');
@@ -417,6 +532,29 @@ async function runShotCapture({ win, dir, mode, state }) {
   await sleep(250);
   await shot('19-创建成功-全部项目-深色.png');
   await setTheme('light');
+
+  /* 长名称边界：临时项目（仅测试根内），验证标题省略、卡片高度与无溢出 */
+  const longId = 'P030';
+  const longFolder = longId + '_' + stamp + '_长名称客户_这是一个特别长的项目名称用于验证标题省略显示是否正常';
+  const longPath = path.join(npEmpty.root, longFolder);
+  check(insideTestRoot(longPath), '长名称测试项目位于测试根内（写入前断言）', longPath);
+  if (!insideTestRoot(longPath)) throw new Error('长名称测试项目不在测试根内，已中止写入：' + longPath);
+  (npFilled.topDirs || []).forEach(d => fs.mkdirSync(path.join(longPath, d), { recursive: true }));
+  fs.writeFileSync(path.join(longPath, (npFilled.topDirs || ['01_RAW原始素材'])[0], '长名称验证.aep'), 'x', 'utf8');
+  await js('window.__pst.reloadState()');
+  await sleep(500);
+  await apply({ page: 'all', wallMode: 'cards', query: '' });
+  const longProj = (await js('window.__pst.projectList()')).find(p => p.id === longId);
+  check(!!longProj, '长名称临时项目已扫描到', longProj && longProj.path);
+  const longAudit = await js('window.__pst.wallCardsAudit()');
+  const longCard = longAudit && longAudit.cards.find(c => c.id === longId);
+  check(!!longCard && longCard.nameClipped && longCard.height === 186 && longAudit.overflowX === false,
+    '长项目名卡片标题省略、高度 186px、不溢出',
+    JSON.stringify(longCard && { name: longCard.name, clipped: longCard.nameClipped, h: longCard.height, scroll: longAudit.scroll }));
+  await clipShot('28-全部项目卡片-长名称边界.png', '.page[data-page="all"] .wcard[data-proj="' + longId + '"]');
+  fs.rmSync(longPath, { recursive: true, force: true });
+  await js('window.__pst.reloadState()');
+  await sleep(500);
 
   /* ============================================================
      7. 回归：外壳 / 无阴影 / 对比度

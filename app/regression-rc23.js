@@ -966,6 +966,30 @@ async function runRegression(ctx) {
       await apply({ page: 'all', wallMode: 'list', query: '' });
       check((await js('window.__pst.wallEmptyBadges()')) > 0, '全部项目列表为空项目显示「空项目」标记');
 
+      /* RC23：C1-F 连续卡片（临时恢复 100% 缩放 + 顶部导航以获得 1280 全宽，测完还原） */
+      await js('window.__pst.setUi("zoomScale",100)');
+      await sleep(500);
+      await apply({ page: 'all', wallMode: 'cards', query: '', navLayout: 'top' });
+      const rcCards = await js('window.__pst.wallCardsAudit()');
+      check(!!rcCards && rcCards.count === projBefore.length + 1, '卡片视图项目数与列表一致', rcCards && rcCards.count);
+      check(!!rcCards && rcCards.columns === 4 && rcCards.cards.every(c => c.width >= 290 && c.width <= 300 && c.height === 186 && c.coverHeight === 96),
+        '1280：卡片连续 4 列、单卡约 298×186、封面 96px',
+        rcCards && JSON.stringify({ cols: rcCards.columns, cards: rcCards.cards.map(c => [c.width, c.height, c.coverHeight]) }));
+      check(!!rcCards && rcCards.groupHeads === 0 && rcCards.headCount === 0 && rcCards.overflowX === false,
+        '卡片连续网格无分组标题行、无横向溢出',
+        rcCards && JSON.stringify({ groups: rcCards.groupHeads, heads: rcCards.headCount, scroll: rcCards.scroll }));
+      check(!!rcCards && rcCards.cards.every(c => c.tone && c.motif && /^结构 \d+\/\d+$/.test(c.structure) && /进入项目/.test(c.foot)),
+        '卡片含客户色封面 / 固定母题 / 结构 X/8 / 进入项目',
+        rcCards && rcCards.cards[0] && JSON.stringify({ tone: rcCards.cards[0].tone, structure: rcCards.cards[0].structure, foot: rcCards.cards[0].foot }));
+      check(!!rcCards && !!rcCards.blank && rcCards.blank.badges.indexOf('空项目') >= 0 && rcCards.blank.height === 186 &&
+        rcCards.blank.shadow === 'none', '空项目卡片显示「空项目」、高度 186px、无阴影',
+        rcCards && rcCards.blank && JSON.stringify({ badges: rcCards.blank.badges, h: rcCards.blank.height, shadow: rcCards.blank.shadow }));
+      check(!!rcCards && rcCards.cards.every(c => c.border && c.border !== 'rgba(0, 0, 0, 0)') && !!rcCards.current,
+        '卡片使用 1px 边框且当前项目存在专属描边', rcCards && rcCards.current && JSON.stringify({ current: rcCards.current.border, other: rcCards.cards.filter(c => !c.current)[0] }));
+      await apply({ page: 'all', wallMode: 'list', query: '', navLayout: 'side' });
+      await js('window.__pst.setUi("zoomScale",110)');
+      await sleep(400);
+
       // 防回归：配置缺失时测试模式必须播种测试根，绝不能继承开发机真实根
       const cfgPath23 = ctx.userConfigPath();
       const cfgBackupFinal = fs.readFileSync(cfgPath23);

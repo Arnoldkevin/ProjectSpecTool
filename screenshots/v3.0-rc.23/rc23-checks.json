@@ -167,6 +167,116 @@
       "detail": "{\"main\":\"rgba(243, 190, 126, 0.07)\",\"key\":\"rgba(180, 198, 255, 0.06)\"}"
     },
     {
+      "name": "卡片视图显示 8 个项目",
+      "pass": true,
+      "detail": "8"
+    },
+    {
+      "name": "1280 下卡片 4 列",
+      "pass": true,
+      "detail": "[299,299,299,299]"
+    },
+    {
+      "name": "1280 单卡宽 290–300px",
+      "pass": true,
+      "detail": "[299,299,299,299,299,299,299,299]"
+    },
+    {
+      "name": "1280 单卡高 186px",
+      "pass": true,
+      "detail": "[186,186,186,186,186,186,186,186]"
+    },
+    {
+      "name": "封面高 96px",
+      "pass": true,
+      "detail": "[96,96,96,96,96,96,96,96]"
+    },
+    {
+      "name": "卡片视图无分组标题行",
+      "pass": true,
+      "detail": "{\"groups\":0,\"heads\":0}"
+    },
+    {
+      "name": "1280 卡片网格无横向溢出",
+      "pass": true,
+      "detail": "{\"clientWidth\":1280,\"scrollWidth\":1280}"
+    },
+    {
+      "name": "每张卡片有客户色 + 稳定几何母题",
+      "pass": true,
+      "detail": "[{\"id\":\"P008\",\"tone\":\"jade\",\"motif\":true},{\"id\":\"P007\",\"tone\":\"amber\",\"motif\":true},{\"id\":\"P006\",\"tone\":\"jade\",\"motif\":true},{\"id\":\"P005\",\"tone\":\"amber\",\"motif\":true},{\"id\":\"P004\",\"tone\":\"slate\",\"motif\":true},{\"id\":\"P003\",\"tone\":\"blue\",\"motif\":true},{\"id\":\"P002\",\"tone\":\"rose\",\"motif\":true},{\"id\":\"P001\",\"tone\":\"amber\",\"motif\":true}]"
+    },
+    {
+      "name": "相对分组：封面角标为今天/昨天/本周/更早",
+      "pass": true,
+      "detail": "[\"今天\",\"今天\",\"昨天\",\"昨天\",\"本周\",\"本周\",\"更早\",\"更早\"]"
+    },
+    {
+      "name": "当前项目 Jade 描边 +「当前激活」徽标",
+      "pass": true,
+      "detail": "{\"border\":\"rgb(191, 220, 214)\",\"badges\":[\"当前激活\"]}"
+    },
+    {
+      "name": "卡身含工程数 / 主重 / 时间 / 占用 / 结构 / 进入项目",
+      "pass": true,
+      "detail": "{\"meta\":\"5 工程0 主0 重7 小时前\",\"foot\":\"结构 8/8221 KB进入项目\"}"
+    },
+    {
+      "name": "按周分组：封面角标为本/上周或第 N 周",
+      "pass": true,
+      "detail": "[\"本周\",\"本周\",\"本周\",\"本周\",\"本周\",\"本周\",\"2026 年第 48 周\",\"2026 年第 44 周\"]"
+    },
+    {
+      "name": "按月分组：封面角标为本月/上月或年月",
+      "pass": true,
+      "detail": "[\"本月\",\"本月\",\"本月\",\"本月\",\"本月\",\"本月\",\"上月\",\"2026 年 10 月\"]"
+    },
+    {
+      "name": "深色下卡片文字提亮、封面保持客户色",
+      "pass": true,
+      "detail": "{\"lightName\":\"rgb(20, 20, 22)\",\"darkName\":\"rgb(236, 237, 239)\",\"lightCover\":\"rgb(230, 242, 240)\",\"darkCover\":\"rgb(23, 36, 31)\"}"
+    },
+    {
+      "name": "卡片无阴影（深色）",
+      "pass": true,
+      "detail": "0"
+    },
+    {
+      "name": "1100 下卡片仍 4 列、单卡约 252px",
+      "pass": true,
+      "detail": "{\"cols\":4,\"widths\":[254,254,254,254,254,254,254,254]}"
+    },
+    {
+      "name": "1100 无溢出且卡片高度不变",
+      "pass": true,
+      "detail": "{\"scroll\":{\"clientWidth\":1100,\"scrollWidth\":1100},\"heights\":[186,186,186,186,186,186,186,186]}"
+    },
+    {
+      "name": "900 下降级为 3/2 列",
+      "pass": true,
+      "detail": "[276,276,276]"
+    },
+    {
+      "name": "900 不横向溢出且卡片高度不变",
+      "pass": true,
+      "detail": "{\"scroll\":{\"clientWidth\":900,\"scrollWidth\":900},\"heights\":[186,186,186,186,186,186,186,186]}"
+    },
+    {
+      "name": "hover 时标题转 Jade、封面母题提亮",
+      "pass": true,
+      "detail": "{\"before\":\"rgb(20, 20, 22)\",\"after\":\"rgb(11, 92, 86)\",\"motif\":[\"0.4\",\"0.58\"]}"
+    },
+    {
+      "name": "找到缺目录测试项目与 08 目录",
+      "pass": true,
+      "detail": "{\"proj\":\"P004\",\"dir\":\"08_DOC资料文档\"}"
+    },
+    {
+      "name": "缺少目录的卡片显示「缺 1 个目录 / 结构 7/8」",
+      "pass": true,
+      "detail": "{\"badges\":[\"缺 1 个目录\"],\"structure\":\"结构 7/8\"}"
+    },
+    {
       "name": "设置以独立页打开",
       "pass": true,
       "detail": ""
@@ -397,6 +507,31 @@
       "detail": "1"
     },
     {
+      "name": "空项目卡片：0 工程 +「空项目」徽标、高度仍 186px",
+      "pass": true,
+      "detail": "{\"badges\":[\"当前激活\",\"空项目\"],\"meta\":\"0 工程0 主0 重—\",\"h\":186}"
+    },
+    {
+      "name": "空项目卡片无阴影、网格无溢出",
+      "pass": true,
+      "detail": "{\"shadow\":\"none\",\"scroll\":{\"clientWidth\":1280,\"scrollWidth\":1280}}"
+    },
+    {
+      "name": "长名称测试项目位于测试根内（写入前断言）",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-shots\\DemoProjects\\P030_20261213_长名称客户_这是一个特别长的项目名称用于验证标题省略显示是否正常"
+    },
+    {
+      "name": "长名称临时项目已扫描到",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-shots\\DemoProjects\\P030_20261213_长名称客户_这是一个特别长的项目名称用于验证标题省略显示是否正常"
+    },
+    {
+      "name": "长项目名卡片标题省略、高度 186px、不溢出",
+      "pass": true,
+      "detail": "{\"name\":\"这是一个特别长的项目名称用于验证标题省略显示是否正常\",\"clipped\":true,\"h\":186,\"scroll\":{\"clientWidth\":1280,\"scrollWidth\":1280}}"
+    },
+    {
       "name": "全站阴影为 0",
       "pass": true,
       "detail": "{\"css\":0,\"computed\":0}"
@@ -408,5 +543,5 @@
     }
   ],
   "pass": true,
-  "finishedAt": "2026-12-13T14:06:54.626Z"
+  "finishedAt": "2026-12-13T15:51:04.492Z"
 }

@@ -29,6 +29,7 @@ var IC = {
   alert:'<path d="M10 3l7 13H3z"/><path d="M10 8v3.5M10 13.4v.1"/>',
   search:'<circle cx="9" cy="9" r="5.5"/><path d="M13 13l4 4"/>',
   chevronRight:'<path d="M8 5l5 5-5 5"/>',
+  arrowUpRight:'<path d="M6.5 13.5l7-7M8.5 6.5h5v5"/>',
   back:'<path d="M12 5l-5 5 5 5"/>',
   download:'<path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/>',
   restore:'<path d="M4 10a6 6 0 106-6 6 6 0 00-4.2 1.7L4 7.5"/><path d="M4 3.5V7.5h4"/>',
@@ -856,19 +857,74 @@ function wallRowHtml(p){
     '<div class="w-op">' + ic('chevronRight', 14) + '</div>' +
   '</div>';
 }
+/* RC23 C1-F：连续卡片。封面母题按项目稳定选取，固定几何、无渐变、无阴影。 */
+var WALL_MOTIFS = [
+  '<circle cx="205" cy="82" r="50"/><circle cx="205" cy="82" r="25"/><path d="M120 132h170"/><circle cx="205" cy="82" r="3.4" fill="currentColor" stroke="none"/>',
+  '<circle cx="208" cy="80" r="47"/><path d="M208 22v116M150 80h116"/><circle cx="208" cy="80" r="13"/><circle cx="208" cy="80" r="2.6" fill="currentColor" stroke="none"/>',
+  '<path d="M258 14L156 140M294 48L192 174M222 6L120 132"/><path d="M146 138h148" opacity=".55"/><circle cx="238" cy="62" r="4" fill="currentColor" stroke="none"/>',
+  '<rect x="132" y="28" width="46" height="46" rx="2"/><rect x="190" y="28" width="46" height="46" rx="2"/><rect x="248" y="28" width="46" height="46" rx="2"/><rect x="132" y="86" width="46" height="46" rx="2"/><rect x="190" y="86" width="46" height="46" rx="2"/><rect x="248" y="86" width="46" height="46" rx="2" fill="currentColor" stroke="none" opacity=".12"/>',
+  '<path d="M150 138L212 22l62 116z"/><path d="M150 138h124M212 22v116"/><path d="M180 138l32-60 32 60" opacity=".5"/>',
+  '<path d="M142 138V76M170 138V46M198 138V94M226 138V32M254 138V64M282 138V108"/><path d="M128 138h166"/>',
+  '<path d="M136 138a72 72 0 0172-72M136 138a104 104 0 01104-104M136 138a136 136 0 01136-136"/><circle cx="136" cy="138" r="3.2" fill="currentColor" stroke="none"/>',
+  '<rect x="154" y="44" width="86" height="56" rx="2"/><rect x="176" y="66" width="86" height="56" rx="2"/><rect x="198" y="88" width="86" height="46" rx="2" fill="currentColor" stroke="none" opacity=".1"/><path d="M128 138h170" opacity=".5"/>'
+];
+function wallMotifOf(p){
+  var key = String((p && (p.id + '|' + p.client + '|' + p.name)) || '');
+  var h = 0;
+  for (var i = 0; i < key.length; i++) h = ((h * 31) + key.charCodeAt(i)) >>> 0;
+  return WALL_MOTIFS[h % WALL_MOTIFS.length];
+}
+function wallCardMotif(p){
+  return '<svg class="wcard-motif" viewBox="0 0 320 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
+    '<g fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round">' + wallMotifOf(p) + '</g></svg>';
+}
+/* 卡片角标：相对=今天/昨天/本周/更早；按周=本周/上周/第 N 周；按月=本月/上月/年月。 */
+function wallCardGroupLabel(p){
+  var mode = timeGroupMode();
+  var def = groupDefOf(p.modified, mode);
+  if (mode === 'month' && def.key !== 'older') {
+    var now = new Date();
+    var nowKey = monthKeyOf(now.getTime());
+    var prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    if (def.key === nowKey) return '本月';
+    if (def.key === monthKeyOf(prev.getTime())) return '上月';
+  }
+  return def.title;
+}
+function wallCardBadges(p, isActive, empty){
+  var out = '';
+  if (isActive) out += '<span class="wcard-badge current">当前激活</span>';
+  if (p.dirsMissing > 0) out += '<span class="wcard-badge miss">缺 ' + p.dirsMissing + ' 个目录</span>';
+  else if (empty) out += '<span class="wcard-badge blank">空项目</span>';
+  return out ? '<span class="wcard-badges">' + out + '</span>' : '';
+}
 function wallCardHtml(p){
   var isActive = activeId() && p.id === activeId();
   var empty = (p.count || 0) === 0;
-  return '<button class="wcard' + (isActive ? ' is-active' : '') + '" type="button" data-proj="' + esc(p.id) + '">' +
-    '<div class="wcard-top">' + projectTile(p.name, p.client, isActive) + '<span class="wcard-id">' + esc(p.id) + '</span>' +
-      '<span class="wcard-client">' + esc(p.client || '—') + '</span><span class="sp"></span>' +
-      (isActive ? '<span class="pill active">当前激活</span>' : '') + '</div>' +
-    '<div class="wcard-name">' + esc(p.name) + '</div>' +
-    '<div class="wcard-meta">' + (empty
-      ? '<span class="wcard-empty">空项目 · 待建工程</span>'
-      : '<span>' + p.count + ' 工程</span><i></i><span>' + p.mainCount + ' 主</span><i></i><span>' + p.keyCount + ' 重点</span>') + '</div>' +
-    '<div class="wcard-foot"><span>' + ic('clock', 12) + esc(displayTime(p.mtimeRel, p.mtimeLabel, p.modified) || '—') + '</span><span class="sp"></span>' +
-      '<span class="wcard-go">进入项目' + ic('chevronRight', 12) + '</span></div>' +
+  var tone = projectTone(p.name, p.client);
+  var dirsTotal = p.dirsTotal || p.dirs || 8;
+  var dirsOk = p.dirsOk != null ? p.dirsOk : dirsTotal;
+  var missing = p.dirsMissing || 0;
+  var structure = '<span class="' + (missing ? 'st-miss' : 'st-ok') + '">' + ic(missing ? 'alert' : 'check', 11) +
+    '结构 ' + dirsOk + '/' + dirsTotal + '</span>';
+  return '<button class="wcard c1f tone-' + tone + (isActive ? ' is-current' : '') + '" type="button" data-proj="' + esc(p.id) + '" aria-label="进入项目 ' + esc(p.name) + '">' +
+    '<div class="wcard-cover">' + wallCardMotif(p) +
+      '<div class="wcard-cover-top">' +
+        '<span class="wcard-client" title="' + esc(p.client || '—') + '">' + esc(p.client || '—') + '</span>' +
+        wallCardBadges(p, isActive, empty) +
+        '<span class="wcard-time">' + esc(wallCardGroupLabel(p)) + '</span>' +
+      '</div>' +
+      '<span class="wcard-num">' + esc(p.id) + '</span>' +
+    '</div>' +
+    '<div class="wcard-body">' +
+      '<div class="wcard-titlerow"><span class="wcard-name" title="' + esc(p.name) + '">' + esc(p.name) + '</span>' +
+        '<span class="wcard-go">' + ic('arrowUpRight', 13) + '</span></div>' +
+      '<div class="wcard-meta"><span>' + p.count + ' 工程</span><i></i><span>' + p.mainCount + ' 主</span><i></i><span>' + p.keyCount + ' 重</span>' +
+        '<span class="time">' + ic('clock', 10) + esc(displayTime(p.mtimeRel, p.mtimeLabel, p.modified) || '—') + '</span></div>' +
+      '<div class="wcard-foot">' + structure +
+        '<span class="wcard-size num">' + esc(p.engSize || '0 B') + '</span>' +
+        '<span class="open">进入项目' + ic('chevronRight', 11) + '</span></div>' +
+    '</div>' +
   '</button>';
 }
 function wallGroupHeadHtml(g){
@@ -894,9 +950,10 @@ function wallView(){
       '根目录下没有符合 编号_日期_客户_项目名 命名的项目文件夹，或搜索无结果。可以直接按标准模板新建一个项目。', 'folder',
       '<button class="btn primary" type="button" data-act="new-project">' + ic('plus', 15) + '新建项目</button>') + '</div>';
   } else if (S.wallMode === 'cards') {
-    body = '<div class="scroll">' + groups.map(function(g){
-      return wallGroupHtml(g, '<div class="wall-cards">' + g.items.map(wallCardHtml).join('') + '</div>');
-    }).join('') + '</div>';
+    // C1-F：连续网格，不按时间组断行；组信息只做封面角标，顺序仍随分组方式。
+    var ordered = [];
+    groups.forEach(function(g){ ordered = ordered.concat(g.items); });
+    body = '<div class="scroll"><div class="wall-cards">' + ordered.map(wallCardHtml).join('') + '</div></div>';
   } else {
     body = '<div class="scroll">' +
       '<div class="thead thead-wall thead-flat"><div>编号</div><div>项目名称</div><div>客户</div><div class="r">工程</div>' +
@@ -4178,7 +4235,63 @@ window.__pst = {
   },
   async refreshNewProjectPreview(){ await refreshNewProjectPreview(); return true; },
   projectList: function(){ return projects().map(function(p){ return { id:p.id, name:p.name, client:p.client, count:p.count, path:p.path }; }); },
-  wallEmptyBadges: function(){ return document.querySelectorAll('.page[data-page="all"] .wrow .pill.blank, .page[data-page="all"] .wcard-empty').length; },
+  wallEmptyBadges: function(){ return document.querySelectorAll('.page[data-page="all"] .wrow .pill.blank, .page[data-page="all"] .wcard-badge.blank').length; },
+  wallCardsAudit: function(){
+    var page = document.querySelector('.page[data-page="all"]');
+    if (!page) return null;
+    var grid = page.querySelector('.wall-cards');
+    var scroll = page.querySelector('.scroll');
+    var cards = grid ? Array.prototype.slice.call(grid.querySelectorAll('.wcard')) : [];
+    var tracks = [];
+    if (grid) tracks = getComputedStyle(grid).gridTemplateColumns.split(/\s+/).filter(Boolean).map(function(v){ return Math.round(parseFloat(v)); });
+    var cardInfo = function(card){
+      if (!card) return null;
+      var rect = card.getBoundingClientRect();
+      var cover = card.querySelector('.wcard-cover');
+      var name = card.querySelector('.wcard-name');
+      var meta = card.querySelector('.wcard-meta');
+      var foot = card.querySelector('.wcard-foot');
+      var badges = Array.prototype.map.call(card.querySelectorAll('.wcard-badge'), function(b){ return b.textContent.trim(); });
+      var structure = foot ? foot.querySelector('.st-ok, .st-miss') : null;
+      var cs = getComputedStyle(card);
+      var motif = card.querySelector('.wcard-motif');
+      return {
+        id: card.dataset.proj || '',
+        current: card.classList.contains('is-current'),
+        tone: (String(card.className).match(/tone-([a-z]+)/) || [])[1] || '',
+        width: Math.round(rect.width), height: Math.round(rect.height),
+        top: Math.round(rect.top), left: Math.round(rect.left),
+        coverHeight: cover ? Math.round(cover.getBoundingClientRect().height) : 0,
+        coverBg: cover ? getComputedStyle(cover).backgroundColor : '',
+        motif: !!motif, motifOpacity: motif ? getComputedStyle(motif).opacity : '',
+        name: name ? name.textContent : '',
+        nameClipped: !!(name && name.scrollWidth > name.clientWidth + 1),
+        nameColor: name ? getComputedStyle(name).color : '',
+        meta: meta ? meta.textContent.replace(/\s+/g, ' ').trim() : '',
+        metaColor: meta ? getComputedStyle(meta).color : '',
+        time: (card.querySelector('.wcard-time') || {}).textContent || '',
+        badges: badges,
+        foot: foot ? foot.textContent.replace(/\s+/g, ' ').trim() : '',
+        structure: structure ? structure.textContent.trim() : '',
+        bg: cs.backgroundColor, border: cs.borderTopColor, shadow: cs.boxShadow
+      };
+    };
+    var infos = cards.map(cardInfo);
+    return {
+      count: cards.length,
+      columns: tracks.length,
+      tracks: tracks,
+      cards: infos,
+      current: infos.filter(function(c){ return c.current; })[0] || null,
+      missing: infos.filter(function(c){ return /缺 \d+ 个目录/.test(c.badges.join(' ')); })[0] || null,
+      blank: infos.filter(function(c){ return c.badges.indexOf('空项目') >= 0; })[0] || null,
+      groupHeads: page.querySelectorAll('.wall-group').length,
+      headCount: page.querySelectorAll('.gh, .wgroup-head').length,
+      overflowX: scroll ? scroll.scrollWidth > scroll.clientWidth + 2 : null,
+      scroll: scroll ? { clientWidth: scroll.clientWidth, scrollWidth: scroll.scrollWidth } : null,
+      shadows: infos.filter(function(c){ return c.shadow && c.shadow !== 'none'; }).length
+    };
+  },
   pluginBlocks: function(){
     return Array.prototype.map.call(document.querySelectorAll('[data-plugin-group]'), function(n){
       var r = n.getBoundingClientRect();

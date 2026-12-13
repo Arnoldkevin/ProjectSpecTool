@@ -52,15 +52,24 @@
     "16-新建项目-填写-深色.png",
     "17-创建成功-全部项目-浅色.png",
     "18-创建成功-详情-浅色.png",
-    "19-创建成功-全部项目-深色.png"
+    "19-创建成功-全部项目-深色.png",
+    "20-全部项目卡片-浅色-1280.png",
+    "21-全部项目卡片-深色-1280.png",
+    "22-全部项目卡片-1100.png",
+    "23-全部项目卡片-900.png",
+    "24-全部项目卡片-当前态.png",
+    "25-全部项目卡片-hover态.png",
+    "26-全部项目卡片-缺目录边界.png",
+    "27-全部项目卡片-空项目边界.png",
+    "28-全部项目卡片-长名称边界.png"
   ],
   "suite": {
     "pass": true,
-    "total": 81,
-    "passed": 81
+    "total": 108,
+    "passed": 108
   },
-  "checksTotal": 81,
-  "checksPassed": 81,
+  "checksTotal": 108,
+  "checksPassed": 108,
   "zeroWrite": {
     "realProjectRoot": {
       "path": "D:\\Project\\2026",
@@ -91,5 +100,5 @@
       "unchanged": true
     }
   },
-  "generatedAt": "2026-12-13T14:06:56.796Z"
+  "generatedAt": "2026-12-13T15:51:06.679Z"
 }
