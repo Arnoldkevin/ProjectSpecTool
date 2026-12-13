@@ -1,0 +1,42 @@
+{
+  "pass": true,
+  "mode": "migrate-persist",
+  "checks": [
+    {
+      "name": "应用启动并加载界面状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本 3.0.0-rc.20",
+      "pass": true,
+      "detail": "3.0.0-rc.20"
+    },
+    {
+      "name": "重启后进入最近改动",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后保持按月分组",
+      "pass": true,
+      "detail": "month"
+    },
+    {
+      "name": "重启后页内控件显示「按月」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后 config.ui 仍为 month + explicit",
+      "pass": true,
+      "detail": "{\"timeGroup\":\"month\",\"explicit\":true}"
+    },
+    {
+      "name": "重启后仍按月分组",
+      "pass": true,
+      "detail": "[\"2026 年 12 月\"]"
+    }
+  ],
+  "finishedAt": "2026-12-13T04:06:07.197Z"
+}

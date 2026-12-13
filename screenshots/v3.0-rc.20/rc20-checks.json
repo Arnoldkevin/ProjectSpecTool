@@ -1,0 +1,232 @@
+{
+  "mode": "full",
+  "checks": [
+    {
+      "name": "最近改动无副标题、无右上统计",
+      "pass": true,
+      "detail": "{\"sub\":false,\"stats\":false}"
+    },
+    {
+      "name": "最近改动标题仍在",
+      "pass": true,
+      "detail": "最近改动"
+    },
+    {
+      "name": "最近改动当前项目 chip 仍在且可点击",
+      "pass": true,
+      "detail": "{\"text\":\"当前项目 P008产品形象片\",\"off\":false,\"clickable\":true}"
+    },
+    {
+      "name": "最近改动无 .ph-sub / .ph-stats / .splitrow 遗留 DOM",
+      "pass": true,
+      "detail": "{\"phSub\":0,\"recentStats\":0,\"pheadStats\":0,\"pheadPath\":0,\"splitrow\":0}"
+    },
+    {
+      "name": "最近改动保留重新扫描与分组控件",
+      "pass": true,
+      "detail": "[\"btn ghost sm\",\"grpctl\"]"
+    },
+    {
+      "name": "深色下最近改动同样无统计 / 副标题，chip 可见",
+      "pass": true,
+      "detail": "{\"sub\":false,\"stats\":false,\"chip\":{\"text\":\"当前项目 P008产品形象片\",\"off\":false,\"clickable\":true}}"
+    },
+    {
+      "name": "全部项目无副标题",
+      "pass": true,
+      "detail": "{\"sub\":false}"
+    },
+    {
+      "name": "全部项目右上统计保留（项目 / 工程 / 占用）",
+      "pass": true,
+      "detail": "8个项目33个工程1.10 MB工程占用"
+    },
+    {
+      "name": "全部项目工具条顺序：分组 → 列表/卡片 → 默认值 → 搜索",
+      "pass": true,
+      "detail": "[{\"cls\":\"grpctl\",\"tag\":\"DIV\",\"text\":\"分组相对按周按月\"},{\"cls\":\"seg\",\"tag\":\"DIV\",\"text\":\"列表卡片\"},{\"cls\":\"btn sm\",\"tag\":\"BUTTON\",\"text\":\"默认值\"},{\"cls\":\"search\",\"tag\":\"LABEL\",\"text\":\"\"}]"
+    },
+    {
+      "name": "全部项目搜索框位于工具条右侧",
+      "pass": true,
+      "detail": "{\"search\":{\"left\":1038,\"right\":1258,\"top\":101,\"bottom\":131},\"toolbar\":{\"left\":240,\"right\":1280,\"top\":99,\"bottom\":141}}"
+    },
+    {
+      "name": "900 宽全部项目仍无副标题，左组在左、搜索在右",
+      "pass": true,
+      "detail": "grpctl|seg|btn sm|search"
+    },
+    {
+      "name": "900 宽搜索框仍右对齐",
+      "pass": true,
+      "detail": "{\"search\":{\"left\":658,\"right\":878,\"top\":101,\"bottom\":131},\"toolbar\":{\"left\":64,\"right\":900,\"top\":99,\"bottom\":141}}"
+    },
+    {
+      "name": "项目详情无路径行",
+      "pass": true,
+      "detail": "{\"path\":false}"
+    },
+    {
+      "name": "项目详情右上无独立大数字块",
+      "pass": true,
+      "detail": "{\"stats\":false}"
+    },
+    {
+      "name": "项目详情标题下只有一行 8 个 chips",
+      "pass": true,
+      "detail": "{\"rows\":1,\"count\":8}"
+    },
+    {
+      "name": "chips 含 工程/产出/标准目录/主/重/测/最后改动/占用",
+      "pass": true,
+      "detail": "5工程5产出8/8标准目录0主工程0重点5测试最后改动 刚刚占用 221 KB"
+    },
+    {
+      "name": "chips 位于标题下方，切换项目/打开目录仍在第一行右侧",
+      "pass": true,
+      "detail": "{\"chips\":{\"left\":262,\"right\":1258,\"top\":119,\"bottom\":140,\"width\":996},\"tools\":{\"left\":1016,\"right\":1258,\"top\":61,\"bottom\":91,\"width\":242}}"
+    },
+    {
+      "name": "项目详情无旧 stats / 路径 / splitrow 遗留 DOM",
+      "pass": true,
+      "detail": "{\"phSub\":0,\"recentStats\":0,\"pheadStats\":0,\"pheadPath\":0,\"splitrow\":0}"
+    },
+    {
+      "name": "详情工程行可点击打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "详情检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "打开检查器后内容区宽度减少约 380px（±6px）",
+      "pass": true,
+      "detail": "1040 -> 658"
+    },
+    {
+      "name": "检查器 top=44 紧贴标题栏下沿、高度到底部",
+      "pass": true,
+      "detail": "{\"position\":\"static\",\"left\":900,\"right\":1280,\"top\":44,\"bottom\":900,\"width\":380,\"pageRight\":1280,\"pageTop\":44,\"pageBottom\":900}"
+    },
+    {
+      "name": "检查器默认宽 380px",
+      "pass": true,
+      "detail": "380"
+    },
+    {
+      "name": "检查器打开后页头左侧坐标不变，右侧仅剩切换项目/打开目录",
+      "pass": true,
+      "detail": "{\"icon\":[{\"left\":262,\"right\":304,\"top\":61,\"bottom\":103,\"width\":42},{\"left\":262,\"right\":304,\"top\":61,\"bottom\":103,\"width\":42}],\"name\":[{\"left\":318,\"right\":1002,\"top\":60,\"bottom\":86,\"width\":684},{\"left\":318,\"right\":620,\"top\":60,\"bottom\":86,\"width\":302}],\"tools\":[{\"left\":1016,\"right\":1258,\"top\":61,\"bottom\":91,\"width\":242},{\"left\":634,\"right\":876,\"top\":61,\"bottom\":91,\"width\":242}]}"
+    },
+    {
+      "name": "检查器不与页头工具条相交",
+      "pass": true,
+      "detail": "{\"left\":634,\"right\":876,\"top\":61,\"bottom\":91}"
+    },
+    {
+      "name": "「切换项目」打开检查器后仍可见可点",
+      "pass": true,
+      "detail": "{\"left\":689,\"right\":838,\"top\":61,\"bottom\":91,\"visible\":true,\"hit\":true,\"disabled\":false}"
+    },
+    {
+      "name": "「打开项目目录」打开检查器后仍可见可点",
+      "pass": true,
+      "detail": "{\"left\":846,\"right\":876,\"top\":61,\"bottom\":91,\"visible\":true,\"hit\":true,\"disabled\":false}"
+    },
+    {
+      "name": "1280 打开检查器后工程表无横向滚动",
+      "pass": true,
+      "detail": "{\"client\":614,\"scroll\":614,\"overflow\":false}"
+    },
+    {
+      "name": "检查器仍可拖动调宽",
+      "pass": true,
+      "detail": "520"
+    },
+    {
+      "name": "双击分隔条恢复默认 380",
+      "pass": true,
+      "detail": "380"
+    },
+    {
+      "name": "Esc 关闭检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出行可点击打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出检查器打开后内容区同样变窄约 380px",
+      "pass": true,
+      "detail": "1040 -> 658"
+    },
+    {
+      "name": "产出检查器同样整高贴右",
+      "pass": true,
+      "detail": "{\"position\":\"static\",\"left\":900,\"right\":1280,\"top\":44,\"bottom\":900,\"width\":380,\"pageRight\":1280,\"pageTop\":44,\"pageBottom\":900}"
+    },
+    {
+      "name": "1280 打开产出检查器后产出表无横向滚动",
+      "pass": true,
+      "detail": "{\"client\":614,\"scroll\":614,\"overflow\":false}"
+    },
+    {
+      "name": "最近改动行可点击打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "最近改动检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "最近改动打开检查器后内容区宽度减少约 380px（±6px）",
+      "pass": true,
+      "detail": "1040 -> 658"
+    },
+    {
+      "name": "最近改动检查器整高贴右",
+      "pass": true,
+      "detail": "{\"position\":\"static\",\"left\":900,\"right\":1280,\"top\":44,\"bottom\":900,\"width\":380,\"pageRight\":1280,\"pageTop\":44,\"pageBottom\":900}"
+    },
+    {
+      "name": "最近改动检查器打开后仍无统计 / 副标题，chip 仍在",
+      "pass": true,
+      "detail": "{\"stats\":false,\"sub\":false}"
+    },
+    {
+      "name": "900 宽详情行可打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "900 宽详情检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "900 宽详情检查器为 fixed 浮层、贴视口右侧自标题栏下沿",
+      "pass": true,
+      "detail": "{\"insp\":{\"position\":\"fixed\",\"left\":520,\"right\":900,\"top\":44,\"bottom\":820,\"width\":380,\"pageRight\":900,\"pageTop\":44,\"pageBottom\":820},\"viewport\":{\"w\":900,\"h\":820}}"
+    },
+    {
+      "name": "900 宽检查器高度到底部",
+      "pass": true,
+      "detail": "{\"bottom\":820,\"viewport\":{\"w\":900,\"h\":820}}"
+    }
+  ],
+  "pass": true,
+  "finishedAt": "2026-12-13T04:03:30.654Z"
+}

@@ -1327,7 +1327,7 @@ function createWindow() {
     mainWindow.show();
     try { applyUiZoom(loadConfig().ui.zoomScale); } catch (e) {}
     // 启动后静默检查一次更新：失败不弹窗，不打断当前工作。
-    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE && !process.env.PST_RC10_CAPTURE && !process.env.PST_RC11_CAPTURE && !process.env.PST_RC12_CAPTURE && !process.env.PST_RC13_CAPTURE && !process.env.PST_RC14_CAPTURE && !process.env.PST_RC15_CAPTURE && !process.env.PST_RC16_CAPTURE && !process.env.PST_RC17_CAPTURE && !process.env.PST_RC18_CAPTURE && !process.env.PST_RC19_CAPTURE) updater.scheduleStartupCheck();
+    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE && !process.env.PST_RC10_CAPTURE && !process.env.PST_RC11_CAPTURE && !process.env.PST_RC12_CAPTURE && !process.env.PST_RC13_CAPTURE && !process.env.PST_RC14_CAPTURE && !process.env.PST_RC15_CAPTURE && !process.env.PST_RC16_CAPTURE && !process.env.PST_RC17_CAPTURE && !process.env.PST_RC18_CAPTURE && !process.env.PST_RC19_CAPTURE && !process.env.PST_RC20_CAPTURE) updater.scheduleStartupCheck();
     if (process.env.PST_CAPTURE_DIR) {
       setTimeout(() => runCapture(mainWindow, process.env.PST_CAPTURE_DIR), 400);
     }
@@ -1352,6 +1352,31 @@ async function runCapture(win, dir) {
       const ready = await win.webContents.executeJavaScript('!!(window.__pst && window.__pst.hasState && window.__pst.hasState())');
       if (ready) break;
       await new Promise(r => setTimeout(r, 200));
+    }
+
+    // RC20 回归：页头精简 / 工具条重排 / 详情统计 chips / 整高检查器
+    if (process.env.PST_RC20_REG) {
+      const { runRegression } = require('./regression-rc20');
+      const r = await runRegression({
+        win, dir,
+        mode: String(process.env.PST_RC20_REG),
+        computeRenamePlan,
+        readConfig: readConfigObject,
+        userConfigPath,
+        dialog
+      });
+      console.log('[capture] rc20 regression ->', r.pass ? 'PASS' : 'FAIL');
+      app.exit(r.pass ? 0 : 1);
+      return;
+    }
+
+    // RC20 交付截图：最近改动 / 全部项目工具条 / 详情统计 chips / 整高检查器
+    if (process.env.PST_RC20_CAPTURE) {
+      const { runShotCapture } = require('./shot-capture-rc20');
+      await runShotCapture({ win, dir, mode: String(process.env.PST_RC20_CAPTURE), state: st });
+      console.log('[capture] done ->', dir);
+      app.quit();
+      return;
     }
 
     // RC19 回归：分组回正 / 页内分组 / 统计口径 / 当前项目提示 / 覆盖式检查器 / 插件行

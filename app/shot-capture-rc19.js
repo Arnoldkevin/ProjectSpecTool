@@ -2,6 +2,9 @@
 
 /* shot-capture-rc19.js — RC19 交付验收
  *
+ * 历史脚本：固定断言 RC19 的页头统计 / 副标题 / 分栏检查器，RC20 起已不适用。
+ * 当前验收证据以 shot-capture-rc20.js 与 screenshots/v3.0-rc.20/ 为准。
+ *
  * 由 run-rc19-shots.js 启动真实 Electron：
  *   full    老配置（wallGroupMode=month + ui.timeGroup=month，无 explicit）启动 →
  *           验证回正为「相对」；页内切按周/按月并写入 explicit；全部项目与设置同步；

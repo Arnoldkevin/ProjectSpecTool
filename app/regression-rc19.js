@@ -2,6 +2,9 @@
 
 /* regression-rc19.js — RC19 真机回归（v4 版式）
  *
+ * 历史脚本：固定断言 RC19 的「页头整幅 + 下方分栏检查器」与页头统计，RC20 起已不适用。
+ * 当前验收证据以 app/regression-rc20.js 与 screenshots/v3.0-rc.20/ 为准，本文件仅作历史留档。
+ *
  * 由 main.js 的 runCapture 在 PST_RC19_REG 模式下调用：
  *   write            写操作：标记 / 备注 / 改名，全部落在 PST_E2E_ROOT 临时根目录
  *   onboarding-full  完整首次引导（四步 + 示例项目 + 设置五节 + 详情页）

@@ -2,6 +2,9 @@
 
 /* run-rc19-regression.js — RC19 真机回归（v4 版式）
  *
+ * 历史脚本：本套件固定 RC19 断言，RC20 起不再作为验收证据。
+ * 当前验收请运行 scripts/run-rc20-regression.js。
+ *
  *   cd app
  *   node scripts/run-rc19-regression.js
  *

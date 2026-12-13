@@ -343,12 +343,6 @@ function timeGroupMode(){
   var m = S.ui && S.ui.timeGroup;
   return ['day','week','month'].indexOf(m) >= 0 ? m : 'day';
 }
-function timeGroupSubtitle(){
-  var m = timeGroupMode();
-  if (m === 'month') return '按修改时间分组 · 按月';
-  if (m === 'week') return '按修改时间分组 · 按周';
-  return '按修改时间分组 · 今天 / 昨天 / 本周 / 更早';
-}
 /* RC19：页头紧凑分组控件，与 设置→外观→时间分组方式 是同一项配置。 */
 var PAGE_GROUP_STEPS = [
   { key:'day', label:'相对', title:'今天 / 昨天 / 本周 / 更早（默认）' },
@@ -560,7 +554,6 @@ function recentRowHtml(it){
 }
 function recentView(){
   var rows = visibleRecent();
-  var c = countsOfEngs(rows);
   var body = '';
   if (!rows.length) {
     body = emptyState('没有匹配的工程',
@@ -580,24 +573,13 @@ function recentView(){
       '<div class="stream-end">' + ic('info', 13) + ' 单击选中 · 双击打开 · ↑↓ 切换 · 回车打开 · Esc 收起</div>';
   }
 
-  var projSeen = {};
-  rows.forEach(function(r){ if (r.projId) projSeen[r.projId] = 1; });
-  var projCount = Object.keys(projSeen).length;
   var curProj = activeProject();
   var curChip = curProj
     ? '<button class="ph-cur" type="button" data-proj="' + esc(curProj.id) + '" title="进入当前项目详情">当前项目 <b>' + esc(curProj.id) + '</b><span>' + esc(curProj.name) + '</span>' + ic('chevronRight', 12) + '</button>'
     : '<span class="ph-cur is-off">未激活项目</span>';
 
   var pagehead = '<div class="pagehead">' +
-    '<div class="ph-txt"><div class="ph-title-row"><h1 class="ph-title">最近改动</h1>' + curChip + '</div>' +
-      '<div class="ph-sub">' + esc(timeGroupSubtitle()) + '</div></div>' +
-    '<div class="ph-stats" title="' + esc('当前筛选结果：' + rows.length + ' 个工程，来自 ' + projCount + ' 个项目') + '">' +
-      '<span class="phstat"><b>' + rows.length + '</b>个工程</span>' +
-      '<span class="phstat"><b>' + projCount + '</b>个项目</span>' +
-      '<span class="phstat"><i class="dot main"></i><b>' + c.main + '</b>主</span>' +
-      '<span class="phstat"><i class="dot key"></i><b>' + c.key + '</b>重</span>' +
-      '<span class="phstat"><i class="dot test"></i><b>' + c.test + '</b>测</span>' +
-    '</div>' +
+    '<div class="ph-txt"><div class="ph-title-row"><h1 class="ph-title">最近改动</h1>' + curChip + '</div></div>' +
     '<div class="ph-acts"><button class="btn ghost sm" type="button" data-act="rescan">' + ic('refresh', 14) + '重新扫描</button>' +
       pageGroupControl() + '</div>' +
   '</div>';
@@ -615,13 +597,10 @@ function recentView(){
   '</div>';
 
   var it = S.selected ? itemOf(S.selected) : null;
-  // RC19b：页头（pagehead + toolbar）保持整幅宽度；仅下方的列表主体与检查器分栏。
+  // RC20：检查器恢复为与内容并列的整高右侧面板（RC18 结构），内容区打开时变窄。
   return '<div class="page" data-page="recent" style="--insp-w:' + S.inspW + 'px"><div class="content">' +
-    pagehead + toolbar +
-    '<div class="splitrow"><div class="scroll">' + body + '</div>' +
-      (it ? '<div class="insp-split" data-act="insp-drag" title="拖动调整检查器宽度，双击恢复默认"></div>' + inspectorHtml(it) : '') +
-    '</div>' +
-  '</div></div>';
+    pagehead + toolbar + '<div class="scroll">' + body + '</div>' +
+  '</div>' + (it ? '<div class="insp-split" data-act="insp-drag" title="拖动调整检查器宽度，双击恢复默认"></div>' + inspectorHtml(it) : '') + '</div>';
 }
 
 /* =====================================================================
@@ -876,20 +855,23 @@ function wallView(){
   }
 
   var pagehead = '<div class="pagehead">' +
-    '<div class="ph-txt"><h1 class="ph-title">全部项目</h1>' +
-      '<div class="ph-sub">' + esc(timeGroupSubtitle()) + ' · 点击分组标题折叠</div></div>' +
+    '<div class="ph-txt"><h1 class="ph-title">全部项目</h1></div>' +
     '<div class="ph-stats">' +
       '<span class="phstat"><b>' + projects().length + '</b>个项目</span>' +
       '<span class="phstat"><b>' + totalEng + '</b>个工程</span>' +
       '<span class="phstat"><b>' + esc(totalGb) + '</b>工程占用</span>' +
     '</div>' +
-    '<div class="ph-acts">' + searchBox('all', S.query.all, '搜索编号 / 项目名 / 路径') + pageGroupControl() +
-      '<div class="seg" role="group" aria-label="显示方式">' +
-        '<button type="button" data-seg="wall" data-val="list" aria-pressed="' + (S.wallMode === 'list') + '">' + ic('list', 13) + '列表</button>' +
-        '<button type="button" data-seg="wall" data-val="cards" aria-pressed="' + (S.wallMode === 'cards') + '">' + ic('grid', 13) + '卡片</button>' +
-      '</div>' +
-      '<button class="btn sm" type="button" data-act="defaults-open" title="设置新建与改名时使用的默认制作人、分辨率">' + ic('sliders', 14) + '默认值</button>' +
+  '</div>';
+
+  // RC20：左侧分组 / 列表卡片 / 默认值，右侧搜索（统计下方右对齐）。
+  var toolbar = '<div class="toolbar all-toolbar">' +
+    pageGroupControl() +
+    '<div class="seg" role="group" aria-label="显示方式">' +
+      '<button type="button" data-seg="wall" data-val="list" aria-pressed="' + (S.wallMode === 'list') + '">' + ic('list', 13) + '列表</button>' +
+      '<button type="button" data-seg="wall" data-val="cards" aria-pressed="' + (S.wallMode === 'cards') + '">' + ic('grid', 13) + '卡片</button>' +
     '</div>' +
+    '<button class="btn sm" type="button" data-act="defaults-open" title="设置新建与改名时使用的默认制作人、分辨率">' + ic('sliders', 14) + '默认值</button>' +
+    searchBox('all', S.query.all, '搜索编号 / 项目名 / 路径') +
   '</div>';
 
   var active = activeProject();
@@ -897,7 +879,7 @@ function wallView(){
     (active ? '<span>当前激活 <b class="mono">' + esc(active.id) + '</b> ' + esc(active.name) + '</span><span>·</span>' : '<span>未激活项目</span><span>·</span>') +
     '<span>双击打开项目目录</span></div>';
 
-  return '<div class="page" data-page="all"><div class="content">' + pagehead + body + status + '</div></div>';
+  return '<div class="page" data-page="all"><div class="content">' + pagehead + toolbar + body + status + '</div></div>';
 }
 async function toggleGroup(key){
   if (!key) return;
@@ -1010,23 +992,22 @@ function detailView(){
       '<div class="phead-id"><span class="mono">' + esc(p.id) + '</span> · ' + esc(p.client || '—') + '</div>' +
     '</div>' +
     '<div class="phead-right">' +
-      '<div class="phead-stats">' +
-        '<div class="pstat"><span class="n">' + (stats.eng || 0) + '</span><span class="l">工程</span></div>' +
-        '<div class="pstat"><span class="n">' + (stats.outputs || 0) + '</span><span class="l">产出</span></div>' +
-        '<div class="pstat"><span class="n">' + dirsOk + '/' + dirsTotal + '</span><span class="l">标准目录</span></div>' +
-      '</div>' +
       '<div class="phead-tools">' +
         '<label class="phead-switch"><span>切换项目</span><select id="detail-proj-switch" class="input">' + options + '</select></label>' +
         '<button class="btn icon" type="button" data-act="open-folder" data-path="' + esc(p.path) + '" title="打开项目目录" aria-label="打开项目目录">' + ic('folderOpen', 15) + '</button>' +
       '</div>' +
     '</div>' +
   '</div>' +
+  // RC20：统计并入标题下第二行（原路径行的位置），右上不再有独立数字块。
   '<div class="phead-chips">' +
+    '<span class="phead-chip"><b>' + (stats.eng || 0) + '</b>工程</span>' +
+    '<span class="phead-chip"><b>' + (stats.outputs || 0) + '</b>产出</span>' +
+    '<span class="phead-chip"><b>' + dirsOk + '/' + dirsTotal + '</b>标准目录</span>' +
     '<span class="phead-chip"><b>' + c.main + '</b>主工程</span>' +
     '<span class="phead-chip"><b>' + c.key + '</b>重点</span>' +
     '<span class="phead-chip"><b>' + c.test + '</b>测试</span>' +
     '<span class="phead-chip">最后改动 <b>' + esc(projEntry ? displayTime(projEntry.mtimeRel, projEntry.mtimeLabel, projEntry.modified) : (p.modified || '—')) + '</b></span>' +
-    '<span class="phead-chip mono">占用 ' + esc(stats.engSize || '0 B') + '</span>' +
+    '<span class="phead-chip mono">占用 <b>' + esc(stats.engSize || '0 B') + '</b></span>' +
   '</div>' +
   '</header>';
 
@@ -1129,13 +1110,10 @@ function detailView(){
   if (S.detailView === 'eng' && S.detailSel) insp = inspectorItemForDetail();
   else if (S.detailView === 'out' && S.outSel) insp = outputByKey(S.outSel);
   var inspHtml = insp ? (insp.category ? outputInspectorHtml(insp, p) : inspectorHtml(insp)) : '';
-  // RC19b：phead + secbar + filterrow 保持整幅宽度；仅下方列表主体与检查器分栏。
+  // RC20：检查器恢复 RC18 的整高右侧面板，页头与主体一起被压窄。
   return '<div class="page page-detail" data-page="detail" style="--insp-w:' + S.inspW + 'px"><div class="content">' +
-    header + secbar + filterRow +
-    '<div class="splitrow">' + body +
-      (insp ? '<div class="insp-split" data-act="insp-drag" title="拖动调整检查器宽度，双击恢复默认"></div>' + inspHtml : '') +
-    '</div>' +
-  '</div></div>';
+    header + secbar + filterRow + body +
+  '</div>' + (insp ? '<div class="insp-split" data-act="insp-drag" title="拖动调整检查器宽度，双击恢复默认"></div>' + inspHtml : '') + '</div>';
 }
 function outputByKey(key){
   var outs = (S.detail && S.detail.outputs) || [];
@@ -3080,13 +3058,81 @@ window.__pst = {
     for (var i = 0; i < list.length; i++) if (list[i].mark) return list[i].key;
     return '';
   },
-  /* RC19 断言钩子 */
-  recentStatsInfo: function(){
-    var el = document.querySelector('.page[data-page="recent"] .ph-stats');
+  /* RC20 断言钩子：页头结构 / 工具条顺序 / 检查器几何 */
+  recentHeaderInfo: function(){
+    var page = document.querySelector('.page[data-page="recent"]');
+    if (!page) return null;
+    var chip = page.querySelector('.ph-cur');
+    return {
+      title: (page.querySelector('.ph-title') || {}).textContent || '',
+      hasSub: !!page.querySelector('.ph-sub'),
+      hasStats: !!page.querySelector('.ph-stats'),
+      chip: chip ? { text: chip.textContent.replace(/\s+/g, ' ').trim(), off: chip.classList.contains('is-off'), clickable: chip.tagName === 'BUTTON' } : null,
+      acts: Array.prototype.map.call(page.querySelectorAll('.ph-acts > *'), function(n){ return String(n.className || n.tagName); })
+    };
+  },
+  allHeaderInfo: function(){
+    var page = document.querySelector('.page[data-page="all"]');
+    if (!page) return null;
+    var tb = page.querySelector('.toolbar.all-toolbar');
+    var search = tb ? tb.querySelector('.search') : null;
+    var stats = page.querySelector('.pagehead .ph-stats');
+    var rect = function(el){ var r = el.getBoundingClientRect(); return { left:Math.round(r.left), right:Math.round(r.right), top:Math.round(r.top), bottom:Math.round(r.bottom) }; };
+    return {
+      hasSub: !!page.querySelector('.ph-sub'),
+      statsText: stats ? stats.textContent.replace(/\s+/g, ' ').trim() : '',
+      toolbar: tb ? Array.prototype.map.call(tb.children, function(n){
+        return { cls: String(n.className || ''), tag: n.tagName, text: n.textContent.replace(/\s+/g, ' ').trim() };
+      }) : [],
+      search: search ? rect(search) : null,
+      toolbarRect: tb ? rect(tb) : null
+    };
+  },
+  detailHeaderInfo: function(){
+    var page = document.querySelector('.page-detail');
+    if (!page) return null;
+    var chips = page.querySelector('.phead-chips');
+    var rect = function(el){ if (!el) return null; var r = el.getBoundingClientRect(); return { left:Math.round(r.left), right:Math.round(r.right), top:Math.round(r.top), bottom:Math.round(r.bottom), width:Math.round(r.width) }; };
+    return {
+      hasPath: !!page.querySelector('.phead-path'),
+      hasStatsBlock: !!page.querySelector('.phead-stats'),
+      chipRows: page.querySelectorAll('.phead-chips').length,
+      chipText: chips ? chips.textContent.replace(/\s+/g, ' ').trim() : '',
+      chipCount: chips ? chips.querySelectorAll('.phead-chip').length : 0,
+      icon: rect(page.querySelector('.phead-icon')),
+      name: rect(page.querySelector('.phead-name')),
+      chipsRect: rect(chips),
+      tools: rect(page.querySelector('.phead-tools')),
+      phead: rect(page.querySelector('.phead'))
+    };
+  },
+  layoutMetrics: function(){
+    var page = document.querySelector('.page[data-page="recent"], .page.page-detail');
+    if (!page) return null;
+    var content = page.querySelector('.content');
+    var body = page.querySelector('.pagebody') || page.querySelector('.scroll');
+    var insp = page.querySelector('#inspector');
+    var table = page.querySelector('.dtable-scroll');
+    var w = function(el){ return el ? Math.round(el.getBoundingClientRect().width) : -1; };
+    var cr = content ? content.getBoundingClientRect() : null;
+    return { page: w(page), content: w(content), contentLeft: cr ? Math.round(cr.left) : -1, contentRight: cr ? Math.round(cr.right) : -1,
+      body: w(body), insp: w(insp),
+      table: table ? { client: table.clientWidth, scroll: table.scrollWidth, overflow: table.scrollWidth > table.clientWidth + 1 } : null };
+  },
+  removedDom: function(){
+    return {
+      phSub: document.querySelectorAll('.ph-sub').length,
+      recentStats: document.querySelectorAll('.page[data-page="recent"] .ph-stats').length,
+      pheadStats: document.querySelectorAll('.phead-stats').length,
+      pheadPath: document.querySelectorAll('.phead-path').length,
+      splitrow: document.querySelectorAll('.splitrow').length
+    };
+  },
+  allStatsInfo: function(){
+    var el = document.querySelector('.page[data-page="all"] .pagehead .ph-stats');
     if (!el) return null;
     var r = el.getBoundingClientRect();
-    return { text: el.textContent.replace(/\s+/g, ' ').trim(), title: el.title,
-      left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top) };
+    return { text: el.textContent.replace(/\s+/g, ' ').trim(), left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) };
   },
   currentProjectChip: function(){
     var el = document.querySelector('.page[data-page="recent"] .ph-cur');
@@ -3095,17 +3141,11 @@ window.__pst = {
   },
   recentCurrentBadges: function(){ return document.querySelectorAll('.page[data-page="recent"] .cur-badge').length; },
   pageGroupControlValue: function(){
-    var el = document.querySelector('.pagehead .grpctl .seg button[aria-pressed="true"]');
+    var el = document.querySelector('.pagehead .grpctl .seg button[aria-pressed="true"], .toolbar .grpctl .seg button[aria-pressed="true"]');
     return el ? el.textContent.trim() : '';
   },
-  pageGroupControlCount: function(){ return document.querySelectorAll('.pagehead .grpctl').length; },
+  pageGroupControlCount: function(){ return document.querySelectorAll('.pagehead .grpctl, .toolbar .grpctl').length; },
   detailHasPathRow: function(){ return !!document.querySelector('.phead-path'); },
-  statsRects: function(){
-    var d = document.querySelector('.page-detail .phead-stats');
-    var p = document.querySelector('.pagehead .ph-stats');
-    var rect = function(el){ if (!el) return null; var r = el.getBoundingClientRect(); return { left:Math.round(r.left), right:Math.round(r.right), top:Math.round(r.top), bottom:Math.round(r.bottom), width:Math.round(r.width), height:Math.round(r.height) }; };
-    return { detail: rect(d), page: rect(p) };
-  },
   inspectorBox: function(){
     var el = document.querySelector('#inspector');
     if (!el) return null;
@@ -3117,19 +3157,6 @@ window.__pst = {
       width: Math.round(r.width), pageRight: pr ? Math.round(pr.right) : -1, pageTop: pr ? Math.round(pr.top) : -1, pageBottom: pr ? Math.round(pr.bottom) : -1 };
   },
   contentWidth: function(){ var el = document.querySelector('.page .content'); return el ? Math.round(el.getBoundingClientRect().width) : -1; },
-  /* RC19c：断言真实主体宽度（不是恒定的 .content），并检查详情表是否横向溢出。 */
-  splitMetrics: function(){
-    var body = document.querySelector('.page-detail .splitrow > .pagebody') ||
-      document.querySelector('.page[data-page="recent"] .splitrow > .scroll');
-    var row = document.querySelector('.splitrow');
-    var insp = document.querySelector('.splitrow > #inspector');
-    var table = document.querySelector('.page-detail .dtable-scroll');
-    var w = function(el){ return el ? Math.round(el.getBoundingClientRect().width) : -1; };
-    return {
-      row: w(row), body: w(body), insp: w(insp),
-      table: table ? { client: table.clientWidth, scroll: table.scrollWidth, overflow: table.scrollWidth > table.clientWidth + 1 } : null
-    };
-  },
   recentDomStats: function(){
     var rows = Array.prototype.slice.call(document.querySelectorAll('.page[data-page="recent"] .rrow'));
     var projs = {}, kinds = [];
@@ -3142,10 +3169,10 @@ window.__pst = {
     return { rows: rows.length, projects: Object.keys(projs).length, kinds: kinds,
       badges: document.querySelectorAll('.page[data-page="recent"] .cur-badge').length };
   },
-  /* RC19b：检查器不得覆盖页头统计 / 工具条；统计中心点必须命中统计自身。 */
+  /* RC20：检查器为并列整高面板，不得覆盖页头工具条；全部项目统计仍可见。 */
   overlayAudit: function(){
     var insp = document.querySelector('#inspector');
-    var stats = document.querySelector('.page-detail .phead-stats') || document.querySelector('.pagehead .ph-stats');
+    var stats = document.querySelector('.pagehead .ph-stats');
     var acts = document.querySelector('.page-detail .phead-tools') || document.querySelector('.pagehead .ph-acts');
     var r = function(el){ if (!el) return null; var b = el.getBoundingClientRect(); return { left:Math.round(b.left), right:Math.round(b.right), top:Math.round(b.top), bottom:Math.round(b.bottom) }; };
     var inter = function(a, b){ return !!(a && b && !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom)); };

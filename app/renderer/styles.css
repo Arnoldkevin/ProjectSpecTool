@@ -280,6 +280,7 @@ input,textarea,select{font:inherit;color:inherit}
 .pagehead{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap;padding:var(--pad-y) var(--pad-x) 12px}
 .ph-txt{min-width:0}
 .ph-title{font-size:var(--fs-6xl);line-height:27px;font-weight:600;letter-spacing:-.01em;margin:0}
+/* 仅「项目详情」空状态仍使用说明副标题；最近改动 / 全部项目已移除。 */
 .ph-sub{color:var(--muted);font-size:var(--fs-xs2);margin-top:2px}
 .ph-title-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .ph-cur{
@@ -302,8 +303,10 @@ input,textarea,select{font:inherit;color:inherit}
 .ph-stats{display:flex;align-items:center;gap:16px;margin-left:auto;padding-top:3px;color:var(--steel);font-size:var(--fs-xs2);flex-wrap:wrap}
 .phstat{display:inline-flex;align-items:baseline;gap:5px;white-space:nowrap}
 .phstat b{font-size:var(--fs-2xl);font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
-.ph-acts{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+.ph-acts{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin-left:auto}
 .ph-acts .search{flex:0 1 260px;min-width:180px}
+/* RC20：全部项目工具条 —— 左组（分组 / 列表卡片 / 默认值），右侧搜索。 */
+.all-toolbar .search{margin-left:auto}
 
 /* ── 页面骨架 ───────────────────────────────────────────── */
 .appbody{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
@@ -502,12 +505,9 @@ input,textarea,select{font:inherit;color:inherit}
 .phead-path:hover{color:var(--jade-ink)}
 .phead-path span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .phead-right{display:flex;flex-direction:column;align-items:flex-end;gap:10px;flex:0 0 auto;padding-top:1px}
-.phead-stats{display:flex;align-items:flex-start;gap:22px}
-.pstat{text-align:right}
-.pstat .n{display:block;font-size:var(--fs-5xl);font-weight:600;line-height:1.25;font-variant-numeric:tabular-nums}
-.pstat .l{color:var(--muted);font-size:var(--fs-xs)}
 .phead-tools{display:flex;align-items:center;gap:8px}
-.phead-chips{display:flex;align-items:center;gap:16px;margin-top:14px;padding-bottom:2px;white-space:nowrap;overflow:hidden}
+/* RC20：统计并入标题下的一行 chips（工程/产出/标准目录/主/重/测/最后改动/占用）。 */
+.phead-chips{display:flex;align-items:center;gap:16px;margin-top:10px;padding-bottom:2px;white-space:nowrap;overflow:hidden}
 .phead-chip{display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:var(--fs-xs2);min-width:0}
 .phead-chip b{color:var(--steel);font-weight:500;font-variant-numeric:tabular-nums}
 .phead-chip.mono{font-family:var(--mono);font-size:var(--fs-xs)}
@@ -565,7 +565,7 @@ input,textarea,select{font:inherit;color:inherit}
 .dtable-scroll .thead-eng,.dtable-scroll .erow{min-width:600px}
 .dtable-scroll .thead-out,.dtable-scroll .orow{min-width:600px}
 /* 主体自身作为容器：检查器占宽后按主体（而不是整页）压缩列宽。 */
-.page-detail .splitrow > .pagebody{container-type:inline-size;container-name:body}
+.page-detail .pagebody{container-type:inline-size;container-name:body}
 
 .dtable-scroll .grp-body{overflow:visible}
 .tablewrap .thead-struct,.tablewrap .srow{min-width:520px}
@@ -617,8 +617,7 @@ input,textarea,select{font:inherit;color:inherit}
 .srow.missing .sname{color:var(--red)}
 .srow.missing{background:var(--missing-bg)}
 
-/* ── 检查器（RC19b：页头保持整幅，仅下方主体与检查器分栏）── */
-.splitrow{display:flex;flex:1;min-height:0;min-width:0;position:relative}
+/* ── 检查器（RC20：与内容并列的整高右侧面板，打开时内容变窄）── */
 .insp{
   flex:0 0 var(--insp-w,380px);width:var(--insp-w,380px);background:var(--surface);
   box-shadow:-14px 0 30px -22px rgba(0,0,0,.38), inset 1px 0 0 var(--line);
@@ -928,15 +927,8 @@ select.input{padding-right:6px}
 /* ── 详情页按内容区宽度自适应（不跟视口走）────────────────── */
 .page-detail .content{container-type:inline-size;container-name:detail}
 @container detail (max-width:780px){
-  .phead-main{flex-wrap:wrap;gap:12px}
-  .phead-txt{flex:1 1 220px}
-  .phead-right{width:100%;flex:1 1 100%;min-width:0;flex-direction:row;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px;padding-top:6px}
-  .phead-stats{gap:18px}
-  .pstat{text-align:left}
-  .phead-tools{justify-content:flex-end;flex-wrap:wrap;min-width:0}
+  /* RC20：页头保持两行，右侧工具不换行到独立行，避免检查器打开时左侧内容位移。 */
   .phead-switch select{max-width:190px}
-  .phead-chips{flex-wrap:wrap;white-space:normal;row-gap:6px}
-  .phead-path{max-width:100%}
 }
 @container detail (max-width:900px){
   .thead-out,.orow{grid-template-columns:minmax(180px,1fr) 76px 96px 56px 84px}
@@ -949,7 +941,6 @@ select.input{padding-right:6px}
   .filterrow .fchips{flex-shrink:1}
   .dtable-scroll .thead-eng,.dtable-scroll .erow{min-width:560px}
   .thead-eng,.erow{gap:8px;padding-left:12px;padding-right:12px}
-  .phead-stats{gap:14px}
   .phead-tools{gap:6px}
   .phead-switch span{display:none}
 }
@@ -973,9 +964,7 @@ select.input{padding-right:6px}
 }
 @media (max-width:1180px){
   .phead-main{flex-wrap:wrap}
-  .phead-right{width:100%;flex-direction:row;align-items:flex-start;justify-content:space-between;gap:14px;padding-top:4px}
-  .pstat{text-align:left}
-  .phead-stats{justify-content:flex-start;gap:18px}
+  .phead-right{flex-direction:row;align-items:flex-start;gap:14px;padding-top:4px}
 }
 @media (max-width:1000px){
   .sidebar{width:64px;flex:0 0 64px;padding:14px 8px 10px}
@@ -986,9 +975,6 @@ select.input{padding-right:6px}
   .side-settings span{display:none}
 }
 @media (max-width:900px){
-  /* RC19c：container-type 会成为 fixed 后代的包含块，导致详情页检查器顶部偏移；
-     窄窗改为视口定位（等价于把检查器放到 .page 层）。 */
-  .page-detail .content{container-type:normal}
   .insp{position:fixed;inset:44px 0 0 auto;width:min(380px,90vw);z-index:30;box-shadow:-12px 0 32px -18px rgba(0,0,0,.45)}
   .insp-split{display:none}
   .tb-name{display:none}
