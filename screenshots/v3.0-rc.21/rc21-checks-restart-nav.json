@@ -1,0 +1,42 @@
+{
+  "mode": "restart-nav",
+  "checks": [
+    {
+      "name": "重启后 config.ui.navLayout 仍为 side",
+      "pass": true,
+      "detail": "side"
+    },
+    {
+      "name": "重启后 body[data-nav=side] 生效",
+      "pass": true,
+      "detail": "side"
+    },
+    {
+      "name": "重启后左侧栏 240px、3 个导航项",
+      "pass": true,
+      "detail": "{\"displayed\":true,\"width\":240,\"bg\":\"rgb(255, 255, 255)\",\"borderRight\":\"rgb(229, 230, 232)\",\"navCount\":3,\"itemHeight\":36,\"activeText\":\"最近改动\",\"activeBg\":\"rgb(230, 242, 240)\",\"activeFg\":\"rgb(11, 92, 86)\",\"hasRootRow\":false,\"hasFoot\":true}"
+    },
+    {
+      "name": "重启后顶栏中间胶囊仍隐藏",
+      "pass": true,
+      "detail": "false"
+    },
+    {
+      "name": "重启后可切回顶部导航",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "切回 top 生效",
+      "pass": true,
+      "detail": "top"
+    },
+    {
+      "name": "top 模式顶栏四枚胶囊恢复",
+      "pass": true,
+      "detail": "4"
+    }
+  ],
+  "pass": true,
+  "finishedAt": "2026-12-13T08:33:06.150Z"
+}

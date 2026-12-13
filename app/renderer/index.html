@@ -7,27 +7,38 @@
   <link rel="stylesheet" href="fonts.css" />
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
+<body data-nav="top">
 <div class="app" id="app">
-  <header class="titlebar" id="titlebar">
-    <div class="tb-brand"><span class="tb-logo">规</span><span class="tb-name">项目规范助手</span></div>
-    <span class="tb-drag"></span>
-    <span class="tb-ver" id="tb-ver">v3.0.0</span>
-    <button class="tb-update" id="tb-update" type="button" title="打开「设置 → 关于」查看更新" hidden>
-      <svg viewBox="0 0 20 20" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/></svg>
-      <span id="tb-update-text">发现新版本</span>
-    </button>
-    <div class="tb-win">
-      <button class="winbtn" id="win-min" title="最小化" type="button"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 5h6" stroke="currentColor" stroke-width="1.2"/></svg></button>
-      <button class="winbtn" id="win-max" title="最大化" type="button"><svg width="10" height="10" viewBox="0 0 10 10"><rect x="2.2" y="2.2" width="5.6" height="5.6" fill="none" stroke="currentColor" stroke-width="1.1"/></svg></button>
-      <button class="winbtn close" id="win-close" title="关闭" type="button"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2.4 2.4l5.2 5.2M7.6 2.4L2.4 7.6" stroke="currentColor" stroke-width="1.2"/></svg></button>
+  <header class="titlebar topbar" id="titlebar">
+    <div class="tb-left">
+      <button class="side-toggle" id="nav-toggle" type="button" title="切换到左侧栏导航" aria-label="切换导航模式" aria-pressed="false">
+        <svg class="ic" viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12"/></svg>
+      </button>
+      <div class="tb-brand"><span class="tb-logo">规</span><span class="tb-name">项目规范助手</span></div>
+    </div>
+    <nav class="tb-nav topnav" id="top-nav" aria-label="主导航">
+      <button class="navi nav-pill" data-page="recent" type="button">最近改动</button>
+      <button class="navi nav-pill" data-page="all" type="button">全部项目</button>
+      <button class="navi nav-pill" data-page="detail" type="button">项目详情</button>
+      <button class="navi nav-pill" data-page="settings" type="button">设置</button>
+    </nav>
+    <div class="tb-right">
+      <button class="tb-update update-pill" id="tb-update" type="button" title="打开「设置 → 关于」查看更新" hidden>
+        <span class="update-dot" aria-hidden="true"></span>
+        <span id="tb-update-text">发现新版本</span>
+      </button>
+      <div class="tb-win">
+        <button class="winbtn" id="win-min" title="最小化" type="button"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 5h6" stroke="currentColor" stroke-width="1.2"/></svg></button>
+        <button class="winbtn" id="win-max" title="最大化" type="button"><svg width="10" height="10" viewBox="0 0 10 10"><rect x="2.2" y="2.2" width="5.6" height="5.6" fill="none" stroke="currentColor" stroke-width="1.1"/></svg></button>
+        <button class="winbtn close" id="win-close" title="关闭" type="button"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2.4 2.4l5.2 5.2M7.6 2.4L2.4 7.6" stroke="currentColor" stroke-width="1.2"/></svg></button>
+      </div>
     </div>
   </header>
 
   <div class="shell" id="shell">
-    <aside class="sidebar" id="sidebar">
-      <div class="side-label">工作区</div>
-      <nav class="tb-nav side-nav" id="tb-nav" aria-label="主导航">
+    <aside class="sidebar rail" id="sidebar" aria-label="左侧栏">
+      <div class="side-label rail-label">工作区</div>
+      <nav class="tb-nav side-nav rail-nav" id="tb-nav" aria-label="主导航">
         <button class="navi" data-page="recent" type="button">
           <svg class="ic" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M10 6v4.2l2.8 1.6"/></svg><span>最近改动</span>
         </button>
@@ -39,26 +50,20 @@
         </button>
       </nav>
 
-      <div class="side-label gap">当前项目根目录</div>
-      <div class="side-root">
-        <span class="side-root-path" id="side-root-path">—</span>
-        <span class="side-root-state" id="side-root-state"></span>
-      </div>
-
-      <div class="side-bottom">
-        <div class="side-divider"></div>
-        <button class="side-settings" id="side-settings" data-page="settings" type="button" aria-label="设置">
+      <div class="side-bottom rail-bottom">
+        <div class="side-divider rail-divider"></div>
+        <button class="side-settings rail-settings" id="side-settings" data-page="settings" type="button" aria-label="设置">
           <svg class="ic" viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.6"/><path d="M10 3.2v1.9M10 14.9v1.9M16.8 10h-1.9M5.1 10H3.2M14.8 5.2l-1.3 1.3M6.5 13.5l-1.3 1.3M14.8 14.8l-1.3-1.3M6.5 6.5L5.2 5.2"/></svg>
           <span>设置</span>
         </button>
-        <div class="side-foot"><span id="side-ver" class="side-ver">v3.0.0</span><span>本地优先 · 只读取项目目录</span></div>
+        <div class="side-foot rail-foot"><span class="side-foot-dot" aria-hidden="true"></span><span id="side-ver" class="side-ver">v3.0.0</span><span>本地优先</span></div>
       </div>
     </aside>
 
     <main class="appbody" id="main"></main>
   </div>
 
-  <!-- 设置：独立整窗页（替换主界面骨架，仅保留标题栏） -->
+  <!-- 设置：独立整窗页（替换主界面骨架，仅保留顶栏） -->
   <div class="settings-shell" id="settings-shell" hidden></div>
 </div>
 

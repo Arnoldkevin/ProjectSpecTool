@@ -41,17 +41,18 @@ async function runUpdateStateCapture({ win, dir }) {
     console.log('[capture]', name);
   };
   const badge = () => js('(function(){var e=document.getElementById("tb-update");if(!e)return null;'
-    + 'var cs=getComputedStyle(e);var r=e.getBoundingClientRect();'
+    + 'var cs=getComputedStyle(e);var r=e.getBoundingClientRect();var d=e.querySelector(".update-dot");'
     + 'return {hidden:!!e.hidden,display:cs.display,visibility:cs.visibility,'
-    + 'width:Math.round(r.width),height:Math.round(r.height),'
-    + 'text:(e.textContent||"").trim(),bg:cs.backgroundColor,color:cs.color};})()');
+    + 'width:Math.round(r.width),height:Math.round(r.height),border:cs.borderTopColor,'
+    + 'text:(e.textContent||"").trim(),bg:cs.backgroundColor,color:cs.color,'
+    + 'dot:!!d,dotBg:d?getComputedStyle(d).backgroundColor:""};})()');
   const setState = async (u) => {
     await js('window.__pst.setUpdateState(' + JSON.stringify(u) + ')');
     await sleep(220);
   };
   const lastCheckedLabel = '2026-12-12 10:24:36';
   const currentVersion = await js('window.__pst.stateVersion()');
-  const nextVersion = '3.0.0-rc.20';
+  const nextVersion = '3.0.0-rc.22';
   const base = {
     currentVersion,
     latestVersion: currentVersion,
@@ -74,7 +75,7 @@ async function runUpdateStateCapture({ win, dir }) {
   try {
     const ready = await waitJs('!!window.__pst && window.__pst.hasState()', 25000);
     check(ready, '界面状态加载完成');
-    check(currentVersion === '3.0.0-rc.20', '运行版本为 3.0.0-rc.20', currentVersion);
+    check(currentVersion === '3.0.0-rc.21', '运行版本为 3.0.0-rc.21', currentVersion);
     await js('window.__pst.apply({ page: "recent" })');
     await waitJs('!!document.querySelector(".page[data-page=\\"recent\\"]")', 10000);
 
@@ -100,8 +101,9 @@ async function runUpdateStateCapture({ win, dir }) {
     check(!!b && b.hidden === false, '发现新版本时胶囊显示', b && JSON.stringify(b));
     check(!!b && b.display !== 'none', '发现新版本时胶囊可见（flex 项按 flex 布局）', b && b.display);
     check(!!b && b.text === '发现新版本 v' + nextVersion, '胶囊文字为「发现新版本 v' + nextVersion + '」', b && b.text);
-    check(!!b && b.bg === 'rgb(248, 237, 223)', '胶囊为琥珀底色 #F8EDDF', b && b.bg);
-    check(!!b && b.color === 'rgb(138, 74, 5)', '胶囊为琥珀文字 #8A4A05（rgb 138,74,5，对比度 5.93）', b && b.color);
+    check(!!b && b.bg === 'rgb(255, 255, 255)' && b.border === 'rgb(229, 230, 232)', '胶囊为白底 + 1px #E5E6E8 描边', b && (b.bg + ' / ' + b.border));
+    check(!!b && b.dot && b.dotBg === 'rgb(199, 122, 18)', '胶囊带琥珀圆点 #C77A12', b && (b.dot + ' / ' + b.dotBg));
+    check(!!b && b.height === 26, '胶囊高 26px', b && b.height);
     await shot('02-发现新版本.png');
 
     /* ---------------- 3 下载中 ---------------- */

@@ -1,15 +1,15 @@
 'use strict';
 
-/* regression-rc20.js — RC20 真机回归（v4 版式）
+/* regression-rc21.js — RC21 真机回归（v4 版式）
  *
- * 由 main.js 的 runCapture 在 PST_RC20_REG 模式下调用：
+ * 由 main.js 的 runCapture 在 PST_RC21_REG 模式下调用：
  *   write            写操作：标记 / 备注 / 改名，全部落在 PST_E2E_ROOT 临时根目录
  *   onboarding-full  完整首次引导（四步 + 示例项目 + 设置五节 + 详情页）
  *   onboarding-empty 空目录首次启动 + 跳过引导
  *   olduser          老用户升级：已有根目录但没有 onboardingCompleted
  *
  * 所有写操作只发生在临时根目录与 PST_USER_DATA；真实项目目录与插件目录由
- * scripts/run-rc20-regression.js 在运行前后做快照比对。
+ * scripts/run-rc21-regression.js 在运行前后做快照比对。
  */
 
 const fs = require('fs');
@@ -25,12 +25,12 @@ function readJson(file) {
 async function runRegression(ctx) {
   const win = ctx.win;
   const dir = ctx.dir;
-  const mode = String(process.env.PST_RC20_REG || '');
+  const mode = String(process.env.PST_RC21_REG || '');
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const checks = [];
   const check = (pass, name, detail) => {
     checks.push({ name, pass: !!pass, detail: detail == null ? '' : String(detail) });
-    console.log('[rc20-reg] ' + (pass ? 'PASS' : 'FAIL') + ' ' + name + (detail == null ? '' : ' :: ' + detail));
+    console.log('[rc21-reg] ' + (pass ? 'PASS' : 'FAIL') + ' ' + name + (detail == null ? '' : ' :: ' + detail));
   };
   const js = code => win.webContents.executeJavaScript(code);
   const waitJs = async (expr, timeout) => {
@@ -63,7 +63,7 @@ async function runRegression(ctx) {
     const loaded = await waitJs('!!window.__pst && window.__pst.hasState()', 20000);
     check(loaded, '应用启动并加载界面状态');
     const version = await js('window.__pst.stateVersion()');
-    check(version === '3.0.0-rc.20', '运行版本 3.0.0-rc.20', version);
+    check(version === '3.0.0-rc.21', '运行版本 3.0.0-rc.21', version);
 
     /* ================================================================
        写操作
@@ -116,7 +116,7 @@ async function runRegression(ctx) {
       check(await js('window.__pst.markBadgeCount()') > 0, '列表渲染标记图标', await js('window.__pst.markBadgeCount()'));
 
       // 备注：失焦保存
-      const note1 = 'RC20 备注 ' + Date.now() + '\n第二行：<>&"';
+      const note1 = 'RC21 备注 ' + Date.now() + '\n第二行：<>&"';
       await js('(function(){var t=document.getElementById("note-edit");t.focus();t.value=' + JSON.stringify(note1) +
         ';t.dispatchEvent(new Event("input",{bubbles:true}));t.dispatchEvent(new FocusEvent("focusout",{bubbles:true}));t.blur();return true;})()');
       let noteOk = false;
@@ -124,10 +124,10 @@ async function runRegression(ctx) {
       check(noteOk, '备注失焦保存到项目文件');
       check(got && got.obj && got.obj.customTop && got.obj.customTop.keep === true, '备注写入后仍保留未知字段');
       const rowNote = await js('(function(){var e=document.querySelector(".rrow[aria-selected=\\"true\\"] .rnote");return e?e.textContent:"";})()');
-      check(rowNote && rowNote.indexOf('RC20 备注') >= 0, '列表备注首行同步更新', rowNote);
+      check(rowNote && rowNote.indexOf('RC21 备注') >= 0, '列表备注首行同步更新', rowNote);
 
       // 备注：Ctrl+Enter
-      const note2 = 'RC20 CtrlEnter ' + Date.now();
+      const note2 = 'RC21 CtrlEnter ' + Date.now();
       await js('(function(){var t=document.getElementById("note-edit");t.focus();t.value=' + JSON.stringify(note2) +
         ';t.dispatchEvent(new Event("input",{bubbles:true}));t.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",ctrlKey:true,bubbles:true}));return true;})()');
       let ctrlOk = false;
@@ -137,7 +137,7 @@ async function runRegression(ctx) {
       // 备注：保存按钮（未改动禁用 / 改动可用 / 保存后禁用）
       check(await js('!!document.getElementById("note-save")'), '工程备注提供保存按钮');
       check(await js('document.getElementById("note-save").disabled') === true, '工程备注未改动时保存按钮禁用');
-      const note3 = 'RC20 按钮保存 ' + Date.now();
+      const note3 = 'RC21 按钮保存 ' + Date.now();
       await js('(function(){var t=document.getElementById("note-edit");t.focus();t.value=' + JSON.stringify(note3) +
         ';t.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
       check(await js('!document.getElementById("note-save").disabled'), '工程备注改动后保存按钮可用');
@@ -156,7 +156,7 @@ async function runRegression(ctx) {
         const raceA = raceKeys[0], raceB = raceKeys[1];
         const raceItem = all.find(x => x.key === raceA);
         await apply({ page: 'recent', select: raceA });
-        const raceNote = 'RC20 竞态 A ' + Date.now();
+        const raceNote = 'RC21 竞态 A ' + Date.now();
         await js('(function(){var t=document.getElementById("note-edit");if(!t)return false;'
           + 't.value=' + JSON.stringify(raceNote) + ';t.dispatchEvent(new Event("input",{bubbles:true}));'
           + 't.dispatchEvent(new FocusEvent("focusout",{bubbles:true}));'
@@ -184,7 +184,7 @@ async function runRegression(ctx) {
 
       // 工程改名
       await apply({ page: 'recent', select: ae.key });
-      const newContent = 'RC20改名' + (Date.now() % 1000);
+      const newContent = 'RC21改名' + (Date.now() % 1000);
       const plan = ctx.computeRenamePlan(ae.projPath, ae.relPath, newContent);
       check(plan && plan.ok, '改名预览通过校验', plan && (plan.previewName || plan.error));
 
@@ -290,14 +290,31 @@ async function runRegression(ctx) {
       const stats = await js('window.__pst.stateStats()');
       check(stats.totalProjects === 3, '写入测试根目录仍为 3 个项目', stats.totalProjects);
 
-      /* ---- RC20：全窗设置 / 单外观入口 10 项 / 时间分组折叠 / 产出检查器与备注 ---- */
+      /* ---- RC21：全窗设置 / 单外观入口 10 项 / 时间分组折叠 / 产出检查器与备注 ---- */
       check(await js('window.__pst.titlebarHasSearch()') === false, '标题栏 DOM 中没有假搜索框');
-      check(await js('window.__pst.sideSettingsBelowRoot()') === true, '设置入口位于侧栏左下');
+      const shellTb = await js('window.__pst.topbarInfo()');
+      check(!!shellTb && shellTb.height === 56 && shellTb.pillCount === 4 && shellTb.centerOffset <= 0.5,
+        '顶栏 56px、四枚胶囊居中', shellTb && JSON.stringify({ h: shellTb.height, pills: shellTb.pillCount, off: shellTb.centerOffset }));
+      check(await js('window.__pst.appliedNavLayout()') === 'top', '默认顶部导航 data-nav=top');
+      const shellTgl = await js('window.__pst.navToggleInfo()');
+      check(!!shellTgl && shellTgl.displayed && shellTgl.width === 30 && shellTgl.height === 30, '侧栏切换按钮 30×30', JSON.stringify(shellTgl));
+      check(await click('.topnav .navi[data-page="all"]'), '顶栏胶囊可导航');
+      check(await waitJs('window.__pst.pageName()==="all"', 5000), '点击「全部项目」胶囊切换页面');
+      check(await click('.topnav .navi[data-page="recent"]'), '顶栏胶囊可返回最近改动');
+      check(await waitJs('window.__pst.pageName()==="recent"', 5000), '返回最近改动');
 
-      // RC20：标题栏拖动区 / 无左竖条 / 首末行圆角 / 标记图标
+      // RC21：标题栏拖动区 / 无左竖条 / 首末行圆角 / 标记图标
       check(await js('window.__pst.titlebarAppRegion()') === 'drag', '标题栏整条可拖动', await js('window.__pst.titlebarAppRegion()'));
       const tbRegions = await js('window.__pst.titlebarButtonRegions()');
       check(tbRegions.length >= 3 && tbRegions.every(r => r === 'no-drag'), '标题栏按钮不参与拖动', JSON.stringify(tbRegions));
+      check(await click('#nav-toggle'), '可切换为左侧栏导航');
+      check(await waitJs('window.__pst.appliedNavLayout()==="side"', 4000), '切换后 data-nav=side');
+      const railTop = await js('window.__pst.railInfo()');
+      check(!!railTop && railTop.displayed && railTop.width === 240 && railTop.navCount === 3 && railTop.itemHeight === 36 && !railTop.hasRootRow,
+        '侧栏 240px / 3 项 / 36px 行高 / 无路径行', JSON.stringify(railTop));
+      check(!!railTop && railTop.activeBg === 'rgb(230, 242, 240)' && railTop.activeFg === 'rgb(11, 92, 86)',
+        '侧栏当前项浅玉底 + 深玉字', railTop && (railTop.activeBg + ' / ' + railTop.activeFg));
+      check(await waitJs('window.__pst.navLayoutSaved()==="side"', 5000), 'navLayout 写入 config.ui', await js('window.__pst.navLayoutSaved()'));
       await apply({ page: 'recent' });
       check((await js('window.__pst.leftBarViolations()')).length === 0, '最近改动无 border-left / 伪元素竖条', JSON.stringify(await js('window.__pst.leftBarViolations()')));
       const rr = await js('window.__pst.firstLastRowRadii()');
@@ -309,6 +326,10 @@ async function runRegression(ctx) {
       check(await waitJs('window.__pst.settingsVisible()', 8000), '设置以整窗独立页显示');
       check(await js('window.__pst.settingsMainSidebarVisible()') === false, '设置页不显示主界面侧栏');
       check(await js('!!document.querySelector(".titlebar")'), '设置页保留标题栏');
+      const setTb = await js('window.__pst.topbarInfo()');
+      check(!!setTb && setTb.topnavVisible && setTb.pillCount === 4, '设置页保留顶栏四枚胶囊', setTb && setTb.pillCount);
+      check(!!setTb && setTb.navToggle && setTb.navToggle.displayed === false, '设置页隐藏侧栏切换按钮');
+      check(await js('!!document.querySelector(".topnav .navi[data-page=settings][aria-current=true]")'), '设置胶囊处于激活态');
       check(await js('!!document.querySelector("#settings-shell .set-back")'), '设置页提供「返回应用」');
       check((await js('window.__pst.settingsMenuWidth()')) === 260, '设置左栏 260px', await js('window.__pst.settingsMenuWidth()'));
       const setLabels = await js('window.__pst.settingsMenuLabels()');
@@ -413,7 +434,7 @@ async function runRegression(ctx) {
         check(await waitJs('!!document.getElementById("output-note-edit")', 8000), '点击产出弹出产出检查器');
         check(await js('!!document.querySelector(".insp-title") && !!document.querySelector(".insp [data-act=\\"open-file-out\\"]") && !!document.querySelector(".insp [data-act=\\"show-in-folder\\"]")'),
           '产出检查器提供文件名 / 打开 / 在文件夹中显示');
-        const outNote = 'RC20 产出备注 ' + Date.now() + '\n第二行：<>&"';
+        const outNote = 'RC21 产出备注 ' + Date.now() + '\n第二行：<>&"';
         await js('(function(){var t=document.getElementById("output-note-edit");t.focus();t.value=' + JSON.stringify(outNote) +
           ';t.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
         check(await js('!document.getElementById("output-note-save").disabled'), '产出备注改动后保存按钮可用');
@@ -462,7 +483,7 @@ async function runRegression(ctx) {
         const outRaceB = await js('(function(){var a=' + JSON.stringify(outProj.key) + ';var rows=document.querySelectorAll(".orow");for(var i=0;i<rows.length;i++){if(rows[i].dataset.key!==a)return rows[i].dataset.key;}return "";})()');
         check(!!outRaceB, '产出竞态找到第二条产出 B', outRaceB);
         if (outRaceB) {
-          const outRaceNote = 'RC20 产出竞态 A ' + Date.now();
+          const outRaceNote = 'RC21 产出竞态 A ' + Date.now();
           await js('(function(){var t=document.getElementById("output-note-edit");if(!t)return false;'
             + 't.value=' + JSON.stringify(outRaceNote) + ';t.dispatchEvent(new Event("input",{bubbles:true}));'
             + 't.dispatchEvent(new FocusEvent("focusout",{bubbles:true}));'
@@ -483,7 +504,7 @@ async function runRegression(ctx) {
         }
       }
 
-      /* ---- RC20：页内分组 / 统计口径 / 当前项目 / 分栏检查器 / 用途说明 / 插件行 ---- */
+      /* ---- RC21：页内分组 / 统计口径 / 当前项目 / 分栏检查器 / 用途说明 / 插件行 ---- */
       await apply({ page: 'recent' });
       check((await js('window.__pst.pageGroupControlCount()')) === 1, '最近改动页头有页内分组控件');
       check((await js('window.__pst.activeTimeGroup()')) === 'month', '外观设置的按月分组已全站生效', await js('window.__pst.activeTimeGroup()'));
@@ -504,7 +525,7 @@ async function runRegression(ctx) {
       for (let i = 0; i < 60; i++) { groupCfg = ctx.readConfig(); if (groupCfg && groupCfg.ui && groupCfg.ui.timeGroup === 'month') break; await sleep(100); }
       check(!!groupCfg && groupCfg.ui && groupCfg.ui.timeGroup === 'month' && groupCfg.ui.timeGroupExplicit === true, '切回按月仍保持 explicit', groupCfg && JSON.stringify({ timeGroup: groupCfg.ui.timeGroup, explicit: groupCfg.ui.timeGroupExplicit }));
 
-      // RC20：最近改动页头不再有统计 / 副标题；当前项目 chip 保留
+      // RC21：最近改动页头不再有统计 / 副标题；当前项目 chip 保留
       const rcHead = await js('window.__pst.recentHeaderInfo()');
       const rcRemoved = await js('window.__pst.removedDom()');
       check(!!rcHead && !rcHead.hasStats && !rcHead.hasSub, '最近改动无右上统计 / 副标题', JSON.stringify(rcHead && { stats: rcHead.hasStats, sub: rcHead.hasSub }));
@@ -556,7 +577,7 @@ async function runRegression(ctx) {
       const recentAudit = await js('window.__pst.overlayAudit()');
       check(!!recentBefore && !!recentAfter && Math.abs((recentBefore.content - recentAfter.content) - 380) <= 6,
         '最近改动打开检查器后内容区宽度减少约 380px（±6px）', recentBefore && recentAfter && (recentBefore.content + ' -> ' + recentAfter.content));
-      check(!!recentInsp && recentInsp.position === 'static' && Math.abs(recentInsp.top - 44) <= 1 && Math.abs(recentInsp.bottom - recentInsp.pageBottom) <= 1,
+      check(!!recentInsp && recentInsp.position === 'static' && Math.abs(recentInsp.top - 56) <= 1 && Math.abs(recentInsp.bottom - recentInsp.pageBottom) <= 1,
         '最近改动检查器整高、top 紧贴标题栏下沿', JSON.stringify(recentInsp));
       check(!!recentAudit && !recentAudit.actsIntersect, '最近改动检查器不遮重新扫描 / 分组控件', JSON.stringify(recentAudit && recentAudit.acts));
       await js('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
@@ -591,7 +612,7 @@ async function runRegression(ctx) {
         '打开检查器后详情内容区变窄约 380px（±6px）', detailBefore && detailAfter && (detailBefore.content + ' -> ' + detailAfter.content));
       check(!!detailAfter && !!detailAfter.table && !detailAfter.table.overflow,
         '打开检查器后工程表无横向滚动', detailAfter && JSON.stringify(detailAfter.table));
-      check(!!detailInsp && detailInsp.position === 'static' && Math.abs(detailInsp.top - 44) <= 1 &&
+      check(!!detailInsp && detailInsp.position === 'static' && Math.abs(detailInsp.top - 56) <= 1 &&
         Math.abs(detailInsp.bottom - detailInsp.pageBottom) <= 1,
         '详情检查器整高、top 紧贴标题栏下沿', JSON.stringify(detailInsp));
       check(!!detailChips && detailChips.count === 8 && !detailChips.overflow && detailChips.lastInside && detailChips.overlaps === 0 &&
@@ -626,7 +647,7 @@ async function runRegression(ctx) {
       check(!(await js('!!document.querySelector("#inspector")')), 'Esc 关闭整高检查器');
 
       // 产出检查器用途说明 + 无横向滚动
-      check(!!outProj, 'RC20 用途说明测试找到产出项目');
+      check(!!outProj, 'RC21 用途说明测试找到产出项目');
       if (outProj) {
         await apply({ page: 'detail', detailPath: outProj.path, detailView: 'out', detailOutCat: 'all', outputSelected: outProj.key });
         check(await waitJs('!!document.querySelector("#inspector .kv-use")', 6000), '产出检查器打开');
@@ -634,7 +655,7 @@ async function runRegression(ctx) {
         check(!!outSplit && !!outSplit.table && !outSplit.table.overflow, '产出检查器打开时产出表无横向滚动', outSplit && JSON.stringify(outSplit.table));
         const useNote = await js('window.__pst.outputUseNote()');
         check(useNote === '按所在目录与扩展名推断，不读取画面内容', '产出用途下方显示识别口径说明', useNote);
-        await shot('rc20-output-use-note.png');
+        await shot('rc21-output-use-note.png');
       }
 
       // 插件：品牌图标 + 每版本一行
@@ -650,7 +671,7 @@ async function runRegression(ctx) {
       check(rcRows.length >= 4 && rcRows.every(r => r.version && r.path && r.pill && r.action && r.hasOpen),
         '插件行包含版本徽标 / 路径 / 状态 / 操作 / 定位', JSON.stringify(rcRows));
       check(rcRows.every(r => r.height <= 42), '插件目标为单行布局', JSON.stringify(rcRows.map(r => r.height)));
-      await shot('rc20-plugins-rows.png');
+      await shot('rc21-plugins-rows.png');
 
       await apply({ page: 'recent' });
     }
@@ -695,11 +716,18 @@ async function runRegression(ctx) {
       await shot('main-recent.png');
 
       // 三项主导航 + 左下角设置入口
+      const obTb = await js('window.__pst.topbarInfo()');
+      check(!!obTb && obTb.height === 56 && obTb.pillCount === 4 && obTb.centerOffset <= 0.5,
+        '新用户默认顶栏 56px 四胶囊居中', obTb && JSON.stringify({ h: obTb.height, pills: obTb.pillCount, off: obTb.centerOffset }));
+      check(await js('window.__pst.appliedNavLayout()') === 'top', '新用户默认顶部导航');
+      check(await click('#nav-toggle'), '引导完成后可切换左侧栏导航');
+      check(await waitJs('window.__pst.appliedNavLayout()==="side"', 4000), '切换后侧栏导航生效');
       const navLabels = await js('window.__pst.sidebarNavLabels()');
       check(navLabels.length === 3 && navLabels.join('/') === '最近改动/全部项目/项目详情', '侧栏三个主导航项', navLabels.join(' | '));
       check(await js('window.__pst.titlebarHasSearch()') === false, '标题栏没有假搜索框');
       check(await js('window.__pst.sideSettingsExists()') === true, '设置入口在侧栏底部');
-      check(await js('window.__pst.sideSettingsBelowRoot()') === true, '设置入口在根目录信息块下方');
+      const obRail = await js('window.__pst.railInfo()');
+      check(!!obRail && obRail.displayed && obRail.width === 240 && obRail.navCount === 3 && !obRail.hasRootRow, '侧栏 240px、3 个导航项、无路径行', JSON.stringify(obRail));
       check(await js('window.__pst.sideSettingsAboveFoot()') === true, '设置入口在版本/本地优先之上');
       check(await js('!!document.querySelector(".sidebar .side-divider")'), '设置入口有分隔线');
       let navOk = true;
@@ -802,8 +830,8 @@ async function runRegression(ctx) {
       check(pblocks.length >= 3, '软件与插件至少三块（AE / C4D / Blender）', JSON.stringify(pblocks.map(b => b.app)));
       check(pblocks.every((b, i) => i === 0 || b.t >= pblocks[i - 1].t + pblocks[i - 1].h), '三块纵向排列互不重叠', JSON.stringify(pblocks));
       check(pblocks.every(b => Math.abs(b.l - pblocks[0].l) <= 1 && b.w > 600), '每块占满一行宽度', JSON.stringify(pblocks));
-      check(pblocks.every(b => b.bg && b.bg !== 'rgba(0, 0, 0, 0)' && b.borderW === '1px' && b.borderStyle === 'solid' && b.radius === 10),
-        '每个软件卡片有独立底色 / 1px 线 / 10px 圆角',
+      check(pblocks.every(b => b.bg && b.bg !== 'rgba(0, 0, 0, 0)' && b.borderW === '1px' && b.borderStyle === 'solid' && b.radius === 12),
+        '每个软件卡片有独立底色 / 1px 线 / 12px 圆角',
         JSON.stringify(pblocks.map(b => ({ app: b.app, bg: b.bg, border: b.borderW + ' ' + b.borderStyle, radius: b.radius }))));
       check(pblocks.every(b => !b.inCard), '三个软件卡片不在同一个大容器内', JSON.stringify(pblocks.map(b => b.inCard)));
       const pGaps = pblocks.slice(1).map((b, i) => b.t - (pblocks[i].t + pblocks[i].h));
@@ -844,7 +872,7 @@ async function runRegression(ctx) {
       const ui = (cfg && cfg.ui) || {};
       check(ui.theme === 'dark' && ui.zoomScale === 110 && ui.fontFamily === 'system' && ui.fontSize === 'small' &&
         ui.density === 'relaxed' && ui.accent === 'indigo' && ui.motion === 'reduced' && ui.sidebarWidth === 260 &&
-        ui.timeFormat === 'absolute' && ui.timeGroup === 'month', '重启后 config.ui 10 项全部保持', JSON.stringify(ui));
+        ui.timeFormat === 'absolute' && ui.timeGroup === 'month' && ui.navLayout === 'side', '重启后 config.ui 10 项 + navLayout 全部保持', JSON.stringify(ui));
       check(await js('window.__pst.appliedTimeGroup()') === 'month', '重启后应用按月分组', await js('window.__pst.appliedTimeGroup()'));
       check(await js('window.__pst.appliedTheme()') === 'dark', '重启后应用深色主题');
       check(await js('window.__pst.appliedAccent()') === 'indigo', '重启后应用靛蓝强调色');
@@ -857,6 +885,9 @@ async function runRegression(ctx) {
       check(Math.abs(ctx.win.webContents.getZoomFactor() - 1.1) < 0.01, '重启后窗口缩放 110%', ctx.win.webContents.getZoomFactor());
       check((await js('getComputedStyle(document.body).fontSize')) === '12px', '重启后正文 12px', await js('getComputedStyle(document.body).fontSize'));
       check(await js('window.__pst.sideSettingsExists()') === true, '重启后设置入口仍在左下角');
+      check(await js('window.__pst.appliedNavLayout()') === 'side', '重启后保留左侧栏导航');
+      const prRail = await js('window.__pst.railInfo()');
+      check(!!prRail && prRail.displayed && prRail.width === 260 && prRail.navCount === 3, '重启后侧栏 260px（外观侧栏宽度）、3 项导航', JSON.stringify(prRail));
 
       await apply({ page: 'all' });
       check(await js('window.__pst.wallGroupSaved()') === 'month', '重启后仍为月份分组', await js('window.__pst.wallGroupSaved()'));
@@ -865,7 +896,7 @@ async function runRegression(ctx) {
       check(Array.isArray(collapsedSaved) && collapsedSaved.length > 0, '重启后仍记得折叠月份', JSON.stringify(collapsedSaved));
       check(await js('window.__pst.wallCollapsedCount()') === collapsedSaved.length, '折叠组数量与配置一致', await js('window.__pst.wallCollapsedCount()'));
       check((await js('Math.round(document.querySelector(".wrow").getBoundingClientRect().height)')) === 62, '重启后列表行高 62px');
-      check((await js('getComputedStyle(document.querySelector(".ph-title")).fontSize')) === '20px', '小字号下页面标题 20px（16px+ 只缩一档）');
+      check((await js('getComputedStyle(document.querySelector(".ph-title")).fontSize')) === '23px', '小字号下页面标题 23px（24px 缩一档）');
       await apply({ onboardingStep: 1 });
       const obFont = await js('getComputedStyle(document.querySelector(".ob-h1")).fontSize');
       const obOver = await js('(function(){var e=document.querySelector(".ob-body");return e?e.scrollHeight-e.clientHeight:0;})()');
@@ -940,22 +971,26 @@ async function runRegression(ctx) {
       check(await js('window.__pst.appliedTheme()') === 'light', '未设置主题时默认浅色');
       check(await js('window.__pst.sidebarWidthApplied()') === '240px', '未设置侧栏时默认 240px', await js('window.__pst.sidebarWidthApplied()'));
       check(await js('window.__pst.appliedTimeFormat()') === 'relative', '未设置时间时默认相对');
+      check(await js('window.__pst.appliedNavLayout()') === 'top', '旧配置未设置 navLayout 时默认 top');
+      check((await js('window.__pst.uiSettings()')).navLayout === 'top', '旧配置迁移补 ui.navLayout=top');
     }
 
     /* ================================================================
-       RC20：老配置回正 + 页面切换后重启保持
+       RC21：老配置回正 + 页面切换后重启保持
        ================================================================ */
     if (mode === 'migrate') {
       check(await waitJs('!!document.querySelector(".page[data-page=\\"recent\\"]")', 15000), '老配置启动进入最近改动');
       check((await js('window.__pst.activeTimeGroup()')) === 'day', '老配置 timeGroup=month 回正为 day', await js('window.__pst.activeTimeGroup()'));
       check((await js('window.__pst.uiSettings()')).timeGroup === 'day', '界面设置读到回正后的 day');
+      check((await js('window.__pst.uiSettings()')).navLayout === 'top', '迁移配置 navLayout 默认 top');
+      check(await js('window.__pst.appliedNavLayout()') === 'top', '迁移后应用顶部导航');
       check((await js('window.__pst.pageGroupControlValue()')) === '相对', '页内分组控件显示「相对」', await js('window.__pst.pageGroupControlValue()'));
       const migCfgBefore = ctx.readConfig();
       check(!!migCfgBefore && migCfgBefore.ui && migCfgBefore.ui.timeGroup === 'month' && migCfgBefore.ui.timeGroupExplicit !== true,
         '未显式选择过的老配置不会被直接信任', migCfgBefore && JSON.stringify({ timeGroup: migCfgBefore.ui.timeGroup, explicit: migCfgBefore.ui.timeGroupExplicit }));
       const migTitles = await js('window.__pst.recentGroupTitles()');
       check(migTitles.length > 0 && migTitles.some(t => /今天|昨天|本周|更早/.test(t)), '最近改动按相对时间分组', JSON.stringify(migTitles));
-      await shot('rc20-migrate-relative.png');
+      await shot('rc21-migrate-relative.png');
 
       check(await click('.page[data-page="recent"] [data-ui="timeGroup"][data-val="month"]'), '页面内可切「按月」');
       check(await waitJs('window.__pst.appliedTimeGroup()==="month"', 5000), '切按月即时生效');
@@ -967,7 +1002,7 @@ async function runRegression(ctx) {
       }
       check(!!migCfg && migCfg.ui && migCfg.ui.timeGroup === 'month' && migCfg.ui.timeGroupExplicit === true,
         '切按月写入 ui.timeGroup=month 与 timeGroupExplicit=true', migCfg && JSON.stringify({ timeGroup: migCfg.ui.timeGroup, explicit: migCfg.ui.timeGroupExplicit }));
-      await shot('rc20-migrate-month.png');
+      await shot('rc21-migrate-month.png');
     }
 
     if (mode === 'migrate-persist') {
@@ -979,7 +1014,7 @@ async function runRegression(ctx) {
         '重启后 config.ui 仍为 month + explicit', keepCfg && JSON.stringify({ timeGroup: keepCfg.ui.timeGroup, explicit: keepCfg.ui.timeGroupExplicit }));
       const keepTitles = await js('window.__pst.recentGroupTitles()');
       check(keepTitles.length > 0 && keepTitles.every(t => /年.*月/.test(t) || /更早/.test(t)), '重启后仍按月分组', JSON.stringify(keepTitles));
-      await shot('rc20-migrate-persist.png');
+      await shot('rc21-migrate-persist.png');
     }
 
     /* 迁移只回正「RC18 自动写入的 month」；week 与用户显式选择必须保留。 */
@@ -994,7 +1029,7 @@ async function runRegression(ctx) {
         '启动只读不写盘，原配置保持 week', wkCfg && JSON.stringify({ timeGroup: wkCfg.ui.timeGroup, explicit: wkCfg.ui.timeGroupExplicit }));
       const wkTitles = await js('window.__pst.recentGroupTitles()');
       check(wkTitles.length > 0 && wkTitles.every(t => /周/.test(t)), '最近改动按周分组', JSON.stringify(wkTitles));
-      await shot('rc20-migrate-week.png');
+      await shot('rc21-migrate-week.png');
     }
 
     if (mode === 'migrate-user-month') {
@@ -1006,16 +1041,16 @@ async function runRegression(ctx) {
       const umCfg = ctx.readConfig();
       check(!!umCfg && umCfg.ui && umCfg.ui.timeGroup === 'month' && umCfg.ui.timeGroupExplicit === true,
         '显式 month 配置原样保留', umCfg && JSON.stringify({ timeGroup: umCfg.ui.timeGroup, explicit: umCfg.ui.timeGroupExplicit }));
-      await shot('rc20-migrate-user-month.png');
+      await shot('rc21-migrate-user-month.png');
     }
 
   } catch (e) {
-    check(false, 'RC20 回归执行异常', e && e.message || e);
+    check(false, 'RC21 回归执行异常', e && e.message || e);
   }
 
   const failed = checks.filter(c => !c.pass);
-  const reportName = 'rc20-reg-' + mode + '.json';
-  console.log('[rc20-reg] RESULT ' + (failed.length ? 'FAIL' : 'PASS') + ' (' + (checks.length - failed.length) + '/' + checks.length + ')');
+  const reportName = 'rc21-reg-' + mode + '.json';
+  console.log('[rc21-reg] RESULT ' + (failed.length ? 'FAIL' : 'PASS') + ' (' + (checks.length - failed.length) + '/' + checks.length + ')');
   try {
     fs.writeFileSync(path.join(dir, reportName), JSON.stringify({
       pass: failed.length === 0,

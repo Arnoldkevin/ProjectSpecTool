@@ -1,0 +1,52 @@
+{
+  "pass": true,
+  "mode": "migrate-week",
+  "checks": [
+    {
+      "name": "应用启动并加载界面状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本 3.0.0-rc.21",
+      "pass": true,
+      "detail": "3.0.0-rc.21"
+    },
+    {
+      "name": "week 老配置启动进入最近改动",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "week 未被回正，保留按周",
+      "pass": true,
+      "detail": "week"
+    },
+    {
+      "name": "页内分组控件显示「按周」",
+      "pass": true,
+      "detail": "按周"
+    },
+    {
+      "name": "界面设置读到 week",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "week 自动视为用户显式选择（不再重置）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "启动只读不写盘，原配置保持 week",
+      "pass": true,
+      "detail": "{\"timeGroup\":\"week\"}"
+    },
+    {
+      "name": "最近改动按周分组",
+      "pass": true,
+      "detail": "[\"本周\"]"
+    }
+  ],
+  "finishedAt": "2026-12-13T08:37:41.837Z"
+}

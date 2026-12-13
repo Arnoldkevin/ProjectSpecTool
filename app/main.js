@@ -201,7 +201,9 @@ const UI_DEFAULTS = {
   sidebarWidth: 240,
   timeFormat: 'relative',
   // RC18：时间分组方式 —— day（今天/昨天/本周/更早，默认）/ week（按周）/ month（按月）
-  timeGroup: 'day'
+  timeGroup: 'day',
+  // RC21：导航布局 —— top（顶栏居中胶囊，默认）/ side（240px 左侧栏）
+  navLayout: 'top'
 };
 
 function normalTheme(v) { return ['light', 'dark', 'system'].indexOf(v) >= 0 ? v : UI_DEFAULTS.theme; }
@@ -214,6 +216,7 @@ function normalMotion(v) { return ['standard', 'reduced'].indexOf(v) >= 0 ? v : 
 function normalSidebarWidth(v) { return [220, 240, 260].indexOf(Number(v)) >= 0 ? Number(v) : UI_DEFAULTS.sidebarWidth; }
 function normalTimeFormat(v) { return ['relative', 'absolute'].indexOf(v) >= 0 ? v : UI_DEFAULTS.timeFormat; }
 function normalTimeGroup(v) { return ['day', 'week', 'month'].indexOf(v) >= 0 ? v : UI_DEFAULTS.timeGroup; }
+function normalNavLayout(v) { return v === 'side' ? 'side' : 'top'; }
 
 const UI_NORMALIZERS = {
   theme: normalTheme,
@@ -225,7 +228,8 @@ const UI_NORMALIZERS = {
   motion: normalMotion,
   sidebarWidth: normalSidebarWidth,
   timeFormat: normalTimeFormat,
-  timeGroup: normalTimeGroup
+  timeGroup: normalTimeGroup,
+  navLayout: normalNavLayout
 };
 
 function normalUiConfig(cfg) {
@@ -1309,7 +1313,7 @@ function createWindow() {
     minWidth: 1100,
     minHeight: 720,
     frame: false,
-    backgroundColor: '#F6F6F3',
+    backgroundColor: '#F6F6F7',
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -1327,7 +1331,7 @@ function createWindow() {
     mainWindow.show();
     try { applyUiZoom(loadConfig().ui.zoomScale); } catch (e) {}
     // 启动后静默检查一次更新：失败不弹窗，不打断当前工作。
-    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE && !process.env.PST_RC10_CAPTURE && !process.env.PST_RC11_CAPTURE && !process.env.PST_RC12_CAPTURE && !process.env.PST_RC13_CAPTURE && !process.env.PST_RC14_CAPTURE && !process.env.PST_RC15_CAPTURE && !process.env.PST_RC16_CAPTURE && !process.env.PST_RC17_CAPTURE && !process.env.PST_RC18_CAPTURE && !process.env.PST_RC20_CAPTURE) updater.scheduleStartupCheck();
+    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE && !process.env.PST_RC10_CAPTURE && !process.env.PST_RC11_CAPTURE && !process.env.PST_RC12_CAPTURE && !process.env.PST_RC13_CAPTURE && !process.env.PST_RC14_CAPTURE && !process.env.PST_RC15_CAPTURE && !process.env.PST_RC16_CAPTURE && !process.env.PST_RC17_CAPTURE && !process.env.PST_RC18_CAPTURE && !process.env.PST_RC21_CAPTURE) updater.scheduleStartupCheck();
     if (process.env.PST_CAPTURE_DIR) {
       setTimeout(() => runCapture(mainWindow, process.env.PST_CAPTURE_DIR), 400);
     }
@@ -1354,26 +1358,26 @@ async function runCapture(win, dir) {
       await new Promise(r => setTimeout(r, 200));
     }
 
-    // RC20 回归：页头精简 / 工具条重排 / 详情统计 chips / 整高检查器
-    if (process.env.PST_RC20_REG) {
-      const { runRegression } = require('./regression-rc20');
+    // RC21 回归：顶栏 56 + 居中胶囊 / 侧栏切换 / 新中性配色 / 全功能回归
+    if (process.env.PST_RC21_REG) {
+      const { runRegression } = require('./regression-rc21');
       const r = await runRegression({
         win, dir,
-        mode: String(process.env.PST_RC20_REG),
+        mode: String(process.env.PST_RC21_REG),
         computeRenamePlan,
         readConfig: readConfigObject,
         userConfigPath,
         dialog
       });
-      console.log('[capture] rc20 regression ->', r.pass ? 'PASS' : 'FAIL');
+      console.log('[capture] rc21 regression ->', r.pass ? 'PASS' : 'FAIL');
       app.exit(r.pass ? 0 : 1);
       return;
     }
 
-    // RC20 交付截图：最近改动 / 全部项目工具条 / 详情统计 chips / 整高检查器
-    if (process.env.PST_RC20_CAPTURE) {
-      const { runShotCapture } = require('./shot-capture-rc20');
-      await runShotCapture({ win, dir, mode: String(process.env.PST_RC20_CAPTURE), state: st });
+    // RC21 交付截图：新顶栏 / 侧栏模式 / 全站新配色 / 全功能页面
+    if (process.env.PST_RC21_CAPTURE) {
+      const { runShotCapture } = require('./shot-capture-rc21');
+      await runShotCapture({ win, dir, mode: String(process.env.PST_RC21_CAPTURE), state: st });
       console.log('[capture] done ->', dir);
       app.quit();
       return;

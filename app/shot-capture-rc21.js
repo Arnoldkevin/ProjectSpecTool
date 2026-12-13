@@ -1,8 +1,8 @@
 'use strict';
 
-/* shot-capture-rc20.js — RC20 交付验收
+/* shot-capture-rc21.js — RC21 交付验收
  *
- * 由 run-rc20-shots.js 启动真实 Electron：
+ * 由 run-rc21-shots.js 启动真实 Electron：
  *   最近改动删右上统计与副标题；全部项目删副标题并重排工具条；
  *   项目详情统计 chips 并入标题下、右上无独立数字块；
  *   检查器恢复 RC18 整高右侧面板（内容变窄、页头左侧不动）；
@@ -19,7 +19,7 @@ async function runShotCapture({ win, dir, mode, state }) {
   const checks = [];
   const check = (pass, name, detail) => {
     checks.push({ name, pass: !!pass, detail: detail == null ? '' : String(detail) });
-    console.log('[rc20-shots] ' + (pass ? 'PASS' : 'FAIL') + ' ' + name + (detail == null ? '' : ' :: ' + detail));
+    console.log('[rc21-shots] ' + (pass ? 'PASS' : 'FAIL') + ' ' + name + (detail == null ? '' : ' :: ' + detail));
   };
   const js = code => win.webContents.executeJavaScript(code);
   const waitJs = async (expr, timeout) => {
@@ -40,7 +40,10 @@ async function runShotCapture({ win, dir, mode, state }) {
   };
   const apply = async spec => { await js('window.__pst.apply(' + JSON.stringify(spec) + ')'); await sleep(300); };
   const click = sel => js('(function(){var e=document.querySelector(' + JSON.stringify(sel) + ');if(!e||e.disabled)return false;e.click();return true;})()');
-  const escClose = () => js('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})); true');
+  const escClose = async () => {
+    try { await js('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))'); return true; }
+    catch (e) { return false; }
+  };
   const resize = async (w, h) => {
     if (win.isMaximized()) win.unmaximize();
     try { win.setMinimumSize(600, 600); } catch (e) {}
@@ -72,8 +75,9 @@ async function runShotCapture({ win, dir, mode, state }) {
   const finish = () => {
     out.pass = checks.every(c => c.pass);
     out.finishedAt = new Date().toISOString();
-    fs.writeFileSync(path.join(dir, 'rc20-checks.json'), JSON.stringify(out, null, 2) + '\n', 'utf8');
-    console.log('[rc20-shots] report -> rc20-checks.json', out.pass ? 'PASS' : 'FAIL');
+    const reportName = mode === 'full' ? 'rc21-checks.json' : ('rc21-checks-' + mode + '.json');
+    fs.writeFileSync(path.join(dir, reportName), JSON.stringify(out, null, 2) + '\n', 'utf8');
+    console.log('[rc21-shots] report -> ' + reportName, out.pass ? 'PASS' : 'FAIL');
     return out;
   };
 
@@ -85,6 +89,81 @@ async function runShotCapture({ win, dir, mode, state }) {
     check((await js('window.__pst.activeTimeGroup()')) === 'day', '重启后默认相对分组', await js('window.__pst.activeTimeGroup()'));
     return finish();
   }
+
+  /* 第二次启动：验证 navLayout=side 已从 config.ui 读回并保留 */
+  if (mode === 'restart-nav') {
+    await resize(1280, 900);
+    await apply({ page: 'recent' });
+    const navSaved = await js('window.__pst.navLayoutSaved()');
+    const appliedNav = await js('window.__pst.appliedNavLayout()');
+    const rail = await js('window.__pst.railInfo()');
+    const tb2 = await js('window.__pst.topbarInfo()');
+    check(navSaved === 'side', '重启后 config.ui.navLayout 仍为 side', navSaved);
+    check(appliedNav === 'side', '重启后 body[data-nav=side] 生效', appliedNav);
+    check(!!rail && rail.displayed && rail.width === 240 && rail.navCount === 3,
+      '重启后左侧栏 240px、3 个导航项', JSON.stringify(rail));
+    check(!!tb2 && tb2.topnavVisible === false, '重启后顶栏中间胶囊仍隐藏', tb2 && tb2.topnavVisible);
+    await shot('rc21-重启保留-侧栏模式.png');
+    check(await click('#nav-toggle'), '重启后可切回顶部导航');
+    await sleep(500);
+    check((await js('window.__pst.appliedNavLayout()')) === 'top', '切回 top 生效', await js('window.__pst.appliedNavLayout()'));
+    const backTb = await js('window.__pst.topbarInfo()');
+    check(!!backTb && backTb.topnavVisible === true && backTb.pillCount === 4, 'top 模式顶栏四枚胶囊恢复', backTb && backTb.pillCount);
+    return finish();
+  }
+
+  /* ============================================================
+     0. RC21 外壳：56px 顶栏 / 四胶囊居中 / 30px 切换 / 新配色
+     ============================================================ */
+  await resize(1280, 900);
+  await apply({ page: 'recent', navLayout: 'top' });
+  const tb1280 = await js('window.__pst.topbarInfo()');
+  check(!!tb1280 && tb1280.height === 56, '顶栏高度 56px', tb1280 && tb1280.height);
+  check(!!tb1280 && tb1280.pillCount === 4, '顶栏四枚导航胶囊', tb1280 && tb1280.pillCount);
+  check(!!tb1280 && tb1280.centerOffset <= 0.5, '1280 四胶囊严格居中（偏移 0）', tb1280 && tb1280.centerOffset);
+  check(!!tb1280 && tb1280.navToggle && tb1280.navToggle.width === 30 && tb1280.navToggle.height === 30,
+    '侧栏切换按钮 30×30', tb1280 && JSON.stringify(tb1280.navToggle));
+  check(!!tb1280 && tb1280.windowRightGap === 12, '窗口按钮右缘距窗口 12px', tb1280 && tb1280.windowRightGap);
+  check(!!tb1280 && tb1280.appRegion === 'drag', '顶栏整条可拖动', tb1280 && tb1280.appRegion);
+  const navRegions = await js('window.__pst.titlebarButtonRegions()');
+  check(Array.isArray(navRegions) && navRegions.length >= 8 && navRegions.every(r => r === 'no-drag'),
+    '顶栏全部按钮 no-drag', JSON.stringify(navRegions));
+  const auditLight = await js('window.__pst.themeAudit()');
+  check(!!auditLight && auditLight.bodyBg === 'rgb(246, 246, 247)', '浅色画布为 #F6F6F7', auditLight && auditLight.bodyBg);
+  check(!!auditLight && auditLight.tokens.paper === '#F6F6F7' && auditLight.tokens.surface === '#FFFFFF',
+    '浅色令牌：画布 #F6F6F7 / 卡片 #FFFFFF', auditLight && JSON.stringify(auditLight.tokens));
+  check(!!auditLight && auditLight.warmCount === 0, '浅色无 RC20 暖纸色 / 旧令牌残留', auditLight && auditLight.warmSamples.join(' | '));
+  const contrastLight = await js('window.__pst.contrastAudit()');
+  check(!!contrastLight && contrastLight.inkPaper >= 7 && contrastLight.steelPaper >= 4.5,
+    '浅色对比度：正文 ' + (contrastLight && contrastLight.inkPaper) + ':1，次级 ' + (contrastLight && contrastLight.steelPaper) + ':1',
+    JSON.stringify(contrastLight));
+  await js('window.__pst.setUi("theme","dark")');
+  await sleep(600);
+  await apply({ page: 'recent' });
+  const auditDark = await js('window.__pst.themeAudit()');
+  check(!!auditDark && auditDark.bodyBg === 'rgb(17, 18, 20)', '深色画布为 #111214', auditDark && auditDark.bodyBg);
+  check(!!auditDark && auditDark.warmCount === 0, '深色无旧暖色令牌残留', auditDark && auditDark.warmSamples.join(' | '));
+  const contrastDark = await js('window.__pst.contrastAudit()');
+  check(!!contrastDark && contrastDark.inkPaper >= 7 && contrastDark.steelPaper >= 4.5,
+    '深色对比度：正文 ' + (contrastDark && contrastDark.inkPaper) + ':1，次级 ' + (contrastDark && contrastDark.steelPaper) + ':1',
+    JSON.stringify(contrastDark));
+  await js('window.__pst.setUi("theme","light")');
+  await sleep(600);
+
+  /* 侧栏模式：240px、激活浅 Jade、无路径行 */
+  await apply({ page: 'recent', navLayout: 'side' });
+  const railTop = await js('window.__pst.railInfo()');
+  check(!!railTop && railTop.displayed && railTop.width === 240, '侧栏模式左栏 240px', railTop && railTop.width);
+  check(!!railTop && railTop.navCount === 3 && railTop.itemHeight === 36, '侧栏 3 个导航项、行高 36px', railTop && JSON.stringify({ nav: railTop.navCount, h: railTop.itemHeight }));
+  check(!!railTop && !railTop.hasRootRow, '侧栏没有路径行', railTop && railTop.hasRootRow);
+  check(!!railTop && /最近改动/.test(railTop.activeText) && /230, 242, 240/.test(railTop.activeBg) && /11, 92, 86/.test(railTop.activeFg),
+    '侧栏激活态 #E6F2F0 底 + #0B5C56 字', railTop && JSON.stringify({ bg: railTop.activeBg, fg: railTop.activeFg }));
+  const tbSide = await js('window.__pst.topbarInfo()');
+  check(!!tbSide && tbSide.topnavVisible === false, '侧栏模式隐藏顶栏胶囊', tbSide && tbSide.topnavVisible);
+  check(!!tbSide && tbSide.navToggle && tbSide.navToggle.pressed === 'true', '侧栏模式切换按钮为按下态', tbSide && tbSide.navToggle && tbSide.navToggle.pressed);
+  await apply({ page: 'recent', navLayout: 'top' });
+  const tbTop = await js('window.__pst.topbarInfo()');
+  check(!!tbTop && tbTop.topnavVisible === true && tbTop.pillCount === 4, '顶栏模式恢复四枚胶囊', tbTop && tbTop.pillCount);
 
   const active = state.activeProject || null;
   const projectPath = active ? active.path : (await js('window.__pst.firstProjectPath()'));
@@ -182,8 +261,8 @@ async function runShotCapture({ win, dir, mode, state }) {
   const tools = await js('window.__pst.pheadToolsInfo()');
   check(!!before && !!after && Math.abs((before.content - after.content) - 380) <= 6,
     '打开检查器后内容区宽度减少约 380px（±6px）', before && after && (before.content + ' -> ' + after.content));
-  check(!!inspBox && inspBox.position === 'static' && near(inspBox.top, 44, 1) && near(inspBox.bottom, inspBox.pageBottom, 1),
-    '检查器 top=44 紧贴标题栏下沿、高度到底部', JSON.stringify(inspBox));
+  check(!!inspBox && inspBox.position === 'static' && near(inspBox.top, 56, 1) && near(inspBox.bottom, inspBox.pageBottom, 1),
+    '检查器 top=56 紧贴顶栏下沿、高度到底部', JSON.stringify(inspBox));
   check(!!inspBox && near(inspBox.width, 380, 1), '检查器默认宽 380px', inspBox && inspBox.width);
   check(!!headBefore && !!headAfter && sameLeftTop(headBefore.icon, headAfter.icon, 1) &&
     sameLeftTop(headBefore.name, headAfter.name, 1) && near(headBefore.chipsRect.left, headAfter.chipsRect.left, 1) &&
@@ -300,7 +379,7 @@ async function runShotCapture({ win, dir, mode, state }) {
   const outInsp = await js('window.__pst.inspectorBox()');
   check(!!outBefore && !!outAfter && Math.abs((outBefore.content - outAfter.content) - 380) <= 6,
     '产出检查器打开后内容区同样变窄约 380px', outBefore && outAfter && (outBefore.content + ' -> ' + outAfter.content));
-  check(!!outInsp && near(outInsp.top, 44, 1) && near(outInsp.bottom, outInsp.pageBottom, 1),
+  check(!!outInsp && near(outInsp.top, 56, 1) && near(outInsp.bottom, outInsp.pageBottom, 1),
     '产出检查器同样整高贴右', JSON.stringify(outInsp));
   check(!!outAfter && !!outAfter.table && !outAfter.table.overflow,
     '1280 打开产出检查器后产出表无横向滚动', outAfter && JSON.stringify(outAfter.table));
@@ -321,7 +400,7 @@ async function runShotCapture({ win, dir, mode, state }) {
   const recentHeadAfter = await js('window.__pst.recentHeaderInfo()');
   check(!!recentBefore && !!recentAfter && Math.abs((recentBefore.content - recentAfter.content) - 380) <= 6,
     '最近改动打开检查器后内容区宽度减少约 380px（±6px）', recentBefore && recentAfter && (recentBefore.content + ' -> ' + recentAfter.content));
-  check(!!recentInsp && near(recentInsp.top, 44, 1) && near(recentInsp.bottom, recentInsp.pageBottom, 1),
+  check(!!recentInsp && near(recentInsp.top, 56, 1) && near(recentInsp.bottom, recentInsp.pageBottom, 1),
     '最近改动检查器整高贴右', JSON.stringify(recentInsp));
   check(!!recentHeadAfter && !recentHeadAfter.hasStats && !recentHeadAfter.hasSub && recentHeadAfter.chip && !recentHeadAfter.chip.off,
     '最近改动检查器打开后仍无统计 / 副标题，chip 仍在', JSON.stringify({ stats: recentHeadAfter && recentHeadAfter.hasStats, sub: recentHeadAfter && recentHeadAfter.hasSub }));
@@ -339,7 +418,7 @@ async function runShotCapture({ win, dir, mode, state }) {
   await sleep(300);
   const nearInsp = await js('window.__pst.inspectorBox()');
   const viewport = await js('({ w: innerWidth, h: innerHeight })');
-  check(!!nearInsp && nearInsp.position === 'fixed' && nearInsp.top >= 42 && nearInsp.top <= 46 &&
+  check(!!nearInsp && nearInsp.position === 'fixed' && nearInsp.top >= 55 && nearInsp.top <= 57 &&
     Math.abs(nearInsp.right - viewport.w) <= 1,
     '900 宽详情检查器为 fixed 浮层、贴视口右侧自标题栏下沿', JSON.stringify({ insp: nearInsp, viewport }));
   check(!!nearInsp && nearInsp.bottom >= viewport.h - 1, '900 宽检查器高度到底部', JSON.stringify({ bottom: nearInsp && nearInsp.bottom, viewport }));
@@ -356,7 +435,7 @@ async function runShotCapture({ win, dir, mode, state }) {
   check(await waitJs('!!document.querySelector("#inspector")', 6000), '900 宽最近改动检查器打开');
   await sleep(300);
   const recentNear = await js('window.__pst.inspectorBox()');
-  check(!!recentNear && recentNear.position === 'fixed' && recentNear.top >= 42 && recentNear.top <= 46 &&
+  check(!!recentNear && recentNear.position === 'fixed' && recentNear.top >= 55 && recentNear.top <= 57 &&
     Math.abs(recentNear.right - viewport.w) <= 1,
     '900 宽最近改动检查器为 fixed 浮层', JSON.stringify(recentNear));
   await shot('14-最近改动-900-浮层.png');
@@ -400,11 +479,165 @@ async function runShotCapture({ win, dir, mode, state }) {
   await sleep(450);
   check((await js('window.__pst.activeTimeGroup()')) === 'day', '全部项目切回相对分组', await js('window.__pst.activeTimeGroup()'));
 
-  /* 收尾：回到最近改动，保持浅色 */
-  await resize(1440, 900);
+  /* ============================================================
+     7. RC21 交付截图：新视觉全站（浅/深、列表/卡片、设置、引导、弹窗、插件、更新）
+     ============================================================ */
+  await resize(1280, 900);
   await js('window.__pst.setUi("theme","light")');
   await sleep(500);
+
+  await apply({ page: 'recent', navLayout: 'top' });
+  await shot('rc21-最近改动-浅色-1280.png');
+  await js('window.__pst.setUi("theme","dark")');
+  await sleep(550);
   await apply({ page: 'recent' });
+  await shot('rc21-最近改动-深色-1280.png');
+  await js('window.__pst.setUi("theme","light")');
+  await sleep(450);
+
+  await apply({ page: 'all', wallMode: 'list' });
+  await shot('rc21-全部项目-列表-浅色-1280.png');
+  await js('window.__pst.setUi("theme","dark")');
+  await sleep(500);
+  await apply({ page: 'all', wallMode: 'list' });
+  await shot('rc21-全部项目-列表-深色-1280.png');
+  await apply({ page: 'all', wallMode: 'cards' });
+  await shot('rc21-全部项目-卡片-深色-1280.png');
+  await js('window.__pst.setUi("theme","light")');
+  await sleep(500);
+  await apply({ page: 'all', wallMode: 'cards' });
+  await shot('rc21-全部项目-卡片-浅色-1280.png');
+
+  await apply({ page: 'detail', detailPath: projectPath, detailView: 'eng' });
+  await shot('rc21-项目详情-浅色-检查器关-1280.png');
+  check(await click('.page-detail .erow'), '交付截图：详情行打开检查器');
+  check(await waitJs('!!document.querySelector("#inspector")', 6000), '交付截图：详情检查器打开');
+  await sleep(300);
+  await shot('rc21-项目详情-浅色-检查器开-1280.png');
+  await escClose();
+  await sleep(250);
+  await js('window.__pst.setUi("theme","dark")');
+  await sleep(550);
+  await apply({ page: 'detail', detailPath: projectPath, detailView: 'eng' });
+  await shot('rc21-项目详情-深色-检查器关-1280.png');
+  check(await click('.page-detail .erow'), '交付截图：深色详情行打开检查器');
+  check(await waitJs('!!document.querySelector("#inspector")', 6000), '交付截图：深色详情检查器打开');
+  await sleep(300);
+  await shot('rc21-项目详情-深色-检查器开-1280.png');
+  await escClose();
+  await sleep(250);
+
+  /* 设置整窗页：顶栏保留、胶囊可见、设置胶囊激活、侧栏切换隐藏（回到浅色再截） */
+  await js('window.__pst.setUi("theme","light")');
+  await sleep(550);
+  await apply({ page: 'settings', settingsSection: 'root' });
+  const setTb = await js('window.__pst.topbarInfo()');
+  const setPillActive = await js('!!document.querySelector(".topnav .navi[data-page=settings][aria-current=true]")');
+  check(!!setTb && setTb.topnavVisible && setTb.pillCount === 4, '设置页保留顶栏四枚胶囊', setTb && setTb.pillCount);
+  check(!!setTb && setTb.navToggle && setTb.navToggle.displayed === false, '设置页隐藏侧栏切换按钮', setTb && JSON.stringify(setTb.navToggle));
+  check(setPillActive === true, '设置页「设置」胶囊激活');
+  check(await js('!!document.querySelector("#settings-shell .set-back")'), '设置页保留「返回应用」');
+  await shot('rc21-设置-浅色-1280.png');
+  await apply({ page: 'settings', settingsSection: 'appearance' });
+  const uiRows = await js('window.__pst.settingsRowCount()');
+  const uiRowKeys = await js('window.__pst.settingsRowKeys()');
+  check(uiRows === 10 && uiRowKeys.join(',') === 'theme,zoom,fontFamily,fontSize,density,accent,motion,sidebarWidth,timeFormat,timeGroup', '外观页 10 项设置齐全', uiRowKeys.join(' | '));
+  await shot('rc21-设置-外观-浅色-1280.png');
+  await js('window.__pst.setUi("theme","dark")');
+  await sleep(550);
+  await apply({ page: 'settings', settingsSection: 'appearance' });
+  const darkAuditSet = await js('window.__pst.themeAudit()');
+  check(!!darkAuditSet && darkAuditSet.bodyBg === 'rgb(17, 18, 20)', '设置页深色画布 #111214', darkAuditSet && darkAuditSet.bodyBg);
+  await shot('rc21-设置-外观-深色-1280.png');
+  await apply({ page: 'settings', settingsSection: 'root' });
+  await shot('rc21-设置-深色-1280.png');
+  await js('window.__pst.setUi("theme","light")');
+  await sleep(500);
+
+  /* 插件页 */
+  await apply({ page: 'settings', settingsSection: 'plugins' });
+  await js('window.__pst.refreshPlugins()');
+  await sleep(900);
+  const plugRows = await js('window.__pst.pluginRows()');
+  const plugHeads = await js('window.__pst.pluginHeadInfo()');
+  check(Array.isArray(plugHeads) && plugHeads.length >= 2, '插件页按软件分行', plugHeads && plugHeads.length);
+  check(Array.isArray(plugRows) && plugRows.length >= 2, '插件页有安装目标行', plugRows && plugRows.length);
+  await shot('rc21-插件页-1280.png');
+
+  /* 默认值弹窗 */
+  await apply({ page: 'all' });
+  await js('window.__pst.openDefaultsModal()');
+  await sleep(350);
+  check(await js('window.__pst.defaultsModalOpen()'), '默认值弹窗可打开');
+  await shot('rc21-默认值弹窗-1280.png');
+  await js('window.__pst.closeDefaultsModal()');
+  await sleep(200);
+
+  /* 引导 */
+  await apply({ page: 'recent', onboardingStep: 1 });
+  await shot('rc21-引导-1280.png');
+  await apply({ onboarding: false });
+  await sleep(250);
+
+  /* 更新条：顶栏胶囊 + 设置关于页 */
+  await js('window.__pst.setUpdateState({ status:"available", latestVersion:"3.0.0-rc.22", currentVersion:"3.0.0-rc.21", canCheck:true, canDownload:true, feed:"github", feedLabel:"GitHub · Arnoldkevin/ProjectSpecTool" })');
+  await apply({ page: 'recent' });
+  await sleep(250);
+  const tbUpdate = await js('window.__pst.topbarInfo()');
+  check(!!tbUpdate && tbUpdate.update && !tbUpdate.update.hidden && tbUpdate.update.height === 26 && tbUpdate.update.dot,
+    '更新胶囊 26px、白底描边 + 琥珀点', tbUpdate && JSON.stringify(tbUpdate.update));
+  await shot('rc21-更新条-1280.png');
+  await apply({ page: 'settings', settingsSection: 'about' });
+  await shot('rc21-更新条-关于页-1280.png');
+  await js('window.__pst.setUpdateState(null)');
+  await sleep(200);
+
+  /* 1100 顶栏 / 1100 侧栏模式 */
+  await resize(1100, 820);
+  await apply({ page: 'recent', navLayout: 'top' });
+  const tb1100 = await js('window.__pst.topbarInfo()');
+  check(!!tb1100 && tb1100.height === 56 && tb1100.pillCount === 4 && tb1100.centerOffset <= 0.5,
+    '1100 顶栏四胶囊居中（偏移 0）', tb1100 && JSON.stringify({ h: tb1100.height, off: tb1100.centerOffset }));
+  const overflow1100 = await js('document.documentElement.scrollWidth');
+  check(overflow1100 === 1100, '1100 顶栏模式无横向溢出', overflow1100);
+  await shot('rc21-1100-顶栏-最近改动.png');
+  await apply({ page: 'recent', navLayout: 'side' });
+  const rail1100 = await js('window.__pst.railInfo()');
+  const tb1100s = await js('window.__pst.topbarInfo()');
+  check(!!rail1100 && rail1100.displayed && rail1100.width === 240, '1100 侧栏 240px', rail1100 && rail1100.width);
+  check(!!tb1100s && tb1100s.topnavVisible === false, '1100 侧栏模式顶栏胶囊隐藏', tb1100s && tb1100s.topnavVisible);
+  const overflow1100s = await js('document.documentElement.scrollWidth');
+  check(overflow1100s === 1100, '1100 侧栏模式无横向溢出', overflow1100s);
+  await shot('rc21-1100-侧栏-最近改动.png');
+  /* 1100 + 侧栏下详情 8 chips 单行 */
+  await apply({ page: 'detail', detailPath: projectPath, detailView: 'eng' });
+  const chips1100s = await js('window.__pst.detailChipsLayout()');
+  check(!!chips1100s && chips1100s.count === 8 && chips1100s.lines === 1 && !chips1100s.overflow,
+    '1100 + 240 侧栏：8 chips 单行不溢出', chips1100s && JSON.stringify({ lines: chips1100s.lines, cw: chips1100s.clientWidth, sw: chips1100s.scrollWidth }));
+  await shot('rc21-1100-侧栏-项目详情.png');
+  await apply({ page: 'recent', navLayout: 'top' });
+
+  /* 900 详情浮层交付图（另存一份带 rc21 前缀） */
+  await resize(900, 900);
+  await apply({ page: 'detail', detailPath: projectPath, detailView: 'eng' });
+  check(await click('.page-detail .erow'), '900 详情行可打开浮层');
+  check(await waitJs('!!document.querySelector("#inspector")', 6000), '900 详情检查器打开');
+  await sleep(300);
+  const insp900 = await js('window.__pst.inspectorBox()');
+  check(!!insp900 && insp900.position === 'fixed' && insp900.top >= 55 && insp900.top <= 57,
+    '900 详情检查器为顶栏下沿浮层', insp900 && JSON.stringify({ pos: insp900.position, top: insp900.top }));
+  await shot('rc21-900-详情-检查器浮层.png');
+  await escClose();
+  await sleep(250);
+
+  /* 收尾：保存侧栏布局（供第二次启动验证持久化），回到最近改动浅色 */
+  await resize(1280, 900);
+  await js('window.__pst.setUi("theme","light")');
+  await sleep(500);
+  await js('window.__pst.setUi("navLayout","side")');
+  await sleep(900);
+  check((await js('window.__pst.navLayoutSaved()')) === 'side', '侧栏布局写入 config.ui.navLayout', await js('window.__pst.navLayoutSaved()'));
+  check((await js('window.__pst.appliedNavLayout()')) === 'side', '侧栏布局即时生效', await js('window.__pst.appliedNavLayout()'));
 
   return finish();
 }

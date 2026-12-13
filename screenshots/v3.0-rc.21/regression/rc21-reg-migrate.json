@@ -1,0 +1,72 @@
+{
+  "pass": true,
+  "mode": "migrate",
+  "checks": [
+    {
+      "name": "应用启动并加载界面状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本 3.0.0-rc.21",
+      "pass": true,
+      "detail": "3.0.0-rc.21"
+    },
+    {
+      "name": "老配置启动进入最近改动",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "老配置 timeGroup=month 回正为 day",
+      "pass": true,
+      "detail": "day"
+    },
+    {
+      "name": "界面设置读到回正后的 day",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "迁移配置 navLayout 默认 top",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "迁移后应用顶部导航",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "页内分组控件显示「相对」",
+      "pass": true,
+      "detail": "相对"
+    },
+    {
+      "name": "未显式选择过的老配置不会被直接信任",
+      "pass": true,
+      "detail": "{\"timeGroup\":\"month\"}"
+    },
+    {
+      "name": "最近改动按相对时间分组",
+      "pass": true,
+      "detail": "[\"今天\"]"
+    },
+    {
+      "name": "页面内可切「按月」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "切按月即时生效",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "切按月写入 ui.timeGroup=month 与 timeGroupExplicit=true",
+      "pass": true,
+      "detail": "{\"timeGroup\":\"month\",\"explicit\":true}"
+    }
+  ],
+  "finishedAt": "2026-12-13T08:37:38.964Z"
+}

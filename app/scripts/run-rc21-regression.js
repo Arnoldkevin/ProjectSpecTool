@@ -1,13 +1,13 @@
 'use strict';
 
-/* run-rc20-regression.js — RC20 真机回归（v4 版式）
+/* run-rc21-regression.js — RC21 真机回归（v4 版式）
  *
  *   cd app
- *   node scripts/run-rc20-regression.js
+ *   node scripts/run-rc21-regression.js
  *
  * 依次启动 9 次真实 Electron（write/persist 共用 userData 与临时根，migrate-persist 复用 migrate）：
- *   1) write              标记 / 备注 / 改名 / 全窗设置 9 项外观 / 月份折叠 / 产出备注
- *   2) persist            同一用户配置重启，验证 9 项外观 / 折叠 / 产出备注保持
+ *   1) write              标记 / 备注 / 改名 / 全窗设置 10 项外观 + 导航切换 / 月份折叠 / 产出备注
+ *   2) persist            同一用户配置重启，验证 10 项外观、navLayout 侧栏保留 / 折叠 / 产出备注保持
  *   3) onboarding-full    四步引导 + 示例项目 + 设置 13 项 + 详情页
  *   4) onboarding-empty   空目录首次启动 + 跳过 + 新用户默认值
  *   5) olduser            老用户升级（有根目录、无 onboardingCompleted、旧 fontScale/density）
@@ -17,7 +17,7 @@
  *   9) migrate-user-month 用户显式选择的 month 不被重置
  *
  * 运行前后快照 D:\Project\2026 与真实插件目录，确认零写入。
- * 报告输出到 screenshots/v3.0-rc.20/regression/（可用 PST_RC20_REG_OUT 覆盖）。
+ * 报告输出到 screenshots/v3.0-rc.21/regression/（可用 PST_RC21_REG_OUT 覆盖）。
  */
 
 const fs = require('fs');
@@ -28,16 +28,16 @@ const { spawnSync } = require('child_process');
 const appDir = path.resolve(__dirname, '..');
 const repoDir = path.resolve(appDir, '..');
 const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
-const base = process.env.PST_RC20_REG_TEMP
-  ? path.resolve(process.env.PST_RC20_REG_TEMP)
-  : path.join(os.tmpdir(), 'pst-rc20-reg-' + stamp);
-const outDir = process.env.PST_RC20_REG_OUT
-  ? path.resolve(process.env.PST_RC20_REG_OUT)
-  : path.join(repoDir, 'screenshots', 'v3.0-rc.20', 'regression');
+const base = process.env.PST_RC21_REG_TEMP
+  ? path.resolve(process.env.PST_RC21_REG_TEMP)
+  : path.join(os.tmpdir(), 'pst-rc21-reg-' + stamp);
+const outDir = process.env.PST_RC21_REG_OUT
+  ? path.resolve(process.env.PST_RC21_REG_OUT)
+  : path.join(repoDir, 'screenshots', 'v3.0-rc.21', 'regression');
 
 function mkdirp(d) { fs.mkdirSync(d, { recursive: true }); }
 function rm(d) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) {} }
-function log(m) { console.log('[rc20-reg] ' + m); }
+function log(m) { console.log('[rc21-reg] ' + m); }
 
 mkdirp(base);
 mkdirp(outDir);
@@ -64,9 +64,9 @@ for (const k of ['writeRoot', 'userDataWrite', 'onboardRoot', 'userDataOnboard',
   'userDataMigrateWeek', 'userDataMigrateUserMonth', 'pluginTargets']) mkdirp(paths[k]);
 
 const fixture = spawnSync(process.execPath, [path.join(appDir, 'scripts', 'build-write-fixture.js'), paths.writeRoot], { stdio: 'inherit' });
-if (fixture.status !== 0) { console.error('[rc20-reg] 写入 fixture 生成失败'); process.exit(1); }
+if (fixture.status !== 0) { console.error('[rc21-reg] 写入 fixture 生成失败'); process.exit(1); }
 const fixture2 = spawnSync(process.execPath, [path.join(appDir, 'scripts', 'build-write-fixture.js'), paths.oldUserRoot, '--mini'], { stdio: 'inherit' });
-if (fixture2.status !== 0) { console.error('[rc20-reg] 老用户 fixture 生成失败'); process.exit(1); }
+if (fixture2.status !== 0) { console.error('[rc21-reg] 老用户 fixture 生成失败'); process.exit(1); }
 
 fs.writeFileSync(path.join(paths.userDataWrite, 'config.json'), JSON.stringify({
   projectsRoot: paths.writeRoot,
@@ -87,7 +87,7 @@ fs.writeFileSync(path.join(paths.userDataOld, 'config.json'), JSON.stringify({
   density: 'compact'
 }, null, 2) + '\n', 'utf8');
 
-/* RC20 老配置：RC18 曾把 wallGroupMode=month 写成 ui.timeGroup=month（无 explicit） */
+/* RC21 老配置：RC18 曾把 wallGroupMode=month 写成 ui.timeGroup=month（无 explicit） */
 fs.writeFileSync(path.join(paths.userDataMigrate, 'config.json'), JSON.stringify({
   projectsRoot: paths.writeRoot,
   defaultAuthor: '凯文',
@@ -139,11 +139,11 @@ fs.writeFileSync(path.join(paths.userDataMigrateUserMonth, 'config.json'), JSON.
 
 let electronPath;
 try { electronPath = require('electron'); } catch (e) {
-  console.error('[rc20-reg] 未找到 electron，请先在 app/ 下执行 npm install');
+  console.error('[rc21-reg] 未找到 electron，请先在 app/ 下执行 npm install');
   process.exit(1);
 }
 if (typeof electronPath !== 'string') {
-  console.error('[rc20-reg] 无法解析 electron 可执行文件路径（请用 node 运行本脚本）');
+  console.error('[rc21-reg] 无法解析 electron 可执行文件路径（请用 node 运行本脚本）');
   process.exit(1);
 }
 
@@ -221,70 +221,70 @@ const beforePlugins = snapshotPlugins();
 
 const results = {};
 results.write = runApp('写操作（标记 / 备注 / 改名）', {
-  PST_CAPTURE_DIR: outDir, PST_RC20_REG: 'write',
+  PST_CAPTURE_DIR: outDir, PST_RC21_REG: 'write',
   PST_E2E_ROOT: paths.writeRoot, PST_USER_DATA: paths.userDataWrite,
   PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets, PST_PLUGIN_E2E: '1'
 });
-results.write.report = readReport('rc20-reg-write.json');
+results.write.report = readReport('rc21-reg-write.json');
 
 results.persist = runApp('重启保持（外观 / 月份折叠 / 产出备注）', {
-  PST_CAPTURE_DIR: outDir, PST_RC20_REG: 'persist',
+  PST_CAPTURE_DIR: outDir, PST_RC21_REG: 'persist',
   PST_E2E_ROOT: paths.writeRoot, PST_USER_DATA: paths.userDataWrite,
   PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
 });
-results.persist.report = readReport('rc20-reg-persist.json');
+results.persist.report = readReport('rc21-reg-persist.json');
 
 results.onboarding = runApp('完整首次引导 + 示例项目', {
-  PST_CAPTURE_DIR: outDir, PST_RC20_REG: 'onboarding-full',
+  PST_CAPTURE_DIR: outDir, PST_RC21_REG: 'onboarding-full',
   PST_E2E_ROOT: paths.onboardRoot, PST_USER_DATA: paths.userDataOnboard,
   PST_DEMO_DEST: paths.demoFull, PST_E2E_IGNORE_LEGACY_CONFIG: '1',
   PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
 });
-results.onboarding.report = readReport('rc20-reg-onboarding-full.json');
+results.onboarding.report = readReport('rc21-reg-onboarding-full.json');
 
 results.empty = runApp('空目录首次启动', {
-  PST_CAPTURE_DIR: outDir, PST_RC20_REG: 'onboarding-empty',
+  PST_CAPTURE_DIR: outDir, PST_RC21_REG: 'onboarding-empty',
   PST_E2E_ROOT: paths.emptyRoot, PST_USER_DATA: paths.userDataEmpty,
   PST_DEMO_DEST: paths.demoEmpty, PST_E2E_IGNORE_LEGACY_CONFIG: '1',
   PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
 });
-results.empty.report = readReport('rc20-reg-onboarding-empty.json');
+results.empty.report = readReport('rc21-reg-onboarding-empty.json');
 
 results.olduser = runApp('老用户升级', {
-  PST_CAPTURE_DIR: outDir, PST_RC20_REG: 'olduser',
+  PST_CAPTURE_DIR: outDir, PST_RC21_REG: 'olduser',
   PST_E2E_ROOT: paths.oldUserRoot, PST_USER_DATA: paths.userDataOld,
   PST_DEMO_DEST: paths.demoOld, PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
 });
-results.olduser.report = readReport('rc20-reg-olduser.json');
+results.olduser.report = readReport('rc21-reg-olduser.json');
 
-/* RC20：老配置回正 + 页面切按月后重启保持 */
+/* RC21：老配置回正 + 页面切按月后重启保持 */
 results.migrate = runApp('老配置迁移回正', {
-  PST_CAPTURE_DIR: outDir, PST_RC20_REG: 'migrate',
+  PST_CAPTURE_DIR: outDir, PST_RC21_REG: 'migrate',
   PST_E2E_ROOT: paths.writeRoot, PST_USER_DATA: paths.userDataMigrate,
   PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
 });
-results.migrate.report = readReport('rc20-reg-migrate.json');
+results.migrate.report = readReport('rc21-reg-migrate.json');
 
 results.migratePersist = runApp('切按月至重启保持', {
-  PST_CAPTURE_DIR: outDir, PST_RC20_REG: 'migrate-persist',
+  PST_CAPTURE_DIR: outDir, PST_RC21_REG: 'migrate-persist',
   PST_E2E_ROOT: paths.writeRoot, PST_USER_DATA: paths.userDataMigrate,
   PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
 });
-results.migratePersist.report = readReport('rc20-reg-migrate-persist.json');
+results.migratePersist.report = readReport('rc21-reg-migrate-persist.json');
 
 results.migrateWeek = runApp('week 不被迁移重置', {
-  PST_CAPTURE_DIR: outDir, PST_RC20_REG: 'migrate-week',
+  PST_CAPTURE_DIR: outDir, PST_RC21_REG: 'migrate-week',
   PST_E2E_ROOT: paths.writeRoot, PST_USER_DATA: paths.userDataMigrateWeek,
   PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
 });
-results.migrateWeek.report = readReport('rc20-reg-migrate-week.json');
+results.migrateWeek.report = readReport('rc21-reg-migrate-week.json');
 
 results.migrateUserMonth = runApp('显式 month 不被迁移重置', {
-  PST_CAPTURE_DIR: outDir, PST_RC20_REG: 'migrate-user-month',
+  PST_CAPTURE_DIR: outDir, PST_RC21_REG: 'migrate-user-month',
   PST_E2E_ROOT: paths.writeRoot, PST_USER_DATA: paths.userDataMigrateUserMonth,
   PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
 });
-results.migrateUserMonth.report = readReport('rc20-reg-migrate-user-month.json');
+results.migrateUserMonth.report = readReport('rc21-reg-migrate-user-month.json');
 
 const afterReal = snapshot('D:\\Project\\2026');
 const afterPlugins = snapshotPlugins();
@@ -316,9 +316,9 @@ const summary = {
   tempBase: base,
   finishedAt: new Date().toISOString()
 };
-fs.writeFileSync(path.join(outDir, 'rc20-regression-summary.json'), JSON.stringify(summary, null, 2) + '\n', 'utf8');
+fs.writeFileSync(path.join(outDir, 'rc21-regression-summary.json'), JSON.stringify(summary, null, 2) + '\n', 'utf8');
 
-console.log('\n================ RC20 回归结果 ================');
+console.log('\n================ RC21 回归结果 ================');
 for (const [k, v] of Object.entries(summary.suites)) {
   console.log((v.passed === v.total && v.exitOk ? 'PASS  ' : 'FAIL  ') + k + '  ' + v.passed + '/' + v.total);
   for (const f of v.failed) console.log('        - ' + f);

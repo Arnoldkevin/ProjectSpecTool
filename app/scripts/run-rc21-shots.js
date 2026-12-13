@@ -1,9 +1,9 @@
 'use strict';
 
-/* run-rc20-shots.js — 生成 RC20 交付截图与验收报告
+/* run-rc21-shots.js — 生成 RC21 交付截图与验收报告
  *
  *   cd app
- *   node scripts/run-rc20-shots.js
+ *   node scripts/run-rc21-shots.js
  *
  * 做法：
  *   1) 使用 D:\ProjectSpecTool\DemoProjects 的 8 个示例项目，并按当前日期刷新时间；
@@ -11,7 +11,7 @@
  *   3) 截取最近改动（浅/深）、全部项目（1280/900）、详情检查器前后（1280）、
  *      最近改动检查器、900 宽详情检查器；
  *   4) 运行前后对比 D:\Project\2026 与真实插件目录，确认零改动；
- *   5) 截图输出：<repo>/screenshots/v3.0-rc.20（可用 PST_RC20_SHOTS 覆盖）。
+ *   5) 截图输出：<repo>/screenshots/v3.0-rc.21（可用 PST_RC21_SHOTS 覆盖）。
  */
 
 const fs = require('fs');
@@ -22,15 +22,15 @@ const sampleProjects = require('../sample-projects');
 
 const appDir = path.resolve(__dirname, '..');
 const repoDir = path.resolve(appDir, '..');
-const shots = process.env.PST_RC20_SHOTS
-  ? path.resolve(process.env.PST_RC20_SHOTS)
-  : path.join(repoDir, 'screenshots', 'v3.0-rc.20');
+const shots = process.env.PST_RC21_SHOTS
+  ? path.resolve(process.env.PST_RC21_SHOTS)
+  : path.join(repoDir, 'screenshots', 'v3.0-rc.21');
 const demoRoot = 'D:\\ProjectSpecTool\\DemoProjects';
-const userData = path.join(process.env.APPDATA || os.homedir(), 'ProjectSpecTool', 'rc20-capture');
-const pluginTargets = path.join(process.env.TEMP || os.tmpdir(), 'pst-rc20-plugin-targets');
+const userData = path.join(process.env.APPDATA || os.homedir(), 'ProjectSpecTool', 'rc21-capture');
+const pluginTargets = path.join(process.env.TEMP || os.tmpdir(), 'pst-rc21-plugin-targets');
 const sourceDemo = path.join(repoDir, 'demo-projects');
 
-function log(msg) { console.log('[rc20-shots] ' + msg); }
+function log(msg) { console.log('[rc21-shots] ' + msg); }
 function mkdirp(d) { fs.mkdirSync(d, { recursive: true }); }
 
 function listProjectDirs(dir) {
@@ -88,14 +88,14 @@ if (!fs.existsSync(demoRoot)) {
   mkdirp(path.dirname(demoRoot));
   fs.cpSync(sourceDemo, demoRoot, { recursive: true, force: true });
 } else if (!fs.existsSync(path.join(demoRoot, '.demo_times.json'))) {
-  console.error('[rc20-shots] ' + demoRoot + ' 已存在但不是示例目录（缺少 .demo_times.json），拒绝覆盖。');
+  console.error('[rc21-shots] ' + demoRoot + ' 已存在但不是示例目录（缺少 .demo_times.json），拒绝覆盖。');
   process.exit(1);
 }
 sampleProjects.freshenDemoTimes(demoRoot);
 
 const projects = listProjectDirs(demoRoot);
 if (projects.length !== 8) {
-  console.error('[rc20-shots] 示例目录项目数不是 8：' + projects.length);
+  console.error('[rc21-shots] 示例目录项目数不是 8：' + projects.length);
   process.exit(1);
 }
 const p008 = projects.find(n => /^P008_/.test(n)) || projects[0];
@@ -131,17 +131,24 @@ fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify({
 }, null, 2) + '\n', 'utf8');
 
 /* ---------- 3. 清理并运行 ---------- */
-fs.rmSync(shots, { recursive: true, force: true });
+/* 只清理本套截图产物，保留 regression / update / update-states / plugins-e2e 证据子目录 */
+if (fs.existsSync(shots)) {
+  for (const name of fs.readdirSync(shots)) {
+    const full = path.join(shots, name);
+    if (fs.statSync(full).isDirectory()) continue;
+    fs.rmSync(full, { recursive: true, force: true });
+  }
+}
 mkdirp(shots);
 fs.rmSync(pluginTargets, { recursive: true, force: true });
 mkdirp(pluginTargets);
 
 let electronPath;
 try { electronPath = require('electron'); } catch (e) {
-  console.error('[rc20-shots] 未找到 electron，请先 npm install'); process.exit(1);
+  console.error('[rc21-shots] 未找到 electron，请先 npm install'); process.exit(1);
 }
 if (typeof electronPath !== 'string') {
-  console.error('[rc20-shots] 无法解析 electron 可执行文件路径（请用 node 运行本脚本）'); process.exit(1);
+  console.error('[rc21-shots] 无法解析 electron 可执行文件路径（请用 node 运行本脚本）'); process.exit(1);
 }
 
 function cleanEnv(extra) {
@@ -153,14 +160,14 @@ function cleanEnv(extra) {
 function runCapture(mode) {
   const env = cleanEnv({
     PST_CAPTURE_DIR: shots,
-    PST_RC20_CAPTURE: mode,
+    PST_RC21_CAPTURE: mode,
     PST_USER_DATA: userData,
     PST_INSTALL_DIR_OVERRIDE: 'Z:\\ProjectSpecTool',
     PST_PLUGIN_TARGET_OVERRIDE: pluginTargets,
     PST_PLUGIN_E2E: '1',
     PST_PLUGIN_E2E_C4D_EXTRA: '1'
   });
-  log('启动 Electron：PST_RC20_CAPTURE=' + mode);
+  log('启动 Electron：PST_RC21_CAPTURE=' + mode);
   const res = spawnSync(electronPath, ['.'], { cwd: appDir, env, stdio: 'inherit' });
   return res.status === 0;
 }
@@ -169,6 +176,8 @@ const beforeReal = snapshot('D:\\Project\\2026');
 const beforePlugins = snapshotPlugins();
 
 const fullOk = runCapture('full');
+/* 第二次启动：验证 navLayout=side 重启后保留 */
+const restartOk = runCapture('restart-nav');
 
 const afterReal = snapshot('D:\\Project\\2026');
 const afterPlugins = snapshotPlugins();
@@ -178,10 +187,13 @@ const pluginsUnchanged = JSON.stringify(beforePlugins) === JSON.stringify(afterP
 function readReport(name) {
   try { return JSON.parse(fs.readFileSync(path.join(shots, name), 'utf8')); } catch (e) { return null; }
 }
-const fullReport = readReport('rc20-checks.json');
+const fullReport = readReport('rc21-checks.json');
+const restartReport = readReport('rc21-checks-restart-nav.json');
 
-const checks = fullReport ? fullReport.checks.map(c => ({ suite: 'full', name: c.name, pass: c.pass, detail: c.detail })) : [];
-const pass = !!(fullOk && fullReport && fullReport.pass && realUnchanged && pluginsUnchanged);
+const checks = [];
+if (fullReport) fullReport.checks.forEach(c => checks.push({ suite: 'full', name: c.name, pass: c.pass, detail: c.detail }));
+if (restartReport) restartReport.checks.forEach(c => checks.push({ suite: 'restart-nav', name: c.name, pass: c.pass, detail: c.detail }));
+const pass = !!(fullOk && restartOk && fullReport && fullReport.pass && restartReport && restartReport.pass && realUnchanged && pluginsUnchanged);
 
 const summary = {
   pass,
@@ -191,7 +203,8 @@ const summary = {
   activeProject: p008,
   screenshots: fs.existsSync(shots) ? fs.readdirSync(shots).filter(n => n.endsWith('.png')).sort() : [],
   suites: {
-    full: fullReport ? { pass: fullReport.pass, total: fullReport.checks.length, passed: fullReport.checks.filter(c => c.pass).length } : null
+    full: fullReport ? { pass: fullReport.pass, total: fullReport.checks.length, passed: fullReport.checks.filter(c => c.pass).length } : null,
+    'restart-nav': restartReport ? { pass: restartReport.pass, total: restartReport.checks.length, passed: restartReport.checks.filter(c => c.pass).length } : null
   },
   checksTotal: checks.length,
   checksPassed: checks.filter(c => c.pass).length,
@@ -199,12 +212,14 @@ const summary = {
   realPluginFiles: { before: beforePlugins.length, after: afterPlugins.length, unchanged: pluginsUnchanged },
   generatedAt: new Date().toISOString()
 };
-fs.writeFileSync(path.join(shots, 'rc20-shots-summary.json'), JSON.stringify(summary, null, 2) + '\n', 'utf8');
+fs.writeFileSync(path.join(shots, 'rc21-shots-summary.json'), JSON.stringify(summary, null, 2) + '\n', 'utf8');
 
-console.log('\n================ RC20 截图结果 ================');
+console.log('\n================ RC21 截图结果 ================');
 console.log('截图验收：' + (pass ? 'PASS' : 'FAIL'));
-const v = summary.suites.full;
-console.log((v && v.pass ? 'PASS  ' : 'FAIL  ') + 'full  ' + (v ? v.passed + '/' + v.total : '缺少报告'));
+for (const key of ['full', 'restart-nav']) {
+  const v = summary.suites[key];
+  console.log((v && v.pass ? 'PASS  ' : 'FAIL  ') + key + '  ' + (v ? v.passed + '/' + v.total : '缺少报告'));
+}
 for (const c of checks.filter(c => !c.pass)) console.log('  FAIL [' + c.suite + '] ' + c.name + ' :: ' + c.detail);
 console.log('真实项目目录未变化：' + (realUnchanged ? '是' : '否') + '（' + afterReal.count + ' 个文件）');
 console.log('真实插件文件未变化：' + (pluginsUnchanged ? '是' : '否') + '（' + afterPlugins.length + ' 个）');
