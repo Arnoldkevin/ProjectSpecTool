@@ -34,6 +34,9 @@ var IC = {
   restore:'<path d="M4 10a6 6 0 106-6 6 6 0 00-4.2 1.7L4 7.5"/><path d="M4 3.5V7.5h4"/>',
   brand:'<rect x="3" y="3" width="14" height="14" rx="4"/><path d="M7 8h6M7 12h4"/>',
   half:'<circle cx="10" cy="10" r="7"/><path d="M10 3a7 7 0 010 14z" style="fill:currentColor;stroke:none"/>',
+  sun:'<circle cx="10" cy="10" r="3.6"/><path d="M10 2.6v1.6M10 15.8v1.6M2.6 10h1.6M15.8 10h1.6M4.8 4.8l1.1 1.1M14.1 14.1l1.1 1.1M15.2 4.8l-1.1 1.1M5.9 14.1l-1.1 1.1"/>',
+  moon:'<path d="M16.2 12.4A6.8 6.8 0 017.6 3.8a7 7 0 108.6 8.6z"/>',
+  plus:'<path d="M10 4v12M4 10h12"/>',
   dot:'<circle cx="10" cy="10" r="3.4" style="fill:currentColor;stroke:none"/>'
 };
 function ic(name, size){
@@ -126,25 +129,24 @@ var TIME_STEPS = [
   { key:'absolute', label:'绝对' }
 ];
 var TIME_GROUP_STEPS = [
-  { key:'day', label:'今天/昨天/本周/更早' },
+  { key:'day', label:'相对' },
   { key:'week', label:'按周' },
   { key:'month', label:'按月' }
 ];
 
 /* 设置菜单：项目根目录 / 软件与插件 / 规则模板 / 外观 / 关于。
-   RC18 起外观只保留一个入口，所有可调项在右侧一页展示。 */
+   RC23：「关于」从左侧栏页脚移入导航，排在「外观」之后，仍打开独立页。 */
 var SET_SECTIONS = [
   { key:'root',       group:'常规', label:'项目根目录', ic:'folder',   kw:'项目 根目录 路径 文件夹 扫描 示例' },
   { key:'plugins',    group:'常规', label:'软件与插件', ic:'layout',   kw:'软件 插件 AE C4D Blender PR 部署 安装' },
   { key:'rules',      group:'常规', label:'规则模板',   ic:'list',     kw:'规则 模板 标准目录 命名 扫描' },
-  { key:'appearance', group:'外观', label:'外观',       ic:'half',     kw:'主题 浅色 深色 暗色 跟随系统 外观 缩放 字体 字号 间距 强调色 动效 侧栏 时间 分组 按周 按月' }
+  { key:'appearance', group:'外观', label:'外观',       ic:'half',     kw:'主题 浅色 深色 暗色 跟随系统 外观 缩放 字体 字号 间距 强调色 动效 侧栏 时间 分组 按周 按月' },
+  { key:'about',      group:'外观', label:'关于',       ic:'info',     kw:'关于 版本 更新 检查更新 自动更新 当前版本 软件信息 升级' }
 ];
 var SET_GROUPS = [
   { key:'常规', title:'常规', sections:['root','plugins','rules'] },
-  { key:'外观', title:'外观', sections:['appearance'] }
+  { key:'外观', title:'外观', sections:['appearance','about'] }
 ];
-/* 「关于」常驻左栏页脚，不参与常规分组；但搜索「关于 / 更新 / 版本」要能命中。 */
-var SET_ABOUT = { key:'about', group:'关于', label:'关于', ic:'info', kw:'关于 版本 更新 检查更新 自动更新 当前版本 软件信息 升级' };
 var SET_APPEARANCE_KEYS = ['theme','zoom','fontFamily','fontSize','density','accent','motion','sidebarWidth','timeFormat','timeGroup'];
 var APPEARANCE_ITEMS = [
   { key:'theme',       label:'主题',         kw:'主题 浅色 深色 暗色 跟随系统 外观' },
@@ -156,7 +158,7 @@ var APPEARANCE_ITEMS = [
   { key:'motion',      label:'动效',         kw:'动效 动画 过渡 减少 折叠' },
   { key:'sidebarWidth',label:'侧栏宽度',     kw:'侧栏 宽度 220 240 260' },
   { key:'timeFormat',  label:'时间显示',     kw:'时间 相对 绝对 显示 刚刚 小时前' },
-  { key:'timeGroup',   label:'时间分组方式', kw:'时间 分组 今天 昨天 本周 更早 按周 按月 折叠' }
+  { key:'timeGroup',   label:'时间分组方式', kw:'时间 分组 相对 今天 昨天 本周 更早 按周 按月 折叠' }
 ];
 
 
@@ -206,6 +208,7 @@ var S = {
   renameDraft: '',
   renamePreview: null,
   renameToken: 0,
+  newProj: { open:false, busy:false, info:null, preview:null, token:0, error:'' },
   demoConfirm: false,
   obOpen: false,
   obStep: 1,
@@ -489,15 +492,42 @@ function projectTile(name, client, active){
 }
 function kindTag(k){
   if (!k) return '';
-  return '<span class="kind ' + esc(k) + '" title="' + esc(KINDS[k] || '') + '">' + esc(k) + '</span>';
+  return '<span class="kind ' + esc(k) + '" title="' + esc(KINDS[k] || '') + '" role="img" aria-label="' + esc(KINDS[k] || k) + '">' + esc(k) + '</span>';
+}
+/* RC23：类型文本缩写换成真实软件图标。
+   图标来源与 设置→软件与插件 完全一致：优先主进程 app.getFileIcon 的真实图标，
+   退而使用随包 SVG；两者都不可用时回退文本徽标。 */
+var KIND_APP = { AE:'AE', C4D:'C4D', BL:'Blender', PR:'PR' };
+function kindIconSrc(k){
+  var app = KIND_APP[k];
+  if (!app) return '';
+  return pluginIconSrc(app);
+}
+function kindIconHtml(k, size){
+  if (!k || !KINDS[k]) return '';
+  var src = kindIconSrc(k);
+  if (!src) return kindTag(k);
+  var px = size || 17;
+  return '<span class="kicon" title="' + esc(KINDS[k]) + '" role="img" aria-label="' + esc(KINDS[k]) + '">' +
+    '<img src="' + esc(src) + '" alt="" width="' + px + '" height="' + px + '" data-kind="' + esc(k) + '">' +
+  '</span>';
 }
 function markHtml(m){
   var k = (m === 'main' || m === 'key' || m === 'test') ? m : 'none';
   var title = k === 'none' ? '未标记' : MARK_LABEL[k];
-  return '<span class="mark ' + k + '" title="' + esc(title) + '" aria-label="' + esc(title) + '">' +
-    '<svg viewBox="0 0 20 20" aria-hidden="true">' + MARK_SVG[k] + '</svg></span>';
+  var body = '<svg viewBox="0 0 20 20" aria-hidden="true">' + MARK_SVG[k] + '</svg>';
+  // RC23：已标记的图标可点击取消标记；未标记保持普通图标（不误导为可切换）。
+  if (k === 'none') {
+    return '<span class="mark ' + k + '" title="' + esc(title) + '" aria-label="' + esc(title) + '">' + body + '</span>';
+  }
+  return '<button class="mark ' + k + '" type="button" data-act="row-mark" data-mark="' + k + '" title="' + esc(title + '，点击取消') + '" aria-label="' + esc(title + '，点击取消') + '">' + body + '</button>';
 }
-/* 主工程 / 重点行加极淡底色；测试与未标记不加。选中行仍以玉青底为准（CSS 顺序保证）。 */
+/* 主工程 / 重点名称旁的小标签（RC23）。 */
+function markLabelHtml(m){
+  if (m !== 'main' && m !== 'key') return '';
+  return '<span class="mlabel ' + m + '">' + esc(MARK_LABEL[m]) + '</span>';
+}
+/* 主工程 / 重点行加极淡底色（主暖、重冷）；测试与未标记不加。选中行仍以玉青底为准（CSS 顺序保证）。 */
 function markRowClass(m){
   if (m === 'main') return ' is-main';
   if (m === 'key') return ' is-key';
@@ -507,10 +537,11 @@ function markBtnHtml(m, on){
   return '<button class="markbtn m-' + m + '" type="button" data-act="mark" data-mark="' + m + '" aria-pressed="' + (!!on) + '">' +
     '<svg viewBox="0 0 20 20" aria-hidden="true">' + MARK_SVG[m] + '</svg>' + esc(MARK_LABEL[m]) + '</button>';
 }
-function emptyState(title, desc, iconName){
+function emptyState(title, desc, iconName, actionHtml){
   return '<div class="empty-state">' + ic(iconName || 'info', 34) +
     '<div class="empty-title">' + esc(title) + '</div>' +
-    '<div class="empty-desc">' + esc(desc) + '</div></div>';
+    '<div class="empty-desc">' + esc(desc) + '</div>' +
+    (actionHtml ? '<div class="empty-actions">' + actionHtml + '</div>' : '') + '</div>';
 }
 function toast(msg, isErr){
   var old = document.querySelector('.toast');
@@ -556,14 +587,15 @@ function recentRowHtml(it){
   var isCur = activeId() && it.projId === activeId();
   return '<div class="rrow' + markRowClass(it.mark) + '" data-key="' + esc(it.key) + '" aria-selected="' + (S.selected === it.key) + '">' +
     markHtml(it.mark) +
-    '<div style="min-width:0">' +
-      '<div class="rname" title="' + esc(it.name) + '">' + esc(it.name) + '</div>' +
+    '<span class="rfile" aria-hidden="true">' + ic('file', 15) + '</span>' +
+    '<div class="rname-wrap" style="min-width:0">' +
+      '<div class="rname-line"><span class="rname" title="' + esc(it.name) + '">' + esc(it.name) + '</span>' + markLabelHtml(it.mark) + '</div>' +
       '<div class="rnote' + (it.note ? '' : ' is-empty') + '" title="' + esc(it.note ? firstLine(it.note) : '无备注') + '">' + esc(it.note ? firstLine(it.note) : '无备注') + '</div>' +
     '</div>' +
     '<button class="rproj" type="button" data-proj="' + esc(it.projId) + '" title="进入项目详情">' +
       avatar(it.projName) + '<span>' + esc(it.projName) + '</span>' +
       (isCur ? '<span class="cur-badge" title="当前激活项目">当前</span>' : '') + ic('chevronRight', 12) + '</button>' +
-    kindTag(it.kind) +
+    kindIconHtml(it.kind) +
     '<span class="rtime" title="' + esc(it.modified || '') + '">' + esc(displayTime(it.time, it.modified, it.mtime)) + '</span>' +
   '</div>';
 }
@@ -577,8 +609,8 @@ function recentView(){
         : '项目根目录下还没有扫描到工程文件。',
       'search');
   } else {
-    body = '<div class="thead thead-er thead-flat"><div>标记</div><div>工程</div><div>项目</div><div>类型</div><div>修改时间</div></div>' +
-      timeGroupsOf(rows, function(r){ return r.mtime; }, timeGroupMode()).map(function(g){
+    // RC23：删除四列表头，列表靠行内图标（标记 / 文件 / 项目 / 软件 / 时间）自解释。
+    body = timeGroupsOf(rows, function(r){ return r.mtime; }, timeGroupMode()).map(function(g){
         var collapsed = groupCollapsed(g.key);
         return '<section class="grp' + (collapsed ? ' is-collapsed' : '') + '" data-group="' + esc(g.key) + '">' +
           groupHeadHtml(g, g.items.length + ' 条') +
@@ -599,8 +631,8 @@ function recentView(){
       pageGroupControl() + '</div>' +
   '</div>';
 
-  var toolbar = '<div class="toolbar">' +
-    searchBox('recent', S.query.recent, '搜索工程名、路径或备注') +
+  // RC23：搜索框移到「分组 / 相对 / 按周 / 按月」下一行的右端；左侧保留类型筛选与「只看当前项目」。
+  var toolbar = '<div class="toolbar recent-toolbar">' +
     '<div class="seg" role="group" aria-label="按软件筛选">' +
       [['all','全部'],['AE','AE'],['C4D','C4D'],['BL','BL'],['PR','PR']].map(function(o){
         return '<button type="button" data-seg="kind" data-val="' + o[0] + '" aria-pressed="' + (S.kind === o[0]) + '">' + o[1] + '</button>';
@@ -608,7 +640,7 @@ function recentView(){
     '</div>' +
     '<button class="toggle" type="button" data-act="only-active">' +
       '<span class="sw" role="switch" aria-checked="' + (S.onlyActive ? 'true' : 'false') + '" aria-label="只看当前项目"></span>只看当前项目</button>' +
-    '<span class="sp"></span>' +
+    searchBox('recent', S.query.recent, '搜索工程名、路径或备注') +
   '</div>';
 
   var it = S.selected ? itemOf(S.selected) : null;
@@ -665,7 +697,7 @@ function inspectorHtml(it){
 
   return '<aside class="insp" id="inspector" aria-label="工程检查器">' +
     '<div class="insp-head">' +
-      '<div class="insp-eyebrow">' + kindTag(it.kind) + '<span>工程</span><span class="sp"></span>' +
+      '<div class="insp-eyebrow">' + kindIconHtml(it.kind, 16) + '<span>工程</span><span class="sp"></span>' +
         '<button class="iconbtn" type="button" data-act="close-insp" aria-label="收起检查器" title="收起检查器">' + ic('close', 14) + '</button></div>' +
       '<div class="insp-title">' + esc(it.name) + '</div>' +
       '<button class="insp-proj" type="button" data-proj="' + esc(it.projId) + '" title="进入项目详情">' +
@@ -811,6 +843,7 @@ function visibleProjects(){
 }
 function wallRowHtml(p){
   var isActive = activeId() && p.id === activeId();
+  var empty = (p.count || 0) === 0;
   return '<div class="wrow' + (isActive ? ' is-active' : '') + '" data-proj="' + esc(p.id) + '">' +
     '<div class="w-id">' + projectTile(p.name, p.client, isActive) + '<span>' + esc(p.id) + '</span></div>' +
     '<div class="w-name">' + esc(p.name) + '</div>' +
@@ -818,18 +851,22 @@ function wallRowHtml(p){
     '<div class="r num">' + p.count + '</div>' +
     '<div class="r w-out">' + p.mainCount + '/' + p.keyCount + '</div>' +
     '<div class="w-mod" title="' + esc(p.mtimeLabel || '') + '">' + esc(displayTime(p.mtimeRel, p.mtimeLabel, p.modified) || '—') + '</div>' +
-    '<div>' + (isActive ? '<span class="pill active">当前激活</span>' : '') + '</div>' +
+    '<div class="w-status">' + (isActive ? '<span class="pill active">当前激活</span>' : '') +
+      (empty ? '<span class="pill blank" title="尚未放入工程文件">空项目</span>' : '') + '</div>' +
     '<div class="w-op">' + ic('chevronRight', 14) + '</div>' +
   '</div>';
 }
 function wallCardHtml(p){
   var isActive = activeId() && p.id === activeId();
+  var empty = (p.count || 0) === 0;
   return '<button class="wcard' + (isActive ? ' is-active' : '') + '" type="button" data-proj="' + esc(p.id) + '">' +
     '<div class="wcard-top">' + projectTile(p.name, p.client, isActive) + '<span class="wcard-id">' + esc(p.id) + '</span>' +
       '<span class="wcard-client">' + esc(p.client || '—') + '</span><span class="sp"></span>' +
       (isActive ? '<span class="pill active">当前激活</span>' : '') + '</div>' +
     '<div class="wcard-name">' + esc(p.name) + '</div>' +
-    '<div class="wcard-meta"><span>' + p.count + ' 工程</span><i></i><span>' + p.mainCount + ' 主</span><i></i><span>' + p.keyCount + ' 重点</span></div>' +
+    '<div class="wcard-meta">' + (empty
+      ? '<span class="wcard-empty">空项目 · 待建工程</span>'
+      : '<span>' + p.count + ' 工程</span><i></i><span>' + p.mainCount + ' 主</span><i></i><span>' + p.keyCount + ' 重点</span>') + '</div>' +
     '<div class="wcard-foot"><span>' + ic('clock', 12) + esc(displayTime(p.mtimeRel, p.mtimeLabel, p.modified) || '—') + '</span><span class="sp"></span>' +
       '<span class="wcard-go">进入项目' + ic('chevronRight', 12) + '</span></div>' +
   '</button>';
@@ -854,7 +891,8 @@ function wallView(){
   var body;
   if (!list.length) {
     body = '<div class="scroll">' + emptyState('没有项目',
-      '根目录下没有符合 编号_日期_客户_项目名 命名的项目文件夹，或搜索无结果。', 'folder') + '</div>';
+      '根目录下没有符合 编号_日期_客户_项目名 命名的项目文件夹，或搜索无结果。可以直接按标准模板新建一个项目。', 'folder',
+      '<button class="btn primary" type="button" data-act="new-project">' + ic('plus', 15) + '新建项目</button>') + '</div>';
   } else if (S.wallMode === 'cards') {
     body = '<div class="scroll">' + groups.map(function(g){
       return wallGroupHtml(g, '<div class="wall-cards">' + g.items.map(wallCardHtml).join('') + '</div>');
@@ -888,6 +926,7 @@ function wallView(){
     '</div>' +
     '<span class="sp"></span>' +
     searchBox('all', S.query.all, '搜索编号 / 项目名 / 路径') +
+    '<button class="btn primary sm tb-new" type="button" data-act="new-project" title="按标准模板在项目根目录下新建项目">' + ic('plus', 14) + '新建项目</button>' +
     '<button class="btn sm tb-def" type="button" data-act="defaults-open" title="设置新建与改名时使用的默认制作人、分辨率">' + ic('sliders', 14) + '默认值</button>' +
   '</div>';
 
@@ -1052,15 +1091,17 @@ function detailView(){
           '<div class="grp-body">' + g.items.map(function(e){
             return '<div class="erow' + markRowClass(e.mark) + '" data-key="' + esc(e.key) + '" data-kind="' + esc(e.kind) + '" aria-selected="' + (S.detailSel === e.key) + '">' +
               markHtml(e.mark) +
-              '<div style="min-width:0"><div class="rname" title="' + esc(e.name) + '">' + esc(e.name) + '</div>' +
+              '<div style="min-width:0"><div class="rname-line"><span class="rname" title="' + esc(e.name) + '">' + esc(e.name) + '</span>' + markLabelHtml(e.mark) + '</div>' +
                 '<div class="rnote' + (e.note ? '' : ' is-empty') + '" title="' + esc(e.note ? firstLine(e.note) : '无备注') + '">' + esc(e.note ? firstLine(e.note) : '无备注') + '</div></div>' +
-              '<div>' + kindTag(e.kind) + '</div>' +
+              '<div>' + kindIconHtml(e.kind) + '</div>' +
               '<div class="cell-ell muted" style="font-family:var(--mono);font-size:var(--fs-xs)" title="' + esc(e.relPath) + '">' + esc(e.relPath) + '</div>' +
               '<div class="mod" title="' + esc(e.modified || '') + '">' + esc(displayTime(e.time, e.modified, e.mtime)) + '</div>' +
               '<div class="size">' + esc(e.sizeLabel || '') + '</div>' +
             '</div>';
           }).join('') + '</div></section>';
-      }).join('') : emptyState('没有工程', '当前筛选条件下没有工程文件，或该项目下未扫描到工程。', 'search');
+      }).join('') : ((p.stats && p.stats.eng)
+        ? emptyState('没有工程', '当前筛选条件下没有工程文件，或该项目下未扫描到工程。', 'search')
+        : emptyState('空项目 · 待建工程', '标准目录已创建，还没有放入工程文件。把 .aep / .c4d / .blend / .prproj 放进对应目录后重新扫描即可。', 'file'));
     body = '<div class="pagebody"><div class="dtable-scroll">' + engTable + '</div></div>';
   } else if (S.detailView === 'out') {
     var outs = filteredOuts(p);
@@ -1198,10 +1239,7 @@ function highlightText(text, q){
 }
 function visibleSetSections(){
   var q = String(S.setQ || '').trim().toLowerCase();
-  var out = SET_SECTIONS.filter(function(def){ return settingsMatches(def, q); });
-  // 关于只参与搜索索引，不进入左侧分组导航。
-  if (q && settingsMatches(SET_ABOUT, q)) out.push(SET_ABOUT);
-  return out;
+  return SET_SECTIONS.filter(function(def){ return settingsMatches(def, q); });
 }
 function uiVal(key){ return S.ui ? S.ui[key] : UI_DEFAULTS[key]; }
 function segControl(key, steps, extra){
@@ -1244,7 +1282,7 @@ function appearanceRowHtml(key){
   if (key === 'motion') return setRowHtml('motion', '动效', '「减少」会关闭过渡与折叠动画（含时间分组、月份折叠），界面切换更直接。', segControl('motion', MOTION_STEPS));
   if (key === 'sidebarWidth') return setRowHtml('sidebarWidth', '侧栏宽度', '主界面左侧栏宽度 220 / 240 / 260px，内容区自动重排，不溢出。', segControl('sidebarWidth', SIDEBAR_STEPS));
   if (key === 'timeFormat') return setRowHtml('timeFormat', '时间显示', '相对时间显示「刚刚 / 3 小时前」，绝对时间显示「16:48 / 2026-12-12」；列表、检查器与详情全站统一。', segControl('timeFormat', TIME_STEPS));
-  if (key === 'timeGroup') return setRowHtml('timeGroup', '时间分组方式', '最近改动与全部项目共用：今天 / 昨天 / 本周 / 更早（默认）、按周或按月；分组标题可点击折叠，状态写入配置。', segControl('timeGroup', TIME_GROUP_STEPS));
+  if (key === 'timeGroup') return setRowHtml('timeGroup', '时间分组方式', '最近改动与全部项目共用：相对（默认，今天 / 昨天 / 本周 / 更早）、按周或按月；分组标题可点击折叠，状态写入配置。', segControl('timeGroup', TIME_GROUP_STEPS));
   return '';
 }
 function appearancePageDesc(key){
@@ -1277,7 +1315,7 @@ function settingsFootHtml(appearance){
   var confirm = '';
   if (S.resetConfirm) {
     confirm = '<div class="set-reset-warn" data-ui-reset-confirm>' + ic('alert', 14) +
-      '<span>恢复默认会重置外观 10 项：浅色、100%、默认字体、标准字号、标准间距、玉青、标准动效、240 侧栏、相对时间、今天/昨天/本周/更早分组。</span>' +
+      '<span>恢复默认会重置外观 10 项：浅色、100%、默认字体、标准字号、标准间距、玉青、标准动效、240 侧栏、相对时间、相对分组。</span>' +
       '<span class="sp"></span>' +
       '<button class="btn sm" type="button" data-act="ui-reset-confirm">确认恢复</button>' +
       '<button class="btn ghost sm" type="button" data-act="ui-reset-cancel">取消</button></div>';
@@ -1338,14 +1376,14 @@ function settingsPageInner(key, q){
 function settingsView(){
   var q = String(S.setQ || '').trim().toLowerCase();
   var key = settingsResolvedKey();
+  // RC23：去掉「返回应用」按钮（顶栏胶囊已有设置入口，Esc 仍可返回）；
+  // 「关于」移入左侧导航「外观」分组下，页脚只留版本号。
   return '<aside class="set-side" aria-label="设置导航">' +
-      '<button class="set-back" type="button" data-act="settings-back">' + ic('back', 16) + '<span>返回应用</span></button>' +
       '<label class="set-search">' + ic('search', 14) +
         '<input id="set-search" type="text" spellcheck="false" autocomplete="off" value="' + esc(S.setQ) + '" placeholder="搜索设置" aria-label="搜索设置">' +
       '</label>' +
       '<nav class="set-nav" id="set-nav">' + settingsMenuHtml(key, q) + '</nav>' +
       '<div class="set-side-foot">' +
-        '<button class="setnav-i" type="button" data-set="about" aria-current="' + (key === 'about') + '">' + ic('info', 15) + '<span class="lbl">' + highlightText('关于', q) + '</span></button>' +
         '<div class="set-side-ver">项目规范助手 v' + esc(st().version || '') + '</div>' +
       '</div>' +
     '</aside>' +
@@ -1366,8 +1404,6 @@ function updateSettingsContent(){
   var key = settingsResolvedKey();
   var nav = settingsShell.querySelector('.set-nav');
   if (nav) nav.innerHTML = settingsMenuHtml(key, q);
-  var about = settingsShell.querySelector('.set-side-foot .setnav-i');
-  if (about) about.setAttribute('aria-current', key === 'about' ? 'true' : 'false');
   var main = settingsShell.querySelector('.set-main');
   if (main) {
     var top = main.scrollTop;
@@ -1501,6 +1537,155 @@ function closeDefaultsModal(){
   if (el) el.remove();
 }
 function defaultsModalOpen(){ return !!document.getElementById('defaults-modal'); }
+
+/* =====================================================================
+   RC23：按模板新建项目
+   入口：全部项目页头工具条 / 空状态。目录模板、编号规则与命名规则全部来自
+   主进程 rules.json（与扫描、结构检查共用同一份），不在渲染层另造一套。
+   ===================================================================== */
+function newProjectModalOpen(){ return !!document.getElementById('new-project-modal'); }
+function newProjectModalHtml(){
+  return '<div class="modal-layer" id="new-project-modal">' +
+    '<div class="modal np-modal" role="dialog" aria-modal="true" aria-labelledby="np-title">' +
+      '<div class="modal-h"><div class="modal-h-txt">' +
+        '<div class="modal-title" id="np-title">新建项目</div>' +
+        '<div class="modal-desc">按现有命名规则在项目根目录下创建项目文件夹与标准目录；不会覆盖已有文件夹。</div>' +
+      '</div><button class="iconbtn modal-close" type="button" data-act="new-project-cancel" aria-label="关闭">' + ic('close', 14) + '</button></div>' +
+      '<div class="modal-b">' +
+        '<div class="modal-row"><span class="k">项目编号</span><div class="np-field">' +
+          '<input class="input mono" id="np-id" type="text" maxlength="16" spellcheck="false" autocomplete="off" placeholder="P009">' +
+          '<div class="np-hint" id="np-hint-id"></div></div></div>' +
+        '<div class="modal-row"><span class="k">项目名称</span><div class="np-field">' +
+          '<input class="input" id="np-name" type="text" maxlength="60" spellcheck="false" autocomplete="off" placeholder="例如：产品形象片">' +
+          '<div class="np-hint" id="np-hint-name"></div></div></div>' +
+        '<div class="modal-row"><span class="k">客户</span><div class="np-field">' +
+          '<input class="input" id="np-client" type="text" maxlength="40" spellcheck="false" autocomplete="off" placeholder="例如：云图科技">' +
+          '<div class="np-hint" id="np-hint-client"></div></div></div>' +
+        '<div class="modal-row"><span class="k">项目根目录</span><div class="pathinput" id="np-root" title=""><span>读取中…</span></div></div>' +
+        '<div class="np-preview">' +
+          '<div class="np-preview-k">将创建</div>' +
+          '<div class="np-folder mono" id="np-folder">—</div>' +
+          '<div class="np-path mono" id="np-path">—</div>' +
+        '</div>' +
+        '<div class="np-dirs-head"><span>标准目录</span><span class="np-dirs-meta" id="np-dirs-meta"></span></div>' +
+        '<div class="np-dirs" id="np-dirs"></div>' +
+        '<div class="np-error" id="np-error" hidden></div>' +
+      '</div>' +
+      '<div class="modal-f"><span class="sp"></span>' +
+        '<button class="btn ghost sm" type="button" data-act="new-project-cancel">取消</button>' +
+        '<button class="btn primary sm" id="np-create" type="button" data-act="new-project-create" disabled>新建项目</button>' +
+      '</div>' +
+    '</div></div>';
+}
+function npEl(id){ return document.getElementById(id); }
+function npVal(id){ var el = npEl(id); return el ? el.value : ''; }
+function setNewProjectError(msg){
+  S.newProj.error = msg || '';
+  var el = npEl('np-error');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.hidden = !msg;
+}
+function closeNewProjectModal(){
+  var el = npEl('new-project-modal');
+  if (el) el.remove();
+  S.newProj = { open:false, busy:false, info:null, preview:null, token:0, error:'' };
+}
+async function openNewProjectModal(){
+  if (newProjectModalOpen()) return;
+  S.newProj = { open:true, busy:false, info:null, preview:null, token:0, error:'' };
+  document.body.insertAdjacentHTML('beforeend', newProjectModalHtml());
+  var nameInput = npEl('np-name');
+  if (nameInput) nameInput.focus();
+  var info = null;
+  try { info = await window.api.getCreateProjectInfo(); } catch (e) { info = { ok:false, error:String(e && e.message || e) }; }
+  if (!newProjectModalOpen()) return;
+  if (!info || !info.ok) {
+    setNewProjectError('无法读取项目根目录：' + ((info && info.error) || '未知错误'));
+    return;
+  }
+  S.newProj.info = info;
+  var rootEl = npEl('np-root');
+  if (rootEl) {
+    rootEl.innerHTML = ic('folder', 13) + '<span>' + esc(info.root || '（未配置项目根目录）') + '</span>';
+    rootEl.title = info.root || '';
+  }
+  var idInput = npEl('np-id');
+  if (idInput && !idInput.value) idInput.value = info.suggestedId || '';
+  var meta = npEl('np-dirs-meta');
+  if (meta) meta.textContent = '共 ' + (info.topDirs || []).length + ' 个标准目录 · ' + (info.leafCount || 0) + ' 个子目录';
+  var dirsEl = npEl('np-dirs');
+  if (dirsEl) {
+    dirsEl.innerHTML = (info.topDirs || []).map(function(d){
+      return '<span class="np-dir mono">' + esc(d) + '</span>';
+    }).join('');
+  }
+  if (!info.rootExists) {
+    setNewProjectError('项目根目录不存在或不可访问，请先在 设置 → 项目根目录 里选择有效目录。');
+  }
+  refreshNewProjectPreview();
+}
+var npPreviewTimer = null;
+function scheduleNewProjectPreview(){
+  clearTimeout(npPreviewTimer);
+  npPreviewTimer = setTimeout(function(){ refreshNewProjectPreview(); }, 120);
+}
+async function refreshNewProjectPreview(){
+  if (!newProjectModalOpen()) return;
+  var token = ++S.newProj.token;
+  var payload = { id: npVal('np-id'), name: npVal('np-name'), client: npVal('np-client') };
+  var r = null;
+  try { r = await window.api.previewProjectCreate(payload); } catch (e) { r = { ok:false, error:String(e && e.message || e) }; }
+  if (!newProjectModalOpen() || token !== S.newProj.token) return;
+  if (!r || !r.ok) { setNewProjectError('预览失败：' + ((r && r.error) || '未知错误')); return; }
+  S.newProj.preview = r;
+  var hint = function(id, msg){ var el = npEl(id); if (el) { el.textContent = msg || ''; el.classList.toggle('on', !!msg); } };
+  var errs = r.errors || {};
+  // 未开始输入时不提前报「请输入」类错误，只显示格式 / 重复类错误。
+  hint('np-hint-id', payload.id ? (errs.id || '') : '');
+  hint('np-hint-name', payload.name ? (errs.name || '') : '');
+  hint('np-hint-client', payload.client ? (errs.client || '') : '');
+  var folderEl = npEl('np-folder');
+  var pathEl = npEl('np-path');
+  if (folderEl) folderEl.textContent = r.folderName || '—';
+  if (pathEl) pathEl.textContent = r.path || '—';
+  if (pathEl) pathEl.title = r.path || '';
+  var btn = npEl('np-create');
+  if (btn) btn.disabled = !!S.newProj.busy || !r.canCreate;
+  // 字段级错误已在输入框下方就近提示，底部只显示根目录 / 路径 / 创建类错误，避免重复与未输入先报错。
+  var fieldErr = errs.id || errs.name || errs.client || '';
+  if (r.rootExists === false) setNewProjectError('项目根目录不存在或不可访问，请先在 设置 → 项目根目录 里选择有效目录。');
+  else if (r.error && !fieldErr) setNewProjectError(r.error);
+  else setNewProjectError('');
+}
+async function submitNewProject(){
+  if (S.newProj.busy || !newProjectModalOpen()) return;
+  S.newProj.busy = true;
+  setNewProjectError('');
+  var btn = npEl('np-create');
+  if (btn) { btn.disabled = true; btn.textContent = '创建中…'; }
+  var payload = { id: npVal('np-id'), name: npVal('np-name'), client: npVal('np-client') };
+  var r = null;
+  try { r = await window.api.createProject(payload); } catch (e) { r = { ok:false, error:String(e && e.message || e) }; }
+  S.newProj.busy = false;
+  if (!r || !r.ok) {
+    if (btn) { btn.disabled = false; btn.textContent = '新建项目'; }
+    setNewProjectError((r && r.error) || '创建失败：未知错误');
+    var field = r && r.field;
+    if (field === 'id' || field === 'name' || field === 'client') {
+      var input = npEl('np-' + field);
+      if (input) input.focus();
+    }
+    refreshNewProjectPreview();
+    return;
+  }
+  closeNewProjectModal();
+  toast('已创建项目 ' + r.id + ' · ' + r.folderName);
+  await loadState({ keepOnboarding:true });
+  var p = projectById(r.id);
+  if (p) await openProject(p.id);
+  else render();
+}
 function pluginGroups(){
   var pl = st().plugins || {};
   var groups = Array.isArray(pl.groups) ? pl.groups : [];
@@ -1575,7 +1760,12 @@ async function loadSoftwareIcons(force){
   } catch (e) {
     S.softwareIcons = { ok:false, error:String(e && e.message || e), icons:{}, fallbacks:[] };
   }
-  if (S.page === 'settings' && S.setting === 'plugins') render();
+  // RC23：最近改动 / 详情 / 全部项目也使用真实软件图标，读取完成后重绘一次。
+  if (S.page === 'settings') {
+    if (S.setting === 'plugins') render();
+  } else if (!S.obOpen && S.state) {
+    render();
+  }
   return S.softwareIcons;
 }
 function pluginStatusClass(t){
@@ -1897,6 +2087,20 @@ function resolvedTheme(){
   if (t === 'system') return (systemThemeMq && systemThemeMq.matches) ? 'dark' : 'light';
   return t === 'dark' ? 'dark' : 'light';
 }
+/* RC23：顶栏深浅色快捷开关。图标表示「点击后切到的目标」：浅色下显示月亮、深色下显示太阳。 */
+function renderThemeToggle(){
+  var btn = document.getElementById('theme-toggle');
+  if (!btn) return;
+  var dark = resolvedTheme() === 'dark';
+  btn.innerHTML = ic(dark ? 'sun' : 'moon', 16);
+  btn.title = '切换深浅色';
+  btn.setAttribute('aria-label', '切换深浅色');
+  btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+}
+async function toggleTheme(){
+  var next = resolvedTheme() === 'dark' ? 'light' : 'dark';
+  await setUiChoice('theme', next);
+}
 function applyUi(){
   var u = S.ui || UI_DEFAULTS;
   var font = ['small','standard','large','xlarge'].indexOf(u.fontSize) >= 0 ? u.fontSize : UI_DEFAULTS.fontSize;
@@ -1944,6 +2148,7 @@ function render(){
     navToggle.setAttribute('aria-pressed', sideNav ? 'true' : 'false');
     navToggle.title = sideNav ? '切换到顶部导航' : '切换到左侧栏导航';
   }
+  renderThemeToggle();
   document.querySelectorAll('.navi').forEach(function(n){
     if (n.dataset.page === S.page) n.setAttribute('aria-current', 'true');
     else n.removeAttribute('aria-current');
@@ -2590,6 +2795,11 @@ document.addEventListener('click', async function(e){
 
   // 默认值弹窗：点遮罩关闭
   if (e.target && e.target.id === 'defaults-modal') { closeDefaultsModal(); return; }
+  // 新建项目弹窗：点遮罩关闭（创建中不关闭）
+  if (e.target && e.target.id === 'new-project-modal') { if (!S.newProj.busy) closeNewProjectModal(); return; }
+
+  var themeToggle = e.target.closest('#theme-toggle');
+  if (themeToggle) { await toggleTheme(); return; }
 
   var navToggle = e.target.closest('#nav-toggle');
   if (navToggle) { await toggleNavLayout(); return; }
@@ -2722,6 +2932,13 @@ document.addEventListener('click', async function(e){
       await toggleMark(itemOf(currentEngKey()), act.dataset.mark);
       return;
     }
+    if (a === 'row-mark') {
+      // 行内标记按钮不带 key；从所在行（最近改动 .rrow / 详情 .erow）取，两处共用。
+      var rowEl = act.closest('.rrow, .erow');
+      var rowIt = itemOf((rowEl && rowEl.dataset.key) || act.dataset.key);
+      if (rowIt && act.dataset.mark) await toggleMark(rowIt, act.dataset.mark);
+      return;
+    }
     if (a === 'save-note') { await saveNote(false); return; }
     if (a === 'save-output-note') { await saveOutputNote(false); return; }
     if (a === 'rename-open') { await openRename(itemOf(currentEngKey())); return; }
@@ -2738,6 +2955,9 @@ document.addEventListener('click', async function(e){
     if (a === 'defaults-open') { openDefaultsModal(); return; }
     if (a === 'defaults-save') { await saveDefaultsFromUi(); return; }
     if (a === 'defaults-cancel') { closeDefaultsModal(); return; }
+    if (a === 'new-project') { await openNewProjectModal(); return; }
+    if (a === 'new-project-cancel') { if (!S.newProj.busy) closeNewProjectModal(); return; }
+    if (a === 'new-project-create') { await submitNewProject(); return; }
     if (a === 'demo-overwrite') { await settingsLoadDemo(true); return; }
     if (a === 'demo-cancel') { S.demoConfirm = false; render(); return; }
     if (a === 'pick-blender') { toast('请在 Blender 安装后重新检测插件目录'); return; }
@@ -2808,6 +3028,10 @@ document.addEventListener('focusout', function(e){
 });
 
 document.addEventListener('input', function(e){
+  if (e.target && (e.target.id === 'np-id' || e.target.id === 'np-name' || e.target.id === 'np-client')) {
+    scheduleNewProjectPreview();
+    return;
+  }
   if (e.target && e.target.id === 'set-search') {
     S.setQ = e.target.value;
     S.resetConfirm = false;
@@ -2854,6 +3078,17 @@ document.addEventListener('compositionend', function(e){
   }
 });
 document.addEventListener('keydown', function(e){
+  if (e.key === 'Escape' && newProjectModalOpen()) {
+    e.preventDefault();
+    if (!S.newProj.busy) closeNewProjectModal();
+    return;
+  }
+  if (newProjectModalOpen() && e.key === 'Enter' && e.target && /^np-(id|name|client)$/.test(e.target.id || '')) {
+    if (e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    submitNewProject();
+    return;
+  }
   if (e.key === 'Escape' && defaultsModalOpen()) {
     e.preventDefault();
     closeDefaultsModal();
@@ -3660,8 +3895,9 @@ window.__pst = {
     rows.forEach(function(r){
       var b = r.querySelector('.rproj');
       if (b && b.dataset.proj) projs[b.dataset.proj] = 1;
-      var k = r.querySelector('.kind');
-      kinds.push(k ? k.textContent.trim() : '');
+      var k = r.querySelector('.kicon img[data-kind]');
+      if (!k) k = r.querySelector('.kind');
+      kinds.push(k ? (k.dataset.kind || k.textContent.trim()) : '');
     });
     return { rows: rows.length, projects: Object.keys(projs).length, kinds: kinds,
       badges: document.querySelectorAll('.page[data-page="recent"] .cur-badge').length };
@@ -3799,6 +4035,129 @@ window.__pst = {
     var cs = getComputedStyle(el);
     return { count: document.querySelectorAll('.markpick .markbtn').length, bg: cs.backgroundColor, fg: cs.color, hasSvg: !!el.querySelector('svg') };
   },
+  /* ── RC23 断言钩子 ─────────────────────────────────────────── */
+  themeToggleInfo: function(){
+    var el = document.getElementById('theme-toggle');
+    if (!el) return null;
+    var r = el.getBoundingClientRect();
+    var cs = getComputedStyle(el);
+    var icon = el.querySelector('svg');
+    return { exists: true, width: Math.round(r.width), height: Math.round(r.height),
+      displayed: cs.display !== 'none' && r.width > 0,
+      title: el.title, aria: el.getAttribute('aria-label'), pressed: el.getAttribute('aria-pressed'),
+      appRegion: cs.getPropertyValue('-webkit-app-region'),
+      iconPaths: icon ? icon.innerHTML : '',
+      iconSize: icon ? { w: Math.round(icon.getBoundingClientRect().width), h: Math.round(icon.getBoundingClientRect().height) } : null,
+      rightZoneFits: r.right <= window.innerWidth - (document.querySelector('.tb-win') ? window.innerWidth - document.querySelector('.tb-win').getBoundingClientRect().right : 0) + 1 };
+  },
+  themeToggleLabel: function(){
+    var el = document.getElementById('theme-toggle');
+    return el ? el.getAttribute('aria-label') : '';
+  },
+  recentHeaderAudit: function(){
+    var page = document.querySelector('.page[data-page="recent"]');
+    if (!page) return null;
+    var row = page.querySelector('.rrow');
+    var rect = function(el){ if (!el) return null; var r = el.getBoundingClientRect(); return { left:Math.round(r.left), right:Math.round(r.right), top:Math.round(r.top), bottom:Math.round(r.bottom), width:Math.round(r.width), height:Math.round(r.height) }; };
+    var toolbar = page.querySelector('.toolbar.recent-toolbar');
+    var search = toolbar ? toolbar.querySelector('.search') : null;
+    var seg = toolbar ? toolbar.querySelector('.seg') : null;
+    var toggle = toolbar ? toolbar.querySelector('.toggle') : null;
+    var groupRow = page.querySelector('.pagehead .grpctl');
+    var ar = search ? search.getBoundingClientRect() : null;
+    var gr = groupRow ? groupRow.getBoundingClientRect() : null;
+    return {
+      headers: page.querySelectorAll('.thead').length,
+      flatHeaders: page.querySelectorAll('.thead-er, .thead-flat').length,
+      rowCount: page.querySelectorAll('.rrow').length,
+      search: rect(search), seg: rect(seg), toggle: rect(toggle), groupRow: rect(groupRow),
+      searchRightAligned: !!(ar && toolbar && (function(){var cs=getComputedStyle(toolbar);var pr=parseFloat(cs.paddingRight)||0;var tr=toolbar.getBoundingClientRect();return Math.abs(ar.right - (tr.right - pr)) <= 2;})()),
+      searchBelowGroup: !!(ar && gr && ar.top >= gr.bottom - 1),
+      searchOnOwnLine: !!(ar && gr && ar.top >= gr.bottom - 1),
+      toolbarOverflow: toolbar ? toolbar.scrollWidth > toolbar.clientWidth + 1 : null,
+      row: row ? { height: Math.round(row.getBoundingClientRect().height), cols: getComputedStyle(row).gridTemplateColumns } : null,
+      rowParts: row ? {
+        mark: !!row.querySelector('.mark'), file: !!row.querySelector('.rfile'),
+        name: !!row.querySelector('.rname'), project: !!row.querySelector('.rproj'),
+        kindIcon: !!row.querySelector('.kicon img'), kindText: !!row.querySelector('.kind'),
+        time: !!row.querySelector('.rtime'), timeRight: (function(){ var t = row.querySelector('.rtime'); return t ? getComputedStyle(t).textAlign : ''; })()
+      } : null
+    };
+  },
+  markRowAudit: function(){
+    var out = { main: null, key: null, plain: null };
+    var pick = function(sel){
+      var el = document.querySelector(sel);
+      if (!el) return null;
+      var cs = getComputedStyle(el);
+      var mark = el.querySelector('.mark');
+      var label = el.querySelector('.mlabel');
+      var mr = mark ? getComputedStyle(mark) : null;
+      return { bg: cs.backgroundColor, label: label ? label.textContent.trim() : '',
+        labelBg: label ? getComputedStyle(label).backgroundColor : '', labelFg: label ? getComputedStyle(label).color : '',
+        markCls: mark ? mark.className : '', markClickable: !!(mark && mark.dataset && mark.dataset.act === 'row-mark'),
+        markColor: mr ? mr.color : '', markBg: mr ? mr.backgroundColor : '' };
+    };
+    out.main = pick('.page[data-page="recent"] .rrow.is-main');
+    out.key = pick('.page[data-page="recent"] .rrow.is-key');
+    out.plain = pick('.page[data-page="recent"] .rrow:not(.is-main):not(.is-key)');
+    var noneMark = document.querySelector('.page[data-page="recent"] .rrow .mark.none');
+    if (noneMark) {
+      var rowEl = noneMark.closest('.rrow');
+      var labelEl = rowEl.querySelector('.mlabel');
+      var mr2 = getComputedStyle(noneMark);
+      out.none = { bg: getComputedStyle(rowEl).backgroundColor, label: labelEl ? labelEl.textContent.trim() : '',
+        labelBg: labelEl ? getComputedStyle(labelEl).backgroundColor : '', labelFg: labelEl ? getComputedStyle(labelEl).color : '',
+        markCls: noneMark.className, markClickable: !!(noneMark.dataset && noneMark.dataset.act === 'row-mark'),
+        markColor: mr2.color, markBg: mr2.backgroundColor };
+    }
+    out.detailMain = pick('.page-detail .erow.is-main');
+    out.detailKey = pick('.page-detail .erow.is-key');
+    return out;
+  },
+  softwareKindAudit: function(){
+    var nodes = document.querySelectorAll('.page[data-page="recent"] .rrow .kicon, .page-detail .erow .kicon, .insp-eyebrow .kicon');
+    var imgs = Array.prototype.map.call(nodes, function(n){
+      var img = n.querySelector('img');
+      var r = img ? img.getBoundingClientRect() : null;
+      return { kind: img ? img.dataset.kind : '', src: img ? img.getAttribute('src') : '',
+        native: !!(img && /^data:image\/png;base64,/.test(img.getAttribute('src') || '')),
+        svg: !!(img && /\.svg($|\?)/.test(img.getAttribute('src') || '')),
+        loaded: !!(img && img.complete && img.naturalWidth > 0),
+        box: r ? { w: Math.round(r.width), h: Math.round(r.height) } : null,
+        title: n.title, aria: n.getAttribute('aria-label'),
+        wrapBg: getComputedStyle(n).backgroundColor, wrapBorder: getComputedStyle(n).borderTopColor };
+    });
+    return { count: imgs.length, textBadges: document.querySelectorAll('.page[data-page="recent"] .rrow .kind, .page-detail .erow .kind').length, imgs: imgs };
+  },
+  settingsBackButtonExists: function(){ return !!document.querySelector('#settings-shell .set-back, #settings-shell [data-act="settings-back"]'); },
+  settingsMenuOrder: function(){ return Array.prototype.map.call(document.querySelectorAll('#settings-shell .set-nav .setnav-i'), function(n){ return n.dataset.set; }); },
+  settingsAboutInNav: function(){ return !!document.querySelector('#settings-shell .set-nav .setnav-i[data-set="about"]'); },
+  newProjectModalOpen: function(){ return newProjectModalOpen(); },
+  newProjectValues: function(){ return { id: npVal('np-id'), name: npVal('np-name'), client: npVal('np-client') }; },
+  newProjectPreview: function(){
+    var r = S.newProj && S.newProj.preview;
+    if (!r) return null;
+    return { id: r.id, folderName: r.folderName, path: r.path, canCreate: !!r.canCreate,
+      errors: r.errors || {}, error: r.error || '', root: r.root, rootExists: !!r.rootExists,
+      topDirs: r.topDirs || [], leafCount: r.leafCount || 0, suggestedId: r.suggestedId || '',
+      date: r.date || '', template: r.template || '' };
+  },
+  newProjectDom: function(){
+    return { open: newProjectModalOpen(), root: npEl('np-root') ? npEl('np-root').textContent.trim() : '',
+      folder: npEl('np-folder') ? npEl('np-folder').textContent.trim() : '',
+      path: npEl('np-path') ? npEl('np-path').textContent.trim() : '',
+      dirs: Array.prototype.map.call(document.querySelectorAll('#np-dirs .np-dir'), function(n){ return n.textContent.trim(); }),
+      createDisabled: !!(npEl('np-create') && npEl('np-create').disabled),
+      hints: { id: npEl('np-hint-id') ? npEl('np-hint-id').textContent.trim() : '',
+        name: npEl('np-hint-name') ? npEl('np-hint-name').textContent.trim() : '',
+        client: npEl('np-hint-client') ? npEl('np-hint-client').textContent.trim() : '' },
+      error: npEl('np-error') ? npEl('np-error').textContent.trim() : '',
+      errorHidden: !!(npEl('np-error') && npEl('np-error').hidden) };
+  },
+  async refreshNewProjectPreview(){ await refreshNewProjectPreview(); return true; },
+  projectList: function(){ return projects().map(function(p){ return { id:p.id, name:p.name, client:p.client, count:p.count, path:p.path }; }); },
+  wallEmptyBadges: function(){ return document.querySelectorAll('.page[data-page="all"] .wrow .pill.blank, .page[data-page="all"] .wcard-empty').length; },
   pluginBlocks: function(){
     return Array.prototype.map.call(document.querySelectorAll('[data-plugin-group]'), function(n){
       var r = n.getBoundingClientRect();

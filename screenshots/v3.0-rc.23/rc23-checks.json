@@ -1,0 +1,382 @@
+{
+  "mode": "full",
+  "checks": [
+    {
+      "name": "1280：顶栏 56px、四胶囊居中（深浅色开关不挤占）",
+      "pass": true,
+      "detail": "{\"h\":56,\"pills\":4,\"off\":0.5}"
+    },
+    {
+      "name": "深浅色开关 30×30（28–32 区间）",
+      "pass": true,
+      "detail": "{\"exists\":true,\"width\":30,\"height\":30,\"displayed\":true,\"title\":\"切换深浅色\",\"aria\":\"切换深浅色\",\"pressed\":\"false\",\"appRegion\":\"no-drag\",\"iconPaths\":\"<path d=\\\"M16.2 12.4A6.8 6.8 0 017.6 3.8a7 7 0 108.6 8.6z\\\"></path>\",\"iconSize\":{\"w\":16,\"h\":16},\"rightZoneFits\":true}"
+    },
+    {
+      "name": "深浅色开关 tooltip / aria-label 为「切换深浅色」",
+      "pass": true,
+      "detail": "切换深浅色 / 切换深浅色"
+    },
+    {
+      "name": "深浅色开关 no-drag",
+      "pass": true,
+      "detail": "no-drag"
+    },
+    {
+      "name": "深浅色图标 16px 线性 currentColor",
+      "pass": true,
+      "detail": "{\"w\":16,\"h\":16}"
+    },
+    {
+      "name": "浅色下显示月亮（点击转深色）",
+      "pass": true,
+      "detail": "<path d=\"M16.2 12.4A6.8 6.8 0 017.6 3.8a"
+    },
+    {
+      "name": "1100：四胶囊仍居中且深浅色开关可见",
+      "pass": true,
+      "detail": "{\"off\":0.5,\"tt\":true}"
+    },
+    {
+      "name": "最近改动删除四列表头（无 .thead / .thead-er）",
+      "pass": true,
+      "detail": "{\"headers\":0,\"flat\":0}"
+    },
+    {
+      "name": "搜索框位于「分组 / 相对 / 按周 / 按月」下一行",
+      "pass": true,
+      "detail": "{\"search\":{\"left\":1038,\"right\":1258,\"top\":132,\"bottom\":162,\"width\":220,\"height\":30},\"seg\":{\"left\":22,\"right\":232,\"top\":132,\"bottom\":162,\"width\":210,\"height\":30}}"
+    },
+    {
+      "name": "搜索框在该行右对齐",
+      "pass": true,
+      "detail": "{\"search\":{\"left\":1038,\"right\":1258,\"top\":132,\"bottom\":162,\"width\":220,\"height\":30},\"seg\":{\"left\":22,\"right\":232,\"top\":132,\"bottom\":162,\"width\":210,\"height\":30},\"toggle\":{\"left\":238,\"right\":366,\"top\":133,\"bottom\":161,\"width\":128,\"height\":28}}"
+    },
+    {
+      "name": "左侧保留 全部/AE/C4D/BL/PR 与「只看当前项目」",
+      "pass": true,
+      "detail": "{\"seg\":{\"left\":22,\"right\":232,\"top\":132,\"bottom\":162,\"width\":210,\"height\":30},\"toggle\":{\"left\":238,\"right\":366,\"top\":133,\"bottom\":161,\"width\":128,\"height\":28},\"search\":{\"left\":1038,\"right\":1258,\"top\":132,\"bottom\":162,\"width\":220,\"height\":30}}"
+    },
+    {
+      "name": "1280：工具条不溢出、不换行乱掉",
+      "pass": true,
+      "detail": "false"
+    },
+    {
+      "name": "行内容自解释：标记 / 文件图标 / 文件名+备注 / 项目 chip / 软件图标 / 时间右对齐",
+      "pass": true,
+      "detail": "{\"mark\":true,\"file\":true,\"name\":true,\"project\":true,\"kindIcon\":true,\"kindText\":false,\"time\":true,\"timeRight\":\"right\"}"
+    },
+    {
+      "name": "最近改动行高保持 58px（标准间距）",
+      "pass": true,
+      "detail": "58"
+    },
+    {
+      "name": "类型位置全部使用软件图标，无 AE/C4D/BL/PR 文本徽标",
+      "pass": true,
+      "detail": "{\"icons\":33,\"text\":0}"
+    },
+    {
+      "name": "软件图标 16–18px、已加载、带 title/aria-label",
+      "pass": true,
+      "detail": "[{\"kind\":\"BL\",\"src\":\"data:image/png;base64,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\",\"native\":true,\"svg\":false,\"loaded\":true,\"box\":{\"w\":17,\"h\":17},\"title\":\"Blender\",\"aria\":\"Blender\",\"wrapBg\":\"rgb(251, 251, 252)\",\"wrapBorder\":\"rgb(229, 230, 232)\"},{\"kind\":\"C4D\",\"src\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABUklEQVRYhe2WT0rDQBSHf1Vx5XJwLdZTKF5AKLiWZJLcQXAhuCi4ELxD/hRcC4IXEL2FN8gJCs5zYSeMzbzpS9voJt9mXhjK95v3MqHAwMA/M7LF/cMj/aX49uZ6BAA7fYvOz069q2XPfcjiq15CnBwf/Vrf3j/8AZRSvQQgIm/dClDXdevHSins332KZfPpWCxvBQCA55fXpr6cXDT14cEuDAFfBjBEi3VRE2DMzwoAeZ6zAbXW4QCu1EUqB4Asy7wnF3WAQyrHph3gRiCVExHSNG1qdHkJl6UuErmlKAr/BoA4jsMBOKRyAEiSBBDcAG+A4AgEciJCWZbsfhRF4QDsCARyi/uidf4OcEjlRISqqtj9lR3gRiCRW7TW7MnXvgVdWO6APfVGI5BCRM1Vk9yC3v4PrD0CH/PpeOW3vWttEXVgm/JgB/LZkyTPwMDAVvkG34U5Q+8+Y4oAAAAASUVORK5CYII=\",\"native\":true,\"svg\":false,\"loaded\":true,\"box\":{\"w\":17,\"h\":17},\"title\":\"Cinema 4D\",\"aria\":\"Cinema 4D\",\"wrapBg\":\"rgb(251, 251, 252)\",\"wrapBorder\":\"rgb(229, 230, 232)\"},{\"kind\":\"AE\",\"src\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAEtElEQVRogd2aT0gcVxzHPzurJjsqbbMaSLurgVLB9rADm1J2QaEsJV5y8ZBCGxrbQiW3ltw0N83ZnJTkUkP/BDx40UJ6sAWhK4VYV2haaEuL7mKbuEP6J8n6b3d78M06zr6ZnXXV0XzhsTjznPf9/v69t/NbH/ZQxPCLoQA+h/n7jSKQB7bEZ1GMXZAR8m0TjrbC2Q+g4R1QXj0czlbkf4a1O/DbOPz4ENgEClay1r/r4fwbcOoOKC8dLmE75FfgwXvw7RywLjwCIjQMCPJvxaBlGpQWb8jKoDRDYy80fw+ZFVNIoZhm+aHzDAS/BF+zd2TtoDTB2U+hvQ04YXA3BChAA7zyIfhf9JaoE5Qz8Nr7QKNMQAACb3tL0A2aeoGmbYPjMwT4twXUdXjMzgXqX7YKEGWTk15TqwLqdsFBMYdQncekqkGdMHrJAz5LRTrqKPE+TqSt8LGXsNG0KFeufCK9l8ksMzQ0sA/c3KNqD2jaOdt7oVAbwWBrrZyqwh4ERB3vx+NdtfCpGlUJiMe7CQRUxzmxWHetnKpCVTlQyfoAwWAL4XA76fSS4zxVVYnFutG0KB0dnaXrmcwy6fQSU1OT6PpqxfVcC1BVlUiksgCARKKH8fGbtvc1LUpfX7/Um6FQG6FQG7FYFzMzXzMx8ZnjWq4FyJI3k1kuLWol6ETeropZkUicB3AU4ToHYrHy5Eyl7pFMzpZdDwRUqQhVVenr63e7JAgRTpXNlYBgsHVXnBpIpeZJpeal/xOPlydzItFTFja53FPGxkbo77/E8PBgyatmXLjQW5sAmTV1PUs6vYSur0oXjUSiqOpusrIwHB+/WTJCOr3E6OhI2RyZ8Qy4ygGZNc2WTyZnuXjxUtkcTTu3K8SsuQK4yodg0P7bbUUPhMPt0oXn5naI2YVRItFTkVytqOgBu43p2rXrFR9uHC3c1PO9oqIH3GxeTjjoo4WjB8Lhdsf4c4NYrJupqUkQiW993uLivDRx3cLRA/sRw8bRAptciUSiXL06iKbtVC1VVUu79Y0btxyf7+iBWsPHgHG0mJm5SzzeVbYXdHR0OpZKJ9gK0LSo9KwyPDxoe1ALh9ulyW0YQtdXmZj4nMuXP9oTWRlsQ0i26Riblx22N7Zs2XXz0SKZnGVsbIRc7uneWZvgIKA8fOzqvZs5ZoOkUvMMDHzM7du3WFyctxWTySwzPT3puJ7xNqIRCMO79ysyPBL4ogv4Hcge57cScMzeBUnxTAgw+k5l/acjDKNfVlRMFwqw8YfHxFxgfUn0yXZ1aPLABjy66y05N9C/EX2yTcMDRdHKzMHCJGwe3Nm3Zmxl4YevgCdCRMHS5MsVobAEp98Epd5DphLkc7AwBCv3gVXgMZD3W2b5IPsvbP4Cp18Hxfk13KFhQ4eF6/DrPeAB8EjmAaMzXgD9b8gkQV2DhlNQ95w3xNfSsDIN343Cnz8BfwFZEUJ5JI1uo9X0PNACvCD6USc96OAURG4+Af4BdDEeGwksE4CoTCfE+ahJDFUIOKyNT5R11oWA/wTxnBBV2rPsfryh7PSOaRANNb+pHXUYAorC0kbJ3DLX/0oCzPd95p7UwfIuwXw6KNj9UuWZwP9901pxIOw26gAAAABJRU5ErkJggg==\",\"native\":true,\"svg\":false,\"loaded\":true,\"box\":{\"w\":17,\"h\":17},\"title\":\"After Effects\",\"aria\":\"After Effects\",\"wrapBg\":\"rgb(251, 251, 252)\",\"wrapBorder\":\"rgb(229, 230, 232)\"},{\"kind\":\"AE\",\"src\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAEtElEQVRogd2aT0gcVxzHPzurJjsqbbMaSLurgVLB9rADm1J2QaEsJV5y8ZBCGxrbQiW3ltw0N83ZnJTkUkP/BDx40UJ6sAWhK4VYV2haaEuL7mKbuEP6J8n6b3d78M06zr6ZnXXV0XzhsTjznPf9/v69t/NbH/ZQxPCLoQA+h/n7jSKQB7bEZ1GMXZAR8m0TjrbC2Q+g4R1QXj0czlbkf4a1O/DbOPz4ENgEClay1r/r4fwbcOoOKC8dLmE75FfgwXvw7RywLjwCIjQMCPJvxaBlGpQWb8jKoDRDYy80fw+ZFVNIoZhm+aHzDAS/BF+zd2TtoDTB2U+hvQ04YXA3BChAA7zyIfhf9JaoE5Qz8Nr7QKNMQAACb3tL0A2aeoGmbYPjMwT4twXUdXjMzgXqX7YKEGWTk15TqwLqdsFBMYdQncekqkGdMHrJAz5LRTrqKPE+TqSt8LGXsNG0KFeufCK9l8ksMzQ0sA/c3KNqD2jaOdt7oVAbwWBrrZyqwh4ERB3vx+NdtfCpGlUJiMe7CQRUxzmxWHetnKpCVTlQyfoAwWAL4XA76fSS4zxVVYnFutG0KB0dnaXrmcwy6fQSU1OT6PpqxfVcC1BVlUiksgCARKKH8fGbtvc1LUpfX7/Um6FQG6FQG7FYFzMzXzMx8ZnjWq4FyJI3k1kuLWol6ETeropZkUicB3AU4ToHYrHy5Eyl7pFMzpZdDwRUqQhVVenr63e7JAgRTpXNlYBgsHVXnBpIpeZJpeal/xOPlydzItFTFja53FPGxkbo77/E8PBgyatmXLjQW5sAmTV1PUs6vYSur0oXjUSiqOpusrIwHB+/WTJCOr3E6OhI2RyZ8Qy4ygGZNc2WTyZnuXjxUtkcTTu3K8SsuQK4yodg0P7bbUUPhMPt0oXn5naI2YVRItFTkVytqOgBu43p2rXrFR9uHC3c1PO9oqIH3GxeTjjoo4WjB8Lhdsf4c4NYrJupqUkQiW993uLivDRx3cLRA/sRw8bRAptciUSiXL06iKbtVC1VVUu79Y0btxyf7+iBWsPHgHG0mJm5SzzeVbYXdHR0OpZKJ9gK0LSo9KwyPDxoe1ALh9ulyW0YQtdXmZj4nMuXP9oTWRlsQ0i26Riblx22N7Zs2XXz0SKZnGVsbIRc7uneWZvgIKA8fOzqvZs5ZoOkUvMMDHzM7du3WFyctxWTySwzPT3puJ7xNqIRCMO79ysyPBL4ogv4Hcge57cScMzeBUnxTAgw+k5l/acjDKNfVlRMFwqw8YfHxFxgfUn0yXZ1aPLABjy66y05N9C/EX2yTcMDRdHKzMHCJGwe3Nm3Zmxl4YevgCdCRMHS5MsVobAEp98Epd5DphLkc7AwBCv3gVXgMZD3W2b5IPsvbP4Cp18Hxfk13KFhQ4eF6/DrPeAB8EjmAaMzXgD9b8gkQV2DhlNQ95w3xNfSsDIN343Cnz8BfwFZEUJ5JI1uo9X0PNACvCD6USc96OAURG4+Af4BdDEeGwksE4CoTCfE+ahJDFUIOKyNT5R11oWA/wTxnBBV2rPsfryh7PSOaRANNb+pHXUYAorC0kbJ3DLX/0oCzPd95p7UwfIuwXw6KNj9UuWZwP9901pxIOw26gAAAABJRU5ErkJggg==\",\"native\":true,\"svg\":false,\"loaded\":true,\"box\":{\"w\":17,\"h\":17},\"title\":\"After Effects\",\"aria\":\"After Effects\",\"wrapBg\":\"rgb(251, 251, 252)\",\"wrapBorder\":\"rgb(229, 230, 232)\"}]"
+    },
+    {
+      "name": "最近改动无左侧竖条",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "分组首末行保留 10px 圆角",
+      "pass": true,
+      "detail": "{\"first\":{\"tl\":12,\"tr\":12},\"last\":{\"bl\":12,\"br\":12},\"overflow\":\"hidden\"}"
+    },
+    {
+      "name": "1100：搜索仍右对齐、不溢出",
+      "pass": true,
+      "detail": "{\"search\":{\"left\":858,\"right\":1078,\"top\":132,\"bottom\":162,\"width\":220,\"height\":30},\"seg\":{\"left\":22,\"right\":232,\"top\":132,\"bottom\":162,\"width\":210,\"height\":30}}"
+    },
+    {
+      "name": "深色最近改动软件图标正常加载",
+      "pass": true,
+      "detail": "33"
+    },
+    {
+      "name": "深色软件图标底色 / 边框使用深色令牌",
+      "pass": true,
+      "detail": "rgb(31, 33, 37) / rgb(42, 44, 49)"
+    },
+    {
+      "name": "未标记行保持现状（无标签、空心点、行内不可点标记）",
+      "pass": true,
+      "detail": "{\"bg\":\"rgba(0, 0, 0, 0)\",\"label\":\"\",\"labelBg\":\"\",\"labelFg\":\"\",\"markCls\":\"mark none\",\"markClickable\":false,\"markColor\":\"rgb(103, 106, 112)\",\"markBg\":\"rgba(0, 0, 0, 0)\"}"
+    },
+    {
+      "name": "最近改动主工程行：标签「主工程」+ 图标可点击切换",
+      "pass": true,
+      "detail": "{\"bg\":\"rgba(165, 90, 8, 0.043)\",\"label\":\"主工程\",\"labelBg\":\"rgb(248, 237, 223)\",\"labelFg\":\"rgb(138, 74, 5)\",\"markCls\":\"mark main\",\"markClickable\":true,\"markColor\":\"rgb(165, 90, 8)\",\"markBg\":\"rgb(248, 237, 223)\"}"
+    },
+    {
+      "name": "最近改动重点行：标签「重点」+ 图标可点击切换",
+      "pass": true,
+      "detail": "{\"bg\":\"rgba(31, 79, 216, 0.04)\",\"label\":\"重点\",\"labelBg\":\"rgb(231, 236, 251)\",\"labelFg\":\"rgb(31, 79, 216)\",\"markCls\":\"mark key\",\"markClickable\":true,\"markColor\":\"rgb(31, 79, 216)\",\"markBg\":\"rgb(231, 236, 251)\"}"
+    },
+    {
+      "name": "主工程 / 重点行极淡底色不同色调",
+      "pass": true,
+      "detail": "{\"main\":\"rgba(165, 90, 8, 0.043)\",\"key\":\"rgba(31, 79, 216, 0.04)\"}"
+    },
+    {
+      "name": "深色下主工程 / 重点行底色仍可区分",
+      "pass": true,
+      "detail": "{\"main\":\"rgba(243, 190, 126, 0.07)\",\"key\":\"rgba(180, 198, 255, 0.06)\"}"
+    },
+    {
+      "name": "深色下主 / 重标签使用浅色标记前景，清晰可读",
+      "pass": true,
+      "detail": "{\"main\":\"rgb(243, 190, 126)\",\"key\":\"rgb(180, 198, 255)\"}"
+    },
+    {
+      "name": "详情工程列表主工程 / 重点名称旁标签",
+      "pass": true,
+      "detail": "{\"main\":{\"bg\":\"rgba(165, 90, 8, 0.043)\",\"label\":\"主工程\",\"labelBg\":\"rgb(248, 237, 223)\",\"labelFg\":\"rgb(138, 74, 5)\",\"markCls\":\"mark main\",\"markClickable\":true,\"markColor\":\"rgb(165, 90, 8)\",\"markBg\":\"rgb(248, 237, 223)\"},\"key\":{\"bg\":\"rgba(31, 79, 216, 0.04)\",\"label\":\"重点\",\"labelBg\":\"rgb(231, 236, 251)\",\"labelFg\":\"rgb(31, 79, 216)\",\"markCls\":\"mark key\",\"markClickable\":true,\"markColor\":\"rgb(31, 79, 216)\",\"markBg\":\"rgb(231, 236, 251)\"}}"
+    },
+    {
+      "name": "详情「类型」列为真实软件图标（16–18px）",
+      "pass": true,
+      "detail": "{\"icons\":5,\"text\":0}"
+    },
+    {
+      "name": "详情行无左侧竖条",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "深色详情主 / 重行仍可区分",
+      "pass": true,
+      "detail": "{\"main\":\"rgba(243, 190, 126, 0.07)\",\"key\":\"rgba(180, 198, 255, 0.06)\"}"
+    },
+    {
+      "name": "设置以独立页打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置页不再有「返回应用」按钮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置导航顺序：项目根目录 / 软件与插件 / 规则模板 / 外观 / 关于",
+      "pass": true,
+      "detail": "[\"root\",\"plugins\",\"rules\",\"appearance\",\"about\"]"
+    },
+    {
+      "name": "「关于」位于左侧导航「外观」下方",
+      "pass": true,
+      "detail": "{\"aboutBelowAppearance\":true,\"sameGroup\":true,\"aboutTop\":304,\"appearanceBottom\":304}"
+    },
+    {
+      "name": "外观 → 时间分组方式首项文案为「相对」",
+      "pass": true,
+      "detail": "相对"
+    },
+    {
+      "name": "「关于」仍可点击进入独立页",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "关于页独立打开且标题正确",
+      "pass": true,
+      "detail": "关于"
+    },
+    {
+      "name": "Esc 仍可返回应用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "切换前为浅色",
+      "pass": true,
+      "detail": "light"
+    },
+    {
+      "name": "点击顶栏深浅色开关",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "点击后立即切到深色",
+      "pass": true,
+      "detail": "dark"
+    },
+    {
+      "name": "theme=dark 写入 config.ui（持久化）",
+      "pass": true,
+      "detail": "{\"theme\":\"dark\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"standard\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\",\"navLayout\":\"top\"}"
+    },
+    {
+      "name": "设置→外观主题开关同步为深色",
+      "pass": true,
+      "detail": "true"
+    },
+    {
+      "name": "再次点击切回浅色",
+      "pass": true,
+      "detail": "light"
+    },
+    {
+      "name": "侧栏模式顶栏开关仍可见",
+      "pass": true,
+      "detail": "{\"exists\":true,\"width\":30,\"height\":30,\"displayed\":true,\"title\":\"切换深浅色\",\"aria\":\"切换深浅色\",\"pressed\":\"false\",\"appRegion\":\"no-drag\",\"iconPaths\":\"<path d=\\\"M16.2 12.4A6.8 6.8 0 017.6 3.8a7 7 0 108.6 8.6z\\\"></path>\",\"iconSize\":{\"w\":16,\"h\":16},\"rightZoneFits\":true}"
+    },
+    {
+      "name": "设置页顶栏开关仍可见可用",
+      "pass": true,
+      "detail": "{\"exists\":true,\"width\":30,\"height\":30,\"displayed\":true,\"title\":\"切换深浅色\",\"aria\":\"切换深浅色\",\"pressed\":\"false\",\"appRegion\":\"no-drag\",\"iconPaths\":\"<path d=\\\"M16.2 12.4A6.8 6.8 0 017.6 3.8a7 7 0 108.6 8.6z\\\"></path>\",\"iconSize\":{\"w\":16,\"h\":16},\"rightZoneFits\":true}"
+    },
+    {
+      "name": "全部项目页头提供「新建项目」主按钮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "点击「新建项目」打开弹窗",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "新建项目弹窗已打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "弹窗显示只读根目录与标准目录清单",
+      "pass": true,
+      "detail": "{\"root\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-shots\\\\DemoProjects\",\"dirs\":8}"
+    },
+    {
+      "name": "编号自动填入下一个可用值",
+      "pass": true,
+      "detail": "P009"
+    },
+    {
+      "name": "空表单预览提示缺少名称与客户、禁止创建",
+      "pass": true,
+      "detail": "{\"id\":\"\",\"name\":\"请输入项目名称\",\"client\":\"请输入客户\",\"path\":\"\"}"
+    },
+    {
+      "name": "空表单时创建按钮禁用",
+      "pass": true,
+      "detail": "true"
+    },
+    {
+      "name": "文件夹名按 编号_日期_客户_项目名 生成",
+      "pass": true,
+      "detail": "P009_20261213_测试客户_新建验证片"
+    },
+    {
+      "name": "显示完整文件夹名与路径预览",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-shots\\DemoProjects\\P009_20261213_测试客户_新建验证片"
+    },
+    {
+      "name": "目录清单来自现有标准目录模板",
+      "pass": true,
+      "detail": "{\"tops\":[\"01_RAW原始素材\",\"02_PRO剪辑工程\",\"03_AE合成工程\",\"04_CG三维工程\",\"05_AI生成内容\",\"06_EXPORT输出成片\",\"07_ASSET包装资产\",\"08_DOC资料文档\"],\"leaf\":36}"
+    },
+    {
+      "name": "项目名称非法字符被替换，不产生路径分隔符",
+      "pass": true,
+      "detail": "P009_20261213_测试客户_非法-名称-测试"
+    },
+    {
+      "name": "重复编号被识别并禁止创建",
+      "pass": true,
+      "detail": "{\"id\":\"项目编号 P008 已存在\",\"name\":\"\",\"client\":\"\",\"path\":\"\"}"
+    },
+    {
+      "name": "重复编号在输入框下方明确报错且创建按钮禁用",
+      "pass": true,
+      "detail": "{\"hint\":\"项目编号 P008 已存在\",\"disabled\":true}"
+    },
+    {
+      "name": "后端直接拒绝重复编号（绕过界面也无法创建）",
+      "pass": true,
+      "detail": "{\"ok\":false,\"error\":\"项目编号 P008 已存在\",\"field\":\"id\"}"
+    },
+    {
+      "name": "目标文件夹已存在时明确报错并禁止创建",
+      "pass": true,
+      "detail": "目标文件夹已存在：P020_20261213_占用客户_已存在目录"
+    },
+    {
+      "name": "后端拒绝覆盖已存在文件夹",
+      "pass": true,
+      "detail": "{\"ok\":false,\"error\":\"目标文件夹已存在：P020_20261213_占用客户_已存在目录\",\"field\":\"path\"}"
+    },
+    {
+      "name": "已存在路径内容未被改动（零覆盖）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "点击「新建项目」提交",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "创建成功后弹窗关闭",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "刷新后项目数量 +1",
+      "pass": true,
+      "detail": "9 / 原 8"
+    },
+    {
+      "name": "新项目出现在项目列表（空项目也可扫描到）",
+      "pass": true,
+      "detail": "{\"id\":\"P009\",\"name\":\"新建验证片\",\"client\":\"测试客户\",\"count\":0,\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-shots\\\\DemoProjects\\\\P009_20261213_测试客户_新建验证片\"}"
+    },
+    {
+      "name": "创建后目录存在、文件数为 0、标准子目录已建",
+      "pass": true,
+      "detail": "{\"files\":0,\"dirs\":45}"
+    },
+    {
+      "name": "一级标准目录按 01–08 模板创建",
+      "pass": true,
+      "detail": "[\"01_RAW原始素材\",\"02_PRO剪辑工程\",\"03_AE合成工程\",\"04_CG三维工程\",\"05_AI生成内容\",\"06_EXPORT输出成片\",\"07_ASSET包装资产\",\"08_DOC资料文档\"]"
+    },
+    {
+      "name": "创建后直接进入新项目详情",
+      "pass": true,
+      "detail": "detail"
+    },
+    {
+      "name": "空项目详情标成「空项目 · 待建工程」",
+      "pass": true,
+      "detail": "空项目 · 待建工程"
+    },
+    {
+      "name": "全部项目列表为空项目显示「空项目」标记",
+      "pass": true,
+      "detail": "1"
+    },
+    {
+      "name": "全站阴影为 0",
+      "pass": true,
+      "detail": "{\"css\":0,\"computed\":0}"
+    },
+    {
+      "name": "全站文字对比度全部达标",
+      "pass": true,
+      "detail": "{\"checked\":42,\"failures\":[]}"
+    }
+  ],
+  "pass": true,
+  "finishedAt": "2026-12-13T13:35:07.464Z"
+}

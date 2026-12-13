@@ -1,7 +1,7 @@
 {
   "name": "project-spec-tool",
   "productName": "项目规范助手",
-  "version": "3.0.0-rc.22",
+  "version": "3.0.0-rc.23",
   "description": "项目规范助手 v3.0 RC22 桌面版",
   "main": "main.js",
   "author": "ProjectSpecTool",
@@ -13,7 +13,9 @@
     "e2e:rc2": "node scripts/run-rc2-e2e.js",
     "e2e:update": "node scripts/run-update-e2e.js",
     "e2e:rc22-shots": "node scripts/run-rc22-shots.js",
-    "e2e:rc22-regression": "node scripts/run-rc22-regression.js"
+    "e2e:rc22-regression": "node scripts/run-rc22-regression.js",
+    "e2e:rc23-shots": "node scripts/run-rc23-shots.js",
+    "e2e:rc23-regression": "node scripts/run-rc23-regression.js"
   },
   "devDependencies": {
     "electron": "^31.0.0",
@@ -41,7 +43,9 @@
       "app.ico",
       "sample-projects.js",
       "shot-capture-rc22.js",
-      "regression-rc22.js"
+      "regression-rc22.js",
+      "shot-capture-rc23.js",
+      "regression-rc23.js"
     ],
     "asarUnpack": [
       "deploy-helper.ps1"

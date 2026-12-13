@@ -35,9 +35,9 @@
   --mark-main:#A55A08;   --mark-main-bg:#F8EDDF;
   --mark-key:#1F4FD8;    --mark-key-bg:#E7ECFB;
   --mark-test:#5A6068;   --mark-test-bg:#EFEFF1;
-  /* 带标记行的极淡底色：中性微灰，不引入暖色大色块。 */
-  --row-main-tint:rgba(20,20,22,.022);
-  --row-key-tint:rgba(20,20,22,.018);
+  /* RC23：带标记行的极淡底色，主工程暖调 / 重点冷调，仅作区分不抢内容。 */
+  --row-main-tint:rgba(165,90,8,.045);
+  --row-key-tint:rgba(31,79,216,.038);
   --red:#B3261E;         --red-bg:#FBE9E7;
   --danger-bg:#B3261E;   --danger-fg:#FFFFFF;
   --ok:#157F4A;
@@ -161,8 +161,8 @@
   --mark-main-bg:#3B2B18;
   --mark-key-bg:#1F2A4D;
   --mark-test-bg:#2B2F35;
-  --row-main-tint:rgba(236,237,239,.025);
-  --row-key-tint:rgba(236,237,239,.02);
+  --row-main-tint:rgba(243,190,126,.07);
+  --row-key-tint:rgba(180,198,255,.06);
   --red:#FF8A80; --red-bg:#3A1E1C;
   --danger-bg:#3A1E1C; --danger-fg:#FFB4AB;
   --ok:#5BD69A;
@@ -263,6 +263,14 @@ input,textarea,select{font:inherit;color:inherit}
 .nav-pill[aria-current="true"] .ic{stroke-width:1.6}
 .nav-pill[aria-current="true"]:hover{background:var(--pill-active-bg);color:var(--pill-active-fg)}
 .tb-right{display:flex;align-items:center;gap:10px;justify-self:end;grid-column:3}
+/* RC23：顶栏深浅色快捷开关（28–32px，16px currentColor 线性图标）。 */
+.theme-toggle{
+  width:30px;height:30px;flex:0 0 30px;border-radius:8px;display:grid;place-items:center;
+  color:var(--steel);transition:background .18s ease,color .18s ease;
+  -webkit-app-region:no-drag;
+}
+.theme-toggle:hover{background:var(--sunken);color:var(--ink)}
+.theme-toggle .ic{width:16px;height:16px;stroke-width:1.6}
 .tb-update{
   display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 11px;border-radius:999px;
   background:var(--surface);border:1px solid var(--line);color:var(--steel);font-size:11.5px;white-space:nowrap;
@@ -352,6 +360,8 @@ body.is-settings #nav-toggle{display:none}
 .all-toolbar .search{margin-left:0}
 .all-toolbar .tb-sep{width:1px;height:18px;flex:0 0 1px;background:var(--line-2);margin:0 3px}
 .all-toolbar .tb-def{margin-left:2px}
+/* RC23：最近改动工具条 —— 类型筛选与「只看当前项目」靠左，搜索框右对齐在分组行下一行。 */
+.recent-toolbar .search{margin-left:auto}
 
 /* ── 页面骨架 ───────────────────────────────────────────── */
 .appbody{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
@@ -427,9 +437,9 @@ body.is-settings #nav-toggle{display:none}
 .grp.is-collapsed .grp-collapse{grid-template-rows:0fr}
 .wall-group.is-collapsed .grp-collapse{grid-template-rows:0fr}
 
-/* 最近改动行：标记 / 工程名+备注 / 项目 / 类型 / 时间 */
-.thead-er,.rrow{grid-template-columns:26px minmax(0,1fr) 168px 46px 88px}
-.thead-er > div:nth-child(4),.thead-er > div:last-child{text-align:right}
+/* 最近改动行（RC23）：标记 / 文件图标 / 工程名+备注 / 项目 / 软件图标 / 时间。
+   无表头，行内容自解释。 */
+.rrow{grid-template-columns:26px 18px minmax(0,1fr) 168px 26px 88px}
 .rrow{
   display:grid;align-items:center;gap:12px;position:relative;
   padding:0 14px;height:var(--row-h);border-bottom:1px solid var(--line-row);cursor:pointer;
@@ -442,9 +452,21 @@ body.is-settings #nav-toggle{display:none}
 .rrow[aria-selected="true"]{background:var(--jade-soft)}
 .rrow[aria-selected="true"] .rname{color:var(--jade-ink)}
 .rrow.is-main[aria-selected="true"],.rrow.is-key[aria-selected="true"]{background:var(--jade-soft)}
+.rfile{display:grid;place-items:center;color:var(--muted);justify-self:center}
+.rfile .ic{width:15px;height:15px;stroke-width:1.5}
+.rname-wrap{min-width:0}
+.rname-line{display:flex;align-items:center;gap:6px;min-width:0}
+.rname-line .rname{min-width:0;flex:0 1 auto}
 .rname{font-size:var(--fs-body);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rnote{font-size:var(--fs-xs2);color:var(--steel);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .rnote.is-empty{color:var(--steel)}
+/* 主工程 / 重点名称旁的小标签 */
+.mlabel{
+  display:inline-flex;align-items:center;height:15px;padding:0 5px;border-radius:4px;flex:0 0 auto;
+  font-size:var(--fs-3xs);font-weight:500;line-height:1;white-space:nowrap;
+}
+.mlabel.main{background:var(--mark-main-bg);color:var(--mark-main-fg);border:1px solid var(--mark-main-line)}
+.mlabel.key{background:var(--mark-key-bg);color:var(--mark-key-fg);border:1px solid var(--mark-key-line)}
 .rproj{display:inline-flex;align-items:center;gap:6px;color:var(--steel);font-size:var(--fs-sm);min-width:0;max-width:100%}
 .rproj span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rproj:hover{color:var(--accent-text)}
@@ -489,11 +511,20 @@ body.is-settings #nav-toggle{display:none}
 :root[data-theme="dark"] .mark.main{color:var(--mark-main-fg)}
 :root[data-theme="dark"] .mark.key{color:var(--mark-key-fg)}
 :root[data-theme="dark"] .mark.test{color:var(--mark-test-fg)}
+/* 已标记的图标按钮可点击取消；未标记保持静态图标。 */
+button.mark{cursor:pointer}
+button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .kind{font-family:var(--mono);font-size:var(--fs-9);padding:1px 5px;border-radius:3px;letter-spacing:.02em}
 .kind.AE{background:var(--kind-ae-bg);color:var(--kind-ae-fg)}
 .kind.PR{background:var(--kind-pr-bg);color:var(--kind-pr-fg)}
 .kind.C4D{background:var(--kind-c4d-bg);color:var(--kind-c4d-fg)}
 .kind.BL{background:var(--kind-bl-bg);color:var(--kind-bl-fg)}
+/* RC23：软件真实图标容器（16–18px 图标 + 22px 低对比底框，深色自动跟随令牌）。 */
+.kicon{
+  width:22px;height:22px;border-radius:5px;display:inline-grid;place-items:center;
+  background:var(--raised);border:1px solid var(--line);overflow:hidden;flex:0 0 auto;vertical-align:middle;
+}
+.kicon img{width:17px;height:17px;object-fit:contain;display:block}
 .pill{display:inline-flex;align-items:center;gap:4px;height:19px;padding:0 7px;border-radius:99px;font-size:var(--fs-2xs);white-space:nowrap}
 .pill.active{background:var(--jade);color:#fff;font-weight:500}
 .pill.ok{background:var(--ok-bg);color:var(--ok)}
@@ -523,6 +554,9 @@ body.is-settings #nav-toggle{display:none}
 .wrow .w-client{font-size:var(--fs-xs2);color:var(--steel);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wrow .w-out{font-family:var(--mono);font-size:var(--fs-xs2);color:var(--steel)}
 .wrow .w-mod{color:var(--steel);font-size:var(--fs-xs2)}
+.w-status{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
+.w-status .pill{height:17px;font-size:var(--fs-3xs);padding:0 6px}
+.wcard-empty{color:var(--muted);font-size:var(--fs-xs2)}
 .wrow .w-op{color:var(--line-2)}
 .wrow:hover .w-op{color:var(--steel)}
 .r{text-align:right}
@@ -552,6 +586,7 @@ body.is-settings #nav-toggle{display:none}
 .empty-state .ic{width:34px;height:34px;stroke:var(--line-2);margin-bottom:4px}
 .empty-title{font-size:var(--fs-lg);font-weight:600;color:var(--steel)}
 .empty-desc{font-size:var(--fs-sm);max-width:46ch;line-height:1.7}
+.empty-actions{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px}
 
 /* 项目详情头：左（图标 + 名称 + 编号/客户 + 路径）/ 右（计数 + 工具）*/
 .phead{padding:22px var(--pad-x) 0}
@@ -638,7 +673,8 @@ body.is-settings #nav-toggle{display:none}
 .thead-eng,.erow{grid-template-columns:var(--mark-size) minmax(180px,1.4fr) 44px minmax(120px,1fr) 88px 72px}
 .thead-eng > div:nth-last-child(-n+2){text-align:right}
 .size{white-space:nowrap}
-.rrow > .kind{justify-self:end}
+.rrow > .kind,.rrow > .kicon{justify-self:end}
+.erow > .kicon{justify-self:start}
 .erow > div:last-child{justify-self:end}
 .srow > div:last-child{justify-self:end}
 .orow > .size{justify-self:end}
@@ -969,6 +1005,31 @@ select.input{padding-right:6px}
 .modal-f .sp{flex:1}
 .modal-close{width:26px;height:26px}
 
+/* ── 新建项目对话框（RC23，全部项目入口）──────────────────── */
+.np-modal{width:min(560px,100%)}
+.np-field{min-width:0;display:flex;flex-direction:column;gap:3px}
+.np-hint{display:none;color:var(--red);font-size:var(--fs-2xs);line-height:1.5}
+.np-hint.on{display:block}
+.np-preview{
+  margin-top:12px;padding:11px 13px;background:var(--sunken);border-radius:var(--r-md);
+  display:flex;flex-direction:column;gap:4px;min-width:0;
+}
+.np-preview-k{color:var(--muted);font-size:var(--fs-2xs);font-weight:600;letter-spacing:.04em}
+.np-folder{font-size:var(--fs-body);color:var(--ink);overflow-wrap:anywhere}
+.np-path{font-size:var(--fs-2xs);color:var(--steel);overflow-wrap:anywhere}
+.np-dirs-head{display:flex;align-items:center;gap:8px;margin-top:14px;color:var(--steel);font-size:var(--fs-xs2);font-weight:500}
+.np-dirs-meta{margin-left:auto;color:var(--muted);font-family:var(--mono);font-size:var(--fs-2xs);font-weight:400}
+.np-dirs{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.np-dir{
+  padding:1px 6px;border:1px solid var(--line);border-radius:4px;background:var(--raised);
+  color:var(--steel);font-size:var(--fs-2xs);white-space:nowrap;
+}
+.np-error{
+  margin-top:12px;padding:8px 10px;border-radius:var(--r-md);
+  background:var(--missing-bg);color:var(--red);font-size:var(--fs-xs2);line-height:1.6;
+}
+.np-error[hidden]{display:none}
+
 /* 设置搜索命中外观分项时短暂高亮 */
 @keyframes setHitFlash{
   0%{background:var(--jade-hover)}
@@ -1066,7 +1127,7 @@ select.input{padding-right:6px}
   .filterrow .search{flex:1 1 100%;width:auto}
   .scroll,.pagebody,.setmain{padding-left:16px;padding-right:16px}
   .tablewrap,.grp-body{overflow-x:auto}
-  .thead-wall,.wrow,.thead-eng,.erow,.thead-out,.orow,.thead-struct,.srow,.thead-er,.rrow{min-width:600px}
+  .thead-wall,.wrow,.thead-eng,.erow,.thead-out,.orow,.thead-struct,.srow,.rrow{min-width:600px}
   .setwrap{flex-direction:column}
   .setnav{width:auto;flex:0 0 auto;border-right:0;border-bottom:1px solid var(--line);display:flex;gap:4px;overflow-x:auto;padding:8px}
   .setnav-title,.setnav-foot{display:none}
@@ -1076,21 +1137,13 @@ select.input{padding-right:6px}
   .ob-overlay{padding:14px}
 }
 
-/* ══════════════════════════════════════════════════════════
-   设置：独立整窗页（保留 56px 顶栏，不保留主界面侧栏 / 骨架）
-   ══════════════════════════════════════════════════════════ */
+/* ── 设置：独立整窗页（保留 56px 顶栏，不保留主界面侧栏 / 骨架） ── */
 .settings-shell{flex:1;min-height:0;min-width:0;display:flex;background:var(--paper)}
 .settings-shell[hidden]{display:none}
 .set-side{
   width:260px;flex:0 0 260px;min-height:0;display:flex;flex-direction:column;
-  background:var(--surface);border-right:1px solid var(--line);padding:12px 10px 10px;
+  background:var(--surface);border-right:1px solid var(--line);padding:14px 10px 10px;
 }
-.set-back{
-  display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:0 10px;margin-bottom:10px;
-  border-radius:var(--r-md);color:var(--steel);font-size:var(--fs-body);text-align:left;
-}
-.set-back:hover{background:var(--sunken);color:var(--ink)}
-.set-back .ic{width:16px;height:16px}
 .set-search{
   display:flex;align-items:center;gap:7px;height:30px;padding:0 9px;margin:0 2px 6px;
   background:var(--sunken);border:1px solid var(--line);border-radius:var(--r-md);min-width:0;

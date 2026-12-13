@@ -1,0 +1,92 @@
+{
+  "pass": true,
+  "suites": {
+    "write": {
+      "exitOk": true,
+      "status": 0,
+      "total": 271,
+      "passed": 271,
+      "failed": []
+    },
+    "persist": {
+      "exitOk": true,
+      "status": 0,
+      "total": 33,
+      "passed": 33,
+      "failed": []
+    },
+    "onboarding": {
+      "exitOk": true,
+      "status": 0,
+      "total": 88,
+      "passed": 88,
+      "failed": []
+    },
+    "empty": {
+      "exitOk": true,
+      "status": 0,
+      "total": 21,
+      "passed": 21,
+      "failed": []
+    },
+    "olduser": {
+      "exitOk": true,
+      "status": 0,
+      "total": 24,
+      "passed": 24,
+      "failed": []
+    },
+    "migrate": {
+      "exitOk": true,
+      "status": 0,
+      "total": 18,
+      "passed": 18,
+      "failed": []
+    },
+    "migratePersist": {
+      "exitOk": true,
+      "status": 0,
+      "total": 12,
+      "passed": 12,
+      "failed": []
+    },
+    "migrateWeek": {
+      "exitOk": true,
+      "status": 0,
+      "total": 14,
+      "passed": 14,
+      "failed": []
+    },
+    "migrateUserMonth": {
+      "exitOk": true,
+      "status": 0,
+      "total": 13,
+      "passed": 13,
+      "failed": []
+    }
+  },
+  "checksTotal": 494,
+  "checksPassed": 494,
+  "realProjectRoot": {
+    "before": {
+      "root": "D:\\Project\\2026",
+      "exists": true,
+      "count": 28189,
+      "maxMtimeMs": 1796798332354.6794
+    },
+    "after": {
+      "root": "D:\\Project\\2026",
+      "exists": true,
+      "count": 28189,
+      "maxMtimeMs": 1796798332354.6794
+    },
+    "unchanged": true
+  },
+  "realPluginFiles": {
+    "before": 9,
+    "after": 9,
+    "unchanged": true
+  },
+  "tempBase": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213133545",
+  "finishedAt": "2026-12-13T13:36:37.698Z"
+}
