@@ -315,7 +315,7 @@ async function runRegression(ctx) {
       const srows = await js('document.querySelectorAll(".srow").length');
       check(srows > 0, '结构视图逐目录检查', srows + ' 个目录');
       const stats = await js('window.__pst.stateStats()');
-      check(stats.totalProjects === 3, '写入测试根目录仍为 3 个项目', stats.totalProjects);
+      check(stats.totalProjects === 5, '写入测试根目录为 5 个项目（含 2 个同客户空项目）', stats.totalProjects);
 
       /* ---- RC22：全窗设置 / 单外观入口 10 项 / 时间分组折叠 / 产出检查器与备注 ---- */
       check(await js('window.__pst.titlebarHasSearch()') === false, '标题栏 DOM 中没有假搜索框');
@@ -599,8 +599,18 @@ async function runRegression(ctx) {
       check(!!tilesList && tilesList.list.length > 0 && tilesList.legacyAvatars === 0 &&
         tilesList.list.every(t => t.w === 28 && t.h === 28 && t.radius >= 6),
         '全部项目列表：28px 字母牌、无 20px 旧头像', JSON.stringify(tilesList && { n: tilesList.list.length, legacy: tilesList.legacyAvatars, first: tilesList.list[0] }));
-      check(!!tilesList && new Set(tilesList.list.map(t => t.bg)).size >= 2,
-        '字母牌按项目确定性配色（不同项目不同底色）', JSON.stringify(tilesList && Array.from(new Set(tilesList.list.map(t => t.bg)))));
+      check(!!tilesList && new Set(tilesList.list.map(t => t.bg)).size >= 3,
+        '字母牌 ≥3 种底色（不同客户颜色不同）', JSON.stringify(tilesList && Array.from(new Set(tilesList.list.map(t => t.bg)))));
+      const toneByClient = {};
+      (tilesList ? tilesList.list : []).filter(t => !t.active).forEach(t => {
+        const key = String(t.client || '').trim();
+        if (!key || key === '—') return;
+        (toneByClient[key] = toneByClient[key] || []).push(t);
+      });
+      const multiClientGroups = Object.keys(toneByClient).map(k => toneByClient[k]).filter(g => g.length >= 2);
+      check(multiClientGroups.length > 0 && multiClientGroups.every(g => g.every(t => t.bg === g[0].bg)),
+        '同一客户的项目字母牌底色相同（按客户定色）',
+        JSON.stringify(multiClientGroups.map(g => ({ client: g[0].client, projects: g.map(t => t.project), bgs: g.map(t => t.bg) }))));
       await apply({ page: 'all' });
       const tilesAgain = await js('window.__pst.projectTilesInfo()');
       check(!!tilesList && !!tilesAgain && JSON.stringify(tilesList.list.map(t => t.text + ':' + t.bg)) === JSON.stringify(tilesAgain.list.map(t => t.text + ':' + t.bg)),

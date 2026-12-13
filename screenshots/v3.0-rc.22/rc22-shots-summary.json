@@ -16,6 +16,7 @@
   "screenshots": [
     "00-最近改动-浅色.png",
     "01-最近改动-深色.png",
+    "01b-最近改动-1280-浅色.png",
     "02-全部项目-列表-浅色.png",
     "03-全部项目-卡片-浅色.png",
     "04-全部项目-列表-深色.png",
@@ -30,12 +31,16 @@
     "13-详情-1100-检查器380.png",
     "14-详情-1100-检查器560.png",
     "15-设置-软件与插件-真实图标.png",
+    "15b-设置-软件与插件-PR卡片.png",
+    "15c-设置-软件与插件-真实模式.png",
     "16-设置-外观-浅色.png",
     "17-设置-外观-深色.png",
     "18-引导-1280.png",
     "19-默认值弹窗-1280.png",
     "20-1100-顶栏.png",
+    "20b-1100-深色-顶栏.png",
     "21-1100-侧栏.png",
+    "21b-1100-深色-侧栏.png",
     "22-900-详情-检查器浮层.png",
     "23-重启保留-侧栏模式.png",
     "24-重启后切回顶栏.png",
@@ -45,17 +50,22 @@
   "suites": {
     "full": {
       "pass": true,
-      "total": 101,
-      "passed": 101
+      "total": 111,
+      "passed": 111
     },
     "restart-nav": {
       "pass": true,
-      "total": 7,
-      "passed": 7
+      "total": 8,
+      "passed": 8
+    },
+    "real-mode": {
+      "pass": true,
+      "total": 6,
+      "passed": 6
     }
   },
-  "checksTotal": 108,
-  "checksPassed": 108,
+  "checksTotal": 125,
+  "checksPassed": 125,
   "realProjectRoot": {
     "before": {
       "count": 28189,
@@ -72,5 +82,5 @@
     "after": 9,
     "unchanged": true
   },
-  "generatedAt": "2026-12-13T10:01:15.305Z"
+  "generatedAt": "2026-12-13T10:50:27.054Z"
 }

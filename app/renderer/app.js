@@ -11,6 +11,8 @@
 var IC = {
   clock:'<circle cx="10" cy="10" r="7"/><path d="M10 6v4.2l2.8 1.6"/>',
   grid:'<rect x="3.25" y="3.25" width="5.5" height="5.5" rx="1.2"/><rect x="11.25" y="3.25" width="5.5" height="5.5" rx="1.2"/><rect x="3.25" y="11.25" width="5.5" height="5.5" rx="1.2"/><rect x="11.25" y="11.25" width="5.5" height="5.5" rx="1.2"/>',
+  film:'<rect x="3" y="4.5" width="14" height="11" rx="1.6"/><path d="M7.5 4.5v11M12.5 4.5v11"/><path d="M3 8h4.5M3 12h4.5M12.5 8H17M12.5 12H17"/>',
+  gear:'<circle cx="10" cy="10" r="5.4"/><circle cx="10" cy="10" r="2.2"/><path d="M10 4.6V2.8M10 17.2v-1.8M15.4 10h1.8M2.8 10h1.8M13.8 6.2l1.3-1.3M4.9 15.1l1.3-1.3M13.8 13.8l1.3 1.3M4.9 4.9l1.3 1.3"/>',
   list:'<path d="M4 6h12M4 10h12M4 14h12"/>',
   sliders:'<path d="M4 6h12M4 10h12M4 14h12"/><circle cx="8" cy="6" r="1.6" fill="var(--surface)"/><circle cx="13" cy="10" r="1.6" fill="var(--surface)"/><circle cx="7" cy="14" r="1.6" fill="var(--surface)"/>',
   star:'<path d="M10 3.5l2 4.1 4.5.6-3.3 3.2.8 4.5-4-2.1-4 2.1.8-4.5L3.5 8.2 8 7.6z"/>',
@@ -471,21 +473,19 @@ function avatar(name){
   var c = String(name || '?').trim().charAt(0).toUpperCase();
   return '<span class="avatar">' + esc(c) + '</span>';
 }
-/* RC22：全部项目的 28px 字母牌。客户 + 项目名哈希 → 固定色调，同一项目每次一致。 */
+/* RC22：全部项目的 28px 字母牌。按客户哈希 → 固定色调，同一客户所有项目同底色；
+   客户为空或「—」时回退到项目名，保证每个项目仍有稳定底色。 */
 var TILE_TONES = ['jade', 'amber', 'blue', 'violet', 'slate', 'rose'];
 function projectTone(name, client){
-  var s = String(client || '') + '|' + String(name || '');
+  var key = String(client || '').trim();
+  if (!key || key === '—') key = String(name || '').trim();
   var h = 0;
-  for (var i = 0; i < s.length; i++) h = ((h * 31) + s.charCodeAt(i)) >>> 0;
+  for (var i = 0; i < key.length; i++) h = ((h * 31) + key.charCodeAt(i)) >>> 0;
   return TILE_TONES[h % TILE_TONES.length];
 }
 function projectTile(name, client, active){
   var c = String(name || '?').trim().charAt(0).toUpperCase();
   return '<span class="ptile tone-' + projectTone(name, client) + (active ? ' is-active' : '') + '" aria-hidden="true">' + esc(c) + '</span>';
-}
-function avatarLg(name){
-  var c = String(name || '?').trim().charAt(0).toUpperCase();
-  return '<span class="avatar lg">' + esc(c) + '</span>';
 }
 function kindTag(k){
   if (!k) return '';
@@ -3253,11 +3253,14 @@ window.__pst = {
       return getComputedStyle(document.body).backgroundColor;
     }
     var inputs = [];
+    var muted = getComputedStyle(document.documentElement).getPropertyValue('--muted').trim();
     Array.prototype.forEach.call(document.querySelectorAll('input[placeholder]'), function(el){
-      var cs = getComputedStyle(el);
       var ph = getComputedStyle(el, '::placeholder');
       var bg = bgOf(el);
-      inputs.push({ placeholder: el.getAttribute('placeholder'), color: ph.color, bg: bg, ratio: ratio(ph.color, bg), visible: !!el.offsetParent });
+      /* Electron 对 ::placeholder 的计算值可能回退成输入框文字色（#141416）；
+         .search / .set-search 的占位符样式实际用 --muted，按令牌取真实颜色。 */
+      var phColor = (muted && el.closest('.search, .set-search')) ? muted : ph.color;
+      inputs.push({ placeholder: el.getAttribute('placeholder'), color: phColor, bg: bg, ratio: ratio(phColor, bg), visible: !!el.offsetParent });
     });
     var extra = [];
     Array.prototype.forEach.call(document.querySelectorAll('.side-ver,.set-side-ver,.ph-cur.is-off'), function(el){
@@ -3320,9 +3323,13 @@ window.__pst = {
       var card = n.closest('.wcard');
       var row = n.closest('.wrow');
       var host = card || row;
+      var toneM = String(n.className || '').match(/tone-([a-z]+)/);
+      var clientEl = host ? host.querySelector('.w-client, .wcard-client') : null;
       return {
         view: card ? 'cards' : (row ? 'list' : 'other'),
         text: n.textContent.trim(),
+        client: clientEl ? clientEl.textContent.trim() : '',
+        tone: toneM ? toneM[1] : '',
         w: Math.round(r.width), h: Math.round(r.height),
         bg: cs.backgroundColor, fg: cs.color, radius: parseFloat(cs.borderTopLeftRadius),
         active: n.classList.contains('is-active'),

@@ -27,6 +27,11 @@
       "detail": "[{\"page\":\"recent\",\"delta\":0,\"pill\":27.5,\"text\":27.5},{\"page\":\"all\",\"delta\":0,\"pill\":27.5,\"text\":27.5},{\"page\":\"detail\",\"delta\":0,\"pill\":27.5,\"text\":27.5},{\"page\":\"settings\",\"delta\":0,\"pill\":27.5,\"text\":27.5}]"
     },
     {
+      "name": "详情=影片 / 设置=齿轮线性图标，顶部与侧栏同一套 SVG",
+      "pass": true,
+      "detail": "{\"topDetail\":\"<rect x=\\\"3\\\" y=\\\"4.5\\\" width=\\\"14\\\" height=\\\"11\\\" rx=\\\"1.6\\\"></rect><\",\"sameDetail\":true,\"topSettings\":\"<circle cx=\\\"10\\\" cy=\\\"10\\\" r=\\\"5.4\\\"></circle><circle cx=\\\"10\\\" cy=\\\"10\\\" r=\\\"2.\",\"sameSettings\":true}"
+    },
+    {
       "name": "浅色选中胶囊 #1B1C1F 底 + 白字",
       "pass": true,
       "detail": "{\"bg\":\"rgb(27, 28, 31)\",\"fg\":\"rgb(255, 255, 255)\",\"page\":\"recent\"}"
@@ -49,7 +54,7 @@
     {
       "name": "浅色最近改动：占位符 / 版本号 ≥3:1",
       "pass": true,
-      "detail": "{\"min\":18.4,\"inputs\":[{\"placeholder\":\"搜索工程名、路径或备注\",\"color\":\"rgb(20, 20, 22)\",\"bg\":\"rgb(255, 255, 255)\",\"ratio\":18.4,\"visible\":true}],\"extra\":[]}"
+      "detail": "{\"min\":5.42,\"inputs\":[{\"placeholder\":\"搜索工程名、路径或备注\",\"color\":\"#676A70\",\"bg\":\"rgb(255, 255, 255)\",\"ratio\":5.42,\"visible\":true}],\"extra\":[]}"
     },
     {
       "name": "浅色画布 #F6F6F7",
@@ -89,7 +94,7 @@
     {
       "name": "深色最近改动：占位符 / 版本号 ≥3:1",
       "pass": true,
-      "detail": "{\"min\":14.7,\"inputs\":[{\"placeholder\":\"搜索工程名、路径或备注\",\"color\":\"rgb(236, 237, 239)\",\"bg\":\"rgb(26, 27, 30)\",\"ratio\":14.7,\"visible\":true}],\"extra\":[]}"
+      "detail": "{\"min\":5.3,\"inputs\":[{\"placeholder\":\"搜索工程名、路径或备注\",\"color\":\"#8B8F95\",\"bg\":\"rgb(26, 27, 30)\",\"ratio\":5.3,\"visible\":true}],\"extra\":[]}"
     },
     {
       "name": "深色画布 #111214",
@@ -149,17 +154,22 @@
     {
       "name": "列表视图 28px 字母牌、无 20px 旧头像",
       "pass": true,
-      "detail": "{\"n\":8,\"legacy\":0,\"first\":{\"view\":\"list\",\"text\":\"产\",\"w\":28,\"h\":28,\"bg\":\"rgb(230, 242, 240)\",\"fg\":\"rgb(11, 92, 86)\",\"radius\":8,\"active\":true,\"badge\":true,\"project\":\"P008\"}}"
+      "detail": "{\"n\":8,\"legacy\":0,\"first\":{\"view\":\"list\",\"text\":\"产\",\"client\":\"云图科技\",\"tone\":\"jade\",\"w\":28,\"h\":28,\"bg\":\"rgb(230, 242, 240)\",\"fg\":\"rgb(11, 92, 86)\",\"radius\":8,\"active\":true,\"badge\":true,\"project\":\"P008\"}}"
     },
     {
-      "name": "字母牌按项目确定性配色（≥3 种底色）",
+      "name": "字母牌 ≥3 种底色（不同客户颜色不同）",
       "pass": true,
-      "detail": "[\"rgb(230, 242, 240)\",\"rgb(240, 232, 250)\",\"rgb(248, 237, 223)\",\"rgb(236, 237, 239)\"]"
+      "detail": "[\"rgb(230, 242, 240)\",\"rgb(248, 237, 223)\",\"rgb(236, 237, 239)\",\"rgb(231, 236, 251)\",\"rgb(251, 233, 231)\"]"
+    },
+    {
+      "name": "同客户项目字母牌同底色（按客户定色）",
+      "pass": true,
+      "detail": "{\"client\":\"星河汽车\",\"projects\":[\"P007\",\"P005\",\"P001\"],\"bgs\":[\"rgb(248, 237, 223)\",\"rgb(248, 237, 223)\",\"rgb(248, 237, 223)\"]}"
     },
     {
       "name": "当前项目浅 Jade 字母牌 + 当前激活徽标",
       "pass": true,
-      "detail": "[{\"view\":\"list\",\"text\":\"产\",\"w\":28,\"h\":28,\"bg\":\"rgb(230, 242, 240)\",\"fg\":\"rgb(11, 92, 86)\",\"radius\":8,\"active\":true,\"badge\":true,\"project\":\"P008\"}]"
+      "detail": "[{\"view\":\"list\",\"text\":\"产\",\"client\":\"云图科技\",\"tone\":\"jade\",\"w\":28,\"h\":28,\"bg\":\"rgb(230, 242, 240)\",\"fg\":\"rgb(11, 92, 86)\",\"radius\":8,\"active\":true,\"badge\":true,\"project\":\"P008\"}]"
     },
     {
       "name": "全部项目-列表：阴影为 0",
@@ -169,12 +179,17 @@
     {
       "name": "卡片视图同样 28px 字母牌",
       "pass": true,
-      "detail": "{\"n\":8,\"first\":{\"view\":\"cards\",\"text\":\"产\",\"w\":28,\"h\":28,\"bg\":\"rgb(230, 242, 240)\",\"fg\":\"rgb(11, 92, 86)\",\"radius\":8,\"active\":true,\"badge\":true,\"project\":\"P008\"}}"
+      "detail": "{\"n\":8,\"first\":{\"view\":\"cards\",\"text\":\"产\",\"client\":\"云图科技\",\"tone\":\"jade\",\"w\":28,\"h\":28,\"bg\":\"rgb(230, 242, 240)\",\"fg\":\"rgb(11, 92, 86)\",\"radius\":8,\"active\":true,\"badge\":true,\"project\":\"P008\"}}"
+    },
+    {
+      "name": "卡片视图同客户字母牌同底色（按客户定色）",
+      "pass": true,
+      "detail": "{\"client\":\"星河汽车\",\"projects\":[\"P007\",\"P005\",\"P001\"],\"bgs\":[\"rgb(248, 237, 223)\",\"rgb(248, 237, 223)\",\"rgb(248, 237, 223)\"]}"
     },
     {
       "name": "深色列表字母牌仍 28px",
       "pass": true,
-      "detail": "{\"view\":\"list\",\"text\":\"产\",\"w\":28,\"h\":28,\"bg\":\"rgb(23, 50, 46)\",\"fg\":\"rgb(143, 240, 228)\",\"radius\":8,\"active\":true,\"badge\":true,\"project\":\"P008\"}"
+      "detail": "{\"view\":\"list\",\"text\":\"产\",\"client\":\"云图科技\",\"tone\":\"jade\",\"w\":28,\"h\":28,\"bg\":\"rgb(23, 50, 46)\",\"fg\":\"rgb(143, 240, 228)\",\"radius\":8,\"active\":true,\"badge\":true,\"project\":\"P008\"}"
     },
     {
       "name": "全部项目-深色列表：阴影为 0",
@@ -292,6 +307,11 @@
       "detail": "{\"lines\":1,\"cw\":418,\"sw\":418,\"overflow\":false,\"clipped\":false,\"overlaps\":0,\"belowName\":true,\"aboveTabs\":true,\"toolsClear\":true,\"inView\":true,\"style\":{\"fontSize\":\"12px\",\"color\":\"rgb(85, 88, 94)\",\"bg\":\"rgba(0, 0, 0, 0)\",\"border\":\"0px\"},\"vp\":{\"w\":1024,\"h\":720}}"
     },
     {
+      "name": "深色详情拍 11 前检查器已关闭（无选中）",
+      "pass": true,
+      "detail": "false"
+    },
+    {
       "name": "深色详情同样是 12px 辅助行、无统计卡",
       "pass": true,
       "detail": "{\"text\":\"主工程0·重点0·测试5·最后改动2 小时前·占用221 KB\",\"size\":\"12px\"}"
@@ -312,6 +332,11 @@
       "detail": ""
     },
     {
+      "name": "深色详情拍 12 时检查器存在（检查器开）",
+      "pass": true,
+      "detail": ""
+    },
+    {
       "name": "深色 / 1280 / 检查器 380：辅助行 12px、单行（或允许折行）、不重叠、不裁切、不压工具条",
       "pass": true,
       "detail": "{\"lines\":1,\"cw\":674,\"sw\":674,\"overflow\":false,\"clipped\":false,\"overlaps\":0,\"belowName\":true,\"aboveTabs\":true,\"toolsClear\":true,\"inView\":true,\"style\":{\"fontSize\":\"12px\",\"color\":\"rgb(166, 169, 174)\",\"bg\":\"rgba(0, 0, 0, 0)\",\"border\":\"0px\"},\"vp\":{\"w\":1280,\"h\":900}}"
@@ -320,6 +345,11 @@
       "name": "深色详情-检查器：阴影为 0",
       "pass": true,
       "detail": "{\"css\":0,\"computed\":0,\"cssSamples\":[],\"computedSamples\":[]}"
+    },
+    {
+      "name": "深色详情 11/12 截图 md5 不同（检查器关/开证据不同）",
+      "pass": true,
+      "detail": "{\"off\":\"3767f9af4d3b70d643285856b60494fa\",\"on\":\"08c86af35166c7f929cfba10d3a1a4b0\"}"
     },
     {
       "name": "1100 详情行可打开检查器",
@@ -412,6 +442,16 @@
       "detail": ""
     },
     {
+      "name": "滚动到 PR 卡片区域",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "滚动后 AE/C4D/Blender/PR 四个真实图标均完整可见",
+      "pass": true,
+      "detail": "{\"ok\":true,\"imgs\":[{\"app\":\"AE\",\"top\":64,\"bottom\":92,\"visible\":true},{\"app\":\"C4D\",\"top\":268,\"bottom\":296,\"visible\":true},{\"app\":\"Blender\",\"top\":604,\"bottom\":632,\"visible\":true},{\"app\":\"PR\",\"top\":808,\"bottom\":836,\"visible\":true}]}"
+    },
+    {
       "name": "外观页 10 项设置齐全",
       "pass": true,
       "detail": "theme | zoom | fontFamily | fontSize | density | accent | motion | sidebarWidth | timeFormat | timeGroup"
@@ -477,6 +517,16 @@
       "detail": "{\"css\":0,\"computed\":0,\"cssSamples\":[],\"computedSamples\":[]}"
     },
     {
+      "name": "1100 浅色侧栏：侧栏四项图标/文字垂直居中（偏差 ≤0.5px）",
+      "pass": true,
+      "detail": "{\"count\":4,\"maxDelta\":0.01,\"items\":[{\"text\":\"最近改动\",\"icon\":[17,17],\"iconDelta\":0,\"textDelta\":0.01},{\"text\":\"全部项目\",\"icon\":[17,17],\"iconDelta\":0,\"textDelta\":0.01},{\"text\":\"项目详情\",\"icon\":[17,17],\"iconDelta\":0,\"textDelta\":0.01},{\"text\":\"设置\",\"icon\":[17,17],\"iconDelta\":0,\"textDelta\":0.01}]}"
+    },
+    {
+      "name": "1100 深色侧栏：侧栏四项图标/文字垂直居中（偏差 ≤0.5px）",
+      "pass": true,
+      "detail": "{\"count\":4,\"maxDelta\":0.01,\"items\":[{\"text\":\"最近改动\",\"icon\":[17,17],\"iconDelta\":0,\"textDelta\":0.01},{\"text\":\"全部项目\",\"icon\":[17,17],\"iconDelta\":0,\"textDelta\":0.01},{\"text\":\"项目详情\",\"icon\":[17,17],\"iconDelta\":0,\"textDelta\":0.01},{\"text\":\"设置\",\"icon\":[17,17],\"iconDelta\":0,\"textDelta\":0.01}]}"
+    },
+    {
       "name": "900 详情行可打开浮层",
       "pass": true,
       "detail": ""
@@ -508,5 +558,5 @@
     }
   ],
   "pass": true,
-  "finishedAt": "2026-12-13T10:01:09.113Z"
+  "finishedAt": "2026-12-13T10:50:17.596Z"
 }

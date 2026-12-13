@@ -17,6 +17,11 @@
       "detail": "{\"displayed\":true,\"width\":240,\"bg\":\"rgb(255, 255, 255)\",\"borderRight\":\"rgb(229, 230, 232)\",\"navCount\":3,\"itemHeight\":36,\"activeText\":\"最近改动\",\"activeBg\":\"rgb(230, 242, 240)\",\"activeFg\":\"rgb(11, 92, 86)\",\"hasRootRow\":false,\"hasFoot\":true}"
     },
     {
+      "name": "重启侧栏：侧栏四项图标/文字垂直居中（偏差 ≤0.5px）",
+      "pass": true,
+      "detail": "{\"count\":4,\"maxDelta\":0.01,\"items\":[{\"text\":\"最近改动\",\"icon\":[17,17],\"iconDelta\":0,\"textDelta\":0.01},{\"text\":\"全部项目\",\"icon\":[17,17],\"iconDelta\":0,\"textDelta\":0.01},{\"text\":\"项目详情\",\"icon\":[17,17],\"iconDelta\":0,\"textDelta\":0.01},{\"text\":\"设置\",\"icon\":[17,17],\"iconDelta\":0,\"textDelta\":0.01}]}"
+    },
+    {
       "name": "重启后顶栏中间胶囊仍隐藏",
       "pass": true,
       "detail": "false"
@@ -38,5 +43,5 @@
     }
   ],
   "pass": true,
-  "finishedAt": "2026-12-13T10:01:13.243Z"
+  "finishedAt": "2026-12-13T10:50:21.776Z"
 }

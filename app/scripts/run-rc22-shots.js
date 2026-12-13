@@ -8,9 +8,9 @@
  * 做法：
  *   1) 使用 D:\ProjectSpecTool\DemoProjects 的 8 个示例项目，并按当前日期刷新时间；
  *   2) 以已完成引导的普通用户启动（相对时间分组）；
- *   3) 截取最近改动（浅/深）、全部项目（列表/卡片 × 浅/深）、详情页头与检查器
- *      （浅/深、380/560、110%/125%）、设置软件与插件（本机真实图标）、设置外观、
- *      引导、默认值弹窗、1100 顶栏/侧栏、900 浮层；
+ *   3) 截取最近改动（浅/深/1280）、全部项目（列表/卡片 × 浅/深）、详情页头与检查器
+ *      （浅/深、380/560、110%/125%）、设置软件与插件（本机真实图标 + PR 卡片 + 真实模式）、
+ *      设置外观、引导、默认值弹窗、1100 顶栏/侧栏（浅/深）、900 浮层；
  *   4) 运行前后对比 D:\Project\2026 与真实插件目录，确认零改动；
  *   5) 截图输出：<repo>/screenshots/v3.0-rc.22（可用 PST_RC22_SHOTS 覆盖）。
  */
@@ -173,17 +173,22 @@ function cleanEnv(extra) {
   return Object.assign(env, extra);
 }
 
-function runCapture(mode) {
-  const env = cleanEnv({
+function runCapture(mode, realMode) {
+  const base = {
     PST_CAPTURE_DIR: shots,
     PST_RC22_CAPTURE: mode,
-    PST_USER_DATA: userData,
-    PST_INSTALL_DIR_OVERRIDE: 'Z:\\ProjectSpecTool',
-    PST_PLUGIN_TARGET_OVERRIDE: pluginTargets,
-    PST_PLUGIN_E2E: '1',
-    PST_PLUGIN_E2E_C4D_EXTRA: '1'
-  });
-  log('启动 Electron：PST_RC22_CAPTURE=' + mode);
+    PST_USER_DATA: userData
+  };
+  if (!realMode) {
+    Object.assign(base, {
+      PST_INSTALL_DIR_OVERRIDE: 'Z:\\ProjectSpecTool',
+      PST_PLUGIN_TARGET_OVERRIDE: pluginTargets,
+      PST_PLUGIN_E2E: '1',
+      PST_PLUGIN_E2E_C4D_EXTRA: '1'
+    });
+  }
+  const env = cleanEnv(base);
+  log('启动 Electron：PST_RC22_CAPTURE=' + mode + (realMode ? '（真实模式）' : ''));
   const res = spawnSync(electronPath, ['.'], { cwd: appDir, env, stdio: 'inherit' });
   return res.status === 0;
 }
@@ -194,6 +199,8 @@ const beforePlugins = snapshotPlugins();
 const fullOk = runCapture('full');
 /* 第二次启动：验证 navLayout=side 重启后保留 */
 const restartOk = runCapture('restart-nav');
+/* 第三次启动：真实模式（不设插件目标重定向），确认真实路径且无测试横幅 */
+const realOk = runCapture('real-mode', true);
 
 const afterReal = snapshot('D:\\Project\\2026');
 const afterPlugins = snapshotPlugins();
@@ -205,11 +212,14 @@ function readReport(name) {
 }
 const fullReport = readReport('rc22-checks.json');
 const restartReport = readReport('rc22-checks-restart-nav.json');
+const realReport = readReport('rc22-checks-real-mode.json');
 
 const checks = [];
 if (fullReport) fullReport.checks.forEach(c => checks.push({ suite: 'full', name: c.name, pass: c.pass, detail: c.detail }));
 if (restartReport) restartReport.checks.forEach(c => checks.push({ suite: 'restart-nav', name: c.name, pass: c.pass, detail: c.detail }));
-const pass = !!(fullOk && restartOk && fullReport && fullReport.pass && restartReport && restartReport.pass && realUnchanged && pluginsUnchanged);
+if (realReport) realReport.checks.forEach(c => checks.push({ suite: 'real-mode', name: c.name, pass: c.pass, detail: c.detail }));
+const pass = !!(fullOk && restartOk && realOk && fullReport && fullReport.pass && restartReport && restartReport.pass &&
+  realReport && realReport.pass && realUnchanged && pluginsUnchanged);
 
 const summary = {
   pass,
@@ -220,7 +230,8 @@ const summary = {
   screenshots: fs.existsSync(shots) ? fs.readdirSync(shots).filter(n => n.endsWith('.png')).sort() : [],
   suites: {
     full: fullReport ? { pass: fullReport.pass, total: fullReport.checks.length, passed: fullReport.checks.filter(c => c.pass).length } : null,
-    'restart-nav': restartReport ? { pass: restartReport.pass, total: restartReport.checks.length, passed: restartReport.checks.filter(c => c.pass).length } : null
+    'restart-nav': restartReport ? { pass: restartReport.pass, total: restartReport.checks.length, passed: restartReport.checks.filter(c => c.pass).length } : null,
+    'real-mode': realReport ? { pass: realReport.pass, total: realReport.checks.length, passed: realReport.checks.filter(c => c.pass).length } : null
   },
   checksTotal: checks.length,
   checksPassed: checks.filter(c => c.pass).length,
@@ -232,7 +243,7 @@ fs.writeFileSync(path.join(shots, 'rc22-shots-summary.json'), JSON.stringify(sum
 
 console.log('\n================ RC22 截图结果 ================');
 console.log('截图验收：' + (pass ? 'PASS' : 'FAIL'));
-for (const key of ['full', 'restart-nav']) {
+for (const key of ['full', 'restart-nav', 'real-mode']) {
   const v = summary.suites[key];
   console.log((v && v.pass ? 'PASS  ' : 'FAIL  ') + key + '  ' + (v ? v.passed + '/' + v.total : '缺少报告'));
 }

@@ -81,6 +81,19 @@ function buildFull() {
   write(`${p017}/.project_notes.json`, JSON.stringify(notes([
     { relPath: rel(cg17Rel), kind: 'CG', star: '', note: '', updatedAt: '2026-12-10 09:00', extraFlag: 'keep-me' }
   ]), null, 2));
+
+  /* RC22：同一客户（星河汽车）的第二个 / 第三个项目，用于断言字母牌按客户定色。
+     不写工程文件，避免影响现有写入 / 产出 / 最近改动用例。 */
+  const p015 = project('P015', '20261204', '星河汽车', '商品短片');
+  write(`${p015}/.project_spec.json`, JSON.stringify({
+    projectId: 'P015', startDate: '20261204', clientName: '星河汽车', projectName: '商品短片',
+    filePrefix: '星河汽车', defaultAuthor: '凯文'
+  }, null, 2));
+  const p016 = project('P016', '20261202', '星河汽车', '年度混剪');
+  write(`${p016}/.project_spec.json`, JSON.stringify({
+    projectId: 'P016', startDate: '20261202', clientName: '星河汽车', projectName: '年度混剪',
+    filePrefix: '星河汽车', defaultAuthor: '凯文'
+  }, null, 2));
 }
 
 function buildMini() {

@@ -568,10 +568,10 @@ body.is-settings #nav-toggle{display:none}
   display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;margin-top:7px;
   color:var(--steel);font-size:12px;line-height:1.5;white-space:nowrap;overflow:hidden;
 }
-.phead-aux .aux-sep{color:var(--line-2);flex:0 0 auto}
+/* RC22：分隔点用 --muted，浅色可见、深色不过亮（--line-2 浅色几乎不可见 / 深色过亮）。 */
+.phead-aux .aux-sep{color:var(--muted);flex:0 0 auto}
 .phead-aux .aux-k{flex:0 0 auto}
 .phead-aux b{font-weight:500;font-variant-numeric:tabular-nums;flex:0 0 auto}
-.phead-aux .aux-id{flex:0 0 auto;font-variant-numeric:tabular-nums}
 .phead-right{display:flex;flex-direction:column;align-items:flex-end;gap:10px;flex:0 0 auto;padding-top:4px}
 .phead-tools{display:flex;align-items:center;gap:8px}
 /* RC18：工程 / 产出 / 结构 三段等宽居中；与下方筛选行留 24px。 */

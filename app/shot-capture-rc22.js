@@ -13,6 +13,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 async function runShotCapture({ win, dir, mode, state }) {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -37,6 +38,33 @@ async function runShotCapture({ win, dir, mode, state }) {
     const img = await win.webContents.capturePage();
     fs.writeFileSync(path.join(dir, name), img.toPNG());
     console.log('[capture]', name);
+  };
+  const md5File = name => crypto.createHash('md5').update(fs.readFileSync(path.join(dir, name))).digest('hex');
+  /* 按客户分组：同客户 ≥2 个非激活项目必须同底色（客户空 / — 的跳过）。 */
+  const sameClientGroup = list => {
+    const by = new Map();
+    (list || []).filter(t => !t.active).forEach(t => {
+      const key = String(t.client || '').trim();
+      if (!key || key === '—') return;
+      if (!by.has(key)) by.set(key, []);
+      by.get(key).push(t);
+    });
+    let group = null;
+    by.forEach(v => { if (v.length >= 2 && (!group || v.length > group.length)) group = v; });
+    return group;
+  };
+  const sideAlignCheck = async label => {
+    const m = await js('(function(){var out=[];'
+      + 'Array.prototype.forEach.call(document.querySelectorAll("#sidebar .side-nav .navi, #side-settings"),function(item){'
+      + 'var b=item.getBoundingClientRect();var ic=item.querySelector("svg");var sp=item.querySelector("span");'
+      + 'if(!ic||!sp)return;var ir=ic.getBoundingClientRect();var sr=sp.getBoundingClientRect();'
+      + 'out.push({text:sp.textContent.trim(),icon:[Math.round(ir.width),Math.round(ir.height)],'
+      + 'iconDelta:Math.round(Math.abs((ir.top+ir.bottom)/2-(b.top+b.bottom)/2)*100)/100,'
+      + 'textDelta:Math.round(Math.abs((sr.top+sr.bottom)/2-(b.top+b.bottom)/2)*100)/100});});'
+      + 'return {count:out.length,maxDelta:out.reduce(function(m2,x){return Math.max(m2,x.iconDelta,x.textDelta);},0),items:out};})()');
+    check(!!m && m.count === 4 && m.maxDelta <= 0.5, label + '：侧栏四项图标/文字垂直居中（偏差 ≤0.5px）',
+      JSON.stringify(m));
+    return m;
   };
   const apply = async spec => { await js('window.__pst.apply(' + JSON.stringify(spec) + ')'); await sleep(320); };
   const click = sel => js('(function(){var e=document.querySelector(' + JSON.stringify(sel) + ');if(!e||e.disabled)return false;e.click();return true;})()');
@@ -111,6 +139,7 @@ async function runShotCapture({ win, dir, mode, state }) {
     check(appliedNav === 'side', '重启后 body[data-nav=side] 生效', appliedNav);
     check(!!rail && rail.displayed && rail.width === 240 && rail.navCount === 3,
       '重启后左侧栏 240px、3 个导航项', JSON.stringify(rail));
+    await sideAlignCheck('重启侧栏');
     check(!!tb2 && tb2.topnavVisible === false, '重启后顶栏中间胶囊仍隐藏', tb2 && tb2.topnavVisible);
     await shot('23-重启保留-侧栏模式.png');
     check(await click('#nav-toggle'), '重启后可切回顶部导航');
@@ -119,6 +148,31 @@ async function runShotCapture({ win, dir, mode, state }) {
     const backTb = await js('window.__pst.topbarInfo()');
     check(!!backTb && backTb.topnavVisible === true && backTb.pillCount === 4, 'top 模式顶栏四枚胶囊恢复', backTb && backTb.pillCount);
     await shot('24-重启后切回顶栏.png');
+    return finish();
+  }
+
+  /* 真实模式（不设 PST_PLUGIN_TARGET_OVERRIDE）：软件与插件页不出现测试横幅，
+     插件目标路径与软件图标都来自本机真实安装目录。 */
+  if (mode === 'real-mode') {
+    await resize(1280, 900);
+    await apply({ page: 'settings', settingsSection: 'plugins', navLayout: 'top' });
+    check(await waitJs('document.querySelectorAll(".plugin .plugin-logo").length >= 4', 12000),
+      '真实模式：软件与插件页 4 张软件卡片');
+    check(await waitJs('Array.prototype.every.call(document.querySelectorAll(".plugin .plugin-logo"),function(i){return i.complete&&i.naturalWidth>0;})', 12000),
+      '真实模式：四个软件图标全部加载完成');
+    const hasBanner = await js('document.body.textContent.indexOf("测试重定向模式") >= 0');
+    check(hasBanner === false, '真实模式：无测试重定向横幅', hasBanner);
+    const realRows = await js('window.__pst.pluginRows()');
+    check(Array.isArray(realRows) && realRows.length >= 3 &&
+      realRows.every(r => !/pst-rc22-plugin-targets|\\Temp\\/i.test(r.path || '')),
+      '真实模式：插件目标路径为本机真实路径', JSON.stringify(realRows && realRows.map(r => ({ app: r.app, path: r.path }))));
+    const swReal = await js('window.__pst.softwareIconsInfo()');
+    check(!!swReal && ['AE', 'C4D', 'Blender'].every(a =>
+      swReal.icons[a] && /^data:image\/png;base64,/.test(swReal.icons[a].dataUrl || '') && /\.exe$/i.test(swReal.icons[a].path || '')),
+      '真实模式：软件图标为本机真实图标',
+      JSON.stringify(swReal && ['AE', 'C4D', 'Blender'].map(a => ({ app: a, path: swReal.icons[a] && swReal.icons[a].path }))));
+    await shadowCheck('真实模式-软件与插件');
+    await shot('15c-设置-软件与插件-真实模式.png');
     return finish();
   }
 
@@ -138,6 +192,15 @@ async function runShotCapture({ win, dir, mode, state }) {
     '图标与文字间距 7–8px', JSON.stringify(pillsLight && pillsLight.map(p => ({ page:p.page, gap:p.gap }))));
   check(Array.isArray(pillsLight) && pillsLight.every(p => p.centerDelta <= 0.5),
     '文字盒中心与胶囊中心偏差 ≤0.5px', JSON.stringify(pillsLight && pillsLight.map(p => ({ page:p.page, delta:p.centerDelta, pill:p.pillCenter, text:p.textCenter }))));
+  const navIcons = await js('(function(){var q=function(sel){var e=document.querySelector(sel);return e?e.innerHTML:"";};'
+    + 'return {topDetail:q(".topnav .nav-pill[data-page=\\"detail\\"] svg"),sideDetail:q("#sidebar .side-nav .navi[data-page=\\"detail\\"] svg"),'
+    + 'topSettings:q(".topnav .nav-pill[data-page=\\"settings\\"] svg"),sideSettings:q("#side-settings svg")};})()');
+  check(!!navIcons && /M7\.5 4\.5v11/.test(navIcons.topDetail) && navIcons.topDetail === navIcons.sideDetail &&
+    /r="5\.4"/.test(navIcons.topSettings) && navIcons.topSettings === navIcons.sideSettings &&
+    !/M10 3\.2v1\.9/.test(navIcons.topSettings),
+    '详情=影片 / 设置=齿轮线性图标，顶部与侧栏同一套 SVG',
+    JSON.stringify(navIcons && { topDetail: navIcons.topDetail.slice(0, 60), sameDetail: navIcons.topDetail === navIcons.sideDetail,
+      topSettings: navIcons.topSettings.slice(0, 70), sameSettings: navIcons.topSettings === navIcons.sideSettings }));
   const activePill = pillsLight ? pillsLight.find(p => p.active) : null;
   check(!!activePill && activePill.bg === 'rgb(27, 28, 31)' && activePill.fg === 'rgb(255, 255, 255)',
     '浅色选中胶囊 #1B1C1F 底 + 白字', activePill && JSON.stringify({ bg: activePill.bg, fg: activePill.fg, page: activePill.page }));
@@ -188,6 +251,11 @@ async function runShotCapture({ win, dir, mode, state }) {
   await shot('01-最近改动-深色.png');
   await setTheme('light');
 
+  /* 最近改动 1280 宽补齐（00/01 为 1440）。 */
+  await resize(1280, 900);
+  await apply({ page: 'recent' });
+  await shot('01b-最近改动-1280-浅色.png');
+
   /* ============================================================
      2. 全部项目：工具条「分组 | 视图 … 搜索 默认值」+ 28px 字母牌
      ============================================================ */
@@ -215,7 +283,11 @@ async function runShotCapture({ win, dir, mode, state }) {
     tilesList.list.every(t => t.w === 28 && t.h === 28 && t.radius >= 6),
     '列表视图 28px 字母牌、无 20px 旧头像', JSON.stringify(tilesList && { n: tilesList.list.length, legacy: tilesList.legacyAvatars, first: tilesList.list[0] }));
   check(!!tilesList && new Set(tilesList.list.map(t => t.bg)).size >= 3,
-    '字母牌按项目确定性配色（≥3 种底色）', JSON.stringify(tilesList && Array.from(new Set(tilesList.list.map(t => t.bg)))));
+    '字母牌 ≥3 种底色（不同客户颜色不同）', JSON.stringify(tilesList && Array.from(new Set(tilesList.list.map(t => t.bg)))));
+  const clientGroupList = sameClientGroup(tilesList && tilesList.list);
+  check(!!clientGroupList && clientGroupList.every(t => t.bg === clientGroupList[0].bg),
+    '同客户项目字母牌同底色（按客户定色）',
+    clientGroupList ? JSON.stringify({ client: clientGroupList[0].client, projects: clientGroupList.map(t => t.project), bgs: clientGroupList.map(t => t.bg) }) : 'no client group');
   check(!!tilesList && tilesList.list.filter(t => t.active).every(t => /230, 242, 240/.test(t.bg) && t.badge),
     '当前项目浅 Jade 字母牌 + 当前激活徽标', JSON.stringify(tilesList && tilesList.list.filter(t => t.active)));
   await shadowCheck('全部项目-列表');
@@ -226,6 +298,10 @@ async function runShotCapture({ win, dir, mode, state }) {
   check(!!tilesCards && tilesCards.cards.length > 0 && tilesCards.legacyAvatars === 0 &&
     tilesCards.cards.every(t => t.w === 28 && t.h === 28),
     '卡片视图同样 28px 字母牌', JSON.stringify(tilesCards && { n: tilesCards.cards.length, first: tilesCards.cards[0] }));
+  const clientGroupCards = sameClientGroup(tilesCards && tilesCards.cards);
+  check(!!clientGroupCards && clientGroupCards.every(t => t.bg === clientGroupCards[0].bg),
+    '卡片视图同客户字母牌同底色（按客户定色）',
+    clientGroupCards ? JSON.stringify({ client: clientGroupCards[0].client, projects: clientGroupCards.map(t => t.project), bgs: clientGroupCards.map(t => t.bg) }) : 'no client group');
   await shot('03-全部项目-卡片-浅色.png');
 
   await setTheme('dark');
@@ -318,10 +394,14 @@ async function runShotCapture({ win, dir, mode, state }) {
   }
   await setZoom(100);
 
-  /* 深色详情：检查器关 / 开 */
+  /* 深色详情：检查器关 / 开（先清空选中并断言关闭，避免沿用上一段的检查器状态） */
   await setTheme('dark');
   await resize(1280, 900);
-  await apply({ page: 'detail', detailPath: projectPath, detailView: 'eng' });
+  await apply({ page: 'detail', detailPath: projectPath, detailView: 'eng', detailSelected: null });
+  await escClose();
+  await sleep(300);
+  const darkInspClosed = await js('!!document.querySelector("#inspector")');
+  check(darkInspClosed === false, '深色详情拍 11 前检查器已关闭（无选中）', darkInspClosed);
   const darkHead = await js('window.__pst.detailHeaderInfo()');
   check(!!darkHead && !!darkHead.auxText && darkHead.auxFontSize === '12px' && darkHead.chipRows === 0,
     '深色详情同样是 12px 辅助行、无统计卡', JSON.stringify({ text: darkHead && darkHead.auxText, size: darkHead && darkHead.auxFontSize }));
@@ -330,9 +410,14 @@ async function runShotCapture({ win, dir, mode, state }) {
   check(await click('.page-detail .erow'), '深色详情行可打开检查器');
   check(await waitJs('!!document.querySelector("#inspector")', 6000), '深色详情检查器打开');
   await sleep(350);
+  check(await js('!!document.querySelector("#inspector")'), '深色详情拍 12 时检查器存在（检查器开）');
   await auxCheck('深色 / 1280 / 检查器 380');
   await shadowCheck('深色详情-检查器');
   await shot('12-项目详情-深色-检查器开.png');
+  const md5DarkOff = md5File('11-项目详情-深色-检查器关.png');
+  const md5DarkOn = md5File('12-项目详情-深色-检查器开.png');
+  check(md5DarkOff !== md5DarkOn, '深色详情 11/12 截图 md5 不同（检查器关/开证据不同）',
+    JSON.stringify({ off: md5DarkOff, on: md5DarkOn }));
   await escClose();
   await sleep(300);
   await setTheme('light');
@@ -388,6 +473,25 @@ async function runShotCapture({ win, dir, mode, state }) {
   check(!!swDom && swDom.imgs.filter(i => i.app === 'PR').every(i => i.loaded), 'Premiere Pro 卡片图标可加载');
   await shot('15-设置-软件与插件-真实图标.png');
 
+  /* 15b：滚到 PR 卡片所在位置，确保 AE/C4D/Blender/PR 四个真实图标同时可见。 */
+  const scrolledPlugins = await js('(function(){var main=document.querySelector("#settings-shell .set-main");'
+    + 'var imgs=document.querySelectorAll(".plugin-logo");if(!main||imgs.length<4)return false;'
+    + 'main.scrollTop=0;var mr=main.getBoundingClientRect();'
+    + 'var firstTop=imgs[0].getBoundingClientRect().top;'
+    + 'main.scrollTop=Math.max(0,firstTop-mr.top-8);return true;})()');
+  check(scrolledPlugins, '滚动到 PR 卡片区域');
+  await sleep(500);
+  const iconViewport = await js('(function(){var main=document.querySelector("#settings-shell .set-main");'
+    + 'var mr=main?main.getBoundingClientRect():{top:56,bottom:innerHeight};var out=[];'
+    + 'Array.prototype.forEach.call(document.querySelectorAll(".plugin-logo"),function(img){'
+    + 'var r=img.getBoundingClientRect();'
+    + 'out.push({app:img.dataset.iconApp,top:Math.round(r.top),bottom:Math.round(r.bottom),'
+    + 'visible:r.top>=mr.top-0.5&&r.bottom<=mr.bottom+0.5});});'
+    + 'return {ok:out.length>=4&&out.every(function(x){return x.visible;}),imgs:out};})()');
+  check(!!iconViewport && iconViewport.ok, '滚动后 AE/C4D/Blender/PR 四个真实图标均完整可见',
+    JSON.stringify(iconViewport));
+  await shot('15b-设置-软件与插件-PR卡片.png');
+
   /* ============================================================
      6. 设置外观 / 引导 / 默认值弹窗 / 1100 / 900
      ============================================================ */
@@ -428,6 +532,10 @@ async function runShotCapture({ win, dir, mode, state }) {
   check((await js('document.documentElement.scrollWidth')) === 1100, '1100 顶栏模式无横向溢出', await js('document.documentElement.scrollWidth'));
   await shadowCheck('1100-顶栏');
   await shot('20-1100-顶栏.png');
+  await setTheme('dark');
+  await apply({ page: 'recent', navLayout: 'top' });
+  await shot('20b-1100-深色-顶栏.png');
+  await setTheme('light');
 
   await apply({ page: 'recent', navLayout: 'side' });
   const rail1100 = await js('window.__pst.railInfo()');
@@ -436,7 +544,13 @@ async function runShotCapture({ win, dir, mode, state }) {
   check(!!tb1100s && tb1100s.topnavVisible === false, '1100 侧栏模式顶栏胶囊隐藏', tb1100s && tb1100s.topnavVisible);
   check((await js('document.documentElement.scrollWidth')) === 1100, '1100 侧栏模式无横向溢出', await js('document.documentElement.scrollWidth'));
   await shadowCheck('1100-侧栏');
+  await sideAlignCheck('1100 浅色侧栏');
   await shot('21-1100-侧栏.png');
+  await setTheme('dark');
+  await apply({ page: 'recent', navLayout: 'side' });
+  await sideAlignCheck('1100 深色侧栏');
+  await shot('21b-1100-深色-侧栏.png');
+  await setTheme('light');
 
   await resize(900, 900);
   await apply({ page: 'detail', detailPath: projectPath, detailView: 'eng', navLayout: 'top' });

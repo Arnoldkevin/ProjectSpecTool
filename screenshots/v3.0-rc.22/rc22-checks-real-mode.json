@@ -1,0 +1,37 @@
+{
+  "mode": "real-mode",
+  "checks": [
+    {
+      "name": "真实模式：软件与插件页 4 张软件卡片",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "真实模式：四个软件图标全部加载完成",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "真实模式：无测试重定向横幅",
+      "pass": true,
+      "detail": "false"
+    },
+    {
+      "name": "真实模式：插件目标路径为本机真实路径",
+      "pass": true,
+      "detail": "[{\"app\":\"AE\",\"path\":\"C:\\\\Program Files\\\\Adobe\\\\Adobe After Effects 2025\"},{\"app\":\"AE\",\"path\":\"C:\\\\Program Files\\\\Adobe\\\\Adobe After Effects 2026\"},{\"app\":\"C4D\",\"path\":\"C:\\\\Users\\\\Administrator\\\\AppData\\\\Roaming\\\\Maxon\\\\Maxon Cinema 4D 2023_BCDB4759\"},{\"app\":\"C4D\",\"path\":\"C:\\\\Users\\\\Administrator\\\\AppData\\\\Roaming\\\\Maxon\\\\Maxon Cinema 4D 2024_A5DBFF93\"},{\"app\":\"C4D\",\"path\":\"C:\\\\Users\\\\Administrator\\\\AppData\\\\Roaming\\\\Maxon\\\\Maxon Cinema 4D 2025_1EACE9B9\"},{\"app\":\"C4D\",\"path\":\"C:\\\\Users\\\\Administrator\\\\AppData\\\\Roaming\\\\Maxon\\\\Maxon Cinema 4D 2026_1ABCDC12\"},{\"app\":\"C4D\",\"path\":\"C:\\\\Users\\\\Administrator\\\\AppData\\\\Roaming\\\\Maxon\\\\Maxon Cinema 4D 2026_7C8E6080\"},{\"app\":\"Blender\",\"path\":\"C:\\\\Users\\\\Administrator\\\\AppData\\\\Roaming\\\\Blender Foundation\\\\Blender\\\\5.2\\\\scripts\\\\addons\"},{\"app\":\"PR\",\"path\":\"Premiere Pro 工程文件由软件直接打开，无需部署插件\"}]"
+    },
+    {
+      "name": "真实模式：软件图标为本机真实图标",
+      "pass": true,
+      "detail": "[{\"app\":\"AE\",\"path\":\"C:\\\\Program Files\\\\Adobe\\\\Adobe After Effects 2026\\\\Support Files\\\\AfterFX.exe\"},{\"app\":\"C4D\",\"path\":\"C:\\\\Program Files\\\\Maxon Cinema 4D 2026\\\\Cinema 4D.exe\"},{\"app\":\"Blender\",\"path\":\"D:\\\\Program Files\\\\Blender Foundation\\\\Blender 5.2\\\\blender.exe\"}]"
+    },
+    {
+      "name": "真实模式-软件与插件：阴影为 0",
+      "pass": true,
+      "detail": "{\"css\":0,\"computed\":0,\"cssSamples\":[],\"computedSamples\":[]}"
+    }
+  ],
+  "pass": true,
+  "finishedAt": "2026-12-13T10:50:25.004Z"
+}
