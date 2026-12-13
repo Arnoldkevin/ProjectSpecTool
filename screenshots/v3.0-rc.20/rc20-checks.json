@@ -217,6 +217,26 @@
       "detail": "{\"lines\":1,\"clientWidth\":614,\"scrollWidth\":614,\"last\":{\"left\":763,\"right\":840,\"top\":119,\"bottom\":137,\"width\":76,\"height\":18},\"lastText\":\"占用 92.1 KB\",\"overlaps\":0,\"viewport\":{\"w\":1280,\"h\":900}}"
     },
     {
+      "name": "1280/100% + 检查器 380 工程表绝对时间：修改时间单元格单行、不截断",
+      "pass": true,
+      "detail": "{\"count\":4,\"wrapped\":0,\"truncated\":0,\"dated\":4,\"sample\":{\"row\":\"erow\",\"text\":\"2026-10-29\",\"width\":72,\"height\":19,\"clientWidth\":72,\"scrollWidth\":72,\"whiteSpace\":\"nowrap\",\"lineCount\":1,\"overflow\":false},\"content\":658}"
+    },
+    {
+      "name": "绝对时间产出行可打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "绝对时间产出检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "1280/100% + 检查器 380 产出表绝对时间：修改时间单元格单行、不截断",
+      "pass": true,
+      "detail": "{\"count\":5,\"wrapped\":0,\"truncated\":0,\"dated\":5,\"sample\":{\"row\":\"orow\",\"text\":\"2026-10-29\",\"width\":88,\"height\":19,\"clientWidth\":88,\"scrollWidth\":88,\"whiteSpace\":\"nowrap\",\"lineCount\":1,\"overflow\":false},\"content\":658}"
+    },
+    {
       "name": "窗口 1100 详情行可打开检查器",
       "pass": true,
       "detail": ""
@@ -229,7 +249,27 @@
     {
       "name": "窗口 1100 最窄 + 检查器 380：8 个 chips 不溢出、无重叠、占用完整可见",
       "pass": true,
-      "detail": "{\"lines\":2,\"clientWidth\":434,\"scrollWidth\":434,\"last\":{\"left\":355,\"right\":424,\"top\":144,\"bottom\":162,\"width\":69,\"height\":18},\"lastText\":\"占用 221 KB\",\"overlaps\":0,\"viewport\":{\"w\":1100,\"h\":820}}"
+      "detail": "{\"lines\":2,\"clientWidth\":434,\"scrollWidth\":434,\"last\":{\"left\":400,\"right\":476,\"top\":144,\"bottom\":162,\"width\":76,\"height\":18},\"lastText\":\"占用 92.1 KB\",\"overlaps\":0,\"viewport\":{\"w\":1100,\"h\":820}}"
+    },
+    {
+      "name": "窗口 1100 工程表绝对时间：修改时间单元格单行、不截断",
+      "pass": true,
+      "detail": "{\"count\":4,\"wrapped\":0,\"truncated\":0,\"dated\":4,\"sample\":{\"row\":\"erow\",\"text\":\"2026-10-29\",\"width\":72,\"height\":19,\"clientWidth\":72,\"scrollWidth\":72,\"whiteSpace\":\"nowrap\",\"lineCount\":1,\"overflow\":false},\"content\":478}"
+    },
+    {
+      "name": "窗口 1100 产出行可打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "窗口 1100 产出检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "窗口 1100 产出表绝对时间：修改时间单元格单行、不截断",
+      "pass": true,
+      "detail": "{\"count\":5,\"wrapped\":0,\"truncated\":0,\"dated\":5,\"sample\":{\"row\":\"orow\",\"text\":\"2026-10-29\",\"width\":88,\"height\":19,\"clientWidth\":88,\"scrollWidth\":88,\"whiteSpace\":\"nowrap\",\"lineCount\":1,\"overflow\":false},\"content\":478}"
     },
     {
       "name": "产出行可点击打开检查器",
@@ -363,5 +403,5 @@
     }
   ],
   "pass": true,
-  "finishedAt": "2026-12-13T04:30:44.181Z"
+  "finishedAt": "2026-12-13T04:37:00.803Z"
 }

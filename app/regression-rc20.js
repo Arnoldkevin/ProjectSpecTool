@@ -584,6 +584,7 @@ async function runRegression(ctx) {
       const detailHeadAfter = await js('window.__pst.detailHeaderInfo()');
       const detailInsp = await js('window.__pst.inspectorBox()');
       const detailChips = await js('window.__pst.detailChipsLayout()');
+      const detailTimes = await js('window.__pst.tableTimeLayout()');
       const detailAudit = await js('window.__pst.overlayAudit()');
       const detailTools = await js('window.__pst.pheadToolsInfo()');
       check(!!detailBefore && !!detailAfter && Math.abs((detailBefore.content - detailAfter.content) - 380) <= 6,
@@ -597,6 +598,9 @@ async function runRegression(ctx) {
         /占用/.test(detailChips.lastText),
         '检查器 380 时 8 个 chips 不溢出、无重叠、占用完整可见',
         JSON.stringify(detailChips && { lines: detailChips.lines, clientWidth: detailChips.clientWidth, scrollWidth: detailChips.scrollWidth, last: detailChips.last, lastText: detailChips.lastText, overlaps: detailChips.overlaps }));
+      check(!!detailTimes && detailTimes.count > 0 && detailTimes.wrapped === 0 && detailTimes.truncated === 0,
+        '检查器 380 时工程表修改时间单行、不截断',
+        JSON.stringify(detailTimes && { count: detailTimes.count, wrapped: detailTimes.wrapped, truncated: detailTimes.truncated, sample: detailTimes.cells[0] }));
       check(Math.abs(detailHeadBefore.icon.left - detailHeadAfter.icon.left) <= 1 && Math.abs(detailHeadBefore.icon.top - detailHeadAfter.icon.top) <= 1 &&
         Math.abs(detailHeadBefore.name.left - detailHeadAfter.name.left) <= 1 && Math.abs(detailHeadBefore.name.top - detailHeadAfter.name.top) <= 1 &&
         Math.abs(detailHeadBefore.chipsRect.left - detailHeadAfter.chipsRect.left) <= 1,

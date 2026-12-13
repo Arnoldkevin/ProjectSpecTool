@@ -27,6 +27,7 @@
     "10-详情-chips-110%.png",
     "11-详情-chips-125%.png",
     "12-详情-chips-绝对时间-2026-10-29.png",
+    "12b-产出-绝对时间-2026-10-29.png",
     "13-详情-chips-窗口1100.png",
     "14-最近改动-900-浮层.png",
     "15-最近改动-未激活项目.png",
@@ -36,12 +37,12 @@
   "suites": {
     "full": {
       "pass": true,
-      "total": 72,
-      "passed": 72
+      "total": 80,
+      "passed": 80
     }
   },
-  "checksTotal": 72,
-  "checksPassed": 72,
+  "checksTotal": 80,
+  "checksPassed": 80,
   "realProjectRoot": {
     "before": {
       "count": 28189,
@@ -58,5 +59,5 @@
     "after": 9,
     "unchanged": true
   },
-  "generatedAt": "2026-12-13T04:30:46.178Z"
+  "generatedAt": "2026-12-13T04:37:02.783Z"
 }

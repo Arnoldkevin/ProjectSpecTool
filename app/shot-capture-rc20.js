@@ -59,6 +59,15 @@ async function runShotCapture({ win, dir, mode, state }) {
       JSON.stringify(m && { lines: m.lines, clientWidth: m.clientWidth, scrollWidth: m.scrollWidth, last: m.last, lastText: m.lastText, overlaps: m.overlaps, viewport: m.viewport }));
     return m;
   };
+  /* 工程表 / 产出表修改时间：单行完整显示绝对日期。 */
+  const timeCellsCheck = async (label, expectDate) => {
+    const m = await js('window.__pst.tableTimeLayout()');
+    const ok = !!m && m.count > 0 && m.wrapped === 0 && m.truncated === 0 &&
+      (!expectDate || m.dated === m.count);
+    check(ok, label + '：修改时间单元格单行、不截断',
+      JSON.stringify(m && { count: m.count, wrapped: m.wrapped, truncated: m.truncated, dated: m.dated, sample: m.cells[0], content: (await js('window.__pst.layoutMetrics()')).content }));
+    return m;
+  };
   const out = { mode, checks, pass: false, finishedAt: '' };
   const finish = () => {
     out.pass = checks.every(c => c.pass);
@@ -247,20 +256,39 @@ async function runShotCapture({ win, dir, mode, state }) {
   check(await click('.page-detail .erow'), '绝对时间详情行可打开检查器');
   check(await waitJs('!!document.querySelector("#inspector")', 6000), '绝对时间详情检查器打开');
   await chipsCheck('timeFormat=absolute + 2026-10-29 + 检查器 380');
+  await timeCellsCheck('1280/100% + 检查器 380 工程表绝对时间', true);
   await shot('12-详情-chips-绝对时间-2026-10-29.png');
+  await escClose();
+  await sleep(300);
+
+  /* 产出台同样使用绝对时间，确认修改时间不折行。 */
+  await apply({ page: 'detail', detailPath: oldestPath, detailView: 'out' });
+  check(await click('.page-detail .orow'), '绝对时间产出行可打开检查器');
+  check(await waitJs('!!document.querySelector("#inspector")', 6000), '绝对时间产出检查器打开');
+  await timeCellsCheck('1280/100% + 检查器 380 产出表绝对时间', true);
+  await shot('12b-产出-绝对时间-2026-10-29.png');
+  await escClose();
+  await sleep(300);
+
+  await resize(1100, 820);
+  await apply({ page: 'detail', detailPath: oldestPath, detailView: 'eng' });
+  check(await click('.page-detail .erow'), '窗口 1100 详情行可打开检查器');
+  check(await waitJs('!!document.querySelector("#inspector")', 6000), '窗口 1100 详情检查器打开');
+  await chipsCheck('窗口 1100 最窄 + 检查器 380');
+  await timeCellsCheck('窗口 1100 工程表绝对时间', true);
+  await shot('13-详情-chips-窗口1100.png');
+  await escClose();
+  await sleep(300);
+
+  /* 窗口 1100 产出表也验证一次（不另出图）。 */
+  await apply({ page: 'detail', detailPath: oldestPath, detailView: 'out' });
+  check(await click('.page-detail .orow'), '窗口 1100 产出行可打开检查器');
+  check(await waitJs('!!document.querySelector("#inspector")', 6000), '窗口 1100 产出检查器打开');
+  await timeCellsCheck('窗口 1100 产出表绝对时间', true);
   await escClose();
   await sleep(300);
   await js('window.__pst.setUi("timeFormat", "relative")');
   await sleep(500);
-
-  await resize(1100, 820);
-  await apply({ page: 'detail', detailPath: projectPath, detailView: 'eng' });
-  check(await click('.page-detail .erow'), '窗口 1100 详情行可打开检查器');
-  check(await waitJs('!!document.querySelector("#inspector")', 6000), '窗口 1100 详情检查器打开');
-  await chipsCheck('窗口 1100 最窄 + 检查器 380');
-  await shot('13-详情-chips-窗口1100.png');
-  await escClose();
-  await sleep(300);
 
   /* 产出检查器同样整高、无横向滚动 */
   await apply({ page: 'detail', detailPath: projectPath, detailView: 'out' });

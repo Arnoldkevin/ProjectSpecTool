@@ -3143,6 +3143,37 @@ window.__pst = {
       viewport: { w: window.innerWidth, h: window.innerHeight }
     };
   },
+  /* RC20 断言钩子：工程表 / 产出表的修改时间单元格不折行、不截断。 */
+  tableTimeLayout: function(){
+    var nodes = Array.prototype.slice.call(document.querySelectorAll('.page-detail .erow .mod, .page-detail .orow .mod'));
+    var cells = nodes.map(function(n){
+      var r = n.getBoundingClientRect();
+      var cs = getComputedStyle(n);
+      var range = document.createRange();
+      range.selectNodeContents(n);
+      var tops = [];
+      Array.prototype.forEach.call(range.getClientRects(), function(q){
+        var key = Math.round(q.top);
+        if (tops.indexOf(key) < 0) tops.push(key);
+      });
+      return {
+        row: String(n.parentNode.className || '').split(' ')[0],
+        text: n.textContent.replace(/\s+/g, ' ').trim(),
+        width: Math.round(r.width), height: Math.round(r.height),
+        clientWidth: n.clientWidth, scrollWidth: n.scrollWidth,
+        whiteSpace: cs.whiteSpace,
+        lineCount: Math.max(1, tops.length),
+        overflow: n.scrollWidth > n.clientWidth + 1
+      };
+    });
+    return {
+      count: cells.length,
+      wrapped: cells.filter(function(c){ return c.lineCount > 1; }).length,
+      truncated: cells.filter(function(c){ return c.overflow; }).length,
+      dated: cells.filter(function(c){ return /\d{4}-\d{2}-\d{2}/.test(c.text); }).length,
+      cells: cells
+    };
+  },
   layoutMetrics: function(){
     var page = document.querySelector('.page[data-page="recent"], .page.page-detail');
     if (!page) return null;

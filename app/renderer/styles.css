@@ -580,7 +580,7 @@ input,textarea,select{font:inherit;color:inherit}
 .erow[aria-selected="true"]{background:var(--jade-soft)}
 .erow.is-main[aria-selected="true"],.erow.is-key[aria-selected="true"]{background:var(--jade-soft)}
 .erow[aria-selected="true"] .rname{color:var(--jade-ink)}
-.mod{color:var(--muted);font-size:var(--fs-xs2);font-variant-numeric:tabular-nums;text-align:right}
+.mod{color:var(--muted);font-size:var(--fs-xs2);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 .size{color:var(--muted);font-family:var(--mono);font-size:var(--fs-xs);text-align:right}
 
 /* 产出 */
@@ -942,7 +942,7 @@ select.input{padding-right:6px}
 @container body (max-width:660px){
   .dtable-scroll .thead-eng,.dtable-scroll .erow,
   .dtable-scroll .thead-out,.dtable-scroll .orow{min-width:0}
-  .thead-eng,.erow{grid-template-columns:var(--mark-size) minmax(0,1.4fr) 44px minmax(0,1fr) 64px 56px;gap:8px;padding-left:10px;padding-right:10px}
+  .thead-eng,.erow{grid-template-columns:var(--mark-size) minmax(0,1.4fr) 44px minmax(0,1fr) 72px 56px;gap:8px;padding-left:10px;padding-right:10px}
   .thead-out,.orow{grid-template-columns:minmax(0,1fr) 68px 88px 52px 84px;gap:8px;padding-left:10px;padding-right:10px}
   .orow .oact-label{display:none}
   .orow .oacts .btn{padding:0 6px}
