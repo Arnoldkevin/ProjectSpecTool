@@ -613,15 +613,14 @@ input,textarea,select{font:inherit;color:inherit}
 .srow.missing .sname{color:var(--red)}
 .srow.missing{background:var(--missing-bg)}
 
-/* ── 检查器（RC19：覆盖式浮层，不挤压主内容）─────────────── */
-.page{position:relative}
+/* ── 检查器（RC19b：页头保持整幅，仅下方主体与检查器分栏）── */
+.splitrow{display:flex;flex:1;min-height:0;min-width:0;position:relative}
 .insp{
-  position:absolute;top:0;right:0;bottom:0;z-index:5;
-  width:var(--insp-w,380px);background:var(--surface);
+  flex:0 0 var(--insp-w,380px);width:var(--insp-w,380px);background:var(--surface);
   box-shadow:-14px 0 30px -22px rgba(0,0,0,.38), inset 1px 0 0 var(--line);
   display:flex;flex-direction:column;min-height:0;
 }
-.insp-split{position:absolute;top:0;bottom:0;right:var(--insp-w,380px);width:5px;cursor:col-resize;z-index:6}
+.insp-split{width:5px;flex:0 0 5px;margin-left:-3px;cursor:col-resize;position:relative;z-index:2}
 .insp-split::after{content:"";position:absolute;inset:0 2px;background:transparent;transition:background .12s}
 .insp-split:hover::after,.insp-split.dragging::after{background:var(--jade)}
 .insp-head{padding:14px 16px 12px;border-bottom:1px solid var(--line)}

@@ -173,11 +173,17 @@ async function runShotCapture({ win, dir, mode, state }) {
   const statsAfter = (await statRects()).detail;
   const contentAfter = await contentWidth();
   const inspBox = await js('window.__pst.inspectorBox()');
+  const detailAudit = await js('window.__pst.overlayAudit()');
+  const detailTools = await js('window.__pst.pheadToolsInfo()');
   check(rectClose(statsBefore, statsAfter), '打开检查器前后 .phead-stats 坐标不变（±1px）', JSON.stringify({ before: statsBefore, after: statsAfter }));
-  check(contentBefore === contentAfter, '打开检查器前后主内容宽度不变', contentBefore + ' -> ' + contentAfter);
-  check(!!inspBox && inspBox.position === 'absolute', '检查器为 absolute 覆盖式', inspBox && inspBox.position);
-  check(!!inspBox && Math.abs(inspBox.right - inspBox.pageRight) <= 1 && Math.abs(inspBox.top - inspBox.pageTop) <= 1 && Math.abs(inspBox.bottom - inspBox.pageBottom) <= 1,
-    '检查器贴 .page 右侧且全高', inspBox && JSON.stringify(inspBox));
+  check(contentBefore === contentAfter, '打开检查器前后页面内容宽度不变（页头整幅）', contentBefore + ' -> ' + contentAfter);
+  check(!!detailAudit && !detailAudit.statsIntersect && detailAudit.statsHitSelf, '检查器与页头统计无交集，统计中心点可见', JSON.stringify(detailAudit));
+  check(!!detailAudit && !detailAudit.actsIntersect, '检查器与页头工具条无交集', JSON.stringify(detailAudit && detailAudit.acts));
+  check(!!detailTools && detailTools.select && detailTools.select.visible && detailTools.select.hit && !detailTools.select.disabled,
+    '「切换项目」可见可点', JSON.stringify(detailTools && detailTools.select));
+  check(!!detailTools && detailTools.open && detailTools.open.visible && detailTools.open.hit && !detailTools.open.disabled,
+    '「打开项目目录」可见可点', JSON.stringify(detailTools && detailTools.open));
+  check(!!inspBox && inspBox.top > (statsAfter ? statsAfter.bottom : 0) - 1, '检查器从页头下方开始，不再盖住统计', inspBox && JSON.stringify(inspBox));
   await shot('07-项目详情-检查器-打开后.png');
   await escClose();
   await sleep(350);
@@ -192,16 +198,27 @@ async function runShotCapture({ win, dir, mode, state }) {
   check(useNote === '按所在目录与扩展名推断，不读取画面内容', '产出检查器用途下方有口径说明', useNote);
   await shot('08-产出检查器-用途说明.png');
 
-  /* 最近改动检查器覆盖 */
+  /* 最近改动检查器（页头统计与分组控件必须完整可见） */
   await apply({ page: 'recent' });
   const recentStatsBefore = (await statRects()).page;
   check(await click('.page[data-page="recent"] .rrow'), '最近改动行可点击打开检查器');
   check(await waitJs('!!document.querySelector("#inspector")', 5000), '最近改动检查器打开');
   await sleep(300);
   const recentStatsAfter = (await statRects()).page;
+  const recentAudit = await js('window.__pst.overlayAudit()');
   check(rectClose(recentStatsBefore, recentStatsAfter), '最近改动打开检查器前后 .ph-stats 坐标不变（±1px）', JSON.stringify({ before: recentStatsBefore, after: recentStatsAfter }));
+  check(!!recentAudit && !recentAudit.statsIntersect && recentAudit.statsHitSelf, '最近改动检查器不遮统计，「测」计数可见', JSON.stringify(recentAudit));
+  check(!!recentAudit && !recentAudit.actsIntersect && !!(await js('!!document.querySelector(".pagehead .grpctl")')), '重新扫描 / 分组控件完整可见', JSON.stringify(recentAudit && recentAudit.acts));
   check((await js('window.__pst.recentCurrentBadges()')) >= 0, '最近改动检查器存在时行内徽标仍在');
-  await shot('09-最近改动-检查器覆盖.png');
+  await shot('09-最近改动-检查器-头部完整.png');
+  // 补一拍 1280：更窄窗口下页头统计、重新扫描与分组控件仍完整可见
+  await resize(1280, 820);
+  await sleep(300);
+  const narrowStats = (await statRects()).page;
+  const narrowAudit = await js('window.__pst.overlayAudit()');
+  check(rectClose(recentStatsBefore, narrowStats) && !!narrowAudit && !narrowAudit.statsIntersect && narrowAudit.statsHitSelf && !narrowAudit.actsIntersect,
+    '1280 下检查器仍不遮页头统计与分组控件', JSON.stringify({ stats: narrowStats, audit: narrowAudit }));
+  await shot('09b-最近改动-检查器-1280-头部统计与分组完整.png');
   await escClose();
   await sleep(300);
 

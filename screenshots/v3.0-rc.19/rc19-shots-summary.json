@@ -23,7 +23,8 @@
     "06-项目详情-无路径行.png",
     "07-项目详情-检查器-打开后.png",
     "08-产出检查器-用途说明.png",
-    "09-最近改动-检查器覆盖.png",
+    "09-最近改动-检查器-头部完整.png",
+    "09b-最近改动-检查器-1280-头部统计与分组完整.png",
     "10-全部项目-进入详情-检查器.png",
     "11-插件-品牌图标-浅色.png",
     "12-插件-品牌图标-深色.png",
@@ -35,8 +36,8 @@
   "suites": {
     "full": {
       "pass": true,
-      "total": 52,
-      "passed": 52
+      "total": 58,
+      "passed": 58
     },
     "restart": {
       "pass": true,
@@ -44,8 +45,8 @@
       "passed": 4
     }
   },
-  "checksTotal": 56,
-  "checksPassed": 56,
+  "checksTotal": 62,
+  "checksPassed": 62,
   "realProjectRoot": {
     "before": {
       "count": 28189,
@@ -62,5 +63,5 @@
     "after": 9,
     "unchanged": true
   },
-  "generatedAt": "2026-12-13T02:22:46.694Z"
+  "generatedAt": "2026-12-13T02:39:22.592Z"
 }

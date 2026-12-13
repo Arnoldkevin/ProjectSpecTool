@@ -615,9 +615,13 @@ function recentView(){
   '</div>';
 
   var it = S.selected ? itemOf(S.selected) : null;
+  // RC19b：页头（pagehead + toolbar）保持整幅宽度；仅下方的列表主体与检查器分栏。
   return '<div class="page" data-page="recent" style="--insp-w:' + S.inspW + 'px"><div class="content">' +
-    pagehead + toolbar + '<div class="scroll">' + body + '</div>' +
-  '</div>' + (it ? '<div class="insp-split" data-act="insp-drag" title="拖动调整检查器宽度，双击恢复默认"></div>' + inspectorHtml(it) : '') + '</div>';
+    pagehead + toolbar +
+    '<div class="splitrow"><div class="scroll">' + body + '</div>' +
+      (it ? '<div class="insp-split" data-act="insp-drag" title="拖动调整检查器宽度，双击恢复默认"></div>' + inspectorHtml(it) : '') +
+    '</div>' +
+  '</div></div>';
 }
 
 /* =====================================================================
@@ -1125,8 +1129,13 @@ function detailView(){
   if (S.detailView === 'eng' && S.detailSel) insp = inspectorItemForDetail();
   else if (S.detailView === 'out' && S.outSel) insp = outputByKey(S.outSel);
   var inspHtml = insp ? (insp.category ? outputInspectorHtml(insp, p) : inspectorHtml(insp)) : '';
-  return '<div class="page page-detail" data-page="detail" style="--insp-w:' + S.inspW + 'px"><div class="content">' + header + secbar + filterRow + body + '</div>' +
-    (insp ? '<div class="insp-split" data-act="insp-drag" title="拖动调整检查器宽度，双击恢复默认"></div>' + inspHtml : '') + '</div>';
+  // RC19b：phead + secbar + filterrow 保持整幅宽度；仅下方列表主体与检查器分栏。
+  return '<div class="page page-detail" data-page="detail" style="--insp-w:' + S.inspW + 'px"><div class="content">' +
+    header + secbar + filterRow +
+    '<div class="splitrow">' + body +
+      (insp ? '<div class="insp-split" data-act="insp-drag" title="拖动调整检查器宽度，双击恢复默认"></div>' + inspHtml : '') +
+    '</div>' +
+  '</div></div>';
 }
 function outputByKey(key){
   var outs = (S.detail && S.detail.outputs) || [];
@@ -3089,7 +3098,7 @@ window.__pst = {
   statsRects: function(){
     var d = document.querySelector('.page-detail .phead-stats');
     var p = document.querySelector('.pagehead .ph-stats');
-    var rect = function(el){ if (!el) return null; var r = el.getBoundingClientRect(); return { left:Math.round(r.left), right:Math.round(r.right), top:Math.round(r.top), width:Math.round(r.width) }; };
+    var rect = function(el){ if (!el) return null; var r = el.getBoundingClientRect(); return { left:Math.round(r.left), right:Math.round(r.right), top:Math.round(r.top), bottom:Math.round(r.bottom), width:Math.round(r.width), height:Math.round(r.height) }; };
     return { detail: rect(d), page: rect(p) };
   },
   inspectorBox: function(){
@@ -3103,6 +3112,35 @@ window.__pst = {
       width: Math.round(r.width), pageRight: pr ? Math.round(pr.right) : -1, pageTop: pr ? Math.round(pr.top) : -1, pageBottom: pr ? Math.round(pr.bottom) : -1 };
   },
   contentWidth: function(){ var el = document.querySelector('.page .content'); return el ? Math.round(el.getBoundingClientRect().width) : -1; },
+  /* RC19b：检查器不得覆盖页头统计 / 工具条；统计中心点必须命中统计自身。 */
+  overlayAudit: function(){
+    var insp = document.querySelector('#inspector');
+    var stats = document.querySelector('.page-detail .phead-stats') || document.querySelector('.pagehead .ph-stats');
+    var acts = document.querySelector('.page-detail .phead-tools') || document.querySelector('.pagehead .ph-acts');
+    var r = function(el){ if (!el) return null; var b = el.getBoundingClientRect(); return { left:Math.round(b.left), right:Math.round(b.right), top:Math.round(b.top), bottom:Math.round(b.bottom) }; };
+    var inter = function(a, b){ return !!(a && b && !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom)); };
+    var ir = r(insp), sr = r(stats), ar = r(acts);
+    var hit = null;
+    if (stats && sr) {
+      var el = document.elementFromPoint((sr.left + sr.right) / 2, (sr.top + sr.bottom) / 2);
+      hit = !!(el && (el === stats || stats.contains(el)));
+    }
+    return { insp: ir, stats: sr, acts: ar, statsIntersect: inter(ir, sr), actsIntersect: inter(ir, ar), statsHitSelf: hit };
+  },
+  pheadToolsInfo: function(){
+    var sel = document.querySelector('.page-detail .phead-switch select');
+    var open = document.querySelector('.page-detail .phead-tools [data-act="open-folder"]');
+    var info = function(el){
+      if (!el) return null;
+      var b = el.getBoundingClientRect();
+      var cx = (b.left + b.right) / 2, cy = (b.top + b.bottom) / 2;
+      var at = document.elementFromPoint(cx, cy);
+      return { left:Math.round(b.left), right:Math.round(b.right), top:Math.round(b.top), bottom:Math.round(b.bottom),
+        visible: b.width > 0 && b.height > 0 && b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth,
+        hit: !!(at && (at === el || el.contains(at))), disabled: !!el.disabled };
+    };
+    return { select: info(sel), open: info(open) };
+  },
   outputUseNote: function(){ var el = document.querySelector('.insp .kv-note'); return el ? el.textContent.trim() : ''; },
   outputUseValue: function(){ var el = document.querySelector('.insp .kv-use'); return el ? el.textContent.replace(/\s+/g, ' ').trim() : ''; },
   pluginRows: function(){

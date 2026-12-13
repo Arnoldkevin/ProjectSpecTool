@@ -520,8 +520,19 @@ async function runRegression(ctx) {
       await shot('rc19-recent-stats.png');
       await js('document.querySelector("[data-act=\\"only-active\\"]").click(); true');
       await sleep(280);
+      const recentStatsBefore = (await js('window.__pst.statsRects()')).page;
+      check(await js('(function(){var e=document.querySelector(".page[data-page=\\"recent\\"] .rrow");if(!e)return false;e.click();return true;})()'), '最近改动行可打开检查器');
+      check(await waitJs('!!document.querySelector("#inspector")', 6000), '最近改动检查器打开');
+      await sleep(260);
+      const recentStatsAfter = (await js('window.__pst.statsRects()')).page;
+      const recentAudit = await js('window.__pst.overlayAudit()');
+      check(rectLike(recentStatsBefore, recentStatsAfter), '最近改动打开检查器前后 .ph-stats 坐标不变（±1px）', JSON.stringify({ before: recentStatsBefore, after: recentStatsAfter }));
+      check(!!recentAudit && !recentAudit.statsIntersect && recentAudit.statsHitSelf, '最近改动检查器不遮统计中心点', JSON.stringify(recentAudit));
+      check(!!recentAudit && !recentAudit.actsIntersect, '最近改动检查器不遮重新扫描 / 分组控件', JSON.stringify(recentAudit && recentAudit.acts));
+      await js('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
+      await sleep(280);
 
-      // 覆盖式检查器：头部统计坐标不变、主内容宽度不变
+      // 检查器：头部统计坐标不变、页头整幅、仅下方主体收缩
       await apply({ page: 'detail', detailPath: detailProj.path, detailView: 'eng' });
       check(!(await js('window.__pst.detailHasPathRow()')), '项目详情不再有路径行');
       const detailStatsBefore = (await js('window.__pst.statsRects()')).detail;
@@ -532,12 +543,20 @@ async function runRegression(ctx) {
       const detailStatsAfter = (await js('window.__pst.statsRects()')).detail;
       const detailContentAfter = await js('window.__pst.contentWidth()');
       const detailInsp = await js('window.__pst.inspectorBox()');
+      const detailAudit = await js('window.__pst.overlayAudit()');
+      const detailTools = await js('window.__pst.pheadToolsInfo()');
       check(!!detailStatsBefore && !!detailStatsAfter && Math.abs(detailStatsBefore.left - detailStatsAfter.left) <= 1 && Math.abs(detailStatsBefore.right - detailStatsAfter.right) <= 1,
         '打开检查器后 .phead-stats 坐标不变（±1px）', JSON.stringify({ before: detailStatsBefore, after: detailStatsAfter }));
-      check(detailContentBefore === detailContentAfter, '打开检查器后主内容宽度不变', detailContentBefore + ' -> ' + detailContentAfter);
-      check(!!detailInsp && detailInsp.position === 'absolute' && Math.abs(detailInsp.right - detailInsp.pageRight) <= 1 &&
-        Math.abs(detailInsp.top - detailInsp.pageTop) <= 1 && Math.abs(detailInsp.bottom - detailInsp.pageBottom) <= 1,
-        '检查器为贴 .page 右侧的全高覆盖层', detailInsp && JSON.stringify(detailInsp));
+      check(detailContentBefore === detailContentAfter, '打开检查器后页面内容宽度不变（页头整幅）', detailContentBefore + ' -> ' + detailContentAfter);
+      check(!!detailAudit && !detailAudit.statsIntersect && detailAudit.statsHitSelf,
+        '检查器与页头统计无交集且统计中心点可见', JSON.stringify(detailAudit));
+      check(!!detailAudit && !detailAudit.actsIntersect, '检查器与页头工具条无交集', JSON.stringify(detailAudit && detailAudit.acts));
+      check(!!detailTools && detailTools.select && detailTools.select.visible && detailTools.select.hit && !detailTools.select.disabled,
+        '「切换项目」可见可点', JSON.stringify(detailTools && detailTools.select));
+      check(!!detailTools && detailTools.open && detailTools.open.visible && detailTools.open.hit && !detailTools.open.disabled,
+        '「打开项目目录」可见可点', JSON.stringify(detailTools && detailTools.open));
+      check(!!detailInsp && !!detailStatsAfter && detailInsp.top > detailStatsAfter.bottom - 1,
+        '检查器从页头下方开始，不覆盖统计', detailInsp && JSON.stringify(detailInsp));
       // 覆盖式检查器仍可拖动调宽、双击恢复 380
       await js('(function(){var s=document.querySelector(".insp-split");if(!s)return false;var r=s.getBoundingClientRect();'
         + 's.dispatchEvent(new MouseEvent("mousedown",{bubbles:true,clientX:Math.round(r.left+2),clientY:Math.round(r.top+80)}));'
