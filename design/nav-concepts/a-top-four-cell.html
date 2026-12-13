@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-page="recent" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>项目规范助手 · RC21 导航概念 A（四格导航带）</title>
+<!-- RC21 导航概念 A：标题栏下 64px 三格导航 + 右侧齿轮格 · 静态稿；?page=recent|detail &amp; ?theme=light|dark -->
+<link rel="stylesheet" href="../../app/renderer/fonts.css">
+<script>
+(function(){
+  var q = new URLSearchParams(location.search);
+  var page = q.get('page') === 'detail' ? 'detail' : 'recent';
+  var theme = q.get('theme') === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-page', page);
+  document.documentElement.setAttribute('data-theme', theme);
+  document.title = document.title + (page === 'detail' ? ' · 项目详情' : ' · 最近改动') + (theme === 'dark' ? ' · 深色' : '');
+})();
+</script>
+<style>
+/* ============ 设计令牌（RC20 成品基线） ============ */
+:root{
+  --paper:#F5F5F2; --surface:#FFFFFF; --sunken:#EFEFEA; --raised:#FBFBF9;
+  --ink:#17181C; --steel:#5A6068; --muted:#666C73; --line:#E3E3DD; --line-2:#CFCFC7;
+  --accent:#0F766E; --accent-strong:#0B5C56; --accent-ink:#0B5C56;
+  --accent-soft:#E4F0ED; --accent-hover:#EAF5F2; --accent-line:#BFDCD6; --accent-text:#0B5C56;
+  --jade:var(--accent); --jade-ink:var(--accent-ink); --jade-soft:var(--accent-soft); --jade-hover:var(--accent-hover);
+  --mark-main:#A55A08; --mark-main-bg:#F8EDDF;
+  --mark-key:#1F4FD8; --mark-key-bg:#E7ECFB;
+  --mark-test:#5A6068; --mark-test-bg:#EDEDE9;
+  --row-main-tint:rgba(165,90,8,.045); --row-key-tint:rgba(31,79,216,.04);
+  --mark-main-fg:#8A4A05; --mark-main-line:#EBD9C2;
+  --mark-key-fg:#1F4FD8; --mark-key-line:#D4DCF7;
+  --mark-test-fg:#3F444B; --mark-test-line:#D9D9D3;
+  --kind-ae-bg:#E8E9FB; --kind-ae-fg:#3B3D9B;
+  --kind-pr-bg:#F0E6FB; --kind-pr-fg:#6A2FA0;
+  --kind-c4d-bg:#E3EFFB; --kind-c4d-fg:#15558F;
+  --kind-bl-bg:#FBEFE2; --kind-bl-fg:#96510B;
+  --ok:#157F4A; --ok-bg:#E6F3EC; --red:#B3261E; --red-bg:#FBE9E7;
+  --danger-bg:#B3261E; --danger-fg:#FFFFFF;
+  --shadow-seg:0 1px 2px rgba(23,24,28,.08);
+  --r-sm:6px; --r-md:8px; --r-lg:10px;
+  --sans:"Geist","Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --mono:"Geist Mono","SFMono-Regular",Consolas,monospace;
+  --scroll-thumb:#D6D6CE;
+  --fs-3xs:10px; --fs-2xs:11px; --fs-xs:11.5px; --fs-xs2:12px; --fs-sm:12.5px;
+  --fs-body:13px; --fs-base:13px; --fs-lg:14px; --fs-xl:14.5px; --fs-2xl:15.5px;
+  --fs-3xl:16.5px; --fs-6xl:20px; --fs-title:20px;
+  --ic-size:15.5px; --avatar-size:20px; --mark-size:26px;
+  --row-h:58px; --row-h-out:54px; --pad-x:22px; --pad-y:16px; --gap-group:18px;
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --paper:#15171A; --surface:#1C1F23; --sunken:#24282D; --raised:#202328;
+  --ink:#ECEEF1; --steel:#B7BEC7; --muted:#969DA6; --line:#2E3339; --line-2:#3E454D;
+  --accent:#0F766E; --accent-strong:#0B5C56; --accent-ink:#8FF0E4;
+  --accent-soft:#1B4A42; --accent-hover:#183B36; --accent-line:#3E8377; --accent-text:#5FD8CA;
+  --mark-main-bg:#3B2B18; --mark-key-bg:#1F2A4D; --mark-test-bg:#2B2F35;
+  --row-main-tint:rgba(243,190,126,.065); --row-key-tint:rgba(180,198,255,.06);
+  --mark-main-fg:#F3BE7E; --mark-main-line:#5A4326;
+  --mark-key-fg:#B4C6FF; --mark-key-line:#33436F;
+  --mark-test-fg:#CDD3DA; --mark-test-line:#454B53;
+  --kind-ae-bg:#2A2D55; --kind-ae-fg:#C3C7FF;
+  --kind-pr-bg:#3A2450; --kind-pr-fg:#D6A9F5;
+  --kind-c4d-bg:#1E3247; --kind-c4d-fg:#9BCBF5;
+  --kind-bl-bg:#3B2B18; --kind-bl-fg:#F2B678;
+  --ok:#5BD69A; --ok-bg:#1C3328; --red:#FF8A80; --red-bg:#3A1E1C;
+  --danger-bg:#3A1E1C; --danger-fg:#FFB4AB;
+  --shadow-seg:0 1px 2px rgba(0,0,0,.35);
+  --scroll-thumb:#454C55;
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:var(--fs-base);line-height:1.55;-webkit-font-smoothing:antialiased;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px;border-radius:4px}
+.mono{font-family:var(--mono);font-size:var(--fs-xs2)}
+.num{font-variant-numeric:tabular-nums}
+.ic{width:var(--ic-size);height:var(--ic-size);flex:0 0 auto;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.muted{color:var(--muted)}
+.sp{flex:1}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border-radius:8px;border:3px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ============ 应用骨架（无侧栏，内容全宽） ============ */
+.app{display:flex;flex-direction:column;height:100%}
+.appbody{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
+.page{display:flex;flex:1;min-height:0;min-width:0;flex-direction:row}
+.content{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
+.pageview{display:none}
+html[data-page="recent"] .pageview[data-view="recent"],
+html[data-page="detail"] .pageview[data-view="detail"]{display:flex}
+
+/* ============ 44px 标题栏（可拖动；交互元素 no-drag） ============ */
+.titlebar{
+  height:44px;flex:0 0 44px;display:flex;align-items:center;gap:12px;
+  padding-left:max(14px,env(safe-area-inset-left,0px));
+  padding-right:max(8px,env(safe-area-inset-right,0px));
+  background:var(--surface);border-bottom:1px solid var(--line);
+  -webkit-app-region:drag;user-select:none;
+}
+.titlebar button,.titlebar input,.titlebar select,.titlebar textarea,.titlebar a,
+.titlebar .winbtn,.titlebar .tb-update,.titlebar .tb-win,.titlebar .tb-tabs,.titlebar .tb-gear{-webkit-app-region:no-drag}
+.tb-brand{display:flex;align-items:center;gap:8px;font-size:var(--fs-base);font-weight:600;white-space:nowrap}
+.tb-logo{width:20px;height:20px;border-radius:6px;background:var(--jade);color:#fff;display:grid;place-items:center;font-size:var(--fs-3xs);font-weight:600}
+.tb-drag{flex:1 1 0;min-width:6px}
+.tb-ver{font-family:var(--mono);font-size:var(--fs-2xs);color:var(--muted);font-weight:400;white-space:nowrap}
+.tb-update{
+  display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:99px;
+  background:var(--mark-main-bg);color:var(--mark-main-fg);font-size:var(--fs-xs2);white-space:nowrap;
+}
+.tb-update:hover{filter:brightness(.97)}
+.tb-win{display:flex;gap:2px}
+.winbtn{width:32px;height:28px;border-radius:5px;display:grid;place-items:center;color:var(--steel)}
+.winbtn:hover{background:var(--sunken)}
+.winbtn.close:hover{background:var(--danger-bg);color:var(--danger-fg)}
+
+/* ============ 页头 ============ */
+.pagehead{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap;padding:var(--pad-y) var(--pad-x) 12px}
+.ph-txt{min-width:0}
+.ph-title{font-size:var(--fs-6xl);line-height:27px;font-weight:600;letter-spacing:-.01em;margin:0}
+.ph-title-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ph-cur{
+  display:inline-flex;align-items:center;gap:5px;height:23px;padding:0 9px;border-radius:99px;
+  max-width:min(360px,52vw);background:var(--jade-soft);color:var(--jade-ink);
+  font-size:var(--fs-xs2);font-weight:500;white-space:nowrap;
+}
+.ph-cur b{font-family:var(--mono);font-weight:600}
+.ph-cur span{overflow:hidden;text-overflow:ellipsis;color:var(--steel);font-weight:400}
+.ph-cur .ic{opacity:.7}
+.ph-acts{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin-left:auto}
+.grpctl{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
+.grpctl-label{color:var(--muted);font-size:var(--fs-xs2);white-space:nowrap}
+.seg-sm{padding:1px;gap:1px;border-radius:var(--r-sm)}
+.seg-sm button{height:24px;padding:0 8px;font-size:var(--fs-xs);border-radius:5px}
+
+/* ============ 工具条 / 控件 ============ */
+.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:2px var(--pad-x) 10px}
+.search{
+  display:flex;align-items:center;gap:7px;height:30px;padding:0 10px;background:var(--surface);
+  border:1px solid var(--line);border-radius:var(--r-md);flex:0 1 320px;min-width:200px;
+}
+.search input{border:0;outline:0;background:none;width:100%;font-size:var(--fs-body)}
+.search input::placeholder{color:var(--muted)}
+.search .ic{stroke:var(--muted);width:14px;height:14px}
+.seg{display:flex;background:var(--sunken);border-radius:var(--r-md);padding:2px;gap:2px}
+.seg button{height:26px;padding:0 10px;border-radius:6px;font-size:var(--fs-sm);color:var(--steel);white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed="true"],.seg button[aria-selected="true"]{background:var(--surface);color:var(--ink);font-weight:500;box-shadow:var(--shadow-seg)}
+.seg .n{font-family:var(--mono);font-size:var(--fs-2xs);color:var(--muted)}
+.seg button[aria-pressed="true"] .n,.seg button[aria-selected="true"] .n{color:var(--steel)}
+.toggle{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 10px;border-radius:var(--r-md);font-size:var(--fs-sm);color:var(--steel)}
+.toggle:hover{background:var(--sunken)}
+.sw{width:30px;height:17px;border-radius:99px;background:var(--line-2);position:relative;flex:0 0 30px}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff}
+.sw[aria-checked="true"]{background:var(--jade)}
+.sw[aria-checked="true"]::after{transform:translateX(13px)}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 11px;
+  border-radius:var(--r-md);border:1px solid var(--line-2);background:var(--surface);font-size:var(--fs-body);white-space:nowrap;
+}
+.btn:hover{background:var(--raised);border-color:var(--line-2)}
+.btn.primary{background:var(--jade);border-color:var(--jade);color:#fff}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--steel)}
+.btn.ghost:hover{background:var(--sunken);color:var(--ink)}
+.btn.sm{height:26px;padding:0 9px;font-size:var(--fs-sm)}
+.btn.icon{width:30px;height:30px;padding:0;flex:0 0 30px}
+
+/* ============ 分组与最近改动行 ============ */
+.scroll{flex:1;min-height:0;overflow-y:auto;padding:0 var(--pad-x) 20px}
+.grp{margin-bottom:var(--gap-group)}
+.gh{display:flex;align-items:center;gap:10px;margin:0 0 6px;color:var(--steel);font-size:var(--fs-xs2);font-weight:500}
+.gh .ln{flex:1;height:1px;background:var(--line)}
+.gh .n{color:var(--muted);font-family:var(--mono);font-size:var(--fs-2xs);font-weight:400}
+.gh .gh-t{color:var(--steel);font-weight:500}
+.gh .gh-count{color:var(--muted);font-size:var(--fs-2xs);font-family:var(--mono)}
+.gh .gh-arrow{color:var(--steel);width:14px;text-align:center;font-size:var(--fs-2xs);flex:0 0 14px}
+.gh.gh-fold{cursor:pointer;user-select:none;border-radius:6px;padding:3px 4px;margin:-3px -4px 6px}
+.gh.gh-fold:hover{background:var(--sunken)}
+.grp-body{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden}
+.grp-body > :first-child{border-top-left-radius:var(--r-lg);border-top-right-radius:var(--r-lg)}
+.grp-body > :last-child{border-bottom-left-radius:var(--r-lg);border-bottom-right-radius:var(--r-lg)}
+.grp-collapse{display:grid;grid-template-rows:1fr}
+.grp-collapse > .grp-collapse-inner{overflow:hidden;min-height:0}
+.stream-end{display:flex;align-items:center;gap:6px;justify-content:center;color:var(--muted);font-size:var(--fs-xs);padding:10px 0 2px}
+.thead-flat{background:transparent;border-bottom:1px solid var(--line);border-radius:0;margin-bottom:10px;padding:0 14px}
+.thead{display:grid;align-items:center;height:32px;padding:0 14px;background:var(--raised);
+  border-bottom:1px solid var(--line);color:var(--muted);font-size:var(--fs-xs);gap:12px}
+.thead-er,.rrow{grid-template-columns:26px minmax(0,1fr) 208px 46px 88px}
+.thead-er > div:nth-child(4),.thead-er > div:last-child{text-align:right}
+.rrow{
+  display:grid;align-items:center;gap:12px;position:relative;
+  padding:0 14px;height:var(--row-h);border-bottom:1px solid var(--line);cursor:pointer;
+  transition:background .14s ease;
+}
+.rrow:last-child{border-bottom:0}
+.rrow.is-main{background:var(--row-main-tint)}
+.rrow.is-key{background:var(--row-key-tint)}
+.rrow:hover,.rrow.is-hover{background:var(--jade-hover);box-shadow:inset 0 0 0 1px var(--jade)}
+.rrow[aria-selected="true"]{background:var(--jade-soft)}
+.rrow[aria-selected="true"] .rname{color:var(--jade-ink)}
+.rname{font-size:var(--fs-body);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rnote{font-size:var(--fs-xs2);color:var(--steel);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.rnote.is-empty{color:var(--muted)}
+.rproj{display:inline-flex;align-items:center;gap:6px;color:var(--steel);font-size:var(--fs-sm);min-width:0;max-width:100%}
+.rproj span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rproj .cur-badge{overflow:visible}
+.rtime{color:var(--muted);font-size:var(--fs-xs2);text-align:right;font-variant-numeric:tabular-nums}
+.rrow > .kind{justify-self:end}
+.avatar{
+  width:var(--avatar-size);height:var(--avatar-size);flex:0 0 var(--avatar-size);border-radius:5px;background:var(--sunken);color:var(--steel);
+  display:grid;place-items:center;font-size:var(--fs-3xs);font-weight:500;
+}
+.cur-badge{
+  display:inline-flex;align-items:center;height:15px;padding:0 5px;border-radius:4px;
+  background:var(--jade-soft);color:var(--jade-ink);font-size:var(--fs-3xs);font-weight:500;flex:0 0 auto;
+}
+.mark{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:var(--mark-size);height:var(--mark-size);flex:0 0 var(--mark-size);border-radius:50%;
+  padding:0;font-size:0;font-weight:600;white-space:nowrap;
+}
+.mark svg{width:calc(var(--mark-size) - 11px);height:calc(var(--mark-size) - 11px);display:block}
+.mark.main{background:var(--mark-main-bg);color:var(--mark-main);border:1px solid var(--mark-main-line)}
+.mark.key{background:var(--mark-key-bg);color:var(--mark-key);border:1px solid var(--mark-key-line)}
+.mark.test{background:var(--mark-test-bg);color:var(--mark-test);border:1px solid var(--mark-test-line)}
+.mark.none{color:var(--muted);border:1px solid transparent;background:transparent;font-weight:400}
+:root[data-theme="dark"] .mark.main{color:var(--mark-main-fg)}
+:root[data-theme="dark"] .mark.key{color:var(--mark-key-fg)}
+:root[data-theme="dark"] .mark.test{color:var(--mark-test-fg)}
+.kind{font-family:var(--mono);font-size:var(--fs-3xs);padding:1px 5px;border-radius:3px;letter-spacing:.02em}
+.kind.AE{background:var(--kind-ae-bg);color:var(--kind-ae-fg)}
+.kind.PR{background:var(--kind-pr-bg);color:var(--kind-pr-fg)}
+.kind.C4D{background:var(--kind-c4d-bg);color:var(--kind-c4d-fg)}
+.kind.BL{background:var(--kind-bl-bg);color:var(--kind-bl-fg)}
+.cell-ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ============ 项目详情 ============ */
+.phead{padding:var(--pad-y) var(--pad-x) 0}
+.phead-main{display:flex;align-items:flex-start;gap:14px;flex-wrap:nowrap}
+.phead-icon{
+  width:42px;height:42px;flex:0 0 42px;border-radius:10px;background:var(--jade-soft);color:var(--jade-ink);
+  display:grid;place-items:center;font-size:var(--fs-3xl);font-weight:600;margin-top:1px;
+}
+.phead-txt{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
+.phead-name{font-size:var(--fs-title);line-height:1.32;font-weight:600;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.phead-id{color:var(--steel);font-size:var(--fs-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.phead-right{display:flex;flex-direction:column;align-items:flex-end;gap:10px;flex:0 0 auto;padding-top:1px}
+.phead-tools{display:flex;align-items:center;gap:8px}
+.phead-chips{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px;margin-top:10px;padding-bottom:2px}
+.phead-chip{display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:var(--fs-xs2);min-width:0;white-space:nowrap;flex:0 0 auto}
+.phead-chip b{color:var(--steel);font-weight:500;font-variant-numeric:tabular-nums}
+.phead-chip.mono{font-family:var(--mono);font-size:var(--fs-xs)}
+.phead-switch{display:inline-flex;align-items:center;gap:7px;color:var(--muted);font-size:var(--fs-xs2);white-space:nowrap}
+.phead-switch select{
+  height:30px;width:auto;max-width:230px;border:1px solid var(--line);border-radius:var(--r-md);
+  background:var(--surface);padding:0 8px;font-size:var(--fs-xs2);color:var(--steel);
+}
+.input{height:30px;width:100%;padding:0 9px;border:1px solid var(--line-2);border-radius:var(--r-md);background:var(--surface);font-size:var(--fs-body);outline:0}
+.secbar{display:flex;align-items:center;justify-content:center;gap:10px;padding:calc(var(--pad-y) + 6px) var(--pad-x) 0;border-bottom:0}
+.secbar .seg{width:min(372px,100%);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
+.secbar .seg button{width:100%;justify-content:center;height:30px}
+.filterrow{display:flex;align-items:flex-start;gap:10px;padding:24px var(--pad-x) 12px;min-height:40px}
+.fchips{display:flex;align-items:center;gap:6px;row-gap:6px;flex:1 1 auto;min-width:0;min-height:28px;flex-wrap:wrap}
+.fchip{
+  display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:var(--r-md);
+  color:var(--steel);font-size:var(--fs-xs2);white-space:nowrap;flex:0 0 auto;
+}
+.fchip .n{font-family:var(--mono);font-size:var(--fs-3xs);color:var(--muted);font-weight:400;min-width:1.2em;text-align:right}
+.fchip:hover{background:var(--sunken);color:var(--ink)}
+.fchip.is-on{background:var(--jade-soft);color:var(--jade-ink);font-weight:500}
+.fchip.is-on .n{color:var(--accent-text)}
+.filterrow .search{flex:0 1 260px;width:auto;min-width:180px;margin-left:auto;height:28px}
+.pagebody{flex:1;min-height:0;overflow-y:auto;padding:0 var(--pad-x) 20px}
+.dtable-scroll{overflow-x:auto;overflow-y:hidden;max-width:100%;scrollbar-width:thin;scrollbar-color:var(--scroll-thumb) transparent}
+.dtable-scroll .thead-eng,.dtable-scroll .erow{min-width:600px}
+.dtable-scroll .grp-body{overflow:visible}
+.dgroup{margin-bottom:var(--gap-group)}
+.thead-eng,.erow{grid-template-columns:var(--mark-size) minmax(180px,1.4fr) 44px minmax(120px,1fr) 88px 72px}
+.thead-eng > div:nth-last-child(-n+2){text-align:right}
+.erow{display:grid;align-items:center;padding:0 14px;height:var(--row-h);border-bottom:1px solid var(--line);gap:12px;cursor:pointer;position:relative;transition:background .14s ease}
+.erow:last-child{border-bottom:0}
+.erow.is-main{background:var(--row-main-tint)}
+.erow.is-key{background:var(--row-key-tint)}
+.erow:hover{background:var(--jade-hover);box-shadow:inset 0 0 0 1px var(--jade)}
+.erow[aria-selected="true"]{background:var(--jade-soft)}
+.erow[aria-selected="true"] .rname{color:var(--jade-ink)}
+.erow > div:last-child{justify-self:end}
+.mod{color:var(--muted);font-size:var(--fs-xs2);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.size{color:var(--muted);font-family:var(--mono);font-size:var(--fs-xs);text-align:right;white-space:nowrap}
+.r{text-align:right}
+.page-detail .content{container-type:inline-size;container-name:detail}
+@container detail (max-width:900px){
+  .phead-switch select{max-width:190px}
+}
+@media (max-width:1180px){
+  .phead-main{flex-wrap:wrap}
+  .phead-right{flex-direction:row;align-items:flex-start;gap:14px;padding-top:4px}
+}
+
+/* ============ A：标题栏下的四格导航带 ============ */
+.mainnav{
+  height:64px;flex:0 0 64px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 64px;
+  background:var(--surface);border-bottom:1px solid var(--line);
+  -webkit-app-region:no-drag;user-select:none;
+}
+.navcell{
+  position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;
+  min-width:0;padding:0 var(--pad-x);text-align:left;border-right:1px solid var(--line);
+  transition:background .14s ease,box-shadow .14s ease;
+}
+.navcell:hover{background:var(--raised);box-shadow:inset 0 0 0 1px var(--line-2)}
+.nc-line{display:flex;align-items:baseline;gap:8px;min-width:0;max-width:100%}
+.nc-num{font-family:var(--mono);font-size:10px;line-height:1;color:var(--muted);letter-spacing:.04em;flex:0 0 auto}
+.nc-name{font-size:15px;font-weight:600;line-height:19px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nc-sum{font-size:11px;line-height:16px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+html[data-page="recent"] .navcell[data-nav="recent"],
+html[data-page="detail"] .navcell[data-nav="detail"]{
+  background:var(--jade-soft);box-shadow:inset 0 -2px 0 var(--accent);
+}
+html[data-page="recent"] .navcell[data-nav="recent"] .nc-name,
+html[data-page="detail"] .navcell[data-nav="detail"] .nc-name{color:var(--jade-ink)}
+html[data-page="recent"] .navcell[data-nav="recent"] .nc-sum,
+html[data-page="detail"] .navcell[data-nav="detail"] .nc-sum{color:var(--steel)}
+.navgear{display:grid;place-items:center;color:var(--steel);background:var(--surface);transition:background .14s ease,color .14s ease}
+.navgear:hover{background:var(--sunken);color:var(--ink)}
+.navgear .ic{width:18px;height:18px}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="titlebar"><div class="tb-brand"><span class="tb-logo">规</span><span class="tb-name">项目规范助手</span></div><span class="tb-drag"></span><span class="tb-ver">v3.0.0-rc.20</span><button class="tb-update" type="button" title="打开「设置 → 关于」查看更新"><svg class="ic" style="width:12px;height:12px" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/></svg><span>发现新版本</span></button><div class="tb-win"><button class="winbtn" title="最小化" type="button"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 5h6" stroke="currentColor" stroke-width="1.2"/></svg></button><button class="winbtn" title="最大化" type="button"><svg width="10" height="10" viewBox="0 0 10 10"><rect x="2.2" y="2.2" width="5.6" height="5.6" fill="none" stroke="currentColor" stroke-width="1.1"/></svg></button><button class="winbtn close" title="关闭" type="button"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2.4 2.4l5.2 5.2M7.6 2.4L2.4 7.6" stroke="currentColor" stroke-width="1.2"/></svg></button></div></header>
+<nav class="mainnav" aria-label="主导航"><button class="navcell" data-nav="recent" type="button"><span class="nc-line"><span class="nc-num">01</span><span class="nc-name">最近改动</span></span><span class="nc-sum">今天 5 条 · 共 279 个工程</span></button><button class="navcell" data-nav="all" type="button"><span class="nc-line"><span class="nc-num">02</span><span class="nc-name">全部项目</span></span><span class="nc-sum">8 个项目 · 3 个缺目录</span></button><button class="navcell" data-nav="detail" type="button"><span class="nc-line"><span class="nc-num">03</span><span class="nc-name">项目详情</span></span><span class="nc-sum">P2026-018 品牌片头_春季战役</span></button><button class="navgear" type="button" title="设置" aria-label="设置"><svg class="ic" style="width:18px;height:18px" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><path d="M10 3.2v1.9M10 14.9v1.9M16.8 10h-1.9M5.1 10H3.2M14.8 5.2l-1.3 1.3M6.5 13.5l-1.3 1.3M14.8 14.8l-1.3-1.3M6.5 6.5L5.2 5.2"/></svg></button></nav>
+<main class="appbody">
+<div class="page pageview" data-view="recent" data-page="recent"><div class="content"><div class="pagehead"><div class="ph-txt"><div class="ph-title-row"><h1 class="ph-title">最近改动</h1><span class="ph-cur" title="进入当前项目详情">当前项目 <b>P2026-018</b><span>品牌片头_春季战役</span><svg class="ic" style="width:12px;height:12px" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></span></div></div><div class="ph-acts"><button class="btn ghost sm" type="button"><svg class="ic" style="width:14px;height:14px" viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 11-1.8-4.3M16 3.6V7h-3.4"/></svg>重新扫描</button><div class="grpctl"><span class="grpctl-label">分组</span><div class="seg seg-sm" role="group" aria-label="时间分组方式"><button type="button" aria-pressed="true">相对</button><button type="button" aria-pressed="false">按周</button><button type="button" aria-pressed="false">按月</button></div></div></div></div><div class="toolbar"><label class="search"><svg class="ic" style="width:14px;height:14px" viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M13 13l4 4"/></svg><input value="" placeholder="搜索工程名、路径或备注" aria-label="搜索工程名、路径或备注"></label><div class="seg" role="group" aria-label="按软件筛选"><button type="button" aria-pressed="true">全部</button><button type="button" aria-pressed="false">AE</button><button type="button" aria-pressed="false">C4D</button><button type="button" aria-pressed="false">BL</button><button type="button" aria-pressed="false">PR</button></div><button class="toggle" type="button"><span class="sw" role="switch" aria-checked="false" aria-label="只看当前项目"></span>只看当前项目</button><span class="sp"></span></div><div class="scroll"><div class="thead thead-er thead-flat"><div>标记</div><div>工程</div><div>项目</div><div>类型</div><div>修改时间</div></div><section class="grp"><div class="gh gh-fold" role="button" tabindex="0" aria-expanded="true" title="折叠该组"><span class="gh-t">今天</span><span class="ln"></span><span class="gh-count">5 条</span><span class="gh-arrow" aria-hidden="true">▾</span></div><div class="grp-collapse"><div class="grp-collapse-inner"><div class="grp-body"><div class="rrow" aria-selected="false"><span class="mark none" title="未标记" aria-label="未标记"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span><div style="min-width:0"><div class="rname" title="P2026-018_春季战役_剪辑_V04.prproj">P2026-018_春季战役_剪辑_V04.prproj</div><div class="rnote">剪辑工程，注意代理文件路径</div></div><span class="rproj" title="进入项目详情"><span class="avatar">品</span><span>品牌片头_春季战役</span><span class="cur-badge" title="当前激活项目">当前</span><svg class="ic" style="width:12px;height:12px" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></span><span class="kind PR">PR</span><span class="rtime">刚刚</span></div><div class="rrow is-key" aria-selected="false"><span class="mark key" title="重点" aria-label="重点"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.3 2.6v14.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/><path d="M6.1 3.1h8.6l-1.9 3.35 1.9 3.35H6.1z" fill="currentColor" stroke="none"/></svg></span><div style="min-width:0"><div class="rname" title="P2026-018_标题动画_V02.aep">P2026-018_标题动画_V02.aep</div><div class="rnote">标题层待客户确认</div></div><span class="rproj" title="进入项目详情"><span class="avatar">品</span><span>品牌片头_春季战役</span><span class="cur-badge" title="当前激活项目">当前</span><svg class="ic" style="width:12px;height:12px" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></span><span class="kind AE">AE</span><span class="rtime">刚刚</span></div><div class="rrow is-main" aria-selected="false"><span class="mark main" title="主工程" aria-label="主工程"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.4l2.35 4.76 5.25.76-3.8 3.7.9 5.23L10 14.38l-4.7 2.47.9-5.23-3.8-3.7 5.25-.76z" fill="currentColor" stroke="none"/></svg></span><div style="min-width:0"><div class="rname" title="P2026-018_产品镜头_主工程_V05.c4d">P2026-018_产品镜头_主工程_V05.c4d</div><div class="rnote">多通道输出</div></div><span class="rproj" title="进入项目详情"><span class="avatar">品</span><span>品牌片头_春季战役</span><span class="cur-badge" title="当前激活项目">当前</span><svg class="ic" style="width:12px;height:12px" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></span><span class="kind C4D">C4D</span><span class="rtime">12 分钟前</span></div><div class="rrow" aria-selected="false"><span class="mark none" title="未标记" aria-label="未标记"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span><div style="min-width:0"><div class="rname" title="云图科技_CG_灯光镜头_V01_小周.blend">云图科技_CG_灯光镜头_V01_小周.blend</div><div class="rnote">Blender 补充镜头</div></div><span class="rproj" title="进入项目详情"><span class="avatar">产</span><span>产品形象片</span><svg class="ic" style="width:12px;height:12px" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></span><span class="kind BL">BL</span><span class="rtime">1 小时前</span></div><div class="rrow" aria-selected="false"><span class="mark test" title="测试" aria-label="测试"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.1 3h3.8M8.5 3v4.2l-3.9 7.1A1.9 1.9 0 006.3 17.2h7.4a1.9 1.9 0 001.7-2.9L11.5 7.2V3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.4 11.6h7.2l1.5 2.6H4.9z" fill="currentColor" stroke="none"/></svg></span><div style="min-width:0"><div class="rname" title="产品合成_20261212_01.aep">产品合成_20261212_01.aep</div><div class="rnote">早期版本，可随时删除</div></div><span class="rproj" title="进入项目详情"><span class="avatar">产</span><span>产品形象片</span><svg class="ic" style="width:12px;height:12px" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></span><span class="kind AE">AE</span><span class="rtime">2 小时前</span></div></div></div></div></section><section class="grp"><div class="gh gh-fold" role="button" tabindex="0" aria-expanded="true" title="折叠该组"><span class="gh-t">昨天</span><span class="ln"></span><span class="gh-count">4 条</span><span class="gh-arrow" aria-hidden="true">▾</span></div><div class="grp-collapse"><div class="grp-collapse-inner"><div class="grp-body"><div class="rrow is-main is-hover" aria-selected="false"><span class="mark main" title="主工程" aria-label="主工程"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.4l2.35 4.76 5.25.76-3.8 3.7.9 5.23L10 14.38l-4.7 2.47.9-5.23-3.8-3.7 5.25-.76z" fill="currentColor" stroke="none"/></svg></span><div style="min-width:0"><div class="rname" title="华为企业_CG_产品特写_V02_阿林.c4d">华为企业_CG_产品特写_V02_阿林.c4d</div><div class="rnote">主场景，灯光与材质已定稿</div></div><span class="rproj" title="进入项目详情"><span class="avatar">企</span><span>企业宣传片</span><svg class="ic" style="width:12px;height:12px" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></span><span class="kind C4D">C4D</span><span class="rtime">昨天 16:48</span></div><div class="rrow is-key" aria-selected="false"><span class="mark key" title="重点" aria-label="重点"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.3 2.6v14.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/><path d="M6.1 3.1h8.6l-1.9 3.35 1.9 3.35H6.1z" fill="currentColor" stroke="none"/></svg></span><div style="min-width:0"><div class="rname" title="星河汽车_AE_主合成_V04_凯文.aep">星河汽车_AE_主合成_V04_凯文.aep</div><div class="rnote">主合成，渲染前核对输出用途</div></div><span class="rproj" title="进入项目详情"><span class="avatar">品</span><span>品牌TVC</span><svg class="ic" style="width:12px;height:12px" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></span><span class="kind AE">AE</span><span class="rtime">昨天 15:20</span></div><div class="rrow" aria-selected="false"><span class="mark none" title="未标记" aria-label="未标记"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span><div style="min-width:0"><div class="rname" title="星河汽车_CG_车漆灯光_V02_凯文.c4d">星河汽车_CG_车漆灯光_V02_凯文.c4d</div><div class="rnote">车漆材质第二版</div></div><span class="rproj" title="进入项目详情"><span class="avatar">品</span><span>品牌TVC</span><svg class="ic" style="width:12px;height:12px" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></span><span class="kind C4D">C4D</span><span class="rtime">昨天 11:02</span></div><div class="rrow" aria-selected="false"><span class="mark none" title="未标记" aria-label="未标记"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span><div style="min-width:0"><div class="rname" title="新岚科技_产品剪辑_V02_20261122_小周.prproj">新岚科技_产品剪辑_V02_20261122_小周.prproj</div><div class="rnote">客户确认版</div></div><span class="rproj" title="进入项目详情"><span class="avatar">产</span><span>产品宣传片</span><svg class="ic" style="width:12px;height:12px" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></span><span class="kind PR">PR</span><span class="rtime">昨天 09:35</span></div></div></div></div></section><section class="grp"><div class="gh gh-fold" role="button" tabindex="0" aria-expanded="true" title="折叠该组"><span class="gh-t">本周</span><span class="ln"></span><span class="gh-count">3 条</span><span class="gh-arrow" aria-hidden="true">▾</span></div><div class="grp-collapse"><div class="grp-collapse-inner"><div class="grp-body"><div class="rrow" aria-selected="false"><span class="mark none" title="未标记" aria-label="未标记"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span><div style="min-width:0"><div class="rname" title="城市文旅_发布会_主视觉_V01.aep">城市文旅_发布会_主视觉_V01.aep</div><div class="rnote">主视觉合成，画幅 16:9</div></div><span class="rproj" title="进入项目详情"><span class="avatar">发</span><span>发布会</span><svg class="ic" style="width:12px;height:12px" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></span><span class="kind AE">AE</span><span class="rtime">周三</span></div><div class="rrow" aria-selected="false"><span class="mark none" title="未标记" aria-label="未标记"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span><div style="min-width:0"><div class="rname" title="咖啡品牌_短视频_剪辑_V02.prproj">咖啡品牌_短视频_剪辑_V02.prproj</div><div class="rnote">竖版 1080x1920</div></div><span class="rproj" title="进入项目详情"><span class="avatar">短</span><span>短视频</span><svg class="ic" style="width:12px;height:12px" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></span><span class="kind PR">PR</span><span class="rtime">周二</span></div><div class="rrow" aria-selected="false"><span class="mark none" title="未标记" aria-label="未标记"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span><div style="min-width:0"><div class="rname" title="云图科技_AE_产品合成_V04_小周.aep">云图科技_AE_产品合成_V04_小周.aep</div><div class="rnote">合成工程，含客户修改意见</div></div><span class="rproj" title="进入项目详情"><span class="avatar">产</span><span>产品形象片</span><svg class="ic" style="width:12px;height:12px" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></span><span class="kind AE">AE</span><span class="rtime">周一</span></div></div></div></div></section><div class="stream-end"><svg class="ic" style="width:13px;height:13px" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 9v4M10 6.6v.1"/></svg> 单击选中 · 双击打开 · ↑↓ 切换 · 回车打开 · Esc 收起</div></div></div></div>
+<div class="page page-detail pageview" data-view="detail" data-page="detail"><div class="content"><header class="phead"><div class="phead-main"><div class="phead-icon" aria-hidden="true">品</div><div class="phead-txt"><div class="phead-name" title="品牌片头_春季战役">品牌片头_春季战役</div><div class="phead-id"><span class="mono">P2026-018</span> · 品牌片头</div></div><div class="phead-right"><div class="phead-tools"><label class="phead-switch"><span>切换项目</span><select class="input" aria-label="切换项目"><option>P2026-014 · 星河汽车_品牌TVC</option><option>P2026-017 · 电商大促_主视觉KV</option><option selected>P2026-018 · 品牌片头_春季战役</option></select></label><button class="btn icon" type="button" title="打开项目目录" aria-label="打开项目目录"><svg class="ic" style="width:15px;height:15px" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15V6.5A1.5 1.5 0 014.5 5h3l1.5 2h5A1.5 1.5 0 0115.5 8.5V10"/><path d="M3 15l2-5h13l-2 5z"/></svg></button></div></div></div><div class="phead-chips"><span class="phead-chip"><b>3</b>工程</span><span class="phead-chip"><b>0</b>产出</span><span class="phead-chip"><b>4/8</b>标准目录</span><span class="phead-chip"><b>1</b>主工程</span><span class="phead-chip"><b>1</b>重点</span><span class="phead-chip"><b>0</b>测试</span><span class="phead-chip">最后改动 <b>刚刚</b></span><span class="phead-chip mono">占用 <b>14.6 MB</b></span></div></header><div class="secbar"><div class="seg" role="tablist"><button role="tab" aria-selected="true">工程 <span class="n">3</span></button><button role="tab" aria-selected="false">产出 <span class="n">0</span></button><button role="tab" aria-selected="false">结构</button></div></div><div class="filterrow"><div class="fchips"><button type="button" class="fchip is-on">全部<span class="n">3</span></button><button type="button" class="fchip">AE<span class="n">1</span></button><button type="button" class="fchip">C4D<span class="n">1</span></button><button type="button" class="fchip">BL<span class="n">0</span></button><button type="button" class="fchip">PR<span class="n">1</span></button></div><label class="search"><svg class="ic" style="width:14px;height:14px" viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M13 13l4 4"/></svg><input value="" placeholder="搜索工程名、路径或备注" aria-label="搜索工程名、路径或备注"></label></div><div class="pagebody"><div class="dtable-scroll"><div class="thead thead-eng thead-flat"><div>标记</div><div>工程</div><div>类型</div><div>所在目录</div><div class="r">最近修改</div><div class="r">大小</div></div><section class="dgroup"><div class="gh"><span class="gh-t">今天</span><span class="ln"></span><span class="n">3 个工程</span></div><div class="grp-body"><div class="erow" aria-selected="false"><span class="mark none" title="未标记" aria-label="未标记"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span><div style="min-width:0"><div class="rname" title="P2026-018_春季战役_剪辑_V04.prproj">P2026-018_春季战役_剪辑_V04.prproj</div><div class="rnote">剪辑工程，注意代理文件路径</div></div><div><span class="kind PR">PR</span></div><div class="cell-ell muted" style="font-family:var(--mono);font-size:var(--fs-xs)" title="02_PRO剪辑工程\01_主工程文件">02_PRO剪辑工程\01_主工程文件</div><div class="mod">刚刚</div><div class="size">1.8 MB</div></div><div class="erow is-key" aria-selected="false"><span class="mark key" title="重点" aria-label="重点"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.3 2.6v14.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/><path d="M6.1 3.1h8.6l-1.9 3.35 1.9 3.35H6.1z" fill="currentColor" stroke="none"/></svg></span><div style="min-width:0"><div class="rname" title="P2026-018_标题动画_V02.aep">P2026-018_标题动画_V02.aep</div><div class="rnote">标题层待客户确认</div></div><div><span class="kind AE">AE</span></div><div class="cell-ell muted" style="font-family:var(--mono);font-size:var(--fs-xs)" title="03_AE合成工程\01_主工程文件">03_AE合成工程\01_主工程文件</div><div class="mod">刚刚</div><div class="size">245 KB</div></div><div class="erow is-main" aria-selected="false"><span class="mark main" title="主工程" aria-label="主工程"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.4l2.35 4.76 5.25.76-3.8 3.7.9 5.23L10 14.38l-4.7 2.47.9-5.23-3.8-3.7 5.25-.76z" fill="currentColor" stroke="none"/></svg></span><div style="min-width:0"><div class="rname" title="P2026-018_产品镜头_主工程_V05.c4d">P2026-018_产品镜头_主工程_V05.c4d</div><div class="rnote">多通道输出</div></div><div><span class="kind C4D">C4D</span></div><div class="cell-ell muted" style="font-family:var(--mono);font-size:var(--fs-xs)" title="04_CG三维工程\01_三维源工程">04_CG三维工程\01_三维源工程</div><div class="mod">12 分钟前</div><div class="size">12.6 MB</div></div></div></section></div></div></div></div>
+</main>
+</div>
+</body>
+</html>

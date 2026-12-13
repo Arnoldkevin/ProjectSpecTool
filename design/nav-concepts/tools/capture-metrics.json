@@ -1,0 +1,742 @@
+[
+  {
+    "name": "a-recent-light-1280.png",
+    "file": "a-top-four-cell.html",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "light",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 44,
+        "width": 1280,
+        "height": 44
+      },
+      "nav": {
+        "left": 0,
+        "top": 44,
+        "right": 1280,
+        "bottom": 108,
+        "width": 1280,
+        "height": 64
+      },
+      "navCells": [
+        {
+          "left": 0,
+          "top": 44,
+          "right": 405.3,
+          "bottom": 107,
+          "width": 405.3,
+          "height": 63
+        },
+        {
+          "left": 405.3,
+          "top": 44,
+          "right": 810.7,
+          "bottom": 107,
+          "width": 405.3,
+          "height": 63
+        },
+        {
+          "left": 810.7,
+          "top": 44,
+          "right": 1216,
+          "bottom": 107,
+          "width": 405.3,
+          "height": 63
+        }
+      ],
+      "tabs": null,
+      "tabsScrollWidth": null,
+      "tabsClientWidth": null,
+      "titlebarScrollWidth": 1280,
+      "titlebarClientWidth": 1280,
+      "lastTab": null,
+      "gear": null,
+      "dragGap": null,
+      "activeBg": "rgb(228, 240, 237)",
+      "activeColor": "rgb(23, 24, 28)",
+      "activeShadow": "rgb(15, 118, 110) 0px -2px 0px 0px inset",
+      "content": {
+        "left": 0,
+        "top": 108,
+        "right": 1280,
+        "bottom": 800,
+        "width": 1280,
+        "height": 692
+      },
+      "scroll": {
+        "left": 0,
+        "top": 208,
+        "right": 1280,
+        "bottom": 800,
+        "width": 1280,
+        "height": 592
+      },
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "a-recent-dark-1280.png",
+    "file": "a-top-four-cell.html",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "dark",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 44,
+        "width": 1280,
+        "height": 44
+      },
+      "nav": {
+        "left": 0,
+        "top": 44,
+        "right": 1280,
+        "bottom": 108,
+        "width": 1280,
+        "height": 64
+      },
+      "navCells": [
+        {
+          "left": 0,
+          "top": 44,
+          "right": 405.3,
+          "bottom": 107,
+          "width": 405.3,
+          "height": 63
+        },
+        {
+          "left": 405.3,
+          "top": 44,
+          "right": 810.7,
+          "bottom": 107,
+          "width": 405.3,
+          "height": 63
+        },
+        {
+          "left": 810.7,
+          "top": 44,
+          "right": 1216,
+          "bottom": 107,
+          "width": 405.3,
+          "height": 63
+        }
+      ],
+      "tabs": null,
+      "tabsScrollWidth": null,
+      "tabsClientWidth": null,
+      "titlebarScrollWidth": 1280,
+      "titlebarClientWidth": 1280,
+      "lastTab": null,
+      "gear": null,
+      "dragGap": null,
+      "activeBg": "rgb(27, 74, 66)",
+      "activeColor": "rgb(236, 238, 241)",
+      "activeShadow": "rgb(15, 118, 110) 0px -2px 0px 0px inset",
+      "content": {
+        "left": 0,
+        "top": 108,
+        "right": 1280,
+        "bottom": 800,
+        "width": 1280,
+        "height": 692
+      },
+      "scroll": {
+        "left": 0,
+        "top": 208,
+        "right": 1280,
+        "bottom": 800,
+        "width": 1280,
+        "height": 592
+      },
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "a-detail-light-1280.png",
+    "file": "a-top-four-cell.html",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "detail",
+      "theme": "light",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 44,
+        "width": 1280,
+        "height": 44
+      },
+      "nav": {
+        "left": 0,
+        "top": 44,
+        "right": 1280,
+        "bottom": 108,
+        "width": 1280,
+        "height": 64
+      },
+      "navCells": [
+        {
+          "left": 0,
+          "top": 44,
+          "right": 405.3,
+          "bottom": 107,
+          "width": 405.3,
+          "height": 63
+        },
+        {
+          "left": 405.3,
+          "top": 44,
+          "right": 810.7,
+          "bottom": 107,
+          "width": 405.3,
+          "height": 63
+        },
+        {
+          "left": 810.7,
+          "top": 44,
+          "right": 1216,
+          "bottom": 107,
+          "width": 405.3,
+          "height": 63
+        }
+      ],
+      "tabs": null,
+      "tabsScrollWidth": null,
+      "tabsClientWidth": null,
+      "titlebarScrollWidth": 1280,
+      "titlebarClientWidth": 1280,
+      "lastTab": null,
+      "gear": null,
+      "dragGap": null,
+      "activeBg": "rgb(228, 240, 237)",
+      "activeColor": "rgb(23, 24, 28)",
+      "activeShadow": "rgb(15, 118, 110) 0px -2px 0px 0px inset",
+      "content": {
+        "left": 0,
+        "top": 108,
+        "right": 1280,
+        "bottom": 800,
+        "width": 1280,
+        "height": 692
+      },
+      "scroll": {
+        "left": 0,
+        "top": 323.6,
+        "right": 1280,
+        "bottom": 800,
+        "width": 1280,
+        "height": 476.4
+      },
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "a-recent-light-1100.png",
+    "file": "a-top-four-cell.html",
+    "requested": {
+      "w": 1100,
+      "h": 800
+    },
+    "captured": {
+      "width": 1100,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "light",
+      "viewport": {
+        "w": 1100,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1100,
+        "bottom": 44,
+        "width": 1100,
+        "height": 44
+      },
+      "nav": {
+        "left": 0,
+        "top": 44,
+        "right": 1100,
+        "bottom": 108,
+        "width": 1100,
+        "height": 64
+      },
+      "navCells": [
+        {
+          "left": 0,
+          "top": 44,
+          "right": 345.3,
+          "bottom": 107,
+          "width": 345.3,
+          "height": 63
+        },
+        {
+          "left": 345.3,
+          "top": 44,
+          "right": 690.7,
+          "bottom": 107,
+          "width": 345.3,
+          "height": 63
+        },
+        {
+          "left": 690.7,
+          "top": 44,
+          "right": 1036,
+          "bottom": 107,
+          "width": 345.3,
+          "height": 63
+        }
+      ],
+      "tabs": null,
+      "tabsScrollWidth": null,
+      "tabsClientWidth": null,
+      "titlebarScrollWidth": 1100,
+      "titlebarClientWidth": 1100,
+      "lastTab": null,
+      "gear": null,
+      "dragGap": null,
+      "activeBg": "rgb(228, 240, 237)",
+      "activeColor": "rgb(23, 24, 28)",
+      "activeShadow": "rgb(15, 118, 110) 0px -2px 0px 0px inset",
+      "content": {
+        "left": 0,
+        "top": 108,
+        "right": 1100,
+        "bottom": 800,
+        "width": 1100,
+        "height": 692
+      },
+      "scroll": {
+        "left": 0,
+        "top": 208,
+        "right": 1100,
+        "bottom": 800,
+        "width": 1100,
+        "height": 592
+      },
+      "docScrollWidth": 1100,
+      "bodyScrollWidth": 1100,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "b-recent-light-1280.png",
+    "file": "b-titlebar-tabs.html",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "light",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 44,
+        "width": 1280,
+        "height": 44
+      },
+      "nav": null,
+      "navCells": null,
+      "tabs": {
+        "left": 134,
+        "top": 7.5,
+        "right": 366,
+        "bottom": 35.5,
+        "width": 232,
+        "height": 28
+      },
+      "tabsScrollWidth": 232,
+      "tabsClientWidth": 232,
+      "titlebarScrollWidth": 1280,
+      "titlebarClientWidth": 1280,
+      "lastTab": {
+        "left": 290,
+        "top": 7.5,
+        "right": 366,
+        "bottom": 35.5,
+        "width": 76,
+        "height": 28
+      },
+      "gear": {
+        "left": 1023,
+        "top": 7.5,
+        "right": 1053,
+        "bottom": 35.5,
+        "width": 30,
+        "height": 28
+      },
+      "dragGap": 657,
+      "activeBg": "rgb(245, 245, 242)",
+      "activeColor": "rgb(23, 24, 28)",
+      "activeShadow": "rgba(23, 24, 28, 0.08) 0px 1px 2px 0px",
+      "content": {
+        "left": 0,
+        "top": 44,
+        "right": 1280,
+        "bottom": 800,
+        "width": 1280,
+        "height": 756
+      },
+      "scroll": {
+        "left": 0,
+        "top": 144,
+        "right": 1280,
+        "bottom": 800,
+        "width": 1280,
+        "height": 656
+      },
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "b-recent-dark-1280.png",
+    "file": "b-titlebar-tabs.html",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "dark",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 44,
+        "width": 1280,
+        "height": 44
+      },
+      "nav": null,
+      "navCells": null,
+      "tabs": {
+        "left": 134,
+        "top": 7.5,
+        "right": 366,
+        "bottom": 35.5,
+        "width": 232,
+        "height": 28
+      },
+      "tabsScrollWidth": 232,
+      "tabsClientWidth": 232,
+      "titlebarScrollWidth": 1280,
+      "titlebarClientWidth": 1280,
+      "lastTab": {
+        "left": 290,
+        "top": 7.5,
+        "right": 366,
+        "bottom": 35.5,
+        "width": 76,
+        "height": 28
+      },
+      "gear": {
+        "left": 1023,
+        "top": 7.5,
+        "right": 1053,
+        "bottom": 35.5,
+        "width": 30,
+        "height": 28
+      },
+      "dragGap": 657,
+      "activeBg": "rgb(21, 23, 26)",
+      "activeColor": "rgb(236, 238, 241)",
+      "activeShadow": "rgba(0, 0, 0, 0.35) 0px 1px 2px 0px",
+      "content": {
+        "left": 0,
+        "top": 44,
+        "right": 1280,
+        "bottom": 800,
+        "width": 1280,
+        "height": 756
+      },
+      "scroll": {
+        "left": 0,
+        "top": 144,
+        "right": 1280,
+        "bottom": 800,
+        "width": 1280,
+        "height": 656
+      },
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "b-detail-light-1280.png",
+    "file": "b-titlebar-tabs.html",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "detail",
+      "theme": "light",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 44,
+        "width": 1280,
+        "height": 44
+      },
+      "nav": null,
+      "navCells": null,
+      "tabs": {
+        "left": 134,
+        "top": 7.5,
+        "right": 366,
+        "bottom": 35.5,
+        "width": 232,
+        "height": 28
+      },
+      "tabsScrollWidth": 232,
+      "tabsClientWidth": 232,
+      "titlebarScrollWidth": 1280,
+      "titlebarClientWidth": 1280,
+      "lastTab": {
+        "left": 290,
+        "top": 7.5,
+        "right": 366,
+        "bottom": 35.5,
+        "width": 76,
+        "height": 28
+      },
+      "gear": {
+        "left": 1023,
+        "top": 7.5,
+        "right": 1053,
+        "bottom": 35.5,
+        "width": 30,
+        "height": 28
+      },
+      "dragGap": 657,
+      "activeBg": "rgb(245, 245, 242)",
+      "activeColor": "rgb(23, 24, 28)",
+      "activeShadow": "rgba(23, 24, 28, 0.08) 0px 1px 2px 0px",
+      "content": {
+        "left": 0,
+        "top": 44,
+        "right": 1280,
+        "bottom": 800,
+        "width": 1280,
+        "height": 756
+      },
+      "scroll": {
+        "left": 0,
+        "top": 259.6,
+        "right": 1280,
+        "bottom": 800,
+        "width": 1280,
+        "height": 540.4
+      },
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "b-recent-light-1100.png",
+    "file": "b-titlebar-tabs.html",
+    "requested": {
+      "w": 1100,
+      "h": 800
+    },
+    "captured": {
+      "width": 1100,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "light",
+      "viewport": {
+        "w": 1100,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1100,
+        "bottom": 44,
+        "width": 1100,
+        "height": 44
+      },
+      "nav": null,
+      "navCells": null,
+      "tabs": {
+        "left": 134,
+        "top": 7.5,
+        "right": 366,
+        "bottom": 35.5,
+        "width": 232,
+        "height": 28
+      },
+      "tabsScrollWidth": 232,
+      "tabsClientWidth": 232,
+      "titlebarScrollWidth": 1100,
+      "titlebarClientWidth": 1100,
+      "lastTab": {
+        "left": 290,
+        "top": 7.5,
+        "right": 366,
+        "bottom": 35.5,
+        "width": 76,
+        "height": 28
+      },
+      "gear": {
+        "left": 843,
+        "top": 7.5,
+        "right": 873,
+        "bottom": 35.5,
+        "width": 30,
+        "height": 28
+      },
+      "dragGap": 477,
+      "activeBg": "rgb(245, 245, 242)",
+      "activeColor": "rgb(23, 24, 28)",
+      "activeShadow": "rgba(23, 24, 28, 0.08) 0px 1px 2px 0px",
+      "content": {
+        "left": 0,
+        "top": 44,
+        "right": 1100,
+        "bottom": 800,
+        "width": 1100,
+        "height": 756
+      },
+      "scroll": {
+        "left": 0,
+        "top": 144,
+        "right": 1100,
+        "bottom": 800,
+        "width": 1100,
+        "height": 656
+      },
+      "docScrollWidth": 1100,
+      "bodyScrollWidth": 1100,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  }
+]
