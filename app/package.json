@@ -26,8 +26,6 @@
     "e2e:rc17-regression": "node scripts/run-rc17-regression.js",
     "e2e:rc18-shots": "node scripts/run-rc18-shots.js",
     "e2e:rc18-regression": "node scripts/run-rc18-regression.js",
-    "e2e:rc19-shots": "node scripts/run-rc19-shots.js",
-    "e2e:rc19-regression": "node scripts/run-rc19-regression.js",
     "e2e:rc20-shots": "node scripts/run-rc20-shots.js",
     "e2e:rc20-regression": "node scripts/run-rc20-regression.js"
   },
@@ -70,8 +68,6 @@
       "regression-rc17.js",
       "shot-capture-rc18.js",
       "regression-rc18.js",
-      "shot-capture-rc19.js",
-      "regression-rc19.js",
       "shot-capture-rc20.js",
       "regression-rc20.js"
     ],

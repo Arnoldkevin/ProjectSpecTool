@@ -2,8 +2,8 @@
 
 /* run-rc18-regression.js — RC18 真机回归（v4 版式）
  *
- * 历史脚本：本套件固定 RC18 断言，RC19 起不再作为验收证据。
- * 当前验收请运行 scripts/run-rc19-regression.js。
+ * 历史脚本：本套件固定 RC18 断言，RC20 起不再作为验收证据。
+ * 当前验收请运行 scripts/run-rc20-regression.js。
  *
  *   cd app
  *   node scripts/run-rc18-regression.js

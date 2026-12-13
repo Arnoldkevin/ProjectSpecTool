@@ -50,6 +50,15 @@ async function runShotCapture({ win, dir, mode, state }) {
   const rect = r => r ? { left:Math.round(r.left), right:Math.round(r.right), top:Math.round(r.top), bottom:Math.round(r.bottom) } : null;
   const near = (a, b, tol) => a != null && b != null && Math.abs(a - b) <= (tol == null ? 1 : tol);
   const sameLeftTop = (a, b, tol) => !!(a && b && near(a.left, b.left, tol) && near(a.top, b.top, tol));
+  /* 详情 8 个统计 chips：不横向溢出、不重叠、最后一个「占用」完整可见。 */
+  const chipsCheck = async label => {
+    const m = await js('window.__pst.detailChipsLayout()');
+    const ok = !!m && m.count === 8 && !m.overflow && m.lastInside && m.lastInViewport &&
+      m.overlaps === 0 && /占用/.test(m.lastText);
+    check(ok, label + '：8 个 chips 不溢出、无重叠、占用完整可见',
+      JSON.stringify(m && { lines: m.lines, clientWidth: m.clientWidth, scrollWidth: m.scrollWidth, last: m.last, lastText: m.lastText, overlaps: m.overlaps, viewport: m.viewport }));
+    return m;
+  };
   const out = { mode, checks, pass: false, finishedAt: '' };
   const finish = () => {
     out.pass = checks.every(c => c.pass);
@@ -181,20 +190,77 @@ async function runShotCapture({ win, dir, mode, state }) {
   check(!!after && !!after.table && !after.table.overflow,
     '1280 打开检查器后工程表无横向滚动', after && JSON.stringify(after.table));
   await shot('05-项目详情-检查器后.png');
+  await chipsCheck('1280/100% + 检查器 380');
+  await shot('08-详情-chips-1280-检查器380.png');
 
-  /* 拖动 / Esc 仍可用 */
+  /* 拖动到 560：chips 仍完整，分隔条与默认值复位仍可用 */
   await js('(function(){var s=document.querySelector(".insp-split");if(!s)return false;var r=s.getBoundingClientRect();'
     + 's.dispatchEvent(new MouseEvent("mousedown",{bubbles:true,clientX:Math.round(r.left+2),clientY:Math.round(r.top+80)}));'
-    + 'document.dispatchEvent(new MouseEvent("mousemove",{bubbles:true,clientX:innerWidth-520,clientY:Math.round(r.top+80)}));'
+    + 'document.dispatchEvent(new MouseEvent("mousemove",{bubbles:true,clientX:innerWidth-560,clientY:Math.round(r.top+80)}));'
     + 'document.dispatchEvent(new MouseEvent("mouseup",{bubbles:true}));return true;})()');
   await sleep(350);
-  check((await js('window.__pst.inspectorWidth()')) === 520, '检查器仍可拖动调宽', await js('window.__pst.inspectorWidth()'));
+  check((await js('window.__pst.inspectorWidth()')) === 560, '检查器仍可拖动调宽到 560', await js('window.__pst.inspectorWidth()'));
+  await chipsCheck('1280/100% + 检查器 560');
+  await shot('09-详情-chips-检查器560.png');
   await js('(function(){var s=document.querySelector(".insp-split");if(!s)return false;s.dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));return true;})()');
   await sleep(350);
   check((await js('window.__pst.inspectorWidth()')) === 380, '双击分隔条恢复默认 380', await js('window.__pst.inspectorWidth()'));
   await escClose();
   await sleep(350);
   check(!(await js('!!document.querySelector("#inspector")')), 'Esc 关闭检查器');
+
+  /* ============================================================
+     3b. chips 在缩放 / 绝对时间 / 最窄窗口下仍完整
+     ============================================================ */
+  await js('window.__pst.setUi("zoomScale", 110)');
+  await sleep(750);
+  await resize(1280, 900);
+  await apply({ page: 'detail', detailPath: projectPath, detailView: 'eng' });
+  check(await click('.page-detail .erow'), '110% 缩放详情行可打开检查器');
+  check(await waitJs('!!document.querySelector("#inspector")', 6000), '110% 缩放详情检查器打开');
+  await chipsCheck('1280 + 110% 缩放 + 检查器 380');
+  await shot('10-详情-chips-110%.png');
+  await escClose();
+  await sleep(300);
+
+  await js('window.__pst.setUi("zoomScale", 125)');
+  await sleep(750);
+  await resize(1280, 900);
+  await apply({ page: 'detail', detailPath: projectPath, detailView: 'eng' });
+  check(await click('.page-detail .erow'), '125% 缩放详情行可打开检查器');
+  check(await waitJs('!!document.querySelector("#inspector")', 6000), '125% 缩放详情检查器打开');
+  await chipsCheck('1280 + 125% 缩放 + 检查器 380');
+  await shot('11-详情-chips-125%.png');
+  await escClose();
+  await sleep(300);
+  await js('window.__pst.setUi("zoomScale", 100)');
+  await sleep(700);
+
+  const oldest = (state.projects || []).find(p => /^P001/.test(String(p.id || '')));
+  const oldestPath = oldest ? oldest.path : projectPath;
+  await js('window.__pst.setUi("timeFormat", "absolute")');
+  await sleep(500);
+  await resize(1280, 900);
+  await apply({ page: 'detail', detailPath: oldestPath, detailView: 'eng' });
+  const absHead = await js('window.__pst.detailHeaderInfo()');
+  check(!!absHead && /最后改动 2026-10-29/.test(absHead.chipText), '绝对时间下最后改动显示 2026-10-29', absHead && absHead.chipText);
+  check(await click('.page-detail .erow'), '绝对时间详情行可打开检查器');
+  check(await waitJs('!!document.querySelector("#inspector")', 6000), '绝对时间详情检查器打开');
+  await chipsCheck('timeFormat=absolute + 2026-10-29 + 检查器 380');
+  await shot('12-详情-chips-绝对时间-2026-10-29.png');
+  await escClose();
+  await sleep(300);
+  await js('window.__pst.setUi("timeFormat", "relative")');
+  await sleep(500);
+
+  await resize(1100, 820);
+  await apply({ page: 'detail', detailPath: projectPath, detailView: 'eng' });
+  check(await click('.page-detail .erow'), '窗口 1100 详情行可打开检查器');
+  check(await waitJs('!!document.querySelector("#inspector")', 6000), '窗口 1100 详情检查器打开');
+  await chipsCheck('窗口 1100 最窄 + 检查器 380');
+  await shot('13-详情-chips-窗口1100.png');
+  await escClose();
+  await sleep(300);
 
   /* 产出检查器同样整高、无横向滚动 */
   await apply({ page: 'detail', detailPath: projectPath, detailView: 'out' });
@@ -252,6 +318,59 @@ async function runShotCapture({ win, dir, mode, state }) {
   await shot('07-项目详情-900-检查器.png');
   await escClose();
   await sleep(300);
+
+  /* ============================================================
+     6. P3 证据：900 最近改动浮层 / 未激活 chip / 深色详情头 / 分组同步
+     ============================================================ */
+  await resize(900, 820);
+  await apply({ page: 'recent' });
+  check(await click('.page[data-page="recent"] .rrow'), '900 宽最近改动行可打开检查器');
+  check(await waitJs('!!document.querySelector("#inspector")', 6000), '900 宽最近改动检查器打开');
+  await sleep(300);
+  const recentNear = await js('window.__pst.inspectorBox()');
+  check(!!recentNear && recentNear.position === 'fixed' && recentNear.top >= 42 && recentNear.top <= 46 &&
+    Math.abs(recentNear.right - viewport.w) <= 1,
+    '900 宽最近改动检查器为 fixed 浮层', JSON.stringify(recentNear));
+  await shot('14-最近改动-900-浮层.png');
+  await escClose();
+  await sleep(300);
+
+  await js('window.api.clearActiveProject()');
+  await js('window.__pst.reloadState()');
+  await sleep(700);
+  await apply({ page: 'recent' });
+  const offChip = await js('window.__pst.currentProjectChip()');
+  check(!!offChip && offChip.off && !offChip.clickable && /未激活项目/.test(offChip.text),
+    '无激活项目时显示灰色「未激活项目」chip', offChip && JSON.stringify(offChip));
+  await shot('15-最近改动-未激活项目.png');
+  await js('window.api.setActiveProject(' + JSON.stringify(projectPath) + ')');
+  await js('window.__pst.reloadState()');
+  await sleep(700);
+
+  await resize(1280, 900);
+  await js('window.__pst.setUi("theme", "dark")');
+  await sleep(650);
+  await apply({ page: 'detail', detailPath: projectPath, detailView: 'eng' });
+  const darkDetailHead = await js('window.__pst.detailHeaderInfo()');
+  check(!!darkDetailHead && darkDetailHead.chipRows === 1 && darkDetailHead.chipCount === 8 && /占用/.test(darkDetailHead.chipText),
+    '深色详情头部 8 个 chips 完整', darkDetailHead && darkDetailHead.chipText);
+  await chipsCheck('深色详情头部 1280');
+  await shot('16-项目详情-深色头部.png');
+  await js('window.__pst.setUi("theme", "light")');
+  await sleep(550);
+
+  await resize(1280, 820);
+  await apply({ page: 'all' });
+  check(await click('.page[data-page="all"] .toolbar [data-ui="timeGroup"][data-val="week"]'), '全部项目可点击「按周」分组');
+  await sleep(500);
+  check((await js('window.__pst.activeTimeGroup()')) === 'week', '全部项目点击按周后全站分组生效', await js('window.__pst.activeTimeGroup()'));
+  check((await js('window.__pst.pageGroupControlValue()')) === '按周', '全部项目分组控件显示「按周」', await js('window.__pst.pageGroupControlValue()'));
+  const weekTitles = await js('window.__pst.wallGroupTitles()');
+  check(weekTitles.length > 0 && weekTitles.every(t => /周|更早/.test(t)), '全部项目已按周分组', JSON.stringify(weekTitles));
+  await shot('17-全部项目-点击分组同步.png');
+  check(await click('.page[data-page="all"] .toolbar [data-ui="timeGroup"][data-val="day"]'), '全部项目可切回「相对」分组');
+  await sleep(450);
+  check((await js('window.__pst.activeTimeGroup()')) === 'day', '全部项目切回相对分组', await js('window.__pst.activeTimeGroup()'));
 
   /* 收尾：回到最近改动，保持浅色 */
   await resize(1440, 900);

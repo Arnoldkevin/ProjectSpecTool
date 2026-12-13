@@ -21,17 +21,27 @@
     "04-项目详情-检查器前.png",
     "05-项目详情-检查器后.png",
     "06-最近改动-检查器.png",
-    "07-项目详情-900-检查器.png"
+    "07-项目详情-900-检查器.png",
+    "08-详情-chips-1280-检查器380.png",
+    "09-详情-chips-检查器560.png",
+    "10-详情-chips-110%.png",
+    "11-详情-chips-125%.png",
+    "12-详情-chips-绝对时间-2026-10-29.png",
+    "13-详情-chips-窗口1100.png",
+    "14-最近改动-900-浮层.png",
+    "15-最近改动-未激活项目.png",
+    "16-项目详情-深色头部.png",
+    "17-全部项目-点击分组同步.png"
   ],
   "suites": {
     "full": {
       "pass": true,
-      "total": 45,
-      "passed": 45
+      "total": 72,
+      "passed": 72
     }
   },
-  "checksTotal": 45,
-  "checksPassed": 45,
+  "checksTotal": 72,
+  "checksPassed": 72,
   "realProjectRoot": {
     "before": {
       "count": 28189,
@@ -48,5 +58,5 @@
     "after": 9,
     "unchanged": true
   },
-  "generatedAt": "2026-12-13T04:03:32.624Z"
+  "generatedAt": "2026-12-13T04:30:46.178Z"
 }

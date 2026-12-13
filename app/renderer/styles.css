@@ -304,7 +304,6 @@ input,textarea,select{font:inherit;color:inherit}
 .phstat{display:inline-flex;align-items:baseline;gap:5px;white-space:nowrap}
 .phstat b{font-size:var(--fs-2xl);font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
 .ph-acts{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin-left:auto}
-.ph-acts .search{flex:0 1 260px;min-width:180px}
 /* RC20：全部项目工具条 —— 左组（分组 / 列表卡片 / 默认值），右侧搜索。 */
 .all-toolbar .search{margin-left:auto}
 
@@ -498,17 +497,12 @@ input,textarea,select{font:inherit;color:inherit}
 .phead-txt{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
 .phead-name{font-size:var(--fs-title);line-height:1.32;font-weight:600;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .phead-id{color:var(--steel);font-size:var(--fs-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.phead-path{
-  display:inline-flex;align-items:center;gap:6px;margin-top:3px;padding:3px 7px;border-radius:var(--r-sm);
-  background:var(--sunken);color:var(--steel);font-family:var(--mono);font-size:var(--fs-xs);max-width:100%;align-self:flex-start;
-}
-.phead-path:hover{color:var(--jade-ink)}
-.phead-path span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .phead-right{display:flex;flex-direction:column;align-items:flex-end;gap:10px;flex:0 0 auto;padding-top:1px}
 .phead-tools{display:flex;align-items:center;gap:8px}
-/* RC20：统计并入标题下的一行 chips（工程/产出/标准目录/主/重/测/最后改动/占用）。 */
-.phead-chips{display:flex;align-items:center;gap:16px;margin-top:10px;padding-bottom:2px;white-space:nowrap;overflow:hidden}
-.phead-chip{display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:var(--fs-xs2);min-width:0}
+/* RC20：统计并入标题下的一行 chips（工程/产出/标准目录/主/重/测/最后改动/占用）。
+ * 内容变窄（检查器 380/560、缩放、1100 窗口）时允许整体换行，避免裁切最后一项。 */
+.phead-chips{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px;margin-top:10px;padding-bottom:2px}
+.phead-chip{display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:var(--fs-xs2);min-width:0;white-space:nowrap;flex:0 0 auto}
 .phead-chip b{color:var(--steel);font-weight:500;font-variant-numeric:tabular-nums}
 .phead-chip.mono{font-family:var(--mono);font-size:var(--fs-xs)}
 /* RC18：工程 / 产出 / 结构 三段等宽居中；与下方筛选行留 24px。 */

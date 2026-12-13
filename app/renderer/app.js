@@ -3106,6 +3106,43 @@ window.__pst = {
       phead: rect(page.querySelector('.phead'))
     };
   },
+  detailChipsLayout: function(){
+    var chips = document.querySelector('.page-detail .phead-chips');
+    if (!chips) return null;
+    var cr = chips.getBoundingClientRect();
+    var nodes = Array.prototype.slice.call(chips.querySelectorAll('.phead-chip'));
+    var rects = nodes.map(function(n){
+      var r = n.getBoundingClientRect();
+      return { text: n.textContent.replace(/\s+/g, ' ').trim(),
+        left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+    });
+    var lineTops = [];
+    rects.forEach(function(r){ var key = Math.round(r.top); if (lineTops.indexOf(key) < 0) lineTops.push(key); });
+    var overlaps = 0;
+    for (var i = 0; i < rects.length; i++) {
+      for (var j = i + 1; j < rects.length; j++) {
+        var a = rects[i], b = rects[j];
+        if (!(a.right <= b.left + 0.5 || a.left >= b.right - 0.5 || a.bottom <= b.top + 0.5 || a.top >= b.bottom - 0.5)) overlaps++;
+      }
+    }
+    var last = rects.length ? rects[rects.length - 1] : null;
+    var round = function(r){ return { left:Math.round(r.left), right:Math.round(r.right), top:Math.round(r.top), bottom:Math.round(r.bottom), width:Math.round(r.width), height:Math.round(r.height) }; };
+    return {
+      count: nodes.length,
+      lines: lineTops.length,
+      clientWidth: chips.clientWidth,
+      scrollWidth: chips.scrollWidth,
+      overflow: chips.scrollWidth > chips.clientWidth + 1,
+      rect: round(cr),
+      chips: rects.map(function(r){ var o = round(r); o.text = r.text; return o; }),
+      last: last ? round(last) : null,
+      lastText: last ? last.text : '',
+      overlaps: overlaps,
+      lastInside: !!(last && last.right <= cr.right + 1 && last.left >= cr.left - 1 && last.bottom <= cr.bottom + 1),
+      lastInViewport: !!(last && last.right <= window.innerWidth + 1 && last.bottom <= window.innerHeight + 1 && last.left >= 0 && last.top >= 0),
+      viewport: { w: window.innerWidth, h: window.innerHeight }
+    };
+  },
   layoutMetrics: function(){
     var page = document.querySelector('.page[data-page="recent"], .page.page-detail');
     if (!page) return null;

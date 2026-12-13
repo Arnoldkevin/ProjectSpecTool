@@ -5,12 +5,16 @@
  *   cd app
  *   node scripts/run-rc20-regression.js
  *
- * 依次启动 5 次真实 Electron（write/persist 共用 userData 与临时根，其余独立）：
- *   1) write             标记 / 备注 / 改名 / 全窗设置 9 项外观 / 月份折叠 / 产出备注
- *   2) persist           同一用户配置重启，验证 9 项外观 / 折叠 / 产出备注保持
- *   3) onboarding-full   四步引导 + 示例项目 + 设置 13 项 + 详情页
- *   4) onboarding-empty  空目录首次启动 + 跳过 + 新用户默认值
- *   5) olduser           老用户升级（有根目录、无 onboardingCompleted、旧 fontScale/density）
+ * 依次启动 9 次真实 Electron（write/persist 共用 userData 与临时根，migrate-persist 复用 migrate）：
+ *   1) write              标记 / 备注 / 改名 / 全窗设置 9 项外观 / 月份折叠 / 产出备注
+ *   2) persist            同一用户配置重启，验证 9 项外观 / 折叠 / 产出备注保持
+ *   3) onboarding-full    四步引导 + 示例项目 + 设置 13 项 + 详情页
+ *   4) onboarding-empty   空目录首次启动 + 跳过 + 新用户默认值
+ *   5) olduser            老用户升级（有根目录、无 onboardingCompleted、旧 fontScale/density）
+ *   6) migrate            老配置 timeGroup=month 回正为相对
+ *   7) migrate-persist    页面切成按月后重启保持
+ *   8) migrate-week       week 视为显式选择，不被迁移重置
+ *   9) migrate-user-month 用户显式选择的 month 不被重置
  *
  * 运行前后快照 D:\Project\2026 与真实插件目录，确认零写入。
  * 报告输出到 screenshots/v3.0-rc.20/regression/（可用 PST_RC20_REG_OUT 覆盖）。

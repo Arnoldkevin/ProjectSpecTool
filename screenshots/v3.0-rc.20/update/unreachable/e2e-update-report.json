@@ -15,12 +15,12 @@
     {
       "name": "启动后已自动静默检查更新（无需用户点击）",
       "pass": true,
-      "detail": "{\"currentVersion\":\"3.0.0-rc.20\",\"status\":\"error\",\"latestVersion\":\"\",\"lastCheckedAt\":\"2026-12-13T04:07:06.587Z\",\"lastCheckedMs\":1797134826587,\"lastCheckedLabel\":\"2026-12-13 12:07:06\",\"error\":\"无法连接更新源，请检查网络后重试\",\"progress\":0,\"releaseNotes\":\"\",\"feed\":\"test\",\"feedLabel\":\"本地测试更新源\",\"canCheck\":true,\"canDownload\":false}"
+      "detail": "{\"currentVersion\":\"3.0.0-rc.20\",\"status\":\"error\",\"latestVersion\":\"\",\"lastCheckedAt\":\"2026-12-13T04:32:02.589Z\",\"lastCheckedMs\":1797136322589,\"lastCheckedLabel\":\"2026-12-13 12:32:02\",\"error\":\"无法连接更新源，请检查网络后重试\",\"progress\":0,\"releaseNotes\":\"\",\"feed\":\"test\",\"feedLabel\":\"本地测试更新源\",\"canCheck\":true,\"canDownload\":false}"
     },
     {
       "name": "记录最近检查时间",
       "pass": true,
-      "detail": "2026-12-13 12:07:06"
+      "detail": "2026-12-13 12:32:02"
     },
     {
       "name": "启动静默检查不弹错误提示",
@@ -99,5 +99,5 @@
     }
   ],
   "notAutomated": "真实下载与安装需要访问 GitHub Releases 并拉起 NSIS 安装器，本 E2E 只验证检查/提示/入口，不执行下载与安装。",
-  "finishedAt": "2026-12-13T04:07:09.191Z"
+  "finishedAt": "2026-12-13T04:32:05.195Z"
 }

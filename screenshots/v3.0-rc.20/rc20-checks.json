@@ -142,9 +142,19 @@
       "detail": "{\"client\":614,\"scroll\":614,\"overflow\":false}"
     },
     {
-      "name": "检查器仍可拖动调宽",
+      "name": "1280/100% + 检查器 380：8 个 chips 不溢出、无重叠、占用完整可见",
       "pass": true,
-      "detail": "520"
+      "detail": "{\"lines\":1,\"clientWidth\":614,\"scrollWidth\":614,\"last\":{\"left\":718,\"right\":788,\"top\":119,\"bottom\":137,\"width\":69,\"height\":18},\"lastText\":\"占用 221 KB\",\"overlaps\":0,\"viewport\":{\"w\":1280,\"h\":900}}"
+    },
+    {
+      "name": "检查器仍可拖动调宽到 560",
+      "pass": true,
+      "detail": "560"
+    },
+    {
+      "name": "1280/100% + 检查器 560：8 个 chips 不溢出、无重叠、占用完整可见",
+      "pass": true,
+      "detail": "{\"lines\":2,\"clientWidth\":434,\"scrollWidth\":434,\"last\":{\"left\":355,\"right\":424,\"top\":144,\"bottom\":162,\"width\":69,\"height\":18},\"lastText\":\"占用 221 KB\",\"overlaps\":0,\"viewport\":{\"w\":1280,\"h\":900}}"
     },
     {
       "name": "双击分隔条恢复默认 380",
@@ -155,6 +165,71 @@
       "name": "Esc 关闭检查器",
       "pass": true,
       "detail": ""
+    },
+    {
+      "name": "110% 缩放详情行可打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "110% 缩放详情检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "1280 + 110% 缩放 + 检查器 380：8 个 chips 不溢出、无重叠、占用完整可见",
+      "pass": true,
+      "detail": "{\"lines\":2,\"clientWidth\":498,\"scrollWidth\":498,\"last\":{\"left\":262,\"right\":334,\"top\":143,\"bottom\":161,\"width\":72,\"height\":18},\"lastText\":\"占用 221 KB\",\"overlaps\":0,\"viewport\":{\"w\":1164,\"h\":818}}"
+    },
+    {
+      "name": "125% 缩放详情行可打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "125% 缩放详情检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "1280 + 125% 缩放 + 检查器 380：8 个 chips 不溢出、无重叠、占用完整可见",
+      "pass": true,
+      "detail": "{\"lines\":3,\"clientWidth\":358,\"scrollWidth\":358,\"last\":{\"left\":355,\"right\":424,\"top\":144,\"bottom\":162,\"width\":69,\"height\":18},\"lastText\":\"占用 221 KB\",\"overlaps\":0,\"viewport\":{\"w\":1024,\"h\":720}}"
+    },
+    {
+      "name": "绝对时间下最后改动显示 2026-10-29",
+      "pass": true,
+      "detail": "4工程5产出8/8标准目录1主工程2重点1测试最后改动 2026-10-29占用 92.1 KB"
+    },
+    {
+      "name": "绝对时间详情行可打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "绝对时间详情检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "timeFormat=absolute + 2026-10-29 + 检查器 380：8 个 chips 不溢出、无重叠、占用完整可见",
+      "pass": true,
+      "detail": "{\"lines\":1,\"clientWidth\":614,\"scrollWidth\":614,\"last\":{\"left\":763,\"right\":840,\"top\":119,\"bottom\":137,\"width\":76,\"height\":18},\"lastText\":\"占用 92.1 KB\",\"overlaps\":0,\"viewport\":{\"w\":1280,\"h\":900}}"
+    },
+    {
+      "name": "窗口 1100 详情行可打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "窗口 1100 详情检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "窗口 1100 最窄 + 检查器 380：8 个 chips 不溢出、无重叠、占用完整可见",
+      "pass": true,
+      "detail": "{\"lines\":2,\"clientWidth\":434,\"scrollWidth\":434,\"last\":{\"left\":355,\"right\":424,\"top\":144,\"bottom\":162,\"width\":69,\"height\":18},\"lastText\":\"占用 221 KB\",\"overlaps\":0,\"viewport\":{\"w\":1100,\"h\":820}}"
     },
     {
       "name": "产出行可点击打开检查器",
@@ -169,17 +244,17 @@
     {
       "name": "产出检查器打开后内容区同样变窄约 380px",
       "pass": true,
-      "detail": "1040 -> 658"
+      "detail": "860 -> 478"
     },
     {
       "name": "产出检查器同样整高贴右",
       "pass": true,
-      "detail": "{\"position\":\"static\",\"left\":900,\"right\":1280,\"top\":44,\"bottom\":900,\"width\":380,\"pageRight\":1280,\"pageTop\":44,\"pageBottom\":900}"
+      "detail": "{\"position\":\"static\",\"left\":720,\"right\":1100,\"top\":44,\"bottom\":820,\"width\":380,\"pageRight\":1100,\"pageTop\":44,\"pageBottom\":820}"
     },
     {
       "name": "1280 打开产出检查器后产出表无横向滚动",
       "pass": true,
-      "detail": "{\"client\":614,\"scroll\":614,\"overflow\":false}"
+      "detail": "{\"client\":434,\"scroll\":434,\"overflow\":false}"
     },
     {
       "name": "最近改动行可点击打开检查器",
@@ -194,12 +269,12 @@
     {
       "name": "最近改动打开检查器后内容区宽度减少约 380px（±6px）",
       "pass": true,
-      "detail": "1040 -> 658"
+      "detail": "860 -> 478"
     },
     {
       "name": "最近改动检查器整高贴右",
       "pass": true,
-      "detail": "{\"position\":\"static\",\"left\":900,\"right\":1280,\"top\":44,\"bottom\":900,\"width\":380,\"pageRight\":1280,\"pageTop\":44,\"pageBottom\":900}"
+      "detail": "{\"position\":\"static\",\"left\":720,\"right\":1100,\"top\":44,\"bottom\":820,\"width\":380,\"pageRight\":1100,\"pageTop\":44,\"pageBottom\":820}"
     },
     {
       "name": "最近改动检查器打开后仍无统计 / 副标题，chip 仍在",
@@ -225,8 +300,68 @@
       "name": "900 宽检查器高度到底部",
       "pass": true,
       "detail": "{\"bottom\":820,\"viewport\":{\"w\":900,\"h\":820}}"
+    },
+    {
+      "name": "900 宽最近改动行可打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "900 宽最近改动检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "900 宽最近改动检查器为 fixed 浮层",
+      "pass": true,
+      "detail": "{\"position\":\"fixed\",\"left\":520,\"right\":900,\"top\":44,\"bottom\":820,\"width\":380,\"pageRight\":900,\"pageTop\":44,\"pageBottom\":820}"
+    },
+    {
+      "name": "无激活项目时显示灰色「未激活项目」chip",
+      "pass": true,
+      "detail": "{\"text\":\"未激活项目\",\"off\":true,\"clickable\":false}"
+    },
+    {
+      "name": "深色详情头部 8 个 chips 完整",
+      "pass": true,
+      "detail": "5工程5产出8/8标准目录0主工程0重点5测试最后改动 刚刚占用 221 KB"
+    },
+    {
+      "name": "深色详情头部 1280：8 个 chips 不溢出、无重叠、占用完整可见",
+      "pass": true,
+      "detail": "{\"lines\":1,\"clientWidth\":996,\"scrollWidth\":996,\"last\":{\"left\":718,\"right\":788,\"top\":119,\"bottom\":137,\"width\":69,\"height\":18},\"lastText\":\"占用 221 KB\",\"overlaps\":0,\"viewport\":{\"w\":1280,\"h\":900}}"
+    },
+    {
+      "name": "全部项目可点击「按周」分组",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "全部项目点击按周后全站分组生效",
+      "pass": true,
+      "detail": "week"
+    },
+    {
+      "name": "全部项目分组控件显示「按周」",
+      "pass": true,
+      "detail": "按周"
+    },
+    {
+      "name": "全部项目已按周分组",
+      "pass": true,
+      "detail": "[\"本周\",\"2026 年第 48 周\",\"2026 年第 44 周\"]"
+    },
+    {
+      "name": "全部项目可切回「相对」分组",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "全部项目切回相对分组",
+      "pass": true,
+      "detail": "day"
     }
   ],
   "pass": true,
-  "finishedAt": "2026-12-13T04:03:30.654Z"
+  "finishedAt": "2026-12-13T04:30:44.181Z"
 }
