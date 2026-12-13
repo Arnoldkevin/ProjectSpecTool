@@ -4,8 +4,8 @@
     "write": {
       "exitOk": true,
       "status": 0,
-      "total": 170,
-      "passed": 170,
+      "total": 178,
+      "passed": 178,
       "failed": []
     },
     "persist": {
@@ -49,10 +49,24 @@
       "total": 7,
       "passed": 7,
       "failed": []
+    },
+    "migrateWeek": {
+      "exitOk": true,
+      "status": 0,
+      "total": 9,
+      "passed": 9,
+      "failed": []
+    },
+    "migrateUserMonth": {
+      "exitOk": true,
+      "status": 0,
+      "total": 8,
+      "passed": 8,
+      "failed": []
     }
   },
-  "checksTotal": 324,
-  "checksPassed": 324,
+  "checksTotal": 349,
+  "checksPassed": 349,
   "realProjectRoot": {
     "before": {
       "root": "D:\\Project\\2026",
@@ -73,6 +87,6 @@
     "after": 9,
     "unchanged": true
   },
-  "tempBase": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213023933",
-  "finishedAt": "2026-12-13T02:40:14.186Z"
+  "tempBase": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213031921",
+  "finishedAt": "2026-12-13T03:20:07.003Z"
 }

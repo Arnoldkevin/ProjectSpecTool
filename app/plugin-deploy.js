@@ -488,6 +488,16 @@ function makeTargetId(app, targetFile) {
   return app + ':' + h;
 }
 
+function targetOpenInfo(raw, installed) {
+  // 「在文件夹中显示」优先定位已安装的插件文件；未安装时退回存在的目标目录 / 安装目录；
+  // 两者都不存在则不给按钮，避免点击后弹「路径不存在」。
+  if (installed && raw.targetFile && fs.existsSync(raw.targetFile)) return { openPath: raw.targetFile, openKind: 'file' };
+  for (const cand of [raw.targetDir, raw.installPath]) {
+    if (cand && fs.existsSync(cand)) return { openPath: cand, openKind: 'dir' };
+  }
+  return { openPath: '', openKind: '' };
+}
+
 function finalizeTarget(def, raw, sourceHash, sourcePath) {
   let installed = false;
   try { installed = fs.statSync(raw.targetFile).isFile(); } catch (e) { installed = false; }
@@ -523,7 +533,8 @@ function finalizeTarget(def, raw, sourceHash, sourcePath) {
     sourcePath,
     sourceHash: sourceHash || null,
     targetHash: targetHash || null,
-    needsAdmin: resolveNeedsAdmin(raw.targetDir)
+    needsAdmin: resolveNeedsAdmin(raw.targetDir),
+    ...targetOpenInfo(raw, installed)
   };
 }
 

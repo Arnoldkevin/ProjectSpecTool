@@ -482,7 +482,7 @@ async function runRegression(ctx) {
         }
       }
 
-      /* ---- RC19：页内分组 / 统计口径 / 当前项目 / 覆盖式检查器 / 用途说明 / 插件行 ---- */
+      /* ---- RC19：页内分组 / 统计口径 / 当前项目 / 分栏检查器 / 用途说明 / 插件行 ---- */
       await apply({ page: 'recent' });
       check((await js('window.__pst.pageGroupControlCount()')) === 1, '最近改动页头有页内分组控件');
       check((await js('window.__pst.activeTimeGroup()')) === 'month', '外观设置的按月分组已全站生效', await js('window.__pst.activeTimeGroup()'));
@@ -510,44 +510,77 @@ async function runRegression(ctx) {
       check(!!rcStats && /^当前筛选结果：\d+ 个工程，来自 \d+ 个项目$/.test(rcStats.title), '统计 title 说明当前筛选结果', rcStats && rcStats.title);
       const rcChip = await js('window.__pst.currentProjectChip()');
       check(!!rcChip && !rcChip.off && rcChip.clickable && /当前项目/.test(rcChip.text), '页头显示可点击的当前项目 chip', rcChip && JSON.stringify(rcChip));
-      await js('document.querySelector("[data-act=\\"only-active\\"]").click(); true');
-      await sleep(320);
-      const rcBadges = await js('window.__pst.recentCurrentBadges()');
-      const rcFiltered = await js('window.__pst.recentStatsInfo()');
-      check(rcBadges > 0, '只看当前项目时行内出现「当前」徽标', rcBadges);
-      check(!!rcFiltered && /个项目/.test(rcFiltered.text) && Number((rcFiltered.text.match(/^(\d+)\s*个工程/) || [0, 999])[1]) === rcBadges,
-        '筛选后统计工程数与当前项目行数一致', rcFiltered && rcFiltered.text);
+      const rcStatN = t => Number((String(t).match(/^(\d+)\s*个工程/) || [0, -1])[1]);
+      const rcStatP = t => Number((String(t).match(/个工程\s*(\d+)\s*个项目/) || [0, -1])[1]);
+      const rcTitle = (n, p) => '当前筛选结果：' + n + ' 个工程，来自 ' + p + ' 个项目';
+      const rcBaseDom = await js('window.__pst.recentDomStats()');
+      check(rcBaseDom.rows > 0 && rcStatN(rcStats.text) === rcBaseDom.rows && rcStatP(rcStats.text) === rcBaseDom.projects,
+        '未筛选时统计工程数 / 去重项目数与列表一致', JSON.stringify({ stats: rcStats.text, dom: rcBaseDom }));
+
+      // 搜索过滤：统计与列表同步（含项目去重）
+      await apply({ page: 'recent', query: '星河' });
+      const rcSearchStats = await js('window.__pst.recentStatsInfo()');
+      const rcSearchDom = await js('window.__pst.recentDomStats()');
+      check(rcSearchDom.rows > 0 && rcSearchDom.rows < rcBaseDom.rows &&
+        rcStatN(rcSearchStats.text) === rcSearchDom.rows && rcStatP(rcSearchStats.text) === rcSearchDom.projects &&
+        rcSearchStats.title === rcTitle(rcSearchDom.rows, rcSearchDom.projects),
+        '搜索过滤后统计行数 / 项目去重与列表一致', JSON.stringify({ stats: rcSearchStats.text, dom: rcSearchDom }));
+
+      // 软件筛选：命中时有数据则统计同步，无数据则统计为 0
+      await apply({ page: 'recent', query: '' });
+      for (const k of ['AE', 'C4D', 'BL', 'PR']) {
+        await apply({ page: 'recent', kind: k });
+        const kStats = await js('window.__pst.recentStatsInfo()');
+        const kDom = await js('window.__pst.recentDomStats()');
+        const ok = rcStatN(kStats.text) === kDom.rows && rcStatP(kStats.text) === kDom.projects &&
+          kStats.title === rcTitle(kDom.rows, kDom.projects) && kDom.kinds.every(x => x === k);
+        check(ok, '按 ' + k + ' 筛选后统计与列表一致', JSON.stringify({ stats: kStats.text, dom: kDom }));
+      }
+
+      // 只看当前项目：项目数收敛为 1，行内徽标数与行数一致
+      await apply({ page: 'recent', kind: 'all', onlyActive: true });
+      const rcOaStats = await js('window.__pst.recentStatsInfo()');
+      const rcOaDom = await js('window.__pst.recentDomStats()');
+      check(rcOaDom.rows > 0 && rcStatN(rcOaStats.text) === rcOaDom.rows && rcStatP(rcOaStats.text) === 1 &&
+        rcOaDom.badges === rcOaDom.rows, '只看当前项目：统计行数 / 项目数 / 当前徽标一致', JSON.stringify({ stats: rcOaStats.text, dom: rcOaDom }));
       await shot('rc19-recent-stats.png');
-      await js('document.querySelector("[data-act=\\"only-active\\"]").click(); true');
+      await apply({ page: 'recent', onlyActive: false });
       await sleep(280);
       const recentStatsBefore = (await js('window.__pst.statsRects()')).page;
+      const recentSplitBefore = await js('window.__pst.splitMetrics()');
       check(await js('(function(){var e=document.querySelector(".page[data-page=\\"recent\\"] .rrow");if(!e)return false;e.click();return true;})()'), '最近改动行可打开检查器');
       check(await waitJs('!!document.querySelector("#inspector")', 6000), '最近改动检查器打开');
       await sleep(260);
       const recentStatsAfter = (await js('window.__pst.statsRects()')).page;
+      const recentSplitAfter = await js('window.__pst.splitMetrics()');
       const recentAudit = await js('window.__pst.overlayAudit()');
       check(rectLike(recentStatsBefore, recentStatsAfter), '最近改动打开检查器前后 .ph-stats 坐标不变（±1px）', JSON.stringify({ before: recentStatsBefore, after: recentStatsAfter }));
+      check(!!recentSplitBefore && !!recentSplitAfter && Math.abs((recentSplitBefore.body - recentSplitAfter.body) - 380) <= 4,
+        '最近改动打开检查器后主体实际收缩约 380px（±4px）', recentSplitBefore && recentSplitAfter && (recentSplitBefore.body + ' -> ' + recentSplitAfter.body));
       check(!!recentAudit && !recentAudit.statsIntersect && recentAudit.statsHitSelf, '最近改动检查器不遮统计中心点', JSON.stringify(recentAudit));
       check(!!recentAudit && !recentAudit.actsIntersect, '最近改动检查器不遮重新扫描 / 分组控件', JSON.stringify(recentAudit && recentAudit.acts));
       await js('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
       await sleep(280);
 
-      // 检查器：头部统计坐标不变、页头整幅、仅下方主体收缩
+      // 检查器：头部统计坐标不变，主体（不是恒定 .content）实际收缩
       await apply({ page: 'detail', detailPath: detailProj.path, detailView: 'eng' });
       check(!(await js('window.__pst.detailHasPathRow()')), '项目详情不再有路径行');
       const detailStatsBefore = (await js('window.__pst.statsRects()')).detail;
-      const detailContentBefore = await js('window.__pst.contentWidth()');
+      const detailSplitBefore = await js('window.__pst.splitMetrics()');
       check(await click('.page-detail .erow'), '详情工程行可打开检查器');
       check(await waitJs('!!document.querySelector("#inspector")', 6000), '详情检查器打开');
       await sleep(260);
       const detailStatsAfter = (await js('window.__pst.statsRects()')).detail;
-      const detailContentAfter = await js('window.__pst.contentWidth()');
+      const detailSplitAfter = await js('window.__pst.splitMetrics()');
       const detailInsp = await js('window.__pst.inspectorBox()');
       const detailAudit = await js('window.__pst.overlayAudit()');
       const detailTools = await js('window.__pst.pheadToolsInfo()');
       check(!!detailStatsBefore && !!detailStatsAfter && Math.abs(detailStatsBefore.left - detailStatsAfter.left) <= 1 && Math.abs(detailStatsBefore.right - detailStatsAfter.right) <= 1,
         '打开检查器后 .phead-stats 坐标不变（±1px）', JSON.stringify({ before: detailStatsBefore, after: detailStatsAfter }));
-      check(detailContentBefore === detailContentAfter, '打开检查器后页面内容宽度不变（页头整幅）', detailContentBefore + ' -> ' + detailContentAfter);
+      check(!!detailSplitBefore && !!detailSplitAfter && Math.abs((detailSplitBefore.body - detailSplitAfter.body) - 380) <= 4,
+        '打开检查器后详情主体实际收缩约 380px（±4px）', detailSplitBefore && detailSplitAfter && (detailSplitBefore.body + ' -> ' + detailSplitAfter.body));
+      check(!!detailSplitAfter && !!detailSplitAfter.table && !detailSplitAfter.table.overflow,
+        '打开检查器后工程表无横向滚动', detailSplitAfter && JSON.stringify(detailSplitAfter.table));
       check(!!detailAudit && !detailAudit.statsIntersect && detailAudit.statsHitSelf,
         '检查器与页头统计无交集且统计中心点可见', JSON.stringify(detailAudit));
       check(!!detailAudit && !detailAudit.actsIntersect, '检查器与页头工具条无交集', JSON.stringify(detailAudit && detailAudit.acts));
@@ -557,7 +590,7 @@ async function runRegression(ctx) {
         '「打开项目目录」可见可点', JSON.stringify(detailTools && detailTools.open));
       check(!!detailInsp && !!detailStatsAfter && detailInsp.top > detailStatsAfter.bottom - 1,
         '检查器从页头下方开始，不覆盖统计', detailInsp && JSON.stringify(detailInsp));
-      // 覆盖式检查器仍可拖动调宽、双击恢复 380
+      // 分栏检查器仍可拖动调宽、双击恢复 380
       await js('(function(){var s=document.querySelector(".insp-split");if(!s)return false;var r=s.getBoundingClientRect();'
         + 's.dispatchEvent(new MouseEvent("mousedown",{bubbles:true,clientX:Math.round(r.left+2),clientY:Math.round(r.top+80)}));'
         + 'document.dispatchEvent(new MouseEvent("mousemove",{bubbles:true,clientX:innerWidth-500,clientY:Math.round(r.top+80)}));'
@@ -572,13 +605,15 @@ async function runRegression(ctx) {
       check(rectLike(detailStatsBefore, afterResizeStats), '调宽/恢复后头部统计仍未移动', JSON.stringify(afterResizeStats));
       await js('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
       await sleep(300);
-      check(!(await js('!!document.querySelector("#inspector")')), 'Esc 关闭覆盖式检查器');
+      check(!(await js('!!document.querySelector("#inspector")')), 'Esc 关闭分栏检查器');
 
       // 产出检查器用途说明
       check(!!outProj, 'RC19 用途说明测试找到产出项目');
       if (outProj) {
         await apply({ page: 'detail', detailPath: outProj.path, detailView: 'out', detailOutCat: 'all', outputSelected: outProj.key });
         check(await waitJs('!!document.querySelector("#inspector .kv-use")', 6000), '产出检查器打开');
+        const outSplit = await js('window.__pst.splitMetrics()');
+        check(!!outSplit && !!outSplit.table && !outSplit.table.overflow, '产出检查器打开时产出表无横向滚动', outSplit && JSON.stringify(outSplit.table));
         const useNote = await js('window.__pst.outputUseNote()');
         check(useNote === '按所在目录与扩展名推断，不读取画面内容', '产出用途下方显示识别口径说明', useNote);
         await shot('rc19-output-use-note.png');
@@ -927,6 +962,33 @@ async function runRegression(ctx) {
       const keepTitles = await js('window.__pst.recentGroupTitles()');
       check(keepTitles.length > 0 && keepTitles.every(t => /年.*月/.test(t) || /更早/.test(t)), '重启后仍按月分组', JSON.stringify(keepTitles));
       await shot('rc19-migrate-persist.png');
+    }
+
+    /* 迁移只回正「RC18 自动写入的 month」；week 与用户显式选择必须保留。 */
+    if (mode === 'migrate-week') {
+      check(await waitJs('!!document.querySelector(".page[data-page=\\"recent\\"]")', 15000), 'week 老配置启动进入最近改动');
+      check((await js('window.__pst.activeTimeGroup()')) === 'week', 'week 未被回正，保留按周', await js('window.__pst.activeTimeGroup()'));
+      check((await js('window.__pst.pageGroupControlValue()')) === '按周', '页内分组控件显示「按周」', await js('window.__pst.pageGroupControlValue()'));
+      check((await js('window.__pst.uiSettings()')).timeGroup === 'week', '界面设置读到 week');
+      check(await js('window.__pst.timeGroupExplicitSaved()'), 'week 自动视为用户显式选择（不再重置）');
+      const wkCfg = ctx.readConfig();
+      check(!!wkCfg && wkCfg.ui && wkCfg.ui.timeGroup === 'week' && wkCfg.ui.timeGroupExplicit !== true,
+        '启动只读不写盘，原配置保持 week', wkCfg && JSON.stringify({ timeGroup: wkCfg.ui.timeGroup, explicit: wkCfg.ui.timeGroupExplicit }));
+      const wkTitles = await js('window.__pst.recentGroupTitles()');
+      check(wkTitles.length > 0 && wkTitles.every(t => /周/.test(t)), '最近改动按周分组', JSON.stringify(wkTitles));
+      await shot('rc19-migrate-week.png');
+    }
+
+    if (mode === 'migrate-user-month') {
+      check(await waitJs('!!document.querySelector(".page[data-page=\\"recent\\"]")', 15000), '显式 month 老配置启动进入最近改动');
+      check((await js('window.__pst.activeTimeGroup()')) === 'month', '用户显式选择的 month 保留', await js('window.__pst.activeTimeGroup()'));
+      check((await js('window.__pst.pageGroupControlValue()')) === '按月', '页内分组控件显示「按月」', await js('window.__pst.pageGroupControlValue()'));
+      check((await js('window.__pst.uiSettings()')).timeGroup === 'month', '界面设置读到 month');
+      check(await js('window.__pst.timeGroupExplicitSaved()'), '显式选择标记仍为 true');
+      const umCfg = ctx.readConfig();
+      check(!!umCfg && umCfg.ui && umCfg.ui.timeGroup === 'month' && umCfg.ui.timeGroupExplicit === true,
+        '显式 month 配置原样保留', umCfg && JSON.stringify({ timeGroup: umCfg.ui.timeGroup, explicit: umCfg.ui.timeGroupExplicit }));
+      await shot('rc19-migrate-user-month.png');
     }
 
   } catch (e) {

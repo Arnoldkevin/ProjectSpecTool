@@ -1519,7 +1519,7 @@ function pluginStatusText(t){
   return '未安装';
 }
 function pluginVersion(name){
-  var m = String(name || '').match(/(\d+\.\d+|\d{4})/);
+  var m = String(name || '').match(/(\d+\.\d+|R\d+|\d{4})/i);
   return m ? m[1] : String(name || '');
 }
 function pluginBlockLogHtml(app, label){
@@ -1551,16 +1551,21 @@ function pluginStatusClass(t){
   return 'blank';
 }
 function pluginRowHtml(t){
-  var ver = pluginVersion(t.name);
+  // 旧版 C4D 的 target.version 可能为空（如 R25），优先用检测值，其次从名称解析。
+  var ver = t.version || pluginVersion(t.name);
   var p = t.installPath || t.targetDir || '';
-  var target = t.targetFile || p;
+  var openPath = t.openPath || '';
+  var openAct = t.openKind === 'file' ? 'show-in-folder' : 'open-folder';
+  var openBtn = openPath
+    ? '<button class="btn ghost sm popen" type="button" data-act="' + openAct + '" data-path="' + esc(openPath) + '" aria-label="在文件夹中显示" title="在文件夹中显示">' + ic('folderOpen', 14) + '</button>'
+    : '<button class="btn ghost sm popen" type="button" disabled aria-label="在文件夹中显示" title="未找到可定位的目录">' + ic('folderOpen', 14) + '</button>';
   return '<div class="ptarget" data-plugin-id="' + esc(t.id) + '" data-plugin-status="' + esc(t.status) + '" data-plugin-version="' + esc(ver) + '">' +
-    '<span class="pver" title="' + esc(t.name || '') + '">' + esc(ver) + '</span>' +
+    '<span class="pver" title="' + esc(t.name || ver) + '">' + esc(ver) + '</span>' +
     '<span class="ppath" title="' + esc(p) + '">' + esc(p) + '</span>' +
     '<span class="pill ' + pluginStatusClass(t) + '">' + esc(pluginStatusText(t)) + '</span>' +
     '<button class="btn sm pdeploy" type="button" data-act="deploy-one" data-deploy-id="' + esc(t.id) + '"' +
       (S.pluginBusy ? ' disabled' : '') + ' title="' + esc(t.name || '') + '">' + esc(pluginStatusLabel(t)) + '</button>' +
-    '<button class="btn ghost sm popen" type="button" data-act="show-in-folder" data-path="' + esc(target) + '" aria-label="在文件夹中显示" title="在文件夹中显示">' + ic('folderOpen', 14) + '</button>' +
+    openBtn +
   '</div>';
 }
 function settingsPluginsHtml(){
@@ -3112,6 +3117,31 @@ window.__pst = {
       width: Math.round(r.width), pageRight: pr ? Math.round(pr.right) : -1, pageTop: pr ? Math.round(pr.top) : -1, pageBottom: pr ? Math.round(pr.bottom) : -1 };
   },
   contentWidth: function(){ var el = document.querySelector('.page .content'); return el ? Math.round(el.getBoundingClientRect().width) : -1; },
+  /* RC19c：断言真实主体宽度（不是恒定的 .content），并检查详情表是否横向溢出。 */
+  splitMetrics: function(){
+    var body = document.querySelector('.page-detail .splitrow > .pagebody') ||
+      document.querySelector('.page[data-page="recent"] .splitrow > .scroll');
+    var row = document.querySelector('.splitrow');
+    var insp = document.querySelector('.splitrow > #inspector');
+    var table = document.querySelector('.page-detail .dtable-scroll');
+    var w = function(el){ return el ? Math.round(el.getBoundingClientRect().width) : -1; };
+    return {
+      row: w(row), body: w(body), insp: w(insp),
+      table: table ? { client: table.clientWidth, scroll: table.scrollWidth, overflow: table.scrollWidth > table.clientWidth + 1 } : null
+    };
+  },
+  recentDomStats: function(){
+    var rows = Array.prototype.slice.call(document.querySelectorAll('.page[data-page="recent"] .rrow'));
+    var projs = {}, kinds = [];
+    rows.forEach(function(r){
+      var b = r.querySelector('.rproj');
+      if (b && b.dataset.proj) projs[b.dataset.proj] = 1;
+      var k = r.querySelector('.kind');
+      kinds.push(k ? k.textContent.trim() : '');
+    });
+    return { rows: rows.length, projects: Object.keys(projs).length, kinds: kinds,
+      badges: document.querySelectorAll('.page[data-page="recent"] .cur-badge').length };
+  },
   /* RC19b：检查器不得覆盖页头统计 / 工具条；统计中心点必须命中统计自身。 */
   overlayAudit: function(){
     var insp = document.querySelector('#inspector');
@@ -3146,9 +3176,15 @@ window.__pst = {
   pluginRows: function(){
     return Array.prototype.map.call(document.querySelectorAll('.ptarget'), function(n){
       var r = n.getBoundingClientRect();
+      var pv = n.querySelector('.pver');
       return {
         app: n.closest('[data-plugin-group]') ? n.closest('[data-plugin-group]').dataset.pluginGroup : '',
         version: n.dataset.pluginVersion || '', path: (n.querySelector('.ppath') || {}).textContent || '',
+        versionText: pv ? pv.textContent.trim() : '', versionTitle: pv ? pv.title : '',
+        versionClipped: pv ? pv.scrollWidth > pv.clientWidth + 1 : false,
+        openPath: (n.querySelector('.popen') || {}).dataset ? (n.querySelector('.popen').dataset.path || '') : '',
+        openAct: (n.querySelector('.popen') || {}).dataset ? (n.querySelector('.popen').dataset.act || '') : '',
+        openDisabled: !!(n.querySelector('.popen') && n.querySelector('.popen').disabled),
         status: n.dataset.pluginStatus || '', pill: (n.querySelector('.pill') || {}).textContent || '',
         action: (n.querySelector('.pdeploy') || {}).textContent || '', hasOpen: !!n.querySelector('.popen'),
         height: Math.round(r.height)
@@ -3333,6 +3369,8 @@ window.__pst = {
     if ('detailSelected' in spec) { S.detailSel = spec.detailSelected; if (spec.detailSelected) S.outSel = null; }
     if ('outputSelected' in spec) { S.outSel = spec.outputSelected; if (spec.outputSelected) S.detailSel = null; }
     if ('query' in spec) S.query[spec.page === 'detail' ? 'detail' : spec.page === 'all' ? 'all' : 'recent'] = spec.query;
+    if ('kind' in spec) S.kind = spec.kind || 'all';
+    if ('onlyActive' in spec) S.onlyActive = !!spec.onlyActive;
     render();
     await new Promise(function(res){ requestAnimationFrame(function(){ requestAnimationFrame(res); }); });
   }

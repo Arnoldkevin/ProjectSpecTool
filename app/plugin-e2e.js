@@ -62,6 +62,7 @@ function fixturePaths(override) {
     ae2026Dir: path.join(aeBase, 'Adobe After Effects 2026'),
     ae2025Target: path.join(aeBase, 'Adobe After Effects 2025', 'Support Files', 'Scripts', 'ScriptUI Panels', AE_FILE),
     ae2026Target: path.join(aeBase, 'Adobe After Effects 2026', 'Support Files', 'Scripts', 'ScriptUI Panels', AE_FILE),
+    c4dBase,
     c4d2025Target: path.join(c4dBase, 'Maxon Cinema 4D 2025_0A1B2C3D', 'plugins', 'ProjectSpecHelper', C4D_FILE),
     c4d2026Target: path.join(c4dBase, 'Maxon Cinema 4D 2026_11223344', 'plugins', 'ProjectSpecHelper', C4D_FILE),
     bl42Target: path.join(blBase, '4.2', 'scripts', 'addons', BL_FILE),
@@ -105,6 +106,23 @@ function prepareFixture(overrideDir) {
     write(f.bl45Target, fs.readFileSync(src.Blender));
   } else {
     write(f.bl45Target, '# source missing\n');
+  }
+
+  // 截图专用：再补 3 个旧版 C4D（R 系列），覆盖 5 个版本的徽标展示。
+  // 只在 PST_PLUGIN_E2E_C4D_EXTRA=1 时生效，常规回归仍保持 2 个 C4D 目标。
+  if (process.env.PST_PLUGIN_E2E_C4D_EXTRA === '1') {
+    const extras = [
+      ['Maxon Cinema 4D R23_AA11BB22', 'missing'],
+      ['Maxon Cinema 4D R25_CC33DD44', 'outdated'],
+      ['Maxon Cinema 4D R26_EE55FF66', 'current']
+    ];
+    for (const [name, kind] of extras) {
+      const dir = path.join(f.c4dBase, name, 'plugins', 'ProjectSpecHelper');
+      const file = path.join(dir, C4D_FILE);
+      if (kind === 'current' && src.C4D && fs.existsSync(src.C4D)) write(file, fs.readFileSync(src.C4D));
+      else if (kind === 'outdated') write(file, '# OLD C4D PLUGIN build 1\n# fixture: extra\n');
+      else mkdirp(dir);
+    }
   }
 
   return { ok: true, override, paths: f };
@@ -169,6 +187,10 @@ async function runPluginScenarios({ win, dir, pluginDeploy }) {
     check(statusOf('C4D', /2026/) === 'outdated', 'C4D 2026 初始状态：已安装旧版', statusOf('C4D', /2026/));
     check(statusOf('Blender', /4\.2/) === 'missing', 'Blender 4.2 初始状态：未安装', statusOf('Blender', /4\.2/));
     check(statusOf('Blender', /4\.5/) === 'current', 'Blender 4.5 初始状态：已是最新', statusOf('Blender', /4\.5/));
+    // 「在文件夹中显示」：未安装目标必须回退到真实存在的目录，避免点击后弹「路径不存在」
+    check(state0.groups.every(g => g.targets.every(t => t.status !== 'missing' || (t.openPath && fs.existsSync(t.openPath)))),
+      '未安装目标的定位路径回退到已存在目录',
+      JSON.stringify(state0.groups.flatMap(g => g.targets.filter(t => t.status === 'missing').map(t => ({ app: t.app, name: t.name, openPath: t.openPath, kind: t.openKind })))));
 
     // -------- UI 初始状态 --------
     await js('window.__pst.reloadState()');

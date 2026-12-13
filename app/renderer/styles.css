@@ -561,8 +561,12 @@ input,textarea,select{font:inherit;color:inherit}
 .dtable-scroll::-webkit-scrollbar{height:6px}
 .dtable-scroll::-webkit-scrollbar-thumb{background:var(--scroll-thumb-soft);border-radius:8px}
 .dtable-scroll::-webkit-scrollbar-track{background:transparent}
-.dtable-scroll .thead-eng,.dtable-scroll .erow{min-width:617px}
-.dtable-scroll .thead-out,.dtable-scroll .orow{min-width:724px}
+/* RC19c：主体被检查器压缩到约 660px 时表格靠省略号收敛，不出现横向滚动条。 */
+.dtable-scroll .thead-eng,.dtable-scroll .erow{min-width:600px}
+.dtable-scroll .thead-out,.dtable-scroll .orow{min-width:600px}
+/* 主体自身作为容器：检查器占宽后按主体（而不是整页）压缩列宽。 */
+.page-detail .splitrow > .pagebody{container-type:inline-size;container-name:body}
+
 .dtable-scroll .grp-body{overflow:visible}
 .tablewrap .thead-struct,.tablewrap .srow{min-width:520px}
 
@@ -785,8 +789,9 @@ select.input{padding-right:6px}
 .ptargets{display:flex;flex-direction:column;gap:6px;min-width:0}
 .ptarget{display:flex;align-items:center;gap:8px;min-width:0;background:var(--raised);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 8px}
 .ptarget .pver{
-  flex:0 0 auto;min-width:38px;text-align:center;font-family:var(--mono);font-size:var(--fs-2xs);font-weight:600;
+  flex:0 0 auto;min-width:38px;max-width:84px;text-align:center;font-family:var(--mono);font-size:var(--fs-2xs);font-weight:600;
   color:var(--steel);background:var(--sunken);border-radius:4px;padding:2px 6px;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;
 }
 .ptarget .ppath{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:var(--fs-2xs);color:var(--steel)}
 .ptarget .pill{flex:0 0 auto}
@@ -949,6 +954,16 @@ select.input{padding-right:6px}
   .phead-switch span{display:none}
 }
 
+@container body (max-width:660px){
+  .dtable-scroll .thead-eng,.dtable-scroll .erow,
+  .dtable-scroll .thead-out,.dtable-scroll .orow{min-width:0}
+  .thead-eng,.erow{grid-template-columns:var(--mark-size) minmax(0,1.4fr) 44px minmax(0,1fr) 64px 56px;gap:8px;padding-left:10px;padding-right:10px}
+  .thead-out,.orow{grid-template-columns:minmax(0,1fr) 68px 88px 52px 84px;gap:8px;padding-left:10px;padding-right:10px}
+  .orow .oact-label{display:none}
+  .orow .oacts .btn{padding:0 6px}
+  .thead-eng > div:nth-last-child(-n+2),.thead-out > div:nth-last-child(-n+2){text-align:right}
+}
+
 /* ── 响应式 ─────────────────────────────────────────────── */
 @media (max-width:1360px){
   .toolbar{gap:6px}
@@ -971,6 +986,9 @@ select.input{padding-right:6px}
   .side-settings span{display:none}
 }
 @media (max-width:900px){
+  /* RC19c：container-type 会成为 fixed 后代的包含块，导致详情页检查器顶部偏移；
+     窄窗改为视口定位（等价于把检查器放到 .page 层）。 */
+  .page-detail .content{container-type:normal}
   .insp{position:fixed;inset:44px 0 0 auto;width:min(380px,90vw);z-index:30;box-shadow:-12px 0 32px -18px rgba(0,0,0,.45)}
   .insp-split{display:none}
   .tb-name{display:none}

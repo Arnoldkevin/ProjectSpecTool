@@ -240,10 +240,22 @@ function normalUiConfig(cfg) {
   }
   if (src.fontSize == null && legacyFont) out.fontSize = normalFontSize(legacyFont);
   if (src.density == null && legacyDensity) out.density = normalDensity(legacyDensity);
-  // RC19：时间分组只有用户显式选过（ui.timeGroupExplicit === true）才保留；
-  // 其余情况（包括被 RC18 迁移成 month 的老配置）一律回正为 day（今天/昨天/本周/更早）。
+  // RC19：时间分组迁移只在「大概率是 RC18 自动写入」时回正：
+  //   - 用户显式选过（timeGroupExplicit=true）→ 原样保留；
+  //   - week 视为用户选择，保留并补记 explicit（RC18 自动迁移只会写 month）；
+  //   - month + 老配置 wallGroupMode=month 且无 explicit → RC18 自动迁移遗留，回正为 day；
+  //   - 其它 month（没有 wallGroupMode 佐证）也保留并补记 explicit，避免升级重置用户选择。
   out.timeGroupExplicit = src.timeGroupExplicit === true;
-  if (!out.timeGroupExplicit) out.timeGroup = 'day';
+  if (!out.timeGroupExplicit) {
+    if (out.timeGroup === 'week') {
+      out.timeGroupExplicit = true;
+    } else if (out.timeGroup === 'month' && cfg && cfg.wallGroupMode === 'month') {
+      out.timeGroup = 'day';
+      out.timeGroupExplicit = true;
+    } else if (out.timeGroup === 'month') {
+      out.timeGroupExplicit = true;
+    }
+  }
   return out;
 }
 

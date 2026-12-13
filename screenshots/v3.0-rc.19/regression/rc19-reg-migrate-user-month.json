@@ -1,0 +1,47 @@
+{
+  "pass": true,
+  "mode": "migrate-user-month",
+  "checks": [
+    {
+      "name": "应用启动并加载界面状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本 3.0.0-rc.19",
+      "pass": true,
+      "detail": "3.0.0-rc.19"
+    },
+    {
+      "name": "显式 month 老配置启动进入最近改动",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "用户显式选择的 month 保留",
+      "pass": true,
+      "detail": "month"
+    },
+    {
+      "name": "页内分组控件显示「按月」",
+      "pass": true,
+      "detail": "按月"
+    },
+    {
+      "name": "界面设置读到 month",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "显式选择标记仍为 true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "显式 month 配置原样保留",
+      "pass": true,
+      "detail": "{\"timeGroup\":\"month\",\"explicit\":true}"
+    }
+  ],
+  "finishedAt": "2026-12-13T03:20:05.018Z"
+}

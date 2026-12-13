@@ -1,9 +1,9 @@
 {
   "pass": true,
-  "generatedAt": "2026-12-13T02:25:15.383Z",
+  "generatedAt": "2026-12-13T03:17:10.857Z",
   "currentVersion": "3.0.0-rc.19",
   "nextVersion": "3.0.0-rc.20",
-  "base": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-update-e2e-20261213022504",
+  "base": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-update-e2e-20261213031659",
   "shots": "D:\\orca\\workspaces\\ProjectSpecTool\\v3.0-app\\screenshots\\v3.0-rc.19\\update",
   "runs": [
     {
@@ -14,8 +14,8 @@
       "failed": 0,
       "failedNames": [],
       "runOk": true,
-      "root": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-update-e2e-20261213022504\\unreachable\\projects",
-      "userData": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-update-e2e-20261213022504\\unreachable\\userdata"
+      "root": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-update-e2e-20261213031659\\unreachable\\projects",
+      "userData": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-update-e2e-20261213031659\\unreachable\\userdata"
     },
     {
       "mode": "uptodate",
@@ -25,8 +25,8 @@
       "failed": 0,
       "failedNames": [],
       "runOk": true,
-      "root": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-update-e2e-20261213022504\\uptodate\\projects",
-      "userData": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-update-e2e-20261213022504\\uptodate\\userdata"
+      "root": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-update-e2e-20261213031659\\uptodate\\projects",
+      "userData": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-update-e2e-20261213031659\\uptodate\\userdata"
     },
     {
       "mode": "available",
@@ -36,8 +36,8 @@
       "failed": 0,
       "failedNames": [],
       "runOk": true,
-      "root": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-update-e2e-20261213022504\\available\\projects",
-      "userData": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-update-e2e-20261213022504\\available\\userdata"
+      "root": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-update-e2e-20261213031659\\available\\projects",
+      "userData": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-update-e2e-20261213031659\\available\\userdata"
     }
   ],
   "feedChecks": [
@@ -69,7 +69,7 @@
       "mode": "unreachable",
       "pass": true,
       "name": "unreachable：使用已关闭端口模拟更新源不可达",
-      "detail": "http://127.0.0.1:5436"
+      "detail": "http://127.0.0.1:2901"
     }
   ],
   "realProjectRoot": {

@@ -158,7 +158,8 @@ function runCapture(mode) {
     PST_USER_DATA: userData,
     PST_INSTALL_DIR_OVERRIDE: 'Z:\\ProjectSpecTool',
     PST_PLUGIN_TARGET_OVERRIDE: pluginTargets,
-    PST_PLUGIN_E2E: '1'
+    PST_PLUGIN_E2E: '1',
+    PST_PLUGIN_E2E_C4D_EXTRA: '1'
   });
   log('启动 Electron：PST_RC19_CAPTURE=' + mode);
   const res = spawnSync(electronPath, ['.'], { cwd: appDir, env, stdio: 'inherit' });

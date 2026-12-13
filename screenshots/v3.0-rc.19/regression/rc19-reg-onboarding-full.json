@@ -45,7 +45,7 @@
     {
       "name": "选择文件夹可设置项目根目录",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213023933\\onboard-root"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213031921\\onboard-root"
     },
     {
       "name": "进入第 3 步（示例 / 自有目录）",
@@ -60,7 +60,7 @@
     {
       "name": "项目根目录切到示例目录",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213023933\\demo-projects-full"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213031921\\demo-projects-full"
     },
     {
       "name": "进入第 4 步（完成）",
@@ -403,5 +403,5 @@
       "detail": ""
     }
   ],
-  "finishedAt": "2026-12-13T02:40:06.205Z"
+  "finishedAt": "2026-12-13T03:19:56.057Z"
 }

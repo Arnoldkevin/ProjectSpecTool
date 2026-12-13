@@ -37,19 +37,44 @@
       "detail": "{\"text\":\"当前项目 P008产品形象片\",\"off\":false,\"clickable\":true}"
     },
     {
-      "name": "最近改动行内「当前」徽标渲染",
+      "name": "未筛选时统计工程数 / 去重项目数与列表一致",
       "pass": true,
-      "detail": ""
+      "detail": "{\"stats\":\"33个工程8个项目8主10重13测\",\"dom\":{\"rows\":33,\"projects\":8,\"kinds\":[\"BL\",\"C4D\",\"AE\",\"AE\",\"PR\",\"BL\",\"C4D\",\"AE\",\"AE\",\"PR\",\"C4D\",\"AE\",\"AE\",\"PR\",\"C4D\",\"AE\",\"AE\",\"BL\",\"AE\",\"AE\",\"PR\",\"C4D\",\"AE\",\"AE\",\"PR\",\"C4D\",\"AE\",\"AE\",\"PR\",\"C4D\",\"AE\",\"AE\",\"PR\"],\"badges\":5}}"
     },
     {
-      "name": "只看当前项目时行内出现「当前」徽标",
+      "name": "当前项目行内「当前」徽标渲染",
       "pass": true,
       "detail": "5"
     },
     {
-      "name": "筛选后统计工程数与可见当前项目行一致",
+      "name": "搜索过滤后统计行数 / 项目去重与列表一致",
       "pass": true,
-      "detail": "5个工程1个项目0主0重5测"
+      "detail": "{\"stats\":\"5个工程1个项目0主0重5测\",\"dom\":{\"rows\":5,\"projects\":1,\"kinds\":[\"BL\",\"C4D\",\"AE\",\"AE\",\"PR\"],\"badges\":5}}"
+    },
+    {
+      "name": "按 AE 筛选后统计与列表一致",
+      "pass": true,
+      "detail": "{\"stats\":\"16个工程8个项目4主3重9测\",\"dom\":{\"rows\":16,\"projects\":8,\"kinds\":[\"AE\",\"AE\",\"AE\",\"AE\",\"AE\",\"AE\",\"AE\",\"AE\",\"AE\",\"AE\",\"AE\",\"AE\",\"AE\",\"AE\",\"AE\",\"AE\"],\"badges\":2}}"
+    },
+    {
+      "name": "按 C4D 筛选后统计与列表一致",
+      "pass": true,
+      "detail": "{\"stats\":\"7个工程7个项目2主3重2测\",\"dom\":{\"rows\":7,\"projects\":7,\"kinds\":[\"C4D\",\"C4D\",\"C4D\",\"C4D\",\"C4D\",\"C4D\",\"C4D\"],\"badges\":1}}"
+    },
+    {
+      "name": "按 BL 筛选后统计与列表一致",
+      "pass": true,
+      "detail": "{\"stats\":\"3个工程3个项目0主2重1测\",\"dom\":{\"rows\":3,\"projects\":3,\"kinds\":[\"BL\",\"BL\",\"BL\"],\"badges\":1}}"
+    },
+    {
+      "name": "按 PR 筛选后统计与列表一致",
+      "pass": true,
+      "detail": "{\"stats\":\"7个工程7个项目2主2重1测\",\"dom\":{\"rows\":7,\"projects\":7,\"kinds\":[\"PR\",\"PR\",\"PR\",\"PR\",\"PR\",\"PR\",\"PR\"],\"badges\":1}}"
+    },
+    {
+      "name": "只看当前项目：统计行数 / 项目数 / 当前徽标一致",
+      "pass": true,
+      "detail": "{\"stats\":\"5个工程1个项目0主0重5测\",\"dom\":{\"rows\":5,\"projects\":1,\"kinds\":[\"BL\",\"C4D\",\"AE\",\"AE\",\"PR\"],\"badges\":5}}"
     },
     {
       "name": "最近改动页内可点「按周」",
@@ -122,9 +147,14 @@
       "detail": "{\"before\":{\"left\":1122,\"right\":1258,\"top\":61,\"bottom\":104,\"width\":136,\"height\":43},\"after\":{\"left\":1122,\"right\":1258,\"top\":61,\"bottom\":104,\"width\":136,\"height\":43}}"
     },
     {
-      "name": "打开检查器前后页面内容宽度不变（页头整幅）",
+      "name": "打开检查器后详情主体实际收缩约 380px（±4px）",
       "pass": true,
-      "detail": "1040 -> 1040"
+      "detail": "1040 -> 658"
+    },
+    {
+      "name": "1280 打开检查器后工程表无横向滚动",
+      "pass": true,
+      "detail": "{\"client\":614,\"scroll\":614,\"overflow\":false}"
     },
     {
       "name": "检查器与页头统计无交集，统计中心点可见",
@@ -167,6 +197,16 @@
       "detail": ""
     },
     {
+      "name": "产出检查器打开后详情主体实际收缩约 380px（±4px）",
+      "pass": true,
+      "detail": "1040 -> 658"
+    },
+    {
+      "name": "1280 打开检查器后产出表无横向滚动",
+      "pass": true,
+      "detail": "{\"client\":614,\"scroll\":614,\"overflow\":false}"
+    },
+    {
       "name": "产出检查器用途下方有口径说明",
       "pass": true,
       "detail": "按所在目录与扩展名推断，不读取画面内容"
@@ -187,6 +227,11 @@
       "detail": "{\"before\":{\"left\":664,\"right\":971,\"top\":60,\"bottom\":87,\"width\":307,\"height\":27},\"after\":{\"left\":664,\"right\":971,\"top\":60,\"bottom\":87,\"width\":307,\"height\":27}}"
     },
     {
+      "name": "最近改动打开检查器后列表主体实际收缩约 380px（±4px）",
+      "pass": true,
+      "detail": "1040 -> 658"
+    },
+    {
       "name": "最近改动检查器不遮统计，「测」计数可见",
       "pass": true,
       "detail": "{\"insp\":{\"left\":900,\"right\":1280,\"top\":162,\"bottom\":900},\"stats\":{\"left\":664,\"right\":971,\"top\":60,\"bottom\":87},\"acts\":{\"left\":987,\"right\":1258,\"top\":60,\"bottom\":90},\"statsIntersect\":false,\"actsIntersect\":false,\"statsHitSelf\":true}"
@@ -197,7 +242,7 @@
       "detail": "{\"left\":987,\"right\":1258,\"top\":60,\"bottom\":90}"
     },
     {
-      "name": "最近改动检查器存在时行内徽标仍在",
+      "name": "最近改动检查器存在时行内「当前」徽标仍在",
       "pass": true,
       "detail": ""
     },
@@ -205,6 +250,11 @@
       "name": "1280 下检查器仍不遮页头统计与分组控件",
       "pass": true,
       "detail": "{\"stats\":{\"left\":664,\"right\":971,\"top\":60,\"bottom\":87,\"width\":307,\"height\":27},\"audit\":{\"insp\":{\"left\":900,\"right\":1280,\"top\":162,\"bottom\":820},\"stats\":{\"left\":664,\"right\":971,\"top\":60,\"bottom\":87},\"acts\":{\"left\":987,\"right\":1258,\"top\":60,\"bottom\":90},\"statsIntersect\":false,\"actsIntersect\":false,\"statsHitSelf\":true}}"
+    },
+    {
+      "name": "1280 下检查器仍为贴右分栏且主体独立",
+      "pass": true,
+      "detail": "{\"row\":1040,\"body\":658,\"insp\":380,\"table\":null}"
     },
     {
       "name": "全部项目行可进入项目详情",
@@ -217,9 +267,14 @@
       "detail": ""
     },
     {
-      "name": "全部项目路径下检查器以覆盖层打开",
+      "name": "全部项目路径下检查器打开",
       "pass": true,
       "detail": ""
+    },
+    {
+      "name": "检查器位于主体右侧分栏，主体已收缩",
+      "pass": true,
+      "detail": "{\"row\":1040,\"body\":658,\"insp\":380,\"table\":{\"client\":614,\"scroll\":614,\"overflow\":false}}"
     },
     {
       "name": "插件页显示三张软件卡片",
@@ -249,17 +304,32 @@
     {
       "name": "每行都有版本徽标",
       "pass": true,
-      "detail": "[\"2025\",\"2026\",\"2025\",\"2026\",\"4.2\",\"4.5\"]"
+      "detail": "[\"2025\",\"2026\",\"2025\",\"2026\",\"R23\",\"R25\",\"R26\",\"4.2\",\"4.5\"]"
     },
     {
       "name": "每行都有路径、状态、操作与定位按钮",
       "pass": true,
-      "detail": "[{\"app\":\"AE\",\"version\":\"2025\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\ae\\\\Adobe After Effects 2025\",\"status\":\"missing\",\"pill\":\"未安装\",\"action\":\"安装\",\"hasOpen\":true,\"height\":38},{\"app\":\"AE\",\"version\":\"2026\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\ae\\\\Adobe After Effects 2026\",\"status\":\"outdated\",\"pill\":\"已安装旧版\",\"action\":\"更新\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"2025\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2025_0A1B2C3D\",\"status\":\"current\",\"pill\":\"已是最新\",\"action\":\"重新部署\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"2026\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2026_11223344\",\"status\":\"outdated\",\"pill\":\"已安装旧版\",\"action\":\"更新\",\"hasOpen\":true,\"height\":38},{\"app\":\"Blender\",\"version\":\"4.2\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\blender\\\\appdata\\\\4.2\\\\scripts\\\\addons\",\"status\":\"missing\",\"pill\":\"未安装\",\"action\":\"安装\",\"hasOpen\":true,\"height\":38},{\"app\":\"Blender\",\"version\":\"4.5\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\blender\\\\appdata\\\\4.5\\\\scripts\\\\addons\",\"status\":\"current\",\"pill\":\"已是最新\",\"action\":\"重新部署\",\"hasOpen\":true,\"height\":38}]"
+      "detail": "[{\"app\":\"AE\",\"version\":\"2025\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\ae\\\\Adobe After Effects 2025\",\"versionText\":\"2025\",\"versionTitle\":\"Adobe After Effects 2025\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\ae\\\\Adobe After Effects 2025\",\"openAct\":\"open-folder\",\"openDisabled\":false,\"status\":\"missing\",\"pill\":\"未安装\",\"action\":\"安装\",\"hasOpen\":true,\"height\":38},{\"app\":\"AE\",\"version\":\"2026\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\ae\\\\Adobe After Effects 2026\",\"versionText\":\"2026\",\"versionTitle\":\"Adobe After Effects 2026\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\ae\\\\Adobe After Effects 2026\\\\Support Files\\\\Scripts\\\\ScriptUI Panels\\\\项目规范助手.jsx\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"outdated\",\"pill\":\"已安装旧版\",\"action\":\"更新\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"2025\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2025_0A1B2C3D\",\"versionText\":\"2025\",\"versionTitle\":\"Maxon Cinema 4D 2025_0A1B2C3D\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2025_0A1B2C3D\\\\plugins\\\\ProjectSpecHelper\\\\ProjectSpecHelper.pyp\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"current\",\"pill\":\"已是最新\",\"action\":\"重新部署\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"2026\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2026_11223344\",\"versionText\":\"2026\",\"versionTitle\":\"Maxon Cinema 4D 2026_11223344\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2026_11223344\\\\plugins\\\\ProjectSpecHelper\\\\ProjectSpecHelper.pyp\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"outdated\",\"pill\":\"已安装旧版\",\"action\":\"更新\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"R23\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D R23_AA11BB22\",\"versionText\":\"R23\",\"versionTitle\":\"Maxon Cinema 4D R23_AA11BB22\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D R23_AA11BB22\\\\plugins\\\\ProjectSpecHelper\",\"openAct\":\"open-folder\",\"openDisabled\":false,\"status\":\"missing\",\"pill\":\"未安装\",\"action\":\"安装\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"R25\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D R25_CC33DD44\",\"versionText\":\"R25\",\"versionTitle\":\"Maxon Cinema 4D R25_CC33DD44\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D R25_CC33DD44\\\\plugins\\\\ProjectSpecHelper\\\\ProjectSpecHelper.pyp\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"outdated\",\"pill\":\"已安装旧版\",\"action\":\"更新\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"R26\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D R26_EE55FF66\",\"versionText\":\"R26\",\"versionTitle\":\"Maxon Cinema 4D R26_EE55FF66\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D R26_EE55FF66\\\\plugins\\\\ProjectSpecHelper\\\\ProjectSpecHelper.pyp\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"current\",\"pill\":\"已是最新\",\"action\":\"重新部署\",\"hasOpen\":true,\"height\":38},{\"app\":\"Blender\",\"version\":\"4.2\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\blender\\\\appdata\\\\4.2\\\\scripts\\\\addons\",\"versionText\":\"4.2\",\"versionTitle\":\"Blender 4.2\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\blender\\\\appdata\\\\4.2\\\\scripts\\\\addons\",\"openAct\":\"open-folder\",\"openDisabled\":false,\"status\":\"missing\",\"pill\":\"未安装\",\"action\":\"安装\",\"hasOpen\":true,\"height\":38},{\"app\":\"Blender\",\"version\":\"4.5\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\blender\\\\appdata\\\\4.5\\\\scripts\\\\addons\",\"versionText\":\"4.5\",\"versionTitle\":\"Blender 4.5\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\blender\\\\appdata\\\\4.5\\\\scripts\\\\addons\\\\project_spec_helper.py\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"current\",\"pill\":\"已是最新\",\"action\":\"重新部署\",\"hasOpen\":true,\"height\":38}]"
     },
     {
       "name": "安装目标单行高度正常",
       "pass": true,
-      "detail": "[38,38,38,38,38,38]"
+      "detail": "[38,38,38,38,38,38,38,38,38]"
+    },
+    {
+      "name": "未安装行的定位按钮回退到已存在目录",
+      "pass": true,
+      "detail": "[{\"s\":\"missing\",\"p\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\ae\\\\Adobe After Effects 2025\",\"a\":\"open-folder\",\"d\":false},{\"s\":\"outdated\",\"p\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\ae\\\\Adobe After Effects 2026\\\\Support Files\\\\Scripts\\\\ScriptUI Panels\\\\项目规范助手.jsx\",\"a\":\"show-in-folder\",\"d\":false},{\"s\":\"current\",\"p\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2025_0A1B2C3D\\\\plugins\\\\ProjectSpecHelper\\\\ProjectSpecHelper.pyp\",\"a\":\"show-in-folder\",\"d\":false},{\"s\":\"outdated\",\"p\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2026_11223344\\\\plugins\\\\ProjectSpecHelper\\\\ProjectSpecHelper.pyp\",\"a\":\"show-in-folder\",\"d\":false},{\"s\":\"missing\",\"p\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D R23_AA11BB22\\\\plugins\\\\ProjectSpecHelper\",\"a\":\"open-folder\",\"d\":false},{\"s\":\"outdated\",\"p\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D R25_CC33DD44\\\\plugins\\\\ProjectSpecHelper\\\\ProjectSpecHelper.pyp\",\"a\":\"show-in-folder\",\"d\":false},{\"s\":\"current\",\"p\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D R26_EE55FF66\\\\plugins\\\\ProjectSpecHelper\\\\ProjectSpecHelper.pyp\",\"a\":\"show-in-folder\",\"d\":false},{\"s\":\"missing\",\"p\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\blender\\\\appdata\\\\4.2\\\\scripts\\\\addons\",\"a\":\"open-folder\",\"d\":false},{\"s\":\"current\",\"p\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\blender\\\\appdata\\\\4.5\\\\scripts\\\\addons\\\\project_spec_helper.py\",\"a\":\"show-in-folder\",\"d\":false}]"
+    },
+    {
+      "name": "C4D 5 个版本（含 R 系列）版本徽标正确",
+      "pass": true,
+      "detail": "[\"2025\",\"2026\",\"R23\",\"R25\",\"R26\"]"
+    },
+    {
+      "name": "版本徽标超长时省略而非撑破行",
+      "pass": true,
+      "detail": "[false,false,false,false,false,false,false,false,false]"
     },
     {
       "name": "深色下插件行仍渲染",
@@ -274,17 +344,132 @@
     {
       "name": "窄窗口 1280 插件路径省略且按钮不挤压",
       "pass": true,
-      "detail": "{\"win\":1280,\"docW\":1280,\"cardRight\":1117,\"rows\":[{\"h\":38,\"right\":1102,\"btnRight\":1093},{\"h\":38,\"right\":1102,\"btnRight\":1093},{\"h\":38,\"right\":1102,\"btnRight\":1093},{\"h\":38,\"right\":1102,\"btnRight\":1093},{\"h\":38,\"right\":1102,\"btnRight\":1093},{\"h\":38,\"right\":1102,\"btnRight\":1093}]}"
+      "detail": "{\"win\":1280,\"docW\":1280,\"cardRight\":1117,\"rows\":[{\"h\":38,\"right\":1102,\"btnRight\":1093},{\"h\":38,\"right\":1102,\"btnRight\":1093},{\"h\":38,\"right\":1102,\"btnRight\":1093},{\"h\":38,\"right\":1102,\"btnRight\":1093},{\"h\":38,\"right\":1102,\"btnRight\":1093},{\"h\":38,\"right\":1102,\"btnRight\":1093},{\"h\":38,\"right\":1102,\"btnRight\":1093},{\"h\":38,\"right\":1102,\"btnRight\":1093},{\"h\":38,\"right\":1102,\"btnRight\":1093}]}"
     },
     {
       "name": "窄窗口 900 插件路径省略且按钮不挤压",
       "pass": true,
-      "detail": "{\"win\":900,\"docW\":900,\"cardRight\":868,\"rows\":[{\"h\":38,\"right\":853,\"btnRight\":844},{\"h\":38,\"right\":853,\"btnRight\":844},{\"h\":38,\"right\":853,\"btnRight\":844},{\"h\":38,\"right\":853,\"btnRight\":844},{\"h\":38,\"right\":853,\"btnRight\":844},{\"h\":38,\"right\":853,\"btnRight\":844}]}"
+      "detail": "{\"win\":900,\"docW\":900,\"cardRight\":868,\"rows\":[{\"h\":38,\"right\":853,\"btnRight\":844},{\"h\":38,\"right\":853,\"btnRight\":844},{\"h\":38,\"right\":853,\"btnRight\":844},{\"h\":38,\"right\":853,\"btnRight\":844},{\"h\":38,\"right\":853,\"btnRight\":844},{\"h\":38,\"right\":853,\"btnRight\":844},{\"h\":38,\"right\":853,\"btnRight\":844},{\"h\":38,\"right\":853,\"btnRight\":844},{\"h\":38,\"right\":853,\"btnRight\":844}]}"
     },
     {
       "name": "窄窗口 640 插件路径省略且按钮不挤压",
       "pass": true,
-      "detail": "{\"win\":640,\"docW\":630,\"cardRight\":614,\"rows\":[{\"h\":38,\"right\":599,\"btnRight\":590},{\"h\":38,\"right\":599,\"btnRight\":590},{\"h\":38,\"right\":599,\"btnRight\":590},{\"h\":38,\"right\":599,\"btnRight\":590},{\"h\":38,\"right\":599,\"btnRight\":590},{\"h\":38,\"right\":599,\"btnRight\":590}]}"
+      "detail": "{\"win\":640,\"docW\":630,\"cardRight\":614,\"rows\":[{\"h\":38,\"right\":599,\"btnRight\":590},{\"h\":38,\"right\":599,\"btnRight\":590},{\"h\":38,\"right\":599,\"btnRight\":590},{\"h\":38,\"right\":599,\"btnRight\":590},{\"h\":38,\"right\":599,\"btnRight\":590},{\"h\":38,\"right\":599,\"btnRight\":590},{\"h\":38,\"right\":599,\"btnRight\":590},{\"h\":38,\"right\":599,\"btnRight\":590},{\"h\":38,\"right\":599,\"btnRight\":590}]}"
+    },
+    {
+      "name": "640 窄窗下 C4D 5 个版本徽标完整",
+      "pass": true,
+      "detail": "[\"2025\",\"2026\",\"R23\",\"R25\",\"R26\"]"
+    },
+    {
+      "name": "900 宽最近改动行可打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "900 宽最近改动检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "900 宽最近改动检查器 fixed 贴视口右侧、自标题栏下沿开始",
+      "pass": true,
+      "detail": "{\"position\":\"fixed\",\"left\":520,\"right\":900,\"top\":44,\"bottom\":820,\"width\":380,\"pageRight\":900,\"pageTop\":44,\"pageBottom\":820}"
+    },
+    {
+      "name": "900 宽详情工程行可打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "900 宽详情检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "900 宽详情检查器 fixed 相对视口（container-type 不再偏移）",
+      "pass": true,
+      "detail": "{\"position\":\"fixed\",\"left\":520,\"right\":900,\"top\":44,\"bottom\":820,\"width\":380,\"pageRight\":900,\"pageTop\":44,\"pageBottom\":820}"
+    },
+    {
+      "name": "125% 缩放最近改动行可打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "125% 缩放最近改动检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "125% 缩放下最近改动检查器贴视口",
+      "pass": true,
+      "detail": "{\"position\":\"fixed\",\"left\":330,\"right\":710,\"top\":44,\"bottom\":656,\"width\":380,\"pageRight\":710,\"pageTop\":44,\"pageBottom\":2355}"
+    },
+    {
+      "name": "125% 缩放详情工程行可打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "125% 缩放详情检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "125% 缩放下详情检查器贴视口（不偏移）",
+      "pass": true,
+      "detail": "{\"position\":\"fixed\",\"left\":330,\"right\":710,\"top\":44,\"bottom\":656,\"width\":380,\"pageRight\":710,\"pageTop\":44,\"pageBottom\":759}"
+    },
+    {
+      "name": "深色下当前项目 chip / 「当前」徽标 / 分组控件均可见",
+      "pass": true,
+      "detail": "{\"chip\":{\"text\":\"当前项目 P008产品形象片\",\"off\":false,\"clickable\":true},\"dom\":{\"rows\":33,\"projects\":8,\"kinds\":[\"BL\",\"C4D\",\"AE\",\"AE\",\"PR\",\"BL\",\"C4D\",\"AE\",\"AE\",\"PR\",\"C4D\",\"AE\",\"AE\",\"PR\",\"C4D\",\"AE\",\"AE\",\"BL\",\"AE\",\"AE\",\"PR\",\"C4D\",\"AE\",\"AE\",\"PR\",\"C4D\",\"AE\",\"AE\",\"PR\",\"C4D\",\"AE\",\"AE\",\"PR\"],\"badges\":5}}"
+    },
+    {
+      "name": "深色最近改动行可打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "深色最近改动检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "深色详情工程行可打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "深色详情检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "深色产出行可打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "深色产出检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "深色下用途说明小字仍在",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "无激活项目时显示灰色「未激活项目」chip",
+      "pass": true,
+      "detail": "{\"text\":\"未激活项目\",\"off\":true,\"clickable\":false}"
+    },
+    {
+      "name": "无激活项目时无「当前」徽标，分组控件仍在",
+      "pass": true,
+      "detail": "{\"rows\":33,\"projects\":8,\"kinds\":[\"BL\",\"C4D\",\"AE\",\"AE\",\"PR\",\"BL\",\"C4D\",\"AE\",\"AE\",\"PR\",\"C4D\",\"AE\",\"AE\",\"PR\",\"C4D\",\"AE\",\"AE\",\"BL\",\"AE\",\"AE\",\"PR\",\"C4D\",\"AE\",\"AE\",\"PR\",\"C4D\",\"AE\",\"AE\",\"PR\",\"C4D\",\"AE\",\"AE\",\"PR\"],\"badges\":0}"
     },
     {
       "name": "结束时 config.ui 保持按月且 explicit",
@@ -293,5 +478,5 @@
     }
   ],
   "pass": true,
-  "finishedAt": "2026-12-13T02:39:18.317Z"
+  "finishedAt": "2026-12-13T03:16:30.246Z"
 }

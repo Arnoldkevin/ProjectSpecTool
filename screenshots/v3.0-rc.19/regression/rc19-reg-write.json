@@ -15,7 +15,7 @@
     {
       "name": "写入测试运行在临时根目录",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213023933\\write-root"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213031921\\write-root"
     },
     {
       "name": "找到可测试的 AE 工程",
@@ -85,7 +85,7 @@
     {
       "name": "列表备注首行同步更新",
       "pass": true,
-      "detail": "RC19 备注 1797129577283"
+      "detail": "RC19 备注 1797131965112"
     },
     {
       "name": "Ctrl+Enter 保存备注",
@@ -125,12 +125,12 @@
     {
       "name": "竞态用例找到两个工程 A/B",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213023933\\write-root\\P017_20261205_电商大促_主视觉KV\\04_CG三维工程\\01_三维源工程\\大促_CG_主视觉_V01_凯文.c4d | C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213023933\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213031921\\write-root\\P017_20261205_电商大促_主视觉KV\\04_CG三维工程\\01_三维源工程\\大促_CG_主视觉_V01_凯文.c4d | C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213031921\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
     },
     {
       "name": "竞态：点 B 后检查器切换到 B",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213023933\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213031921\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
     },
     {
       "name": "竞态：A 的备注仍然成功落盘",
@@ -140,7 +140,7 @@
     {
       "name": "竞态：B 不出现「已保存」",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213023933\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep / "
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213031921\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep / "
     },
     {
       "name": "竞态：B 保存按钮不为可用",
@@ -150,7 +150,7 @@
     {
       "name": "改名预览通过校验",
       "pass": true,
-      "detail": "星河汽车_AE_RC19改名151_V04_凯文.aep"
+      "detail": "星河汽车_AE_RC19改名961_V04_凯文.aep"
     },
     {
       "name": "检查器可打开改名面板",
@@ -170,12 +170,12 @@
     {
       "name": "实时文件名预览正确",
       "pass": true,
-      "detail": "星河汽车_AE_RC19改名151_V04_凯文.aep"
+      "detail": "星河汽车_AE_RC19改名961_V04_凯文.aep"
     },
     {
       "name": "确认后真实重命名工程文件",
       "pass": true,
-      "detail": "星河汽车_AE_RC19改名151_V04_凯文.aep"
+      "detail": "星河汽车_AE_RC19改名961_V04_凯文.aep"
     },
     {
       "name": "改名完成后退出编辑态",
@@ -185,12 +185,12 @@
     {
       "name": "改名后备注条目跟随新文件名",
       "pass": true,
-      "detail": "星河汽车_AE_RC19改名151_V04_凯文.aep"
+      "detail": "星河汽车_AE_RC19改名961_V04_凯文.aep"
     },
     {
       "name": "改名后列表选中新文件",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213023933\\write-root\\P014_20261203_星河汽车_品牌TVC\\03_AE合成工程\\01_主工程文件\\星河汽车_AE_RC19改名151_V04_凯文.aep"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213031921\\write-root\\P014_20261203_星河汽车_品牌TVC\\03_AE合成工程\\01_主工程文件\\星河汽车_AE_RC19改名961_V04_凯文.aep"
     },
     {
       "name": "最近改动渲染真实工程行",
@@ -210,7 +210,7 @@
     {
       "name": "↑↓ 可在工程间切换选中",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213023933\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213031921\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
     },
     {
       "name": "Esc 收起检查器",
@@ -580,7 +580,7 @@
     {
       "name": "产出备注从主进程读回一致",
       "pass": true,
-      "detail": "RC19 产出备注 1797129588607"
+      "detail": "RC19 产出备注 1797131976439"
     },
     {
       "name": "重新打开检查器备注仍为写入内容",
@@ -600,7 +600,7 @@
     {
       "name": "产出备注 key 不含项目根绝对前缀",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213023933\\write-root"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213031921\\write-root"
     },
     {
       "name": "产出备注 key 与相对 projectsRoot 路径一致",
@@ -620,7 +620,7 @@
     {
       "name": "产出竞态找到第二条产出 B",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213023933\\write-root\\P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\03_FINAL最终交付版\\星河汽车_VF_1080p.mp4"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213031921\\write-root\\P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\03_FINAL最终交付版\\星河汽车_VF_1080p.mp4"
     },
     {
       "name": "产出竞态：A 的备注仍然成功落盘",
@@ -630,7 +630,7 @@
     {
       "name": "产出竞态：B 不出现「已保存」",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213023933\\write-root\\P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\03_FINAL最终交付版\\星河汽车_VF_1080p.mp4 / "
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213031921\\write-root\\P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\03_FINAL最终交付版\\星河汽车_VF_1080p.mp4 / "
     },
     {
       "name": "产出竞态：B 保存按钮不为可用",
@@ -703,14 +703,39 @@
       "detail": "{\"text\":\"当前项目 P017主视觉KV\",\"off\":false,\"clickable\":true}"
     },
     {
-      "name": "只看当前项目时行内出现「当前」徽标",
+      "name": "未筛选时统计工程数 / 去重项目数与列表一致",
       "pass": true,
-      "detail": "1"
+      "detail": "{\"stats\":\"6个工程3个项目0主1重1测\",\"dom\":{\"rows\":6,\"projects\":3,\"kinds\":[\"C4D\",\"AE\",\"AE\",\"PR\",\"C4D\",\"AE\"],\"badges\":1}}"
     },
     {
-      "name": "筛选后统计工程数与当前项目行数一致",
+      "name": "搜索过滤后统计行数 / 项目去重与列表一致",
       "pass": true,
-      "detail": "1个工程1个项目0主0重0测"
+      "detail": "{\"stats\":\"4个工程1个项目0主1重1测\",\"dom\":{\"rows\":4,\"projects\":1,\"kinds\":[\"AE\",\"PR\",\"C4D\",\"AE\"],\"badges\":0}}"
+    },
+    {
+      "name": "按 AE 筛选后统计与列表一致",
+      "pass": true,
+      "detail": "{\"stats\":\"3个工程2个项目0主1重1测\",\"dom\":{\"rows\":3,\"projects\":2,\"kinds\":[\"AE\",\"AE\",\"AE\"],\"badges\":0}}"
+    },
+    {
+      "name": "按 C4D 筛选后统计与列表一致",
+      "pass": true,
+      "detail": "{\"stats\":\"2个工程2个项目0主0重0测\",\"dom\":{\"rows\":2,\"projects\":2,\"kinds\":[\"C4D\",\"C4D\"],\"badges\":1}}"
+    },
+    {
+      "name": "按 BL 筛选后统计与列表一致",
+      "pass": true,
+      "detail": "{\"stats\":\"0个工程0个项目0主0重0测\",\"dom\":{\"rows\":0,\"projects\":0,\"kinds\":[],\"badges\":0}}"
+    },
+    {
+      "name": "按 PR 筛选后统计与列表一致",
+      "pass": true,
+      "detail": "{\"stats\":\"1个工程1个项目0主0重0测\",\"dom\":{\"rows\":1,\"projects\":1,\"kinds\":[\"PR\"],\"badges\":0}}"
+    },
+    {
+      "name": "只看当前项目：统计行数 / 项目数 / 当前徽标一致",
+      "pass": true,
+      "detail": "{\"stats\":\"1个工程1个项目0主0重0测\",\"dom\":{\"rows\":1,\"projects\":1,\"kinds\":[\"C4D\"],\"badges\":1}}"
     },
     {
       "name": "最近改动行可打开检查器",
@@ -726,6 +751,11 @@
       "name": "最近改动打开检查器前后 .ph-stats 坐标不变（±1px）",
       "pass": true,
       "detail": "{\"before\":{\"left\":585,\"right\":857,\"top\":64,\"bottom\":90,\"width\":272,\"height\":26},\"after\":{\"left\":585,\"right\":857,\"top\":64,\"bottom\":90,\"width\":272,\"height\":26}}"
+    },
+    {
+      "name": "最近改动打开检查器后主体实际收缩约 380px（±4px）",
+      "pass": true,
+      "detail": "904 -> 522"
     },
     {
       "name": "最近改动检查器不遮统计中心点",
@@ -758,9 +788,14 @@
       "detail": "{\"before\":{\"left\":286,\"right\":410,\"top\":130,\"bottom\":171,\"width\":124,\"height\":41},\"after\":{\"left\":286,\"right\":410,\"top\":130,\"bottom\":171,\"width\":124,\"height\":41}}"
     },
     {
-      "name": "打开检查器后页面内容宽度不变（页头整幅）",
+      "name": "打开检查器后详情主体实际收缩约 380px（±4px）",
       "pass": true,
-      "detail": "904 -> 904"
+      "detail": "904 -> 522"
+    },
+    {
+      "name": "打开检查器后工程表无横向滚动",
+      "pass": true,
+      "detail": "{\"client\":470,\"scroll\":470,\"overflow\":false}"
     },
     {
       "name": "检查器与页头统计无交集且统计中心点可见",
@@ -803,7 +838,7 @@
       "detail": "{\"left\":286,\"right\":410,\"top\":130,\"bottom\":171,\"width\":124,\"height\":41}"
     },
     {
-      "name": "Esc 关闭覆盖式检查器",
+      "name": "Esc 关闭分栏检查器",
       "pass": true,
       "detail": ""
     },
@@ -816,6 +851,11 @@
       "name": "产出检查器打开",
       "pass": true,
       "detail": ""
+    },
+    {
+      "name": "产出检查器打开时产出表无横向滚动",
+      "pass": true,
+      "detail": "{\"client\":470,\"scroll\":470,\"overflow\":false}"
     },
     {
       "name": "产出用途下方显示识别口径说明",
@@ -845,7 +885,7 @@
     {
       "name": "插件行包含版本徽标 / 路径 / 状态 / 操作 / 定位",
       "pass": true,
-      "detail": "[{\"app\":\"AE\",\"version\":\"2025\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213023933\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2025\",\"status\":\"missing\",\"pill\":\"未安装\",\"action\":\"安装\",\"hasOpen\":true,\"height\":38},{\"app\":\"AE\",\"version\":\"2026\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213023933\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2026\",\"status\":\"outdated\",\"pill\":\"已安装旧版\",\"action\":\"更新\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"2025\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213023933\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2025_0A1B2C3D\",\"status\":\"current\",\"pill\":\"已是最新\",\"action\":\"重新部署\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"2026\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213023933\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2026_11223344\",\"status\":\"outdated\",\"pill\":\"已安装旧版\",\"action\":\"更新\",\"hasOpen\":true,\"height\":38},{\"app\":\"Blender\",\"version\":\"4.2\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213023933\\\\plugin-targets\\\\blender\\\\appdata\\\\4.2\\\\scripts\\\\addons\",\"status\":\"missing\",\"pill\":\"未安装\",\"action\":\"安装\",\"hasOpen\":true,\"height\":38},{\"app\":\"Blender\",\"version\":\"4.5\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213023933\\\\plugin-targets\\\\blender\\\\appdata\\\\4.5\\\\scripts\\\\addons\",\"status\":\"current\",\"pill\":\"已是最新\",\"action\":\"重新部署\",\"hasOpen\":true,\"height\":38}]"
+      "detail": "[{\"app\":\"AE\",\"version\":\"2025\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213031921\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2025\",\"versionText\":\"2025\",\"versionTitle\":\"Adobe After Effects 2025\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213031921\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2025\",\"openAct\":\"open-folder\",\"openDisabled\":false,\"status\":\"missing\",\"pill\":\"未安装\",\"action\":\"安装\",\"hasOpen\":true,\"height\":38},{\"app\":\"AE\",\"version\":\"2026\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213031921\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2026\",\"versionText\":\"2026\",\"versionTitle\":\"Adobe After Effects 2026\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213031921\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2026\\\\Support Files\\\\Scripts\\\\ScriptUI Panels\\\\项目规范助手.jsx\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"outdated\",\"pill\":\"已安装旧版\",\"action\":\"更新\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"2025\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213031921\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2025_0A1B2C3D\",\"versionText\":\"2025\",\"versionTitle\":\"Maxon Cinema 4D 2025_0A1B2C3D\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213031921\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2025_0A1B2C3D\\\\plugins\\\\ProjectSpecHelper\\\\ProjectSpecHelper.pyp\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"current\",\"pill\":\"已是最新\",\"action\":\"重新部署\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"2026\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213031921\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2026_11223344\",\"versionText\":\"2026\",\"versionTitle\":\"Maxon Cinema 4D 2026_11223344\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213031921\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2026_11223344\\\\plugins\\\\ProjectSpecHelper\\\\ProjectSpecHelper.pyp\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"outdated\",\"pill\":\"已安装旧版\",\"action\":\"更新\",\"hasOpen\":true,\"height\":38},{\"app\":\"Blender\",\"version\":\"4.2\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213031921\\\\plugin-targets\\\\blender\\\\appdata\\\\4.2\\\\scripts\\\\addons\",\"versionText\":\"4.2\",\"versionTitle\":\"Blender 4.2\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213031921\\\\plugin-targets\\\\blender\\\\appdata\\\\4.2\\\\scripts\\\\addons\",\"openAct\":\"open-folder\",\"openDisabled\":false,\"status\":\"missing\",\"pill\":\"未安装\",\"action\":\"安装\",\"hasOpen\":true,\"height\":38},{\"app\":\"Blender\",\"version\":\"4.5\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213031921\\\\plugin-targets\\\\blender\\\\appdata\\\\4.5\\\\scripts\\\\addons\",\"versionText\":\"4.5\",\"versionTitle\":\"Blender 4.5\",\"versionClipped\":false,\"openPath\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213031921\\\\plugin-targets\\\\blender\\\\appdata\\\\4.5\\\\scripts\\\\addons\\\\project_spec_helper.py\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"current\",\"pill\":\"已是最新\",\"action\":\"重新部署\",\"hasOpen\":true,\"height\":38}]"
     },
     {
       "name": "插件目标为单行布局",
@@ -853,5 +893,5 @@
       "detail": "[38,38,38,38,38,38]"
     }
   ],
-  "finishedAt": "2026-12-13T02:39:54.882Z"
+  "finishedAt": "2026-12-13T03:19:44.523Z"
 }

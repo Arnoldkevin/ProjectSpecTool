@@ -31,13 +31,23 @@
     "13-插件-窄窗-1280.png",
     "14-插件-窄窗-900.png",
     "15-插件-窄窗-640.png",
-    "18-重启-按月保持.png"
+    "16-C4D-版本徽标-640.png",
+    "17-最近改动-900-检查器.png",
+    "18-项目详情-900-检查器.png",
+    "19-最近改动-125%-检查器.png",
+    "20-项目详情-125%-检查器.png",
+    "21-最近改动-深色-页头.png",
+    "22-最近改动-深色-检查器.png",
+    "23-项目详情-深色-检查器.png",
+    "24-产出-深色-用途说明.png",
+    "25-最近改动-未激活项目-灰色chip.png",
+    "26-重启-按月保持.png"
   ],
   "suites": {
     "full": {
       "pass": true,
-      "total": 58,
-      "passed": 58
+      "total": 95,
+      "passed": 95
     },
     "restart": {
       "pass": true,
@@ -45,8 +55,8 @@
       "passed": 4
     }
   },
-  "checksTotal": 62,
-  "checksPassed": 62,
+  "checksTotal": 99,
+  "checksPassed": 99,
   "realProjectRoot": {
     "before": {
       "count": 28189,
@@ -63,5 +73,5 @@
     "after": 9,
     "unchanged": true
   },
-  "generatedAt": "2026-12-13T02:39:22.592Z"
+  "generatedAt": "2026-12-13T03:16:34.563Z"
 }

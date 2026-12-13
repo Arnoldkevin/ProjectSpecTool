@@ -48,13 +48,16 @@ const paths = {
   oldUserRoot: path.join(base, 'olduser-root'),
   userDataOld: path.join(base, 'userdata-old'),
   userDataMigrate: path.join(base, 'userdata-migrate'),
+  userDataMigrateWeek: path.join(base, 'userdata-migrate-week'),
+  userDataMigrateUserMonth: path.join(base, 'userdata-migrate-user-month'),
   pluginTargets: path.join(base, 'plugin-targets'),
   demoFull: path.join(base, 'demo-projects-full'),
   demoEmpty: path.join(base, 'demo-projects-empty'),
   demoOld: path.join(base, 'demo-projects-old')
 };
 for (const k of ['writeRoot', 'userDataWrite', 'onboardRoot', 'userDataOnboard',
-  'emptyRoot', 'userDataEmpty', 'oldUserRoot', 'userDataOld', 'userDataMigrate', 'pluginTargets']) mkdirp(paths[k]);
+  'emptyRoot', 'userDataEmpty', 'oldUserRoot', 'userDataOld', 'userDataMigrate',
+  'userDataMigrateWeek', 'userDataMigrateUserMonth', 'pluginTargets']) mkdirp(paths[k]);
 
 const fixture = spawnSync(process.execPath, [path.join(appDir, 'scripts', 'build-write-fixture.js'), paths.writeRoot], { stdio: 'inherit' });
 if (fixture.status !== 0) { console.error('[rc19-reg] 写入 fixture 生成失败'); process.exit(1); }
@@ -94,6 +97,39 @@ fs.writeFileSync(path.join(paths.userDataMigrate, 'config.json'), JSON.stringify
   ui: {
     theme: 'light', zoomScale: 100, fontFamily: 'default', fontSize: 'standard', density: 'standard',
     accent: 'jade', motion: 'standard', sidebarWidth: 240, timeFormat: 'relative', timeGroup: 'month'
+  }
+}, null, 2) + '\n', 'utf8');
+
+/* week 无 explicit：RC18 自动迁移不会写 week，应视为用户选择保留。 */
+fs.writeFileSync(path.join(paths.userDataMigrateWeek, 'config.json'), JSON.stringify({
+  projectsRoot: paths.writeRoot,
+  defaultAuthor: '凯文',
+  lastProjectPath: '',
+  defaultResolution: '1080p',
+  onboardingCompleted: true,
+  firstRunCompleted: true,
+  settingsSection: 'root',
+  ui: {
+    theme: 'light', zoomScale: 100, fontFamily: 'default', fontSize: 'standard', density: 'standard',
+    accent: 'jade', motion: 'standard', sidebarWidth: 240, timeFormat: 'relative', timeGroup: 'week'
+  }
+}, null, 2) + '\n', 'utf8');
+
+/* 用户显式选择的 month（explicit=true，且老配置也有 wallGroupMode=month）不得被迁移回正。 */
+fs.writeFileSync(path.join(paths.userDataMigrateUserMonth, 'config.json'), JSON.stringify({
+  projectsRoot: paths.writeRoot,
+  defaultAuthor: '凯文',
+  lastProjectPath: '',
+  defaultResolution: '1080p',
+  onboardingCompleted: true,
+  firstRunCompleted: true,
+  wallGroupMode: 'month',
+  wallCollapsedMonths: [],
+  settingsSection: 'root',
+  ui: {
+    theme: 'light', zoomScale: 100, fontFamily: 'default', fontSize: 'standard', density: 'standard',
+    accent: 'jade', motion: 'standard', sidebarWidth: 240, timeFormat: 'relative',
+    timeGroup: 'month', timeGroupExplicit: true
   }
 }, null, 2) + '\n', 'utf8');
 
@@ -231,6 +267,20 @@ results.migratePersist = runApp('切按月至重启保持', {
   PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
 });
 results.migratePersist.report = readReport('rc19-reg-migrate-persist.json');
+
+results.migrateWeek = runApp('week 不被迁移重置', {
+  PST_CAPTURE_DIR: outDir, PST_RC19_REG: 'migrate-week',
+  PST_E2E_ROOT: paths.writeRoot, PST_USER_DATA: paths.userDataMigrateWeek,
+  PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
+});
+results.migrateWeek.report = readReport('rc19-reg-migrate-week.json');
+
+results.migrateUserMonth = runApp('显式 month 不被迁移重置', {
+  PST_CAPTURE_DIR: outDir, PST_RC19_REG: 'migrate-user-month',
+  PST_E2E_ROOT: paths.writeRoot, PST_USER_DATA: paths.userDataMigrateUserMonth,
+  PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
+});
+results.migrateUserMonth.report = readReport('rc19-reg-migrate-user-month.json');
 
 const afterReal = snapshot('D:\\Project\\2026');
 const afterPlugins = snapshotPlugins();
