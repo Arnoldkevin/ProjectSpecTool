@@ -101,6 +101,33 @@ function writeJsonAtomic(filePath, obj) {
   writeFileAtomic(filePath, JSON.stringify(obj, null, 2) + '\n');
 }
 
+/* 自动化测试模式：PST_USER_DATA（测试 userData）或任意 PST_* 环境变量。
+ * 该模式下配置缺失时严禁迁移开发机的 app/config.json：它通常指向真实项目根目录，
+ * 临时 userData 一旦缺配置就会把真实根带进测试，进而可能误写真实目录。 */
+function isTestMode() {
+  if (process.env.PST_USER_DATA) return true;
+  return Object.keys(process.env).some(k => k.indexOf('PST_') === 0);
+}
+
+/* 测试模式允许写入的根目录：PST_TEST_ROOT 优先，兼容旧测试的 PST_E2E_ROOT。
+ * 新建项目必须落在该目录内，否则直接中止；两者都没设置时同样中止。 */
+function testWriteRoot() {
+  const v = process.env.PST_TEST_ROOT || process.env.PST_E2E_ROOT || '';
+  return v ? path.resolve(String(v)) : '';
+}
+
+/* 测试模式配置缺失时强制播种的根：只认显式的 PST_TEST_ROOT；
+ * 旧测试的 PST_E2E_ROOT 在非引导场景（未设 IGNORE_LEGACY_CONFIG）下也接受，
+ * 引导类测试会显式忽略旧配置，保持空根以走首次引导。 */
+function forcedTestSeedRoot() {
+  if (!isTestMode()) return '';
+  if (process.env.PST_TEST_ROOT) return path.resolve(String(process.env.PST_TEST_ROOT));
+  if (process.env.PST_E2E_ROOT && process.env.PST_E2E_IGNORE_LEGACY_CONFIG !== '1') {
+    return path.resolve(String(process.env.PST_E2E_ROOT));
+  }
+  return '';
+}
+
 /* 首次运行：把包内 config.example.json 播种到 userData；
  * 旧版 APP_DIR/config.json 存在且 userData 还没有配置时，先迁移旧配置。
  * 迁移后只读写 userData，旧文件保留不动（不影响新版运行）。 */
@@ -113,9 +140,11 @@ function ensureConfigSeeded() {
   if (fs.existsSync(cfgPath)) return { seeded: false, from: 'userData' };
 
   // 旧位置迁移（开发目录里通常有 config.json）
+  // 测试模式严禁迁移：开发机 config.json 可能指向真实项目根目录，临时 userData
+  // 缺配置时会被带到真实根；测试请显式写 config 或用 PST_TEST_ROOT 指定测试根。
   // 首次启动引导 E2E 需要干净配置，可用 PST_E2E_IGNORE_LEGACY_CONFIG 跳过迁移。
   try {
-    if (process.env.PST_E2E_IGNORE_LEGACY_CONFIG !== '1' && fs.existsSync(LEGACY_CONFIG_PATH)) {
+    if (!isTestMode() && process.env.PST_E2E_IGNORE_LEGACY_CONFIG !== '1' && fs.existsSync(LEGACY_CONFIG_PATH)) {
       const raw = fs.readFileSync(LEGACY_CONFIG_PATH);
       writeFileAtomic(cfgPath, raw);
       return { seeded: true, from: 'legacy' };
@@ -129,8 +158,14 @@ function ensureConfigSeeded() {
     ? example
     : { projectsRoot: '', defaultAuthor: '', lastProjectPath: '', defaultResolution: '1080p' };
   if (!Object.prototype.hasOwnProperty.call(cfg, 'onboardingCompleted')) cfg.onboardingCompleted = false;
+  // 测试模式配置缺失时强制播种测试根（若已显式提供），绝不继承真实根。
+  const forcedRoot = forcedTestSeedRoot();
+  if (forcedRoot) {
+    cfg.projectsRoot = forcedRoot;
+    cfg.onboardingCompleted = true;
+  }
   writeJsonAtomic(cfgPath, cfg);
-  return { seeded: true, from: 'example' };
+  return { seeded: true, from: forcedRoot ? 'test-root' : 'example' };
 }
 
 function readConfigObject() {
@@ -491,6 +526,10 @@ function planProjectCreate(payload) {
       target = path.resolve(root, folderName);
       if (path.dirname(target).toLowerCase() !== path.resolve(root).toLowerCase() || !isInsideOrEqual(root, target)) {
         errors.path = '拒绝越界操作：目标文件夹不在当前项目根目录内';
+      } else if (isTestMode() && !(testWriteRoot() && isInsideOrEqual(testWriteRoot(), target))) {
+        // 防回归：测试模式只允许写入 PST_TEST_ROOT / PST_E2E_ROOT 之内。
+        // 临时 userData 缺配置或配置被改坏时，宁可中止也不碰真实项目目录。
+        errors.path = '测试模式：拒绝在测试根目录之外创建项目' + (testWriteRoot() ? '（' + target + '）' : '（未设置 PST_TEST_ROOT / PST_E2E_ROOT）');
       } else if (fs.existsSync(target)) {
         errors.path = '目标文件夹已存在：' + folderName;
       } else if (target.length > 240) {
@@ -2814,8 +2853,9 @@ async function runWriteScenarios(win, dir) {
     cfg.projectsRoot = prevRoot;
     saveConfigObject(cfg);
 
-    // 7) 旧配置迁移（仅开发目录存在 config.json 时）
-    if (fs.existsSync(LEGACY_CONFIG_PATH)) {
+    // 7) 旧配置迁移（仅真实运行且开发目录存在 config.json 时）
+    // 测试模式已禁止迁移开发机配置（可能指向真实项目根），此处相应跳过。
+    if (!isTestMode() && fs.existsSync(LEGACY_CONFIG_PATH)) {
       const cfgFile = userConfigPath();
       const backup = fs.existsSync(cfgFile) ? fs.readFileSync(cfgFile) : null;
       try {

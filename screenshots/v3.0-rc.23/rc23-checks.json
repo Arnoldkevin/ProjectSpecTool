@@ -257,6 +257,11 @@
       "detail": "{\"root\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-shots\\\\DemoProjects\",\"dirs\":8}"
     },
     {
+      "name": "测试根目录位于 PST_TEST_ROOT 内（防真实根回退）",
+      "pass": true,
+      "detail": "{\"testRoot\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-shots\\\\DemoProjects\",\"root\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-shots\\\\DemoProjects\"}"
+    },
+    {
       "name": "编号自动填入下一个可用值",
       "pass": true,
       "detail": "P009"
@@ -278,6 +283,11 @@
     },
     {
       "name": "显示完整文件夹名与路径预览",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-shots\\DemoProjects\\P009_20261213_测试客户_新建验证片"
+    },
+    {
+      "name": "预览目标路径位于测试根之内（写入前断言）",
       "pass": true,
       "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-shots\\DemoProjects\\P009_20261213_测试客户_新建验证片"
     },
@@ -305,6 +315,11 @@
       "name": "后端直接拒绝重复编号（绕过界面也无法创建）",
       "pass": true,
       "detail": "{\"ok\":false,\"error\":\"项目编号 P008 已存在\",\"field\":\"id\"}"
+    },
+    {
+      "name": "占位文件位于测试根之内（写入前断言）",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-shots\\DemoProjects\\P020_20261213_占用客户_已存在目录"
     },
     {
       "name": "目标文件夹已存在时明确报错并禁止创建",
@@ -340,6 +355,11 @@
       "name": "新项目出现在项目列表（空项目也可扫描到）",
       "pass": true,
       "detail": "{\"id\":\"P009\",\"name\":\"新建验证片\",\"client\":\"测试客户\",\"count\":0,\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-shots\\\\DemoProjects\\\\P009_20261213_测试客户_新建验证片\"}"
+    },
+    {
+      "name": "新项目创建路径位于测试根内",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-shots\\DemoProjects\\P009_20261213_测试客户_新建验证片"
     },
     {
       "name": "创建后目录存在、文件数为 0、标准子目录已建",
@@ -378,5 +398,5 @@
     }
   ],
   "pass": true,
-  "finishedAt": "2026-12-13T13:35:07.464Z"
+  "finishedAt": "2026-12-13T13:59:24.057Z"
 }

@@ -31,9 +31,23 @@ const demoRoot = path.join(tempBase, 'DemoProjects');
 const userData = path.join(tempBase, 'userdata');
 const pluginTargets = path.join(tempBase, 'plugin-targets');
 const sourceDemo = path.join(repoDir, 'demo-projects');
+const realProjectRoot = 'D:\\Project\\2026';
 
 function log(msg) { console.log('[rc23-shots] ' + msg); }
 function mkdirp(d) { fs.mkdirSync(d, { recursive: true }); }
+function isInsideDir(parent, child) {
+  const p = path.resolve(parent).toLowerCase();
+  const c = path.resolve(child).toLowerCase();
+  return c === p || c.indexOf(p + path.sep) === 0;
+}
+
+/* 防回归：测试根必须落在系统临时目录内，且绝不能落在真实项目根内。 */
+const demoInsideTemp = isInsideDir(tempBase, demoRoot);
+const demoInsideReal = isInsideDir(realProjectRoot, demoRoot);
+if (!demoInsideTemp || demoInsideReal) {
+  console.error('[rc23-shots] 测试根不安全，已中止：' + demoRoot + '（temp=' + demoInsideTemp + ', real=' + demoInsideReal + '）');
+  process.exit(1);
+}
 
 function listProjectDirs(dir) {
   try {
@@ -165,6 +179,7 @@ const res = spawnSync(electronPath, ['.'], {
     PST_CAPTURE_DIR: shots,
     PST_RC23_CAPTURE: 'full',
     PST_USER_DATA: userData,
+    PST_TEST_ROOT: demoRoot,
     PST_INSTALL_DIR_OVERRIDE: 'Z:\\ProjectSpecTool',
     PST_PLUGIN_TARGET_OVERRIDE: pluginTargets,
     PST_PLUGIN_E2E: '1',
@@ -188,13 +203,14 @@ const fullReport = readReport('rc23-checks.json');
 const checks = fullReport ? fullReport.checks : [];
 const createdProjects = listProjectDirs(demoRoot);
 const created = createdProjects.filter(n => !projects.includes(n));
-const pass = !!(runOk && fullReport && fullReport.pass && realUnchanged && pluginsUnchanged && sourceDemoUnchanged);
+const pass = !!(runOk && fullReport && fullReport.pass && realUnchanged && pluginsUnchanged && sourceDemoUnchanged && demoInsideTemp && !demoInsideReal);
 
 const summary = {
   pass,
   binary: 'electron-dev',
   demoRoot,
   demoRootKind: 'temporary',
+  testRootSafety: { insideTemp: demoInsideTemp, insideRealProjectRoot: demoInsideReal },
   projects,
   projectsAfter: createdProjects,
   createdByTest: created,
@@ -218,6 +234,7 @@ console.log((fullReport && fullReport.pass ? 'PASS  ' : 'FAIL  ') + 'full  ' +
   (fullReport ? fullReport.checks.filter(c => c.pass).length + '/' + fullReport.checks.length : '缺少报告'));
 for (const c of checks.filter(c => !c.pass)) console.log('  FAIL ' + c.name + ' :: ' + c.detail);
 console.log('本次创建的项目：' + (created.length ? created.join(', ') : '无'));
+console.log('测试根位于临时目录且不在真实项目根内：' + (demoInsideTemp && !demoInsideReal ? '是' : '否'));
 console.log('真实项目目录未变化：' + (realUnchanged ? '是' : '否') + '（' + afterReal.count + ' 个文件）');
 console.log('真实插件文件未变化：' + (pluginsUnchanged ? '是' : '否') + '（' + afterPlugins.length + ' 个）');
 console.log('仓库示例目录未变化：' + (sourceDemoUnchanged ? '是' : '否'));

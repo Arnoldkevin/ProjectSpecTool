@@ -3,6 +3,10 @@
   "binary": "electron-dev",
   "demoRoot": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-shots\\DemoProjects",
   "demoRootKind": "temporary",
+  "testRootSafety": {
+    "insideTemp": true,
+    "insideRealProjectRoot": false
+  },
   "projects": [
     "P001_20261028_星河汽车_品牌TVC",
     "P002_20261122_新岚科技_产品宣传片",
@@ -52,11 +56,11 @@
   ],
   "suite": {
     "pass": true,
-    "total": 75,
-    "passed": 75
+    "total": 79,
+    "passed": 79
   },
-  "checksTotal": 75,
-  "checksPassed": 75,
+  "checksTotal": 79,
+  "checksPassed": 79,
   "zeroWrite": {
     "realProjectRoot": {
       "path": "D:\\Project\\2026",
@@ -87,5 +91,5 @@
       "unchanged": true
     }
   },
-  "generatedAt": "2026-12-13T13:35:09.692Z"
+  "generatedAt": "2026-12-13T13:59:26.258Z"
 }

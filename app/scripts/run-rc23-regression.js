@@ -38,6 +38,12 @@ const outDir = process.env.PST_RC23_REG_OUT
 function mkdirp(d) { fs.mkdirSync(d, { recursive: true }); }
 function rm(d) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) {} }
 function log(m) { console.log('[rc23-reg] ' + m); }
+function isInsideDir(parent, child) {
+  const p = path.resolve(parent).toLowerCase();
+  const c = path.resolve(child).toLowerCase();
+  return c === p || c.indexOf(p + path.sep) === 0;
+}
+const realProjectRoot = 'D:\\Project\\2026';
 
 mkdirp(base);
 mkdirp(outDir);
@@ -62,6 +68,14 @@ const paths = {
 for (const k of ['writeRoot', 'userDataWrite', 'onboardRoot', 'userDataOnboard',
   'emptyRoot', 'userDataEmpty', 'oldUserRoot', 'userDataOld', 'userDataMigrate',
   'userDataMigrateWeek', 'userDataMigrateUserMonth', 'pluginTargets']) mkdirp(paths[k]);
+
+/* 防回归：所有测试根必须位于本次临时 base 内，且绝不能落在真实项目根内。 */
+const testRoots = [base].concat(Object.values(paths));
+const unsafeRoots = testRoots.filter(p => !isInsideDir(base, p) || isInsideDir(realProjectRoot, p));
+if (unsafeRoots.length) {
+  console.error('[rc23-reg] 测试根不安全，已中止：' + unsafeRoots.join(' | '));
+  process.exit(1);
+}
 
 const fixture = spawnSync(process.execPath, [path.join(appDir, 'scripts', 'build-write-fixture.js'), paths.writeRoot], { stdio: 'inherit' });
 if (fixture.status !== 0) { console.error('[rc23-reg] 写入 fixture 生成失败'); process.exit(1); }
@@ -298,10 +312,11 @@ for (const r of Object.values(results)) {
   passed += checks.filter(c => c.pass).length;
 }
 const appOk = Object.values(results).every(r => r.ok && r.report && r.report.pass);
-const pass = appOk && realUnchanged && pluginsUnchanged;
+const pass = appOk && realUnchanged && pluginsUnchanged && unsafeRoots.length === 0;
 
 const summary = {
   pass,
+  testRootSafety: { base, checked: testRoots.length, unsafe: unsafeRoots.length },
   suites: Object.fromEntries(Object.entries(results).map(([k, v]) => [k, {
     exitOk: v.ok,
     status: v.status,

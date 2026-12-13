@@ -70,6 +70,12 @@ async function runRegression(ctx) {
   const rectLike = (a, b) => !!(a && b && Math.abs(a.left - b.left) <= 1 && Math.abs(a.right - b.right) <= 1);
 
   const tempRoot = process.env.PST_E2E_ROOT;
+  const insidePath = (parent, child) => {
+    if (!parent || !child) return false;
+    const p = path.resolve(parent).toLowerCase();
+    const c = path.resolve(child).toLowerCase();
+    return c === p || c.indexOf(p + path.sep) === 0;
+  };
   let origDialog = null;
 
   try {
@@ -863,6 +869,8 @@ async function runRegression(ctx) {
       const npP0 = await js('window.__pst.newProjectPreview()');
       check(!!npDom0 && npDom0.open && npDom0.dirs.length === 8 && npDom0.root.length > 0,
         '弹窗展示只读根目录与 8 个标准一级目录', JSON.stringify({ root: npDom0 && npDom0.root, dirs: npDom0 && npDom0.dirs.length }));
+      check(!!tempRoot && insidePath(tempRoot, npDom0 && npDom0.root),
+        '测试模式根目录位于 PST_E2E_ROOT 内（防真实根回退）', JSON.stringify({ tempRoot, root: npDom0 && npDom0.root }));
       check(/^P\d+$/.test(npV0.id || '') && npP0 && npP0.date && npP0.template === '{ID}_{DATE}_{CLIENT}_{PROJECT}',
         '编号自动建议、日期与命名模板来自 rules.json', JSON.stringify({ id: npV0.id, date: npP0 && npP0.date, template: npP0 && npP0.template }));
       check(!!npDom0 && npDom0.createDisabled && !!npP0 && !!npP0.errors.name && !!npP0.errors.client,
@@ -874,6 +882,7 @@ async function runRegression(ctx) {
       check(!!npP1 && new RegExp('^P\\d+_' + npP1.date + '_回归客户_回归新建片$').test(npP1.folderName || '') &&
         npP1.topDirs.length === 8 && npP1.leafCount === 36 && npP1.path.indexOf(npDom0.root) === 0,
         '文件夹名 / 完整路径 / 8+36 目录预览正确', JSON.stringify({ folder: npP1 && npP1.folderName, tops: npP1 && npP1.topDirs.length, leaf: npP1 && npP1.leafCount }));
+      check(!!tempRoot && !!npP1 && insidePath(tempRoot, npP1.path), '预览目标路径位于测试根之内（写入前断言）', npP1 && npP1.path);
 
       await js('(function(){var e=document.getElementById("np-name");e.value="非法/名称*测试";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
       await waitJs('(function(){var p=window.__pst.newProjectPreview();return !!p&&p.folderName.indexOf("非法-名称-测试")>=0;})()', 6000);
@@ -893,6 +902,8 @@ async function runRegression(ctx) {
       // 目标路径已存在：用同名文件占位（scanProjects 只认目录，从而单独验证 existsSync 分支）
       const stamp23 = npP1.date;
       const occupied23 = path.join(npDom0.root, 'P030_' + stamp23 + '_占位客户_已存在目录');
+      check(!!tempRoot && insidePath(tempRoot, occupied23), '占位文件位于测试根之内（写入前断言）', occupied23);
+      if (!tempRoot || !insidePath(tempRoot, occupied23)) throw new Error('占位文件不在测试根内，已中止写入：' + occupied23);
       fs.writeFileSync(occupied23, 'keep', 'utf8');
       await js('(function(){var i=document.getElementById("np-id");i.value="P030";i.dispatchEvent(new Event("input",{bubbles:true}));'
         + 'var n=document.getElementById("np-name");n.value="已存在目录";n.dispatchEvent(new Event("input",{bubbles:true}));'
@@ -903,6 +914,24 @@ async function runRegression(ctx) {
       check(!!existBackend && existBackend.ok === false && /已存在/.test(existBackend.error || ''), '主进程拒绝覆盖已存在路径', JSON.stringify(existBackend));
       check(fs.existsSync(occupied23) && fs.readFileSync(occupied23, 'utf8') === 'keep', '已存在路径内容零改动');
       fs.rmSync(occupied23, { force: true });
+
+      // 防回归：把根临时指向测试根之外的临时目录，主进程必须拒绝创建（绝不落盘）
+      const cfgFile23 = ctx.userConfigPath();
+      const cfgBackup23 = fs.readFileSync(cfgFile23);
+      const outsideRoot23 = path.join(path.dirname(tempRoot), 'rc23-outside-test-root');
+      fs.mkdirSync(outsideRoot23, { recursive: true });
+      try {
+        const cfgObj23 = JSON.parse(cfgBackup23.toString('utf8'));
+        cfgObj23.projectsRoot = outsideRoot23;
+        fs.writeFileSync(cfgFile23, JSON.stringify(cfgObj23, null, 2) + '\n', 'utf8');
+        const outsideCreate23 = await apiCall('window.api.createProject(' + JSON.stringify({ id: 'P031', name: '越界测试', client: '测试客户' }) + ')');
+        check(!!outsideCreate23 && outsideCreate23.ok === false && /测试根/.test(outsideCreate23.error || ''),
+          '测试模式拒绝在测试根之外创建项目', JSON.stringify(outsideCreate23));
+        const outsideTarget23 = path.join(outsideRoot23, 'P031_' + stamp23 + '_测试客户_越界测试');
+        check(!fs.existsSync(outsideTarget23), '测试根之外没有留下目录', outsideTarget23);
+      } finally {
+        fs.writeFileSync(cfgFile23, cfgBackup23);
+      }
       await js('window.__pst.refreshNewProjectPreview()');
       await sleep(300);
 
@@ -917,6 +946,7 @@ async function runRegression(ctx) {
         await js('window.__pst.projectList().length') + ' / 原 ' + projBefore.length);
       const createdProj = (await js('window.__pst.projectList()')).find(p => p.id === createId);
       check(!!createdProj, '空项目也出现在项目列表（扫描可见）', JSON.stringify(createdProj));
+      check(!!createdProj && insidePath(tempRoot, createdProj.path), '新项目创建路径位于测试根内', createdProj && createdProj.path);
       const tree = createdProj ? countTree(createdProj.path) : null;
       check(!!tree && tree.files === 0 && tree.dirs >= 40, '新建目录仅含标准子目录、工程文件数为 0', JSON.stringify(tree));
       const topDirs23 = createdProj ? fs.readdirSync(createdProj.path).filter(n => {
@@ -927,6 +957,20 @@ async function runRegression(ctx) {
       check(/空项目/.test(await textOf('.empty-title')), '空项目详情显示「空项目 · 待建工程」', await textOf('.empty-title'));
       await apply({ page: 'all', wallMode: 'list', query: '' });
       check((await js('window.__pst.wallEmptyBadges()')) > 0, '全部项目列表为空项目显示「空项目」标记');
+
+      // 防回归：配置缺失时测试模式必须播种测试根，绝不能继承开发机真实根
+      const cfgPath23 = ctx.userConfigPath();
+      const cfgBackupFinal = fs.readFileSync(cfgPath23);
+      try {
+        fs.unlinkSync(cfgPath23);
+        const missingInfo23 = await apiCall('window.api.getCreateProjectInfo()');
+        check(!!missingInfo23 && missingInfo23.ok && insidePath(tempRoot, missingInfo23.root),
+          '配置缺失时强制使用测试根，不回退真实项目根', JSON.stringify({ root: missingInfo23 && missingInfo23.root, tempRoot }));
+        check(!!missingInfo23 && path.resolve(missingInfo23.root || '').toLowerCase() !== path.resolve('D:\\Project\\2026').toLowerCase(),
+          '配置缺失时未命中开发机真实项目根');
+      } finally {
+        fs.writeFileSync(cfgPath23, cfgBackupFinal);
+      }
       await apply({ page: 'recent', query: '' });
 
       await apply({ page: 'recent' });

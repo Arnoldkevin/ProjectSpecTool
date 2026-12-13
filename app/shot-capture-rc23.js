@@ -74,6 +74,13 @@ async function runShotCapture({ win, dir, mode, state }) {
     })(root, 0);
     return { files, dirs };
   };
+  const testRoot = process.env.PST_TEST_ROOT ? path.resolve(process.env.PST_TEST_ROOT) : '';
+  const insideTestRoot = p => {
+    if (!testRoot || !p) return false;
+    const r = testRoot.toLowerCase();
+    const x = path.resolve(p).toLowerCase();
+    return x === r || x.indexOf(r + path.sep) === 0;
+  };
 
   const out = { mode, checks, pass: false, finishedAt: '' };
   const finish = () => {
@@ -291,6 +298,8 @@ async function runShotCapture({ win, dir, mode, state }) {
   const npVals = await js('window.__pst.newProjectValues()');
   check(!!npEmpty && npEmpty.open && npEmpty.dirs.length >= 5 && npEmpty.root.length > 0,
     '弹窗显示只读根目录与标准目录清单', JSON.stringify({ root: npEmpty && npEmpty.root, dirs: npEmpty && npEmpty.dirs.length }));
+  check(!!testRoot && insideTestRoot(npEmpty.root), '测试根目录位于 PST_TEST_ROOT 内（防真实根回退）',
+    JSON.stringify({ testRoot, root: npEmpty && npEmpty.root }));
   check(!!npVals && /^P\d+$/.test(npVals.id) && npVals.id.length > 1, '编号自动填入下一个可用值', npVals && npVals.id);
   const npBlankPreview = await js('window.__pst.newProjectPreview()');
   check(!!npBlankPreview && !!npBlankPreview.errors.name && !!npBlankPreview.errors.client && npBlankPreview.canCreate === false,
@@ -306,6 +315,7 @@ async function runShotCapture({ win, dir, mode, state }) {
     '文件夹名按 编号_日期_客户_项目名 生成', npFilled && npFilled.folderName);
   check(!!npFilled && !!npFilled.path && npFilled.path.indexOf(npEmpty.root) === 0,
     '显示完整文件夹名与路径预览', npFilled && npFilled.path);
+  check(!!npFilled && insideTestRoot(npFilled.path), '预览目标路径位于测试根之内（写入前断言）', npFilled && npFilled.path);
   check(!!npFilled && npFilled.topDirs.length >= 5 && npFilled.leafCount >= 10,
     '目录清单来自现有标准目录模板', npFilled && JSON.stringify({ tops: npFilled.topDirs, leaf: npFilled.leafCount }));
   await shot('14-新建项目-填写-浅色.png');
@@ -337,6 +347,8 @@ async function runShotCapture({ win, dir, mode, state }) {
   /* 目标文件夹已存在：禁止创建、绝不覆盖 */
   const stamp = npFilled.date;
   const occupiedPath = path.join(npEmpty.root, 'P020_' + stamp + '_占用客户_已存在目录');
+  check(insideTestRoot(occupiedPath), '占位文件位于测试根之内（写入前断言）', occupiedPath);
+  if (!insideTestRoot(occupiedPath)) throw new Error('占位文件不在测试根内，已中止写入：' + occupiedPath);
   // 用同名文件占位：scanProjects 只认目录，不会触发重复编号，从而单独验证「目标已存在」分支。
   fs.writeFileSync(occupiedPath, 'keep', 'utf8');
   await setInput('#np-id', 'P020');
@@ -375,6 +387,7 @@ async function runShotCapture({ win, dir, mode, state }) {
     (await projectCountNow()) + ' / 原 ' + beforeProjects);
   const npCreated = (await js('window.__pst.projectList()')).find(p => p.id === validId);
   check(!!npCreated, '新项目出现在项目列表（空项目也可扫描到）', JSON.stringify(npCreated));
+  check(!!npCreated && insideTestRoot(npCreated.path), '新项目创建路径位于测试根内', npCreated && npCreated.path);
   const createdFs = npCreated ? fileCount(npCreated.path) : null;
   check(!!createdFs && createdFs.files === 0 && createdFs.dirs >= 6,
     '创建后目录存在、文件数为 0、标准子目录已建', JSON.stringify(createdFs));
