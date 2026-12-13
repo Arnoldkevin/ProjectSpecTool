@@ -1084,7 +1084,7 @@ function detailView(){
     filterRow = '<div class="filterrow">' + engChips + searchBox('detail', S.query.detail, '搜索工程名、路径或备注') + '</div>';
     var groups = timeGroupsOf(engs, null, timeGroupMode());
     var engTable = engs.length ? '<div class="thead thead-eng thead-flat">' +
-      '<div>标记</div><div>工程</div><div>类型</div><div>所在目录</div><div class="r">最近修改</div><div class="r">大小</div></div>' +
+      '<div>标记</div><div>工程</div><div>类型</div><div class="r">最近修改</div><div class="r">大小</div></div>' +
       groups.map(function(g){
         return '<section class="dgroup"><div class="gh"><span class="gh-t">' + g.title + '</span>' +
           '<span class="ln"></span><span class="n">' + g.items.length + ' 个工程</span></div>' +
@@ -1094,7 +1094,6 @@ function detailView(){
               '<div style="min-width:0"><div class="rname-line"><span class="rname" title="' + esc(e.name) + '">' + esc(e.name) + '</span>' + markLabelHtml(e.mark) + '</div>' +
                 '<div class="rnote' + (e.note ? '' : ' is-empty') + '" title="' + esc(e.note ? firstLine(e.note) : '无备注') + '">' + esc(e.note ? firstLine(e.note) : '无备注') + '</div></div>' +
               '<div>' + kindIconHtml(e.kind) + '</div>' +
-              '<div class="cell-ell muted" style="font-family:var(--mono);font-size:var(--fs-xs)" title="' + esc(e.relPath) + '">' + esc(e.relPath) + '</div>' +
               '<div class="mod" title="' + esc(e.modified || '') + '">' + esc(displayTime(e.time, e.modified, e.mtime)) + '</div>' +
               '<div class="size">' + esc(e.sizeLabel || '') + '</div>' +
             '</div>';
@@ -4129,6 +4128,28 @@ window.__pst = {
         wrapBg: getComputedStyle(n).backgroundColor, wrapBorder: getComputedStyle(n).borderTopColor };
     });
     return { count: imgs.length, textBadges: document.querySelectorAll('.page[data-page="recent"] .rrow .kind, .page-detail .erow .kind').length, imgs: imgs };
+  },
+  detailEngLayout: function(){
+    var head = document.querySelector('.page-detail .thead-eng');
+    var row = document.querySelector('.page-detail .erow');
+    var tracks = [];
+    if (row) {
+      tracks = getComputedStyle(row).gridTemplateColumns.split(/\s+/).filter(Boolean).map(function(v){ return Math.round(parseFloat(v)); });
+    }
+    var name = row ? row.querySelector('.rname') : null;
+    var nameCell = name ? (name.closest('.rname-wrap') || name.parentElement) : null;
+    var nr = nameCell ? nameCell.getBoundingClientRect() : null;
+    return {
+      headerCount: head ? head.children.length : 0,
+      headerText: head ? head.textContent.replace(/\s+/g, ' ').trim() : '',
+      hasDirHeader: head ? /所在目录/.test(head.textContent) : false,
+      rowCount: row ? row.children.length : 0,
+      dirCells: document.querySelectorAll('.page-detail .erow .cell-ell.muted').length,
+      tracks: tracks,
+      nameWidth: nr ? Math.round(nr.width) : 0,
+      modCount: document.querySelectorAll('.page-detail .erow .mod').length,
+      sizeCount: document.querySelectorAll('.page-detail .erow .size').length
+    };
   },
   settingsBackButtonExists: function(){ return !!document.querySelector('#settings-shell .set-back, #settings-shell [data-act="settings-back"]'); },
   settingsMenuOrder: function(){ return Array.prototype.map.call(document.querySelectorAll('#settings-shell .set-nav .setnav-i'), function(n){ return n.dataset.set; }); },

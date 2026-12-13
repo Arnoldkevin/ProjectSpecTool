@@ -217,6 +217,12 @@ async function runShotCapture({ win, dir, mode, state }) {
   check(!!detailIcons && detailIcons.count > 0 && detailIcons.textBadges === 0 &&
     detailIcons.imgs.every(i => i.loaded && i.box && i.box.w >= 16 && i.box.w <= 18),
     '详情「类型」列为真实软件图标（16–18px）', detailIcons && JSON.stringify({ icons: detailIcons.count, text: detailIcons.textBadges }));
+  const detailCols = await js('window.__pst.detailEngLayout()');
+  check(!!detailCols && detailCols.headerCount === 5 && !detailCols.hasDirHeader && detailCols.rowCount === 5 && detailCols.dirCells === 0,
+    '详情工程列表无「所在目录」列与表头', detailCols && JSON.stringify({ head: detailCols.headerText, cols: detailCols.rowCount, dirCells: detailCols.dirCells }));
+  check(!!detailCols && detailCols.tracks.length === 5 && detailCols.nameWidth > 0 &&
+    detailCols.tracks[1] > Math.max(detailCols.tracks[2], detailCols.tracks[3], detailCols.tracks[4]),
+    '腾出的宽度给工程名（第二列最宽）', detailCols && JSON.stringify({ tracks: detailCols.tracks, nameWidth: detailCols.nameWidth }));
   const detailLeft = await js('window.__pst.leftBarViolations()');
   check(Array.isArray(detailLeft) && detailLeft.length === 0, '详情行无左侧竖条', JSON.stringify(detailLeft));
   await shot('03-项目详情-浅色.png');

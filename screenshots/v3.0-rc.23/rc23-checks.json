@@ -147,6 +147,16 @@
       "detail": "{\"icons\":5,\"text\":0}"
     },
     {
+      "name": "详情工程列表无「所在目录」列与表头",
+      "pass": true,
+      "detail": "{\"head\":\"标记工程类型最近修改大小\",\"cols\":5,\"dirCells\":0}"
+    },
+    {
+      "name": "腾出的宽度给工程名（第二列最宽）",
+      "pass": true,
+      "detail": "{\"tracks\":[26,928,44,88,72],\"nameWidth\":928}"
+    },
+    {
       "name": "详情行无左侧竖条",
       "pass": true,
       "detail": "[]"
@@ -398,5 +408,5 @@
     }
   ],
   "pass": true,
-  "finishedAt": "2026-12-13T13:59:24.057Z"
+  "finishedAt": "2026-12-13T14:06:54.626Z"
 }

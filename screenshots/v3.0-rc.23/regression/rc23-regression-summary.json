@@ -1,7 +1,7 @@
 {
   "pass": true,
   "testRootSafety": {
-    "base": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213135935",
+    "base": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213140711",
     "checked": 16,
     "unsafe": 0
   },
@@ -9,8 +9,8 @@
     "write": {
       "exitOk": true,
       "status": 0,
-      "total": 279,
-      "passed": 279,
+      "total": 282,
+      "passed": 282,
       "failed": []
     },
     "persist": {
@@ -70,8 +70,8 @@
       "failed": []
     }
   },
-  "checksTotal": 502,
-  "checksPassed": 502,
+  "checksTotal": 505,
+  "checksPassed": 505,
   "realProjectRoot": {
     "before": {
       "root": "D:\\Project\\2026",
@@ -92,6 +92,6 @@
     "after": 9,
     "unchanged": true
   },
-  "tempBase": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213135935",
-  "finishedAt": "2026-12-13T14:00:29.355Z"
+  "tempBase": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261213140711",
+  "finishedAt": "2026-12-13T14:08:03.998Z"
 }

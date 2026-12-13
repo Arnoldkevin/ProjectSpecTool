@@ -682,11 +682,19 @@ async function runRegression(ctx) {
         '详情 tabs 含 工程/产出/结构计数', detailHead.tabsText);
       check(!!detailRemoved && detailRemoved.pheadStats === 0 && detailRemoved.pheadChips === 0 && detailRemoved.pheadPath === 0 && detailRemoved.splitrow === 0,
         '项目详情无旧统计条 / 路径 / splitrow 遗留 DOM', JSON.stringify(detailRemoved));
+      const detailCols = await js('window.__pst.detailEngLayout()');
+      check(!!detailCols && detailCols.headerCount === 5 && !detailCols.hasDirHeader && detailCols.rowCount === 5 && detailCols.dirCells === 0,
+        '详情工程列表删除「所在目录」列与表头', JSON.stringify({ head: detailCols && detailCols.headerText, cols: detailCols && detailCols.rowCount, dirCells: detailCols && detailCols.dirCells }));
+      check(!!detailCols && detailCols.tracks.length === 5 && detailCols.nameWidth > 0 &&
+        detailCols.tracks[1] > Math.max(detailCols.tracks[2], detailCols.tracks[3], detailCols.tracks[4]),
+        '腾出的宽度给工程名（第二列最宽）', JSON.stringify({ tracks: detailCols && detailCols.tracks, nameWidth: detailCols && detailCols.nameWidth }));
       const detailBefore = await js('window.__pst.layoutMetrics()');
       const detailHeadBefore = await js('window.__pst.detailHeaderInfo()');
       check(await click('.page-detail .erow'), '详情工程行可打开检查器');
       check(await waitJs('!!document.querySelector("#inspector")', 6000), '详情检查器打开');
       await sleep(300);
+      const detailInspText = await textOf('#inspector');
+      check(/所在目录/.test(detailInspText), '检查器仍显示完整「所在目录」', detailInspText.slice(0, 160));
       const detailAfter = await js('window.__pst.layoutMetrics()');
       const detailHeadAfter = await js('window.__pst.detailHeaderInfo()');
       const detailInsp = await js('window.__pst.inspectorBox()');
