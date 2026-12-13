@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('api', {
   renameProjectFile: (payload) => ipcRenderer.invoke('app:renameProjectFile', payload),
   windowControl: (action) => ipcRenderer.send('win:control', action),
   getPluginStatus: (force) => ipcRenderer.invoke('app:getPluginStatus', force),
+  getSoftwareIcons: (opts) => ipcRenderer.invoke('app:getSoftwareIcons', opts || {}),
   deployPlugins: (payload) => ipcRenderer.invoke('app:deployPlugins', payload),
   pluginSelfTest: (payload) => ipcRenderer.invoke('app:pluginSelfTest', payload),
   getUpdateState: () => ipcRenderer.invoke('app:getUpdateState'),

@@ -1,0 +1,172 @@
+{
+  "pass": true,
+  "mode": "persist",
+  "checks": [
+    {
+      "name": "应用启动并加载界面状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本 3.0.0-rc.22",
+      "pass": true,
+      "detail": "3.0.0-rc.22"
+    },
+    {
+      "name": "RC22 顶栏 56px、四胶囊居中",
+      "pass": true,
+      "detail": "{\"h\":56,\"count\":4,\"off\":0.5}"
+    },
+    {
+      "name": "四胶囊 14px 图标、7–8px 间距、文字中心偏差 ≤0.5px",
+      "pass": true,
+      "detail": "[{\"page\":\"recent\",\"w\":13.991477012634277,\"gap\":8,\"delta\":0},{\"page\":\"all\",\"w\":13.991477012634277,\"gap\":8,\"delta\":0},{\"page\":\"detail\",\"w\":13.991477012634277,\"gap\":8,\"delta\":0},{\"page\":\"settings\",\"w\":13.991477012634277,\"gap\":8,\"delta\":0}]"
+    },
+    {
+      "name": "全站阴影为 0",
+      "pass": true,
+      "detail": "{\"cssDecls\":0,\"cssSamples\":[],\"computed\":0,\"computedSamples\":[]}"
+    },
+    {
+      "name": "RC22 弱化文字 ≥4.5、主按钮 hover ≥4.5",
+      "pass": true,
+      "detail": "{\"mutedPaper\":5.77,\"mutedSurface\":5.3,\"mutedSunken\":4.6,\"primaryHover\":9.27}"
+    },
+    {
+      "name": "无 RC20 暖纸色残留",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "审计后恢复侧栏布局",
+      "pass": true,
+      "detail": "side"
+    },
+    {
+      "name": "重启后 config.ui 10 项 + navLayout 全部保持",
+      "pass": true,
+      "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"small\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":260,\"timeFormat\":\"absolute\",\"timeGroup\":\"month\",\"navLayout\":\"side\",\"timeGroupExplicit\":true}"
+    },
+    {
+      "name": "重启后应用按月分组",
+      "pass": true,
+      "detail": "month"
+    },
+    {
+      "name": "重启后应用深色主题",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后应用靛蓝强调色",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后应用减少动效",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后应用系统字体",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后应用绝对时间",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后应用小字号",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后应用宽松间距",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后侧栏 260px",
+      "pass": true,
+      "detail": "260px"
+    },
+    {
+      "name": "重启后窗口缩放 110%",
+      "pass": true,
+      "detail": "1.1"
+    },
+    {
+      "name": "重启后正文 12px",
+      "pass": true,
+      "detail": "12px"
+    },
+    {
+      "name": "重启后设置入口仍在左下角",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后保留左侧栏导航",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后侧栏 260px（外观侧栏宽度）、3 项导航",
+      "pass": true,
+      "detail": "{\"displayed\":true,\"width\":260,\"bg\":\"rgb(26, 27, 30)\",\"borderRight\":\"rgb(42, 44, 49)\",\"navCount\":3,\"itemHeight\":36,\"activeText\":\"最近改动\",\"activeBg\":\"rgb(29, 41, 70)\",\"activeFg\":\"rgb(192, 208, 255)\",\"hasRootRow\":false,\"hasFoot\":true}"
+    },
+    {
+      "name": "重启后仍为月份分组",
+      "pass": true,
+      "detail": "month"
+    },
+    {
+      "name": "月份分组标题存在",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后仍记得折叠月份",
+      "pass": true,
+      "detail": "[\"2026-12\"]"
+    },
+    {
+      "name": "折叠组数量与配置一致",
+      "pass": true,
+      "detail": "1"
+    },
+    {
+      "name": "重启后列表行高 62px",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "小字号下页面标题 23px（24px 缩一档）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "引导页字号跟随外观且不溢出",
+      "pass": true,
+      "detail": "27px / overflow 0"
+    },
+    {
+      "name": "重启后主进程仍返回产出备注",
+      "pass": true,
+      "detail": "RC22 产出竞态 A 1797156475672"
+    },
+    {
+      "name": "重启后产出检查器读回备注",
+      "pass": true,
+      "detail": "RC22 产出竞态 A 1797156475672"
+    },
+    {
+      "name": "重启后备注保存按钮为禁用",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "finishedAt": "2026-12-13T10:08:06.599Z"
+}

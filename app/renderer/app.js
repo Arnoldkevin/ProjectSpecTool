@@ -1,6 +1,6 @@
 'use strict';
 
-/* 项目规范助手 v3.0 RC21 渲染层
+/* 项目规范助手 v3.0 RC22 渲染层
    结构照 design/style-concepts D1（56px 顶栏居中胶囊 / 240px 侧栏 + 整高检查器），
    数据来自主进程真实扫描（window.api.getState / getProjectDetail），
    写入（标记 / 备注 / 产出备注 / 改名）全部走主进程校验后落盘。 */
@@ -214,6 +214,7 @@ var S = {
   pluginBusy: false,
   pluginProgress: null,
   pluginResults: null,
+  softwareIcons: null,
   update: null
 };
 
@@ -469,6 +470,18 @@ function displayTime(rel, full, ms){
 function avatar(name){
   var c = String(name || '?').trim().charAt(0).toUpperCase();
   return '<span class="avatar">' + esc(c) + '</span>';
+}
+/* RC22：全部项目的 28px 字母牌。客户 + 项目名哈希 → 固定色调，同一项目每次一致。 */
+var TILE_TONES = ['jade', 'amber', 'blue', 'violet', 'slate', 'rose'];
+function projectTone(name, client){
+  var s = String(client || '') + '|' + String(name || '');
+  var h = 0;
+  for (var i = 0; i < s.length; i++) h = ((h * 31) + s.charCodeAt(i)) >>> 0;
+  return TILE_TONES[h % TILE_TONES.length];
+}
+function projectTile(name, client, active){
+  var c = String(name || '?').trim().charAt(0).toUpperCase();
+  return '<span class="ptile tone-' + projectTone(name, client) + (active ? ' is-active' : '') + '" aria-hidden="true">' + esc(c) + '</span>';
 }
 function avatarLg(name){
   var c = String(name || '?').trim().charAt(0).toUpperCase();
@@ -799,7 +812,7 @@ function visibleProjects(){
 function wallRowHtml(p){
   var isActive = activeId() && p.id === activeId();
   return '<div class="wrow' + (isActive ? ' is-active' : '') + '" data-proj="' + esc(p.id) + '">' +
-    '<div class="w-id">' + avatar(p.name) + '<span>' + esc(p.id) + '</span></div>' +
+    '<div class="w-id">' + projectTile(p.name, p.client, isActive) + '<span>' + esc(p.id) + '</span></div>' +
     '<div class="w-name">' + esc(p.name) + '</div>' +
     '<div class="w-client">' + esc(p.client || '—') + '</div>' +
     '<div class="r num">' + p.count + '</div>' +
@@ -812,7 +825,7 @@ function wallRowHtml(p){
 function wallCardHtml(p){
   var isActive = activeId() && p.id === activeId();
   return '<button class="wcard' + (isActive ? ' is-active' : '') + '" type="button" data-proj="' + esc(p.id) + '">' +
-    '<div class="wcard-top">' + avatar(p.name) + '<span class="wcard-id">' + esc(p.id) + '</span>' +
+    '<div class="wcard-top">' + projectTile(p.name, p.client, isActive) + '<span class="wcard-id">' + esc(p.id) + '</span>' +
       '<span class="wcard-client">' + esc(p.client || '—') + '</span><span class="sp"></span>' +
       (isActive ? '<span class="pill active">当前激活</span>' : '') + '</div>' +
     '<div class="wcard-name">' + esc(p.name) + '</div>' +
@@ -865,15 +878,17 @@ function wallView(){
     '</div>' +
   '</div>';
 
-  // RC20：左侧分组 / 列表卡片 / 默认值，右侧搜索（统计下方右对齐）。
+  // RC22：左侧「分组 | 视图」两组，中间 1px 分隔线；右侧搜索 + 默认值（右对齐）。
   var toolbar = '<div class="toolbar all-toolbar">' +
     pageGroupControl() +
+    '<span class="tb-sep" aria-hidden="true"></span>' +
     '<div class="seg" role="group" aria-label="显示方式">' +
       '<button type="button" data-seg="wall" data-val="list" aria-pressed="' + (S.wallMode === 'list') + '">' + ic('list', 13) + '列表</button>' +
       '<button type="button" data-seg="wall" data-val="cards" aria-pressed="' + (S.wallMode === 'cards') + '">' + ic('grid', 13) + '卡片</button>' +
     '</div>' +
-    '<button class="btn sm" type="button" data-act="defaults-open" title="设置新建与改名时使用的默认制作人、分辨率">' + ic('sliders', 14) + '默认值</button>' +
+    '<span class="sp"></span>' +
     searchBox('all', S.query.all, '搜索编号 / 项目名 / 路径') +
+    '<button class="btn sm tb-def" type="button" data-act="defaults-open" title="设置新建与改名时使用的默认制作人、分辨率">' + ic('sliders', 14) + '默认值</button>' +
   '</div>';
 
   var active = activeProject();
@@ -961,8 +976,7 @@ function outCatLabel(k){
 }
 function detailEmptyView(){
   return '<div class="page page-detail" data-page="detail"><div class="content">' +
-    '<div class="pagehead"><div class="ph-txt"><h1 class="ph-title">项目详情</h1>' +
-      '<div class="ph-sub">查看当前项目的工程、产出与目录结构</div></div></div>' +
+    '<div class="pagehead"><div class="ph-txt"><h1 class="ph-title">项目详情</h1></div></div>' +
     '<div class="detail-empty">' +
       '<span class="empty-ic">' + ic('layout', 30) + '</span>' +
       '<div class="empty-title">还没有选中项目</div>' +
@@ -987,6 +1001,15 @@ function detailView(){
 
   var projEntry = projectByPath(p.path);
   var initial = String(p.name || '?').trim().charAt(0).toUpperCase();
+  var lastMod = projEntry ? displayTime(projEntry.mtimeRel, projEntry.mtimeLabel, projEntry.modified) : (p.modified || '—');
+  var auxItems = [
+    ['主工程', c.main], ['重点', c.key], ['测试', c.test],
+    ['最后改动', lastMod], ['占用', stats.engSize || '0 B']
+  ];
+  var aux = '<div class="phead-aux" id="phead-aux">' + auxItems.map(function(it, i){
+    return (i ? '<span class="aux-sep">·</span>' : '') +
+      '<span class="aux-k">' + esc(it[0]) + '</span><b>' + esc(it[1]) + '</b>';
+  }).join('') + '</div>';
   var header = '<header class="phead"><div class="phead-main">' +
     '<div class="phead-icon" aria-hidden="true">' + esc(initial) + '</div>' +
     '<div class="phead-txt">' +
@@ -1000,23 +1023,14 @@ function detailView(){
       '</div>' +
     '</div>' +
   '</div>' +
-  // RC20：统计并入标题下第二行（原路径行的位置），右上不再有独立数字块。
-  '<div class="phead-chips">' +
-    '<span class="phead-chip"><b>' + (stats.eng || 0) + '</b>工程</span>' +
-    '<span class="phead-chip"><b>' + (stats.outputs || 0) + '</b>产出</span>' +
-    '<span class="phead-chip"><b>' + dirsOk + '/' + dirsTotal + '</b>标准目录</span>' +
-    '<span class="phead-chip"><b>' + c.main + '</b>主工程</span>' +
-    '<span class="phead-chip"><b>' + c.key + '</b>重点</span>' +
-    '<span class="phead-chip"><b>' + c.test + '</b>测试</span>' +
-    '<span class="phead-chip">最后改动 <b>' + esc(projEntry ? displayTime(projEntry.mtimeRel, projEntry.mtimeLabel, projEntry.modified) : (p.modified || '—')) + '</b></span>' +
-    '<span class="phead-chip mono">占用 <b>' + esc(stats.engSize || '0 B') + '</b></span>' +
-  '</div>' +
+  // RC22：8 项统计条删除；主工程/重点/测试/最后改动/占用 收成标题下一行 12px 辅助文字。
+  aux +
   '</header>';
 
   var secbar = '<div class="secbar"><div class="seg" role="tablist">' +
     '<button role="tab" data-dv="eng" aria-selected="' + (S.detailView === 'eng') + '">工程 <span class="n">' + (stats.eng || 0) + '</span></button>' +
     '<button role="tab" data-dv="out" aria-selected="' + (S.detailView === 'out') + '">产出 <span class="n">' + (stats.outputs || 0) + '</span></button>' +
-    '<button role="tab" data-dv="struct" aria-selected="' + (S.detailView === 'struct') + '">结构</button>' +
+    '<button role="tab" data-dv="struct" aria-selected="' + (S.detailView === 'struct') + '">结构 <span class="n">' + dirsOk + '/' + dirsTotal + '</span></button>' +
   '</div></div>';
 
   var body = '';
@@ -1364,7 +1378,7 @@ function updateSettingsContent(){
 }
 function settingsPanelHtml(key){
   if (key === 'appearance') return appearancePageDef(key);
-  if (key === 'plugins') return { eyebrow:'常规', title:'软件与插件', desc:'检测本机 After Effects / Cinema 4D / Blender，并部署插件；覆盖前自动备份。', body:settingsPluginsHtml(), appearance:false };
+  if (key === 'plugins') return { eyebrow:'常规', title:'软件与插件', desc:'识别本机 After Effects / Cinema 4D / Blender / Premiere Pro 的安装路径与真实图标，并为前三者部署插件；覆盖前自动备份。', body:settingsPluginsHtml(), appearance:false };
   if (key === 'rules') return { eyebrow:'常规', title:'规则模板', desc:'只读展示当前生效的 rules.json；目录树与命名模板用于扫描、结构检查和工程改名。', body:settingsRulesHtml(), appearance:false };
   if (key === 'about') return { eyebrow:'设置', title:'关于', desc:'版本、更新与配置文件位置。', body:settingsAboutHtml(), appearance:false };
   return { eyebrow:'常规', title:'项目根目录', desc:'所有符合命名规则的项目文件夹都放在这里；软件只读取该目录，写操作也限制在其中。', body:settingsRootHtml(), appearance:false };
@@ -1489,7 +1503,13 @@ function closeDefaultsModal(){
 function defaultsModalOpen(){ return !!document.getElementById('defaults-modal'); }
 function pluginGroups(){
   var pl = st().plugins || {};
-  return Array.isArray(pl.groups) ? pl.groups : [];
+  var groups = Array.isArray(pl.groups) ? pl.groups : [];
+  // RC22：Premiere Pro 没有部署插件，但同样属于本机软件，展示真实图标与检测状态。
+  if (!groups.some(function(g){ return g.app === 'PR'; })) {
+    var pr = S.softwareIcons && S.softwareIcons.sources && S.softwareIcons.sources.PR;
+    groups = groups.concat([{ app:'PR', label:'Premiere Pro', targets:[], detected:!!pr, noPlugin:true }]);
+  }
+  return groups;
 }
 function pluginStatusLabel(t){
   if (t.status === 'current') return '重新部署';
@@ -1522,11 +1542,41 @@ function pluginBlockLogHtml(app, label){
       '<span>' + esc(r.name || '') + '</span><span class="pl-meta">' + esc(r.message || '') + '</span></div>';
   }).join('') + '</div>';
 }
+function softwareIcon(app){
+  var si = S.softwareIcons;
+  if (si && si.icons && si.icons[app] && si.icons[app].dataUrl) return si.icons[app].dataUrl;
+  return '';
+}
 function pluginIconSrc(app){
+  var native = softwareIcon(app);
+  if (native) return native;
   if (app === 'AE') return 'icons/ae.svg';
   if (app === 'C4D') return 'icons/c4d.svg';
   if (app === 'Blender') return 'icons/blender.svg';
+  if (app === 'PR') return 'icons/pr.svg';
   return '';
+}
+function pluginIconSource(app){
+  return softwareIcon(app) ? 'native' : 'bundled';
+}
+function pluginIconFallbackReason(app){
+  var si = S.softwareIcons;
+  if (!si) return '图标尚未读取';
+  var list = si.fallbacks || [];
+  for (var i = 0; i < list.length; i++) if (list[i].app === app) return list[i].reason || '回退';
+  if (!si.ok) return si.error || '读取失败';
+  return '未找到安装路径';
+}
+async function loadSoftwareIcons(force){
+  if (!window.api || typeof window.api.getSoftwareIcons !== 'function') return null;
+  try {
+    var r = await window.api.getSoftwareIcons({ force: !!force });
+    S.softwareIcons = r || { ok:false, icons:{}, fallbacks:[] };
+  } catch (e) {
+    S.softwareIcons = { ok:false, error:String(e && e.message || e), icons:{}, fallbacks:[] };
+  }
+  if (S.page === 'settings' && S.setting === 'plugins') render();
+  return S.softwareIcons;
 }
 function pluginStatusClass(t){
   if (t.status === 'current') return 'ok';
@@ -1560,21 +1610,32 @@ function settingsPluginsHtml(){
   var cards = groups.map(function(g){
     var detected = !!g.detected;
     var targets = g.targets || [];
-    var deployed = detected && targets.some(function(t){ return t.status === 'current'; });
-    var rows = targets.length
-      ? targets.map(pluginRowHtml).join('')
-      : '<div class="ptarget is-empty"><span class="ppath">未检测到 ' + esc(g.label) + ' 的安装目录</span><span class="sp"></span>' +
-          '<button class="btn ghost sm" type="button" data-act="rescan-plugins" data-key="rescan-plugins">重新检测</button>' +
-          '<button class="btn ghost sm" type="button" data-act="plugin-help">说明</button></div>';
+    var noPlugin = !!g.noPlugin;
+    var deployed = !noPlugin && detected && targets.some(function(t){ return t.status === 'current'; });
+    var rows;
+    if (noPlugin) {
+      rows = '<div class="ptarget is-empty"><span class="ppath">Premiere Pro 工程文件由软件直接打开，无需部署插件</span></div>';
+    } else {
+      rows = targets.length
+        ? targets.map(pluginRowHtml).join('')
+        : '<div class="ptarget is-empty"><span class="ppath">未检测到 ' + esc(g.label) + ' 的安装目录</span><span class="sp"></span>' +
+            '<button class="btn ghost sm" type="button" data-act="rescan-plugins" data-key="rescan-plugins">重新检测</button>' +
+            '<button class="btn ghost sm" type="button" data-act="plugin-help">说明</button></div>';
+    }
     var icon = pluginIconSrc(g.app);
+    var iconSource = pluginIconSource(g.app);
+    var iconNative = S.softwareIcons && S.softwareIcons.icons && S.softwareIcons.icons[g.app];
+    var iconTitle = iconNative ? iconNative.path : ('随包 SVG（' + pluginIconFallbackReason(g.app) + '）');
+    var statusText = noPlugin ? (detected ? '无需插件' : '未检测到安装') : (deployed ? '已部署' : '未部署');
+    var statusClass = noPlugin ? (detected ? 'ok' : 'blank') : (deployed ? 'ok' : 'blank');
+    var sub = pluginSub(g.app) + ' · 检测状态：' + (detected ? '已检测到安装目录' : '未检测到安装目录');
     return '<div class="plugin" data-plugin-group="' + esc(g.app || g.label) + '">' +
       '<div class="plugin-top">' +
-        (icon ? '<img class="plugin-logo" src="' + esc(icon) + '" alt="' + esc(g.label) + '" width="28" height="28">' : '') +
-        '<div><h3>' + esc(g.label) + '</h3><div class="sub">' + esc(pluginSub(g.app)) +
-          ' · 检测状态：' + (detected ? '已检测到安装目录' : '未检测到安装目录') + '</div></div>' +
-        '<span class="sp"></span><span class="pill ' + (deployed ? 'ok' : 'blank') + '">' + (deployed ? '已部署' : '未部署') + '</span></div>' +
+        (icon ? '<img class="plugin-logo" src="' + esc(icon) + '" alt="' + esc(g.label) + '" width="28" height="28" data-icon-app="' + esc(g.app) + '" data-icon-source="' + iconSource + '" title="' + esc(iconTitle) + '">' : '') +
+        '<div><h3>' + esc(g.label) + '</h3><div class="sub">' + esc(sub) + '</div></div>' +
+        '<span class="sp"></span><span class="pill ' + statusClass + '">' + statusText + '</span></div>' +
       '<div class="ptargets">' + rows + '</div>' +
-      pluginBlockLogHtml(g.app, g.label) +
+      (noPlugin ? '' : pluginBlockLogHtml(g.app, g.label)) +
     '</div>';
   }).join('');
 
@@ -1624,6 +1685,7 @@ function pluginSub(app){
   if (app === 'AE') return 'ExtendScript 面板';
   if (app === 'C4D') return 'Python 3 脚本面板';
   if (app === 'Blender') return 'Python 插件';
+  if (app === 'PR') return '工程文件直接打开 · 无需插件';
   return '';
 }
 function folderTreeHtml(folders){
@@ -2026,6 +2088,8 @@ async function loadState(opts){
   var tbVer = document.getElementById('tb-ver');
   if (tbVer) tbVer.textContent = 'v' + S.state.version;
   render();
+  // 本机软件图标异步读取；只影响设置 → 软件与插件页，不阻塞主界面。
+  loadSoftwareIcons(false);
 }
 async function refreshStateSilent(){
   var res = await window.api.getState();
@@ -2629,7 +2693,7 @@ document.addEventListener('click', async function(e){
     if (a === 'choose-root') { await chooseProjectsRoot(); return; }
     if (a === 'reveal-config') { await window.api.revealConfig(); return; }
     if (a === 'load-demo') { await settingsLoadDemo(false); return; }
-    if (a === 'rescan-plugins') { await refreshPluginStatus(true); toast('已重新检测插件状态'); return; }
+    if (a === 'rescan-plugins') { await refreshPluginStatus(true); await loadSoftwareIcons(true); toast('已重新检测插件状态'); return; }
     if (a === 'deploy-all') { await deployPluginTargets('all'); return; }
     if (a === 'deploy-one') { return; }
     if (a === 'only-active') { S.onlyActive = !S.onlyActive; S.selected = null; render(); return; }
@@ -3096,9 +3160,208 @@ window.__pst = {
     var v = function(k){ return getComputedStyle(document.documentElement).getPropertyValue(k).trim(); };
     return { inkPaper: ratio(v('--ink'), v('--paper')), inkSurface: ratio(v('--ink'), v('--surface')),
       steelPaper: ratio(v('--steel'), v('--paper')), steelSurface: ratio(v('--steel'), v('--surface')),
+      mutedPaper: ratio(v('--muted'), v('--paper')), mutedSurface: ratio(v('--muted'), v('--surface')),
+      mutedSunken: ratio(v('--muted'), v('--sunken')),
       pillActive: ratio(v('--pill-active-fg'), v('--pill-active-bg')),
-      accentOnSoft: ratio(v('--accent-ink'), v('--accent-soft')) };
+      primaryHover: ratio('#FFFFFF', v('--primary-hover')),
+      accentOnSoft: ratio(v('--accent-ink'), v('--accent-soft')),
+      tokens: { muted:v('--muted'), pillBg:v('--pill-active-bg'), pillFg:v('--pill-active-fg'), primaryHover:v('--primary-hover') } };
   },
+  /* RC22：全站文字对比度审计（正文 4.5:1，大字号 3:1；跳过禁用 / 隐藏 / 透明层）。 */
+  textContrastAudit: function(){
+    function parse(c){
+      c = String(c || '').trim();
+      var m = c.match(/^#([0-9a-f]{6})$/i);
+      if (m) return [parseInt(m[1].slice(0,2),16), parseInt(m[1].slice(2,4),16), parseInt(m[1].slice(4,6),16), 1];
+      m = c.match(/^rgba?\(([^)]+)\)$/);
+      if (m) { var p = m[1].split(',').map(function(x){ return parseFloat(x); }); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; }
+      return [0, 0, 0, 1];
+    }
+    function lum(c){
+      var a = parse(c).slice(0,3).map(function(x){ x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+      return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2];
+    }
+    function ratio(a, b){
+      var l1 = lum(a), l2 = lum(b);
+      return Math.round(((Math.max(l1,l2) + 0.05) / (Math.min(l1,l2) + 0.05)) * 100) / 100;
+    }
+    function effBg(el){
+      var e = el;
+      while (e && e.nodeType === 1) {
+        var cs = getComputedStyle(e);
+        if (cs.backgroundImage && cs.backgroundImage !== 'none') return null;
+        var c = parse(cs.backgroundColor);
+        if (c[3] >= 0.9) return cs.backgroundColor;
+        e = e.parentElement;
+      }
+      return getComputedStyle(document.body).backgroundColor;
+    }
+    function opaque(el){
+      var e = el;
+      while (e && e.nodeType === 1) {
+        if (parseFloat(getComputedStyle(e).opacity) < 0.6) return false;
+        e = e.parentElement;
+      }
+      return true;
+    }
+    var failures = [];
+    var checked = 0;
+    Array.prototype.forEach.call(document.querySelectorAll('body *'), function(el){
+      if (el.closest('[aria-hidden="true"], [disabled], .sr-only, script, style')) return;
+      if (!el.offsetParent && el.getClientRects().length === 0) return;
+      var direct = '';
+      Array.prototype.forEach.call(el.childNodes, function(n){ if (n.nodeType === 3) direct += n.nodeValue; });
+      direct = direct.replace(/\s+/g, ' ').trim();
+      if (!direct) return;
+      if (!opaque(el)) return;
+      var cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden' || cs.display === 'none') return;
+      var bg = effBg(el);
+      if (!bg) return;
+      var size = parseFloat(cs.fontSize) || 13;
+      var weight = parseInt(cs.fontWeight, 10) || 400;
+      var large = size >= 18.66 || (size >= 14 && weight >= 600);
+      var need = large ? 3 : 4.5;
+      var rr = ratio(cs.color, bg);
+      checked++;
+      if (rr < need) {
+        failures.push({ text: direct.slice(0, 40), cls: String(el.className || el.tagName), color: cs.color, bg: bg, ratio: rr, need: need, size: size, weight: weight });
+      }
+    });
+    failures.sort(function(a, b){ return a.ratio - b.ratio; });
+    return { checked: checked, failures: failures, min: failures.length ? failures[0].ratio : null };
+  },
+  /* 占位符 / 版本号等辅助信息不得低于 3:1。 */
+  placeholderAudit: function(){
+    function parse(c){
+      var m = String(c || '').match(/^rgba?\(([^)]+)\)$/);
+      if (m) { var p = m[1].split(',').map(Number); return [p[0], p[1], p[2]]; }
+      m = String(c || '').match(/^#([0-9a-f]{6})$/i);
+      if (m) return [parseInt(m[1].slice(0,2),16), parseInt(m[1].slice(2,4),16), parseInt(m[1].slice(4,6),16)];
+      return [0,0,0];
+    }
+    function lum(c){ var a = parse(c).map(function(x){ x/=255; return x<=0.03928?x/12.92:Math.pow((x+0.055)/1.055,2.4); }); return 0.2126*a[0]+0.7152*a[1]+0.0722*a[2]; }
+    function ratio(a,b){ var l1=lum(a), l2=lum(b); return Math.round(((Math.max(l1,l2)+0.05)/(Math.min(l1,l2)+0.05))*100)/100; }
+    function bgOf(el){
+      var e = el;
+      while (e && e.nodeType === 1) {
+        var cs = getComputedStyle(e);
+        var c = cs.backgroundColor.match(/^rgba?\(([^)]+)\)$/);
+        if (c) { var p = c[1].split(',').map(Number); if ((p.length < 4 ? 1 : p[3]) >= 0.9) return cs.backgroundColor; }
+        e = e.parentElement;
+      }
+      return getComputedStyle(document.body).backgroundColor;
+    }
+    var inputs = [];
+    Array.prototype.forEach.call(document.querySelectorAll('input[placeholder]'), function(el){
+      var cs = getComputedStyle(el);
+      var ph = getComputedStyle(el, '::placeholder');
+      var bg = bgOf(el);
+      inputs.push({ placeholder: el.getAttribute('placeholder'), color: ph.color, bg: bg, ratio: ratio(ph.color, bg), visible: !!el.offsetParent });
+    });
+    var extra = [];
+    Array.prototype.forEach.call(document.querySelectorAll('.side-ver,.set-side-ver,.ph-cur.is-off'), function(el){
+      if (!el.offsetParent) return;
+      var cs = getComputedStyle(el);
+      extra.push({ text: el.textContent.trim(), color: cs.color, bg: bgOf(el), ratio: ratio(cs.color, bgOf(el)) });
+    });
+    var all = inputs.concat(extra);
+    return { inputs: inputs, extra: extra, min: all.length ? Math.min.apply(null, all.map(function(x){ return x.ratio; })) : null };
+  },
+  /* RC22：阴影必须为 0（样式表声明 + 计算样式双重检查）。 */
+  shadowAudit: function(){
+    var css = [];
+    for (var i = 0; i < document.styleSheets.length; i++) {
+      var sheet = document.styleSheets[i];
+      var rules;
+      try { rules = sheet.cssRules; } catch (e) { continue; }
+      if (!rules) continue;
+      for (var j = 0; j < rules.length; j++) {
+        var t = rules[j].cssText || '';
+        if (/box-shadow\s*:/i.test(t)) css.push(t.slice(0, 100));
+      }
+    }
+    var computed = [];
+    Array.prototype.forEach.call(document.querySelectorAll('body *'), function(el){
+      var b = getComputedStyle(el).boxShadow;
+      if (b && b !== 'none') computed.push(String(el.className || el.tagName) + ':' + b);
+    });
+    return { cssDecls: css.length, cssSamples: css.slice(0, 5), computed: computed.length, computedSamples: computed.slice(0, 5) };
+  },
+  /* RC22：顶栏四胶囊图标 / 间距 / 文字垂直居中。 */
+  pillInfo: function(){
+    return Array.prototype.map.call(document.querySelectorAll('.topnav .nav-pill'), function(btn){
+      var br = btn.getBoundingClientRect();
+      var icon = btn.querySelector('svg');
+      var span = btn.querySelector('span');
+      var ir = icon ? icon.getBoundingClientRect() : null;
+      var sr = span ? span.getBoundingClientRect() : null;
+      var cs = getComputedStyle(btn);
+      var scs = span ? getComputedStyle(span) : null;
+      return {
+        page: btn.dataset.page,
+        active: btn.getAttribute('aria-current') === 'true',
+        bg: cs.backgroundColor, fg: cs.color,
+        icon: !!icon, iconW: ir ? ir.width : 0, iconH: ir ? ir.height : 0,
+        gap: ir && sr ? Math.round((sr.left - ir.right) * 100) / 100 : -1,
+        textCenter: sr ? Math.round((sr.top + sr.bottom) / 2 * 100) / 100 : -1,
+        pillCenter: Math.round((br.top + br.bottom) / 2 * 100) / 100,
+        centerDelta: sr ? Math.round(Math.abs((sr.top + sr.bottom) / 2 - (br.top + br.bottom) / 2) * 100) / 100 : -1,
+        lineHeight: scs ? scs.lineHeight : '',
+        transition: cs.transitionDuration
+      };
+    });
+  },
+  /* RC22：全部项目 28px 字母牌（列表 + 卡片）。 */
+  projectTilesInfo: function(){
+    var info = function(n){
+      var r = n.getBoundingClientRect();
+      var cs = getComputedStyle(n);
+      var card = n.closest('.wcard');
+      var row = n.closest('.wrow');
+      var host = card || row;
+      return {
+        view: card ? 'cards' : (row ? 'list' : 'other'),
+        text: n.textContent.trim(),
+        w: Math.round(r.width), h: Math.round(r.height),
+        bg: cs.backgroundColor, fg: cs.color, radius: parseFloat(cs.borderTopLeftRadius),
+        active: n.classList.contains('is-active'),
+        badge: !!(host && host.querySelector('.pill.active')),
+        project: host ? (host.dataset.proj || '') : ''
+      };
+    };
+    return {
+      list: Array.prototype.map.call(document.querySelectorAll('.page[data-page="all"] .wrow .ptile'), info),
+      cards: Array.prototype.map.call(document.querySelectorAll('.page[data-page="all"] .wcard .ptile'), info),
+      legacyAvatars: document.querySelectorAll('.page[data-page="all"] .avatar').length
+    };
+  },
+  softwareIconsInfo: function(){
+    var imgs = Array.prototype.map.call(document.querySelectorAll('.plugin-logo'), function(img){
+      var r = img.getBoundingClientRect();
+      return {
+        app: img.dataset.iconApp || '',
+        source: img.dataset.iconSource || '',
+        data: /^data:image\/png;base64,/.test(img.getAttribute('src') || ''),
+        svg: /\.svg($|\?)/.test(img.getAttribute('src') || ''),
+        loaded: img.complete && img.naturalWidth > 0,
+        natural: { w: img.naturalWidth, h: img.naturalHeight },
+        box: { w: Math.round(r.width), h: Math.round(r.height) },
+        title: img.title
+      };
+    });
+    return {
+      loaded: !!S.softwareIcons,
+      ok: !!(S.softwareIcons && S.softwareIcons.ok),
+      icons: (S.softwareIcons && S.softwareIcons.icons) || {},
+      sources: (S.softwareIcons && S.softwareIcons.sources) || {},
+      fallbacks: (S.softwareIcons && S.softwareIcons.fallbacks) || [],
+      apps: (S.softwareIcons && S.softwareIcons.apps) || [],
+      scannedAt: S.softwareIcons && S.softwareIcons.scannedAt,
+      imgs: imgs
+    };
+  },
+  async refreshSoftwareIcons(force){ return await loadSoftwareIcons(force !== false); },
   navLayoutSaved: function(){ return S.state && S.state.ui ? (S.state.ui.navLayout || '') : ''; },
   navToggleInfo: function(){
     var el = document.getElementById('nav-toggle');
@@ -3196,71 +3459,110 @@ window.__pst = {
     var tb = page.querySelector('.toolbar.all-toolbar');
     var search = tb ? tb.querySelector('.search') : null;
     var stats = page.querySelector('.pagehead .ph-stats');
-    var rect = function(el){ var r = el.getBoundingClientRect(); return { left:Math.round(r.left), right:Math.round(r.right), top:Math.round(r.top), bottom:Math.round(r.bottom) }; };
+    var rect = function(el){ if (!el) return null; var r = el.getBoundingClientRect(); return { left:Math.round(r.left), right:Math.round(r.right), top:Math.round(r.top), bottom:Math.round(r.bottom), width:Math.round(r.width), height:Math.round(r.height) }; };
+    var children = tb ? Array.prototype.map.call(tb.children, function(n, i){
+      return { i:i, cls: String(n.className || ''), tag: n.tagName, text: n.textContent.replace(/\s+/g, ' ').trim(), rect: rect(n) };
+    }) : [];
+    var sep = tb ? tb.querySelector('.tb-sep') : null;
+    var def = tb ? tb.querySelector('[data-act="defaults-open"]') : null;
+    var seg = tb ? tb.querySelector('.seg[role="group"][aria-label="显示方式"]') : null;
+    var grp = tb ? tb.querySelector('.grpctl') : null;
+    var sepCs = sep ? getComputedStyle(sep) : null;
     return {
       hasSub: !!page.querySelector('.ph-sub'),
       statsText: stats ? stats.textContent.replace(/\s+/g, ' ').trim() : '',
-      toolbar: tb ? Array.prototype.map.call(tb.children, function(n){
-        return { cls: String(n.className || ''), tag: n.tagName, text: n.textContent.replace(/\s+/g, ' ').trim() };
-      }) : [],
+      toolbar: children,
       search: search ? rect(search) : null,
+      defaults: def ? rect(def) : null,
+      divider: sep ? Object.assign(rect(sep), { bg: sepCs.backgroundColor, borderLeft: sepCs.borderLeftWidth }) : null,
+      groupRect: rect(grp),
+      viewRect: rect(seg),
       toolbarRect: tb ? rect(tb) : null
     };
   },
   detailHeaderInfo: function(){
     var page = document.querySelector('.page-detail');
     if (!page) return null;
-    var chips = page.querySelector('.phead-chips');
-    var rect = function(el){ if (!el) return null; var r = el.getBoundingClientRect(); return { left:Math.round(r.left), right:Math.round(r.right), top:Math.round(r.top), bottom:Math.round(r.bottom), width:Math.round(r.width) }; };
+    var aux = page.querySelector('.phead-aux');
+    var tabs = page.querySelector('.secbar .seg');
+    var rect = function(el){ if (!el) return null; var r = el.getBoundingClientRect(); return { left:Math.round(r.left), right:Math.round(r.right), top:Math.round(r.top), bottom:Math.round(r.bottom), width:Math.round(r.width), height:Math.round(r.height) }; };
+    var cs = aux ? getComputedStyle(aux) : null;
     return {
       hasPath: !!page.querySelector('.phead-path'),
       hasStatsBlock: !!page.querySelector('.phead-stats'),
+      hasChips: !!page.querySelector('.phead-chips'),
       chipRows: page.querySelectorAll('.phead-chips').length,
-      chipText: chips ? chips.textContent.replace(/\s+/g, ' ').trim() : '',
-      chipCount: chips ? chips.querySelectorAll('.phead-chip').length : 0,
+      chipCount: page.querySelectorAll('.phead-chip').length,
+      auxText: aux ? aux.textContent.replace(/\s+/g, ' ').trim() : '',
+      auxRect: rect(aux),
+      auxFontSize: cs ? cs.fontSize : '',
+      auxColor: cs ? cs.color : '',
+      tabsText: tabs ? tabs.textContent.replace(/\s+/g, ' ').trim() : '',
+      tabCount: tabs ? tabs.querySelectorAll('button').length : 0,
+      tabsRect: rect(tabs),
       icon: rect(page.querySelector('.phead-icon')),
       name: rect(page.querySelector('.phead-name')),
-      chipsRect: rect(chips),
+      id: rect(page.querySelector('.phead-id')),
       tools: rect(page.querySelector('.phead-tools')),
       phead: rect(page.querySelector('.phead'))
     };
   },
-  detailChipsLayout: function(){
-    var chips = document.querySelector('.page-detail .phead-chips');
-    if (!chips) return null;
-    var cr = chips.getBoundingClientRect();
-    var nodes = Array.prototype.slice.call(chips.querySelectorAll('.phead-chip'));
-    var rects = nodes.map(function(n){
-      var r = n.getBoundingClientRect();
-      return { text: n.textContent.replace(/\s+/g, ' ').trim(),
-        left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+  /* RC22：辅助行必须是一行 12px 文字，文字盒不重叠、不裁切。 */
+  detailAuxLayout: function(){
+    var page = document.querySelector('.page-detail');
+    var aux = page && page.querySelector('.phead-aux');
+    if (!aux) return null;
+    var ar = aux.getBoundingClientRect();
+    var range = document.createRange();
+    range.selectNodeContents(aux);
+    // Range 可能为同一视觉行返回多个仅差 1–2px 的矩形（不同字体基线），按 3px 聚类。
+    var tops = [];
+    Array.prototype.forEach.call(range.getClientRects(), function(q){
+      if (!q.height) return;
+      if (!tops.some(function(t){ return Math.abs(t - q.top) <= 3; })) tops.push(q.top);
     });
-    var lineTops = [];
-    rects.forEach(function(r){ var key = Math.round(r.top); if (lineTops.indexOf(key) < 0) lineTops.push(key); });
+    var kids = Array.prototype.map.call(aux.children, function(n){
+      var r = n.getBoundingClientRect();
+      return { text:n.textContent.trim(), left:r.left, right:r.right, top:r.top, bottom:r.bottom };
+    });
     var overlaps = 0;
-    for (var i = 0; i < rects.length; i++) {
-      for (var j = i + 1; j < rects.length; j++) {
-        var a = rects[i], b = rects[j];
+    for (var i = 0; i < kids.length; i++) {
+      for (var j = i + 1; j < kids.length; j++) {
+        var a = kids[i], b = kids[j];
         if (!(a.right <= b.left + 0.5 || a.left >= b.right - 0.5 || a.bottom <= b.top + 0.5 || a.top >= b.bottom - 0.5)) overlaps++;
       }
     }
-    var last = rects.length ? rects[rects.length - 1] : null;
+    var tabs = page.querySelector('.secbar');
+    var tr = tabs ? tabs.getBoundingClientRect() : null;
+    var name = page.querySelector('.phead-name');
+    var nr = name ? name.getBoundingClientRect() : null;
+    var tools = page.querySelector('.phead-tools');
+    var cr = tools ? tools.getBoundingClientRect() : null;
     var round = function(r){ return { left:Math.round(r.left), right:Math.round(r.right), top:Math.round(r.top), bottom:Math.round(r.bottom), width:Math.round(r.width), height:Math.round(r.height) }; };
     return {
-      count: nodes.length,
-      lines: lineTops.length,
-      clientWidth: chips.clientWidth,
-      scrollWidth: chips.scrollWidth,
-      overflow: chips.scrollWidth > chips.clientWidth + 1,
-      rect: round(cr),
-      chips: rects.map(function(r){ var o = round(r); o.text = r.text; return o; }),
-      last: last ? round(last) : null,
-      lastText: last ? last.text : '',
+      count: kids.length,
+      lines: Math.max(1, tops.length),
+      clientWidth: aux.clientWidth,
+      scrollWidth: aux.scrollWidth,
+      overflow: aux.scrollWidth > aux.clientWidth + 1,
+      clipped: aux.scrollHeight > aux.clientHeight + 1,
+      rect: round(ar),
       overlaps: overlaps,
-      lastInside: !!(last && last.right <= cr.right + 1 && last.left >= cr.left - 1 && last.bottom <= cr.bottom + 1),
-      lastInViewport: !!(last && last.right <= window.innerWidth + 1 && last.bottom <= window.innerHeight + 1 && last.left >= 0 && last.top >= 0),
+      belowName: !!(nr && ar.top >= nr.bottom - 1),
+      aboveTabs: !!(tr && ar.bottom <= tr.top + 1),
+      toolsClear: !(cr && !(ar.right <= cr.left || ar.left >= cr.right || ar.bottom <= cr.top || ar.top >= cr.bottom)),
+      insideViewport: ar.left >= 0 && ar.right <= window.innerWidth + 1 && ar.top >= 0 && ar.bottom <= window.innerHeight + 1,
+      style: { fontSize: getComputedStyle(aux).fontSize, color: getComputedStyle(aux).color, bg: getComputedStyle(aux).backgroundColor, border: getComputedStyle(aux).borderTopWidth },
       viewport: { w: window.innerWidth, h: window.innerHeight }
     };
+  },
+  detailTabsInfo: function(){
+    var seg = document.querySelector('.page-detail .secbar .seg');
+    if (!seg) return null;
+    return Array.prototype.map.call(seg.querySelectorAll('button'), function(b){
+      var n = b.querySelector('.n');
+      return { key:b.dataset.dv, text:b.textContent.replace(/\s+/g, ' ').trim(), count:n ? n.textContent.trim() : '', hasCount:!!n };
+    });
   },
   /* RC20 断言钩子：工程表 / 产出表的修改时间单元格不折行、不截断。 */
   tableTimeLayout: function(){
@@ -3311,6 +3613,7 @@ window.__pst = {
       phSub: document.querySelectorAll('.ph-sub').length,
       recentStats: document.querySelectorAll('.page[data-page="recent"] .ph-stats').length,
       pheadStats: document.querySelectorAll('.phead-stats').length,
+      pheadChips: document.querySelectorAll('.phead-chips').length,
       pheadPath: document.querySelectorAll('.phead-path').length,
       splitrow: document.querySelectorAll('.splitrow').length
     };

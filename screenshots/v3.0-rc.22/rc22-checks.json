@@ -1,0 +1,512 @@
+{
+  "mode": "full",
+  "checks": [
+    {
+      "name": "顶栏高度 56px",
+      "pass": true,
+      "detail": "56"
+    },
+    {
+      "name": "四枚胶囊严格居中（偏移 0）",
+      "pass": true,
+      "detail": "{\"count\":4,\"off\":0.5}"
+    },
+    {
+      "name": "四胶囊均带 14px 线性图标",
+      "pass": true,
+      "detail": "[{\"page\":\"recent\",\"w\":14,\"h\":14},{\"page\":\"all\",\"w\":14,\"h\":14},{\"page\":\"detail\",\"w\":14,\"h\":14},{\"page\":\"settings\",\"w\":14,\"h\":14}]"
+    },
+    {
+      "name": "图标与文字间距 7–8px",
+      "pass": true,
+      "detail": "[{\"page\":\"recent\",\"gap\":8},{\"page\":\"all\",\"gap\":8},{\"page\":\"detail\",\"gap\":8},{\"page\":\"settings\",\"gap\":8}]"
+    },
+    {
+      "name": "文字盒中心与胶囊中心偏差 ≤0.5px",
+      "pass": true,
+      "detail": "[{\"page\":\"recent\",\"delta\":0,\"pill\":27.5,\"text\":27.5},{\"page\":\"all\",\"delta\":0,\"pill\":27.5,\"text\":27.5},{\"page\":\"detail\",\"delta\":0,\"pill\":27.5,\"text\":27.5},{\"page\":\"settings\",\"delta\":0,\"pill\":27.5,\"text\":27.5}]"
+    },
+    {
+      "name": "浅色选中胶囊 #1B1C1F 底 + 白字",
+      "pass": true,
+      "detail": "{\"bg\":\"rgb(27, 28, 31)\",\"fg\":\"rgb(255, 255, 255)\",\"page\":\"recent\"}"
+    },
+    {
+      "name": "浅色最近改动：阴影为 0",
+      "pass": true,
+      "detail": "{\"css\":0,\"computed\":0,\"cssSamples\":[],\"computedSamples\":[]}"
+    },
+    {
+      "name": "浅色最近改动：弱化文字 ≥4.5、主按钮 hover ≥4.5",
+      "pass": true,
+      "detail": "{\"mutedPaper\":5.02,\"mutedSurface\":5.42,\"mutedSunken\":4.72,\"primaryHover\":7.84,\"tokens\":{\"muted\":\"#676A70\",\"pillBg\":\"#1B1C1F\",\"pillFg\":\"#FFFFFF\",\"primaryHover\":\"#0B5C56\"}}"
+    },
+    {
+      "name": "浅色最近改动：全站文字对比度全部达标",
+      "pass": true,
+      "detail": "{\"checked\":238,\"failures\":[]}"
+    },
+    {
+      "name": "浅色最近改动：占位符 / 版本号 ≥3:1",
+      "pass": true,
+      "detail": "{\"min\":18.4,\"inputs\":[{\"placeholder\":\"搜索工程名、路径或备注\",\"color\":\"rgb(20, 20, 22)\",\"bg\":\"rgb(255, 255, 255)\",\"ratio\":18.4,\"visible\":true}],\"extra\":[]}"
+    },
+    {
+      "name": "浅色画布 #F6F6F7",
+      "pass": true,
+      "detail": "rgb(246, 246, 247)"
+    },
+    {
+      "name": "浅色无暖纸色残留",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "深色选中胶囊浅色底 + 近黑字",
+      "pass": true,
+      "detail": "{\"bg\":\"rgb(236, 237, 239)\",\"fg\":\"rgb(20, 20, 22)\"}"
+    },
+    {
+      "name": "深色四胶囊文字同样垂直居中",
+      "pass": true,
+      "detail": "[{\"page\":\"recent\",\"delta\":0},{\"page\":\"all\",\"delta\":0},{\"page\":\"detail\",\"delta\":0},{\"page\":\"settings\",\"delta\":0}]"
+    },
+    {
+      "name": "深色最近改动：阴影为 0",
+      "pass": true,
+      "detail": "{\"css\":0,\"computed\":0,\"cssSamples\":[],\"computedSamples\":[]}"
+    },
+    {
+      "name": "深色最近改动：弱化文字 ≥4.5、主按钮 hover ≥4.5",
+      "pass": true,
+      "detail": "{\"mutedPaper\":5.77,\"mutedSurface\":5.3,\"mutedSunken\":4.6,\"primaryHover\":7.84,\"tokens\":{\"muted\":\"#8B8F95\",\"pillBg\":\"#ECEDEF\",\"pillFg\":\"#141416\",\"primaryHover\":\"#0B5C56\"}}"
+    },
+    {
+      "name": "深色最近改动：全站文字对比度全部达标",
+      "pass": true,
+      "detail": "{\"checked\":238,\"failures\":[]}"
+    },
+    {
+      "name": "深色最近改动：占位符 / 版本号 ≥3:1",
+      "pass": true,
+      "detail": "{\"min\":14.7,\"inputs\":[{\"placeholder\":\"搜索工程名、路径或备注\",\"color\":\"rgb(236, 237, 239)\",\"bg\":\"rgb(26, 27, 30)\",\"ratio\":14.7,\"visible\":true}],\"extra\":[]}"
+    },
+    {
+      "name": "深色画布 #111214",
+      "pass": true,
+      "detail": "rgb(17, 18, 20)"
+    },
+    {
+      "name": "深色无旧暖色令牌残留",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "最近改动无副标题、无右上统计",
+      "pass": true,
+      "detail": "{\"sub\":false,\"stats\":false}"
+    },
+    {
+      "name": "最近改动当前项目 chip 仍在且可点击",
+      "pass": true,
+      "detail": "{\"text\":\"当前项目 P008产品形象片\",\"off\":false,\"clickable\":true}"
+    },
+    {
+      "name": "最近改动无 .ph-sub / .ph-stats / .splitrow 遗留 DOM",
+      "pass": true,
+      "detail": "{\"phSub\":0,\"recentStats\":0,\"pheadStats\":0,\"pheadChips\":0,\"pheadPath\":0,\"splitrow\":0}"
+    },
+    {
+      "name": "深色最近改动无统计 / 副标题",
+      "pass": true,
+      "detail": "{\"sub\":false,\"stats\":false}"
+    },
+    {
+      "name": "全部项目无副标题",
+      "pass": true,
+      "detail": "false"
+    },
+    {
+      "name": "全部项目右上统计保留",
+      "pass": true,
+      "detail": "8个项目33个工程1.10 MB工程占用"
+    },
+    {
+      "name": "工具条：分组 | 分隔线 | 视图 … 搜索 默认值",
+      "pass": true,
+      "detail": "[\"grpctl:分组相对按周按月\",\"tb-sep:\",\"seg:列表卡片\",\"sp:\",\"search:\",\"btn sm tb-def:默认值\"]"
+    },
+    {
+      "name": "分组与视图之间 1px 竖分隔线",
+      "pass": true,
+      "detail": "{\"div\":{\"left\":204,\"right\":205,\"top\":138,\"bottom\":156,\"width\":1,\"height\":18,\"bg\":\"rgb(214, 216, 220)\",\"borderLeft\":\"0px\"},\"group\":{\"left\":22,\"right\":195,\"top\":132,\"bottom\":162,\"width\":173,\"height\":30},\"view\":{\"left\":214,\"right\":346,\"top\":132,\"bottom\":162,\"width\":132,\"height\":30}}"
+    },
+    {
+      "name": "搜索 + 默认值右对齐、默认值最右",
+      "pass": true,
+      "detail": "{\"search\":{\"left\":953,\"right\":1173,\"top\":132,\"bottom\":162,\"width\":220,\"height\":30},\"def\":{\"left\":1181,\"right\":1258,\"top\":134,\"bottom\":160,\"width\":78,\"height\":26},\"bar\":{\"left\":0,\"right\":1280,\"top\":110,\"bottom\":172,\"width\":1280,\"height\":62}}"
+    },
+    {
+      "name": "列表视图 28px 字母牌、无 20px 旧头像",
+      "pass": true,
+      "detail": "{\"n\":8,\"legacy\":0,\"first\":{\"view\":\"list\",\"text\":\"产\",\"w\":28,\"h\":28,\"bg\":\"rgb(230, 242, 240)\",\"fg\":\"rgb(11, 92, 86)\",\"radius\":8,\"active\":true,\"badge\":true,\"project\":\"P008\"}}"
+    },
+    {
+      "name": "字母牌按项目确定性配色（≥3 种底色）",
+      "pass": true,
+      "detail": "[\"rgb(230, 242, 240)\",\"rgb(240, 232, 250)\",\"rgb(248, 237, 223)\",\"rgb(236, 237, 239)\"]"
+    },
+    {
+      "name": "当前项目浅 Jade 字母牌 + 当前激活徽标",
+      "pass": true,
+      "detail": "[{\"view\":\"list\",\"text\":\"产\",\"w\":28,\"h\":28,\"bg\":\"rgb(230, 242, 240)\",\"fg\":\"rgb(11, 92, 86)\",\"radius\":8,\"active\":true,\"badge\":true,\"project\":\"P008\"}]"
+    },
+    {
+      "name": "全部项目-列表：阴影为 0",
+      "pass": true,
+      "detail": "{\"css\":0,\"computed\":0,\"cssSamples\":[],\"computedSamples\":[]}"
+    },
+    {
+      "name": "卡片视图同样 28px 字母牌",
+      "pass": true,
+      "detail": "{\"n\":8,\"first\":{\"view\":\"cards\",\"text\":\"产\",\"w\":28,\"h\":28,\"bg\":\"rgb(230, 242, 240)\",\"fg\":\"rgb(11, 92, 86)\",\"radius\":8,\"active\":true,\"badge\":true,\"project\":\"P008\"}}"
+    },
+    {
+      "name": "深色列表字母牌仍 28px",
+      "pass": true,
+      "detail": "{\"view\":\"list\",\"text\":\"产\",\"w\":28,\"h\":28,\"bg\":\"rgb(23, 50, 46)\",\"fg\":\"rgb(143, 240, 228)\",\"radius\":8,\"active\":true,\"badge\":true,\"project\":\"P008\"}"
+    },
+    {
+      "name": "全部项目-深色列表：阴影为 0",
+      "pass": true,
+      "detail": "{\"css\":0,\"computed\":0,\"cssSamples\":[],\"computedSamples\":[]}"
+    },
+    {
+      "name": "详情右上无独立大数字块",
+      "pass": true,
+      "detail": "false"
+    },
+    {
+      "name": "详情无 54px 统计卡 / chips，标题下有辅助行",
+      "pass": true,
+      "detail": "{\"rows\":0,\"count\":0}"
+    },
+    {
+      "name": "详情无旧统计条 / 路径 / splitrow 遗留 DOM",
+      "pass": true,
+      "detail": "{\"phSub\":0,\"recentStats\":0,\"pheadStats\":0,\"pheadChips\":0,\"pheadPath\":0,\"splitrow\":0}"
+    },
+    {
+      "name": "辅助行含 主工程/重点/测试/最后改动/占用",
+      "pass": true,
+      "detail": "主工程0·重点0·测试5·最后改动2 小时前·占用221 KB"
+    },
+    {
+      "name": "辅助行 12px / #55585E",
+      "pass": true,
+      "detail": "12px / rgb(85, 88, 94)"
+    },
+    {
+      "name": "tabs 三段均带计数（工程 / 产出 / 结构）",
+      "pass": true,
+      "detail": "[{\"key\":\"eng\",\"text\":\"工程 5\",\"count\":\"5\",\"hasCount\":true},{\"key\":\"out\",\"text\":\"产出 5\",\"count\":\"5\",\"hasCount\":true},{\"key\":\"struct\",\"text\":\"结构 8/8\",\"count\":\"8/8\",\"hasCount\":true}]"
+    },
+    {
+      "name": "1280 / 100% / 无检查器：辅助行 12px、单行（或允许折行）、不重叠、不裁切、不压工具条",
+      "pass": true,
+      "detail": "{\"lines\":1,\"cw\":1236,\"sw\":1236,\"overflow\":false,\"clipped\":false,\"overlaps\":0,\"belowName\":true,\"aboveTabs\":true,\"toolsClear\":true,\"inView\":true,\"style\":{\"fontSize\":\"12px\",\"color\":\"rgb(85, 88, 94)\",\"bg\":\"rgba(0, 0, 0, 0)\",\"border\":\"0px\"},\"vp\":{\"w\":1280,\"h\":900}}"
+    },
+    {
+      "name": "详情-检查器关：阴影为 0",
+      "pass": true,
+      "detail": "{\"css\":0,\"computed\":0,\"cssSamples\":[],\"computedSamples\":[]}"
+    },
+    {
+      "name": "详情工程行可打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "详情检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "检查器 380 内容区变窄约 380px（±6px）",
+      "pass": true,
+      "detail": "1280 -> 898"
+    },
+    {
+      "name": "检查器整高、top 紧贴顶栏下沿",
+      "pass": true,
+      "detail": "{\"position\":\"static\",\"left\":900,\"right\":1280,\"top\":56,\"bottom\":900,\"width\":380,\"pageRight\":1280,\"pageTop\":56,\"pageBottom\":900}"
+    },
+    {
+      "name": "检查器打开后页头左侧坐标不变",
+      "pass": true,
+      "detail": "{\"name\":[{\"left\":84,\"right\":1002,\"top\":80,\"bottom\":114,\"width\":918,\"height\":34},{\"left\":84,\"right\":620,\"top\":80,\"bottom\":114,\"width\":536,\"height\":34}],\"aux\":[{\"left\":22,\"right\":1258,\"top\":144,\"bottom\":162,\"width\":1236,\"height\":18},{\"left\":22,\"right\":876,\"top\":144,\"bottom\":162,\"width\":854,\"height\":18}]}"
+    },
+    {
+      "name": "1280 / 100% / 检查器 380：辅助行 12px、单行（或允许折行）、不重叠、不裁切、不压工具条",
+      "pass": true,
+      "detail": "{\"lines\":1,\"cw\":854,\"sw\":854,\"overflow\":false,\"clipped\":false,\"overlaps\":0,\"belowName\":true,\"aboveTabs\":true,\"toolsClear\":true,\"inView\":true,\"style\":{\"fontSize\":\"12px\",\"color\":\"rgb(85, 88, 94)\",\"bg\":\"rgba(0, 0, 0, 0)\",\"border\":\"0px\"},\"vp\":{\"w\":1280,\"h\":900}}"
+    },
+    {
+      "name": "详情-检查器380：阴影为 0",
+      "pass": true,
+      "detail": "{\"css\":0,\"computed\":0,\"cssSamples\":[],\"computedSamples\":[]}"
+    },
+    {
+      "name": "检查器可拖动调宽到 560",
+      "pass": true,
+      "detail": "560"
+    },
+    {
+      "name": "1280 / 100% / 检查器 560：辅助行 12px、单行（或允许折行）、不重叠、不裁切、不压工具条",
+      "pass": true,
+      "detail": "{\"lines\":1,\"cw\":674,\"sw\":674,\"overflow\":false,\"clipped\":false,\"overlaps\":0,\"belowName\":true,\"aboveTabs\":true,\"toolsClear\":true,\"inView\":true,\"style\":{\"fontSize\":\"12px\",\"color\":\"rgb(85, 88, 94)\",\"bg\":\"rgba(0, 0, 0, 0)\",\"border\":\"0px\"},\"vp\":{\"w\":1280,\"h\":900}}"
+    },
+    {
+      "name": "双击分隔条恢复默认 380",
+      "pass": true,
+      "detail": "380"
+    },
+    {
+      "name": "Esc 关闭检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "取得详情工程行 key",
+      "pass": true,
+      "detail": "D:\\ProjectSpecTool\\DemoProjects\\P008_20261212_云图科技_产品形象片\\04_CG三维工程\\01_三维源工程\\云图科技_CG_灯光镜头_V01_小周.blend"
+    },
+    {
+      "name": "1280 / 110% / 检查器 560：辅助行 12px、单行（或允许折行）、不重叠、不裁切、不压工具条",
+      "pass": true,
+      "detail": "{\"lines\":1,\"cw\":558,\"sw\":558,\"overflow\":false,\"clipped\":false,\"overlaps\":0,\"belowName\":true,\"aboveTabs\":true,\"toolsClear\":true,\"inView\":true,\"style\":{\"fontSize\":\"12px\",\"color\":\"rgb(85, 88, 94)\",\"bg\":\"rgba(0, 0, 0, 0)\",\"border\":\"0px\"},\"vp\":{\"w\":1164,\"h\":818}}"
+    },
+    {
+      "name": "1280 / 125% / 检查器 560：辅助行 12px、单行（或允许折行）、不重叠、不裁切、不压工具条",
+      "pass": true,
+      "detail": "{\"lines\":1,\"cw\":418,\"sw\":418,\"overflow\":false,\"clipped\":false,\"overlaps\":0,\"belowName\":true,\"aboveTabs\":true,\"toolsClear\":true,\"inView\":true,\"style\":{\"fontSize\":\"12px\",\"color\":\"rgb(85, 88, 94)\",\"bg\":\"rgba(0, 0, 0, 0)\",\"border\":\"0px\"},\"vp\":{\"w\":1024,\"h\":720}}"
+    },
+    {
+      "name": "深色详情同样是 12px 辅助行、无统计卡",
+      "pass": true,
+      "detail": "{\"text\":\"主工程0·重点0·测试5·最后改动2 小时前·占用221 KB\",\"size\":\"12px\"}"
+    },
+    {
+      "name": "深色详情：阴影为 0",
+      "pass": true,
+      "detail": "{\"css\":0,\"computed\":0,\"cssSamples\":[],\"computedSamples\":[]}"
+    },
+    {
+      "name": "深色详情行可打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "深色详情检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "深色 / 1280 / 检查器 380：辅助行 12px、单行（或允许折行）、不重叠、不裁切、不压工具条",
+      "pass": true,
+      "detail": "{\"lines\":1,\"cw\":674,\"sw\":674,\"overflow\":false,\"clipped\":false,\"overlaps\":0,\"belowName\":true,\"aboveTabs\":true,\"toolsClear\":true,\"inView\":true,\"style\":{\"fontSize\":\"12px\",\"color\":\"rgb(166, 169, 174)\",\"bg\":\"rgba(0, 0, 0, 0)\",\"border\":\"0px\"},\"vp\":{\"w\":1280,\"h\":900}}"
+    },
+    {
+      "name": "深色详情-检查器：阴影为 0",
+      "pass": true,
+      "detail": "{\"css\":0,\"computed\":0,\"cssSamples\":[],\"computedSamples\":[]}"
+    },
+    {
+      "name": "1100 详情行可打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "1100 详情检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "详情检查器宽度为 380",
+      "pass": true,
+      "detail": "380"
+    },
+    {
+      "name": "1100 / 100% / 检查器 380：辅助行 12px、单行（或允许折行）、不重叠、不裁切、不压工具条",
+      "pass": true,
+      "detail": "{\"lines\":1,\"cw\":674,\"sw\":674,\"overflow\":false,\"clipped\":false,\"overlaps\":0,\"belowName\":true,\"aboveTabs\":true,\"toolsClear\":true,\"inView\":true,\"style\":{\"fontSize\":\"12px\",\"color\":\"rgb(85, 88, 94)\",\"bg\":\"rgba(0, 0, 0, 0)\",\"border\":\"0px\"},\"vp\":{\"w\":1100,\"h\":820}}"
+    },
+    {
+      "name": "详情检查器宽度切到 560",
+      "pass": true,
+      "detail": "560"
+    },
+    {
+      "name": "1100 检查器实际宽 560",
+      "pass": true,
+      "detail": "{\"position\":\"static\",\"left\":540,\"right\":1100,\"top\":56,\"bottom\":820,\"width\":560,\"pageRight\":1100,\"pageTop\":56,\"pageBottom\":820}"
+    },
+    {
+      "name": "1100 / 100% / 检查器 560：辅助行 12px、单行（或允许折行）、不重叠、不裁切、不压工具条",
+      "pass": true,
+      "detail": "{\"lines\":1,\"cw\":494,\"sw\":494,\"overflow\":false,\"clipped\":false,\"overlaps\":0,\"belowName\":true,\"aboveTabs\":true,\"toolsClear\":true,\"inView\":true,\"style\":{\"fontSize\":\"12px\",\"color\":\"rgb(85, 88, 94)\",\"bg\":\"rgba(0, 0, 0, 0)\",\"border\":\"0px\"},\"vp\":{\"w\":1100,\"h\":820}}"
+    },
+    {
+      "name": "软件图标扫描成功",
+      "pass": true,
+      "detail": "{\"ok\":true,\"apps\":4}"
+    },
+    {
+      "name": "渲染进程已收到软件图标数据",
+      "pass": true,
+      "detail": "true"
+    },
+    {
+      "name": "AE 使用本机真实图标",
+      "pass": true,
+      "detail": "{\"path\":\"C:\\\\Program Files\\\\Adobe\\\\Adobe After Effects 2026\\\\Support Files\\\\AfterFX.exe\",\"w\":48,\"h\":48,\"bytes\":1261}"
+    },
+    {
+      "name": "C4D 使用本机真实图标",
+      "pass": true,
+      "detail": "{\"path\":\"C:\\\\Program Files\\\\Maxon Cinema 4D 2026\\\\Cinema 4D.exe\",\"w\":32,\"h\":32,\"bytes\":395}"
+    },
+    {
+      "name": "Blender 使用本机真实图标",
+      "pass": true,
+      "detail": "{\"path\":\"D:\\\\Program Files\\\\Blender Foundation\\\\Blender 5.2\\\\blender.exe\",\"w\":48,\"h\":48,\"bytes\":2218}"
+    },
+    {
+      "name": "缺失软件回退记录存在",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "软件与插件页 4 张软件卡片",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "插件页软件图标全部加载完成",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "页面图标 24–28px 且已加载",
+      "pass": true,
+      "detail": "[{\"app\":\"AE\",\"source\":\"native\",\"data\":true,\"svg\":false,\"loaded\":true,\"natural\":{\"w\":48,\"h\":48},\"box\":{\"w\":28,\"h\":28},\"title\":\"C:\\\\Program Files\\\\Adobe\\\\Adobe After Effects 2026\\\\Support Files\\\\AfterFX.exe\"},{\"app\":\"C4D\",\"source\":\"native\",\"data\":true,\"svg\":false,\"loaded\":true,\"natural\":{\"w\":32,\"h\":32},\"box\":{\"w\":28,\"h\":28},\"title\":\"C:\\\\Program Files\\\\Maxon Cinema 4D 2026\\\\Cinema 4D.exe\"},{\"app\":\"Blender\",\"source\":\"native\",\"data\":true,\"svg\":false,\"loaded\":true,\"natural\":{\"w\":48,\"h\":48},\"box\":{\"w\":28,\"h\":28},\"title\":\"D:\\\\Program Files\\\\Blender Foundation\\\\Blender 5.2\\\\blender.exe\"},{\"app\":\"PR\",\"source\":\"native\",\"data\":true,\"svg\":false,\"loaded\":true,\"natural\":{\"w\":48,\"h\":48},\"box\":{\"w\":28,\"h\":28},\"title\":\"C:\\\\Program Files\\\\Adobe\\\\Adobe Premiere Pro 2026\\\\Adobe Premiere Pro.exe\"}]"
+    },
+    {
+      "name": "至少 AE/C4D/Blender 三张为本机 data URL 图标",
+      "pass": true,
+      "detail": "[{\"app\":\"AE\",\"source\":\"native\",\"data\":true,\"loaded\":true,\"box\":{\"w\":28,\"h\":28}},{\"app\":\"C4D\",\"source\":\"native\",\"data\":true,\"loaded\":true,\"box\":{\"w\":28,\"h\":28}},{\"app\":\"Blender\",\"source\":\"native\",\"data\":true,\"loaded\":true,\"box\":{\"w\":28,\"h\":28}},{\"app\":\"PR\",\"source\":\"native\",\"data\":true,\"loaded\":true,\"box\":{\"w\":28,\"h\":28}}]"
+    },
+    {
+      "name": "Premiere Pro 卡片图标可加载",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "外观页 10 项设置齐全",
+      "pass": true,
+      "detail": "theme | zoom | fontFamily | fontSize | density | accent | motion | sidebarWidth | timeFormat | timeGroup"
+    },
+    {
+      "name": "设置-外观：阴影为 0",
+      "pass": true,
+      "detail": "{\"css\":0,\"computed\":0,\"cssSamples\":[],\"computedSamples\":[]}"
+    },
+    {
+      "name": "设置页深色画布 #111214",
+      "pass": true,
+      "detail": "rgb(17, 18, 20)"
+    },
+    {
+      "name": "设置页深色无暖色残留",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "默认值弹窗可打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "默认值弹窗：阴影为 0",
+      "pass": true,
+      "detail": "{\"css\":0,\"computed\":0,\"cssSamples\":[],\"computedSamples\":[]}"
+    },
+    {
+      "name": "1100 顶栏四胶囊居中（偏移 0）",
+      "pass": true,
+      "detail": "{\"h\":56,\"off\":0.5}"
+    },
+    {
+      "name": "1100 顶栏模式无横向溢出",
+      "pass": true,
+      "detail": "1100"
+    },
+    {
+      "name": "1100-顶栏：阴影为 0",
+      "pass": true,
+      "detail": "{\"css\":0,\"computed\":0,\"cssSamples\":[],\"computedSamples\":[]}"
+    },
+    {
+      "name": "1100 侧栏 240px",
+      "pass": true,
+      "detail": "240"
+    },
+    {
+      "name": "1100 侧栏模式顶栏胶囊隐藏",
+      "pass": true,
+      "detail": "false"
+    },
+    {
+      "name": "1100 侧栏模式无横向溢出",
+      "pass": true,
+      "detail": "1100"
+    },
+    {
+      "name": "1100-侧栏：阴影为 0",
+      "pass": true,
+      "detail": "{\"css\":0,\"computed\":0,\"cssSamples\":[],\"computedSamples\":[]}"
+    },
+    {
+      "name": "900 详情行可打开浮层",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "900 详情检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "900 检查器为顶栏下沿 fixed 浮层、贴右缘",
+      "pass": true,
+      "detail": "{\"insp\":{\"position\":\"fixed\",\"left\":520,\"right\":900,\"top\":56,\"bottom\":900,\"width\":380,\"pageRight\":900,\"pageTop\":56,\"pageBottom\":900},\"vp\":{\"w\":900,\"h\":900}}"
+    },
+    {
+      "name": "900-详情浮层：阴影为 0",
+      "pass": true,
+      "detail": "{\"css\":0,\"computed\":0,\"cssSamples\":[],\"computedSamples\":[]}"
+    },
+    {
+      "name": "侧栏布局写入 config.ui.navLayout",
+      "pass": true,
+      "detail": "side"
+    },
+    {
+      "name": "侧栏布局即时生效",
+      "pass": true,
+      "detail": "side"
+    }
+  ],
+  "pass": true,
+  "finishedAt": "2026-12-13T10:01:09.113Z"
+}

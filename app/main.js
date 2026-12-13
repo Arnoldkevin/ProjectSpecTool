@@ -8,6 +8,7 @@ const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const pluginDeploy = require('./plugin-deploy');
+const softwareIcons = require('./software-icons');
 const sampleProjects = require('./sample-projects');
 
 /* 自动化测试专用：把 userData 重定向到临时目录，避免读写真实用户配置。
@@ -1331,7 +1332,7 @@ function createWindow() {
     mainWindow.show();
     try { applyUiZoom(loadConfig().ui.zoomScale); } catch (e) {}
     // 启动后静默检查一次更新：失败不弹窗，不打断当前工作。
-    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE && !process.env.PST_RC10_CAPTURE && !process.env.PST_RC11_CAPTURE && !process.env.PST_RC12_CAPTURE && !process.env.PST_RC13_CAPTURE && !process.env.PST_RC14_CAPTURE && !process.env.PST_RC15_CAPTURE && !process.env.PST_RC16_CAPTURE && !process.env.PST_RC17_CAPTURE && !process.env.PST_RC18_CAPTURE && !process.env.PST_RC21_CAPTURE) updater.scheduleStartupCheck();
+    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE && !process.env.PST_RC10_CAPTURE && !process.env.PST_RC11_CAPTURE && !process.env.PST_RC12_CAPTURE && !process.env.PST_RC13_CAPTURE && !process.env.PST_RC14_CAPTURE && !process.env.PST_RC15_CAPTURE && !process.env.PST_RC16_CAPTURE && !process.env.PST_RC17_CAPTURE && !process.env.PST_RC18_CAPTURE && !process.env.PST_RC21_CAPTURE && !process.env.PST_RC22_CAPTURE) updater.scheduleStartupCheck();
     if (process.env.PST_CAPTURE_DIR) {
       setTimeout(() => runCapture(mainWindow, process.env.PST_CAPTURE_DIR), 400);
     }
@@ -1356,6 +1357,31 @@ async function runCapture(win, dir) {
       const ready = await win.webContents.executeJavaScript('!!(window.__pst && window.__pst.hasState && window.__pst.hasState())');
       if (ready) break;
       await new Promise(r => setTimeout(r, 200));
+    }
+
+    // RC22 回归：软件图标 / 精简页头 / 28px 字母牌 / 工具条重排 / 去阴影 / 对比度
+    if (process.env.PST_RC22_REG) {
+      const { runRegression } = require('./regression-rc22');
+      const r = await runRegression({
+        win, dir,
+        mode: String(process.env.PST_RC22_REG),
+        computeRenamePlan,
+        readConfig: readConfigObject,
+        userConfigPath,
+        dialog
+      });
+      console.log('[capture] rc22 regression ->', r.pass ? 'PASS' : 'FAIL');
+      app.exit(r.pass ? 0 : 1);
+      return;
+    }
+
+    // RC22 交付截图：真实软件图标 / 精简详情头 / 字母牌 / 工具条 / 无阴影
+    if (process.env.PST_RC22_CAPTURE) {
+      const { runShotCapture } = require('./shot-capture-rc22');
+      await runShotCapture({ win, dir, mode: String(process.env.PST_RC22_CAPTURE), state: st });
+      console.log('[capture] done ->', dir);
+      app.quit();
+      return;
     }
 
     // RC21 回归：顶栏 56 + 居中胶囊 / 侧栏切换 / 新中性配色 / 全功能回归
@@ -2988,6 +3014,12 @@ function registerIpc() {
   ipcMain.handle('app:getPluginStatus', (_e, force) => {
     try { return { ok: true, state: pluginDeploy.getPluginState(!!force) }; }
     catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+  });
+
+  // 本机软件图标（只读）：按安装路径用 app.getFileIcon 取真实图标，缓存为 data URL。
+  ipcMain.handle('app:getSoftwareIcons', async (_e, opts) => {
+    try { return await softwareIcons.getSoftwareIcons(opts || {}); }
+    catch (e) { return { ok: false, error: String(e && e.message || e), icons: {}, fallbacks: [] }; }
   });
 
   // 部署插件：payload.ids 为 'all' 或目标 id 数组

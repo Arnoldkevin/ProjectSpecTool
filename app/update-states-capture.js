@@ -50,13 +50,13 @@ async function runUpdateStateCapture({ win, dir }) {
     await js('window.__pst.setUpdateState(' + JSON.stringify(u) + ')');
     await sleep(220);
   };
-  const lastCheckedLabel = '2026-12-12 10:24:36';
+  const lastCheckedLabel = '2026-12-13 10:24:36';
   const currentVersion = await js('window.__pst.stateVersion()');
-  const nextVersion = '3.0.0-rc.22';
+  const nextVersion = '3.0.0-rc.23';
   const base = {
     currentVersion,
     latestVersion: currentVersion,
-    lastCheckedAt: '2026-12-12T02:24:36.000Z',
+    lastCheckedAt: '2026-12-13T02:24:36.000Z',
     lastCheckedLabel,
     error: '',
     progress: 0,
@@ -75,7 +75,7 @@ async function runUpdateStateCapture({ win, dir }) {
   try {
     const ready = await waitJs('!!window.__pst && window.__pst.hasState()', 25000);
     check(ready, '界面状态加载完成');
-    check(currentVersion === '3.0.0-rc.21', '运行版本为 3.0.0-rc.21', currentVersion);
+    check(currentVersion === '3.0.0-rc.22', '运行版本为 3.0.0-rc.22', currentVersion);
     await js('window.__pst.apply({ page: "recent" })');
     await waitJs('!!document.querySelector(".page[data-page=\\"recent\\"]")', 10000);
 
