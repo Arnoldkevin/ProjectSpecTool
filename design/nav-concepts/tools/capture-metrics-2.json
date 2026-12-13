@@ -1,0 +1,2827 @@
+[
+  {
+    "name": "a2-recent-light-1280.png",
+    "file": "a2-workbench-top.html",
+    "query": "page=recent&theme=light",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "light",
+      "navStyle": "block",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 44,
+        "width": 1280,
+        "height": 44
+      },
+      "nav": {
+        "left": 0,
+        "top": 44,
+        "right": 1280,
+        "bottom": 112,
+        "width": 1280,
+        "height": 68
+      },
+      "navHeight": 68,
+      "navCells": [
+        {
+          "nav": "recent",
+          "active": true,
+          "rect": {
+            "left": 0,
+            "top": 44,
+            "right": 405.3,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 20,
+            "top": 52.3,
+            "right": 33.3,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 20,
+            "top": 63.8,
+            "right": 87.3,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 20,
+            "top": 87.8,
+            "right": 179.5,
+            "bottom": 102.8,
+            "width": 159.5,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        },
+        {
+          "nav": "all",
+          "active": false,
+          "rect": {
+            "left": 405.3,
+            "top": 44,
+            "right": 810.7,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 425.3,
+            "top": 52.3,
+            "right": 438.6,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 425.3,
+            "top": 63.8,
+            "right": 492.7,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 425.3,
+            "top": 87.8,
+            "right": 554,
+            "bottom": 102.8,
+            "width": 128.7,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        },
+        {
+          "nav": "detail",
+          "active": false,
+          "rect": {
+            "left": 810.7,
+            "top": 44,
+            "right": 1216,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 830.7,
+            "top": 52.3,
+            "right": 844,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 830.7,
+            "top": 63.8,
+            "right": 898,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 830.7,
+            "top": 87.8,
+            "right": 1045.8,
+            "bottom": 102.8,
+            "width": 215.1,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        }
+      ],
+      "activeNav": {
+        "nav": "recent",
+        "rect": {
+          "left": 0,
+          "top": 44,
+          "right": 405.3,
+          "bottom": 111,
+          "width": 405.3,
+          "height": 67
+        },
+        "bg": "rgb(23, 24, 28)",
+        "color": "rgb(245, 245, 242)",
+        "nameColor": "rgb(245, 245, 242)",
+        "nameWeight": "650",
+        "nameSize": "17px",
+        "numColor": "rgba(245, 245, 242, 0.48)",
+        "numSize": "9.5px",
+        "sumColor": "rgba(245, 245, 242, 0.62)",
+        "sumSize": "11.5px",
+        "boxShadow": "none"
+      },
+      "rail": null,
+      "railWidth": null,
+      "railNavActive": null,
+      "railNavActiveBg": null,
+      "railNavLeftBorder": null,
+      "projectRow": null,
+      "projectRowHeight": null,
+      "projectRowCount": 0,
+      "projectRowNameSize": null,
+      "projectRowNameWeight": null,
+      "currentRowBg": null,
+      "currentRowLeftBorder": null,
+      "firstContent": null,
+      "firstContentTop": null,
+      "visiblePhTitles": 0,
+      "workbar": null,
+      "pagehead": null,
+      "phead": null,
+      "detailChipsRect": null,
+      "detailChipsWrapped": null,
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "settingsDrawer": 0,
+      "clipped": [],
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "a2-detail-light-1280.png",
+    "file": "a2-workbench-top.html",
+    "query": "page=detail&theme=light",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "detail",
+      "theme": "light",
+      "navStyle": "block",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 44,
+        "width": 1280,
+        "height": 44
+      },
+      "nav": {
+        "left": 0,
+        "top": 44,
+        "right": 1280,
+        "bottom": 112,
+        "width": 1280,
+        "height": 68
+      },
+      "navHeight": 68,
+      "navCells": [
+        {
+          "nav": "recent",
+          "active": false,
+          "rect": {
+            "left": 0,
+            "top": 44,
+            "right": 405.3,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 20,
+            "top": 52.3,
+            "right": 33.3,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 20,
+            "top": 63.8,
+            "right": 87.3,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 20,
+            "top": 87.8,
+            "right": 179.5,
+            "bottom": 102.8,
+            "width": 159.5,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        },
+        {
+          "nav": "all",
+          "active": false,
+          "rect": {
+            "left": 405.3,
+            "top": 44,
+            "right": 810.7,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 425.3,
+            "top": 52.3,
+            "right": 438.6,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 425.3,
+            "top": 63.8,
+            "right": 492.7,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 425.3,
+            "top": 87.8,
+            "right": 554,
+            "bottom": 102.8,
+            "width": 128.7,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        },
+        {
+          "nav": "detail",
+          "active": true,
+          "rect": {
+            "left": 810.7,
+            "top": 44,
+            "right": 1216,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 830.7,
+            "top": 52.3,
+            "right": 844,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 830.7,
+            "top": 63.8,
+            "right": 898,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 830.7,
+            "top": 87.8,
+            "right": 1045.8,
+            "bottom": 102.8,
+            "width": 215.1,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        }
+      ],
+      "activeNav": {
+        "nav": "detail",
+        "rect": {
+          "left": 810.7,
+          "top": 44,
+          "right": 1216,
+          "bottom": 111,
+          "width": 405.3,
+          "height": 67
+        },
+        "bg": "rgb(23, 24, 28)",
+        "color": "rgb(245, 245, 242)",
+        "nameColor": "rgb(245, 245, 242)",
+        "nameWeight": "650",
+        "nameSize": "17px",
+        "numColor": "rgba(245, 245, 242, 0.48)",
+        "numSize": "9.5px",
+        "sumColor": "rgba(245, 245, 242, 0.62)",
+        "sumSize": "11.5px",
+        "boxShadow": "none"
+      },
+      "rail": null,
+      "railWidth": null,
+      "railNavActive": null,
+      "railNavActiveBg": null,
+      "railNavLeftBorder": null,
+      "projectRow": null,
+      "projectRowHeight": null,
+      "projectRowCount": 0,
+      "projectRowNameSize": null,
+      "projectRowNameWeight": null,
+      "currentRowBg": null,
+      "currentRowLeftBorder": null,
+      "firstContent": {
+        "left": 0,
+        "top": 112,
+        "right": 1280,
+        "bottom": 207.6,
+        "width": 1280,
+        "height": 95.6
+      },
+      "firstContentTop": 112,
+      "visiblePhTitles": 0,
+      "workbar": null,
+      "pagehead": null,
+      "phead": {
+        "left": 0,
+        "top": 112,
+        "right": 1280,
+        "bottom": 207.6,
+        "width": 1280,
+        "height": 95.6
+      },
+      "detailChipsRect": {
+        "left": 22,
+        "top": 187,
+        "right": 1258,
+        "bottom": 207.6,
+        "width": 1236,
+        "height": 20.6
+      },
+      "detailChipsWrapped": false,
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "settingsDrawer": 0,
+      "clipped": [],
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "a2-recent-dark-1280.png",
+    "file": "a2-workbench-top.html",
+    "query": "page=recent&theme=dark",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "dark",
+      "navStyle": "block",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 44,
+        "width": 1280,
+        "height": 44
+      },
+      "nav": {
+        "left": 0,
+        "top": 44,
+        "right": 1280,
+        "bottom": 112,
+        "width": 1280,
+        "height": 68
+      },
+      "navHeight": 68,
+      "navCells": [
+        {
+          "nav": "recent",
+          "active": true,
+          "rect": {
+            "left": 0,
+            "top": 44,
+            "right": 405.3,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 20,
+            "top": 52.3,
+            "right": 33.3,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 20,
+            "top": 63.8,
+            "right": 87.3,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 20,
+            "top": 87.8,
+            "right": 179.5,
+            "bottom": 102.8,
+            "width": 159.5,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        },
+        {
+          "nav": "all",
+          "active": false,
+          "rect": {
+            "left": 405.3,
+            "top": 44,
+            "right": 810.7,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 425.3,
+            "top": 52.3,
+            "right": 438.6,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 425.3,
+            "top": 63.8,
+            "right": 492.7,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 425.3,
+            "top": 87.8,
+            "right": 554,
+            "bottom": 102.8,
+            "width": 128.7,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        },
+        {
+          "nav": "detail",
+          "active": false,
+          "rect": {
+            "left": 810.7,
+            "top": 44,
+            "right": 1216,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 830.7,
+            "top": 52.3,
+            "right": 844,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 830.7,
+            "top": 63.8,
+            "right": 898,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 830.7,
+            "top": 87.8,
+            "right": 1045.8,
+            "bottom": 102.8,
+            "width": 215.1,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        }
+      ],
+      "activeNav": {
+        "nav": "recent",
+        "rect": {
+          "left": 0,
+          "top": 44,
+          "right": 405.3,
+          "bottom": 111,
+          "width": 405.3,
+          "height": 67
+        },
+        "bg": "rgb(236, 238, 241)",
+        "color": "rgb(21, 23, 26)",
+        "nameColor": "rgb(21, 23, 26)",
+        "nameWeight": "650",
+        "nameSize": "17px",
+        "numColor": "rgba(21, 23, 26, 0.5)",
+        "numSize": "9.5px",
+        "sumColor": "rgba(21, 23, 26, 0.62)",
+        "sumSize": "11.5px",
+        "boxShadow": "none"
+      },
+      "rail": null,
+      "railWidth": null,
+      "railNavActive": null,
+      "railNavActiveBg": null,
+      "railNavLeftBorder": null,
+      "projectRow": null,
+      "projectRowHeight": null,
+      "projectRowCount": 0,
+      "projectRowNameSize": null,
+      "projectRowNameWeight": null,
+      "currentRowBg": null,
+      "currentRowLeftBorder": null,
+      "firstContent": null,
+      "firstContentTop": null,
+      "visiblePhTitles": 0,
+      "workbar": null,
+      "pagehead": null,
+      "phead": null,
+      "detailChipsRect": null,
+      "detailChipsWrapped": null,
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "settingsDrawer": 0,
+      "clipped": [],
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "a2-recent-light-1100.png",
+    "file": "a2-workbench-top.html",
+    "query": "page=recent&theme=light",
+    "requested": {
+      "w": 1100,
+      "h": 800
+    },
+    "captured": {
+      "width": 1100,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "light",
+      "navStyle": "block",
+      "viewport": {
+        "w": 1100,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1100,
+        "bottom": 44,
+        "width": 1100,
+        "height": 44
+      },
+      "nav": {
+        "left": 0,
+        "top": 44,
+        "right": 1100,
+        "bottom": 112,
+        "width": 1100,
+        "height": 68
+      },
+      "navHeight": 68,
+      "navCells": [
+        {
+          "nav": "recent",
+          "active": true,
+          "rect": {
+            "left": 0,
+            "top": 44,
+            "right": 345.3,
+            "bottom": 111,
+            "width": 345.3,
+            "height": 67
+          },
+          "num": {
+            "left": 20,
+            "top": 52.3,
+            "right": 33.3,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 20,
+            "top": 63.8,
+            "right": 87.3,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 20,
+            "top": 87.8,
+            "right": 179.5,
+            "bottom": 102.8,
+            "width": 159.5,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        },
+        {
+          "nav": "all",
+          "active": false,
+          "rect": {
+            "left": 345.3,
+            "top": 44,
+            "right": 690.7,
+            "bottom": 111,
+            "width": 345.3,
+            "height": 67
+          },
+          "num": {
+            "left": 365.3,
+            "top": 52.3,
+            "right": 378.6,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 365.3,
+            "top": 63.8,
+            "right": 432.7,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 365.3,
+            "top": 87.8,
+            "right": 494,
+            "bottom": 102.8,
+            "width": 128.7,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        },
+        {
+          "nav": "detail",
+          "active": false,
+          "rect": {
+            "left": 690.7,
+            "top": 44,
+            "right": 1036,
+            "bottom": 111,
+            "width": 345.3,
+            "height": 67
+          },
+          "num": {
+            "left": 710.7,
+            "top": 52.3,
+            "right": 724,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 710.7,
+            "top": 63.8,
+            "right": 778,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 710.7,
+            "top": 87.8,
+            "right": 925.8,
+            "bottom": 102.8,
+            "width": 215.1,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        }
+      ],
+      "activeNav": {
+        "nav": "recent",
+        "rect": {
+          "left": 0,
+          "top": 44,
+          "right": 345.3,
+          "bottom": 111,
+          "width": 345.3,
+          "height": 67
+        },
+        "bg": "rgb(23, 24, 28)",
+        "color": "rgb(245, 245, 242)",
+        "nameColor": "rgb(245, 245, 242)",
+        "nameWeight": "650",
+        "nameSize": "17px",
+        "numColor": "rgba(245, 245, 242, 0.48)",
+        "numSize": "9.5px",
+        "sumColor": "rgba(245, 245, 242, 0.62)",
+        "sumSize": "11.5px",
+        "boxShadow": "none"
+      },
+      "rail": null,
+      "railWidth": null,
+      "railNavActive": null,
+      "railNavActiveBg": null,
+      "railNavLeftBorder": null,
+      "projectRow": null,
+      "projectRowHeight": null,
+      "projectRowCount": 0,
+      "projectRowNameSize": null,
+      "projectRowNameWeight": null,
+      "currentRowBg": null,
+      "currentRowLeftBorder": null,
+      "firstContent": null,
+      "firstContentTop": null,
+      "visiblePhTitles": 0,
+      "workbar": null,
+      "pagehead": null,
+      "phead": null,
+      "detailChipsRect": null,
+      "detailChipsWrapped": null,
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "settingsDrawer": 0,
+      "clipped": [],
+      "docScrollWidth": 1100,
+      "bodyScrollWidth": 1100,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "c-recent-light-1280.png",
+    "file": "c-project-rail.html",
+    "query": "page=recent&theme=light",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "light",
+      "navStyle": "block",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 44,
+        "width": 1280,
+        "height": 44
+      },
+      "nav": null,
+      "navHeight": null,
+      "navCells": [],
+      "activeNav": null,
+      "rail": {
+        "left": 0,
+        "top": 44,
+        "right": 248,
+        "bottom": 800,
+        "width": 248,
+        "height": 756
+      },
+      "railWidth": 248,
+      "railNavActive": {
+        "left": 10,
+        "top": 58,
+        "right": 237,
+        "bottom": 92,
+        "width": 227,
+        "height": 34
+      },
+      "railNavActiveBg": "rgb(228, 240, 237)",
+      "railNavLeftBorder": "0px",
+      "projectRow": {
+        "left": 10,
+        "top": 203,
+        "right": 237,
+        "bottom": 249,
+        "width": 227,
+        "height": 46
+      },
+      "projectRowHeight": 46,
+      "projectRowCount": 8,
+      "projectRowNameSize": "13px",
+      "projectRowNameWeight": "600",
+      "currentRowBg": "rgb(228, 240, 237)",
+      "currentRowLeftBorder": "0px",
+      "firstContent": {
+        "left": 248,
+        "top": 44,
+        "right": 1280,
+        "bottom": 102,
+        "width": 1032,
+        "height": 58
+      },
+      "firstContentTop": 44,
+      "visiblePhTitles": 1,
+      "workbar": null,
+      "pagehead": {
+        "left": 248,
+        "top": 44,
+        "right": 1280,
+        "bottom": 102,
+        "width": 1032,
+        "height": 58
+      },
+      "phead": null,
+      "detailChipsRect": null,
+      "detailChipsWrapped": null,
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "settingsDrawer": 0,
+      "clipped": [],
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "c-detail-light-1280.png",
+    "file": "c-project-rail.html",
+    "query": "page=detail&theme=light",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "detail",
+      "theme": "light",
+      "navStyle": "block",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 44,
+        "width": 1280,
+        "height": 44
+      },
+      "nav": null,
+      "navHeight": null,
+      "navCells": [],
+      "activeNav": null,
+      "rail": {
+        "left": 0,
+        "top": 44,
+        "right": 248,
+        "bottom": 800,
+        "width": 248,
+        "height": 756
+      },
+      "railWidth": 248,
+      "railNavActive": {
+        "left": 10,
+        "top": 130,
+        "right": 237,
+        "bottom": 164,
+        "width": 227,
+        "height": 34
+      },
+      "railNavActiveBg": "rgb(228, 240, 237)",
+      "railNavLeftBorder": "0px",
+      "projectRow": {
+        "left": 10,
+        "top": 203,
+        "right": 237,
+        "bottom": 249,
+        "width": 227,
+        "height": 46
+      },
+      "projectRowHeight": 46,
+      "projectRowCount": 8,
+      "projectRowNameSize": "13px",
+      "projectRowNameWeight": "600",
+      "currentRowBg": "rgb(228, 240, 237)",
+      "currentRowLeftBorder": "0px",
+      "firstContent": {
+        "left": 248,
+        "top": 44,
+        "right": 1280,
+        "bottom": 139.6,
+        "width": 1032,
+        "height": 95.6
+      },
+      "firstContentTop": 44,
+      "visiblePhTitles": 0,
+      "workbar": null,
+      "pagehead": null,
+      "phead": {
+        "left": 248,
+        "top": 44,
+        "right": 1280,
+        "bottom": 139.6,
+        "width": 1032,
+        "height": 95.6
+      },
+      "detailChipsRect": {
+        "left": 270,
+        "top": 119,
+        "right": 1258,
+        "bottom": 139.6,
+        "width": 988,
+        "height": 20.6
+      },
+      "detailChipsWrapped": false,
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "settingsDrawer": 0,
+      "clipped": [],
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "c-recent-dark-1280.png",
+    "file": "c-project-rail.html",
+    "query": "page=recent&theme=dark",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "dark",
+      "navStyle": "block",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 44,
+        "width": 1280,
+        "height": 44
+      },
+      "nav": null,
+      "navHeight": null,
+      "navCells": [],
+      "activeNav": null,
+      "rail": {
+        "left": 0,
+        "top": 44,
+        "right": 248,
+        "bottom": 800,
+        "width": 248,
+        "height": 756
+      },
+      "railWidth": 248,
+      "railNavActive": {
+        "left": 10,
+        "top": 58,
+        "right": 237,
+        "bottom": 92,
+        "width": 227,
+        "height": 34
+      },
+      "railNavActiveBg": "rgb(27, 74, 66)",
+      "railNavLeftBorder": "0px",
+      "projectRow": {
+        "left": 10,
+        "top": 203,
+        "right": 237,
+        "bottom": 249,
+        "width": 227,
+        "height": 46
+      },
+      "projectRowHeight": 46,
+      "projectRowCount": 8,
+      "projectRowNameSize": "13px",
+      "projectRowNameWeight": "600",
+      "currentRowBg": "rgb(27, 74, 66)",
+      "currentRowLeftBorder": "0px",
+      "firstContent": {
+        "left": 248,
+        "top": 44,
+        "right": 1280,
+        "bottom": 102,
+        "width": 1032,
+        "height": 58
+      },
+      "firstContentTop": 44,
+      "visiblePhTitles": 1,
+      "workbar": null,
+      "pagehead": {
+        "left": 248,
+        "top": 44,
+        "right": 1280,
+        "bottom": 102,
+        "width": 1032,
+        "height": 58
+      },
+      "phead": null,
+      "detailChipsRect": null,
+      "detailChipsWrapped": null,
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "settingsDrawer": 0,
+      "clipped": [],
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "c-recent-light-1100.png",
+    "file": "c-project-rail.html",
+    "query": "page=recent&theme=light",
+    "requested": {
+      "w": 1100,
+      "h": 800
+    },
+    "captured": {
+      "width": 1100,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "light",
+      "navStyle": "block",
+      "viewport": {
+        "w": 1100,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1100,
+        "bottom": 44,
+        "width": 1100,
+        "height": 44
+      },
+      "nav": null,
+      "navHeight": null,
+      "navCells": [],
+      "activeNav": null,
+      "rail": {
+        "left": 0,
+        "top": 44,
+        "right": 248,
+        "bottom": 800,
+        "width": 248,
+        "height": 756
+      },
+      "railWidth": 248,
+      "railNavActive": {
+        "left": 10,
+        "top": 58,
+        "right": 237,
+        "bottom": 92,
+        "width": 227,
+        "height": 34
+      },
+      "railNavActiveBg": "rgb(228, 240, 237)",
+      "railNavLeftBorder": "0px",
+      "projectRow": {
+        "left": 10,
+        "top": 203,
+        "right": 237,
+        "bottom": 249,
+        "width": 227,
+        "height": 46
+      },
+      "projectRowHeight": 46,
+      "projectRowCount": 8,
+      "projectRowNameSize": "13px",
+      "projectRowNameWeight": "600",
+      "currentRowBg": "rgb(228, 240, 237)",
+      "currentRowLeftBorder": "0px",
+      "firstContent": {
+        "left": 248,
+        "top": 44,
+        "right": 1100,
+        "bottom": 102,
+        "width": 852,
+        "height": 58
+      },
+      "firstContentTop": 44,
+      "visiblePhTitles": 1,
+      "workbar": null,
+      "pagehead": {
+        "left": 248,
+        "top": 44,
+        "right": 1100,
+        "bottom": 102,
+        "width": 852,
+        "height": 58
+      },
+      "phead": null,
+      "detailChipsRect": null,
+      "detailChipsWrapped": null,
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "settingsDrawer": 0,
+      "clipped": [],
+      "docScrollWidth": 1100,
+      "bodyScrollWidth": 1100,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "a2-all-active-light-1280.png",
+    "file": "a2-workbench-top.html",
+    "query": "page=recent&theme=light&active=all",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "light",
+      "navStyle": "block",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 44,
+        "width": 1280,
+        "height": 44
+      },
+      "nav": {
+        "left": 0,
+        "top": 44,
+        "right": 1280,
+        "bottom": 112,
+        "width": 1280,
+        "height": 68
+      },
+      "navHeight": 68,
+      "navCells": [
+        {
+          "nav": "recent",
+          "active": false,
+          "rect": {
+            "left": 0,
+            "top": 44,
+            "right": 405.3,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 20,
+            "top": 52.3,
+            "right": 33.3,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 20,
+            "top": 63.8,
+            "right": 87.3,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 20,
+            "top": 87.8,
+            "right": 179.5,
+            "bottom": 102.8,
+            "width": 159.5,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        },
+        {
+          "nav": "all",
+          "active": true,
+          "rect": {
+            "left": 405.3,
+            "top": 44,
+            "right": 810.7,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 425.3,
+            "top": 52.3,
+            "right": 438.6,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 425.3,
+            "top": 63.8,
+            "right": 492.7,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 425.3,
+            "top": 87.8,
+            "right": 554,
+            "bottom": 102.8,
+            "width": 128.7,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        },
+        {
+          "nav": "detail",
+          "active": false,
+          "rect": {
+            "left": 810.7,
+            "top": 44,
+            "right": 1216,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 830.7,
+            "top": 52.3,
+            "right": 844,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 830.7,
+            "top": 63.8,
+            "right": 898,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 830.7,
+            "top": 87.8,
+            "right": 1045.8,
+            "bottom": 102.8,
+            "width": 215.1,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        }
+      ],
+      "activeNav": {
+        "nav": "all",
+        "rect": {
+          "left": 405.3,
+          "top": 44,
+          "right": 810.7,
+          "bottom": 111,
+          "width": 405.3,
+          "height": 67
+        },
+        "bg": "rgb(23, 24, 28)",
+        "color": "rgb(245, 245, 242)",
+        "nameColor": "rgb(245, 245, 242)",
+        "nameWeight": "650",
+        "nameSize": "17px",
+        "numColor": "rgba(245, 245, 242, 0.48)",
+        "numSize": "9.5px",
+        "sumColor": "rgba(245, 245, 242, 0.62)",
+        "sumSize": "11.5px",
+        "boxShadow": "none"
+      },
+      "rail": null,
+      "railWidth": null,
+      "railNavActive": null,
+      "railNavActiveBg": null,
+      "railNavLeftBorder": null,
+      "projectRow": null,
+      "projectRowHeight": null,
+      "projectRowCount": 0,
+      "projectRowNameSize": null,
+      "projectRowNameWeight": null,
+      "currentRowBg": null,
+      "currentRowLeftBorder": null,
+      "firstContent": null,
+      "firstContentTop": null,
+      "visiblePhTitles": 0,
+      "workbar": null,
+      "pagehead": null,
+      "phead": null,
+      "detailChipsRect": null,
+      "detailChipsWrapped": null,
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "settingsDrawer": 0,
+      "clipped": [],
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "a2-all-from-detail-light-1280.png",
+    "file": "a2-workbench-top.html",
+    "query": "page=detail&theme=light&active=all",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "detail",
+      "theme": "light",
+      "navStyle": "block",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 44,
+        "width": 1280,
+        "height": 44
+      },
+      "nav": {
+        "left": 0,
+        "top": 44,
+        "right": 1280,
+        "bottom": 112,
+        "width": 1280,
+        "height": 68
+      },
+      "navHeight": 68,
+      "navCells": [
+        {
+          "nav": "recent",
+          "active": false,
+          "rect": {
+            "left": 0,
+            "top": 44,
+            "right": 405.3,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 20,
+            "top": 52.3,
+            "right": 33.3,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 20,
+            "top": 63.8,
+            "right": 87.3,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 20,
+            "top": 87.8,
+            "right": 179.5,
+            "bottom": 102.8,
+            "width": 159.5,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        },
+        {
+          "nav": "all",
+          "active": true,
+          "rect": {
+            "left": 405.3,
+            "top": 44,
+            "right": 810.7,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 425.3,
+            "top": 52.3,
+            "right": 438.6,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 425.3,
+            "top": 63.8,
+            "right": 492.7,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 425.3,
+            "top": 87.8,
+            "right": 554,
+            "bottom": 102.8,
+            "width": 128.7,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        },
+        {
+          "nav": "detail",
+          "active": false,
+          "rect": {
+            "left": 810.7,
+            "top": 44,
+            "right": 1216,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 830.7,
+            "top": 52.3,
+            "right": 844,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 830.7,
+            "top": 63.8,
+            "right": 898,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 830.7,
+            "top": 87.8,
+            "right": 1045.8,
+            "bottom": 102.8,
+            "width": 215.1,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        }
+      ],
+      "activeNav": {
+        "nav": "all",
+        "rect": {
+          "left": 405.3,
+          "top": 44,
+          "right": 810.7,
+          "bottom": 111,
+          "width": 405.3,
+          "height": 67
+        },
+        "bg": "rgb(23, 24, 28)",
+        "color": "rgb(245, 245, 242)",
+        "nameColor": "rgb(245, 245, 242)",
+        "nameWeight": "650",
+        "nameSize": "17px",
+        "numColor": "rgba(245, 245, 242, 0.48)",
+        "numSize": "9.5px",
+        "sumColor": "rgba(245, 245, 242, 0.62)",
+        "sumSize": "11.5px",
+        "boxShadow": "none"
+      },
+      "rail": null,
+      "railWidth": null,
+      "railNavActive": null,
+      "railNavActiveBg": null,
+      "railNavLeftBorder": null,
+      "projectRow": null,
+      "projectRowHeight": null,
+      "projectRowCount": 0,
+      "projectRowNameSize": null,
+      "projectRowNameWeight": null,
+      "currentRowBg": null,
+      "currentRowLeftBorder": null,
+      "firstContent": {
+        "left": 0,
+        "top": 112,
+        "right": 1280,
+        "bottom": 207.6,
+        "width": 1280,
+        "height": 95.6
+      },
+      "firstContentTop": 112,
+      "visiblePhTitles": 0,
+      "workbar": null,
+      "pagehead": null,
+      "phead": {
+        "left": 0,
+        "top": 112,
+        "right": 1280,
+        "bottom": 207.6,
+        "width": 1280,
+        "height": 95.6
+      },
+      "detailChipsRect": {
+        "left": 22,
+        "top": 187,
+        "right": 1258,
+        "bottom": 207.6,
+        "width": 1236,
+        "height": 20.6
+      },
+      "detailChipsWrapped": false,
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "settingsDrawer": 0,
+      "clipped": [],
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "a2-recent-split-light-1280.png",
+    "file": "a2-workbench-top.html",
+    "query": "page=recent&theme=light&navstyle=split",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "light",
+      "navStyle": "split",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 44,
+        "width": 1280,
+        "height": 44
+      },
+      "nav": {
+        "left": 0,
+        "top": 44,
+        "right": 1280,
+        "bottom": 112,
+        "width": 1280,
+        "height": 68
+      },
+      "navHeight": 68,
+      "navCells": [
+        {
+          "nav": "recent",
+          "active": true,
+          "rect": {
+            "left": 0,
+            "top": 44,
+            "right": 405.3,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 20,
+            "top": 52.3,
+            "right": 33.3,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 12,
+            "top": 63.8,
+            "right": 95.3,
+            "bottom": 85.8,
+            "width": 83.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 20,
+            "top": 87.8,
+            "right": 179.5,
+            "bottom": 102.8,
+            "width": 159.5,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        },
+        {
+          "nav": "all",
+          "active": false,
+          "rect": {
+            "left": 405.3,
+            "top": 44,
+            "right": 810.7,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 425.3,
+            "top": 52.3,
+            "right": 438.6,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 425.3,
+            "top": 63.8,
+            "right": 492.7,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 425.3,
+            "top": 87.8,
+            "right": 554,
+            "bottom": 102.8,
+            "width": 128.7,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        },
+        {
+          "nav": "detail",
+          "active": false,
+          "rect": {
+            "left": 810.7,
+            "top": 44,
+            "right": 1216,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 830.7,
+            "top": 52.3,
+            "right": 844,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 830.7,
+            "top": 63.8,
+            "right": 898,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 830.7,
+            "top": 87.8,
+            "right": 1045.8,
+            "bottom": 102.8,
+            "width": 215.1,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        }
+      ],
+      "activeNav": {
+        "nav": "recent",
+        "rect": {
+          "left": 0,
+          "top": 44,
+          "right": 405.3,
+          "bottom": 111,
+          "width": 405.3,
+          "height": 67
+        },
+        "bg": "rgb(255, 255, 255)",
+        "color": "rgb(23, 24, 28)",
+        "nameColor": "rgb(245, 245, 242)",
+        "nameWeight": "650",
+        "nameSize": "17px",
+        "numColor": "rgb(102, 108, 115)",
+        "numSize": "9.5px",
+        "sumColor": "rgb(90, 96, 104)",
+        "sumSize": "11.5px",
+        "boxShadow": "rgb(15, 118, 110) 0px -2px 0px 0px inset"
+      },
+      "rail": null,
+      "railWidth": null,
+      "railNavActive": null,
+      "railNavActiveBg": null,
+      "railNavLeftBorder": null,
+      "projectRow": null,
+      "projectRowHeight": null,
+      "projectRowCount": 0,
+      "projectRowNameSize": null,
+      "projectRowNameWeight": null,
+      "currentRowBg": null,
+      "currentRowLeftBorder": null,
+      "firstContent": null,
+      "firstContentTop": null,
+      "visiblePhTitles": 0,
+      "workbar": null,
+      "pagehead": null,
+      "phead": null,
+      "detailChipsRect": null,
+      "detailChipsWrapped": null,
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "settingsDrawer": 0,
+      "clipped": [],
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "a2-recent-split-dark-1280.png",
+    "file": "a2-workbench-top.html",
+    "query": "page=recent&theme=dark&navstyle=split",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "dark",
+      "navStyle": "split",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 44,
+        "width": 1280,
+        "height": 44
+      },
+      "nav": {
+        "left": 0,
+        "top": 44,
+        "right": 1280,
+        "bottom": 112,
+        "width": 1280,
+        "height": 68
+      },
+      "navHeight": 68,
+      "navCells": [
+        {
+          "nav": "recent",
+          "active": true,
+          "rect": {
+            "left": 0,
+            "top": 44,
+            "right": 405.3,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 20,
+            "top": 52.3,
+            "right": 33.3,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 12,
+            "top": 63.8,
+            "right": 95.3,
+            "bottom": 85.8,
+            "width": 83.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 20,
+            "top": 87.8,
+            "right": 179.5,
+            "bottom": 102.8,
+            "width": 159.5,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        },
+        {
+          "nav": "all",
+          "active": false,
+          "rect": {
+            "left": 405.3,
+            "top": 44,
+            "right": 810.7,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 425.3,
+            "top": 52.3,
+            "right": 438.6,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 425.3,
+            "top": 63.8,
+            "right": 492.7,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 425.3,
+            "top": 87.8,
+            "right": 554,
+            "bottom": 102.8,
+            "width": 128.7,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        },
+        {
+          "nav": "detail",
+          "active": false,
+          "rect": {
+            "left": 810.7,
+            "top": 44,
+            "right": 1216,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 830.7,
+            "top": 52.3,
+            "right": 844,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 830.7,
+            "top": 63.8,
+            "right": 898,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 830.7,
+            "top": 87.8,
+            "right": 1045.8,
+            "bottom": 102.8,
+            "width": 215.1,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        }
+      ],
+      "activeNav": {
+        "nav": "recent",
+        "rect": {
+          "left": 0,
+          "top": 44,
+          "right": 405.3,
+          "bottom": 111,
+          "width": 405.3,
+          "height": 67
+        },
+        "bg": "rgb(28, 31, 35)",
+        "color": "rgb(236, 238, 241)",
+        "nameColor": "rgb(21, 23, 26)",
+        "nameWeight": "650",
+        "nameSize": "17px",
+        "numColor": "rgb(150, 157, 166)",
+        "numSize": "9.5px",
+        "sumColor": "rgb(183, 190, 199)",
+        "sumSize": "11.5px",
+        "boxShadow": "rgb(15, 118, 110) 0px -2px 0px 0px inset"
+      },
+      "rail": null,
+      "railWidth": null,
+      "railNavActive": null,
+      "railNavActiveBg": null,
+      "railNavLeftBorder": null,
+      "projectRow": null,
+      "projectRowHeight": null,
+      "projectRowCount": 0,
+      "projectRowNameSize": null,
+      "projectRowNameWeight": null,
+      "currentRowBg": null,
+      "currentRowLeftBorder": null,
+      "firstContent": null,
+      "firstContentTop": null,
+      "visiblePhTitles": 0,
+      "workbar": null,
+      "pagehead": null,
+      "phead": null,
+      "detailChipsRect": null,
+      "detailChipsWrapped": null,
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "settingsDrawer": 0,
+      "clipped": [],
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "a2-hover-summary-light-1280.png",
+    "file": "a2-workbench-top.html",
+    "query": "page=recent&theme=light&hover=all",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "light",
+      "navStyle": "block",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 44,
+        "width": 1280,
+        "height": 44
+      },
+      "nav": {
+        "left": 0,
+        "top": 44,
+        "right": 1280,
+        "bottom": 112,
+        "width": 1280,
+        "height": 68
+      },
+      "navHeight": 68,
+      "navCells": [
+        {
+          "nav": "recent",
+          "active": true,
+          "rect": {
+            "left": 0,
+            "top": 44,
+            "right": 405.3,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 20,
+            "top": 52.3,
+            "right": 33.3,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 20,
+            "top": 63.8,
+            "right": 87.3,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 20,
+            "top": 87.8,
+            "right": 179.5,
+            "bottom": 102.8,
+            "width": 159.5,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        },
+        {
+          "nav": "all",
+          "active": false,
+          "rect": {
+            "left": 405.3,
+            "top": 44,
+            "right": 810.7,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 425.3,
+            "top": 52.3,
+            "right": 438.6,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 425.3,
+            "top": 63.8,
+            "right": 492.7,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 425.3,
+            "top": 87.8,
+            "right": 554,
+            "bottom": 102.8,
+            "width": 128.7,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        },
+        {
+          "nav": "detail",
+          "active": false,
+          "rect": {
+            "left": 810.7,
+            "top": 44,
+            "right": 1216,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 830.7,
+            "top": 52.3,
+            "right": 844,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 830.7,
+            "top": 63.8,
+            "right": 898,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 830.7,
+            "top": 87.8,
+            "right": 1045.8,
+            "bottom": 102.8,
+            "width": 215.1,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        }
+      ],
+      "activeNav": {
+        "nav": "recent",
+        "rect": {
+          "left": 0,
+          "top": 44,
+          "right": 405.3,
+          "bottom": 111,
+          "width": 405.3,
+          "height": 67
+        },
+        "bg": "rgb(23, 24, 28)",
+        "color": "rgb(245, 245, 242)",
+        "nameColor": "rgb(245, 245, 242)",
+        "nameWeight": "650",
+        "nameSize": "17px",
+        "numColor": "rgba(245, 245, 242, 0.48)",
+        "numSize": "9.5px",
+        "sumColor": "rgba(245, 245, 242, 0.62)",
+        "sumSize": "11.5px",
+        "boxShadow": "none"
+      },
+      "rail": null,
+      "railWidth": null,
+      "railNavActive": null,
+      "railNavActiveBg": null,
+      "railNavLeftBorder": null,
+      "projectRow": null,
+      "projectRowHeight": null,
+      "projectRowCount": 0,
+      "projectRowNameSize": null,
+      "projectRowNameWeight": null,
+      "currentRowBg": null,
+      "currentRowLeftBorder": null,
+      "firstContent": null,
+      "firstContentTop": null,
+      "visiblePhTitles": 0,
+      "workbar": null,
+      "pagehead": null,
+      "phead": null,
+      "detailChipsRect": null,
+      "detailChipsWrapped": null,
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "settingsDrawer": 0,
+      "clipped": [],
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "a2-detail-dark-1280.png",
+    "file": "a2-workbench-top.html",
+    "query": "page=detail&theme=dark",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "detail",
+      "theme": "dark",
+      "navStyle": "block",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 44,
+        "width": 1280,
+        "height": 44
+      },
+      "nav": {
+        "left": 0,
+        "top": 44,
+        "right": 1280,
+        "bottom": 112,
+        "width": 1280,
+        "height": 68
+      },
+      "navHeight": 68,
+      "navCells": [
+        {
+          "nav": "recent",
+          "active": false,
+          "rect": {
+            "left": 0,
+            "top": 44,
+            "right": 405.3,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 20,
+            "top": 52.3,
+            "right": 33.3,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 20,
+            "top": 63.8,
+            "right": 87.3,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 20,
+            "top": 87.8,
+            "right": 179.5,
+            "bottom": 102.8,
+            "width": 159.5,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        },
+        {
+          "nav": "all",
+          "active": false,
+          "rect": {
+            "left": 405.3,
+            "top": 44,
+            "right": 810.7,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 425.3,
+            "top": 52.3,
+            "right": 438.6,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 425.3,
+            "top": 63.8,
+            "right": 492.7,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 425.3,
+            "top": 87.8,
+            "right": 554,
+            "bottom": 102.8,
+            "width": 128.7,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        },
+        {
+          "nav": "detail",
+          "active": true,
+          "rect": {
+            "left": 810.7,
+            "top": 44,
+            "right": 1216,
+            "bottom": 111,
+            "width": 405.3,
+            "height": 67
+          },
+          "num": {
+            "left": 830.7,
+            "top": 52.3,
+            "right": 844,
+            "bottom": 61.8,
+            "width": 13.3,
+            "height": 9.5
+          },
+          "name": {
+            "left": 830.7,
+            "top": 63.8,
+            "right": 898,
+            "bottom": 85.8,
+            "width": 67.3,
+            "height": 22
+          },
+          "sum": {
+            "left": 830.7,
+            "top": 87.8,
+            "right": 1045.8,
+            "bottom": 102.8,
+            "width": 215.1,
+            "height": 15
+          },
+          "overlap": false,
+          "nameClipped": false,
+          "sumClipped": false
+        }
+      ],
+      "activeNav": {
+        "nav": "detail",
+        "rect": {
+          "left": 810.7,
+          "top": 44,
+          "right": 1216,
+          "bottom": 111,
+          "width": 405.3,
+          "height": 67
+        },
+        "bg": "rgb(236, 238, 241)",
+        "color": "rgb(21, 23, 26)",
+        "nameColor": "rgb(21, 23, 26)",
+        "nameWeight": "650",
+        "nameSize": "17px",
+        "numColor": "rgba(21, 23, 26, 0.5)",
+        "numSize": "9.5px",
+        "sumColor": "rgba(21, 23, 26, 0.62)",
+        "sumSize": "11.5px",
+        "boxShadow": "none"
+      },
+      "rail": null,
+      "railWidth": null,
+      "railNavActive": null,
+      "railNavActiveBg": null,
+      "railNavLeftBorder": null,
+      "projectRow": null,
+      "projectRowHeight": null,
+      "projectRowCount": 0,
+      "projectRowNameSize": null,
+      "projectRowNameWeight": null,
+      "currentRowBg": null,
+      "currentRowLeftBorder": null,
+      "firstContent": {
+        "left": 0,
+        "top": 112,
+        "right": 1280,
+        "bottom": 207.6,
+        "width": 1280,
+        "height": 95.6
+      },
+      "firstContentTop": 112,
+      "visiblePhTitles": 0,
+      "workbar": null,
+      "pagehead": null,
+      "phead": {
+        "left": 0,
+        "top": 112,
+        "right": 1280,
+        "bottom": 207.6,
+        "width": 1280,
+        "height": 95.6
+      },
+      "detailChipsRect": {
+        "left": 22,
+        "top": 187,
+        "right": 1258,
+        "bottom": 207.6,
+        "width": 1236,
+        "height": 20.6
+      },
+      "detailChipsWrapped": false,
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "settingsDrawer": 0,
+      "clipped": [],
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "c-detail-dark-1280.png",
+    "file": "c-project-rail.html",
+    "query": "page=detail&theme=dark",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "detail",
+      "theme": "dark",
+      "navStyle": "block",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 44,
+        "width": 1280,
+        "height": 44
+      },
+      "nav": null,
+      "navHeight": null,
+      "navCells": [],
+      "activeNav": null,
+      "rail": {
+        "left": 0,
+        "top": 44,
+        "right": 248,
+        "bottom": 800,
+        "width": 248,
+        "height": 756
+      },
+      "railWidth": 248,
+      "railNavActive": {
+        "left": 10,
+        "top": 130,
+        "right": 237,
+        "bottom": 164,
+        "width": 227,
+        "height": 34
+      },
+      "railNavActiveBg": "rgb(27, 74, 66)",
+      "railNavLeftBorder": "0px",
+      "projectRow": {
+        "left": 10,
+        "top": 203,
+        "right": 237,
+        "bottom": 249,
+        "width": 227,
+        "height": 46
+      },
+      "projectRowHeight": 46,
+      "projectRowCount": 8,
+      "projectRowNameSize": "13px",
+      "projectRowNameWeight": "600",
+      "currentRowBg": "rgb(27, 74, 66)",
+      "currentRowLeftBorder": "0px",
+      "firstContent": {
+        "left": 248,
+        "top": 44,
+        "right": 1280,
+        "bottom": 139.6,
+        "width": 1032,
+        "height": 95.6
+      },
+      "firstContentTop": 44,
+      "visiblePhTitles": 0,
+      "workbar": null,
+      "pagehead": null,
+      "phead": {
+        "left": 248,
+        "top": 44,
+        "right": 1280,
+        "bottom": 139.6,
+        "width": 1032,
+        "height": 95.6
+      },
+      "detailChipsRect": {
+        "left": 270,
+        "top": 119,
+        "right": 1258,
+        "bottom": 139.6,
+        "width": 988,
+        "height": 20.6
+      },
+      "detailChipsWrapped": false,
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "settingsDrawer": 0,
+      "clipped": [],
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "c-nav-detail-active-light-1280.png",
+    "file": "c-project-rail.html",
+    "query": "page=recent&theme=light&active=detail",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "light",
+      "navStyle": "block",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "titlebar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 44,
+        "width": 1280,
+        "height": 44
+      },
+      "nav": null,
+      "navHeight": null,
+      "navCells": [],
+      "activeNav": null,
+      "rail": {
+        "left": 0,
+        "top": 44,
+        "right": 248,
+        "bottom": 800,
+        "width": 248,
+        "height": 756
+      },
+      "railWidth": 248,
+      "railNavActive": {
+        "left": 10,
+        "top": 130,
+        "right": 237,
+        "bottom": 164,
+        "width": 227,
+        "height": 34
+      },
+      "railNavActiveBg": "rgb(228, 240, 237)",
+      "railNavLeftBorder": "0px",
+      "projectRow": {
+        "left": 10,
+        "top": 203,
+        "right": 237,
+        "bottom": 249,
+        "width": 227,
+        "height": 46
+      },
+      "projectRowHeight": 46,
+      "projectRowCount": 8,
+      "projectRowNameSize": "13px",
+      "projectRowNameWeight": "600",
+      "currentRowBg": "rgb(228, 240, 237)",
+      "currentRowLeftBorder": "0px",
+      "firstContent": {
+        "left": 248,
+        "top": 44,
+        "right": 1280,
+        "bottom": 102,
+        "width": 1032,
+        "height": 58
+      },
+      "firstContentTop": 44,
+      "visiblePhTitles": 1,
+      "workbar": null,
+      "pagehead": {
+        "left": 248,
+        "top": 44,
+        "right": 1280,
+        "bottom": 102,
+        "width": 1032,
+        "height": 58
+      },
+      "phead": null,
+      "detailChipsRect": null,
+      "detailChipsWrapped": null,
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "settingsDrawer": 0,
+      "clipped": [],
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  }
+]
