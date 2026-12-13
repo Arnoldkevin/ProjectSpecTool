@@ -1,0 +1,237 @@
+{
+  "generatedAt": "2026-12-13T07:46:18.299Z",
+  "standard": "WCAG 2.1 相对亮度；正文目标 >= 7:1，次级目标 >= 4.5:1",
+  "tokens": {
+    "canvas": "#F6F6F7",
+    "surface": "#FFFFFF",
+    "ink": "#141416",
+    "steel": "#55585E",
+    "muted": "#8A8D93",
+    "accent": "#0F766E",
+    "accentInk": "#0B5C56",
+    "accentSoft": "#E6F2F0",
+    "topbarDark": "#141416",
+    "topbarDarkText": "#ECEDEF",
+    "topbarActivePill": "#F2F2F3",
+    "darkCanvas": "#111214",
+    "darkSurface": "#1A1B1E",
+    "darkInk": "#ECEDEF",
+    "darkSteel": "#A6A9AE",
+    "darkMuted": "#8B8F95",
+    "darkAccentInk": "#8FF0E4",
+    "darkAccentSoft": "#17322E",
+    "darkAccentText": "#5FD8CA",
+    "kindAeBg": "#E8E9FB",
+    "kindAeFg": "#3B3D9B",
+    "kindPrBg": "#F2E8FB",
+    "kindPrFg": "#6A2FA0",
+    "kindC4dBg": "#E4EFFA",
+    "kindC4dFg": "#15558F",
+    "kindBlBg": "#FBF0E4",
+    "kindBlFg": "#96510B",
+    "markMainBg": "#F8EDDF",
+    "markMainFg": "#A55A08"
+  },
+  "results": [
+    {
+      "theme": "light",
+      "role": "primary",
+      "name": "主文字 / 画布",
+      "fg": "#141416",
+      "bg": "#F6F6F7",
+      "ratio": 17.04
+    },
+    {
+      "theme": "light",
+      "role": "primary",
+      "name": "主文字 / 白卡片",
+      "fg": "#141416",
+      "bg": "#FFFFFF",
+      "ratio": 18.4
+    },
+    {
+      "theme": "light",
+      "role": "secondary",
+      "name": "次级文字 / 白卡片",
+      "fg": "#55585E",
+      "bg": "#FFFFFF",
+      "ratio": 7.13
+    },
+    {
+      "theme": "light",
+      "role": "secondary",
+      "name": "次级文字 / 画布",
+      "fg": "#55585E",
+      "bg": "#F6F6F7",
+      "ratio": 6.61
+    },
+    {
+      "theme": "light",
+      "role": "tertiary",
+      "name": "弱化文字 / 白卡片",
+      "fg": "#8A8D93",
+      "bg": "#FFFFFF",
+      "ratio": 3.33
+    },
+    {
+      "theme": "light",
+      "role": "tertiary",
+      "name": "弱化文字 / 画布",
+      "fg": "#8A8D93",
+      "bg": "#F6F6F7",
+      "ratio": 3.08
+    },
+    {
+      "theme": "light",
+      "role": "accent",
+      "name": "Jade 深字 / Jade 浅底（当前项目 chip）",
+      "fg": "#0B5C56",
+      "bg": "#E6F2F0",
+      "ratio": 6.84
+    },
+    {
+      "theme": "light",
+      "role": "accent",
+      "name": "Jade 填充 / 白字（开关、启动态）",
+      "fg": "#FFFFFF",
+      "bg": "#0F766E",
+      "ratio": 5.47
+    },
+    {
+      "theme": "light",
+      "role": "inverse",
+      "name": "D1 选中胶囊白字 / 墨黑",
+      "fg": "#FFFFFF",
+      "bg": "#141416",
+      "ratio": 18.4
+    },
+    {
+      "theme": "light",
+      "role": "inverse",
+      "name": "D2 选中胶囊深字 / 白色胶囊",
+      "fg": "#141416",
+      "bg": "#F2F2F3",
+      "ratio": 16.45
+    },
+    {
+      "theme": "light",
+      "role": "topbar",
+      "name": "D2 未选中菜单 / 深色顶栏",
+      "fg": "#b8b9bb",
+      "bg": "#141416",
+      "ratio": 9.37
+    },
+    {
+      "theme": "light",
+      "role": "chip",
+      "name": "类型胶囊 AE",
+      "fg": "#3B3D9B",
+      "bg": "#E8E9FB",
+      "ratio": 7.51
+    },
+    {
+      "theme": "light",
+      "role": "chip",
+      "name": "类型胶囊 PR",
+      "fg": "#6A2FA0",
+      "bg": "#F2E8FB",
+      "ratio": 7.01
+    },
+    {
+      "theme": "light",
+      "role": "chip",
+      "name": "类型胶囊 C4D",
+      "fg": "#15558F",
+      "bg": "#E4EFFA",
+      "ratio": 6.61
+    },
+    {
+      "theme": "light",
+      "role": "chip",
+      "name": "类型胶囊 BL",
+      "fg": "#96510B",
+      "bg": "#FBF0E4",
+      "ratio": 5.37
+    },
+    {
+      "theme": "light",
+      "role": "mark",
+      "name": "主工程标记 / 浅琥珀底",
+      "fg": "#A55A08",
+      "bg": "#F8EDDF",
+      "ratio": 4.47
+    },
+    {
+      "theme": "dark",
+      "role": "primary",
+      "name": "主文字 / 深色画布",
+      "fg": "#ECEDEF",
+      "bg": "#111214",
+      "ratio": 16
+    },
+    {
+      "theme": "dark",
+      "role": "primary",
+      "name": "主文字 / 深色卡片",
+      "fg": "#ECEDEF",
+      "bg": "#1A1B1E",
+      "ratio": 14.7
+    },
+    {
+      "theme": "dark",
+      "role": "secondary",
+      "name": "次级文字 / 深色卡片",
+      "fg": "#A6A9AE",
+      "bg": "#1A1B1E",
+      "ratio": 7.3
+    },
+    {
+      "theme": "dark",
+      "role": "secondary",
+      "name": "次级文字 / 深色画布",
+      "fg": "#A6A9AE",
+      "bg": "#111214",
+      "ratio": 7.95
+    },
+    {
+      "theme": "dark",
+      "role": "tertiary",
+      "name": "弱化文字 / 深色卡片",
+      "fg": "#8B8F95",
+      "bg": "#1A1B1E",
+      "ratio": 5.3
+    },
+    {
+      "theme": "dark",
+      "role": "accent",
+      "name": "Jade 亮字 / 深 Jade 浅底",
+      "fg": "#8FF0E4",
+      "bg": "#17322E",
+      "ratio": 10.28
+    },
+    {
+      "theme": "dark",
+      "role": "accent",
+      "name": "Jade 亮字 / 深色卡片",
+      "fg": "#5FD8CA",
+      "bg": "#1A1B1E",
+      "ratio": 9.97
+    },
+    {
+      "theme": "dark",
+      "role": "inverse",
+      "name": "D1 深色主题选中胶囊深字 / 浅胶囊",
+      "fg": "#111214",
+      "bg": "#ECEDEF",
+      "ratio": 16
+    },
+    {
+      "theme": "dark",
+      "role": "inverse",
+      "name": "深色分段/标签选中文字 / 选中底",
+      "fg": "#ECEDEF",
+      "bg": "#2E3136",
+      "ratio": 11.14
+    }
+  ]
+}

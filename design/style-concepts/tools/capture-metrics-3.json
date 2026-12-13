@@ -1,0 +1,4079 @@
+[
+  {
+    "name": "d1-recent-light-1280.png",
+    "file": "d1-pill-tabs.html",
+    "query": "page=recent&theme=light",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "light",
+      "navMode": "top",
+      "navPillMode": "white",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "tokens": {
+        "canvas": "#F6F6F7",
+        "surface": "#FFFFFF",
+        "ink": "#141416",
+        "steel": "#55585E",
+        "muted": "#8A8D93",
+        "line": "#E5E6E8",
+        "accent": "#0F766E"
+      },
+      "bodyBg": "rgb(246, 246, 247)",
+      "cardBg": "rgb(255, 255, 255)",
+      "topbarBg": "rgb(246, 246, 247)",
+      "topbar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 56,
+        "width": 1280,
+        "height": 56
+      },
+      "topbarHeight": 56,
+      "topbarBorderBottom": "1px rgb(229, 230, 232)",
+      "navWrap": {
+        "left": 490.5,
+        "top": 12.5,
+        "right": 789.5,
+        "bottom": 42.5,
+        "width": 299,
+        "height": 30
+      },
+      "navCenterOffset": 0,
+      "navItems": [
+        {
+          "text": "最近改动",
+          "rect": {
+            "left": 490.5,
+            "top": 12.5,
+            "right": 568.5,
+            "bottom": 42.5,
+            "width": 78,
+            "height": 30
+          },
+          "height": 30,
+          "width": 78,
+          "active": true,
+          "bg": "rgb(20, 20, 22)",
+          "color": "rgb(255, 255, 255)",
+          "fontSize": "12.5px",
+          "fontWeight": "600",
+          "radius": "999px"
+        },
+        {
+          "text": "全部项目",
+          "rect": {
+            "left": 572.5,
+            "top": 12.5,
+            "right": 650.5,
+            "bottom": 42.5,
+            "width": 78,
+            "height": 30
+          },
+          "height": 30,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(85, 88, 94)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "项目详情",
+          "rect": {
+            "left": 654.5,
+            "top": 12.5,
+            "right": 732.5,
+            "bottom": 42.5,
+            "width": 78,
+            "height": 30
+          },
+          "height": 30,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(85, 88, 94)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "设置",
+          "rect": {
+            "left": 736.5,
+            "top": 12.5,
+            "right": 789.5,
+            "bottom": 42.5,
+            "width": 53,
+            "height": 30
+          },
+          "height": 30,
+          "width": 53,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(85, 88, 94)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        }
+      ],
+      "activeNav": {
+        "text": "最近改动",
+        "rect": {
+          "left": 490.5,
+          "top": 12.5,
+          "right": 568.5,
+          "bottom": 42.5,
+          "width": 78,
+          "height": 30
+        },
+        "height": 30,
+        "bg": "rgb(20, 20, 22)",
+        "color": "rgb(255, 255, 255)",
+        "fontSize": "12.5px",
+        "fontWeight": "600",
+        "radius": "999px"
+      },
+      "sideToggle": {
+        "rect": {
+          "left": 12,
+          "top": 12.5,
+          "right": 42,
+          "bottom": 42.5,
+          "width": 30,
+          "height": 30
+        },
+        "pressed": "false",
+        "title": "切换到左侧栏导航"
+      },
+      "tbRight": {
+        "left": 1064.5,
+        "top": 13.5,
+        "right": 1268,
+        "bottom": 41.5,
+        "width": 203.5,
+        "height": 28
+      },
+      "tbRightGap": 12,
+      "headerAlignDelta": 1,
+      "rail": null,
+      "title": {
+        "text": "最近改动",
+        "fontSize": "24px",
+        "fontWeight": "650",
+        "lineHeight": "32px",
+        "color": "rgb(20, 20, 22)",
+        "rect": {
+          "left": 28,
+          "top": 80,
+          "right": 122.9,
+          "bottom": 112,
+          "width": 94.9,
+          "height": 32
+        }
+      },
+      "pagehead": {
+        "left": 28,
+        "top": 56,
+        "right": 1252,
+        "bottom": 112,
+        "width": 1224,
+        "height": 56
+      },
+      "toolbar": {
+        "left": 28,
+        "top": 134,
+        "right": 1252,
+        "bottom": 166,
+        "width": 1224,
+        "height": 32
+      },
+      "gapTitleToolbar": 22,
+      "gapTitleChips": null,
+      "gapChipsTabs": null,
+      "detailChipsCount": 0,
+      "detailChips": null,
+      "detailChipsOverflow": null,
+      "detailTabs": 0,
+      "firstRow": {
+        "left": 29,
+        "top": 249,
+        "right": 1241,
+        "bottom": 307,
+        "width": 1212,
+        "height": 58
+      },
+      "rowCount": 12,
+      "contrast": {
+        "primaryOnCanvas": 17.04,
+        "primaryOnCard": 18.4,
+        "secondaryOnCard": 7.13,
+        "secondaryOnCanvas": 6.61,
+        "timeOnCard": 7.13,
+        "typeChip": 7.01,
+        "currentChip": 6.84,
+        "topbarActive": 18.4,
+        "topbarInactive": 6.61
+      },
+      "clipped": [],
+      "overflowEls": [],
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "fourCellNav": 0,
+      "settingsDrawer": 0,
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "d1-detail-light-1280.png",
+    "file": "d1-pill-tabs.html",
+    "query": "page=detail&theme=light",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "detail",
+      "theme": "light",
+      "navMode": "top",
+      "navPillMode": "white",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "tokens": {
+        "canvas": "#F6F6F7",
+        "surface": "#FFFFFF",
+        "ink": "#141416",
+        "steel": "#55585E",
+        "muted": "#8A8D93",
+        "line": "#E5E6E8",
+        "accent": "#0F766E"
+      },
+      "bodyBg": "rgb(246, 246, 247)",
+      "cardBg": "rgb(255, 255, 255)",
+      "topbarBg": "rgb(246, 246, 247)",
+      "topbar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 56,
+        "width": 1280,
+        "height": 56
+      },
+      "topbarHeight": 56,
+      "topbarBorderBottom": "1px rgb(229, 230, 232)",
+      "navWrap": {
+        "left": 490.5,
+        "top": 12.5,
+        "right": 789.5,
+        "bottom": 42.5,
+        "width": 299,
+        "height": 30
+      },
+      "navCenterOffset": 0,
+      "navItems": [
+        {
+          "text": "最近改动",
+          "rect": {
+            "left": 490.5,
+            "top": 12.5,
+            "right": 568.5,
+            "bottom": 42.5,
+            "width": 78,
+            "height": 30
+          },
+          "height": 30,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(85, 88, 94)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "全部项目",
+          "rect": {
+            "left": 572.5,
+            "top": 12.5,
+            "right": 650.5,
+            "bottom": 42.5,
+            "width": 78,
+            "height": 30
+          },
+          "height": 30,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(85, 88, 94)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "项目详情",
+          "rect": {
+            "left": 654.5,
+            "top": 12.5,
+            "right": 732.5,
+            "bottom": 42.5,
+            "width": 78,
+            "height": 30
+          },
+          "height": 30,
+          "width": 78,
+          "active": true,
+          "bg": "rgb(20, 20, 22)",
+          "color": "rgb(255, 255, 255)",
+          "fontSize": "12.5px",
+          "fontWeight": "600",
+          "radius": "999px"
+        },
+        {
+          "text": "设置",
+          "rect": {
+            "left": 736.5,
+            "top": 12.5,
+            "right": 789.5,
+            "bottom": 42.5,
+            "width": 53,
+            "height": 30
+          },
+          "height": 30,
+          "width": 53,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(85, 88, 94)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        }
+      ],
+      "activeNav": {
+        "text": "项目详情",
+        "rect": {
+          "left": 654.5,
+          "top": 12.5,
+          "right": 732.5,
+          "bottom": 42.5,
+          "width": 78,
+          "height": 30
+        },
+        "height": 30,
+        "bg": "rgb(20, 20, 22)",
+        "color": "rgb(255, 255, 255)",
+        "fontSize": "12.5px",
+        "fontWeight": "600",
+        "radius": "999px"
+      },
+      "sideToggle": {
+        "rect": {
+          "left": 12,
+          "top": 12.5,
+          "right": 42,
+          "bottom": 42.5,
+          "width": 30,
+          "height": 30
+        },
+        "pressed": "false",
+        "title": "切换到左侧栏导航"
+      },
+      "tbRight": {
+        "left": 1064.5,
+        "top": 13.5,
+        "right": 1268,
+        "bottom": 41.5,
+        "width": 203.5,
+        "height": 28
+      },
+      "tbRightGap": 12,
+      "headerAlignDelta": 1,
+      "rail": null,
+      "title": {
+        "text": "品牌片头_春季战役",
+        "fontSize": "26px",
+        "fontWeight": "650",
+        "lineHeight": "34px",
+        "color": "rgb(20, 20, 22)",
+        "rect": {
+          "left": 90,
+          "top": 82,
+          "right": 928,
+          "bottom": 116,
+          "width": 838,
+          "height": 34
+        }
+      },
+      "pagehead": {
+        "left": 28,
+        "top": 56,
+        "right": 1252,
+        "bottom": 212.6,
+        "width": 1224,
+        "height": 156.6
+      },
+      "toolbar": {
+        "left": 28,
+        "top": 232.6,
+        "right": 1252,
+        "bottom": 266.6,
+        "width": 1224,
+        "height": 34
+      },
+      "gapTitleToolbar": 94,
+      "gapTitleChips": 20,
+      "gapChipsTabs": 20,
+      "detailChipsCount": 8,
+      "detailChips": {
+        "left": 28,
+        "top": 158.6,
+        "right": 1252,
+        "bottom": 212.6,
+        "width": 1224,
+        "height": 54
+      },
+      "detailChipsOverflow": false,
+      "detailTabs": 3,
+      "firstRow": {
+        "left": 29,
+        "top": 399.6,
+        "right": 1251,
+        "bottom": 457.6,
+        "width": 1222,
+        "height": 58
+      },
+      "rowCount": 3,
+      "contrast": {
+        "primaryOnCanvas": 17.04,
+        "primaryOnCard": 18.4,
+        "secondaryOnCard": 7.13,
+        "secondaryOnCanvas": 6.61,
+        "timeOnCard": null,
+        "typeChip": 7.01,
+        "currentChip": null,
+        "topbarActive": 18.4,
+        "topbarInactive": 6.61
+      },
+      "clipped": [],
+      "overflowEls": [],
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "fourCellNav": 0,
+      "settingsDrawer": 0,
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "d1-recent-dark-1280.png",
+    "file": "d1-pill-tabs.html",
+    "query": "page=recent&theme=dark",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "dark",
+      "navMode": "top",
+      "navPillMode": "white",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "tokens": {
+        "canvas": "#111214",
+        "surface": "#1A1B1E",
+        "ink": "#ECEDEF",
+        "steel": "#A6A9AE",
+        "muted": "#8B8F95",
+        "line": "#2A2C31",
+        "accent": "#0F766E"
+      },
+      "bodyBg": "rgb(17, 18, 20)",
+      "cardBg": "rgb(26, 27, 30)",
+      "topbarBg": "rgb(17, 18, 20)",
+      "topbar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 56,
+        "width": 1280,
+        "height": 56
+      },
+      "topbarHeight": 56,
+      "topbarBorderBottom": "1px rgb(42, 44, 49)",
+      "navWrap": {
+        "left": 490.5,
+        "top": 12.5,
+        "right": 789.5,
+        "bottom": 42.5,
+        "width": 299,
+        "height": 30
+      },
+      "navCenterOffset": 0,
+      "navItems": [
+        {
+          "text": "最近改动",
+          "rect": {
+            "left": 490.5,
+            "top": 12.5,
+            "right": 568.5,
+            "bottom": 42.5,
+            "width": 78,
+            "height": 30
+          },
+          "height": 30,
+          "width": 78,
+          "active": true,
+          "bg": "rgb(236, 237, 239)",
+          "color": "rgb(17, 18, 20)",
+          "fontSize": "12.5px",
+          "fontWeight": "600",
+          "radius": "999px"
+        },
+        {
+          "text": "全部项目",
+          "rect": {
+            "left": 572.5,
+            "top": 12.5,
+            "right": 650.5,
+            "bottom": 42.5,
+            "width": 78,
+            "height": 30
+          },
+          "height": 30,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(166, 169, 174)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "项目详情",
+          "rect": {
+            "left": 654.5,
+            "top": 12.5,
+            "right": 732.5,
+            "bottom": 42.5,
+            "width": 78,
+            "height": 30
+          },
+          "height": 30,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(166, 169, 174)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "设置",
+          "rect": {
+            "left": 736.5,
+            "top": 12.5,
+            "right": 789.5,
+            "bottom": 42.5,
+            "width": 53,
+            "height": 30
+          },
+          "height": 30,
+          "width": 53,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(166, 169, 174)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        }
+      ],
+      "activeNav": {
+        "text": "最近改动",
+        "rect": {
+          "left": 490.5,
+          "top": 12.5,
+          "right": 568.5,
+          "bottom": 42.5,
+          "width": 78,
+          "height": 30
+        },
+        "height": 30,
+        "bg": "rgb(236, 237, 239)",
+        "color": "rgb(17, 18, 20)",
+        "fontSize": "12.5px",
+        "fontWeight": "600",
+        "radius": "999px"
+      },
+      "sideToggle": {
+        "rect": {
+          "left": 12,
+          "top": 12.5,
+          "right": 42,
+          "bottom": 42.5,
+          "width": 30,
+          "height": 30
+        },
+        "pressed": "false",
+        "title": "切换到左侧栏导航"
+      },
+      "tbRight": {
+        "left": 1064.5,
+        "top": 13.5,
+        "right": 1268,
+        "bottom": 41.5,
+        "width": 203.5,
+        "height": 28
+      },
+      "tbRightGap": 12,
+      "headerAlignDelta": 1,
+      "rail": null,
+      "title": {
+        "text": "最近改动",
+        "fontSize": "24px",
+        "fontWeight": "650",
+        "lineHeight": "32px",
+        "color": "rgb(236, 237, 239)",
+        "rect": {
+          "left": 28,
+          "top": 80,
+          "right": 122.9,
+          "bottom": 112,
+          "width": 94.9,
+          "height": 32
+        }
+      },
+      "pagehead": {
+        "left": 28,
+        "top": 56,
+        "right": 1252,
+        "bottom": 112,
+        "width": 1224,
+        "height": 56
+      },
+      "toolbar": {
+        "left": 28,
+        "top": 134,
+        "right": 1252,
+        "bottom": 166,
+        "width": 1224,
+        "height": 32
+      },
+      "gapTitleToolbar": 22,
+      "gapTitleChips": null,
+      "gapChipsTabs": null,
+      "detailChipsCount": 0,
+      "detailChips": null,
+      "detailChipsOverflow": null,
+      "detailTabs": 0,
+      "firstRow": {
+        "left": 29,
+        "top": 249,
+        "right": 1241,
+        "bottom": 307,
+        "width": 1212,
+        "height": 58
+      },
+      "rowCount": 12,
+      "contrast": {
+        "primaryOnCanvas": 16,
+        "primaryOnCard": 14.7,
+        "secondaryOnCard": 7.3,
+        "secondaryOnCanvas": 7.95,
+        "timeOnCard": 7.3,
+        "typeChip": 7.01,
+        "currentChip": 10.28,
+        "topbarActive": 16,
+        "topbarInactive": 7.95
+      },
+      "clipped": [],
+      "overflowEls": [],
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "fourCellNav": 0,
+      "settingsDrawer": 0,
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "d1-sidebar-recent-light-1280.png",
+    "file": "d1-pill-tabs.html",
+    "query": "page=recent&theme=light&nav=side",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "light",
+      "navMode": "side",
+      "navPillMode": "white",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "tokens": {
+        "canvas": "#F6F6F7",
+        "surface": "#FFFFFF",
+        "ink": "#141416",
+        "steel": "#55585E",
+        "muted": "#8A8D93",
+        "line": "#E5E6E8",
+        "accent": "#0F766E"
+      },
+      "bodyBg": "rgb(246, 246, 247)",
+      "cardBg": "rgb(255, 255, 255)",
+      "topbarBg": "rgb(246, 246, 247)",
+      "topbar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 56,
+        "width": 1280,
+        "height": 56
+      },
+      "topbarHeight": 56,
+      "topbarBorderBottom": "1px rgb(229, 230, 232)",
+      "navWrap": {
+        "left": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "width": 0,
+        "height": 0
+      },
+      "navCenterOffset": null,
+      "navItems": [],
+      "activeNav": null,
+      "sideToggle": {
+        "rect": {
+          "left": 12,
+          "top": 12.5,
+          "right": 42,
+          "bottom": 42.5,
+          "width": 30,
+          "height": 30
+        },
+        "pressed": "true",
+        "title": "切换到顶部导航"
+      },
+      "tbRight": {
+        "left": 1064.5,
+        "top": 13.5,
+        "right": 1268,
+        "bottom": 41.5,
+        "width": 203.5,
+        "height": 28
+      },
+      "tbRightGap": 12,
+      "headerAlignDelta": 1,
+      "rail": {
+        "rect": {
+          "left": 0,
+          "top": 56,
+          "right": 240,
+          "bottom": 800,
+          "width": 240,
+          "height": 744
+        },
+        "width": 240,
+        "navItemHeight": 36,
+        "activeBg": "rgb(230, 242, 240)",
+        "activeColor": "rgb(11, 92, 86)"
+      },
+      "title": {
+        "text": "最近改动",
+        "fontSize": "24px",
+        "fontWeight": "650",
+        "lineHeight": "32px",
+        "color": "rgb(20, 20, 22)",
+        "rect": {
+          "left": 268,
+          "top": 80,
+          "right": 362.9,
+          "bottom": 112,
+          "width": 94.9,
+          "height": 32
+        }
+      },
+      "pagehead": {
+        "left": 268,
+        "top": 56,
+        "right": 1252,
+        "bottom": 112,
+        "width": 984,
+        "height": 56
+      },
+      "toolbar": {
+        "left": 268,
+        "top": 134,
+        "right": 1252,
+        "bottom": 166,
+        "width": 984,
+        "height": 32
+      },
+      "gapTitleToolbar": 22,
+      "gapTitleChips": null,
+      "gapChipsTabs": null,
+      "detailChipsCount": 0,
+      "detailChips": null,
+      "detailChipsOverflow": null,
+      "detailTabs": 0,
+      "firstRow": {
+        "left": 269,
+        "top": 249,
+        "right": 1241,
+        "bottom": 307,
+        "width": 972,
+        "height": 58
+      },
+      "rowCount": 12,
+      "contrast": {
+        "primaryOnCanvas": 17.04,
+        "primaryOnCard": 18.4,
+        "secondaryOnCard": 7.13,
+        "secondaryOnCanvas": 6.61,
+        "timeOnCard": 7.13,
+        "typeChip": 7.01,
+        "currentChip": 6.84,
+        "topbarActive": null,
+        "topbarInactive": null
+      },
+      "clipped": [],
+      "overflowEls": [],
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "fourCellNav": 0,
+      "settingsDrawer": 0,
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "d2-recent-light-1280.png",
+    "file": "d2-dark-bar.html",
+    "query": "page=recent&theme=light",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "light",
+      "navMode": "top",
+      "navPillMode": "white",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "tokens": {
+        "canvas": "#F6F6F7",
+        "surface": "#FFFFFF",
+        "ink": "#141416",
+        "steel": "#55585E",
+        "muted": "#8A8D93",
+        "line": "#E5E6E8",
+        "accent": "#0F766E"
+      },
+      "bodyBg": "rgb(246, 246, 247)",
+      "cardBg": "rgb(255, 255, 255)",
+      "topbarBg": "rgb(20, 20, 22)",
+      "topbar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 56,
+        "width": 1280,
+        "height": 56
+      },
+      "topbarHeight": 56,
+      "topbarBorderBottom": "1px rgb(35, 36, 39)",
+      "navWrap": {
+        "left": 490.5,
+        "top": 11.5,
+        "right": 789.5,
+        "bottom": 43.5,
+        "width": 299,
+        "height": 32
+      },
+      "navCenterOffset": 0,
+      "navItems": [
+        {
+          "text": "最近改动",
+          "rect": {
+            "left": 490.5,
+            "top": 11.5,
+            "right": 568.5,
+            "bottom": 43.5,
+            "width": 78,
+            "height": 32
+          },
+          "height": 32,
+          "width": 78,
+          "active": true,
+          "bg": "rgb(242, 242, 243)",
+          "color": "rgb(20, 20, 22)",
+          "fontSize": "12.5px",
+          "fontWeight": "600",
+          "radius": "999px"
+        },
+        {
+          "text": "全部项目",
+          "rect": {
+            "left": 572.5,
+            "top": 11.5,
+            "right": 650.5,
+            "bottom": 43.5,
+            "width": 78,
+            "height": 32
+          },
+          "height": 32,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(236, 237, 239, 0.76)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "项目详情",
+          "rect": {
+            "left": 654.5,
+            "top": 11.5,
+            "right": 732.5,
+            "bottom": 43.5,
+            "width": 78,
+            "height": 32
+          },
+          "height": 32,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(236, 237, 239, 0.76)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "设置",
+          "rect": {
+            "left": 736.5,
+            "top": 11.5,
+            "right": 789.5,
+            "bottom": 43.5,
+            "width": 53,
+            "height": 32
+          },
+          "height": 32,
+          "width": 53,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(236, 237, 239, 0.76)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        }
+      ],
+      "activeNav": {
+        "text": "最近改动",
+        "rect": {
+          "left": 490.5,
+          "top": 11.5,
+          "right": 568.5,
+          "bottom": 43.5,
+          "width": 78,
+          "height": 32
+        },
+        "height": 32,
+        "bg": "rgb(242, 242, 243)",
+        "color": "rgb(20, 20, 22)",
+        "fontSize": "12.5px",
+        "fontWeight": "600",
+        "radius": "999px"
+      },
+      "sideToggle": {
+        "rect": {
+          "left": 12,
+          "top": 12.5,
+          "right": 42,
+          "bottom": 42.5,
+          "width": 30,
+          "height": 30
+        },
+        "pressed": "false",
+        "title": "切换到左侧栏导航"
+      },
+      "tbRight": {
+        "left": 1064.5,
+        "top": 13.5,
+        "right": 1268,
+        "bottom": 41.5,
+        "width": 203.5,
+        "height": 28
+      },
+      "tbRightGap": 12,
+      "headerAlignDelta": 1,
+      "rail": null,
+      "title": {
+        "text": "最近改动",
+        "fontSize": "24px",
+        "fontWeight": "650",
+        "lineHeight": "32px",
+        "color": "rgb(20, 20, 22)",
+        "rect": {
+          "left": 28,
+          "top": 80,
+          "right": 122.9,
+          "bottom": 112,
+          "width": 94.9,
+          "height": 32
+        }
+      },
+      "pagehead": {
+        "left": 28,
+        "top": 56,
+        "right": 1252,
+        "bottom": 112,
+        "width": 1224,
+        "height": 56
+      },
+      "toolbar": {
+        "left": 28,
+        "top": 134,
+        "right": 1252,
+        "bottom": 166,
+        "width": 1224,
+        "height": 32
+      },
+      "gapTitleToolbar": 22,
+      "gapTitleChips": null,
+      "gapChipsTabs": null,
+      "detailChipsCount": 0,
+      "detailChips": null,
+      "detailChipsOverflow": null,
+      "detailTabs": 0,
+      "firstRow": {
+        "left": 29,
+        "top": 249,
+        "right": 1241,
+        "bottom": 307,
+        "width": 1212,
+        "height": 58
+      },
+      "rowCount": 12,
+      "contrast": {
+        "primaryOnCanvas": 17.04,
+        "primaryOnCard": 18.4,
+        "secondaryOnCard": 7.13,
+        "secondaryOnCanvas": 6.61,
+        "timeOnCard": 7.13,
+        "typeChip": 7.01,
+        "currentChip": 6.84,
+        "topbarActive": 16.45,
+        "topbarInactive": 9.37
+      },
+      "clipped": [],
+      "overflowEls": [],
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "fourCellNav": 0,
+      "settingsDrawer": 0,
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "d2-detail-light-1280.png",
+    "file": "d2-dark-bar.html",
+    "query": "page=detail&theme=light",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "detail",
+      "theme": "light",
+      "navMode": "top",
+      "navPillMode": "white",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "tokens": {
+        "canvas": "#F6F6F7",
+        "surface": "#FFFFFF",
+        "ink": "#141416",
+        "steel": "#55585E",
+        "muted": "#8A8D93",
+        "line": "#E5E6E8",
+        "accent": "#0F766E"
+      },
+      "bodyBg": "rgb(246, 246, 247)",
+      "cardBg": "rgb(255, 255, 255)",
+      "topbarBg": "rgb(20, 20, 22)",
+      "topbar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 56,
+        "width": 1280,
+        "height": 56
+      },
+      "topbarHeight": 56,
+      "topbarBorderBottom": "1px rgb(35, 36, 39)",
+      "navWrap": {
+        "left": 490.5,
+        "top": 11.5,
+        "right": 789.5,
+        "bottom": 43.5,
+        "width": 299,
+        "height": 32
+      },
+      "navCenterOffset": 0,
+      "navItems": [
+        {
+          "text": "最近改动",
+          "rect": {
+            "left": 490.5,
+            "top": 11.5,
+            "right": 568.5,
+            "bottom": 43.5,
+            "width": 78,
+            "height": 32
+          },
+          "height": 32,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(236, 237, 239, 0.76)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "全部项目",
+          "rect": {
+            "left": 572.5,
+            "top": 11.5,
+            "right": 650.5,
+            "bottom": 43.5,
+            "width": 78,
+            "height": 32
+          },
+          "height": 32,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(236, 237, 239, 0.76)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "项目详情",
+          "rect": {
+            "left": 654.5,
+            "top": 11.5,
+            "right": 732.5,
+            "bottom": 43.5,
+            "width": 78,
+            "height": 32
+          },
+          "height": 32,
+          "width": 78,
+          "active": true,
+          "bg": "rgb(242, 242, 243)",
+          "color": "rgb(20, 20, 22)",
+          "fontSize": "12.5px",
+          "fontWeight": "600",
+          "radius": "999px"
+        },
+        {
+          "text": "设置",
+          "rect": {
+            "left": 736.5,
+            "top": 11.5,
+            "right": 789.5,
+            "bottom": 43.5,
+            "width": 53,
+            "height": 32
+          },
+          "height": 32,
+          "width": 53,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(236, 237, 239, 0.76)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        }
+      ],
+      "activeNav": {
+        "text": "项目详情",
+        "rect": {
+          "left": 654.5,
+          "top": 11.5,
+          "right": 732.5,
+          "bottom": 43.5,
+          "width": 78,
+          "height": 32
+        },
+        "height": 32,
+        "bg": "rgb(242, 242, 243)",
+        "color": "rgb(20, 20, 22)",
+        "fontSize": "12.5px",
+        "fontWeight": "600",
+        "radius": "999px"
+      },
+      "sideToggle": {
+        "rect": {
+          "left": 12,
+          "top": 12.5,
+          "right": 42,
+          "bottom": 42.5,
+          "width": 30,
+          "height": 30
+        },
+        "pressed": "false",
+        "title": "切换到左侧栏导航"
+      },
+      "tbRight": {
+        "left": 1064.5,
+        "top": 13.5,
+        "right": 1268,
+        "bottom": 41.5,
+        "width": 203.5,
+        "height": 28
+      },
+      "tbRightGap": 12,
+      "headerAlignDelta": 1,
+      "rail": null,
+      "title": {
+        "text": "品牌片头_春季战役",
+        "fontSize": "26px",
+        "fontWeight": "650",
+        "lineHeight": "34px",
+        "color": "rgb(20, 20, 22)",
+        "rect": {
+          "left": 90,
+          "top": 82,
+          "right": 928,
+          "bottom": 116,
+          "width": 838,
+          "height": 34
+        }
+      },
+      "pagehead": {
+        "left": 28,
+        "top": 56,
+        "right": 1252,
+        "bottom": 212.6,
+        "width": 1224,
+        "height": 156.6
+      },
+      "toolbar": {
+        "left": 28,
+        "top": 232.6,
+        "right": 1252,
+        "bottom": 266.6,
+        "width": 1224,
+        "height": 34
+      },
+      "gapTitleToolbar": 94,
+      "gapTitleChips": 20,
+      "gapChipsTabs": 20,
+      "detailChipsCount": 8,
+      "detailChips": {
+        "left": 28,
+        "top": 158.6,
+        "right": 1252,
+        "bottom": 212.6,
+        "width": 1224,
+        "height": 54
+      },
+      "detailChipsOverflow": false,
+      "detailTabs": 3,
+      "firstRow": {
+        "left": 29,
+        "top": 399.6,
+        "right": 1251,
+        "bottom": 457.6,
+        "width": 1222,
+        "height": 58
+      },
+      "rowCount": 3,
+      "contrast": {
+        "primaryOnCanvas": 17.04,
+        "primaryOnCard": 18.4,
+        "secondaryOnCard": 7.13,
+        "secondaryOnCanvas": 6.61,
+        "timeOnCard": null,
+        "typeChip": 7.01,
+        "currentChip": null,
+        "topbarActive": 16.45,
+        "topbarInactive": 9.37
+      },
+      "clipped": [],
+      "overflowEls": [],
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "fourCellNav": 0,
+      "settingsDrawer": 0,
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "d2-recent-dark-1280.png",
+    "file": "d2-dark-bar.html",
+    "query": "page=recent&theme=dark",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "dark",
+      "navMode": "top",
+      "navPillMode": "white",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "tokens": {
+        "canvas": "#111214",
+        "surface": "#1A1B1E",
+        "ink": "#ECEDEF",
+        "steel": "#A6A9AE",
+        "muted": "#8B8F95",
+        "line": "#2A2C31",
+        "accent": "#0F766E"
+      },
+      "bodyBg": "rgb(17, 18, 20)",
+      "cardBg": "rgb(26, 27, 30)",
+      "topbarBg": "rgb(20, 20, 22)",
+      "topbar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 56,
+        "width": 1280,
+        "height": 56
+      },
+      "topbarHeight": 56,
+      "topbarBorderBottom": "1px rgb(35, 36, 39)",
+      "navWrap": {
+        "left": 490.5,
+        "top": 11.5,
+        "right": 789.5,
+        "bottom": 43.5,
+        "width": 299,
+        "height": 32
+      },
+      "navCenterOffset": 0,
+      "navItems": [
+        {
+          "text": "最近改动",
+          "rect": {
+            "left": 490.5,
+            "top": 11.5,
+            "right": 568.5,
+            "bottom": 43.5,
+            "width": 78,
+            "height": 32
+          },
+          "height": 32,
+          "width": 78,
+          "active": true,
+          "bg": "rgb(242, 242, 243)",
+          "color": "rgb(20, 20, 22)",
+          "fontSize": "12.5px",
+          "fontWeight": "600",
+          "radius": "999px"
+        },
+        {
+          "text": "全部项目",
+          "rect": {
+            "left": 572.5,
+            "top": 11.5,
+            "right": 650.5,
+            "bottom": 43.5,
+            "width": 78,
+            "height": 32
+          },
+          "height": 32,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(236, 237, 239, 0.76)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "项目详情",
+          "rect": {
+            "left": 654.5,
+            "top": 11.5,
+            "right": 732.5,
+            "bottom": 43.5,
+            "width": 78,
+            "height": 32
+          },
+          "height": 32,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(236, 237, 239, 0.76)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "设置",
+          "rect": {
+            "left": 736.5,
+            "top": 11.5,
+            "right": 789.5,
+            "bottom": 43.5,
+            "width": 53,
+            "height": 32
+          },
+          "height": 32,
+          "width": 53,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(236, 237, 239, 0.76)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        }
+      ],
+      "activeNav": {
+        "text": "最近改动",
+        "rect": {
+          "left": 490.5,
+          "top": 11.5,
+          "right": 568.5,
+          "bottom": 43.5,
+          "width": 78,
+          "height": 32
+        },
+        "height": 32,
+        "bg": "rgb(242, 242, 243)",
+        "color": "rgb(20, 20, 22)",
+        "fontSize": "12.5px",
+        "fontWeight": "600",
+        "radius": "999px"
+      },
+      "sideToggle": {
+        "rect": {
+          "left": 12,
+          "top": 12.5,
+          "right": 42,
+          "bottom": 42.5,
+          "width": 30,
+          "height": 30
+        },
+        "pressed": "false",
+        "title": "切换到左侧栏导航"
+      },
+      "tbRight": {
+        "left": 1064.5,
+        "top": 13.5,
+        "right": 1268,
+        "bottom": 41.5,
+        "width": 203.5,
+        "height": 28
+      },
+      "tbRightGap": 12,
+      "headerAlignDelta": 1,
+      "rail": null,
+      "title": {
+        "text": "最近改动",
+        "fontSize": "24px",
+        "fontWeight": "650",
+        "lineHeight": "32px",
+        "color": "rgb(236, 237, 239)",
+        "rect": {
+          "left": 28,
+          "top": 80,
+          "right": 122.9,
+          "bottom": 112,
+          "width": 94.9,
+          "height": 32
+        }
+      },
+      "pagehead": {
+        "left": 28,
+        "top": 56,
+        "right": 1252,
+        "bottom": 112,
+        "width": 1224,
+        "height": 56
+      },
+      "toolbar": {
+        "left": 28,
+        "top": 134,
+        "right": 1252,
+        "bottom": 166,
+        "width": 1224,
+        "height": 32
+      },
+      "gapTitleToolbar": 22,
+      "gapTitleChips": null,
+      "gapChipsTabs": null,
+      "detailChipsCount": 0,
+      "detailChips": null,
+      "detailChipsOverflow": null,
+      "detailTabs": 0,
+      "firstRow": {
+        "left": 29,
+        "top": 249,
+        "right": 1241,
+        "bottom": 307,
+        "width": 1212,
+        "height": 58
+      },
+      "rowCount": 12,
+      "contrast": {
+        "primaryOnCanvas": 16,
+        "primaryOnCard": 14.7,
+        "secondaryOnCard": 7.3,
+        "secondaryOnCanvas": 7.95,
+        "timeOnCard": 7.3,
+        "typeChip": 7.01,
+        "currentChip": 10.28,
+        "topbarActive": 16.45,
+        "topbarInactive": 9.37
+      },
+      "clipped": [],
+      "overflowEls": [],
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "fourCellNav": 0,
+      "settingsDrawer": 0,
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "d2-sidebar-recent-light-1280.png",
+    "file": "d2-dark-bar.html",
+    "query": "page=recent&theme=light&nav=side",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "light",
+      "navMode": "side",
+      "navPillMode": "white",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "tokens": {
+        "canvas": "#F6F6F7",
+        "surface": "#FFFFFF",
+        "ink": "#141416",
+        "steel": "#55585E",
+        "muted": "#8A8D93",
+        "line": "#E5E6E8",
+        "accent": "#0F766E"
+      },
+      "bodyBg": "rgb(246, 246, 247)",
+      "cardBg": "rgb(255, 255, 255)",
+      "topbarBg": "rgb(20, 20, 22)",
+      "topbar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 56,
+        "width": 1280,
+        "height": 56
+      },
+      "topbarHeight": 56,
+      "topbarBorderBottom": "1px rgb(35, 36, 39)",
+      "navWrap": {
+        "left": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "width": 0,
+        "height": 0
+      },
+      "navCenterOffset": null,
+      "navItems": [],
+      "activeNav": null,
+      "sideToggle": {
+        "rect": {
+          "left": 12,
+          "top": 12.5,
+          "right": 42,
+          "bottom": 42.5,
+          "width": 30,
+          "height": 30
+        },
+        "pressed": "true",
+        "title": "切换到顶部导航"
+      },
+      "tbRight": {
+        "left": 1064.5,
+        "top": 13.5,
+        "right": 1268,
+        "bottom": 41.5,
+        "width": 203.5,
+        "height": 28
+      },
+      "tbRightGap": 12,
+      "headerAlignDelta": 1,
+      "rail": {
+        "rect": {
+          "left": 0,
+          "top": 56,
+          "right": 240,
+          "bottom": 800,
+          "width": 240,
+          "height": 744
+        },
+        "width": 240,
+        "navItemHeight": 36,
+        "activeBg": "rgb(230, 242, 240)",
+        "activeColor": "rgb(11, 92, 86)"
+      },
+      "title": {
+        "text": "最近改动",
+        "fontSize": "24px",
+        "fontWeight": "650",
+        "lineHeight": "32px",
+        "color": "rgb(20, 20, 22)",
+        "rect": {
+          "left": 268,
+          "top": 80,
+          "right": 362.9,
+          "bottom": 112,
+          "width": 94.9,
+          "height": 32
+        }
+      },
+      "pagehead": {
+        "left": 268,
+        "top": 56,
+        "right": 1252,
+        "bottom": 112,
+        "width": 984,
+        "height": 56
+      },
+      "toolbar": {
+        "left": 268,
+        "top": 134,
+        "right": 1252,
+        "bottom": 166,
+        "width": 984,
+        "height": 32
+      },
+      "gapTitleToolbar": 22,
+      "gapTitleChips": null,
+      "gapChipsTabs": null,
+      "detailChipsCount": 0,
+      "detailChips": null,
+      "detailChipsOverflow": null,
+      "detailTabs": 0,
+      "firstRow": {
+        "left": 269,
+        "top": 249,
+        "right": 1241,
+        "bottom": 307,
+        "width": 972,
+        "height": 58
+      },
+      "rowCount": 12,
+      "contrast": {
+        "primaryOnCanvas": 17.04,
+        "primaryOnCard": 18.4,
+        "secondaryOnCard": 7.13,
+        "secondaryOnCanvas": 6.61,
+        "timeOnCard": 7.13,
+        "typeChip": 7.01,
+        "currentChip": 6.84,
+        "topbarActive": null,
+        "topbarInactive": null
+      },
+      "clipped": [],
+      "overflowEls": [],
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "fourCellNav": 0,
+      "settingsDrawer": 0,
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "d1-recent-light-1100.png",
+    "file": "d1-pill-tabs.html",
+    "query": "page=recent&theme=light",
+    "requested": {
+      "w": 1100,
+      "h": 800
+    },
+    "captured": {
+      "width": 1100,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "light",
+      "navMode": "top",
+      "navPillMode": "white",
+      "viewport": {
+        "w": 1100,
+        "h": 800
+      },
+      "tokens": {
+        "canvas": "#F6F6F7",
+        "surface": "#FFFFFF",
+        "ink": "#141416",
+        "steel": "#55585E",
+        "muted": "#8A8D93",
+        "line": "#E5E6E8",
+        "accent": "#0F766E"
+      },
+      "bodyBg": "rgb(246, 246, 247)",
+      "cardBg": "rgb(255, 255, 255)",
+      "topbarBg": "rgb(246, 246, 247)",
+      "topbar": {
+        "left": 0,
+        "top": 0,
+        "right": 1100,
+        "bottom": 56,
+        "width": 1100,
+        "height": 56
+      },
+      "topbarHeight": 56,
+      "topbarBorderBottom": "1px rgb(229, 230, 232)",
+      "navWrap": {
+        "left": 400.5,
+        "top": 12.5,
+        "right": 699.5,
+        "bottom": 42.5,
+        "width": 299,
+        "height": 30
+      },
+      "navCenterOffset": 0,
+      "navItems": [
+        {
+          "text": "最近改动",
+          "rect": {
+            "left": 400.5,
+            "top": 12.5,
+            "right": 478.5,
+            "bottom": 42.5,
+            "width": 78,
+            "height": 30
+          },
+          "height": 30,
+          "width": 78,
+          "active": true,
+          "bg": "rgb(20, 20, 22)",
+          "color": "rgb(255, 255, 255)",
+          "fontSize": "12.5px",
+          "fontWeight": "600",
+          "radius": "999px"
+        },
+        {
+          "text": "全部项目",
+          "rect": {
+            "left": 482.5,
+            "top": 12.5,
+            "right": 560.5,
+            "bottom": 42.5,
+            "width": 78,
+            "height": 30
+          },
+          "height": 30,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(85, 88, 94)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "项目详情",
+          "rect": {
+            "left": 564.5,
+            "top": 12.5,
+            "right": 642.5,
+            "bottom": 42.5,
+            "width": 78,
+            "height": 30
+          },
+          "height": 30,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(85, 88, 94)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "设置",
+          "rect": {
+            "left": 646.5,
+            "top": 12.5,
+            "right": 699.5,
+            "bottom": 42.5,
+            "width": 53,
+            "height": 30
+          },
+          "height": 30,
+          "width": 53,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(85, 88, 94)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        }
+      ],
+      "activeNav": {
+        "text": "最近改动",
+        "rect": {
+          "left": 400.5,
+          "top": 12.5,
+          "right": 478.5,
+          "bottom": 42.5,
+          "width": 78,
+          "height": 30
+        },
+        "height": 30,
+        "bg": "rgb(20, 20, 22)",
+        "color": "rgb(255, 255, 255)",
+        "fontSize": "12.5px",
+        "fontWeight": "600",
+        "radius": "999px"
+      },
+      "sideToggle": {
+        "rect": {
+          "left": 12,
+          "top": 12.5,
+          "right": 42,
+          "bottom": 42.5,
+          "width": 30,
+          "height": 30
+        },
+        "pressed": "false",
+        "title": "切换到左侧栏导航"
+      },
+      "tbRight": {
+        "left": 884.5,
+        "top": 13.5,
+        "right": 1088,
+        "bottom": 41.5,
+        "width": 203.5,
+        "height": 28
+      },
+      "tbRightGap": 12,
+      "headerAlignDelta": 1,
+      "rail": null,
+      "title": {
+        "text": "最近改动",
+        "fontSize": "24px",
+        "fontWeight": "650",
+        "lineHeight": "32px",
+        "color": "rgb(20, 20, 22)",
+        "rect": {
+          "left": 28,
+          "top": 80,
+          "right": 122.9,
+          "bottom": 112,
+          "width": 94.9,
+          "height": 32
+        }
+      },
+      "pagehead": {
+        "left": 28,
+        "top": 56,
+        "right": 1072,
+        "bottom": 112,
+        "width": 1044,
+        "height": 56
+      },
+      "toolbar": {
+        "left": 28,
+        "top": 134,
+        "right": 1072,
+        "bottom": 166,
+        "width": 1044,
+        "height": 32
+      },
+      "gapTitleToolbar": 22,
+      "gapTitleChips": null,
+      "gapChipsTabs": null,
+      "detailChipsCount": 0,
+      "detailChips": null,
+      "detailChipsOverflow": null,
+      "detailTabs": 0,
+      "firstRow": {
+        "left": 29,
+        "top": 249,
+        "right": 1061,
+        "bottom": 307,
+        "width": 1032,
+        "height": 58
+      },
+      "rowCount": 12,
+      "contrast": {
+        "primaryOnCanvas": 17.04,
+        "primaryOnCard": 18.4,
+        "secondaryOnCard": 7.13,
+        "secondaryOnCanvas": 6.61,
+        "timeOnCard": 7.13,
+        "typeChip": 7.01,
+        "currentChip": 6.84,
+        "topbarActive": 18.4,
+        "topbarInactive": 6.61
+      },
+      "clipped": [],
+      "overflowEls": [],
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "fourCellNav": 0,
+      "settingsDrawer": 0,
+      "docScrollWidth": 1100,
+      "bodyScrollWidth": 1100,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "d2-recent-light-1100.png",
+    "file": "d2-dark-bar.html",
+    "query": "page=recent&theme=light",
+    "requested": {
+      "w": 1100,
+      "h": 800
+    },
+    "captured": {
+      "width": 1100,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "light",
+      "navMode": "top",
+      "navPillMode": "white",
+      "viewport": {
+        "w": 1100,
+        "h": 800
+      },
+      "tokens": {
+        "canvas": "#F6F6F7",
+        "surface": "#FFFFFF",
+        "ink": "#141416",
+        "steel": "#55585E",
+        "muted": "#8A8D93",
+        "line": "#E5E6E8",
+        "accent": "#0F766E"
+      },
+      "bodyBg": "rgb(246, 246, 247)",
+      "cardBg": "rgb(255, 255, 255)",
+      "topbarBg": "rgb(20, 20, 22)",
+      "topbar": {
+        "left": 0,
+        "top": 0,
+        "right": 1100,
+        "bottom": 56,
+        "width": 1100,
+        "height": 56
+      },
+      "topbarHeight": 56,
+      "topbarBorderBottom": "1px rgb(35, 36, 39)",
+      "navWrap": {
+        "left": 400.5,
+        "top": 11.5,
+        "right": 699.5,
+        "bottom": 43.5,
+        "width": 299,
+        "height": 32
+      },
+      "navCenterOffset": 0,
+      "navItems": [
+        {
+          "text": "最近改动",
+          "rect": {
+            "left": 400.5,
+            "top": 11.5,
+            "right": 478.5,
+            "bottom": 43.5,
+            "width": 78,
+            "height": 32
+          },
+          "height": 32,
+          "width": 78,
+          "active": true,
+          "bg": "rgb(242, 242, 243)",
+          "color": "rgb(20, 20, 22)",
+          "fontSize": "12.5px",
+          "fontWeight": "600",
+          "radius": "999px"
+        },
+        {
+          "text": "全部项目",
+          "rect": {
+            "left": 482.5,
+            "top": 11.5,
+            "right": 560.5,
+            "bottom": 43.5,
+            "width": 78,
+            "height": 32
+          },
+          "height": 32,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(236, 237, 239, 0.76)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "项目详情",
+          "rect": {
+            "left": 564.5,
+            "top": 11.5,
+            "right": 642.5,
+            "bottom": 43.5,
+            "width": 78,
+            "height": 32
+          },
+          "height": 32,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(236, 237, 239, 0.76)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "设置",
+          "rect": {
+            "left": 646.5,
+            "top": 11.5,
+            "right": 699.5,
+            "bottom": 43.5,
+            "width": 53,
+            "height": 32
+          },
+          "height": 32,
+          "width": 53,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(236, 237, 239, 0.76)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        }
+      ],
+      "activeNav": {
+        "text": "最近改动",
+        "rect": {
+          "left": 400.5,
+          "top": 11.5,
+          "right": 478.5,
+          "bottom": 43.5,
+          "width": 78,
+          "height": 32
+        },
+        "height": 32,
+        "bg": "rgb(242, 242, 243)",
+        "color": "rgb(20, 20, 22)",
+        "fontSize": "12.5px",
+        "fontWeight": "600",
+        "radius": "999px"
+      },
+      "sideToggle": {
+        "rect": {
+          "left": 12,
+          "top": 12.5,
+          "right": 42,
+          "bottom": 42.5,
+          "width": 30,
+          "height": 30
+        },
+        "pressed": "false",
+        "title": "切换到左侧栏导航"
+      },
+      "tbRight": {
+        "left": 884.5,
+        "top": 13.5,
+        "right": 1088,
+        "bottom": 41.5,
+        "width": 203.5,
+        "height": 28
+      },
+      "tbRightGap": 12,
+      "headerAlignDelta": 1,
+      "rail": null,
+      "title": {
+        "text": "最近改动",
+        "fontSize": "24px",
+        "fontWeight": "650",
+        "lineHeight": "32px",
+        "color": "rgb(20, 20, 22)",
+        "rect": {
+          "left": 28,
+          "top": 80,
+          "right": 122.9,
+          "bottom": 112,
+          "width": 94.9,
+          "height": 32
+        }
+      },
+      "pagehead": {
+        "left": 28,
+        "top": 56,
+        "right": 1072,
+        "bottom": 112,
+        "width": 1044,
+        "height": 56
+      },
+      "toolbar": {
+        "left": 28,
+        "top": 134,
+        "right": 1072,
+        "bottom": 166,
+        "width": 1044,
+        "height": 32
+      },
+      "gapTitleToolbar": 22,
+      "gapTitleChips": null,
+      "gapChipsTabs": null,
+      "detailChipsCount": 0,
+      "detailChips": null,
+      "detailChipsOverflow": null,
+      "detailTabs": 0,
+      "firstRow": {
+        "left": 29,
+        "top": 249,
+        "right": 1061,
+        "bottom": 307,
+        "width": 1032,
+        "height": 58
+      },
+      "rowCount": 12,
+      "contrast": {
+        "primaryOnCanvas": 17.04,
+        "primaryOnCard": 18.4,
+        "secondaryOnCard": 7.13,
+        "secondaryOnCanvas": 6.61,
+        "timeOnCard": 7.13,
+        "typeChip": 7.01,
+        "currentChip": 6.84,
+        "topbarActive": 16.45,
+        "topbarInactive": 9.37
+      },
+      "clipped": [],
+      "overflowEls": [],
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "fourCellNav": 0,
+      "settingsDrawer": 0,
+      "docScrollWidth": 1100,
+      "bodyScrollWidth": 1100,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "d1-detail-dark-1280.png",
+    "file": "d1-pill-tabs.html",
+    "query": "page=detail&theme=dark",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "detail",
+      "theme": "dark",
+      "navMode": "top",
+      "navPillMode": "white",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "tokens": {
+        "canvas": "#111214",
+        "surface": "#1A1B1E",
+        "ink": "#ECEDEF",
+        "steel": "#A6A9AE",
+        "muted": "#8B8F95",
+        "line": "#2A2C31",
+        "accent": "#0F766E"
+      },
+      "bodyBg": "rgb(17, 18, 20)",
+      "cardBg": "rgb(26, 27, 30)",
+      "topbarBg": "rgb(17, 18, 20)",
+      "topbar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 56,
+        "width": 1280,
+        "height": 56
+      },
+      "topbarHeight": 56,
+      "topbarBorderBottom": "1px rgb(42, 44, 49)",
+      "navWrap": {
+        "left": 490.5,
+        "top": 12.5,
+        "right": 789.5,
+        "bottom": 42.5,
+        "width": 299,
+        "height": 30
+      },
+      "navCenterOffset": 0,
+      "navItems": [
+        {
+          "text": "最近改动",
+          "rect": {
+            "left": 490.5,
+            "top": 12.5,
+            "right": 568.5,
+            "bottom": 42.5,
+            "width": 78,
+            "height": 30
+          },
+          "height": 30,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(166, 169, 174)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "全部项目",
+          "rect": {
+            "left": 572.5,
+            "top": 12.5,
+            "right": 650.5,
+            "bottom": 42.5,
+            "width": 78,
+            "height": 30
+          },
+          "height": 30,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(166, 169, 174)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "项目详情",
+          "rect": {
+            "left": 654.5,
+            "top": 12.5,
+            "right": 732.5,
+            "bottom": 42.5,
+            "width": 78,
+            "height": 30
+          },
+          "height": 30,
+          "width": 78,
+          "active": true,
+          "bg": "rgb(236, 237, 239)",
+          "color": "rgb(17, 18, 20)",
+          "fontSize": "12.5px",
+          "fontWeight": "600",
+          "radius": "999px"
+        },
+        {
+          "text": "设置",
+          "rect": {
+            "left": 736.5,
+            "top": 12.5,
+            "right": 789.5,
+            "bottom": 42.5,
+            "width": 53,
+            "height": 30
+          },
+          "height": 30,
+          "width": 53,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(166, 169, 174)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        }
+      ],
+      "activeNav": {
+        "text": "项目详情",
+        "rect": {
+          "left": 654.5,
+          "top": 12.5,
+          "right": 732.5,
+          "bottom": 42.5,
+          "width": 78,
+          "height": 30
+        },
+        "height": 30,
+        "bg": "rgb(236, 237, 239)",
+        "color": "rgb(17, 18, 20)",
+        "fontSize": "12.5px",
+        "fontWeight": "600",
+        "radius": "999px"
+      },
+      "sideToggle": {
+        "rect": {
+          "left": 12,
+          "top": 12.5,
+          "right": 42,
+          "bottom": 42.5,
+          "width": 30,
+          "height": 30
+        },
+        "pressed": "false",
+        "title": "切换到左侧栏导航"
+      },
+      "tbRight": {
+        "left": 1064.5,
+        "top": 13.5,
+        "right": 1268,
+        "bottom": 41.5,
+        "width": 203.5,
+        "height": 28
+      },
+      "tbRightGap": 12,
+      "headerAlignDelta": 1,
+      "rail": null,
+      "title": {
+        "text": "品牌片头_春季战役",
+        "fontSize": "26px",
+        "fontWeight": "650",
+        "lineHeight": "34px",
+        "color": "rgb(236, 237, 239)",
+        "rect": {
+          "left": 90,
+          "top": 82,
+          "right": 928,
+          "bottom": 116,
+          "width": 838,
+          "height": 34
+        }
+      },
+      "pagehead": {
+        "left": 28,
+        "top": 56,
+        "right": 1252,
+        "bottom": 212.6,
+        "width": 1224,
+        "height": 156.6
+      },
+      "toolbar": {
+        "left": 28,
+        "top": 232.6,
+        "right": 1252,
+        "bottom": 266.6,
+        "width": 1224,
+        "height": 34
+      },
+      "gapTitleToolbar": 94,
+      "gapTitleChips": 20,
+      "gapChipsTabs": 20,
+      "detailChipsCount": 8,
+      "detailChips": {
+        "left": 28,
+        "top": 158.6,
+        "right": 1252,
+        "bottom": 212.6,
+        "width": 1224,
+        "height": 54
+      },
+      "detailChipsOverflow": false,
+      "detailTabs": 3,
+      "firstRow": {
+        "left": 29,
+        "top": 399.6,
+        "right": 1251,
+        "bottom": 457.6,
+        "width": 1222,
+        "height": 58
+      },
+      "rowCount": 3,
+      "contrast": {
+        "primaryOnCanvas": 16,
+        "primaryOnCard": 14.7,
+        "secondaryOnCard": 7.3,
+        "secondaryOnCanvas": 7.95,
+        "timeOnCard": null,
+        "typeChip": 7.01,
+        "currentChip": null,
+        "topbarActive": 16,
+        "topbarInactive": 7.95
+      },
+      "clipped": [],
+      "overflowEls": [],
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "fourCellNav": 0,
+      "settingsDrawer": 0,
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "d2-detail-dark-1280.png",
+    "file": "d2-dark-bar.html",
+    "query": "page=detail&theme=dark",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "detail",
+      "theme": "dark",
+      "navMode": "top",
+      "navPillMode": "white",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "tokens": {
+        "canvas": "#111214",
+        "surface": "#1A1B1E",
+        "ink": "#ECEDEF",
+        "steel": "#A6A9AE",
+        "muted": "#8B8F95",
+        "line": "#2A2C31",
+        "accent": "#0F766E"
+      },
+      "bodyBg": "rgb(17, 18, 20)",
+      "cardBg": "rgb(26, 27, 30)",
+      "topbarBg": "rgb(20, 20, 22)",
+      "topbar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 56,
+        "width": 1280,
+        "height": 56
+      },
+      "topbarHeight": 56,
+      "topbarBorderBottom": "1px rgb(35, 36, 39)",
+      "navWrap": {
+        "left": 490.5,
+        "top": 11.5,
+        "right": 789.5,
+        "bottom": 43.5,
+        "width": 299,
+        "height": 32
+      },
+      "navCenterOffset": 0,
+      "navItems": [
+        {
+          "text": "最近改动",
+          "rect": {
+            "left": 490.5,
+            "top": 11.5,
+            "right": 568.5,
+            "bottom": 43.5,
+            "width": 78,
+            "height": 32
+          },
+          "height": 32,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(236, 237, 239, 0.76)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "全部项目",
+          "rect": {
+            "left": 572.5,
+            "top": 11.5,
+            "right": 650.5,
+            "bottom": 43.5,
+            "width": 78,
+            "height": 32
+          },
+          "height": 32,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(236, 237, 239, 0.76)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "项目详情",
+          "rect": {
+            "left": 654.5,
+            "top": 11.5,
+            "right": 732.5,
+            "bottom": 43.5,
+            "width": 78,
+            "height": 32
+          },
+          "height": 32,
+          "width": 78,
+          "active": true,
+          "bg": "rgb(242, 242, 243)",
+          "color": "rgb(20, 20, 22)",
+          "fontSize": "12.5px",
+          "fontWeight": "600",
+          "radius": "999px"
+        },
+        {
+          "text": "设置",
+          "rect": {
+            "left": 736.5,
+            "top": 11.5,
+            "right": 789.5,
+            "bottom": 43.5,
+            "width": 53,
+            "height": 32
+          },
+          "height": 32,
+          "width": 53,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(236, 237, 239, 0.76)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        }
+      ],
+      "activeNav": {
+        "text": "项目详情",
+        "rect": {
+          "left": 654.5,
+          "top": 11.5,
+          "right": 732.5,
+          "bottom": 43.5,
+          "width": 78,
+          "height": 32
+        },
+        "height": 32,
+        "bg": "rgb(242, 242, 243)",
+        "color": "rgb(20, 20, 22)",
+        "fontSize": "12.5px",
+        "fontWeight": "600",
+        "radius": "999px"
+      },
+      "sideToggle": {
+        "rect": {
+          "left": 12,
+          "top": 12.5,
+          "right": 42,
+          "bottom": 42.5,
+          "width": 30,
+          "height": 30
+        },
+        "pressed": "false",
+        "title": "切换到左侧栏导航"
+      },
+      "tbRight": {
+        "left": 1064.5,
+        "top": 13.5,
+        "right": 1268,
+        "bottom": 41.5,
+        "width": 203.5,
+        "height": 28
+      },
+      "tbRightGap": 12,
+      "headerAlignDelta": 1,
+      "rail": null,
+      "title": {
+        "text": "品牌片头_春季战役",
+        "fontSize": "26px",
+        "fontWeight": "650",
+        "lineHeight": "34px",
+        "color": "rgb(236, 237, 239)",
+        "rect": {
+          "left": 90,
+          "top": 82,
+          "right": 928,
+          "bottom": 116,
+          "width": 838,
+          "height": 34
+        }
+      },
+      "pagehead": {
+        "left": 28,
+        "top": 56,
+        "right": 1252,
+        "bottom": 212.6,
+        "width": 1224,
+        "height": 156.6
+      },
+      "toolbar": {
+        "left": 28,
+        "top": 232.6,
+        "right": 1252,
+        "bottom": 266.6,
+        "width": 1224,
+        "height": 34
+      },
+      "gapTitleToolbar": 94,
+      "gapTitleChips": 20,
+      "gapChipsTabs": 20,
+      "detailChipsCount": 8,
+      "detailChips": {
+        "left": 28,
+        "top": 158.6,
+        "right": 1252,
+        "bottom": 212.6,
+        "width": 1224,
+        "height": 54
+      },
+      "detailChipsOverflow": false,
+      "detailTabs": 3,
+      "firstRow": {
+        "left": 29,
+        "top": 399.6,
+        "right": 1251,
+        "bottom": 457.6,
+        "width": 1222,
+        "height": 58
+      },
+      "rowCount": 3,
+      "contrast": {
+        "primaryOnCanvas": 16,
+        "primaryOnCard": 14.7,
+        "secondaryOnCard": 7.3,
+        "secondaryOnCanvas": 7.95,
+        "timeOnCard": null,
+        "typeChip": 7.01,
+        "currentChip": null,
+        "topbarActive": 16.45,
+        "topbarInactive": 9.37
+      },
+      "clipped": [],
+      "overflowEls": [],
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "fourCellNav": 0,
+      "settingsDrawer": 0,
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "d1-detail-light-1100.png",
+    "file": "d1-pill-tabs.html",
+    "query": "page=detail&theme=light",
+    "requested": {
+      "w": 1100,
+      "h": 800
+    },
+    "captured": {
+      "width": 1100,
+      "height": 800
+    },
+    "metrics": {
+      "page": "detail",
+      "theme": "light",
+      "navMode": "top",
+      "navPillMode": "white",
+      "viewport": {
+        "w": 1100,
+        "h": 800
+      },
+      "tokens": {
+        "canvas": "#F6F6F7",
+        "surface": "#FFFFFF",
+        "ink": "#141416",
+        "steel": "#55585E",
+        "muted": "#8A8D93",
+        "line": "#E5E6E8",
+        "accent": "#0F766E"
+      },
+      "bodyBg": "rgb(246, 246, 247)",
+      "cardBg": "rgb(255, 255, 255)",
+      "topbarBg": "rgb(246, 246, 247)",
+      "topbar": {
+        "left": 0,
+        "top": 0,
+        "right": 1100,
+        "bottom": 56,
+        "width": 1100,
+        "height": 56
+      },
+      "topbarHeight": 56,
+      "topbarBorderBottom": "1px rgb(229, 230, 232)",
+      "navWrap": {
+        "left": 400.5,
+        "top": 12.5,
+        "right": 699.5,
+        "bottom": 42.5,
+        "width": 299,
+        "height": 30
+      },
+      "navCenterOffset": 0,
+      "navItems": [
+        {
+          "text": "最近改动",
+          "rect": {
+            "left": 400.5,
+            "top": 12.5,
+            "right": 478.5,
+            "bottom": 42.5,
+            "width": 78,
+            "height": 30
+          },
+          "height": 30,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(85, 88, 94)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "全部项目",
+          "rect": {
+            "left": 482.5,
+            "top": 12.5,
+            "right": 560.5,
+            "bottom": 42.5,
+            "width": 78,
+            "height": 30
+          },
+          "height": 30,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(85, 88, 94)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "项目详情",
+          "rect": {
+            "left": 564.5,
+            "top": 12.5,
+            "right": 642.5,
+            "bottom": 42.5,
+            "width": 78,
+            "height": 30
+          },
+          "height": 30,
+          "width": 78,
+          "active": true,
+          "bg": "rgb(20, 20, 22)",
+          "color": "rgb(255, 255, 255)",
+          "fontSize": "12.5px",
+          "fontWeight": "600",
+          "radius": "999px"
+        },
+        {
+          "text": "设置",
+          "rect": {
+            "left": 646.5,
+            "top": 12.5,
+            "right": 699.5,
+            "bottom": 42.5,
+            "width": 53,
+            "height": 30
+          },
+          "height": 30,
+          "width": 53,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(85, 88, 94)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        }
+      ],
+      "activeNav": {
+        "text": "项目详情",
+        "rect": {
+          "left": 564.5,
+          "top": 12.5,
+          "right": 642.5,
+          "bottom": 42.5,
+          "width": 78,
+          "height": 30
+        },
+        "height": 30,
+        "bg": "rgb(20, 20, 22)",
+        "color": "rgb(255, 255, 255)",
+        "fontSize": "12.5px",
+        "fontWeight": "600",
+        "radius": "999px"
+      },
+      "sideToggle": {
+        "rect": {
+          "left": 12,
+          "top": 12.5,
+          "right": 42,
+          "bottom": 42.5,
+          "width": 30,
+          "height": 30
+        },
+        "pressed": "false",
+        "title": "切换到左侧栏导航"
+      },
+      "tbRight": {
+        "left": 884.5,
+        "top": 13.5,
+        "right": 1088,
+        "bottom": 41.5,
+        "width": 203.5,
+        "height": 28
+      },
+      "tbRightGap": 12,
+      "headerAlignDelta": 1,
+      "rail": null,
+      "title": {
+        "text": "品牌片头_春季战役",
+        "fontSize": "26px",
+        "fontWeight": "650",
+        "lineHeight": "34px",
+        "color": "rgb(20, 20, 22)",
+        "rect": {
+          "left": 90,
+          "top": 82,
+          "right": 748,
+          "bottom": 116,
+          "width": 658,
+          "height": 34
+        }
+      },
+      "pagehead": {
+        "left": 28,
+        "top": 56,
+        "right": 1072,
+        "bottom": 212.6,
+        "width": 1044,
+        "height": 156.6
+      },
+      "toolbar": {
+        "left": 28,
+        "top": 232.6,
+        "right": 1072,
+        "bottom": 266.6,
+        "width": 1044,
+        "height": 34
+      },
+      "gapTitleToolbar": 94,
+      "gapTitleChips": 20,
+      "gapChipsTabs": 20,
+      "detailChipsCount": 8,
+      "detailChips": {
+        "left": 28,
+        "top": 158.6,
+        "right": 1072,
+        "bottom": 212.6,
+        "width": 1044,
+        "height": 54
+      },
+      "detailChipsOverflow": false,
+      "detailTabs": 3,
+      "firstRow": {
+        "left": 29,
+        "top": 399.6,
+        "right": 1071,
+        "bottom": 457.6,
+        "width": 1042,
+        "height": 58
+      },
+      "rowCount": 3,
+      "contrast": {
+        "primaryOnCanvas": 17.04,
+        "primaryOnCard": 18.4,
+        "secondaryOnCard": 7.13,
+        "secondaryOnCanvas": 6.61,
+        "timeOnCard": null,
+        "typeChip": 7.01,
+        "currentChip": null,
+        "topbarActive": 18.4,
+        "topbarInactive": 6.61
+      },
+      "clipped": [],
+      "overflowEls": [],
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "fourCellNav": 0,
+      "settingsDrawer": 0,
+      "docScrollWidth": 1100,
+      "bodyScrollWidth": 1100,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "d2-detail-light-1100.png",
+    "file": "d2-dark-bar.html",
+    "query": "page=detail&theme=light",
+    "requested": {
+      "w": 1100,
+      "h": 800
+    },
+    "captured": {
+      "width": 1100,
+      "height": 800
+    },
+    "metrics": {
+      "page": "detail",
+      "theme": "light",
+      "navMode": "top",
+      "navPillMode": "white",
+      "viewport": {
+        "w": 1100,
+        "h": 800
+      },
+      "tokens": {
+        "canvas": "#F6F6F7",
+        "surface": "#FFFFFF",
+        "ink": "#141416",
+        "steel": "#55585E",
+        "muted": "#8A8D93",
+        "line": "#E5E6E8",
+        "accent": "#0F766E"
+      },
+      "bodyBg": "rgb(246, 246, 247)",
+      "cardBg": "rgb(255, 255, 255)",
+      "topbarBg": "rgb(20, 20, 22)",
+      "topbar": {
+        "left": 0,
+        "top": 0,
+        "right": 1100,
+        "bottom": 56,
+        "width": 1100,
+        "height": 56
+      },
+      "topbarHeight": 56,
+      "topbarBorderBottom": "1px rgb(35, 36, 39)",
+      "navWrap": {
+        "left": 400.5,
+        "top": 11.5,
+        "right": 699.5,
+        "bottom": 43.5,
+        "width": 299,
+        "height": 32
+      },
+      "navCenterOffset": 0,
+      "navItems": [
+        {
+          "text": "最近改动",
+          "rect": {
+            "left": 400.5,
+            "top": 11.5,
+            "right": 478.5,
+            "bottom": 43.5,
+            "width": 78,
+            "height": 32
+          },
+          "height": 32,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(236, 237, 239, 0.76)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "全部项目",
+          "rect": {
+            "left": 482.5,
+            "top": 11.5,
+            "right": 560.5,
+            "bottom": 43.5,
+            "width": 78,
+            "height": 32
+          },
+          "height": 32,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(236, 237, 239, 0.76)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "项目详情",
+          "rect": {
+            "left": 564.5,
+            "top": 11.5,
+            "right": 642.5,
+            "bottom": 43.5,
+            "width": 78,
+            "height": 32
+          },
+          "height": 32,
+          "width": 78,
+          "active": true,
+          "bg": "rgb(242, 242, 243)",
+          "color": "rgb(20, 20, 22)",
+          "fontSize": "12.5px",
+          "fontWeight": "600",
+          "radius": "999px"
+        },
+        {
+          "text": "设置",
+          "rect": {
+            "left": 646.5,
+            "top": 11.5,
+            "right": 699.5,
+            "bottom": 43.5,
+            "width": 53,
+            "height": 32
+          },
+          "height": 32,
+          "width": 53,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(236, 237, 239, 0.76)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        }
+      ],
+      "activeNav": {
+        "text": "项目详情",
+        "rect": {
+          "left": 564.5,
+          "top": 11.5,
+          "right": 642.5,
+          "bottom": 43.5,
+          "width": 78,
+          "height": 32
+        },
+        "height": 32,
+        "bg": "rgb(242, 242, 243)",
+        "color": "rgb(20, 20, 22)",
+        "fontSize": "12.5px",
+        "fontWeight": "600",
+        "radius": "999px"
+      },
+      "sideToggle": {
+        "rect": {
+          "left": 12,
+          "top": 12.5,
+          "right": 42,
+          "bottom": 42.5,
+          "width": 30,
+          "height": 30
+        },
+        "pressed": "false",
+        "title": "切换到左侧栏导航"
+      },
+      "tbRight": {
+        "left": 884.5,
+        "top": 13.5,
+        "right": 1088,
+        "bottom": 41.5,
+        "width": 203.5,
+        "height": 28
+      },
+      "tbRightGap": 12,
+      "headerAlignDelta": 1,
+      "rail": null,
+      "title": {
+        "text": "品牌片头_春季战役",
+        "fontSize": "26px",
+        "fontWeight": "650",
+        "lineHeight": "34px",
+        "color": "rgb(20, 20, 22)",
+        "rect": {
+          "left": 90,
+          "top": 82,
+          "right": 748,
+          "bottom": 116,
+          "width": 658,
+          "height": 34
+        }
+      },
+      "pagehead": {
+        "left": 28,
+        "top": 56,
+        "right": 1072,
+        "bottom": 212.6,
+        "width": 1044,
+        "height": 156.6
+      },
+      "toolbar": {
+        "left": 28,
+        "top": 232.6,
+        "right": 1072,
+        "bottom": 266.6,
+        "width": 1044,
+        "height": 34
+      },
+      "gapTitleToolbar": 94,
+      "gapTitleChips": 20,
+      "gapChipsTabs": 20,
+      "detailChipsCount": 8,
+      "detailChips": {
+        "left": 28,
+        "top": 158.6,
+        "right": 1072,
+        "bottom": 212.6,
+        "width": 1044,
+        "height": 54
+      },
+      "detailChipsOverflow": false,
+      "detailTabs": 3,
+      "firstRow": {
+        "left": 29,
+        "top": 399.6,
+        "right": 1071,
+        "bottom": 457.6,
+        "width": 1042,
+        "height": 58
+      },
+      "rowCount": 3,
+      "contrast": {
+        "primaryOnCanvas": 17.04,
+        "primaryOnCard": 18.4,
+        "secondaryOnCard": 7.13,
+        "secondaryOnCanvas": 6.61,
+        "timeOnCard": null,
+        "typeChip": 7.01,
+        "currentChip": null,
+        "topbarActive": 16.45,
+        "topbarInactive": 9.37
+      },
+      "clipped": [],
+      "overflowEls": [],
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "fourCellNav": 0,
+      "settingsDrawer": 0,
+      "docScrollWidth": 1100,
+      "bodyScrollWidth": 1100,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "d1-sidebar-recent-1100.png",
+    "file": "d1-pill-tabs.html",
+    "query": "page=recent&theme=light&nav=side",
+    "requested": {
+      "w": 1100,
+      "h": 800
+    },
+    "captured": {
+      "width": 1100,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "light",
+      "navMode": "side",
+      "navPillMode": "white",
+      "viewport": {
+        "w": 1100,
+        "h": 800
+      },
+      "tokens": {
+        "canvas": "#F6F6F7",
+        "surface": "#FFFFFF",
+        "ink": "#141416",
+        "steel": "#55585E",
+        "muted": "#8A8D93",
+        "line": "#E5E6E8",
+        "accent": "#0F766E"
+      },
+      "bodyBg": "rgb(246, 246, 247)",
+      "cardBg": "rgb(255, 255, 255)",
+      "topbarBg": "rgb(246, 246, 247)",
+      "topbar": {
+        "left": 0,
+        "top": 0,
+        "right": 1100,
+        "bottom": 56,
+        "width": 1100,
+        "height": 56
+      },
+      "topbarHeight": 56,
+      "topbarBorderBottom": "1px rgb(229, 230, 232)",
+      "navWrap": {
+        "left": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "width": 0,
+        "height": 0
+      },
+      "navCenterOffset": null,
+      "navItems": [],
+      "activeNav": null,
+      "sideToggle": {
+        "rect": {
+          "left": 12,
+          "top": 12.5,
+          "right": 42,
+          "bottom": 42.5,
+          "width": 30,
+          "height": 30
+        },
+        "pressed": "true",
+        "title": "切换到顶部导航"
+      },
+      "tbRight": {
+        "left": 884.5,
+        "top": 13.5,
+        "right": 1088,
+        "bottom": 41.5,
+        "width": 203.5,
+        "height": 28
+      },
+      "tbRightGap": 12,
+      "headerAlignDelta": 1,
+      "rail": {
+        "rect": {
+          "left": 0,
+          "top": 56,
+          "right": 240,
+          "bottom": 800,
+          "width": 240,
+          "height": 744
+        },
+        "width": 240,
+        "navItemHeight": 36,
+        "activeBg": "rgb(230, 242, 240)",
+        "activeColor": "rgb(11, 92, 86)"
+      },
+      "title": {
+        "text": "最近改动",
+        "fontSize": "24px",
+        "fontWeight": "650",
+        "lineHeight": "32px",
+        "color": "rgb(20, 20, 22)",
+        "rect": {
+          "left": 268,
+          "top": 80,
+          "right": 362.9,
+          "bottom": 112,
+          "width": 94.9,
+          "height": 32
+        }
+      },
+      "pagehead": {
+        "left": 268,
+        "top": 56,
+        "right": 1072,
+        "bottom": 112,
+        "width": 804,
+        "height": 56
+      },
+      "toolbar": {
+        "left": 268,
+        "top": 134,
+        "right": 1072,
+        "bottom": 166,
+        "width": 804,
+        "height": 32
+      },
+      "gapTitleToolbar": 22,
+      "gapTitleChips": null,
+      "gapChipsTabs": null,
+      "detailChipsCount": 0,
+      "detailChips": null,
+      "detailChipsOverflow": null,
+      "detailTabs": 0,
+      "firstRow": {
+        "left": 269,
+        "top": 249,
+        "right": 1061,
+        "bottom": 307,
+        "width": 792,
+        "height": 58
+      },
+      "rowCount": 12,
+      "contrast": {
+        "primaryOnCanvas": 17.04,
+        "primaryOnCard": 18.4,
+        "secondaryOnCard": 7.13,
+        "secondaryOnCanvas": 6.61,
+        "timeOnCard": 7.13,
+        "typeChip": 7.01,
+        "currentChip": 6.84,
+        "topbarActive": null,
+        "topbarInactive": null
+      },
+      "clipped": [],
+      "overflowEls": [],
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "fourCellNav": 0,
+      "settingsDrawer": 0,
+      "docScrollWidth": 1100,
+      "bodyScrollWidth": 1100,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "d2-sidebar-recent-1100.png",
+    "file": "d2-dark-bar.html",
+    "query": "page=recent&theme=light&nav=side",
+    "requested": {
+      "w": 1100,
+      "h": 800
+    },
+    "captured": {
+      "width": 1100,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "light",
+      "navMode": "side",
+      "navPillMode": "white",
+      "viewport": {
+        "w": 1100,
+        "h": 800
+      },
+      "tokens": {
+        "canvas": "#F6F6F7",
+        "surface": "#FFFFFF",
+        "ink": "#141416",
+        "steel": "#55585E",
+        "muted": "#8A8D93",
+        "line": "#E5E6E8",
+        "accent": "#0F766E"
+      },
+      "bodyBg": "rgb(246, 246, 247)",
+      "cardBg": "rgb(255, 255, 255)",
+      "topbarBg": "rgb(20, 20, 22)",
+      "topbar": {
+        "left": 0,
+        "top": 0,
+        "right": 1100,
+        "bottom": 56,
+        "width": 1100,
+        "height": 56
+      },
+      "topbarHeight": 56,
+      "topbarBorderBottom": "1px rgb(35, 36, 39)",
+      "navWrap": {
+        "left": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "width": 0,
+        "height": 0
+      },
+      "navCenterOffset": null,
+      "navItems": [],
+      "activeNav": null,
+      "sideToggle": {
+        "rect": {
+          "left": 12,
+          "top": 12.5,
+          "right": 42,
+          "bottom": 42.5,
+          "width": 30,
+          "height": 30
+        },
+        "pressed": "true",
+        "title": "切换到顶部导航"
+      },
+      "tbRight": {
+        "left": 884.5,
+        "top": 13.5,
+        "right": 1088,
+        "bottom": 41.5,
+        "width": 203.5,
+        "height": 28
+      },
+      "tbRightGap": 12,
+      "headerAlignDelta": 1,
+      "rail": {
+        "rect": {
+          "left": 0,
+          "top": 56,
+          "right": 240,
+          "bottom": 800,
+          "width": 240,
+          "height": 744
+        },
+        "width": 240,
+        "navItemHeight": 36,
+        "activeBg": "rgb(230, 242, 240)",
+        "activeColor": "rgb(11, 92, 86)"
+      },
+      "title": {
+        "text": "最近改动",
+        "fontSize": "24px",
+        "fontWeight": "650",
+        "lineHeight": "32px",
+        "color": "rgb(20, 20, 22)",
+        "rect": {
+          "left": 268,
+          "top": 80,
+          "right": 362.9,
+          "bottom": 112,
+          "width": 94.9,
+          "height": 32
+        }
+      },
+      "pagehead": {
+        "left": 268,
+        "top": 56,
+        "right": 1072,
+        "bottom": 112,
+        "width": 804,
+        "height": 56
+      },
+      "toolbar": {
+        "left": 268,
+        "top": 134,
+        "right": 1072,
+        "bottom": 166,
+        "width": 804,
+        "height": 32
+      },
+      "gapTitleToolbar": 22,
+      "gapTitleChips": null,
+      "gapChipsTabs": null,
+      "detailChipsCount": 0,
+      "detailChips": null,
+      "detailChipsOverflow": null,
+      "detailTabs": 0,
+      "firstRow": {
+        "left": 269,
+        "top": 249,
+        "right": 1061,
+        "bottom": 307,
+        "width": 792,
+        "height": 58
+      },
+      "rowCount": 12,
+      "contrast": {
+        "primaryOnCanvas": 17.04,
+        "primaryOnCard": 18.4,
+        "secondaryOnCard": 7.13,
+        "secondaryOnCanvas": 6.61,
+        "timeOnCard": 7.13,
+        "typeChip": 7.01,
+        "currentChip": 6.84,
+        "topbarActive": null,
+        "topbarInactive": null
+      },
+      "clipped": [],
+      "overflowEls": [],
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "fourCellNav": 0,
+      "settingsDrawer": 0,
+      "docScrollWidth": 1100,
+      "bodyScrollWidth": 1100,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "d1-sidebar-detail-1100.png",
+    "file": "d1-pill-tabs.html",
+    "query": "page=detail&theme=light&nav=side",
+    "requested": {
+      "w": 1100,
+      "h": 800
+    },
+    "captured": {
+      "width": 1100,
+      "height": 800
+    },
+    "metrics": {
+      "page": "detail",
+      "theme": "light",
+      "navMode": "side",
+      "navPillMode": "white",
+      "viewport": {
+        "w": 1100,
+        "h": 800
+      },
+      "tokens": {
+        "canvas": "#F6F6F7",
+        "surface": "#FFFFFF",
+        "ink": "#141416",
+        "steel": "#55585E",
+        "muted": "#8A8D93",
+        "line": "#E5E6E8",
+        "accent": "#0F766E"
+      },
+      "bodyBg": "rgb(246, 246, 247)",
+      "cardBg": "rgb(255, 255, 255)",
+      "topbarBg": "rgb(246, 246, 247)",
+      "topbar": {
+        "left": 0,
+        "top": 0,
+        "right": 1100,
+        "bottom": 56,
+        "width": 1100,
+        "height": 56
+      },
+      "topbarHeight": 56,
+      "topbarBorderBottom": "1px rgb(229, 230, 232)",
+      "navWrap": {
+        "left": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "width": 0,
+        "height": 0
+      },
+      "navCenterOffset": null,
+      "navItems": [],
+      "activeNav": null,
+      "sideToggle": {
+        "rect": {
+          "left": 12,
+          "top": 12.5,
+          "right": 42,
+          "bottom": 42.5,
+          "width": 30,
+          "height": 30
+        },
+        "pressed": "true",
+        "title": "切换到顶部导航"
+      },
+      "tbRight": {
+        "left": 884.5,
+        "top": 13.5,
+        "right": 1088,
+        "bottom": 41.5,
+        "width": 203.5,
+        "height": 28
+      },
+      "tbRightGap": 12,
+      "headerAlignDelta": 1,
+      "rail": {
+        "rect": {
+          "left": 0,
+          "top": 56,
+          "right": 240,
+          "bottom": 800,
+          "width": 240,
+          "height": 744
+        },
+        "width": 240,
+        "navItemHeight": 36,
+        "activeBg": "rgb(230, 242, 240)",
+        "activeColor": "rgb(11, 92, 86)"
+      },
+      "title": {
+        "text": "品牌片头_春季战役",
+        "fontSize": "26px",
+        "fontWeight": "650",
+        "lineHeight": "34px",
+        "color": "rgb(20, 20, 22)",
+        "rect": {
+          "left": 330,
+          "top": 82,
+          "right": 748,
+          "bottom": 116,
+          "width": 418,
+          "height": 34
+        }
+      },
+      "pagehead": {
+        "left": 268,
+        "top": 56,
+        "right": 1072,
+        "bottom": 212.6,
+        "width": 804,
+        "height": 156.6
+      },
+      "toolbar": {
+        "left": 268,
+        "top": 232.6,
+        "right": 1072,
+        "bottom": 266.6,
+        "width": 804,
+        "height": 34
+      },
+      "gapTitleToolbar": 94,
+      "gapTitleChips": 20,
+      "gapChipsTabs": 20,
+      "detailChipsCount": 8,
+      "detailChips": {
+        "left": 268,
+        "top": 158.6,
+        "right": 1072,
+        "bottom": 212.6,
+        "width": 804,
+        "height": 54
+      },
+      "detailChipsOverflow": false,
+      "detailTabs": 3,
+      "firstRow": {
+        "left": 269,
+        "top": 399.6,
+        "right": 1071,
+        "bottom": 457.6,
+        "width": 802,
+        "height": 58
+      },
+      "rowCount": 3,
+      "contrast": {
+        "primaryOnCanvas": 17.04,
+        "primaryOnCard": 18.4,
+        "secondaryOnCard": 7.13,
+        "secondaryOnCanvas": 6.61,
+        "timeOnCard": null,
+        "typeChip": 7.01,
+        "currentChip": null,
+        "topbarActive": null,
+        "topbarInactive": null
+      },
+      "clipped": [],
+      "overflowEls": [],
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "fourCellNav": 0,
+      "settingsDrawer": 0,
+      "docScrollWidth": 1100,
+      "bodyScrollWidth": 1100,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  },
+  {
+    "name": "d2-recent-jadepill-light-1280.png",
+    "file": "d2-dark-bar.html",
+    "query": "page=recent&theme=light&navpill=jade",
+    "requested": {
+      "w": 1280,
+      "h": 800
+    },
+    "captured": {
+      "width": 1280,
+      "height": 800
+    },
+    "metrics": {
+      "page": "recent",
+      "theme": "light",
+      "navMode": "top",
+      "navPillMode": "jade",
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "tokens": {
+        "canvas": "#F6F6F7",
+        "surface": "#FFFFFF",
+        "ink": "#141416",
+        "steel": "#55585E",
+        "muted": "#8A8D93",
+        "line": "#E5E6E8",
+        "accent": "#0F766E"
+      },
+      "bodyBg": "rgb(246, 246, 247)",
+      "cardBg": "rgb(255, 255, 255)",
+      "topbarBg": "rgb(20, 20, 22)",
+      "topbar": {
+        "left": 0,
+        "top": 0,
+        "right": 1280,
+        "bottom": 56,
+        "width": 1280,
+        "height": 56
+      },
+      "topbarHeight": 56,
+      "topbarBorderBottom": "1px rgb(35, 36, 39)",
+      "navWrap": {
+        "left": 490.5,
+        "top": 11.5,
+        "right": 789.5,
+        "bottom": 43.5,
+        "width": 299,
+        "height": 32
+      },
+      "navCenterOffset": 0,
+      "navItems": [
+        {
+          "text": "最近改动",
+          "rect": {
+            "left": 490.5,
+            "top": 11.5,
+            "right": 568.5,
+            "bottom": 43.5,
+            "width": 78,
+            "height": 32
+          },
+          "height": 32,
+          "width": 78,
+          "active": true,
+          "bg": "rgb(15, 118, 110)",
+          "color": "rgb(255, 255, 255)",
+          "fontSize": "12.5px",
+          "fontWeight": "600",
+          "radius": "999px"
+        },
+        {
+          "text": "全部项目",
+          "rect": {
+            "left": 572.5,
+            "top": 11.5,
+            "right": 650.5,
+            "bottom": 43.5,
+            "width": 78,
+            "height": 32
+          },
+          "height": 32,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(236, 237, 239, 0.76)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "项目详情",
+          "rect": {
+            "left": 654.5,
+            "top": 11.5,
+            "right": 732.5,
+            "bottom": 43.5,
+            "width": 78,
+            "height": 32
+          },
+          "height": 32,
+          "width": 78,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(236, 237, 239, 0.76)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        },
+        {
+          "text": "设置",
+          "rect": {
+            "left": 736.5,
+            "top": 11.5,
+            "right": 789.5,
+            "bottom": 43.5,
+            "width": 53,
+            "height": 32
+          },
+          "height": 32,
+          "width": 53,
+          "active": false,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(236, 237, 239, 0.76)",
+          "fontSize": "12.5px",
+          "fontWeight": "500",
+          "radius": "999px"
+        }
+      ],
+      "activeNav": {
+        "text": "最近改动",
+        "rect": {
+          "left": 490.5,
+          "top": 11.5,
+          "right": 568.5,
+          "bottom": 43.5,
+          "width": 78,
+          "height": 32
+        },
+        "height": 32,
+        "bg": "rgb(15, 118, 110)",
+        "color": "rgb(255, 255, 255)",
+        "fontSize": "12.5px",
+        "fontWeight": "600",
+        "radius": "999px"
+      },
+      "sideToggle": {
+        "rect": {
+          "left": 12,
+          "top": 12.5,
+          "right": 42,
+          "bottom": 42.5,
+          "width": 30,
+          "height": 30
+        },
+        "pressed": "false",
+        "title": "切换到左侧栏导航"
+      },
+      "tbRight": {
+        "left": 1064.5,
+        "top": 13.5,
+        "right": 1268,
+        "bottom": 41.5,
+        "width": 203.5,
+        "height": 28
+      },
+      "tbRightGap": 12,
+      "headerAlignDelta": 1,
+      "rail": null,
+      "title": {
+        "text": "最近改动",
+        "fontSize": "24px",
+        "fontWeight": "650",
+        "lineHeight": "32px",
+        "color": "rgb(20, 20, 22)",
+        "rect": {
+          "left": 28,
+          "top": 80,
+          "right": 122.9,
+          "bottom": 112,
+          "width": 94.9,
+          "height": 32
+        }
+      },
+      "pagehead": {
+        "left": 28,
+        "top": 56,
+        "right": 1252,
+        "bottom": 112,
+        "width": 1224,
+        "height": 56
+      },
+      "toolbar": {
+        "left": 28,
+        "top": 134,
+        "right": 1252,
+        "bottom": 166,
+        "width": 1224,
+        "height": 32
+      },
+      "gapTitleToolbar": 22,
+      "gapTitleChips": null,
+      "gapChipsTabs": null,
+      "detailChipsCount": 0,
+      "detailChips": null,
+      "detailChipsOverflow": null,
+      "detailTabs": 0,
+      "firstRow": {
+        "left": 29,
+        "top": 249,
+        "right": 1241,
+        "bottom": 307,
+        "width": 1212,
+        "height": 58
+      },
+      "rowCount": 12,
+      "contrast": {
+        "primaryOnCanvas": 17.04,
+        "primaryOnCard": 18.4,
+        "secondaryOnCard": 7.13,
+        "secondaryOnCanvas": 6.61,
+        "timeOnCard": 7.13,
+        "typeChip": 7.01,
+        "currentChip": 6.84,
+        "topbarActive": 5.47,
+        "topbarInactive": 9.37
+      },
+      "clipped": [],
+      "overflowEls": [],
+      "leftBorders": [],
+      "pathRows": 0,
+      "subtitles": 0,
+      "fourCellNav": 0,
+      "settingsDrawer": 0,
+      "docScrollWidth": 1280,
+      "bodyScrollWidth": 1280,
+      "docOverflow": false,
+      "fonts": {
+        "geist": true,
+        "noto": true,
+        "mono": true,
+        "status": "loaded"
+      }
+    }
+  }
+]
