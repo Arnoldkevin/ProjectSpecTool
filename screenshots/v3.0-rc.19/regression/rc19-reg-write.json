@@ -1,0 +1,812 @@
+{
+  "pass": true,
+  "mode": "write",
+  "checks": [
+    {
+      "name": "应用启动并加载界面状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本 3.0.0-rc.19",
+      "pass": true,
+      "detail": "3.0.0-rc.19"
+    },
+    {
+      "name": "写入测试运行在临时根目录",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213022729\\write-root"
+    },
+    {
+      "name": "找到可测试的 AE 工程",
+      "pass": true,
+      "detail": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_品牌TVC_主合成_V04_凯文.aep"
+    },
+    {
+      "name": "选中工程后右侧展开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "检查器提供标记按钮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "标记写入 .project_notes.json",
+      "pass": true,
+      "detail": "key"
+    },
+    {
+      "name": "标记写入保留顶层未知字段",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "标记写入保留条目未知字段",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "检查器标记选中态同步",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "再次点击同一标记可取消并持久化",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "取消后可重新标记",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "标记为 26px SVG 图标徽章",
+      "pass": true,
+      "detail": "{\"w\":26,\"h\":26,\"cls\":\"mark none\",\"svg\":true,\"color\":\"rgb(102, 108, 115)\",\"bg\":\"rgba(0, 0, 0, 0)\"}"
+    },
+    {
+      "name": "列表渲染标记图标",
+      "pass": true,
+      "detail": "6"
+    },
+    {
+      "name": "备注失焦保存到项目文件",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "备注写入后仍保留未知字段",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "列表备注首行同步更新",
+      "pass": true,
+      "detail": "RC19 备注 1797128852544"
+    },
+    {
+      "name": "Ctrl+Enter 保存备注",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "工程备注提供保存按钮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "工程备注未改动时保存按钮禁用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "工程备注改动后保存按钮可用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "保存按钮写入工程备注",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "保存后工程备注按钮回到禁用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "保存后显示「已保存」",
+      "pass": true,
+      "detail": "已保存"
+    },
+    {
+      "name": "竞态用例找到两个工程 A/B",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213022729\\write-root\\P017_20261205_电商大促_主视觉KV\\04_CG三维工程\\01_三维源工程\\大促_CG_主视觉_V01_凯文.c4d | C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213022729\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+    },
+    {
+      "name": "竞态：点 B 后检查器切换到 B",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213022729\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+    },
+    {
+      "name": "竞态：A 的备注仍然成功落盘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "竞态：B 不出现「已保存」",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213022729\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep / "
+    },
+    {
+      "name": "竞态：B 保存按钮不为可用",
+      "pass": true,
+      "detail": "true"
+    },
+    {
+      "name": "改名预览通过校验",
+      "pass": true,
+      "detail": "星河汽车_AE_RC19改名400_V04_凯文.aep"
+    },
+    {
+      "name": "检查器可打开改名面板",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "界面提示非法字符",
+      "pass": true,
+      "detail": "工程名包含非法字符：/"
+    },
+    {
+      "name": "非法名称时确认按钮禁用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "实时文件名预览正确",
+      "pass": true,
+      "detail": "星河汽车_AE_RC19改名400_V04_凯文.aep"
+    },
+    {
+      "name": "确认后真实重命名工程文件",
+      "pass": true,
+      "detail": "星河汽车_AE_RC19改名400_V04_凯文.aep"
+    },
+    {
+      "name": "改名完成后退出编辑态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "改名后备注条目跟随新文件名",
+      "pass": true,
+      "detail": "星河汽车_AE_RC19改名400_V04_凯文.aep"
+    },
+    {
+      "name": "改名后列表选中新文件",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213022729\\write-root\\P014_20261203_星河汽车_品牌TVC\\03_AE合成工程\\01_主工程文件\\星河汽车_AE_RC19改名400_V04_凯文.aep"
+    },
+    {
+      "name": "最近改动渲染真实工程行",
+      "pass": true,
+      "detail": "6"
+    },
+    {
+      "name": "搜索可过滤工程列表",
+      "pass": true,
+      "detail": "6 -> 3"
+    },
+    {
+      "name": "按 AE 类型筛选只显示 AE 工程",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "↑↓ 可在工程间切换选中",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213022729\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+    },
+    {
+      "name": "Esc 收起检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "项目详情渲染页头",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "详情页头三个统计数字",
+      "pass": true,
+      "detail": "3"
+    },
+    {
+      "name": "切换项目下拉包含全部项目",
+      "pass": true,
+      "detail": "3"
+    },
+    {
+      "name": "工程视图类型筛选只显示 AE",
+      "pass": true,
+      "detail": "1 行"
+    },
+    {
+      "name": "详情分段与筛选行间距 24px",
+      "pass": true,
+      "detail": "24"
+    },
+    {
+      "name": "产出视图 FINAL 分类过滤",
+      "pass": true,
+      "detail": "0 行"
+    },
+    {
+      "name": "找到含产出文件的测试项目",
+      "pass": true,
+      "detail": "2 个产出"
+    },
+    {
+      "name": "产出列表首末行 10px 圆角且选中 2px 描边",
+      "pass": true,
+      "detail": "{\"tl\":\"10px\",\"bl\":\"10px\",\"sel\":true,\"shadow\":\"rgb(191, 220, 214) 0px 0px 0px 2px inset\"}"
+    },
+    {
+      "name": "结构视图逐目录检查",
+      "pass": true,
+      "detail": "8 个目录"
+    },
+    {
+      "name": "写入测试根目录仍为 3 个项目",
+      "pass": true,
+      "detail": "3"
+    },
+    {
+      "name": "标题栏 DOM 中没有假搜索框",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置入口位于侧栏左下",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "标题栏整条可拖动",
+      "pass": true,
+      "detail": "drag"
+    },
+    {
+      "name": "标题栏按钮不参与拖动",
+      "pass": true,
+      "detail": "[\"no-drag\",\"no-drag\",\"no-drag\",\"no-drag\"]"
+    },
+    {
+      "name": "最近改动无 border-left / 伪元素竖条",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "分组首末行保留圆角",
+      "pass": true,
+      "detail": "{\"first\":{\"tl\":10,\"tr\":10},\"last\":{\"bl\":10,\"br\":10},\"overflow\":\"hidden\"}"
+    },
+    {
+      "name": "可从侧栏进入设置",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置以整窗独立页显示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置页不显示主界面侧栏",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置页保留标题栏",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置页提供「返回应用」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置左栏 260px",
+      "pass": true,
+      "detail": "260"
+    },
+    {
+      "name": "设置菜单 5 项且顺序正确",
+      "pass": true,
+      "detail": "项目根目录 | 软件与插件 | 规则模板 | 外观 | 关于"
+    },
+    {
+      "name": "设置菜单不再单独列出默认值",
+      "pass": true,
+      "detail": "项目根目录 | 软件与插件 | 规则模板 | 外观 | 关于"
+    },
+    {
+      "name": "外观只有一个入口",
+      "pass": true,
+      "detail": "项目根目录 | 软件与插件 | 规则模板 | 外观 | 关于"
+    },
+    {
+      "name": "设置搜索「版本」可命中关于/更新",
+      "pass": true,
+      "detail": "[\"项目根目录\",\"软件与插件\",\"规则模板\",\"外观\",\"关于\"]"
+    },
+    {
+      "name": "设置菜单含「常规」「外观」分组且各一次",
+      "pass": true,
+      "detail": "常规 | 外观"
+    },
+    {
+      "name": "进入设置时记住来源页 recent",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "外观入口可打开外观总览",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "外观总览标题正确",
+      "pass": true,
+      "detail": "外观"
+    },
+    {
+      "name": "外观页 10 项设置齐全且顺序正确",
+      "pass": true,
+      "detail": "theme | zoom | fontFamily | fontSize | density | accent | motion | sidebarWidth | timeFormat | timeGroup"
+    },
+    {
+      "name": "设置内容宽度 760",
+      "pass": true,
+      "detail": "760"
+    },
+    {
+      "name": "可点击主题「深色」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "主题即时生效 data-theme=dark",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "可点击界面缩放 110%",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "缩放即时生效 110",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "可点击字体「系统」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "字体即时生效 data-font-family=system",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "可点击字号「小」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "字号即时生效 data-font=small",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "小档正文字号 12px",
+      "pass": true,
+      "detail": "12px"
+    },
+    {
+      "name": "可点击间距「宽松」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "间距即时生效 data-density=relaxed",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "宽松档行高 62px",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "可点击强调色「靛蓝」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "强调色即时生效 data-accent=indigo",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "可点击动效「减少」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "动效即时生效 data-motion=reduced",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "可点击侧栏宽度 260",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "侧栏宽度即时生效 260px",
+      "pass": true,
+      "detail": "260px"
+    },
+    {
+      "name": "可点击时间「绝对」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "时间格式即时生效 data-time=absolute",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "可点击时间分组方式「按月」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "时间分组即时生效 data-time-group=month",
+      "pass": true,
+      "detail": "month"
+    },
+    {
+      "name": "10 项设置写入 config.json ui",
+      "pass": true,
+      "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"small\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":260,\"timeFormat\":\"absolute\",\"timeGroup\":\"month\",\"timeGroupExplicit\":true}"
+    },
+    {
+      "name": "config.ui 结构包含全部 10 个键",
+      "pass": true,
+      "detail": "theme,zoomScale,fontFamily,fontSize,density,accent,motion,sidebarWidth,timeFormat,timeGroup,timeGroupExplicit"
+    },
+    {
+      "name": "点击「返回应用」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "返回应用回到来源页 recent",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "可再次进入设置",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "设置再次打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Esc 返回应用并回到来源页",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "全部项目按月份分组（跟随外观设置）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "月份分组标题形如「YYYY 年 M 月」",
+      "pass": true,
+      "detail": "[\"2026 年 12 月\"]"
+    },
+    {
+      "name": "详情工程列表跟随按月分组",
+      "pass": true,
+      "detail": "[\"2026 年 12 月\"]"
+    },
+    {
+      "name": "月份分组标题带 YYYY-MM 键",
+      "pass": true,
+      "detail": "2026-12"
+    },
+    {
+      "name": "点击标题折叠整组",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "折叠状态写入 config.json wallCollapsedMonths",
+      "pass": true,
+      "detail": "[\"2026-12\"]"
+    },
+    {
+      "name": "找到带产出的项目",
+      "pass": true,
+      "detail": "星河汽车_草稿_1080p.mp4"
+    },
+    {
+      "name": "点击产出弹出产出检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出检查器提供文件名 / 打开 / 在文件夹中显示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出备注改动后保存按钮可用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出备注写入 config.json outputNotes",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出备注从主进程读回一致",
+      "pass": true,
+      "detail": "RC19 产出备注 1797128863893"
+    },
+    {
+      "name": "重新打开检查器备注仍为写入内容",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "保存后保存按钮回到禁用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出备注 key 为相对路径",
+      "pass": true,
+      "detail": "P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\01_DRAFT草稿版\\星河汽车_草稿_1080p.mp4"
+    },
+    {
+      "name": "产出备注 key 不含项目根绝对前缀",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213022729\\write-root"
+    },
+    {
+      "name": "产出备注 key 与相对 projectsRoot 路径一致",
+      "pass": true,
+      "detail": "P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\01_DRAFT草稿版\\星河汽车_草稿_1080p.mp4"
+    },
+    {
+      "name": "切换产出分类后 S.outSel 清空",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "切换产出分类后不显示已被筛掉的产出检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出竞态找到第二条产出 B",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213022729\\write-root\\P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\03_FINAL最终交付版\\星河汽车_VF_1080p.mp4"
+    },
+    {
+      "name": "产出竞态：A 的备注仍然成功落盘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出竞态：B 不出现「已保存」",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc19-reg-20261213022729\\write-root\\P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\03_FINAL最终交付版\\星河汽车_VF_1080p.mp4 / "
+    },
+    {
+      "name": "产出竞态：B 保存按钮不为可用",
+      "pass": true,
+      "detail": "true"
+    },
+    {
+      "name": "最近改动页头有页内分组控件",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "外观设置的按月分组已全站生效",
+      "pass": true,
+      "detail": "month"
+    },
+    {
+      "name": "页内分组控件与外观设置同步",
+      "pass": true,
+      "detail": "按月"
+    },
+    {
+      "name": "页内分组可切「按周」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "页内按周即时生效",
+      "pass": true,
+      "detail": "week"
+    },
+    {
+      "name": "页内按周写入 config.ui.timeGroup",
+      "pass": true,
+      "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"small\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":260,\"timeFormat\":\"absolute\",\"timeGroup\":\"week\",\"timeGroupExplicit\":true}"
+    },
+    {
+      "name": "页内按周写入 ui.timeGroupExplicit=true",
+      "pass": true,
+      "detail": "true"
+    },
+    {
+      "name": "页内分组可切回「按月」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "页内按月即时生效",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "切回按月仍保持 explicit",
+      "pass": true,
+      "detail": "{\"timeGroup\":\"month\",\"explicit\":true}"
+    },
+    {
+      "name": "最近改动统计显示 工程/项目/主/重/测",
+      "pass": true,
+      "detail": "6个工程3个项目0主1重1测"
+    },
+    {
+      "name": "统计 title 说明当前筛选结果",
+      "pass": true,
+      "detail": "当前筛选结果：6 个工程，来自 3 个项目"
+    },
+    {
+      "name": "页头显示可点击的当前项目 chip",
+      "pass": true,
+      "detail": "{\"text\":\"当前项目 P017主视觉KV\",\"off\":false,\"clickable\":true}"
+    },
+    {
+      "name": "只看当前项目时行内出现「当前」徽标",
+      "pass": true,
+      "detail": "1"
+    },
+    {
+      "name": "筛选后统计工程数与当前项目行数一致",
+      "pass": true,
+      "detail": "1个工程1个项目0主0重0测"
+    },
+    {
+      "name": "项目详情不再有路径行",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "详情工程行可打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "详情检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "打开检查器后 .phead-stats 坐标不变（±1px）",
+      "pass": true,
+      "detail": "{\"before\":{\"left\":286,\"right\":410,\"top\":130,\"width\":124},\"after\":{\"left\":286,\"right\":410,\"top\":130,\"width\":124}}"
+    },
+    {
+      "name": "打开检查器后主内容宽度不变",
+      "pass": true,
+      "detail": "904 -> 904"
+    },
+    {
+      "name": "检查器为贴 .page 右侧的全高覆盖层",
+      "pass": true,
+      "detail": "{\"position\":\"absolute\",\"left\":784,\"right\":1164,\"top\":44,\"bottom\":818,\"width\":380,\"pageRight\":1164,\"pageTop\":44,\"pageBottom\":818}"
+    },
+    {
+      "name": "检查器仍可拖动调宽",
+      "pass": true,
+      "detail": "500"
+    },
+    {
+      "name": "双击检查器分隔条恢复默认 380",
+      "pass": true,
+      "detail": "380"
+    },
+    {
+      "name": "调宽/恢复后头部统计仍未移动",
+      "pass": true,
+      "detail": "{\"left\":286,\"right\":410,\"top\":130,\"width\":124}"
+    },
+    {
+      "name": "Esc 关闭覆盖式检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "RC19 用途说明测试找到产出项目",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出用途下方显示识别口径说明",
+      "pass": true,
+      "detail": "按所在目录与扩展名推断，不读取画面内容"
+    },
+    {
+      "name": "插件页显示三张软件卡片",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "每个安装目标合并成一行",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "软件卡片头使用品牌 SVG 图标",
+      "pass": true,
+      "detail": "[\"icons/ae.svg\",\"icons/c4d.svg\",\"icons/blender.svg\"]"
+    },
+    {
+      "name": "卡片头不再用文字 AE/C4D/BL 徽标充当图标",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "插件行包含版本徽标 / 路径 / 状态 / 操作 / 定位",
+      "pass": true,
+      "detail": "[{\"app\":\"AE\",\"version\":\"2025\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213022729\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2025\",\"status\":\"missing\",\"pill\":\"未安装\",\"action\":\"安装\",\"hasOpen\":true,\"height\":38},{\"app\":\"AE\",\"version\":\"2026\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213022729\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2026\",\"status\":\"outdated\",\"pill\":\"已安装旧版\",\"action\":\"更新\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"2025\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213022729\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2025_0A1B2C3D\",\"status\":\"current\",\"pill\":\"已是最新\",\"action\":\"重新部署\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"2026\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213022729\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2026_11223344\",\"status\":\"outdated\",\"pill\":\"已安装旧版\",\"action\":\"更新\",\"hasOpen\":true,\"height\":38},{\"app\":\"Blender\",\"version\":\"4.2\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213022729\\\\plugin-targets\\\\blender\\\\appdata\\\\4.2\\\\scripts\\\\addons\",\"status\":\"missing\",\"pill\":\"未安装\",\"action\":\"安装\",\"hasOpen\":true,\"height\":38},{\"app\":\"Blender\",\"version\":\"4.5\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-reg-20261213022729\\\\plugin-targets\\\\blender\\\\appdata\\\\4.5\\\\scripts\\\\addons\",\"status\":\"current\",\"pill\":\"已是最新\",\"action\":\"重新部署\",\"hasOpen\":true,\"height\":38}]"
+    },
+    {
+      "name": "插件目标为单行布局",
+      "pass": true,
+      "detail": "[38,38,38,38,38,38]"
+    }
+  ],
+  "finishedAt": "2026-12-13T02:27:49.566Z"
+}

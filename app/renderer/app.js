@@ -349,6 +349,22 @@ function timeGroupSubtitle(){
   if (m === 'week') return '按修改时间分组 · 按周';
   return '按修改时间分组 · 今天 / 昨天 / 本周 / 更早';
 }
+/* RC19：页头紧凑分组控件，与 设置→外观→时间分组方式 是同一项配置。 */
+var PAGE_GROUP_STEPS = [
+  { key:'day', label:'相对', title:'今天 / 昨天 / 本周 / 更早（默认）' },
+  { key:'week', label:'按周', title:'按 ISO 周分组' },
+  { key:'month', label:'按月', title:'按自然月分组' }
+];
+function pageGroupControl(){
+  var cur = timeGroupMode();
+  return '<div class="grpctl" title="时间分组方式，与 设置→外观 同步；改一处全站生效">' +
+    '<span class="grpctl-label">分组</span>' +
+    '<div class="seg seg-sm" role="group" aria-label="时间分组方式">' +
+      PAGE_GROUP_STEPS.map(function(s){
+        return '<button type="button" data-ui="timeGroup" data-val="' + s.key + '" aria-pressed="' + (cur === s.key) + '" title="' + esc(s.title) + '">' + esc(s.label) + '</button>';
+      }).join('') +
+    '</div></div>';
+}
 function groupDefOf(ms, mode){
   var n = Number(ms) || 0;
   if (!n) return { key:'older', title:'更早', ms:0 };
@@ -528,6 +544,7 @@ function visibleRecent(){
   });
 }
 function recentRowHtml(it){
+  var isCur = activeId() && it.projId === activeId();
   return '<div class="rrow' + markRowClass(it.mark) + '" data-key="' + esc(it.key) + '" aria-selected="' + (S.selected === it.key) + '">' +
     markHtml(it.mark) +
     '<div style="min-width:0">' +
@@ -535,7 +552,8 @@ function recentRowHtml(it){
       '<div class="rnote' + (it.note ? '' : ' is-empty') + '" title="' + esc(it.note ? firstLine(it.note) : '无备注') + '">' + esc(it.note ? firstLine(it.note) : '无备注') + '</div>' +
     '</div>' +
     '<button class="rproj" type="button" data-proj="' + esc(it.projId) + '" title="进入项目详情">' +
-      avatar(it.projName) + '<span>' + esc(it.projName) + '</span>' + ic('chevronRight', 12) + '</button>' +
+      avatar(it.projName) + '<span>' + esc(it.projName) + '</span>' +
+      (isCur ? '<span class="cur-badge" title="当前激活项目">当前</span>' : '') + ic('chevronRight', 12) + '</button>' +
     kindTag(it.kind) +
     '<span class="rtime" title="' + esc(it.modified || '') + '">' + esc(displayTime(it.time, it.modified, it.mtime)) + '</span>' +
   '</div>';
@@ -562,16 +580,26 @@ function recentView(){
       '<div class="stream-end">' + ic('info', 13) + ' 单击选中 · 双击打开 · ↑↓ 切换 · 回车打开 · Esc 收起</div>';
   }
 
+  var projSeen = {};
+  rows.forEach(function(r){ if (r.projId) projSeen[r.projId] = 1; });
+  var projCount = Object.keys(projSeen).length;
+  var curProj = activeProject();
+  var curChip = curProj
+    ? '<button class="ph-cur" type="button" data-proj="' + esc(curProj.id) + '" title="进入当前项目详情">当前项目 <b>' + esc(curProj.id) + '</b><span>' + esc(curProj.name) + '</span>' + ic('chevronRight', 12) + '</button>'
+    : '<span class="ph-cur is-off">未激活项目</span>';
+
   var pagehead = '<div class="pagehead">' +
-    '<div class="ph-txt"><h1 class="ph-title">最近改动</h1>' +
+    '<div class="ph-txt"><div class="ph-title-row"><h1 class="ph-title">最近改动</h1>' + curChip + '</div>' +
       '<div class="ph-sub">' + esc(timeGroupSubtitle()) + '</div></div>' +
-    '<div class="ph-stats">' +
-      '<span class="phstat"><b>' + rows.length + '</b>条改动</span>' +
-      '<span class="phstat"><i class="dot main"></i><b>' + c.main + '</b>主工程</span>' +
-      '<span class="phstat"><i class="dot key"></i><b>' + c.key + '</b>重点</span>' +
-      '<span class="phstat"><i class="dot test"></i><b>' + c.test + '</b>测试</span>' +
+    '<div class="ph-stats" title="' + esc('当前筛选结果：' + rows.length + ' 个工程，来自 ' + projCount + ' 个项目') + '">' +
+      '<span class="phstat"><b>' + rows.length + '</b>个工程</span>' +
+      '<span class="phstat"><b>' + projCount + '</b>个项目</span>' +
+      '<span class="phstat"><i class="dot main"></i><b>' + c.main + '</b>主</span>' +
+      '<span class="phstat"><i class="dot key"></i><b>' + c.key + '</b>重</span>' +
+      '<span class="phstat"><i class="dot test"></i><b>' + c.test + '</b>测</span>' +
     '</div>' +
-    '<div class="ph-acts"><button class="btn ghost sm" type="button" data-act="rescan">' + ic('refresh', 14) + '重新扫描</button></div>' +
+    '<div class="ph-acts"><button class="btn ghost sm" type="button" data-act="rescan">' + ic('refresh', 14) + '重新扫描</button>' +
+      pageGroupControl() + '</div>' +
   '</div>';
 
   var toolbar = '<div class="toolbar">' +
@@ -658,7 +686,8 @@ function outputInspectorHtml(o, p){
   '</div>';
   body += '<section><div class="field-h">文件信息</div><dl class="kv">' +
     '<dt>类型</dt><dd>' + esc(catLabel) + '</dd>' +
-    '<dt>用途</dt><dd>' + esc(o.use || '—') + '</dd>' +
+    '<dt>用途</dt><dd class="kv-use">' + esc(o.use || '—') +
+      '<span class="kv-note">按所在目录与扩展名推断，不读取画面内容</span></dd>' +
     '<dt>格式</dt><dd>' + esc(o.ext || '—') + '</dd>' +
     '<dt>大小</dt><dd>' + esc(o.sizeLabel || '—') + '</dd>' +
     '<dt>修改时间</dt><dd title="' + esc(o.date || '') + '">' + esc(displayTime('', o.date, o.mtime) || '—') + '</dd>' +
@@ -850,7 +879,7 @@ function wallView(){
       '<span class="phstat"><b>' + totalEng + '</b>个工程</span>' +
       '<span class="phstat"><b>' + esc(totalGb) + '</b>工程占用</span>' +
     '</div>' +
-    '<div class="ph-acts">' + searchBox('all', S.query.all, '搜索编号 / 项目名 / 路径') +
+    '<div class="ph-acts">' + searchBox('all', S.query.all, '搜索编号 / 项目名 / 路径') + pageGroupControl() +
       '<div class="seg" role="group" aria-label="显示方式">' +
         '<button type="button" data-seg="wall" data-val="list" aria-pressed="' + (S.wallMode === 'list') + '">' + ic('list', 13) + '列表</button>' +
         '<button type="button" data-seg="wall" data-val="cards" aria-pressed="' + (S.wallMode === 'cards') + '">' + ic('grid', 13) + '卡片</button>' +
@@ -975,8 +1004,6 @@ function detailView(){
     '<div class="phead-txt">' +
       '<div class="phead-name" title="' + esc(p.name) + '">' + esc(p.name) + '</div>' +
       '<div class="phead-id"><span class="mono">' + esc(p.id) + '</span> · ' + esc(p.client || '—') + '</div>' +
-      '<button class="phead-path" type="button" data-act="copy" data-path="' + esc(p.path) + '" title="复制项目路径">' +
-        ic('folder', 12) + '<span>' + esc(p.path) + '</span>' + ic('copy', 11) + '</button>' +
     '</div>' +
     '<div class="phead-right">' +
       '<div class="phead-stats">' +
@@ -1373,6 +1400,7 @@ async function setUiChoice(key, val){
       if (key === 'fontSize') { S.state.ui.fontScale = next; S.state.ui.fontSize = next; }
       if (key === 'density') S.state.ui.density = next;
       if (key === 'timeGroup') S.state.ui.timeGroup = next;
+      if (key === 'timeGroup') S.state.ui.timeGroupExplicit = true;
     }
   } catch (e) {}
 }
@@ -1502,6 +1530,30 @@ function pluginBlockLogHtml(app, label){
       '<span>' + esc(r.name || '') + '</span><span class="pl-meta">' + esc(r.message || '') + '</span></div>';
   }).join('') + '</div>';
 }
+function pluginIconSrc(app){
+  if (app === 'AE') return 'icons/ae.svg';
+  if (app === 'C4D') return 'icons/c4d.svg';
+  if (app === 'Blender') return 'icons/blender.svg';
+  return '';
+}
+function pluginStatusClass(t){
+  if (t.status === 'current') return 'ok';
+  if (t.status === 'outdated') return 'warn';
+  return 'blank';
+}
+function pluginRowHtml(t){
+  var ver = pluginVersion(t.name);
+  var p = t.installPath || t.targetDir || '';
+  var target = t.targetFile || p;
+  return '<div class="ptarget" data-plugin-id="' + esc(t.id) + '" data-plugin-status="' + esc(t.status) + '" data-plugin-version="' + esc(ver) + '">' +
+    '<span class="pver" title="' + esc(t.name || '') + '">' + esc(ver) + '</span>' +
+    '<span class="ppath" title="' + esc(p) + '">' + esc(p) + '</span>' +
+    '<span class="pill ' + pluginStatusClass(t) + '">' + esc(pluginStatusText(t)) + '</span>' +
+    '<button class="btn sm pdeploy" type="button" data-act="deploy-one" data-deploy-id="' + esc(t.id) + '"' +
+      (S.pluginBusy ? ' disabled' : '') + ' title="' + esc(t.name || '') + '">' + esc(pluginStatusLabel(t)) + '</button>' +
+    '<button class="btn ghost sm popen" type="button" data-act="show-in-folder" data-path="' + esc(target) + '" aria-label="在文件夹中显示" title="在文件夹中显示">' + ic('folderOpen', 14) + '</button>' +
+  '</div>';
+}
 function settingsPluginsHtml(){
   var pl = st().plugins || {};
   var groups = pluginGroups();
@@ -1512,28 +1564,19 @@ function settingsPluginsHtml(){
     var detected = !!g.detected;
     var targets = g.targets || [];
     var deployed = detected && targets.some(function(t){ return t.status === 'current'; });
-    var paths = targets.length
-      ? targets.map(function(t){
-          return '<div class="dst" data-plugin-id="' + esc(t.id) + '" data-plugin-status="' + esc(t.status) + '" title="' + esc(t.name || '') + '">' +
-            esc(t.installPath || t.targetDir || '') + '　· ' + esc(pluginStatusText(t)) + '</div>';
-        }).join('')
-      : '<div class="dst">未检测到 ' + esc(g.label) + ' 的安装目录</div>';
-    var acts = targets.length
-      ? targets.map(function(t){
-          return '<button class="btn sm" type="button" data-act="deploy-one" data-deploy-id="' + esc(t.id) + '"' +
-            (S.pluginBusy ? ' disabled' : '') + ' title="' + esc(t.name || '') + '">' +
-            esc(pluginVersion(t.name) + ' · ' + pluginStatusLabel(t)) + '</button>';
-        }).join('') +
-        '<button class="btn ghost sm" type="button" data-act="open-folder" data-path="' + esc(targets[0] && (targets[0].installPath || targets[0].targetDir) || '') + '">打开目录</button>'
-      : '<button class="btn ghost sm" type="button" data-act="rescan-plugins" data-key="rescan-plugins">重新检测</button>' +
-        '<button class="btn ghost sm" type="button" data-act="plugin-help">说明</button>';
+    var rows = targets.length
+      ? targets.map(pluginRowHtml).join('')
+      : '<div class="ptarget is-empty"><span class="ppath">未检测到 ' + esc(g.label) + ' 的安装目录</span><span class="sp"></span>' +
+          '<button class="btn ghost sm" type="button" data-act="rescan-plugins" data-key="rescan-plugins">重新检测</button>' +
+          '<button class="btn ghost sm" type="button" data-act="plugin-help">说明</button></div>';
+    var icon = pluginIconSrc(g.app);
     return '<div class="plugin" data-plugin-group="' + esc(g.app || g.label) + '">' +
-      '<div class="plugin-top">' + kindTag(g.app) +
+      '<div class="plugin-top">' +
+        (icon ? '<img class="plugin-logo" src="' + esc(icon) + '" alt="' + esc(g.label) + '" width="28" height="28">' : '') +
         '<div><h3>' + esc(g.label) + '</h3><div class="sub">' + esc(pluginSub(g.app)) +
           ' · 检测状态：' + (detected ? '已检测到安装目录' : '未检测到安装目录') + '</div></div>' +
         '<span class="sp"></span><span class="pill ' + (deployed ? 'ok' : 'blank') + '">' + (deployed ? '已部署' : '未部署') + '</span></div>' +
-      paths +
-      '<div class="plugin-acts">' + acts + '</div>' +
+      '<div class="ptargets">' + rows + '</div>' +
       pluginBlockLogHtml(g.app, g.label) +
     '</div>';
   }).join('');
@@ -1950,8 +1993,8 @@ async function loadState(opts){
     if (['standard','reduced'].indexOf(su.motion) >= 0) ui.motion = su.motion;
     if ([220,240,260].indexOf(Number(su.sidebarWidth)) >= 0) ui.sidebarWidth = Number(su.sidebarWidth);
     if (['relative','absolute'].indexOf(su.timeFormat) >= 0) ui.timeFormat = su.timeFormat;
-    if (['day','week','month'].indexOf(su.timeGroup) >= 0) ui.timeGroup = su.timeGroup;
-    else if (su.wallGroupMode === 'month') ui.timeGroup = 'month';
+    if (su.timeGroupExplicit === true && ['day','week','month'].indexOf(su.timeGroup) >= 0) ui.timeGroup = su.timeGroup;
+    else ui.timeGroup = 'day';
     S.ui = ui;
     S.appearance = { fontScale: ui.fontSize, density: ui.density };
     if (su.settingsSection === 'appearance' || SET_SECTIONS.some(function(s){ return s.key === su.settingsSection; })) {
@@ -2981,7 +3024,7 @@ window.__pst = {
     if (!S.state || !S.state.ui) return null;
     var u = S.state.ui;
     return { theme:u.theme, zoomScale:u.zoomScale, fontFamily:u.fontFamily, fontSize:u.fontSize, density:u.density,
-      accent:u.accent, motion:u.motion, sidebarWidth:u.sidebarWidth, timeFormat:u.timeFormat };
+      accent:u.accent, motion:u.motion, sidebarWidth:u.sidebarWidth, timeFormat:u.timeFormat, timeGroup:u.timeGroup };
   },
   appliedTheme: function(){ return document.documentElement.getAttribute('data-theme'); },
   appliedThemePref: function(){ return document.documentElement.getAttribute('data-theme-pref'); },
@@ -3023,6 +3066,66 @@ window.__pst = {
     for (var i = 0; i < list.length; i++) if (list[i].mark) return list[i].key;
     return '';
   },
+  /* RC19 断言钩子 */
+  recentStatsInfo: function(){
+    var el = document.querySelector('.page[data-page="recent"] .ph-stats');
+    if (!el) return null;
+    var r = el.getBoundingClientRect();
+    return { text: el.textContent.replace(/\s+/g, ' ').trim(), title: el.title,
+      left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top) };
+  },
+  currentProjectChip: function(){
+    var el = document.querySelector('.page[data-page="recent"] .ph-cur');
+    if (!el) return null;
+    return { text: el.textContent.replace(/\s+/g, ' ').trim(), off: el.classList.contains('is-off'), clickable: el.tagName === 'BUTTON' };
+  },
+  recentCurrentBadges: function(){ return document.querySelectorAll('.page[data-page="recent"] .cur-badge').length; },
+  pageGroupControlValue: function(){
+    var el = document.querySelector('.pagehead .grpctl .seg button[aria-pressed="true"]');
+    return el ? el.textContent.trim() : '';
+  },
+  pageGroupControlCount: function(){ return document.querySelectorAll('.pagehead .grpctl').length; },
+  detailHasPathRow: function(){ return !!document.querySelector('.phead-path'); },
+  statsRects: function(){
+    var d = document.querySelector('.page-detail .phead-stats');
+    var p = document.querySelector('.pagehead .ph-stats');
+    var rect = function(el){ if (!el) return null; var r = el.getBoundingClientRect(); return { left:Math.round(r.left), right:Math.round(r.right), top:Math.round(r.top), width:Math.round(r.width) }; };
+    return { detail: rect(d), page: rect(p) };
+  },
+  inspectorBox: function(){
+    var el = document.querySelector('#inspector');
+    if (!el) return null;
+    var r = el.getBoundingClientRect();
+    var page = el.closest('.page');
+    var pr = page ? page.getBoundingClientRect() : null;
+    var cs = getComputedStyle(el);
+    return { position: cs.position, left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom),
+      width: Math.round(r.width), pageRight: pr ? Math.round(pr.right) : -1, pageTop: pr ? Math.round(pr.top) : -1, pageBottom: pr ? Math.round(pr.bottom) : -1 };
+  },
+  contentWidth: function(){ var el = document.querySelector('.page .content'); return el ? Math.round(el.getBoundingClientRect().width) : -1; },
+  outputUseNote: function(){ var el = document.querySelector('.insp .kv-note'); return el ? el.textContent.trim() : ''; },
+  outputUseValue: function(){ var el = document.querySelector('.insp .kv-use'); return el ? el.textContent.replace(/\s+/g, ' ').trim() : ''; },
+  pluginRows: function(){
+    return Array.prototype.map.call(document.querySelectorAll('.ptarget'), function(n){
+      var r = n.getBoundingClientRect();
+      return {
+        app: n.closest('[data-plugin-group]') ? n.closest('[data-plugin-group]').dataset.pluginGroup : '',
+        version: n.dataset.pluginVersion || '', path: (n.querySelector('.ppath') || {}).textContent || '',
+        status: n.dataset.pluginStatus || '', pill: (n.querySelector('.pill') || {}).textContent || '',
+        action: (n.querySelector('.pdeploy') || {}).textContent || '', hasOpen: !!n.querySelector('.popen'),
+        height: Math.round(r.height)
+      };
+    });
+  },
+  pluginHeadInfo: function(){
+    return Array.prototype.map.call(document.querySelectorAll('[data-plugin-group]'), function(n){
+      var img = n.querySelector('.plugin-logo');
+      var top = n.querySelector('.plugin-top');
+      return { app: n.dataset.pluginGroup, icon: img ? img.getAttribute('src') : '', iconLoaded: img ? (img.complete && img.naturalWidth > 0) : false,
+        topText: top ? top.textContent.replace(/\s+/g, ' ').trim() : '', kindBadge: !!top && !!top.querySelector('.kind') };
+    });
+  },
+  timeGroupExplicitSaved: function(){ return !!(S.state && S.state.ui && S.state.ui.timeGroupExplicit === true); },
   /* RC18 断言钩子 */
   titlebarAppRegion: function(){
     var el = document.querySelector('.titlebar');

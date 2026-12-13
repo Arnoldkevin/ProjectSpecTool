@@ -240,8 +240,10 @@ function normalUiConfig(cfg) {
   }
   if (src.fontSize == null && legacyFont) out.fontSize = normalFontSize(legacyFont);
   if (src.density == null && legacyDensity) out.density = normalDensity(legacyDensity);
-  // RC18：RC17 的全部分组方式（time/month）迁移到时间分组设置。
-  if (src.timeGroup == null && cfg && cfg.wallGroupMode === 'month') out.timeGroup = 'month';
+  // RC19：时间分组只有用户显式选过（ui.timeGroupExplicit === true）才保留；
+  // 其余情况（包括被 RC18 迁移成 month 的老配置）一律回正为 day（今天/昨天/本周/更早）。
+  out.timeGroupExplicit = src.timeGroupExplicit === true;
+  if (!out.timeGroupExplicit) out.timeGroup = 'day';
   return out;
 }
 
@@ -1313,7 +1315,7 @@ function createWindow() {
     mainWindow.show();
     try { applyUiZoom(loadConfig().ui.zoomScale); } catch (e) {}
     // 启动后静默检查一次更新：失败不弹窗，不打断当前工作。
-    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE && !process.env.PST_RC10_CAPTURE && !process.env.PST_RC11_CAPTURE && !process.env.PST_RC12_CAPTURE && !process.env.PST_RC13_CAPTURE && !process.env.PST_RC14_CAPTURE && !process.env.PST_RC15_CAPTURE && !process.env.PST_RC16_CAPTURE && !process.env.PST_RC17_CAPTURE && !process.env.PST_RC18_CAPTURE) updater.scheduleStartupCheck();
+    if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE && !process.env.PST_RC10_CAPTURE && !process.env.PST_RC11_CAPTURE && !process.env.PST_RC12_CAPTURE && !process.env.PST_RC13_CAPTURE && !process.env.PST_RC14_CAPTURE && !process.env.PST_RC15_CAPTURE && !process.env.PST_RC16_CAPTURE && !process.env.PST_RC17_CAPTURE && !process.env.PST_RC18_CAPTURE && !process.env.PST_RC19_CAPTURE) updater.scheduleStartupCheck();
     if (process.env.PST_CAPTURE_DIR) {
       setTimeout(() => runCapture(mainWindow, process.env.PST_CAPTURE_DIR), 400);
     }
@@ -1338,6 +1340,31 @@ async function runCapture(win, dir) {
       const ready = await win.webContents.executeJavaScript('!!(window.__pst && window.__pst.hasState && window.__pst.hasState())');
       if (ready) break;
       await new Promise(r => setTimeout(r, 200));
+    }
+
+    // RC19 回归：分组回正 / 页内分组 / 统计口径 / 当前项目提示 / 覆盖式检查器 / 插件行
+    if (process.env.PST_RC19_REG) {
+      const { runRegression } = require('./regression-rc19');
+      const r = await runRegression({
+        win, dir,
+        mode: String(process.env.PST_RC19_REG),
+        computeRenamePlan,
+        readConfig: readConfigObject,
+        userConfigPath,
+        dialog
+      });
+      console.log('[capture] rc19 regression ->', r.pass ? 'PASS' : 'FAIL');
+      app.exit(r.pass ? 0 : 1);
+      return;
+    }
+
+    // RC19 交付截图：分组 / 统计口径 / 当前项目 / 覆盖式检查器 / 用途说明 / 插件品牌图标
+    if (process.env.PST_RC19_CAPTURE) {
+      const { runShotCapture } = require('./shot-capture-rc19');
+      await runShotCapture({ win, dir, mode: String(process.env.PST_RC19_CAPTURE), state: st });
+      console.log('[capture] done ->', dir);
+      app.quit();
+      return;
     }
 
     // RC18 回归：标题栏 / 圆角 / 分组 / 默认值弹窗 / 标记 / 插件纵向
@@ -2810,6 +2837,8 @@ function registerIpc() {
       for (const key of Object.keys(UI_NORMALIZERS)) {
         if (Object.prototype.hasOwnProperty.call(p, key)) ui[key] = UI_NORMALIZERS[key](p[key]);
       }
+      // RC19：用户在界面上改过分组方式后标记为显式选择，重启后不再回正。
+      if (Object.prototype.hasOwnProperty.call(p, 'timeGroup')) ui.timeGroupExplicit = true;
       cfg.ui = ui;
       saveConfigObject(cfg);
       if (Object.prototype.hasOwnProperty.call(p, 'zoomScale')) applyUiZoom(ui.zoomScale);

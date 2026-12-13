@@ -1,0 +1,267 @@
+{
+  "mode": "full",
+  "checks": [
+    {
+      "name": "老配置（timeGroup=month）启动回正为相对分组",
+      "pass": true,
+      "detail": "day"
+    },
+    {
+      "name": "页内分组控件默认「相对」",
+      "pass": true,
+      "detail": "相对"
+    },
+    {
+      "name": "最近改动页头有 1 个分组控件",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "页头副标题跟随相对分组",
+      "pass": true,
+      "detail": "按修改时间分组 · 今天 / 昨天 / 本周 / 更早"
+    },
+    {
+      "name": "统计显示 工程/项目/主/重/测",
+      "pass": true,
+      "detail": "33个工程8个项目8主10重13测"
+    },
+    {
+      "name": "统计 title 说明筛选结果",
+      "pass": true,
+      "detail": "当前筛选结果：33 个工程，来自 8 个项目"
+    },
+    {
+      "name": "页头显示当前项目 chip",
+      "pass": true,
+      "detail": "{\"text\":\"当前项目 P008产品形象片\",\"off\":false,\"clickable\":true}"
+    },
+    {
+      "name": "最近改动行内「当前」徽标渲染",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "只看当前项目时行内出现「当前」徽标",
+      "pass": true,
+      "detail": "5"
+    },
+    {
+      "name": "筛选后统计工程数与可见当前项目行一致",
+      "pass": true,
+      "detail": "5个工程1个项目0主0重5测"
+    },
+    {
+      "name": "最近改动页内可点「按周」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "页内切换后按周生效",
+      "pass": true,
+      "detail": "week"
+    },
+    {
+      "name": "按周写入 config.ui.timeGroup",
+      "pass": true,
+      "detail": "{\"theme\":\"light\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"standard\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"week\",\"timeGroupExplicit\":true}"
+    },
+    {
+      "name": "按周写入 config.ui.timeGroupExplicit=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "最近改动页内可点「按月」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "页内切换后按月生效",
+      "pass": true,
+      "detail": "month"
+    },
+    {
+      "name": "按月写入 config.ui.timeGroup",
+      "pass": true,
+      "detail": "{\"theme\":\"light\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"standard\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"month\",\"timeGroupExplicit\":true}"
+    },
+    {
+      "name": "全部项目页内分组同步为「按月」",
+      "pass": true,
+      "detail": "按月"
+    },
+    {
+      "name": "全部项目按月份分组",
+      "pass": true,
+      "detail": "[\"2026 年 12 月\",\"2026 年 11 月\",\"2026 年 10 月\"]"
+    },
+    {
+      "name": "设置→外观时间分组同步为「按月」",
+      "pass": true,
+      "detail": "按月"
+    },
+    {
+      "name": "项目详情标题下不再有路径行",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "详情工程行可点击打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "详情工程检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "打开检查器前后 .phead-stats 坐标不变（±1px）",
+      "pass": true,
+      "detail": "{\"before\":{\"left\":1122,\"right\":1258,\"top\":61,\"width\":136},\"after\":{\"left\":1122,\"right\":1258,\"top\":61,\"width\":136}}"
+    },
+    {
+      "name": "打开检查器前后主内容宽度不变",
+      "pass": true,
+      "detail": "1040 -> 1040"
+    },
+    {
+      "name": "检查器为 absolute 覆盖式",
+      "pass": true,
+      "detail": "absolute"
+    },
+    {
+      "name": "检查器贴 .page 右侧且全高",
+      "pass": true,
+      "detail": "{\"position\":\"absolute\",\"left\":900,\"right\":1280,\"top\":44,\"bottom\":900,\"width\":380,\"pageRight\":1280,\"pageTop\":44,\"pageBottom\":900}"
+    },
+    {
+      "name": "Esc 关闭检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出行可点击打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出检查器用途下方有口径说明",
+      "pass": true,
+      "detail": "按所在目录与扩展名推断，不读取画面内容"
+    },
+    {
+      "name": "最近改动行可点击打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "最近改动检查器打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "最近改动打开检查器前后 .ph-stats 坐标不变（±1px）",
+      "pass": true,
+      "detail": "{\"before\":{\"left\":664,\"right\":971,\"top\":60,\"width\":307},\"after\":{\"left\":664,\"right\":971,\"top\":60,\"width\":307}}"
+    },
+    {
+      "name": "最近改动检查器存在时行内徽标仍在",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "全部项目行可进入项目详情",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "从全部项目进入详情后可打开检查器",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "全部项目路径下检查器以覆盖层打开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "插件页显示三张软件卡片",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "每个安装目标合并为一行",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "卡片头使用品牌 SVG 图标且加载成功",
+      "pass": true,
+      "detail": "[{\"app\":\"AE\",\"icon\":\"icons/ae.svg\",\"iconLoaded\":true,\"topText\":\"After EffectsExtendScript 面板 · 检测状态：已检测到安装目录未部署\",\"kindBadge\":false},{\"app\":\"C4D\",\"icon\":\"icons/c4d.svg\",\"iconLoaded\":true,\"topText\":\"Cinema 4DPython 3 脚本面板 · 检测状态：已检测到安装目录已部署\",\"kindBadge\":false},{\"app\":\"Blender\",\"icon\":\"icons/blender.svg\",\"iconLoaded\":true,\"topText\":\"BlenderPython 插件 · 检测状态：已检测到安装目录已部署\",\"kindBadge\":false}]"
+    },
+    {
+      "name": "卡片头不再用文字 AE/C4D/BL 徽标充当图标",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "卡片头保留类型与检测状态",
+      "pass": true,
+      "detail": "[\"After EffectsExtendScript 面板 · 检测状态：已检测到安装目录未部署\",\"Cinema 4DPython 3 脚本面板 · 检测状态：已检测到安装目录已部署\",\"BlenderPython 插件 · 检测状态：已检测到安装目录已部署\"]"
+    },
+    {
+      "name": "每行都有版本徽标",
+      "pass": true,
+      "detail": "[\"2025\",\"2026\",\"2025\",\"2026\",\"4.2\",\"4.5\"]"
+    },
+    {
+      "name": "每行都有路径、状态、操作与定位按钮",
+      "pass": true,
+      "detail": "[{\"app\":\"AE\",\"version\":\"2025\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\ae\\\\Adobe After Effects 2025\",\"status\":\"missing\",\"pill\":\"未安装\",\"action\":\"安装\",\"hasOpen\":true,\"height\":38},{\"app\":\"AE\",\"version\":\"2026\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\ae\\\\Adobe After Effects 2026\",\"status\":\"outdated\",\"pill\":\"已安装旧版\",\"action\":\"更新\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"2025\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2025_0A1B2C3D\",\"status\":\"current\",\"pill\":\"已是最新\",\"action\":\"重新部署\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"2026\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2026_11223344\",\"status\":\"outdated\",\"pill\":\"已安装旧版\",\"action\":\"更新\",\"hasOpen\":true,\"height\":38},{\"app\":\"Blender\",\"version\":\"4.2\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\blender\\\\appdata\\\\4.2\\\\scripts\\\\addons\",\"status\":\"missing\",\"pill\":\"未安装\",\"action\":\"安装\",\"hasOpen\":true,\"height\":38},{\"app\":\"Blender\",\"version\":\"4.5\",\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc19-plugin-targets\\\\blender\\\\appdata\\\\4.5\\\\scripts\\\\addons\",\"status\":\"current\",\"pill\":\"已是最新\",\"action\":\"重新部署\",\"hasOpen\":true,\"height\":38}]"
+    },
+    {
+      "name": "安装目标单行高度正常",
+      "pass": true,
+      "detail": "[38,38,38,38,38,38]"
+    },
+    {
+      "name": "深色下插件行仍渲染",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "深色下品牌图标加载成功",
+      "pass": true,
+      "detail": "[\"icons/ae.svg\",\"icons/c4d.svg\",\"icons/blender.svg\"]"
+    },
+    {
+      "name": "窄窗口 1280 插件路径省略且按钮不挤压",
+      "pass": true,
+      "detail": "{\"win\":1280,\"docW\":1280,\"cardRight\":1117,\"rows\":[{\"h\":38,\"right\":1102,\"btnRight\":1093},{\"h\":38,\"right\":1102,\"btnRight\":1093},{\"h\":38,\"right\":1102,\"btnRight\":1093},{\"h\":38,\"right\":1102,\"btnRight\":1093},{\"h\":38,\"right\":1102,\"btnRight\":1093},{\"h\":38,\"right\":1102,\"btnRight\":1093}]}"
+    },
+    {
+      "name": "窄窗口 900 插件路径省略且按钮不挤压",
+      "pass": true,
+      "detail": "{\"win\":900,\"docW\":900,\"cardRight\":868,\"rows\":[{\"h\":38,\"right\":853,\"btnRight\":844},{\"h\":38,\"right\":853,\"btnRight\":844},{\"h\":38,\"right\":853,\"btnRight\":844},{\"h\":38,\"right\":853,\"btnRight\":844},{\"h\":38,\"right\":853,\"btnRight\":844},{\"h\":38,\"right\":853,\"btnRight\":844}]}"
+    },
+    {
+      "name": "窄窗口 640 插件路径省略且按钮不挤压",
+      "pass": true,
+      "detail": "{\"win\":640,\"docW\":630,\"cardRight\":614,\"rows\":[{\"h\":38,\"right\":599,\"btnRight\":590},{\"h\":38,\"right\":599,\"btnRight\":590},{\"h\":38,\"right\":599,\"btnRight\":590},{\"h\":38,\"right\":599,\"btnRight\":590},{\"h\":38,\"right\":599,\"btnRight\":590},{\"h\":38,\"right\":599,\"btnRight\":590}]}"
+    },
+    {
+      "name": "结束时 config.ui 保持按月且 explicit",
+      "pass": true,
+      "detail": "{\"timeGroup\":\"month\",\"explicit\":true}"
+    }
+  ],
+  "pass": true,
+  "finishedAt": "2026-12-13T02:22:42.466Z"
+}

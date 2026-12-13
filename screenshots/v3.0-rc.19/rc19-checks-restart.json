@@ -1,0 +1,27 @@
+{
+  "mode": "restart",
+  "checks": [
+    {
+      "name": "重启后保持按月分组",
+      "pass": true,
+      "detail": "month"
+    },
+    {
+      "name": "重启后页内分组控件显示「按月」",
+      "pass": true,
+      "detail": "按月"
+    },
+    {
+      "name": "重启后 config.ui.timeGroup=month 且 explicit=true",
+      "pass": true,
+      "detail": "{\"timeGroup\":\"month\",\"explicit\":true}"
+    },
+    {
+      "name": "重启后最近改动仍按月分组",
+      "pass": true,
+      "detail": "[\"2026 年 12 月\",\"2026 年 11 月\",\"2026 年 10 月\"]"
+    }
+  ],
+  "pass": true,
+  "finishedAt": "2026-12-13T02:22:44.812Z"
+}

@@ -74,7 +74,7 @@ async function runUpdateStateCapture({ win, dir }) {
   try {
     const ready = await waitJs('!!window.__pst && window.__pst.hasState()', 25000);
     check(ready, '界面状态加载完成');
-    check(currentVersion === '3.0.0-rc.18', '运行版本为 3.0.0-rc.18', currentVersion);
+    check(currentVersion === '3.0.0-rc.19', '运行版本为 3.0.0-rc.19', currentVersion);
     await js('window.__pst.apply({ page: "recent" })');
     await waitJs('!!document.querySelector(".page[data-page=\\"recent\\"]")', 10000);
 
