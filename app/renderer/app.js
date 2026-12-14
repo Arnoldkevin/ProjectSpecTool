@@ -53,7 +53,16 @@ function esc(s){
     return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c];
   });
 }
-function firstLine(s){ return String(s || '').replace(/\r/g, '').split('\n')[0]; }
+/* 备注预览（RC24）：列表里最多显示两行（CSS clamp），完整内容放 title 和检查器。
+   先去掉开头空白 / 空行，避免多行备注第一行为空导致预览一片空白。 */
+function notePreview(s){
+  return String(s || '').replace(/\r/g, '').replace(/^\s+/, '');
+}
+/* 备注完整内容（title / 悬浮查看）：编辑器上限 2000 字，这里原样给出，
+   不再二次截断，避免悬停看到的和检查器里的不一致。 */
+function noteTitle(s){
+  return String(s || '').replace(/\r/g, '').trim();
+}
 function dirOf(p){
   var s = String(p || '');
   var i = Math.max(s.lastIndexOf('\\'), s.lastIndexOf('/'));
@@ -98,7 +107,9 @@ var UI_DEFAULTS = {
   density: 'standard', accent: 'jade', motion: 'standard',
   sidebarWidth: 240, timeFormat: 'relative', timeGroup: 'day',
   /* RC21：导航布局 top = 顶栏居中胶囊（默认）/ side = 240px 左侧栏 */
-  navLayout: 'top'
+  navLayout: 'top',
+  /* RC24：全部项目卡片封面大字 number = 编号（默认）/ name = 项目名 */
+  cardCover: 'number'
 };
 var THEME_STEPS = [
   { key:'light', label:'浅色' },
@@ -134,6 +145,11 @@ var TIME_GROUP_STEPS = [
   { key:'week', label:'按周' },
   { key:'month', label:'按月' }
 ];
+/* RC24：全部项目卡片封面大字 */
+var CARD_COVER_STEPS = [
+  { key:'number', label:'编号' },
+  { key:'name', label:'项目名' }
+];
 
 /* 设置菜单：项目根目录 / 软件与插件 / 规则模板 / 外观 / 关于。
    RC23：「关于」从左侧栏页脚移入导航，排在「外观」之后，仍打开独立页。 */
@@ -141,14 +157,14 @@ var SET_SECTIONS = [
   { key:'root',       group:'常规', label:'项目根目录', ic:'folder',   kw:'项目 根目录 路径 文件夹 扫描 示例' },
   { key:'plugins',    group:'常规', label:'软件与插件', ic:'layout',   kw:'软件 插件 AE C4D Blender PR 部署 安装' },
   { key:'rules',      group:'常规', label:'规则模板',   ic:'list',     kw:'规则 模板 标准目录 命名 扫描' },
-  { key:'appearance', group:'外观', label:'外观',       ic:'half',     kw:'主题 浅色 深色 暗色 跟随系统 外观 缩放 字体 字号 间距 强调色 动效 侧栏 时间 分组 按周 按月' },
+  { key:'appearance', group:'外观', label:'外观',       ic:'half',     kw:'主题 浅色 深色 暗色 跟随系统 外观 缩放 字体 字号 间距 强调色 动效 侧栏 时间 分组 按周 按月 卡片 封面' },
   { key:'about',      group:'外观', label:'关于',       ic:'info',     kw:'关于 版本 更新 检查更新 自动更新 当前版本 软件信息 升级' }
 ];
 var SET_GROUPS = [
   { key:'常规', title:'常规', sections:['root','plugins','rules'] },
   { key:'外观', title:'外观', sections:['appearance','about'] }
 ];
-var SET_APPEARANCE_KEYS = ['theme','zoom','fontFamily','fontSize','density','accent','motion','sidebarWidth','timeFormat','timeGroup'];
+var SET_APPEARANCE_KEYS = ['theme','zoom','fontFamily','fontSize','density','accent','motion','sidebarWidth','timeFormat','timeGroup','cardCover'];
 var APPEARANCE_ITEMS = [
   { key:'theme',       label:'主题',         kw:'主题 浅色 深色 暗色 跟随系统 外观' },
   { key:'zoom',        label:'界面缩放',     kw:'界面 缩放 比例 大小 90 100 110 125' },
@@ -159,7 +175,8 @@ var APPEARANCE_ITEMS = [
   { key:'motion',      label:'动效',         kw:'动效 动画 过渡 减少 折叠' },
   { key:'sidebarWidth',label:'侧栏宽度',     kw:'侧栏 宽度 220 240 260' },
   { key:'timeFormat',  label:'时间显示',     kw:'时间 相对 绝对 显示 刚刚 小时前' },
-  { key:'timeGroup',   label:'时间分组方式', kw:'时间 分组 相对 今天 昨天 本周 更早 按周 按月 折叠' }
+  { key:'timeGroup',   label:'时间分组方式', kw:'时间 分组 相对 今天 昨天 本周 更早 按周 按月 折叠' },
+  { key:'cardCover',   label:'卡片封面',     kw:'卡片 封面 编号 项目名 全部项目 大字 图形' }
 ];
 
 
@@ -586,11 +603,12 @@ function visibleRecent(){
 }
 function recentRowHtml(it){
   var isCur = activeId() && it.projId === activeId();
+  var note = it.note ? notePreview(it.note) : '';
   return '<div class="rrow' + markRowClass(it.mark) + '" data-key="' + esc(it.key) + '" aria-selected="' + (S.selected === it.key) + '">' +
     markHtml(it.mark) +
     '<div class="rname-wrap" style="min-width:0">' +
       '<div class="rname-line"><span class="rname" title="' + esc(it.name) + '">' + esc(it.name) + '</span>' + markLabelHtml(it.mark) + '</div>' +
-      '<div class="rnote' + (it.note ? '' : ' is-empty') + '" title="' + esc(it.note ? firstLine(it.note) : '无备注') + '">' + esc(it.note ? firstLine(it.note) : '无备注') + '</div>' +
+      '<div class="rnote' + (note ? '' : ' is-empty') + '" title="' + esc(note ? noteTitle(it.note) : '无备注') + '">' + esc(note || '无备注') + '</div>' +
     '</div>' +
     '<button class="rproj" type="button" data-proj="' + esc(it.projId) + '" title="进入项目详情">' +
       projectMarkHtml({ id: it.projId, name: it.projName, client: it.projClient }, 'rproj-mark') + '<span>' + esc(it.projName) + '</span>' +
@@ -849,9 +867,11 @@ function wallRowHtml(p){
     '<div class="w-name">' + esc(p.name) + '</div>' +
     '<div class="w-client">' + esc(p.client || '—') + '</div>' +
     '<div class="r num">' + p.count + '</div>' +
-    '<div class="r w-out">' + p.mainCount + '/' + p.keyCount + '</div>' +
     '<div class="w-mod" title="' + esc(p.mtimeLabel || '') + '">' + esc(displayTime(p.mtimeRel, p.mtimeLabel, p.modified) || '—') + '</div>' +
-    '<div class="w-status">' + (isActive ? '<span class="pill active">当前激活</span>' : '') +
+    '<div class="w-status">' +
+      (isActive
+        ? '<span class="pill active">当前激活</span>'
+        : '<button class="w-set" type="button" data-act="set-active" data-id="' + esc(p.id) + '" title="把「' + esc(p.name) + '」设为当前激活项目">设为当前</button>') +
       (empty ? '<span class="pill blank" title="尚未放入工程文件">空项目</span>' : '') + '</div>' +
     '<div class="w-op">' + ic('chevronRight', 14) + '</div>' +
   '</div>';
@@ -913,27 +933,39 @@ function wallCardHtml(p){
   // 与详情 tab 同口径：按标准目录是否存在计数（空项目也应显示 8/8）。
   var dirsPresent = p.dirsPresent != null ? p.dirsPresent : dirsTotal;
   var missing = p.dirsMissing || 0;
+  /* RC24：封面大字可选编号 / 项目名（设置 → 外观 → 卡片封面）。
+     卡身标题行显示另一项，避免同一信息上下重复。 */
+  var coverMode = uiVal('cardCover') === 'name' ? 'name' : 'number';
+  var coverBig = coverMode === 'name'
+    ? '<span class="wcard-cover-name" title="' + esc(p.name) + '">' + esc(p.name) + '</span>'
+    : '<span class="wcard-num">' + esc(p.id) + '</span>';
+  var titleItem = coverMode === 'name'
+    ? '<span class="wcard-no mono">' + esc(p.id) + '</span>'
+    : '<span class="wcard-name" title="' + esc(p.name) + '">' + esc(p.name) + '</span>';
   var structure = '<span class="' + (missing ? 'st-miss' : 'st-ok') + '">' + ic(missing ? 'alert' : 'check', 11) +
     '结构 ' + dirsPresent + '/' + dirsTotal + '</span>';
-  return '<button class="wcard c1f tone-' + tone + (isActive ? ' is-current' : '') + '" type="button" data-proj="' + esc(p.id) + '" aria-label="进入项目 ' + esc(p.name) + '">' +
+  return '<div class="wcard c1f tone-' + tone + (isActive ? ' is-current' : '') + '" data-proj="' + esc(p.id) + '">' +
     '<div class="wcard-cover">' + wallCardMotif(p) +
       '<div class="wcard-cover-top">' +
         '<span class="wcard-client" title="' + esc(p.client || '—') + '">' + esc(p.client || '—') + '</span>' +
         wallCardBadges(p, isActive, empty) +
         '<span class="wcard-time">' + esc(wallCardGroupLabel(p)) + '</span>' +
       '</div>' +
-      '<span class="wcard-num">' + esc(p.id) + '</span>' +
+      coverBig +
     '</div>' +
     '<div class="wcard-body">' +
-      '<div class="wcard-titlerow"><span class="wcard-name" title="' + esc(p.name) + '">' + esc(p.name) + '</span>' +
-        '<span class="wcard-go">' + ic('arrowUpRight', 13) + '</span></div>' +
-      '<div class="wcard-meta"><span>' + p.count + ' 工程</span><i></i><span>' + p.mainCount + ' 主</span><i></i><span>' + p.keyCount + ' 重</span>' +
+      '<div class="wcard-titlerow">' + titleItem +
+        '<button class="wcard-go" type="button" data-proj="' + esc(p.id) + '" title="进入项目详情" aria-label="进入项目 ' + esc(p.name) + '">' + ic('arrowUpRight', 13) + '</button></div>' +
+      '<div class="wcard-meta"><span>' + p.count + ' 工程</span>' +
         '<span class="time">' + ic('clock', 10) + esc(displayTime(p.mtimeRel, p.mtimeLabel, p.modified) || '—') + '</span></div>' +
       '<div class="wcard-foot">' + structure +
         '<span class="wcard-size num">' + esc(p.engSize || '0 B') + '</span>' +
-        '<span class="open">进入项目' + ic('chevronRight', 11) + '</span></div>' +
+        (isActive
+          ? '<span class="wcard-on">' + ic('check', 11) + '当前激活</span>'
+          : '<button class="wcard-set" type="button" data-act="set-active" data-id="' + esc(p.id) + '" title="把「' + esc(p.name) + '」设为当前激活项目">设为当前</button>') +
+      '</div>' +
     '</div>' +
-  '</button>';
+  '</div>';
 }
 function wallGroupHeadHtml(g){
   return groupHeadHtml(g, g.items.length + ' 个项目');
@@ -965,7 +997,7 @@ function wallView(){
   } else {
     body = '<div class="scroll">' +
       '<div class="thead thead-wall thead-flat"><div>编号</div><div>项目名称</div><div>客户</div><div class="r">工程</div>' +
-        '<div class="r">主/重</div><div>最后改动</div><div>状态</div><div></div></div>' +
+        '<div>最后改动</div><div>状态</div><div></div></div>' +
       groups.map(function(g){
         return wallGroupHtml(g, '<div class="grp-body">' + g.items.map(wallRowHtml).join('') + '</div>');
       }).join('') +
@@ -1107,6 +1139,10 @@ function detailView(){
 
   var projEntry = projectByPath(p.path);
   var lastMod = projEntry ? displayTime(projEntry.mtimeRel, projEntry.mtimeLabel, projEntry.modified) : (p.modified || '—');
+  var isCur = !!activeId() && activeId() === p.id;
+  var activeCtl = isCur
+    ? '<button class="btn sm phead-active" type="button" disabled title="当前页面显示的就是当前激活项目">' + ic('check', 13) + '当前激活</button>'
+    : '<button class="btn sm" type="button" data-act="set-active" data-id="' + esc(p.id) + '" title="把该项目设为当前激活">设为当前</button>';
   var auxItems = [
     ['主工程', c.main], ['重点', c.key], ['测试', c.test],
     ['最后改动', lastMod], ['占用', stats.engSize || '0 B']
@@ -1126,6 +1162,7 @@ function detailView(){
     '</div>' +
     '<div class="phead-right">' +
       '<div class="phead-tools">' +
+        activeCtl +
         '<label class="phead-switch"><span>切换项目</span><select id="detail-proj-switch" class="input">' + options + '</select></label>' +
         '<button class="btn icon" type="button" data-act="open-folder" data-path="' + esc(p.path) + '" title="打开项目目录" aria-label="打开项目目录">' + ic('folderOpen', 15) + '</button>' +
       '</div>' +
@@ -1158,10 +1195,11 @@ function detailView(){
         return '<section class="dgroup"><div class="gh"><span class="gh-t">' + g.title + '</span>' +
           '<span class="ln"></span><span class="n">' + g.items.length + ' 个工程</span></div>' +
           '<div class="grp-body">' + g.items.map(function(e){
+            var note = e.note ? notePreview(e.note) : '';
             return '<div class="erow' + markRowClass(e.mark) + '" data-key="' + esc(e.key) + '" data-kind="' + esc(e.kind) + '" aria-selected="' + (S.detailSel === e.key) + '">' +
               markHtml(e.mark) +
               '<div style="min-width:0"><div class="rname-line"><span class="rname" title="' + esc(e.name) + '">' + esc(e.name) + '</span>' + markLabelHtml(e.mark) + '</div>' +
-                '<div class="rnote' + (e.note ? '' : ' is-empty') + '" title="' + esc(e.note ? firstLine(e.note) : '无备注') + '">' + esc(e.note ? firstLine(e.note) : '无备注') + '</div></div>' +
+                '<div class="rnote' + (note ? '' : ' is-empty') + '" title="' + esc(note ? noteTitle(e.note) : '无备注') + '">' + esc(note || '无备注') + '</div></div>' +
               '<div>' + kindIconHtml(e.kind) + '</div>' +
               '<div class="mod" title="' + esc(e.modified || '') + '">' + esc(displayTime(e.time, e.modified, e.mtime)) + '</div>' +
               '<div class="size">' + esc(e.sizeLabel || '') + '</div>' +
@@ -1351,6 +1389,7 @@ function appearanceRowHtml(key){
   if (key === 'sidebarWidth') return setRowHtml('sidebarWidth', '侧栏宽度', '主界面左侧栏宽度 220 / 240 / 260px，内容区自动重排，不溢出。', segControl('sidebarWidth', SIDEBAR_STEPS));
   if (key === 'timeFormat') return setRowHtml('timeFormat', '时间显示', '相对时间显示「刚刚 / 3 小时前」，绝对时间显示「16:48 / 2026-12-12」；列表、检查器与详情全站统一。', segControl('timeFormat', TIME_STEPS));
   if (key === 'timeGroup') return setRowHtml('timeGroup', '时间分组方式', '最近改动与全部项目共用：相对（默认，今天 / 昨天 / 本周 / 更早）、按周或按月；分组标题可点击折叠，状态写入配置。', segControl('timeGroup', TIME_GROUP_STEPS));
+  if (key === 'cardCover') return setRowHtml('cardCover', '卡片封面', '全部项目卡片封面上显示的大字：编号（默认）或项目名；另一个信息仍显示在卡身标题行，两种排法都保留客户色与几何母题。', segControl('cardCover', CARD_COVER_STEPS));
   return '';
 }
 function appearancePageDesc(key){
@@ -1362,11 +1401,12 @@ function appearancePageDesc(key){
   if (key === 'accent') return '选择按钮、选中态与链接使用的强调色。标记三色独立，不随强调色变化。';
   if (key === 'motion') return '控制过渡与折叠动画。减少动效会立即关闭所有动画，包括时间分组与月份折叠。';
   if (key === 'timeGroup') return '最近改动与全部项目的时间分组方式。折叠状态按分组键写入配置，重启保持。';
+  if (key === 'cardCover') return '选择全部项目卡片封面上的大字内容。编号适合快速核对项目号，项目名适合快速浏览内容；卡身标题行会自动显示另一项。';
   return '主界面侧栏宽度与全站时间显示方式。';
 }
 function appearancePageDef(key){
   var def = key === 'appearance'
-    ? { title:'外观', desc:'主题、界面缩放、字体、字号、间距、强调色、动效、侧栏宽度、时间显示与时间分组；所有改动即时生效并写入 config.json，重启后保持。' }
+    ? { title:'外观', desc:'主题、界面缩放、字体、字号、间距、强调色、动效、侧栏宽度、时间显示、时间分组与卡片封面；所有改动即时生效并写入 config.json，重启后保持。' }
     : { title:(setSectionDef(key) || {}).label || '外观', desc:appearancePageDesc(key) };
   var keys = key === 'appearance' ? SET_APPEARANCE_KEYS : [key];
   var rows = keys.map(appearanceRowHtml).join('');
@@ -1383,7 +1423,7 @@ function settingsFootHtml(appearance){
   var confirm = '';
   if (S.resetConfirm) {
     confirm = '<div class="set-reset-warn" data-ui-reset-confirm>' + ic('alert', 14) +
-      '<span>恢复默认会重置外观 10 项：浅色、100%、默认字体、标准字号、标准间距、玉青、标准动效、240 侧栏、相对时间、相对分组。</span>' +
+      '<span>恢复默认会重置外观 11 项：浅色、100%、默认字体、标准字号、标准间距、玉青、标准动效、240 侧栏、相对时间、相对分组、编号封面。</span>' +
       '<span class="sp"></span>' +
       '<button class="btn sm" type="button" data-act="ui-reset-confirm">确认恢复</button>' +
       '<button class="btn ghost sm" type="button" data-act="ui-reset-cancel">取消</button></div>';
@@ -2123,7 +2163,7 @@ function obBody(){
 function onboardingCardHtml(){
   var step = Math.max(1, Math.min(4, S.obStep));
   var side = '<aside class="ob-side">' +
-    '<div class="ob-brand"><span class="tb-logo">规</span><span>项目规范助手</span></div>' +
+    '<div class="ob-brand"><img class="tb-logo" src="app-icon.png" width="22" height="22" alt="" /><span>项目规范助手</span></div>' +
     '<ol class="ob-steps">' + OB_STEPS.map(function(s){
       var cls = s.n === step ? ' is-cur' : (s.n < step ? ' is-done' : '');
       return '<li class="ob-step' + cls + '"><span class="ob-step-n">' + (s.n < step ? ic('check', 11) : s.n) + '</span>' +
@@ -2337,6 +2377,7 @@ async function loadState(opts){
     if (su.timeGroupExplicit === true && ['day','week','month'].indexOf(su.timeGroup) >= 0) ui.timeGroup = su.timeGroup;
     else ui.timeGroup = 'day';
     if (['top','side'].indexOf(su.navLayout) >= 0) ui.navLayout = su.navLayout;
+    if (['number','name'].indexOf(su.cardCover) >= 0) ui.cardCover = su.cardCover;
     S.ui = ui;
     S.appearance = { fontScale: ui.fontSize, density: ui.density };
     if (su.settingsSection === 'appearance' || SET_SECTIONS.some(function(s){ return s.key === su.settingsSection; })) {
@@ -2392,11 +2433,36 @@ async function openProject(pid){
   S.outSel = null;
   S.query.detail = '';
   S.renaming = null;
-  // 进入详情即记为当前激活项目
+  // 进入详情即记为当前激活项目（插件部署读 config.lastProjectPath，必须同步）。
+  var prevActiveId = S.state ? S.state.activeId : '';
+  var prevActiveProj = S.state ? S.state.activeProject : null;
   if (S.state) { S.state.activeId = p.id; S.state.activeProject = p; }
   render();
-  try { await window.api.setActiveProject(p.path); } catch (e) {}
+  try {
+    var actRes = await window.api.setActiveProject(p.path);
+    if (actRes && actRes.ok === false) throw new Error(actRes.error || '未知错误');
+  } catch (e) {
+    // 写盘失败时回滚，避免界面显示“当前激活”而插件仍指向旧项目。
+    if (S.state) { S.state.activeId = prevActiveId; S.state.activeProject = prevActiveProj; render(); }
+    toast('设为当前失败：' + (e && e.message || e), true);
+  }
 }
+/* RC24：显式设为当前激活项目（全部项目行 / 卡片、项目详情页头共用）。
+   先请求主进程，成功后才改本地状态，失败时界面保持原样。 */
+async function setActiveFromUi(pid){
+  var p = projectById(pid);
+  if (!p) { toast('找不到该项目', true); return; }
+  var r = null;
+  try { r = await window.api.setActiveProject(p.path); } catch (e) {
+    toast('设为当前失败：' + (e && e.message || e), true);
+    return;
+  }
+  if (r && r.ok === false) { toast('设为当前失败：' + (r.error || '未知错误'), true); return; }
+  if (S.state) { S.state.activeId = p.id; S.state.activeProject = p; }
+  toast('已设为当前项目：' + p.id + ' ' + p.name);
+  render();
+}
+
 async function openDetailPage(){
   if (S.detailPath && projectByPath(S.detailPath)) { await openProject(projectByPath(S.detailPath).id); return; }
   var active = activeProject();
@@ -2502,8 +2568,10 @@ function saveNote(quiet){
     }
     var node = main.querySelector('[data-key="' + cssEscape(key) + '"] .rnote');
     if (node) {
-      node.textContent = value ? firstLine(value) : '无备注';
-      node.classList.toggle('is-empty', !value);
+      var preview = value ? notePreview(value) : '';
+      node.textContent = preview || '无备注';
+      node.title = value ? noteTitle(value) : '无备注';
+      node.classList.toggle('is-empty', !preview);
     }
     if (!quiet && mounted) toast('备注已保存');
   }).catch(function(e){
@@ -2893,6 +2961,15 @@ document.addEventListener('click', async function(e){
     return;
   }
 
+  // RC24：显式「设为当前」按钮必须早于 [data-proj] 处理，
+  // 否则点在项目行 / 卡片内部会被行级 data-proj 抢走并跳进详情。
+  var setActiveEl = e.target.closest('[data-act="set-active"]');
+  if (setActiveEl) {
+    e.preventDefault();
+    await setActiveFromUi(setActiveEl.dataset.id);
+    return;
+  }
+
   var proj = e.target.closest('[data-proj]');
   if (proj) { await openProject(proj.dataset.proj); return; }
 
@@ -3077,7 +3154,7 @@ document.addEventListener('dblclick', async function(e){
     return;
   }
   var wr = e.target.closest('.wrow[data-proj], .wcard[data-proj]');
-  if (wr && S.page === 'all') {
+  if (wr && S.page === 'all' && !(e.target.closest && e.target.closest('[data-act="set-active"]'))) {
     var p = projectById(wr.dataset.proj);
     if (p) await window.api.openFolder(p.path);
   }
@@ -3217,6 +3294,15 @@ document.addEventListener('keydown', function(e){
     else if (S.page === 'recent') S.selected = null;
     else return;
     render();
+    return;
+  }
+  // RC24：卡片根节点从 <button> 改为 role="button"，补回键盘回车 / 空格进入项目。
+  // 卡片内部真实按钮（设为当前）自己处理键盘，不在这里抢。
+  var cardKey = (e.key === 'Enter' || e.key === ' ') && e.target.closest && !e.target.closest('button')
+    ? e.target.closest('.wcard[data-proj]') : null;
+  if (cardKey) {
+    e.preventDefault();
+    openProject(cardKey.dataset.proj);
     return;
   }
   var foldKey = (e.key === 'Enter' || e.key === ' ') ? e.target.closest && e.target.closest('[data-fold-group]') : null;
@@ -3426,6 +3512,7 @@ window.__pst = {
   appliedMotion: function(){ return document.documentElement.getAttribute('data-motion'); },
   appliedFontFamily: function(){ return document.documentElement.getAttribute('data-font-family'); },
   appliedTimeFormat: function(){ return document.documentElement.getAttribute('data-time'); },
+  appliedCardCover: function(){ return (S.ui && S.ui.cardCover) || 'number'; },
   /* RC21 断言钩子：顶栏 56 / 四胶囊居中 / 240 侧栏 / navLayout 持久化 */
   appliedNavLayout: function(){ return document.body.getAttribute('data-nav') || 'top'; },
   /* RC21：配色审计 —— 暖纸色残留 / 令牌 / 对比度（WCAG 2.1） */
@@ -3995,8 +4082,13 @@ window.__pst = {
       if (!k) k = r.querySelector('.kind');
       kinds.push(k ? (k.dataset.kind || k.textContent.trim()) : '');
     });
+    var notes = rows.map(function(r){ return r.querySelector('.rnote'); }).filter(Boolean);
+    var lineH = notes.length ? (parseFloat(getComputedStyle(notes[0]).lineHeight) || 0) : 0;
     return { rows: rows.length, projects: Object.keys(projs).length, kinds: kinds,
-      badges: document.querySelectorAll('.page[data-page="recent"] .cur-badge').length };
+      badges: document.querySelectorAll('.page[data-page="recent"] .cur-badge').length,
+      notes: notes.length,
+      noteTall: lineH ? notes.filter(function(n){ return n.getBoundingClientRect().height > lineH * 1.5; }).length : 0,
+      noteTitles: notes.map(function(n){ return n.getAttribute('title') || ''; }) };
   },
   /* RC20：检查器为并列整高面板，不得覆盖页头工具条；全部项目统计仍可见。 */
   overlayAudit: function(){
@@ -4275,6 +4367,21 @@ window.__pst = {
   async refreshNewProjectPreview(){ await refreshNewProjectPreview(); return true; },
   projectList: function(){ return projects().map(function(p){ return { id:p.id, name:p.name, client:p.client, count:p.count, path:p.path }; }); },
   wallEmptyBadges: function(){ return document.querySelectorAll('.page[data-page="all"] .wrow .pill.blank, .page[data-page="all"] .wcard-badge.blank').length; },
+  /* RC24：列表行审计 —— 列数（主/重列已删）、状态列是否提供「设为当前」。 */
+  wallRowsAudit: function(){
+    return Array.prototype.map.call(document.querySelectorAll('.page[data-page="all"] .wrow'), function(r){
+      var cols = getComputedStyle(r).gridTemplateColumns.split(/\s+/).filter(Boolean).map(function(v){ return Math.round(parseFloat(v)); });
+      var st = r.querySelector('.w-status');
+      return {
+        id: r.dataset.proj || '',
+        current: r.classList.contains('is-active'),
+        columns: cols.length,
+        status: st ? st.textContent.replace(/\s+/g, ' ').trim() : '',
+        setActive: !!r.querySelector('[data-act="set-active"]'),
+        hasMainKeyCol: !!r.querySelector('.w-out')
+      };
+    });
+  },
   wallCardsAudit: function(){
     var page = document.querySelector('.page[data-page="all"]');
     if (!page) return null;
@@ -4306,6 +4413,13 @@ window.__pst = {
         name: name ? name.textContent : '',
         nameClipped: !!(name && name.scrollWidth > name.clientWidth + 1),
         nameColor: name ? getComputedStyle(name).color : '',
+        nameSize: name ? getComputedStyle(name).fontSize : '',
+        number: (card.querySelector('.wcard-no') || {}).textContent || '',
+        setActive: !!card.querySelector('[data-act="set-active"]'),
+        coverMode: card.querySelector('.wcard-cover-name') ? 'name' : 'number',
+        coverText: (function(){ var b = card.querySelector('.wcard-num, .wcard-cover-name'); return b ? b.textContent : ''; })(),
+        coverSize: (function(){ var b = card.querySelector('.wcard-cover-name'); return b ? getComputedStyle(b).fontSize : ''; })(),
+        coverTitle: (function(){ var b = card.querySelector('.wcard-cover-name'); return b ? (b.getAttribute('title') || '') : ''; })(),
         meta: meta ? meta.textContent.replace(/\s+/g, ' ').trim() : '',
         metaColor: meta ? getComputedStyle(meta).color : '',
         time: (card.querySelector('.wcard-time') || {}).textContent || '',

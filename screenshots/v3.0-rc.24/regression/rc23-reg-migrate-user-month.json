@@ -1,0 +1,72 @@
+{
+  "pass": true,
+  "mode": "migrate-user-month",
+  "checks": [
+    {
+      "name": "应用启动并加载界面状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本 3.0.0-rc.24",
+      "pass": true,
+      "detail": "3.0.0-rc.24"
+    },
+    {
+      "name": "RC23 顶栏 56px、四胶囊居中",
+      "pass": true,
+      "detail": "{\"h\":56,\"count\":4,\"off\":0.5}"
+    },
+    {
+      "name": "四胶囊 14px 图标、7–8px 间距、文字中心偏差 ≤0.5px",
+      "pass": true,
+      "detail": "[{\"page\":\"recent\",\"w\":14,\"gap\":8,\"delta\":0},{\"page\":\"all\",\"w\":14,\"gap\":8,\"delta\":0},{\"page\":\"detail\",\"w\":14,\"gap\":8,\"delta\":0},{\"page\":\"settings\",\"w\":14,\"gap\":8,\"delta\":0}]"
+    },
+    {
+      "name": "全站阴影为 0",
+      "pass": true,
+      "detail": "{\"cssDecls\":0,\"cssSamples\":[],\"computed\":0,\"computedSamples\":[]}"
+    },
+    {
+      "name": "RC23 弱化文字 ≥4.5、主按钮 hover ≥4.5",
+      "pass": true,
+      "detail": "{\"mutedPaper\":5.02,\"mutedSurface\":5.42,\"mutedSunken\":4.72,\"primaryHover\":7.84}"
+    },
+    {
+      "name": "无 RC20 暖纸色残留",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "显式 month 老配置启动进入最近改动",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "用户显式选择的 month 保留",
+      "pass": true,
+      "detail": "month"
+    },
+    {
+      "name": "页内分组控件显示「按月」",
+      "pass": true,
+      "detail": "按月"
+    },
+    {
+      "name": "界面设置读到 month",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "显式选择标记仍为 true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "显式 month 配置原样保留",
+      "pass": true,
+      "detail": "{\"timeGroup\":\"month\",\"explicit\":true}"
+    }
+  ],
+  "finishedAt": "2026-12-14T06:51:46.562Z"
+}

@@ -257,9 +257,26 @@ async function runShotCapture({ win, dir, mode, state }) {
   check(!!cards1280 && cards1280.current && cards1280.current.badges.indexOf('当前激活') >= 0 &&
     cards1280.cards.some(c => !c.current && c.border !== cards1280.current.border),
     '当前项目 Jade 描边 +「当前激活」徽标', cards1280 && (cards1280.current && JSON.stringify({ border: cards1280.current.border, badges: cards1280.current.badges })));
-  check(!!cards1280 && cards1280.cards.every(c => /^结构 \d+\/\d+$/.test(c.structure) && /工程/.test(c.meta) && /进入项目/.test(c.foot)),
-    '卡身含工程数 / 主重 / 时间 / 占用 / 结构 / 进入项目', cards1280 && cards1280.cards[0] && JSON.stringify({ meta: cards1280.cards[0].meta, foot: cards1280.cards[0].foot }));
+  check(!!cards1280 && cards1280.cards.every(c => /^结构 \d+\/\d+$/.test(c.structure) && /工程/.test(c.meta) && !/主|重/.test(c.meta) && (c.setActive || c.current)),
+    'RC24 卡身：工程数 / 时间 / 结构 / 设为当前（不再显示主重数量）', cards1280 && cards1280.cards[0] && JSON.stringify({ meta: cards1280.cards[0].meta, foot: cards1280.cards[0].foot, set: cards1280.cards[0].setActive }));
+  check(!!cards1280 && cards1280.cards.every(c => c.coverMode === 'number' && c.coverText === c.id && parseFloat(c.nameSize) >= 17),
+    'RC24 卡片：封面编号 + 卡身大号项目名（默认「编号」封面）', cards1280 && cards1280.cards[0] && JSON.stringify({ id: cards1280.cards[0].id, cover: cards1280.cards[0].coverText, size: cards1280.cards[0].nameSize }));
   await shot('20-全部项目卡片-浅色-1280.png');
+
+  /* RC24：外观 → 卡片封面切换为「项目名」：封面大字换成项目名，卡身标题行显示编号 */
+  await js('window.__pst.setUi("cardCover","name")');
+  await sleep(450);
+  await apply({ page: 'all', wallMode: 'cards', query: '' });
+  const cardsCoverName = await js('window.__pst.wallCardsAudit()');
+  const coverProjIndex = {};
+  (await js('window.__pst.stateProjects()')).forEach(p => { coverProjIndex[p.id] = p; });
+  check(!!cardsCoverName && cardsCoverName.cards.every(c => c.coverMode === 'name' && coverProjIndex[c.id] &&
+      c.coverText === coverProjIndex[c.id].name && c.number === c.id && parseFloat(c.coverSize) >= 19),
+    '卡片封面切换为项目名：封面大字 = 该项目真实项目名，卡身显示编号', cardsCoverName && cardsCoverName.cards[0] && JSON.stringify({ cover: cardsCoverName.cards[0].coverText, no: cardsCoverName.cards[0].number, size: cardsCoverName.cards[0].coverSize }));
+  await shot('33-全部项目卡片-封面项目名.png');
+  await js('window.__pst.setUi("cardCover","number")');
+  await sleep(450);
+  await apply({ page: 'all', wallMode: 'cards', query: '' });
 
   await apply({ page: 'all', wallMode: 'cards', wallGroup: 'week', query: '' });
   const cardsWeek = await js('window.__pst.wallCardsAudit()');
@@ -598,6 +615,141 @@ async function runShotCapture({ win, dir, mode, state }) {
   fs.rmSync(longPath, { recursive: true, force: true });
   await js('window.__pst.reloadState()');
   await sleep(500);
+
+  /* ============================================================
+     RC24：分类文件夹穿透 / 备注两行预览 / 综合排序 / 设为当前 / 标题栏图标 / C4D 图标
+     ============================================================ */
+
+  // 0) 综合排序：组内 = 修改时间 + 重要度权重（主 +30 天 / 重 +14 天 / 测 −7 天）
+  const SORT_BONUS = { main: 30 * 86400000, key: 14 * 86400000, test: -7 * 86400000 };
+  const sortGroups = state.recent || [];
+  const sortValue = it => (Number(it.mtime) || 0) + (SORT_BONUS[it.mark] || 0);
+  check(sortGroups.length > 0 && sortGroups.every(g => g.items.every((it, i, a) => i === 0 || sortValue(it) <= sortValue(a[i - 1]))),
+    '最近改动组内按「修改时间 + 重要度」排序');
+  check(sortGroups.some(g => g.items.some((it, i, a) => i > 0 && it.mark === 'main' && a[i - 1].mark !== 'main' && Number(it.mtime) < Number(a[i - 1].mtime))),
+    '主工程权重生效：可排在修改时间更晚的未标记工程之前');
+
+  // 1) 分类文件夹穿透：项目多套一层（客户分类/Pxxx_...）仍能被扫描到
+  const nestedCategory = path.join(npEmpty.root, '客户分类');
+  const nestedFolder = 'P031_' + stamp + '_分类客户_嵌套验证片';
+  const nestedPath = path.join(nestedCategory, nestedFolder);
+  check(insideTestRoot(nestedPath), '嵌套项目位于测试根内（写入前断言）', nestedPath);
+  if (!insideTestRoot(nestedPath)) throw new Error('嵌套项目不在测试根内，已中止写入：' + nestedPath);
+  fs.mkdirSync(path.join(nestedPath, '03_AE合成工程', '01_主工程文件'), { recursive: true });
+  fs.writeFileSync(path.join(nestedPath, '03_AE合成工程', '01_主工程文件', '嵌套验证_主合成.aep'), 'x', 'utf8');
+  await js('window.__pst.reloadState()');
+  await sleep(600);
+  const nestedProj = (await js('window.__pst.projectList()')).find(p => p.id === 'P031');
+  check(!!nestedProj && path.resolve(nestedProj.path) === path.resolve(nestedPath),
+    '分类文件夹穿透：客户分类/P031 被识别为项目', nestedProj && nestedProj.path);
+  check(!!nestedProj && nestedProj.count === 1, '穿透项目内的工程文件被扫描', nestedProj && nestedProj.count);
+  await apply({ page: 'all', wallMode: 'list', query: '嵌套' });
+  const nestedRow = await js('(function(){var r=document.querySelector(\'.wrow[data-proj="P031"]\');return r?{name:r.querySelector(".w-name").textContent.trim(),meta:r.querySelector(".w-mod").textContent.trim()}:null;})()');
+  check(!!nestedRow && nestedRow.name === '嵌套验证片' && nestedRow.meta !== '—', '穿透项目在列表中显示名称与时间', JSON.stringify(nestedRow));
+  await shot('29-分类文件夹穿透-嵌套项目.png');
+
+  // 2) 全部项目：设为当前（列表行 / 卡片） + 不再显示主重数量
+  await apply({ page: 'all', wallMode: 'list', query: '' });
+  const projIndex = {};
+  (await js('window.__pst.stateProjects()')).forEach(p => { projIndex[p.id] = p; });
+  const rowsAudit = await js('window.__pst.wallRowsAudit()');
+  check(Array.isArray(rowsAudit) && rowsAudit.every(r => r.columns === 7 && !r.hasMainKeyCol), '列表删除「主/重」列（7 列）', JSON.stringify(rowsAudit && rowsAudit[0]));
+  const activeNow = await js('window.__pst.stateActive()');
+  const otherRow = rowsAudit.find(r => !r.current && r.setActive && activeNow && r.id !== activeNow.id);
+  check(!!otherRow, '非当前项目的列表行提供「设为当前」按钮', otherRow && otherRow.id);
+  if (otherRow) {
+    await js('document.querySelector(\'.wrow[data-proj="' + otherRow.id + '"] [data-act="set-active"]\').click()');
+    await sleep(650);
+    const afterRowSet = await js('window.__pst.stateActive()');
+    const rowPersist = await apiCall('window.api.getState()');
+    check(!!afterRowSet && afterRowSet.id === otherRow.id, '列表行「设为当前」切换当前激活项目', afterRowSet && afterRowSet.id);
+    check(!!rowPersist && rowPersist.ok && projIndex[otherRow.id] &&
+      !!((rowPersist.state.config || {}).lastProjectPath) &&
+      path.resolve(rowPersist.state.config.lastProjectPath) === path.resolve(projIndex[otherRow.id].path),
+      '列表行「设为当前」写入 config.lastProjectPath', rowPersist && rowPersist.state && rowPersist.state.config && rowPersist.state.config.lastProjectPath);
+    check(await js('window.__pst.pageName()') === 'all', '列表行「设为当前」不离开全部项目页');
+  }
+  await apply({ page: 'all', wallMode: 'cards', query: '' });
+  const cardAudit24 = await js('window.__pst.wallCardsAudit()');
+  check(!!cardAudit24 && cardAudit24.cards.every(c => c.coverMode === 'number' && c.coverText === c.id && parseFloat(c.nameSize) >= 17 && c.setActive !== c.current),
+    '卡片封面编号 + 大号项目名，且每张卡有设为当前 / 当前激活', cardAudit24 && JSON.stringify(cardAudit24.cards[0] && { id: cardAudit24.cards[0].id, cover: cardAudit24.cards[0].coverText, size: cardAudit24.cards[0].nameSize, set: cardAudit24.cards[0].setActive }));
+  check(!!cardAudit24 && cardAudit24.cards.every(c => !/主|重/.test(c.meta)), '卡片不再显示主工程 / 重点数量', cardAudit24 && JSON.stringify(cardAudit24.cards.map(c => c.meta)));
+  check(!!cardAudit24 && cardAudit24.cards.every(c => projIndex[c.id] && (c.coverMode === 'name' ? c.coverText === projIndex[c.id].name : c.coverText === c.id)),
+    '卡片封面大字与项目数据一致（编号 / 项目名）');
+  const cardTarget = cardAudit24 && cardAudit24.cards.find(c => !c.current && c.setActive);
+  if (cardTarget) {
+    await js('document.querySelector(\'.wcard[data-proj="' + cardTarget.id + '"] .wcard-set\').click()');
+    await sleep(650);
+    const afterCardSet = await js('window.__pst.stateActive()');
+    const cardPersist = await apiCall('window.api.getState()');
+    check(!!afterCardSet && afterCardSet.id === cardTarget.id, '卡片「设为当前」切换当前激活项目', afterCardSet && afterCardSet.id);
+    check(!!cardPersist && cardPersist.ok && projIndex[cardTarget.id] &&
+      !!((cardPersist.state.config || {}).lastProjectPath) &&
+      path.resolve(cardPersist.state.config.lastProjectPath) === path.resolve(projIndex[cardTarget.id].path),
+      '卡片「设为当前」写入 config.lastProjectPath', cardPersist && cardPersist.state && cardPersist.state.config && cardPersist.state.config.lastProjectPath);
+    check(await js('window.__pst.pageName()') === 'all', '卡片「设为当前」不离开全部项目页');
+  }
+  await apply({ page: 'all', wallMode: 'list', query: '' });
+  await shot('30-全部项目-设为当前.png');
+
+  // 3) 项目详情：页头当前激活 / 设为当前按钮
+  const detailOther = projects.find(p => p.id !== markedProj.id) || projects[0];
+  await apiCall('window.api.setActiveProject(' + JSON.stringify(markedProj.path) + ')');
+  await js('window.__pst.reloadState()');
+  await sleep(500);
+  await apply({ page: 'detail', detailPath: detailOther.path, detailView: 'eng' });
+  const pheadSet = await js('!!document.querySelector(\'.phead-tools [data-act="set-active"]\')');
+  check(pheadSet, '详情页头对非当前项目显示「设为当前」按钮');
+  if (pheadSet) {
+    await js('document.querySelector(\'.phead-tools [data-act="set-active"]\').click()');
+    await sleep(650);
+    const pheadActive = await js('document.querySelector(".phead-tools .phead-active") ? document.querySelector(".phead-tools .phead-active").textContent.trim() : ""');
+    const afterDetailSet = await js('window.__pst.stateActive()');
+    const detailPersist = await apiCall('window.api.getState()');
+    check(!!afterDetailSet && afterDetailSet.id === detailOther.id && /当前激活/.test(pheadActive),
+      '详情页头「设为当前」生效并切换为当前激活状态', JSON.stringify({ active: afterDetailSet && afterDetailSet.id, chip: pheadActive }));
+    check(!!detailPersist && detailPersist.ok &&
+      !!((detailPersist.state.config || {}).lastProjectPath) &&
+      path.resolve(detailPersist.state.config.lastProjectPath) === path.resolve(detailOther.path),
+      '详情页头「设为当前」写入 config.lastProjectPath', detailPersist && detailPersist.state && detailPersist.state.config && detailPersist.state.config.lastProjectPath);
+  }
+  await shot('31-项目详情-当前激活.png');
+
+  // 4) 备注两行预览：写一条多行备注，列表最多两行 + title 带完整内容
+  const noteDetail = await apiCall('window.api.getProjectDetail(' + JSON.stringify(markedProj.path) + ')');
+  const noteEng = noteDetail && noteDetail.detail && noteDetail.detail.eng && noteDetail.detail.eng[0];
+  check(!!noteEng, '备注测试工程存在', noteEng && noteEng.name);
+  if (noteEng) {
+    const oldNote = noteEng.note || '';
+    const longNote = '第一行：主合成进度与镜头说明\n第二行：注意代理文件路径与字体缺失\n第三行：交付前核对渲染队列与输出用途';
+    const saved = await apiCall('window.api.saveNote(' + JSON.stringify({ projectPath: markedProj.path, relPath: noteEng.relPath, note: longNote, kind: noteEng.kind }) + ')');
+    check(!!saved && saved.ok, '多行备注写入成功', JSON.stringify(saved));
+    await js('window.__pst.reloadState()');
+    await sleep(600);
+    await apply({ page: 'recent', query: '' });
+    const noteAudit = await js('window.__pst.recentDomStats()');
+    const hitTitle = (noteAudit.noteTitles || []).some(t => t.indexOf('第三行') >= 0);
+    check(noteAudit.noteTall > 0 && hitTitle, '备注在列表中最多显示两行且 title 含完整内容', JSON.stringify({ tall: noteAudit.noteTall, titles: (noteAudit.noteTitles || []).length }));
+    const noteMetrics = await js('(function(){var rows=document.querySelectorAll(".page[data-page=recent] .rrow");'
+      + 'for(var i=0;i<rows.length;i++){var e=rows[i].querySelector(".rnote");if(!e)continue;'
+      + 'var t=e.getAttribute("title")||"";if(t.indexOf("第三行")>=0){var lh=parseFloat(getComputedStyle(e).lineHeight)||16;'
+      + 'return {client:e.clientHeight,scroll:e.scrollHeight,lh:lh,titleLen:t.length};}}return null;})()');
+    check(!!noteMetrics && noteMetrics.client <= noteMetrics.lh * 2 + 2,
+      '三行备注实际被截到两行（渲染高度 ≤ 2 行）', JSON.stringify(noteMetrics));
+    check(!!noteMetrics && noteMetrics.titleLen >= longNote.length, 'title 携带完整备注（不截断）', noteMetrics && noteMetrics.titleLen);
+    await shot('32-最近改动-备注两行.png');
+    await apiCall('window.api.saveNote(' + JSON.stringify({ projectPath: markedProj.path, relPath: noteEng.relPath, note: oldNote, kind: noteEng.kind }) + ')');
+    await js('window.__pst.reloadState()');
+    await sleep(500);
+  }
+
+  // 5) 标题栏图标 = 软件图标；C4D 图标不再回退到通用 32×32 Windows 图标
+  const brandIcon = await js('(function(){var i=document.querySelector(".tb-brand .tb-logo");return i?{tag:i.tagName,src:i.getAttribute("src"),w:i.naturalWidth,h:i.naturalHeight}:null;})()');
+  check(!!brandIcon && brandIcon.tag === 'IMG' && /app-icon\.png$/.test(brandIcon.src) && brandIcon.w >= 128,
+    '标题栏左上角使用软件图标（非文字占位）', JSON.stringify(brandIcon));
+  const c4dIcon = await js('(function(){var i=document.querySelector(\'.rrow .kicon img[data-kind="C4D"], .erow .kicon img[data-kind="C4D"]\');if(!i)return null;return {src:i.getAttribute("src"),w:i.naturalWidth,h:i.naturalHeight};})()');
+  check(!!c4dIcon && (/icons\/c4d\.svg$/.test(c4dIcon.src) || (c4dIcon.w >= 40 && c4dIcon.h >= 40)),
+    'C4D 工程图标使用随包品牌图标或 ≥40px 真实图标，不再显示通用 32×32', JSON.stringify(c4dIcon));
 
   /* ============================================================
      7. 回归：外壳 / 无阴影 / 对比度

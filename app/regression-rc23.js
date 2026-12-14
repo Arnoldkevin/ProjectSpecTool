@@ -83,7 +83,7 @@ async function runRegression(ctx) {
     const loaded = await waitJs('!!window.__pst && window.__pst.hasState()', 20000);
     check(loaded, '应用启动并加载界面状态');
     const version = await js('window.__pst.stateVersion()');
-    check(version === '3.0.0-rc.23', '运行版本 3.0.0-rc.23', version);
+    check(version === '3.0.0-rc.24', '运行版本 3.0.0-rc.24', version);
 
     /* RC23 全局静态审计：顶栏胶囊 / 去阴影 / 对比度 / 无暖纸色 */
     // 顶栏胶囊只在 top 布局可见；重启保留侧栏的用例先临时切回 top 测量，测完恢复。
@@ -337,7 +337,7 @@ async function runRegression(ctx) {
       const stats = await js('window.__pst.stateStats()');
       check(stats.totalProjects === 5, '写入测试根目录为 5 个项目（含 2 个同客户空项目）', stats.totalProjects);
 
-      /* ---- RC23：全窗设置 / 单外观入口 10 项 / 时间分组折叠 / 产出检查器与备注 ---- */
+      /* ---- RC23：全窗设置 / 单外观入口 11 项（RC24 增加卡片封面） / 时间分组折叠 / 产出检查器与备注 ---- */
       check(await js('window.__pst.titlebarHasSearch()') === false, '标题栏 DOM 中没有假搜索框');
       const shellTb = await js('window.__pst.topbarInfo()');
       check(!!shellTb && shellTb.height === 56 && shellTb.pillCount === 4 && shellTb.centerOffset <= 0.5,
@@ -401,15 +401,15 @@ async function runRegression(ctx) {
         '设置菜单含「常规」「外观」分组且各一次', setGroups.join(' | '));
       check(await js('window.__pst.settingsReturnPage()') === 'recent', '进入设置时记住来源页 recent');
 
-      // 外观页：10 行
+      // 外观页：11 行（RC24 增加「卡片封面」）
       check(await click('#settings-shell [data-set="appearance"]'), '外观入口可打开外观总览');
       check(await waitJs('window.__pst.settingsTitle()==="外观"', 5000), '外观总览标题正确', await js('window.__pst.settingsTitle()'));
       const rowKeys = await js('window.__pst.settingsRowKeys()');
-      check(rowKeys.join('/') === 'theme/zoom/fontFamily/fontSize/density/accent/motion/sidebarWidth/timeFormat/timeGroup',
-        '外观页 10 项设置齐全且顺序正确', rowKeys.join(' | '));
+      check(rowKeys.join('/') === 'theme/zoom/fontFamily/fontSize/density/accent/motion/sidebarWidth/timeFormat/timeGroup/cardCover',
+        '外观页 11 项设置齐全且顺序正确', rowKeys.join(' | '));
       check((await js('window.__pst.settingsContentWidth()')) === 760, '设置内容宽度 760', await js('window.__pst.settingsContentWidth()'));
 
-      // 10 项逐一真实点击：即时生效 + 写入 config.ui
+      // 11 项逐一真实点击：即时生效 + 写入 config.ui
       check(await click('[data-ui="theme"][data-val="dark"]'), '可点击主题「深色」');
       check(await waitJs('window.__pst.appliedTheme()==="dark"', 5000), '主题即时生效 data-theme=dark');
       check(await click('[data-ui="zoomScale"][data-val="110"]'), '可点击界面缩放 110%');
@@ -432,15 +432,17 @@ async function runRegression(ctx) {
       check(await waitJs('window.__pst.appliedTimeFormat()==="absolute"', 5000), '时间格式即时生效 data-time=absolute');
       check(await click('[data-ui="timeGroup"][data-val="month"]'), '可点击时间分组方式「按月」');
       check(await waitJs('window.__pst.appliedTimeGroup()==="month"', 5000), '时间分组即时生效 data-time-group=month', await js('window.__pst.appliedTimeGroup()'));
+      check(await click('[data-ui="cardCover"][data-val="name"]'), '可点击卡片封面「项目名」');
+      check(await waitJs('window.__pst.appliedCardCover()==="name"', 5000), '卡片封面即时生效 name', await js('window.__pst.appliedCardCover()'));
 
       let cfg = null;
       const uiComplete = c => !!(c && c.ui && c.ui.theme === 'dark' && c.ui.zoomScale === 110 &&
         c.ui.fontFamily === 'system' && c.ui.fontSize === 'small' && c.ui.density === 'relaxed' &&
         c.ui.accent === 'indigo' && c.ui.motion === 'reduced' && c.ui.sidebarWidth === 260 && c.ui.timeFormat === 'absolute' &&
-        c.ui.timeGroup === 'month');
+        c.ui.timeGroup === 'month' && c.ui.cardCover === 'name');
       for (let i = 0; i < 80; i++) { cfg = ctx.readConfig(); if (uiComplete(cfg)) break; await sleep(100); }
-      check(uiComplete(cfg), '10 项设置写入 config.json ui', cfg && JSON.stringify(cfg.ui));
-      check(uiComplete(ctx.readConfig()) || uiComplete(cfg), 'config.ui 结构包含全部 10 个键', cfg && Object.keys(cfg.ui || {}).join(','));
+      check(uiComplete(cfg), '11 项设置写入 config.json ui', cfg && JSON.stringify(cfg.ui));
+      check(uiComplete(ctx.readConfig()) || uiComplete(cfg), 'config.ui 结构包含全部 11 个键', cfg && Object.keys(cfg.ui || {}).join(','));
       await shot('write-appearance.png');
 
       // 返回应用（Esc）回到来源页
@@ -1076,9 +1078,9 @@ async function runRegression(ctx) {
       check(!!rcCards && rcCards.groupHeads === 0 && rcCards.headCount === 0 && rcCards.overflowX === false,
         '卡片连续网格无分组标题行、无横向溢出',
         rcCards && JSON.stringify({ groups: rcCards.groupHeads, heads: rcCards.headCount, scroll: rcCards.scroll }));
-      check(!!rcCards && rcCards.cards.every(c => c.tone && c.motif && /^结构 \d+\/\d+$/.test(c.structure) && /进入项目/.test(c.foot)),
-        '卡片含客户色封面 / 固定母题 / 结构 X/8 / 进入项目',
-        rcCards && rcCards.cards[0] && JSON.stringify({ tone: rcCards.cards[0].tone, structure: rcCards.cards[0].structure, foot: rcCards.cards[0].foot }));
+      check(!!rcCards && rcCards.cards.every(c => c.tone && c.motif && /^结构 \d+\/\d+$/.test(c.structure) && (c.setActive || c.current)),
+        '卡片含客户色封面 / 固定母题 / 结构 X/8 / 设为当前（RC24 起不再显示主重数量）',
+        rcCards && rcCards.cards[0] && JSON.stringify({ tone: rcCards.cards[0].tone, structure: rcCards.cards[0].structure, set: rcCards.cards[0].setActive }));
       check(!!rcCards && !!rcCards.blank && rcCards.blank.badges.indexOf('空项目') >= 0 && rcCards.blank.height === 186 &&
         rcCards.blank.shadow === 'none', '空项目卡片显示「空项目」、高度 186px、无阴影',
         rcCards && rcCards.blank && JSON.stringify({ badges: rcCards.blank.badges, h: rcCards.blank.height, shadow: rcCards.blank.shadow }));
@@ -1227,7 +1229,7 @@ async function runRegression(ctx) {
       check(ctx.readConfig().settingsSection === 'about', '设置分项写入用户配置', ctx.readConfig().settingsSection);
       await click('#settings-shell [data-set="appearance"]');
       check(await waitJs('window.__pst.settingsTitle()==="外观"', 5000), '外观入口直达外观单页');
-      check(await js('window.__pst.settingsRowKeys().length === 10'), '外观单页承载 10 个设置项', JSON.stringify(await js('window.__pst.settingsRowKeys()')));
+      check(await js('window.__pst.settingsRowKeys().length === 11'), '外观单页承载 11 个设置项', JSON.stringify(await js('window.__pst.settingsRowKeys()')));
 
       // 根目录页要素
       await click('#settings-shell [data-set="root"]');
@@ -1310,7 +1312,9 @@ async function runRegression(ctx) {
       const ui = (cfg && cfg.ui) || {};
       check(ui.theme === 'dark' && ui.zoomScale === 110 && ui.fontFamily === 'system' && ui.fontSize === 'small' &&
         ui.density === 'relaxed' && ui.accent === 'indigo' && ui.motion === 'reduced' && ui.sidebarWidth === 260 &&
-        ui.timeFormat === 'absolute' && ui.timeGroup === 'month' && ui.navLayout === 'side', '重启后 config.ui 10 项 + navLayout 全部保持', JSON.stringify(ui));
+        ui.timeFormat === 'absolute' && ui.timeGroup === 'month' && ui.cardCover === 'name' && ui.navLayout === 'side',
+        '重启后 config.ui 11 项 + navLayout 全部保持', JSON.stringify(ui));
+      check(await js('window.__pst.appliedCardCover()') === 'name', '重启后应用卡片封面「项目名」', await js('window.__pst.appliedCardCover()'));
       check(await js('window.__pst.appliedTimeGroup()') === 'month', '重启后应用按月分组', await js('window.__pst.appliedTimeGroup()'));
       check(await js('window.__pst.appliedTheme()') === 'dark', '重启后应用深色主题');
       check(await js('window.__pst.appliedAccent()') === 'indigo', '重启后应用靛蓝强调色');

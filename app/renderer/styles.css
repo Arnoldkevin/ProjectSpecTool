@@ -238,7 +238,7 @@ input,textarea,select{font:inherit;color:inherit}
 .titlebar .winbtn,.titlebar .tb-update,.titlebar .tb-win{-webkit-app-region:no-drag}
 .tb-left{display:flex;align-items:center;gap:10px;min-width:0;justify-self:start;grid-column:1}
 .tb-brand{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap;font-size:var(--fs-base);font-weight:600}
-.tb-logo{width:22px;height:22px;flex:0 0 22px;border-radius:7px;background:var(--jade);color:#fff;display:grid;place-items:center;font-size:10.5px;font-weight:600}
+.tb-logo{width:22px;height:22px;flex:0 0 22px;border-radius:6px;object-fit:contain;display:block}
 .tb-name{font-size:13px;font-weight:600;letter-spacing:-.005em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tb-ver{font-family:var(--mono);font-size:var(--fs-2xs);color:var(--muted);font-weight:400;letter-spacing:0;white-space:nowrap}
 .side-toggle{
@@ -442,7 +442,7 @@ body.is-settings #nav-toggle{display:none}
 .rrow{grid-template-columns:26px minmax(0,1fr) 168px 26px 88px}
 .rrow{
   display:grid;align-items:center;gap:12px;position:relative;
-  padding:0 14px;height:var(--row-h);border-bottom:1px solid var(--line-row);cursor:pointer;
+  padding:6px 14px;min-height:var(--row-h);height:auto;border-bottom:1px solid var(--line-row);cursor:pointer;
   transition:background .14s ease;
 }
 .rrow:last-child{border-bottom:0}
@@ -456,8 +456,12 @@ body.is-settings #nav-toggle{display:none}
 .rname-line{display:flex;align-items:center;gap:6px;min-width:0}
 .rname-line .rname{min-width:0;flex:0 1 auto}
 .rname{font-size:var(--fs-body);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rnote{font-size:var(--fs-xs2);color:var(--steel);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
-.rnote.is-empty{color:var(--steel)}
+.rnote{
+  font-size:var(--fs-xs2);color:var(--steel);margin-top:1px;line-height:1.45;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  overflow:hidden;white-space:pre-line;word-break:break-word;
+}
+.rnote.is-empty{color:var(--steel);-webkit-line-clamp:1}
 /* 主工程 / 重点名称旁的小标签 */
 .mlabel{
   display:inline-flex;align-items:center;height:15px;padding:0 5px;border-radius:4px;flex:0 0 auto;
@@ -541,7 +545,7 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .cell-ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* 全部项目 */
-.thead-wall,.wrow{grid-template-columns:132px minmax(0,1fr) 96px 52px 58px 88px 84px 20px}
+.thead-wall,.wrow{grid-template-columns:132px minmax(0,1fr) 96px 52px 88px 84px 20px}
 .wall-group{margin-bottom:var(--gap-group)}
 .wall-group .grp-body{overflow:hidden}
 .wrow{display:grid;align-items:center;padding:0 14px;height:var(--row-h);border-bottom:1px solid var(--line-row);gap:12px;cursor:pointer;position:relative;transition:background .14s ease}
@@ -558,6 +562,14 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .wrow .w-mod{color:var(--steel);font-size:var(--fs-xs2)}
 .w-status{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
 .w-status .pill{height:17px;font-size:var(--fs-3xs);padding:0 6px}
+/* RC24：显式「设为当前」入口（列表行 / 卡片脚注共用观感）。 */
+.w-set{
+  display:inline-flex;align-items:center;height:19px;padding:0 7px;border-radius:5px;
+  border:1px solid var(--line-2);background:var(--surface);color:var(--steel);
+  font-size:var(--fs-3xs);line-height:1;white-space:nowrap;cursor:pointer;
+  transition:color .14s ease,border-color .14s ease,background .14s ease;
+}
+.w-set:hover{color:var(--accent-text);border-color:var(--accent-line);background:var(--jade-soft)}
 .wrow .w-op{color:var(--line-2)}
 .wrow:hover .w-op{color:var(--steel)}
 .r{text-align:right}
@@ -581,23 +593,46 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .wcard-badge.blank{background:var(--sunken);color:var(--steel)}
 .wcard-time{display:inline-flex;align-items:center;gap:4px;margin-left:auto;min-width:0;font-size:10px;font-weight:500;line-height:14px;letter-spacing:.02em;color:var(--tone-fg,#2B313A);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
 .wcard-time::before{content:"";width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.7;flex:0 0 3px}
+/* RC24：封面大字二选一（外观 → 卡片封面）：编号（默认）/ 项目名。 */
 .wcard-num{position:absolute;left:10px;bottom:7px;z-index:2;font-family:var(--mono);font-size:30px;line-height:1;font-weight:500;letter-spacing:-.045em;color:var(--tone-fg,#2B313A);font-variant-numeric:tabular-nums}
+.wcard-cover-name{
+  position:absolute;left:10px;right:38%;bottom:9px;z-index:2;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+  font-size:20px;line-height:23px;font-weight:600;letter-spacing:-.02em;
+  color:var(--tone-fg,#2B313A);word-break:break-word;
+}
+/* RC24：卡片标题行合并编号 + 项目名，项目名加大；大号封面编号移除。 */
+.wcard-no{
+  display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:5px;flex:0 0 auto;
+  border:1px solid var(--tone-line,#DCDEE1);color:var(--tone-fg,#2B313A);
+  font-family:var(--mono);font-size:11.5px;line-height:1;letter-spacing:0;
+}
 .wcard-body{display:flex;flex-direction:column;flex:1;min-height:0;padding:9px 12px;overflow:hidden}
-.wcard-titlerow{display:flex;align-items:center;gap:6px;min-width:0}
-.wcard-name{min-width:0;font-size:15.5px;line-height:22px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.wcard-go{margin-left:auto;display:inline-flex;flex:0 0 auto;color:var(--muted);transition:color .14s ease}
+.wcard-titlerow{display:flex;align-items:center;gap:7px;min-width:0}
+.wcard-name{min-width:0;font-size:17.5px;line-height:23px;font-weight:600;letter-spacing:-.012em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wcard-go{margin-left:auto;display:inline-flex;flex:0 0 auto;padding:0;border:0;background:transparent;color:var(--muted);cursor:pointer;transition:color .14s ease}
 .wcard-go .ic{width:13px;height:13px}
 .wcard-meta{display:flex;align-items:center;gap:5px;min-width:0;margin-top:2px;font-size:11px;line-height:16px;color:var(--steel);white-space:nowrap}
 .wcard-meta i{width:2px;height:2px;border-radius:50%;background:var(--line-2);flex:0 0 2px}
 .wcard-meta .time{display:inline-flex;align-items:center;gap:3px;margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .wcard-meta .ic{width:10px;height:10px}
-.wcard-foot{display:flex;align-items:center;gap:6px;min-width:0;margin-top:7px;padding-top:6px;border-top:1px solid var(--line);font-size:11px;line-height:16px;color:var(--steel);white-space:nowrap}
+.wcard-foot{display:flex;align-items:center;gap:6px;min-width:0;margin-top:auto;padding-top:6px;border-top:1px solid var(--line);font-size:11px;line-height:16px;color:var(--steel);white-space:nowrap}
 .wcard-foot .st-ok,.wcard-foot .st-miss{display:inline-flex;align-items:center;gap:4px}
 .wcard-foot .st-ok{color:var(--ok)}
 .wcard-foot .st-miss{color:var(--red)}
 .wcard-foot .st-ok .ic,.wcard-foot .st-miss .ic{width:11px;height:11px}
 .wcard-size{color:var(--steel);font-family:var(--mono);font-size:10.5px;flex:0 0 auto}
 .wcard-foot .open{display:inline-flex;align-items:center;gap:2px;margin-left:auto;flex:0 0 auto;color:var(--steel);transition:color .14s ease}
+/* RC24：卡片脚注右侧的显式「设为当前」，与列表行同一动作。 */
+.wcard-set{
+  display:inline-flex;align-items:center;height:20px;padding:0 7px;margin-left:auto;flex:0 0 auto;
+  border-radius:5px;border:1px solid var(--line-2);background:var(--surface);color:var(--steel);
+  font-size:var(--fs-3xs);line-height:1;white-space:nowrap;cursor:pointer;
+  transition:color .14s ease,border-color .14s ease,background .14s ease;
+}
+.wcard-set:hover{color:var(--accent-text);border-color:var(--accent-line);background:var(--jade-soft)}
+.wcard-on{display:inline-flex;align-items:center;gap:3px;margin-left:auto;flex:0 0 auto;color:var(--accent-text);font-size:var(--fs-3xs);white-space:nowrap}
+.wcard-on .ic{width:11px;height:11px}
 .wcard:hover .wcard-name,.wcard.is-hover .wcard-name{color:var(--accent-text)}
 .wcard:hover .wcard-go,.wcard.is-hover .wcard-go,.wcard:hover .open,.wcard.is-hover .open{color:var(--accent-text)}
 .wcard.tone-jade{--tone-bg:#E6F2F0;--tone-fg:#0B5C56;--tone-line:#BFDCD6}
@@ -668,6 +703,8 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 
 /* 详情头工具 */
 .phead-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+/* RC24：详情页头也给出明确的当前激活状态（详情页本身就是当前激活项目）。 */
+.phead-tools .phead-active{color:var(--accent-text);border-color:var(--accent-line);background:var(--jade-soft);cursor:default;opacity:1}
 .phead-switch{display:inline-flex;align-items:center;gap:7px;color:var(--muted);font-size:var(--fs-xs2);white-space:nowrap}
 .phead-switch select{
   height:32px;width:auto;max-width:230px;border:1px solid var(--line);border-radius:var(--r-md);
@@ -725,7 +762,7 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .erow > div:last-child{justify-self:end}
 .srow > div:last-child{justify-self:end}
 .orow > .size{justify-self:end}
-.erow{display:grid;align-items:center;padding:0 14px;height:var(--row-h);border-bottom:1px solid var(--line-row);gap:12px;cursor:pointer;position:relative;transition:background .14s ease}
+.erow{display:grid;align-items:center;padding:6px 14px;min-height:var(--row-h);height:auto;border-bottom:1px solid var(--line-row);gap:12px;cursor:pointer;position:relative;transition:background .14s ease}
 .erow:last-child{border-bottom:0}
 .erow.is-main{background:var(--row-main-tint)}
 .erow.is-key{background:var(--row-key-tint)}

@@ -239,7 +239,9 @@ const UI_DEFAULTS = {
   // RC18：时间分组方式 —— day（今天/昨天/本周/更早，默认）/ week（按周）/ month（按月）
   timeGroup: 'day',
   // RC21：导航布局 —— top（顶栏居中胶囊，默认）/ side（240px 左侧栏）
-  navLayout: 'top'
+  navLayout: 'top',
+  // RC24：全部项目卡片封面大字 —— number（编号，默认）/ name（项目名）
+  cardCover: 'number'
 };
 
 function normalTheme(v) { return ['light', 'dark', 'system'].indexOf(v) >= 0 ? v : UI_DEFAULTS.theme; }
@@ -253,6 +255,7 @@ function normalSidebarWidth(v) { return [220, 240, 260].indexOf(Number(v)) >= 0 
 function normalTimeFormat(v) { return ['relative', 'absolute'].indexOf(v) >= 0 ? v : UI_DEFAULTS.timeFormat; }
 function normalTimeGroup(v) { return ['day', 'week', 'month'].indexOf(v) >= 0 ? v : UI_DEFAULTS.timeGroup; }
 function normalNavLayout(v) { return v === 'side' ? 'side' : 'top'; }
+function normalCardCover(v) { return v === 'name' ? 'name' : 'number'; }
 
 const UI_NORMALIZERS = {
   theme: normalTheme,
@@ -265,7 +268,8 @@ const UI_NORMALIZERS = {
   sidebarWidth: normalSidebarWidth,
   timeFormat: normalTimeFormat,
   timeGroup: normalTimeGroup,
-  navLayout: normalNavLayout
+  navLayout: normalNavLayout,
+  cardCover: normalCardCover
 };
 
 function normalUiConfig(cfg) {
@@ -405,34 +409,55 @@ function parseProjectFolder(name) {
   return { id, date, client, name: pname, fullName: name };
 }
 
+/* 分类文件夹穿透（RC24）：项目文件夹允许放在根目录下的分类子文件夹里，
+   如 玄策电力/P043_20261105_玄策电力_企业宣传片。最多向下 2 层；
+   一旦命中项目文件夹就不再深入，避免把项目内的备份 / 拷贝目录当成新项目。 */
+const PROJECT_SCAN_MAX_DEPTH = 2;
+const PROJECT_SCAN_SKIP_RE = /^(\.|~|__)|^(node_modules|\$RECYCLE\.BIN|System Volume Information)$|(备份|缓存|Backup|Cache)$/i;
+
 function scanProjects(root) {
   const out = [];
   if (!root || !fs.existsSync(root)) return out;
-  let entries = [];
-  try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch (e) { return out; }
-  for (const ent of entries) {
-    if (!ent.isDirectory()) continue;
-    const parsed = parseProjectFolder(ent.name);
-    if (!parsed) continue;
-    const full = path.join(root, ent.name);
-    let meta = readJsonSafe(path.join(full, '.project_spec.json'));
-    const notes = readNotes(full);
-    // 空项目没有工程文件，列表时间回退到项目文件夹自身的修改时间（而不是 0）。
-    let dirMtimeMs = 0;
-    try { dirMtimeMs = fs.statSync(full).mtimeMs; } catch (e) {}
-    out.push({
-      id: parsed.id,
-      date: parsed.date,
-      client: parsed.client,
-      name: parsed.name,
-      fullName: parsed.fullName,
-      path: full,
-      meta,
-      dirMtimeMs,
-      notesCount: notes.items.length,
-      hasNotes: fs.existsSync(path.join(full, '.project_notes.json'))
-    });
-  }
+  /* 同编号只保留一个（RC24）：分类穿透后根目录 / 分类目录 / 副本目录
+     可能出现重复编号，而界面与“当前激活”都按编号索引；浅层优先，
+     即根目录的项目胜过分类目录里的同名编号。 */
+  const seenIds = new Set();
+  const walk = (dir, depth) => {
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+    const subDirs = [];
+    for (const ent of entries) {
+      if (!ent.isDirectory()) continue;
+      const full = path.join(dir, ent.name);
+      const parsed = parseProjectFolder(ent.name);
+      if (!parsed) {
+        if (depth < PROJECT_SCAN_MAX_DEPTH && !PROJECT_SCAN_SKIP_RE.test(ent.name)) subDirs.push(full);
+        continue;
+      }
+      if (seenIds.has(parsed.id)) continue;
+      seenIds.add(parsed.id);
+      let meta = readJsonSafe(path.join(full, '.project_spec.json'));
+      const notes = readNotes(full);
+      // 空项目没有工程文件，列表时间回退到项目文件夹自身的修改时间（而不是 0）。
+      let dirMtimeMs = 0;
+      try { dirMtimeMs = fs.statSync(full).mtimeMs; } catch (e) {}
+      out.push({
+        id: parsed.id,
+        date: parsed.date,
+        client: parsed.client,
+        name: parsed.name,
+        fullName: parsed.fullName,
+        path: full,
+        meta,
+        dirMtimeMs,
+        notesCount: notes.items.length,
+        hasNotes: fs.existsSync(path.join(full, '.project_notes.json'))
+      });
+    }
+    // 先收当前层的项目，再进入分类子目录，保证浅层编号优先。
+    for (const sub of subDirs) walk(sub, depth + 1);
+  };
+  walk(root, 0);
   // 按编号倒序
   out.sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
   return out;
@@ -1308,6 +1333,24 @@ const GROUP_META = [
   { key: 'older', title: '更早' }
 ];
 
+/* 工程综合排序（RC24）：重要度也参与排序，避免主工程因为久未修改被压得太靠后。
+   排序值 = 真实修改时间 + 重要度加权天数：主工程 +30 天、重点 +14 天、测试 −7 天、
+   未标记 0；时间分组仍按真实修改时间，分组结构不变。 */
+const MARK_SORT_BONUS_MS = {
+  main: 30 * 86400000,
+  key: 14 * 86400000,
+  test: -7 * 86400000
+};
+function engSortMs(e) {
+  return (Number(e && e.mtime) || 0) + (MARK_SORT_BONUS_MS[e && e.mark] || 0);
+}
+function sortEngineering(list) {
+  return list.sort((a, b) => {
+    const d = engSortMs(b) - engSortMs(a);
+    return d || ((Number(b.mtime) || 0) - (Number(a.mtime) || 0));
+  });
+}
+
 function buildState() {
   const config = loadConfig();
   const rules = loadRules();
@@ -1351,8 +1394,8 @@ function buildState() {
     }
   }
 
-  // 按修改时间倒序
-  recentItems.sort((a, b) => b.mtime - a.mtime);
+  // 综合排序：重要度加权 + 修改时间；随后仍按真实修改时间分组。
+  sortEngineering(recentItems);
 
   // 分组
   const groups = [];
@@ -1497,7 +1540,7 @@ function buildProjectDetail(projectPath) {
   const meta = readJsonSafe(path.join(projectPath, '.project_spec.json'));
   const notes = readNotes(projectPath);
   const eng = scanEngineering(projectPath, rules, notes.map);
-  eng.sort((a, b) => b.mtime - a.mtime);
+  sortEngineering(eng);
   for (const e of eng) {
     e.time = fmtRelative(e.mtime, now);
     e.timeShort = fmtRelative(e.mtime, now, true);

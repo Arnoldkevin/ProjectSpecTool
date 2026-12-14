@@ -162,6 +162,13 @@ async function iconFor(app, exe, stat) {
   }
   const size = typeof image.getSize === 'function' ? image.getSize() : { width: 0, height: 0 };
   if (!size.width || !size.height) throw new Error('图标尺寸为 0');
+  /* Windows 对没有图标资源的 exe 只返回 32×32 的通用程序图标；
+     app.getFileIcon({ size: 'large' }) 对真实图标返回 48×48。
+     C4D 2026 的 exe 属于前者，尺寸不足时交给随包 SVG；其他软件保留
+     系统真实图标（有的软件只内嵌 32×32 的小图标，不能一概拒绝）。 */
+  if (app === 'C4D' && (size.width < 48 || size.height < 48)) {
+    throw new Error('C4D 只返回 ' + size.width + '×' + size.height + ' 通用图标，改用随包图标');
+  }
   const png = image.toPNG();
   if (!png || png.length < 64) throw new Error('图标 PNG 数据为空');
   const rec = {
