@@ -594,7 +594,7 @@ function recentRowHtml(it){
       '<div class="rnote' + (it.note ? '' : ' is-empty') + '" title="' + esc(it.note ? firstLine(it.note) : '无备注') + '">' + esc(it.note ? firstLine(it.note) : '无备注') + '</div>' +
     '</div>' +
     '<button class="rproj" type="button" data-proj="' + esc(it.projId) + '" title="进入项目详情">' +
-      avatar(it.projName) + '<span>' + esc(it.projName) + '</span>' +
+      projectMarkHtml({ id: it.projId, name: it.projName, client: it.projClient }, 'rproj-mark') + '<span>' + esc(it.projName) + '</span>' +
       (isCur ? '<span class="cur-badge" title="当前激活项目">当前</span>' : '') + ic('chevronRight', 12) + '</button>' +
     kindIconHtml(it.kind) +
     '<span class="rtime" title="' + esc(it.modified || '') + '">' + esc(displayTime(it.time, it.modified, it.mtime)) + '</span>' +
@@ -874,6 +874,14 @@ function wallMotifOf(p){
   for (var i = 0; i < key.length; i++) h = ((h * 31) + key.charCodeAt(i)) >>> 0;
   return WALL_MOTIFS[h % WALL_MOTIFS.length];
 }
+/* 项目几何标识：客户色底 + 固定母题。详情页头、最近改动项目链接共用同一套图案。 */
+function projectMarkHtml(p, cls){
+  p = p || {};
+  return '<span class="pmark ' + (cls || '') + ' tone-' + projectTone(p.name, p.client) + '" aria-hidden="true">' +
+    '<svg viewBox="100 0 220 150" preserveAspectRatio="xMidYMid meet">' +
+      '<g fill="none" stroke="currentColor" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round">' + wallMotifOf(p) + '</g>' +
+    '</svg></span>';
+}
 function wallCardMotif(p){
   return '<svg class="wcard-motif" viewBox="0 0 320 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
     '<g fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round">' + wallMotifOf(p) + '</g></svg>';
@@ -1106,11 +1114,7 @@ function detailView(){
       '<span class="aux-k">' + esc(it[0]) + '</span><b>' + esc(it[1]) + '</b>';
   }).join('') + '</div>';
   var header = '<header class="phead"><div class="phead-main">' +
-    '<div class="phead-icon tone-' + projectTone(p.name, p.client) + '" aria-hidden="true">' +
-      '<svg viewBox="100 0 220 150" preserveAspectRatio="xMidYMid meet">' +
-        '<g fill="none" stroke="currentColor" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round">' + wallMotifOf(p) + '</g>' +
-      '</svg>' +
-    '</div>' +
+    projectMarkHtml(p, 'phead-icon') +
     '<div class="phead-txt">' +
       '<div class="phead-name" title="' + esc(p.name) + '">' + esc(p.name) + '</div>' +
       '<div class="phead-id">' +
