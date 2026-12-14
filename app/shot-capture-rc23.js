@@ -356,6 +356,8 @@ async function runShotCapture({ win, dir, mode, state }) {
   await shot('07-设置导航-无返回应用-关于在外观下.png');
   const tglabel = await js('(function(){var b=document.querySelector(\'[data-ui="timeGroup"][data-val="day"]\');return b?b.textContent.trim():"";})()');
   check(tglabel === '相对', '外观 → 时间分组方式首项文案为「相对」', tglabel);
+  await js('(function(){var m=document.querySelector(\'#settings-shell .set-main\');if(m)m.scrollTop=m.scrollHeight;return true;})()');
+  await sleep(350);
   await shot('08-设置-外观-相对.png');
   check(await js('!!document.querySelector(\'#settings-shell [data-set="about"]\')'), '「关于」仍可点击进入独立页');
   await js('(function(){var e=document.querySelector(\'#settings-shell [data-set="about"]\');if(e)e.click();return true;})()');
