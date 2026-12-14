@@ -1096,7 +1096,6 @@ function detailView(){
   }).join('');
 
   var projEntry = projectByPath(p.path);
-  var initial = String(p.name || '?').trim().charAt(0).toUpperCase();
   var lastMod = projEntry ? displayTime(projEntry.mtimeRel, projEntry.mtimeLabel, projEntry.modified) : (p.modified || '—');
   var auxItems = [
     ['主工程', c.main], ['重点', c.key], ['测试', c.test],
@@ -1107,10 +1106,17 @@ function detailView(){
       '<span class="aux-k">' + esc(it[0]) + '</span><b>' + esc(it[1]) + '</b>';
   }).join('') + '</div>';
   var header = '<header class="phead"><div class="phead-main">' +
-    '<div class="phead-icon" aria-hidden="true">' + esc(initial) + '</div>' +
+    '<div class="phead-icon tone-' + projectTone(p.name, p.client) + '" aria-hidden="true">' +
+      '<svg viewBox="100 0 220 150" preserveAspectRatio="xMidYMid meet">' +
+        '<g fill="none" stroke="currentColor" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round">' + wallMotifOf(p) + '</g>' +
+      '</svg>' +
+    '</div>' +
     '<div class="phead-txt">' +
       '<div class="phead-name" title="' + esc(p.name) + '">' + esc(p.name) + '</div>' +
-      '<div class="phead-id"><span class="mono">' + esc(p.id) + '</span> · ' + esc(p.client || '—') + '</div>' +
+      '<div class="phead-id">' +
+        '<span class="phead-num mono">' + esc(p.id) + '</span>' +
+        '<span class="phead-client"><span class="phead-client-k">客户</span><span class="phead-client-v" title="' + esc(p.client || '—') + '">' + esc(p.client || '—') + '</span></span>' +
+      '</div>' +
     '</div>' +
     '<div class="phead-right">' +
       '<div class="phead-tools">' +
