@@ -1,0 +1,77 @@
+{
+  "pass": true,
+  "mode": "migrate-week",
+  "checks": [
+    {
+      "name": "应用启动并加载界面状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本 3.0.0-rc.25",
+      "pass": true,
+      "detail": "3.0.0-rc.25"
+    },
+    {
+      "name": "RC23 顶栏 56px、四胶囊居中",
+      "pass": true,
+      "detail": "{\"h\":56,\"count\":4,\"off\":0.5}"
+    },
+    {
+      "name": "四胶囊 14px 图标、7–8px 间距、文字中心偏差 ≤0.5px",
+      "pass": true,
+      "detail": "[{\"page\":\"recent\",\"w\":14,\"gap\":8,\"delta\":0},{\"page\":\"all\",\"w\":14,\"gap\":8,\"delta\":0},{\"page\":\"detail\",\"w\":14,\"gap\":8,\"delta\":0},{\"page\":\"settings\",\"w\":14,\"gap\":8,\"delta\":0}]"
+    },
+    {
+      "name": "全站阴影为 0",
+      "pass": true,
+      "detail": "{\"cssDecls\":0,\"cssSamples\":[],\"computed\":0,\"computedSamples\":[]}"
+    },
+    {
+      "name": "RC23 弱化文字 ≥4.5、主按钮 hover ≥4.5",
+      "pass": true,
+      "detail": "{\"mutedPaper\":5.02,\"mutedSurface\":5.42,\"mutedSunken\":4.72,\"primaryHover\":7.84}"
+    },
+    {
+      "name": "无 RC20 暖纸色残留",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "week 老配置启动进入最近改动",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "week 未被回正，保留按周",
+      "pass": true,
+      "detail": "week"
+    },
+    {
+      "name": "页内分组控件显示「按周」",
+      "pass": true,
+      "detail": "按周"
+    },
+    {
+      "name": "界面设置读到 week",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "week 自动视为用户显式选择（不再重置）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "启动只读不写盘，原配置保持 week",
+      "pass": true,
+      "detail": "{\"timeGroup\":\"week\"}"
+    },
+    {
+      "name": "最近改动按周分组",
+      "pass": true,
+      "detail": "[\"本周\"]"
+    }
+  ],
+  "finishedAt": "2026-12-14T09:06:32.734Z"
+}

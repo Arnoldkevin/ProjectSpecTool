@@ -1,0 +1,112 @@
+{
+  "pass": true,
+  "mode": "onboarding-empty",
+  "checks": [
+    {
+      "name": "应用启动并加载界面状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本 3.0.0-rc.25",
+      "pass": true,
+      "detail": "3.0.0-rc.25"
+    },
+    {
+      "name": "RC23 顶栏 56px、四胶囊居中",
+      "pass": true,
+      "detail": "{\"h\":56,\"count\":4,\"off\":0.5}"
+    },
+    {
+      "name": "四胶囊 14px 图标、7–8px 间距、文字中心偏差 ≤0.5px",
+      "pass": true,
+      "detail": "[{\"page\":\"recent\",\"w\":14,\"gap\":8,\"delta\":0},{\"page\":\"all\",\"w\":14,\"gap\":8,\"delta\":0},{\"page\":\"detail\",\"w\":14,\"gap\":8,\"delta\":0},{\"page\":\"settings\",\"w\":14,\"gap\":8,\"delta\":0}]"
+    },
+    {
+      "name": "全站阴影为 0",
+      "pass": true,
+      "detail": "{\"cssDecls\":0,\"cssSamples\":[],\"computed\":0,\"computedSamples\":[]}"
+    },
+    {
+      "name": "RC23 弱化文字 ≥4.5、主按钮 hover ≥4.5",
+      "pass": true,
+      "detail": "{\"mutedPaper\":5.02,\"mutedSurface\":5.42,\"mutedSunken\":4.72,\"primaryHover\":7.84}"
+    },
+    {
+      "name": "无 RC20 暖纸色残留",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "空目录首次启动显示引导",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "空目录项目数为 0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "根目录为临时目录",
+      "pass": true,
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261214090537\\empty-root"
+    },
+    {
+      "name": "空目录可跳过引导",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "跳过引导写入 onboardingCompleted",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "主界面显示空状态",
+      "pass": true,
+      "detail": "没有匹配的工程"
+    },
+    {
+      "name": "空项目根目录未被写入",
+      "pass": true,
+      "detail": "0 项"
+    },
+    {
+      "name": "没有项目卡片数据",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "空目录可进入全部项目",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "空状态提供「新建项目」入口",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "新用户默认标准字号 13px",
+      "pass": true,
+      "detail": "13px"
+    },
+    {
+      "name": "新用户默认 data-font=standard",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "新用户默认 data-density=standard",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "新用户默认行高 58px",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "finishedAt": "2026-12-14T09:06:26.735Z"
+}

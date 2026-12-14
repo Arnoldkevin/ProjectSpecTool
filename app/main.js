@@ -1295,25 +1295,22 @@ function groupKey(mtimeMs, now) {
   return 'older';
 }
 
-/* 相对时间：10 分钟前 / 昨天 21:40 / 周二 / 3 天前 / 2026-04-11。
-   short=true 用于卡片等空间较小的位置，昨天省略时分。 */
-function fmtRelative(mtimeMs, now, short) {
+/* 相对时间（RC25）：今天 / 昨天；超过两天显示具体日期（同年 月-日 时:分，
+   跨年 年-月-日）。无效时间（0 / 非有限值）统一显示 —。 */
+function fmtRelative(mtimeMs, now) {
   const n = now == null ? Date.now() : now;
-  const d = new Date(mtimeMs);
-  const diff = n - mtimeMs;
-  if (!isFinite(diff) || diff < 0 || diff < 60000) return '刚刚';
-  if (diff < 3600000) return Math.max(1, Math.floor(diff / 60000)) + ' 分钟前';
+  const t = Number(mtimeMs);
+  if (!isFinite(t) || t <= 0) return '—';
+  const d = new Date(t);
+  const diff = n - t;
+  if (!isFinite(diff) || diff < 0) return '今天';
   const today = startOfDay(n).getTime();
   const mday = startOfDay(d).getTime();
-  if (mday >= today) return Math.max(1, Math.floor(diff / 3600000)) + ' 小时前';
-  if (mday >= today - 86400000) {
-    return '昨天' + (short ? '' : ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()));
+  if (mday >= today) return '今天';
+  if (mday >= today - 86400000) return '昨天';
+  if (d.getFullYear() === new Date(n).getFullYear()) {
+    return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
   }
-  if (mday >= startOfWeek(n).getTime()) {
-    return '周' + ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
-  }
-  const days = Math.round((today - mday) / 86400000);
-  if (days < 30) return days + ' 天前';
   return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
 }
 
@@ -1332,24 +1329,6 @@ const GROUP_META = [
   { key: 'week', title: '本周' },
   { key: 'older', title: '更早' }
 ];
-
-/* 工程综合排序（RC24）：重要度也参与排序，避免主工程因为久未修改被压得太靠后。
-   排序值 = 真实修改时间 + 重要度加权天数：主工程 +30 天、重点 +14 天、测试 −7 天、
-   未标记 0；时间分组仍按真实修改时间，分组结构不变。 */
-const MARK_SORT_BONUS_MS = {
-  main: 30 * 86400000,
-  key: 14 * 86400000,
-  test: -7 * 86400000
-};
-function engSortMs(e) {
-  return (Number(e && e.mtime) || 0) + (MARK_SORT_BONUS_MS[e && e.mark] || 0);
-}
-function sortEngineering(list) {
-  return list.sort((a, b) => {
-    const d = engSortMs(b) - engSortMs(a);
-    return d || ((Number(b.mtime) || 0) - (Number(a.mtime) || 0));
-  });
-}
 
 function buildState() {
   const config = loadConfig();
@@ -1394,8 +1373,8 @@ function buildState() {
     }
   }
 
-  // 综合排序：重要度加权 + 修改时间；随后仍按真实修改时间分组。
-  sortEngineering(recentItems);
+  // 按修改时间倒序（RC25：恢复纯修改时间排序，重要度不再参与）。
+  recentItems.sort((a, b) => b.mtime - a.mtime);
 
   // 分组
   const groups = [];
@@ -1403,7 +1382,6 @@ function buildState() {
   for (const it of recentItems) {
     const gk = groupKey(it.mtime, now);
     it.time = fmtRelative(it.mtime, now);
-    it.timeShort = fmtRelative(it.mtime, now, true);
     it.modified = fmtFull(it.mtime);
     const g = groups.find(x => x.key === gk);
     g.items.push(it);
@@ -1540,10 +1518,9 @@ function buildProjectDetail(projectPath) {
   const meta = readJsonSafe(path.join(projectPath, '.project_spec.json'));
   const notes = readNotes(projectPath);
   const eng = scanEngineering(projectPath, rules, notes.map);
-  sortEngineering(eng);
+  eng.sort((a, b) => b.mtime - a.mtime);
   for (const e of eng) {
     e.time = fmtRelative(e.mtime, now);
-    e.timeShort = fmtRelative(e.mtime, now, true);
     e.modified = fmtFull(e.mtime);
     e.projId = parsed.id;
     e.projName = parsed.name;

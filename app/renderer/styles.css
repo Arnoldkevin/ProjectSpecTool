@@ -442,7 +442,7 @@ body.is-settings #nav-toggle{display:none}
 .rrow{grid-template-columns:26px minmax(0,1fr) 168px 26px 88px}
 .rrow{
   display:grid;align-items:center;gap:12px;position:relative;
-  padding:6px 14px;min-height:var(--row-h);height:auto;border-bottom:1px solid var(--line-row);cursor:pointer;
+  padding:0 14px;height:var(--row-h);border-bottom:1px solid var(--line-row);cursor:pointer;
   transition:background .14s ease;
 }
 .rrow:last-child{border-bottom:0}
@@ -456,12 +456,8 @@ body.is-settings #nav-toggle{display:none}
 .rname-line{display:flex;align-items:center;gap:6px;min-width:0}
 .rname-line .rname{min-width:0;flex:0 1 auto}
 .rname{font-size:var(--fs-body);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rnote{
-  font-size:var(--fs-xs2);color:var(--steel);margin-top:1px;line-height:1.45;
-  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
-  overflow:hidden;white-space:pre-line;word-break:break-word;
-}
-.rnote.is-empty{color:var(--steel);-webkit-line-clamp:1}
+.rnote{font-size:var(--fs-xs2);color:var(--steel);margin-top:1px;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rnote.is-empty{color:var(--steel)}
 /* 主工程 / 重点名称旁的小标签 */
 .mlabel{
   display:inline-flex;align-items:center;height:15px;padding:0 5px;border-radius:4px;flex:0 0 auto;
@@ -762,7 +758,7 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .erow > div:last-child{justify-self:end}
 .srow > div:last-child{justify-self:end}
 .orow > .size{justify-self:end}
-.erow{display:grid;align-items:center;padding:6px 14px;min-height:var(--row-h);height:auto;border-bottom:1px solid var(--line-row);gap:12px;cursor:pointer;position:relative;transition:background .14s ease}
+.erow{display:grid;align-items:center;padding:0 14px;height:var(--row-h);border-bottom:1px solid var(--line-row);gap:12px;cursor:pointer;position:relative;transition:background .14s ease}
 .erow:last-child{border-bottom:0}
 .erow.is-main{background:var(--row-main-tint)}
 .erow.is-key{background:var(--row-key-tint)}

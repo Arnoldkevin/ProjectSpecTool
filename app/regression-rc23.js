@@ -83,7 +83,7 @@ async function runRegression(ctx) {
     const loaded = await waitJs('!!window.__pst && window.__pst.hasState()', 20000);
     check(loaded, '应用启动并加载界面状态');
     const version = await js('window.__pst.stateVersion()');
-    check(version === '3.0.0-rc.24', '运行版本 3.0.0-rc.24', version);
+    check(version === '3.0.0-rc.25', '运行版本 3.0.0-rc.25', version);
 
     /* RC23 全局静态审计：顶栏胶囊 / 去阴影 / 对比度 / 无暖纸色 */
     // 顶栏胶囊只在 top 布局可见；重启保留侧栏的用例先临时切回 top 测量，测完恢复。
@@ -1051,7 +1051,7 @@ async function runRegression(ctx) {
         try { return fs.statSync(path.join(createdProj.path, n)).isDirectory(); } catch (e) { return false; }
       }) : [];
       check(topDirs23.length === 8 && topDirs23.every(n => /^\d{2}_/.test(n)), '一级目录按 01–08 现有模板创建', JSON.stringify(topDirs23));
-      check(await waitJs('window.__pst.pageName()==="detail"', 8000), '创建成功后直接进入新项目详情');
+      check(await waitJs('window.__pst.pageName()==="detail" && window.__pst.detailReady()', 15000), '创建成功后直接进入新项目详情');
       check(/空项目/.test(await textOf('.empty-title')), '空项目详情显示「空项目 · 待建工程」', await textOf('.empty-title'));
       // I-3：详情 tab 的「结构 X/8」与卡片同口径（目录存在数），空项目应为 8/8。
       const detailStructTab = await js('(function(){var b=document.querySelector(\'.page-detail .seg button[data-dv="struct"] .n\');return b?b.textContent.trim():"";})()');
@@ -1174,6 +1174,8 @@ async function runRegression(ctx) {
       for (const [key, sel] of [['recent', '.page[data-page="recent"]'], ['all', '.page[data-page="all"]'], ['detail', '.page[data-page="detail"]']]) {
         const clicked = await click('.sidebar .navi[data-page="' + key + '"]');
         const shown = await waitJs('!!document.querySelector(' + JSON.stringify(sel) + ')', 10000);
+        // 项目详情先显示加载占位，等异步数据到位再按 Ctrl K，避免聚焦不到详情搜索框。
+        if (key === 'detail') await waitJs('window.__pst.detailReady()', 15000);
         if (!(clicked && shown)) navOk = false;
         await js('(function(){document.body.focus();document.dispatchEvent(new KeyboardEvent("keydown",{key:"k",ctrlKey:true,bubbles:true}));return true;})()');
         await sleep(220);

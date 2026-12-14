@@ -174,7 +174,7 @@ var APPEARANCE_ITEMS = [
   { key:'accent',      label:'强调色',       kw:'强调色 主题色 玉青 靛蓝 石墨 按钮 选中' },
   { key:'motion',      label:'动效',         kw:'动效 动画 过渡 减少 折叠' },
   { key:'sidebarWidth',label:'侧栏宽度',     kw:'侧栏 宽度 220 240 260' },
-  { key:'timeFormat',  label:'时间显示',     kw:'时间 相对 绝对 显示 刚刚 小时前' },
+  { key:'timeFormat',  label:'时间显示',     kw:'时间 相对 绝对 显示 今天 昨天 日期 时间' },
   { key:'timeGroup',   label:'时间分组方式', kw:'时间 分组 相对 今天 昨天 本周 更早 按周 按月 折叠' },
   { key:'cardCover',   label:'卡片封面',     kw:'卡片 封面 编号 项目名 全部项目 大字 图形' }
 ];
@@ -436,27 +436,25 @@ function groupHeadHtml(g, countText){
     '<span class="gh-arrow" aria-hidden="true">' + (collapsed ? '▸' : '▾') + '</span></div>';
 }
 
-/* 时间显示：相对（刚刚 / 3 小时前）或绝对（16:48 / 2026-12-12）。
+/* 时间显示：相对（今天 / 昨天 / 12-11 16:48）或绝对（16:48 / 2026-12-12）。
    全站共用同一个入口，列表、检查器、详情保持一致。 */
 function pad2(n){ return (n < 10 ? '0' : '') + n; }
 function startOfDayMs(ms){ var d = new Date(ms); d.setHours(0,0,0,0); return d.getTime(); }
 function relFromMs(ms){
   var n = Number(ms) || 0;
-  if (!n) return '';
+  if (!isFinite(n) || n <= 0) return '—';
   var now = Date.now();
   var diff = now - n;
-  if (!isFinite(diff) || diff < 0 || diff < 60000) return '刚刚';
-  if (diff < 3600000) return Math.max(1, Math.floor(diff / 60000)) + ' 分钟前';
+  if (!isFinite(diff) || diff < 0) return '今天';
   var today = startOfDayMs(now);
   var mday = startOfDayMs(n);
-  if (mday >= today) return Math.max(1, Math.floor(diff / 3600000)) + ' 小时前';
-  if (mday >= today - 86400000) return '昨天 ' + pad2(new Date(n).getHours()) + ':' + pad2(new Date(n).getMinutes());
-  var d = new Date(today);
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  if (mday >= d.getTime()) return '周' + ['日','一','二','三','四','五','六'][new Date(n).getDay()];
-  var days = Math.round((today - mday) / 86400000);
-  if (days < 30) return days + ' 天前';
-  return new Date(n).getFullYear() + '-' + pad2(new Date(n).getMonth() + 1) + '-' + pad2(new Date(n).getDate());
+  if (mday >= today) return '今天';
+  if (mday >= today - 86400000) return '昨天';
+  var d = new Date(n);
+  if (d.getFullYear() === new Date(now).getFullYear()) {
+    return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
 }
 function absFromMs(ms){
   var n = Number(ms) || 0;
@@ -477,12 +475,14 @@ function absFromFull(full){
   return m[1] + '-' + m[2] + '-' + m[3];
 }
 function displayTime(rel, full, ms){
+  var n = Number(ms);
   if (S.ui && S.ui.timeFormat === 'absolute') {
-    if (ms != null && Number(ms) > 0) return absFromMs(ms);
+    if (isFinite(n) && n > 0) return absFromMs(n);
     return absFromFull(full) || rel || '—';
   }
+  /* 相对时间按 mtime 现算：应用跨过午夜后行文本与分组头保持一致。 */
+  if (isFinite(n) && n > 0) return relFromMs(n);
   if (rel) return rel;
-  if (ms != null && Number(ms) > 0) return relFromMs(ms);
   return full || '—';
 }
 
@@ -1121,9 +1121,23 @@ function detailEmptyView(){
     '</div>' +
   '</div></div>';
 }
+function detailLoadingView(){
+  var proj = null;
+  try { proj = projectByPath(S.detailPath); } catch (e) {}
+  var title = proj ? proj.name : '项目详情';
+  var sub = proj ? (proj.id + (proj.client ? ' · ' + proj.client : '')) : '正在读取工程';
+  return '<div class="page page-detail" data-page="detail"><div class="content">' +
+    '<div class="pagehead"><div class="ph-txt"><h1 class="ph-title">项目详情</h1></div></div>' +
+    '<div class="detail-empty detail-loading">' +
+      '<span class="empty-ic">' + ic('layout', 30) + '</span>' +
+      '<div class="empty-title">' + esc(title) + '</div>' +
+      '<div class="empty-desc">' + esc(sub) + ' — 正在读取工程…</div>' +
+    '</div>' +
+  '</div></div>';
+}
 function detailView(){
   var p = S.detail;
-  if (!p) return detailEmptyView();
+  if (!p) return S.detailPending ? detailLoadingView() : detailEmptyView();
   var stats = p.stats || {};
   var dirsTotal = stats.dirsTotal || 0;
   var dirsOk = stats.dirsOk || 0;
@@ -1387,7 +1401,7 @@ function appearanceRowHtml(key){
   if (key === 'accent') return setRowHtml('accent', '强调色', '影响按钮、选中态与链接；主工程 / 重点 / 测试的标记三色保持不变。', segControl('accent', ACCENT_STEPS));
   if (key === 'motion') return setRowHtml('motion', '动效', '「减少」会关闭过渡与折叠动画（含时间分组、月份折叠），界面切换更直接。', segControl('motion', MOTION_STEPS));
   if (key === 'sidebarWidth') return setRowHtml('sidebarWidth', '侧栏宽度', '主界面左侧栏宽度 220 / 240 / 260px，内容区自动重排，不溢出。', segControl('sidebarWidth', SIDEBAR_STEPS));
-  if (key === 'timeFormat') return setRowHtml('timeFormat', '时间显示', '相对时间显示「刚刚 / 3 小时前」，绝对时间显示「16:48 / 2026-12-12」；列表、检查器与详情全站统一。', segControl('timeFormat', TIME_STEPS));
+  if (key === 'timeFormat') return setRowHtml('timeFormat', '时间显示', '相对时间显示「今天 / 昨天 / 12-11 16:48」（超过两天显示具体日期与时间），绝对时间显示「16:48 / 2026-12-12」；列表、检查器与详情全站统一。', segControl('timeFormat', TIME_STEPS));
   if (key === 'timeGroup') return setRowHtml('timeGroup', '时间分组方式', '最近改动与全部项目共用：相对（默认，今天 / 昨天 / 本周 / 更早）、按周或按月；分组标题可点击折叠，状态写入配置。', segControl('timeGroup', TIME_GROUP_STEPS));
   if (key === 'cardCover') return setRowHtml('cardCover', '卡片封面', '全部项目卡片封面上显示的大字：编号（默认）或项目名；另一个信息仍显示在卡身标题行，两种排法都保留客户色与几何母题。', segControl('cardCover', CARD_COVER_STEPS));
   return '';
@@ -2413,19 +2427,25 @@ async function refreshStateSilent(){
   }
 }
 async function refreshDetailSilent(){
-  if (!S.detailPath) return;
-  var res = await window.api.getProjectDetail(S.detailPath);
+  var path0 = S.detailPath;
+  if (!path0) return;
+  var res = await window.api.getProjectDetail(path0);
+  // 结果属于已经离开的项目：丢弃，避免覆盖当前详情。
+  if (S.detailPath !== path0) return;
   if (res && res.ok && res.detail) S.detail = res.detail;
 }
 async function openProject(pid){
   var p = projectById(pid);
   if (!p) return;
-  var res = await window.api.getProjectDetail(p.path);
-  if (!res || !res.ok) { toast('读取项目详情失败：' + ((res && res.error) || '未知错误'), true); return; }
+  /* RC25：先立即切到详情并渲染（复用时保留已读数据），工程扫描放到异步，
+     避免顶部“项目详情”或项目行点击后停顿。 */
+  var samePath = !!(S.detail && S.detailPath &&
+    String(S.detail.path || '').toLowerCase() === String(p.path).toLowerCase());
   S.page = 'detail';
   S.detailId = p.id;
   S.detailPath = p.path;
-  S.detail = res.detail || null;
+  if (!samePath) S.detail = null;
+  S.detailPending = true;
   S.detailView = 'eng';
   S.detailKind = 'all';
   S.outCat = 'all';
@@ -2438,14 +2458,37 @@ async function openProject(pid){
   var prevActiveProj = S.state ? S.state.activeProject : null;
   if (S.state) { S.state.activeId = p.id; S.state.activeProject = p; }
   render();
+
+  var detailPromise = null;
+  try { detailPromise = window.api.getProjectDetail(p.path); } catch (e) { detailPromise = null; }
   try {
     var actRes = await window.api.setActiveProject(p.path);
     if (actRes && actRes.ok === false) throw new Error(actRes.error || '未知错误');
   } catch (e) {
     // 写盘失败时回滚，避免界面显示“当前激活”而插件仍指向旧项目。
-    if (S.state) { S.state.activeId = prevActiveId; S.state.activeProject = prevActiveProj; render(); }
+    // 用户已经切到别的项目时不再回滚，否则会覆盖后来成功的选择。
+    if (S.detailPath === p.path && S.detailId === p.id) {
+      if (S.state) { S.state.activeId = prevActiveId; S.state.activeProject = prevActiveProj; }
+      render();
+    }
     toast('设为当前失败：' + (e && e.message || e), true);
   }
+
+  var res = null;
+  try { res = detailPromise ? await detailPromise : null; } catch (e) { res = null; }
+  // 读取期间用户已切到别的项目：丢弃这次结果。
+  if (S.detailPath !== p.path) return;
+  S.detailPending = false;
+  var onThisDetail = S.page === 'detail' && S.detailPath === p.path;
+  if (!res || !res.ok) {
+    // 复用已读详情时保留旧数据，只提示失败；新项目仍显示空态。
+    if (!samePath) S.detail = null;
+    if (onThisDetail) render();
+    toast('读取项目详情失败：' + ((res && res.error) || '未知错误'), true);
+    return;
+  }
+  S.detail = res.detail || null;
+  if (onThisDetail) render();
 }
 /* RC24：显式设为当前激活项目（全部项目行 / 卡片、项目详情页头共用）。
    先请求主进程，成功后才改本地状态，失败时界面保持原样。 */
@@ -3845,6 +3888,46 @@ window.__pst = {
     return out;
   },
   pageName: function(){ return S.page; },
+  detailReady: function(){
+    var d = S.detail;
+    return !!(d && !S.detailPending && S.detailPath &&
+      String(d.path || '').toLowerCase() === String(S.detailPath).toLowerCase());
+  },
+  detailPending: function(){ return !!S.detailPending; },
+  forgetDetail: function(){ S.detail = null; S.detailPath = ''; return true; },
+  openProject: async function(pid){ await openProject(pid); return S.page; },
+  recentTimeRows: function(){
+    var byKey = {};
+    recentFlat().forEach(function(it){ byKey[it.key] = it; });
+    return Array.prototype.map.call(document.querySelectorAll('.page[data-page="recent"] .rrow'), function(r){
+      var t = r.querySelector('.rtime');
+      var it = byKey[r.dataset.key];
+      return { text: t ? t.textContent.trim() : '', mtime: it ? it.mtime : 0 };
+    });
+  },
+  detailTimeRows: function(){
+    var byKey = {};
+    ((S.detail && S.detail.eng) || []).forEach(function(e){ byKey[e.key] = e; });
+    return Array.prototype.map.call(document.querySelectorAll('.page-detail .erow'), function(r){
+      var t = r.querySelector('.mod');
+      var e = byKey[r.dataset.key];
+      return { text: t ? t.textContent.trim() : '', mtime: e ? e.mtime : 0 };
+    });
+  },
+  detailNoteStats: function(){
+    var rows = Array.prototype.slice.call(document.querySelectorAll('.page-detail .erow'));
+    var notes = rows.map(function(r){ return r.querySelector('.rnote'); }).filter(Boolean);
+    var cs = notes.length ? getComputedStyle(notes[0]) : null;
+    var lh = cs ? (parseFloat(cs.lineHeight) || 0) : 0;
+    return { rows: rows.length,
+      heights: rows.map(function(r){ return Math.round(r.getBoundingClientRect().height); }),
+      notes: notes.length,
+      lines: lh ? notes.map(function(n){ return Math.round(n.getBoundingClientRect().height / lh); }) : [],
+      whiteSpace: cs ? cs.whiteSpace : '',
+      textOverflow: cs ? cs.textOverflow : '',
+      titles: notes.map(function(n){ return n.getAttribute('title') || ''; }),
+      overflows: notes.map(function(n){ return n.scrollWidth > n.clientWidth; }) };
+  },
   detailKind: function(){ return S.detailKind; },
   detailOutCat: function(){ return S.outCat; },
   inspectorWidth: function(){ return S.inspW; },
@@ -4088,7 +4171,9 @@ window.__pst = {
       badges: document.querySelectorAll('.page[data-page="recent"] .cur-badge').length,
       notes: notes.length,
       noteTall: lineH ? notes.filter(function(n){ return n.getBoundingClientRect().height > lineH * 1.5; }).length : 0,
-      noteTitles: notes.map(function(n){ return n.getAttribute('title') || ''; }) };
+      noteTitles: notes.map(function(n){ return n.getAttribute('title') || ''; }),
+      rowHeights: rows.map(function(r){ return Math.round(r.getBoundingClientRect().height); }),
+      noteLines: lineH ? notes.map(function(n){ return Math.round(n.getBoundingClientRect().height / lineH); }) : [] };
   },
   /* RC20：检查器为并列整高面板，不得覆盖页头工具条；全部项目统计仍可见。 */
   overlayAudit: function(){

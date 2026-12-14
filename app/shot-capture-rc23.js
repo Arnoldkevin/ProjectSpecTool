@@ -556,6 +556,7 @@ async function runShotCapture({ win, dir, mode, state }) {
     '一级标准目录按 01–08 模板创建', JSON.stringify(createdTopDirs));
   await waitJs('window.__pst.pageName()==="detail"', 8000);
   check((await js('window.__pst.pageName()')) === 'detail', '创建后直接进入新项目详情', await js('window.__pst.pageName()'));
+  await waitJs('window.__pst.detailReady()', 15000);
   const emptyDetail = await js('(function(){var el=document.querySelector(".empty-title");return el?el.textContent:"";})()');
   check(/空项目/.test(emptyDetail || ''), '空项目详情标成「空项目 · 待建工程」', emptyDetail);
   const emptyStructTab = await js('(function(){var b=document.querySelector(\'.page-detail .seg button[data-dv="struct"] .n\');return b?b.textContent.trim():"";})()');
@@ -617,17 +618,13 @@ async function runShotCapture({ win, dir, mode, state }) {
   await sleep(500);
 
   /* ============================================================
-     RC24：分类文件夹穿透 / 备注两行预览 / 综合排序 / 设为当前 / 标题栏图标 / C4D 图标
+     RC24：分类文件夹穿透 / 备注单行 / 设为当前 / 标题栏图标 / C4D 图标；RC25：纯时间排序 / 时间显示 / 立即切页
      ============================================================ */
 
-  // 0) 综合排序：组内 = 修改时间 + 重要度权重（主 +30 天 / 重 +14 天 / 测 −7 天）
-  const SORT_BONUS = { main: 30 * 86400000, key: 14 * 86400000, test: -7 * 86400000 };
+  // 0) 排序：RC25 恢复纯修改时间倒序（组内），重要度不再参与
   const sortGroups = state.recent || [];
-  const sortValue = it => (Number(it.mtime) || 0) + (SORT_BONUS[it.mark] || 0);
-  check(sortGroups.length > 0 && sortGroups.every(g => g.items.every((it, i, a) => i === 0 || sortValue(it) <= sortValue(a[i - 1]))),
-    '最近改动组内按「修改时间 + 重要度」排序');
-  check(sortGroups.some(g => g.items.some((it, i, a) => i > 0 && it.mark === 'main' && a[i - 1].mark !== 'main' && Number(it.mtime) < Number(a[i - 1].mtime))),
-    '主工程权重生效：可排在修改时间更晚的未标记工程之前');
+  check(sortGroups.length > 0 && sortGroups.every(g => g.items.every((it, i, a) => i === 0 || Number(it.mtime) <= Number(a[i - 1].mtime))),
+    '最近改动组内严格按修改时间倒序（重要度不参与排序）');
 
   // 1) 分类文件夹穿透：项目多套一层（客户分类/Pxxx_...）仍能被扫描到
   const nestedCategory = path.join(npEmpty.root, '客户分类');
@@ -715,13 +712,13 @@ async function runShotCapture({ win, dir, mode, state }) {
   }
   await shot('31-项目详情-当前激活.png');
 
-  // 4) 备注两行预览：写一条多行备注，列表最多两行 + title 带完整内容
+  // 4) 备注单行：写一条多行备注，列表固定一行 + title 带完整内容
   const noteDetail = await apiCall('window.api.getProjectDetail(' + JSON.stringify(markedProj.path) + ')');
   const noteEng = noteDetail && noteDetail.detail && noteDetail.detail.eng && noteDetail.detail.eng[0];
   check(!!noteEng, '备注测试工程存在', noteEng && noteEng.name);
   if (noteEng) {
     const oldNote = noteEng.note || '';
-    const longNote = '第一行：主合成进度与镜头说明\n第二行：注意代理文件路径与字体缺失\n第三行：交付前核对渲染队列与输出用途';
+    const longNote = '第一行：主合成进度与镜头说明\n第二行：注意代理文件路径与字体缺失\n第三行：交付前核对渲染队列、输出用途、代理文件路径、字体缺失、插件版本与客户交付清单，确认无误后再提交最终交付；同时复核代理文件是否全部转码、字体是否打包、输出命名是否符合客户交付规范。';
     const saved = await apiCall('window.api.saveNote(' + JSON.stringify({ projectPath: markedProj.path, relPath: noteEng.relPath, note: longNote, kind: noteEng.kind }) + ')');
     check(!!saved && saved.ok, '多行备注写入成功', JSON.stringify(saved));
     await js('window.__pst.reloadState()');
@@ -729,21 +726,82 @@ async function runShotCapture({ win, dir, mode, state }) {
     await apply({ page: 'recent', query: '' });
     const noteAudit = await js('window.__pst.recentDomStats()');
     const hitTitle = (noteAudit.noteTitles || []).some(t => t.indexOf('第三行') >= 0);
-    check(noteAudit.noteTall > 0 && hitTitle, '备注在列表中最多显示两行且 title 含完整内容', JSON.stringify({ tall: noteAudit.noteTall, titles: (noteAudit.noteTitles || []).length }));
+    const heightsOk = Array.isArray(noteAudit.rowHeights) && noteAudit.rowHeights.length > 0 &&
+      noteAudit.rowHeights.every(h => h >= 57 && h <= 59);
+    const linesOk = Array.isArray(noteAudit.noteLines) && noteAudit.noteLines.length > 0 &&
+      noteAudit.noteLines.every(n => n === 1);
+    check(heightsOk && linesOk && noteAudit.noteTall === 0 && hitTitle,
+      '备注保持单行：行高固定 58px、不因备注拉高，title 含完整内容',
+      JSON.stringify({ heights: noteAudit.rowHeights && noteAudit.rowHeights.slice(0, 4), lines: noteAudit.noteLines && noteAudit.noteLines.slice(0, 4), tall: noteAudit.noteTall }));
     const noteMetrics = await js('(function(){var rows=document.querySelectorAll(".page[data-page=recent] .rrow");'
       + 'for(var i=0;i<rows.length;i++){var e=rows[i].querySelector(".rnote");if(!e)continue;'
       + 'var t=e.getAttribute("title")||"";if(t.indexOf("第三行")>=0){var lh=parseFloat(getComputedStyle(e).lineHeight)||16;'
-      + 'return {client:e.clientHeight,scroll:e.scrollHeight,lh:lh,titleLen:t.length};}}return null;})()');
-    check(!!noteMetrics && noteMetrics.client <= noteMetrics.lh * 2 + 2,
-      '三行备注实际被截到两行（渲染高度 ≤ 2 行）', JSON.stringify(noteMetrics));
+      + 'return {client:e.clientHeight,clientW:e.clientWidth,scrollW:e.scrollWidth,lh:lh,titleLen:t.length};}}return null;})()');
+    check(!!noteMetrics && noteMetrics.client <= noteMetrics.lh * 1.5 && noteMetrics.scrollW > noteMetrics.clientW,
+      '长备注单行显示并以省略号截断（不撑高行）', JSON.stringify(noteMetrics));
     check(!!noteMetrics && noteMetrics.titleLen >= longNote.length, 'title 携带完整备注（不截断）', noteMetrics && noteMetrics.titleLen);
-    await shot('32-最近改动-备注两行.png');
+    await shot('32-最近改动-备注单行.png');
+    // 项目详情里的备注同样固定单行、行高 58px（不因备注拉高）。
+    await js('window.__pst.openProject(' + JSON.stringify(markedProj.id) + ')');
+    check(await waitJs('window.__pst.detailReady()', 15000), '长备注项目的详情读取完成');
+    const dNote = await js('window.__pst.detailNoteStats()');
+    const dHit = !!(dNote && (dNote.titles || []).some(t => t.indexOf('第三行') >= 0));
+    check(!!dNote && dNote.notes > 0 && dNote.whiteSpace === 'nowrap' && dNote.textOverflow === 'ellipsis',
+      '项目详情备注 CSS 为单行省略', JSON.stringify({ ws: dNote && dNote.whiteSpace, to: dNote && dNote.textOverflow }));
+    check(!!dNote && dNote.heights.length > 0 && dNote.heights.every(h => h >= 57 && h <= 59) &&
+      dNote.lines.length > 0 && dNote.lines.every(n => n === 1) && dHit,
+      '项目详情备注不拉高行高（58px、单行、title 含完整内容）',
+      JSON.stringify({ heights: dNote && dNote.heights.slice(0, 4), lines: dNote && dNote.lines.slice(0, 4), hit: dHit }));
+    check(!!dNote && dNote.overflows.some((v, i) => v && String(dNote.titles[i] || '').indexOf('第三行') >= 0),
+      '项目详情长备注以省略号截断', JSON.stringify(dNote && dNote.overflows));
     await apiCall('window.api.saveNote(' + JSON.stringify({ projectPath: markedProj.path, relPath: noteEng.relPath, note: oldNote, kind: noteEng.kind }) + ')');
     await js('window.__pst.reloadState()');
     await sleep(500);
   }
 
-  // 5) 标题栏图标 = 软件图标；C4D 图标不再回退到通用 32×32 Windows 图标
+  // 5) RC25：时间显示 今天 / 昨天 / 具体日期；顶部标签立即切页
+  await apply({ page: 'recent', query: '' });
+  const relExpect = (ms) => {
+    const n = Number(ms) || 0;
+    if (!isFinite(n) || n <= 0) return '—';
+    const now = Date.now();
+    const sod = x => { const d = new Date(x); d.setHours(0, 0, 0, 0); return d.getTime(); };
+    const today = sod(now), mday = sod(n);
+    if (mday >= today) return '今天';
+    if (mday >= today - 86400000) return '昨天';
+    const d = new Date(n), p2 = x => (x < 10 ? '0' : '') + x;
+    if (d.getFullYear() === new Date(now).getFullYear()) {
+      return p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+    }
+    return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+  };
+  const timeRows = await js('window.__pst.recentTimeRows()');
+  const timeMismatch = Array.isArray(timeRows)
+    ? timeRows.filter(r => !r || r.text !== relExpect(r.mtime)).slice(0, 5) : [{ text: 'n/a' }];
+  const timeTexts = (timeRows || []).map(r => r && r.text);
+  check(Array.isArray(timeRows) && timeRows.length > 0 && timeMismatch.length === 0,
+    '最近改动逐行时间与修改时间一致（今天 / 昨天 / MM-DD HH:mm）', JSON.stringify(timeMismatch));
+  check(timeTexts.indexOf('今天') >= 0 && timeTexts.indexOf('昨天') >= 0,
+    '最近改动同时出现 今天 与 昨天', JSON.stringify(timeTexts.slice(0, 8)));
+  check(timeTexts.some(t => /^\d{2}-\d{2} \d{2}:\d{2}$/.test(t)) || timeTexts.some(t => /^\d{4}-\d{2}-\d{2}$/.test(t)),
+    '超过两天的工程显示具体日期（同年带时分）', JSON.stringify(timeTexts.slice(-6)));
+  await apply({ page: 'all', wallMode: 'list', query: '' });
+  // 清掉已缓存的详情，确保点击「项目详情」时一定先显示加载占位，再异步到位。
+  await js('window.__pst.forgetDetail()');
+  const navNow = await js('(function(){var t0=performance.now();var el=document.querySelector(".navi[data-page=detail]");if(!el)return {ms:-1,page:""};el.click();'
+    + 'var d=document.querySelector(".page[data-page=detail] .detail-loading");'
+    + 'return {ms:performance.now()-t0,page:window.__pst.pageName(),loading:!!d,text:d?d.textContent.trim():""};})()');
+  check(!!navNow && navNow.page === 'detail' && navNow.loading === true && /正在读取工程/.test(navNow.text) && navNow.ms < 250,
+    '点击顶部「项目详情」立即切页并显示「正在读取工程…」占位', JSON.stringify(navNow));
+  check(await waitJs('window.__pst.detailReady()', 15000), '详情数据异步加载完成，detailPending 已清除', await js('window.__pst.detailPending()'));
+  const detailTimes = await js('window.__pst.detailTimeRows()');
+  const detailTimeMismatch = Array.isArray(detailTimes)
+    ? detailTimes.filter(r => !r || r.text !== relExpect(r.mtime)).slice(0, 5) : [{ text: 'n/a' }];
+  check(Array.isArray(detailTimes) && detailTimes.length > 0 && detailTimeMismatch.length === 0,
+    '项目详情工程时间与修改时间一致（今天 / 昨天 / 具体日期）', JSON.stringify(detailTimeMismatch));
+  await waitJs('!!document.querySelector(".phead-name")', 15000);
+
+  // 6) 标题栏图标 = 软件图标；C4D 图标不再回退到通用 32×32 Windows 图标
   const brandIcon = await js('(function(){var i=document.querySelector(".tb-brand .tb-logo");return i?{tag:i.tagName,src:i.getAttribute("src"),w:i.naturalWidth,h:i.naturalHeight}:null;})()');
   check(!!brandIcon && brandIcon.tag === 'IMG' && /app-icon\.png$/.test(brandIcon.src) && brandIcon.w >= 128,
     '标题栏左上角使用软件图标（非文字占位）', JSON.stringify(brandIcon));
