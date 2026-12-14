@@ -910,10 +910,11 @@ function wallCardHtml(p){
   var empty = (p.count || 0) === 0;
   var tone = projectTone(p.name, p.client);
   var dirsTotal = p.dirsTotal || p.dirs || 8;
-  var dirsOk = p.dirsOk != null ? p.dirsOk : dirsTotal;
+  // 与详情 tab 同口径：按标准目录是否存在计数（空项目也应显示 8/8）。
+  var dirsPresent = p.dirsPresent != null ? p.dirsPresent : dirsTotal;
   var missing = p.dirsMissing || 0;
   var structure = '<span class="' + (missing ? 'st-miss' : 'st-ok') + '">' + ic(missing ? 'alert' : 'check', 11) +
-    '结构 ' + dirsOk + '/' + dirsTotal + '</span>';
+    '结构 ' + dirsPresent + '/' + dirsTotal + '</span>';
   return '<button class="wcard c1f tone-' + tone + (isActive ? ' is-current' : '') + '" type="button" data-proj="' + esc(p.id) + '" aria-label="进入项目 ' + esc(p.name) + '">' +
     '<div class="wcard-cover">' + wallCardMotif(p) +
       '<div class="wcard-cover-top">' +
@@ -1094,6 +1095,8 @@ function detailView(){
   var stats = p.stats || {};
   var dirsTotal = stats.dirsTotal || 0;
   var dirsOk = stats.dirsOk || 0;
+  // tab 的「结构 X/8」与卡片同口径：目录存在即计数；结构页正文仍用 dirsOk（正常/空/缺失）。
+  var dirsPresent = stats.dirsPresent != null ? stats.dirsPresent : dirsOk;
   var c = { main:stats.main || 0, key:stats.key || 0, test:stats.test || 0 };
   var cats = outCatCounts(p);
   var kinds = engKindCounts(p);
@@ -1135,7 +1138,7 @@ function detailView(){
   var secbar = '<div class="secbar"><div class="seg" role="tablist">' +
     '<button role="tab" data-dv="eng" aria-selected="' + (S.detailView === 'eng') + '">工程 <span class="n">' + (stats.eng || 0) + '</span></button>' +
     '<button role="tab" data-dv="out" aria-selected="' + (S.detailView === 'out') + '">产出 <span class="n">' + (stats.outputs || 0) + '</span></button>' +
-    '<button role="tab" data-dv="struct" aria-selected="' + (S.detailView === 'struct') + '">结构 <span class="n">' + dirsOk + '/' + dirsTotal + '</span></button>' +
+    '<button role="tab" data-dv="struct" aria-selected="' + (S.detailView === 'struct') + '">结构 <span class="n">' + dirsPresent + '/' + dirsTotal + '</span></button>' +
   '</div></div>';
 
   var body = '';
@@ -3640,6 +3643,34 @@ window.__pst = {
     return {
       list: Array.prototype.map.call(document.querySelectorAll('.page[data-page="all"] .wrow .ptile'), info),
       cards: Array.prototype.map.call(document.querySelectorAll('.page[data-page="all"] .wcard .ptile'), info),
+      legacyAvatars: document.querySelectorAll('.page[data-page="all"] .avatar').length
+    };
+  },
+  /* RC23：全部项目列表的项目几何标识（w-mark，替代 RC22 字母牌断言）。 */
+  projectMarksInfo: function(){
+    var info = function(n){
+      var r = n.getBoundingClientRect();
+      var cs = getComputedStyle(n);
+      var row = n.closest('.wrow');
+      var host = row;
+      var toneM = String(n.className || '').match(/tone-([a-z]+)/);
+      var clientEl = host ? host.querySelector('.w-client') : null;
+      return {
+        view: row ? 'list' : 'other',
+        client: clientEl ? clientEl.textContent.trim() : '',
+        tone: toneM ? toneM[1] : '',
+        w: Math.round(r.width), h: Math.round(r.height),
+        bg: cs.backgroundColor, fg: cs.color, radius: parseFloat(cs.borderTopLeftRadius),
+        active: host ? host.classList.contains('is-active') : false,
+        badge: !!(host && host.querySelector('.pill.active')),
+        project: host ? (host.dataset.proj || '') : '',
+        motif: !!(n.querySelector('svg g'))
+      };
+    };
+    return {
+      list: Array.prototype.map.call(document.querySelectorAll('.page[data-page="all"] .wrow .pmark'), info),
+      cards: Array.prototype.map.call(document.querySelectorAll('.page[data-page="all"] .wcard .pmark'), info),
+      legacyTiles: document.querySelectorAll('.page[data-page="all"] .ptile').length,
       legacyAvatars: document.querySelectorAll('.page[data-page="all"] .avatar').length
     };
   },

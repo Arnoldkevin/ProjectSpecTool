@@ -65,6 +65,11 @@ const paths = {
   demoEmpty: path.join(base, 'demo-projects-empty'),
   demoOld: path.join(base, 'demo-projects-old')
 };
+// I-5：测试模式只允许写入 PST_E2E_ROOT 之内；示例项目目标也必须落在对应测试根内，
+// 否则加载示例后项目根会跳出测试根，详情 / 备注等写接口会被统一防线拒绝。
+paths.demoFull = path.join(paths.onboardRoot, 'demo-projects-full');
+paths.demoEmpty = path.join(paths.emptyRoot, 'demo-projects-empty');
+paths.demoOld = path.join(paths.oldUserRoot, 'demo-projects-old');
 for (const k of ['writeRoot', 'userDataWrite', 'onboardRoot', 'userDataOnboard',
   'emptyRoot', 'userDataEmpty', 'oldUserRoot', 'userDataOld', 'userDataMigrate',
   'userDataMigrateWeek', 'userDataMigrateUserMonth', 'pluginTargets']) mkdirp(paths[k]);
@@ -99,6 +104,17 @@ fs.writeFileSync(path.join(paths.userDataOld, 'config.json'), JSON.stringify({
   firstRunCompleted: true,
   fontScale: 'large',
   density: 'compact'
+}, null, 2) + '\n', 'utf8');
+
+/* onboarding-empty：显式给出空的项目根（而不是依赖配置缺失），
+ * 这样「根目录为临时目录」是可断言的，也不会因配置缺失而回退。 */
+fs.writeFileSync(path.join(paths.userDataEmpty, 'config.json'), JSON.stringify({
+  projectsRoot: paths.emptyRoot,
+  defaultAuthor: '',
+  lastProjectPath: '',
+  defaultResolution: '1080p',
+  onboardingCompleted: false,
+  firstRunCompleted: false
 }, null, 2) + '\n', 'utf8');
 
 /* RC23 老配置：RC18 曾把 wallGroupMode=month 写成 ui.timeGroup=month（无 explicit） */

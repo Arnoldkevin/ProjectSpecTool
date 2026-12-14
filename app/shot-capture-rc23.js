@@ -431,12 +431,37 @@ async function runShotCapture({ win, dir, mode, state }) {
     '目录清单来自现有标准目录模板', npFilled && JSON.stringify({ tops: npFilled.topDirs, leaf: npFilled.leafCount }));
   await shot('14-新建项目-填写-浅色.png');
 
-  /* 非法字符替换 */
+  /* 非法字符拒绝：名称不得静默替换，直接报错并禁止创建 */
   await setInput('#np-name', '非法/名称*测试');
-  await waitJs('window.__pst.newProjectPreview() && window.__pst.newProjectPreview().folderName.indexOf("非法-名称-测试") >= 0', 6000);
+  await waitJs('window.__pst.newProjectPreview() && !!window.__pst.newProjectPreview().errors.name', 6000);
   const npIllegal = await js('window.__pst.newProjectPreview()');
-  check(!!npIllegal && !/[\\/:*?"<>|]/.test(npIllegal.folderName) && npIllegal.folderName.indexOf('非法-名称-测试') >= 0,
-    '项目名称非法字符被替换，不产生路径分隔符', npIllegal && npIllegal.folderName);
+  const npIllegalDom = await js('window.__pst.newProjectDom()');
+  check(!!npIllegal && npIllegal.canCreate === false && /非法字符/.test(npIllegal.errors.name || '') && !npIllegal.folderName,
+    '项目名称含非法字符时明确报错且禁止创建（不静默替换）',
+    npIllegal && JSON.stringify({ name: npIllegal.errors.name, folder: npIllegal.folderName, canCreate: npIllegal.canCreate }));
+  check(!!npIllegalDom && npIllegalDom.createDisabled && /非法字符/.test(npIllegalDom.hints.name || ''),
+    '非法字符错误就近显示在项目名称下方且创建按钮禁用',
+    npIllegalDom && JSON.stringify({ hint: npIllegalDom.hints.name, disabled: npIllegalDom.createDisabled }));
+  const illegalBackend = await apiCall('window.api.createProject(' +
+    JSON.stringify({ id: npFilled.id, name: '非法/名称*测试', client: '测试客户' }) + ')');
+  check(!!illegalBackend && illegalBackend.ok === false && /非法字符/.test(illegalBackend.error || ''),
+    '后端同样拒绝含非法字符的名称', JSON.stringify(illegalBackend));
+  await shot('15b-新建项目-错误-非法字符-浅色.png');
+
+  /* 客户名下划线：与 编号_日期_客户_项目名 解析冲突，必须拒绝 */
+  await setInput('#np-name', 'A_片');
+  await setInput('#np-client', '客户_A');
+  await waitJs('window.__pst.newProjectPreview() && !!window.__pst.newProjectPreview().errors.client', 6000);
+  const npUnderscore = await js('window.__pst.newProjectPreview()');
+  check(!!npUnderscore && npUnderscore.canCreate === false && /下划线/.test(npUnderscore.errors.client || ''),
+    '客户名含下划线时报错并禁止创建（说明与文件夹格式冲突）',
+    npUnderscore && JSON.stringify({ client: npUnderscore.errors.client, canCreate: npUnderscore.canCreate }));
+  const underscoreBackend = await apiCall('window.api.createProject(' +
+    JSON.stringify({ id: npFilled.id, name: 'A_片', client: '客户_A' }) + ')');
+  check(!!underscoreBackend && underscoreBackend.ok === false && /下划线/.test(underscoreBackend.error || ''),
+    '后端同样拒绝含下划线的客户名', JSON.stringify(underscoreBackend));
+  await shot('15c-新建项目-错误-客户下划线-浅色.png');
+  await setInput('#np-client', '测试客户');
   await setInput('#np-name', '新建验证片');
 
   /* 重复编号：预览报错 + 创建被拒 */
@@ -499,6 +524,10 @@ async function runShotCapture({ win, dir, mode, state }) {
   const npCreated = (await js('window.__pst.projectList()')).find(p => p.id === validId);
   check(!!npCreated, '新项目出现在项目列表（空项目也可扫描到）', JSON.stringify(npCreated));
   check(!!npCreated && insideTestRoot(npCreated.path), '新项目创建路径位于测试根内', npCreated && npCreated.path);
+  const createdState = (await js('window.__pst.stateProjects()')).find(p => p.id === validId);
+  check(!!createdState && createdState.modified > 0, '新建空项目 modified 取文件夹时间且 > 0', createdState && createdState.modified);
+  check(!!createdState && createdState.dirsPresent === createdState.dirsTotal,
+    '新建空项目标准目录存在数为 8/8', createdState && (createdState.dirsPresent + '/' + createdState.dirsTotal));
   const createdFs = npCreated ? fileCount(npCreated.path) : null;
   check(!!createdFs && createdFs.files === 0 && createdFs.dirs >= 6,
     '创建后目录存在、文件数为 0、标准子目录已建', JSON.stringify(createdFs));
@@ -510,6 +539,8 @@ async function runShotCapture({ win, dir, mode, state }) {
   check((await js('window.__pst.pageName()')) === 'detail', '创建后直接进入新项目详情', await js('window.__pst.pageName()'));
   const emptyDetail = await js('(function(){var el=document.querySelector(".empty-title");return el?el.textContent:"";})()');
   check(/空项目/.test(emptyDetail || ''), '空项目详情标成「空项目 · 待建工程」', emptyDetail);
+  const emptyStructTab = await js('(function(){var b=document.querySelector(\'.page-detail .seg button[data-dv="struct"] .n\');return b?b.textContent.trim():"";})()');
+  check(emptyStructTab === '8/8', '空项目详情 tab 显示结构 8/8', emptyStructTab);
   await apply({ page: 'all', wallMode: 'list', query: '' });
   const emptyBadges = await js('window.__pst.wallEmptyBadges()');
   check(emptyBadges > 0, '全部项目列表为空项目显示「空项目」标记', emptyBadges);
@@ -521,14 +552,24 @@ async function runShotCapture({ win, dir, mode, state }) {
     emptyCardAudit && emptyCardAudit.blank && JSON.stringify({ badges: emptyCardAudit.blank.badges, meta: emptyCardAudit.blank.meta, h: emptyCardAudit.blank.height }));
   check(!!emptyCardAudit && emptyCardAudit.blank && emptyCardAudit.blank.shadow === 'none' && emptyCardAudit.overflowX === false,
     '空项目卡片无阴影、网格无溢出', emptyCardAudit && JSON.stringify({ shadow: emptyCardAudit.blank && emptyCardAudit.blank.shadow, scroll: emptyCardAudit.scroll }));
+  const createdCard = emptyCardAudit && emptyCardAudit.cards.find(c => c.id === validId);
+  check(!!createdCard && createdCard.structure === '结构 8/8' && !/缺 \d+ 个目录/.test(createdCard.badges.join(' ')),
+    '新建空项目卡片显示结构 8/8 且无缺目录告警',
+    createdCard && JSON.stringify({ structure: createdCard.structure, badges: createdCard.badges }));
+  check(!!createdCard && createdCard.time === '今天' && !/—/.test(createdCard.meta),
+    '新建空项目卡片角标为今天、卡身时间不是 —',
+    createdCard && JSON.stringify({ time: createdCard.time, meta: createdCard.meta }));
   await shot('27-全部项目卡片-空项目边界.png');
   await apply({ page: 'all', wallMode: 'list', query: '' });
-  await js("(function(){var s=document.querySelector('.page[data-page=\\\"all\\\"] .scroll');if(s)s.scrollTop=s.scrollHeight;return true;})()");
+  // 新建空项目现在按文件夹时间归入「今天」并排在最前，截图滚到顶部展示。
+  await js("(function(){var s=document.querySelector('.page[data-page=\\\"all\\\"] .scroll');if(s)s.scrollTop=0;return true;})()");
   await sleep(250);
+  const createdRowTime = await js('(function(){var r=document.querySelector(\'.wrow[data-proj="' + validId + '"] .w-mod\');return r?r.textContent.trim():"";})()');
+  check(!!createdRowTime && createdRowTime !== '—', '新建空项目在列表中的最后改动不是 —', createdRowTime);
   await shot('17-创建成功-全部项目-浅色.png');
   await setTheme('dark');
   await apply({ page: 'all', wallMode: 'list', query: '' });
-  await js("(function(){var s=document.querySelector('.page[data-page=\\\"all\\\"] .scroll');if(s)s.scrollTop=s.scrollHeight;return true;})()");
+  await js("(function(){var s=document.querySelector('.page[data-page=\\\"all\\\"] .scroll');if(s)s.scrollTop=0;return true;})()");
   await sleep(250);
   await shot('19-创建成功-全部项目-深色.png');
   await setTheme('light');

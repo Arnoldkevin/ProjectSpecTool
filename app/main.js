@@ -417,6 +417,9 @@ function scanProjects(root) {
     const full = path.join(root, ent.name);
     let meta = readJsonSafe(path.join(full, '.project_spec.json'));
     const notes = readNotes(full);
+    // 空项目没有工程文件，列表时间回退到项目文件夹自身的修改时间（而不是 0）。
+    let dirMtimeMs = 0;
+    try { dirMtimeMs = fs.statSync(full).mtimeMs; } catch (e) {}
     out.push({
       id: parsed.id,
       date: parsed.date,
@@ -425,6 +428,7 @@ function scanProjects(root) {
       fullName: parsed.fullName,
       path: full,
       meta,
+      dirMtimeMs,
       notesCount: notes.items.length,
       hasNotes: fs.existsSync(path.join(full, '.project_notes.json'))
     });
@@ -449,10 +453,13 @@ function todayStamp(d) {
   return x.getFullYear() + pad2(x.getMonth() + 1) + pad2(x.getDate());
 }
 
-/* 替换 Windows 非法字符；去掉结尾的点与空格（Windows 不允许）。 */
+/* Windows 不允许出现在名称里的字符（含控制字符）。命中时直接拒绝创建，绝不静默替换。 */
+const PROJECT_PART_ILLEGAL_RE = /[\u0000-\u001f\\/:*?"<>|]/;
+
+/* 只做允许的清洗：首尾空格、连续空格、结尾的句点与空格。
+ * 非法字符必须先由调用方拒绝，这里不再替换成 '-'，避免悄悄改名。 */
 function sanitizeProjectPart(v) {
-  let s = String(v == null ? '' : v).replace(/[\u0000-\u001f\\/:*?"<>|]/g, '-');
-  s = s.replace(/\s+/g, ' ').trim();
+  let s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
   s = s.replace(/[. ]+$/g, '');
   return s;
 }
@@ -504,24 +511,33 @@ function planProjectCreate(payload) {
   const rawId = String(payload.id == null ? '' : payload.id).trim();
   const idMatch = rawId.match(new RegExp('^' + escapeRegExp(rc.prefix) + '(\\d{' + rc.digits + '})$', 'i'));
   const id = idMatch ? rc.prefix + idMatch[1] : rawId.toUpperCase();
-  const name = sanitizeProjectPart(payload.name);
-  const client = sanitizeProjectPart(payload.client);
+  // 原始输入（仅 trim）先做非法字符检查：命中即报错，不做静默替换。
+  const rawName = String(payload.name == null ? '' : payload.name).trim();
+  const rawClient = String(payload.client == null ? '' : payload.client).trim();
+  const name = sanitizeProjectPart(rawName);
+  const client = sanitizeProjectPart(rawClient);
   const date = todayStamp(new Date());
 
   const errors = { id: '', name: '', client: '', path: '' };
   if (!rawId) errors.id = '请输入项目编号';
   else if (!idMatch) errors.id = '编号格式：' + rc.prefix + ' + ' + rc.digits + ' 位数字（例如 ' + suggestedId + '）';
   else if (existing.some(p => String(p.id).toUpperCase() === id.toUpperCase())) errors.id = '项目编号 ' + id + ' 已存在';
-  if (!name) errors.name = String(payload.name || '').trim() ? '项目名称包含非法字符，请修改' : '请输入项目名称';
-  if (!client) errors.client = String(payload.client || '').trim() ? '客户名称包含非法字符，请修改' : '请输入客户';
+  if (!rawName) errors.name = '请输入项目名称';
+  else if (PROJECT_PART_ILLEGAL_RE.test(rawName)) errors.name = '项目名称包含非法字符（\\ / : * ? " < > | 或控制字符），请修改';
+  else if (!name) errors.name = '项目名称清理后为空，请修改';
+  if (!rawClient) errors.client = '请输入客户';
+  // 客户段按第一个 '_' 与项目名分隔，客户名带 '_' 会导致列表/详情解析错位，必须在创建端拒绝。
+  else if (rawClient.indexOf('_') >= 0) errors.client = '客户名称不能包含下划线 _（会与「编号_日期_客户_项目名」文件夹格式冲突），请修改';
+  else if (PROJECT_PART_ILLEGAL_RE.test(rawClient)) errors.client = '客户名称包含非法字符（\\ / : * ? " < > | 或控制字符），请修改';
+  else if (!client) errors.client = '客户名称清理后为空，请修改';
 
   let folderName = '';
   let target = '';
   if (!errors.id && !errors.name && !errors.client) {
     folderName = expandTemplate(rc.template, { ID: id, DATE: date, CLIENT: client, PROJECT: name });
     folderName = sanitizeProjectPart(folderName);
-    if (!folderName || folderName === '.' || folderName === '..' || /[\\/]/.test(folderName)) {
-      errors.path = '文件夹名为空或包含非法路径字符，请修改项目名称或客户名';
+    if (!folderName || folderName === '.' || folderName === '..' || PROJECT_PART_ILLEGAL_RE.test(folderName)) {
+      errors.path = '文件夹名为空或包含非法字符，请修改项目名称 / 客户名或检查 rules.json 的文件夹模板';
     } else {
       target = path.resolve(root, folderName);
       if (path.dirname(target).toLowerCase() !== path.resolve(root).toLowerCase() || !isInsideOrEqual(root, target)) {
@@ -658,6 +674,14 @@ function assertProjectPath(projectPath) {
   const project = path.resolve(projectPath);
   if (!isInsideOrEqual(root, project) || path.resolve(root).toLowerCase() === project.toLowerCase()) {
     return { ok: false, error: '拒绝越界操作：项目不在当前项目根目录内' };
+  }
+  // 测试模式统一防线：标记 / 备注 / 产出备注 / 改名 / 详情等所有调用点都经过这里。
+  // 即使测试 userData 的 config 指向真实根或测试根之外的目录，也一律拒绝，绝不落盘。
+  if (isTestMode() && !(testWriteRoot() && isInsideOrEqual(testWriteRoot(), project))) {
+    return {
+      ok: false,
+      error: '测试模式：拒绝写入测试根目录之外' + (testWriteRoot() ? '（' + project + '）' : '（未设置 PST_TEST_ROOT / PST_E2E_ROOT）')
+    };
   }
   let st = null;
   try { st = fs.statSync(project); } catch (e) { return { ok: false, error: '项目文件夹不存在' }; }
@@ -1299,7 +1323,9 @@ function buildState() {
     const eng = scanEngineering(p.path, rules, notes.map);
     // 记录产出与结构统计
     p.count = eng.length;
-    p.modified = eng.length ? Math.max(...eng.map(e => e.mtime)) : 0;
+    // 空项目没有工程文件时，用项目文件夹自身的 mtime 参与分组与显示，
+    // 否则新建项目会被归到「更早」并显示「—」。
+    p.modified = eng.length ? Math.max(...eng.map(e => e.mtime)) : (p.dirMtimeMs || 0);
     p.mtimeLabel = p.modified ? fmtFull(p.modified) : '';
     p.mtimeRel = p.modified ? fmtRelative(p.modified, now) : '';
     projectIdToInfo.set(p.id, { project: p, notes, eng });
@@ -1363,7 +1389,8 @@ function buildState() {
       outputs: 0, // 产出数量在详情中计算，列表用工程数为主
       dirs: topLevelDirs(rules).length,
       dirsTotal: structure.length,
-      dirsOk: structure.filter(s => s === 'ok').length,
+      // 卡片「结构 X/8」按标准目录是否存在统计（与详情 tab 的 dirsPresent 同口径）。
+      dirsPresent: structure.filter(s => s === 'ok').length,
       dirsMissing: structure.filter(s => s === 'missing').length,
       engSize: formatSize(eng.reduce((s, e) => s + (e.size || 0), 0)),
       modified: p.modified,
@@ -1503,7 +1530,10 @@ function buildProjectDetail(projectPath) {
     main: eng.filter(e => e.mark === 'main').length,
     key: eng.filter(e => e.mark === 'key').length,
     test: eng.filter(e => e.mark === 'test').length,
+    // dirsOk：目录存在且已有内容（结构页「正常 / 空 / 缺失」语义，保持不变）。
     dirsOk: structure.filter(s => s.status === 'ok').length,
+    // dirsPresent：目录存在即计数（详情 tab「结构 X/8」与卡片同口径）。
+    dirsPresent: structure.filter(s => s.exists).length,
     dirsTotal: structure.length,
     dirsMissing: structure.filter(s => s.status === 'missing').length,
     engSize: formatSize(eng.reduce((s, e) => s + e.size, 0)),

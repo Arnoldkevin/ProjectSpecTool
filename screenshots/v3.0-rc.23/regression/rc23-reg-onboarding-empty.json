@@ -50,7 +50,7 @@
     {
       "name": "根目录为临时目录",
       "pass": true,
-      "detail": ""
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261214050122\\empty-root"
     },
     {
       "name": "空目录可跳过引导",
@@ -108,5 +108,5 @@
       "detail": ""
     }
   ],
-  "finishedAt": "2026-12-13T15:45:55.092Z"
+  "finishedAt": "2026-12-14T05:02:07.439Z"
 }

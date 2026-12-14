@@ -62,9 +62,9 @@
       "detail": "false"
     },
     {
-      "name": "行内容自解释：标记 / 文件图标 / 文件名+备注 / 项目 chip / 软件图标 / 时间右对齐",
+      "name": "行内容自解释：标记 / 文件名+备注 / 项目 chip / 软件图标 / 时间右对齐",
       "pass": true,
-      "detail": "{\"mark\":true,\"file\":true,\"name\":true,\"project\":true,\"kindIcon\":true,\"kindText\":false,\"time\":true,\"timeRight\":\"right\"}"
+      "detail": "{\"mark\":true,\"name\":true,\"project\":true,\"kindIcon\":true,\"kindText\":false,\"time\":true,\"timeRight\":\"right\"}"
     },
     {
       "name": "最近改动行高保持 58px（标准间距）",
@@ -209,7 +209,7 @@
     {
       "name": "相对分组：封面角标为今天/昨天/本周/更早",
       "pass": true,
-      "detail": "[\"今天\",\"今天\",\"昨天\",\"昨天\",\"本周\",\"本周\",\"更早\",\"更早\"]"
+      "detail": "[\"今天\",\"今天\",\"昨天\",\"昨天\",\"更早\",\"更早\",\"更早\",\"更早\"]"
     },
     {
       "name": "当前项目 Jade 描边 +「当前激活」徽标",
@@ -219,12 +219,12 @@
     {
       "name": "卡身含工程数 / 主重 / 时间 / 占用 / 结构 / 进入项目",
       "pass": true,
-      "detail": "{\"meta\":\"5 工程0 主0 重7 小时前\",\"foot\":\"结构 8/8221 KB进入项目\"}"
+      "detail": "{\"meta\":\"5 工程0 主0 重刚刚\",\"foot\":\"结构 8/8221 KB进入项目\"}"
     },
     {
       "name": "按周分组：封面角标为本/上周或第 N 周",
       "pass": true,
-      "detail": "[\"本周\",\"本周\",\"本周\",\"本周\",\"本周\",\"本周\",\"2026 年第 48 周\",\"2026 年第 44 周\"]"
+      "detail": "[\"本周\",\"本周\",\"上周\",\"上周\",\"上周\",\"上周\",\"2026 年第 48 周\",\"2026 年第 44 周\"]"
     },
     {
       "name": "按月分组：封面角标为本月/上月或年月",
@@ -399,17 +399,17 @@
     {
       "name": "文件夹名按 编号_日期_客户_项目名 生成",
       "pass": true,
-      "detail": "P009_20261213_测试客户_新建验证片"
+      "detail": "P009_20261214_测试客户_新建验证片"
     },
     {
       "name": "显示完整文件夹名与路径预览",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-shots\\DemoProjects\\P009_20261213_测试客户_新建验证片"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-shots\\DemoProjects\\P009_20261214_测试客户_新建验证片"
     },
     {
       "name": "预览目标路径位于测试根之内（写入前断言）",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-shots\\DemoProjects\\P009_20261213_测试客户_新建验证片"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-shots\\DemoProjects\\P009_20261214_测试客户_新建验证片"
     },
     {
       "name": "目录清单来自现有标准目录模板",
@@ -417,9 +417,29 @@
       "detail": "{\"tops\":[\"01_RAW原始素材\",\"02_PRO剪辑工程\",\"03_AE合成工程\",\"04_CG三维工程\",\"05_AI生成内容\",\"06_EXPORT输出成片\",\"07_ASSET包装资产\",\"08_DOC资料文档\"],\"leaf\":36}"
     },
     {
-      "name": "项目名称非法字符被替换，不产生路径分隔符",
+      "name": "项目名称含非法字符时明确报错且禁止创建（不静默替换）",
       "pass": true,
-      "detail": "P009_20261213_测试客户_非法-名称-测试"
+      "detail": "{\"name\":\"项目名称包含非法字符（\\\\ / : * ? \\\" < > | 或控制字符），请修改\",\"folder\":\"\",\"canCreate\":false}"
+    },
+    {
+      "name": "非法字符错误就近显示在项目名称下方且创建按钮禁用",
+      "pass": true,
+      "detail": "{\"hint\":\"项目名称包含非法字符（\\\\ / : * ? \\\" < > | 或控制字符），请修改\",\"disabled\":true}"
+    },
+    {
+      "name": "后端同样拒绝含非法字符的名称",
+      "pass": true,
+      "detail": "{\"ok\":false,\"error\":\"项目名称包含非法字符（\\\\ / : * ? \\\" < > | 或控制字符），请修改\",\"field\":\"name\"}"
+    },
+    {
+      "name": "客户名含下划线时报错并禁止创建（说明与文件夹格式冲突）",
+      "pass": true,
+      "detail": "{\"client\":\"客户名称不能包含下划线 _（会与「编号_日期_客户_项目名」文件夹格式冲突），请修改\",\"canCreate\":false}"
+    },
+    {
+      "name": "后端同样拒绝含下划线的客户名",
+      "pass": true,
+      "detail": "{\"ok\":false,\"error\":\"客户名称不能包含下划线 _（会与「编号_日期_客户_项目名」文件夹格式冲突），请修改\",\"field\":\"client\"}"
     },
     {
       "name": "重复编号被识别并禁止创建",
@@ -439,17 +459,17 @@
     {
       "name": "占位文件位于测试根之内（写入前断言）",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-shots\\DemoProjects\\P020_20261213_占用客户_已存在目录"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-shots\\DemoProjects\\P020_20261214_占用客户_已存在目录"
     },
     {
       "name": "目标文件夹已存在时明确报错并禁止创建",
       "pass": true,
-      "detail": "目标文件夹已存在：P020_20261213_占用客户_已存在目录"
+      "detail": "目标文件夹已存在：P020_20261214_占用客户_已存在目录"
     },
     {
       "name": "后端拒绝覆盖已存在文件夹",
       "pass": true,
-      "detail": "{\"ok\":false,\"error\":\"目标文件夹已存在：P020_20261213_占用客户_已存在目录\",\"field\":\"path\"}"
+      "detail": "{\"ok\":false,\"error\":\"目标文件夹已存在：P020_20261214_占用客户_已存在目录\",\"field\":\"path\"}"
     },
     {
       "name": "已存在路径内容未被改动（零覆盖）",
@@ -474,12 +494,22 @@
     {
       "name": "新项目出现在项目列表（空项目也可扫描到）",
       "pass": true,
-      "detail": "{\"id\":\"P009\",\"name\":\"新建验证片\",\"client\":\"测试客户\",\"count\":0,\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-shots\\\\DemoProjects\\\\P009_20261213_测试客户_新建验证片\"}"
+      "detail": "{\"id\":\"P009\",\"name\":\"新建验证片\",\"client\":\"测试客户\",\"count\":0,\"path\":\"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-shots\\\\DemoProjects\\\\P009_20261214_测试客户_新建验证片\"}"
     },
     {
       "name": "新项目创建路径位于测试根内",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-shots\\DemoProjects\\P009_20261213_测试客户_新建验证片"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-shots\\DemoProjects\\P009_20261214_测试客户_新建验证片"
+    },
+    {
+      "name": "新建空项目 modified 取文件夹时间且 > 0",
+      "pass": true,
+      "detail": "1797224469569.3713"
+    },
+    {
+      "name": "新建空项目标准目录存在数为 8/8",
+      "pass": true,
+      "detail": "8/8"
     },
     {
       "name": "创建后目录存在、文件数为 0、标准子目录已建",
@@ -502,6 +532,11 @@
       "detail": "空项目 · 待建工程"
     },
     {
+      "name": "空项目详情 tab 显示结构 8/8",
+      "pass": true,
+      "detail": "8/8"
+    },
+    {
       "name": "全部项目列表为空项目显示「空项目」标记",
       "pass": true,
       "detail": "1"
@@ -509,7 +544,7 @@
     {
       "name": "空项目卡片：0 工程 +「空项目」徽标、高度仍 186px",
       "pass": true,
-      "detail": "{\"badges\":[\"当前激活\",\"空项目\"],\"meta\":\"0 工程0 主0 重—\",\"h\":186}"
+      "detail": "{\"badges\":[\"当前激活\",\"空项目\"],\"meta\":\"0 工程0 主0 重刚刚\",\"h\":186}"
     },
     {
       "name": "空项目卡片无阴影、网格无溢出",
@@ -517,14 +552,29 @@
       "detail": "{\"shadow\":\"none\",\"scroll\":{\"clientWidth\":1280,\"scrollWidth\":1280}}"
     },
     {
+      "name": "新建空项目卡片显示结构 8/8 且无缺目录告警",
+      "pass": true,
+      "detail": "{\"structure\":\"结构 8/8\",\"badges\":[\"当前激活\",\"空项目\"]}"
+    },
+    {
+      "name": "新建空项目卡片角标为今天、卡身时间不是 —",
+      "pass": true,
+      "detail": "{\"time\":\"今天\",\"meta\":\"0 工程0 主0 重刚刚\"}"
+    },
+    {
+      "name": "新建空项目在列表中的最后改动不是 —",
+      "pass": true,
+      "detail": "刚刚"
+    },
+    {
       "name": "长名称测试项目位于测试根内（写入前断言）",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-shots\\DemoProjects\\P030_20261213_长名称客户_这是一个特别长的项目名称用于验证标题省略显示是否正常"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-shots\\DemoProjects\\P030_20261214_长名称客户_这是一个特别长的项目名称用于验证标题省略显示是否正常"
     },
     {
       "name": "长名称临时项目已扫描到",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-shots\\DemoProjects\\P030_20261213_长名称客户_这是一个特别长的项目名称用于验证标题省略显示是否正常"
+      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-shots\\DemoProjects\\P030_20261214_长名称客户_这是一个特别长的项目名称用于验证标题省略显示是否正常"
     },
     {
       "name": "长项目名卡片标题省略、高度 186px、不溢出",
@@ -539,9 +589,9 @@
     {
       "name": "全站文字对比度全部达标",
       "pass": true,
-      "detail": "{\"checked\":42,\"failures\":[]}"
+      "detail": "{\"checked\":43,\"failures\":[]}"
     }
   ],
   "pass": true,
-  "finishedAt": "2026-12-13T15:51:04.492Z"
+  "finishedAt": "2026-12-14T05:01:16.466Z"
 }

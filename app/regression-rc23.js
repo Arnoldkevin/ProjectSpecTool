@@ -600,12 +600,19 @@ async function runRegression(ctx) {
         const kDom = await js('window.__pst.recentDomStats()');
         check(kDom.kinds.every(x => x === k), '按 ' + k + ' 筛选后列表类型一致', JSON.stringify(kDom));
       }
+      // I-4 后，空项目（文件夹 mtime 最新）可能成为默认当前项目；过滤用例先显式选一个有工程的项目。
+      const engProjects23 = (await js('window.__pst.stateProjects()')).filter(p => (p.count || 0) > 0);
+      if (engProjects23.length) {
+        await apiCall('window.api.setActiveProject(' + JSON.stringify(engProjects23[0].path) + ')');
+        await js('window.__pst.reloadState()');
+        await sleep(200);
+      }
       await apply({ page: 'recent', kind: 'all', onlyActive: true });
       const rcOaDom = await js('window.__pst.recentDomStats()');
       check(rcOaDom.rows > 0 && rcOaDom.badges === rcOaDom.rows, '只看当前项目：行内「当前」徽标与行数一致', JSON.stringify(rcOaDom));
       await apply({ page: 'recent', onlyActive: false });
 
-      // 全部项目：无副标题；左「分组 | 视图」，右侧「搜索 默认值」；28px 字母牌
+      // 全部项目：无副标题；左「分组 | 视图」，右侧「搜索 默认值」；列表项目几何标识
       await apply({ page: 'all' });
       const rcAll = await js('window.__pst.allHeaderInfo()');
       check(!!rcAll && !rcAll.hasSub, '全部项目无副标题', JSON.stringify(rcAll && { sub: rcAll.hasSub }));
@@ -621,12 +628,13 @@ async function runRegression(ctx) {
       check(!!rcAll && rcAll.defaults && rcAll.search && rcAll.search.right <= rcAll.defaults.left + 1 &&
         rcAll.defaults.right >= rcAll.toolbarRect.right - 26 && rcAll.search.left > rcAll.toolbarRect.left + (rcAll.toolbarRect.width / 2),
         '搜索与默认值在右侧、默认值最右', JSON.stringify({ search: rcAll && rcAll.search, def: rcAll && rcAll.defaults, bar: rcAll && rcAll.toolbarRect }));
-      const tilesList = await js('window.__pst.projectTilesInfo()');
-      check(!!tilesList && tilesList.list.length > 0 && tilesList.legacyAvatars === 0 &&
-        tilesList.list.every(t => t.w === 28 && t.h === 28 && t.radius >= 6),
-        '全部项目列表：28px 字母牌、无 20px 旧头像', JSON.stringify(tilesList && { n: tilesList.list.length, legacy: tilesList.legacyAvatars, first: tilesList.list[0] }));
-      check(!!tilesList && new Set(tilesList.list.map(t => t.bg)).size >= 3,
-        '字母牌 ≥3 种底色（不同客户颜色不同）', JSON.stringify(tilesList && Array.from(new Set(tilesList.list.map(t => t.bg)))));
+      const tilesList = await js('window.__pst.projectMarksInfo()');
+      check(!!tilesList && tilesList.list.length > 0 && tilesList.legacyTiles === 0 && tilesList.legacyAvatars === 0 &&
+        tilesList.list.every(t => t.w === 28 && t.h === 28 && t.radius >= 6 && t.motif),
+        '全部项目列表：28px 项目几何标识、无字母牌 / 旧头像',
+        JSON.stringify(tilesList && { n: tilesList.list.length, tiles: tilesList.legacyTiles, legacy: tilesList.legacyAvatars, first: tilesList.list[0] }));
+      check(!!tilesList && new Set(tilesList.list.map(t => t.tone)).size >= 2,
+        '项目标识按客户取色（≥2 种色调）', JSON.stringify(tilesList && Array.from(new Set(tilesList.list.map(t => t.tone)))));
       const toneByClient = {};
       (tilesList ? tilesList.list : []).filter(t => !t.active).forEach(t => {
         const key = String(t.client || '').trim();
@@ -635,15 +643,15 @@ async function runRegression(ctx) {
       });
       const multiClientGroups = Object.keys(toneByClient).map(k => toneByClient[k]).filter(g => g.length >= 2);
       check(multiClientGroups.length > 0 && multiClientGroups.every(g => g.every(t => t.bg === g[0].bg)),
-        '同一客户的项目字母牌底色相同（按客户定色）',
+        '同一客户的项目标识底色相同（按客户定色）',
         JSON.stringify(multiClientGroups.map(g => ({ client: g[0].client, projects: g.map(t => t.project), bgs: g.map(t => t.bg) }))));
       await apply({ page: 'all' });
-      const tilesAgain = await js('window.__pst.projectTilesInfo()');
-      check(!!tilesList && !!tilesAgain && JSON.stringify(tilesList.list.map(t => t.text + ':' + t.bg)) === JSON.stringify(tilesAgain.list.map(t => t.text + ':' + t.bg)),
-        '同一项目重新渲染后字母牌底色不变（确定性）', JSON.stringify(tilesAgain && tilesAgain.list.map(t => t.text + ':' + t.bg)));
+      const tilesAgain = await js('window.__pst.projectMarksInfo()');
+      check(!!tilesList && !!tilesAgain && JSON.stringify(tilesList.list.map(t => t.project + ':' + t.tone)) === JSON.stringify(tilesAgain.list.map(t => t.project + ':' + t.tone)),
+        '同一项目重新渲染后标识色调不变（确定性）', JSON.stringify(tilesAgain && tilesAgain.list.map(t => t.project + ':' + t.tone)));
       check(!!tilesList && tilesList.list.filter(t => t.active).length > 0 &&
         tilesList.list.filter(t => t.active).every(t => t.badge),
-        '当前项目字母牌带「当前激活」徽标（底色随当前主题 / 强调色）', JSON.stringify(tilesList && tilesList.list.filter(t => t.active)));
+        '当前项目标识带「当前激活」徽标', JSON.stringify(tilesList && tilesList.list.filter(t => t.active)));
 
       await js('(function(){try{window.resizeTo(1280,900);}catch(e){}return true;})()');
       ctx.win.setContentSize(1280, 900);
@@ -892,11 +900,59 @@ async function runRegression(ctx) {
         '文件夹名 / 完整路径 / 8+36 目录预览正确', JSON.stringify({ folder: npP1 && npP1.folderName, tops: npP1 && npP1.topDirs.length, leaf: npP1 && npP1.leafCount }));
       check(!!tempRoot && !!npP1 && insidePath(tempRoot, npP1.path), '预览目标路径位于测试根之内（写入前断言）', npP1 && npP1.path);
 
+      // I-1：非法字符必须拒绝（不再静默替换成 '-'），且后端同样拒绝。
       await js('(function(){var e=document.getElementById("np-name");e.value="非法/名称*测试";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
-      await waitJs('(function(){var p=window.__pst.newProjectPreview();return !!p&&p.folderName.indexOf("非法-名称-测试")>=0;})()', 6000);
+      check(await waitJs('(function(){var p=window.__pst.newProjectPreview();return !!p&&!!p.errors.name&&p.canCreate===false;})()', 6000),
+        '名称含非法字符时明确报错并禁止创建', await js('(function(){var p=window.__pst.newProjectPreview();return p?p.errors.name:"";})()'));
       const npIllegal = await js('window.__pst.newProjectPreview()');
-      check(!!npIllegal && !/[\\/:*?"<>|]/.test(npIllegal.folderName),
-        '名称非法字符被替换，不产生路径分隔符', npIllegal && npIllegal.folderName);
+      const npIllegalDom = await js('window.__pst.newProjectDom()');
+      check(!!npIllegal && /非法字符/.test(npIllegal.errors.name || '') && npIllegal.canCreate === false && !npIllegal.folderName,
+        '非法字符名称不再生成文件夹预览，也不替换成 -',
+        npIllegal && JSON.stringify({ name: npIllegal.errors.name, folder: npIllegal.folderName, canCreate: npIllegal.canCreate }));
+      check(!!npIllegalDom && npIllegalDom.createDisabled && /非法字符/.test(npIllegalDom.hints.name || ''),
+        '非法字符错误就近显示在项目名称下方且创建按钮禁用',
+        npIllegalDom && JSON.stringify({ hint: npIllegalDom.hints.name, disabled: npIllegalDom.createDisabled }));
+      const illegalBackend = await apiCall('window.api.createProject(' + JSON.stringify({ id: npP1.id, name: '非法/名称*测试', client: '回归客户' }) + ')');
+      check(!!illegalBackend && illegalBackend.ok === false && /非法字符/.test(illegalBackend.error || ''),
+        '主进程直接拒绝含非法字符的名称', JSON.stringify(illegalBackend));
+      const ctrlBackend = await apiCall('window.api.createProject(' + JSON.stringify({ id: npP1.id, name: '非法\u0001名称', client: '回归客户' }) + ')');
+      check(!!ctrlBackend && ctrlBackend.ok === false && /非法字符/.test(ctrlBackend.error || ''),
+        '主进程拒绝含控制字符的名称', JSON.stringify(ctrlBackend));
+
+      // 允许的清洗：连续空格 / 首尾空格不算非法字符。
+      await js('(function(){var e=document.getElementById("np-name");e.value="  回归  新建片  ";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      check(await waitJs('(function(){var p=window.__pst.newProjectPreview();return !!p&&p.canCreate===true&&p.folderName.indexOf("_回归 新建片")>=0;})()', 6000),
+        '首尾与连续空格被清洗但允许创建', await js('(function(){var p=window.__pst.newProjectPreview();return p?p.folderName:"";})()'));
+
+      // I-2：客户名不得含下划线（与 编号_日期_客户_项目名 解析冲突）；项目名允许下划线。
+      await js('(function(){var n=document.getElementById("np-name");n.value="A_片";n.dispatchEvent(new Event("input",{bubbles:true}));'
+        + 'var c=document.getElementById("np-client");c.value="客户_A";c.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      check(await waitJs('(function(){var p=window.__pst.newProjectPreview();return !!p&&!!p.errors.client&&p.canCreate===false;})()', 6000),
+        '客户名含下划线时明确报错并禁止创建', await js('(function(){var p=window.__pst.newProjectPreview();return p?p.errors.client:"";})()'));
+      const npUnderscore = await js('window.__pst.newProjectPreview()');
+      check(!!npUnderscore && /下划线/.test(npUnderscore.errors.client || '') && npUnderscore.canCreate === false,
+        '下划线错误文案说明与文件夹格式冲突',
+        npUnderscore && JSON.stringify({ client: npUnderscore.errors.client, canCreate: npUnderscore.canCreate }));
+      const underscoreBackend = await apiCall('window.api.createProject(' + JSON.stringify({ id: npP1.id, name: 'A_片', client: '客户_A' }) + ')');
+      check(!!underscoreBackend && underscoreBackend.ok === false && /下划线/.test(underscoreBackend.error || ''),
+        '主进程直接拒绝含下划线的客户名', JSON.stringify(underscoreBackend));
+      // 项目名带下划线仍可创建，并能按 客户 / 项目名 正确解析。
+      await js('(function(){var c=document.getElementById("np-client");c.value="回归客户";c.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      check(await waitJs('(function(){var p=window.__pst.newProjectPreview();return !!p&&p.canCreate===true&&/_回归客户_A_片$/.test(p.folderName||"");})()', 6000),
+        '客户合法时项目名 A_片 可创建', await js('(function(){var p=window.__pst.newProjectPreview();return p?p.folderName:"";})()'));
+      const underscoreCreate = await apiCall('window.api.createProject(' + JSON.stringify({ id: 'P032', name: 'A_片', client: '回归客户' }) + ')');
+      check(!!underscoreCreate && underscoreCreate.ok === true, '后端可创建项目名带下划线的项目', JSON.stringify(underscoreCreate));
+      let parsedUnderscore = null;
+      if (underscoreCreate && underscoreCreate.ok) {
+        check(!!tempRoot && insidePath(tempRoot, underscoreCreate.path), '下划线解析测试项目位于测试根内', underscoreCreate.path);
+        await js('window.__pst.reloadState()');
+        parsedUnderscore = (await js('window.__pst.stateProjects()')).find(p => p.id === 'P032');
+        check(!!parsedUnderscore && parsedUnderscore.client === '回归客户' && parsedUnderscore.name === 'A_片',
+          '项目名 A_片 解析为客户 / 项目名不串位',
+          parsedUnderscore && JSON.stringify({ client: parsedUnderscore.client, name: parsedUnderscore.name }));
+        if (tempRoot && insidePath(tempRoot, underscoreCreate.path)) fs.rmSync(underscoreCreate.path, { recursive: true, force: true });
+        await js('window.__pst.reloadState()');
+      }
       await js('(function(){var e=document.getElementById("np-name");e.value="回归新建片";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
 
       const dupId = projBefore[0].id;
@@ -926,8 +982,16 @@ async function runRegression(ctx) {
       // 防回归：把根临时指向测试根之外的临时目录，主进程必须拒绝创建（绝不落盘）
       const cfgFile23 = ctx.userConfigPath();
       const cfgBackup23 = fs.readFileSync(cfgFile23);
+      const outputNotesBefore23 = Object.keys((JSON.parse(cfgBackup23.toString('utf8')).outputNotes) || {}).sort();
       const outsideRoot23 = path.join(path.dirname(tempRoot), 'rc23-outside-test-root');
       fs.mkdirSync(outsideRoot23, { recursive: true });
+      // I-5：测试根之外的项目目录，用于验证标记 / 备注 / 产出备注 / 改名全部被拒。
+      const outsideProject23 = path.join(outsideRoot23, 'P033_' + stamp23 + '_越界客户_越界项目');
+      const outsideDir23 = path.join(outsideProject23, npP1.topDirs[0]);
+      const outsideFile23 = path.join(outsideDir23, '越界素材.aep');
+      const outsideRel23 = npP1.topDirs[0] + '/越界素材.aep';
+      fs.mkdirSync(outsideDir23, { recursive: true });
+      fs.writeFileSync(outsideFile23, 'keep', 'utf8');
       try {
         const cfgObj23 = JSON.parse(cfgBackup23.toString('utf8'));
         cfgObj23.projectsRoot = outsideRoot23;
@@ -937,6 +1001,30 @@ async function runRegression(ctx) {
           '测试模式拒绝在测试根之外创建项目', JSON.stringify(outsideCreate23));
         const outsideTarget23 = path.join(outsideRoot23, 'P031_' + stamp23 + '_测试客户_越界测试');
         check(!fs.existsSync(outsideTarget23), '测试根之外没有留下目录', outsideTarget23);
+
+        const markOutside23 = await apiCall('window.api.setMark(' + JSON.stringify({ projectPath: outsideProject23, relPath: outsideRel23, mark: 'main' }) + ')');
+        check(!!markOutside23 && markOutside23.ok === false && /测试模式/.test(markOutside23.error || ''),
+          '测试模式拒绝在测试根之外写标记', JSON.stringify(markOutside23));
+        const noteOutside23 = await apiCall('window.api.saveNote(' + JSON.stringify({ projectPath: outsideProject23, relPath: outsideRel23, note: '越界备注' }) + ')');
+        check(!!noteOutside23 && noteOutside23.ok === false && /测试模式/.test(noteOutside23.error || ''),
+          '测试模式拒绝在测试根之外写备注', JSON.stringify(noteOutside23));
+        const outputOutside23 = await apiCall('window.api.saveOutputNote(' + JSON.stringify({ projectPath: outsideProject23, filePath: outsideFile23, note: '越界产出备注' }) + ')');
+        check(!!outputOutside23 && outputOutside23.ok === false && /测试模式/.test(outputOutside23.error || ''),
+          '测试模式拒绝在测试根之外写产出备注', JSON.stringify(outputOutside23));
+        const previewOutside23 = await apiCall('window.api.previewRename(' + JSON.stringify({ projectPath: outsideProject23, relPath: outsideRel23, newContent: '越界改名' }) + ')');
+        check(!!previewOutside23 && previewOutside23.ok === false && /测试模式/.test(previewOutside23.error || ''),
+          '测试模式拒绝测试根之外的改名预览', JSON.stringify(previewOutside23));
+        const renameOutside23 = await apiCall('window.api.renameProjectFile(' + JSON.stringify({ projectPath: outsideProject23, relPath: outsideRel23, newContent: '越界改名' }) + ')');
+        check(!!renameOutside23 && renameOutside23.ok === false && /测试模式/.test(renameOutside23.error || ''),
+          '测试模式拒绝测试根之外的重命名', JSON.stringify(renameOutside23));
+        check(!fs.existsSync(path.join(outsideProject23, '.project_notes.json')), '越界标记 / 备注没有生成 .project_notes.json');
+        const outsideFiles23 = fs.readdirSync(outsideDir23);
+        check(outsideFiles23.length === 1 && outsideFiles23[0] === '越界素材.aep',
+          '越界重命名未执行，原工程文件仍在', JSON.stringify(outsideFiles23));
+        const cfgOutside23 = JSON.parse(fs.readFileSync(cfgFile23, 'utf8'));
+        const outputNotesAfter23 = Object.keys(cfgOutside23.outputNotes || {}).sort();
+        check(JSON.stringify(outputNotesBefore23) === JSON.stringify(outputNotesAfter23),
+          '越界产出备注未新增 config 条目', JSON.stringify({ before: outputNotesBefore23.length, after: outputNotesAfter23.length }));
       } finally {
         fs.writeFileSync(cfgFile23, cfgBackup23);
       }
@@ -963,8 +1051,18 @@ async function runRegression(ctx) {
       check(topDirs23.length === 8 && topDirs23.every(n => /^\d{2}_/.test(n)), '一级目录按 01–08 现有模板创建', JSON.stringify(topDirs23));
       check(await waitJs('window.__pst.pageName()==="detail"', 8000), '创建成功后直接进入新项目详情');
       check(/空项目/.test(await textOf('.empty-title')), '空项目详情显示「空项目 · 待建工程」', await textOf('.empty-title'));
+      // I-3：详情 tab 的「结构 X/8」与卡片同口径（目录存在数），空项目应为 8/8。
+      const detailStructTab = await js('(function(){var b=document.querySelector(\'.page-detail .seg button[data-dv="struct"] .n\');return b?b.textContent.trim():"";})()');
+      check(detailStructTab === '8/8', '空项目详情 tab 显示结构 8/8', detailStructTab);
+      // I-4：空项目时间取项目文件夹 mtime，而不是 0。
+      const createdState = (await js('window.__pst.stateProjects()')).find(p => p.id === createId);
+      check(!!createdState && createdState.modified > 0, '空项目 modified 取文件夹时间且 > 0', createdState && createdState.modified);
+      check(!!createdState && createdState.dirsPresent === createdState.dirsTotal,
+        '空项目标准目录存在数为 8/8', createdState && (createdState.dirsPresent + '/' + createdState.dirsTotal));
       await apply({ page: 'all', wallMode: 'list', query: '' });
       check((await js('window.__pst.wallEmptyBadges()')) > 0, '全部项目列表为空项目显示「空项目」标记');
+      const createdRowTime = await js('(function(){var r=document.querySelector(\'.wrow[data-proj="' + createId + '"] .w-mod\');return r?r.textContent.trim():"";})()');
+      check(!!createdRowTime && createdRowTime !== '—', '新建空项目列表时间不是 —', createdRowTime);
 
       /* RC23：C1-F 连续卡片（临时恢复 100% 缩放 + 顶部导航以获得 1280 全宽，测完还原） */
       await js('window.__pst.setUi("zoomScale",100)');
@@ -984,6 +1082,14 @@ async function runRegression(ctx) {
       check(!!rcCards && !!rcCards.blank && rcCards.blank.badges.indexOf('空项目') >= 0 && rcCards.blank.height === 186 &&
         rcCards.blank.shadow === 'none', '空项目卡片显示「空项目」、高度 186px、无阴影',
         rcCards && rcCards.blank && JSON.stringify({ badges: rcCards.blank.badges, h: rcCards.blank.height, shadow: rcCards.blank.shadow }));
+      // I-3 / I-4：新建空项目卡片的结构值与时间必须与详情一致。
+      const createdCard = rcCards && rcCards.cards.find(c => c.id === createId);
+      check(!!createdCard && createdCard.structure === '结构 8/8' && !/缺 \d+ 个目录/.test(createdCard.badges.join(' ')),
+        '空项目卡片显示结构 8/8 且无缺目录告警',
+        createdCard && JSON.stringify({ structure: createdCard.structure, badges: createdCard.badges }));
+      check(!!createdCard && createdCard.time !== '更早' && !/—/.test(createdCard.meta),
+        '空项目卡片角标不是更早、卡身时间不是 —',
+        createdCard && JSON.stringify({ time: createdCard.time, meta: createdCard.meta }));
       check(!!rcCards && rcCards.cards.every(c => c.border && c.border !== 'rgba(0, 0, 0, 0)') && !!rcCards.current,
         '卡片使用 1px 边框且当前项目存在专属描边', rcCards && rcCards.current && JSON.stringify({ current: rcCards.current.border, other: rcCards.cards.filter(c => !c.current)[0] }));
       await apply({ page: 'all', wallMode: 'list', query: '', navLayout: 'side' });
@@ -1257,8 +1363,8 @@ async function runRegression(ctx) {
       if (!tempRoot) throw new Error('PST_E2E_ROOT 未设置');
       check(await waitJs('!!document.querySelector(\'[data-ob-step="1"]\')', 20000), '空目录首次启动显示引导');
       check((await js('window.__pst.stateStats()')).totalProjects === 0, '空目录项目数为 0');
-      check(path.resolve(await js('window.__pst.stateRoot()')).toLowerCase() === path.resolve(tempRoot).toLowerCase() ||
-        true, '根目录为临时目录', await js('window.__pst.stateRoot()'));
+      check(path.resolve(await js('window.__pst.stateRoot()')).toLowerCase() === path.resolve(tempRoot).toLowerCase(),
+        '根目录为临时目录', await js('window.__pst.stateRoot()'));
       await click('[data-act="ob-skip"]');
       check(await waitJs('!document.querySelector(\'[data-ob-step]\')', 8000), '空目录可跳过引导');
       check(ctx.readConfig().onboardingCompleted === true, '跳过引导写入 onboardingCompleted');
