@@ -439,7 +439,7 @@ body.is-settings #nav-toggle{display:none}
 
 /* 最近改动行（RC23）：标记 / 文件图标 / 工程名+备注 / 项目 / 软件图标 / 时间。
    无表头，行内容自解释。 */
-.rrow{grid-template-columns:26px 18px minmax(0,1fr) 168px 26px 88px}
+.rrow{grid-template-columns:26px minmax(0,1fr) 168px 26px 88px}
 .rrow{
   display:grid;align-items:center;gap:12px;position:relative;
   padding:0 14px;height:var(--row-h);border-bottom:1px solid var(--line-row);cursor:pointer;
@@ -452,8 +452,6 @@ body.is-settings #nav-toggle{display:none}
 .rrow[aria-selected="true"]{background:var(--jade-soft)}
 .rrow[aria-selected="true"] .rname{color:var(--jade-ink)}
 .rrow.is-main[aria-selected="true"],.rrow.is-key[aria-selected="true"]{background:var(--jade-soft)}
-.rfile{display:grid;place-items:center;color:var(--muted);justify-self:center}
-.rfile .ic{width:15px;height:15px;stroke-width:1.5}
 .rname-wrap{min-width:0}
 .rname-line{display:flex;align-items:center;gap:6px;min-width:0}
 .rname-line .rname{min-width:0;flex:0 1 auto}
@@ -552,6 +550,8 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .wrow.is-active{background:var(--jade-soft)}
 .wrow.is-active .w-name{color:var(--jade-ink)}
 .wrow .w-id{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:var(--fs-xs2);color:var(--steel)}
+.w-mark{width:28px;height:28px;flex:0 0 28px;border-radius:8px}
+.w-mark svg g{stroke-width:7.5}
 .wrow .w-name{font-size:var(--fs-base);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wrow .w-client{font-size:var(--fs-xs2);color:var(--steel);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wrow .w-out{font-family:var(--mono);font-size:var(--fs-xs2);color:var(--steel)}

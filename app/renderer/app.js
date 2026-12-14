@@ -588,7 +588,6 @@ function recentRowHtml(it){
   var isCur = activeId() && it.projId === activeId();
   return '<div class="rrow' + markRowClass(it.mark) + '" data-key="' + esc(it.key) + '" aria-selected="' + (S.selected === it.key) + '">' +
     markHtml(it.mark) +
-    '<span class="rfile" aria-hidden="true">' + ic('file', 15) + '</span>' +
     '<div class="rname-wrap" style="min-width:0">' +
       '<div class="rname-line"><span class="rname" title="' + esc(it.name) + '">' + esc(it.name) + '</span>' + markLabelHtml(it.mark) + '</div>' +
       '<div class="rnote' + (it.note ? '' : ' is-empty') + '" title="' + esc(it.note ? firstLine(it.note) : '无备注') + '">' + esc(it.note ? firstLine(it.note) : '无备注') + '</div>' +
@@ -846,7 +845,7 @@ function wallRowHtml(p){
   var isActive = activeId() && p.id === activeId();
   var empty = (p.count || 0) === 0;
   return '<div class="wrow' + (isActive ? ' is-active' : '') + '" data-proj="' + esc(p.id) + '">' +
-    '<div class="w-id">' + projectTile(p.name, p.client, isActive) + '<span>' + esc(p.id) + '</span></div>' +
+    '<div class="w-id">' + projectMarkHtml(p, 'w-mark') + '<span>' + esc(p.id) + '</span></div>' +
     '<div class="w-name">' + esc(p.name) + '</div>' +
     '<div class="w-client">' + esc(p.client || '—') + '</div>' +
     '<div class="r num">' + p.count + '</div>' +
@@ -4143,8 +4142,7 @@ window.__pst = {
       toolbarOverflow: toolbar ? toolbar.scrollWidth > toolbar.clientWidth + 1 : null,
       row: row ? { height: Math.round(row.getBoundingClientRect().height), cols: getComputedStyle(row).gridTemplateColumns } : null,
       rowParts: row ? {
-        mark: !!row.querySelector('.mark'), file: !!row.querySelector('.rfile'),
-        name: !!row.querySelector('.rname'), project: !!row.querySelector('.rproj'),
+        mark: !!row.querySelector('.mark'), name: !!row.querySelector('.rname'), project: !!row.querySelector('.rproj'),
         kindIcon: !!row.querySelector('.kicon img'), kindText: !!row.querySelector('.kind'),
         time: !!row.querySelector('.rtime'), timeRight: (function(){ var t = row.querySelector('.rtime'); return t ? getComputedStyle(t).textAlign : ''; })()
       } : null

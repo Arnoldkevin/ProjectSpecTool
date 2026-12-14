@@ -779,9 +779,9 @@ async function runRegression(ctx) {
         '最近改动删除四列表头（无 .thead / .thead-er）', r23Head && JSON.stringify({ headers: r23Head.headers, flat: r23Head.flatHeaders }));
       check(!!r23Head && r23Head.searchBelowGroup && r23Head.searchRightAligned && r23Head.toolbarOverflow === false,
         '搜索框位于分组行下一行右端、工具条不溢出', r23Head && JSON.stringify({ group: r23Head.groupRow, search: r23Head.search, overflow: r23Head.toolbarOverflow }));
-      check(!!r23Head && r23Head.rowParts && r23Head.rowParts.mark && r23Head.rowParts.file && r23Head.rowParts.name &&
+      check(!!r23Head && r23Head.rowParts && r23Head.rowParts.mark && r23Head.rowParts.name &&
         r23Head.rowParts.project && r23Head.rowParts.kindIcon && !r23Head.rowParts.kindText && r23Head.rowParts.timeRight === 'right',
-        '最近改动行自解释：标记 / 文件 / 名称+备注 / 项目 / 软件图标 / 时间右对齐', r23Head && JSON.stringify(r23Head.rowParts));
+        '最近改动行自解释：标记 / 名称+备注 / 项目 / 软件图标 / 时间右对齐', r23Head && JSON.stringify(r23Head.rowParts));
       const r23Sw = await js('window.__pst.softwareKindAudit()');
       check(!!r23Sw && r23Sw.count > 0 && r23Sw.textBadges === 0 &&
         r23Sw.imgs.every(i => i.loaded && i.box && i.box.w >= 16 && i.box.w <= 18 && i.title && i.aria &&

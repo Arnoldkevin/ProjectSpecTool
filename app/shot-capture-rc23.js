@@ -142,9 +142,9 @@ async function runShotCapture({ win, dir, mode, state }) {
   check(!!rh && rh.seg && rh.toggle && rh.search && rh.seg.right < rh.search.left && rh.toggle.left > rh.seg.right - 1,
     '左侧保留 全部/AE/C4D/BL/PR 与「只看当前项目」', rh && JSON.stringify({ seg: rh.seg, toggle: rh.toggle, search: rh.search }));
   check(!!rh && rh.toolbarOverflow === false, '1280：工具条不溢出、不换行乱掉', rh && rh.toolbarOverflow);
-  check(!!rh && rh.rowParts && rh.rowParts.mark && rh.rowParts.file && rh.rowParts.name && rh.rowParts.project &&
+  check(!!rh && rh.rowParts && rh.rowParts.mark && rh.rowParts.name && rh.rowParts.project &&
     rh.rowParts.kindIcon && rh.rowParts.time && !rh.rowParts.kindText && rh.rowParts.timeRight === 'right',
-    '行内容自解释：标记 / 文件图标 / 文件名+备注 / 项目 chip / 软件图标 / 时间右对齐',
+    '行内容自解释：标记 / 文件名+备注 / 项目 chip / 软件图标 / 时间右对齐',
     rh && JSON.stringify(rh.rowParts));
   check(!!rh && rh.row && rh.row.height === 58, '最近改动行高保持 58px（标准间距）', rh && rh.row && rh.row.height);
   const sw = await js('window.__pst.softwareKindAudit()');
