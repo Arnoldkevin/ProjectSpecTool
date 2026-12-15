@@ -1,8 +1,8 @@
 {
   "name": "project-spec-tool",
   "productName": "项目规范助手",
-  "version": "3.0.0-rc.25",
-  "description": "项目规范助手 v3.0 RC25 桌面版",
+  "version": "3.0.0-rc.26",
+  "description": "项目规范助手 v3.0 RC26 桌面版",
   "main": "main.js",
   "author": "ProjectSpecTool",
   "license": "MIT",
@@ -68,6 +68,10 @@
         "to": "plugin-src/config.example.json"
       },
       {
+        "from": "../rules.json",
+        "to": "plugin-src/rules.json"
+      },
+      {
         "from": "../demo-projects",
         "to": "demo-projects"
       }
@@ -98,7 +102,7 @@
       "createDesktopShortcut": true,
       "deleteAppDataOnUninstall": false
     },
-    "artifactName": "ProjectSpecTool_v3.0_RC25_Setup.${ext}"
+    "artifactName": "ProjectSpecTool_v3.0_RC26_Setup.${ext}"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"

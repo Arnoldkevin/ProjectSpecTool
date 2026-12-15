@@ -606,6 +606,9 @@ function planProjectCreate(payload) {
     idPrefix: rc.prefix,
     idDigits: rc.digits,
     id,
+    name,
+    client,
+    filePrefix: defaultFilePrefix(client, name),
     folderName,
     path: target,
     topDirs: topLevelDirs(rules),
@@ -639,6 +642,20 @@ function createProjectFromTemplate(payload) {
       if (!isInsideOrEqual(plan.path, full)) throw new Error('标准目录越界：' + rel);
       fs.mkdirSync(full, { recursive: true });
     }
+    // RC26：写入项目标识 .project_spec.json（与 v2.x 同一份结构），AE/C4D/Blender 插件靠它识别
+    // 当前工程所属项目；此前 v3 新建项目不写此文件，插件无法识别，只能回退到“上一个项目”。
+    const cfg = readConfigObject();
+    const meta = {
+      projectId: plan.id,
+      startDate: plan.date,
+      clientName: plan.client,
+      projectName: plan.name,
+      filePrefix: plan.filePrefix,
+      defaultAuthor: String(cfg.defaultAuthor || '')
+    };
+    const metaPath = path.join(plan.path, '.project_spec.json');
+    if (!isInsideOrEqual(plan.path, metaPath)) throw new Error('标准目录越界：.project_spec.json');
+    writeJsonAtomic(metaPath, meta);
   } catch (e) {
     let rollback = '已删除本次创建的目录';
     try {

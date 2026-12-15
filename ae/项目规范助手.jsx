@@ -55,7 +55,13 @@
             .replace(/\\/g, "\\\\")
             .replace(/"/g, '\\"')
             .replace(/\r/g, "\\r")
-            .replace(/\n/g, "\\n");
+            .replace(/\n/g, "\\n")
+            .replace(/\t/g, "\\t")
+            .replace(/\f/g, "\\f")
+            .replace(/[\x00-\x08\x0b\x0e-\x1f]/g, function (ch) {
+                var hex = ch.charCodeAt(0).toString(16);
+                return "\\u" + ("0000" + hex).slice(-4);
+            });
     }
 
     function serializeJson(val, indentLevel) {
@@ -359,7 +365,21 @@
         return "";
     }
 
+    function getV3ConfigPath() {
+        var appData = "";
+        try { appData = $.getenv("APPDATA"); } catch (e0) { appData = ""; }
+        if (!appData) {
+            try { if (Folder.userData) appData = Folder.userData.fsName; } catch (e1) {}
+        }
+        if (!appData) return "";
+        return normalizePath(trimStr(appData)).replace(/\/+$/, "") + "/项目规范助手/config.json";
+    }
+
     function getGlobalConfigPath() {
+        // RC26：优先读写 v3 桌面端配置（%APPDATA%\项目规范助手\config.json），
+        // 与桌面端切换当前项目共用同一份配置；未装/未运行过 v3 时回退旧版工具目录 config.json。
+        var v3Path = getV3ConfigPath();
+        if (v3Path && (new File(v3Path)).exists) return v3Path;
         var root = resolveToolRoot();
         return root ? (root + "/config.json") : "";
     }
@@ -367,14 +387,21 @@
     function loadGlobalConfig() {
         var cfgPath = getGlobalConfigPath();
         var cfg = cfgPath ? parseJsonSafe(readTextFile(cfgPath)) : null;
-        if (!cfg) {
-            cfg = {
-                projectsRoot: "D:\\Project\\2026",
-                defaultAuthor: "",
-                lastProjectPath: "",
-                defaultResolution: "1080p"
-            };
+        if (!cfg || typeof cfg !== "object" || (cfg instanceof Array)) {
+            // RC26：v3 配置损坏/为空时回退旧版工具目录配置，不直接丢成默认值
+            var v3Path = getV3ConfigPath();
+            var root = resolveToolRoot();
+            var legacyPath = root ? (root + "/config.json") : "";
+            if (v3Path && cfgPath === v3Path && legacyPath) {
+                var legacyCfg = parseJsonSafe(readTextFile(legacyPath));
+                if (legacyCfg && typeof legacyCfg === "object" && !(legacyCfg instanceof Array)) cfg = legacyCfg;
+            }
         }
+        if (!cfg || typeof cfg !== "object" || (cfg instanceof Array)) cfg = {};
+        if (!cfg.projectsRoot) cfg.projectsRoot = "D:\\Project\\2026";
+        if (typeof cfg.defaultAuthor !== "string") cfg.defaultAuthor = "";
+        if (typeof cfg.lastProjectPath !== "string") cfg.lastProjectPath = "";
+        if (typeof cfg.defaultResolution !== "string" || !cfg.defaultResolution) cfg.defaultResolution = "1080p";
         return cfg;
     }
 
@@ -456,15 +483,24 @@
         return expandSpecTemplate(s.substring(0, idx), vars);
     }
 
+    function isProjectRootFolder(folderObj) {
+        if (!folderObj) return false;
+        if ((new File(folderObj.fsName + "/.project_spec.json")).exists) return true;
+        var nm = decodeURI(folderObj.name);
+        // RC26：兼容 v3 新建但缺标识文件的项目目录（P044_20261214_客户_项目）
+        return /^P\d+_\d{8}_/.test(nm);
+    }
+
     function findProjectFromCurrentAep() {
         if (!app.project || !app.project.file) return null;
         var cur = app.project.file.parent;
-        for (var i = 0; i < 6 && cur; i++) {
-            var metaFile = new File(cur.fsName + "/.project_spec.json");
-            if (metaFile.exists) {
+        for (var i = 0; i < 8 && cur; i++) {
+            if (isProjectRootFolder(cur)) {
                 return cur.fsName;
             }
-            cur = cur.parent;
+            var parent = cur.parent;
+            if (!parent || parent.fsName === cur.fsName) break;
+            cur = parent;
         }
         return null;
     }
@@ -1011,13 +1047,43 @@
             }
         }
 
+        var lastSyncedAepPath = null;
+
+        function currentAepPathKey() {
+            if (!app.project || !app.project.file) return "";
+            return normalizePath(app.project.file.fsName).toLowerCase();
+        }
+
         function refreshState() {
+            var prevKey = lastSyncedAepPath;
+            var curKey = currentAepPathKey();
+            var aepChanged = (prevKey !== null && curKey !== prevKey);
             var cfg = loadGlobalConfig();
+            var detectedPath = findProjectFromCurrentAep();
             projects = listManagedProjects(cfg);
+            // RC26：当前工程所属项目若不在项目根目录列表里（如工程被移到别处），
+            // 也加入下拉列表并按它选中，绝不回退到上一个项目。
+            if (detectedPath) {
+                var detFound = false;
+                for (var di = 0; di < projects.length; di++) {
+                    if (normalizePath(projects[di].path).toLowerCase() === normalizePath(detectedPath).toLowerCase()) {
+                        detFound = true;
+                        break;
+                    }
+                }
+                if (!detFound) {
+                    var detFolder = new Folder(detectedPath);
+                    var detMeta = readProjectMeta(detectedPath);
+                    projects.push({
+                        name: decodeURI(detFolder.name),
+                        path: detFolder.fsName,
+                        prefix: (detMeta && detMeta.filePrefix) ? detMeta.filePrefix : decodeURI(detFolder.name)
+                    });
+                }
+            }
             ddProj.removeAll();
             ddProj.add("item", "（请选择项目...）");
 
-            var detectedPath = findProjectFromCurrentAep();
             var targetPath = detectedPath || cfg.lastProjectPath || "";
             var selIdx = 0;
 
@@ -1045,17 +1111,56 @@
             etAuthor.text = cfg.defaultAuthor || "";
 
             var parsedMod = parseModuleFromCurrentAep();
-            if (parsedMod) etModule.text = parsedMod;
+            if (parsedMod) {
+                etModule.text = parsedMod;
+            } else if (aepChanged) {
+                // 切到未保存的新工程时，不沿用上一个工程的模块名/渲染名
+                etModule.text = "主合成";
+            }
             updateNamePreview();
 
             if (chkAutoGrab.value && app.project && app.project.activeItem instanceof CompItem) {
                 etRenderName.text = app.project.activeItem.name;
+            } else if (aepChanged) {
+                etRenderName.text = "";
             }
             txtStatus.text = selIdx > 0
                 ? ("就绪：" + projects[selIdx - 1].name)
                 : (projects.length > 0 ? "当前未选定项目（请在顶部下拉选择）" : "未找到项目，请先用桌面【项目规范助手】建项");
             refreshBookmarksUI();
             refreshListUI("");
+            lastSyncedAepPath = currentAepPathKey();
+        }
+
+        function ensureProjectSyncedWithAep() {
+            var key = currentAepPathKey();
+            if (lastSyncedAepPath !== null && key === lastSyncedAepPath) return false;
+            refreshState();
+            return true;
+        }
+
+        function watchAepChange() {
+            try {
+                var vis = true;
+                try { vis = !(win && win.visible === false); } catch (eVis) { vis = true; }
+                if (!vis) return;
+                ensureProjectSyncedWithAep();
+            } catch (eWatch) {}
+        }
+
+        // RC26：AE 没有“打开工程”事件回调，用 app.scheduleTask 定时检查当前工程路径；
+        // 在 AE 里打开/另存为/新建了别的工程后，面板自动切到该工程所属项目（不再停在上一个项目）。
+        $.global.__pstAeWatchTick = function () {
+            try {
+                if (typeof $.global.__pstAeWatchFn === "function") $.global.__pstAeWatchFn();
+            } catch (eTick) {}
+        };
+        $.global.__pstAeWatchFn = watchAepChange;
+        if (!$.global.__pstAeWatchScheduled) {
+            try {
+                app.scheduleTask("__pstAeWatchTick()", 800, true);
+                $.global.__pstAeWatchScheduled = true;
+            } catch (eSched) {}
         }
 
         lstFiles.onChange = function () {
@@ -1145,6 +1250,7 @@
         };
 
         btnSaveCurNote.onClick = function () {
+            ensureProjectSyncedWithAep();
             var p = getSelectedProject();
             if (!p || !app.project || !app.project.file) {
                 alert("请先保存当前 AE 工程，再保存备忘。");
@@ -1170,10 +1276,16 @@
                 alert("未定位到 ProjectSpecTool 工具目录。\n请先手动运行一次《项目规范助手.exe》或执行一键安装脚本以登记目录位置。");
                 return;
             }
-            var exeFile = new File(root + "/项目规范助手.exe");
-            if (exeFile.exists) {
-                exeFile.execute();
-                return;
+            var exeCandidates = [
+                root + "/项目规范助手.exe",
+                normalizePath(root).replace(/\/+$/, "") + "/../../项目规范助手.exe"
+            ];
+            for (var ei = 0; ei < exeCandidates.length; ei++) {
+                var exeFile = new File(exeCandidates[ei]);
+                if (exeFile.exists) {
+                    exeFile.execute();
+                    return;
+                }
             }
             var batFile = new File(root + "/启动项目规范助手.bat");
             if (batFile.exists) {
@@ -1343,6 +1455,11 @@
                 out.ok = true;
                 out.name = info.name;
                 out.targetPath = info.targetPath;
+                // RC26：补全返回字段（输出渲染路径需要 rawDir / fileName）
+                out.rawDir = info.rawDir;
+                out.fileName = info.fileName;
+                out.dir = info.dir;
+                out.exists = info.exists;
                 dlg.close(1);
             };
             btnCancel.onClick = function () { dlg.close(0); };
@@ -1353,6 +1470,7 @@
         }
 
         function saveAep(mode) {
+            ensureProjectSyncedWithAep();
             var p = getSelectedProject();
             if (!p) {
                 alert("请先在上方选择一个项目！");
@@ -1408,6 +1526,7 @@
             }
 
             app.project.save(outFile);
+            lastSyncedAepPath = currentAepPathKey();
             txtProjBadge.text = "来源：本工程所属项目（已识别）";
 
             var newRel = getRelPathInProject(p.path, outFile.fsName);
@@ -1443,6 +1562,7 @@
         etAuthor.onChanging = function () { updateNamePreview(); };
 
         function queueRender(mode) {
+            ensureProjectSyncedWithAep();
             var p = getSelectedProject();
             if (!p) {
                 alert("请先在上方选择一个项目！");

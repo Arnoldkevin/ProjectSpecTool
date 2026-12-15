@@ -53,34 +53,76 @@ def get_tool_root():
     return ""
 
 
+def get_v3_config_path():
+    appdata = os.environ.get("APPDATA", "").strip()
+    if not appdata:
+        return ""
+    return os.path.join(appdata, "项目规范助手", "config.json")
+
+
 def get_global_cfg_path():
+    # RC26：优先读写 v3 桌面端配置（%APPDATA%\项目规范助手\config.json），
+    # 与桌面端切换当前项目共用同一份配置；未装/未运行过 v3 时回退旧版工具目录 config.json。
+    v3_path = get_v3_config_path()
+    if v3_path and os.path.isfile(v3_path):
+        return v3_path
     root = get_tool_root()
     return os.path.join(root, "config.json") if root else ""
 
 
+def _read_json_dict(path):
+    if not path or not os.path.isfile(path):
+        return None
+    try:
+        with open(path, "r", encoding="utf-8-sig") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
 def load_global_config():
     cfg_path = get_global_cfg_path()
-    if cfg_path and os.path.exists(cfg_path):
-        try:
-            with open(cfg_path, "r", encoding="utf-8-sig") as f:
-                return json.load(f)
-        except Exception:
-            pass
-    return {
-        "projectsRoot": r"D:\Project\2026",
-        "defaultAuthor": "",
-        "lastProjectPath": "",
-        "defaultResolution": "1080p",
-    }
+    data = _read_json_dict(cfg_path)
+    if data is None:
+        # RC26：选中的 v3 配置损坏/为空（非 JSON 对象）时回退旧版工具目录配置
+        v3_path = get_v3_config_path()
+        if v3_path and cfg_path == v3_path:
+            root = get_tool_root()
+            if root:
+                data = _read_json_dict(os.path.join(root, "config.json"))
+    if data is None:
+        data = {}
+    if not isinstance(data.get("projectsRoot"), str) or not data.get("projectsRoot"):
+        data["projectsRoot"] = r"D:\Project\2026"
+    if not isinstance(data.get("defaultAuthor"), str):
+        data["defaultAuthor"] = ""
+    if not isinstance(data.get("lastProjectPath"), str):
+        data["lastProjectPath"] = ""
+    if not isinstance(data.get("defaultResolution"), str) or not data.get("defaultResolution"):
+        data["defaultResolution"] = "1080p"
+    return data
 
 
 def save_global_config(cfg):
     cfg_path = get_global_cfg_path()
     if not cfg_path:
         raise RuntimeError("未定位到 ProjectSpecTool 工具目录，请先运行一次《项目规范助手.exe》或执行一键安装。")
-    os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
-    with open(cfg_path, "w", encoding="utf-8") as f:
-        json.dump(cfg, f, ensure_ascii=False, indent=2)
+    folder = os.path.dirname(cfg_path)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    tmp_path = cfg_path + ".tmp.%d" % os.getpid()
+    try:
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, ensure_ascii=False, indent=2)
+        os.replace(tmp_path, cfg_path)
+    except Exception:
+        try:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+        except Exception:
+            pass
+        raise
 
 
 def get_default_rules():
@@ -193,20 +235,49 @@ def read_project_meta(proj_path):
     }
 
 
+def is_project_root(path):
+    if not path or not os.path.isdir(path):
+        return False
+    if os.path.exists(os.path.join(path, ".project_spec.json")):
+        return True
+    name = os.path.basename(path.rstrip("\\/"))
+    # RC26：兼容 v3 新建但缺标识文件的项目目录（P044_20261214_客户_项目）
+    return bool(re.match(r"^P\d+_\d{8}_", name))
+
+
 def find_project_from_filepath(filepath):
     if not filepath:
         return None
     cur = os.path.dirname(os.path.abspath(filepath))
-    for _ in range(7):
+    for _ in range(8):
         if not cur:
             break
-        if os.path.exists(os.path.join(cur, ".project_spec.json")):
+        if is_project_root(cur):
             return os.path.normpath(cur)
         parent = os.path.dirname(cur)
         if parent == cur:
             break
         cur = parent
     return None
+
+
+def ensure_project_listed(projects, proj_path):
+    """把当前工程所属项目并入列表（不在管理根目录里的项目也能选中）。返回是否新增。"""
+    if not proj_path:
+        return False
+    norm = os.path.normpath(proj_path)
+    key = norm.lower()
+    for p in projects:
+        if os.path.normpath(p.get("path", "")).lower() == key:
+            return False
+    name = os.path.basename(norm)
+    meta = read_project_meta(norm) or {}
+    projects.append({
+        "name": name,
+        "path": norm,
+        "prefix": meta.get("filePrefix") or default_prefix_from_folder(name),
+    })
+    return True
 
 
 def list_managed_projects(cfg=None):
@@ -591,10 +662,15 @@ def launch_desktop_tool():
     root = get_tool_root()
     if not root:
         return False, "未定位到 ProjectSpecTool 目录"
-    exe_path = os.path.join(root, "项目规范助手.exe")
-    if os.path.isfile(exe_path):
-        subprocess.Popen([exe_path], cwd=root)
-        return True, exe_path
+    # RC26：v3 桌面端部署后工具目录是 <安装目录>/resources/plugin-src，exe 在往上两级
+    exe_candidates = [
+        os.path.join(root, "项目规范助手.exe"),
+        os.path.normpath(os.path.join(root, "..", "..", "项目规范助手.exe")),
+    ]
+    for exe_path in exe_candidates:
+        if os.path.isfile(exe_path):
+            subprocess.Popen([exe_path], cwd=os.path.dirname(exe_path))
+            return True, exe_path
     ps1_path = os.path.join(root, "ProjectSpecTool.ps1")
     if os.path.isfile(ps1_path):
         subprocess.Popen(
@@ -602,4 +678,4 @@ def launch_desktop_tool():
             cwd=root,
         )
         return True, ps1_path
-    return False, exe_path
+    return False, exe_candidates[0]

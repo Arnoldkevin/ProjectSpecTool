@@ -53,34 +53,76 @@ def get_tool_root():
     return ""
 
 
+def get_v3_config_path():
+    appdata = os.environ.get("APPDATA", "").strip()
+    if not appdata:
+        return ""
+    return os.path.join(appdata, "项目规范助手", "config.json")
+
+
 def get_global_cfg_path():
+    # RC26：优先读写 v3 桌面端配置（%APPDATA%\项目规范助手\config.json），
+    # 与桌面端切换当前项目共用同一份配置；未装/未运行过 v3 时回退旧版工具目录 config.json。
+    v3_path = get_v3_config_path()
+    if v3_path and os.path.isfile(v3_path):
+        return v3_path
     root = get_tool_root()
     return os.path.join(root, "config.json") if root else ""
 
 
+def _read_json_dict(path):
+    if not path or not os.path.isfile(path):
+        return None
+    try:
+        with open(path, "r", encoding="utf-8-sig") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
 def load_global_config():
     cfg_path = get_global_cfg_path()
-    if cfg_path and os.path.exists(cfg_path):
-        try:
-            with open(cfg_path, "r", encoding="utf-8-sig") as f:
-                return json.load(f)
-        except Exception:
-            pass
-    return {
-        "projectsRoot": r"D:\Project\2026",
-        "defaultAuthor": "",
-        "lastProjectPath": "",
-        "defaultResolution": "1080p",
-    }
+    data = _read_json_dict(cfg_path)
+    if data is None:
+        # RC26：选中的 v3 配置损坏/为空（非 JSON 对象）时回退旧版工具目录配置
+        v3_path = get_v3_config_path()
+        if v3_path and cfg_path == v3_path:
+            root = get_tool_root()
+            if root:
+                data = _read_json_dict(os.path.join(root, "config.json"))
+    if data is None:
+        data = {}
+    if not isinstance(data.get("projectsRoot"), str) or not data.get("projectsRoot"):
+        data["projectsRoot"] = r"D:\Project\2026"
+    if not isinstance(data.get("defaultAuthor"), str):
+        data["defaultAuthor"] = ""
+    if not isinstance(data.get("lastProjectPath"), str):
+        data["lastProjectPath"] = ""
+    if not isinstance(data.get("defaultResolution"), str) or not data.get("defaultResolution"):
+        data["defaultResolution"] = "1080p"
+    return data
 
 
 def save_global_config(cfg):
     cfg_path = get_global_cfg_path()
     if not cfg_path:
         raise RuntimeError("未定位到 ProjectSpecTool 工具目录，请先运行一次《项目规范助手.exe》或执行一键安装。")
-    os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
-    with open(cfg_path, "w", encoding="utf-8") as f:
-        json.dump(cfg, f, ensure_ascii=False, indent=2)
+    folder = os.path.dirname(cfg_path)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    tmp_path = cfg_path + ".tmp.%d" % os.getpid()
+    try:
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, ensure_ascii=False, indent=2)
+        os.replace(tmp_path, cfg_path)
+    except Exception:
+        try:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+        except Exception:
+            pass
+        raise
 
 def get_default_rules():
     return {
@@ -193,20 +235,49 @@ def read_project_meta(proj_path):
     }
 
 
+def is_project_root(path):
+    if not path or not os.path.isdir(path):
+        return False
+    if os.path.exists(os.path.join(path, ".project_spec.json")):
+        return True
+    name = os.path.basename(path.rstrip("\\/"))
+    # RC26：兼容 v3 新建但缺标识文件的项目目录（P044_20261214_客户_项目）
+    return bool(re.match(r"^P\d+_\d{8}_", name))
+
+
 def find_project_from_doc(doc):
     if not doc:
         return None
     cur = doc.GetDocumentPath()
-    for _ in range(6):
+    for _ in range(8):
         if not cur:
             break
-        if os.path.exists(os.path.join(cur, ".project_spec.json")):
+        if is_project_root(cur):
             return cur
         parent = os.path.dirname(cur)
         if parent == cur:
             break
         cur = parent
     return None
+
+
+def ensure_project_listed(projects, proj_path):
+    """把当前工程所属项目并入列表（不在管理根目录里的项目也能选中）。返回是否新增。"""
+    if not proj_path:
+        return False
+    norm = os.path.normpath(proj_path)
+    key = norm.lower()
+    for p in projects:
+        if os.path.normpath(p.get("path", "")).lower() == key:
+            return False
+    name = os.path.basename(norm)
+    meta = read_project_meta(norm) or {}
+    projects.append({
+        "name": name,
+        "path": norm,
+        "prefix": meta.get("filePrefix") or default_prefix_from_folder(name),
+    })
+    return True
 
 
 def list_managed_projects(cfg):
@@ -330,6 +401,7 @@ class SaveCgDialog(c4d.gui.GeDialog):
         self.cfg = load_global_config()
         self.projects = list_managed_projects(self.cfg)
         self.detected = find_project_from_doc(doc)
+        ensure_project_listed(self.projects, self.detected)
 
     def CreateLayout(self):
         self.SetTitle("规范保存 CG 工程")
@@ -491,6 +563,7 @@ class SetCgRenderDialog(c4d.gui.GeDialog):
         self.cfg = load_global_config()
         self.projects = list_managed_projects(self.cfg)
         self.detected = find_project_from_doc(doc)
+        ensure_project_listed(self.projects, self.detected)
 
     def CreateLayout(self):
         self.SetTitle("设置 CG 渲染输出（自动跳到渲染设置核对）")
@@ -1535,6 +1608,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.AddChild(self.ID_PROJ, 0, "（请选择项目...）")
 
         detected = find_project_from_doc(doc)
+        ensure_project_listed(self.projects, detected)
         target = detected or self.cfg.get("lastProjectPath", "")
         sel_idx = 0
         for idx, p in enumerate(self.projects):
@@ -1611,15 +1685,21 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         if not tool_root:
             c4d.gui.MessageDialog("未定位到 ProjectSpecTool 工具目录。\n请先手动运行一次《项目规范助手.exe》或执行一键安装脚本。")
             return
-        exe_path = os.path.join(tool_root, "项目规范助手.exe")
+        # RC26：v3 桌面端部署后工具目录是 <安装目录>/resources/plugin-src，exe 在往上两级
+        exe_candidates = [
+            os.path.join(tool_root, "项目规范助手.exe"),
+            os.path.normpath(os.path.join(tool_root, "..", "..", "项目规范助手.exe")),
+        ]
         bat_path = os.path.join(tool_root, "启动项目规范助手.bat")
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        if os.path.exists(exe_path):
-            subprocess.Popen([exe_path], cwd=tool_root)
-        elif os.path.exists(bat_path):
+        for exe_path in exe_candidates:
+            if os.path.exists(exe_path):
+                subprocess.Popen([exe_path], cwd=os.path.dirname(exe_path))
+                return
+        if os.path.exists(bat_path):
             subprocess.Popen(["cmd.exe", "/c", bat_path], cwd=tool_root, creationflags=flags)
         else:
-            c4d.gui.MessageDialog(f"找不到桌面端启动程序：\n{exe_path}")
+            c4d.gui.MessageDialog(f"找不到桌面端启动程序：\n{exe_candidates[0]}")
 
     def _update_save_preview(self):
         proj = self._get_selected_project()
@@ -1644,11 +1724,15 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             self.SetString(self.ID_SAVE_PREVIEW, "")
 
     def _save_project(self, mode):
+        doc = c4d.documents.GetActiveDocument()
+        # RC26：动作前先确认当前文档与选中项目同步，避免刚切换工程后按旧项目保存
+        if self._get_doc_fullpath(doc) != self._last_doc_fullpath:
+            self.refresh_state()
+            doc = c4d.documents.GetActiveDocument()
         proj = self._get_selected_project()
         if not proj:
             c4d.gui.MessageDialog("请先在顶部下拉框选择一个项目（或点【新建】创建项目）。")
             return
-        doc = c4d.documents.GetActiveDocument()
         rules = load_spec_rules()
         cg_rule = get_naming_rule(rules, "CG_PROJ")
         default_c = (cg_rule.get("defaultContent") if cg_rule else None) or "主场景"
@@ -1683,7 +1767,8 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
 
         dlg = SaveNameDialog(f"保存工程 · {mode_lbl}", "工程名：", scene, hint, compute, "保存")
         dlg.Open(c4d.DLG_TYPE_MODAL, 0, -1, -1, 560, 260)
-        if not dlg.result:
+        # RC26：空名称 = 使用默认工程名继续（取消时 result 为 None）
+        if dlg.result is None:
             return
 
         info = compute(dlg.result)
@@ -1731,8 +1816,12 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             c4d.gui.MessageDialog("保存失败，请检查权限或路径。")
 
     def _save_current_note(self):
-        proj = self._get_selected_project()
         doc = c4d.documents.GetActiveDocument()
+        # RC26：动作前先确认当前文档与选中项目同步，避免刚切换工程后把备注写到上一个项目
+        if self._get_doc_fullpath(doc) != self._last_doc_fullpath:
+            self.refresh_state()
+            doc = c4d.documents.GetActiveDocument()
+        proj = self._get_selected_project()
         cur_full = self._get_doc_fullpath(doc)
         if not proj or not cur_full:
             c4d.gui.MessageDialog("请先保存当前 C4D 工程，再保存备注。")
@@ -1765,6 +1854,10 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self._confirm_and_open_item(item)
 
     def _apply_render(self):
+        doc = c4d.documents.GetActiveDocument()
+        if self._get_doc_fullpath(doc) != self._last_doc_fullpath:
+            self.refresh_state()
+            doc = c4d.documents.GetActiveDocument()
         proj = self._get_selected_project()
         if not proj:
             c4d.gui.MessageDialog("请先在顶部下拉框选择一个项目（或点【新建】创建项目）。")
@@ -1788,7 +1881,8 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         dlg = SaveNameDialog("输出命名 · CG 渲染序列", "渲染名：", initial,
                              "渲染序列会按日期和序号自动建立目录，不需要手动写序号。", compute, "写入路径")
         dlg.Open(c4d.DLG_TYPE_MODAL, 0, -1, -1, 560, 260)
-        if not dlg.result:
+        # RC26：空名称 = 使用默认渲染名继续（取消时 result 为 None）
+        if dlg.result is None:
             return
 
         info = compute(dlg.result)
@@ -1816,7 +1910,12 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             cur_full = self._get_doc_fullpath(doc)
             if cur_full != self._last_doc_fullpath:
                 self._last_doc_fullpath = cur_full
+                self.cfg = load_global_config()
                 detected = find_project_from_doc(doc)
+                # RC26：当前工程所属项目不在列表里时补进列表并重建下拉/列表
+                if detected and ensure_project_listed(self.projects, detected):
+                    self.refresh_state()
+                    return super().CoreMessage(id, msg)
                 if detected:
                     for idx, p in enumerate(self.projects):
                         if os.path.normpath(p["path"]).lower() == os.path.normpath(detected).lower():

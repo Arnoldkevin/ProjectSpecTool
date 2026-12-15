@@ -548,8 +548,12 @@ async function runShotCapture({ win, dir, mode, state }) {
   check(!!createdState && createdState.dirsPresent === createdState.dirsTotal,
     '新建空项目标准目录存在数为 8/8', createdState && (createdState.dirsPresent + '/' + createdState.dirsTotal));
   const createdFs = npCreated ? fileCount(npCreated.path) : null;
-  check(!!createdFs && createdFs.files === 0 && createdFs.dirs >= 6,
-    '创建后目录存在、文件数为 0、标准子目录已建', JSON.stringify(createdFs));
+  check(!!createdFs && createdFs.files === 1 && createdFs.dirs >= 6,
+    '创建后目录存在、仅 1 个 .project_spec.json 标识文件、标准子目录已建', JSON.stringify(createdFs));
+  let npMeta = null;
+  try { npMeta = JSON.parse(fs.readFileSync(path.join(npCreated.path, '.project_spec.json'), 'utf8')); } catch (e) {}
+  check(!!npMeta && npMeta.projectId === validId && npMeta.projectName === '新建验证片' && !!npMeta.filePrefix && /^\d{8}$/.test(String(npMeta.startDate || '')),
+    '新建项目写入 .project_spec.json（插件识别当前工程所属项目）', JSON.stringify(npMeta));
   const tops = await js('window.__pst.newProjectDom().dirs');
   const createdTopDirs = fs.readdirSync(npCreated.path).filter(n => fs.statSync(path.join(npCreated.path, n)).isDirectory());
   check(createdTopDirs.length >= 5 && createdTopDirs.every(d => /^\d{2}_/.test(d)),

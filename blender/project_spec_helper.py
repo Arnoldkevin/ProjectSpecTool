@@ -188,8 +188,8 @@ def refresh_blend_file_list(context, keep_rel=""):
     props.file_index = new_idx if len(props.file_items) > 0 else 0
 
 
-def sync_all_state(context, force_reset_fields=True):
-    global _PROJECT_SOURCE_LABEL, _LAST_SYNCED_FILEPATH
+def sync_all_state(context, force_reset_fields=True, reload_note=None):
+    global _PROJECT_SOURCE_LABEL, _LAST_SYNCED_FILEPATH, _PROJECTS_BY_PATH, _PROJECT_ENUM_CACHE
     wm = getattr(context, "window_manager", None)
     if wm is None or not hasattr(wm, "pst_props"):
         return
@@ -197,6 +197,10 @@ def sync_all_state(context, force_reset_fields=True):
     cfg, projects = _rebuild_projects_cache()
 
     cur_fp = bpy.data.filepath or ""
+    fp_changed = _LAST_SYNCED_FILEPATH != cur_fp
+    if reload_note is None:
+        # RC26：动作前同步时若当前文件没变，不要把面板里尚未保存的备注/星标改动覆盖掉
+        reload_note = bool(force_reset_fields) or fp_changed
     detected = core.find_project_from_filepath(cur_fp)
     global_last = cfg.get("lastProjectPath", "")
 
@@ -204,6 +208,18 @@ def sync_all_state(context, force_reset_fields=True):
     if detected:
         _PROJECT_SOURCE_LABEL = "来源：本工程所属项目（已自动识别）"
         target_proj = detected
+        # RC26：当前工程所属项目若不在管理根目录列表里（如工程被移到别处），补进缓存与下拉枚举
+        norm_d = os.path.normpath(detected)
+        if not _find_cached_project_key(norm_d):
+            det_name = os.path.basename(norm_d)
+            det_meta = core.read_project_meta(norm_d) or {}
+            det_entry = {
+                "name": det_name,
+                "path": norm_d,
+                "prefix": det_meta.get("filePrefix") or core.default_prefix_from_folder(det_name),
+            }
+            _PROJECTS_BY_PATH[norm_d] = det_entry
+            _PROJECT_ENUM_CACHE.append((norm_d, det_name, norm_d, len(_PROJECT_ENUM_CACHE)))
     elif global_last and os.path.isdir(global_last):
         _PROJECT_SOURCE_LABEL = "来源：全局激活项目"
         target_proj = global_last
@@ -230,8 +246,18 @@ def sync_all_state(context, force_reset_fields=True):
         props.scene_name = scene_name
         props.render_content = scene_name if scene_name != "主场景" else "场景渲染"
 
-    refresh_current_doc_note(context)
+    if reload_note:
+        refresh_current_doc_note(context)
     refresh_blend_file_list(context)
+
+
+def _find_cached_project_key(proj_path):
+    """按 Windows 路径大小写不敏感匹配缓存里的项目 key，返回原 key 或空字符串。"""
+    norm = os.path.normpath(proj_path).lower()
+    for k in _PROJECTS_BY_PATH:
+        if os.path.normpath(k).lower() == norm:
+            return k
+    return ""
 
 
 def _get_active_project(props):
@@ -348,7 +374,8 @@ class PST_OT_RefreshAll(bpy.types.Operator):
     bl_description = "重新读取全局配置、规范规则和工程文件列表"
 
     def execute(self, context):
-        sync_all_state(context, force_reset_fields=False)
+        # 刷新按钮：强制从磁盘重读当前工程备注/星标
+        sync_all_state(context, force_reset_fields=False, reload_note=True)
         context.window_manager.pst_props.status_text = "已刷新项目与规范状态"
         return {"FINISHED"}
 
@@ -431,6 +458,8 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
     _in_proj = True
 
     def invoke(self, context, event):
+        # RC26：动作前确认当前 .blend 与选中项目同步，避免刚切换工程后按旧项目保存
+        sync_all_state(context, force_reset_fields=False)
         props = context.window_manager.pst_props
         proj = _get_active_project(props)
         if not proj:
@@ -509,6 +538,7 @@ class PST_OT_ApplyRenderPath(bpy.types.Operator):
     )
 
     def invoke(self, context, event):
+        sync_all_state(context, force_reset_fields=False)
         props = context.window_manager.pst_props
         if not _get_active_project(props):
             self.report({"WARNING"}, "请先选择一个项目")
@@ -578,6 +608,7 @@ class PST_OT_SaveCurrentNote(bpy.types.Operator):
     bl_description = "为当前打开的 .blend 文件保存星标与备忘（同步到 .project_notes.json 与 工程备忘.txt）"
 
     def execute(self, context):
+        sync_all_state(context, force_reset_fields=False)
         props = context.window_manager.pst_props
         proj = _get_active_project(props)
         cur_fp = bpy.data.filepath or ""
@@ -680,7 +711,7 @@ class PST_OT_EditSelectedNote(bpy.types.Operator):
 
 
 class PST_PT_MainPanel(bpy.types.Panel):
-    bl_label = "项目规范助手 v2.1"
+    bl_label = "项目规范助手 v2.2"
     bl_idname = "PST_PT_main_panel"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"

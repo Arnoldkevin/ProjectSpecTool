@@ -83,7 +83,7 @@ async function runRegression(ctx) {
     const loaded = await waitJs('!!window.__pst && window.__pst.hasState()', 20000);
     check(loaded, '应用启动并加载界面状态');
     const version = await js('window.__pst.stateVersion()');
-    check(version === '3.0.0-rc.25', '运行版本 3.0.0-rc.25', version);
+    check(version === '3.0.0-rc.26', '运行版本 3.0.0-rc.26', version);
 
     /* RC23 全局静态审计：顶栏胶囊 / 去阴影 / 对比度 / 无暖纸色 */
     // 顶栏胶囊只在 top 布局可见；重启保留侧栏的用例先临时切回 top 测量，测完恢复。
@@ -1046,7 +1046,13 @@ async function runRegression(ctx) {
       check(!!createdProj, '空项目也出现在项目列表（扫描可见）', JSON.stringify(createdProj));
       check(!!createdProj && insidePath(tempRoot, createdProj.path), '新项目创建路径位于测试根内', createdProj && createdProj.path);
       const tree = createdProj ? countTree(createdProj.path) : null;
-      check(!!tree && tree.files === 0 && tree.dirs >= 40, '新建目录仅含标准子目录、工程文件数为 0', JSON.stringify(tree));
+      check(!!tree && tree.files === 1 && tree.dirs >= 40, '新建目录仅含标准子目录 + 1 个 .project_spec.json 标识文件', JSON.stringify(tree));
+      let newProjMeta = null;
+      try { newProjMeta = JSON.parse(fs.readFileSync(path.join(createdProj.path, '.project_spec.json'), 'utf8')); } catch (e) {}
+      check(!!newProjMeta && newProjMeta.projectId === createId && newProjMeta.clientName === '回归客户' &&
+        newProjMeta.projectName === '回归新建片' && newProjMeta.filePrefix === '回归回归新建片' &&
+        /^\d{8}$/.test(String(newProjMeta.startDate || '')) && typeof newProjMeta.defaultAuthor === 'string',
+        '新建项目写入 .project_spec.json（插件据此识别当前工程所属项目与文件前缀）', JSON.stringify(newProjMeta));
       const topDirs23 = createdProj ? fs.readdirSync(createdProj.path).filter(n => {
         try { return fs.statSync(path.join(createdProj.path, n)).isDirectory(); } catch (e) { return false; }
       }) : [];
