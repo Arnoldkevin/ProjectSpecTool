@@ -1,0 +1,76 @@
+{
+  "pass": true,
+  "testRootSafety": {
+    "base": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218153720",
+    "checked": 4,
+    "unsafe": 0
+  },
+  "fixture": {
+    "root": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218153720\\projects",
+    "projects": [
+      {
+        "id": "P101",
+        "path": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218153720\\projects\\P101_20261218_星河汽车_多工程压力片",
+        "eng": 13,
+        "main": 2,
+        "key": 3,
+        "test": 2,
+        "unmarked": 6,
+        "note": "13 个工程压力场景（含 00_测试草稿 默认 test 无备注条目）"
+      },
+      {
+        "id": "P102",
+        "path": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218153720\\projects\\P102_20261217_新岚科技_产品宣传片",
+        "eng": 3,
+        "main": 1,
+        "key": 1,
+        "test": 1
+      },
+      {
+        "id": "P103",
+        "path": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218153720\\projects\\P103_20261216_城市文旅_发布会",
+        "eng": 2,
+        "main": 0,
+        "key": 0,
+        "test": 0
+      },
+      {
+        "id": "P104",
+        "path": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218153720\\projects\\P104_20261215_云图科技_空项目",
+        "eng": 0,
+        "note": "空项目"
+      }
+    ]
+  },
+  "app": {
+    "exitOk": true,
+    "status": 0,
+    "durationMs": 31359
+  },
+  "total": 123,
+  "passed": 123,
+  "failed": [],
+  "realProjectRoot": {
+    "before": {
+      "root": "D:\\Project\\2026",
+      "exists": false,
+      "count": 0,
+      "maxMtimeMs": 0
+    },
+    "after": {
+      "root": "D:\\Project\\2026",
+      "exists": false,
+      "count": 0,
+      "maxMtimeMs": 0
+    },
+    "unchanged": true
+  },
+  "realUserConfig": {
+    "path": "C:\\Users\\kk\\AppData\\Roaming\\项目规范助手\\config.json",
+    "exists": true,
+    "unchanged": true
+  },
+  "tempBase": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218153720",
+  "outputDir": "D:\\orca\\workspaces\\ProjectSpecTool\\tray-quickopen\\screenshots\\quicklocate-regression",
+  "finishedAt": "2026-12-18T15:37:52.223Z"
+}

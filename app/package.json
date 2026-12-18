@@ -16,6 +16,7 @@
     "e2e:rc22-regression": "node scripts/run-rc22-regression.js",
     "e2e:rc23-shots": "node scripts/run-rc23-shots.js",
     "e2e:rc23-regression": "node scripts/run-rc23-regression.js",
+    "e2e:quicklocate-regression": "node scripts/run-quicklocate-regression.js",
     "e2e:tray-unit": "node scripts/run-tray-unit.js",
     "e2e:tray": "node scripts/run-tray-regression.js"
   },
@@ -50,7 +51,8 @@
       "shot-capture-rc23.js",
       "regression-rc23.js",
       "regression-tray.js",
-      "regression-all-cards-group.js"
+      "regression-all-cards-group.js",
+      "regression-quicklocate.js"
     ],
     "asarUnpack": [
       "deploy-helper.ps1"

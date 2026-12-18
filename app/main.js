@@ -1821,6 +1821,19 @@ async function runCapture(win, dir) {
       await new Promise(r => setTimeout(r, 200));
     }
 
+    // 最近改动 / 项目详情按工程标记筛选 + 全部项目激活项目强调回归（临时 userData，见 scripts/run-quicklocate-regression.js）
+    if (process.env.PST_QUICKLOCATE_REG) {
+      const { runRegression } = require('./regression-quicklocate');
+      const r = await runRegression({
+        win, dir,
+        readConfig: readConfigObject,
+        userConfigPath
+      });
+      console.log('[capture] quicklocate regression ->', r.pass ? 'PASS' : 'FAIL');
+      app.exit(r.pass ? 0 : 1);
+      return;
+    }
+
     // 全部项目「卡片模式 + 分组调整」回归（只使用临时 userData，见 scripts/run-cards-group-regression.js）
     if (process.env.PST_CARDS_GROUP_REG) {
       const { runRegression } = require('./regression-all-cards-group');

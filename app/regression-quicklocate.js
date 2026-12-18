@@ -1,0 +1,1020 @@
+'use strict';
+
+/* regression-quicklocate.js — RC30 工程标记筛选 + 激活项目强调 真实 Electron 回归
+ *
+ * 由 main.js 的 runCapture 在 PST_QUICKLOCATE_REG 模式下调用
+ *（见 scripts/run-quicklocate-regression.js，只使用临时 userData + 临时项目根）：
+ *   - 4 个临时项目；P101 含 13 个工程（主工程 2 / 重点 3 / 测试 2 / 未标记 6，
+ *     其中 00_测试草稿 无备注条目 → 按真实数据模型默认标记 test）
+ *   - 最近改动：按标记筛选控件（全部/主工程/重点/测试）与类型/仅当前/搜索组合、
+ *     空状态与清除、选中检查器保留/清空、RC23 页头/工具条/无左侧竖线/无阴影
+ *   - 项目详情：按工程标记筛选（全部/主工程/重点/测试），多主工程/多重点工程/多测试
+ *     同时列出；与类型/搜索组合、选中态与结果计数、空状态与清除、检查器内改标记
+ *     即时重算筛选与计数、无标记/空项目状态、1100 窄窗布局
+ *   - 全部项目：列表行与卡片当前激活项目强调样式（浅色/暗色/其它强调色、悬停、
+ *     1100 窄窗几何、激活空项目）、设为当前迁移与 config 落盘、卡片几何/时间不截断
+ *   - 截图与审计：shadowAudit / leftBarViolations / textContrastAudit / 无滚动定位残留
+ */
+
+const fs = require('fs');
+const path = require('path');
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function runRegression(ctx) {
+  const win = ctx.win;
+  const dir = ctx.dir;
+  const checks = [];
+  const shots = [];
+  const check = (pass, name, detail) => {
+    checks.push({ name, pass: !!pass, detail: detail == null ? '' : String(detail) });
+    console.log('[quicklocate] ' + (pass ? 'PASS' : 'FAIL') + ' ' + name + (detail == null ? '' : ' :: ' + detail));
+  };
+
+  const js = code => win.webContents.executeJavaScript(code);
+  const waitFor = async (fn, timeout, interval) => {
+    const end = Date.now() + (timeout || 12000);
+    while (Date.now() < end) {
+      try { const v = await fn(); if (v) return v; } catch (e) {}
+      await sleep(interval || 120);
+    }
+    return false;
+  };
+  const waitJs = (expr, timeout) => waitFor(() => js(expr), timeout, 120);
+
+  /* 页面切换不等待 rAF（后台/遮挡窗口可能暂停 rAF），但 apply() 本身仍在渲染进程执行。 */
+  const fireApply = async spec => {
+    await js('void window.__pst.apply(' + JSON.stringify(spec) + ')');
+    await sleep(180);
+  };
+
+  const click = sel => js('(function(){var e=document.querySelector(' + JSON.stringify(sel) + ');if(!e||e.disabled)return false;e.click();return true;})()');
+  const rectOf = sel => js('(function(){var e=document.querySelector(' + JSON.stringify(sel) + ');if(!e)return null;var r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,left:r.left,right:r.right,top:r.top,bottom:r.bottom,w:r.width,h:r.height};})()');
+
+  const realClick = async sel => {
+    const r = await rectOf(sel);
+    if (!r || r.w <= 0 || r.h <= 0) return { ok: false, why: 'missing', rect: r };
+    const x = Math.round(r.x), y = Math.round(r.y);
+    const hit = await js('(function(){var e=document.elementFromPoint(' + x + ',' + y + ');if(!e)return "";var act=e.closest("[data-act]");return e.tagName+"."+String(e.className||"")+"|"+(act?act.getAttribute("data-act")+":"+(act.dataset.mark||act.dataset.val||""):"");})()');
+    try { win.webContents.sendInputEvent({ type: 'mouseMove', x, y }); } catch (e) {}
+    await sleep(40);
+    try { win.webContents.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 }); } catch (e) {}
+    await sleep(30);
+    try { win.webContents.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 }); } catch (e) {}
+    await sleep(160);
+    return { ok: true, x, y, hit };
+  };
+
+  const moveMouse = async (x, y) => {
+    try { win.webContents.sendInputEvent({ type: 'mouseMove', x: Math.round(x), y: Math.round(y) }); } catch (e) {}
+    await sleep(180);
+  };
+
+  const shot = async name => {
+    try { win.webContents.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 }); } catch (e) {}
+    await sleep(260);
+    const img = await win.webContents.capturePage();
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, name), img.toPNG());
+    shots.push(name);
+  };
+  const shotAt = async (name, x, y) => {
+    await moveMouse(x, y);
+    const img = await win.webContents.capturePage();
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, name), img.toPNG());
+    shots.push(name);
+  };
+
+  const escKey = async () => {
+    await js('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
+    await sleep(160);
+  };
+
+  /* 通过真实 DOM 解析 CSS 变量，避免手写主题色值出错。 */
+  const tokenColor = name => js('(function(){var d=document.createElement("div");d.style.color="var(' + name + ')";document.body.appendChild(d);var c=getComputedStyle(d).color;d.remove();return c;})()');
+
+  const recentRows = () => js('(function(){' +
+    'return Array.prototype.map.call(document.querySelectorAll(".page[data-page=\\"recent\\"] .rrow"),function(r){' +
+      'var m=r.querySelector(".mark");var lb=r.querySelector(".mlabel");' +
+      'var mc=m?String(m.className||"").replace(/^mark\\s+/,""):"";' +
+      'return {key:r.dataset.key||"",cls:String(r.className||""),mark:mc,label:lb?lb.textContent.trim():"",' +
+        'name:(r.querySelector(".rname")||{}).textContent||"",cur:!!r.querySelector(".cur-badge")};' +
+    '});' +
+  '})()');
+
+  const cardGeom = () => js('(function(){' +
+    'var c=document.querySelector(".page[data-page=\\"all\\"] .wcard.is-current");' +
+    'if(!c)return null;' +
+    'var badge=c.querySelector(".wcard-badge.current"), time=c.querySelector(".wcard-time"), on=c.querySelector(".wcard-on");' +
+    'var foot=c.querySelector(".wcard-foot"), coverTop=c.querySelector(".wcard-cover-top"), client=c.querySelector(".wcard-client");' +
+    'var cr=c.getBoundingClientRect(), br=badge?badge.getBoundingClientRect():null, tr=time?time.getBoundingClientRect():null;' +
+    'var ctr=coverTop?coverTop.getBoundingClientRect():null;' +
+    'return {' +
+      'badge: badge?{w:Math.round(br.width),h:Math.round(br.height),clip:badge.scrollWidth>badge.clientWidth+1,text:badge.textContent.trim()}:null,' +
+      'time: time?{w:Math.round(tr.width),h:Math.round(tr.height),clip:time.scrollWidth>time.clientWidth+1,text:time.textContent.trim()}:null,' +
+      'on: on?{w:Math.round(on.getBoundingClientRect().width),h:Math.round(on.getBoundingClientRect().height),clip:on.scrollWidth>on.clientWidth+1,text:on.textContent.trim()}:null,' +
+      'coverTop: coverTop?{w:Math.round(ctr.width),h:Math.round(ctr.height),overflow:coverTop.scrollWidth>coverTop.clientWidth+1}:null,' +
+      'client: client?{w:Math.round(client.getBoundingClientRect().width),clip:client.scrollWidth>client.clientWidth+1,text:client.textContent.trim()}:null,' +
+      'overlap: !!(br&&tr&&br.right>tr.left&&br.left<tr.right&&br.bottom>tr.top&&br.top<tr.bottom),' +
+      'badgeInside: !!(br&&br.left>=cr.left-1&&br.right<=cr.right+1),' +
+      'footOverflow: foot?foot.scrollWidth>foot.clientWidth+1:null,' +
+      'cardW: Math.round(cr.width), cardH: Math.round(cr.height)' +
+    '};' +
+  '})()');
+
+  const contrastOf = audit => {
+    const fails = (audit && audit.failures) || [];
+    const re = /w-name|w-id|w-op|wcard-name|wcard-foot|wcard-on|wcard-badge|st-ok|fchip|mchip|markf|markctl|grpctl-label|fsummary|is-active|is-current|current/;
+    return { total: fails.length, relevant: fails.filter(f => re.test(String(f.cls || ''))), samples: fails.slice(0, 6) };
+  };
+
+  const notesStarOf = (projPath, fileName) => {
+    try {
+      const j = JSON.parse(fs.readFileSync(path.join(projPath, '.project_notes.json'), 'utf8'));
+      const it = (j.items || []).find(x => String(x.relPath || '').indexOf(fileName) >= 0);
+      return it ? String(it.star || '') : null;
+    } catch (e) { return null; }
+  };
+  const pollNotesStar = async (projPath, fileName, expected) => {
+    for (let i = 0; i < 60; i++) {
+      if (notesStarOf(projPath, fileName) === expected) return true;
+      await sleep(100);
+    }
+    return false;
+  };
+
+  const realClickPoint = async (x, y) => {
+    try { win.webContents.sendInputEvent({ type: 'mouseMove', x, y }); } catch (e) {}
+    await sleep(40);
+    try { win.webContents.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 }); } catch (e) {}
+    await sleep(30);
+    try { win.webContents.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 }); } catch (e) {}
+    await sleep(160);
+    return { ok: true, x, y };
+  };
+  const clickDetailRow = async key => {
+    const r = await js('(function(){var el=Array.prototype.find.call(document.querySelectorAll(".page-detail .erow"),function(x){return x.dataset.key===' + JSON.stringify(key) + ';});if(!el)return null;var b=el.getBoundingClientRect();return {x:Math.round(b.left+b.width/2),y:Math.round(b.top+b.height/2)};})()');
+    if (!r) return { ok: false, why: 'missing' };
+    return realClickPoint(r.x, r.y);
+  };
+  const typeDetailQuery = async val => {
+    await js('(function(){var el=document.querySelector(".page-detail [data-q=\\"detail\\"]");if(!el)return false;el.focus();el.value=' + JSON.stringify(val) + ';el.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+    await sleep(220);
+  };
+  const detailRowLayout = () => js('(function(){var pb=document.querySelector(".page-detail .pagebody");var pr=pb?pb.getBoundingClientRect():null;return Array.prototype.map.call(document.querySelectorAll(".page-detail .erow"),function(r){var b=r.getBoundingClientRect();return {key:r.dataset.key||"",top:Math.round(b.top),bottom:Math.round(b.bottom),h:Math.round(b.height),displayed:b.width>0&&b.height>0,insideBody:!!pr&&b.top>=pr.top-1&&b.bottom<=pr.bottom+1&&b.left>=pr.left-1&&b.right<=pr.right+1};});})()');
+  const locateUiGone = () => js('(function(){return {bar:!!document.querySelector(".locatebar"),btn:!!document.querySelector(".locbtn"),located:!!document.querySelector(".erow.is-located"),attr:!!document.querySelector("[data-act=\\"locate-mark\\"]")};})()');
+  const sumGroups = arr => (arr || []).reduce((a, t) => a + (parseInt(t, 10) || 0), 0);
+
+  const body = async () => {
+    try {
+      /* ============================================================
+         1) 最近改动：按标记筛选控件 + 多项目 / 13 工程压力筛选
+         ============================================================ */
+      await waitJs('window.__pst && window.__pst.stateProjects && window.__pst.stateProjects().length===4', 15000);
+      const projects = await js('window.__pst.stateProjects()');
+      const byId = {};
+      projects.forEach(p => { byId[p.id] = p; });
+      const p101 = byId.P101, p102 = byId.P102, p103 = byId.P103, p104 = byId.P104;
+      check(projects.length === 4 && !!(p101 && p102 && p103 && p104), '临时项目根加载 4 个项目', projects.map(p => p.id).join(','));
+      check(!!(p101 && p101.path && fs.existsSync(p101.path)), 'P101 临时项目目录存在（非真实项目）', p101 && p101.path);
+
+      await fireApply({ page: 'recent', recentMark: 'all', kind: 'all', onlyActive: false, query: '' });
+      const recentReady = await waitJs('(function(){var i=window.__pst.recentMarkInfo();return !!i&&i.rowCount===18&&i.groupCount>=1;})()', 10000);
+      let ri = await js('window.__pst.recentMarkInfo()');
+      check(recentReady && !!ri, '最近改动压力场景：18 个工程全部列出（P101 13 个 / P102 3 / P103 2）', ri && JSON.stringify({ rowCount: ri.rowCount, groupCount: ri.groupCount, counts: ri.counts }));
+      if (!ri) ri = { chips: [], counts: {}, rows: [] };
+
+      check(ri.current === 'all' && ri.counts && ri.counts.all === 18 && ri.counts.main === 3 && ri.counts.key === 4 && ri.counts.test === 3,
+        '最近改动按真实标记计数（全部 18 / 主工程 3 / 重点 4 / 测试 3）', JSON.stringify(ri.counts));
+      check(ri.labelText === '标记' && ri.ariaLabel === '按工程标记筛选', '最近改动「标记」筛选控件可读且有无障碍组名', JSON.stringify({ label: ri.labelText, aria: ri.ariaLabel }));
+      const expChips = [['all', '全部', 18], ['main', '主工程', 3], ['key', '重点', 4], ['test', '测试', 3]];
+      const chipsOk = ri.chips.length === 4 && expChips.every((e, i) => {
+        const c = ri.chips[i];
+        return c.val === e[0] && c.text.replace(/\s+/g, '') === (e[1] + e[2]) && c.pressed === (i === 0) &&
+          !!c.title && c.h >= 24 && c.h <= 32 && c.w >= 28;
+      });
+      check(chipsOk, '「标记」筛选 4 个胶囊：文案+计数正确、高度/宽度足够、当前全部', JSON.stringify(ri.chips));
+      check(ri.toolbarOverflow === false && ri.groupCount >= 2, '最近改动工具条加入标记筛选后不溢出且时间分组保留', JSON.stringify({ overflow: ri.toolbarOverflow, groups: ri.groupCount, lines: ri.toolbarLineCount }));
+      check(ri.rowCount === 18 && ri.selectedKey === null && ri.inspectorVisible === false, '最近改动初始无选中、无检查器', JSON.stringify({ rows: ri.rowCount, sel: ri.selectedKey }));
+      const rcToolbarBox = await js('(function(){var tb=document.querySelector(".toolbar.recent-toolbar");if(!tb)return null;var tr=tb.getBoundingClientRect();var chips=Array.prototype.map.call(tb.querySelectorAll(".markctl .seg button"),function(b){var r=b.getBoundingClientRect();return {l:Math.round(r.left),r:Math.round(r.right),t:Math.round(r.top),b:Math.round(r.bottom),w:Math.round(r.width),h:Math.round(r.height),inside:r.left>=tr.left-1&&r.right<=tr.right+1};});return {tb:{l:Math.round(tr.left),r:Math.round(tr.right),w:Math.round(tr.width)},chips:chips,label:!!tb.querySelector(".markctl .grpctl-label")};})()');
+      check(!!rcToolbarBox && rcToolbarBox.label && rcToolbarBox.chips.length === 4 && rcToolbarBox.chips.every(c => c.inside && c.w >= 28 && c.h >= 24),
+        '「标记」筛选与工具条均在可视区域内', JSON.stringify(rcToolbarBox));
+
+      /* RC23 回归：页头/工具条/无表头/无左侧竖线/无阴影/对比度 */
+      const rha = await js('window.__pst.recentHeaderAudit()');
+      check(!!rha && rha.headers === 0 && rha.flatHeaders === 0 && rha.searchBelowGroup && rha.searchRightAligned && rha.toolbarOverflow === false &&
+        rha.rowParts && rha.rowParts.mark && rha.rowParts.name && rha.rowParts.project && rha.rowParts.kindIcon && !rha.rowParts.kindText && rha.rowParts.timeRight === 'right',
+        'RC23 最近改动页头/搜索右置/自解释行保持', rha && JSON.stringify({ overflow: rha.toolbarOverflow, below: rha.searchBelowGroup, right: rha.searchRightAligned, parts: rha.rowParts }));
+      check((await js('window.__pst.pageGroupControlCount()')) === 1, 'RC23 最近改动页内分组控件仍为 1 个（标记筛选控件不占用 grpctl）', await js('window.__pst.pageGroupControlCount()'));
+      check((await js('window.__pst.leftBarViolations()')).length === 0, '最近改动无 border-left / 伪元素竖条', JSON.stringify(await js('window.__pst.leftBarViolations()')));
+      const sa0 = await js('window.__pst.shadowAudit()');
+      check(sa0 && sa0.cssDecls === 0 && sa0.computed === 0, '最近改动无阴影（CSS 声明 0 / 计算样式 0）', JSON.stringify(sa0));
+      const ca0 = contrastOf(await js('window.__pst.textContrastAudit()'));
+      check(ca0.relevant.length === 0, '最近改动新增/激活类文字对比度达标', JSON.stringify({ totalFailures: ca0.total, relevant: ca0.relevant }));
+      await shot('01-recent-all.png');
+
+      /* 主工程筛选 */
+      const rcMain = await realClick('.markctl [data-seg="mark"][data-val="main"]');
+      await waitJs('window.__pst.recentMarkInfo() && window.__pst.recentMarkInfo().current==="main"', 5000);
+      const riMain = await js('window.__pst.recentMarkInfo()');
+      const rowsMain = await recentRows();
+      const mainNames = ['星河汽车_AE_主合成_V05_凯文.aep', '星河汽车_PR_剪辑主工程_V04_凯文.prproj', '新岚科技_AE_主合成_V03_凯文.aep'];
+      check(rcMain.ok && riMain.rowCount === 3 && rowsMain.length === 3 &&
+        rowsMain.every(r => r.mark === 'main' && /\bis-main\b/.test(r.cls) && r.label === '主工程') &&
+        mainNames.every(n => rowsMain.some(r => r.name === n)),
+        '最近改动按主工程筛选：仅 3 个主工程，名称旁带主工程标签', JSON.stringify(rowsMain.map(r => r.name)));
+      check(riMain.counts && riMain.counts.all === 18 && riMain.counts.main === 3 && riMain.counts.key === 4 && riMain.counts.test === 3,
+        '最近改动主工程筛选不改变基范围计数', JSON.stringify(riMain.counts));
+      check(riMain.chips[1] && riMain.chips[1].pressed === true && riMain.chips[0].pressed === false && riMain.toolbarOverflow === false,
+        '主工程筛选胶囊高亮且工具条不溢出', JSON.stringify(riMain.chips.map(c => c.val + ':' + c.pressed)));
+      await shot('02-recent-filter-main.png');
+
+      /* 重点筛选 */
+      await realClick('.markctl [data-seg="mark"][data-val="key"]');
+      await waitJs('window.__pst.recentMarkInfo() && window.__pst.recentMarkInfo().current==="key"', 5000);
+      const riKey = await js('window.__pst.recentMarkInfo()');
+      const rowsKey = await recentRows();
+      const keyNames = ['星河汽车_CG_产品镜头_V03_凯文.c4d', '星河汽车_BL_灯光_V02_凯文.blend', '星河汽车_CG_片头三维_V01_凯文.c4d', '新岚科技_CG_产品渲染_V02_凯文.c4d'];
+      check(riKey.rowCount === 4 && rowsKey.length === 4 &&
+        rowsKey.every(r => r.mark === 'key' && /\bis-key\b/.test(r.cls) && r.label === '重点') &&
+        keyNames.every(n => rowsKey.some(r => r.name === n)),
+        '最近改动按重点筛选：4 个重点工程（跨项目）', JSON.stringify(rowsKey.map(r => r.name)));
+      check(riKey.toolbarOverflow === false, '重点筛选工具条不溢出', riKey.toolbarOverflow);
+      await shot('03-recent-filter-key.png');
+
+      /* 测试筛选：显式 test + 00_测试草稿无备注条目默认 test */
+      await realClick('.markctl [data-seg="mark"][data-val="test"]');
+      await waitJs('window.__pst.recentMarkInfo() && window.__pst.recentMarkInfo().current==="test"', 5000);
+      const riTest = await js('window.__pst.recentMarkInfo()');
+      const rowsTest = await recentRows();
+      check(riTest.rowCount === 3 && rowsTest.length === 3 &&
+        rowsTest.every(r => r.mark === 'test' && !/\bis-main\b|\bis-key\b/.test(r.cls)) &&
+        rowsTest.some(r => r.name === '星河汽车_AE_草稿测试_V01_凯文.aep') &&
+        rowsTest.some(r => r.name === '星河汽车_AE_测试版_V02_凯文.aep') &&
+        rowsTest.some(r => r.name === '新岚科技_PR_测试剪辑_V01_凯文.prproj'),
+        '最近改动按测试筛选：3 个测试工程（含 00_测试草稿默认测试）', JSON.stringify(rowsTest.map(r => r.name)));
+      await shot('04-recent-filter-test.png');
+
+      /* 选中检查器跨筛选保留 / 隐藏清空 */
+      await realClick('.markctl [data-seg="mark"][data-val="all"]');
+      await waitJs('window.__pst.recentMarkInfo() && window.__pst.recentMarkInfo().current==="all" && window.__pst.recentMarkInfo().rowCount===18', 5000);
+      const selClick = await realClick('.page[data-page="recent"] .rrow.is-main');
+      await waitJs('window.__pst.recentMarkInfo().selectedKey && window.__pst.recentMarkInfo().inspectorVisible', 5000);
+      const selKey = (await js('window.__pst.recentMarkInfo()')).selectedKey;
+      check(selClick.ok && !!selKey && (await js('!!document.querySelector(".page[data-page=\\"recent\\"] .rrow[aria-selected=\\"true\\"]")')),
+        '最近改动选中主工程行并打开检查器', selKey);
+      await realClick('.markctl [data-seg="mark"][data-val="main"]');
+      await waitJs('window.__pst.recentMarkInfo().current==="main"', 4000);
+      const afterKeep = await js('window.__pst.recentMarkInfo()');
+      check(afterKeep.selectedKey === selKey && afterKeep.inspectorVisible === true && afterKeep.rowCount === 3,
+        '筛选主工程仍包含选中行：检查器保留', JSON.stringify({ sel: afterKeep.selectedKey, insp: afterKeep.inspectorVisible, rows: afterKeep.rowCount }));
+      await realClick('.markctl [data-seg="mark"][data-val="key"]');
+      await waitJs('window.__pst.recentMarkInfo().current==="key"', 4000);
+      const afterDrop = await js('window.__pst.recentMarkInfo()');
+      check(afterDrop.selectedKey === null && afterDrop.inspectorVisible === false && afterDrop.rowCount === 4 &&
+        !(await js('!!document.querySelector(".page[data-page=\\"recent\\"] .rrow[aria-selected=\\"true\\"]")')),
+        '筛选重点隐藏选中主工程行：选中与检查器清空', JSON.stringify({ sel: afterDrop.selectedKey, insp: afterDrop.inspectorVisible }));
+      if (await js('!!document.getElementById("inspector")')) { await escKey(); await sleep(120); }
+
+      /* 标记筛选与类型 / 仅当前项目组合 */
+      await realClick('.markctl [data-seg="mark"][data-val="main"]');
+      await waitJs('window.__pst.recentMarkInfo().current==="main" && window.__pst.recentMarkInfo().rowCount===3', 4000);
+      await realClick('.page[data-page="recent"] [data-seg="kind"][data-val="AE"]');
+      await waitJs('(function(){var i=window.__pst.recentMarkInfo();return i.current==="main"&&i.counts.all===7&&i.rowCount===2;})()', 5000);
+      const combo1 = await js('window.__pst.recentMarkInfo()');
+      const comboRows1 = await recentRows();
+      check(combo1.counts.main === 2 && combo1.counts.key === 0 && combo1.counts.test === 2 && combo1.rowCount === 2 &&
+        comboRows1.every(r => r.mark === 'main') &&
+        comboRows1.some(r => r.name === '星河汽车_AE_主合成_V05_凯文.aep') &&
+        comboRows1.some(r => r.name === '新岚科技_AE_主合成_V03_凯文.aep'),
+        '最近改动「主工程 + AE」组合筛选跨项目列出 2 个主工程', JSON.stringify({ counts: combo1.counts, rows: comboRows1.map(r => r.name) }));
+      check(combo1.chips[2].text.replace(/\s+/g, '') === '重点0' && combo1.chips[0].text.replace(/\s+/g, '') === '全部7',
+        '组合筛选下各标记计数随基范围更新（重点 0 / 全部 7）', JSON.stringify(combo1.chips.map(c => c.text)));
+      await realClick('.page[data-page="recent"] [data-act="only-active"]');
+      await waitJs('(function(){var i=window.__pst.recentMarkInfo();return i.counts.all===5&&i.rowCount===1;})()', 5000);
+      const combo2 = await js('window.__pst.recentMarkInfo()');
+      const comboRows2 = await recentRows();
+      check(combo2.counts.main === 1 && combo2.counts.test === 2 && comboRows2.length === 1 &&
+        comboRows2[0].name === '星河汽车_AE_主合成_V05_凯文.aep' && comboRows2[0].cur === true &&
+        (await js('document.querySelector(".page[data-page=\\"recent\\"] .toolbar .toggle .sw").getAttribute("aria-checked")==="true"')),
+        '再叠加「只看当前项目」：仅当前 P101 的 AE 主工程', JSON.stringify({ counts: combo2.counts, row: comboRows2[0] && comboRows2[0].name }));
+      await realClick('.page[data-page="recent"] [data-seg="kind"][data-val="all"]');
+      await waitJs('(function(){var i=window.__pst.recentMarkInfo();return i.rowCount===2&&i.counts.all===13;})()', 5000);
+      const comboRows3 = await recentRows();
+      check(comboRows3.length === 2 && comboRows3.every(r => r.cur === true && r.mark === 'main') &&
+        comboRows3.some(r => r.name === '星河汽车_PR_剪辑主工程_V04_凯文.prproj'),
+        '「主工程 + 仅当前 + 全部类型」：当前 P101 的 2 个主工程', JSON.stringify(comboRows3.map(r => r.name)));
+      await realClick('.markctl [data-seg="mark"][data-val="all"]');
+      await waitJs('(function(){var i=window.__pst.recentMarkInfo();return i.current==="all"&&i.rowCount===13;})()', 5000);
+      const onlyCurRows = await recentRows();
+      check(onlyCurRows.length === 13 && onlyCurRows.every(r => r.cur === true), '仅当前 P101 时全部 13 个工程均带当前项目角标', onlyCurRows.length);
+      await realClick('.page[data-page="recent"] [data-act="only-active"]');
+      await waitJs('(function(){var i=window.__pst.recentMarkInfo();return i.rowCount===18;})()', 5000);
+      const backRows = await recentRows();
+      check(backRows.length === 18 && backRows.filter(r => r.cur).length === 13, '取消仅当前后恢复 18 工程（P101 的 13 行标当前）', backRows.filter(r => r.cur).length);
+
+      /* 空状态 A：当前无标记项目的 P103 + 只看当前 + 主工程 */
+      await js('window.api.setActiveProject(' + JSON.stringify(p103.path) + ')');
+      await js('window.__pst.reloadState()');
+      await sleep(280);
+      await fireApply({ page: 'recent', recentMark: 'main', kind: 'all', onlyActive: true, query: '' });
+      await waitJs('(function(){var i=window.__pst.recentMarkInfo();return !!i&&i.current==="main"&&i.rowCount===0&&i.emptyTitle;})()', 8000);
+      const emptyA = await js('window.__pst.recentMarkInfo()');
+      const chipNow = await js('window.__pst.currentProjectChip()');
+      check(emptyA.counts && emptyA.counts.all === 2 && emptyA.counts.main === 0 && emptyA.counts.key === 0 && emptyA.counts.test === 0 && emptyA.rowCount === 0,
+        '空状态 A：P103 当前 2 个工程均无标记，主工程筛选计数 0', JSON.stringify({ counts: emptyA.counts, chip: chipNow && chipNow.text }));
+      check(emptyA.emptyTitle === '没有已标记的主工程' && /2 个工程/.test(emptyA.emptyDesc) && /主工程/.test(emptyA.emptyDesc) &&
+        emptyA.emptyActions.some(t => t.indexOf('查看全部工程') >= 0),
+        '空状态 A：说明标记情况并提供「查看全部工程」', JSON.stringify({ title: emptyA.emptyTitle, desc: emptyA.emptyDesc, actions: emptyA.emptyActions }));
+      check(!!chipNow && chipNow.text.indexOf('P103') >= 0 && emptyA.toolbarOverflow === false, '空状态 A 当前项目仍为 P103 且工具条不溢出', chipNow && chipNow.text);
+      await shot('05-recent-empty-mark-p103.png');
+      await realClick('.empty-state [data-act="recent-mark-all"]');
+      await waitJs('(function(){var i=window.__pst.recentMarkInfo();return i.current==="all"&&i.emptyTitle===""&&i.rowCount===2;})()', 5000);
+      const afterAll = await js('window.__pst.recentMarkInfo()');
+      const afterAllRows = await recentRows();
+      check(afterAll.counts.all === 2 && afterAll.counts.main === 0 && afterAll.emptyTitle === '' &&
+        afterAllRows.length === 2 && afterAllRows.every(r => r.mark === 'none' && r.cur === true),
+        '空状态 A 点击「查看全部工程」回到 P103 的 2 个未标记工程', JSON.stringify(afterAllRows.map(r => r.name)));
+
+      /* 空状态 B：筛选条件本身无结果 */
+      await fireApply({ page: 'recent', recentMark: 'key', kind: 'all', onlyActive: true, query: '无此工程xyz' });
+      await waitJs('(function(){var i=window.__pst.recentMarkInfo();return !!i&&i.current==="key"&&i.rowCount===0&&i.emptyTitle;})()', 8000);
+      const emptyB = await js('window.__pst.recentMarkInfo()');
+      check(emptyB.emptyTitle === '没有已标记的重点工程' && /当前类型 \/ 搜索条件/.test(emptyB.emptyDesc) &&
+        emptyB.emptyActions.some(t => t.indexOf('清除筛选') >= 0) && emptyB.counts.all === 0,
+        '空状态 B：筛选无结果时提示清除筛选', JSON.stringify({ title: emptyB.emptyTitle, desc: emptyB.emptyDesc, actions: emptyB.emptyActions }));
+      await shot('06-recent-empty-filter-p103.png');
+      await realClick('.empty-state [data-act="recent-filters-clear"]');
+      await waitJs('(function(){var i=window.__pst.recentMarkInfo();return i.current==="all"&&i.rowCount===18&&i.emptyTitle==="";})()', 5000);
+      const afterClear = await js('window.__pst.recentMarkInfo()');
+      const clearedUi = await js('(function(){var inp=document.querySelector(".page[data-page=\\"recent\\"] [data-q=\\"recent\\"]");var sw=document.querySelector(".page[data-page=\\"recent\\"] .toolbar .toggle .sw");var kind=document.querySelector(".page[data-page=\\"recent\\"] [data-seg=\\"kind\\"][aria-pressed=\\"true\\"]");return {input:inp?inp.value:null,sw:sw?sw.getAttribute("aria-checked"):null,kind:kind?kind.dataset.val:null};})()');
+      check(afterClear.counts.all === 18 && afterClear.counts.main === 3 && afterClear.counts.key === 4 && afterClear.counts.test === 3 &&
+        clearedUi.input === '' && clearedUi.sw === 'false' && clearedUi.kind === 'all',
+        '空状态 B 点击「清除筛选」重置标记/类型/仅当前/搜索', JSON.stringify(clearedUi));
+
+      await js('window.api.setActiveProject(' + JSON.stringify(p101.path) + ')');
+      await js('window.__pst.reloadState()');
+      await sleep(260);
+
+      /* ============================================================
+         2) 项目详情：按工程标记筛选（全部 / 主工程 / 重点 / 测试）
+            P101 13 工程：主工程 2 / 重点 3 / 测试 2（含草稿默认测试）/ 未标记 6
+            与类型 / 搜索组合、多主工程/多重点工程同时显示、空状态与清除
+         ============================================================ */
+      await js('window.__pst.openProject("P101")');
+      const dReady = await waitJs('window.__pst.detailReady() && document.querySelectorAll(".page-detail .filterrow .markf [data-emark]").length===4 && document.querySelectorAll(".page-detail .erow").length===13', 15000);
+      const detailKeys = await js('window.__pst.detailEngKeys()');
+      const mainKeys = detailKeys.filter(e => e.mark === 'main').map(e => e.key);
+      const keyKeys = detailKeys.filter(e => e.mark === 'key').map(e => e.key);
+      const testKeys = detailKeys.filter(e => e.mark === 'test').map(e => e.key);
+      check(dReady && detailKeys.length === 13 && mainKeys.length === 2 && keyKeys.length === 3 && testKeys.length === 2,
+        'P101 详情载入 13 个工程（主工程 2 / 重点 3 / 测试 2）', JSON.stringify({ total: detailKeys.length, main: mainKeys.length, key: keyKeys.length, test: testKeys.length }));
+      check(mainKeys[0].indexOf('星河汽车_AE_主合成_V05_凯文.aep') >= 0 && mainKeys[1].indexOf('星河汽车_PR_剪辑主工程_V04_凯文.prproj') >= 0 &&
+        keyKeys.some(k => k.indexOf('星河汽车_CG_产品镜头_V03_凯文.c4d') >= 0) &&
+        keyKeys.some(k => k.indexOf('星河汽车_BL_灯光_V02_凯文.blend') >= 0) &&
+        keyKeys.some(k => k.indexOf('星河汽车_CG_片头三维_V01_凯文.c4d') >= 0),
+        'P101 主工程 / 重点工程名单符合 fixture 标记', JSON.stringify({ main: mainKeys.map(k => path.basename(k)), key: keyKeys.map(k => path.basename(k)) }));
+      check(testKeys.length === 2 && testKeys[0].indexOf('星河汽车_AE_测试版_V02_凯文.aep') >= 0 && testKeys[1].indexOf('00_测试草稿') >= 0 &&
+        testKeys[1].indexOf('星河汽车_AE_草稿测试_V01_凯文.aep') >= 0,
+        '00_测试草稿无备注条目工程按真实数据模型默认归入测试', JSON.stringify(testKeys.map(k => path.basename(k))));
+
+      const tokAccent = await tokenColor('--accent');
+      const tokActiveRing = await tokenColor('--active-ring');
+      const tokAccentSoft = await tokenColor('--accent-soft');
+      const tokAccentInk = await tokenColor('--accent-ink');
+      const tokAccentLine = await tokenColor('--accent-line');
+      const tokAccentText = await tokenColor('--accent-text');
+      const tokLine = await tokenColor('--line');
+      const tokSurface = await tokenColor('--surface');
+
+      let d0 = await js('window.__pst.detailMarkFilterInfo()');
+      if (!d0) d0 = { present:false, markChips:[], kindChips:[], rows:[], counts:{}, groupCounts:[] };
+      const expMarkDefs = [['all','全部',13,'显示全部工程'],['main','主工程',2,'只看主工程'],['key','重点',3,'只看重点工程'],['test','测试',2,'只看测试工程']];
+      const detailMarksOk = d0.markChips.length === 4 && expMarkDefs.every((e, i) => {
+        const c = d0.markChips[i];
+        return c.mark === e[0] && c.label === e[1] && c.count === e[2] && c.text.replace(/\s+/g, '') === (e[1] + e[2]) &&
+          c.pressed === (i === 0) && c.on === (i === 0) && c.disabled === false &&
+          c.icon === (e[0] !== 'all') && c.title.indexOf(e[3]) === 0 && c.title.indexOf('当前 ' + e[2] + ' 个') >= 0 &&
+          c.w >= 28 && c.h >= 24 && c.h <= 32 && c.inside;
+      });
+      check(detailMarksOk, '详情标记筛选 4 个胶囊：全部13 / 主工程2 / 重点3 / 测试2，选中全部、带图标与数量', JSON.stringify(d0.markChips));
+      const expKindDefs = [['all','全部',13],['AE','AE',5],['C4D','C4D',3],['BL','BL',2],['PR','PR',3]];
+      const detailKindsOk = d0.kindChips.length === 5 && expKindDefs.every((e, i) => {
+        const c = d0.kindChips[i];
+        return c.kind === e[0] && c.label === e[1] && c.count === e[2] && c.text.replace(/\s+/g, '') === (e[1] + e[2]) &&
+          c.pressed === (i === 0) && c.on === (i === 0) && c.disabled === false && c.w >= 28 && c.h >= 24 && c.h <= 32 && c.inside;
+      });
+      check(detailKindsOk, '详情类型筛选 5 个胶囊保留：全部13 / AE5 / C4D3 / BL2 / PR3，选中全部', JSON.stringify(d0.kindChips));
+      const frLabels = await js('(function(){var mf=document.querySelector(".page-detail .filterrow .markf");var kf=document.querySelector(".page-detail .filterrow .fchips:not(.markf)");return {markLabel:mf&&mf.querySelector(".grpctl-label")?mf.querySelector(".grpctl-label").textContent.trim():"",markAria:mf?mf.getAttribute("aria-label"):"",markRole:mf?mf.getAttribute("role"):"",kindLabel:kf&&kf.querySelector(".grpctl-label")?kf.querySelector(".grpctl-label").textContent.trim():"",kindAria:kf?kf.getAttribute("aria-label"):""};})()');
+      check(frLabels.markLabel === '标记' && frLabels.markAria === '按工程标记筛选' && frLabels.markRole === 'group' &&
+        frLabels.kindLabel === '类型' && frLabels.kindAria === '按工程类型筛选',
+        '详情筛选行「类型 / 标记」分组标签与无障碍组名清晰', JSON.stringify(frLabels));
+      check(d0.present && d0.mark === 'all' && d0.kind === 'all' && d0.query === '' && d0.rowCount === 13 && d0.totalEng === 13 &&
+        d0.counts && d0.counts.all === 13 && d0.counts.main === 2 && d0.counts.key === 3 && d0.counts.test === 2 &&
+        d0.selectedKey === null && d0.inspectorVisible === false && d0.filterRowOverflow === false && d0.hasShadow === false &&
+        d0.clearFilterPresent === false && sumGroups(d0.groupCounts) === 13,
+        '详情初始：13 工程全部列出，标记/类型均为全部，无选中无溢出无阴影', JSON.stringify({ counts: d0.counts, rows: d0.rowCount, groups: d0.groupCounts, overflow: d0.filterRowOverflow }));
+      const noLoc0 = await locateUiGone();
+      check(!noLoc0.bar && !noLoc0.btn && !noLoc0.located && !noLoc0.attr && (await js('typeof window.__pst.detailLocateInfo === "undefined"')),
+        '详情已重构为纯筛选：无定位按钮/定位高亮/定位钩子 DOM', JSON.stringify(noLoc0));
+
+      const del0 = await js('window.__pst.detailEngLayout()');
+      check(del0 && del0.headerCount === 5 && del0.rowCount === 5 && del0.hasDirHeader === false && del0.tracks.length === 5 &&
+        del0.modCount === 13 && del0.sizeCount === 13,
+        'RC23 详情工程表仍为 5 列（标记/工程/类型/最近修改/大小）', JSON.stringify(del0));
+      const lm0 = await js('window.__pst.layoutMetrics()');
+      check(lm0 && lm0.table && lm0.table.overflow === false && (lm0.insp < 0 || lm0.insp === 0), 'RC23 详情工程表在 1280 无横向溢出', JSON.stringify(lm0));
+      const segGap0 = await js('(function(){var s=document.querySelector(".page-detail .secbar .seg"),c=document.querySelector(".page-detail .filterrow .fchip");if(!s||!c)return -1;return Math.round(c.getBoundingClientRect().top-s.getBoundingClientRect().bottom);})()');
+      check(segGap0 === 24, '详情分段与筛选行间距仍为 24px', segGap0);
+      check((await js('window.__pst.leftBarViolations()')).length === 0, '详情无 border-left / 伪元素竖条', JSON.stringify(await js('window.__pst.leftBarViolations()')));
+      const sa1 = await js('window.__pst.shadowAudit()');
+      check(sa1 && sa1.cssDecls === 0 && sa1.computed === 0, '详情无阴影（CSS 声明 0 / 计算样式 0）', JSON.stringify(sa1));
+      const ca1 = contrastOf(await js('window.__pst.textContrastAudit()'));
+      check(ca1.relevant.length === 0, '详情筛选控件与标记胶囊文字对比度达标', JSON.stringify({ totalFailures: ca1.total, relevant: ca1.relevant, samples: ca1.samples }));
+      await shot('07-detail-p101-initial.png');
+
+      /* 主工程筛选：2 个主工程同时列出 */
+      const clickMain = await realClick('.page-detail .markf [data-emark="main"]');
+      await waitJs('window.__pst.detailMarkFilterInfo().mark==="main" && window.__pst.detailMarkFilterInfo().rows.length===2', 5000);
+      const dm = await js('window.__pst.detailMarkFilterInfo()');
+      const rlMain = await detailRowLayout();
+      check(clickMain.ok && dm.mark === 'main' && dm.rowCount === 2 && dm.rows.length === 2 &&
+        mainKeys.every(k => dm.rows.some(r => r.key === k)) &&
+        dm.rows.every(r => r.mark === 'main' && /\bis-main\b/.test(r.cls)) &&
+        dm.rows.some(r => r.name === '星河汽车_AE_主合成_V05_凯文.aep') &&
+        dm.rows.some(r => r.name === '星河汽车_PR_剪辑主工程_V04_凯文.prproj') &&
+        rlMain.length === 2 && rlMain.every(r => r.displayed && r.insideBody),
+        '详情按「主工程」筛选：2 个主工程同时列出并可见（AE 主合成 + PR 剪辑主工程）', JSON.stringify({ rows: dm.rows.map(r => r.name), layout: rlMain }));
+      check(dm.markChips[1].pressed && dm.markChips[1].on && dm.markChips[1].label === '主工程' && dm.markChips[1].count === 2 &&
+        !dm.markChips[0].pressed && !dm.markChips[0].on && !dm.markChips[2].pressed && !dm.markChips[3].pressed &&
+        dm.kindChips[0].pressed && dm.kindChips[0].on &&
+        dm.counts.all === 13 && dm.counts.main === 2 && dm.counts.key === 3 && dm.counts.test === 2 &&
+        sumGroups(dm.groupCounts) === 2 && dm.filterRowOverflow === false && dm.hasShadow === false,
+        '主工程筛选选中态/数量清晰（主工程 2，全部 13），其他标记行隐藏', JSON.stringify({ chips: dm.markChips.map(c => c.mark + ':' + c.pressed + ':' + c.count), counts: dm.counts, groups: dm.groupCounts }));
+      await shot('08-detail-filter-main.png');
+
+      /* 重点筛选：3 个重点工程同时列出 */
+      await realClick('.page-detail .markf [data-emark="key"]');
+      await waitJs('window.__pst.detailMarkFilterInfo().mark==="key" && window.__pst.detailMarkFilterInfo().rows.length===3', 5000);
+      const dk = await js('window.__pst.detailMarkFilterInfo()');
+      const rlKey = await detailRowLayout();
+      check(dk.mark === 'key' && dk.rowCount === 3 && keyKeys.every(k => dk.rows.some(r => r.key === k)) &&
+        dk.rows.every(r => r.mark === 'key' && /\bis-key\b/.test(r.cls)) &&
+        rlKey.length === 3 && rlKey.every(r => r.displayed && r.insideBody),
+        '详情按「重点」筛选：3 个重点工程同时列出并可见', JSON.stringify({ rows: dk.rows.map(r => r.name), layout: rlKey }));
+      check(dk.markChips[2].pressed && dk.markChips[2].on && dk.markChips[2].label === '重点' && dk.markChips[2].count === 3 &&
+        !dk.markChips[0].pressed && !dk.markChips[1].pressed && !dk.markChips[3].pressed &&
+        sumGroups(dk.groupCounts) === 3 && dk.filterRowOverflow === false,
+        '重点筛选选中态/计数清晰（重点 3），其余标记胶囊未选中', JSON.stringify({ selected: dk.markChips.filter(c => c.pressed).map(c => c.mark), counts: dk.counts }));
+      await shot('09-detail-filter-key.png');
+
+      /* 测试筛选：显式 test + 00_测试草稿无备注条目默认 test 同时列出 */
+      await realClick('.page-detail .markf [data-emark="test"]');
+      await waitJs('window.__pst.detailMarkFilterInfo().mark==="test" && window.__pst.detailMarkFilterInfo().rows.length===2', 5000);
+      const dt = await js('window.__pst.detailMarkFilterInfo()');
+      const rlTest = await detailRowLayout();
+      check(dt.mark === 'test' && dt.rowCount === 2 && testKeys.every(k => dt.rows.some(r => r.key === k)) &&
+        dt.rows.every(r => r.mark === 'test' && !/\bis-main\b|\bis-key\b/.test(r.cls)) &&
+        dt.rows.some(r => r.name === '星河汽车_AE_草稿测试_V01_凯文.aep') &&
+        dt.rows.some(r => r.name === '星河汽车_AE_测试版_V02_凯文.aep') &&
+        rlTest.length === 2 && rlTest.every(r => r.displayed && r.insideBody),
+        '详情按「测试」筛选：显式测试版与 00_测试草稿默认测试同时列出（2 行可见）', JSON.stringify({ rows: dt.rows.map(r => r.name), layout: rlTest }));
+      check(dt.markChips[3].pressed && dt.markChips[3].on && dt.markChips[3].label === '测试' && dt.markChips[3].count === 2 &&
+        !dt.markChips[0].pressed && !dt.markChips[1].pressed && !dt.markChips[2].pressed && sumGroups(dt.groupCounts) === 2,
+        '测试筛选选中态/计数清晰（测试 2）', JSON.stringify(dt.markChips.map(c => ({ mark: c.mark, on: c.pressed, count: c.count }))));
+      await shot('10-detail-filter-test.png');
+
+      /* 切回全部：13 行全部恢复 */
+      await realClick('.page-detail .markf [data-emark="all"]');
+      await waitJs('window.__pst.detailMarkFilterInfo().mark==="all" && window.__pst.detailMarkFilterInfo().rows.length===13', 5000);
+      const dall = await js('window.__pst.detailMarkFilterInfo()');
+      check(dall.mark === 'all' && dall.rowCount === 13 && dall.totalEng === 13 &&
+        dall.markChips.every((c, i) => c.pressed === (i === 0) && c.on === (i === 0) && !c.disabled) &&
+        dall.counts.all === 13 && dall.counts.main === 2 && dall.counts.key === 3 && dall.counts.test === 2 &&
+        sumGroups(dall.groupCounts) === 13 && dall.filterRowOverflow === false && dall.hasShadow === false,
+        '切回「全部」恢复正常：13 行全部列出、全部胶囊选中、计数回到 13/2/3/2', JSON.stringify({ rows: dall.rowCount, counts: dall.counts }));
+
+      /* 标记 + 类型组合：主工程 + AE → 仅 AE 主合成，计数随类型范围更新 */
+      await realClick('.page-detail .markf [data-emark="main"]');
+      await waitJs('window.__pst.detailMarkFilterInfo().mark==="main" && window.__pst.detailMarkFilterInfo().rows.length===2', 5000);
+      await realClick('.page-detail .filterrow [data-ekind="AE"]');
+      await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.mark==="main"&&i.kind==="AE"&&i.rows.length===1;})()', 5000);
+      const c1 = await js('window.__pst.detailMarkFilterInfo()');
+      check(c1.mark === 'main' && c1.kind === 'AE' && c1.rowCount === 1 &&
+        c1.rows[0].key === mainKeys[0] && c1.rows[0].name === '星河汽车_AE_主合成_V05_凯文.aep' && c1.rows[0].mark === 'main' && c1.rows[0].kind === 'AE' &&
+        c1.counts.all === 5 && c1.counts.main === 1 && c1.counts.key === 0 && c1.counts.test === 2 &&
+        c1.markChips[0].label === '全部' && c1.markChips[0].count === 5 &&
+        c1.markChips[1].pressed && c1.markChips[1].on && c1.markChips[1].count === 1 &&
+        c1.kindChips[1].pressed && c1.kindChips[1].on && c1.kindChips[1].kind === 'AE' && c1.kindChips[1].count === 5 &&
+        sumGroups(c1.groupCounts) === 1 && c1.filterRowOverflow === false && c1.hasShadow === false,
+        '「主工程 + AE」组合筛选：仅 AE 主合成，标记计数随类型范围更新为 全部5/主工程1/重点0/测试2', JSON.stringify({ counts: c1.counts, rows: c1.rows.map(r => r.name), chips: c1.markChips.map(c => c.label + c.count) }));
+      await shot('11-detail-filter-main-AE.png');
+
+      /* 空状态：主工程 + BL（P101 BL 2 个均无主工程标记） */
+      await realClick('.page-detail .filterrow [data-ekind="BL"]');
+      await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.kind==="BL"&&i.mark==="main"&&i.rows.length===0&&i.emptyTitle;})()', 5000);
+      const eBL = await js('window.__pst.detailMarkFilterInfo()');
+      check(eBL.emptyTitle === '没有标记为「主工程」的工程' &&
+        /当前类型 \/ 搜索范围下有 2 个工程/.test(eBL.emptyDesc) && /主工程/.test(eBL.emptyDesc) &&
+        eBL.emptyActions.length === 1 && eBL.emptyActions[0].act === 'detail-filters-clear' && eBL.emptyActions[0].text.indexOf('清除筛选') >= 0 &&
+        eBL.mark === 'main' && eBL.kind === 'BL' && eBL.rowCount === 0 &&
+        eBL.counts.all === 2 && eBL.counts.main === 0 && eBL.counts.key === 1 && eBL.counts.test === 0 &&
+        eBL.markChips[1].pressed && eBL.markChips[1].on && eBL.markChips[1].count === 0 &&
+        eBL.kindChips[3].pressed && eBL.kindChips[3].on && eBL.kindChips[3].kind === 'BL' && eBL.kindChips[3].count === 2 &&
+        eBL.filterRowOverflow === false && eBL.hasShadow === false,
+        '空状态：主工程 + BL 无结果 → 说明 2 个 BL 中无主工程并提供「清除筛选」，选中态与 0 计数保留', JSON.stringify({ title: eBL.emptyTitle, desc: eBL.emptyDesc, actions: eBL.emptyActions, counts: eBL.counts }));
+      await shot('12-detail-empty-BL-main.png');
+
+      /* 空状态「清除筛选」：标记/类型/搜索全部重置 */
+      await realClick('.empty-state [data-act="detail-filters-clear"]');
+      await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.mark==="all"&&i.kind==="all"&&i.query===""&&i.rows.length===13&&i.emptyTitle==="";})()', 5000);
+      const cleared = await js('window.__pst.detailMarkFilterInfo()');
+      check(cleared.mark === 'all' && cleared.kind === 'all' && cleared.query === '' && cleared.rowCount === 13 && cleared.emptyTitle === '' &&
+        cleared.markChips.every((c, i) => c.pressed === (i === 0) && c.on === (i === 0)) &&
+        cleared.kindChips.every((c, i) => c.pressed === (i === 0) && c.on === (i === 0)) &&
+        cleared.counts.all === 13 && cleared.counts.main === 2 && cleared.counts.key === 3 && cleared.counts.test === 2,
+        '空状态点击「清除筛选」：标记/类型/搜索全回全部，13 个工程恢复', JSON.stringify({ mark: cleared.mark, kind: cleared.kind, query: cleared.query, rows: cleared.rowCount }));
+
+      /* 搜索 + 标记组合：测试 + 搜索「草稿」 */
+      await realClick('.page-detail .markf [data-emark="test"]');
+      await waitJs('window.__pst.detailMarkFilterInfo().mark==="test" && window.__pst.detailMarkFilterInfo().rows.length===2', 5000);
+      await typeDetailQuery('草稿');
+      await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.query==="草稿"&&i.mark==="test"&&i.rows.length===1;})()', 6000);
+      const ts = await js('window.__pst.detailMarkFilterInfo()');
+      const qVal = await js('(function(){var e=document.querySelector(".page-detail [data-q=\\"detail\\"]");return e?e.value:null;})()');
+      check(ts.mark === 'test' && ts.kind === 'all' && ts.query === '草稿' && qVal === '草稿' && ts.rowCount === 1 &&
+        ts.rows[0].name === '星河汽车_AE_草稿测试_V01_凯文.aep' && ts.rows[0].mark === 'test' &&
+        ts.counts.all === 1 && ts.counts.main === 0 && ts.counts.key === 0 && ts.counts.test === 1 &&
+        ts.markChips[0].label === '全部' && ts.markChips[0].count === 1 &&
+        ts.markChips[3].pressed && ts.markChips[3].on && ts.markChips[3].label === '测试' && ts.markChips[3].count === 1 &&
+        ts.kindChips[0].pressed && ts.kindChips[0].on && ts.filterRowOverflow === false && ts.hasShadow === false,
+        '「测试 + 搜索草稿」组合筛选：仅 00_测试草稿默认测试工程，标记计数随搜索更新为 全部1/测试1', JSON.stringify({ rows: ts.rows.map(r => r.name), counts: ts.counts, query: qVal }));
+      await shot('13-detail-test-search.png');
+      await typeDetailQuery('');
+      await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.query===""&&i.mark==="test"&&i.rows.length===2;})()', 5000);
+      await realClick('.page-detail .markf [data-emark="all"]');
+      await waitJs('window.__pst.detailMarkFilterInfo().mark==="all" && window.__pst.detailMarkFilterInfo().rows.length===13', 5000);
+
+      /* 筛选结果中选中工程 → 打开检查器；在检查器把主工程改为重点 → 行退出主工程筛选、检查器/选中清除、计数实时更新 */
+      await realClick('.page-detail .markf [data-emark="main"]');
+      await waitJs('window.__pst.detailMarkFilterInfo().mark==="main" && window.__pst.detailMarkFilterInfo().rows.length===2', 5000);
+      const rowSelClick = await realClick('.page-detail .erow');
+      await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.selectedKey===' + JSON.stringify(mainKeys[0]) + '&&i.inspectorVisible&&i.mark==="main"&&i.rows.length===2;})()', 8000);
+      const s1 = await js('window.__pst.detailMarkFilterInfo()');
+      const lm1 = await js('window.__pst.layoutMetrics()');
+      check(rowSelClick.ok && s1.selectedKey === mainKeys[0] && s1.selectedVisible && s1.inspectorVisible &&
+        s1.rows.length === 2 && s1.rows.some(r => r.key === mainKeys[0] && r.selected && r.mark === 'main') &&
+        s1.rows.some(r => r.key === mainKeys[1] && r.mark === 'main') &&
+        s1.markChips[1].pressed && s1.filterRowOverflow === false && s1.hasShadow === false &&
+        lm1 && lm1.insp > 0 && lm1.table && lm1.table.overflow === false,
+        '主工程筛选结果中选中一行：两个主工程保留、该行标选中、检查器打开且无溢出', JSON.stringify({ selected: s1.selectedKey && path.basename(s1.selectedKey), insp: lm1 && lm1.insp, table: lm1 && lm1.table }));
+      await shot('14-detail-main-inspector.png');
+
+      const swClick = await realClick('.markpick .markbtn[data-mark="key"]');
+      const swReady = await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.mark==="main"&&i.rows.length===1&&i.counts.main===1&&i.counts.key===4&&i.selectedKey===null&&!i.inspectorVisible&&i.markChips[1].pressed&&i.markChips[1].count===1;})()', 10000);
+      const sw = await js('window.__pst.detailMarkFilterInfo()');
+      const swSelectedDom = await js('!!document.querySelector(".page-detail .erow[aria-selected=\\"true\\"]")');
+      check(swClick.ok && swReady && sw.mark === 'main' && sw.rows.length === 1 && sw.rows[0].key === mainKeys[1] && sw.rows[0].mark === 'main' &&
+        sw.markChips[1].pressed && sw.markChips[1].on && sw.markChips[1].count === 1 && sw.markChips[0].count === 13 &&
+        sw.counts.all === 13 && sw.counts.main === 1 && sw.counts.key === 4 && sw.counts.test === 2 &&
+        sw.selectedKey === null && !swSelectedDom && sw.inspectorVisible === false &&
+        /星河汽车_PR_剪辑主工程_V04_凯文.prproj/.test(sw.rows[0].name) && sw.filterRowOverflow === false,
+        '检查器把选中主工程改为重点：该行退出「主工程」筛选，检查器/选中清除，另一主工程保留，计数实时更新为 主工程1/重点4', JSON.stringify({ rows: sw.rows.map(r => r.name), counts: sw.counts, selected: sw.selectedKey, chips: sw.markChips.map(c => c.label + c.count) }));
+      await shot('15-detail-main-mark-switched.png');
+
+      /* 恢复 P101 主工程标记（把该行改回主工程），验证筛选实时恢复 2 个主工程 */
+      await realClick('.page-detail .markf [data-emark="all"]');
+      await waitJs('window.__pst.detailMarkFilterInfo().mark==="all" && window.__pst.detailMarkFilterInfo().rows.length===13', 6000);
+      const restoreClick = await clickDetailRow(mainKeys[0]);
+      await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.selectedKey===' + JSON.stringify(mainKeys[0]) + '&&i.inspectorVisible;})()', 8000);
+      await realClick('.markpick .markbtn[data-mark="main"]');
+      const restoredReady = await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.counts.main===2&&i.counts.key===3&&i.counts.test===2&&i.inspectorVisible;})()', 10000);
+      const dr = await js('window.__pst.detailMarkFilterInfo()');
+      const noteRestored = await pollNotesStar(p101.path, '星河汽车_AE_主合成_V05_凯文.aep', 'main');
+      check(restoreClick.ok && restoredReady && noteRestored && dr.counts.all === 13 && dr.counts.main === 2 && dr.counts.key === 3 && dr.counts.test === 2 &&
+        dr.rowCount === 13 && dr.mark === 'all' && dr.kind === 'all' && dr.query === '' &&
+        dr.rows.some(r => r.key === mainKeys[0] && r.mark === 'main' && r.selected) &&
+        dr.rows.some(r => r.key === mainKeys[1] && r.mark === 'main') &&
+        dr.markChips[1].count === 2 && dr.markChips[2].count === 3 && dr.markChips[3].count === 2,
+        '把选中工程改回主工程：P101 主工程恢复 2 个、全部 13 行恢复、计数 2/3/2 落盘', JSON.stringify({ counts: dr.counts, selected: dr.selectedKey && path.basename(dr.selectedKey) }));
+      await escKey();
+      await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.selectedKey===null&&!i.inspectorVisible;})()', 5000);
+
+      /* 1100 窄窗 + 检查器：类型/标记筛选组换行仍在筛选行内 */
+      try { win.setContentSize(1100, 900); } catch (e) {}
+      await sleep(500);
+      await fireApply({ page: 'detail', detailPath: p101.path, detailView: 'eng', detailKind: 'all', detailMark: 'main', detailQuery: '', detailSelected: mainKeys[0] });
+      const nReady = await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return window.innerWidth===1100&&i.mark==="main"&&i.rows.length===2&&i.selectedKey===' + JSON.stringify(mainKeys[0]) + '&&i.inspectorVisible;})()', 10000);
+      const nInfo = await js('window.__pst.detailMarkFilterInfo()');
+      const nLayout = await detailRowLayout();
+      const nLm = await js('window.__pst.layoutMetrics()');
+      const nBox = await js('(function(){var fr=document.querySelector(".page-detail .filterrow");if(!fr)return null;var r=fr.getBoundingClientRect();var chips=Array.prototype.map.call(fr.querySelectorAll(".fchip"),function(b){var x=b.getBoundingClientRect();return {tag:(b.dataset.emark?"mark:"+b.dataset.emark:"kind:"+b.dataset.ekind),l:Math.round(x.left),r:Math.round(x.right),t:Math.round(x.top),b:Math.round(x.bottom),w:Math.round(x.width),h:Math.round(x.height),inside:x.left>=r.left-1&&x.right<=r.right+1&&x.top>=r.top-1&&x.bottom<=r.bottom+1&&x.left>=0&&x.right<=window.innerWidth+1};});return {w:window.innerWidth,fr:{l:Math.round(r.left),r:Math.round(r.right),t:Math.round(r.top),b:Math.round(r.bottom),h:Math.round(r.height)},chips:chips,overflow:fr.scrollWidth>fr.clientWidth+1};})()');
+      check(nReady && nBox && nBox.w === 1100 && nBox.chips.length === 9 && nBox.chips.every(c => c.inside && c.h >= 24 && c.h <= 32) &&
+        nInfo.filterRowOverflow === false && nBox.overflow === false && nInfo.hasShadow === false &&
+        nInfo.mark === 'main' && nInfo.rows.length === 2 && nInfo.markChips[1].pressed && nInfo.markChips[1].count === 2 &&
+        nInfo.selectedKey === mainKeys[0] && nInfo.inspectorVisible === true &&
+        nLayout.length === 2 && nLayout.every(r => r.displayed && r.insideBody) && nLm && nLm.insp > 0,
+        '1100 窄窗 + 检查器：类型/标记 9 个筛选胶囊换行后仍在筛选行内、无溢出，2 个主工程与检查器正常', JSON.stringify({ fr: nBox && nBox.fr, chips: nBox && nBox.chips.map(c => c.tag + ':' + c.inside + ':' + c.t), overflow: nInfo.filterRowOverflow, insp: nLm && nLm.insp }));
+      await shot('21-detail-1100-filter-inspector.png');
+      await escKey();
+      await waitJs('!document.getElementById("inspector")', 5000);
+      try { win.setContentSize(1280, 900); } catch (e) {}
+      await sleep(500);
+      check((await js('window.innerWidth')) === 1280, '窗口恢复 1280×900（详情）', await js('window.innerWidth'));
+
+      /* ============================================================
+         3) P103 无标记项目：空状态/清除 → 检查器打标记即时更新计数与筛选
+            → 切换/取消标记时筛选结果/空状态/落盘同步
+         ============================================================ */
+      await js('window.__pst.openProject("P103")');
+      const zReady = await waitJs('window.__pst.detailReady() && document.querySelectorAll(".page-detail .filterrow .markf [data-emark]").length===4 && document.querySelectorAll(".page-detail .erow").length===2 && window.__pst.detailMarkFilterInfo().totalEng===2', 12000);
+      const p103Keys = await js('window.__pst.detailEngKeys()');
+      const z0 = await js('window.__pst.detailMarkFilterInfo()');
+      check(zReady && p103Keys.length === 2 && z0.mark === 'all' && z0.kind === 'all' && z0.query === '' && z0.rowCount === 2 &&
+        z0.counts && z0.counts.all === 2 && z0.counts.main === 0 && z0.counts.key === 0 && z0.counts.test === 0 &&
+        z0.markChips.length === 4 && z0.markChips.every((c, i) => c.pressed === (i === 0) && c.on === (i === 0) && !c.disabled && c.count === (i === 0 ? 2 : 0)) &&
+        z0.markChips[1].label === '主工程' && z0.markChips[2].label === '重点' && z0.markChips[3].label === '测试' &&
+        z0.rows.every(r => r.mark === '') && z0.filterRowOverflow === false && z0.hasShadow === false &&
+        sumGroups(z0.groupCounts) === 2,
+        'P103 无标记项目：4 个标记胶囊均可筛选且计数 全部2/主工程0/重点0/测试0，2 行均未标记', JSON.stringify({ counts: z0.counts, chips: z0.markChips.map(c => c.label + c.count + ':' + c.disabled), rows: z0.rows.map(r => r.name) }));
+      await shot('16-detail-p103-zero-marks.png');
+
+      await realClick('.page-detail .markf [data-emark="main"]');
+      await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.mark==="main"&&i.rows.length===0&&i.emptyTitle;})()', 5000);
+      const zEmpty = await js('window.__pst.detailMarkFilterInfo()');
+      check(zEmpty.emptyTitle === '没有标记为「主工程」的工程' &&
+        /当前类型 \/ 搜索范围下有 2 个工程/.test(zEmpty.emptyDesc) && /主工程/.test(zEmpty.emptyDesc) &&
+        zEmpty.emptyActions.length === 1 && zEmpty.emptyActions[0].act === 'detail-filters-clear' && zEmpty.emptyActions[0].text.indexOf('清除筛选') >= 0 &&
+        zEmpty.mark === 'main' && zEmpty.rows.length === 0 && zEmpty.counts.main === 0 && zEmpty.counts.all === 2 &&
+        zEmpty.markChips[1].pressed && zEmpty.markChips[1].on && zEmpty.markChips[1].count === 0 &&
+        zEmpty.filterRowOverflow === false,
+        'P103 无标记项目点击「主工程」筛选：0 行空状态说明 2 个工程均无主工程标记，可清除筛选', JSON.stringify({ title: zEmpty.emptyTitle, desc: zEmpty.emptyDesc, actions: zEmpty.emptyActions }));
+      await shot('17-detail-p103-empty-main.png');
+
+      await realClick('.empty-state [data-act="detail-filters-clear"]');
+      await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.mark==="all"&&i.rows.length===2&&i.emptyTitle==="";})()', 5000);
+      const zClear = await js('window.__pst.detailMarkFilterInfo()');
+      check(zClear.mark === 'all' && zClear.rowCount === 2 && zClear.emptyTitle === '' && zClear.markChips[0].pressed &&
+        zClear.rows.every(r => r.mark === '') && zClear.counts.all === 2,
+        'P103 空状态点击「清除筛选」：回到全部 2 个未标记工程', JSON.stringify({ rows: zClear.rows.map(r => r.name), counts: zClear.counts }));
+
+      /* 选中 P103 第一个工程并在检查器标记为主工程 */
+      const zRowClick = await realClick('.page-detail .erow');
+      await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.selectedKey===' + JSON.stringify(p103Keys[0].key) + '&&i.inspectorVisible;})()', 8000);
+      const zMarkPick = await js('(function(){var btns=document.querySelectorAll(".markpick .markbtn");return {count:btns.length,pressed:document.querySelectorAll(".markpick .markbtn[aria-pressed=\\"true\\"]").length,note:!!document.getElementById("note-edit")};})()');
+      check(zRowClick.ok && zMarkPick.count === 3 && zMarkPick.pressed === 0 && zMarkPick.note === true,
+        'P103 选中未标记工程：检查器 3 个标记按钮均未按下，备注框打开', JSON.stringify(zMarkPick));
+
+      const markMainClick = await realClick('.markpick .markbtn[data-mark="main"]');
+      const markMainReady = await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.counts.main===1&&i.markChips[1].count===1&&i.selectedKey===' + JSON.stringify(p103Keys[0].key) + '&&i.inspectorVisible&&i.rows.length===2;})()', 10000);
+      const zm = await js('window.__pst.detailMarkFilterInfo()');
+      const noteMainSaved = await pollNotesStar(p103.path, '城市文旅_AE_开场_V01_阿林.aep', 'main');
+      check(markMainClick.ok && markMainReady && noteMainSaved && zm.mark === 'all' &&
+        zm.counts.main === 1 && zm.counts.key === 0 && zm.counts.test === 0 &&
+        zm.markChips[1].label === '主工程' && zm.markChips[1].count === 1 && !zm.markChips[1].pressed &&
+        zm.selectedKey === p103Keys[0].key && zm.selectedVisible && zm.inspectorVisible &&
+        zm.rows.length === 2 && zm.rows.some(r => r.key === p103Keys[0].key && r.mark === 'main' && r.selected) &&
+        zm.rows.some(r => r.key === p103Keys[1].key && r.mark === ''),
+        '检查器标记主工程后：P103 计数即时 主工程1、行标 is-main、检查器/选中保持，并写入 .project_notes.json', JSON.stringify({ counts: zm.counts, chips: zm.markChips.map(c => c.label + c.count), selected: zm.selectedKey && path.basename(zm.selectedKey), star: notesStarOf(p103.path, '城市文旅_AE_开场_V01_阿林.aep') }));
+
+      /* 点击主工程筛选：仅选中的已标记行显示 */
+      await realClick('.page-detail .markf [data-emark="main"]');
+      await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.mark==="main"&&i.rows.length===1&&i.selectedKey===' + JSON.stringify(p103Keys[0].key) + '&&i.inspectorVisible;})()', 6000);
+      const zf = await js('window.__pst.detailMarkFilterInfo()');
+      const zLayout = await detailRowLayout();
+      check(zf.mark === 'main' && zf.rowCount === 1 && zf.rows[0].key === p103Keys[0].key && zf.rows[0].mark === 'main' &&
+        zf.rows[0].selected && zf.selectedKey === p103Keys[0].key && zf.selectedVisible && zf.inspectorVisible &&
+        zf.markChips[1].pressed && zf.markChips[1].on && zf.markChips[1].label === '主工程' && zf.markChips[1].count === 1 &&
+        zf.markChips[0].count === 2 && zf.counts.all === 2 && zf.counts.main === 1 &&
+        zLayout.length === 1 && zLayout[0].displayed && zLayout[0].insideBody && zf.filterRowOverflow === false,
+        'P103 标记后点击「主工程」筛选：仅该工程 1 行显示，仍保持选中与检查器', JSON.stringify({ rows: zf.rows.map(r => r.name), layout: zLayout }));
+      await shot('18-detail-p103-marked-main-filtered.png');
+
+      /* 主工程筛选下在检查器把该行改为重点：行退出主工程筛选，空状态+计数实时更新，检查器关闭 */
+      await realClick('.markpick .markbtn[data-mark="key"]');
+      const switche = await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.mark==="main"&&i.rows.length===0&&i.counts.main===0&&i.counts.key===1&&i.selectedKey===null&&!i.inspectorVisible&&i.emptyTitle;})()', 10000);
+      const zs = await js('window.__pst.detailMarkFilterInfo()');
+      const noteKeySaved = await pollNotesStar(p103.path, '城市文旅_AE_开场_V01_阿林.aep', 'key');
+      check(switche && noteKeySaved && zs.mark === 'main' && zs.rows.length === 0 &&
+        zs.emptyTitle === '没有标记为「主工程」的工程' && /2 个工程/.test(zs.emptyDesc) &&
+        zs.emptyActions.length === 1 && zs.emptyActions[0].act === 'detail-filters-clear' &&
+        zs.counts.all === 2 && zs.counts.main === 0 && zs.counts.key === 1 && zs.counts.test === 0 &&
+        zs.markChips[1].pressed && zs.markChips[1].on && zs.markChips[1].count === 0 &&
+        zs.markChips[2].count === 1 && zs.selectedKey === null && zs.inspectorVisible === false &&
+        !(await js('!!document.querySelector(".page-detail .erow[aria-selected=\\"true\\"]")')),
+        '主工程筛选下把选中行改为重点：该行立即移出列表 → 主工程空状态、检查器/选中清除，计数变为 主工程0/重点1 并落盘', JSON.stringify({ counts: zs.counts, chips: zs.markChips.map(c => c.label + c.count), empty: zs.emptyTitle, selected: zs.selectedKey, insp: zs.inspectorVisible }));
+      await shot('19-detail-p103-switched-key-empty.png');
+
+      /* 切到重点筛选：刚才改过的工程出现 */
+      await realClick('.page-detail .markf [data-emark="key"]');
+      await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.mark==="key"&&i.rows.length===1;})()', 5000);
+      const zk = await js('window.__pst.detailMarkFilterInfo()');
+      check(zk.mark === 'key' && zk.rowCount === 1 && zk.rows[0].key === p103Keys[0].key && zk.rows[0].mark === 'key' &&
+        /\bis-key\b/.test(zk.rows[0].cls) && !/\bis-main\b/.test(zk.rows[0].cls) &&
+        zk.markChips[2].pressed && zk.markChips[2].on && zk.markChips[2].count === 1 &&
+        zk.counts.all === 2 && zk.counts.main === 0 && zk.counts.key === 1 && zk.selectedKey === null && !zk.inspectorVisible &&
+        zk.filterRowOverflow === false && sumGroups(zk.groupCounts) === 1,
+        '切到「重点」筛选：刚改标记的 P103 工程显示为 1 行，主工程筛选状态已被替换', JSON.stringify({ rows: zk.rows.map(r => r.name), chips: zk.markChips.map(c => c.label + c.count + ':' + c.pressed) }));
+      await shot('20-detail-p103-key-filtered.png');
+
+      /* 重点筛选下取消标记：行退出、空状态、计数归零 */
+      await realClick('.page-detail .erow');
+      await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.selectedKey===' + JSON.stringify(p103Keys[0].key) + '&&i.inspectorVisible;})()', 8000);
+      await realClick('.markpick .markbtn[data-mark="key"]');
+      const offReady = await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.mark==="key"&&i.rows.length===0&&i.counts.key===0&&i.selectedKey===null&&!i.inspectorVisible&&i.emptyTitle;})()', 10000);
+      const zoff = await js('window.__pst.detailMarkFilterInfo()');
+      const noteOffSaved = await pollNotesStar(p103.path, '城市文旅_AE_开场_V01_阿林.aep', '');
+      check(offReady && noteOffSaved && zoff.mark === 'key' && zoff.rows.length === 0 &&
+        zoff.emptyTitle === '没有标记为「重点」的工程' && /2 个工程/.test(zoff.emptyDesc) &&
+        zoff.emptyActions.length === 1 && zoff.emptyActions[0].act === 'detail-filters-clear' &&
+        zoff.counts.all === 2 && zoff.counts.main === 0 && zoff.counts.key === 0 && zoff.counts.test === 0 &&
+        zoff.markChips[2].pressed && zoff.markChips[2].count === 0 &&
+        !zoff.inspectorVisible && zoff.filterRowOverflow === false,
+        '重点筛选下取消标记：行立即移出列表 → 重点空状态、选中/检查器清除，计数归零并落盘 star 空', JSON.stringify({ counts: zoff.counts, chips: zoff.markChips.map(c => c.label + c.count), empty: zoff.emptyTitle, star: notesStarOf(p103.path, '城市文旅_AE_开场_V01_阿林.aep') }));
+
+      await realClick('.page-detail .markf [data-emark="all"]');
+      await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.mark==="all"&&i.rows.length===2&&i.emptyTitle==="";})()', 5000);
+      const zAll = await js('window.__pst.detailMarkFilterInfo()');
+      check(zAll.mark === 'all' && zAll.rowCount === 2 && zAll.rows.every(r => r.mark === '') && zAll.counts.all === 2 && zAll.counts.main === 0 && zAll.counts.key === 0,
+        '取消筛选回「全部」：P103 两个未标记工程恢复', JSON.stringify({ rows: zAll.rows.map(r => r.name), counts: zAll.counts }));
+
+      /* 重新标记主工程，供最近改动实时反映 */
+      const zClick2 = await realClick('.page-detail .erow');
+      await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.selectedKey===' + JSON.stringify(p103Keys[0].key) + '&&i.inspectorVisible;})()', 8000);
+      await realClick('.markpick .markbtn[data-mark="main"]');
+      const reMainReady = await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.counts.main===1&&i.inspectorVisible;})()', 10000);
+      const noteReMain = await pollNotesStar(p103.path, '城市文旅_AE_开场_V01_阿林.aep', 'main');
+      check(zClick2.ok && reMainReady && noteReMain && notesStarOf(p103.path, '城市文旅_AE_开场_V01_阿林.aep') === 'main',
+        '再次标记 P103 工程为主工程落盘（star=main）', notesStarOf(p103.path, '城市文旅_AE_开场_V01_阿林.aep'));
+      await escKey();
+      await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.selectedKey===null&&!i.inspectorVisible;})()', 5000);
+
+      await fireApply({ page: 'recent', recentMark: 'main', kind: 'all', onlyActive: false, query: '' });
+      await waitJs('(function(){var i=window.__pst.recentMarkInfo();return !!i&&i.current==="main"&&i.rowCount===4;})()', 8000);
+      const rAfter = await js('window.__pst.recentMarkInfo()');
+      const rowsAfter = await recentRows();
+      check(rAfter.counts.all === 18 && rAfter.counts.main === 4 && rAfter.counts.key === 4 && rAfter.counts.test === 3 &&
+        rowsAfter.length === 4 && rowsAfter.some(r => r.mark === 'main' && /\bis-main\b/.test(r.cls) && r.name.indexOf('城市文旅_AE_开场_V01_阿林.aep') >= 0),
+        '最近改动「主工程」筛选实时反映新标记（由 3 → 4，包含 P103）', JSON.stringify({ counts: rAfter.counts, rows: rowsAfter.map(r => r.name) }));
+      await shot('22-recent-after-p103-mark.png');
+
+      /* 最近改动在 1100 最小宽度：标记筛选组换行仍在工具条内 */
+      try { win.setContentSize(1100, 900); } catch (e) {}
+      await sleep(500);
+      await fireApply({ page: 'recent', recentMark: 'all', kind: 'all', onlyActive: false, query: '' });
+      await waitJs('window.innerWidth===1100 && (function(){var i=window.__pst.recentMarkInfo();return !!i&&i.rowCount===18;})()', 8000);
+      const r1100 = await js('window.__pst.recentMarkInfo()');
+      const rh1100 = await js('window.__pst.recentHeaderAudit()');
+      const r1100Box = await js('(function(){var tb=document.querySelector(".page[data-page=\\"recent\\"] .toolbar.recent-toolbar");if(!tb)return null;var tr=tb.getBoundingClientRect();var chips=Array.prototype.map.call(tb.querySelectorAll(".markctl .seg button"),function(b){var r=b.getBoundingClientRect();return {inside:r.left>=tr.left-1&&r.right<=tr.right+1&&r.top>=tr.top-1&&r.bottom<=tr.bottom+1,w:Math.round(r.width),h:Math.round(r.height)};});var lbl=tb.querySelector(".markctl .grpctl-label");var seg=tb.querySelector(".markctl .seg");return {w:window.innerWidth,tb:{w:Math.round(tr.width),h:Math.round(tr.height)},chips:chips,label:lbl?lbl.textContent.trim():"",aria:seg?seg.getAttribute("aria-label"):""};})()');
+      check(r1100.toolbarOverflow === false && rh1100 && rh1100.toolbarOverflow === false &&
+        rh1100.searchRightAligned === true && rh1100.searchBelowGroup === true &&
+        r1100Box && r1100Box.w === 1100 && r1100Box.label === '标记' && r1100Box.aria === '按工程标记筛选' &&
+        r1100Box.chips.length === 4 && r1100Box.chips.every(c => c.inside && c.w >= 28 && c.h >= 24),
+        '1100 最小宽度最近改动：标记筛选 4 个胶囊与搜索仍完整不溢出', JSON.stringify({ r1100: r1100Box, searchRight: rh1100 && rh1100.searchRightAligned }));
+      await shot('23-recent-1100.png');
+      try { win.setContentSize(1280, 900); } catch (e) {}
+      await sleep(500);
+      check((await js('window.innerWidth')) === 1280, '窗口恢复 1280×900（最近改动）', await js('window.innerWidth'));
+
+      /* ============================================================
+         4) 全部项目：激活项目在列表 / 卡片中一眼可辨
+         ============================================================ */
+      await fireApply({ page: 'all', wallMode: 'list', query: '', ui: { theme: 'light', accent: 'jade', navLayout: 'top' } });
+      await waitJs('!!document.querySelector(".page[data-page=\\"all\\"] .wrow.is-active") && document.querySelectorAll(".page[data-page=\\"all\\"] .wrow").length===4', 8000);
+      const a0 = await js('window.__pst.wallActiveAudit()');
+      check(a0 && a0.listMode && a0.activeRows === 1 && a0.activeRowId === 'P103', '全部项目列表初始激活 P103（打开详情自动激活）', JSON.stringify({ active: a0 && a0.activeRowId, rows: a0 && a0.activeRows }));
+
+      const setP102 = await realClick('.page[data-page="all"] .wrow[data-proj="P102"] .w-set');
+      const p102Active = await waitJs('(function(){var a=window.__pst.wallActiveAudit();return !!a&&a.activeRowId==="P102"&&a.activeRows===1;})()', 8000);
+      await sleep(160);
+      let cfgNow = null;
+      try { cfgNow = ctx.readConfig ? ctx.readConfig() : null; } catch (e) {}
+      check(setP102.ok && p102Active, '列表行点击「设为当前」切换到 P102', JSON.stringify({ active: await js('window.__pst.wallActiveAudit().activeRowId'), hit: setP102.hit }));
+      check(!!cfgNow && String(cfgNow.lastProjectPath || '').toLowerCase() === String(p102.path).toLowerCase(),
+        '列表设为当前写入 config.lastProjectPath = P102', cfgNow && cfgNow.lastProjectPath);
+
+      const la = await js('window.__pst.wallActiveAudit()');
+      const accRgb = tokAccent, ringRgb = tokActiveRing, softRgb = tokAccentSoft, inkRgb = tokAccentInk, lineRgb = tokLine, surfRgb = tokSurface;
+      check(la.listMode === true && la.cardsMode === false && la.activeRows === 1 && la.activeRowId === 'P102',
+        '全部项目列表仅 1 行 is-active（P102）', JSON.stringify({ active: la.activeRowId, rows: la.activeRows }));
+      check(!!la.activeRow && la.activeRow.outlineWidth === '2px' && la.activeRow.outlineStyle === 'solid' && la.activeRow.outlineColor === ringRgb &&
+        la.activeRow.bg === softRgb && la.activeRow.shadow === 'none',
+        '激活列表行：2px 强调环 + 浅玉青底 + 无阴影', JSON.stringify({ outline: la.activeRow && [la.activeRow.outlineWidth, la.activeRow.outlineStyle, la.activeRow.outlineColor], bg: la.activeRow && la.activeRow.bg }));
+      check(!!la.plainRow && (la.plainRow.outlineWidth === '0px' || la.plainRow.outlineStyle === 'none') && la.plainRow.bg !== softRgb && la.plainRow.shadow === 'none',
+        '普通列表行无强调环且不铺激活底色', JSON.stringify({ outline: la.plainRow && [la.plainRow.outlineWidth, la.plainRow.outlineStyle], bg: la.plainRow && la.plainRow.bg }));
+      check(la.activeRow.leftBorderWidth === la.plainRow.leftBorderWidth && la.activeRow.h === la.plainRow.h && la.activeRow.w === la.plainRow.w,
+        '激活列表行不增加左侧竖边、不改变行高与列宽', JSON.stringify({ left: [la.activeRow.leftBorderWidth, la.plainRow.leftBorderWidth], size: [la.activeRow.w, la.activeRow.h] }));
+      check(la.rowNameColor === inkRgb && la.rowNameWeight === '600', '激活列表行项目名玉青色加粗（600）', JSON.stringify({ color: la.rowNameColor, weight: la.rowNameWeight }));
+      check(!!la.rowBadge && la.rowBadge.text === '当前激活' && la.rowBadge.hasIcon && la.rowBadge.bg === accRgb && la.rowBadge.fg === 'rgb(255, 255, 255)' &&
+        la.rowBadge.weight === '600' && la.rowBadge.h >= 18 && la.rowBadge.h <= 24,
+        '激活列表行状态胶囊：实心强调色 + 对勾 + 白字加粗', JSON.stringify(la.rowBadge));
+      check(la.overflowX === false, '全部项目列表无横向溢出', la.overflowX);
+      const rowAudit = await js('window.__pst.wallRowsAudit()');
+      const rowP102 = rowAudit.find(r => r.id === 'P102');
+      check(rowAudit.length === 4 && rowAudit.every(r => r.columns === 7 && r.hasMainKeyCol === false) && !!rowP102 &&
+        rowP102.current === true && rowP102.setActive === false && rowP102.status.indexOf('当前激活') >= 0 &&
+        rowAudit.filter(r => r.id !== 'P102').every(r => r.current === false && r.setActive === true && r.status.indexOf('设为当前') >= 0),
+        '列表行状态列：激活行显示当前激活，其余仍提供「设为当前」', JSON.stringify(rowAudit.map(r => ({ id: r.id, current: r.current, status: r.status }))));
+      check((await js('window.__pst.leftBarViolations()')).length === 0, '全部项目列表无 border-left / 伪元素竖条', JSON.stringify(await js('window.__pst.leftBarViolations()')));
+      const sa2 = await js('window.__pst.shadowAudit()');
+      check(sa2 && sa2.cssDecls === 0 && sa2.computed === 0, '全部项目列表无阴影（CSS 0 / 计算 0）', JSON.stringify(sa2));
+      const ca2 = contrastOf(await js('window.__pst.textContrastAudit()'));
+      check(ca2.relevant.length === 0, '激活列表行文字对比度达标', JSON.stringify({ totalFailures: ca2.total, relevant: ca2.relevant }));
+
+      /* 悬停激活列表行仍保持强调态 */
+      const activeRowRect = await rectOf('.page[data-page="all"] .wrow.is-active');
+      if (activeRowRect) await moveMouse(activeRowRect.x, activeRowRect.y);
+      const lah = await js('window.__pst.wallActiveAudit()');
+      check(lah.activeRow.bg === softRgb && lah.activeRow.outlineWidth === '2px' && lah.activeRow.outlineStyle === 'solid' && lah.activeRow.outlineColor === ringRgb && lah.activeRow.shadow === 'none',
+        '悬停激活列表行仍保持 2px 强调环与浅玉青底', JSON.stringify({ bg: lah.activeRow.bg, outline: [lah.activeRow.outlineWidth, lah.activeRow.outlineColor] }));
+      await shot('24-all-list-active.png');
+
+      /* 切卡片模式 */
+      await realClick('.page[data-page="all"] .all-toolbar [data-seg="wall"][data-val="cards"]');
+      const cardsReady = await waitJs('(function(){var a=window.__pst.wallActiveAudit();return !!a&&a.cardsMode&&a.activeCards===1&&a.activeCardId==="P102";})()', 8000);
+      await sleep(200);
+      const wc0 = await js('window.__pst.wallCardsAudit()');
+      const wa0 = await js('window.__pst.wallActiveAudit()');
+      check(cardsReady && wc0 && wc0.count === 4 && wc0.columns === 4 && wc0.cards.length === 4,
+        '全部项目卡片模式：4 张卡片 4 列', JSON.stringify({ n: wc0 && wc0.count, cols: wc0 && wc0.columns, tracks: wc0 && wc0.tracks }));
+      const geomOk0 = wc0 && wc0.cards.every(c => c.width >= 244 && c.width <= 300 && c.height === 186 && c.coverHeight === 96 && !c.nameClipped);
+      check(geomOk0, '1280 卡片几何保持（宽 244–300 / 高 186 / 封面 96 / 标题不截断）',
+        wc0 && JSON.stringify(wc0.cards.map(c => ({ id: c.id, w: c.width, h: c.height, cv: c.coverHeight, clip: c.nameClipped }))));
+      check(wc0 && wc0.overflowX === false && wc0.shadows === 0 && wc0.missing === null && !!wc0.current && wc0.current.id === 'P102',
+        '卡片页无横向溢出 / 无阴影 / 结构齐全 / current 为 P102', wc0 && JSON.stringify({ overflow: wc0.overflowX, shadows: wc0.shadows, missing: !!wc0.missing, cur: wc0.current && wc0.current.id }));
+      check(wa0.cardsMode === true && wa0.listMode === false && wa0.activeCards === 1 && wa0.activeCardId === 'P102',
+        '卡片页仅 1 张 is-current（P102）', JSON.stringify({ id: wa0.activeCardId, n: wa0.activeCards }));
+      check(!!wa0.activeCard && wa0.activeCard.outlineWidth === '2px' && wa0.activeCard.outlineStyle === 'solid' && wa0.activeCard.outlineColor === ringRgb &&
+        wa0.activeCard.borderColor === accRgb && wa0.activeCard.borderWidth === '1px' && wa0.activeCard.shadow === 'none' && wa0.activeCard.leftBorderWidth === '1px',
+        '激活卡片：1px 强调色边框 + 2px 强调环 + 无阴影（几何不变）', JSON.stringify({ border: wa0.activeCard && [wa0.activeCard.borderWidth, wa0.activeCard.borderColor], outline: wa0.activeCard && [wa0.activeCard.outlineWidth, wa0.activeCard.outlineColor] }));
+      check(!!wa0.plainCard && wa0.activeCard.leftBorderWidth === wa0.plainCard.leftBorderWidth && wa0.plainCard.borderColor === lineRgb &&
+        (wa0.plainCard.outlineWidth === '0px' || wa0.plainCard.outlineStyle === 'none') && wa0.plainCard.shadow === 'none',
+        '普通卡片仅 1px 中性边框，无强调环', JSON.stringify({ border: wa0.plainCard && wa0.plainCard.borderColor, outline: wa0.plainCard && [wa0.plainCard.outlineWidth, wa0.plainCard.outlineStyle] }));
+      check(wa0.cardBg === softRgb && wa0.cardCoverBorder === tokAccentLine && wa0.cardFootBorder === tokAccentLine &&
+        wa0.cardNameColor === inkRgb && wa0.plainCardNameColor !== inkRgb &&
+        wa0.cardFootOkColor === inkRgb && wa0.plainCardFootOkColor !== inkRgb,
+        '激活卡片卡身铺浅玉青、封面/脚注线用强调线、项目名/结构文字玉青；普通卡片保持常规色',
+        JSON.stringify({ bg: wa0.cardBg, cover: wa0.cardCoverBorder, foot: wa0.cardFootBorder, name: wa0.cardNameColor, plainName: wa0.plainCardNameColor, ok: wa0.cardFootOkColor, plainOk: wa0.plainCardFootOkColor }));
+      check(!!wa0.cardBadge && wa0.cardBadge.text === '当前激活' && wa0.cardBadge.hasIcon && wa0.cardBadge.bg === accRgb && wa0.cardBadge.fg === 'rgb(255, 255, 255)' &&
+        wa0.cardBadge.weight === '600' && wa0.cardBadge.h >= 17 && wa0.cardBadge.h <= 21,
+        '激活卡片角标：实心强调色胶囊 + 对勾 + 白字加粗', JSON.stringify(wa0.cardBadge));
+      check(!!wa0.cardOn && wa0.cardOn.text === '当前激活' && wa0.cardOn.hasIcon && wa0.cardOn.bg === surfRgb && wa0.cardOn.fg === tokAccentText &&
+        wa0.cardOn.border === tokAccentLine && wa0.cardOn.weight === '600' && wa0.cardOn.h >= 18 && wa0.cardOn.h <= 22,
+        '激活卡片脚注：当前激活白底胶囊（强调色描边/文字 + 对勾）替代「设为当前」', JSON.stringify(wa0.cardOn));
+      const cg0 = await cardGeom();
+      check(!!cg0 && cg0.cardH === 186 && cg0.badge && cg0.badge.clip === false && cg0.time && cg0.time.clip === false &&
+        cg0.on && cg0.on.clip === false && cg0.overlap === false && cg0.badgeInside === true &&
+        cg0.coverTop && cg0.coverTop.overflow === false && cg0.footOverflow === false && cg0.client && cg0.client.clip === false,
+        '1280 激活卡片：角标/时间/脚注胶囊不截断、不重叠、不溢出', JSON.stringify(cg0));
+      const sa3 = await js('window.__pst.shadowAudit()');
+      check(sa3 && sa3.cssDecls === 0 && sa3.computed === 0, '全部项目卡片页无阴影（CSS 0 / 计算 0）', JSON.stringify(sa3));
+      const ca3 = contrastOf(await js('window.__pst.textContrastAudit()'));
+      check(ca3.relevant.length === 0, '激活卡片文字对比度达标', JSON.stringify({ totalFailures: ca3.total, relevant: ca3.relevant }));
+      await shot('25-all-cards-active.png');
+
+      /* 悬停激活卡片仍保持强调态 */
+      const activeCardRect = await rectOf('.page[data-page="all"] .wcard.is-current');
+      if (activeCardRect) await shotAt('26-all-cards-active-hover.png', activeCardRect.x, activeCardRect.y);
+      const wah = await js('window.__pst.wallActiveAudit()');
+      const cgh = await cardGeom();
+      check(wah.activeCard.bg === softRgb && wah.activeCard.borderColor === accRgb && wah.activeCard.outlineWidth === '2px' &&
+        wah.activeCard.outlineStyle === 'solid' && wah.activeCard.outlineColor === ringRgb && wah.activeCard.shadow === 'none' &&
+        cgh && cgh.overlap === false && cgh.time && cgh.time.clip === false,
+        '悬停激活卡片仍保持强调边框/环/底色且不重叠溢', JSON.stringify({ bg: wah.activeCard.bg, border: wah.activeCard.borderColor, outline: wah.activeCard.outlineColor }));
+
+      /* 1100 窄窗卡片几何 + 角标/时间不截断 */
+      try { win.setContentSize(1100, 900); } catch (e) {}
+      await sleep(550);
+      const wc1100 = await js('window.__pst.wallCardsAudit()');
+      const wa1100 = await js('window.__pst.wallActiveAudit()');
+      const cg1100 = await cardGeom();
+      check((await js('window.innerWidth')) === 1100 && wc1100 && wc1100.columns === 4 && wc1100.cards.length === 4 &&
+        wc1100.cards.every(c => c.width >= 244 && c.width <= 300 && c.height === 186 && c.coverHeight === 96) && wc1100.overflowX === false,
+        '1100 窄窗卡片模式：4 列、高 186 / 封面 96、无横向溢出', wc1100 && JSON.stringify({ w: await js('window.innerWidth'), cols: wc1100.columns, cards: wc1100.cards.map(c => ({ id: c.id, w: c.width, h: c.height, cv: c.coverHeight })), overflow: wc1100.overflowX }));
+      check(wa1100.activeCards === 1 && wa1100.activeCardId === 'P102' && !!cg1100 && cg1100.badge && cg1100.badge.clip === false &&
+        cg1100.time && cg1100.time.clip === false && cg1100.overlap === false && cg1100.coverTop && cg1100.coverTop.overflow === false &&
+        cg1100.on && cg1100.on.clip === false && cg1100.footOverflow === false,
+        '1100 窄窗激活卡片：角标/分组时间/脚注均不截断不重叠', JSON.stringify(cg1100));
+      await shot('27-all-cards-active-1100.png');
+      try { win.setContentSize(1280, 900); } catch (e) {}
+      await sleep(550);
+      check((await js('window.innerWidth')) === 1280, '窗口恢复 1280×900（卡片）', await js('window.innerWidth'));
+
+      /* 激活空项目 P104：激活胶囊 + 空项目角标共存不挤压 */
+      await realClick('.page[data-page="all"] .wcard[data-proj="P104"] .wcard-set');
+      await waitJs('(function(){var a=window.__pst.wallActiveAudit();return !!a&&a.activeCardId==="P104"&&a.activeCards===1;})()', 8000);
+      const we = await js('window.__pst.wallActiveAudit()');
+      const wce = await js('window.__pst.wallCardsAudit()');
+      const cge = await cardGeom();
+      check(we.activeCardId === 'P104' && wce && wce.blank && wce.blank.id === 'P104' &&
+        wce.cards.every(c => c.height === 186 && c.coverHeight === 96) && wce.overflowX === false &&
+        !!cge && cge.cardH === 186 && cge.badge && cge.badge.clip === false && cge.time && cge.time.clip === false &&
+        cge.overlap === false && cge.coverTop && cge.coverTop.overflow === false && cge.on && cge.on.clip === false && cge.footOverflow === false,
+        '激活空项目卡片：当前激活 + 空项目角标 + 时间共存不截断，几何仍 186/96', JSON.stringify(cge));
+      await shot('28-all-cards-active-empty.png');
+      /* 恢复到 P102：P104 激活时 P102 卡片带「设为当前」，切回列表用按钮设回并回到卡片。 */
+      await fireApply({ page: 'all', wallMode: 'list', query: '', ui: { theme: 'light', accent: 'jade', navLayout: 'top' } });
+      await waitJs('!!document.querySelector(".page[data-page=\\"all\\"] .wrow[data-proj=\\"P102\\"] .w-set")', 8000);
+      await realClick('.page[data-page="all"] .wrow[data-proj="P102"] .w-set');
+      await waitJs('(function(){var a=window.__pst.wallActiveAudit();return !!a&&a.activeRowId==="P102"&&a.activeRows===1;})()', 8000);
+      await fireApply({ page: 'all', wallMode: 'cards', ui: { theme: 'light', accent: 'jade', navLayout: 'top' } });
+      await waitJs('(function(){var a=window.__pst.wallActiveAudit();return !!a&&a.cardsMode&&a.activeCardId==="P102";})()', 8000);
+
+      /* 暗色主题：强调环切到 accent-strong，底色/文字/徽标随令牌 */
+      await fireApply({ page: 'all', wallMode: 'cards', ui: { theme: 'dark', accent: 'jade', navLayout: 'top' } });
+      await waitJs('document.documentElement.getAttribute("data-theme")==="dark" && (function(){var a=window.__pst.wallActiveAudit();return !!a&&a.activeCardId==="P102";})()', 8000);
+      await sleep(200);
+      const darkAccent = await tokenColor('--accent');
+      const darkRing = await tokenColor('--active-ring');
+      const darkSoft = await tokenColor('--accent-soft');
+      const darkInk = await tokenColor('--accent-ink');
+      const darkLine = await tokenColor('--accent-line');
+      const darkText = await tokenColor('--accent-text');
+      const darkSurface = await tokenColor('--surface');
+      const wd = await js('window.__pst.wallActiveAudit()');
+      const wcd = await js('window.__pst.wallCardsAudit()');
+      check(darkRing !== tokActiveRing && wd.activeCard.outlineColor === darkRing && wd.activeCard.borderColor === darkAccent && wd.activeCard.bg === darkSoft &&
+        wd.cardBg === darkSoft && wd.cardNameColor === darkInk && wd.cardFootOkColor === darkInk &&
+        wd.cardCoverBorder === darkLine && wd.cardFootBorder === darkLine,
+        '暗色激活卡片：环=accent-strong、边框=accent、底色=accent-soft、名称/结构=accent-ink', JSON.stringify({ ring: wd.activeCard.outlineColor, border: wd.activeCard.borderColor, bg: wd.cardBg, name: wd.cardNameColor, ok: wd.cardFootOkColor }));
+      check(wd.cardBadge && wd.cardBadge.bg === darkAccent && wd.cardBadge.fg === 'rgb(255, 255, 255)' &&
+        wd.cardOn && wd.cardOn.bg === darkSurface && wd.cardOn.fg === darkText && wd.cardOn.border === darkLine && wd.cardOn.weight === '600',
+        '暗色激活卡片角标/脚注胶囊使用暗色令牌', JSON.stringify({ badge: wd.cardBadge, on: wd.cardOn }));
+      check(wcd && wcd.cards.length === 4 && wcd.cards.every(c => c.height === 186 && c.coverHeight === 96) && wcd.overflowX === false && wcd.shadows === 0,
+        '暗色卡片几何与无溢出/无阴影保持', wcd && JSON.stringify({ h: wcd.cards.map(c => c.height), overflow: wcd.overflowX }));
+      const saD = await js('window.__pst.shadowAudit()');
+      check(saD && saD.cssDecls === 0 && saD.computed === 0, '暗色卡片无阴影', JSON.stringify(saD));
+      const caD = contrastOf(await js('window.__pst.textContrastAudit()'));
+      check(caD.relevant.length === 0, '暗色激活卡片文字对比度达标', JSON.stringify({ totalFailures: caD.total, relevant: caD.relevant }));
+      const cgD = await cardGeom();
+      check(cgD && cgD.badge && cgD.badge.clip === false && cgD.time && cgD.time.clip === false && cgD.overlap === false && cgD.coverTop && cgD.coverTop.overflow === false && cgD.on && cgD.on.clip === false,
+        '暗色激活卡片角标 / 时间 / 脚注不截断不重叠', JSON.stringify(cgD));
+      await shot('29-all-cards-active-dark.png');
+
+      /* 暗色列表激活行 */
+      await fireApply({ page: 'all', wallMode: 'list', ui: { theme: 'dark', accent: 'jade', navLayout: 'top' } });
+      await waitJs('document.documentElement.getAttribute("data-theme")==="dark" && !!document.querySelector(".page[data-page=\\"all\\"] .wrow.is-active")', 8000);
+      const wld = await js('window.__pst.wallActiveAudit()');
+      check(wld.activeRow && wld.activeRow.outlineColor === darkRing && wld.activeRow.outlineWidth === '2px' && wld.activeRow.outlineStyle === 'solid' &&
+        wld.activeRow.bg === darkSoft && wld.rowNameColor === darkInk && wld.rowBadge && wld.rowBadge.bg === darkAccent &&
+        wld.rowBadge.fg === 'rgb(255, 255, 255)' && wld.rowBadge.hasIcon && wld.rowBadge.weight === '600' && wld.overflowX === false,
+        '暗色激活列表行：环=accent-strong、底=accent-soft、名称=accent-ink、胶囊实心强调色加粗', JSON.stringify({ ring: wld.activeRow && wld.activeRow.outlineColor, bg: wld.activeRow && wld.activeRow.bg, badge: wld.rowBadge }));
+      const caDL = contrastOf(await js('window.__pst.textContrastAudit()'));
+      check(caDL.relevant.length === 0, '暗色激活列表行文字对比度达标', JSON.stringify({ totalFailures: caDL.total, relevant: caDL.relevant }));
+      check((await js('window.__pst.leftBarViolations()')).length === 0, '暗色全部项目列表仍无 border-left / 伪元素竖条', JSON.stringify(await js('window.__pst.leftBarViolations()')));
+      await shot('30-all-list-active-dark.png');
+
+      /* 其它强调色（靛蓝）：强调环/徽标跟随令牌而不是写死玉青 */
+      await fireApply({ page: 'all', wallMode: 'cards', ui: { theme: 'light', accent: 'indigo', navLayout: 'top' } });
+      await waitJs('document.documentElement.getAttribute("data-accent")==="indigo" && !!document.querySelector(".page[data-page=\\"all\\"] .wcard.is-current")', 8000);
+      await sleep(200);
+      const indigoAccent = await tokenColor('--accent');
+      const indigoRing = await tokenColor('--active-ring');
+      const indigoSoft = await tokenColor('--accent-soft');
+      const wi = await js('window.__pst.wallActiveAudit()');
+      const wci = await js('window.__pst.wallCardsAudit()');
+      check(indigoAccent !== accRgb && wi.activeCard.outlineColor === indigoRing && wi.activeCard.borderColor === indigoAccent &&
+        wi.cardBg === indigoSoft && wi.cardBadge && wi.cardBadge.bg === indigoAccent && wi.cardOn && wi.cardOn.border === (await tokenColor('--accent-line')),
+        '切换靛蓝强调色：激活卡片边框/环/底色/徽标随令牌变化', JSON.stringify({ accent: indigoAccent, ring: wi.activeCard && wi.activeCard.outlineColor, bg: wi.cardBg, badge: wi.cardBadge && wi.cardBadge.bg }));
+      check(wci && wci.cards.every(c => c.height === 186 && c.coverHeight === 96) && wci.overflowX === false, '靛蓝卡片几何保持不变', wci && JSON.stringify(wci.cards.map(c => ({ id: c.id, h: c.height, cv: c.coverHeight }))));
+      const caI = contrastOf(await js('window.__pst.textContrastAudit()'));
+      check(caI.relevant.length === 0, '靛蓝激活卡片文字对比度达标', JSON.stringify({ totalFailures: caI.total, relevant: caI.relevant }));
+      await shot('31-all-cards-active-indigo.png');
+
+      /* 收尾回到浅色玉青 */
+      await fireApply({ page: 'all', wallMode: 'list', ui: { theme: 'light', accent: 'jade', navLayout: 'top' } });
+      await waitJs('document.documentElement.getAttribute("data-accent")==="jade" && !document.documentElement.matches("[data-theme=\\"dark\\"]")', 8000);
+    } catch (e) {
+      check(false, '标记筛选回归执行异常', (e && e.stack ? e.stack : String(e)));
+    }
+  };
+
+  try {
+    await body();
+  } catch (e) {
+    check(false, '标记筛选回归未捕获异常', (e && e.stack ? e.stack : String(e)));
+  }
+
+  const failed = checks.filter(c => !c.pass);
+  const report = {
+    pass: failed.length === 0,
+    total: checks.length,
+    passed: checks.length - failed.length,
+    checks,
+    failed: failed.map(c => c.name + ' :: ' + c.detail),
+    screenshots: shots,
+    quicklocate: {
+      scenario: '4 projects / P101 13 engineering (main 2, key 3, test 2 incl. 00_测试草稿 default test, unmarked 6); detail/recent mark filters + active project emphasis',
+      userData: process.env.PST_USER_DATA || '',
+      e2eRoot: process.env.PST_E2E_ROOT || '',
+      window: { width: await win.webContents.executeJavaScript('window.innerWidth').catch(() => -1), height: await win.webContents.executeJavaScript('window.innerHeight').catch(() => -1) }
+    },
+    finishedAt: new Date().toISOString()
+  };
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'quicklocate-reg-run.json'), JSON.stringify(report, null, 2) + '\n', 'utf8');
+  return report;
+}
+
+module.exports = { runRegression };
