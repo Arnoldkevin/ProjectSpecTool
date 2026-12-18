@@ -1,0 +1,423 @@
+{
+  "pass": true,
+  "mode": "write",
+  "total": 80,
+  "passed": 80,
+  "failed": [],
+  "checks": [
+    {
+      "name": "应用启动并加载界面状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "PST_E2E_ROOT 已设置",
+      "pass": true,
+      "detail": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-cards-group-20261218125204\\e2e-root"
+    },
+    {
+      "name": "加载示例项目到临时目录",
+      "pass": true,
+      "detail": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-cards-group-20261218125204\\e2e-root\\demo-projects"
+    },
+    {
+      "name": "示例项目扫描出 8 个项目",
+      "pass": true,
+      "detail": "{\"totalProjects\":8,\"totalEng\":33,\"totalMain\":8,\"totalKey\":10,\"totalTest\":13,\"totalSize\":\"1.11 MB\"}"
+    },
+    {
+      "name": "项目根位于临时目录内",
+      "pass": true,
+      "detail": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-cards-group-20261218125204\\e2e-root\\demo-projects"
+    },
+    {
+      "name": "全部项目页面已渲染",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "初始为列表模式（无卡片）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "初始分组控件为「相对」",
+      "pass": true,
+      "detail": "相对 / day"
+    },
+    {
+      "name": "列表基准：相对分组 今天/昨天/本周/更早 各 2 行",
+      "pass": true,
+      "detail": "{\"titles\":[\"今天\",\"昨天\",\"本周\",\"更早\"],\"rows\":[2,2,2,2]}"
+    },
+    {
+      "name": "真实点击「卡片」按钮命中",
+      "pass": true,
+      "detail": "{\"ok\":true,\"x\":313,\"y\":147,\"hit\":\"BUTTON.||wall:cards|\"}"
+    },
+    {
+      "name": "卡片模式显示 8 张卡片",
+      "pass": true,
+      "detail": "8"
+    },
+    {
+      "name": "卡片按钮为选中态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "卡片模式显示 4 个时间组头（今天/昨天/本周/更早）",
+      "pass": true,
+      "detail": "[[\"今天\",2,\"true\",25],[\"昨天\",2,\"true\",25],[\"本周\",2,\"true\",25],[\"更早\",2,\"true\",25]]"
+    },
+    {
+      "name": "卡片·相对：分组数量 4",
+      "pass": true,
+      "detail": "{\"got\":[\"今天\",\"昨天\",\"本周\",\"更早\"]}"
+    },
+    {
+      "name": "卡片·相对：组头标题依次为 今天 / 昨天 / 本周 / 更早",
+      "pass": true,
+      "detail": "[\"今天\",\"昨天\",\"本周\",\"更早\"]"
+    },
+    {
+      "name": "卡片·相对：各组卡片数与组头数量一致",
+      "pass": true,
+      "detail": "[[\"今天\",2,\"2 个项目\"],[\"昨天\",2,\"2 个项目\"],[\"本周\",2,\"2 个项目\"],[\"更早\",2,\"2 个项目\"]]"
+    },
+    {
+      "name": "卡片·相对：卡片模式共 8 张卡片",
+      "pass": true,
+      "detail": "cards=8 cardsMode=true"
+    },
+    {
+      "name": "卡片·相对：组「今天」内卡片角标为 /^今天$/",
+      "pass": true,
+      "detail": "[\"今天\",\"今天\"]"
+    },
+    {
+      "name": "卡片·相对：组「昨天」内卡片角标为 /^昨天$/",
+      "pass": true,
+      "detail": "[\"昨天\",\"昨天\"]"
+    },
+    {
+      "name": "卡片·相对：组「本周」内卡片角标为 /^本周$/",
+      "pass": true,
+      "detail": "[\"本周\",\"本周\"]"
+    },
+    {
+      "name": "卡片·相对：组「更早」内卡片角标为 /^更早$/",
+      "pass": true,
+      "detail": "[\"更早\",\"更早\"]"
+    },
+    {
+      "name": "卡片·相对：卡片几何保持（≥244×186、封面 96）",
+      "pass": true,
+      "detail": "[[296,186,96],[296,186,96]]"
+    },
+    {
+      "name": "卡片·相对：卡片分组角标可见未被裁切",
+      "pass": true,
+      "detail": "[{\"id\":\"P008\",\"t\":\"今天\",\"w\":27,\"clip\":false},{\"id\":\"P007\",\"t\":\"今天\",\"w\":27,\"clip\":false},{\"id\":\"P006\",\"t\":\"昨天\",\"w\":27,\"clip\":false},{\"id\":\"P005\",\"t\":\"昨天\",\"w\":27,\"clip\":false},{\"id\":\"P004\",\"t\":\"本周\",\"w\":27,\"clip\":false},{\"id\":\"P003\",\"t\":\"本周\",\"w\":27,\"clip\":false},{\"id\":\"P002\",\"t\":\"更早\",\"w\":27,\"clip\":false},{\"id\":\"P001\",\"t\":\"更早\",\"w\":27,\"clip\":false}]"
+    },
+    {
+      "name": "卡片·相对：无横向溢出",
+      "pass": true,
+      "detail": "{\"clientWidth\":1270,\"scrollWidth\":1270}"
+    },
+    {
+      "name": "卡片模式真实点击「按周」命中分组按钮（无遮挡）",
+      "pass": true,
+      "detail": "{\"ok\":true,\"x\":124,\"y\":147,\"hit\":\"BUTTON.|timeGroup:week||\"}"
+    },
+    {
+      "name": "卡片模式「按周」即时生效并写入配置 ui.timeGroup=week + explicit",
+      "pass": true,
+      "detail": "{\"btn\":\"按周\",\"cfg\":{\"timeGroup\":\"week\",\"explicit\":true}}"
+    },
+    {
+      "name": "卡片·按周：按周组头为 本周 / 年-第 N 周",
+      "pass": true,
+      "detail": "[\"本周\",\"2026 年第 48 周\",\"2026 年第 45 周\"]"
+    },
+    {
+      "name": "卡片·按周：各组卡片数 6/1/1 与组头数量一致",
+      "pass": true,
+      "detail": "[[6,\"6 个项目\"],[1,\"1 个项目\"],[1,\"1 个项目\"]]"
+    },
+    {
+      "name": "卡片·按周：本周组卡片角标均为「本周」",
+      "pass": true,
+      "detail": "[\"本周\",\"本周\",\"本周\",\"本周\",\"本周\",\"本周\"]"
+    },
+    {
+      "name": "卡片·按周：更早各周卡片角标与组头一致",
+      "pass": true,
+      "detail": "[[\"2026 年第 48 周\",[\"2026 年第 48 周\"]],[\"2026 年第 45 周\",[\"2026 年第 45 周\"]]]"
+    },
+    {
+      "name": "卡片·按周：8 张卡片几何 / 角标可见 / 无横向溢出",
+      "pass": true,
+      "detail": "{\"n\":8,\"overflow\":false,\"cards\":[[296,186,96],[296,186,96]]}"
+    },
+    {
+      "name": "分组控件选中态切到「按周」",
+      "pass": true,
+      "detail": "按周"
+    },
+    {
+      "name": "卡片模式真实点击「按月」命中分组按钮",
+      "pass": true,
+      "detail": "{\"ok\":true,\"x\":171,\"y\":147,\"hit\":\"BUTTON.|timeGroup:month||\"}"
+    },
+    {
+      "name": "卡片模式「按月」即时生效并写入配置 ui.timeGroup=month + explicit",
+      "pass": true,
+      "detail": "{\"btn\":\"按月\",\"cfg\":{\"timeGroup\":\"month\",\"explicit\":true}}"
+    },
+    {
+      "name": "卡片·按月：分组数量 2",
+      "pass": true,
+      "detail": "{\"got\":[\"2026 年 12 月\",\"2026 年 11 月\"]}"
+    },
+    {
+      "name": "卡片·按月：组头标题依次为 2026 年 12 月 / 2026 年 11 月",
+      "pass": true,
+      "detail": "[\"2026 年 12 月\",\"2026 年 11 月\"]"
+    },
+    {
+      "name": "卡片·按月：各组卡片数与组头数量一致",
+      "pass": true,
+      "detail": "[[\"2026 年 12 月\",6,\"6 个项目\"],[\"2026 年 11 月\",2,\"2 个项目\"]]"
+    },
+    {
+      "name": "卡片·按月：卡片模式共 8 张卡片",
+      "pass": true,
+      "detail": "cards=8 cardsMode=true"
+    },
+    {
+      "name": "卡片·按月：组「2026 年 12 月」内卡片角标为 /^本月$/",
+      "pass": true,
+      "detail": "[\"本月\",\"本月\",\"本月\",\"本月\",\"本月\",\"本月\"]"
+    },
+    {
+      "name": "卡片·按月：组「2026 年 11 月」内卡片角标为 /^上月$/",
+      "pass": true,
+      "detail": "[\"上月\",\"上月\"]"
+    },
+    {
+      "name": "卡片·按月：卡片几何保持（≥244×186、封面 96）",
+      "pass": true,
+      "detail": "[[299,186,96],[299,186,96]]"
+    },
+    {
+      "name": "卡片·按月：卡片分组角标可见未被裁切",
+      "pass": true,
+      "detail": "[{\"id\":\"P008\",\"t\":\"本月\",\"w\":27,\"clip\":false},{\"id\":\"P007\",\"t\":\"本月\",\"w\":27,\"clip\":false},{\"id\":\"P006\",\"t\":\"本月\",\"w\":27,\"clip\":false},{\"id\":\"P005\",\"t\":\"本月\",\"w\":27,\"clip\":false},{\"id\":\"P004\",\"t\":\"本月\",\"w\":27,\"clip\":false},{\"id\":\"P003\",\"t\":\"本月\",\"w\":27,\"clip\":false},{\"id\":\"P002\",\"t\":\"上月\",\"w\":27,\"clip\":false},{\"id\":\"P001\",\"t\":\"上月\",\"w\":27,\"clip\":false}]"
+    },
+    {
+      "name": "卡片·按月：无横向溢出",
+      "pass": true,
+      "detail": "{\"clientWidth\":1280,\"scrollWidth\":1280}"
+    },
+    {
+      "name": "按月组键为 2026-12 / 2026-11",
+      "pass": true,
+      "detail": "[\"2026-12\",\"2026-11\"]"
+    },
+    {
+      "name": "真实点击卡片模式组头命中折叠控件",
+      "pass": true,
+      "detail": "{\"ok\":true,\"x\":640,\"y\":181,\"hit\":\"SPAN.ln|||2026-12\"}"
+    },
+    {
+      "name": "卡片模式点击组头折叠立即生效并写入 wallCollapsedMonths",
+      "pass": true,
+      "detail": "{\"col\":[\"2026-12\"],\"g0\":{\"key\":\"2026-12\",\"title\":\"2026 年 12 月\",\"count\":\"6 个项目\",\"cards\":6,\"rows\":0,\"collapsed\":true,\"ariaExpanded\":\"false\",\"arrow\":\"▸\",\"collapseH\":0,\"headH\":25,\"cardIds\":[\"P008\",\"P007\",\"P006\",\"P005\",\"P004\",\"P003\"],\"cardTimes\":[\"本月\",\"本月\",\"本月\",\"本月\",\"本月\",\"本月\"]}}"
+    },
+    {
+      "name": "折叠组内容收起（高度 0）、组头保留、箭头变 ▸",
+      "pass": true,
+      "detail": "{\"col\":true,\"h\":0,\"head\":25,\"arrow\":\"▸\"}"
+    },
+    {
+      "name": "未折叠组（上月）仍正常展开显示卡片",
+      "pass": true,
+      "detail": "{\"c1\":false,\"h1\":194}"
+    },
+    {
+      "name": "再次点击组头展开并同步配置",
+      "pass": true,
+      "detail": "{\"col\":[],\"g0\":{\"collapsed\":false,\"h\":394,\"arrow\":\"▾\"}}"
+    },
+    {
+      "name": "展开后组内容恢复高度、箭头变 ▾",
+      "pass": true,
+      "detail": "{\"h\":394,\"arrow\":\"▾\"}"
+    },
+    {
+      "name": "卡片模式切回「相对」即时重排为 4 个时间组并写入配置",
+      "pass": true,
+      "detail": "{\"hit\":\"BUTTON.|timeGroup:day||\",\"cfg\":{\"timeGroup\":\"day\",\"explicit\":true}}"
+    },
+    {
+      "name": "卡片·相对（切换后）：分组数量 4",
+      "pass": true,
+      "detail": "{\"got\":[\"今天\",\"昨天\",\"本周\",\"更早\"]}"
+    },
+    {
+      "name": "卡片·相对（切换后）：组头标题依次为 今天 / 昨天 / 本周 / 更早",
+      "pass": true,
+      "detail": "[\"今天\",\"昨天\",\"本周\",\"更早\"]"
+    },
+    {
+      "name": "卡片·相对（切换后）：各组卡片数与组头数量一致",
+      "pass": true,
+      "detail": "[[\"今天\",2,\"2 个项目\"],[\"昨天\",2,\"2 个项目\"],[\"本周\",2,\"2 个项目\"],[\"更早\",2,\"2 个项目\"]]"
+    },
+    {
+      "name": "卡片·相对（切换后）：卡片模式共 8 张卡片",
+      "pass": true,
+      "detail": "cards=8 cardsMode=true"
+    },
+    {
+      "name": "卡片·相对（切换后）：组「今天」内卡片角标为 /^今天$/",
+      "pass": true,
+      "detail": "[\"今天\",\"今天\"]"
+    },
+    {
+      "name": "卡片·相对（切换后）：组「昨天」内卡片角标为 /^昨天$/",
+      "pass": true,
+      "detail": "[\"昨天\",\"昨天\"]"
+    },
+    {
+      "name": "卡片·相对（切换后）：组「本周」内卡片角标为 /^本周$/",
+      "pass": true,
+      "detail": "[\"本周\",\"本周\"]"
+    },
+    {
+      "name": "卡片·相对（切换后）：组「更早」内卡片角标为 /^更早$/",
+      "pass": true,
+      "detail": "[\"更早\",\"更早\"]"
+    },
+    {
+      "name": "卡片·相对（切换后）：卡片几何保持（≥244×186、封面 96）",
+      "pass": true,
+      "detail": "[[296,186,96],[296,186,96]]"
+    },
+    {
+      "name": "卡片·相对（切换后）：卡片分组角标可见未被裁切",
+      "pass": true,
+      "detail": "[{\"id\":\"P008\",\"t\":\"今天\",\"w\":27,\"clip\":false},{\"id\":\"P007\",\"t\":\"今天\",\"w\":27,\"clip\":false},{\"id\":\"P006\",\"t\":\"昨天\",\"w\":27,\"clip\":false},{\"id\":\"P005\",\"t\":\"昨天\",\"w\":27,\"clip\":false},{\"id\":\"P004\",\"t\":\"本周\",\"w\":27,\"clip\":false},{\"id\":\"P003\",\"t\":\"本周\",\"w\":27,\"clip\":false},{\"id\":\"P002\",\"t\":\"更早\",\"w\":27,\"clip\":false},{\"id\":\"P001\",\"t\":\"更早\",\"w\":27,\"clip\":false}]"
+    },
+    {
+      "name": "卡片·相对（切换后）：无横向溢出",
+      "pass": true,
+      "detail": "{\"clientWidth\":1270,\"scrollWidth\":1270}"
+    },
+    {
+      "name": "卡片模式折叠「今天」组并写入 wallCollapsedMonths",
+      "pass": true,
+      "detail": "{\"col\":[\"today\"],\"hit\":\"SPAN.ln|||today\"}"
+    },
+    {
+      "name": "真实点击切回列表模式",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "列表模式同步显示相对分组（组头与行一致）",
+      "pass": true,
+      "detail": "{\"titles\":[\"今天\",\"昨天\",\"本周\",\"更早\"],\"rows\":[2,2,2,2]}"
+    },
+    {
+      "name": "列表模式沿用卡片模式的折叠状态（今天折叠）",
+      "pass": true,
+      "detail": "[[\"today\",true,0],[\"yesterday\",false,118],[\"week\",false,118],[\"older\",false,118]]"
+    },
+    {
+      "name": "从列表回卡片仍保持相对分组与「今天」折叠",
+      "pass": true,
+      "detail": "[[\"today\",true],[\"yesterday\",false],[\"week\",false],[\"older\",false]]"
+    },
+    {
+      "name": "收尾：卡片内切回「按月」并写入配置",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "卡片·按月（收尾）：分组数量 2",
+      "pass": true,
+      "detail": "{\"got\":[\"2026 年 12 月\",\"2026 年 11 月\"]}"
+    },
+    {
+      "name": "卡片·按月（收尾）：组头标题依次为 2026 年 12 月 / 2026 年 11 月",
+      "pass": true,
+      "detail": "[\"2026 年 12 月\",\"2026 年 11 月\"]"
+    },
+    {
+      "name": "卡片·按月（收尾）：各组卡片数与组头数量一致",
+      "pass": true,
+      "detail": "[[\"2026 年 12 月\",6,\"6 个项目\"],[\"2026 年 11 月\",2,\"2 个项目\"]]"
+    },
+    {
+      "name": "卡片·按月（收尾）：卡片模式共 8 张卡片",
+      "pass": true,
+      "detail": "cards=8 cardsMode=true"
+    },
+    {
+      "name": "卡片·按月（收尾）：组「2026 年 12 月」内卡片角标为 /^本月$/",
+      "pass": true,
+      "detail": "[\"本月\",\"本月\",\"本月\",\"本月\",\"本月\",\"本月\"]"
+    },
+    {
+      "name": "卡片·按月（收尾）：组「2026 年 11 月」内卡片角标为 /^上月$/",
+      "pass": true,
+      "detail": "[\"上月\",\"上月\"]"
+    },
+    {
+      "name": "卡片·按月（收尾）：卡片几何保持（≥244×186、封面 96）",
+      "pass": true,
+      "detail": "[[299,186,96],[299,186,96]]"
+    },
+    {
+      "name": "卡片·按月（收尾）：卡片分组角标可见未被裁切",
+      "pass": true,
+      "detail": "[{\"id\":\"P008\",\"t\":\"本月\",\"w\":27,\"clip\":false},{\"id\":\"P007\",\"t\":\"本月\",\"w\":27,\"clip\":false},{\"id\":\"P006\",\"t\":\"本月\",\"w\":27,\"clip\":false},{\"id\":\"P005\",\"t\":\"本月\",\"w\":27,\"clip\":false},{\"id\":\"P004\",\"t\":\"本月\",\"w\":27,\"clip\":false},{\"id\":\"P003\",\"t\":\"本月\",\"w\":27,\"clip\":false},{\"id\":\"P002\",\"t\":\"上月\",\"w\":27,\"clip\":false},{\"id\":\"P001\",\"t\":\"上月\",\"w\":27,\"clip\":false}]"
+    },
+    {
+      "name": "卡片·按月（收尾）：无横向溢出",
+      "pass": true,
+      "detail": "{\"clientWidth\":1280,\"scrollWidth\":1280}"
+    },
+    {
+      "name": "收尾：卡片内折叠本月分组并写入配置",
+      "pass": true,
+      "detail": "{\"col\":[\"2026-12\"]}"
+    },
+    {
+      "name": "结束时配置 ui.timeGroup=month + timeGroupExplicit=true",
+      "pass": true,
+      "detail": "{\"timeGroup\":\"month\",\"explicit\":true}"
+    },
+    {
+      "name": "结束时折叠配置只保留 2026-12",
+      "pass": true,
+      "detail": "[\"2026-12\"]"
+    }
+  ],
+  "finishedAt": "2026-12-18T12:52:13.631Z",
+  "stateSaved": {
+    "curMonthKey": "2026-12",
+    "prevMonthKey": "2026-11",
+    "curMonthTitle": "2026 年 12 月",
+    "prevMonthTitle": "2026 年 11 月",
+    "endUi": {
+      "timeGroup": "month",
+      "explicit": true
+    },
+    "endCol": [
+      "2026-12"
+    ]
+  }
+}

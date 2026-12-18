@@ -1,0 +1,28 @@
+{
+  "pass": true,
+  "testRootSafety": {
+    "base": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-cards-group-20261218125204",
+    "checked": 4,
+    "unsafe": 0
+  },
+  "suites": {
+    "write": {
+      "exitOk": true,
+      "status": 0,
+      "total": 80,
+      "passed": 80,
+      "failed": []
+    },
+    "persist": {
+      "exitOk": true,
+      "status": 0,
+      "total": 44,
+      "passed": 44,
+      "failed": []
+    }
+  },
+  "checksTotal": 124,
+  "checksPassed": 124,
+  "tempBase": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-cards-group-20261218125204",
+  "finishedAt": "2026-12-18T12:52:21.153Z"
+}

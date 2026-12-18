@@ -990,10 +990,11 @@ function wallView(){
       '根目录下没有符合 编号_日期_客户_项目名 命名的项目文件夹，或搜索无结果。可以直接按标准模板新建一个项目。', 'folder',
       '<button class="btn primary" type="button" data-act="new-project">' + ic('plus', 15) + '新建项目</button>') + '</div>';
   } else if (S.wallMode === 'cards') {
-    // C1-F：连续网格，不按时间组断行；组信息只做封面角标，顺序仍随分组方式。
-    var ordered = [];
-    groups.forEach(function(g){ ordered = ordered.concat(g.items); });
-    body = '<div class="scroll"><div class="wall-cards">' + ordered.map(wallCardHtml).join('') + '</div></div>';
+    // 卡片视图同样按时间分组：每组一个可折叠组头（gh-fold）+ 组内自适应卡片网格。
+    // 切换「分组」方式即时重排组头与卡片所属分组，组头可点击折叠，状态写入配置。
+    body = '<div class="scroll">' + groups.map(function(g){
+      return wallGroupHtml(g, '<div class="wall-cards">' + g.items.map(wallCardHtml).join('') + '</div>');
+    }).join('') + '</div>';
   } else {
     body = '<div class="scroll">' +
       '<div class="thead thead-wall thead-flat"><div>编号</div><div>项目名称</div><div>客户</div><div class="r">工程</div>' +
@@ -4823,9 +4824,12 @@ window.__pst = {
   wallCardsAudit: function(){
     var page = document.querySelector('.page[data-page="all"]');
     if (!page) return null;
-    var grid = page.querySelector('.wall-cards');
+    /* 卡片视图按时间分组，每组一个 .wall-group > .wall-cards 网格；统计全部组的卡片。 */
+    var grids = Array.prototype.slice.call(page.querySelectorAll('.wall-cards'));
+    var grid = grids[0] || null;
     var scroll = page.querySelector('.scroll');
-    var cards = grid ? Array.prototype.slice.call(grid.querySelectorAll('.wcard')) : [];
+    var cards = [];
+    grids.forEach(function(g){ cards = cards.concat(Array.prototype.slice.call(g.querySelectorAll('.wcard'))); });
     var tracks = [];
     if (grid) tracks = getComputedStyle(grid).gridTemplateColumns.split(/\s+/).filter(Boolean).map(function(v){ return Math.round(parseFloat(v)); });
     var cardInfo = function(card){
@@ -4839,8 +4843,11 @@ window.__pst = {
       var structure = foot ? foot.querySelector('.st-ok, .st-miss') : null;
       var cs = getComputedStyle(card);
       var motif = card.querySelector('.wcard-motif');
+      var sec = card.closest('.wall-group');
       return {
         id: card.dataset.proj || '',
+        group: sec ? (sec.getAttribute('data-group') || '') : '',
+        groupTitle: sec && sec.querySelector('.gh-t') ? sec.querySelector('.gh-t').textContent.trim() : '',
         current: card.classList.contains('is-current'),
         tone: (String(card.className).match(/tone-([a-z]+)/) || [])[1] || '',
         width: Math.round(rect.width), height: Math.round(rect.height),
@@ -4868,15 +4875,30 @@ window.__pst = {
       };
     };
     var infos = cards.map(cardInfo);
+    var groups = Array.prototype.map.call(page.querySelectorAll('.wall-group'), function(sec){
+      var head = sec.querySelector('.gh');
+      var collapse = sec.querySelector('.grp-collapse');
+      return {
+        key: sec.getAttribute('data-group') || '',
+        title: head && head.querySelector('.gh-t') ? head.querySelector('.gh-t').textContent.trim() : '',
+        count: head && head.querySelector('.gh-count') ? head.querySelector('.gh-count').textContent.trim() : '',
+        cards: sec.querySelectorAll('.wcard').length,
+        collapsed: sec.classList.contains('is-collapsed'),
+        ariaExpanded: head ? (head.getAttribute('aria-expanded') || '') : '',
+        collapseHeight: collapse ? Math.round(collapse.getBoundingClientRect().height) : 0
+      };
+    });
     return {
       count: cards.length,
       columns: tracks.length,
       tracks: tracks,
       cards: infos,
+      groups: groups,
+      groupTitles: groups.map(function(g){ return g.title; }),
       current: infos.filter(function(c){ return c.current; })[0] || null,
       missing: infos.filter(function(c){ return /缺 \d+ 个目录/.test(c.badges.join(' ')); })[0] || null,
       blank: infos.filter(function(c){ return c.badges.indexOf('空项目') >= 0; })[0] || null,
-      groupHeads: page.querySelectorAll('.wall-group').length,
+      groupHeads: groups.length,
       headCount: page.querySelectorAll('.gh, .wgroup-head').length,
       overflowX: scroll ? scroll.scrollWidth > scroll.clientWidth + 2 : null,
       scroll: scroll ? { clientWidth: scroll.clientWidth, scrollWidth: scroll.scrollWidth } : null,

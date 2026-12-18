@@ -1,0 +1,104 @@
+{
+  "pass": true,
+  "testRootSafety": {
+    "base": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-rc23-reg-20261218125408",
+    "checked": 18,
+    "unsafe": 0
+  },
+  "suites": {
+    "write": {
+      "exitOk": true,
+      "status": 0,
+      "total": 317,
+      "passed": 317,
+      "failed": []
+    },
+    "persist": {
+      "exitOk": true,
+      "status": 0,
+      "total": 34,
+      "passed": 34,
+      "failed": []
+    },
+    "notesSync": {
+      "exitOk": true,
+      "status": 0,
+      "total": 19,
+      "passed": 19,
+      "failed": []
+    },
+    "onboarding": {
+      "exitOk": true,
+      "status": 0,
+      "total": 88,
+      "passed": 88,
+      "failed": []
+    },
+    "empty": {
+      "exitOk": true,
+      "status": 0,
+      "total": 21,
+      "passed": 21,
+      "failed": []
+    },
+    "olduser": {
+      "exitOk": true,
+      "status": 0,
+      "total": 24,
+      "passed": 24,
+      "failed": []
+    },
+    "migrate": {
+      "exitOk": true,
+      "status": 0,
+      "total": 18,
+      "passed": 18,
+      "failed": []
+    },
+    "migratePersist": {
+      "exitOk": true,
+      "status": 0,
+      "total": 12,
+      "passed": 12,
+      "failed": []
+    },
+    "migrateWeek": {
+      "exitOk": true,
+      "status": 0,
+      "total": 14,
+      "passed": 14,
+      "failed": []
+    },
+    "migrateUserMonth": {
+      "exitOk": true,
+      "status": 0,
+      "total": 13,
+      "passed": 13,
+      "failed": []
+    }
+  },
+  "checksTotal": 560,
+  "checksPassed": 560,
+  "realProjectRoot": {
+    "before": {
+      "root": "D:\\Project\\2026",
+      "exists": false,
+      "count": 0,
+      "maxMtimeMs": 0
+    },
+    "after": {
+      "root": "D:\\Project\\2026",
+      "exists": false,
+      "count": 0,
+      "maxMtimeMs": 0
+    },
+    "unchanged": true
+  },
+  "realPluginFiles": {
+    "before": 7,
+    "after": 7,
+    "unchanged": true
+  },
+  "tempBase": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-rc23-reg-20261218125408",
+  "finishedAt": "2026-12-18T12:55:16.013Z"
+}

@@ -1081,9 +1081,10 @@ async function runRegression(ctx) {
       check(!!rcCards && rcCards.columns === 4 && rcCards.cards.every(c => c.width >= 290 && c.width <= 300 && c.height === 186 && c.coverHeight === 96),
         '1280：卡片连续 4 列、单卡约 298×186、封面 96px',
         rcCards && JSON.stringify({ cols: rcCards.columns, cards: rcCards.cards.map(c => [c.width, c.height, c.coverHeight]) }));
-      check(!!rcCards && rcCards.groupHeads === 0 && rcCards.headCount === 0 && rcCards.overflowX === false,
-        '卡片连续网格无分组标题行、无横向溢出',
-        rcCards && JSON.stringify({ groups: rcCards.groupHeads, heads: rcCards.headCount, scroll: rcCards.scroll }));
+      check(!!rcCards && rcCards.groupHeads >= 1 && rcCards.headCount === rcCards.groupHeads &&
+        rcCards.groups.every(gr => gr.title && gr.cards > 0 && (gr.ariaExpanded === 'true' || gr.ariaExpanded === 'false')) && rcCards.overflowX === false,
+        '卡片按时间分组显示可折叠组头、网格自适应且无横向溢出',
+        rcCards && JSON.stringify({ groups: rcCards.groupHeads, heads: rcCards.headCount, titles: rcCards.groupTitles, collapsed: rcCards.groups.map(gr => gr.collapsed), scroll: rcCards.scroll }));
       check(!!rcCards && rcCards.cards.every(c => c.tone && c.motif && /^结构 \d+\/\d+$/.test(c.structure) && (c.setActive || c.current)),
         '卡片含客户色封面 / 固定母题 / 结构 X/8 / 设为当前（RC24 起不再显示主重数量）',
         rcCards && rcCards.cards[0] && JSON.stringify({ tone: rcCards.cards[0].tone, structure: rcCards.cards[0].structure, set: rcCards.cards[0].setActive }));

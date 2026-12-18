@@ -570,8 +570,9 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .wrow:hover .w-op{color:var(--steel)}
 .r{text-align:right}
 
-/* 全部项目 · C1-F 连续卡片 */
-.wall-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(244px,1fr));gap:var(--card-gap);padding-top:14px}
+/* 全部项目 · C1-F 卡片（按时间分组：可折叠组头 + 组内自适应网格） */
+.wall-group:last-child{margin-bottom:0}
+.wall-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(244px,1fr));gap:var(--card-gap);padding-top:8px}
 .wcard{position:relative;display:flex;flex-direction:column;align-items:stretch;height:186px;padding:0;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);cursor:pointer;overflow:hidden;transition:border-color .16s ease,background .16s ease}
 .wcard:hover,.wcard.is-hover{background:var(--raised);border-color:var(--line-2)}
 .wcard.is-current{border-color:var(--accent-line)}
