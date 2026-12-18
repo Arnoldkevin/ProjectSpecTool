@@ -27,6 +27,8 @@
   --accent-hover:#EFF7F5;
   --accent-line:#BFDCD6;
   --accent-text:#0B5C56;
+  /* RC30：当前激活项目的强调环（浅色用强调色，深色在下方改用更亮的 accent-strong）。 */
+  --active-ring:var(--accent);
   --jade:var(--accent);
   --jade-ink:var(--accent-ink);
   --jade-soft:var(--accent-soft);
@@ -158,6 +160,7 @@
   --line:#2A2C31;
   --line-2:#3A3D43;
   --line-row:#272A2E;
+  --active-ring:var(--accent-strong);
   --mark-main-bg:#3B2B18;
   --mark-key-bg:#1F2A4D;
   --mark-test-bg:#2B2F35;
@@ -362,6 +365,10 @@ body.is-settings #nav-toggle{display:none}
 .all-toolbar .tb-def{margin-left:2px}
 /* RC23：最近改动工具条 —— 类型筛选与「只看当前项目」靠左，搜索框右对齐在分组行下一行。 */
 .recent-toolbar .search{margin-left:auto}
+/* RC30：最近改动「标记」筛选组（全部 / 主工程 / 重点 / 测试）。 */
+.markctl{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
+.markctl .grpctl-label{color:var(--steel)}
+.markctl .seg .n{min-width:1.2em}
 
 /* ── 页面骨架 ───────────────────────────────────────────── */
 .appbody{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
@@ -526,7 +533,8 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 }
 .kicon img{width:17px;height:17px;object-fit:contain;display:block}
 .pill{display:inline-flex;align-items:center;gap:4px;height:19px;padding:0 7px;border-radius:99px;font-size:var(--fs-2xs);white-space:nowrap}
-.pill.active{background:var(--jade);color:#fff;font-weight:500}
+.pill.active{background:var(--jade);color:#fff;font-weight:600}
+.pill.active .ic{width:10px;height:10px;flex:0 0 10px}
 .pill.ok{background:var(--ok-bg);color:var(--ok)}
 .pill.blank{background:var(--sunken);color:var(--steel)}
 .pill.miss{background:var(--red-bg);color:var(--red)}
@@ -547,8 +555,12 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .wrow{display:grid;align-items:center;padding:0 14px;height:var(--row-h);border-bottom:1px solid var(--line-row);gap:12px;cursor:pointer;position:relative;transition:background .14s ease}
 .wrow:last-child{border-bottom:0}
 .wrow:hover{background:var(--sunken);outline:1px solid var(--line-2);outline-offset:-1px;z-index:1}
-.wrow.is-active{background:var(--jade-soft)}
-.wrow.is-active .w-name{color:var(--jade-ink)}
+/* RC30：当前激活项目 —— 浅玉青底 + 2px 内强调环 + 加粗玉青名称 / 编号 + 带对勾的实心状态胶囊。 */
+.wrow.is-active{background:var(--accent-soft);outline:2px solid var(--active-ring);outline-offset:-2px;z-index:1}
+.wrow.is-active:hover{background:var(--accent-soft);outline:2px solid var(--active-ring);outline-offset:-2px}
+.wrow.is-active .w-name{color:var(--accent-ink);font-weight:600}
+.wrow.is-active .w-id{color:var(--accent-ink)}
+.wrow.is-active .w-op{color:var(--accent-text)}
 .wrow .w-id{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:var(--fs-xs2);color:var(--steel)}
 .w-mark{width:28px;height:28px;flex:0 0 28px;border-radius:8px}
 .w-mark svg g{stroke-width:7.5}
@@ -558,6 +570,7 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .wrow .w-mod{color:var(--steel);font-size:var(--fs-xs2)}
 .w-status{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
 .w-status .pill{height:17px;font-size:var(--fs-3xs);padding:0 6px}
+.w-status .pill.active{height:20px;padding:0 8px;font-size:var(--fs-2xs)}
 /* RC24：显式「设为当前」入口（列表行 / 卡片脚注共用观感）。 */
 .w-set{
   display:inline-flex;align-items:center;height:19px;padding:0 7px;border-radius:5px;
@@ -575,7 +588,23 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .wall-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(244px,1fr));gap:var(--card-gap);padding-top:8px}
 .wcard{position:relative;display:flex;flex-direction:column;align-items:stretch;height:186px;padding:0;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);cursor:pointer;overflow:hidden;transition:border-color .16s ease,background .16s ease}
 .wcard:hover,.wcard.is-hover{background:var(--raised);border-color:var(--line-2)}
-.wcard.is-current{border-color:var(--accent-line)}
+/* RC30：当前激活卡片 —— 强调色描边 + 2px 内强调环（outline，不改 186px 几何与 96px 封面）
+   + 浅玉青卡身底 + 更醒目的当前激活徽标 / 脚注胶囊；悬停保持激活态。 */
+.wcard.is-current{
+  border-color:var(--accent);
+  background:var(--accent-soft);
+  outline:2px solid var(--active-ring);
+  outline-offset:-1px;
+}
+.wcard.is-current:hover,.wcard.is-current.is-hover{
+  border-color:var(--accent);
+  background:var(--accent-soft);
+}
+.wcard.is-current:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
+.wcard.is-current .wcard-cover{border-bottom-color:var(--accent-line)}
+.wcard.is-current .wcard-foot{border-top-color:var(--accent-line)}
+.wcard.is-current .wcard-name{color:var(--accent-ink)}
+.wcard.is-current .wcard-foot .st-ok{color:var(--accent-ink)}
 .wcard:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
 .wcard-cover{position:relative;height:96px;flex:0 0 96px;background:var(--tone-bg,#ECEDEF);border-bottom:1px solid var(--tone-line,#DCDEE1);overflow:hidden}
 .wcard-motif{position:absolute;right:-6px;top:0;width:58%;height:100%;color:var(--tone-fg,#2B313A);opacity:.4;transition:opacity .16s ease}
@@ -585,10 +614,11 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .wcard-client::before{content:"";width:5px;height:5px;border-radius:1px;background:var(--tone-fg,#2B313A);opacity:.75;flex:0 0 5px}
 .wcard-badges{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto}
 .wcard-badge{display:inline-flex;align-items:center;height:19px;padding:0 7px;border-radius:999px;font-size:10px;font-weight:500;line-height:1;white-space:nowrap;flex:0 0 auto}
-.wcard-badge.current{background:var(--accent);color:#fff}
+.wcard-badge.current{background:var(--accent);color:#fff;padding:0 7px;gap:2px;font-weight:600}
+.wcard-badge.current .ic{width:9px;height:9px;flex:0 0 9px}
 .wcard-badge.miss{background:var(--red-bg);color:var(--red)}
 .wcard-badge.blank{background:var(--sunken);color:var(--steel)}
-.wcard-time{display:inline-flex;align-items:center;gap:4px;margin-left:auto;min-width:0;font-size:10px;font-weight:500;line-height:14px;letter-spacing:.02em;color:var(--tone-fg,#2B313A);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+.wcard-time{display:inline-flex;align-items:center;gap:4px;margin-left:auto;min-width:0;font-size:10px;font-weight:500;line-height:14px;letter-spacing:.02em;color:var(--tone-fg,#2B313A);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 0 auto}
 .wcard-time::before{content:"";width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.7;flex:0 0 3px}
 /* RC24：封面大字二选一（外观 → 卡片封面）：编号（默认）/ 项目名。 */
 .wcard-num{position:absolute;left:10px;bottom:7px;z-index:2;font-family:var(--mono);font-size:30px;line-height:1;font-weight:500;letter-spacing:-.045em;color:var(--tone-fg,#2B313A);font-variant-numeric:tabular-nums}
@@ -628,7 +658,12 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
   transition:color .14s ease,border-color .14s ease,background .14s ease;
 }
 .wcard-set:hover{color:var(--accent-text);border-color:var(--accent-line);background:var(--jade-soft)}
-.wcard-on{display:inline-flex;align-items:center;gap:3px;margin-left:auto;flex:0 0 auto;color:var(--accent-text);font-size:var(--fs-3xs);white-space:nowrap}
+.wcard-on{
+  display:inline-flex;align-items:center;gap:3px;margin-left:auto;flex:0 0 auto;
+  height:20px;padding:0 7px;border-radius:999px;
+  background:var(--surface);border:1px solid var(--accent-line);color:var(--accent-text);
+  font-size:var(--fs-3xs);font-weight:600;white-space:nowrap;
+}
 .wcard-on .ic{width:11px;height:11px}
 .wcard:hover .wcard-name,.wcard.is-hover .wcard-name{color:var(--accent-text)}
 .wcard:hover .wcard-go,.wcard.is-hover .wcard-go,.wcard:hover .open,.wcard.is-hover .open{color:var(--accent-text)}
@@ -710,12 +745,13 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .btn.icon{width:30px;height:30px;padding:0;flex:0 0 30px}
 
 /* 统一的筛选行：三段共用，高 28，搜索框可收缩（320 → 180）；
-   筛选 chips 允许换行，整行高度自适应，窄内容区不把末尾筛选项挤出可视范围 */
-.filterrow{display:flex;align-items:flex-start;gap:10px;padding:24px var(--pad-x) 12px;min-height:40px}
+   筛选 chips / 标记筛选组允许换行，整行高度自适应，窄内容区不把末尾筛选项挤出可视范围 */
+.filterrow{display:flex;align-items:flex-start;flex-wrap:wrap;gap:8px 10px;padding:24px var(--pad-x) 12px;min-height:40px}
 .fchips{
-  display:flex;align-items:center;gap:6px;row-gap:6px;flex:1 1 auto;min-width:0;min-height:28px;
+  display:flex;align-items:center;gap:6px;row-gap:6px;flex:0 1 auto;min-width:0;min-height:28px;
   flex-wrap:wrap;
 }
+.fchips .grpctl-label{color:var(--steel);line-height:28px}
 .fsummary{font-size:var(--fs-xs2);color:var(--steel);white-space:nowrap;line-height:28px}
 .fsummary b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
 .fsummary .ok{color:var(--ok)}
@@ -728,6 +764,16 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .fchip:hover{background:var(--sunken);color:var(--ink)}
 .fchip.is-on{background:var(--pill-active-bg);color:var(--pill-active-fg);font-weight:600}
 .fchip.is-on .n{color:var(--pill-active-fg);opacity:.72}
+/* RC30：详情工程视图的标记筛选组（全部 / 主工程 / 重点 / 测试）；
+   与类型筛选并排，选中态与数量清晰可见，窄内容区整体换行。 */
+.markf{flex:0 1 auto}
+.markf .grpctl-label{color:var(--steel);line-height:28px}
+.mchip .mchip-ic{width:12px;height:12px;flex:0 0 12px;display:block}
+.mchip.m-main .mchip-ic{color:var(--mark-main-fg)}
+.mchip.m-key .mchip-ic{color:var(--mark-key-fg)}
+.mchip.m-test .mchip-ic{color:var(--mark-test-fg)}
+.mchip.is-on .mchip-ic{color:var(--pill-active-fg);opacity:.86}
+.mchip:focus-visible{outline:2px solid var(--accent-text);outline-offset:1px}
 .filterrow .search{flex:0 1 260px;width:auto;min-width:180px;margin-left:auto;height:28px}
 .filterrow .searchmeta{margin-left:auto}
 .detail-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:40px 20px}
@@ -777,9 +823,9 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 /* RC18 复修：产出台没有 grp-body，首末行自身给 10px 圆角，hover / 选中不露直角。 */
 .ogrp > .orow:first-child{border-top-left-radius:var(--r-lg);border-top-right-radius:var(--r-lg)}
 .ogrp > .orow:last-child{border-bottom-left-radius:var(--r-lg);border-bottom-right-radius:var(--r-lg)}
-/* RC18 复修：深色下 hover 与选中拉开差距，选中再叠 2px 内描边。 */
-.rrow[aria-selected="true"],.erow[aria-selected="true"],.orow[aria-selected="true"],
-.wrow.is-active{outline:1px solid var(--accent-line);outline-offset:-1px}
+/* RC18 复修：深色下 hover 与选中拉开差距，选中再叠 1px 内描边。
+   RC30：全部项目激活行改用 2px 强调环（见 .wrow.is-active），不在此处覆盖。 */
+.rrow[aria-selected="true"],.erow[aria-selected="true"],.orow[aria-selected="true"]{outline:1px solid var(--accent-line);outline-offset:-1px}
 .orow:hover{background:var(--sunken);outline:1px solid var(--line-2);outline-offset:-1px;z-index:1}
 .orow[aria-selected="true"]{background:var(--jade-soft)}
 .orow[aria-selected="true"] .rname{color:var(--jade-ink)}

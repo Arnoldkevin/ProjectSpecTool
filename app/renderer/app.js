@@ -205,6 +205,7 @@ var S = {
   wallCollapsed: [],
   detailView: 'eng',
   detailKind: 'all',
+  detailMark: 'all',
   outCat: 'all',
   inspW: 380,
   detailId: null,
@@ -215,6 +216,7 @@ var S = {
   outSel: null,
   kind: 'all',
   onlyActive: false,
+  recentMark: 'all',
   ui: Object.assign({}, UI_DEFAULTS),
   appearance: { fontScale:'standard', density:'standard' },
   query: { recent:'', all:'', detail:'' },
@@ -588,7 +590,7 @@ function btn(label, opts){
 /* =====================================================================
    最近改动
    ===================================================================== */
-function visibleRecent(){
+function recentBaseRows(){
   var q = S.query.recent.toLowerCase();
   return recentFlat().filter(function(it){
     if (S.kind !== 'all' && it.kind !== S.kind) return false;
@@ -600,6 +602,39 @@ function visibleRecent(){
     }
     return true;
   });
+}
+function visibleRecent(){
+  var rows = recentBaseRows();
+  if (S.recentMark && S.recentMark !== 'all') {
+    rows = rows.filter(function(it){ return it.mark === S.recentMark; });
+  }
+  return rows;
+}
+/* 按真实标记模型（main / key / test）筛选：计数在当前类型 / 只看当前项目 / 搜索范围内统计。 */
+function recentMarkCounts(){
+  var rows = recentBaseRows();
+  var c = { all: rows.length, main: 0, key: 0, test: 0 };
+  rows.forEach(function(it){ if (it.mark === 'main' || it.mark === 'key' || it.mark === 'test') c[it.mark]++; });
+  return c;
+}
+function recentMarkName(m){
+  if (m === 'main') return '主工程';
+  if (m === 'key') return '重点工程';
+  if (m === 'test') return '测试工程';
+  return '工程';
+}
+function recentMarkControlHtml(){
+  var c = recentMarkCounts();
+  var defs = [['all','全部','显示全部工程'],['main','主工程','只看主工程'],['key','重点','只看重点工程'],['test','测试','只看测试工程']];
+  return '<div class="markctl" title="按工程标记筛选">' +
+    '<span class="grpctl-label">标记</span>' +
+    '<div class="seg" role="group" aria-label="按工程标记筛选">' +
+      defs.map(function(o){
+        var on = (S.recentMark || 'all') === o[0];
+        return '<button type="button" data-seg="mark" data-val="' + o[0] + '" aria-pressed="' + on + '" title="' + o[2] + '">' +
+          o[1] + '<span class="n">' + (c[o[0]] || 0) + '</span></button>';
+      }).join('') +
+    '</div></div>';
 }
 function recentRowHtml(it){
   var isCur = activeId() && it.projId === activeId();
@@ -621,11 +656,25 @@ function recentView(){
   var rows = visibleRecent();
   var body = '';
   if (!rows.length) {
-    body = emptyState('没有匹配的工程',
-      (S.query.recent || S.kind !== 'all' || S.onlyActive)
-        ? '当前筛选条件下没有工程文件。清空搜索，或切回「全部」。'
-        : '项目根目录下还没有扫描到工程文件。',
-      'search');
+    if (S.recentMark && S.recentMark !== 'all') {
+      var baseRows = recentBaseRows();
+      var markName = recentMarkName(S.recentMark);
+      var markLabel = MARK_LABEL[S.recentMark];
+      body = emptyState('没有已标记的' + markName,
+        baseRows.length
+          ? '当前筛选下有 ' + baseRows.length + ' 个工程，但还没有标记为「' + markLabel + '」的。切回「全部」查看，或在检查器里把重要工程标记为「' + markLabel + '」。'
+          : '当前类型 / 搜索条件下没有工程。清除筛选后，再到检查器里把重要工程标记为「' + markLabel + '」。',
+        'search',
+        baseRows.length
+          ? '<button class="btn sm" type="button" data-act="recent-mark-all">' + ic('check', 13) + '查看全部工程</button>'
+          : '<button class="btn sm" type="button" data-act="recent-filters-clear">' + ic('refresh', 13) + '清除筛选</button>');
+    } else {
+      body = emptyState('没有匹配的工程',
+        (S.query.recent || S.kind !== 'all' || S.onlyActive)
+          ? '当前筛选条件下没有工程文件。清空搜索，或切回「全部」。'
+          : '项目根目录下还没有扫描到工程文件。',
+        'search');
+    }
   } else {
     // RC23：删除四列表头，列表靠行内图标（标记 / 文件 / 项目 / 软件 / 时间）自解释。
     body = timeGroupsOf(rows, function(r){ return r.mtime; }, timeGroupMode()).map(function(g){
@@ -658,6 +707,7 @@ function recentView(){
     '</div>' +
     '<button class="toggle" type="button" data-act="only-active">' +
       '<span class="sw" role="switch" aria-checked="' + (S.onlyActive ? 'true' : 'false') + '" aria-label="只看当前项目"></span>只看当前项目</button>' +
+    recentMarkControlHtml() +
     searchBox('recent', S.query.recent, '搜索工程名、路径或备注') +
   '</div>';
 
@@ -870,7 +920,7 @@ function wallRowHtml(p){
     '<div class="w-mod" title="' + esc(p.mtimeLabel || '') + '">' + esc(displayTime(p.mtimeRel, p.mtimeLabel, p.modified) || '—') + '</div>' +
     '<div class="w-status">' +
       (isActive
-        ? '<span class="pill active">当前激活</span>'
+        ? '<span class="pill active">' + ic('check', 10) + '当前激活</span>'
         : '<button class="w-set" type="button" data-act="set-active" data-id="' + esc(p.id) + '" title="把「' + esc(p.name) + '」设为当前激活项目">设为当前</button>') +
       (empty ? '<span class="pill blank" title="尚未放入工程文件">空项目</span>' : '') + '</div>' +
     '<div class="w-op">' + ic('chevronRight', 14) + '</div>' +
@@ -920,7 +970,7 @@ function wallCardGroupLabel(p){
 }
 function wallCardBadges(p, isActive, empty){
   var out = '';
-  if (isActive) out += '<span class="wcard-badge current">当前激活</span>';
+  if (isActive) out += '<span class="wcard-badge current">' + ic('check', 9) + '当前激活</span>';
   if (p.dirsMissing > 0) out += '<span class="wcard-badge miss">缺 ' + p.dirsMissing + ' 个目录</span>';
   else if (empty) out += '<span class="wcard-badge blank">空项目</span>';
   return out ? '<span class="wcard-badges">' + out + '</span>' : '';
@@ -1074,12 +1124,9 @@ async function setWallGroup(mode){
    项目详情
    ===================================================================== */
 function filteredEngs(p){
-  var q = S.query.detail.toLowerCase();
-  return (p.eng || []).filter(function(e){
-    if (S.detailKind !== 'all' && e.kind !== S.detailKind) return false;
-    if (!q) return true;
-    return (e.name + ' ' + e.relPath + ' ' + e.note).toLowerCase().indexOf(q) >= 0;
-  });
+  var rows = detailBaseEngs(p);
+  if (S.detailMark && S.detailMark !== 'all') rows = rows.filter(function(e){ return e.mark === S.detailMark; });
+  return rows;
 }
 function engKindCounts(p){
   var m = { all:(p.eng || []).length, AE:0, C4D:0, BL:0, PR:0 };
@@ -1098,6 +1145,14 @@ function outCatCounts(p){
   var m = { all:(p.outputs || []).length, DRAFT:0, REVIEW:0, FINAL:0, POSTER:0 };
   (p.outputs || []).forEach(function(o){ m[o.category] = (m[o.category] || 0) + 1; });
   return m;
+}
+/* 工程被标记 / 类型 / 搜索筛选排除后，检查器不能继续显示已不可见的工程 */
+function reconcileDetailSel(){
+  if (!S.detailSel) return;
+  if (S.detailView !== 'eng' || !S.detail) { S.detailSel = null; return; }
+  var list = filteredEngs(S.detail);
+  for (var i = 0; i < list.length; i++) if (list[i].key === S.detailSel) return;
+  S.detailSel = null;
 }
 /* 产出被筛选/搜索排除后，检查器不能继续显示已不可见的产出 */
 function reconcileOutSel(){
@@ -1135,6 +1190,63 @@ function detailLoadingView(){
       '<div class="empty-desc">' + esc(sub) + ' — 正在读取工程…</div>' +
     '</div>' +
   '</div></div>';
+}
+/* 工程标记筛选（详情页）：按真实 .project_notes.json 的 main / key / test 标记筛选；
+   同一标记有多个工程时全部同时列出，可与类型 / 搜索组合，计数在当前类型 + 搜索范围内统计。 */
+var DETAIL_MARK_DEFS = [
+  { mark:'all', label:'全部', action:'显示全部工程' },
+  { mark:'main', label:'主工程', action:'只看主工程' },
+  { mark:'key', label:'重点', action:'只看重点工程' },
+  { mark:'test', label:'测试', action:'只看测试工程' }
+];
+function detailBaseEngs(p){
+  var q = S.query.detail.toLowerCase();
+  return (p.eng || []).filter(function(e){
+    if (S.detailKind !== 'all' && e.kind !== S.detailKind) return false;
+    if (!q) return true;
+    return (e.name + ' ' + e.relPath + ' ' + e.note).toLowerCase().indexOf(q) >= 0;
+  });
+}
+function detailMarkCounts(p){
+  var rows = detailBaseEngs(p);
+  var c = { all: rows.length, main:0, key:0, test:0 };
+  rows.forEach(function(e){ if (e.mark === 'main' || e.mark === 'key' || e.mark === 'test') c[e.mark]++; });
+  return c;
+}
+function detailMarkFilterHtml(p){
+  var counts = detailMarkCounts(p);
+  var chips = DETAIL_MARK_DEFS.map(function(d){
+    var on = (S.detailMark || 'all') === d.mark;
+    var icon = d.mark === 'all' ? '' : '<svg class="mchip-ic m-' + d.mark + '" viewBox="0 0 20 20" aria-hidden="true">' + MARK_SVG[d.mark] + '</svg>';
+    return '<button type="button" class="fchip mchip' + (d.mark !== 'all' ? ' m-' + d.mark : '') + (on ? ' is-on' : '') +
+      '" data-emark="' + d.mark + '" aria-pressed="' + on + '" title="' + esc(d.action) + '（当前 ' + (counts[d.mark] || 0) + ' 个）">' +
+      icon + esc(d.label) + '<span class="n">' + (counts[d.mark] || 0) + '</span></button>';
+  }).join('');
+  return '<div class="fchips markf" role="group" aria-label="按工程标记筛选">' +
+    '<span class="grpctl-label">标记</span>' + chips + '</div>';
+}
+function detailEngEmptyHtml(p){
+  if (!(p && p.stats && p.stats.eng)) {
+    return emptyState('空项目 · 待建工程', '标准目录已创建，还没有放入工程文件。把 .aep / .c4d / .blend / .prproj 放进对应目录后重新扫描即可。', 'file');
+  }
+  var clearBtn = '<button class="btn sm" type="button" data-act="detail-filters-clear">' + ic('refresh', 13) + '清除筛选</button>';
+  if (S.detailMark && S.detailMark !== 'all') {
+    var markLabel = MARK_LABEL[S.detailMark];
+    var base = detailBaseEngs(p).length;
+    return emptyState('没有标记为「' + markLabel + '」的工程',
+      base
+        ? '当前类型 / 搜索范围下有 ' + base + ' 个工程，但没有标记为「' + markLabel + '」的。切回「全部」查看，或在检查器里给工程设置标记。'
+        : '当前类型 / 搜索条件下没有工程。清除筛选后，再切回「全部」或在检查器里给工程设置标记。',
+      'search', clearBtn);
+  }
+  return emptyState('没有匹配的工程', '当前筛选条件下没有工程文件。清空搜索，或切回「全部」。', 'search', clearBtn);
+}
+function detailFiltersClear(){
+  S.detailKind = 'all';
+  S.detailMark = 'all';
+  S.query.detail = '';
+  S.detailSel = null;
+  S.outSel = null;
 }
 function detailView(){
   var p = S.detail;
@@ -1193,16 +1305,19 @@ function detailView(){
     '<button role="tab" data-dv="struct" aria-selected="' + (S.detailView === 'struct') + '">结构 <span class="n">' + dirsPresent + '/' + dirsTotal + '</span></button>' +
   '</div></div>';
 
+  reconcileDetailSel();
   var body = '';
   var filterRow = '';
   if (S.detailView === 'eng') {
     var engs = filteredEngs(p);
-    var engChips = '<div class="fchips">' +
-      '<button type="button" class="fchip' + (S.detailKind === 'all' ? ' is-on' : '') + '" data-ekind="all">全部<span class="n">' + kinds.all + '</span></button>' +
+    var engChips = '<div class="fchips" role="group" aria-label="按工程类型筛选">' +
+      '<span class="grpctl-label">类型</span>' +
+      '<button type="button" class="fchip' + (S.detailKind === 'all' ? ' is-on' : '') + '" data-ekind="all" aria-pressed="' + (S.detailKind === 'all') + '">全部<span class="n">' + kinds.all + '</span></button>' +
       ['AE','C4D','BL','PR'].map(function(k){
-        return '<button type="button" class="fchip' + (S.detailKind === k ? ' is-on' : '') + '" data-ekind="' + k + '">' + k + '<span class="n">' + (kinds[k] || 0) + '</span></button>';
+        var on = S.detailKind === k;
+        return '<button type="button" class="fchip' + (on ? ' is-on' : '') + '" data-ekind="' + k + '" aria-pressed="' + on + '">' + k + '<span class="n">' + (kinds[k] || 0) + '</span></button>';
       }).join('') + '</div>';
-    filterRow = '<div class="filterrow">' + engChips + searchBox('detail', S.query.detail, '搜索工程名、路径或备注') + '</div>';
+    filterRow = '<div class="filterrow">' + engChips + detailMarkFilterHtml(p) + searchBox('detail', S.query.detail, '搜索工程名、路径或备注') + '</div>';
     var groups = timeGroupsOf(engs, null, timeGroupMode());
     var engTable = engs.length ? '<div class="thead thead-eng thead-flat">' +
       '<div>标记</div><div>工程</div><div>类型</div><div class="r">最近修改</div><div class="r">大小</div></div>' +
@@ -1211,7 +1326,7 @@ function detailView(){
           '<span class="ln"></span><span class="n">' + g.items.length + ' 个工程</span></div>' +
           '<div class="grp-body">' + g.items.map(function(e){
             var note = e.note ? notePreview(e.note) : '';
-            return '<div class="erow' + markRowClass(e.mark) + '" data-key="' + esc(e.key) + '" data-kind="' + esc(e.kind) + '" aria-selected="' + (S.detailSel === e.key) + '">' +
+            return '<div class="erow' + markRowClass(e.mark) + '" data-key="' + esc(e.key) + '" data-kind="' + esc(e.kind) + '" data-mark="' + esc(e.mark || '') + '" aria-selected="' + (S.detailSel === e.key) + '">' +
               markHtml(e.mark) +
               '<div style="min-width:0"><div class="rname-line"><span class="rname" title="' + esc(e.name) + '">' + esc(e.name) + '</span>' + markLabelHtml(e.mark) + '</div>' +
                 '<div class="rnote' + (note ? '' : ' is-empty') + '" title="' + esc(note ? noteTitle(e.note) : '无备注') + '">' + esc(note || '无备注') + '</div></div>' +
@@ -1220,9 +1335,7 @@ function detailView(){
               '<div class="size">' + esc(e.sizeLabel || '') + '</div>' +
             '</div>';
           }).join('') + '</div></section>';
-      }).join('') : ((p.stats && p.stats.eng)
-        ? emptyState('没有工程', '当前筛选条件下没有工程文件，或该项目下未扫描到工程。', 'search')
-        : emptyState('空项目 · 待建工程', '标准目录已创建，还没有放入工程文件。把 .aep / .c4d / .blend / .prproj 放进对应目录后重新扫描即可。', 'file'));
+      }).join('') : detailEngEmptyHtml(p);
     body = '<div class="pagebody"><div class="dtable-scroll">' + engTable + '</div></div>';
   } else if (S.detailView === 'out') {
     var outs = filteredOuts(p);
@@ -2714,6 +2827,7 @@ async function openProject(pid){
   S.detailPending = true;
   S.detailView = 'eng';
   S.detailKind = 'all';
+  S.detailMark = 'all';
   S.outCat = 'all';
   S.detailSel = null;
   S.outSel = null;
@@ -3335,6 +3449,15 @@ document.addEventListener('click', async function(e){
   if (seg) {
     var type = seg.dataset.seg, val = seg.dataset.val;
     if (type === 'kind') S.kind = val;
+    else if (type === 'mark') {
+      S.recentMark = (val === 'main' || val === 'key' || val === 'test') ? val : 'all';
+      if (S.selected) {
+        var vis = visibleRecent();
+        var still = false;
+        for (var vi = 0; vi < vis.length; vi++) if (vis[vi].key === S.selected) { still = true; break; }
+        if (!still) S.selected = null;
+      }
+    }
     else if (type === 'wall') S.wallMode = val;
     else if (type === 'group') { await setWallGroup(val); return; }
     render();
@@ -3363,7 +3486,18 @@ document.addEventListener('click', async function(e){
   var ek = e.target.closest('[data-ekind]');
   if (ek) {
     S.detailKind = ek.dataset.ekind;
-    S.detailSel = null;
+    S.outSel = null;
+    reconcileDetailSel();
+    render();
+    return;
+  }
+
+  var em = e.target.closest('[data-emark]');
+  if (em) {
+    var emv = em.dataset.emark;
+    S.detailMark = (emv === 'main' || emv === 'key' || emv === 'test') ? emv : 'all';
+    S.outSel = null;
+    reconcileDetailSel();
     render();
     return;
   }
@@ -3410,6 +3544,11 @@ document.addEventListener('click', async function(e){
     if (a === 'deploy-all') { await deployPluginTargets('all'); return; }
     if (a === 'deploy-one') { return; }
     if (a === 'only-active') { S.onlyActive = !S.onlyActive; S.selected = null; render(); return; }
+    if (a === 'recent-mark-all') { S.recentMark = 'all'; render(); return; }
+    if (a === 'recent-filters-clear') {
+      S.recentMark = 'all'; S.kind = 'all'; S.onlyActive = false; S.query.recent = ''; S.selected = null; render(); return;
+    }
+    if (a === 'detail-filters-clear') { detailFiltersClear(); render(); return; }
     if (a === 'open-file') { openFile(act.dataset.key); return; }
     if (a === 'open-file-out') {
       var ofr = await window.api.openFile(act.dataset.path);
@@ -3702,7 +3841,8 @@ document.addEventListener('keydown', function(e){
       else { S.detailSel = list[n].key; S.scrollSel = true; render(); }
       return;
     }
-    if (e.key === 'Enter' && idx >= 0) {
+    var onInteractive = !!(e.target && e.target.closest && e.target.closest('button, a, select, input, textarea'));
+    if (e.key === 'Enter' && idx >= 0 && !onInteractive) {
       e.preventDefault();
       openFile(list[idx].key);
     }
@@ -4710,6 +4850,181 @@ window.__pst = {
       } : null
     };
   },
+  /* RC30：最近改动按标记定位 / 详情定位 / 全部项目激活项目强调 审计钩子 */
+  recentMarkInfo: function(){
+    var page = document.querySelector('.page[data-page="recent"]');
+    if (!page) return null;
+    var toolbar = page.querySelector('.toolbar.recent-toolbar');
+    var ctl = page.querySelector('.markctl');
+    var chips = Array.prototype.map.call(page.querySelectorAll('.markctl [data-seg="mark"]'), function(b){
+      var r = b.getBoundingClientRect();
+      return { val:b.dataset.val || '', text:b.textContent.replace(/\s+/g, ' ').trim(),
+        pressed:b.getAttribute('aria-pressed') === 'true', title:b.title || '',
+        w:Math.round(r.width), h:Math.round(r.height), left:Math.round(r.left), right:Math.round(r.right) };
+    });
+    var rows = Array.prototype.map.call(page.querySelectorAll('.rrow'), function(r){
+      return { key:r.dataset.key || '', cls:String(r.className || '') };
+    });
+    var empty = page.querySelector('.empty-state');
+    var rowsByTop = {};
+    if (toolbar) Array.prototype.forEach.call(toolbar.children, function(ch){
+      var r = ch.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) rowsByTop[Math.round(r.top)] = 1;
+    });
+    return {
+      current: S.recentMark || 'all',
+      counts: recentMarkCounts(),
+      chips: chips,
+      rows: rows,
+      rowCount: rows.length,
+      emptyTitle: empty && empty.querySelector('.empty-title') ? empty.querySelector('.empty-title').textContent.trim() : '',
+      emptyDesc: empty && empty.querySelector('.empty-desc') ? empty.querySelector('.empty-desc').textContent.trim() : '',
+      emptyActions: Array.prototype.map.call(page.querySelectorAll('.empty-state .empty-actions button'), function(b){ return b.textContent.replace(/\s+/g, ' ').trim(); }),
+      labelText: ctl && ctl.querySelector('.grpctl-label') ? ctl.querySelector('.grpctl-label').textContent.trim() : '',
+      ariaLabel: ctl && ctl.querySelector('.seg') ? ctl.querySelector('.seg').getAttribute('aria-label') : '',
+      toolbarOverflow: toolbar ? toolbar.scrollWidth > toolbar.clientWidth + 1 : null,
+      toolbarLineCount: Object.keys(rowsByTop).length,
+      selectedKey: S.selected || null,
+      inspectorVisible: !!page.querySelector('#inspector'),
+      groupCount: page.querySelectorAll('.grp').length
+    };
+  },
+  /* RC30：详情工程筛选（类型 + 标记 + 搜索）审计钩子。 */
+  detailMarkFilterInfo: function(){
+    var page = document.querySelector('.page-detail');
+    if (!page) return null;
+    var fr = page.querySelector('.filterrow');
+    var frr = fr ? fr.getBoundingClientRect() : null;
+    var box = function(el){
+      var r = el.getBoundingClientRect();
+      return {
+        w: Math.round(r.width), h: Math.round(r.height),
+        left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom),
+        inside: !!(frr && r.left >= frr.left - 1 && r.right <= frr.right + 1 && r.top >= frr.top - 1 && r.bottom <= frr.bottom + 1)
+      };
+    };
+    var chipParts = function(b){
+      var nEl = b.querySelector('.n');
+      var label = '';
+      Array.prototype.forEach.call(b.childNodes, function(n){ if (n.nodeType === 3) label += n.nodeValue; });
+      return { label: label.replace(/\s+/g, ''), count: nEl ? parseInt(nEl.textContent, 10) || 0 : 0 };
+    };
+    var markChips = Array.prototype.map.call(page.querySelectorAll('.filterrow .markf [data-emark]'), function(b){
+      var info = box(b);
+      var parts = chipParts(b);
+      return {
+        mark: b.dataset.emark || '', text: b.textContent.replace(/\s+/g, ' ').trim(),
+        label: parts.label, count: parts.count,
+        pressed: b.getAttribute('aria-pressed') === 'true', on: b.classList.contains('is-on'),
+        disabled: !!b.disabled, title: b.title || '', icon: !!b.querySelector('svg'),
+        w: info.w, h: info.h, left: info.left, right: info.right, top: info.top, bottom: info.bottom, inside: info.inside
+      };
+    });
+    var kindChips = Array.prototype.map.call(page.querySelectorAll('.filterrow [data-ekind]'), function(b){
+      var info = box(b);
+      var parts = chipParts(b);
+      return {
+        kind: b.dataset.ekind || '', text: b.textContent.replace(/\s+/g, ' ').trim(),
+        label: parts.label, count: parts.count,
+        pressed: b.getAttribute('aria-pressed') === 'true', on: b.classList.contains('is-on'),
+        disabled: !!b.disabled, w: info.w, h: info.h, inside: info.inside
+      };
+    });
+    var rows = Array.prototype.map.call(page.querySelectorAll('.page-detail .erow'), function(r){
+      var cls = String(r.className || '');
+      return {
+        key: r.dataset.key || '', kind: r.dataset.kind || '', mark: r.dataset.mark || '',
+        name: (r.querySelector('.rname') || {}).textContent || '',
+        selected: r.getAttribute('aria-selected') === 'true', cls: cls
+      };
+    });
+    var empty = page.querySelector('.empty-state');
+    var act = document.activeElement;
+    return {
+      present: !!fr,
+      markChips: markChips,
+      kindChips: kindChips,
+      mark: S.detailMark || 'all',
+      kind: S.detailKind || 'all',
+      query: S.query.detail || '',
+      counts: S.detail ? detailMarkCounts(S.detail) : null,
+      totalEng: S.detail && S.detail.eng ? S.detail.eng.length : 0,
+      rows: rows,
+      rowCount: rows.length,
+      selectedKey: S.detailSel || null,
+      selectedVisible: rows.some(function(r){ return r.selected; }),
+      inspectorVisible: !!document.getElementById('inspector'),
+      emptyTitle: empty && empty.querySelector('.empty-title') ? empty.querySelector('.empty-title').textContent.trim() : '',
+      emptyDesc: empty && empty.querySelector('.empty-desc') ? empty.querySelector('.empty-desc').textContent.trim() : '',
+      emptyActions: Array.prototype.map.call(page.querySelectorAll('.empty-state .empty-actions button'), function(b){
+        return { text: b.textContent.replace(/\s+/g, ' ').trim(), act: b.dataset.act || '' };
+      }),
+      groupCounts: Array.prototype.map.call(page.querySelectorAll('.dgroup .gh .n'), function(n){ return n.textContent.trim(); }),
+      filterRowOverflow: fr ? fr.scrollWidth > fr.clientWidth + 1 : null,
+      filterRowRect: frr ? { left: Math.round(frr.left), right: Math.round(frr.right), top: Math.round(frr.top), bottom: Math.round(frr.bottom), h: Math.round(frr.height) } : null,
+      activeEl: act ? { tag: act.tagName || '', emark: (act.dataset && act.dataset.emark) || '', ekind: (act.dataset && act.dataset.ekind) || '', act: (act.dataset && act.dataset.act) || '', cls: String(act.className || '') } : null,
+      hasShadow: Array.prototype.some.call(page.querySelectorAll('.filterrow *, .erow'), function(el){
+        var sh = getComputedStyle(el).boxShadow; return !!(sh && sh !== 'none');
+      }),
+      clearFilterPresent: !!page.querySelector('.filterrow [data-act="detail-filters-clear"]')
+    };
+  },
+  wallActiveAudit: function(){
+    var page = document.querySelector('.page[data-page="all"]');
+    if (!page) return null;
+    var styleOf = function(el){
+      if (!el) return null;
+      var cs = getComputedStyle(el); var r = el.getBoundingClientRect();
+      return { bg: cs.backgroundColor, borderColor: cs.borderTopColor, borderWidth: cs.borderTopWidth,
+        outlineColor: cs.outlineColor, outlineWidth: cs.outlineWidth, outlineStyle: cs.outlineStyle,
+        shadow: cs.boxShadow, leftBorderWidth: cs.borderLeftWidth,
+        w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top), left: Math.round(r.left) };
+    };
+    var activeRow = page.querySelector('.wrow.is-active');
+    var plainRow = page.querySelector('.wrow:not(.is-active)');
+    var activeCard = page.querySelector('.wcard.is-current');
+    var plainCard = page.querySelector('.wcard:not(.is-current)');
+    var rowName = activeRow ? activeRow.querySelector('.w-name') : null;
+    var rowNameCs = rowName ? getComputedStyle(rowName) : null;
+    var rowBadge = activeRow ? activeRow.querySelector('.pill.active') : null;
+    var rowBadgeCs = rowBadge ? getComputedStyle(rowBadge) : null;
+    var cardBadge = activeCard ? activeCard.querySelector('.wcard-badge.current') : null;
+    var cardBadgeCs = cardBadge ? getComputedStyle(cardBadge) : null;
+    var cardOn = activeCard ? activeCard.querySelector('.wcard-on') : null;
+    var cardOnCs = cardOn ? getComputedStyle(cardOn) : null;
+    var cover = activeCard ? activeCard.querySelector('.wcard-cover') : null;
+    var foot = activeCard ? activeCard.querySelector('.wcard-foot') : null;
+    var nameEl = activeCard ? activeCard.querySelector('.wcard-name') : null;
+    var plainName = plainCard ? plainCard.querySelector('.wcard-name') : null;
+    var footOk = activeCard ? activeCard.querySelector('.wcard-foot .st-ok') : null;
+    var plainFootOk = plainCard ? plainCard.querySelector('.wcard-foot .st-ok') : null;
+    var scroll = page.querySelector('.scroll');
+    return {
+      listMode: !!page.querySelector('.wrow'),
+      cardsMode: !!page.querySelector('.wcard'),
+      activeRows: page.querySelectorAll('.wrow.is-active').length,
+      activeCards: page.querySelectorAll('.wcard.is-current').length,
+      activeRowId: activeRow ? activeRow.dataset.proj : '',
+      activeCardId: activeCard ? activeCard.dataset.proj : '',
+      activeRow: styleOf(activeRow),
+      plainRow: styleOf(plainRow),
+      rowNameColor: rowNameCs ? rowNameCs.color : '',
+      rowNameWeight: rowNameCs ? rowNameCs.fontWeight : '',
+      rowBadge: rowBadge ? { text: rowBadge.textContent.replace(/\s+/g, ' ').trim(), bg: rowBadgeCs.backgroundColor, fg: rowBadgeCs.color, weight: rowBadgeCs.fontWeight, h: Math.round(rowBadge.getBoundingClientRect().height), hasIcon: !!rowBadge.querySelector('svg') } : null,
+      activeCard: styleOf(activeCard),
+      plainCard: styleOf(plainCard),
+      cardBg: activeCard ? getComputedStyle(activeCard).backgroundColor : '',
+      cardCoverBorder: cover ? getComputedStyle(cover).borderBottomColor : '',
+      cardFootBorder: foot ? getComputedStyle(foot).borderTopColor : '',
+      cardNameColor: nameEl ? getComputedStyle(nameEl).color : '',
+      plainCardNameColor: plainName ? getComputedStyle(plainName).color : '',
+      cardBadge: cardBadge ? { text: cardBadge.textContent.replace(/\s+/g, ' ').trim(), bg: cardBadgeCs.backgroundColor, fg: cardBadgeCs.color, weight: cardBadgeCs.fontWeight, h: Math.round(cardBadge.getBoundingClientRect().height), w: Math.round(cardBadge.getBoundingClientRect().width), hasIcon: !!cardBadge.querySelector('svg') } : null,
+      cardOn: cardOn ? { text: cardOn.textContent.replace(/\s+/g, ' ').trim(), bg: cardOnCs.backgroundColor, fg: cardOnCs.color, border: cardOnCs.borderTopColor, weight: cardOnCs.fontWeight, h: Math.round(cardOn.getBoundingClientRect().height), hasIcon: !!cardOn.querySelector('svg') } : null,
+      cardFootOkColor: footOk ? getComputedStyle(footOk).color : '',
+      plainCardFootOkColor: plainFootOk ? getComputedStyle(plainFootOk).color : '',
+      overflowX: scroll ? scroll.scrollWidth > scroll.clientWidth + 2 : null
+    };
+  },
   markRowAudit: function(){
     var out = { main: null, key: null, plain: null };
     var pick = function(sel){
@@ -5005,16 +5320,25 @@ window.__pst = {
       if (r && r.ok) S.detail = r.detail;
       else S.detail = null;
       S.outSel = null;
+      S.detailMark = 'all';
     }
-    if (spec.clearDetail) { S.page = 'detail'; S.detail = null; S.detailId = null; S.detailPath = null; S.detailSel = null; S.outSel = null; }
-    if ('detailView' in spec) S.detailView = spec.detailView;
+    if (spec.clearDetail) { S.page = 'detail'; S.detail = null; S.detailId = null; S.detailPath = null; S.detailSel = null; S.outSel = null; S.detailMark = 'all'; }
+    if ('detailView' in spec) { S.detailView = spec.detailView; }
     if ('detailKind' in spec) S.detailKind = spec.detailKind;
+    if ('detailMark' in spec) {
+      var dmv = spec.detailMark;
+      S.detailMark = (dmv === 'main' || dmv === 'key' || dmv === 'test') ? dmv : 'all';
+    }
     if ('detailQuery' in spec) S.query.detail = spec.detailQuery || '';
     if ('detailOutCat' in spec) S.outCat = spec.detailOutCat;
     if ('inspWidth' in spec) S.inspW = spec.inspWidth;
     if ('detailSelected' in spec) { S.detailSel = spec.detailSelected; if (spec.detailSelected) S.outSel = null; }
     if ('outputSelected' in spec) { S.outSel = spec.outputSelected; if (spec.outputSelected) S.detailSel = null; }
-    if ('query' in spec) S.query[spec.page === 'detail' ? 'detail' : spec.page === 'all' ? 'all' : 'recent'] = spec.query;
+    if ('query' in spec) {
+      var qScope = spec.page === 'detail' ? 'detail' : spec.page === 'all' ? 'all' : 'recent';
+      S.query[qScope] = spec.query;
+    }
+    if ('recentMark' in spec) S.recentMark = (spec.recentMark === 'main' || spec.recentMark === 'key' || spec.recentMark === 'test' || spec.recentMark === 'all') ? spec.recentMark : 'all';
     if ('kind' in spec) S.kind = spec.kind || 'all';
     if ('onlyActive' in spec) S.onlyActive = !!spec.onlyActive;
     render();
