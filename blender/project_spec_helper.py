@@ -458,8 +458,6 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
     _in_proj = True
 
     def invoke(self, context, event):
-        # RC26：动作前确认当前 .blend 与选中项目同步，避免刚切换工程后按旧项目保存
-        sync_all_state(context, force_reset_fields=False)
         props = context.window_manager.pst_props
         proj = _get_active_project(props)
         if not proj:
@@ -538,7 +536,6 @@ class PST_OT_ApplyRenderPath(bpy.types.Operator):
     )
 
     def invoke(self, context, event):
-        sync_all_state(context, force_reset_fields=False)
         props = context.window_manager.pst_props
         if not _get_active_project(props):
             self.report({"WARNING"}, "请先选择一个项目")
@@ -608,7 +605,6 @@ class PST_OT_SaveCurrentNote(bpy.types.Operator):
     bl_description = "为当前打开的 .blend 文件保存星标与备忘（同步到 .project_notes.json 与 工程备忘.txt）"
 
     def execute(self, context):
-        sync_all_state(context, force_reset_fields=False)
         props = context.window_manager.pst_props
         proj = _get_active_project(props)
         cur_fp = bpy.data.filepath or ""

@@ -1725,10 +1725,6 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
 
     def _save_project(self, mode):
         doc = c4d.documents.GetActiveDocument()
-        # RC26：动作前先确认当前文档与选中项目同步，避免刚切换工程后按旧项目保存
-        if self._get_doc_fullpath(doc) != self._last_doc_fullpath:
-            self.refresh_state()
-            doc = c4d.documents.GetActiveDocument()
         proj = self._get_selected_project()
         if not proj:
             c4d.gui.MessageDialog("请先在顶部下拉框选择一个项目（或点【新建】创建项目）。")
@@ -1817,10 +1813,6 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
 
     def _save_current_note(self):
         doc = c4d.documents.GetActiveDocument()
-        # RC26：动作前先确认当前文档与选中项目同步，避免刚切换工程后把备注写到上一个项目
-        if self._get_doc_fullpath(doc) != self._last_doc_fullpath:
-            self.refresh_state()
-            doc = c4d.documents.GetActiveDocument()
         proj = self._get_selected_project()
         cur_full = self._get_doc_fullpath(doc)
         if not proj or not cur_full:
@@ -1855,9 +1847,6 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
 
     def _apply_render(self):
         doc = c4d.documents.GetActiveDocument()
-        if self._get_doc_fullpath(doc) != self._last_doc_fullpath:
-            self.refresh_state()
-            doc = c4d.documents.GetActiveDocument()
         proj = self._get_selected_project()
         if not proj:
             c4d.gui.MessageDialog("请先在顶部下拉框选择一个项目（或点【新建】创建项目）。")

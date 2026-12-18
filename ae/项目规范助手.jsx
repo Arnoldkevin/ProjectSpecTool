@@ -1132,35 +1132,56 @@
             lastSyncedAepPath = currentAepPathKey();
         }
 
-        function ensureProjectSyncedWithAep() {
-            var key = currentAepPathKey();
-            if (lastSyncedAepPath !== null && key === lastSyncedAepPath) return false;
-            refreshState();
-            return true;
-        }
-
-        function watchAepChange() {
-            try {
-                var vis = true;
-                try { vis = !(win && win.visible === false); } catch (eVis) { vis = true; }
-                if (!vis) return;
-                ensureProjectSyncedWithAep();
-            } catch (eWatch) {}
-        }
-
-        // RC26：AE 没有“打开工程”事件回调，用 app.scheduleTask 定时检查当前工程路径；
-        // 在 AE 里打开/另存为/新建了别的工程后，面板自动切到该工程所属项目（不再停在上一个项目）。
-        $.global.__pstAeWatchTick = function () {
-            try {
-                if (typeof $.global.__pstAeWatchFn === "function") $.global.__pstAeWatchFn();
-            } catch (eTick) {}
-        };
-        $.global.__pstAeWatchFn = watchAepChange;
-        if (!$.global.__pstAeWatchScheduled) {
-            try {
-                app.scheduleTask("__pstAeWatchTick()", 800, true);
-                $.global.__pstAeWatchScheduled = true;
-            } catch (eSched) {}
+        // 动作前只读解析当前 AE 工程所属项目，不重建整个面板，避免点击保存/输出时界面被刷新打断。
+        // 当前工程已归属某项目时以它为准并同步顶部下拉；未保存或不属于任何项目时沿用下拉里选的项目。
+        // preserveNoteEdit：存备忘时保留用户刚输入的备注/标记；保存工程与输出时切项目后重新载入新项目备注，避免串项目。
+        function resolveProjectForAction(preserveNoteEdit) {
+            var detectedPath = findProjectFromCurrentAep();
+            if (detectedPath) {
+                var idx = -1;
+                for (var i = 0; i < projects.length; i++) {
+                    if (normalizePath(projects[i].path).toLowerCase() === normalizePath(detectedPath).toLowerCase()) {
+                        idx = i;
+                        break;
+                    }
+                }
+                if (idx < 0) {
+                    var detFolder = new Folder(detectedPath);
+                    var detMeta = readProjectMeta(detectedPath);
+                    var detName = decodeURI(detFolder.name);
+                    projects.push({
+                        name: detName,
+                        path: detFolder.fsName,
+                        prefix: (detMeta && detMeta.filePrefix) ? detMeta.filePrefix : detName
+                    });
+                    idx = projects.length - 1;
+                    ddProj.add("item", projects[idx].name);
+                }
+                var curSel = getSelectedProject();
+                var sameSel = Boolean(curSel && normalizePath(curSel.path).toLowerCase() === normalizePath(detectedPath).toLowerCase());
+                var curKey = currentAepPathKey();
+                var aepChanged = (lastSyncedAepPath !== null && curKey !== lastSyncedAepPath);
+                if (!sameSel) {
+                    ddProj.selection = idx + 1;
+                    etPrefix.text = projects[idx].prefix;
+                    if (!preserveNoteEdit) refreshBookmarksUI();
+                }
+                if (!sameSel || aepChanged) {
+                    var parsedMod = parseModuleFromCurrentAep();
+                    if (parsedMod) etModule.text = parsedMod;
+                    else etModule.text = "主合成";
+                    if (chkAutoGrab.value && app.project && app.project.activeItem instanceof CompItem) {
+                        etRenderName.text = app.project.activeItem.name;
+                    } else {
+                        etRenderName.text = "";
+                    }
+                    txtProjBadge.text = "来源：本工程所属项目（已识别）";
+                    updateNamePreview();
+                    lastSyncedAepPath = curKey;
+                }
+                return projects[idx];
+            }
+            return getSelectedProject();
         }
 
         lstFiles.onChange = function () {
@@ -1250,8 +1271,7 @@
         };
 
         btnSaveCurNote.onClick = function () {
-            ensureProjectSyncedWithAep();
-            var p = getSelectedProject();
+            var p = resolveProjectForAction(true);
             if (!p || !app.project || !app.project.file) {
                 alert("请先保存当前 AE 工程，再保存备忘。");
                 return;
@@ -1470,8 +1490,7 @@
         }
 
         function saveAep(mode) {
-            ensureProjectSyncedWithAep();
-            var p = getSelectedProject();
+            var p = resolveProjectForAction();
             if (!p) {
                 alert("请先在上方选择一个项目！");
                 return;
@@ -1562,8 +1581,7 @@
         etAuthor.onChanging = function () { updateNamePreview(); };
 
         function queueRender(mode) {
-            ensureProjectSyncedWithAep();
-            var p = getSelectedProject();
+            var p = resolveProjectForAction();
             if (!p) {
                 alert("请先在上方选择一个项目！");
                 return;
