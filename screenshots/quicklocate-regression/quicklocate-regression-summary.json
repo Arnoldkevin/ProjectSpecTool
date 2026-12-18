@@ -1,16 +1,16 @@
 {
   "pass": true,
   "testRootSafety": {
-    "base": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218153720",
+    "base": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218163302",
     "checked": 4,
     "unsafe": 0
   },
   "fixture": {
-    "root": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218153720\\projects",
+    "root": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218163302\\projects",
     "projects": [
       {
         "id": "P101",
-        "path": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218153720\\projects\\P101_20261218_星河汽车_多工程压力片",
+        "path": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218163302\\projects\\P101_20261218_星河汽车_多工程压力片",
         "eng": 13,
         "main": 2,
         "key": 3,
@@ -20,7 +20,7 @@
       },
       {
         "id": "P102",
-        "path": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218153720\\projects\\P102_20261217_新岚科技_产品宣传片",
+        "path": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218163302\\projects\\P102_20261217_新岚科技_产品宣传片",
         "eng": 3,
         "main": 1,
         "key": 1,
@@ -28,7 +28,7 @@
       },
       {
         "id": "P103",
-        "path": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218153720\\projects\\P103_20261216_城市文旅_发布会",
+        "path": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218163302\\projects\\P103_20261216_城市文旅_发布会",
         "eng": 2,
         "main": 0,
         "key": 0,
@@ -36,19 +36,25 @@
       },
       {
         "id": "P104",
-        "path": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218153720\\projects\\P104_20261215_云图科技_空项目",
+        "path": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218163302\\projects\\P104_20261215_云图科技_空项目",
         "eng": 0,
         "note": "空项目"
+      },
+      {
+        "id": "P105",
+        "path": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218163302\\projects\\P105_20261214_超级长客户名称国际影视广告传媒集团有限公司测试专用项目_超长客户名项目",
+        "eng": 0,
+        "note": "空项目 · 超长客户名（1100 卡片省略号场景）"
       }
     ]
   },
   "app": {
     "exitOk": true,
     "status": 0,
-    "durationMs": 31359
+    "durationMs": 44232
   },
-  "total": 123,
-  "passed": 123,
+  "total": 140,
+  "passed": 140,
   "failed": [],
   "realProjectRoot": {
     "before": {
@@ -70,7 +76,7 @@
     "exists": true,
     "unchanged": true
   },
-  "tempBase": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218153720",
+  "tempBase": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicklocate-20261218163302",
   "outputDir": "D:\\orca\\workspaces\\ProjectSpecTool\\tray-quickopen\\screenshots\\quicklocate-regression",
-  "finishedAt": "2026-12-18T15:37:52.223Z"
+  "finishedAt": "2026-12-18T16:33:46.376Z"
 }

@@ -7,11 +7,12 @@
  *
  * 启动一次真实 Electron（独立临时 userData + PST_E2E_ROOT 临时项目根，
  * 绝不读写真实 %APPDATA%\项目规范助手 配置，也不触碰真实项目目录），运行压力场景：
- *   - 4 个临时项目，其中一个项目 13 个工程（主工程 2 / 重点 3 / 测试 2 / 未标记 6，含草稿默认测试）
- *   - 最近改动：按标记筛选控件（全部/主工程/重点/测试）筛选、与类型/仅当前/搜索组合、空状态与清除
+ *   - 5 个临时项目：P101 13 个工程（主工程 2 / 重点 3 / 测试 2 / 未标记 6，含草稿默认测试）；P105 为超长客户名空项目
+ *   - 最近改动：按标记筛选控件（全部/主工程/重点/测试）筛选、与类型/仅当前/搜索组合、空状态与清除、
+ *     选中行在改标记/类型/搜索后隐藏即清检查器、键盘焦点恢复
  *   - 项目详情：按工程标记筛选（全部/主工程/重点/测试），多主工程/多重点/多测试同时列出、
- *     与类型/搜索组合、空状态与清除、检查器内改标记即时重算并落盘
- *   - 全部项目：列表/卡片当前激活项目的调用明显样式（含暗色主题、1100 窄窗卡片几何与时间不截断）
+ *     与类型/搜索组合（类型/标记计数对称）、空状态与清除、检查器内改标记即时重算并落盘、键盘焦点恢复
+ *   - 全部项目：列表/卡片当前激活项目强调（含暗色主题、1100 窄窗卡片几何、超长客户名省略号、激活行编号 600）
  *   - 几何 / 阴影 / 左侧竖线 / 对比度审计与截图
  *
  * 报告与截图输出到 screenshots/quicklocate-regression/（可用 PST_QUICKLOCATE_OUT 覆盖）。
@@ -149,6 +150,11 @@ const p104 = makeProject({
   entries: []
 });
 
+const p105 = makeProject({
+  id: 'P105', date: '20261214', client: '超级长客户名称国际影视广告传媒集团有限公司测试专用项目', name: '超长客户名项目',
+  entries: []
+});
+
 fs.writeFileSync(path.join(paths.userData, 'config.json'), JSON.stringify({
   projectsRoot: paths.root,
   defaultAuthor: '凯文',
@@ -255,7 +261,8 @@ const summary = {
       { id: 'P101', path: p101.path, eng: p101.entries.length, main: 2, key: 3, test: 2, unmarked: 6, note: '13 个工程压力场景（含 00_测试草稿 默认 test 无备注条目）' },
       { id: 'P102', path: p102.path, eng: p102.entries.length, main: 1, key: 1, test: 1 },
       { id: 'P103', path: p103.path, eng: p103.entries.length, main: 0, key: 0, test: 0 },
-      { id: 'P104', path: p104.path, eng: 0, note: '空项目' }
+      { id: 'P104', path: p104.path, eng: 0, note: '空项目' },
+      { id: 'P105', path: p105.path, eng: 0, note: '空项目 · 超长客户名（1100 卡片省略号场景）' }
     ]
   },
   app: { exitOk: res.status === 0, status: res.status, error: res.error && res.error.message, durationMs: Date.now() - startedAt },

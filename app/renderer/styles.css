@@ -559,7 +559,7 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .wrow.is-active{background:var(--accent-soft);outline:2px solid var(--active-ring);outline-offset:-2px;z-index:1}
 .wrow.is-active:hover{background:var(--accent-soft);outline:2px solid var(--active-ring);outline-offset:-2px}
 .wrow.is-active .w-name{color:var(--accent-ink);font-weight:600}
-.wrow.is-active .w-id{color:var(--accent-ink)}
+.wrow.is-active .w-id{color:var(--accent-ink);font-weight:600}
 .wrow.is-active .w-op{color:var(--accent-text)}
 .wrow .w-id{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:var(--fs-xs2);color:var(--steel)}
 .w-mark{width:28px;height:28px;flex:0 0 28px;border-radius:8px}
@@ -610,8 +610,9 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .wcard-motif{position:absolute;right:-6px;top:0;width:58%;height:100%;color:var(--tone-fg,#2B313A);opacity:.4;transition:opacity .16s ease}
 .wcard:hover .wcard-motif,.wcard.is-hover .wcard-motif{opacity:.58}
 .wcard-cover-top{position:absolute;left:10px;right:10px;top:8px;display:flex;align-items:center;gap:6px;z-index:2;min-width:0}
-.wcard-client{display:inline-flex;align-items:center;gap:5px;min-width:0;font-size:11px;font-weight:500;line-height:16px;color:var(--tone-fg,#2B313A);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.wcard-client::before{content:"";width:5px;height:5px;border-radius:1px;background:var(--tone-fg,#2B313A);opacity:.75;flex:0 0 5px}
+/* RC30：客户名作为普通块级 flex 子项参与收缩，超长时产生真正的省略号（inline-flex 对匿名文本不省略）。 */
+.wcard-client{display:block;flex:0 1 auto;min-width:0;font-size:11px;font-weight:500;line-height:16px;color:var(--tone-fg,#2B313A);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wcard-client::before{content:"";display:inline-block;width:5px;height:5px;margin-right:5px;border-radius:1px;background:var(--tone-fg,#2B313A);opacity:.75;vertical-align:middle;position:relative;top:-1px}
 .wcard-badges{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto}
 .wcard-badge{display:inline-flex;align-items:center;height:19px;padding:0 7px;border-radius:999px;font-size:10px;font-weight:500;line-height:1;white-space:nowrap;flex:0 0 auto}
 .wcard-badge.current{background:var(--accent);color:#fff;padding:0 7px;gap:2px;font-weight:600}

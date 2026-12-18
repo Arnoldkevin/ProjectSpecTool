@@ -221,6 +221,7 @@ var S = {
   appearance: { fontScale:'standard', density:'standard' },
   query: { recent:'', all:'', detail:'' },
   focusQ: null,
+  focusKey: null,
   scrollSel: false,
   defaults: { author:'', resolution:'1080p' },
   defaultsComposing: false,
@@ -610,6 +611,13 @@ function visibleRecent(){
   }
   return rows;
 }
+/* 最近改动：可见结果因任何筛选/搜索/改标记/刷新变化后，选中项不在可见结果中就清除选中与检查器；仍可见则保留。 */
+function reconcileRecentSel(){
+  if (!S.selected) return;
+  var rows = visibleRecent();
+  for (var i = 0; i < rows.length; i++) if (rows[i].key === S.selected) return;
+  S.selected = null;
+}
 /* 按真实标记模型（main / key / test）筛选：计数在当前类型 / 只看当前项目 / 搜索范围内统计。 */
 function recentMarkCounts(){
   var rows = recentBaseRows();
@@ -631,7 +639,7 @@ function recentMarkControlHtml(){
     '<div class="seg" role="group" aria-label="按工程标记筛选">' +
       defs.map(function(o){
         var on = (S.recentMark || 'all') === o[0];
-        return '<button type="button" data-seg="mark" data-val="' + o[0] + '" aria-pressed="' + on + '" title="' + o[2] + '">' +
+        return '<button type="button" data-seg="mark" data-val="' + o[0] + '" data-focus-key="recent-mark-' + o[0] + '" aria-pressed="' + on + '" title="' + o[2] + '">' +
           o[1] + '<span class="n">' + (c[o[0]] || 0) + '</span></button>';
       }).join('') +
     '</div></div>';
@@ -653,6 +661,7 @@ function recentRowHtml(it){
   '</div>';
 }
 function recentView(){
+  reconcileRecentSel();
   var rows = visibleRecent();
   var body = '';
   if (!rows.length) {
@@ -702,7 +711,7 @@ function recentView(){
   var toolbar = '<div class="toolbar recent-toolbar">' +
     '<div class="seg" role="group" aria-label="按软件筛选">' +
       [['all','全部'],['AE','AE'],['C4D','C4D'],['BL','BL'],['PR','PR']].map(function(o){
-        return '<button type="button" data-seg="kind" data-val="' + o[0] + '" aria-pressed="' + (S.kind === o[0]) + '">' + o[1] + '</button>';
+        return '<button type="button" data-seg="kind" data-val="' + o[0] + '" data-focus-key="recent-kind-' + o[0] + '" aria-pressed="' + (S.kind === o[0]) + '">' + o[1] + '</button>';
       }).join('') +
     '</div>' +
     '<button class="toggle" type="button" data-act="only-active">' +
@@ -712,6 +721,12 @@ function recentView(){
   '</div>';
 
   var it = S.selected ? itemOf(S.selected) : null;
+  // RC30 兜底：选中项必须仍在当前可见结果内，否则不渲染检查器（并清除选中）。
+  if (S.selected) {
+    var selVisible = false;
+    for (var svi = 0; svi < rows.length; svi++) if (rows[svi].key === S.selected) { selVisible = true; break; }
+    if (!it || !selVisible) { S.selected = null; it = null; }
+  }
   // RC20：检查器恢复为与内容并列的整高右侧面板（RC18 结构），内容区打开时变窄。
   return '<div class="page" data-page="recent" style="--insp-w:' + S.inspW + 'px"><div class="content">' +
     pagehead + toolbar + '<div class="scroll">' + body + '</div>' +
@@ -1128,9 +1143,16 @@ function filteredEngs(p){
   if (S.detailMark && S.detailMark !== 'all') rows = rows.filter(function(e){ return e.mark === S.detailMark; });
   return rows;
 }
-function engKindCounts(p){
-  var m = { all:(p.eng || []).length, AE:0, C4D:0, BL:0, PR:0 };
-  (p.eng || []).forEach(function(e){ m[e.kind] = (m[e.kind] || 0) + 1; });
+/* 类型计数：按当前标记 + 搜索范围统计（与标记计数按当前类型 + 搜索统计对称）。 */
+function detailKindCounts(p){
+  var q = S.query.detail.toLowerCase();
+  var m = { all:0, AE:0, C4D:0, BL:0, PR:0 };
+  (p.eng || []).forEach(function(e){
+    if (S.detailMark && S.detailMark !== 'all' && e.mark !== S.detailMark) return;
+    if (q && (e.name + ' ' + e.relPath + ' ' + e.note).toLowerCase().indexOf(q) < 0) return;
+    m.all++;
+    m[e.kind] = (m[e.kind] || 0) + 1;
+  });
   return m;
 }
 function filteredOuts(p){
@@ -1192,7 +1214,8 @@ function detailLoadingView(){
   '</div></div>';
 }
 /* 工程标记筛选（详情页）：按真实 .project_notes.json 的 main / key / test 标记筛选；
-   同一标记有多个工程时全部同时列出，可与类型 / 搜索组合，计数在当前类型 + 搜索范围内统计。 */
+   同一标记有多个工程时全部同时列出，可与类型 / 搜索组合。
+   计数对称：标记计数 = 当前类型 + 搜索范围；类型计数 = 当前标记 + 搜索范围。 */
 var DETAIL_MARK_DEFS = [
   { mark:'all', label:'全部', action:'显示全部工程' },
   { mark:'main', label:'主工程', action:'只看主工程' },
@@ -1219,7 +1242,7 @@ function detailMarkFilterHtml(p){
     var on = (S.detailMark || 'all') === d.mark;
     var icon = d.mark === 'all' ? '' : '<svg class="mchip-ic m-' + d.mark + '" viewBox="0 0 20 20" aria-hidden="true">' + MARK_SVG[d.mark] + '</svg>';
     return '<button type="button" class="fchip mchip' + (d.mark !== 'all' ? ' m-' + d.mark : '') + (on ? ' is-on' : '') +
-      '" data-emark="' + d.mark + '" aria-pressed="' + on + '" title="' + esc(d.action) + '（当前 ' + (counts[d.mark] || 0) + ' 个）">' +
+      '" data-emark="' + d.mark + '" data-focus-key="detail-mark-' + d.mark + '" aria-pressed="' + on + '" title="' + esc(d.action) + '（当前 ' + (counts[d.mark] || 0) + ' 个）">' +
       icon + esc(d.label) + '<span class="n">' + (counts[d.mark] || 0) + '</span></button>';
   }).join('');
   return '<div class="fchips markf" role="group" aria-label="按工程标记筛选">' +
@@ -1258,7 +1281,7 @@ function detailView(){
   var dirsPresent = stats.dirsPresent != null ? stats.dirsPresent : dirsOk;
   var c = { main:stats.main || 0, key:stats.key || 0, test:stats.test || 0 };
   var cats = outCatCounts(p);
-  var kinds = engKindCounts(p);
+  var kinds = detailKindCounts(p);
 
   var options = projects().map(function(x){
     return '<option value="' + esc(x.id) + '"' + (x.id === p.id ? ' selected' : '') + '>' + esc(x.id + ' · ' + x.name) + '</option>';
@@ -1312,10 +1335,10 @@ function detailView(){
     var engs = filteredEngs(p);
     var engChips = '<div class="fchips" role="group" aria-label="按工程类型筛选">' +
       '<span class="grpctl-label">类型</span>' +
-      '<button type="button" class="fchip' + (S.detailKind === 'all' ? ' is-on' : '') + '" data-ekind="all" aria-pressed="' + (S.detailKind === 'all') + '">全部<span class="n">' + kinds.all + '</span></button>' +
+      '<button type="button" class="fchip' + (S.detailKind === 'all' ? ' is-on' : '') + '" data-ekind="all" data-focus-key="detail-kind-all" aria-pressed="' + (S.detailKind === 'all') + '">全部<span class="n">' + kinds.all + '</span></button>' +
       ['AE','C4D','BL','PR'].map(function(k){
         var on = S.detailKind === k;
-        return '<button type="button" class="fchip' + (on ? ' is-on' : '') + '" data-ekind="' + k + '" aria-pressed="' + on + '">' + k + '<span class="n">' + (kinds[k] || 0) + '</span></button>';
+        return '<button type="button" class="fchip' + (on ? ' is-on' : '') + '" data-ekind="' + k + '" data-focus-key="detail-kind-' + k + '" aria-pressed="' + on + '">' + k + '<span class="n">' + (kinds[k] || 0) + '</span></button>';
       }).join('') + '</div>';
     filterRow = '<div class="filterrow">' + engChips + detailMarkFilterHtml(p) + searchBox('detail', S.query.detail, '搜索工程名、路径或备注') + '</div>';
     var groups = timeGroupsOf(engs, null, timeGroupMode());
@@ -2518,6 +2541,15 @@ function render(){
     }
     S.focusQ = null;
   }
+  /* RC30：筛选胶囊键盘/点击重绘后把焦点还给同一功能控件；preventScroll 确保不触发滚动定位。 */
+  if (S.focusKey) {
+    var fk = S.focusKey;
+    S.focusKey = null;
+    var fEl = main.querySelector('[data-focus-key="' + cssEscape(fk) + '"]');
+    if (fEl) {
+      try { fEl.focus({ preventScroll: true }); } catch (err) { try { fEl.focus(); } catch (e2) {} }
+    }
+  }
   if (S.scrollSel) {
     var sel = main.querySelector('[aria-selected="true"]');
     if (sel && sel.scrollIntoView) sel.scrollIntoView({ block:'nearest' });
@@ -3095,26 +3127,36 @@ async function toggleMark(it, mark){
   var next = prev === mark ? '' : mark;
   var snapshot = { key: it.key, projPath: it.projPath, relPath: it.relPath, kind: it.kind };
   syncLocalMark(it.key, next);
+  reconcileRecentSel();
+  reconcileDetailSel();
   render();
   await noteSaveChain;
   var r = await window.api.setMark({ projectPath: snapshot.projPath, relPath: snapshot.relPath, mark: next, kind: snapshot.kind, baseMark: prev });
   if (r && r.conflict) {
     syncLocalMark(snapshot.key, prev);
+    reconcileRecentSel();
+    reconcileDetailSel();
     render();
     await refreshStateSilent();
     if (S.page === 'detail') await refreshDetailSilent();
+    reconcileRecentSel();
+    reconcileDetailSel();
     render();
     toast('这个工程的标记刚在其他软件里改过，已同步最新状态', true);
     return;
   }
   if (!r || !r.ok) {
     syncLocalMark(snapshot.key, prev);
+    reconcileRecentSel();
+    reconcileDetailSel();
     render();
     toast('标记保存失败：' + ((r && r.error) || '未知错误'), true);
     return;
   }
   await refreshStateSilent();
   if (S.page === 'detail') await refreshDetailSilent();
+  reconcileRecentSel();
+  reconcileDetailSel();
   render();
   toast(next ? '已标记为「' + MARK_LABEL[next] + '」' : '已取消标记');
 }
@@ -3448,18 +3490,14 @@ document.addEventListener('click', async function(e){
   var seg = e.target.closest('[data-seg]');
   if (seg) {
     var type = seg.dataset.seg, val = seg.dataset.val;
-    if (type === 'kind') S.kind = val;
+    if (type === 'kind') { S.kind = val; reconcileRecentSel(); }
     else if (type === 'mark') {
       S.recentMark = (val === 'main' || val === 'key' || val === 'test') ? val : 'all';
-      if (S.selected) {
-        var vis = visibleRecent();
-        var still = false;
-        for (var vi = 0; vi < vis.length; vi++) if (vis[vi].key === S.selected) { still = true; break; }
-        if (!still) S.selected = null;
-      }
+      reconcileRecentSel();
     }
     else if (type === 'wall') S.wallMode = val;
     else if (type === 'group') { await setWallGroup(val); return; }
+    if (seg.dataset.focusKey) S.focusKey = seg.dataset.focusKey;
     render();
     return;
   }
@@ -3488,6 +3526,7 @@ document.addEventListener('click', async function(e){
     S.detailKind = ek.dataset.ekind;
     S.outSel = null;
     reconcileDetailSel();
+    if (ek.dataset.focusKey) S.focusKey = ek.dataset.focusKey;
     render();
     return;
   }
@@ -3498,6 +3537,7 @@ document.addEventListener('click', async function(e){
     S.detailMark = (emv === 'main' || emv === 'key' || emv === 'test') ? emv : 'all';
     S.outSel = null;
     reconcileDetailSel();
+    if (em.dataset.focusKey) S.focusKey = em.dataset.focusKey;
     render();
     return;
   }
@@ -3543,10 +3583,10 @@ document.addEventListener('click', async function(e){
     if (a === 'rescan-plugins') { await refreshPluginStatus(true); await loadSoftwareIcons(true); toast('已重新检测插件状态'); return; }
     if (a === 'deploy-all') { await deployPluginTargets('all'); return; }
     if (a === 'deploy-one') { return; }
-    if (a === 'only-active') { S.onlyActive = !S.onlyActive; S.selected = null; render(); return; }
-    if (a === 'recent-mark-all') { S.recentMark = 'all'; render(); return; }
+    if (a === 'only-active') { S.onlyActive = !S.onlyActive; reconcileRecentSel(); render(); return; }
+    if (a === 'recent-mark-all') { S.recentMark = 'all'; reconcileRecentSel(); render(); return; }
     if (a === 'recent-filters-clear') {
-      S.recentMark = 'all'; S.kind = 'all'; S.onlyActive = false; S.query.recent = ''; S.selected = null; render(); return;
+      S.recentMark = 'all'; S.kind = 'all'; S.onlyActive = false; S.query.recent = ''; reconcileRecentSel(); render(); return;
     }
     if (a === 'detail-filters-clear') { detailFiltersClear(); render(); return; }
     if (a === 'open-file') { openFile(act.dataset.key); return; }
@@ -3693,7 +3733,8 @@ document.addEventListener('input', function(e){
   if (q) {
     S.query[q.dataset.q] = q.value;
     S.focusQ = q.dataset.q;
-    if (q.dataset.q === 'detail') reconcileOutSel();
+    if (q.dataset.q === 'detail') { reconcileDetailSel(); reconcileOutSel(); }
+    else if (q.dataset.q === 'recent') reconcileRecentSel();
     render();
     return;
   }
@@ -4886,6 +4927,7 @@ window.__pst = {
       toolbarLineCount: Object.keys(rowsByTop).length,
       selectedKey: S.selected || null,
       inspectorVisible: !!page.querySelector('#inspector'),
+      activeEl: (function(){ var a = document.activeElement; return a ? { tag:a.tagName || '', seg:(a.dataset && a.dataset.seg) || '', val:(a.dataset && a.dataset.val) || '', focusKey:(a.dataset && a.dataset.focusKey) || '', cls:String(a.className || '') } : null; })(),
       groupCount: page.querySelectorAll('.grp').length
     };
   },
@@ -4948,6 +4990,7 @@ window.__pst = {
       kind: S.detailKind || 'all',
       query: S.query.detail || '',
       counts: S.detail ? detailMarkCounts(S.detail) : null,
+      kindCounts: S.detail ? detailKindCounts(S.detail) : null,
       totalEng: S.detail && S.detail.eng ? S.detail.eng.length : 0,
       rows: rows,
       rowCount: rows.length,
@@ -4962,7 +5005,7 @@ window.__pst = {
       groupCounts: Array.prototype.map.call(page.querySelectorAll('.dgroup .gh .n'), function(n){ return n.textContent.trim(); }),
       filterRowOverflow: fr ? fr.scrollWidth > fr.clientWidth + 1 : null,
       filterRowRect: frr ? { left: Math.round(frr.left), right: Math.round(frr.right), top: Math.round(frr.top), bottom: Math.round(frr.bottom), h: Math.round(frr.height) } : null,
-      activeEl: act ? { tag: act.tagName || '', emark: (act.dataset && act.dataset.emark) || '', ekind: (act.dataset && act.dataset.ekind) || '', act: (act.dataset && act.dataset.act) || '', cls: String(act.className || '') } : null,
+      activeEl: act ? { tag: act.tagName || '', emark: (act.dataset && act.dataset.emark) || '', ekind: (act.dataset && act.dataset.ekind) || '', focusKey: (act.dataset && act.dataset.focusKey) || '', act: (act.dataset && act.dataset.act) || '', cls: String(act.className || '') } : null,
       hasShadow: Array.prototype.some.call(page.querySelectorAll('.filterrow *, .erow'), function(el){
         var sh = getComputedStyle(el).boxShadow; return !!(sh && sh !== 'none');
       }),
@@ -4986,6 +5029,8 @@ window.__pst = {
     var plainCard = page.querySelector('.wcard:not(.is-current)');
     var rowName = activeRow ? activeRow.querySelector('.w-name') : null;
     var rowNameCs = rowName ? getComputedStyle(rowName) : null;
+    var rowId = activeRow ? activeRow.querySelector('.w-id') : null;
+    var rowIdCs = rowId ? getComputedStyle(rowId) : null;
     var rowBadge = activeRow ? activeRow.querySelector('.pill.active') : null;
     var rowBadgeCs = rowBadge ? getComputedStyle(rowBadge) : null;
     var cardBadge = activeCard ? activeCard.querySelector('.wcard-badge.current') : null;
@@ -5010,6 +5055,8 @@ window.__pst = {
       plainRow: styleOf(plainRow),
       rowNameColor: rowNameCs ? rowNameCs.color : '',
       rowNameWeight: rowNameCs ? rowNameCs.fontWeight : '',
+      rowIdColor: rowIdCs ? rowIdCs.color : '',
+      rowIdWeight: rowIdCs ? rowIdCs.fontWeight : '',
       rowBadge: rowBadge ? { text: rowBadge.textContent.replace(/\s+/g, ' ').trim(), bg: rowBadgeCs.backgroundColor, fg: rowBadgeCs.color, weight: rowBadgeCs.fontWeight, h: Math.round(rowBadge.getBoundingClientRect().height), hasIcon: !!rowBadge.querySelector('svg') } : null,
       activeCard: styleOf(activeCard),
       plainCard: styleOf(plainCard),
