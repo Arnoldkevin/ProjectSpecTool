@@ -8,6 +8,10 @@ const { contextBridge, ipcRenderer, clipboard } = require('electron');
 contextBridge.exposeInMainWorld('api', {
   writeClipboard: (text) => clipboard.writeText(text),
   getState: () => ipcRenderer.invoke('app:getState'),
+  watchNotesProjects: (paths) => ipcRenderer.invoke('app:watchNotesProjects', paths),
+  onNotesChanged: (cb) => {
+    ipcRenderer.on('notes:changed', (_e, val) => cb(val));
+  },
   getProjectDetail: (projectPath) => ipcRenderer.invoke('app:getProjectDetail', projectPath),
   openFile: (filePath) => ipcRenderer.invoke('app:openFile', filePath),
   openFolder: (folderPath) => ipcRenderer.invoke('app:openFolder', folderPath),

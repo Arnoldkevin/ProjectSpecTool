@@ -5,16 +5,17 @@
  *   cd app
  *   node scripts/run-rc23-regression.js
  *
- * 依次启动 9 次真实 Electron（write/persist 共用 userData 与临时根，migrate-persist 复用 migrate）：
+ * 依次启动 10 次真实 Electron（write/persist 共用 userData 与临时根，migrate-persist 复用 migrate）：
  *   1) write              标记 / 备注 / 改名 / 全窗设置 10 项外观 + 导航切换 / 月份折叠 / 产出备注
  *   2) persist            同一用户配置重启，验证 10 项外观、navLayout 侧栏保留 / 折叠 / 产出备注保持
- *   3) onboarding-full    四步引导 + 示例项目 + 设置 13 项 + 详情页
- *   4) onboarding-empty   空目录首次启动 + 跳过 + 新用户默认值
- *   5) olduser            老用户升级（有根目录、无 onboardingCompleted、旧 fontScale/density）
- *   6) migrate            老配置 timeGroup=month 回正为相对
- *   7) migrate-persist    页面切成按月后重启保持
- *   8) migrate-week       week 视为显式选择，不被迁移重置
- *   9) migrate-user-month 用户显式选择的 month 不被重置
+ *   3) notes-sync         外部备注写入自动重读 / 草稿保留 / 保存冲突确认 / 标记防覆盖
+ *   4) onboarding-full    四步引导 + 示例项目 + 设置 13 项 + 详情页
+ *   5) onboarding-empty   空目录首次启动 + 跳过 + 新用户默认值
+ *   6) olduser            老用户升级（有根目录、无 onboardingCompleted、旧 fontScale/density）
+ *   7) migrate            老配置 timeGroup=month 回正为相对
+ *   8) migrate-persist    页面切成按月后重启保持
+ *   9) migrate-week       week 视为显式选择，不被迁移重置
+ *   10) migrate-user-month 用户显式选择的 month 不被重置
  *
  * 运行前后快照 D:\Project\2026 与真实插件目录，确认零写入。
  * 报告输出到 screenshots/v3.0-rc.23/regression/（可用 PST_RC23_REG_OUT 覆盖）。
@@ -51,6 +52,8 @@ mkdirp(outDir);
 const paths = {
   writeRoot: path.join(base, 'write-root'),
   userDataWrite: path.join(base, 'userdata-write'),
+  notesRoot: path.join(base, 'notes-sync-root'),
+  userDataNotes: path.join(base, 'userdata-notes-sync'),
   onboardRoot: path.join(base, 'onboard-root'),
   userDataOnboard: path.join(base, 'userdata-onboard'),
   emptyRoot: path.join(base, 'empty-root'),
@@ -70,7 +73,7 @@ const paths = {
 paths.demoFull = path.join(paths.onboardRoot, 'demo-projects-full');
 paths.demoEmpty = path.join(paths.emptyRoot, 'demo-projects-empty');
 paths.demoOld = path.join(paths.oldUserRoot, 'demo-projects-old');
-for (const k of ['writeRoot', 'userDataWrite', 'onboardRoot', 'userDataOnboard',
+for (const k of ['writeRoot', 'userDataWrite', 'notesRoot', 'userDataNotes', 'onboardRoot', 'userDataOnboard',
   'emptyRoot', 'userDataEmpty', 'oldUserRoot', 'userDataOld', 'userDataMigrate',
   'userDataMigrateWeek', 'userDataMigrateUserMonth', 'pluginTargets']) mkdirp(paths[k]);
 
@@ -84,11 +87,22 @@ if (unsafeRoots.length) {
 
 const fixture = spawnSync(process.execPath, [path.join(appDir, 'scripts', 'build-write-fixture.js'), paths.writeRoot], { stdio: 'inherit' });
 if (fixture.status !== 0) { console.error('[rc23-reg] 写入 fixture 生成失败'); process.exit(1); }
+const fixtureNotes = spawnSync(process.execPath, [path.join(appDir, 'scripts', 'build-write-fixture.js'), paths.notesRoot], { stdio: 'inherit' });
+if (fixtureNotes.status !== 0) { console.error('[rc23-reg] 备注同步 fixture 生成失败'); process.exit(1); }
 const fixture2 = spawnSync(process.execPath, [path.join(appDir, 'scripts', 'build-write-fixture.js'), paths.oldUserRoot, '--mini'], { stdio: 'inherit' });
 if (fixture2.status !== 0) { console.error('[rc23-reg] 老用户 fixture 生成失败'); process.exit(1); }
 
 fs.writeFileSync(path.join(paths.userDataWrite, 'config.json'), JSON.stringify({
   projectsRoot: paths.writeRoot,
+  defaultAuthor: '凯文',
+  lastProjectPath: '',
+  defaultResolution: '1080p',
+  onboardingCompleted: true,
+  firstRunCompleted: true
+}, null, 2) + '\n', 'utf8');
+
+fs.writeFileSync(path.join(paths.userDataNotes, 'config.json'), JSON.stringify({
+  projectsRoot: paths.notesRoot,
   defaultAuthor: '凯文',
   lastProjectPath: '',
   defaultResolution: '1080p',
@@ -263,6 +277,13 @@ results.persist = runApp('重启保持（外观 / 月份折叠 / 产出备注）
   PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
 });
 results.persist.report = readReport('rc23-reg-persist.json');
+
+results.notesSync = runApp('备注自动同步与防覆盖', {
+  PST_CAPTURE_DIR: outDir, PST_RC23_REG: 'notes-sync',
+  PST_E2E_ROOT: paths.notesRoot, PST_USER_DATA: paths.userDataNotes,
+  PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
+});
+results.notesSync.report = readReport('rc23-reg-notes-sync.json');
 
 results.onboarding = runApp('完整首次引导 + 示例项目', {
   PST_CAPTURE_DIR: outDir, PST_RC23_REG: 'onboarding-full',

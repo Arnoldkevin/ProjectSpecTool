@@ -829,6 +829,9 @@
         var etCurNote = grpCurNote.add("edittext", undefined, "", { multiline: true, wantReturn: true });
         etCurNote.preferredSize.height = 92;
         var currentLoadedNote = "";
+        // 轻量防覆盖：记录编辑器当前载入的工程 key 与标记，动作前对照磁盘最新内容
+        var currentLoadedStar = "";
+        var currentLoadedKey = "";
 
         var txtStatus = tabMain.add("statictext", undefined, "就绪", { multiline: true });
         txtStatus.preferredSize.height = 30;
@@ -1013,12 +1016,153 @@
             }
         }
 
+        function normalizeStar(star) {
+            return (star === "main" || star === "key" || star === "test") ? star : "";
+        }
+
+        function starDisplayLabel(star) {
+            if (star === "main") return "★主工程";
+            if (star === "key") return "☆重点";
+            if (star === "test") return "测试";
+            return "普通";
+        }
+
+        function noteActionKey(projPath, relPath) {
+            var pNorm = normalizePath(projPath || "").replace(/\/+$/, "").toLowerCase();
+            var rNorm = toWinSlash(relPath || "").replace(/^\\+/, "").toLowerCase();
+            return pNorm + "|" + rNorm;
+        }
+
+        function noteBaseline(key, star, note) {
+            currentLoadedKey = key || "";
+            currentLoadedStar = normalizeStar(star || "");
+            currentLoadedNote = trimStr(note || "");
+        }
+
+        // 读取某工程在磁盘 .project_notes.json 里的最新标记与备注
+        function readDiskNoteForRel(projPath, relPath) {
+            var data = loadProjectNotes(projPath);
+            var normRel = toWinSlash(relPath || "").replace(/^\\+/, "").toLowerCase();
+            var items = (data && data.items instanceof Array) ? data.items : [];
+            for (var i = 0; i < items.length; i++) {
+                var it = items[i];
+                if (!it) continue;
+                if (toWinSlash(it.relPath || "").replace(/^\\+/, "").toLowerCase() === normRel) {
+                    return { star: normalizeStar(it.star), note: trimStr(it.note || "") };
+                }
+            }
+            return { star: "", note: "" };
+        }
+
+        function setCurNoteFields(starVal, noteVal) {
+            ddCurStar.selection = starToIdx(normalizeStar(starVal));
+            etCurNote.text = noteVal || "";
+        }
+
+        // 动作前轻量重读当前工程备注：
+        // interactive=true（存备忘）：干净字段采用磁盘最新；用户改过的字段若磁盘也变了，确认后才覆盖，取消则载入最新。
+        // interactive=false（存工程/输出）：只把干净字段更新为磁盘最新，用户输入保留不打断动作。
+        function syncCurrentNoteBeforeAction(p, relPath, interactive) {
+            var targetKey = noteActionKey(p.path, relPath);
+            var disk = readDiskNoteForRel(p.path, relPath);
+            var uiStar = normalizeStar(idxToStar(ddCurStar.selection ? ddCurStar.selection.index : 0));
+            var uiNote = trimStr(etCurNote.text);
+            var sameTarget = (currentLoadedKey === targetKey);
+            var uiNoteChanged = (uiNote !== trimStr(currentLoadedNote));
+            var uiStarChanged = (uiStar !== normalizeStar(currentLoadedStar));
+            if (!sameTarget) {
+                if (!uiNoteChanged && !uiStarChanged) {
+                    setCurNoteFields(disk.star, disk.note);
+                    noteBaseline(targetKey, disk.star, disk.note);
+                    return { proceed: true, star: disk.star, note: disk.note, changed: true };
+                }
+                if (interactive) {
+                    var switchMsg = "当前 AE 工程或所属项目已经切换，面板里的备注/标记还没有保存。\n\n磁盘上当前工程的最新内容：\n标记：" + starDisplayLabel(disk.star) + "\n备注：" + (disk.note || "（空）") +
+                        "\n\n点“确定”：把面板里的内容保存到当前工程（覆盖最新内容）。\n点“取消”：放弃面板里的改动，改为载入最新内容。";
+                    var switchOw = false;
+                    try { switchOw = confirm(switchMsg); } catch (eSwitch) { switchOw = false; }
+                    if (switchOw) {
+                        noteBaseline(targetKey, disk.star, disk.note);
+                        return { proceed: true, star: uiStar, note: uiNote, changed: true };
+                    }
+                    setCurNoteFields(disk.star, disk.note);
+                    noteBaseline(targetKey, disk.star, disk.note);
+                    return { proceed: false, star: disk.star, note: disk.note, changed: true };
+                }
+                // 存工程/输出时若已手工改过字段，保留输入不打断
+                return { proceed: true, star: uiStar, note: uiNote, changed: false };
+            }
+            var baseStar = normalizeStar(currentLoadedStar);
+            var baseNote = trimStr(currentLoadedNote);
+            var noteDirty = (uiNote !== baseNote);
+            var starDirty = (uiStar !== baseStar);
+            var noteConflict = noteDirty && (disk.note !== baseNote);
+            var starConflict = starDirty && (disk.star !== baseStar);
+            if (interactive && (noteConflict || starConflict)) {
+                var lines = [];
+                if (starConflict) lines.push("标记：" + starDisplayLabel(disk.star));
+                if (noteConflict) lines.push("备注：" + (disk.note || "（空）"));
+                var msg = "当前工程的" + ((starConflict && noteConflict) ? "标记和备注" : (starConflict ? "标记" : "备注")) + "刚在其他软件里更新过。\n\n磁盘上的最新内容：\n" + lines.join("\n") +
+                    "\n\n点“确定”：用面板里的内容覆盖最新内容。\n点“取消”：放弃面板里的改动，载入最新内容。";
+                var ow = false;
+                try { ow = confirm(msg); } catch (eOw) { ow = false; }
+                if (!ow) {
+                    setCurNoteFields(disk.star, disk.note);
+                    noteBaseline(targetKey, disk.star, disk.note);
+                    return { proceed: false, star: disk.star, note: disk.note, changed: true };
+                }
+            }
+            var nextStar = starDirty ? uiStar : disk.star;
+            var nextNote = noteDirty ? uiNote : disk.note;
+            // 用户没改过的字段自动采用磁盘最新内容，并更新界面
+            if (!starDirty) {
+                if (disk.star !== uiStar) ddCurStar.selection = starToIdx(disk.star);
+                currentLoadedStar = disk.star;
+            }
+            if (!noteDirty) {
+                if (disk.note !== uiNote) etCurNote.text = disk.note;
+                currentLoadedNote = disk.note;
+            }
+            currentLoadedKey = targetKey;
+            return { proceed: true, star: nextStar, note: nextNote, changed: (disk.star !== baseStar || disk.note !== baseNote) };
+        }
+
+        // 列表页保存标记/备注前的轻量重读与防覆盖（与当前工程逻辑一致）
+        function syncListNoteBeforeSave(p, item, uiStar, uiNote) {
+            var disk = readDiskNoteForRel(p.path, item.relPath);
+            var baseStar = normalizeStar(item.star || "");
+            var baseNote = trimStr(item.note || "");
+            var starDirty = (uiStar !== baseStar);
+            var noteDirty = (uiNote !== baseNote);
+            var starConflict = starDirty && (disk.star !== baseStar);
+            var noteConflict = noteDirty && (disk.note !== baseNote);
+            if (starConflict || noteConflict) {
+                var lines = [];
+                if (starConflict) lines.push("标记：" + starDisplayLabel(disk.star));
+                if (noteConflict) lines.push("备注：" + (disk.note || "（空）"));
+                var msg = "这个工程的" + ((starConflict && noteConflict) ? "标记和备注" : (starConflict ? "标记" : "备注")) + "刚在其他软件里更新过。\n\n磁盘上的最新内容：\n" + lines.join("\n") +
+                    "\n\n点“确定”：用面板里的内容覆盖最新内容。\n点“取消”：放弃面板里的改动，载入最新内容。";
+                var ow = false;
+                try { ow = confirm(msg); } catch (eOw) { ow = false; }
+                if (!ow) {
+                    ddListStar.selection = starToIdx(disk.star);
+                    etListNote.text = disk.note;
+                    return { proceed: false, star: disk.star, note: disk.note };
+                }
+            }
+            var nextStar = starDirty ? uiStar : disk.star;
+            var nextNote = noteDirty ? uiNote : disk.note;
+            if (!starDirty) ddListStar.selection = starToIdx(disk.star);
+            if (!noteDirty) etListNote.text = disk.note;
+            return { proceed: true, star: nextStar, note: nextNote };
+        }
+
         function refreshBookmarksUI() {
             var p = getSelectedProject();
             if (!p || !app.project || !app.project.file) {
                 ddCurStar.selection = 0;
                 etCurNote.text = "";
-                currentLoadedNote = "";
+                noteBaseline("", "", "");
                 return;
             }
             var notes = loadProjectNotes(p.path);
@@ -1032,18 +1176,19 @@
                 }
             }
             if (curMatch) {
-                ddCurStar.selection = starToIdx(curMatch.star);
+                var matchStar = normalizeStar(curMatch.star);
+                ddCurStar.selection = starToIdx(matchStar);
                 etCurNote.text = curMatch.note || "";
-                currentLoadedNote = trimStr(curMatch.note || "");
-                if (curMatch.star || curMatch.note) {
-                    var lbl = curMatch.star === "main" ? "★主工程" : (curMatch.star === "key" ? "☆重点" : (curMatch.star === "test" ? "测试" : "已备注"));
+                noteBaseline(noteActionKey(p.path, curRel), matchStar, curMatch.note || "");
+                if (matchStar || curMatch.note) {
+                    var lbl = matchStar === "main" ? "★主工程" : (matchStar === "key" ? "☆重点" : (matchStar === "test" ? "测试" : "已备注"));
                     var noteOneLine = trimStr(String(curMatch.note || "").replace(/[\r\n]+/g, "  "));
                     txtStatus.text = "当前[" + lbl + "]" + (noteOneLine ? (" | " + noteOneLine) : "");
                 }
             } else {
                 ddCurStar.selection = 0;
                 etCurNote.text = "";
-                currentLoadedNote = "";
+                noteBaseline(noteActionKey(p.path, curRel), "", "");
             }
         }
 
@@ -1208,7 +1353,14 @@
             var sVal = idxToStar(sIdx);
             var nVal = trimStr(etListNote.text);
             try {
-                upsertProjectNote(p.path, item.relPath, "AE", sVal, nVal);
+                var syncedList = syncListNoteBeforeSave(p, item, sVal, nVal);
+                if (!syncedList.proceed) {
+                    refreshBookmarksUI();
+                    refreshListUI(item.relPath);
+                    txtStatus.text = "已载入别处的最新标记与备注，未覆盖";
+                    return;
+                }
+                upsertProjectNote(p.path, item.relPath, "AE", syncedList.star, syncedList.note);
                 refreshBookmarksUI();
                 refreshListUI(item.relPath);
                 txtStatus.text = "已存备忘：" + item.fileName;
@@ -1277,11 +1429,15 @@
                 return;
             }
             var rel = getRelPathInProject(p.path, app.project.file.fsName);
-            var starIdx = ddCurStar.selection ? ddCurStar.selection.index : 0;
-            var starVal = idxToStar(starIdx);
-            var noteVal = trimStr(etCurNote.text);
             try {
-                upsertProjectNote(p.path, rel, "AE", starVal, noteVal);
+                var syncedCur = syncCurrentNoteBeforeAction(p, rel, true);
+                if (!syncedCur.proceed) {
+                    refreshBookmarksUI();
+                    refreshListUI(rel);
+                    txtStatus.text = "已载入别处的最新内容，未覆盖";
+                    return;
+                }
+                upsertProjectNote(p.path, rel, "AE", syncedCur.star, syncedCur.note);
                 refreshBookmarksUI();
                 refreshListUI(rel);
                 txtStatus.text = "已存备忘：" + decodeURI(app.project.file.name);
@@ -1542,6 +1698,7 @@
             var oldRel = "";
             if (app.project && app.project.file) {
                 oldRel = getRelPathInProject(p.path, app.project.file.fsName);
+                try { syncCurrentNoteBeforeAction(p, oldRel, false); } catch (eSyncAep) {}
             }
 
             app.project.save(outFile);
@@ -1590,6 +1747,9 @@
             if (!(comp instanceof CompItem)) {
                 alert("请先打开或选中要渲染的合成(Comp)！");
                 return;
+            }
+            if (app.project && app.project.file) {
+                try { syncCurrentNoteBeforeAction(p, getRelPathInProject(p.path, app.project.file.fsName), false); } catch (eSyncRen) {}
             }
 
             if (chkAutoGrab.value || !trimStr(etRenderName.text)) {

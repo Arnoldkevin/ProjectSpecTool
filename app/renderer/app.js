@@ -2313,6 +2313,7 @@ function render(){
     if (sel && sel.scrollIntoView) sel.scrollIntoView({ block:'nearest' });
     S.scrollSel = false;
   }
+  syncNotesWatchers();
 }
 function renderSidebar(){
   var pathEl = document.getElementById('side-root-path');
@@ -2433,6 +2434,174 @@ async function refreshDetailSilent(){
   // 结果属于已经离开的项目：丢弃，避免覆盖当前详情。
   if (S.detailPath !== path0) return;
   if (res && res.ok && res.detail) S.detail = res.detail;
+}
+
+/* =====================================================================
+   外部备注同步：切回窗口 / 文件变化时自动重读，保留未保存输入
+   ===================================================================== */
+function notesSignatureFrom(state, detail){
+  if (!state) return '';
+  var parts = [];
+  (state.projects || []).forEach(function(p){
+    parts.push([p.id, p.count || 0, p.mainCount || 0, p.keyCount || 0].join(':'));
+  });
+  var flat = [];
+  (state.recent || []).forEach(function(g){
+    (g.items || []).forEach(function(it){
+      flat.push([it.key, it.mark || '', it.note || '', it.projId || ''].join('\u0001'));
+    });
+  });
+  parts.push(flat.join('\u0002'));
+  if (detail && detail.eng) {
+    parts.push(detail.eng.map(function(e){ return [e.key, e.mark || '', e.note || ''].join('\u0001'); }).join('\u0002'));
+  }
+  if (detail && detail.outputs) {
+    parts.push(detail.outputs.map(function(o){ return [o.fullPath, o.note || ''].join('\u0001'); }).join('\u0002'));
+  }
+  return parts.join('\u0003');
+}
+function currentNotesSignature(){
+  return notesSignatureFrom(S.state, S.detail);
+}
+function watchedNoteProjects(){
+  var out = [];
+  var seen = {};
+  function add(p){
+    if (!p) return;
+    var k = String(p).toLowerCase();
+    if (seen[k]) return;
+    seen[k] = true;
+    out.push(p);
+  }
+  if (S.detailPath) add(S.detailPath);
+  if (S.state && S.state.activeProject) add(S.state.activeProject.path);
+  // 最近改动页选中的工程可能属于其他项目（不一定是当前详情/激活项目），也要监听它的备注文件。
+  if (S.page === 'recent' && S.selected) {
+    var selIt = itemOf(S.selected);
+    if (selIt && selIt.projPath) add(selIt.projPath);
+  }
+  return out;
+}
+function syncNotesWatchers(){
+  if (!window.api || typeof window.api.watchNotesProjects !== 'function') return;
+  var list = watchedNoteProjects();
+  var key = list.join('|').toLowerCase();
+  if (S._notesWatchKey === key) return;
+  S._notesWatchKey = key;
+  try { window.api.watchNotesProjects(list); } catch (e) {}
+}
+function captureDraftEditor(id){
+  var el = document.getElementById(id);
+  if (!el) return null;
+  var value = el.value;
+  var baseline = el.dataset.saved != null ? el.dataset.saved : '';
+  var dirty = value !== baseline;
+  var active = document.activeElement === el;
+  if (!dirty && !active) return null;
+  var d = {
+    id: id, value: value, baseline: baseline, dirty: dirty, active: active,
+    selStart: null, selEnd: null, scrollTop: el.scrollTop || 0
+  };
+  try { d.selStart = el.selectionStart; d.selEnd = el.selectionEnd; } catch (e) {}
+  if (id === 'note-edit') d.key = el.dataset.key || '';
+  else d.path = el.dataset.path || '';
+  return d;
+}
+function restoreDraftEditor(d){
+  if (!d) return false;
+  var el = document.getElementById(d.id);
+  if (!el) return false;
+  if (d.id === 'note-edit' && (el.dataset.key || '') !== d.key) return false;
+  if (d.id === 'output-note-edit' && (el.dataset.path || '') !== d.path) return false;
+  if (d.dirty) {
+    el.value = d.value;
+    el.dataset.saved = d.baseline;
+  }
+  if (d.dirty || d.active) {
+    el.scrollTop = d.scrollTop || 0;
+    if (d.active) {
+      try { el.focus(); } catch (e) {}
+      try { if (d.selStart != null && d.selEnd != null) el.setSelectionRange(d.selStart, d.selEnd); } catch (e) {}
+    }
+  }
+  if (d.id === 'note-edit') updateNoteSaveState();
+  else updateOutputNoteSaveState();
+  return d.dirty;
+}
+function updateNotePreviewNode(key, value){
+  var node = main.querySelector('[data-key="' + cssEscape(key) + '"] .rnote');
+  if (!node) return;
+  var preview = value ? notePreview(value) : '';
+  node.textContent = preview || '无备注';
+  node.title = value ? noteTitle(value) : '无备注';
+  node.classList.toggle('is-empty', !preview);
+}
+var externalRefreshBusy = false;
+var externalRefreshPending = false;
+var externalRefreshTimer = null;
+var suppressNoteFocusSave = false;
+async function applyExternalNotesRefresh(quiet){
+  if (externalRefreshBusy) { externalRefreshPending = true; return; }
+  externalRefreshBusy = true;
+  try {
+    var oldSig = currentNotesSignature();
+    var res = await window.api.getState();
+    if (!res || !res.ok || !res.state) return;
+    var newState = res.state;
+    var detailPath0 = S.detailPath;
+    var newDetail = null;
+    if (detailPath0) {
+      var dr = null;
+      try { dr = await window.api.getProjectDetail(detailPath0); } catch (e) { dr = null; }
+      if (S.detailPath !== detailPath0) { externalRefreshPending = true; return; }
+      if (dr && dr.ok && dr.detail) newDetail = dr.detail;
+    }
+    var newSig = notesSignatureFrom(newState, newDetail || (detailPath0 ? S.detail : null));
+    if (newSig === oldSig) return;
+    S.state = newState;
+    if (newDetail) S.detail = newDetail;
+    S.update = newState.update || S.update;
+    // 设置页 / 引导 / 改名输入中不重绘当前内容；S 已更新，返回或下次 render 即生效。
+    if (S.page === 'settings' || S.obOpen || S.renaming) return;
+    var draftNote = captureDraftEditor('note-edit');
+    var draftOut = captureDraftEditor('output-note-edit');
+    // 重绘会替换输入框，期间旧输入框的 focusout 不算用户失焦，绝不能触发保存弹确认框。
+    suppressNoteFocusSave = true;
+    try {
+      render();
+      var noteConflict = false;
+      if (draftNote) {
+        var noteDirty = restoreDraftEditor(draftNote);
+        if (noteDirty) {
+          var itNow = itemOf(draftNote.key);
+          var newNote = itNow ? String(itNow.note || '') : null;
+          if (newNote != null && newNote !== draftNote.baseline) {
+            noteConflict = true;
+            setNoteStatus('别处已更新，保存时会确认', false);
+          }
+        }
+      }
+      if (draftOut) restoreDraftEditor(draftOut);
+      if (noteConflict) {
+        toast('备注刚在其他软件里更新过，已保留你正在输入的内容', true);
+      } else if (!quiet) {
+        toast('已自动同步最新备注');
+      }
+    } finally {
+      setTimeout(function(){ suppressNoteFocusSave = false; }, 0);
+    }
+  } catch (e) {
+  } finally {
+    externalRefreshBusy = false;
+    if (externalRefreshPending) {
+      externalRefreshPending = false;
+      setTimeout(function(){ applyExternalNotesRefresh(false); }, 120);
+    }
+  }
+}
+function scheduleExternalNotesRefresh(){
+  clearTimeout(externalRefreshTimer);
+  externalRefreshTimer = setTimeout(function(){ applyExternalNotesRefresh(false); }, 150);
 }
 async function openProject(pid){
   var p = projectById(pid);
@@ -2584,48 +2753,87 @@ function saveNote(quiet){
   var it = itemOf(key);
   if (!it) return noteSaveChain;
   var value = ta.value;
-  if (value === (ta.dataset.saved != null ? ta.dataset.saved : (it.note || ''))) {
+  var baseNote = ta.dataset.saved != null ? ta.dataset.saved : (it.note || '');
+  if (value === baseNote) {
     updateNoteSaveState();
     return noteSaveChain;
   }
   setNoteStatus('保存中…');
+  var snapshot = { key: key, projPath: it.projPath, relPath: it.relPath, kind: it.kind };
   noteSaveChain = noteSaveChain.then(function(){
-    return window.api.saveNote({ projectPath: it.projPath, relPath: it.relPath, note: value, kind: it.kind });
-  }).then(function(r){
-    if (!r || !r.ok) {
-      var curErr = document.getElementById('note-edit');
-      if (curErr && curErr.dataset.key === key) {
-        setNoteStatus('保存失败', true);
-        updateNoteSaveState();
-      }
-      toast('备注保存失败：' + ((r && r.error) || '未知错误'), true);
-      return;
+    // 前一次排队保存可能刚刚写成并更新了 data-saved：在真正执行时再取最新基线，
+    // 否则连续两次保存（如失焦后立刻 Ctrl+Enter）会拿旧基线误报冲突。
+    var liveTa = document.getElementById('note-edit');
+    if (liveTa && liveTa.dataset.key === key && liveTa.dataset.saved != null) {
+      baseNote = liveTa.dataset.saved;
     }
-    syncLocalNote(key, value);
-    var cur = document.getElementById('note-edit');
-    var mounted = !!(cur && cur.dataset.key === key);
-    if (mounted) {
-      markNoteSaved(value);
-      setNoteStatus('已保存');
-      flashNoteStatus();
-    }
-    var node = main.querySelector('[data-key="' + cssEscape(key) + '"] .rnote');
-    if (node) {
-      var preview = value ? notePreview(value) : '';
-      node.textContent = preview || '无备注';
-      node.title = value ? noteTitle(value) : '无备注';
-      node.classList.toggle('is-empty', !preview);
-    }
-    if (!quiet && mounted) toast('备注已保存');
-  }).catch(function(e){
-    var curErr2 = document.getElementById('note-edit');
-    if (curErr2 && curErr2.dataset.key === key) {
+    return runNoteSave(snapshot, value, baseNote, quiet, false);
+  });
+  return noteSaveChain;
+}
+function finishNoteSave(r, snapshot, value, quiet){
+  var key = snapshot.key;
+  if (!r || !r.ok) {
+    var curErr = document.getElementById('note-edit');
+    if (curErr && curErr.dataset.key === key) {
       setNoteStatus('保存失败', true);
       updateNoteSaveState();
     }
-    toast('备注保存失败：' + (e && e.message || e), true);
+    toast('备注保存失败：' + ((r && r.error) || '未知错误'), true);
+    return;
+  }
+  syncLocalNote(key, value);
+  var cur = document.getElementById('note-edit');
+  var mounted = !!(cur && cur.dataset.key === key);
+  if (mounted) {
+    markNoteSaved(value);
+    setNoteStatus('已保存');
+    flashNoteStatus();
+  }
+  updateNotePreviewNode(key, value);
+  if (!quiet && mounted) toast('备注已保存');
+}
+function runNoteSave(snapshot, value, baseNote, quiet, force){
+  var key = snapshot.key;
+  var payload = {
+    projectPath: snapshot.projPath, relPath: snapshot.relPath,
+    note: value, kind: snapshot.kind, baseNote: baseNote
+  };
+  if (force) payload.force = true;
+  return window.api.saveNote(payload).then(function(r){
+    if (r && r.conflict) {
+      var latest = r.currentNote != null ? String(r.currentNote) : '';
+      var preview = latest.length > 600 ? latest.slice(0, 600) + '…' : latest;
+      var overwrite = false;
+      try {
+        overwrite = window.confirm(
+          '这条备注刚在其他软件里更新过。\n\n磁盘上的最新内容：\n' + (preview || '（空）') +
+          '\n\n点“确定”：用你当前输入的内容覆盖它。\n点“取消”：放弃你这次的输入，载入最新内容。'
+        );
+      } catch (e) { overwrite = false; }
+      if (overwrite) {
+        return window.api.saveNote({
+          projectPath: snapshot.projPath, relPath: snapshot.relPath,
+          note: value, kind: snapshot.kind, baseNote: latest, force: true
+        }).then(function(r2){ finishNoteSave(r2, snapshot, value, quiet); })
+          .catch(function(e){ finishNoteSave({ ok:false, error:(e && e.message) || e }, snapshot, value, quiet); });
+      }
+      syncLocalNote(key, latest);
+      var curC = document.getElementById('note-edit');
+      if (curC && curC.dataset.key === key) {
+        curC.value = latest;
+        curC.dataset.saved = latest;
+        updateNoteSaveState();
+        setNoteStatus('已载入最新内容');
+      }
+      updateNotePreviewNode(key, latest);
+      toast('已载入别处的最新备注，未覆盖对方修改');
+      return;
+    }
+    finishNoteSave(r, snapshot, value, quiet);
+  }).catch(function(e){
+    finishNoteSave({ ok:false, error:(e && e.message) || e }, snapshot, value, quiet);
   });
-  return noteSaveChain;
 }
 function updateNoteSaveState(){
   var ta = document.getElementById('note-edit');
@@ -2674,12 +2882,22 @@ async function toggleMark(it, mark){
   if (!it || S.renameLock) return;
   var prev = it.mark || '';
   var next = prev === mark ? '' : mark;
+  var snapshot = { key: it.key, projPath: it.projPath, relPath: it.relPath, kind: it.kind };
   syncLocalMark(it.key, next);
   render();
   await noteSaveChain;
-  var r = await window.api.setMark({ projectPath: it.projPath, relPath: it.relPath, mark: next, kind: it.kind });
+  var r = await window.api.setMark({ projectPath: snapshot.projPath, relPath: snapshot.relPath, mark: next, kind: snapshot.kind, baseMark: prev });
+  if (r && r.conflict) {
+    syncLocalMark(snapshot.key, prev);
+    render();
+    await refreshStateSilent();
+    if (S.page === 'detail') await refreshDetailSilent();
+    render();
+    toast('这个工程的标记刚在其他软件里改过，已同步最新状态', true);
+    return;
+  }
   if (!r || !r.ok) {
-    syncLocalMark(it.key, prev);
+    syncLocalMark(snapshot.key, prev);
     render();
     toast('标记保存失败：' + ((r && r.error) || '未知错误'), true);
     return;
@@ -3211,6 +3429,10 @@ document.addEventListener('change', function(e){
 });
 
 document.addEventListener('focusout', function(e){
+  if (suppressNoteFocusSave) return;
+  // 外部备注同步会整页重绘替换 textarea：被移除的旧输入框触发的 focusout 不算用户失焦，不能触发保存。
+  var connected = e.target && (typeof e.target.isConnected === 'boolean' ? e.target.isConnected : document.documentElement.contains(e.target));
+  if (!connected) return;
   if (e.target && e.target.id === 'note-edit') saveNote(true);
   if (e.target && e.target.id === 'output-note-edit') saveOutputNote(true);
 });
@@ -4576,6 +4798,21 @@ window.__pst = {
   async checkUpdate(){ var r = await window.api.checkForUpdates(); if (r && r.state) applyUpdateState(r.state); return r; },
   async downloadUpdate(){ return window.api.downloadUpdate(); },
   async reloadState(){ await loadState({ keepOnboarding:true }); return true; },
+  notesSignature: function(){ return currentNotesSignature(); },
+  watchedNotes: function(){ return S._notesWatchKey || ''; },
+  noteEditor: function(){
+    var el = document.getElementById('note-edit');
+    if (!el) return null;
+    var stEl = document.getElementById('note-status');
+    return { key: el.dataset.key || '', value: el.value, saved: el.dataset.saved != null ? el.dataset.saved : '', status: stEl ? stEl.textContent : '' };
+  },
+  outputNoteEditor: function(){
+    var el = document.getElementById('output-note-edit');
+    if (!el) return null;
+    var stEl = document.getElementById('output-note-status');
+    return { path: el.dataset.path || '', value: el.value, saved: el.dataset.saved != null ? el.dataset.saved : '', status: stEl ? stEl.textContent : '' };
+  },
+  async syncNotes(){ await applyExternalNotesRefresh(true); return currentNotesSignature(); },
   async refreshPlugins(){ await refreshPluginStatus(true); return true; },
   async deployPlugins(ids){ await deployPluginTargets(ids); return S.pluginResults; },
   async apply(spec){
@@ -4638,6 +4875,21 @@ if (systemThemeMq) {
   if (typeof systemThemeMq.addEventListener === 'function') systemThemeMq.addEventListener('change', onSystemTheme);
   else if (typeof systemThemeMq.addListener === 'function') systemThemeMq.addListener(onSystemTheme);
 }
+
+/* =====================================================================
+   外部备注变化监听：文件被其他软件（插件 / 编辑器）修改，或切回窗口时自动重读
+   ===================================================================== */
+if (window.api && typeof window.api.onNotesChanged === 'function') {
+  try {
+    window.api.onNotesChanged(function(){ if (S.state) scheduleExternalNotesRefresh(); });
+  } catch (e) {}
+}
+window.addEventListener('focus', function(){
+  if (S.state) scheduleExternalNotesRefresh();
+});
+document.addEventListener('visibilitychange', function(){
+  if (!document.hidden && S.state) scheduleExternalNotesRefresh();
+});
 
 /* =====================================================================
    启动

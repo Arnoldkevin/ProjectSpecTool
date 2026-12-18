@@ -1123,6 +1123,134 @@ async function runRegression(ctx) {
     }
 
     /* ================================================================
+       外部备注同步 / 防覆盖（独立模式：notes-sync）
+       ================================================================ */
+    if (mode === 'notes-sync') {
+      const root = await js('window.__pst.stateRoot()');
+      check(!!tempRoot && root && path.resolve(root).toLowerCase() === path.resolve(tempRoot).toLowerCase(),
+        '备注同步测试运行在临时根目录', root);
+      if (!tempRoot || path.resolve(root).toLowerCase() !== path.resolve(tempRoot).toLowerCase()) {
+        throw new Error('拒绝在非临时根目录执行备注同步测试');
+      }
+      const all = [];
+      for (const g of await js('window.__pst.stateRecent()')) for (const it of g.items) all.push(it);
+      const ae = all.find(it => it.kind === 'AE' && !/(^|[\\/])00_测试草稿([\\/]|$)/.test(it.relPath))
+        || all.find(it => it.kind === 'AE');
+      check(!!ae, '找到可测试的 AE 工程', ae && ae.relPath);
+      if (!ae) throw new Error('没有可测试的 AE 工程');
+      const notesPath = path.join(ae.projPath, '.project_notes.json');
+      const diskItem = () => {
+        const obj = readJson(notesPath) || {};
+        const items = Array.isArray(obj.items) ? obj.items : [];
+        return { obj, item: items.find(x => sameRel(x.relPath, ae.relPath)) || null };
+      };
+      const mutateDisk = fn => {
+        const obj = readJson(notesPath) || { version: 1, items: [] };
+        if (!Array.isArray(obj.items)) obj.items = [];
+        let it = obj.items.find(x => sameRel(x.relPath, ae.relPath));
+        if (!it) {
+          it = { relPath: ae.relPath, kind: ae.kind || 'AE', star: '', note: '', updatedAt: '2026-01-01 00:00' };
+          obj.items.push(it);
+        }
+        fn(it, obj);
+        fs.writeFileSync(notesPath, JSON.stringify(obj, null, 2) + '\n', 'utf8');
+        return it;
+      };
+
+      await apply({ page: 'recent', select: ae.key });
+      check(await waitJs('!!document.getElementById("note-edit")', 8000), '选中工程后备注编辑器就绪');
+      await sleep(350); // 等待渲染层下发 watchNotesProjects 到主进程
+      const watched = await js('window.__pst.watchedNotes()');
+      check(watched.indexOf(path.resolve(ae.projPath).toLowerCase()) >= 0,
+        '当前选中工程所属项目已登记备注监听', watched);
+
+      // 1) 干净状态：别处写入后，不切窗口也自动重读
+      const ext1 = '别处更新-自动重读 ' + Date.now();
+      mutateDisk(it => { it.note = ext1; });
+      let refreshed = false;
+      for (let i = 0; i < 50; i++) {
+        const ed = await js('window.__pst.noteEditor()');
+        if (ed && ed.value === ext1 && ed.saved === ext1) { refreshed = true; break; }
+        await sleep(120);
+      }
+      check(refreshed, '其他软件写入备注后桌面端自动重读（无需切回窗口）', JSON.stringify(await js('window.__pst.noteEditor()')));
+
+      // 2) 未保存草稿：外部更新自动刷新列表，但保留正在输入的内容并提示冲突
+      const draft1 = '我的未保存草稿 ' + Date.now();
+      await js('(function(){var t=document.getElementById("note-edit");t.focus();t.value=' + JSON.stringify(draft1) +
+        ';t.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      const ext2 = '别处再次更新 ' + Date.now();
+      mutateDisk(it => { it.note = ext2; });
+      let dirtyKept = false;
+      let lastEd = null;
+      for (let i = 0; i < 50; i++) {
+        lastEd = await js('window.__pst.noteEditor()');
+        if (lastEd && lastEd.value === draft1 && /别处已更新|保存时会确认/.test(lastEd.status || '')) { dirtyKept = true; break; }
+        await sleep(120);
+      }
+      check(dirtyKept, '外部更新时保留未保存草稿并提示保存前会确认', JSON.stringify(lastEd));
+
+      // 3) 保存冲突选“取消”：不覆盖磁盘，载入最新内容
+      await js('(function(){window.__confirmCalls=0;window.confirm=function(){window.__confirmCalls++;return false;};return true;})()');
+      await click('#note-save');
+      let cancelOk = false;
+      for (let i = 0; i < 50; i++) {
+        const ed = await js('window.__pst.noteEditor()');
+        const di = diskItem();
+        if (ed && ed.value === ext2 && ed.saved === ext2 && di.item && di.item.note === ext2) { cancelOk = true; break; }
+        await sleep(100);
+      }
+      const cancelCalls = await js('window.__confirmCalls');
+      const cancelStatus = await js('(function(){var e=document.getElementById("note-status");return e?e.textContent:"";})()');
+      check(cancelOk && cancelCalls >= 1, '保存冲突取消后未覆盖别处内容，并载入最新备注', JSON.stringify({ ok: cancelOk, calls: cancelCalls, status: cancelStatus }));
+      check(cancelStatus === '已载入最新内容', '冲突取消后状态提示「已载入最新内容」', cancelStatus);
+
+      // 4) 保存冲突选“覆盖”：用户确认后才写入
+      const draft2 = '确认覆盖后的备注 ' + Date.now();
+      await js('(function(){var t=document.getElementById("note-edit");t.focus();t.value=' + JSON.stringify(draft2) +
+        ';t.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      const ext3 = '覆盖前的别处更新 ' + Date.now();
+      mutateDisk(it => { it.note = ext3; });
+      let dirty2 = false;
+      for (let i = 0; i < 50; i++) {
+        const ed = await js('window.__pst.noteEditor()');
+        if (ed && ed.value === draft2 && /别处已更新|保存时会确认/.test(ed.status || '')) { dirty2 = true; break; }
+        await sleep(120);
+      }
+      check(dirty2, '再次外部更新仍保留草稿', JSON.stringify(await js('window.__pst.noteEditor()')));
+      await js('(function(){window.__confirmCalls=0;window.confirm=function(){window.__confirmCalls++;return true;};return true;})()');
+      await click('#note-save');
+      let overwriteOk = false;
+      for (let i = 0; i < 60; i++) {
+        const di = diskItem();
+        const ed = await js('window.__pst.noteEditor()');
+        if (di.item && di.item.note === draft2 && ed && ed.saved === draft2) { overwriteOk = true; break; }
+        await sleep(100);
+      }
+      const overwriteCalls = await js('window.__confirmCalls');
+      check(overwriteOk && overwriteCalls >= 1, '用户确认覆盖后才把草稿写入备注', JSON.stringify({ ok: overwriteOk, calls: overwriteCalls }));
+
+      // 5) 标记冲突：界面基线过期时，别处刚改的标记不会被静默覆盖
+      await apply({ page: 'recent', select: ae.key });
+      const stNow = await js('window.__pst.stateRecent()');
+      let uiMark = '';
+      for (const g of stNow) for (const it of (g.items || [])) if (it.key === ae.key) uiMark = it.mark || '';
+      const extStar = uiMark === 'main' ? 'test' : 'main';
+      const directMark = await apiCall('window.api.setMark(' + JSON.stringify({ projectPath: ae.projPath, relPath: ae.relPath, mark: extStar, kind: ae.kind }) + ')');
+      check(!!directMark && directMark.ok === true, '模拟其他软件先把标记改为 ' + extStar, JSON.stringify(directMark));
+      await click('.markpick [data-mark="key"]');
+      let markConflictOk = false;
+      for (let i = 0; i < 60; i++) {
+        const di = diskItem();
+        const pressed = await js('(function(){var e=document.querySelector(\'.markpick [data-mark="' + extStar + '"][aria-pressed="true"]\');return !!e;})()');
+        if (di.item && di.item.star === extStar && pressed) { markConflictOk = true; break; }
+        await sleep(100);
+      }
+      const markAfter = diskItem();
+      check(markConflictOk, '标记冲突时保留别处最新值并刷新界面为最新标记', JSON.stringify({ diskStar: markAfter.item && markAfter.item.star, expected: extStar }));
+    }
+
+    /* ================================================================
        完整首次引导 + 示例项目 + 设置 + 详情
        ================================================================ */
     if (mode === 'onboarding-full') {

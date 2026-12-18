@@ -742,6 +742,86 @@ function notesFilePath(projectPath) {
   return path.join(projectPath, '.project_notes.json');
 }
 
+/* 外部备注同步：监听当前查看/激活项目的 .project_notes.json（项目目录监听可兼容原子替换），
+ * 变化后通知渲染层轻量重读；桌面端自己写盘时记录指纹，避免自己触发一次多余刷新。 */
+const notesWatchers = new Map();
+
+function notesFingerprint(projectPath) {
+  try {
+    const st = fs.statSync(notesFilePath(projectPath));
+    return st.mtimeMs + ':' + st.size;
+  } catch (e) {
+    return 'none';
+  }
+}
+
+function sendNotesChanged(projectPath) {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('notes:changed', { projectPath });
+    }
+  } catch (e) {}
+}
+
+function noteLocalWrite(projectPath) {
+  try {
+    const key = path.resolve(projectPath).toLowerCase();
+    const w = notesWatchers.get(key);
+    if (w) {
+      clearTimeout(w.timer);
+      w.lastFp = notesFingerprint(w.projectPath);
+    }
+  } catch (e) {}
+}
+
+function setWatchedNoteProjects(paths) {
+  const want = new Map();
+  const list = Array.isArray(paths) ? paths.slice(0, 6) : [];
+  for (const p of list) {
+    const chk = assertProjectPath(p);
+    if (!chk.ok) continue;
+    const key = path.resolve(chk.project).toLowerCase();
+    if (!want.has(key)) want.set(key, chk.project);
+  }
+  for (const [key, w] of Array.from(notesWatchers.entries())) {
+    if (want.has(key)) continue;
+    try { if (w.watcher) w.watcher.close(); } catch (e) {}
+    clearTimeout(w.timer);
+    notesWatchers.delete(key);
+  }
+  for (const [key, project] of want.entries()) {
+    if (notesWatchers.has(key)) continue;
+    const w = { projectPath: project, watcher: null, timer: null, lastFp: notesFingerprint(project) };
+    try {
+      w.watcher = fs.watch(project, { persistent: false }, (_event, filename) => {
+        const nm = filename ? path.basename(String(filename)).toLowerCase() : '';
+        if (nm && nm !== '.project_notes.json') return;
+        clearTimeout(w.timer);
+        w.timer = setTimeout(() => {
+          if (!notesWatchers.has(key)) return;
+          const fp = notesFingerprint(project);
+          if (fp === w.lastFp) return;
+          w.lastFp = fp;
+          sendNotesChanged(project);
+        }, 120);
+      });
+      w.watcher.on('error', () => {});
+    } catch (e) {
+      w.watcher = null;
+    }
+    notesWatchers.set(key, w);
+  }
+  return Array.from(notesWatchers.values()).map(w => w.projectPath);
+}
+
+function closeAllNotesWatchers() {
+  for (const w of notesWatchers.values()) {
+    try { if (w.watcher) w.watcher.close(); } catch (e) {}
+    clearTimeout(w.timer);
+  }
+  notesWatchers.clear();
+}
+
 function readNotesForWrite(projectPath) {
   const p = notesFilePath(projectPath);
   if (!fs.existsSync(p)) {
@@ -791,7 +871,9 @@ function queueNotesWrite(fn) {
   return run;
 }
 
-/* 读取-修改-写回：只改目标条目的指定字段，其它字段原样保留。 */
+/* 读取-修改-写回：只改目标条目的指定字段，其它字段原样保留。
+ * 可选 baseNote / baseStar（桌面端保存时带上打开编辑器时看到的内容）：
+ * 若磁盘上该字段已被插件/其他软件改过，则拒绝覆盖并返回 conflict + 最新内容。 */
 function mutateNotes(projectPath, relPath, kindHint, patch) {
   const loaded = readNotesForWrite(projectPath);
   if (!loaded.ok) return loaded;
@@ -799,6 +881,32 @@ function mutateNotes(projectPath, relPath, kindHint, patch) {
   let item = null;
   for (const it of obj.items) {
     if (it && sameRelPath(it.relPath, relPath)) { item = it; break; }
+  }
+  if (patch.note != null && typeof patch.baseNote === 'string' && patch.force !== true) {
+    const currentNote = item ? String(item.note || '') : '';
+    if (currentNote !== patch.baseNote) {
+      return {
+        ok: false,
+        conflict: true,
+        field: 'note',
+        error: '这条备注刚在别处被修改过',
+        currentNote,
+        currentUpdatedAt: item ? String(item.updatedAt || '') : ''
+      };
+    }
+  }
+  if (patch.star != null && typeof patch.baseStar === 'string' && patch.force !== true) {
+    const currentStar = item ? String(item.star || '') : '';
+    if (currentStar !== patch.baseStar) {
+      return {
+        ok: false,
+        conflict: true,
+        field: 'star',
+        error: '这个工程的标记刚在别处被修改过',
+        currentStar,
+        currentUpdatedAt: item ? String(item.updatedAt || '') : ''
+      };
+    }
   }
   if (!item) {
     item = {
@@ -817,6 +925,7 @@ function mutateNotes(projectPath, relPath, kindHint, patch) {
   item.updatedAt = formatNow();
   try {
     writeJsonAtomicPreserveBom(notesFilePath(projectPath), obj, loaded.hadBom);
+    noteLocalWrite(projectPath);
   } catch (e) {
     return { ok: false, error: '写入 .project_notes.json 失败：' + (e && e.message || e) };
   }
@@ -2975,6 +3084,12 @@ function registerIpc() {
     catch (e) { return { ok: false, error: String(e && e.message || e) }; }
   });
 
+  // 监听指定项目的 .project_notes.json 变化（只读，最多 6 个项目；路径先经项目根校验）
+  ipcMain.handle('app:watchNotesProjects', (_e, projectPaths) => {
+    try { return { ok: true, projects: setWatchedNoteProjects(projectPaths) }; }
+    catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+  });
+
   ipcMain.handle('app:getProjectDetail', (_e, projectPath) => {
     try {
       const chk = assertProjectPath(projectPath);
@@ -3287,28 +3402,35 @@ function registerIpc() {
     }
   });
 
-  // 切换标记（main / key / test / 空）
+  // 切换标记（main / key / test / 空）：带 baseMark 时防覆盖别处刚改的标记
   ipcMain.handle('app:setMark', (_e, payload) => {
-    const { projectPath, relPath, mark, kind } = payload || {};
+    const { projectPath, relPath, mark, kind, baseMark } = payload || {};
     const chk = assertProjectPath(projectPath);
     if (!chk.ok) return { ok: false, error: chk.error };
     const full = resolveFileInProject(chk.project, relPath);
     if (!full) return { ok: false, error: '拒绝越界操作：文件不在项目目录内' };
     if (!fs.existsSync(full)) return { ok: false, error: '工程文件不存在' };
     if (!['', 'main', 'key', 'test'].includes(mark)) return { ok: false, error: '无效的标记值' };
-    return queueNotesWrite(() => mutateNotes(chk.project, relPath, kind, { star: mark }));
+    return queueNotesWrite(() => mutateNotes(chk.project, relPath, kind, {
+      star: mark,
+      baseStar: typeof baseMark === 'string' ? baseMark : undefined
+    }));
   });
 
-  // 保存备注
+  // 保存备注：带 baseNote 时若别处已改过同一条备注则返回 conflict，不静默覆盖
   ipcMain.handle('app:saveNote', (_e, payload) => {
-    const { projectPath, relPath, note, kind } = payload || {};
+    const { projectPath, relPath, note, kind, baseNote, force } = payload || {};
     if (typeof note !== 'string') return { ok: false, error: '备注内容无效' };
     const chk = assertProjectPath(projectPath);
     if (!chk.ok) return { ok: false, error: chk.error };
     const full = resolveFileInProject(chk.project, relPath);
     if (!full) return { ok: false, error: '拒绝越界操作：文件不在项目目录内' };
     if (!fs.existsSync(full)) return { ok: false, error: '工程文件不存在' };
-    return queueNotesWrite(() => mutateNotes(chk.project, relPath, kind, { note: note }));
+    return queueNotesWrite(() => mutateNotes(chk.project, relPath, kind, {
+      note: note,
+      baseNote: typeof baseNote === 'string' ? baseNote : undefined,
+      force: force === true
+    }));
   });
 
   // 改名预览 / 校验
@@ -3354,6 +3476,7 @@ function registerIpc() {
               item.kind = item.kind || kindForRelPath(newRel);
               item.updatedAt = formatNow();
               writeJsonAtomicPreserveBom(notesFilePath(project), loaded.obj, loaded.hadBom);
+              noteLocalWrite(project);
             }
           } else {
             warn = loaded.error;
@@ -3470,5 +3593,6 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
+  closeAllNotesWatchers();
   if (process.platform !== 'darwin') app.quit();
 });

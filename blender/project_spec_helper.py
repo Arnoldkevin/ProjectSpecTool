@@ -17,8 +17,15 @@ import sys
 import bpy
 from bpy.app.handlers import persistent
 
-# 当前工程加载进备注框时的原文，用来判断用户是否真的改过备注
+# 当前工程加载进备注框时的原文、标记与工程 key，用来判断用户是否真的改过以及别处是否更新过
 _LOADED_NOTE = ""
+_LOADED_STAR = ""
+_LOADED_KEY = ""
+# Blender 的 execute 里不方便弹原生确认框：检测到别处已更新时先警告一次，
+# 记住「目标 + 用户输入 + 磁盘最新值」，只有用户对同一内容再点一次保存才覆盖。
+_PENDING_OVERWRITE = None
+# 列表「编辑所选备注」弹窗打开时的基线，防止弹窗期间别处修改被静默覆盖
+_EDIT_DIALOG_BASE = None
 
 
 def _read_root_file(path):
@@ -111,35 +118,143 @@ def _on_project_changed(self, context):
     refresh_blend_file_list(context)
 
 
+def _normalize_star(star):
+    return star if star in ("main", "key", "test") else ""
+
+
+def _star_display_label(star):
+    if star == "main":
+        return "★主工程"
+    if star == "key":
+        return "☆重点"
+    if star == "test":
+        return "测试"
+    return "普通"
+
+
+def _note_action_key(proj_path, rel_path):
+    r = (rel_path or "").replace("/", "\\").lstrip("\\").lower()
+    return os.path.normpath(proj_path or "").lower() + "|" + r
+
+
+def _read_disk_note_for_rel(proj_path, rel_path):
+    notes = core.load_project_notes(proj_path)
+    rel = (rel_path or "").replace("/", "\\").lstrip("\\").lower()
+    for it in notes.get("items", []):
+        if it.get("relPath", "").replace("/", "\\").lstrip("\\").lower() == rel:
+            return _normalize_star(it.get("star", "")), (it.get("note", "") or "").strip()
+    return "", ""
+
+
+def _set_cur_note_fields(props, star, note):
+    props.cur_star = _normalize_star(star) if _normalize_star(star) else "NONE"
+    props.cur_note = note or ""
+
+
+def _sync_current_note_before_action(props, proj_path, rel_path, interactive):
+    """动作前轻量重读当前工程备注，返回 (proceed, star, note, status)。
+
+    interactive=True（保存当前备忘）：干净字段采用磁盘最新；用户改过的字段若磁盘也变了，
+    第一次返回 proceed=False 并记下待确认状态，用户对同一内容再点一次才覆盖；
+    点“刷新”可放弃改动载入最新。
+    interactive=False（保存工程/写入渲染路径）：只把干净字段更新为磁盘最新，用户输入保留。
+    """
+    global _PENDING_OVERWRITE, _LOADED_NOTE, _LOADED_STAR
+    target_key = _note_action_key(proj_path, rel_path)
+    disk_star, disk_note = _read_disk_note_for_rel(proj_path, rel_path)
+    ui_star = _normalize_star("" if props.cur_star == "NONE" else props.cur_star)
+    ui_note = (props.cur_note or "").strip()
+    same_target = (_LOADED_KEY == target_key)
+    base_star = _normalize_star(_LOADED_STAR)
+    base_note = (_LOADED_NOTE or "").strip()
+    ui_note_changed = (ui_note != base_note)
+    ui_star_changed = (ui_star != base_star)
+
+    if not same_target:
+        if not ui_note_changed and not ui_star_changed:
+            _set_cur_note_fields(props, disk_star, disk_note)
+            return True, disk_star, disk_note, ("loaded", disk_star, disk_note)
+        if interactive:
+            pending_key = (target_key, ui_star, ui_note, disk_star, disk_note)
+            if _PENDING_OVERWRITE != pending_key:
+                _PENDING_OVERWRITE = pending_key
+                return False, disk_star, disk_note, ("conflict", disk_star, disk_note)
+            _PENDING_OVERWRITE = None
+            return True, ui_star, ui_note, ("overwrite", disk_star, disk_note)
+        return True, ui_star, ui_note, ("keep", disk_star, disk_note)
+
+    note_dirty = (ui_note != base_note)
+    star_dirty = (ui_star != base_star)
+    note_conflict = note_dirty and (disk_note != base_note)
+    star_conflict = star_dirty and (disk_star != base_star)
+    if interactive and (note_conflict or star_conflict):
+        pending_key = (target_key, ui_star, ui_note, disk_star, disk_note)
+        if _PENDING_OVERWRITE != pending_key:
+            _PENDING_OVERWRITE = pending_key
+            return False, disk_star, disk_note, ("conflict", disk_star, disk_note)
+        _PENDING_OVERWRITE = None
+    else:
+        _PENDING_OVERWRITE = None
+
+    next_star = ui_star if star_dirty else disk_star
+    next_note = ui_note if note_dirty else disk_note
+    if not star_dirty:
+        if disk_star != ui_star:
+            props.cur_star = disk_star if disk_star else "NONE"
+        _LOADED_STAR = disk_star
+    if not note_dirty:
+        if disk_note != ui_note:
+            props.cur_note = disk_note
+        _LOADED_NOTE = disk_note
+    return True, next_star, next_note, ("ok", disk_star, disk_note)
+
+
 def refresh_current_doc_note(context):
-    global _LOADED_NOTE
+    global _LOADED_NOTE, _LOADED_STAR, _LOADED_KEY, _PENDING_OVERWRITE
+    _PENDING_OVERWRITE = None
     wm = getattr(context, "window_manager", None)
     if wm is None or not hasattr(wm, "pst_props"):
         return
     props = wm.pst_props
     proj_path = props.project_path
     cur_fp = bpy.data.filepath or ""
-    if not proj_path or proj_path == "__NONE__" or not cur_fp:
+    if not proj_path or proj_path == "__NONE__":
         props.cur_star = "NONE"
         props.cur_note = ""
         _LOADED_NOTE = ""
+        _LOADED_STAR = ""
+        _LOADED_KEY = ""
         return
-    rel = core.get_rel_path_in_project(proj_path, cur_fp).lower()
+    rel = core.get_rel_path_in_project(proj_path, cur_fp) if cur_fp else ""
+    target_key = _note_action_key(proj_path, rel) if cur_fp else ""
+    if not cur_fp:
+        props.cur_star = "NONE"
+        props.cur_note = ""
+        _LOADED_NOTE = ""
+        _LOADED_STAR = ""
+        _LOADED_KEY = ""
+        return
     notes = core.load_project_notes(proj_path)
+    rel_lower = rel.lower()
     matched = None
     for it in notes.get("items", []):
-        if it.get("relPath", "").replace("/", "\\").lstrip("\\").lower() == rel:
+        if it.get("relPath", "").replace("/", "\\").lstrip("\\").lower() == rel_lower:
             matched = it
             break
     if matched:
-        st = matched.get("star", "")
-        props.cur_star = st if st in ("main", "key", "test") else "NONE"
-        props.cur_note = matched.get("note", "") or ""
-        _LOADED_NOTE = (matched.get("note", "") or "").strip()
+        st = _normalize_star(matched.get("star", ""))
+        note_val = matched.get("note", "") or ""
+        props.cur_star = st if st else "NONE"
+        props.cur_note = note_val
+        _LOADED_NOTE = note_val.strip()
+        _LOADED_STAR = st
+        _LOADED_KEY = target_key
     else:
         props.cur_star = "NONE"
         props.cur_note = ""
         _LOADED_NOTE = ""
+        _LOADED_STAR = ""
+        _LOADED_KEY = target_key
 
 
 def refresh_blend_file_list(context, keep_rel=""):
@@ -496,6 +611,11 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
         props.scene_name = scene_name
         old_fp = bpy.data.filepath or ""
         old_rel = core.get_rel_path_in_project(proj["path"], old_fp) if old_fp else ""
+        if old_fp:
+            try:
+                _sync_current_note_before_action(props, proj["path"], old_rel, False)
+            except Exception:
+                pass
 
         os.makedirs(os.path.dirname(target), exist_ok=True)
         bpy.ops.wm.save_as_mainfile(filepath=target)
@@ -520,6 +640,7 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
             core.upsert_project_note(proj["path"], rel, "BL", star_val, note_str)
 
         sync_all_state(context, force_reset_fields=False)
+        refresh_current_doc_note(context)
         props.status_text = f"已规范保存：{os.path.basename(target)}"
         self.report({"INFO"}, f"已规范保存：{target}")
         return {"FINISHED"}
@@ -561,6 +682,13 @@ class PST_OT_ApplyRenderPath(bpy.types.Operator):
         if not proj:
             self.report({"WARNING"}, "请先选择一个项目")
             return {"CANCELLED"}
+        if bpy.data.filepath:
+            try:
+                _sync_current_note_before_action(
+                    props, proj["path"], core.get_rel_path_in_project(proj["path"], bpy.data.filepath), False
+                )
+            except Exception:
+                pass
 
         render_name = (self.render_name or "").strip() or "场景渲染"
         props.render_content = render_name
@@ -612,8 +740,12 @@ class PST_OT_SaveCurrentNote(bpy.types.Operator):
             self.report({"WARNING"}, "请先保存当前 .blend 工程，再保存备忘")
             return {"CANCELLED"}
         rel = core.get_rel_path_in_project(proj["path"], cur_fp)
-        star_val = "" if props.cur_star == "NONE" else props.cur_star
-        core.upsert_project_note(proj["path"], rel, "BL", star_val, props.cur_note)
+        proceed, star_val, note_val, _info = _sync_current_note_before_action(props, proj["path"], rel, True)
+        if not proceed:
+            props.status_text = "检测到别处已更新：再点一次保存将覆盖；点「刷新」可载入最新内容"
+            self.report({"WARNING"}, "当前工程备注/标记刚在其他软件里更新过：再点一次保存将覆盖；点「刷新」可改为载入最新内容")
+            return {"CANCELLED"}
+        core.upsert_project_note(proj["path"], rel, "BL", star_val, note_val)
         refresh_current_doc_note(context)
         refresh_blend_file_list(context, keep_rel=rel)
         props.status_text = f"已存备注：{os.path.basename(cur_fp)}"
@@ -674,13 +806,25 @@ class PST_OT_EditSelectedNote(bpy.types.Operator):
     note_text: bpy.props.StringProperty(name="工程备注", default="")
 
     def invoke(self, context, event):
+        global _EDIT_DIALOG_BASE
         props = context.window_manager.pst_props
         if not (0 <= props.file_index < len(props.file_items)):
             self.report({"WARNING"}, "请先在工程列表里选择一项")
             return {"CANCELLED"}
         item = props.file_items[props.file_index]
-        self.star_val = item.star if item.star in ("main", "key", "test") else "NONE"
-        self.note_text = item.note or ""
+        proj = _get_active_project(props)
+        rel = item.rel_path
+        # 打开编辑弹窗前先轻量重读一次，弹窗里直接显示磁盘最新内容
+        disk_star, disk_note = _read_disk_note_for_rel(proj["path"], rel) if proj else ("", (item.note or "").strip())
+        item.star = disk_star
+        item.note = disk_note
+        self.star_val = disk_star if disk_star in ("main", "key", "test") else "NONE"
+        self.note_text = disk_note
+        _EDIT_DIALOG_BASE = {
+            "key": _note_action_key(proj["path"], rel) if proj else "",
+            "star": disk_star,
+            "note": disk_note,
+        }
         return context.window_manager.invoke_props_dialog(self, width=440)
 
     def draw(self, context):
@@ -692,12 +836,24 @@ class PST_OT_EditSelectedNote(bpy.types.Operator):
         layout.prop(self, "note_text")
 
     def execute(self, context):
+        global _EDIT_DIALOG_BASE
         props = context.window_manager.pst_props
         proj = _get_active_project(props)
         if not proj or not (0 <= props.file_index < len(props.file_items)):
+            _EDIT_DIALOG_BASE = None
             return {"CANCELLED"}
         item = props.file_items[props.file_index]
         rel = item.rel_path
+        base = _EDIT_DIALOG_BASE
+        _EDIT_DIALOG_BASE = None
+        disk_star, disk_note = _read_disk_note_for_rel(proj["path"], rel)
+        key = _note_action_key(proj["path"], rel)
+        if base and base.get("key") == key and (disk_star != base.get("star", "") or disk_note != base.get("note", "")):
+            props.status_text = "别处已更新，本次未覆盖；请重新打开编辑载入最新内容"
+            self.report({"WARNING"}, "这个工程的备注/标记刚在其他软件里更新过，本次未保存；请重新打开编辑")
+            refresh_current_doc_note(context)
+            refresh_blend_file_list(context, keep_rel=rel)
+            return {"CANCELLED"}
         st = "" if self.star_val == "NONE" else self.star_val
         core.upsert_project_note(proj["path"], rel, "BL", st, self.note_text)
         refresh_current_doc_note(context)

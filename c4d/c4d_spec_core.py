@@ -1207,6 +1207,11 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self._total_pages = 1
         self._last_doc_fullpath = None
         self._loaded_note = ""
+        self._loaded_star = ""
+        self._loaded_key = ""
+        self._tree_loaded_key = ""
+        self._tree_loaded_star = ""
+        self._tree_loaded_note = ""
         self._preview_key = None
 
     def CreateLayout(self):
@@ -1467,6 +1472,60 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.SetString(self.ID_TREE_SEL_NAME, f"已选：{obj.get('fileName', '')}{suffix}")
         self.SetInt32(self.ID_TREE_STAR, self._star_to_idx(star))
         self.SetString(self.ID_TREE_NOTE, obj.get("note", ""))
+        proj = self._get_selected_project()
+        if proj:
+            self._tree_loaded_key = self._note_action_key(proj["path"], obj.get("relPath", ""))
+            self._tree_loaded_star = self._normalize_star(star)
+            self._tree_loaded_note = (obj.get("note", "") or "").strip()
+        else:
+            self._tree_loaded_key = ""
+            self._tree_loaded_star = ""
+            self._tree_loaded_note = ""
+
+    def _sync_tree_note_before_save(self, proj, item, ui_star, ui_note):
+        """列表页保存标记/备注前的轻量重读与防覆盖，返回 (proceed, star, note)。"""
+        rel = item.get("relPath", "")
+        target_key = self._note_action_key(proj["path"], rel)
+        disk_star, disk_note = self._read_disk_note_for_rel(proj["path"], rel)
+        if self._tree_loaded_key == target_key:
+            base_star = self._normalize_star(self._tree_loaded_star)
+            base_note = (self._tree_loaded_note or "").strip()
+        else:
+            base_star = self._normalize_star(item.get("star", ""))
+            base_note = (item.get("note", "") or "").strip()
+        star_dirty = (ui_star != base_star)
+        note_dirty = (ui_note != base_note)
+        star_conflict = star_dirty and (disk_star != base_star)
+        note_conflict = note_dirty and (disk_note != base_note)
+        if star_conflict or note_conflict:
+            lines = []
+            if star_conflict:
+                lines.append(f"标记：{self._star_display_label(disk_star)}")
+            if note_conflict:
+                lines.append(f"备注：{disk_note or '（空）'}")
+            what = "标记和备注" if (star_conflict and note_conflict) else ("标记" if star_conflict else "备注")
+            msg = (
+                f"这个工程的{what}刚在其他软件里更新过。\n\n"
+                "磁盘上的最新内容：\n" + "\n".join(lines) + "\n\n"
+                "点“是”：用面板里的内容覆盖最新内容。\n"
+                "点“否”：放弃面板里的改动，载入最新内容。"
+            )
+            try:
+                overwrite = bool(c4d.gui.QuestionDialog(msg))
+            except Exception:
+                overwrite = False
+            if not overwrite:
+                return False, disk_star, disk_note
+        next_star = ui_star if star_dirty else disk_star
+        next_note = ui_note if note_dirty else disk_note
+        if not star_dirty:
+            self.SetInt32(self.ID_TREE_STAR, self._star_to_idx(disk_star))
+            self._tree_loaded_star = disk_star
+        if not note_dirty:
+            self.SetString(self.ID_TREE_NOTE, disk_note)
+            self._tree_loaded_note = disk_note
+        self._tree_loaded_key = target_key
+        return True, next_star, next_note
 
     def _confirm_and_open_item(self, item):
         if not item:
@@ -1494,6 +1553,9 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             self.tree_items = []
             self._total_pages = 1
             self._tree_page = 0
+            self._tree_loaded_key = ""
+            self._tree_loaded_star = ""
+            self._tree_loaded_note = ""
             if self.tree_gui:
                 self.tree_gui.SetRoot(self.tree_items, self.tree_model, None)
                 self.tree_gui.Refresh()
@@ -1569,6 +1631,128 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             self.SetInt32(self.ID_TREE_STAR, 0)
             self.SetString(self.ID_TREE_NOTE, "")
 
+    def _normalize_star(self, star):
+        return star if star in ("main", "key", "test") else ""
+
+    def _star_display_label(self, star):
+        if star == "main":
+            return "★主工程"
+        if star == "key":
+            return "☆重点"
+        if star == "test":
+            return "测试"
+        return "普通"
+
+    def _note_action_key(self, proj_path, rel_path):
+        r = (rel_path or "").replace("/", "\\").lstrip("\\").lower()
+        return os.path.normpath(proj_path or "").lower() + "|" + r
+
+    def _read_disk_note_for_rel(self, proj_path, rel_path):
+        notes = load_project_notes(proj_path)
+        rel = (rel_path or "").replace("/", "\\").lstrip("\\").lower()
+        for it in notes.get("items", []):
+            if it.get("relPath", "").replace("/", "\\").lstrip("\\").lower() == rel:
+                return self._normalize_star(it.get("star", "")), (it.get("note", "") or "").strip()
+        return "", ""
+
+    def _get_cur_note_ui(self):
+        ui_star = self._normalize_star(self._idx_to_star(self.GetInt32(self.ID_CUR_STAR)))
+        ui_note = (self.GetString(self.ID_CUR_NOTE) or "").strip()
+        return ui_star, ui_note
+
+    def _set_cur_note_fields(self, star, note):
+        self.SetInt32(self.ID_CUR_STAR, self._star_to_idx(self._normalize_star(star)))
+        self.SetString(self.ID_CUR_NOTE, note or "")
+
+    def _sync_current_note_before_action(self, proj, rel_path, interactive):
+        """动作前轻量重读当前工程备注，返回 (proceed, star, note, changed)。
+
+        interactive=True（存备注）：干净字段采用磁盘最新；用户改过的字段若磁盘也变了则询问，
+        确认才覆盖，取消则载入磁盘最新内容。
+        interactive=False（存工程/渲染）：只把干净字段更新为磁盘最新，用户输入保留、不打断动作。
+        """
+        if not proj:
+            return True, "", "", False
+        target_key = self._note_action_key(proj["path"], rel_path)
+        disk_star, disk_note = self._read_disk_note_for_rel(proj["path"], rel_path)
+        ui_star, ui_note = self._get_cur_note_ui()
+        same_target = (self._loaded_key == target_key)
+        base_star = self._normalize_star(self._loaded_star)
+        base_note = (self._loaded_note or "").strip()
+        ui_note_changed = (ui_note != base_note)
+        ui_star_changed = (ui_star != base_star)
+        if not same_target:
+            if not ui_note_changed and not ui_star_changed:
+                self._set_cur_note_fields(disk_star, disk_note)
+                self._loaded_key = target_key
+                self._loaded_star = disk_star
+                self._loaded_note = disk_note
+                return True, disk_star, disk_note, True
+            if interactive:
+                msg = (
+                    "当前 C4D 工程或所属项目已经切换，面板里的备注/标记还没有保存。\n\n"
+                    "磁盘上当前工程的最新内容：\n"
+                    f"标记：{self._star_display_label(disk_star)}\n"
+                    f"备注：{disk_note or '（空）'}\n\n"
+                    "点“是”：把面板里的内容保存到当前工程（覆盖最新内容）。\n"
+                    "点“否”：放弃面板里的改动，改为载入最新内容。"
+                )
+                try:
+                    overwrite = bool(c4d.gui.QuestionDialog(msg))
+                except Exception:
+                    overwrite = False
+                if overwrite:
+                    self._loaded_key = target_key
+                    self._loaded_star = disk_star
+                    self._loaded_note = disk_note
+                    return True, ui_star, ui_note, True
+                self._set_cur_note_fields(disk_star, disk_note)
+                self._loaded_key = target_key
+                self._loaded_star = disk_star
+                self._loaded_note = disk_note
+                return False, disk_star, disk_note, True
+            return True, ui_star, ui_note, False
+
+        note_dirty = (ui_note != base_note)
+        star_dirty = (ui_star != base_star)
+        note_conflict = note_dirty and (disk_note != base_note)
+        star_conflict = star_dirty and (disk_star != base_star)
+        if interactive and (note_conflict or star_conflict):
+            lines = []
+            if star_conflict:
+                lines.append(f"标记：{self._star_display_label(disk_star)}")
+            if note_conflict:
+                lines.append(f"备注：{disk_note or '（空）'}")
+            what = "标记和备注" if (star_conflict and note_conflict) else ("标记" if star_conflict else "备注")
+            msg = (
+                f"当前工程的{what}刚在其他软件里更新过。\n\n"
+                "磁盘上的最新内容：\n" + "\n".join(lines) + "\n\n"
+                "点“是”：用面板里的内容覆盖最新内容。\n"
+                "点“否”：放弃面板里的改动，载入最新内容。"
+            )
+            try:
+                overwrite = bool(c4d.gui.QuestionDialog(msg))
+            except Exception:
+                overwrite = False
+            if not overwrite:
+                self._set_cur_note_fields(disk_star, disk_note)
+                self._loaded_key = target_key
+                self._loaded_star = disk_star
+                self._loaded_note = disk_note
+                return False, disk_star, disk_note, True
+        next_star = ui_star if star_dirty else disk_star
+        next_note = ui_note if note_dirty else disk_note
+        if not star_dirty:
+            if disk_star != ui_star:
+                self.SetInt32(self.ID_CUR_STAR, self._star_to_idx(disk_star))
+            self._loaded_star = disk_star
+        if not note_dirty:
+            if disk_note != ui_note:
+                self.SetString(self.ID_CUR_NOTE, disk_note)
+            self._loaded_note = disk_note
+        self._loaded_key = target_key
+        return True, next_star, next_note, (disk_star != base_star or disk_note != base_note)
+
     def refresh_current_doc_note(self):
         proj = self._get_selected_project()
         doc = c4d.documents.GetActiveDocument()
@@ -1577,6 +1761,8 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             self.SetInt32(self.ID_CUR_STAR, 0)
             self.SetString(self.ID_CUR_NOTE, "")
             self._loaded_note = ""
+            self._loaded_star = ""
+            self._loaded_key = ""
             self.SetString(self.ID_STATUS, "未保存工程（存后可写备注）")
             return
         notes = load_project_notes(proj["path"])
@@ -1586,17 +1772,22 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             if it.get("relPath", "").replace("/", "\\").lstrip("\\").lower() == rel:
                 match = it
                 break
+        target_key = self._note_action_key(proj["path"], rel)
         if match:
-            star = match.get("star", "")
+            star = self._normalize_star(match.get("star", ""))
             self.SetInt32(self.ID_CUR_STAR, self._star_to_idx(star))
             self.SetString(self.ID_CUR_NOTE, match.get("note", ""))
             self._loaded_note = (match.get("note", "") or "").strip()
+            self._loaded_star = star
+            self._loaded_key = target_key
             lbl = "★主工程" if star == "main" else ("☆重点" if star == "key" else ("测试" if star == "test" else "已备注"))
             self.SetString(self.ID_STATUS, f"当前：{lbl}")
         else:
             self.SetInt32(self.ID_CUR_STAR, 0)
             self.SetString(self.ID_CUR_NOTE, "")
             self._loaded_note = ""
+            self._loaded_star = ""
+            self._loaded_key = target_key
             self.SetString(self.ID_STATUS, f"当前：{os.path.basename(cur_full)}")
 
     def refresh_state(self):
@@ -1776,6 +1967,10 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         cur_full = self._get_doc_fullpath(doc)
         if cur_full:
             old_rel = _get_rel_path_in_project(proj["path"], cur_full)
+            try:
+                self._sync_current_note_before_action(proj, old_rel, False)
+            except Exception:
+                pass
 
         os.makedirs(os.path.dirname(target), exist_ok=True)
         ok = c4d.documents.SaveDocument(doc, target, c4d.SAVEDOCUMENTFLAGS_0, c4d.FORMAT_C4DEXPORT)
@@ -1819,8 +2014,12 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             c4d.gui.MessageDialog("请先保存当前 C4D 工程，再保存备注。")
             return
         rel = _get_rel_path_in_project(proj["path"], cur_full)
-        star_val = self._idx_to_star(self.GetInt32(self.ID_CUR_STAR))
-        note_val = self.GetString(self.ID_CUR_NOTE).strip()
+        proceed, star_val, note_val, _changed = self._sync_current_note_before_action(proj, rel, True)
+        if not proceed:
+            self.refresh_current_doc_note()
+            self.refresh_tree_list(keep_rel=rel)
+            self.SetString(self.ID_STATUS, "已载入别处的最新内容，未覆盖")
+            return
         upsert_project_note(proj["path"], rel, "CG", star_val, note_val)
         self.refresh_current_doc_note()
         self.refresh_tree_list(keep_rel=rel)
@@ -1832,8 +2031,14 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         if not proj or not item:
             c4d.gui.MessageDialog("请先在列表里点选一个工程文件。")
             return
-        star_val = self._idx_to_star(self.GetInt32(self.ID_TREE_STAR))
-        note_val = self.GetString(self.ID_TREE_NOTE).strip()
+        ui_star = self._normalize_star(self._idx_to_star(self.GetInt32(self.ID_TREE_STAR)))
+        ui_note = (self.GetString(self.ID_TREE_NOTE) or "").strip()
+        proceed, star_val, note_val = self._sync_tree_note_before_save(proj, item, ui_star, ui_note)
+        if not proceed:
+            self.refresh_current_doc_note()
+            self.refresh_tree_list(keep_rel=item["relPath"])
+            self.SetString(self.ID_STATUS, "已载入别处的最新标记与备注，未覆盖")
+            return
         upsert_project_note(proj["path"], item["relPath"], "CG", star_val, note_val)
         self.refresh_current_doc_note()
         self.refresh_tree_list(keep_rel=item["relPath"])
@@ -1855,6 +2060,12 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         rule = get_naming_rule(rules, "CG_RENDER_DIR")
         default_c = (rule.get("defaultContent") if rule else None) or "场景渲染"
         initial = sanitize_name(self.GetString(self.ID_REN_CONTENT)) or default_c
+        cur_full = self._get_doc_fullpath(doc)
+        if cur_full:
+            try:
+                self._sync_current_note_before_action(proj, _get_rel_path_in_project(proj["path"], cur_full), False)
+            except Exception:
+                pass
 
         def compute(name):
             clean = sanitize_name(name) or default_c
