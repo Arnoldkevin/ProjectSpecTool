@@ -158,7 +158,7 @@ var SET_SECTIONS = [
   { key:'plugins',    group:'常规', label:'软件与插件', ic:'layout',   kw:'软件 插件 AE C4D Blender PR 部署 安装' },
   { key:'rules',      group:'常规', label:'规则模板',   ic:'list',     kw:'规则 模板 标准目录 命名 扫描' },
   { key:'appearance', group:'外观', label:'外观',       ic:'half',     kw:'主题 浅色 深色 暗色 跟随系统 外观 缩放 字体 字号 间距 强调色 动效 侧栏 时间 分组 按周 按月 卡片 封面' },
-  { key:'about',      group:'外观', label:'关于',       ic:'info',     kw:'关于 版本 更新 检查更新 自动更新 当前版本 软件信息 升级' }
+  { key:'about',      group:'外观', label:'关于',       ic:'info',     kw:'关于 版本 更新 检查更新 自动更新 当前版本 软件信息 升级 托盘 后台 驻留 关闭 最小化 快捷键 全局快捷键 快速打开 单实例 托盘图标' }
 ];
 var SET_GROUPS = [
   { key:'常规', title:'常规', sections:['root','plugins','rules'] },
@@ -1538,7 +1538,7 @@ function settingsPanelHtml(key){
   if (key === 'appearance') return appearancePageDef(key);
   if (key === 'plugins') return { eyebrow:'常规', title:'软件与插件', desc:'识别本机 After Effects / Cinema 4D / Blender / Premiere Pro 的安装路径与真实图标，并为前三者部署插件；覆盖前自动备份。', body:settingsPluginsHtml(), appearance:false };
   if (key === 'rules') return { eyebrow:'常规', title:'规则模板', desc:'只读展示当前生效的 rules.json；目录树与命名模板用于扫描、结构检查和工程改名。', body:settingsRulesHtml(), appearance:false };
-  if (key === 'about') return { eyebrow:'设置', title:'关于', desc:'版本、更新与配置文件位置。', body:settingsAboutHtml(), appearance:false };
+  if (key === 'about') return { eyebrow:'设置', title:'关于', desc:'版本、更新、配置文件位置与后台快速打开。', body:settingsAboutHtml(), appearance:false };
   return { eyebrow:'常规', title:'项目根目录', desc:'所有符合命名规则的项目文件夹都放在这里；软件只读取该目录，写操作也限制在其中。', body:settingsRootHtml(), appearance:false };
 }
 async function setUiChoice(key, val){
@@ -2054,6 +2054,96 @@ var UPDATE_STATUS = {
   unsupported:'当前环境不支持自动更新'
 };
 function updateState(){ return S.update || st().update || {}; }
+/* 后台驻留与快速打开（config.json 顶层字段，默认关闭到托盘 + 全局快捷键均开启）。 */
+function desktopState(){
+  var s0 = st();
+  var d = s0.desktop || {};
+  var c = s0.config || {};
+  return {
+    closeToTray: typeof d.closeToTray === 'boolean' ? d.closeToTray : (c.closeToTray !== false),
+    globalShortcut: typeof d.globalShortcut === 'boolean' ? d.globalShortcut : (c.globalShortcut !== false),
+    trayHintShown: typeof d.trayHintShown === 'boolean' ? d.trayHintShown : !!c.trayHintShown,
+    shortcutLabel: d.shortcutLabel || 'Ctrl+Alt+P',
+    shortcutRegistered: typeof d.shortcutRegistered === 'boolean' ? d.shortcutRegistered : false,
+    shortcutError: d.shortcutError || '',
+    shortcutNotice: d.shortcutNotice || '',
+    trayCreated: d.trayCreated !== false,
+    platform: d.platform || ''
+  };
+}
+function desktopToggleHtml(act, checked, labelOn, labelOff){
+  return '<button class="toggle" type="button" role="switch" data-act="' + esc(act) + '" aria-checked="' + (checked ? 'true' : 'false') + '">' +
+    '<span class="sw" aria-checked="' + (checked ? 'true' : 'false') + '"></span>' +
+    '<span>' + esc(checked ? labelOn : labelOff) + '</span>' +
+  '</button>';
+}
+function desktopSettingsCardHtml(){
+  var d = desktopState();
+  var label = d.shortcutLabel || 'Ctrl+Alt+P';
+  var statusKey = d.globalShortcut ? (d.shortcutRegistered ? 'registered' : 'failed') : 'off';
+  var statusCls = statusKey === 'registered' ? 'ok' : (statusKey === 'failed' ? 'miss' : 'blank');
+  var statusText = statusKey === 'registered' ? '已注册' : (statusKey === 'failed' ? '注册失败' : '已关闭');
+  var shortcutNote = '';
+  if (d.globalShortcut && !d.shortcutRegistered && d.shortcutError) {
+    shortcutNote = '<span class="muted" style="font-size:var(--fs-xs2);width:100%">' + esc(d.shortcutError) + '</span>';
+  } else if (d.globalShortcut && d.shortcutRegistered && d.shortcutNotice) {
+    shortcutNote = '<span class="muted" style="font-size:var(--fs-xs2);width:100%;color:var(--warn,inherit)" data-shortcut-notice>' + esc(d.shortcutNotice) + '</span>';
+  }
+  var trayNote = d.trayCreated ? '' : '<span class="pill miss">托盘不可用</span>';
+  return '<section class="card" data-desktop-settings>' +
+    '<div class="card-h"><div><div class="card-title">后台与快速打开</div>' +
+      '<div class="card-desc">关闭窗口后驻留系统托盘并继续在后台运行；可通过托盘图标、全局快捷键或再次打开程序快速回到窗口。设置写入用户 config.json，重启后保持。</div></div>' + trayNote + '</div>' +
+    '<div class="formrow" data-desktop-row="closeToTray">' +
+      '<div class="k">关闭按钮最小化到托盘</div>' +
+      '<div class="formctl">' +
+        desktopToggleHtml('toggle-close-to-tray', d.closeToTray, '已开启', '已关闭') +
+        '<span class="muted" style="font-size:var(--fs-xs2)">' +
+          (d.closeToTray
+            ? '点右上角关闭（X）会隐藏到托盘并在后台继续运行；只有托盘菜单「退出」才真正退出'
+            : '点右上角关闭（X）会直接退出程序；开启后关闭按钮会改为隐藏到托盘') +
+        '</span>' +
+      '</div>' +
+    '</div>' +
+    '<div class="formrow" data-desktop-row="globalShortcut">' +
+      '<div class="k">全局快捷键</div>' +
+      '<div class="formctl">' +
+        '<span class="pathinput desktop-key" data-shortcut-label>' + ic('brand', 13) + '<span>' + esc(label) + '</span></span>' +
+        desktopToggleHtml('toggle-global-shortcut', d.globalShortcut, '已开启', '已关闭') +
+        '<span class="pill ' + statusCls + '" data-shortcut-status="' + statusKey + '">' + statusText + '</span>' +
+        shortcutNote +
+        '<span class="muted" style="font-size:var(--fs-xs2);width:100%">在任意程序下按 ' + esc(label) + ' 显示并聚焦主窗口；窗口已在前台时再按一次隐藏。默认 Ctrl+Alt+P，被其他程序占用时会自动改用备用组合 Ctrl+Alt+Shift+P；可在此启用或停用，退出时自动释放。</span>' +
+      '</div>' +
+    '</div>' +
+    '<div class="setrules">' +
+      '<div class="sr"><span class="k">托盘图标</span><span class="v">左键单击：显示并聚焦窗口，窗口已在前台时再点一次隐藏；双击：始终显示并聚焦；右键菜单「退出」：真正退出程序。</span></div>' +
+      '<div class="sr"><span class="k">再次启动</span><span class="v">程序只运行一个实例：再次双击桌面 / 开始菜单快捷方式或运行程序时，不会启动第二份，而是把已在运行的窗口显示并聚焦。</span></div>' +
+      '<div class="sr"><span class="k">首次提示</span><span class="v">首次关闭到托盘时会弹一次系统托盘提示，说明程序仍在后台以及从哪里退出；之后不再重复提示。</span></div>' +
+    '</div>' +
+  '</section>';
+}
+async function setDesktopChoice(key, next){
+  if (key !== 'closeToTray' && key !== 'globalShortcut') return;
+  var payload = {};
+  payload[key] = !!next;
+  var r = null;
+  try { r = await window.api.setDesktopSettings(payload); }
+  catch (e) { r = { ok:false, error: String(e && e.message || e) }; }
+  if (!r || !r.ok) {
+    toast('保存设置失败：' + ((r && r.error) || '未知错误'), true);
+    return;
+  }
+  if (S.state) {
+    if (r.desktop) S.state.desktop = r.desktop;
+    S.state.config = Object.assign({}, S.state.config || {});
+    if (key === 'closeToTray') S.state.config.closeToTray = !!next;
+    if (key === 'globalShortcut') S.state.config.globalShortcut = !!next;
+  }
+  render();
+  if (key === 'closeToTray') toast(next ? '关闭窗口将隐藏到系统托盘并在后台运行' : '关闭窗口将直接退出程序');
+  else if (!next) toast('全局快捷键已关闭');
+  else if (r.desktop && r.desktop.shortcutRegistered === false) toast('全局快捷键注册失败：' + (r.desktop.shortcutError || '可能已被其他程序占用'), true);
+  else toast('全局快捷键已开启：' + ((r.desktop && r.desktop.shortcutLabel) || 'Ctrl+Alt+P'));
+}
 function updateStatusText(u){
   if (!u) return UPDATE_STATUS.idle;
   var v = u.latestVersion ? ' v' + u.latestVersion : '';
@@ -2102,7 +2192,7 @@ function settingsAboutHtml(){
     '<div class="formrow"><div class="k">配置操作</div><div class="formctl">' +
       '<button class="btn ghost sm" type="button" data-key="reveal-config">' + ic('folderOpen', 14) + '在文件夹中显示配置</button>' +
       '<span class="muted" style="font-size:var(--fs-xs2)">示例项目会复制到用户数据目录，不会写入 Program Files</span></div></div>' +
-  '</section>';
+  '</section>' + desktopSettingsCardHtml();
 }
 
 /* =====================================================================
@@ -2271,6 +2361,12 @@ function render(){
     navToggle.title = sideNav ? '切换到顶部导航' : '切换到左侧栏导航';
   }
   renderThemeToggle();
+  var winCloseBtn = document.getElementById('win-close');
+  if (winCloseBtn) {
+    var hiddenToTray = desktopState().closeToTray;
+    winCloseBtn.title = hiddenToTray ? '关闭（隐藏到系统托盘）' : '关闭';
+    winCloseBtn.setAttribute('aria-label', hiddenToTray ? '关闭并隐藏到系统托盘' : '关闭');
+  }
   document.querySelectorAll('.navi').forEach(function(n){
     if (n.dataset.page === S.page) n.setAttribute('aria-current', 'true');
     else n.removeAttribute('aria-current');
@@ -3370,6 +3466,8 @@ document.addEventListener('click', async function(e){
     if (a === 'plugin-help') { toast('插件只读取项目信息，不改动工程文件'); return; }
     if (a === 'check-update') { await checkForUpdatesFromUi(); return; }
     if (a === 'download-update') { await downloadUpdateFromUi(); return; }
+    if (a === 'toggle-close-to-tray') { await setDesktopChoice('closeToTray', !desktopState().closeToTray); return; }
+    if (a === 'toggle-global-shortcut') { await setDesktopChoice('globalShortcut', !desktopState().globalShortcut); return; }
     if (a === 'restart-install') { toast('请关闭软件后运行下载好的安装包完成更新'); return; }
     if (a === 'ob-reopen') { openOnboarding(); return; }
     return;
@@ -3686,6 +3784,39 @@ window.__pst = {
   stateRoot: function(){ return S.state ? S.state.root : ''; },
   stateStats: function(){ return S.state ? S.state.stats : null; },
   stateVersion: function(){ return S.state ? S.state.version : ''; },
+  stateDesktop: function(){ return S.state ? (S.state.desktop || null) : null; },
+  desktopState: function(){ return desktopState(); },
+  desktopSettingsDom: function(){
+    var card = document.querySelector('[data-desktop-settings]');
+    if (!card) return null;
+    function sw(act){
+      var b = card.querySelector('[data-act="' + act + '"]');
+      if (!b) return null;
+      var s = b.querySelector('.sw');
+      return {
+        checked: b.getAttribute('aria-checked') === 'true',
+        pressed: s ? s.getAttribute('aria-checked') === 'true' : null,
+        text: b.textContent.trim()
+      };
+    }
+    var statusEl = card.querySelector('[data-shortcut-status]');
+    var labelEl = card.querySelector('[data-shortcut-label]');
+    return {
+      present: true,
+      closeToTray: sw('toggle-close-to-tray'),
+      globalShortcut: sw('toggle-global-shortcut'),
+      shortcutLabel: labelEl ? labelEl.textContent.trim() : '',
+      shortcutStatus: statusEl ? (statusEl.getAttribute('data-shortcut-status') || '') : '',
+      shortcutStatusText: statusEl ? statusEl.textContent.trim() : '',
+      shortcutNotice: card.querySelector('[data-shortcut-notice]') ? card.querySelector('[data-shortcut-notice]').textContent.trim() : '',
+      trayNote: card.querySelector('.card-h .pill') ? card.querySelector('.card-h .pill').textContent.trim() : '',
+      text: card.textContent
+    };
+  },
+  closeButtonInfo: function(){
+    var b = document.getElementById('win-close');
+    return b ? { title: b.title || '', label: b.getAttribute('aria-label') || '' } : null;
+  },
   stateProjects: function(){ return S.state ? S.state.projects : []; },
   stateRecent: function(){ return S.state ? S.state.recent : []; },
   stateActive: function(){ return S.state ? S.state.activeProject : null; },

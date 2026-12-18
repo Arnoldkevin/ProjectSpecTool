@@ -4,12 +4,13 @@
  * 主进程：文件系统扫描 + 打开文件/文件夹 + 备注/标记写入 + 工程改名 + 窗口控制。
  * 所有写操作都限制在 config.projectsRoot 内，并采用原子写入。 */
 
-const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, Tray, Menu, globalShortcut, nativeImage, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const pluginDeploy = require('./plugin-deploy');
 const softwareIcons = require('./software-icons');
 const sampleProjects = require('./sample-projects');
+const trayQuickOpen = require('./tray-quickopen');
 
 /* 自动化测试专用：把 userData 重定向到临时目录，避免读写真实用户配置。
  * 必须在 app ready 之前设置。正常运行不设置该变量。 */
@@ -19,6 +20,19 @@ if (process.env.PST_USER_DATA) {
   } catch (e) {
     console.error('[pst] PST_USER_DATA 设置失败：', e && e.message || e);
   }
+}
+
+/* 单实例锁：必须在 app ready 之前、userData 重定向之后申请。
+ * 再次启动时第二个实例立刻退出，由第一个实例的 second-instance 事件把窗口显示并聚焦。
+ * 单实例锁按 userData 区分，自动化测试各自使用临时 userData，互不影响。 */
+let hasSingleInstanceLock = true;
+try {
+  if (typeof app.requestSingleInstanceLock === 'function') hasSingleInstanceLock = app.requestSingleInstanceLock();
+} catch (e) {
+  hasSingleInstanceLock = true;
+}
+if (!hasSingleInstanceLock) {
+  app.quit();
 }
 
 // 必须在 userData 重定向之后再加载：updater 会在模块初始化时读取应用版本。
@@ -184,6 +198,7 @@ function loadConfig() {
   const cfg = readConfigObject();
   const projectsRoot = (cfg.projectsRoot || '').replace(/\\/g, path.sep).replace(/\//g, path.sep);
   const ui = normalUiConfig(cfg);
+  const desktop = trayQuickOpen.normalizeSettings(cfg);
 
   // 新手引导只看 onboardingCompleted 标记：
   // 已有 projectsRoot 的老用户（RC1–RC4 升级上来）第一次也应看到引导，
@@ -209,6 +224,10 @@ function loadConfig() {
     fontScale: ui.fontSize,
     density: ui.density,
     outputNotes: normalOutputNotes(cfg.outputNotes),
+    // 后台驻留与快速打开（顶层字段，与外观 config.ui 独立；默认均开启）
+    closeToTray: desktop.closeToTray,
+    globalShortcut: desktop.globalShortcut,
+    trayHintShown: desktop.trayHintShown,
     configPath: userConfigPath()
   };
 }
@@ -1591,8 +1610,12 @@ function buildState() {
       settingsSection: config.settingsSection,
       fontScale: config.fontScale,
       density: config.density,
+      closeToTray: config.closeToTray,
+      globalShortcut: config.globalShortcut,
+      trayHintShown: config.trayHintShown,
       ui: config.ui
     },
+    desktop: trayController.getState(),
     ui: Object.assign({}, config.ui, {
       inspectorWidth: config.inspectorWidth,
       wallGroupMode: config.wallGroupMode,
@@ -1708,6 +1731,30 @@ function buildProjectDetail(projectPath) {
 
 let mainWindow = null;
 
+/* 后台驻留 / 托盘 / 全局快捷键 / 首次提示。托盘始终只创建一个实例（ensureTray 幂等）。 */
+const trayController = trayQuickOpen.createTrayController({
+  app,
+  Tray,
+  Menu,
+  globalShortcut,
+  nativeImage,
+  Notification,
+  platform: process.platform,
+  appDir: APP_DIR,
+  resourcesPath: process.resourcesPath || '',
+  readSettings: () => trayQuickOpen.normalizeSettings(readConfigObject()),
+  markHintShown: () => {
+    try {
+      const cfg = readConfigObject();
+      cfg.trayHintShown = true;
+      saveConfigObject(cfg);
+    } catch (e) {}
+  },
+  getWindow: () => mainWindow,
+  createWindow: () => createWindow(),
+  logger: console
+});
+
 // 界面缩放：用 Chromium 的页面缩放因子，整窗等比缩放并重新排版，
 // 不裁切、不错位；持久化在 config.ui.zoomScale，重启后恢复。
 function applyUiZoom(scale) {
@@ -1754,6 +1801,9 @@ function createWindow() {
   mainWindow.on('unmaximize', () => mainWindow.webContents.send('win:maximized', false));
 
   mainWindow.on('closed', () => { mainWindow = null; });
+  // 关闭（X）默认隐藏到托盘；托盘菜单「退出」/ before-quit / 更新重启等真正退出时放行。
+  trayController.attachWindow(mainWindow);
+  return mainWindow;
 }
 
 /* 截图自动化：依次驱动渲染进程到 5 个目标视图并截取 PNG */
@@ -1769,6 +1819,22 @@ async function runCapture(win, dir) {
       const ready = await win.webContents.executeJavaScript('!!(window.__pst && window.__pst.hasState && window.__pst.hasState())');
       if (ready) break;
       await new Promise(r => setTimeout(r, 200));
+    }
+
+    // 托盘 / 关闭驻留 / 单实例 / 全局快捷键回归（只使用临时 userData，见 scripts/run-tray-regression.js）
+    if (process.env.PST_TRAY_REG) {
+      const { runRegression } = require('./regression-tray');
+      const r = await runRegression({
+        win, dir,
+        app,
+        tray: trayController,
+        readConfig: readConfigObject,
+        userConfigPath,
+        dialog
+      });
+      console.log('[capture] tray regression ->', r.pass ? 'PASS' : 'FAIL');
+      app.exit(r.pass ? 0 : 1);
+      return;
     }
 
     // RC23 回归：搜索右置 / 无表头 / 深浅色开关 / 主重点强化 / 软件图标 / 设置导航 / 新建项目
@@ -3565,6 +3631,30 @@ function registerIpc() {
     }
   });
 
+  // 后台驻留与快速打开状态（托盘是否可用、快捷键是否已注册等）
+  ipcMain.handle('app:getDesktopState', () => {
+    try { return { ok: true, desktop: trayController.getState() }; }
+    catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+  });
+
+  // 保存「关闭按钮最小化到托盘」「全局快捷键」开关：写 config.json 并立即应用到托盘 / 快捷键
+  ipcMain.handle('app:setDesktopSettings', (_e, payload) => {
+    try {
+      const p = (payload && typeof payload === 'object' && !Array.isArray(payload)) ? payload : {};
+      const cfg = readConfigObject();
+      const next = trayQuickOpen.normalizeSettings(cfg);
+      if (Object.prototype.hasOwnProperty.call(p, 'closeToTray')) next.closeToTray = trayQuickOpen.parseBool(p.closeToTray, next.closeToTray);
+      if (Object.prototype.hasOwnProperty.call(p, 'globalShortcut')) next.globalShortcut = trayQuickOpen.parseBool(p.globalShortcut, next.globalShortcut);
+      cfg.closeToTray = next.closeToTray;
+      cfg.globalShortcut = next.globalShortcut;
+      saveConfigObject(cfg);
+      trayController.applySettings();
+      return { ok: true, desktop: trayController.getState() };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
   ipcMain.on('win:control', (_e, action) => {
     if (!mainWindow) return;
     if (action === 'minimize') mainWindow.minimize();
@@ -3575,24 +3665,39 @@ function registerIpc() {
   });
 }
 
-app.whenReady().then(() => {
-  updater.init();
-  if (process.env.PST_PLUGIN_E2E === '1') {
-    try {
-      require('./plugin-e2e').prepareFixture(process.env.PST_PLUGIN_TARGET_OVERRIDE);
-      pluginDeploy.invalidate();
-    } catch (e) {
-      console.error('[plugin-e2e] prepareFixture failed:', e);
-    }
-  }
-  registerIpc();
-  createWindow();
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+if (hasSingleInstanceLock) {
+  // 再次启动（桌面 / 开始菜单快捷方式 / 直接运行 exe）：不创建第二份，只把已有窗口显示并聚焦。
+  app.on('second-instance', () => {
+    trayController.handleSecondInstance();
   });
-});
+  // 任何真正的退出（更新重启 / app.quit 等）都先放行关闭，避免被托盘隐藏逻辑拦截卡死。
+  app.on('before-quit', () => { trayController.handleBeforeQuit(); });
+  app.on('will-quit', () => { trayController.handleWillQuit(); });
 
-app.on('window-all-closed', () => {
-  closeAllNotesWatchers();
-  if (process.platform !== 'darwin') app.quit();
-});
+  app.whenReady().then(() => {
+    updater.init();
+    if (typeof updater.setBeforeInstall === 'function') {
+      updater.setBeforeInstall(() => { trayController.handleBeforeQuit(); });
+    }
+    if (process.env.PST_PLUGIN_E2E === '1') {
+      try {
+        require('./plugin-e2e').prepareFixture(process.env.PST_PLUGIN_TARGET_OVERRIDE);
+        pluginDeploy.invalidate();
+      } catch (e) {
+        console.error('[plugin-e2e] prepareFixture failed:', e);
+      }
+    }
+    registerIpc();
+    createWindow();
+    trayController.init();
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      else trayController.showWindow();
+    });
+  });
+
+  app.on('window-all-closed', () => {
+    closeAllNotesWatchers();
+    if (process.platform !== 'darwin') app.quit();
+  });
+}

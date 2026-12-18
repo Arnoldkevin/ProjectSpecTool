@@ -3,5 +3,7 @@
   "defaultAuthor": "",
   "lastProjectPath": "",
   "defaultResolution": "1080p",
-  "onboardingCompleted": false
+  "onboardingCompleted": false,
+  "closeToTray": true,
+  "globalShortcut": true
 }

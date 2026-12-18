@@ -15,7 +15,9 @@
     "e2e:rc22-shots": "node scripts/run-rc22-shots.js",
     "e2e:rc22-regression": "node scripts/run-rc22-regression.js",
     "e2e:rc23-shots": "node scripts/run-rc23-shots.js",
-    "e2e:rc23-regression": "node scripts/run-rc23-regression.js"
+    "e2e:rc23-regression": "node scripts/run-rc23-regression.js",
+    "e2e:tray-unit": "node scripts/run-tray-unit.js",
+    "e2e:tray": "node scripts/run-tray-regression.js"
   },
   "devDependencies": {
     "electron": "^31.0.0",
@@ -31,6 +33,7 @@
       "main.js",
       "preload.js",
       "updater.js",
+      "tray-quickopen.js",
       "update-e2e.js",
       "update-states-capture.js",
       "plugin-deploy.js",
@@ -45,7 +48,8 @@
       "shot-capture-rc22.js",
       "regression-rc22.js",
       "shot-capture-rc23.js",
-      "regression-rc23.js"
+      "regression-rc23.js",
+      "regression-tray.js"
     ],
     "asarUnpack": [
       "deploy-helper.ps1"

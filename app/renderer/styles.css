@@ -923,6 +923,9 @@ select.input{padding-right:6px}
 .formrow .k{font-size:var(--fs-body);color:var(--steel)}
 .formctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .formctl .input{flex:0 1 340px}
+.formctl .toggle{height:30px;border:1px solid var(--line);background:var(--surface);padding:0 10px;gap:8px;color:var(--ink)}
+.formctl .toggle:hover{background:var(--raised);border-color:var(--line-2)}
+.formctl .desktop-key{height:28px;gap:5px;color:var(--ink);font-weight:600}
 .input.mono{font-family:var(--mono);font-size:var(--fs-xs2)}
 .pathinput{display:flex;align-items:center;gap:8px;height:30px;padding:0 9px;background:var(--sunken);border-radius:var(--r-md);font-family:var(--mono);font-size:var(--fs-xs2);color:var(--steel);max-width:100%}
 .pathinput span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

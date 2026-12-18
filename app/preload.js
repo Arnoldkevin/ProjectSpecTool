@@ -39,6 +39,8 @@ contextBridge.exposeInMainWorld('api', {
   previewRename: (payload) => ipcRenderer.invoke('app:previewRename', payload),
   renameProjectFile: (payload) => ipcRenderer.invoke('app:renameProjectFile', payload),
   windowControl: (action) => ipcRenderer.send('win:control', action),
+  getDesktopState: () => ipcRenderer.invoke('app:getDesktopState'),
+  setDesktopSettings: (payload) => ipcRenderer.invoke('app:setDesktopSettings', payload || {}),
   getPluginStatus: (force) => ipcRenderer.invoke('app:getPluginStatus', force),
   getSoftwareIcons: (opts) => ipcRenderer.invoke('app:getSoftwareIcons', opts || {}),
   deployPlugins: (payload) => ipcRenderer.invoke('app:deployPlugins', payload),
