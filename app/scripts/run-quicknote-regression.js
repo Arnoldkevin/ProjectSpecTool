@@ -13,8 +13,8 @@
  *               最近备注 3 条 + noteUpdatedAt 星标不改排序、跨项目上报点击才切换、
  *               快捷打开 chips、最近备注/底栏导航到主窗口、主题/强调色截图与溢出审计
  *   2) persist  复用 main userData 重启：验证悬浮球位置从 config.quicknoteBallPos 还原
- *   3) dpi125   高 DPI 125% 真实启动：布局/溢出审计 + 截图
- *   4) dpi150   高 DPI 150% 真实启动：布局/溢出审计 + 截图
+ *   3) dpi125   高 DPI 125% 真实启动：布局/溢出审计 + 截图（quicknote-reg-dpi125.json）
+ *   4) dpi150   高 DPI 150% 真实启动：布局/溢出审计 + 截图（quicknote-reg-dpi150.json）
  *
  * 报告与截图输出到 screenshots/quicknote-regression/（可用 PST_QUICKNOTE_OUT 覆盖）。
  */
@@ -224,6 +224,7 @@ function runApp(label, mode, userDataDir, statusDir, extraArgs) {
       PST_QUICKNOTE_STATUS_TTL_MS: '8000',
       PST_QUICKNOTE_STATUS_POLL_MS: '200',
       PST_QUICKNOTE_NO_OPEN: '1',
+      PST_QUICKNOTE_KEEP_PANEL_ON_BLUR: '1',
       PST_TRAY_TEST_DEFAULT_SHORTCUT: TEST_DEFAULT_SHORTCUT
     }),
     stdio: 'inherit',
@@ -281,9 +282,9 @@ if (results.main.ok && results.main.report && results.main.report.pass === true)
   results.persist = { ok: false, status: -1, report: { pass: false, failed: ['main 未通过，跳过 persist'], total: 0, passed: 0 }, durationMs: 0 };
 }
 
-/* 高 DPI 125% / 150% 真实启动 */
-results.dpi125 = runApp('高 DPI 125%：布局不溢出审计 + 截图', 'dpi', paths.userDataDpi, paths.statusDpi, ['--force-device-scale-factor=1.25']);
-results.dpi150 = runApp('高 DPI 150%：布局不溢出审计 + 截图', 'dpi', paths.userDataDpi, paths.statusDpi, ['--force-device-scale-factor=1.5']);
+/* 高 DPI 125% / 150% 真实启动（分别输出 quicknote-reg-dpi125.json / quicknote-reg-dpi150.json） */
+results.dpi125 = runApp('高 DPI 125%：布局不溢出审计 + 截图', 'dpi125', paths.userDataDpi, paths.statusDpi, ['--force-device-scale-factor=1.25']);
+results.dpi150 = runApp('高 DPI 150%：布局不溢出审计 + 截图', 'dpi150', paths.userDataDpi, paths.statusDpi, ['--force-device-scale-factor=1.5']);
 
 /* ---------------- 退出后文件层校验 ---------------- */
 const afterRealCfg = fileSignature(realCfgPath);

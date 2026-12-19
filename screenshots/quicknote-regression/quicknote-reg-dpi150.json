@@ -1,8 +1,8 @@
 {
   "pass": true,
-  "mode": "dpi",
-  "total": 6,
-  "passed": 6,
+  "mode": "dpi150",
+  "total": 7,
+  "passed": 7,
   "failed": [],
   "checks": [
     {
@@ -26,6 +26,11 @@
       "detail": "{\"left\":16,\"top\":16,\"right\":376,\"bottom\":636,\"width\":360,\"height\":620}"
     },
     {
+      "name": "高 DPI 150%：容器无纵向/横向溢出且页脚完整可见（无裁切）",
+      "pass": true,
+      "detail": "{\"panelScrollHeight\":619,\"panelClientHeight\":619,\"panelScrollWidth\":359,\"panelClientWidth\":359,\"footerRect\":{\"left\":29,\"top\":603,\"right\":363,\"bottom\":623,\"height\":21},\"innerH\":652,\"footerVisible\":true}"
+    },
+    {
       "name": "高 DPI 150%：球与面板窗口夹在显示器可见工作区",
       "pass": true,
       "detail": "{\"bounds\":{\"x\":1220,\"y\":276,\"width\":463,\"height\":652},\"workArea\":{\"x\":0,\"y\":0,\"width\":1707,\"height\":928}}"
@@ -33,7 +38,7 @@
     {
       "name": "高 DPI 真实截图已保存",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-dpi150.png\",\"bytes\":119506,\"width\":693,\"height\":978}"
+      "detail": "{\"name\":\"quicknote-dpi150.png\",\"bytes\":108128,\"width\":693,\"height\":978}"
     }
   ],
   "screenshots": [
@@ -58,6 +63,31 @@
       },
       "innerW": 462,
       "innerH": 652,
+      "panelScrollHeight": 619,
+      "panelClientHeight": 619,
+      "panelScrollWidth": 359,
+      "panelClientWidth": 359,
+      "panelScrollTop": 0,
+      "panelNoVerticalOverflow": true,
+      "panelNoHorizontalOverflow": true,
+      "docScrollHeight": 652,
+      "docScrollWidth": 462,
+      "footerRect": {
+        "left": 29,
+        "top": 603,
+        "right": 363,
+        "bottom": 623,
+        "height": 21
+      },
+      "footerWithinPanel": true,
+      "footerInViewport": true,
+      "footerBottomLeInnerHeight": true,
+      "recentScrollHeight": 244,
+      "recentClientHeight": 244,
+      "recentNoVerticalOverflow": true,
+      "recentScrollable": false,
+      "quickScrollHeight": 24,
+      "quickClientHeight": 24,
       "theme": "light",
       "accent": "jade",
       "font": "standard",
@@ -69,7 +99,7 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 471,
-        "clientWidth": 154
+        "clientWidth": 158
       },
       "recentSummary": {
         "overflow": "hidden",
@@ -77,20 +107,20 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 1138,
-        "clientWidth": 313
+        "clientWidth": 317
       },
       "curMain": {
         "overflow": "hidden",
         "overflowX": "hidden",
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
-        "scrollWidth": 296,
-        "clientWidth": 296
+        "scrollWidth": 300,
+        "clientWidth": 300
       },
       "devicePixelRatio": 1.5,
       "chipsCount": 1,
       "recentCount": 1
     }
   },
-  "finishedAt": "2026-12-19T07:28:31.203Z"
+  "finishedAt": "2026-12-19T08:39:09.773Z"
 }

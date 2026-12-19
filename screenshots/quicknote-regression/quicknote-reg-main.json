@@ -1,14 +1,14 @@
 {
   "pass": true,
   "mode": "main",
-  "total": 180,
-  "passed": 180,
+  "total": 196,
+  "passed": 196,
   "failed": [],
   "checks": [
     {
       "name": "状态监听目录指向临时 PST_QUICKNOTE_STATUS_DIR",
       "pass": true,
-      "detail": "{\"got\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\status-main\",\"want\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\status-main\"}"
+      "detail": "{\"got\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\status-main\",\"want\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\status-main\"}"
     },
     {
       "name": "初始窗口：主窗口 + 唯一悬浮球窗口（2 个）且球可见",
@@ -149,6 +149,16 @@
       "name": "面板打开后输入框自动聚焦可直接打字",
       "pass": true,
       "detail": "qn-note-input"
+    },
+    {
+      "name": "默认面板：footer.getBoundingClientRect().bottom <= innerHeight 且容器无纵向溢出",
+      "pass": true,
+      "detail": "{\"footerTop\":603,\"footerBottom\":623,\"footerLeft\":29,\"footerRight\":363,\"innerHeight\":652,\"innerWidth\":462,\"footerBottomLeInnerHeight\":true,\"footerWithinPanel\":true,\"panelScrollHeight\":618,\"panelClientHeight\":618,\"panelScrollTop\":0,\"panelNoVerticalOverflow\":true,\"panelNoHorizontalOverflow\":true}"
+    },
+    {
+      "name": "默认密度 3 条最近备注：页脚与三条备注全部在视口内、容器无横向/纵向溢出",
+      "pass": true,
+      "detail": "{\"ok\":true,\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"panelScrollWidth\":358,\"panelClientWidth\":358,\"footerRect\":{\"left\":29,\"top\":603,\"right\":363,\"bottom\":623,\"height\":20},\"innerH\":652,\"recentCount\":3,\"recentScrollHeight\":190,\"recentClientHeight\":190,\"recentNoVerticalOverflow\":true}"
     },
     {
       "name": "Esc 收起面板",
@@ -368,7 +378,7 @@
     {
       "name": "备注文本变化时写入秒级 noteUpdatedAt",
       "pass": true,
-      "detail": "2026-12-19 15:27:48"
+      "detail": "2026-12-19 16:38:26"
     },
     {
       "name": "写回保留 .project_notes.json BOM",
@@ -383,7 +393,7 @@
     {
       "name": "保存后最近备注刷新：该工程排第一、摘要取最后一行、title 保留完整备注",
       "pass": true,
-      "detail": "{\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"fileName\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"mark\":\"main\",\"title\":\"主工程：最终合成输出\\n第二行：客户确认版本\\n追加速记：待确认镜头\\n第二行新增\",\"time\":\"12-19 15:27\",\"summary\":\"第二行新增\",\"fileTag\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"markTag\":\"主工程\"}"
+      "detail": "{\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"fileName\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"mark\":\"main\",\"title\":\"主工程：最终合成输出\\n第二行：客户确认版本\\n追加速记：待确认镜头\\n第二行新增\",\"time\":\"12-19 16:38\",\"summary\":\"第二行新增\",\"fileTag\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"markTag\":\"主工程\"}"
     },
     {
       "name": "保存后同步工程备忘.txt（包含追加内容与工程条目）",
@@ -393,7 +403,7 @@
     {
       "name": "主窗口通过现有 notes:changed 监听刷新最新备注",
       "pass": true,
-      "detail": "{\"before\":1424}"
+      "detail": "{\"before\":2181}"
     },
     {
       "name": "切换目标到 C4D 重点工程",
@@ -414,6 +424,46 @@
       "name": "超限拒绝时不写入 .project_notes.json",
       "pass": true,
       "detail": ""
+    },
+    {
+      "name": "备忘同步失败测试：目标切回 A 主工程",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "IPC：JSON 保存成功返回 ok=true，同时以 memoSyncOk=false / memoSyncError 区分 工程备忘.txt 同步失败（含原因）",
+      "pass": true,
+      "detail": "{\"ok\":true,\"memoSyncOk\":false,\"memoSyncError\":\"工程备忘.txt 同步失败：目标文件不可写或被同名目录占用（EPERM）\",\"hasItem\":true,\"hasState\":true}"
+    },
+    {
+      "name": ".project_notes.json 在 工程备忘.txt 同步失败时仍写入成功并保留原备注 / BOM",
+      "pass": true,
+      "detail": "{\"fileNote\":\"主工程：最终合成输出\\n第二行：客户确认版本\\n追加速记：待确认镜头\\n第二行新增\\nIPC 备忘同步失败仍保存备注\",\"bom\":true}"
+    },
+    {
+      "name": "IPC 返回保留 item / state 等原字段（向后兼容）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "界面保存：备注已写入并清空输入，toast 明确提示「备注已保存，但 工程备忘.txt 同步失败：原因」",
+      "pass": true,
+      "detail": "{\"toast\":\"备注已保存，但 工程备忘.txt 同步失败：目标文件不可写或被同名目录占用（EPERM）\",\"err\":\"\",\"textarea\":\"\",\"fileNote\":\"主工程：最终合成输出\\n第二行：客户确认版本\\n追加速记：待确认镜头\\n第二行新增\\nIPC 备忘同步失败仍保存备注\\n界面提示备忘同步失败\"}"
+    },
+    {
+      "name": "同步失败提示在面板内完整可见（可换行、无省略裁切）",
+      "pass": true,
+      "detail": "{\"text\":\"备注已保存，但 工程备忘.txt 同步失败：目标文件不可写或被同名目录占用（EPERM）\",\"toastErr\":true,\"hidden\":false,\"whiteSpace\":\"normal\",\"scrollWidth\":196,\"clientWidth\":196,\"rect\":{\"top\":561.984375,\"bottom\":626,\"left\":168,\"right\":364},\"panelRect\":{\"top\":16,\"bottom\":636,\"left\":86,\"right\":446}}"
+    },
+    {
+      "name": "工程备忘.txt 恢复后同步成功：IPC memoSyncOk=true 且备忘文件包含新备注",
+      "pass": true,
+      "detail": "{\"ok\":true,\"memoSyncOk\":true,\"memoSyncError\":\"\",\"hasNote\":true}"
+    },
+    {
+      "name": "恢复后界面保存显示普通成功提示且不再报 工程备忘.txt 同步失败",
+      "pass": true,
+      "detail": "{\"toast\":\"已记到「星河汽车_AE_主合成_V05_凯文.aep」\",\"toastErr\":false,\"err\":\"\"}"
     },
     {
       "name": "清除激活项目（保留项目与设置）",
@@ -448,17 +498,17 @@
     {
       "name": "切换激活项目菜单列出全部 4 个项目",
       "pass": true,
-      "detail": "[{\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\projects\\\\P204_20261215_超长客户名称国际影视广告传媒集团有限公司_超长项目名称用于验证悬浮球面板文字截断与高字号布局不溢出\",\"text\":\"P204超长项目名称用于验证悬浮球面板文字截断与高字号布局不溢出\",\"current\":false},{\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\projects\\\\P203_20261216_空白客户_空项目\",\"text\":\"P203空项目\",\"current\":false},{\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\",\"text\":\"P202新岚科技产品片\",\"current\":false},{\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"text\":\"P201星河汽车TVC\",\"current\":false}]"
+      "detail": "[{\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P204_20261215_超长客户名称国际影视广告传媒集团有限公司_超长项目名称用于验证悬浮球面板文字截断与高字号布局不溢出\",\"text\":\"P204超长项目名称用于验证悬浮球面板文字截断与高字号布局不溢出\",\"current\":false},{\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P203_20261216_空白客户_空项目\",\"text\":\"P203空项目\",\"current\":false},{\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\",\"text\":\"P202新岚科技产品片\",\"current\":false},{\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"text\":\"P201星河汽车TVC\",\"current\":false}]"
     },
     {
       "name": "通过头部菜单切回激活项目 P201",
       "pass": true,
-      "detail": "{\"id\":\"P201\",\"name\":\"星河汽车TVC\",\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"firstChar\":\"星\"}"
+      "detail": "{\"id\":\"P201\",\"name\":\"星河汽车TVC\",\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"firstChar\":\"星\"}"
     },
     {
       "name": "切换激活项目写入 config.lastProjectPath 语义",
       "pass": true,
-      "detail": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219072741\\projects\\P201_20261218_星河汽车_星河汽车TVC"
+      "detail": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\projects\\P201_20261218_星河汽车_星河汽车TVC"
     },
     {
       "name": "切回后头部/球面恢复激活项目显示",
@@ -488,7 +538,7 @@
     {
       "name": "AE 上报命中当前激活项目主工程",
       "pass": true,
-      "detail": "{\"status\":\"active\",\"host\":\"ae\",\"hostLabel\":\"AE\",\"filePath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"fileName\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"projectId\":\"P201\",\"projectName\":\"星河汽车TVC\",\"projectPath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"engRelPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"matchedEngineering\":true}"
+      "detail": "{\"status\":\"active\",\"host\":\"ae\",\"hostLabel\":\"AE\",\"filePath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"fileName\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"projectId\":\"P201\",\"projectName\":\"星河汽车TVC\",\"projectPath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"engRelPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"matchedEngineering\":true}"
     },
     {
       "name": "当前工程行（激活命中）：绿色当前工程 + AE 当前打开",
@@ -528,7 +578,7 @@
     {
       "name": "多宿主：新的 C4D 上报覆盖 AE 为当前打开",
       "pass": true,
-      "detail": "{\"status\":\"active\",\"host\":\"c4d\",\"hostLabel\":\"C4D\",\"filePath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"fileName\":\"星河汽车_CG_产品镜头_V03_凯文.c4d\",\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"projectId\":\"P201\",\"projectName\":\"星河汽车TVC\",\"projectPath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"engRelPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"matchedEngineering\":true}"
+      "detail": "{\"status\":\"active\",\"host\":\"c4d\",\"hostLabel\":\"C4D\",\"filePath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"fileName\":\"星河汽车_CG_产品镜头_V03_凯文.c4d\",\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"projectId\":\"P201\",\"projectName\":\"星河汽车TVC\",\"projectPath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"engRelPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"matchedEngineering\":true}"
     },
     {
       "name": "当前工程行显示 C4D 当前打开",
@@ -568,7 +618,7 @@
     {
       "name": "上报路径不属于任何受管项目：有效状态存在但当前打开视为未检测到",
       "pass": true,
-      "detail": "{\"eff\":{\"host\":\"blender\",\"hostLabel\":\"Blender\",\"filePath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\outside\\\\ghost.aep\",\"updatedAtMs\":1797665276209},\"cur\":{\"status\":\"none\",\"matchedEngineering\":false,\"engRelPath\":\"\"}}"
+      "detail": "{\"eff\":{\"host\":\"blender\",\"hostLabel\":\"Blender\",\"filePath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\outside\\\\ghost.aep\",\"updatedAtMs\":1797669514027},\"cur\":{\"status\":\"none\",\"matchedEngineering\":false,\"engRelPath\":\"\"}}"
     },
     {
       "name": "未受管路径下回退为未检测到，不猜测项目且目标置空",
@@ -583,7 +633,7 @@
     {
       "name": "其他项目上报：归属项目/提示字段正确且激活项目仍为 P201",
       "pass": true,
-      "detail": "{\"status\":\"other\",\"host\":\"c4d\",\"hostLabel\":\"C4D\",\"filePath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\\\\03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"fileName\":\"新岚科技_AE_主合成_V03_凯文.aep\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"projectId\":\"P202\",\"projectName\":\"新岚科技产品片\",\"projectPath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\",\"engRelPath\":\"\",\"matchedEngineering\":false}"
+      "detail": "{\"status\":\"other\",\"host\":\"c4d\",\"hostLabel\":\"C4D\",\"filePath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\\\\03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"fileName\":\"新岚科技_AE_主合成_V03_凯文.aep\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"projectId\":\"P202\",\"projectName\":\"新岚科技产品片\",\"projectPath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\",\"engRelPath\":\"\",\"matchedEngineering\":false}"
     },
     {
       "name": "当前工程行（其他项目）：黄色提示 当前打开工程（host）属于《项目名》",
@@ -598,7 +648,7 @@
     {
       "name": "未点击切换前 config.lastProjectPath 未被自动改动",
       "pass": true,
-      "detail": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219072741\\projects\\P201_20261218_星河汽车_星河汽车TVC"
+      "detail": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\projects\\P201_20261218_星河汽车_星河汽车TVC"
     },
     {
       "name": "未点击切换前主窗口激活项目仍为 P201",
@@ -618,7 +668,7 @@
     {
       "name": "点击「切换激活项目 →」写入 config.lastProjectPath=B",
       "pass": true,
-      "detail": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219072741\\projects\\P202_20261217_新岚科技_新岚科技产品片"
+      "detail": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\projects\\P202_20261217_新岚科技_新岚科技产品片"
     },
     {
       "name": "切换后：头部更新为 B，当前工程行变为绿色当前工程（C4D 当前打开）",
@@ -643,17 +693,37 @@
     {
       "name": "菜单切回 A 后其他项目上报重新显示为提示",
       "pass": true,
-      "detail": "{\"status\":\"other\",\"host\":\"c4d\",\"hostLabel\":\"C4D\",\"filePath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\\\\03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"fileName\":\"新岚科技_AE_主合成_V03_凯文.aep\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"projectId\":\"P202\",\"projectName\":\"新岚科技产品片\",\"projectPath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\",\"engRelPath\":\"\",\"matchedEngineering\":false}"
+      "detail": "{\"status\":\"other\",\"host\":\"c4d\",\"hostLabel\":\"C4D\",\"filePath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\\\\03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"fileName\":\"新岚科技_AE_主合成_V03_凯文.aep\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"projectId\":\"P202\",\"projectName\":\"新岚科技产品片\",\"projectPath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\",\"engRelPath\":\"\",\"matchedEngineering\":false}"
     },
     {
       "name": "上报心跳超时（TTL）后按「未检测到」处理",
       "pass": true,
-      "detail": "{\"elapsed\":8290}"
+      "detail": "{\"elapsed\":8151}"
     },
     {
       "name": "超时后默认目标随之清空（不默认最近备注工程）",
       "pass": true,
       "detail": ""
+    },
+    {
+      "name": "最近备注排除不存在 / 已删除 / 目录 relPath 条目",
+      "pass": true,
+      "detail": "{\"rows\":[{\"rel\":\"99_临时校验\\\\存在工程_AE_校验_V01_凯文.aep\",\"summary\":\"真实存在工程备注应出现\",\"file\":\"存在工程_AE_校验_V01_凯文.aep\",\"mark\":\"\"},{\"rel\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"summary\":\"恢复后界面保存正常\",\"file\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"mark\":\"主工程\"},{\"rel\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"summary\":\"重点镜头，客户确认版\",\"file\":\"星河汽车_CG_产品镜头_V03_凯文.c4d\",\"mark\":\"重点\"}]}"
+    },
+    {
+      "name": "实际存在的工程文件（含 forward slash relPath）按 noteUpdatedAt 倒序进入最近备注，排序/去重不变",
+      "pass": true,
+      "detail": "{\"rows\":[{\"rel\":\"99_临时校验\\\\存在工程_AE_校验_V01_凯文.aep\",\"summary\":\"真实存在工程备注应出现\",\"file\":\"存在工程_AE_校验_V01_凯文.aep\",\"mark\":\"\"},{\"rel\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"summary\":\"恢复后界面保存正常\",\"file\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"mark\":\"主工程\"},{\"rel\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"summary\":\"重点镜头，客户确认版\",\"file\":\"星河汽车_CG_产品镜头_V03_凯文.c4d\",\"mark\":\"重点\"}]}"
+    },
+    {
+      "name": "工程文件删除后旧备注不再进入最近备注，原 3 条顺序恢复",
+      "pass": true,
+      "detail": "{\"rows\":[{\"rel\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"summary\":\"恢复后界面保存正常\"},{\"rel\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"summary\":\"重点镜头，客户确认版\"},{\"rel\":\"03_AE合成工程\\\\02_工程素材\\\\星河汽车_AE_备选合成_V01_凯文.aep\",\"summary\":\"备选合成\"}]}"
+    },
+    {
+      "name": "清理临时存在性测试数据后最近备注恢复",
+      "pass": true,
+      "detail": "[\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"03_AE合成工程\\\\02_工程素材\\\\星河汽车_AE_备选合成_V01_凯文.aep\"]"
     },
     {
       "name": "星标测试前最近备注顺序正确（追加保存的 A 主工程排第一）",
@@ -678,7 +748,7 @@
     {
       "name": "星标变化刷新 updatedAt 但保留旧 noteUpdatedAt（旧数据回填）",
       "pass": true,
-      "detail": "{\"updatedAt\":\"2026-12-19 15:28\",\"noteUpdatedAt\":\"2026-12-15 11:00\",\"oldUpdatedAt\":\"2026-12-15 11:00\"}"
+      "detail": "{\"updatedAt\":\"2026-12-19 16:38\",\"noteUpdatedAt\":\"2026-12-15 11:00\",\"oldUpdatedAt\":\"2026-12-15 11:00\"}"
     },
     {
       "name": "改为重点/主工程后快捷打开 chips 同步新增",
@@ -703,7 +773,7 @@
     {
       "name": "恢复临时重复测试数据后最近备注还原",
       "pass": true,
-      "detail": "[\"第二行新增\",\"重点镜头，客户确认版\",\"备选合成\"]"
+      "detail": "[\"恢复后界面保存正常\",\"重点镜头，客户确认版\",\"备选合成\"]"
     },
     {
       "name": "快捷打开 chips 含主工程/重点标记且当前打开工程高亮",
@@ -713,7 +783,7 @@
     {
       "name": "点击快捷打开 chip 走现有打开工程方式（主进程校验后打开对应工程文件）",
       "pass": true,
-      "detail": "{\"type\":\"engineering\",\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"projectPath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\"}"
+      "detail": "{\"type\":\"engineering\",\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"projectPath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\"}"
     },
     {
       "name": "打开工程不产生错误提示",
@@ -723,12 +793,12 @@
     {
       "name": "路径行「打开目录」打开当前激活项目目录",
       "pass": true,
-      "detail": "{\"type\":\"folder\",\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\"}"
+      "detail": "{\"type\":\"folder\",\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\"}"
     },
     {
       "name": "路径行「复制路径」写入剪贴板并提示",
       "pass": true,
-      "detail": "{\"clip\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"toast\":\"已复制项目路径\"}"
+      "detail": "{\"clip\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"toast\":\"已复制项目路径\"}"
     },
     {
       "name": "点击最近备注第一行",
@@ -738,7 +808,7 @@
     {
       "name": "点击最近备注：切到主窗口项目详情并选中对应工程",
       "pass": true,
-      "detail": "{\"page\":\"detail\",\"dp\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"sel\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219072741\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\"}"
+      "detail": "{\"page\":\"detail\",\"dp\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"sel\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\"}"
     },
     {
       "name": "点击最近备注后主窗口显示在桌面",
@@ -771,14 +841,14 @@
       "detail": "{\"domTheme\":\"light\",\"domAccent\":\"jade\",\"bg\":\"rgb(255, 255, 255)\",\"ac\":\"#0F766E\"}"
     },
     {
-      "name": "布局审计（light/jade）：无横向溢出",
+      "name": "布局审计（light/jade）：无横向/纵向溢出且页脚完整可见",
       "pass": true,
-      "detail": "[]"
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":99,\"top\":603,\"right\":433,\"bottom\":623,\"height\":20},\"innerH\":652}"
     },
     {
       "name": "真实截图：light / jade",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-light-jade.png\",\"bytes\":88052,\"width\":462,\"height\":652}"
+      "detail": "{\"name\":\"quicknote-light-jade.png\",\"bytes\":100863,\"width\":462,\"height\":652}"
     },
     {
       "name": "外观跟随主程序：light / indigo 应用到速记面板",
@@ -786,14 +856,14 @@
       "detail": "{\"domTheme\":\"light\",\"domAccent\":\"indigo\",\"bg\":\"rgb(255, 255, 255)\",\"ac\":\"#2557D6\"}"
     },
     {
-      "name": "布局审计（light/indigo）：无横向溢出",
+      "name": "布局审计（light/indigo）：无横向/纵向溢出且页脚完整可见",
       "pass": true,
-      "detail": "[]"
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":99,\"top\":603,\"right\":433,\"bottom\":623,\"height\":20},\"innerH\":652}"
     },
     {
       "name": "真实截图：light / indigo",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-light-indigo.png\",\"bytes\":85352,\"width\":462,\"height\":652}"
+      "detail": "{\"name\":\"quicknote-light-indigo.png\",\"bytes\":100809,\"width\":462,\"height\":652}"
     },
     {
       "name": "外观跟随主程序：light / graphite 应用到速记面板",
@@ -801,14 +871,14 @@
       "detail": "{\"domTheme\":\"light\",\"domAccent\":\"graphite\",\"bg\":\"rgb(255, 255, 255)\",\"ac\":\"#3F4650\"}"
     },
     {
-      "name": "布局审计（light/graphite）：无横向溢出",
+      "name": "布局审计（light/graphite）：无横向/纵向溢出且页脚完整可见",
       "pass": true,
-      "detail": "[]"
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":99,\"top\":603,\"right\":433,\"bottom\":623,\"height\":20},\"innerH\":652}"
     },
     {
       "name": "真实截图：light / graphite",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-light-graphite.png\",\"bytes\":85281,\"width\":462,\"height\":652}"
+      "detail": "{\"name\":\"quicknote-light-graphite.png\",\"bytes\":100850,\"width\":462,\"height\":652}"
     },
     {
       "name": "外观跟随主程序：dark / jade 应用到速记面板",
@@ -816,14 +886,14 @@
       "detail": "{\"domTheme\":\"dark\",\"domAccent\":\"jade\",\"bg\":\"rgb(26, 27, 30)\",\"ac\":\"#0F766E\"}"
     },
     {
-      "name": "布局审计（dark/jade）：无横向溢出",
+      "name": "布局审计（dark/jade）：无横向/纵向溢出且页脚完整可见",
       "pass": true,
-      "detail": "[]"
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":99,\"top\":603,\"right\":433,\"bottom\":623,\"height\":20},\"innerH\":652}"
     },
     {
       "name": "真实截图：dark / jade",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-dark-jade.png\",\"bytes\":85048,\"width\":462,\"height\":652}"
+      "detail": "{\"name\":\"quicknote-dark-jade.png\",\"bytes\":100506,\"width\":462,\"height\":652}"
     },
     {
       "name": "外观跟随主程序：dark / indigo 应用到速记面板",
@@ -831,14 +901,14 @@
       "detail": "{\"domTheme\":\"dark\",\"domAccent\":\"indigo\",\"bg\":\"rgb(26, 27, 30)\",\"ac\":\"#2557D6\"}"
     },
     {
-      "name": "布局审计（dark/indigo）：无横向溢出",
+      "name": "布局审计（dark/indigo）：无横向/纵向溢出且页脚完整可见",
       "pass": true,
-      "detail": "[]"
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":99,\"top\":603,\"right\":433,\"bottom\":623,\"height\":20},\"innerH\":652}"
     },
     {
       "name": "真实截图：dark / indigo",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-dark-indigo.png\",\"bytes\":85107,\"width\":462,\"height\":652}"
+      "detail": "{\"name\":\"quicknote-dark-indigo.png\",\"bytes\":100614,\"width\":462,\"height\":652}"
     },
     {
       "name": "外观跟随主程序：dark / graphite 应用到速记面板",
@@ -846,14 +916,14 @@
       "detail": "{\"domTheme\":\"dark\",\"domAccent\":\"graphite\",\"bg\":\"rgb(26, 27, 30)\",\"ac\":\"#3F4650\"}"
     },
     {
-      "name": "布局审计（dark/graphite）：无横向溢出",
+      "name": "布局审计（dark/graphite）：无横向/纵向溢出且页脚完整可见",
       "pass": true,
-      "detail": "[]"
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":99,\"top\":603,\"right\":433,\"bottom\":623,\"height\":20},\"innerH\":652}"
     },
     {
       "name": "真实截图：dark / graphite",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-dark-graphite.png\",\"bytes\":85104,\"width\":462,\"height\":652}"
+      "detail": "{\"name\":\"quicknote-dark-graphite.png\",\"bytes\":100440,\"width\":462,\"height\":652}"
     },
     {
       "name": "浅色 / 深色面板背景随主题切换",
@@ -871,9 +941,9 @@
       "detail": ""
     },
     {
-      "name": "长项目名 + 长工程名 + 长备注 + xlarge/relaxed：无溢出",
+      "name": "长项目名 + 长工程名 + 长备注 + xlarge/relaxed：无溢出，页脚始终在视口内",
       "pass": true,
-      "detail": "[]"
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":104,\"top\":595,\"right\":428,\"bottom\":618,\"height\":23},\"innerH\":652,\"recentScrollHeight\":175,\"recentClientHeight\":175,\"recentScrollable\":false}"
     },
     {
       "name": "长项目名使用单行省略截断",
@@ -888,22 +958,32 @@
     {
       "name": "长文本 + 大字号截图已保存",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-long-xlarge.png\",\"bytes\":90953,\"width\":462,\"height\":652}"
+      "detail": "{\"name\":\"quicknote-long-xlarge.png\",\"bytes\":85612,\"width\":462,\"height\":652}"
     },
     {
-      "name": "深色 + indigo + compact 密度无溢出",
+      "name": "深色 + indigo + compact 密度：无溢出且页脚完整可见",
       "pass": true,
-      "detail": "[]"
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":98,\"top\":604,\"right\":434,\"bottom\":624,\"height\":20},\"innerH\":652}"
     },
     {
-      "name": "浅色关闭态悬浮球截图已保存",
+      "name": "浅色关闭态截图前：面板收起、无 hover/peek/toast、窗口 76×76、球 60px",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-ball-light.png\",\"bytes\":20529,\"width\":296,\"height\":112}"
+      "detail": "{\"panelOpen\":false,\"hovered\":false,\"peekHidden\":true,\"toastHidden\":true,\"rootClass\":\"qn-root\",\"innerWidth\":76,\"innerHeight\":76,\"ballRect\":{\"x\":8,\"y\":8,\"width\":60,\"height\":60},\"ballInactive\":false,\"ballChar\":\"星\",\"pointerEvents\":\"auto\"}"
     },
     {
-      "name": "深色关闭态悬浮球截图已保存",
+      "name": "浅色关闭态悬浮球截图已保存（干净关闭态 76×76，无 peek/toast）",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-ball-dark.png\",\"bytes\":19977,\"width\":296,\"height\":112}"
+      "detail": "{\"name\":\"quicknote-ball-light.png\",\"bytes\":5653,\"width\":76,\"height\":76}"
+    },
+    {
+      "name": "深色关闭态截图前：面板收起、无 hover/peek/toast、窗口 76×76、球 60px",
+      "pass": true,
+      "detail": "{\"panelOpen\":false,\"hovered\":false,\"peekHidden\":true,\"toastHidden\":true,\"rootClass\":\"qn-root\",\"innerWidth\":76,\"innerHeight\":76,\"ballRect\":{\"x\":8,\"y\":8,\"width\":60,\"height\":60},\"ballInactive\":false,\"ballChar\":\"星\",\"pointerEvents\":\"auto\"}"
+    },
+    {
+      "name": "深色关闭态悬浮球截图已保存（干净关闭态 76×76，无 peek/toast）",
+      "pass": true,
+      "detail": "{\"name\":\"quicknote-ball-dark.png\",\"bytes\":5265,\"width\":76,\"height\":76}"
     }
   ],
   "screenshots": [
@@ -962,13 +1042,99 @@
             }
           }
         ],
-        "statusDir": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219072741\\status-main",
+        "statusDir": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\status-main",
         "statusTtlMs": 8000,
         "effectiveStatus": null,
         "watchingStatusDir": true,
         "baseBuilt": true
       },
-      "statusDir": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219072741\\status-main"
+      "statusDir": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\status-main"
+    },
+    "audit_default_open": {
+      "ok": true,
+      "over": [],
+      "panelRect": {
+        "left": 16,
+        "top": 16,
+        "right": 376,
+        "bottom": 636,
+        "width": 360,
+        "height": 620
+      },
+      "innerW": 462,
+      "innerH": 652,
+      "panelScrollHeight": 618,
+      "panelClientHeight": 618,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelScrollTop": 0,
+      "panelNoVerticalOverflow": true,
+      "panelNoHorizontalOverflow": true,
+      "docScrollHeight": 652,
+      "docScrollWidth": 462,
+      "footerRect": {
+        "left": 29,
+        "top": 603,
+        "right": 363,
+        "bottom": 623,
+        "height": 20
+      },
+      "footerWithinPanel": true,
+      "footerInViewport": true,
+      "footerBottomLeInnerHeight": true,
+      "recentScrollHeight": 190,
+      "recentClientHeight": 190,
+      "recentNoVerticalOverflow": true,
+      "recentScrollable": false,
+      "quickScrollHeight": 78,
+      "quickClientHeight": 78,
+      "theme": "light",
+      "accent": "jade",
+      "font": "standard",
+      "density": "standard",
+      "panelBg": "rgb(255, 255, 255)",
+      "projName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 100,
+        "clientWidth": 100
+      },
+      "recentSummary": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 316,
+        "clientWidth": 316
+      },
+      "curMain": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 299,
+        "clientWidth": 299
+      },
+      "devicePixelRatio": 1,
+      "chipsCount": 3,
+      "recentCount": 3
+    },
+    "defaultFooter": {
+      "footerTop": 603,
+      "footerBottom": 623,
+      "footerLeft": 29,
+      "footerRight": 363,
+      "innerHeight": 652,
+      "innerWidth": 462,
+      "footerBottomLeInnerHeight": true,
+      "footerWithinPanel": true,
+      "panelScrollHeight": 618,
+      "panelClientHeight": 618,
+      "panelScrollTop": 0,
+      "panelNoVerticalOverflow": true,
+      "panelNoHorizontalOverflow": true
     },
     "movedBallPos": {
       "target": {
@@ -989,20 +1155,58 @@
       "kind": "AE",
       "star": "main",
       "note": "主工程：最终合成输出\n第二行：客户确认版本\n追加速记：待确认镜头\n第二行新增",
-      "updatedAt": "2026-12-19 15:27",
-      "noteUpdatedAt": "2026-12-19 15:27:48"
+      "updatedAt": "2026-12-19 16:38",
+      "noteUpdatedAt": "2026-12-19 16:38:26"
     },
-    "memoSnippet": "项目重点工程与版本备忘（由《项目规范助手》自动同步）\n================================================\n[★主工程] [AE] 星河汽车_AE_主合成_V05_凯文.aep\n   主工程：最终合成输出\n   第二行：客户确认版本\n   追加速记：待确认镜头\n   第二行新增\n   路径: 03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep  (更新: 2026-12-19 15:27)\n[☆重点] [C4D] 星河汽车_CG_产品镜头_V03_凯文.c4d —— 重点镜头，客户确认版\n   路径: 04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d  (更新: 2026-12-16 10:00)\n[☆重点] [BL] 星河汽车_BL_灯光_V02_凯文.blend\n   路径: 04_CG三维工程\\01_三维源工程\\星河汽车_BL_灯光_V02_凯文.blend  (更新: 2026-12-13 09:00)\n[备注] [AE] 星河汽车_AE_备选合成_V01_凯文.ae",
+    "memoSnippet": "项目重点工程与版本备忘（由《项目规范助手》自动同步）\n================================================\n[★主工程] [AE] 星河汽车_AE_主合成_V05_凯文.aep\n   主工程：最终合成输出\n   第二行：客户确认版本\n   追加速记：待确认镜头\n   第二行新增\n   路径: 03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep  (更新: 2026-12-19 16:38)\n[☆重点] [C4D] 星河汽车_CG_产品镜头_V03_凯文.c4d —— 重点镜头，客户确认版\n   路径: 04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d  (更新: 2026-12-16 10:00)\n[☆重点] [BL] 星河汽车_BL_灯光_V02_凯文.blend\n   路径: 04_CG三维工程\\01_三维源工程\\星河汽车_BL_灯光_V02_凯文.blend  (更新: 2026-12-13 09:00)\n[备注] [AE] 星河汽车_AE_备选合成_V01_凯文.ae",
+    "memoFailIpc": {
+      "res": {
+        "ok": true,
+        "memoSyncOk": false,
+        "memoSyncError": "工程备忘.txt 同步失败：目标文件不可写或被同名目录占用（EPERM）",
+        "itemNote": "主工程：最终合成输出\n第二行：客户确认版本\n追加速记：待确认镜头\n第二行新增\nIPC 备忘同步失败仍保存备注"
+      },
+      "fileNote": "主工程：最终合成输出\n第二行：客户确认版本\n追加速记：待确认镜头\n第二行新增\nIPC 备忘同步失败仍保存备注"
+    },
+    "memoFailUi": {
+      "dom": {
+        "toast": "备注已保存，但 工程备忘.txt 同步失败：目标文件不可写或被同名目录占用（EPERM）",
+        "toastErr": true,
+        "textareaValue": "",
+        "error": ""
+      },
+      "toastMetrics": {
+        "text": "备注已保存，但 工程备忘.txt 同步失败：目标文件不可写或被同名目录占用（EPERM）",
+        "toastErr": true,
+        "hidden": false,
+        "whiteSpace": "normal",
+        "scrollWidth": 196,
+        "clientWidth": 196,
+        "rect": {
+          "top": 561.984375,
+          "bottom": 626,
+          "left": 168,
+          "right": 364
+        },
+        "panelRect": {
+          "top": 16,
+          "bottom": 636,
+          "left": 86,
+          "right": 446
+        }
+      },
+      "fileNote": "主工程：最终合成输出\n第二行：客户确认版本\n追加速记：待确认镜头\n第二行新增\nIPC 备忘同步失败仍保存备注\n界面提示备忘同步失败"
+    },
     "currentActive": {
       "status": "active",
       "host": "ae",
       "hostLabel": "AE",
-      "filePath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219072741\\projects\\P201_20261218_星河汽车_星河汽车TVC\\03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
+      "filePath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\projects\\P201_20261218_星河汽车_星河汽车TVC\\03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
       "fileName": "星河汽车_AE_主合成_V05_凯文.aep",
       "relPath": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
       "projectId": "P201",
       "projectName": "星河汽车TVC",
-      "projectPath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219072741\\projects\\P201_20261218_星河汽车_星河汽车TVC",
+      "projectPath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\projects\\P201_20261218_星河汽车_星河汽车TVC",
       "engRelPath": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
       "matchedEngineering": true
     },
@@ -1010,16 +1214,54 @@
       "status": "other",
       "host": "c4d",
       "hostLabel": "C4D",
-      "filePath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219072741\\projects\\P202_20261217_新岚科技_新岚科技产品片\\03_AE合成工程\\01_主工程文件\\新岚科技_AE_主合成_V03_凯文.aep",
+      "filePath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\projects\\P202_20261217_新岚科技_新岚科技产品片\\03_AE合成工程\\01_主工程文件\\新岚科技_AE_主合成_V03_凯文.aep",
       "fileName": "新岚科技_AE_主合成_V03_凯文.aep",
       "relPath": "03_AE合成工程\\01_主工程文件\\新岚科技_AE_主合成_V03_凯文.aep",
       "projectId": "P202",
       "projectName": "新岚科技产品片",
-      "projectPath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219072741\\projects\\P202_20261217_新岚科技_新岚科技产品片",
+      "projectPath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\projects\\P202_20261217_新岚科技_新岚科技产品片",
       "engRelPath": "",
       "matchedEngineering": false
     },
-    "ttlExpiryMs": 8290,
+    "ttlExpiryMs": 8151,
+    "recentExistence": {
+      "rows": [
+        {
+          "rel": "99_临时校验\\存在工程_AE_校验_V01_凯文.aep",
+          "summary": "真实存在工程备注应出现",
+          "file": "存在工程_AE_校验_V01_凯文.aep",
+          "mark": ""
+        },
+        {
+          "rel": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
+          "summary": "恢复后界面保存正常",
+          "file": "星河汽车_AE_主合成_V05_凯文.aep",
+          "mark": "主工程"
+        },
+        {
+          "rel": "04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d",
+          "summary": "重点镜头，客户确认版",
+          "file": "星河汽车_CG_产品镜头_V03_凯文.c4d",
+          "mark": "重点"
+        }
+      ]
+    },
+    "recentExistenceAfterDelete": {
+      "rows": [
+        {
+          "rel": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
+          "summary": "恢复后界面保存正常"
+        },
+        {
+          "rel": "04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d",
+          "summary": "重点镜头，客户确认版"
+        },
+        {
+          "rel": "03_AE合成工程\\02_工程素材\\星河汽车_AE_备选合成_V01_凯文.aep",
+          "summary": "备选合成"
+        }
+      ]
+    },
     "starOnly": {
       "altOld": {
         "relPath": "03_AE合成工程\\02_工程素材\\星河汽车_AE_备选合成_V01_凯文.aep",
@@ -1033,13 +1275,13 @@
         "kind": "AE",
         "star": "main",
         "note": "备选合成",
-        "updatedAt": "2026-12-19 15:28",
+        "updatedAt": "2026-12-19 16:38",
         "noteUpdatedAt": "2026-12-15 11:00"
       },
       "beforeRows": [
         {
           "rel": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
-          "time": "12-19 15:27"
+          "time": "12-19 16:38"
         },
         {
           "rel": "04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d",
@@ -1053,7 +1295,7 @@
       "afterRows": [
         {
           "rel": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
-          "time": "12-19 15:27",
+          "time": "12-19 16:38",
           "markTag": "主工程"
         },
         {
@@ -1072,8 +1314,8 @@
       "rows": [
         {
           "rel": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
-          "summary": "第二行新增",
-          "time": "12-19 15:27"
+          "summary": "恢复后界面保存正常",
+          "time": "12-19 16:38"
         },
         {
           "rel": "03_AE合成工程\\02_工程素材\\星河汽车_AE_备选合成_V01_凯文.aep",
@@ -1090,8 +1332,8 @@
     },
     "openedEngineering": {
       "type": "engineering",
-      "path": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219072741\\projects\\P201_20261218_星河汽车_星河汽车TVC\\04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d",
-      "projectPath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219072741\\projects\\P201_20261218_星河汽车_星河汽车TVC",
+      "path": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\projects\\P201_20261218_星河汽车_星河汽车TVC\\04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d",
+      "projectPath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\projects\\P201_20261218_星河汽车_星河汽车TVC",
       "relPath": "04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d"
     },
     "audit_light_jade": {
@@ -1107,6 +1349,31 @@
       },
       "innerW": 462,
       "innerH": 652,
+      "panelScrollHeight": 618,
+      "panelClientHeight": 618,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelScrollTop": 0,
+      "panelNoVerticalOverflow": true,
+      "panelNoHorizontalOverflow": true,
+      "docScrollHeight": 652,
+      "docScrollWidth": 462,
+      "footerRect": {
+        "left": 99,
+        "top": 603,
+        "right": 433,
+        "bottom": 623,
+        "height": 20
+      },
+      "footerWithinPanel": true,
+      "footerInViewport": true,
+      "footerBottomLeInnerHeight": true,
+      "recentScrollHeight": 161,
+      "recentClientHeight": 161,
+      "recentNoVerticalOverflow": true,
+      "recentScrollable": false,
+      "quickScrollHeight": 105,
+      "quickClientHeight": 105,
       "theme": "light",
       "accent": "jade",
       "font": "standard",
@@ -1125,8 +1392,8 @@
         "overflowX": "hidden",
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
-        "scrollWidth": 304,
-        "clientWidth": 304
+        "scrollWidth": 316,
+        "clientWidth": 316
       },
       "curMain": {
         "overflow": "hidden",
@@ -1134,7 +1401,7 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 270,
-        "clientWidth": 208
+        "clientWidth": 220
       },
       "devicePixelRatio": 1,
       "chipsCount": 4,
@@ -1153,6 +1420,31 @@
       },
       "innerW": 462,
       "innerH": 652,
+      "panelScrollHeight": 618,
+      "panelClientHeight": 618,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelScrollTop": 0,
+      "panelNoVerticalOverflow": true,
+      "panelNoHorizontalOverflow": true,
+      "docScrollHeight": 652,
+      "docScrollWidth": 462,
+      "footerRect": {
+        "left": 99,
+        "top": 603,
+        "right": 433,
+        "bottom": 623,
+        "height": 20
+      },
+      "footerWithinPanel": true,
+      "footerInViewport": true,
+      "footerBottomLeInnerHeight": true,
+      "recentScrollHeight": 161,
+      "recentClientHeight": 161,
+      "recentNoVerticalOverflow": true,
+      "recentScrollable": false,
+      "quickScrollHeight": 105,
+      "quickClientHeight": 105,
       "theme": "light",
       "accent": "indigo",
       "font": "standard",
@@ -1171,8 +1463,8 @@
         "overflowX": "hidden",
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
-        "scrollWidth": 304,
-        "clientWidth": 304
+        "scrollWidth": 316,
+        "clientWidth": 316
       },
       "curMain": {
         "overflow": "hidden",
@@ -1180,7 +1472,7 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 270,
-        "clientWidth": 208
+        "clientWidth": 220
       },
       "devicePixelRatio": 1,
       "chipsCount": 4,
@@ -1199,6 +1491,31 @@
       },
       "innerW": 462,
       "innerH": 652,
+      "panelScrollHeight": 618,
+      "panelClientHeight": 618,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelScrollTop": 0,
+      "panelNoVerticalOverflow": true,
+      "panelNoHorizontalOverflow": true,
+      "docScrollHeight": 652,
+      "docScrollWidth": 462,
+      "footerRect": {
+        "left": 99,
+        "top": 603,
+        "right": 433,
+        "bottom": 623,
+        "height": 20
+      },
+      "footerWithinPanel": true,
+      "footerInViewport": true,
+      "footerBottomLeInnerHeight": true,
+      "recentScrollHeight": 161,
+      "recentClientHeight": 161,
+      "recentNoVerticalOverflow": true,
+      "recentScrollable": false,
+      "quickScrollHeight": 105,
+      "quickClientHeight": 105,
       "theme": "light",
       "accent": "graphite",
       "font": "standard",
@@ -1217,8 +1534,8 @@
         "overflowX": "hidden",
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
-        "scrollWidth": 304,
-        "clientWidth": 304
+        "scrollWidth": 316,
+        "clientWidth": 316
       },
       "curMain": {
         "overflow": "hidden",
@@ -1226,7 +1543,7 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 270,
-        "clientWidth": 208
+        "clientWidth": 220
       },
       "devicePixelRatio": 1,
       "chipsCount": 4,
@@ -1245,6 +1562,31 @@
       },
       "innerW": 462,
       "innerH": 652,
+      "panelScrollHeight": 618,
+      "panelClientHeight": 618,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelScrollTop": 0,
+      "panelNoVerticalOverflow": true,
+      "panelNoHorizontalOverflow": true,
+      "docScrollHeight": 652,
+      "docScrollWidth": 462,
+      "footerRect": {
+        "left": 99,
+        "top": 603,
+        "right": 433,
+        "bottom": 623,
+        "height": 20
+      },
+      "footerWithinPanel": true,
+      "footerInViewport": true,
+      "footerBottomLeInnerHeight": true,
+      "recentScrollHeight": 161,
+      "recentClientHeight": 161,
+      "recentNoVerticalOverflow": true,
+      "recentScrollable": false,
+      "quickScrollHeight": 105,
+      "quickClientHeight": 105,
       "theme": "dark",
       "accent": "jade",
       "font": "standard",
@@ -1263,8 +1605,8 @@
         "overflowX": "hidden",
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
-        "scrollWidth": 304,
-        "clientWidth": 304
+        "scrollWidth": 316,
+        "clientWidth": 316
       },
       "curMain": {
         "overflow": "hidden",
@@ -1272,7 +1614,7 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 270,
-        "clientWidth": 208
+        "clientWidth": 220
       },
       "devicePixelRatio": 1,
       "chipsCount": 4,
@@ -1291,6 +1633,31 @@
       },
       "innerW": 462,
       "innerH": 652,
+      "panelScrollHeight": 618,
+      "panelClientHeight": 618,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelScrollTop": 0,
+      "panelNoVerticalOverflow": true,
+      "panelNoHorizontalOverflow": true,
+      "docScrollHeight": 652,
+      "docScrollWidth": 462,
+      "footerRect": {
+        "left": 99,
+        "top": 603,
+        "right": 433,
+        "bottom": 623,
+        "height": 20
+      },
+      "footerWithinPanel": true,
+      "footerInViewport": true,
+      "footerBottomLeInnerHeight": true,
+      "recentScrollHeight": 161,
+      "recentClientHeight": 161,
+      "recentNoVerticalOverflow": true,
+      "recentScrollable": false,
+      "quickScrollHeight": 105,
+      "quickClientHeight": 105,
       "theme": "dark",
       "accent": "indigo",
       "font": "standard",
@@ -1309,8 +1676,8 @@
         "overflowX": "hidden",
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
-        "scrollWidth": 304,
-        "clientWidth": 304
+        "scrollWidth": 316,
+        "clientWidth": 316
       },
       "curMain": {
         "overflow": "hidden",
@@ -1318,7 +1685,7 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 270,
-        "clientWidth": 208
+        "clientWidth": 220
       },
       "devicePixelRatio": 1,
       "chipsCount": 4,
@@ -1337,6 +1704,31 @@
       },
       "innerW": 462,
       "innerH": 652,
+      "panelScrollHeight": 618,
+      "panelClientHeight": 618,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelScrollTop": 0,
+      "panelNoVerticalOverflow": true,
+      "panelNoHorizontalOverflow": true,
+      "docScrollHeight": 652,
+      "docScrollWidth": 462,
+      "footerRect": {
+        "left": 99,
+        "top": 603,
+        "right": 433,
+        "bottom": 623,
+        "height": 20
+      },
+      "footerWithinPanel": true,
+      "footerInViewport": true,
+      "footerBottomLeInnerHeight": true,
+      "recentScrollHeight": 161,
+      "recentClientHeight": 161,
+      "recentNoVerticalOverflow": true,
+      "recentScrollable": false,
+      "quickScrollHeight": 105,
+      "quickClientHeight": 105,
       "theme": "dark",
       "accent": "graphite",
       "font": "standard",
@@ -1355,8 +1747,8 @@
         "overflowX": "hidden",
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
-        "scrollWidth": 304,
-        "clientWidth": 304
+        "scrollWidth": 316,
+        "clientWidth": 316
       },
       "curMain": {
         "overflow": "hidden",
@@ -1364,7 +1756,7 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 270,
-        "clientWidth": 208
+        "clientWidth": 220
       },
       "devicePixelRatio": 1,
       "chipsCount": 4,
@@ -1394,6 +1786,31 @@
       },
       "innerW": 462,
       "innerH": 652,
+      "panelScrollHeight": 618,
+      "panelClientHeight": 618,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelScrollTop": 0,
+      "panelNoVerticalOverflow": true,
+      "panelNoHorizontalOverflow": true,
+      "docScrollHeight": 652,
+      "docScrollWidth": 462,
+      "footerRect": {
+        "left": 104,
+        "top": 595,
+        "right": 428,
+        "bottom": 618,
+        "height": 23
+      },
+      "footerWithinPanel": true,
+      "footerInViewport": true,
+      "footerBottomLeInnerHeight": true,
+      "recentScrollHeight": 175,
+      "recentClientHeight": 175,
+      "recentNoVerticalOverflow": true,
+      "recentScrollable": false,
+      "quickScrollHeight": 28,
+      "quickClientHeight": 28,
       "theme": "light",
       "accent": "jade",
       "font": "xlarge",
@@ -1440,6 +1857,31 @@
       },
       "innerW": 462,
       "innerH": 652,
+      "panelScrollHeight": 618,
+      "panelClientHeight": 618,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelScrollTop": 0,
+      "panelNoVerticalOverflow": true,
+      "panelNoHorizontalOverflow": true,
+      "docScrollHeight": 652,
+      "docScrollWidth": 462,
+      "footerRect": {
+        "left": 98,
+        "top": 604,
+        "right": 434,
+        "bottom": 624,
+        "height": 20
+      },
+      "footerWithinPanel": true,
+      "footerInViewport": true,
+      "footerBottomLeInnerHeight": true,
+      "recentScrollHeight": 253,
+      "recentClientHeight": 253,
+      "recentNoVerticalOverflow": true,
+      "recentScrollable": false,
+      "quickScrollHeight": 24,
+      "quickClientHeight": 24,
       "theme": "dark",
       "accent": "indigo",
       "font": "standard",
@@ -1472,7 +1914,43 @@
       "devicePixelRatio": 1,
       "chipsCount": 1,
       "recentCount": 1
+    },
+    "ballLightClean": {
+      "panelOpen": false,
+      "hovered": false,
+      "peekHidden": true,
+      "toastHidden": true,
+      "rootClass": "qn-root",
+      "innerWidth": 76,
+      "innerHeight": 76,
+      "ballRect": {
+        "x": 8,
+        "y": 8,
+        "width": 60,
+        "height": 60
+      },
+      "ballInactive": false,
+      "ballChar": "星",
+      "pointerEvents": "auto"
+    },
+    "ballDarkClean": {
+      "panelOpen": false,
+      "hovered": false,
+      "peekHidden": true,
+      "toastHidden": true,
+      "rootClass": "qn-root",
+      "innerWidth": 76,
+      "innerHeight": 76,
+      "ballRect": {
+        "x": 8,
+        "y": 8,
+        "width": 60,
+        "height": 60
+      },
+      "ballInactive": false,
+      "ballChar": "星",
+      "pointerEvents": "auto"
     }
   },
-  "finishedAt": "2026-12-19T07:28:20.443Z"
+  "finishedAt": "2026-12-19T08:39:01.154Z"
 }

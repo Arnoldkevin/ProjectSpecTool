@@ -984,15 +984,29 @@ function mutateNotes(projectPath, relPath, kindHint, patch) {
   return { ok: true, item, created: !loaded.exists };
 }
 
+// 工程备忘.txt 写入失败的简述（面板 toast 用），完整错误由调用方记录日志。
+function memoWriteErrorBrief(e) {
+  const code = e && e.code ? String(e.code) : '';
+  if (code === 'EISDIR' || code === 'EPERM' || code === 'EACCES' || code === 'EROFS') {
+    return '目标文件不可写或被同名目录占用（' + code + '）';
+  }
+  if (code === 'EBUSY') return '文件正被其他程序占用（EBUSY）';
+  if (code === 'ENOSPC') return '磁盘空间不足（ENOSPC）';
+  return String((e && e.message) || e || '未知错误');
+}
+
 // 同步 工程备忘.txt（与三端插件写出的文本格式一致，供现有流程/用户查看）
 function syncProjectMemo(projectPath) {
   try {
     const loaded = readNotesForWrite(projectPath);
-    if (!loaded.ok) return loaded;
+    if (!loaded.ok) {
+      return { ok: false, error: String(loaded.error || '读取 .project_notes.json 失败'), rawError: String(loaded.error || '') };
+    }
     writeFileAtomic(path.join(projectPath, '工程备忘.txt'), quicknoteCore.buildMemoText(loaded.obj.items));
     return { ok: true };
   } catch (e) {
-    return { ok: false, error: '写入 工程备忘.txt 失败：' + (e && e.message || e) };
+    const brief = memoWriteErrorBrief(e);
+    return { ok: false, code: e && e.code ? String(e.code) : '', error: brief, rawError: String((e && e.message) || e || brief) };
   }
 }
 
@@ -1871,7 +1885,13 @@ function buildQuickNoteSnapshot(effectiveStatus) {
   const engineering = engRows.map(e => Object.assign({}, e, {
     isCurrent: !!(resolved.status === 'active' && hit && quicknoteCore.sameRelPath(hit.relPath, e.relPath))
   }));
-  const recentNotes = quicknoteCore.buildRecentNotes(noteItems, engRows, quicknoteCore.RECENT_LIMIT, Date.now());
+  const recentNotes = quicknoteCore.buildRecentNotes(
+    noteItems,
+    engRows,
+    quicknoteCore.RECENT_LIMIT,
+    Date.now(),
+    active ? { projectPath: active.path, fileExists } : null
+  );
   const markRank = (m) => (m === 'main' ? 0 : 1);
   const quickOpen = engRows
     .filter(e => e.mark === 'main' || e.mark === 'key')
@@ -1962,9 +1982,17 @@ function registerQuicknoteIpc() {
       return queueNotesWrite(() => {
         const r = mutateNotes(chk.project, relPath, kind, { appendNote: note });
         if (!r.ok) return r;
-        syncProjectMemo(chk.project);
+        let memo = null;
+        try { memo = syncProjectMemo(chk.project); }
+        catch (e) { memo = { ok: false, error: String((e && e.message) || e || '未知错误'), rawError: String((e && e.message) || e || '') }; }
+        const memoSyncOk = !!(memo && memo.ok);
+        const memoSyncError = memoSyncOk ? '' : ('工程备忘.txt 同步失败：' + String((memo && memo.error) || '未知错误'));
+        if (!memoSyncOk) {
+          // .project_notes.json 已成功落盘；仅记录备忘录同步失败，不能把备注保存误报为失败
+          try { console.error('[quicknote] 备注已保存，但 ' + memoSyncError + (memo && memo.rawError ? '（' + memo.rawError + '）' : '')); } catch (e) {}
+        }
         try { sendNotesChanged(chk.project); } catch (e) {}
-        return withFreshState({ item: r.item });
+        return withFreshState({ item: r.item, memoSyncOk: memoSyncOk, memoSyncError: memoSyncError });
       });
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };

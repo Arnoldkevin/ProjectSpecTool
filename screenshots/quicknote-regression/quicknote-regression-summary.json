@@ -1,8 +1,8 @@
 {
   "pass": true,
   "suite": "quicknote-regression",
-  "tempBase": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219072741",
-  "outDir": "D:\\orca\\workspaces\\ProjectSpecTool\\quicknote-ball\\screenshots\\quicknote-regression",
+  "tempBase": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819",
+  "outDir": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-item16-fix-qn6",
   "testRootSafety": {
     "checked": 6,
     "unsafe": 0
@@ -12,12 +12,12 @@
       "exitOk": true,
       "status": 0,
       "signal": "",
-      "durationMs": 40009,
-      "total": 180,
-      "passed": 180,
+      "durationMs": 41804,
+      "total": 196,
+      "passed": 196,
       "failed": [],
       "reportPass": true,
-      "reportPath": "D:\\orca\\workspaces\\ProjectSpecTool\\quicknote-ball\\screenshots\\quicknote-regression\\quicknote-reg-main.json",
+      "reportPath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-item16-fix-qn6\\quicknote-reg-main.json",
       "screenshots": [
         "quicknote-peek-light.png",
         "quicknote-light-jade.png",
@@ -35,24 +35,24 @@
       "exitOk": true,
       "status": 0,
       "signal": "",
-      "durationMs": 2970,
+      "durationMs": 2109,
       "total": 4,
       "passed": 4,
       "failed": [],
       "reportPass": true,
-      "reportPath": "D:\\orca\\workspaces\\ProjectSpecTool\\quicknote-ball\\screenshots\\quicknote-regression\\quicknote-reg-persist.json",
+      "reportPath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-item16-fix-qn6\\quicknote-reg-persist.json",
       "screenshots": []
     },
     "dpi125": {
       "exitOk": true,
       "status": 0,
       "signal": "",
-      "durationMs": 3986,
-      "total": 6,
-      "passed": 6,
+      "durationMs": 3184,
+      "total": 7,
+      "passed": 7,
       "failed": [],
       "reportPass": true,
-      "reportPath": "D:\\orca\\workspaces\\ProjectSpecTool\\quicknote-ball\\screenshots\\quicknote-regression\\quicknote-reg-dpi.json",
+      "reportPath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-item16-fix-qn6\\quicknote-reg-dpi125.json",
       "screenshots": [
         "quicknote-dpi125.png"
       ]
@@ -61,12 +61,12 @@
       "exitOk": true,
       "status": 0,
       "signal": "",
-      "durationMs": 3394,
-      "total": 6,
-      "passed": 6,
+      "durationMs": 3358,
+      "total": 7,
+      "passed": 7,
       "failed": [],
       "reportPass": true,
-      "reportPath": "D:\\orca\\workspaces\\ProjectSpecTool\\quicknote-ball\\screenshots\\quicknote-regression\\quicknote-reg-dpi.json",
+      "reportPath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-item16-fix-qn6\\quicknote-reg-dpi150.json",
       "screenshots": [
         "quicknote-dpi150.png"
       ]
@@ -91,12 +91,12 @@
     {
       "name": "A 主工程备注保留原多行内容 + 追加新行 + noteUpdatedAt 秒级时间戳",
       "pass": true,
-      "detail": "{\"note\":\"主工程：最终合成输出\\n第二行：客户确认版本\\n追加速记：待确认镜头\\n第二行新增\",\"noteUpdatedAt\":\"2026-12-19 15:27:48\",\"updatedAt\":\"2026-12-19 15:27\"}"
+      "detail": "{\"note\":\"主工程：最终合成输出\\n第二行：客户确认版本\\n追加速记：待确认镜头\\n第二行新增\\nIPC 备忘同步失败仍保存备注\\n界面提示备忘同步失败\\n恢复后备忘同步正常\\n恢复后界面保存正常\",\"noteUpdatedAt\":\"2026-12-19 16:38:27\",\"updatedAt\":\"2026-12-19 16:38\"}"
     },
     {
       "name": "只改标记时更新 updatedAt，但 noteUpdatedAt 保持旧时间（星标不改备注排序）",
       "pass": true,
-      "detail": "{\"star\":\"main\",\"updatedAt\":\"2026-12-19 15:28\",\"noteUpdatedAt\":\"2026-12-15 11:00\"}"
+      "detail": "{\"star\":\"main\",\"updatedAt\":\"2026-12-19 16:38\",\"noteUpdatedAt\":\"2026-12-15 11:00\"}"
     },
     {
       "name": "工程备忘.txt 已随速记保存同步更新",
@@ -114,8 +114,8 @@
       "detail": ""
     }
   ],
-  "checksTotal": 204,
-  "checksPassed": 204,
+  "checksTotal": 222,
+  "checksPassed": 222,
   "realAppData": {
     "configPath": "C:\\Users\\kk\\AppData\\Roaming\\项目规范助手\\config.json",
     "before": {
@@ -138,5 +138,5 @@
     "x": 922,
     "y": 251
   },
-  "finishedAt": "2026-12-19T07:28:31.713Z"
+  "finishedAt": "2026-12-19T08:39:10.389Z"
 }

@@ -1,0 +1,126 @@
+{
+  "pass": true,
+  "mode": "dpi125",
+  "total": 7,
+  "passed": 7,
+  "failed": [],
+  "checks": [
+    {
+      "name": "高 DPI 缩放实际生效（window.devicePixelRatio）",
+      "pass": true,
+      "detail": "{\"expectedScale\":1.25,\"dpr\":1.25}"
+    },
+    {
+      "name": "高 DPI：找到超长名称项目 P204",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "高 DPI 125%：面板与超长文本无溢出",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "高 DPI 125%：面板完整位于窗口内",
+      "pass": true,
+      "detail": "{\"left\":16,\"top\":16,\"right\":376,\"bottom\":636,\"width\":360,\"height\":620}"
+    },
+    {
+      "name": "高 DPI 125%：容器无纵向/横向溢出且页脚完整可见（无裁切）",
+      "pass": true,
+      "detail": "{\"panelScrollHeight\":618,\"panelClientHeight\":618,\"panelScrollWidth\":358,\"panelClientWidth\":358,\"footerRect\":{\"left\":29,\"top\":602,\"right\":363,\"bottom\":623,\"height\":21},\"innerH\":652,\"footerVisible\":true}"
+    },
+    {
+      "name": "高 DPI 125%：球与面板窗口夹在显示器可见工作区",
+      "pass": true,
+      "detail": "{\"bounds\":{\"x\":1561,\"y\":461,\"width\":463,\"height\":653},\"workArea\":{\"x\":0,\"y\":0,\"width\":2048,\"height\":1114}}"
+    },
+    {
+      "name": "高 DPI 真实截图已保存",
+      "pass": true,
+      "detail": "{\"name\":\"quicknote-dpi125.png\",\"bytes\":87990,\"width\":579,\"height\":815}"
+    }
+  ],
+  "screenshots": [
+    "quicknote-dpi125.png"
+  ],
+  "details": {
+    "dpr": {
+      "switchValue": "1.25",
+      "expectedScale": 1.25,
+      "dpr": 1.25
+    },
+    "audit_dpi125": {
+      "ok": true,
+      "over": [],
+      "panelRect": {
+        "left": 16,
+        "top": 16,
+        "right": 376,
+        "bottom": 636,
+        "width": 360,
+        "height": 620
+      },
+      "innerW": 463,
+      "innerH": 652,
+      "panelScrollHeight": 618,
+      "panelClientHeight": 618,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelScrollTop": 0,
+      "panelNoVerticalOverflow": true,
+      "panelNoHorizontalOverflow": true,
+      "docScrollHeight": 652,
+      "docScrollWidth": 463,
+      "footerRect": {
+        "left": 29,
+        "top": 602,
+        "right": 363,
+        "bottom": 623,
+        "height": 21
+      },
+      "footerWithinPanel": true,
+      "footerInViewport": true,
+      "footerBottomLeInnerHeight": true,
+      "recentScrollHeight": 243,
+      "recentClientHeight": 243,
+      "recentNoVerticalOverflow": true,
+      "recentScrollable": false,
+      "quickScrollHeight": 24,
+      "quickClientHeight": 24,
+      "theme": "light",
+      "accent": "jade",
+      "font": "standard",
+      "density": "standard",
+      "panelBg": "rgb(255, 255, 255)",
+      "projName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 471,
+        "clientWidth": 157
+      },
+      "recentSummary": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 1137,
+        "clientWidth": 317
+      },
+      "curMain": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 300,
+        "clientWidth": 300
+      },
+      "devicePixelRatio": 1.25,
+      "chipsCount": 1,
+      "recentCount": 1
+    }
+  },
+  "finishedAt": "2026-12-19T08:39:06.514Z"
+}

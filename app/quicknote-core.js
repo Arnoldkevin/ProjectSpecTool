@@ -238,10 +238,41 @@ function noteSummary(note) {
   return '';
 }
 
-/* 最近备注：仅 note 非空；noteUpdatedAt 优先（缺失时回退旧 updatedAt，兼容旧数据）；
+function resolveProjectRelFull(projectPath, relPath) {
+  var clean = cleanRelPath(relPath);
+  if (!clean) return '';
+  var segs = clean.split('\\');
+  for (var i = 0; i < segs.length; i++) {
+    if (!segs[i] || segs[i] === '.' || segs[i] === '..') return '';
+  }
+  var full = pathMod.resolve(projectPath, segs.join(pathMod.sep));
+  if (!isInsideOrEqual(projectPath, full)) return '';
+  if (normPathKey(projectPath) === normPathKey(full)) return '';
+  return full;
+}
+
+/* 最近备注：仅 note 非空；若提供 projectPath + fileExists，则按工程根实际校验 relPath
+ * 仍是存在的文件（排除已删除/目录；已扫描到的工程文件直接视为存在，减少重复 stat）。
+ * noteUpdatedAt 优先（缺失时回退旧 updatedAt，兼容旧数据）；
  * 按 noteUpdatedAt 倒序，同一工程只占 1 条，最多 3 条；只改星标不会改 noteUpdatedAt。 */
-function buildRecentNotes(noteItems, engRows, limit, nowMs) {
+function buildRecentNotes(noteItems, engRows, limit, nowMs, opts) {
   var max = limit == null ? RECENT_LIMIT : Number(limit);
+  var o = opts || {};
+  var projectPath = o.projectPath ? String(o.projectPath) : '';
+  var fileExistsFn = typeof o.fileExists === 'function' ? o.fileExists : null;
+  var checkExists = !!(projectPath && fileExistsFn);
+  var existsCache = new Map();
+  function noteRelExists(cleanRel, key) {
+    if (!checkExists) return true;
+    if (existsCache.has(key)) return existsCache.get(key);
+    var full = resolveProjectRelFull(projectPath, cleanRel);
+    var ok = false;
+    if (full) {
+      try { ok = !!fileExistsFn(full); } catch (e) { ok = false; }
+    }
+    existsCache.set(key, ok);
+    return ok;
+  }
   var engByRel = new Map();
   for (var i = 0; i < (engRows || []).length; i++) {
     var er = engRows[i];
@@ -254,12 +285,16 @@ function buildRecentNotes(noteItems, engRows, limit, nowMs) {
     if (!it || !it.relPath) continue;
     var full = String(it.note == null ? '' : it.note);
     if (!full.trim()) continue;
-    var key = cleanRelPath(it.relPath).toLowerCase();
+    var cleanRel = cleanRelPath(it.relPath);
+    if (!cleanRel) continue;
+    var key = cleanRel.toLowerCase();
+    // 扫描结果里的工程文件本轮刚从磁盘确认存在；其余路径按项目根实际 stat（isFile）校验
+    if (checkExists && !engByRel.has(key) && !noteRelExists(cleanRel, key)) continue;
     var rawTime = it.noteUpdatedAt ? it.noteUpdatedAt : (it.updatedAt ? it.updatedAt : '');
     var timeMs = parseTimestampMs(rawTime);
     var eng = engByRel.get(key) || null;
     var row = {
-      relPath: eng && eng.relPath ? eng.relPath : cleanRelPath(it.relPath),
+      relPath: eng && eng.relPath ? eng.relPath : cleanRel,
       fileName: eng && eng.name ? eng.name : baseName(it.relPath),
       kind: eng && eng.kind ? eng.kind : (it.kind || ''),
       mark: eng ? (eng.mark || '') : (it.star || ''),

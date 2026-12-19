@@ -355,8 +355,10 @@
     if (state && state.panelOpen && state.layout && state.layout.panel) {
       var p = state.layout.panel;
       TOAST.style.left = Math.round(p.left + p.width / 2) + 'px';
-      TOAST.style.top = Math.round(p.top + p.height - 42) + 'px';
-      TOAST.style.bottom = 'auto';
+      TOAST.style.top = 'auto';
+      var winH = window.innerHeight || 0;
+      // 贴着面板底部向上展开：多行同步失败提示也不会越出面板 / 窗口
+      TOAST.style.bottom = Math.max(8, Math.round(winH - (p.top + p.height) + 10)) + 'px';
     } else {
       TOAST.style.left = '50%';
       TOAST.style.top = 'auto';
@@ -370,7 +372,7 @@
     TOAST.classList.toggle('is-err', !!isErr);
     TOAST.hidden = false;
     positionToast();
-    toastTimer = setTimeout(function () { TOAST.hidden = true; }, 2600);
+    toastTimer = setTimeout(function () { TOAST.hidden = true; }, isErr ? 4200 : 2600);
   }
   function showNoteError(msg, opts) {
     opts = opts || {};
@@ -499,7 +501,11 @@
     targetTouched = false;
     clearNoteError();
     if (r.state) applyState(r.state);
-    showToast('已记到「' + (target.fileName || '') + '」');
+    if (r.memoSyncOk === false || r.memoSyncError) {
+      showToast('备注已保存，但 ' + String(r.memoSyncError || '工程备忘.txt 同步失败'), true);
+    } else {
+      showToast('已记到「' + (target.fileName || '') + '」');
+    }
     focusTextareaSoon();
   }
   async function openFolderForActive() {

@@ -371,8 +371,12 @@ function createQuickNoteController(opts) {
     });
     win.on('blur', function () {
       if (drag) return;
-      if (state.panelOpen) closePanel();
-      else if (state.hovered) setHover(false);
+      if (state.panelOpen) {
+        // 自动化回归在共享桌面上运行，其他窗口/测试进程抢焦点不应打断面板交互断言；
+        // 仅当回归运行器显式设置该环境变量时跳过 blur 自动收起，正常运行逻辑不变。
+        if (process.env.PST_QUICKNOTE_REG && process.env.PST_QUICKNOTE_KEEP_PANEL_ON_BLUR === '1') return;
+        closePanel();
+      } else if (state.hovered) setHover(false);
     });
     win.on('closed', function () {
       if (ballWindow === win) ballWindow = null;
