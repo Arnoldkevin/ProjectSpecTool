@@ -390,8 +390,14 @@ body.is-settings #nav-toggle{display:none}
 .all-toolbar .search{margin-left:0}
 .all-toolbar .tb-sep{width:1px;height:18px;flex:0 0 1px;background:var(--line-2);margin:0 3px}
 .all-toolbar .tb-def{margin-left:2px}
-/* RC23：最近改动工具条 —— 类型筛选与「只看当前项目」靠左，搜索框右对齐在分组行下一行。 */
-.recent-toolbar .search{margin-left:auto}
+/* RC23：最近改动工具条 —— 类型筛选与「只看当前项目」靠左；搜索框右对齐在分组行下一行。
+   筛选栏布局：「标记」筛选与搜索框收进右侧组（.recent-tb-right），与左侧类型组留出明显空隙；
+   窄窗时整组换行并保持右对齐，标记组不拆散、搜索框不挤压。 */
+.recent-toolbar .recent-tb-right{
+  display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;
+  flex:0 1 auto;min-width:0;margin-left:auto;
+}
+.recent-toolbar .search{margin-left:0}
 /* RC30：最近改动「标记」筛选组（全部 / 主工程 / 重点 / 测试）。 */
 .markctl{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
 .markctl .grpctl-label{color:var(--steel)}
@@ -817,6 +823,14 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 /* 统一的筛选行：三段共用，高 28，搜索框可收缩（320 → 180）；
    筛选 chips / 标记筛选组允许换行，整行高度自适应，窄内容区不把末尾筛选项挤出可视范围 */
 .filterrow{display:flex;align-items:flex-start;flex-wrap:wrap;gap:8px 10px;padding:24px var(--pad-x) 12px;min-height:40px}
+/* 筛选栏布局：详情工程视图右侧组 —— 「标记」筛选与搜索框同处右侧，与左侧类型组明显分开；
+   宽屏占据类型组右侧剩余空间并右对齐（「标记 + 搜索」单行、不收缩、不拆散）；
+   内容区变窄时整组换到下一行并保持右对齐。 */
+.filterrow .fright{
+  display:flex;align-items:center;justify-content:flex-end;gap:8px 10px;flex-wrap:nowrap;
+  flex:1 1 auto;min-width:0;margin-left:0;
+}
+.filterrow .fright .search{margin-left:0}
 .fchips{
   display:flex;align-items:center;gap:6px;row-gap:6px;flex:0 1 auto;min-width:0;min-height:28px;
   flex-wrap:wrap;
@@ -1277,6 +1291,10 @@ select.input{padding-right:6px}
   .phead-tools{gap:6px}
   .phead-switch span{display:none}
 }
+/* 筛选栏布局：内容区不足以让「类型 + 右侧（标记 + 搜索）」保持明显间隔时，右侧组整体换到下一行并右对齐。 */
+@container detail (max-width:1080px){
+  .filterrow .fright{flex:1 1 100%;margin-left:0;flex-wrap:wrap}
+}
 
 @container body (max-width:660px){
   .dtable-scroll .thead-eng,.dtable-scroll .erow,
@@ -1292,6 +1310,7 @@ select.input{padding-right:6px}
 @media (max-width:1360px){
   .toolbar{gap:6px}
   .toolbar .search{flex:0 1 220px;min-width:150px}
+  .recent-toolbar .recent-tb-right{gap:6px}
   .toggle{padding:0 8px}
   .filterrow .search{flex-basis:260px;width:auto;min-width:180px}
 }

@@ -1,16 +1,16 @@
 {
   "pass": true,
   "testRootSafety": {
-    "base": "D:\\pst-p3-fix\\tmp\\ql-after",
+    "base": "D:\\pst-filter-layout\\ql-final\\tmp",
     "checked": 4,
     "unsafe": 0
   },
   "fixture": {
-    "root": "D:\\pst-p3-fix\\tmp\\ql-after\\projects",
+    "root": "D:\\pst-filter-layout\\ql-final\\tmp\\projects",
     "projects": [
       {
         "id": "P101",
-        "path": "D:\\pst-p3-fix\\tmp\\ql-after\\projects\\P101_20261218_星河汽车_多工程压力片",
+        "path": "D:\\pst-filter-layout\\ql-final\\tmp\\projects\\P101_20261218_星河汽车_多工程压力片",
         "eng": 13,
         "main": 2,
         "key": 3,
@@ -20,7 +20,7 @@
       },
       {
         "id": "P102",
-        "path": "D:\\pst-p3-fix\\tmp\\ql-after\\projects\\P102_20261217_新岚科技_产品宣传片",
+        "path": "D:\\pst-filter-layout\\ql-final\\tmp\\projects\\P102_20261217_新岚科技_产品宣传片",
         "eng": 3,
         "main": 1,
         "key": 1,
@@ -28,7 +28,7 @@
       },
       {
         "id": "P103",
-        "path": "D:\\pst-p3-fix\\tmp\\ql-after\\projects\\P103_20261216_城市文旅_发布会",
+        "path": "D:\\pst-filter-layout\\ql-final\\tmp\\projects\\P103_20261216_城市文旅_发布会",
         "eng": 2,
         "main": 0,
         "key": 0,
@@ -36,13 +36,13 @@
       },
       {
         "id": "P104",
-        "path": "D:\\pst-p3-fix\\tmp\\ql-after\\projects\\P104_20261215_云图科技_空项目",
+        "path": "D:\\pst-filter-layout\\ql-final\\tmp\\projects\\P104_20261215_云图科技_空项目",
         "eng": 0,
         "note": "空项目"
       },
       {
         "id": "P105",
-        "path": "D:\\pst-p3-fix\\tmp\\ql-after\\projects\\P105_20261214_超级长客户名称国际影视广告传媒集团有限公司测试专用项目_超长客户名项目",
+        "path": "D:\\pst-filter-layout\\ql-final\\tmp\\projects\\P105_20261214_超级长客户名称国际影视广告传媒集团有限公司测试专用项目_超长客户名项目",
         "eng": 0,
         "note": "空项目 · 超长客户名（1100 卡片省略号场景）"
       }
@@ -51,10 +51,10 @@
   "app": {
     "exitOk": true,
     "status": 0,
-    "durationMs": 81197
+    "durationMs": 81274
   },
-  "total": 205,
-  "passed": 205,
+  "total": 209,
+  "passed": 209,
   "failed": [],
   "realProjectRoot": {
     "before": {
@@ -76,7 +76,7 @@
     "exists": true,
     "unchanged": true
   },
-  "tempBase": "D:\\pst-p3-fix\\tmp\\ql-after",
-  "outputDir": "D:\\orca\\workspaces\\ProjectSpecTool\\tray-quickopen\\screenshots\\quicklocate-regression",
-  "finishedAt": "2026-12-19T08:32:45.109Z"
+  "tempBase": "D:\\pst-filter-layout\\ql-final\\tmp",
+  "outputDir": "D:\\orca\\workspaces\\ProjectSpecTool\\filter-layout\\screenshots\\quicklocate-regression",
+  "finishedAt": "2026-12-19T10:30:02.166Z"
 }

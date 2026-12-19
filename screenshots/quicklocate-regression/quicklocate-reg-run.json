@@ -1,7 +1,7 @@
 {
   "pass": true,
-  "total": 205,
-  "passed": 205,
+  "total": 209,
+  "passed": 209,
   "checks": [
     {
       "name": "纯筛选静态检查：筛选视图与点击处理无 scrollIntoView/scrollTo/定位高亮类；焦点恢复使用 preventScroll 且辅助控件焦点键齐全",
@@ -16,7 +16,7 @@
     {
       "name": "P101 临时项目目录存在（非真实项目）",
       "pass": true,
-      "detail": "D:\\pst-p3-fix\\tmp\\ql-after\\projects\\P101_20261218_星河汽车_多工程压力片"
+      "detail": "D:\\pst-filter-layout\\ql-final\\tmp\\projects\\P101_20261218_星河汽车_多工程压力片"
     },
     {
       "name": "最近改动压力场景：18 个工程全部列出（P101 13 个 / P102 3 / P103 2）",
@@ -36,7 +36,7 @@
     {
       "name": "「标记」筛选 4 个胶囊：文案+计数正确、高度/宽度足够、当前全部",
       "pass": true,
-      "detail": "[{\"val\":\"all\",\"text\":\"全部18\",\"pressed\":true,\"title\":\"显示全部工程\",\"w\":63,\"h\":26,\"left\":404,\"right\":467},{\"val\":\"main\",\"text\":\"主工程3\",\"pressed\":false,\"title\":\"只看主工程\",\"w\":76,\"h\":26,\"left\":469,\"right\":545},{\"val\":\"key\",\"text\":\"重点4\",\"pressed\":false,\"title\":\"只看重点工程\",\"w\":63,\"h\":26,\"left\":547,\"right\":610},{\"val\":\"test\",\"text\":\"测试3\",\"pressed\":false,\"title\":\"只看测试工程\",\"w\":63,\"h\":26,\"left\":612,\"right\":675}]"
+      "detail": "[{\"val\":\"all\",\"text\":\"全部18\",\"pressed\":true,\"title\":\"显示全部工程\",\"w\":63,\"h\":26,\"left\":759,\"right\":822},{\"val\":\"main\",\"text\":\"主工程3\",\"pressed\":false,\"title\":\"只看主工程\",\"w\":76,\"h\":26,\"left\":824,\"right\":900},{\"val\":\"key\",\"text\":\"重点4\",\"pressed\":false,\"title\":\"只看重点工程\",\"w\":63,\"h\":26,\"left\":902,\"right\":965},{\"val\":\"test\",\"text\":\"测试3\",\"pressed\":false,\"title\":\"只看测试工程\",\"w\":63,\"h\":26,\"left\":967,\"right\":1030}]"
     },
     {
       "name": "最近改动工具条加入标记筛选后不溢出且时间分组保留",
@@ -51,7 +51,12 @@
     {
       "name": "「标记」筛选与工具条均在可视区域内",
       "pass": true,
-      "detail": "{\"tb\":{\"l\":0,\"r\":1280,\"w\":1280},\"chips\":[{\"l\":404,\"r\":467,\"t\":134,\"b\":160,\"w\":63,\"h\":26,\"inside\":true},{\"l\":469,\"r\":545,\"t\":134,\"b\":160,\"w\":76,\"h\":26,\"inside\":true},{\"l\":547,\"r\":610,\"t\":134,\"b\":160,\"w\":63,\"h\":26,\"inside\":true},{\"l\":612,\"r\":675,\"t\":134,\"b\":160,\"w\":63,\"h\":26,\"inside\":true}],\"label\":true}"
+      "detail": "{\"tb\":{\"l\":0,\"r\":1280,\"w\":1280},\"chips\":[{\"l\":759,\"r\":822,\"t\":134,\"b\":160,\"w\":63,\"h\":26,\"inside\":true},{\"l\":824,\"r\":900,\"t\":134,\"b\":160,\"w\":76,\"h\":26,\"inside\":true},{\"l\":902,\"r\":965,\"t\":134,\"b\":160,\"w\":63,\"h\":26,\"inside\":true},{\"l\":967,\"r\":1030,\"t\":134,\"b\":160,\"w\":63,\"h\":26,\"inside\":true}],\"label\":true}"
+    },
+    {
+      "name": "1280 最近改动布局：类型靠左、标记+搜索靠右成组，类型组右缘到标记组左缘间隔 ≥24px，无重叠无溢出",
+      "pass": true,
+      "detail": "{\"gapKindMark\":495,\"gapToggleMark\":361,\"gapMarkSearch\":6,\"kind\":{\"l\":22,\"r\":232,\"t\":132,\"b\":162,\"w\":210,\"h\":30},\"mark\":{\"l\":727,\"r\":1032,\"t\":132,\"b\":162,\"w\":305,\"h\":30},\"search\":{\"l\":1038,\"r\":1258,\"t\":132,\"b\":162,\"w\":220,\"h\":30},\"overlaps\":[],\"overflow\":false}"
     },
     {
       "name": "RC23 最近改动页头/搜索右置/自解释行保持",
@@ -111,12 +116,12 @@
     {
       "name": "最近改动选中主工程行并打开检查器",
       "pass": true,
-      "detail": "D:\\pst-p3-fix\\tmp\\ql-after\\projects\\P101_20261218_星河汽车_多工程压力片\\03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep"
+      "detail": "D:\\pst-filter-layout\\ql-final\\tmp\\projects\\P101_20261218_星河汽车_多工程压力片\\03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep"
     },
     {
       "name": "筛选主工程仍包含选中行：检查器保留",
       "pass": true,
-      "detail": "{\"sel\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"insp\":true,\"rows\":3}"
+      "detail": "{\"sel\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"insp\":true,\"rows\":3}"
     },
     {
       "name": "筛选重点隐藏选中主工程行：选中与检查器清空",
@@ -271,7 +276,7 @@
     {
       "name": "详情标记筛选 4 个胶囊：全部13 / 主工程2 / 重点3 / 测试2，选中全部、带图标与数量",
       "pass": true,
-      "detail": "[{\"mark\":\"all\",\"text\":\"全部13\",\"label\":\"全部\",\"count\":13,\"pressed\":true,\"on\":true,\"disabled\":false,\"title\":\"显示全部工程（当前 13 个）\",\"icon\":false,\"w\":64,\"h\":28,\"left\":410,\"right\":474,\"top\":241,\"bottom\":269,\"inside\":true},{\"mark\":\"main\",\"text\":\"主工程2\",\"label\":\"主工程\",\"count\":2,\"pressed\":false,\"on\":false,\"disabled\":false,\"title\":\"只看主工程（当前 2 个）\",\"icon\":true,\"w\":94,\"h\":28,\"left\":480,\"right\":574,\"top\":241,\"bottom\":269,\"inside\":true},{\"mark\":\"key\",\"text\":\"重点3\",\"label\":\"重点\",\"count\":3,\"pressed\":false,\"on\":false,\"disabled\":false,\"title\":\"只看重点工程（当前 3 个）\",\"icon\":true,\"w\":82,\"h\":28,\"left\":580,\"right\":662,\"top\":241,\"bottom\":269,\"inside\":true},{\"mark\":\"test\",\"text\":\"测试2\",\"label\":\"测试\",\"count\":2,\"pressed\":false,\"on\":false,\"disabled\":false,\"title\":\"只看测试工程（当前 2 个）\",\"icon\":true,\"w\":82,\"h\":28,\"left\":668,\"right\":750,\"top\":241,\"bottom\":269,\"inside\":true}]"
+      "detail": "[{\"mark\":\"all\",\"text\":\"全部13\",\"label\":\"全部\",\"count\":13,\"pressed\":true,\"on\":true,\"disabled\":false,\"title\":\"显示全部工程（当前 13 个）\",\"icon\":false,\"w\":64,\"h\":28,\"left\":648,\"right\":712,\"top\":241,\"bottom\":269,\"inside\":true},{\"mark\":\"main\",\"text\":\"主工程2\",\"label\":\"主工程\",\"count\":2,\"pressed\":false,\"on\":false,\"disabled\":false,\"title\":\"只看主工程（当前 2 个）\",\"icon\":true,\"w\":94,\"h\":28,\"left\":718,\"right\":812,\"top\":241,\"bottom\":269,\"inside\":true},{\"mark\":\"key\",\"text\":\"重点3\",\"label\":\"重点\",\"count\":3,\"pressed\":false,\"on\":false,\"disabled\":false,\"title\":\"只看重点工程（当前 3 个）\",\"icon\":true,\"w\":82,\"h\":28,\"left\":818,\"right\":900,\"top\":241,\"bottom\":269,\"inside\":true},{\"mark\":\"test\",\"text\":\"测试2\",\"label\":\"测试\",\"count\":2,\"pressed\":false,\"on\":false,\"disabled\":false,\"title\":\"只看测试工程（当前 2 个）\",\"icon\":true,\"w\":82,\"h\":28,\"left\":906,\"right\":988,\"top\":241,\"bottom\":269,\"inside\":true}]"
     },
     {
       "name": "详情类型筛选 5 个胶囊保留：全部13 / AE5 / C4D3 / BL2 / PR3，选中全部",
@@ -309,6 +314,11 @@
       "detail": "24"
     },
     {
+      "name": "1280 详情筛选行布局：类型靠左、标记+搜索靠右成组，类型组右缘到标记组左缘间隔 ≥24px，无重叠无溢出",
+      "pass": true,
+      "detail": "{\"gapKindMark\":248,\"gapMarkSearch\":10,\"kind\":{\"l\":22,\"r\":370,\"t\":241,\"b\":269,\"w\":348,\"h\":28},\"mark\":{\"l\":618,\"r\":988,\"t\":241,\"b\":269,\"w\":370,\"h\":28},\"search\":{\"l\":998,\"r\":1258,\"t\":241,\"b\":269,\"w\":260,\"h\":28},\"overlaps\":[]}"
+    },
+    {
       "name": "详情无 border-left / 伪元素竖条",
       "pass": true,
       "detail": "[]"
@@ -341,7 +351,7 @@
     {
       "name": "详情按「主工程」筛选：2 个主工程同时列出并可见（AE 主合成 + PR 剪辑主工程）",
       "pass": true,
-      "detail": "{\"rows\":[\"星河汽车_AE_主合成_V05_凯文.aep\",\"星河汽车_PR_剪辑主工程_V04_凯文.prproj\"],\"layout\":[{\"key\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"top\":349,\"bottom\":407,\"h\":58,\"displayed\":true,\"insideBody\":true},{\"key\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\\\\02_PRO剪辑工程\\\\01_主工程文件\\\\星河汽车_PR_剪辑主工程_V04_凯文.prproj\",\"top\":451,\"bottom\":509,\"h\":58,\"displayed\":true,\"insideBody\":true}]}"
+      "detail": "{\"rows\":[\"星河汽车_AE_主合成_V05_凯文.aep\",\"星河汽车_PR_剪辑主工程_V04_凯文.prproj\"],\"layout\":[{\"key\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"top\":349,\"bottom\":407,\"h\":58,\"displayed\":true,\"insideBody\":true},{\"key\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\\\\02_PRO剪辑工程\\\\01_主工程文件\\\\星河汽车_PR_剪辑主工程_V04_凯文.prproj\",\"top\":451,\"bottom\":509,\"h\":58,\"displayed\":true,\"insideBody\":true}]}"
     },
     {
       "name": "主工程筛选选中态/计数清晰（主工程 2，类型计数按主工程范围 全部2/AE1/PR1），其他标记行隐藏",
@@ -351,7 +361,7 @@
     {
       "name": "详情按「重点」筛选：3 个重点工程同时列出并可见",
       "pass": true,
-      "detail": "{\"rows\":[\"星河汽车_CG_产品镜头_V03_凯文.c4d\",\"星河汽车_BL_灯光_V02_凯文.blend\",\"星河汽车_CG_片头三维_V01_凯文.c4d\"],\"layout\":[{\"key\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"top\":349,\"bottom\":407,\"h\":58,\"displayed\":true,\"insideBody\":true},{\"key\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_BL_灯光_V02_凯文.blend\",\"top\":407,\"bottom\":465,\"h\":58,\"displayed\":true,\"insideBody\":true},{\"key\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_片头三维_V01_凯文.c4d\",\"top\":509,\"bottom\":567,\"h\":58,\"displayed\":true,\"insideBody\":true}]}"
+      "detail": "{\"rows\":[\"星河汽车_CG_产品镜头_V03_凯文.c4d\",\"星河汽车_BL_灯光_V02_凯文.blend\",\"星河汽车_CG_片头三维_V01_凯文.c4d\"],\"layout\":[{\"key\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"top\":349,\"bottom\":407,\"h\":58,\"displayed\":true,\"insideBody\":true},{\"key\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_BL_灯光_V02_凯文.blend\",\"top\":407,\"bottom\":465,\"h\":58,\"displayed\":true,\"insideBody\":true},{\"key\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_片头三维_V01_凯文.c4d\",\"top\":509,\"bottom\":567,\"h\":58,\"displayed\":true,\"insideBody\":true}]}"
     },
     {
       "name": "重点筛选选中态/计数清晰（重点 3，类型计数按重点范围 全部3/C4D2/BL1），其余标记胶囊未选中",
@@ -361,7 +371,7 @@
     {
       "name": "详情按「测试」筛选：显式测试版与 00_测试草稿默认测试同时列出（2 行可见），类型计数按测试范围 全部2/AE2",
       "pass": true,
-      "detail": "{\"rows\":[\"星河汽车_AE_测试版_V02_凯文.aep\",\"星河汽车_AE_草稿测试_V01_凯文.aep\"],\"layout\":[{\"key\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\\\\03_AE合成工程\\\\02_工程素材\\\\星河汽车_AE_测试版_V02_凯文.aep\",\"top\":349,\"bottom\":407,\"h\":58,\"displayed\":true,\"insideBody\":true},{\"key\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\\\\03_AE合成工程\\\\01_主工程文件\\\\00_测试草稿\\\\星河汽车_AE_草稿测试_V01_凯文.aep\",\"top\":451,\"bottom\":509,\"h\":58,\"displayed\":true,\"insideBody\":true}],\"kindCounts\":{\"all\":2,\"AE\":2,\"C4D\":0,\"BL\":0,\"PR\":0},\"cross\":{\"ok\":true,\"n\":2,\"mark\":\"test\",\"kind\":\"all\",\"markSel\":\"test\",\"markSelCount\":2,\"kindSel\":\"all\",\"kindSelCount\":2,\"markAll\":13,\"markSum\":7,\"unmarked\":6,\"kindAll\":2,\"kindSum\":2}}"
+      "detail": "{\"rows\":[\"星河汽车_AE_测试版_V02_凯文.aep\",\"星河汽车_AE_草稿测试_V01_凯文.aep\"],\"layout\":[{\"key\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\\\\03_AE合成工程\\\\02_工程素材\\\\星河汽车_AE_测试版_V02_凯文.aep\",\"top\":349,\"bottom\":407,\"h\":58,\"displayed\":true,\"insideBody\":true},{\"key\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\\\\03_AE合成工程\\\\01_主工程文件\\\\00_测试草稿\\\\星河汽车_AE_草稿测试_V01_凯文.aep\",\"top\":451,\"bottom\":509,\"h\":58,\"displayed\":true,\"insideBody\":true}],\"kindCounts\":{\"all\":2,\"AE\":2,\"C4D\":0,\"BL\":0,\"PR\":0},\"cross\":{\"ok\":true,\"n\":2,\"mark\":\"test\",\"kind\":\"all\",\"markSel\":\"test\",\"markSelCount\":2,\"kindSel\":\"all\",\"kindSelCount\":2,\"markAll\":13,\"markSum\":7,\"unmarked\":6,\"kindAll\":2,\"kindSum\":2}}"
     },
     {
       "name": "测试筛选选中态/计数清晰（测试 2）",
@@ -429,6 +439,11 @@
       "detail": "{\"fr\":{\"l\":0,\"r\":718,\"t\":217,\"b\":317,\"h\":100},\"chips\":[\"kind:all:true:241\",\"kind:AE:true:241\",\"kind:C4D:true:241\",\"kind:BL:true:241\",\"kind:PR:true:241\",\"mark:all:true:277\",\"mark:main:true:277\",\"mark:key:true:277\",\"mark:test:true:277\"],\"overflow\":false,\"insp\":380}"
     },
     {
+      "name": "1100 + 检查器详情筛选行布局：类型一行、标记+搜索右侧组换行右对齐，标记组完整（标签/图标/计数）、搜索不挤压，无溢出无重叠",
+      "pass": true,
+      "detail": "{\"fr\":{\"l\":0,\"r\":718,\"t\":217,\"b\":317,\"w\":718,\"h\":100,\"client\":718,\"scroll\":718,\"overflow\":false,\"padL\":22,\"padR\":22},\"content\":{\"client\":718,\"scroll\":718,\"overflow\":false,\"rect\":{\"l\":0,\"r\":718,\"w\":718}},\"gapMarkSearch\":10,\"mark\":{\"l\":56,\"r\":426,\"t\":277,\"b\":305,\"w\":370,\"h\":28},\"label\":{\"l\":56,\"r\":80,\"t\":277,\"b\":305,\"w\":24,\"h\":28},\"search\":{\"l\":436,\"r\":696,\"t\":277,\"b\":305,\"w\":260,\"h\":28},\"overlaps\":[],\"segGap\":24,\"markIntact\":true}"
+    },
+    {
       "name": "窗口恢复 1280×900（详情）",
       "pass": true,
       "detail": "1280"
@@ -436,7 +451,7 @@
     {
       "name": "打开 P103 详情仅查看：不自动切换当前激活（仍为 P101、config 仍指 P101），详情页头提供显式「设为当前项目」按钮",
       "pass": true,
-      "detail": "{\"head\":{\"page\":\"detail\",\"name\":\"发布会\",\"cur\":false,\"headerActive\":\"\",\"btn\":{\"tag\":\"BUTTON\",\"text\":\"设为当前项目\",\"aria\":\"把「发布会」设为当前项目\",\"title\":\"把「发布会」设为当前项目\",\"disabled\":false,\"tabIndex\":0,\"type\":\"button\"}},\"active\":\"P101\",\"cfgLast\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\"}"
+      "detail": "{\"head\":{\"page\":\"detail\",\"name\":\"发布会\",\"cur\":false,\"headerActive\":\"\",\"btn\":{\"tag\":\"BUTTON\",\"text\":\"设为当前项目\",\"aria\":\"把「发布会」设为当前项目\",\"title\":\"把「发布会」设为当前项目\",\"disabled\":false,\"tabIndex\":0,\"type\":\"button\"}},\"active\":\"P101\",\"cfgLast\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\"}"
     },
     {
       "name": "P103 无标记项目：4 个标记胶囊均可筛选且计数 全部2/主工程0/重点0/测试0，类型计数 全部2/AE1/BL1，2 行均未标记（未标记2=全部2）",
@@ -466,7 +481,7 @@
     {
       "name": "P103 标记后点击「主工程」筛选：仅该工程 1 行显示，类型计数按主工程范围 全部1/AE1，选中胶囊数量=结果数1，仍保持选中与检查器",
       "pass": true,
-      "detail": "{\"rows\":[\"城市文旅_AE_开场_V01_阿林.aep\"],\"kindChips\":[\"全部1\",\"AE1\",\"C4D0\",\"BL0\",\"PR0\"],\"cross\":{\"ok\":true,\"n\":1,\"mark\":\"main\",\"kind\":\"all\",\"markSel\":\"main\",\"markSelCount\":1,\"kindSel\":\"all\",\"kindSelCount\":1,\"markAll\":2,\"markSum\":1,\"unmarked\":1,\"kindAll\":1,\"kindSum\":1},\"layout\":[{\"key\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P103_20261216_城市文旅_发布会\\\\03_AE合成工程\\\\01_主工程文件\\\\城市文旅_AE_开场_V01_阿林.aep\",\"top\":385,\"bottom\":443,\"h\":58,\"displayed\":true,\"insideBody\":true}]}"
+      "detail": "{\"rows\":[\"城市文旅_AE_开场_V01_阿林.aep\"],\"kindChips\":[\"全部1\",\"AE1\",\"C4D0\",\"BL0\",\"PR0\"],\"cross\":{\"ok\":true,\"n\":1,\"mark\":\"main\",\"kind\":\"all\",\"markSel\":\"main\",\"markSelCount\":1,\"kindSel\":\"all\",\"kindSelCount\":1,\"markAll\":2,\"markSum\":1,\"unmarked\":1,\"kindAll\":1,\"kindSum\":1},\"layout\":[{\"key\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P103_20261216_城市文旅_发布会\\\\03_AE合成工程\\\\01_主工程文件\\\\城市文旅_AE_开场_V01_阿林.aep\",\"top\":385,\"bottom\":443,\"h\":58,\"displayed\":true,\"insideBody\":true}]}"
     },
     {
       "name": "主工程筛选下把选中行改为重点：该行立即移出列表 → 主工程空状态、检查器/选中清除，计数 主工程0/重点1，类型计数按主工程范围归0，并落盘",
@@ -504,6 +519,11 @@
       "detail": "{\"r1100\":{\"w\":1100,\"tb\":{\"w\":1100,\"h\":62},\"chips\":[{\"inside\":true,\"w\":63,\"h\":26},{\"inside\":true,\"w\":76,\"h\":26},{\"inside\":true,\"w\":63,\"h\":26},{\"inside\":true,\"w\":63,\"h\":26}],\"label\":\"标记\",\"aria\":\"按工程标记筛选\"},\"searchRight\":true}"
     },
     {
+      "name": "1100 最近改动布局：类型/只看当前靠左、标记+搜索靠右成组，无水平溢出、无重叠且全部在容器内",
+      "pass": true,
+      "detail": "{\"gapKindMark\":315,\"gapMarkSearch\":6,\"tb\":{\"l\":0,\"r\":1100,\"t\":110,\"b\":172,\"w\":1100,\"h\":62,\"client\":1100,\"scroll\":1100,\"overflow\":false,\"padL\":22,\"padR\":22},\"kind\":{\"l\":22,\"r\":232,\"t\":132,\"b\":162,\"w\":210,\"h\":30},\"mark\":{\"l\":547,\"r\":852,\"t\":132,\"b\":162,\"w\":305,\"h\":30},\"search\":{\"l\":858,\"r\":1078,\"t\":132,\"b\":162,\"w\":220,\"h\":30},\"overlaps\":[]}"
+    },
+    {
       "name": "窗口恢复 1280×900（最近改动）",
       "pass": true,
       "detail": "1280"
@@ -526,7 +546,7 @@
     {
       "name": "列表设为当前写入 config.lastProjectPath = P102",
       "pass": true,
-      "detail": "D:\\pst-p3-fix\\tmp\\ql-after\\projects\\P102_20261217_新岚科技_产品宣传片"
+      "detail": "D:\\pst-filter-layout\\ql-final\\tmp\\projects\\P102_20261217_新岚科技_产品宣传片"
     },
     {
       "name": "全部项目列表仅 1 行 is-active（P102）",
@@ -631,7 +651,7 @@
     {
       "name": "浅色激活卡信息区 / 页脚反白：标题 #F4F5F6 650、箭头 / 元信息 / 大小次级浅灰、结构行 --dossier-ok、页脚分隔线 --dossier-line，元信息行时间仍显示",
       "pass": true,
-      "detail": "{\"name\":[\"rgb(244, 245, 246)\",\"650\"],\"go\":\"rgb(181, 186, 193)\",\"meta\":\"rgb(181, 186, 193)\",\"foot\":[\"rgb(181, 186, 193)\",\"rgba(255, 255, 255, 0.17)\"],\"ok\":\"rgb(139, 227, 190)\",\"metaTime\":{\"bg\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(181, 186, 193)\",\"borderColor\":\"rgb(181, 186, 193)\",\"borderBottomColor\":\"rgb(181, 186, 193)\",\"borderWidth\":\"0px\",\"borderStyle\":\"none\",\"borderLeftWidth\":\"0px\",\"outlineWidth\":\"0px\",\"outlineStyle\":\"none\",\"outlineColor\":\"rgb(181, 186, 193)\",\"shadow\":\"none\",\"display\":\"flex\",\"opacity\":\"1\",\"weight\":\"400\",\"size\":\"11px\",\"radius\":\"0px\",\"w\":67,\"h\":16,\"top\":578,\"left\":240,\"right\":308,\"bottom\":594,\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"overflowX\":\"hidden\",\"scrollW\":67,\"clientW\":67}}"
+      "detail": "{\"name\":[\"rgb(244, 245, 246)\",\"650\"],\"go\":\"rgb(181, 186, 193)\",\"meta\":\"rgb(181, 186, 193)\",\"foot\":[\"rgb(181, 186, 193)\",\"rgba(255, 255, 255, 0.17)\"],\"ok\":\"rgb(139, 227, 190)\",\"metaTime\":{\"bg\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(181, 186, 193)\",\"borderColor\":\"rgb(181, 186, 193)\",\"borderBottomColor\":\"rgb(181, 186, 193)\",\"borderWidth\":\"0px\",\"borderStyle\":\"none\",\"borderLeftWidth\":\"0px\",\"outlineWidth\":\"0px\",\"outlineStyle\":\"none\",\"outlineColor\":\"rgb(181, 186, 193)\",\"shadow\":\"none\",\"display\":\"flex\",\"opacity\":\"1\",\"weight\":\"400\",\"size\":\"11px\",\"radius\":\"0px\",\"w\":73,\"h\":16,\"top\":578,\"left\":235,\"right\":308,\"bottom\":594,\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"overflowX\":\"hidden\",\"scrollW\":73,\"clientW\":73}}"
     },
     {
       "name": "浅色激活卡：「当前激活」封面角标与脚注胶囊均为反相实心（白底玉青字 700），封面分组时间角标保留且用 --dossier-on-fill，元信息行时间照常显示",
@@ -646,7 +666,7 @@
     {
       "name": "1280 激活卡片：角标 / 分组时间 / 脚注胶囊不截断不重叠不溢出，元信息行时间正常",
       "pass": true,
-      "detail": "{\"badge\":{\"w\":66,\"h\":19,\"clip\":false,\"text\":\"当前激活\"},\"time\":{\"w\":27,\"h\":14,\"display\":\"flex\",\"clip\":false,\"text\":\"更早\"},\"metaTime\":{\"w\":67,\"h\":16,\"display\":\"flex\",\"clip\":false,\"visible\":true,\"text\":\"12-13 02:11\"},\"on\":{\"w\":73,\"h\":21,\"clip\":false,\"text\":\"当前激活\"},\"coverTop\":{\"w\":277,\"h\":19,\"overflow\":false},\"client\":{\"w\":54,\"h\":16,\"clip\":false,\"scrollW\":54,\"clientW\":54,\"text\":\"新岚科技\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"overflowX\":\"hidden\",\"display\":\"block\",\"overlapBadge\":false,\"overlapTime\":false,\"overlapFoot\":false,\"insideCard\":true,\"top\":458,\"bottom\":474},\"overlap\":false,\"badgeInside\":true,\"footOverflow\":false,\"cardW\":299,\"cardH\":186}"
+      "detail": "{\"badge\":{\"w\":66,\"h\":19,\"clip\":false,\"text\":\"当前激活\"},\"time\":{\"w\":27,\"h\":14,\"display\":\"flex\",\"clip\":false,\"text\":\"更早\"},\"metaTime\":{\"w\":73,\"h\":16,\"display\":\"flex\",\"clip\":false,\"visible\":true,\"text\":\"12-13 04:08\"},\"on\":{\"w\":73,\"h\":21,\"clip\":false,\"text\":\"当前激活\"},\"coverTop\":{\"w\":277,\"h\":19,\"overflow\":false},\"client\":{\"w\":54,\"h\":16,\"clip\":false,\"scrollW\":54,\"clientW\":54,\"text\":\"新岚科技\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"overflowX\":\"hidden\",\"display\":\"block\",\"overlapBadge\":false,\"overlapTime\":false,\"overlapFoot\":false,\"insideCard\":true,\"top\":458,\"bottom\":474},\"overlap\":false,\"badgeInside\":true,\"footOverflow\":false,\"cardW\":299,\"cardH\":186}"
     },
     {
       "name": "激活卡嵌套箭头为可聚焦 BUTTON（tabIndex≥0，可程序聚焦）；--dossier-fg 焦点环色对墨板 / 悬停板均 ≥3:1",
@@ -676,7 +696,7 @@
     {
       "name": "1100 窄窗激活卡片：角标 / 分组时间 / 元信息时间 / 脚注均不截断不重叠，仍 186/96",
       "pass": true,
-      "detail": "{\"badge\":{\"w\":66,\"h\":19,\"clip\":false,\"text\":\"当前激活\"},\"time\":{\"w\":27,\"h\":14,\"display\":\"flex\",\"clip\":false,\"text\":\"更早\"},\"metaTime\":{\"w\":67,\"h\":16,\"display\":\"flex\",\"clip\":false,\"visible\":true,\"text\":\"12-13 02:11\"},\"on\":{\"w\":73,\"h\":21,\"clip\":false,\"text\":\"当前激活\"},\"coverTop\":{\"w\":232,\"h\":19,\"overflow\":false},\"client\":{\"w\":54,\"h\":16,\"clip\":false,\"scrollW\":54,\"clientW\":54,\"text\":\"新岚科技\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"overflowX\":\"hidden\",\"display\":\"block\",\"overlapBadge\":false,\"overlapTime\":false,\"overlapFoot\":false,\"insideCard\":true,\"top\":458,\"bottom\":474},\"overlap\":false,\"badgeInside\":true,\"footOverflow\":false,\"cardW\":254,\"cardH\":186}"
+      "detail": "{\"badge\":{\"w\":66,\"h\":19,\"clip\":false,\"text\":\"当前激活\"},\"time\":{\"w\":27,\"h\":14,\"display\":\"flex\",\"clip\":false,\"text\":\"更早\"},\"metaTime\":{\"w\":73,\"h\":16,\"display\":\"flex\",\"clip\":false,\"visible\":true,\"text\":\"12-13 04:08\"},\"on\":{\"w\":73,\"h\":21,\"clip\":false,\"text\":\"当前激活\"},\"coverTop\":{\"w\":232,\"h\":19,\"overflow\":false},\"client\":{\"w\":54,\"h\":16,\"clip\":false,\"scrollW\":54,\"clientW\":54,\"text\":\"新岚科技\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"overflowX\":\"hidden\",\"display\":\"block\",\"overlapBadge\":false,\"overlapTime\":false,\"overlapFoot\":false,\"insideCard\":true,\"top\":458,\"bottom\":474},\"overlap\":false,\"badgeInside\":true,\"footOverflow\":false,\"cardW\":254,\"cardH\":186}"
     },
     {
       "name": "窗口恢复 1280×900（卡片）",
@@ -726,7 +746,7 @@
     {
       "name": "暗色激活卡片角标 / 分组时间 / 元信息时间 / 脚注不截断不重叠",
       "pass": true,
-      "detail": "{\"badge\":{\"w\":66,\"h\":19,\"clip\":false,\"text\":\"当前激活\"},\"time\":{\"w\":27,\"h\":14,\"display\":\"flex\",\"clip\":false,\"text\":\"更早\"},\"metaTime\":{\"w\":67,\"h\":16,\"display\":\"flex\",\"clip\":false,\"visible\":true,\"text\":\"12-13 02:11\"},\"on\":{\"w\":73,\"h\":21,\"clip\":false,\"text\":\"当前激活\"},\"coverTop\":{\"w\":277,\"h\":19,\"overflow\":false},\"client\":{\"w\":54,\"h\":16,\"clip\":false,\"scrollW\":54,\"clientW\":54,\"text\":\"新岚科技\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"overflowX\":\"hidden\",\"display\":\"block\",\"overlapBadge\":false,\"overlapTime\":false,\"overlapFoot\":false,\"insideCard\":true,\"top\":458,\"bottom\":474},\"overlap\":false,\"badgeInside\":true,\"footOverflow\":false,\"cardW\":299,\"cardH\":186}"
+      "detail": "{\"badge\":{\"w\":66,\"h\":19,\"clip\":false,\"text\":\"当前激活\"},\"time\":{\"w\":27,\"h\":14,\"display\":\"flex\",\"clip\":false,\"text\":\"更早\"},\"metaTime\":{\"w\":73,\"h\":16,\"display\":\"flex\",\"clip\":false,\"visible\":true,\"text\":\"12-13 04:08\"},\"on\":{\"w\":73,\"h\":21,\"clip\":false,\"text\":\"当前激活\"},\"coverTop\":{\"w\":277,\"h\":19,\"overflow\":false},\"client\":{\"w\":54,\"h\":16,\"clip\":false,\"scrollW\":54,\"clientW\":54,\"text\":\"新岚科技\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"overflowX\":\"hidden\",\"display\":\"block\",\"overlapBadge\":false,\"overlapTime\":false,\"overlapFoot\":false,\"insideCard\":true,\"top\":458,\"bottom\":474},\"overlap\":false,\"badgeInside\":true,\"footOverflow\":false,\"cardW\":299,\"cardH\":186}"
     },
     {
       "name": "深色激活列表行：整行浅纸面（#ECEDEF）深字（#141416），名称 / 编号 700，客户 / 最后改动次级深灰，无强调环，行高仍 58",
@@ -941,32 +961,32 @@
     {
       "name": "列表普通点击非激活行标题：仅进入「产品宣传片」详情查看；当前激活保持 P101、config 未写入/未变化、无「已设为当前项目」toast；详情页头提供显式「设为当前项目」按钮",
       "pass": true,
-      "detail": "{\"click\":{\"ok\":true,\"x\":512,\"y\":493,\"hit\":\"DIV.w-name|\"},\"ready\":true,\"head\":{\"page\":\"detail\",\"name\":\"产品宣传片\",\"cur\":false,\"headerActive\":\"\",\"btn\":{\"tag\":\"BUTTON\",\"text\":\"设为当前项目\",\"aria\":\"把「产品宣传片」设为当前项目\",\"title\":\"把「产品宣传片」设为当前项目\",\"disabled\":false,\"tabIndex\":0,\"type\":\"button\"}},\"active\":\"P101\",\"cfgLast\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"\",\"cfgSame\":true}"
+      "detail": "{\"click\":{\"ok\":true,\"x\":512,\"y\":493,\"hit\":\"DIV.w-name|\"},\"ready\":true,\"head\":{\"page\":\"detail\",\"name\":\"产品宣传片\",\"cur\":false,\"headerActive\":\"\",\"btn\":{\"tag\":\"BUTTON\",\"text\":\"设为当前项目\",\"aria\":\"把「产品宣传片」设为当前项目\",\"title\":\"把「产品宣传片」设为当前项目\",\"disabled\":false,\"tabIndex\":0,\"type\":\"button\"}},\"active\":\"P101\",\"cfgLast\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"\",\"cfgSame\":true}"
     },
     {
       "name": "列表普通点击非激活行编号/标识：仅进入「发布会」详情查看；当前激活保持 P101、config 未写入/未变化、无「已设为当前项目」toast；详情页头提供显式「设为当前项目」按钮",
       "pass": true,
-      "detail": "{\"click\":{\"ok\":true,\"x\":103,\"y\":551,\"hit\":\"DIV.w-id|\"},\"ready\":true,\"head\":{\"page\":\"detail\",\"name\":\"发布会\",\"cur\":false,\"headerActive\":\"\",\"btn\":{\"tag\":\"BUTTON\",\"text\":\"设为当前项目\",\"aria\":\"把「发布会」设为当前项目\",\"title\":\"把「发布会」设为当前项目\",\"disabled\":false,\"tabIndex\":0,\"type\":\"button\"}},\"active\":\"P101\",\"cfgLast\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"\",\"cfgSame\":true}"
+      "detail": "{\"click\":{\"ok\":true,\"x\":103,\"y\":551,\"hit\":\"DIV.w-id|\"},\"ready\":true,\"head\":{\"page\":\"detail\",\"name\":\"发布会\",\"cur\":false,\"headerActive\":\"\",\"btn\":{\"tag\":\"BUTTON\",\"text\":\"设为当前项目\",\"aria\":\"把「发布会」设为当前项目\",\"title\":\"把「发布会」设为当前项目\",\"disabled\":false,\"tabIndex\":0,\"type\":\"button\"}},\"active\":\"P101\",\"cfgLast\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"\",\"cfgSame\":true}"
     },
     {
       "name": "列表普通点击非激活行行尾箭头：仅进入「空项目」详情查看；当前激活保持 P101、config 未写入/未变化、无「已设为当前项目」toast；详情页头提供显式「设为当前项目」按钮",
       "pass": true,
-      "detail": "{\"click\":{\"ok\":true,\"x\":1233,\"y\":329,\"hit\":\"svg.[object SVGAnimatedString]|\"},\"ready\":true,\"head\":{\"page\":\"detail\",\"name\":\"空项目\",\"cur\":false,\"headerActive\":\"\",\"btn\":{\"tag\":\"BUTTON\",\"text\":\"设为当前项目\",\"aria\":\"把「空项目」设为当前项目\",\"title\":\"把「空项目」设为当前项目\",\"disabled\":false,\"tabIndex\":0,\"type\":\"button\"}},\"active\":\"P101\",\"cfgLast\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"\",\"cfgSame\":true}"
+      "detail": "{\"click\":{\"ok\":true,\"x\":1233,\"y\":329,\"hit\":\"svg.[object SVGAnimatedString]|\"},\"ready\":true,\"head\":{\"page\":\"detail\",\"name\":\"空项目\",\"cur\":false,\"headerActive\":\"\",\"btn\":{\"tag\":\"BUTTON\",\"text\":\"设为当前项目\",\"aria\":\"把「空项目」设为当前项目\",\"title\":\"把「空项目」设为当前项目\",\"disabled\":false,\"tabIndex\":0,\"type\":\"button\"}},\"active\":\"P101\",\"cfgLast\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"\",\"cfgSame\":true}"
     },
     {
       "name": "列表普通点击已激活行标题：仅进入「多工程压力片」详情查看；当前激活保持 P101、config 未写入/未变化、无「已设为当前项目」toast；详情页头显示 disabled「当前激活」状态",
       "pass": true,
-      "detail": "{\"click\":{\"ok\":true,\"x\":512,\"y\":388,\"hit\":\"DIV.w-name|\"},\"ready\":true,\"head\":{\"page\":\"detail\",\"name\":\"多工程压力片\",\"cur\":true,\"headerActive\":\"当前激活\",\"btn\":null},\"active\":\"P101\",\"cfgLast\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"\",\"cfgSame\":true}"
+      "detail": "{\"click\":{\"ok\":true,\"x\":512,\"y\":388,\"hit\":\"DIV.w-name|\"},\"ready\":true,\"head\":{\"page\":\"detail\",\"name\":\"多工程压力片\",\"cur\":true,\"headerActive\":\"当前激活\",\"btn\":null},\"active\":\"P101\",\"cfgLast\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"\",\"cfgSame\":true}"
     },
     {
       "name": "列表点击显式「设为当前项目」（P102）：当前激活切换到 P102（唯一 is-active 标记移动）、config.lastProjectPath 持久化为 P102、页面停留在全部项目并提示「已设为当前项目：P102 产品宣传片」；旧激活 P101 恢复为可点「设为当前项目」",
       "pass": true,
-      "detail": "{\"click\":{\"ok\":true,\"x\":1165,\"y\":493,\"hit\":\"BUTTON.w-set|set-active:\"},\"switched\":true,\"state\":{\"page\":\"all\",\"present\":true,\"listMode\":true,\"cardsMode\":false,\"activeRows\":1,\"activeCards\":0,\"activeRow\":{\"id\":\"P102\",\"pill\":\"当前激活\",\"setBtn\":false},\"activeCard\":null,\"activeId\":\"P102\",\"toast\":\"已设为当前项目：P102 产品宣传片\"},\"cfgLast\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P102_20261217_新岚科技_产品宣传片\",\"toast\":\"已设为当前项目：P102 产品宣传片\",\"swapped\":{\"b101\":{\"text\":\"设为当前项目\",\"aria\":\"把「多工程压力片」设为当前项目\"},\"p102SetBtn\":false,\"p102Pill\":\"当前激活\"}}"
+      "detail": "{\"click\":{\"ok\":true,\"x\":1165,\"y\":493,\"hit\":\"BUTTON.w-set|set-active:\"},\"switched\":true,\"state\":{\"page\":\"all\",\"present\":true,\"listMode\":true,\"cardsMode\":false,\"activeRows\":1,\"activeCards\":0,\"activeRow\":{\"id\":\"P102\",\"pill\":\"当前激活\",\"setBtn\":false},\"activeCard\":null,\"activeId\":\"P102\",\"toast\":\"已设为当前项目：P102 产品宣传片\"},\"cfgLast\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P102_20261217_新岚科技_产品宣传片\",\"toast\":\"已设为当前项目：P102 产品宣传片\",\"swapped\":{\"b101\":{\"text\":\"设为当前项目\",\"aria\":\"把「多工程压力片」设为当前项目\"},\"p102SetBtn\":false,\"p102Pill\":\"当前激活\"}}"
     },
     {
       "name": "列表「设为当前项目」按钮键盘可达：真实聚焦 P101 行按钮按 Space 即切回 P101、唯一 is-active 标记移动、config.lastProjectPath 持久化 P101、toast 确认",
       "pass": true,
-      "detail": "{\"key\":{\"ok\":true,\"focusOk\":true,\"active\":{\"tag\":\"BODY\",\"focusKey\":\"\",\"seg\":\"\",\"val\":\"\",\"emark\":\"\",\"ekind\":\"\",\"act\":\"\",\"dv\":\"\",\"ocat\":\"\",\"pressed\":null,\"selected\":null,\"connected\":true,\"cls\":\"\"},\"old\":{\"connected\":false,\"same\":false,\"act\":\"set-active\",\"focusKey\":\"\"},\"before\":{\"winX\":0,\"winY\":0,\"docLeft\":0,\"docTop\":0,\"bodyLeft\":0,\"bodyTop\":0,\"listLeft\":0,\"listTop\":0,\"tableLeft\":0},\"after\":{\"winX\":0,\"winY\":0,\"docLeft\":0,\"docTop\":0,\"bodyLeft\":0,\"bodyTop\":0,\"listLeft\":0,\"listTop\":0,\"tableLeft\":0},\"focusLog\":[],\"focusCalls\":0},\"ready\":true,\"state\":{\"page\":\"all\",\"present\":true,\"listMode\":true,\"cardsMode\":false,\"activeRows\":1,\"activeCards\":0,\"activeRow\":{\"id\":\"P101\",\"pill\":\"当前激活\",\"setBtn\":false},\"activeCard\":null,\"activeId\":\"P101\",\"toast\":\"已设为当前项目：P101 多工程压力片\"},\"cfgLast\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"已设为当前项目：P101 多工程压力片\"}"
+      "detail": "{\"key\":{\"ok\":true,\"focusOk\":true,\"active\":{\"tag\":\"BODY\",\"focusKey\":\"\",\"seg\":\"\",\"val\":\"\",\"emark\":\"\",\"ekind\":\"\",\"act\":\"\",\"dv\":\"\",\"ocat\":\"\",\"pressed\":null,\"selected\":null,\"connected\":true,\"cls\":\"\"},\"old\":{\"connected\":false,\"same\":false,\"act\":\"set-active\",\"focusKey\":\"\"},\"before\":{\"winX\":0,\"winY\":0,\"docLeft\":0,\"docTop\":0,\"bodyLeft\":0,\"bodyTop\":0,\"listLeft\":0,\"listTop\":0,\"tableLeft\":0},\"after\":{\"winX\":0,\"winY\":0,\"docLeft\":0,\"docTop\":0,\"bodyLeft\":0,\"bodyTop\":0,\"listLeft\":0,\"listTop\":0,\"tableLeft\":0},\"focusLog\":[],\"focusCalls\":0},\"ready\":true,\"state\":{\"page\":\"all\",\"present\":true,\"listMode\":true,\"cardsMode\":false,\"activeRows\":1,\"activeCards\":0,\"activeRow\":{\"id\":\"P101\",\"pill\":\"当前激活\",\"setBtn\":false},\"activeCard\":null,\"activeId\":\"P101\",\"toast\":\"已设为当前项目：P101 多工程压力片\"},\"cfgLast\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"已设为当前项目：P101 多工程压力片\"}"
     },
     {
       "name": "列表行内嵌套按钮（模拟标记按钮，data-act≠set-active）点击：不冒泡到行级 data-proj，不进入详情、不切换当前激活（仍 P101）、不写 config、无 toast",
@@ -986,37 +1006,37 @@
     {
       "name": "卡片普通点击非激活卡封面：仅进入「产品宣传片」详情查看；当前激活保持 P101、config 未写入/未变化、无「已设为当前项目」toast；详情页头提供显式「设为当前项目」按钮",
       "pass": true,
-      "detail": "{\"click\":{\"ok\":true,\"x\":171,\"y\":496,\"hit\":\"svg.[object SVGAnimatedString]|\"},\"ready\":true,\"head\":{\"page\":\"detail\",\"name\":\"产品宣传片\",\"cur\":false,\"headerActive\":\"\",\"btn\":{\"tag\":\"BUTTON\",\"text\":\"设为当前项目\",\"aria\":\"把「产品宣传片」设为当前项目\",\"title\":\"把「产品宣传片」设为当前项目\",\"disabled\":false,\"tabIndex\":0,\"type\":\"button\"}},\"active\":\"P101\",\"cfgLast\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"\",\"cfgSame\":true}"
+      "detail": "{\"click\":{\"ok\":true,\"x\":171,\"y\":496,\"hit\":\"svg.[object SVGAnimatedString]|\"},\"ready\":true,\"head\":{\"page\":\"detail\",\"name\":\"产品宣传片\",\"cur\":false,\"headerActive\":\"\",\"btn\":{\"tag\":\"BUTTON\",\"text\":\"设为当前项目\",\"aria\":\"把「产品宣传片」设为当前项目\",\"title\":\"把「产品宣传片」设为当前项目\",\"disabled\":false,\"tabIndex\":0,\"type\":\"button\"}},\"active\":\"P101\",\"cfgLast\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"\",\"cfgSame\":true}"
     },
     {
       "name": "卡片普通点击非激活卡标题：仅进入「发布会」详情查看；当前激活保持 P101、config 未写入/未变化、无「已设为当前项目」toast；详情页头提供显式「设为当前项目」按钮",
       "pass": true,
-      "detail": "{\"click\":{\"ok\":true,\"x\":373,\"y\":565,\"hit\":\"SPAN.wcard-name|\"},\"ready\":true,\"head\":{\"page\":\"detail\",\"name\":\"发布会\",\"cur\":false,\"headerActive\":\"\",\"btn\":{\"tag\":\"BUTTON\",\"text\":\"设为当前项目\",\"aria\":\"把「发布会」设为当前项目\",\"title\":\"把「发布会」设为当前项目\",\"disabled\":false,\"tabIndex\":0,\"type\":\"button\"}},\"active\":\"P101\",\"cfgLast\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"\",\"cfgSame\":true}"
+      "detail": "{\"click\":{\"ok\":true,\"x\":373,\"y\":565,\"hit\":\"SPAN.wcard-name|\"},\"ready\":true,\"head\":{\"page\":\"detail\",\"name\":\"发布会\",\"cur\":false,\"headerActive\":\"\",\"btn\":{\"tag\":\"BUTTON\",\"text\":\"设为当前项目\",\"aria\":\"把「发布会」设为当前项目\",\"title\":\"把「发布会」设为当前项目\",\"disabled\":false,\"tabIndex\":0,\"type\":\"button\"}},\"active\":\"P101\",\"cfgLast\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"\",\"cfgSame\":true}"
     },
     {
       "name": "卡片普通点击非激活卡元信息/空白：仅进入「空项目」详情查看；当前激活保持 P101、config 未写入/未变化、无「已设为当前项目」toast；详情页头提供显式「设为当前项目」按钮",
       "pass": true,
-      "detail": "{\"click\":{\"ok\":true,\"x\":484,\"y\":347,\"hit\":\"DIV.wcard-meta|\"},\"ready\":true,\"head\":{\"page\":\"detail\",\"name\":\"空项目\",\"cur\":false,\"headerActive\":\"\",\"btn\":{\"tag\":\"BUTTON\",\"text\":\"设为当前项目\",\"aria\":\"把「空项目」设为当前项目\",\"title\":\"把「空项目」设为当前项目\",\"disabled\":false,\"tabIndex\":0,\"type\":\"button\"}},\"active\":\"P101\",\"cfgLast\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"\",\"cfgSame\":true}"
+      "detail": "{\"click\":{\"ok\":true,\"x\":484,\"y\":347,\"hit\":\"DIV.wcard-meta|\"},\"ready\":true,\"head\":{\"page\":\"detail\",\"name\":\"空项目\",\"cur\":false,\"headerActive\":\"\",\"btn\":{\"tag\":\"BUTTON\",\"text\":\"设为当前项目\",\"aria\":\"把「空项目」设为当前项目\",\"title\":\"把「空项目」设为当前项目\",\"disabled\":false,\"tabIndex\":0,\"type\":\"button\"}},\"active\":\"P101\",\"cfgLast\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"\",\"cfgSame\":true}"
     },
     {
       "name": "卡片普通点击已激活卡封面：仅进入「多工程压力片」详情查看；当前激活保持 P101、config 未写入/未变化、无「已设为当前项目」toast；详情页头显示 disabled「当前激活」状态",
       "pass": true,
-      "detail": "{\"click\":{\"ok\":true,\"x\":796,\"y\":257,\"hit\":\"svg.[object SVGAnimatedString]|\"},\"ready\":true,\"head\":{\"page\":\"detail\",\"name\":\"多工程压力片\",\"cur\":true,\"headerActive\":\"当前激活\",\"btn\":null},\"active\":\"P101\",\"cfgLast\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"\",\"cfgSame\":true}"
+      "detail": "{\"click\":{\"ok\":true,\"x\":796,\"y\":257,\"hit\":\"svg.[object SVGAnimatedString]|\"},\"ready\":true,\"head\":{\"page\":\"detail\",\"name\":\"多工程压力片\",\"cur\":true,\"headerActive\":\"当前激活\",\"btn\":null},\"active\":\"P101\",\"cfgLast\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"\",\"cfgSame\":true}"
     },
     {
       "name": "卡片点击显式「设为当前项目」（P102）：当前激活切到 P102（唯一 is-current、徽标/页脚当前激活）、config.lastProjectPath 持久化 P102、停留在全部项目并 toast；旧激活 P101 卡片出现「设为当前项目」按钮",
       "pass": true,
-      "detail": "{\"click\":{\"ok\":true,\"x\":270,\"y\":613,\"hit\":\"BUTTON.wcard-set|set-active:\"},\"switched\":true,\"state\":{\"page\":\"all\",\"present\":true,\"listMode\":false,\"cardsMode\":true,\"activeRows\":0,\"activeCards\":1,\"activeRow\":null,\"activeCard\":{\"id\":\"P102\",\"on\":\"当前激活\",\"badge\":\"当前激活\",\"setBtn\":false},\"activeId\":\"P102\",\"toast\":\"已设为当前项目：P102 产品宣传片\"},\"cfgLast\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P102_20261217_新岚科技_产品宣传片\",\"toast\":\"已设为当前项目：P102 产品宣传片\",\"swapped\":{\"b101\":{\"text\":\"设为当前项目\",\"aria\":\"把「多工程压力片」设为当前项目\"},\"p102SetBtn\":false,\"p102On\":\"当前激活\",\"p102BadgeCurrent\":true}}"
+      "detail": "{\"click\":{\"ok\":true,\"x\":270,\"y\":613,\"hit\":\"BUTTON.wcard-set|set-active:\"},\"switched\":true,\"state\":{\"page\":\"all\",\"present\":true,\"listMode\":false,\"cardsMode\":true,\"activeRows\":0,\"activeCards\":1,\"activeRow\":null,\"activeCard\":{\"id\":\"P102\",\"on\":\"当前激活\",\"badge\":\"当前激活\",\"setBtn\":false},\"activeId\":\"P102\",\"toast\":\"已设为当前项目：P102 产品宣传片\"},\"cfgLast\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P102_20261217_新岚科技_产品宣传片\",\"toast\":\"已设为当前项目：P102 产品宣传片\",\"swapped\":{\"b101\":{\"text\":\"设为当前项目\",\"aria\":\"把「多工程压力片」设为当前项目\"},\"p102SetBtn\":false,\"p102On\":\"当前激活\",\"p102BadgeCurrent\":true}}"
     },
     {
       "name": "卡片「设为当前项目」按钮键盘可达：真实聚焦 P101 卡片按钮按 Space 即切回 P101、唯一 is-current 移动、config.lastProjectPath 持久化 P101、toast 确认",
       "pass": true,
-      "detail": "{\"key\":{\"ok\":true,\"focusOk\":true,\"active\":{\"tag\":\"BODY\",\"focusKey\":\"\",\"seg\":\"\",\"val\":\"\",\"emark\":\"\",\"ekind\":\"\",\"act\":\"\",\"dv\":\"\",\"ocat\":\"\",\"pressed\":null,\"selected\":null,\"connected\":true,\"cls\":\"\"},\"old\":{\"connected\":false,\"same\":false,\"act\":\"set-active\",\"focusKey\":\"\"},\"before\":{\"winX\":0,\"winY\":0,\"docLeft\":0,\"docTop\":0,\"bodyLeft\":0,\"bodyTop\":0,\"listLeft\":0,\"listTop\":0,\"tableLeft\":0},\"after\":{\"winX\":0,\"winY\":0,\"docLeft\":0,\"docTop\":0,\"bodyLeft\":0,\"bodyTop\":0,\"listLeft\":0,\"listTop\":0,\"tableLeft\":0},\"focusLog\":[],\"focusCalls\":0},\"ready\":true,\"state\":{\"page\":\"all\",\"present\":true,\"listMode\":false,\"cardsMode\":true,\"activeRows\":0,\"activeCards\":1,\"activeRow\":null,\"activeCard\":{\"id\":\"P101\",\"on\":\"当前激活\",\"badge\":\"当前激活\",\"setBtn\":false},\"activeId\":\"P101\",\"toast\":\"已设为当前项目：P101 多工程压力片\"},\"cfgLast\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"已设为当前项目：P101 多工程压力片\"}"
+      "detail": "{\"key\":{\"ok\":true,\"focusOk\":true,\"active\":{\"tag\":\"BODY\",\"focusKey\":\"\",\"seg\":\"\",\"val\":\"\",\"emark\":\"\",\"ekind\":\"\",\"act\":\"\",\"dv\":\"\",\"ocat\":\"\",\"pressed\":null,\"selected\":null,\"connected\":true,\"cls\":\"\"},\"old\":{\"connected\":false,\"same\":false,\"act\":\"set-active\",\"focusKey\":\"\"},\"before\":{\"winX\":0,\"winY\":0,\"docLeft\":0,\"docTop\":0,\"bodyLeft\":0,\"bodyTop\":0,\"listLeft\":0,\"listTop\":0,\"tableLeft\":0},\"after\":{\"winX\":0,\"winY\":0,\"docLeft\":0,\"docTop\":0,\"bodyLeft\":0,\"bodyTop\":0,\"listLeft\":0,\"listTop\":0,\"tableLeft\":0},\"focusLog\":[],\"focusCalls\":0},\"ready\":true,\"state\":{\"page\":\"all\",\"present\":true,\"listMode\":false,\"cardsMode\":true,\"activeRows\":0,\"activeCards\":1,\"activeRow\":null,\"activeCard\":{\"id\":\"P101\",\"on\":\"当前激活\",\"badge\":\"当前激活\",\"setBtn\":false},\"activeId\":\"P101\",\"toast\":\"已设为当前项目：P101 多工程压力片\"},\"cfgLast\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"已设为当前项目：P101 多工程压力片\"}"
     },
     {
       "name": "卡片箭头按钮（进入项目详情）普通点击：只进入 P102 详情查看，不切换当前激活（仍 P101）、不写 config、无 toast",
       "pass": true,
-      "detail": "{\"click\":{\"ok\":true,\"x\":301,\"y\":565,\"hit\":\"path.[object SVGAnimatedString]|\"},\"ready\":true,\"head\":{\"page\":\"detail\",\"name\":\"产品宣传片\",\"cur\":false,\"headerActive\":\"\",\"btn\":{\"tag\":\"BUTTON\",\"text\":\"设为当前项目\",\"aria\":\"把「产品宣传片」设为当前项目\",\"title\":\"把「产品宣传片」设为当前项目\",\"disabled\":false,\"tabIndex\":0,\"type\":\"button\"}},\"active\":\"P101\",\"cfgLast\":\"D:\\\\pst-p3-fix\\\\tmp\\\\ql-after\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"\",\"cfgSame\":true}"
+      "detail": "{\"click\":{\"ok\":true,\"x\":301,\"y\":565,\"hit\":\"path.[object SVGAnimatedString]|\"},\"ready\":true,\"head\":{\"page\":\"detail\",\"name\":\"产品宣传片\",\"cur\":false,\"headerActive\":\"\",\"btn\":{\"tag\":\"BUTTON\",\"text\":\"设为当前项目\",\"aria\":\"把「产品宣传片」设为当前项目\",\"title\":\"把「产品宣传片」设为当前项目\",\"disabled\":false,\"tabIndex\":0,\"type\":\"button\"}},\"active\":\"P101\",\"cfgLast\":\"D:\\\\pst-filter-layout\\\\ql-final\\\\tmp\\\\projects\\\\P101_20261218_星河汽车_多工程压力片\",\"toast\":\"\",\"cfgSame\":true}"
     },
     {
       "name": "卡片内嵌套按钮（模拟标记按钮，data-act≠set-active）点击：不冒泡到卡片 data-proj，不进入详情、不切换当前激活（仍 P101）、不写 config、无 toast",
@@ -1071,12 +1091,12 @@
   "pageErrors": [],
   "quicklocate": {
     "scenario": "5 projects (incl. P105 empty long-client) / P101 13 engineering (main 2, key 3, test 2 incl. 00_测试草稿 default test, unmarked 6); detail/recent mark filters + symmetric counts + keyboard focus + active project Inverted Dossier emphasis (light/dark, jade/indigo/graphite, 1100 long-client ellipsis, hover, collapse/expand) + click interaction",
-    "userData": "D:\\pst-p3-fix\\tmp\\ql-after\\userdata",
-    "e2eRoot": "D:\\pst-p3-fix\\tmp\\ql-after\\projects",
+    "userData": "D:\\pst-filter-layout\\ql-final\\tmp\\userdata",
+    "e2eRoot": "D:\\pst-filter-layout\\ql-final\\tmp\\projects",
     "window": {
       "width": 1280,
       "height": 900
     }
   },
-  "finishedAt": "2026-12-19T08:32:44.593Z"
+  "finishedAt": "2026-12-19T10:30:01.661Z"
 }

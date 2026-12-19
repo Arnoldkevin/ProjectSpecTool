@@ -712,6 +712,7 @@ function recentView(){
   '</div>';
 
   // RC23：搜索框移到「分组 / 相对 / 按周 / 按月」下一行的右端；左侧保留类型筛选与「只看当前项目」。
+  // 筛选栏布局：标记筛选与类型筛选分开 —— 左侧只留类型按钮与「只看当前项目」，右侧把「标记」筛选和搜索框收成一组（窄窗整组换行并右对齐）。
   var toolbar = '<div class="toolbar recent-toolbar">' +
     '<div class="seg" role="group" aria-label="按软件筛选">' +
       [['all','全部'],['AE','AE'],['C4D','C4D'],['BL','BL'],['PR','PR']].map(function(o){
@@ -720,8 +721,10 @@ function recentView(){
     '</div>' +
     '<button class="toggle" type="button" data-act="only-active" data-focus-key="recent-only-active">' +
       '<span class="sw" role="switch" aria-checked="' + (S.onlyActive ? 'true' : 'false') + '" aria-label="只看当前项目"></span>只看当前项目</button>' +
-    recentMarkControlHtml() +
-    searchBox('recent', S.query.recent, '搜索工程名、路径或备注') +
+    '<div class="recent-tb-right">' +
+      recentMarkControlHtml() +
+      searchBox('recent', S.query.recent, '搜索工程名、路径或备注') +
+    '</div>' +
   '</div>';
 
   var it = S.selected ? itemOf(S.selected) : null;
@@ -1344,7 +1347,10 @@ function detailView(){
         var on = S.detailKind === k;
         return '<button type="button" class="fchip' + (on ? ' is-on' : '') + '" data-ekind="' + k + '" data-focus-key="detail-kind-' + k + '" aria-pressed="' + on + '">' + k + '<span class="n">' + (kinds[k] || 0) + '</span></button>';
       }).join('') + '</div>';
-    filterRow = '<div class="filterrow">' + engChips + detailMarkFilterHtml(p) + searchBox('detail', S.query.detail, '搜索工程名、路径或备注') + '</div>';
+    // 筛选栏布局：类型组靠左；「标记」组与搜索框收进右侧组，宽屏与类型组明显分开，窄内容区整组换行并右对齐。
+    filterRow = '<div class="filterrow">' + engChips +
+      '<div class="fright">' + detailMarkFilterHtml(p) + searchBox('detail', S.query.detail, '搜索工程名、路径或备注') + '</div>' +
+    '</div>';
     var groups = timeGroupsOf(engs, null, timeGroupMode());
     var engTable = engs.length ? '<div class="thead thead-eng thead-flat">' +
       '<div>标记</div><div>工程</div><div>类型</div><div class="r">最近修改</div><div class="r">大小</div></div>' +

@@ -319,6 +319,110 @@ async function runRegression(ctx) {
   const locateUiGone = () => js('(function(){return {bar:!!document.querySelector(".locatebar"),btn:!!document.querySelector(".locbtn"),located:!!document.querySelector(".erow.is-located"),attr:!!document.querySelector("[data-act=\\"locate-mark\\"]")};})()');
   const sumGroups = arr => (arr || []).reduce((a, t) => a + (parseInt(t, 10) || 0), 0);
 
+  /* 筛选栏布局：筛选栏分组布局实测（真实 getBoundingClientRect / getComputedStyle）。
+     recentSplitAudit：最近改动工具条 —— 类型组 + 只看当前 / 右侧组（标记 + 搜索）。
+     detailSplitAudit：详情工程筛选行 —— 左侧类型组 / 右侧组（标记 + 搜索）。 */
+  const recentSplitAudit = () => js(`(function(){
+    var tb = document.querySelector('.page[data-page="recent"] .toolbar.recent-toolbar');
+    if (!tb) return null;
+    var tr = tb.getBoundingClientRect();
+    var cs = getComputedStyle(tb);
+    var padL = parseFloat(cs.paddingLeft) || 0, padR = parseFloat(cs.paddingRight) || 0;
+    var box = function(el){ if (!el) return null; var r = el.getBoundingClientRect(); return { l:Math.round(r.left), r:Math.round(r.right), t:Math.round(r.top), b:Math.round(r.bottom), w:Math.round(r.width), h:Math.round(r.height) }; };
+    var kind = box(tb.querySelector('.seg'));
+    var toggle = box(tb.querySelector('.toggle'));
+    var mark = box(tb.querySelector('.markctl'));
+    var markSeg = box(tb.querySelector('.markctl .seg'));
+    var markLabel = box(tb.querySelector('.markctl .grpctl-label'));
+    var search = box(tb.querySelector('.search'));
+    var chips = Array.prototype.map.call(tb.querySelectorAll('.markctl [data-seg="mark"]'), function(b){ var r = b.getBoundingClientRect(); return { l:Math.round(r.left), r:Math.round(r.right), t:Math.round(r.top), b:Math.round(r.bottom), w:Math.round(r.width), h:Math.round(r.height) }; });
+    var boxes = { kind:kind, toggle:toggle, mark:mark, markSeg:markSeg, markLabel:markLabel, search:search };
+    var keys = Object.keys(boxes);
+    var inside = function(b){ return !!b && b.l >= tr.left - 1 && b.r <= tr.right + 1 && b.t >= tr.top - 1 && b.b <= tr.bottom + 1 && b.l >= -1 && b.r <= window.innerWidth + 1; };
+    var ov = function(a, b){ return !!a && !!b && a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1; };
+    var overlaps = [];
+    for (var i = 0; i < keys.length; i++) for (var j = i + 1; j < keys.length; j++) {
+      var ka = keys[i], kb = keys[j];
+      /* 父容器 mark 与自身标签 / 内部 seg 天然包含，不算重叠 */
+      if ((ka === 'mark' && (kb === 'markSeg' || kb === 'markLabel')) || (kb === 'mark' && (ka === 'markSeg' || ka === 'markLabel'))) continue;
+      if (ov(boxes[ka], boxes[kb])) overlaps.push(ka + '/' + kb);
+    }
+    for (var c = 0; c < chips.length; c++) for (var d = c + 1; d < chips.length; d++) if (ov(chips[c], chips[d])) overlaps.push('chip' + c + '/chip' + d);
+    var chipsRow = chips.length > 0 && chips.every(function(x){ return Math.abs(x.t - chips[0].t) <= 1 && Math.abs(x.b - chips[0].b) <= 1; });
+    var markIntact = !!(mark && markLabel && markSeg && chips.length === 4 && chipsRow && mark.h <= 40 &&
+      markLabel.l >= mark.l - 1 && markLabel.r <= chips[0].l + 1 &&
+      chips.every(function(x){ return x.l >= mark.l - 1 && x.r <= mark.r + 1 && x.t >= mark.t - 1 && x.b <= mark.b + 1 && x.h >= 24 && x.h <= 32; }));
+    return {
+      winW: window.innerWidth,
+      tb: { l:Math.round(tr.left), r:Math.round(tr.right), t:Math.round(tr.top), b:Math.round(tr.bottom), w:Math.round(tr.width), h:Math.round(tr.height), client:tb.clientWidth, scroll:tb.scrollWidth, overflow:tb.scrollWidth > tb.clientWidth + 1, padL:Math.round(padL), padR:Math.round(padR) },
+      boxes: boxes, chips: chips, overlaps: overlaps, markIntact: markIntact,
+      gapKindMark: kind && mark ? Math.round(mark.l - kind.r) : -1,
+      gapToggleMark: toggle && mark ? Math.round(mark.l - toggle.r) : -1,
+      gapMarkSearch: mark && search ? Math.round(search.l - mark.r) : -1,
+      kindLeftOfMark: !!(kind && mark && mark.l > kind.r),
+      markNearRight: !!(mark && search && mark.r <= search.l + 1 && (mark.l + mark.r) / 2 > (tr.left + tr.right) / 2),
+      searchRightAligned: !!(search && Math.abs(search.r - (tr.right - padR)) <= 2),
+      kindLeftAligned: !!(kind && Math.abs(kind.l - (tr.left + padL)) <= 2),
+      singleRow: !!(kind && toggle && mark && search && Math.abs(kind.t - toggle.t) <= 2 && Math.abs(kind.t - mark.t) <= 2 && Math.abs(kind.t - search.t) <= 2),
+      allInside: keys.every(function(k){ return inside(boxes[k]); }) && chips.every(inside),
+      docOverflow: document.documentElement.scrollWidth > window.innerWidth + 1
+    };
+  })()`);
+  const detailSplitAudit = () => js(`(function(){
+    var fr = document.querySelector('.page-detail .filterrow');
+    if (!fr) return null;
+    var rr = fr.getBoundingClientRect();
+    var cs = getComputedStyle(fr);
+    var padL = parseFloat(cs.paddingLeft) || 0, padR = parseFloat(cs.paddingRight) || 0;
+    var content = document.querySelector('.page-detail .content');
+    var cr = content ? content.getBoundingClientRect() : null;
+    var segbar = document.querySelector('.page-detail .secbar .seg');
+    var box = function(el){ if (!el) return null; var r = el.getBoundingClientRect(); return { l:Math.round(r.left), r:Math.round(r.right), t:Math.round(r.top), b:Math.round(r.bottom), w:Math.round(r.width), h:Math.round(r.height) }; };
+    var kindEl = fr.querySelector('.fchips:not(.markf)');
+    var markEl = fr.querySelector('.markf');
+    var labelEl = markEl ? markEl.querySelector('.grpctl-label') : null;
+    var searchEl = fr.querySelector('.search');
+    var kind = box(kindEl), mark = box(markEl), markLabel = box(labelEl), search = box(searchEl);
+    var chips = Array.prototype.map.call(fr.querySelectorAll('.markf [data-emark]'), function(b){ var r = b.getBoundingClientRect(); return { l:Math.round(r.left), r:Math.round(r.right), t:Math.round(r.top), b:Math.round(r.bottom), w:Math.round(r.width), h:Math.round(r.height) }; });
+    var kindChips = Array.prototype.map.call(fr.querySelectorAll('[data-ekind]'), function(b){ var r = b.getBoundingClientRect(); return { l:Math.round(r.left), r:Math.round(r.right), t:Math.round(r.top), b:Math.round(r.bottom), w:Math.round(r.width), h:Math.round(r.height) }; });
+    var boxes = { kind:kind, mark:mark, markLabel:markLabel, search:search };
+    var keys = Object.keys(boxes);
+    var inside = function(b){ return !!b && b.l >= rr.left - 1 && b.r <= rr.right + 1 && b.t >= rr.top - 1 && b.b <= rr.bottom + 1 && b.l >= -1 && b.r <= window.innerWidth + 1; };
+    var ov = function(a, b){ return !!a && !!b && a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1; };
+    var overlaps = [];
+    for (var i = 0; i < keys.length; i++) for (var j = i + 1; j < keys.length; j++) {
+      var ka = keys[i], kb = keys[j];
+      /* 父容器 mark 与其内部标签天然包含，不算重叠 */
+      if ((ka === 'mark' && kb === 'markLabel') || (kb === 'mark' && ka === 'markLabel')) continue;
+      if (ov(boxes[ka], boxes[kb])) overlaps.push(ka + '/' + kb);
+    }
+    var allChips = chips.concat(kindChips);
+    for (var c = 0; c < allChips.length; c++) for (var d = c + 1; d < allChips.length; d++) if (ov(allChips[c], allChips[d])) overlaps.push('chip' + c + '/chip' + d);
+    if (markLabel && chips.length && ov(markLabel, chips[0])) overlaps.push('markLabel/chip0');
+    var chipsRow = chips.length === 4 && chips.every(function(x){ return Math.abs(x.t - chips[0].t) <= 1 && Math.abs(x.b - chips[0].b) <= 1; });
+    var markIntact = !!(mark && markLabel && chips.length === 4 && chipsRow && mark.h <= 40 &&
+      markLabel.l >= mark.l - 1 && markLabel.r <= chips[0].l + 1 &&
+      chips.every(function(x, idx){ return x.l >= mark.l - 1 && x.r <= mark.r + 1 && x.t >= mark.t - 1 && x.b <= mark.b + 1 && x.h >= 24 && x.h <= 32 && (idx === 0 || x.l >= chips[idx - 1].r - 1); }));
+    return {
+      winW: window.innerWidth,
+      fr: { l:Math.round(rr.left), r:Math.round(rr.right), t:Math.round(rr.top), b:Math.round(rr.bottom), w:Math.round(rr.width), h:Math.round(rr.height), client:fr.clientWidth, scroll:fr.scrollWidth, overflow:fr.scrollWidth > fr.clientWidth + 1, padL:Math.round(padL), padR:Math.round(padR) },
+      content: { client:content ? content.clientWidth : -1, scroll:content ? content.scrollWidth : -1, overflow:content ? content.scrollWidth > content.clientWidth + 1 : true, rect:cr ? { l:Math.round(cr.left), r:Math.round(cr.right), w:Math.round(cr.width) } : null },
+      boxes: boxes, chips: chips, overlaps: overlaps, markIntact: markIntact,
+      gapKindMark: kind && mark ? Math.round(mark.l - kind.r) : -1,
+      gapMarkSearch: mark && search ? Math.round(search.l - mark.r) : -1,
+      kindLeftOfMark: !!(kind && mark && mark.l > kind.r),
+      markNearRight: !!(mark && search && mark.r <= search.l + 1 && (mark.l + mark.r) / 2 > (rr.left + rr.right) / 2),
+      searchRightAligned: !!(search && Math.abs(search.r - (rr.right - padR)) <= 2),
+      kindLeftAligned: !!(kind && Math.abs(kind.l - (rr.left + padL)) <= 2),
+      kindMarkSameRow: !!(kind && mark && Math.abs(kind.t - mark.t) <= 2 && Math.abs(kind.b - mark.b) <= 2),
+      markSearchSameRow: !!(mark && search && Math.abs(mark.t - search.t) <= 2 && Math.abs(mark.b - search.b) <= 2),
+      markBelowKind: !!(kind && mark && mark.t >= kind.b + 4),
+      allInside: keys.every(function(k){ return inside(boxes[k]); }) && allChips.every(inside),
+      segGap: (function(){ if (!segbar || !kindChips.length) return -99; return Math.round(kindChips[0].t - segbar.getBoundingClientRect().bottom); })(),
+      docOverflow: document.documentElement.scrollWidth > window.innerWidth + 1
+    };
+  })()`);
+
   const body = async () => {
     try {
       /* 页面 JS 错误钩子（window error / unhandledrejection），收尾断言 pageErrors=[]。 */
@@ -380,6 +484,16 @@ async function runRegression(ctx) {
       const rcToolbarBox = await js('(function(){var tb=document.querySelector(".toolbar.recent-toolbar");if(!tb)return null;var tr=tb.getBoundingClientRect();var chips=Array.prototype.map.call(tb.querySelectorAll(".markctl .seg button"),function(b){var r=b.getBoundingClientRect();return {l:Math.round(r.left),r:Math.round(r.right),t:Math.round(r.top),b:Math.round(r.bottom),w:Math.round(r.width),h:Math.round(r.height),inside:r.left>=tr.left-1&&r.right<=tr.right+1};});return {tb:{l:Math.round(tr.left),r:Math.round(tr.right),w:Math.round(tr.width)},chips:chips,label:!!tb.querySelector(".markctl .grpctl-label")};})()');
       check(!!rcToolbarBox && rcToolbarBox.label && rcToolbarBox.chips.length === 4 && rcToolbarBox.chips.every(c => c.inside && c.w >= 28 && c.h >= 24),
         '「标记」筛选与工具条均在可视区域内', JSON.stringify(rcToolbarBox));
+
+      /* 筛选栏布局：1280 最近改动 —— 类型组靠左，标记组与搜索框靠右成组，两组间隔明显、无重叠/溢出 */
+      const rcSplit1280 = await recentSplitAudit();
+      check(rcSplit1280 && rcSplit1280.winW === 1280 && rcSplit1280.kindLeftAligned && rcSplit1280.kindLeftOfMark &&
+        rcSplit1280.gapKindMark >= 24 && rcSplit1280.gapToggleMark >= 24 &&
+        rcSplit1280.gapMarkSearch >= 0 && rcSplit1280.gapMarkSearch <= 16 && rcSplit1280.markNearRight && rcSplit1280.searchRightAligned &&
+        rcSplit1280.singleRow && rcSplit1280.markIntact && rcSplit1280.overlaps.length === 0 && rcSplit1280.allInside &&
+        rcSplit1280.tb.overflow === false && rcSplit1280.docOverflow === false,
+        '1280 最近改动布局：类型靠左、标记+搜索靠右成组，类型组右缘到标记组左缘间隔 ≥24px，无重叠无溢出',
+        JSON.stringify({ gapKindMark: rcSplit1280 && rcSplit1280.gapKindMark, gapToggleMark: rcSplit1280 && rcSplit1280.gapToggleMark, gapMarkSearch: rcSplit1280 && rcSplit1280.gapMarkSearch, kind: rcSplit1280 && rcSplit1280.boxes.kind, mark: rcSplit1280 && rcSplit1280.boxes.mark, search: rcSplit1280 && rcSplit1280.boxes.search, overlaps: rcSplit1280 && rcSplit1280.overlaps, overflow: rcSplit1280 && rcSplit1280.tb.overflow }));
 
       /* RC23 回归：页头/工具条/无表头/无左侧竖线/无阴影/对比度 */
       const rha = await js('window.__pst.recentHeaderAudit()');
@@ -770,6 +884,17 @@ async function runRegression(ctx) {
       check(lm0 && lm0.table && lm0.table.overflow === false && (lm0.insp < 0 || lm0.insp === 0), 'RC23 详情工程表在 1280 无横向溢出', JSON.stringify(lm0));
       const segGap0 = await js('(function(){var s=document.querySelector(".page-detail .secbar .seg"),c=document.querySelector(".page-detail .filterrow .fchip");if(!s||!c)return -1;return Math.round(c.getBoundingClientRect().top-s.getBoundingClientRect().bottom);})()');
       check(segGap0 === 24, '详情分段与筛选行间距仍为 24px', segGap0);
+
+      /* 筛选栏布局：1280 详情筛选行 —— 类型靠左，标记 + 搜索靠右成组，类型组右缘到标记组左缘间隔明显 */
+      const dSplit1280 = await detailSplitAudit();
+      check(dSplit1280 && dSplit1280.winW === 1280 && dSplit1280.fr.overflow === false && dSplit1280.fr.scroll <= dSplit1280.fr.client &&
+        dSplit1280.content.overflow === false && dSplit1280.docOverflow === false &&
+        dSplit1280.kindLeftAligned && dSplit1280.kindLeftOfMark && dSplit1280.gapKindMark >= 24 &&
+        dSplit1280.gapMarkSearch >= 0 && dSplit1280.gapMarkSearch <= 16 && dSplit1280.markNearRight && dSplit1280.searchRightAligned &&
+        dSplit1280.kindMarkSameRow && dSplit1280.markSearchSameRow && dSplit1280.markIntact &&
+        dSplit1280.overlaps.length === 0 && dSplit1280.allInside,
+        '1280 详情筛选行布局：类型靠左、标记+搜索靠右成组，类型组右缘到标记组左缘间隔 ≥24px，无重叠无溢出',
+        JSON.stringify({ gapKindMark: dSplit1280 && dSplit1280.gapKindMark, gapMarkSearch: dSplit1280 && dSplit1280.gapMarkSearch, kind: dSplit1280 && dSplit1280.boxes.kind, mark: dSplit1280 && dSplit1280.boxes.mark, search: dSplit1280 && dSplit1280.boxes.search, overlaps: dSplit1280 && dSplit1280.overlaps }));
       check((await js('window.__pst.leftBarViolations()')).length === 0, '详情无 border-left / 伪元素竖条', JSON.stringify(await js('window.__pst.leftBarViolations()')));
       const sa1 = await js('window.__pst.shadowAudit()');
       check(sa1 && sa1.cssDecls === 0 && sa1.computed === 0, '详情无阴影（CSS 声明 0 / 计算样式 0）', JSON.stringify(sa1));
@@ -1067,6 +1192,16 @@ async function runRegression(ctx) {
         nInfo.selectedKey === mainKeys[0] && nInfo.inspectorVisible === true &&
         nLayout.length === 2 && nLayout.every(r => r.displayed && r.insideBody) && nLm && nLm.insp > 0,
         '1100 窄窗 + 检查器：类型/标记 9 个筛选胶囊换行后仍在筛选行内、无溢出，2 个主工程与检查器正常', JSON.stringify({ fr: nBox && nBox.fr, chips: nBox && nBox.chips.map(c => c.tag + ':' + c.inside + ':' + c.t), overflow: nInfo.filterRowOverflow, insp: nLm && nLm.insp }));
+
+      /* 筛选栏布局：1100 + 检查器详情筛选行 —— 右侧组整组换行并右对齐，标记组完整、搜索不挤压、无溢出无重叠 */
+      const nSplit = await detailSplitAudit();
+      check(nSplit && nSplit.winW === 1100 && nSplit.fr.overflow === false && nSplit.fr.scroll <= nSplit.fr.client &&
+        nSplit.content.overflow === false && nSplit.content.scroll <= nSplit.content.client && nSplit.docOverflow === false &&
+        nSplit.markBelowKind && nSplit.markSearchSameRow && nSplit.gapMarkSearch >= 0 && nSplit.gapMarkSearch <= 16 &&
+        nSplit.searchRightAligned && nSplit.markIntact && nSplit.boxes.search.w >= 240 && nSplit.segGap === 24 &&
+        nSplit.overlaps.length === 0 && nSplit.allInside,
+        '1100 + 检查器详情筛选行布局：类型一行、标记+搜索右侧组换行右对齐，标记组完整（标签/图标/计数）、搜索不挤压，无溢出无重叠',
+        JSON.stringify({ fr: nSplit && nSplit.fr, content: nSplit && nSplit.content, gapMarkSearch: nSplit && nSplit.gapMarkSearch, mark: nSplit && nSplit.boxes.mark, label: nSplit && nSplit.boxes.markLabel, search: nSplit && nSplit.boxes.search, overlaps: nSplit && nSplit.overlaps, segGap: nSplit && nSplit.segGap, markIntact: nSplit && nSplit.markIntact }));
       await shot('21-detail-1100-filter-inspector.png');
       await escKey();
       await waitJs('!document.getElementById("inspector")', 5000);
@@ -1236,6 +1371,16 @@ async function runRegression(ctx) {
         r1100Box && r1100Box.w === 1100 && r1100Box.label === '标记' && r1100Box.aria === '按工程标记筛选' &&
         r1100Box.chips.length === 4 && r1100Box.chips.every(c => c.inside && c.w >= 28 && c.h >= 24),
         '1100 最小宽度最近改动：标记筛选 4 个胶囊与搜索仍完整不溢出', JSON.stringify({ r1100: r1100Box, searchRight: rh1100 && rh1100.searchRightAligned }));
+
+      /* 筛选栏布局：1100 最近改动 —— 类型/只看当前靠左，标记+搜索靠右成组，无水平溢出、无重叠、全在容器内 */
+      const rcSplit1100 = await recentSplitAudit();
+      check(rcSplit1100 && rcSplit1100.winW === 1100 && rcSplit1100.kindLeftAligned && rcSplit1100.kindLeftOfMark &&
+        rcSplit1100.gapKindMark >= 24 && rcSplit1100.gapToggleMark >= 24 &&
+        rcSplit1100.gapMarkSearch >= 0 && rcSplit1100.gapMarkSearch <= 16 && rcSplit1100.markNearRight && rcSplit1100.searchRightAligned &&
+        rcSplit1100.singleRow && rcSplit1100.markIntact && rcSplit1100.overlaps.length === 0 && rcSplit1100.allInside &&
+        rcSplit1100.tb.overflow === false && rcSplit1100.tb.scroll <= rcSplit1100.tb.client && rcSplit1100.docOverflow === false,
+        '1100 最近改动布局：类型/只看当前靠左、标记+搜索靠右成组，无水平溢出、无重叠且全部在容器内',
+        JSON.stringify({ gapKindMark: rcSplit1100 && rcSplit1100.gapKindMark, gapMarkSearch: rcSplit1100 && rcSplit1100.gapMarkSearch, tb: rcSplit1100 && rcSplit1100.tb, kind: rcSplit1100 && rcSplit1100.boxes.kind, mark: rcSplit1100 && rcSplit1100.boxes.mark, search: rcSplit1100 && rcSplit1100.boxes.search, overlaps: rcSplit1100 && rcSplit1100.overlaps }));
       await shot('23-recent-1100.png');
       try { win.setContentSize(1280, 900); } catch (e) {}
       await sleep(500);
