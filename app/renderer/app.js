@@ -2265,7 +2265,7 @@ function desktopSettingsCardHtml(){
         ic(S.shortcutFeedback.kind === 'err' ? 'alert' : 'check', 14) + '<span>' + esc(S.shortcutFeedback.text) + '</span>' +
       '</div>'
     : '';
-  var isDefault = configuredAccel === defaultAccel || configuredLabel === defaultLabel;
+  var isDefault = !d.shortcutConfigInvalid && (configuredAccel === defaultAccel || configuredLabel === defaultLabel);
   var recordCls = recording ? 'btn primary sm' : 'btn sm';
   var trayNote = d.trayCreated ? '' : '<span class="pill miss">托盘不可用</span>';
   return '<section class="card" data-desktop-settings>' +
@@ -2419,10 +2419,19 @@ async function submitRecordedShortcut(accel){
   }
   if (r && r.ok) {
     var lbl = shortcutAccelLabel(r.accelerator || accel, desktopState().platform);
-    setShortcutFeedback('ok', '快捷键已更新为 ' + lbl + '，已写入 config.json 并立即生效');
-    render();
-    focusShortcutControl('[data-act="shortcut-record"]');
-    toast('快捷键已更新为 ' + lbl);
+    var activeNow = !!(r.desktop && r.desktop.globalShortcut !== false && r.desktop.shortcutRegistered === true);
+    if (activeNow) {
+      setShortcutFeedback('ok', '快捷键已更新为 ' + lbl + '，已写入 config.json 并立即生效');
+      render();
+      focusShortcutControl('[data-act="shortcut-record"]');
+      toast('快捷键已更新为 ' + lbl);
+    } else {
+      var savedMsg = '快捷键已保存为 ' + lbl + '，开启全局快捷键后生效';
+      setShortcutFeedback('ok', savedMsg);
+      render();
+      focusShortcutControl('[data-act="shortcut-record"]');
+      toast(savedMsg);
+    }
   } else {
     var msg = (r && r.error) || ipcError || '快捷键设置失败';
     setShortcutFeedback('err', msg);
@@ -4022,6 +4031,7 @@ function onShortcutRecordKeydown(e){
     cancelShortcutRecording();
     return;
   }
+  S.shortcutPreview = '';
   setShortcutFeedback('err', (res && res.error) || '不支持的按键，请换一组组合键');
   render();
   focusShortcutControl('[data-act="shortcut-record"]');

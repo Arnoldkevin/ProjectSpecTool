@@ -1744,7 +1744,9 @@ const trayController = trayQuickOpen.createTrayController({
   platform: process.platform,
   appDir: APP_DIR,
   resourcesPath: process.resourcesPath || '',
-  readSettings: () => trayQuickOpen.normalizeSettings(readConfigObject()),
+  // 只返回原始配置；由 trayController 内部统一调用一次 normalizeSettings 规范化，
+  // 避免双重规范化把损坏值的 invalid / raw 提示洗掉（配置损坏时仍能提示并恢复默认清理）。
+  readSettings: () => readConfigObject(),
   markHintShown: () => {
     try {
       const cfg = readConfigObject();

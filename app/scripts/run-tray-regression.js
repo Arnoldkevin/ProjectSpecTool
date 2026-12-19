@@ -59,7 +59,8 @@ const paths = {
   userDataBeforeQuit: path.join(base, 'userdata-before-quit'),
   userDataCloseOff: path.join(base, 'userdata-close-off'),
   userDataSingle: path.join(base, 'userdata-single'),
-  userDataShortcut: path.join(base, 'userdata-shortcut')
+  userDataShortcut: path.join(base, 'userdata-shortcut'),
+  userDataShortcutCorrupt: path.join(base, 'userdata-shortcut-corrupt')
 };
 for (const k of Object.keys(paths)) mkdirp(paths[k]);
 
@@ -95,6 +96,7 @@ writeConfig(paths.userDataBeforeQuit);
 writeConfig(paths.userDataCloseOff, { closeToTray: false });
 writeConfig(paths.userDataSingle);
 writeConfig(paths.userDataShortcut);
+writeConfig(paths.userDataShortcutCorrupt, { quickOpenShortcut: 'Hello' });
 
 let electronPath;
 try { electronPath = require('electron'); } catch (e) {
@@ -174,7 +176,8 @@ const runs = [
   ['closeDisabled', 'closeToTray=false 点 X 直接退出', 'close-disabled', paths.userDataCloseOff],
   ['singleInstance', '第二实例不启动第二份并显示已有窗口', 'single-instance', paths.userDataSingle],
   ['shortcut', '自定义快捷键：录制 / 非法拒绝 / 冲突回退 / 恢复默认 / 开关保留 / 托盘文案', 'shortcut', paths.userDataShortcut],
-  ['shortcutRestart', '重启后仍注册自定义快捷键 + 录制切页 / 失焦 / 关闭恢复', 'shortcut-restart', paths.userDataShortcut]
+  ['shortcutRestart', '重启后仍注册自定义快捷键 + 录制切页 / 失焦 / 关闭恢复', 'shortcut-restart', paths.userDataShortcut],
+  ['shortcutCorrupt', '损坏快捷键配置：真实 main 回退提示 + 恢复默认清理坏值', 'shortcut-corrupt', paths.userDataShortcutCorrupt]
 ];
 
 for (const [key, label, mode, userDataDir] of runs) {
@@ -202,6 +205,7 @@ const cfgBefore = readConfig(paths.userDataBeforeQuit) || {};
 const cfgCloseOff = readConfig(paths.userDataCloseOff) || {};
 const cfgSingle = readConfig(paths.userDataSingle) || {};
 const cfgShortcut = readConfig(paths.userDataShortcut) || {};
+const cfgShortcutCorrupt = readConfig(paths.userDataShortcutCorrupt) || {};
 
 const extraChecks = [];
 function extra(pass, name, detail) {
@@ -221,10 +225,13 @@ extra(cfgSingle.trayHintShown === true,
 extra(cfgShortcut.quickOpenShortcut === 'CommandOrControl+Alt+J' && cfgShortcut.globalShortcut === true && cfgShortcut.closeToTray !== false,
   'shortcut 用户配置：保留最终自定义快捷键 CommandOrControl+Alt+J，全局快捷键开启且关闭到托盘保持开启',
   JSON.stringify({ sc: cfgShortcut.quickOpenShortcut, gs: cfgShortcut.globalShortcut, close: cfgShortcut.closeToTray }));
+extra(cfgShortcutCorrupt.quickOpenShortcut === 'CommandOrControl+Alt+F11' && cfgShortcutCorrupt.globalShortcut !== false,
+  'shortcut-corrupt 用户配置：恢复默认后损坏值 Hello 被有效默认 CommandOrControl+Alt+F11 替换',
+  JSON.stringify({ sc: cfgShortcutCorrupt.quickOpenShortcut, gs: cfgShortcutCorrupt.globalShortcut }));
 
 for (const r of Object.values(results)) {
   if (!r.report) continue;
-  if (r.mode === 'smoke' || r.mode === 'persist-1' || r.mode === 'persist-2' || r.mode === 'single-instance' || r.mode === 'shortcut' || r.mode === 'shortcut-restart') {
+  if (r.mode === 'smoke' || r.mode === 'persist-1' || r.mode === 'persist-2' || r.mode === 'single-instance' || r.mode === 'shortcut' || r.mode === 'shortcut-restart' || r.mode === 'shortcut-corrupt') {
     if (r.report.expectNaturalExit !== 'tray-exit') extra(false, r.mode + '：报告应记录托盘退出的自然退出预期', r.report.expectNaturalExit);
   }
   if (r.mode === 'before-quit' && r.report.expectNaturalExit !== 'app-quit') extra(false, 'before-quit：报告应记录 app.quit 自然退出预期', r.report.expectNaturalExit);

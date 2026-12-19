@@ -174,7 +174,7 @@ function makeHarness(overrides) {
     platform: overrides.platform || 'win32',
     appDir: overrides.appDir || appDir,
     resourcesPath: overrides.resourcesPath || '',
-    readSettings: () => Object.assign({}, state.settings),
+    readSettings: typeof overrides.readSettings === 'function' ? overrides.readSettings : () => Object.assign({}, state.settings),
     markHintShown: () => { state.markCalls++; state.settings.trayHintShown = true; },
     getWindow: () => win,
     createWindow: () => {
@@ -594,6 +594,26 @@ async function main() {
     check(n2.quickOpenShortcut === 'CommandOrControl+Alt+P' && n2.quickOpenShortcutInvalid === true && n2.quickOpenShortcutRaw === 'Hello' &&
       n3.quickOpenShortcutInvalid === true && n3.quickOpenShortcutRaw === '123' && n4.quickOpenShortcutInvalid === true,
       '配置损坏回退：非法 / 非字符串 / 空值回退默认并标记 invalid', JSON.stringify({ n2, n3, n4 }));
+    const n2again = tq.normalizeSettings(n2);
+    const n4again = tq.normalizeSettings(n4);
+    check(n2again.quickOpenShortcut === 'CommandOrControl+Alt+P' && n2again.quickOpenShortcutInvalid === true &&
+      n2again.quickOpenShortcutRaw === 'Hello' && n4again.quickOpenShortcutInvalid === true &&
+      n4again.quickOpenShortcutRaw === '',
+      '配置规范化幂等：已规范化的损坏配置再次规范化仍保留 invalid / raw（双重规范化不丢提示）',
+      JSON.stringify({ n2again, n4again }));
+  }
+  {
+    // 主进程 readSettings 若先做过一次 normalizeSettings（历史双重规范化路径），控制器仍应保留损坏标记与原值
+    const rawCorrupt = { closeToTray: true, globalShortcut: true, trayHintShown: false, quickOpenShortcut: 'Hello' };
+    const hDouble = makeHarness({ readSettings: () => tq.normalizeSettings(rawCorrupt) });
+    hDouble.ctl.init();
+    const sD = hDouble.ctl.getState();
+    check(sD.shortcutConfigInvalid === true && sD.shortcutConfigRaw === 'Hello' &&
+      sD.shortcutConfiguredAccelerator === 'CommandOrControl+Alt+P' && sD.shortcutAccelerator === 'CommandOrControl+Alt+P' &&
+      sD.shortcutLabel === 'Ctrl+Alt+P' && sD.shortcutRegistered === true &&
+      sD.shortcutNotice.indexOf('Hello') >= 0 && sD.shortcutNotice.indexOf('无效') >= 0 && sD.shortcutNotice.indexOf('Ctrl+Alt+P') >= 0,
+      '双重规范化回退：控制器仍返回 invalid / 原值 Hello / 实际生效默认与回退提示',
+      JSON.stringify({ invalid: sD.shortcutConfigInvalid, raw: sD.shortcutConfigRaw, label: sD.shortcutLabel, notice: sD.shortcutNotice }));
   }
   {
     // 自定义快捷键启动 + 开关保留自定义值

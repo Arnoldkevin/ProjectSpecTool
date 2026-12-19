@@ -148,7 +148,7 @@ async function runRegression(ctx) {
     check(accelAllowed && state0.shortcutLabel === tq.acceleratorLabel(state0.shortcutAccelerator, 'win32'),
       '快捷键候选：默认 ' + DEFAULT_LABEL + '，被占用时自动改用备用组合 ' + CAND_LABELS.slice(1).join('/'),
       JSON.stringify(state0 && { accel: state0.shortcutAccelerator, label: state0.shortcutLabel, configured: state0.quickOpenShortcut, notice: state0.shortcutNotice }));
-    const defaultModes = { 'smoke': 1, 'persist-1': 1, 'before-quit': 1, 'single-instance': 1, 'shortcut': 1, 'shortcut-restart': 1 };
+    const defaultModes = { 'smoke': 1, 'persist-1': 1, 'before-quit': 1, 'single-instance': 1, 'shortcut': 1, 'shortcut-restart': 1, 'shortcut-corrupt': 1 };
     if (defaultModes[mode]) {
       check(!!state0 && state0.closeToTray === true && state0.globalShortcut === true, '默认配置：关闭到托盘与全局快捷键均开启', JSON.stringify(state0 && { close: state0.closeToTray, sc: state0.globalShortcut }));
     }
@@ -456,6 +456,19 @@ async function runRegression(ctx) {
       check((await desktopSafe()).shortcutCaptureActive === true && readConfig().quickOpenShortcut === undefined,
         '仅修饰键被拒绝后仍留在录制态且原配置不变');
 
+      /* --- 仅修饰键预览后按无修饰键（错误分支）：清空 preview，录制提示不残留「当前按下」 --- */
+      await sendKey('k', []);
+      const previewCleared = await waitFor(async () => {
+        const st = await desktopSafe();
+        const d = await trayDom();
+        const pr = await js('window.__pst.shortcutPreview()');
+        return !!(st && st.shortcutCaptureActive === true && pr === '' && d &&
+          d.recordingHint.indexOf('当前按下') < 0 && d.recordingHint.indexOf('请按下新的组合键') >= 0 &&
+          d.feedback && d.feedback.kind === 'err' && d.feedback.text.indexOf('修饰键') >= 0);
+      }, 4000);
+      check(previewCleared, '仅修饰键预览后按无修饰键被拒绝：清空 preview，录制提示不残留「当前按下」',
+        JSON.stringify({ pr: await js('window.__pst.shortcutPreview()'), d: await trayDom() }));
+
       /* --- Esc 取消：恢复原快捷键 --- */
       await sendKey('Escape', []);
       const cancelRestored = await waitFor(async () => {
@@ -557,6 +570,27 @@ async function runRegression(ctx) {
       }, 6000);
       check(offKept && tray.getDebugState().menuAccelerators.length === 0,
         '关闭开关：注销快捷键但保留自定义配置与显示', JSON.stringify({ cfg: readConfig(), st: await desktopSafe(), acc: tray.getDebugState().menuAccelerators }));
+
+      /* --- 关闭开关时修改快捷键：只保存不注册，反馈 / toast 不声称立即生效 --- */
+      check(await enterRecording(), '关闭开关后点击「修改快捷键」进入录制态');
+      await sendKey('k', ['control', 'alt']);
+      const offSaved = await waitFor(async () => {
+        const st = await desktopSafe();
+        const cfg = readConfig();
+        const d = await trayDom();
+        return !!(st && st.globalShortcut === false && st.shortcutCaptureActive === false &&
+          st.shortcutRegistered === false && cfg.globalShortcut === false &&
+          cfg.quickOpenShortcut === customAccel && st.shortcutConfiguredLabel === customLabel &&
+          osRegistered(customAccel) === false && d && d.recordButton && d.recordButton.pressed === false &&
+          d.feedback && d.feedback.kind === 'ok' && d.feedback.text.indexOf(customLabel) >= 0 &&
+          d.feedback.text.indexOf('立即生效') < 0 && d.feedback.text.indexOf('开启全局快捷键后生效') >= 0);
+      }, 7000);
+      const toastOff = await js('(function(){var e=document.querySelector(".toast");return e?e.textContent:"";})()');
+      check(offSaved && toastOff.indexOf(customLabel) >= 0 && toastOff.indexOf('立即生效') < 0 &&
+        toastOff.indexOf('开启全局快捷键后生效') >= 0,
+        '关闭开关时保存快捷键：反馈与 toast 准确提示开启后生效，不写“立即生效”',
+        JSON.stringify({ feedback: (await trayDom()).feedback, toast: toastOff, st: await desktopSafe() }));
+
       check(await click('[data-act="toggle-global-shortcut"]'), '点击重新开启「全局快捷键」开关');
       const onKept = await waitFor(async () => {
         const st = await desktopSafe();
@@ -672,6 +706,56 @@ async function runRegression(ctx) {
       check(readConfig().quickOpenShortcut === finalAccel && readConfig().trayHintShown === true,
         '重启与取消录制未改动自定义配置', JSON.stringify({ sc: readConfig().quickOpenShortcut }));
       writeReport({ expectNaturalExit: 'tray-exit', finalAccel, finalLabel });
+      console.log('[tray-reg] 调用托盘菜单「退出」…');
+      tray.clickTrayMenuItem('退出');
+      return await expectExit('托盘菜单退出');
+    }
+
+    /* ---------- 模式：shortcut-corrupt（真实 main 启动路径：config.json 中损坏的快捷键值） ---------- */
+    if (mode === 'shortcut-corrupt') {
+      const defaultAccel = tq.ACCELERATOR;
+      const defaultLabel = tq.acceleratorLabel(defaultAccel, 'win32');
+      const cfgStart = readConfig();
+      check(!!cfgStart && cfgStart.quickOpenShortcut === 'Hello',
+        '启动前临时 config.json 预置损坏值 Hello', JSON.stringify(cfgStart && { sc: cfgStart.quickOpenShortcut }));
+      check(!!state0 && state0.shortcutConfigInvalid === true && state0.shortcutConfigRaw === 'Hello' &&
+        state0.shortcutConfiguredAccelerator === defaultAccel && state0.shortcutAccelerator === defaultAccel &&
+        state0.shortcutLabel === defaultLabel && state0.shortcutRegistered === true &&
+        state0.shortcutNotice.indexOf('Hello') >= 0 && state0.shortcutNotice.indexOf('无效') >= 0 &&
+        state0.shortcutNotice.indexOf(defaultLabel) >= 0 && state0.shortcutNotice.indexOf('配置保持不变') >= 0,
+        '损坏配置经真实 main 启动：状态保留 invalid / 原值 Hello、实际生效默认与回退说明',
+        JSON.stringify(state0 && { invalid: state0.shortcutConfigInvalid, raw: state0.shortcutConfigRaw, accel: state0.shortcutAccelerator, label: state0.shortcutLabel, notice: state0.shortcutNotice }));
+      check(readConfig().quickOpenShortcut === 'Hello' && osRegistered(defaultAccel) === true,
+        '启动阶段不覆盖 config.json 中的损坏原值，并按默认组合实际注册',
+        JSON.stringify({ cfg: readConfig().quickOpenShortcut, osDefault: osRegistered(defaultAccel) }));
+      check(await openAbout(), '打开 设置 → 关于 页');
+      const domCorrupt = await trayDom();
+      check(!!domCorrupt && domCorrupt.shortcutLabel === defaultLabel && domCorrupt.shortcutAccelerator === defaultAccel &&
+        domCorrupt.shortcutNotice.indexOf('Hello') >= 0 && domCorrupt.shortcutNotice.indexOf('无效') >= 0 &&
+        domCorrupt.shortcutNotice.indexOf(defaultLabel) >= 0 &&
+        !!domCorrupt.resetButton && domCorrupt.resetButton.disabled === false &&
+        domCorrupt.feedback === null,
+        '设置页显示无效原值 Hello / 实际生效默认 / 回退提示，且「恢复默认」可点击清理坏值',
+        JSON.stringify(domCorrupt && { label: domCorrupt.shortcutLabel, notice: domCorrupt.shortcutNotice, reset: domCorrupt.resetButton, fb: domCorrupt.feedback }));
+      check(readConfig().quickOpenShortcut === 'Hello', '用户操作前未自动改写 config.json 的损坏值', readConfig().quickOpenShortcut);
+      await captureShot('shortcut-corrupt-config.png');
+      check(await click('[data-act="shortcut-reset"]'), '点击「恢复默认」清理损坏配置');
+      const cleaned = await waitFor(async () => {
+        const st = await desktopSafe();
+        const cfg = readConfig();
+        const d = await trayDom();
+        return !!(cfg && cfg.quickOpenShortcut === defaultAccel && st &&
+          st.shortcutConfigInvalid === false && st.shortcutConfigRaw === '' &&
+          st.shortcutConfiguredAccelerator === defaultAccel && st.shortcutAccelerator === defaultAccel &&
+          st.shortcutLabel === defaultLabel && st.shortcutRegistered === true &&
+          st.shortcutNotice === '' && osRegistered(defaultAccel) === true &&
+          d && d.shortcutNotice === '' && d.shortcutLabel === defaultLabel &&
+          d.feedback && d.feedback.kind === 'ok' && d.feedback.text.indexOf(defaultLabel) >= 0 &&
+          d.resetButton && d.resetButton.disabled === true);
+      }, 8000);
+      check(cleaned, '恢复默认：写回有效默认并清理 invalid / raw / 提示，恢复默认按钮重新禁用',
+        JSON.stringify({ cfg: readConfig().quickOpenShortcut, st: await desktopSafe(), d: await trayDom(), osDefault: osRegistered(defaultAccel) }));
+      writeReport({ expectNaturalExit: 'tray-exit', defaultAccel, defaultLabel });
       console.log('[tray-reg] 调用托盘菜单「退出」…');
       tray.clickTrayMenuItem('退出');
       return await expectExit('托盘菜单退出');

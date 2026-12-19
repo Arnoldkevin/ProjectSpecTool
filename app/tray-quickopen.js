@@ -62,7 +62,16 @@ function normalizeStoredShortcut(raw) {
  */
 function normalizeSettings(raw) {
   const c = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
-  const shortcut = normalizeStoredShortcut(c.quickOpenShortcut);
+  let shortcut = normalizeStoredShortcut(c.quickOpenShortcut);
+  // 幂等：若入参已经是 normalizeSettings 的输出（含损坏值元数据），再次规范化仍保留
+  // invalid / raw，不因第一遍已回落默认而丢失「配置原值无效」提示与恢复默认清理入口。
+  if (!shortcut.invalid && c.quickOpenShortcutInvalid === true &&
+      Object.prototype.hasOwnProperty.call(c, 'quickOpenShortcutInvalid') &&
+      Object.prototype.hasOwnProperty.call(c, 'quickOpenShortcutRaw') &&
+      typeof c.quickOpenShortcutRaw === 'string') {
+    const prev = normalizeStoredShortcut(c.quickOpenShortcutRaw);
+    if (prev.invalid) shortcut = prev;
+  }
   return {
     closeToTray: parseBool(c.closeToTray, true),
     globalShortcut: parseBool(c.globalShortcut, true),
