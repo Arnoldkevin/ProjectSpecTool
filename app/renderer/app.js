@@ -936,7 +936,7 @@ function wallRowHtml(p){
     '<div class="w-status">' +
       (isActive
         ? '<span class="pill active">' + ic('check', 10) + '当前激活</span>'
-        : '<button class="w-set" type="button" data-act="set-active" data-id="' + esc(p.id) + '" title="把「' + esc(p.name) + '」设为当前激活项目">设为当前</button>') +
+        : '<button class="w-set" type="button" data-act="set-active" data-id="' + esc(p.id) + '" title="把「' + esc(p.name) + '」设为当前项目" aria-label="把「' + esc(p.name) + '」设为当前项目">设为当前项目</button>') +
       (empty ? '<span class="pill blank" title="尚未放入工程文件">空项目</span>' : '') + '</div>' +
     '<div class="w-op">' + ic('chevronRight', 14) + '</div>' +
   '</div>';
@@ -1027,7 +1027,7 @@ function wallCardHtml(p){
         '<span class="wcard-size num">' + esc(p.engSize || '0 B') + '</span>' +
         (isActive
           ? '<span class="wcard-on">' + ic('check', 11) + '当前激活</span>'
-          : '<button class="wcard-set" type="button" data-act="set-active" data-id="' + esc(p.id) + '" title="把「' + esc(p.name) + '」设为当前激活项目">设为当前</button>') +
+          : '<button class="wcard-set" type="button" data-act="set-active" data-id="' + esc(p.id) + '" title="把「' + esc(p.name) + '」设为当前项目" aria-label="把「' + esc(p.name) + '」设为当前项目">设为当前项目</button>') +
       '</div>' +
     '</div>' +
   '</div>';
@@ -1292,7 +1292,7 @@ function detailView(){
   var isCur = !!activeId() && activeId() === p.id;
   var activeCtl = isCur
     ? '<button class="btn sm phead-active" type="button" disabled title="当前页面显示的就是当前激活项目">' + ic('check', 13) + '当前激活</button>'
-    : '<button class="btn sm" type="button" data-act="set-active" data-id="' + esc(p.id) + '" title="把该项目设为当前激活">设为当前</button>';
+    : '<button class="btn sm" type="button" data-act="set-active" data-id="' + esc(p.id) + '" title="把「' + esc(p.name) + '」设为当前项目" aria-label="把「' + esc(p.name) + '」设为当前项目">设为当前项目</button>';
   var auxItems = [
     ['主工程', c.main], ['重点', c.key], ['测试', c.test],
     ['最后改动', lastMod], ['占用', stats.engSize || '0 B']
@@ -1942,7 +1942,8 @@ async function submitNewProject(){
   toast('已创建项目 ' + r.id + ' · ' + r.folderName);
   await loadState({ keepOnboarding:true });
   var p = projectById(r.id);
-  if (p) await openProject(p.id);
+  // 新建项目属于明确的创建并进入操作，沿用原行为同时设为当前激活。
+  if (p) await openProject(p.id, { activate: true });
   else render();
 }
 function pluginGroups(){
@@ -2849,9 +2850,13 @@ function scheduleExternalNotesRefresh(){
   clearTimeout(externalRefreshTimer);
   externalRefreshTimer = setTimeout(function(){ applyExternalNotesRefresh(false); }, 150);
 }
-async function openProject(pid){
+/* RC30 Phase A：打开项目详情默认只查看，不再隐式设为当前激活项目。
+   只有显式「设为当前项目」按钮（setActiveFromUi）、新建项目后的明确进入（opts.activate）才写盘切换；
+   普通点击行 / 卡片 / 卡片箭头进入详情不写 config、不改 activeId、不弹「已设为当前项目」。 */
+async function openProject(pid, opts){
   var p = projectById(pid);
   if (!p) return;
+  var activate = !!(opts && opts.activate);
   /* RC25：先立即切到详情并渲染（复用时保留已读数据），工程扫描放到异步，
      避免顶部“项目详情”或项目行点击后停顿。 */
   var samePath = !!(S.detail && S.detailPath &&
@@ -2869,25 +2874,26 @@ async function openProject(pid){
   S.outSel = null;
   S.query.detail = '';
   S.renaming = null;
-  // 进入详情即记为当前激活项目（插件部署读 config.lastProjectPath，必须同步）。
   var prevActiveId = S.state ? S.state.activeId : '';
   var prevActiveProj = S.state ? S.state.activeProject : null;
-  if (S.state) { S.state.activeId = p.id; S.state.activeProject = p; }
+  if (activate && S.state) { S.state.activeId = p.id; S.state.activeProject = p; }
   render();
 
   var detailPromise = null;
   try { detailPromise = window.api.getProjectDetail(p.path); } catch (e) { detailPromise = null; }
-  try {
-    var actRes = await window.api.setActiveProject(p.path);
-    if (actRes && actRes.ok === false) throw new Error(actRes.error || '未知错误');
-  } catch (e) {
-    // 写盘失败时回滚，避免界面显示“当前激活”而插件仍指向旧项目。
-    // 用户已经切到别的项目时不再回滚，否则会覆盖后来成功的选择。
-    if (S.detailPath === p.path && S.detailId === p.id) {
-      if (S.state) { S.state.activeId = prevActiveId; S.state.activeProject = prevActiveProj; }
-      render();
+  if (activate) {
+    try {
+      var actRes = await window.api.setActiveProject(p.path);
+      if (actRes && actRes.ok === false) throw new Error(actRes.error || '未知错误');
+    } catch (e) {
+      // 写盘失败时回滚，避免界面显示“当前激活”而插件仍指向旧项目。
+      // 用户已经切到别的项目时不再回滚，否则会覆盖后来成功的选择。
+      if (S.detailPath === p.path && S.detailId === p.id) {
+        if (S.state) { S.state.activeId = prevActiveId; S.state.activeProject = prevActiveProj; }
+        render();
+      }
+      toast('设为当前失败：' + (e && e.message || e), true);
     }
-    toast('设为当前失败：' + (e && e.message || e), true);
   }
 
   var res = null;
@@ -2907,6 +2913,7 @@ async function openProject(pid){
   if (onThisDetail) render();
 }
 /* RC24：显式设为当前激活项目（全部项目行 / 卡片、项目详情页头共用）。
+   这是唯一会持久化 lastProjectPath 的界面入口（新建项目明确进入时除外）；
    先请求主进程，成功后才改本地状态，失败时界面保持原样。 */
 async function setActiveFromUi(pid){
   var p = projectById(pid);
@@ -3479,8 +3486,8 @@ document.addEventListener('click', async function(e){
     return;
   }
 
-  // RC24：显式「设为当前」按钮必须早于 [data-proj] 处理，
-  // 否则点在项目行 / 卡片内部会被行级 data-proj 抢走并跳进详情。
+  // RC30 Phase A：显式「设为当前项目」按钮必须早于 [data-proj] 处理，
+  // 否则点在项目行 / 卡片内部会被行级 data-proj 抢走；只有这个显式动作会切换当前激活并写盘。
   var setActiveEl = e.target.closest('[data-act="set-active"]');
   if (setActiveEl) {
     e.preventDefault();
@@ -3488,8 +3495,14 @@ document.addEventListener('click', async function(e){
     return;
   }
 
+  // RC30 Phase A：普通点击行 / 卡片本体或卡片箭头只进入项目详情查看（openProject 默认不激活），
+  // 行 / 卡片内的嵌套按钮与控件（标记、打开文件夹、产出等 data-act / 分段 / 开关）交给各自处理器，
+  // 不会被行级 data-proj 拦截，也不会冒泡触发设为当前。
   var proj = e.target.closest('[data-proj]');
-  if (proj) { await openProject(proj.dataset.proj); return; }
+  if (proj) {
+    var projCtrl = e.target.closest('button, a, input, select, textarea, [role="button"], [data-act], [data-seg], [data-ui], [data-fold-group], [data-fold-month]');
+    if (!projCtrl || projCtrl === proj) { await openProject(proj.dataset.proj); return; }
+  }
 
   var seg = e.target.closest('[data-seg]');
   if (seg) {
@@ -3676,9 +3689,6 @@ document.addEventListener('click', async function(e){
     }
     return;
   }
-
-  var wr = e.target.closest('.wrow[data-proj], .wcard[data-proj]');
-  if (wr) { await openProject(wr.dataset.proj); return; }
 });
 
 document.addEventListener('dblclick', async function(e){
@@ -3847,7 +3857,7 @@ document.addEventListener('keydown', function(e){
     return;
   }
   // RC24：卡片根节点从 <button> 改为 role="button"，补回键盘回车 / 空格进入项目。
-  // 卡片内部真实按钮（设为当前）自己处理键盘，不在这里抢。
+  // RC30 Phase A：键盘进入项目详情同样只查看、不改变当前激活；卡片内部真实按钮（设为当前项目）自己处理键盘，不在这里抢。
   var cardKey = (e.key === 'Enter' || e.key === ' ') && e.target.closest && !e.target.closest('button')
     ? e.target.closest('.wcard[data-proj]') : null;
   if (cardKey) {

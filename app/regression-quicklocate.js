@@ -16,6 +16,9 @@
  *   - 全部项目：列表行（名称/编号加粗）与卡片当前激活项目强调样式（浅色/暗色/其它
  *     强调色、悬停、1100 窄窗几何、激活空项目）、设为当前迁移与 config 落盘、
  *     卡片几何/时间不截断、P105 超长客户名 1100 激活卡片省略号且不重叠挤压
+ *   - 点击交互（RC30 Phase A）：列表 / 卡片普通点击仅进入详情查看（不切换当前激活、
+ *     不写 config、无「已设为当前项目」toast）；行/卡片内嵌套按钮不冒泡；
+ *     显式「设为当前项目」按钮鼠标 + 键盘 Space 才切换并持久化；当前激活项只显示状态
  *   - 截图与审计：shadowAudit / leftBarViolations / textContrastAudit / 无滚动定位残留
  */
 
@@ -216,6 +219,28 @@ async function runRegression(ctx) {
     const after = await scrollSnapshot();
     const focusLog = await js('(function(){return (window.__pstFocusLog||[]).slice(' + marker + ');})()');
     return { ok: true, focusOk: true, active, old, before, after, focusLog, focusCalls: focusLog.length };
+  };
+
+  /* RC30 Phase A：点击交互测试辅助（真实配置快照 / toast / 详情页头 / 全部项目激活态）。 */
+  const cfgFileQ = ctx.userConfigPath ? ctx.userConfigPath() : '';
+  const cfgSnap = () => {
+    try {
+      const st = fs.statSync(cfgFileQ);
+      return { exists: true, size: st.size, mtimeMs: st.mtimeMs, raw: fs.readFileSync(cfgFileQ, 'utf8') };
+    } catch (e) { return { exists: false, size: 0, mtimeMs: 0, raw: '' }; }
+  };
+  const cfgUnchanged = (a, b) => !!a && !!b && a.exists === b.exists && a.size === b.size && a.mtimeMs === b.mtimeMs && a.raw === b.raw;
+  const samePathQ = (a, b) => path.resolve(String(a || '')).toLowerCase() === path.resolve(String(b || '')).toLowerCase();
+  const activeProjectId = () => js('(function(){var a=window.__pst.stateActive();return a&&a.id?a.id:"";})()');
+  const clearToasts = () => js('(function(){Array.prototype.forEach.call(document.querySelectorAll(".toast"),function(t){t.remove();});return true;})()');
+  const toastText = () => js('(function(){var t=document.querySelector(".toast");return t?t.textContent.trim():"";})()');
+  const detailHeadInfo = () => js('(function(){var n=document.querySelector(".page-detail .phead-name");var cur=document.querySelector(".page-detail .phead-tools .phead-active");var b=document.querySelector(".page-detail .phead-tools [data-act=\\"set-active\\"]");return {page:window.__pst.pageName(),name:n?n.textContent.trim():"",cur:!!cur,headerActive:cur?cur.textContent.trim():"",btn:b?{tag:b.tagName,text:b.textContent.trim(),aria:b.getAttribute("aria-label")||"",title:b.title||"",disabled:!!b.disabled,tabIndex:b.tabIndex,type:b.type}:null};})()');
+  const wallState = () => js('(function(){var page=document.querySelector(".page[data-page=\\"all\\"]");var ar=page?page.querySelector(".wrow.is-active"):null;var ac=page?page.querySelector(".wcard.is-current"):null;var a=window.__pst.stateActive();return {page:window.__pst.pageName(),present:!!page,listMode:!!(page&&page.querySelector(".wrow")),cardsMode:!!(page&&page.querySelector(".wcard")),activeRows:page?page.querySelectorAll(".wrow.is-active").length:0,activeCards:page?page.querySelectorAll(".wcard.is-current").length:0,activeRow:ar?{id:ar.dataset.proj||"",pill:(ar.querySelector(".pill.active")||{}).textContent||"",setBtn:!!ar.querySelector("[data-act=\\"set-active\\"]")}:null,activeCard:ac?{id:ac.dataset.proj||"",on:(ac.querySelector(".wcard-on")||{}).textContent||"",badge:(ac.querySelector(".wcard-badge.current")||{}).textContent||"",setBtn:!!ac.querySelector("[data-act=\\"set-active\\"]")}:null,activeId:a&&a.id?a.id:"",toast:(document.querySelector(".toast")||{}).textContent||""};})()');
+  const clickVisible = async sel => {
+    const found = await js('(function(){var e=document.querySelector(' + JSON.stringify(sel) + ');if(!e)return false;try{e.scrollIntoView({block:"center"});}catch(err){}return true;})()');
+    if (!found) return { ok: false, why: 'missing' };
+    await sleep(200);
+    return realClick(sel);
   };
   const detailCross = info => {
     if (!info || !info.markChips || !info.kindChips) return { ok: false };
@@ -1001,6 +1026,13 @@ async function runRegression(ctx) {
       const zReady = await waitJs('window.__pst.detailReady() && document.querySelectorAll(".page-detail .filterrow .markf [data-emark]").length===4 && document.querySelectorAll(".page-detail .erow").length===2 && window.__pst.detailMarkFilterInfo().totalEng===2', 12000);
       const p103Keys = await js('window.__pst.detailEngKeys()');
       const z0 = await js('window.__pst.detailMarkFilterInfo()');
+      const zHead0 = await detailHeadInfo();
+      const zCfg0 = ctx.readConfig ? ctx.readConfig() : null;
+      check(zHead0.page === 'detail' && zHead0.name === '发布会' && zHead0.cur === false &&
+        !!zHead0.btn && zHead0.btn.text === '设为当前项目' && zHead0.btn.aria.indexOf('发布会') >= 0 &&
+        (await activeProjectId()) === 'P101' && !!zCfg0 && samePathQ(zCfg0.lastProjectPath, p101.path),
+        '打开 P103 详情仅查看：不自动切换当前激活（仍为 P101、config 仍指 P101），详情页头提供显式「设为当前项目」按钮',
+        JSON.stringify({ head: zHead0, active: await activeProjectId(), cfgLast: zCfg0 && zCfg0.lastProjectPath }));
       check(zReady && p103Keys.length === 2 && z0.mark === 'all' && z0.kind === 'all' && z0.query === '' && z0.rowCount === 2 &&
         z0.counts && z0.counts.all === 2 && z0.counts.main === 0 && z0.counts.key === 0 && z0.counts.test === 0 &&
         z0.markChips.length === 4 && z0.markChips.every((c, i) => c.pressed === (i === 0) && c.on === (i === 0) && !c.disabled && c.count === (i === 0 ? 2 : 0)) &&
@@ -1155,11 +1187,15 @@ async function runRegression(ctx) {
 
       /* ============================================================
          4) 全部项目：激活项目在列表 / 卡片中一眼可辨
+            打开详情不再自动激活；进入本段前显式把当前激活设为 P103。
          ============================================================ */
+      await js('window.api.setActiveProject(' + JSON.stringify(p103.path) + ')');
+      await js('window.__pst.reloadState()');
+      await sleep(300);
       await fireApply({ page: 'all', wallMode: 'list', query: '', ui: { theme: 'light', accent: 'jade', navLayout: 'top' } });
       await waitJs('!!document.querySelector(".page[data-page=\\"all\\"] .wrow.is-active") && document.querySelectorAll(".page[data-page=\\"all\\"] .wrow").length===5', 8000);
       const a0 = await js('window.__pst.wallActiveAudit()');
-      check(a0 && a0.listMode && a0.activeRows === 1 && a0.activeRowId === 'P103', '全部项目列表初始激活 P103（打开详情自动激活）', JSON.stringify({ active: a0 && a0.activeRowId, rows: a0 && a0.activeRows }));
+      check(a0 && a0.listMode && a0.activeRows === 1 && a0.activeRowId === 'P103', '全部项目列表初始激活 P103（进入前显式设为当前）', JSON.stringify({ active: a0 && a0.activeRowId, rows: a0 && a0.activeRows }));
 
       const setP102 = await realClick('.page[data-page="all"] .wrow[data-proj="P102"] .w-set');
       const p102Active = await waitJs('(function(){var a=window.__pst.wallActiveAudit();return !!a&&a.activeRowId==="P102"&&a.activeRows===1;})()', 8000);
@@ -1397,6 +1433,306 @@ async function runRegression(ctx) {
       try { win.setContentSize(1280, 900); } catch (e) {}
       await sleep(550);
       check((await js('window.innerWidth')) === 1280, '窗口恢复 1280×900（超长客户名卡片）', await js('window.innerWidth'));
+
+      /* ============================================================
+         5) 点击交互修正（RC30 Phase A）真实鼠标/键盘回归：
+            - 普通点击行 / 卡片非按钮区域（标题、编号、封面、元信息、空白、卡片箭头）只进入详情查看；
+              不切换当前激活、不写 config、不弹「已设为当前项目」toast；
+            - 行 / 卡片内嵌套控件不冒泡误触发行级 data-proj；
+            - 显式「设为当前项目」按钮（鼠标 + 键盘 Space）才切换当前激活并持久化；
+            - 当前激活项只显示「当前激活」状态，不提供可重复点击的切换按钮。
+         ============================================================ */
+      await js(`window.api.setActiveProject(${JSON.stringify(p101.path)})`);
+      await js('window.__pst.reloadState()');
+      await sleep(300);
+      await fireApply({ page: 'all', wallMode: 'list', query: '', ui: { theme: 'light', accent: 'jade', navLayout: 'top' } });
+      await waitJs(`window.__pst.pageName()==='all' && !!document.querySelector('.page[data-page="all"] .wrow.is-active') && document.querySelectorAll('.page[data-page="all"] .wrow').length===5`, 8000);
+      const clickBase = await wallState();
+      check(clickBase.listMode && clickBase.activeRows === 1 && clickBase.activeRow.id === 'P101' && clickBase.activeId === 'P101' &&
+        samePathQ((ctx.readConfig() || {}).lastProjectPath, p101.path),
+        '点击交互基线（列表）：P101 为当前激活（唯一 is-active），config.lastProjectPath 指向 P101', JSON.stringify(clickBase));
+
+      const listBtnAudit = await js(`(function(){
+        var page=document.querySelector('.page[data-page="all"]');
+        var b=page.querySelector('.wrow[data-proj="P102"] .w-set');
+        var act=page.querySelector('.wrow.is-active');
+        return {
+          btn: b?{tag:b.tagName,text:b.textContent.trim(),aria:b.getAttribute('aria-label')||'',title:b.title||'',disabled:!!b.disabled,tabIndex:b.tabIndex,type:b.type}:null,
+          activeId: act?act.dataset.proj:'',
+          activeSetBtn: !!(act&&act.querySelector('[data-act="set-active"]')),
+          activePill: act&&act.querySelector('.pill.active')?act.querySelector('.pill.active').textContent.trim():'',
+          nonActiveButtons: page.querySelectorAll('.wrow [data-act="set-active"]').length
+        };
+      })()`);
+      check(!!listBtnAudit.btn && listBtnAudit.btn.tag === 'BUTTON' && listBtnAudit.btn.text === '设为当前项目' && listBtnAudit.btn.type === 'button' &&
+        !listBtnAudit.btn.disabled && listBtnAudit.btn.tabIndex >= 0 &&
+        listBtnAudit.btn.aria.indexOf('产品宣传片') >= 0 && listBtnAudit.btn.title.indexOf('产品宣传片') >= 0 &&
+        listBtnAudit.activeId === 'P101' && listBtnAudit.activeSetBtn === false && listBtnAudit.activePill.indexOf('当前激活') >= 0 &&
+        listBtnAudit.nonActiveButtons === 4,
+        '列表显式按钮：4 个非激活行各有一个原生 button「设为当前项目」（可 Tab 聚焦、type=button、aria-label/title 含项目名）；当前激活行只显示「当前激活」且无重复切换按钮',
+        JSON.stringify(listBtnAudit));
+
+      const backToAll = async wallMode => {
+        await fireApply({ page: 'all', wallMode, query: '', ui: { theme: 'light', accent: 'jade', navLayout: 'top' } });
+        await waitJs(`window.__pst.pageName()==='all' && !!document.querySelector('.page[data-page="all"]') && ` +
+          (wallMode === 'list'
+            ? `document.querySelectorAll('.page[data-page="all"] .wrow').length===5`
+            : `document.querySelectorAll('.page[data-page="all"] .wcard').length===5`), 8000);
+        await sleep(140);
+      };
+
+      const ordinaryClickViewOnly = async opts => {
+        const { mode, sel, pid, pname, area, activeId, activePath, click } = opts;
+        await clearToasts();
+        const cfgBefore = cfgSnap();
+        const clicked = await (click || realClick)(sel);
+        const ready = await waitJs(`window.__pst.pageName()==='detail' && window.__pst.detailReady()`, 8000);
+        const head = await detailHeadInfo();
+        const act = await activeProjectId();
+        const cfgAfter = cfgSnap();
+        const toast = await toastText();
+        const cfgNow = ctx.readConfig() || {};
+        const isActiveTarget = pid === activeId;
+        const pass = clicked.ok && ready && head.page === 'detail' && head.name === pname && act === activeId &&
+          samePathQ(cfgNow.lastProjectPath, activePath) && cfgUnchanged(cfgBefore, cfgAfter) &&
+          toast.indexOf('已设为当前项目') < 0 &&
+          (isActiveTarget
+            ? (head.cur === true && head.headerActive.indexOf('当前激活') >= 0 && head.btn === null)
+            : (head.cur === false && !!head.btn && head.btn.text === '设为当前项目' && head.btn.aria.indexOf(pname) >= 0));
+        check(pass,
+          mode + '普通点击' + area + '：仅进入「' + pname + '」详情查看；当前激活保持 ' + activeId + '、config 未写入/未变化、无「已设为当前项目」toast；详情页头' +
+            (isActiveTarget ? '显示 disabled「当前激活」状态' : '提供显式「设为当前项目」按钮'),
+          JSON.stringify({ click: clicked, ready, head, active: act, cfgLast: cfgNow.lastProjectPath, toast, cfgSame: cfgUnchanged(cfgBefore, cfgAfter) }));
+        return pass;
+      };
+
+      /* 列表：非激活项目标题 / 编号 / 行尾箭头（非按钮）点击 → 只查看，不激活 */
+      await ordinaryClickViewOnly({ mode: '列表', sel: '.page[data-page="all"] .wrow[data-proj="P102"] .w-name', pid: 'P102', pname: '产品宣传片', area: '非激活行标题', activeId: 'P101', activePath: p101.path, click: clickVisible });
+      await backToAll('list');
+      await ordinaryClickViewOnly({ mode: '列表', sel: '.page[data-page="all"] .wrow[data-proj="P103"] .w-id', pid: 'P103', pname: '发布会', area: '非激活行编号/标识', activeId: 'P101', activePath: p101.path, click: clickVisible });
+      await backToAll('list');
+      await ordinaryClickViewOnly({ mode: '列表', sel: '.page[data-page="all"] .wrow[data-proj="P104"] .w-op', pid: 'P104', pname: '空项目', area: '非激活行行尾箭头', activeId: 'P101', activePath: p101.path, click: clickVisible });
+      await backToAll('list');
+      /* 列表：从已激活项目本身出发点击（点已激活行）→ 仍只查看，不重复激活/不写盘/无 toast */
+      await ordinaryClickViewOnly({ mode: '列表', sel: '.page[data-page="all"] .wrow[data-proj="P101"] .w-name', pid: 'P101', pname: '多工程压力片', area: '已激活行标题', activeId: 'P101', activePath: p101.path, click: clickVisible });
+      await backToAll('list');
+
+      /* 列表：显式「设为当前项目」按钮（鼠标）切换并持久化 */
+      await clearToasts();
+      const listSetClick = await realClick('.page[data-page="all"] .wrow[data-proj="P102"] .w-set');
+      const listSetSwitched = await waitJs(`(function(){
+        var a=window.__pst.stateActive();
+        var r=document.querySelector('.page[data-page="all"] .wrow.is-active');
+        return !!a && a.id==='P102' && !!r && r.dataset.proj==='P102' && !!document.querySelector('.page[data-page="all"] .wrow[data-proj="P101"] .w-set');
+      })()`, 8000);
+      await sleep(160);
+      const listAfterSet = await wallState();
+      const listCfgAfterSet = ctx.readConfig() || {};
+      const listToastAfterSet = await toastText();
+      const listSwapped = await js(`(function(){
+        var p101=document.querySelector('.page[data-page="all"] .wrow[data-proj="P101"]');
+        var b101=p101?p101.querySelector('.w-set'):null;
+        var p102=document.querySelector('.page[data-page="all"] .wrow[data-proj="P102"]');
+        return {
+          b101: b101?{text:b101.textContent.trim(),aria:b101.getAttribute('aria-label')||''}:null,
+          p102SetBtn: !!(p102&&p102.querySelector('[data-act="set-active"]')),
+          p102Pill: p102&&p102.querySelector('.pill.active')?p102.querySelector('.pill.active').textContent.trim():''
+        };
+      })()`);
+      check(listSetClick.ok && listSetSwitched && listAfterSet.page === 'all' && listAfterSet.listMode && listAfterSet.activeRows === 1 &&
+        listAfterSet.activeRow.id === 'P102' && listAfterSet.activeId === 'P102' && listAfterSet.activeRow.pill.indexOf('当前激活') >= 0 &&
+        listAfterSet.activeRow.setBtn === false && samePathQ(listCfgAfterSet.lastProjectPath, p102.path) &&
+        listSwapped.b101 && listSwapped.b101.text === '设为当前项目' && listSwapped.b101.aria.indexOf('多工程压力片') >= 0 &&
+        !listSwapped.p102SetBtn && listSwapped.p102Pill.indexOf('当前激活') >= 0 &&
+        listToastAfterSet.indexOf('已设为当前项目') >= 0 && listToastAfterSet.indexOf('P102') >= 0 && listToastAfterSet.indexOf('产品宣传片') >= 0,
+        '列表点击显式「设为当前项目」（P102）：当前激活切换到 P102（唯一 is-active 标记移动）、config.lastProjectPath 持久化为 P102、页面停留在全部项目并提示「已设为当前项目：P102 产品宣传片」；旧激活 P101 恢复为可点「设为当前项目」',
+        JSON.stringify({ click: listSetClick, switched: listSetSwitched, state: listAfterSet, cfgLast: listCfgAfterSet.lastProjectPath, toast: listToastAfterSet, swapped: listSwapped }));
+
+      /* 列表：显式按钮键盘可达（Space）：聚焦 P101 行原生按钮按 Space → 切回 P101 并写盘 */
+      await clearToasts();
+      const listKeySet = await realKeyActivate('.page[data-page="all"] .wrow[data-proj="P101"] .w-set', 'Space');
+      const listKeyReady = await waitJs(`(function(){
+        var a=window.__pst.stateActive();
+        var r=document.querySelector('.page[data-page="all"] .wrow.is-active');
+        return !!a && a.id==='P101' && !!r && r.dataset.proj==='P101';
+      })()`, 8000);
+      await sleep(180);
+      const listKeyState = await wallState();
+      const listCfgAfterKey = ctx.readConfig() || {};
+      const listKeyToast = await toastText();
+      check(listKeySet.ok && listKeySet.focusOk && listKeyReady && listKeyState.page === 'all' && listKeyState.listMode && listKeyState.activeRows === 1 &&
+        listKeyState.activeRow.id === 'P101' && listKeyState.activeId === 'P101' && listKeyState.activeRow.setBtn === false &&
+        samePathQ(listCfgAfterKey.lastProjectPath, p101.path) &&
+        listKeyToast.indexOf('已设为当前项目') >= 0 && listKeyToast.indexOf('P101') >= 0,
+        '列表「设为当前项目」按钮键盘可达：真实聚焦 P101 行按钮按 Space 即切回 P101、唯一 is-active 标记移动、config.lastProjectPath 持久化 P101、toast 确认',
+        JSON.stringify({ key: listKeySet, ready: listKeyReady, state: listKeyState, cfgLast: listCfgAfterKey.lastProjectPath, toast: listKeyToast }));
+
+      /* 列表：嵌套按钮（模拟标记 / 打开文件夹等非 set-active 控件）不冒泡触发行级跳转或激活 */
+      const injectListBtn = await js(`(function(){
+        var row=document.querySelector('.page[data-page="all"] .wrow[data-proj="P103"]');
+        if(!row) return false;
+        var host=row.querySelector('.w-name')||row;
+        var b=document.createElement('button');
+        b.type='button'; b.className='qa-nested-act'; b.dataset.act='noop'; b.textContent='标记';
+        b.style.cssText='display:inline-flex;align-items:center;height:18px;margin-left:4px;padding:0 5px;font-size:10px';
+        host.appendChild(b);
+        return true;
+      })()`);
+      await clearToasts();
+      const nestedListCfgBefore = cfgSnap();
+      const nestedListClick = await clickVisible('.page[data-page="all"] .wrow[data-proj="P103"] .qa-nested-act');
+      await sleep(320);
+      const nestedListAfter = await wallState();
+      const nestedListCfgAfter = cfgSnap();
+      const nestedListToast = await toastText();
+      const nestedListStill = await js(`!!document.querySelector('.page[data-page="all"] .wrow[data-proj="P103"] .qa-nested-act')`);
+      check(injectListBtn && nestedListClick.ok && nestedListAfter.page === 'all' && nestedListAfter.listMode &&
+        nestedListAfter.activeId === 'P101' && nestedListAfter.activeRows === 1 && nestedListAfter.activeRow.id === 'P101' && nestedListStill &&
+        samePathQ((ctx.readConfig() || {}).lastProjectPath, p101.path) && cfgUnchanged(nestedListCfgBefore, nestedListCfgAfter) &&
+        nestedListToast.indexOf('已设为当前项目') < 0,
+        '列表行内嵌套按钮（模拟标记按钮，data-act≠set-active）点击：不冒泡到行级 data-proj，不进入详情、不切换当前激活（仍 P101）、不写 config、无 toast',
+        JSON.stringify({ inject: injectListBtn, click: nestedListClick, state: nestedListAfter, cfgSame: cfgUnchanged(nestedListCfgBefore, nestedListCfgAfter), toast: nestedListToast }));
+      await js(`(function(){var b=document.querySelector('.qa-nested-act');if(b)b.remove();return true;})()`);
+
+      /* 卡片模式：真实点击工具栏「卡片」切换（保留当前激活 P101） */
+      const toCardsClick = await realClick('.page[data-page="all"] .all-toolbar [data-seg="wall"][data-val="cards"]');
+      const toCardsReady = await waitJs(`(function(){var a=window.__pst.wallActiveAudit();return !!a&&a.cardsMode&&a.activeCardId==='P101'&&a.activeCards===1;})()`, 8000);
+      await sleep(180);
+      const cardBase = await wallState();
+      const cardBtnAudit = await js(`(function(){
+        var page=document.querySelector('.page[data-page="all"]');
+        var c=page.querySelector('.wcard[data-proj="P102"]');
+        var b=c?c.querySelector('.wcard-set'):null;
+        var act=page.querySelector('.wcard.is-current');
+        return {
+          btn: b?{tag:b.tagName,text:b.textContent.trim(),aria:b.getAttribute('aria-label')||'',title:b.title||'',disabled:!!b.disabled,tabIndex:b.tabIndex,type:b.type}:null,
+          activeId: act?act.dataset.proj:'',
+          activeSetBtn: !!(act&&act.querySelector('[data-act="set-active"]')),
+          activeOn: act&&act.querySelector('.wcard-on')?act.querySelector('.wcard-on').textContent.trim():'',
+          activeBadge: act&&act.querySelector('.wcard-badge.current')?act.querySelector('.wcard-badge.current').textContent.trim():'',
+          nonActiveButtons: page.querySelectorAll('.wcard [data-act="set-active"]').length
+        };
+      })()`);
+      check(toCardsClick.ok && toCardsReady && cardBase.cardsMode && cardBase.activeCards === 1 && cardBase.activeCard.id === 'P101' && cardBase.activeId === 'P101' &&
+        samePathQ((ctx.readConfig() || {}).lastProjectPath, p101.path),
+        '卡片模式基线：切换工具栏到卡片后当前激活仍为 P101（唯一 is-current），config 仍指向 P101',
+        JSON.stringify({ click: toCardsClick, ready: toCardsReady, state: cardBase }));
+      check(!!cardBtnAudit.btn && cardBtnAudit.btn.tag === 'BUTTON' && cardBtnAudit.btn.text === '设为当前项目' && cardBtnAudit.btn.type === 'button' &&
+        !cardBtnAudit.btn.disabled && cardBtnAudit.btn.tabIndex >= 0 &&
+        cardBtnAudit.btn.aria.indexOf('产品宣传片') >= 0 && cardBtnAudit.btn.title.indexOf('产品宣传片') >= 0 &&
+        cardBtnAudit.activeId === 'P101' && cardBtnAudit.activeSetBtn === false &&
+        cardBtnAudit.activeOn.indexOf('当前激活') >= 0 && cardBtnAudit.activeBadge.indexOf('当前激活') >= 0 &&
+        cardBtnAudit.nonActiveButtons === 4,
+        '卡片显式按钮：4 张非激活卡片各有一个原生 button「设为当前项目」（可 Tab 聚焦、aria-label/title 含项目名）；当前激活卡片显示「当前激活」徽标/页脚，无重复切换按钮',
+        JSON.stringify(cardBtnAudit));
+
+      /* 卡片：非激活 / 激活卡片非按钮区域（封面、标题、元信息）点击 → 只查看，不激活 */
+      await ordinaryClickViewOnly({ mode: '卡片', sel: '.page[data-page="all"] .wcard[data-proj="P102"] .wcard-cover', pid: 'P102', pname: '产品宣传片', area: '非激活卡封面', activeId: 'P101', activePath: p101.path, click: clickVisible });
+      await backToAll('cards');
+      await ordinaryClickViewOnly({ mode: '卡片', sel: '.page[data-page="all"] .wcard[data-proj="P103"] .wcard-name', pid: 'P103', pname: '发布会', area: '非激活卡标题', activeId: 'P101', activePath: p101.path, click: clickVisible });
+      await backToAll('cards');
+      await ordinaryClickViewOnly({ mode: '卡片', sel: '.page[data-page="all"] .wcard[data-proj="P104"] .wcard-meta', pid: 'P104', pname: '空项目', area: '非激活卡元信息/空白', activeId: 'P101', activePath: p101.path, click: clickVisible });
+      await backToAll('cards');
+      await ordinaryClickViewOnly({ mode: '卡片', sel: '.page[data-page="all"] .wcard[data-proj="P101"] .wcard-cover', pid: 'P101', pname: '多工程压力片', area: '已激活卡封面', activeId: 'P101', activePath: p101.path, click: clickVisible });
+      await backToAll('cards');
+
+      /* 卡片：显式「设为当前项目」按钮（鼠标）切换并持久化 */
+      await clearToasts();
+      const cardSetClick = await clickVisible('.page[data-page="all"] .wcard[data-proj="P102"] .wcard-set');
+      const cardSetSwitched = await waitJs(`(function(){
+        var a=window.__pst.stateActive();
+        var c=document.querySelector('.page[data-page="all"] .wcard.is-current');
+        return !!a && a.id==='P102' && !!c && c.dataset.proj==='P102' && !!document.querySelector('.page[data-page="all"] .wcard[data-proj="P101"] .wcard-set');
+      })()`, 8000);
+      await sleep(160);
+      const cardAfterSet = await wallState();
+      const cardCfgAfterSet = ctx.readConfig() || {};
+      const cardToastAfterSet = await toastText();
+      const cardSwapped = await js(`(function(){
+        var p101=document.querySelector('.page[data-page="all"] .wcard[data-proj="P101"]');
+        var b101=p101?p101.querySelector('.wcard-set'):null;
+        var p102=document.querySelector('.page[data-page="all"] .wcard[data-proj="P102"]');
+        return {
+          b101: b101?{text:b101.textContent.trim(),aria:b101.getAttribute('aria-label')||''}:null,
+          p102SetBtn: !!(p102&&p102.querySelector('[data-act="set-active"]')),
+          p102On: p102&&p102.querySelector('.wcard-on')?p102.querySelector('.wcard-on').textContent.trim():'',
+          p102BadgeCurrent: !!(p102&&p102.querySelector('.wcard-badge.current'))
+        };
+      })()`);
+      check(cardSetClick.ok && cardSetSwitched && cardAfterSet.page === 'all' && cardAfterSet.cardsMode && cardAfterSet.activeCards === 1 &&
+        cardAfterSet.activeCard.id === 'P102' && cardAfterSet.activeId === 'P102' && cardAfterSet.activeCard.on.indexOf('当前激活') >= 0 &&
+        cardAfterSet.activeCard.badge.indexOf('当前激活') >= 0 && cardAfterSet.activeCard.setBtn === false &&
+        samePathQ(cardCfgAfterSet.lastProjectPath, p102.path) &&
+        cardSwapped.b101 && cardSwapped.b101.text === '设为当前项目' && cardSwapped.b101.aria.indexOf('多工程压力片') >= 0 &&
+        !cardSwapped.p102SetBtn && cardSwapped.p102On.indexOf('当前激活') >= 0 && cardSwapped.p102BadgeCurrent &&
+        cardToastAfterSet.indexOf('已设为当前项目') >= 0 && cardToastAfterSet.indexOf('P102') >= 0 && cardToastAfterSet.indexOf('产品宣传片') >= 0,
+        '卡片点击显式「设为当前项目」（P102）：当前激活切到 P102（唯一 is-current、徽标/页脚当前激活）、config.lastProjectPath 持久化 P102、停留在全部项目并 toast；旧激活 P101 卡片出现「设为当前项目」按钮',
+        JSON.stringify({ click: cardSetClick, switched: cardSetSwitched, state: cardAfterSet, cfgLast: cardCfgAfterSet.lastProjectPath, toast: cardToastAfterSet, swapped: cardSwapped }));
+
+      /* 卡片：显式按钮键盘可达（Space）→ 切回 P101 并写盘 */
+      await js(`(function(){var e=document.querySelector('.page[data-page="all"] .wcard[data-proj="P101"] .wcard-set');if(e)try{e.scrollIntoView({block:'center'});}catch(err){}return true;})()`);
+      await sleep(220);
+      await clearToasts();
+      const cardKeySet = await realKeyActivate('.page[data-page="all"] .wcard[data-proj="P101"] .wcard-set', 'Space');
+      const cardKeyReady = await waitJs(`(function(){
+        var a=window.__pst.stateActive();
+        var c=document.querySelector('.page[data-page="all"] .wcard.is-current');
+        return !!a && a.id==='P101' && !!c && c.dataset.proj==='P101';
+      })()`, 8000);
+      await sleep(180);
+      const cardKeyState = await wallState();
+      const cardCfgAfterKey = ctx.readConfig() || {};
+      const cardKeyToast = await toastText();
+      check(cardKeySet.ok && cardKeySet.focusOk && cardKeyReady && cardKeyState.page === 'all' && cardKeyState.cardsMode && cardKeyState.activeCards === 1 &&
+        cardKeyState.activeCard.id === 'P101' && cardKeyState.activeId === 'P101' && cardKeyState.activeCard.on.indexOf('当前激活') >= 0 &&
+        cardKeyState.activeCard.setBtn === false && samePathQ(cardCfgAfterKey.lastProjectPath, p101.path) &&
+        cardKeyToast.indexOf('已设为当前项目') >= 0 && cardKeyToast.indexOf('P101') >= 0,
+        '卡片「设为当前项目」按钮键盘可达：真实聚焦 P101 卡片按钮按 Space 即切回 P101、唯一 is-current 移动、config.lastProjectPath 持久化 P101、toast 确认',
+        JSON.stringify({ key: cardKeySet, ready: cardKeyReady, state: cardKeyState, cfgLast: cardCfgAfterKey.lastProjectPath, toast: cardKeyToast }));
+
+      /* 卡片箭头按钮（.wcard-go，进入详情）：普通点击也只查看，不激活/不写盘/无 toast */
+      await clearToasts();
+      const goCfgBefore = cfgSnap();
+      const goClick = await clickVisible('.page[data-page="all"] .wcard[data-proj="P102"] .wcard-go');
+      const goReady = await waitJs(`window.__pst.pageName()==='detail' && window.__pst.detailReady()`, 8000);
+      const goHead = await detailHeadInfo();
+      const goActive = await activeProjectId();
+      const goCfgAfter = cfgSnap();
+      const goToast = await toastText();
+      check(goClick.ok && goReady && goHead.page === 'detail' && goHead.name === '产品宣传片' && goHead.cur === false &&
+        !!goHead.btn && goHead.btn.text === '设为当前项目' && goHead.btn.aria.indexOf('产品宣传片') >= 0 &&
+        goActive === 'P101' && samePathQ((ctx.readConfig() || {}).lastProjectPath, p101.path) &&
+        cfgUnchanged(goCfgBefore, goCfgAfter) && goToast.indexOf('已设为当前项目') < 0,
+        '卡片箭头按钮（进入项目详情）普通点击：只进入 P102 详情查看，不切换当前激活（仍 P101）、不写 config、无 toast',
+        JSON.stringify({ click: goClick, ready: goReady, head: goHead, active: goActive, cfgLast: (ctx.readConfig() || {}).lastProjectPath, toast: goToast, cfgSame: cfgUnchanged(goCfgBefore, goCfgAfter) }));
+
+      /* 卡片：嵌套按钮（模拟标记 / 打开文件夹等非 set-active 控件）不冒泡触发卡片跳转或激活 */
+      await backToAll('cards');
+      const injectCardBtn = await js(`(function(){
+        var card=document.querySelector('.page[data-page="all"] .wcard[data-proj="P102"]');
+        if(!card) return false;
+        var host=card.querySelector('.wcard-name')||card.querySelector('.wcard-body')||card;
+        var b=document.createElement('button');
+        b.type='button'; b.className='qa-nested-act'; b.dataset.act='noop'; b.textContent='标记';
+        b.style.cssText='display:inline-flex;align-items:center;height:18px;margin-left:4px;padding:0 5px;font-size:10px';
+        host.appendChild(b);
+        return true;
+      })()`);
+      await clearToasts();
+      const nestedCardCfgBefore = cfgSnap();
+      const nestedCardClick = await clickVisible('.page[data-page="all"] .wcard[data-proj="P102"] .qa-nested-act');
+      await sleep(320);
+      const nestedCardAfter = await wallState();
+      const nestedCardCfgAfter = cfgSnap();
+      const nestedCardToast = await toastText();
+      const nestedCardStill = await js(`!!document.querySelector('.page[data-page="all"] .wcard[data-proj="P102"] .qa-nested-act')`);
+      check(injectCardBtn && nestedCardClick.ok && nestedCardAfter.page === 'all' && nestedCardAfter.cardsMode &&
+        nestedCardAfter.activeId === 'P101' && nestedCardAfter.activeCards === 1 && nestedCardAfter.activeCard.id === 'P101' && nestedCardStill &&
+        samePathQ((ctx.readConfig() || {}).lastProjectPath, p101.path) && cfgUnchanged(nestedCardCfgBefore, nestedCardCfgAfter) &&
+        nestedCardToast.indexOf('已设为当前项目') < 0,
+        '卡片内嵌套按钮（模拟标记按钮，data-act≠set-active）点击：不冒泡到卡片 data-proj，不进入详情、不切换当前激活（仍 P101）、不写 config、无 toast',
+        JSON.stringify({ inject: injectCardBtn, click: nestedCardClick, state: nestedCardAfter, cfgSame: cfgUnchanged(nestedCardCfgBefore, nestedCardCfgAfter), toast: nestedCardToast }));
+      await js(`(function(){var b=document.querySelector('.qa-nested-act');if(b)b.remove();return true;})()`);
 
       /* 收尾回到浅色玉青 */
       await fireApply({ page: 'all', wallMode: 'list', ui: { theme: 'light', accent: 'jade', navLayout: 'top' } });
