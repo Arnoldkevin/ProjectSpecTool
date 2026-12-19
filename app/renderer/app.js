@@ -675,8 +675,8 @@ function recentView(){
           : '当前类型 / 搜索条件下没有工程。清除筛选后，再到检查器里把重要工程标记为「' + markLabel + '」。',
         'search',
         baseRows.length
-          ? '<button class="btn sm" type="button" data-act="recent-mark-all">' + ic('check', 13) + '查看全部工程</button>'
-          : '<button class="btn sm" type="button" data-act="recent-filters-clear">' + ic('refresh', 13) + '清除筛选</button>');
+          ? '<button class="btn sm" type="button" data-act="recent-mark-all" data-focus-key="recent-empty-mark-all">' + ic('check', 13) + '查看全部工程</button>'
+          : '<button class="btn sm" type="button" data-act="recent-filters-clear" data-focus-key="recent-empty-filters-clear">' + ic('refresh', 13) + '清除筛选</button>');
     } else {
       body = emptyState('没有匹配的工程',
         (S.query.recent || S.kind !== 'all' || S.onlyActive)
@@ -714,7 +714,7 @@ function recentView(){
         return '<button type="button" data-seg="kind" data-val="' + o[0] + '" data-focus-key="recent-kind-' + o[0] + '" aria-pressed="' + (S.kind === o[0]) + '">' + o[1] + '</button>';
       }).join('') +
     '</div>' +
-    '<button class="toggle" type="button" data-act="only-active">' +
+    '<button class="toggle" type="button" data-act="only-active" data-focus-key="recent-only-active">' +
       '<span class="sw" role="switch" aria-checked="' + (S.onlyActive ? 'true' : 'false') + '" aria-label="只看当前项目"></span>只看当前项目</button>' +
     recentMarkControlHtml() +
     searchBox('recent', S.query.recent, '搜索工程名、路径或备注') +
@@ -1252,7 +1252,7 @@ function detailEngEmptyHtml(p){
   if (!(p && p.stats && p.stats.eng)) {
     return emptyState('空项目 · 待建工程', '标准目录已创建，还没有放入工程文件。把 .aep / .c4d / .blend / .prproj 放进对应目录后重新扫描即可。', 'file');
   }
-  var clearBtn = '<button class="btn sm" type="button" data-act="detail-filters-clear">' + ic('refresh', 13) + '清除筛选</button>';
+  var clearBtn = '<button class="btn sm" type="button" data-act="detail-filters-clear" data-focus-key="detail-empty-filters-clear">' + ic('refresh', 13) + '清除筛选</button>';
   if (S.detailMark && S.detailMark !== 'all') {
     var markLabel = MARK_LABEL[S.detailMark];
     var base = detailBaseEngs(p).length;
@@ -1323,9 +1323,9 @@ function detailView(){
   '</header>';
 
   var secbar = '<div class="secbar"><div class="seg" role="tablist">' +
-    '<button role="tab" data-dv="eng" aria-selected="' + (S.detailView === 'eng') + '">工程 <span class="n">' + (stats.eng || 0) + '</span></button>' +
-    '<button role="tab" data-dv="out" aria-selected="' + (S.detailView === 'out') + '">产出 <span class="n">' + (stats.outputs || 0) + '</span></button>' +
-    '<button role="tab" data-dv="struct" aria-selected="' + (S.detailView === 'struct') + '">结构 <span class="n">' + dirsPresent + '/' + dirsTotal + '</span></button>' +
+    '<button role="tab" data-dv="eng" data-focus-key="detail-view-eng" aria-selected="' + (S.detailView === 'eng') + '">工程 <span class="n">' + (stats.eng || 0) + '</span></button>' +
+    '<button role="tab" data-dv="out" data-focus-key="detail-view-out" aria-selected="' + (S.detailView === 'out') + '">产出 <span class="n">' + (stats.outputs || 0) + '</span></button>' +
+    '<button role="tab" data-dv="struct" data-focus-key="detail-view-struct" aria-selected="' + (S.detailView === 'struct') + '">结构 <span class="n">' + dirsPresent + '/' + dirsTotal + '</span></button>' +
   '</div></div>';
 
   reconcileDetailSel();
@@ -1363,9 +1363,9 @@ function detailView(){
   } else if (S.detailView === 'out') {
     var outs = filteredOuts(p);
     var outChips = '<div class="fchips">' +
-      '<button type="button" class="fchip' + (S.outCat === 'all' ? ' is-on' : '') + '" data-ocat="all">全部<span class="n">' + cats.all + '</span></button>' +
+      '<button type="button" class="fchip' + (S.outCat === 'all' ? ' is-on' : '') + '" data-ocat="all" data-focus-key="detail-ocat-all">全部<span class="n">' + cats.all + '</span></button>' +
       OUT_CATS.map(function(cc){
-        return '<button type="button" class="fchip' + (S.outCat === cc.key ? ' is-on' : '') + '" data-ocat="' + cc.key + '">' +
+        return '<button type="button" class="fchip' + (S.outCat === cc.key ? ' is-on' : '') + '" data-ocat="' + cc.key + '" data-focus-key="detail-ocat-' + cc.key + '">' +
           cc.key + '<span class="n">' + cats[cc.key] + '</span></button>';
       }).join('') + '</div>';
     filterRow = '<div class="filterrow">' + outChips + searchBox('detail', S.query.detail, '搜索文件名或目录') + '</div>';
@@ -2541,13 +2541,17 @@ function render(){
     }
     S.focusQ = null;
   }
-  /* RC30：筛选胶囊键盘/点击重绘后把焦点还给同一功能控件；preventScroll 确保不触发滚动定位。 */
+  /* RC30：筛选控件/空态清除按钮键盘或点击重绘后把焦点还给同一功能控件；
+     候选键按顺序尝试（自身仍在 DOM 时留在自身，消失时回退到约定的「全部」胶囊）；preventScroll 确保不触发滚动定位。 */
   if (S.focusKey) {
-    var fk = S.focusKey;
+    var fkList = Array.isArray(S.focusKey) ? S.focusKey : [S.focusKey];
     S.focusKey = null;
-    var fEl = main.querySelector('[data-focus-key="' + cssEscape(fk) + '"]');
-    if (fEl) {
-      try { fEl.focus({ preventScroll: true }); } catch (err) { try { fEl.focus(); } catch (e2) {} }
+    for (var fki = 0; fki < fkList.length; fki++) {
+      var fEl = main.querySelector('[data-focus-key="' + cssEscape(fkList[fki]) + '"]');
+      if (fEl) {
+        try { fEl.focus({ preventScroll: true }); } catch (err) { try { fEl.focus(); } catch (e2) {} }
+        break;
+      }
     }
   }
   if (S.scrollSel) {
@@ -3517,6 +3521,7 @@ document.addEventListener('click', async function(e){
     S.detailSel = null;
     S.outSel = null;
     S.query.detail = '';
+    if (dv.dataset.focusKey) S.focusKey = dv.dataset.focusKey;
     render();
     return;
   }
@@ -3546,6 +3551,7 @@ document.addEventListener('click', async function(e){
   if (oc) {
     S.outCat = oc.dataset.ocat;
     S.outSel = null;
+    if (oc.dataset.focusKey) S.focusKey = oc.dataset.focusKey;
     render();
     return;
   }
@@ -3583,12 +3589,12 @@ document.addEventListener('click', async function(e){
     if (a === 'rescan-plugins') { await refreshPluginStatus(true); await loadSoftwareIcons(true); toast('已重新检测插件状态'); return; }
     if (a === 'deploy-all') { await deployPluginTargets('all'); return; }
     if (a === 'deploy-one') { return; }
-    if (a === 'only-active') { S.onlyActive = !S.onlyActive; reconcileRecentSel(); render(); return; }
-    if (a === 'recent-mark-all') { S.recentMark = 'all'; reconcileRecentSel(); render(); return; }
+    if (a === 'only-active') { S.onlyActive = !S.onlyActive; reconcileRecentSel(); S.focusKey = 'recent-only-active'; render(); return; }
+    if (a === 'recent-mark-all') { S.recentMark = 'all'; reconcileRecentSel(); S.focusKey = ['recent-empty-mark-all', 'recent-mark-all']; render(); return; }
     if (a === 'recent-filters-clear') {
-      S.recentMark = 'all'; S.kind = 'all'; S.onlyActive = false; S.query.recent = ''; reconcileRecentSel(); render(); return;
+      S.recentMark = 'all'; S.kind = 'all'; S.onlyActive = false; S.query.recent = ''; reconcileRecentSel(); S.focusKey = ['recent-empty-filters-clear', 'recent-kind-all']; render(); return;
     }
-    if (a === 'detail-filters-clear') { detailFiltersClear(); render(); return; }
+    if (a === 'detail-filters-clear') { detailFiltersClear(); S.focusKey = ['detail-empty-filters-clear', 'detail-kind-all']; render(); return; }
     if (a === 'open-file') { openFile(act.dataset.key); return; }
     if (a === 'open-file-out') {
       var ofr = await window.api.openFile(act.dataset.path);

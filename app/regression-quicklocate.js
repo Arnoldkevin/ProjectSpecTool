@@ -179,7 +179,7 @@ async function runRegression(ctx) {
     await js('(function(){var el=document.querySelector(".page[data-page=\\"recent\\"] [data-q=\\"recent\\"]");if(!el)return false;el.focus({preventScroll:true});el.value=' + JSON.stringify(val) + ';el.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
     await sleep(220);
   };
-  const activeInfo = () => js('(function(){var a=document.activeElement;if(!a)return null;var d=a.dataset||{};return {tag:a.tagName||"",focusKey:d.focusKey||"",seg:d.seg||"",val:d.val||"",emark:d.emark||"",ekind:d.ekind||"",connected:!!a.isConnected,cls:String(a.className||"")};})()');
+  const activeInfo = () => js('(function(){var a=document.activeElement;if(!a)return null;var d=a.dataset||{};return {tag:a.tagName||"",focusKey:d.focusKey||"",seg:d.seg||"",val:d.val||"",emark:d.emark||"",ekind:d.ekind||"",act:d.act||"",dv:d.dv||"",ocat:d.ocat||"",pressed:a.getAttribute?a.getAttribute("aria-pressed"):null,selected:a.getAttribute?a.getAttribute("aria-selected"):null,connected:!!a.isConnected,cls:String(a.className||"")};})()');
   const realKeyOn = async (sel, keyCode) => {
     const focusOk = await js('(function(){var el=document.querySelector(' + JSON.stringify(sel) + ');if(!el)return false;window.__focusProbeOld=el;try{el.focus({preventScroll:true});}catch(e){el.focus();}return document.activeElement===el;})()');
     if (!focusOk) return { ok: false, focusOk: false, active: null, old: null };
@@ -191,6 +191,31 @@ async function runRegression(ctx) {
     const active = await activeInfo();
     const old = await js('(function(){var o=window.__focusProbeOld;return o?{connected:!!o.isConnected,same:o===document.activeElement}:null;})()');
     return { ok: true, focusOk: true, active, old };
+  };
+  /* 焦点探针：包装 HTMLElement.prototype.focus，只记录调用（目标键 / 是否 preventScroll），不改原有聚焦行为。 */
+  const ensureFocusProbe = () => js('(function(){if(window.__pstFocusProbe)return true;var orig=HTMLElement.prototype.focus;window.__pstFocusLog=[];HTMLElement.prototype.focus=function(opts){var o=opts||{};window.__pstFocusLog.push({tag:this.tagName||"",focusKey:(this.dataset&&this.dataset.focusKey)||"",act:(this.dataset&&this.dataset.act)||"",preventScroll:!!o.preventScroll});return orig.apply(this,arguments);};window.__pstFocusProbe=true;return true;})()');
+  /* 滚动快照：窗口 / document / body / 当前页面列表（最近改动 .scroll 或详情 .pagebody）/ 详情横向表格。 */
+  const scrollSnapshot = () => js('(function(){var list=document.querySelector(".page[data-page=\\"recent\\"] .scroll, .page-detail .pagebody");var table=document.querySelector(".page-detail .dtable-scroll");return {winX:Math.round(window.scrollX||0),winY:Math.round(window.scrollY||0),docLeft:Math.round(document.documentElement.scrollLeft||0),docTop:Math.round(document.documentElement.scrollTop||0),bodyLeft:Math.round(document.body.scrollLeft||0),bodyTop:Math.round(document.body.scrollTop||0),listLeft:list?Math.round(list.scrollLeft||0):0,listTop:list?Math.round(list.scrollTop||0):0,tableLeft:table?Math.round(table.scrollLeft||0):0};})()');
+  const scrollEq = (a, b) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b) &&
+    a.winX === 0 && a.winY === 0 && a.docLeft === 0 && a.docTop === 0 && a.bodyLeft === 0 && a.bodyTop === 0;
+  /* 真实键盘激活：先聚焦目标控件，再用 sendInputEvent 发真实 Space（与既有键盘路径一致）触发原生按钮 click；
+     记录激活后的 activeElement、旧节点是否被重绘替换、滚动前后快照与 focus() 调用日志。 */
+  const realKeyActivate = async (sel, keyCode) => {
+    await ensureFocusProbe();
+    const before = await scrollSnapshot();
+    const focusOk = await js('(function(){var el=document.querySelector(' + JSON.stringify(sel) + ');if(!el)return false;window.__focusProbeOld=el;try{el.focus({preventScroll:true});}catch(e){el.focus();}return document.activeElement===el;})()');
+    if (!focusOk) return { ok: false, focusOk: false, active: null, old: null, before, after: before, focusLog: [], focusCalls: 0 };
+    await sleep(60);
+    const marker = await js('(window.__pstFocusLog||[]).length');
+    try { win.webContents.sendInputEvent({ type: 'keyDown', keyCode }); } catch (e) {}
+    await sleep(50);
+    try { win.webContents.sendInputEvent({ type: 'keyUp', keyCode }); } catch (e) {}
+    await sleep(320);
+    const active = await activeInfo();
+    const old = await js('(function(){var o=window.__focusProbeOld;return o?{connected:!!o.isConnected,same:o===document.activeElement,act:(o.dataset&&o.dataset.act)||"",focusKey:(o.dataset&&o.dataset.focusKey)||""}:null;})()');
+    const after = await scrollSnapshot();
+    const focusLog = await js('(function(){return (window.__pstFocusLog||[]).slice(' + marker + ');})()');
+    return { ok: true, focusOk: true, active, old, before, after, focusLog, focusCalls: focusLog.length };
   };
   const detailCross = info => {
     if (!info || !info.markChips || !info.kindChips) return { ok: false };
@@ -228,10 +253,18 @@ async function runRegression(ctx) {
       const locateCss = cssSrc.match(/is-located|locatebar|locbtn|mark-locate|scroll-locate/g) || [];
       const wholeScrollInto = appSrc.match(/scrollIntoView/g) || [];
       const wholeScrollTo = appSrc.match(/scrollTo\s*\(/g) || [];
+      const focusKeysOk = appSrc.indexOf('data-act="only-active" data-focus-key="recent-only-active"') >= 0 &&
+        appSrc.indexOf('data-act="recent-mark-all" data-focus-key="recent-empty-mark-all"') >= 0 &&
+        appSrc.indexOf('data-act="recent-filters-clear" data-focus-key="recent-empty-filters-clear"') >= 0 &&
+        appSrc.indexOf('data-act="detail-filters-clear" data-focus-key="detail-empty-filters-clear"') >= 0 &&
+        recentViewSrc.indexOf('data-focus-key="recent-kind-') >= 0 &&
+        detailViewSrc.indexOf('data-focus-key="detail-kind-all"') >= 0 &&
+        appSrc.indexOf('data-focus-key="detail-ocat-') >= 0 &&
+        appSrc.indexOf('data-focus-key="detail-view-') >= 0;
       check(filterScrollCalls.length === 0 && wholeScrollInto.length === 3 && wholeScrollTo.length === 0 &&
-        renderFocusSrc.indexOf('preventScroll: true') >= 0 && locateCss.length === 0 && appSrc.indexOf('data-act="locate-mark"') < 0,
-        '纯筛选静态检查：筛选视图与点击处理无 scrollIntoView/scrollTo/定位高亮类；焦点恢复使用 preventScroll',
-        JSON.stringify({ filterScrollCalls, scrollIntoViewTotal: wholeScrollInto.length, scrollToTotal: wholeScrollTo.length, focusPreventScroll: renderFocusSrc.indexOf('preventScroll: true') >= 0, locateCss }));
+        renderFocusSrc.indexOf('preventScroll: true') >= 0 && locateCss.length === 0 && appSrc.indexOf('data-act="locate-mark"') < 0 && focusKeysOk,
+        '纯筛选静态检查：筛选视图与点击处理无 scrollIntoView/scrollTo/定位高亮类；焦点恢复使用 preventScroll 且辅助控件焦点键齐全',
+        JSON.stringify({ filterScrollCalls, scrollIntoViewTotal: wholeScrollInto.length, scrollToTotal: wholeScrollTo.length, focusPreventScroll: renderFocusSrc.indexOf('preventScroll: true') >= 0, locateCss, focusKeysOk }));
 
       /* ============================================================
          1) 最近改动：按标记筛选控件 + 多项目 / 13 工程压力筛选
@@ -447,6 +480,27 @@ async function runRegression(ctx) {
         '最近改动标记胶囊键盘切回「全部」同样恢复焦点', JSON.stringify(recentKeyReset.active));
       await js('document.activeElement && document.activeElement.blur && document.activeElement.blur()');
 
+      /* P2（RC30 残留）：最近改动「只看当前项目」开关键盘激活后焦点恢复到同一开关的新节点 */
+      const onlyKeyOn = await realKeyActivate('.page[data-page="recent"] [data-act="only-active"]', 'Space');
+      const onlyOnReady = await waitJs('(function(){var i=window.__pst.recentMarkInfo();var sw=document.querySelector(".page[data-page=\\"recent\\"] .toolbar .toggle .sw");return !!i&&i.rowCount===13&&sw&&sw.getAttribute("aria-checked")==="true";})()', 5000);
+      const onlyOnSw = await js('(function(){var sw=document.querySelector(".page[data-page=\\"recent\\"] .toolbar .toggle .sw");return sw?sw.getAttribute("aria-checked"):null;})()');
+      check(onlyKeyOn.ok && onlyOnReady && onlyKeyOn.old && !onlyKeyOn.old.same && !onlyKeyOn.old.connected &&
+        onlyKeyOn.active && onlyKeyOn.active.tag === 'BUTTON' && onlyKeyOn.active.act === 'only-active' &&
+        onlyKeyOn.active.focusKey === 'recent-only-active' && onlyKeyOn.active.connected &&
+        onlyKeyOn.focusCalls >= 1 && onlyKeyOn.focusLog.every(f => f.preventScroll) &&
+        onlyKeyOn.focusLog.some(f => f.focusKey === 'recent-only-active') &&
+        scrollEq(onlyKeyOn.before, onlyKeyOn.after) && onlyOnSw === 'true',
+        '最近改动「只看当前项目」开关键盘（Space）切换后焦点恢复到同一开关的新节点、结果 13 行、滚动不变且 preventScroll',
+        JSON.stringify({ active: onlyKeyOn.active, old: onlyKeyOn.old, calls: onlyKeyOn.focusCalls, log: onlyKeyOn.focusLog, before: onlyKeyOn.before, after: onlyKeyOn.after, sw: onlyOnSw }));
+      const onlyKeyOff = await realKeyActivate('.page[data-page="recent"] [data-act="only-active"]', 'Space');
+      const onlyOffReady = await waitJs('(function(){var i=window.__pst.recentMarkInfo();var sw=document.querySelector(".page[data-page=\\"recent\\"] .toolbar .toggle .sw");return !!i&&i.rowCount===18&&sw&&sw.getAttribute("aria-checked")==="false";})()', 5000);
+      check(onlyKeyOff.ok && onlyOffReady && onlyKeyOff.active && onlyKeyOff.active.focusKey === 'recent-only-active' &&
+        onlyKeyOff.active.connected && onlyKeyOff.focusCalls >= 1 && onlyKeyOff.focusLog.every(f => f.preventScroll) &&
+        scrollEq(onlyKeyOff.before, onlyKeyOff.after),
+        '最近改动「只看当前项目」开关键盘（Space）再次切回：18 行、焦点仍在开关、滚动不变且 preventScroll',
+        JSON.stringify({ active: onlyKeyOff.active, calls: onlyKeyOff.focusCalls, before: onlyKeyOff.before, after: onlyKeyOff.after }));
+      await js('document.activeElement && document.activeElement.blur && document.activeElement.blur()');
+
       /* 标记筛选与类型 / 仅当前项目组合 */
       await realClick('.markctl [data-seg="mark"][data-val="main"]');
       await waitJs('window.__pst.recentMarkInfo().current==="main" && window.__pst.recentMarkInfo().rowCount===3', 4000);
@@ -507,6 +561,23 @@ async function runRegression(ctx) {
         afterAllRows.length === 2 && afterAllRows.every(r => r.mark === 'none' && r.cur === true),
         '空状态 A 点击「查看全部工程」回到 P103 的 2 个未标记工程', JSON.stringify(afterAllRows.map(r => r.name)));
 
+      /* P2（RC30 残留）：最近改动空状态「查看全部工程」键盘激活 → 焦点回退到标记「全部」胶囊（非 BODY） */
+      await fireApply({ page: 'recent', recentMark: 'main', kind: 'all', onlyActive: true, query: '' });
+      await waitJs('(function(){var i=window.__pst.recentMarkInfo();return !!i&&i.current==="main"&&i.rowCount===0&&i.emptyTitle;})()', 8000);
+      const markAllKey = await realKeyActivate('.empty-state [data-act="recent-mark-all"]', 'Space');
+      const markAllKeyReady = await waitJs('(function(){var i=window.__pst.recentMarkInfo();return !!i&&i.current==="all"&&i.rowCount===2&&i.emptyTitle==="";})()', 5000);
+      const markAllKeyRows = await recentRows();
+      const markAllKeySw = await js('(function(){var sw=document.querySelector(".page[data-page=\\"recent\\"] .toolbar .toggle .sw");return sw?sw.getAttribute("aria-checked"):null;})()');
+      check(markAllKey.ok && markAllKeyReady && markAllKey.old && !markAllKey.old.same && !markAllKey.old.connected &&
+        markAllKey.active && markAllKey.active.tag === 'BUTTON' && markAllKey.active.focusKey === 'recent-mark-all' &&
+        markAllKey.active.seg === 'mark' && markAllKey.active.val === 'all' && markAllKey.active.pressed === 'true' && markAllKey.active.connected &&
+        markAllKey.focusCalls >= 1 && markAllKey.focusLog.every(f => f.preventScroll) &&
+        markAllKey.focusLog.some(f => f.focusKey === 'recent-mark-all') &&
+        scrollEq(markAllKey.before, markAllKey.after) && markAllKeySw === 'true' &&
+        markAllKeyRows.length === 2 && markAllKeyRows.every(r => r.cur === true && r.mark === 'none'),
+        '最近改动空状态「查看全部工程」键盘（Space）：对焦回退到标记「全部」胶囊（非 BODY）、保留仅当前筛选、2 行结果、滚动不变且 preventScroll',
+        JSON.stringify({ active: markAllKey.active, old: markAllKey.old, calls: markAllKey.focusCalls, log: markAllKey.focusLog, before: markAllKey.before, after: markAllKey.after, sw: markAllKeySw, rows: markAllKeyRows.map(r => r.name) }));
+
       /* 空状态 B：筛选条件本身无结果 */
       await fireApply({ page: 'recent', recentMark: 'key', kind: 'all', onlyActive: true, query: '无此工程xyz' });
       await waitJs('(function(){var i=window.__pst.recentMarkInfo();return !!i&&i.current==="key"&&i.rowCount===0&&i.emptyTitle;})()', 8000);
@@ -522,6 +593,24 @@ async function runRegression(ctx) {
       check(afterClear.counts.all === 18 && afterClear.counts.main === 3 && afterClear.counts.key === 4 && afterClear.counts.test === 3 &&
         clearedUi.input === '' && clearedUi.sw === 'false' && clearedUi.kind === 'all',
         '空状态 B 点击「清除筛选」重置标记/类型/仅当前/搜索', JSON.stringify(clearedUi));
+
+      /* P2（RC30 残留）：最近改动空状态「清除筛选」键盘激活 → 焦点回退到类型「全部」胶囊（非 BODY） */
+      await fireApply({ page: 'recent', recentMark: 'key', kind: 'all', onlyActive: true, query: '无此工程xyz' });
+      await waitJs('(function(){var i=window.__pst.recentMarkInfo();return !!i&&i.current==="key"&&i.rowCount===0&&i.emptyTitle;})()', 8000);
+      const clearKey = await realKeyActivate('.empty-state [data-act="recent-filters-clear"]', 'Space');
+      const clearKeyReady = await waitJs('(function(){var i=window.__pst.recentMarkInfo();return !!i&&i.current==="all"&&i.rowCount===18&&i.emptyTitle==="";})()', 5000);
+      const clearKeyUi = await js('(function(){var inp=document.querySelector(".page[data-page=\\"recent\\"] [data-q=\\"recent\\"]");var sw=document.querySelector(".page[data-page=\\"recent\\"] .toolbar .toggle .sw");var kind=document.querySelector(".page[data-page=\\"recent\\"] [data-seg=\\"kind\\"][aria-pressed=\\"true\\"]");return {input:inp?inp.value:null,sw:sw?sw.getAttribute("aria-checked"):null,kind:kind?kind.dataset.val:null};})()');
+      const clearKeyInfo = await js('window.__pst.recentMarkInfo()');
+      check(clearKey.ok && clearKeyReady && clearKey.old && !clearKey.old.same && !clearKey.old.connected &&
+        clearKey.active && clearKey.active.tag === 'BUTTON' && clearKey.active.focusKey === 'recent-kind-all' &&
+        clearKey.active.seg === 'kind' && clearKey.active.val === 'all' && clearKey.active.pressed === 'true' && clearKey.active.connected &&
+        clearKey.focusCalls >= 1 && clearKey.focusLog.every(f => f.preventScroll) &&
+        clearKey.focusLog.some(f => f.focusKey === 'recent-kind-all') &&
+        scrollEq(clearKey.before, clearKey.after) &&
+        clearKeyUi.input === '' && clearKeyUi.sw === 'false' && clearKeyUi.kind === 'all' &&
+        clearKeyInfo.counts.all === 18 && clearKeyInfo.counts.main === 3 && clearKeyInfo.counts.key === 4 && clearKeyInfo.counts.test === 3,
+        '最近改动空状态「清除筛选」键盘（Space）：焦点回退到类型「全部」胶囊（非 BODY）、标记/类型/仅当前/搜索全部重置、18 行恢复、滚动不变且 preventScroll',
+        JSON.stringify({ active: clearKey.active, old: clearKey.old, calls: clearKey.focusCalls, log: clearKey.focusLog, before: clearKey.before, after: clearKey.after, ui: clearKeyUi }));
 
       await js('window.api.setActiveProject(' + JSON.stringify(p101.path) + ')');
       await js('window.__pst.reloadState()');
@@ -765,6 +854,53 @@ async function runRegression(ctx) {
         cleared.kindCounts && cleared.kindCounts.all === 13 && cleared.kindCounts.AE === 5 && cleared.kindCounts.C4D === 3 && cleared.kindCounts.BL === 2 && cleared.kindCounts.PR === 3 &&
         detailCross(cleared).ok,
         '空状态点击「清除筛选」：标记/类型/搜索全回全部，13 个工程恢复，对称计数回到全量', JSON.stringify({ mark: cleared.mark, kind: cleared.kind, query: cleared.query, rows: cleared.rowCount, kindCounts: cleared.kindCounts, cross: detailCross(cleared) }));
+
+      /* P2（RC30 残留）：详情空状态「清除筛选」键盘激活 → 焦点回退到类型「全部」胶囊（非 BODY） */
+      await realClick('.page-detail .markf [data-emark="main"]');
+      await waitJs('window.__pst.detailMarkFilterInfo().mark==="main" && window.__pst.detailMarkFilterInfo().rows.length===2', 5000);
+      await realClick('.page-detail .filterrow [data-ekind="BL"]');
+      await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.kind==="BL"&&i.mark==="main"&&i.rows.length===0&&i.emptyTitle;})()', 5000);
+      const detClearKey = await realKeyActivate('.empty-state [data-act="detail-filters-clear"]', 'Space');
+      const detClearReady = await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.mark==="all"&&i.kind==="all"&&i.query===""&&i.rows.length===13&&i.emptyTitle==="";})()', 5000);
+      const detClearInfo = await js('window.__pst.detailMarkFilterInfo()');
+      check(detClearKey.ok && detClearReady && detClearKey.old && !detClearKey.old.same && !detClearKey.old.connected &&
+        detClearKey.active && detClearKey.active.tag === 'BUTTON' && detClearKey.active.focusKey === 'detail-kind-all' &&
+        detClearKey.active.ekind === 'all' && detClearKey.active.pressed === 'true' && detClearKey.active.connected &&
+        detClearKey.focusCalls >= 1 && detClearKey.focusLog.every(f => f.preventScroll) &&
+        detClearKey.focusLog.some(f => f.focusKey === 'detail-kind-all') &&
+        scrollEq(detClearKey.before, detClearKey.after) &&
+        detClearInfo.mark === 'all' && detClearInfo.kind === 'all' && detClearInfo.rowCount === 13 &&
+        detClearInfo.markChips.every((c, i) => c.pressed === (i === 0) && c.on === (i === 0)) &&
+        detClearInfo.kindChips.every((c, i) => c.pressed === (i === 0) && c.on === (i === 0)) &&
+        detClearInfo.counts.all === 13 && detailCross(detClearInfo).ok,
+        '详情空状态「清除筛选」键盘（Space）：对焦回退到类型「全部」胶囊（非 BODY）、13 行恢复、滚动不变且 preventScroll',
+        JSON.stringify({ active: detClearKey.active, old: detClearKey.old, calls: detClearKey.focusCalls, log: detClearKey.focusLog, before: detClearKey.before, after: detClearKey.after, cross: detailCross(detClearInfo) }));
+
+      /* 自查补充：详情视图页签与产出分类胶囊（同属筛选/分段控件）键盘激活后焦点恢复到同一功能控件的新节点 */
+      const detOutTabKey = await realKeyActivate('.page-detail .secbar [data-dv="out"]', 'Space');
+      const detOutTabReady = await waitJs('(function(){var t=document.querySelector(".page-detail .secbar [data-dv=\\"out\\"]");var c=document.querySelector(".page-detail .filterrow [data-ocat=\\"FINAL\\"]");return !!t&&t.getAttribute("aria-selected")==="true"&&!!c;})()', 5000);
+      check(detOutTabKey.ok && detOutTabReady && detOutTabKey.old && !detOutTabKey.old.same && !detOutTabKey.old.connected &&
+        detOutTabKey.active && detOutTabKey.active.tag === 'BUTTON' && detOutTabKey.active.focusKey === 'detail-view-out' &&
+        detOutTabKey.active.dv === 'out' && detOutTabKey.active.selected === 'true' && detOutTabKey.active.connected &&
+        detOutTabKey.focusCalls >= 1 && detOutTabKey.focusLog.every(f => f.preventScroll) &&
+        detOutTabKey.focusLog.some(f => f.focusKey === 'detail-view-out') &&
+        scrollEq(detOutTabKey.before, detOutTabKey.after),
+        '详情视图页签键盘（Space）切到「产出」后焦点恢复到同一页签的新节点、滚动不变且 preventScroll',
+        JSON.stringify({ active: detOutTabKey.active, old: detOutTabKey.old, calls: detOutTabKey.focusCalls, log: detOutTabKey.focusLog, before: detOutTabKey.before, after: detOutTabKey.after }));
+      const detOutCatKey = await realKeyActivate('.page-detail .filterrow [data-ocat="FINAL"]', 'Space');
+      const detOutCatReady = await waitJs('(function(){var c=document.querySelector(".page-detail .filterrow [data-ocat=\\"FINAL\\"]");return !!c&&c.classList.contains("is-on");})()', 5000);
+      const detOutCatInfo = await js('(function(){var c=document.querySelector(".page-detail .filterrow [data-ocat=\\"FINAL\\"]");return {on:c?c.classList.contains("is-on"):false,text:c?c.textContent.replace(/\\s+/g," ").trim():""};})()');
+      check(detOutCatKey.ok && detOutCatReady && detOutCatKey.old && !detOutCatKey.old.same && !detOutCatKey.old.connected &&
+        detOutCatKey.active && detOutCatKey.active.tag === 'BUTTON' && detOutCatKey.active.focusKey === 'detail-ocat-FINAL' &&
+        detOutCatKey.active.ocat === 'FINAL' && /\bis-on\b/.test(detOutCatKey.active.cls || '') && detOutCatKey.active.connected &&
+        detOutCatKey.focusCalls >= 1 && detOutCatKey.focusLog.every(f => f.preventScroll) &&
+        detOutCatKey.focusLog.some(f => f.focusKey === 'detail-ocat-FINAL') &&
+        scrollEq(detOutCatKey.before, detOutCatKey.after) && detOutCatInfo.on === true,
+        '详情产出分类胶囊键盘（Space）筛选后焦点恢复到同一分类胶囊的新节点、滚动不变且 preventScroll',
+        JSON.stringify({ active: detOutCatKey.active, old: detOutCatKey.old, calls: detOutCatKey.focusCalls, log: detOutCatKey.focusLog, before: detOutCatKey.before, after: detOutCatKey.after, info: detOutCatInfo }));
+      const detBackEngKey = await realKeyActivate('.page-detail .secbar [data-dv="eng"]', 'Space');
+      await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return i.mark==="all"&&i.kind==="all"&&i.query===""&&i.rows.length===13;})()', 5000);
+      await sleep(120);
 
       /* 搜索 + 标记组合：测试 + 搜索「草稿」 */
       await realClick('.page-detail .markf [data-emark="test"]');
