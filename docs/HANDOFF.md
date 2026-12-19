@@ -14,13 +14,13 @@
 
 ## 当前状态
 
-- 当前版本：`3.0.0-rc.30`（最新 GitHub Release，测试版；家里电脑已核实安装仍为 RC27，RC28/RC29/RC30 待升级实测）
-- 代码分支：`main` 仅含交接文档提交（本次基于 `6ff05c2`，未合入开发代码）；`feat/v3.0-app` 停在 `b5e3ac2`；开发分支 `feat/tray-quickopen` 已到 `5d0e30c`（`a05529d` 托盘功能、`5f7d5de` 卡片分组修复、`68444cd` RC28、`dfda7b0`/`47c6eb9` RC29、`a1961b9` 工程标记筛选 + 激活项目强调、`a81e09e` 回归截图、`ee24a1f` 修复 2P1+3P2、`158ae3c` 修复焦点 P2、`7d4adb6` 文档措辞、`5d0e30c` RC30 版本号），已推送并发布 `v3.0.0-rc.30`，**尚未合并进 `main`**（主人要求先测试、开发好后再合并）
-- 最新发布：GitHub Release `v3.0.0-rc.30`（Latest，非 draft、非 prerelease；tag 指向 `feat/tray-quickopen` 分支提交 `5d0e30c8d3a2d5904e7892b07e02322e70c2bcb4`，未合并 `main`）
-  - 链接：https://github.com/Arnoldkevin/ProjectSpecTool/releases/tag/v3.0.0-rc.30
-  - 目标提交：`5d0e30c8d3a2d5904e7892b07e02322e70c2bcb4`
-  - 资产：`ProjectSpecTool_v3.0_RC30_Setup.exe`（84,420,370 字节，SHA256 `45ad646b790563efe2f6742f2836efad60c36060f7ffa1f4479ec6e8d4f65cbc`）、`ProjectSpecTool_v3.0_RC30_Setup.exe.blockmap`（88,627 字节，SHA256 `4b4c6effd2b28b0e51f21bbb7ca3638b21f69b86b447a4438f9232754e0dcb4f`）、`latest.yml`（372 字节，SHA256 `3c131ef565cea2d63dfe5017a76cfdd56a2cb25929399efdc7dd1663ad8b242a`）
-- 上一发布：GitHub Release `v3.0.0-rc.29`（资产 `ProjectSpecTool_v3.0_RC29_Setup.exe` 84,391,215 字节，SHA256 `3dda7fac01ba3965b55c168b9e9923deee8d06ddecf95f739b089a51f19c2c1f`）；`v3.0.0-rc.28`（`ProjectSpecTool_v3.0_RC28_Setup.exe` 84,384,313 字节，SHA256 `0888889af182f53d6c195f7267f900fd841511154288f57c77e097885d00cb3d`）；`v3.0.0-rc.27`（`ProjectSpecTool_v3.0_RC27_Setup.exe` 84,371,296 字节）
+- 当前版本：`3.0.0-rc.31`（最新 GitHub Release，测试版；家里电脑已核实安装仍为 RC27，RC28/RC29/RC30/RC31 待升级实测）
+- 代码分支：`main` 仅含交接文档提交（本次基于 `af8691b`，未合入开发代码）；`feat/v3.0-app` 停在 `b5e3ac2`；开发分支 `feat/tray-quickopen` 已到 `7322310`（`a05529d` 托盘功能、`5f7d5de` 卡片分组修复、`68444cd` RC28、`dfda7b0`/`47c6eb9` RC29、`a1961b9` 工程标记筛选 + 激活项目强调、`a81e09e` 回归截图、`ee24a1f` 修复 2P1+3P2、`158ae3c` 修复焦点 P2、`7d4adb6` 文档措辞、`5d0e30c` RC30 版本号、`57c95a3` 全部项目点击不再误设激活、`d78b343` 快速打开全局快捷键自定义、`6902db5` 快捷键损坏配置与关闭/录制态反馈修复、`c95f95c` 激活项目「墨玉反相」正式实现、`3608a6c` 深色石墨激活卡角标对比度修复、`7322310` RC31 版本号），已推送并发布 `v3.0.0-rc.31`，**尚未合并进 `main`**（主人要求先测试、开发好后再合并）
+- 最新发布：GitHub Release `v3.0.0-rc.31`（Latest，非 draft、非 prerelease；tag 指向 `feat/tray-quickopen` 分支提交 `7322310f5a28abf594817bce4f164e52a1ea4913`，未合并 `main`）
+  - 链接：https://github.com/Arnoldkevin/ProjectSpecTool/releases/tag/v3.0.0-rc.31
+  - 目标提交：`7322310f5a28abf594817bce4f164e52a1ea4913`
+  - 资产：`ProjectSpecTool_v3.0_RC31_Setup.exe`（84,444,721 字节，SHA256 `662e485d6a4d4052f2619e549e0807d9e576460bea9b2ce9540f86f5ea9a9b1d`）、`ProjectSpecTool_v3.0_RC31_Setup.exe.blockmap`（88,748 字节，SHA256 `62144132024582081d10c3fcea03da44e302fd30b6cb155f45ffd63fc743aa1b`）、`latest.yml`（372 字节，SHA256 `8477b74d6ad5900dd48e0cff910fc457164e493e747d19f43aabc95119c8b6d5`）
+- 上一发布：GitHub Release `v3.0.0-rc.30`（资产 `ProjectSpecTool_v3.0_RC30_Setup.exe` 84,420,370 字节，SHA256 `45ad646b790563efe2f6742f2836efad60c36060f7ffa1f4479ec6e8d4f65cbc`）；`v3.0.0-rc.29`（`ProjectSpecTool_v3.0_RC29_Setup.exe` 84,391,215 字节，SHA256 `3dda7fac01ba3965b55c168b9e9923deee8d06ddecf95f739b089a51f19c2c1f`）；`v3.0.0-rc.28`（`ProjectSpecTool_v3.0_RC28_Setup.exe` 84,384,313 字节，SHA256 `0888889af182f53d6c195f7267f900fd841511154288f57c77e097885d00cb3d`）；`v3.0.0-rc.27`（`ProjectSpecTool_v3.0_RC27_Setup.exe` 84,371,296 字节）
 - 桌面端安装情况：家里电脑已核实安装 `3.0.0-rc.27`（安装目录 `D:\ceshi\project-spec-tool`，exe 文件版本与 `app.asar` 内版本一致），插件已部署且与包内 `plugin-src` 哈希一致：AE 2025（AE 2023 未部署）、C4D 2023/2024/R25/R26、Blender 3.1/3.2/3.4；家里电脑当前项目根目录仍是演示工程 `DemoProjects`。公司开发机当前安装的桌面端仍为 RC26（尚未在本机升级/部署插件）。
 - 仓库策略：旧 v2.1 遗留文件（`ProjectSpecTool.ps1`、`core/`、旧 bat/exe、`build/` 等）按主人决定原样保留，不要顺手删除。
 
@@ -30,6 +30,17 @@
 - 三端插件（AE / C4D / Blender）动作前轻量重读：保存备注/标记、保存工程、写渲染输出前读取磁盘最新值；干净字段采用最新值，已修改字段保留；冲突时 AE/C4D 弹确认，Blender 第一次点击提示、再点一次覆盖（「刷新」载入最新）；保存工程和渲染只做被动合并。
 - 插件以 v2.2 为稳定底并保留 v3 适配：去掉 RC26 引入的 AE 每 800ms 定时轮询监听和按钮前整面板刷新，改为动作前只读识别当前工程所属项目；保留可编辑命名弹窗、文件名预览、v3 配置读写与 v3 项目识别。
 - RC27 版本号与安装包名更新；`feat/v3.0-app` 合并进 `main` 并推送。
+
+## 家里电脑新增进度（2026-12-19，分支 `feat/tray-quickopen` / `7322310`，已发布 `v3.0.0-rc.31`，未合并 `main`）
+
+- 「全部项目」当前激活项目视觉重设计为「墨玉反相」：列表 / 卡片统一反色强调，浅色 / 深色镜像配色（jade / indigo / graphite）；卡片保留整卡反色 + 强调环 + 实心「✓ 当前激活」角标与白底胶囊，列表行反色 + 加粗 + 当前激活胶囊，行高 58px / 卡片 186px / 封面 96px 几何不变。
+- P3 修复（`3608a6c`）：深色 graphite 激活卡空项目 / 缺目录角标对比度不足（底 / 封面 2.49 / 2.46:1）→ 激活卡专项改为浅底深字（空项目底 / 封面 5.37:1、文字 / 底 11.19:1；缺目录 5.26:1、5.58:1）；6 个主题 × 强调色组合的两类角标全部满足底 / 封面 ≥3:1、文字 / 底 ≥4.5:1，浅色与深色 jade / indigo 数值不变。
+- 全部项目点击修正（`57c95a3`）：点击项目行 / 卡片只进入详情查看，不再误设为当前激活项目；改为详情页显式「设为当前项目」按钮（鼠标与键盘均可，卡片内部按钮不抢键盘事件）。
+- 快速打开全局快捷键自定义（`d78b343`、`6902db5`）：设置 → 关于 → 「后台与快速打开」支持录制自定义快捷键（录制临时注销原快捷键、取消 / 恢复默认）；无修饰键等非法组合、被占用冲突时提示并保持 / 恢复原快捷键不变；关闭开关保留配置、重新开启按自定义值注册；持久化 `config.json`；托盘提示 / 右键菜单 / 首次隐藏气泡文案跟随当前快捷键；修复配置快捷键损坏时启动回退默认并提示无效，以及关闭 / 录制态反馈问题。
+- 版本与发布：`7322310` 更新 `app/package.json`、`app/package-lock.json`、`app/design/design.md`、`app/regression-rc23.js` 至 `3.0.0-rc.31` / `RC31` / `ProjectSpecTool_v3.0_RC31_Setup.${ext}`；推送 `feat/tray-quickopen` 并发布 `v3.0.0-rc.31` 到 GitHub Release（Latest，非 draft、非 prerelease，tag 指向 `7322310f5a28abf594817bce4f164e52a1ea4913`，**未合并 `main`**）。
+- 主人决策（2026-12-19）：先修 P3 再推送并发布 RC31 测试版；仍未合并 `main`，等主人测试确认后再合并；另一个聊天的「黑匣子」说明保持不动。
+- 并行开发（Item 16，2026-12-19 记录）：`Arnoldkevin/quicknote-ball` 仍是独立开发分支，未合并 `main`、未发布。
+- 家里电脑升级方式：设置 → 关于 → 检查更新，或从 GitHub Release 页面下载 `ProjectSpecTool_v3.0_RC31_Setup.exe` 手动安装。
 
 ## 家里电脑新增进度（2026-12-19，分支 `feat/tray-quickopen` / `5d0e30c`，已发布 `v3.0.0-rc.30`，未合并 `main`）
 
@@ -59,14 +70,17 @@
 - RC28 打包与发布验证（`68444cd`）：版本号提交后复跑 RC23 回归 **560/560**、更新 E2E **58/58**（19+18+21）、托盘单元 **77/77**、Electron 托盘冒烟 **135/135** 通过；安装包 `ProjectSpecTool_v3.0_RC28_Setup.exe`（84,384,313 字节，SHA256 `0888889af182f53d6c195f7267f900fd841511154288f57c77e097885d00cb3d`）构建成功；打包版 exe 用临时 userData 冒烟 **34/34** 通过；`app.asar` 内版本 `3.0.0-rc.28`，包内 140 个应用文件、`resources/plugin-src` 7 个文件、demo-projects 307 个文件哈希与源码一致；真实用户 `config.json` 未变动；GitHub Release 三个资产大小与本地一致，远端 `latest.yml` 含 `3.0.0-rc.28`、正确 exe 名与 sha512。
 - RC29 打包与发布验证（`47c6eb9`）：`app.asar` 内版本 `3.0.0-rc.29`，包内 142 个应用文件（含 `tray-quickopen.js`、`regression-tray.js`、`regression-all-cards-group.js`）、`app.asar.unpacked/deploy-helper.ps1`、`resources/plugin-src` 7 个文件、demo-projects 307 个文件哈希与源码一致（25/25 检查通过）；卡片分组回归 **124/124**（write 80 / persist 44）、RC23 回归 **560/560**、更新 E2E **58/58**（19+18+21）、托盘单元 **77/77**；`e2e:tray` **122/134**、打包版 exe 冒烟 **30/33**——失败项全部是本机已运行的 RC28 占用了全局快捷键（`Ctrl+Alt+P` 与 `Ctrl+Alt+Shift+P` 均注册失败）造成的环境性失败，真实用户 `config.json` 未变化；安装包 `ProjectSpecTool_v3.0_RC29_Setup.exe`（84,391,215 字节，SHA256 `3dda7fac01ba3965b55c168b9e9923deee8d06ddecf95f739b089a51f19c2c1f`）、`.blockmap`（88,493 字节）、`latest.yml`（372 字节）；GitHub Release 三个资产大小与本地一致，远端 `latest.yml` 含 `3.0.0-rc.29`、正确 exe 名与 sha512。
 - RC30 回归与发布验证（`5d0e30c`）：版本号更新后复跑 quicklocate 回归 **147/147**、RC23 完整回归 **560/560**（运行版本断言为 `3.0.0-rc.30`，真实项目目录与真实插件文件未变化）；独立复核两轮通过（quicklocate 147/147、卡片分组 124/124、托盘 135/135、RC23 560/560）；安装包构建成功，`app.asar` 内版本 `3.0.0-rc.30`，包内 143 个应用文件（含 `regression-quicklocate.js`）、`resources/plugin-src` 7 个文件、demo-projects 307 个文件哈希与源码一致；安装包 `ProjectSpecTool_v3.0_RC30_Setup.exe`（84,420,370 字节，SHA256 `45ad646b790563efe2f6742f2836efad60c36060f7ffa1f4479ec6e8d4f65cbc`）、`.blockmap`（88,627 字节，SHA256 `4b4c6effd2b28b0e51f21bbb7ca3638b21f69b86b447a4438f9232754e0dcb4f`）、`latest.yml`（372 字节，SHA256 `3c131ef565cea2d63dfe5017a76cfdd56a2cb25929399efdc7dd1663ad8b242a`）；远端 3 个资产下载 SHA256 与本地一致，远端 `latest.yml` 含 `3.0.0-rc.30`、正确 exe 名、sha512 与 size 一致。
+- RC31 回归与发布验证（`7322310`）：五套回归通过——quicklocate **205/205**（含 P3 新增 17 条对比度断言与 6 组合真实回归）、托盘单元 **121/121**、托盘 Electron **226/226**（smoke 33、persist 26+27、beforeQuit 13、closeDisabled 12、singleInstance 16、shortcut 46、shortcutRestart 27、shortcutCorrupt 17，附加检查 9 项）、卡片分组 **124/124**（write 80 / persist 44）、RC23 **560/560**（运行版本断言 `3.0.0-rc.31`，真实项目目录与真实插件文件未变化）；版本号更新后复跑托盘单元 **121/121**、RC23 **560/560** 通过；安装包 `ProjectSpecTool_v3.0_RC31_Setup.exe`（84,444,721 字节，SHA256 `662e485d6a4d4052f2619e549e0807d9e576460bea9b2ce9540f86f5ea9a9b1d`）、`.blockmap`（88,748 字节，SHA256 `62144132024582081d10c3fcea03da44e302fd30b6cb155f45ffd63fc743aa1b`）、`latest.yml`（372 字节，SHA256 `8477b74d6ad5900dd48e0cff910fc457164e493e747d19f43aabc95119c8b6d5`）；远端 3 个资产大小与 digest（SHA256）与本地一致，远端 `latest.yml` 含 `3.0.0-rc.31`、正确 exe 名、size 与 sha512 一致，`releases/latest` 为 `v3.0.0-rc.31`，远端分支 `feat/tray-quickopen` = `7322310`。
 - **尚未做**：没有打开真实的 AE / C4D / Blender 宿主点击实测（按主人要求）；打包后托盘图标/气泡视觉与系统通知、从 RC27/RC28 自动更新并重启安装的完整流程、真实快捷键按键触发、工程标记筛选与激活项目强调的实机人工体验也尚未实测（单测/冒烟覆盖逻辑与自动回退；测试机 `Ctrl+Alt+P` 被占用时实测自动回退到 `Ctrl+Alt+Shift+P` 并在设置页提示），等家里电脑升级 RC30 实测。
+- **尚未做（RC31）**：真实宿主 AE / C4D / Blender 点击实测；托盘图标 / 气泡视觉与系统通知、从旧版本自动更新并重启安装的完整流程、真实快捷键按键触发与录制体验（含损坏配置回退提示实机观感）、墨玉反相激活卡与点击「设为当前项目」的实机人工体验，均等家里电脑升级 RC31 实测。
 
 ## 当前待办 / 下一步
 
-1. **RC30 工程标记筛选 + 激活项目强调（含 RC28/RC29 功能）：等主人在家里电脑升级实测**：`v3.0.0-rc.30` 已发布（https://github.com/Arnoldkevin/ProjectSpecTool/releases/tag/v3.0.0-rc.30），家里电脑核实安装过的是 RC27（RC28/RC29/RC30 待升级）；升级方式：设置 → 关于 → 检查更新，或从 Release 页面下载 `ProjectSpecTool_v3.0_RC30_Setup.exe` 安装。升级到 RC30 后实测：
-   - 「最近改动」「项目详情」的「标记」筛选（全部 / 主工程 / 重点 / 测试）：与类型、仅当前项目、搜索组合；同一项目多个主工程 / 多个重点工程同时列出；选中胶囊计数与结果数、分组头可见条数一致；无匹配空状态与「查看全部工程」/「清除筛选」；筛选后选中行被筛掉清空检查器、仍可见保留；点击与键盘（Tab / Enter / Space）操作后的焦点恢复。
-   - 全部项目列表 / 卡片的当前激活项目强调：浅色 / 暗色 / 其它强调色、1100 窄窗、超长客户名省略号、卡片几何不变。
-   - 回看 RC28 / RC29 功能：点右上角 X 隐藏到系统托盘并在后台继续运行；托盘菜单「显示 / 隐藏主窗口」「退出」；托盘图标点击显示/隐藏；全局快捷键（默认 `Ctrl+Alt+P`，被占用时自动回退 `Ctrl+Alt+Shift+P`，设置页有提示）；再次双击桌面/开始菜单快捷方式唤回已有窗口；首次隐藏到托盘气泡提示一次；全部项目 → 卡片模式切换「分组」（相对/按周/按月）即时重排生效、组头可折叠/展开、切换列表/卡片与重启后保持。
+1. **RC31 墨玉反相激活卡 + 点击修正 + 快捷键自定义（含 RC28/RC29/RC30 功能）：等主人在家里电脑升级实测**：`v3.0.0-rc.31` 已发布（https://github.com/Arnoldkevin/ProjectSpecTool/releases/tag/v3.0.0-rc.31），家里电脑核实安装过的是 RC27（RC28/RC29/RC30/RC31 待升级）；升级方式：设置 → 关于 → 检查更新，或从 Release 页面下载 `ProjectSpecTool_v3.0_RC31_Setup.exe` 安装。升级到 RC31 后实测：
+   - 全部项目列表 / 卡片当前激活项目「墨玉反相」（浅色 / 深色、jade / indigo / graphite）：反色强调、深色 graphite 激活卡空项目 / 缺目录角标清晰可读、卡片与行几何不变。
+   - 点击项目行 / 卡片只进详情查看、不再误设为当前激活；详情页显式「设为当前项目」可切换（鼠标与键盘）。
+   - 设置 → 关于 → 后台与快速打开：录制自定义快捷键（取消 / 恢复默认）、冲突 / 非法组合提示且不破坏原快捷键、关闭保留配置 / 重开按自定义值注册、托盘提示 / 右键菜单 / 首次隐藏气泡文案跟随、损坏配置启动回退默认并提示。
+   - 回看 RC28 / RC29 / RC30 功能：托盘驻留与快速打开；卡片分组；工程标记筛选与焦点恢复；激活项目强调。
    - 把结果（成功或具体现象）反馈给负责人。主人已明确：**先不合并 `main`，等测试、开发好后再合并**。
 2. **真实宿主验收（等主人操作）**：在已更新到 RC27 的电脑上打开「设置 → 软件与插件」点「一键部署全部」（Blender 还需在偏好设置里启用插件），打开 P044 工程实测：
    - AE 切到 P044 工程后点保存 / 输出，确认不再使用上一个项目的路径；
@@ -76,7 +90,8 @@
 4. **并行开发（另一个聊天，主人 2026-12-18 说明）**：「项目自动变更记录（黑匣子）」由另一个聊天长期独立开发（当前做了第一层文件级自动流水账，独立工作区 `spec-journal` / 分支 `Arnoldkevin/spec-journal`，基于 `68444cd`）。该功能可能不好用、开发周期很长，也可能重构，**可能很长一段时间不会合并**；不要因为某一层做完就催着重基、合并或联合回归，合并/集成等主人明确要求再做。届时注意它与 `feat/tray-quickopen` 都会改 `app/main.js`、`app/renderer/app.js`（还涉及 `preload.js`、`index.html`、`styles.css`），再处理冲突、重基和联合回归。
 5. **暂缓、未经主人同意不要动的事项**：
    - 另存新版本时的备注迁移、主工程唯一、C4D/Blender 核心部署与状态检测（此前主人选择暂不修）。
-   - 是否把 `3.0.0-rc.30` 定为正式版 `3.0.0`，等真实宿主验收通过后由主人决定。
+   - 是否把 `3.0.0-rc.31` 定为正式版 `3.0.0`，等真实宿主验收通过后由主人决定。
+6. **并行开发（Item 16，2026-12-19 记录）**：`Arnoldkevin/quicknote-ball` 仍是独立开发分支，未合并 `main`、未发布。
 
 ## 时间检查与同步确认（主人 2026-12-18 确认）
 
@@ -109,6 +124,7 @@
 
 | 日期 | 电脑 | 版本/提交 | 摘要 | 验证 |
 | --- | --- | --- | --- | --- |
+| 2026-12-19 | 家里电脑 | `v3.0.0-rc.31` / `7322310` | 发布 RC31 测试版（`feat/tray-quickopen`，**未合并 `main`**）：全部项目激活项目「墨玉反相」正式实现并修复深色石墨激活卡角标对比度（P3）；点击项目不再误设当前激活、改为显式「设为当前项目」；快速打开全局快捷键自定义与损坏配置回退提示；含 RC28~RC30 功能 | quicklocate 205/205；托盘单元 121/121；托盘 Electron 226/226；卡片分组 124/124；RC23 560/560（版本断言 3.0.0-rc.31）；远端资产 digest / latest.yml / Latest / 分支 SHA 校验一致 |
 | 2026-12-19 | 家里电脑 | `v3.0.0-rc.30` / `5d0e30c` | 发布 RC30 测试版（`feat/tray-quickopen`，**未合并 `main`**）：最近改动 / 项目详情按工程标记筛选；全部项目激活项目列表 / 卡片强调；筛选辅助控件与空态焦点恢复；含 RC28 托盘与 RC29 卡片分组；主人决策先发 Release 测试、等确认后再合并 | quicklocate 147/147；RC23 560/560；卡片分组 124/124；托盘 135/135；独立复核两轮；安装包 asar 版本 / 文件哈希一致，远端资产与 `latest.yml` 校验一致 |
 | 2026-12-18 | 家里电脑 | `v3.0.0-rc.29` / `47c6eb9` | 发布 RC29 测试版（`feat/tray-quickopen`，**未合并 `main`**）：全部项目卡片模式按时间分组并支持折叠调整；含 RC28 托盘驻留与快速打开；修复打包缺 `regression-all-cards-group.js` | 卡片分组回归 124/124；RC23 回归 560/560；更新 E2E 58/58；托盘单元 77/77；e2e:tray 122/134、打包版冒烟 30/33（失败均为本机已运行 RC28 占用快捷键）；未实测真实按键/自动更新重启 |
 | 2026-12-18 | 家里电脑 | `feat/tray-quickopen` / `5f7d5de` | 修复全部项目卡片模式分组调整失效：卡片按时间分组显示 + 可折叠组头 + 组内自适应卡片网格，切分组即时重排并持久化 | 卡片分组回归 124/124；RC23 回归 560/560 |
