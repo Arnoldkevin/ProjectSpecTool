@@ -13,6 +13,17 @@
         return String(s || "").replace(/^\s+|\s+$/g, "");
     }
 
+    // O1：File/Folder 名称可能已被 decodeURI 处理过，已解码文本中的字面 % 再 decodeURI 会抛 URIError；
+    // 失败时原样返回，正常中文/空格/%xx 编码名的行为保持不变。
+    function safeDecodeUri(s) {
+        var t = (s === undefined || s === null) ? "" : String(s);
+        try {
+            return decodeURI(t);
+        } catch (eDec) {
+            return t;
+        }
+    }
+
     function stripBom(s) {
         if (!s) return "";
         if (s.charCodeAt(0) === 0xFEFF) return s.slice(1);
@@ -268,12 +279,12 @@
             for (var c = 0; c < children.length; c++) {
                 var item = children[c];
                 if (item instanceof Folder) {
-                    var dn = decodeURI(item.name);
+                    var dn = safeDecodeUri(item.name);
                     if (!skipRe.test(dn)) {
                         walk(item);
                     }
                 } else if (item instanceof File) {
-                    var fn = decodeURI(item.name);
+                    var fn = safeDecodeUri(item.name);
                     if (/\.aep$/i.test(fn)) {
                         var rel = getRelPathInProject(projPath, item.fsName);
                         var meta = noteMap[rel.toLowerCase()];
@@ -491,7 +502,7 @@
     function isProjectRootFolder(folderObj) {
         if (!folderObj) return false;
         if ((new File(folderObj.fsName + "/.project_spec.json")).exists) return true;
-        var nm = decodeURI(folderObj.name);
+        var nm = safeDecodeUri(folderObj.name);
         // RC26：兼容 v3 新建但缺标识文件的项目目录（P044_20261214_客户_项目）
         return /^P\d+_\d{8}_/.test(nm);
     }
@@ -516,7 +527,7 @@
         var meta = parseJsonSafe(readTextFile(p + "/.project_spec.json"));
         if (meta) return meta;
         var folder = new Folder(p);
-        var name = decodeURI(folder.name);
+        var name = safeDecodeUri(folder.name);
         var prefix = name;
         var m = name.match(/^P\d+_\d+_([^_]+)_(.+)$/);
         if (m) {
@@ -545,9 +556,9 @@
             seen[key] = true;
             var meta = readProjectMeta(f.fsName);
             list.push({
-                name: decodeURI(f.name),
+                name: safeDecodeUri(f.name),
                 path: f.fsName,
-                prefix: meta && meta.filePrefix ? meta.filePrefix : decodeURI(f.name)
+                prefix: meta && meta.filePrefix ? meta.filePrefix : safeDecodeUri(f.name)
             });
         }
 
@@ -558,7 +569,7 @@
             items.sort(function (a, b) { return a.name < b.name ? 1 : -1; });
             for (var i = 0; i < items.length; i++) {
                 if (items[i] instanceof Folder) {
-                    var nm = decodeURI(items[i].name);
+                    var nm = safeDecodeUri(items[i].name);
                     var hasMeta = (new File(items[i].fsName + "/.project_spec.json")).exists;
                     if (hasMeta || /^P\d+_/.test(nm)) {
                         addProj(items[i].fsName);
@@ -566,7 +577,7 @@
                         var subItems = items[i].getFiles();
                         for (var j = 0; j < subItems.length; j++) {
                             if (subItems[j] instanceof Folder) {
-                                var snm = decodeURI(subItems[j].name);
+                                var snm = safeDecodeUri(subItems[j].name);
                                 var sMeta = (new File(subItems[j].fsName + "/.project_spec.json")).exists;
                                 if (sMeta || /^P\d+_/.test(snm)) {
                                     addProj(subItems[j].fsName);
@@ -582,7 +593,7 @@
 
     function parseModuleFromCurrentAep() {
         if (!app.project || !app.project.file) return "";
-        var nm = decodeURI(app.project.file.name).replace(/\.aep$/i, "");
+        var nm = safeDecodeUri(app.project.file.name).replace(/\.aep$/i, "");
         // Match <prefix>_AE_<module>_V...
         var m = nm.match(/^.+?_AE_(.+?)_V\d+/i);
         if (m) return m[1];
@@ -595,7 +606,7 @@
 
     // 当前工程版本/类型标签：V01_03 / V01 / VF / 测试草稿 / 已保存
     function parseAeVersionLabel(fileName, relPath) {
-        var nm = decodeURI(String(fileName || ""));
+        var nm = safeDecodeUri(String(fileName || ""));
         if (!nm) return "未保存";
         var draftName = "";
         try {
@@ -627,8 +638,8 @@
         }
         var f = new File(full);
         try {
-            if (isDir) return decodeURI(f.name);
-            if (f.parent && f.parent.name) return decodeURI(f.parent.name);
+            if (isDir) return safeDecodeUri(f.name);
+            if (f.parent && f.parent.name) return safeDecodeUri(f.parent.name);
         } catch (eDir) {}
         return "";
     }
@@ -641,7 +652,7 @@
             var files = folder.getFiles("*.aep");
             for (var i = 0; i < files.length; i++) {
                 if (!(files[i] instanceof File)) continue;
-                var nm = decodeURI(files[i].name);
+                var nm = safeDecodeUri(files[i].name);
                 if (prefixFilter && nm.indexOf(prefixFilter) !== 0) continue;
                 var m = nm.match(/_V(\d{2})(?:_(\d{2}))?(?:_|\.)/i);
                 if (m) {
@@ -672,7 +683,7 @@
             var files = folder.getFiles();
             var re = new RegExp(dateStr + "_(\\d{2,3})(?:_|$|\\.)");
             for (var i = 0; i < files.length; i++) {
-                var nm = decodeURI(files[i].name);
+                var nm = safeDecodeUri(files[i].name);
                 var m = nm.match(re);
                 if (m) {
                     var n = parseInt(m[1], 10);
@@ -742,7 +753,7 @@
         grpCurDoc.margins = 5;
         var txtCurDoc = grpCurDoc.add("statictext", undefined, "当前工程：检测中...", { multiline: true });
         txtCurDoc.alignment = ["fill", "top"];
-        txtCurDoc.preferredSize.height = 34;
+        txtCurDoc.preferredSize.height = 52;
 
         var tabs = win.add("tabbedpanel");
         tabs.alignment = ["fill", "fill"];
@@ -758,7 +769,7 @@
         // 保存/输出操作反馈：停留在此处，不被普通刷新冲掉（切换文档时清空）
         var txtActionResult = tabMain.add("statictext", undefined, "", { multiline: true });
         txtActionResult.alignment = ["fill", "top"];
-        txtActionResult.preferredSize.height = 36;
+        txtActionResult.preferredSize.height = 56;
 
         var grpSave = tabMain.add("panel", undefined, "工程保存（锁定工程名，切合成不改名）");
         grpSave.orientation = "column";
@@ -1266,6 +1277,8 @@
             return normalizePath(app.project.file.fsName).toLowerCase();
         }
 
+        // 真实 ScriptUI 的 statictext 通常没有可写的 graphics（仅自定义 onDraw 才可靠），
+        // 以下颜色仅为 best-effort；状态语义始终由文本中的【已保存/未保存/保存失败/输出失败/提示/警告】前缀保证。
         function setControlColor(ctrl, rgb) {
             try {
                 if (ctrl && ctrl.graphics) ctrl.graphics.foregroundColor = rgb;
@@ -1356,7 +1369,7 @@
                 };
             }
             var curFile = app.project.file;
-            var fileName = decodeURI(curFile.name);
+            var fileName = safeDecodeUri(curFile.name);
             if (!detected) {
                 return {
                     state: "external",
@@ -1366,7 +1379,7 @@
                 };
             }
             var projInfo = findProjectInfoByPath(detected);
-            var projName = projInfo ? projInfo.name : decodeURI(new Folder(detected).name);
+            var projName = projInfo ? projInfo.name : safeDecodeUri(new Folder(detected).name);
             var rel = getRelPathInProject(detected, curFile.fsName);
             return {
                 state: "saved",
@@ -1381,13 +1394,13 @@
             if (!txtCurDoc) return;
             var info = buildCurrentDocInfo();
             if (info.state === "saved") {
-                txtCurDoc.text = "● 已保存 · " + info.versionLabel + "  |  项目：" + info.projectName + "\n文件：" + info.fileName;
+                txtCurDoc.text = "【已保存 · " + info.versionLabel + "】项目：" + info.projectName + "\n文件：" + info.fileName;
                 setControlColor(txtCurDoc, [0.45, 0.95, 0.55]);
             } else if (info.state === "unsaved") {
-                txtCurDoc.text = "⚠ 未保存  |  项目：" + info.projectName + "（保存后归入）\n当前：尚未保存的新工程";
+                txtCurDoc.text = "【未保存】项目：" + info.projectName + "（保存后归入）\n当前：尚未保存的新工程";
                 setControlColor(txtCurDoc, [1.0, 0.78, 0.30]);
             } else {
-                txtCurDoc.text = "⚠ 不属于受管项目  |  未识别项目\n文件：" + info.fileName;
+                txtCurDoc.text = "【不属于受管项目】未识别项目\n文件：" + info.fileName;
                 setControlColor(txtCurDoc, [1.0, 0.45, 0.40]);
             }
         }
@@ -1420,9 +1433,9 @@
                     var detFolder = new Folder(detectedPath);
                     var detMeta = readProjectMeta(detectedPath);
                     projects.push({
-                        name: decodeURI(detFolder.name),
+                        name: safeDecodeUri(detFolder.name),
                         path: detFolder.fsName,
-                        prefix: (detMeta && detMeta.filePrefix) ? detMeta.filePrefix : decodeURI(detFolder.name)
+                        prefix: (detMeta && detMeta.filePrefix) ? detMeta.filePrefix : safeDecodeUri(detFolder.name)
                     });
                 }
             }
@@ -1507,7 +1520,7 @@
                 if (idx < 0) {
                     var detFolder = new Folder(detectedPath);
                     var detMeta = readProjectMeta(detectedPath);
-                    var detName = decodeURI(detFolder.name);
+                    var detName = safeDecodeUri(detFolder.name);
                     projects.push({
                         name: detName,
                         path: detFolder.fsName,
@@ -1663,7 +1676,7 @@
         };
 
         btnPopupCurNote.onClick = function () {
-            var fn = (app.project && app.project.file) ? decodeURI(app.project.file.name) : "当前工程";
+            var fn = (app.project && app.project.file) ? safeDecodeUri(app.project.file.name) : "当前工程";
             openNotePopupDialog("编辑备注 - " + fn, etCurNote.text, function (newTxt) {
                 etCurNote.text = newTxt;
                 if (getSelectedProject() && app.project && app.project.file) {
@@ -1690,7 +1703,7 @@
                 upsertProjectNote(p.path, rel, "AE", syncedCur.star, syncedCur.note);
                 refreshBookmarksUI();
                 refreshListUI(rel);
-                txtStatus.text = "已存备忘：" + decodeURI(app.project.file.name);
+                txtStatus.text = "已存备忘：" + safeDecodeUri(app.project.file.name);
             } catch (e) {
                 alert(e.message);
             }
@@ -1843,8 +1856,8 @@
             var prefix = sanitizeName(etPrefix.text) || "项目";
             var mod = sanitizeName(etModule.text) || "主合成";
             var author = sanitizeName(etAuthor.text) || "未署名";
-            var majorName = decodeURI(new File(buildAepTarget(p.path, "major", prefix, mod, author, false)).name);
-            var minorName = decodeURI(new File(buildAepTarget(p.path, "minor", prefix, mod, author, false)).name);
+            var majorName = safeDecodeUri(new File(buildAepTarget(p.path, "major", prefix, mod, author, false)).name);
+            var minorName = safeDecodeUri(new File(buildAepTarget(p.path, "minor", prefix, mod, author, false)).name);
             txtNamePreview.text = "下次正式版：" + majorName + "\n下次小版：" + minorName;
         }
 
@@ -1926,7 +1939,7 @@
             if (actionBusy) return;
             var p = resolveProjectForAction();
             if (!p) {
-                setFeedback("error", "✖ 保存失败：请先在上方选择一个项目");
+                setFeedback("error", "【保存失败】请先在上方选择一个项目");
                 alert("请先在上方选择一个项目！");
                 return;
             }
@@ -1958,14 +1971,14 @@
                     } catch (ePred) {
                         predictedTarget = "";
                     }
-                    var predictedName = predictedTarget ? decodeURI(new File(predictedTarget).name) : "（按当前命名规则生成的新版本）";
+                    var predictedName = predictedTarget ? safeDecodeUri(new File(predictedTarget).name) : "（按当前命名规则生成的新版本）";
                     var recentMsg = "刚才已保存为：\n" + lastSaveInfo.fileName +
                         "\n\n再次保存会生成：\n" + predictedName +
                         "\n\n确定继续保存吗？\n如果刚才已经保存成功，请点“取消”以免生成多余版本。";
                     var goOn = false;
                     try { goOn = confirm(recentMsg); } catch (eRecent) { goOn = false; }
                     if (!goOn) {
-                        setFeedback("info", "已取消再次保存（刚才已保存：" + lastSaveInfo.fileName + "）");
+                        setFeedback("info", "【提示】已取消再次保存（刚才已保存：" + lastSaveInfo.fileName + "）");
                         setActionBusy(false);
                         return;
                     }
@@ -1978,7 +1991,7 @@
                         saveGlobalConfig(cfg);
                     }
                 } catch (eCfg) {
-                    setFeedback("error", "✖ 保存失败：无法写入配置\n" + (eCfg && eCfg.message ? eCfg.message : eCfg));
+                    setFeedback("error", "【保存失败】无法写入配置\n" + (eCfg && eCfg.message ? eCfg.message : eCfg));
                     alert(eCfg && eCfg.message ? eCfg.message : String(eCfg));
                     setActionBusy(false);
                     return;
@@ -1991,7 +2004,7 @@
                     return {
                         name: clean,
                         targetPath: tp,
-                        fileName: decodeURI(f.name),
+                        fileName: safeDecodeUri(f.name),
                         dir: toWinSlash(f.parent ? f.parent.fsName : ""),
                         exists: f.exists
                     };
@@ -2006,7 +2019,7 @@
                 autoModuleText = etModule.text;
                 var targetPath = buildAepTarget(p.path, mode, prefix, chosen.name, author, true);
                 var outFile = new File(targetPath);
-                var chosenFileName = decodeURI(outFile.name);
+                var chosenFileName = safeDecodeUri(outFile.name);
                 var dirLabel = formatDirLabelForProject(p.path, outFile.fsName, false);
 
                 var oldRel = "";
@@ -2018,13 +2031,13 @@
                 try {
                     app.project.save(outFile);
                 } catch (eSave) {
-                    setFeedback("error", "✖ 保存失败：" + chosenFileName + "\n" + (eSave && eSave.message ? eSave.message : eSave));
+                    setFeedback("error", "【保存失败】" + chosenFileName + "\n" + (eSave && eSave.message ? eSave.message : eSave));
                     alert("保存失败：\n" + (eSave && eSave.message ? eSave.message : String(eSave)));
                     setActionBusy(false);
                     return;
                 }
                 if (!outFile.exists) {
-                    setFeedback("error", "✖ 保存失败：保存后未找到目标文件\n" + chosenFileName + "\n目录：" + (dirLabel || "（未知目录）"));
+                    setFeedback("error", "【保存失败】保存后未找到目标文件\n" + chosenFileName + "\n目录：" + (dirLabel || "（未知目录）"));
                     alert("保存失败：保存后未找到目标文件，请检查磁盘空间或写入权限。\n" + toWinSlash(outFile.fsName));
                     setActionBusy(false);
                     return;
@@ -2055,7 +2068,7 @@
                 updateNamePreview();
                 refreshCurrentDocBadge();
                 var savedAt = new Date().getTime();
-                setFeedback("success", "✔ 已保存工程（" + modeLbl + "）：" + chosenFileName + "\n目录：" + (dirLabel || "（未知目录）") + " · " + getDateTimeSecStr());
+                setFeedback("success", "【已保存工程 · " + modeLbl + "】" + chosenFileName + "\n目录：" + (dirLabel || "（未知目录）") + " · " + getDateTimeSecStr());
                 lastSaveInfo = {
                     docKey: currentAepPathKey(),
                     time: savedAt,
@@ -2067,7 +2080,7 @@
                 setActionBusy(false);
             } catch (eOuter) {
                 setActionBusy(false);
-                setFeedback("error", "✖ 保存失败：\n" + (eOuter && eOuter.message ? eOuter.message : eOuter));
+                setFeedback("error", "【保存失败】\n" + (eOuter && eOuter.message ? eOuter.message : eOuter));
                 alert("保存失败：\n" + (eOuter && eOuter.message ? eOuter.message : String(eOuter)));
             }
         }
@@ -2110,13 +2123,13 @@
             if (actionBusy) return;
             var p = resolveProjectForAction();
             if (!p) {
-                setFeedback("error", "✖ 输出失败：请先在上方选择一个项目");
+                setFeedback("error", "【输出失败】请先在上方选择一个项目");
                 alert("请先在上方选择一个项目！");
                 return;
             }
             var comp = app.project.activeItem;
             if (!(comp instanceof CompItem)) {
-                setFeedback("error", "✖ 输出失败：请先打开或选中要渲染的合成(Comp)");
+                setFeedback("error", "【输出失败】请先打开或选中要渲染的合成(Comp)");
                 alert("请先打开或选中要渲染的合成(Comp)！");
                 return;
             }
@@ -2217,7 +2230,7 @@
                 var folderObj = new Folder(targetDir);
                 if (!folderObj.exists) {
                     if (!folderObj.create()) {
-                        setFeedback("error", "✖ 输出失败：无法创建目录\n" + toWinSlash(targetDir));
+                        setFeedback("error", "【输出失败】无法创建目录\n" + toWinSlash(targetDir));
                         alert("无法创建目录：\n" + targetDir + "\n请确认 AE【编辑 -> 首选项 -> 脚本和表达式 -> 允许脚本写入文件和访问网络】已勾选。");
                         setActionBusy(false);
                         return;
@@ -2284,7 +2297,7 @@
                 app.project.renderQueue.showWindow(true);
                 var renderDirLabel = formatDirLabelForProject(p.path, folderObj.fsName, true);
                 if (setSuccess) {
-                    setFeedback("success", "✔ 已加入渲染队列：" + finalFileName + "\n目录：" + (renderDirLabel || "（未知目录）") + " · " + getDateTimeSecStr() + "（请核对格式后点渲染）");
+                    setFeedback("success", "【已加入渲染队列】" + finalFileName + "\n目录：" + (renderDirLabel || "（未知目录）") + " · " + getDateTimeSecStr() + "（请核对格式后点渲染）");
                     txtStatus.text = "已加入渲染队列，请核对格式后点渲染：\n" + finalFileName;
                 } else {
                     // Avoid AE showing 'directory no longer exists' alert for mangled underscore path
@@ -2300,7 +2313,7 @@
                             system.callSystem('powershell -NoProfile -WindowStyle Hidden -Command "Set-Clipboard -Value ([IO.File]::ReadAllText(\'' + tmpClip.fsName + '\', [Text.Encoding]::UTF8))"');
                         }
                     } catch (eClip) {}
-                    setFeedback("warn", "⚠ 未能直接写入渲染队列（AE 中文路径限制），已复制路径到剪贴板\n" + finalFileName + "\n目录：" + (renderDirLabel || "（未知目录）") + "（请点“输出到”后 Ctrl+V 粘贴）");
+                    setFeedback("warn", "【警告】未能直接写入渲染队列（AE 中文路径限制），已复制路径到剪贴板\n" + finalFileName + "\n目录：" + (renderDirLabel || "（未知目录）") + "（请点“输出到”后 Ctrl+V 粘贴）");
                     txtStatus.text = "AE 脚本接口限制中文路径，已复制完整路径到剪贴板，点蓝字 Ctrl+V 粘贴：\n" + finalFileName;
                     alert("提示：AE 2025/2026 脚本接口写入中文路径会被系统替换成下划线。\n\n已自动把正确路径和规范文件名复制到你的剪贴板：\n" + nativeFsPath + "\n\n请在下方渲染队列点一下蓝色的【输出到】，直接按 Ctrl+V 粘贴并回车即可。");
                 }
@@ -2308,7 +2321,7 @@
                 setActionBusy(false);
             } catch (eOuterRen) {
                 setActionBusy(false);
-                setFeedback("error", "✖ 输出失败：\n" + (eOuterRen && eOuterRen.message ? eOuterRen.message : eOuterRen));
+                setFeedback("error", "【输出失败】\n" + (eOuterRen && eOuterRen.message ? eOuterRen.message : eOuterRen));
                 alert("输出失败：\n" + (eOuterRen && eOuterRen.message ? eOuterRen.message : String(eOuterRen)));
             }
         }

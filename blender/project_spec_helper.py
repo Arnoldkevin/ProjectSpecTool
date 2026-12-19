@@ -567,6 +567,36 @@ def _compute_save_target_named(props, scene_name):
     )
 
 
+def _normalize_scene_name(raw):
+    """按实际落盘规则规范化工程名（非法字符替换为 _；空/全空白回退默认工程名）。"""
+    safe = core.sanitize_name(raw or "")
+    if safe:
+        return safe
+    default_c = "主场景"
+    try:
+        rule = core.get_naming_rule(core.load_spec_rules(), "CG_PROJ")
+        if rule and rule.get("defaultContent"):
+            default_c = rule["defaultContent"]
+    except Exception:
+        pass
+    return default_c or "主场景"
+
+
+def _normalize_render_name(raw):
+    """按实际落盘规则规范化渲染名（与 core.compute_render_target 同一规则）。"""
+    safe = core.sanitize_name(raw or "")
+    if safe:
+        return safe
+    default_c = "场景渲染"
+    try:
+        rule = core.get_naming_rule(core.load_spec_rules(), "CG_RENDER_DIR")
+        if rule and rule.get("defaultContent"):
+            default_c = rule["defaultContent"]
+    except Exception:
+        pass
+    return default_c or "场景渲染"
+
+
 class PST_BlendFileItem(bpy.types.PropertyGroup):
     file_name: bpy.props.StringProperty()
     rel_path: bpy.props.StringProperty()
@@ -779,9 +809,9 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
         cur_key = _norm_path_key(bpy.data.filepath or "")
         last = _LAST_SAVE
         if last:
-            same_doc = (bool(cur_key) and cur_key == last.get("doc_key")) or (
-                (not cur_key) and bool(last.get("was_unsaved"))
-            )
+            # F5：仅当当前文档确有文件路径且与上次保存的目标一致才算同一文档；
+            # 新未标题文档 filepath 为空，不能靠 was_unsaved 回退误报为同一文档。
+            same_doc = bool(cur_key) and cur_key == last.get("doc_key")
             if same_doc:
                 try:
                     elapsed = time.time() - float(last.get("time", 0))
@@ -838,7 +868,7 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
         try:
             proj = _get_active_project(props)
             _detect_name_edits(props)
-            scene_name = (self.save_name or "").strip() or "主场景"
+            scene_name = _normalize_scene_name(self.save_name)
             old_fp = bpy.data.filepath or ""
             target = _compute_save_target_named(props, scene_name)
             if not proj or not target:
@@ -910,7 +940,6 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
                 "time": time.time(),
                 "file_name": fn,
                 "path": target,
-                "was_unsaved": not old_fp,
                 "mode": props.save_mode,
             }
             self.report({"INFO"}, f"已规范保存：{target}")
@@ -998,7 +1027,7 @@ class PST_OT_ApplyRenderPath(bpy.types.Operator):
                 except Exception:
                     pass
 
-            render_name = (self.render_name or "").strip() or "场景渲染"
+            render_name = _normalize_render_name(self.render_name)
             _assign_name_fields(props, render=render_name, render_edited=True)
             target_dir, prefix = core.compute_render_target(proj["path"], render_name)
             if not target_dir or not prefix:

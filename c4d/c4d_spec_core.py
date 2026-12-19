@@ -1287,7 +1287,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.GroupEnd()
 
         # 当前打开工程与版本：固定显示在面板顶部，切换/保存/刷新后都会更新
-        self.AddMultiLineEditText(self.ID_CUR_DOC_BADGE, c4d.BFH_SCALEFIT, 380, 34, c4d.DR_MULTILINE_READONLY)
+        self.AddMultiLineEditText(self.ID_CUR_DOC_BADGE, c4d.BFH_SCALEFIT, 380, 56, c4d.DR_MULTILINE_READONLY)
 
         qt_bc = c4d.BaseContainer()
         qt_bc.SetBool(c4d.QUICKTAB_BAR, False)
@@ -1308,7 +1308,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             self.quick_tab.DoLayoutChange()
 
         # 最近保存/输出反馈：醒目停留，不被刷新冲掉（切换文档时清空）
-        self.AddMultiLineEditText(self.ID_ACTION_FEEDBACK, c4d.BFH_SCALEFIT, 380, 34, c4d.DR_MULTILINE_READONLY)
+        self.AddMultiLineEditText(self.ID_ACTION_FEEDBACK, c4d.BFH_SCALEFIT, 380, 60, c4d.DR_MULTILINE_READONLY)
 
         self.GroupBegin(self.ID_GRP_PAGES, c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT, 1, 0, "")
 

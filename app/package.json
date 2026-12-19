@@ -60,15 +60,36 @@
     "extraResources": [
       {
         "from": "../ae",
-        "to": "plugin-src/ae"
+        "to": "plugin-src/ae",
+        "filter": [
+          "**/*",
+          "!**/__pycache__",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/*.pyo"
+        ]
       },
       {
         "from": "../c4d",
-        "to": "plugin-src/c4d"
+        "to": "plugin-src/c4d",
+        "filter": [
+          "**/*",
+          "!**/__pycache__",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/*.pyo"
+        ]
       },
       {
         "from": "../blender",
-        "to": "plugin-src/blender"
+        "to": "plugin-src/blender",
+        "filter": [
+          "**/*",
+          "!**/__pycache__",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/*.pyo"
+        ]
       },
       {
         "from": "../config.example.json",

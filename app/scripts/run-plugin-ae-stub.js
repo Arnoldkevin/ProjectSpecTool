@@ -598,8 +598,11 @@ function clickCheckbox(chk, value) {
     if (typeof chk.onClick === 'function') chk.onClick();
 }
 
+// Best-effort only: these fake statictext controls expose .graphics, but real ScriptUI
+// statictext usually ignores graphics.foregroundColor unless drawn via custom onDraw.
+// Status assertions below are primarily on explicit text prefixes (【已保存...】 etc.).
 function feedbackText(ctx) { return ctx.ui.txtActionResult.text || ''; }
-function feedbackColor(ctx) { return ctx.ui.txtActionResult.graphics.foregroundColor; }
+function feedbackColor(ctx) { return ctx.ui.txtActionResult.graphics ? ctx.ui.txtActionResult.graphics.foregroundColor : null; }
 function badgeText(ctx) { return ctx.ui.txtCurDoc.text || ''; }
 function statusText(ctx) { return ctx.ui.txtStatus.text || ''; }
 
@@ -673,12 +676,14 @@ function testAeManualNamesRefreshAndDialog() {
     const initialAep = writeBytes(path.join(srcDir, 'KHXM_AE_原场景_V01_张三.aep'));
     const ctx = createAeContext(env, initialAep, '原场景');
     const ui = ctx.ui;
+    check(ui.txtCurDoc.preferredSize.height === 52, 'F1 badge fixed height fits 3 lines: ' + ui.txtCurDoc.preferredSize.height);
+    check(ui.txtActionResult.preferredSize.height === 56, 'F1 feedback fixed height fits 3 lines: ' + ui.txtActionResult.preferredSize.height);
 
-    check(badgeText(ctx).indexOf('已保存 · V01') !== -1 && badgeText(ctx).indexOf('原场景') !== -1, 'initial badge: ' + badgeText(ctx));
+    check(badgeText(ctx).indexOf('【已保存 · V01】') === 0 && badgeText(ctx).indexOf('原场景') !== -1, 'initial badge: ' + badgeText(ctx));
     check(ui.etModule.text === '原场景', 'initial module parsed: ' + ui.etModule.text);
     check(ui.etRenderName.text === '原场景', 'initial render auto-follow comp: ' + ui.etRenderName.text);
     check(ui.chkAutoGrab.value === true, 'autoGrab checked initially');
-    check(colorIs(ui.txtCurDoc, GREEN), 'saved badge green');
+    check(colorIs(ui.txtCurDoc, GREEN), 'best-effort stub color only: saved badge green');
 
     // auto-follow comp while not manually edited
     ctx.app.project.activeItem = new FakeCompItem('合成B', 1920, 1080);
@@ -730,13 +735,13 @@ function testAeManualNamesRefreshAndDialog() {
     check(ui.etRenderName.text === '客户A输出', 'manual render preserved after save: ' + ui.etRenderName.text);
     check(ui.chkAutoGrab.value === false, 'autoGrab still unchecked after save');
     const fb1 = feedbackText(ctx);
-    check(fb1.indexOf('已保存工程') !== -1 && fb1.indexOf('KHXM_AE_最终场景名_V01_张三.aep') !== -1, 'save feedback filename: ' + fb1);
+    check(fb1.indexOf('【已保存工程 · 正式版 (V+1)】') === 0 && fb1.indexOf('KHXM_AE_最终场景名_V01_张三.aep') !== -1, 'save feedback prefix/filename: ' + fb1);
     check(fb1.indexOf('03_AE合成工程\\01_主工程文件') !== -1, 'save feedback dir: ' + fb1);
     check(/\d{2}:\d{2}:\d{2}/.test(fb1), 'save feedback time: ' + fb1);
-    check(colorIs(ui.txtActionResult, GREEN), 'save feedback success green');
+    check(colorIs(ui.txtActionResult, GREEN), 'best-effort stub color only: save feedback success green');
     check(statusText(ctx).indexOf('已保存工程：KHXM_AE_最终场景名_V01_张三.aep') !== -1, 'status save filename: ' + statusText(ctx));
     check(ui.btnSaveMajor.enabled === true && ui.btnSaveMinor.enabled === true, 'buttons re-enabled after save');
-    check(badgeText(ctx).indexOf('已保存 · V01') !== -1 && badgeText(ctx).indexOf('KHXM_AE_最终场景名_V01_张三.aep') !== -1, 'badge updated after save: ' + badgeText(ctx));
+    check(badgeText(ctx).indexOf('【已保存 · V01】') === 0 && badgeText(ctx).indexOf('KHXM_AE_最终场景名_V01_张三.aep') !== -1, 'badge updated after save: ' + badgeText(ctx));
 
     // feedback and saved name survive ordinary refresh
     ui.btnRefresh.onClick();
@@ -762,10 +767,10 @@ function testAeManualNamesRefreshAndDialog() {
     check(ui.chkAutoGrab.value === false, 'render dialog final name leaves autoGrab unchecked');
     const expectedRenderName = 'KHXM_渲染名X_' + TODAY + '_01_1080p.mp4';
     const fb2 = feedbackText(ctx);
-    check(fb2.indexOf('已加入渲染队列') !== -1 && fb2.indexOf(expectedRenderName) !== -1, 'render feedback filename: ' + fb2);
+    check(fb2.indexOf('【已加入渲染队列】') === 0 && fb2.indexOf(expectedRenderName) !== -1, 'render feedback prefix/filename: ' + fb2);
     check(fb2.indexOf('03_AE合成工程\\06_AE渲染输出\\01_测试小样') !== -1, 'render feedback dir: ' + fb2);
     check(/\d{2}:\d{2}:\d{2}/.test(fb2), 'render feedback time: ' + fb2);
-    check(colorIs(ui.txtActionResult, GREEN), 'render feedback success green');
+    check(colorIs(ui.txtActionResult, GREEN), 'best-effort stub color only: render feedback success green');
     check(statusText(ctx).indexOf('已加入渲染队列') !== -1 && statusText(ctx).indexOf(expectedRenderName) !== -1, 'render status: ' + statusText(ctx));
     check(ctx.renderQueue[0].om._file && ctx.renderQueue[0].om._file.fsName.indexOf(expectedRenderName) !== -1, 'render output path set: ' + (ctx.renderQueue[0].om._file && ctx.renderQueue[0].om._file.fsName));
     check(ui.btnRenDraft.enabled === true, 'render button re-enabled');
@@ -779,7 +784,7 @@ function testAeManualNamesRefreshAndDialog() {
     check(ui.etModule.text === '新场景', 'doc switch resets module to parsed: ' + ui.etModule.text);
     check(ui.etRenderName.text === '', 'doc switch clears old manual render: ' + ui.etRenderName.text);
     check(feedbackText(ctx) === '', 'feedback cleared on doc switch: ' + feedbackText(ctx));
-    check(badgeText(ctx).indexOf('已保存 · V03') !== -1 && badgeText(ctx).indexOf('KHXM_AE_新场景_V03_张三.aep') !== -1, 'badge after doc switch: ' + badgeText(ctx));
+    check(badgeText(ctx).indexOf('【已保存 · V03】') === 0 && badgeText(ctx).indexOf('KHXM_AE_新场景_V03_张三.aep') !== -1, 'badge after doc switch: ' + badgeText(ctx));
 
     // switch doc without pressing refresh: save action resolves parsed name itself
     const directAep = writeBytes(path.join(srcDir, 'KHXM_AE_直接切_V04_张三.aep'));
@@ -798,7 +803,7 @@ function testAeManualNamesRefreshAndDialog() {
     check(ui.etModule.text === '直接切', 'direct switch module reset: ' + ui.etModule.text);
     check(ui.etRenderName.text === '', 'direct switch render cleared: ' + ui.etRenderName.text);
     check(!fs.existsSync(path.join(srcDir, 'KHXM_AE_旧手填_V05_张三.aep')), 'cancelled dialog creates no file');
-    check(badgeText(ctx).indexOf('已保存 · V04') !== -1 && badgeText(ctx).indexOf('KHXM_AE_直接切_V04_张三.aep') !== -1, 'badge after direct switch: ' + badgeText(ctx));
+    check(badgeText(ctx).indexOf('【已保存 · V04】') === 0 && badgeText(ctx).indexOf('KHXM_AE_直接切_V04_张三.aep') !== -1, 'badge after direct switch: ' + badgeText(ctx));
 
     // project dropdown switch resets manual fields (old project's manual names do not leak)
     setEdit(ui.etModule, '手工A');
@@ -843,7 +848,7 @@ function testAeRecentSaveConfirmAndDoubleClick() {
     check(!dialogOpenedOnCancel && ctx.dialogLog.length === dialogsAfterFirst, 'cancel does not open naming dialog');
     const third = path.join(srcDir, 'KHXM_AE_原场景_V03_张三.aep');
     check(!fs.existsSync(third), 'cancel creates no V03 file');
-    check(feedbackText(ctx).indexOf('已取消再次保存') !== -1 && feedbackText(ctx).indexOf('KHXM_AE_原场景_V02_张三.aep') !== -1, 'cancel feedback: ' + feedbackText(ctx));
+    check(feedbackText(ctx).indexOf('【提示】已取消再次保存') === 0 && feedbackText(ctx).indexOf('KHXM_AE_原场景_V02_张三.aep') !== -1, 'cancel feedback: ' + feedbackText(ctx));
     check(ui.btnSaveMajor.enabled === true && ui.btnSaveMinor.enabled === true, 'buttons re-enabled after cancel');
 
     // Third click within 60s: confirm proceeds to naming dialog and creates V03
@@ -910,8 +915,8 @@ function testAeBadgeStates() {
     const ctx = createAeContext(env, initialAep, '原场景');
     const ui = ctx.ui;
 
-    check(badgeText(ctx).indexOf('已保存 · V01') !== -1 && badgeText(ctx).indexOf('KHXM_AE_原场景_V01_张三.aep') !== -1, 'badge V01: ' + badgeText(ctx));
-    check(colorIs(ui.txtCurDoc, GREEN), 'badge V01 green');
+    check(badgeText(ctx).indexOf('【已保存 · V01】') === 0 && badgeText(ctx).indexOf('KHXM_AE_原场景_V01_张三.aep') !== -1, 'badge V01: ' + badgeText(ctx));
+    check(colorIs(ui.txtCurDoc, GREEN), 'best-effort stub color only: badge V01 green');
 
     // minor save -> V01_01
     ctx.onDialog = saveDialogHandler({});
@@ -950,8 +955,8 @@ function testAeBadgeStates() {
     }) : [];
     check(draftFiles.length === 1, 'draft file created: ' + JSON.stringify(draftFiles));
     const draftName = draftFiles[0];
-    check(badgeText(ctx).indexOf('已保存 · 测试草稿') !== -1 && badgeText(ctx).indexOf(draftName) !== -1, 'badge draft: ' + badgeText(ctx));
-    check(feedbackText(ctx).indexOf('测试草稿') !== -1 && feedbackText(ctx).indexOf(draftName) !== -1, 'draft feedback: ' + feedbackText(ctx));
+    check(badgeText(ctx).indexOf('【已保存 · 测试草稿】') === 0 && badgeText(ctx).indexOf(draftName) !== -1, 'badge draft: ' + badgeText(ctx));
+    check(feedbackText(ctx).indexOf('【已保存工程 · 测试草稿】') === 0 && feedbackText(ctx).indexOf(draftName) !== -1, 'draft feedback: ' + feedbackText(ctx));
     check(feedbackText(ctx).indexOf('03_AE合成工程\\01_主工程文件\\00_测试草稿') !== -1, 'draft feedback dir: ' + feedbackText(ctx));
     check(ui.etModule.text === '草稿场景', 'draft module preserved: ' + ui.etModule.text);
     check(ui.etRenderName.text === '草稿渲染', 'draft manual render preserved: ' + ui.etRenderName.text);
@@ -963,9 +968,9 @@ function testAeBadgeStates() {
     ctx.app.project.file = null;
     ctx.app.project.activeItem = new FakeCompItem('未保存合成', 1920, 1080);
     ui.btnRefresh.onClick();
-    check(badgeText(ctx).indexOf('未保存') !== -1 && badgeText(ctx).indexOf('尚未保存的新工程') !== -1, 'unsaved badge: ' + badgeText(ctx));
+    check(badgeText(ctx).indexOf('【未保存】') === 0 && badgeText(ctx).indexOf('尚未保存的新工程') !== -1, 'unsaved badge: ' + badgeText(ctx));
     check(badgeText(ctx).indexOf('P001_20261219_客户A_项目') !== -1, 'unsaved badge shows selected project: ' + badgeText(ctx));
-    check(colorIs(ui.txtCurDoc, AMBER), 'unsaved badge amber');
+    check(colorIs(ui.txtCurDoc, AMBER), 'best-effort stub color only: unsaved badge amber');
     check(ui.etModule.text === '主合成', 'unsaved module default: ' + ui.etModule.text);
     check(ui.etModule.text !== '草稿场景' && ui.etRenderName.text !== '草稿渲染', 'old manual names do not leak to unsaved doc');
     check(feedbackText(ctx) === '', 'feedback cleared switching to unsaved doc: ' + feedbackText(ctx));
@@ -974,8 +979,8 @@ function testAeBadgeStates() {
     const external = writeBytes(path.join(env.base, 'external', '随便工程.aep'));
     openDoc(ctx, external, '外部合成');
     ui.btnRefresh.onClick();
-    check(badgeText(ctx).indexOf('不属于受管项目') !== -1 && badgeText(ctx).indexOf('随便工程.aep') !== -1, 'external badge: ' + badgeText(ctx));
-    check(colorIs(ui.txtCurDoc, RED), 'external badge red');
+    check(badgeText(ctx).indexOf('【不属于受管项目】') === 0 && badgeText(ctx).indexOf('随便工程.aep') !== -1, 'external badge: ' + badgeText(ctx));
+    check(colorIs(ui.txtCurDoc, RED), 'best-effort stub color only: external badge red');
     check(feedbackText(ctx) === '', 'feedback cleared switching to external doc: ' + feedbackText(ctx));
 }
 
@@ -994,9 +999,9 @@ function testAeFailureAndNotes() {
     ctx.onDialog = saveDialogHandler({});
     ui.btnSaveMajor.onClick();
     const fb1 = feedbackText(ctx);
-    check(fb1.indexOf('保存失败') !== -1 && fb1.indexOf('disk full') !== -1, 'save failure feedback: ' + fb1);
+    check(fb1.indexOf('【保存失败】') === 0 && fb1.indexOf('disk full') !== -1, 'save failure feedback: ' + fb1);
     check(fb1.indexOf('已保存') === -1, 'save failure feedback has no success: ' + fb1);
-    check(colorIs(ui.txtActionResult, RED), 'save failure feedback red');
+    check(colorIs(ui.txtActionResult, RED), 'best-effort stub color only: save failure feedback red');
     check(statusText(ctx).indexOf('已保存') === -1, 'save failure status not success: ' + statusText(ctx));
     check(ui.btnSaveMajor.enabled === true && ui.btnSaveMinor.enabled === true, 'buttons re-enabled after failure');
     check(ctx.alerts.some(function (a) { return a.indexOf('保存失败') !== -1; }), 'save failure alert shown');
@@ -1008,8 +1013,8 @@ function testAeFailureAndNotes() {
     ctx.onDialog = saveDialogHandler({});
     ui.btnSaveMajor.onClick();
     const fb2 = feedbackText(ctx);
-    check(fb2.indexOf('保存失败') !== -1 && fb2.indexOf('未找到目标文件') !== -1, 'missing target failure feedback: ' + fb2);
-    check(colorIs(ui.txtActionResult, RED), 'missing target feedback red');
+    check(fb2.indexOf('【保存失败】') === 0 && fb2.indexOf('未找到目标文件') !== -1, 'missing target failure feedback: ' + fb2);
+    check(colorIs(ui.txtActionResult, RED), 'best-effort stub color only: missing target feedback red');
     check(statusText(ctx).indexOf('已保存') === -1, 'missing target status not success: ' + statusText(ctx));
     check(ui.btnSaveMajor.enabled === true, 'buttons re-enabled after missing target failure');
     ctx.saveSkipWrite = false;
@@ -1019,9 +1024,9 @@ function testAeFailureAndNotes() {
     ctx.onDialog = saveDialogHandler({});
     ui.btnRenDraft.onClick();
     const fb3 = feedbackText(ctx);
-    check(fb3.indexOf('输出失败') !== -1 && fb3.indexOf('render queue add failed') !== -1, 'render failure feedback: ' + fb3);
+    check(fb3.indexOf('【输出失败】') === 0 && fb3.indexOf('render queue add failed') !== -1, 'render failure feedback: ' + fb3);
     check(fb3.indexOf('已加入渲染队列') === -1 && fb3.indexOf('已写入') === -1, 'render failure no success: ' + fb3);
-    check(colorIs(ui.txtActionResult, RED), 'render failure feedback red');
+    check(colorIs(ui.txtActionResult, RED), 'best-effort stub color only: render failure feedback red');
     check(statusText(ctx).indexOf('已加入渲染队列') === -1 && statusText(ctx).indexOf('已写入') === -1, 'render failure status not success: ' + statusText(ctx));
     check(ctx.alerts.some(function (a) { return a.indexOf('输出失败') !== -1; }), 'render failure alert shown');
     check(ctx.renderQueue.length === 0, 'render failure adds no queue item');
@@ -1052,7 +1057,7 @@ function testAeFailureAndNotes() {
     check(noteDialogInit === '原场景', 'save dialog initial before note save: ' + noteDialogInit);
     const noteFile = path.join(srcDir, 'KHXM_AE_备注场景_V01_张三.aep');
     check(fs.existsSync(noteFile), 'note save file created: ' + noteFile);
-    check(colorIs(ui.txtActionResult, GREEN), 'note save feedback green');
+    check(colorIs(ui.txtActionResult, GREEN), 'best-effort stub color only: note save feedback green');
     check(feedbackText(ctx).indexOf('KHXM_AE_备注场景_V01_张三.aep') !== -1, 'note save feedback filename: ' + feedbackText(ctx));
     check(statusText(ctx).indexOf('已保存工程：KHXM_AE_备注场景_V01_张三.aep') !== -1, 'note save status: ' + statusText(ctx));
     const notesPath = path.join(env.proj, '.project_notes.json');
@@ -1072,12 +1077,61 @@ function testAeFailureAndNotes() {
     ctx.onDialog = saveDialogHandler({ okText: '写入队列' });
     ui.btnRenDraft.onClick();
     const fb4 = feedbackText(ctx);
-    check(fb4.indexOf('未能直接写入渲染队列') !== -1, 'fallback warn feedback: ' + fb4);
-    check(colorIs(ui.txtActionResult, AMBER), 'fallback warn amber');
+    check(fb4.indexOf('【警告】未能直接写入渲染队列') === 0, 'fallback warn feedback: ' + fb4);
+    check(colorIs(ui.txtActionResult, AMBER), 'best-effort stub color only: fallback warn amber');
     check(fb4.indexOf('KHXM_') !== -1 && fb4.indexOf('03_AE合成工程\\06_AE渲染输出\\01_测试小样') !== -1, 'fallback contains final filename and dir: ' + fb4);
     check(fb4.indexOf('剪贴板') !== -1, 'fallback mentions clipboard: ' + fb4);
     check(ctx.alerts.some(function (a) { return a.indexOf('剪贴板') !== -1; }), 'fallback alert shown');
     check(ctx.systemCalls.length >= 1, 'clipboard system call executed');
+}
+
+// ============================================================================
+// Test 5: F2 text-only statuses without .graphics (real ScriptUI statictext),
+//         O1 literal-% filename in AE URI decoding + normal space filename
+// ============================================================================
+function testAeTextOnlyStatusAndPercentFilename() {
+    const env = makeEnv('ae_text_pct');
+    const srcDir = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const pctName = 'KHXM_AE_百分百_100%完成_V01_张三.aep';
+    const pctFile = writeBytes(path.join(srcDir, pctName));
+    const ctx = createAeContext(env, pctFile, '百分百合成');
+    const ui = ctx.ui;
+
+    // Real ScriptUI statictext usually has no writable graphics; text prefix must carry status alone.
+    ui.txtCurDoc.graphics = null;
+    ui.txtActionResult.graphics = null;
+    ui.btnRefresh.onClick();
+    check(badgeText(ctx).indexOf('【已保存 · V01】') === 0 && badgeText(ctx).indexOf(pctName) !== -1, 'O1 percent filename badge text: ' + badgeText(ctx));
+    check(ui.etModule.text === '百分百_100%完成', 'O1 percent filename parsed module: ' + ui.etModule.text);
+
+    ctx.saveFail = new Error('disk full');
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveMajor.onClick();
+    check(feedbackText(ctx).indexOf('【保存失败】') === 0 && feedbackText(ctx).indexOf('disk full') !== -1, 'F2 text-only save failure prefix: ' + feedbackText(ctx));
+    check(ui.btnSaveMajor.enabled === true && ui.btnSaveMinor.enabled === true, 'buttons re-enabled after text-only failure');
+
+    ctx.saveFail = null;
+    ctx.onDialog = saveDialogHandler({ newName: '百分百场景' });
+    ui.btnSaveMajor.onClick();
+    const savedPct = path.join(srcDir, 'KHXM_AE_百分百场景_V01_张三.aep');
+    check(fs.existsSync(savedPct), 'save after percent filename creates V01 for new module: ' + savedPct);
+    check(feedbackText(ctx).indexOf('【已保存工程 · 正式版 (V+1)】') === 0 && feedbackText(ctx).indexOf('KHXM_AE_百分百场景_V01_张三.aep') !== -1, 'F2 text-only save success prefix: ' + feedbackText(ctx));
+    check(badgeText(ctx).indexOf('【已保存 · V01】') === 0 && badgeText(ctx).indexOf('KHXM_AE_百分百场景_V01_张三.aep') !== -1, 'F2 text-only badge after save: ' + badgeText(ctx));
+
+    // fallback render warning prefix works without .graphics
+    ctx.renderSetSettingsFail = true;
+    ctx.renderFileAssignFail = true;
+    ctx.onDialog = saveDialogHandler({ okText: '写入队列' });
+    ui.btnRenDraft.onClick();
+    check(feedbackText(ctx).indexOf('【警告】未能直接写入渲染队列') === 0 && feedbackText(ctx).indexOf('剪贴板') !== -1, 'F2 text-only render warning prefix: ' + feedbackText(ctx));
+
+    // normal Chinese + space filename still decodes/parses as before
+    const spaceName = 'KHXM_AE_带 空格_V01_张三.aep';
+    const spaceFile = writeBytes(path.join(srcDir, spaceName));
+    openDoc(ctx, spaceFile, '空格合成');
+    ui.btnRefresh.onClick();
+    check(badgeText(ctx).indexOf('【已保存 · V01】') === 0 && badgeText(ctx).indexOf(spaceName) !== -1, 'space filename badge: ' + badgeText(ctx));
+    check(ui.etModule.text === '带 空格', 'space filename parsed module: ' + ui.etModule.text);
 }
 
 // ============================================================================
@@ -1087,7 +1141,8 @@ const TESTS = [
     ['ae manual names refresh/dialog/render/switch/feedback', testAeManualNamesRefreshAndDialog],
     ['ae recent-save confirm + double-click', testAeRecentSaveConfirmAndDoubleClick],
     ['ae badge states', testAeBadgeStates],
-    ['ae failure feedback + notes + render fallback', testAeFailureAndNotes]
+    ['ae failure feedback + notes + render fallback', testAeFailureAndNotes],
+    ['ae text-only status + percent/space filename', testAeTextOnlyStatusAndPercentFilename]
 ];
 
 let failed = 0;

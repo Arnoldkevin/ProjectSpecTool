@@ -122,6 +122,7 @@ def build_fake_c4d():
         "save_fn": None,
         "saved": [],
         "calls": [],
+        "multiline_layouts": [],
     }
     mod.STATE = STATE
 
@@ -168,6 +169,8 @@ def build_fake_c4d():
         def AddEditText(self, *a, **kw):
             return True
         def AddMultiLineEditText(self, *a, **kw):
+            if a:
+                STATE.setdefault("multiline_layouts", []).append(a[:4])
             return True
         def AddButton(self, *a, **kw):
             return True
@@ -541,6 +544,7 @@ def reset_c4d_state(fake_c4d, doc):
     st["save_fn"] = None
     st["saved"] = []
     st["calls"] = []
+    st["multiline_layouts"] = []
 
 
 def c4d_fake_open(c4d_core, fake_c4d):
@@ -593,6 +597,11 @@ def test_c4d_manual_names_refresh_and_dialog(c4d_core, fake_c4d):
     c4d_core.SaveNameDialog.Open = c4d_fake_open(c4d_core, fake_c4d)
     try:
         dlg = new_c4d_dialog(c4d_core)
+        layout_by_id = {row[0]: row for row in fake_c4d.STATE["multiline_layouts"]}
+        check(dlg.ID_CUR_DOC_BADGE in layout_by_id and layout_by_id[dlg.ID_CUR_DOC_BADGE][3] == 56,
+              "F1 C4D badge height fits 3 lines: %r" % (layout_by_id.get(dlg.ID_CUR_DOC_BADGE),))
+        check(dlg.ID_ACTION_FEEDBACK in layout_by_id and layout_by_id[dlg.ID_ACTION_FEEDBACK][3] == 60,
+              "F1 C4D feedback height fits 3 lines: %r" % (layout_by_id.get(dlg.ID_ACTION_FEEDBACK),))
         check(dlg.GetString(dlg.ID_SCENE) == "原场景", "initial scene parsed: %r" % dlg.GetString(dlg.ID_SCENE))
         check(dlg.GetString(dlg.ID_REN_CONTENT) == "原场景", "initial render parsed")
         badge = dlg.GetString(dlg.ID_CUR_DOC_BADGE)
@@ -1293,6 +1302,126 @@ def test_blender_failure_and_badge_states(bl_core, helper, fake_bpy):
     check(helper._current_doc_badge_info(ctx, props)["version"] == "V04", "badge after open V04")
 
 
+def test_blender_name_normalization_writeback(bl_core, helper, fake_bpy):
+    """F4：保存/写渲染路径后把规范化名回写面板字段，与磁盘实际命名一致。"""
+    env = make_tool_env("bl_norm")
+    proj = env.proj
+    src_dir = os.path.join(proj, "04_CG三维工程", "01_三维源工程")
+    src = write_bytes(os.path.join(src_dir, "KHXM_CG_原场景_V01_张三.blend"))
+    se = fresh_blender_env(helper, fake_bpy, "bl_norm_parent", initial_fp=src, tool_env=env)
+    props, ctx = se.props, se.ctx
+
+    # 1) 保存弹窗输入非法字符 -> 磁盘与字段均为规范化名
+    op = helper.PST_OT_SaveBlendSpec()
+    check(op.invoke(ctx, None) == {"RUNNING_MODAL"}, "F4 save dialog invoked")
+    op.save_name = "新/名"
+    res = op.execute(ctx)
+    check(res == {"FINISHED"}, "F4 normalized save finished")
+    expected = os.path.join(src_dir, "KHXM_CG_新_名_V01_张三.blend")
+    check(os.path.exists(expected), "F4 normalized disk file created: " + expected)
+    check(props.scene_name == "新_名", "F4 scene_name written back normalized: %r" % props.scene_name)
+    check("KHXM_CG_新_名_V01_张三.blend" in props.feedback_text, "F4 feedback uses normalized filename: %r" % props.feedback_text)
+    helper.sync_all_state(ctx, force_reset_fields=False, reload_note=True)
+    check(props.scene_name == "新_名", "F4 normalized scene survives post-save sync: %r" % props.scene_name)
+
+    # 2) 写渲染路径输入非法字符 -> 字段回写规范化名，路径/前缀与回写一致
+    props.render_content = "渲染/名"
+    rop = helper.PST_OT_ApplyRenderPath()
+    check(rop.invoke(ctx, None) == {"RUNNING_MODAL"}, "F4 render dialog invoked")
+    rop.render_name = "渲染/名"
+    res = rop.execute(ctx)
+    check(res == {"FINISHED"}, "F4 normalized render finished")
+    fpath = ctx.scene.render.filepath
+    check(os.path.basename(os.path.dirname(fpath)).endswith("_渲染_名_01"), "F4 normalized render dir: %r" % fpath)
+    check(os.path.basename(fpath) == "渲染_名_01_", "F4 normalized render prefix: %r" % os.path.basename(fpath))
+    check(props.render_content == "渲染_名", "F4 render_content written back normalized: %r" % props.render_content)
+    check("渲染_名" in props.feedback_text and "渲染/名" not in props.feedback_text, "F4 render feedback normalized: %r" % props.feedback_text)
+
+    # 3) 空/全空白回退默认名（与 core 规则一致）
+    op2 = helper.PST_OT_SaveBlendSpec()
+    check(op2.invoke(ctx, None) == {"RUNNING_MODAL"}, "F4 whitespace save dialog invoked")
+    op2.save_name = "   "
+    check(op2.execute(ctx) == {"FINISHED"}, "F4 whitespace save finished")
+    default_save = os.path.join(src_dir, "KHXM_CG_主场景_V01_张三.blend")
+    check(os.path.exists(default_save), "F4 whitespace fallback file: " + default_save)
+    check(props.scene_name == "主场景", "F4 whitespace scene fallback: %r" % props.scene_name)
+
+    props.render_content = "   "
+    exp_dir, exp_prefix = bl_core.compute_render_target(proj, "场景渲染")
+    rop2 = helper.PST_OT_ApplyRenderPath()
+    check(rop2.invoke(ctx, None) == {"RUNNING_MODAL"}, "F4 whitespace render dialog invoked")
+    rop2.render_name = "   "
+    check(rop2.execute(ctx) == {"FINISHED"}, "F4 whitespace render finished")
+    check(props.render_content == "场景渲染", "F4 whitespace render fallback: %r" % props.render_content)
+    check(ctx.scene.render.filepath == exp_prefix and os.path.isdir(exp_dir), "F4 whitespace render matches core target: %r vs %r" % (ctx.scene.render.filepath, exp_prefix))
+
+    # 4) 全非法字符 "///"：sanitize_name 实际映射为 "___"，字段必须与实际落盘名一致
+    check(bl_core.sanitize_name("///") == "___", "F4 sanitizer maps /// to ___")
+    exp_save3 = bl_core.compute_blend_save_path(proj, props.file_prefix, props.author, "///", "major")
+    op3 = helper.PST_OT_SaveBlendSpec()
+    check(op3.invoke(ctx, None) == {"RUNNING_MODAL"}, "F4 illegal-only save dialog invoked")
+    op3.save_name = "///"
+    check(op3.execute(ctx) == {"FINISHED"}, "F4 illegal-only save finished")
+    check(os.path.basename(exp_save3) == "KHXM_CG_____V01_张三.blend", "F4 illegal-only disk name: %r" % exp_save3)
+    check(os.path.exists(exp_save3) and BLENDER_STATE["save_calls"][-1] == exp_save3, "F4 illegal-only actual disk path matches core: %r" % BLENDER_STATE["save_calls"][-1])
+    check(props.scene_name == "___", "F4 illegal-only scene_name matches disk sanitize: %r" % props.scene_name)
+
+    props.render_content = "///"
+    exp_dir3, exp_prefix3 = bl_core.compute_render_target(proj, "///")
+    rop3 = helper.PST_OT_ApplyRenderPath()
+    check(rop3.invoke(ctx, None) == {"RUNNING_MODAL"}, "F4 illegal-only render dialog invoked")
+    rop3.render_name = "///"
+    check(rop3.execute(ctx) == {"FINISHED"}, "F4 illegal-only render finished")
+    check(ctx.scene.render.filepath == exp_prefix3 and os.path.isdir(exp_dir3), "F4 illegal-only render matches core target: %r vs %r" % (ctx.scene.render.filepath, exp_prefix3))
+    seq3 = os.path.basename(exp_dir3).rsplit("_", 1)[-1]
+    check(os.path.basename(exp_dir3) == TODAY + "_____" + seq3, "F4 illegal-only render dir actual: %r" % exp_prefix3)
+    check(os.path.basename(exp_prefix3) == "____" + seq3 + "_", "F4 illegal-only render prefix actual: %r" % exp_prefix3)
+    check(props.render_content == "___", "F4 illegal-only render_content matches disk sanitize: %r" % props.render_content)
+
+
+def test_blender_unsaved_recent_confirmation_identity(helper, fake_bpy):
+    """F5：未保存工程首存后 60 秒内仍防重；另开新未标题工程不误报。"""
+    env = make_tool_env("bl_unsaved_recent")
+    se = fresh_blender_env(helper, fake_bpy, "bl_unsaved_recent_parent", initial_fp="", tool_env=env)
+    props, ctx = se.props, se.ctx
+    src_dir = os.path.join(env.proj, "04_CG三维工程", "01_三维源工程")
+    check(fake_bpy.data.filepath == "", "F5 starts from unsaved doc")
+
+    # 1) 未保存文档 A 首次保存
+    op = helper.PST_OT_SaveBlendSpec()
+    check(op.invoke(ctx, None) == {"RUNNING_MODAL"}, "F5 first save dialog invoked")
+    check(op._confirm_recent is False, "F5 first save no duplicate confirm")
+    op.save_name = "未存A"
+    check(op.execute(ctx) == {"FINISHED"}, "F5 first unsaved save finished")
+    saved_a = os.path.join(src_dir, "KHXM_CG_未存A_V01_张三.blend")
+    check(os.path.exists(saved_a), "F5 first unsaved file created: " + saved_a)
+    check(fake_bpy.data.filepath == saved_a, "F5 save_as_mainfile updates filepath: %r" % fake_bpy.data.filepath)
+    check(bool(helper._LAST_SAVE and helper._LAST_SAVE.get("doc_key")), "F5 last save records doc key: %r" % helper._LAST_SAVE)
+
+    # 2) 同一文档（已获得保存路径）60s 内再次保存 -> 必须仍然确认
+    op2 = helper.PST_OT_SaveBlendSpec()
+    check(op2.invoke(ctx, None) == {"RUNNING_MODAL"}, "F5 same doc second dialog invoked")
+    check(op2._confirm_recent is True, "F5 same doc first->second save still confirms within 60s")
+    check(op2._last_saved_name == "KHXM_CG_未存A_V01_张三.blend", "F5 same doc lists last saved: %r" % op2._last_saved_name)
+    op2.cancel(ctx)
+    check(helper._SAVE_BUSY is False, "F5 cancel resets busy")
+
+    # 3) 另开新的未标题文档 B（filepath 为空）-> 不得误报为同一文档
+    fake_bpy.data.filepath = ""
+    helper.sync_all_state(ctx, force_reset_fields=True)
+    op3 = helper.PST_OT_SaveBlendSpec()
+    check(op3.invoke(ctx, None) == {"RUNNING_MODAL"}, "F5 new untitled dialog invoked")
+    check(op3._confirm_recent is False, "F5 new untitled doc no false recent confirm")
+    check(op3._last_saved_name == "", "F5 new untitled doc no stale last saved: %r" % op3._last_saved_name)
+    op3.layout = FakeLayout()
+    op3.draw(ctx)
+    check(not any("防重复提醒" in t or "刚才已保存为" in t for t in op3.layout.texts()), "F5 new untitled draw has no duplicate warning: %r" % op3.layout.texts())
+    op3.save_name = "未存B"
+    check(op3.execute(ctx) == {"FINISHED"}, "F5 new untitled saves normally")
+    saved_b = os.path.join(src_dir, "KHXM_CG_未存B_V01_张三.blend")
+    check(os.path.exists(saved_b), "F5 new untitled file created: " + saved_b)
+
+
 # ============================================================================
 # Test runner
 # ============================================================================
@@ -1303,6 +1432,8 @@ TESTS = [
     ("blender manual names refresh/dialog/render/switch", lambda m: test_blender_manual_names_refresh_and_dialog(m[1], m[2], m[4])),
     ("blender recent-save confirm + double-click", lambda m: test_blender_recent_save_confirm_and_double_click(m[1], m[2], m[4])),
     ("blender failure feedback + badge states + notes + draft + vf", lambda m: test_blender_failure_and_badge_states(m[1], m[2], m[4])),
+    ("blender name normalization writeback (F4)", lambda m: test_blender_name_normalization_writeback(m[1], m[2], m[4])),
+    ("blender unsaved recent confirmation identity (F5)", lambda m: test_blender_unsaved_recent_confirmation_identity(m[2], m[4])),
 ]
 
 
