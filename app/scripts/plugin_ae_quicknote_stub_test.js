@@ -1,0 +1,435 @@
+'use strict';
+
+/* Node VM fake-host tests for ae/项目规范助手.jsx:
+ *  - status file write/clear/heartbeat/fallback with stub ScriptUI + File/Folder + app.scheduleTask
+ *  - noteUpdatedAt semantics in upsertProjectNote / clearStarForRel / clearMainExcept + memo sync
+ * The actual .jsx source is loaded verbatim with test-only instrumentation appended before the
+ * trailing buildUI(thisObj); call (no production test hooks are added to the plugin).
+ * No real AE host / real %APPDATA% / real project dirs are touched.
+ */
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const vm = require('vm');
+
+const REPO = path.resolve(__dirname, '..', '..');
+const AE_PATH = path.join(REPO, 'ae', '项目规范助手.jsx');
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'pst-ae-quicknote-stub-'));
+const results = [];
+
+function check(cond, name, detail) {
+  results.push({ ok: !!cond, name, detail });
+  console.log((cond ? 'PASS ' : 'FAIL ') + name + ((!cond && detail !== undefined) ? ' :: ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) : ''));
+}
+
+function writeFile(p, content) {
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, content, 'utf8');
+}
+
+const APPDATA = path.join(TMP, 'appdata');
+const LOCALAPPDATA = path.join(TMP, 'localappdata');
+const LEGACY_ROOT = path.join(TMP, 'legacy-tool-root');
+const PROJECTS_ROOT = path.join(TMP, 'projects');
+const V3_DIR = path.join(APPDATA, '项目规范助手');
+const V3_CFG = path.join(V3_DIR, 'config.json');
+writeFile(path.join(LEGACY_ROOT, 'config.json'), JSON.stringify({
+  projectsRoot: PROJECTS_ROOT, defaultAuthor: '', lastProjectPath: '', defaultResolution: '1080p'
+}));
+writeFile(path.join(LEGACY_ROOT, 'ProjectSpecTool.ps1'), '# fake marker\n');
+
+const PROJECT = path.join(PROJECTS_ROOT, 'P101_20261214_测试客户_项目A');
+writeFile(path.join(PROJECT, '.project_spec.json'), JSON.stringify({
+  projectId: 'P101', startDate: '20261214', clientName: '测试客户', projectName: '项目A', filePrefix: 'Test'
+}));
+const AEP_A = path.join(PROJECT, '03_AE合成工程', '01_主工程文件', 'Test_AE_主合成_V01_凯文.aep');
+const AEP_B = path.join(PROJECT, '03_AE合成工程', '01_主工程文件', 'Test_AE_主合成_V02_凯文.aep');
+writeFile(AEP_A, 'fake aep A\n');
+writeFile(AEP_B, 'fake aep B\n');
+
+const env = {
+  APPDATA,
+  LOCALAPPDATA,
+  PROJECT_SPEC_TOOL_ROOT: LEGACY_ROOT
+};
+
+function enableV3() {
+  writeFile(V3_CFG, JSON.stringify({
+    projectsRoot: PROJECTS_ROOT, defaultAuthor: '测试', lastProjectPath: '', defaultResolution: '1080p'
+  }));
+}
+function disableV3() {
+  try { fs.unlinkSync(V3_CFG); } catch (e) {}
+}
+
+// ---- ExtendScript File/Folder stubs ----
+class FolderStub {
+  constructor(p) { this._path = path.resolve(String(p == null ? '' : p)); }
+  get fsName() { return this._path; }
+  get name() { return path.basename(this._path); }
+  get exists() { try { return fs.statSync(this._path).isDirectory(); } catch (e) { return false; } }
+  get parent() { const p = path.dirname(this._path); return p === this._path ? null : new FolderStub(p); }
+  create() { fs.mkdirSync(this._path, { recursive: true }); return true; }
+  getFiles(pattern) {
+    let names = [];
+    try { names = fs.readdirSync(this._path); } catch (e) { return []; }
+    const re = pattern ? new RegExp('^' + String(pattern).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i') : null;
+    const out = [];
+    for (const n of names) {
+      if (re && !re.test(n)) continue;
+      const full = path.join(this._path, n);
+      let st;
+      try { st = fs.statSync(full); } catch (e) { continue; }
+      out.push(st.isDirectory() ? new FolderStub(full) : new FileStub(full));
+    }
+    return out;
+  }
+  remove() { try { fs.rmdirSync(this._path); return true; } catch (e) { return false; } }
+}
+
+class FileStub {
+  constructor(p) { this._path = path.resolve(String(p == null ? '' : p)); this.encoding = 'UTF-8'; this._content = ''; }
+  get fsName() { return this._path; }
+  get name() { return path.basename(this._path); }
+  get exists() { try { return fs.statSync(this._path).isFile(); } catch (e) { return false; } }
+  get parent() { return new FolderStub(path.dirname(this._path)); }
+  open(mode) {
+    this._mode = mode;
+    if (mode === 'r') {
+      try { this._content = fs.readFileSync(this._path, 'utf8'); return true; } catch (e) { return false; }
+    }
+    try {
+      fs.mkdirSync(path.dirname(this._path), { recursive: true });
+      fs.writeFileSync(this._path, '', 'utf8');
+      this._content = '';
+      return true;
+    } catch (e) { return false; }
+  }
+  read() { return this._content || ''; }
+  write(s) {
+    this._content = (this._content || '') + String(s);
+    try { fs.writeFileSync(this._path, this._content, 'utf8'); return true; } catch (e) { return false; }
+  }
+  close() { return true; }
+  remove() { try { fs.unlinkSync(this._path); return true; } catch (e) { return false; } }
+  execute() { return true; }
+}
+FolderStub.userData = new FolderStub(path.join(APPDATA, 'fake-adobe-userdata'));
+
+// ---- ScriptUI stubs ----
+class UIElement {
+  constructor(type, text) {
+    this.type = type;
+    this.text = text == null ? '' : text;
+    this.children = [];
+    this._items = [];
+    this._selection = null;
+    this.preferredSize = { width: 0, height: 0 };
+    this.maximumSize = { width: 0, height: 0 };
+    this.minimumSize = { width: 0, height: 0 };
+    this.alignment = [];
+    this.alignChildren = [];
+    this.orientation = 'column';
+    this.margins = 0;
+    this.spacing = 0;
+    this.value = false;
+    this.helpTip = '';
+    this.layout = { layout() {}, resize() {} };
+    const self = this;
+    Object.defineProperty(this, 'selection', {
+      get() { return self._selection; },
+      set(v) {
+        if (v == null) { self._selection = null; return; }
+        if (typeof v === 'number') {
+          if (self._items.length) {
+            const idx = Math.max(0, Math.min(self._items.length - 1, v));
+            const it = self._items[idx] || {};
+            self._selection = { index: idx, text: it.text != null ? it.text : '' };
+          } else {
+            self._selection = { index: v };
+          }
+        } else if (typeof v === 'object') {
+          self._selection = v;
+        } else {
+          self._selection = null;
+        }
+      }
+    });
+  }
+  add(type, bounds, text, opts) {
+    if (type === 'item') {
+      const label = bounds == null ? '' : String(bounds);
+      if (this.type === 'dropdownlist') {
+        const it = { text: label, index: this._items.length };
+        this._items.push(it);
+        return it;
+      }
+      const item = {
+        text: label,
+        subItems: [{ text: '' }, { text: '' }, { text: '' }, { text: '' }]
+      };
+      this._items.push(item);
+      return item;
+    }
+    const initText = (typeof text === 'string') ? text : '';
+    const el = new UIElement(type, initText);
+    if (type === 'dropdownlist' && Array.isArray(text)) {
+      for (const s of text) {
+        el._items.push({ text: String(s), index: el._items.length });
+      }
+    }
+    this.children.push(el);
+    return el;
+  }
+  removeAll() { this._items = []; this._selection = null; return true; }
+  addEventListener() {}
+  findButton(label) {
+    if (this.type === 'button' && this.text === label) return this;
+    for (const c of this.children) {
+      const r = c.findButton ? c.findButton(label) : null;
+      if (r) return r;
+    }
+    return null;
+  }
+}
+class WindowStub extends UIElement {
+  constructor(kind, title) { super(kind || 'window', title || ''); this.onClose = null; }
+  center() {}
+  show() {}
+  close() {}
+}
+class PanelStub extends UIElement {
+  constructor() { super('panel', ''); }
+}
+function CompItem() {}
+
+function runAeVm(opts) {
+  const src = fs.readFileSync(AE_PATH, 'utf8');
+  const re = /buildUI\(thisObj\);[\s\S]*?\}\)\(this\);\s*$/;
+  if (!re.test(src)) throw new Error('未能定位 AE 脚本末尾 buildUI(thisObj) 调用');
+  const injection = [
+    '    $.global.__pstTestWin = buildUI(thisObj);',
+    '    $.global.__pstTest = {',
+    '        upsertProjectNote: upsertProjectNote,',
+    '        clearStarForRel: clearStarForRel,',
+    '        clearMainExcept: clearMainExcept,',
+    '        loadProjectNotes: loadProjectNotes,',
+    '        saveProjectNotes: saveProjectNotes,',
+    '        reportCurrentEngineering: reportCurrentEngineering,',
+    '        startEngineeringStatus: startEngineeringStatus,',
+    '        stopEngineeringStatus: stopEngineeringStatus,',
+    '        getStatusDir: getStatusDir,',
+    '        getStatusFilePath: getStatusFilePath,',
+    '        writeEngineeringStatus: writeEngineeringStatus,',
+    '        getDateTimeSecStr: getDateTimeSecStr',
+    '    };',
+    '})(this);'
+  ].join('\n');
+  const instrumented = src.replace(re, function () { return injection + '\n'; });
+  const tasks = [];
+  const alerts = [];
+  const extGlobal = {};
+  const v3cfg = JSON.parse(fs.readFileSync(V3_CFG, 'utf8'));
+  const projectState = {
+    file: new FileStub(opts.aepPath),
+    activeItem: null,
+    save(f) { this.file = f; try { if (f && f.fsName) writeFile(f.fsName, 'saved aep'); } catch (e) {} }
+  };
+  const app = {
+    project: projectState,
+    open() {},
+    scheduleTask(code, delay, repeat) { tasks.push({ code: String(code), delay, repeat: !!repeat }); return true; },
+    version: '25.0'
+  };
+  const $ = {
+    getenv(name) { return env[name] || ''; },
+    fileName: path.join(TMP, 'ae-stub', '项目规范助手.jsx'),
+    global: extGlobal
+  };
+  const sandbox = {
+    console,
+    File: FileStub,
+    Folder: FolderStub,
+    Window: WindowStub,
+    Panel: PanelStub,
+    CompItem,
+    app,
+    $,
+    alert(msg) { alerts.push(String(msg)); },
+    system: { callSystem() { return ''; } },
+    encodeURI, decodeURI, isNaN, isFinite
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(instrumented, sandbox, { filename: 'ae/项目规范助手.jsx' });
+  return {
+    sandbox, tasks, alerts, extGlobal, app, projectState,
+    win: sandbox.__pstTestWin || extGlobal.__pstTestWin,
+    test: sandbox.__pstTest || extGlobal.__pstTest
+  };
+}
+
+function runTask(vmEnv, task) {
+  vm.runInContext(task.code, vmEnv.sandbox);
+}
+
+let exitCode = 1;
+try {
+  enableV3();
+  const vm1 = runAeVm({ aepPath: AEP_A });
+  const statusPath = path.join(V3_DIR, 'current_engineering_ae.json');
+  check(!!vm1.win && vm1.win instanceof WindowStub, 'AE buildUI 在 stub 环境启动成功');
+  check(!!vm1.test && typeof vm1.test.upsertProjectNote === 'function', 'AE 测试注入可访问内部函数');
+  check(vm1.test.getStatusDir().replace(/\\/g, '/') === V3_DIR.replace(/\\/g, '/'), 'AE 状态目录优先 v3 配置目录', vm1.test.getStatusDir());
+  check(fs.existsSync(statusPath), 'AE 打开面板即上报 current_engineering_ae.json');
+  let st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  check(st.host === 'ae' && path.resolve(st.filePath) === path.resolve(AEP_A), 'AE 状态包含 host=ae 与当前工程绝对路径', st);
+  check(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(st.updatedAt), 'AE updatedAt 为可解析本地时间字符串', st.updatedAt);
+  check(typeof st.updatedAtMs === 'number' && Math.abs(st.updatedAtMs - Date.now()) < 5000, 'AE updatedAtMs 为当前毫秒时间', st.updatedAtMs);
+  check(vm1.tasks.length >= 1 && vm1.tasks[0].delay > 0 && vm1.tasks[0].repeat === false, 'AE 启动后安排一次性低频心跳任务', vm1.tasks);
+  check(typeof vm1.extGlobal.__pstQnStatusTick === 'function', 'AE 心跳回调挂到 $.global.__pstQnStatusTick');
+
+  // heartbeat tick: reschedules and picks up project switch
+  const beforeTasks = vm1.tasks.length;
+  runTask(vm1, vm1.tasks[vm1.tasks.length - 1]);
+  check(vm1.tasks.length === beforeTasks + 1, 'AE 心跳 tick 执行后继续安排下一次');
+  vm1.projectState.file = new FileStub(AEP_B);
+  runTask(vm1, vm1.tasks[vm1.tasks.length - 1]);
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  check(path.resolve(st.filePath) === path.resolve(AEP_B), 'AE 心跳轮询检测到工程切换并更新状态', st.filePath);
+
+  // reportCurrentEngineering(false) picks up path change immediately (without force)
+  vm1.projectState.file = new FileStub(AEP_A);
+  vm1.test.reportCurrentEngineering(false);
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  check(path.resolve(st.filePath) === path.resolve(AEP_A), 'AE 变化轮询立即上报新路径(非 force)');
+
+  // unsaved / no project clears file
+  vm1.app.project = null;
+  vm1.test.reportCurrentEngineering(true);
+  check(!fs.existsSync(statusPath), 'AE 无工程时清除状态文件');
+  vm1.app.project = vm1.projectState;
+  vm1.projectState.file = new FileStub(AEP_A);
+  vm1.test.reportCurrentEngineering(true);
+  check(fs.existsSync(statusPath), 'AE 重新有工程后恢复上报');
+
+  // close cleanup stops heartbeat and removes status (pending old task is ignored)
+  const pending = vm1.tasks[vm1.tasks.length - 1];
+  const beforeCloseTasks = vm1.tasks.length;
+  vm1.win.onClose();
+  check(!fs.existsSync(statusPath), 'AE 面板关闭清理状态文件');
+  check(!vm1.extGlobal.__pstQnStatusTick, 'AE 面板关闭删除心跳回调');
+  runTask(vm1, pending);
+  check(vm1.tasks.length === beforeCloseTasks, 'AE 面板关闭后待执行旧 tick 不再安排新任务');
+  check(!fs.existsSync(statusPath), 'AE 面板关闭后旧 tick 不会重建状态文件');
+
+  // fallback legacy tool root when v3 config absent
+  disableV3();
+  const legacyStatus = path.join(LEGACY_ROOT, 'current_engineering_ae.json');
+  vm1.app.project = vm1.projectState;
+  vm1.projectState.file = new FileStub(AEP_A);
+  vm1.test.reportCurrentEngineering(true);
+  check(fs.existsSync(legacyStatus), 'AE v3 未装时回退旧工具目录写状态', legacyStatus);
+  check(!fs.existsSync(statusPath), 'AE 回退时不在 v3 目录写状态');
+  vm1.app.project = null;
+  vm1.test.reportCurrentEngineering(true);
+  check(!fs.existsSync(legacyStatus), 'AE 回退目录无工程时也清理状态文件');
+  enableV3();
+
+  // noteUpdatedAt & memo
+  const notesPath = path.join(PROJECT, '.project_notes.json');
+  const relOld = '03_AE合成工程\\01_主工程文件\\Test_AE_主合成_V01_凯文.aep';
+  const relNew = '03_AE合成工程\\01_主工程文件\\Test_AE_主合成_V02_凯文.aep';
+  writeFile(notesPath, JSON.stringify({
+    version: 1,
+    items: [
+      { relPath: relOld, kind: 'AE', star: '', note: '旧多行\n第二行', updatedAt: '2026-12-15 11:00' },
+      { relPath: '03_AE合成工程\\02_工程素材\\Other_V01.aep', kind: 'AE', star: '', note: '别条', updatedAt: '2026-12-16 09:00', noteUpdatedAt: '2026-12-16 09:00:05' }
+    ]
+  }, null, 2));
+  const T = vm1.test;
+  T.upsertProjectNote(PROJECT, relOld, 'AE', 'main', '旧多行\n第二行');
+  let notes = JSON.parse(fs.readFileSync(notesPath, 'utf8'));
+  let it = notes.items.find(x => x.relPath === relOld);
+  check(it.star === 'main' && it.note === '旧多行\n第二行' && it.noteUpdatedAt === '2026-12-15 11:00' && it.updatedAt !== '2026-12-15 11:00',
+    'AE 只改星标(备注未变)保留/回填旧 noteUpdatedAt', it);
+  T.upsertProjectNote(PROJECT, relOld, 'AE', 'key', '旧多行\n第二行\n追加一行');
+  it = JSON.parse(fs.readFileSync(notesPath, 'utf8')).items.find(x => x.relPath === relOld);
+  check(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(it.noteUpdatedAt || ''), 'AE 备注文本变化写入秒级 noteUpdatedAt', it.noteUpdatedAt);
+  const changedNua = it.noteUpdatedAt;
+  T.upsertProjectNote(PROJECT, relOld, 'AE', 'test', '旧多行\n第二行\n追加一行');
+  it = JSON.parse(fs.readFileSync(notesPath, 'utf8')).items.find(x => x.relPath === relOld);
+  check(it.noteUpdatedAt === changedNua, 'AE 备注未变仅改星标保留 noteUpdatedAt', it);
+  T.upsertProjectNote(PROJECT, relNew, 'AE', 'main', '');
+  const newIt = JSON.parse(fs.readFileSync(notesPath, 'utf8')).items.find(x => x.relPath === relNew);
+  check(!('noteUpdatedAt' in newIt), 'AE 仅星标无备注条目不写 noteUpdatedAt', newIt);
+  // clearStarForRel backfill
+  T.upsertProjectNote(PROJECT, relOld, 'AE', 'main', '旧多行\n第二行\n追加一行');
+  notes = JSON.parse(fs.readFileSync(notesPath, 'utf8'));
+  for (const x of notes.items) {
+    if (x.relPath === relOld) { delete x.noteUpdatedAt; x.star = 'main'; x.updatedAt = '2026-12-14 08:00'; }
+  }
+  writeFile(notesPath, JSON.stringify(notes, null, 2));
+  T.clearStarForRel(PROJECT, relOld);
+  it = JSON.parse(fs.readFileSync(notesPath, 'utf8')).items.find(x => x.relPath === relOld);
+  check(it.star === '' && it.note === '旧多行\n第二行\n追加一行' && it.noteUpdatedAt === '2026-12-14 08:00' && it.updatedAt !== '2026-12-14 08:00',
+    'AE clearStarForRel 摘星保留备注并回填旧 noteUpdatedAt', it);
+  // clearMainExcept preserves noteUpdatedAt
+  T.upsertProjectNote(PROJECT, relOld, 'AE', 'main', '旧多行\n第二行\n追加一行');
+  notes = JSON.parse(fs.readFileSync(notesPath, 'utf8'));
+  const preserved = '2026-12-13 12:34:56';
+  for (const x of notes.items) { if (x.relPath === relOld) x.noteUpdatedAt = preserved; }
+  writeFile(notesPath, JSON.stringify(notes, null, 2));
+  T.clearMainExcept(PROJECT, relNew);
+  it = JSON.parse(fs.readFileSync(notesPath, 'utf8')).items.find(x => x.relPath === relOld);
+  check(it.star === '' && it.noteUpdatedAt === preserved && it.updatedAt !== '2026-12-13 12:34:56',
+    'AE clearMainExcept 降级主工程不改 noteUpdatedAt', it);
+  const memo = fs.readFileSync(path.join(PROJECT, '工程备忘.txt'), 'utf8');
+  check(memo.indexOf('项目重点工程与版本备忘') !== -1 && memo.indexOf('追加一行') !== -1 && memo.indexOf(relOld) !== -1 && memo.indexOf('noteUpdatedAt') === -1,
+    'AE 工程备忘.txt 格式保持且不混入 noteUpdatedAt');
+
+  // UI save current note button integration (uses actual closures in stub ScriptUI)
+  vm1.app.project = vm1.projectState;
+  vm1.projectState.file = new FileStub(AEP_A);
+  // reload from disk baseline matching loaded note: find and set current note edit / star selection then click save button
+  writeFile(notesPath, JSON.stringify({
+    version: 1,
+    items: [{ relPath: relOld, kind: 'AE', star: 'key', note: '基线备注', updatedAt: '2026-12-10 10:00', noteUpdatedAt: '2026-12-10 10:00:05' }]
+  }, null, 2));
+  // trigger a refreshState through refresh button click? Instead rebuild fresh VM with matching disk baseline
+  vm1.win.onClose();
+  const vm2 = runAeVm({ aepPath: AEP_A });
+  // locate current note edittext/star dropdown via tree walk: find button 存备忘; sibling group has edittext & dropdown
+  const btnSaveCur = vm2.win.findButton('存备忘');
+  check(!!btnSaveCur && typeof btnSaveCur.onClick === 'function', 'AE 面板包含「存备忘」按钮');
+  // find the edittext whose initial/current text equals baseline note
+  function findAll(el, type, out) {
+    out = out || [];
+    if (el.type === type) out.push(el);
+    (el.children || []).forEach(c => findAll(c, type, out));
+    return out;
+  }
+  const edits = findAll(vm2.win, 'edittext');
+  const noteEdit = edits.find(e => e.text === '基线备注');
+  check(!!noteEdit, 'AE 面板载入当前工程既有备注到编辑框（stub ScriptUI）');
+  if (noteEdit) {
+    noteEdit.text = '基线备注\nUI 追加一行';
+    btnSaveCur.onClick();
+    const notes2 = JSON.parse(fs.readFileSync(notesPath, 'utf8'));
+    const saved = notes2.items.find(x => x.relPath === relOld);
+    check(!!saved && saved.note === '基线备注\nUI 追加一行' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(saved.noteUpdatedAt || ''),
+      'AE 点击「存备忘」触发 upsert 并刷新 noteUpdatedAt', saved);
+  }
+
+  const passed = results.filter(r => r.ok).length;
+  console.log('RESULT ' + passed + '/' + results.length + ' PASS');
+  exitCode = passed === results.length ? 0 : 1;
+} catch (e) {
+  console.error(e && e.stack || e);
+  check(false, 'AE stub 测试异常中止', e && e.message || String(e));
+  console.log('RESULT ' + results.filter(r => r.ok).length + '/' + results.length + ' PASS');
+  exitCode = 1;
+} finally {
+  try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) {}
+}
+process.exit(exitCode);
