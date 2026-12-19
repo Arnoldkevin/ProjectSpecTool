@@ -112,7 +112,7 @@ function makeProject(opts) {
 const p101 = makeProject({
   id: 'P101', date: '20261218', client: '星河汽车', name: '多工程压力片',
   entries: [
-    { rel: '03_AE合成工程/02_工程素材/星河汽车_AE_素材整理_V01_凯文.aep', kind: 'AE', mark: '', note: '素材整理批处理，未标记', minutesAgo: 15 },
+    { rel: '03_AE合成工程/02_工程素材/星河汽车_AE_素材整理_V01_凯文.aep', kind: 'AE', mark: '', note: '素材整理批处理，未标记', minutesAgo: 0 },
     { rel: '03_AE合成工程/01_主工程文件/星河汽车_AE_主合成_V05_凯文.aep', kind: 'AE', mark: 'main', note: '主工程：最终合成输出', minutesAgo: 75 },
     { rel: '04_CG三维工程/01_三维源工程/星河汽车_CG_产品镜头_V03_凯文.c4d', kind: 'C4D', mark: 'key', note: '重点镜头，客户确认版', minutesAgo: 180 },
     { rel: '04_CG三维工程/02_模型资产_MODEL/星河汽车_CG_车体模型_V01_凯文.c4d', kind: 'CG', mark: '', note: '车体模型资产', minutesAgo: 320 },

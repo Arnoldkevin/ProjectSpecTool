@@ -1,7 +1,7 @@
 {
   "pass": true,
   "testRootSafety": {
-    "base": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-cards-group-20261218125204",
+    "base": "D:\\pst-time-display\\cg\\tmp",
     "checked": 4,
     "unsafe": 0
   },
@@ -9,20 +9,20 @@
     "write": {
       "exitOk": true,
       "status": 0,
-      "total": 80,
-      "passed": 80,
+      "total": 82,
+      "passed": 82,
       "failed": []
     },
     "persist": {
       "exitOk": true,
       "status": 0,
-      "total": 44,
-      "passed": 44,
+      "total": 46,
+      "passed": 46,
       "failed": []
     }
   },
-  "checksTotal": 124,
-  "checksPassed": 124,
-  "tempBase": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-cards-group-20261218125204",
-  "finishedAt": "2026-12-18T12:52:21.153Z"
+  "checksTotal": 128,
+  "checksPassed": 128,
+  "tempBase": "D:\\pst-time-display\\cg\\tmp",
+  "finishedAt": "2026-12-19T11:03:08.198Z"
 }

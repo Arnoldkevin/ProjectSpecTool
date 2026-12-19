@@ -129,6 +129,79 @@ async function runRegression(ctx) {
     await sleep(160);
   };
 
+  /* Item 21：工程/产出时间显示期望。与主进程 fmtRelative / 渲染层 relFromMs 同一规则：
+     今天 -> 「今天 HH:MM」，昨天 -> 「昨天 HH:MM」（本地自然日，与时间分组同一基准），
+     更早保持原格式（同年 MM-DD HH:MM / 跨年 YYYY-MM-DD）；title 为完整 YYYY-MM-DD HH:MM:SS。 */
+  const pad2 = n => (n < 10 ? '0' : '') + n;
+  const startOfDayLocal = ms => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const hmOfLocal = d => pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  const dayBucketLocal = (ms, now) => {
+    const today = startOfDayLocal(now == null ? Date.now() : now);
+    const mday = startOfDayLocal(Number(ms) || 0);
+    if (mday >= today) return 'today';
+    if (mday >= today - 86400000) return 'yesterday';
+    return 'earlier';
+  };
+  const relExpect = (ms, now) => {
+    const t = Number(ms) || 0;
+    if (!isFinite(t) || t <= 0) return '—';
+    const ref = now == null ? Date.now() : now;
+    const d = new Date(t);
+    const bucket = dayBucketLocal(t, ref);
+    if (bucket === 'today') return '今天 ' + hmOfLocal(d);
+    if (bucket === 'yesterday') return '昨天 ' + hmOfLocal(d);
+    if (d.getFullYear() === new Date(ref).getFullYear()) return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + hmOfLocal(d);
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  };
+  const fullExpect = ms => {
+    const d = new Date(ms);
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' +
+      pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+  };
+  const timeRowsAudit = (rows, now) => {
+    const list = rows || [];
+    const res = { count: list.length, today: 0, yesterday: 0, earlier: 0, todayFormatted: 0, yesterdayFormatted: 0,
+      olderShapeOk: true, titlesOk: true, bareDay: 0, problems: [] };
+    list.forEach((r, i) => {
+      const t = Number(r.mtime) || 0;
+      const bucket = dayBucketLocal(t, now);
+      res[bucket]++;
+      const exp = relExpect(t, now);
+      const expTitle = fullExpect(t);
+      const text = String(r.text || '');
+      const title = String(r.title || '');
+      if (text === '今天' || text === '昨天') res.bareDay++;
+      if (bucket === 'today') {
+        if (/^今天 (?:[01]\d|2[0-3]):[0-5]\d$/.test(text) && text === exp) res.todayFormatted++;
+      } else if (bucket === 'yesterday') {
+        if (/^昨天 (?:[01]\d|2[0-3]):[0-5]\d$/.test(text) && text === exp) res.yesterdayFormatted++;
+      } else {
+        const d = new Date(t);
+        const sameYear = d.getFullYear() === new Date(now).getFullYear();
+        const shapeOk = sameYear ? /^\d{2}-\d{2} (?:[01]\d|2[0-3]):[0-5]\d$/.test(text) : /^\d{4}-\d{2}-\d{2}$/.test(text);
+        if (!shapeOk || text !== exp) res.olderShapeOk = false;
+      }
+      if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(title) || title !== expTitle) res.titlesOk = false;
+      if (text !== exp || title !== expTitle) res.problems.push({ i, text, exp, title, expTitle, mtime: t });
+    });
+    return res;
+  };
+  const timeCellLayout = sel => js('(function(){' +
+    'var nodes=Array.prototype.slice.call(document.querySelectorAll(' + JSON.stringify(sel) + '));' +
+    'return nodes.map(function(n){' +
+      'var r=n.getBoundingClientRect();var cs=getComputedStyle(n);' +
+      'var range=document.createRange();range.selectNodeContents(n);' +
+      'var tops=[];Array.prototype.forEach.call(range.getClientRects(),function(q){var k=Math.round(q.top);if(tops.indexOf(k)<0)tops.push(k);});' +
+      'var row=n.closest(".rrow,.wrow,.erow,.orow,.wcard");var rr=row?row.getBoundingClientRect():null;' +
+      'return {text:n.textContent.replace(/\\s+/g," ").trim(),w:Math.round(r.width),h:Math.round(r.height),' +
+        'clientW:n.clientWidth,scrollW:n.scrollWidth,lineCount:Math.max(1,tops.length),' +
+        'overflow:n.scrollWidth>n.clientWidth+1,inside:!!(rr&&r.left>=rr.left-1&&r.right<=rr.right+1&&r.top>=rr.top-1&&r.bottom<=rr.bottom+1),' +
+        'whiteSpace:cs.whiteSpace};' +
+    '});' +
+  '})()');
+  const timeCellsOk = cells => Array.isArray(cells) && cells.length > 0 &&
+    cells.every(c => c.lineCount === 1 && !c.overflow && c.inside && c.w > 0);
+
   /* 通过真实 DOM 解析 CSS 变量，避免手写主题色值出错。 */
   const tokenColor = name => js('(function(){var d=document.createElement("div");d.style.color="var(' + name + ')";document.body.appendChild(d);var c=getComputedStyle(d).color;d.remove();return c;})()');
 
@@ -481,6 +554,26 @@ async function runRegression(ctx) {
       check(chipsOk, '「标记」筛选 4 个胶囊：文案+计数正确、高度/宽度足够、当前全部', JSON.stringify(ri.chips));
       check(ri.toolbarOverflow === false && ri.groupCount >= 2, '最近改动工具条加入标记筛选后不溢出且时间分组保留', JSON.stringify({ overflow: ri.toolbarOverflow, groups: ri.groupCount, lines: ri.toolbarLineCount }));
       check(ri.rowCount === 18 && ri.selectedKey === null && ri.inspectorVisible === false, '最近改动初始无选中、无检查器', JSON.stringify({ rows: ri.rowCount, sel: ri.selectedKey }));
+
+      /* Item 21：最近改动行今天/昨天显示具体修改时间（HH:MM），更早保持原样，title 完整日期时间，分组标题不变 */
+      const rt0 = await js('window.__pst.recentTimeRows()');
+      const rt0Now = Date.now();
+      const rt0Audit = timeRowsAudit(rt0, rt0Now);
+      const rt0Groups = await js('window.__pst.recentGroupTitles()');
+      const rt0Cells = await timeCellLayout('.page[data-page="recent"] .rrow .rtime');
+      const descTitleRe = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+      check(rt0Audit.count === 18 && rt0Audit.today > 0 && rt0Audit.yesterday > 0 && rt0Audit.earlier > 0 &&
+        rt0Audit.todayFormatted === rt0Audit.today && rt0Audit.yesterdayFormatted === rt0Audit.yesterday &&
+        rt0Audit.olderShapeOk && rt0Audit.titlesOk && rt0Audit.bareDay === 0 && rt0Audit.problems.length === 0 &&
+        Array.isArray(rt0Groups) && rt0Groups.length >= 2 &&
+        rt0Groups.every(t => ['今天', '昨天', '本周', '更早'].indexOf(t) >= 0) &&
+        rt0Groups.indexOf('今天') >= 0 && rt0Groups.indexOf('昨天') >= 0 &&
+        rt0.every(r => descTitleRe.test(r.title)),
+        '最近改动行：今天显示「今天 HH:MM」/ 昨天显示「昨天 HH:MM」/ 更早保持原格式，title 为完整日期时间，分组标题仍只有「今天/昨天/本周/更早」',
+        JSON.stringify({ groups: rt0Groups, audit: { today: rt0Audit.today, yesterday: rt0Audit.yesterday, earlier: rt0Audit.earlier, todayFormatted: rt0Audit.todayFormatted, yesterdayFormatted: rt0Audit.yesterdayFormatted, olderShapeOk: rt0Audit.olderShapeOk, titlesOk: rt0Audit.titlesOk }, problems: rt0Audit.problems.slice(0, 5), sample: rt0.slice(0, 4) }));
+      check(timeCellsOk(rt0Cells) && rt0Cells.length === 18,
+        '最近改动 1280：今天/昨天具体时间单行显示，不折行、不截断、不溢出所在行',
+        JSON.stringify(rt0Cells.slice(0, 5)));
       const rcToolbarBox = await js('(function(){var tb=document.querySelector(".toolbar.recent-toolbar");if(!tb)return null;var tr=tb.getBoundingClientRect();var chips=Array.prototype.map.call(tb.querySelectorAll(".markctl .seg button"),function(b){var r=b.getBoundingClientRect();return {l:Math.round(r.left),r:Math.round(r.right),t:Math.round(r.top),b:Math.round(r.bottom),w:Math.round(r.width),h:Math.round(r.height),inside:r.left>=tr.left-1&&r.right<=tr.right+1};});return {tb:{l:Math.round(tr.left),r:Math.round(tr.right),w:Math.round(tr.width)},chips:chips,label:!!tb.querySelector(".markctl .grpctl-label")};})()');
       check(!!rcToolbarBox && rcToolbarBox.label && rcToolbarBox.chips.length === 4 && rcToolbarBox.chips.every(c => c.inside && c.w >= 28 && c.h >= 24),
         '「标记」筛选与工具条均在可视区域内', JSON.stringify(rcToolbarBox));
@@ -882,6 +975,18 @@ async function runRegression(ctx) {
         'RC23 详情工程表仍为 5 列（标记/工程/类型/最近修改/大小）', JSON.stringify(del0));
       const lm0 = await js('window.__pst.layoutMetrics()');
       check(lm0 && lm0.table && lm0.table.overflow === false && (lm0.insp < 0 || lm0.insp === 0), 'RC23 详情工程表在 1280 无横向溢出', JSON.stringify(lm0));
+
+      /* Item 21：P101 详情工程表今天/昨天显示具体修改时间（HH:MM），更早保持原样，title 完整日期时间，不折行/不截断 */
+      const dt0 = await js('window.__pst.detailTimeRows()');
+      const dt0Now = Date.now();
+      const dt0Audit = timeRowsAudit(dt0, dt0Now);
+      const dt0Tl = await js('window.__pst.tableTimeLayout()');
+      check(dt0Audit.count === 13 && dt0Audit.today > 0 && dt0Audit.yesterday > 0 && dt0Audit.earlier > 0 &&
+        dt0Audit.todayFormatted === dt0Audit.today && dt0Audit.yesterdayFormatted === dt0Audit.yesterday &&
+        dt0Audit.olderShapeOk && dt0Audit.titlesOk && dt0Audit.bareDay === 0 && dt0Audit.problems.length === 0 &&
+        dt0Tl && dt0Tl.count === 13 && dt0Tl.wrapped === 0 && dt0Tl.truncated === 0,
+        'P101 详情工程表：今天「今天 HH:MM」/ 昨天「昨天 HH:MM」/ 更早保持原格式，title 完整日期时间，13 行时间单元格不折行不截断',
+        JSON.stringify({ audit: { today: dt0Audit.today, yesterday: dt0Audit.yesterday, earlier: dt0Audit.earlier, todayFormatted: dt0Audit.todayFormatted, yesterdayFormatted: dt0Audit.yesterdayFormatted, titlesOk: dt0Audit.titlesOk }, problems: dt0Audit.problems.slice(0, 5), tl: dt0Tl && { count: dt0Tl.count, wrapped: dt0Tl.wrapped, truncated: dt0Tl.truncated }, sample: dt0.slice(0, 4) }));
       const segGap0 = await js('(function(){var s=document.querySelector(".page-detail .secbar .seg"),c=document.querySelector(".page-detail .filterrow .fchip");if(!s||!c)return -1;return Math.round(c.getBoundingClientRect().top-s.getBoundingClientRect().bottom);})()');
       check(segGap0 === 24, '详情分段与筛选行间距仍为 24px', segGap0);
 
@@ -1193,6 +1298,17 @@ async function runRegression(ctx) {
         nLayout.length === 2 && nLayout.every(r => r.displayed && r.insideBody) && nLm && nLm.insp > 0,
         '1100 窄窗 + 检查器：类型/标记 9 个筛选胶囊换行后仍在筛选行内、无溢出，2 个主工程与检查器正常', JSON.stringify({ fr: nBox && nBox.fr, chips: nBox && nBox.chips.map(c => c.tag + ':' + c.inside + ':' + c.t), overflow: nInfo.filterRowOverflow, insp: nLm && nLm.insp }));
 
+      /* Item 21：1100 + 检查器（内容区约 718px）详情工程表时间单元格不折行/不截断/不溢出 */
+      const nTimeRows = await js('window.__pst.detailTimeRows()');
+      const nTimeAudit = timeRowsAudit(nTimeRows, Date.now());
+      const nTimeTl = await js('window.__pst.tableTimeLayout()');
+      const nTimeCells = await timeCellLayout('.page-detail .erow .mod');
+      check(nTimeAudit.count === 2 && nTimeAudit.problems.length === 0 && nTimeAudit.bareDay === 0 &&
+        nTimeAudit.todayFormatted === nTimeAudit.today &&
+        nTimeTl && nTimeTl.count === 2 && nTimeTl.wrapped === 0 && nTimeTl.truncated === 0 && timeCellsOk(nTimeCells),
+        '1100 + 检查器窄内容区：详情工程表今天/昨天具体时间单行显示，不折行不截断不溢出',
+        JSON.stringify({ audit: nTimeAudit, tl: nTimeTl && { count: nTimeTl.count, wrapped: nTimeTl.wrapped, truncated: nTimeTl.truncated }, cells: nTimeCells }));
+
       /* 筛选栏布局：1100 + 检查器详情筛选行 —— 右侧组整组换行并右对齐，标记组完整、搜索不挤压、无溢出无重叠 */
       const nSplit = await detailSplitAudit();
       check(nSplit && nSplit.winW === 1100 && nSplit.fr.overflow === false && nSplit.fr.scroll <= nSplit.fr.client &&
@@ -1371,6 +1487,17 @@ async function runRegression(ctx) {
         r1100Box && r1100Box.w === 1100 && r1100Box.label === '标记' && r1100Box.aria === '按工程标记筛选' &&
         r1100Box.chips.length === 4 && r1100Box.chips.every(c => c.inside && c.w >= 28 && c.h >= 24),
         '1100 最小宽度最近改动：标记筛选 4 个胶囊与搜索仍完整不溢出', JSON.stringify({ r1100: r1100Box, searchRight: rh1100 && rh1100.searchRightAligned }));
+
+      /* Item 21：1100 最近改动行今天/昨天具体时间单行显示，不折行/不截断/不溢出 */
+      const rt1100 = await js('window.__pst.recentTimeRows()');
+      const rt1100Audit = timeRowsAudit(rt1100, Date.now());
+      const rt1100Cells = await timeCellLayout('.page[data-page="recent"] .rrow .rtime');
+      check(rt1100Audit.count === 18 && rt1100Audit.today > 0 && rt1100Audit.yesterday > 0 &&
+        rt1100Audit.todayFormatted === rt1100Audit.today && rt1100Audit.yesterdayFormatted === rt1100Audit.yesterday &&
+        rt1100Audit.olderShapeOk && rt1100Audit.titlesOk && rt1100Audit.bareDay === 0 && rt1100Audit.problems.length === 0 &&
+        timeCellsOk(rt1100Cells) && rt1100Cells.length === 18,
+        '1100 最近改动行：今天/昨天具体 HH:MM 单行显示，不折行不截断不溢出',
+        JSON.stringify({ audit: { today: rt1100Audit.today, yesterday: rt1100Audit.yesterday, todayFormatted: rt1100Audit.todayFormatted, yesterdayFormatted: rt1100Audit.yesterdayFormatted }, problems: rt1100Audit.problems.slice(0, 5), cells: rt1100Cells.slice(0, 4) }));
 
       /* 筛选栏布局：1100 最近改动 —— 类型/只看当前靠左，标记+搜索靠右成组，无水平溢出、无重叠、全在容器内 */
       const rcSplit1100 = await recentSplitAudit();

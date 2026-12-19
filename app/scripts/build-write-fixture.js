@@ -52,8 +52,18 @@ function buildFull() {
   write(`${p014}/${cgRel}`, 'PST WRITE FIXTURE C4D\n');
   write(`${p014}/${prRel}`, 'PST WRITE FIXTURE PR\n');
   write(`${p014}/${draftRel}`, 'PST WRITE FIXTURE AE DRAFT\n');
-  write(`${p014}/06_EXPORT输出成片/03_FINAL最终交付版/星河汽车_VF_1080p.mp4`, 'PST WRITE FIXTURE FINAL\n');
-  write(`${p014}/06_EXPORT输出成片/01_DRAFT草稿版/星河汽车_草稿_1080p.mp4`, 'PST WRITE FIXTURE DRAFT\n');
+  const finalOut = `${p014}/06_EXPORT输出成片/03_FINAL最终交付版/星河汽车_VF_1080p.mp4`;
+  const draftOut = `${p014}/06_EXPORT输出成片/01_DRAFT草稿版/星河汽车_草稿_1080p.mp4`;
+  write(finalOut, 'PST WRITE FIXTURE FINAL\n');
+  write(draftOut, 'PST WRITE FIXTURE DRAFT\n');
+  /* 产出时间显示回归：FINAL 固定为今天（当前时刻），DRAFT 固定为昨天 09:18（本地自然日），
+     确保今天 / 昨天两种具体时间（今天 HH:MM / 昨天 HH:MM）在任意运行时刻都同时出现。 */
+  const nowMs = Date.now();
+  const yesterday = new Date(nowMs);
+  yesterday.setDate(yesterday.getDate() - 1);
+  yesterday.setHours(9, 18, 0, 0);
+  fs.utimesSync(path.join(dest, finalOut), new Date(nowMs), new Date(nowMs));
+  fs.utimesSync(path.join(dest, draftOut), yesterday, yesterday);
   write(`${p014}/.project_notes.json`, JSON.stringify(notes([
     { relPath: rel(aeRel), kind: 'AE', star: '', note: '', updatedAt: '2026-12-10 09:00', extraFlag: 'keep-me' },
     { relPath: rel(cgRel), kind: 'CG', star: '', note: '车漆高光别动', updatedAt: '2026-12-10 09:10', extraFlag: 'keep-me' },

@@ -302,6 +302,7 @@ function normalizeItem(e, p){
     note: e.note || '',
     size: e.size,
     sizeLabel: e.sizeLabel || '',
+    mtime: Number(e.mtime) || 0,
     time: e.time || e.mtimeRel || '',
     modified: e.modified || e.mtimeLabel || '',
     projId: e.projId || (p && p.id) || '',
@@ -334,10 +335,10 @@ function startOfWeekMs(ms){
 function dayKeyOf(ms){
   var n = Number(ms) || 0;
   if (!n) return 'older';
-  var today = startOfDay(Date.now());
-  if (n >= today) return 'today';
-  if (n >= today - 86400000) return 'yesterday';
-  if (n >= startOfWeekMs(Date.now())) return 'week';
+  var b = dayBucketOf(n);
+  if (b === 'today') return 'today';
+  if (b === 'yesterday') return 'yesterday';
+  if (n >= startOfWeekMs(timeNow())) return 'week';
   return 'older';
 }
 function monthKeyOf(ms){
@@ -366,7 +367,7 @@ function isoWeekNo(ms){
   return 1 + Math.round((target.getTime() - firstThursday.getTime()) / 604800000);
 }
 function weekTitleOf(weekStart){
-  var nowStart = startOfWeekMs(Date.now());
+  var nowStart = startOfWeekMs(timeNow());
   if (weekStart === nowStart) return '本周';
   if (weekStart === nowStart - 7 * 86400000) return '上周';
   var d = new Date(weekStart);
@@ -443,23 +444,45 @@ function groupHeadHtml(g, countText){
     '<span class="gh-arrow" aria-hidden="true">' + (collapsed ? '▸' : '▾') + '</span></div>';
 }
 
-/* 时间显示：相对（今天 / 昨天 / 12-11 16:48）或绝对（16:48 / 2026-12-12）。
-   全站共用同一个入口，列表、检查器、详情保持一致。 */
+/* 时间显示：今天 / 昨天附具体时分（今天 14:32 / 昨天 09:18）；超过两天显示具体日期
+   （同年 12-11 16:48，跨年 2026-12-12）；绝对模式（今天 16:48 / 2026-12-12）。
+   全站共用同一个入口，列表、检查器、详情保持一致。
+   今天/昨天按本地自然日判定，与时间分组共用同一时钟（render() 内一次快照），
+   避免跨午夜时行文本与分组头/卡片角标不一致。 */
+var renderClockMs = 0;
+function timeNow(){ return renderClockMs || Date.now(); }
 function pad2(n){ return (n < 10 ? '0' : '') + n; }
 function startOfDayMs(ms){ var d = new Date(ms); d.setHours(0,0,0,0); return d.getTime(); }
-function relFromMs(ms){
+function hmOf(d){ return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+/* 完整日期时间（含秒），用于 title 悬浮提示；无有效时间戳时回退已有 full。 */
+function fullFromMs(ms){
+  var d = new Date(Number(ms) || 0);
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + hmOf(d) + ':' + pad2(d.getSeconds());
+}
+function titleTime(ms, fallback){
+  var n = Number(ms) || 0;
+  if (isFinite(n) && n > 0) return fullFromMs(n);
+  return String(fallback || '');
+}
+/* 本地自然日归属：today / yesterday / earlier（分组与时间文案同一判定基准）。 */
+function dayBucketOf(ms, now){
+  var ref = now == null ? timeNow() : now;
+  var today = startOfDayMs(ref);
+  var mday = startOfDayMs(Number(ms) || 0);
+  if (mday >= today) return 'today';
+  if (mday >= today - 86400000) return 'yesterday';
+  return 'earlier';
+}
+function relFromMs(ms, now){
   var n = Number(ms) || 0;
   if (!isFinite(n) || n <= 0) return '—';
-  var now = Date.now();
-  var diff = now - n;
-  if (!isFinite(diff) || diff < 0) return '今天';
-  var today = startOfDayMs(now);
-  var mday = startOfDayMs(n);
-  if (mday >= today) return '今天';
-  if (mday >= today - 86400000) return '昨天';
+  var ref = now == null ? timeNow() : now;
+  var bucket = dayBucketOf(n, ref);
   var d = new Date(n);
-  if (d.getFullYear() === new Date(now).getFullYear()) {
-    return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  if (bucket === 'today') return '今天 ' + hmOf(d);
+  if (bucket === 'yesterday') return '昨天 ' + hmOf(d);
+  if (d.getFullYear() === new Date(ref).getFullYear()) {
+    return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + hmOf(d);
   }
   return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
 }
@@ -468,15 +491,15 @@ function absFromMs(ms){
   if (!n) return '';
   var d = new Date(n);
   var date = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
-  var now = new Date();
+  var now = new Date(timeNow());
   var todayKey = now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate());
-  if (date === todayKey) return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  if (date === todayKey) return hmOf(d);
   return date;
 }
 function absFromFull(full){
   var m = String(full || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
   if (!m) return String(full || '');
-  var today = new Date();
+  var today = new Date(timeNow());
   var todayKey = today.getFullYear() + '-' + pad2(today.getMonth() + 1) + '-' + pad2(today.getDate());
   if (m[4] && (m[1] + '-' + m[2] + '-' + m[3]) === todayKey) return m[4] + ':' + m[5];
   return m[1] + '-' + m[2] + '-' + m[3];
@@ -661,7 +684,7 @@ function recentRowHtml(it){
       projectMarkHtml({ id: it.projId, name: it.projName, client: it.projClient }, 'rproj-mark') + '<span>' + esc(it.projName) + '</span>' +
       (isCur ? '<span class="cur-badge" title="当前激活项目">当前</span>' : '') + ic('chevronRight', 12) + '</button>' +
     kindIconHtml(it.kind) +
-    '<span class="rtime" title="' + esc(it.modified || '') + '">' + esc(displayTime(it.time, it.modified, it.mtime)) + '</span>' +
+    '<span class="rtime" title="' + esc(titleTime(it.mtime, it.modified)) + '">' + esc(displayTime(it.time, it.modified, it.mtime)) + '</span>' +
   '</div>';
 }
 function recentView(){
@@ -775,7 +798,7 @@ function inspectorHtml(it){
 
   body += '<section><div class="field-h">完整路径</div>' +
     '<div class="pathbox">' + ic('file', 13) + '<span>' + esc(it.fullPath) + '</span></div>' +
-    '<div class="field-row"><span>最后修改 ' + esc(displayTime(it.time, it.modified, it.mtime)) + ' · ' + esc(it.sizeLabel || '') + '</span><span class="sp"></span>' +
+    '<div class="field-row"><span title="' + esc(titleTime(it.mtime, it.modified)) + '">最后修改 ' + esc(displayTime(it.time, it.modified, it.mtime)) + ' · ' + esc(it.sizeLabel || '') + '</span><span class="sp"></span>' +
       '<button class="btn ghost sm" type="button" data-act="copy" data-path="' + esc(it.fullPath) + '">' + ic('copy', 13) + '复制</button></div>' +
   '</section>';
 
@@ -810,7 +833,7 @@ function outputInspectorHtml(o, p){
       '<span class="kv-note">按所在目录与扩展名推断，不读取画面内容</span></dd>' +
     '<dt>格式</dt><dd>' + esc(o.ext || '—') + '</dd>' +
     '<dt>大小</dt><dd>' + esc(o.sizeLabel || '—') + '</dd>' +
-    '<dt>修改时间</dt><dd title="' + esc(o.date || '') + '">' + esc(displayTime('', o.date, o.mtime) || '—') + '</dd>' +
+    '<dt>修改时间</dt><dd title="' + esc(titleTime(o.mtime, o.date)) + '">' + esc(displayTime('', o.date, o.mtime) || '—') + '</dd>' +
     '<dt>所在目录</dt><dd title="' + esc(o.relDir || '') + '">' + esc(o.relDir || '—') + '</dd>' +
   '</dl></section>';
   body += '<section><div class="field-h">完整路径</div>' +
@@ -939,7 +962,7 @@ function wallRowHtml(p){
     '<div class="w-name">' + esc(p.name) + '</div>' +
     '<div class="w-client">' + esc(p.client || '—') + '</div>' +
     '<div class="r num">' + p.count + '</div>' +
-    '<div class="w-mod" title="' + esc(p.mtimeLabel || '') + '">' + esc(displayTime(p.mtimeRel, p.mtimeLabel, p.modified) || '—') + '</div>' +
+    '<div class="w-mod" title="' + esc(titleTime(p.modified, p.mtimeLabel)) + '">' + esc(displayTime(p.mtimeRel, p.mtimeLabel, p.modified) || '—') + '</div>' +
     '<div class="w-status">' +
       (isActive
         ? '<span class="pill active">' + ic('check', 10) + '当前激活</span>'
@@ -1029,7 +1052,7 @@ function wallCardHtml(p){
       '<div class="wcard-titlerow">' + titleItem +
         '<button class="wcard-go" type="button" data-proj="' + esc(p.id) + '" title="进入项目详情" aria-label="进入项目 ' + esc(p.name) + '">' + ic('arrowUpRight', 13) + '</button></div>' +
       '<div class="wcard-meta"><span>' + p.count + ' 工程</span>' +
-        '<span class="time">' + ic('clock', 10) + esc(displayTime(p.mtimeRel, p.mtimeLabel, p.modified) || '—') + '</span></div>' +
+        '<span class="time" title="' + esc(titleTime(p.modified, p.mtimeLabel)) + '">' + ic('clock', 10) + esc(displayTime(p.mtimeRel, p.mtimeLabel, p.modified) || '—') + '</span></div>' +
       '<div class="wcard-foot">' + structure +
         '<span class="wcard-size num">' + esc(p.engSize || '0 B') + '</span>' +
         (isActive
@@ -1296,17 +1319,18 @@ function detailView(){
 
   var projEntry = projectByPath(p.path);
   var lastMod = projEntry ? displayTime(projEntry.mtimeRel, projEntry.mtimeLabel, projEntry.modified) : (p.modified || '—');
+  var lastModTitle = projEntry ? titleTime(projEntry.modified, projEntry.mtimeLabel) : (p.modified || '');
   var isCur = !!activeId() && activeId() === p.id;
   var activeCtl = isCur
     ? '<button class="btn sm phead-active" type="button" disabled title="当前页面显示的就是当前激活项目">' + ic('check', 13) + '当前激活</button>'
     : '<button class="btn sm" type="button" data-act="set-active" data-id="' + esc(p.id) + '" title="把「' + esc(p.name) + '」设为当前项目" aria-label="把「' + esc(p.name) + '」设为当前项目">设为当前项目</button>';
   var auxItems = [
-    ['主工程', c.main], ['重点', c.key], ['测试', c.test],
-    ['最后改动', lastMod], ['占用', stats.engSize || '0 B']
+    ['主工程', c.main, ''], ['重点', c.key, ''], ['测试', c.test, ''],
+    ['最后改动', lastMod, lastModTitle], ['占用', stats.engSize || '0 B', '']
   ];
   var aux = '<div class="phead-aux" id="phead-aux">' + auxItems.map(function(it, i){
     return (i ? '<span class="aux-sep">·</span>' : '') +
-      '<span class="aux-k">' + esc(it[0]) + '</span><b>' + esc(it[1]) + '</b>';
+      '<span class="aux-k">' + esc(it[0]) + '</span><b' + (it[2] ? ' title="' + esc(it[2]) + '"' : '') + '>' + esc(it[1]) + '</b>';
   }).join('') + '</div>';
   var header = '<header class="phead"><div class="phead-main">' +
     projectMarkHtml(p, 'phead-icon') +
@@ -1364,7 +1388,7 @@ function detailView(){
               '<div style="min-width:0"><div class="rname-line"><span class="rname" title="' + esc(e.name) + '">' + esc(e.name) + '</span>' + markLabelHtml(e.mark) + '</div>' +
                 '<div class="rnote' + (note ? '' : ' is-empty') + '" title="' + esc(note ? noteTitle(e.note) : '无备注') + '">' + esc(note || '无备注') + '</div></div>' +
               '<div>' + kindIconHtml(e.kind) + '</div>' +
-              '<div class="mod" title="' + esc(e.modified || '') + '">' + esc(displayTime(e.time, e.modified, e.mtime)) + '</div>' +
+              '<div class="mod" title="' + esc(titleTime(e.mtime, e.modified)) + '">' + esc(displayTime(e.time, e.modified, e.mtime)) + '</div>' +
               '<div class="size">' + esc(e.sizeLabel || '') + '</div>' +
             '</div>';
           }).join('') + '</div></section>';
@@ -1386,7 +1410,7 @@ function detailView(){
         return '<div class="orow" data-cat="' + esc(cat) + '" data-key="' + esc(o.key) + '" data-out="1" aria-selected="' + (S.outSel === o.key) + '">' +
           '<div class="rname cell-ell" title="' + esc(o.relPath || '') + '">' + esc(o.name) + '</div>' +
           '<div><span class="pill use' + (cat === 'FINAL' ? ' final' : '') + '" title="' + esc(outCatLabel(cat)) + '">' + esc(o.use) + '</span></div>' +
-          '<div class="mod" style="text-align:left">' + esc(displayTime('', o.date, o.mtime)) + '</div>' +
+          '<div class="mod" style="text-align:left" title="' + esc(titleTime(o.mtime, o.date)) + '">' + esc(displayTime('', o.date, o.mtime)) + '</div>' +
           '<div class="size">' + esc(o.sizeLabel || '') + '</div>' +
           '<div class="oacts"><button class="btn ghost sm" type="button" data-act="open-file-out" data-path="' + esc(o.fullPath) + '" title="打开产出">' + ic('external', 13) + '<span class="oact-label">打开</span></button>' +
             '<button class="btn ghost sm" type="button" data-act="show-in-folder" data-path="' + esc(o.fullPath) + '" title="在文件夹中显示">' + ic('folderOpen', 13) + '</button></div>' +
@@ -1548,7 +1572,7 @@ function appearanceRowHtml(key){
   if (key === 'accent') return setRowHtml('accent', '强调色', '影响按钮、选中态与链接；主工程 / 重点 / 测试的标记三色保持不变。', segControl('accent', ACCENT_STEPS));
   if (key === 'motion') return setRowHtml('motion', '动效', '「减少」会关闭过渡与折叠动画（含时间分组、月份折叠），界面切换更直接。', segControl('motion', MOTION_STEPS));
   if (key === 'sidebarWidth') return setRowHtml('sidebarWidth', '侧栏宽度', '主界面左侧栏宽度 220 / 240 / 260px，内容区自动重排，不溢出。', segControl('sidebarWidth', SIDEBAR_STEPS));
-  if (key === 'timeFormat') return setRowHtml('timeFormat', '时间显示', '相对时间显示「今天 / 昨天 / 12-11 16:48」（超过两天显示具体日期与时间），绝对时间显示「16:48 / 2026-12-12」；列表、检查器与详情全站统一。', segControl('timeFormat', TIME_STEPS));
+  if (key === 'timeFormat') return setRowHtml('timeFormat', '时间显示', '相对时间显示「今天 14:32 / 昨天 09:18 / 12-11 16:48」（今天与昨天附具体时分，更早显示具体日期与时间），绝对时间显示「16:48 / 2026-12-12」；列表、检查器与详情全站统一，悬浮可看完整日期时间。', segControl('timeFormat', TIME_STEPS));
   if (key === 'timeGroup') return setRowHtml('timeGroup', '时间分组方式', '最近改动与全部项目共用：相对（默认，今天 / 昨天 / 本周 / 更早）、按周或按月；分组标题可点击折叠，状态写入配置。', segControl('timeGroup', TIME_GROUP_STEPS));
   if (key === 'cardCover') return setRowHtml('cardCover', '卡片封面', '全部项目卡片封面上显示的大字：编号（默认）或项目名；另一个信息仍显示在卡身标题行，两种排法都保留客户色与几何母题。', segControl('cardCover', CARD_COVER_STEPS));
   return '';
@@ -2679,6 +2703,11 @@ function applyUi(){
 /* 兼容旧名：外观（字号 / 间距）在 RC17 起并入 applyUi。 */
 function applyAppearance(){ applyUi(); }
 function render(){
+  /* 一次渲染共用同一个「现在」：时间分组、相对时间文案、绝对模式同一时钟基准。 */
+  renderClockMs = Date.now();
+  try { renderInner(); } finally { renderClockMs = 0; }
+}
+function renderInner(){
   var appEl = document.getElementById('app');
   if (appEl) appEl.classList.toggle('is-onboarding', !!S.obOpen);
   var isSettings = S.page === 'settings' && !S.obOpen;
@@ -4756,7 +4785,7 @@ window.__pst = {
     return Array.prototype.map.call(document.querySelectorAll('.page[data-page="recent"] .rrow'), function(r){
       var t = r.querySelector('.rtime');
       var it = byKey[r.dataset.key];
-      return { text: t ? t.textContent.trim() : '', mtime: it ? it.mtime : 0 };
+      return { text: t ? t.textContent.trim() : '', title: t ? (t.getAttribute('title') || '') : '', mtime: it ? it.mtime : 0 };
     });
   },
   detailTimeRows: function(){
@@ -4765,7 +4794,16 @@ window.__pst = {
     return Array.prototype.map.call(document.querySelectorAll('.page-detail .erow'), function(r){
       var t = r.querySelector('.mod');
       var e = byKey[r.dataset.key];
-      return { text: t ? t.textContent.trim() : '', mtime: e ? e.mtime : 0 };
+      return { text: t ? t.textContent.trim() : '', title: t ? (t.getAttribute('title') || '') : '', mtime: e ? e.mtime : 0 };
+    });
+  },
+  outputTimeRows: function(){
+    var byKey = {};
+    ((S.detail && S.detail.outputs) || []).forEach(function(o){ byKey[o.key] = o; });
+    return Array.prototype.map.call(document.querySelectorAll('.page-detail .orow'), function(r){
+      var t = r.querySelector('.mod');
+      var o = byKey[r.dataset.key];
+      return { key: r.dataset.key, text: t ? t.textContent.trim() : '', title: t ? (t.getAttribute('title') || '') : '', mtime: o ? o.mtime : 0, date: o ? o.date : '' };
     });
   },
   detailNoteStats: function(){

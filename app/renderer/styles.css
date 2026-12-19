@@ -510,7 +510,7 @@ body.is-settings #nav-toggle{display:none}
 .rproj-mark{width:20px;height:20px;flex:0 0 20px;border-radius:6px}
 .rproj-mark svg g{stroke-width:9.5}
 .rproj:hover{color:var(--accent-text)}
-.rtime{color:var(--steel);font-size:var(--fs-xs2);text-align:right;font-variant-numeric:tabular-nums}
+.rtime{color:var(--steel);font-size:var(--fs-xs2);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .avatar{
   width:var(--avatar-size);height:var(--avatar-size);flex:0 0 var(--avatar-size);border-radius:5px;background:var(--sunken);color:var(--steel);
   display:grid;place-items:center;font-size:var(--fs-3xs);font-weight:500;
@@ -595,7 +595,7 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .wrow .w-name{font-size:var(--fs-base);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wrow .w-client{font-size:var(--fs-xs2);color:var(--steel);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wrow .w-out{font-family:var(--mono);font-size:var(--fs-xs2);color:var(--steel)}
-.wrow .w-mod{color:var(--steel);font-size:var(--fs-xs2)}
+.wrow .w-mod{color:var(--steel);font-size:var(--fs-xs2);white-space:nowrap}
 .w-status{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
 .w-status .pill{height:17px;font-size:var(--fs-3xs);padding:0 6px}
 .w-status .pill.active{height:20px;padding:0 8px;font-size:var(--fs-2xs)}
@@ -654,7 +654,7 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .wcard-go .ic{width:13px;height:13px}
 .wcard-meta{display:flex;align-items:center;gap:5px;min-width:0;margin-top:2px;font-size:11px;line-height:16px;color:var(--steel);white-space:nowrap}
 .wcard-meta i{width:2px;height:2px;border-radius:50%;background:var(--line-2);flex:0 0 2px}
-.wcard-meta .time{display:inline-flex;align-items:center;gap:3px;margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.wcard-meta .time{display:inline-flex;align-items:center;gap:3px;margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wcard-meta .ic{width:10px;height:10px}
 .wcard-foot{display:flex;align-items:center;gap:6px;min-width:0;margin-top:auto;padding-top:6px;border-top:1px solid var(--line);font-size:11px;line-height:16px;color:var(--steel);white-space:nowrap}
 .wcard-foot .st-ok,.wcard-foot .st-miss{display:inline-flex;align-items:center;gap:4px}

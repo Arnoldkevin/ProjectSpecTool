@@ -1441,21 +1441,21 @@ function groupKey(mtimeMs, now) {
   return 'older';
 }
 
-/* 相对时间（RC25）：今天 / 昨天；超过两天显示具体日期（同年 月-日 时:分，
-   跨年 年-月-日）。无效时间（0 / 非有限值）统一显示 —。 */
+/* 相对时间：今天 / 昨天附具体时分（今天 14:32 / 昨天 09:18）；超过两天显示具体日期
+   （同年 月-日 时:分，跨年 年-月-日）。今天/昨天按本地自然日判定，与 groupKey 分组
+   同一判定基准。无效时间（0 / 非有限值）统一显示 —。 */
 function fmtRelative(mtimeMs, now) {
   const n = now == null ? Date.now() : now;
   const t = Number(mtimeMs);
   if (!isFinite(t) || t <= 0) return '—';
   const d = new Date(t);
-  const diff = n - t;
-  if (!isFinite(diff) || diff < 0) return '今天';
+  const hm = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
   const today = startOfDay(n).getTime();
   const mday = startOfDay(d).getTime();
-  if (mday >= today) return '今天';
-  if (mday >= today - 86400000) return '昨天';
+  if (mday >= today) return '今天 ' + hm;
+  if (mday >= today - 86400000) return '昨天 ' + hm;
   if (d.getFullYear() === new Date(n).getFullYear()) {
-    return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + hm;
   }
   return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
 }
@@ -2534,7 +2534,7 @@ async function runOnboardingScenarios(win, dir, mode) {
       check(groupGap != null && groupGap >= 20 && groupGap <= 28, '最近改动组与组之间 20–24px', groupGap);
       check(!!recentBox && recentBox.titleGap === 8, '最近改动分组标题与第一行之间 8px', recentBox && recentBox.titleGap);
       const relTimes = await js('window.__pst.recentTimes()');
-      const relRe = /^(刚刚|\d+ 分钟前|\d+ 小时前|昨天 \d{2}:\d{2}|周[一二三四五六日]|\d+ 天前|\d{4}-\d{2}-\d{2})$/;
+      const relRe = /^(刚刚|\d+ 分钟前|\d+ 小时前|今天 \d{2}:\d{2}|昨天 \d{2}:\d{2}|周[一二三四五六日]|\d+ 天前|\d{2}-\d{2} \d{2}:\d{2}|\d{4}-\d{2}-\d{2})$/;
       check(Array.isArray(relTimes) && relTimes.length > 0 && relTimes.every(t => relRe.test(t)),
         '最近改动显示相对时间', (relTimes || []).slice(0, 4).join(' | '));
       const rowTitleSize = await js('(function(){var e=document.querySelector(".page-recent .erow .row-name");return e?getComputedStyle(e).fontSize:null;})()');

@@ -18,6 +18,33 @@ function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 function pad2(n) { return (n < 10 ? '0' : '') + n; }
 function monthKeyOf(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1); }
 
+/* Item 21：工程时间文案期望（与主进程 fmtRelative / 渲染层 relFromMs 同一规则）。 */
+function startOfDayLocal(ms) { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); }
+function hmOfLocal(d) { return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+function dayBucketLocal(ms, now) {
+  const today = startOfDayLocal(now == null ? Date.now() : now);
+  const mday = startOfDayLocal(Number(ms) || 0);
+  if (mday >= today) return 'today';
+  if (mday >= today - 86400000) return 'yesterday';
+  return 'earlier';
+}
+function relExpect(ms, now) {
+  const t = Number(ms) || 0;
+  if (!isFinite(t) || t <= 0) return '—';
+  const ref = now == null ? Date.now() : now;
+  const d = new Date(t);
+  const bucket = dayBucketLocal(t, ref);
+  if (bucket === 'today') return '今天 ' + hmOfLocal(d);
+  if (bucket === 'yesterday') return '昨天 ' + hmOfLocal(d);
+  if (d.getFullYear() === new Date(ref).getFullYear()) return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + hmOfLocal(d);
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+}
+function fullExpect(ms) {
+  const d = new Date(ms);
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' +
+    pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+}
+
 async function runRegression(ctx) {
   const win = ctx.win;
   const dir = ctx.dir;
@@ -100,12 +127,23 @@ async function runRegression(ctx) {
     'var cards=Array.prototype.map.call(page.querySelectorAll(".wcard"),function(c){' +
       'var t=c.querySelector(".wcard-time");var tr=t?t.getBoundingClientRect():null;var rect=c.getBoundingClientRect();' +
       'var sec=c.closest(".wall-group");var cv=c.querySelector(".wcard-cover");' +
+      'var mt=c.querySelector(".wcard-meta .time");var mr=mt?mt.getBoundingClientRect():null;' +
       'return {id:c.dataset.proj||"",group:sec?sec.getAttribute("data-group"):"",' +
         'groupTitle:sec&&sec.querySelector(".gh-t")?sec.querySelector(".gh-t").textContent.trim():"",' +
         'time:t?t.textContent.trim():"",timeW:tr?Math.round(tr.width):0,' +
         'timeClip:!!(t&&(t.scrollWidth>t.clientWidth+1||t.clientWidth<6)),' +
+        'metaText:mt?mt.textContent.replace(/\\s+/g," ").trim():"",metaTitle:mt?mt.getAttribute("title")||"":"",' +
+        'metaW:mr?Math.round(mr.width):0,metaH:mr?Math.round(mr.height):0,' +
+        'metaClip:!!(mt&&(mt.scrollWidth>mt.clientWidth+1||mt.clientWidth<6)),' +
+        'metaInside:!!(mt&&mr&&mr.left>=rect.left-1&&mr.right<=rect.right+1&&mr.top>=rect.top-1&&mr.bottom<=rect.bottom+1),' +
         'w:Math.round(rect.width),h:Math.round(rect.height),' +
         'coverH:cv?Math.round(cv.getBoundingClientRect().height):0};' +
+    '});' +
+    'var rowTimes=Array.prototype.map.call(page.querySelectorAll(".wrow"),function(r){' +
+      'var t=r.querySelector(".w-mod");var rr=r.getBoundingClientRect();var tr=t?t.getBoundingClientRect():null;' +
+      'return {id:r.dataset.proj||"",text:t?t.textContent.replace(/\\s+/g," ").trim():"",title:t?t.getAttribute("title")||"":"",' +
+        'w:tr?Math.round(tr.width):0,clip:!!(t&&(t.scrollWidth>t.clientWidth+1||t.clientWidth<6)),' +
+        'inside:!!(t&&tr&&tr.left>=rr.left-1&&tr.right<=rr.right+1&&tr.top>=rr.top-1&&tr.bottom<=rr.bottom+1)};' +
     '});' +
     'var tb=page.querySelector(".all-toolbar");' +
     'var scroll=page.querySelector(".scroll");' +
@@ -120,7 +158,7 @@ async function runRegression(ctx) {
         'return {seg:b.dataset.seg||"",ui:b.dataset.ui||"",val:b.dataset.val||"",pressed:b.getAttribute("aria-pressed")};' +
       '}),' +
       'cardsMode:!!page.querySelector(".wall-cards"),listMode:!!page.querySelector(".wrow"),' +
-      'cardCount:cards.length,cards:cards,groups:groups,' +
+      'cardCount:cards.length,cards:cards,groups:groups,rowTimes:rowTimes,' +
       'groupTitles:groups.map(function(g){return g.title;}),' +
       'overflowX:scroll?scroll.scrollWidth>scroll.clientWidth+2:null,' +
       'scrollW:scroll?{clientWidth:scroll.clientWidth,scrollWidth:scroll.scrollWidth}:null' +
@@ -176,6 +214,40 @@ async function runRegression(ctx) {
       label + '：卡片分组角标可见未被裁切', st && JSON.stringify(st.cards.map(c => ({ id: c.id, t: c.time, w: c.timeW, clip: c.timeClip }))));
     check(!!st && st.overflowX === false,
       label + '：无横向溢出', st && JSON.stringify(st.scrollW));
+  };
+
+  /* Item 21：全部项目列表行 / 卡片元信息时间审计（今天/昨天具体 HH:MM，更早保持原格式，title 完整日期时间）。 */
+  const projectModMap = async () => {
+    const ps = await js('window.__pst.stateProjects()');
+    const m = {};
+    (ps || []).forEach(p => { m[p.id] = Number(p.modified) || 0; });
+    return m;
+  };
+  const timeEntriesAudit = (entries, projMods, nowMs, kind) => {
+    const res = { count: 0, today: 0, yesterday: 0, todayFormatted: 0, yesterdayFormatted: 0,
+      earlierOk: true, titlesOk: true, geometryOk: true, problems: [], bareDay: 0 };
+    (entries || []).forEach((e, i) => {
+      const ms = Number(projMods[e.id]) || 0;
+      const bucket = dayBucketLocal(ms, nowMs);
+      const exp = relExpect(ms, nowMs);
+      const expTitle = fullExpect(ms);
+      const text = String(e.text || '');
+      const title = String(e.title || '');
+      res.count++;
+      res[bucket]++;
+      if (text === '今天' || text === '昨天') res.bareDay++;
+      if (bucket === 'today' && /^今天 (?:[01]\d|2[0-3]):[0-5]\d$/.test(text) && text === exp) res.todayFormatted++;
+      if (bucket === 'yesterday' && /^昨天 (?:[01]\d|2[0-3]):[0-5]\d$/.test(text) && text === exp) res.yesterdayFormatted++;
+      if (bucket === 'earlier' && text !== exp) res.earlierOk = false;
+      if (text !== exp || title !== expTitle) res.problems.push({ i, id: e.id, text, exp, title, expTitle, ms });
+      if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(title) || title !== expTitle) res.titlesOk = false;
+      if (kind === 'card') {
+        if (!e.metaW || !e.metaH || e.metaClip || !e.metaInside) res.geometryOk = false;
+      } else {
+        if (!e.w || e.clip || !e.inside) res.geometryOk = false;
+      }
+    });
+    return res;
   };
 
   /* 某（月/周/日）分组方式下的角标与组头期望。 */
@@ -270,6 +342,14 @@ async function runRegression(ctx) {
       check(!!s0 && s0.groups.length === 4 && s0.groups.map(g => g.rows).join('/') === '2/2/2/2' &&
         s0.groupTitles.join('/') === '今天/昨天/本周/更早',
         '列表基准：相对分组 今天/昨天/本周/更早 各 2 行', s0 && JSON.stringify({ titles: s0.groupTitles, rows: s0.groups.map(g => g.rows) }));
+      const mods0 = await projectModMap();
+      const s0Times = timeEntriesAudit(s0 && s0.rowTimes, mods0, Date.now(), 'list');
+      check(s0Times.count === 8 && s0Times.today === 2 && s0Times.yesterday === 2 &&
+        s0Times.todayFormatted === 2 && s0Times.yesterdayFormatted === 2 &&
+        s0Times.earlierOk && s0Times.titlesOk && s0Times.geometryOk &&
+        s0Times.bareDay === 0 && s0Times.problems.length === 0,
+        '列表·相对：今天 2 行显示「今天 HH:MM」/ 昨天 2 行显示「昨天 HH:MM」/ 更早保持原格式，title 完整日期时间，时间列不折行不截断不溢出；分组标题不变',
+        JSON.stringify({ audit: s0Times, rows: s0 && s0.rowTimes }));
       await shot('01-list-day.png');
 
       /* ---------- 列表切卡片（真实鼠标点击） ---------- */
@@ -287,6 +367,17 @@ async function runRegression(ctx) {
         titles: ['今天', '昨天', '本周', '更早'], cards: [2, 2, 2, 2],
         badges: [/^今天$/, /^昨天$/, /^本周$/, /^更早$/]
       });
+      const s1CardTimes = (s1 ? s1.cards : []).map(c => ({
+        id: c.id, text: c.metaText, title: c.metaTitle,
+        metaW: c.metaW, metaH: c.metaH, metaClip: c.metaClip, metaInside: c.metaInside
+      }));
+      const s1Times = timeEntriesAudit(s1CardTimes, mods0, Date.now(), 'card');
+      check(s1Times.count === 8 && s1Times.today === 2 && s1Times.yesterday === 2 &&
+        s1Times.todayFormatted === 2 && s1Times.yesterdayFormatted === 2 &&
+        s1Times.earlierOk && s1Times.titlesOk && s1Times.geometryOk &&
+        s1Times.bareDay === 0 && s1Times.problems.length === 0,
+        '卡片·相对：今天 2 张卡片元信息显示「今天 HH:MM」/ 昨天 2 张显示「昨天 HH:MM」/ 更早保持原格式，title 完整日期时间，元信息时间可见不截断不溢出；封面分组角标仍为今天/昨天',
+        JSON.stringify({ audit: s1Times, cards: s1CardTimes }));
       await shot('02-cards-day.png');
       console.log('[cards-group] write: day cards ok');
 
@@ -506,6 +597,18 @@ async function runRegression(ctx) {
         titles: ['今天', '昨天', '本周', '更早'], cards: [2, 2, 2, 2],
         badges: [/^今天$/, /^昨天$/, /^本周$/, /^更早$/]
       });
+      const modsP = await projectModMap();
+      const sDayCardTimes = (sDay ? sDay.cards : []).map(c => ({
+        id: c.id, text: c.metaText, title: c.metaTitle,
+        metaW: c.metaW, metaH: c.metaH, metaClip: c.metaClip, metaInside: c.metaInside
+      }));
+      const sDayTimes = timeEntriesAudit(sDayCardTimes, modsP, Date.now(), 'card');
+      check(sDayTimes.count === 8 && sDayTimes.today === 2 && sDayTimes.yesterday === 2 &&
+        sDayTimes.todayFormatted === 2 && sDayTimes.yesterdayFormatted === 2 &&
+        sDayTimes.earlierOk && sDayTimes.titlesOk && sDayTimes.geometryOk &&
+        sDayTimes.bareDay === 0 && sDayTimes.problems.length === 0,
+        '重启后卡片·相对：今天/昨天元信息时间仍显示具体 HH:MM，更早保持原格式，title 完整日期时间，不截断不溢出',
+        JSON.stringify({ audit: sDayTimes, cards: sDayCardTimes }));
       await shot('15-persist-cards-day.png');
 
       /* 切列表验证同步，再回卡片收尾按月 */
@@ -515,6 +618,13 @@ async function runRegression(ctx) {
       check(!!toList && toList.ok && !!listReady && sList.groupBtn === '相对' &&
         sList.groupTitles.join('/') === '今天/昨天/本周/更早' && sList.groups.map(g => g.rows).join('/') === '2/2/2/2',
         '重启后列表模式同步显示相对分组', sList && JSON.stringify({ btn: sList.groupBtn, titles: sList.groupTitles, rows: sList.groups.map(g => g.rows) }));
+      const sListTimes = timeEntriesAudit(sList && sList.rowTimes, modsP, Date.now(), 'list');
+      check(sListTimes.count === 8 && sListTimes.today === 2 && sListTimes.yesterday === 2 &&
+        sListTimes.todayFormatted === 2 && sListTimes.yesterdayFormatted === 2 &&
+        sListTimes.earlierOk && sListTimes.titlesOk && sListTimes.geometryOk &&
+        sListTimes.bareDay === 0 && sListTimes.problems.length === 0,
+        '重启后列表·相对：今天/昨天行仍显示具体 HH:MM，更早保持原格式，title 完整日期时间，不折行不截断不溢出',
+        JSON.stringify({ audit: sListTimes, rows: sList && sList.rowTimes }));
       await shot('16-persist-list-day.png');
 
       const backCards = await realClick('.page[data-page="all"] [data-seg="wall"][data-val="cards"]');

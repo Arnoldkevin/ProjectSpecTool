@@ -763,7 +763,7 @@ async function runShotCapture({ win, dir, mode, state }) {
     await sleep(500);
   }
 
-  // 5) RC25：时间显示 今天 / 昨天 / 具体日期；顶部标签立即切页
+  // 5) 时间显示：今天 HH:MM / 昨天 HH:MM / 具体日期（更早保持原格式）；顶部标签立即切页
   await apply({ page: 'recent', query: '' });
   const relExpect = (ms) => {
     const n = Number(ms) || 0;
@@ -771,11 +771,12 @@ async function runShotCapture({ win, dir, mode, state }) {
     const now = Date.now();
     const sod = x => { const d = new Date(x); d.setHours(0, 0, 0, 0); return d.getTime(); };
     const today = sod(now), mday = sod(n);
-    if (mday >= today) return '今天';
-    if (mday >= today - 86400000) return '昨天';
     const d = new Date(n), p2 = x => (x < 10 ? '0' : '') + x;
+    const hm = p2(d.getHours()) + ':' + p2(d.getMinutes());
+    if (mday >= today) return '今天 ' + hm;
+    if (mday >= today - 86400000) return '昨天 ' + hm;
     if (d.getFullYear() === new Date(now).getFullYear()) {
-      return p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+      return p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + hm;
     }
     return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
   };
@@ -784,9 +785,9 @@ async function runShotCapture({ win, dir, mode, state }) {
     ? timeRows.filter(r => !r || r.text !== relExpect(r.mtime)).slice(0, 5) : [{ text: 'n/a' }];
   const timeTexts = (timeRows || []).map(r => r && r.text);
   check(Array.isArray(timeRows) && timeRows.length > 0 && timeMismatch.length === 0,
-    '最近改动逐行时间与修改时间一致（今天 / 昨天 / MM-DD HH:mm）', JSON.stringify(timeMismatch));
-  check(timeTexts.indexOf('今天') >= 0 && timeTexts.indexOf('昨天') >= 0,
-    '最近改动同时出现 今天 与 昨天', JSON.stringify(timeTexts.slice(0, 8)));
+    '最近改动逐行时间与修改时间一致（今天 HH:MM / 昨天 HH:MM / MM-DD HH:mm）', JSON.stringify(timeMismatch));
+  check(timeTexts.some(t => /^今天 \d{2}:\d{2}$/.test(t)) && timeTexts.some(t => /^昨天 \d{2}:\d{2}$/.test(t)),
+    '最近改动同时出现「今天 HH:MM」与「昨天 HH:MM」', JSON.stringify(timeTexts.slice(0, 8)));
   check(timeTexts.some(t => /^\d{2}-\d{2} \d{2}:\d{2}$/.test(t)) || timeTexts.some(t => /^\d{4}-\d{2}-\d{2}$/.test(t)),
     '超过两天的工程显示具体日期（同年带时分）', JSON.stringify(timeTexts.slice(-6)));
   await apply({ page: 'all', wallMode: 'list', query: '' });
@@ -802,7 +803,7 @@ async function runShotCapture({ win, dir, mode, state }) {
   const detailTimeMismatch = Array.isArray(detailTimes)
     ? detailTimes.filter(r => !r || r.text !== relExpect(r.mtime)).slice(0, 5) : [{ text: 'n/a' }];
   check(Array.isArray(detailTimes) && detailTimes.length > 0 && detailTimeMismatch.length === 0,
-    '项目详情工程时间与修改时间一致（今天 / 昨天 / 具体日期）', JSON.stringify(detailTimeMismatch));
+    '项目详情工程时间与修改时间一致（今天 HH:MM / 昨天 HH:MM / 具体日期）', JSON.stringify(detailTimeMismatch));
   await waitJs('!!document.querySelector(".phead-name")', 15000);
 
   // 6) 标题栏图标 = 软件图标；C4D 图标不再回退到通用 32×32 Windows 图标

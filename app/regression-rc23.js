@@ -69,6 +69,63 @@ async function runRegression(ctx) {
   };
   const rectLike = (a, b) => !!(a && b && Math.abs(a.left - b.left) <= 1 && Math.abs(a.right - b.right) <= 1);
 
+  /* Item 21：时间显示期望（与主进程 fmtRelative / 渲染层 relFromMs 同一规则）。
+     今天 -> 今天 HH:MM；昨天 -> 昨天 HH:MM（本地自然日）；更早保持原格式；title 为完整 YYYY-MM-DD HH:MM:SS。 */
+  const pad2 = n => (n < 10 ? '0' : '') + n;
+  const startOfDayLocal = ms => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const hmOfLocal = d => pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  const dayBucketLocal = (ms, now) => {
+    const today = startOfDayLocal(now == null ? Date.now() : now);
+    const mday = startOfDayLocal(Number(ms) || 0);
+    if (mday >= today) return 'today';
+    if (mday >= today - 86400000) return 'yesterday';
+    return 'earlier';
+  };
+  const relExpect = (ms, now) => {
+    const t = Number(ms) || 0;
+    if (!isFinite(t) || t <= 0) return '—';
+    const ref = now == null ? Date.now() : now;
+    const d = new Date(t);
+    const bucket = dayBucketLocal(t, ref);
+    if (bucket === 'today') return '今天 ' + hmOfLocal(d);
+    if (bucket === 'yesterday') return '昨天 ' + hmOfLocal(d);
+    if (d.getFullYear() === new Date(ref).getFullYear()) return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + hmOfLocal(d);
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  };
+  const fullExpect = ms => {
+    const d = new Date(ms);
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' +
+      pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+  };
+  const timeRowsAudit = (rows, now) => {
+    const list = rows || [];
+    const res = { count: list.length, today: 0, yesterday: 0, earlier: 0, todayFormatted: 0, yesterdayFormatted: 0,
+      olderShapeOk: true, titlesOk: true, bareDay: 0, problems: [] };
+    list.forEach((r, i) => {
+      const t = Number(r.mtime) || 0;
+      const bucket = dayBucketLocal(t, now);
+      res[bucket]++;
+      const exp = relExpect(t, now);
+      const expTitle = fullExpect(t);
+      const text = String(r.text || '');
+      const title = String(r.title || '');
+      if (text === '今天' || text === '昨天') res.bareDay++;
+      if (bucket === 'today') {
+        if (/^今天 (?:[01]\d|2[0-3]):[0-5]\d$/.test(text) && text === exp) res.todayFormatted++;
+      } else if (bucket === 'yesterday') {
+        if (/^昨天 (?:[01]\d|2[0-3]):[0-5]\d$/.test(text) && text === exp) res.yesterdayFormatted++;
+      } else {
+        const d = new Date(t);
+        const sameYear = d.getFullYear() === new Date(now).getFullYear();
+        const shapeOk = sameYear ? /^\d{2}-\d{2} (?:[01]\d|2[0-3]):[0-5]\d$/.test(text) : /^\d{4}-\d{2}-\d{2}$/.test(text);
+        if (!shapeOk || text !== exp) res.olderShapeOk = false;
+      }
+      if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(title) || title !== expTitle) res.titlesOk = false;
+      if (text !== exp || title !== expTitle) res.problems.push({ i, text, exp, title, expTitle, mtime: t });
+    });
+    return res;
+  };
+
   const tempRoot = process.env.PST_E2E_ROOT;
   const insidePath = (parent, child) => {
     if (!parent || !child) return false;
@@ -269,6 +326,13 @@ async function runRegression(ctx) {
       await apply({ page: 'recent' });
       const totalRows = await js('document.querySelectorAll(".page[data-page=\\"recent\\"] .rrow").length');
       check(totalRows > 0, '最近改动渲染真实工程行', totalRows);
+      const rcRecentTimes = await js('window.__pst.recentTimeRows()');
+      const rcRecentAudit = timeRowsAudit(rcRecentTimes, Date.now());
+      check(rcRecentAudit.count === totalRows && rcRecentAudit.count > 0 && rcRecentAudit.today > 0 &&
+        rcRecentAudit.todayFormatted === rcRecentAudit.today && rcRecentAudit.problems.length === 0 &&
+        rcRecentAudit.bareDay === 0 && rcRecentAudit.titlesOk,
+        '最近改动行：今天工程显示具体「今天 HH:MM」而非仅「今天」，title 完整日期时间',
+        JSON.stringify({ audit: { today: rcRecentAudit.today, todayFormatted: rcRecentAudit.todayFormatted, titlesOk: rcRecentAudit.titlesOk }, problems: rcRecentAudit.problems.slice(0, 5), sample: rcRecentTimes.slice(0, 4) }));
       await js('(function(){var i=document.querySelector(\'[data-q="recent"]\');i.value="AE";i.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
       await sleep(400);
       const searched = await js('document.querySelectorAll(".page[data-page=\\"recent\\"] .rrow").length');
@@ -304,6 +368,15 @@ async function runRegression(ctx) {
       check(await js('Array.prototype.every.call(document.querySelectorAll(".page-detail .secbar .seg button"),function(b){return !!b.querySelector(".n");})'), '详情 tabs 三段都带计数');
       check(await js('document.querySelectorAll("#detail-proj-switch option").length === ' + projects.length),
         '切换项目下拉包含全部项目', projects.length);
+      /* Item 21：相对时间模式下详情工程表今天项目显示「今天 HH:MM」而非仅「今天」，title 完整日期时间 */
+      await apply({ page: 'detail', detailPath: detailProj.path, detailView: 'eng' });
+      await waitJs('!!document.querySelector(".page-detail .erow")', 8000);
+      const rcEngTimes = await js('window.__pst.detailTimeRows()');
+      const rcEngAudit = timeRowsAudit(rcEngTimes, Date.now());
+      check(rcEngAudit.count > 0 && rcEngAudit.today > 0 && rcEngAudit.todayFormatted === rcEngAudit.today &&
+        rcEngAudit.problems.length === 0 && rcEngAudit.bareDay === 0 && rcEngAudit.titlesOk,
+        '详情工程表：今天工程显示具体「今天 HH:MM」而非仅「今天」，title 完整日期时间',
+        JSON.stringify({ audit: { count: rcEngAudit.count, today: rcEngAudit.today, todayFormatted: rcEngAudit.todayFormatted, titlesOk: rcEngAudit.titlesOk }, problems: rcEngAudit.problems.slice(0, 5), sample: rcEngTimes.slice(0, 4) }));
       await apply({ page: 'detail', detailPath: detailProj.path, detailView: 'eng', detailKind: 'AE' });
       const engKinds = await js('Array.prototype.map.call(document.querySelectorAll(".erow"),function(e){return e.dataset.kind;})');
       check(engKinds.length > 0 && engKinds.every(k => k === 'AE'), '工程视图类型筛选只显示 AE', engKinds.length + ' 行');
@@ -331,6 +404,26 @@ async function runRegression(ctx) {
       check(!!outStyle && parseInt(outStyle.tl, 10) >= 10 && parseInt(outStyle.bl, 10) >= 10 && outStyle.sel &&
         outStyle.shadow === 'none' && /^1px solid/.test(outStyle.outline),
         '产出列表首末行 10px 圆角且选中 1px 描边（无阴影）', JSON.stringify(outStyle));
+      /* Item 21：产出列表与产出检查器今天/昨天显示具体修改时间（今天 HH:MM / 昨天 HH:MM），更早保持原格式 */
+      if (styleOutProj && outKeys.length) {
+        const selOutKey = outKeys[outKeys.length - 1].key;
+        const outTimeRows = await js('window.__pst.outputTimeRows()');
+        const outTimeNow = Date.now();
+        const outTimeAudit = timeRowsAudit(outTimeRows, outTimeNow);
+        const outTimeTl = await js('window.__pst.tableTimeLayout()');
+        const outInspTime = await js('(function(){var dts=document.querySelectorAll("#inspector dl.kv dt");for(var i=0;i<dts.length;i++){if(dts[i].textContent.trim()==="修改时间"){var dd=dts[i].nextElementSibling;return dd?{text:dd.textContent.trim(),title:dd.getAttribute("title")||""}:null;}}return null;})()');
+        const selOutRow = outTimeRows.find(r => r.key === selOutKey);
+        const outInspOk = !!selOutRow && !!outInspTime && outInspTime.text === selOutRow.text &&
+          outInspTime.title === fullExpect(selOutRow.mtime) && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(outInspTime.title);
+        check(outTimeAudit.count === 2 && outTimeAudit.today >= 1 && outTimeAudit.yesterday >= 1 &&
+          outTimeAudit.todayFormatted === outTimeAudit.today && outTimeAudit.yesterdayFormatted === outTimeAudit.yesterday &&
+          outTimeAudit.olderShapeOk && outTimeAudit.titlesOk && outTimeAudit.bareDay === 0 &&
+          outTimeAudit.problems.length === 0 &&
+          outTimeTl && outTimeTl.count === 2 && outTimeTl.wrapped === 0 && outTimeTl.truncated === 0 &&
+          outInspOk,
+          '产出列表与产出检查器：今天「今天 HH:MM」/ 昨天「昨天 HH:MM」/ 更早保持原格式，title 完整日期时间，产出表时间单元格不折行不截断，检查器「修改时间」与选中行一致',
+          JSON.stringify({ audit: { today: outTimeAudit.today, yesterday: outTimeAudit.yesterday, todayFormatted: outTimeAudit.todayFormatted, yesterdayFormatted: outTimeAudit.yesterdayFormatted, titlesOk: outTimeAudit.titlesOk }, rows: outTimeRows, tl: outTimeTl && { count: outTimeTl.count, wrapped: outTimeTl.wrapped, truncated: outTimeTl.truncated }, insp: outInspTime, problems: outTimeAudit.problems.slice(0, 5) }));
+      }
       await apply({ page: 'detail', detailPath: detailProj.path, detailView: 'struct' });
       const srows = await js('document.querySelectorAll(".srow").length');
       check(srows > 0, '结构视图逐目录检查', srows + ' 个目录');
@@ -726,6 +819,22 @@ async function runRegression(ctx) {
       check(!!detailTimes && detailTimes.count > 0 && detailTimes.wrapped === 0 && detailTimes.truncated === 0,
         '检查器 380 时工程表修改时间单行、不截断',
         JSON.stringify(detailTimes && { count: detailTimes.count, wrapped: detailTimes.wrapped, truncated: detailTimes.truncated, sample: detailTimes.cells[0] }));
+      /* 此时外观已切到「绝对」时间（见上方设置项测试）：详情工程表今天应显示 HH:MM，title 仍为完整日期时间 */
+      const rcDetailTimes = await js('window.__pst.detailTimeRows()');
+      const rcDetailNow = Date.now();
+      const rcDetailTodayDate = new Date(rcDetailNow);
+      const rcDetailTodayKey = rcDetailTodayDate.getFullYear() + '-' + pad2(rcDetailTodayDate.getMonth() + 1) + '-' + pad2(rcDetailTodayDate.getDate());
+      const rcDetailAbsBad = [];
+      rcDetailTimes.forEach((r, i) => {
+        const d = new Date(Number(r.mtime) || 0);
+        const dayKey = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+        const expText = dayKey === rcDetailTodayKey ? hmOfLocal(d) : dayKey;
+        const expTitle = fullExpect(r.mtime);
+        if (String(r.text || '') !== expText || String(r.title || '') !== expTitle) rcDetailAbsBad.push({ i, text: r.text, expText, title: r.title, expTitle });
+      });
+      check(rcDetailTimes.length > 0 && rcDetailAbsBad.length === 0,
+        '详情工程表（绝对时间模式）：今天显示 HH:MM，title 仍为完整日期时间',
+        JSON.stringify({ count: rcDetailTimes.length, bad: rcDetailAbsBad.slice(0, 5), sample: rcDetailTimes.slice(0, 4) }));
       check(Math.abs(detailHeadBefore.icon.left - detailHeadAfter.icon.left) <= 1 && Math.abs(detailHeadBefore.icon.top - detailHeadAfter.icon.top) <= 1 &&
         Math.abs(detailHeadBefore.name.left - detailHeadAfter.name.left) <= 1 && Math.abs(detailHeadBefore.name.top - detailHeadAfter.name.top) <= 1 &&
         Math.abs(detailHeadBefore.auxRect.left - detailHeadAfter.auxRect.left) <= 1,

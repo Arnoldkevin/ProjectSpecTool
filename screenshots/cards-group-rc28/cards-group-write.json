@@ -1,8 +1,8 @@
 {
   "pass": true,
   "mode": "write",
-  "total": 80,
-  "passed": 80,
+  "total": 82,
+  "passed": 82,
   "failed": [],
   "checks": [
     {
@@ -13,12 +13,12 @@
     {
       "name": "PST_E2E_ROOT 已设置",
       "pass": true,
-      "detail": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-cards-group-20261218125204\\e2e-root"
+      "detail": "D:\\pst-time-display\\cg\\tmp\\e2e-root"
     },
     {
       "name": "加载示例项目到临时目录",
       "pass": true,
-      "detail": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-cards-group-20261218125204\\e2e-root\\demo-projects"
+      "detail": "D:\\pst-time-display\\cg\\tmp\\e2e-root\\demo-projects"
     },
     {
       "name": "示例项目扫描出 8 个项目",
@@ -28,7 +28,7 @@
     {
       "name": "项目根位于临时目录内",
       "pass": true,
-      "detail": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-cards-group-20261218125204\\e2e-root\\demo-projects"
+      "detail": "D:\\pst-time-display\\cg\\tmp\\e2e-root\\demo-projects"
     },
     {
       "name": "全部项目页面已渲染",
@@ -49,6 +49,11 @@
       "name": "列表基准：相对分组 今天/昨天/本周/更早 各 2 行",
       "pass": true,
       "detail": "{\"titles\":[\"今天\",\"昨天\",\"本周\",\"更早\"],\"rows\":[2,2,2,2]}"
+    },
+    {
+      "name": "列表·相对：今天 2 行显示「今天 HH:MM」/ 昨天 2 行显示「昨天 HH:MM」/ 更早保持原格式，title 完整日期时间，时间列不折行不截断不溢出；分组标题不变",
+      "pass": true,
+      "detail": "{\"audit\":{\"count\":8,\"today\":2,\"yesterday\":2,\"todayFormatted\":2,\"yesterdayFormatted\":2,\"earlierOk\":true,\"titlesOk\":true,\"geometryOk\":true,\"problems\":[],\"bareDay\":0,\"earlier\":null},\"rows\":[{\"id\":\"P008\",\"text\":\"今天 15:59\",\"title\":\"2026-12-19 15:59:00\",\"w\":88,\"clip\":false,\"inside\":true},{\"id\":\"P007\",\"text\":\"今天 10:39\",\"title\":\"2026-12-19 10:39:00\",\"w\":88,\"clip\":false,\"inside\":true},{\"id\":\"P006\",\"text\":\"昨天 16:48\",\"title\":\"2026-12-18 16:48:00\",\"w\":88,\"clip\":false,\"inside\":true},{\"id\":\"P005\",\"text\":\"昨天 11:23\",\"title\":\"2026-12-18 11:23:00\",\"w\":88,\"clip\":false,\"inside\":true},{\"id\":\"P004\",\"text\":\"12-15 14:33\",\"title\":\"2026-12-15 14:33:00\",\"w\":88,\"clip\":false,\"inside\":true},{\"id\":\"P003\",\"text\":\"12-15 09:58\",\"title\":\"2026-12-15 09:58:00\",\"w\":88,\"clip\":false,\"inside\":true},{\"id\":\"P002\",\"text\":\"11-29 15:38\",\"title\":\"2026-11-29 15:38:00\",\"w\":88,\"clip\":false,\"inside\":true},{\"id\":\"P001\",\"text\":\"11-04 10:28\",\"title\":\"2026-11-04 10:28:00\",\"w\":88,\"clip\":false,\"inside\":true}]}"
     },
     {
       "name": "真实点击「卡片」按钮命中",
@@ -124,6 +129,11 @@
       "name": "卡片·相对：无横向溢出",
       "pass": true,
       "detail": "{\"clientWidth\":1270,\"scrollWidth\":1270}"
+    },
+    {
+      "name": "卡片·相对：今天 2 张卡片元信息显示「今天 HH:MM」/ 昨天 2 张显示「昨天 HH:MM」/ 更早保持原格式，title 完整日期时间，元信息时间可见不截断不溢出；封面分组角标仍为今天/昨天",
+      "pass": true,
+      "detail": "{\"audit\":{\"count\":8,\"today\":2,\"yesterday\":2,\"todayFormatted\":2,\"yesterdayFormatted\":2,\"earlierOk\":true,\"titlesOk\":true,\"geometryOk\":true,\"problems\":[],\"bareDay\":0,\"earlier\":null},\"cards\":[{\"id\":\"P008\",\"text\":\"今天 15:59\",\"title\":\"2026-12-19 15:59:00\",\"metaW\":66,\"metaH\":16,\"metaClip\":false,\"metaInside\":true},{\"id\":\"P007\",\"text\":\"今天 10:39\",\"title\":\"2026-12-19 10:39:00\",\"metaW\":66,\"metaH\":16,\"metaClip\":false,\"metaInside\":true},{\"id\":\"P006\",\"text\":\"昨天 16:48\",\"title\":\"2026-12-18 16:48:00\",\"metaW\":65,\"metaH\":16,\"metaClip\":false,\"metaInside\":true},{\"id\":\"P005\",\"text\":\"昨天 11:23\",\"title\":\"2026-12-18 11:23:00\",\"metaW\":62,\"metaH\":16,\"metaClip\":false,\"metaInside\":true},{\"id\":\"P004\",\"text\":\"12-15 14:33\",\"title\":\"2026-12-15 14:33:00\",\"metaW\":69,\"metaH\":16,\"metaClip\":false,\"metaInside\":true},{\"id\":\"P003\",\"text\":\"12-15 09:58\",\"title\":\"2026-12-15 09:58:00\",\"metaW\":72,\"metaH\":16,\"metaClip\":false,\"metaInside\":true},{\"id\":\"P002\",\"text\":\"11-29 15:38\",\"title\":\"2026-11-29 15:38:00\",\"metaW\":69,\"metaH\":16,\"metaClip\":false,\"metaInside\":true},{\"id\":\"P001\",\"text\":\"11-04 10:28\",\"title\":\"2026-11-04 10:28:00\",\"metaW\":70,\"metaH\":16,\"metaClip\":false,\"metaInside\":true}]}"
     },
     {
       "name": "卡片模式真实点击「按周」命中分组按钮（无遮挡）",
@@ -406,7 +416,7 @@
       "detail": "[\"2026-12\"]"
     }
   ],
-  "finishedAt": "2026-12-18T12:52:13.631Z",
+  "finishedAt": "2026-12-19T11:03:01.264Z",
   "stateSaved": {
     "curMonthKey": "2026-12",
     "prevMonthKey": "2026-11",
