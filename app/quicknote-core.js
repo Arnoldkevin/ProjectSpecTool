@@ -205,20 +205,121 @@ function sameRelPath(a, b) {
   return cleanRelPath(a).toLowerCase() === cleanRelPath(b).toLowerCase();
 }
 
+/* 从现有文件名解析出 P / O / V / D / A，并记录 O 在文件名中的位置。
+ * 主窗口改名与悬浮球简写显示共用同一口径，保证行为一致。 */
+function parseEngineeringName(stem, kind, opts) {
+  var out = { matched: false, content: '', contentStart: 0, contentEnd: 0, version: '', date: '', author: '', prefix: '' };
+  var verPat = '(V(?:F|\\d{2}(?:_\\d{2})?))';
+  var m = null;
+
+  if (opts && opts.draft) {
+    m = stem.match(/^(.*)_(\d{8})_(\d{2,3})$/);
+    if (m) {
+      out.matched = true;
+      out.content = m[1];
+      out.contentStart = 0;
+      out.contentEnd = m[1].length;
+      out.date = m[2];
+      out.seq = m[3];
+      return out;
+    }
+    out.content = stem;
+    out.contentStart = 0;
+    out.contentEnd = stem.length;
+    return out;
+  }
+
+  if (kind === 'AE' || kind === 'C4D' || kind === 'BL') {
+    var tag = kind === 'AE' ? 'AE' : 'CG';
+    m = stem.match(new RegExp('^(.*?)_' + tag + '_(.+)' + '_' + verPat + '_([^_\\\\/]+)$'));
+    if (m) {
+      out.matched = true;
+      out.prefix = m[1];
+      out.content = m[2];
+      out.contentStart = m[1].length + tag.length + 2; // _AE_ / _CG_
+      out.contentEnd = out.contentStart + m[2].length;
+      out.version = m[3];
+      out.author = m[4];
+      return out;
+    }
+  }
+
+  if (kind === 'PR') {
+    // 完整 PR 模板：{P}{_O}_{V}_{D}_{A}
+    m = stem.match(new RegExp('^(.*?)_' + verPat + '_(\\d{8})_([^_\\\\/]+)$'));
+    if (m) {
+      out.matched = true;
+      out.prefix = m[1];
+      out.version = m[2];
+      out.date = m[3];
+      out.author = m[4];
+      var pre = m[1];
+      var idx = pre.indexOf('_');
+      if (idx >= 0) {
+        out.content = pre.slice(idx + 1);
+        out.contentStart = idx + 1;
+      } else {
+        out.content = '';
+        out.contentStart = pre.length;
+      }
+      out.contentEnd = out.contentStart + out.content.length;
+      return out;
+    }
+    // 旧文件缺少日期：{P}_(O_)_{V}_{A}
+    m = stem.match(new RegExp('^(.*?)_' + verPat + '_([^_\\\\/]+)$'));
+    if (m) {
+      out.matched = true;
+      out.prefix = m[1];
+      out.version = m[2];
+      out.author = m[3];
+      var preOld = m[1];
+      var idxOld = preOld.indexOf('_');
+      if (idxOld >= 0) {
+        out.content = preOld.slice(idxOld + 1);
+        out.contentStart = idxOld + 1;
+      } else {
+        out.content = '';
+        out.contentStart = preOld.length;
+      }
+      out.contentEnd = out.contentStart + out.content.length;
+      return out;
+    }
+  }
+
+  out.content = stem.replace(/_V(?:F|\d{2}(?:_\d{2})?)(?:_.*)?$/i, '');
+  out.contentStart = 0;
+  out.contentEnd = out.content.length;
+  return out;
+}
+
+/* 工程显示名：标准命名显示「{O} · {V}」，其余原样去掉最后一个扩展名（path.extname 语义）。 */
+function engineeringDisplayName(fileName, kind) {
+  var name = String(fileName == null ? '' : fileName);
+  if (!name) return '';
+  var k = String(kind == null ? '' : kind).toUpperCase();
+  var ext = pathMod.extname(name);
+  var stem = ext ? name.slice(0, name.length - ext.length) : name;
+  var parsed = parseEngineeringName(stem, k);
+  if (parsed.matched && parsed.content) {
+    return parsed.version ? (parsed.content + ' · ' + parsed.version) : parsed.content;
+  }
+  return stem;
+}
+
 /* 追加速记：原备注末尾另起一行 \n + 新文本；不添加时间戳、不改动原有多行文本。 */
 function appendQuickNote(existingNote, input, limit) {
   var max = limit == null ? NOTE_LIMIT : Number(limit);
   var base = existingNote == null ? '' : String(existingNote);
   var text = input == null ? '' : String(input);
   text = text.replace(/\r\n?/g, '\n').trim();
-  if (!text) return { ok: false, code: 'empty', error: '请输入要记的内容' };
+  if (!text) return { ok: false, code: 'empty', error: '请输入备注内容' };
   var baseNorm = base.replace(/\r\n?/g, '\n');
   var combined = baseNorm ? (baseNorm + '\n' + text) : text;
   if (combined.length > max) {
     return {
       ok: false,
       code: 'too_long',
-      error: '追加后会超过 ' + max + ' 字上限，请到主窗口整理这条备注'
+      error: '该工程备注超过 ' + max + ' 字上限，请到主窗口整理后再添加'
     };
   }
   return { ok: true, note: combined, appended: text };
@@ -291,9 +392,12 @@ function buildRecentNotes(noteItems, engRows, limit, nowMs, opts) {
     var eng = engByRel.get(key) || null;
     var row = {
       relPath: eng && eng.relPath ? eng.relPath : cleanRel,
-      fileName: eng && eng.name ? eng.name : baseName(it.relPath),
+      fileName: eng && (eng.fileName || eng.name) ? (eng.fileName || eng.name) : baseName(it.relPath),
       kind: eng && eng.kind ? eng.kind : (it.kind || ''),
       mark: eng ? (eng.mark || '') : (it.star || ''),
+      displayName: eng && eng.displayName ? eng.displayName : '',
+      mtimeMs: eng && Number.isFinite(Number(eng.mtimeMs)) ? Number(eng.mtimeMs) : 0,
+      mtimeLabel: eng && typeof eng.mtimeLabel === 'string' ? eng.mtimeLabel : '',
       summary: noteSummary(full),
       fullNote: full,
       timeRaw: rawTime,
@@ -311,11 +415,16 @@ function buildRecentNotes(noteItems, engRows, limit, nowMs, opts) {
     return a._seq - b._seq;
   });
   return list.slice(0, max).map(function (r) {
+    var displayName = r.displayName || engineeringDisplayName(r.fileName, r.kind);
+    var mtimeLabel = r.mtimeLabel || (r.mtimeMs > 0 ? formatTimeLabel(r.mtimeMs, nowMs) : '');
     return {
       relPath: r.relPath,
       fileName: r.fileName,
       kind: r.kind,
       mark: r.mark,
+      displayName: displayName,
+      mtimeMs: r.mtimeMs,
+      mtimeLabel: mtimeLabel,
       summary: r.summary,
       fullNote: r.fullNote,
       timeRaw: r.timeRaw,
@@ -551,12 +660,15 @@ module.exports = {
   pickEffectiveStatus: pickEffectiveStatus,
   normPathKey: normPathKey,
   cleanRelPath: cleanRelPath,
+  resolveProjectRelFull: resolveProjectRelFull,
   relativeInProject: relativeInProject,
   isInsideOrEqual: isInsideOrEqual,
   findProjectForPath: findProjectForPath,
   baseName: baseName,
   resolveCurrentOpen: resolveCurrentOpen,
   sameRelPath: sameRelPath,
+  parseEngineeringName: parseEngineeringName,
+  engineeringDisplayName: engineeringDisplayName,
   appendQuickNote: appendQuickNote,
   noteSummary: noteSummary,
   buildRecentNotes: buildRecentNotes,

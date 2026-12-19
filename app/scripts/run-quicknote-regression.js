@@ -72,6 +72,7 @@ const standardFolders = [
   '02_PRO剪辑工程\\01_主工程文件',
   '03_AE合成工程\\01_主工程文件',
   '03_AE合成工程\\02_工程素材',
+  '03_AE合成工程\\00_测试草稿',
   '04_CG三维工程\\01_三维源工程',
   '04_CG三维工程\\02_模型资产_MODEL'
 ];
@@ -97,13 +98,20 @@ function makeProject(opts) {
     const full = path.join(projPath, ...e.rel.split('/'));
     mkdirp(path.dirname(full));
     fs.writeFileSync(full, 'fixture ' + e.kind + ' ' + e.rel + '\n', 'utf8');
-    items.push({
+    if (e.mtime) {
+      const d = new Date(e.mtime);
+      if (!isNaN(d.getTime())) fs.utimesSync(full, d, d);
+    }
+    if (e.noNoteItem) continue;
+    const item = {
       relPath: relWin,
       kind: e.kind,
       star: e.mark || '',
       note: e.note || '',
       updatedAt: e.updatedAt || '2026-12-15 10:00'
-    });
+    };
+    if (e.noteUpdatedAt) item.noteUpdatedAt = e.noteUpdatedAt;
+    items.push(item);
   }
   if (opts.writeNotes !== false) {
     const json = JSON.stringify({ version: 1, items }, null, 2) + '\n';
@@ -116,18 +124,26 @@ const A_MAIN_REL = '03_AE合成工程/01_主工程文件/星河汽车_AE_主合�
 const A_MAIN_NOTE = '主工程：最终合成输出\n第二行：客户确认版本';
 const A_C4D_REL = '04_CG三维工程/01_三维源工程/星河汽车_CG_产品镜头_V03_凯文.c4d';
 const A_ALT_REL = '03_AE合成工程/02_工程素材/星河汽车_AE_备选合成_V01_凯文.aep';
-const A_PR_REL = '02_PRO剪辑工程/01_主工程文件/星河汽车_PR_预告版_V02_凯文.prproj';
+const A_PR_REL = '02_PRO剪辑工程/01_主工程文件/星河汽车_预告版_V02_20261214_凯文.prproj';
 const A_BL_REL = '04_CG三维工程/01_三维源工程/星河汽车_BL_灯光_V02_凯文.blend';
+const A_BL_CG_REL = '04_CG三维工程/01_三维源工程/星河汽车_CG_灯光_V02_凯文.blend';
+const A_TEST_REL = '03_AE合成工程/00_测试草稿/星河汽车_AE_预演小样_V01_凯文.aep';
+const A_NONSTD_REL = '04_CG三维工程/01_三维源工程/灯光测试_最终版.c4d';
+const A_PR_OLD_REL = '02_PRO剪辑工程/01_主工程文件/星河汽车_花絮剪辑_V03_凯文.prproj';
 
 const projA = makeProject({
   id: 'P201', date: '20261218', client: '星河汽车', name: '星河汽车TVC',
   bom: true,
   entries: [
-    { rel: A_MAIN_REL, kind: 'AE', mark: 'main', note: A_MAIN_NOTE, updatedAt: '2026-12-17 09:00' },
-    { rel: A_C4D_REL, kind: 'C4D', mark: 'key', note: '重点镜头，客户确认版', updatedAt: '2026-12-16 10:00' },
-    { rel: A_ALT_REL, kind: 'AE', mark: '', note: '备选合成', updatedAt: '2026-12-15 11:00' },
-    { rel: A_PR_REL, kind: 'PR', mark: '', note: '预告版剪辑', updatedAt: '2026-12-14 12:00' },
-    { rel: A_BL_REL, kind: 'BL', mark: 'key', note: '', updatedAt: '2026-12-13 09:00' }
+    { rel: A_MAIN_REL, kind: 'AE', mark: 'main', note: A_MAIN_NOTE, updatedAt: '2026-12-17 09:00', mtime: '2026-12-19T16:38:00' },
+    { rel: A_C4D_REL, kind: 'C4D', mark: 'key', note: '重点镜头，客户确认版', updatedAt: '2026-12-16 10:00', mtime: '2026-12-19T15:20:00' },
+    { rel: A_ALT_REL, kind: 'AE', mark: '', note: '备选合成', updatedAt: '2026-12-15 11:00', mtime: '2026-12-18T17:40:00' },
+    { rel: A_PR_REL, kind: 'PR', mark: '', note: '预告版剪辑', updatedAt: '2026-12-14 12:00', mtime: '2026-12-17T18:20:00' },
+    { rel: A_BL_REL, kind: 'BL', mark: 'key', note: '', updatedAt: '2026-12-13 09:00', mtime: '2026-12-18T09:12:00' },
+    { rel: A_BL_CG_REL, kind: 'BL', mark: '', note: '', updatedAt: '2026-12-13 08:00', mtime: '2026-12-16T14:05:00' },
+    { rel: A_TEST_REL, kind: 'AE', mark: 'test', noNoteItem: true, mtime: '2026-12-18T08:00:00' },
+    { rel: A_NONSTD_REL, kind: 'C4D', mark: 'key', note: '', updatedAt: '2026-12-13 07:00', mtime: '2026-12-17T18:20:00' },
+    { rel: A_PR_OLD_REL, kind: 'PR', mark: '', note: '', updatedAt: '2026-12-13 06:00', mtime: '2026-12-15T09:30:00' }
   ]
 });
 
@@ -135,8 +151,8 @@ const B_MAIN_REL = '03_AE合成工程/01_主工程文件/新岚科技_AE_主合�
 const projB = makeProject({
   id: 'P202', date: '20261217', client: '新岚科技', name: '新岚科技产品片',
   entries: [
-    { rel: B_MAIN_REL, kind: 'AE', mark: 'main', note: 'B主工程备注', updatedAt: '2026-12-17 08:00' },
-    { rel: '04_CG三维工程/01_三维源工程/新岚科技_CG_产品渲染_V02_凯文.c4d', kind: 'C4D', mark: 'key', note: 'B重点渲染', updatedAt: '2026-12-16 08:00' }
+    { rel: B_MAIN_REL, kind: 'AE', mark: 'main', note: 'B主工程备注', updatedAt: '2026-12-17 08:00', mtime: '2026-12-19T16:00:00' },
+    { rel: '04_CG三维工程/01_三维源工程/新岚科技_CG_产品渲染_V02_凯文.c4d', kind: 'C4D', mark: 'key', note: 'B重点渲染', updatedAt: '2026-12-16 08:00', mtime: '2026-12-19T15:00:00' }
   ]
 });
 
@@ -157,15 +173,15 @@ const projD = makeProject({
   entries: [
     {
       rel: D_LONG_REL, kind: 'AE', mark: 'main',
-      note: '这是一条非常非常长的备注摘要用于验证最近备注单行省略与完整内容悬浮提示不会撑破面板布局' + '超长文本'.repeat(12),
-      updatedAt: '2026-12-13 09:00'
+      note: '这是一条非常非常长的备注摘要用于验证最近备注单行省略与完整内容悬浮提示不会撑破面板布局' + '超长文本'.repeat(24),
+      updatedAt: '2026-12-13 09:00', mtime: '2026-12-19T16:30:00'
     },
-    { rel: D_KEY_C4D_REL, kind: 'C4D', mark: 'key', note: '长名称重点 C4D 工程备注用于验证最近备注截断 ' + '镜头动画'.repeat(8), updatedAt: '2026-12-12 09:00' },
-    { rel: D_ALT_AE_REL, kind: 'AE', mark: '', note: '长名称普通 AE 备选工程备注用于验证最近备注截断 ' + '备选镜头'.repeat(8), updatedAt: '2026-12-11 09:00' },
-    { rel: D_MAIN_PR_REL, kind: 'PR', mark: 'main', note: 'PR 主工程剪辑备注', updatedAt: '2026-12-10 09:00' },
-    { rel: D_KEY_BL_REL, kind: 'BL', mark: 'key', note: '', updatedAt: '2026-12-09 09:00' },
-    { rel: D_KEY_AE_REL, kind: 'AE', mark: 'key', note: '', updatedAt: '2026-12-08 09:00' },
-    { rel: D_KEY_PR2_REL, kind: 'PR', mark: 'key', note: '', updatedAt: '2026-12-07 09:00' }
+    { rel: D_KEY_C4D_REL, kind: 'C4D', mark: 'key', note: '长名称重点 C4D 工程备注用于验证最近备注截断 ' + '镜头动画'.repeat(8), updatedAt: '2026-12-12 09:00', mtime: '2026-12-19T16:10:00' },
+    { rel: D_ALT_AE_REL, kind: 'AE', mark: '', note: '长名称普通 AE 备选工程备注用于验证最近备注截断 ' + '备选镜头'.repeat(8), updatedAt: '2026-12-11 09:00', mtime: '2026-12-19T15:30:00' },
+    { rel: D_MAIN_PR_REL, kind: 'PR', mark: 'main', note: 'PR 主工程剪辑备注', updatedAt: '2026-12-10 09:00', mtime: '2026-12-19T16:20:00' },
+    { rel: D_KEY_BL_REL, kind: 'BL', mark: 'key', note: '', updatedAt: '2026-12-09 09:00', mtime: '2026-12-19T16:00:00' },
+    { rel: D_KEY_AE_REL, kind: 'AE', mark: 'key', note: '', updatedAt: '2026-12-08 09:00', mtime: '2026-12-19T15:50:00' },
+    { rel: D_KEY_PR2_REL, kind: 'PR', mark: 'key', note: '', updatedAt: '2026-12-07 09:00', mtime: '2026-12-19T15:40:00' }
   ]
 });
 
@@ -347,7 +363,12 @@ function reportScreenshots(report) {
 const expectedShots = [
   'quicknote-light-jade.png', 'quicknote-light-indigo.png', 'quicknote-light-graphite.png',
   'quicknote-dark-jade.png', 'quicknote-dark-indigo.png', 'quicknote-dark-graphite.png',
+  'quicknote-recent-light.png', 'quicknote-recent-dark.png',
   'quicknote-open-light.png', 'quicknote-open-dark.png',
+  'quicknote-open-test-light.png', 'quicknote-open-normal-light.png',
+  'quicknote-detail-light-note.png', 'quicknote-detail-dark-note.png',
+  'quicknote-detail-light-empty.png', 'quicknote-detail-dark-empty.png',
+  'quicknote-detail-long-xlarge.png',
   'quicknote-long-xlarge.png', 'quicknote-open-long-xlarge.png',
   'quicknote-state-none.png', 'quicknote-state-active.png', 'quicknote-state-other.png',
   'quicknote-ball-light.png', 'quicknote-ball-dark.png',
@@ -355,7 +376,7 @@ const expectedShots = [
   'quicknote-open-dpi125.png', 'quicknote-open-dpi150.png'
 ];
 const missingShots = expectedShots.filter(n => !fs.existsSync(path.join(outDir, n)));
-extra(missingShots.length === 0, '主题/两页/长文本/关键状态/关闭态球/高 DPI 真实截图齐全', missingShots.join(','));
+extra(missingShots.length === 0, '主题/最近备注/筛选/详情两态/长文本/关键状态/关闭态球/高 DPI 真实截图齐全', missingShots.join(','));
 const forbiddenShots = ['quicknote-peek-light.png'].filter(n => fs.existsSync(path.join(outDir, n)));
 extra(forbiddenShots.length === 0, '旧悬停卡截图 quicknote-peek-light.png 已删除且不再生成', forbiddenShots.join(','));
 

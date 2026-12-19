@@ -16,10 +16,46 @@ const A_MAIN_REL = '03_AE合成工程/01_主工程文件/星河汽车_AE_主合�
 const A_MAIN_NOTE = '主工程：最终合成输出\n第二行：客户确认版本';
 const A_C4D_REL = '04_CG三维工程/01_三维源工程/星河汽车_CG_产品镜头_V03_凯文.c4d';
 const A_ALT_REL = '03_AE合成工程/02_工程素材/星河汽车_AE_备选合成_V01_凯文.aep';
-const A_PR_REL = '02_PRO剪辑工程/01_主工程文件/星河汽车_PR_预告版_V02_凯文.prproj';
+const A_PR_REL = '02_PRO剪辑工程/01_主工程文件/星河汽车_预告版_V02_20261214_凯文.prproj';
 const A_BL_REL = '04_CG三维工程/01_三维源工程/星河汽车_BL_灯光_V02_凯文.blend';
+const A_BL_CG_REL = '04_CG三维工程/01_三维源工程/星河汽车_CG_灯光_V02_凯文.blend';
+const A_TEST_REL = '03_AE合成工程/00_测试草稿/星河汽车_AE_预演小样_V01_凯文.aep';
+const A_NONSTD_REL = '04_CG三维工程/01_三维源工程/灯光测试_最终版.c4d';
+const A_PR_OLD_REL = '02_PRO剪辑工程/01_主工程文件/星河汽车_花絮剪辑_V03_凯文.prproj';
 const B_MAIN_REL = '03_AE合成工程/01_主工程文件/新岚科技_AE_主合成_V03_凯文.aep';
 const D_LONG_REL = '03_AE合成工程/01_主工程文件/超长项目名称_超长工程文件名_客户确认最终合成版本_V50_凯文.aep';
+const D_MAIN_PR_REL = '02_PRO剪辑工程/01_主工程文件/超长项目名称_PR主工程剪辑_客户确认最终版本_V12_凯文.prproj';
+const D_KEY_C4D_REL = '04_CG三维工程/01_三维源工程/超长项目名称_CG三维产品镜头动画_客户确认最终版本_V20_凯文.c4d';
+const D_KEY_BL_REL = '04_CG三维工程/01_三维源工程/超长项目名称_BL灯光渲染输出_客户确认最终版本_V08_凯文.blend';
+const D_KEY_AE_REL = '03_AE合成工程/01_主工程文件/超长项目名称_AE片头包装动画_客户确认最终版本_V06_凯文.aep';
+const D_KEY_PR2_REL = '02_PRO剪辑工程/01_主工程文件/超长项目名称_PR花絮短视频剪辑_客户确认最终版本_V02_凯文.prproj';
+const D_ALT_AE_REL = '03_AE合成工程/02_工程素材/超长项目名称_AE备选合成镜头_客户确认版本_V01_凯文.aep';
+const D_QUICK_ORDER = [D_LONG_REL, D_MAIN_PR_REL, D_KEY_C4D_REL, D_KEY_BL_REL, D_KEY_AE_REL, D_KEY_PR2_REL, D_ALT_AE_REL];
+
+/* P201 快捷打开默认按修改时间倒序的 9 条 relPath（同 mtime 用 fileName.localeCompare('zh-CN') 兜底） */
+const A_QUICK_ORDER = [A_MAIN_REL, A_C4D_REL, A_ALT_REL, A_BL_REL, A_TEST_REL, A_NONSTD_REL, A_PR_REL, A_BL_CG_REL, A_PR_OLD_REL];
+const A_QUICK_FILES = {
+  [A_MAIN_REL]: '星河汽车_AE_主合成_V05_凯文.aep',
+  [A_C4D_REL]: '星河汽车_CG_产品镜头_V03_凯文.c4d',
+  [A_ALT_REL]: '星河汽车_AE_备选合成_V01_凯文.aep',
+  [A_PR_REL]: '星河汽车_预告版_V02_20261214_凯文.prproj',
+  [A_BL_REL]: '星河汽车_BL_灯光_V02_凯文.blend',
+  [A_BL_CG_REL]: '星河汽车_CG_灯光_V02_凯文.blend',
+  [A_TEST_REL]: '星河汽车_AE_预演小样_V01_凯文.aep',
+  [A_NONSTD_REL]: '灯光测试_最终版.c4d',
+  [A_PR_OLD_REL]: '星河汽车_花絮剪辑_V03_凯文.prproj'
+};
+const A_QUICK_DISPLAY = {
+  [A_MAIN_REL]: '主合成 · V05',
+  [A_C4D_REL]: '产品镜头 · V03',
+  [A_ALT_REL]: '备选合成 · V01',
+  [A_PR_REL]: '预告版 · V02',
+  [A_BL_REL]: '星河汽车_BL_灯光_V02_凯文',
+  [A_BL_CG_REL]: '灯光 · V02',
+  [A_TEST_REL]: '预演小样 · V01',
+  [A_NONSTD_REL]: '灯光测试_最终版',
+  [A_PR_OLD_REL]: '花絮剪辑 · V03'
+};
 
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 function winRel(rel) { return String(rel || '').split('/').join('\\'); }
@@ -141,6 +177,7 @@ async function runRegression(ctx) {
         currentClass: document.getElementById('qn-current').className,
         currentText: txt('#qn-current'),
         currentMainText: txt('#qn-current .qn-cur-main'),
+        currentMainTitle: (document.querySelector('#qn-current .qn-cur-main') || {}).title || '',
         currentPillText: txt('#qn-current .qn-cur-pill'),
         currentSwitchText: txt('.qn-cur-switch'),
         currentSwitchProjectPath: (document.querySelector('.qn-cur-switch') || {}).dataset ? document.querySelector('.qn-cur-switch').dataset.projectPath : '',
@@ -166,11 +203,23 @@ async function runRegression(ctx) {
         switchExpanded: document.getElementById('qn-switch-btn').getAttribute('aria-expanded'),
         recentRows: window.__qn.recentRows(),
         quickRows: window.__qn.quickRows(),
-        mainEmptyText: txt('#qn-main-list .qn-empty'),
-        keyEmptyText: txt('#qn-key-list .qn-empty'),
+        filters: window.__qn.filters(),
+        openFilter: window.__qn.openFilter(),
+        detail: window.__qn.detail(),
+        openEmptyText: txt('#qn-open-empty'),
+        openEmptyHidden: document.getElementById('qn-open-empty').hidden,
+        filterRowVisible: visible('#qn-open-filters'),
+        filterPressed: Array.prototype.filter.call(document.querySelectorAll('#qn-open-filters [data-qn-filter]'), function (b) { return b.getAttribute('aria-pressed') === 'true'; }).map(function (b) { return b.getAttribute('data-qn-filter'); }),
+        detailViewVisible: visible('#qn-detail-view'),
+        detailScrollVisible: visible('#qn-detail-scroll'),
+        detailActsVisible: visible('#qn-detail-acts'),
+        detailTopVisible: visible('.qn-detail-top'),
+        currentVisible: visible('#qn-current'),
         footerVisible: visible('#qn-foot'),
         noteBoxVisible: visible('#qn-note-box'),
         recentVisible: visible('#qn-recent'),
+        recentRowCount: document.querySelectorAll('.qn-recent-row').length,
+        recentEmptyText: txt('#qn-recent .qn-empty'),
         allText: txt('#qn-open-all'),
         allCount: txt('#qn-all-count'),
         homeDisabled: document.getElementById('qn-open-home').disabled,
@@ -189,6 +238,7 @@ async function runRegression(ctx) {
         layout: window.__qn.layout(),
         peekCount: document.querySelectorAll('#qn-peek, .qn-peek, .qn-peek-btn').length,
         legacyChipCount: document.querySelectorAll('.qn-chip, #qn-chips').length,
+        legacyTagCount: document.querySelectorAll('.qn-tag, .qn-file-tag').length,
         panelCount: document.querySelectorAll('#qn-panel').length,
         rootCount: document.querySelectorAll('.qn-root').length
       };
@@ -334,6 +384,34 @@ async function runRegression(ctx) {
     }
     return !(await qjs('window.__qn.panelOpen()'));
   }
+  async function pressEscapeOnceReal(wait) {
+    const w = ballWindow();
+    w.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    w.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+    await sleep(wait == null ? 240 : wait);
+  }
+  async function clickRelRow(rel, rowSel) {
+    return await qjs('(function(){ var list=document.querySelectorAll(' + JSON.stringify(rowSel || '#qn-open-list .qn-q-row') + '); var c=Array.prototype.find.call(list,function(n){return String(n.dataset.relPath||"").replace(/\\//g,"\\\\").toLowerCase()===' + JSON.stringify(String(rel || '').replace(/\//g, '\\').toLowerCase()) + ';}); if(!c) return {ok:false,count:list.length}; c.click(); return {ok:true,rel:c.dataset.relPath}; })()');
+  }
+  async function setDetailInput(text) {
+    await qjs('(function(){ var t=document.getElementById("qn-detail-input"); t.focus(); t.value=' + JSON.stringify(String(text)) + '; t.dispatchEvent(new Event("input",{bubbles:true})); return t.value.length; })()');
+    await sleep(40);
+  }
+  async function getDetailInputValue() {
+    return await qjs('document.getElementById("qn-detail-input").value');
+  }
+  async function clickDetailSave() {
+    await qjs('document.getElementById("qn-detail-save").click(); true');
+    await sleep(180);
+  }
+  function customExpectedOrder(rows) {
+    // 以文件系统实际 mtime 计算期望排序，避免依赖 fixture 注释。
+    return rows.slice().sort((x, y) => {
+      const dm = (y.mtimeMs || 0) - (x.mtimeMs || 0);
+      if (dm) return dm;
+      return String(x.fileName || '').localeCompare(String(y.fileName || ''), 'zh-CN');
+    }).map(r => r.relPath);
+  }
   async function setTextarea(text) {
     await qjs('(function(){ var t=document.getElementById("qn-note-input"); t.focus(); t.value=' + JSON.stringify(String(text)) + '; t.dispatchEvent(new Event("input",{bubbles:true})); return t.value.length; })()');
   }
@@ -468,8 +546,10 @@ async function runRegression(ctx) {
     }
     var tabsInfo = window.__qn.tabs();
     var activeTab = window.__qn.tab();
-    var activeOpen = activeTab === 'open';
-    var activeNote = activeTab === 'note';
+    var inDetail = !!tabsInfo.detailOpen;
+    var activeOpen = activeTab === 'open' && !inDetail;
+    var activeNote = activeTab === 'note' && !inDetail;
+    var activeDetail = inDetail;
     var footer = document.getElementById('qn-foot');
     var fr = footer ? footer.getBoundingClientRect() : null;
     var footerVisible = !!(fr && fr.width > 0 && fr.height > 0 && getComputedStyle(footer).visibility !== 'hidden');
@@ -484,14 +564,60 @@ async function runRegression(ctx) {
     var recentRect = recentEl ? recentEl.getBoundingClientRect() : null;
     var taRect = taEl ? taEl.getBoundingClientRect() : null;
     var openScrollRect = openScrollEl ? openScrollEl.getBoundingClientRect() : null;
+    var filterEl = document.getElementById('qn-open-filters');
+    var filterRect = filterEl ? filterEl.getBoundingClientRect() : null;
+    var filterVisible = !!(filterRect && filterRect.width > 0 && filterRect.height > 0);
+    var filterMetrics = filterEl ? scrollMetrics(filterEl) : null;
+    var filterBtnMetrics = [];
+    if (filterEl) {
+      var fbtns = filterEl.querySelectorAll('[data-qn-filter]');
+      for (var fb = 0; fb < fbtns.length; fb++) {
+        var fbr = fbtns[fb].getBoundingClientRect();
+        filterBtnMetrics.push({
+          filter: fbtns[fb].getAttribute('data-qn-filter'),
+          left: Math.round(fbr.left), right: Math.round(fbr.right), top: Math.round(fbr.top), bottom: Math.round(fbr.bottom), width: Math.round(fbr.width),
+          withinRow: !!(filterRect && fbr.left >= filterRect.left - 0.5 && fbr.right <= filterRect.right + 0.5 && fbr.top >= filterRect.top - 0.5 && fbr.bottom <= filterRect.bottom + 0.5),
+          visible: fbr.width > 0 && fbr.height > 0
+        });
+      }
+    }
+    var sortEl = document.querySelector('.qn-open-sort');
+    var sortRect = sortEl ? sortEl.getBoundingClientRect() : null;
+    var detailTop = document.querySelector('.qn-detail-top');
+    var detailTopRect = detailTop ? detailTop.getBoundingClientRect() : null;
+    var detailActsEl = document.getElementById('qn-detail-acts');
+    var detailActsRect = detailActsEl ? detailActsEl.getBoundingClientRect() : null;
+    var detailScrollEl = document.getElementById('qn-detail-scroll');
+    var detailScrollRect = detailScrollEl ? detailScrollEl.getBoundingClientRect() : null;
+    var detailTopVisible = !!(detailTopRect && detailTopRect.width > 0 && detailTopRect.height > 0);
+    var detailActsVisible = !!(detailActsRect && detailActsRect.width > 0 && detailActsRect.height > 0 && getComputedStyle(detailActsEl).visibility !== 'hidden');
+    var detailScrollMetrics = scrollMetrics(detailScrollEl);
+    var detailNoteFullEl = document.getElementById('qn-detail-note-full');
+    var detailNoteFullMetrics = scrollMetrics(detailNoteFullEl);
     var recentMetrics = scrollMetrics(recentEl);
+    var recentNameEl = document.querySelector('.qn-recent-row .qn-recent-name');
+    var recentSummaryEl = document.querySelector('.qn-recent-row .qn-recent-summary');
+    var recentNameRect = recentNameEl ? recentNameEl.getBoundingClientRect() : null;
+    var recentSummaryRect = recentSummaryEl ? recentSummaryEl.getBoundingClientRect() : null;
+    var recentSummaryCs = recentSummaryEl ? getComputedStyle(recentSummaryEl) : null;
+    var recentSummaryAlign = {
+      visible: !!(recentNameRect && recentSummaryRect && recentNameRect.width > 0 && recentNameRect.height > 0 && recentSummaryRect.width > 0 && recentSummaryRect.height > 0),
+      nameLeft: recentNameRect ? Math.round(recentNameRect.left * 10) / 10 : null,
+      summaryLeft: recentSummaryRect ? Math.round(recentSummaryRect.left * 10) / 10 : null,
+      paddingLeft: recentSummaryCs ? recentSummaryCs.paddingLeft : '',
+      textAlign: recentSummaryCs ? recentSummaryCs.textAlign : '',
+      aligned: !!(recentNameRect && recentSummaryRect && Math.abs(recentSummaryRect.left - recentNameRect.left) <= 1)
+    };
     var openScrollMetrics = scrollMetrics(openScrollEl);
     var projName = ellipsis('#qn-proj-name');
     var recentSummary = ellipsis('.qn-recent-summary');
     var curMain = ellipsis('.qn-cur-main');
-    var qName = ellipsis('#qn-main-list .qn-q-row-name, #qn-key-list .qn-q-row-name');
-    var qSub = ellipsis('#qn-main-list .qn-q-row-sub, #qn-key-list .qn-q-row-sub');
+    var qName = ellipsis('#qn-open-list .qn-q-row-name');
+    var qSub = ellipsis('#qn-open-list .qn-q-row-sub');
     var pathEllipsis = ellipsis('#qn-path');
+    var dName = ellipsis('#qn-detail-name');
+    var dFile = ellipsis('#qn-detail-file');
+    var dRel = ellipsis('#qn-detail-rel');
     var taMetrics = taEl ? {
       height: Math.round(taRect.height), minHeight: getComputedStyle(taEl).minHeight, maxHeight: getComputedStyle(taEl).maxHeight,
       scrollHeight: taEl.scrollHeight, clientHeight: taEl.clientHeight, valueLength: taEl.value.length,
@@ -501,6 +627,7 @@ async function runRegression(ctx) {
       ok: over.length === 0,
       over: over.slice(0, 24),
       activeTab: activeTab,
+      activeDetail: activeDetail,
       tabs: tabsInfo,
       panelRect: { left: Math.round(pr.left), top: Math.round(pr.top), right: Math.round(pr.right), bottom: Math.round(pr.bottom), width: Math.round(pr.width), height: Math.round(pr.height) },
       innerW: innerW, innerH: innerH,
@@ -519,12 +646,43 @@ async function runRegression(ctx) {
       footerWithinPanel: footerWithinPanel,
       footerInViewport: footerInViewport,
       footerBottomLeInnerHeight: footerBottomLeInnerHeight,
+      filters: {
+        visible: filterVisible,
+        rect: filterRect ? { left: Math.round(filterRect.left), top: Math.round(filterRect.top), right: Math.round(filterRect.right), bottom: Math.round(filterRect.bottom), height: Math.round(filterRect.height) } : null,
+        scrollWidth: filterMetrics ? filterMetrics.scrollWidth : 0,
+        clientWidth: filterMetrics ? filterMetrics.clientWidth : 0,
+        noHorizontalOverflow: filterMetrics ? filterMetrics.noHorizontalOverflow : false,
+        withinPanel: filterVisible ? withinPanel(filterRect) : false,
+        aboveOpenScroll: !!(activeOpen && filterRect && openScrollRect && filterRect.bottom <= openScrollRect.top + 1.5),
+        buttons: filterBtnMetrics,
+        allButtonsWithinRow: filterBtnMetrics.length === 5 && filterBtnMetrics.every(function (b) { return b.withinRow && b.visible; }),
+        sortText: sortEl ? sortEl.textContent.trim() : '',
+        sortVisible: !!(sortRect && sortRect.width > 0 && sortRect.height > 0),
+        sortWithinRow: !!(sortRect && filterRect && sortRect.right <= filterRect.right + 0.5 && sortRect.left >= filterRect.left - 0.5)
+      },
+      detail: {
+        topVisible: detailTopVisible,
+        topWithinPanel: activeDetail ? !!(detailTopRect && withinPanel(detailTopRect)) : false,
+        topAboveScroll: !!(activeDetail && detailTopRect && detailScrollRect && detailTopRect.bottom <= detailScrollRect.top + 1.5),
+        actsVisible: detailActsVisible,
+        actsWithinPanel: activeDetail ? !!(detailActsRect && withinPanel(detailActsRect)) : false,
+        actsInViewport: activeDetail ? !!(detailActsRect && detailActsRect.left >= -0.5 && detailActsRect.right <= innerW + 0.5 && detailActsRect.top >= -0.5 && detailActsRect.bottom <= innerH + 0.5) : false,
+        actsBelowScroll: !!(activeDetail && detailActsRect && detailScrollRect && detailActsRect.top >= detailScrollRect.bottom - 1.5),
+        scrollWithinPanel: activeDetail ? withinPanel(detailScrollRect) : false,
+        scroll: detailScrollMetrics,
+        scrollNoHorizontalOverflow: activeDetail ? !!(detailScrollMetrics && detailScrollMetrics.noHorizontalOverflow) : true,
+        noteFull: detailNoteFullMetrics,
+        name: dName,
+        file: dFile,
+        rel: dRel
+      },
       recent: recentMetrics,
+      recentSummaryAlign: recentSummaryAlign,
       recentScrollHeight: recentMetrics ? recentMetrics.scrollHeight : 0,
       recentClientHeight: recentMetrics ? recentMetrics.clientHeight : 0,
       recentNoVerticalOverflow: recentMetrics ? recentMetrics.noVerticalOverflow : false,
       recentScrollable: recentMetrics ? recentMetrics.scrollable : false,
-      recentWithinPanel: activeNote ? withinPanel(recentRect) : !activeNote ? true : false,
+      recentWithinPanel: activeNote ? withinPanel(recentRect) : true,
       noteBoxWithinPanel: activeNote ? withinPanel(noteBoxRect) : true,
       textarea: taMetrics,
       openScroll: openScrollMetrics,
@@ -545,9 +703,10 @@ async function runRegression(ctx) {
       qSub: qSub,
       pathEllipsis: pathEllipsis,
       devicePixelRatio: window.devicePixelRatio,
-      quickCount: document.querySelectorAll('.qn-q-row').length,
+      quickCount: document.querySelectorAll('#qn-open-list .qn-q-row').length,
       recentCount: document.querySelectorAll('.qn-recent-row').length,
       legacyChipCount: document.querySelectorAll('.qn-chip').length,
+      legacyTagCount: document.querySelectorAll('.qn-tag, .qn-file-tag').length,
       peekCount: document.querySelectorAll('#qn-peek, .qn-peek').length
     };
   }
@@ -652,8 +811,8 @@ async function runRegression(ctx) {
       check(st && st.active && st.active.id === 'P201' && st.panelOpen === false && !Object.prototype.hasOwnProperty.call(st, 'hovered'),
         '重启后初始为关闭面板态且激活项目正确（无 hovered 字段）', JSON.stringify(st && { active: st.active && st.active.id, panelOpen: st.panelOpen, keys: Object.keys(st) }));
       const domRestart = await grabDom();
-      check(domRestart.panelHidden === true && domRestart.peekCount === 0 && domRestart.legacyChipCount === 0 && domRestart.tabs.active === 'note',
-        '重启后无 peek / 旧 chips，默认页签为速记', JSON.stringify({ panelHidden: domRestart.panelHidden, peek: domRestart.peekCount, tabs: domRestart.tabs }));
+      check(domRestart.panelHidden === true && domRestart.peekCount === 0 && domRestart.legacyChipCount === 0 && domRestart.legacyTagCount === 0 && domRestart.tabs.active === 'note' && domRestart.tabs.openCount === 9 && domRestart.openFilter === 'all',
+        '重启后无 peek / 旧 chips / 旧胶囊标签，默认页签为速记，快捷打开角标 9 且筛选默认全部', JSON.stringify({ panelHidden: domRestart.panelHidden, peek: domRestart.peekCount, taps: domRestart.tabs, filter: domRestart.openFilter }));
       return finish();
     }
 
@@ -695,13 +854,29 @@ async function runRegression(ctx) {
           '高 DPI ' + Math.round(expectedScale * 100) + '%：切到快捷打开页（页签生效且底栏可见）', JSON.stringify({ tab: openTabDom.activeTab, tabs: openTabDom.tabs, footer: openTabDom.footerVisible }));
         const auditOpen = await auditLayout('dpi' + Math.round(expectedScale * 100) + '_open');
         check(auditOpen.ok && auditOpen.activeTab === 'open' && auditOpen.panelNoVerticalOverflow && auditOpen.panelNoHorizontalOverflow && auditOpen.footerVisible && auditOpen.footerWithinPanel && auditOpen.footerInViewport && auditOpen.footerBottomLeInnerHeight &&
-          auditOpen.openScrollWithinPanel && auditOpen.openScrollAboveFooter && auditOpen.openScrollNoHorizontalOverflow && auditOpen.qName && auditOpen.qName.textOverflow === 'ellipsis' && auditOpen.pathEllipsis && auditOpen.pathEllipsis.textOverflow === 'ellipsis',
-          '高 DPI ' + Math.round(expectedScale * 100) + '%：快捷打开页无溢出、列表在底栏上方内部滚动且页脚完整可见',
-          JSON.stringify({ over: auditOpen.over, panelScrollHeight: auditOpen.panelScrollHeight, panelClientHeight: auditOpen.panelClientHeight, footerRect: auditOpen.footerRect, openScroll: auditOpen.openScroll, openScrollAboveFooter: auditOpen.openScrollAboveFooter, qName: auditOpen.qName, pathEllipsis: auditOpen.pathEllipsis }));
+          auditOpen.openScrollWithinPanel && auditOpen.openScrollAboveFooter && auditOpen.openScrollNoHorizontalOverflow && auditOpen.qName && auditOpen.qName.textOverflow === 'ellipsis' && auditOpen.pathEllipsis && auditOpen.pathEllipsis.textOverflow === 'ellipsis' &&
+          auditOpen.filters.visible && auditOpen.filters.withinPanel && auditOpen.filters.aboveOpenScroll && auditOpen.filters.noHorizontalOverflow && auditOpen.filters.allButtonsWithinRow && auditOpen.filters.sortVisible && auditOpen.filters.sortWithinRow && auditOpen.legacyTagCount === 0,
+          '高 DPI ' + Math.round(expectedScale * 100) + '%：快捷打开页无溢出、筛选行在列表上方完整可见、列表在底栏上方内部滚动且页脚完整可见',
+          JSON.stringify({ over: auditOpen.over, panelScrollHeight: auditOpen.panelScrollHeight, panelClientHeight: auditOpen.panelClientHeight, footerRect: auditOpen.footerRect, openScroll: auditOpen.openScroll, openScrollAboveFooter: auditOpen.openScrollAboveFooter, filters: auditOpen.filters, qName: auditOpen.qName, pathEllipsis: auditOpen.pathEllipsis }));
         await hideToastForShot();
         await sleep(80);
         const openShot = await captureBallPng('quicknote-open-dpi' + Math.round(expectedScale * 100) + '.png');
         check(openShot.bytes > 2000 && openShot.width > 0 && openShot.height > 0, '高 DPI ' + Math.round(expectedScale * 100) + '% 快捷打开页真实截图已保存', JSON.stringify(openShot));
+        // 高 DPI 下进入工程详情（超长名称工程），验证详情页无溢出且顶部返回 / 底部 2×2 固定可见
+        const detailClick = await clickRelRow(D_LONG_REL, '#qn-open-list .qn-q-row');
+        await sleep(140);
+        const auditDpiDetail = await auditLayout('dpi' + Math.round(expectedScale * 100) + '_detail');
+        check(!!detailClick && detailClick.ok && auditDpiDetail.ok && auditDpiDetail.activeTab === 'open' && auditDpiDetail.activeDetail === true && auditDpiDetail.tabs.detailOpen === true && auditDpiDetail.tabs.detailHidden === false &&
+          auditDpiDetail.panelNoVerticalOverflow && auditDpiDetail.panelNoHorizontalOverflow && auditDpiDetail.footerRequired === false && auditDpiDetail.footerVisible === false &&
+          auditDpiDetail.detail.topVisible && auditDpiDetail.detail.topWithinPanel && auditDpiDetail.detail.topAboveScroll &&
+          auditDpiDetail.detail.actsVisible && auditDpiDetail.detail.actsWithinPanel && auditDpiDetail.detail.actsInViewport && auditDpiDetail.detail.actsBelowScroll &&
+          auditDpiDetail.detail.scrollWithinPanel && auditDpiDetail.detail.scrollNoHorizontalOverflow &&
+          auditDpiDetail.detail.name && auditDpiDetail.detail.name.textOverflow === 'ellipsis' && auditDpiDetail.detail.file && auditDpiDetail.detail.file.textOverflow === 'ellipsis' &&
+          auditDpiDetail.detail.noteFull && auditDpiDetail.detail.noteFull.rect.height <= 121,
+          '高 DPI ' + Math.round(expectedScale * 100) + '%：工程详情页无溢出，顶部返回与底部 2×2 操作区固定可见，工程名/文件名单行省略',
+          JSON.stringify({ over: auditDpiDetail.over, detail: auditDpiDetail.detail, tabs: auditDpiDetail.tabs }));
+        await qjs('document.getElementById("qn-detail-back").click(); true');
+        await sleep(120);
         await switchTabReal('note');
         const wa = screen.getPrimaryDisplay().workArea;
         const b = ballWindow().getBounds();
@@ -744,33 +919,107 @@ async function runRegression(ctx) {
     check(ballWindow().isAlwaysOnTop() === true, '悬浮球窗口始终置顶');
     check(ballWindow().isResizable() === false, '悬浮球窗口不可手动缩放');
     const initDom = await grabDom();
-    check(initDom.panelHidden === true && initDom.peekCount === 0 && initDom.legacyChipCount === 0 && initDom.panelCount === 1,
-      '初始仅一个面板节点且隐藏（无 peek / 旧 chips）', JSON.stringify({ panelHidden: initDom.panelHidden, peek: initDom.peekCount, legacyChips: initDom.legacyChipCount, panelCount: initDom.panelCount }));
-    check(initDom.tabs.active === 'note' && initDom.tabs.noteSelected === true && initDom.tabs.openSelected === false && initDom.tabs.openCount === 3 && initDom.activeTab === 'note',
-      '初始双页签为「速记 / 快捷打开」，默认速记页，快捷打开角标 3', JSON.stringify(initDom.tabs));
-    check(initDom.countText === '0 / 2000' && initDom.hintText === 'Enter 换行 · Ctrl+Enter 保存' && initDom.saveBtnText === '记下' && initDom.noteBoxVisible === false && initDom.footerVisible === false,
-      '初始计数 / 提示 / 记下按钮文案正确，面板隐藏时速记与底栏不可见', JSON.stringify({ count: initDom.countText, hint: initDom.hintText, save: initDom.saveBtnText, noteBox: initDom.noteBoxVisible, footer: initDom.footerVisible }));
+    check(initDom.panelHidden === true && initDom.peekCount === 0 && initDom.legacyChipCount === 0 && initDom.legacyTagCount === 0 && initDom.panelCount === 1,
+      '初始仅一个面板节点且隐藏（无 peek / 旧 chips / 旧胶囊标签）', JSON.stringify({ panelHidden: initDom.panelHidden, peek: initDom.peekCount, legacyChips: initDom.legacyChipCount, legacyTags: initDom.legacyTagCount, panelCount: initDom.panelCount }));
+    check(initDom.tabs.active === 'note' && initDom.tabs.noteSelected === true && initDom.tabs.openSelected === false && initDom.tabs.openCount === 9 && initDom.activeTab === 'note',
+      '初始双页签为「速记 / 快捷打开」，默认速记页，快捷打开角标=全部工程总数 9', JSON.stringify(initDom.tabs));
+    check(initDom.countText === '0 / 2000' && initDom.hintText === 'Enter 换行 · Ctrl+Enter 保存' && initDom.saveBtnText === '保存' && initDom.noteBoxVisible === false && initDom.footerVisible === false,
+      '初始计数 / 提示 / 保存按钮文案正确，面板隐藏时速记与底栏不可见', JSON.stringify({ count: initDom.countText, hint: initDom.hintText, save: initDom.saveBtnText, noteBox: initDom.noteBoxVisible, footer: initDom.footerVisible }));
     check(initDom.theme === 'light' && initDom.accent === 'jade' && initDom.font === 'standard' && initDom.density === 'standard', '初始外观跟随配置（浅色 / jade / standard）', JSON.stringify(initDom.app));
     check(initDom.projName === '星河汽车TVC' && initDom.projId === 'P201', '头部显示当前激活项目 P201 星河汽车TVC', JSON.stringify({ name: initDom.projName, id: initDom.projId }));
     check(initDom.ballChar === '星' && initDom.ballInactive === false && initDom.dotHidden === false, '球面显示激活项目首字 + 绿点', JSON.stringify({ char: initDom.ballChar, inactive: initDom.ballInactive, dotHidden: initDom.dotHidden }));
     const ballRect0 = await qjs('window.__qn.ballRect()');
     check(Math.round(ballRect0.width) === 60 && Math.round(ballRect0.height) === 60, '球视觉尺寸 60px', JSON.stringify(ballRect0));
     check(initDom.currentClass.indexOf('is-none') >= 0 && initDom.currentText === '未检测到当前打开的工程', '未上报时显示「未检测到当前打开的工程」', initDom.currentText);
-    check(initDom.targetDisabled === false && initDom.targetValue === '' && initDom.targetOptions.length === 6 && initDom.targetOptions[0].text === '请选择工程', '未检测到当前打开工程时目标下拉置空（首项请选择工程 + 5 个已扫描工程）', JSON.stringify({ value: initDom.targetValue, opts: initDom.targetOptions.map(o => o.text) }));
-    check(initDom.placeholder === '先选择要记到的工程，再记一笔…', '无目标时 placeholder 正确', initDom.placeholder);
-    check(initDom.targetOptions.some(o => o.text.indexOf('主工程 · ') === 0) && initDom.targetOptions.some(o => o.text.indexOf('重点 · ') === 0), '目标下拉带主工程 / 重点标识');
+    check(initDom.targetDisabled === false && initDom.targetValue === '' && initDom.targetOptions.length === 10 && initDom.targetOptions[0].text === '请选择工程',
+      '未检测到当前打开工程时目标下拉置空（首项请选择工程 + 9 个已扫描工程）', JSON.stringify({ value: initDom.targetValue, count: initDom.targetOptions.length, opts: initDom.targetOptions.map(o => o.text) }));
+    check(initDom.placeholder === '先选择要写备注的工程…', '无目标时 placeholder 为「先选择要写备注的工程…」', initDom.placeholder);
+    check(initDom.targetOptions.some(o => o.text === '主合成 · V05（主工程）') && initDom.targetOptions.some(o => o.text === '产品镜头 · V03（重点）') &&
+      initDom.targetOptions.some(o => o.text === '预演小样 · V01（测试）') && initDom.targetOptions.some(o => o.text === '备选合成 · V01') &&
+      initDom.targetOptions.every(o => o.text.indexOf('记一笔') < 0 && o.text.indexOf('记到') < 0),
+      '目标下拉使用简化显示名 + （主工程）/（重点）/（测试），不含旧「记一笔/记到」措辞', JSON.stringify(initDom.targetOptions.map(o => o.text)));
     check(initDom.recentRows.length === 3 && initDom.recentRows[0].relPath === winRel(A_MAIN_REL) && initDom.recentRows[1].relPath === winRel(A_C4D_REL) && initDom.recentRows[2].relPath === winRel(A_ALT_REL),
       '最近备注最多 3 条且按备注时间倒序（原多行备注摘要取最后一行）', JSON.stringify(initDom.recentRows.map(r => ({ rel: r.relPath, summary: r.summary, time: r.time }))));
-    check(initDom.recentRows[0].summary === '第二行：客户确认版本' && initDom.recentRows[0].markTag === '主工程' && initDom.recentRows[0].fileTag === '星河汽车_AE_主合成_V05_凯文.aep' && initDom.recentRows[0].title.indexOf('主工程：最终合成输出') >= 0 && initDom.recentRows[0].title.indexOf('第二行：客户确认版本') >= 0,
-      '最近备注行显示时间 + 最后非空行摘要 + 工程文件名标签，title 含完整备注', JSON.stringify(initDom.recentRows[0]));
-    check(initDom.recentRows[1].markTag === '重点' && initDom.recentRows[2].markTag === '', '最近备注标签区分主工程 / 重点 / 普通', JSON.stringify(initDom.recentRows.map(r => r.markTag)));
+    check(initDom.recentRows[0].displayName === '主合成 · V05' && initDom.recentRows[0].summary === '第二行：客户确认版本' &&
+      initDom.recentRows[0].time === '12-17 09:00' &&
+      initDom.recentRows[0].markClass === 'mark-main' && initDom.recentRows[0].markTitle === '主工程' && initDom.recentRows[0].markHasSvg === true &&
+      initDom.recentRows[0].softTitle === 'After Effects' && initDom.recentRows[0].softSrc && !initDom.recentRows[0].softEmpty &&
+      initDom.recentRows[0].title.indexOf('星河汽车_AE_主合成_V05_凯文.aep') >= 0 && initDom.recentRows[0].title.indexOf('主工程：最终合成输出') >= 0 && initDom.recentRows[0].title.indexOf('第二行：客户确认版本') >= 0 &&
+      initDom.recentRows[0].hasLegacyTag === false && initDom.recentRows[0].markTag === '' && initDom.recentRows[0].fileTag === '',
+      '最近备注新卡片：简化显示名 + 备注时间 + 摘要 + 左侧 SVG 标记 + 右侧软件图标，整卡 title 含完整文件名与全文备注，无旧标签胶囊', JSON.stringify(initDom.recentRows[0]));
+    check(initDom.recentRows[1].displayName === '产品镜头 · V03' && initDom.recentRows[1].markClass === 'mark-key' && initDom.recentRows[1].markTitle === '重点' && initDom.recentRows[1].softTitle === 'Cinema 4D' &&
+      initDom.recentRows[2].displayName === '备选合成 · V01' && initDom.recentRows[2].markClass === 'mark-none' && initDom.recentRows[2].markTitle === '普通工程' && initDom.recentRows[2].softTitle === 'After Effects' && initDom.recentRows[2].markHasSvg === true,
+      '最近备注标记图标区分主工程 / 重点 / 普通（普通为空心圆），并显示对应软件图标', JSON.stringify(initDom.recentRows.map(r => ({ dn: r.displayName, mark: r.markClass, mt: r.markTitle, soft: r.softTitle }))));
     const initQuick = initDom.quickRows;
-    check(initQuick.length === 3 && initQuick.filter(q => q.group === 'main').length === 1 && initQuick.filter(q => q.group === 'key').length === 2 &&
-      initQuick.every(q => q.current === false && q.now === '') && initQuick.some(q => q.relPath === winRel(A_MAIN_REL) && q.group === 'main' && q.tag === '主工程' && q.sub === 'After Effects 工程 · .aep') &&
-      initQuick.some(q => q.relPath === winRel(A_C4D_REL) && q.group === 'key' && q.tag === '重点' && q.sub === 'Cinema 4D 工程 · .c4d') &&
-      initQuick.some(q => q.relPath === winRel(A_BL_REL) && q.group === 'key' && q.sub === 'Blender 工程 · .blend'),
-      '快捷打开页主工程 / 重点工程分组与类型说明正确，未上报当前时无高亮', JSON.stringify(initQuick));
+    const quickKindTitle = { [A_MAIN_REL]: 'After Effects', [A_C4D_REL]: 'Cinema 4D', [A_ALT_REL]: 'After Effects', [A_BL_REL]: 'Blender', [A_TEST_REL]: 'After Effects', [A_NONSTD_REL]: 'Cinema 4D', [A_PR_REL]: 'Premiere Pro', [A_BL_CG_REL]: 'Blender', [A_PR_OLD_REL]: 'Premiere Pro' };
+    const quickMarkClass = { [A_MAIN_REL]: 'mark-main', [A_C4D_REL]: 'mark-key', [A_BL_REL]: 'mark-key', [A_TEST_REL]: 'mark-test', [A_NONSTD_REL]: 'mark-key' };
+    const quickMarkTitle = { [A_MAIN_REL]: '主工程', [A_C4D_REL]: '重点', [A_BL_REL]: '重点', [A_TEST_REL]: '测试', [A_NONSTD_REL]: '重点' };
+    check(initQuick.length === 9 && JSON.stringify(initQuick.map(q => q.relPath)) === JSON.stringify(A_QUICK_ORDER.map(winRel)),
+      '快捷打开页包含全部扫描工程（9 条），整表按修改时间倒序，相同 mtime 用文件名排序兜底（不再分组/主工程优先）', JSON.stringify(initQuick.map(q => ({ rel: q.relPath, sub: q.sub }))));
+    check(initQuick.every(q => q.displayName === A_QUICK_DISPLAY[q.relPath.replace(/\\/g, '/')] && q.name === q.displayName && q.fileName === A_QUICK_FILES[q.relPath.replace(/\\/g, '/')] &&
+      q.current === false && q.now === '' && q.title === q.fileName &&
+      q.markClass === (quickMarkClass[q.relPath.replace(/\\/g, '/')] || 'mark-none') &&
+      q.markTitle === (quickMarkTitle[q.relPath.replace(/\\/g, '/')] || '普通工程') &&
+      q.markHasSvg === true && q.softTitle === quickKindTitle[q.relPath.replace(/\\/g, '/')] && q.softSrc && !q.softEmpty &&
+      q.hasLegacyTag === false && q.tag === '' && q.sub.indexOf('修改于 ') === 0 && q.sub.indexOf('—') < 0),
+      '快捷打开行：简化显示名 + 标记图标 + 软件图标 + 「修改于 {mtimeLabel}」第二行，title 保留完整文件名，无旧标签胶囊', JSON.stringify(initQuick.map(q => ({ dn: q.displayName, mark: q.markClass, soft: q.softTitle, sub: q.sub, title: q.title }))));
+    check(initQuick.some(q => q.relPath === winRel(A_TEST_REL) && q.markClass === 'mark-test' && q.markTitle === '测试' && q.softTitle === 'After Effects'),
+      '草稿目录未建备注条目的工程默认标记为测试（烧瓶图标）', JSON.stringify(initQuick.find(q => q.relPath === winRel(A_TEST_REL))));
+    check(initQuick.some(q => q.relPath === winRel(A_NONSTD_REL) && q.displayName === '灯光测试_最终版' && q.softTitle === 'Cinema 4D') &&
+      initQuick.some(q => q.relPath === winRel(A_PR_REL) && q.displayName === '预告版 · V02' && q.softTitle === 'Premiere Pro') &&
+      initQuick.some(q => q.relPath === winRel(A_PR_OLD_REL) && q.displayName === '花絮剪辑 · V03' && q.softTitle === 'Premiere Pro') &&
+      initQuick.some(q => q.relPath === winRel(A_BL_CG_REL) && q.displayName === '灯光 · V02' && q.softTitle === 'Blender'),
+      '显示名规则：AE/C4D/BL(_CG_) 标准名、PR 新/旧模板、非标准原名去扩展名', JSON.stringify(initQuick.map(q => ({ rel: q.relPath, dn: q.displayName }))));
+    check(initDom.filters.length === 5 && initDom.filters.map(f => f.filter).join(',') === 'all,main,key,test,normal' &&
+      initDom.filters.map(f => f.count).join(',') === '9,1,3,1,4' &&
+      initDom.filters.map(f => f.label).join(',') === '全部,主工程,重点,测试,普通' &&
+      initDom.filters.every(f => !!f.title) &&
+      initDom.filters.filter(f => f.pressed && f.active).length === 1 && initDom.filters[0].pressed && initDom.filters[0].active && initDom.openFilter === 'all',
+      '快捷打开筛选行 5 个按钮 + 计数（全部 9 / 主工程 1 / 重点 3 / 测试 1 / 普通 4），默认选中「全部」且 aria-pressed 正确',
+      JSON.stringify(initDom.filters));
     check(initDom.allText === '全部项目 · 4' && initDom.allCount === '4' && initDom.homeDisabled === false && initDom.allDisabled === false, '底栏显示打开项目主页与全部项目 · 4', JSON.stringify({ all: initDom.allText, homeDisabled: initDom.homeDisabled }));
+
+    /* ---------- quicknote-core 纯函数：简化显示名 / mtime 缺省 / 新错误文案 ---------- */
+    {
+      const nameCases = [
+        ['星河汽车_AE_主合成_V05_凯文.aep', 'AE', '主合成 · V05'],
+        ['星河汽车_CG_产品镜头_V03_凯文.c4d', 'C4D', '产品镜头 · V03'],
+        ['星河汽车_CG_灯光_V02_凯文.blend', 'BL', '灯光 · V02'],
+        ['星河汽车_BL_灯光_V02_凯文.blend', 'BL', '星河汽车_BL_灯光_V02_凯文'],
+        ['星河汽车_预告版_V02_20261214_凯文.prproj', 'PR', '预告版 · V02'],
+        ['星河汽车_花絮剪辑_V03_凯文.prproj', 'PR', '花絮剪辑 · V03'],
+        ['灯光测试_最终版.c4d', 'C4D', '灯光测试_最终版'],
+        ['工程.最终.v2.c4d', 'C4D', '工程.最终.v2'],
+        ['星河汽车_AE_主合成_VF_凯文.aep', 'AE', '主合成 · VF'],
+        ['星河汽车_AE_主合成_V05_02_凯文.aep', 'AE', '主合成 · V05_02']
+      ];
+      const nameGot = nameCases.map(c => core.engineeringDisplayName(c[0], c[1]));
+      check(nameCases.every((c, i) => nameGot[i] === c[2]), 'quicknote-core.engineeringDisplayName：AE / C4D / BL(_CG_) / PR 新旧模板 / 非标准 / 多扩展名显示名规则正确', JSON.stringify({ names: nameGot }));
+      check(core.parseEngineeringName('星河汽车_AE_主合成_V05_凯文', 'AE').matched === true && core.parseEngineeringName('星河汽车_AE_主合成_V05_凯文', 'AE').content === '主合成' &&
+        core.parseEngineeringName('星河汽车_AE_主合成_V05_凯文', 'AE').version === 'V05' && core.parseEngineeringName('星河汽车_AE_主合成_V05_凯文', 'AE').author === '凯文',
+        'quicknote-core.parseEngineeringName 与主窗口改名规则同口径（导出可复用）');
+      const nowForCore = Date.now();
+      const missingMtimeRows = core.buildRecentNotes(
+        [{ relPath: '03_AE合成工程/01_主工程文件/项目_AE_合成_V01_凯文.aep', kind: 'AE', star: '', note: '缺 mtime 备注', updatedAt: '2026-12-19 10:00' }],
+        [{ relPath: '03_AE合成工程/01_主工程文件/项目_AE_合成_V01_凯文.aep', fileName: '项目_AE_合成_V01_凯文.aep', kind: 'AE', mark: '', mtimeMs: 0, mtimeLabel: '' }],
+        3, nowForCore
+      );
+      const statlessRows = core.buildRecentNotes(
+        [{ relPath: '99_临时/工程_AE_校验_V01_凯文.aep', kind: 'AE', star: 'key', note: '无扫描行', updatedAt: '2026-12-19 10:00' }],
+        [], 3, nowForCore
+      );
+      check(missingMtimeRows.length === 1 && missingMtimeRows[0].displayName === '合成 · V01' && missingMtimeRows[0].mtimeMs === 0 && missingMtimeRows[0].mtimeLabel === '' && missingMtimeRows[0].timeLabel === core.formatTimeLabel(core.parseTimestampMs('2026-12-19 10:00'), nowForCore),
+        'buildRecentNotes：缺 mtime 时 mtimeMs=0 / mtimeLabel 空且不崩溃，仍产出 displayName 与备注 timeLabel', JSON.stringify(missingMtimeRows[0]));
+      check(statlessRows.length === 1 && statlessRows[0].displayName === '校验 · V01' && statlessRows[0].mark === 'key' && statlessRows[0].mtimeMs === 0 && statlessRows[0].mtimeLabel === '',
+        'buildRecentNotes：无扫描行时从文件名推导 displayName，mark/kind 回退备注条目，mtime 缺省为空', JSON.stringify(statlessRows[0]));
+      const tooLong = core.appendQuickNote('', '超'.repeat(2001), 2000);
+      const emptyNote = core.appendQuickNote('原备注', '   ', 2000);
+      const okNote = core.appendQuickNote('原备注', ' 新内容 ', 2000);
+      check(tooLong.ok === false && tooLong.code === 'too_long' && tooLong.error === '该工程备注超过 2000 字上限，请到主窗口整理后再添加' &&
+        emptyNote.ok === false && emptyNote.error === '请输入备注内容' && okNote.ok === true && okNote.note === '原备注\n新内容',
+        'appendQuickNote：空输入 / 超 2000 字使用新文案，合法输入仍以 \\n 追加且 trim', JSON.stringify({ tooLong, emptyNote, okNote }));
+      check(core.formatTimeLabel(0, nowForCore) === '' && core.formatTimeLabel(NaN, nowForCore) === '', 'formatTimeLabel 对 0 / NaN 返回空串（mtime 兜底显示「—」）');
+    }
 
     /* ---------- 悬停小球的视觉反馈：无悬停卡 / 无 peek / 不改窗口状态 ---------- */
     {
@@ -823,15 +1072,15 @@ async function runRegression(ctx) {
       const defaultAudit = await auditLayout('default_open');
       const footerNow = await footerMetrics();
       details.defaultFooter = footerNow;
-      check(!!footerNow && footerNow.footerVisible === false && footerNow.panelNoVerticalOverflow && defaultAudit.activeTab === 'note' && defaultAudit.tabs.openCount === 3,
+      check(!!footerNow && footerNow.footerVisible === false && footerNow.panelNoVerticalOverflow && defaultAudit.activeTab === 'note' && defaultAudit.tabs.openCount === 9,
         '默认速记页：底栏隐藏（属于快捷打开页），面板容器无纵向溢出',
         JSON.stringify({ footerNow, activeTab: defaultAudit.activeTab, tabs: defaultAudit.tabs }));
       check(defaultAudit.ok && defaultAudit.panelNoHorizontalOverflow && defaultAudit.panelNoVerticalOverflow &&
         defaultAudit.recentCount === 3 && defaultAudit.noteBoxWithinPanel && defaultAudit.textarea && defaultAudit.textarea.withinPanel &&
         defaultAudit.textarea.height === 112 && defaultAudit.textarea.minHeight === '112px' && defaultAudit.textarea.maxHeight === '200px' &&
-        defaultAudit.textarea.valueLength === 0 && defaultAudit.recent && defaultAudit.recent.visible && defaultAudit.quickCount === 3,
-        '默认密度 3 条最近备注：速记页无横向/纵向溢出，textarea 112px 自适应起点，最近备注 3 条在面板内',
-        JSON.stringify({ ok: defaultAudit.ok, over: defaultAudit.over, panelScrollHeight: defaultAudit.panelScrollHeight, panelClientHeight: defaultAudit.panelClientHeight, panelScrollWidth: defaultAudit.panelScrollWidth, panelClientWidth: defaultAudit.panelClientWidth, recentCount: defaultAudit.recentCount, recent: defaultAudit.recent, textarea: defaultAudit.textarea, noteBoxWithinPanel: defaultAudit.noteBoxWithinPanel }));
+        defaultAudit.textarea.valueLength === 0 && defaultAudit.recent && defaultAudit.recent.visible && defaultAudit.quickCount === 9 && defaultAudit.legacyTagCount === 0,
+        '默认密度 3 条最近备注：速记页无横向/纵向溢出，textarea 112px 自适应起点，最近备注 3 条在面板内，快捷打开列表 9 条',
+        JSON.stringify({ ok: defaultAudit.ok, over: defaultAudit.over, panelScrollHeight: defaultAudit.panelScrollHeight, panelClientHeight: defaultAudit.panelClientHeight, panelScrollWidth: defaultAudit.panelScrollWidth, panelClientWidth: defaultAudit.panelClientWidth, recentCount: defaultAudit.recentCount, recent: defaultAudit.recent, textarea: defaultAudit.textarea, noteBoxWithinPanel: defaultAudit.noteBoxWithinPanel, quickCount: defaultAudit.quickCount }));
       check(defaultAudit.textarea && defaultAudit.textarea.height >= 112 && defaultAudit.textarea.height <= 200, '默认 textarea 高度在 112–200px 范围内', JSON.stringify(defaultAudit.textarea));
     }
 
@@ -953,7 +1202,7 @@ async function runRegression(ctx) {
     await sleep(160);
     {
       const dom = await grabDom();
-      check(dom.targetValue === '' && dom.placeholder === '先选择要记到的工程，再记一笔…', '打开面板：未检测到当前打开工程时目标为空、不默认最近备注工程', JSON.stringify({ value: dom.targetValue, ph: dom.placeholder }));
+      check(dom.targetValue === '' && dom.placeholder === '先选择要写备注的工程…', '打开面板：未检测到当前打开工程时目标为空、不默认最近备注工程', JSON.stringify({ value: dom.targetValue, ph: dom.placeholder }));
       const rawBefore = readNotesFile(projA).raw;
       await setTextarea('未选工程不应保存');
       // 普通 Enter 仅换行，不保存、不弹错误（Enter 保存改为 Ctrl+Enter / 记下按钮）
@@ -964,7 +1213,7 @@ async function runRegression(ctx) {
       await pressCtrlEnterReal();
       await sleep(120);
       const dom2 = await grabDom();
-      check(dom2.error === '请先选择要记到哪个工程' && !dom2.errorHidden, '未选工程 Ctrl+Enter：不保存并提示「请先选择要记到哪个工程」', dom2.error);
+      check(dom2.error === '请先选择要写备注的工程' && !dom2.errorHidden, '未选工程 Ctrl+Enter：不保存并提示「请先选择要写备注的工程」', dom2.error);
       check(dom2.textareaInvalid === true && dom2.targetInvalid === true && dom2.activeEl === 'qn-target', '未选工程提示：高亮速记框并聚焦目标下拉', JSON.stringify({ taInvalid: dom2.textareaInvalid, targetInvalid: dom2.targetInvalid, active: dom2.activeEl }));
       check(readNotesFile(projA).raw === rawBefore, '未选工程保存被拒未改动 .project_notes.json');
     }
@@ -974,7 +1223,7 @@ async function runRegression(ctx) {
     check(selMain.ok === true, '目标下拉可选中主工程');
     {
       const dom = await grabDom();
-      check(dom.errorHidden === true && dom.textareaInvalid === false && dom.placeholder === '记一笔到「星河汽车_AE_主合成_V05_凯文.aep」…', '选中目标后 placeholder 显示目标工程名并清除错误', JSON.stringify({ ph: dom.placeholder, err: dom.error }));
+      check(dom.errorHidden === true && dom.textareaInvalid === false && dom.placeholder === '给「主合成 · V05」写备注…', '选中目标后 placeholder 显示目标简化名并清除错误', JSON.stringify({ ph: dom.placeholder, err: dom.error }));
       const rawBefore = readNotesFile(projA).raw;
       // 使用真实键盘事件验证 Enter / Shift+Enter 换行不保存
       await clearTextarea();
@@ -1010,7 +1259,7 @@ async function runRegression(ctx) {
       await pressCtrlEnterReal();
       await sleep(140);
       domNow = await grabDom();
-      check(domNow.error === '请输入要记的内容' && readNotesFile(projA).raw === rawBefore, '空白输入 Ctrl+Enter 拒绝保存并提示', domNow.error);
+      check(domNow.error === '请输入备注内容' && readNotesFile(projA).raw === rawBefore, '空白输入 Ctrl+Enter 拒绝保存并提示', domNow.error);
       await clearTextarea();
     }
 
@@ -1036,7 +1285,7 @@ async function runRegression(ctx) {
       await setTextarea(appendedText);
       await pressCtrlEnterReal();
       await waitFor(async () => (await qjs('document.getElementById("qn-note-input").value')) === '', 'Ctrl+Enter 保存后清空输入框', 5000);
-      await waitFor(async () => { const d = await grabDom(); return d.toast.indexOf('已记到「') === 0; }, '保存成功 toast', 3000).catch(() => {});
+      await waitFor(async () => { const d = await grabDom(); return d.toast.indexOf('已保存到「') === 0; }, '保存成功 toast', 3000).catch(() => {});
       const domAfter = await grabDom();
       const afterFile = findNoteItem(projA, A_MAIN_REL);
       const item = afterFile.item;
@@ -1046,10 +1295,12 @@ async function runRegression(ctx) {
       check(item && item.star === 'main' && item.kind === 'AE', '保存备注保留原 star / kind 字段', JSON.stringify({ star: item && item.star, kind: item && item.kind }));
       check(item && !!item.noteUpdatedAt && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(item.noteUpdatedAt), '备注文本变化时写入秒级 noteUpdatedAt', item && item.noteUpdatedAt);
       check(afterFile.nf.bom === true, '写回保留 .project_notes.json BOM');
-      check(domAfter.textareaValue === '' && domAfter.toast.indexOf('已记到「星河汽车_AE_主合成_V05_凯文.aep」') === 0, '保存成功清空输入并 toast「已记到工程名」', JSON.stringify({ toast: domAfter.toast }));
+      check(domAfter.textareaValue === '' && domAfter.toast.indexOf('已保存到「主合成 · V05」') === 0, '保存成功清空输入并 toast「已保存到「简化显示名」」', JSON.stringify({ toast: domAfter.toast }));
       check(domAfter.recentRows.length === 3 && domAfter.recentRows[0].relPath === winRel(A_MAIN_REL) && domAfter.recentRows[0].summary === '第二行新增' &&
-        domAfter.recentRows[0].title === expectedMainNote && domAfter.recentRows[0].time !== '12-17 09:00',
-        '保存后最近备注刷新：该工程排第一、摘要取最后一行、title 保留完整备注', JSON.stringify(domAfter.recentRows[0]));
+        domAfter.recentRows[0].displayName === '主合成 · V05' && domAfter.recentRows[0].markClass === 'mark-main' && domAfter.recentRows[0].softTitle === 'After Effects' &&
+        domAfter.recentRows[0].title.indexOf('星河汽车_AE_主合成_V05_凯文.aep') === 0 && domAfter.recentRows[0].title.indexOf(expectedMainNote) > 0 &&
+        domAfter.recentRows[0].time !== '12-17 09:00',
+        '保存后最近备注刷新：该工程排第一、显示简化名、摘要取最后一行、title 含完整文件名与完整备注', JSON.stringify(domAfter.recentRows[0]));
       const memoPath = path.join(projA, '工程备忘.txt');
       const memo = fs.existsSync(memoPath) ? fs.readFileSync(memoPath, 'utf8') : '';
       details.memoSnippet = memo.slice(0, 500);
@@ -1074,8 +1325,8 @@ async function runRegression(ctx) {
       await waitFor(async () => (await grabDom()).error.indexOf('2000') >= 0, '超限错误提示', 3000).catch(() => {});
       const dom = await grabDom();
       const afterItem = findNoteItem(projA, A_C4D_REL).item;
-      check(dom.error.indexOf('追加后会超过 2000 字上限，请到主窗口整理这条备注') >= 0 && dom.errorHidden === false,
-        '追加合并后超过 2000 字拒绝保存并提示去主窗口整理', dom.error);
+      check(dom.error === '该工程备注超过 2000 字上限，请到主窗口整理后再添加' && dom.errorHidden === false,
+        '追加合并后超过 2000 字拒绝保存并提示「该工程备注超过 2000 字上限，请到主窗口整理后再添加」', dom.error);
       check(dom.textareaValue.length === 2000 && dom.textareaInvalid === true, '超限时保留用户输入并高亮速记框');
       check(readNotesFile(projA).raw === rawBefore && afterItem && afterItem.note === beforeItem.note, '超限拒绝时不写入 .project_notes.json');
       await setTextarea('');
@@ -1147,10 +1398,10 @@ async function runRegression(ctx) {
       const uiOkNote = '恢复后界面保存正常';
       await setTextarea(uiOkNote);
       await pressCtrlEnterReal();
-      await waitFor(async () => { const d = await grabDom(); return d.toast.indexOf('已记到「') === 0 && d.textareaValue === ''; }, '恢复后普通保存成功 toast', 3000).catch(() => {});
+      await waitFor(async () => { const d = await grabDom(); return d.toast.indexOf('已保存到「') === 0 && d.textareaValue === ''; }, '恢复后普通保存成功 toast', 3000).catch(() => {});
       const domOk = await grabDom();
       const afterUiOk = findNoteItem(projA, A_MAIN_REL).item;
-      check(domOk.toast.indexOf('已记到「星河汽车_AE_主合成_V05_凯文.aep」') === 0 && domOk.toastErr === false && domOk.error === '' && !!afterUiOk && afterUiOk.note === beforeUiOk.note + '\n' + uiOkNote,
+      check(domOk.toast.indexOf('已保存到「主合成 · V05」') === 0 && domOk.toastErr === false && domOk.error === '' && !!afterUiOk && afterUiOk.note === beforeUiOk.note + '\n' + uiOkNote,
         '恢复后界面保存显示普通成功提示且不再报 工程备忘.txt 同步失败', JSON.stringify({ toast: domOk.toast, toastErr: domOk.toastErr, err: domOk.error }));
     }
 
@@ -1167,14 +1418,14 @@ async function runRegression(ctx) {
       check(dom.projName === '未激活项目' && dom.projIdHidden === true && dom.inactiveHidden === false && dom.inactiveText.indexOf('切换激活项目') >= 0, '未激活时头部与提示引导选择项目', JSON.stringify({ name: dom.projName, hint: dom.inactiveText }));
       check(dom.pathText === '未选择项目' && dom.pathEmpty === true && dom.openFolderDisabled === true && dom.copyPathDisabled === true, '未激活时路径行禁用打开目录/复制路径');
       check(dom.ballInactive === true && dom.ballChar === '?' && dom.dotHidden === true, '未激活时球面显示虚线风格「?」且无绿点', JSON.stringify({ char: dom.ballChar, inactive: dom.ballInactive, dotHidden: dom.dotHidden }));
-      check(dom.targetDisabled === true && dom.targetValue === '' && dom.placeholder === '先选择要记到的工程，再记一笔…' && dom.homeDisabled === true, '未激活时目标下拉禁用、placeholder 提示、主页按钮禁用', JSON.stringify({ targetDisabled: dom.targetDisabled, ph: dom.placeholder }));
+      check(dom.targetDisabled === true && dom.targetValue === '' && dom.placeholder === '先选择要写备注的工程…' && dom.homeDisabled === true, '未激活时目标下拉禁用、placeholder 提示、主页按钮禁用', JSON.stringify({ targetDisabled: dom.targetDisabled, ph: dom.placeholder }));
       const rawBefore = readNotesFile(projA).raw;
       await setTextarea('未激活不应保存');
       await pressCtrlEnterReal();
       await sleep(140);
       const dom2 = await grabDom();
       const stInactive = await qstate();
-      check(dom2.error === '请先选择要记到哪个工程' && dom2.textareaInvalid === true && dom2.activeEl === 'qn-switch-btn' && readNotesFile(projA).raw === rawBefore,
+      check(dom2.error === '请先选择要写备注的工程' && dom2.textareaInvalid === true && dom2.activeEl === 'qn-switch-btn' && readNotesFile(projA).raw === rawBefore,
         '未激活 Ctrl+Enter 拒绝保存并引导到切换激活项目', JSON.stringify({ err: dom2.error, active: dom2.activeEl, panelHidden: dom2.panelHidden, errorHidden: dom2.errorHidden, taInvalid: dom2.textareaInvalid, rawSame: readNotesFile(projA).raw === rawBefore, statePanelOpen: stInactive.panelOpen, stateActive: stInactive.active && stInactive.active.id }));
       // 打开切换菜单
       await qjs('document.getElementById("qn-switch-btn").click()');
@@ -1199,8 +1450,21 @@ async function runRegression(ctx) {
       check(dom.textareaValue === '' && dom.countText === '0 / 2000', '切换激活项目（activeKey 变化）清空未保存草稿并重置计数', JSON.stringify({ value: dom.textareaValue, count: dom.countText }));
       check(dom.targetDisabled === true && dom.targetOptions.length === 1 && dom.targetOptions[0].text === '当前项目还没有扫描到工程' && dom.placeholder === '当前项目还没有扫描到工程',
         '项目无工程：下拉禁用并提示当前项目还没有扫描到工程', JSON.stringify({ opts: dom.targetOptions, ph: dom.placeholder }));
-      check(dom.recentRows.length === 0 && dom.quickRows.length === 0 && dom.mainEmptyText === '暂无主工程标记' && dom.keyEmptyText === '暂无重点工程标记' && dom.tabs.openCount === 0,
-        '无工程项目最近备注为空、快捷打开两组均显示空态「暂无主工程标记 / 暂无重点工程标记」', JSON.stringify({ recent: dom.recentRows.length, quick: dom.quickRows.length, main: dom.mainEmptyText, key: dom.keyEmptyText, count: dom.tabs.openCount }));
+      check(dom.recentRows.length === 0 && dom.quickRows.length === 0 && dom.recentEmptyText === '还没有工程备注，写一条吧' && dom.filters.map(f => f.count).join(',') === '0,0,0,0,0' && dom.tabs.openCount === 0,
+        '无工程项目最近备注显示新空态、快捷打开 5 类筛选计数均为 0 且角标 0', JSON.stringify({ recent: dom.recentRows.length, quick: dom.quickRows.length, recentEmpty: dom.recentEmptyText, filters: dom.filters.map(f => f.count), count: dom.tabs.openCount }));
+      {
+        const domNoOpen = await switchTabReal('open');
+        check(domNoOpen.openEmptyHidden === false && domNoOpen.openEmptyText === '当前项目还没有扫描到工程' && domNoOpen.quickRows.length === 0 && domNoOpen.filters.every(f => f.pressed === false || f.filter === 'all'),
+          '无工程项目快捷打开页显示空态「当前项目还没有扫描到工程」', JSON.stringify({ empty: domNoOpen.openEmptyText, filter: domNoOpen.openFilter }));
+        await qjs('document.querySelector(\'#qn-open-filters [data-qn-filter="test"]\').click(); true');
+        await sleep(80);
+        const domTestEmpty = await grabDom();
+        check(domTestEmpty.openFilter === 'test' && domTestEmpty.openEmptyHidden === false && domTestEmpty.openEmptyText === '这个项目还没有测试工程' && domTestEmpty.quickRows.length === 0 && domTestEmpty.filters.filter(f => f.pressed && f.active).length === 1 && domTestEmpty.filters.find(f => f.filter === 'test').pressed === true,
+          '筛选到 0 条时显示对应空态「这个项目还没有测试工程」且 aria-pressed 切换', JSON.stringify({ empty: domTestEmpty.openEmptyText, filters: domTestEmpty.filters }));
+        await qjs('document.querySelector(\'#qn-open-filters [data-qn-filter="all"]\').click(); true');
+        await sleep(60);
+        await switchTabReal('note');
+      }
       const rawBefore = readNotesFile(projC).raw;
       await setTextarea('无工程不应保存');
       await pressCtrlEnterReal();
@@ -1232,13 +1496,13 @@ async function runRegression(ctx) {
       await sleep(240);
       const dom = await grabDom();
       details.currentActive = st.currentOpen;
-      check(st.currentOpen.status === 'active' && st.currentOpen.fileName === '星河汽车_AE_主合成_V05_凯文.aep' && st.currentOpen.engine === undefined, 'AE 上报命中当前激活项目主工程', JSON.stringify(st.currentOpen));
-      check(dom.currentClass.indexOf('is-active') >= 0 && dom.currentText.indexOf('当前工程：星河汽车_AE_主合成_V05_凯文.aep') >= 0 && dom.currentText.indexOf('AE 当前打开') >= 0 && dom.currentText.indexOf('当前工程') === 0,
-        '当前工程行（激活命中）：绿色当前工程 + AE 当前打开', dom.currentText);
+      check(st.currentOpen.status === 'active' && st.currentOpen.fileName === '星河汽车_AE_主合成_V05_凯文.aep' && st.currentOpen.displayName === '主合成 · V05' && st.currentOpen.kind === 'AE' && st.currentOpen.engine === undefined, 'AE 上报命中当前激活项目主工程（带 displayName/kind）', JSON.stringify(st.currentOpen));
+      check(dom.currentClass.indexOf('is-active') >= 0 && dom.currentMainText === '当前工程：主合成 · V05' && dom.currentMainTitle === relToFull(projA, A_MAIN_REL) && dom.currentPillText === 'AE 当前打开' && dom.currentText.indexOf('AE 当前打开') >= 0 && dom.currentText.indexOf('当前工程') === 0,
+        '当前工程提示条（激活命中）：显示简化工程名 + AE 当前打开，title 保留完整文件名', JSON.stringify({ main: dom.currentMainText, title: dom.currentMainTitle, pill: dom.currentPillText }));
       check(dom.targetValue === winRel(A_MAIN_REL), '命中当前打开工程时默认选中该工程', dom.targetValue);
-      check(dom.placeholder === '记一笔到「星河汽车_AE_主合成_V05_凯文.aep」…', '默认目标对应 placeholder 显示工程名', dom.placeholder);
-      check(dom.targetOptions.some(o => o.value === winRel(A_MAIN_REL) && o.text.indexOf('主工程 · ') === 0 && o.text.indexOf('· 当前打开') > 0), '目标下拉命中项带 主工程 + 当前打开 标识', JSON.stringify(dom.targetOptions));
-      check(dom.quickRows.some(q => q.relPath === winRel(A_MAIN_REL) && q.current === true && q.now === '打开中') && dom.quickRows.filter(q => q.current).length === 1, '快捷打开页当前打开工程高亮「打开中」', JSON.stringify(dom.quickRows));
+      check(dom.placeholder === '给「主合成 · V05」写备注…', '默认目标对应 placeholder 显示简化工程名', dom.placeholder);
+      check(dom.targetOptions.some(o => o.value === winRel(A_MAIN_REL) && o.text === '主合成 · V05（主工程） · 当前打开'), '目标下拉命中项 = 简化显示名 +（主工程）+ · 当前打开', JSON.stringify(dom.targetOptions));
+      check(dom.quickRows.some(q => q.relPath === winRel(A_MAIN_REL) && q.current === true && q.now === '打开中' && q.displayName === '主合成 · V05' && q.title === '星河汽车_AE_主合成_V05_凯文.aep · 当前打开') && dom.quickRows.filter(q => q.current).length === 1, '快捷打开页当前打开工程高亮「打开中」，title 带完整文件名 + 当前打开', JSON.stringify(dom.quickRows.filter(q => q.current)));
       check(dom.ballChar === '星' && dom.dotHidden === false, '有激活项目时球面显示首字 + 绿点（上报后保持）');
       await hideToastForShot();
       await sleep(60);
@@ -1263,8 +1527,8 @@ async function runRegression(ctx) {
       const stC4d = await waitQState(s => s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.host === 'c4d', 'C4D 成为最近活动', 5000);
       await sleep(220);
       let dom = await grabDom();
-      check(stC4d.currentOpen.fileName === '星河汽车_CG_产品镜头_V03_凯文.c4d', '多宿主：新的 C4D 上报覆盖 AE 为当前打开', JSON.stringify(stC4d.currentOpen));
-      check(dom.currentText.indexOf('当前工程：星河汽车_CG_产品镜头_V03_凯文.c4d') >= 0 && dom.currentText.indexOf('C4D 当前打开') >= 0, '当前工程行显示 C4D 当前打开', dom.currentText);
+      check(stC4d.currentOpen.fileName === '星河汽车_CG_产品镜头_V03_凯文.c4d' && stC4d.currentOpen.displayName === '产品镜头 · V03', '多宿主：新的 C4D 上报覆盖 AE 为当前打开', JSON.stringify(stC4d.currentOpen));
+      check(dom.currentMainText === '当前工程：产品镜头 · V03' && dom.currentPillText === 'C4D 当前打开', '当前工程提示条显示 C4D 简化名与 C4D 当前打开', JSON.stringify({ main: dom.currentMainText, pill: dom.currentPillText }));
       check(dom.targetValue === winRel(A_C4D_REL), '切换到 C4D 当前打开工程后默认目标随之切换', dom.targetValue);
       check(dom.quickRows.some(q => q.relPath === winRel(A_C4D_REL) && q.current && q.now === '打开中') && dom.quickRows.filter(q => q.current).length === 1, 'C4D 当前打开对应快捷打开行高亮');
       // 写入 Blender 更新 -> Blender 胜出
@@ -1273,14 +1537,14 @@ async function runRegression(ctx) {
       const stBl = await waitQState(s => s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.host === 'blender', 'Blender 成为最近活动', 5000);
       await sleep(220);
       dom = await grabDom();
-      check(stBl.currentOpen.fileName === '星河汽车_BL_灯光_V02_凯文.blend' && dom.currentText.indexOf('Blender 当前打开') >= 0, '多宿主：Blender 上报显示 Blender 当前打开', dom.currentText);
+      check(stBl.currentOpen.fileName === '星河汽车_BL_灯光_V02_凯文.blend' && stBl.currentOpen.displayName === '星河汽车_BL_灯光_V02_凯文' && dom.currentMainText === '当前工程：星河汽车_BL_灯光_V02_凯文' && dom.currentPillText === 'Blender 当前打开', '多宿主：Blender 上报显示 Blender 简化名与 Blender 当前打开', JSON.stringify({ main: dom.currentMainText, pill: dom.currentPillText }));
       check(dom.targetValue === winRel(A_BL_REL), 'Blender 当前打开成为默认目标', dom.targetValue);
       // 删除 Blender 状态文件 -> 回退 C4D
       removeStatus('blender');
       await waitQState(s => s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.host === 'c4d', '删除 Blender 状态回退 C4D', 5000);
       await sleep(200);
       dom = await grabDom();
-      check(dom.currentText.indexOf('C4D 当前打开') >= 0 && dom.targetValue === winRel(A_C4D_REL), '删除 Blender 状态文件后回退到仍在心跳的 C4D', dom.currentText);
+      check(dom.currentMainText === '当前工程：产品镜头 · V03' && dom.targetValue === winRel(A_C4D_REL), '删除 Blender 状态文件后回退到仍在心跳的 C4D', dom.currentText);
       // 写入过期时间戳的 Blender 状态：应被 TTL 过滤
       writeStatus('blender', relToFull(projA, A_MAIN_REL), Date.now() - 12000);
       await sleep(550);
@@ -1328,12 +1592,12 @@ async function runRegression(ctx) {
       details.otherOpen = stOther.currentOpen;
       check(stOther.currentOpen.projectId === 'P202' && stOther.currentOpen.projectName === '新岚科技产品片' && stOther.active && stOther.active.id === 'P201',
         '其他项目上报：归属项目/提示字段正确且激活项目仍为 P201', JSON.stringify(stOther.currentOpen));
-      check(dom.currentClass.indexOf('is-other') >= 0 && dom.currentMainText === '当前打开：新岚科技_AE_主合成_V03_凯文.aep（C4D），属于《新岚科技产品片》',
-        '当前工程行（其他项目）：黄色提示 当前打开工程（host）属于《项目名》', JSON.stringify({ main: dom.currentMainText, cls: dom.currentClass }));
+      check(dom.currentClass.indexOf('is-other') >= 0 && dom.currentMainText === '当前打开：主合成 · V03（C4D），属于《新岚科技产品片》' && dom.currentMainTitle === bMainFull,
+        '当前工程提示条（其他项目）：显示简化工程名 + host + 所属项目，title 保留完整文件名', JSON.stringify({ main: dom.currentMainText, title: dom.currentMainTitle, cls: dom.currentClass }));
       check(dom.currentSwitchText === '切换激活项目 →' && path.resolve(dom.currentSwitchProjectPath) === path.resolve(projB), '提示旁提供「切换激活项目 →」按钮（目标项目 B）', dom.currentSwitchText);
       check(path.resolve(cfgBefore.lastProjectPath) === path.resolve(projA), '未点击切换前 config.lastProjectPath 未被自动改动', cfgBefore.lastProjectPath);
       check((await mjs('window.__pst.stateActive() && window.__pst.stateActive().id')) === 'P201', '未点击切换前主窗口激活项目仍为 P201');
-      check(dom.targetValue === '' && dom.placeholder === '先选择要记到的工程，再记一笔…' && dom.quickRows.every(q => !q.current),
+      check(dom.targetValue === '' && dom.placeholder === '先选择要写备注的工程…' && dom.quickRows.every(q => !q.current),
         '其他项目上报时不默认锁它为目标（目标仍需手选，快捷打开行不高亮）', JSON.stringify({ target: dom.targetValue, ph: dom.placeholder }));
       await hideToastForShot();
       await sleep(60);
@@ -1345,7 +1609,7 @@ async function runRegression(ctx) {
       await pressCtrlEnterReal();
       await sleep(140);
       const domErr = await grabDom();
-      check(domErr.error === '请先选择要记到哪个工程' && readNotesFile(projA).raw === rawA && readNotesFile(projB).raw === rawB, '其他项目上报且未手选目标时 Ctrl+Enter 拒绝保存，不写入任何项目');
+      check(domErr.error === '请先选择要写备注的工程' && readNotesFile(projA).raw === rawA && readNotesFile(projB).raw === rawB, '其他项目上报且未手选目标时 Ctrl+Enter 拒绝保存，不写入任何项目');
       // 点击提示按钮才切换
       await qjs('document.querySelector(".qn-cur-switch").click()');
       const stSwitched = await waitQState(s => s.active && s.active.id === 'P202' && s.currentOpen && s.currentOpen.status === 'active', '点击提示按钮切换激活项目到 B', 6000);
@@ -1353,24 +1617,48 @@ async function runRegression(ctx) {
       const dom2 = await grabDom();
       const cfgAfter = ctx.readConfig();
       check(path.resolve(cfgAfter.lastProjectPath) === path.resolve(projB) && cfgAfter.noActiveProject !== true, '点击「切换激活项目 →」写入 config.lastProjectPath=B', cfgAfter.lastProjectPath);
-      check(dom2.projName === '新岚科技产品片' && dom2.projId === 'P202' && dom2.currentClass.indexOf('is-active') >= 0 && dom2.currentText.indexOf('当前工程：新岚科技_AE_主合成_V03_凯文.aep') >= 0 && dom2.currentText.indexOf('C4D 当前打开') >= 0,
-        '切换后：头部更新为 B，当前工程行变为绿色当前工程（C4D 当前打开）', JSON.stringify({ name: dom2.projName, cur: dom2.currentText }));
-      check(dom2.targetValue === winRel(B_MAIN_REL) && dom2.placeholder === '记一笔到「新岚科技_AE_主合成_V03_凯文.aep」…' && dom2.textareaValue === '', '切换后默认目标即当前打开工程 B 主工程，未保存草稿随 activeKey 变化清空', JSON.stringify({ target: dom2.targetValue, draft: dom2.textareaValue }));
-      check(dom2.recentRows.length === 2 && dom2.recentRows[0].summary === 'B主工程备注' && dom2.recentRows[1].summary === 'B重点渲染', '切换激活项目后最近备注来自 B 项目并按时间倒序', JSON.stringify(dom2.recentRows.map(r => r.summary)));
+      check(dom2.projName === '新岚科技产品片' && dom2.projId === 'P202' && dom2.currentClass.indexOf('is-active') >= 0 && dom2.currentMainText === '当前工程：主合成 · V03' && dom2.currentPillText === 'C4D 当前打开',
+        '切换后：头部更新为 B，当前工程提示条变为绿色当前工程（简化名 + C4D 当前打开）', JSON.stringify({ name: dom2.projName, cur: dom2.currentText }));
+      check(dom2.targetValue === winRel(B_MAIN_REL) && dom2.placeholder === '给「主合成 · V03」写备注…' && dom2.textareaValue === '', '切换后默认目标即当前打开工程 B 主工程，未保存草稿随 activeKey 变化清空', JSON.stringify({ target: dom2.targetValue, draft: dom2.textareaValue }));
+      check(dom2.recentRows.length === 2 && dom2.recentRows[0].summary === 'B主工程备注' && dom2.recentRows[1].summary === 'B重点渲染' &&
+        dom2.recentRows[0].displayName === '主合成 · V03' && dom2.recentRows[1].displayName === '产品渲染 · V02' &&
+        dom2.quickRows.length === 2 && dom2.tabs.openCount === 2 && dom2.filters.map(f => f.count).join(',') === '2,1,1,0,0',
+        '切换激活项目后最近备注来自 B 项目（简化显示名）、快捷打开 2 条且筛选计数更新', JSON.stringify({ recent: dom2.recentRows.map(r => r.displayName), quick: dom2.quickRows.length, counts: dom2.filters.map(f => f.count) }));
       let mainActiveSynced = false;
       try {
         await waitFor(async () => { mainActiveSynced = (await mjs('window.__pst.stateActive() && window.__pst.stateActive().id')) === 'P202'; return mainActiveSynced; }, '主窗口同步激活项目 B', 4000);
       } catch (e) {}
       check(mainActiveSynced, '速记面板切换激活项目后主窗口同步激活项目（app:activeChanged）');
-      // 切回 A（此时 C4D 上报仍指向 B 文件 -> 回到其他项目提示）
+      // B 项目筛选到 0 条空态 + 停留详情时切回 A：详情清空、筛选回全部
+      await switchTabReal('open');
+      await qjs('document.querySelector(\'#qn-open-filters [data-qn-filter="test"]\').click(); true');
+      await sleep(80);
+      const bTestEmpty = await grabDom();
+      check(bTestEmpty.openFilter === 'test' && bTestEmpty.openEmptyHidden === false && bTestEmpty.openEmptyText === '这个项目还没有测试工程' && bTestEmpty.quickRows.length === 0,
+        'B 项目筛选「测试」0 条显示「这个项目还没有测试工程」', JSON.stringify({ empty: bTestEmpty.openEmptyText }));
+      await qjs('document.querySelector(\'#qn-open-filters [data-qn-filter="key"]\').click(); true');
+      await sleep(80);
+      const bKeyRow = await clickRelRow('04_CG三维工程/01_三维源工程/新岚科技_CG_产品渲染_V02_凯文.c4d', '#qn-open-list .qn-q-row');
+      await sleep(100);
+      await setDetailInput('跨项目详情草稿');
+      const domBeforeSwitch = await grabDom();
+      check(!!bKeyRow && bKeyRow.ok && domBeforeSwitch.detail.open === true && domBeforeSwitch.detail.origin === 'open' && domBeforeSwitch.detail.inputValue === '跨项目详情草稿' && domBeforeSwitch.openFilter === 'key',
+        '切项目前处于 B 项目详情且筛选为重点、详情有未保存草稿', JSON.stringify({ detail: domBeforeSwitch.detail.open, filter: domBeforeSwitch.openFilter }));
+      // 切回 A（此时 C4D 上报仍指向 B 文件 -> 回到其他项目提示）；同时在详情中点菜单切换激活项目
       const stBack = await chooseActive(projA);
-      await sleep(260);
+      await sleep(200);
+      const domBack = await grabDom();
       check(stBack.active && stBack.active.id === 'P201' && stBack.currentOpen && stBack.currentOpen.status === 'other', '菜单切回 A 后其他项目上报重新显示为提示', JSON.stringify(stBack.currentOpen));
+      check(domBack.detail.open === false && domBack.tabs.detailOpen === false && domBack.detailViewVisible === false && domBack.openFilter === 'all' &&
+        domBack.quickRows.length === 9 && domBack.tabs.openCount === 9 && domBack.detail.inputValue === '' && domBack.detail.count === '0 / 2000' &&
+        domBack.openEmptyHidden === true,
+        '详情打开/筛选重点时切换激活项目：安全退出详情并清空未保存详情输入，筛选回「全部」，列表恢复 9 条', JSON.stringify({ detail: domBack.detail, filter: domBack.openFilter, rows: domBack.quickRows.length }));
       // 把上报切回 A 主工程，进入后续测试
       writeStatus('ae', relToFull(projA, A_MAIN_REL), Date.now());
       await waitQState(s => s.active && s.active.id === 'P201' && s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.host === 'ae', '上报切回 A 主工程', 6000);
       removeStatus('c4d');
       await sleep(240);
+      await switchTabReal('note');
     }
 
     /* 超时无心跳自动过期：写新鲜 AE，等待 TTL 过期后按未检测到处理 */
@@ -1421,11 +1709,13 @@ async function runRegression(ctx) {
         const dom = await grabDom();
         const missingShown = dom.recentRows.some(r => sameRel(r.relPath, missingRel));
         const dirShown = dom.recentRows.some(r => sameRel(r.relPath, dirRel));
-        details.recentExistence = { rows: dom.recentRows.map(r => ({ rel: r.relPath, summary: r.summary, file: r.fileTag, mark: r.markTag })) };
+        details.recentExistence = { rows: dom.recentRows.map(r => ({ rel: r.relPath, summary: r.summary, displayName: r.displayName, markClass: r.markClass, softTitle: r.softTitle })) };
         check(!missingShown && !dirShown, '最近备注排除不存在 / 已删除 / 目录 relPath 条目', JSON.stringify(details.recentExistence));
         check(dom.recentRows.length === 3 && dom.recentRows[0].relPath === winRel(realRel) && dom.recentRows[0].summary === '真实存在工程备注应出现' &&
-          dom.recentRows[0].fileTag === '存在工程_AE_校验_V01_凯文.aep' && dom.recentRows[1].relPath === winRel(A_MAIN_REL) && dom.recentRows[2].relPath === winRel(A_C4D_REL),
-          '实际存在的工程文件（含 forward slash relPath）按 noteUpdatedAt 倒序进入最近备注，排序/去重不变', JSON.stringify(details.recentExistence));
+          dom.recentRows[0].displayName === '校验 · V01' && dom.recentRows[0].markClass === 'mark-none' && dom.recentRows[0].markTitle === '普通工程' && dom.recentRows[0].softTitle === 'After Effects' &&
+          dom.recentRows[0].title.indexOf('存在工程_AE_校验_V01_凯文.aep') === 0 && dom.recentRows[0].title.indexOf('真实存在工程备注应出现') > 0 &&
+          dom.recentRows[0].hasLegacyTag === false && dom.recentRows[1].relPath === winRel(A_MAIN_REL) && dom.recentRows[2].relPath === winRel(A_C4D_REL),
+          '实际存在的工程文件（含 forward slash relPath）按 noteUpdatedAt 倒序进入最近备注，简化名/图标/排序/去重不变', JSON.stringify(details.recentExistence));
 
         // 删除该真实文件后再刷新：该条也必须被排除并回落到原 3 条
         fs.unlinkSync(realFull);
@@ -1465,16 +1755,17 @@ async function runRegression(ctx) {
       await sleep(360);
       const afterRows = (await grabDom()).recentRows;
       const altNew = findNoteItem(projA, A_ALT_REL).item;
-      details.starOnly = { altOld, altNew, beforeRows: beforeRows.map(r => ({ rel: r.relPath, time: r.time })), afterRows: afterRows.map(r => ({ rel: r.relPath, time: r.time, markTag: r.markTag })) };
+      details.starOnly = { altOld, altNew, beforeRows: beforeRows.map(r => ({ rel: r.relPath, time: r.time })), afterRows: afterRows.map(r => ({ rel: r.relPath, time: r.time, markClass: r.markClass, markTitle: r.markTitle })) };
       check(afterRows.length === 3 && afterRows[0].relPath === winRel(A_MAIN_REL) && afterRows[1].relPath === winRel(A_C4D_REL) && afterRows[2].relPath === winRel(A_ALT_REL),
         '只改星标后最近备注排序不变（旧备注不会被顶到最前）', JSON.stringify(afterRows.map(r => r.relPath)));
-      check(afterRows[2].markTag === '主工程' && afterRows[2].time === beforeRows[2].time && afterRows[2].summary === '备选合成',
-        '改主工程标记后行内标签更新但备注时间/摘要不变', JSON.stringify(afterRows[2]));
+      check(afterRows[2].markClass === 'mark-main' && afterRows[2].markTitle === '主工程' && afterRows[2].hasLegacyTag === false && afterRows[2].time === beforeRows[2].time && afterRows[2].summary === '备选合成',
+        '改主工程标记后行内 SVG 标记图标更新为实心星（无旧胶囊），备注时间/摘要不变', JSON.stringify(afterRows[2]));
       check(altNew && altNew.star === 'main' && altNew.noteUpdatedAt === '2026-12-15 11:00' && altNew.updatedAt !== altOld.updatedAt,
         '星标变化刷新 updatedAt 但保留旧 noteUpdatedAt（旧数据回填）', JSON.stringify({ updatedAt: altNew && altNew.updatedAt, noteUpdatedAt: altNew && altNew.noteUpdatedAt, oldUpdatedAt: altOld.updatedAt }));
       const domChips = await grabDom();
-      check(domChips.quickRows.length === 4 && domChips.quickRows.some(q => q.relPath === winRel(A_ALT_REL) && q.group === 'main' && q.tag === '主工程' && q.sub === 'After Effects 工程 · .aep'),
-        '改为主工程后快捷打开页主工程分组同步新增该行', JSON.stringify(domChips.quickRows));
+      check(domChips.quickRows.length === 9 && domChips.quickRows.some(q => q.relPath === winRel(A_ALT_REL) && q.markClass === 'mark-main' && q.markTitle === '主工程' && q.softTitle === 'After Effects' && q.title === q.fileName && q.hasLegacyTag === false) &&
+        domChips.filters.map(f => f.count).join(',') === '9,2,3,1,3',
+        '改为主工程后快捷打开页该行标记图标同步变主工程（整表仍 9 条不分组），筛选计数 主工程 2 / 普通 3', JSON.stringify({ counts: domChips.filters.map(f => f.count), row: domChips.quickRows.find(q => q.relPath === winRel(A_ALT_REL)) }));
     }
     {
       await ensurePanelOpen();
@@ -1514,50 +1805,84 @@ async function runRegression(ctx) {
       check(restored.length === 3 && restored[2].relPath === winRel(A_ALT_REL) && restored[2].summary === '备选合成', '恢复临时重复测试数据后最近备注还原', JSON.stringify(restored.map(r => r.summary)));
     }
 
-    /* ---------- 快捷打开页：分组 / 类型说明 / 当前高亮 / 打开工程 / 路径行 / 底栏 ---------- */
+    /* ---------- 快捷打开页：全部工程 / 筛选固定行 / mtime 排序 / 标记与软件图标 / 面板内详情与四动作 ---------- */
     await sleep(120);
     {
       await ensurePanelOpen();
       writeStatus('ae', relToFull(projA, A_MAIN_REL), Date.now());
       await waitQState(s => s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.host === 'ae', '快捷打开测试前恢复当前打开 A 主工程', 5000);
       await sleep(220);
+      if ((await qjs('window.__qn.tab()')) !== 'note') await switchTabReal('note');
       const noteBeforeOpen = await grabDom();
-      check(noteBeforeOpen.tabs.active === 'note' && noteBeforeOpen.noteBoxVisible === true && noteBeforeOpen.footerVisible === false && noteBeforeOpen.pathRowVisible === false,
-        '速记页显示速记框与最近备注，不显示项目目录/底栏', JSON.stringify({ tab: noteBeforeOpen.tabs.active, noteBox: noteBeforeOpen.noteBoxVisible, footer: noteBeforeOpen.footerVisible, pathRow: noteBeforeOpen.pathRowVisible }));
-      const dom = await switchTabReal('open');
-      check(dom.activeTab === 'open' && dom.tabs.openSelected === true && dom.tabs.noteSelected === false && dom.openPanelHidden === false && dom.notePanelHidden === true && dom.tabs.openCount === 4,
-        '点击「快捷打开」页签切换面板，角标显示数量 4', JSON.stringify(dom.tabs));
+      check(noteBeforeOpen.tabs.active === 'note' && noteBeforeOpen.noteBoxVisible === true && noteBeforeOpen.footerVisible === false && noteBeforeOpen.pathRowVisible === false &&
+        noteBeforeOpen.recentRows.length === 3 && noteBeforeOpen.legacyTagCount === 0,
+        '速记页显示速记框与最近备注新卡片，不显示项目目录/底栏，无旧标签胶囊', JSON.stringify({ tab: noteBeforeOpen.tabs.active, noteBox: noteBeforeOpen.noteBoxVisible, footer: noteBeforeOpen.footerVisible, pathRow: noteBeforeOpen.pathRowVisible }));
+      let dom = await switchTabReal('open');
+      check(dom.activeTab === 'open' && dom.tabs.openSelected === true && dom.tabs.noteSelected === false && dom.openPanelHidden === false && dom.notePanelHidden === true && dom.tabs.openCount === 9,
+        '点击「快捷打开」页签切换面板，角标显示全部工程总数 9', JSON.stringify(dom.tabs));
       check(dom.noteBoxVisible === false && dom.footerVisible === true && dom.pathRowVisible === true && dom.pathText === projA && dom.openFolderDisabled === false && dom.copyPathDisabled === false,
         '快捷打开页：速记框隐藏，项目目录行与固定底栏可见且可用', JSON.stringify({ noteBox: dom.noteBoxVisible, footer: dom.footerVisible, pathRow: dom.pathRowVisible, pathText: dom.pathText }));
+      check(dom.filters.length === 5 && dom.filters.map(f => f.count).join(',') === '9,2,3,1,3' && dom.filters.filter(f => f.pressed && f.active).length === 1 && dom.filters[0].pressed && dom.openFilter === 'all',
+        '筛选行计数随星标更新（全部 9 / 主工程 2 / 重点 3 / 测试 1 / 普通 3），默认「全部」', JSON.stringify(dom.filters));
       const rows = dom.quickRows;
-      check(rows.length === 4 && rows.filter(r => r.group === 'main').length === 2 && rows.filter(r => r.group === 'key').length === 2 &&
-        rows.some(r => r.relPath === winRel(A_MAIN_REL) && r.group === 'main' && r.current === true && r.now === '打开中' && r.tag === '主工程' && r.sub === 'After Effects 工程 · .aep') &&
-        rows.some(r => r.relPath === winRel(A_C4D_REL) && r.group === 'key' && r.current === false && r.now === '' && r.tag === '重点' && r.sub === 'Cinema 4D 工程 · .c4d') &&
-        rows.some(r => r.relPath === winRel(A_BL_REL) && r.group === 'key' && r.tag === '重点' && r.sub === 'Blender 工程 · .blend') &&
-        rows.some(r => r.relPath === winRel(A_ALT_REL) && r.group === 'main' && r.tag === '主工程' && r.current === false),
-        '快捷打开页主工程/重点工程分组、类型说明与当前打开高亮「打开中」正确', JSON.stringify(rows));
-      check(rows.filter(r => r.current).length === 1, '快捷打开页仅当前打开工程一行高亮');
+      check(rows.length === 9 && JSON.stringify(rows.map(r => r.relPath)) === JSON.stringify(A_QUICK_ORDER.map(winRel)) &&
+        rows.filter(r => r.current).length === 1 && rows[0].relPath === winRel(A_MAIN_REL) && rows[0].current === true && rows[0].now === '打开中' &&
+        rows.every(r => r.sub.indexOf('修改于 ') === 0 && r.sub.indexOf('—') < 0 && r.softTitle && !r.softEmpty && r.hasLegacyTag === false && r.legacyTag !== 'x'),
+        '快捷打开页列全部 9 条（按 mtime 倒序不分组），当前打开行高亮「打开中」，第二行显示修改时间', JSON.stringify(rows.map(r => ({ rel: r.relPath, sub: r.sub, cur: r.current, now: r.now }))));
       const openAudit = await auditLayout('open_main');
       check(openAudit.ok && openAudit.activeTab === 'open' && openAudit.panelNoVerticalOverflow && openAudit.panelNoHorizontalOverflow &&
         openAudit.footerVisible && openAudit.footerWithinPanel && openAudit.footerInViewport && openAudit.footerBottomLeInnerHeight &&
         openAudit.openScrollWithinPanel && openAudit.openScrollAboveFooter && openAudit.openScrollNoHorizontalOverflow &&
-        openAudit.qName && openAudit.qName.textOverflow === 'ellipsis' && openAudit.qSub && openAudit.qSub.textOverflow === 'ellipsis' && openAudit.pathEllipsis && openAudit.pathEllipsis.textOverflow === 'ellipsis',
-        '快捷打开页布局：固定底栏在面板/视口内，列表在底栏上方独立滚动且名称/类型/路径单行省略无溢出',
-        JSON.stringify({ over: openAudit.over, panelScrollHeight: openAudit.panelScrollHeight, panelClientHeight: openAudit.panelClientHeight, footerRect: openAudit.footerRect, innerH: openAudit.innerH, openScroll: openAudit.openScroll, openScrollAboveFooter: openAudit.openScrollAboveFooter, qName: openAudit.qName, qSub: openAudit.qSub, pathEllipsis: openAudit.pathEllipsis }));
-      check(dom.allText === '全部项目 · 4' && dom.allCount === '4' && dom.homeDisabled === false && dom.allDisabled === false, '快捷打开页底栏显示「打开项目主页 →」与「全部项目 · 4」', JSON.stringify({ all: dom.allText, home: dom.homeDisabled, allDisabled: dom.allDisabled }));
+        openAudit.qName && openAudit.qName.textOverflow === 'ellipsis' && openAudit.qSub && openAudit.qSub.textOverflow === 'ellipsis' && openAudit.pathEllipsis && openAudit.pathEllipsis.textOverflow === 'ellipsis' &&
+        openAudit.filters.visible && openAudit.filters.withinPanel && openAudit.filters.aboveOpenScroll && openAudit.filters.noHorizontalOverflow &&
+        openAudit.filters.allButtonsWithinRow && openAudit.filters.sortVisible && openAudit.filters.sortWithinRow && openAudit.filters.sortText === '修改时间 ↓' &&
+        openAudit.legacyTagCount === 0 && openAudit.quickCount === 9,
+        '快捷打开页布局：筛选行固定在列表上方（5 按钮 + 修改时间 ↓ 在 360 宽内不溢出/不横滚），固定底栏在视口内，列表独立滚动且名称/副标题/路径单行省略',
+        JSON.stringify({ over: openAudit.over, panelScrollHeight: openAudit.panelScrollHeight, panelClientHeight: openAudit.panelClientHeight, footerRect: openAudit.footerRect, innerH: openAudit.innerH, openScroll: openAudit.openScroll, openScrollAboveFooter: openAudit.openScrollAboveFooter, filters: openAudit.filters, qName: openAudit.qName, qSub: openAudit.qSub, pathEllipsis: openAudit.pathEllipsis }));
+      // 列表内部滚动 / 目录区跟随内部滚动，筛选行与底栏保持固定
+      const scrollProof = await qjs('(function(){ var s=document.getElementById("qn-open-scroll"); var f=document.getElementById("qn-open-filters").getBoundingClientRect(); var foot=document.getElementById("qn-foot").getBoundingClientRect(); var before={fTop:Math.round(f.top),fBottom:Math.round(f.bottom),footTop:Math.round(foot.top),footBottom:Math.round(foot.bottom)}; s.scrollTop = s.scrollHeight; var after={fTop:Math.round(f.top),fBottom:Math.round(f.bottom),footTop:Math.round(foot.top),footBottom:Math.round(foot.bottom),scrollTop:Math.round(s.scrollTop),maxScroll:Math.max(0,s.scrollHeight-s.clientHeight)}; s.scrollTop = 0; return {before:before,after:after}; })()');
+      check(scrollProof.after.maxScroll > 0 && scrollProof.after.scrollTop === scrollProof.after.maxScroll &&
+        scrollProof.before.fTop === scrollProof.after.fTop && scrollProof.before.fBottom === scrollProof.after.fBottom &&
+        scrollProof.before.footTop === scrollProof.after.footTop && scrollProof.before.footBottom === scrollProof.after.footBottom,
+        '快捷打开页滚动：筛选行与底栏固定不动，仅列表/目录区在内部滚动', JSON.stringify(scrollProof));
+      // 5 类筛选交互与 aria-pressed
+      async function clickFilter(f) {
+        await qjs('document.querySelector(\'#qn-open-filters [data-qn-filter="' + f + '"]\').click(); true');
+        await sleep(90);
+        return await grabDom();
+      }
+      let fKey = await clickFilter('key');
+      check(fKey.openFilter === 'key' && fKey.filters.find(x => x.filter === 'key').pressed === true && fKey.filters.find(x => x.filter === 'key').active === true &&
+        fKey.filters.filter(x => x.pressed).length === 1 &&
+        fKey.quickRows.length === 3 && JSON.stringify(fKey.quickRows.map(r => r.relPath)) === JSON.stringify([A_C4D_REL, A_BL_REL, A_NONSTD_REL].map(winRel)) &&
+        fKey.quickRows.every(r => r.markClass === 'mark-key' && r.markTitle === '重点') &&
+        fKey.quickRows.map(r => r.softTitle).join(',') === 'Cinema 4D,Blender,Cinema 4D',
+        '筛选「重点」：只显示 3 条重点工程（保持 mtime 倒序），选中强调态/aria-pressed 正确，标记为 ⚑、软件图标对应',
+        JSON.stringify({ filter: fKey.openFilter, filters: fKey.filters, rows: fKey.quickRows.map(r => ({ rel: r.relPath, mark: r.markClass, soft: r.softTitle })) }));
+      let fTest = await clickFilter('test');
+      check(fTest.openFilter === 'test' && fTest.filters.find(x => x.filter === 'test').pressed === true && fTest.filters.filter(x => x.pressed).length === 1 &&
+        fTest.quickRows.length === 1 && fTest.quickRows[0].relPath === winRel(A_TEST_REL) && fTest.quickRows[0].displayName === '预演小样 · V01' &&
+        fTest.quickRows[0].markClass === 'mark-test' && fTest.quickRows[0].markTitle === '测试' && fTest.quickRows[0].softTitle === 'After Effects' &&
+        fTest.quickRows[0].sub === '修改于 ' + core.formatTimeLabel(fs.statSync(relToFull(projA, A_TEST_REL)).mtimeMs, Date.now()) && !fTest.quickRows[0].current && fTest.quickRows[0].now === '' && fTest.openEmptyHidden === true,
+        '筛选「测试」：只显示草稿工程 1 条（烧瓶图标 + 预演小样 · V01 + 修改时间），非当前不高亮', JSON.stringify(fTest.quickRows));
+      let fMain = await clickFilter('main');
+      check(fMain.openFilter === 'main' && fMain.quickRows.length === 2 && JSON.stringify(fMain.quickRows.map(r => r.relPath)) === JSON.stringify([A_MAIN_REL, A_ALT_REL].map(winRel)) &&
+        fMain.quickRows.every(r => r.markClass === 'mark-main' && r.markTitle === '主工程') &&
+        fMain.quickRows[0].current === true && fMain.quickRows[0].now === '打开中' && fMain.quickRows[1].current === false && fMain.quickRows[1].now === '',
+        '筛选「主工程」：显示 2 条主工程（含刚改星标的备选工程），仅当前打开行「打开中」', JSON.stringify(fMain.quickRows.map(r => ({ rel: r.relPath, cur: r.current, now: r.now }))));
+      let fNormal = await clickFilter('normal');
+      check(fNormal.openFilter === 'normal' && fNormal.quickRows.length === 3 && JSON.stringify(fNormal.quickRows.map(r => r.relPath)) === JSON.stringify([A_PR_REL, A_BL_CG_REL, A_PR_OLD_REL].map(winRel)) &&
+        fNormal.quickRows.every(r => r.markClass === 'mark-none' && r.markTitle === '普通工程' && r.markHasSvg === true) &&
+        fNormal.quickRows.map(r => r.displayName).join(',') === '预告版 · V02,灯光 · V02,花絮剪辑 · V03' &&
+        fNormal.quickRows.map(r => r.softTitle).join(',') === 'Premiere Pro,Blender,Premiere Pro',
+        '筛选「普通」：显示 3 条普通工程（空心圆标记 + 正确软件图标 + 简化显示名）', JSON.stringify(fNormal.quickRows.map(r => ({ rel: r.relPath, dn: r.displayName, soft: r.softTitle }))));
+      const auditFiltered = await auditLayout('open_normal_filtered');
+      check(auditFiltered.ok && auditFiltered.activeTab === 'open' && auditFiltered.filters.allButtonsWithinRow && auditFiltered.filters.noHorizontalOverflow && auditFiltered.filters.sortWithinRow && auditFiltered.quickCount === 3 && auditFiltered.openScrollNoHorizontalOverflow,
+        '筛选后列表与筛选行仍无溢出/无横向滚动条，普通筛选按钮强调态可见', JSON.stringify({ over: auditFiltered.over, filters: auditFiltered.filters, quickCount: auditFiltered.quickCount }));
+      dom = await clickFilter('all');
+      check(dom.openFilter === 'all' && dom.quickRows.length === 9 && dom.filters[0].pressed === true && dom.openEmptyHidden === true, '点回「全部」恢复 9 条列表', JSON.stringify({ count: dom.quickRows.length, filter: dom.openFilter }));
 
-      // 点击快捷打开行 -> 现有打开工程方式
-      global.__pstQuicknoteLastOpened = null;
-      const c4dRowClicked = await qjs('(function(){ var c=Array.prototype.find.call(document.querySelectorAll(".qn-q-row"),function(n){return n.dataset.relPath===' + JSON.stringify(winRel(A_C4D_REL)) + ';}); if(!c) return false; c.click(); return true; })()');
-      await sleep(240);
-      const opened = global.__pstQuicknoteLastOpened;
-      details.openedEngineering = opened;
-      check(c4dRowClicked && opened && opened.type === 'engineering' && path.resolve(opened.path) === path.resolve(relToFull(projA, A_C4D_REL)) && path.resolve(opened.projectPath) === path.resolve(projA),
-        '点击快捷打开行走现有打开工程方式（主进程校验后打开对应工程文件）', JSON.stringify(opened));
-      const afterOpenRow = await grabDom();
-      check(afterOpenRow.toastErr === false && afterOpenRow.error === '' && afterOpenRow.panelHidden === false && afterOpenRow.activeTab === 'open',
-        '打开工程不产生错误提示且面板/页签保持', JSON.stringify({ toast: afterOpenRow.toast, toastErr: afterOpenRow.toastErr, error: afterOpenRow.error, tab: afterOpenRow.activeTab, panelHidden: afterOpenRow.panelHidden }));
-      // 项目目录行：打开目录 / 复制路径
+      // 项目目录行：打开目录 / 复制路径（沿用 v2 语义）
       global.__pstQuicknoteLastOpened = null;
       await qjs('document.getElementById("qn-open-folder").click()');
       await sleep(200);
@@ -1568,7 +1893,82 @@ async function runRegression(ctx) {
       let clipNow = '';
       try { clipNow = clipboard.readText(); } catch (e) {}
       const domCopy = await grabDom();
-      check(path.resolve(clipNow) === path.resolve(projA) && domCopy.toast.indexOf('已复制项目路径') >= 0, '快捷打开页「复制路径」写入剪贴板并提示', JSON.stringify({ clip: clipNow, toast: domCopy.toast }));
+      check(path.resolve(clipNow) === path.resolve(projA) && domCopy.toast.indexOf('已复制项目路径') >= 0, '快捷打开页项目目录「复制路径」写入剪贴板并提示（未破坏原语义）', JSON.stringify({ clip: clipNow, toast: domCopy.toast }));
+
+      // 点击快捷打开行 -> 只进入面板内工程详情，绝不直接 openEngineering
+      global.__pstQuicknoteLastOpened = null;
+      const c4dRowClicked = await clickRelRow(A_C4D_REL, '#qn-open-list .qn-q-row');
+      await sleep(180);
+      const openedByRow = global.__pstQuicknoteLastOpened;
+      details.detailOpenClick = { clicked: c4dRowClicked, openedByRow };
+      check(!!c4dRowClicked && c4dRowClicked.ok && openedByRow == null, '点击快捷打开行不直接启动/打开工程（无 openEngineering IPC 调用）', JSON.stringify(openedByRow));
+      const domDetail = await grabDom();
+      const c4dFull = relToFull(projA, A_C4D_REL);
+      const c4dMtimeLabel = core.formatTimeLabel(fs.statSync(c4dFull).mtimeMs, Date.now());
+      const d = domDetail.detail;
+      check(domDetail.panelHidden === false && domDetail.activeTab === 'open' && domDetail.tabs.detailOpen === true && domDetail.tabs.detailHidden === false && domDetail.tabs.detailOrigin === 'open' &&
+        domDetail.openPanelHidden === true && domDetail.notePanelHidden === true && domDetail.detailViewVisible === true && domDetail.detailScrollVisible === true && domDetail.detailActsVisible === true && domDetail.currentVisible === false && domDetail.footerVisible === false,
+        '快捷打开行进入工程详情子页：替换页签内容区、保留头部与页签条，隐藏当前工程提示条与两页签内容', JSON.stringify({ tabs: domDetail.tabs, detailView: domDetail.detailViewVisible, footer: domDetail.footerVisible }));
+      check(d.open === true && d.relPath === winRel(A_C4D_REL) && d.origin === 'open' && d.backLabel === '‹ 返回快捷打开' && d.crumb === '工程详情' &&
+        d.name === '产品镜头 · V03' && d.fileName === '星河汽车_CG_产品镜头_V03_凯文.c4d' && d.fileTitle === '星河汽车_CG_产品镜头_V03_凯文.c4d' &&
+        d.markClass === 'mark-key' && d.markTitle === '重点' && d.markHasSvg === true && d.nowHidden === true && d.nowText === '打开中' &&
+        d.mtime === c4dMtimeLabel && d.mtime !== '—' && d.kind === 'Cinema 4D · .c4d' && sameRel(d.rel, A_C4D_REL) &&
+        path.resolve(d.relTitle) === path.resolve(c4dFull) &&
+        d.noteText === '重点镜头，客户确认版' && d.noteEmpty === false && d.noteTime === '最近更新 12-16 10:00' &&
+        d.placeholder === '继续写备注…' && d.inputValue === '' && d.count === '0 / 2000' && d.inputHeight >= 58 && d.inputHeight <= 120 && d.error === '' &&
+        d.softTitle === 'Cinema 4D' && d.softSrc && !d.softEmpty,
+        '详情页标题区/元信息/工程备注：38px 软件图标、简化显示名、标记徽章、完整文件名单行、修改时间、工程类型、相对路径、已有备注全文与最近更新、继续写占位',
+        JSON.stringify(d));
+      const detailAudit = await auditLayout('detail_open_c4d');
+      check(detailAudit.ok && detailAudit.activeTab === 'open' && detailAudit.activeDetail === true && detailAudit.panelNoVerticalOverflow && detailAudit.panelNoHorizontalOverflow &&
+        detailAudit.detail.topVisible && detailAudit.detail.topWithinPanel && detailAudit.detail.topAboveScroll &&
+        detailAudit.detail.actsVisible && detailAudit.detail.actsWithinPanel && detailAudit.detail.actsInViewport && detailAudit.detail.actsBelowScroll &&
+        detailAudit.detail.scrollWithinPanel && detailAudit.detail.scrollNoHorizontalOverflow &&
+        detailAudit.detail.name && detailAudit.detail.name.textOverflow === 'ellipsis' && detailAudit.detail.name.whiteSpace === 'nowrap' &&
+        detailAudit.detail.file && detailAudit.detail.file.textOverflow === 'ellipsis' && detailAudit.detail.rel && detailAudit.detail.rel.textOverflow === 'ellipsis' &&
+        detailAudit.detail.noteFull && detailAudit.detail.noteFull.visible && detailAudit.detail.noteFull.rect.height <= 121 && detailAudit.footerVisible === false,
+        '详情页布局：无溢出，顶部返回行与底部 2×2 操作区固定可见，内容区内部滚动，标题/文件名/相对路径单行省略', JSON.stringify({ over: detailAudit.over, detail: detailAudit.detail, tabs: detailAudit.tabs }));
+
+      // 四动作：打开工程 / 打开所在目录 / 复制路径（此刻才触发），以及返回
+      global.__pstQuicknoteLastOpened = null;
+      await qjs('document.getElementById("qn-detail-open").click(); true');
+      await waitFor(() => { const o = global.__pstQuicknoteLastOpened; return !!(o && o.type === 'engineering'); }, '详情「打开工程」调用 openEngineering', 3000).catch(() => {});
+      const openedEng = global.__pstQuicknoteLastOpened;
+      details.detailActionOpen = openedEng;
+      check(openedEng && openedEng.type === 'engineering' && path.resolve(openedEng.path) === path.resolve(c4dFull) && path.resolve(openedEng.projectPath) === path.resolve(projA) && sameRel(openedEng.relPath, A_C4D_REL),
+        '详情「打开工程」主按钮才调用 openEngineering（主进程校验后打开对应工程文件）', JSON.stringify(openedEng));
+      const domAfterEng = await grabDom();
+      check(domAfterEng.detail.open === true && domAfterEng.toastErr === false && domAfterEng.detail.error === '', '详情内打开工程不关闭详情、不产生错误提示', JSON.stringify({ open: domAfterEng.detail.open, toast: domAfterEng.toast, err: domAfterEng.detail.error }));
+      global.__pstQuicknoteLastOpened = null;
+      await qjs('document.getElementById("qn-detail-folder").click(); true');
+      await waitFor(() => { const o = global.__pstQuicknoteLastOpened; return !!(o && o.type === 'engineeringFolder'); }, '详情「打开所在目录」调用 openEngineeringFolder', 3000).catch(() => {});
+      const openedFolder = global.__pstQuicknoteLastOpened;
+      details.detailActionFolder = openedFolder;
+      check(openedFolder && openedFolder.type === 'engineeringFolder' && path.resolve(openedFolder.path) === path.resolve(path.dirname(c4dFull)) &&
+        path.resolve(openedFolder.fullPath) === path.resolve(c4dFull) && path.resolve(openedFolder.projectPath) === path.resolve(projA) && sameRel(openedFolder.relPath, A_C4D_REL),
+        '详情「打开所在目录」调用新增 openEngineeringFolder，打开工程所在目录（主进程校验路径在项目内）', JSON.stringify(openedFolder));
+      await qjs('document.getElementById("qn-detail-copy").click(); true');
+      await waitFor(async () => { try { return path.resolve(clipboard.readText()) === path.resolve(c4dFull); } catch (e) { return false; } }, '详情「复制路径」写入工程完整路径到剪贴板', 2500).catch(() => {});
+      let clipEng = '';
+      try { clipEng = clipboard.readText(); } catch (e) {}
+      const domAfterCopy = await grabDom();
+      check(path.resolve(clipEng) === path.resolve(c4dFull) && domAfterCopy.toast.indexOf('已复制工程路径') >= 0 && domAfterCopy.detail.open === true,
+        '详情「复制路径」复制工程完整 fullPath 到剪贴板并提示，不破坏项目路径复制', JSON.stringify({ clip: clipEng, toast: domAfterCopy.toast }));
+      // 返回按钮 -> 回到来源「快捷打开」列表，详情输入不残留
+      await setDetailInput('详情未保存草稿应清空');
+      await qjs('document.getElementById("qn-detail-back").click(); true');
+      await sleep(120);
+      const domBack = await grabDom();
+      check(domBack.activeTab === 'open' && domBack.detail.open === false && domBack.tabs.detailOpen === false && domBack.tabs.detailHidden === true &&
+        domBack.detailViewVisible === false && domBack.openPanelHidden === false && domBack.quickRows.length === 9 && domBack.footerVisible === true && domBack.detail.inputValue === '',
+        '详情「‹ 返回快捷打开」回到快捷打开列表（筛选仍全部），离开详情清空未保存详情输入', JSON.stringify({ tab: domBack.activeTab, detail: domBack.detail.open, input: domBack.detail.inputValue }));
+      // 再进详情后按单次 Esc：仅返回来源页签，不关面板
+      await clickRelRow(A_C4D_REL, '#qn-open-list .qn-q-row');
+      await sleep(120);
+      await pressEscapeOnceReal();
+      const domEscBack = await grabDom();
+      check((await qstate()).panelOpen === true && domEscBack.detail.open === false && domEscBack.activeTab === 'open' && domEscBack.quickRows.length === 9 && domEscBack.footerVisible === true,
+        '详情内 Esc 仅返回来源页签（快捷打开），不关闭面板', JSON.stringify({ panelOpen: (await qstate()).panelOpen, detail: domEscBack.detail.open, tab: domEscBack.activeTab }));
 
       // 切换回速记页保留输入草稿并可继续输入
       await qjs('document.getElementById("qn-note-input").value="页签草稿保留"; document.getElementById("qn-note-input").dispatchEvent(new Event("input",{bubbles:true})); true');
@@ -1585,14 +1985,55 @@ async function runRegression(ctx) {
       await clearTextarea();
     }
 
-    /* ---------- 最近备注点击 → 主窗口项目详情并尽量定位工程；底栏导航 ---------- */
+    /* ---------- 最近备注卡 → 面板内详情（origin=note）→ 在主窗口查看；底栏导航 ---------- */
     {
       await ensurePanelOpen();
-      // 隐藏主窗口，点击最近备注应显示主窗口
+      writeStatus('ae', relToFull(projA, A_MAIN_REL), Date.now());
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.host === 'ae', '最近备注详情测试前恢复 AE 当前打开', 5000);
+      await sleep(180);
+      if ((await qjs('window.__qn.tab()')) !== 'note') await switchTabReal('note');
+      // 速记草稿与详情互不干扰
+      await setTextarea('速记草稿与详情互不干扰');
+      // 隐藏主窗口：点击最近备注卡只进入面板内详情，不显示主窗口、不跳主窗口
       win.hide();
       await sleep(180);
-      const rowClicked = await qjs('(function(){ var r=document.querySelector(".qn-recent-row"); if(!r) return false; r.click(); return {rel:r.dataset.relPath}; })()');
-      check(!!rowClicked, '点击最近备注第一行', JSON.stringify(rowClicked));
+      global.__pstQuicknoteLastOpened = null;
+      const rowClicked = await qjs('(function(){ var r=document.querySelector(".qn-recent-row"); if(!r) return null; var rel=r.dataset.relPath; r.click(); return {rel:rel}; })()');
+      await sleep(200);
+      let domRecentDetail = await grabDom();
+      const d = domRecentDetail.detail;
+      const mainNoteNow = findNoteItem(projA, A_MAIN_REL).item.note.replace(/\r\n?/g, '\n');
+      check(!!rowClicked && global.__pstQuicknoteLastOpened == null && win.isVisible() === false && (await qstate()).panelOpen === true &&
+        domRecentDetail.activeTab === 'note' && domRecentDetail.tabs.detailOpen === true && domRecentDetail.tabs.detailOrigin === 'note' && domRecentDetail.detailViewVisible === true &&
+        domRecentDetail.openPanelHidden === true && domRecentDetail.notePanelHidden === true && domRecentDetail.currentVisible === false && domRecentDetail.footerVisible === false,
+        '点击最近备注卡只进入面板内详情（origin=note），不启动软件/不显示/不导航主窗口，面板保持打开',
+        JSON.stringify({ clicked: rowClicked, opened: global.__pstQuicknoteLastOpened, winVisible: win.isVisible(), tabs: domRecentDetail.tabs }));
+      check(d.open === true && d.origin === 'note' && d.backLabel === '‹ 返回速记' && d.relPath === winRel(A_MAIN_REL) &&
+        d.name === '主合成 · V05' && d.fileName === '星河汽车_AE_主合成_V05_凯文.aep' && d.fileTitle === '星河汽车_AE_主合成_V05_凯文.aep' &&
+        d.markClass === 'mark-main' && d.markTitle === '主工程' && d.nowHidden === false && d.nowText === '打开中' &&
+        d.mtime === core.formatTimeLabel(fs.statSync(relToFull(projA, A_MAIN_REL)).mtimeMs, Date.now()) &&
+        d.kind === 'After Effects · .aep' && sameRel(d.rel, A_MAIN_REL) && path.resolve(d.relTitle) === path.resolve(relToFull(projA, A_MAIN_REL)) &&
+        d.noteText === mainNoteNow && d.noteEmpty === false && /^最近更新 \d{2}-\d{2} \d{2}:\d{2}$/.test(d.noteTime) &&
+        d.placeholder === '继续写备注…' && d.inputValue === '' && d.count === '0 / 2000' &&
+        d.softTitle === 'After Effects' && d.softSrc && !d.softEmpty,
+        '最近备注来源详情：返回「‹ 返回速记」、当前打开胶囊、修改时间、After Effects · .aep、完整文件名、已有备注全文与最近更新', JSON.stringify(d));
+      check(domRecentDetail.textareaValue === '速记草稿与详情互不干扰' && domRecentDetail.activeEl !== 'qn-note-input' && domRecentDetail.activeEl !== 'qn-detail-input',
+        '打开详情不自动聚焦详情输入框，也不清空 / 抢走速记页草稿', JSON.stringify({ draft: domRecentDetail.textareaValue, active: domRecentDetail.activeEl }));
+      // 详情内未保存输入 + 单次 Esc 返回速记：草稿与焦点恢复，详情输入清空
+      await setDetailInput('详情内未保存草稿（Esc 后应清空）');
+      await pressEscapeOnceReal();
+      const domEscNote = await grabDom();
+      check((await qstate()).panelOpen === true && domEscNote.detail.open === false && domEscNote.activeTab === 'note' && domEscNote.notePanelHidden === false && domEscNote.openPanelHidden === true &&
+        domEscNote.detail.inputValue === '' && domEscNote.detail.count === '0 / 2000' && domEscNote.footerVisible === false &&
+        domEscNote.textareaValue === '速记草稿与详情互不干扰' && domEscNote.activeEl === 'qn-note-input' && domEscNote.countText === String('速记草稿与详情互不干扰'.length) + ' / 2000',
+        '详情内 Esc 返回来源速记页签（不关面板），清空详情草稿、保留速记草稿并把焦点还给 textarea', JSON.stringify({ open: (await qstate()).panelOpen, tab: domEscNote.activeTab, detailInput: domEscNote.detail.inputValue, draft: domEscNote.textareaValue, active: domEscNote.activeEl }));
+      await setTextarea('');
+      // 再次点击最近备注卡 →「在主窗口查看 →」才导航主窗口并收起面板
+      win.hide();
+      await sleep(120);
+      const rowClicked2 = await qjs('(function(){ var r=document.querySelector(".qn-recent-row"); if(!r) return false; r.click(); return true; })()');
+      await sleep(160);
+      await qjs('document.getElementById("qn-detail-main").click(); true');
       let navOk = false;
       try {
         await waitFor(async () => {
@@ -1604,10 +2045,10 @@ async function runRegression(ctx) {
           return navOk;
         }, '主窗口定位到工程详情并选中备注对应工程', 7000);
       } catch (e) {}
-      check(navOk, '点击最近备注：切到主窗口项目详情并选中对应工程', JSON.stringify({ page: await mjs('window.__pst.pageName()'), dp: await mjs('window.__pst.detailPathValue()'), sel: await mjs('window.__pst.detailSelectedKey()') }));
-      check(win.isVisible() === true, '点击最近备注后主窗口显示在桌面', win.isVisible());
+      check(!!rowClicked2 && navOk, '详情「在主窗口查看 →」复用 openRecent：切到主窗口项目详情并选中对应工程', JSON.stringify({ page: await mjs('window.__pst.pageName()'), dp: await mjs('window.__pst.detailPathValue()'), sel: await mjs('window.__pst.detailSelectedKey()') }));
+      check(win.isVisible() === true, '「在主窗口查看 →」后主窗口显示在桌面', win.isVisible());
       await waitFor(async () => (await qstate()).panelOpen === false, '导航后速记面板收起', 3000).catch(() => {});
-      check((await qstate()).panelOpen === false, '点击最近备注导航后收起速记面板');
+      check((await qstate()).panelOpen === false, '「在主窗口查看 →」导航后收起速记面板');
 
       // 打开项目主页 →（底栏位于快捷打开页）
       await openPanelViaShortcut();
@@ -1737,36 +2178,36 @@ async function runRegression(ctx) {
       await pressCtrlEnterReal();
       const afterCtrlEnter = await qjs('window.__qnEnterPrevented');
       await waitFor(async () => (await getTextareaValue()) === '', 'Ctrl+Enter 保存后清空', 4000);
-      await waitFor(async () => { const d = await grabDom(); return d.toast.indexOf('已记到「') === 0; }, 'Ctrl+Enter 保存 toast', 2500).catch(() => {});
+      await waitFor(async () => { const d = await grabDom(); return d.toast.indexOf('已保存到「') === 0; }, 'Ctrl+Enter 保存 toast', 2500).catch(() => {});
       const domSavedKey = await grabDom();
       const afterKeyItem = findNoteItem(projA, A_MAIN_REL).item;
       check(afterCtrlEnter && afterCtrlEnter.ctrl === true && afterCtrlEnter.prevented === true && !!afterKeyItem && afterKeyItem.note === beforeKeySaveNote + '\n' + expectedKeyText,
         '真实 Ctrl+Enter：preventDefault 并追加保存备注（去除末尾换行、无时间戳/保留原内容）', JSON.stringify({ ev: afterCtrlEnter, note: afterKeyItem && afterKeyItem.note }));
-      check(afterKeyItem && afterKeyItem.note.indexOf('2026-') < 0 && afterKeyItem.note.indexOf('[') < 0 && domSavedKey.textareaValue === '' && domSavedKey.countText === '0 / 2000' && domSavedKey.toast.indexOf('已记到「星河汽车_AE_主合成_V05_凯文.aep」') === 0 && domSavedKey.activeEl === 'qn-note-input',
-        'Ctrl+Enter 保存成功后清空输入、计数归零、toast 成功、焦点回到 textarea', JSON.stringify({ value: domSavedKey.textareaValue, count: domSavedKey.countText, toast: domSavedKey.toast, active: domSavedKey.activeEl }));
+      check(afterKeyItem && afterKeyItem.note.indexOf('2026-') < 0 && afterKeyItem.note.indexOf('[') < 0 && domSavedKey.textareaValue === '' && domSavedKey.countText === '0 / 2000' && domSavedKey.toast.indexOf('已保存到「主合成 · V05」') === 0 && domSavedKey.activeEl === 'qn-note-input',
+        'Ctrl+Enter 保存成功后清空输入、计数归零、toast「已保存到「主合成 · V05」」、焦点回到 textarea', JSON.stringify({ value: domSavedKey.textareaValue, count: domSavedKey.countText, toast: domSavedKey.toast, active: domSavedKey.activeEl }));
       const hAfterSave = await qjs('window.__qn.textareaHeight()');
       check(hAfterSave === 112, '保存清空后 textarea 高度重置为 112px', String(hAfterSave));
 
-      // 点击「记下」未选工程：高亮提示不保存；选中目标后保存成功且保留手选目标
+      // 点击「保存」未选工程：高亮提示不保存；选中目标后保存成功且保留手选目标
       const rawBtnBefore = readNotesFile(projA).raw;
       await selectTarget('');
-      await setTextarea('点记下未选工程');
+      await setTextarea('点保存未选工程');
       await clickSaveBtnReal();
       const domBtnErr = await grabDom();
-      check(domBtnErr.error === '请先选择要记到哪个工程' && domBtnErr.textareaInvalid === true && domBtnErr.targetInvalid === true && domBtnErr.activeEl === 'qn-target' && readNotesFile(projA).raw === rawBtnBefore && domBtnErr.textareaValue === '点记下未选工程',
-        '点击「记下」未选工程：高亮速记框/目标、聚焦下拉、不保存不清空', JSON.stringify({ err: domBtnErr.error, taInvalid: domBtnErr.textareaInvalid, targetInvalid: domBtnErr.targetInvalid, active: domBtnErr.activeEl, value: domBtnErr.textareaValue }));
+      check(domBtnErr.error === '请先选择要写备注的工程' && domBtnErr.textareaInvalid === true && domBtnErr.targetInvalid === true && domBtnErr.activeEl === 'qn-target' && readNotesFile(projA).raw === rawBtnBefore && domBtnErr.textareaValue === '点保存未选工程',
+        '点击「保存」未选工程：高亮速记框/目标、聚焦下拉、不保存不清空', JSON.stringify({ err: domBtnErr.error, taInvalid: domBtnErr.textareaInvalid, targetInvalid: domBtnErr.targetInvalid, active: domBtnErr.activeEl, value: domBtnErr.textareaValue }));
       const selPr = await selectTarget(A_PR_REL);
-      check(selPr.ok === true, '「记下」保存测试选中 A_PR 工程');
+      check(selPr.ok === true, '「保存」按钮测试选中 A_PR 工程');
       const prBefore = findNoteItem(projA, A_PR_REL).item;
-      const prNote = '点记下手动目标保存';
+      const prNote = '点保存按钮手动目标保存';
       await setTextarea(prNote);
       await clickSaveBtnReal();
-      await waitFor(async () => (await getTextareaValue()) === '', '记下按钮保存后清空', 4000);
-      await waitFor(async () => { const d = await grabDom(); return d.toast.indexOf('已记到「') === 0; }, '记下按钮保存 toast', 2500).catch(() => {});
+      await waitFor(async () => (await getTextareaValue()) === '', '保存按钮保存后清空', 4000);
+      await waitFor(async () => { const d = await grabDom(); return d.toast.indexOf('已保存到「') === 0; }, '保存按钮保存 toast', 2500).catch(() => {});
       const domBtnOk = await grabDom();
       const prAfter = findNoteItem(projA, A_PR_REL).item;
-      check(prAfter && prAfter.note === prBefore.note + '\n' + prNote && domBtnOk.targetValue === winRel(A_PR_REL) && domBtnOk.toast.indexOf('已记到「星河汽车_PR_预告版_V02_凯文.prproj」') === 0 && domBtnOk.error === '',
-        '点击「记下」选中目标后保存成功，且保存后保留手选目标不跳回默认', JSON.stringify({ target: domBtnOk.targetValue, toast: domBtnOk.toast, note: prAfter && prAfter.note }));
+      check(prAfter && prAfter.note === prBefore.note + '\n' + prNote && domBtnOk.targetValue === winRel(A_PR_REL) && domBtnOk.toast.indexOf('已保存到「预告版 · V02」') === 0 && domBtnOk.error === '',
+        '点击「保存」选中目标后保存成功（toast 用简化显示名），且保存后保留手选目标不跳回默认', JSON.stringify({ target: domBtnOk.targetValue, toast: domBtnOk.toast, note: prAfter && prAfter.note }));
 
       // 页签切换 + 状态刷新保留草稿；悬停/关闭重开也保留
       await clearTextarea();
@@ -1817,6 +2258,296 @@ async function runRegression(ctx) {
       await clearTextarea();
     }
 
+    /* ---------- 面板内工程详情：继续写备注（追加 / 空提交 / 超限 / IME / 自增高 / 同步刷新 / 未保存清理） ---------- */
+    {
+      await ensurePanelOpen();
+      writeStatus('ae', relToFull(projA, A_MAIN_REL), Date.now());
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.host === 'ae', '详情备注测试前当前打开 A 主工程', 5000);
+      await sleep(180);
+      await switchTabReal('open');
+      let openDom = await grabDom();
+      check(openDom.openFilter === 'all' && openDom.quickRows.length === 9, '详情备注测试前快捷打开全部列表就绪', JSON.stringify({ filter: openDom.openFilter, count: openDom.quickRows.length }));
+      // 打开已有备注的 C4D 详情（origin=open）
+      const clickedC4d = await clickRelRow(A_C4D_REL, '#qn-open-list .qn-q-row');
+      await sleep(150);
+      let ddom = await grabDom();
+      const c4dBefore = findNoteItem(projA, A_C4D_REL).item;
+      check(!!clickedC4d && clickedC4d.ok && ddom.detail.open === true && ddom.detail.origin === 'open' && ddom.detail.noteText === c4dBefore.note && ddom.detail.inputHeight === 58,
+        '打开有备注工程详情：备注全文显示、继续写输入框初始高度 58px', JSON.stringify({ note: ddom.detail.noteText, h: ddom.detail.inputHeight }));
+      // 详情 textarea 自增高 58 → 120 封顶并内部滚动
+      await setDetailInput(Array(14).fill('详情自动增高行').join('\n'));
+      await sleep(60);
+      const detailTall = await qjs('(function(){ var t=document.getElementById("qn-detail-input"); return { height:Math.round(t.getBoundingClientRect().height), scrollHeight:t.scrollHeight, clientHeight:t.clientHeight, count:document.getElementById("qn-detail-count").textContent }; })()');
+      check(detailTall.height === 120 && detailTall.scrollHeight > detailTall.clientHeight && detailTall.count === (Array(14).fill('详情自动增高行').join('\n').length + ' / 2000'),
+        '详情 textarea 随多行增高并封顶 120px（超出内部滚动），计数实时更新', JSON.stringify(detailTall));
+      await setDetailInput('');
+      await sleep(40);
+      check((await grabDom()).detail.inputHeight === 58 && (await grabDom()).detail.count === '0 / 2000', '详情 textarea 清空后高度回 58px、计数归零');
+
+      // 空提交 / 纯空白提交拒绝
+      const rawBeforeEmpty = readNotesFile(projA).raw;
+      await hideToastForShot();
+      await clickDetailSave();
+      let domEmpty = await grabDom();
+      check(domEmpty.detail.error === '请输入备注内容' && domEmpty.detail.cardNeed === true && domEmpty.detail.inputInvalid === true && domEmpty.activeEl === 'qn-detail-input' &&
+        domEmpty.detail.open === true && readNotesFile(projA).raw === rawBeforeEmpty && domEmpty.detail.noteText === c4dBefore.note,
+        '详情空提交：内联「请输入备注内容」，卡片/输入框红框并聚焦，保留详情、不写文件', JSON.stringify({ err: domEmpty.detail.error, need: domEmpty.detail.cardNeed, invalid: domEmpty.detail.inputInvalid, active: domEmpty.activeEl }));
+      await setDetailInput('   ');
+      await pressCtrlEnterReal();
+      await sleep(80);
+      domEmpty = await grabDom();
+      check(domEmpty.detail.error === '请输入备注内容' && domEmpty.detail.open === true && readNotesFile(projA).raw === rawBeforeEmpty && domEmpty.detail.inputValue === '   ',
+        '详情纯空白 Ctrl+Enter 拒绝保存并内联报错', JSON.stringify({ err: domEmpty.detail.error, value: domEmpty.detail.inputValue }));
+
+      // IME：组合中 / compositionend 后 150ms 内 Ctrl+Enter 不误保存
+      await setDetailInput('输入法详情组合');
+      await qjs('(function(){ var t=document.getElementById("qn-detail-input"); t.focus(); t.dispatchEvent(new CompositionEvent("compositionstart",{bubbles:true,data:"组合"})); t.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",code:"Enter",keyCode:229,which:229,ctrlKey:true,isComposing:true,bubbles:true,cancelable:true})); return true; })()');
+      await sleep(120);
+      let domIme = await grabDom();
+      check(domIme.detail.open === true && domIme.detail.inputValue === '输入法详情组合' && domIme.detail.error === '' && readNotesFile(projA).raw === rawBeforeEmpty && domIme.panelHidden === false,
+        '详情 IME 组合输入中 Ctrl+Enter（keyCode 229/isComposing）不保存、不报错', JSON.stringify({ value: domIme.detail.inputValue, err: domIme.detail.error }));
+      await qjs('document.getElementById("qn-detail-input").dispatchEvent(new CompositionEvent("compositionend",{bubbles:true,data:"组合"})); true');
+      await pressCtrlEnterReal({ wait: 60 });
+      domIme = await grabDom();
+      check(domIme.detail.open === true && domIme.detail.inputValue === '输入法详情组合' && domIme.detail.error === '' && readNotesFile(projA).raw === rawBeforeEmpty,
+        '详情 compositionend 后 150ms 内紧接 Ctrl+Enter 不误保存', JSON.stringify({ value: domIme.detail.inputValue, err: domIme.detail.error }));
+      await sleep(200);
+
+      // 真实 Ctrl+Enter 追加保存（保留原备注 + \n + 新文本、无时间戳），详情保持打开并刷新
+      const appendDetailText = '详情追加第一行\n详情追加第二行';
+      const expectedC4dNote = c4dBefore.note + '\n' + appendDetailText;
+      await setDetailInput(appendDetailText);
+      await pressCtrlEnterReal();
+      await waitFor(async () => (await getDetailInputValue()) === '', '详情 Ctrl+Enter 保存后清空详情输入', 5000);
+      await waitFor(async () => { const d = await grabDom(); return d.toast.indexOf('已保存到「') === 0; }, '详情保存成功 toast', 3000).catch(() => {});
+      const domSavedDetail = await grabDom();
+      const afterC4dItem = findNoteItem(projA, A_C4D_REL).item;
+      const afterC4dFile = readNotesFile(projA);
+      const combinedC4d = expectedC4dNote;
+      details.detailSaved = { item: afterC4dItem, detail: domSavedDetail.detail, toast: domSavedDetail.toast };
+      check(!!afterC4dItem && afterC4dItem.note === combinedC4d && afterC4dItem.note.indexOf('详情追加第一行') > c4dBefore.note.length &&
+        afterC4dFile.bom === true && !!afterC4dItem.noteUpdatedAt && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(afterC4dItem.noteUpdatedAt),
+        '详情 Ctrl+Enter 追加保存：已有备注 + \\n + 新文本（无时间戳）、写回保留 BOM 并写秒级 noteUpdatedAt', JSON.stringify(afterC4dItem));
+      check(domSavedDetail.detail.open === true && domSavedDetail.detail.relPath === winRel(A_C4D_REL) && domSavedDetail.tabs.detailOpen === true &&
+        domSavedDetail.detail.noteText === combinedC4d && domSavedDetail.detail.noteEmpty === false &&
+        domSavedDetail.detail.noteTime === '最近更新 ' + core.formatTimeLabel(core.parseTimestampMs(afterC4dItem.noteUpdatedAt), Date.now()) &&
+        domSavedDetail.detail.inputValue === '' && domSavedDetail.detail.count === '0 / 2000' && domSavedDetail.detail.inputHeight === 58 &&
+        domSavedDetail.detail.error === '' && domSavedDetail.detail.cardNeed === false && domSavedDetail.detail.placeholder === '继续写备注…' &&
+        domSavedDetail.toast.indexOf('已保存到「产品镜头 · V03」') === 0 && domSavedDetail.toastErr === false,
+        '详情保存成功：保持详情打开，刷新备注全文与最近更新、清空输入/复位高度/计数 0，toast「已保存到「产品镜头 · V03」」',
+        JSON.stringify({ detail: domSavedDetail.detail, toast: domSavedDetail.toast }));
+      check(domSavedDetail.recentRows.length === 3 && domSavedDetail.recentRows[0].relPath === winRel(A_C4D_REL) && domSavedDetail.recentRows[0].summary === '详情追加第二行' &&
+        domSavedDetail.recentRows[0].displayName === '产品镜头 · V03' && domSavedDetail.recentRows[0].markClass === 'mark-key' &&
+        domSavedDetail.quickRows.length === 9 && domSavedDetail.quickRows.some(q => q.relPath === winRel(A_C4D_REL) && q.softTitle === 'Cinema 4D'),
+        '详情保存后最近备注刷新（C4D 排第一、摘要取最后一行、简化名/标记）且快捷打开同步', JSON.stringify(domSavedDetail.recentRows[0]));
+
+      // 离开详情 / 切页签均清空详情未保存输入（不跨详情保留）
+      await setDetailInput('详情未保存-返回');
+      await qjs('document.getElementById("qn-detail-back").click(); true');
+      await sleep(110);
+      let domLeave = await grabDom();
+      check(domLeave.detail.open === false && domLeave.activeTab === 'open' && domLeave.quickRows.length === 9 && domLeave.detail.inputValue === '' && domLeave.detail.count === '0 / 2000',
+        '详情返回列表：清空详情未保存输入（不跨详情保留）', JSON.stringify({ input: domLeave.detail.inputValue }));
+      await clickRelRow(A_C4D_REL, '#qn-open-list .qn-q-row');
+      await sleep(100);
+      let domReopen = await grabDom();
+      check(domReopen.detail.open === true && domReopen.detail.inputValue === '' && domReopen.detail.count === '0 / 2000' && domReopen.detail.error === '',
+        '再次打开详情：输入框为空、无上次草稿残留', JSON.stringify({ input: domReopen.detail.inputValue, count: domReopen.detail.count }));
+      await setDetailInput('详情未保存-切页签');
+      await qjs('document.getElementById("qn-tab-note").click(); true');
+      await sleep(130);
+      let domTabLeave = await grabDom();
+      check(domTabLeave.detail.open === false && domTabLeave.activeTab === 'note' && domTabLeave.notePanelHidden === false && domTabLeave.openPanelHidden === true && domTabLeave.detail.inputValue === '' && domTabLeave.footerVisible === false,
+        '详情打开时点「速记」页签：离开详情回到速记页并清空详情未保存输入', JSON.stringify({ tab: domTabLeave.activeTab, detail: domTabLeave.detail.open }));
+      await qjs('document.getElementById("qn-tab-open").click(); true');
+      await sleep(110);
+      let domBackList = await grabDom();
+      check(domBackList.activeTab === 'open' && domBackList.detail.open === false && domBackList.detailViewVisible === false && domBackList.quickRows.length === 9 && domBackList.footerVisible === true,
+        '点「快捷打开」页签回到快捷打开列表（不回到详情、无草稿残留）', JSON.stringify({ tab: domBackList.activeTab, detail: domBackList.detail.open }));
+
+      // 无备注工程详情：空态、占位「写备注…」；点击保存按钮保存第一条备注
+      const clickedNonstd = await clickRelRow(A_NONSTD_REL, '#qn-open-list .qn-q-row');
+      await sleep(130);
+      let domEmptyDetail = await grabDom();
+      const emptyD = domEmptyDetail.detail;
+      check(!!clickedNonstd && clickedNonstd.ok && emptyD.open === true && emptyD.relPath === winRel(A_NONSTD_REL) &&
+        emptyD.name === '灯光测试_最终版' && emptyD.fileName === '灯光测试_最终版.c4d' && emptyD.fileTitle === '灯光测试_最终版.c4d' &&
+        emptyD.markClass === 'mark-key' && emptyD.markTitle === '重点' && emptyD.nowHidden === true &&
+        emptyD.noteText === '还没有备注，在下面写一条。' && emptyD.noteEmpty === true && emptyD.noteTime === '' &&
+        emptyD.placeholder === '写备注…' && emptyD.kind === 'Cinema 4D · .c4d' && emptyD.softTitle === 'Cinema 4D' && emptyD.backLabel === '‹ 返回快捷打开',
+        '无备注工程详情：显示「还没有备注，在下面写一条。」、最近更新为空、占位「写备注…」', JSON.stringify(emptyD));
+      const nonstdBeforeRaw = readNotesFile(projA).raw;
+      await hideToastForShot();
+      await clickDetailSave();
+      const domEmptyErr = await grabDom();
+      check(domEmptyErr.detail.error === '请输入备注内容' && domEmptyErr.detail.cardNeed === true && domEmptyErr.detail.inputInvalid === true && domEmptyErr.detail.open === true && readNotesFile(projA).raw === nonstdBeforeRaw,
+        '无备注工程详情空提交：内联报错并红框，不写文件', JSON.stringify({ err: domEmptyErr.detail.error, need: domEmptyErr.detail.cardNeed }));
+      const firstNoteText = '第一条详情备注\n第二行';
+      await setDetailInput(firstNoteText);
+      await clickDetailSave();
+      await waitFor(async () => { const d = await grabDom(); return d.toast.indexOf('已保存到「') === 0 && d.detail.inputValue === ''; }, '无备注工程详情点击保存按钮成功', 4000).catch(() => {});
+      const domFirstSaved = await grabDom();
+      const nonstdAfter = findNoteItem(projA, A_NONSTD_REL).item;
+      check(!!nonstdAfter && nonstdAfter.note === firstNoteText && nonstdAfter.star === 'key' && nonstdAfter.kind === 'C4D' && readNotesFile(projA).bom === true,
+        '详情点击「保存」按钮保存第一条备注（无前导换行、保留 star/kind/BOM）', JSON.stringify(nonstdAfter));
+      check(domFirstSaved.detail.open === true && domFirstSaved.detail.noteText === firstNoteText && domFirstSaved.detail.noteEmpty === false && domFirstSaved.detail.placeholder === '继续写备注…' &&
+        /^最近更新 \d{2}-\d{2} \d{2}:\d{2}$/.test(domFirstSaved.detail.noteTime) && domFirstSaved.detail.inputValue === '' && domFirstSaved.detail.count === '0 / 2000' &&
+        domFirstSaved.toast.indexOf('已保存到「灯光测试_最终版」') === 0 && domFirstSaved.recentRows[0].relPath === winRel(A_NONSTD_REL) && domFirstSaved.recentRows[0].summary === '第二行',
+        '首条详情保存后保持详情、切到有备注态（全文/最近更新/继续写占位）、最近备注同步并 toast 简化名', JSON.stringify({ detail: domFirstSaved.detail, toast: domFirstSaved.toast, recent0: domFirstSaved.recentRows[0] }));
+
+      // 详情合并后超过 2000 字上限拒绝
+      await hideToastForShot();
+      const rawBeforeTooLong = readNotesFile(projA).raw;
+      await setDetailInput('超'.repeat(2000));
+      await clickDetailSave();
+      await sleep(100);
+      const domTooLong = await grabDom();
+      const nonstdAfterLimit = findNoteItem(projA, A_NONSTD_REL).item;
+      check(domTooLong.detail.error === '该工程备注超过 2000 字上限，请到主窗口整理后再添加' && domTooLong.detail.cardNeed === true && domTooLong.detail.inputInvalid === true &&
+        domTooLong.activeEl === 'qn-detail-input' && domTooLong.detail.open === true && domTooLong.detail.inputValue.length === 2000 &&
+        readNotesFile(projA).raw === rawBeforeTooLong && nonstdAfterLimit.note === firstNoteText,
+        '详情追加快照超过 2000 字上限：内联提示、红框聚焦、保留输入、不写文件', JSON.stringify({ err: domTooLong.detail.error, need: domTooLong.detail.cardNeed, invalid: domTooLong.detail.inputInvalid, active: domTooLong.activeEl, len: domTooLong.detail.inputValue.length }));
+      // 离开详情清空超限草稿，回到快捷打开列表
+      await qjs('document.getElementById("qn-detail-back").click(); true');
+      await sleep(120);
+      const domAfterDetailSuite = await grabDom();
+      check(domAfterDetailSuite.detail.open === false && domAfterDetailSuite.activeTab === 'open' && domAfterDetailSuite.detail.inputValue === '' && domAfterDetailSuite.quickRows.length === 9 && domAfterDetailSuite.openFilter === 'all',
+        '离开详情后未保存超限草稿清除并回到快捷打开全部列表', JSON.stringify({ open: domAfterDetailSuite.detail.open, filter: domAfterDetailSuite.openFilter, rows: domAfterDetailSuite.quickRows.length }));
+    }
+
+    /* ---------- 详情导航 / Space / 关闭重开清详情+筛选 / 文件改名/项目切换安全退出 / 缺 mtime 兜底 ---------- */
+    {
+      await ensurePanelOpen();
+      writeStatus('ae', relToFull(projA, A_MAIN_REL), Date.now());
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.host === 'ae', '导航测试前恢复 AE 当前打开', 5000);
+      await sleep(160);
+      if ((await qjs('window.__qn.tab()')) !== 'open') await switchTabReal('open');
+      let domN = await grabDom();
+      if (domN.openFilter !== 'all') {
+        await qjs('document.querySelector(\'#qn-open-filters [data-qn-filter="all"]\').click(); true');
+        await sleep(60);
+      }
+      // 详情内 Space 不触发球 toggle / 不关闭 / 不清空；打开详情不自动聚焦 textarea
+      await clickRelRow(A_C4D_REL, '#qn-open-list .qn-q-row');
+      await sleep(120);
+      let domSpace = await grabDom();
+      check(domSpace.detail.open === true && domSpace.detail.inputValue === '' && domSpace.activeEl !== 'qn-detail-input' && domSpace.activeEl !== 'qn-note-input' && domSpace.activeEl !== 'qn-detail-save' && domSpace.activeEl !== 'qn-detail-open',
+        '打开详情不自动聚焦输入框/按钮（焦点已从速记 textarea 释放）', JSON.stringify({ active: domSpace.activeEl }));
+      sendRealSpaceNow();
+      await sleep(90);
+      domSpace = await grabDom();
+      check((await qstate()).panelOpen === true && domSpace.detail.open === true && domSpace.detailViewVisible === true && domSpace.detail.inputValue === '' && domSpace.detail.error === '' && domSpace.toast === '',
+        '详情页按 Space 不触发球 toggle、不关闭面板、不误触按钮/清空详情输入', JSON.stringify({ open: (await qstate()).panelOpen, detail: domSpace.detail.open, value: domSpace.detail.inputValue, error: domSpace.detail.error, active: domSpace.activeEl }));
+      await setDetailInput('详情未保存-空格测试');
+      // 详情未保存输入 + 四种关闭方式（关闭按钮 / 快捷键 / 点球 / 点面板外透明空白）后重开：清详情、筛选回全部
+      async function prepDirtyDetail() {
+        let dd = await grabDom();
+        if (!dd.panelHidden && !dd.detail.open) {
+          if (dd.activeTab !== 'open') await switchTabReal('open');
+          dd = await grabDom();
+          if (dd.openFilter !== 'key') {
+            await qjs('document.querySelector(\'#qn-open-filters [data-qn-filter="key"]\').click(); true');
+            await sleep(70);
+          }
+          await clickRelRow(A_C4D_REL, '#qn-open-list .qn-q-row');
+          await sleep(110);
+        }
+        await setDetailInput('关闭前未保存详情草稿');
+      }
+      const closeWays = [];
+      // 1) 关闭按钮
+      await prepDirtyDetail();
+      await qjs('document.getElementById("qn-close-btn").click(); true');
+      await waitFor(async () => (await qstate()).panelOpen === false, '详情中点击关闭按钮收起面板', 3000).catch(() => {});
+      closeWays.push({ way: 'close-btn', closed: (await qstate()).panelOpen === false });
+      // 2) 全局快捷键 toggle
+      await openPanelViaShortcut();
+      await prepDirtyDetail();
+      tray.triggerActiveShortcut();
+      await waitFor(async () => (await qstate()).panelOpen === false, '详情中快捷键收起面板', 3000).catch(() => {});
+      closeWays.push({ way: 'shortcut', closed: (await qstate()).panelOpen === false });
+      // 3) 点击球（面板打开时点球 toggle 收起）
+      await openPanelViaShortcut();
+      await prepDirtyDetail();
+      await clickBallReal();
+      await waitFor(async () => (await qstate()).panelOpen === false, '详情中点击球收起面板', 4000).catch(() => {});
+      closeWays.push({ way: 'ball', closed: (await qstate()).panelOpen === false });
+      // 4) 点击面板外透明空白
+      await openPanelViaShortcut();
+      await prepDirtyDetail();
+      const blankPt = await qjs('(function(){ var p=document.getElementById("qn-panel").getBoundingClientRect(); var b=document.getElementById("qn-ball").getBoundingClientRect(); var W=window.innerWidth,H=window.innerHeight; for(var y=1;y<H;y+=2){ for(var x=1;x<W;x+=2){ var inP=x>=p.left&&x<=p.right&&y>=p.top&&y<=p.bottom; var inB=x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom; if(!inP&&!inB) return {x:x,y:y}; } } return null; })()');
+      let outsideClosed = false;
+      if (blankPt) {
+        sendBallInput({ type: 'mouseMove', x: blankPt.x, y: blankPt.y });
+        sendBallInput({ type: 'mouseDown', x: blankPt.x, y: blankPt.y, button: 'left', clickCount: 1 });
+        sendBallInput({ type: 'mouseUp', x: blankPt.x, y: blankPt.y, button: 'left', clickCount: 1 });
+        await waitFor(async () => (await qstate()).panelOpen === false, '详情中点面板外空白收起', 4000).catch(() => {});
+        outsideClosed = (await qstate()).panelOpen === false;
+      }
+      closeWays.push({ way: 'outside', closed: outsideClosed, blankPt });
+      check(closeWays.length === 4 && closeWays.every(w => w.closed), '详情页四种收起方式（关闭按钮 / Ctrl+Alt+P 快捷键 / 点击球 / 点面板外空白）均收起面板', JSON.stringify(closeWays));
+      // 重开：回到页签列表不残留详情，筛选重置为全部，详情输入清空
+      await openPanelViaShortcut();
+      const domReopenAfterClose = await grabDom();
+      check(domReopenAfterClose.panelHidden === false && domReopenAfterClose.activeTab === 'open' && domReopenAfterClose.detail.open === false && domReopenAfterClose.tabs.detailOpen === false &&
+        domReopenAfterClose.detailViewVisible === false && domReopenAfterClose.openFilter === 'all' && domReopenAfterClose.quickRows.length === 9 &&
+        domReopenAfterClose.filters[0].pressed === true && domReopenAfterClose.detail.inputValue === '' && domReopenAfterClose.footerVisible === true && domReopenAfterClose.detailActsVisible === false,
+        '关闭重开：详情不残留，筛选回「全部」，列表 9 条完整显示，详情未保存输入清空', JSON.stringify({ tabs: domReopenAfterClose.tabs, filter: domReopenAfterClose.openFilter, detail: domReopenAfterClose.detail.open, input: domReopenAfterClose.detail.inputValue }));
+
+      // 详情打开期间工程文件被改名：下一次快照刷新安全退出并提示，不崩溃
+      await clickRelRow(A_BL_CG_REL, '#qn-open-list .qn-q-row');
+      await sleep(120);
+      const blBefore = await grabDom();
+      check(blBefore.detail.open === true && blBefore.detail.relPath === winRel(A_BL_CG_REL) && blBefore.detail.nowHidden === true, '改名安全退出测试前打开 A_BL_CG 详情');
+      const blFull = relToFull(projA, A_BL_CG_REL);
+      const blGone = blFull + '.renamed-test';
+      let renamed = false;
+      try {
+        fs.renameSync(blFull, blGone);
+        renamed = true;
+        writeStatus('ae', relToFull(projA, A_ALT_REL), Date.now());
+        await waitFor(async () => { const s = await qstate(); return !!(s && s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.fileName === '星河汽车_AE_备选合成_V01_凯文.aep'); }, '改名后触发状态刷新', 5000);
+        await waitFor(async () => { const d = await grabDom(); return d.detail.open === false; }, '详情工程消失后安全退出', 4000).catch(() => {});
+        const domGone = await grabDom();
+        check(domGone.panelHidden === false && domGone.detail.open === false && domGone.tabs.detailOpen === false && domGone.detailViewVisible === false &&
+          domGone.activeTab === 'open' && domGone.quickRows.length === 8 && !domGone.quickRows.some(q => q.relPath === winRel(A_BL_CG_REL)) &&
+          domGone.toast.indexOf('工程文件已不存在或已变更') >= 0 && domGone.toastErr === true,
+          '详情打开期间工程文件被改名：快照刷新后安全退出详情回列表，toast 提示文件已不存在或已变更，不崩溃', JSON.stringify({ detail: domGone.detail.open, rows: domGone.quickRows.length, toast: domGone.toast, toastErr: domGone.toastErr }));
+      } finally {
+        if (renamed) { try { fs.renameSync(blGone, blFull); } catch (e) {} }
+        writeStatus('ae', relToFull(projA, A_MAIN_REL), Date.now());
+        await waitQState(s => s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.host === 'ae' && s.currentOpen.fileName === '星河汽车_AE_主合成_V05_凯文.aep', '恢复改名文件与当前打开 A 主工程', 6000).catch(() => {});
+        await sleep(200);
+      }
+      const domRestored = await grabDom();
+      check(domRestored.quickRows.length === 9 && domRestored.quickRows.some(q => q.relPath === winRel(A_BL_CG_REL)), '恢复被改名工程文件后列表恢复 9 条', JSON.stringify({ rows: domRestored.quickRows.length }));
+
+      // 缺 mtime（stat 失败 0/空）兜底：快捷打开行显示「修改于 —」，详情修改时间显示「—」且不崩溃
+      const mutated = await qjs('(function(){ var st=window.__qn.getState(); if(!st) return false; var q=st.quickOpen.find(function(x){return String(x.relPath).toLowerCase()===' + JSON.stringify(winRel(A_C4D_REL).toLowerCase()) + ';}); if(q){ q.mtimeLabel=""; q.mtimeMs=0; } var e=st.engineering.find(function(x){return String(x.relPath).toLowerCase()===' + JSON.stringify(winRel(A_C4D_REL).toLowerCase()) + ';}); if(e){ e.mtimeLabel=""; e.mtimeMs=0; } return !!(q&&e); })()');
+      await qjs('document.querySelector(\'#qn-open-filters [data-qn-filter="all"]\').click(); true');
+      await sleep(70);
+      const domNoMtime = await grabDom();
+      const noMtimeRow = domNoMtime.quickRows.find(r => r.relPath === winRel(A_C4D_REL));
+      check(mutated === true && noMtimeRow && noMtimeRow.sub === '修改于 —', '快捷打开行缺 mtime（0/空）时第二行兜底显示「修改于 —」', JSON.stringify(noMtimeRow && { sub: noMtimeRow.sub }));
+      await qjs('window.__qn.openDetail(' + JSON.stringify(winRel(A_C4D_REL)) + ', "open"); true');
+      await sleep(100);
+      const domNoMtimeDetail = await grabDom();
+      check(domNoMtimeDetail.detail.open === true && domNoMtimeDetail.detail.mtime === '—' && domNoMtimeDetail.detail.name === '产品镜头 · V03' && domNoMtimeDetail.panelHidden === false,
+        '详情缺 mtime 时修改时间兜底显示「—」，其余信息正常不崩溃', JSON.stringify({ mtime: domNoMtimeDetail.detail.mtime, name: domNoMtimeDetail.detail.name }));
+      // 切项目强制重建快照恢复 mtime；切回 A 并复位到速记页
+      await chooseActive(projB);
+      await waitFor(async () => (await qstate()).active && (await qstate()).active.id === 'P202', '恢复 mtime 前切到 B', 4000);
+      await chooseActive(projA);
+      await waitFor(async () => (await qstate()).active && (await qstate()).active.id === 'P201', '恢复 mtime 后切回 A', 5000);
+      await sleep(240);
+      if (!(await qstate()).panelOpen) await ensurePanelOpen();
+      const domMtimeRestored = await grabDom();
+      const restoredRow = domMtimeRestored.quickRows.find(r => r.relPath === winRel(A_C4D_REL));
+      check(domMtimeRestored.detail.open === false && domMtimeRestored.activeTab === 'open' && domMtimeRestored.openFilter === 'all' &&
+        !!restoredRow && restoredRow.sub.indexOf('修改于 ') === 0 && restoredRow.sub.indexOf('—') < 0 && domMtimeRestored.quickRows.length === 9,
+        '切项目重建快照后 mtime 恢复、详情/筛选清空、列表恢复 9 条', JSON.stringify({ sub: restoredRow && restoredRow.sub, filter: domMtimeRestored.openFilter, detail: domMtimeRestored.detail.open }));
+    }
+
     /* ---------- 主题 / 强调色真实截图 + 布局溢出审计（含长项目名/长工程名/长备注/大字号） ---------- */
     {
       // 恢复 A + 当前打开 A 主工程，面板打开
@@ -1851,14 +2582,19 @@ async function runRegression(ctx) {
             '外观跟随主程序：' + theme + ' / ' + accent + ' 应用到速记面板', JSON.stringify({ domTheme: dom.theme, domAccent: dom.accent, bg, ac }));
           const audit = await auditLayout(theme + '_' + accent);
           check(audit.ok && audit.activeTab === 'note' && audit.panelNoVerticalOverflow && audit.panelNoHorizontalOverflow && audit.footerVisible === false &&
-            audit.noteBoxWithinPanel && audit.textarea && audit.textarea.withinPanel && audit.recentCount === 3 && audit.legacyChipCount === 0 && audit.peekCount === 0,
-            '速记页布局审计（' + theme + '/' + accent + '）：无横向/纵向溢出、底栏隐藏、速记框/最近备注在面板内',
-            JSON.stringify({ over: audit.over, panelScrollHeight: audit.panelScrollHeight, panelClientHeight: audit.panelClientHeight, footerVisible: audit.footerVisible, textarea: audit.textarea, recentCount: audit.recentCount }));
+            audit.noteBoxWithinPanel && audit.textarea && audit.textarea.withinPanel && audit.recentCount === 3 && audit.legacyChipCount === 0 && audit.legacyTagCount === 0 && audit.peekCount === 0 &&
+            audit.recentSummaryAlign && audit.recentSummaryAlign.visible && audit.recentSummaryAlign.aligned && audit.recentSummaryAlign.paddingLeft === '0px' && audit.recentSummaryAlign.textAlign !== 'center',
+            '速记页布局审计（' + theme + '/' + accent + '）：无横向/纵向溢出、底栏隐藏、无旧胶囊、速记框/最近备注在面板内、备注摘要与工程名左对齐无额外缩进',
+            JSON.stringify({ over: audit.over, panelScrollHeight: audit.panelScrollHeight, panelClientHeight: audit.panelClientHeight, footerVisible: audit.footerVisible, textarea: audit.textarea, recentCount: audit.recentCount, recentSummaryAlign: audit.recentSummaryAlign }));
           await hideToastForShot();
           await sleep(80);
           const shot = await captureBallPng('quicknote-' + theme + '-' + accent + '.png');
           check(shot.bytes > 2000 && shot.width > 360, '真实截图：' + theme + ' / ' + accent, JSON.stringify(shot));
-          // 同一外观下审计快捷打开页（固定底栏 + 列表内部滚动 + 单行省略）；浅/深各输出一张快捷打开页截图
+          if (accent === 'jade') {
+            const recentShot = await captureBallPng('quicknote-recent-' + theme + '.png');
+            check(recentShot.bytes > 2000 && recentShot.width > 360, '最近备注新卡片异常截图：' + theme + ' / ' + accent, JSON.stringify(recentShot));
+          }
+          // 同一外观下审计快捷打开页（固定筛选行 + 固定底栏 + 列表内部滚动 + 单行省略）；浅/深各输出一张快捷打开页截图
           const domOpen = await switchTabReal('open');
           check(domOpen.activeTab === 'open' && domOpen.tabs.openSelected === true && domOpen.openPanelHidden === false && domOpen.notePanelHidden === true && domOpen.footerVisible === true,
             '快捷打开页页签生效（' + theme + '/' + accent + '）', JSON.stringify(domOpen.tabs));
@@ -1866,14 +2602,49 @@ async function runRegression(ctx) {
           check(auditOpen.ok && auditOpen.activeTab === 'open' && auditOpen.panelNoVerticalOverflow && auditOpen.panelNoHorizontalOverflow &&
             auditOpen.footerVisible && auditOpen.footerWithinPanel && auditOpen.footerInViewport && auditOpen.footerBottomLeInnerHeight &&
             auditOpen.openScrollWithinPanel && auditOpen.openScrollAboveFooter && auditOpen.openScrollNoHorizontalOverflow &&
+            auditOpen.filters.visible && auditOpen.filters.withinPanel && auditOpen.filters.aboveOpenScroll && auditOpen.filters.noHorizontalOverflow && auditOpen.filters.allButtonsWithinRow &&
+            auditOpen.filters.sortVisible && auditOpen.filters.sortWithinRow && auditOpen.quickCount === 9 && auditOpen.legacyTagCount === 0 && auditOpen.legacyChipCount === 0 &&
             auditOpen.qName && auditOpen.qName.textOverflow === 'ellipsis' && auditOpen.qSub && auditOpen.qSub.textOverflow === 'ellipsis' && auditOpen.pathEllipsis && auditOpen.pathEllipsis.textOverflow === 'ellipsis',
-            '快捷打开页布局审计（' + theme + '/' + accent + '）：无溢出、底栏在视口内、列表在底栏上方滚动且名称/目录单行省略',
-            JSON.stringify({ over: auditOpen.over, panelScrollHeight: auditOpen.panelScrollHeight, panelClientHeight: auditOpen.panelClientHeight, footerRect: auditOpen.footerRect, openScroll: auditOpen.openScroll, openScrollAboveFooter: auditOpen.openScrollAboveFooter, qName: auditOpen.qName, pathEllipsis: auditOpen.pathEllipsis }));
+            '快捷打开页布局审计（' + theme + '/' + accent + '）：无溢出、筛选行在列表上方完整可见、底栏在视口内、全部 9 条列表在底栏上方滚动且名称/子行/目录单行省略',
+            JSON.stringify({ over: auditOpen.over, panelScrollHeight: auditOpen.panelScrollHeight, panelClientHeight: auditOpen.panelClientHeight, footerRect: auditOpen.footerRect, openScroll: auditOpen.openScroll, openScrollAboveFooter: auditOpen.openScrollAboveFooter, filters: auditOpen.filters, quickCount: auditOpen.quickCount, qName: auditOpen.qName, pathEllipsis: auditOpen.pathEllipsis }));
           if (accent === 'jade') {
             await hideToastForShot();
             await sleep(80);
             const openShot = await captureBallPng('quicknote-open-' + theme + '.png');
             check(openShot.bytes > 2000 && openShot.width > 360, '快捷打开页真实截图：' + theme + ' / ' + accent, JSON.stringify(openShot));
+            if (theme === 'light') {
+              // 浅色下输出测试 / 普通筛选截图并验证筛选后的列表与 aria-pressed
+              await qjs('document.querySelector(\'#qn-open-filters [data-qn-filter="test"]\').click(); true');
+              await sleep(100);
+              const openTestDom = await grabDom();
+              check(openTestDom.openFilter === 'test' && openTestDom.quickRows.length === 1 && openTestDom.quickRows[0].relPath === winRel(A_TEST_REL) &&
+                openTestDom.quickRows[0].displayName === '预演小样 · V01' && openTestDom.quickRows[0].markClass === 'mark-test' && openTestDom.quickRows[0].softTitle === 'After Effects' &&
+                openTestDom.filterPressed.length === 1 && openTestDom.filterPressed[0] === 'test' && openTestDom.openEmptyHidden === true && openTestDom.filterRowVisible === true,
+                '筛选「测试」：仅测试工程 1 条（烧瓶标记 + 简化名），aria-pressed 仅测试选中', JSON.stringify({ filter: openTestDom.openFilter, rows: openTestDom.quickRows, pressed: openTestDom.filterPressed }));
+              await hideToastForShot();
+              await sleep(80);
+              const testShot = await captureBallPng('quicknote-open-test-light.png');
+              check(testShot.bytes > 2000 && testShot.width > 360, '快捷打开测试筛选真实截图已保存', JSON.stringify(testShot));
+              await qjs('document.querySelector(\'#qn-open-filters [data-qn-filter="normal"]\').click(); true');
+              await sleep(100);
+              const openNormalDom = await grabDom();
+              check(openNormalDom.openFilter === 'normal' && openNormalDom.quickRows.length === 3 &&
+                JSON.stringify(openNormalDom.quickRows.map(r => r.relPath)) === JSON.stringify([A_PR_REL, A_BL_CG_REL, A_PR_OLD_REL].map(winRel)) &&
+                openNormalDom.quickRows.some(r => r.relPath === winRel(A_PR_REL) && r.displayName === '预告版 · V02' && r.softTitle === 'Premiere Pro' && r.markClass === 'mark-none' && r.markTitle === '普通工程') &&
+                openNormalDom.quickRows.some(r => r.relPath === winRel(A_BL_CG_REL) && r.displayName === '灯光 · V02' && r.softTitle === 'Blender' && r.markClass === 'mark-none') &&
+                openNormalDom.quickRows.some(r => r.relPath === winRel(A_PR_OLD_REL) && r.displayName === '花絮剪辑 · V03' && r.softTitle === 'Premiere Pro' && r.markClass === 'mark-none') &&
+                openNormalDom.filterPressed.length === 1 && openNormalDom.filterPressed[0] === 'normal' && openNormalDom.openEmptyHidden === true,
+                '筛选「普通」：仅普通工程 3 条（PR/BL/旧 PR 简化名 + 软件图标 + 普通空心圆标记）', JSON.stringify({ filter: openNormalDom.openFilter, rows: openNormalDom.quickRows.map(r => ({ rel: r.relPath, name: r.displayName, soft: r.softTitle, mark: r.markClass })), pressed: openNormalDom.filterPressed }));
+              await hideToastForShot();
+              await sleep(80);
+              const normalShot = await captureBallPng('quicknote-open-normal-light.png');
+              check(normalShot.bytes > 2000 && normalShot.width > 360, '快捷打开普通筛选真实截图已保存', JSON.stringify(normalShot));
+              await qjs('document.querySelector(\'#qn-open-filters [data-qn-filter="all"]\').click(); true');
+              await sleep(100);
+              const openResetDom = await grabDom();
+              check(openResetDom.openFilter === 'all' && openResetDom.quickRows.length === 9 && openResetDom.filterPressed.length === 1 && openResetDom.filterPressed[0] === 'all',
+                '筛选点回「全部」恢复 9 条列表', JSON.stringify({ filter: openResetDom.openFilter, rows: openResetDom.quickRows.length, pressed: openResetDom.filterPressed }));
+            }
           }
           await switchTabReal('note');
         }
@@ -1881,6 +2652,117 @@ async function runRegression(ctx) {
       details.themeAudit = { backgrounds: bgSeen, accents: accentSeen };
       check(bgSeen.light !== bgSeen.dark && bgSeen.light && bgSeen.dark, '浅色 / 深色面板背景随主题切换', JSON.stringify(bgSeen));
       check(new Set(Object.values(accentSeen)).size === 3, 'jade / indigo / graphite 三种强调色令牌各不相同', JSON.stringify(accentSeen));
+
+      // 工程详情真实截图与布局审计：浅/深 × 有备注（当前打开主工程）/ 无备注（非当前重点工程）
+      await mjs('window.api.setUiSettings({theme:"light",accent:"jade",fontSize:"standard",density:"standard"})');
+      await waitFor(async () => { const s = await qstate(); return s && s.appearance && s.appearance.theme === 'light' && s.appearance.accent === 'jade'; }, '详情截图前恢复浅色 jade', 4000);
+      await sleep(260);
+      if (!(await qstate()).panelOpen) await ensurePanelOpen();
+      if ((await qstate()).active.id !== 'P201') { await chooseActive(projA); await waitQState(s => s.active && s.active.id === 'P201', '详情截图前激活 A 项目', 4000); }
+      writeStatus('ae', relToFull(projA, A_MAIN_REL), Date.now());
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.host === 'ae', '详情截图前当前打开 A 主工程', 5000);
+      await sleep(180);
+      if (!(await qstate()).panelOpen) await ensurePanelOpen();
+      await switchTabReal('open');
+      let dd = await grabDom();
+      if (dd.openFilter !== 'all') {
+        await qjs('document.querySelector(\'#qn-open-filters [data-qn-filter="all"]\').click(); true');
+        await sleep(80);
+      }
+      const mainNoteItem = findNoteItem(projA, A_MAIN_REL);
+      const mainRowClick = await clickRelRow(A_MAIN_REL, '#qn-open-list .qn-q-row');
+      await sleep(150);
+      const domDetailMain = await grabDom();
+      const dm = domDetailMain.detail;
+      check(!!mainRowClick && mainRowClick.ok && dm.open === true && dm.origin === 'open' && dm.backLabel === '‹ 返回快捷打开' && dm.crumb === '工程详情' &&
+        dm.name === '主合成 · V05' && dm.fileName === '星河汽车_AE_主合成_V05_凯文.aep' && dm.fileTitle === '星河汽车_AE_主合成_V05_凯文.aep' &&
+        dm.markClass === 'mark-main' && dm.markTitle === '主工程' && dm.markHasSvg === true && dm.nowHidden === false && dm.nowText === '打开中' &&
+        dm.kind === 'After Effects · .aep' && dm.softTitle === 'After Effects' && dm.mtime !== '—' && dm.mtime.length > 0 &&
+        sameRel(dm.rel, A_MAIN_REL) && path.resolve(dm.relTitle) === path.resolve(relToFull(projA, A_MAIN_REL)) &&
+        dm.noteText === String(mainNoteItem.item.note).replace(/\r\n?/g, '\n') && dm.noteEmpty === false &&
+        /^最近更新 \d{2}-\d{2} \d{2}:\d{2}$/.test(dm.noteTime) && dm.placeholder === '继续写备注…' && dm.inputHeight === 58 && dm.inputValue === '' &&
+        dm.softSrc && !dm.softEmpty,
+        '浅色工程详情（有备注/当前打开主工程）：标题区、元信息、工程备注合一卡片与固定操作区内容正确',
+        JSON.stringify({ name: dm.name, file: dm.fileName, mark: dm.markClass, nowHidden: dm.nowHidden, kind: dm.kind, mtime: dm.mtime, noteTime: dm.noteTime, relTitle: dm.relTitle, soft: dm.softTitle }));
+      const auditDetailLight = await auditLayout('detail_light_note');
+      check(auditDetailLight.ok && auditDetailLight.activeTab === 'open' && auditDetailLight.activeDetail === true && auditDetailLight.tabs.detailOpen === true && auditDetailLight.tabs.detailHidden === false &&
+        auditDetailLight.panelNoVerticalOverflow && auditDetailLight.panelNoHorizontalOverflow && auditDetailLight.footerRequired === false && auditDetailLight.footerVisible === false &&
+        auditDetailLight.detail.topVisible && auditDetailLight.detail.topWithinPanel && auditDetailLight.detail.topAboveScroll &&
+        auditDetailLight.detail.actsVisible && auditDetailLight.detail.actsWithinPanel && auditDetailLight.detail.actsInViewport && auditDetailLight.detail.actsBelowScroll &&
+        auditDetailLight.detail.scrollWithinPanel && auditDetailLight.detail.scrollNoHorizontalOverflow &&
+        auditDetailLight.detail.name && auditDetailLight.detail.name.textOverflow === 'ellipsis' && auditDetailLight.detail.name.whiteSpace === 'nowrap' &&
+        auditDetailLight.detail.file && auditDetailLight.detail.file.textOverflow === 'ellipsis' && auditDetailLight.detail.file.whiteSpace === 'nowrap' &&
+        auditDetailLight.detail.rel && auditDetailLight.detail.rel.textOverflow === 'ellipsis' && auditDetailLight.detail.rel.whiteSpace === 'nowrap' &&
+        auditDetailLight.detail.noteFull && auditDetailLight.detail.noteFull.visible && auditDetailLight.legacyTagCount === 0,
+        '工程详情页布局审计（浅色）：无溢出、顶部返回行与底部 2×2 操作区固定可见、名称/文件名/路径单行省略、列表底栏隐藏',
+        JSON.stringify({ over: auditDetailLight.over, detail: auditDetailLight.detail, tabs: auditDetailLight.tabs }));
+      await hideToastForShot();
+      await sleep(80);
+      const detailLightShot = await captureBallPng('quicknote-detail-light-note.png');
+      check(detailLightShot.bytes > 2000 && detailLightShot.width > 360, '工程详情浅色有备注真实截图已保存', JSON.stringify(detailLightShot));
+
+      await mjs('window.api.setUiSettings({theme:"dark",accent:"jade",fontSize:"standard",density:"standard"})');
+      await waitFor(async () => { const s = await qstate(); return s && s.appearance && s.appearance.theme === 'dark' && s.appearance.accent === 'jade'; }, '详情截图切换深色', 4000);
+      await sleep(260);
+      if (!(await qstate()).panelOpen) await ensurePanelOpen();
+      const domDetailDark = await grabDom();
+      check(domDetailDark.theme === 'dark' && domDetailDark.accent === 'jade' && domDetailDark.detail.open === true && domDetailDark.detail.relPath === winRel(A_MAIN_REL) &&
+        domDetailDark.tabs.detailOpen === true && domDetailDark.detailViewVisible === true && domDetailDark.openPanelHidden === true && domDetailDark.notePanelHidden === true &&
+        domDetailDark.footerVisible === false && domDetailDark.detailActsVisible === true && domDetailDark.detailTopVisible === true,
+        '切换深色后工程详情保持打开（头部/页签保留、列表与速记内容隐藏、底部操作区可见）', JSON.stringify({ theme: domDetailDark.theme, detail: domDetailDark.detail.open, ref: domDetailDark.detail.relPath }));
+      const auditDetailDark = await auditLayout('detail_dark_note');
+      check(auditDetailDark.ok && auditDetailDark.activeDetail === true && auditDetailDark.panelNoVerticalOverflow && auditDetailDark.panelNoHorizontalOverflow && auditDetailDark.theme === 'dark' &&
+        auditDetailDark.detail.topVisible && auditDetailDark.detail.topWithinPanel && auditDetailDark.detail.topAboveScroll &&
+        auditDetailDark.detail.actsVisible && auditDetailDark.detail.actsWithinPanel && auditDetailDark.detail.actsInViewport && auditDetailDark.detail.actsBelowScroll,
+        '工程详情页布局审计（深色）：无溢出、顶部返回与底部操作区固定可见', JSON.stringify({ over: auditDetailDark.over, detail: auditDetailDark.detail }));
+      await hideToastForShot();
+      await sleep(80);
+      const detailDarkShot = await captureBallPng('quicknote-detail-dark-note.png');
+      check(detailDarkShot.bytes > 2000 && detailDarkShot.width > 360, '工程详情深色有备注真实截图已保存', JSON.stringify(detailDarkShot));
+
+      // 返回列表 → 打开无备注工程 A_BL（非当前，重点标记，非标准 _BL_ 文件名显示为原 stem）
+      await pressEscapeOnceReal(220);
+      let domAfterEscDetail = await grabDom();
+      check(domAfterEscDetail.detail.open === false && domAfterEscDetail.activeTab === 'open' && domAfterEscDetail.detailViewVisible === false && domAfterEscDetail.footerVisible === true &&
+        (await qstate()).panelOpen === true && domAfterEscDetail.quickRows.length === 9 && domAfterEscDetail.openFilter === 'all',
+        '详情页 Esc 仅返回来源快捷打开列表（不关面板、不残留详情）', JSON.stringify({ detail: domAfterEscDetail.detail.open, tab: domAfterEscDetail.activeTab, rows: domAfterEscDetail.quickRows.length }));
+      await mjs('window.api.setUiSettings({theme:"light",accent:"jade",fontSize:"standard",density:"standard"})');
+      await waitFor(async () => { const s = await qstate(); return s && s.appearance && s.appearance.theme === 'light' && s.appearance.accent === 'jade'; }, '无备注详情切回浅色', 4000);
+      await sleep(240);
+      if (!(await qstate()).panelOpen) await ensurePanelOpen();
+      const blRowClick = await clickRelRow(A_BL_REL, '#qn-open-list .qn-q-row');
+      await sleep(140);
+      const domDetailEmpty = await grabDom();
+      const de = domDetailEmpty.detail;
+      check(!!blRowClick && blRowClick.ok && de.open === true && de.origin === 'open' &&
+        de.name === '星河汽车_BL_灯光_V02_凯文' && de.fileName === '星河汽车_BL_灯光_V02_凯文.blend' && de.fileTitle === '星河汽车_BL_灯光_V02_凯文.blend' &&
+        de.markClass === 'mark-key' && de.markTitle === '重点' && de.nowHidden === true && de.kind === 'Blender · .blend' && de.softTitle === 'Blender' &&
+        de.mtime !== '—' && de.noteText === '还没有备注，在下面写一条。' && de.noteEmpty === true && de.noteTime === '' &&
+        de.placeholder === '写备注…' && de.inputValue === '' && de.inputHeight === 58 && de.error === '',
+        '浅色工程详情（无备注/非当前/非标准 _BL_ 文件名）：显示原文件名、重点标记、空备注占位「写备注…」且最近更新为空',
+        JSON.stringify({ name: de.name, file: de.fileName, mark: de.markClass, kind: de.kind, soft: de.softTitle, noteText: de.noteText, noteTime: de.noteTime, placeholder: de.placeholder }));
+      const auditDetailEmpty = await auditLayout('detail_light_empty');
+      check(auditDetailEmpty.ok && auditDetailEmpty.activeDetail === true && auditDetailEmpty.panelNoVerticalOverflow && auditDetailEmpty.panelNoHorizontalOverflow &&
+        auditDetailEmpty.detail.topVisible && auditDetailEmpty.detail.topWithinPanel && auditDetailEmpty.detail.topAboveScroll &&
+        auditDetailEmpty.detail.actsVisible && auditDetailEmpty.detail.actsWithinPanel && auditDetailEmpty.detail.actsInViewport && auditDetailEmpty.detail.actsBelowScroll &&
+        auditDetailEmpty.detail.scrollWithinPanel && auditDetailEmpty.detail.scrollNoHorizontalOverflow,
+        '工程详情页布局审计（浅色无备注）：无溢出、返回行与底部 2×2 固定可见', JSON.stringify({ over: auditDetailEmpty.over, detail: auditDetailEmpty.detail }));
+      await hideToastForShot();
+      await sleep(80);
+      const detailEmptyLightShot = await captureBallPng('quicknote-detail-light-empty.png');
+      check(detailEmptyLightShot.bytes > 2000 && detailEmptyLightShot.width > 360, '工程详情浅色无备注真实截图已保存', JSON.stringify(detailEmptyLightShot));
+
+      await mjs('window.api.setUiSettings({theme:"dark",accent:"jade",fontSize:"standard",density:"standard"})');
+      await waitFor(async () => { const s = await qstate(); return s && s.appearance && s.appearance.theme === 'dark' && s.appearance.accent === 'jade'; }, '无备注详情切深色', 4000);
+      await sleep(240);
+      if (!(await qstate()).panelOpen) await ensurePanelOpen();
+      await hideToastForShot();
+      await sleep(80);
+      const detailEmptyDarkShot = await captureBallPng('quicknote-detail-dark-empty.png');
+      check(detailEmptyDarkShot.bytes > 2000 && detailEmptyDarkShot.width > 360, '工程详情深色无备注真实截图已保存', JSON.stringify(detailEmptyDarkShot));
+      await qjs('document.getElementById("qn-detail-back").click(); true');
+      await sleep(120);
+      await switchTabReal('note');
 
       // 大字号 + 宽松间距 + 长项目名/长工程名/长备注
       await mjs('window.api.setUiSettings({theme:"light",accent:"jade",fontSize:"xlarge",density:"relaxed"})');
@@ -1894,13 +2776,23 @@ async function runRegression(ctx) {
       if ((await qjs('window.__qn.tab()')) !== 'note') await switchTabReal('note');
       const domLong = await grabDom();
       check(domLong.projName.indexOf('超长项目名称') === 0 && domLong.currentText.indexOf('当前工程：超长项目名称_超长工程文件名') >= 0, '长项目名/长工程名在面板内正确显示（CSS 截断处理）');
-      check(domLong.recentRows.length === 3 && domLong.quickRows.length >= 6 && domLong.tabs.openCount === domLong.quickRows.length,
-        '长名称项目：最近备注 3 条 + 快捷打开多条目且角标数量一致', JSON.stringify({ recent: domLong.recentRows.length, quick: domLong.quickRows.length, count: domLong.tabs.openCount }));
+      check(domLong.recentRows.length === 3 && domLong.quickRows.length === 7 && domLong.tabs.openCount === 7 && domLong.openFilter === 'all' &&
+        domLong.filters.length === 5 && JSON.stringify(domLong.filters.map(f => f.filter)) === JSON.stringify(['all', 'main', 'key', 'test', 'normal']) &&
+        JSON.stringify(domLong.filters.map(f => f.count)) === JSON.stringify([7, 2, 4, 0, 1]) &&
+        domLong.filters[0].pressed === true && domLong.filters.slice(1).every(f => f.pressed === false),
+        '长名称项目：最近备注 3 条 + 快捷打开全部 7 条且角标一致，筛选计数 全部7/主工程2/重点4/测试0/普通1', JSON.stringify({ recent: domLong.recentRows.length, quick: domLong.quickRows.length, count: domLong.tabs.openCount, filters: domLong.filters.map(f => ({ filter: f.filter, count: f.count, pressed: f.pressed })) }));
+      check(domLong.recentRows[0].relPath === winRel(D_LONG_REL) && domLong.recentRows[1].relPath === winRel(D_KEY_C4D_REL) && domLong.recentRows[2].relPath === winRel(D_ALT_AE_REL) &&
+        domLong.recentRows.every(r => r.displayName && r.time && r.summary && r.hasLegacyTag === false && r.markTitle && r.markHasSvg === true) &&
+        domLong.recentRows[0].markClass === 'mark-main' && domLong.recentRows[0].markTitle === '主工程' && domLong.recentRows[0].softTitle === 'After Effects' &&
+        domLong.recentRows[1].markClass === 'mark-key' && domLong.recentRows[1].markTitle === '重点' && domLong.recentRows[1].softTitle === 'Cinema 4D' &&
+        domLong.recentRows[2].markClass === 'mark-none' && domLong.recentRows[2].markTitle === '普通工程' && domLong.recentRows[2].softTitle === 'After Effects',
+        '长名称项目最近备注 3 条：新卡片显示简化名/备注时间/摘要/标记/软件图标且无旧胶囊', JSON.stringify(domLong.recentRows.map(r => ({ rel: r.relPath, name: r.displayName, mark: r.markClass, soft: r.softTitle, time: r.time }))));
       const auditLong = await auditLayout('long_xlarge');
       check(auditLong.ok && auditLong.activeTab === 'note' && auditLong.panelNoVerticalOverflow && auditLong.panelNoHorizontalOverflow && auditLong.footerVisible === false &&
-        auditLong.noteBoxWithinPanel && auditLong.textarea && auditLong.textarea.withinPanel && auditLong.recentCount === 3 && auditLong.recentWithinPanel,
-        '长项目名 + 长工程名 + 长备注 + xlarge/relaxed 速记页：无溢出、无页脚、速记框与最近备注在面板内',
-        JSON.stringify({ over: auditLong.over, panelScrollHeight: auditLong.panelScrollHeight, panelClientHeight: auditLong.panelClientHeight, footerVisible: auditLong.footerVisible, recentScope: auditLong.recent, recentScrollHeight: auditLong.recentScrollHeight, recentClientHeight: auditLong.recentClientHeight, recentScrollable: auditLong.recentScrollable, textarea: auditLong.textarea }));
+        auditLong.noteBoxWithinPanel && auditLong.textarea && auditLong.textarea.withinPanel && auditLong.recentCount === 3 && auditLong.recentWithinPanel && auditLong.legacyTagCount === 0 &&
+        auditLong.recentSummaryAlign && auditLong.recentSummaryAlign.visible && auditLong.recentSummaryAlign.aligned && auditLong.recentSummaryAlign.paddingLeft === '0px' && auditLong.recentSummaryAlign.textAlign !== 'center',
+        '长项目名 + 长工程名 + 长备注 + xlarge/relaxed 速记页：无溢出、无页脚、速记框与最近备注在面板内、长摘要与工程名左对齐',
+        JSON.stringify({ over: auditLong.over, panelScrollHeight: auditLong.panelScrollHeight, panelClientHeight: auditLong.panelClientHeight, footerVisible: auditLong.footerVisible, recentScope: auditLong.recent, recentScrollHeight: auditLong.recentScrollHeight, recentClientHeight: auditLong.recentClientHeight, recentScrollable: auditLong.recentScrollable, textarea: auditLong.textarea, recentSummaryAlign: auditLong.recentSummaryAlign }));
       check(auditLong.projName && auditLong.projName.textOverflow === 'ellipsis' && auditLong.projName.overflowX === 'hidden' && auditLong.projName.whiteSpace === 'nowrap',
         '长项目名使用单行省略截断', JSON.stringify(auditLong.projName));
       check(auditLong.recentSummary && auditLong.recentSummary.textOverflow === 'ellipsis' && auditLong.recentSummary.whiteSpace === 'nowrap',
@@ -1912,36 +2804,84 @@ async function runRegression(ctx) {
       const longShot = await captureBallPng('quicknote-long-xlarge.png');
       check(longShot.bytes > 2000, '长文本 + 大字号速记页截图已保存', JSON.stringify(longShot));
 
-      // 长名称项目 + xlarge/relaxed 快捷打开页：分组、类型说明、列表滚动、固定底栏
+      // 长名称项目 + xlarge/relaxed 快捷打开页：按修改时间倒序全量列表、筛选计数、简化名/修改时间/软件图标、固定底栏
       const domLongOpen = await switchTabReal('open');
       const longRows = domLongOpen.quickRows;
-      check(domLongOpen.activeTab === 'open' && longRows.length >= 6 && longRows.some(r => r.group === 'main') && longRows.some(r => r.group === 'key') &&
-        longRows.some(r => r.relPath === winRel(D_LONG_REL) && r.current === true && r.now === '打开中' && r.sub === 'After Effects 工程 · .aep') &&
-        longRows.some(r => r.sub === 'Premiere 工程 · .prproj') && longRows.some(r => r.sub === 'Cinema 4D 工程 · .c4d') &&
-        longRows.some(r => r.sub === 'Blender 工程 · .blend') &&
-        longRows.every(r => r.name && r.name.indexOf('.') > 0 && r.sub.indexOf('工程') >= 0),
-        '长名称项目快捷打开页：主工程/重点工程分组、.aep/.prproj/.c4d/.blend 类型说明与当前打开高亮正确',
-        JSON.stringify(longRows.map(r => ({ group: r.group, name: r.name, sub: r.sub, current: r.current, now: r.now }))));
-      const kindFallback = await qjs('({ xyz: window.__qn.kindLabel("未知工程_客户交付_V01.xyz"), aepx: window.__qn.kindLabel("AEPX工程.aepx"), none: window.__qn.kindLabel("无扩展名工程") })');
-      check(kindFallback.xyz === '工程文件 · .xyz' && kindFallback.aepx === '工程文件 · .aepx' && kindFallback.none === '工程文件',
-        '未知 / 其他扩展名快捷打开类型说明按扩展名兜底，无扩展名回退「工程文件」', JSON.stringify(kindFallback));
+      const longNames = {
+        [winRel(D_LONG_REL)]: '超长项目名称_超长工程文件名_客户确认最终合成版本_V50_凯文',
+        [winRel(D_MAIN_PR_REL)]: 'PR主工程剪辑_客户确认最终版本 · V12',
+        [winRel(D_KEY_C4D_REL)]: '超长项目名称_CG三维产品镜头动画_客户确认最终版本_V20_凯文',
+        [winRel(D_KEY_BL_REL)]: '超长项目名称_BL灯光渲染输出_客户确认最终版本_V08_凯文',
+        [winRel(D_KEY_AE_REL)]: '超长项目名称_AE片头包装动画_客户确认最终版本_V06_凯文',
+        [winRel(D_KEY_PR2_REL)]: 'PR花絮短视频剪辑_客户确认最终版本 · V02',
+        [winRel(D_ALT_AE_REL)]: '超长项目名称_AE备选合成镜头_客户确认版本_V01_凯文'
+      };
+      const longMarks = { [winRel(D_LONG_REL)]: 'mark-main', [winRel(D_MAIN_PR_REL)]: 'mark-main', [winRel(D_KEY_C4D_REL)]: 'mark-key', [winRel(D_KEY_BL_REL)]: 'mark-key', [winRel(D_KEY_AE_REL)]: 'mark-key', [winRel(D_KEY_PR2_REL)]: 'mark-key', [winRel(D_ALT_AE_REL)]: 'mark-none' };
+      const longSoft = { [winRel(D_LONG_REL)]: 'After Effects', [winRel(D_MAIN_PR_REL)]: 'Premiere Pro', [winRel(D_KEY_C4D_REL)]: 'Cinema 4D', [winRel(D_KEY_BL_REL)]: 'Blender', [winRel(D_KEY_AE_REL)]: 'After Effects', [winRel(D_KEY_PR2_REL)]: 'Premiere Pro', [winRel(D_ALT_AE_REL)]: 'After Effects' };
+      const longSub = { [winRel(D_LONG_REL)]: '修改于 12-19 16:30', [winRel(D_MAIN_PR_REL)]: '修改于 12-19 16:20', [winRel(D_KEY_C4D_REL)]: '修改于 12-19 16:10', [winRel(D_KEY_BL_REL)]: '修改于 12-19 16:00', [winRel(D_KEY_AE_REL)]: '修改于 12-19 15:50', [winRel(D_KEY_PR2_REL)]: '修改于 12-19 15:40', [winRel(D_ALT_AE_REL)]: '修改于 12-19 15:30' };
+      check(domLongOpen.activeTab === 'open' && longRows.length === 7 && JSON.stringify(longRows.map(r => r.relPath)) === JSON.stringify(D_QUICK_ORDER.map(winRel)) &&
+        longRows.every(r => r.displayName === longNames[r.relPath] && r.markClass === longMarks[r.relPath] && r.softTitle === longSoft[r.relPath] && r.sub === longSub[r.relPath] && r.hasLegacyTag === false) &&
+        longRows[0].current === true && longRows[0].now === '打开中' && longRows[0].title === '超长项目名称_超长工程文件名_客户确认最终合成版本_V50_凯文.aep · 当前打开' &&
+        longRows.slice(1).every(r => r.current === false && r.now === '' && r.title.indexOf(' · 当前打开') < 0 && r.title.indexOf('.') > 0) &&
+        longRows.find(r => r.relPath === winRel(D_MAIN_PR_REL)).title === '超长项目名称_PR主工程剪辑_客户确认最终版本_V12_凯文.prproj',
+        '长名称项目快捷打开页：全部 7 条按 mtime 倒序，简化名/标记/软件图标/修改时间与当前打开高亮正确，title 为完整文件名',
+        JSON.stringify(longRows.map(r => ({ rel: r.relPath, name: r.displayName, mark: r.markClass, soft: r.softTitle, sub: r.sub, current: r.current, now: r.now, title: r.title }))));
+      check(domLongOpen.filters.length === 5 && JSON.stringify(domLongOpen.filters.map(f => f.count)) === JSON.stringify([7, 2, 4, 0, 1]) &&
+        domLongOpen.filters[0].pressed === true && domLongOpen.filters.every(f => f.title) &&
+        domLongOpen.filterRowVisible === true && domLongOpen.footerVisible === true,
+        '长名称项目筛选行 5 个按钮计数 7/2/4/0/1、title 与 aria-pressed 默认全部，筛选行/底栏可见', JSON.stringify(domLongOpen.filters.map(f => ({ filter: f.filter, count: f.count, title: f.title, pressed: f.pressed }))));
+      const kindFallback = await qjs('({ xyz: window.__qn.kindLabel("未知工程_客户交付_V01.xyz"), aepx: window.__qn.kindLabel("AEPX工程.aepx"), none: window.__qn.kindLabel("无扩展名工程"), aep: window.__qn.kindLabel("镜头.aep"), pr: window.__qn.kindLabel("剪辑.prproj"), c4d: window.__qn.kindLabel("三维.c4d"), bl: window.__qn.kindLabel("渲染.blend") })');
+      check(kindFallback.xyz === '工程文件' && kindFallback.aepx === '工程文件' && kindFallback.none === '工程文件' &&
+        kindFallback.aep === 'After Effects · .aep' && kindFallback.pr === 'Premiere Pro · .prproj' && kindFallback.c4d === 'Cinema 4D · .c4d' && kindFallback.bl === 'Blender · .blend',
+        '工程类型映射：AE/C4D/Blender/Premiere Pro 带标准扩展名，未知/无扩展名统一回退「工程文件」', JSON.stringify(kindFallback));
       const auditLongOpen = await auditLayout('long_xlarge_open');
       check(auditLongOpen.ok && auditLongOpen.activeTab === 'open' && auditLongOpen.panelNoVerticalOverflow && auditLongOpen.panelNoHorizontalOverflow &&
         auditLongOpen.footerVisible && auditLongOpen.footerWithinPanel && auditLongOpen.footerInViewport && auditLongOpen.footerBottomLeInnerHeight &&
         auditLongOpen.openScrollWithinPanel && auditLongOpen.openScrollAboveFooter && auditLongOpen.openScrollNoHorizontalOverflow &&
         auditLongOpen.openScroll && auditLongOpen.openScroll.scrollable === true &&
+        auditLongOpen.filters.visible && auditLongOpen.filters.withinPanel && auditLongOpen.filters.aboveOpenScroll && auditLongOpen.filters.noHorizontalOverflow && auditLongOpen.filters.allButtonsWithinRow && auditLongOpen.filters.sortVisible && auditLongOpen.filters.sortWithinRow &&
+        auditLongOpen.quickCount === 7 && auditLongOpen.legacyTagCount === 0 &&
         auditLongOpen.qName && auditLongOpen.qName.textOverflow === 'ellipsis' && auditLongOpen.qName.whiteSpace === 'nowrap' &&
         auditLongOpen.qSub && auditLongOpen.qSub.textOverflow === 'ellipsis' && auditLongOpen.qSub.whiteSpace === 'nowrap' &&
         auditLongOpen.pathEllipsis && auditLongOpen.pathEllipsis.textOverflow === 'ellipsis' && auditLongOpen.pathEllipsis.whiteSpace === 'nowrap',
-        '长名称项目 + xlarge/relaxed 快捷打开页：无溢出/裁切，长列表在固定底栏上方内部滚动，名称/类型/路径单行省略',
-        JSON.stringify({ over: auditLongOpen.over, panelScrollHeight: auditLongOpen.panelScrollHeight, panelClientHeight: auditLongOpen.panelClientHeight, footerVisible: auditLongOpen.footerVisible, footerRect: auditLongOpen.footerRect, innerH: auditLongOpen.innerH, openScroll: auditLongOpen.openScroll, openScrollAboveFooter: auditLongOpen.openScrollAboveFooter, qName: auditLongOpen.qName, qSub: auditLongOpen.qSub, pathEllipsis: auditLongOpen.pathEllipsis, quickCount: auditLongOpen.quickCount }));
-      const scrollProof = await qjs('(function(){ var s=document.getElementById("qn-open-scroll"); var f=document.getElementById("qn-foot").getBoundingClientRect(); var before={top:Math.round(f.top),bottom:Math.round(f.bottom)}; s.scrollTop = s.scrollHeight; var after={top:Math.round(f.top),bottom:Math.round(f.bottom)}; var out={scrollTop:Math.round(s.scrollTop), maxScroll:Math.max(0, s.scrollHeight - s.clientHeight), before:before, after:after, footerVisible:f.width>0&&f.height>0}; s.scrollTop = 0; return out; })()');
-      check(scrollProof.maxScroll > 0 && scrollProof.scrollTop === scrollProof.maxScroll && scrollProof.before.top === scrollProof.after.top && scrollProof.before.bottom === scrollProof.after.bottom && scrollProof.footerVisible,
-        '快捷打开长列表可内部滚动到底，固定底栏位置不随滚动移动', JSON.stringify(scrollProof));
+        '长名称项目 + xlarge/relaxed 快捷打开页：无溢出/裁切，筛选行在列表上方完整可见，长列表在固定底栏上方内部滚动，名称/修改时间/路径单行省略',
+        JSON.stringify({ over: auditLongOpen.over, panelScrollHeight: auditLongOpen.panelScrollHeight, panelClientHeight: auditLongOpen.panelClientHeight, footerVisible: auditLongOpen.footerVisible, footerRect: auditLongOpen.footerRect, innerH: auditLongOpen.innerH, openScroll: auditLongOpen.openScroll, openScrollAboveFooter: auditLongOpen.openScrollAboveFooter, filters: auditLongOpen.filters, qName: auditLongOpen.qName, qSub: auditLongOpen.qSub, pathEllipsis: auditLongOpen.pathEllipsis, quickCount: auditLongOpen.quickCount }));
+      const scrollProof = await qjs('(function(){ var s=document.getElementById("qn-open-scroll"); var f=document.getElementById("qn-foot").getBoundingClientRect(); var fl=document.getElementById("qn-open-filters").getBoundingClientRect(); var before={top:Math.round(f.top),bottom:Math.round(f.bottom),ft:Math.round(fl.top),fb:Math.round(fl.bottom)}; s.scrollTop = s.scrollHeight; var after={top:Math.round(f.top),bottom:Math.round(f.bottom),ft:Math.round(fl.top),fb:Math.round(fl.bottom)}; var out={scrollTop:Math.round(s.scrollTop), maxScroll:Math.max(0, s.scrollHeight - s.clientHeight), before:before, after:after, footerVisible:f.width>0&&f.height>0, filterVisible:fl.width>0&&fl.height>0}; s.scrollTop = 0; return out; })()');
+      check(scrollProof.maxScroll > 0 && scrollProof.scrollTop === scrollProof.maxScroll && scrollProof.before.top === scrollProof.after.top && scrollProof.before.bottom === scrollProof.after.bottom &&
+        scrollProof.before.ft === scrollProof.after.ft && scrollProof.before.fb === scrollProof.after.fb && scrollProof.footerVisible && scrollProof.filterVisible,
+        '快捷打开长列表可内部滚动到底，固定筛选行与底栏位置均不随滚动移动', JSON.stringify(scrollProof));
       await hideToastForShot();
       await sleep(80);
       const longOpenShot = await captureBallPng('quicknote-open-long-xlarge.png');
       check(longOpenShot.bytes > 2000, '长名称项目快捷打开页（xlarge）截图已保存', JSON.stringify(longOpenShot));
+      // 长名称项目详情（xlarge/relaxed）：长备注全文内部滚动、标题/文件名/路径省略、顶部返回与底部 2×2 固定可见
+      const longDetailClick = await clickRelRow(D_LONG_REL, '#qn-open-list .qn-q-row');
+      await sleep(150);
+      const domLongDetail = await grabDom();
+      check(!!longDetailClick && longDetailClick.ok && domLongDetail.detail.open === true && domLongDetail.tabs.detailOpen === true &&
+        domLongDetail.detail.relPath === winRel(D_LONG_REL) && domLongDetail.detail.name === '超长项目名称_超长工程文件名_客户确认最终合成版本_V50_凯文' &&
+        domLongDetail.detail.markClass === 'mark-main' && domLongDetail.detail.nowHidden === false && domLongDetail.detail.kind === 'After Effects · .aep' &&
+        domLongDetail.detail.noteEmpty === false && domLongDetail.detail.noteTime === '最近更新 12-13 09:00' && domLongDetail.detail.placeholder === '继续写备注…' &&
+        domLongDetail.detail.noteText === '这是一条非常非常长的备注摘要用于验证最近备注单行省略与完整内容悬浮提示不会撑破面板布局' + '超长文本'.repeat(24),
+        '长名称项目工程详情（xlarge）：完整文件名/简化标题/主工程标记/类型/长备注全文与最近更新时间正确', JSON.stringify({ name: domLongDetail.detail.name, kind: domLongDetail.detail.kind, noteTime: domLongDetail.detail.noteTime, noteLen: domLongDetail.detail.noteText.length }));
+      const auditLongDetail = await auditLayout('long_xlarge_detail');
+      check(auditLongDetail.ok && auditLongDetail.activeDetail === true && auditLongDetail.panelNoVerticalOverflow && auditLongDetail.panelNoHorizontalOverflow &&
+        auditLongDetail.footerVisible === false && auditLongDetail.detail.topVisible && auditLongDetail.detail.topWithinPanel && auditLongDetail.detail.topAboveScroll &&
+        auditLongDetail.detail.actsVisible && auditLongDetail.detail.actsWithinPanel && auditLongDetail.detail.actsInViewport && auditLongDetail.detail.actsBelowScroll &&
+        auditLongDetail.detail.scrollWithinPanel && auditLongDetail.detail.scrollNoHorizontalOverflow &&
+        auditLongDetail.detail.name && auditLongDetail.detail.name.textOverflow === 'ellipsis' && auditLongDetail.detail.name.whiteSpace === 'nowrap' &&
+        auditLongDetail.detail.file && auditLongDetail.detail.file.textOverflow === 'ellipsis' && auditLongDetail.detail.file.whiteSpace === 'nowrap' &&
+        auditLongDetail.detail.rel && auditLongDetail.detail.rel.textOverflow === 'ellipsis' && auditLongDetail.detail.rel.whiteSpace === 'nowrap' &&
+        auditLongDetail.detail.noteFull && auditLongDetail.detail.noteFull.visible && auditLongDetail.detail.noteFull.rect.height <= 121 &&
+        auditLongDetail.detail.noteFull.scrollable === true && auditLongDetail.detail.noteFull.noHorizontalOverflow === true,
+        '长名称项目工程详情（xlarge）：无溢出、长备注全文限高约 120px 并在卡片内滚动、标题/文件名/路径单行省略、顶部返回与底部 2×2 固定可见',
+        JSON.stringify({ over: auditLongDetail.over, detail: auditLongDetail.detail }));
+      await hideToastForShot();
+      await sleep(80);
+      const longDetailShot = await captureBallPng('quicknote-detail-long-xlarge.png');
+      check(longDetailShot.bytes > 2000 && longDetailShot.width > 360, '长名称项目工程详情（xlarge）真实截图已保存', JSON.stringify(longDetailShot));
+      await qjs('document.getElementById("qn-detail-back").click(); true');
+      await sleep(120);
       await switchTabReal('note');
 
       // dark + indigo + compact 审计（速记页 + 快捷打开页）
@@ -1951,17 +2891,20 @@ async function runRegression(ctx) {
       if ((await qjs('window.__qn.tab()')) !== 'note') await switchTabReal('note');
       const auditCompact = await auditLayout('long_dark_compact');
       check(auditCompact.ok && auditCompact.activeTab === 'note' && auditCompact.panelNoVerticalOverflow && auditCompact.panelNoHorizontalOverflow && auditCompact.footerVisible === false &&
-        auditCompact.theme === 'dark' && auditCompact.density === 'compact' && auditCompact.noteBoxWithinPanel && auditCompact.textarea && auditCompact.textarea.withinPanel,
-        '深色 + indigo + compact 速记页：无溢出、无页脚、速记框在面板内',
-        JSON.stringify({ over: auditCompact.over, panelScrollHeight: auditCompact.panelScrollHeight, panelClientHeight: auditCompact.panelClientHeight, footerVisible: auditCompact.footerVisible, textarea: auditCompact.textarea }));
+        auditCompact.theme === 'dark' && auditCompact.density === 'compact' && auditCompact.noteBoxWithinPanel && auditCompact.textarea && auditCompact.textarea.withinPanel && auditCompact.legacyTagCount === 0 &&
+        auditCompact.recentSummaryAlign && auditCompact.recentSummaryAlign.visible && auditCompact.recentSummaryAlign.aligned && auditCompact.recentSummaryAlign.paddingLeft === '0px' && auditCompact.recentSummaryAlign.textAlign !== 'center',
+        '深色 + indigo + compact 速记页：无溢出、无页脚、无旧胶囊、速记框在面板内、摘要与工程名左对齐',
+        JSON.stringify({ over: auditCompact.over, panelScrollHeight: auditCompact.panelScrollHeight, panelClientHeight: auditCompact.panelClientHeight, footerVisible: auditCompact.footerVisible, textarea: auditCompact.textarea, recentSummaryAlign: auditCompact.recentSummaryAlign }));
       const domCompactOpen = await switchTabReal('open');
       const auditCompactOpen = await auditLayout('long_dark_compact_open');
       check(domCompactOpen.activeTab === 'open' && auditCompactOpen.ok && auditCompactOpen.activeTab === 'open' && auditCompactOpen.panelNoVerticalOverflow && auditCompactOpen.panelNoHorizontalOverflow &&
         auditCompactOpen.footerVisible && auditCompactOpen.footerWithinPanel && auditCompactOpen.footerInViewport && auditCompactOpen.footerBottomLeInnerHeight &&
         auditCompactOpen.openScrollWithinPanel && auditCompactOpen.openScrollAboveFooter && auditCompactOpen.openScrollNoHorizontalOverflow &&
+        auditCompactOpen.filters.visible && auditCompactOpen.filters.withinPanel && auditCompactOpen.filters.aboveOpenScroll && auditCompactOpen.filters.noHorizontalOverflow && auditCompactOpen.filters.allButtonsWithinRow && auditCompactOpen.filters.sortVisible && auditCompactOpen.filters.sortWithinRow &&
+        auditCompactOpen.quickCount === 7 && auditCompactOpen.legacyTagCount === 0 &&
         auditCompactOpen.theme === 'dark' && auditCompactOpen.density === 'compact',
-        '深色 + indigo + compact 快捷打开页：无溢出，底栏完整可见，列表在底栏上方滚动',
-        JSON.stringify({ over: auditCompactOpen.over, panelScrollHeight: auditCompactOpen.panelScrollHeight, panelClientHeight: auditCompactOpen.panelClientHeight, footerVisible: auditCompactOpen.footerVisible, footerRect: auditCompactOpen.footerRect, openScroll: auditCompactOpen.openScroll }));
+        '深色 + indigo + compact 快捷打开页：无溢出，筛选行在列表上方完整可见，底栏完整可见，列表在底栏上方滚动',
+        JSON.stringify({ over: auditCompactOpen.over, panelScrollHeight: auditCompactOpen.panelScrollHeight, panelClientHeight: auditCompactOpen.panelClientHeight, footerVisible: auditCompactOpen.footerVisible, footerRect: auditCompactOpen.footerRect, openScroll: auditCompactOpen.openScroll, filters: auditCompactOpen.filters, quickCount: auditCompactOpen.quickCount }));
       await switchTabReal('note');
 
       // 浅色/深色关闭态悬浮球截图：清掉 toast 并等动画结束，输出干净 76×76 关闭态

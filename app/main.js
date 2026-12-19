@@ -1063,91 +1063,18 @@ function renameRuleForFile(projectPath, relPath, kind) {
   return { rule, template: rule.template || '', ext: path.extname(relPath) };
 }
 
-/* 从现有文件名解析出 P / O / V / D / A，并记录 O 在文件名中的位置，
- * 改名时只替换 O，其余字段原样保留。 */
+/* 文件名解析统一由 quicknote-core 提供，主窗口改名与悬浮球显示共用同一口径。 */
 function parseEngineeringName(stem, kind, opts) {
-  const out = { matched: false, content: '', contentStart: 0, contentEnd: 0, version: '', date: '', author: '', prefix: '' };
-  const verPat = '(V(?:F|\\d{2}(?:_\\d{2})?))';
-  let m = null;
+  return quicknoteCore.parseEngineeringName(stem, kind, opts);
+}
 
-  if (opts && opts.draft) {
-    m = stem.match(/^(.*)_(\d{8})_(\d{2,3})$/);
-    if (m) {
-      out.matched = true;
-      out.content = m[1];
-      out.contentStart = 0;
-      out.contentEnd = m[1].length;
-      out.date = m[2];
-      out.seq = m[3];
-      return out;
-    }
-    out.content = stem;
-    out.contentStart = 0;
-    out.contentEnd = stem.length;
-    return out;
-  }
-
-  if (kind === 'AE' || kind === 'C4D' || kind === 'BL') {
-    const tag = kind === 'AE' ? 'AE' : 'CG';
-    m = stem.match(new RegExp('^(.*?)_' + tag + '_(.+)' + '_' + verPat + '_([^_\\\\/]+)$'));
-    if (m) {
-      out.matched = true;
-      out.prefix = m[1];
-      out.content = m[2];
-      out.contentStart = m[1].length + tag.length + 2; // _AE_ / _CG_
-      out.contentEnd = out.contentStart + m[2].length;
-      out.version = m[3];
-      out.author = m[4];
-      return out;
-    }
-  }
-
-  if (kind === 'PR') {
-    // 完整 PR 模板：{P}{_O}_{V}_{D}_{A}
-    m = stem.match(new RegExp('^(.*?)_' + verPat + '_(\\d{8})_([^_\\\\/]+)$'));
-    if (m) {
-      out.matched = true;
-      out.prefix = m[1];
-      out.version = m[2];
-      out.date = m[3];
-      out.author = m[4];
-      const pre = m[1];
-      const idx = pre.indexOf('_');
-      if (idx >= 0) {
-        out.content = pre.slice(idx + 1);
-        out.contentStart = idx + 1;
-      } else {
-        out.content = '';
-        out.contentStart = pre.length;
-      }
-      out.contentEnd = out.contentStart + out.content.length;
-      return out;
-    }
-    // 旧文件缺少日期：{P}_(O_)_{V}_{A}
-    m = stem.match(new RegExp('^(.*?)_' + verPat + '_([^_\\\\/]+)$'));
-    if (m) {
-      out.matched = true;
-      out.prefix = m[1];
-      out.version = m[2];
-      out.author = m[3];
-      const pre = m[1];
-      const idx = pre.indexOf('_');
-      if (idx >= 0) {
-        out.content = pre.slice(idx + 1);
-        out.contentStart = idx + 1;
-      } else {
-        out.content = '';
-        out.contentStart = pre.length;
-      }
-      out.contentEnd = out.contentStart + out.content.length;
-      return out;
-    }
-  }
-
-  out.content = stem.replace(/_V(?:F|\d{2}(?:_\d{2})?)(?:_.*)?$/i, '');
-  out.contentStart = 0;
-  out.contentEnd = out.content.length;
-  return out;
+function quicknoteKindForFileName(fileName) {
+  const ext = path.extname(String(fileName || '')).toLowerCase();
+  if (ext === '.aep') return 'AE';
+  if (ext === '.c4d') return 'C4D';
+  if (ext === '.blend') return 'BL';
+  if (ext === '.prproj') return 'PR';
+  return '';
 }
 
 function prefixForProject(projectPath) {
@@ -1859,17 +1786,39 @@ function buildQuickNoteSnapshot(effectiveStatus) {
   const active = st.activeProject || null;
   let noteItems = [];
   let engRows = [];
+  const nowMs = Date.now();
   if (active) {
     const notes = readNotes(active.path);
     noteItems = notes.items;
-    engRows = scanEngineering(active.path, rules, notes.map).map(e => ({
-      relPath: e.relPath,
-      fileName: e.name,
-      fullPath: e.fullPath,
-      kind: e.kind,
-      mark: e.mark,
-      note: e.note
-    }));
+    const noteTimeByRel = new Map();
+    for (const it of noteItems) {
+      if (!it || !it.relPath) continue;
+      const clean = quicknoteCore.cleanRelPath(it.relPath);
+      if (!clean) continue;
+      const raw = it.noteUpdatedAt ? String(it.noteUpdatedAt) : (it.updatedAt ? String(it.updatedAt) : '');
+      const ms = quicknoteCore.parseTimestampMs(raw);
+      const label = ms > 0 ? quicknoteCore.formatTimeLabel(ms, nowMs) : raw;
+      if (label) noteTimeByRel.set(clean.toLowerCase(), label);
+    }
+    engRows = scanEngineering(active.path, rules, notes.map).map(e => {
+      const fileName = e.name;
+      const kind = e.kind;
+      const mtimeRaw = Number(e.mtime);
+      const mtimeMs = Number.isFinite(mtimeRaw) && mtimeRaw > 0 ? mtimeRaw : 0;
+      const cleanRel = quicknoteCore.cleanRelPath(e.relPath);
+      return {
+        relPath: e.relPath,
+        fileName: fileName,
+        fullPath: e.fullPath,
+        kind: kind,
+        mark: e.mark,
+        note: e.note,
+        displayName: quicknoteCore.engineeringDisplayName(fileName, kind),
+        mtimeMs: mtimeMs,
+        mtimeLabel: mtimeMs > 0 ? quicknoteCore.formatTimeLabel(mtimeMs, nowMs) : '',
+        noteTimeLabel: noteTimeByRel.get(cleanRel.toLowerCase()) || ''
+      };
+    });
   }
   const projects = (st.projects || []).map(p => ({ id: p.id, name: p.name, path: p.path }));
   const fileExists = (p) => {
@@ -1879,24 +1828,51 @@ function buildQuickNoteSnapshot(effectiveStatus) {
   let hit = null;
   if (resolved.status !== 'none') {
     hit = engRows.find(e => quicknoteCore.sameRelPath(e.relPath, resolved.relPath)) || null;
+    resolved.kind = hit ? hit.kind : quicknoteKindForFileName(resolved.fileName);
+    resolved.displayName = hit ? hit.displayName : quicknoteCore.engineeringDisplayName(resolved.fileName, resolved.kind);
   }
   resolved.matchedEngineering = !!hit;
   resolved.engRelPath = hit ? hit.relPath : '';
   const engineering = engRows.map(e => Object.assign({}, e, {
     isCurrent: !!(resolved.status === 'active' && hit && quicknoteCore.sameRelPath(hit.relPath, e.relPath))
   }));
-  const recentNotes = quicknoteCore.buildRecentNotes(
+  let recentNotes = quicknoteCore.buildRecentNotes(
     noteItems,
     engRows,
     quicknoteCore.RECENT_LIMIT,
-    Date.now(),
+    nowMs,
     active ? { projectPath: active.path, fileExists } : null
   );
-  const markRank = (m) => (m === 'main' ? 0 : 1);
+  if (active && recentNotes.length) {
+    recentNotes = recentNotes.map(r => {
+      let mtimeMs = Number(r.mtimeMs) || 0;
+      let mtimeLabel = r.mtimeLabel || (mtimeMs > 0 ? quicknoteCore.formatTimeLabel(mtimeMs, nowMs) : '');
+      if (!mtimeMs && r.relPath) {
+        const full = quicknoteCore.resolveProjectRelFull(active.path, r.relPath);
+        if (full) {
+          try {
+            const st = fs.statSync(full);
+            if (st.isFile()) {
+              const ms = Number(st.mtimeMs);
+              if (Number.isFinite(ms) && ms > 0) {
+                mtimeMs = ms;
+                mtimeLabel = quicknoteCore.formatTimeLabel(ms, nowMs);
+              }
+            }
+          } catch (e) {}
+        }
+      }
+      return Object.assign({}, r, {
+        displayName: r.displayName || quicknoteCore.engineeringDisplayName(r.fileName, r.kind),
+        mtimeMs: mtimeMs,
+        mtimeLabel: mtimeLabel || ''
+      });
+    });
+  }
   const quickOpen = engRows
-    .filter(e => e.mark === 'main' || e.mark === 'key')
+    .slice()
     .sort((a, b) => {
-      const d = markRank(a.mark) - markRank(b.mark);
+      const d = (Number(b.mtimeMs) || 0) - (Number(a.mtimeMs) || 0);
       if (d) return d;
       return String(a.fileName || '').localeCompare(String(b.fileName || ''), 'zh-CN');
     })
@@ -1905,7 +1881,10 @@ function buildQuickNoteSnapshot(effectiveStatus) {
       fileName: e.fileName,
       fullPath: e.fullPath,
       kind: e.kind,
-      mark: e.mark
+      mark: e.mark,
+      displayName: e.displayName,
+      mtimeMs: e.mtimeMs,
+      mtimeLabel: e.mtimeLabel
     }));
   const activeName = active ? String(active.name || active.id || '') : '';
   let firstChar = '';
@@ -2056,6 +2035,63 @@ function registerQuicknoteIpc() {
       return err ? { ok: false, error: err } : { ok: true };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:openEngineeringFolder', async (_e, payload) => {
+    try {
+      const { projectPath, relPath } = payload || {};
+      const chk = assertProjectPath(projectPath);
+      if (!chk.ok) return { ok: false, error: chk.error };
+      const full = resolveFileInProject(chk.project, relPath);
+      if (!full) return { ok: false, error: '拒绝越界操作：文件不在项目目录内' };
+      try {
+        if (!fs.statSync(full).isFile()) return { ok: false, error: '工程文件不存在' };
+      } catch (e) {
+        return { ok: false, error: '工程文件不存在' };
+      }
+      const dir = path.dirname(full);
+      if (!isInsideOrEqual(chk.project, dir)) return { ok: false, error: '拒绝越界操作：目录不在项目目录内' };
+      const cleanRel = path.relative(chk.project, full);
+      if (process.env.PST_QUICKNOTE_NO_OPEN === '1') {
+        global.__pstQuicknoteLastOpened = { type: 'engineeringFolder', path: dir, fullPath: full, projectPath: chk.project, relPath: cleanRel };
+        return { ok: true, suppressed: true };
+      }
+      const err = await shell.openPath(dir);
+      return err ? { ok: false, error: err } : { ok: true };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:copyEngineeringPath', (_e, payload) => {
+    try {
+      const { projectPath, relPath } = payload || {};
+      const chk = assertProjectPath(projectPath);
+      if (!chk.ok) return { ok: false, error: chk.error };
+      const full = resolveFileInProject(chk.project, relPath);
+      if (!full) return { ok: false, error: '拒绝越界操作：文件不在项目目录内' };
+      const resolvedFull = path.resolve(full);
+      clipboard.writeText(resolvedFull);
+      return { ok: true, path: resolvedFull };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:getSoftwareIcons', async () => {
+    try {
+      const r = await softwareIcons.getSoftwareIcons();
+      const src = (r && r.icons) || {};
+      const keys = softwareIcons.APP_KEYS || Object.keys(src);
+      const icons = {};
+      for (const app of keys) {
+        const rec = src[app];
+        if (rec && typeof rec.dataUrl === 'string' && rec.dataUrl) icons[app] = rec.dataUrl;
+      }
+      return { ok: true, icons: icons };
+    } catch (e) {
+      return { ok: false, icons: {}, error: String(e && e.message || e) };
     }
   });
 
