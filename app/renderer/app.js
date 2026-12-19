@@ -5385,6 +5385,74 @@ window.__pst = {
       overflowX: scroll ? scroll.scrollWidth > scroll.clientWidth + 2 : null
     };
   },
+  /* 全部项目 · 「墨玉反相」激活样式审计：激活 / 普通行与卡片的完整计算样式 + 令牌实色，
+     供回归断言关键文字 / 背景对比度（正文 ≥4.5、大字 ≥3）与几何不变。 */
+  dossierAudit: function(){
+    var page = document.querySelector('.page[data-page="all"]');
+    if (!page) return null;
+    var tk = function(name){
+      var d = document.createElement('div'); d.style.color = 'var(' + name + ')'; document.body.appendChild(d);
+      var c = getComputedStyle(d).color; d.remove(); return c;
+    };
+    var info = function(el){
+      if (!el) return null;
+      var cs = getComputedStyle(el); var r = el.getBoundingClientRect();
+      return {
+        bg: cs.backgroundColor, color: cs.color, borderColor: cs.borderTopColor,
+        borderBottomColor: cs.borderBottomColor, borderWidth: cs.borderTopWidth,
+        borderStyle: cs.borderTopStyle, borderLeftWidth: cs.borderLeftWidth,
+        outlineWidth: cs.outlineWidth, outlineStyle: cs.outlineStyle, outlineColor: cs.outlineColor,
+        shadow: cs.boxShadow, display: cs.display, opacity: cs.opacity,
+        weight: cs.fontWeight, size: cs.fontSize, radius: cs.borderTopLeftRadius,
+        w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top), left: Math.round(r.left),
+        right: Math.round(r.right), bottom: Math.round(r.bottom),
+        textOverflow: cs.textOverflow, whiteSpace: cs.whiteSpace, overflowX: cs.overflowX,
+        scrollW: el.scrollWidth, clientW: el.clientWidth
+      };
+    };
+    var pick = function(root, sel){ return root ? root.querySelector(sel) : null; };
+    var rowInfo = function(row){
+      if (!row) return null;
+      return {
+        box: info(row), cols: getComputedStyle(row).gridTemplateColumns.split(/\s+/).filter(Boolean).length,
+        id: info(pick(row, '.w-id')), idText: info(pick(row, '.w-id > span:not(.w-mark)')), mark: info(pick(row, '.w-mark')),
+        name: info(pick(row, '.w-name')), client: info(pick(row, '.w-client')), num: info(pick(row, '.r.num')),
+        mod: info(pick(row, '.w-mod')), op: info(pick(row, '.w-op')),
+        pillActive: info(pick(row, '.pill.active')), pillBlank: info(pick(row, '.pill.blank')),
+        setBtn: !!pick(row, '[data-act="set-active"]')
+      };
+    };
+    var cardInfo = function(card){
+      if (!card) return null;
+      return {
+        box: info(card), cover: info(pick(card, '.wcard-cover')), motif: info(pick(card, '.wcard-motif')),
+        client: info(pick(card, '.wcard-client')),
+        badgeCurrent: info(pick(card, '.wcard-badge.current')), badgeBlank: info(pick(card, '.wcard-badge.blank')),
+        badgeMiss: info(pick(card, '.wcard-badge.miss')), time: info(pick(card, '.wcard-time')),
+        num: info(pick(card, '.wcard-num')), coverName: info(pick(card, '.wcard-cover-name')),
+        body: info(pick(card, '.wcard-body')), name: info(pick(card, '.wcard-name')), go: info(pick(card, '.wcard-go')),
+        no: info(pick(card, '.wcard-no')), meta: info(pick(card, '.wcard-meta')), metaTime: info(pick(card, '.wcard-meta .time')),
+        foot: info(pick(card, '.wcard-foot')), stOk: info(pick(card, '.wcard-foot .st-ok')), stMiss: info(pick(card, '.wcard-foot .st-miss')),
+        size: info(pick(card, '.wcard-size')), on: info(pick(card, '.wcard-on')),
+        setBtn: !!pick(card, '[data-act="set-active"]')
+      };
+    };
+    return {
+      theme: document.documentElement.getAttribute('data-theme'),
+      accent: document.documentElement.getAttribute('data-accent'),
+      tokens: {
+        fill: tk('--dossier-fill'), onFill: tk('--dossier-on-fill'), bg: tk('--dossier-bg'), bg2: tk('--dossier-bg-2'),
+        fg: tk('--dossier-fg'), fg2: tk('--dossier-fg-2'), line: tk('--dossier-line'),
+        ok: tk('--dossier-ok'), danger: tk('--dossier-danger'),
+        blankBg: tk('--dossier-blank-bg'), blankFg: tk('--dossier-blank-fg'),
+        surface: tk('--surface'), ink: tk('--ink'), hairline: tk('--line'), accentSoft: tk('--accent-soft'), accentText: tk('--accent-text')
+      },
+      activeRows: page.querySelectorAll('.wrow.is-active').length,
+      activeCards: page.querySelectorAll('.wcard.is-current').length,
+      activeRow: rowInfo(page.querySelector('.wrow.is-active')), plainRow: rowInfo(page.querySelector('.wrow:not(.is-active)')),
+      activeCard: cardInfo(page.querySelector('.wcard.is-current')), plainCard: cardInfo(page.querySelector('.wcard:not(.is-current)'))
+    };
+  },
   markRowAudit: function(){
     var out = { main: null, key: null, plain: null };
     var pick = function(sel){

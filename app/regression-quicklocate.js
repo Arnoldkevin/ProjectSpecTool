@@ -1,6 +1,6 @@
 'use strict';
 
-/* regression-quicklocate.js — RC30 工程标记筛选 + 激活项目强调 真实 Electron 回归
+/* regression-quicklocate.js — RC30 工程标记筛选 + 激活项目「墨玉反相」 真实 Electron 回归
  *
  * 由 main.js 的 runCapture 在 PST_QUICKLOCATE_REG 模式下调用
  *（见 scripts/run-quicklocate-regression.js，只使用临时 userData + 临时项目根）：
@@ -13,13 +13,17 @@
  *     同时列出；与类型/搜索组合、对称计数交叉一致（标记计数按类型+搜索、类型计数
  *     按标记+搜索）、选中态、空状态与清除、检查器内改标记即时重算筛选与计数、
  *     键盘焦点恢复、无标记/空项目状态、1100 窄窗布局
- *   - 全部项目：列表行（名称/编号加粗）与卡片当前激活项目强调样式（浅色/暗色/其它
- *     强调色、悬停、1100 窄窗几何、激活空项目）、设为当前迁移与 config 落盘、
- *     卡片几何/时间不截断、P105 超长客户名 1100 激活卡片省略号且不重叠挤压
+ *   - 全部项目：当前激活项目「墨玉反相 / Inverted Dossier」正式实现——列表行（整行墨黑 /
+ *     深色浅纸反相 + 编号块强调色实心 + 反相胶囊）与卡片（强调色封面 + 反相卡身；
+ *     浅色 / 深色镜像、jade / indigo / graphite 三套强调色、悬停保持反相并提亮 bg-2、
+ *     焦点环对比度、文字 / 图形对比度实测、1100 窄窗几何、激活空项目、分组时间角标保留）、
+ *     设为当前迁移与 config 落盘、卡片几何/时间不截断、P105 超长客户名 1100 激活卡片省略号且不重叠挤压、
+ *     折叠 / 展开保持激活样式
  *   - 点击交互（RC30 Phase A）：列表 / 卡片普通点击仅进入详情查看（不切换当前激活、
  *     不写 config、无「已设为当前项目」toast）；行/卡片内嵌套按钮不冒泡；
  *     显式「设为当前项目」按钮鼠标 + 键盘 Space 才切换并持久化；当前激活项只显示状态
- *   - 截图与审计：shadowAudit / leftBarViolations / textContrastAudit / 无滚动定位残留
+ *   - 截图与审计：shadowAudit / leftBarViolations / textContrastAudit / dossierAudit /
+ *     无滚动定位残留 / 页面无 JS 错误（pageErrors=[]）
  */
 
 const fs = require('fs');
@@ -38,6 +42,13 @@ async function runRegression(ctx) {
   };
 
   const js = code => win.webContents.executeJavaScript(code);
+  /* 页面 JS 错误捕获：渲染进程 console.error（Electron 31 console-message level>=3）+ window error / unhandledrejection。 */
+  const consoleErrors = [];
+  try {
+    win.webContents.on('console-message', (_e, level, message, line, sourceId) => {
+      if (level >= 3) consoleErrors.push({ type: 'console', msg: String(message || '').slice(0, 400), source: String(sourceId || '') + ':' + line });
+    });
+  } catch (e) {}
   const waitFor = async (fn, timeout, interval) => {
     const end = Date.now() + (timeout || 12000);
     while (Date.now() < end) {
@@ -75,10 +86,31 @@ async function runRegression(ctx) {
     try { win.webContents.sendInputEvent({ type: 'mouseMove', x: Math.round(x), y: Math.round(y) }); } catch (e) {}
     await sleep(180);
   };
+  /* 悬停态显式等待：避免系统繁忙时输入事件延迟导致 :hover 断言 / 截图错位。
+     注意：窗口顶栏是 -webkit-app-region:drag 拖拽区，合成鼠标移到 (2,2) 不会刷新
+     渲染进程的 :hover 状态，因此清悬停 / 截图前统一移到页面内容里的中性空白点。 */
+  const neutralPoint = async () => {
+    const pt = await js('(function(){var c=[[Math.round(window.innerWidth/2),96],[window.innerWidth-12,window.innerHeight-12],[12,window.innerHeight-12]];for(var k=0;k<c.length;k++){var e=document.elementFromPoint(c[k][0],c[k][1]);if(e&&!e.closest(".titlebar,.wrow,.wcard,button,a,input,.seg")){return {x:c[k][0],y:c[k][1]};}}return {x:12,y:window.innerHeight-12};})()');
+    return pt || { x: 12, y: 880 };
+  };
+  const clearWallHover = async () => {
+    const p = await neutralPoint();
+    await moveMouse(p.x, p.y);
+    const cleared = await waitJs('(function(){var p=document.querySelector(".page[data-page=\\"all\\"]");return !p||(!p.querySelector(".wrow:hover")&&!p.querySelector(".wcard:hover"));})()', 4000);
+    await sleep(260);
+    return cleared;
+  };
+  const hoverWall = async (sel, x, y) => {
+    await moveMouse(x, y);
+    await waitJs('!!document.querySelector(' + JSON.stringify(sel + ':hover') + ')', 4000);
+    await sleep(280);
+  };
 
   const shot = async name => {
-    try { win.webContents.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 }); } catch (e) {}
-    await sleep(260);
+    const p = await neutralPoint();
+    await moveMouse(p.x, p.y);
+    await waitJs('(function(){var p=document.querySelector(".page");return !p||(!p.querySelector(".wrow:hover")&&!p.querySelector(".wcard:hover"));})()', 3000);
+    await sleep(280);
     const img = await win.webContents.capturePage();
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, name), img.toPNG());
@@ -118,7 +150,8 @@ async function runRegression(ctx) {
     'var ctr=coverTop?coverTop.getBoundingClientRect():null;' +
     'return {' +
       'badge: badge?{w:Math.round(br.width),h:Math.round(br.height),clip:badge.scrollWidth>badge.clientWidth+1,text:badge.textContent.trim()}:null,' +
-      'time: time?{w:Math.round(tr.width),h:Math.round(tr.height),clip:time.scrollWidth>time.clientWidth+1,text:time.textContent.trim()}:null,' +
+      'time: time?{w:Math.round(tr.width),h:Math.round(tr.height),display:getComputedStyle(time).display,clip:time.scrollWidth>time.clientWidth+1,text:time.textContent.trim()}:null,' +
+      'metaTime: (function(){var mt=c.querySelector(".wcard-meta .time");if(!mt)return null;var mr=mt.getBoundingClientRect(),mc=getComputedStyle(mt);return {w:Math.round(mr.width),h:Math.round(mr.height),display:mc.display,clip:mt.scrollWidth>mt.clientWidth+1,visible:mc.display!=="none"&&mr.width>0&&mr.height>0,text:mt.textContent.trim()};})(),' +
       'on: on?{w:Math.round(on.getBoundingClientRect().width),h:Math.round(on.getBoundingClientRect().height),clip:on.scrollWidth>on.clientWidth+1,text:on.textContent.trim()}:null,' +
       'coverTop: coverTop?{w:Math.round(ctr.width),h:Math.round(ctr.height),overflow:coverTop.scrollWidth>coverTop.clientWidth+1}:null,' +
       'client: client?(function(){var cc=getComputedStyle(client),crc=client.getBoundingClientRect();return {w:Math.round(crc.width),h:Math.round(crc.height),clip:client.scrollWidth>client.clientWidth+1,scrollW:client.scrollWidth,clientW:client.clientWidth,text:client.textContent.trim(),textOverflow:cc.textOverflow,whiteSpace:cc.whiteSpace,overflowX:cc.overflowX,display:cc.display,overlapBadge:!!(br&&crc.right>br.left+0.5&&crc.left<br.right-0.5&&crc.bottom>br.top+0.5&&crc.top<br.bottom-0.5),overlapTime:!!(tr&&crc.right>tr.left+0.5&&crc.left<tr.right-0.5&&crc.bottom>tr.top+0.5&&crc.top<tr.bottom-0.5),overlapFoot:!!(fr&&crc.right>fr.left+0.5&&crc.left<fr.right-0.5&&crc.bottom>fr.top+0.5&&crc.top<fr.bottom-0.5),insideCard:!!(crc.left>=cr.left-1&&crc.right<=cr.right+1&&crc.top>=cr.top-1&&crc.bottom<=cr.bottom+1),top:Math.round(crc.top),bottom:Math.round(crc.bottom)};})():null,' +
@@ -128,12 +161,34 @@ async function runRegression(ctx) {
       'cardW: Math.round(cr.width), cardH: Math.round(cr.height)' +
     '};' +
   '})()');
+  const dossier = () => js('window.__pst.dossierAudit()');
 
   const contrastOf = audit => {
     const fails = (audit && audit.failures) || [];
     const re = /w-name|w-id|w-op|wcard-name|wcard-foot|wcard-on|wcard-badge|st-ok|fchip|mchip|markf|markctl|grpctl-label|fsummary|is-active|is-current|current/;
     return { total: fails.length, relevant: fails.filter(f => re.test(String(f.cls || ''))), samples: fails.slice(0, 6) };
   };
+
+  /* 墨玉反相：关键文字 / 背景对比度实测（WCAG 相对亮度比，正文 ≥4.5、大字 / 图形 ≥3）。 */
+  const parseCssColor = s => {
+    const m = String(s || '').trim().match(/^rgba?\(([^)]+)\)$/);
+    if (!m) return null;
+    const p = m[1].split(',').map(x => parseFloat(x));
+    if (p.length < 3 || !p.slice(0, 3).every(x => isFinite(x))) return null;
+    if (p.length > 3 && p[3] === 0) return null;
+    return p.slice(0, 3);
+  };
+  const relLum = rgb => {
+    const a = rgb.map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+    return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2];
+  };
+  const contrastRatio = (fg, bg) => {
+    const a = parseCssColor(fg), b = parseCssColor(bg);
+    if (!a || !b) return 0;
+    const l1 = relLum(a), l2 = relLum(b);
+    return Math.round(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)) * 100) / 100;
+  };
+  const minRatio = obj => Object.keys(obj).reduce((m, k) => Math.min(m, obj[k]), Infinity);
 
   const notesStarOf = (projPath, fileName) => {
     try {
@@ -266,6 +321,8 @@ async function runRegression(ctx) {
 
   const body = async () => {
     try {
+      /* 页面 JS 错误钩子（window error / unhandledrejection），收尾断言 pageErrors=[]。 */
+      await js('(function(){if(window.__qlErrHook)return true;window.__qlErrors=[];window.addEventListener("error",function(e){window.__qlErrors.push({type:"error",msg:String(e.message||e.error||""),src:String(e.filename||"")});});window.addEventListener("unhandledrejection",function(e){window.__qlErrors.push({type:"rejection",msg:String(e.reason&&(e.reason.stack||e.reason.message)||e.reason||"")});});window.__qlErrHook=true;return true;})()');
       /* 通用静态断言：筛选视图/点击处理不含滚动定位或高亮类，焦点恢复使用 preventScroll。 */
       const appSrc = fs.readFileSync(path.join(__dirname, 'renderer', 'app.js'), 'utf8');
       const cssSrc = fs.readFileSync(path.join(__dirname, 'renderer', 'styles.css'), 'utf8');
@@ -664,7 +721,6 @@ async function runRegression(ctx) {
         '00_测试草稿无备注条目工程按真实数据模型默认归入测试', JSON.stringify(testKeys.map(k => path.basename(k))));
 
       const tokAccent = await tokenColor('--accent');
-      const tokActiveRing = await tokenColor('--active-ring');
       const tokAccentSoft = await tokenColor('--accent-soft');
       const tokAccentInk = await tokenColor('--accent-ink');
       const tokAccentLine = await tokenColor('--accent-line');
@@ -1186,8 +1242,12 @@ async function runRegression(ctx) {
       check((await js('window.innerWidth')) === 1280, '窗口恢复 1280×900（最近改动）', await js('window.innerWidth'));
 
       /* ============================================================
-         4) 全部项目：激活项目在列表 / 卡片中一眼可辨
-            打开详情不再自动激活；进入本段前显式把当前激活设为 P103。
+         4) 全部项目：当前激活项目「墨玉反相 / Inverted Dossier」
+            - 浅色：激活行 = 整行墨黑板反白 + 实心强调色编号块 + 白底强调色字反相胶囊；
+              激活卡 = 整块强调色封面 + 墨黑板身 / 脚注浅字；非激活项保持原样。
+            - 深色：镜像为亮强调色封面 / 编号块 + 浅纸面板身深字。
+            - 覆盖三套强调色（jade / indigo / graphite）、1100 窄窗长客户名、悬停、分组折叠 / 展开、
+              搜索空状态；显式「设为当前项目」与普通点击只查看见第 5 段（Phase A）。
          ============================================================ */
       await js('window.api.setActiveProject(' + JSON.stringify(p103.path) + ')');
       await js('window.__pst.reloadState()');
@@ -1196,6 +1256,17 @@ async function runRegression(ctx) {
       await waitJs('!!document.querySelector(".page[data-page=\\"all\\"] .wrow.is-active") && document.querySelectorAll(".page[data-page=\\"all\\"] .wrow").length===5', 8000);
       const a0 = await js('window.__pst.wallActiveAudit()');
       check(a0 && a0.listMode && a0.activeRows === 1 && a0.activeRowId === 'P103', '全部项目列表初始激活 P103（进入前显式设为当前）', JSON.stringify({ active: a0 && a0.activeRowId, rows: a0 && a0.activeRows }));
+
+      /* 墨玉反相静态检查：令牌 / 覆盖顺序 / 焦点环 / 旧强调环移除 / 其它视图规则未动。 */
+      check(cssSrc.indexOf('--dossier-fill:var(--accent)') >= 0 && cssSrc.indexOf('--dossier-bg:#16181B') >= 0 && cssSrc.indexOf('--dossier-bg:#ECEDEF') >= 0 &&
+        cssSrc.indexOf('--active-ring') < 0 && cssSrc.indexOf('.wrow.is-active:focus-visible{outline:2px solid var(--dossier-fg);outline-offset:-2px}') >= 0 &&
+        cssSrc.indexOf('.wrow.is-active :focus-visible,.wcard.is-current :focus-visible{outline-color:var(--dossier-fg)}') >= 0 &&
+        cssSrc.indexOf(':root[data-theme="dark"] .wcard.is-current{') > cssSrc.indexOf(':root[data-theme="dark"] .wcard.tone-slate{') &&
+        cssSrc.indexOf('.wcard.is-current{') > cssSrc.indexOf('.wcard.tone-slate{') &&
+        cssSrc.indexOf('.phead-tools .phead-active{color:var(--accent-text);border-color:var(--accent-line);background:var(--jade-soft);cursor:default;opacity:1}') >= 0 &&
+        appSrc.indexOf('dossierAudit: function(){') >= 0,
+        '墨玉反相静态检查：--dossier-* 令牌齐全、激活卡 --tone-* 覆盖位于 tone 规则之后、焦点环改用 --dossier-fg、旧 --active-ring 已移除、详情页头 .phead-active 未受影响',
+        JSON.stringify({ lightToken: cssSrc.indexOf('--dossier-fill:var(--accent)') >= 0, darkPaper: cssSrc.indexOf('--dossier-bg:#ECEDEF') >= 0, oldRing: cssSrc.indexOf('--active-ring') >= 0, focusRow: cssSrc.indexOf('.wrow.is-active:focus-visible{outline:2px solid var(--dossier-fg);outline-offset:-2px}') >= 0, toneOrder: cssSrc.indexOf(':root[data-theme="dark"] .wcard.is-current{') > cssSrc.indexOf(':root[data-theme="dark"] .wcard.tone-slate{'), phead: cssSrc.indexOf('.phead-tools .phead-active{color:var(--accent-text);border-color:var(--accent-line);background:var(--jade-soft)') >= 0 }));
 
       const setP102 = await realClick('.page[data-page="all"] .wrow[data-proj="P102"] .w-set');
       const p102Active = await waitJs('(function(){var a=window.__pst.wallActiveAudit();return !!a&&a.activeRowId==="P102"&&a.activeRows===1;})()', 8000);
@@ -1206,49 +1277,72 @@ async function runRegression(ctx) {
       check(!!cfgNow && String(cfgNow.lastProjectPath || '').toLowerCase() === String(p102.path).toLowerCase(),
         '列表设为当前写入 config.lastProjectPath = P102', cfgNow && cfgNow.lastProjectPath);
 
+      await clearWallHover();
       const la = await js('window.__pst.wallActiveAudit()');
-      const accRgb = tokAccent, ringRgb = tokActiveRing, softRgb = tokAccentSoft, inkRgb = tokAccentInk, lineRgb = tokLine, surfRgb = tokSurface;
+      const dL = await dossier();
+      const tL = dL.tokens;
       check(la.listMode === true && la.cardsMode === false && la.activeRows === 1 && la.activeRowId === 'P102',
         '全部项目列表仅 1 行 is-active（P102）', JSON.stringify({ active: la.activeRowId, rows: la.activeRows }));
-      check(!!la.activeRow && la.activeRow.outlineWidth === '2px' && la.activeRow.outlineStyle === 'solid' && la.activeRow.outlineColor === ringRgb &&
-        la.activeRow.bg === softRgb && la.activeRow.shadow === 'none',
-        '激活列表行：2px 强调环 + 浅玉青底 + 无阴影', JSON.stringify({ outline: la.activeRow && [la.activeRow.outlineWidth, la.activeRow.outlineStyle, la.activeRow.outlineColor], bg: la.activeRow && la.activeRow.bg }));
-      check(!!la.plainRow && (la.plainRow.outlineWidth === '0px' || la.plainRow.outlineStyle === 'none') && la.plainRow.bg !== softRgb && la.plainRow.shadow === 'none',
-        '普通列表行无强调环且不铺激活底色', JSON.stringify({ outline: la.plainRow && [la.plainRow.outlineWidth, la.plainRow.outlineStyle], bg: la.plainRow && la.plainRow.bg }));
-      check(la.activeRow.leftBorderWidth === la.plainRow.leftBorderWidth && la.activeRow.h === la.plainRow.h && la.activeRow.w === la.plainRow.w,
-        '激活列表行不增加左侧竖边、不改变行高与列宽', JSON.stringify({ left: [la.activeRow.leftBorderWidth, la.plainRow.leftBorderWidth], size: [la.activeRow.w, la.activeRow.h] }));
-      check(la.rowNameColor === inkRgb && la.rowNameWeight === '600', '激活列表行项目名玉青色加粗（600）', JSON.stringify({ color: la.rowNameColor, weight: la.rowNameWeight }));
-      check(la.rowIdColor === inkRgb && la.rowIdWeight === '600', '激活列表行编号（.w-id）玉青色加粗（600）', JSON.stringify({ color: la.rowIdColor, weight: la.rowIdWeight }));
-      check(!!la.rowBadge && la.rowBadge.text === '当前激活' && la.rowBadge.hasIcon && la.rowBadge.bg === accRgb && la.rowBadge.fg === 'rgb(255, 255, 255)' &&
-        la.rowBadge.weight === '600' && la.rowBadge.h >= 18 && la.rowBadge.h <= 24,
-        '激活列表行状态胶囊：实心强调色 + 对勾 + 白字加粗', JSON.stringify(la.rowBadge));
+      check(!!la.activeRow && la.activeRow.outlineWidth === '0px' && la.activeRow.outlineStyle === 'none' && la.activeRow.shadow === 'none' &&
+        la.activeRow.bg === tL.bg && tL.bg === 'rgb(22, 24, 27)' && dL.activeRow.box.borderBottomColor === 'rgba(0, 0, 0, 0)' && dL.activeRow.box.bg !== tL.accentSoft,
+        '浅色激活列表行：整行墨黑底（#16181B）+ 无强调环 / 无阴影 / 不再铺浅玉青底', JSON.stringify({ bg: la.activeRow && la.activeRow.bg, outline: la.activeRow && [la.activeRow.outlineWidth, la.activeRow.outlineStyle, la.activeRow.outlineColor], borderBottom: dL.activeRow.box.borderBottomColor }));
+      check(!!la.plainRow && (la.plainRow.outlineWidth === '0px' || la.plainRow.outlineStyle === 'none') && dL.plainRow && dL.plainRow.box.bg === 'rgba(0, 0, 0, 0)' &&
+        dL.plainRow.name.color === tL.ink && dL.plainRow.name.weight === '500' && dL.plainRow.mark.bg !== tL.fill && dL.plainRow.mark.color !== tL.onFill,
+        '非激活列表行保持原样（透明底 / 墨色 500 标题 / 客户色标识 / 无强调环）', JSON.stringify({ bg: dL.plainRow && dL.plainRow.box.bg, name: dL.plainRow && [dL.plainRow.name.color, dL.plainRow.name.weight], mark: dL.plainRow && [dL.plainRow.mark.bg, dL.plainRow.mark.color] }));
+      check(la.activeRow.leftBorderWidth === la.plainRow.leftBorderWidth && la.activeRow.h === la.plainRow.h && la.activeRow.h === 58 && la.activeRow.w === la.plainRow.w &&
+        dL.activeRow.cols === 7 && dL.plainRow.cols === 7,
+        '激活列表行不增加左侧竖边、行高仍 58px、列宽与 7 列网格不变', JSON.stringify({ left: [la.activeRow.leftBorderWidth, la.plainRow.leftBorderWidth], size: [la.activeRow.w, la.activeRow.h], cols: [dL.activeRow.cols, dL.plainRow.cols], hw: [la.activeRow.h, la.plainRow.h, la.activeRow.w, la.plainRow.w] }));
+      check(dL.activeRow.name.color === tL.fg && dL.activeRow.name.weight === '700' && dL.activeRow.id.color === tL.fg && dL.activeRow.id.weight === '700' && dL.activeRow.idText.color === tL.fg &&
+        dL.activeRow.client.color === tL.fg2 && dL.activeRow.mod.color === tL.fg2 && dL.activeRow.num.color === tL.fg && dL.activeRow.num.weight === '600' && dL.activeRow.op.color === tL.fg,
+        '浅色激活行文字反白：项目名 / 编号 700 + 墨板浅字，客户 / 最后改动次级浅灰，工程数 600、箭头浅字',
+        JSON.stringify({ name: [dL.activeRow.name.color, dL.activeRow.name.weight], id: [dL.activeRow.id.color, dL.activeRow.id.weight], client: dL.activeRow.client.color, num: [dL.activeRow.num.color, dL.activeRow.num.weight], op: dL.activeRow.op.color }));
+      check(dL.activeRow.mark.bg === tL.fill && tL.fill === 'rgb(15, 118, 110)' && dL.activeRow.mark.color === tL.onFill && tL.onFill === 'rgb(255, 255, 255)' &&
+        dL.activeRow.pillActive && la.rowBadge.text === '当前激活' && la.rowBadge.hasIcon && la.rowBadge.bg === tL.onFill && la.rowBadge.fg === tL.fill && la.rowBadge.weight === '700' && la.rowBadge.h >= 18 && la.rowBadge.h <= 24,
+        '浅色激活行：实心强调色编号块（玉青 #0F766E 底 + 白图案）+ 反相「✓ 当前激活」胶囊（白底玉青字 700）', JSON.stringify({ mark: [dL.activeRow.mark.bg, dL.activeRow.mark.color], badge: la.rowBadge }));
       check(la.overflowX === false, '全部项目列表无横向溢出', la.overflowX);
       const rowAudit = await js('window.__pst.wallRowsAudit()');
       const rowP102 = rowAudit.find(r => r.id === 'P102');
       check(rowAudit.length === 5 && rowAudit.every(r => r.columns === 7 && r.hasMainKeyCol === false) && !!rowP102 &&
         rowP102.current === true && rowP102.setActive === false && rowP102.status.indexOf('当前激活') >= 0 &&
-        rowAudit.filter(r => r.id !== 'P102').every(r => r.current === false && r.setActive === true && r.status.indexOf('设为当前') >= 0),
-        '列表行状态列：激活行显示当前激活，其余仍提供「设为当前」', JSON.stringify(rowAudit.map(r => ({ id: r.id, current: r.current, status: r.status }))));
+        rowAudit.filter(r => r.id !== 'P102').every(r => r.current === false && r.setActive === true && r.status.indexOf('设为当前') >= 0) &&
+        dL.activeRow.setBtn === false && dL.plainRow.setBtn === true,
+        '列表行状态列：激活行只显示当前激活（无设为当前按钮），其余仍提供「设为当前」', JSON.stringify(rowAudit.map(r => ({ id: r.id, current: r.current, status: r.status }))));
       check((await js('window.__pst.leftBarViolations()')).length === 0, '全部项目列表无 border-left / 伪元素竖条', JSON.stringify(await js('window.__pst.leftBarViolations()')));
       const sa2 = await js('window.__pst.shadowAudit()');
       check(sa2 && sa2.cssDecls === 0 && sa2.computed === 0, '全部项目列表无阴影（CSS 0 / 计算 0）', JSON.stringify(sa2));
       const ca2 = contrastOf(await js('window.__pst.textContrastAudit()'));
-      check(ca2.relevant.length === 0, '激活列表行文字对比度达标', JSON.stringify({ totalFailures: ca2.total, relevant: ca2.relevant }));
+      check(ca2.relevant.length === 0, '浅色激活列表行文字对比度审计达标（textContrastAudit）', JSON.stringify({ totalFailures: ca2.total, relevant: ca2.relevant }));
+      const contrastListLight = {
+        rowName: contrastRatio(dL.activeRow.name.color, dL.activeRow.box.bg),
+        rowId: contrastRatio(dL.activeRow.id.color, dL.activeRow.box.bg),
+        rowClient: contrastRatio(dL.activeRow.client.color, dL.activeRow.box.bg),
+        rowMod: contrastRatio(dL.activeRow.mod.color, dL.activeRow.box.bg),
+        rowNum: contrastRatio(dL.activeRow.num.color, dL.activeRow.box.bg),
+        rowBadge: contrastRatio(dL.activeRow.pillActive.color, dL.activeRow.pillActive.bg),
+        rowMark: contrastRatio(dL.activeRow.mark.color, dL.activeRow.mark.bg),
+        rowOp: contrastRatio(dL.activeRow.op.color, dL.activeRow.box.bg)
+      };
+      check(minRatio(contrastListLight) >= 4.5, '浅色激活列表行对比度实测：正文 / 次级字 / 胶囊 / 编号块 / 箭头全部 ≥4.5:1', JSON.stringify(contrastListLight));
 
-      /* 悬停激活列表行仍保持强调态 */
+      /* 悬停激活列表行：保持反相并提亮到 --dossier-bg-2（墨板 → #22252A），不回到普通行的浅灰悬停 */
       const activeRowRect = await rectOf('.page[data-page="all"] .wrow.is-active');
-      if (activeRowRect) await moveMouse(activeRowRect.x, activeRowRect.y);
+      if (activeRowRect) await hoverWall('.page[data-page="all"] .wrow.is-active', activeRowRect.x, activeRowRect.y);
       const lah = await js('window.__pst.wallActiveAudit()');
-      check(lah.activeRow.bg === softRgb && lah.activeRow.outlineWidth === '2px' && lah.activeRow.outlineStyle === 'solid' && lah.activeRow.outlineColor === ringRgb && lah.activeRow.shadow === 'none',
-        '悬停激活列表行仍保持 2px 强调环与浅玉青底', JSON.stringify({ bg: lah.activeRow.bg, outline: [lah.activeRow.outlineWidth, lah.activeRow.outlineColor] }));
+      const dLH = await dossier();
+      check(lah.activeRow.bg === tL.bg2 && tL.bg2 === 'rgb(34, 37, 42)' && lah.activeRow.outlineWidth === '0px' && lah.activeRow.outlineStyle === 'none' && lah.activeRow.shadow === 'none' &&
+        dLH.activeRow.name.color === tL.fg && dLH.activeRow.name.weight === '700' && dLH.activeRow.pillActive.bg === tL.onFill && dLH.activeRow.pillActive.color === tL.fill && dLH.activeRow.mark.bg === tL.fill &&
+        contrastRatio(dLH.activeRow.client.color, dLH.activeRow.box.bg) >= 4.5,
+        '悬停激活列表行：反相保持并提亮到 --dossier-bg-2（#22252A），文字 / 胶囊 / 编号块不退回浅色高亮', JSON.stringify({ bg: lah.activeRow.bg, outline: [lah.activeRow.outlineWidth, lah.activeRow.outlineStyle], name: dLH.activeRow.name.color, badge: [dLH.activeRow.pillActive.bg, dLH.activeRow.pillActive.color], client: contrastRatio(dLH.activeRow.client.color, dLH.activeRow.box.bg) }));
       await shot('24-all-list-active.png');
 
-      /* 切卡片模式 */
+      /* 切卡片模式（浅色玉青）：激活卡封面整块强调色 + 墨黑板身反白 */
       await realClick('.page[data-page="all"] .all-toolbar [data-seg="wall"][data-val="cards"]');
       const cardsReady = await waitJs('(function(){var a=window.__pst.wallActiveAudit();return !!a&&a.cardsMode&&a.activeCards===1&&a.activeCardId==="P102";})()', 8000);
       await sleep(200);
       const wc0 = await js('window.__pst.wallCardsAudit()');
       const wa0 = await js('window.__pst.wallActiveAudit()');
+      const dC = await dossier();
+      const tC = dC.tokens;
       check(cardsReady && wc0 && wc0.count === 5 && wc0.columns === 4 && wc0.cards.length === 5,
         '全部项目卡片模式：5 张卡片 4 列', JSON.stringify({ n: wc0 && wc0.count, cols: wc0 && wc0.columns, tracks: wc0 && wc0.tracks }));
       const geomOk0 = wc0 && wc0.cards.every(c => c.width >= 244 && c.width <= 300 && c.height === 186 && c.coverHeight === 96 && !c.nameClipped);
@@ -1258,45 +1352,77 @@ async function runRegression(ctx) {
         '卡片页无横向溢出 / 无阴影 / 结构齐全 / current 为 P102', wc0 && JSON.stringify({ overflow: wc0.overflowX, shadows: wc0.shadows, missing: !!wc0.missing, cur: wc0.current && wc0.current.id }));
       check(wa0.cardsMode === true && wa0.listMode === false && wa0.activeCards === 1 && wa0.activeCardId === 'P102',
         '卡片页仅 1 张 is-current（P102）', JSON.stringify({ id: wa0.activeCardId, n: wa0.activeCards }));
-      check(!!wa0.activeCard && wa0.activeCard.outlineWidth === '2px' && wa0.activeCard.outlineStyle === 'solid' && wa0.activeCard.outlineColor === ringRgb &&
-        wa0.activeCard.borderColor === accRgb && wa0.activeCard.borderWidth === '1px' && wa0.activeCard.shadow === 'none' && wa0.activeCard.leftBorderWidth === '1px',
-        '激活卡片：1px 强调色边框 + 2px 强调环 + 无阴影（几何不变）', JSON.stringify({ border: wa0.activeCard && [wa0.activeCard.borderWidth, wa0.activeCard.borderColor], outline: wa0.activeCard && [wa0.activeCard.outlineWidth, wa0.activeCard.outlineColor] }));
-      check(!!wa0.plainCard && wa0.activeCard.leftBorderWidth === wa0.plainCard.leftBorderWidth && wa0.plainCard.borderColor === lineRgb &&
-        (wa0.plainCard.outlineWidth === '0px' || wa0.plainCard.outlineStyle === 'none') && wa0.plainCard.shadow === 'none',
-        '普通卡片仅 1px 中性边框，无强调环', JSON.stringify({ border: wa0.plainCard && wa0.plainCard.borderColor, outline: wa0.plainCard && [wa0.plainCard.outlineWidth, wa0.plainCard.outlineStyle] }));
-      check(wa0.cardBg === softRgb && wa0.cardCoverBorder === tokAccentLine && wa0.cardFootBorder === tokAccentLine &&
-        wa0.cardNameColor === inkRgb && wa0.plainCardNameColor !== inkRgb &&
-        wa0.cardFootOkColor === inkRgb && wa0.plainCardFootOkColor !== inkRgb,
-        '激活卡片卡身铺浅玉青、封面/脚注线用强调线、项目名/结构文字玉青；普通卡片保持常规色',
-        JSON.stringify({ bg: wa0.cardBg, cover: wa0.cardCoverBorder, foot: wa0.cardFootBorder, name: wa0.cardNameColor, plainName: wa0.plainCardNameColor, ok: wa0.cardFootOkColor, plainOk: wa0.plainCardFootOkColor }));
-      check(!!wa0.cardBadge && wa0.cardBadge.text === '当前激活' && wa0.cardBadge.hasIcon && wa0.cardBadge.bg === accRgb && wa0.cardBadge.fg === 'rgb(255, 255, 255)' &&
-        wa0.cardBadge.weight === '600' && wa0.cardBadge.h >= 17 && wa0.cardBadge.h <= 21,
-        '激活卡片角标：实心强调色胶囊 + 对勾 + 白字加粗', JSON.stringify(wa0.cardBadge));
-      check(!!wa0.cardOn && wa0.cardOn.text === '当前激活' && wa0.cardOn.hasIcon && wa0.cardOn.bg === surfRgb && wa0.cardOn.fg === tokAccentText &&
-        wa0.cardOn.border === tokAccentLine && wa0.cardOn.weight === '600' && wa0.cardOn.h >= 18 && wa0.cardOn.h <= 22,
-        '激活卡片脚注：当前激活白底胶囊（强调色描边/文字 + 对勾）替代「设为当前」', JSON.stringify(wa0.cardOn));
+      check(!!wa0.activeCard && wa0.activeCard.outlineWidth === '0px' && wa0.activeCard.outlineStyle === 'none' && wa0.activeCard.shadow === 'none' &&
+        wa0.activeCard.borderColor === tC.fill && wa0.activeCard.borderWidth === '1px' && wa0.activeCard.leftBorderWidth === '1px' &&
+        dC.activeCard.box.bg === tC.bg && tC.bg === 'rgb(22, 24, 27)',
+        '浅色激活卡片：1px 强调色边框 + 墨黑板身（#16181B）+ 无强调环 / 无阴影（几何不变）', JSON.stringify({ border: wa0.activeCard && [wa0.activeCard.borderWidth, wa0.activeCard.borderColor], outline: wa0.activeCard && [wa0.activeCard.outlineWidth, wa0.activeCard.outlineStyle], bg: dC.activeCard.box.bg }));
+      check(!!wa0.plainCard && wa0.activeCard.leftBorderWidth === wa0.plainCard.leftBorderWidth && wa0.plainCard.borderColor === tC.hairline &&
+        (wa0.plainCard.outlineWidth === '0px' || wa0.plainCard.outlineStyle === 'none') && wa0.plainCard.shadow === 'none' &&
+        dC.plainCard.box.bg === tC.surface && dC.plainCard.cover.bg !== tC.fill && dC.plainCard.cover.bg !== tC.bg && dC.plainCard.cover.bg !== tC.bg2 &&
+        dC.plainCard.name.color === tC.ink && dC.plainCard.name.weight === '600' && dC.plainCard.setBtn === true && dC.activeCard.setBtn === false,
+        '浅色非激活卡片保持原样：1px 中性边框、常规表面底 / 客户色封面 / 墨色标题 / 设为当前按钮，无强调色块', JSON.stringify({ border: wa0.plainCard && wa0.plainCard.borderColor, bg: dC.plainCard.box.bg, cover: dC.plainCard.cover.bg, name: dC.plainCard.name.color }));
+      check(dC.activeCard.cover.bg === tC.fill && tC.fill === 'rgb(15, 118, 110)' && dC.activeCard.cover.borderBottomColor === tC.fill &&
+        dC.activeCard.client.color === tC.onFill && dC.activeCard.num.color === tC.onFill && dC.activeCard.motif.color === tC.onFill && dC.activeCard.motif.opacity === '0.36',
+        '浅色激活卡封面整块强调色（玉青 #0F766E）：客户名 / 编号 / 母题用封面前景白，母题降到 0.36',
+        JSON.stringify({ cover: dC.activeCard.cover.bg, coverBorder: dC.activeCard.cover.borderBottomColor, client: dC.activeCard.client.color, num: dC.activeCard.num.color, motif: [dC.activeCard.motif.color, dC.activeCard.motif.opacity] }));
+      check(dC.activeCard.name.color === tC.fg && dC.activeCard.name.weight === '650' && dC.activeCard.go.color === tC.fg2 && dC.activeCard.meta.color === tC.fg2 &&
+        dC.activeCard.foot.borderColor === tC.line && dC.activeCard.foot.color === tC.fg2 && dC.activeCard.stOk.color === tC.ok && dC.activeCard.size.color === tC.fg2 && dC.activeCard.metaTime && dC.activeCard.metaTime.display !== 'none' && dC.activeCard.metaTime.w > 0,
+        '浅色激活卡信息区 / 页脚反白：标题 #F4F5F6 650、箭头 / 元信息 / 大小次级浅灰、结构行 --dossier-ok、页脚分隔线 --dossier-line，元信息行时间仍显示',
+        JSON.stringify({ name: [dC.activeCard.name.color, dC.activeCard.name.weight], go: dC.activeCard.go.color, meta: dC.activeCard.meta.color, foot: [dC.activeCard.foot.color, dC.activeCard.foot.borderColor], ok: dC.activeCard.stOk.color, metaTime: dC.activeCard.metaTime }));
+      check(!!dC.activeCard.badgeCurrent && dC.activeCard.badgeCurrent.bg === tC.onFill && dC.activeCard.badgeCurrent.color === tC.fill && dC.activeCard.badgeCurrent.weight === '700' &&
+        !!dC.activeCard.on && dC.activeCard.on.bg === tC.onFill && dC.activeCard.on.color === tC.fill && dC.activeCard.on.weight === '700' && dC.activeCard.on.borderWidth === '0px' &&
+        dC.activeCard.time && dC.activeCard.time.display !== 'none' && dC.activeCard.time.color === tC.onFill && dC.activeCard.time.w > 0 && dC.activeCard.metaTime && dC.activeCard.metaTime.display !== 'none' && dC.activeCard.metaTime.w > 0,
+        '浅色激活卡：「当前激活」封面角标与脚注胶囊均为反相实心（白底玉青字 700），封面分组时间角标保留且用 --dossier-on-fill，元信息行时间照常显示',
+        JSON.stringify({ badge: [dC.activeCard.badgeCurrent && dC.activeCard.badgeCurrent.bg, dC.activeCard.badgeCurrent && dC.activeCard.badgeCurrent.color], on: [dC.activeCard.on && dC.activeCard.on.bg, dC.activeCard.on && dC.activeCard.on.color, dC.activeCard.on && dC.activeCard.on.borderWidth], coverTime: dC.activeCard.time && dC.activeCard.time.display }));
+      const contrastCardLight = {
+        coverNum: contrastRatio(dC.activeCard.num.color, dC.activeCard.cover.bg),
+        coverClient: contrastRatio(dC.activeCard.client.color, dC.activeCard.cover.bg),
+        badge: contrastRatio(dC.activeCard.badgeCurrent.color, dC.activeCard.badgeCurrent.bg),
+        bodyName: contrastRatio(dC.activeCard.name.color, dC.activeCard.box.bg),
+        bodyMeta: contrastRatio(dC.activeCard.meta.color, dC.activeCard.box.bg),
+        footOk: contrastRatio(dC.activeCard.stOk.color, dC.activeCard.box.bg),
+        footSize: contrastRatio(dC.activeCard.size.color, dC.activeCard.box.bg),
+        onChip: contrastRatio(dC.activeCard.on.color, dC.activeCard.on.bg),
+        goIcon: contrastRatio(dC.activeCard.go.color, dC.activeCard.box.bg)
+      };
+      check(contrastCardLight.coverNum >= 3 && contrastCardLight.coverClient >= 4.5 && contrastCardLight.badge >= 4.5 && contrastCardLight.bodyName >= 4.5 && contrastCardLight.bodyMeta >= 4.5 &&
+        contrastCardLight.footOk >= 4.5 && contrastCardLight.footSize >= 4.5 && contrastCardLight.onChip >= 4.5 && contrastCardLight.goIcon >= 3,
+        '浅色激活卡片对比度实测：封面编号大字 ≥3 / 封面客户名 ≥4.5 / 角标 / 脚注胶囊 / 正文 / 次级字 / 结构行 / 大小 ≥4.5，箭头图形 ≥3', JSON.stringify(contrastCardLight));
       const cg0 = await cardGeom();
-      check(!!cg0 && cg0.cardH === 186 && cg0.badge && cg0.badge.clip === false && cg0.time && cg0.time.clip === false &&
+      check(!!cg0 && cg0.cardH === 186 && cg0.badge && cg0.badge.clip === false && cg0.time && cg0.time.display !== 'none' && cg0.time.clip === false && cg0.time.w > 0 &&
+        cg0.metaTime && cg0.metaTime.visible === true && cg0.metaTime.clip === false &&
         cg0.on && cg0.on.clip === false && cg0.overlap === false && cg0.badgeInside === true &&
         cg0.coverTop && cg0.coverTop.overflow === false && cg0.footOverflow === false && cg0.client && cg0.client.clip === false,
-        '1280 激活卡片：角标/时间/脚注胶囊不截断、不重叠、不溢出', JSON.stringify(cg0));
+        '1280 激活卡片：角标 / 分组时间 / 脚注胶囊不截断不重叠不溢出，元信息行时间正常', JSON.stringify(cg0));
+      const cgFocus = await js('(function(){var c=document.querySelector(".page[data-page=\\"all\\"] .wcard.is-current");var g=c?c.querySelector(".wcard-go"):null;if(!g)return null;g.focus();return {goTab:g.tabIndex,activeIsGo:document.activeElement===g,cardOutlineStyle:getComputedStyle(c).outlineStyle,goTag:g.tagName};})()');
+      check(!!cgFocus && cgFocus.goTag === 'BUTTON' && cgFocus.goTab >= 0 && cgFocus.activeIsGo === true &&
+        contrastRatio(tC.fg, tC.bg) >= 3 && contrastRatio(tC.fg, tC.bg2) >= 3,
+        '激活卡嵌套箭头为可聚焦 BUTTON（tabIndex≥0，可程序聚焦）；--dossier-fg 焦点环色对墨板 / 悬停板均 ≥3:1', JSON.stringify({ focus: cgFocus, ringOnBg: contrastRatio(tC.fg, tC.bg), ringOnBg2: contrastRatio(tC.fg, tC.bg2) }));
+      await js('document.activeElement && document.activeElement.blur && document.activeElement.blur()');
       const sa3 = await js('window.__pst.shadowAudit()');
       check(sa3 && sa3.cssDecls === 0 && sa3.computed === 0, '全部项目卡片页无阴影（CSS 0 / 计算 0）', JSON.stringify(sa3));
       const ca3 = contrastOf(await js('window.__pst.textContrastAudit()'));
-      check(ca3.relevant.length === 0, '激活卡片文字对比度达标', JSON.stringify({ totalFailures: ca3.total, relevant: ca3.relevant }));
+      check(ca3.relevant.length === 0, '浅色激活卡片文字对比度审计达标（textContrastAudit）', JSON.stringify({ totalFailures: ca3.total, relevant: ca3.relevant }));
       await shot('25-all-cards-active.png');
 
-      /* 悬停激活卡片仍保持强调态 */
+      /* 悬停激活卡片：保持反相 + 卡身提亮到 --dossier-bg-2；封面 / 标题 / 箭头提亮 / 母题 0.46，不回到浅色高亮 */
       const activeCardRect = await rectOf('.page[data-page="all"] .wcard.is-current');
+      if (activeCardRect) await hoverWall('.page[data-page="all"] .wcard.is-current', activeCardRect.x, activeCardRect.y);
       if (activeCardRect) await shotAt('26-all-cards-active-hover.png', activeCardRect.x, activeCardRect.y);
+      await sleep(160);
       const wah = await js('window.__pst.wallActiveAudit()');
+      const dCH = await dossier();
       const cgh = await cardGeom();
-      check(wah.activeCard.bg === softRgb && wah.activeCard.borderColor === accRgb && wah.activeCard.outlineWidth === '2px' &&
-        wah.activeCard.outlineStyle === 'solid' && wah.activeCard.outlineColor === ringRgb && wah.activeCard.shadow === 'none' &&
-        cgh && cgh.overlap === false && cgh.time && cgh.time.clip === false,
-        '悬停激活卡片仍保持强调边框/环/底色且不重叠溢', JSON.stringify({ bg: wah.activeCard.bg, border: wah.activeCard.borderColor, outline: wah.activeCard.outlineColor }));
+      check(wah.activeCard.bg === tC.bg2 && tC.bg2 === 'rgb(34, 37, 42)' && wah.activeCard.borderColor === tC.fill &&
+        wah.activeCard.outlineWidth === '0px' && wah.activeCard.outlineStyle === 'none' && wah.activeCard.shadow === 'none' &&
+        dCH.activeCard.name.color === tC.fg && dCH.activeCard.cover.bg === tC.fill && dCH.activeCard.badgeCurrent.bg === tC.onFill && dCH.activeCard.on.bg === tC.onFill &&
+        dCH.activeCard.go.color === tC.fg && dCH.activeCard.motif.opacity === '0.46' &&
+        contrastRatio(dCH.activeCard.name.color, dCH.activeCard.box.bg) >= 4.5 && contrastRatio(dCH.activeCard.meta.color, dCH.activeCard.box.bg) >= 4.5 &&
+        cgh && cgh.overlap === false && cgh.metaTime && cgh.metaTime.visible === true && cgh.metaTime.clip === false && cgh.cardH === 186,
+        '悬停激活卡片：保持反相并提亮卡身到 --dossier-bg-2（#22252A）；封面 / 标题 / 箭头提亮 / 母题 0.46 / 胶囊保持反相且不重叠溢出', JSON.stringify({ bg: wah.activeCard.bg, border: wah.activeCard.borderColor, name: dCH.activeCard.name.color, motif: dCH.activeCard.motif.opacity, go: dCH.activeCard.go.color }));
+      await clearWallHover();
 
-      /* 1100 窄窗卡片几何 + 角标/时间不截断 */
+      /* 1100 窄窗卡片几何 + 角标不截断 */
       try { win.setContentSize(1100, 900); } catch (e) {}
       await sleep(550);
       const wc1100 = await js('window.__pst.wallCardsAudit()');
@@ -1306,31 +1432,43 @@ async function runRegression(ctx) {
         wc1100.cards.every(c => c.width >= 244 && c.width <= 300 && c.height === 186 && c.coverHeight === 96) && wc1100.overflowX === false,
         '1100 窄窗卡片模式：5 张卡片 4 列、高 186 / 封面 96、无横向溢出', wc1100 && JSON.stringify({ w: await js('window.innerWidth'), cols: wc1100.columns, cards: wc1100.cards.map(c => ({ id: c.id, w: c.width, h: c.height, cv: c.coverHeight })), overflow: wc1100.overflowX }));
       check(wa1100.activeCards === 1 && wa1100.activeCardId === 'P102' && !!cg1100 && cg1100.badge && cg1100.badge.clip === false &&
-        cg1100.time && cg1100.time.clip === false && cg1100.overlap === false && cg1100.coverTop && cg1100.coverTop.overflow === false &&
-        cg1100.on && cg1100.on.clip === false && cg1100.footOverflow === false,
-        '1100 窄窗激活卡片：角标/分组时间/脚注均不截断不重叠', JSON.stringify(cg1100));
+        cg1100.time && cg1100.time.display !== 'none' && cg1100.time.clip === false && cg1100.time.w > 0 && cg1100.metaTime && cg1100.metaTime.visible === true && cg1100.metaTime.clip === false &&
+        cg1100.overlap === false && cg1100.coverTop && cg1100.coverTop.overflow === false &&
+        cg1100.on && cg1100.on.clip === false && cg1100.footOverflow === false && cg1100.cardH === 186,
+        '1100 窄窗激活卡片：角标 / 分组时间 / 元信息时间 / 脚注均不截断不重叠，仍 186/96', JSON.stringify(cg1100));
       await shot('27-all-cards-active-1100.png');
       try { win.setContentSize(1280, 900); } catch (e) {}
       await sleep(550);
       check((await js('window.innerWidth')) === 1280, '窗口恢复 1280×900（卡片）', await js('window.innerWidth'));
 
-      /* 激活空项目 P104：激活胶囊 + 空项目角标共存不挤压 */
+      /* 激活空项目 P104：当前激活 + 空项目角标共存不挤压；空项目角标用反相中性对比色 */
       await realClick('.page[data-page="all"] .wcard[data-proj="P104"] .wcard-set');
       await waitJs('(function(){var a=window.__pst.wallActiveAudit();return !!a&&a.activeCardId==="P104"&&a.activeCards===1;})()', 8000);
+      await clearWallHover();
       const we = await js('window.__pst.wallActiveAudit()');
       const wce = await js('window.__pst.wallCardsAudit()');
       const cge = await cardGeom();
-      const wcCardsE = await js('window.__pst.wallCardsAudit()');
-      const p104CardE = wcCardsE && wcCardsE.cards.find(c => c.id === 'P104');
-      const p105CardE = wcCardsE && wcCardsE.cards.find(c => c.id === 'P105');
-      check(we.activeCardId === 'P104' && wcCardsE && p104CardE && p104CardE.current && p104CardE.badges.indexOf('空项目') >= 0 &&
+      const dCE = await dossier();
+      const p104CardE = wce && wce.cards.find(c => c.id === 'P104');
+      const p105CardE = wce && wce.cards.find(c => c.id === 'P105');
+      const blankContrast = dCE && dCE.activeCard && dCE.activeCard.badgeBlank ? {
+        blankText: contrastRatio(dCE.activeCard.badgeBlank.color, dCE.activeCard.badgeBlank.bg),
+        blankVsCover: contrastRatio(dCE.activeCard.badgeBlank.bg, dCE.activeCard.cover.bg),
+        blankVsBody: contrastRatio(dCE.activeCard.badgeBlank.bg, dCE.activeCard.box.bg)
+      } : null;
+      check(we.activeCardId === 'P104' && wce && p104CardE && p104CardE.current && p104CardE.badges.indexOf('空项目') >= 0 &&
         p105CardE && p105CardE.badges.indexOf('空项目') >= 0 &&
-        wcCardsE.cards.every(c => c.height === 186 && c.coverHeight === 96) && wcCardsE.overflowX === false &&
-        !!cge && cge.cardH === 186 && cge.badge && cge.badge.clip === false && cge.time && cge.time.clip === false &&
-        cge.overlap === false && cge.coverTop && cge.coverTop.overflow === false && cge.on && cge.on.clip === false && cge.footOverflow === false &&
+        wce.cards.every(c => c.height === 186 && c.coverHeight === 96) && wce.overflowX === false &&
+        !!dCE && dCE.activeCard.cover.bg === tC.fill && dCE.activeCard.box.bg === tC.bg && dCE.activeCard.badgeCurrent.bg === tC.onFill && dCE.activeCard.badgeCurrent.color === tC.fill &&
+        !!dCE.activeCard.badgeBlank && dCE.activeCard.badgeBlank.bg === tC.blankBg && tC.blankBg === 'rgb(239, 239, 241)' && dCE.activeCard.badgeBlank.color === tC.blankFg && tC.blankFg === 'rgb(47, 50, 56)' &&
+        !!blankContrast && blankContrast.blankText >= 4.5 && blankContrast.blankVsCover >= 3 &&
+        !!cge && cge.cardH === 186 && cge.badge && cge.badge.clip === false && cge.time && cge.time.display !== 'none' && cge.time.clip === false && cge.time.w > 0 && cge.metaTime && cge.metaTime.visible === true &&
+        cge.overlap === false && cge.badgeInside === true && cge.coverTop && cge.coverTop.overflow === false && cge.on && cge.on.clip === false && cge.footOverflow === false &&
         cge.client && cge.client.overlapBadge === false && cge.client.overlapTime === false && cge.client.overlapFoot === false && cge.client.insideCard === true,
-        '激活空项目卡片：当前激活 + 空项目角标 + 时间共存不截断不重叠，几何仍 186/96（P104/P105 两张空项目卡片）', JSON.stringify({ cg: cge, p104: p104CardE, p105: p105CardE }));
+        '激活空项目卡片：当前激活 + 空项目角标 + 分组时间 + 元信息时间共存不截断不重叠；空项目角标用反相中性对比色（浅色 #EFEFF1/#2F3238：文字 ≥4.5、对封面 ≥3），几何仍 186/96',
+        JSON.stringify({ cg: cge, blank: dCE && dCE.activeCard && dCE.activeCard.badgeBlank, blankContrast, p104: p104CardE, p105: p105CardE }));
       await shot('28-all-cards-active-empty.png');
+
       /* 恢复到 P102：P104 激活时 P102 卡片带「设为当前」，切回列表用按钮设回并回到卡片。 */
       await fireApply({ page: 'all', wallMode: 'list', query: '', ui: { theme: 'light', accent: 'jade', navLayout: 'top' } });
       await waitJs('!!document.querySelector(".page[data-page=\\"all\\"] .wrow[data-proj=\\"P102\\"] .w-set")', 8000);
@@ -1338,73 +1476,149 @@ async function runRegression(ctx) {
       await waitJs('(function(){var a=window.__pst.wallActiveAudit();return !!a&&a.activeRowId==="P102"&&a.activeRows===1;})()', 8000);
       await fireApply({ page: 'all', wallMode: 'cards', ui: { theme: 'light', accent: 'jade', navLayout: 'top' } });
       await waitJs('(function(){var a=window.__pst.wallActiveAudit();return !!a&&a.cardsMode&&a.activeCardId==="P102";})()', 8000);
+      await clearWallHover();
 
-      /* 暗色主题：强调环切到 accent-strong，底色/文字/徽标随令牌 */
+      /* 深色主题：整卡镜像反相 —— 亮强调色封面 + 深字，卡身 / 脚注为浅纸面（#ECEDEF）+ 深字 */
       await fireApply({ page: 'all', wallMode: 'cards', ui: { theme: 'dark', accent: 'jade', navLayout: 'top' } });
       await waitJs('document.documentElement.getAttribute("data-theme")==="dark" && (function(){var a=window.__pst.wallActiveAudit();return !!a&&a.activeCardId==="P102";})()', 8000);
       await sleep(200);
       const darkAccent = await tokenColor('--accent');
-      const darkRing = await tokenColor('--active-ring');
-      const darkSoft = await tokenColor('--accent-soft');
-      const darkInk = await tokenColor('--accent-ink');
-      const darkLine = await tokenColor('--accent-line');
-      const darkText = await tokenColor('--accent-text');
       const darkSurface = await tokenColor('--surface');
+      const dd = await dossier();
+      const tD = dd.tokens;
       const wd = await js('window.__pst.wallActiveAudit()');
       const wcd = await js('window.__pst.wallCardsAudit()');
-      check(darkRing !== tokActiveRing && wd.activeCard.outlineColor === darkRing && wd.activeCard.borderColor === darkAccent && wd.activeCard.bg === darkSoft &&
-        wd.cardBg === darkSoft && wd.cardNameColor === darkInk && wd.cardFootOkColor === darkInk &&
-        wd.cardCoverBorder === darkLine && wd.cardFootBorder === darkLine,
-        '暗色激活卡片：环=accent-strong、边框=accent、底色=accent-soft、名称/结构=accent-ink', JSON.stringify({ ring: wd.activeCard.outlineColor, border: wd.activeCard.borderColor, bg: wd.cardBg, name: wd.cardNameColor, ok: wd.cardFootOkColor }));
-      check(wd.cardBadge && wd.cardBadge.bg === darkAccent && wd.cardBadge.fg === 'rgb(255, 255, 255)' &&
-        wd.cardOn && wd.cardOn.bg === darkSurface && wd.cardOn.fg === darkText && wd.cardOn.border === darkLine && wd.cardOn.weight === '600',
-        '暗色激活卡片角标/脚注胶囊使用暗色令牌', JSON.stringify({ badge: wd.cardBadge, on: wd.cardOn }));
+      check(tD.fill === 'rgb(47, 163, 150)' && tD.onFill === 'rgb(5, 27, 25)' && tD.bg === 'rgb(236, 237, 239)' && tD.fg === 'rgb(20, 20, 22)' && tD.fg2 === 'rgb(78, 83, 91)' && tD.fill !== darkAccent &&
+        dd.activeCard.cover.bg === tD.fill && dd.activeCard.num.color === tD.onFill && dd.activeCard.client.color === tD.onFill && dd.activeCard.motif.color === tD.onFill &&
+        dd.activeCard.box.bg === tD.bg && wd.activeCard.borderColor === tD.fill && wd.activeCard.outlineWidth === '0px' && wd.activeCard.outlineStyle === 'none' && wd.activeCard.shadow === 'none',
+        '深色激活卡片镜像反相：封面亮玉青（#2FA396）+ 深字（#051B19），卡身浅纸面（#ECEDEF）+ 1px 亮边框 + 无环无阴影',
+        JSON.stringify({ fill: tD.fill, onFill: tD.onFill, bg: tD.bg, cover: dd.activeCard.cover.bg, num: dd.activeCard.num.color, cardBg: dd.activeCard.box.bg, border: wd.activeCard && wd.activeCard.borderColor, outline: wd.activeCard && [wd.activeCard.outlineWidth, wd.activeCard.outlineStyle] }));
+      check(dd.activeCard.name.color === tD.fg && dd.activeCard.name.weight === '650' && dd.activeCard.go.color === tD.fg2 && dd.activeCard.meta.color === tD.fg2 && dd.activeCard.foot.borderColor === tD.line &&
+        dd.activeCard.foot.color === tD.fg2 && dd.activeCard.stOk.color === tD.ok && dd.activeCard.size.color === tD.fg2 &&
+        dd.activeCard.badgeCurrent.bg === tD.onFill && dd.activeCard.badgeCurrent.color === tD.fill && dd.activeCard.on.bg === tD.onFill && dd.activeCard.on.color === tD.fill && dd.activeCard.on.borderWidth === '0px' &&
+        dd.activeCard.time.display !== 'none' && dd.activeCard.time.color === tD.onFill && dd.activeCard.time.w > 0 && dd.activeCard.metaTime && dd.activeCard.metaTime.display !== 'none' && dd.activeCard.metaTime.w > 0,
+        '深色激活卡片信息区 / 页脚：浅纸深字（标题 650、次级 #4E535B、结构 #0C6E4A），角标 / 脚注反相为深底亮字，封面分组时间用 --dossier-on-fill',
+        JSON.stringify({ name: [dd.activeCard.name.color, dd.activeCard.name.weight], meta: dd.activeCard.meta.color, ok: dd.activeCard.stOk.color, badge: [dd.activeCard.badgeCurrent.bg, dd.activeCard.badgeCurrent.color], on: [dd.activeCard.on.bg, dd.activeCard.on.color] }));
+      const contrastCardDark = {
+        coverNum: contrastRatio(dd.activeCard.num.color, dd.activeCard.cover.bg),
+        coverClient: contrastRatio(dd.activeCard.client.color, dd.activeCard.cover.bg),
+        badge: contrastRatio(dd.activeCard.badgeCurrent.color, dd.activeCard.badgeCurrent.bg),
+        coverTime: contrastRatio(dd.activeCard.time.color, dd.activeCard.cover.bg),
+        bodyName: contrastRatio(dd.activeCard.name.color, dd.activeCard.box.bg),
+        bodyMeta: contrastRatio(dd.activeCard.meta.color, dd.activeCard.box.bg),
+        footOk: contrastRatio(dd.activeCard.stOk.color, dd.activeCard.box.bg),
+        footSize: contrastRatio(dd.activeCard.size.color, dd.activeCard.box.bg),
+        onChip: contrastRatio(dd.activeCard.on.color, dd.activeCard.on.bg)
+      };
+      check(contrastCardDark.coverNum >= 3 && contrastCardDark.coverClient >= 4.5 && contrastCardDark.badge >= 4.5 && contrastCardDark.coverTime >= 4.5 && contrastCardDark.bodyName >= 4.5 && contrastCardDark.bodyMeta >= 4.5 &&
+        contrastCardDark.footOk >= 4.5 && contrastCardDark.footSize >= 4.5 && contrastCardDark.onChip >= 4.5,
+        '深色激活卡片对比度实测：封面深字 / 角标 / 反相胶囊 / 纸面正文与次级字 / 结构行 / 大小全部 ≥4.5（大字 ≥3）', JSON.stringify(contrastCardDark));
+      check(dd.plainCard.box.bg === darkSurface && dd.plainCard.cover.bg !== tD.fill && dd.plainCard.cover.bg !== tD.bg && dd.plainCard.cover.bg !== tD.bg2 && dd.plainCard.name.color === tD.ink,
+        '深色非激活卡片保持原样（深色表面底 / 客户色封面 / 浅墨标题）', JSON.stringify({ bg: dd.plainCard.box.bg, cover: dd.plainCard.cover.bg, name: dd.plainCard.name.color }));
       check(wcd && wcd.cards.length === 5 && wcd.cards.every(c => c.height === 186 && c.coverHeight === 96) && wcd.overflowX === false && wcd.shadows === 0,
-        '暗色卡片几何与无溢出/无阴影保持', wcd && JSON.stringify({ h: wcd.cards.map(c => c.height), overflow: wcd.overflowX }));
+        '深色卡片几何与无溢出 / 无阴影保持', wcd && JSON.stringify({ h: wcd.cards.map(c => c.height), overflow: wcd.overflowX }));
       const saD = await js('window.__pst.shadowAudit()');
       check(saD && saD.cssDecls === 0 && saD.computed === 0, '暗色卡片无阴影', JSON.stringify(saD));
       const caD = contrastOf(await js('window.__pst.textContrastAudit()'));
-      check(caD.relevant.length === 0, '暗色激活卡片文字对比度达标', JSON.stringify({ totalFailures: caD.total, relevant: caD.relevant }));
+      check(caD.relevant.length === 0, '深色激活卡片文字对比度审计达标（textContrastAudit）', JSON.stringify({ totalFailures: caD.total, relevant: caD.relevant }));
       const cgD = await cardGeom();
-      check(cgD && cgD.badge && cgD.badge.clip === false && cgD.time && cgD.time.clip === false && cgD.overlap === false && cgD.coverTop && cgD.coverTop.overflow === false && cgD.on && cgD.on.clip === false,
-        '暗色激活卡片角标 / 时间 / 脚注不截断不重叠', JSON.stringify(cgD));
+      check(cgD && cgD.cardH === 186 && cgD.badge && cgD.badge.clip === false && cgD.time && cgD.time.display !== 'none' && cgD.time.clip === false && cgD.time.w > 0 && cgD.metaTime && cgD.metaTime.visible === true && cgD.metaTime.clip === false &&
+        cgD.overlap === false && cgD.coverTop && cgD.coverTop.overflow === false && cgD.on && cgD.on.clip === false && cgD.footOverflow === false,
+        '暗色激活卡片角标 / 分组时间 / 元信息时间 / 脚注不截断不重叠', JSON.stringify(cgD));
       await shot('29-all-cards-active-dark.png');
 
-      /* 暗色列表激活行 */
+      /* 深色列表激活行：整行浅纸面深字 + 强调色编号块 + 深底亮字「✓ 当前激活」胶囊 */
       await fireApply({ page: 'all', wallMode: 'list', ui: { theme: 'dark', accent: 'jade', navLayout: 'top' } });
       await waitJs('document.documentElement.getAttribute("data-theme")==="dark" && !!document.querySelector(".page[data-page=\\"all\\"] .wrow.is-active")', 8000);
+      const dDL = await dossier();
+      const tDL = dDL.tokens;
       const wld = await js('window.__pst.wallActiveAudit()');
-      check(wld.activeRow && wld.activeRow.outlineColor === darkRing && wld.activeRow.outlineWidth === '2px' && wld.activeRow.outlineStyle === 'solid' &&
-        wld.activeRow.bg === darkSoft && wld.rowNameColor === darkInk && wld.rowIdColor === darkInk && wld.rowIdWeight === '600' && wld.rowBadge && wld.rowBadge.bg === darkAccent &&
-        wld.rowBadge.fg === 'rgb(255, 255, 255)' && wld.rowBadge.hasIcon && wld.rowBadge.weight === '600' && wld.overflowX === false,
-        '暗色激活列表行：环=accent-strong、底=accent-soft、名称/编号=accent-ink加粗、胶囊实心强调色加粗', JSON.stringify({ ring: wld.activeRow && wld.activeRow.outlineColor, bg: wld.activeRow && wld.activeRow.bg, rowId: [wld.rowIdColor, wld.rowIdWeight], badge: wld.rowBadge }));
+      check(wld.activeRow && wld.activeRow.outlineWidth === '0px' && wld.activeRow.outlineStyle === 'none' && wld.activeRow.shadow === 'none' && wld.activeRow.bg === tDL.bg && tDL.bg === 'rgb(236, 237, 239)' &&
+        dDL.activeRow.box.borderBottomColor === 'rgba(0, 0, 0, 0)' && dDL.activeRow.name.color === tDL.fg && dDL.activeRow.name.weight === '700' && dDL.activeRow.id.color === tDL.fg && dDL.activeRow.id.weight === '700' &&
+        dDL.activeRow.client.color === tDL.fg2 && dDL.activeRow.mod.color === tDL.fg2 && dDL.activeRow.num.color === tDL.fg && dDL.activeRow.op.color === tDL.fg && wld.overflowX === false && dDL.activeRow.box.h === 58,
+        '深色激活列表行：整行浅纸面（#ECEDEF）深字（#141416），名称 / 编号 700，客户 / 最后改动次级深灰，无强调环，行高仍 58', JSON.stringify({ bg: wld.activeRow && wld.activeRow.bg, name: dDL.activeRow.name.color, id: dDL.activeRow.id.color, client: dDL.activeRow.client.color }));
+      check(dDL.activeRow.mark.bg === tDL.fill && tDL.fill === 'rgb(47, 163, 150)' && dDL.activeRow.mark.color === tDL.onFill && tDL.onFill === 'rgb(5, 27, 25)' &&
+        wld.rowBadge && wld.rowBadge.bg === tDL.onFill && wld.rowBadge.fg === tDL.fill && wld.rowBadge.weight === '700' && wld.rowBadge.hasIcon,
+        '深色激活列表行：强调色编号块（亮玉青底 #2FA396 + 深字）+ 反相胶囊（#051B19 底 + 亮玉青字 700）', JSON.stringify({ mark: [dDL.activeRow.mark.bg, dDL.activeRow.mark.color], badge: wld.rowBadge }));
+      const contrastListDark = {
+        rowName: contrastRatio(dDL.activeRow.name.color, dDL.activeRow.box.bg),
+        rowId: contrastRatio(dDL.activeRow.id.color, dDL.activeRow.box.bg),
+        rowClient: contrastRatio(dDL.activeRow.client.color, dDL.activeRow.box.bg),
+        rowMod: contrastRatio(dDL.activeRow.mod.color, dDL.activeRow.box.bg),
+        rowNum: contrastRatio(dDL.activeRow.num.color, dDL.activeRow.box.bg),
+        rowBadge: contrastRatio(dDL.activeRow.pillActive.color, dDL.activeRow.pillActive.bg),
+        rowMark: contrastRatio(dDL.activeRow.mark.color, dDL.activeRow.mark.bg),
+        rowOp: contrastRatio(dDL.activeRow.op.color, dDL.activeRow.box.bg)
+      };
+      check(minRatio(contrastListDark) >= 4.5, '深色激活列表行对比度实测全部 ≥4.5:1', JSON.stringify(contrastListDark));
       const caDL = contrastOf(await js('window.__pst.textContrastAudit()'));
-      check(caDL.relevant.length === 0, '暗色激活列表行文字对比度达标', JSON.stringify({ totalFailures: caDL.total, relevant: caDL.relevant }));
+      check(caDL.relevant.length === 0, '暗色激活列表行文字对比度审计达标', JSON.stringify({ totalFailures: caDL.total, relevant: caDL.relevant }));
       check((await js('window.__pst.leftBarViolations()')).length === 0, '暗色全部项目列表仍无 border-left / 伪元素竖条', JSON.stringify(await js('window.__pst.leftBarViolations()')));
       await shot('30-all-list-active-dark.png');
 
-      /* 其它强调色（靛蓝）：强调环/徽标跟随令牌而不是写死玉青 */
+      /* 其它强调色（浅色靛蓝 / 石墨）：封面 / 边框 / 编号块 / 反相胶囊跟随 --dossier-fill，不写死玉青 */
       await fireApply({ page: 'all', wallMode: 'cards', ui: { theme: 'light', accent: 'indigo', navLayout: 'top' } });
       await waitJs('document.documentElement.getAttribute("data-accent")==="indigo" && !!document.querySelector(".page[data-page=\\"all\\"] .wcard.is-current")', 8000);
       await sleep(200);
-      const indigoAccent = await tokenColor('--accent');
-      const indigoRing = await tokenColor('--active-ring');
-      const indigoSoft = await tokenColor('--accent-soft');
+      const dI = await dossier();
+      const tI = dI.tokens;
       const wi = await js('window.__pst.wallActiveAudit()');
       const wci = await js('window.__pst.wallCardsAudit()');
-      check(indigoAccent !== accRgb && wi.activeCard.outlineColor === indigoRing && wi.activeCard.borderColor === indigoAccent &&
-        wi.cardBg === indigoSoft && wi.cardBadge && wi.cardBadge.bg === indigoAccent && wi.cardOn && wi.cardOn.border === (await tokenColor('--accent-line')),
-        '切换靛蓝强调色：激活卡片边框/环/底色/徽标随令牌变化', JSON.stringify({ accent: indigoAccent, ring: wi.activeCard && wi.activeCard.outlineColor, bg: wi.cardBg, badge: wi.cardBadge && wi.cardBadge.bg }));
-      check(wci && wci.cards.every(c => c.height === 186 && c.coverHeight === 96) && wci.overflowX === false, '靛蓝卡片几何保持不变', wci && JSON.stringify(wci.cards.map(c => ({ id: c.id, h: c.height, cv: c.coverHeight }))));
+      check(tI.fill === 'rgb(37, 87, 214)' && tI.onFill === 'rgb(255, 255, 255)' && tI.bg === 'rgb(22, 24, 27)' && tI.fill !== tC.fill &&
+        dI.activeCard.cover.bg === tI.fill && dI.activeCard.num.color === tI.onFill && dI.activeCard.box.bg === tI.bg && wi.activeCard.borderColor === tI.fill &&
+        dI.activeCard.badgeCurrent.bg === tI.onFill && dI.activeCard.badgeCurrent.color === tI.fill && dI.activeCard.on.bg === tI.onFill && dI.activeCard.on.color === tI.fill &&
+        wi.activeCard.outlineWidth === '0px' && wi.activeCard.outlineStyle === 'none',
+        '浅色靛蓝强调色：激活卡片封面 / 边框 = 靛蓝 #2557D6，角标 / 脚注反相为白底靛蓝字，墨黑板身不变', JSON.stringify({ fill: tI.fill, cover: dI.activeCard.cover.bg, border: wi.activeCard && wi.activeCard.borderColor, badge: [dI.activeCard.badgeCurrent.bg, dI.activeCard.badgeCurrent.color] }));
+      const contrastIndigo = {
+        coverNum: contrastRatio(dI.activeCard.num.color, dI.activeCard.cover.bg),
+        coverClient: contrastRatio(dI.activeCard.client.color, dI.activeCard.cover.bg),
+        badge: contrastRatio(dI.activeCard.badgeCurrent.color, dI.activeCard.badgeCurrent.bg),
+        bodyName: contrastRatio(dI.activeCard.name.color, dI.activeCard.box.bg),
+        bodyMeta: contrastRatio(dI.activeCard.meta.color, dI.activeCard.box.bg),
+        footOk: contrastRatio(dI.activeCard.stOk.color, dI.activeCard.box.bg),
+        onChip: contrastRatio(dI.activeCard.on.color, dI.activeCard.on.bg),
+        goIcon: contrastRatio(dI.activeCard.go.color, dI.activeCard.box.bg)
+      };
+      check(contrastIndigo.coverNum >= 3 && contrastIndigo.coverClient >= 4.5 && contrastIndigo.badge >= 4.5 && contrastIndigo.bodyName >= 4.5 && contrastIndigo.bodyMeta >= 4.5 && contrastIndigo.footOk >= 4.5 && contrastIndigo.onChip >= 4.5 && contrastIndigo.goIcon >= 3,
+        '浅色靛蓝激活卡片对比度实测 ≥4.5（封面大字 / 图形 ≥3）', JSON.stringify(contrastIndigo));
+      check(wci && wci.cards.every(c => c.height === 186 && c.coverHeight === 96) && wci.overflowX === false && wci.shadows === 0, '靛蓝卡片几何保持不变', wci && JSON.stringify(wci.cards.map(c => ({ id: c.id, h: c.height, cv: c.coverHeight }))));
       const caI = contrastOf(await js('window.__pst.textContrastAudit()'));
-      check(caI.relevant.length === 0, '靛蓝激活卡片文字对比度达标', JSON.stringify({ totalFailures: caI.total, relevant: caI.relevant }));
+      check(caI.relevant.length === 0, '靛蓝激活卡片文字对比度审计达标', JSON.stringify({ totalFailures: caI.total, relevant: caI.relevant }));
       await shot('31-all-cards-active-indigo.png');
 
-      /* P2-3 / P105：1100 窄窗激活超长客户名空项目 P105，客户名省略号且不挤压/重叠角标、时间、脚注 */
+      await fireApply({ page: 'all', wallMode: 'cards', ui: { theme: 'light', accent: 'graphite', navLayout: 'top' } });
+      await waitJs('document.documentElement.getAttribute("data-accent")==="graphite" && !!document.querySelector(".page[data-page=\\"all\\"] .wcard.is-current")', 8000);
+      await sleep(200);
+      const dG = await dossier();
+      const tG = dG.tokens;
+      const wg = await js('window.__pst.wallActiveAudit()');
+      check(tG.fill === 'rgb(63, 70, 80)' && tG.onFill === 'rgb(255, 255, 255)' && dG.activeCard.cover.bg === tG.fill && wg.activeCard.borderColor === tG.fill &&
+        dG.activeCard.badgeCurrent.bg === tG.onFill && dG.activeCard.badgeCurrent.color === tG.fill && dG.activeCard.on.bg === tG.onFill && dG.activeCard.on.color === tG.fill,
+        '浅色石墨强调色：激活卡片封面 / 边框 = 石墨 #3F4650 + 白字，角标 / 脚注反相为白底石墨字', JSON.stringify({ fill: tG.fill, cover: dG.activeCard.cover.bg, badge: [dG.activeCard.badgeCurrent.bg, dG.activeCard.badgeCurrent.color] }));
+      const contrastGraphite = {
+        coverClient: contrastRatio(dG.activeCard.client.color, dG.activeCard.cover.bg),
+        badge: contrastRatio(dG.activeCard.badgeCurrent.color, dG.activeCard.badgeCurrent.bg),
+        bodyName: contrastRatio(dG.activeCard.name.color, dG.activeCard.box.bg),
+        onChip: contrastRatio(dG.activeCard.on.color, dG.activeCard.on.bg)
+      };
+      check(minRatio(contrastGraphite) >= 4.5, '浅色石墨激活卡片对比度实测 ≥4.5', JSON.stringify(contrastGraphite));
+      const caG = contrastOf(await js('window.__pst.textContrastAudit()'));
+      check(caG.relevant.length === 0, '石墨激活卡片文字对比度审计达标', JSON.stringify({ totalFailures: caG.total, relevant: caG.relevant }));
+
+      /* P2-3 / P105：1100 窄窗激活超长客户名空项目 P105 —— 反相激活卡 + 客户名省略号不重叠/不挤压 */
       await fireApply({ page: 'all', wallMode: 'list', ui: { theme: 'light', accent: 'jade', navLayout: 'top' } });
       await waitJs('document.documentElement.getAttribute("data-accent")==="jade" && !document.documentElement.matches("[data-theme=\\"dark\\"]") && !!document.querySelector(".page[data-page=\\"all\\"] .wrow[data-proj=\\"P105\\"] .w-set")', 8000);
       const setP105 = await realClick('.page[data-page="all"] .wrow[data-proj="P105"] .w-set');
       const p105Active = await waitJs('(function(){var a=window.__pst.wallActiveAudit();return !!a&&a.activeRowId==="P105"&&a.activeRows===1;})()', 8000);
+      await clearWallHover();
+      const dRow105 = await dossier();
+      const blankRow105 = dRow105 && dRow105.activeRow && dRow105.activeRow.pillBlank ? contrastRatio(dRow105.activeRow.pillBlank.color, dRow105.activeRow.pillBlank.bg) : 0;
+      check(setP105.ok && p105Active && dRow105 && dRow105.activeRow.box.bg === dRow105.tokens.bg && dRow105.activeRow.box.h === 58 && dRow105.activeRow.cols === 7 &&
+        dRow105.activeRow.mark.bg === dRow105.tokens.fill && dRow105.activeRow.mark.color === dRow105.tokens.onFill &&
+        dRow105.activeRow.pillActive && dRow105.activeRow.pillActive.bg === dRow105.tokens.onFill && dRow105.activeRow.pillActive.color === dRow105.tokens.fill &&
+        dRow105.activeRow.pillBlank && dRow105.activeRow.pillBlank.bg === dRow105.tokens.bg2 && dRow105.activeRow.pillBlank.color === dRow105.tokens.fg2 && blankRow105 >= 4.5 &&
+        dRow105.activeRow.setBtn === false && dRow105.activeRow.name.weight === '700',
+        '激活空项目行（P105，浅色）：墨黑板反相 + 强调色编号块 + 反相「当前激活」胶囊 + 面板次级色「空项目」胶囊（对比 ≥4.5），行高仍 58', JSON.stringify({ row: dRow105 && dRow105.activeRow && { bg: dRow105.activeRow.box.bg, h: dRow105.activeRow.box.h, pillActive: [dRow105.activeRow.pillActive && dRow105.activeRow.pillActive.bg, dRow105.activeRow.pillActive && dRow105.activeRow.pillActive.color], pillBlank: [dRow105.activeRow.pillBlank && dRow105.activeRow.pillBlank.bg, dRow105.activeRow.pillBlank && dRow105.activeRow.pillBlank.color, blankRow105] } }));
       try { win.setContentSize(1100, 900); } catch (e) {}
       await sleep(550);
       await fireApply({ page: 'all', wallMode: 'cards', ui: { theme: 'light', accent: 'jade', navLayout: 'top' } });
@@ -1413,26 +1627,141 @@ async function runRegression(ctx) {
       const wcL = await js('window.__pst.wallCardsAudit()');
       const waL = await js('window.__pst.wallActiveAudit()');
       const cgL = await cardGeom();
+      const dL1100 = await dossier();
+      const tL1100 = dL1100.tokens;
       const p105Card = wcL && wcL.cards.find(c => c.id === 'P105');
       const p105Client = cgL && cgL.client;
+      const blankCard105 = dL1100 && dL1100.activeCard && dL1100.activeCard.badgeBlank ? {
+        blankText: contrastRatio(dL1100.activeCard.badgeBlank.color, dL1100.activeCard.badgeBlank.bg),
+        blankVsCover: contrastRatio(dL1100.activeCard.badgeBlank.bg, dL1100.activeCard.cover.bg),
+        clientOnCover: contrastRatio(dL1100.activeCard.client.color, dL1100.activeCard.cover.bg),
+        timeOnCover: contrastRatio(dL1100.activeCard.time.color, dL1100.activeCard.cover.bg),
+        badgeOnCover: contrastRatio(dL1100.activeCard.badgeCurrent.color, dL1100.activeCard.badgeCurrent.bg)
+      } : null;
       check(setP105.ok && p105Active && p105CardsReady && wcL && wcL.count === 5 && wcL.columns === 4 && wcL.cards.length === 5 && wcL.overflowX === false && wcL.shadows === 0 &&
         wcL.cards.every(c => c.height === 186 && c.coverHeight === 96 && c.width >= 244 && c.width <= 300) &&
         p105Card && p105Card.current && p105Card.badges.indexOf('空项目') >= 0 &&
         waL.activeCardId === 'P105' && waL.activeCards === 1 &&
+        !!dL1100 && dL1100.activeCard.box.bg === tL1100.bg && tL1100.bg === 'rgb(22, 24, 27)' && dL1100.activeCard.cover.bg === tL1100.fill && tL1100.fill === 'rgb(15, 118, 110)' &&
+        dL1100.activeCard.box.borderColor === tL1100.fill && dL1100.activeCard.num.color === tL1100.onFill && dL1100.activeCard.badgeCurrent.bg === tL1100.onFill && dL1100.activeCard.badgeCurrent.color === tL1100.fill &&
+        dL1100.activeCard.badgeBlank && dL1100.activeCard.badgeBlank.bg === tL1100.blankBg && dL1100.activeCard.badgeBlank.color === tL1100.blankFg &&
+        !!blankCard105 && blankCard105.blankText >= 4.5 && blankCard105.blankVsCover >= 3 && blankCard105.clientOnCover >= 4.5 && blankCard105.timeOnCover >= 4.5 && blankCard105.badgeOnCover >= 4.5 &&
+        dL1100.activeCard.time.display !== 'none' && dL1100.activeCard.time.color === tL1100.onFill && dL1100.activeCard.time.w > 0 && dL1100.activeCard.metaTime && dL1100.activeCard.metaTime.display !== 'none' && dL1100.activeCard.metaTime.w > 0 &&
         cgL && cgL.cardH === 186 && cgL.cardW >= 244 && cgL.cardW <= 300 &&
-        cgL.badge && cgL.badge.clip === false && cgL.badge.text === '当前激活' && cgL.time && cgL.time.clip === false &&
+        cgL.badge && cgL.badge.clip === false && cgL.badge.text === '当前激活' &&
+        cgL.time && cgL.time.display !== 'none' && cgL.time.clip === false && cgL.time.w > 0 && cgL.metaTime && cgL.metaTime.visible === true && cgL.metaTime.clip === false &&
         cgL.on && cgL.on.clip === false && cgL.coverTop && cgL.coverTop.overflow === false && cgL.footOverflow === false &&
         cgL.overlap === false && cgL.badgeInside === true &&
         !!p105Client && p105Client.text.indexOf('超级长客户名称') >= 0 && p105Client.textOverflow === 'ellipsis' && p105Client.whiteSpace === 'nowrap' &&
         p105Client.overflowX === 'hidden' && p105Client.display === 'block' && p105Client.scrollW > p105Client.clientW && p105Client.clip === true &&
         p105Client.overlapBadge === false && p105Client.overlapTime === false && p105Client.overlapFoot === false && p105Client.insideCard === true &&
         p105Client.h >= 16 && p105Client.h <= 24 && p105Client.w > 0,
-        '1100 窄窗激活超长客户名空项目 P105：卡片仍 5 张 4 列 / 186×96，客户名块级单行省略（ellipsis，scrollW>clientW）且不与当前激活/空项目角标、时间、卡片脚注重叠或溢出',
-        JSON.stringify({ set: setP105.ok, active: p105Active, cardsReady: p105CardsReady, wc: wcL && { n: wcL.count, cols: wcL.columns, overflow: wcL.overflowX }, p105Card, cg: cgL }));
+        '1100 窄窗激活超长客户名空项目 P105：卡片仍 5 张 4 列 / 186×96，封面整块玉青 + 墨黑板身反白 + 反相角标 / 脚注胶囊；客户名块级单行省略（ellipsis，scrollW>clientW）且不与当前激活 / 空项目角标、分组时间角标、脚注重叠或溢出，元信息时间正常；封面分组时间 / 客户名用 --dossier-on-fill',
+        JSON.stringify({ set: setP105.ok, active: p105Active, cardsReady: p105CardsReady, wc: wcL && { n: wcL.count, cols: wcL.columns, overflow: wcL.overflowX }, p105Card, cg: cgL, blank: blankCard105 }));
       await shot('32-all-cards-long-client-1100.png');
       try { win.setContentSize(1280, 900); } catch (e) {}
       await sleep(550);
       check((await js('window.innerWidth')) === 1280, '窗口恢复 1280×900（超长客户名卡片）', await js('window.innerWidth'));
+
+      /* 分组折叠 / 展开后激活卡反相样式保持（折叠动画由 .grp-collapse 0fr 承担，不改卡片几何） */
+      await sleep(160);
+      await realClick('.page[data-page="all"] .wall-group:has(.wcard.is-current) .gh-fold');
+      const collapsedOk = await waitJs('(function(){var g=document.querySelector(".page[data-page=\\"all\\"] .wall-group:has(.wcard.is-current)");if(!g)return false;var c=g.querySelector(".grp-collapse");var was=g.classList.contains("is-collapsed");return was&&!!c&&c.getBoundingClientRect().height<=1;})()', 5000);
+      await sleep(260);
+      const dfold = await dossier();
+      const foldRect = await rectOf('.page[data-page="all"] .wcard.is-current');
+      check(!!collapsedOk && !!dfold && dfold.activeCards === 1 && !!dfold.activeCard && dfold.activeCard.box.bg === dfold.tokens.bg && dfold.activeCard.cover.bg === dfold.tokens.fill &&
+        dfold.activeCard.name.color === dfold.tokens.fg && dfold.activeCard.badgeCurrent.bg === dfold.tokens.onFill && dfold.activeCard.on.color === dfold.tokens.fill &&
+        dfold.tokens.bg === 'rgb(22, 24, 27)' && !!foldRect && foldRect.h === 186 && foldRect.w >= 244,
+        '分组折叠后：激活卡仍为唯一 is-current，墨玉反相（墨黑板 / 玉青封面 / 反相胶囊）在 DOM 中保持，折叠区高度收为 0 且卡高仍 186', JSON.stringify({ collapsed: collapsedOk, activeCards: dfold && dfold.activeCards, bg: dfold && dfold.activeCard && dfold.activeCard.box.bg, cover: dfold && dfold.activeCard && dfold.activeCard.cover.bg, rect: foldRect && { w: foldRect.w, h: foldRect.h } }));
+      await realClick('.page[data-page="all"] .wall-group:has(.wcard.is-current) .gh-fold');
+      const expandedOk = await waitJs('(function(){var g=document.querySelector(".page[data-page=\\"all\\"] .wall-group:has(.wcard.is-current)");if(!g||g.classList.contains("is-collapsed"))return false;var c=g.querySelector(".grp-collapse");return !!c&&c.getBoundingClientRect().height>10;})()', 5000);
+      await sleep(260);
+      const dunfold = await dossier();
+      const cgUnfold = await cardGeom();
+      check(!!expandedOk && !!dunfold && dunfold.activeCards === 1 && dunfold.activeCard.box.bg === dunfold.tokens.bg && dunfold.activeCard.cover.bg === dunfold.tokens.fill &&
+        dunfold.activeCard.badgeCurrent.bg === dunfold.tokens.onFill && dunfold.activeCard.on.color === dunfold.tokens.fill && dunfold.activeCard.name.color === dunfold.tokens.fg &&
+        !!cgUnfold && cgUnfold.cardH === 186 && cgUnfold.on && cgUnfold.on.clip === false && cgUnfold.overlap === false && cgUnfold.metaTime && cgUnfold.metaTime.visible === true,
+        '分组展开后：激活卡反相样式 / 角标 / 脚注胶囊恢复原位，几何仍 186px 且不重叠', JSON.stringify({ expanded: expandedOk, activeCards: dunfold && dunfold.activeCards, bg: dunfold && dunfold.activeCard.box.bg, cover: dunfold && dunfold.activeCard.cover.bg, cg: cgUnfold && { h: cgUnfold.cardH, clip: cgUnfold.on && cgUnfold.on.clip } }));
+
+      /* E 留档截图：浅色石墨卡片（33）+ 浅色靛蓝列表（34，激活 P105 同时含「当前激活」+「空项目」胶囊） */
+      await clearWallHover();
+      await fireApply({ page: 'all', wallMode: 'cards', ui: { theme: 'light', accent: 'graphite', navLayout: 'top' } });
+      await waitJs('document.documentElement.getAttribute("data-accent")==="graphite" && !document.documentElement.matches("[data-theme=\\"dark\\"]") && !!document.querySelector(".page[data-page=\\"all\\"] .wcard.is-current")', 8000);
+      await sleep(200);
+      const dGs = await dossier();
+      check(dGs && dGs.activeCard && dGs.activeCard.cover.bg === 'rgb(63, 70, 80)' && dGs.activeCard.box.bg === 'rgb(22, 24, 27)' && dGs.activeCard.badgeCurrent.bg === 'rgb(255, 255, 255)' && dGs.activeCard.badgeCurrent.color === 'rgb(63, 70, 80)' &&
+        dGs.activeCard.badgeBlank && dGs.activeCard.badgeBlank.bg === 'rgb(239, 239, 241)' && dGs.activeCard.box.h === 186,
+        '浅色石墨卡片留档（P105 激活空项目）：石墨封面 + 墨黑板身 + 白底石墨字反相胶囊 + 浅色空项目角标', JSON.stringify(dGs && dGs.activeCard && { cover: dGs.activeCard.cover.bg, body: dGs.activeCard.box.bg, badge: [dGs.activeCard.badgeCurrent.bg, dGs.activeCard.badgeCurrent.color], blank: [dGs.activeCard.badgeBlank && dGs.activeCard.badgeBlank.bg, dGs.activeCard.badgeBlank && dGs.activeCard.badgeBlank.color] }));
+      await shot('33-all-cards-active-graphite.png');
+
+      await fireApply({ page: 'all', wallMode: 'list', ui: { theme: 'light', accent: 'indigo', navLayout: 'top' } });
+      await waitJs('document.documentElement.getAttribute("data-accent")==="indigo" && !document.documentElement.matches("[data-theme=\\"dark\\"]") && !!document.querySelector(".page[data-page=\\"all\\"] .wrow.is-active")', 8000);
+      await sleep(200);
+      const dIL = await dossier();
+      const tIL = dIL.tokens;
+      const contrastListIndigo = dIL && dIL.activeRow ? {
+        name: contrastRatio(dIL.activeRow.name.color, dIL.activeRow.box.bg),
+        client: contrastRatio(dIL.activeRow.client.color, dIL.activeRow.box.bg),
+        pillActive: contrastRatio(dIL.activeRow.pillActive.color, dIL.activeRow.pillActive.bg),
+        pillBlank: contrastRatio(dIL.activeRow.pillBlank.color, dIL.activeRow.pillBlank.bg),
+        mark: contrastRatio(dIL.activeRow.mark.color, dIL.activeRow.mark.bg)
+      } : null;
+      check(dIL && tIL.fill === 'rgb(37, 87, 214)' && dIL.activeRow.box.bg === tIL.bg && dIL.activeRow.box.h === 58 &&
+        dIL.activeRow.mark.bg === tIL.fill && dIL.activeRow.mark.color === tIL.onFill &&
+        dIL.activeRow.pillActive.bg === tIL.onFill && dIL.activeRow.pillActive.color === tIL.fill &&
+        dIL.activeRow.pillBlank.bg === tIL.bg2 && dIL.activeRow.pillBlank.color === tIL.fg2 &&
+        !!contrastListIndigo && minRatio(contrastListIndigo) >= 4.5 && dIL.activeRow.name.weight === '700' && dIL.activeRow.id.weight === '700' && dIL.activeRow.setBtn === false,
+        '浅色靛蓝列表激活行（P105 空项目）：编号块 = 靛蓝 #2557D6 + 白图案，胶囊白底靛蓝字 / 空项目面板次级色，行高 58，关键对比度 ≥4.5', JSON.stringify({ tokens: { fill: tIL.fill, onFill: tIL.onFill, bg: tIL.bg, bg2: tIL.bg2 }, contrasts: contrastListIndigo }));
+      await shot('34-all-list-active-indigo.png');
+
+      /* 深色 + 非玉青强调色（深色靛蓝 / 深色石墨）：亮封面 + 纸面板，深字对比度实测 */
+      await fireApply({ page: 'all', wallMode: 'cards', ui: { theme: 'dark', accent: 'indigo', navLayout: 'top' } });
+      await waitJs('document.documentElement.getAttribute("data-theme")==="dark" && document.documentElement.getAttribute("data-accent")==="indigo" && !!document.querySelector(".page[data-page=\\"all\\"] .wcard.is-current")', 8000);
+      await sleep(160);
+      const dDI = await dossier();
+      const tDI = dDI.tokens;
+      const contrastDarkIndigo = {
+        coverClient: contrastRatio(dDI.activeCard.client.color, dDI.activeCard.cover.bg),
+        coverNum: contrastRatio(dDI.activeCard.num.color, dDI.activeCard.cover.bg),
+        coverTime: contrastRatio(dDI.activeCard.time.color, dDI.activeCard.cover.bg),
+        badge: contrastRatio(dDI.activeCard.badgeCurrent.color, dDI.activeCard.badgeCurrent.bg),
+        bodyName: contrastRatio(dDI.activeCard.name.color, dDI.activeCard.box.bg),
+        footOk: contrastRatio(dDI.activeCard.stOk.color, dDI.activeCard.box.bg),
+        onChip: contrastRatio(dDI.activeCard.on.color, dDI.activeCard.on.bg)
+      };
+      check(tDI.fill === 'rgb(79, 123, 232)' && tDI.onFill === 'rgb(9, 18, 43)' && tDI.bg === 'rgb(236, 237, 239)' && tDI.fg === 'rgb(20, 20, 22)' &&
+        dDI.activeCard.cover.bg === tDI.fill && dDI.activeCard.box.bg === tDI.bg && dDI.activeCard.badgeCurrent.bg === tDI.onFill && dDI.activeCard.badgeCurrent.color === tDI.fill &&
+        dDI.activeCard.on.bg === tDI.onFill && dDI.activeCard.on.color === tDI.fill && minRatio(contrastDarkIndigo) >= 4.5,
+        '深色靛蓝反相：封面亮靛蓝 #4F7BE8 + 深字 #09122B、纸面板身反相胶囊深底靛蓝字，关键对比度全部 ≥4.5', JSON.stringify({ fill: tDI.fill, onFill: tDI.onFill, ratios: contrastDarkIndigo }));
+
+      await fireApply({ page: 'all', wallMode: 'cards', ui: { theme: 'dark', accent: 'graphite', navLayout: 'top' } });
+      await waitJs('document.documentElement.getAttribute("data-theme")==="dark" && document.documentElement.getAttribute("data-accent")==="graphite" && !!document.querySelector(".page[data-page=\\"all\\"] .wcard.is-current")', 8000);
+      await sleep(160);
+      const dDG = await dossier();
+      const tDG = dDG.tokens;
+      const contrastDarkGraphite = {
+        coverClient: contrastRatio(dDG.activeCard.client.color, dDG.activeCard.cover.bg),
+        coverNum: contrastRatio(dDG.activeCard.num.color, dDG.activeCard.cover.bg),
+        badge: contrastRatio(dDG.activeCard.badgeCurrent.color, dDG.activeCard.badgeCurrent.bg),
+        bodyName: contrastRatio(dDG.activeCard.name.color, dDG.activeCard.box.bg),
+        footOk: contrastRatio(dDG.activeCard.stOk.color, dDG.activeCard.box.bg),
+        onChip: contrastRatio(dDG.activeCard.on.color, dDG.activeCard.on.bg)
+      };
+      check(tDG.fill === 'rgb(90, 98, 109)' && tDG.onFill === 'rgb(255, 255, 255)' && tDG.bg === 'rgb(236, 237, 239)' &&
+        dDG.activeCard.cover.bg === tDG.fill && dDG.activeCard.box.bg === tDG.bg && dDG.activeCard.badgeCurrent.bg === tDG.onFill && dDG.activeCard.badgeCurrent.color === tDG.fill &&
+        dDG.activeCard.on.bg === tDG.onFill && dDG.activeCard.on.color === tDG.fill && minRatio(contrastDarkGraphite) >= 4.5,
+        '深色石墨反相：封面石墨 #5A626D + 白字、纸面板身 + 白底石墨字反相胶囊，关键对比度全部 ≥4.5', JSON.stringify({ fill: tDG.fill, onFill: tDG.onFill, ratios: contrastDarkGraphite }));
+
+      /* 空状态 / 搜索无结果不回归：全部项目搜索无匹配 → 空状态；清空后恢复反相激活行 */
+      await fireApply({ page: 'all', wallMode: 'list', query: '不存在的项目关键词zzz', ui: { theme: 'light', accent: 'jade', navLayout: 'top' } });
+      await waitJs('!!document.querySelector(".page[data-page=\\"all\\"] .empty-state")', 6000);
+      const wallEmpty = await js('(function(){var es=document.querySelector(".page[data-page=\\"all\\"] .empty-state");if(!es)return null;var s=document.querySelector(".page[data-page=\\"all\\"] .scroll");return {title:(es.querySelector(".empty-title")||{}).textContent.trim()||"",newBtn:!!es.querySelector("[data-act=\\"new-project\\"]"),rows:document.querySelectorAll(".page[data-page=\\"all\\"] .wrow").length,activeRows:document.querySelectorAll(".page[data-page=\\"all\\"] .wrow.is-active").length,overflowX:s?s.scrollWidth>s.clientWidth+2:null};})()');
+      check(!!wallEmpty && wallEmpty.title === '没有项目' && wallEmpty.newBtn === true && wallEmpty.rows === 0 && wallEmpty.activeRows === 0 && wallEmpty.overflowX === false,
+        '全部项目搜索无结果：空状态「没有项目」+ 新建项目入口正常，无激活行 / 无横向溢出', JSON.stringify(wallEmpty));
+      await fireApply({ page: 'all', wallMode: 'list', query: '', ui: { theme: 'light', accent: 'jade', navLayout: 'top' } });
+      const restored = await waitJs('(function(){var d=window.__pst.dossierAudit();return !!d&&d.activeRows===1&&d.activeCard===null&&d.activeRow&&d.activeRow.box.bg===d.tokens.bg&&d.tokens.bg==="rgb(22, 24, 27)"&&d.activeRow.pillActive.bg===d.tokens.onFill;})()', 6000);
+      check(!!restored, '清空搜索后恢复列表：激活行仍为唯一 is-active 且墨玉反相（墨黑板 + 反相胶囊）完整', JSON.stringify({ restored }));
 
       /* ============================================================
          5) 点击交互修正（RC30 Phase A）真实鼠标/键盘回归：
@@ -1748,6 +2077,14 @@ async function runRegression(ctx) {
     check(false, '标记筛选回归未捕获异常', (e && e.stack ? e.stack : String(e)));
   }
 
+  /* 页面 JS 错误汇总（window error / unhandledrejection / console.error）；应为空数组。 */
+  let pageErrors = [];
+  try {
+    const domErrors = await win.webContents.executeJavaScript('window.__qlErrors||[]').catch(() => []);
+    pageErrors = (Array.isArray(domErrors) ? domErrors : []).concat(consoleErrors);
+  } catch (e) { pageErrors = consoleErrors.slice(); }
+  check(pageErrors.length === 0, '页面无 JS 错误（pageErrors=[]）', JSON.stringify(pageErrors.slice(0, 6)));
+
   const failed = checks.filter(c => !c.pass);
   const report = {
     pass: failed.length === 0,
@@ -1756,8 +2093,9 @@ async function runRegression(ctx) {
     checks,
     failed: failed.map(c => c.name + ' :: ' + c.detail),
     screenshots: shots,
+    pageErrors,
     quicklocate: {
-      scenario: '5 projects (incl. P105 empty long-client) / P101 13 engineering (main 2, key 3, test 2 incl. 00_测试草稿 default test, unmarked 6); detail/recent mark filters + symmetric counts + keyboard focus + active project emphasis + 1100 long-client ellipsis',
+      scenario: '5 projects (incl. P105 empty long-client) / P101 13 engineering (main 2, key 3, test 2 incl. 00_测试草稿 default test, unmarked 6); detail/recent mark filters + symmetric counts + keyboard focus + active project Inverted Dossier emphasis (light/dark, jade/indigo/graphite, 1100 long-client ellipsis, hover, collapse/expand) + click interaction',
       userData: process.env.PST_USER_DATA || '',
       e2eRoot: process.env.PST_E2E_ROOT || '',
       window: { width: await win.webContents.executeJavaScript('window.innerWidth').catch(() => -1), height: await win.webContents.executeJavaScript('window.innerHeight').catch(() => -1) }

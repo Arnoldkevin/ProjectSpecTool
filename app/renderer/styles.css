@@ -27,8 +27,6 @@
   --accent-hover:#EFF7F5;
   --accent-line:#BFDCD6;
   --accent-text:#0B5C56;
-  /* RC30：当前激活项目的强调环（浅色用强调色，深色在下方改用更亮的 accent-strong）。 */
-  --active-ring:var(--accent);
   --jade:var(--accent);
   --jade-ink:var(--accent-ink);
   --jade-soft:var(--accent-soft);
@@ -54,6 +52,15 @@
   --toast-bg:#22242A; --toast-fg:#FFFFFF;
   /* RC22：全站去阴影，只用 1px 边框 / 底色 / 留白分层（模态遮罩保留）。 */
   --pill-active-bg:#1B1C1F; --pill-active-fg:#FFFFFF;
+  /* 全部项目 · 当前激活项目「墨玉反相 / Inverted Dossier」（浅色）：
+     强调色实心封面 / 编号块 + 墨黑板身 / 激活行反白字。深色在下方镜像为亮封面 + 浅纸面板。 */
+  --dossier-fill:var(--accent);
+  --dossier-on-fill:#FFFFFF;
+  --dossier-bg:#16181B; --dossier-bg-2:#22252A;
+  --dossier-fg:#F4F5F6; --dossier-fg-2:#B5BAC1;
+  --dossier-line:rgba(255,255,255,.17);
+  --dossier-ok:#8BE3BE; --dossier-danger:#FFB4AB;
+  --dossier-blank-bg:#EFEFF1; --dossier-blank-fg:#2F3238;
   --primary-hover:#0B5C56;
   --update-dot:#C77A12;
   --r-sm:7px; --r-md:9px; --r-lg:12px;
@@ -160,7 +167,6 @@
   --line:#2A2C31;
   --line-2:#3A3D43;
   --line-row:#272A2E;
-  --active-ring:var(--accent-strong);
   --mark-main-bg:#3B2B18;
   --mark-key-bg:#1F2A4D;
   --mark-test-bg:#2B2F35;
@@ -179,6 +185,14 @@
   --ok-bg:#1C3328; --missing-bg:#2A1D1C;
   --toast-bg:#2E3339; --toast-fg:#F2F4F6;
   --pill-active-bg:#ECEDEF; --pill-active-fg:#141416;
+  /* 墨玉反相（深色）：亮强调色封面 + 浅纸面板身深字，与浅色主题互为镜像。 */
+  --dossier-fill:var(--accent-strong);
+  --dossier-on-fill:#FFFFFF;
+  --dossier-bg:#ECEDEF; --dossier-bg-2:#DFE1E4;
+  --dossier-fg:#141416; --dossier-fg-2:#4E535B;
+  --dossier-line:rgba(20,20,22,.17);
+  --dossier-ok:#0C6E4A; --dossier-danger:#B3261E;
+  --dossier-blank-bg:#22252A; --dossier-blank-fg:#DDE0E4;
   --primary-hover:#0B5C56;
   --update-dot:#F3BE7E;
   --scroll-thumb:#3A3F46;
@@ -197,6 +211,10 @@
   --accent:#3F4650; --accent-strong:#5A626D; --accent-ink:#DDE2E8;
   --accent-soft:#2A2E33; --accent-hover:#31353B; --accent-line:#5A626D; --accent-text:#C3CAD4; --primary-hover:#2B313A;
 }
+/* 墨玉反相 · 深色亮封面：玉青 / 靛蓝用深色字，石墨用白字（封面字 / 反相胶囊对比度 5.78 / 4.72 / 6.15）。 */
+:root[data-theme="dark"][data-accent="jade"]{ --dossier-fill:#2FA396; --dossier-on-fill:#051B19; }
+:root[data-theme="dark"][data-accent="indigo"]{ --dossier-fill:#4F7BE8; --dossier-on-fill:#09122B; }
+:root[data-theme="dark"][data-accent="graphite"]{ --dossier-fill:#5A626D; --dossier-on-fill:#FFFFFF; }
 
 /* 减少动效：关闭所有过渡与折叠动画（含月份折叠） */
 :root[data-motion="reduced"] *,
@@ -555,12 +573,7 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .wrow{display:grid;align-items:center;padding:0 14px;height:var(--row-h);border-bottom:1px solid var(--line-row);gap:12px;cursor:pointer;position:relative;transition:background .14s ease}
 .wrow:last-child{border-bottom:0}
 .wrow:hover{background:var(--sunken);outline:1px solid var(--line-2);outline-offset:-1px;z-index:1}
-/* RC30：当前激活项目 —— 浅玉青底 + 2px 内强调环 + 加粗玉青名称 / 编号 + 带对勾的实心状态胶囊。 */
-.wrow.is-active{background:var(--accent-soft);outline:2px solid var(--active-ring);outline-offset:-2px;z-index:1}
-.wrow.is-active:hover{background:var(--accent-soft);outline:2px solid var(--active-ring);outline-offset:-2px}
-.wrow.is-active .w-name{color:var(--accent-ink);font-weight:600}
-.wrow.is-active .w-id{color:var(--accent-ink);font-weight:600}
-.wrow.is-active .w-op{color:var(--accent-text)}
+/* 当前激活行见下方「墨玉反相」区块（.wrow.is-active）。 */
 .wrow .w-id{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:var(--fs-xs2);color:var(--steel)}
 .w-mark{width:28px;height:28px;flex:0 0 28px;border-radius:8px}
 .w-mark svg g{stroke-width:7.5}
@@ -588,23 +601,7 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .wall-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(244px,1fr));gap:var(--card-gap);padding-top:8px}
 .wcard{position:relative;display:flex;flex-direction:column;align-items:stretch;height:186px;padding:0;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);cursor:pointer;overflow:hidden;transition:border-color .16s ease,background .16s ease}
 .wcard:hover,.wcard.is-hover{background:var(--raised);border-color:var(--line-2)}
-/* RC30：当前激活卡片 —— 强调色描边 + 2px 内强调环（outline，不改 186px 几何与 96px 封面）
-   + 浅玉青卡身底 + 更醒目的当前激活徽标 / 脚注胶囊；悬停保持激活态。 */
-.wcard.is-current{
-  border-color:var(--accent);
-  background:var(--accent-soft);
-  outline:2px solid var(--active-ring);
-  outline-offset:-1px;
-}
-.wcard.is-current:hover,.wcard.is-current.is-hover{
-  border-color:var(--accent);
-  background:var(--accent-soft);
-}
-.wcard.is-current:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
-.wcard.is-current .wcard-cover{border-bottom-color:var(--accent-line)}
-.wcard.is-current .wcard-foot{border-top-color:var(--accent-line)}
-.wcard.is-current .wcard-name{color:var(--accent-ink)}
-.wcard.is-current .wcard-foot .st-ok{color:var(--accent-ink)}
+/* 当前激活卡片见下方「墨玉反相」区块（.wcard.is-current）。 */
 .wcard:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
 .wcard-cover{position:relative;height:96px;flex:0 0 96px;background:var(--tone-bg,#ECEDEF);border-bottom:1px solid var(--tone-line,#DCDEE1);overflow:hidden}
 .wcard-motif{position:absolute;right:-6px;top:0;width:58%;height:100%;color:var(--tone-fg,#2B313A);opacity:.4;transition:opacity .16s ease}
@@ -680,6 +677,68 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 :root[data-theme="dark"] .wcard.tone-rose{--tone-bg:#2B1E1D;--tone-fg:#FFB4AB;--tone-line:#61312E}
 :root[data-theme="dark"] .wcard.tone-violet{--tone-bg:#262031;--tone-fg:#D6A9F5;--tone-line:#54366F}
 :root[data-theme="dark"] .wcard.tone-slate{--tone-bg:#24262A;--tone-fg:#CDD3DA;--tone-line:#454B53}
+
+/* ── 全部项目 · 当前激活项目「墨玉反相 / Inverted Dossier」────────────────────
+   激活项整块翻面：浅色 = 强调色实心封面 / 编号块 + 墨黑板身浅字；深色 = 亮强调色封面 +
+   浅纸面板身深字。非激活项保持原样；不用强调环、浅色底或竖条。
+   令牌 --dossier-* 定义在文件顶部（含三套强调色与浅 / 深主题）；这里只改底色 / 文字色 /
+   边框色，不增加边框宽度、不改 58px 行高、186px 卡高、96px 封面与 7 列网格。 */
+/* 列表激活行：整行反相（浅色=墨黑板反白；深色=浅纸面墨字）+ 实心强调色编号块。 */
+.wrow.is-active{
+  background:var(--dossier-bg);color:var(--dossier-fg);
+  outline:none;border-bottom-color:transparent;z-index:1;
+}
+.wrow.is-active:hover{background:var(--dossier-bg-2);outline:none}
+.wrow.is-active .w-id{color:var(--dossier-fg);font-weight:700}
+.wrow.is-active .w-id > span:not(.w-mark){color:var(--dossier-fg)}
+.wrow.is-active .w-mark{background:var(--dossier-fill);color:var(--dossier-on-fill);border-color:transparent}
+.wrow.is-active .w-name{color:var(--dossier-fg);font-weight:700}
+.wrow.is-active .w-client,.wrow.is-active .w-mod{color:var(--dossier-fg-2)}
+.wrow.is-active .r.num{color:var(--dossier-fg);font-weight:600}
+.wrow.is-active .w-op,.wrow.is-active:hover .w-op{color:var(--dossier-fg)}
+.wrow.is-active .pill.active{
+  height:22px;padding:0 9px;border-radius:5px;
+  background:var(--dossier-on-fill);color:var(--dossier-fill);
+  font-weight:700;letter-spacing:.03em;
+}
+.wrow.is-active .pill.blank{background:var(--dossier-bg-2);color:var(--dossier-fg-2)}
+/* 激活行 / 激活卡内部嵌套控件的焦点环落在反相底上：改用面板前景色（浅深底均 ≥3:1）。 */
+.wrow.is-active:focus-visible{outline:2px solid var(--dossier-fg);outline-offset:-2px}
+.wrow.is-active :focus-visible,.wcard.is-current :focus-visible{outline-color:var(--dossier-fg)}
+
+/* 卡片激活卡：封面整块强调色 + 信息区 / 页脚反相。
+   --tone-* 覆盖写在 .wcard.tone-* 之后；深色用 :root[data-theme="dark"] 前缀与深色 tone 规则同优先级后置覆盖。 */
+.wcard.is-current{
+  --tone-bg:var(--dossier-fill);--tone-fg:var(--dossier-on-fill);--tone-line:var(--dossier-fill);
+  border-color:var(--dossier-fill);background:var(--dossier-bg);
+  outline:none;z-index:2;
+}
+:root[data-theme="dark"] .wcard.is-current{
+  --tone-bg:var(--dossier-fill);--tone-fg:var(--dossier-on-fill);--tone-line:var(--dossier-fill);
+}
+.wcard.is-current:hover,.wcard.is-current.is-hover{border-color:var(--dossier-fill);background:var(--dossier-bg-2)}
+.wcard.is-current:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
+.wcard.is-current .wcard-cover{border-bottom-color:var(--dossier-fill)}
+.wcard.is-current .wcard-motif{opacity:.36}
+.wcard.is-current:hover .wcard-motif,.wcard.is-current.is-hover .wcard-motif{opacity:.46}
+.wcard.is-current .wcard-badge.current{background:var(--dossier-on-fill);color:var(--dossier-fill);font-weight:700;letter-spacing:.03em}
+.wcard.is-current .wcard-badge.blank{background:var(--dossier-blank-bg);color:var(--dossier-blank-fg)}
+.wcard.is-current .wcard-name{color:var(--dossier-fg);font-weight:650}
+.wcard.is-current:hover .wcard-name,.wcard.is-current.is-hover .wcard-name{color:var(--dossier-fg)}
+.wcard.is-current .wcard-go{color:var(--dossier-fg-2)}
+.wcard.is-current:hover .wcard-go,.wcard.is-current.is-hover .wcard-go{color:var(--dossier-fg)}
+.wcard.is-current .wcard-no{border-color:var(--dossier-line);color:var(--dossier-fg)}
+.wcard.is-current .wcard-meta{color:var(--dossier-fg-2)}
+.wcard.is-current .wcard-meta i{background:var(--dossier-line)}
+.wcard.is-current .wcard-foot{border-top-color:var(--dossier-line);color:var(--dossier-fg-2)}
+.wcard.is-current .wcard-foot .st-ok{color:var(--dossier-ok)}
+.wcard.is-current .wcard-foot .st-miss{color:var(--dossier-danger)}
+.wcard.is-current .wcard-size{color:var(--dossier-fg-2)}
+.wcard.is-current .wcard-on{
+  height:21px;padding:0 9px;border:0;border-radius:6px;
+  background:var(--dossier-on-fill);color:var(--dossier-fill);
+  font-weight:700;letter-spacing:.03em;
+}
 
 /* 空状态 */
 .empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;padding:54px 20px;color:var(--muted)}
@@ -825,7 +884,7 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .ogrp > .orow:first-child{border-top-left-radius:var(--r-lg);border-top-right-radius:var(--r-lg)}
 .ogrp > .orow:last-child{border-bottom-left-radius:var(--r-lg);border-bottom-right-radius:var(--r-lg)}
 /* RC18 复修：深色下 hover 与选中拉开差距，选中再叠 1px 内描边。
-   RC30：全部项目激活行改用 2px 强调环（见 .wrow.is-active），不在此处覆盖。 */
+   RC30：全部项目激活行改用「墨玉反相」（见 .wrow.is-active），不在此处覆盖。 */
 .rrow[aria-selected="true"],.erow[aria-selected="true"],.orow[aria-selected="true"]{outline:1px solid var(--accent-line);outline-offset:-1px}
 .orow:hover{background:var(--sunken);outline:1px solid var(--line-2);outline-offset:-1px;z-index:1}
 .orow[aria-selected="true"]{background:var(--jade-soft)}
