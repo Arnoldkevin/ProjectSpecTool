@@ -5445,6 +5445,7 @@ window.__pst = {
         fg: tk('--dossier-fg'), fg2: tk('--dossier-fg-2'), line: tk('--dossier-line'),
         ok: tk('--dossier-ok'), danger: tk('--dossier-danger'),
         blankBg: tk('--dossier-blank-bg'), blankFg: tk('--dossier-blank-fg'),
+        missBg: tk('--dossier-miss-bg'), missFg: tk('--dossier-miss-fg'),
         surface: tk('--surface'), ink: tk('--ink'), hairline: tk('--line'), accentSoft: tk('--accent-soft'), accentText: tk('--accent-text')
       },
       activeRows: page.querySelectorAll('.wrow.is-active').length,

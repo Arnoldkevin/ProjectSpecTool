@@ -26,6 +26,8 @@ colors:
   dossier-danger: '#FFB4AB'
   dossier-blank-bg: '#EFEFF1'
   dossier-blank-fg: '#2F3238'
+  dossier-miss-bg: '#FBE9E7'
+  dossier-miss-fg: '#B3261E'
 typography:
   display:
     fontFamily: Geist
@@ -125,14 +127,19 @@ Blender、Premiere Pro 的工程与产出整理。气质应当 **冷静、精确
   - 浅色：`--dossier-fill = --accent`（封面 / 编号块 / 边框；玉青 `#0F766E` / 靛蓝 `#2557D6` / 石墨 `#3F4650`），`--dossier-on-fill = #FFFFFF`；
     `--dossier-bg = #16181B`（激活行 / 卡片信息区墨黑板身）、`--dossier-bg-2 = #22252A`（悬停提亮）、
     `--dossier-fg = #F4F5F6`、`--dossier-fg-2 = #B5BAC1`、`--dossier-line = rgba(255,255,255,.17)`；
-    `--dossier-ok = #8BE3BE`、`--dossier-danger = #FFB4AB`；`--dossier-blank-bg = #EFEFF1` + `--dossier-blank-fg = #2F3238`（空项目角标）。
+    `--dossier-ok = #8BE3BE`、`--dossier-danger = #FFB4AB`；`--dossier-blank-bg = #EFEFF1` + `--dossier-blank-fg = #2F3238`（空项目角标）、
+    `--dossier-miss-bg = #FBE9E7` + `--dossier-miss-fg = #B3261E`（缺目录角标）。
   - 深色（镜像）：`--dossier-fill = --accent-strong`（亮玉青 `#2FA396` / 亮靛蓝 `#4F7BE8` / 石墨 `#5A626D`），
     `--dossier-on-fill` 玉青 / 靛蓝用深字（`#051B19` / `#09122B`，对比度 5.78 / 4.72）、石墨用白字（6.15）；
     面板反转为浅纸面 `--dossier-bg = #ECEDEF`、`--dossier-bg-2 = #DFE1E4`，`--dossier-fg = #141416`、`--dossier-fg-2 = #4E535B`、
     `--dossier-line = rgba(20,20,22,.17)`；`--dossier-ok = #0C6E4A`、`--dossier-danger = #B3261E`；
-    `--dossier-blank-bg = #22252A` + `--dossier-blank-fg = #DDE0E4`。
+    `--dossier-blank-bg = #22252A` + `--dossier-blank-fg = #DDE0E4`、`--dossier-miss-bg = #3A1E1C` + `--dossier-miss-fg = #FF8A80`；
+    深色石墨专项覆盖：亮石墨封面 `#5A626D` 为中灰，深色角标底对封面仅 2.49 / 2.46:1（<3:1），故
+    `--dossier-blank-bg = #EFEFF1` + `--dossier-blank-fg = #2F3238`、`--dossier-miss-bg = #FBE9E7` + `--dossier-miss-fg = #B3261E`
+    （浅角标底 + 深字，对封面 5.37 / 5.26:1、角标文字 11.19 / 5.58:1）；浅色与深色玉青 / 靛蓝令牌保持原值。
   - 对比度：激活行 / 卡片正文与次级字 ≥4.5:1，封面大字（30px 编号）与箭头 / 图标等图形 ≥3:1；反相「当前激活」胶囊为 `--dossier-on-fill` 底 +
-    `--dossier-fill` 字（700）；空项目角标为 `--dossier-blank-bg` / `--dossier-blank-fg`（文字 ≥4.5:1、对封面 ≥3:1）。
+    `--dossier-fill` 字（700）；空项目角标为 `--dossier-blank-bg` / `--dossier-blank-fg`、缺目录角标为 `--dossier-miss-bg` / `--dossier-miss-fg`；
+    6 个主题×强调色组合下两类角标均满足文字对底色 ≥4.5:1、底色对激活卡封面 ≥3:1（深色石墨专项浅底见上）。
     激活项内部 `:focus-visible` 轮廓改用 `--dossier-fg`（对墨板 / 纸面均 ≥3:1）；卡片自身焦点环仍为 `--accent-text` 2px 外环（offset 2px）。
   - 悬停：激活行保持反相并提亮到 `--dossier-bg-2`；激活卡保持反相 / 边框，卡身提亮到 `--dossier-bg-2`、标题与箭头提亮到 `--dossier-fg`、
     封面母题 0.36 → 0.46，不退回普通行的下沉底 / 普通卡的抬起底。普通（非激活）项样式不变。
@@ -201,14 +208,16 @@ Blender、Premiere Pro 的工程与产出整理。气质应当 **冷静、精确
   深色浅纸 `#ECEDEF`），标题 `--dossier-fg`（650）、箭头 / 元信息 / 大小 / 页脚 `--dossier-fg-2`、分隔线 `--dossier-line`、
   结构行 `--dossier-ok` / 缺目录 `--dossier-danger`；封面客户名 / 编号 / 母题用 `--dossier-on-fill`（母题透明度 0.36）。
   封面顶端「✓ 当前激活」角标与脚注右侧「✓ 当前激活」胶囊都改为反相实心胶囊（`--dossier-on-fill` 底 + `--dossier-fill` 字 700，带对勾），
-  替代普通卡片的「设为当前项目」；空项目卡片角标改用 `--dossier-blank-bg` / `--dossier-blank-fg`。封面右上分组时间角标在激活卡上保留并改用 `--dossier-on-fill`（与「当前激活 / 空项目」角标并排、`flex:0 0 auto` 不参与收缩，超长客户名在其左侧单行省略）；不增加边框宽度、不改 186px 高 / 96px 封面 / 列宽，不使用阴影或左侧竖条。
+  替代普通卡片的「设为当前项目」；空项目卡片角标改用 `--dossier-blank-bg` / `--dossier-blank-fg`，缺目录卡片角标改用 `--dossier-miss-bg` / `--dossier-miss-fg`
+  （深色石墨激活卡专项用浅底深字，对中灰石墨封面 ≥3:1；非激活卡仍用 `--red-bg` / `--red`）。封面右上分组时间角标在激活卡上保留并改用 `--dossier-on-fill`（与「当前激活 / 空项目 / 缺目录」角标并排、`flex:0 0 auto` 不参与收缩，超长客户名在其左侧单行省略）；不增加边框宽度、不改 186px 高 / 96px 封面 / 列宽，不使用阴影或左侧竖条。
   卡片时间角标与状态徽标 `flex:0 0 auto` 不参与收缩。封面顶栏客户名在可用宽度内收缩并以省略号收尾
   （`display:block; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis`，保留前导 5px 色点），常规客户名完整显示，
   超长客户名按可用宽度省略不硬裁、不挤占「当前激活 / 空项目 / 缺目录」徽标与元信息时间；窄窗（1100 卡宽约 254px）下角标、元信息时间、脚注胶囊
   与卡片标题均不截断不重叠，超长客户名以单行省略号收尾。悬停 / `.is-hover` 时激活卡片保持反相与 `--dossier-fill` 边框，卡身提亮到 `--dossier-bg-2`、
   标题与箭头提亮到 `--dossier-fg`、封面母题 0.36 → 0.46（不回到普通卡片的悬停底色 / 强调色标题）；激活卡内嵌套控件焦点环用 `--dossier-fg`。
   普通卡片悬停只让标题 / 箭头 /「设为当前项目」转玉青并提亮封面母题，不位移、不加投影。三套强调色（jade / indigo / graphite）下封面 / 边框 /
-  编号块 / 角标 / 脚注胶囊全部跟随 `--dossier-fill` 与 `--dossier-on-fill`，不写死玉青；激活空项目卡片可同时容纳「当前激活」+「空项目」角标 + 元信息时间。
+  编号块 /「当前激活」角标 / 分组时间角标 / 脚注胶囊全部跟随 `--dossier-fill` 与 `--dossier-on-fill`，不写死玉青；
+  空项目 / 缺目录角标分别跟随 `--dossier-blank-*` / `--dossier-miss-*`（深色石墨专项浅底深字），激活空项目卡片可同时容纳「当前激活」+「空项目」角标 + 元信息时间。
   项目名单行省略（客户名与项目名均为单行省略），空项目、缺目录、长名称都保持 186px 高度。
 - **工程排序**：时间分组保持不变，组内严格按真实修改时间倒序；主工程 / 重点只作为行标记，不参与排序（RC25 恢复）。
   时间显示：今天 / 昨天；超过两天显示具体日期（同年 `月-日 时:分`，跨年 `年-月-日`），相对与绝对模式各自保留。

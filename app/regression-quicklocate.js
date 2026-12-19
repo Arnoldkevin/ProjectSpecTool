@@ -1753,6 +1753,156 @@ async function runRegression(ctx) {
         dDG.activeCard.on.bg === tDG.onFill && dDG.activeCard.on.color === tDG.fill && minRatio(contrastDarkGraphite) >= 4.5,
         '深色石墨反相：封面石墨 #5A626D + 白字、纸面板身 + 白底石墨字反相胶囊，关键对比度全部 ≥4.5', JSON.stringify({ fill: tDG.fill, onFill: tDG.onFill, ratios: contrastDarkGraphite }));
 
+      /* ============================================================
+         P3：激活卡空项目 / 缺目录角标对比度（6 主题×强调色）
+            - 空项目角标（P104 空项目卡片）与缺目录角标（临时把 P103 一个标准顶层目录改名隐藏，
+              触发 dirsMissing=1）在激活卡上：底色对封面 ≥3:1、文字对底色 ≥4.5:1；
+              深色石墨专项用浅角标底 + 深字，其余 5 组合保持原令牌；
+            - 非激活卡片角标不受专项覆盖影响；临时目录在 finally 中还原并重扫。
+         ============================================================ */
+      const p3Combos = [
+        { theme: 'light', accent: 'jade' },
+        { theme: 'light', accent: 'indigo' },
+        { theme: 'light', accent: 'graphite' },
+        { theme: 'dark', accent: 'jade' },
+        { theme: 'dark', accent: 'indigo' },
+        { theme: 'dark', accent: 'graphite' }
+      ];
+      const p3Expect = {
+        light: { blankBg: 'rgb(239, 239, 241)', blankFg: 'rgb(47, 50, 56)', missBg: 'rgb(251, 233, 231)', missFg: 'rgb(179, 38, 30)' },
+        dark: { blankBg: 'rgb(34, 37, 42)', blankFg: 'rgb(221, 224, 228)', missBg: 'rgb(58, 30, 28)', missFg: 'rgb(255, 138, 128)' },
+        darkGraphite: { blankBg: 'rgb(239, 239, 241)', blankFg: 'rgb(47, 50, 56)', missBg: 'rgb(251, 233, 231)', missFg: 'rgb(179, 38, 30)' }
+      };
+      const p3ExpectedOf = c => c.theme === 'light' ? p3Expect.light : (c.accent === 'graphite' ? p3Expect.darkGraphite : p3Expect.dark);
+      const p3BadgeOf = (d, key) => {
+        const ac = d && d.activeCard;
+        const b = ac && ac[key];
+        if (!ac || !ac.cover || !b) return null;
+        return {
+          bg: b.bg, fg: b.color, cover: ac.cover.bg,
+          bgVsCover: contrastRatio(b.bg, ac.cover.bg),
+          fgVsBg: contrastRatio(b.color, b.bg)
+        };
+      };
+      const p3BadgeGeom = sel => js(`(function(){
+        var c=document.querySelector('.page[data-page="all"] .wcard.is-current');if(!c)return null;
+        var b=c.querySelector(${JSON.stringify(sel)});if(!b)return null;
+        var br=b.getBoundingClientRect(),cr=c.getBoundingClientRect(),top=c.querySelector('.wcard-cover-top');
+        var tr=top?top.getBoundingClientRect():null;
+        var cur=c.querySelector('.wcard-badge.current'),curR=cur?cur.getBoundingClientRect():null;
+        var time=c.querySelector('.wcard-time'),tmR=time?time.getBoundingClientRect():null;
+        var client=c.querySelector('.wcard-client'),clR=client?client.getBoundingClientRect():null;
+        var ov=function(a,z){return !!(a&&z&&a.right>z.left+0.5&&a.left<z.right-0.5&&a.bottom>z.top+0.5&&a.top<z.bottom-0.5);};
+        var cs=getComputedStyle(b);
+        return {text:b.textContent.replace(/\\s+/g,' ').trim(),w:Math.round(br.width),h:Math.round(br.height),bg:cs.backgroundColor,fg:cs.color,
+          clip:b.scrollWidth>b.clientWidth+1,inside:br.left>=cr.left-1&&br.right<=cr.right+1&&br.top>=cr.top-1&&br.bottom<=cr.bottom+1,
+          insideTop:!!tr&&br.top>=tr.top-1&&br.bottom<=tr.bottom+1,topOverflow:!!top&&top.scrollWidth>top.clientWidth+1,
+          overlapCurrent:ov(curR,br),overlapTime:ov(tmR,br),overlapClient:ov(clR,br)};
+      })()`);
+
+      await fireApply({ page: 'all', wallMode: 'cards', ui: { theme: 'light', accent: 'jade', navLayout: 'top' } });
+      const p3To104 = await realClick('.page[data-page="all"] .wcard[data-proj="P104"] .wcard-set');
+      const p3BlankActive = await waitJs('(function(){var a=window.__pst.wallActiveAudit();return !!a&&a.cardsMode&&a.activeCardId==="P104"&&a.activeCards===1;})()', 8000);
+      const p3SetupOk = p3To104.ok && p3BlankActive;
+      const p3BlankRows = [];
+      for (const c of p3Combos) {
+        await fireApply({ page: 'all', wallMode: 'cards', ui: { theme: c.theme, accent: c.accent, navLayout: 'top' } });
+        const ready = await waitJs('document.documentElement.getAttribute("data-theme")===' + JSON.stringify(c.theme) +
+          ' && document.documentElement.getAttribute("data-accent")===' + JSON.stringify(c.accent) +
+          ' && (function(){var cc=document.querySelector(".page[data-page=\\"all\\"] .wcard.is-current");var d=window.__pst.dossierAudit();return !!cc&&cc.dataset.proj==="P104"&&!!d&&d.activeCards===1&&!!d.activeCard&&!!d.activeCard.badgeBlank&&!!d.activeCard.cover;})()', 8000);
+        const d = await dossier();
+        const b = p3BadgeOf(d, 'badgeBlank');
+        const exp = p3ExpectedOf(c);
+        const row = { theme: c.theme, accent: c.accent, ready, badge: b, tokens: d && d.tokens && { blankBg: d.tokens.blankBg, blankFg: d.tokens.blankFg } };
+        p3BlankRows.push(row);
+        check(p3SetupOk && !!ready && !!b && b.bg === exp.blankBg && b.fg === exp.blankFg && b.bgVsCover >= 3 && b.fgVsBg >= 4.5,
+          'P3 激活空项目卡角标对比度（' + c.theme + '/' + c.accent + '）：令牌符合预期，底色对封面 ≥3:1、文字对底色 ≥4.5:1',
+          JSON.stringify(row));
+      }
+      const p3BlankGeom = await p3BadgeGeom('.wcard-badge.blank');
+      const cgBlankP3 = await cardGeom();
+      check(p3SetupOk && !!p3BlankGeom && p3BlankGeom.text === '空项目' && p3BlankGeom.clip === false && p3BlankGeom.inside === true &&
+        p3BlankGeom.insideTop === true && p3BlankGeom.topOverflow === false && p3BlankGeom.overlapCurrent === false &&
+        p3BlankGeom.overlapTime === false && p3BlankGeom.overlapClient === false && p3BlankGeom.h >= 18 && p3BlankGeom.h <= 22 &&
+        !!cgBlankP3 && cgBlankP3.cardH === 186 && cgBlankP3.badge && cgBlankP3.badge.clip === false &&
+        cgBlankP3.on && cgBlankP3.on.clip === false && cgBlankP3.overlap === false && cgBlankP3.coverTop && cgBlankP3.coverTop.overflow === false &&
+        cgBlankP3.client && cgBlankP3.client.clip === false && cgBlankP3.time && cgBlankP3.time.clip === false,
+        'P3 深色石墨激活空项目卡片：当前激活 / 空项目 / 分组时间角标与客户名并排不裁切不重叠，几何仍 186px / 96px 封面',
+        JSON.stringify({ badge: p3BlankGeom, cg: cgBlankP3 }));
+      await clearWallHover();
+      await shot('35-all-cards-active-empty-dark-graphite.png');
+
+      /* 缺目录角标：临时隐藏 P103 的标准顶层目录（rename 可完整还原），重扫后 P103 出现「缺 1 个目录」 */
+      const p3Paths = await js('(function(){var m={};window.__pst.stateProjects().forEach(function(p){m[p.id]=p.path;});return m;})()');
+      const p3MissDir = p3Paths && p3Paths.P103 ? path.join(p3Paths.P103, '08_DOC资料文档') : '';
+      const p3MissTmp = p3MissDir + '__p3_missing';
+      let p3Renamed = false;
+      let p3Restored = false;
+      let p3To103 = { ok: false };
+      let p3MissActive = false;
+      const p3MissRows = [];
+      try {
+        if (p3MissDir && fs.existsSync(p3MissDir)) {
+          fs.renameSync(p3MissDir, p3MissTmp);
+          p3Renamed = true;
+        }
+        await js('window.__pst.reloadState()');
+        await sleep(320);
+        await fireApply({ page: 'all', wallMode: 'cards', ui: { theme: 'light', accent: 'jade', navLayout: 'top' } });
+        const missCardReady = await waitJs('(function(){var c=document.querySelector(".page[data-page=\\"all\\"] .wcard[data-proj=\\"P103\\"]");return !!c&&!c.classList.contains("is-current")&&!!c.querySelector(".wcard-badge.miss");})()', 8000);
+        const nonActiveMiss = await js('(function(){var c=document.querySelector(".page[data-page=\\"all\\"] .wcard[data-proj=\\"P103\\"]");if(!c||c.classList.contains("is-current"))return null;var b=c.querySelector(".wcard-badge.miss");if(!b)return null;var cs=getComputedStyle(b);return {text:b.textContent.replace(/\\s+/g," ").trim(),bg:cs.backgroundColor,fg:cs.color};})()');
+        const redBgL = await tokenColor('--red-bg');
+        const redL = await tokenColor('--red');
+        check(p3Renamed && !!missCardReady && !!nonActiveMiss && nonActiveMiss.text.indexOf('缺 1 个目录') >= 0 &&
+          nonActiveMiss.bg === redBgL && nonActiveMiss.fg === redL,
+          'P3 非激活卡缺目录角标保持 --red-bg / --red（不受激活卡专项令牌影响；临时 fixture 隐藏 P103 一个标准目录）',
+          JSON.stringify({ renamed: p3Renamed, missCardReady, nonActiveMiss, redBgL, redL }));
+
+        p3To103 = await realClick('.page[data-page="all"] .wcard[data-proj="P103"] .wcard-set');
+        p3MissActive = await waitJs('(function(){var a=window.__pst.wallActiveAudit();return !!a&&a.cardsMode&&a.activeCardId==="P103"&&a.activeCards===1;})()', 8000);
+        for (const c of p3Combos) {
+          await fireApply({ page: 'all', wallMode: 'cards', ui: { theme: c.theme, accent: c.accent, navLayout: 'top' } });
+          const ready = await waitJs('document.documentElement.getAttribute("data-theme")===' + JSON.stringify(c.theme) +
+            ' && document.documentElement.getAttribute("data-accent")===' + JSON.stringify(c.accent) +
+            ' && (function(){var cc=document.querySelector(".page[data-page=\\"all\\"] .wcard.is-current");var d=window.__pst.dossierAudit();return !!cc&&cc.dataset.proj==="P103"&&!!d&&d.activeCards===1&&!!d.activeCard&&!!d.activeCard.badgeMiss&&!!d.activeCard.cover;})()', 8000);
+          const d = await dossier();
+          const b = p3BadgeOf(d, 'badgeMiss');
+          const exp = p3ExpectedOf(c);
+          const row = { theme: c.theme, accent: c.accent, ready, badge: b, tokens: d && d.tokens && { missBg: d.tokens.missBg, missFg: d.tokens.missFg } };
+          p3MissRows.push(row);
+          check(p3To103.ok && p3MissActive && !!ready && !!b && b.bg === exp.missBg && b.fg === exp.missFg && b.bgVsCover >= 3 && b.fgVsBg >= 4.5,
+            'P3 激活缺目录卡角标对比度（' + c.theme + '/' + c.accent + '）：令牌符合预期，底色对封面 ≥3:1、文字对底色 ≥4.5:1',
+            JSON.stringify(row));
+        }
+        /* 循环结束时停在 dark/graphite：几何 + 非激活空项目角标不受专项覆盖 + 留档截图 */
+        const p3MissGeom = await p3BadgeGeom('.wcard-badge.miss');
+        const plainBlankDG = await js('(function(){var c=document.querySelector(".page[data-page=\\"all\\"] .wcard[data-proj=\\"P104\\"]");if(!c||c.classList.contains("is-current"))return null;var b=c.querySelector(".wcard-badge.blank");if(!b)return null;var cs=getComputedStyle(b);return {bg:cs.backgroundColor,fg:cs.color};})()');
+        const sunkenDG = await tokenColor('--sunken');
+        const steelDG = await tokenColor('--steel');
+        check(p3To103.ok && p3MissActive && !!p3MissGeom && p3MissGeom.text.indexOf('缺 1 个目录') >= 0 && p3MissGeom.clip === false &&
+          p3MissGeom.inside === true && p3MissGeom.insideTop === true && p3MissGeom.topOverflow === false &&
+          p3MissGeom.overlapCurrent === false && p3MissGeom.overlapTime === false && p3MissGeom.overlapClient === false &&
+          p3MissGeom.h >= 18 && p3MissGeom.h <= 22,
+          'P3 深色石墨激活缺目录卡片：当前激活 / 缺目录 / 分组时间角标与客户名并排不裁切不重叠，角标高 19px', JSON.stringify(p3MissGeom));
+        check(!!plainBlankDG && plainBlankDG.bg === sunkenDG && plainBlankDG.fg === steelDG,
+          'P3 深色石墨非激活空项目角标仍用 --sunken / --steel（激活卡专项浅角标底不外溢）', JSON.stringify({ plainBlankDG, sunkenDG, steelDG }));
+        await clearWallHover();
+        await shot('36-all-cards-active-miss-dark-graphite.png');
+      } finally {
+        if (p3Renamed) {
+          try { if (fs.existsSync(p3MissTmp)) fs.renameSync(p3MissTmp, p3MissDir); } catch (e) {}
+        }
+        p3Restored = !!p3MissDir && fs.existsSync(p3MissDir) && !fs.existsSync(p3MissTmp);
+        try {
+          await js('window.__pst.reloadState()');
+          await sleep(320);
+          await fireApply({ page: 'all', wallMode: 'cards', ui: { theme: 'light', accent: 'jade', navLayout: 'top' } });
+        } catch (e) {}
+      }
+      const p3MissGone = await waitJs('!!document.querySelector(".page[data-page=\\"all\\"] .wcard.is-current") && !document.querySelector(".page[data-page=\\"all\\"] .wcard-badge.miss")', 8000);
+      check(p3Renamed && p3Restored && !!p3MissGone,
+        'P3 临时隐藏的 P103 标准目录已还原并重扫（缺目录角标消失）', JSON.stringify({ rows: p3MissRows.length, renamed: p3Renamed, restored: p3Restored, missGone: p3MissGone }));
+
       /* 空状态 / 搜索无结果不回归：全部项目搜索无匹配 → 空状态；清空后恢复反相激活行 */
       await fireApply({ page: 'all', wallMode: 'list', query: '不存在的项目关键词zzz', ui: { theme: 'light', accent: 'jade', navLayout: 'top' } });
       await waitJs('!!document.querySelector(".page[data-page=\\"all\\"] .empty-state")', 6000);
