@@ -1,6 +1,6 @@
 ---
 name: ProjectSpec Workbench
-version: RC30
+version: RC31
 colors:
   background: '#F6F6F7'
   surface: '#FFFFFF'
