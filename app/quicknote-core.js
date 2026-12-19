@@ -457,7 +457,7 @@ function computeLayout(opts) {
   var peek = null;
 
   if (mode === 'open') {
-    var maxPanelH = Math.max(180, wa.height - 16);
+    var maxPanelH = Math.max(180, wa.height - PANEL_SHADOW_PAD * 2);
     var panelH = Math.min(PANEL_H, maxPanelH);
     var need = PANEL_W + PANEL_GAP + PANEL_SHADOW_PAD;
     var spaceRight = (wa.x + wa.width) - (ballOuter.x + ballOuter.w);
@@ -466,11 +466,11 @@ function computeLayout(opts) {
     else if (spaceLeft >= need) side = 'left';
     else side = spaceRight >= spaceLeft ? 'right' : 'left';
     var panelX = side === 'right' ? ballOuter.x + ballOuter.w + PANEL_GAP : ballOuter.x - PANEL_GAP - PANEL_W;
-    var minX = wa.x + 4;
-    var maxX = wa.x + wa.width - PANEL_W - 4;
+    var minX = wa.x + PANEL_SHADOW_PAD;
+    var maxX = wa.x + wa.width - PANEL_W - PANEL_SHADOW_PAD;
     panelX = maxX >= minX ? clamp(panelX, minX, maxX) : wa.x;
-    var minY = wa.y + 4;
-    var maxY = wa.y + wa.height - panelH - 4;
+    var minY = wa.y + PANEL_SHADOW_PAD;
+    var maxY = wa.y + wa.height - panelH - PANEL_SHADOW_PAD;
     var panelY = maxY >= minY ? clamp(ballOuter.y, minY, maxY) : wa.y;
     var panelVisual = { x: panelX, y: panelY, w: PANEL_W, h: panelH };
     var panelExpanded = { x: panelX - PANEL_SHADOW_PAD, y: panelY - PANEL_SHADOW_PAD, w: PANEL_W + PANEL_SHADOW_PAD * 2, h: panelH + PANEL_SHADOW_PAD * 2 };
@@ -484,11 +484,11 @@ function computeLayout(opts) {
     else if (spaceL >= needP) side = 'left';
     else side = spaceR >= spaceL ? 'right' : 'left';
     var peekX = side === 'right' ? ballOuter.x + ballOuter.w + PEEK_GAP : ballOuter.x - PEEK_GAP - PEEK_W;
-    var pMinX = wa.x + 4;
-    var pMaxX = wa.x + wa.width - PEEK_W - 4;
+    var pMinX = wa.x + PEEK_SHADOW_PAD;
+    var pMaxX = wa.x + wa.width - PEEK_W - PEEK_SHADOW_PAD;
     peekX = pMaxX >= pMinX ? clamp(peekX, pMinX, pMaxX) : wa.x;
-    var pMinY = wa.y + 4;
-    var pMaxY = wa.y + wa.height - PEEK_H - 4;
+    var pMinY = wa.y + PEEK_SHADOW_PAD;
+    var pMaxY = wa.y + wa.height - PEEK_H - PEEK_SHADOW_PAD;
     var peekY = pMaxY >= pMinY ? clamp(ballOuter.y + (BALL_WINDOW_SIZE - PEEK_H) / 2, pMinY, pMaxY) : wa.y;
     var peekVisual = { x: peekX, y: peekY, w: PEEK_W, h: PEEK_H };
     var peekExpanded = { x: peekX - PEEK_SHADOW_PAD, y: peekY - PEEK_SHADOW_PAD, w: PEEK_W + PEEK_SHADOW_PAD * 2, h: PEEK_H + PEEK_SHADOW_PAD * 2 };

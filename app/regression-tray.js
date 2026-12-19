@@ -25,8 +25,23 @@ async function runRegression(ctx) {
   const dir = ctx.dir;
   const app = ctx.app;
   const tray = ctx.tray;
+  const quicknote = ctx.quicknote || null;
   const readConfig = ctx.readConfig;
   const mode = String(process.env.PST_TRAY_REG || 'smoke');
+  const qnDebug = () => { try { return quicknote && typeof quicknote.getDebugState === 'function' ? quicknote.getDebugState() : null; } catch (e) { return null; } };
+  const waitQnPanel = async (open, timeout) => {
+    let last = null;
+    await (async () => {
+      const end = Date.now() + (timeout || 5000);
+      while (Date.now() < end) {
+        last = qnDebug();
+        if (last && last.panelOpen === open) return true;
+        await sleep(80);
+      }
+      return false;
+    })();
+    return !!(last && last.panelOpen === open);
+  };
   const checks = [];
   const check = (pass, name, detail) => {
     checks.push({ name, pass: !!pass, detail: detail == null ? '' : String(detail) });
@@ -429,8 +444,9 @@ async function runRegression(ctx) {
         '录制期间当前快捷键在系统级临时注销',
         JSON.stringify({ st: stDuring && { cap: stDuring.shortcutCaptureActive, reg: stDuring.shortcutRegistered }, os: osRegistered(defaultAccel) }));
       const visDuring = win.isVisible();
-      check(tray.triggerActiveShortcut() === false && win.isVisible() === visDuring,
-        '录制期间不响应快捷键触发，窗口不被切走', JSON.stringify({ visibleBefore: visDuring, visibleAfter: win.isVisible() }));
+      const panelDuring = qnDebug() ? qnDebug().panelOpen : false;
+      check(tray.triggerActiveShortcut() === false && win.isVisible() === visDuring && (qnDebug() ? qnDebug().panelOpen : false) === panelDuring,
+        '录制期间不响应快捷键触发，窗口不被切走且速记面板不弹出', JSON.stringify({ visibleBefore: visDuring, visibleAfter: win.isVisible(), panel: qnDebug() && qnDebug().panelOpen }));
       await captureShot('shortcut-recording.png');
 
       /* --- 非法：无修饰键拒绝 --- */
@@ -503,9 +519,19 @@ async function runRegression(ctx) {
       await captureShot('shortcut-error-conflict.png');
       win.hide();
       await sleep(200);
+      const conflictTriggered = tray.triggerActiveShortcut();
+      const conflictPanelOpen = await waitQnPanel(true, 5000);
+      const dbgConflictPanel = qnDebug();
+      check(conflictTriggered === true && conflictPanelOpen && win.isVisible() === false &&
+        dbgConflictPanel && dbgConflictPanel.panelOpen === true && dbgConflictPanel.windowCount === 2 && dbgConflictPanel.windowVisible === true,
+        '冲突后旧快捷键仍能触发速记面板（不切换主窗口，仅一个面板窗口）',
+        JSON.stringify({ triggered: conflictTriggered, panelOpen: dbgConflictPanel && dbgConflictPanel.panelOpen, mode: dbgConflictPanel && dbgConflictPanel.mode, winVisible: win.isVisible(), windows: dbgConflictPanel && dbgConflictPanel.windowCount }));
       tray.triggerActiveShortcut();
-      await sleep(300);
-      check(win.isVisible() === true, '冲突后旧快捷键仍能触发快速打开（隐藏 -> 显示）', win.isVisible());
+      const conflictPanelClosed = await waitQnPanel(false, 5000);
+      check(conflictPanelClosed && win.isVisible() === false, '冲突后旧快捷键再次触发收起速记面板（主窗口保持隐藏）',
+        JSON.stringify({ panelOpen: qnDebug() && qnDebug().panelOpen, winVisible: win.isVisible() }));
+      win.show();
+      await sleep(250);
 
       /* --- 成功：录制 Ctrl+Alt+K --- */
       check(await enterRecording(), '点击「修改快捷键」进入录制态（准备录制新组合）');
@@ -531,9 +557,19 @@ async function runRegression(ctx) {
         JSON.stringify({ tooltip: dbgCustom.tooltip, acc: dbgCustom.menuAccelerators }));
       win.hide();
       await sleep(200);
+      const customTriggered = tray.triggerActiveShortcut();
+      const customPanelOpen = await waitQnPanel(true, 5000);
+      const dbgCustomPanel = qnDebug();
+      check(customTriggered === true && customPanelOpen && win.isVisible() === false &&
+        dbgCustomPanel && dbgCustomPanel.panelOpen === true && dbgCustomPanel.windowCount === 2 && dbgCustomPanel.windowVisible === true,
+        '新自定义快捷键触发速记面板（点击同一面板 toggle，不显示主窗口）',
+        JSON.stringify({ triggered: customTriggered, panelOpen: dbgCustomPanel && dbgCustomPanel.panelOpen, mode: dbgCustomPanel && dbgCustomPanel.mode, winVisible: win.isVisible(), windows: dbgCustomPanel && dbgCustomPanel.windowCount }));
       tray.triggerActiveShortcut();
-      await sleep(300);
-      check(win.isVisible() === true, '新自定义快捷键触发快速打开（隐藏 -> 显示）', win.isVisible());
+      const customPanelClosed = await waitQnPanel(false, 5000);
+      check(customPanelClosed && win.isVisible() === false, '新自定义快捷键再次触发收起速记面板',
+        JSON.stringify({ panelOpen: qnDebug() && qnDebug().panelOpen, winVisible: win.isVisible() }));
+      win.show();
+      await sleep(250);
       check(await click('#win-close'), '点击 X 隐藏到托盘（触发首次提示）');
       check(await waitFor(() => !win.isVisible(), 6000), '窗口已隐藏到托盘');
       await sleep(400);
@@ -633,9 +669,19 @@ async function runRegression(ctx) {
         '设置页展示重启后保留的自定义快捷键', JSON.stringify(domR && { label: domR.shortcutLabel, cfg: domR.shortcutConfigured, rec: domR.recordButton, reset: domR.resetButton }));
       win.hide();
       await sleep(200);
+      const restartTriggered = tray.triggerActiveShortcut();
+      const restartPanelOpen = await waitQnPanel(true, 5000);
+      const dbgRestartPanel = qnDebug();
+      check(restartTriggered === true && restartPanelOpen && win.isVisible() === false &&
+        dbgRestartPanel && dbgRestartPanel.panelOpen === true && dbgRestartPanel.windowCount === 2,
+        '重启后自定义快捷键仍能触发速记面板（不切换主窗口）',
+        JSON.stringify({ triggered: restartTriggered, panelOpen: dbgRestartPanel && dbgRestartPanel.panelOpen, winVisible: win.isVisible(), windows: dbgRestartPanel && dbgRestartPanel.windowCount }));
       tray.triggerActiveShortcut();
-      await sleep(300);
-      check(win.isVisible() === true, '重启后自定义快捷键仍能触发快速打开', win.isVisible());
+      const restartPanelClosed = await waitQnPanel(false, 5000);
+      check(restartPanelClosed && win.isVisible() === false, '重启后自定义快捷键再次触发收起速记面板',
+        JSON.stringify({ panelOpen: qnDebug() && qnDebug().panelOpen, winVisible: win.isVisible() }));
+      win.show();
+      await sleep(250);
 
       /* --- 录制中切页取消并恢复 --- */
       check(await enterRecording(), '录制态：准备测试切页取消');

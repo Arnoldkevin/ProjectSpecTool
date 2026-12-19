@@ -1,0 +1,142 @@
+{
+  "pass": true,
+  "suite": "quicknote-regression",
+  "tempBase": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219072741",
+  "outDir": "D:\\orca\\workspaces\\ProjectSpecTool\\quicknote-ball\\screenshots\\quicknote-regression",
+  "testRootSafety": {
+    "checked": 6,
+    "unsafe": 0
+  },
+  "suites": {
+    "main": {
+      "exitOk": true,
+      "status": 0,
+      "signal": "",
+      "durationMs": 40009,
+      "total": 180,
+      "passed": 180,
+      "failed": [],
+      "reportPass": true,
+      "reportPath": "D:\\orca\\workspaces\\ProjectSpecTool\\quicknote-ball\\screenshots\\quicknote-regression\\quicknote-reg-main.json",
+      "screenshots": [
+        "quicknote-peek-light.png",
+        "quicknote-light-jade.png",
+        "quicknote-light-indigo.png",
+        "quicknote-light-graphite.png",
+        "quicknote-dark-jade.png",
+        "quicknote-dark-indigo.png",
+        "quicknote-dark-graphite.png",
+        "quicknote-long-xlarge.png",
+        "quicknote-ball-light.png",
+        "quicknote-ball-dark.png"
+      ]
+    },
+    "persist": {
+      "exitOk": true,
+      "status": 0,
+      "signal": "",
+      "durationMs": 2970,
+      "total": 4,
+      "passed": 4,
+      "failed": [],
+      "reportPass": true,
+      "reportPath": "D:\\orca\\workspaces\\ProjectSpecTool\\quicknote-ball\\screenshots\\quicknote-regression\\quicknote-reg-persist.json",
+      "screenshots": []
+    },
+    "dpi125": {
+      "exitOk": true,
+      "status": 0,
+      "signal": "",
+      "durationMs": 3986,
+      "total": 6,
+      "passed": 6,
+      "failed": [],
+      "reportPass": true,
+      "reportPath": "D:\\orca\\workspaces\\ProjectSpecTool\\quicknote-ball\\screenshots\\quicknote-regression\\quicknote-reg-dpi.json",
+      "screenshots": [
+        "quicknote-dpi125.png"
+      ]
+    },
+    "dpi150": {
+      "exitOk": true,
+      "status": 0,
+      "signal": "",
+      "durationMs": 3394,
+      "total": 6,
+      "passed": 6,
+      "failed": [],
+      "reportPass": true,
+      "reportPath": "D:\\orca\\workspaces\\ProjectSpecTool\\quicknote-ball\\screenshots\\quicknote-regression\\quicknote-reg-dpi.json",
+      "screenshots": [
+        "quicknote-dpi150.png"
+      ]
+    }
+  },
+  "extraChecks": [
+    {
+      "name": "真实 %APPDATA%\\项目规范助手 配置/状态文件未被测试改动",
+      "pass": true,
+      "detail": "{\"config\":{\"exists\":true,\"size\":908,\"mtimeMs\":1797663369057.3694,\"sha256\":\"35106bbd409ce401f0aedec601a63575c947989729efe881252464cac0ab63c7\"},\"status\":[]}"
+    },
+    {
+      "name": "config.quicknoteBallPos 已持久化悬浮球位置",
+      "pass": true,
+      "detail": "{\"x\":922,\"y\":251}"
+    },
+    {
+      "name": "A 项目 .project_notes.json 写回后保留 BOM（格式校验通过）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A 主工程备注保留原多行内容 + 追加新行 + noteUpdatedAt 秒级时间戳",
+      "pass": true,
+      "detail": "{\"note\":\"主工程：最终合成输出\\n第二行：客户确认版本\\n追加速记：待确认镜头\\n第二行新增\",\"noteUpdatedAt\":\"2026-12-19 15:27:48\",\"updatedAt\":\"2026-12-19 15:27\"}"
+    },
+    {
+      "name": "只改标记时更新 updatedAt，但 noteUpdatedAt 保持旧时间（星标不改备注排序）",
+      "pass": true,
+      "detail": "{\"star\":\"main\",\"updatedAt\":\"2026-12-19 15:28\",\"noteUpdatedAt\":\"2026-12-15 11:00\"}"
+    },
+    {
+      "name": "工程备忘.txt 已随速记保存同步更新",
+      "pass": true,
+      "detail": "项目重点工程与版本备忘（由《项目规范助手》自动同步）\n================================================\n[★主工程] [AE] 星河汽车_AE_主合成_V05_凯文.aep\n   主工程：最终合成输出\n   第二行：客户确认版本\n   追加速记：待确认镜头\n   第二行新"
+    },
+    {
+      "name": "A 项目备注文件存在",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "浅色/深色 × jade/indigo/graphite + 高 DPI 真实截图齐全",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "checksTotal": 204,
+  "checksPassed": 204,
+  "realAppData": {
+    "configPath": "C:\\Users\\kk\\AppData\\Roaming\\项目规范助手\\config.json",
+    "before": {
+      "exists": true,
+      "size": 908,
+      "mtimeMs": 1797663369057.3694,
+      "sha256": "35106bbd409ce401f0aedec601a63575c947989729efe881252464cac0ab63c7"
+    },
+    "after": {
+      "exists": true,
+      "size": 908,
+      "mtimeMs": 1797663369057.3694,
+      "sha256": "35106bbd409ce401f0aedec601a63575c947989729efe881252464cac0ab63c7"
+    },
+    "beforeStatus": [],
+    "afterStatus": [],
+    "unchanged": true
+  },
+  "savedBallPos": {
+    "x": 922,
+    "y": 251
+  },
+  "finishedAt": "2026-12-19T07:28:31.713Z"
+}

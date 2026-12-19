@@ -1,0 +1,96 @@
+{
+  "pass": true,
+  "mode": "dpi",
+  "total": 6,
+  "passed": 6,
+  "failed": [],
+  "checks": [
+    {
+      "name": "高 DPI 缩放实际生效（window.devicePixelRatio）",
+      "pass": true,
+      "detail": "{\"expectedScale\":1.5,\"dpr\":1.5}"
+    },
+    {
+      "name": "高 DPI：找到超长名称项目 P204",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "高 DPI 150%：面板与超长文本无溢出",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "高 DPI 150%：面板完整位于窗口内",
+      "pass": true,
+      "detail": "{\"left\":16,\"top\":16,\"right\":376,\"bottom\":636,\"width\":360,\"height\":620}"
+    },
+    {
+      "name": "高 DPI 150%：球与面板窗口夹在显示器可见工作区",
+      "pass": true,
+      "detail": "{\"bounds\":{\"x\":1220,\"y\":276,\"width\":463,\"height\":652},\"workArea\":{\"x\":0,\"y\":0,\"width\":1707,\"height\":928}}"
+    },
+    {
+      "name": "高 DPI 真实截图已保存",
+      "pass": true,
+      "detail": "{\"name\":\"quicknote-dpi150.png\",\"bytes\":119506,\"width\":693,\"height\":978}"
+    }
+  ],
+  "screenshots": [
+    "quicknote-dpi150.png"
+  ],
+  "details": {
+    "dpr": {
+      "switchValue": "1.5",
+      "expectedScale": 1.5,
+      "dpr": 1.5
+    },
+    "audit_dpi150": {
+      "ok": true,
+      "over": [],
+      "panelRect": {
+        "left": 16,
+        "top": 16,
+        "right": 376,
+        "bottom": 636,
+        "width": 360,
+        "height": 620
+      },
+      "innerW": 462,
+      "innerH": 652,
+      "theme": "light",
+      "accent": "jade",
+      "font": "standard",
+      "density": "standard",
+      "panelBg": "rgb(255, 255, 255)",
+      "projName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 471,
+        "clientWidth": 154
+      },
+      "recentSummary": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 1138,
+        "clientWidth": 313
+      },
+      "curMain": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 296,
+        "clientWidth": 296
+      },
+      "devicePixelRatio": 1.5,
+      "chipsCount": 1,
+      "recentCount": 1
+    }
+  },
+  "finishedAt": "2026-12-19T07:28:31.203Z"
+}

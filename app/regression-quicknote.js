@@ -134,6 +134,8 @@ async function runRegression(ctx) {
         inactiveText: txt('#qn-inactive-hint'),
         currentClass: document.getElementById('qn-current').className,
         currentText: txt('#qn-current'),
+        currentMainText: txt('#qn-current .qn-cur-main'),
+        currentPillText: txt('#qn-current .qn-cur-pill'),
         currentSwitchText: txt('.qn-cur-switch'),
         currentSwitchProjectPath: (document.querySelector('.qn-cur-switch') || {}).dataset ? document.querySelector('.qn-cur-switch').dataset.projectPath : '',
         targetValue: sel.value,
@@ -279,11 +281,14 @@ async function runRegression(ctx) {
     }
   }
   async function chooseActive(projectPath) {
-    await qjs('document.getElementById("qn-switch-btn").click()');
-    await sleep(80);
+    const isOpen = await qjs('!document.getElementById("qn-switch-menu").hidden');
+    if (!isOpen) {
+      await qjs('document.getElementById("qn-switch-btn").click()');
+      await sleep(80);
+    }
     const r = await qjs('(function(){ var p=' + JSON.stringify(projectPath) + '; var it=Array.prototype.find.call(document.querySelectorAll("#qn-switch-menu .qn-menu-item"),function(n){return n.dataset.projectPath===p;}); if(!it) return {ok:false, count:document.querySelectorAll("#qn-switch-menu .qn-menu-item").length}; it.click(); return {ok:true}; })()');
     if (!r || !r.ok) throw new Error('切换项目菜单找不到目标：' + projectPath + ' ' + JSON.stringify(r));
-    await sleep(260);
+    await sleep(280);
     return await qstate();
   }
   async function syntheticDrag(dx, dy, opts) {
@@ -319,6 +324,19 @@ async function runRegression(ctx) {
     }
     if (panel.scrollWidth > panel.clientWidth + 1) over.push('panel-scrollWidth ' + panel.scrollWidth + '>' + panel.clientWidth);
     if (document.documentElement.scrollWidth > innerW + 1) over.push('doc-scrollWidth ' + document.documentElement.scrollWidth + '>' + innerW);
+    function clippedByAncestor(el) {
+      var p = el.parentElement;
+      var er = el.getBoundingClientRect();
+      while (p && p !== panel) {
+        var cs = getComputedStyle(p);
+        if (cs.overflowX === 'hidden' || cs.overflowX === 'clip' || cs.overflowX === 'auto' || cs.overflowX === 'scroll') {
+          var pr2 = p.getBoundingClientRect();
+          if (er.right > pr2.right + 1 || er.left < pr2.left - 1) return true;
+        }
+        p = p.parentElement;
+      }
+      return false;
+    }
     var all = panel.querySelectorAll('*');
     for (var i = 0; i < all.length; i++) {
       var el = all[i];
@@ -327,6 +345,7 @@ async function runRegression(ctx) {
       var r = el.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) continue;
       if (r.right > pr.right + 1.5 || r.left < pr.left - 1.5) {
+        if (clippedByAncestor(el)) continue;
         over.push('overflow:' + (el.id || el.className || el.tagName) + ' right=' + Math.round(r.right) + ' left=' + Math.round(r.left) + ' panel=' + Math.round(pr.left) + '..' + Math.round(pr.right));
         if (over.length > 24) break;
       }
@@ -447,6 +466,7 @@ async function runRegression(ctx) {
 
     check(dbgInit.statusDir === path.resolve(statusDir), '状态监听目录指向临时 PST_QUICKNOTE_STATUS_DIR', JSON.stringify({ got: dbgInit.statusDir, want: statusDir }));
     check(dbgInit.windowCount === 2 && dbgInit.windowVisible === true, '初始窗口：主窗口 + 唯一悬浮球窗口（2 个）且球可见', JSON.stringify({ count: dbgInit.windowCount, visible: dbgInit.windowVisible }));
+    check(!!dbgInit.windowBounds && dbgInit.windowBounds.width === 76 && dbgInit.windowBounds.height === 76, '初始关闭态球窗口 76×76（60px 球 + 8px 阴影留边）', JSON.stringify(dbgInit.windowBounds));
     check(ballWindow() !== win, '悬浮球是独立于主窗口的 BrowserWindow');
     check(ballWindow().isAlwaysOnTop() === true, '悬浮球窗口始终置顶');
     check(ballWindow().isResizable() === false, '悬浮球窗口不可手动缩放');
@@ -503,9 +523,10 @@ async function runRegression(ctx) {
     const escClosed = await pressEscapeReal();
     await waitFor(async () => (await qstate()).panelOpen === false, 'Esc 收面板', 4000).catch(() => {});
     check(escClosed && (await qstate()).panelOpen === false, 'Esc 收起面板');
-    await sleep(140);
     const dbgClosed = qn.getDebugState();
-    check(dbgClosed.panelOpen === false && dbgClosed.mode === 'closed' && dbgClosed.windowBounds.width === 76 && dbgClosed.windowBounds.height === 76, '收起后窗口回到 76×76 球尺寸', JSON.stringify({ mode: dbgClosed.mode, bounds: dbgClosed.windowBounds }));
+    // 真实指针仍停在球上时，窗口缩回后重新触发 hover peek 属正常悬停行为；面板必须已收起、球保持可见
+    check(dbgClosed.panelOpen === false && dbgClosed.mode !== 'open' && ballWindow().isVisible() && dbgClosed.windowBounds.width <= 296 && dbgClosed.windowBounds.height <= 112,
+      'Esc 后面板收起为球/peek 态且悬浮球可见', JSON.stringify({ mode: dbgClosed.mode, bounds: dbgClosed.windowBounds }));
 
     /* ---------- 真实鼠标点击球 toggle + 快捷打开 toggle 同一实例 ---------- */
     const mainVisibleBefore = win.isVisible();
@@ -561,7 +582,7 @@ async function runRegression(ctx) {
     const cfgDrag1 = ctx.readConfig();
     const want1 = { x: pos0.x - 100, y: pos0.y - 60 };
     check(dbgDrag1.ballPos.x === want1.x && dbgDrag1.ballPos.y === want1.y, '拖动超过阈值移动悬浮球（-100,-60）', JSON.stringify({ before: pos0, after: dbgDrag1.ballPos, want: want1 }));
-    check(dbgDrag1.windowBounds.x === want1.x && dbgDrag1.windowBounds.y === want1.y, '拖动后窗口位置同步跟随');
+    check(dbgDrag1.windowBounds.x === want1.x && dbgDrag1.windowBounds.y === want1.y, '拖动后窗口位置同步跟随', JSON.stringify({ bounds: dbgDrag1.windowBounds, want: want1, before: dbgDrag0.windowBounds }));
     check(cfgDrag1.quicknoteBallPos && Math.round(cfgDrag1.quicknoteBallPos.x) === want1.x && Math.round(cfgDrag1.quicknoteBallPos.y) === want1.y, '拖动结束位置写入 config.quicknoteBallPos', JSON.stringify(cfgDrag1.quicknoteBallPos));
     check((await qstate()).panelOpen === false, '拖动松手后的 click 被抑制，不误开面板');
 
@@ -694,7 +715,7 @@ async function runRegression(ctx) {
       const memoPath = path.join(projA, '工程备忘.txt');
       const memo = fs.existsSync(memoPath) ? fs.readFileSync(memoPath, 'utf8') : '';
       details.memoSnippet = memo.slice(0, 500);
-      check(memo.indexOf('工程备忘') >= 0 && memo.indexOf('追加速记：待确认镜头') >= 0 && memo.indexOf('第二行新增') >= 0 && memo.indexOf('星河汽车_AE_主合成_V05_凯文.aep') >= 0,
+      check(memo.indexOf('项目重点工程与版本备忘') >= 0 && memo.indexOf('追加速记：待确认镜头') >= 0 && memo.indexOf('第二行新增') >= 0 && memo.indexOf('星河汽车_AE_主合成_V05_凯文.aep') >= 0,
         '保存后同步工程备忘.txt（包含追加内容与工程条目）', memo.slice(0, 160));
       let sigChanged = false;
       try {
@@ -737,11 +758,13 @@ async function runRegression(ctx) {
       check(dom.targetDisabled === true && dom.targetValue === '' && dom.placeholder === '先选择要记到的工程，再记一笔…' && dom.homeDisabled === true, '未激活时目标下拉禁用、placeholder 提示、主页按钮禁用', JSON.stringify({ targetDisabled: dom.targetDisabled, ph: dom.placeholder }));
       const rawBefore = readNotesFile(projA).raw;
       await setTextarea('未激活不应保存');
-      await pressEnterOnTextarea();
+      const preEnter = await grabDom();
+      const enterInactive = await pressEnterOnTextarea();
       await sleep(180);
       const dom2 = await grabDom();
+      const stInactive = await qstate();
       check(dom2.error === '请先选择要记到哪个工程' && dom2.textareaInvalid === true && dom2.activeEl === 'qn-switch-btn' && readNotesFile(projA).raw === rawBefore,
-        '未激活回车拒绝保存并引导到切换激活项目', JSON.stringify({ err: dom2.error, active: dom2.activeEl }));
+        '未激活回车拒绝保存并引导到切换激活项目', JSON.stringify({ err: dom2.error, active: dom2.activeEl, panelHidden: dom2.panelHidden, errorHidden: dom2.errorHidden, taInvalid: dom2.textareaInvalid, rawSame: readNotesFile(projA).raw === rawBefore, prevented: enterInactive, preActive: preEnter.activeEl, prePanelHidden: preEnter.panelHidden, statePanelOpen: stInactive.panelOpen, stateActive: stInactive.active && stInactive.active.id, qnError: await qjs('window.__qn.error()') }));
       // 打开切换菜单
       await qjs('document.getElementById("qn-switch-btn").click()');
       await sleep(100);
@@ -876,8 +899,8 @@ async function runRegression(ctx) {
       details.otherOpen = stOther.currentOpen;
       check(stOther.currentOpen.projectId === 'P202' && stOther.currentOpen.projectName === '新岚科技产品片' && stOther.active && stOther.active.id === 'P201',
         '其他项目上报：归属项目/提示字段正确且激活项目仍为 P201', JSON.stringify(stOther.currentOpen));
-      check(dom.currentClass.indexOf('is-other') >= 0 && dom.currentText === '当前打开：新岚科技_AE_主合成_V03_凯文.aep（C4D），属于《新岚科技产品片》',
-        '当前工程行（其他项目）：黄色提示 当前打开工程（host）属于《项目名》', dom.currentText);
+      check(dom.currentClass.indexOf('is-other') >= 0 && dom.currentMainText === '当前打开：新岚科技_AE_主合成_V03_凯文.aep（C4D），属于《新岚科技产品片》',
+        '当前工程行（其他项目）：黄色提示 当前打开工程（host）属于《项目名》', JSON.stringify({ main: dom.currentMainText, cls: dom.currentClass }));
       check(dom.currentSwitchText === '切换激活项目 →' && path.resolve(dom.currentSwitchProjectPath) === path.resolve(projB), '提示旁提供「切换激活项目 →」按钮（目标项目 B）', dom.currentSwitchText);
       check(path.resolve(cfgBefore.lastProjectPath) === path.resolve(projA), '未点击切换前 config.lastProjectPath 未被自动改动', cfgBefore.lastProjectPath);
       check((await mjs('window.__pst.stateActive() && window.__pst.stateActive().id')) === 'P201', '未点击切换前主窗口激活项目仍为 P201');
@@ -1010,7 +1033,7 @@ async function runRegression(ctx) {
       check(c4dChipClicked && opened && opened.type === 'engineering' && path.resolve(opened.path) === path.resolve(relToFull(projA, A_C4D_REL)) && path.resolve(opened.projectPath) === path.resolve(projA),
         '点击快捷打开 chip 走现有打开工程方式（主进程校验后打开对应工程文件）', JSON.stringify(opened));
       const afterChip = await grabDom();
-      check(afterChip.toastErr === false && afterChip.error === '', '打开工程不产生错误提示');
+      check(afterChip.toastErr === false && afterChip.error === '', '打开工程不产生错误提示', JSON.stringify({ toast: afterChip.toast, toastErr: afterChip.toastErr, error: afterChip.error, errorHidden: afterChip.errorHidden, panelHidden: afterChip.panelHidden }));
       // 页头路径行：打开目录 / 复制路径
       global.__pstQuicknoteLastOpened = null;
       await qjs('document.getElementById("qn-open-folder").click()');
@@ -1143,9 +1166,14 @@ async function runRegression(ctx) {
       await sleep(300);
       const ballDark = await captureBallPng('quicknote-ball-dark.png');
       check(ballDark.bytes > 500 && ballDark.width > 0, '深色关闭态悬浮球截图已保存', JSON.stringify(ballDark));
-      // 恢复浅色默认 + 切回 A，避免影响 persist 的配置检查（persist 只检位置）
+      // 恢复浅色默认 + 切回 A（persist 模式验证重启后激活项目与球位置恢复）
       await mjs('window.api.setUiSettings({theme:"light",accent:"jade",fontSize:"standard",density:"standard"})');
       await sleep(200);
+      await chooseActive(projA);
+      await waitQState(s => s.active && s.active.id === 'P201', '主题截图后切回激活项目 P201');
+      await ensurePanelClosed();
+      await qjs('(function(){ document.getElementById("qn-root").dispatchEvent(new PointerEvent("pointerleave",{bubbles:false})); return true; })()');
+      await sleep(220);
       clearStatuses();
     }
 

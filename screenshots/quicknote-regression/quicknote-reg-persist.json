@@ -1,0 +1,32 @@
+{
+  "pass": true,
+  "mode": "persist",
+  "total": 4,
+  "passed": 4,
+  "failed": [],
+  "checks": [
+    {
+      "name": "重启读取 config.quicknoteBallPos",
+      "pass": true,
+      "detail": "{\"x\":922,\"y\":251}"
+    },
+    {
+      "name": "重启后悬浮球位置与上次保存一致",
+      "pass": true,
+      "detail": "{\"saved\":{\"x\":922,\"y\":251},\"dbg\":{\"x\":922,\"y\":251}}"
+    },
+    {
+      "name": "重启后悬浮球窗口位于记忆位置（关闭态 76×76）",
+      "pass": true,
+      "detail": "{\"saved\":{\"x\":922,\"y\":251},\"bounds\":{\"x\":922,\"y\":251,\"width\":76,\"height\":76}}"
+    },
+    {
+      "name": "重启后初始为关闭面板态且激活项目正确",
+      "pass": true,
+      "detail": "{\"active\":\"P201\",\"panelOpen\":false}"
+    }
+  ],
+  "screenshots": [],
+  "details": {},
+  "finishedAt": "2026-12-19T07:28:23.639Z"
+}

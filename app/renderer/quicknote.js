@@ -163,6 +163,7 @@
     renderSwitchMenu();
   }
   function renderSwitchMenu() {
+    SWITCH_BTN.setAttribute('aria-expanded', menuOpen ? 'true' : 'false');
     if (!menuOpen) { SWITCH_MENU.hidden = true; SWITCH_MENU.innerHTML = ''; return; }
     var projects = (state && state.projects) || [];
     SWITCH_MENU.hidden = false;
@@ -432,6 +433,8 @@
     } else {
       closeSwitchMenu();
       if (wasOpen) clearNoteError();
+      // 面板收起时也保持内容渲染，打开瞬间即可直接操作（隐藏态渲染开销很小）
+      renderPanel(false);
     }
     lastActiveKey = activeKey;
     lastPanelOpen = !!next.panelOpen;

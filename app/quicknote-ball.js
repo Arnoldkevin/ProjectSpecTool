@@ -327,6 +327,7 @@ function createQuickNoteController(opts) {
       width: initLayout.window.width,
       height: initLayout.window.height,
       frame: false,
+      thickFrame: false,
       transparent: true,
       backgroundColor: '#00000000',
       show: false,

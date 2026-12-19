@@ -323,7 +323,7 @@ extra(!!altEng && altEng.star === 'main' && altEng.noteUpdatedAt === '2026-12-15
   altEng.updatedAt && altEng.updatedAt !== '2026-12-15 11:00',
   '只改标记时更新 updatedAt，但 noteUpdatedAt 保持旧时间（星标不改备注排序）',
   altEng && JSON.stringify({ star: altEng.star, updatedAt: altEng.updatedAt, noteUpdatedAt: altEng.noteUpdatedAt }));
-extra(finalMemoA.indexOf('工程备忘') >= 0 && finalMemoA.indexOf('追加速记') >= 0, '工程备忘.txt 已随速记保存同步更新', finalMemoA.slice(0, 160));
+extra(finalMemoA.indexOf('项目重点工程与版本备忘') >= 0 && finalMemoA.indexOf('追加速记') >= 0, '工程备忘.txt 已随速记保存同步更新', finalMemoA.slice(0, 160));
 extra(fs.existsSync(path.join(projA.path, '.project_notes.json')), 'A 项目备注文件存在');
 
 /* ---------------- 汇总 ---------------- */
