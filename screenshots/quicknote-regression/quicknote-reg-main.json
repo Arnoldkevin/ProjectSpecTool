@@ -1,14 +1,14 @@
 {
   "pass": true,
   "mode": "main",
-  "total": 196,
-  "passed": 196,
+  "total": 267,
+  "passed": 267,
   "failed": [],
   "checks": [
     {
       "name": "状态监听目录指向临时 PST_QUICKNOTE_STATUS_DIR",
       "pass": true,
-      "detail": "{\"got\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\status-main\",\"want\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\status-main\"}"
+      "detail": "{\"got\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\status-main\",\"want\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\status-main\"}"
     },
     {
       "name": "初始窗口：主窗口 + 唯一悬浮球窗口（2 个）且球可见",
@@ -36,9 +36,19 @@
       "detail": ""
     },
     {
-      "name": "初始仅一个面板节点且隐藏（球 + peek + 面板同一窗口）",
+      "name": "初始仅一个面板节点且隐藏（无 peek / 旧 chips）",
       "pass": true,
-      "detail": "{\"panelHidden\":true,\"peekHidden\":true,\"panelCount\":1}"
+      "detail": "{\"panelHidden\":true,\"peek\":0,\"legacyChips\":0,\"panelCount\":1}"
+    },
+    {
+      "name": "初始双页签为「速记 / 快捷打开」，默认速记页，快捷打开角标 3",
+      "pass": true,
+      "detail": "{\"active\":\"note\",\"noteSelected\":true,\"openSelected\":false,\"noteHidden\":false,\"openHidden\":true,\"openCount\":3}"
+    },
+    {
+      "name": "初始计数 / 提示 / 记下按钮文案正确，面板隐藏时速记与底栏不可见",
+      "pass": true,
+      "detail": "{\"count\":\"0 / 2000\",\"hint\":\"Enter 换行 · Ctrl+Enter 保存\",\"save\":\"记下\",\"noteBox\":false,\"footer\":false}"
     },
     {
       "name": "初始外观跟随配置（浅色 / jade / standard）",
@@ -96,34 +106,44 @@
       "detail": "[\"主工程\",\"重点\",\"\"]"
     },
     {
-      "name": "快捷打开 chips 来自主工程 / 重点标记，未上报当前时无高亮",
+      "name": "快捷打开页主工程 / 重点工程分组与类型说明正确，未上报当前时无高亮",
       "pass": true,
-      "detail": "[{\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"text\":\"主工程星河汽车_AE_主合成_V05_凯文.aep\",\"current\":false},{\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_BL_灯光_V02_凯文.blend\",\"text\":\"重点星河汽车_BL_灯光_V02_凯文.blend\",\"current\":false},{\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"text\":\"重点星河汽车_CG_产品镜头_V03_凯文.c4d\",\"current\":false}]"
+      "detail": "[{\"group\":\"main\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"fileName\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"mark\":\"main\",\"title\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"name\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"sub\":\"After Effects 工程 · .aep\",\"tag\":\"主工程\",\"current\":false,\"now\":\"\",\"text\":\"主工程星河汽车_AE_主合成_V05_凯文.aepAfter Effects 工程 · .aep\"},{\"group\":\"key\",\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_BL_灯光_V02_凯文.blend\",\"fileName\":\"星河汽车_BL_灯光_V02_凯文.blend\",\"mark\":\"key\",\"title\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_BL_灯光_V02_凯文.blend\",\"name\":\"星河汽车_BL_灯光_V02_凯文.blend\",\"sub\":\"Blender 工程 · .blend\",\"tag\":\"重点\",\"cur"
     },
     {
-      "name": "底部显示打开项目主页与全部项目 · 4",
+      "name": "底栏显示打开项目主页与全部项目 · 4",
       "pass": true,
       "detail": "{\"all\":\"全部项目 · 4\",\"homeDisabled\":false}"
     },
     {
-      "name": "悬停球展开 peek：项目名 + 记一笔 / 打开工程",
+      "name": "悬停小球不展开任何 peek / 悬停卡，面板保持隐藏",
       "pass": true,
-      "detail": "{\"name\":\"星河汽车TVC\",\"note\":\"记一笔\",\"open\":\"打开工程\"}"
+      "detail": "{\"peek\":0,\"legacy\":0,\"panelHidden\":true}"
     },
     {
-      "name": "peek 折叠布局展开窗口且球保持可见",
+      "name": "移除 hover API / is-hover 状态（__qn.isHover 与 qnApi.hover 均不存在）",
       "pass": true,
-      "detail": "{\"mode\":\"hover\",\"bounds\":{\"x\":2240,\"y\":1274,\"width\":296,\"height\":112}}"
+      "detail": "{\"rootClass\":\"qn-root\",\"isHoverFn\":\"undefined\",\"hoverApi\":\"undefined\",\"setHoverDebug\":\"undefined\",\"borderColor\":\"rgb(15, 118, 110)\",\"transform\":\"matrix(1, 0, 0, 1, 0, -1)\",\"cursor\":\"grab\"}"
     },
     {
-      "name": "peek 真实截图已保存",
+      "name": "渲染调试 API 已移除 peek/chips 入口，保留双页签与 quickRows",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-peek-light.png\",\"bytes\":14525,\"width\":296,\"height\":112}"
+      "detail": "[\"getState\",\"panelOpen\",\"tab\",\"tabs\",\"targetValue\",\"placeholder\",\"countText\",\"textareaHeight\",\"error\",\"toast\",\"layout\",\"appearance\",\"ballRect\",\"recentRows\",\"quickRows\",\"kindLabel\",\"submit\",\"isSaving\"]"
     },
     {
-      "name": "点击 peek「记一笔」打开与球共用的面板实例",
+      "name": "悬停小球不改变任何状态/布局/窗口 bounds（仍为关闭态 76×76，无 hovered 字段）",
       "pass": true,
-      "detail": "{\"panelOpen\":true,\"hidden\":false}"
+      "detail": "{\"mode\":\"closed\",\"bounds\":{\"x\":2460,\"y\":1292,\"width\":76,\"height\":76},\"before\":{\"x\":2460,\"y\":1292,\"width\":76,\"height\":76},\"hoveredKey\":false}"
+    },
+    {
+      "name": "悬停时小球保持可见（仅 CSS 视觉反馈）",
+      "pass": true,
+      "detail": "{\"rootClass\":\"qn-root\",\"isHoverFn\":\"undefined\",\"hoverApi\":\"undefined\",\"setHoverDebug\":\"undefined\",\"borderColor\":\"rgb(15, 118, 110)\",\"transform\":\"matrix(1, 0, 0, 1, 0, -1)\",\"cursor\":\"grab\"}"
+    },
+    {
+      "name": "点击小球打开与快捷键共用的唯一面板实例（无 peek）",
+      "pass": true,
+      "detail": "{\"panelOpen\":true,\"mode\":\"open\",\"hidden\":false,\"peek\":0}"
     },
     {
       "name": "面板宽度 360px（卡片式展开）",
@@ -146,19 +166,29 @@
       "detail": "{\"visible\":true}"
     },
     {
-      "name": "面板打开后输入框自动聚焦可直接打字",
+      "name": "面板打开状态应用时同步聚焦速记输入框（0ms 即落在 textarea）",
       "pass": true,
-      "detail": "qn-note-input"
+      "detail": "{\"syncAtState\":\"qn-note-input\",\"now\":\"qn-note-input\"}"
     },
     {
-      "name": "默认面板：footer.getBoundingClientRect().bottom <= innerHeight 且容器无纵向溢出",
+      "name": "打开后默认速记页（快捷打开页与底栏隐藏，textarea 可见）",
       "pass": true,
-      "detail": "{\"footerTop\":603,\"footerBottom\":623,\"footerLeft\":29,\"footerRight\":363,\"innerHeight\":652,\"innerWidth\":462,\"footerBottomLeInnerHeight\":true,\"footerWithinPanel\":true,\"panelScrollHeight\":618,\"panelClientHeight\":618,\"panelScrollTop\":0,\"panelNoVerticalOverflow\":true,\"panelNoHorizontalOverflow\":true}"
+      "detail": "{\"tabs\":{\"active\":\"note\",\"noteSelected\":true,\"openSelected\":false,\"noteHidden\":false,\"openHidden\":true,\"openCount\":3},\"noteBox\":true,\"footer\":false}"
     },
     {
-      "name": "默认密度 3 条最近备注：页脚与三条备注全部在视口内、容器无横向/纵向溢出",
+      "name": "默认速记页：底栏隐藏（属于快捷打开页），面板容器无纵向溢出",
       "pass": true,
-      "detail": "{\"ok\":true,\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"panelScrollWidth\":358,\"panelClientWidth\":358,\"footerRect\":{\"left\":29,\"top\":603,\"right\":363,\"bottom\":623,\"height\":20},\"innerH\":652,\"recentCount\":3,\"recentScrollHeight\":190,\"recentClientHeight\":190,\"recentNoVerticalOverflow\":true}"
+      "detail": "{\"footerNow\":{\"footerVisible\":false,\"footerTop\":0,\"footerBottom\":0,\"footerLeft\":0,\"footerRight\":0,\"innerHeight\":652,\"innerWidth\":462,\"footerBottomLeInnerHeight\":true,\"footerWithinPanel\":false,\"panelScrollHeight\":618,\"panelClientHeight\":618,\"panelScrollTop\":0,\"panelNoVerticalOverflow\":true,\"panelNoHorizontalOverflow\":true},\"activeTab\":\"note\",\"tabs\":{\"active\":\"note\",\"noteSelected\":true,\"openSelected\":false,\"noteHidden\":false,\"openHidden\":true,\"openCount\":3}}"
+    },
+    {
+      "name": "默认密度 3 条最近备注：速记页无横向/纵向溢出，textarea 112px 自适应起点，最近备注 3 条在面板内",
+      "pass": true,
+      "detail": "{\"ok\":true,\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"panelScrollWidth\":358,\"panelClientWidth\":358,\"recentCount\":3,\"recent\":{\"visible\":true,\"rect\":{\"left\":29,\"top\":362,\"right\":363,\"bottom\":623,\"width\":334,\"height\":261},\"scrollHeight\":261,\"clientHeight\":261,\"scrollWidth\":334,\"clientWidth\":334,\"scrollTop\":0,\"noVerticalOverflow\":true,\"noHorizontalOverflow\":true,\"scrollable\":false},\"textarea\":{\"height\":112,\"minHeight\":\"112px\",\"maxHeight\":\"200px\",\"scrollHeight\":110,\"clientHeight\":110,\"valueLength\":0,\"withinPanel\":true,\"width\":318},\"noteBoxWithinPanel\":true}"
+    },
+    {
+      "name": "默认 textarea 高度在 112–200px 范围内",
+      "pass": true,
+      "detail": "{\"height\":112,\"minHeight\":\"112px\",\"maxHeight\":\"200px\",\"scrollHeight\":110,\"clientHeight\":110,\"valueLength\":0,\"withinPanel\":true,\"width\":318}"
     },
     {
       "name": "Esc 收起面板",
@@ -166,9 +196,9 @@
       "detail": ""
     },
     {
-      "name": "Esc 后面板收起为球/peek 态且悬浮球可见",
+      "name": "Esc 后面板收起回关闭态 76×76、无 peek/hovered 状态且悬浮球可见",
       "pass": true,
-      "detail": "{\"mode\":\"hover\",\"bounds\":{\"x\":2240,\"y\":1274,\"width\":296,\"height\":112}}"
+      "detail": "{\"mode\":\"closed\",\"bounds\":{\"x\":2460,\"y\":1292,\"width\":76,\"height\":76}}"
     },
     {
       "name": "真实鼠标点击球打开面板",
@@ -296,7 +326,12 @@
       "detail": "{\"value\":\"\",\"ph\":\"先选择要记到的工程，再记一笔…\"}"
     },
     {
-      "name": "未选工程回车：不保存并提示「请先选择要记到哪个工程」",
+      "name": "普通 Enter 在 textarea 内换行：不保存、不报错、不收起面板",
+      "pass": true,
+      "detail": "{\"value\":\"未选工程不应保存\\n\",\"err\":\"\",\"toast\":\"\"}"
+    },
+    {
+      "name": "未选工程 Ctrl+Enter：不保存并提示「请先选择要记到哪个工程」",
       "pass": true,
       "detail": "请先选择要记到哪个工程"
     },
@@ -306,7 +341,7 @@
       "detail": "{\"taInvalid\":true,\"targetInvalid\":true,\"active\":\"qn-target\"}"
     },
     {
-      "name": "未选工程回车未改动 .project_notes.json",
+      "name": "未选工程保存被拒未改动 .project_notes.json",
       "pass": true,
       "detail": ""
     },
@@ -321,17 +356,32 @@
       "detail": "{\"ph\":\"记一笔到「星河汽车_AE_主合成_V05_凯文.aep」…\",\"err\":\"\"}"
     },
     {
-      "name": "IME 组合输入中按 Enter 不误保存",
+      "name": "真实 Enter 在 textarea 内插入换行且不保存",
       "pass": true,
-      "detail": ""
+      "detail": "{\"value\":\"第一行\\n\"}"
     },
     {
-      "name": "Shift+Enter 不触发保存（保留换行输入）",
+      "name": "真实 Shift+Enter 插入换行且不保存",
       "pass": true,
-      "detail": "{\"prevented\":false}"
+      "detail": "{\"value\":\"第一行\\n第二行\\n\"}"
     },
     {
-      "name": "空白输入回车拒绝保存并提示",
+      "name": "输入后字数统计实时更新为「N / 2000」",
+      "pass": true,
+      "detail": "{\"count\":\"8 / 2000\",\"len\":8}"
+    },
+    {
+      "name": "IME 组合输入中按 Enter / Space / Esc 不保存、不收起面板",
+      "pass": true,
+      "detail": "{\"value\":\"输入法组合中\",\"err\":\"\",\"panelHidden\":false}"
+    },
+    {
+      "name": "compositionend 后紧接 Ctrl+Enter（150ms 守卫内）不误保存",
+      "pass": true,
+      "detail": "{\"value\":\"输入法组合中\",\"err\":\"\",\"toast\":\"请先选择要记到哪个工程\"}"
+    },
+    {
+      "name": "空白输入 Ctrl+Enter 拒绝保存并提示",
       "pass": true,
       "detail": "请输入要记的内容"
     },
@@ -356,11 +406,6 @@
       "detail": "{\"ok\":false,\"error\":\"拒绝越界操作：项目不在当前项目根目录内\"}"
     },
     {
-      "name": "选中目标后 Enter 触发保存（preventDefault）",
-      "pass": true,
-      "detail": ""
-    },
-    {
       "name": "速记追加写入：保留原多行备注并在末尾另起一行追加",
       "pass": true,
       "detail": "\"主工程：最终合成输出\\n第二行：客户确认版本\\n追加速记：待确认镜头\\n第二行新增\""
@@ -378,7 +423,7 @@
     {
       "name": "备注文本变化时写入秒级 noteUpdatedAt",
       "pass": true,
-      "detail": "2026-12-19 16:38:26"
+      "detail": "2026-12-19 18:03:25"
     },
     {
       "name": "写回保留 .project_notes.json BOM",
@@ -393,7 +438,7 @@
     {
       "name": "保存后最近备注刷新：该工程排第一、摘要取最后一行、title 保留完整备注",
       "pass": true,
-      "detail": "{\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"fileName\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"mark\":\"main\",\"title\":\"主工程：最终合成输出\\n第二行：客户确认版本\\n追加速记：待确认镜头\\n第二行新增\",\"time\":\"12-19 16:38\",\"summary\":\"第二行新增\",\"fileTag\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"markTag\":\"主工程\"}"
+      "detail": "{\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"fileName\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"mark\":\"main\",\"title\":\"主工程：最终合成输出\\n第二行：客户确认版本\\n追加速记：待确认镜头\\n第二行新增\",\"time\":\"12-19 18:03\",\"summary\":\"第二行新增\",\"fileTag\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"markTag\":\"主工程\"}"
     },
     {
       "name": "保存后同步工程备忘.txt（包含追加内容与工程条目）",
@@ -403,7 +448,7 @@
     {
       "name": "主窗口通过现有 notes:changed 监听刷新最新备注",
       "pass": true,
-      "detail": "{\"before\":2181}"
+      "detail": "{\"before\":2744}"
     },
     {
       "name": "切换目标到 C4D 重点工程",
@@ -491,24 +536,24 @@
       "detail": "{\"targetDisabled\":true,\"ph\":\"先选择要记到的工程，再记一笔…\"}"
     },
     {
-      "name": "未激活回车拒绝保存并引导到切换激活项目",
+      "name": "未激活 Ctrl+Enter 拒绝保存并引导到切换激活项目",
       "pass": true,
-      "detail": "{\"err\":\"请先选择要记到哪个工程\",\"active\":\"qn-switch-btn\",\"panelHidden\":false,\"errorHidden\":false,\"taInvalid\":true,\"rawSame\":true,\"prevented\":{\"prevented\":true},\"preActive\":\"qn-note-input\",\"prePanelHidden\":false,\"statePanelOpen\":true,\"stateActive\":null,\"qnError\":\"请先选择要记到哪个工程\"}"
+      "detail": "{\"err\":\"请先选择要记到哪个工程\",\"active\":\"qn-switch-btn\",\"panelHidden\":false,\"errorHidden\":false,\"taInvalid\":true,\"rawSame\":true,\"statePanelOpen\":true,\"stateActive\":null}"
     },
     {
       "name": "切换激活项目菜单列出全部 4 个项目",
       "pass": true,
-      "detail": "[{\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P204_20261215_超长客户名称国际影视广告传媒集团有限公司_超长项目名称用于验证悬浮球面板文字截断与高字号布局不溢出\",\"text\":\"P204超长项目名称用于验证悬浮球面板文字截断与高字号布局不溢出\",\"current\":false},{\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P203_20261216_空白客户_空项目\",\"text\":\"P203空项目\",\"current\":false},{\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\",\"text\":\"P202新岚科技产品片\",\"current\":false},{\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"text\":\"P201星河汽车TVC\",\"current\":false}]"
+      "detail": "[{\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P204_20261215_超长客户名称国际影视广告传媒集团有限公司_超长项目名称用于验证悬浮球面板文字截断与高字号布局不溢出\",\"text\":\"P204超长项目名称用于验证悬浮球面板文字截断与高字号布局不溢出\",\"current\":false},{\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P203_20261216_空白客户_空项目\",\"text\":\"P203空项目\",\"current\":false},{\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\",\"text\":\"P202新岚科技产品片\",\"current\":false},{\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"text\":\"P201星河汽车TVC\",\"current\":false}]"
     },
     {
       "name": "通过头部菜单切回激活项目 P201",
       "pass": true,
-      "detail": "{\"id\":\"P201\",\"name\":\"星河汽车TVC\",\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"firstChar\":\"星\"}"
+      "detail": "{\"id\":\"P201\",\"name\":\"星河汽车TVC\",\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"firstChar\":\"星\"}"
     },
     {
       "name": "切换激活项目写入 config.lastProjectPath 语义",
       "pass": true,
-      "detail": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\projects\\P201_20261218_星河汽车_星河汽车TVC"
+      "detail": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219100317\\projects\\P201_20261218_星河汽车_星河汽车TVC"
     },
     {
       "name": "切回后头部/球面恢复激活项目显示",
@@ -516,17 +561,27 @@
       "detail": ""
     },
     {
+      "name": "切项目前已存在未保存草稿",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "切换激活项目（activeKey 变化）清空未保存草稿并重置计数",
+      "pass": true,
+      "detail": "{\"value\":\"\",\"count\":\"0 / 2000\"}"
+    },
+    {
       "name": "项目无工程：下拉禁用并提示当前项目还没有扫描到工程",
       "pass": true,
       "detail": "{\"opts\":[{\"value\":\"\",\"text\":\"当前项目还没有扫描到工程\"}],\"ph\":\"当前项目还没有扫描到工程\"}"
     },
     {
-      "name": "无工程项目最近备注为空、快捷打开为空",
+      "name": "无工程项目最近备注为空、快捷打开两组均显示空态「暂无主工程标记 / 暂无重点工程标记」",
       "pass": true,
-      "detail": ""
+      "detail": "{\"recent\":0,\"quick\":0,\"main\":\"暂无主工程标记\",\"key\":\"暂无重点工程标记\",\"count\":0}"
     },
     {
-      "name": "无工程项目回车拒绝保存并提示",
+      "name": "无工程项目 Ctrl+Enter 拒绝保存并提示",
       "pass": true,
       "detail": "当前项目还没有扫描到工程"
     },
@@ -536,9 +591,19 @@
       "detail": ""
     },
     {
+      "name": "清空上报后回到未检测到当前工程态",
+      "pass": true,
+      "detail": "{\"cur\":\"未检测到当前打开的工程\",\"tab\":\"note\"}"
+    },
+    {
+      "name": "未检测到当前工程关键状态截图已保存",
+      "pass": true,
+      "detail": "{\"name\":\"quicknote-state-none.png\",\"bytes\":65125,\"width\":462,\"height\":652}"
+    },
+    {
       "name": "AE 上报命中当前激活项目主工程",
       "pass": true,
-      "detail": "{\"status\":\"active\",\"host\":\"ae\",\"hostLabel\":\"AE\",\"filePath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"fileName\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"projectId\":\"P201\",\"projectName\":\"星河汽车TVC\",\"projectPath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"engRelPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"matchedEngineering\":true}"
+      "detail": "{\"status\":\"active\",\"host\":\"ae\",\"hostLabel\":\"AE\",\"filePath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"fileName\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"projectId\":\"P201\",\"projectName\":\"星河汽车TVC\",\"projectPath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"engRelPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"matchedEngineering\":true}"
     },
     {
       "name": "当前工程行（激活命中）：绿色当前工程 + AE 当前打开",
@@ -561,14 +626,19 @@
       "detail": "[{\"value\":\"\",\"text\":\"请选择工程\"},{\"value\":\"02_PRO剪辑工程\\\\01_主工程文件\\\\星河汽车_PR_预告版_V02_凯文.prproj\",\"text\":\"星河汽车_PR_预告版_V02_凯文.prproj\"},{\"value\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"text\":\"主工程 · 星河汽车_AE_主合成_V05_凯文.aep · 当前打开\"},{\"value\":\"03_AE合成工程\\\\02_工程素材\\\\星河汽车_AE_备选合成_V01_凯文.aep\",\"text\":\"星河汽车_AE_备选合成_V01_凯文.aep\"},{\"value\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_BL_灯光_V02_凯文.blend\",\"text\":\"重点 · 星河汽车_BL_灯光_V02_凯文.blend\"},{\"value\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"text\":\"重点 · 星河汽车_CG_产品镜头_V03_凯文.c4d\"}]"
     },
     {
-      "name": "快捷打开 chips 当前打开工程高亮",
+      "name": "快捷打开页当前打开工程高亮「打开中」",
       "pass": true,
-      "detail": "[{\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"text\":\"主工程星河汽车_AE_主合成_V05_凯文.aep打开中\",\"current\":true},{\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_BL_灯光_V02_凯文.blend\",\"text\":\"重点星河汽车_BL_灯光_V02_凯文.blend\",\"current\":false},{\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"text\":\"重点星河汽车_CG_产品镜头_V03_凯文.c4d\",\"current\":false}]"
+      "detail": "[{\"group\":\"main\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"fileName\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"mark\":\"main\",\"title\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep · 当前打开\",\"name\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"sub\":\"After Effects 工程 · .aep\",\"tag\":\"主工程\",\"current\":true,\"now\":\"打开中\",\"text\":\"主工程星河汽车_AE_主合成_V05_凯文.aep打开中After Effects 工程 · .aep\"},{\"group\":\"key\",\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_BL_灯光_V02_凯文.blend\",\"fileName\":\"星河汽车_BL_灯光_V02_凯文.blend\",\"mark\":\"key\",\"title\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_BL_灯光_V02_凯文.blend\",\"name\":\"星河汽车_BL_灯光_V02_凯文.blend\",\"sub\":\"Blender 工程 · .blend\",\"ta"
     },
     {
       "name": "有激活项目时球面显示首字 + 绿点（上报后保持）",
       "pass": true,
       "detail": ""
+    },
+    {
+      "name": "命中当前工程关键状态截图已保存",
+      "pass": true,
+      "detail": "{\"name\":\"quicknote-state-active.png\",\"bytes\":72123,\"width\":462,\"height\":652}"
     },
     {
       "name": "多宿主：较旧的 C4D 上报不覆盖较新的 AE 活动",
@@ -578,7 +648,7 @@
     {
       "name": "多宿主：新的 C4D 上报覆盖 AE 为当前打开",
       "pass": true,
-      "detail": "{\"status\":\"active\",\"host\":\"c4d\",\"hostLabel\":\"C4D\",\"filePath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"fileName\":\"星河汽车_CG_产品镜头_V03_凯文.c4d\",\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"projectId\":\"P201\",\"projectName\":\"星河汽车TVC\",\"projectPath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"engRelPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"matchedEngineering\":true}"
+      "detail": "{\"status\":\"active\",\"host\":\"c4d\",\"hostLabel\":\"C4D\",\"filePath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"fileName\":\"星河汽车_CG_产品镜头_V03_凯文.c4d\",\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"projectId\":\"P201\",\"projectName\":\"星河汽车TVC\",\"projectPath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"engRelPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"matchedEngineering\":true}"
     },
     {
       "name": "当前工程行显示 C4D 当前打开",
@@ -591,7 +661,7 @@
       "detail": "04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d"
     },
     {
-      "name": "C4D 当前打开对应 chip 高亮",
+      "name": "C4D 当前打开对应快捷打开行高亮",
       "pass": true,
       "detail": ""
     },
@@ -618,7 +688,7 @@
     {
       "name": "上报路径不属于任何受管项目：有效状态存在但当前打开视为未检测到",
       "pass": true,
-      "detail": "{\"eff\":{\"host\":\"blender\",\"hostLabel\":\"Blender\",\"filePath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\outside\\\\ghost.aep\",\"updatedAtMs\":1797669514027},\"cur\":{\"status\":\"none\",\"matchedEngineering\":false,\"engRelPath\":\"\"}}"
+      "detail": "{\"eff\":{\"host\":\"blender\",\"hostLabel\":\"Blender\",\"filePath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\outside\\\\ghost.aep\",\"updatedAtMs\":1797674613916},\"cur\":{\"status\":\"none\",\"matchedEngineering\":false,\"engRelPath\":\"\"}}"
     },
     {
       "name": "未受管路径下回退为未检测到，不猜测项目且目标置空",
@@ -633,7 +703,7 @@
     {
       "name": "其他项目上报：归属项目/提示字段正确且激活项目仍为 P201",
       "pass": true,
-      "detail": "{\"status\":\"other\",\"host\":\"c4d\",\"hostLabel\":\"C4D\",\"filePath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\\\\03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"fileName\":\"新岚科技_AE_主合成_V03_凯文.aep\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"projectId\":\"P202\",\"projectName\":\"新岚科技产品片\",\"projectPath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\",\"engRelPath\":\"\",\"matchedEngineering\":false}"
+      "detail": "{\"status\":\"other\",\"host\":\"c4d\",\"hostLabel\":\"C4D\",\"filePath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\\\\03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"fileName\":\"新岚科技_AE_主合成_V03_凯文.aep\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"projectId\":\"P202\",\"projectName\":\"新岚科技产品片\",\"projectPath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\",\"engRelPath\":\"\",\"matchedEngineering\":false}"
     },
     {
       "name": "当前工程行（其他项目）：黄色提示 当前打开工程（host）属于《项目名》",
@@ -648,7 +718,7 @@
     {
       "name": "未点击切换前 config.lastProjectPath 未被自动改动",
       "pass": true,
-      "detail": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\projects\\P201_20261218_星河汽车_星河汽车TVC"
+      "detail": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219100317\\projects\\P201_20261218_星河汽车_星河汽车TVC"
     },
     {
       "name": "未点击切换前主窗口激活项目仍为 P201",
@@ -656,19 +726,24 @@
       "detail": ""
     },
     {
-      "name": "其他项目上报时不默认锁它为目标（目标仍需手选，chips 不高亮）",
+      "name": "其他项目上报时不默认锁它为目标（目标仍需手选，快捷打开行不高亮）",
       "pass": true,
       "detail": "{\"target\":\"\",\"ph\":\"先选择要记到的工程，再记一笔…\"}"
     },
     {
-      "name": "其他项目上报且未手选目标时回车拒绝保存，不写入任何项目",
+      "name": "属于其他项目上报关键状态截图已保存",
+      "pass": true,
+      "detail": "{\"name\":\"quicknote-state-other.png\",\"bytes\":68529,\"width\":462,\"height\":652}"
+    },
+    {
+      "name": "其他项目上报且未手选目标时 Ctrl+Enter 拒绝保存，不写入任何项目",
       "pass": true,
       "detail": ""
     },
     {
       "name": "点击「切换激活项目 →」写入 config.lastProjectPath=B",
       "pass": true,
-      "detail": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\projects\\P202_20261217_新岚科技_新岚科技产品片"
+      "detail": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219100317\\projects\\P202_20261217_新岚科技_新岚科技产品片"
     },
     {
       "name": "切换后：头部更新为 B，当前工程行变为绿色当前工程（C4D 当前打开）",
@@ -676,9 +751,9 @@
       "detail": "{\"name\":\"新岚科技产品片\",\"cur\":\"当前工程：新岚科技_AE_主合成_V03_凯文.aepC4D 当前打开\"}"
     },
     {
-      "name": "切换后默认目标即当前打开工程 B 主工程",
+      "name": "切换后默认目标即当前打开工程 B 主工程，未保存草稿随 activeKey 变化清空",
       "pass": true,
-      "detail": "03_AE合成工程\\01_主工程文件\\新岚科技_AE_主合成_V03_凯文.aep"
+      "detail": "{\"target\":\"03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"draft\":\"\"}"
     },
     {
       "name": "切换激活项目后最近备注来自 B 项目并按时间倒序",
@@ -693,12 +768,12 @@
     {
       "name": "菜单切回 A 后其他项目上报重新显示为提示",
       "pass": true,
-      "detail": "{\"status\":\"other\",\"host\":\"c4d\",\"hostLabel\":\"C4D\",\"filePath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\\\\03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"fileName\":\"新岚科技_AE_主合成_V03_凯文.aep\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"projectId\":\"P202\",\"projectName\":\"新岚科技产品片\",\"projectPath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\",\"engRelPath\":\"\",\"matchedEngineering\":false}"
+      "detail": "{\"status\":\"other\",\"host\":\"c4d\",\"hostLabel\":\"C4D\",\"filePath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\\\\03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"fileName\":\"新岚科技_AE_主合成_V03_凯文.aep\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"projectId\":\"P202\",\"projectName\":\"新岚科技产品片\",\"projectPath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\",\"engRelPath\":\"\",\"matchedEngineering\":false}"
     },
     {
       "name": "上报心跳超时（TTL）后按「未检测到」处理",
       "pass": true,
-      "detail": "{\"elapsed\":8151}"
+      "detail": "{\"elapsed\":8189}"
     },
     {
       "name": "超时后默认目标随之清空（不默认最近备注工程）",
@@ -748,12 +823,12 @@
     {
       "name": "星标变化刷新 updatedAt 但保留旧 noteUpdatedAt（旧数据回填）",
       "pass": true,
-      "detail": "{\"updatedAt\":\"2026-12-19 16:38\",\"noteUpdatedAt\":\"2026-12-15 11:00\",\"oldUpdatedAt\":\"2026-12-15 11:00\"}"
+      "detail": "{\"updatedAt\":\"2026-12-19 18:03\",\"noteUpdatedAt\":\"2026-12-15 11:00\",\"oldUpdatedAt\":\"2026-12-15 11:00\"}"
     },
     {
-      "name": "改为重点/主工程后快捷打开 chips 同步新增",
+      "name": "改为主工程后快捷打开页主工程分组同步新增该行",
       "pass": true,
-      "detail": "[{\"relPath\":\"03_AE合成工程\\\\02_工程素材\\\\星河汽车_AE_备选合成_V01_凯文.aep\",\"text\":\"主工程星河汽车_AE_备选合成_V01_凯文.aep\",\"current\":false},{\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"text\":\"主工程星河汽车_AE_主合成_V05_凯文.aep\",\"current\":false},{\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_BL_灯光_V02_凯文.blend\",\"text\":\"重点星河汽车_BL_灯光_V02_凯文.blend\",\"current\":false},{\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"text\":\"重点星河汽车_CG_产品镜头_V03_凯文.c4d\",\"current\":false}]"
+      "detail": "[{\"group\":\"main\",\"relPath\":\"03_AE合成工程\\\\02_工程素材\\\\星河汽车_AE_备选合成_V01_凯文.aep\",\"fileName\":\"星河汽车_AE_备选合成_V01_凯文.aep\",\"mark\":\"main\",\"title\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\02_工程素材\\\\星河汽车_AE_备选合成_V01_凯文.aep\",\"name\":\"星河汽车_AE_备选合成_V01_凯文.aep\",\"sub\":\"After Effects 工程 · .aep\",\"tag\":\"主工程\",\"current\":false,\"now\":\"\",\"text\":\"主工程星河汽车_AE_备选合成_V01_凯文.aepAfter Effects 工程 · .aep\"},{\"group\":\"main\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"fileName\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"mark\":\"main\",\"title\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"name\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"sub\":\"After Effects 工程 · .aep\",\"tag\":\"主工程"
     },
     {
       "name": "最近备注最多 3 条",
@@ -776,29 +851,79 @@
       "detail": "[\"恢复后界面保存正常\",\"重点镜头，客户确认版\",\"备选合成\"]"
     },
     {
-      "name": "快捷打开 chips 含主工程/重点标记且当前打开工程高亮",
+      "name": "速记页显示速记框与最近备注，不显示项目目录/底栏",
       "pass": true,
-      "detail": "[{\"relPath\":\"03_AE合成工程\\\\02_工程素材\\\\星河汽车_AE_备选合成_V01_凯文.aep\",\"text\":\"主工程星河汽车_AE_备选合成_V01_凯文.aep\",\"current\":false},{\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"text\":\"主工程星河汽车_AE_主合成_V05_凯文.aep打开中\",\"current\":true},{\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_BL_灯光_V02_凯文.blend\",\"text\":\"重点星河汽车_BL_灯光_V02_凯文.blend\",\"current\":false},{\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"text\":\"重点星河汽车_CG_产品镜头_V03_凯文.c4d\",\"current\":false}]"
+      "detail": "{\"tab\":\"note\",\"noteBox\":true,\"footer\":false,\"pathRow\":false}"
     },
     {
-      "name": "点击快捷打开 chip 走现有打开工程方式（主进程校验后打开对应工程文件）",
+      "name": "点击「快捷打开」页签切换面板，角标显示数量 4",
       "pass": true,
-      "detail": "{\"type\":\"engineering\",\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"projectPath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\"}"
+      "detail": "{\"active\":\"open\",\"noteSelected\":false,\"openSelected\":true,\"noteHidden\":true,\"openHidden\":false,\"openCount\":4}"
     },
     {
-      "name": "打开工程不产生错误提示",
+      "name": "快捷打开页：速记框隐藏，项目目录行与固定底栏可见且可用",
       "pass": true,
-      "detail": "{\"toast\":\"已切换激活项目：星河汽车TVC\",\"toastErr\":false,\"error\":\"\",\"errorHidden\":true,\"panelHidden\":false}"
+      "detail": "{\"noteBox\":false,\"footer\":true,\"pathRow\":true,\"pathText\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\"}"
     },
     {
-      "name": "路径行「打开目录」打开当前激活项目目录",
+      "name": "快捷打开页主工程/重点工程分组、类型说明与当前打开高亮「打开中」正确",
       "pass": true,
-      "detail": "{\"type\":\"folder\",\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\"}"
+      "detail": "[{\"group\":\"main\",\"relPath\":\"03_AE合成工程\\\\02_工程素材\\\\星河汽车_AE_备选合成_V01_凯文.aep\",\"fileName\":\"星河汽车_AE_备选合成_V01_凯文.aep\",\"mark\":\"main\",\"title\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\02_工程素材\\\\星河汽车_AE_备选合成_V01_凯文.aep\",\"name\":\"星河汽车_AE_备选合成_V01_凯文.aep\",\"sub\":\"After Effects 工程 · .aep\",\"tag\":\"主工程\",\"current\":false,\"now\":\"\",\"text\":\"主工程星河汽车_AE_备选合成_V01_凯文.aepAfter Effects 工程 · .aep\"},{\"group\":\"main\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"fileName\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"mark\":\"main\",\"title\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep · 当前打开\",\"name\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"sub\":\"After Effects 工程 · .aep\",\"ta"
     },
     {
-      "name": "路径行「复制路径」写入剪贴板并提示",
+      "name": "快捷打开页仅当前打开工程一行高亮",
       "pass": true,
-      "detail": "{\"clip\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"toast\":\"已复制项目路径\"}"
+      "detail": ""
+    },
+    {
+      "name": "快捷打开页布局：固定底栏在面板/视口内，列表在底栏上方独立滚动且名称/类型/路径单行省略无溢出",
+      "pass": true,
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":99,\"top\":601,\"right\":433,\"bottom\":623,\"height\":22},\"innerH\":652,\"openScroll\":{\"visible\":true,\"rect\":{\"left\":99,\"top\":157,\"right\":433,\"bottom\":593,\"width\":334,\"height\":436},\"scrollHeight\":436,\"clientHeight\":436,\"scrollWidth\":334,\"clientWidth\":334,\"scrollTop\":0,\"noVerticalOverflow\":true,\"noHorizontalOverflow\":true,\"scrollable\":false},\"openScrollAboveFooter\":true,\"qName\":{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"scrollWidth\":217,\"clientWidth\":217,\"visible\":true},\"qSub\":{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"scrollWidth\":286,\"clientWidth\":286,\"visible\":true},\"pathEllipsis\":{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\""
+    },
+    {
+      "name": "快捷打开页底栏显示「打开项目主页 →」与「全部项目 · 4」",
+      "pass": true,
+      "detail": "{\"all\":\"全部项目 · 4\",\"home\":false,\"allDisabled\":false}"
+    },
+    {
+      "name": "点击快捷打开行走现有打开工程方式（主进程校验后打开对应工程文件）",
+      "pass": true,
+      "detail": "{\"type\":\"engineering\",\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"projectPath\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\"}"
+    },
+    {
+      "name": "打开工程不产生错误提示且面板/页签保持",
+      "pass": true,
+      "detail": "{\"toast\":\"已切换激活项目：星河汽车TVC\",\"toastErr\":false,\"error\":\"\",\"tab\":\"open\",\"panelHidden\":false}"
+    },
+    {
+      "name": "快捷打开页「项目目录 · 打开目录」打开当前激活项目目录",
+      "pass": true,
+      "detail": "{\"type\":\"folder\",\"path\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\"}"
+    },
+    {
+      "name": "快捷打开页「复制路径」写入剪贴板并提示",
+      "pass": true,
+      "detail": "{\"clip\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"toast\":\"已复制项目路径\"}"
+    },
+    {
+      "name": "切回速记页：页签状态恢复且底栏/目录行隐藏",
+      "pass": true,
+      "detail": "{\"active\":\"note\",\"noteSelected\":true,\"openSelected\":false,\"noteHidden\":false,\"openHidden\":true,\"openCount\":4}"
+    },
+    {
+      "name": "切换页签不清输入草稿，切回速记页自动聚焦并更新计数",
+      "pass": true,
+      "detail": "{\"value\":\"页签草稿保留\",\"count\":\"6 / 2000\",\"active\":\"qn-note-input\"}"
+    },
+    {
+      "name": "再次切到快捷打开：草稿仍在且页签状态正确",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "切回速记页草稿仍保留",
+      "pass": true,
+      "detail": ""
     },
     {
       "name": "点击最近备注第一行",
@@ -808,7 +933,7 @@
     {
       "name": "点击最近备注：切到主窗口项目详情并选中对应工程",
       "pass": true,
-      "detail": "{\"page\":\"detail\",\"dp\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"sel\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219083819\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\"}"
+      "detail": "{\"page\":\"detail\",\"dp\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"sel\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-quicknote-20261219100317\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\"}"
     },
     {
       "name": "点击最近备注后主窗口显示在桌面",
@@ -821,14 +946,19 @@
       "detail": ""
     },
     {
+      "name": "快捷打开页底栏「打开项目主页 → / 全部项目」可见可用",
+      "pass": true,
+      "detail": "{\"tab\":\"open\",\"footer\":true}"
+    },
+    {
       "name": "底栏「打开项目主页 →」切主窗口到当前项目详情并收起面板",
       "pass": true,
       "detail": ""
     },
     {
-      "name": "全部项目按钮显示总数",
+      "name": "重开面板记住上次页签（快捷打开页）并显示全部项目总数",
       "pass": true,
-      "detail": "全部项目 · 4"
+      "detail": "{\"tab\":\"open\",\"footer\":true,\"all\":\"全部项目 · 4\"}"
     },
     {
       "name": "底栏「全部项目 · N」切主窗口到全部项目页并收起面板",
@@ -836,19 +966,149 @@
       "detail": ""
     },
     {
+      "name": "textarea maxlength=2000 属性正确",
+      "pass": true,
+      "detail": "2000"
+    },
+    {
+      "name": "真实输入「测试 文本」（含空格）不提交、不清空、无 toast/错误",
+      "pass": true,
+      "detail": "{\"value\":\"测试 文本\",\"count\":\"5 / 2000\",\"toast\":\"\",\"err\":\"\"}"
+    },
+    {
+      "name": "真实键盘字符输入含真实 Space 字符（ab cd）不触发球 toggle / 不保存",
+      "pass": true,
+      "detail": "{\"value\":\"ab cd\",\"open\":true}"
+    },
+    {
+      "name": "textarea 自动增高：112px 起步、随多行增高并封顶 200px（超出内部滚动）",
+      "pass": true,
+      "detail": "{\"hInit\":112,\"hTall\":200,\"tallScroll\":{\"scrollHeight\":256,\"clientHeight\":198,\"height\":200}}"
+    },
+    {
+      "name": "清空后 textarea 高度回到 112px",
+      "pass": true,
+      "detail": "112"
+    },
+    {
+      "name": "面板打开后 0 / 10 / 20 / 30ms 内真实 Space 均落入 textarea（不触发球 toggle、不收起、不保存）",
+      "pass": true,
+      "detail": "[{\"delay\":0,\"openWaitMs\":5,\"activeBefore\":\"qn-note-input\",\"val\":\" \",\"open\":true,\"toast\":\"\",\"err\":\"\"},{\"delay\":10,\"openWaitMs\":9,\"activeBefore\":\"qn-note-input\",\"val\":\" \",\"open\":true,\"toast\":\"\",\"err\":\"\"},{\"delay\":20,\"openWaitMs\":11,\"activeBefore\":\"qn-note-input\",\"val\":\" \",\"open\":true,\"toast\":\"\",\"err\":\"\"},{\"delay\":30,\"openWaitMs\":5,\"activeBefore\":\"qn-note-input\",\"val\":\" \",\"open\":true,\"toast\":\"\",\"err\":\"\"}]"
+    },
+    {
+      "name": "面板状态应用瞬间同步聚焦 textarea，紧接真实 Space 直接输入空格不触发球",
+      "pass": true,
+      "detail": "{\"fastFocus\":\"qn-note-input\",\"fastVal\":\" \"}"
+    },
+    {
+      "name": "当前打开 AE 主工程时默认目标为该工程",
+      "pass": true,
+      "detail": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep"
+    },
+    {
+      "name": "真实普通 Enter：不 preventDefault、仅换行、不保存",
+      "pass": true,
+      "detail": "{\"ev\":{\"ctrl\":false,\"shift\":false,\"composing\":false,\"prevented\":false},\"value\":\"真实键盘第一行\\n\"}"
+    },
+    {
+      "name": "真实 Shift+Enter：不 preventDefault、仅换行、不保存",
+      "pass": true,
+      "detail": "{\"ev\":{\"ctrl\":false,\"shift\":true,\"composing\":false,\"prevented\":false},\"value\":\"真实键盘第一行\\n第二行\\n\"}"
+    },
+    {
+      "name": "真实 Ctrl+Enter：preventDefault 并追加保存备注（去除末尾换行、无时间戳/保留原内容）",
+      "pass": true,
+      "detail": "{\"ev\":{\"ctrl\":true,\"shift\":false,\"composing\":false,\"prevented\":true},\"note\":\"主工程：最终合成输出\\n第二行：客户确认版本\\n追加速记：待确认镜头\\n第二行新增\\nIPC 备忘同步失败仍保存备注\\n界面提示备忘同步失败\\n恢复后备忘同步正常\\n恢复后界面保存正常\\n真实键盘第一行\\n第二行\"}"
+    },
+    {
+      "name": "Ctrl+Enter 保存成功后清空输入、计数归零、toast 成功、焦点回到 textarea",
+      "pass": true,
+      "detail": "{\"value\":\"\",\"count\":\"0 / 2000\",\"toast\":\"已记到「星河汽车_AE_主合成_V05_凯文.aep」\",\"active\":\"qn-note-input\"}"
+    },
+    {
+      "name": "保存清空后 textarea 高度重置为 112px",
+      "pass": true,
+      "detail": "112"
+    },
+    {
+      "name": "点击「记下」未选工程：高亮速记框/目标、聚焦下拉、不保存不清空",
+      "pass": true,
+      "detail": "{\"err\":\"请先选择要记到哪个工程\",\"taInvalid\":true,\"targetInvalid\":true,\"active\":\"qn-target\",\"value\":\"点记下未选工程\"}"
+    },
+    {
+      "name": "「记下」保存测试选中 A_PR 工程",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "点击「记下」选中目标后保存成功，且保存后保留手选目标不跳回默认",
+      "pass": true,
+      "detail": "{\"target\":\"02_PRO剪辑工程\\\\01_主工程文件\\\\星河汽车_PR_预告版_V02_凯文.prproj\",\"toast\":\"已记到「星河汽车_PR_预告版_V02_凯文.prproj」\",\"note\":\"预告版剪辑\\n点记下手动目标保存\"}"
+    },
+    {
+      "name": "切到快捷打开页签不清空速记草稿",
+      "pass": true,
+      "detail": "{\"tab\":\"open\",\"value\":\"草稿保留跨页签\"}"
+    },
+    {
+      "name": "状态刷新期间页签保持快捷打开、草稿保留且当前打开行高亮更新",
+      "pass": true,
+      "detail": "{\"tab\":\"open\",\"value\":\"草稿保留跨页签\",\"cur\":[\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\"]}"
+    },
+    {
+      "name": "失焦事件（回归 KEEP_PANEL_ON_BLUR 环境）不清空草稿/不切页签",
+      "pass": true,
+      "detail": "{\"value\":\"草稿保留跨页签\",\"tab\":\"open\",\"open\":true}"
+    },
+    {
+      "name": "收起后重开：记住上次页签（快捷打开）且未保存草稿保留",
+      "pass": true,
+      "detail": "{\"tab\":\"open\",\"value\":\"草稿保留跨页签\",\"tabs\":{\"active\":\"open\",\"noteSelected\":false,\"openSelected\":true,\"noteHidden\":true,\"openHidden\":false,\"openCount\":4}}"
+    },
+    {
+      "name": "重开后切回速记页：草稿保留、自动聚焦并恢复计数",
+      "pass": true,
+      "detail": "{\"value\":\"草稿保留跨页签\",\"active\":\"qn-note-input\",\"count\":\"7 / 2000\"}"
+    },
+    {
+      "name": "速记页内状态刷新不清空未保存草稿/不切页签",
+      "pass": true,
+      "detail": "{\"value\":\"草稿保留跨页签\",\"tab\":\"note\"}"
+    },
+    {
+      "name": "Esc 收起后重开速记面板：未保存草稿保留并自动聚焦",
+      "pass": true,
+      "detail": "{\"value\":\"草稿保留跨页签\",\"active\":\"qn-note-input\",\"count\":\"7 / 2000\"}"
+    },
+    {
       "name": "外观跟随主程序：light / jade 应用到速记面板",
       "pass": true,
       "detail": "{\"domTheme\":\"light\",\"domAccent\":\"jade\",\"bg\":\"rgb(255, 255, 255)\",\"ac\":\"#0F766E\"}"
     },
     {
-      "name": "布局审计（light/jade）：无横向/纵向溢出且页脚完整可见",
+      "name": "速记页布局审计（light/jade）：无横向/纵向溢出、底栏隐藏、速记框/最近备注在面板内",
       "pass": true,
-      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":99,\"top\":603,\"right\":433,\"bottom\":623,\"height\":20},\"innerH\":652}"
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerVisible\":false,\"textarea\":{\"height\":112,\"minHeight\":\"112px\",\"maxHeight\":\"200px\",\"scrollHeight\":110,\"clientHeight\":110,\"valueLength\":0,\"withinPanel\":true,\"width\":318},\"recentCount\":3}"
     },
     {
       "name": "真实截图：light / jade",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-light-jade.png\",\"bytes\":100863,\"width\":462,\"height\":652}"
+      "detail": "{\"name\":\"quicknote-light-jade.png\",\"bytes\":71600,\"width\":462,\"height\":652}"
+    },
+    {
+      "name": "快捷打开页页签生效（light/jade）",
+      "pass": true,
+      "detail": "{\"active\":\"open\",\"noteSelected\":false,\"openSelected\":true,\"noteHidden\":true,\"openHidden\":false,\"openCount\":4}"
+    },
+    {
+      "name": "快捷打开页布局审计（light/jade）：无溢出、底栏在视口内、列表在底栏上方滚动且名称/目录单行省略",
+      "pass": true,
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":99,\"top\":601,\"right\":433,\"bottom\":623,\"height\":22},\"openScroll\":{\"visible\":true,\"rect\":{\"left\":99,\"top\":157,\"right\":433,\"bottom\":593,\"width\":334,\"height\":436},\"scrollHeight\":436,\"clientHeight\":436,\"scrollWidth\":334,\"clientWidth\":334,\"scrollTop\":0,\"noVerticalOverflow\":true,\"noHorizontalOverflow\":true,\"scrollable\":false},\"openScrollAboveFooter\":true,\"qName\":{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"scrollWidth\":217,\"clientWidth\":217,\"visible\":true},\"pathEllipsis\":{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"scrollWidth\":692,\"clientWidth\":179,\"visible\":true}}"
+    },
+    {
+      "name": "快捷打开页真实截图：light / jade",
+      "pass": true,
+      "detail": "{\"name\":\"quicknote-open-light.png\",\"bytes\":76604,\"width\":462,\"height\":652}"
     },
     {
       "name": "外观跟随主程序：light / indigo 应用到速记面板",
@@ -856,14 +1116,24 @@
       "detail": "{\"domTheme\":\"light\",\"domAccent\":\"indigo\",\"bg\":\"rgb(255, 255, 255)\",\"ac\":\"#2557D6\"}"
     },
     {
-      "name": "布局审计（light/indigo）：无横向/纵向溢出且页脚完整可见",
+      "name": "速记页布局审计（light/indigo）：无横向/纵向溢出、底栏隐藏、速记框/最近备注在面板内",
       "pass": true,
-      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":99,\"top\":603,\"right\":433,\"bottom\":623,\"height\":20},\"innerH\":652}"
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerVisible\":false,\"textarea\":{\"height\":112,\"minHeight\":\"112px\",\"maxHeight\":\"200px\",\"scrollHeight\":110,\"clientHeight\":110,\"valueLength\":0,\"withinPanel\":true,\"width\":318},\"recentCount\":3}"
     },
     {
       "name": "真实截图：light / indigo",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-light-indigo.png\",\"bytes\":100809,\"width\":462,\"height\":652}"
+      "detail": "{\"name\":\"quicknote-light-indigo.png\",\"bytes\":71479,\"width\":462,\"height\":652}"
+    },
+    {
+      "name": "快捷打开页页签生效（light/indigo）",
+      "pass": true,
+      "detail": "{\"active\":\"open\",\"noteSelected\":false,\"openSelected\":true,\"noteHidden\":true,\"openHidden\":false,\"openCount\":4}"
+    },
+    {
+      "name": "快捷打开页布局审计（light/indigo）：无溢出、底栏在视口内、列表在底栏上方滚动且名称/目录单行省略",
+      "pass": true,
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":99,\"top\":601,\"right\":433,\"bottom\":623,\"height\":22},\"openScroll\":{\"visible\":true,\"rect\":{\"left\":99,\"top\":157,\"right\":433,\"bottom\":593,\"width\":334,\"height\":436},\"scrollHeight\":436,\"clientHeight\":436,\"scrollWidth\":334,\"clientWidth\":334,\"scrollTop\":0,\"noVerticalOverflow\":true,\"noHorizontalOverflow\":true,\"scrollable\":false},\"openScrollAboveFooter\":true,\"qName\":{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"scrollWidth\":217,\"clientWidth\":217,\"visible\":true},\"pathEllipsis\":{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"scrollWidth\":692,\"clientWidth\":179,\"visible\":true}}"
     },
     {
       "name": "外观跟随主程序：light / graphite 应用到速记面板",
@@ -871,14 +1141,24 @@
       "detail": "{\"domTheme\":\"light\",\"domAccent\":\"graphite\",\"bg\":\"rgb(255, 255, 255)\",\"ac\":\"#3F4650\"}"
     },
     {
-      "name": "布局审计（light/graphite）：无横向/纵向溢出且页脚完整可见",
+      "name": "速记页布局审计（light/graphite）：无横向/纵向溢出、底栏隐藏、速记框/最近备注在面板内",
       "pass": true,
-      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":99,\"top\":603,\"right\":433,\"bottom\":623,\"height\":20},\"innerH\":652}"
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerVisible\":false,\"textarea\":{\"height\":112,\"minHeight\":\"112px\",\"maxHeight\":\"200px\",\"scrollHeight\":110,\"clientHeight\":110,\"valueLength\":0,\"withinPanel\":true,\"width\":318},\"recentCount\":3}"
     },
     {
       "name": "真实截图：light / graphite",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-light-graphite.png\",\"bytes\":100850,\"width\":462,\"height\":652}"
+      "detail": "{\"name\":\"quicknote-light-graphite.png\",\"bytes\":71467,\"width\":462,\"height\":652}"
+    },
+    {
+      "name": "快捷打开页页签生效（light/graphite）",
+      "pass": true,
+      "detail": "{\"active\":\"open\",\"noteSelected\":false,\"openSelected\":true,\"noteHidden\":true,\"openHidden\":false,\"openCount\":4}"
+    },
+    {
+      "name": "快捷打开页布局审计（light/graphite）：无溢出、底栏在视口内、列表在底栏上方滚动且名称/目录单行省略",
+      "pass": true,
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":99,\"top\":601,\"right\":433,\"bottom\":623,\"height\":22},\"openScroll\":{\"visible\":true,\"rect\":{\"left\":99,\"top\":157,\"right\":433,\"bottom\":593,\"width\":334,\"height\":436},\"scrollHeight\":436,\"clientHeight\":436,\"scrollWidth\":334,\"clientWidth\":334,\"scrollTop\":0,\"noVerticalOverflow\":true,\"noHorizontalOverflow\":true,\"scrollable\":false},\"openScrollAboveFooter\":true,\"qName\":{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"scrollWidth\":217,\"clientWidth\":217,\"visible\":true},\"pathEllipsis\":{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"scrollWidth\":692,\"clientWidth\":179,\"visible\":true}}"
     },
     {
       "name": "外观跟随主程序：dark / jade 应用到速记面板",
@@ -886,14 +1166,29 @@
       "detail": "{\"domTheme\":\"dark\",\"domAccent\":\"jade\",\"bg\":\"rgb(26, 27, 30)\",\"ac\":\"#0F766E\"}"
     },
     {
-      "name": "布局审计（dark/jade）：无横向/纵向溢出且页脚完整可见",
+      "name": "速记页布局审计（dark/jade）：无横向/纵向溢出、底栏隐藏、速记框/最近备注在面板内",
       "pass": true,
-      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":99,\"top\":603,\"right\":433,\"bottom\":623,\"height\":20},\"innerH\":652}"
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerVisible\":false,\"textarea\":{\"height\":112,\"minHeight\":\"112px\",\"maxHeight\":\"200px\",\"scrollHeight\":110,\"clientHeight\":110,\"valueLength\":0,\"withinPanel\":true,\"width\":318},\"recentCount\":3}"
     },
     {
       "name": "真实截图：dark / jade",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-dark-jade.png\",\"bytes\":100506,\"width\":462,\"height\":652}"
+      "detail": "{\"name\":\"quicknote-dark-jade.png\",\"bytes\":70410,\"width\":462,\"height\":652}"
+    },
+    {
+      "name": "快捷打开页页签生效（dark/jade）",
+      "pass": true,
+      "detail": "{\"active\":\"open\",\"noteSelected\":false,\"openSelected\":true,\"noteHidden\":true,\"openHidden\":false,\"openCount\":4}"
+    },
+    {
+      "name": "快捷打开页布局审计（dark/jade）：无溢出、底栏在视口内、列表在底栏上方滚动且名称/目录单行省略",
+      "pass": true,
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":99,\"top\":601,\"right\":433,\"bottom\":623,\"height\":22},\"openScroll\":{\"visible\":true,\"rect\":{\"left\":99,\"top\":157,\"right\":433,\"bottom\":593,\"width\":334,\"height\":436},\"scrollHeight\":436,\"clientHeight\":436,\"scrollWidth\":334,\"clientWidth\":334,\"scrollTop\":0,\"noVerticalOverflow\":true,\"noHorizontalOverflow\":true,\"scrollable\":false},\"openScrollAboveFooter\":true,\"qName\":{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"scrollWidth\":217,\"clientWidth\":217,\"visible\":true},\"pathEllipsis\":{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"scrollWidth\":692,\"clientWidth\":179,\"visible\":true}}"
+    },
+    {
+      "name": "快捷打开页真实截图：dark / jade",
+      "pass": true,
+      "detail": "{\"name\":\"quicknote-open-dark.png\",\"bytes\":76003,\"width\":462,\"height\":652}"
     },
     {
       "name": "外观跟随主程序：dark / indigo 应用到速记面板",
@@ -901,14 +1196,24 @@
       "detail": "{\"domTheme\":\"dark\",\"domAccent\":\"indigo\",\"bg\":\"rgb(26, 27, 30)\",\"ac\":\"#2557D6\"}"
     },
     {
-      "name": "布局审计（dark/indigo）：无横向/纵向溢出且页脚完整可见",
+      "name": "速记页布局审计（dark/indigo）：无横向/纵向溢出、底栏隐藏、速记框/最近备注在面板内",
       "pass": true,
-      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":99,\"top\":603,\"right\":433,\"bottom\":623,\"height\":20},\"innerH\":652}"
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerVisible\":false,\"textarea\":{\"height\":112,\"minHeight\":\"112px\",\"maxHeight\":\"200px\",\"scrollHeight\":110,\"clientHeight\":110,\"valueLength\":0,\"withinPanel\":true,\"width\":318},\"recentCount\":3}"
     },
     {
       "name": "真实截图：dark / indigo",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-dark-indigo.png\",\"bytes\":100614,\"width\":462,\"height\":652}"
+      "detail": "{\"name\":\"quicknote-dark-indigo.png\",\"bytes\":70340,\"width\":462,\"height\":652}"
+    },
+    {
+      "name": "快捷打开页页签生效（dark/indigo）",
+      "pass": true,
+      "detail": "{\"active\":\"open\",\"noteSelected\":false,\"openSelected\":true,\"noteHidden\":true,\"openHidden\":false,\"openCount\":4}"
+    },
+    {
+      "name": "快捷打开页布局审计（dark/indigo）：无溢出、底栏在视口内、列表在底栏上方滚动且名称/目录单行省略",
+      "pass": true,
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":99,\"top\":601,\"right\":433,\"bottom\":623,\"height\":22},\"openScroll\":{\"visible\":true,\"rect\":{\"left\":99,\"top\":157,\"right\":433,\"bottom\":593,\"width\":334,\"height\":436},\"scrollHeight\":436,\"clientHeight\":436,\"scrollWidth\":334,\"clientWidth\":334,\"scrollTop\":0,\"noVerticalOverflow\":true,\"noHorizontalOverflow\":true,\"scrollable\":false},\"openScrollAboveFooter\":true,\"qName\":{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"scrollWidth\":217,\"clientWidth\":217,\"visible\":true},\"pathEllipsis\":{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"scrollWidth\":692,\"clientWidth\":179,\"visible\":true}}"
     },
     {
       "name": "外观跟随主程序：dark / graphite 应用到速记面板",
@@ -916,14 +1221,24 @@
       "detail": "{\"domTheme\":\"dark\",\"domAccent\":\"graphite\",\"bg\":\"rgb(26, 27, 30)\",\"ac\":\"#3F4650\"}"
     },
     {
-      "name": "布局审计（dark/graphite）：无横向/纵向溢出且页脚完整可见",
+      "name": "速记页布局审计（dark/graphite）：无横向/纵向溢出、底栏隐藏、速记框/最近备注在面板内",
       "pass": true,
-      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":99,\"top\":603,\"right\":433,\"bottom\":623,\"height\":20},\"innerH\":652}"
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerVisible\":false,\"textarea\":{\"height\":112,\"minHeight\":\"112px\",\"maxHeight\":\"200px\",\"scrollHeight\":110,\"clientHeight\":110,\"valueLength\":0,\"withinPanel\":true,\"width\":318},\"recentCount\":3}"
     },
     {
       "name": "真实截图：dark / graphite",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-dark-graphite.png\",\"bytes\":100440,\"width\":462,\"height\":652}"
+      "detail": "{\"name\":\"quicknote-dark-graphite.png\",\"bytes\":70419,\"width\":462,\"height\":652}"
+    },
+    {
+      "name": "快捷打开页页签生效（dark/graphite）",
+      "pass": true,
+      "detail": "{\"active\":\"open\",\"noteSelected\":false,\"openSelected\":true,\"noteHidden\":true,\"openHidden\":false,\"openCount\":4}"
+    },
+    {
+      "name": "快捷打开页布局审计（dark/graphite）：无溢出、底栏在视口内、列表在底栏上方滚动且名称/目录单行省略",
+      "pass": true,
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":99,\"top\":601,\"right\":433,\"bottom\":623,\"height\":22},\"openScroll\":{\"visible\":true,\"rect\":{\"left\":99,\"top\":157,\"right\":433,\"bottom\":593,\"width\":334,\"height\":436},\"scrollHeight\":436,\"clientHeight\":436,\"scrollWidth\":334,\"clientWidth\":334,\"scrollTop\":0,\"noVerticalOverflow\":true,\"noHorizontalOverflow\":true,\"scrollable\":false},\"openScrollAboveFooter\":true,\"qName\":{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"scrollWidth\":217,\"clientWidth\":217,\"visible\":true},\"pathEllipsis\":{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"scrollWidth\":692,\"clientWidth\":179,\"visible\":true}}"
     },
     {
       "name": "浅色 / 深色面板背景随主题切换",
@@ -941,34 +1256,74 @@
       "detail": ""
     },
     {
-      "name": "长项目名 + 长工程名 + 长备注 + xlarge/relaxed：无溢出，页脚始终在视口内",
+      "name": "长名称项目：最近备注 3 条 + 快捷打开多条目且角标数量一致",
       "pass": true,
-      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":104,\"top\":595,\"right\":428,\"bottom\":618,\"height\":23},\"innerH\":652,\"recentScrollHeight\":175,\"recentClientHeight\":175,\"recentScrollable\":false}"
+      "detail": "{\"recent\":3,\"quick\":6,\"count\":6}"
+    },
+    {
+      "name": "长项目名 + 长工程名 + 长备注 + xlarge/relaxed 速记页：无溢出、无页脚、速记框与最近备注在面板内",
+      "pass": true,
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerVisible\":false,\"recentScope\":{\"visible\":true,\"rect\":{\"left\":104,\"top\":398,\"right\":428,\"bottom\":618,\"width\":324,\"height\":220},\"scrollHeight\":220,\"clientHeight\":220,\"scrollWidth\":324,\"clientWidth\":324,\"scrollTop\":0,\"noVerticalOverflow\":true,\"noHorizontalOverflow\":true,\"scrollable\":false},\"recentScrollHeight\":220,\"recentClientHeight\":220,\"recentScrollable\":false,\"textarea\":{\"height\":112,\"minHeight\":\"112px\",\"maxHeight\":\"200px\",\"scrollHeight\":110,\"clientHeight\":110,\"valueLength\":0,\"withinPanel\":true,\"width\":308}}"
     },
     {
       "name": "长项目名使用单行省略截断",
       "pass": true,
-      "detail": "{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"scrollWidth\":527,\"clientWidth\":132}"
+      "detail": "{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"scrollWidth\":527,\"clientWidth\":132,\"visible\":true}"
     },
     {
       "name": "长备注摘要使用单行省略截断（完整内容在 title/悬浮）",
       "pass": true,
-      "detail": "{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"scrollWidth\":1274,\"clientWidth\":302}"
+      "detail": "{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"scrollWidth\":1274,\"clientWidth\":302,\"visible\":true}"
     },
     {
-      "name": "长文本 + 大字号截图已保存",
+      "name": "长当前工程行使用单行省略截断",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-long-xlarge.png\",\"bytes\":85612,\"width\":462,\"height\":652}"
+      "detail": "{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"scrollWidth\":508,\"clientWidth\":204,\"visible\":true}"
     },
     {
-      "name": "深色 + indigo + compact 密度：无溢出且页脚完整可见",
+      "name": "长文本 + 大字号速记页截图已保存",
       "pass": true,
-      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerRect\":{\"left\":98,\"top\":604,\"right\":434,\"bottom\":624,\"height\":20},\"innerH\":652}"
+      "detail": "{\"name\":\"quicknote-long-xlarge.png\",\"bytes\":90744,\"width\":462,\"height\":652}"
     },
     {
-      "name": "浅色关闭态截图前：面板收起、无 hover/peek/toast、窗口 76×76、球 60px",
+      "name": "长名称项目快捷打开页：主工程/重点工程分组、.aep/.prproj/.c4d/.blend 类型说明与当前打开高亮正确",
       "pass": true,
-      "detail": "{\"panelOpen\":false,\"hovered\":false,\"peekHidden\":true,\"toastHidden\":true,\"rootClass\":\"qn-root\",\"innerWidth\":76,\"innerHeight\":76,\"ballRect\":{\"x\":8,\"y\":8,\"width\":60,\"height\":60},\"ballInactive\":false,\"ballChar\":\"星\",\"pointerEvents\":\"auto\"}"
+      "detail": "[{\"group\":\"main\",\"name\":\"超长项目名称_超长工程文件名_客户确认最终合成版本_V50_凯文.aep\",\"sub\":\"After Effects 工程 · .aep\",\"current\":true,\"now\":\"打开中\"},{\"group\":\"main\",\"name\":\"超长项目名称_PR主工程剪辑_客户确认最终版本_V12_凯文.prproj\",\"sub\":\"Premiere 工程 · .prproj\",\"current\":false,\"now\":\"\"},{\"group\":\"key\",\"name\":\"超长项目名称_AE片头包装动画_客户确认最终版本_V06_凯文.aep\",\"sub\":\"After Effects 工程 · .aep\",\"current\":false,\"now\":\"\"},{\"group\":\"key\",\"name\":\"超长项目名称_BL灯光渲染输出_客户确认最终版本_V08_凯文.blend\",\"sub\":\"Blender 工程 · .blend\",\"current\":false,\"now\":\"\"},{\"group\":\"key\",\"name\":\"超长项目名称_CG三维产品镜头动画_客户确认最终版本_V20_凯文.c4d\",\"sub\":\"Cinema 4D 工程 · .c4d\",\"current\":false,\"now\":\"\"},{\"group\":\"key\",\"name\":\"超长项目名称_PR花絮短视频剪辑_客户确认最终版本_V02_凯文.prproj\",\"sub\":\"Premiere 工程 · .prproj\",\"current\":false,\"now\":\"\"}]"
+    },
+    {
+      "name": "未知 / 其他扩展名快捷打开类型说明按扩展名兜底，无扩展名回退「工程文件」",
+      "pass": true,
+      "detail": "{\"xyz\":\"工程文件 · .xyz\",\"aepx\":\"工程文件 · .aepx\",\"none\":\"工程文件\"}"
+    },
+    {
+      "name": "长名称项目 + xlarge/relaxed 快捷打开页：无溢出/裁切，长列表在固定底栏上方内部滚动，名称/类型/路径单行省略",
+      "pass": true,
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerVisible\":true,\"footerRect\":{\"left\":104,\"top\":593,\"right\":428,\"bottom\":618,\"height\":25},\"innerH\":652,\"openScroll\":{\"visible\":true,\"rect\":{\"left\":104,\"top\":184,\"right\":428,\"bottom\":585,\"width\":324,\"height\":401},\"scrollHeight\":441,\"clientHeight\":401,\"scrollWidth\":316,\"clientWidth\":316,\"scrollTop\":0,\"noVerticalOverflow\":false,\"noHorizontalOverflow\":true,\"scrollable\":true},\"openScrollAboveFooter\":true,\"qName\":{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"scrollWidth\":438,\"clientWidth\":176,\"visible\":true},\"qSub\":{\"overflow\":\"hidden\",\"overflowX\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"scrollWidth\":268,\"clientWidth\":268,\"visible\":true},\"pathEllipsis\":{\"overflow\":\"hidden\""
+    },
+    {
+      "name": "快捷打开长列表可内部滚动到底，固定底栏位置不随滚动移动",
+      "pass": true,
+      "detail": "{\"scrollTop\":40,\"maxScroll\":40,\"before\":{\"top\":593,\"bottom\":618},\"after\":{\"top\":593,\"bottom\":618},\"footerVisible\":true}"
+    },
+    {
+      "name": "长名称项目快捷打开页（xlarge）截图已保存",
+      "pass": true,
+      "detail": "{\"name\":\"quicknote-open-long-xlarge.png\",\"bytes\":95332,\"width\":462,\"height\":652}"
+    },
+    {
+      "name": "深色 + indigo + compact 速记页：无溢出、无页脚、速记框在面板内",
+      "pass": true,
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerVisible\":false,\"textarea\":{\"height\":112,\"minHeight\":\"112px\",\"maxHeight\":\"200px\",\"scrollHeight\":110,\"clientHeight\":110,\"valueLength\":0,\"withinPanel\":true,\"width\":320}}"
+    },
+    {
+      "name": "深色 + indigo + compact 快捷打开页：无溢出，底栏完整可见，列表在底栏上方滚动",
+      "pass": true,
+      "detail": "{\"over\":[],\"panelScrollHeight\":618,\"panelClientHeight\":618,\"footerVisible\":true,\"footerRect\":{\"left\":98,\"top\":602,\"right\":434,\"bottom\":624,\"height\":22},\"openScroll\":{\"visible\":true,\"rect\":{\"left\":98,\"top\":152,\"right\":434,\"bottom\":594,\"width\":336,\"height\":442},\"scrollHeight\":442,\"clientHeight\":442,\"scrollWidth\":336,\"clientWidth\":336,\"scrollTop\":0,\"noVerticalOverflow\":true,\"noHorizontalOverflow\":true,\"scrollable\":false}}"
+    },
+    {
+      "name": "浅色关闭态截图前：面板收起、无 hovered 字段/peek/toast、窗口 76×76、球 60px",
+      "pass": true,
+      "detail": "{\"panelOpen\":false,\"hoveredField\":false,\"peekCount\":0,\"toastHidden\":true,\"rootClass\":\"qn-root\",\"innerWidth\":76,\"innerHeight\":76,\"ballRect\":{\"x\":8,\"y\":8,\"width\":60,\"height\":60},\"ballInactive\":false,\"ballChar\":\"星\",\"pointerEvents\":\"auto\"}"
     },
     {
       "name": "浅色关闭态悬浮球截图已保存（干净关闭态 76×76，无 peek/toast）",
@@ -976,9 +1331,9 @@
       "detail": "{\"name\":\"quicknote-ball-light.png\",\"bytes\":5653,\"width\":76,\"height\":76}"
     },
     {
-      "name": "深色关闭态截图前：面板收起、无 hover/peek/toast、窗口 76×76、球 60px",
+      "name": "深色关闭态截图前：面板收起、无 hovered 字段/peek/toast、窗口 76×76、球 60px",
       "pass": true,
-      "detail": "{\"panelOpen\":false,\"hovered\":false,\"peekHidden\":true,\"toastHidden\":true,\"rootClass\":\"qn-root\",\"innerWidth\":76,\"innerHeight\":76,\"ballRect\":{\"x\":8,\"y\":8,\"width\":60,\"height\":60},\"ballInactive\":false,\"ballChar\":\"星\",\"pointerEvents\":\"auto\"}"
+      "detail": "{\"panelOpen\":false,\"hoveredField\":false,\"peekCount\":0,\"toastHidden\":true,\"rootClass\":\"qn-root\",\"innerWidth\":76,\"innerHeight\":76,\"ballRect\":{\"x\":8,\"y\":8,\"width\":60,\"height\":60},\"ballInactive\":false,\"ballChar\":\"星\",\"pointerEvents\":\"auto\"}"
     },
     {
       "name": "深色关闭态悬浮球截图已保存（干净关闭态 76×76，无 peek/toast）",
@@ -987,14 +1342,19 @@
     }
   ],
   "screenshots": [
-    "quicknote-peek-light.png",
+    "quicknote-state-none.png",
+    "quicknote-state-active.png",
+    "quicknote-state-other.png",
     "quicknote-light-jade.png",
+    "quicknote-open-light.png",
     "quicknote-light-indigo.png",
     "quicknote-light-graphite.png",
     "quicknote-dark-jade.png",
+    "quicknote-open-dark.png",
     "quicknote-dark-indigo.png",
     "quicknote-dark-graphite.png",
     "quicknote-long-xlarge.png",
+    "quicknote-open-long-xlarge.png",
     "quicknote-ball-light.png",
     "quicknote-ball-dark.png"
   ],
@@ -1004,7 +1364,6 @@
         "initialized": true,
         "destroyed": false,
         "panelOpen": false,
-        "hovered": false,
         "mode": "closed",
         "ballPos": {
           "x": 2460,
@@ -1042,17 +1401,111 @@
             }
           }
         ],
-        "statusDir": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\status-main",
+        "statusDir": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219100317\\status-main",
         "statusTtlMs": 8000,
         "effectiveStatus": null,
         "watchingStatusDir": true,
         "baseBuilt": true
       },
-      "statusDir": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\status-main"
+      "statusDir": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219100317\\status-main"
+    },
+    "hoverProbe": {
+      "afterHoverDbg": {
+        "initialized": true,
+        "destroyed": false,
+        "panelOpen": false,
+        "mode": "closed",
+        "ballPos": {
+          "x": 2460,
+          "y": 1292
+        },
+        "layout": {
+          "mode": "closed",
+          "side": "right",
+          "ballPos": {
+            "x": 2460,
+            "y": 1292
+          },
+          "workArea": {
+            "x": 0,
+            "y": 0,
+            "width": 2560,
+            "height": 1392
+          },
+          "window": {
+            "x": 2460,
+            "y": 1292,
+            "width": 76,
+            "height": 76
+          },
+          "ball": {
+            "left": 0,
+            "top": 0,
+            "width": 76,
+            "height": 76
+          },
+          "panel": null
+        },
+        "windowBounds": {
+          "x": 2460,
+          "y": 1292,
+          "width": 76,
+          "height": 76
+        },
+        "windowVisible": true,
+        "windowFocused": false,
+        "windowCount": 2,
+        "windows": [
+          {
+            "id": 2,
+            "title": "项目规范助手 · 速记",
+            "bounds": {
+              "x": 2460,
+              "y": 1292,
+              "width": 76,
+              "height": 76
+            }
+          },
+          {
+            "id": 1,
+            "title": "项目规范助手",
+            "bounds": {
+              "x": 640,
+              "y": 246,
+              "width": 1280,
+              "height": 900
+            }
+          }
+        ],
+        "statusDir": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219100317\\status-main",
+        "statusTtlMs": 8000,
+        "effectiveStatus": null,
+        "statusEntries": [],
+        "watchingStatusDir": true,
+        "baseBuilt": true
+      },
+      "hoverExtra": {
+        "rootClass": "qn-root",
+        "isHoverFn": "undefined",
+        "hoverApi": "undefined",
+        "setHoverDebug": "undefined",
+        "borderColor": "rgb(15, 118, 110)",
+        "transform": "matrix(1, 0, 0, 1, 0, -1)",
+        "cursor": "grab"
+      }
     },
     "audit_default_open": {
       "ok": true,
       "over": [],
+      "activeTab": "note",
+      "tabs": {
+        "active": "note",
+        "noteSelected": true,
+        "openSelected": false,
+        "noteHidden": false,
+        "openHidden": true,
+        "openCount": 3
+      },
       "panelRect": {
         "left": 16,
         "top": 16,
@@ -1072,22 +1525,71 @@
       "panelNoHorizontalOverflow": true,
       "docScrollHeight": 652,
       "docScrollWidth": 462,
-      "footerRect": {
-        "left": 29,
-        "top": 603,
-        "right": 363,
-        "bottom": 623,
-        "height": 20
-      },
+      "footerVisible": false,
+      "footerRequired": false,
+      "footerRect": null,
       "footerWithinPanel": true,
       "footerInViewport": true,
       "footerBottomLeInnerHeight": true,
-      "recentScrollHeight": 190,
-      "recentClientHeight": 190,
+      "recent": {
+        "visible": true,
+        "rect": {
+          "left": 29,
+          "top": 362,
+          "right": 363,
+          "bottom": 623,
+          "width": 334,
+          "height": 261
+        },
+        "scrollHeight": 261,
+        "clientHeight": 261,
+        "scrollWidth": 334,
+        "clientWidth": 334,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "recentScrollHeight": 261,
+      "recentClientHeight": 261,
       "recentNoVerticalOverflow": true,
       "recentScrollable": false,
-      "quickScrollHeight": 78,
-      "quickClientHeight": 78,
+      "recentWithinPanel": true,
+      "noteBoxWithinPanel": true,
+      "textarea": {
+        "height": 112,
+        "minHeight": "112px",
+        "maxHeight": "200px",
+        "scrollHeight": 110,
+        "clientHeight": 110,
+        "valueLength": 0,
+        "withinPanel": true,
+        "width": 318
+      },
+      "openScroll": {
+        "visible": false,
+        "rect": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "openScrollWithinPanel": true,
+      "openScrollAboveFooter": true,
+      "openScrollNoHorizontalOverflow": true,
+      "quickScrollHeight": 0,
+      "quickClientHeight": 0,
       "theme": "light",
       "accent": "jade",
       "font": "standard",
@@ -1099,7 +1601,8 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 100,
-        "clientWidth": 100
+        "clientWidth": 100,
+        "visible": true
       },
       "recentSummary": {
         "overflow": "hidden",
@@ -1107,7 +1610,8 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 316,
-        "clientWidth": 316
+        "clientWidth": 316,
+        "visible": true
       },
       "curMain": {
         "overflow": "hidden",
@@ -1115,21 +1619,52 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 299,
-        "clientWidth": 299
+        "clientWidth": 299,
+        "visible": true
+      },
+      "qName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "qSub": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "pathEllipsis": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
       },
       "devicePixelRatio": 1,
-      "chipsCount": 3,
-      "recentCount": 3
+      "quickCount": 3,
+      "recentCount": 3,
+      "legacyChipCount": 0,
+      "peekCount": 0
     },
     "defaultFooter": {
-      "footerTop": 603,
-      "footerBottom": 623,
-      "footerLeft": 29,
-      "footerRight": 363,
+      "footerVisible": false,
+      "footerTop": 0,
+      "footerBottom": 0,
+      "footerLeft": 0,
+      "footerRight": 0,
       "innerHeight": 652,
       "innerWidth": 462,
       "footerBottomLeInnerHeight": true,
-      "footerWithinPanel": true,
+      "footerWithinPanel": false,
       "panelScrollHeight": 618,
       "panelClientHeight": 618,
       "panelScrollTop": 0,
@@ -1155,10 +1690,10 @@
       "kind": "AE",
       "star": "main",
       "note": "主工程：最终合成输出\n第二行：客户确认版本\n追加速记：待确认镜头\n第二行新增",
-      "updatedAt": "2026-12-19 16:38",
-      "noteUpdatedAt": "2026-12-19 16:38:26"
+      "updatedAt": "2026-12-19 18:03",
+      "noteUpdatedAt": "2026-12-19 18:03:25"
     },
-    "memoSnippet": "项目重点工程与版本备忘（由《项目规范助手》自动同步）\n================================================\n[★主工程] [AE] 星河汽车_AE_主合成_V05_凯文.aep\n   主工程：最终合成输出\n   第二行：客户确认版本\n   追加速记：待确认镜头\n   第二行新增\n   路径: 03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep  (更新: 2026-12-19 16:38)\n[☆重点] [C4D] 星河汽车_CG_产品镜头_V03_凯文.c4d —— 重点镜头，客户确认版\n   路径: 04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d  (更新: 2026-12-16 10:00)\n[☆重点] [BL] 星河汽车_BL_灯光_V02_凯文.blend\n   路径: 04_CG三维工程\\01_三维源工程\\星河汽车_BL_灯光_V02_凯文.blend  (更新: 2026-12-13 09:00)\n[备注] [AE] 星河汽车_AE_备选合成_V01_凯文.ae",
+    "memoSnippet": "项目重点工程与版本备忘（由《项目规范助手》自动同步）\n================================================\n[★主工程] [AE] 星河汽车_AE_主合成_V05_凯文.aep\n   主工程：最终合成输出\n   第二行：客户确认版本\n   追加速记：待确认镜头\n   第二行新增\n   路径: 03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep  (更新: 2026-12-19 18:03)\n[☆重点] [C4D] 星河汽车_CG_产品镜头_V03_凯文.c4d —— 重点镜头，客户确认版\n   路径: 04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d  (更新: 2026-12-16 10:00)\n[☆重点] [BL] 星河汽车_BL_灯光_V02_凯文.blend\n   路径: 04_CG三维工程\\01_三维源工程\\星河汽车_BL_灯光_V02_凯文.blend  (更新: 2026-12-13 09:00)\n[备注] [AE] 星河汽车_AE_备选合成_V01_凯文.ae",
     "memoFailIpc": {
       "res": {
         "ok": true,
@@ -1201,12 +1736,12 @@
       "status": "active",
       "host": "ae",
       "hostLabel": "AE",
-      "filePath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\projects\\P201_20261218_星河汽车_星河汽车TVC\\03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
+      "filePath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219100317\\projects\\P201_20261218_星河汽车_星河汽车TVC\\03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
       "fileName": "星河汽车_AE_主合成_V05_凯文.aep",
       "relPath": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
       "projectId": "P201",
       "projectName": "星河汽车TVC",
-      "projectPath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\projects\\P201_20261218_星河汽车_星河汽车TVC",
+      "projectPath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219100317\\projects\\P201_20261218_星河汽车_星河汽车TVC",
       "engRelPath": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
       "matchedEngineering": true
     },
@@ -1214,16 +1749,16 @@
       "status": "other",
       "host": "c4d",
       "hostLabel": "C4D",
-      "filePath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\projects\\P202_20261217_新岚科技_新岚科技产品片\\03_AE合成工程\\01_主工程文件\\新岚科技_AE_主合成_V03_凯文.aep",
+      "filePath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219100317\\projects\\P202_20261217_新岚科技_新岚科技产品片\\03_AE合成工程\\01_主工程文件\\新岚科技_AE_主合成_V03_凯文.aep",
       "fileName": "新岚科技_AE_主合成_V03_凯文.aep",
       "relPath": "03_AE合成工程\\01_主工程文件\\新岚科技_AE_主合成_V03_凯文.aep",
       "projectId": "P202",
       "projectName": "新岚科技产品片",
-      "projectPath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\projects\\P202_20261217_新岚科技_新岚科技产品片",
+      "projectPath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219100317\\projects\\P202_20261217_新岚科技_新岚科技产品片",
       "engRelPath": "",
       "matchedEngineering": false
     },
-    "ttlExpiryMs": 8151,
+    "ttlExpiryMs": 8189,
     "recentExistence": {
       "rows": [
         {
@@ -1275,13 +1810,13 @@
         "kind": "AE",
         "star": "main",
         "note": "备选合成",
-        "updatedAt": "2026-12-19 16:38",
+        "updatedAt": "2026-12-19 18:03",
         "noteUpdatedAt": "2026-12-15 11:00"
       },
       "beforeRows": [
         {
           "rel": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
-          "time": "12-19 16:38"
+          "time": "12-19 18:03"
         },
         {
           "rel": "04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d",
@@ -1295,7 +1830,7 @@
       "afterRows": [
         {
           "rel": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
-          "time": "12-19 16:38",
+          "time": "12-19 18:03",
           "markTag": "主工程"
         },
         {
@@ -1315,7 +1850,7 @@
         {
           "rel": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
           "summary": "恢复后界面保存正常",
-          "time": "12-19 16:38"
+          "time": "12-19 18:03"
         },
         {
           "rel": "03_AE合成工程\\02_工程素材\\星河汽车_AE_备选合成_V01_凯文.aep",
@@ -1330,15 +1865,191 @@
       ],
       "altCount": 1
     },
+    "audit_open_main": {
+      "ok": true,
+      "over": [],
+      "activeTab": "open",
+      "tabs": {
+        "active": "open",
+        "noteSelected": false,
+        "openSelected": true,
+        "noteHidden": true,
+        "openHidden": false,
+        "openCount": 4
+      },
+      "panelRect": {
+        "left": 86,
+        "top": 16,
+        "right": 446,
+        "bottom": 636,
+        "width": 360,
+        "height": 620
+      },
+      "innerW": 462,
+      "innerH": 652,
+      "panelScrollHeight": 618,
+      "panelClientHeight": 618,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelScrollTop": 0,
+      "panelNoVerticalOverflow": true,
+      "panelNoHorizontalOverflow": true,
+      "docScrollHeight": 652,
+      "docScrollWidth": 462,
+      "footerVisible": true,
+      "footerRequired": true,
+      "footerRect": {
+        "left": 99,
+        "top": 601,
+        "right": 433,
+        "bottom": 623,
+        "height": 22
+      },
+      "footerWithinPanel": true,
+      "footerInViewport": true,
+      "footerBottomLeInnerHeight": true,
+      "recent": {
+        "visible": false,
+        "rect": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "recentScrollHeight": 0,
+      "recentClientHeight": 0,
+      "recentNoVerticalOverflow": true,
+      "recentScrollable": false,
+      "recentWithinPanel": true,
+      "noteBoxWithinPanel": true,
+      "textarea": {
+        "height": 0,
+        "minHeight": "112px",
+        "maxHeight": "200px",
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "valueLength": 0,
+        "withinPanel": false,
+        "width": 0
+      },
+      "openScroll": {
+        "visible": true,
+        "rect": {
+          "left": 99,
+          "top": 157,
+          "right": 433,
+          "bottom": 593,
+          "width": 334,
+          "height": 436
+        },
+        "scrollHeight": 436,
+        "clientHeight": 436,
+        "scrollWidth": 334,
+        "clientWidth": 334,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "openScrollWithinPanel": true,
+      "openScrollAboveFooter": true,
+      "openScrollNoHorizontalOverflow": true,
+      "quickScrollHeight": 436,
+      "quickClientHeight": 436,
+      "theme": "light",
+      "accent": "jade",
+      "font": "standard",
+      "density": "standard",
+      "panelBg": "rgb(255, 255, 255)",
+      "projName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 100,
+        "clientWidth": 100,
+        "visible": true
+      },
+      "recentSummary": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "curMain": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 270,
+        "clientWidth": 220,
+        "visible": true
+      },
+      "qName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 217,
+        "clientWidth": 217,
+        "visible": true
+      },
+      "qSub": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 286,
+        "clientWidth": 286,
+        "visible": true
+      },
+      "pathEllipsis": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 692,
+        "clientWidth": 179,
+        "visible": true
+      },
+      "devicePixelRatio": 1,
+      "quickCount": 4,
+      "recentCount": 3,
+      "legacyChipCount": 0,
+      "peekCount": 0
+    },
     "openedEngineering": {
       "type": "engineering",
-      "path": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\projects\\P201_20261218_星河汽车_星河汽车TVC\\04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d",
-      "projectPath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219083819\\projects\\P201_20261218_星河汽车_星河汽车TVC",
+      "path": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219100317\\projects\\P201_20261218_星河汽车_星河汽车TVC\\04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d",
+      "projectPath": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219100317\\projects\\P201_20261218_星河汽车_星河汽车TVC",
       "relPath": "04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d"
     },
     "audit_light_jade": {
       "ok": true,
       "over": [],
+      "activeTab": "note",
+      "tabs": {
+        "active": "note",
+        "noteSelected": true,
+        "openSelected": false,
+        "noteHidden": false,
+        "openHidden": true,
+        "openCount": 4
+      },
       "panelRect": {
         "left": 86,
         "top": 16,
@@ -1358,22 +2069,71 @@
       "panelNoHorizontalOverflow": true,
       "docScrollHeight": 652,
       "docScrollWidth": 462,
-      "footerRect": {
-        "left": 99,
-        "top": 603,
-        "right": 433,
-        "bottom": 623,
-        "height": 20
-      },
+      "footerVisible": false,
+      "footerRequired": false,
+      "footerRect": null,
       "footerWithinPanel": true,
       "footerInViewport": true,
       "footerBottomLeInnerHeight": true,
-      "recentScrollHeight": 161,
-      "recentClientHeight": 161,
+      "recent": {
+        "visible": true,
+        "rect": {
+          "left": 99,
+          "top": 364,
+          "right": 433,
+          "bottom": 623,
+          "width": 334,
+          "height": 259
+        },
+        "scrollHeight": 259,
+        "clientHeight": 259,
+        "scrollWidth": 334,
+        "clientWidth": 334,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "recentScrollHeight": 259,
+      "recentClientHeight": 259,
       "recentNoVerticalOverflow": true,
       "recentScrollable": false,
-      "quickScrollHeight": 105,
-      "quickClientHeight": 105,
+      "recentWithinPanel": true,
+      "noteBoxWithinPanel": true,
+      "textarea": {
+        "height": 112,
+        "minHeight": "112px",
+        "maxHeight": "200px",
+        "scrollHeight": 110,
+        "clientHeight": 110,
+        "valueLength": 0,
+        "withinPanel": true,
+        "width": 318
+      },
+      "openScroll": {
+        "visible": false,
+        "rect": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "openScrollWithinPanel": true,
+      "openScrollAboveFooter": true,
+      "openScrollNoHorizontalOverflow": true,
+      "quickScrollHeight": 0,
+      "quickClientHeight": 0,
       "theme": "light",
       "accent": "jade",
       "font": "standard",
@@ -1385,7 +2145,8 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 100,
-        "clientWidth": 100
+        "clientWidth": 100,
+        "visible": true
       },
       "recentSummary": {
         "overflow": "hidden",
@@ -1393,7 +2154,8 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 316,
-        "clientWidth": 316
+        "clientWidth": 316,
+        "visible": true
       },
       "curMain": {
         "overflow": "hidden",
@@ -1401,15 +2163,221 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 270,
-        "clientWidth": 220
+        "clientWidth": 220,
+        "visible": true
+      },
+      "qName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "qSub": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "pathEllipsis": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
       },
       "devicePixelRatio": 1,
-      "chipsCount": 4,
-      "recentCount": 3
+      "quickCount": 4,
+      "recentCount": 3,
+      "legacyChipCount": 0,
+      "peekCount": 0
+    },
+    "audit_light_jade_open": {
+      "ok": true,
+      "over": [],
+      "activeTab": "open",
+      "tabs": {
+        "active": "open",
+        "noteSelected": false,
+        "openSelected": true,
+        "noteHidden": true,
+        "openHidden": false,
+        "openCount": 4
+      },
+      "panelRect": {
+        "left": 86,
+        "top": 16,
+        "right": 446,
+        "bottom": 636,
+        "width": 360,
+        "height": 620
+      },
+      "innerW": 462,
+      "innerH": 652,
+      "panelScrollHeight": 618,
+      "panelClientHeight": 618,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelScrollTop": 0,
+      "panelNoVerticalOverflow": true,
+      "panelNoHorizontalOverflow": true,
+      "docScrollHeight": 652,
+      "docScrollWidth": 462,
+      "footerVisible": true,
+      "footerRequired": true,
+      "footerRect": {
+        "left": 99,
+        "top": 601,
+        "right": 433,
+        "bottom": 623,
+        "height": 22
+      },
+      "footerWithinPanel": true,
+      "footerInViewport": true,
+      "footerBottomLeInnerHeight": true,
+      "recent": {
+        "visible": false,
+        "rect": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "recentScrollHeight": 0,
+      "recentClientHeight": 0,
+      "recentNoVerticalOverflow": true,
+      "recentScrollable": false,
+      "recentWithinPanel": true,
+      "noteBoxWithinPanel": true,
+      "textarea": {
+        "height": 0,
+        "minHeight": "112px",
+        "maxHeight": "200px",
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "valueLength": 0,
+        "withinPanel": false,
+        "width": 0
+      },
+      "openScroll": {
+        "visible": true,
+        "rect": {
+          "left": 99,
+          "top": 157,
+          "right": 433,
+          "bottom": 593,
+          "width": 334,
+          "height": 436
+        },
+        "scrollHeight": 436,
+        "clientHeight": 436,
+        "scrollWidth": 334,
+        "clientWidth": 334,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "openScrollWithinPanel": true,
+      "openScrollAboveFooter": true,
+      "openScrollNoHorizontalOverflow": true,
+      "quickScrollHeight": 436,
+      "quickClientHeight": 436,
+      "theme": "light",
+      "accent": "jade",
+      "font": "standard",
+      "density": "standard",
+      "panelBg": "rgb(255, 255, 255)",
+      "projName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 100,
+        "clientWidth": 100,
+        "visible": true
+      },
+      "recentSummary": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "curMain": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 270,
+        "clientWidth": 220,
+        "visible": true
+      },
+      "qName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 217,
+        "clientWidth": 217,
+        "visible": true
+      },
+      "qSub": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 286,
+        "clientWidth": 286,
+        "visible": true
+      },
+      "pathEllipsis": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 692,
+        "clientWidth": 179,
+        "visible": true
+      },
+      "devicePixelRatio": 1,
+      "quickCount": 4,
+      "recentCount": 3,
+      "legacyChipCount": 0,
+      "peekCount": 0
     },
     "audit_light_indigo": {
       "ok": true,
       "over": [],
+      "activeTab": "note",
+      "tabs": {
+        "active": "note",
+        "noteSelected": true,
+        "openSelected": false,
+        "noteHidden": false,
+        "openHidden": true,
+        "openCount": 4
+      },
       "panelRect": {
         "left": 86,
         "top": 16,
@@ -1429,22 +2397,71 @@
       "panelNoHorizontalOverflow": true,
       "docScrollHeight": 652,
       "docScrollWidth": 462,
-      "footerRect": {
-        "left": 99,
-        "top": 603,
-        "right": 433,
-        "bottom": 623,
-        "height": 20
-      },
+      "footerVisible": false,
+      "footerRequired": false,
+      "footerRect": null,
       "footerWithinPanel": true,
       "footerInViewport": true,
       "footerBottomLeInnerHeight": true,
-      "recentScrollHeight": 161,
-      "recentClientHeight": 161,
+      "recent": {
+        "visible": true,
+        "rect": {
+          "left": 99,
+          "top": 364,
+          "right": 433,
+          "bottom": 623,
+          "width": 334,
+          "height": 259
+        },
+        "scrollHeight": 259,
+        "clientHeight": 259,
+        "scrollWidth": 334,
+        "clientWidth": 334,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "recentScrollHeight": 259,
+      "recentClientHeight": 259,
       "recentNoVerticalOverflow": true,
       "recentScrollable": false,
-      "quickScrollHeight": 105,
-      "quickClientHeight": 105,
+      "recentWithinPanel": true,
+      "noteBoxWithinPanel": true,
+      "textarea": {
+        "height": 112,
+        "minHeight": "112px",
+        "maxHeight": "200px",
+        "scrollHeight": 110,
+        "clientHeight": 110,
+        "valueLength": 0,
+        "withinPanel": true,
+        "width": 318
+      },
+      "openScroll": {
+        "visible": false,
+        "rect": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "openScrollWithinPanel": true,
+      "openScrollAboveFooter": true,
+      "openScrollNoHorizontalOverflow": true,
+      "quickScrollHeight": 0,
+      "quickClientHeight": 0,
       "theme": "light",
       "accent": "indigo",
       "font": "standard",
@@ -1456,7 +2473,8 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 100,
-        "clientWidth": 100
+        "clientWidth": 100,
+        "visible": true
       },
       "recentSummary": {
         "overflow": "hidden",
@@ -1464,7 +2482,8 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 316,
-        "clientWidth": 316
+        "clientWidth": 316,
+        "visible": true
       },
       "curMain": {
         "overflow": "hidden",
@@ -1472,15 +2491,54 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 270,
-        "clientWidth": 220
+        "clientWidth": 220,
+        "visible": true
+      },
+      "qName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "qSub": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "pathEllipsis": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
       },
       "devicePixelRatio": 1,
-      "chipsCount": 4,
-      "recentCount": 3
+      "quickCount": 4,
+      "recentCount": 3,
+      "legacyChipCount": 0,
+      "peekCount": 0
     },
-    "audit_light_graphite": {
+    "audit_light_indigo_open": {
       "ok": true,
       "over": [],
+      "activeTab": "open",
+      "tabs": {
+        "active": "open",
+        "noteSelected": false,
+        "openSelected": true,
+        "noteHidden": true,
+        "openHidden": false,
+        "openCount": 4
+      },
       "panelRect": {
         "left": 86,
         "top": 16,
@@ -1500,22 +2558,238 @@
       "panelNoHorizontalOverflow": true,
       "docScrollHeight": 652,
       "docScrollWidth": 462,
+      "footerVisible": true,
+      "footerRequired": true,
       "footerRect": {
         "left": 99,
-        "top": 603,
+        "top": 601,
         "right": 433,
         "bottom": 623,
-        "height": 20
+        "height": 22
       },
       "footerWithinPanel": true,
       "footerInViewport": true,
       "footerBottomLeInnerHeight": true,
-      "recentScrollHeight": 161,
-      "recentClientHeight": 161,
+      "recent": {
+        "visible": false,
+        "rect": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "recentScrollHeight": 0,
+      "recentClientHeight": 0,
       "recentNoVerticalOverflow": true,
       "recentScrollable": false,
-      "quickScrollHeight": 105,
-      "quickClientHeight": 105,
+      "recentWithinPanel": true,
+      "noteBoxWithinPanel": true,
+      "textarea": {
+        "height": 0,
+        "minHeight": "112px",
+        "maxHeight": "200px",
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "valueLength": 0,
+        "withinPanel": false,
+        "width": 0
+      },
+      "openScroll": {
+        "visible": true,
+        "rect": {
+          "left": 99,
+          "top": 157,
+          "right": 433,
+          "bottom": 593,
+          "width": 334,
+          "height": 436
+        },
+        "scrollHeight": 436,
+        "clientHeight": 436,
+        "scrollWidth": 334,
+        "clientWidth": 334,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "openScrollWithinPanel": true,
+      "openScrollAboveFooter": true,
+      "openScrollNoHorizontalOverflow": true,
+      "quickScrollHeight": 436,
+      "quickClientHeight": 436,
+      "theme": "light",
+      "accent": "indigo",
+      "font": "standard",
+      "density": "standard",
+      "panelBg": "rgb(255, 255, 255)",
+      "projName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 100,
+        "clientWidth": 100,
+        "visible": true
+      },
+      "recentSummary": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "curMain": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 270,
+        "clientWidth": 220,
+        "visible": true
+      },
+      "qName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 217,
+        "clientWidth": 217,
+        "visible": true
+      },
+      "qSub": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 286,
+        "clientWidth": 286,
+        "visible": true
+      },
+      "pathEllipsis": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 692,
+        "clientWidth": 179,
+        "visible": true
+      },
+      "devicePixelRatio": 1,
+      "quickCount": 4,
+      "recentCount": 3,
+      "legacyChipCount": 0,
+      "peekCount": 0
+    },
+    "audit_light_graphite": {
+      "ok": true,
+      "over": [],
+      "activeTab": "note",
+      "tabs": {
+        "active": "note",
+        "noteSelected": true,
+        "openSelected": false,
+        "noteHidden": false,
+        "openHidden": true,
+        "openCount": 4
+      },
+      "panelRect": {
+        "left": 86,
+        "top": 16,
+        "right": 446,
+        "bottom": 636,
+        "width": 360,
+        "height": 620
+      },
+      "innerW": 462,
+      "innerH": 652,
+      "panelScrollHeight": 618,
+      "panelClientHeight": 618,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelScrollTop": 0,
+      "panelNoVerticalOverflow": true,
+      "panelNoHorizontalOverflow": true,
+      "docScrollHeight": 652,
+      "docScrollWidth": 462,
+      "footerVisible": false,
+      "footerRequired": false,
+      "footerRect": null,
+      "footerWithinPanel": true,
+      "footerInViewport": true,
+      "footerBottomLeInnerHeight": true,
+      "recent": {
+        "visible": true,
+        "rect": {
+          "left": 99,
+          "top": 364,
+          "right": 433,
+          "bottom": 623,
+          "width": 334,
+          "height": 259
+        },
+        "scrollHeight": 259,
+        "clientHeight": 259,
+        "scrollWidth": 334,
+        "clientWidth": 334,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "recentScrollHeight": 259,
+      "recentClientHeight": 259,
+      "recentNoVerticalOverflow": true,
+      "recentScrollable": false,
+      "recentWithinPanel": true,
+      "noteBoxWithinPanel": true,
+      "textarea": {
+        "height": 112,
+        "minHeight": "112px",
+        "maxHeight": "200px",
+        "scrollHeight": 110,
+        "clientHeight": 110,
+        "valueLength": 0,
+        "withinPanel": true,
+        "width": 318
+      },
+      "openScroll": {
+        "visible": false,
+        "rect": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "openScrollWithinPanel": true,
+      "openScrollAboveFooter": true,
+      "openScrollNoHorizontalOverflow": true,
+      "quickScrollHeight": 0,
+      "quickClientHeight": 0,
       "theme": "light",
       "accent": "graphite",
       "font": "standard",
@@ -1527,7 +2801,8 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 100,
-        "clientWidth": 100
+        "clientWidth": 100,
+        "visible": true
       },
       "recentSummary": {
         "overflow": "hidden",
@@ -1535,7 +2810,8 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 316,
-        "clientWidth": 316
+        "clientWidth": 316,
+        "visible": true
       },
       "curMain": {
         "overflow": "hidden",
@@ -1543,15 +2819,54 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 270,
-        "clientWidth": 220
+        "clientWidth": 220,
+        "visible": true
+      },
+      "qName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "qSub": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "pathEllipsis": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
       },
       "devicePixelRatio": 1,
-      "chipsCount": 4,
-      "recentCount": 3
+      "quickCount": 4,
+      "recentCount": 3,
+      "legacyChipCount": 0,
+      "peekCount": 0
     },
-    "audit_dark_jade": {
+    "audit_light_graphite_open": {
       "ok": true,
       "over": [],
+      "activeTab": "open",
+      "tabs": {
+        "active": "open",
+        "noteSelected": false,
+        "openSelected": true,
+        "noteHidden": true,
+        "openHidden": false,
+        "openCount": 4
+      },
       "panelRect": {
         "left": 86,
         "top": 16,
@@ -1571,22 +2886,238 @@
       "panelNoHorizontalOverflow": true,
       "docScrollHeight": 652,
       "docScrollWidth": 462,
+      "footerVisible": true,
+      "footerRequired": true,
       "footerRect": {
         "left": 99,
-        "top": 603,
+        "top": 601,
         "right": 433,
         "bottom": 623,
-        "height": 20
+        "height": 22
       },
       "footerWithinPanel": true,
       "footerInViewport": true,
       "footerBottomLeInnerHeight": true,
-      "recentScrollHeight": 161,
-      "recentClientHeight": 161,
+      "recent": {
+        "visible": false,
+        "rect": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "recentScrollHeight": 0,
+      "recentClientHeight": 0,
       "recentNoVerticalOverflow": true,
       "recentScrollable": false,
-      "quickScrollHeight": 105,
-      "quickClientHeight": 105,
+      "recentWithinPanel": true,
+      "noteBoxWithinPanel": true,
+      "textarea": {
+        "height": 0,
+        "minHeight": "112px",
+        "maxHeight": "200px",
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "valueLength": 0,
+        "withinPanel": false,
+        "width": 0
+      },
+      "openScroll": {
+        "visible": true,
+        "rect": {
+          "left": 99,
+          "top": 157,
+          "right": 433,
+          "bottom": 593,
+          "width": 334,
+          "height": 436
+        },
+        "scrollHeight": 436,
+        "clientHeight": 436,
+        "scrollWidth": 334,
+        "clientWidth": 334,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "openScrollWithinPanel": true,
+      "openScrollAboveFooter": true,
+      "openScrollNoHorizontalOverflow": true,
+      "quickScrollHeight": 436,
+      "quickClientHeight": 436,
+      "theme": "light",
+      "accent": "graphite",
+      "font": "standard",
+      "density": "standard",
+      "panelBg": "rgb(255, 255, 255)",
+      "projName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 100,
+        "clientWidth": 100,
+        "visible": true
+      },
+      "recentSummary": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "curMain": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 270,
+        "clientWidth": 220,
+        "visible": true
+      },
+      "qName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 217,
+        "clientWidth": 217,
+        "visible": true
+      },
+      "qSub": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 286,
+        "clientWidth": 286,
+        "visible": true
+      },
+      "pathEllipsis": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 692,
+        "clientWidth": 179,
+        "visible": true
+      },
+      "devicePixelRatio": 1,
+      "quickCount": 4,
+      "recentCount": 3,
+      "legacyChipCount": 0,
+      "peekCount": 0
+    },
+    "audit_dark_jade": {
+      "ok": true,
+      "over": [],
+      "activeTab": "note",
+      "tabs": {
+        "active": "note",
+        "noteSelected": true,
+        "openSelected": false,
+        "noteHidden": false,
+        "openHidden": true,
+        "openCount": 4
+      },
+      "panelRect": {
+        "left": 86,
+        "top": 16,
+        "right": 446,
+        "bottom": 636,
+        "width": 360,
+        "height": 620
+      },
+      "innerW": 462,
+      "innerH": 652,
+      "panelScrollHeight": 618,
+      "panelClientHeight": 618,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelScrollTop": 0,
+      "panelNoVerticalOverflow": true,
+      "panelNoHorizontalOverflow": true,
+      "docScrollHeight": 652,
+      "docScrollWidth": 462,
+      "footerVisible": false,
+      "footerRequired": false,
+      "footerRect": null,
+      "footerWithinPanel": true,
+      "footerInViewport": true,
+      "footerBottomLeInnerHeight": true,
+      "recent": {
+        "visible": true,
+        "rect": {
+          "left": 99,
+          "top": 364,
+          "right": 433,
+          "bottom": 623,
+          "width": 334,
+          "height": 259
+        },
+        "scrollHeight": 259,
+        "clientHeight": 259,
+        "scrollWidth": 334,
+        "clientWidth": 334,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "recentScrollHeight": 259,
+      "recentClientHeight": 259,
+      "recentNoVerticalOverflow": true,
+      "recentScrollable": false,
+      "recentWithinPanel": true,
+      "noteBoxWithinPanel": true,
+      "textarea": {
+        "height": 112,
+        "minHeight": "112px",
+        "maxHeight": "200px",
+        "scrollHeight": 110,
+        "clientHeight": 110,
+        "valueLength": 0,
+        "withinPanel": true,
+        "width": 318
+      },
+      "openScroll": {
+        "visible": false,
+        "rect": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "openScrollWithinPanel": true,
+      "openScrollAboveFooter": true,
+      "openScrollNoHorizontalOverflow": true,
+      "quickScrollHeight": 0,
+      "quickClientHeight": 0,
       "theme": "dark",
       "accent": "jade",
       "font": "standard",
@@ -1598,7 +3129,8 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 100,
-        "clientWidth": 100
+        "clientWidth": 100,
+        "visible": true
       },
       "recentSummary": {
         "overflow": "hidden",
@@ -1606,7 +3138,8 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 316,
-        "clientWidth": 316
+        "clientWidth": 316,
+        "visible": true
       },
       "curMain": {
         "overflow": "hidden",
@@ -1614,15 +3147,54 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 270,
-        "clientWidth": 220
+        "clientWidth": 220,
+        "visible": true
+      },
+      "qName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "qSub": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "pathEllipsis": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
       },
       "devicePixelRatio": 1,
-      "chipsCount": 4,
-      "recentCount": 3
+      "quickCount": 4,
+      "recentCount": 3,
+      "legacyChipCount": 0,
+      "peekCount": 0
     },
-    "audit_dark_indigo": {
+    "audit_dark_jade_open": {
       "ok": true,
       "over": [],
+      "activeTab": "open",
+      "tabs": {
+        "active": "open",
+        "noteSelected": false,
+        "openSelected": true,
+        "noteHidden": true,
+        "openHidden": false,
+        "openCount": 4
+      },
       "panelRect": {
         "left": 86,
         "top": 16,
@@ -1642,22 +3214,238 @@
       "panelNoHorizontalOverflow": true,
       "docScrollHeight": 652,
       "docScrollWidth": 462,
+      "footerVisible": true,
+      "footerRequired": true,
       "footerRect": {
         "left": 99,
-        "top": 603,
+        "top": 601,
         "right": 433,
         "bottom": 623,
-        "height": 20
+        "height": 22
       },
       "footerWithinPanel": true,
       "footerInViewport": true,
       "footerBottomLeInnerHeight": true,
-      "recentScrollHeight": 161,
-      "recentClientHeight": 161,
+      "recent": {
+        "visible": false,
+        "rect": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "recentScrollHeight": 0,
+      "recentClientHeight": 0,
       "recentNoVerticalOverflow": true,
       "recentScrollable": false,
-      "quickScrollHeight": 105,
-      "quickClientHeight": 105,
+      "recentWithinPanel": true,
+      "noteBoxWithinPanel": true,
+      "textarea": {
+        "height": 0,
+        "minHeight": "112px",
+        "maxHeight": "200px",
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "valueLength": 0,
+        "withinPanel": false,
+        "width": 0
+      },
+      "openScroll": {
+        "visible": true,
+        "rect": {
+          "left": 99,
+          "top": 157,
+          "right": 433,
+          "bottom": 593,
+          "width": 334,
+          "height": 436
+        },
+        "scrollHeight": 436,
+        "clientHeight": 436,
+        "scrollWidth": 334,
+        "clientWidth": 334,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "openScrollWithinPanel": true,
+      "openScrollAboveFooter": true,
+      "openScrollNoHorizontalOverflow": true,
+      "quickScrollHeight": 436,
+      "quickClientHeight": 436,
+      "theme": "dark",
+      "accent": "jade",
+      "font": "standard",
+      "density": "standard",
+      "panelBg": "rgb(26, 27, 30)",
+      "projName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 100,
+        "clientWidth": 100,
+        "visible": true
+      },
+      "recentSummary": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "curMain": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 270,
+        "clientWidth": 220,
+        "visible": true
+      },
+      "qName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 217,
+        "clientWidth": 217,
+        "visible": true
+      },
+      "qSub": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 286,
+        "clientWidth": 286,
+        "visible": true
+      },
+      "pathEllipsis": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 692,
+        "clientWidth": 179,
+        "visible": true
+      },
+      "devicePixelRatio": 1,
+      "quickCount": 4,
+      "recentCount": 3,
+      "legacyChipCount": 0,
+      "peekCount": 0
+    },
+    "audit_dark_indigo": {
+      "ok": true,
+      "over": [],
+      "activeTab": "note",
+      "tabs": {
+        "active": "note",
+        "noteSelected": true,
+        "openSelected": false,
+        "noteHidden": false,
+        "openHidden": true,
+        "openCount": 4
+      },
+      "panelRect": {
+        "left": 86,
+        "top": 16,
+        "right": 446,
+        "bottom": 636,
+        "width": 360,
+        "height": 620
+      },
+      "innerW": 462,
+      "innerH": 652,
+      "panelScrollHeight": 618,
+      "panelClientHeight": 618,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelScrollTop": 0,
+      "panelNoVerticalOverflow": true,
+      "panelNoHorizontalOverflow": true,
+      "docScrollHeight": 652,
+      "docScrollWidth": 462,
+      "footerVisible": false,
+      "footerRequired": false,
+      "footerRect": null,
+      "footerWithinPanel": true,
+      "footerInViewport": true,
+      "footerBottomLeInnerHeight": true,
+      "recent": {
+        "visible": true,
+        "rect": {
+          "left": 99,
+          "top": 364,
+          "right": 433,
+          "bottom": 623,
+          "width": 334,
+          "height": 259
+        },
+        "scrollHeight": 259,
+        "clientHeight": 259,
+        "scrollWidth": 334,
+        "clientWidth": 334,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "recentScrollHeight": 259,
+      "recentClientHeight": 259,
+      "recentNoVerticalOverflow": true,
+      "recentScrollable": false,
+      "recentWithinPanel": true,
+      "noteBoxWithinPanel": true,
+      "textarea": {
+        "height": 112,
+        "minHeight": "112px",
+        "maxHeight": "200px",
+        "scrollHeight": 110,
+        "clientHeight": 110,
+        "valueLength": 0,
+        "withinPanel": true,
+        "width": 318
+      },
+      "openScroll": {
+        "visible": false,
+        "rect": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "openScrollWithinPanel": true,
+      "openScrollAboveFooter": true,
+      "openScrollNoHorizontalOverflow": true,
+      "quickScrollHeight": 0,
+      "quickClientHeight": 0,
       "theme": "dark",
       "accent": "indigo",
       "font": "standard",
@@ -1669,7 +3457,8 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 100,
-        "clientWidth": 100
+        "clientWidth": 100,
+        "visible": true
       },
       "recentSummary": {
         "overflow": "hidden",
@@ -1677,7 +3466,8 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 316,
-        "clientWidth": 316
+        "clientWidth": 316,
+        "visible": true
       },
       "curMain": {
         "overflow": "hidden",
@@ -1685,15 +3475,54 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 270,
-        "clientWidth": 220
+        "clientWidth": 220,
+        "visible": true
+      },
+      "qName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "qSub": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "pathEllipsis": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
       },
       "devicePixelRatio": 1,
-      "chipsCount": 4,
-      "recentCount": 3
+      "quickCount": 4,
+      "recentCount": 3,
+      "legacyChipCount": 0,
+      "peekCount": 0
     },
-    "audit_dark_graphite": {
+    "audit_dark_indigo_open": {
       "ok": true,
       "over": [],
+      "activeTab": "open",
+      "tabs": {
+        "active": "open",
+        "noteSelected": false,
+        "openSelected": true,
+        "noteHidden": true,
+        "openHidden": false,
+        "openCount": 4
+      },
       "panelRect": {
         "left": 86,
         "top": 16,
@@ -1713,22 +3542,238 @@
       "panelNoHorizontalOverflow": true,
       "docScrollHeight": 652,
       "docScrollWidth": 462,
+      "footerVisible": true,
+      "footerRequired": true,
       "footerRect": {
         "left": 99,
-        "top": 603,
+        "top": 601,
         "right": 433,
         "bottom": 623,
-        "height": 20
+        "height": 22
       },
       "footerWithinPanel": true,
       "footerInViewport": true,
       "footerBottomLeInnerHeight": true,
-      "recentScrollHeight": 161,
-      "recentClientHeight": 161,
+      "recent": {
+        "visible": false,
+        "rect": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "recentScrollHeight": 0,
+      "recentClientHeight": 0,
       "recentNoVerticalOverflow": true,
       "recentScrollable": false,
-      "quickScrollHeight": 105,
-      "quickClientHeight": 105,
+      "recentWithinPanel": true,
+      "noteBoxWithinPanel": true,
+      "textarea": {
+        "height": 0,
+        "minHeight": "112px",
+        "maxHeight": "200px",
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "valueLength": 0,
+        "withinPanel": false,
+        "width": 0
+      },
+      "openScroll": {
+        "visible": true,
+        "rect": {
+          "left": 99,
+          "top": 157,
+          "right": 433,
+          "bottom": 593,
+          "width": 334,
+          "height": 436
+        },
+        "scrollHeight": 436,
+        "clientHeight": 436,
+        "scrollWidth": 334,
+        "clientWidth": 334,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "openScrollWithinPanel": true,
+      "openScrollAboveFooter": true,
+      "openScrollNoHorizontalOverflow": true,
+      "quickScrollHeight": 436,
+      "quickClientHeight": 436,
+      "theme": "dark",
+      "accent": "indigo",
+      "font": "standard",
+      "density": "standard",
+      "panelBg": "rgb(26, 27, 30)",
+      "projName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 100,
+        "clientWidth": 100,
+        "visible": true
+      },
+      "recentSummary": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "curMain": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 270,
+        "clientWidth": 220,
+        "visible": true
+      },
+      "qName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 217,
+        "clientWidth": 217,
+        "visible": true
+      },
+      "qSub": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 286,
+        "clientWidth": 286,
+        "visible": true
+      },
+      "pathEllipsis": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 692,
+        "clientWidth": 179,
+        "visible": true
+      },
+      "devicePixelRatio": 1,
+      "quickCount": 4,
+      "recentCount": 3,
+      "legacyChipCount": 0,
+      "peekCount": 0
+    },
+    "audit_dark_graphite": {
+      "ok": true,
+      "over": [],
+      "activeTab": "note",
+      "tabs": {
+        "active": "note",
+        "noteSelected": true,
+        "openSelected": false,
+        "noteHidden": false,
+        "openHidden": true,
+        "openCount": 4
+      },
+      "panelRect": {
+        "left": 86,
+        "top": 16,
+        "right": 446,
+        "bottom": 636,
+        "width": 360,
+        "height": 620
+      },
+      "innerW": 462,
+      "innerH": 652,
+      "panelScrollHeight": 618,
+      "panelClientHeight": 618,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelScrollTop": 0,
+      "panelNoVerticalOverflow": true,
+      "panelNoHorizontalOverflow": true,
+      "docScrollHeight": 652,
+      "docScrollWidth": 462,
+      "footerVisible": false,
+      "footerRequired": false,
+      "footerRect": null,
+      "footerWithinPanel": true,
+      "footerInViewport": true,
+      "footerBottomLeInnerHeight": true,
+      "recent": {
+        "visible": true,
+        "rect": {
+          "left": 99,
+          "top": 364,
+          "right": 433,
+          "bottom": 623,
+          "width": 334,
+          "height": 259
+        },
+        "scrollHeight": 259,
+        "clientHeight": 259,
+        "scrollWidth": 334,
+        "clientWidth": 334,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "recentScrollHeight": 259,
+      "recentClientHeight": 259,
+      "recentNoVerticalOverflow": true,
+      "recentScrollable": false,
+      "recentWithinPanel": true,
+      "noteBoxWithinPanel": true,
+      "textarea": {
+        "height": 112,
+        "minHeight": "112px",
+        "maxHeight": "200px",
+        "scrollHeight": 110,
+        "clientHeight": 110,
+        "valueLength": 0,
+        "withinPanel": true,
+        "width": 318
+      },
+      "openScroll": {
+        "visible": false,
+        "rect": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "openScrollWithinPanel": true,
+      "openScrollAboveFooter": true,
+      "openScrollNoHorizontalOverflow": true,
+      "quickScrollHeight": 0,
+      "quickClientHeight": 0,
       "theme": "dark",
       "accent": "graphite",
       "font": "standard",
@@ -1740,7 +3785,8 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 100,
-        "clientWidth": 100
+        "clientWidth": 100,
+        "visible": true
       },
       "recentSummary": {
         "overflow": "hidden",
@@ -1748,7 +3794,8 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 316,
-        "clientWidth": 316
+        "clientWidth": 316,
+        "visible": true
       },
       "curMain": {
         "overflow": "hidden",
@@ -1756,11 +3803,208 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 270,
-        "clientWidth": 220
+        "clientWidth": 220,
+        "visible": true
+      },
+      "qName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "qSub": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "pathEllipsis": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
       },
       "devicePixelRatio": 1,
-      "chipsCount": 4,
-      "recentCount": 3
+      "quickCount": 4,
+      "recentCount": 3,
+      "legacyChipCount": 0,
+      "peekCount": 0
+    },
+    "audit_dark_graphite_open": {
+      "ok": true,
+      "over": [],
+      "activeTab": "open",
+      "tabs": {
+        "active": "open",
+        "noteSelected": false,
+        "openSelected": true,
+        "noteHidden": true,
+        "openHidden": false,
+        "openCount": 4
+      },
+      "panelRect": {
+        "left": 86,
+        "top": 16,
+        "right": 446,
+        "bottom": 636,
+        "width": 360,
+        "height": 620
+      },
+      "innerW": 462,
+      "innerH": 652,
+      "panelScrollHeight": 618,
+      "panelClientHeight": 618,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelScrollTop": 0,
+      "panelNoVerticalOverflow": true,
+      "panelNoHorizontalOverflow": true,
+      "docScrollHeight": 652,
+      "docScrollWidth": 462,
+      "footerVisible": true,
+      "footerRequired": true,
+      "footerRect": {
+        "left": 99,
+        "top": 601,
+        "right": 433,
+        "bottom": 623,
+        "height": 22
+      },
+      "footerWithinPanel": true,
+      "footerInViewport": true,
+      "footerBottomLeInnerHeight": true,
+      "recent": {
+        "visible": false,
+        "rect": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "recentScrollHeight": 0,
+      "recentClientHeight": 0,
+      "recentNoVerticalOverflow": true,
+      "recentScrollable": false,
+      "recentWithinPanel": true,
+      "noteBoxWithinPanel": true,
+      "textarea": {
+        "height": 0,
+        "minHeight": "112px",
+        "maxHeight": "200px",
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "valueLength": 0,
+        "withinPanel": false,
+        "width": 0
+      },
+      "openScroll": {
+        "visible": true,
+        "rect": {
+          "left": 99,
+          "top": 157,
+          "right": 433,
+          "bottom": 593,
+          "width": 334,
+          "height": 436
+        },
+        "scrollHeight": 436,
+        "clientHeight": 436,
+        "scrollWidth": 334,
+        "clientWidth": 334,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "openScrollWithinPanel": true,
+      "openScrollAboveFooter": true,
+      "openScrollNoHorizontalOverflow": true,
+      "quickScrollHeight": 436,
+      "quickClientHeight": 436,
+      "theme": "dark",
+      "accent": "graphite",
+      "font": "standard",
+      "density": "standard",
+      "panelBg": "rgb(26, 27, 30)",
+      "projName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 100,
+        "clientWidth": 100,
+        "visible": true
+      },
+      "recentSummary": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "curMain": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 270,
+        "clientWidth": 220,
+        "visible": true
+      },
+      "qName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 217,
+        "clientWidth": 217,
+        "visible": true
+      },
+      "qSub": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 286,
+        "clientWidth": 286,
+        "visible": true
+      },
+      "pathEllipsis": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 692,
+        "clientWidth": 179,
+        "visible": true
+      },
+      "devicePixelRatio": 1,
+      "quickCount": 4,
+      "recentCount": 3,
+      "legacyChipCount": 0,
+      "peekCount": 0
     },
     "themeAudit": {
       "backgrounds": {
@@ -1776,6 +4020,15 @@
     "audit_long_xlarge": {
       "ok": true,
       "over": [],
+      "activeTab": "note",
+      "tabs": {
+        "active": "note",
+        "noteSelected": true,
+        "openSelected": false,
+        "noteHidden": false,
+        "openHidden": true,
+        "openCount": 6
+      },
       "panelRect": {
         "left": 86,
         "top": 16,
@@ -1795,22 +4048,71 @@
       "panelNoHorizontalOverflow": true,
       "docScrollHeight": 652,
       "docScrollWidth": 462,
-      "footerRect": {
-        "left": 104,
-        "top": 595,
-        "right": 428,
-        "bottom": 618,
-        "height": 23
-      },
+      "footerVisible": false,
+      "footerRequired": false,
+      "footerRect": null,
       "footerWithinPanel": true,
       "footerInViewport": true,
       "footerBottomLeInnerHeight": true,
-      "recentScrollHeight": 175,
-      "recentClientHeight": 175,
+      "recent": {
+        "visible": true,
+        "rect": {
+          "left": 104,
+          "top": 398,
+          "right": 428,
+          "bottom": 618,
+          "width": 324,
+          "height": 220
+        },
+        "scrollHeight": 220,
+        "clientHeight": 220,
+        "scrollWidth": 324,
+        "clientWidth": 324,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "recentScrollHeight": 220,
+      "recentClientHeight": 220,
       "recentNoVerticalOverflow": true,
       "recentScrollable": false,
-      "quickScrollHeight": 28,
-      "quickClientHeight": 28,
+      "recentWithinPanel": true,
+      "noteBoxWithinPanel": true,
+      "textarea": {
+        "height": 112,
+        "minHeight": "112px",
+        "maxHeight": "200px",
+        "scrollHeight": 110,
+        "clientHeight": 110,
+        "valueLength": 0,
+        "withinPanel": true,
+        "width": 308
+      },
+      "openScroll": {
+        "visible": false,
+        "rect": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "openScrollWithinPanel": true,
+      "openScrollAboveFooter": true,
+      "openScrollNoHorizontalOverflow": true,
+      "quickScrollHeight": 0,
+      "quickClientHeight": 0,
       "theme": "light",
       "accent": "jade",
       "font": "xlarge",
@@ -1822,7 +4124,8 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 527,
-        "clientWidth": 132
+        "clientWidth": 132,
+        "visible": true
       },
       "recentSummary": {
         "overflow": "hidden",
@@ -1830,7 +4133,8 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 1274,
-        "clientWidth": 302
+        "clientWidth": 302,
+        "visible": true
       },
       "curMain": {
         "overflow": "hidden",
@@ -1838,15 +4142,54 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 508,
-        "clientWidth": 204
+        "clientWidth": 204,
+        "visible": true
+      },
+      "qName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "qSub": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "pathEllipsis": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
       },
       "devicePixelRatio": 1,
-      "chipsCount": 1,
-      "recentCount": 1
+      "quickCount": 6,
+      "recentCount": 3,
+      "legacyChipCount": 0,
+      "peekCount": 0
     },
-    "audit_long_dark_compact": {
+    "audit_long_xlarge_open": {
       "ok": true,
       "over": [],
+      "activeTab": "open",
+      "tabs": {
+        "active": "open",
+        "noteSelected": false,
+        "openSelected": true,
+        "noteHidden": true,
+        "openHidden": false,
+        "openCount": 6
+      },
       "panelRect": {
         "left": 86,
         "top": 16,
@@ -1866,22 +4209,238 @@
       "panelNoHorizontalOverflow": true,
       "docScrollHeight": 652,
       "docScrollWidth": 462,
+      "footerVisible": true,
+      "footerRequired": true,
       "footerRect": {
-        "left": 98,
-        "top": 604,
-        "right": 434,
-        "bottom": 624,
-        "height": 20
+        "left": 104,
+        "top": 593,
+        "right": 428,
+        "bottom": 618,
+        "height": 25
       },
       "footerWithinPanel": true,
       "footerInViewport": true,
       "footerBottomLeInnerHeight": true,
-      "recentScrollHeight": 253,
-      "recentClientHeight": 253,
+      "recent": {
+        "visible": false,
+        "rect": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "recentScrollHeight": 0,
+      "recentClientHeight": 0,
       "recentNoVerticalOverflow": true,
       "recentScrollable": false,
-      "quickScrollHeight": 24,
-      "quickClientHeight": 24,
+      "recentWithinPanel": true,
+      "noteBoxWithinPanel": true,
+      "textarea": {
+        "height": 0,
+        "minHeight": "112px",
+        "maxHeight": "200px",
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "valueLength": 0,
+        "withinPanel": false,
+        "width": 0
+      },
+      "openScroll": {
+        "visible": true,
+        "rect": {
+          "left": 104,
+          "top": 184,
+          "right": 428,
+          "bottom": 585,
+          "width": 324,
+          "height": 401
+        },
+        "scrollHeight": 441,
+        "clientHeight": 401,
+        "scrollWidth": 316,
+        "clientWidth": 316,
+        "scrollTop": 0,
+        "noVerticalOverflow": false,
+        "noHorizontalOverflow": true,
+        "scrollable": true
+      },
+      "openScrollWithinPanel": true,
+      "openScrollAboveFooter": true,
+      "openScrollNoHorizontalOverflow": true,
+      "quickScrollHeight": 441,
+      "quickClientHeight": 401,
+      "theme": "light",
+      "accent": "jade",
+      "font": "xlarge",
+      "density": "relaxed",
+      "panelBg": "rgb(255, 255, 255)",
+      "projName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 527,
+        "clientWidth": 132,
+        "visible": true
+      },
+      "recentSummary": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "curMain": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 508,
+        "clientWidth": 204,
+        "visible": true
+      },
+      "qName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 438,
+        "clientWidth": 176,
+        "visible": true
+      },
+      "qSub": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 268,
+        "clientWidth": 268,
+        "visible": true
+      },
+      "pathEllipsis": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 1327,
+        "clientWidth": 149,
+        "visible": true
+      },
+      "devicePixelRatio": 1,
+      "quickCount": 6,
+      "recentCount": 3,
+      "legacyChipCount": 0,
+      "peekCount": 0
+    },
+    "audit_long_dark_compact": {
+      "ok": true,
+      "over": [],
+      "activeTab": "note",
+      "tabs": {
+        "active": "note",
+        "noteSelected": true,
+        "openSelected": false,
+        "noteHidden": false,
+        "openHidden": true,
+        "openCount": 6
+      },
+      "panelRect": {
+        "left": 86,
+        "top": 16,
+        "right": 446,
+        "bottom": 636,
+        "width": 360,
+        "height": 620
+      },
+      "innerW": 462,
+      "innerH": 652,
+      "panelScrollHeight": 618,
+      "panelClientHeight": 618,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelScrollTop": 0,
+      "panelNoVerticalOverflow": true,
+      "panelNoHorizontalOverflow": true,
+      "docScrollHeight": 652,
+      "docScrollWidth": 462,
+      "footerVisible": false,
+      "footerRequired": false,
+      "footerRect": null,
+      "footerWithinPanel": true,
+      "footerInViewport": true,
+      "footerBottomLeInnerHeight": true,
+      "recent": {
+        "visible": true,
+        "rect": {
+          "left": 98,
+          "top": 357,
+          "right": 434,
+          "bottom": 624,
+          "width": 336,
+          "height": 267
+        },
+        "scrollHeight": 267,
+        "clientHeight": 267,
+        "scrollWidth": 336,
+        "clientWidth": 336,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "recentScrollHeight": 267,
+      "recentClientHeight": 267,
+      "recentNoVerticalOverflow": true,
+      "recentScrollable": false,
+      "recentWithinPanel": true,
+      "noteBoxWithinPanel": true,
+      "textarea": {
+        "height": 112,
+        "minHeight": "112px",
+        "maxHeight": "200px",
+        "scrollHeight": 110,
+        "clientHeight": 110,
+        "valueLength": 0,
+        "withinPanel": true,
+        "width": 320
+      },
+      "openScroll": {
+        "visible": false,
+        "rect": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "openScrollWithinPanel": true,
+      "openScrollAboveFooter": true,
+      "openScrollNoHorizontalOverflow": true,
+      "quickScrollHeight": 0,
+      "quickClientHeight": 0,
       "theme": "dark",
       "accent": "indigo",
       "font": "standard",
@@ -1893,7 +4452,8 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 471,
-        "clientWidth": 160
+        "clientWidth": 160,
+        "visible": true
       },
       "recentSummary": {
         "overflow": "hidden",
@@ -1901,7 +4461,8 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 1138,
-        "clientWidth": 320
+        "clientWidth": 320,
+        "visible": true
       },
       "curMain": {
         "overflow": "hidden",
@@ -1909,16 +4470,213 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 453,
-        "clientWidth": 222
+        "clientWidth": 222,
+        "visible": true
+      },
+      "qName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "qSub": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "pathEllipsis": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
       },
       "devicePixelRatio": 1,
-      "chipsCount": 1,
-      "recentCount": 1
+      "quickCount": 6,
+      "recentCount": 3,
+      "legacyChipCount": 0,
+      "peekCount": 0
+    },
+    "audit_long_dark_compact_open": {
+      "ok": true,
+      "over": [],
+      "activeTab": "open",
+      "tabs": {
+        "active": "open",
+        "noteSelected": false,
+        "openSelected": true,
+        "noteHidden": true,
+        "openHidden": false,
+        "openCount": 6
+      },
+      "panelRect": {
+        "left": 86,
+        "top": 16,
+        "right": 446,
+        "bottom": 636,
+        "width": 360,
+        "height": 620
+      },
+      "innerW": 462,
+      "innerH": 652,
+      "panelScrollHeight": 618,
+      "panelClientHeight": 618,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelScrollTop": 0,
+      "panelNoVerticalOverflow": true,
+      "panelNoHorizontalOverflow": true,
+      "docScrollHeight": 652,
+      "docScrollWidth": 462,
+      "footerVisible": true,
+      "footerRequired": true,
+      "footerRect": {
+        "left": 98,
+        "top": 602,
+        "right": 434,
+        "bottom": 624,
+        "height": 22
+      },
+      "footerWithinPanel": true,
+      "footerInViewport": true,
+      "footerBottomLeInnerHeight": true,
+      "recent": {
+        "visible": false,
+        "rect": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "recentScrollHeight": 0,
+      "recentClientHeight": 0,
+      "recentNoVerticalOverflow": true,
+      "recentScrollable": false,
+      "recentWithinPanel": true,
+      "noteBoxWithinPanel": true,
+      "textarea": {
+        "height": 0,
+        "minHeight": "112px",
+        "maxHeight": "200px",
+        "scrollHeight": 0,
+        "clientHeight": 0,
+        "valueLength": 0,
+        "withinPanel": false,
+        "width": 0
+      },
+      "openScroll": {
+        "visible": true,
+        "rect": {
+          "left": 98,
+          "top": 152,
+          "right": 434,
+          "bottom": 594,
+          "width": 336,
+          "height": 442
+        },
+        "scrollHeight": 442,
+        "clientHeight": 442,
+        "scrollWidth": 336,
+        "clientWidth": 336,
+        "scrollTop": 0,
+        "noVerticalOverflow": true,
+        "noHorizontalOverflow": true,
+        "scrollable": false
+      },
+      "openScrollWithinPanel": true,
+      "openScrollAboveFooter": true,
+      "openScrollNoHorizontalOverflow": true,
+      "quickScrollHeight": 442,
+      "quickClientHeight": 442,
+      "theme": "dark",
+      "accent": "indigo",
+      "font": "standard",
+      "density": "compact",
+      "panelBg": "rgb(26, 27, 30)",
+      "projName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 471,
+        "clientWidth": 160,
+        "visible": true
+      },
+      "recentSummary": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "visible": false
+      },
+      "curMain": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 453,
+        "clientWidth": 222,
+        "visible": true
+      },
+      "qName": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 391,
+        "clientWidth": 196,
+        "visible": true
+      },
+      "qSub": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 288,
+        "clientWidth": 288,
+        "visible": true
+      },
+      "pathEllipsis": {
+        "overflow": "hidden",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "whiteSpace": "nowrap",
+        "scrollWidth": 1132,
+        "clientWidth": 181,
+        "visible": true
+      },
+      "devicePixelRatio": 1,
+      "quickCount": 6,
+      "recentCount": 3,
+      "legacyChipCount": 0,
+      "peekCount": 0
     },
     "ballLightClean": {
       "panelOpen": false,
-      "hovered": false,
-      "peekHidden": true,
+      "hoveredField": false,
+      "peekCount": 0,
       "toastHidden": true,
       "rootClass": "qn-root",
       "innerWidth": 76,
@@ -1935,8 +4693,8 @@
     },
     "ballDarkClean": {
       "panelOpen": false,
-      "hovered": false,
-      "peekHidden": true,
+      "hoveredField": false,
+      "peekCount": 0,
       "toastHidden": true,
       "rootClass": "qn-root",
       "innerWidth": 76,
@@ -1952,5 +4710,5 @@
       "pointerEvents": "auto"
     }
   },
-  "finishedAt": "2026-12-19T08:39:01.154Z"
+  "finishedAt": "2026-12-19T10:04:10.992Z"
 }

@@ -6,7 +6,7 @@
  *  - 备注追加（保留原多行，\n 另起一行、不带时间戳）与 2000 字上限；
  *  - 最近备注（noteUpdatedAt 优先、同一工程一条、最多 3 条、摘要取最后一个非空行）；
  *  - 工程备忘.txt 文本生成（与三端插件格式一致）；
- *  - 悬浮球位置夹取（多显示器可见区域）与面板 / peek 展开布局计算。
+ *  - 悬浮球位置夹取（多显示器可见区域）与面板展开布局计算。
  */
 
 var pathMod = require('path');
@@ -25,10 +25,6 @@ var PANEL_W = 360;
 var PANEL_H = 620;
 var PANEL_GAP = 10;
 var PANEL_SHADOW_PAD = 16;
-var PEEK_W = 200;
-var PEEK_H = 88;
-var PEEK_GAP = 8;
-var PEEK_SHADOW_PAD = 12;
 
 function pad2(n) { return String(n).padStart(2, '0'); }
 function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
@@ -369,7 +365,7 @@ function buildMemoText(items) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 悬浮球位置与面板 / peek 布局（多显示器工作区）                         */
+/* 悬浮球位置与面板布局（多显示器工作区）                          */
 /* ------------------------------------------------------------------ */
 
 function normalizeAreas(workAreas) {
@@ -474,8 +470,8 @@ function localRect(rect, win) {
   return { left: Math.round(rect.x - win.x), top: Math.round(rect.y - win.y), width: Math.round(rect.w), height: Math.round(rect.h) };
 }
 
-/* mode: 'closed' | 'hover' | 'open'。返回窗口屏幕坐标 + 内部元素相对窗口的坐标。
- * 球外框（76×76，含 60px 球与 8px 阴影边）在任何模式下屏幕位置都不变。 */
+/* mode: 'closed' | 'open'。返回窗口屏幕坐标 + 内部元素相对窗口的坐标。
+ * 球外框（76×76，含 60px 球与 8px 阴影边）在关闭态屏幕位置不变；无悬停卡片扩展。 */
 function computeLayout(opts) {
   var o = opts || {};
   var areas = normalizeAreas(o.workAreas);
@@ -485,11 +481,10 @@ function computeLayout(opts) {
   var ballPos = clampBallPos(rawPos, areas, primary);
   var wa = pickWorkAreaForBall(ballPos, areas, primary) || { x: 0, y: 0, width: 1920, height: 1040 };
   var ballOuter = { x: ballPos.x, y: ballPos.y, w: BALL_WINDOW_SIZE, h: BALL_WINDOW_SIZE };
-  var mode = o.mode === 'open' ? 'open' : (o.mode === 'hover' ? 'hover' : 'closed');
+  var mode = o.mode === 'open' ? 'open' : 'closed';
   var win = { x: ballPos.x, y: ballPos.y, w: BALL_WINDOW_SIZE, h: BALL_WINDOW_SIZE };
   var side = 'right';
   var panel = null;
-  var peek = null;
 
   if (mode === 'open') {
     var maxPanelH = Math.max(180, wa.height - PANEL_SHADOW_PAD * 2);
@@ -511,24 +506,6 @@ function computeLayout(opts) {
     var panelExpanded = { x: panelX - PANEL_SHADOW_PAD, y: panelY - PANEL_SHADOW_PAD, w: PANEL_W + PANEL_SHADOW_PAD * 2, h: panelH + PANEL_SHADOW_PAD * 2 };
     win = unionRects([ballOuter, panelExpanded]);
     panel = localRect(panelVisual, win);
-  } else if (mode === 'hover') {
-    var needP = PEEK_W + PEEK_GAP + PEEK_SHADOW_PAD;
-    var spaceR = (wa.x + wa.width) - (ballOuter.x + ballOuter.w);
-    var spaceL = ballOuter.x - wa.x;
-    if (spaceR >= needP) side = 'right';
-    else if (spaceL >= needP) side = 'left';
-    else side = spaceR >= spaceL ? 'right' : 'left';
-    var peekX = side === 'right' ? ballOuter.x + ballOuter.w + PEEK_GAP : ballOuter.x - PEEK_GAP - PEEK_W;
-    var pMinX = wa.x + PEEK_SHADOW_PAD;
-    var pMaxX = wa.x + wa.width - PEEK_W - PEEK_SHADOW_PAD;
-    peekX = pMaxX >= pMinX ? clamp(peekX, pMinX, pMaxX) : wa.x;
-    var pMinY = wa.y + PEEK_SHADOW_PAD;
-    var pMaxY = wa.y + wa.height - PEEK_H - PEEK_SHADOW_PAD;
-    var peekY = pMaxY >= pMinY ? clamp(ballOuter.y + (BALL_WINDOW_SIZE - PEEK_H) / 2, pMinY, pMaxY) : wa.y;
-    var peekVisual = { x: peekX, y: peekY, w: PEEK_W, h: PEEK_H };
-    var peekExpanded = { x: peekX - PEEK_SHADOW_PAD, y: peekY - PEEK_SHADOW_PAD, w: PEEK_W + PEEK_SHADOW_PAD * 2, h: PEEK_H + PEEK_SHADOW_PAD * 2 };
-    win = unionRects([ballOuter, peekExpanded]);
-    peek = localRect(peekVisual, win);
   } else {
     win = { x: ballPos.x, y: ballPos.y, w: BALL_WINDOW_SIZE, h: BALL_WINDOW_SIZE };
   }
@@ -540,8 +517,7 @@ function computeLayout(opts) {
     workArea: { x: wa.x, y: wa.y, width: wa.width, height: wa.height },
     window: { x: Math.round(win.x), y: Math.round(win.y), width: Math.round(win.w), height: Math.round(win.h) },
     ball: localRect(ballOuter, win),
-    panel: panel,
-    peek: peek
+    panel: panel
   };
 }
 
@@ -567,8 +543,6 @@ module.exports = {
   BALL_PAD: BALL_PAD,
   PANEL_W: PANEL_W,
   PANEL_H: PANEL_H,
-  PEEK_W: PEEK_W,
-  PEEK_H: PEEK_H,
   normalizeHost: normalizeHost,
   hostLabel: hostLabel,
   parseTimestampMs: parseTimestampMs,

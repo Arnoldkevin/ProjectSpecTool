@@ -115,6 +115,7 @@ async function runRegression(ctx) {
   async function grabDom() {
     return await qjs('(' + (function () {
       function txt(sel) { var el = document.querySelector(sel); return el ? el.textContent.trim() : ''; }
+      function visible(sel) { var el = document.querySelector(sel); if (!el) return false; var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }
       var panel = document.getElementById('qn-panel');
       var sel = document.getElementById('qn-target');
       var ta = document.getElementById('qn-note-input');
@@ -125,11 +126,16 @@ async function runRegression(ctx) {
       var menu = document.getElementById('qn-switch-menu');
       return {
         panelHidden: panel.hidden,
+        tabs: window.__qn.tabs(),
+        activeTab: window.__qn.tab(),
+        notePanelHidden: document.getElementById('qn-tab-panel-note').hidden,
+        openPanelHidden: document.getElementById('qn-tab-panel-open').hidden,
         projName: txt('#qn-proj-name'),
         projId: txt('#qn-proj-id'),
         projIdHidden: document.getElementById('qn-proj-id').hidden,
         pathText: txt('#qn-path'),
         pathEmpty: document.getElementById('qn-path').classList.contains('is-empty'),
+        pathRowVisible: visible('#qn-path-row'),
         inactiveHidden: document.getElementById('qn-inactive-hint').hidden,
         inactiveText: txt('#qn-inactive-hint'),
         currentClass: document.getElementById('qn-current').className,
@@ -145,6 +151,11 @@ async function runRegression(ctx) {
         placeholder: ta.placeholder,
         textareaValue: ta.value,
         textareaInvalid: ta.classList.contains('is-invalid'),
+        textareaHeight: Math.round(ta.getBoundingClientRect().height),
+        countText: txt('#qn-note-count'),
+        hintText: txt('#qn-note-hint'),
+        saveBtnText: txt('#qn-save-btn'),
+        saveBtnDisabled: document.getElementById('qn-save-btn').disabled,
         error: err.hidden ? '' : err.textContent,
         errorHidden: err.hidden,
         toast: toast.hidden ? '' : toast.textContent,
@@ -154,7 +165,12 @@ async function runRegression(ctx) {
         menuItems: Array.prototype.map.call(menu.querySelectorAll('.qn-menu-item'), function (n) { return { path: n.dataset.projectPath || '', text: n.textContent.trim(), current: n.classList.contains('is-current') }; }),
         switchExpanded: document.getElementById('qn-switch-btn').getAttribute('aria-expanded'),
         recentRows: window.__qn.recentRows(),
-        chips: window.__qn.chips(),
+        quickRows: window.__qn.quickRows(),
+        mainEmptyText: txt('#qn-main-list .qn-empty'),
+        keyEmptyText: txt('#qn-key-list .qn-empty'),
+        footerVisible: visible('#qn-foot'),
+        noteBoxVisible: visible('#qn-note-box'),
+        recentVisible: visible('#qn-recent'),
         allText: txt('#qn-open-all'),
         allCount: txt('#qn-all-count'),
         homeDisabled: document.getElementById('qn-open-home').disabled,
@@ -171,11 +187,8 @@ async function runRegression(ctx) {
         density: document.documentElement.getAttribute('data-density'),
         app: window.__qn.appearance(),
         layout: window.__qn.layout(),
-        peekHidden: window.__qn.peekHidden(),
-        peekName: txt('#qn-peek-name'),
-        peekNoteText: txt('#qn-peek-note'),
-        peekOpenText: txt('#qn-peek-open'),
-        peekOpenDisabled: document.getElementById('qn-peek-open').disabled,
+        peekCount: document.querySelectorAll('#qn-peek, .qn-peek, .qn-peek-btn').length,
+        legacyChipCount: document.querySelectorAll('.qn-chip, #qn-chips').length,
         panelCount: document.querySelectorAll('#qn-panel').length,
         rootCount: document.querySelectorAll('.qn-root').length
       };
@@ -225,7 +238,76 @@ async function runRegression(ctx) {
   }
   function sendBallInput(ev) {
     const w = ballWindow();
+    if (!w) throw new Error('悬浮球窗口不存在');
     w.webContents.sendInputEvent(ev);
+  }
+  const CTRL_MOD = process.platform === 'darwin' ? 'meta' : 'control';
+  function sendRealSpaceNow() {
+    const w = ballWindow();
+    const wc = w.webContents;
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'Space' });
+    wc.sendInputEvent({ type: 'char', keyCode: ' ' });
+    wc.sendInputEvent({ type: 'keyUp', keyCode: 'Space' });
+  }
+  async function pressSpaceReal() {
+    sendRealSpaceNow();
+    await sleep(80);
+  }
+  async function pressEnterReal(opts) {
+    const o = opts || {};
+    const wc = ballWindow().webContents;
+    const modifiers = [];
+    if (o.shift) modifiers.push('shift');
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'Return', modifiers });
+    if (!o.noChar) wc.sendInputEvent({ type: 'char', keyCode: '\r' });
+    wc.sendInputEvent({ type: 'keyUp', keyCode: 'Return', modifiers });
+    await sleep(o.wait == null ? 90 : o.wait);
+  }
+  async function pressCtrlEnterReal(opts) {
+    const o = opts || {};
+    const wc = ballWindow().webContents;
+    const modifiers = [CTRL_MOD];
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'Return', modifiers });
+    wc.sendInputEvent({ type: 'keyUp', keyCode: 'Return', modifiers });
+    await sleep(o.wait == null ? 110 : o.wait);
+  }
+  async function clearTextarea() {
+    await qjs('(function(){ var t=document.getElementById("qn-note-input"); t.focus(); t.value=""; t.dispatchEvent(new Event("input",{bubbles:true})); return t.value; })()');
+    await sleep(30);
+  }
+  async function getTextareaValue() {
+    return await qjs('document.getElementById("qn-note-input").value');
+  }
+  async function getActiveEl() {
+    return await qjs('document.activeElement ? (document.activeElement.id || document.activeElement.tagName) : ""');
+  }
+  async function clickSaveBtnReal() {
+    await qjs('document.getElementById("qn-save-btn").click(); true');
+    await sleep(180);
+  }
+  async function waitPanelOpenFast(label, timeout) {
+    const t0 = Date.now();
+    const limit = timeout == null ? 3000 : timeout;
+    while (Date.now() - t0 < limit) {
+      const open = await qjs('window.__qn.panelOpen()');
+      if (open) return Date.now() - t0;
+      await sleep(2);
+    }
+    throw new Error('等待超时：' + (label || 'panelOpen fast'));
+  }
+  async function typeTextReal(text) {
+    const wc = ballWindow().webContents;
+    const s = String(text || '');
+    if (!s) return;
+    const hasNonAscii = /[^\x20-\x7e]/.test(s);
+    if (hasNonAscii) {
+      await wc.insertText(s);
+    } else {
+      for (const ch of s) {
+        wc.sendInputEvent({ type: 'char', keyCode: ch });
+      }
+    }
+    await sleep(60);
   }
   async function ballCenter() {
     const r = await qjs('window.__qn.ballRect()');
@@ -251,10 +333,6 @@ async function runRegression(ctx) {
       await sleep(260);
     }
     return !(await qjs('window.__qn.panelOpen()'));
-  }
-  async function pressEnterOnTextarea(opts) {
-    const o = opts || {};
-    return await qjs('(function(){ var t=document.getElementById("qn-note-input"); t.focus(); var e=new KeyboardEvent("keydown",{key:"Enter",code:"Enter",keyCode:13,which:13,bubbles:true,cancelable:true,shiftKey:' + (o.shift ? 'true' : 'false') + ',isComposing:' + (o.isComposing ? 'true' : 'false') + '}); t.dispatchEvent(e); return { prevented: e.defaultPrevented }; })()');
   }
   async function setTextarea(text) {
     await qjs('(function(){ var t=document.getElementById("qn-note-input"); t.focus(); t.value=' + JSON.stringify(String(text)) + '; t.dispatchEvent(new Event("input",{bubbles:true})); return t.value.length; })()');
@@ -368,20 +446,62 @@ async function runRegression(ctx) {
       var el = document.querySelector(sel);
       if (!el) return null;
       var cs = getComputedStyle(el);
-      return { overflow: cs.overflow, overflowX: cs.overflowX, textOverflow: cs.textOverflow, whiteSpace: cs.whiteSpace, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth };
+      var rect = el.getBoundingClientRect();
+      return { overflow: cs.overflow, overflowX: cs.overflowX, textOverflow: cs.textOverflow, whiteSpace: cs.whiteSpace, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, visible: rect.width > 0 && rect.height > 0 };
     }
+    function scrollMetrics(el) {
+      if (!el) return null;
+      var rect = el.getBoundingClientRect();
+      return {
+        visible: rect.width > 0 && rect.height > 0,
+        rect: { left: Math.round(rect.left), top: Math.round(rect.top), right: Math.round(rect.right), bottom: Math.round(rect.bottom), width: Math.round(rect.width), height: Math.round(rect.height) },
+        scrollHeight: el.scrollHeight, clientHeight: el.clientHeight,
+        scrollWidth: el.scrollWidth, clientWidth: el.clientWidth,
+        scrollTop: el.scrollTop,
+        noVerticalOverflow: el.scrollHeight <= el.clientHeight + 1,
+        noHorizontalOverflow: el.scrollWidth <= el.clientWidth + 1,
+        scrollable: el.scrollHeight > el.clientHeight + 1
+      };
+    }
+    function withinPanel(rect) {
+      return !!(rect && rect.left >= pr.left - 0.5 && rect.right <= pr.right + 0.5 && rect.top >= pr.top - 0.5 && rect.bottom <= pr.bottom + 0.5);
+    }
+    var tabsInfo = window.__qn.tabs();
+    var activeTab = window.__qn.tab();
+    var activeOpen = activeTab === 'open';
+    var activeNote = activeTab === 'note';
+    var footer = document.getElementById('qn-foot');
+    var fr = footer ? footer.getBoundingClientRect() : null;
+    var footerVisible = !!(fr && fr.width > 0 && fr.height > 0 && getComputedStyle(footer).visibility !== 'hidden');
+    var footerWithinPanel = activeOpen ? (footerVisible && fr.left >= pr.left - 0.5 && fr.right <= pr.right + 0.5 && fr.bottom <= pr.bottom + 0.5 && fr.top >= pr.top - 0.5) : !footerVisible;
+    var footerInViewport = activeOpen ? (footerVisible && fr.top >= -0.5 && fr.bottom <= innerH + 0.5 && fr.left >= -0.5 && fr.right <= innerW + 0.5) : !footerVisible;
+    var footerBottomLeInnerHeight = activeOpen ? (footerVisible && fr.bottom <= innerH + 0.5) : !footerVisible;
+    var recentEl = document.getElementById('qn-recent');
+    var openScrollEl = document.getElementById('qn-open-scroll');
+    var noteBoxEl = document.getElementById('qn-note-box');
+    var taEl = document.getElementById('qn-note-input');
+    var noteBoxRect = noteBoxEl ? noteBoxEl.getBoundingClientRect() : null;
+    var recentRect = recentEl ? recentEl.getBoundingClientRect() : null;
+    var taRect = taEl ? taEl.getBoundingClientRect() : null;
+    var openScrollRect = openScrollEl ? openScrollEl.getBoundingClientRect() : null;
+    var recentMetrics = scrollMetrics(recentEl);
+    var openScrollMetrics = scrollMetrics(openScrollEl);
     var projName = ellipsis('#qn-proj-name');
     var recentSummary = ellipsis('.qn-recent-summary');
     var curMain = ellipsis('.qn-cur-main');
-    var footer = document.querySelector('.qn-foot');
-    var fr = footer ? footer.getBoundingClientRect() : null;
-    var recentEl = document.getElementById('qn-recent');
-    var quickEl = document.getElementById('qn-chips');
-    var footerWithinPanel = !!(fr && fr.left >= pr.left - 0.5 && fr.right <= pr.right + 0.5 && fr.bottom <= pr.bottom + 0.5 && fr.top >= pr.top - 0.5);
-    var footerInViewport = !!(fr && fr.top >= -0.5 && fr.bottom <= innerH + 0.5 && fr.left >= -0.5 && fr.right <= innerW + 0.5);
+    var qName = ellipsis('#qn-main-list .qn-q-row-name, #qn-key-list .qn-q-row-name');
+    var qSub = ellipsis('#qn-main-list .qn-q-row-sub, #qn-key-list .qn-q-row-sub');
+    var pathEllipsis = ellipsis('#qn-path');
+    var taMetrics = taEl ? {
+      height: Math.round(taRect.height), minHeight: getComputedStyle(taEl).minHeight, maxHeight: getComputedStyle(taEl).maxHeight,
+      scrollHeight: taEl.scrollHeight, clientHeight: taEl.clientHeight, valueLength: taEl.value.length,
+      withinPanel: withinPanel(taRect), width: Math.round(taRect.width)
+    } : null;
     return {
       ok: over.length === 0,
       over: over.slice(0, 24),
+      activeTab: activeTab,
+      tabs: tabsInfo,
       panelRect: { left: Math.round(pr.left), top: Math.round(pr.top), right: Math.round(pr.right), bottom: Math.round(pr.bottom), width: Math.round(pr.width), height: Math.round(pr.height) },
       innerW: innerW, innerH: innerH,
       panelScrollHeight: panel.scrollHeight,
@@ -393,16 +513,26 @@ async function runRegression(ctx) {
       panelNoHorizontalOverflow: panel.scrollWidth <= panel.clientWidth + 1,
       docScrollHeight: document.documentElement.scrollHeight,
       docScrollWidth: document.documentElement.scrollWidth,
-      footerRect: fr ? { left: Math.round(fr.left), top: Math.round(fr.top), right: Math.round(fr.right), bottom: Math.round(fr.bottom), height: Math.round(fr.height) } : null,
+      footerVisible: footerVisible,
+      footerRequired: activeOpen,
+      footerRect: footerVisible ? { left: Math.round(fr.left), top: Math.round(fr.top), right: Math.round(fr.right), bottom: Math.round(fr.bottom), height: Math.round(fr.height) } : null,
       footerWithinPanel: footerWithinPanel,
       footerInViewport: footerInViewport,
-      footerBottomLeInnerHeight: !!(fr && fr.bottom <= innerH + 0.5),
-      recentScrollHeight: recentEl ? recentEl.scrollHeight : 0,
-      recentClientHeight: recentEl ? recentEl.clientHeight : 0,
-      recentNoVerticalOverflow: !!(recentEl && recentEl.scrollHeight <= recentEl.clientHeight + 1),
-      recentScrollable: !!(recentEl && recentEl.scrollHeight > recentEl.clientHeight + 1),
-      quickScrollHeight: quickEl ? quickEl.scrollHeight : 0,
-      quickClientHeight: quickEl ? quickEl.clientHeight : 0,
+      footerBottomLeInnerHeight: footerBottomLeInnerHeight,
+      recent: recentMetrics,
+      recentScrollHeight: recentMetrics ? recentMetrics.scrollHeight : 0,
+      recentClientHeight: recentMetrics ? recentMetrics.clientHeight : 0,
+      recentNoVerticalOverflow: recentMetrics ? recentMetrics.noVerticalOverflow : false,
+      recentScrollable: recentMetrics ? recentMetrics.scrollable : false,
+      recentWithinPanel: activeNote ? withinPanel(recentRect) : !activeNote ? true : false,
+      noteBoxWithinPanel: activeNote ? withinPanel(noteBoxRect) : true,
+      textarea: taMetrics,
+      openScroll: openScrollMetrics,
+      openScrollWithinPanel: activeOpen ? withinPanel(openScrollRect) : true,
+      openScrollAboveFooter: activeOpen ? !!(openScrollRect && fr && openScrollRect.bottom <= fr.top + 1.5) : true,
+      openScrollNoHorizontalOverflow: activeOpen ? !!(openScrollMetrics && openScrollMetrics.noHorizontalOverflow) : true,
+      quickScrollHeight: openScrollMetrics ? openScrollMetrics.scrollHeight : 0,
+      quickClientHeight: openScrollMetrics ? openScrollMetrics.clientHeight : 0,
       theme: document.documentElement.getAttribute('data-theme'),
       accent: document.documentElement.getAttribute('data-accent'),
       font: document.documentElement.getAttribute('data-font'),
@@ -411,9 +541,14 @@ async function runRegression(ctx) {
       projName: projName,
       recentSummary: recentSummary,
       curMain: curMain,
+      qName: qName,
+      qSub: qSub,
+      pathEllipsis: pathEllipsis,
       devicePixelRatio: window.devicePixelRatio,
-      chipsCount: document.querySelectorAll('.qn-chip').length,
-      recentCount: document.querySelectorAll('.qn-recent-row').length
+      quickCount: document.querySelectorAll('.qn-q-row').length,
+      recentCount: document.querySelectorAll('.qn-recent-row').length,
+      legacyChipCount: document.querySelectorAll('.qn-chip').length,
+      peekCount: document.querySelectorAll('#qn-peek, .qn-peek').length
     };
   }
   async function auditLayout(label) {
@@ -423,12 +558,13 @@ async function runRegression(ctx) {
   }
   async function footerMetrics() {
     return await qjs('(' + (function () {
-      var f = document.querySelector('.qn-foot');
+      var f = document.getElementById('qn-foot');
       var p = document.getElementById('qn-panel');
       if (!f || !p) return null;
       var fr = f.getBoundingClientRect();
       var pr = p.getBoundingClientRect();
       return {
+        footerVisible: fr.width > 0 && fr.height > 0 && getComputedStyle(f).visibility !== 'hidden',
         footerTop: fr.top, footerBottom: fr.bottom, footerLeft: fr.left, footerRight: fr.right,
         innerHeight: window.innerHeight, innerWidth: window.innerWidth,
         footerBottomLeInnerHeight: fr.bottom <= window.innerHeight + 0.5,
@@ -439,6 +575,12 @@ async function runRegression(ctx) {
       };
     }).toString() + ')()');
   }
+  async function switchTabReal(tab) {
+    const targetId = tab === 'open' ? 'qn-tab-open' : 'qn-tab-note';
+    await qjs('document.getElementById(' + JSON.stringify(targetId) + ').click(); true');
+    await sleep(120);
+    return await grabDom();
+  }
   async function hideToastForShot() {
     try {
       await qjs('(function(){ var t=document.getElementById("qn-toast"); if(t){ t.hidden=true; t.textContent=""; t.classList.remove("is-err"); } return true; })()');
@@ -447,22 +589,21 @@ async function runRegression(ctx) {
   async function prepareCleanClosedBallShot(label) {
     await ensurePanelClosed();
     await hideToastForShot();
-    // 之前模拟点击留下的合成指针坐标在窗口缩回 76×76 后可能落回球上触发 hover；先发 mouseLeave 让 Chromium 清掉指针悬停
+    // 之前模拟点击留下的合成指针坐标在窗口缩回 76×76 后可能落回球上触发 hover（现在仅视觉反馈，不展开任何卡片）
     try {
       const w = ballWindow();
       if (w && !w.isDestroyed()) w.webContents.sendInputEvent({ type: 'mouseLeave', x: -1, y: -1 });
     } catch (e) {}
     try { await qjs('(function(){ document.getElementById("qn-root").dispatchEvent(new PointerEvent("pointerleave",{bubbles:false})); return true; })()'); } catch (e) {}
-    try { await qjs('window.qnApi.hover(false)'); } catch (e) {}
     try {
       await waitFor(async () => {
         const st = await qstate();
-        const dom = await qjs('(function(){ return { peekHidden: window.__qn.peekHidden(), toastHidden: document.getElementById("qn-toast").hidden, rootClass: document.getElementById("qn-root").className }; })()');
-        return !!(st && st.panelOpen === false && st.hovered === false && dom.peekHidden === true && dom.toastHidden === true && dom.rootClass.indexOf('is-hover') < 0);
-      }, label + '：清除 hover/peek/toast', 4000);
+        const dom = await qjs('(function(){ return { toastHidden: document.getElementById("qn-toast").hidden, rootClass: document.getElementById("qn-root").className, peekCount: document.querySelectorAll("#qn-peek, .qn-peek").length }; })()');
+        return !!(st && st.panelOpen === false && st.hovered === undefined && dom.toastHidden === true && dom.peekCount === 0 && dom.rootClass.indexOf('is-open') < 0 && dom.rootClass.indexOf('is-hover') < 0);
+      }, label + '：清除 toast/确认无 peek', 4000);
     } catch (e) {
       const st = await qstate().catch(() => null);
-      const dom = await qjs('(function(){ var t=document.getElementById("qn-toast"); return { peekHidden: window.__qn.peekHidden(), toastHidden: t ? t.hidden : null, toastText: t ? t.textContent : "", hover: window.__qn.isHover(), rootClass: document.getElementById("qn-root").className, innerWidth: window.innerWidth, innerHeight: window.innerHeight }; })()').catch(() => null);
+      const dom = await qjs('(function(){ var t=document.getElementById("qn-toast"); return { toastHidden: t ? t.hidden : null, toastText: t ? t.textContent : "", rootClass: document.getElementById("qn-root").className, innerWidth: window.innerWidth, innerHeight: window.innerHeight }; })()').catch(() => null);
       details['cleanFail_' + label] = { state: st, dom, debug: qn.getDebugState() };
       throw e;
     }
@@ -475,10 +616,11 @@ async function runRegression(ctx) {
       var b = document.getElementById('qn-ball');
       var br = b.getBoundingClientRect();
       var cs = getComputedStyle(b);
+      var dbg = { mode: document.getElementById('qn-root').className };
       return {
         panelOpen: window.__qn.panelOpen(),
-        hovered: window.__qn.isHover(),
-        peekHidden: window.__qn.peekHidden(),
+        hoveredField: Object.prototype.hasOwnProperty.call(window.__qn.getState() || {}, 'hovered'),
+        peekCount: document.querySelectorAll('#qn-peek, .qn-peek').length,
         toastHidden: document.getElementById('qn-toast').hidden,
         rootClass: document.getElementById('qn-root').className,
         innerWidth: window.innerWidth,
@@ -507,8 +649,11 @@ async function runRegression(ctx) {
       const bounds = dbg.windowBounds;
       check(!!saved && !!bounds && bounds.x === Math.round(saved.x) && bounds.y === Math.round(saved.y) && bounds.width === 76 && bounds.height === 76,
         '重启后悬浮球窗口位于记忆位置（关闭态 76×76）', JSON.stringify({ saved, bounds }));
-      check(st && st.active && st.active.id === 'P201' && st.panelOpen === false && st.hovered === false,
-        '重启后初始为关闭面板态且激活项目正确', JSON.stringify(st && { active: st.active && st.active.id, panelOpen: st.panelOpen }));
+      check(st && st.active && st.active.id === 'P201' && st.panelOpen === false && !Object.prototype.hasOwnProperty.call(st, 'hovered'),
+        '重启后初始为关闭面板态且激活项目正确（无 hovered 字段）', JSON.stringify(st && { active: st.active && st.active.id, panelOpen: st.panelOpen, keys: Object.keys(st) }));
+      const domRestart = await grabDom();
+      check(domRestart.panelHidden === true && domRestart.peekCount === 0 && domRestart.legacyChipCount === 0 && domRestart.tabs.active === 'note',
+        '重启后无 peek / 旧 chips，默认页签为速记', JSON.stringify({ panelHidden: domRestart.panelHidden, peek: domRestart.peekCount, tabs: domRestart.tabs }));
       return finish();
     }
 
@@ -535,21 +680,34 @@ async function runRegression(ctx) {
         await sleep(220);
         if (!(await qstate()).panelOpen) await ensurePanelOpen();
         const audit = await auditLayout('dpi' + Math.round(expectedScale * 100));
-        check(audit.ok, '高 DPI ' + Math.round(expectedScale * 100) + '%：面板与超长文本无溢出', JSON.stringify(audit.over));
+        check(audit.ok, '高 DPI ' + Math.round(expectedScale * 100) + '%：速记页与超长文本无溢出', JSON.stringify(audit.over));
         check(audit.panelRect.left >= 0 && audit.panelRect.top >= 0 && audit.panelRect.right <= audit.innerW && audit.panelRect.bottom <= audit.innerH,
           '高 DPI ' + Math.round(expectedScale * 100) + '%：面板完整位于窗口内', JSON.stringify(audit.panelRect));
-        check(audit.panelNoVerticalOverflow && audit.panelNoHorizontalOverflow && audit.footerBottomLeInnerHeight && audit.footerWithinPanel && audit.footerInViewport,
-          '高 DPI ' + Math.round(expectedScale * 100) + '%：容器无纵向/横向溢出且页脚完整可见（无裁切）',
-          JSON.stringify({ panelScrollHeight: audit.panelScrollHeight, panelClientHeight: audit.panelClientHeight, panelScrollWidth: audit.panelScrollWidth, panelClientWidth: audit.panelClientWidth, footerRect: audit.footerRect, innerH: audit.innerH, footerVisible: audit.footerInViewport }));
+        check(audit.activeTab === 'note' && audit.panelNoVerticalOverflow && audit.panelNoHorizontalOverflow && audit.footerVisible === false && audit.noteBoxWithinPanel && audit.textarea && audit.textarea.withinPanel,
+          '高 DPI ' + Math.round(expectedScale * 100) + '%：速记页无纵向/横向溢出且无页脚（textarea 完整在面板内）',
+          JSON.stringify({ activeTab: audit.activeTab, panelScrollHeight: audit.panelScrollHeight, panelClientHeight: audit.panelClientHeight, panelScrollWidth: audit.panelScrollWidth, panelClientWidth: audit.panelClientWidth, footerVisible: audit.footerVisible, textarea: audit.textarea }));
+        await hideToastForShot();
+        await sleep(80);
+        const shot = await captureBallPng(expectedName);
+        check(shot.bytes > 2000 && shot.width > 0 && shot.height > 0, '高 DPI ' + Math.round(expectedScale * 100) + '% 速记页真实截图已保存', JSON.stringify(shot));
+        const openTabDom = await switchTabReal('open');
+        check(openTabDom.activeTab === 'open' && openTabDom.openPanelHidden === false && openTabDom.notePanelHidden === true && openTabDom.footerVisible === true,
+          '高 DPI ' + Math.round(expectedScale * 100) + '%：切到快捷打开页（页签生效且底栏可见）', JSON.stringify({ tab: openTabDom.activeTab, tabs: openTabDom.tabs, footer: openTabDom.footerVisible }));
+        const auditOpen = await auditLayout('dpi' + Math.round(expectedScale * 100) + '_open');
+        check(auditOpen.ok && auditOpen.activeTab === 'open' && auditOpen.panelNoVerticalOverflow && auditOpen.panelNoHorizontalOverflow && auditOpen.footerVisible && auditOpen.footerWithinPanel && auditOpen.footerInViewport && auditOpen.footerBottomLeInnerHeight &&
+          auditOpen.openScrollWithinPanel && auditOpen.openScrollAboveFooter && auditOpen.openScrollNoHorizontalOverflow && auditOpen.qName && auditOpen.qName.textOverflow === 'ellipsis' && auditOpen.pathEllipsis && auditOpen.pathEllipsis.textOverflow === 'ellipsis',
+          '高 DPI ' + Math.round(expectedScale * 100) + '%：快捷打开页无溢出、列表在底栏上方内部滚动且页脚完整可见',
+          JSON.stringify({ over: auditOpen.over, panelScrollHeight: auditOpen.panelScrollHeight, panelClientHeight: auditOpen.panelClientHeight, footerRect: auditOpen.footerRect, openScroll: auditOpen.openScroll, openScrollAboveFooter: auditOpen.openScrollAboveFooter, qName: auditOpen.qName, pathEllipsis: auditOpen.pathEllipsis }));
+        await hideToastForShot();
+        await sleep(80);
+        const openShot = await captureBallPng('quicknote-open-dpi' + Math.round(expectedScale * 100) + '.png');
+        check(openShot.bytes > 2000 && openShot.width > 0 && openShot.height > 0, '高 DPI ' + Math.round(expectedScale * 100) + '% 快捷打开页真实截图已保存', JSON.stringify(openShot));
+        await switchTabReal('note');
         const wa = screen.getPrimaryDisplay().workArea;
         const b = ballWindow().getBounds();
         const displayInBounds = wa.x <= b.x && wa.y <= b.y && b.x + b.width <= wa.x + wa.width && b.y + b.height <= wa.y + wa.height;
         check(displayInBounds, '高 DPI ' + Math.round(expectedScale * 100) + '%：球与面板窗口夹在显示器可见工作区', JSON.stringify({ bounds: b, workArea: wa }));
       }
-      await hideToastForShot();
-      await sleep(80);
-      const shot = await captureBallPng(expectedName);
-      check(shot.bytes > 2000 && shot.width > 0 && shot.height > 0, '高 DPI 真实截图已保存', JSON.stringify(shot));
       return finish();
     }
 
@@ -586,7 +744,12 @@ async function runRegression(ctx) {
     check(ballWindow().isAlwaysOnTop() === true, '悬浮球窗口始终置顶');
     check(ballWindow().isResizable() === false, '悬浮球窗口不可手动缩放');
     const initDom = await grabDom();
-    check(initDom.panelHidden === true && initDom.peekHidden === true && initDom.panelCount === 1, '初始仅一个面板节点且隐藏（球 + peek + 面板同一窗口）', JSON.stringify({ panelHidden: initDom.panelHidden, peekHidden: initDom.peekHidden, panelCount: initDom.panelCount }));
+    check(initDom.panelHidden === true && initDom.peekCount === 0 && initDom.legacyChipCount === 0 && initDom.panelCount === 1,
+      '初始仅一个面板节点且隐藏（无 peek / 旧 chips）', JSON.stringify({ panelHidden: initDom.panelHidden, peek: initDom.peekCount, legacyChips: initDom.legacyChipCount, panelCount: initDom.panelCount }));
+    check(initDom.tabs.active === 'note' && initDom.tabs.noteSelected === true && initDom.tabs.openSelected === false && initDom.tabs.openCount === 3 && initDom.activeTab === 'note',
+      '初始双页签为「速记 / 快捷打开」，默认速记页，快捷打开角标 3', JSON.stringify(initDom.tabs));
+    check(initDom.countText === '0 / 2000' && initDom.hintText === 'Enter 换行 · Ctrl+Enter 保存' && initDom.saveBtnText === '记下' && initDom.noteBoxVisible === false && initDom.footerVisible === false,
+      '初始计数 / 提示 / 记下按钮文案正确，面板隐藏时速记与底栏不可见', JSON.stringify({ count: initDom.countText, hint: initDom.hintText, save: initDom.saveBtnText, noteBox: initDom.noteBoxVisible, footer: initDom.footerVisible }));
     check(initDom.theme === 'light' && initDom.accent === 'jade' && initDom.font === 'standard' && initDom.density === 'standard', '初始外观跟随配置（浅色 / jade / standard）', JSON.stringify(initDom.app));
     check(initDom.projName === '星河汽车TVC' && initDom.projId === 'P201', '头部显示当前激活项目 P201 星河汽车TVC', JSON.stringify({ name: initDom.projName, id: initDom.projId }));
     check(initDom.ballChar === '星' && initDom.ballInactive === false && initDom.dotHidden === false, '球面显示激活项目首字 + 绿点', JSON.stringify({ char: initDom.ballChar, inactive: initDom.ballInactive, dotHidden: initDom.dotHidden }));
@@ -601,61 +764,84 @@ async function runRegression(ctx) {
     check(initDom.recentRows[0].summary === '第二行：客户确认版本' && initDom.recentRows[0].markTag === '主工程' && initDom.recentRows[0].fileTag === '星河汽车_AE_主合成_V05_凯文.aep' && initDom.recentRows[0].title.indexOf('主工程：最终合成输出') >= 0 && initDom.recentRows[0].title.indexOf('第二行：客户确认版本') >= 0,
       '最近备注行显示时间 + 最后非空行摘要 + 工程文件名标签，title 含完整备注', JSON.stringify(initDom.recentRows[0]));
     check(initDom.recentRows[1].markTag === '重点' && initDom.recentRows[2].markTag === '', '最近备注标签区分主工程 / 重点 / 普通', JSON.stringify(initDom.recentRows.map(r => r.markTag)));
-    check(initDom.chips.length === 3 && initDom.chips.some(c => c.relPath === winRel(A_MAIN_REL) && c.text.indexOf('主工程') >= 0) && initDom.chips.some(c => c.relPath === winRel(A_C4D_REL) && c.text.indexOf('重点') >= 0) && initDom.chips.every(c => !c.current),
-      '快捷打开 chips 来自主工程 / 重点标记，未上报当前时无高亮', JSON.stringify(initDom.chips));
-    check(initDom.allText === '全部项目 · 4' && initDom.allCount === '4' && initDom.homeDisabled === false && initDom.allDisabled === false, '底部显示打开项目主页与全部项目 · 4', JSON.stringify({ all: initDom.allText, homeDisabled: initDom.homeDisabled }));
+    const initQuick = initDom.quickRows;
+    check(initQuick.length === 3 && initQuick.filter(q => q.group === 'main').length === 1 && initQuick.filter(q => q.group === 'key').length === 2 &&
+      initQuick.every(q => q.current === false && q.now === '') && initQuick.some(q => q.relPath === winRel(A_MAIN_REL) && q.group === 'main' && q.tag === '主工程' && q.sub === 'After Effects 工程 · .aep') &&
+      initQuick.some(q => q.relPath === winRel(A_C4D_REL) && q.group === 'key' && q.tag === '重点' && q.sub === 'Cinema 4D 工程 · .c4d') &&
+      initQuick.some(q => q.relPath === winRel(A_BL_REL) && q.group === 'key' && q.sub === 'Blender 工程 · .blend'),
+      '快捷打开页主工程 / 重点工程分组与类型说明正确，未上报当前时无高亮', JSON.stringify(initQuick));
+    check(initDom.allText === '全部项目 · 4' && initDom.allCount === '4' && initDom.homeDisabled === false && initDom.allDisabled === false, '底栏显示打开项目主页与全部项目 · 4', JSON.stringify({ all: initDom.allText, homeDisabled: initDom.homeDisabled }));
 
-    /* ---------- 悬停 peek ---------- */
+    /* ---------- 悬停小球的视觉反馈：无悬停卡 / 无 peek / 不改窗口状态 ---------- */
     {
-      const c = await ballCenter();
-      sendBallInput({ type: 'mouseMove', x: c.x, y: c.y });
-      await waitFor(async () => !!(await qjs('window.__qn.isHover() && !window.__qn.peekHidden()')), '悬停展开 peek', 4000);
-      await sleep(120);
-      const dom = await grabDom();
-      const dbg = qn.getDebugState();
-      check(dom.peekHidden === false && dom.peekName === '星河汽车TVC' && dom.peekNoteText === '记一笔' && dom.peekOpenText === '打开工程', '悬停球展开 peek：项目名 + 记一笔 / 打开工程', JSON.stringify({ name: dom.peekName, note: dom.peekNoteText, open: dom.peekOpenText }));
-      check(dbg.mode === 'hover' && dbg.layout && dbg.layout.peek && dbg.windowBounds.width > 76 && ballWindow().isVisible(), 'peek 折叠布局展开窗口且球保持可见', JSON.stringify({ mode: dbg.mode, bounds: dbg.windowBounds }));
-      const peekShot = await captureBallPng('quicknote-peek-light.png');
-      check(peekShot.bytes > 1000, 'peek 真实截图已保存', JSON.stringify(peekShot));
+      const beforeHoverDbg = qn.getDebugState();
+      const beforeHoverDom = await grabDom();
+      const hc = await ballCenter();
+      sendBallInput({ type: 'mouseMove', x: hc.x, y: hc.y });
+      await sleep(320);
+      const afterHoverDbg = qn.getDebugState();
+      const afterHoverDom = await grabDom();
+      const hoverExtra = await qjs('(function(){ var b=document.getElementById("qn-ball"); var cs=getComputedStyle(b); return { rootClass: document.getElementById("qn-root").className, isHoverFn: typeof window.__qn.isHover, hoverApi: typeof window.qnApi.hover, setHoverDebug: typeof ' + 'window.__qn.setHover, borderColor: cs.borderColor, transform: cs.transform, cursor: cs.cursor }; })()');
+      const hoverDebugKeys = await qjs('(function(){ var r=[]; for (var k in window.__qn) r.push(k); return r; })()');
+      details.hoverProbe = { afterHoverDbg, hoverExtra };
+      check(afterHoverDom.peekCount === 0 && afterHoverDom.legacyChipCount === 0 && afterHoverDom.panelHidden === true,
+        '悬停小球不展开任何 peek / 悬停卡，面板保持隐藏', JSON.stringify({ peek: afterHoverDom.peekCount, legacy: afterHoverDom.legacyChipCount, panelHidden: afterHoverDom.panelHidden }));
+      check(hoverExtra.rootClass.indexOf('is-hover') < 0 && hoverExtra.rootClass.indexOf('is-open') < 0 && hoverExtra.isHoverFn === 'undefined' && hoverExtra.hoverApi === 'undefined',
+        '移除 hover API / is-hover 状态（__qn.isHover 与 qnApi.hover 均不存在）', JSON.stringify(hoverExtra));
+      check(hoverDebugKeys.indexOf('isHover') < 0 && hoverDebugKeys.indexOf('peekHidden') < 0 && hoverDebugKeys.indexOf('peekName') < 0 && hoverDebugKeys.indexOf('chips') < 0 && hoverDebugKeys.indexOf('tab') >= 0 && hoverDebugKeys.indexOf('quickRows') >= 0,
+        '渲染调试 API 已移除 peek/chips 入口，保留双页签与 quickRows', JSON.stringify(hoverDebugKeys));
+      check(afterHoverDbg.panelOpen === false && afterHoverDbg.mode === 'closed' && !Object.prototype.hasOwnProperty.call(afterHoverDbg, 'hovered') &&
+        JSON.stringify(afterHoverDbg.windowBounds) === JSON.stringify(beforeHoverDbg.windowBounds) &&
+        afterHoverDbg.windowBounds.width === 76 && afterHoverDbg.windowBounds.height === 76 &&
+        JSON.stringify(afterHoverDbg.layout) === JSON.stringify(beforeHoverDbg.layout) &&
+        JSON.stringify(afterHoverDom.tabs) === JSON.stringify(beforeHoverDom.tabs) && afterHoverDom.quickRows.length === beforeHoverDom.quickRows.length,
+        '悬停小球不改变任何状态/布局/窗口 bounds（仍为关闭态 76×76，无 hovered 字段）', JSON.stringify({ mode: afterHoverDbg.mode, bounds: afterHoverDbg.windowBounds, before: beforeHoverDbg.windowBounds, hoveredKey: Object.prototype.hasOwnProperty.call(afterHoverDbg, 'hovered') }));
+      check(ballWindow().isVisible() === true && Math.round(ballRect0.width) === 60, '悬停时小球保持可见（仅 CSS 视觉反馈）', JSON.stringify(hoverExtra));
     }
 
-    /* ---------- peek「记一笔」打开同一面板 + Esc 收起 ---------- */
-    await qjs('document.getElementById("qn-peek-note").click()');
-    await waitQState(s => s.panelOpen === true, 'peek 记一笔打开面板');
-    await sleep(240);
+    /* ---------- 点击球打开同一面板 + Esc 收起 ---------- */
+    await qjs('window.__qnOpenFocus = null; window.qnApi.onState(function(s){ if (s && s.panelOpen && window.__qnOpenFocus === null) { window.__qnOpenFocus = document.activeElement ? document.activeElement.id : ""; } }); true');
+    await clickBallReal();
+    await waitQState(s => s.panelOpen === true, '真实点击球打开面板');
+    await sleep(180);
     let dbgOpen = qn.getDebugState();
     let domOpen = await grabDom();
-    check(dbgOpen.panelOpen === true && domOpen.panelHidden === false && domOpen.peekHidden === true, '点击 peek「记一笔」打开与球共用的面板实例', JSON.stringify({ panelOpen: dbgOpen.panelOpen, hidden: domOpen.panelHidden }));
+    const openFocusSync = await qjs('window.__qnOpenFocus');
+    check(dbgOpen.panelOpen === true && dbgOpen.mode === 'open' && domOpen.panelHidden === false && domOpen.peekCount === 0, '点击小球打开与快捷键共用的唯一面板实例（无 peek）', JSON.stringify({ panelOpen: dbgOpen.panelOpen, mode: dbgOpen.mode, hidden: domOpen.panelHidden, peek: domOpen.peekCount }));
     check(dbgOpen.layout && dbgOpen.layout.panel && dbgOpen.layout.panel.width === 360, '面板宽度 360px（卡片式展开）', JSON.stringify(dbgOpen.layout && dbgOpen.layout.panel));
     check(dbgOpen.windowBounds.width === dbgOpen.layout.window.width && dbgOpen.windowBounds.height === dbgOpen.layout.window.height &&
       dbgOpen.windowBounds.x === dbgOpen.layout.window.x && dbgOpen.windowBounds.y === dbgOpen.layout.window.y,
       '面板展开后窗口 bounds 应用布局（透明窗口扩大承载面板）', JSON.stringify({ bounds: dbgOpen.windowBounds, want: dbgOpen.layout.window }));
     check(dbgOpen.windowCount === 2 && domOpen.panelCount === 1 && domOpen.rootCount === 1, '全程序仅存在一个速记面板实例', JSON.stringify({ windows: dbgOpen.windowCount, panels: domOpen.panelCount }));
     check(dbgOpen.windowVisible === true && ballWindow().isVisible(), '面板打开时悬浮球保持可见', JSON.stringify({ visible: dbgOpen.windowVisible }));
-    const openedActiveEl = await qjs('document.activeElement && document.activeElement.id');
-    check(openedActiveEl === 'qn-note-input', '面板打开后输入框自动聚焦可直接打字', openedActiveEl);
+    check(openFocusSync === 'qn-note-input' && (await getActiveEl()) === 'qn-note-input', '面板打开状态应用时同步聚焦速记输入框（0ms 即落在 textarea）', JSON.stringify({ syncAtState: openFocusSync, now: await getActiveEl() }));
+    check(domOpen.tabs.active === 'note' && domOpen.tabs.noteSelected === true && domOpen.notePanelHidden === false && domOpen.openPanelHidden === true && domOpen.noteBoxVisible === true && domOpen.footerVisible === false,
+      '打开后默认速记页（快捷打开页与底栏隐藏，textarea 可见）', JSON.stringify({ tabs: domOpen.tabs, noteBox: domOpen.noteBoxVisible, footer: domOpen.footerVisible }));
 
-    /* ---------- 默认密度 + 3 条最近备注：页脚完整可见、容器无纵向溢出 ---------- */
+    /* ---------- 默认密度 + 3 条最近备注：速记页无页脚、textarea 自动高度起点 112px、最近备注区域不溢出 ---------- */
     {
       const defaultAudit = await auditLayout('default_open');
       const footerNow = await footerMetrics();
       details.defaultFooter = footerNow;
-      check(!!footerNow && footerNow.footerBottomLeInnerHeight && footerNow.footerWithinPanel && footerNow.panelNoVerticalOverflow,
-        '默认面板：footer.getBoundingClientRect().bottom <= innerHeight 且容器无纵向溢出',
-        JSON.stringify(footerNow));
-      check(defaultAudit.ok && defaultAudit.panelNoHorizontalOverflow && defaultAudit.panelNoVerticalOverflow && defaultAudit.footerInViewport &&
-        defaultAudit.recentCount === 3 && defaultAudit.recentNoVerticalOverflow,
-        '默认密度 3 条最近备注：页脚与三条备注全部在视口内、容器无横向/纵向溢出',
-        JSON.stringify({ ok: defaultAudit.ok, over: defaultAudit.over, panelScrollHeight: defaultAudit.panelScrollHeight, panelClientHeight: defaultAudit.panelClientHeight, panelScrollWidth: defaultAudit.panelScrollWidth, panelClientWidth: defaultAudit.panelClientWidth, footerRect: defaultAudit.footerRect, innerH: defaultAudit.innerH, recentCount: defaultAudit.recentCount, recentScrollHeight: defaultAudit.recentScrollHeight, recentClientHeight: defaultAudit.recentClientHeight, recentNoVerticalOverflow: defaultAudit.recentNoVerticalOverflow }));
+      check(!!footerNow && footerNow.footerVisible === false && footerNow.panelNoVerticalOverflow && defaultAudit.activeTab === 'note' && defaultAudit.tabs.openCount === 3,
+        '默认速记页：底栏隐藏（属于快捷打开页），面板容器无纵向溢出',
+        JSON.stringify({ footerNow, activeTab: defaultAudit.activeTab, tabs: defaultAudit.tabs }));
+      check(defaultAudit.ok && defaultAudit.panelNoHorizontalOverflow && defaultAudit.panelNoVerticalOverflow &&
+        defaultAudit.recentCount === 3 && defaultAudit.noteBoxWithinPanel && defaultAudit.textarea && defaultAudit.textarea.withinPanel &&
+        defaultAudit.textarea.height === 112 && defaultAudit.textarea.minHeight === '112px' && defaultAudit.textarea.maxHeight === '200px' &&
+        defaultAudit.textarea.valueLength === 0 && defaultAudit.recent && defaultAudit.recent.visible && defaultAudit.quickCount === 3,
+        '默认密度 3 条最近备注：速记页无横向/纵向溢出，textarea 112px 自适应起点，最近备注 3 条在面板内',
+        JSON.stringify({ ok: defaultAudit.ok, over: defaultAudit.over, panelScrollHeight: defaultAudit.panelScrollHeight, panelClientHeight: defaultAudit.panelClientHeight, panelScrollWidth: defaultAudit.panelScrollWidth, panelClientWidth: defaultAudit.panelClientWidth, recentCount: defaultAudit.recentCount, recent: defaultAudit.recent, textarea: defaultAudit.textarea, noteBoxWithinPanel: defaultAudit.noteBoxWithinPanel }));
+      check(defaultAudit.textarea && defaultAudit.textarea.height >= 112 && defaultAudit.textarea.height <= 200, '默认 textarea 高度在 112–200px 范围内', JSON.stringify(defaultAudit.textarea));
     }
 
     const escClosed = await pressEscapeReal();
     await waitFor(async () => (await qstate()).panelOpen === false, 'Esc 收面板', 4000).catch(() => {});
     check(escClosed && (await qstate()).panelOpen === false, 'Esc 收起面板');
     const dbgClosed = qn.getDebugState();
-    // 真实指针仍停在球上时，窗口缩回后重新触发 hover peek 属正常悬停行为；面板必须已收起、球保持可见
-    check(dbgClosed.panelOpen === false && dbgClosed.mode !== 'open' && ballWindow().isVisible() && dbgClosed.windowBounds.width <= 296 && dbgClosed.windowBounds.height <= 112,
-      'Esc 后面板收起为球/peek 态且悬浮球可见', JSON.stringify({ mode: dbgClosed.mode, bounds: dbgClosed.windowBounds }));
+    check(dbgClosed.panelOpen === false && dbgClosed.mode === 'closed' && ballWindow().isVisible() && dbgClosed.windowBounds.width === 76 && dbgClosed.windowBounds.height === 76 &&
+      !Object.prototype.hasOwnProperty.call(dbgClosed, 'hovered'),
+      'Esc 后面板收起回关闭态 76×76、无 peek/hovered 状态且悬浮球可见', JSON.stringify({ mode: dbgClosed.mode, bounds: dbgClosed.windowBounds }));
 
     /* ---------- 真实鼠标点击球 toggle + 快捷打开 toggle 同一实例 ---------- */
     const mainVisibleBefore = win.isVisible();
@@ -770,39 +956,62 @@ async function runRegression(ctx) {
       check(dom.targetValue === '' && dom.placeholder === '先选择要记到的工程，再记一笔…', '打开面板：未检测到当前打开工程时目标为空、不默认最近备注工程', JSON.stringify({ value: dom.targetValue, ph: dom.placeholder }));
       const rawBefore = readNotesFile(projA).raw;
       await setTextarea('未选工程不应保存');
-      await pressEnterOnTextarea();
-      await sleep(180);
+      // 普通 Enter 仅换行，不保存、不弹错误（Enter 保存改为 Ctrl+Enter / 记下按钮）
+      await pressEnterReal();
+      const domNewline = await grabDom();
+      check(domNewline.textareaValue === '未选工程不应保存\n' && domNewline.error === '' && readNotesFile(projA).raw === rawBefore && (await qstate()).panelOpen === true,
+        '普通 Enter 在 textarea 内换行：不保存、不报错、不收起面板', JSON.stringify({ value: domNewline.textareaValue, err: domNewline.error, toast: domNewline.toast }));
+      await pressCtrlEnterReal();
+      await sleep(120);
       const dom2 = await grabDom();
-      check(dom2.error === '请先选择要记到哪个工程' && !dom2.errorHidden, '未选工程回车：不保存并提示「请先选择要记到哪个工程」', dom2.error);
+      check(dom2.error === '请先选择要记到哪个工程' && !dom2.errorHidden, '未选工程 Ctrl+Enter：不保存并提示「请先选择要记到哪个工程」', dom2.error);
       check(dom2.textareaInvalid === true && dom2.targetInvalid === true && dom2.activeEl === 'qn-target', '未选工程提示：高亮速记框并聚焦目标下拉', JSON.stringify({ taInvalid: dom2.textareaInvalid, targetInvalid: dom2.targetInvalid, active: dom2.activeEl }));
-      check(readNotesFile(projA).raw === rawBefore, '未选工程回车未改动 .project_notes.json');
+      check(readNotesFile(projA).raw === rawBefore, '未选工程保存被拒未改动 .project_notes.json');
     }
 
-    /* ---------- 选择目标：placeholder / IME / Shift+Enter / 空白 ---------- */
+    /* ---------- 选择目标：placeholder / 真实 Enter / Shift+Enter / IME / 空白 ---------- */
     const selMain = await selectTarget(A_MAIN_REL);
     check(selMain.ok === true, '目标下拉可选中主工程');
     {
       const dom = await grabDom();
       check(dom.errorHidden === true && dom.textareaInvalid === false && dom.placeholder === '记一笔到「星河汽车_AE_主合成_V05_凯文.aep」…', '选中目标后 placeholder 显示目标工程名并清除错误', JSON.stringify({ ph: dom.placeholder, err: dom.error }));
       const rawBefore = readNotesFile(projA).raw;
-      // IME 组合输入中 Enter 不保存
+      // 使用真实键盘事件验证 Enter / Shift+Enter 换行不保存
+      await clearTextarea();
+      await typeTextReal('第一行');
+      await pressEnterReal();
+      let valNow = await getTextareaValue();
+      check(valNow === '第一行\n' && readNotesFile(projA).raw === rawBefore && (await qstate()).panelOpen === true && (await grabDom()).error === '',
+        '真实 Enter 在 textarea 内插入换行且不保存', JSON.stringify({ value: valNow }));
+      await typeTextReal('第二行');
+      await pressEnterReal({ shift: true });
+      valNow = await getTextareaValue();
+      check(valNow === '第一行\n第二行\n' && readNotesFile(projA).raw === rawBefore && (await qstate()).panelOpen === true,
+        '真实 Shift+Enter 插入换行且不保存', JSON.stringify({ value: valNow }));
+      // 实时字数统计随输入更新
+      const domTyped = await grabDom();
+      check(domTyped.countText === valNow.length + ' / 2000' && domTyped.textareaValue === valNow, '输入后字数统计实时更新为「N / 2000」', JSON.stringify({ count: domTyped.countText, len: valNow.length }));
+      // IME 组合输入中 Enter / Space / Esc 均不误保存、不收起
       await setTextarea('输入法组合中');
-      await qjs('(function(){ var t=document.getElementById("qn-note-input"); t.dispatchEvent(new CompositionEvent("compositionstart",{bubbles:true,data:"组合"})); t.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",code:"Enter",keyCode:229,which:229,isComposing:true,bubbles:true,cancelable:true})); return true; })()');
+      await qjs('(function(){ var t=document.getElementById("qn-note-input"); t.dispatchEvent(new CompositionEvent("compositionstart",{bubbles:true,data:"组合"})); t.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",code:"Enter",keyCode:229,which:229,isComposing:true,bubbles:true,cancelable:true})); t.dispatchEvent(new KeyboardEvent("keydown",{key:" ",code:"Space",keyCode:229,which:229,isComposing:true,bubbles:true,cancelable:true})); t.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",code:"Escape",keyCode:229,which:229,isComposing:true,bubbles:true,cancelable:true})); return true; })()');
       await sleep(180);
       let domNow = await grabDom();
-      check(domNow.textareaValue === '输入法组合中' && domNow.error === '' && readNotesFile(projA).raw === rawBefore, 'IME 组合输入中按 Enter 不误保存');
-      await qjs('document.getElementById("qn-note-input").dispatchEvent(new CompositionEvent("compositionend",{bubbles:true,data:"组合"}))');
-      // Shift+Enter 不保存（换行由 textarea 原生处理）
-      const shiftRes = await pressEnterOnTextarea({ shift: true });
+      check(domNow.textareaValue === '输入法组合中' && domNow.error === '' && readNotesFile(projA).raw === rawBefore && domNow.panelHidden === false,
+        'IME 组合输入中按 Enter / Space / Esc 不保存、不收起面板', JSON.stringify({ value: domNow.textareaValue, err: domNow.error, panelHidden: domNow.panelHidden }));
+      // compositionend 后 150ms 内紧接 Ctrl+Enter 不误保存
+      await qjs('document.getElementById("qn-note-input").dispatchEvent(new CompositionEvent("compositionend",{bubbles:true,data:"组合"})); true');
+      await pressCtrlEnterReal({ wait: 80 });
+      domNow = await grabDom();
+      check(domNow.textareaValue === '输入法组合中' && domNow.error === '' && readNotesFile(projA).raw === rawBefore && domNow.panelHidden === false,
+        'compositionend 后紧接 Ctrl+Enter（150ms 守卫内）不误保存', JSON.stringify({ value: domNow.textareaValue, err: domNow.error, toast: domNow.toast }));
+      await sleep(200);
+      // 空白输入拒绝（Ctrl+Enter / 记下 均拒绝）
+      await setTextarea('   ');
+      await pressCtrlEnterReal();
       await sleep(140);
       domNow = await grabDom();
-      check(shiftRes.prevented === false && domNow.textareaValue === '输入法组合中' && readNotesFile(projA).raw === rawBefore, 'Shift+Enter 不触发保存（保留换行输入）', JSON.stringify(shiftRes));
-      // 空白输入拒绝
-      await setTextarea('   ');
-      await pressEnterOnTextarea();
-      await sleep(160);
-      domNow = await grabDom();
-      check(domNow.error === '请输入要记的内容' && readNotesFile(projA).raw === rawBefore, '空白输入回车拒绝保存并提示', domNow.error);
+      check(domNow.error === '请输入要记的内容' && readNotesFile(projA).raw === rawBefore, '空白输入 Ctrl+Enter 拒绝保存并提示', domNow.error);
+      await clearTextarea();
     }
 
     /* ---------- 路径越界校验（主进程再次防线） ---------- */
@@ -825,9 +1034,8 @@ async function runRegression(ctx) {
       const sigBefore = await mjs('window.__pst.notesSignature()');
       const oldItem = findNoteItem(projA, A_MAIN_REL).item;
       await setTextarea(appendedText);
-      const enterRes = await pressEnterOnTextarea();
-      check(enterRes.prevented === true, '选中目标后 Enter 触发保存（preventDefault）');
-      await waitFor(async () => (await qjs('document.getElementById("qn-note-input").value')) === '', '保存后清空输入框', 5000);
+      await pressCtrlEnterReal();
+      await waitFor(async () => (await qjs('document.getElementById("qn-note-input").value')) === '', 'Ctrl+Enter 保存后清空输入框', 5000);
       await waitFor(async () => { const d = await grabDom(); return d.toast.indexOf('已记到「') === 0; }, '保存成功 toast', 3000).catch(() => {});
       const domAfter = await grabDom();
       const afterFile = findNoteItem(projA, A_MAIN_REL);
@@ -862,7 +1070,7 @@ async function runRegression(ctx) {
       const rawBefore = readNotesFile(projA).raw;
       const beforeItem = findNoteItem(projA, A_C4D_REL).item;
       await setTextarea('超'.repeat(2000));
-      await pressEnterOnTextarea();
+      await pressCtrlEnterReal();
       await waitFor(async () => (await grabDom()).error.indexOf('2000') >= 0, '超限错误提示', 3000).catch(() => {});
       const dom = await grabDom();
       const afterItem = findNoteItem(projA, A_C4D_REL).item;
@@ -908,7 +1116,7 @@ async function runRegression(ctx) {
         const uiNote = '界面提示备忘同步失败';
         const beforeUi = findNoteItem(projA, A_MAIN_REL).item;
         await setTextarea(uiNote);
-        await pressEnterOnTextarea();
+        await pressCtrlEnterReal();
         await waitFor(async () => (await grabDom()).toast.indexOf('备注已保存，但 工程备忘.txt 同步失败') >= 0, '界面出现工程备忘同步失败提示', 3000).catch(() => {});
         const domFail = await grabDom();
         const afterUi = findNoteItem(projA, A_MAIN_REL).item;
@@ -938,7 +1146,7 @@ async function runRegression(ctx) {
       const beforeUiOk = findNoteItem(projA, A_MAIN_REL).item;
       const uiOkNote = '恢复后界面保存正常';
       await setTextarea(uiOkNote);
-      await pressEnterOnTextarea();
+      await pressCtrlEnterReal();
       await waitFor(async () => { const d = await grabDom(); return d.toast.indexOf('已记到「') === 0 && d.textareaValue === ''; }, '恢复后普通保存成功 toast', 3000).catch(() => {});
       const domOk = await grabDom();
       const afterUiOk = findNoteItem(projA, A_MAIN_REL).item;
@@ -962,13 +1170,12 @@ async function runRegression(ctx) {
       check(dom.targetDisabled === true && dom.targetValue === '' && dom.placeholder === '先选择要记到的工程，再记一笔…' && dom.homeDisabled === true, '未激活时目标下拉禁用、placeholder 提示、主页按钮禁用', JSON.stringify({ targetDisabled: dom.targetDisabled, ph: dom.placeholder }));
       const rawBefore = readNotesFile(projA).raw;
       await setTextarea('未激活不应保存');
-      const preEnter = await grabDom();
-      const enterInactive = await pressEnterOnTextarea();
-      await sleep(180);
+      await pressCtrlEnterReal();
+      await sleep(140);
       const dom2 = await grabDom();
       const stInactive = await qstate();
       check(dom2.error === '请先选择要记到哪个工程' && dom2.textareaInvalid === true && dom2.activeEl === 'qn-switch-btn' && readNotesFile(projA).raw === rawBefore,
-        '未激活回车拒绝保存并引导到切换激活项目', JSON.stringify({ err: dom2.error, active: dom2.activeEl, panelHidden: dom2.panelHidden, errorHidden: dom2.errorHidden, taInvalid: dom2.textareaInvalid, rawSame: readNotesFile(projA).raw === rawBefore, prevented: enterInactive, preActive: preEnter.activeEl, prePanelHidden: preEnter.panelHidden, statePanelOpen: stInactive.panelOpen, stateActive: stInactive.active && stInactive.active.id, qnError: await qjs('window.__qn.error()') }));
+        '未激活 Ctrl+Enter 拒绝保存并引导到切换激活项目', JSON.stringify({ err: dom2.error, active: dom2.activeEl, panelHidden: dom2.panelHidden, errorHidden: dom2.errorHidden, taInvalid: dom2.textareaInvalid, rawSame: readNotesFile(projA).raw === rawBefore, statePanelOpen: stInactive.panelOpen, stateActive: stInactive.active && stInactive.active.id }));
       // 打开切换菜单
       await qjs('document.getElementById("qn-switch-btn").click()');
       await sleep(100);
@@ -982,20 +1189,24 @@ async function runRegression(ctx) {
       check(domAfter.projName === '星河汽车TVC' && domAfter.ballInactive === false && domAfter.dotHidden === false, '切回后头部/球面恢复激活项目显示');
     }
     {
-      // 项目里没有扫描到工程
+      // 项目里没有扫描到工程；切换激活项目（activeKey 变化）应清空未保存草稿并重置默认目标
+      await qjs('document.getElementById("qn-note-input") && (function(){ var t=document.getElementById("qn-note-input"); t.focus(); t.value="切项目应清空草稿"; t.dispatchEvent(new Event("input",{bubbles:true})); return true; })()');
+      check((await getTextareaValue()) === '切项目应清空草稿', '切项目前已存在未保存草稿');
       await chooseActive(projC);
       await waitQState(s => s.active && s.active.id === 'P203', '切换到无工程项目 P203');
       await sleep(200);
       const dom = await grabDom();
+      check(dom.textareaValue === '' && dom.countText === '0 / 2000', '切换激活项目（activeKey 变化）清空未保存草稿并重置计数', JSON.stringify({ value: dom.textareaValue, count: dom.countText }));
       check(dom.targetDisabled === true && dom.targetOptions.length === 1 && dom.targetOptions[0].text === '当前项目还没有扫描到工程' && dom.placeholder === '当前项目还没有扫描到工程',
         '项目无工程：下拉禁用并提示当前项目还没有扫描到工程', JSON.stringify({ opts: dom.targetOptions, ph: dom.placeholder }));
-      check(dom.recentRows.length === 0 && dom.chips.length === 0 && dom.recentRows !== null, '无工程项目最近备注为空、快捷打开为空');
+      check(dom.recentRows.length === 0 && dom.quickRows.length === 0 && dom.mainEmptyText === '暂无主工程标记' && dom.keyEmptyText === '暂无重点工程标记' && dom.tabs.openCount === 0,
+        '无工程项目最近备注为空、快捷打开两组均显示空态「暂无主工程标记 / 暂无重点工程标记」', JSON.stringify({ recent: dom.recentRows.length, quick: dom.quickRows.length, main: dom.mainEmptyText, key: dom.keyEmptyText, count: dom.tabs.openCount }));
       const rawBefore = readNotesFile(projC).raw;
       await setTextarea('无工程不应保存');
-      await pressEnterOnTextarea();
-      await sleep(160);
+      await pressCtrlEnterReal();
+      await sleep(140);
       const dom2 = await grabDom();
-      check(dom2.error === '当前项目还没有扫描到工程' && readNotesFile(projC).raw === rawBefore, '无工程项目回车拒绝保存并提示', dom2.error);
+      check(dom2.error === '当前项目还没有扫描到工程' && readNotesFile(projC).raw === rawBefore, '无工程项目 Ctrl+Enter 拒绝保存并提示', dom2.error);
       const back = await chooseActive(projA);
       check(back.active && back.active.id === 'P201', '通过菜单切回 P201');
       await sleep(160);
@@ -1004,6 +1215,16 @@ async function runRegression(ctx) {
     /* ---------- 三端上报：命中当前工程 / 多宿主最近 / 文件删除回退 / TTL 过期 / 未受管 / 其他项目 ---------- */
     clearStatuses();
     await sleep(350);
+    {
+      // 清空状态后的未检测到态截图（速记页）
+      await hideToastForShot();
+      await sleep(60);
+      const noneDom = await grabDom();
+      check(noneDom.currentClass.indexOf('is-none') >= 0 && noneDom.currentText === '未检测到当前打开的工程' && noneDom.tabs.active === 'note',
+        '清空上报后回到未检测到当前工程态', JSON.stringify({ cur: noneDom.currentText, tab: noneDom.tabs.active }));
+      const noneShot = await captureBallPng('quicknote-state-none.png');
+      check(noneShot.bytes > 2000, '未检测到当前工程关键状态截图已保存', JSON.stringify(noneShot));
+    }
     {
       // 写入 AE 状态指向 A 主工程
       writeStatus('ae', relToFull(projA, A_MAIN_REL), Date.now());
@@ -1017,8 +1238,12 @@ async function runRegression(ctx) {
       check(dom.targetValue === winRel(A_MAIN_REL), '命中当前打开工程时默认选中该工程', dom.targetValue);
       check(dom.placeholder === '记一笔到「星河汽车_AE_主合成_V05_凯文.aep」…', '默认目标对应 placeholder 显示工程名', dom.placeholder);
       check(dom.targetOptions.some(o => o.value === winRel(A_MAIN_REL) && o.text.indexOf('主工程 · ') === 0 && o.text.indexOf('· 当前打开') > 0), '目标下拉命中项带 主工程 + 当前打开 标识', JSON.stringify(dom.targetOptions));
-      check(dom.chips.some(c => c.relPath === winRel(A_MAIN_REL) && c.current === true) && dom.chips.filter(c => c.current).length === 1, '快捷打开 chips 当前打开工程高亮', JSON.stringify(dom.chips));
+      check(dom.quickRows.some(q => q.relPath === winRel(A_MAIN_REL) && q.current === true && q.now === '打开中') && dom.quickRows.filter(q => q.current).length === 1, '快捷打开页当前打开工程高亮「打开中」', JSON.stringify(dom.quickRows));
       check(dom.ballChar === '星' && dom.dotHidden === false, '有激活项目时球面显示首字 + 绿点（上报后保持）');
+      await hideToastForShot();
+      await sleep(60);
+      const activeShot = await captureBallPng('quicknote-state-active.png');
+      check(activeShot.bytes > 2000, '命中当前工程关键状态截图已保存', JSON.stringify(activeShot));
     }
 
     /* 多宿主取最近活动 */
@@ -1041,7 +1266,7 @@ async function runRegression(ctx) {
       check(stC4d.currentOpen.fileName === '星河汽车_CG_产品镜头_V03_凯文.c4d', '多宿主：新的 C4D 上报覆盖 AE 为当前打开', JSON.stringify(stC4d.currentOpen));
       check(dom.currentText.indexOf('当前工程：星河汽车_CG_产品镜头_V03_凯文.c4d') >= 0 && dom.currentText.indexOf('C4D 当前打开') >= 0, '当前工程行显示 C4D 当前打开', dom.currentText);
       check(dom.targetValue === winRel(A_C4D_REL), '切换到 C4D 当前打开工程后默认目标随之切换', dom.targetValue);
-      check(dom.chips.some(c => c.relPath === winRel(A_C4D_REL) && c.current) && dom.chips.filter(c => c.current).length === 1, 'C4D 当前打开对应 chip 高亮');
+      check(dom.quickRows.some(q => q.relPath === winRel(A_C4D_REL) && q.current && q.now === '打开中') && dom.quickRows.filter(q => q.current).length === 1, 'C4D 当前打开对应快捷打开行高亮');
       // 写入 Blender 更新 -> Blender 胜出
       await sleep(160);
       writeStatus('blender', relToFull(projA, A_BL_REL), Date.now());
@@ -1108,15 +1333,19 @@ async function runRegression(ctx) {
       check(dom.currentSwitchText === '切换激活项目 →' && path.resolve(dom.currentSwitchProjectPath) === path.resolve(projB), '提示旁提供「切换激活项目 →」按钮（目标项目 B）', dom.currentSwitchText);
       check(path.resolve(cfgBefore.lastProjectPath) === path.resolve(projA), '未点击切换前 config.lastProjectPath 未被自动改动', cfgBefore.lastProjectPath);
       check((await mjs('window.__pst.stateActive() && window.__pst.stateActive().id')) === 'P201', '未点击切换前主窗口激活项目仍为 P201');
-      check(dom.targetValue === '' && dom.placeholder === '先选择要记到的工程，再记一笔…' && dom.chips.every(c => !c.current),
-        '其他项目上报时不默认锁它为目标（目标仍需手选，chips 不高亮）', JSON.stringify({ target: dom.targetValue, ph: dom.placeholder }));
+      check(dom.targetValue === '' && dom.placeholder === '先选择要记到的工程，再记一笔…' && dom.quickRows.every(q => !q.current),
+        '其他项目上报时不默认锁它为目标（目标仍需手选，快捷打开行不高亮）', JSON.stringify({ target: dom.targetValue, ph: dom.placeholder }));
+      await hideToastForShot();
+      await sleep(60);
+      const otherShot = await captureBallPng('quicknote-state-other.png');
+      check(otherShot.bytes > 2000, '属于其他项目上报关键状态截图已保存', JSON.stringify(otherShot));
       const rawA = readNotesFile(projA).raw;
       const rawB = readNotesFile(projB).raw;
       await setTextarea('其他项目上报不应自动记录');
-      await pressEnterOnTextarea();
-      await sleep(180);
+      await pressCtrlEnterReal();
+      await sleep(140);
       const domErr = await grabDom();
-      check(domErr.error === '请先选择要记到哪个工程' && readNotesFile(projA).raw === rawA && readNotesFile(projB).raw === rawB, '其他项目上报且未手选目标时回车拒绝保存，不写入任何项目');
+      check(domErr.error === '请先选择要记到哪个工程' && readNotesFile(projA).raw === rawA && readNotesFile(projB).raw === rawB, '其他项目上报且未手选目标时 Ctrl+Enter 拒绝保存，不写入任何项目');
       // 点击提示按钮才切换
       await qjs('document.querySelector(".qn-cur-switch").click()');
       const stSwitched = await waitQState(s => s.active && s.active.id === 'P202' && s.currentOpen && s.currentOpen.status === 'active', '点击提示按钮切换激活项目到 B', 6000);
@@ -1126,7 +1355,7 @@ async function runRegression(ctx) {
       check(path.resolve(cfgAfter.lastProjectPath) === path.resolve(projB) && cfgAfter.noActiveProject !== true, '点击「切换激活项目 →」写入 config.lastProjectPath=B', cfgAfter.lastProjectPath);
       check(dom2.projName === '新岚科技产品片' && dom2.projId === 'P202' && dom2.currentClass.indexOf('is-active') >= 0 && dom2.currentText.indexOf('当前工程：新岚科技_AE_主合成_V03_凯文.aep') >= 0 && dom2.currentText.indexOf('C4D 当前打开') >= 0,
         '切换后：头部更新为 B，当前工程行变为绿色当前工程（C4D 当前打开）', JSON.stringify({ name: dom2.projName, cur: dom2.currentText }));
-      check(dom2.targetValue === winRel(B_MAIN_REL) && dom2.placeholder === '记一笔到「新岚科技_AE_主合成_V03_凯文.aep」…', '切换后默认目标即当前打开工程 B 主工程', dom2.targetValue);
+      check(dom2.targetValue === winRel(B_MAIN_REL) && dom2.placeholder === '记一笔到「新岚科技_AE_主合成_V03_凯文.aep」…' && dom2.textareaValue === '', '切换后默认目标即当前打开工程 B 主工程，未保存草稿随 activeKey 变化清空', JSON.stringify({ target: dom2.targetValue, draft: dom2.textareaValue }));
       check(dom2.recentRows.length === 2 && dom2.recentRows[0].summary === 'B主工程备注' && dom2.recentRows[1].summary === 'B重点渲染', '切换激活项目后最近备注来自 B 项目并按时间倒序', JSON.stringify(dom2.recentRows.map(r => r.summary)));
       let mainActiveSynced = false;
       try {
@@ -1244,7 +1473,8 @@ async function runRegression(ctx) {
       check(altNew && altNew.star === 'main' && altNew.noteUpdatedAt === '2026-12-15 11:00' && altNew.updatedAt !== altOld.updatedAt,
         '星标变化刷新 updatedAt 但保留旧 noteUpdatedAt（旧数据回填）', JSON.stringify({ updatedAt: altNew && altNew.updatedAt, noteUpdatedAt: altNew && altNew.noteUpdatedAt, oldUpdatedAt: altOld.updatedAt }));
       const domChips = await grabDom();
-      check(domChips.chips.length === 4 && domChips.chips.some(c => c.relPath === winRel(A_ALT_REL) && c.text.indexOf('主工程') >= 0), '改为重点/主工程后快捷打开 chips 同步新增', JSON.stringify(domChips.chips));
+      check(domChips.quickRows.length === 4 && domChips.quickRows.some(q => q.relPath === winRel(A_ALT_REL) && q.group === 'main' && q.tag === '主工程' && q.sub === 'After Effects 工程 · .aep'),
+        '改为主工程后快捷打开页主工程分组同步新增该行', JSON.stringify(domChips.quickRows));
     }
     {
       await ensurePanelOpen();
@@ -1284,39 +1514,75 @@ async function runRegression(ctx) {
       check(restored.length === 3 && restored[2].relPath === winRel(A_ALT_REL) && restored[2].summary === '备选合成', '恢复临时重复测试数据后最近备注还原', JSON.stringify(restored.map(r => r.summary)));
     }
 
-    /* ---------- 快捷打开 chips：点击用现有打开工程方式打开 ---------- */
+    /* ---------- 快捷打开页：分组 / 类型说明 / 当前高亮 / 打开工程 / 路径行 / 底栏 ---------- */
     await sleep(120);
     {
       await ensurePanelOpen();
       writeStatus('ae', relToFull(projA, A_MAIN_REL), Date.now());
-      await waitQState(s => s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.host === 'ae', 'chips 测试前恢复当前打开 A 主工程', 5000);
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.host === 'ae', '快捷打开测试前恢复当前打开 A 主工程', 5000);
       await sleep(220);
-      const dom = await grabDom();
-      check(dom.chips.length === 4 && dom.chips.some(c => c.relPath === winRel(A_MAIN_REL) && c.current === true) &&
-        dom.chips.some(c => c.relPath === winRel(A_C4D_REL) && c.current === false) && dom.chips.some(c => c.relPath === winRel(A_BL_REL) && c.text.indexOf('重点') >= 0) &&
-        dom.chips.some(c => c.relPath === winRel(A_ALT_REL) && c.text.indexOf('主工程') >= 0),
-        '快捷打开 chips 含主工程/重点标记且当前打开工程高亮', JSON.stringify(dom.chips));
+      const noteBeforeOpen = await grabDom();
+      check(noteBeforeOpen.tabs.active === 'note' && noteBeforeOpen.noteBoxVisible === true && noteBeforeOpen.footerVisible === false && noteBeforeOpen.pathRowVisible === false,
+        '速记页显示速记框与最近备注，不显示项目目录/底栏', JSON.stringify({ tab: noteBeforeOpen.tabs.active, noteBox: noteBeforeOpen.noteBoxVisible, footer: noteBeforeOpen.footerVisible, pathRow: noteBeforeOpen.pathRowVisible }));
+      const dom = await switchTabReal('open');
+      check(dom.activeTab === 'open' && dom.tabs.openSelected === true && dom.tabs.noteSelected === false && dom.openPanelHidden === false && dom.notePanelHidden === true && dom.tabs.openCount === 4,
+        '点击「快捷打开」页签切换面板，角标显示数量 4', JSON.stringify(dom.tabs));
+      check(dom.noteBoxVisible === false && dom.footerVisible === true && dom.pathRowVisible === true && dom.pathText === projA && dom.openFolderDisabled === false && dom.copyPathDisabled === false,
+        '快捷打开页：速记框隐藏，项目目录行与固定底栏可见且可用', JSON.stringify({ noteBox: dom.noteBoxVisible, footer: dom.footerVisible, pathRow: dom.pathRowVisible, pathText: dom.pathText }));
+      const rows = dom.quickRows;
+      check(rows.length === 4 && rows.filter(r => r.group === 'main').length === 2 && rows.filter(r => r.group === 'key').length === 2 &&
+        rows.some(r => r.relPath === winRel(A_MAIN_REL) && r.group === 'main' && r.current === true && r.now === '打开中' && r.tag === '主工程' && r.sub === 'After Effects 工程 · .aep') &&
+        rows.some(r => r.relPath === winRel(A_C4D_REL) && r.group === 'key' && r.current === false && r.now === '' && r.tag === '重点' && r.sub === 'Cinema 4D 工程 · .c4d') &&
+        rows.some(r => r.relPath === winRel(A_BL_REL) && r.group === 'key' && r.tag === '重点' && r.sub === 'Blender 工程 · .blend') &&
+        rows.some(r => r.relPath === winRel(A_ALT_REL) && r.group === 'main' && r.tag === '主工程' && r.current === false),
+        '快捷打开页主工程/重点工程分组、类型说明与当前打开高亮「打开中」正确', JSON.stringify(rows));
+      check(rows.filter(r => r.current).length === 1, '快捷打开页仅当前打开工程一行高亮');
+      const openAudit = await auditLayout('open_main');
+      check(openAudit.ok && openAudit.activeTab === 'open' && openAudit.panelNoVerticalOverflow && openAudit.panelNoHorizontalOverflow &&
+        openAudit.footerVisible && openAudit.footerWithinPanel && openAudit.footerInViewport && openAudit.footerBottomLeInnerHeight &&
+        openAudit.openScrollWithinPanel && openAudit.openScrollAboveFooter && openAudit.openScrollNoHorizontalOverflow &&
+        openAudit.qName && openAudit.qName.textOverflow === 'ellipsis' && openAudit.qSub && openAudit.qSub.textOverflow === 'ellipsis' && openAudit.pathEllipsis && openAudit.pathEllipsis.textOverflow === 'ellipsis',
+        '快捷打开页布局：固定底栏在面板/视口内，列表在底栏上方独立滚动且名称/类型/路径单行省略无溢出',
+        JSON.stringify({ over: openAudit.over, panelScrollHeight: openAudit.panelScrollHeight, panelClientHeight: openAudit.panelClientHeight, footerRect: openAudit.footerRect, innerH: openAudit.innerH, openScroll: openAudit.openScroll, openScrollAboveFooter: openAudit.openScrollAboveFooter, qName: openAudit.qName, qSub: openAudit.qSub, pathEllipsis: openAudit.pathEllipsis }));
+      check(dom.allText === '全部项目 · 4' && dom.allCount === '4' && dom.homeDisabled === false && dom.allDisabled === false, '快捷打开页底栏显示「打开项目主页 →」与「全部项目 · 4」', JSON.stringify({ all: dom.allText, home: dom.homeDisabled, allDisabled: dom.allDisabled }));
+
+      // 点击快捷打开行 -> 现有打开工程方式
       global.__pstQuicknoteLastOpened = null;
-      const c4dChipClicked = await qjs('(function(){ var c=Array.prototype.find.call(document.querySelectorAll(".qn-chip"),function(n){return n.dataset.relPath===' + JSON.stringify(winRel(A_C4D_REL)) + ';}); if(!c) return false; c.click(); return true; })()');
+      const c4dRowClicked = await qjs('(function(){ var c=Array.prototype.find.call(document.querySelectorAll(".qn-q-row"),function(n){return n.dataset.relPath===' + JSON.stringify(winRel(A_C4D_REL)) + ';}); if(!c) return false; c.click(); return true; })()');
       await sleep(240);
       const opened = global.__pstQuicknoteLastOpened;
       details.openedEngineering = opened;
-      check(c4dChipClicked && opened && opened.type === 'engineering' && path.resolve(opened.path) === path.resolve(relToFull(projA, A_C4D_REL)) && path.resolve(opened.projectPath) === path.resolve(projA),
-        '点击快捷打开 chip 走现有打开工程方式（主进程校验后打开对应工程文件）', JSON.stringify(opened));
-      const afterChip = await grabDom();
-      check(afterChip.toastErr === false && afterChip.error === '', '打开工程不产生错误提示', JSON.stringify({ toast: afterChip.toast, toastErr: afterChip.toastErr, error: afterChip.error, errorHidden: afterChip.errorHidden, panelHidden: afterChip.panelHidden }));
-      // 页头路径行：打开目录 / 复制路径
+      check(c4dRowClicked && opened && opened.type === 'engineering' && path.resolve(opened.path) === path.resolve(relToFull(projA, A_C4D_REL)) && path.resolve(opened.projectPath) === path.resolve(projA),
+        '点击快捷打开行走现有打开工程方式（主进程校验后打开对应工程文件）', JSON.stringify(opened));
+      const afterOpenRow = await grabDom();
+      check(afterOpenRow.toastErr === false && afterOpenRow.error === '' && afterOpenRow.panelHidden === false && afterOpenRow.activeTab === 'open',
+        '打开工程不产生错误提示且面板/页签保持', JSON.stringify({ toast: afterOpenRow.toast, toastErr: afterOpenRow.toastErr, error: afterOpenRow.error, tab: afterOpenRow.activeTab, panelHidden: afterOpenRow.panelHidden }));
+      // 项目目录行：打开目录 / 复制路径
       global.__pstQuicknoteLastOpened = null;
       await qjs('document.getElementById("qn-open-folder").click()');
       await sleep(200);
       check(global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'folder' && path.resolve(global.__pstQuicknoteLastOpened.path) === path.resolve(projA),
-        '路径行「打开目录」打开当前激活项目目录', JSON.stringify(global.__pstQuicknoteLastOpened));
+        '快捷打开页「项目目录 · 打开目录」打开当前激活项目目录', JSON.stringify(global.__pstQuicknoteLastOpened));
       await qjs('document.getElementById("qn-copy-path").click()');
       await waitFor(async () => { try { return clipboard.readText() === path.resolve(projA); } catch (e) { return false; } }, '复制项目路径到剪贴板', 2500).catch(() => {});
       let clipNow = '';
       try { clipNow = clipboard.readText(); } catch (e) {}
       const domCopy = await grabDom();
-      check(path.resolve(clipNow) === path.resolve(projA) && domCopy.toast.indexOf('已复制项目路径') >= 0, '路径行「复制路径」写入剪贴板并提示', JSON.stringify({ clip: clipNow, toast: domCopy.toast }));
+      check(path.resolve(clipNow) === path.resolve(projA) && domCopy.toast.indexOf('已复制项目路径') >= 0, '快捷打开页「复制路径」写入剪贴板并提示', JSON.stringify({ clip: clipNow, toast: domCopy.toast }));
+
+      // 切换回速记页保留输入草稿并可继续输入
+      await qjs('document.getElementById("qn-note-input").value="页签草稿保留"; document.getElementById("qn-note-input").dispatchEvent(new Event("input",{bubbles:true})); true');
+      const backDom = await switchTabReal('note');
+      check(backDom.activeTab === 'note' && backDom.tabs.noteSelected === true && backDom.notePanelHidden === false && backDom.openPanelHidden === true && backDom.footerVisible === false,
+        '切回速记页：页签状态恢复且底栏/目录行隐藏', JSON.stringify(backDom.tabs));
+      check(backDom.textareaValue === '页签草稿保留' && backDom.countText === '6 / 2000' && backDom.activeEl === 'qn-note-input',
+        '切换页签不清输入草稿，切回速记页自动聚焦并更新计数', JSON.stringify({ value: backDom.textareaValue, count: backDom.countText, active: backDom.activeEl }));
+      // 切换页签后再次切到快捷打开：记住页签（同一次运行内）
+      const openAgain = await switchTabReal('open');
+      check(openAgain.activeTab === 'open' && openAgain.tabs.openSelected === true && openAgain.textareaValue === '页签草稿保留', '再次切到快捷打开：草稿仍在且页签状态正确');
+      const noteAgain = await switchTabReal('note');
+      check(noteAgain.activeTab === 'note' && noteAgain.textareaValue === '页签草稿保留', '切回速记页草稿仍保留');
+      await clearTextarea();
     }
 
     /* ---------- 最近备注点击 → 主窗口项目详情并尽量定位工程；底栏导航 ---------- */
@@ -1343,8 +1609,11 @@ async function runRegression(ctx) {
       await waitFor(async () => (await qstate()).panelOpen === false, '导航后速记面板收起', 3000).catch(() => {});
       check((await qstate()).panelOpen === false, '点击最近备注导航后收起速记面板');
 
-      // 打开项目主页 →
+      // 打开项目主页 →（底栏位于快捷打开页）
       await openPanelViaShortcut();
+      const homeTabDom = await switchTabReal('open');
+      check(homeTabDom.activeTab === 'open' && homeTabDom.footerVisible === true && homeTabDom.homeDisabled === false && homeTabDom.allDisabled === false,
+        '快捷打开页底栏「打开项目主页 → / 全部项目」可见可用', JSON.stringify({ tab: homeTabDom.activeTab, footer: homeTabDom.footerVisible }));
       await qjs('document.getElementById("qn-open-home").click()');
       let homeOk = false;
       try {
@@ -1357,16 +1626,195 @@ async function runRegression(ctx) {
       } catch (e) {}
       check(homeOk && win.isVisible() === true && (await qstate()).panelOpen === false, '底栏「打开项目主页 →」切主窗口到当前项目详情并收起面板');
 
-      // 全部项目 · N
+      // 全部项目 · N（同一次运行内记住最后页签为快捷打开页）
       await openPanelViaShortcut();
+      const reopenedTab = await qjs('window.__qn.tab()');
       const domAll = await grabDom();
-      check(domAll.allText === '全部项目 · 4', '全部项目按钮显示总数', domAll.allText);
+      check(reopenedTab === 'open' && domAll.footerVisible === true && domAll.allText === '全部项目 · 4', '重开面板记住上次页签（快捷打开页）并显示全部项目总数', JSON.stringify({ tab: reopenedTab, footer: domAll.footerVisible, all: domAll.allText }));
       await qjs('document.getElementById("qn-open-all").click()');
       let allOk = false;
       try {
         await waitFor(async () => { allOk = (await mjs('window.__pst.pageName()')) === 'all'; return allOk; }, '底栏全部项目切主窗口到全部项目页', 6000);
       } catch (e) {}
       check(allOk && win.isVisible() === true && (await qstate()).panelOpen === false, '底栏「全部项目 · N」切主窗口到全部项目页并收起面板');
+      // 提示：保持上次页签打开态供后续真实键盘/保存测试前恢复速记页
+      await openPanelViaShortcut();
+      await switchTabReal('note');
+    }
+
+    /* ---------- 真实键盘 / 焦点 / 空格 / 自动增高 / 记下按钮 / IME / 页签与草稿保留 / 失焦重开 ---------- */
+    {
+      writeStatus('ae', relToFull(projA, A_MAIN_REL), Date.now());
+      await waitQState(s => s.active && s.active.id === 'P201' && s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.host === 'ae', '键盘回归前恢复当前打开 A 主工程', 6000);
+      await ensurePanelOpen();
+      if ((await qjs('window.__qn.tab()')) !== 'note') await switchTabReal('note');
+      await sleep(200);
+      const maxLenAttr = await qjs('document.getElementById("qn-note-input").getAttribute("maxlength")');
+      check(maxLenAttr === '2000', 'textarea maxlength=2000 属性正确', maxLenAttr);
+
+      // 真实输入含空格（insertText 中文+空格 / 真实 char 空格）不保存、不清空、无 toast
+      await hideToastForShot();
+      await sleep(40);
+      const rawBeforeType = readNotesFile(projA).raw;
+      await clearTextarea();
+      await typeTextReal('测试 文本');
+      let domType = await grabDom();
+      check(domType.textareaValue === '测试 文本' && domType.countText === '5 / 2000' && domType.panelHidden === false && domType.error === '' && domType.toast === '' && readNotesFile(projA).raw === rawBeforeType,
+        '真实输入「测试 文本」（含空格）不提交、不清空、无 toast/错误', JSON.stringify({ value: domType.textareaValue, count: domType.countText, toast: domType.toast, err: domType.error }));
+      await clearTextarea();
+      await typeTextReal('ab cd');
+      domType = await grabDom();
+      check(domType.textareaValue === 'ab cd' && domType.countText === '5 / 2000' && readNotesFile(projA).raw === rawBeforeType && (await qstate()).panelOpen === true,
+        '真实键盘字符输入含真实 Space 字符（ab cd）不触发球 toggle / 不保存', JSON.stringify({ value: domType.textareaValue, open: (await qstate()).panelOpen }));
+
+      // 自动增高：初始 112px，多行向上增长，上限 200px，清空回 112px
+      const hInit = await qjs('window.__qn.textareaHeight()');
+      await setTextarea(Array(12).fill('自动增高行').join('\n'));
+      await sleep(60);
+      const hTall = await qjs('window.__qn.textareaHeight()');
+      const tallScroll = await qjs('(function(){ var t=document.getElementById("qn-note-input"); return { scrollHeight:t.scrollHeight, clientHeight:t.clientHeight, height:Math.round(t.getBoundingClientRect().height) }; })()');
+      check(hInit === 112 && hTall >= 112 && hTall <= 200 && tallScroll.height === 200 && tallScroll.scrollHeight > tallScroll.clientHeight,
+        'textarea 自动增高：112px 起步、随多行增高并封顶 200px（超出内部滚动）', JSON.stringify({ hInit, hTall, tallScroll }));
+      await clearTextarea();
+      const hReset = await qjs('window.__qn.textareaHeight()');
+      check(hReset === 112, '清空后 textarea 高度回到 112px', String(hReset));
+
+      // 0/10/20/30ms 内真实 Space 全部落入 textarea，不触发球 toggle
+      const spaceDelays = [0, 10, 20, 30];
+      const spaceResults = [];
+      for (const delay of spaceDelays) {
+        await ensurePanelClosed();
+        await clearTextarea();
+        tray.triggerActiveShortcut();
+        const openWaitMs = await waitPanelOpenFast('打开后 ' + delay + 'ms Space 测试');
+        if ((await qjs('window.__qn.tab()')) !== 'note') await switchTabReal('note');
+        if (delay) await sleep(delay);
+        const activeBefore = await getActiveEl();
+        sendRealSpaceNow();
+        await sleep(70);
+        const val = await getTextareaValue();
+        const st = await qstate();
+        spaceResults.push({ delay, openWaitMs, activeBefore, val, open: st.panelOpen, toast: await qjs('window.__qn.toast()'), err: await qjs('window.__qn.error()') });
+      }
+      check(spaceResults.length === 4 && spaceResults.every(r => r.val === ' ' && r.open === true && r.activeBefore === 'qn-note-input' && r.err === ''),
+        '面板打开后 0 / 10 / 20 / 30ms 内真实 Space 均落入 textarea（不触发球 toggle、不收起、不保存）', JSON.stringify(spaceResults));
+
+      // 打开后立刻（不等 focus 重试）Space：用同步焦点监听验证状态应用瞬间已聚焦 textarea
+      await ensurePanelClosed();
+      await clearTextarea();
+      await qjs('window.__qnFastFocus = null; window.qnApi.onState(function(s){ if (s && s.panelOpen && window.__qnFastFocus === null) window.__qnFastFocus = document.activeElement ? document.activeElement.id : ""; }); true');
+      tray.triggerActiveShortcut();
+      await waitPanelOpenFast('快速焦点测试');
+      sendRealSpaceNow();
+      await sleep(70);
+      const fastFocus = await qjs('window.__qnFastFocus');
+      const fastVal = await getTextareaValue();
+      check(fastFocus === 'qn-note-input' && fastVal === ' ' && (await qstate()).panelOpen === true,
+        '面板状态应用瞬间同步聚焦 textarea，紧接真实 Space 直接输入空格不触发球', JSON.stringify({ fastFocus, fastVal }));
+
+      // 普通 Enter / Shift+Enter 换行不保存；Ctrl+Enter 保存并清空/追加/无时间戳
+      await clearTextarea();
+      await qjs('window.__qnEnterPrevented = null; (function(){ var t=document.getElementById("qn-note-input"); t.addEventListener("keydown", function(e){ if (e.key === "Enter") window.__qnEnterPrevented = { ctrl: !!e.ctrlKey, shift: !!e.shiftKey, composing: !!e.isComposing, prevented: !!e.defaultPrevented }; }); })(); true');
+      const beforeKeySaveNote = findNoteItem(projA, A_MAIN_REL).item.note;
+      const rawBeforeKeySave = readNotesFile(projA).raw;
+      const domTargetBefore = await grabDom();
+      check(domTargetBefore.targetValue === winRel(A_MAIN_REL), '当前打开 AE 主工程时默认目标为该工程', domTargetBefore.targetValue);
+      await typeTextReal('真实键盘第一行');
+      await pressEnterReal();
+      const afterPlainEnter = await qjs('window.__qnEnterPrevented');
+      let keyVal = await getTextareaValue();
+      check(afterPlainEnter && afterPlainEnter.ctrl === false && afterPlainEnter.shift === false && afterPlainEnter.prevented === false &&
+        keyVal === '真实键盘第一行\n' && readNotesFile(projA).raw === rawBeforeKeySave && (await qstate()).panelOpen === true,
+        '真实普通 Enter：不 preventDefault、仅换行、不保存', JSON.stringify({ ev: afterPlainEnter, value: keyVal }));
+      await typeTextReal('第二行');
+      await pressEnterReal({ shift: true });
+      const afterShiftEnter = await qjs('window.__qnEnterPrevented');
+      keyVal = await getTextareaValue();
+      check(afterShiftEnter && afterShiftEnter.shift === true && afterShiftEnter.prevented === false &&
+        keyVal === '真实键盘第一行\n第二行\n' && readNotesFile(projA).raw === rawBeforeKeySave,
+        '真实 Shift+Enter：不 preventDefault、仅换行、不保存', JSON.stringify({ ev: afterShiftEnter, value: keyVal }));
+      const expectedKeyText = '真实键盘第一行\n第二行'; // 保存时去除末尾换行
+      await pressCtrlEnterReal();
+      const afterCtrlEnter = await qjs('window.__qnEnterPrevented');
+      await waitFor(async () => (await getTextareaValue()) === '', 'Ctrl+Enter 保存后清空', 4000);
+      await waitFor(async () => { const d = await grabDom(); return d.toast.indexOf('已记到「') === 0; }, 'Ctrl+Enter 保存 toast', 2500).catch(() => {});
+      const domSavedKey = await grabDom();
+      const afterKeyItem = findNoteItem(projA, A_MAIN_REL).item;
+      check(afterCtrlEnter && afterCtrlEnter.ctrl === true && afterCtrlEnter.prevented === true && !!afterKeyItem && afterKeyItem.note === beforeKeySaveNote + '\n' + expectedKeyText,
+        '真实 Ctrl+Enter：preventDefault 并追加保存备注（去除末尾换行、无时间戳/保留原内容）', JSON.stringify({ ev: afterCtrlEnter, note: afterKeyItem && afterKeyItem.note }));
+      check(afterKeyItem && afterKeyItem.note.indexOf('2026-') < 0 && afterKeyItem.note.indexOf('[') < 0 && domSavedKey.textareaValue === '' && domSavedKey.countText === '0 / 2000' && domSavedKey.toast.indexOf('已记到「星河汽车_AE_主合成_V05_凯文.aep」') === 0 && domSavedKey.activeEl === 'qn-note-input',
+        'Ctrl+Enter 保存成功后清空输入、计数归零、toast 成功、焦点回到 textarea', JSON.stringify({ value: domSavedKey.textareaValue, count: domSavedKey.countText, toast: domSavedKey.toast, active: domSavedKey.activeEl }));
+      const hAfterSave = await qjs('window.__qn.textareaHeight()');
+      check(hAfterSave === 112, '保存清空后 textarea 高度重置为 112px', String(hAfterSave));
+
+      // 点击「记下」未选工程：高亮提示不保存；选中目标后保存成功且保留手选目标
+      const rawBtnBefore = readNotesFile(projA).raw;
+      await selectTarget('');
+      await setTextarea('点记下未选工程');
+      await clickSaveBtnReal();
+      const domBtnErr = await grabDom();
+      check(domBtnErr.error === '请先选择要记到哪个工程' && domBtnErr.textareaInvalid === true && domBtnErr.targetInvalid === true && domBtnErr.activeEl === 'qn-target' && readNotesFile(projA).raw === rawBtnBefore && domBtnErr.textareaValue === '点记下未选工程',
+        '点击「记下」未选工程：高亮速记框/目标、聚焦下拉、不保存不清空', JSON.stringify({ err: domBtnErr.error, taInvalid: domBtnErr.textareaInvalid, targetInvalid: domBtnErr.targetInvalid, active: domBtnErr.activeEl, value: domBtnErr.textareaValue }));
+      const selPr = await selectTarget(A_PR_REL);
+      check(selPr.ok === true, '「记下」保存测试选中 A_PR 工程');
+      const prBefore = findNoteItem(projA, A_PR_REL).item;
+      const prNote = '点记下手动目标保存';
+      await setTextarea(prNote);
+      await clickSaveBtnReal();
+      await waitFor(async () => (await getTextareaValue()) === '', '记下按钮保存后清空', 4000);
+      await waitFor(async () => { const d = await grabDom(); return d.toast.indexOf('已记到「') === 0; }, '记下按钮保存 toast', 2500).catch(() => {});
+      const domBtnOk = await grabDom();
+      const prAfter = findNoteItem(projA, A_PR_REL).item;
+      check(prAfter && prAfter.note === prBefore.note + '\n' + prNote && domBtnOk.targetValue === winRel(A_PR_REL) && domBtnOk.toast.indexOf('已记到「星河汽车_PR_预告版_V02_凯文.prproj」') === 0 && domBtnOk.error === '',
+        '点击「记下」选中目标后保存成功，且保存后保留手选目标不跳回默认', JSON.stringify({ target: domBtnOk.targetValue, toast: domBtnOk.toast, note: prAfter && prAfter.note }));
+
+      // 页签切换 + 状态刷新保留草稿；悬停/关闭重开也保留
+      await clearTextarea();
+      await setTextarea('草稿保留跨页签');
+      await switchTabReal('open');
+      const draftOpen = await grabDom();
+      check(draftOpen.activeTab === 'open' && draftOpen.textareaValue === '草稿保留跨页签' && draftOpen.footerVisible === true,
+        '切到快捷打开页签不清空速记草稿', JSON.stringify({ tab: draftOpen.activeTab, value: draftOpen.textareaValue }));
+      // 状态刷新（C4D -> AE 当前打开变化）期间保持快捷打开页签与草稿
+      writeStatus('c4d', relToFull(projA, A_C4D_REL), Date.now());
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.host === 'c4d', '草稿刷新测试：切到 C4D 当前打开', 5000);
+      await sleep(160);
+      writeStatus('ae', relToFull(projA, A_MAIN_REL), Date.now());
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.host === 'ae', '草稿刷新测试：切回 AE 当前打开', 5000);
+      await sleep(160);
+      const draftOpenRefresh = await grabDom();
+      check(draftOpenRefresh.activeTab === 'open' && draftOpenRefresh.textareaValue === '草稿保留跨页签' && draftOpenRefresh.quickRows.some(r => r.relPath === winRel(A_MAIN_REL) && r.current === true),
+        '状态刷新期间页签保持快捷打开、草稿保留且当前打开行高亮更新', JSON.stringify({ tab: draftOpenRefresh.activeTab, value: draftOpenRefresh.textareaValue, cur: draftOpenRefresh.quickRows.filter(r => r.current).map(r => r.relPath) }));
+      // 失焦（回归环境 KEEP_PANEL_ON_BLUR=1）不清草稿；收起重开后草稿与页签保留
+      try { win.focus(); } catch (e) {}
+      await sleep(180);
+      const afterBlur = await grabDom();
+      check(afterBlur.textareaValue === '草稿保留跨页签' && afterBlur.activeTab === 'open' && (await qstate()).panelOpen === true,
+        '失焦事件（回归 KEEP_PANEL_ON_BLUR 环境）不清空草稿/不切页签', JSON.stringify({ value: afterBlur.textareaValue, tab: afterBlur.activeTab, open: (await qstate()).panelOpen }));
+      await ensurePanelClosed();
+      await openPanelViaShortcut();
+      const reopenedOpen = await grabDom();
+      check(reopenedOpen.activeTab === 'open' && reopenedOpen.textareaValue === '草稿保留跨页签' && reopenedOpen.tabs.openSelected === true && reopenedOpen.footerVisible === true,
+        '收起后重开：记住上次页签（快捷打开）且未保存草稿保留', JSON.stringify({ tab: reopenedOpen.activeTab, value: reopenedOpen.textareaValue, tabs: reopenedOpen.tabs }));
+      const backToNote = await switchTabReal('note');
+      check(backToNote.activeTab === 'note' && backToNote.textareaValue === '草稿保留跨页签' && backToNote.activeEl === 'qn-note-input' && backToNote.countText === '7 / 2000',
+        '重开后切回速记页：草稿保留、自动聚焦并恢复计数', JSON.stringify({ value: backToNote.textareaValue, active: backToNote.activeEl, count: backToNote.countText }));
+      // 状态刷新（速记页内）保留草稿
+      writeStatus('c4d', relToFull(projA, A_C4D_REL), Date.now());
+      await sleep(220);
+      writeStatus('ae', relToFull(projA, A_MAIN_REL), Date.now());
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.host === 'ae', '速记页刷新恢复 AE 当前打开', 5000);
+      await sleep(180);
+      const noteRefresh = await grabDom();
+      check(noteRefresh.textareaValue === '草稿保留跨页签' && noteRefresh.activeTab === 'note', '速记页内状态刷新不清空未保存草稿/不切页签', JSON.stringify({ value: noteRefresh.textareaValue, tab: noteRefresh.activeTab }));
+      // 收起（Esc）后重开也保留草稿
+      await pressEscapeReal();
+      await waitFor(async () => (await qstate()).panelOpen === false, '草稿重开前 Esc 收面板', 3000);
+      await openPanelViaShortcut();
+      const reopenedNote = await grabDom();
+      check(reopenedNote.textareaValue === '草稿保留跨页签' && reopenedNote.activeTab === 'note' && reopenedNote.activeEl === 'qn-note-input' && reopenedNote.countText === '7 / 2000',
+        'Esc 收起后重开速记面板：未保存草稿保留并自动聚焦', JSON.stringify({ value: reopenedNote.textareaValue, active: reopenedNote.activeEl, count: reopenedNote.countText }));
+      await clearTextarea();
     }
 
     /* ---------- 主题 / 强调色真实截图 + 布局溢出审计（含长项目名/长工程名/长备注/大字号） ---------- */
@@ -1393,6 +1841,7 @@ async function runRegression(ctx) {
           }, '应用外观 ' + theme + '/' + accent, 4000);
           await sleep(240);
           if (!(await qstate()).panelOpen) await ensurePanelOpen();
+          if ((await qjs('window.__qn.tab()')) !== 'note') await switchTabReal('note');
           const dom = await grabDom();
           const bg = await qjs('getComputedStyle(document.getElementById("qn-panel")).backgroundColor');
           const ac = await qjs('getComputedStyle(document.getElementById("qn-panel")).getPropertyValue("--qn-accent").trim()');
@@ -1401,13 +1850,32 @@ async function runRegression(ctx) {
           check(dom.theme === theme && dom.accent === accent && dom.app.theme === theme && dom.app.accent === accent,
             '外观跟随主程序：' + theme + ' / ' + accent + ' 应用到速记面板', JSON.stringify({ domTheme: dom.theme, domAccent: dom.accent, bg, ac }));
           const audit = await auditLayout(theme + '_' + accent);
-          check(audit.ok && audit.panelNoVerticalOverflow && audit.panelNoHorizontalOverflow && audit.footerBottomLeInnerHeight && audit.footerWithinPanel && audit.footerInViewport,
-            '布局审计（' + theme + '/' + accent + '）：无横向/纵向溢出且页脚完整可见',
-            JSON.stringify({ over: audit.over, panelScrollHeight: audit.panelScrollHeight, panelClientHeight: audit.panelClientHeight, footerRect: audit.footerRect, innerH: audit.innerH }));
+          check(audit.ok && audit.activeTab === 'note' && audit.panelNoVerticalOverflow && audit.panelNoHorizontalOverflow && audit.footerVisible === false &&
+            audit.noteBoxWithinPanel && audit.textarea && audit.textarea.withinPanel && audit.recentCount === 3 && audit.legacyChipCount === 0 && audit.peekCount === 0,
+            '速记页布局审计（' + theme + '/' + accent + '）：无横向/纵向溢出、底栏隐藏、速记框/最近备注在面板内',
+            JSON.stringify({ over: audit.over, panelScrollHeight: audit.panelScrollHeight, panelClientHeight: audit.panelClientHeight, footerVisible: audit.footerVisible, textarea: audit.textarea, recentCount: audit.recentCount }));
           await hideToastForShot();
           await sleep(80);
           const shot = await captureBallPng('quicknote-' + theme + '-' + accent + '.png');
           check(shot.bytes > 2000 && shot.width > 360, '真实截图：' + theme + ' / ' + accent, JSON.stringify(shot));
+          // 同一外观下审计快捷打开页（固定底栏 + 列表内部滚动 + 单行省略）；浅/深各输出一张快捷打开页截图
+          const domOpen = await switchTabReal('open');
+          check(domOpen.activeTab === 'open' && domOpen.tabs.openSelected === true && domOpen.openPanelHidden === false && domOpen.notePanelHidden === true && domOpen.footerVisible === true,
+            '快捷打开页页签生效（' + theme + '/' + accent + '）', JSON.stringify(domOpen.tabs));
+          const auditOpen = await auditLayout(theme + '_' + accent + '_open');
+          check(auditOpen.ok && auditOpen.activeTab === 'open' && auditOpen.panelNoVerticalOverflow && auditOpen.panelNoHorizontalOverflow &&
+            auditOpen.footerVisible && auditOpen.footerWithinPanel && auditOpen.footerInViewport && auditOpen.footerBottomLeInnerHeight &&
+            auditOpen.openScrollWithinPanel && auditOpen.openScrollAboveFooter && auditOpen.openScrollNoHorizontalOverflow &&
+            auditOpen.qName && auditOpen.qName.textOverflow === 'ellipsis' && auditOpen.qSub && auditOpen.qSub.textOverflow === 'ellipsis' && auditOpen.pathEllipsis && auditOpen.pathEllipsis.textOverflow === 'ellipsis',
+            '快捷打开页布局审计（' + theme + '/' + accent + '）：无溢出、底栏在视口内、列表在底栏上方滚动且名称/目录单行省略',
+            JSON.stringify({ over: auditOpen.over, panelScrollHeight: auditOpen.panelScrollHeight, panelClientHeight: auditOpen.panelClientHeight, footerRect: auditOpen.footerRect, openScroll: auditOpen.openScroll, openScrollAboveFooter: auditOpen.openScrollAboveFooter, qName: auditOpen.qName, pathEllipsis: auditOpen.pathEllipsis }));
+          if (accent === 'jade') {
+            await hideToastForShot();
+            await sleep(80);
+            const openShot = await captureBallPng('quicknote-open-' + theme + '.png');
+            check(openShot.bytes > 2000 && openShot.width > 360, '快捷打开页真实截图：' + theme + ' / ' + accent, JSON.stringify(openShot));
+          }
+          await switchTabReal('note');
         }
       }
       details.themeAudit = { backgrounds: bgSeen, accents: accentSeen };
@@ -1423,41 +1891,90 @@ async function runRegression(ctx) {
       await waitQState(s => s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.fileName === '超长项目名称_超长工程文件名_客户确认最终合成版本_V50_凯文.aep', 'P204 当前打开命中', 6000);
       await sleep(360);
       if (!(await qstate()).panelOpen) await ensurePanelOpen();
+      if ((await qjs('window.__qn.tab()')) !== 'note') await switchTabReal('note');
       const domLong = await grabDom();
       check(domLong.projName.indexOf('超长项目名称') === 0 && domLong.currentText.indexOf('当前工程：超长项目名称_超长工程文件名') >= 0, '长项目名/长工程名在面板内正确显示（CSS 截断处理）');
+      check(domLong.recentRows.length === 3 && domLong.quickRows.length >= 6 && domLong.tabs.openCount === domLong.quickRows.length,
+        '长名称项目：最近备注 3 条 + 快捷打开多条目且角标数量一致', JSON.stringify({ recent: domLong.recentRows.length, quick: domLong.quickRows.length, count: domLong.tabs.openCount }));
       const auditLong = await auditLayout('long_xlarge');
-      check(auditLong.ok && auditLong.panelNoVerticalOverflow && auditLong.panelNoHorizontalOverflow && auditLong.footerBottomLeInnerHeight && auditLong.footerWithinPanel && auditLong.footerInViewport,
-        '长项目名 + 长工程名 + 长备注 + xlarge/relaxed：无溢出，页脚始终在视口内',
-        JSON.stringify({ over: auditLong.over, panelScrollHeight: auditLong.panelScrollHeight, panelClientHeight: auditLong.panelClientHeight, footerRect: auditLong.footerRect, innerH: auditLong.innerH, recentScrollHeight: auditLong.recentScrollHeight, recentClientHeight: auditLong.recentClientHeight, recentScrollable: auditLong.recentScrollable }));
+      check(auditLong.ok && auditLong.activeTab === 'note' && auditLong.panelNoVerticalOverflow && auditLong.panelNoHorizontalOverflow && auditLong.footerVisible === false &&
+        auditLong.noteBoxWithinPanel && auditLong.textarea && auditLong.textarea.withinPanel && auditLong.recentCount === 3 && auditLong.recentWithinPanel,
+        '长项目名 + 长工程名 + 长备注 + xlarge/relaxed 速记页：无溢出、无页脚、速记框与最近备注在面板内',
+        JSON.stringify({ over: auditLong.over, panelScrollHeight: auditLong.panelScrollHeight, panelClientHeight: auditLong.panelClientHeight, footerVisible: auditLong.footerVisible, recentScope: auditLong.recent, recentScrollHeight: auditLong.recentScrollHeight, recentClientHeight: auditLong.recentClientHeight, recentScrollable: auditLong.recentScrollable, textarea: auditLong.textarea }));
       check(auditLong.projName && auditLong.projName.textOverflow === 'ellipsis' && auditLong.projName.overflowX === 'hidden' && auditLong.projName.whiteSpace === 'nowrap',
         '长项目名使用单行省略截断', JSON.stringify(auditLong.projName));
       check(auditLong.recentSummary && auditLong.recentSummary.textOverflow === 'ellipsis' && auditLong.recentSummary.whiteSpace === 'nowrap',
         '长备注摘要使用单行省略截断（完整内容在 title/悬浮）', JSON.stringify(auditLong.recentSummary));
+      check(auditLong.curMain && auditLong.curMain.textOverflow === 'ellipsis' && auditLong.curMain.whiteSpace === 'nowrap',
+        '长当前工程行使用单行省略截断', JSON.stringify(auditLong.curMain));
       await hideToastForShot();
       await sleep(80);
       const longShot = await captureBallPng('quicknote-long-xlarge.png');
-      check(longShot.bytes > 2000, '长文本 + 大字号截图已保存', JSON.stringify(longShot));
+      check(longShot.bytes > 2000, '长文本 + 大字号速记页截图已保存', JSON.stringify(longShot));
 
-      // dark + indigo + compact 审计
+      // 长名称项目 + xlarge/relaxed 快捷打开页：分组、类型说明、列表滚动、固定底栏
+      const domLongOpen = await switchTabReal('open');
+      const longRows = domLongOpen.quickRows;
+      check(domLongOpen.activeTab === 'open' && longRows.length >= 6 && longRows.some(r => r.group === 'main') && longRows.some(r => r.group === 'key') &&
+        longRows.some(r => r.relPath === winRel(D_LONG_REL) && r.current === true && r.now === '打开中' && r.sub === 'After Effects 工程 · .aep') &&
+        longRows.some(r => r.sub === 'Premiere 工程 · .prproj') && longRows.some(r => r.sub === 'Cinema 4D 工程 · .c4d') &&
+        longRows.some(r => r.sub === 'Blender 工程 · .blend') &&
+        longRows.every(r => r.name && r.name.indexOf('.') > 0 && r.sub.indexOf('工程') >= 0),
+        '长名称项目快捷打开页：主工程/重点工程分组、.aep/.prproj/.c4d/.blend 类型说明与当前打开高亮正确',
+        JSON.stringify(longRows.map(r => ({ group: r.group, name: r.name, sub: r.sub, current: r.current, now: r.now }))));
+      const kindFallback = await qjs('({ xyz: window.__qn.kindLabel("未知工程_客户交付_V01.xyz"), aepx: window.__qn.kindLabel("AEPX工程.aepx"), none: window.__qn.kindLabel("无扩展名工程") })');
+      check(kindFallback.xyz === '工程文件 · .xyz' && kindFallback.aepx === '工程文件 · .aepx' && kindFallback.none === '工程文件',
+        '未知 / 其他扩展名快捷打开类型说明按扩展名兜底，无扩展名回退「工程文件」', JSON.stringify(kindFallback));
+      const auditLongOpen = await auditLayout('long_xlarge_open');
+      check(auditLongOpen.ok && auditLongOpen.activeTab === 'open' && auditLongOpen.panelNoVerticalOverflow && auditLongOpen.panelNoHorizontalOverflow &&
+        auditLongOpen.footerVisible && auditLongOpen.footerWithinPanel && auditLongOpen.footerInViewport && auditLongOpen.footerBottomLeInnerHeight &&
+        auditLongOpen.openScrollWithinPanel && auditLongOpen.openScrollAboveFooter && auditLongOpen.openScrollNoHorizontalOverflow &&
+        auditLongOpen.openScroll && auditLongOpen.openScroll.scrollable === true &&
+        auditLongOpen.qName && auditLongOpen.qName.textOverflow === 'ellipsis' && auditLongOpen.qName.whiteSpace === 'nowrap' &&
+        auditLongOpen.qSub && auditLongOpen.qSub.textOverflow === 'ellipsis' && auditLongOpen.qSub.whiteSpace === 'nowrap' &&
+        auditLongOpen.pathEllipsis && auditLongOpen.pathEllipsis.textOverflow === 'ellipsis' && auditLongOpen.pathEllipsis.whiteSpace === 'nowrap',
+        '长名称项目 + xlarge/relaxed 快捷打开页：无溢出/裁切，长列表在固定底栏上方内部滚动，名称/类型/路径单行省略',
+        JSON.stringify({ over: auditLongOpen.over, panelScrollHeight: auditLongOpen.panelScrollHeight, panelClientHeight: auditLongOpen.panelClientHeight, footerVisible: auditLongOpen.footerVisible, footerRect: auditLongOpen.footerRect, innerH: auditLongOpen.innerH, openScroll: auditLongOpen.openScroll, openScrollAboveFooter: auditLongOpen.openScrollAboveFooter, qName: auditLongOpen.qName, qSub: auditLongOpen.qSub, pathEllipsis: auditLongOpen.pathEllipsis, quickCount: auditLongOpen.quickCount }));
+      const scrollProof = await qjs('(function(){ var s=document.getElementById("qn-open-scroll"); var f=document.getElementById("qn-foot").getBoundingClientRect(); var before={top:Math.round(f.top),bottom:Math.round(f.bottom)}; s.scrollTop = s.scrollHeight; var after={top:Math.round(f.top),bottom:Math.round(f.bottom)}; var out={scrollTop:Math.round(s.scrollTop), maxScroll:Math.max(0, s.scrollHeight - s.clientHeight), before:before, after:after, footerVisible:f.width>0&&f.height>0}; s.scrollTop = 0; return out; })()');
+      check(scrollProof.maxScroll > 0 && scrollProof.scrollTop === scrollProof.maxScroll && scrollProof.before.top === scrollProof.after.top && scrollProof.before.bottom === scrollProof.after.bottom && scrollProof.footerVisible,
+        '快捷打开长列表可内部滚动到底，固定底栏位置不随滚动移动', JSON.stringify(scrollProof));
+      await hideToastForShot();
+      await sleep(80);
+      const longOpenShot = await captureBallPng('quicknote-open-long-xlarge.png');
+      check(longOpenShot.bytes > 2000, '长名称项目快捷打开页（xlarge）截图已保存', JSON.stringify(longOpenShot));
+      await switchTabReal('note');
+
+      // dark + indigo + compact 审计（速记页 + 快捷打开页）
       await mjs('window.api.setUiSettings({theme:"dark",accent:"indigo",fontSize:"compact",density:"compact"})');
       await sleep(300);
       if (!(await qstate()).panelOpen) await ensurePanelOpen();
+      if ((await qjs('window.__qn.tab()')) !== 'note') await switchTabReal('note');
       const auditCompact = await auditLayout('long_dark_compact');
-      check(auditCompact.ok && auditCompact.panelNoVerticalOverflow && auditCompact.panelNoHorizontalOverflow && auditCompact.footerInViewport && auditCompact.footerWithinPanel && auditCompact.theme === 'dark' && auditCompact.density === 'compact',
-        '深色 + indigo + compact 密度：无溢出且页脚完整可见',
-        JSON.stringify({ over: auditCompact.over, panelScrollHeight: auditCompact.panelScrollHeight, panelClientHeight: auditCompact.panelClientHeight, footerRect: auditCompact.footerRect, innerH: auditCompact.innerH }));
+      check(auditCompact.ok && auditCompact.activeTab === 'note' && auditCompact.panelNoVerticalOverflow && auditCompact.panelNoHorizontalOverflow && auditCompact.footerVisible === false &&
+        auditCompact.theme === 'dark' && auditCompact.density === 'compact' && auditCompact.noteBoxWithinPanel && auditCompact.textarea && auditCompact.textarea.withinPanel,
+        '深色 + indigo + compact 速记页：无溢出、无页脚、速记框在面板内',
+        JSON.stringify({ over: auditCompact.over, panelScrollHeight: auditCompact.panelScrollHeight, panelClientHeight: auditCompact.panelClientHeight, footerVisible: auditCompact.footerVisible, textarea: auditCompact.textarea }));
+      const domCompactOpen = await switchTabReal('open');
+      const auditCompactOpen = await auditLayout('long_dark_compact_open');
+      check(domCompactOpen.activeTab === 'open' && auditCompactOpen.ok && auditCompactOpen.activeTab === 'open' && auditCompactOpen.panelNoVerticalOverflow && auditCompactOpen.panelNoHorizontalOverflow &&
+        auditCompactOpen.footerVisible && auditCompactOpen.footerWithinPanel && auditCompactOpen.footerInViewport && auditCompactOpen.footerBottomLeInnerHeight &&
+        auditCompactOpen.openScrollWithinPanel && auditCompactOpen.openScrollAboveFooter && auditCompactOpen.openScrollNoHorizontalOverflow &&
+        auditCompactOpen.theme === 'dark' && auditCompactOpen.density === 'compact',
+        '深色 + indigo + compact 快捷打开页：无溢出，底栏完整可见，列表在底栏上方滚动',
+        JSON.stringify({ over: auditCompactOpen.over, panelScrollHeight: auditCompactOpen.panelScrollHeight, panelClientHeight: auditCompactOpen.panelClientHeight, footerVisible: auditCompactOpen.footerVisible, footerRect: auditCompactOpen.footerRect, openScroll: auditCompactOpen.openScroll }));
+      await switchTabReal('note');
 
-      // 浅色/深色关闭态悬浮球截图：先清掉 toast / hover / peek 并等动画结束，输出干净 76×76 关闭态
+      // 浅色/深色关闭态悬浮球截图：清掉 toast 并等动画结束，输出干净 76×76 关闭态
       await chooseActive(projA);
       await waitQState(s => s.active && s.active.id === 'P201', '关闭态截图前切回激活项目 P201');
       await mjs('window.api.setUiSettings({theme:"light",accent:"jade",fontSize:"standard",density:"standard"})');
       await sleep(160);
       const cleanLight = await prepareCleanClosedBallShot('浅色关闭态');
       details.ballLightClean = cleanLight;
-      check(cleanLight && cleanLight.panelOpen === false && cleanLight.hovered === false && cleanLight.peekHidden === true && cleanLight.toastHidden === true &&
+      check(cleanLight && cleanLight.panelOpen === false && cleanLight.hoveredField === false && cleanLight.peekCount === 0 && cleanLight.toastHidden === true &&
         cleanLight.innerWidth === 76 && cleanLight.innerHeight === 76 && cleanLight.ballRect.width === 60 && cleanLight.ballRect.height === 60 &&
         cleanLight.rootClass.indexOf('is-open') < 0 && cleanLight.rootClass.indexOf('is-hover') < 0,
-        '浅色关闭态截图前：面板收起、无 hover/peek/toast、窗口 76×76、球 60px',
+        '浅色关闭态截图前：面板收起、无 hovered 字段/peek/toast、窗口 76×76、球 60px',
         JSON.stringify(cleanLight));
       const ballLight = await captureBallPng('quicknote-ball-light.png');
       check(ballLight.bytes > 500 && ballLight.width === 76 && ballLight.height === 76, '浅色关闭态悬浮球截图已保存（干净关闭态 76×76，无 peek/toast）', JSON.stringify(ballLight));
@@ -1466,10 +1983,10 @@ async function runRegression(ctx) {
       await sleep(220);
       const cleanDark = await prepareCleanClosedBallShot('深色关闭态');
       details.ballDarkClean = cleanDark;
-      check(cleanDark && cleanDark.panelOpen === false && cleanDark.hovered === false && cleanDark.peekHidden === true && cleanDark.toastHidden === true &&
+      check(cleanDark && cleanDark.panelOpen === false && cleanDark.hoveredField === false && cleanDark.peekCount === 0 && cleanDark.toastHidden === true &&
         cleanDark.innerWidth === 76 && cleanDark.innerHeight === 76 && cleanDark.ballRect.width === 60 && cleanDark.ballRect.height === 60 &&
         cleanDark.rootClass.indexOf('is-open') < 0 && cleanDark.rootClass.indexOf('is-hover') < 0,
-        '深色关闭态截图前：面板收起、无 hover/peek/toast、窗口 76×76、球 60px',
+        '深色关闭态截图前：面板收起、无 hovered 字段/peek/toast、窗口 76×76、球 60px',
         JSON.stringify(cleanDark));
       const ballDark = await captureBallPng('quicknote-ball-dark.png');
       check(ballDark.bytes > 500 && ballDark.width === 76 && ballDark.height === 76, '深色关闭态悬浮球截图已保存（干净关闭态 76×76，无 peek/toast）', JSON.stringify(ballDark));

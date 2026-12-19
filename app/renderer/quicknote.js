@@ -1,7 +1,8 @@
 'use strict';
 
 /* 悬浮速记球 + 面板渲染层。
- * 球点击与全局快捷键共用主进程同一个面板实例；数据来自主进程 quicknote:state 推送。 */
+ * 球点击与全局快捷键共用主进程同一个面板实例；数据来自主进程 quicknote:state 推送。
+ * 面板包含「速记 / 快捷打开」两个页签；无悬停卡片。 */
 (function () {
   var qn = window.qnApi;
   var ROOT = document.getElementById('qn-root');
@@ -9,16 +10,17 @@
   var BALL = document.getElementById('qn-ball');
   var BALL_CHAR = document.getElementById('qn-ball-char');
   var BALL_DOT = document.getElementById('qn-ball-dot');
-  var PEEK = document.getElementById('qn-peek');
-  var PEEK_NAME = document.getElementById('qn-peek-name');
-  var PEEK_NOTE = document.getElementById('qn-peek-note');
-  var PEEK_OPEN = document.getElementById('qn-peek-open');
   var PANEL = document.getElementById('qn-panel');
   var PROJ_NAME = document.getElementById('qn-proj-name');
   var PROJ_ID = document.getElementById('qn-proj-id');
   var SWITCH_BTN = document.getElementById('qn-switch-btn');
   var SWITCH_MENU = document.getElementById('qn-switch-menu');
   var CLOSE_BTN = document.getElementById('qn-close-btn');
+  var TAB_NOTE = document.getElementById('qn-tab-note');
+  var TAB_OPEN = document.getElementById('qn-tab-open');
+  var TAB_NOTE_PANEL = document.getElementById('qn-tab-panel-note');
+  var TAB_OPEN_PANEL = document.getElementById('qn-tab-panel-open');
+  var TAB_OPEN_COUNT = document.getElementById('qn-tab-open-count');
   var PATH_EL = document.getElementById('qn-path');
   var OPEN_FOLDER_BTN = document.getElementById('qn-open-folder');
   var COPY_PATH_BTN = document.getElementById('qn-copy-path');
@@ -26,17 +28,26 @@
   var CURRENT = document.getElementById('qn-current');
   var TEXTAREA = document.getElementById('qn-note-input');
   var TARGET = document.getElementById('qn-target');
+  var SAVE_BTN = document.getElementById('qn-save-btn');
+  var NOTE_COUNT = document.getElementById('qn-note-count');
   var HINT = document.getElementById('qn-note-hint');
   var ERROR = document.getElementById('qn-note-error');
   var RECENT = document.getElementById('qn-recent');
-  var CHIPS = document.getElementById('qn-chips');
+  var MAIN_LIST = document.getElementById('qn-main-list');
+  var KEY_LIST = document.getElementById('qn-key-list');
   var OPEN_HOME = document.getElementById('qn-open-home');
   var OPEN_ALL = document.getElementById('qn-open-all');
   var TOAST = document.getElementById('qn-toast');
 
+  var TEXTAREA_MIN_H = 112;
+  var TEXTAREA_MAX_H = 200;
+  var COMPOSITION_END_GUARD_MS = 150;
+
   var state = null;
+  var activeTab = 'note';
   var targetTouched = false;
   var composing = false;
+  var lastCompositionEndAt = 0;
   var saving = false;
   var lastActiveKey = '';
   var lastPanelOpen = false;
@@ -45,6 +56,7 @@
   var toastTimer = null;
   var suppressClick = false;
   var drag = null;
+  var ballKeyBlocked = false;
   var systemThemeMq = null;
   try { systemThemeMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null; } catch (e) { systemThemeMq = null; }
 
@@ -59,6 +71,15 @@
   function markLabel(m) { return m === 'main' ? '主工程' : (m === 'key' ? '重点' : (m === 'test' ? '测试' : '')); }
   function markClass(m) { return m === 'main' ? 'mark-main' : (m === 'key' ? 'mark-key' : (m === 'test' ? 'mark-test' : '')); }
   function firstChar(s) { try { return Array.from(String(s || ''))[0] || '?'; } catch (e) { return String(s || '?').charAt(0) || '?'; } }
+  function kindLabel(fileName) {
+    var n = String(fileName || '').toLowerCase();
+    if (/\.aep$/.test(n)) return 'After Effects 工程 · .aep';
+    if (/\.c4d$/.test(n)) return 'Cinema 4D 工程 · .c4d';
+    if (/\.blend$/.test(n)) return 'Blender 工程 · .blend';
+    if (/\.prproj$/.test(n)) return 'Premiere 工程 · .prproj';
+    var m = /\.([a-z0-9]+)$/i.exec(n);
+    return m ? ('工程文件 · .' + m[1]) : '工程文件';
+  }
 
   function findEng(relPath) {
     var list = (state && state.engineering) || [];
@@ -107,12 +128,6 @@
       BALL_WRAP.style.width = layout.ball.width + 'px';
       BALL_WRAP.style.height = layout.ball.height + 'px';
     }
-    if (layout.peek) {
-      PEEK.style.left = layout.peek.left + 'px';
-      PEEK.style.top = layout.peek.top + 'px';
-      PEEK.style.width = layout.peek.width + 'px';
-      PEEK.style.height = layout.peek.height + 'px';
-    }
     if (layout.panel) {
       PANEL.style.left = layout.panel.left + 'px';
       PANEL.style.top = layout.panel.top + 'px';
@@ -122,7 +137,7 @@
     positionToast();
   }
 
-  /* ---------------- 球与 peek ---------------- */
+  /* ---------------- 球 ---------------- */
   function renderBall() {
     var active = state && state.active;
     if (active) {
@@ -131,16 +146,39 @@
       BALL_DOT.hidden = false;
       BALL.title = '当前激活：' + (active.name || active.id || '') + ' · 点击打开速记';
       BALL.setAttribute('aria-label', '当前激活项目 ' + (active.name || '') + '，打开速记面板');
-      PEEK_NAME.textContent = active.name || active.id || '未命名项目';
-      PEEK_OPEN.disabled = false;
     } else {
       BALL_CHAR.textContent = '?';
       BALL.classList.add('is-inactive');
       BALL_DOT.hidden = true;
       BALL.title = '未激活项目 · 点击打开速记';
       BALL.setAttribute('aria-label', '未激活项目，打开速记面板');
-      PEEK_NAME.textContent = '未激活项目';
-      PEEK_OPEN.disabled = true;
+    }
+  }
+
+  /* ---------------- 页签 ---------------- */
+  function renderTabs() {
+    var isNote = activeTab === 'note';
+    TAB_NOTE.classList.toggle('is-active', isNote);
+    TAB_OPEN.classList.toggle('is-active', !isNote);
+    TAB_NOTE.setAttribute('aria-selected', isNote ? 'true' : 'false');
+    TAB_OPEN.setAttribute('aria-selected', isNote ? 'false' : 'true');
+    TAB_NOTE_PANEL.hidden = !isNote;
+    TAB_OPEN_PANEL.hidden = isNote;
+    var count = (state && state.quickOpen) ? state.quickOpen.length : 0;
+    TAB_OPEN_COUNT.textContent = String(count);
+  }
+  function setTab(next) {
+    var t = next === 'open' ? 'open' : 'note';
+    if (activeTab === t) {
+      if (t === 'note' && state && state.panelOpen) focusTextareaNow();
+      return;
+    }
+    activeTab = t;
+    renderTabs();
+    if (t === 'note' && state && state.panelOpen) {
+      updateNoteCount();
+      autoGrowTextarea();
+      focusTextareaSoon();
     }
   }
 
@@ -308,26 +346,41 @@
     RECENT.innerHTML = html;
   }
 
-  function renderChips() {
-    var list = (state.quickOpen) || [];
+  function renderQuickGroup(el, list, active, curRel, groupLabel) {
     if (!list.length) {
-      CHIPS.innerHTML = '<span class="qn-empty">暂无主工程或重点标记</span>';
+      el.innerHTML = '<div class="qn-empty">暂无' + esc(groupLabel) + '标记</div>';
       return;
     }
-    var active = state.active;
-    var cur = state.currentOpen || {};
-    var curRel = (active && cur.status === 'active') ? (cur.engRelPath || cur.relPath || '') : '';
     var html = '';
     for (var i = 0; i < list.length; i++) {
       var q = list[i];
-      var isCur = !!(curRel && sameRel(q.relPath, curRel));
-      html += '<button class="qn-chip' + (isCur ? ' is-current' : '') + '" type="button" data-qn-act="open-engineering" data-project-path="' + esc(active ? active.path : '') + '" data-rel-path="' + esc(q.relPath) + '"' + (isCur ? ' aria-current="true"' : '') + ' title="' + esc(q.fullPath || '') + (isCur ? ' · 当前打开' : '') + '">' +
-        '<span class="qn-chip-mark ' + markClass(q.mark) + '">' + esc(markLabel(q.mark)) + '</span>' +
-        '<span class="qn-chip-name">' + esc(q.fileName || '') + '</span>' +
-        (isCur ? '<span class="qn-chip-now">打开中</span>' : '') +
+      var eng = findEng(q.relPath);
+      var isCur = !!(eng && eng.isCurrent) || !!(curRel && sameRel(q.relPath, curRel));
+      var ml = markLabel(q.mark);
+      var tag = ml ? '<span class="qn-tag ' + markClass(q.mark) + '">' + esc(ml) + '</span>' : '';
+      html += '<button class="qn-q-row' + (isCur ? ' is-current' : '') + '" type="button" data-qn-act="open-engineering" data-project-path="' + esc(active ? active.path : '') + '" data-rel-path="' + esc(q.relPath) + '" data-file-name="' + esc(q.fileName || '') + '" data-mark="' + esc(q.mark || '') + '"' + (isCur ? ' aria-current="true"' : '') + ' title="' + esc(q.fullPath || '') + (isCur ? ' · 当前打开' : '') + '">' +
+        '<span class="qn-q-row-main">' +
+          '<span class="qn-q-row-top">' + tag + '<span class="qn-q-row-name">' + esc(q.fileName || '') + '</span>' + (isCur ? '<span class="qn-q-now">打开中</span>' : '') + '</span>' +
+          '<span class="qn-q-row-sub">' + esc(kindLabel(q.fileName)) + '</span>' +
+        '</span>' +
+        '<span class="qn-q-row-go" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h10M11 6l4 4-4 4"/></svg></span>' +
       '</button>';
     }
-    CHIPS.innerHTML = html;
+    el.innerHTML = html;
+  }
+  function renderQuickOpen() {
+    var active = state.active;
+    var list = (state.quickOpen) || [];
+    var cur = state.currentOpen || {};
+    var curRel = (active && cur.status === 'active') ? (cur.engRelPath || cur.relPath || '') : '';
+    var mains = [];
+    var keys = [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].mark === 'main') mains.push(list[i]);
+      else if (list[i].mark === 'key') keys.push(list[i]);
+    }
+    renderQuickGroup(MAIN_LIST, mains, active, curRel, '主工程');
+    renderQuickGroup(KEY_LIST, keys, active, curRel, '重点工程');
   }
 
   function renderFooter() {
@@ -339,14 +392,32 @@
 
   function renderPanel(resetTarget) {
     if (!state) return;
+    renderTabs();
     renderHeader();
     renderPath();
     renderInactiveHint();
     renderCurrent();
     renderTarget(!!resetTarget);
     renderRecent();
-    renderChips();
+    renderQuickOpen();
     renderFooter();
+  }
+
+  /* ---------------- 速记计数 / 自动增高 ---------------- */
+  function updateNoteCount() {
+    if (!NOTE_COUNT) return;
+    NOTE_COUNT.textContent = String(TEXTAREA.value.length) + ' / 2000';
+  }
+  function autoGrowTextarea() {
+    if (!TEXTAREA) return;
+    TEXTAREA.style.height = 'auto';
+    var h = Math.max(TEXTAREA_MIN_H, Math.min(TEXTAREA_MAX_H, TEXTAREA.scrollHeight));
+    TEXTAREA.style.height = h + 'px';
+  }
+  function resetTextarea() {
+    TEXTAREA.value = '';
+    TEXTAREA.style.height = '';
+    updateNoteCount();
   }
 
   /* ---------------- 提示 / toast ---------------- */
@@ -391,10 +462,13 @@
     TEXTAREA.classList.remove('is-invalid');
     TARGET.classList.remove('is-invalid');
   }
+  function focusTextareaNow() {
+    if (!state || !state.panelOpen || activeTab !== 'note') return;
+    try { TEXTAREA.focus(); } catch (e) {}
+  }
   function focusTextareaSoon() {
-    setTimeout(function () {
-      try { TEXTAREA.focus(); } catch (e) {}
-    }, 30);
+    focusTextareaNow();
+    setTimeout(function () { focusTextareaNow(); }, 30);
   }
 
   /* ---------------- 状态应用 ---------------- */
@@ -402,6 +476,8 @@
     if (!next || typeof next !== 'object') return;
     if (state && next.rev && state.rev && next.rev < state.rev) return;
     var prev = state;
+    var prevFont = prev && prev.appearance ? prev.appearance.fontSize : '';
+    var nextFont = next.appearance ? next.appearance.fontSize : '';
     state = next;
     lastAppearance = null;
     applyAppearance(next.appearance);
@@ -414,24 +490,32 @@
     var wasOpen = lastPanelOpen;
 
     ROOT.classList.toggle('is-open', !!next.panelOpen);
-    var showPeek = !!next.hovered && !next.panelOpen;
-    ROOT.classList.toggle('is-hover', showPeek);
-    PEEK.hidden = !showPeek;
     PANEL.hidden = !next.panelOpen;
+    BALL.setAttribute('aria-expanded', next.panelOpen ? 'true' : 'false');
     renderBall();
 
+    if (activeChanged && prev && lastActiveKey) {
+      // 仅当激活项目真正变化时清空草稿；状态刷新 / 页签切换 / 悬停均保留未保存内容
+      resetTextarea();
+      clearNoteError();
+      targetTouched = false;
+    }
+
     if (next.panelOpen) {
-      if (activeChanged && prev && lastActiveKey) {
-        TEXTAREA.value = '';
-        clearNoteError();
-        targetTouched = false;
-      }
       if (opening) {
         targetTouched = false;
         clearNoteError();
       }
       renderPanel(activeChanged || opening);
-      if (opening) focusTextareaSoon();
+      if (opening) {
+        updateNoteCount();
+        autoGrowTextarea();
+        // 同步聚焦（Space 在打开后 0–30ms 内也必须落入输入框，不能落到球按钮上）
+        if (activeTab === 'note') focusTextareaNow();
+        setTimeout(function () { focusTextareaNow(); }, 30);
+      } else if (nextFont !== prevFont) {
+        autoGrowTextarea();
+      }
     } else {
       closeSwitchMenu();
       if (wasOpen) clearNoteError();
@@ -485,6 +569,7 @@
       return;
     }
     saving = true;
+    SAVE_BTN.disabled = true;
     clearNoteError();
     var r = null;
     try {
@@ -493,12 +578,12 @@
       r = { ok: false, error: String(e && e.message || e) };
     }
     saving = false;
+    SAVE_BTN.disabled = false;
     if (!r || !r.ok) {
       showNoteError((r && r.error) || '保存失败', { target: true, toast: true });
       return;
     }
-    TEXTAREA.value = '';
-    targetTouched = false;
+    resetTextarea();
     clearNoteError();
     if (r.state) applyState(r.state);
     if (r.memoSyncOk === false || r.memoSyncError) {
@@ -558,12 +643,6 @@
     var t = e.target && e.target.closest ? e.target.closest('[data-qn-act]') : null;
     if (!t) return;
     var act = t.dataset.qnAct;
-    if (act === 'peek-note') {
-      e.preventDefault();
-      try { var p = qn.openPanel(); if (p && p.then) p.then(function (st) { if (st) applyState(st); }).catch(function () {}); } catch (err) {}
-      return;
-    }
-    if (act === 'peek-open') { e.preventDefault(); openFolderForActive(); return; }
     if (act === 'open-folder') { openFolderForActive(); return; }
     if (act === 'copy-path') { copyActivePath(); return; }
     if (act === 'switch-project') { switchProject(t.dataset.projectPath); return; }
@@ -574,6 +653,8 @@
     if (act === 'open-all') { openAll(); return; }
   });
 
+  TAB_NOTE.addEventListener('click', function () { setTab('note'); });
+  TAB_OPEN.addEventListener('click', function () { setTab('open'); });
   SWITCH_BTN.addEventListener('click', function (e) {
     e.stopPropagation();
     menuOpen = !menuOpen;
@@ -586,6 +667,7 @@
     closeSwitchMenu();
   });
   CLOSE_BTN.addEventListener('click', function () { closePanelFromUi(); });
+  SAVE_BTN.addEventListener('click', function () { submitNote(); });
 
   TARGET.addEventListener('change', function () {
     targetTouched = true;
@@ -594,15 +676,21 @@
   });
   TEXTAREA.addEventListener('input', function () {
     if (!ERROR.hidden) clearNoteError();
+    updateNoteCount();
+    autoGrowTextarea();
   });
   TEXTAREA.addEventListener('compositionstart', function () { composing = true; });
-  TEXTAREA.addEventListener('compositionend', function () { composing = false; });
+  TEXTAREA.addEventListener('compositionend', function () {
+    composing = false;
+    lastCompositionEndAt = Date.now();
+  });
   TEXTAREA.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      if (composing || e.isComposing || e.keyCode === 229) return;
-      e.preventDefault();
-      submitNote();
-    }
+    var isEnter = e.key === 'Enter' || e.code === 'Enter' || e.keyCode === 13;
+    if (!isEnter || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+    if (composing || e.isComposing || e.keyCode === 229) return;
+    if (Date.now() - lastCompositionEndAt < COMPOSITION_END_GUARD_MS) return;
+    e.preventDefault();
+    submitNote();
   });
 
   document.addEventListener('mousedown', function (e) {
@@ -612,8 +700,8 @@
     closePanelFromUi();
   });
   document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Escape') return;
-    if (composing || e.isComposing) return;
+    if (e.key !== 'Escape' && e.key !== 'Esc') return;
+    if (composing || e.isComposing || e.keyCode === 229) return;
     if (menuOpen) {
       e.preventDefault();
       e.stopPropagation();
@@ -630,11 +718,33 @@
   /* 球点击（真实拖动由 4px 阈值区分，拖动松手不触发 toggle） */
   BALL.addEventListener('click', function (e) {
     if (suppressClick) { suppressClick = false; e.preventDefault(); return; }
+    if (ballKeyBlocked) {
+      e.preventDefault();
+      ballKeyBlocked = false;
+      return;
+    }
     e.preventDefault();
     try {
       var p = qn.togglePanel();
       if (p && typeof p.then === 'function') p.then(function (st) { if (st) applyState(st); }).catch(function () {});
     } catch (err) {}
+  });
+  BALL.addEventListener('keydown', function (e) {
+    var isActivate = e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar' || e.code === 'Space' || e.code === 'Enter';
+    if (!isActivate) return;
+    if (state && state.panelOpen) {
+      e.preventDefault();
+      e.stopPropagation();
+      ballKeyBlocked = true;
+    }
+  });
+  BALL.addEventListener('keyup', function (e) {
+    if (!ballKeyBlocked) return;
+    var isActivate = e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar' || e.code === 'Space' || e.code === 'Enter';
+    if (!isActivate) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setTimeout(function () { ballKeyBlocked = false; }, 120);
   });
   BALL.addEventListener('pointerdown', function (e) {
     if (e.button != null && e.button !== 0) return;
@@ -656,7 +766,6 @@
       if (Math.sqrt(dx * dx + dy * dy) < 4) return;
       drag.dragging = true;
       suppressClick = true;
-      try { if (qn.hover) qn.hover(false); } catch (err) {}
       try { qn.dragStart({ screenX: drag.startX, screenY: drag.startY }); } catch (err) {}
     }
     try { qn.dragMove({ screenX: e.screenX, screenY: e.screenY }); } catch (err) {}
@@ -678,23 +787,6 @@
   BALL.addEventListener('pointerup', endBallPointer);
   BALL.addEventListener('pointercancel', endBallPointer);
 
-  /* 悬停 peek */
-  BALL_WRAP.addEventListener('pointerenter', function () {
-    if (!state || state.panelOpen || (drag && drag.dragging)) return;
-    try {
-      var p = qn.hover(true);
-      if (p && typeof p.then === 'function') p.then(function (st) { if (st) applyState(st); }).catch(function () {});
-    } catch (err) {}
-  });
-  ROOT.addEventListener('pointerleave', function () {
-    if (drag && drag.dragging) return;
-    if (!state || state.panelOpen || !state.hovered) return;
-    try {
-      var p = qn.hover(false);
-      if (p && typeof p.then === 'function') p.then(function (st) { if (st) applyState(st); }).catch(function () {});
-    } catch (err) {}
-  });
-
   /* 启动 */
   try { qn.onState(function (s) { applyState(s); }); } catch (e) {}
   try {
@@ -704,13 +796,23 @@
   window.__qn = {
     getState: function () { return state; },
     panelOpen: function () { return !!(state && state.panelOpen); },
-    isHover: function () { return !!(state && state.hovered); },
+    tab: function () { return activeTab; },
+    tabs: function () {
+      return {
+        active: activeTab,
+        noteSelected: TAB_NOTE.getAttribute('aria-selected') === 'true',
+        openSelected: TAB_OPEN.getAttribute('aria-selected') === 'true',
+        noteHidden: TAB_NOTE_PANEL.hidden,
+        openHidden: TAB_OPEN_PANEL.hidden,
+        openCount: Number(TAB_OPEN_COUNT.textContent) || 0
+      };
+    },
     targetValue: function () { return TARGET.value; },
     placeholder: function () { return TEXTAREA.placeholder; },
+    countText: function () { return NOTE_COUNT.textContent; },
+    textareaHeight: function () { return Math.round(TEXTAREA.getBoundingClientRect().height); },
     error: function () { return ERROR.hidden ? '' : ERROR.textContent; },
     toast: function () { return TOAST.hidden ? '' : TOAST.textContent; },
-    peekHidden: function () { return PEEK.hidden; },
-    peekName: function () { return PEEK_NAME.textContent; },
     layout: function () { return state && state.layout; },
     appearance: function () {
       var root = document.documentElement;
@@ -731,11 +833,34 @@
         return { relPath: n.dataset.relPath, fileName: n.dataset.fileName, mark: n.dataset.mark, title: n.getAttribute('title') || '', time: t ? t.textContent : '', summary: s ? s.textContent : '', fileTag: ft ? ft.textContent : '', markTag: mk ? mk.textContent : '' };
       });
     },
-    chips: function () {
-      return Array.prototype.map.call(document.querySelectorAll('.qn-chip'), function (n) {
-        return { relPath: n.dataset.relPath, text: n.textContent.trim(), current: n.classList.contains('is-current') };
-      });
+    quickRows: function () {
+      var out = [];
+      function collect(sel, group) {
+        Array.prototype.forEach.call(document.querySelectorAll(sel + ' .qn-q-row'), function (n) {
+          var name = n.querySelector('.qn-q-row-name');
+          var sub = n.querySelector('.qn-q-row-sub');
+          var now = n.querySelector('.qn-q-now');
+          var tag = n.querySelector('.qn-tag');
+          out.push({
+            group: group,
+            relPath: n.dataset.relPath,
+            fileName: n.dataset.fileName,
+            mark: n.dataset.mark,
+            title: n.getAttribute('title') || '',
+            name: name ? name.textContent : '',
+            sub: sub ? sub.textContent : '',
+            tag: tag ? tag.textContent : '',
+            current: n.classList.contains('is-current'),
+            now: now ? now.textContent : '',
+            text: n.textContent.trim()
+          });
+        });
+      }
+      collect('#qn-main-list', 'main');
+      collect('#qn-key-list', 'key');
+      return out;
     },
+    kindLabel: function (fileName) { return kindLabel(fileName); },
     submit: function () { return submitNote(); },
     isSaving: function () { return saving; }
   };

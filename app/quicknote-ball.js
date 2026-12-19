@@ -3,7 +3,7 @@
 /* 悬浮速记球 + 面板窗口控制器：
  *  - 独立透明置顶无边框小球窗口（约 60px 球 + 8px 阴影留边），不占任务栏；
  *  - 点击 / 全局快捷键 toggle 同一面板实例；Esc / 点面板外 / 失焦收起；
- *  - 悬停球展开 peek（项目名 + 记一笔 / 打开工程）；
+ *  - 悬停仅球自身轻微视觉反馈（无悬停卡片、不扩展窗口、不改状态）；
  *  - 拖拽与点击区分（由渲染层指针阈值判定后通知主进程移动窗口），松手夹进多显示器可见区并记住位置；
  *  - 三端插件上报状态由 open-engineering-status 监听，变化后重建快照推给球渲染层。
  *
@@ -36,7 +36,6 @@ function createQuickNoteController(opts) {
     clientState: null,
     sentSig: '',
     panelOpen: false,
-    hovered: false,
     ballPos: null,
     hadStoredPos: false,
     rev: 0
@@ -63,9 +62,7 @@ function createQuickNoteController(opts) {
     } catch (e) { return null; }
   }
   function currentMode() {
-    if (state.panelOpen) return 'open';
-    if (state.hovered) return 'hover';
-    return 'closed';
+    return state.panelOpen ? 'open' : 'closed';
   }
   function persistBallPos(pos) {
     if (!pos || typeof o.saveBallPos !== 'function') return;
@@ -116,12 +113,11 @@ function createQuickNoteController(opts) {
     var layout = computeLayoutFor();
     var client = Object.assign({}, base, {
       panelOpen: !!state.panelOpen,
-      hovered: !!state.hovered && !state.panelOpen,
       windowMode: layout.mode,
       layout: layout,
       platform: process.platform
     });
-    return { base: base, layout: layout, client: client, sig: JSON.stringify([base, state.panelOpen, client.hovered, layout]) };
+    return { base: base, layout: layout, client: client, sig: JSON.stringify([base, state.panelOpen, layout]) };
   }
   function applyWindowBounds(rect) {
     if (!ballWindow || ballWindow.isDestroyed()) return false;
@@ -169,7 +165,6 @@ function createQuickNoteController(opts) {
       return state.clientState || refresh(true);
     }
     state.panelOpen = true;
-    state.hovered = false;
     var base = safeBuildBase();
     state.base = base;
     var built = makeClient(base);
@@ -181,7 +176,6 @@ function createQuickNoteController(opts) {
     if (destroyed) return state.clientState;
     if (!state.panelOpen) return state.clientState || refresh(false);
     state.panelOpen = false;
-    state.hovered = false;
     var base = state.base || safeBuildBase();
     state.base = base;
     var built = makeClient(base);
@@ -191,17 +185,6 @@ function createQuickNoteController(opts) {
     if (destroyed) return state.clientState;
     if (state.panelOpen) return closePanel();
     return openPanel();
-  }
-  function setHover(hovered) {
-    if (destroyed) return state.clientState;
-    var next = !!hovered;
-    if (state.panelOpen || drag) next = false;
-    if (state.hovered === next) return state.clientState;
-    state.hovered = next;
-    var base = state.base || safeBuildBase();
-    state.base = base;
-    var built = makeClient(base);
-    return commit(built, true, true);
   }
 
   /* ---------------- 拖拽 ---------------- */
@@ -216,11 +199,6 @@ function createQuickNoteController(opts) {
     if (event && event.sender && ballWindow && event.sender !== ballWindow.webContents) return;
     var pt = clampScreenPoint(payload);
     if (!pt) return;
-    if (state.hovered) {
-      state.hovered = false;
-      var closedBuilt = stampRev(makeClient(state.base || safeBuildBase()));
-      commit(closedBuilt, true, true);
-    }
     var b = ballWindow.getBounds();
     drag = {
       win: { x: b.x, y: b.y, width: b.width, height: b.height },
@@ -301,7 +279,6 @@ function createQuickNoteController(opts) {
     ipcMain.handle('quicknote:togglePanel', function () { return togglePanel(); });
     ipcMain.handle('quicknote:openPanel', function () { return openPanel(); });
     ipcMain.handle('quicknote:closePanel', function () { return closePanel(); });
-    ipcMain.handle('quicknote:hover', function (_e, hovered) { return setHover(!!hovered); });
     ipcMain.handle('quicknote:dragEnd', function (e, payload) { return handleDragEnd(e, payload); });
     ipcMain.on('quicknote:dragStart', function (e, payload) { handleDragStart(e, payload); });
     ipcMain.on('quicknote:dragMove', function (e, payload) { handleDragMove(e, payload); });
@@ -376,7 +353,7 @@ function createQuickNoteController(opts) {
         // 仅当回归运行器显式设置该环境变量时跳过 blur 自动收起，正常运行逻辑不变。
         if (process.env.PST_QUICKNOTE_REG && process.env.PST_QUICKNOTE_KEEP_PANEL_ON_BLUR === '1') return;
         closePanel();
-      } else if (state.hovered) setHover(false);
+      }
     });
     win.on('closed', function () {
       if (ballWindow === win) ballWindow = null;
@@ -427,7 +404,6 @@ function createQuickNoteController(opts) {
       initialized: initialized,
       destroyed: destroyed,
       panelOpen: !!state.panelOpen,
-      hovered: !!state.hovered,
       mode: currentMode(),
       ballPos: state.ballPos ? { x: state.ballPos.x, y: state.ballPos.y } : null,
       layout: state.clientState ? state.clientState.layout : null,
@@ -456,7 +432,6 @@ function createQuickNoteController(opts) {
     openPanel: openPanel,
     closePanel: closePanel,
     togglePanel: togglePanel,
-    setHover: setHover,
     openEngineeringStatus: statusDir
   };
 }

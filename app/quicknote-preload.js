@@ -11,7 +11,6 @@ contextBridge.exposeInMainWorld('qnApi', {
   togglePanel: () => ipcRenderer.invoke('quicknote:togglePanel'),
   openPanel: () => ipcRenderer.invoke('quicknote:openPanel'),
   closePanel: () => ipcRenderer.invoke('quicknote:closePanel'),
-  hover: (hovered) => ipcRenderer.invoke('quicknote:hover', !!hovered),
   dragStart: (payload) => ipcRenderer.send('quicknote:dragStart', payload || {}),
   dragMove: (payload) => ipcRenderer.send('quicknote:dragMove', payload || {}),
   dragEnd: (payload) => ipcRenderer.invoke('quicknote:dragEnd', payload || {}),

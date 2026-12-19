@@ -7,11 +7,12 @@
  *
  * 使用独立临时 userData、临时项目根、临时插件上报状态目录（PST_* 环境变量），
  * 绝不读写真实 %APPDATA%\项目规范助手 配置 / 状态文件或真实项目目录：
- *   1) main     完整功能：球/peek/快捷键 toggle 同一面板、Esc/点外/拖动与位置夹取、
- *               未选工程 / 无工程拒绝保存、IME/Shift+Enter、命中当前工程默认选中、
- *               三端状态上报与回退/TTL、追加备注与 2000 字上限、工程备忘同步、
- *               最近备注 3 条 + noteUpdatedAt 星标不改排序、跨项目上报点击才切换、
- *               快捷打开 chips、最近备注/底栏导航到主窗口、主题/强调色截图与溢出审计
+ *   1) main     完整功能：球/双页签（速记 / 快捷打开）共用同一面板、无悬停卡、快捷键 toggle、
+ *                Esc/点外/拖动与位置夹取、真实键盘（0–30ms Space、Enter/Shift+Enter 换行、Ctrl+Enter 保存、IME 守卫）、
+ *                未选工程 / 无工程拒绝保存、命中当前工程默认选中、三端状态上报与回退/TTL、
+ *                追加备注与 2000 字上限、工程备忘同步、最近备注 3 条 + noteUpdatedAt 星标不改排序、
+ *                跨项目上报点击才切换、快捷打开分组/类型说明/打开工程/项目目录/固定底栏、
+ *                页签草稿保留/activeKey 清草稿、最近备注/底栏导航到主窗口、主题/强调色截图与两页溢出审计
  *   2) persist  复用 main userData 重启：验证悬浮球位置从 config.quicknoteBallPos 还原
  *   3) dpi125   高 DPI 125% 真实启动：布局/溢出审计 + 截图（quicknote-reg-dpi125.json）
  *   4) dpi150   高 DPI 150% 真实启动：布局/溢出审计 + 截图（quicknote-reg-dpi150.json）
@@ -145,6 +146,12 @@ const projC = makeProject({
 });
 
 const D_LONG_REL = '03_AE合成工程/01_主工程文件/超长项目名称_超长工程文件名_客户确认最终合成版本_V50_凯文.aep';
+const D_MAIN_PR_REL = '02_PRO剪辑工程/01_主工程文件/超长项目名称_PR主工程剪辑_客户确认最终版本_V12_凯文.prproj';
+const D_KEY_C4D_REL = '04_CG三维工程/01_三维源工程/超长项目名称_CG三维产品镜头动画_客户确认最终版本_V20_凯文.c4d';
+const D_KEY_BL_REL = '04_CG三维工程/01_三维源工程/超长项目名称_BL灯光渲染输出_客户确认最终版本_V08_凯文.blend';
+const D_KEY_AE_REL = '03_AE合成工程/01_主工程文件/超长项目名称_AE片头包装动画_客户确认最终版本_V06_凯文.aep';
+const D_KEY_PR2_REL = '02_PRO剪辑工程/01_主工程文件/超长项目名称_PR花絮短视频剪辑_客户确认最终版本_V02_凯文.prproj';
+const D_ALT_AE_REL = '03_AE合成工程/02_工程素材/超长项目名称_AE备选合成镜头_客户确认版本_V01_凯文.aep';
 const projD = makeProject({
   id: 'P204', date: '20261215', client: '超长客户名称国际影视广告传媒集团有限公司', name: '超长项目名称用于验证悬浮球面板文字截断与高字号布局不溢出',
   entries: [
@@ -152,7 +159,13 @@ const projD = makeProject({
       rel: D_LONG_REL, kind: 'AE', mark: 'main',
       note: '这是一条非常非常长的备注摘要用于验证最近备注单行省略与完整内容悬浮提示不会撑破面板布局' + '超长文本'.repeat(12),
       updatedAt: '2026-12-13 09:00'
-    }
+    },
+    { rel: D_KEY_C4D_REL, kind: 'C4D', mark: 'key', note: '长名称重点 C4D 工程备注用于验证最近备注截断 ' + '镜头动画'.repeat(8), updatedAt: '2026-12-12 09:00' },
+    { rel: D_ALT_AE_REL, kind: 'AE', mark: '', note: '长名称普通 AE 备选工程备注用于验证最近备注截断 ' + '备选镜头'.repeat(8), updatedAt: '2026-12-11 09:00' },
+    { rel: D_MAIN_PR_REL, kind: 'PR', mark: 'main', note: 'PR 主工程剪辑备注', updatedAt: '2026-12-10 09:00' },
+    { rel: D_KEY_BL_REL, kind: 'BL', mark: 'key', note: '', updatedAt: '2026-12-09 09:00' },
+    { rel: D_KEY_AE_REL, kind: 'AE', mark: 'key', note: '', updatedAt: '2026-12-08 09:00' },
+    { rel: D_KEY_PR2_REL, kind: 'PR', mark: 'key', note: '', updatedAt: '2026-12-07 09:00' }
   ]
 });
 
@@ -334,10 +347,17 @@ function reportScreenshots(report) {
 const expectedShots = [
   'quicknote-light-jade.png', 'quicknote-light-indigo.png', 'quicknote-light-graphite.png',
   'quicknote-dark-jade.png', 'quicknote-dark-indigo.png', 'quicknote-dark-graphite.png',
-  'quicknote-dpi125.png', 'quicknote-dpi150.png'
+  'quicknote-open-light.png', 'quicknote-open-dark.png',
+  'quicknote-long-xlarge.png', 'quicknote-open-long-xlarge.png',
+  'quicknote-state-none.png', 'quicknote-state-active.png', 'quicknote-state-other.png',
+  'quicknote-ball-light.png', 'quicknote-ball-dark.png',
+  'quicknote-dpi125.png', 'quicknote-dpi150.png',
+  'quicknote-open-dpi125.png', 'quicknote-open-dpi150.png'
 ];
 const missingShots = expectedShots.filter(n => !fs.existsSync(path.join(outDir, n)));
-extra(missingShots.length === 0, '浅色/深色 × jade/indigo/graphite + 高 DPI 真实截图齐全', missingShots.join(','));
+extra(missingShots.length === 0, '主题/两页/长文本/关键状态/关闭态球/高 DPI 真实截图齐全', missingShots.join(','));
+const forbiddenShots = ['quicknote-peek-light.png'].filter(n => fs.existsSync(path.join(outDir, n)));
+extra(forbiddenShots.length === 0, '旧悬停卡截图 quicknote-peek-light.png 已删除且不再生成', forbiddenShots.join(','));
 
 let checksTotal = 0, checksPassed = 0;
 const suites = {};
