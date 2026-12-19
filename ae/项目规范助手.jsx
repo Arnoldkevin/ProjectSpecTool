@@ -101,6 +101,11 @@
         return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
     }
 
+    function getDateTimeSecStr() {
+        var d = new Date();
+        return getDateTimeStr() + ":" + pad2(d.getSeconds());
+    }
+
     function toWinSlash(p) {
         return String(p || "").replace(/\//g, "\\");
     }
@@ -588,6 +593,46 @@
         return nm;
     }
 
+    // 当前工程版本/类型标签：V01_03 / V01 / VF / 测试草稿 / 已保存
+    function parseAeVersionLabel(fileName, relPath) {
+        var nm = decodeURI(String(fileName || ""));
+        if (!nm) return "未保存";
+        var draftName = "";
+        try {
+            var rules = loadSpecRules();
+            if (rules && rules.scanRoots && rules.scanRoots.draftFolderName) {
+                draftName = String(rules.scanRoots.draftFolderName);
+            }
+        } catch (eDraft) {
+            draftName = "";
+        }
+        if (!draftName) draftName = "00_测试草稿";
+        var relWin = toWinSlash(relPath || "");
+        if (relWin && relWin.indexOf(draftName) !== -1) return "测试草稿";
+        var m = nm.match(/_V(\d{2})(?:_(\d{2}))?(?=[_.])/i);
+        if (m) return "V" + m[1] + (m[2] ? ("_" + m[2]) : "");
+        if (/[_\-]VF(?=[_.])/i.test(nm)) return "VF";
+        return "已保存";
+    }
+
+    // 相对项目根目录的文件夹名（绝对路径不在项目内时只显示最后一级目录）
+    function formatDirLabelForProject(projPath, targetPath, isDir) {
+        var root = normalizePath(projPath).replace(/\/+$/, "");
+        var full = normalizePath(targetPath);
+        if (root && full.toLowerCase().indexOf(root.toLowerCase() + "/") === 0) {
+            var rel = toWinSlash(full.substring(root.length + 1));
+            if (isDir) return rel || "项目根目录";
+            var idx = rel.lastIndexOf("\\");
+            return idx >= 0 ? (rel.substring(0, idx) || "项目根目录") : "项目根目录";
+        }
+        var f = new File(full);
+        try {
+            if (isDir) return decodeURI(f.name);
+            if (f.parent && f.parent.name) return decodeURI(f.parent.name);
+        } catch (eDir) {}
+        return "";
+    }
+
     function getNextVersionInDir(dirPath, prefixFilter, mode) {
         var folder = new Folder(normalizePath(dirPath));
         var maxMaj = 0;
@@ -689,6 +734,16 @@
         btnSetGlobal.alignment = ["right", "center"];
         btnSetGlobal.helpTip = "把当前下拉选中的项目设为全局激活项目（其他软件和桌面端也会同步默认用它）";
 
+        // 当前打开工程与版本：固定在面板顶部，打开/切换/保存/刷新后都会更新
+        var grpCurDoc = win.add("panel", undefined, "当前打开工程与版本");
+        grpCurDoc.orientation = "column";
+        grpCurDoc.alignChildren = ["fill", "top"];
+        grpCurDoc.spacing = 2;
+        grpCurDoc.margins = 5;
+        var txtCurDoc = grpCurDoc.add("statictext", undefined, "当前工程：检测中...", { multiline: true });
+        txtCurDoc.alignment = ["fill", "top"];
+        txtCurDoc.preferredSize.height = 34;
+
         var tabs = win.add("tabbedpanel");
         tabs.alignment = ["fill", "fill"];
         tabs.alignChildren = ["fill", "top"];
@@ -697,8 +752,13 @@
         var tabMain = tabs.add("tab", undefined, "保存与输出");
         tabMain.orientation = "column";
         tabMain.alignChildren = ["fill", "top"];
-        tabMain.spacing = 12;
-        tabMain.margins = 10;
+        tabMain.spacing = 8;
+        tabMain.margins = 8;
+
+        // 保存/输出操作反馈：停留在此处，不被普通刷新冲掉（切换文档时清空）
+        var txtActionResult = tabMain.add("statictext", undefined, "", { multiline: true });
+        txtActionResult.alignment = ["fill", "top"];
+        txtActionResult.preferredSize.height = 36;
 
         var grpSave = tabMain.add("panel", undefined, "工程保存（锁定工程名，切合成不改名）");
         grpSave.orientation = "column";
@@ -1193,16 +1253,156 @@
         }
 
         var lastSyncedAepPath = null;
+        var moduleDirty = false;
+        var renderDirty = false;
+        var autoModuleText = trimStr(etModule.text) || "主合成";
+        var autoRenderText = trimStr(etRenderName.text);
+        var actionBusy = false;
+        var lastSaveInfo = null;
+        var RECENT_SAVE_CONFIRM_MS = 60000;
 
         function currentAepPathKey() {
             if (!app.project || !app.project.file) return "";
             return normalizePath(app.project.file.fsName).toLowerCase();
         }
 
+        function setControlColor(ctrl, rgb) {
+            try {
+                if (ctrl && ctrl.graphics) ctrl.graphics.foregroundColor = rgb;
+            } catch (eColor) {}
+        }
+
+        function setFeedback(kind, text) {
+            if (!txtActionResult) return;
+            txtActionResult.text = text || "";
+            if (kind === "success") setControlColor(txtActionResult, [0.45, 0.95, 0.55]);
+            else if (kind === "error") setControlColor(txtActionResult, [1.0, 0.45, 0.40]);
+            else if (kind === "warn") setControlColor(txtActionResult, [1.0, 0.78, 0.30]);
+            else setControlColor(txtActionResult, [0.85, 0.90, 1.0]);
+        }
+
+        function setActionBusy(b) {
+            actionBusy = b;
+            var ctrls = [btnSaveMinor, btnSaveMajor, btnSaveVF, btnSaveDraft,
+                         btnRenDraft, btnRenHandoff, btnRenFilmDraft, btnRenReview, btnRenFinal];
+            for (var ci = 0; ci < ctrls.length; ci++) {
+                try { ctrls[ci].enabled = !b; } catch (eBusy) {}
+            }
+        }
+
+        function setAutoModule(text) {
+            setFieldModuleNoEvent(text);
+            autoModuleText = text;
+        }
+
+        function setAutoRender(text) {
+            setFieldRenderNoEvent(text);
+            autoRenderText = text;
+        }
+
+        var suppressFieldEvents = false;
+        function setFieldModuleNoEvent(text) {
+            suppressFieldEvents = true;
+            try { etModule.text = text; } finally { suppressFieldEvents = false; }
+        }
+
+        function setFieldRenderNoEvent(text) {
+            suppressFieldEvents = true;
+            try { etRenderName.text = text; } finally { suppressFieldEvents = false; }
+        }
+
+        // 真正切换文档/项目时：旧文档或旧项目的手填名作废，重新带入当前文档的解析默认值
+        function resetNameFieldsForCurrentDoc() {
+            moduleDirty = false;
+            renderDirty = false;
+            var parsedMod = parseModuleFromCurrentAep();
+            setAutoModule(parsedMod || "主合成");
+            if (chkAutoGrab.value && app.project && app.project.activeItem instanceof CompItem) {
+                setAutoRender(app.project.activeItem.name);
+            } else {
+                setAutoRender("");
+            }
+        }
+
+        function detectManualFieldEdits() {
+            if (etModule.text !== autoModuleText) moduleDirty = true;
+            if (etRenderName.text !== autoRenderText) {
+                renderDirty = true;
+                if (chkAutoGrab.value) chkAutoGrab.value = false;
+            }
+        }
+
+        function findProjectInfoByPath(path) {
+            if (!path) return null;
+            var key = normalizePath(path).toLowerCase();
+            for (var pi = 0; pi < projects.length; pi++) {
+                if (normalizePath(projects[pi].path).toLowerCase() === key) return projects[pi];
+            }
+            return null;
+        }
+
+        function buildCurrentDocInfo() {
+            var sel = getSelectedProject();
+            var hasFile = Boolean(app.project && app.project.file);
+            var detected = findProjectFromCurrentAep();
+            if (!hasFile) {
+                var detInfo = findProjectInfoByPath(detected);
+                var unsavedProj = sel ? sel.name : (detInfo ? detInfo.name : "");
+                return {
+                    state: "unsaved",
+                    projectName: unsavedProj || "未选定项目",
+                    fileName: "尚未保存的新工程",
+                    versionLabel: "未保存"
+                };
+            }
+            var curFile = app.project.file;
+            var fileName = decodeURI(curFile.name);
+            if (!detected) {
+                return {
+                    state: "external",
+                    projectName: sel ? sel.name : "未识别项目",
+                    fileName: fileName,
+                    versionLabel: "不属于受管项目"
+                };
+            }
+            var projInfo = findProjectInfoByPath(detected);
+            var projName = projInfo ? projInfo.name : decodeURI(new Folder(detected).name);
+            var rel = getRelPathInProject(detected, curFile.fsName);
+            return {
+                state: "saved",
+                projectName: projName,
+                fileName: fileName,
+                versionLabel: parseAeVersionLabel(fileName, rel),
+                relPath: rel
+            };
+        }
+
+        function refreshCurrentDocBadge() {
+            if (!txtCurDoc) return;
+            var info = buildCurrentDocInfo();
+            if (info.state === "saved") {
+                txtCurDoc.text = "● 已保存 · " + info.versionLabel + "  |  项目：" + info.projectName + "\n文件：" + info.fileName;
+                setControlColor(txtCurDoc, [0.45, 0.95, 0.55]);
+            } else if (info.state === "unsaved") {
+                txtCurDoc.text = "⚠ 未保存  |  项目：" + info.projectName + "（保存后归入）\n当前：尚未保存的新工程";
+                setControlColor(txtCurDoc, [1.0, 0.78, 0.30]);
+            } else {
+                txtCurDoc.text = "⚠ 不属于受管项目  |  未识别项目\n文件：" + info.fileName;
+                setControlColor(txtCurDoc, [1.0, 0.45, 0.40]);
+            }
+        }
+
         function refreshState() {
             var prevKey = lastSyncedAepPath;
             var curKey = currentAepPathKey();
             var aepChanged = (prevKey !== null && curKey !== prevKey);
+            if (aepChanged || prevKey === null) {
+                moduleDirty = false;
+                renderDirty = false;
+                if (aepChanged) setFeedback("", "");
+            } else {
+                detectManualFieldEdits();
+            }
             var cfg = loadGlobalConfig();
             var detectedPath = findProjectFromCurrentAep();
             projects = listManagedProjects(cfg);
@@ -1256,18 +1456,31 @@
             etAuthor.text = cfg.defaultAuthor || "";
 
             var parsedMod = parseModuleFromCurrentAep();
-            if (parsedMod) {
-                etModule.text = parsedMod;
-            } else if (aepChanged) {
-                // 切到未保存的新工程时，不沿用上一个工程的模块名/渲染名
-                etModule.text = "主合成";
+            if (!moduleDirty || !trimStr(etModule.text)) {
+                moduleDirty = false;
+                if (parsedMod) {
+                    setAutoModule(parsedMod);
+                } else if (aepChanged || prevKey === null || !trimStr(etModule.text)) {
+                    // 切到未保存的新工程时，不沿用上一个工程的模块名
+                    setAutoModule("主合成");
+                } else {
+                    autoModuleText = etModule.text;
+                }
             }
             updateNamePreview();
 
-            if (chkAutoGrab.value && app.project && app.project.activeItem instanceof CompItem) {
-                etRenderName.text = app.project.activeItem.name;
-            } else if (aepChanged) {
-                etRenderName.text = "";
+            if (!renderDirty || !trimStr(etRenderName.text)) {
+                renderDirty = false;
+                var activeCompState = (app.project && app.project.activeItem instanceof CompItem) ? app.project.activeItem : null;
+                if (chkAutoGrab.value && activeCompState) {
+                    setAutoRender(activeCompState.name);
+                } else if (!trimStr(etRenderName.text) && activeCompState) {
+                    setAutoRender(activeCompState.name);
+                } else if (aepChanged || prevKey === null || !trimStr(etRenderName.text)) {
+                    setAutoRender("");
+                } else {
+                    autoRenderText = etRenderName.text;
+                }
             }
             txtStatus.text = selIdx > 0
                 ? ("就绪：" + projects[selIdx - 1].name)
@@ -1275,6 +1488,7 @@
             refreshBookmarksUI();
             refreshListUI("");
             lastSyncedAepPath = currentAepPathKey();
+            refreshCurrentDocBadge();
         }
 
         // 动作前只读解析当前 AE 工程所属项目，不重建整个面板，避免点击保存/输出时界面被刷新打断。
@@ -1306,26 +1520,62 @@
                 var sameSel = Boolean(curSel && normalizePath(curSel.path).toLowerCase() === normalizePath(detectedPath).toLowerCase());
                 var curKey = currentAepPathKey();
                 var aepChanged = (lastSyncedAepPath !== null && curKey !== lastSyncedAepPath);
+                if (aepChanged) {
+                    // 真正切换到另一个文档：旧文档的手填名作废，按新文档重新带入默认/解析值
+                    moduleDirty = false;
+                    renderDirty = false;
+                    setFeedback("", "");
+                } else {
+                    detectManualFieldEdits();
+                }
                 if (!sameSel) {
                     ddProj.selection = idx + 1;
                     etPrefix.text = projects[idx].prefix;
                     if (!preserveNoteEdit) refreshBookmarksUI();
+                    // 真正切换项目：旧项目的手填工程名/渲染名不带到新项目
+                    moduleDirty = false;
+                    renderDirty = false;
                 }
                 if (!sameSel || aepChanged) {
                     var parsedMod = parseModuleFromCurrentAep();
-                    if (parsedMod) etModule.text = parsedMod;
-                    else etModule.text = "主合成";
-                    if (chkAutoGrab.value && app.project && app.project.activeItem instanceof CompItem) {
-                        etRenderName.text = app.project.activeItem.name;
-                    } else {
-                        etRenderName.text = "";
+                    if (!moduleDirty || !trimStr(etModule.text)) {
+                        moduleDirty = false;
+                        setAutoModule(parsedMod || "主合成");
+                    }
+                    if (!renderDirty || !trimStr(etRenderName.text)) {
+                        renderDirty = false;
+                        var activeCompResolve = (app.project && app.project.activeItem instanceof CompItem) ? app.project.activeItem : null;
+                        if (chkAutoGrab.value && activeCompResolve) {
+                            setAutoRender(activeCompResolve.name);
+                        } else if (!trimStr(etRenderName.text) && activeCompResolve) {
+                            setAutoRender(activeCompResolve.name);
+                        } else if (aepChanged || !sameSel) {
+                            setAutoRender("");
+                        } else {
+                            autoRenderText = etRenderName.text;
+                        }
                     }
                     txtProjBadge.text = "来源：本工程所属项目（已识别）";
                     updateNamePreview();
                     lastSyncedAepPath = curKey;
                 }
+                refreshCurrentDocBadge();
                 return projects[idx];
             }
+            // 当前工程未保存或不在受管项目内：若刚从别的文档切到新（未保存）工程，也要重置旧文档手填名
+            var curKeyNoProj = currentAepPathKey();
+            var changedNoProj = (lastSyncedAepPath !== null && curKeyNoProj !== lastSyncedAepPath);
+            if (changedNoProj) {
+                setFeedback("", "");
+                resetNameFieldsForCurrentDoc();
+                updateNamePreview();
+                lastSyncedAepPath = curKeyNoProj;
+            } else if (lastSyncedAepPath === null) {
+                lastSyncedAepPath = curKeyNoProj;
+            } else {
+                detectManualFieldEdits();
+            }
+            refreshCurrentDocBadge();
             return getSelectedProject();
         }
 
@@ -1495,23 +1745,28 @@
             var p = getSelectedProject();
             if (p) {
                 etPrefix.text = p.prefix;
-                updateNamePreview();
                 var detected = findProjectFromCurrentAep();
                 if (detected && normalizePath(detected).toLowerCase() === normalizePath(p.path).toLowerCase()) {
                     txtProjBadge.text = "来源：本工程所属项目（已识别）";
                 } else {
                     txtProjBadge.text = "来源：仅当前 AE 面板切换（不影响其他软件）";
                 }
+                // 真正切换项目：旧项目的手填工程名/渲染名不带到新项目，重新带入当前文档解析值
+                resetNameFieldsForCurrentDoc();
+                updateNamePreview();
                 refreshBookmarksUI();
                 refreshListUI("");
                 txtStatus.text = "当前 AE 项目：" + p.name;
             } else {
                 etPrefix.text = "";
                 txtProjBadge.text = "未选定项目：请在上方下拉选择或点【新建】";
+                resetNameFieldsForCurrentDoc();
+                updateNamePreview();
                 refreshBookmarksUI();
                 refreshListUI("");
                 txtStatus.text = "当前未选定项目";
             }
+            refreshCurrentDocBadge();
         };
 
         btnRefresh.onClick = refreshState;
@@ -1530,7 +1785,8 @@
         btnDetectMod.onClick = function () {
             var parsed = parseModuleFromCurrentAep();
             if (parsed) {
-                etModule.text = parsed;
+                setFieldModuleNoEvent(parsed);
+                moduleDirty = true;
                 updateNamePreview();
             } else {
                 alert("当前工程尚未保存或未能识别工程名，请直接输入。");
@@ -1539,7 +1795,13 @@
 
         btnGrabComp.onClick = function () {
             if (app.project && app.project.activeItem instanceof CompItem) {
-                etRenderName.text = app.project.activeItem.name;
+                setFieldRenderNoEvent(app.project.activeItem.name);
+                if (chkAutoGrab.value) {
+                    renderDirty = false;
+                    autoRenderText = etRenderName.text;
+                } else {
+                    renderDirty = true;
+                }
             } else {
                 alert("请先在项目面板或时间线中激活一个合成(Comp)。");
             }
@@ -1625,20 +1887,35 @@
                 txtWarn.text = info.exists ? "⚠ 目标文件已存在，继续会覆盖原文件" : "";
             }
 
+            var dialogClosed = false;
             etName.onChanging = refresh;
             btnOk.onClick = function () {
-                var info = computeInfo(etName.text);
-                out.ok = true;
-                out.name = info.name;
-                out.targetPath = info.targetPath;
-                // RC26：补全返回字段（输出渲染路径需要 rawDir / fileName）
-                out.rawDir = info.rawDir;
-                out.fileName = info.fileName;
-                out.dir = info.dir;
-                out.exists = info.exists;
-                dlg.close(1);
+                // 防双击：第一次点击后立即锁住，避免重复计算/重复触发
+                if (dialogClosed) return;
+                dialogClosed = true;
+                try { btnOk.enabled = false; } catch (eBtnOk) {}
+                try {
+                    var info = computeInfo(etName.text);
+                    out.ok = true;
+                    out.name = info.name;
+                    out.targetPath = info.targetPath;
+                    // RC26：补全返回字段（输出渲染路径需要 rawDir / fileName）
+                    out.rawDir = info.rawDir;
+                    out.fileName = info.fileName;
+                    out.dir = info.dir;
+                    out.exists = info.exists;
+                    dlg.close(1);
+                } catch (eOk) {
+                    dialogClosed = false;
+                    try { btnOk.enabled = true; } catch (eBtnOk2) {}
+                    throw eOk;
+                }
             };
-            btnCancel.onClick = function () { dlg.close(0); };
+            btnCancel.onClick = function () {
+                if (dialogClosed) return;
+                dialogClosed = true;
+                dlg.close(0);
+            };
             refresh();
             dlg.center();
             dlg.show();
@@ -1646,25 +1923,15 @@
         }
 
         function saveAep(mode) {
+            if (actionBusy) return;
             var p = resolveProjectForAction();
             if (!p) {
+                setFeedback("error", "✖ 保存失败：请先在上方选择一个项目");
                 alert("请先在上方选择一个项目！");
                 return;
             }
             var prefix = sanitizeName(etPrefix.text) || "项目";
             var author = sanitizeName(etAuthor.text) || "未署名";
-
-            try {
-                var cfg = loadGlobalConfig();
-                if (trimStr(etAuthor.text) && trimStr(etAuthor.text) !== (cfg.defaultAuthor || "")) {
-                    cfg.defaultAuthor = trimStr(etAuthor.text);
-                    saveGlobalConfig(cfg);
-                }
-            } catch (e) {
-                alert(e.message);
-                return;
-            }
-
             var modeLabels = {
                 minor: "小版本 (+0.1)",
                 major: "正式版 (V+1)",
@@ -1677,55 +1944,132 @@
             var hint = "版本号由保存按钮自动计算，不需要写进工程名。";
             if (!inProj) hint = "当前工程尚未保存或不在所选项目内，保存后会归入【" + p.name + "】。\n" + hint;
 
-            var chosen = promptNameDialog("保存工程 · " + modeLbl, "工程名：", trimStr(etModule.text) || "主合成", hint, function (nm) {
-                var clean = sanitizeName(nm) || "主合成";
-                var tp = buildAepTarget(p.path, mode, prefix, clean, author, false);
-                var f = new File(tp);
-                return {
-                    name: clean,
-                    targetPath: tp,
-                    fileName: decodeURI(f.name),
-                    dir: toWinSlash(f.parent ? f.parent.fsName : ""),
-                    exists: f.exists
-                };
-            }, "保存");
-            if (!chosen) return;
-
-            etModule.text = chosen.name;
-            var targetPath = buildAepTarget(p.path, mode, prefix, chosen.name, author, true);
-            var outFile = new File(targetPath);
-
-            var oldRel = "";
-            if (app.project && app.project.file) {
-                oldRel = getRelPathInProject(p.path, app.project.file.fsName);
-                try { syncCurrentNoteBeforeAction(p, oldRel, false); } catch (eSyncAep) {}
-            }
-
-            app.project.save(outFile);
-            lastSyncedAepPath = currentAepPathKey();
-            txtProjBadge.text = "来源：本工程所属项目（已识别）";
-
-            var newRel = getRelPathInProject(p.path, outFile.fsName);
-            var starToSet = idxToStar(ddCurStar.selection ? ddCurStar.selection.index : 0);
-            var noteStr = trimStr(etCurNote.text);
-            if (noteStr === trimStr(currentLoadedNote)) noteStr = "";
-
+            setActionBusy(true);
             try {
-                if (starToSet && oldRel && oldRel.toLowerCase() !== newRel.toLowerCase()) {
-                    clearStarForRel(p.path, oldRel);
+                // 短时间（60 秒）内对同一工程再次点保存：先确认，避免“以为没保存又点一次”生成多余版本
+                var saveDocKey = currentAepPathKey();
+                var nowMs = new Date().getTime();
+                if (lastSaveInfo && lastSaveInfo.docKey === saveDocKey &&
+                        (nowMs - lastSaveInfo.time) <= RECENT_SAVE_CONFIRM_MS && nowMs >= lastSaveInfo.time) {
+                    var predictedTarget = "";
+                    try {
+                        var predMod = sanitizeName(trimStr(etModule.text)) || "主合成";
+                        predictedTarget = buildAepTarget(p.path, mode, prefix, predMod, author, false);
+                    } catch (ePred) {
+                        predictedTarget = "";
+                    }
+                    var predictedName = predictedTarget ? decodeURI(new File(predictedTarget).name) : "（按当前命名规则生成的新版本）";
+                    var recentMsg = "刚才已保存为：\n" + lastSaveInfo.fileName +
+                        "\n\n再次保存会生成：\n" + predictedName +
+                        "\n\n确定继续保存吗？\n如果刚才已经保存成功，请点“取消”以免生成多余版本。";
+                    var goOn = false;
+                    try { goOn = confirm(recentMsg); } catch (eRecent) { goOn = false; }
+                    if (!goOn) {
+                        setFeedback("info", "已取消再次保存（刚才已保存：" + lastSaveInfo.fileName + "）");
+                        setActionBusy(false);
+                        return;
+                    }
                 }
-                if (starToSet === "main") {
-                    clearMainExcept(p.path, newRel);
-                }
-                if (starToSet || noteStr) {
-                    upsertProjectNote(p.path, newRel, "AE", starToSet, noteStr);
-                }
-            } catch (eNote) {}
 
-            refreshBookmarksUI();
-            refreshListUI(newRel);
-            updateNamePreview();
-            txtStatus.text = "已保存工程：" + decodeURI(outFile.name);
+                try {
+                    var cfg = loadGlobalConfig();
+                    if (trimStr(etAuthor.text) && trimStr(etAuthor.text) !== (cfg.defaultAuthor || "")) {
+                        cfg.defaultAuthor = trimStr(etAuthor.text);
+                        saveGlobalConfig(cfg);
+                    }
+                } catch (eCfg) {
+                    setFeedback("error", "✖ 保存失败：无法写入配置\n" + (eCfg && eCfg.message ? eCfg.message : eCfg));
+                    alert(eCfg && eCfg.message ? eCfg.message : String(eCfg));
+                    setActionBusy(false);
+                    return;
+                }
+
+                var chosen = promptNameDialog("保存工程 · " + modeLbl, "工程名：", trimStr(etModule.text) || "主合成", hint, function (nm) {
+                    var clean = sanitizeName(nm) || "主合成";
+                    var tp = buildAepTarget(p.path, mode, prefix, clean, author, false);
+                    var f = new File(tp);
+                    return {
+                        name: clean,
+                        targetPath: tp,
+                        fileName: decodeURI(f.name),
+                        dir: toWinSlash(f.parent ? f.parent.fsName : ""),
+                        exists: f.exists
+                    };
+                }, "保存");
+                if (!chosen) {
+                    setActionBusy(false);
+                    return;
+                }
+
+                setFieldModuleNoEvent(chosen.name);
+                moduleDirty = true;
+                autoModuleText = etModule.text;
+                var targetPath = buildAepTarget(p.path, mode, prefix, chosen.name, author, true);
+                var outFile = new File(targetPath);
+                var chosenFileName = decodeURI(outFile.name);
+                var dirLabel = formatDirLabelForProject(p.path, outFile.fsName, false);
+
+                var oldRel = "";
+                if (app.project && app.project.file) {
+                    oldRel = getRelPathInProject(p.path, app.project.file.fsName);
+                    try { syncCurrentNoteBeforeAction(p, oldRel, false); } catch (eSyncAep) {}
+                }
+
+                try {
+                    app.project.save(outFile);
+                } catch (eSave) {
+                    setFeedback("error", "✖ 保存失败：" + chosenFileName + "\n" + (eSave && eSave.message ? eSave.message : eSave));
+                    alert("保存失败：\n" + (eSave && eSave.message ? eSave.message : String(eSave)));
+                    setActionBusy(false);
+                    return;
+                }
+                if (!outFile.exists) {
+                    setFeedback("error", "✖ 保存失败：保存后未找到目标文件\n" + chosenFileName + "\n目录：" + (dirLabel || "（未知目录）"));
+                    alert("保存失败：保存后未找到目标文件，请检查磁盘空间或写入权限。\n" + toWinSlash(outFile.fsName));
+                    setActionBusy(false);
+                    return;
+                }
+
+                lastSyncedAepPath = currentAepPathKey();
+                txtProjBadge.text = "来源：本工程所属项目（已识别）";
+
+                var newRel = getRelPathInProject(p.path, outFile.fsName);
+                var starToSet = idxToStar(ddCurStar.selection ? ddCurStar.selection.index : 0);
+                var noteStr = trimStr(etCurNote.text);
+                if (noteStr === trimStr(currentLoadedNote)) noteStr = "";
+
+                try {
+                    if (starToSet && oldRel && oldRel.toLowerCase() !== newRel.toLowerCase()) {
+                        clearStarForRel(p.path, oldRel);
+                    }
+                    if (starToSet === "main") {
+                        clearMainExcept(p.path, newRel);
+                    }
+                    if (starToSet || noteStr) {
+                        upsertProjectNote(p.path, newRel, "AE", starToSet, noteStr);
+                    }
+                } catch (eNote) {}
+
+                refreshBookmarksUI();
+                refreshListUI(newRel);
+                updateNamePreview();
+                refreshCurrentDocBadge();
+                var savedAt = new Date().getTime();
+                setFeedback("success", "✔ 已保存工程（" + modeLbl + "）：" + chosenFileName + "\n目录：" + (dirLabel || "（未知目录）") + " · " + getDateTimeSecStr());
+                lastSaveInfo = {
+                    docKey: currentAepPathKey(),
+                    time: savedAt,
+                    fileName: chosenFileName,
+                    path: outFile.fsName,
+                    mode: mode
+                };
+                txtStatus.text = "已保存工程：" + chosenFileName;
+                setActionBusy(false);
+            } catch (eOuter) {
+                setActionBusy(false);
+                setFeedback("error", "✖ 保存失败：\n" + (eOuter && eOuter.message ? eOuter.message : eOuter));
+                alert("保存失败：\n" + (eOuter && eOuter.message ? eOuter.message : String(eOuter)));
+            }
         }
 
         btnSaveMinor.onClick = function () { saveAep("minor"); };
@@ -1733,180 +2077,239 @@
         btnSaveVF.onClick = function () { saveAep("vf"); };
         btnSaveDraft.onClick = function () { saveAep("draft"); };
 
-        etModule.onChanging = function () { updateNamePreview(); };
+        function markModuleEdited() {
+            if (suppressFieldEvents) return;
+            moduleDirty = true;
+            updateNamePreview();
+        }
+
+        function markRenderEditedFromUser() {
+            if (suppressFieldEvents) return;
+            renderDirty = true;
+            if (chkAutoGrab.value) chkAutoGrab.value = false;
+        }
+
+        etModule.onChanging = markModuleEdited;
+        etModule.onChange = markModuleEdited;
+        etRenderName.onChanging = markRenderEditedFromUser;
+        etRenderName.onChange = markRenderEditedFromUser;
+        chkAutoGrab.onClick = function () {
+            if (chkAutoGrab.value) {
+                renderDirty = false;
+                if (app.project && app.project.activeItem instanceof CompItem) {
+                    setAutoRender(app.project.activeItem.name);
+                } else {
+                    autoRenderText = etRenderName.text;
+                }
+            }
+        };
         etPrefix.onChanging = function () { updateNamePreview(); };
         etAuthor.onChanging = function () { updateNamePreview(); };
 
         function queueRender(mode) {
+            if (actionBusy) return;
             var p = resolveProjectForAction();
             if (!p) {
+                setFeedback("error", "✖ 输出失败：请先在上方选择一个项目");
                 alert("请先在上方选择一个项目！");
                 return;
             }
             var comp = app.project.activeItem;
             if (!(comp instanceof CompItem)) {
+                setFeedback("error", "✖ 输出失败：请先打开或选中要渲染的合成(Comp)");
                 alert("请先打开或选中要渲染的合成(Comp)！");
                 return;
             }
-            if (app.project && app.project.file) {
-                try { syncCurrentNoteBeforeAction(p, getRelPathInProject(p.path, app.project.file.fsName), false); } catch (eSyncRen) {}
-            }
 
-            if (chkAutoGrab.value || !trimStr(etRenderName.text)) {
-                etRenderName.text = comp.name;
-            }
-
-            var prefix = sanitizeName(etPrefix.text) || "项目";
-            var author = sanitizeName(etAuthor.text) || "未署名";
-            var resTag = getCompResTag(comp, "1080p");
-            var today = getTodayStr();
-            var root = normalizePath(p.path);
-
-            var rules = loadSpecRules();
-            var ruleKeyMap = {
-                ae_draft: "AE_DRAFT",
-                ae_handoff: "AE_HANDOFF",
-                film_draft: "EXPORT_DRAFT",
-                film_review: "EXPORT_REVIEW",
-                film_final: "EXPORT_FINAL"
-            };
-            var rk = ruleKeyMap[mode];
-            var rule = getNamingRule(rules, rk);
-            var rv = sanitizeName(etReviewVer.text) || "V02";
-            var verForRule = (mode === "film_final") ? "VF" : rv;
-            var outExt = (rule && rule.defaultExt) ? rule.defaultExt : ".mp4";
-            var relDir = (rule && rule.dir) ? normalizePath(rule.dir).replace(/^\/+/, "") : "";
-
-            function computeRenderInfo(nm) {
-                var rName2 = sanitizeName(nm) || sanitizeName(comp.name);
-                var vars = { P: prefix, O: rName2, V: verForRule, D: today, A: author, R: resTag, SEQ: "01" };
-                var targetDir2 = root + "/" + expandSpecTemplate(relDir, vars);
-                if (rule && rule.template && rule.template.indexOf("{SEQ}") !== -1) {
-                    vars.SEQ = getNextDateSeqInDir(targetDir2, today);
+            setActionBusy(true);
+            try {
+                detectManualFieldEdits();
+                if (app.project && app.project.file) {
+                    try { syncCurrentNoteBeforeAction(p, getRelPathInProject(p.path, app.project.file.fsName), false); } catch (eSyncRen) {}
                 }
-                var fileName2 = expandSpecTemplate(rule.template, vars) + outExt;
-                if (mode === "film_review" && rule && rule.conflictTemplate) {
-                    var testF2 = new File(targetDir2 + "/" + fileName2);
-                    if (testF2.exists) {
-                        vars.SEQ = getNextDateSeqInDir(targetDir2, today);
-                        fileName2 = expandSpecTemplate(rule.conflictTemplate, vars) + outExt;
+
+                // 只有未手改过渲染名（或字段为空）时才自动带入当前合成名；用户手填/已确认过的渲染名必须保留
+                if (!renderDirty || !trimStr(etRenderName.text)) {
+                    if (chkAutoGrab.value || !trimStr(etRenderName.text)) {
+                        renderDirty = false;
+                        setAutoRender(comp.name);
+                    } else {
+                        autoRenderText = etRenderName.text;
                     }
                 }
-                return {
-                    name: rName2,
-                    targetPath: targetDir2 + "/" + fileName2,
-                    rawDir: targetDir2,
-                    fileName: fileName2,
-                    dir: toWinSlash(targetDir2),
-                    exists: new File(targetDir2 + "/" + fileName2).exists
+
+                var prefix = sanitizeName(etPrefix.text) || "项目";
+                var author = sanitizeName(etAuthor.text) || "未署名";
+                var resTag = getCompResTag(comp, "1080p");
+                var today = getTodayStr();
+                var root = normalizePath(p.path);
+
+                var rules = loadSpecRules();
+                var ruleKeyMap = {
+                    ae_draft: "AE_DRAFT",
+                    ae_handoff: "AE_HANDOFF",
+                    film_draft: "EXPORT_DRAFT",
+                    film_review: "EXPORT_REVIEW",
+                    film_final: "EXPORT_FINAL"
                 };
-            }
+                var rk = ruleKeyMap[mode];
+                var rule = getNamingRule(rules, rk);
+                var rv = sanitizeName(etReviewVer.text) || "V02";
+                var verForRule = (mode === "film_final") ? "VF" : rv;
+                var outExt = (rule && rule.defaultExt) ? rule.defaultExt : ".mp4";
+                var relDir = (rule && rule.dir) ? normalizePath(rule.dir).replace(/^\/+/, "") : "";
 
-            var renderModeLabels = {
-                ae_draft: "AE 试看小样",
-                ae_handoff: "交付同事/剪辑",
-                film_draft: "整片草稿",
-                film_review: "整片审片",
-                film_final: "整片最终交付"
-            };
-            var rInfo = promptNameDialog(
-                "输出命名 · " + (renderModeLabels[mode] || mode),
-                "渲染名：",
-                trimStr(etRenderName.text) || sanitizeName(comp.name),
-                "输出文件名会自动拼接日期、序号、分辨率；扩展名以 AE 输出模块为准。",
-                computeRenderInfo,
-                "写入队列"
-            );
-            if (!rInfo) return;
-            etRenderName.text = rInfo.name;
+                function computeRenderInfo(nm) {
+                    var rName2 = sanitizeName(nm) || sanitizeName(comp.name);
+                    var vars = { P: prefix, O: rName2, V: verForRule, D: today, A: author, R: resTag, SEQ: "01" };
+                    var targetDir2 = root + "/" + expandSpecTemplate(relDir, vars);
+                    if (rule && rule.template && rule.template.indexOf("{SEQ}") !== -1) {
+                        vars.SEQ = getNextDateSeqInDir(targetDir2, today);
+                    }
+                    var fileName2 = expandSpecTemplate(rule.template, vars) + outExt;
+                    if (mode === "film_review" && rule && rule.conflictTemplate) {
+                        var testF2 = new File(targetDir2 + "/" + fileName2);
+                        if (testF2.exists) {
+                            vars.SEQ = getNextDateSeqInDir(targetDir2, today);
+                            fileName2 = expandSpecTemplate(rule.conflictTemplate, vars) + outExt;
+                        }
+                    }
+                    return {
+                        name: rName2,
+                        targetPath: targetDir2 + "/" + fileName2,
+                        rawDir: targetDir2,
+                        fileName: fileName2,
+                        dir: toWinSlash(targetDir2),
+                        exists: new File(targetDir2 + "/" + fileName2).exists
+                    };
+                }
 
-            var targetDir = rInfo.rawDir;
-            var fileName = rInfo.fileName;
-
-            var folderObj = new Folder(targetDir);
-            if (!folderObj.exists) {
-                if (!folderObj.create()) {
-                    alert("无法创建目录：\n" + targetDir + "\n请确认 AE【编辑 -> 首选项 -> 脚本和表达式 -> 允许脚本写入文件和访问网络】已勾选。");
+                var renderModeLabels = {
+                    ae_draft: "AE 试看小样",
+                    ae_handoff: "交付同事/剪辑",
+                    film_draft: "整片草稿",
+                    film_review: "整片审片",
+                    film_final: "整片最终交付"
+                };
+                var rInfo = promptNameDialog(
+                    "输出命名 · " + (renderModeLabels[mode] || mode),
+                    "渲染名：",
+                    trimStr(etRenderName.text) || sanitizeName(comp.name),
+                    "输出文件名会自动拼接日期、序号、分辨率；扩展名以 AE 输出模块为准。",
+                    computeRenderInfo,
+                    "写入队列"
+                );
+                if (!rInfo) {
+                    setActionBusy(false);
                     return;
                 }
-            }
-
-            var rqItem = app.project.renderQueue.items.add(comp);
-            var om = rqItem.outputModule(1);
-
-            // Match active output module's file extension if present (e.g. .mp4 for H.264, .mov for ProRes)
-            var baseNoExt = fileName.replace(/\.[^.]+$/, "");
-            var defaultExt = fileName.match(/\.[^.]+$/) ? fileName.match(/\.[^.]+$/)[0] : ".mp4";
-            if (om.file && om.file.name) {
-                var curNameDec = File.decode(om.file.name);
-                var em = curNameDec.match(/(\.[^.]+)$/);
-                if (em) defaultExt = em[1];
-            }
-            var finalFileName = baseNoExt + defaultExt;
-            var sep = ($.os.indexOf("Windows") !== -1) ? "\\" : "/";
-            var nativeFsPath = folderObj.fsName + sep + finalFileName;
-
-            var setSuccess = false;
-            try {
-                var curSettings = om.getSettings(GetSettingsFormat.STRING_SETTABLE);
-                var infoKey = null;
-                var flatKey = null;
-                for (var k in curSettings) {
-                    if (curSettings.hasOwnProperty(k) && typeof curSettings[k] === "object" && curSettings[k] !== null) {
-                        var sub = curSettings[k];
-                        if (sub.hasOwnProperty("Full Flat Path")) {
-                            infoKey = k; flatKey = "Full Flat Path"; break;
-                        }
-                        if (sub.hasOwnProperty("完整平面路径")) {
-                            infoKey = k; flatKey = "完整平面路径"; break;
-                        }
-                    }
-                }
-                if (infoKey && flatKey) {
-                    var payload = {};
-                    payload[infoKey] = {};
-                    payload[infoKey][flatKey] = nativeFsPath;
-                    om.setSettings(payload);
+                setFieldRenderNoEvent(rInfo.name);
+                if (renderDirty || rInfo.name !== comp.name) {
+                    renderDirty = true;
+                    chkAutoGrab.value = false;
                 } else {
-                    om.setSettings({ "Output File Info": { "Full Flat Path": nativeFsPath } });
+                    autoRenderText = etRenderName.text;
                 }
-                if (om.file) {
-                    var checkFull = File.decode(om.file.fsName);
-                    if (checkFull.indexOf(baseNoExt) !== -1 && checkFull.indexOf(folderObj.fsName) !== -1) {
-                        setSuccess = true;
+
+                var targetDir = rInfo.rawDir;
+                var fileName = rInfo.fileName;
+
+                var folderObj = new Folder(targetDir);
+                if (!folderObj.exists) {
+                    if (!folderObj.create()) {
+                        setFeedback("error", "✖ 输出失败：无法创建目录\n" + toWinSlash(targetDir));
+                        alert("无法创建目录：\n" + targetDir + "\n请确认 AE【编辑 -> 首选项 -> 脚本和表达式 -> 允许脚本写入文件和访问网络】已勾选。");
+                        setActionBusy(false);
+                        return;
                     }
                 }
-            } catch (errSet) {
-                setSuccess = false;
-            }
 
-            if (!setSuccess) {
-                try {
-                    om.file = new File(folderObj.fsName + sep + finalFileName);
-                    var chk2 = om.file ? File.decode(om.file.fsName) : "";
-                    if (chk2.indexOf(baseNoExt) !== -1 && chk2.indexOf(folderObj.fsName) !== -1) setSuccess = true;
-                } catch (errFile) {}
-            }
+                var rqItem = app.project.renderQueue.items.add(comp);
+                var om = rqItem.outputModule(1);
 
-            app.project.renderQueue.showWindow(true);
-            if (setSuccess) {
-                txtStatus.text = "已加入渲染队列，请核对格式后点渲染：\n" + finalFileName;
-            } else {
-                // Avoid AE showing 'directory no longer exists' alert for mangled underscore path
+                // Match active output module's file extension if present (e.g. .mp4 for H.264, .mov for ProRes)
+                var baseNoExt = fileName.replace(/\.[^.]+$/, "");
+                var defaultExt = fileName.match(/\.[^.]+$/) ? fileName.match(/\.[^.]+$/)[0] : ".mp4";
+                if (om.file && om.file.name) {
+                    var curNameDec = File.decode(om.file.name);
+                    var em = curNameDec.match(/(\.[^.]+)$/);
+                    if (em) defaultExt = em[1];
+                }
+                var finalFileName = baseNoExt + defaultExt;
+                var sep = ($.os.indexOf("Windows") !== -1) ? "\\" : "/";
+                var nativeFsPath = folderObj.fsName + sep + finalFileName;
+
+                var setSuccess = false;
                 try {
-                    om.file = new File(Folder.temp.fsName + sep + "paste_ctrl_v" + defaultExt);
-                } catch (eReset) {}
-                try {
-                    var tmpClip = new File(Folder.temp.fsName + sep + "ae_spec_clip.txt");
-                    tmpClip.encoding = "UTF-8";
-                    if (tmpClip.open("w")) {
-                        tmpClip.write(nativeFsPath);
-                        tmpClip.close();
-                        system.callSystem('powershell -NoProfile -WindowStyle Hidden -Command "Set-Clipboard -Value ([IO.File]::ReadAllText(\'' + tmpClip.fsName + '\', [Text.Encoding]::UTF8))"');
+                    var curSettings = om.getSettings(GetSettingsFormat.STRING_SETTABLE);
+                    var infoKey = null;
+                    var flatKey = null;
+                    for (var k in curSettings) {
+                        if (curSettings.hasOwnProperty(k) && typeof curSettings[k] === "object" && curSettings[k] !== null) {
+                            var sub = curSettings[k];
+                            if (sub.hasOwnProperty("Full Flat Path")) {
+                                infoKey = k; flatKey = "Full Flat Path"; break;
+                            }
+                            if (sub.hasOwnProperty("完整平面路径")) {
+                                infoKey = k; flatKey = "完整平面路径"; break;
+                            }
+                        }
                     }
-                } catch (eClip) {}
-                txtStatus.text = "AE 脚本接口限制中文路径，已复制完整路径到剪贴板，点蓝字 Ctrl+V 粘贴：\n" + finalFileName;
-                alert("提示：AE 2025/2026 脚本接口写入中文路径会被系统替换成下划线。\n\n已自动把正确路径和规范文件名复制到你的剪贴板：\n" + nativeFsPath + "\n\n请在下方渲染队列点一下蓝色的【输出到】，直接按 Ctrl+V 粘贴并回车即可。");
+                    if (infoKey && flatKey) {
+                        var payload = {};
+                        payload[infoKey] = {};
+                        payload[infoKey][flatKey] = nativeFsPath;
+                        om.setSettings(payload);
+                    } else {
+                        om.setSettings({ "Output File Info": { "Full Flat Path": nativeFsPath } });
+                    }
+                    if (om.file) {
+                        var checkFull = File.decode(om.file.fsName);
+                        if (checkFull.indexOf(baseNoExt) !== -1 && checkFull.indexOf(folderObj.fsName) !== -1) {
+                            setSuccess = true;
+                        }
+                    }
+                } catch (errSet) {
+                    setSuccess = false;
+                }
+
+                if (!setSuccess) {
+                    try {
+                        om.file = new File(folderObj.fsName + sep + finalFileName);
+                        var chk2 = om.file ? File.decode(om.file.fsName) : "";
+                        if (chk2.indexOf(baseNoExt) !== -1 && chk2.indexOf(folderObj.fsName) !== -1) setSuccess = true;
+                    } catch (errFile) {}
+                }
+
+                app.project.renderQueue.showWindow(true);
+                var renderDirLabel = formatDirLabelForProject(p.path, folderObj.fsName, true);
+                if (setSuccess) {
+                    setFeedback("success", "✔ 已加入渲染队列：" + finalFileName + "\n目录：" + (renderDirLabel || "（未知目录）") + " · " + getDateTimeSecStr() + "（请核对格式后点渲染）");
+                    txtStatus.text = "已加入渲染队列，请核对格式后点渲染：\n" + finalFileName;
+                } else {
+                    // Avoid AE showing 'directory no longer exists' alert for mangled underscore path
+                    try {
+                        om.file = new File(Folder.temp.fsName + sep + "paste_ctrl_v" + defaultExt);
+                    } catch (eReset) {}
+                    try {
+                        var tmpClip = new File(Folder.temp.fsName + sep + "ae_spec_clip.txt");
+                        tmpClip.encoding = "UTF-8";
+                        if (tmpClip.open("w")) {
+                            tmpClip.write(nativeFsPath);
+                            tmpClip.close();
+                            system.callSystem('powershell -NoProfile -WindowStyle Hidden -Command "Set-Clipboard -Value ([IO.File]::ReadAllText(\'' + tmpClip.fsName + '\', [Text.Encoding]::UTF8))"');
+                        }
+                    } catch (eClip) {}
+                    setFeedback("warn", "⚠ 未能直接写入渲染队列（AE 中文路径限制），已复制路径到剪贴板\n" + finalFileName + "\n目录：" + (renderDirLabel || "（未知目录）") + "（请点“输出到”后 Ctrl+V 粘贴）");
+                    txtStatus.text = "AE 脚本接口限制中文路径，已复制完整路径到剪贴板，点蓝字 Ctrl+V 粘贴：\n" + finalFileName;
+                    alert("提示：AE 2025/2026 脚本接口写入中文路径会被系统替换成下划线。\n\n已自动把正确路径和规范文件名复制到你的剪贴板：\n" + nativeFsPath + "\n\n请在下方渲染队列点一下蓝色的【输出到】，直接按 Ctrl+V 粘贴并回车即可。");
+                }
+                refreshCurrentDocBadge();
+                setActionBusy(false);
+            } catch (eOuterRen) {
+                setActionBusy(false);
+                setFeedback("error", "✖ 输出失败：\n" + (eOuterRen && eOuterRen.message ? eOuterRen.message : eOuterRen));
+                alert("输出失败：\n" + (eOuterRen && eOuterRen.message ? eOuterRen.message : String(eOuterRen)));
             }
         }
 

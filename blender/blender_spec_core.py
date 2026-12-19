@@ -343,6 +343,37 @@ def parse_scene_from_filepath(filepath):
     return base or "主场景"
 
 
+def parse_version_label(file_name, rel_path="", draft_folder_name="00_测试草稿"):
+    """当前工程版本/类型标签：V01_03 / V01 / VF / 测试草稿 / 已保存。"""
+    if not file_name:
+        return "未保存"
+    rel_win = (rel_path or "").replace("/", "\\")
+    if draft_folder_name and rel_win and draft_folder_name in rel_win:
+        return "测试草稿"
+    m = re.search(r"_V(\d{2})(?:_(\d{2}))?(?=[_.])", file_name, flags=re.IGNORECASE)
+    if m:
+        return "V%s%s" % (m.group(1), ("_" + m.group(2)) if m.group(2) else "")
+    if re.search(r"[_\-]VF(?=[_.])", file_name, flags=re.IGNORECASE):
+        return "VF"
+    return "已保存"
+
+
+def format_dir_label(proj_path, target_path, is_dir=False):
+    """相对项目根目录的文件夹名；不在项目内时退化为最后一级目录名。"""
+    root = os.path.normpath(proj_path or "").rstrip("\\/")
+    full = os.path.normpath(target_path or "")
+    if root and full.lower().startswith(root.lower() + os.sep):
+        rel = full[len(root) + 1:].replace("/", "\\")
+        if is_dir:
+            return rel or "项目根目录"
+        idx = rel.rfind("\\")
+        return rel[:idx] if idx >= 0 and rel[:idx] else "项目根目录"
+    if is_dir:
+        return os.path.basename(full.rstrip("\\/"))
+    parent = os.path.dirname(full)
+    return os.path.basename(parent) if parent else ""
+
+
 def get_next_version_in_dir(target_dir, prefix_filter, mode, ext=".blend"):
     max_maj = 0
     max_min = 0

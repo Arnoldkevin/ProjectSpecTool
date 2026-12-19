@@ -7,7 +7,10 @@ import json
 import os
 import re
 import subprocess
+import time
 import c4d
+
+RECENT_SAVE_CONFIRM_SECONDS = 60
 
 def _is_valid_tool_root(path):
     if not path or not os.path.isdir(path):
@@ -339,6 +342,37 @@ def parse_scene_from_doc(doc):
         return m.group(1)
     base = re.sub(r"_V\d+(_\d+)?.*$", "", base, flags=re.IGNORECASE)
     return base or "主场景"
+
+
+def parse_version_label(file_name, rel_path="", draft_folder_name="00_测试草稿"):
+    """当前工程版本/类型标签：V01_03 / V01 / VF / 测试草稿 / 已保存。"""
+    if not file_name:
+        return "未保存"
+    rel_win = (rel_path or "").replace("/", "\\")
+    if draft_folder_name and rel_win and draft_folder_name in rel_win:
+        return "测试草稿"
+    m = re.search(r"_V(\d{2})(?:_(\d{2}))?(?=[_.])", file_name, flags=re.IGNORECASE)
+    if m:
+        return "V%s%s" % (m.group(1), ("_" + m.group(2)) if m.group(2) else "")
+    if re.search(r"[_\-]VF(?=[_.])", file_name, flags=re.IGNORECASE):
+        return "VF"
+    return "已保存"
+
+
+def format_dir_label(proj_path, target_path, is_dir=False):
+    """相对项目根目录的文件夹名；不在项目内时退化为最后一级目录名。"""
+    root = os.path.normpath(proj_path or "").rstrip("\\/")
+    full = os.path.normpath(target_path or "")
+    if root and full.lower().startswith(root.lower() + os.sep):
+        rel = full[len(root) + 1:].replace("/", "\\")
+        if is_dir:
+            return rel or "项目根目录"
+        idx = rel.rfind("\\")
+        return rel[:idx] if idx >= 0 and rel[:idx] else "项目根目录"
+    if is_dir:
+        return os.path.basename(full.rstrip("\\/"))
+    parent = os.path.dirname(full)
+    return os.path.basename(parent) if parent else ""
 
 
 def get_next_version_in_dir(target_dir, prefix_filter, mode):
@@ -1077,6 +1111,7 @@ class SaveNameDialog(c4d.gui.GeDialog):
         self._ok_text = ok_text
         self._last_name = None
         self.result = None
+        self._closed = False
 
     def CreateLayout(self):
         self.SetTitle(self._title)
@@ -1104,9 +1139,13 @@ class SaveNameDialog(c4d.gui.GeDialog):
         return True
 
     def Timer(self, msg):
+        if self._closed:
+            return
         self._refresh()
 
     def _refresh(self):
+        if self._closed:
+            return
         try:
             name = self.GetString(self.ID_NAME)
         except Exception:
@@ -1123,12 +1162,17 @@ class SaveNameDialog(c4d.gui.GeDialog):
         self.SetString(self.ID_WARN, "⚠ 目标文件已存在，继续会覆盖原文件" if info.get("exists") else "")
 
     def Command(self, id, msg):
+        if self._closed:
+            return True
         if id == self.ID_BTN_OK:
+            # 防双击：第一次确认先刷新最终预览并锁住，后续重复点击不再触发
             self._refresh()
+            self._closed = True
             self.result = self.GetString(self.ID_NAME)
             self.Close()
             return True
         if id == self.ID_BTN_CANCEL:
+            self._closed = True
             self.Close()
             return True
         return False
@@ -1148,6 +1192,8 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
     ID_GRP_SETTINGS = 3903
 
     ID_PROJ_BADGE = 3000
+    ID_CUR_DOC_BADGE = 3031
+    ID_ACTION_FEEDBACK = 3032
     ID_PROJ = 3001
     ID_BTN_REFRESH = 3002
     ID_BTN_NEW_PROJ = 3008
@@ -1206,6 +1252,14 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self._tree_page = 0
         self._total_pages = 1
         self._last_doc_fullpath = None
+        self._auto_scene = "主场景"
+        self._auto_ren = "场景渲染"
+        self._scene_edited = False
+        self._ren_edited = False
+        self._save_busy = False
+        self._render_busy = False
+        self._last_save = None
+        self._feedback_kind = ""
         self._loaded_note = ""
         self._loaded_star = ""
         self._loaded_key = ""
@@ -1232,6 +1286,9 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.AddButton(self.ID_BTN_SET_GLOBAL, c4d.BFH_RIGHT, 56, 16, "设为全局")
         self.GroupEnd()
 
+        # 当前打开工程与版本：固定显示在面板顶部，切换/保存/刷新后都会更新
+        self.AddMultiLineEditText(self.ID_CUR_DOC_BADGE, c4d.BFH_SCALEFIT, 380, 34, c4d.DR_MULTILINE_READONLY)
+
         qt_bc = c4d.BaseContainer()
         qt_bc.SetBool(c4d.QUICKTAB_BAR, False)
         qt_bc.SetBool(c4d.QUICKTAB_NOMULTISELECT, True)
@@ -1249,6 +1306,9 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             self.quick_tab.AppendString(1, "查看工程", False)
             self.quick_tab.AppendString(2, "项目设置", False)
             self.quick_tab.DoLayoutChange()
+
+        # 最近保存/输出反馈：醒目停留，不被刷新冲掉（切换文档时清空）
+        self.AddMultiLineEditText(self.ID_ACTION_FEEDBACK, c4d.BFH_SCALEFIT, 380, 34, c4d.DR_MULTILINE_READONLY)
 
         self.GroupBegin(self.ID_GRP_PAGES, c4d.BFH_SCALEFIT | c4d.BFV_SCALEFIT, 1, 0, "")
 
@@ -1408,6 +1468,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.AddChild(self.ID_FILTER_MODE, 2, "☆重点")
         self.AddChild(self.ID_FILTER_MODE, 3, "测试")
         self.SetInt32(self.ID_FILTER_MODE, 0)
+        self._set_feedback("", "最近操作反馈：暂无")
 
         if self.tree_gui:
             layout = c4d.BaseContainer()
@@ -1452,6 +1513,101 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         if dp and dn and not low.startswith("untitled") and not dn.startswith("未标题"):
             return os.path.join(dp, dn)
         return ""
+
+    def _norm_doc_key(self, doc):
+        full = self._get_doc_fullpath(doc) if doc is not None else ""
+        return os.path.normpath(full).lower() if full else ""
+
+    def _set_feedback(self, kind, text):
+        self._feedback_kind = kind or ""
+        try:
+            self.SetString(self.ID_ACTION_FEEDBACK, text or "")
+        except Exception:
+            pass
+
+    def _clear_feedback(self):
+        self._set_feedback("", "最近操作反馈：暂无")
+
+    def _set_busy_controls(self, busy):
+        for cid in (
+            self.ID_BTN_SAVE_MINOR,
+            self.ID_BTN_SAVE_MAJOR,
+            self.ID_BTN_SAVE_VF,
+            self.ID_BTN_SAVE_DRAFT,
+            self.ID_BTN_APPLY_RENDER,
+        ):
+            try:
+                self.Enable(cid, not busy)
+            except Exception:
+                pass
+
+    def _detect_name_edits(self):
+        try:
+            cur_scene = self.GetString(self.ID_SCENE) or ""
+        except Exception:
+            cur_scene = ""
+        try:
+            cur_ren = self.GetString(self.ID_REN_CONTENT) or ""
+        except Exception:
+            cur_ren = ""
+        if cur_scene != self._auto_scene:
+            self._scene_edited = True
+        if cur_ren != self._auto_ren:
+            self._ren_edited = True
+
+    def _sync_name_fields(self, doc, doc_changed):
+        """同步 工程名/渲染名：只自动带入未手改字段；切文档时重置旧文档手填值。"""
+        scene = parse_scene_from_doc(doc)
+        render = scene if scene and scene != "主场景" else "场景渲染"
+        if doc_changed:
+            self._scene_edited = False
+            self._ren_edited = False
+            self._auto_scene = scene
+            self._auto_ren = render
+            self.SetString(self.ID_SCENE, scene)
+            self.SetString(self.ID_REN_CONTENT, render)
+            return
+        self._detect_name_edits()
+        cur_scene_val = self.GetString(self.ID_SCENE) or ""
+        cur_ren_val = self.GetString(self.ID_REN_CONTENT) or ""
+        if not self._scene_edited or not cur_scene_val.strip():
+            self._scene_edited = False
+            self._auto_scene = scene
+            if cur_scene_val != scene:
+                self.SetString(self.ID_SCENE, scene)
+        if not self._ren_edited or not cur_ren_val.strip():
+            self._ren_edited = False
+            self._auto_ren = render
+            if cur_ren_val != render:
+                self.SetString(self.ID_REN_CONTENT, render)
+
+    def _build_current_doc_badge(self):
+        doc = c4d.documents.GetActiveDocument()
+        cur_full = self._get_doc_fullpath(doc)
+        detected = find_project_from_doc(doc)
+        sel = self._get_selected_project()
+        sel_name = sel.get("name", "") if sel else ""
+        if not cur_full:
+            proj_name = sel_name or "未选定项目"
+            return "【⚠ 未保存】项目：%s\n当前：尚未保存的新工程（保存后归入本项目）" % proj_name
+        fn = os.path.basename(cur_full)
+        if not detected:
+            return "【⚠ 不属于受管项目】未识别项目\n文件：%s（不在任何受管项目内）" % fn
+        proj_name = os.path.basename(os.path.normpath(detected))
+        rel = _get_rel_path_in_project(detected, cur_full)
+        rules = load_spec_rules()
+        draft_name = rules.get("scanRoots", {}).get("draftFolderName") or "00_测试草稿"
+        ver = parse_version_label(fn, rel, draft_name)
+        suffix = ""
+        if sel and os.path.normpath(sel.get("path", "")).lower() != os.path.normpath(detected).lower():
+            suffix = "（面板所选：%s）" % sel_name
+        return "【已保存 · %s】项目：%s%s\n文件：%s" % (ver, proj_name, suffix, fn)
+
+    def _update_current_doc_badge(self):
+        try:
+            self.SetString(self.ID_CUR_DOC_BADGE, self._build_current_doc_badge())
+        except Exception:
+            pass
 
     def _get_selected_tree_item(self):
         for it in self.tree_items:
@@ -1543,6 +1699,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         ):
             return
         c4d.documents.LoadFile(fp)
+        self.refresh_state()
 
     def _on_tree_doubleclick(self, obj):
         self._confirm_and_open_item(obj)
@@ -1792,7 +1949,12 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
 
     def refresh_state(self):
         doc = c4d.documents.GetActiveDocument()
-        self._last_doc_fullpath = self._get_doc_fullpath(doc)
+        cur_full = self._get_doc_fullpath(doc)
+        prev_full = self._last_doc_fullpath
+        doc_changed = (cur_full != prev_full)
+        if doc_changed and prev_full is not None:
+            self._clear_feedback()
+        self._last_doc_fullpath = cur_full
         self.cfg = load_global_config()
         self.projects = list_managed_projects(self.cfg)
         self.FreeChildren(self.ID_PROJ)
@@ -1823,14 +1985,13 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                 self.SetString(self.ID_STATUS, "请先用桌面助手建项/关联")
 
         self.SetString(self.ID_AUTHOR, self.cfg.get("defaultAuthor", ""))
-        scene = parse_scene_from_doc(doc)
-        self.SetString(self.ID_SCENE, scene)
-        self.SetString(self.ID_REN_CONTENT, scene)
+        self._sync_name_fields(doc, doc_changed)
         self.refresh_current_doc_note()
         self.refresh_tree_list()
         self._preview_key = None
         self._update_save_preview()
         self._update_render_preview()
+        self._update_current_doc_badge()
 
     def _get_selected_project(self):
         if not self.projects:
@@ -1915,66 +2076,105 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             self.SetString(self.ID_SAVE_PREVIEW, "")
 
     def _save_project(self, mode):
-        doc = c4d.documents.GetActiveDocument()
-        proj = self._get_selected_project()
-        if not proj:
-            c4d.gui.MessageDialog("请先在顶部下拉框选择一个项目（或点【新建】创建项目）。")
+        if self._save_busy or self._render_busy:
             return
-        rules = load_spec_rules()
-        cg_rule = get_naming_rule(rules, "CG_PROJ")
-        default_c = (cg_rule.get("defaultContent") if cg_rule else None) or "主场景"
-        prefix = sanitize_name(self.GetString(self.ID_PREFIX)) or "项目"
-        author = sanitize_name(self.GetString(self.ID_AUTHOR)) or "未署名"
-        scene = sanitize_name(self.GetString(self.ID_SCENE)) or default_c
-        today = datetime.datetime.now().strftime("%Y%m%d")
+        self._save_busy = True
+        self._set_busy_controls(True)
+        mode_lbl = {"minor": "小版本 (+0.1)", "major": "正式版 (V+1)", "vf": "最终版 (VF)", "draft": "测试草稿"}.get(mode, mode)
+        try:
+            doc = c4d.documents.GetActiveDocument()
+            proj = self._get_selected_project()
+            if not proj:
+                self._set_feedback("error", "【保存失败】未选择项目\n请先在顶部下拉框选择项目或点【新建】。")
+                c4d.gui.MessageDialog("请先在顶部下拉框选择一个项目（或点【新建】创建项目）。")
+                return
+            self._detect_name_edits()
+            rules = load_spec_rules()
+            cg_rule = get_naming_rule(rules, "CG_PROJ")
+            default_c = (cg_rule.get("defaultContent") if cg_rule else None) or "主场景"
+            prefix = sanitize_name(self.GetString(self.ID_PREFIX)) or "项目"
+            author = sanitize_name(self.GetString(self.ID_AUTHOR)) or "未署名"
+            scene = sanitize_name(self.GetString(self.ID_SCENE)) or default_c
+            today = datetime.datetime.now().strftime("%Y%m%d")
 
-        mode_labels = {
-            "minor": "小版本 (+0.1)",
-            "major": "正式版 (V+1)",
-            "vf": "最终版 (VF)",
-            "draft": "测试草稿",
-        }
-        mode_lbl = mode_labels.get(mode, mode)
-        detected = find_project_from_doc(doc)
-        in_proj = bool(detected and os.path.normpath(detected).lower() == os.path.normpath(proj["path"]).lower())
-        hint = "版本号由保存按钮自动计算，不需要写进工程名。"
-        if not in_proj:
-            hint = f"当前工程尚未保存或不在所选项目内，保存后会归入【{proj['name']}】。\n" + hint
+            detected = find_project_from_doc(doc)
+            in_proj = bool(detected and os.path.normpath(detected).lower() == os.path.normpath(proj["path"]).lower())
+            hint = "版本号由保存按钮自动计算，不需要写进工程名。"
+            if not in_proj:
+                hint = f"当前工程尚未保存或不在所选项目内，保存后会归入【{proj['name']}】。\n" + hint
 
-        def compute(name):
-            sc = sanitize_name(name) or default_c
-            tp = build_cg_target(proj["path"], mode, prefix, sc, author, cg_rule, today)
-            return {
-                "name": sc,
-                "targetPath": tp,
-                "fileName": os.path.basename(tp),
-                "dir": os.path.dirname(tp),
-                "exists": os.path.exists(tp),
-            }
+            def compute(name):
+                sc = sanitize_name(name) or default_c
+                tp = build_cg_target(proj["path"], mode, prefix, sc, author, cg_rule, today)
+                return {
+                    "name": sc,
+                    "targetPath": tp,
+                    "fileName": os.path.basename(tp),
+                    "dir": os.path.dirname(tp),
+                    "exists": os.path.exists(tp),
+                }
 
-        dlg = SaveNameDialog(f"保存工程 · {mode_lbl}", "工程名：", scene, hint, compute, "保存")
-        dlg.Open(c4d.DLG_TYPE_MODAL, 0, -1, -1, 560, 260)
-        # RC26：空名称 = 使用默认工程名继续（取消时 result 为 None）
-        if dlg.result is None:
-            return
+            # 防重复：同一文档短时间内再次保存先确认，点“否”不保存、不生成新文件
+            cur_doc_key = self._norm_doc_key(doc) or (os.path.normpath(self._last_doc_fullpath).lower() if self._last_doc_fullpath else "")
+            last = self._last_save
+            if last and cur_doc_key and last.get("doc_key") == cur_doc_key:
+                try:
+                    elapsed = time.time() - float(last.get("time", 0))
+                except Exception:
+                    elapsed = 9999
+                if 0 <= elapsed <= RECENT_SAVE_CONFIRM_SECONDS:
+                    predicted = compute(scene)
+                    try:
+                        proceed = bool(c4d.gui.QuestionDialog(
+                            "刚才已保存为：\n  %s\n\n再次保存会生成：\n  %s\n目录：%s\n\n"
+                            "确定继续保存吗？\n如果刚才已经保存成功，请点“否”取消，以免生成多余版本。"
+                            % (last.get("file_name", ""), predicted["fileName"], predicted["dir"])
+                        ))
+                    except Exception:
+                        proceed = False
+                    if not proceed:
+                        self._set_feedback("info", "已取消再次保存（刚才已保存为：%s）。" % last.get("file_name", ""))
+                        return
 
-        info = compute(dlg.result)
-        scene = info["name"]
-        self.SetString(self.ID_SCENE, scene)
-        target = info["targetPath"]
+            dlg = SaveNameDialog(f"保存工程 · {mode_lbl}", "工程名：", scene, hint, compute, "保存")
+            dlg.Open(c4d.DLG_TYPE_MODAL, 0, -1, -1, 560, 260)
+            # RC26：空名称 = 使用默认工程名继续（取消时 result 为 None）
+            if dlg.result is None:
+                return
 
-        old_rel = ""
-        cur_full = self._get_doc_fullpath(doc)
-        if cur_full:
-            old_rel = _get_rel_path_in_project(proj["path"], cur_full)
+            info = compute(dlg.result)
+            scene = info["name"]
+            self.SetString(self.ID_SCENE, scene)
+            self._scene_edited = True
+            self._auto_scene = scene
+            target = info["targetPath"]
+            fn = info["fileName"]
+
+            old_rel = ""
+            cur_full = self._get_doc_fullpath(doc)
+            if cur_full:
+                old_rel = _get_rel_path_in_project(proj["path"], cur_full)
+                try:
+                    self._sync_current_note_before_action(proj, old_rel, False)
+                except Exception:
+                    pass
+
+            err_msg = ""
             try:
-                self._sync_current_note_before_action(proj, old_rel, False)
-            except Exception:
-                pass
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                ok = bool(c4d.documents.SaveDocument(doc, target, c4d.SAVEDOCUMENTFLAGS_0, c4d.FORMAT_C4DEXPORT))
+            except Exception as exc:
+                ok = False
+                err_msg = str(exc)
+            if ok and not os.path.exists(target):
+                ok = False
+                err_msg = "保存后未找到目标文件"
+            if not ok:
+                reason = err_msg or "SaveDocument 返回失败"
+                self._set_feedback("error", f"【保存失败】{fn}\n{reason}\n请检查磁盘空间、权限或路径是否被占用。")
+                c4d.gui.MessageDialog(f"保存失败：{fn}\n{reason}\n请检查权限或路径。")
+                return
 
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        ok = c4d.documents.SaveDocument(doc, target, c4d.SAVEDOCUMENTFLAGS_0, c4d.FORMAT_C4DEXPORT)
-        if ok:
             doc.SetDocumentPath(os.path.dirname(target))
             doc.SetDocumentName(os.path.basename(target))
             self._last_doc_fullpath = target
@@ -1983,7 +2183,10 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             if author_val and author_val != self.cfg.get("defaultAuthor", ""):
                 self.cfg = load_global_config()
                 self.cfg["defaultAuthor"] = author_val
-                save_global_config(self.cfg)
+                try:
+                    save_global_config(self.cfg)
+                except Exception:
+                    pass
 
             rel = _get_rel_path_in_project(proj["path"], target)
             star_val = self._idx_to_star(self.GetInt32(self.ID_CUR_STAR))
@@ -2002,9 +2205,30 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             self._preview_key = None
             self._update_save_preview()
             c4d.EventAdd()
-            self.SetString(self.ID_STATUS, f"已保存：{os.path.basename(target)}")
-        else:
-            c4d.gui.MessageDialog("保存失败，请检查权限或路径。")
+            self.SetString(self.ID_STATUS, f"已保存：{fn}")
+            dir_label = format_dir_label(proj["path"], target, False)
+            now_str = datetime.datetime.now().strftime("%H:%M:%S")
+            self._set_feedback(
+                "success",
+                f"【已保存 · {mode_lbl}】{fn}\n目录：{dir_label or '（未知目录）'} · {now_str}",
+            )
+            self._last_save = {
+                "doc_key": os.path.normpath(target).lower(),
+                "time": time.time(),
+                "file_name": fn,
+                "path": target,
+                "mode": mode,
+            }
+            self._update_current_doc_badge()
+        except Exception as exc:
+            self._set_feedback("error", f"【保存失败】{mode_lbl}\n{exc}")
+            try:
+                c4d.gui.MessageDialog(f"保存失败：\n{exc}")
+            except Exception:
+                pass
+        finally:
+            self._save_busy = False
+            self._set_busy_controls(self._save_busy or self._render_busy)
 
     def _save_current_note(self):
         doc = c4d.documents.GetActiveDocument()
@@ -2051,71 +2275,110 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self._confirm_and_open_item(item)
 
     def _apply_render(self):
-        doc = c4d.documents.GetActiveDocument()
-        proj = self._get_selected_project()
-        if not proj:
-            c4d.gui.MessageDialog("请先在顶部下拉框选择一个项目（或点【新建】创建项目）。")
+        if self._save_busy or self._render_busy:
             return
-        rules = load_spec_rules()
-        rule = get_naming_rule(rules, "CG_RENDER_DIR")
-        default_c = (rule.get("defaultContent") if rule else None) or "场景渲染"
-        initial = sanitize_name(self.GetString(self.ID_REN_CONTENT)) or default_c
-        cur_full = self._get_doc_fullpath(doc)
-        if cur_full:
+        self._render_busy = True
+        self._set_busy_controls(True)
+        try:
+            doc = c4d.documents.GetActiveDocument()
+            proj = self._get_selected_project()
+            if not proj:
+                self._set_feedback("error", "【输出失败】未选择项目\n请先在顶部下拉框选择项目或点【新建】。")
+                c4d.gui.MessageDialog("请先在顶部下拉框选择一个项目（或点【新建】创建项目）。")
+                return
+            self._detect_name_edits()
+            rules = load_spec_rules()
+            rule = get_naming_rule(rules, "CG_RENDER_DIR")
+            default_c = (rule.get("defaultContent") if rule else None) or "场景渲染"
+            initial = sanitize_name(self.GetString(self.ID_REN_CONTENT)) or default_c
+            cur_full = self._get_doc_fullpath(doc)
+            if cur_full:
+                try:
+                    self._sync_current_note_before_action(proj, _get_rel_path_in_project(proj["path"], cur_full), False)
+                except Exception:
+                    pass
+
+            def compute(name):
+                clean = sanitize_name(name) or default_c
+                td, px = self._compute_render_target(clean)
+                return {
+                    "name": clean,
+                    "targetPath": px or "",
+                    "fileName": (os.path.basename(px or "") or "") + "<帧号>",
+                    "dir": td or "",
+                    "exists": False,
+                }
+
+            dlg = SaveNameDialog("输出命名 · CG 渲染序列", "渲染名：", initial,
+                                 "渲染序列会按日期和序号自动建立目录，不需要手动写序号。", compute, "写入路径")
+            dlg.Open(c4d.DLG_TYPE_MODAL, 0, -1, -1, 560, 260)
+            # RC26：空名称 = 使用默认渲染名继续（取消时 result 为 None）
+            if dlg.result is None:
+                return
+
+            info = compute(dlg.result)
+            self.SetString(self.ID_REN_CONTENT, info["name"])
+            self._ren_edited = True
+            self._auto_ren = info["name"]
+            target_dir = info["dir"]
+            _, prefix = self._compute_render_target(info["name"])
+            if not target_dir or not prefix:
+                self._set_feedback("error", "【输出失败】无法生成渲染路径\n请检查项目设置或渲染名。")
+                c4d.gui.MessageDialog("无法生成渲染路径，请检查项目设置。")
+                return
+            doc = c4d.documents.GetActiveDocument()
+            final_name = os.path.basename(prefix) + "<帧号>"
             try:
-                self._sync_current_note_before_action(proj, _get_rel_path_in_project(proj["path"], cur_full), False)
+                os.makedirs(target_dir, exist_ok=True)
+                rd = doc.GetActiveRenderData()
+                if rd is None:
+                    raise RuntimeError("未找到渲染设置")
+                rd[c4d.RDATA_SAVEIMAGE] = True
+                rd[c4d.RDATA_PATH] = prefix
+                if self.GetBool(self.ID_SYNC_MP):
+                    rd[c4d.RDATA_MULTIPASS_FILENAME] = prefix
+                    _update_octane_pass_path(rd, prefix)
+            except Exception as exc:
+                self._set_feedback("error", f"【输出失败】{final_name}\n{exc}\n请检查磁盘空间、权限或渲染设置。")
+                c4d.gui.MessageDialog(f"写入渲染路径失败：\n{exc}")
+                return
+            c4d.EventAdd()
+            self.SetString(self.ID_STATUS, "已写入路径，请核对渲染设置")
+            dir_label = format_dir_label(proj["path"], target_dir, is_dir=True)
+            now_str = datetime.datetime.now().strftime("%H:%M:%S")
+            self._set_feedback(
+                "success",
+                f"【已写入渲染路径】{final_name}\n目录：{dir_label or '（未知目录）'} · {now_str}（请核对渲染设置）",
+            )
+            self._update_current_doc_badge()
+            c4d.CallCommand(12161)
+        except Exception as exc:
+            self._set_feedback("error", f"【输出失败】\n{exc}")
+            try:
+                c4d.gui.MessageDialog(f"写入渲染路径失败：\n{exc}")
             except Exception:
                 pass
-
-        def compute(name):
-            clean = sanitize_name(name) or default_c
-            td, px = self._compute_render_target(clean)
-            return {
-                "name": clean,
-                "targetPath": px or "",
-                "fileName": (os.path.basename(px or "") or "") + "<帧号>",
-                "dir": td or "",
-                "exists": False,
-            }
-
-        dlg = SaveNameDialog("输出命名 · CG 渲染序列", "渲染名：", initial,
-                             "渲染序列会按日期和序号自动建立目录，不需要手动写序号。", compute, "写入路径")
-        dlg.Open(c4d.DLG_TYPE_MODAL, 0, -1, -1, 560, 260)
-        # RC26：空名称 = 使用默认渲染名继续（取消时 result 为 None）
-        if dlg.result is None:
-            return
-
-        info = compute(dlg.result)
-        self.SetString(self.ID_REN_CONTENT, info["name"])
-        target_dir = info["dir"]
-        _, prefix = self._compute_render_target(info["name"])
-        if not target_dir or not prefix:
-            c4d.gui.MessageDialog("无法生成渲染路径，请检查项目设置。")
-            return
-        doc = c4d.documents.GetActiveDocument()
-        os.makedirs(target_dir, exist_ok=True)
-        rd = doc.GetActiveRenderData()
-        rd[c4d.RDATA_SAVEIMAGE] = True
-        rd[c4d.RDATA_PATH] = prefix
-        if self.GetBool(self.ID_SYNC_MP):
-            rd[c4d.RDATA_MULTIPASS_FILENAME] = prefix
-            _update_octane_pass_path(rd, prefix)
-        c4d.EventAdd()
-        self.SetString(self.ID_STATUS, "已写入路径，请核对渲染设置")
-        c4d.CallCommand(12161)
+        finally:
+            self._render_busy = False
+            self._set_busy_controls(self._save_busy or self._render_busy)
 
     def CoreMessage(self, id, msg):
         if id == c4d.EVMSG_DOCUMENTRECALCULATED or id == c4d.EVMSG_CHANGE:
+            if self._save_busy or self._render_busy:
+                return super().CoreMessage(id, msg)
             doc = c4d.documents.GetActiveDocument()
             cur_full = self._get_doc_fullpath(doc)
-            if cur_full != self._last_doc_fullpath:
-                self._last_doc_fullpath = cur_full
+            prev_full = self._last_doc_fullpath
+            if cur_full != prev_full:
                 self.cfg = load_global_config()
                 detected = find_project_from_doc(doc)
                 # RC26：当前工程所属项目不在列表里时补进列表并重建下拉/列表
                 if detected and ensure_project_listed(self.projects, detected):
                     self.refresh_state()
                     return super().CoreMessage(id, msg)
+                if prev_full is not None:
+                    self._clear_feedback()
+                self._last_doc_fullpath = cur_full
                 if detected:
                     for idx, p in enumerate(self.projects):
                         if os.path.normpath(p["path"]).lower() == os.path.normpath(detected).lower():
@@ -2138,14 +2401,13 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                     else:
                         self.SetString(self.ID_PREFIX, "")
                         self.SetString(self.ID_PROJ_BADGE, "无全局激活项目：请先在上方选项目或点【新建】")
-                scene = parse_scene_from_doc(doc)
-                self.SetString(self.ID_SCENE, scene)
-                self.SetString(self.ID_REN_CONTENT, scene)
+                self._sync_name_fields(doc, True)
                 self.refresh_current_doc_note()
                 self.refresh_tree_list()
                 self._preview_key = None
                 self._update_save_preview()
                 self._update_render_preview()
+                self._update_current_doc_badge()
         return super().CoreMessage(id, msg)
 
     def Command(self, id, msg):
@@ -2168,11 +2430,14 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             else:
                 self.SetString(self.ID_PREFIX, "")
                 self.SetString(self.ID_PROJ_BADGE, "未选定项目：请在上方下拉选择或点【新建】")
+            # 真正切换项目：旧项目的手填工程名/渲染名不带到新项目，重新带入当前文档解析值
+            self._sync_name_fields(c4d.documents.GetActiveDocument(), True)
             self.refresh_current_doc_note()
             self.refresh_tree_list()
             self._preview_key = None
             self._update_save_preview()
             self._update_render_preview()
+            self._update_current_doc_badge()
         elif id in (self.ID_BTN_NEW_PROJ, self.ID_BTN_OPEN_DESKTOP):
             self._open_desktop_tool()
         elif id == self.ID_BTN_SET_GLOBAL:
@@ -2221,15 +2486,24 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             self.cfg["defaultAuthor"] = self.GetString(self.ID_AUTHOR).strip()
             save_global_config(self.cfg)
             self.SetString(self.ID_STATUS, f"已保存署名：{self.cfg['defaultAuthor']}")
+        elif id == self.ID_SCENE:
+            self._detect_name_edits()
+            self._preview_key = None
+            self._update_save_preview()
         elif id == self.ID_BTN_DETECT_SCENE:
             scene = parse_scene_from_doc(c4d.documents.GetActiveDocument())
             self.SetString(self.ID_SCENE, scene)
+            self._auto_scene = scene
+            self._scene_edited = True
             self._preview_key = None
             self._update_save_preview()
         elif id == self.ID_BTN_SYNC_SCENE:
             self.SetString(self.ID_REN_CONTENT, self.GetString(self.ID_SCENE))
+            self._detect_name_edits()
+            self._ren_edited = True
             self._update_render_preview()
         elif id == self.ID_REN_CONTENT:
+            self._detect_name_edits()
             self._update_render_preview()
         elif id == self.ID_BTN_SAVE_MINOR:
             self._save_project("minor")

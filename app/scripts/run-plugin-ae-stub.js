@@ -1,0 +1,1119 @@
+#!/usr/bin/env node
+/*
+ * Stub/fake-host regression tests for the AE save-loop fixes.
+ *
+ * No real After Effects host is started. A small fake ExtendScript / ScriptUI /
+ * File / Folder environment runs ae/项目规范助手.jsx inside Node's vm module.
+ * All temp files live under PST_PLUGIN_TEST_TMP (or the OS temp dir), never in
+ * the repo or the real user config.
+ *
+ * Run: node app/scripts/run-plugin-ae-stub.js
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const REPO_ROOT = path.resolve(__dirname, '..', '..');
+const RULES_SRC = path.join(REPO_ROOT, 'rules.json');
+const AE_JSX = path.join(REPO_ROOT, 'ae', '项目规范助手.jsx');
+const BASE_TMP = process.env.PST_PLUGIN_TEST_TMP || require('os').tmpdir();
+fs.mkdirSync(BASE_TMP, { recursive: true });
+const RUN_TMP = fs.mkdtempSync(path.join(BASE_TMP, 'pst-plugin-ae-'));
+
+const RealDate = Date;
+
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+function dateStr(d) {
+    return '' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate());
+}
+const TODAY = dateStr(new RealDate());
+const RESULTS = [];
+
+function check(cond, msg) {
+    if (!cond) throw new Error(msg || 'assertion failed');
+}
+
+function rmrf(p) {
+    try { fs.rmSync(p, { recursive: true, force: true }); } catch (e) {}
+}
+
+// ============================================================================
+// Fake ExtendScript File / Folder (backed by real fs, paths kept Windows-style)
+// ============================================================================
+let ACTIVE_CTX = null;
+function getCtx() { return ACTIVE_CTX; }
+
+function toSlash(p) { return String(p || '').replace(/\\/g, '/'); }
+function resolveNative(p) { return path.resolve(toSlash(p)); }
+function winPath(abs) { return abs.replace(/\//g, '\\'); }
+
+class FakeFile {
+    constructor(p) {
+        this._p = resolveNative(p);
+        this.encoding = 'UTF-8';
+        this._open = false;
+        this._mode = '';
+    }
+    get fsName() { return winPath(this._p); }
+    get name() { return path.basename(this._p); }
+    get parent() { return new FakeFolder(path.dirname(this._p)); }
+    get exists() {
+        try { return fs.statSync(this._p).isFile(); } catch (e) { return false; }
+    }
+    get modified() {
+        try { return new RealDate(fs.statSync(this._p).mtimeMs); } catch (e) { return null; }
+    }
+    open(mode) {
+        this._mode = String(mode || 'r');
+        try {
+            if (this._mode.indexOf('r') !== -1) {
+                if (!this.exists) return false;
+                this._open = true;
+                return true;
+            }
+            if (this._mode.indexOf('w') !== -1) {
+                fs.mkdirSync(path.dirname(this._p), { recursive: true });
+                fs.writeFileSync(this._p, '');
+                this._open = true;
+                return true;
+            }
+            if (this._mode.indexOf('a') !== -1) {
+                fs.mkdirSync(path.dirname(this._p), { recursive: true });
+                if (!this.exists) fs.writeFileSync(this._p, '');
+                this._open = true;
+                return true;
+            }
+        } catch (e) { return false; }
+        return false;
+    }
+    read() {
+        if (!this._open) return '';
+        try { return fs.readFileSync(this._p, 'utf8'); } catch (e) { return ''; }
+    }
+    write(content) {
+        if (!this._open) return false;
+        try {
+            if (this._mode.indexOf('a') !== -1) fs.appendFileSync(this._p, String(content));
+            else fs.writeFileSync(this._p, String(content));
+            return true;
+        } catch (e) { return false; }
+    }
+    close() { this._open = false; return true; }
+    execute() {
+        const ctx = getCtx();
+        if (ctx) ctx.executed.push(this.fsName);
+        return true;
+    }
+    static decode(s) {
+        try { return decodeURI(String(s || '')); } catch (e) { return String(s || ''); }
+    }
+}
+
+class FakeFolder {
+    constructor(p) {
+        this._p = resolveNative(p);
+    }
+    get fsName() { return winPath(this._p); }
+    get name() { return path.basename(this._p); }
+    get parent() { return new FakeFolder(path.dirname(this._p)); }
+    get exists() {
+        try { return fs.statSync(this._p).isDirectory(); } catch (e) { return false; }
+    }
+    create() {
+        const ctx = getCtx();
+        if (ctx && ctx.folderCreateFail && String(this.fsName).indexOf(ctx.folderCreateFail) !== -1) return false;
+        try { fs.mkdirSync(this._p, { recursive: true }); return true; } catch (e) { return false; }
+    }
+    getFiles(pattern) {
+        if (!this.exists) return [];
+        let names;
+        try { names = fs.readdirSync(this._p); } catch (e) { return []; }
+        names.sort();
+        let re = null;
+        if (pattern && String(pattern) !== '*') {
+            const esc = String(pattern)
+                .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+                .replace(/\*/g, '.*')
+                .replace(/\?/g, '.');
+            re = new RegExp('^' + esc + '$', 'i');
+        }
+        const out = [];
+        for (const nm of names) {
+            if (re && !re.test(nm)) continue;
+            const full = path.join(this._p, nm);
+            let st;
+            try { st = fs.statSync(full); } catch (e) { continue; }
+            if (st.isDirectory()) out.push(new FakeFolder(full));
+            else out.push(new FakeFile(full));
+        }
+        return out;
+    }
+}
+
+// ============================================================================
+// Fake ScriptUI controls
+// ============================================================================
+class FakeControl {
+    constructor(type, text, opts) {
+        this.type = type;
+        this.text = text === undefined ? '' : text;
+        this.children = [];
+        this.parent = null;
+        this.preferredSize = {};
+        this.minimumSize = {};
+        this.maximumSize = {};
+        this.alignment = [];
+        this.graphics = { foregroundColor: null };
+        this.enabled = true;
+        this.visible = true;
+        this.value = false;
+        this._opts = opts || {};
+        this.properties = {};
+    }
+    add(type, bounds, text, opts) {
+        if (this.type === 'listbox' && type === 'item') {
+            const itemText = text === undefined ? bounds : text;
+            const item = { text: itemText === undefined ? '' : String(itemText), subItems: [] };
+            for (let i = 0; i < 4; i++) item.subItems.push({ text: '' });
+            this.items.push(item);
+            return item;
+        }
+        const child = makeControl(type, text, opts);
+        child.parent = this;
+        this.children.push(child);
+        return child;
+    }
+    removeAll() {
+        if (this.type === 'dropdownlist' || this.type === 'listbox') {
+            this.items = [];
+            this._sel = null;
+        } else {
+            this.children = [];
+        }
+    }
+    addItem(text) {
+        this.items.push({ text: String(text), index: this.items.length });
+        return this.items[this.items.length - 1];
+    }
+    get selection() {
+        if (this._sel === null || this._sel === undefined) return null;
+        const idx = typeof this._sel === 'number' ? this._sel : this._sel.index;
+        if (idx === undefined || idx === null || idx < 0) return null;
+        const item = this.items && this.items[idx];
+        return { index: idx, text: item ? item.text : '' };
+    }
+    set selection(v) {
+        if (v === null || v === undefined) { this._sel = null; return; }
+        if (typeof v === 'number') { this._sel = v; return; }
+        this._sel = (v && typeof v === 'object' && v.index !== undefined) ? v.index : v;
+    }
+}
+
+class FakeListItem {
+    constructor(text) {
+        this.text = text;
+        this.subItems = [{ text: '' }, { text: '' }, { text: '' }, { text: '' }];
+    }
+}
+
+class FakeDropdown extends FakeControl {
+    constructor(text) {
+        super('dropdownlist', text);
+        this.items = [];
+        this._sel = null;
+    }
+    add(type, bounds, text) {
+        if (type === 'item') return this.addItem(text === undefined ? bounds : text);
+        return super.add(type, bounds, text);
+    }
+}
+
+class FakeListbox extends FakeControl {
+    constructor(text) {
+        super('listbox', text);
+        this.items = [];
+        this._sel = null;
+    }
+}
+
+function makeControl(type, text, opts) {
+    let c;
+    if (type === 'dropdownlist') c = new FakeDropdown(text);
+    else if (type === 'listbox') c = new FakeListbox(text);
+    else c = new FakeControl(type, text, opts);
+    if (type === 'checkbox') c.value = false;
+    return c;
+}
+
+class FakePanel {}
+class FakeCompItem {
+    constructor(name, width, height) {
+        this.name = name;
+        this.width = width || 1920;
+        this.height = height || 1080;
+    }
+}
+
+class FakeWindow extends FakeControl {
+    constructor(kind, title, bounds, opts) {
+        super(kind, title, opts);
+        this.kind = kind;
+        this.title = title || '';
+        this.ctx = getCtx();
+        this.closed = false;
+        this.closeCode = undefined;
+        this.__closeCalls = 0;
+        this.layout = {
+            layout: function () {},
+            resize: function () {}
+        };
+        if (this.ctx) this.ctx.windows.push(this);
+    }
+    center() {}
+    show() {
+        const ctx = this.ctx;
+        if (this.kind !== 'dialog') return;
+        if (!ctx) return;
+        ctx.dialogLog.push(this);
+        if (typeof ctx.onDialog === 'function') ctx.onDialog(this, ctx);
+        else defaultDialogAction(this);
+    }
+    close(code) {
+        this.closed = true;
+        this.closeCode = code;
+        this.__closeCalls++;
+    }
+}
+
+function allControls(root) {
+    const out = [];
+    (function walk(c) {
+        if (!c) return;
+        out.push(c);
+        const kids = c.children || [];
+        for (let i = 0; i < kids.length; i++) walk(kids[i]);
+    })(root);
+    return out;
+}
+function findControl(root, pred) {
+    const all = allControls(root);
+    for (let i = 0; i < all.length; i++) if (pred(all[i])) return all[i];
+    return null;
+}
+function findButton(root, text) {
+    return findControl(root, function (c) { return c.type === 'button' && c.text === text; });
+}
+function findRow(root, label) {
+    return findControl(root, function (c) {
+        if (c.type !== 'group' && c.type !== 'panel') return false;
+        return (c.children || []).some(function (ch) {
+            return ch.type === 'statictext' && ch.text === label;
+        });
+    });
+}
+function findEditByRow(root, label) {
+    const row = findRow(root, label);
+    if (!row) throw new Error('row label not found: ' + label);
+    const et = (row.children || []).find(function (c) { return c.type === 'edittext'; });
+    if (!et) throw new Error('edittext not found in row: ' + label);
+    return et;
+}
+function defaultDialogAction(dlg) {
+    const all = allControls(dlg);
+    const okTexts = ['保存', '写入队列', '确定'];
+    for (const t of okTexts) {
+        const btn = all.find(function (c) { return c.type === 'button' && c.text === t; });
+        if (btn && typeof btn.onClick === 'function') { btn.onClick(); return; }
+    }
+    const cancel = all.find(function (c) { return c.type === 'button' && c.text === '取消'; });
+    if (cancel && typeof cancel.onClick === 'function') cancel.onClick();
+    else dlg.close(0);
+}
+function dialogNameInput(dlg) {
+    const all = allControls(dlg);
+    const et = all.find(function (c) { return c.type === 'edittext'; });
+    if (!et) throw new Error('dialog has no edittext: ' + dlg.title);
+    return et;
+}
+function clickDialogButton(dlg, text) {
+    const btn = findButton(dlg, text);
+    if (!btn || typeof btn.onClick !== 'function') {
+        throw new Error('dialog button not found: ' + text + ' in ' + dlg.title);
+    }
+    btn.onClick();
+}
+
+// ============================================================================
+// Fake app / project / render queue
+// ============================================================================
+function makeRenderQueueItem(ctx, comp) {
+    const om = {
+        _file: null,
+        get file() { return this._file; },
+        set file(f) {
+            if (ctx.renderFileAssignFail) throw new Error('assign output file failed');
+            this._file = f;
+        },
+        getSettings: function () {
+            if (ctx.renderGetSettingsFail) throw new Error('getSettings failed');
+            return { 'Output File Info': { 'Full Flat Path': '' } };
+        },
+        setSettings: function (payload) {
+            if (ctx.renderSetSettingsFail) throw new Error('setSettings failed');
+            let p = '';
+            for (const k of Object.keys(payload || {})) {
+                const sub = payload[k];
+                if (!sub || typeof sub !== 'object') continue;
+                if (sub['Full Flat Path'] !== undefined) { p = sub['Full Flat Path']; break; }
+                if (sub['完整平面路径'] !== undefined) { p = sub['完整平面路径']; break; }
+            }
+            if (!p) throw new Error('no flat path in settings payload');
+            this._file = new FakeFile(p);
+        }
+    };
+    return {
+        comp: comp,
+        om: om,
+        outputModule: function () { return om; }
+    };
+}
+
+function makeProject(ctx) {
+    const project = {
+        file: null,
+        activeItem: null,
+        renderQueue: {
+            items: {
+                add: function (comp) {
+                    if (ctx.renderAddFail) throw new Error('render queue add failed');
+                    const rq = makeRenderQueueItem(ctx, comp);
+                    ctx.renderQueue.push(rq);
+                    return rq;
+                }
+            },
+            showWindow: function (flag) { ctx.renderShowWindow = flag; }
+        },
+        save: function (outFile) {
+            ctx.saveCalls.push({ fsName: outFile.fsName });
+            if (ctx.saveFail) throw ctx.saveFail;
+            if (ctx.saveSkipWrite) return;
+            const native = resolveNative(outFile.fsName);
+            fs.mkdirSync(path.dirname(native), { recursive: true });
+            fs.writeFileSync(native, 'fake-aep');
+            const nf = new FakeFile(outFile.fsName);
+            this.file = nf;
+        }
+    };
+    return project;
+}
+
+// ============================================================================
+// Environment + VM context
+// ============================================================================
+function writeBytes(filePath, data) {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, data === undefined ? 'fake-document' : data);
+    return filePath;
+}
+
+function makeProjectDir(root, folderName, prefix) {
+    const proj = path.join(root, folderName);
+    fs.mkdirSync(proj, { recursive: true });
+    fs.writeFileSync(path.join(proj, '.project_spec.json'), JSON.stringify({
+        projectId: folderName.split('_')[0],
+        projectName: folderName,
+        filePrefix: prefix,
+        defaultAuthor: ''
+    }), 'utf8');
+    return proj;
+}
+
+function makeEnv(prefix) {
+    const base = path.join(RUN_TMP, prefix);
+    const toolroot = path.join(base, 'toolroot');
+    const projectsRoot = path.join(base, 'projects');
+    const appdata = path.join(base, 'appdata');
+    const local = path.join(base, 'localappdata');
+    for (const d of [toolroot, projectsRoot, appdata, local]) fs.mkdirSync(d, { recursive: true });
+    const projA = makeProjectDir(projectsRoot, 'P001_20261219_客户A_项目', 'KHXM');
+    const projB = makeProjectDir(projectsRoot, 'P002_20261219_客户B_项目', 'KHXB');
+    fs.writeFileSync(path.join(toolroot, 'ProjectSpecTool.ps1'), '# marker\n', 'utf8');
+    fs.writeFileSync(path.join(toolroot, 'config.json'), JSON.stringify({
+        projectsRoot: projectsRoot,
+        lastProjectPath: projA,
+        defaultAuthor: '张三',
+        defaultResolution: '1080p'
+    }, null, 2), 'utf8');
+    if (fs.existsSync(RULES_SRC)) fs.copyFileSync(RULES_SRC, path.join(toolroot, 'rules.json'));
+    return {
+        base, toolroot, projectsRoot, appdata, local, proj: projA, projB,
+        envVars: {
+            APPDATA: appdata,
+            LOCALAPPDATA: local,
+            PROJECT_SPEC_TOOL_ROOT: toolroot
+        }
+    };
+}
+
+function makeFakeDate(ctx) {
+    class FakeDate extends RealDate {
+        constructor(...args) {
+            if (args.length === 0) super(RealDate.now() + (ctx.timeOffsetMs || 0));
+            else super(...args);
+        }
+        static now() { return RealDate.now() + (ctx.timeOffsetMs || 0); }
+    }
+    FakeDate.parse = RealDate.parse;
+    FakeDate.UTC = RealDate.UTC;
+    return FakeDate;
+}
+
+function createAeContext(env, initialFile, compName) {
+    const ctx = {
+        env: env,
+        timeOffsetMs: 0,
+        alerts: [],
+        confirms: [],
+        confirmLog: [],
+        confirmDefault: true,
+        dialogLog: [],
+        onDialog: null,
+        saveCalls: [],
+        renderQueue: [],
+        systemCalls: [],
+        executed: [],
+        windows: [],
+        saveFail: null,
+        saveSkipWrite: false,
+        renderAddFail: false,
+        renderSetSettingsFail: false,
+        renderFileAssignFail: false,
+        renderGetSettingsFail: false,
+        folderCreateFail: null
+    };
+    ACTIVE_CTX = ctx;
+    const project = makeProject(ctx);
+    if (initialFile) project.file = new FakeFile(initialFile);
+    project.activeItem = new FakeCompItem(compName || '未命名合成', 1920, 1080);
+    ctx.app = {
+        project: project,
+        open: function (f) {
+            project.file = new FakeFile(f.fsName);
+            project.activeItem = new FakeCompItem('打开的合成', 1920, 1080);
+        }
+    };
+    ctx.jsxPath = AE_JSX;
+    const tempDir = path.join(env.base, 'temp');
+    fs.mkdirSync(tempDir, { recursive: true });
+    FakeFolder.temp = new FakeFolder(tempDir);
+    FakeFolder.userData = new FakeFolder(path.join(env.base, 'userdata'));
+    const sandbox = {
+        File: FakeFile,
+        Folder: FakeFolder,
+        Panel: FakePanel,
+        Window: FakeWindow,
+        CompItem: FakeCompItem,
+        app: ctx.app,
+        GetSettingsFormat: { STRING_SETTABLE: 1 },
+        system: { callSystem: function (cmd) { ctx.systemCalls.push(String(cmd)); return ''; } },
+        $: {
+            getenv: function (name) { return env.envVars[name] || ''; },
+            fileName: AE_JSX,
+            os: 'Windows 10',
+            version: '25.0'
+        },
+        alert: function (msg) { ctx.alerts.push(String(msg)); },
+        confirm: function (msg) {
+            const m = String(msg);
+            ctx.confirms.push(m);
+            ctx.confirmLog.push(m);
+            return Boolean(ctx.confirmDefault);
+        },
+        prompt: function () { return ''; },
+        Date: makeFakeDate(ctx)
+    };
+    ctx.sandbox = sandbox;
+    vm.createContext(sandbox);
+    const code = fs.readFileSync(AE_JSX, 'utf8');
+    new vm.Script(code, { filename: AE_JSX }).runInContext(sandbox);
+
+    ctx.root = ctx.windows.find(function (w) { return w.kind === 'palette'; });
+    check(ctx.root, 'palette window created');
+    const rowTop = ctx.root.children.find(function (c) { return c.type === 'group'; });
+    ctx.ui = {
+        root: ctx.root,
+        rowTop: rowTop,
+        btnRefresh: findButton(ctx.root, '刷新'),
+        btnTopNewProj: findButton(ctx.root, '新建'),
+        ddProj: rowTop ? rowTop.children.find(function (c) { return c.type === 'dropdownlist'; }) : null,
+        grpCurDoc: findControl(ctx.root, function (c) { return c.type === 'panel' && c.text === '当前打开工程与版本'; }),
+        tabMain: findControl(ctx.root, function (c) { return c.type === 'tab' && c.text === '保存与输出'; }),
+        tabCfg: findControl(ctx.root, function (c) { return c.type === 'tab' && c.text === '项目设置'; }),
+        grpSave: findControl(ctx.root, function (c) { return c.type === 'panel' && String(c.text || '').indexOf('工程保存') === 0; }),
+        grpRender: findControl(ctx.root, function (c) { return c.type === 'panel' && String(c.text || '').indexOf('一键输出') === 0; }),
+        etModule: findEditByRow(ctx.root, '工程名:'),
+        etRenderName: findEditByRow(ctx.root, '渲染名:'),
+        etReviewVer: findEditByRow(ctx.root, '审片:'),
+        etPrefix: findEditByRow(ctx.root, '前缀:'),
+        etAuthor: findEditByRow(ctx.root, '署名:'),
+        chkAutoGrab: findControl(ctx.root, function (c) { return c.type === 'checkbox' && c.text === '跟随当前合成'; }),
+        btnDetectMod: findButton(ctx.root, '读名'),
+        btnGrabComp: findButton(ctx.root, '抓当前'),
+        btnSaveMinor: findButton(ctx.root, '存小版(+0.1)'),
+        btnSaveMajor: findButton(ctx.root, '存正式(V+1)'),
+        btnSaveVF: findButton(ctx.root, '存终版(VF)'),
+        btnSaveDraft: findButton(ctx.root, '存测试草稿'),
+        btnRenDraft: findButton(ctx.root, 'AE 试看小样'),
+        btnRenHandoff: findButton(ctx.root, '交付同事/剪辑'),
+        btnRenFilmDraft: findButton(ctx.root, '整片草稿'),
+        btnRenReview: findButton(ctx.root, '整片审片'),
+        btnRenFinal: findButton(ctx.root, '整片最终交付 (VF)')
+    };
+    const tabStatic = ctx.ui.tabMain.children.filter(function (c) { return c.type === 'statictext'; });
+    ctx.ui.txtActionResult = tabStatic[0];
+    ctx.ui.txtStatus = tabStatic[tabStatic.length - 1];
+    ctx.ui.txtCurDoc = ctx.ui.grpCurDoc.children.find(function (c) { return c.type === 'statictext'; });
+    const grpSaveStatics = ctx.ui.grpSave.children.filter(function (c) { return c.type === 'statictext'; });
+    ctx.ui.txtNamePreview = grpSaveStatics[0];
+    check(ctx.ui.ddProj && ctx.ui.btnRefresh && ctx.ui.etModule && ctx.ui.etRenderName && ctx.ui.chkAutoGrab, 'core ui controls located');
+    check(ctx.ui.txtActionResult && ctx.ui.txtStatus && ctx.ui.txtCurDoc && ctx.ui.txtNamePreview, 'status controls located');
+    return ctx;
+}
+
+function openDoc(ctx, filePath, compName) {
+    ctx.app.project.file = new FakeFile(filePath);
+    ctx.app.project.activeItem = new FakeCompItem(compName, 1920, 1080);
+}
+
+function setEdit(et, text) {
+    et.text = text;
+    if (typeof et.onChanging === 'function') et.onChanging();
+    if (typeof et.onChange === 'function') et.onChange();
+}
+
+function clickCheckbox(chk, value) {
+    chk.value = value;
+    if (typeof chk.onClick === 'function') chk.onClick();
+}
+
+function feedbackText(ctx) { return ctx.ui.txtActionResult.text || ''; }
+function feedbackColor(ctx) { return ctx.ui.txtActionResult.graphics.foregroundColor; }
+function badgeText(ctx) { return ctx.ui.txtCurDoc.text || ''; }
+function statusText(ctx) { return ctx.ui.txtStatus.text || ''; }
+
+function colorIs(ctrl, rgb) {
+    const c = ctrl.graphics && ctrl.graphics.foregroundColor;
+    if (!c) return false;
+    return String(c[0]) === String(rgb[0]) && String(c[1]) === String(rgb[1]) && String(c[2]) === String(rgb[2]);
+}
+
+const GREEN = [0.45, 0.95, 0.55];
+const RED = [1.0, 0.45, 0.40];
+const AMBER = [1.0, 0.78, 0.30];
+
+function selectProjectByName(ctx, name) {
+    const dd = ctx.ui.ddProj;
+    let idx = -1;
+    for (let i = 0; i < dd.items.length; i++) {
+        if (dd.items[i].text === name) { idx = i; break; }
+    }
+    check(idx >= 0, 'project item not found: ' + name + ' in ' + JSON.stringify(dd.items.map(function (x) { return x.text; })));
+    dd.selection = idx;
+    if (typeof dd.onChange === 'function') dd.onChange();
+}
+
+function listFilesRec(dir, out) {
+    out = out || [];
+    if (!fs.existsSync(dir)) return out;
+    for (const nm of fs.readdirSync(dir)) {
+        const p = path.join(dir, nm);
+        const st = fs.statSync(p);
+        if (st.isDirectory()) listFilesRec(p, out);
+        else out.push(p);
+    }
+    return out;
+}
+
+function saveDialogHandler(opts) {
+    opts = opts || {};
+    return function (dlg, ctx2) {
+        const title = dlg.title || '';
+        if (title.indexOf('保存工程') === 0 || title.indexOf('输出命名') === 0) {
+            const et = dialogNameInput(dlg);
+            if (opts.onOpen) opts.onOpen(dlg, et, ctx2);
+            if (!opts.keepName && opts.newName !== undefined) {
+                et.text = opts.newName;
+                if (typeof et.onChanging === 'function') et.onChanging();
+            }
+            if (opts.okText) clickDialogButton(dlg, opts.okText);
+            else if (title.indexOf('保存工程') === 0) clickDialogButton(dlg, '保存');
+            else clickDialogButton(dlg, '写入队列');
+            if (opts.doubleOk) {
+                const okTxt = opts.okText || (title.indexOf('保存工程') === 0 ? '保存' : '写入队列');
+                clickDialogButton(dlg, okTxt);
+            }
+            if (opts.afterOk) opts.afterOk(dlg, et, ctx2);
+        } else if (typeof opts.fallback === 'function') {
+            opts.fallback(dlg, ctx2);
+        } else {
+            defaultDialogAction(dlg);
+        }
+    };
+}
+
+// ============================================================================
+// Test 1: AE manual 工程名/渲染名, auto-follow, dialog initial/final, feedback,
+//         doc/project switch isolation
+// ============================================================================
+function testAeManualNamesRefreshAndDialog() {
+    const env = makeEnv('ae_manual');
+    const srcDir = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const initialAep = writeBytes(path.join(srcDir, 'KHXM_AE_原场景_V01_张三.aep'));
+    const ctx = createAeContext(env, initialAep, '原场景');
+    const ui = ctx.ui;
+
+    check(badgeText(ctx).indexOf('已保存 · V01') !== -1 && badgeText(ctx).indexOf('原场景') !== -1, 'initial badge: ' + badgeText(ctx));
+    check(ui.etModule.text === '原场景', 'initial module parsed: ' + ui.etModule.text);
+    check(ui.etRenderName.text === '原场景', 'initial render auto-follow comp: ' + ui.etRenderName.text);
+    check(ui.chkAutoGrab.value === true, 'autoGrab checked initially');
+    check(colorIs(ui.txtCurDoc, GREEN), 'saved badge green');
+
+    // auto-follow comp while not manually edited
+    ctx.app.project.activeItem = new FakeCompItem('合成B', 1920, 1080);
+    ui.btnRefresh.onClick();
+    check(ui.etRenderName.text === '合成B', 'auto-follow follows new comp on refresh: ' + ui.etRenderName.text);
+
+    // manual edits: survive refresh/comp change; editing render unchecks autoGrab
+    setEdit(ui.etModule, '客户A精修');
+    setEdit(ui.etRenderName, '客户A输出');
+    check(ui.chkAutoGrab.value === false, 'manual render edit unchecks autoGrab');
+    ctx.app.project.activeItem = new FakeCompItem('合成C', 1920, 1080);
+    ui.btnRefresh.onClick();
+    check(ui.etModule.text === '客户A精修', 'manual module survives refresh: ' + ui.etModule.text);
+    check(ui.etRenderName.text === '客户A输出', 'manual render survives refresh: ' + ui.etRenderName.text);
+    check(ui.chkAutoGrab.value === false, 'autoGrab stays unchecked after refresh');
+
+    // re-check autoGrab: follows active comp again
+    clickCheckbox(ui.chkAutoGrab, true);
+    check(ui.etRenderName.text === '合成C', 're-check autoGrab grabs comp: ' + ui.etRenderName.text);
+    ctx.app.project.activeItem = new FakeCompItem('合成D', 1920, 1080);
+    ui.btnRefresh.onClick();
+    check(ui.etRenderName.text === '合成D', 'autoGrab follows next comp: ' + ui.etRenderName.text);
+
+    // manual edit then 抓当前 still works (copies current comp name)
+    setEdit(ui.etRenderName, '手工渲染');
+    check(ui.chkAutoGrab.value === false, 'manual edit unchecks again');
+    ctx.app.project.activeItem = new FakeCompItem('合成E', 1920, 1080);
+    ui.btnGrabComp.onClick();
+    check(ui.etRenderName.text === '合成E', '抓当前 copies active comp: ' + ui.etRenderName.text);
+    ui.btnRefresh.onClick();
+    check(ui.etRenderName.text === '合成E', 'grabbed name persists refresh: ' + ui.etRenderName.text);
+    setEdit(ui.etRenderName, '客户A输出');
+
+    // save major: dialog initial = manual module; final filename uses dialog value
+    let saveDialogInit = null;
+    let saveDialogTitle = null;
+    ctx.onDialog = saveDialogHandler({
+        onOpen: function (dlg, et) { saveDialogInit = et.text; saveDialogTitle = dlg.title; },
+        newName: '最终场景名',
+        doubleOk: true
+    });
+    ui.btnSaveMajor.onClick();
+    check(saveDialogInit === '客户A精修', 'save dialog initial manual module: ' + saveDialogInit);
+    check(saveDialogTitle && saveDialogTitle.indexOf('正式版') !== -1, 'save dialog title: ' + saveDialogTitle);
+    const expectedMajor = path.join(srcDir, 'KHXM_AE_最终场景名_V01_张三.aep');
+    check(fs.existsSync(expectedMajor), 'final dialog name used for saved file: ' + expectedMajor);
+    check(ctx.saveCalls.length === 1, 'double OK saves once: ' + ctx.saveCalls.length);
+    check(ui.etModule.text === '最终场景名', 'panel module synced to final dialog name: ' + ui.etModule.text);
+    check(ui.etRenderName.text === '客户A输出', 'manual render preserved after save: ' + ui.etRenderName.text);
+    check(ui.chkAutoGrab.value === false, 'autoGrab still unchecked after save');
+    const fb1 = feedbackText(ctx);
+    check(fb1.indexOf('已保存工程') !== -1 && fb1.indexOf('KHXM_AE_最终场景名_V01_张三.aep') !== -1, 'save feedback filename: ' + fb1);
+    check(fb1.indexOf('03_AE合成工程\\01_主工程文件') !== -1, 'save feedback dir: ' + fb1);
+    check(/\d{2}:\d{2}:\d{2}/.test(fb1), 'save feedback time: ' + fb1);
+    check(colorIs(ui.txtActionResult, GREEN), 'save feedback success green');
+    check(statusText(ctx).indexOf('已保存工程：KHXM_AE_最终场景名_V01_张三.aep') !== -1, 'status save filename: ' + statusText(ctx));
+    check(ui.btnSaveMajor.enabled === true && ui.btnSaveMinor.enabled === true, 'buttons re-enabled after save');
+    check(badgeText(ctx).indexOf('已保存 · V01') !== -1 && badgeText(ctx).indexOf('KHXM_AE_最终场景名_V01_张三.aep') !== -1, 'badge updated after save: ' + badgeText(ctx));
+
+    // feedback and saved name survive ordinary refresh
+    ui.btnRefresh.onClick();
+    check(feedbackText(ctx).indexOf('已保存工程') !== -1 && feedbackText(ctx).indexOf('KHXM_AE_最终场景名_V01_张三.aep') !== -1, 'feedback persists refresh: ' + feedbackText(ctx));
+    check(ui.etModule.text === '最终场景名', 'saved final name survives refresh: ' + ui.etModule.text);
+    check(ui.etRenderName.text === '客户A输出', 'manual render survives refresh post-save: ' + ui.etRenderName.text);
+    check(badgeText(ctx).indexOf('已保存 · V01') !== -1 && badgeText(ctx).indexOf('KHXM_AE_最终场景名_V01_张三.aep') !== -1, 'badge survives refresh: ' + badgeText(ctx));
+
+    // render action: dialog initial = manual render name; final render name syncs field
+    let renderDialogInit = null;
+    let renderDialogTitle = null;
+    ctx.onDialog = saveDialogHandler({
+        onOpen: function (dlg, et) { renderDialogInit = et.text; renderDialogTitle = dlg.title; },
+        newName: '渲染名X',
+        doubleOk: true,
+        okText: '写入队列'
+    });
+    ui.btnRenDraft.onClick();
+    check(renderDialogInit === '客户A输出', 'render dialog initial manual render: ' + renderDialogInit);
+    check(renderDialogTitle && renderDialogTitle.indexOf('输出命名') === 0, 'render dialog title: ' + renderDialogTitle);
+    check(ctx.renderQueue.length === 1, 'render queue item added once: ' + ctx.renderQueue.length);
+    check(ui.etRenderName.text === '渲染名X', 'panel render synced to final render name: ' + ui.etRenderName.text);
+    check(ui.chkAutoGrab.value === false, 'render dialog final name leaves autoGrab unchecked');
+    const expectedRenderName = 'KHXM_渲染名X_' + TODAY + '_01_1080p.mp4';
+    const fb2 = feedbackText(ctx);
+    check(fb2.indexOf('已加入渲染队列') !== -1 && fb2.indexOf(expectedRenderName) !== -1, 'render feedback filename: ' + fb2);
+    check(fb2.indexOf('03_AE合成工程\\06_AE渲染输出\\01_测试小样') !== -1, 'render feedback dir: ' + fb2);
+    check(/\d{2}:\d{2}:\d{2}/.test(fb2), 'render feedback time: ' + fb2);
+    check(colorIs(ui.txtActionResult, GREEN), 'render feedback success green');
+    check(statusText(ctx).indexOf('已加入渲染队列') !== -1 && statusText(ctx).indexOf(expectedRenderName) !== -1, 'render status: ' + statusText(ctx));
+    check(ctx.renderQueue[0].om._file && ctx.renderQueue[0].om._file.fsName.indexOf(expectedRenderName) !== -1, 'render output path set: ' + (ctx.renderQueue[0].om._file && ctx.renderQueue[0].om._file.fsName));
+    check(ui.btnRenDraft.enabled === true, 'render button re-enabled');
+    ui.btnRefresh.onClick();
+    check(ui.etRenderName.text === '渲染名X', 'render final name survives refresh: ' + ui.etRenderName.text);
+
+    // switch document with refresh: old doc's manual names must not leak
+    const newAep = writeBytes(path.join(srcDir, 'KHXM_AE_新场景_V03_张三.aep'));
+    openDoc(ctx, newAep, '新场景合成');
+    ui.btnRefresh.onClick();
+    check(ui.etModule.text === '新场景', 'doc switch resets module to parsed: ' + ui.etModule.text);
+    check(ui.etRenderName.text === '', 'doc switch clears old manual render: ' + ui.etRenderName.text);
+    check(feedbackText(ctx) === '', 'feedback cleared on doc switch: ' + feedbackText(ctx));
+    check(badgeText(ctx).indexOf('已保存 · V03') !== -1 && badgeText(ctx).indexOf('KHXM_AE_新场景_V03_张三.aep') !== -1, 'badge after doc switch: ' + badgeText(ctx));
+
+    // switch doc without pressing refresh: save action resolves parsed name itself
+    const directAep = writeBytes(path.join(srcDir, 'KHXM_AE_直接切_V04_张三.aep'));
+    setEdit(ui.etModule, '旧手填');
+    setEdit(ui.etRenderName, '旧渲染');
+    openDoc(ctx, directAep, '直接切合成');
+    let directInit = null;
+    let directDialogCountBefore = ctx.dialogLog.length;
+    ctx.onDialog = function (dlg) {
+        directInit = dialogNameInput(dlg).text;
+        clickDialogButton(dlg, '取消');
+    };
+    ui.btnSaveMajor.onClick();
+    check(directInit === '直接切', 'direct switch save dialog initial parsed: ' + directInit);
+    check(ctx.dialogLog.length === directDialogCountBefore + 1, 'direct switch dialog opened once');
+    check(ui.etModule.text === '直接切', 'direct switch module reset: ' + ui.etModule.text);
+    check(ui.etRenderName.text === '', 'direct switch render cleared: ' + ui.etRenderName.text);
+    check(!fs.existsSync(path.join(srcDir, 'KHXM_AE_旧手填_V05_张三.aep')), 'cancelled dialog creates no file');
+    check(badgeText(ctx).indexOf('已保存 · V04') !== -1 && badgeText(ctx).indexOf('KHXM_AE_直接切_V04_张三.aep') !== -1, 'badge after direct switch: ' + badgeText(ctx));
+
+    // project dropdown switch resets manual fields (old project's manual names do not leak)
+    setEdit(ui.etModule, '手工A');
+    setEdit(ui.etRenderName, '手工A渲染');
+    check(ui.chkAutoGrab.value === false, 'manual edit autoGrab off before project switch');
+    selectProjectByName(ctx, 'P002_20261219_客户B_项目');
+    check(ui.etPrefix.text === 'KHXB', 'project switch prefix updated: ' + ui.etPrefix.text);
+    check(ui.etModule.text === '直接切', 'project switch resets module to parsed: ' + ui.etModule.text);
+    check(ui.etRenderName.text === '', 'project switch clears old project manual render: ' + ui.etRenderName.text);
+    check(ui.chkAutoGrab.value === false, 'autoGrab unchanged by project switch');
+}
+
+// ============================================================================
+// Test 2: AE recent-save confirmation (cancel / confirm / cooldown) + double-click
+// ============================================================================
+function testAeRecentSaveConfirmAndDoubleClick() {
+    const env = makeEnv('ae_recent');
+    const srcDir = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const initialAep = writeBytes(path.join(srcDir, 'KHXM_AE_原场景_V01_张三.aep'));
+    const ctx = createAeContext(env, initialAep, '原场景');
+    const ui = ctx.ui;
+
+    // First save: normal major -> V02 (because V01 exists)
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveMajor.onClick();
+    const first = path.join(srcDir, 'KHXM_AE_原场景_V02_张三.aep');
+    check(fs.existsSync(first), 'first save file created: ' + first);
+    check(feedbackText(ctx).indexOf('已保存工程') !== -1 && feedbackText(ctx).indexOf('KHXM_AE_原场景_V02_张三.aep') !== -1, 'first save feedback: ' + feedbackText(ctx));
+    const dialogsAfterFirst = ctx.dialogLog.length;
+
+    // Second click within 60s: confirmation; cancel means no dialog/no new file
+    ctx.confirms.length = 0;
+    ctx.confirmDefault = false;
+    let dialogOpenedOnCancel = false;
+    ctx.onDialog = function (dlg) { dialogOpenedOnCancel = true; defaultDialogAction(dlg); };
+    ui.btnSaveMajor.onClick();
+    check(ctx.confirms.length === 1, 'recent confirm shown: ' + ctx.confirms.length);
+    const q = ctx.confirms[0];
+    check(q.indexOf('刚才已保存为') !== -1 && q.indexOf('KHXM_AE_原场景_V02_张三.aep') !== -1, 'confirm lists last saved: ' + q);
+    check(q.indexOf('再次保存会生成') !== -1 && q.indexOf('KHXM_AE_原场景_V03_张三.aep') !== -1, 'confirm lists predicted target: ' + q);
+    check(q.indexOf('取消') !== -1, 'confirm mentions cancel');
+    check(!dialogOpenedOnCancel && ctx.dialogLog.length === dialogsAfterFirst, 'cancel does not open naming dialog');
+    const third = path.join(srcDir, 'KHXM_AE_原场景_V03_张三.aep');
+    check(!fs.existsSync(third), 'cancel creates no V03 file');
+    check(feedbackText(ctx).indexOf('已取消再次保存') !== -1 && feedbackText(ctx).indexOf('KHXM_AE_原场景_V02_张三.aep') !== -1, 'cancel feedback: ' + feedbackText(ctx));
+    check(ui.btnSaveMajor.enabled === true && ui.btnSaveMinor.enabled === true, 'buttons re-enabled after cancel');
+
+    // Third click within 60s: confirm proceeds to naming dialog and creates V03
+    ctx.confirmDefault = true;
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveMajor.onClick();
+    check(ctx.confirms.length === 2, 'confirm asked again');
+    check(fs.existsSync(third), 'confirmed second save creates V03: ' + third);
+    check(ctx.dialogLog.length === dialogsAfterFirst + 1, 'confirmed save opened dialog once');
+    check(feedbackText(ctx).indexOf('KHXM_AE_原场景_V03_张三.aep') !== -1, 'second success feedback: ' + feedbackText(ctx));
+
+    // After cooldown (>60s) consecutive save is not blocked
+    ctx.timeOffsetMs += 61000;
+    const confirmsBeforeCooldown = ctx.confirms.length;
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveMajor.onClick();
+    const fourth = path.join(srcDir, 'KHXM_AE_原场景_V04_张三.aep');
+    check(ctx.confirms.length === confirmsBeforeCooldown, 'no recent confirm after cooldown');
+    check(fs.existsSync(fourth), 'post-cooldown save creates V04: ' + fourth);
+
+    // Double-click dialog OK and clicks while busy: only one save/dialog
+    const env2 = makeEnv('ae_dbl');
+    const srcDir2 = path.join(env2.proj, '03_AE合成工程', '01_主工程文件');
+    const initial2 = writeBytes(path.join(srcDir2, 'KHXM_AE_原场景_V01_张三.aep'));
+    const ctx2 = createAeContext(env2, initial2, '原场景');
+    const ui2 = ctx2.ui;
+    let busyDuringDialog = null;
+    let enabledDuringDialog = null;
+    let dialogCountDuring = null;
+    ctx2.onDialog = saveDialogHandler({
+        onOpen: function (dlg, et, c) {
+            busyDuringDialog = c.ui.btnSaveMajor.enabled;
+            enabledDuringDialog = c.ui.btnSaveMinor.enabled;
+            // user clicks save again while the naming dialog is still open
+            c.ui.btnSaveMajor.onClick();
+            c.ui.btnSaveMinor.onClick();
+            dialogCountDuring = c.dialogLog.length;
+        },
+        doubleOk: true,
+        afterOk: function (dlg, et, c) {
+            // click save once more right after dialog close but before outer save returns
+            c.ui.btnSaveMajor.onClick();
+        }
+    });
+    ui2.btnSaveMajor.onClick();
+    check(busyDuringDialog === false && enabledDuringDialog === false, 'save buttons disabled while dialog open');
+    check(dialogCountDuring === 1, 'no second dialog while busy: ' + dialogCountDuring);
+    check(ctx2.dialogLog.length === 1, 'dialog opened exactly once: ' + ctx2.dialogLog.length);
+    check(ctx2.dialogLog[0].__closeCalls === 1, 'double-click OK closes once: ' + ctx2.dialogLog[0].__closeCalls);
+    check(ctx2.saveCalls.length === 1, 'double-click/busy saves once: ' + ctx2.saveCalls.length);
+    const saved2 = path.join(srcDir2, 'KHXM_AE_原场景_V02_张三.aep');
+    check(fs.existsSync(saved2), 'double-click save file created: ' + saved2);
+    check(ui2.btnSaveMajor.enabled === true && ui2.btnSaveMinor.enabled === true, 'buttons enabled after double-click save');
+    check(badgeText(ctx2).indexOf('已保存 · V02') !== -1, 'badge after save shows V02: ' + badgeText(ctx2));
+}
+
+// ============================================================================
+// Test 3: AE badge states (V01/minor/VF/draft/unsaved/external)
+// ============================================================================
+function testAeBadgeStates() {
+    const env = makeEnv('ae_badge');
+    const srcDir = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const initialAep = writeBytes(path.join(srcDir, 'KHXM_AE_原场景_V01_张三.aep'));
+    const ctx = createAeContext(env, initialAep, '原场景');
+    const ui = ctx.ui;
+
+    check(badgeText(ctx).indexOf('已保存 · V01') !== -1 && badgeText(ctx).indexOf('KHXM_AE_原场景_V01_张三.aep') !== -1, 'badge V01: ' + badgeText(ctx));
+    check(colorIs(ui.txtCurDoc, GREEN), 'badge V01 green');
+
+    // minor save -> V01_01
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveMinor.onClick();
+    const minor1 = path.join(srcDir, 'KHXM_AE_原场景_V01_01_张三.aep');
+    check(fs.existsSync(minor1), 'minor V01_01 file created: ' + minor1);
+    check(badgeText(ctx).indexOf('已保存 · V01_01') !== -1 && badgeText(ctx).indexOf('KHXM_AE_原场景_V01_01_张三.aep') !== -1, 'badge V01_01: ' + badgeText(ctx));
+    check(feedbackText(ctx).indexOf('小版本') !== -1 && feedbackText(ctx).indexOf('KHXM_AE_原场景_V01_01_张三.aep') !== -1, 'minor feedback: ' + feedbackText(ctx));
+
+    // minor save again after cooldown -> V01_02
+    ctx.timeOffsetMs += 61000;
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveMinor.onClick();
+    const minor2 = path.join(srcDir, 'KHXM_AE_原场景_V01_02_张三.aep');
+    check(fs.existsSync(minor2), 'minor V01_02 file created: ' + minor2);
+    check(badgeText(ctx).indexOf('已保存 · V01_02') !== -1 && badgeText(ctx).indexOf('KHXM_AE_原场景_V01_02_张三.aep') !== -1, 'badge V01_02: ' + badgeText(ctx));
+
+    // VF save
+    ctx.timeOffsetMs += 61000;
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveVF.onClick();
+    const vfFile = path.join(srcDir, 'KHXM_AE_原场景_VF_张三.aep');
+    check(fs.existsSync(vfFile), 'VF file created: ' + vfFile);
+    check(badgeText(ctx).indexOf('已保存 · VF') !== -1 && badgeText(ctx).indexOf('KHXM_AE_原场景_VF_张三.aep') !== -1, 'badge VF: ' + badgeText(ctx));
+    check(feedbackText(ctx).indexOf('最终版 (VF)') !== -1 && feedbackText(ctx).indexOf(vfFile.split(path.sep).pop()) !== -1, 'VF feedback: ' + feedbackText(ctx));
+
+    // Draft save with manual names preserved
+    ctx.timeOffsetMs += 61000;
+    setEdit(ui.etModule, '草稿场景');
+    setEdit(ui.etRenderName, '草稿渲染');
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveDraft.onClick();
+    const draftDir = path.join(srcDir, '00_测试草稿');
+    const draftFiles = fs.existsSync(draftDir) ? fs.readdirSync(draftDir).filter(function (f) {
+        return f.indexOf('草稿场景_' + TODAY + '_') === 0 && /\.aep$/i.test(f);
+    }) : [];
+    check(draftFiles.length === 1, 'draft file created: ' + JSON.stringify(draftFiles));
+    const draftName = draftFiles[0];
+    check(badgeText(ctx).indexOf('已保存 · 测试草稿') !== -1 && badgeText(ctx).indexOf(draftName) !== -1, 'badge draft: ' + badgeText(ctx));
+    check(feedbackText(ctx).indexOf('测试草稿') !== -1 && feedbackText(ctx).indexOf(draftName) !== -1, 'draft feedback: ' + feedbackText(ctx));
+    check(feedbackText(ctx).indexOf('03_AE合成工程\\01_主工程文件\\00_测试草稿') !== -1, 'draft feedback dir: ' + feedbackText(ctx));
+    check(ui.etModule.text === '草稿场景', 'draft module preserved: ' + ui.etModule.text);
+    check(ui.etRenderName.text === '草稿渲染', 'draft manual render preserved: ' + ui.etRenderName.text);
+    ui.btnRefresh.onClick();
+    check(ui.etModule.text === '草稿场景' && ui.etRenderName.text === '草稿渲染', 'draft names survive refresh');
+    check(badgeText(ctx).indexOf('已保存 · 测试草稿') !== -1, 'draft badge survives refresh: ' + badgeText(ctx));
+
+    // Unsaved new project
+    ctx.app.project.file = null;
+    ctx.app.project.activeItem = new FakeCompItem('未保存合成', 1920, 1080);
+    ui.btnRefresh.onClick();
+    check(badgeText(ctx).indexOf('未保存') !== -1 && badgeText(ctx).indexOf('尚未保存的新工程') !== -1, 'unsaved badge: ' + badgeText(ctx));
+    check(badgeText(ctx).indexOf('P001_20261219_客户A_项目') !== -1, 'unsaved badge shows selected project: ' + badgeText(ctx));
+    check(colorIs(ui.txtCurDoc, AMBER), 'unsaved badge amber');
+    check(ui.etModule.text === '主合成', 'unsaved module default: ' + ui.etModule.text);
+    check(ui.etModule.text !== '草稿场景' && ui.etRenderName.text !== '草稿渲染', 'old manual names do not leak to unsaved doc');
+    check(feedbackText(ctx) === '', 'feedback cleared switching to unsaved doc: ' + feedbackText(ctx));
+
+    // External file (outside any managed project)
+    const external = writeBytes(path.join(env.base, 'external', '随便工程.aep'));
+    openDoc(ctx, external, '外部合成');
+    ui.btnRefresh.onClick();
+    check(badgeText(ctx).indexOf('不属于受管项目') !== -1 && badgeText(ctx).indexOf('随便工程.aep') !== -1, 'external badge: ' + badgeText(ctx));
+    check(colorIs(ui.txtCurDoc, RED), 'external badge red');
+    check(feedbackText(ctx) === '', 'feedback cleared switching to external doc: ' + feedbackText(ctx));
+}
+
+// ============================================================================
+// Test 4: AE save/render failure feedback, fallback warning, note migration
+// ============================================================================
+function testAeFailureAndNotes() {
+    const env = makeEnv('ae_fail');
+    const srcDir = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const initialAep = writeBytes(path.join(srcDir, 'KHXM_AE_原场景_V01_张三.aep'));
+    const ctx = createAeContext(env, initialAep, '原场景');
+    const ui = ctx.ui;
+
+    // Save throws -> clear error, never success styling/text
+    ctx.saveFail = new Error('disk full');
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveMajor.onClick();
+    const fb1 = feedbackText(ctx);
+    check(fb1.indexOf('保存失败') !== -1 && fb1.indexOf('disk full') !== -1, 'save failure feedback: ' + fb1);
+    check(fb1.indexOf('已保存') === -1, 'save failure feedback has no success: ' + fb1);
+    check(colorIs(ui.txtActionResult, RED), 'save failure feedback red');
+    check(statusText(ctx).indexOf('已保存') === -1, 'save failure status not success: ' + statusText(ctx));
+    check(ui.btnSaveMajor.enabled === true && ui.btnSaveMinor.enabled === true, 'buttons re-enabled after failure');
+    check(ctx.alerts.some(function (a) { return a.indexOf('保存失败') !== -1; }), 'save failure alert shown');
+    check(!fs.existsSync(path.join(srcDir, 'KHXM_AE_原场景_V02_张三.aep')), 'failure creates no file');
+
+    // Save reports success but target file missing -> failure, no lastSaveInfo
+    ctx.saveFail = null;
+    ctx.saveSkipWrite = true;
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveMajor.onClick();
+    const fb2 = feedbackText(ctx);
+    check(fb2.indexOf('保存失败') !== -1 && fb2.indexOf('未找到目标文件') !== -1, 'missing target failure feedback: ' + fb2);
+    check(colorIs(ui.txtActionResult, RED), 'missing target feedback red');
+    check(statusText(ctx).indexOf('已保存') === -1, 'missing target status not success: ' + statusText(ctx));
+    check(ui.btnSaveMajor.enabled === true, 'buttons re-enabled after missing target failure');
+    ctx.saveSkipWrite = false;
+
+    // Render queue failure -> clear output failure
+    ctx.renderAddFail = true;
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnRenDraft.onClick();
+    const fb3 = feedbackText(ctx);
+    check(fb3.indexOf('输出失败') !== -1 && fb3.indexOf('render queue add failed') !== -1, 'render failure feedback: ' + fb3);
+    check(fb3.indexOf('已加入渲染队列') === -1 && fb3.indexOf('已写入') === -1, 'render failure no success: ' + fb3);
+    check(colorIs(ui.txtActionResult, RED), 'render failure feedback red');
+    check(statusText(ctx).indexOf('已加入渲染队列') === -1 && statusText(ctx).indexOf('已写入') === -1, 'render failure status not success: ' + statusText(ctx));
+    check(ctx.alerts.some(function (a) { return a.indexOf('输出失败') !== -1; }), 'render failure alert shown');
+    check(ctx.renderQueue.length === 0, 'render failure adds no queue item');
+    check(ui.btnRenDraft.enabled === true, 'render button re-enabled after failure');
+    ctx.renderAddFail = false;
+
+    // Failure did not register recent-save state: next save opens dialog without confirm
+    const confirmCountBefore = ctx.confirms.length;
+
+    // Note migration on successful save with final dialog name
+    const grpCurNote = findControl(ui.tabMain, function (c) {
+        return c.type === 'panel' && String(c.text || '').indexOf('当前工程标记与备忘') === 0;
+    });
+    check(grpCurNote, 'current note panel located');
+    const ddCurStar = findControl(grpCurNote, function (c) { return c.type === 'dropdownlist'; });
+    check(ddCurStar, 'current note star dropdown located');
+    ddCurStar.selection = 1; // ★主工程
+    const etCurNote = findControl(grpCurNote, function (c) { return c.type === 'edittext'; });
+    check(etCurNote, 'current note edit located');
+    etCurNote.text = '重点备注';
+    let noteDialogInit = null;
+    ctx.onDialog = saveDialogHandler({
+        onOpen: function (dlg, et) { noteDialogInit = et.text; },
+        newName: '备注场景'
+    });
+    ui.btnSaveMajor.onClick();
+    check(ctx.confirms.length === confirmCountBefore, 'no recent confirm after failed saves');
+    check(noteDialogInit === '原场景', 'save dialog initial before note save: ' + noteDialogInit);
+    const noteFile = path.join(srcDir, 'KHXM_AE_备注场景_V01_张三.aep');
+    check(fs.existsSync(noteFile), 'note save file created: ' + noteFile);
+    check(colorIs(ui.txtActionResult, GREEN), 'note save feedback green');
+    check(feedbackText(ctx).indexOf('KHXM_AE_备注场景_V01_张三.aep') !== -1, 'note save feedback filename: ' + feedbackText(ctx));
+    check(statusText(ctx).indexOf('已保存工程：KHXM_AE_备注场景_V01_张三.aep') !== -1, 'note save status: ' + statusText(ctx));
+    const notesPath = path.join(env.proj, '.project_notes.json');
+    check(fs.existsSync(notesPath), 'notes file written');
+    const notesData = JSON.parse(fs.readFileSync(notesPath, 'utf8'));
+    const matched = (notesData.items || []).filter(function (it) {
+        return String(it.relPath).replace(/\//g, '\\').indexOf('KHXM_AE_备注场景_V01_张三.aep') !== -1;
+    });
+    check(matched.length === 1 && matched[0].star === 'main' && matched[0].note === '重点备注', 'note migrated: ' + JSON.stringify(matched));
+    const memoPath = path.join(env.proj, '工程备忘.txt');
+    check(fs.existsSync(memoPath) && fs.readFileSync(memoPath, 'utf8').indexOf('KHXM_AE_备注场景_V01_张三.aep') !== -1, 'human memo file synced');
+    check(badgeText(ctx).indexOf('已保存 · V01') !== -1 && badgeText(ctx).indexOf('KHXM_AE_备注场景_V01_张三.aep') !== -1, 'badge after note save: ' + badgeText(ctx));
+
+    // Render success path (with manual name) is covered in test 1; here fallback warn path
+    ctx.renderSetSettingsFail = true;
+    ctx.renderFileAssignFail = true;
+    ctx.onDialog = saveDialogHandler({ okText: '写入队列' });
+    ui.btnRenDraft.onClick();
+    const fb4 = feedbackText(ctx);
+    check(fb4.indexOf('未能直接写入渲染队列') !== -1, 'fallback warn feedback: ' + fb4);
+    check(colorIs(ui.txtActionResult, AMBER), 'fallback warn amber');
+    check(fb4.indexOf('KHXM_') !== -1 && fb4.indexOf('03_AE合成工程\\06_AE渲染输出\\01_测试小样') !== -1, 'fallback contains final filename and dir: ' + fb4);
+    check(fb4.indexOf('剪贴板') !== -1, 'fallback mentions clipboard: ' + fb4);
+    check(ctx.alerts.some(function (a) { return a.indexOf('剪贴板') !== -1; }), 'fallback alert shown');
+    check(ctx.systemCalls.length >= 1, 'clipboard system call executed');
+}
+
+// ============================================================================
+// Runner
+// ============================================================================
+const TESTS = [
+    ['ae manual names refresh/dialog/render/switch/feedback', testAeManualNamesRefreshAndDialog],
+    ['ae recent-save confirm + double-click', testAeRecentSaveConfirmAndDoubleClick],
+    ['ae badge states', testAeBadgeStates],
+    ['ae failure feedback + notes + render fallback', testAeFailureAndNotes]
+];
+
+let failed = 0;
+const startedAll = RealDate.now();
+for (const [name, fn] of TESTS) {
+    const t0 = RealDate.now();
+    try {
+        fn();
+        const ms = RealDate.now() - t0;
+        RESULTS.push({ name, ok: true, ms });
+        console.log('PASS  ' + name + ' (' + (ms / 1000).toFixed(3) + 's)');
+    } catch (e) {
+        failed++;
+        const ms = RealDate.now() - t0;
+        RESULTS.push({ name, ok: false, ms });
+        console.log('FAIL  ' + name + ' (' + (ms / 1000).toFixed(3) + 's)  -> ' + (e && e.message ? e.message : e));
+        if (e && e.stack) console.log(e.stack.split('\n').slice(1, 4).join('\n'));
+    }
+}
+const elapsed = RealDate.now() - startedAll;
+console.log('SUMMARY: passed=' + (TESTS.length - failed) + ' failed=' + failed + ' total=' + TESTS.length + ' elapsed_ms=' + elapsed);
+
+// cleanup temp files (keep on failure for debugging only if PST_KEEP_TEST_TMP set)
+if (!process.env.PST_KEEP_TEST_TMP) {
+    try { rmrf(RUN_TMP); } catch (e) {}
+} else {
+    console.log('kept temp dir: ' + RUN_TMP);
+}
+process.exit(failed === 0 ? 0 : 1);
