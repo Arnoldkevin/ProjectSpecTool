@@ -4,13 +4,15 @@
  * 主进程：文件系统扫描 + 打开文件/文件夹 + 备注/标记写入 + 工程改名 + 窗口控制。
  * 所有写操作都限制在 config.projectsRoot 内，并采用原子写入。 */
 
-const { app, BrowserWindow, ipcMain, shell, dialog, Tray, Menu, globalShortcut, nativeImage, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, Tray, Menu, globalShortcut, nativeImage, Notification, screen, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const pluginDeploy = require('./plugin-deploy');
 const softwareIcons = require('./software-icons');
 const sampleProjects = require('./sample-projects');
 const trayQuickOpen = require('./tray-quickopen');
+const quicknoteCore = require('./quicknote-core');
+const quicknoteBallModule = require('./quicknote-ball');
 
 /* 自动化测试专用：把 userData 重定向到临时目录，避免读写真实用户配置。
  * 必须在 app ready 之前设置。正常运行不设置该变量。 */
@@ -781,6 +783,7 @@ function sendNotesChanged(projectPath) {
       mainWindow.webContents.send('notes:changed', { projectPath });
     }
   } catch (e) {}
+  notifyQuicknoteRefresh(false);
 }
 
 function noteLocalWrite(projectPath) {
@@ -883,6 +886,20 @@ function formatNow() {
   return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
 }
 
+function formatNowSec() {
+  const d = new Date();
+  return formatNow() + ':' + pad2(d.getSeconds());
+}
+
+// 仅备注文本变化时更新 noteUpdatedAt；只改星标/主/重点/路径不改它。
+// 旧数据缺 noteUpdatedAt 且有非空备注时，用旧 updatedAt 回填，避免一次星标修改把旧备注顶到最新。
+function backfillNoteUpdatedAt(item) {
+  if (!item) return;
+  if (String(item.note || '').trim() && !item.noteUpdatedAt && item.updatedAt) {
+    item.noteUpdatedAt = String(item.updatedAt);
+  }
+}
+
 // 串行化所有备注写入，避免备注失焦保存与标记切换同时读写同一个文件导致覆盖。
 let notesWriteChain = Promise.resolve();
 function queueNotesWrite(fn) {
@@ -940,8 +957,23 @@ function mutateNotes(projectPath, relPath, kindHint, patch) {
   }
   if (patch.relPath != null) item.relPath = String(patch.relPath).replace(/\//g, '\\');
   if (patch.star != null) item.star = patch.star;
-  if (patch.note != null) item.note = String(patch.note);
+  if (patch.appendNote != null) {
+    const appended = quicknoteCore.appendQuickNote(item.note || '', patch.appendNote, quicknoteCore.NOTE_LIMIT);
+    if (!appended.ok) return { ok: false, code: appended.code, error: appended.error };
+    if (String(item.note || '') !== appended.note) {
+      item.note = appended.note;
+      item.noteUpdatedAt = formatNowSec();
+    }
+  } else if (patch.note != null) {
+    const nextNote = String(patch.note);
+    if (String(item.note || '') !== nextNote) {
+      item.note = nextNote;
+      if (nextNote.trim()) item.noteUpdatedAt = formatNowSec();
+      else delete item.noteUpdatedAt;
+    }
+  }
   if (patch.kind != null) item.kind = String(patch.kind);
+  backfillNoteUpdatedAt(item);
   item.updatedAt = formatNow();
   try {
     writeJsonAtomicPreserveBom(notesFilePath(projectPath), obj, loaded.hadBom);
@@ -950,6 +982,18 @@ function mutateNotes(projectPath, relPath, kindHint, patch) {
     return { ok: false, error: '写入 .project_notes.json 失败：' + (e && e.message || e) };
   }
   return { ok: true, item, created: !loaded.exists };
+}
+
+// 同步 工程备忘.txt（与三端插件写出的文本格式一致，供现有流程/用户查看）
+function syncProjectMemo(projectPath) {
+  try {
+    const loaded = readNotesForWrite(projectPath);
+    if (!loaded.ok) return loaded;
+    writeFileAtomic(path.join(projectPath, '工程备忘.txt'), quicknoteCore.buildMemoText(loaded.obj.items));
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: '写入 工程备忘.txt 失败：' + (e && e.message || e) };
+  }
 }
 
 // 保留原文件是否带 BOM
@@ -1732,6 +1776,7 @@ function buildProjectDetail(projectPath) {
 /* ------------------------------------------------------------------ */
 
 let mainWindow = null;
+let quicknoteBall = null;
 
 /* 后台驻留 / 托盘 / 全局快捷键 / 首次提示。托盘始终只创建一个实例（ensureTray 幂等）。 */
 const trayController = trayQuickOpen.createTrayController({
@@ -1754,6 +1799,280 @@ const trayController = trayQuickOpen.createTrayController({
   },
   getWindow: () => mainWindow,
   createWindow: () => createWindow(),
+  // 悬浮速记：全局快捷键改为打开 / 收起速记面板（与点击悬浮球共用同一实例），不再切换主窗口。
+  onShortcut: () => { if (quicknoteBall) quicknoteBall.togglePanel(); },
+  logger: console
+});
+
+/* ------------------------------------------------------------------ */
+/* 悬浮速记球 + 当前工程速记面板（Item 16）                             */
+/* ------------------------------------------------------------------ */
+
+function quicknoteAppearance() {
+  const ui = normalUiConfig(readConfigObject());
+  return {
+    theme: ui.theme,
+    accent: ui.accent,
+    fontSize: ui.fontSize,
+    density: ui.density,
+    fontFamily: ui.fontFamily,
+    motion: ui.motion
+  };
+}
+
+function readQuicknoteBallPos() {
+  try {
+    const p = readConfigObject().quicknoteBallPos;
+    if (p && isFinite(Number(p.x)) && isFinite(Number(p.y))) {
+      return { x: Math.round(Number(p.x)), y: Math.round(Number(p.y)) };
+    }
+  } catch (e) {}
+  return null;
+}
+
+function saveQuicknoteBallPos(pos) {
+  try {
+    if (!pos || !isFinite(Number(pos.x)) || !isFinite(Number(pos.y))) return;
+    const cfg = readConfigObject();
+    cfg.quicknoteBallPos = { x: Math.round(Number(pos.x)), y: Math.round(Number(pos.y)) };
+    saveConfigObject(cfg);
+  } catch (e) {}
+}
+
+function buildQuickNoteSnapshot(effectiveStatus) {
+  const st = buildState();
+  const rules = loadRules();
+  const active = st.activeProject || null;
+  let noteItems = [];
+  let engRows = [];
+  if (active) {
+    const notes = readNotes(active.path);
+    noteItems = notes.items;
+    engRows = scanEngineering(active.path, rules, notes.map).map(e => ({
+      relPath: e.relPath,
+      fileName: e.name,
+      fullPath: e.fullPath,
+      kind: e.kind,
+      mark: e.mark,
+      note: e.note
+    }));
+  }
+  const projects = (st.projects || []).map(p => ({ id: p.id, name: p.name, path: p.path }));
+  const fileExists = (p) => {
+    try { return fs.statSync(p).isFile(); } catch (e) { return false; }
+  };
+  const resolved = quicknoteCore.resolveCurrentOpen(effectiveStatus, projects, active, { fileExists });
+  let hit = null;
+  if (resolved.status !== 'none') {
+    hit = engRows.find(e => quicknoteCore.sameRelPath(e.relPath, resolved.relPath)) || null;
+  }
+  resolved.matchedEngineering = !!hit;
+  resolved.engRelPath = hit ? hit.relPath : '';
+  const engineering = engRows.map(e => Object.assign({}, e, {
+    isCurrent: !!(resolved.status === 'active' && hit && quicknoteCore.sameRelPath(hit.relPath, e.relPath))
+  }));
+  const recentNotes = quicknoteCore.buildRecentNotes(noteItems, engRows, quicknoteCore.RECENT_LIMIT, Date.now());
+  const markRank = (m) => (m === 'main' ? 0 : 1);
+  const quickOpen = engRows
+    .filter(e => e.mark === 'main' || e.mark === 'key')
+    .sort((a, b) => {
+      const d = markRank(a.mark) - markRank(b.mark);
+      if (d) return d;
+      return String(a.fileName || '').localeCompare(String(b.fileName || ''), 'zh-CN');
+    })
+    .map(e => ({
+      relPath: e.relPath,
+      fileName: e.fileName,
+      fullPath: e.fullPath,
+      kind: e.kind,
+      mark: e.mark
+    }));
+  const activeName = active ? String(active.name || active.id || '') : '';
+  let firstChar = '';
+  try { firstChar = Array.from(activeName.trim())[0] || ''; } catch (e) { firstChar = activeName.charAt(0); }
+  return {
+    active: active ? {
+      id: active.id,
+      name: active.name,
+      path: active.path,
+      firstChar: firstChar || '?'
+    } : null,
+    projects,
+    totalProjects: st.stats ? st.stats.totalProjects : projects.length,
+    engineering,
+    quickOpen,
+    recentNotes,
+    currentOpen: resolved,
+    defaultTargetRelPath: (resolved.status === 'active' && hit) ? hit.relPath : '',
+    appearance: quicknoteAppearance(),
+    path: loadConfig().projectsRoot || '',
+    root: loadConfig().projectsRoot || ''
+  };
+}
+
+function notifyQuicknoteRefresh(force) {
+  try {
+    if (quicknoteBall) quicknoteBall.refresh(!!force);
+  } catch (e) {}
+}
+
+function notifyMainActiveChanged(projectPath) {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('app:activeChanged', { projectPath: String(projectPath || '') });
+    }
+  } catch (e) {}
+}
+
+function sendMainNavigate(payload) {
+  const nav = Object.assign({}, payload || {});
+  try { trayController.showWindow(); } catch (e) {}
+  const win = mainWindow;
+  if (!win || win.isDestroyed()) return false;
+  const send = () => {
+    try {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('app:quicknoteNavigate', nav);
+    } catch (e) {}
+  };
+  try {
+    if (win.webContents && typeof win.webContents.isLoading === 'function' && win.webContents.isLoading()) {
+      win.webContents.once('did-finish-load', () => setTimeout(send, 40));
+    } else {
+      setTimeout(send, 20);
+    }
+  } catch (e) { setTimeout(send, 20); }
+  return true;
+}
+
+function registerQuicknoteIpc() {
+  const withFreshState = (extra) => {
+    const st = quicknoteBall ? quicknoteBall.refresh(true) : null;
+    return Object.assign({ ok: true }, extra || {}, { state: st });
+  };
+
+  ipcMain.handle('quicknote:saveNote', (_e, payload) => {
+    try {
+      const { projectPath, relPath, note, kind } = payload || {};
+      if (typeof note !== 'string') return { ok: false, error: '备注内容无效' };
+      const chk = assertProjectPath(projectPath);
+      if (!chk.ok) return { ok: false, error: chk.error };
+      const full = resolveFileInProject(chk.project, relPath);
+      if (!full) return { ok: false, error: '拒绝越界操作：文件不在项目目录内' };
+      if (!fs.existsSync(full)) return { ok: false, error: '工程文件不存在' };
+      return queueNotesWrite(() => {
+        const r = mutateNotes(chk.project, relPath, kind, { appendNote: note });
+        if (!r.ok) return r;
+        syncProjectMemo(chk.project);
+        try { sendNotesChanged(chk.project); } catch (e) {}
+        return withFreshState({ item: r.item });
+      });
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:setActiveProject', (_e, projectPath) => {
+    try {
+      const chk = assertProjectPath(projectPath);
+      if (!chk.ok) return { ok: false, error: chk.error };
+      const cfg = readConfigObject();
+      cfg.lastProjectPath = chk.project;
+      cfg.noActiveProject = false;
+      saveConfigObject(cfg);
+      notifyMainActiveChanged(chk.project);
+      return withFreshState({ projectPath: chk.project });
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:openProjectFolder', async (_e, projectPath) => {
+    try {
+      const chk = assertProjectPath(projectPath);
+      if (!chk.ok) return { ok: false, error: chk.error };
+      if (process.env.PST_QUICKNOTE_NO_OPEN === '1') {
+        global.__pstQuicknoteLastOpened = { type: 'folder', path: chk.project };
+        return { ok: true, suppressed: true };
+      }
+      const err = await shell.openPath(chk.project);
+      return err ? { ok: false, error: err } : { ok: true };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:copyProjectPath', (_e, projectPath) => {
+    try {
+      const chk = assertProjectPath(projectPath);
+      if (!chk.ok) return { ok: false, error: chk.error };
+      clipboard.writeText(path.resolve(chk.project));
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:openEngineering', async (_e, payload) => {
+    try {
+      const { projectPath, relPath } = payload || {};
+      const chk = assertProjectPath(projectPath);
+      if (!chk.ok) return { ok: false, error: chk.error };
+      const full = resolveFileInProject(chk.project, relPath);
+      if (!full) return { ok: false, error: '拒绝越界操作：文件不在项目目录内' };
+      if (!fs.existsSync(full)) return { ok: false, error: '工程文件不存在' };
+      if (process.env.PST_QUICKNOTE_NO_OPEN === '1') {
+        global.__pstQuicknoteLastOpened = { type: 'engineering', path: full, projectPath: chk.project, relPath };
+        return { ok: true, suppressed: true };
+      }
+      const err = await shell.openPath(full);
+      return err ? { ok: false, error: err } : { ok: true };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:openRecent', (_e, payload) => {
+    try {
+      const { projectPath, relPath } = payload || {};
+      const chk = assertProjectPath(projectPath);
+      if (!chk.ok) return { ok: false, error: chk.error };
+      const nextState = quicknoteBall ? quicknoteBall.closePanel() : null;
+      sendMainNavigate({ view: 'project', projectPath: chk.project, relPath: String(relPath || '') });
+      return { ok: true, state: nextState };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:openHome', () => {
+    try {
+      const nextState = quicknoteBall ? quicknoteBall.closePanel() : null;
+      sendMainNavigate({ view: 'home' });
+      return { ok: true, state: nextState };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:openAll', () => {
+    try {
+      const nextState = quicknoteBall ? quicknoteBall.closePanel() : null;
+      sendMainNavigate({ view: 'all' });
+      return { ok: true, state: nextState };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+}
+
+quicknoteBall = quicknoteBallModule.createQuickNoteController({
+  app,
+  BrowserWindow,
+  ipcMain,
+  screen,
+  readBallPos: readQuicknoteBallPos,
+  saveBallPos: saveQuicknoteBallPos,
+  buildSnapshot: buildQuickNoteSnapshot,
   logger: console
 });
 
@@ -1802,7 +2121,17 @@ function createWindow() {
   mainWindow.on('maximize', () => mainWindow.webContents.send('win:maximized', true));
   mainWindow.on('unmaximize', () => mainWindow.webContents.send('win:maximized', false));
 
-  mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+    // 常驻悬浮球存在时 window-all-closed 不会再触发：主窗口真正关闭（未隐藏到托盘 / 托盘不可用）时在这里退出。
+    if (!trayController.isQuitting()) {
+      let desktop = { closeToTray: true };
+      try { desktop = trayQuickOpen.normalizeSettings(readConfigObject()); } catch (e) {}
+      if (!desktop.closeToTray || !trayController.getState().trayCreated) {
+        try { app.quit(); } catch (e) {}
+      }
+    }
+  });
   // 关闭（X）默认隐藏到托盘；托盘菜单「退出」/ before-quit / 更新重启等真正退出时放行。
   trayController.attachWindow(mainWindow);
   // 录制快捷键期间若窗口失焦、关闭、刷新或渲染进程异常，立即结束录制并恢复原快捷键，
@@ -1869,11 +2198,30 @@ async function runCapture(win, dir) {
         win, dir,
         app,
         tray: trayController,
+        quicknote: quicknoteBall,
         readConfig: readConfigObject,
         userConfigPath,
         dialog
       });
       console.log('[capture] tray regression ->', r.pass ? 'PASS' : 'FAIL');
+      app.exit(r.pass ? 0 : 1);
+      return;
+    }
+
+    // 悬浮球 + 当前工程速记面板回归（只使用临时 userData / 临时状态目录，见 scripts/run-quicknote-regression.js）
+    if (process.env.PST_QUICKNOTE_REG) {
+      const { runRegression } = require('./regression-quicknote');
+      const r = await runRegression({
+        win, dir,
+        app,
+        tray: trayController,
+        quicknote: quicknoteBall,
+        quicknoteCore,
+        readConfig: readConfigObject,
+        userConfigPath,
+        dialog
+      });
+      console.log('[capture] quicknote regression ->', r.pass ? 'PASS' : 'FAIL');
       app.exit(r.pass ? 0 : 1);
       return;
     }
@@ -3186,6 +3534,7 @@ async function runWriteScenarios(win, dir) {
 }
 
 function registerIpc() {
+  registerQuicknoteIpc();
   ipcMain.handle('app:getState', () => {
     try { return { ok: true, state: buildState() }; }
     catch (e) { return { ok: false, error: String(e && e.message || e) }; }
@@ -3259,6 +3608,7 @@ function registerIpc() {
       if (cfg.lastProjectPath && !isInsideOrEqual(picked, cfg.lastProjectPath)) cfg.lastProjectPath = '';
       cfg.noActiveProject = false;
       saveConfigObject(cfg);
+      notifyQuicknoteRefresh(true);
       return { ok: true, state: buildState() };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
@@ -3281,6 +3631,7 @@ function registerIpc() {
       cfg.onboardingCompleted = true;
       cfg.firstRunCompleted = true;
       saveConfigObject(cfg);
+      notifyQuicknoteRefresh(true);
       return { ok: true, state: buildState() };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
@@ -3303,6 +3654,7 @@ function registerIpc() {
       cfg.noActiveProject = false;
       if (cfg.lastProjectPath && !isInsideOrEqual(res.targetDir, cfg.lastProjectPath)) cfg.lastProjectPath = '';
       saveConfigObject(cfg);
+      notifyQuicknoteRefresh(true);
       return { ok: true, info: res, state: buildState() };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
@@ -3335,6 +3687,7 @@ function registerIpc() {
       cfg.lastProjectPath = '';
       cfg.noActiveProject = true;
       saveConfigObject(cfg);
+      notifyQuicknoteRefresh(true);
       return { ok: true, state: buildState() };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
@@ -3350,6 +3703,7 @@ function registerIpc() {
       cfg.lastProjectPath = chk.project;
       cfg.noActiveProject = false;
       saveConfigObject(cfg);
+      notifyQuicknoteRefresh(true);
       return { ok: true };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
@@ -3389,7 +3743,11 @@ function registerIpc() {
   });
 
   ipcMain.handle('app:createProject', (_e, payload) => {
-    try { return createProjectFromTemplate(payload); }
+    try {
+      const r = createProjectFromTemplate(payload);
+      if (r && r.ok) notifyQuicknoteRefresh(true);
+      return r;
+    }
     catch (e) { return { ok: false, error: String(e && e.message || e) }; }
   });
 
@@ -3452,6 +3810,7 @@ function registerIpc() {
       if ('fontSize' in p) ui.fontSize = normalFontSize(p.fontSize);
       cfg.ui = ui;
       saveConfigObject(cfg);
+      notifyQuicknoteRefresh(true);
       return { ok: true, appearance: { fontScale: ui.fontSize, density: ui.density }, ui };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
@@ -3472,6 +3831,7 @@ function registerIpc() {
       cfg.ui = ui;
       saveConfigObject(cfg);
       if (Object.prototype.hasOwnProperty.call(p, 'zoomScale')) applyUiZoom(ui.zoomScale);
+      notifyQuicknoteRefresh(true);
       return { ok: true, ui };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
@@ -3521,7 +3881,10 @@ function registerIpc() {
     return queueNotesWrite(() => mutateNotes(chk.project, relPath, kind, {
       star: mark,
       baseStar: typeof baseMark === 'string' ? baseMark : undefined
-    }));
+    })).then((r) => {
+      if (r && r.ok) notifyQuicknoteRefresh(true);
+      return r;
+    });
   });
 
   // 保存备注：带 baseNote 时若别处已改过同一条备注则返回 conflict，不静默覆盖
@@ -3537,7 +3900,10 @@ function registerIpc() {
       note: note,
       baseNote: typeof baseNote === 'string' ? baseNote : undefined,
       force: force === true
-    }));
+    })).then((r) => {
+      if (r && r.ok) notifyQuicknoteRefresh(true);
+      return r;
+    });
   });
 
   // 改名预览 / 校验
@@ -3581,6 +3947,7 @@ function registerIpc() {
             if (item) {
               item.relPath = newRel.replace(/\//g, '\\');
               item.kind = item.kind || kindForRelPath(newRel);
+              backfillNoteUpdatedAt(item);
               item.updatedAt = formatNow();
               writeJsonAtomicPreserveBom(notesFilePath(project), loaded.obj, loaded.hadBom);
               noteLocalWrite(project);
@@ -3603,6 +3970,9 @@ function registerIpc() {
       } catch (e) {
         return { ok: false, error: String(e && e.message || e) };
       }
+    }).then((r) => {
+      if (r && r.ok) notifyQuicknoteRefresh(true);
+      return r;
     });
   });
 
@@ -3743,7 +4113,10 @@ if (hasSingleInstanceLock) {
   });
   // 任何真正的退出（更新重启 / app.quit 等）都先放行关闭，避免被托盘隐藏逻辑拦截卡死。
   app.on('before-quit', () => { trayController.handleBeforeQuit(); });
-  app.on('will-quit', () => { trayController.handleWillQuit(); });
+  app.on('will-quit', () => {
+    trayController.handleWillQuit();
+    try { if (quicknoteBall) quicknoteBall.destroy(); } catch (e) {}
+  });
 
   app.whenReady().then(() => {
     updater.init();
@@ -3761,8 +4134,9 @@ if (hasSingleInstanceLock) {
     registerIpc();
     createWindow();
     trayController.init();
+    try { quicknoteBall.init(); } catch (e) { console.error('[quicknote] 初始化失败：', e); }
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      if (!mainWindow || mainWindow.isDestroyed()) createWindow();
       else trayController.showWindow();
     });
   });

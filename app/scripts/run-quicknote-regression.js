@@ -1,0 +1,394 @@
+'use strict';
+
+/* run-quicknote-regression.js — 悬浮球 + 当前工程速记面板 真实 Electron 回归
+ *
+ *   cd app
+ *   node scripts/run-quicknote-regression.js
+ *
+ * 使用独立临时 userData、临时项目根、临时插件上报状态目录（PST_* 环境变量），
+ * 绝不读写真实 %APPDATA%\项目规范助手 配置 / 状态文件或真实项目目录：
+ *   1) main     完整功能：球/peek/快捷键 toggle 同一面板、Esc/点外/拖动与位置夹取、
+ *               未选工程 / 无工程拒绝保存、IME/Shift+Enter、命中当前工程默认选中、
+ *               三端状态上报与回退/TTL、追加备注与 2000 字上限、工程备忘同步、
+ *               最近备注 3 条 + noteUpdatedAt 星标不改排序、跨项目上报点击才切换、
+ *               快捷打开 chips、最近备注/底栏导航到主窗口、主题/强调色截图与溢出审计
+ *   2) persist  复用 main userData 重启：验证悬浮球位置从 config.quicknoteBallPos 还原
+ *   3) dpi125   高 DPI 125% 真实启动：布局/溢出审计 + 截图
+ *   4) dpi150   高 DPI 150% 真实启动：布局/溢出审计 + 截图
+ *
+ * 报告与截图输出到 screenshots/quicknote-regression/（可用 PST_QUICKNOTE_OUT 覆盖）。
+ */
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const { spawnSync } = require('child_process');
+
+const appDir = path.resolve(__dirname, '..');
+const repoDir = path.resolve(appDir, '..');
+const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+const base = process.env.PST_QUICKNOTE_TEMP
+  ? path.resolve(process.env.PST_QUICKNOTE_TEMP)
+  : path.join(os.tmpdir(), 'pst-quicknote-' + stamp);
+const outDir = process.env.PST_QUICKNOTE_OUT
+  ? path.resolve(process.env.PST_QUICKNOTE_OUT)
+  : path.join(repoDir, 'screenshots', 'quicknote-regression');
+const TEST_DEFAULT_SHORTCUT = process.env.PST_TRAY_TEST_DEFAULT_SHORTCUT || 'CommandOrControl+Alt+F11';
+
+function mkdirp(d) { fs.mkdirSync(d, { recursive: true }); }
+function log(m) { console.log('[quicknote-reg] ' + m); }
+function isInsideDir(parent, child) {
+  const p = path.resolve(parent).toLowerCase();
+  const c = path.resolve(child).toLowerCase();
+  return c === p || c.indexOf(p + path.sep) === 0;
+}
+
+mkdirp(base);
+mkdirp(outDir);
+
+const paths = {
+  root: path.join(base, 'projects'),
+  userDataMain: path.join(base, 'userdata-main'),
+  userDataDpi: path.join(base, 'userdata-dpi'),
+  statusMain: path.join(base, 'status-main'),
+  statusDpi: path.join(base, 'status-dpi')
+};
+for (const k of Object.keys(paths)) mkdirp(paths[k]);
+
+/* 防回归：所有测试目录必须位于临时 base 内，绝不落在真实项目根内。 */
+const realProjectRoot = 'D:\\Project\\2026';
+const testRoots = [base].concat(Object.values(paths));
+const unsafeRoots = testRoots.filter(p => !isInsideDir(base, p) || isInsideDir(realProjectRoot, p));
+if (unsafeRoots.length) {
+  console.error('[quicknote-reg] 测试目录不安全，已中止：' + unsafeRoots.join(' | '));
+  process.exit(1);
+}
+
+/* ---------------- 临时项目 fixture ---------------- */
+const standardFolders = [
+  '01_RAW原始素材\\01_CAM拍摄原片',
+  '02_PRO剪辑工程\\01_主工程文件',
+  '03_AE合成工程\\01_主工程文件',
+  '03_AE合成工程\\02_工程素材',
+  '04_CG三维工程\\01_三维源工程',
+  '04_CG三维工程\\02_模型资产_MODEL'
+];
+
+function makeProject(opts) {
+  const folder = opts.id + '_' + opts.date + '_' + opts.client + '_' + opts.name;
+  const projPath = path.join(paths.root, folder);
+  mkdirp(projPath);
+  for (const rel of standardFolders) mkdirp(path.join(projPath, rel));
+  fs.writeFileSync(path.join(projPath, '.project_spec.json'), JSON.stringify({
+    projectId: opts.id,
+    startDate: opts.date,
+    clientName: opts.client,
+    projectName: opts.name,
+    projectType: '企业宣传片',
+    resolution: '1080p',
+    filePrefix: opts.client,
+    defaultAuthor: '凯文'
+  }, null, 2) + '\n', 'utf8');
+  const items = [];
+  for (const e of (opts.entries || [])) {
+    const relWin = e.rel.split('/').join('\\');
+    const full = path.join(projPath, ...e.rel.split('/'));
+    mkdirp(path.dirname(full));
+    fs.writeFileSync(full, 'fixture ' + e.kind + ' ' + e.rel + '\n', 'utf8');
+    items.push({
+      relPath: relWin,
+      kind: e.kind,
+      star: e.mark || '',
+      note: e.note || '',
+      updatedAt: e.updatedAt || '2026-12-15 10:00'
+    });
+  }
+  if (opts.writeNotes !== false) {
+    const json = JSON.stringify({ version: 1, items }, null, 2) + '\n';
+    fs.writeFileSync(path.join(projPath, '.project_notes.json'), opts.bom ? '\uFEFF' + json : json, 'utf8');
+  }
+  return { id: opts.id, path: projPath, folder };
+}
+
+const A_MAIN_REL = '03_AE合成工程/01_主工程文件/星河汽车_AE_主合成_V05_凯文.aep';
+const A_MAIN_NOTE = '主工程：最终合成输出\n第二行：客户确认版本';
+const A_C4D_REL = '04_CG三维工程/01_三维源工程/星河汽车_CG_产品镜头_V03_凯文.c4d';
+const A_ALT_REL = '03_AE合成工程/02_工程素材/星河汽车_AE_备选合成_V01_凯文.aep';
+const A_PR_REL = '02_PRO剪辑工程/01_主工程文件/星河汽车_PR_预告版_V02_凯文.prproj';
+const A_BL_REL = '04_CG三维工程/01_三维源工程/星河汽车_BL_灯光_V02_凯文.blend';
+
+const projA = makeProject({
+  id: 'P201', date: '20261218', client: '星河汽车', name: '星河汽车TVC',
+  bom: true,
+  entries: [
+    { rel: A_MAIN_REL, kind: 'AE', mark: 'main', note: A_MAIN_NOTE, updatedAt: '2026-12-17 09:00' },
+    { rel: A_C4D_REL, kind: 'C4D', mark: 'key', note: '重点镜头，客户确认版', updatedAt: '2026-12-16 10:00' },
+    { rel: A_ALT_REL, kind: 'AE', mark: '', note: '备选合成', updatedAt: '2026-12-15 11:00' },
+    { rel: A_PR_REL, kind: 'PR', mark: '', note: '预告版剪辑', updatedAt: '2026-12-14 12:00' },
+    { rel: A_BL_REL, kind: 'BL', mark: 'key', note: '', updatedAt: '2026-12-13 09:00' }
+  ]
+});
+
+const B_MAIN_REL = '03_AE合成工程/01_主工程文件/新岚科技_AE_主合成_V03_凯文.aep';
+const projB = makeProject({
+  id: 'P202', date: '20261217', client: '新岚科技', name: '新岚科技产品片',
+  entries: [
+    { rel: B_MAIN_REL, kind: 'AE', mark: 'main', note: 'B主工程备注', updatedAt: '2026-12-17 08:00' },
+    { rel: '04_CG三维工程/01_三维源工程/新岚科技_CG_产品渲染_V02_凯文.c4d', kind: 'C4D', mark: 'key', note: 'B重点渲染', updatedAt: '2026-12-16 08:00' }
+  ]
+});
+
+const projC = makeProject({
+  id: 'P203', date: '20261216', client: '空白客户', name: '空项目',
+  entries: []
+});
+
+const D_LONG_REL = '03_AE合成工程/01_主工程文件/超长项目名称_超长工程文件名_客户确认最终合成版本_V50_凯文.aep';
+const projD = makeProject({
+  id: 'P204', date: '20261215', client: '超长客户名称国际影视广告传媒集团有限公司', name: '超长项目名称用于验证悬浮球面板文字截断与高字号布局不溢出',
+  entries: [
+    {
+      rel: D_LONG_REL, kind: 'AE', mark: 'main',
+      note: '这是一条非常非常长的备注摘要用于验证最近备注单行省略与完整内容悬浮提示不会撑破面板布局' + '超长文本'.repeat(12),
+      updatedAt: '2026-12-13 09:00'
+    }
+  ]
+});
+
+function baseConfig(lastProjectPath) {
+  return {
+    projectsRoot: paths.root,
+    defaultAuthor: '凯文',
+    lastProjectPath,
+    defaultResolution: '1080p',
+    onboardingCompleted: true,
+    firstRunCompleted: true,
+    closeToTray: true,
+    globalShortcut: true,
+    ui: {
+      theme: 'light',
+      accent: 'jade',
+      fontFamily: 'default',
+      fontSize: 'standard',
+      density: 'standard',
+      motion: 'standard',
+      zoomScale: 100,
+      sidebarWidth: 240,
+      timeFormat: 'relative',
+      timeGroup: 'day',
+      navLayout: 'top',
+      cardCover: 'number'
+    }
+  };
+}
+fs.writeFileSync(path.join(paths.userDataMain, 'config.json'), JSON.stringify(baseConfig(projA.path), null, 2) + '\n', 'utf8');
+fs.writeFileSync(path.join(paths.userDataDpi, 'config.json'), JSON.stringify(baseConfig(projA.path), null, 2) + '\n', 'utf8');
+
+/* ---------------- Electron 启动 ---------------- */
+let electronPath;
+try { electronPath = require('electron'); } catch (e) {
+  console.error('[quicknote-reg] 未找到 electron，请先在 app/ 下执行 npm install');
+  process.exit(1);
+}
+if (typeof electronPath !== 'string') {
+  console.error('[quicknote-reg] 无法解析 electron 可执行文件路径（请用 node 运行本脚本）');
+  process.exit(1);
+}
+
+function cleanEnv(extra) {
+  const env = Object.assign({}, process.env);
+  for (const k of Object.keys(env)) if (/^PST_/.test(k)) delete env[k];
+  return Object.assign(env, extra);
+}
+
+function cleanArgs(args) {
+  return args.filter(a => typeof a === 'string' && !/^--force-device-scale-factor=/.test(a));
+}
+
+function runApp(label, mode, userDataDir, statusDir, extraArgs) {
+  log('--- ' + label + ' (' + mode + ') ---');
+  const startedAt = Date.now();
+  const reportPath = path.join(outDir, 'quicknote-reg-' + mode + '.json');
+  try { fs.unlinkSync(reportPath); } catch (e) {}
+  const argv = ['.'].concat(extraArgs || []);
+  const res = spawnSync(electronPath, argv, {
+    cwd: appDir,
+    env: cleanEnv({
+      PST_USER_DATA: userDataDir,
+      PST_E2E_ROOT: paths.root,
+      PST_TEST_ROOT: paths.root,
+      PST_CAPTURE_DIR: outDir,
+      PST_QUICKNOTE_REG: mode,
+      PST_QUICKNOTE_STATUS_DIR: statusDir,
+      PST_QUICKNOTE_STATUS_TTL_MS: '8000',
+      PST_QUICKNOTE_STATUS_POLL_MS: '200',
+      PST_QUICKNOTE_NO_OPEN: '1',
+      PST_TRAY_TEST_DEFAULT_SHORTCUT: TEST_DEFAULT_SHORTCUT
+    }),
+    stdio: 'inherit',
+    windowsHide: false,
+    timeout: 240000
+  });
+  const durationMs = Date.now() - startedAt;
+  log('exit=' + res.status + ' signal=' + (res.signal || '') + ' (' + durationMs + 'ms)');
+  let report = null;
+  try { report = JSON.parse(fs.readFileSync(reportPath, 'utf8')); } catch (e) { report = null; }
+  return {
+    ok: res.status === 0 && !res.signal,
+    status: res.status,
+    signal: res.signal || '',
+    error: res.error && res.error.message,
+    durationMs,
+    report,
+    reportPath
+  };
+}
+
+function fileSignature(p) {
+  try {
+    const st = fs.statSync(p);
+    const buf = fs.readFileSync(p);
+    return { exists: true, size: st.size, mtimeMs: st.mtimeMs, sha256: crypto.createHash('sha256').update(buf).digest('hex') };
+  } catch (e) {
+    return { exists: false };
+  }
+}
+function dirStatusSignature(dir) {
+  try {
+    const names = fs.readdirSync(dir).filter(n => /^current_engineering_/i.test(n)).sort();
+    return names.map(n => ({ name: n, sig: fileSignature(path.join(dir, n)) }));
+  } catch (e) {
+    return [];
+  }
+}
+
+const realAppDataDir = path.join(process.env.APPDATA || '', '项目规范助手');
+const realCfgPath = path.join(realAppDataDir, 'config.json');
+const beforeRealCfg = fileSignature(realCfgPath);
+const beforeRealStatus = dirStatusSignature(realAppDataDir);
+const beforeDefaults = fileSignature(path.join(paths.userDataMain, 'config.json'));
+
+const results = {};
+
+/* main */
+results.main = runApp('主回归：悬浮球/速记面板/上报/最近备注/导航/主题截图', 'main', paths.userDataMain, paths.statusMain, []);
+
+/* persist：复用 main 的 userData 验证悬浮球位置还原 */
+if (results.main.ok && results.main.report && results.main.report.pass === true) {
+  results.persist = runApp('重启持久化：悬浮球位置从 config.quicknoteBallPos 还原', 'persist', paths.userDataMain, paths.statusMain, []);
+} else {
+  results.persist = { ok: false, status: -1, report: { pass: false, failed: ['main 未通过，跳过 persist'], total: 0, passed: 0 }, durationMs: 0 };
+}
+
+/* 高 DPI 125% / 150% 真实启动 */
+results.dpi125 = runApp('高 DPI 125%：布局不溢出审计 + 截图', 'dpi', paths.userDataDpi, paths.statusDpi, ['--force-device-scale-factor=1.25']);
+results.dpi150 = runApp('高 DPI 150%：布局不溢出审计 + 截图', 'dpi', paths.userDataDpi, paths.statusDpi, ['--force-device-scale-factor=1.5']);
+
+/* ---------------- 退出后文件层校验 ---------------- */
+const afterRealCfg = fileSignature(realCfgPath);
+const afterRealStatus = dirStatusSignature(realAppDataDir);
+const realConfigUnchanged = JSON.stringify(beforeRealCfg) === JSON.stringify(afterRealCfg) && JSON.stringify(beforeRealStatus) === JSON.stringify(afterRealStatus);
+const cfgMain = (() => { try { return JSON.parse(fs.readFileSync(path.join(paths.userDataMain, 'config.json'), 'utf8')); } catch (e) { return null; } })();
+
+function readNotesFile(projPath) {
+  try {
+    const raw = fs.readFileSync(path.join(projPath, '.project_notes.json'), 'utf8');
+    const bom = raw.charCodeAt(0) === 0xFEFF;
+    const obj = JSON.parse(bom ? raw.slice(1) : raw);
+    return { raw, bom, obj };
+  } catch (e) { return null; }
+}
+
+const finalNotesA = readNotesFile(projA.path);
+const mainEng = finalNotesA && finalNotesA.obj.items.find(it => String(it.relPath).toLowerCase() === A_MAIN_REL.replace(/\//g, '\\').toLowerCase());
+const altEng = finalNotesA && finalNotesA.obj.items.find(it => String(it.relPath).toLowerCase() === A_ALT_REL.replace(/\//g, '\\').toLowerCase());
+const memoPathA = path.join(projA.path, '工程备忘.txt');
+const finalMemoA = fs.existsSync(memoPathA) ? fs.readFileSync(memoPathA, 'utf8') : '';
+const savedPos = cfgMain && cfgMain.quicknoteBallPos;
+
+const extraChecks = [];
+function extra(pass, name, detail) {
+  extraChecks.push({ name, pass: !!pass, detail: detail == null ? '' : String(detail) });
+}
+extra(realConfigUnchanged, '真实 %APPDATA%\\项目规范助手 配置/状态文件未被测试改动',
+  JSON.stringify({ config: beforeRealCfg, status: beforeRealStatus }));
+extra(!!savedPos && Number.isFinite(savedPos.x) && Number.isFinite(savedPos.y), 'config.quicknoteBallPos 已持久化悬浮球位置', JSON.stringify(savedPos));
+extra(finalNotesA && finalNotesA.bom === true, 'A 项目 .project_notes.json 写回后保留 BOM（格式校验通过）');
+extra(!!mainEng && mainEng.star === 'main' && typeof mainEng.note === 'string' && mainEng.note.indexOf(A_MAIN_NOTE) === 0 &&
+  !!mainEng.noteUpdatedAt && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(mainEng.noteUpdatedAt),
+  'A 主工程备注保留原多行内容 + 追加新行 + noteUpdatedAt 秒级时间戳',
+  mainEng && JSON.stringify({ note: mainEng.note, noteUpdatedAt: mainEng.noteUpdatedAt, updatedAt: mainEng.updatedAt }));
+extra(!!altEng && altEng.star === 'main' && altEng.noteUpdatedAt === '2026-12-15 11:00' &&
+  altEng.updatedAt && altEng.updatedAt !== '2026-12-15 11:00',
+  '只改标记时更新 updatedAt，但 noteUpdatedAt 保持旧时间（星标不改备注排序）',
+  altEng && JSON.stringify({ star: altEng.star, updatedAt: altEng.updatedAt, noteUpdatedAt: altEng.noteUpdatedAt }));
+extra(finalMemoA.indexOf('工程备忘') >= 0 && finalMemoA.indexOf('追加速记') >= 0, '工程备忘.txt 已随速记保存同步更新', finalMemoA.slice(0, 160));
+extra(fs.existsSync(path.join(projA.path, '.project_notes.json')), 'A 项目备注文件存在');
+
+/* ---------------- 汇总 ---------------- */
+function reportScreenshots(report) {
+  return (report && Array.isArray(report.screenshots)) ? report.screenshots : [];
+}
+const expectedShots = [
+  'quicknote-light-jade.png', 'quicknote-light-indigo.png', 'quicknote-light-graphite.png',
+  'quicknote-dark-jade.png', 'quicknote-dark-indigo.png', 'quicknote-dark-graphite.png',
+  'quicknote-dpi125.png', 'quicknote-dpi150.png'
+];
+const missingShots = expectedShots.filter(n => !fs.existsSync(path.join(outDir, n)));
+extra(missingShots.length === 0, '浅色/深色 × jade/indigo/graphite + 高 DPI 真实截图齐全', missingShots.join(','));
+
+let checksTotal = 0, checksPassed = 0;
+const suites = {};
+for (const [k, r] of Object.entries(results)) {
+  const rep = r.report || {};
+  const total = Number(rep.total) || 0;
+  const passed = Number(rep.passed) || 0;
+  const failed = Array.isArray(rep.failed) ? rep.failed.slice() : ['缺少报告'];
+  if (rep.pass !== true && failed.length === 0) failed.push('报告 pass=false');
+  if (!r.ok) failed.push('进程退出码=' + r.status + ' signal=' + r.signal);
+  suites[k] = {
+    exitOk: r.ok, status: r.status, signal: r.signal, durationMs: r.durationMs,
+    total, passed, failed,
+    reportPass: rep.pass === true,
+    reportPath: r.reportPath,
+    screenshots: reportScreenshots(rep)
+  };
+  checksTotal += total;
+  checksPassed += passed;
+}
+checksTotal += extraChecks.length;
+checksPassed += extraChecks.filter(c => c.pass).length;
+
+const appOk = Object.values(suites).every(s => s.exitOk && s.reportPass && s.total > 0 && s.passed === s.total && s.failed.length === 0);
+const extraOk = extraChecks.every(c => c.pass);
+const pass = appOk && extraOk && unsafeRoots.length === 0 && realConfigUnchanged;
+
+const summary = {
+  pass,
+  suite: 'quicknote-regression',
+  tempBase: base,
+  outDir,
+  testRootSafety: { checked: testRoots.length, unsafe: unsafeRoots.length },
+  suites,
+  extraChecks,
+  checksTotal,
+  checksPassed,
+  realAppData: { configPath: realCfgPath, before: beforeRealCfg, after: afterRealCfg, beforeStatus: beforeRealStatus, afterStatus: afterRealStatus, unchanged: realConfigUnchanged },
+  savedBallPos: savedPos || null,
+  finishedAt: new Date().toISOString()
+};
+fs.writeFileSync(path.join(outDir, 'quicknote-regression-summary.json'), JSON.stringify(summary, null, 2) + '\n', 'utf8');
+
+console.log('\n================ 悬浮球 + 当前工程速记面板回归结果 ================');
+for (const [k, v] of Object.entries(suites)) {
+  console.log((v.exitOk && v.reportPass && v.passed === v.total && v.failed.length === 0 ? 'PASS  ' : 'FAIL  ') + k + '  ' + v.passed + '/' + v.total + '  exit=' + v.status + ' (' + v.durationMs + 'ms)');
+  for (const f of v.failed) console.log('        - ' + f);
+}
+for (const c of extraChecks) console.log((c.pass ? 'PASS  ' : 'FAIL  ') + c.name + (c.pass ? '' : ' :: ' + c.detail));
+console.log('总计：' + checksPassed + '/' + checksTotal);
+console.log('真实用户配置/状态未变化：' + (realConfigUnchanged ? '是' : '否'));
+console.log('报告与截图目录：' + outDir);
+console.log('===============================================================');
+
+process.exit(pass ? 0 : 1);
