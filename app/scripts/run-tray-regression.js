@@ -12,6 +12,13 @@
  *   4) before-quit       X 隐藏后 app.quit()：真正退出不被托盘逻辑拦截（模拟更新重启）
  *   5) close-disabled    closeToTray=false：点 X 直接退出
  *   6) single-instance   X 隐藏后启动第二实例：第二实例退出，第一实例显示窗口
+ *   7) shortcut          自定义快捷键：录制生效 / 非法拒绝 / 冲突回退 / 恢复默认 / 开关保留 / 托盘文案
+ *   8) shortcut-restart  复用 shortcut 的 userData：重启后仍注册自定义快捷键；录制切页 / 失焦 / 关闭恢复
+ *
+ * 说明：若本机已安装版正在运行，会占用 Ctrl+Alt+P / Ctrl+Alt+Shift+P。
+ * 为稳定验证「默认快捷键」相关场景，临时 userData 下通过测试专用环境变量
+ * PST_TRAY_TEST_DEFAULT_SHORTCUT 把默认组合覆盖为未占用的 CommandOrControl+Alt+F11
+ * （生产代码未设置 PST_USER_DATA 时仍固定默认 CommandOrControl+Alt+P；纯 Node 单元测试验证真实默认值）。
  *
  * 报告输出到 screenshots/tray-quickopen/（可用 PST_TRAY_OUT 覆盖）。
  */
@@ -25,6 +32,8 @@ const { spawnSync } = require('child_process');
 const appDir = path.resolve(__dirname, '..');
 const repoDir = path.resolve(appDir, '..');
 const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+/* 测试专用默认快捷键覆盖：避开本机已安装版占用的 Ctrl+Alt+P / Ctrl+Alt+Shift+P。 */
+const TEST_DEFAULT_SHORTCUT = process.env.PST_TRAY_TEST_DEFAULT_SHORTCUT || 'CommandOrControl+Alt+F11';
 const base = process.env.PST_TRAY_REG_TEMP
   ? path.resolve(process.env.PST_TRAY_REG_TEMP)
   : path.join(os.tmpdir(), 'pst-tray-reg-' + stamp);
@@ -49,7 +58,8 @@ const paths = {
   userDataPersist: path.join(base, 'userdata-persist'),
   userDataBeforeQuit: path.join(base, 'userdata-before-quit'),
   userDataCloseOff: path.join(base, 'userdata-close-off'),
-  userDataSingle: path.join(base, 'userdata-single')
+  userDataSingle: path.join(base, 'userdata-single'),
+  userDataShortcut: path.join(base, 'userdata-shortcut')
 };
 for (const k of Object.keys(paths)) mkdirp(paths[k]);
 
@@ -84,6 +94,7 @@ writeConfig(paths.userDataPersist);
 writeConfig(paths.userDataBeforeQuit);
 writeConfig(paths.userDataCloseOff, { closeToTray: false });
 writeConfig(paths.userDataSingle);
+writeConfig(paths.userDataShortcut);
 
 let electronPath;
 try { electronPath = require('electron'); } catch (e) {
@@ -120,7 +131,8 @@ function runApp(label, mode, userDataDir, timeoutMs) {
       PST_USER_DATA: userDataDir,
       PST_E2E_ROOT: paths.emptyRoot,
       PST_CAPTURE_DIR: outDir,
-      PST_TRAY_REG: mode
+      PST_TRAY_REG: mode,
+      PST_TRAY_TEST_DEFAULT_SHORTCUT: TEST_DEFAULT_SHORTCUT
     }),
     stdio: 'inherit',
     windowsHide: false,
@@ -149,7 +161,8 @@ const beforeSummary = {
   persist: readConfig(paths.userDataPersist),
   beforeQuit: readConfig(paths.userDataBeforeQuit),
   closeOff: readConfig(paths.userDataCloseOff),
-  single: readConfig(paths.userDataSingle)
+  single: readConfig(paths.userDataSingle),
+  shortcut: readConfig(paths.userDataShortcut)
 };
 
 const results = {};
@@ -159,7 +172,9 @@ const runs = [
   ['persist2', '复用 userData 验证持久化并重新开启', 'persist-2', paths.userDataPersist],
   ['beforeQuit', 'X 隐藏后 app.quit() 真正退出不被拦截', 'before-quit', paths.userDataBeforeQuit],
   ['closeDisabled', 'closeToTray=false 点 X 直接退出', 'close-disabled', paths.userDataCloseOff],
-  ['singleInstance', '第二实例不启动第二份并显示已有窗口', 'single-instance', paths.userDataSingle]
+  ['singleInstance', '第二实例不启动第二份并显示已有窗口', 'single-instance', paths.userDataSingle],
+  ['shortcut', '自定义快捷键：录制 / 非法拒绝 / 冲突回退 / 恢复默认 / 开关保留 / 托盘文案', 'shortcut', paths.userDataShortcut],
+  ['shortcutRestart', '重启后仍注册自定义快捷键 + 录制切页 / 失焦 / 关闭恢复', 'shortcut-restart', paths.userDataShortcut]
 ];
 
 for (const [key, label, mode, userDataDir] of runs) {
@@ -186,6 +201,7 @@ const cfgPersist = readConfig(paths.userDataPersist) || {};
 const cfgBefore = readConfig(paths.userDataBeforeQuit) || {};
 const cfgCloseOff = readConfig(paths.userDataCloseOff) || {};
 const cfgSingle = readConfig(paths.userDataSingle) || {};
+const cfgShortcut = readConfig(paths.userDataShortcut) || {};
 
 const extraChecks = [];
 function extra(pass, name, detail) {
@@ -202,10 +218,13 @@ extra(cfgCloseOff.closeToTray === false,
   'close-disabled 用户配置：closeToTray 保持 false', JSON.stringify({ close: cfgCloseOff.closeToTray }));
 extra(cfgSingle.trayHintShown === true,
   'single-instance 用户配置：隐藏时记录首次提示', JSON.stringify({ hint: cfgSingle.trayHintShown }));
+extra(cfgShortcut.quickOpenShortcut === 'CommandOrControl+Alt+J' && cfgShortcut.globalShortcut === true && cfgShortcut.closeToTray !== false,
+  'shortcut 用户配置：保留最终自定义快捷键 CommandOrControl+Alt+J，全局快捷键开启且关闭到托盘保持开启',
+  JSON.stringify({ sc: cfgShortcut.quickOpenShortcut, gs: cfgShortcut.globalShortcut, close: cfgShortcut.closeToTray }));
 
 for (const r of Object.values(results)) {
   if (!r.report) continue;
-  if (r.mode === 'smoke' || r.mode === 'persist-1' || r.mode === 'persist-2' || r.mode === 'single-instance') {
+  if (r.mode === 'smoke' || r.mode === 'persist-1' || r.mode === 'persist-2' || r.mode === 'single-instance' || r.mode === 'shortcut' || r.mode === 'shortcut-restart') {
     if (r.report.expectNaturalExit !== 'tray-exit') extra(false, r.mode + '：报告应记录托盘退出的自然退出预期', r.report.expectNaturalExit);
   }
   if (r.mode === 'before-quit' && r.report.expectNaturalExit !== 'app-quit') extra(false, 'before-quit：报告应记录 app.quit 自然退出预期', r.report.expectNaturalExit);

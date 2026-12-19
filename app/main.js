@@ -228,6 +228,7 @@ function loadConfig() {
     closeToTray: desktop.closeToTray,
     globalShortcut: desktop.globalShortcut,
     trayHintShown: desktop.trayHintShown,
+    quickOpenShortcut: desktop.quickOpenShortcut,
     configPath: userConfigPath()
   };
 }
@@ -1613,6 +1614,7 @@ function buildState() {
       closeToTray: config.closeToTray,
       globalShortcut: config.globalShortcut,
       trayHintShown: config.trayHintShown,
+      quickOpenShortcut: config.quickOpenShortcut,
       ui: config.ui
     },
     desktop: trayController.getState(),
@@ -1803,6 +1805,19 @@ function createWindow() {
   mainWindow.on('closed', () => { mainWindow = null; });
   // 关闭（X）默认隐藏到托盘；托盘菜单「退出」/ before-quit / 更新重启等真正退出时放行。
   trayController.attachWindow(mainWindow);
+  // 录制快捷键期间若窗口失焦、关闭、刷新或渲染进程异常，立即结束录制并恢复原快捷键，
+  // 绝不让全局快捷键停留在未注册状态。
+  const cancelShortcutCapture = () => {
+    try { trayController.cancelShortcutCapture(); } catch (e) {}
+  };
+  mainWindow.on('blur', () => { if (trayController.isShortcutCaptureActive()) cancelShortcutCapture(); });
+  mainWindow.on('closed', cancelShortcutCapture);
+  try {
+    mainWindow.webContents.on('render-process-gone', cancelShortcutCapture);
+    mainWindow.webContents.on('did-start-navigation', (_e, _url, _isInPlace, isMainFrame) => {
+      if (isMainFrame) cancelShortcutCapture();
+    });
+  } catch (e) {}
   return mainWindow;
 }
 
@@ -3663,19 +3678,49 @@ function registerIpc() {
     catch (e) { return { ok: false, error: String(e && e.message || e) }; }
   });
 
-  // 保存「关闭按钮最小化到托盘」「全局快捷键」开关：写 config.json 并立即应用到托盘 / 快捷键
+  // 快捷键录制开始：临时注销当前全局快捷键，避免录制时按到旧组合把主窗口切走 / 触发快速打开。
+  ipcMain.handle('app:beginShortcutCapture', () => {
+    try { return { ok: true, desktop: trayController.beginShortcutCapture() }; }
+    catch (e) { return { ok: false, error: String(e && e.message || e), desktop: trayController.getState() }; }
+  });
+
+  // 快捷键录制取消：恢复注册原快捷键。
+  ipcMain.handle('app:endShortcutCapture', () => {
+    try { return { ok: true, desktop: trayController.endShortcutCapture() }; }
+    catch (e) { return { ok: false, error: String(e && e.message || e), desktop: trayController.getState() }; }
+  });
+
+  // 保存「关闭按钮最小化到托盘」「全局快捷键」开关与自定义快捷键：写 config.json 并立即应用。
   ipcMain.handle('app:setDesktopSettings', (_e, payload) => {
     try {
       const p = (payload && typeof payload === 'object' && !Array.isArray(payload)) ? payload : {};
       const cfg = readConfigObject();
       const next = trayQuickOpen.normalizeSettings(cfg);
-      if (Object.prototype.hasOwnProperty.call(p, 'closeToTray')) next.closeToTray = trayQuickOpen.parseBool(p.closeToTray, next.closeToTray);
-      if (Object.prototype.hasOwnProperty.call(p, 'globalShortcut')) next.globalShortcut = trayQuickOpen.parseBool(p.globalShortcut, next.globalShortcut);
-      cfg.closeToTray = next.closeToTray;
-      cfg.globalShortcut = next.globalShortcut;
-      saveConfigObject(cfg);
+      const hasShortcut = Object.prototype.hasOwnProperty.call(p, 'quickOpenShortcut');
+      const hasClose = Object.prototype.hasOwnProperty.call(p, 'closeToTray');
+      const hasGlobal = Object.prototype.hasOwnProperty.call(p, 'globalShortcut');
+      let appliedShortcut = '';
+      if (hasShortcut) {
+        // 先尝试应用新快捷键：被占用 / 无效时保持旧值，不把坏值写入 config.json。
+        const r = trayController.setShortcut(p.quickOpenShortcut);
+        if (!r || !r.ok) {
+          return {
+            ok: false,
+            code: (r && r.code) || 'error',
+            error: (r && r.error) || '快捷键设置失败',
+            desktop: trayController.getState()
+          };
+        }
+        appliedShortcut = r.accelerator || '';
+      }
+      if (hasClose) next.closeToTray = trayQuickOpen.parseBool(p.closeToTray, next.closeToTray);
+      if (hasGlobal) next.globalShortcut = trayQuickOpen.parseBool(p.globalShortcut, next.globalShortcut);
+      if (hasClose) cfg.closeToTray = next.closeToTray;
+      if (hasGlobal) cfg.globalShortcut = next.globalShortcut;
+      if (hasShortcut && appliedShortcut) cfg.quickOpenShortcut = appliedShortcut;
+      if (hasClose || hasGlobal || hasShortcut) saveConfigObject(cfg);
       trayController.applySettings();
-      return { ok: true, desktop: trayController.getState() };
+      return { ok: true, accelerator: appliedShortcut || undefined, desktop: trayController.getState() };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }

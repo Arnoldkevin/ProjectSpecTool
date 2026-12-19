@@ -241,7 +241,11 @@ var S = {
   pluginProgress: null,
   pluginResults: null,
   softwareIcons: null,
-  update: null
+  update: null,
+  shortcutRecording: false,
+  shortcutSaving: false,
+  shortcutPreview: '',
+  shortcutFeedback: null
 };
 
 var main = document.getElementById('main');
@@ -2202,12 +2206,24 @@ function desktopState(){
     globalShortcut: typeof d.globalShortcut === 'boolean' ? d.globalShortcut : (c.globalShortcut !== false),
     trayHintShown: typeof d.trayHintShown === 'boolean' ? d.trayHintShown : !!c.trayHintShown,
     shortcutLabel: d.shortcutLabel || 'Ctrl+Alt+P',
+    shortcutAccelerator: d.shortcutAccelerator || '',
+    shortcutConfiguredLabel: d.shortcutConfiguredLabel || d.shortcutLabel || 'Ctrl+Alt+P',
+    shortcutConfiguredAccelerator: d.shortcutConfiguredAccelerator || d.quickOpenShortcut || d.shortcutAccelerator || '',
+    defaultShortcutAccelerator: d.defaultShortcutAccelerator || 'CommandOrControl+Alt+P',
+    defaultShortcutLabel: d.defaultShortcutLabel || 'Ctrl+Alt+P',
+    shortcutConfigInvalid: !!d.shortcutConfigInvalid,
+    shortcutCaptureActive: !!d.shortcutCaptureActive,
     shortcutRegistered: typeof d.shortcutRegistered === 'boolean' ? d.shortcutRegistered : false,
     shortcutError: d.shortcutError || '',
     shortcutNotice: d.shortcutNotice || '',
     trayCreated: d.trayCreated !== false,
     platform: d.platform || ''
   };
+}
+function shortcutAccelLabel(accel, platform){
+  var mod = window.PstShortcutAccel;
+  if (mod && typeof mod.acceleratorLabel === 'function') return mod.acceleratorLabel(accel, platform || '');
+  return String(accel || '');
 }
 function desktopToggleHtml(act, checked, labelOn, labelOff){
   return '<button class="toggle" type="button" role="switch" data-act="' + esc(act) + '" aria-checked="' + (checked ? 'true' : 'false') + '">' +
@@ -2218,15 +2234,39 @@ function desktopToggleHtml(act, checked, labelOn, labelOff){
 function desktopSettingsCardHtml(){
   var d = desktopState();
   var label = d.shortcutLabel || 'Ctrl+Alt+P';
-  var statusKey = d.globalShortcut ? (d.shortcutRegistered ? 'registered' : 'failed') : 'off';
+  var configuredLabel = d.shortcutConfiguredLabel || label;
+  var configuredAccel = d.shortcutConfiguredAccelerator || '';
+  var defaultAccel = d.defaultShortcutAccelerator || 'CommandOrControl+Alt+P';
+  var defaultLabel = d.defaultShortcutLabel || shortcutAccelLabel(defaultAccel, d.platform) || 'Ctrl+Alt+P';
+  var recording = !!S.shortcutRecording;
+  var saving = !!S.shortcutSaving;
+  var statusKey = recording ? 'recording' : (d.globalShortcut ? (d.shortcutRegistered ? 'registered' : 'failed') : 'off');
   var statusCls = statusKey === 'registered' ? 'ok' : (statusKey === 'failed' ? 'miss' : 'blank');
-  var statusText = statusKey === 'registered' ? '已注册' : (statusKey === 'failed' ? '注册失败' : '已关闭');
+  var statusText = statusKey === 'recording' ? '录制中' : (statusKey === 'registered' ? '已注册' : (statusKey === 'failed' ? '注册失败' : '已关闭'));
   var shortcutNote = '';
   if (d.globalShortcut && !d.shortcutRegistered && d.shortcutError) {
     shortcutNote = '<span class="muted" style="font-size:var(--fs-xs2);width:100%">' + esc(d.shortcutError) + '</span>';
   } else if (d.globalShortcut && d.shortcutRegistered && d.shortcutNotice) {
     shortcutNote = '<span class="muted" style="font-size:var(--fs-xs2);width:100%;color:var(--warn,inherit)" data-shortcut-notice>' + esc(d.shortcutNotice) + '</span>';
   }
+  var configuredLine = '<span class="muted" style="font-size:var(--fs-xs2);width:100%" data-shortcut-configured>' +
+    (configuredLabel !== label
+      ? '已配置快捷键：' + esc(configuredLabel) + '；当前实际生效：' + esc(label)
+      : '已配置快捷键：' + esc(configuredLabel)) +
+  '</span>';
+  var recordHint = recording
+    ? '<span class="shortcut-rec-hint" data-shortcut-record-hint role="status" aria-live="assertive">' +
+        (S.shortcutPreview ? '当前按下：' + esc(S.shortcutPreview) + ' — ' : '') +
+        '请按下新的组合键…（Esc 取消）' +
+      '</span>'
+    : '';
+  var feedback = S.shortcutFeedback && S.shortcutFeedback.text
+    ? '<div class="notice ' + (S.shortcutFeedback.kind === 'err' ? 'err' : 'ok') + '" data-shortcut-feedback="' + esc(S.shortcutFeedback.kind || 'ok') + '" role="status" aria-live="polite">' +
+        ic(S.shortcutFeedback.kind === 'err' ? 'alert' : 'check', 14) + '<span>' + esc(S.shortcutFeedback.text) + '</span>' +
+      '</div>'
+    : '';
+  var isDefault = configuredAccel === defaultAccel || configuredLabel === defaultLabel;
+  var recordCls = recording ? 'btn primary sm' : 'btn sm';
   var trayNote = d.trayCreated ? '' : '<span class="pill miss">托盘不可用</span>';
   return '<section class="card" data-desktop-settings>' +
     '<div class="card-h"><div><div class="card-title">后台与快速打开</div>' +
@@ -2245,11 +2285,18 @@ function desktopSettingsCardHtml(){
     '<div class="formrow" data-desktop-row="globalShortcut">' +
       '<div class="k">全局快捷键</div>' +
       '<div class="formctl">' +
-        '<span class="pathinput desktop-key" data-shortcut-label>' + ic('brand', 13) + '<span>' + esc(label) + '</span></span>' +
+        '<span class="pathinput desktop-key' + (recording ? ' is-recording' : '') + '" data-shortcut-label data-shortcut-accelerator="' + esc(d.shortcutAccelerator || configuredAccel) + '">' + ic('brand', 13) + '<span>' + esc(label) + '</span></span>' +
+        '<button class="' + recordCls + '" type="button" data-act="shortcut-record" aria-pressed="' + (recording ? 'true' : 'false') + '"' + (saving ? ' disabled' : '') + '>' + esc(recording ? '录制中…（Esc 取消）' : (saving ? '正在应用…' : '修改快捷键')) + '</button>' +
+        '<button class="btn ghost sm" type="button" data-act="shortcut-reset"' + ((isDefault && !recording && !saving) ? ' disabled' : '') + '>恢复默认</button>' +
         desktopToggleHtml('toggle-global-shortcut', d.globalShortcut, '已开启', '已关闭') +
         '<span class="pill ' + statusCls + '" data-shortcut-status="' + statusKey + '">' + statusText + '</span>' +
+        recordHint +
+        feedback +
         shortcutNote +
-        '<span class="muted" style="font-size:var(--fs-xs2);width:100%">在任意程序下按 ' + esc(label) + ' 显示并聚焦主窗口；窗口已在前台时再按一次隐藏。默认 Ctrl+Alt+P，被其他程序占用时会自动改用备用组合 Ctrl+Alt+Shift+P；可在此启用或停用，退出时自动释放。</span>' +
+        configuredLine +
+        '<span class="muted" style="font-size:var(--fs-xs2);width:100%">在任意程序下按 ' + esc(label) + ' 显示并聚焦主窗口；窗口已在前台时再按一次隐藏。' +
+          (d.globalShortcut ? '' : '当前已关闭全局快捷键，重新开启后会按已配置的组合注册。') +
+          '默认 ' + esc(defaultLabel) + '；被其他程序占用时会自动尝试备用组合并在此提示。录制需包含至少一个修饰键（Ctrl / Alt / Shift）和一个主键。</span>' +
       '</div>' +
     '</div>' +
     '<div class="setrules">' +
@@ -2261,6 +2308,7 @@ function desktopSettingsCardHtml(){
 }
 async function setDesktopChoice(key, next){
   if (key !== 'closeToTray' && key !== 'globalShortcut') return;
+  S.shortcutFeedback = null;
   var payload = {};
   payload[key] = !!next;
   var r = null;
@@ -2281,6 +2329,144 @@ async function setDesktopChoice(key, next){
   else if (!next) toast('全局快捷键已关闭');
   else if (r.desktop && r.desktop.shortcutRegistered === false) toast('全局快捷键注册失败：' + (r.desktop.shortcutError || '可能已被其他程序占用'), true);
   else toast('全局快捷键已开启：' + ((r.desktop && r.desktop.shortcutLabel) || 'Ctrl+Alt+P'));
+}
+/* ---------- 全局快捷键录制 / 恢复默认 ---------- */
+var shortcutStarting = false;
+var shortcutCanceling = false;
+function setShortcutFeedback(kind, text){
+  S.shortcutFeedback = text ? { kind: kind || 'ok', text: String(text) } : null;
+}
+function focusShortcutControl(sel){
+  setTimeout(function(){
+    var el = document.querySelector(sel);
+    if (el && typeof el.focus === 'function') {
+      try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) {} }
+    }
+  }, 0);
+}
+async function startShortcutRecording(){
+  if (S.shortcutRecording || S.shortcutSaving || shortcutStarting) return;
+  shortcutStarting = true;
+  setShortcutFeedback(null);
+  S.shortcutPreview = '';
+  var r = null;
+  try { r = await window.api.beginShortcutCapture(); }
+  catch (e) { r = { ok:false, error: String(e && e.message || e) }; }
+  shortcutStarting = false;
+  if (!r || !r.ok) {
+    setShortcutFeedback('err', '无法进入录制：' + ((r && r.error) || '未知错误'));
+    render();
+    toast('无法进入录制状态，请重试', true);
+    return;
+  }
+  if (S.state && r.desktop) S.state.desktop = r.desktop;
+  S.shortcutRecording = true;
+  S.shortcutSaving = false;
+  render();
+  focusShortcutControl('[data-act="shortcut-record"]');
+}
+async function cancelShortcutRecording(opts){
+  if (!S.shortcutRecording || shortcutCanceling) return;
+  if (S.shortcutSaving) return;
+  shortcutCanceling = true;
+  S.shortcutRecording = false;
+  S.shortcutPreview = '';
+  var r = null;
+  try { r = await window.api.endShortcutCapture(); }
+  catch (e) { r = null; }
+  if (!r || !r.ok) {
+    try {
+      var st = await window.api.getDesktopState();
+      if (st && st.ok && st.desktop && S.state) S.state.desktop = st.desktop;
+    } catch (e2) {}
+  } else if (r.desktop && S.state) {
+    S.state.desktop = r.desktop;
+  }
+  shortcutCanceling = false;
+  if (!opts || !opts.silent) {
+    setShortcutFeedback('ok', '已取消录制，当前快捷键保持不变');
+    render();
+    focusShortcutControl('[data-act="shortcut-record"]');
+    toast('已取消录制快捷键');
+  } else {
+    render();
+  }
+}
+async function submitRecordedShortcut(accel){
+  if (!S.shortcutRecording || S.shortcutSaving) return;
+  S.shortcutSaving = true;
+  S.shortcutPreview = '';
+  var r = null;
+  var ipcError = '';
+  try { r = await window.api.setDesktopSettings({ quickOpenShortcut: accel }); }
+  catch (e) { r = null; ipcError = String(e && e.message || e); }
+  if (!r) {
+    // IPC 异常时兜底结束录制态，确保主进程恢复原快捷键。
+    try {
+      var endRes = await window.api.endShortcutCapture();
+      if (endRes && endRes.ok && endRes.desktop && S.state) S.state.desktop = endRes.desktop;
+    } catch (e2) {}
+    if (!ipcError) ipcError = '快捷键设置失败';
+  }
+  S.shortcutSaving = false;
+  S.shortcutRecording = false;
+  if (r && r.desktop && S.state) {
+    S.state.desktop = r.desktop;
+    if (r.ok) {
+      S.state.config = Object.assign({}, S.state.config || {});
+      S.state.config.quickOpenShortcut = r.desktop.quickOpenShortcut || accel;
+    }
+  }
+  if (r && r.ok) {
+    var lbl = shortcutAccelLabel(r.accelerator || accel, desktopState().platform);
+    setShortcutFeedback('ok', '快捷键已更新为 ' + lbl + '，已写入 config.json 并立即生效');
+    render();
+    focusShortcutControl('[data-act="shortcut-record"]');
+    toast('快捷键已更新为 ' + lbl);
+  } else {
+    var msg = (r && r.error) || ipcError || '快捷键设置失败';
+    setShortcutFeedback('err', msg);
+    render();
+    focusShortcutControl('[data-act="shortcut-record"]');
+    toast(msg, true);
+  }
+}
+async function resetDesktopShortcut(){
+  if (S.shortcutSaving || shortcutStarting) return;
+  if (S.shortcutRecording) {
+    await cancelShortcutRecording({ silent:true });
+  }
+  shortcutStarting = true;
+  S.shortcutSaving = true;
+  S.shortcutPreview = '';
+  var d = desktopState();
+  var target = d.defaultShortcutAccelerator || 'CommandOrControl+Alt+P';
+  var targetLabel = d.defaultShortcutLabel || shortcutAccelLabel(target, d.platform) || 'Ctrl+Alt+P';
+  render();
+  var r = null;
+  try { r = await window.api.setDesktopSettings({ quickOpenShortcut: target }); }
+  catch (e) { r = { ok:false, error: String(e && e.message || e) }; }
+  shortcutStarting = false;
+  S.shortcutSaving = false;
+  if (r && r.desktop && S.state) {
+    S.state.desktop = r.desktop;
+    if (r.ok) {
+      S.state.config = Object.assign({}, S.state.config || {});
+      S.state.config.quickOpenShortcut = r.desktop.quickOpenShortcut || target;
+    }
+  }
+  if (r && r.ok) {
+    setShortcutFeedback('ok', '已恢复默认快捷键 ' + targetLabel);
+    render();
+    focusShortcutControl('[data-act="shortcut-reset"]');
+    toast('已恢复默认快捷键 ' + targetLabel);
+  } else {
+    var msg = (r && r.error) || '恢复默认快捷键失败';
+    setShortcutFeedback('err', msg);
+    render();
+    focusShortcutControl('[data-act="shortcut-record"]');
+    toast(msg, true);
+  }
 }
 function updateStatusText(u){
   if (!u) return UPDATE_STATUS.idle;
@@ -3459,6 +3645,18 @@ document.addEventListener('click', async function(e){
   // 新建项目弹窗：点遮罩关闭（创建中不关闭）
   if (e.target && e.target.id === 'new-project-modal') { if (!S.newProj.busy) closeNewProjectModal(); return; }
 
+  // 快捷键录制态：再点「修改快捷键」取消录制；点击其它控件（切页 / 返回 / 开关等）先结束录制恢复原快捷键，再继续原操作。
+  if (S.shortcutRecording || S.shortcutSaving) {
+    var recBtn = e.target && e.target.closest ? e.target.closest('[data-act="shortcut-record"]') : null;
+    if (recBtn) {
+      e.preventDefault();
+      if (!S.shortcutSaving) await cancelShortcutRecording();
+      return;
+    }
+    if (S.shortcutSaving) { e.preventDefault(); return; }
+    await cancelShortcutRecording({ silent:true });
+  }
+
   var themeToggle = e.target.closest('#theme-toggle');
   if (themeToggle) { await toggleTheme(); return; }
 
@@ -3667,6 +3865,8 @@ document.addEventListener('click', async function(e){
     if (a === 'download-update') { await downloadUpdateFromUi(); return; }
     if (a === 'toggle-close-to-tray') { await setDesktopChoice('closeToTray', !desktopState().closeToTray); return; }
     if (a === 'toggle-global-shortcut') { await setDesktopChoice('globalShortcut', !desktopState().globalShortcut); return; }
+    if (a === 'shortcut-record') { await startShortcutRecording(); return; }
+    if (a === 'shortcut-reset') { await resetDesktopShortcut(); return; }
     if (a === 'restart-install') { toast('请关闭软件后运行下载好的安装包完成更新'); return; }
     if (a === 'ob-reopen') { openOnboarding(); return; }
     return;
@@ -3782,6 +3982,68 @@ document.addEventListener('compositionend', function(e){
     updateSettingsContent();
   }
 });
+/* ---------- 快捷键录制：捕获阶段拦截键盘，避免触发其它快捷键 / 搜索框快捷键 ---------- */
+function onShortcutRecordKeydown(e){
+  if (!S.shortcutRecording) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+  if (S.shortcutSaving) return;
+  if (e.repeat) return;
+  if (e.key === 'Escape' || e.key === 'Esc') {
+    cancelShortcutRecording();
+    return;
+  }
+  var mod = window.PstShortcutAccel;
+  if (!mod || typeof mod.acceleratorFromEvent !== 'function') {
+    S.shortcutRecording = false;
+    S.shortcutPreview = '';
+    setShortcutFeedback('err', '快捷键模块未加载，无法录制');
+    try { window.api.endShortcutCapture(); } catch (err) {}
+    render();
+    toast('快捷键模块未加载，无法录制', true);
+    return;
+  }
+  var res = mod.acceleratorFromEvent(e);
+  if (res && res.ok) {
+    submitRecordedShortcut(res.accelerator);
+    return;
+  }
+  if (res && res.code === 'modifier-only') {
+    S.shortcutPreview = res.preview || '';
+    var hintEl = document.querySelector('[data-shortcut-record-hint]');
+    if (hintEl) {
+      hintEl.textContent = (S.shortcutPreview ? '当前按下：' + S.shortcutPreview + ' — ' : '') + '仅修饰键无效，请继续按下主键（Esc 取消）';
+      hintEl.classList.add('is-err');
+    }
+    return;
+  }
+  if (res && res.code === 'escape') {
+    cancelShortcutRecording();
+    return;
+  }
+  setShortcutFeedback('err', (res && res.error) || '不支持的按键，请换一组组合键');
+  render();
+  focusShortcutControl('[data-act="shortcut-record"]');
+}
+function onShortcutRecordKeyup(e){
+  if (!S.shortcutRecording && !S.shortcutSaving) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+}
+window.addEventListener('keydown', onShortcutRecordKeydown, true);
+window.addEventListener('keyup', onShortcutRecordKeyup, true);
+window.addEventListener('blur', function(){
+  if (S.shortcutRecording && !S.shortcutSaving) cancelShortcutRecording({ silent:true });
+});
+window.addEventListener('beforeunload', function(){
+  if (S.shortcutRecording) { try { window.api.endShortcutCapture(); } catch (e) {} }
+});
+window.addEventListener('pagehide', function(){
+  if (S.shortcutRecording) { try { window.api.endShortcutCapture(); } catch (e) {} }
+});
+
 document.addEventListener('keydown', function(e){
   if (e.key === 'Escape' && newProjectModalOpen()) {
     e.preventDefault();
@@ -3999,18 +4261,43 @@ window.__pst = {
     }
     var statusEl = card.querySelector('[data-shortcut-status]');
     var labelEl = card.querySelector('[data-shortcut-label]');
+    var recBtn = card.querySelector('[data-act="shortcut-record"]');
+    var resetBtn = card.querySelector('[data-act="shortcut-reset"]');
+    var hintEl = card.querySelector('[data-shortcut-record-hint]');
+    var fbEl = card.querySelector('[data-shortcut-feedback]');
+    var cfgEl = card.querySelector('[data-shortcut-configured]');
     return {
       present: true,
       closeToTray: sw('toggle-close-to-tray'),
       globalShortcut: sw('toggle-global-shortcut'),
       shortcutLabel: labelEl ? labelEl.textContent.trim() : '',
+      shortcutAccelerator: labelEl ? (labelEl.getAttribute('data-shortcut-accelerator') || '') : '',
       shortcutStatus: statusEl ? (statusEl.getAttribute('data-shortcut-status') || '') : '',
       shortcutStatusText: statusEl ? statusEl.textContent.trim() : '',
       shortcutNotice: card.querySelector('[data-shortcut-notice]') ? card.querySelector('[data-shortcut-notice]').textContent.trim() : '',
+      shortcutConfigured: cfgEl ? cfgEl.textContent.trim() : '',
+      recordButton: recBtn ? {
+        text: recBtn.textContent.trim(),
+        pressed: recBtn.getAttribute('aria-pressed') === 'true',
+        disabled: !!recBtn.disabled,
+        focused: document.activeElement === recBtn
+      } : null,
+      resetButton: resetBtn ? {
+        text: resetBtn.textContent.trim(),
+        disabled: !!resetBtn.disabled
+      } : null,
+      recordingHint: hintEl ? hintEl.textContent.trim() : '',
+      feedback: fbEl ? {
+        kind: fbEl.getAttribute('data-shortcut-feedback') || '',
+        text: fbEl.textContent.trim()
+      } : null,
       trayNote: card.querySelector('.card-h .pill') ? card.querySelector('.card-h .pill').textContent.trim() : '',
       text: card.textContent
     };
   },
+  shortcutRecording: function(){ return !!S.shortcutRecording; },
+  shortcutPreview: function(){ return S.shortcutPreview || ''; },
+  shortcutFeedback: function(){ return S.shortcutFeedback ? Object.assign({}, S.shortcutFeedback) : null; },
   closeButtonInfo: function(){
     var b = document.getElementById('win-close');
     return b ? { title: b.title || '', label: b.getAttribute('aria-label') || '' } : null;

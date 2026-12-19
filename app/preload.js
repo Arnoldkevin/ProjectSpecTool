@@ -41,6 +41,8 @@ contextBridge.exposeInMainWorld('api', {
   windowControl: (action) => ipcRenderer.send('win:control', action),
   getDesktopState: () => ipcRenderer.invoke('app:getDesktopState'),
   setDesktopSettings: (payload) => ipcRenderer.invoke('app:setDesktopSettings', payload || {}),
+  beginShortcutCapture: () => ipcRenderer.invoke('app:beginShortcutCapture'),
+  endShortcutCapture: () => ipcRenderer.invoke('app:endShortcutCapture'),
   getPluginStatus: (force) => ipcRenderer.invoke('app:getPluginStatus', force),
   getSoftwareIcons: (opts) => ipcRenderer.invoke('app:getSoftwareIcons', opts || {}),
   deployPlugins: (payload) => ipcRenderer.invoke('app:deployPlugins', payload),

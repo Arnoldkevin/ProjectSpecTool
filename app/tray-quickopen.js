@@ -3,16 +3,32 @@
 /* 后台驻留与快速打开：
  *  - 关闭窗口（X）默认隐藏到系统托盘并在后台继续运行，只有托盘菜单「退出」才真正退出；
  *  - 托盘图标单击显示 / 隐藏主窗口，双击始终显示并聚焦；
- *  - 全局快捷键（默认 Ctrl+Alt+P）显示 / 聚焦主窗口，窗口已在前台时再按一次隐藏；
+ *  - 全局快捷键（默认 Ctrl+Alt+P，可在「设置 → 关于 → 后台与快速打开」自定义录制）显示 / 聚焦主窗口，
+ *    窗口已在前台时再按一次隐藏；被占用时按候选链自动回退并提示，配置保持不变；
  *  - 首次关闭到托盘时弹一次托盘气泡（或系统通知），说明仍在后台与从哪里退出；
  *  - 单实例由 main.js 的 app.requestSingleInstanceLock + second-instance 负责，收到第二实例时调用这里 showWindow()。
  *
  * 本模块不直接 require('electron')，所有能力通过依赖注入传入，便于在纯 Node 下做单元测试。
  */
 
-const ACCELERATOR = 'CommandOrControl+Alt+P';
+const shortcutAccel = require('./renderer/shortcut-accelerator');
+
+/* 自动化测试专用：临时 userData 下可用 PST_TRAY_TEST_DEFAULT_SHORTCUT 覆盖默认组合，
+ * 避免已安装应用占用 Ctrl+Alt+P / Ctrl+Alt+Shift+P 导致回归无法验证默认行为。
+ * 正常运行（未设置 PST_USER_DATA）始终使用标准默认 CommandOrControl+Alt+P。 */
+function resolveDefaultAccelerator() {
+  const raw = process.env.PST_TRAY_TEST_DEFAULT_SHORTCUT;
+  if (raw && process.env.PST_USER_DATA) {
+    const parsed = shortcutAccel.normalizeAccelerator(raw);
+    if (parsed.ok) return parsed.accelerator;
+  }
+  return shortcutAccel.DEFAULT_ACCELERATOR;
+}
+
+const ACCELERATOR = resolveDefaultAccelerator();
+const FALLBACK_ACCELERATOR = shortcutAccel.withShift(ACCELERATOR) || 'CommandOrControl+Alt+Shift+P';
 // 默认组合被其他程序占用时，自动尝试的备用组合（设置页会显示实际生效的组合）。
-const SHORTCUT_CANDIDATES = [ACCELERATOR, 'CommandOrControl+Alt+Shift+P'];
+const SHORTCUT_CANDIDATES = [ACCELERATOR, FALLBACK_ACCELERATOR];
 const TRAY_TOOLTIP = '项目规范助手 · 点击显示 / 隐藏窗口，右键退出';
 const TRAY_HINT = {
   title: '项目规范助手仍在后台运行',
@@ -29,28 +45,36 @@ function parseBool(v, fallback) {
   return !!fallback;
 }
 
+function normalizeStoredShortcut(raw) {
+  if (raw === undefined || raw === null) {
+    return { value: ACCELERATOR, invalid: false, raw: '' };
+  }
+  const parsed = shortcutAccel.normalizeAccelerator(raw);
+  if (parsed.ok) return { value: parsed.accelerator, invalid: false, raw: '' };
+  return { value: ACCELERATOR, invalid: true, raw: String(raw) };
+}
+
 /* 写入 config.json 的桌面端设置（顶层字段，与 config.ui 外观设置分开）：
- *   closeToTray     关闭按钮最小化到托盘，默认开启
- *   globalShortcut  全局快捷键开关，默认开启
- *   trayHintShown   首次关闭到托盘提示是否已展示，默认否
+ *   closeToTray        关闭按钮最小化到托盘，默认开启
+ *   globalShortcut     全局快捷键开关，默认开启
+ *   trayHintShown      首次关闭到托盘提示是否已展示，默认否
+ *   quickOpenShortcut  快速打开全局快捷键（Electron Accelerator 字符串），默认 CommandOrControl+Alt+P
  */
 function normalizeSettings(raw) {
   const c = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+  const shortcut = normalizeStoredShortcut(c.quickOpenShortcut);
   return {
     closeToTray: parseBool(c.closeToTray, true),
     globalShortcut: parseBool(c.globalShortcut, true),
-    trayHintShown: parseBool(c.trayHintShown, false)
+    trayHintShown: parseBool(c.trayHintShown, false),
+    quickOpenShortcut: shortcut.value,
+    quickOpenShortcutInvalid: shortcut.invalid,
+    quickOpenShortcutRaw: shortcut.raw
   };
 }
 
 function acceleratorLabel(accel, platform) {
-  const parts = String(accel || ACCELERATOR).split('+').map(s => s.trim()).filter(Boolean);
-  const map = {
-    CommandOrControl: platform === 'darwin' ? 'Command' : 'Ctrl',
-    CmdOrCtrl: platform === 'darwin' ? 'Command' : 'Ctrl',
-    Control: 'Ctrl'
-  };
-  return parts.map(p => map[p] || p).join('+');
+  return shortcutAccel.acceleratorLabel(accel || ACCELERATOR, platform);
 }
 
 /* 托盘图标候选路径：开发模式在 app 目录，打包后在 app.asar 内或 asar.unpacked / resources。
@@ -111,12 +135,18 @@ function createTrayController(opts) {
   let shortcutRegistered = false;
   let shortcutError = '';
   let shortcutNotice = '';
-  let currentAccelerator = SHORTCUT_CANDIDATES[0];
+  let shortcutConfigInvalid = false;
+  let shortcutConfigRaw = '';
+  let configuredAccelerator = ACCELERATOR;
+  let appliedConfigured = '';
+  let currentAccelerator = ACCELERATOR;
+  let captureActive = false;
   let quitting = false;
   let initialized = false;
   let pendingShow = false;
   let hintAttempts = 0;
   let lastHint = '';
+  let lastHintContent = '';
   let lastHintMethod = 'none';
   let createdTrayCount = 0;
   let secondInstanceCount = 0;
@@ -125,8 +155,24 @@ function createTrayController(opts) {
   let lastMenuTemplate = [];
   const attachedWindows = typeof WeakSet === 'function' ? new WeakSet() : null;
 
+  function displayLabel(accel) {
+    return acceleratorLabel(accel || configuredAccelerator, platform);
+  }
+
+  function defaultShortcutLabel() {
+    return displayLabel(ACCELERATOR);
+  }
+
   function settingsNow() {
     return normalizeSettings(readSettings());
+  }
+
+  function syncSettingsFrom(settings) {
+    const s = settings || settingsNow();
+    configuredAccelerator = s.quickOpenShortcut || ACCELERATOR;
+    shortcutConfigInvalid = !!s.quickOpenShortcutInvalid;
+    shortcutConfigRaw = s.quickOpenShortcutRaw || '';
+    return s;
   }
 
   function loadTrayIcon() {
@@ -159,11 +205,35 @@ function createTrayController(opts) {
   }
 
   function buildMenuTemplate() {
+    const toggle = { label: TRAY_MENU_LABELS.toggle, click: () => { toggleWindow(); } };
+    if (shortcutRegistered && currentAccelerator) {
+      // 只用于右键菜单显示当前快捷键（不重复注册，实际全局注册由 globalShortcut 负责）。
+      toggle.accelerator = currentAccelerator;
+      toggle.registerAccelerator = false;
+    }
     return [
-      { label: TRAY_MENU_LABELS.toggle, click: () => { toggleWindow(); } },
+      toggle,
       { type: 'separator' },
       { label: TRAY_MENU_LABELS.quit, click: () => { quitApp(); } }
     ];
+  }
+
+  function applyTrayPresentation() {
+    const label = shortcutRegistered ? displayLabel(currentAccelerator) : displayLabel(configuredAccelerator);
+    const tooltip = shortcutRegistered
+      ? ('项目规范助手 · 快速打开 ' + label + ' · 点击显示 / 隐藏窗口，右键退出')
+      : TRAY_TOOLTIP;
+    lastTooltip = tooltip;
+    if (tray && !isTrayGone(tray) && typeof tray.setTooltip === 'function') {
+      try { tray.setTooltip(tooltip); } catch (e) {}
+    }
+    lastMenuTemplate = buildMenuTemplate();
+    try {
+      if (tray && !isTrayGone(tray) && Menu && typeof Menu.buildFromTemplate === 'function') {
+        const menu = Menu.buildFromTemplate(lastMenuTemplate);
+        if (menu && typeof tray.setContextMenu === 'function') tray.setContextMenu(menu);
+      }
+    } catch (e) {}
   }
 
   function wireTrayEvents(t) {
@@ -199,6 +269,7 @@ function createTrayController(opts) {
         if (menu && typeof t.setContextMenu === 'function') t.setContextMenu(menu);
       } catch (e) {}
       wireTrayEvents(t);
+      applyTrayPresentation();
       return t;
     } catch (e) {
       warn('[tray] 创建托盘失败：' + (e && e.message || e));
@@ -278,18 +349,28 @@ function createTrayController(opts) {
     return true;
   }
 
+  const shortcutHandler = () => { toggleWindow(); };
+
+  function hintContentForCurrent() {
+    if (!shortcutRegistered) return TRAY_HINT.content;
+    const label = displayLabel(currentAccelerator);
+    return '程序仍在后台运行：点击托盘图标或按 ' + label + ' 可重新打开窗口；右键托盘图标选择「退出」可完全关闭。';
+  }
+
   function showFirstHintOnce() {
     const settings = settingsNow();
     if (settings.trayHintShown) return false;
     hintAttempts++;
     lastHint = TRAY_HINT.title;
+    const content = hintContentForCurrent();
+    lastHintContent = content;
     let method = 'none';
     try {
       if (tray && !isTrayGone(tray) && typeof tray.displayBalloon === 'function') {
         tray.displayBalloon({
           iconType: 'info',
           title: TRAY_HINT.title,
-          content: TRAY_HINT.content
+          content: content
         });
         method = 'balloon';
       }
@@ -301,7 +382,7 @@ function createTrayController(opts) {
         if (typeof Notification === 'function') {
           const supported = typeof Notification.isSupported === 'function' ? !!Notification.isSupported() : true;
           if (supported) {
-            const n = new Notification({ title: TRAY_HINT.title, body: TRAY_HINT.content, silent: true });
+            const n = new Notification({ title: TRAY_HINT.title, body: content, silent: true });
             if (n && typeof n.show === 'function') {
               n.show();
               method = 'notification';
@@ -326,6 +407,8 @@ function createTrayController(opts) {
     }
     win.on('close', (event) => {
       if (quitting) return;
+      // 关闭窗口时若正处于快捷键录制态，先结束录制并恢复原快捷键，避免停留在未注册状态。
+      if (captureActive) endShortcutCapture();
       const settings = settingsNow();
       if (!settings.closeToTray) return;
       if (!tray || isTrayGone(tray)) ensureTray();
@@ -341,59 +424,129 @@ function createTrayController(opts) {
     return true;
   }
 
-  function registerShortcut() {
-    if (shortcutRegistered) return true;
-    if (!globalShortcut || typeof globalShortcut.register !== 'function') {
-      shortcutRegistered = false;
-      shortcutError = '当前环境不支持全局快捷键';
-      return false;
-    }
-    const reasons = [];
-    for (const cand of SHORTCUT_CANDIDATES) {
-      try {
-        const ok = globalShortcut.register(cand, () => { toggleWindow(); });
-        if (ok) {
-          shortcutRegistered = true;
-          currentAccelerator = cand;
-          shortcutError = '';
-          if (cand !== SHORTCUT_CANDIDATES[0]) {
-            shortcutNotice = '默认快捷键 ' + acceleratorLabel(SHORTCUT_CANDIDATES[0], platform) + ' 已被其他程序占用，已自动改用 ' + acceleratorLabel(cand, platform);
-          } else {
-            shortcutNotice = '';
-          }
-          return true;
-        }
-        reasons.push(acceleratorLabel(cand, platform) + ' 可能已被其他程序占用');
-      } catch (e) {
-        reasons.push(acceleratorLabel(cand, platform) + ' 注册失败：' + (e && e.message || e));
-      }
-    }
-    shortcutRegistered = false;
-    shortcutNotice = '';
-    shortcutError = '快捷键注册失败：' + reasons.join('；');
+  function isAcceleratorRegistered(accel) {
+    try {
+      if (globalShortcut && typeof globalShortcut.isRegistered === 'function') return !!globalShortcut.isRegistered(accel);
+    } catch (e) {}
     return false;
   }
 
-  function unregisterShortcut() {
+  function unregisterCurrentInternal() {
     try {
       if (globalShortcut && typeof globalShortcut.unregister === 'function') {
-        let isReg = false;
-        try {
-          if (typeof globalShortcut.isRegistered === 'function') isReg = !!globalShortcut.isRegistered(currentAccelerator);
-        } catch (e) {}
+        const isReg = isAcceleratorRegistered(currentAccelerator);
         if (shortcutRegistered || isReg) globalShortcut.unregister(currentAccelerator);
       }
     } catch (e) {}
     shortcutRegistered = false;
   }
 
+  function registerCandidate(cand) {
+    try {
+      const ok = globalShortcut.register(cand, shortcutHandler);
+      if (ok) return { ok: true };
+      return { ok: false, reason: displayLabel(cand) + ' 可能已被其他程序占用' };
+    } catch (e) {
+      return { ok: false, reason: displayLabel(cand) + ' 注册失败：' + (e && e.message || e) };
+    }
+  }
+
+  function buildCandidates(configured) {
+    const list = [];
+    const add = (a) => { if (a && list.indexOf(a) < 0) list.push(a); };
+    add(configured);
+    add(shortcutAccel.withShift(configured));
+    for (const c of SHORTCUT_CANDIDATES) add(c);
+    return list;
+  }
+
+  function invalidConfigWarning() {
+    if (!shortcutConfigInvalid) return '';
+    const rawLabel = shortcutConfigRaw === '' ? '（空）' : shortcutConfigRaw;
+    return '配置中的快捷键「' + rawLabel + '」无效，已回退默认 ' + defaultShortcutLabel() + '（配置保持不变）';
+  }
+
+  function buildNotice(effective) {
+    const parts = [];
+    if (shortcutConfigInvalid) {
+      const rawLabel = shortcutConfigRaw === '' ? '（空）' : shortcutConfigRaw;
+      parts.push('配置中的快捷键「' + rawLabel + '」无效，已回退默认 ' + defaultShortcutLabel() + '（配置保持不变）');
+    }
+    if (effective !== configuredAccelerator) {
+      if (!shortcutConfigInvalid) {
+        if (configuredAccelerator === ACCELERATOR) {
+          parts.push('默认快捷键 ' + displayLabel(configuredAccelerator) + ' 已被其他程序占用，已自动改用 ' + displayLabel(effective));
+        } else {
+          parts.push('已配置的快捷键 ' + displayLabel(configuredAccelerator) + ' 已被其他程序占用，已自动改用 ' + displayLabel(effective) + '（配置保持不变）');
+        }
+      } else {
+        parts.push('默认组合被占用，已自动改用 ' + displayLabel(effective) + '（配置保持不变）');
+      }
+    }
+    return parts.join('；');
+  }
+
+  function registerShortcutChain() {
+    if (captureActive) return false;
+    if (!globalShortcut || typeof globalShortcut.register !== 'function') {
+      shortcutRegistered = false;
+      currentAccelerator = configuredAccelerator;
+      shortcutError = '当前环境不支持全局快捷键';
+      shortcutNotice = invalidConfigWarning();
+      appliedConfigured = configuredAccelerator;
+      return false;
+    }
+    const candidates = buildCandidates(configuredAccelerator);
+    const reasons = [];
+    for (const cand of candidates) {
+      const res = registerCandidate(cand);
+      if (res.ok) {
+        shortcutRegistered = true;
+        currentAccelerator = cand;
+        shortcutError = '';
+        shortcutNotice = buildNotice(cand);
+        appliedConfigured = configuredAccelerator;
+        return true;
+      }
+      reasons.push(res.reason);
+    }
+    shortcutRegistered = false;
+    currentAccelerator = configuredAccelerator;
+    shortcutNotice = invalidConfigWarning();
+    shortcutError = '快捷键注册失败：' + reasons.join('；');
+    appliedConfigured = configuredAccelerator;
+    return false;
+  }
+
+  // 兼容旧调用：按当前配置重新注册（启动 / 重新开启时走候选链）。
+  function registerShortcut() {
+    if (shortcutRegistered) return true;
+    syncSettingsFrom(settingsNow());
+    const ok = registerShortcutChain();
+    applyTrayPresentation();
+    return ok;
+  }
+
+  function unregisterShortcut() {
+    unregisterCurrentInternal();
+    applyTrayPresentation();
+  }
+
   function init() {
     if (initialized) return getState();
     initialized = true;
     ensureTray();
-    const settings = settingsNow();
-    if (settings.globalShortcut) registerShortcut();
-    else unregisterShortcut();
+    const settings = syncSettingsFrom(settingsNow());
+    if (settings.globalShortcut) {
+      registerShortcutChain();
+    } else {
+      unregisterCurrentInternal();
+      currentAccelerator = configuredAccelerator;
+      shortcutError = '';
+      shortcutNotice = invalidConfigWarning();
+      appliedConfigured = configuredAccelerator;
+    }
+    applyTrayPresentation();
     if (pendingShow) {
       pendingShow = false;
       showWindow();
@@ -402,21 +555,192 @@ function createTrayController(opts) {
   }
 
   function applySettings() {
-    const settings = settingsNow();
-    if (settings.globalShortcut) registerShortcut();
-    else unregisterShortcut();
+    const settings = syncSettingsFrom(settingsNow());
+    if (captureActive) {
+      // 录制期间保持未注册，等取消 / 保存后恢复。
+      if (!settings.globalShortcut) {
+        unregisterCurrentInternal();
+        currentAccelerator = configuredAccelerator;
+        shortcutError = '';
+        shortcutNotice = invalidConfigWarning();
+      }
+      if (!tray || isTrayGone(tray)) ensureTray();
+      applyTrayPresentation();
+      return getState();
+    }
+    if (!settings.globalShortcut) {
+      unregisterCurrentInternal();
+      currentAccelerator = configuredAccelerator;
+      shortcutError = '';
+      shortcutNotice = invalidConfigWarning();
+      appliedConfigured = configuredAccelerator;
+    } else if (shortcutRegistered && appliedConfigured === configuredAccelerator && !shortcutConfigInvalid) {
+      // 已按同一配置注册成功（例如 setShortcut 成功后主进程写入 config 再调用 applySettings）：保持。
+    } else {
+      unregisterCurrentInternal();
+      appliedConfigured = '';
+      registerShortcutChain();
+    }
     if (!tray || isTrayGone(tray)) ensureTray();
+    applyTrayPresentation();
     return getState();
+  }
+
+  function beginShortcutCapture() {
+    if (captureActive) return getState();
+    syncSettingsFrom(settingsNow());
+    captureActive = true;
+    unregisterCurrentInternal();
+    // 保留 currentAccelerator 作为旧的生效组合，取消录制 / 注册失败时恢复。
+    if (!shortcutRegistered && !settingsNow().globalShortcut) currentAccelerator = configuredAccelerator;
+    applyTrayPresentation();
+    return getState();
+  }
+
+  function endShortcutCapture() {
+    if (!captureActive) return getState();
+    captureActive = false;
+    const settings = syncSettingsFrom(settingsNow());
+    if (settings.globalShortcut) {
+      if (shortcutRegistered && appliedConfigured === configuredAccelerator && !shortcutConfigInvalid) {
+        // 已在录制后保存成功并注册，保持。
+      } else {
+        if (shortcutRegistered) unregisterCurrentInternal();
+        appliedConfigured = '';
+        shortcutRegistered = false;
+        registerShortcutChain();
+      }
+    } else {
+      unregisterCurrentInternal();
+      currentAccelerator = configuredAccelerator;
+      shortcutError = '';
+      shortcutNotice = invalidConfigWarning();
+      appliedConfigured = configuredAccelerator;
+    }
+    applyTrayPresentation();
+    return getState();
+  }
+
+  function cancelShortcutCapture() {
+    return endShortcutCapture();
+  }
+
+  /* 用户显式设置新快捷键：先注销旧组合再注册新组合；
+   * 注册失败时恢复旧组合（旧不可用再尝试候选链），不改变配置（由 main.js 决定是否写盘）。 */
+  function setShortcut(input) {
+    const parsed = shortcutAccel.normalizeAccelerator(input);
+    if (!parsed.ok) {
+      return {
+        ok: false,
+        code: parsed.code || 'invalid',
+        error: parsed.error || '快捷键格式无效',
+        desktop: getState()
+      };
+    }
+    const cand = parsed.accelerator;
+    const settings = settingsNow();
+    const prev = {
+      configured: configuredAccelerator,
+      invalid: shortcutConfigInvalid,
+      raw: shortcutConfigRaw,
+      current: currentAccelerator,
+      registered: shortcutRegistered,
+      error: shortcutError,
+      notice: shortcutNotice,
+      appliedConfigured: appliedConfigured
+    };
+    const wasCapture = captureActive;
+    captureActive = false;
+
+    if (!settings.globalShortcut || !globalShortcut || typeof globalShortcut.register !== 'function') {
+      unregisterCurrentInternal();
+      configuredAccelerator = cand;
+      shortcutConfigInvalid = false;
+      shortcutConfigRaw = '';
+      currentAccelerator = cand;
+      shortcutRegistered = false;
+      appliedConfigured = cand;
+      if (settings.globalShortcut) {
+        shortcutError = '当前环境不支持全局快捷键';
+        shortcutNotice = '';
+      } else {
+        shortcutError = '';
+        shortcutNotice = '';
+      }
+      applyTrayPresentation();
+      return { ok: true, accelerator: cand, registered: false, desktop: getState() };
+    }
+
+    // 先注销旧快捷键（录制期间已经注销也没关系，避免残留）。
+    unregisterCurrentInternal();
+    const res = registerCandidate(cand);
+    if (res.ok) {
+      configuredAccelerator = cand;
+      shortcutConfigInvalid = false;
+      shortcutConfigRaw = '';
+      currentAccelerator = cand;
+      shortcutRegistered = true;
+      shortcutError = '';
+      shortcutNotice = '';
+      appliedConfigured = cand;
+      applyTrayPresentation();
+      return { ok: true, accelerator: cand, registered: true, desktop: getState() };
+    }
+
+    // 注册失败：恢复旧的生效组合；旧组合也失败时再走旧配置的候选链。
+    const oldEffective = prev.current || prev.configured;
+    let restored = false;
+    if (oldEffective) {
+      const r = registerCandidate(oldEffective);
+      if (r.ok) {
+        restored = true;
+        configuredAccelerator = prev.configured;
+        shortcutConfigInvalid = prev.invalid;
+        shortcutConfigRaw = prev.raw;
+        currentAccelerator = oldEffective;
+        shortcutRegistered = true;
+        shortcutError = prev.error || '';
+        shortcutNotice = prev.notice || '';
+        appliedConfigured = prev.appliedConfigured || prev.configured;
+      }
+    }
+    if (!restored) {
+      configuredAccelerator = prev.configured;
+      shortcutConfigInvalid = prev.invalid;
+      shortcutConfigRaw = prev.raw;
+      currentAccelerator = oldEffective;
+      shortcutRegistered = false;
+      appliedConfigured = '';
+      registerShortcutChain();
+    }
+    applyTrayPresentation();
+    return {
+      ok: false,
+      code: 'conflict',
+      error: '该快捷键被其他程序占用，请换一组',
+      accelerator: cand,
+      restored: shortcutRegistered,
+      wasCapture,
+      desktop: getState()
+    };
+  }
+
+  function triggerActiveShortcut() {
+    if (!shortcutRegistered) return false;
+    shortcutHandler();
+    return true;
   }
 
   function handleBeforeQuit() {
     quitting = true;
-    unregisterShortcut();
+    captureActive = false;
+    unregisterCurrentInternal();
   }
 
   function handleWillQuit() {
     quitting = true;
-    unregisterShortcut();
+    captureActive = false;
+    unregisterCurrentInternal();
     destroyTray();
   }
 
@@ -432,7 +756,8 @@ function createTrayController(opts) {
   function quitApp() {
     quitRequests++;
     quitting = true;
-    unregisterShortcut();
+    captureActive = false;
+    unregisterCurrentInternal();
     destroyTray();
     try {
       if (app && typeof app.quit === 'function') app.quit();
@@ -454,11 +779,19 @@ function createTrayController(opts) {
       closeToTray: settings.closeToTray,
       globalShortcut: settings.globalShortcut,
       trayHintShown: settings.trayHintShown,
+      quickOpenShortcut: configuredAccelerator,
+      defaultShortcutAccelerator: ACCELERATOR,
+      defaultShortcutLabel: defaultShortcutLabel(),
+      shortcutConfiguredAccelerator: configuredAccelerator,
+      shortcutConfiguredLabel: displayLabel(configuredAccelerator),
+      shortcutConfigInvalid,
+      shortcutConfigRaw,
       shortcutAccelerator: currentAccelerator,
-      shortcutLabel: acceleratorLabel(currentAccelerator, platform),
+      shortcutLabel: displayLabel(currentAccelerator),
       shortcutRegistered,
       shortcutError,
       shortcutNotice,
+      shortcutCaptureActive: captureActive,
       trayCreated: !!(tray && !isTrayGone(tray)),
       windowVisible,
       windowFocused,
@@ -481,16 +814,24 @@ function createTrayController(opts) {
       quitRequests,
       hintAttempts,
       lastHint,
+      lastHintContent,
       lastHintMethod,
       shortcutAccelerator: currentAccelerator,
-      shortcutLabel: acceleratorLabel(currentAccelerator, platform),
+      shortcutLabel: displayLabel(currentAccelerator),
+      shortcutConfiguredAccelerator: configuredAccelerator,
+      shortcutConfiguredLabel: displayLabel(configuredAccelerator),
+      defaultShortcutAccelerator: ACCELERATOR,
+      defaultShortcutLabel: defaultShortcutLabel(),
       shortcutRegistered,
+      shortcutCaptureActive: captureActive,
+      shortcutConfigInvalid,
       shortcutError,
       shortcutNotice,
       osShortcutRegistered,
       quitting,
       tooltip: lastTooltip,
-      menuLabels: lastMenuTemplate.map(it => it && it.label).filter(Boolean)
+      menuLabels: lastMenuTemplate.map(it => it && it.label).filter(Boolean),
+      menuAccelerators: lastMenuTemplate.map(it => it && it.accelerator).filter(Boolean)
     };
   }
 
@@ -513,6 +854,12 @@ function createTrayController(opts) {
     handleTrayClick,
     registerShortcut,
     unregisterShortcut,
+    beginShortcutCapture,
+    endShortcutCapture,
+    cancelShortcutCapture,
+    isShortcutCaptureActive: () => captureActive,
+    setShortcut,
+    triggerActiveShortcut,
     handleBeforeQuit,
     handleWillQuit,
     handleSecondInstance,
@@ -533,6 +880,7 @@ module.exports = {
   TRAY_MENU_LABELS,
   parseBool,
   normalizeSettings,
+  normalizeAccelerator: shortcutAccel.normalizeAccelerator,
   acceleratorLabel,
   trayIconCandidates,
   createTrayController

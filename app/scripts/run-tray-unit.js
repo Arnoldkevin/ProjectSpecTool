@@ -535,6 +535,263 @@ async function main() {
       'getDebugState 暴露托盘 / 菜单 / 系统快捷键状态', JSON.stringify(dbg));
   }
 
+  /* ---------- 10. 自定义快速打开快捷键：解析 / 配置 / 录制 / 冲突回退 ---------- */
+  {
+    const sa = require(path.join(appDir, 'renderer', 'shortcut-accelerator.js'));
+
+    const a1 = tq.normalizeAccelerator('Ctrl+Alt+K');
+    check(a1.ok && a1.accelerator === 'CommandOrControl+Alt+K' && tq.acceleratorLabel(a1.accelerator, 'win32') === 'Ctrl+Alt+K',
+      '快捷键解析：Ctrl+Alt+K 规范化并显示为 Ctrl+Alt+K', JSON.stringify(a1));
+    const a2 = tq.normalizeAccelerator('ctrl+alt+CTRL+shift+k');
+    check(a2.ok && a2.accelerator === 'CommandOrControl+Alt+Shift+K' && a2.modifiers.length === 3,
+      '快捷键解析：大小写 / 重复修饰键去重并规范排序', JSON.stringify(a2));
+    check(tq.normalizeAccelerator('CommandOrControl+Alt+P').ok === true, '快捷键解析：默认 CommandOrControl+Alt+P 合法');
+    const aNoMod = tq.normalizeAccelerator('K');
+    check(!aNoMod.ok && aNoMod.code === 'no-modifier', '快捷键解析：缺修饰键拒绝', JSON.stringify(aNoMod));
+    const aModOnly = tq.normalizeAccelerator('Ctrl+Alt');
+    check(!aModOnly.ok && aModOnly.code === 'modifier-only', '快捷键解析：仅修饰键拒绝', JSON.stringify(aModOnly));
+    const aEsc = tq.normalizeAccelerator('Ctrl+Alt+Esc');
+    const aEscape = tq.normalizeAccelerator('Ctrl+Alt+Escape');
+    check(!aEsc.ok && aEsc.code === 'escape' && !aEscape.ok && aEscape.code === 'escape', '快捷键解析：Esc / Escape 拒绝作为保存键', JSON.stringify({ aEsc, aEscape }));
+    const aF = tq.normalizeAccelerator('Ctrl+Shift+F12');
+    const aF24 = tq.normalizeAccelerator('Alt+F24');
+    const aF25 = tq.normalizeAccelerator('Alt+F25');
+    check(aF.ok && aF.accelerator === 'CommandOrControl+Shift+F12' && aF24.ok && aF24.accelerator === 'Alt+F24' && !aF25.ok,
+      '快捷键解析：F1–F24 合法，F25 拒绝', JSON.stringify({ aF, aF24, aF25 }));
+    const aArrow = tq.normalizeAccelerator('Ctrl+Alt+ArrowLeft');
+    check(aArrow.ok && aArrow.accelerator === 'CommandOrControl+Alt+Left' && tq.acceleratorLabel(aArrow.accelerator, 'win32') === 'Ctrl+Alt+←',
+      '快捷键解析：方向键规范化为 Electron 名称并显示箭头', JSON.stringify(aArrow));
+    const aDigit = tq.normalizeAccelerator('Alt+0');
+    const aMulti = tq.normalizeAccelerator('Ctrl+Alt+K+J');
+    const aBadKey = tq.normalizeAccelerator('Ctrl+Alt+Foo');
+    const aNonStr = tq.normalizeAccelerator(123);
+    check(aDigit.ok && aDigit.accelerator === 'Alt+0' && !aMulti.ok && !aBadKey.ok && !aNonStr.ok,
+      '快捷键解析：数字合法，多主键 / 未知键 / 非字符串拒绝', JSON.stringify({ aDigit, aMulti, aBadKey, aNonStr }));
+    check(tq.acceleratorLabel('Super+Alt+K', 'win32') === 'Win+Alt+K' && tq.acceleratorLabel('Super+Alt+K', 'darwin') === 'Cmd+Alt+K',
+      '快捷键显示：Super 在 Windows / macOS 显示为 Win / Cmd');
+
+    const e1 = sa.acceleratorFromEvent({ ctrlKey: true, altKey: true, key: 'k' });
+    const e2 = sa.acceleratorFromEvent({ key: 'Control', ctrlKey: true });
+    const e3 = sa.acceleratorFromEvent({ key: 'k' });
+    const e4 = sa.acceleratorFromEvent({ key: 'Escape' });
+    const e5 = sa.acceleratorFromEvent({ ctrlKey: true, altKey: true, shiftKey: true, metaKey: true, key: 'ArrowUp' });
+    const e6 = sa.acceleratorFromEvent({ ctrlKey: true, key: ' ' });
+    check(e1.ok && e1.accelerator === 'CommandOrControl+Alt+K' && e2.code === 'modifier-only' && e2.preview === 'Ctrl+…' &&
+      e3.code === 'no-modifier' && e4.code === 'escape' &&
+      e5.ok && e5.accelerator === 'CommandOrControl+Alt+Shift+Super+Up' &&
+      e6.ok && e6.accelerator === 'CommandOrControl+Space',
+      '键盘事件录制：组合键 / 仅修饰键预览 / 无修饰键 / Esc / 方向键 / 空格', JSON.stringify({ e1, e2, e3, e4, e5, e6 }));
+
+    const n0 = tq.normalizeSettings({});
+    check(n0.quickOpenShortcut === 'CommandOrControl+Alt+P' && n0.quickOpenShortcutInvalid === false,
+      '配置迁移：旧配置缺少 quickOpenShortcut 时按默认 Ctrl+Alt+P 处理', JSON.stringify(n0));
+    const n1 = tq.normalizeSettings({ quickOpenShortcut: 'Ctrl+Alt+K' });
+    check(n1.quickOpenShortcut === 'CommandOrControl+Alt+K' && n1.quickOpenShortcutInvalid === false,
+      '配置读取：合法自定义快捷键规范化保存值', JSON.stringify(n1));
+    const n2 = tq.normalizeSettings({ quickOpenShortcut: 'Hello' });
+    const n3 = tq.normalizeSettings({ quickOpenShortcut: 123 });
+    const n4 = tq.normalizeSettings({ quickOpenShortcut: '' });
+    check(n2.quickOpenShortcut === 'CommandOrControl+Alt+P' && n2.quickOpenShortcutInvalid === true && n2.quickOpenShortcutRaw === 'Hello' &&
+      n3.quickOpenShortcutInvalid === true && n3.quickOpenShortcutRaw === '123' && n4.quickOpenShortcutInvalid === true,
+      '配置损坏回退：非法 / 非字符串 / 空值回退默认并标记 invalid', JSON.stringify({ n2, n3, n4 }));
+  }
+  {
+    // 自定义快捷键启动 + 开关保留自定义值
+    const h = makeHarness({ settings: { closeToTray: true, globalShortcut: true, trayHintShown: false, quickOpenShortcut: 'Ctrl+Alt+K' } });
+    h.ctl.init();
+    const s = h.ctl.getState();
+    check(h.shortcut.registered.has('CommandOrControl+Alt+K') && !h.shortcut.registered.has('CommandOrControl+Alt+P'),
+      '自定义快捷键：启动时注册自定义组合而不是默认组合', JSON.stringify(h.shortcut.calls));
+    check(s.quickOpenShortcut === 'CommandOrControl+Alt+K' && s.shortcutConfiguredLabel === 'Ctrl+Alt+K' &&
+      s.shortcutLabel === 'Ctrl+Alt+K' && s.shortcutRegistered === true && s.shortcutNotice === '' && s.shortcutConfigInvalid === false,
+      '自定义快捷键：状态返回已配置 / 实际生效 / 已注册', JSON.stringify(s));
+    h.win.visible = false; h.win.focused = false;
+    check(h.ctl.triggerActiveShortcut() === true && h.win.visible === true && h.win.focused === true,
+      '自定义快捷键：触发已注册回调可显示并聚焦窗口');
+    h.ctl.triggerActiveShortcut();
+    check(h.win.visible === false, '自定义快捷键：窗口在前台时再次触发可隐藏窗口');
+    h.state.settings.globalShortcut = false;
+    h.ctl.applySettings();
+    const sOff = h.ctl.getState();
+    check(h.shortcut.registered.size === 0 && sOff.globalShortcut === false && sOff.shortcutRegistered === false &&
+      sOff.quickOpenShortcut === 'CommandOrControl+Alt+K' && sOff.shortcutLabel === 'Ctrl+Alt+K',
+      '关闭全局快捷键：注销但保留自定义配置与显示', JSON.stringify({ calls: h.shortcut.calls, s: sOff }));
+    h.state.settings.globalShortcut = true;
+    h.ctl.applySettings();
+    check(h.shortcut.registered.has('CommandOrControl+Alt+K') && h.ctl.getState().shortcutRegistered === true,
+      '重新开启全局快捷键：仍按自定义值注册', JSON.stringify(h.shortcut.calls));
+  }
+  {
+    // 自定义启动冲突：回退链合理且不覆盖用户配置
+    const h = makeHarness({
+      settings: { closeToTray: true, globalShortcut: true, trayHintShown: false, quickOpenShortcut: 'CommandOrControl+Alt+K' },
+      shortcutOpts: { failAccels: ['CommandOrControl+Alt+K'] }
+    });
+    h.ctl.init();
+    const s = h.ctl.getState();
+    check(h.shortcut.registered.has('CommandOrControl+Alt+Shift+K') && !h.shortcut.registered.has('CommandOrControl+Alt+K'),
+      '自定义快捷键被占用：自动改用加 Shift 的备用组合', JSON.stringify(h.shortcut.calls));
+    check(s.shortcutConfiguredAccelerator === 'CommandOrControl+Alt+K' && s.shortcutConfiguredLabel === 'Ctrl+Alt+K' &&
+      s.shortcutAccelerator === 'CommandOrControl+Alt+Shift+K' && s.shortcutLabel === 'Ctrl+Alt+Shift+K' &&
+      s.shortcutNotice.indexOf('Ctrl+Alt+K') >= 0 && s.shortcutNotice.indexOf('Ctrl+Alt+Shift+K') >= 0 && s.shortcutNotice.indexOf('配置保持不变') >= 0 &&
+      s.quickOpenShortcut === 'CommandOrControl+Alt+K',
+      '自定义快捷键回退：提示已配置与实际生效组合，配置值不被覆盖', JSON.stringify({ label: s.shortcutLabel, configured: s.shortcutConfiguredLabel, notice: s.shortcutNotice }));
+  }
+  {
+    // 自定义 + 加 Shift 都占用：继续回退默认链
+    const h = makeHarness({
+      settings: { closeToTray: true, globalShortcut: true, trayHintShown: false, quickOpenShortcut: 'CommandOrControl+Alt+K' },
+      shortcutOpts: { failAccels: ['CommandOrControl+Alt+K', 'CommandOrControl+Alt+Shift+K'] }
+    });
+    h.ctl.init();
+    const s = h.ctl.getState();
+    check(h.shortcut.registered.has('CommandOrControl+Alt+P') && s.shortcutLabel === 'Ctrl+Alt+P' &&
+      s.shortcutConfiguredLabel === 'Ctrl+Alt+K' && s.shortcutNotice.indexOf('Ctrl+Alt+K') >= 0 && s.shortcutNotice.indexOf('Ctrl+Alt+P') >= 0,
+      '自定义 + Shift 均被占用：继续回退默认组合并提示', JSON.stringify({ reg: Array.from(h.shortcut.registered.keys()), notice: s.shortcutNotice }));
+  }
+  {
+    // 存储值损坏：回退默认并提示
+    const h = makeHarness({ settings: { closeToTray: true, globalShortcut: true, trayHintShown: false, quickOpenShortcut: 'not-a-shortcut' } });
+    h.ctl.init();
+    const s = h.ctl.getState();
+    check(h.shortcut.registered.has('CommandOrControl+Alt+P') && s.shortcutConfigInvalid === true &&
+      s.shortcutConfigRaw === 'not-a-shortcut' && s.shortcutLabel === 'Ctrl+Alt+P' &&
+      s.shortcutNotice.indexOf('无效') >= 0 && s.shortcutNotice.indexOf('Ctrl+Alt+P') >= 0,
+      '配置中的快捷键损坏：启动回退默认并提示无效', JSON.stringify({ label: s.shortcutLabel, notice: s.shortcutNotice, invalid: s.shortcutConfigInvalid }));
+  }
+  {
+    // setShortcut 成功：先注销旧再注册新
+    const h = makeHarness();
+    h.ctl.init();
+    const before = h.shortcut.calls.length;
+    const r = h.ctl.setShortcut('Ctrl+Alt+K');
+    const calls = h.shortcut.calls.slice(before);
+    const iUnreg = calls.findIndex(c => c[0] === 'unregister' && c[1] === 'CommandOrControl+Alt+P');
+    const iReg = calls.findIndex(c => c[0] === 'register' && c[1] === 'CommandOrControl+Alt+K');
+    const s = h.ctl.getState();
+    check(r.ok && r.accelerator === 'CommandOrControl+Alt+K' && iUnreg >= 0 && iReg > iUnreg &&
+      h.shortcut.registered.size === 1 && h.shortcut.registered.has('CommandOrControl+Alt+K') &&
+      !h.shortcut.registered.has('CommandOrControl+Alt+P'),
+      'setShortcut：先注销旧组合再注册新组合', JSON.stringify(calls));
+    check(s.shortcutLabel === 'Ctrl+Alt+K' && s.shortcutConfiguredLabel === 'Ctrl+Alt+K' && s.shortcutRegistered === true && s.shortcutNotice === '' && s.shortcutError === '',
+      'setShortcut：成功后状态与配置值同步', JSON.stringify(s));
+  }
+  {
+    // setShortcut 非法输入：拒绝且不改动原快捷键
+    const h = makeHarness();
+    h.ctl.init();
+    const before = h.shortcut.calls.length;
+    const r = h.ctl.setShortcut('K');
+    check(r.ok === false && r.code === 'no-modifier' && h.shortcut.registered.has('CommandOrControl+Alt+P') &&
+      h.shortcut.registered.size === 1 && h.shortcut.calls.length === before && h.ctl.getState().shortcutLabel === 'Ctrl+Alt+P',
+      'setShortcut：无修饰键被拒绝且原快捷键保持不变', JSON.stringify({ r, calls: h.shortcut.calls }));
+  }
+  {
+    // setShortcut 冲突：恢复旧快捷键并保持原值
+    const h = makeHarness({ shortcutOpts: { failAccels: ['CommandOrControl+Alt+K'] } });
+    h.ctl.init();
+    const r = h.ctl.setShortcut('Ctrl+Alt+K');
+    const s = h.ctl.getState();
+    check(r.ok === false && r.code === 'conflict' && r.error.indexOf('占用') >= 0 && r.restored === true,
+      'setShortcut 冲突：返回占用错误并标记已恢复旧组合', JSON.stringify({ ok: r.ok, code: r.code, error: r.error, restored: r.restored }));
+    check(h.shortcut.registered.has('CommandOrControl+Alt+P') && !h.shortcut.registered.has('CommandOrControl+Alt+K') &&
+      h.shortcut.registered.size === 1 && s.shortcutLabel === 'Ctrl+Alt+P' && s.shortcutConfiguredLabel === 'Ctrl+Alt+P' && s.shortcutRegistered === true,
+      'setShortcut 冲突：旧快捷键恢复注册且状态保持原值', JSON.stringify({ keys: Array.from(h.shortcut.registered.keys()), s }));
+  }
+  {
+    // setShortcut 录制期间冲突：仍恢复旧快捷键
+    const h = makeHarness({ shortcutOpts: { failAccels: ['CommandOrControl+Alt+K'] } });
+    h.ctl.init();
+    h.ctl.beginShortcutCapture();
+    check(h.shortcut.registered.size === 0 && h.ctl.getState().shortcutCaptureActive === true,
+      '录制开始：临时注销当前快捷键');
+    const r = h.ctl.setShortcut('Ctrl+Alt+K');
+    const s = h.ctl.getState();
+    check(r.ok === false && r.code === 'conflict' && s.shortcutCaptureActive === false && s.shortcutRegistered === true &&
+      h.shortcut.registered.has('CommandOrControl+Alt+P') && h.shortcut.registered.size === 1,
+      '录制期间保存冲突：恢复旧快捷键并结束录制态', JSON.stringify({ r: { ok: r.ok, code: r.code }, s, reg: Array.from(h.shortcut.registered.keys()) }));
+  }
+  {
+    // 关闭全局快捷键时修改自定义值：只保存不注册，重新开启后按新值注册
+    const h = makeHarness({ settings: { closeToTray: true, globalShortcut: false, trayHintShown: false } });
+    h.ctl.init();
+    const r = h.ctl.setShortcut('Ctrl+Alt+J');
+    const s = h.ctl.getState();
+    check(r.ok && r.registered === false && h.shortcut.registered.size === 0 && h.shortcut.calls.length === 0 &&
+      s.quickOpenShortcut === 'CommandOrControl+Alt+J' && s.shortcutConfiguredLabel === 'Ctrl+Alt+J' && s.shortcutRegistered === false,
+      '关闭状态下修改快捷键：保留自定义值但不注册', JSON.stringify({ r: { ok: r.ok, registered: r.registered }, s, calls: h.shortcut.calls }));
+    // 模拟主进程把新值写入 config.json 后再重新开启开关
+    h.state.settings.quickOpenShortcut = 'CommandOrControl+Alt+J';
+    h.state.settings.globalShortcut = true;
+    h.ctl.applySettings();
+    check(h.shortcut.registered.has('CommandOrControl+Alt+J') && h.ctl.getState().shortcutRegistered === true &&
+      h.ctl.getState().shortcutLabel === 'Ctrl+Alt+J',
+      '重新开启后按关闭期间保存的自定义值注册', JSON.stringify(h.shortcut.calls));
+  }
+  {
+    // 录制 / 取消恢复 + 录制期间不响应快捷键 + 关闭窗口恢复
+    const h = makeHarness({ settings: { closeToTray: true, globalShortcut: true, trayHintShown: false, quickOpenShortcut: 'Ctrl+Alt+K' } });
+    h.ctl.init();
+    const st0 = h.ctl.beginShortcutCapture();
+    const dbg0 = h.ctl.getDebugState();
+    check(st0.shortcutCaptureActive === true && st0.shortcutRegistered === false && h.shortcut.registered.size === 0 && dbg0.osShortcutRegistered === false,
+      '录制态：状态标记 captureActive 且系统已注销快捷键', JSON.stringify({ capture: st0.shortcutCaptureActive, reg: st0.shortcutRegistered, os: dbg0.osShortcutRegistered, keys: Array.from(h.shortcut.registered.keys()) }));
+    check(h.ctl.triggerActiveShortcut() === false && h.win.visible === true,
+      '录制态：不响应快捷键触发，窗口状态不变');
+    const st1 = h.ctl.endShortcutCapture();
+    check(st1.shortcutCaptureActive === false && st1.shortcutRegistered === true && h.shortcut.registered.has('CommandOrControl+Alt+K') &&
+      h.shortcut.registered.size === 1 && h.ctl.triggerActiveShortcut() === true && h.win.visible === false,
+      '取消录制：恢复原自定义快捷键并可正常触发', JSON.stringify({ s: { cap: st1.shortcutCaptureActive, reg: st1.shortcutRegistered }, keys: Array.from(h.shortcut.registered.keys()) }));
+    h.ctl.showWindow();
+    h.ctl.attachWindow(h.win);
+    h.ctl.beginShortcutCapture();
+    h.win.triggerClose();
+    const st2 = h.ctl.getState();
+    check(st2.shortcutCaptureActive === false && st2.shortcutRegistered === true && h.shortcut.registered.has('CommandOrControl+Alt+K') && h.win.visible === false,
+      '录制中关闭窗口（隐藏到托盘）：恢复原快捷键注册', JSON.stringify({ cap: st2.shortcutCaptureActive, reg: st2.shortcutRegistered, keys: Array.from(h.shortcut.registered.keys()) }));
+  }
+  {
+    // 录制后保存成功：走新组合且结束录制态
+    const h = makeHarness();
+    h.ctl.init();
+    h.ctl.beginShortcutCapture();
+    const r = h.ctl.setShortcut('Ctrl+Alt+J');
+    const s = h.ctl.getState();
+    check(r.ok && s.shortcutCaptureActive === false && s.shortcutRegistered === true &&
+      h.shortcut.registered.has('CommandOrControl+Alt+J') && !h.shortcut.registered.has('CommandOrControl+Alt+P') && h.shortcut.registered.size === 1,
+      '录制后保存成功：注册新组合并结束录制态', JSON.stringify({ keys: Array.from(h.shortcut.registered.keys()), s: { cap: s.shortcutCaptureActive, label: s.shortcutLabel } }));
+  }
+  {
+    // 托盘文案 / tooltip / 菜单快捷键 / 首次提示随快捷键更新
+    const h = makeHarness({ settings: { closeToTray: true, globalShortcut: true, trayHintShown: false, quickOpenShortcut: 'Ctrl+Alt+K' } });
+    h.ctl.init();
+    const dbg0 = h.ctl.getDebugState();
+    const tray0 = h.trays[0];
+    check(dbg0.tooltip.indexOf('Ctrl+Alt+K') >= 0 && tray0.tooltip.indexOf('Ctrl+Alt+K') >= 0 &&
+      dbg0.menuLabels.length === 2 && dbg0.menuAccelerators.indexOf('CommandOrControl+Alt+K') >= 0,
+      '托盘提示与右键菜单显示自定义快捷键', JSON.stringify({ tooltip: dbg0.tooltip, labels: dbg0.menuLabels, acc: dbg0.menuAccelerators }));
+    h.ctl.attachWindow(h.win);
+    h.win.triggerClose();
+    const balloon = tray0.balloons[0] || {};
+    const dbg1 = h.ctl.getDebugState();
+    check(balloon.title === tq.TRAY_HINT.title && String(balloon.content || '').indexOf('Ctrl+Alt+K') >= 0 &&
+      String(balloon.content || '').indexOf('后台') >= 0 && String(balloon.content || '').indexOf('退出') >= 0 &&
+      dbg1.lastHintContent.indexOf('Ctrl+Alt+K') >= 0,
+      '首次关闭气泡文案包含当前自定义快捷键', JSON.stringify(balloon));
+    // 修改后再更新
+    h.ctl.showWindow();
+    h.ctl.setShortcut('Ctrl+Alt+J');
+    const dbg2 = h.ctl.getDebugState();
+    check(dbg2.tooltip.indexOf('Ctrl+Alt+J') >= 0 && h.trays[0].tooltip.indexOf('Ctrl+Alt+J') >= 0 &&
+      dbg2.menuAccelerators.indexOf('CommandOrControl+Alt+J') >= 0 && dbg2.menuAccelerators.indexOf('CommandOrControl+Alt+K') < 0,
+      '修改快捷键后托盘提示与菜单文案立即更新', JSON.stringify({ tooltip: dbg2.tooltip, acc: dbg2.menuAccelerators }));
+    h.state.settings.globalShortcut = false;
+    h.ctl.applySettings();
+    const dbg3 = h.ctl.getDebugState();
+    check(dbg3.tooltip === tq.TRAY_TOOLTIP && dbg3.menuAccelerators.length === 0,
+      '关闭全局快捷键后托盘提示恢复基础文案且不显示菜单快捷键', JSON.stringify({ tooltip: dbg3.tooltip, acc: dbg3.menuAccelerators }));
+  }
+
   const failed = checks.filter(c => !c.pass);
   const report = {
     pass: failed.length === 0,
