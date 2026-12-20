@@ -226,10 +226,12 @@ async function runRegression(ctx) {
         allDisabled: document.getElementById('qn-open-all').disabled,
         openFolderDisabled: document.getElementById('qn-open-folder').disabled,
         copyPathDisabled: document.getElementById('qn-copy-path').disabled,
-        ballChar: txt('#qn-ball-char'),
         ballInactive: ball.classList.contains('is-inactive'),
         dotHidden: dot.hidden,
         ballTitle: ball.title,
+        ballAriaLabel: ball.getAttribute('aria-label'),
+        ballStyle: document.documentElement.getAttribute('data-ball-style'),
+        ball: window.__qn.ball(),
         theme: document.documentElement.getAttribute('data-theme'),
         accent: document.documentElement.getAttribute('data-accent'),
         font: document.documentElement.getAttribute('data-font'),
@@ -786,7 +788,9 @@ async function runRegression(ctx) {
         innerHeight: window.innerHeight,
         ballRect: { x: Math.round(br.x), y: Math.round(br.y), width: Math.round(br.width), height: Math.round(br.height) },
         ballInactive: b.classList.contains('is-inactive'),
-        ballChar: document.getElementById('qn-ball-char').textContent,
+        ballStyle: document.documentElement.getAttribute('data-ball-style'),
+        charCount: document.querySelectorAll('.qn-ball-char, #qn-ball-char').length,
+        ball: window.__qn.ball(),
         pointerEvents: cs.pointerEvents
       };
     }).toString() + ')()');
@@ -927,7 +931,13 @@ async function runRegression(ctx) {
       '初始计数 / 提示 / 保存按钮文案正确，面板隐藏时速记与底栏不可见', JSON.stringify({ count: initDom.countText, hint: initDom.hintText, save: initDom.saveBtnText, noteBox: initDom.noteBoxVisible, footer: initDom.footerVisible }));
     check(initDom.theme === 'light' && initDom.accent === 'jade' && initDom.font === 'standard' && initDom.density === 'standard', '初始外观跟随配置（浅色 / jade / standard）', JSON.stringify(initDom.app));
     check(initDom.projName === '星河汽车TVC' && initDom.projId === 'P201', '头部显示当前激活项目 P201 星河汽车TVC', JSON.stringify({ name: initDom.projName, id: initDom.projId }));
-    check(initDom.ballChar === '星' && initDom.ballInactive === false && initDom.dotHidden === false, '球面显示激活项目首字 + 绿点', JSON.stringify({ char: initDom.ballChar, inactive: initDom.ballInactive, dotHidden: initDom.dotHidden }));
+    check(initDom.ballStyle === 'helper' && initDom.ball.style === 'helper' && initDom.ball.inactive === false &&
+      initDom.ball.faceVisible === true && initDom.ball.eyeCount === 2 && initDom.ball.eyeVisible === true &&
+      initDom.ball.nibVisible === false && initDom.ball.markVisible === false && initDom.ball.noteVisible === false &&
+      initDom.ball.dotHidden === false && initDom.ball.dotVisible === true && initDom.ball.charCount === 0 &&
+      initDom.ball.title === '当前激活：星河汽车TVC · 点击打开速记' &&
+      initDom.ball.ariaLabel === '当前激活项目 星河汽车TVC，打开速记面板',
+      '默认悬浮球样式 helper：圆角方 + 两只眼睛 + 状态点（无旧首字），title/aria-label 口径正确', JSON.stringify(initDom.ball));
     const ballRect0 = await qjs('window.__qn.ballRect()');
     check(Math.round(ballRect0.width) === 60 && Math.round(ballRect0.height) === 60, '球视觉尺寸 60px', JSON.stringify(ballRect0));
     check(initDom.currentClass.indexOf('is-none') >= 0 && initDom.currentText === '未检测到当前打开的工程', '未上报时显示「未检测到当前打开的工程」', initDom.currentText);
@@ -1432,7 +1442,11 @@ async function runRegression(ctx) {
       const dom = await grabDom();
       check(dom.projName === '未激活项目' && dom.projIdHidden === true && dom.inactiveHidden === false && dom.inactiveText.indexOf('切换激活项目') >= 0, '未激活时头部与提示引导选择项目', JSON.stringify({ name: dom.projName, hint: dom.inactiveText }));
       check(dom.pathText === '未选择项目' && dom.pathEmpty === true && dom.openFolderDisabled === true && dom.copyPathDisabled === true, '未激活时路径行禁用打开目录/复制路径');
-      check(dom.ballInactive === true && dom.ballChar === '?' && dom.dotHidden === true, '未激活时球面显示虚线风格「?」且无绿点', JSON.stringify({ char: dom.ballChar, inactive: dom.ballInactive, dotHidden: dom.dotHidden }));
+      check(dom.ballInactive === true && dom.ball.style === 'helper' && dom.ball.faceVisible === true &&
+        dom.ball.faceOpacity === '0.34' && dom.ball.eyeVisible === true &&
+        dom.ball.dotHidden === true && dom.ball.dotVisible === false && dom.ball.charCount === 0 &&
+        dom.ball.title === '未激活项目 · 点击打开速记' && dom.ball.ariaLabel === '未激活项目，打开速记面板',
+        '未激活时默认 helper 眼睛淡出（.34）且无状态点，无旧「?」首字', JSON.stringify(dom.ball));
       check(dom.targetDisabled === true && dom.targetValue === '' && dom.placeholder === '先选择要写备注的工程…' && dom.homeDisabled === true, '未激活时目标下拉禁用、placeholder 提示、主页按钮禁用', JSON.stringify({ targetDisabled: dom.targetDisabled, ph: dom.placeholder }));
       const rawBefore = readNotesFile(projA).raw;
       await setTextarea('未激活不应保存');
@@ -1452,7 +1466,9 @@ async function runRegression(ctx) {
       const cfgNow = ctx.readConfig();
       check(path.resolve(cfgNow.lastProjectPath) === path.resolve(projA) && cfgNow.noActiveProject !== true, '切换激活项目写入 config.lastProjectPath 语义', cfgNow.lastProjectPath);
       const domAfter = await grabDom();
-      check(domAfter.projName === '星河汽车TVC' && domAfter.ballInactive === false && domAfter.dotHidden === false, '切回后头部/球面恢复激活项目显示');
+      check(domAfter.projName === '星河汽车TVC' && domAfter.ballInactive === false && domAfter.ball.faceVisible === true &&
+        domAfter.ball.faceOpacity === '1' && domAfter.ball.dotHidden === false && domAfter.ball.dotVisible === true,
+        '切回后头部/球面恢复激活项目显示（helper 眼睛恢复 + 状态点显示）', JSON.stringify(domAfter.ball));
     }
     {
       // 项目里没有扫描到工程；切换激活项目（activeKey 变化）应清空未保存草稿并重置默认目标
@@ -1518,7 +1534,8 @@ async function runRegression(ctx) {
       check(dom.placeholder === '给「主合成 · V05」写备注…', '默认目标对应 placeholder 显示简化工程名', dom.placeholder);
       check(dom.targetOptions.some(o => o.value === winRel(A_MAIN_REL) && o.text === '主合成 · V05（主工程） · 当前打开'), '目标下拉命中项 = 简化显示名 +（主工程）+ · 当前打开', JSON.stringify(dom.targetOptions));
       check(dom.quickRows.some(q => q.relPath === winRel(A_MAIN_REL) && q.current === true && q.now === '打开中' && q.displayName === '主合成 · V05' && q.title === '星河汽车_AE_主合成_V05_凯文.aep · 当前打开') && dom.quickRows.filter(q => q.current).length === 1, '快捷打开页当前打开工程高亮「打开中」，title 带完整文件名 + 当前打开', JSON.stringify(dom.quickRows.filter(q => q.current)));
-      check(dom.ballChar === '星' && dom.dotHidden === false, '有激活项目时球面显示首字 + 绿点（上报后保持）');
+      check(dom.ball.style === 'helper' && dom.ball.faceVisible === true && dom.ball.dotHidden === false && dom.ball.dotVisible === true,
+        '有激活项目时球面保持 helper 眼睛 + 状态点（上报后保持）', JSON.stringify(dom.ball));
       await hideToastForShot();
       await sleep(60);
       const activeShot = await captureBallPng('quicknote-state-active.png');
@@ -2942,8 +2959,9 @@ async function runRegression(ctx) {
       details.ballLightClean = cleanLight;
       check(cleanLight && cleanLight.panelOpen === false && cleanLight.hoveredField === false && cleanLight.peekCount === 0 && cleanLight.toastHidden === true &&
         cleanLight.innerWidth === 76 && cleanLight.innerHeight === 76 && cleanLight.ballRect.width === 60 && cleanLight.ballRect.height === 60 &&
-        cleanLight.rootClass.indexOf('is-open') < 0 && cleanLight.rootClass.indexOf('is-hover') < 0,
-        '浅色关闭态截图前：面板收起、无 hovered 字段/peek/toast、窗口 76×76、球 60px',
+        cleanLight.rootClass.indexOf('is-open') < 0 && cleanLight.rootClass.indexOf('is-hover') < 0 &&
+        cleanLight.ballStyle === 'helper' && cleanLight.charCount === 0,
+        '浅色关闭态截图前：面板收起、无 hovered 字段/peek/toast、窗口 76×76、球 60px（默认 helper）',
         JSON.stringify(cleanLight));
       const ballLight = await captureBallPng('quicknote-ball-light.png');
       check(ballLight.bytes > 500 && ballLight.width === 76 && ballLight.height === 76, '浅色关闭态悬浮球截图已保存（干净关闭态 76×76，无 peek/toast）', JSON.stringify(ballLight));
@@ -2954,11 +2972,198 @@ async function runRegression(ctx) {
       details.ballDarkClean = cleanDark;
       check(cleanDark && cleanDark.panelOpen === false && cleanDark.hoveredField === false && cleanDark.peekCount === 0 && cleanDark.toastHidden === true &&
         cleanDark.innerWidth === 76 && cleanDark.innerHeight === 76 && cleanDark.ballRect.width === 60 && cleanDark.ballRect.height === 60 &&
-        cleanDark.rootClass.indexOf('is-open') < 0 && cleanDark.rootClass.indexOf('is-hover') < 0,
-        '深色关闭态截图前：面板收起、无 hovered 字段/peek/toast、窗口 76×76、球 60px',
+        cleanDark.rootClass.indexOf('is-open') < 0 && cleanDark.rootClass.indexOf('is-hover') < 0 &&
+        cleanDark.ballStyle === 'helper' && cleanDark.charCount === 0,
+        '深色关闭态截图前：面板收起、无 hovered 字段/peek/toast、窗口 76×76、球 60px（默认 helper）',
         JSON.stringify(cleanDark));
       const ballDark = await captureBallPng('quicknote-ball-dark.png');
       check(ballDark.bytes > 500 && ballDark.width === 76 && ballDark.height === 76, '深色关闭态悬浮球截图已保存（干净关闭态 76×76，无 peek/toast）', JSON.stringify(ballDark));
+
+      /* ---------- v3.0 悬浮球样式：6 种样式 × 亮/暗 × 激活/未激活 + 即时切换 + 悬停/减少动效 ---------- */
+      {
+        const BALL_STYLES = [
+          { key: 'helper', label: '小助手', face: true, nib: false, mark: false, note: false, dot: true },
+          { key: 'nib', label: '墨章笔尖', face: false, nib: true, mark: false, note: false, dot: true },
+          { key: 'porcelain', label: '白瓷笔尖', face: false, nib: true, mark: false, note: false, dot: true },
+          { key: 'mark', label: '应用印记', face: false, nib: false, mark: true, note: false, dot: true },
+          { key: 'ring', label: '状态环', face: false, nib: true, mark: false, note: false, dot: false },
+          { key: 'note', label: '便签', face: false, nib: false, mark: false, note: true, dot: true }
+        ];
+        const DOT_LIGHT = 'rgb(30, 158, 99)';
+        const DOT_DARK = 'rgb(61, 214, 140)';
+        const DOT_BORDER = {
+          helper: { light: 'rgb(255, 255, 255)', dark: 'rgb(22, 23, 26)' },
+          nib: { light: 'rgb(22, 23, 26)', dark: 'rgb(22, 23, 26)' },
+          porcelain: { light: 'rgb(255, 255, 255)', dark: 'rgb(22, 23, 26)' },
+          mark: { light: 'rgb(22, 23, 26)', dark: 'rgb(22, 23, 26)' },
+          note: { light: 'rgb(255, 229, 156)', dark: 'rgb(255, 229, 156)' }
+        };
+        const wantStyleShots = process.env.PST_QUICKNOTE_BALLSTYLE_SHOTS === '1';
+        await ensurePanelOpen();
+        await chooseActive(projA);
+        await waitQState(s => s.active && s.active.id === 'P201', '球样式矩阵前切回激活项目 P201');
+        await ensurePanelClosed();
+        await hideToastForShot();
+        await mjs('window.api.setUiSettings({theme:"light",accent:"jade",fontSize:"standard",density:"standard",motion:"standard",ballStyle:"helper"})');
+        await sleep(220);
+
+        const styleMatrixDetails = {};
+        for (const theme of ['light', 'dark']) {
+          await mjs('window.api.setUiSettings({theme:"' + theme + '",accent:"jade",fontSize:"standard",density:"standard",motion:"standard"})');
+          await sleep(220);
+          for (const st of BALL_STYLES) {
+            const t0 = Date.now();
+            await mjs('window.api.setUiSettings({ballStyle:"' + st.key + '"})');
+            await waitFor(async () => {
+              const b = await qjs('window.__qn.ball()');
+              return !!(b && b.style === st.key && b.theme === theme);
+            }, '球样式即时切换 ' + st.key + '/' + theme, 2500);
+            const switchMs = Date.now() - t0;
+            await sleep(320);
+            const b = await qjs('window.__qn.ball()');
+            const ap = await qjs('window.__qn.appearance()');
+            styleMatrixDetails[theme + '-' + st.key] = { switchMs, ball: b };
+            const isNote = st.key === 'note';
+            const expectDotBg = isNote ? DOT_LIGHT : (theme === 'light' ? DOT_LIGHT : DOT_DARK);
+            const commonOk = b && b.style === st.key && b.theme === theme && b.inactive === false && b.charCount === 0 &&
+              b.ballRect.width === 60 && b.ballRect.height === 60 &&
+              b.title === '当前激活：星河汽车TVC · 点击打开速记' &&
+              b.ariaLabel === '当前激活项目 星河汽车TVC，打开速记面板' &&
+              ap.ballStyle === st.key && switchMs < 1500;
+            check(commonOk, '悬浮球样式 ' + st.key + '（' + st.label + '）' + (theme === 'light' ? '浅色' : '深色') + '：即时生效、60px、无旧首字、a11y 文案正确',
+              JSON.stringify({ switchMs, style: b && b.style, theme: b && b.theme, rect: b && b.ballRect, title: b && b.title, aria: b && b.ariaLabel, app: ap }));
+            const visibilityOk = b.faceVisible === st.face && b.nibVisible === st.nib && b.markVisible === st.mark && b.noteVisible === st.note &&
+              b.eyeCount === 2 && b.noteLineCount === 2 &&
+              (st.dot ? (b.dotHidden === false && b.dotVisible === true && b.dotBg === expectDotBg && b.dotBorderColor === DOT_BORDER[st.key][theme])
+                      : (b.dotHidden === true && b.dotVisible === false));
+            check(visibilityOk, '悬浮球样式 ' + st.key + '（' + st.label + '）' + (theme === 'light' ? '浅色' : '深色') + '：可见标记与状态点/环规则正确',
+              JSON.stringify({ face: b.faceVisible, nib: b.nibVisible, mark: b.markVisible, note: b.noteVisible, dotHidden: b.dotHidden, dotVisible: b.dotVisible, dotBg: b.dotBg, dotBorder: b.dotBorderColor }));
+            if (st.key === 'helper') {
+              check(b.ballBg === (theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(22, 23, 26)') &&
+                b.ballRadius === '30%' &&
+                b.eyeVisible === true && b.eyeBg === (theme === 'light' ? 'rgb(23, 24, 27)' : 'rgb(250, 250, 247)') &&
+                b.faceOpacity === '1',
+                'helper ' + theme + '：圆角方 + 两只眼睛（浅色白底墨眼 / 深色炭黑底浅眼）',
+                JSON.stringify({ bg: b.ballBg, radius: b.ballRadius, eyeBg: b.eyeBg, faceOpacity: b.faceOpacity }));
+            } else if (st.key === 'nib') {
+              check(b.ballBg === 'rgb(22, 23, 26)' && b.nibFill === 'rgb(250, 250, 247)' && b.ballRadius === '50%',
+                'nib ' + theme + '：炭黑圆 + 白色笔尖（两种主题都保持炭黑）', JSON.stringify({ bg: b.ballBg, fill: b.nibFill, radius: b.ballRadius }));
+            } else if (st.key === 'porcelain') {
+              check(b.ballBg === (theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(22, 23, 26)') &&
+                b.nibFill === (theme === 'light' ? 'rgb(23, 24, 27)' : 'rgb(250, 250, 247)'),
+                'porcelain ' + theme + '：随主题翻转（浅色白圆墨笔尖 / 深色炭黑圆浅笔尖）', JSON.stringify({ bg: b.ballBg, fill: b.nibFill }));
+            } else if (st.key === 'mark') {
+              check(b.ballBg === 'rgb(22, 23, 26)' && b.ballRadius === '30%' &&
+                b.markFrontBg === 'rgb(250, 250, 247)' &&
+                b.markBackShadow.indexOf('1.8px') >= 0 && b.markBackShadow.indexOf('250, 250, 247') >= 0,
+                'mark ' + theme + '：炭黑圆角方 + 白色叠框标记（前框实心 / 后框描边）', JSON.stringify({ bg: b.ballBg, radius: b.ballRadius, front: b.markFrontBg, backShadow: b.markBackShadow }));
+            } else if (st.key === 'ring') {
+              const ringWant = theme === 'light' ? '30, 158, 99' : '61, 214, 140';
+              check(b.ballBoxShadow.indexOf('2.5px') >= 0 && b.ballBoxShadow.indexOf(ringWant) >= 0 &&
+                b.coreBg === 'rgb(22, 23, 26)' && b.nibFill === 'rgb(250, 250, 247)' &&
+                b.coreRect && Math.abs(b.coreRect.width - 45.6) <= 0.6 && Math.abs(b.coreRect.height - 45.6) <= 0.6 &&
+                b.dotHidden === true && b.dotVisible === false,
+                'ring ' + theme + '：2.5px 玉青细环 + 透明间隙 + 45.6px 炭黑内圆 + 白笔尖，无状态点',
+                JSON.stringify({ shadow: b.ballBoxShadow, core: b.coreRect, coreBg: b.coreBg, fill: b.nibFill, dotHidden: b.dotHidden }));
+            } else if (st.key === 'note') {
+              check(b.noteBg === 'rgb(255, 229, 156)' && b.noteLineBg === 'rgb(59, 51, 36)' &&
+                b.noteLineOpacity === '1' && b.noteFoldVisible === true &&
+                /232,\s*194,\s*100/.test(b.noteFoldBg) && /244,\s*212,\s*134/.test(b.noteFoldBg) &&
+                b.noteRadius === '24% 24% 8% 24%' &&
+                b.coreRect && Math.abs(b.coreRect.width - 52.8) <= 0.6 && Math.abs(b.coreRect.height - 52.8) <= 0.6,
+                'note ' + theme + '：暖色便签 + 右下折角 + 两行墨线（52.8px，两种主题都保持暖色）',
+                JSON.stringify({ bg: b.noteBg, lineBg: b.noteLineBg, fold: b.noteFoldBg, radius: b.noteRadius, core: b.coreRect }));
+            }
+            if (wantStyleShots) {
+              await hideToastForShot();
+              const styleShot = await captureBallPng('quicknote-ballstyle-' + st.key + '-' + theme + '.png');
+              check(styleShot.bytes > 500 && styleShot.width === 76 && styleShot.height === 76, '悬浮球样式截图 ' + st.key + '/' + theme + ' 已保存', JSON.stringify(styleShot));
+            }
+          }
+        }
+        details.ballStyles = styleMatrixDetails;
+
+        /* 未激活：状态点隐藏 / helper 眼睛淡出 / ring 灰环 + 笔尖淡出 / note 墨线淡出 */
+        const clrStyle = await mjs('window.api.clearActiveProject()');
+        check(clrStyle && clrStyle.ok === true, '悬浮球样式矩阵：清除激活项目');
+        await waitQState(s => !s.active, '球样式矩阵进入未激活项目态');
+        await sleep(220);
+        for (const theme of ['light', 'dark']) {
+          await mjs('window.api.setUiSettings({theme:"' + theme + '",accent:"jade",fontSize:"standard",density:"standard",motion:"standard"})');
+          await sleep(180);
+          for (const st of BALL_STYLES) {
+            await mjs('window.api.setUiSettings({ballStyle:"' + st.key + '"})');
+            await waitFor(async () => {
+              const b = await qjs('window.__qn.ball()');
+              return !!(b && b.style === st.key && b.inactive === true);
+            }, '未激活球样式 ' + st.key + '/' + theme, 2500);
+            await sleep(320);
+            const b = await qjs('window.__qn.ball()');
+            const baseOk = b && b.inactive === true && b.dotHidden === true && b.dotVisible === false && b.charCount === 0 &&
+              b.title === '未激活项目 · 点击打开速记' && b.ariaLabel === '未激活项目，打开速记面板' &&
+              b.faceVisible === st.face && b.nibVisible === st.nib && b.markVisible === st.mark && b.noteVisible === st.note;
+            let extraOk = true;
+            if (st.key === 'helper') extraOk = b.faceOpacity === '0.34' && b.eyeVisible === true;
+            else if (st.key === 'ring') {
+              const offWant = theme === 'light' ? '210, 213, 218' : '62, 66, 75';
+              extraOk = b.ballBoxShadow.indexOf('2.5px') >= 0 && b.ballBoxShadow.indexOf(offWant) >= 0 && b.nibOpacity === '0.32' && b.dotHidden === true;
+            } else if (st.key === 'note') extraOk = b.noteLineOpacity === '0.34' && b.noteFoldVisible === true;
+            check(baseOk && extraOk, '未激活 ' + st.key + '（' + st.label + '）' + (theme === 'light' ? '浅色' : '深色') + '：无状态点且淡出/灰环规则正确',
+              JSON.stringify({ inactive: b.inactive, dotHidden: b.dotHidden, faceOpacity: b.faceOpacity, shadow: b.ballBoxShadow, nibOpacity: b.nibOpacity, lineOpacity: b.noteLineOpacity, title: b.title, aria: b.ariaLabel }));
+          }
+        }
+        // 恢复激活项目 P201（通过面板菜单）
+        await ensurePanelOpen();
+        await chooseActive(projA);
+        await waitQState(s => s.active && s.active.id === 'P201', '球样式矩阵后恢复激活项目 P201');
+        await ensurePanelClosed();
+
+        /* 悬停上浮 / 眨眼 / ring·note 内圆上浮 / 减少动效 */
+        await mjs('window.api.setUiSettings({theme:"light",accent:"jade",fontSize:"standard",density:"standard",motion:"standard",ballStyle:"helper"})');
+        await sleep(220);
+        const hc2 = await ballCenter();
+        sendBallInput({ type: 'mouseMove', x: hc2.x, y: hc2.y });
+        await sleep(180);
+        const hHelper = await qjs('window.__qn.ball()');
+        check(hHelper.style === 'helper' && hHelper.ballTransform.indexOf('-1.5') >= 0 && hHelper.faceAnimation === 'qn-ball-blink',
+          'helper 悬停：上浮 1.5px + 眨眼动画（qn-ball-blink）', JSON.stringify({ transform: hHelper.ballTransform, anim: hHelper.faceAnimation }));
+        sendBallInput({ type: 'mouseMove', x: 1, y: 1 });
+        await sleep(260);
+        const hHelperOff = await qjs('window.__qn.ball()');
+        check(hHelperOff.ballTransform === 'none' || hHelperOff.ballTransform === 'matrix(1, 0, 0, 1, 0, 0)', 'helper 移开悬停后回落到原位', hHelperOff.ballTransform);
+
+        await mjs('window.api.setUiSettings({motion:"reduced"})');
+        await sleep(200);
+        sendBallInput({ type: 'mouseMove', x: hc2.x, y: hc2.y });
+        await sleep(120);
+        const hReduced = await qjs('window.__qn.ball()');
+        check(hReduced.faceAnimation === 'none' && hReduced.ballTransform.indexOf('-1.5') >= 0,
+          '减少动效：helper 悬停无眨眼动画（animation:none），位移仍生效', JSON.stringify({ anim: hReduced.faceAnimation, transform: hReduced.ballTransform }));
+        sendBallInput({ type: 'mouseMove', x: 1, y: 1 });
+        await sleep(180);
+        await mjs('window.api.setUiSettings({motion:"standard"})');
+        await sleep(180);
+
+        for (const stKey of ['ring', 'note']) {
+          await mjs('window.api.setUiSettings({ballStyle:"' + stKey + '"})');
+          await waitFor(async () => (await qjs('window.__qn.ball()')).style === stKey, '悬停测试切换 ' + stKey, 2500);
+          await sleep(140);
+          sendBallInput({ type: 'mouseMove', x: hc2.x, y: hc2.y });
+          await sleep(200);
+          const hb = await qjs('window.__qn.ball()');
+          check(hb.coreTransform.indexOf('-1.5') >= 0 && (hb.ballTransform === 'none' || hb.ballTransform === 'matrix(1, 0, 0, 1, 0, 0)'),
+            stKey + ' 悬停：内圆/便签上浮 1.5px，外层环/按钮不位移', JSON.stringify({ core: hb.coreTransform, ball: hb.ballTransform }));
+          sendBallInput({ type: 'mouseMove', x: 1, y: 1 });
+          await sleep(220);
+        }
+
+        // 恢复默认 helper / 浅色 / jade / standard，供后续 persist 验证与默认状态
+        await mjs('window.api.setUiSettings({theme:"light",accent:"jade",fontSize:"standard",density:"standard",motion:"standard",ballStyle:"helper"})');
+        await sleep(220);
+        const restored = await qjs('window.__qn.ball()');
+        check(restored.style === 'helper' && restored.theme === 'light' && restored.inactive === false && restored.dotVisible === true && restored.faceVisible === true,
+          '球样式矩阵结束恢复默认 helper / 浅色 / 激活项目 P201', JSON.stringify({ style: restored.style, theme: restored.theme, inactive: restored.inactive, dot: restored.dotVisible }));
+      }
 
       // 恢复浅色默认（persist 模式验证重启后激活项目与球位置恢复）
       await mjs('window.api.setUiSettings({theme:"light",accent:"jade",fontSize:"standard",density:"standard"})');

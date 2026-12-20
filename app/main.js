@@ -268,7 +268,9 @@ const UI_DEFAULTS = {
   // RC21：导航布局 —— top（顶栏居中胶囊，默认）/ side（240px 左侧栏）
   navLayout: 'top',
   // RC24：全部项目卡片封面大字 —— number（编号，默认）/ name（项目名）
-  cardCover: 'number'
+  cardCover: 'number',
+  // v3.0：悬浮球样式 —— helper（小助手，默认）/ nib / porcelain / mark / ring / note
+  ballStyle: 'helper'
 };
 
 function normalTheme(v) { return ['light', 'dark', 'system'].indexOf(v) >= 0 ? v : UI_DEFAULTS.theme; }
@@ -283,6 +285,7 @@ function normalTimeFormat(v) { return ['relative', 'absolute'].indexOf(v) >= 0 ?
 function normalTimeGroup(v) { return ['day', 'week', 'month'].indexOf(v) >= 0 ? v : UI_DEFAULTS.timeGroup; }
 function normalNavLayout(v) { return v === 'side' ? 'side' : 'top'; }
 function normalCardCover(v) { return v === 'name' ? 'name' : 'number'; }
+function normalBallStyle(v) { return ['helper', 'nib', 'porcelain', 'mark', 'ring', 'note'].indexOf(v) >= 0 ? v : 'helper'; }
 
 const UI_NORMALIZERS = {
   theme: normalTheme,
@@ -296,7 +299,8 @@ const UI_NORMALIZERS = {
   timeFormat: normalTimeFormat,
   timeGroup: normalTimeGroup,
   navLayout: normalNavLayout,
-  cardCover: normalCardCover
+  cardCover: normalCardCover,
+  ballStyle: normalBallStyle
 };
 
 function normalUiConfig(cfg) {
@@ -2356,7 +2360,8 @@ function quicknoteAppearance() {
     fontSize: ui.fontSize,
     density: ui.density,
     fontFamily: ui.fontFamily,
-    motion: ui.motion
+    motion: ui.motion,
+    ballStyle: ui.ballStyle
   };
 }
 

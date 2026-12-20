@@ -30,6 +30,25 @@
   --qn-shadow-panel:0 16px 40px rgba(15,17,20,.22), 0 2px 6px rgba(15,17,20,.10);
   --qn-shadow-pop:0 8px 24px rgba(15,17,20,.20), 0 1px 2px rgba(15,17,20,.10);
   --qn-shadow-ball:0 4px 14px rgba(15,17,20,.22), 0 1px 2px rgba(15,17,20,.10);
+  /* 悬浮球样式（6 种）：只作用于球本身，亮/暗各自取值 */
+  --qn-ball-surface:#FFFFFF;
+  --qn-ball-edge:#E1E3E8;
+  --qn-ball-ink:#17181B;
+  --qn-ball-mark:#FAFAF7;
+  --qn-ball-charcoal:#16171A;
+  --qn-ball-charcoal-edge:rgba(0,0,0,.12);
+  --qn-ball-dot:#1E9E63;
+  --qn-ball-dot-stroke:#FFFFFF;
+  --qn-ball-ring:#1E9E63;
+  --qn-ball-ring-off:#D2D5DA;
+  --qn-ball-shadow:0 4px 12px rgba(15,17,20,.14), 0 1px 2px rgba(15,17,20,.08);
+  --qn-ball-shadow-hover:0 8px 18px rgba(15,17,20,.18), 0 2px 4px rgba(15,17,20,.10);
+  --qn-ball-charcoal-shadow:0 4px 14px rgba(15,17,20,.24), 0 1px 2px rgba(15,17,20,.12);
+  --qn-ball-charcoal-shadow-hover:0 8px 20px rgba(15,17,20,.28), 0 2px 4px rgba(15,17,20,.14);
+  --qn-note-bg:#FFE59C;
+  --qn-note-ink:#3B3324;
+  --qn-note-shadow:0 4px 12px rgba(120,86,20,.22), 0 1px 2px rgba(120,86,20,.12);
+  --qn-note-shadow-hover:0 8px 18px rgba(120,86,20,.28), 0 2px 4px rgba(120,86,20,.16);
   --qn-sans:"Geist","Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
   --qn-mono:"Geist Mono","SFMono-Regular",Consolas,monospace;
   --qn-fs:13px; --qn-fs-sm:12.5px; --qn-fs-xs:11.5px; --qn-fs-2xs:10.5px;
@@ -79,6 +98,22 @@
   --qn-shadow-panel:0 18px 44px rgba(0,0,0,.55), 0 2px 8px rgba(0,0,0,.38);
   --qn-shadow-pop:0 10px 28px rgba(0,0,0,.5), 0 1px 3px rgba(0,0,0,.35);
   --qn-shadow-ball:0 4px 16px rgba(0,0,0,.5), 0 1px 3px rgba(0,0,0,.4);
+  --qn-ball-surface:#16171A;
+  --qn-ball-edge:rgba(255,255,255,.10);
+  --qn-ball-ink:#FAFAF7;
+  --qn-ball-mark:#FAFAF7;
+  --qn-ball-charcoal:#16171A;
+  --qn-ball-charcoal-edge:rgba(255,255,255,.14);
+  --qn-ball-dot:#3DD68C;
+  --qn-ball-dot-stroke:#16171A;
+  --qn-ball-ring:#3DD68C;
+  --qn-ball-ring-off:#3E424B;
+  --qn-ball-shadow:0 6px 16px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.07), inset 0 -2px 3px rgba(0,0,0,.35);
+  --qn-ball-shadow-hover:0 10px 22px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.09), inset 0 -2px 3px rgba(0,0,0,.35);
+  --qn-ball-charcoal-shadow:0 6px 16px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06);
+  --qn-ball-charcoal-shadow-hover:0 10px 22px rgba(0,0,0,.58), inset 0 1px 0 rgba(255,255,255,.08);
+  --qn-note-shadow:0 6px 16px rgba(0,0,0,.48), 0 1px 2px rgba(0,0,0,.3);
+  --qn-note-shadow-hover:0 10px 22px rgba(0,0,0,.55), 0 2px 4px rgba(0,0,0,.34);
   color-scheme:dark;
 }
 :root[data-theme="dark"][data-accent="jade"]{ --qn-accent:#0F766E; --qn-accent-strong:#2FA396; --qn-accent-ink:#8FF0E4; --qn-accent-soft:#17322E; --qn-accent-hover:#1C3B36; --qn-accent-line:#3E8377; --qn-accent-text:#5FD8CA; }
@@ -102,37 +137,131 @@ textarea,select{ font:inherit; color:inherit; }
 
 .qn-root{ position:relative; width:100%; height:100%; overflow:hidden; background:transparent; }
 
-/* ── 球（60px 可视 + 8px 阴影留边 = 76px 外层）──────────────── */
+/* ── 球（60px 可视 + 8px 阴影留边 = 76px 外层；6 种样式共用同一按钮/拖拽区域）── */
 .qn-ball-wrap{ position:absolute; left:0; top:0; width:76px; height:76px; padding:8px; }
 .qn-ball{
   position:relative; width:60px; height:60px; border-radius:50%;
   display:flex; align-items:center; justify-content:center;
-  background:linear-gradient(155deg, var(--qn-surface) 35%, var(--qn-accent-soft) 100%);
-  color:var(--qn-accent-text);
-  border:1.5px solid var(--qn-accent-line);
-  box-shadow:var(--qn-shadow-ball);
+  background:transparent; color:var(--qn-ball-ink);
+  border:0; box-shadow:none;
   cursor:grab; touch-action:none; user-select:none;
   transition:transform .16s ease, box-shadow .16s ease, opacity .16s ease, border-color .16s ease, background .16s ease;
 }
-.qn-ball:hover{ transform:translateY(-1px); border-color:var(--qn-accent); }
 .qn-ball:active{ cursor:grabbing; }
-.qn-ball.is-inactive{
-  background:var(--qn-surface);
-  border:1.5px dashed var(--qn-line-2);
-  color:var(--qn-muted);
-}
-.qn-ball-char{
-  font-family:var(--qn-sans); font-size:var(--qn-fs-char); font-weight:650; line-height:1;
-  letter-spacing:-.02em; max-width:44px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+.qn-ball-core{
+  position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
   pointer-events:none;
+  transition:transform .16s ease, box-shadow .16s ease, opacity .16s ease;
 }
+.qn-ball-face{ display:none; align-items:center; justify-content:center; gap:10px; pointer-events:none; transition:opacity .16s ease; transform-origin:center; }
+.qn-ball-eye{ display:block; width:6px; height:11px; border-radius:999px; background:var(--qn-ball-ink); }
+.qn-ball-nib{ display:none; position:absolute; inset:0; width:100%; height:100%; pointer-events:none; transition:opacity .16s ease; }
+.qn-ball-nib-shape{ fill:#FAFAF7; }
+.qn-ball-mark{ display:none; position:relative; width:22px; height:22px; pointer-events:none; }
+.qn-ball-mark-back{ position:absolute; left:0; top:0; width:16px; height:16px; border-radius:5px; box-shadow:inset 0 0 0 1.8px var(--qn-ball-mark); background:transparent; }
+.qn-ball-mark-front{ position:absolute; left:6px; top:6px; width:16px; height:16px; border-radius:5px; background:var(--qn-ball-mark); box-shadow:0 0 0 1.2px var(--qn-ball-charcoal); }
+.qn-ball-note{ display:none; position:absolute; inset:0; pointer-events:none; transition:opacity .16s ease; }
+.qn-ball-note-line{ position:absolute; left:21%; height:5%; border-radius:999px; background:var(--qn-note-ink); transition:opacity .16s ease; }
+.qn-ball-note-line-1{ top:33%; width:34%; }
+.qn-ball-note-line-2{ top:51%; width:21%; }
+.qn-ball-note-fold{ position:absolute; right:0; bottom:0; width:15px; height:15px; background:linear-gradient(135deg,#E8C264 0%,#F4D486 100%); clip-path:polygon(100% 0,100% 100%,0 100%); filter:drop-shadow(-1px -1px 1px rgba(150,110,30,.28)); }
 .qn-ball-dot{
-  position:absolute; right:2px; top:2px; width:12px; height:12px; border-radius:50%;
-  background:var(--qn-dot-on); border:2px solid var(--qn-surface);
+  position:absolute; right:2px; top:2px; width:12px; height:12px; border-radius:50%; z-index:2;
+  background:var(--qn-ball-dot); border:2px solid var(--qn-ball-dot-stroke);
   box-shadow:0 0 0 1px rgba(0,0,0,.08); pointer-events:none;
 }
+
+/* helper：小助手（默认，H）—— 圆角方 + 两只眼睛；浅色白底 / 深色炭黑底 */
+:root[data-ball-style="helper"] .qn-ball{
+  border-radius:30%;
+  background:var(--qn-ball-surface);
+  border:1px solid var(--qn-ball-edge);
+  box-shadow:var(--qn-ball-shadow);
+}
+:root[data-ball-style="helper"] .qn-ball:hover{ transform:translateY(-1.5px); box-shadow:var(--qn-ball-shadow-hover); }
+:root[data-ball-style="helper"] .qn-ball-face{ display:flex; }
+:root[data-ball-style="helper"] .qn-ball.is-inactive .qn-ball-face{ opacity:.34; }
+:root[data-ball-style="helper"] .qn-ball:hover .qn-ball-face{ animation:qn-ball-blink .5s ease; }
+@keyframes qn-ball-blink{ 0%,100%{ transform:scaleY(1); } 45%{ transform:scaleY(.12); } }
+
+/* nib：墨章笔尖（A）—— 两种主题都保持炭黑圆 + 白色笔尖，暗色加细微亮边 */
+:root[data-ball-style="nib"] .qn-ball{
+  background:var(--qn-ball-charcoal);
+  border:1px solid var(--qn-ball-charcoal-edge);
+  box-shadow:var(--qn-ball-charcoal-shadow);
+}
+:root[data-ball-style="nib"] .qn-ball:hover{ transform:translateY(-1.5px); box-shadow:var(--qn-ball-charcoal-shadow-hover); }
+:root[data-ball-style="nib"] .qn-ball-nib{ display:block; }
+:root[data-ball-style="nib"] .qn-ball-nib-shape{ fill:#FAFAF7; }
+:root[data-ball-style="nib"] .qn-ball-dot{ border-color:#16171A; }
+
+/* porcelain：白瓷笔尖（B）—— 浅色白圆 + 墨笔尖，深色炭黑圆 + 浅笔尖 */
+:root[data-ball-style="porcelain"] .qn-ball{
+  background:var(--qn-ball-surface);
+  border:1px solid var(--qn-ball-edge);
+  box-shadow:var(--qn-ball-shadow);
+}
+:root[data-ball-style="porcelain"] .qn-ball:hover{ transform:translateY(-1.5px); box-shadow:var(--qn-ball-shadow-hover); }
+:root[data-ball-style="porcelain"] .qn-ball-nib{ display:block; }
+:root[data-ball-style="porcelain"] .qn-ball-nib-shape{ fill:#17181B; }
+:root[data-theme="dark"][data-ball-style="porcelain"] .qn-ball-nib-shape{ fill:#FAFAF7; }
+
+/* mark：应用印记（C）—— 两种主题都保持炭黑圆角方 + 白色叠框标记 */
+:root[data-ball-style="mark"] .qn-ball{
+  border-radius:30%;
+  background:var(--qn-ball-charcoal);
+  border:1px solid var(--qn-ball-charcoal-edge);
+  box-shadow:var(--qn-ball-charcoal-shadow);
+}
+:root[data-ball-style="mark"] .qn-ball:hover{ transform:translateY(-1.5px); box-shadow:var(--qn-ball-charcoal-shadow-hover); }
+:root[data-ball-style="mark"] .qn-ball-mark{ display:block; }
+:root[data-ball-style="mark"] .qn-ball-dot{ border-color:#16171A; }
+
+/* ring：状态环（D）—— 2.5px 细环 + 透明间隙 + 45.6px 炭黑内圆 + 白笔尖；无状态点，用环颜色表示状态。
+   细环用 inset box-shadow 绘制，避免 Chromium 在 DPR1 把 2.5px border 向下取整成 2px。 */
+:root[data-ball-style="ring"] .qn-ball{
+  background:transparent;
+  border:0;
+  box-shadow:inset 0 0 0 2.5px var(--qn-ball-ring);
+}
+:root[data-ball-style="ring"] .qn-ball.is-inactive{ box-shadow:inset 0 0 0 2.5px var(--qn-ball-ring-off); }
+:root[data-ball-style="ring"] .qn-ball-core{
+  inset:auto; left:50%; top:50%; width:45.6px; height:45.6px; margin:-22.8px 0 0 -22.8px;
+  border-radius:50%; background:var(--qn-ball-charcoal);
+  box-shadow:0 2px 8px rgba(15,17,20,.28);
+}
+:root[data-ball-style="ring"] .qn-ball:hover .qn-ball-core{ transform:translateY(-1.5px); box-shadow:0 6px 12px rgba(15,17,20,.32); }
+:root[data-theme="dark"][data-ball-style="ring"] .qn-ball-core{ box-shadow:0 3px 10px rgba(0,0,0,.5); }
+:root[data-theme="dark"][data-ball-style="ring"] .qn-ball:hover .qn-ball-core{ box-shadow:0 7px 16px rgba(0,0,0,.58); }
+:root[data-ball-style="ring"] .qn-ball-nib{ display:block; }
+:root[data-ball-style="ring"] .qn-ball-nib-shape{ fill:#FAFAF7; }
+:root[data-ball-style="ring"] .qn-ball.is-inactive .qn-ball-nib{ opacity:.32; }
+:root[data-ball-style="ring"] .qn-ball-dot{ display:none; }
+
+/* note：便签（E）—— 暖色便签 + 右下折角 + 两行墨线；两种主题都保持暖色；无激活时墨线淡出 */
+:root[data-ball-style="note"] .qn-ball{ background:transparent; border:0; box-shadow:none; }
+:root[data-ball-style="note"] .qn-ball-core{
+  inset:auto; left:50%; top:50%; width:52.8px; height:52.8px; margin:-26.4px 0 0 -26.4px;
+  display:block; border-radius:24% 24% 8% 24%; overflow:hidden;
+  background:var(--qn-note-bg);
+  box-shadow:var(--qn-note-shadow), inset 0 1px 0 rgba(255,255,255,.45), inset 0 0 0 1px rgba(190,150,60,.16);
+}
+:root[data-ball-style="note"] .qn-ball:hover .qn-ball-core{
+  transform:translateY(-1.5px);
+  box-shadow:var(--qn-note-shadow-hover), inset 0 1px 0 rgba(255,255,255,.45), inset 0 0 0 1px rgba(190,150,60,.16);
+}
+:root[data-ball-style="note"] .qn-ball-note{ display:block; }
+:root[data-ball-style="note"] .qn-ball.is-inactive .qn-ball-note-line{ opacity:.34; }
+:root[data-ball-style="note"] .qn-ball-dot{ background:#1E9E63; border-color:var(--qn-note-bg); box-shadow:0 0 0 1px rgba(120,86,20,.22); }
+
+/* 打开面板时的球缩放/透明度保持原有逻辑；ring/note 的可视面在内核上，避免给透明按钮加投影 */
 .qn-root.is-open .qn-ball{ transform:scale(.84); opacity:.84; box-shadow:0 2px 8px rgba(0,0,0,.16); }
 .qn-root.is-open .qn-ball:hover{ transform:scale(.9); opacity:.96; }
+:root[data-ball-style="ring"] .qn-root.is-open .qn-ball{ box-shadow:inset 0 0 0 2.5px var(--qn-ball-ring); }
+:root[data-ball-style="ring"] .qn-root.is-open .qn-ball.is-inactive{ box-shadow:inset 0 0 0 2.5px var(--qn-ball-ring-off); }
+:root[data-ball-style="note"] .qn-root.is-open .qn-ball{ box-shadow:none; }
+:root[data-ball-style="ring"] .qn-root.is-open .qn-ball:hover .qn-ball-core,
+:root[data-ball-style="note"] .qn-root.is-open .qn-ball:hover .qn-ball-core{ transform:none; }
 
 /* ── 面板 ───────────────────────────────────────────────── */
 .qn-panel{
