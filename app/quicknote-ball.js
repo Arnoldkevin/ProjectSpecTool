@@ -88,7 +88,7 @@ function createQuickNoteController(opts) {
     return {
       active: null, projects: [], totalProjects: 0, engineering: [], quickOpen: [],
       recentNotes: [], currentOpen: { status: 'none' }, defaultTargetRelPath: '',
-      appearance: { theme: 'light', accent: 'jade', fontSize: 'standard', density: 'standard', fontFamily: 'default', motion: 'standard' },
+      appearance: { theme: 'light', accent: 'jade', fontSize: 'standard', density: 'standard', fontFamily: 'default', motion: 'standard', ballStyle: 'helper' },
       path: '', root: ''
     };
   }

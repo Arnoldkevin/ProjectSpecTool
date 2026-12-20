@@ -116,7 +116,9 @@ var UI_DEFAULTS = {
   /* RC21：导航布局 top = 顶栏居中胶囊（默认）/ side = 240px 左侧栏 */
   navLayout: 'top',
   /* RC24：全部项目卡片封面大字 number = 编号（默认）/ name = 项目名 */
-  cardCover: 'number'
+  cardCover: 'number',
+  /* v3.0：悬浮球样式 helper = 小助手（默认）/ nib / porcelain / mark / ring / note */
+  ballStyle: 'helper'
 };
 var THEME_STEPS = [
   { key:'light', label:'浅色' },
@@ -157,6 +159,16 @@ var CARD_COVER_STEPS = [
   { key:'number', label:'编号' },
   { key:'name', label:'项目名' }
 ];
+/* v3.0：悬浮球样式（6 种，默认 helper 小助手） */
+var BALL_STYLE_STEPS = [
+  { key:'helper',    label:'小助手',   desc:'默认' },
+  { key:'nib',       label:'墨章笔尖' },
+  { key:'porcelain', label:'白瓷笔尖' },
+  { key:'mark',      label:'应用印记' },
+  { key:'ring',      label:'状态环' },
+  { key:'note',      label:'便签' }
+];
+var BALL_NIB_PATH = 'M30 12.2 C24.3 12.2 18.9 17 18.9 23.2 C18.9 27.4 20.9 31 23.3 34.2 L28.7 45.4 C29.2 46.5 29.5 47 30 47 C30.5 47 30.8 46.5 31.3 45.4 L36.7 34.2 C39.1 31 41.1 27.4 41.1 23.2 C41.1 17 35.7 12.2 30 12.2 Z';
 
 /* 设置菜单：项目根目录 / 软件与插件 / 规则模板 / 外观 / 关于。
    RC23：「关于」从左侧栏页脚移入导航，排在「外观」之后，仍打开独立页。 */
@@ -164,14 +176,14 @@ var SET_SECTIONS = [
   { key:'root',       group:'常规', label:'项目根目录', ic:'folder',   kw:'项目 根目录 路径 文件夹 扫描 示例' },
   { key:'plugins',    group:'常规', label:'软件与插件', ic:'layout',   kw:'软件 插件 AE C4D Blender PR 部署 安装' },
   { key:'rules',      group:'常规', label:'规则模板',   ic:'list',     kw:'规则 模板 标准目录 命名 命名模式 简洁 标准 扫描' },
-  { key:'appearance', group:'外观', label:'外观',       ic:'half',     kw:'主题 浅色 深色 暗色 跟随系统 外观 缩放 字体 字号 间距 强调色 动效 侧栏 时间 分组 按周 按月 卡片 封面' },
+  { key:'appearance', group:'外观', label:'外观',       ic:'half',     kw:'主题 浅色 深色 暗色 跟随系统 外观 缩放 字体 字号 间距 强调色 动效 侧栏 时间 分组 按周 按月 卡片 封面 悬浮球 样式 小助手 笔尖 印记 状态环 便签' },
   { key:'about',      group:'外观', label:'关于',       ic:'info',     kw:'关于 版本 更新 检查更新 自动更新 当前版本 软件信息 升级 托盘 后台 驻留 关闭 最小化 快捷键 全局快捷键 快速打开 悬浮球 速记 面板 当前工程 单实例 托盘图标' }
 ];
 var SET_GROUPS = [
   { key:'常规', title:'常规', sections:['root','plugins','rules'] },
   { key:'外观', title:'外观', sections:['appearance','about'] }
 ];
-var SET_APPEARANCE_KEYS = ['theme','zoom','fontFamily','fontSize','density','accent','motion','sidebarWidth','timeFormat','timeGroup','cardCover'];
+var SET_APPEARANCE_KEYS = ['theme','zoom','fontFamily','fontSize','density','accent','motion','sidebarWidth','timeFormat','timeGroup','cardCover','ballStyle'];
 var APPEARANCE_ITEMS = [
   { key:'theme',       label:'主题',         kw:'主题 浅色 深色 暗色 跟随系统 外观' },
   { key:'zoom',        label:'界面缩放',     kw:'界面 缩放 比例 大小 90 100 110 125' },
@@ -183,7 +195,8 @@ var APPEARANCE_ITEMS = [
   { key:'sidebarWidth',label:'侧栏宽度',     kw:'侧栏 宽度 220 240 260' },
   { key:'timeFormat',  label:'时间显示',     kw:'时间 相对 绝对 显示 今天 昨天 日期 时间' },
   { key:'timeGroup',   label:'时间分组方式', kw:'时间 分组 相对 今天 昨天 本周 更早 按周 按月 折叠' },
-  { key:'cardCover',   label:'卡片封面',     kw:'卡片 封面 编号 项目名 全部项目 大字 图形' }
+  { key:'cardCover',   label:'卡片封面',     kw:'卡片 封面 编号 项目名 全部项目 大字 图形' },
+  { key:'ballStyle',   label:'悬浮球样式',   kw:'悬浮球 球 样式 外观 速记 小助手 笔尖 印章 便签 圆角 主题' }
 ];
 
 
@@ -1881,6 +1894,44 @@ function fontFamilyDesc(){
     ? '当前使用系统字体：微软雅黑 + Segoe UI，路径与编号使用 Consolas。'
     : '当前使用随包字体：Geist + Noto Sans SC，路径与编号使用 Geist Mono。切换后行高与列宽自动重算。';
 }
+function ballPreviewHtml(style){
+  var maskId = 'bs-nib-mask-' + style;
+  var nib = '<svg class="bs-nib" viewBox="0 0 60 60" aria-hidden="true" focusable="false"><defs>' +
+    '<mask id="' + maskId + '" maskUnits="userSpaceOnUse" x="0" y="0" width="60" height="60">' +
+      '<rect x="0" y="0" width="60" height="60" fill="#fff"/>' +
+      '<circle cx="30" cy="25.4" r="3.5" fill="#000"/>' +
+      '<rect x="29.15" y="28.2" width="1.7" height="15.4" rx="0.85" fill="#000"/>' +
+    '</mask></defs>' +
+    '<path class="bs-nib-shape" d="' + BALL_NIB_PATH + '" mask="url(#' + maskId + ')"/></svg>';
+  return '<span class="bs-ball" data-ball-style="' + esc(style) + '" aria-hidden="true">' +
+    '<span class="bs-core">' +
+      '<span class="bs-face"><span class="bs-eye"></span><span class="bs-eye"></span></span>' +
+      nib +
+      '<span class="bs-mark"><span class="bs-mark-back"></span><span class="bs-mark-front"></span></span>' +
+      '<span class="bs-note"><span class="bs-note-line bs-note-line-1"></span><span class="bs-note-line bs-note-line-2"></span><span class="bs-note-fold"></span></span>' +
+    '</span>' +
+    '<span class="bs-dot"></span>' +
+  '</span>';
+}
+function ballStyleRowHtml(){
+  var cur = uiVal('ballStyle');
+  if (!BALL_STYLE_STEPS.some(function(s){ return s.key === cur; })) cur = 'helper';
+  var q = String(S.setQ || '').trim().toLowerCase();
+  var hit = q && appearanceHitKey(q) === 'ballStyle' ? ' is-hit' : '';
+  var opts = BALL_STYLE_STEPS.map(function(step){
+    var on = cur === step.key;
+    var title = step.label + (step.desc ? '（' + step.desc + '）' : '');
+    return '<button type="button" class="bs-opt" data-ui="ballStyle" data-val="' + esc(step.key) + '" aria-pressed="' + on + '" title="' + esc(title) + '">' +
+      '<span class="bs-prev">' + ballPreviewHtml(step.key) + '</span>' +
+      '<span class="bs-name">' + highlightText(step.label, q) + '</span>' +
+    '</button>';
+  }).join('');
+  return '<div class="set-row set-row-ball' + hit + '" data-ui-row="ballStyle">' +
+    '<div class="set-row-txt"><div class="set-row-title">' + highlightText('悬浮球样式', q) + '</div>' +
+      '<div class="set-row-desc">选择悬浮速记球的外观：默认「小助手」，另有墨章笔尖、白瓷笔尖、应用印记、状态环与便签；只改变球本身，面板、拖动与快捷键不变。</div></div>' +
+    '<div class="set-row-ctl"><div class="bs-picker" role="group" aria-label="悬浮球样式">' + opts + '</div></div>' +
+  '</div>';
+}
 function appearanceRowHtml(key){
   if (key === 'theme') return setRowHtml('theme', '主题', themeDesc(), segControl('theme', THEME_STEPS));
   if (key === 'zoom') return setRowHtml('zoom', '界面缩放', '整窗等比缩放（90% / 100% / 110% / 125%），内容随窗口重新排版，不裁切、不错位。', segControl('zoomScale', ZOOM_STEPS));
@@ -1893,6 +1944,7 @@ function appearanceRowHtml(key){
   if (key === 'timeFormat') return setRowHtml('timeFormat', '时间显示', '相对时间显示「今天 14:32 / 昨天 09:18 / 12-11 16:48」（今天与昨天附具体时分，更早显示具体日期与时间），绝对时间显示「16:48 / 2026-12-12」；列表、检查器与详情全站统一，悬浮可看完整日期时间。', segControl('timeFormat', TIME_STEPS));
   if (key === 'timeGroup') return setRowHtml('timeGroup', '时间分组方式', '最近改动与全部项目共用：相对（默认，今天 / 昨天 / 本周 / 更早）、按周或按月；分组标题可点击折叠，状态写入配置。', segControl('timeGroup', TIME_GROUP_STEPS));
   if (key === 'cardCover') return setRowHtml('cardCover', '卡片封面', '全部项目卡片封面上显示的大字：编号（默认）或项目名；另一个信息仍显示在卡身标题行，两种排法都保留客户色与几何母题。', segControl('cardCover', CARD_COVER_STEPS));
+  if (key === 'ballStyle') return ballStyleRowHtml();
   return '';
 }
 function appearancePageDesc(key){
@@ -1905,11 +1957,12 @@ function appearancePageDesc(key){
   if (key === 'motion') return '控制过渡与折叠动画。减少动效会立即关闭所有动画，包括时间分组与月份折叠。';
   if (key === 'timeGroup') return '最近改动与全部项目的时间分组方式。折叠状态按分组键写入配置，重启保持。';
   if (key === 'cardCover') return '选择全部项目卡片封面上的大字内容。编号适合快速核对项目号，项目名适合快速浏览内容；卡身标题行会自动显示另一项。';
+  if (key === 'ballStyle') return '选择悬浮速记球的外观。默认「小助手」；六种样式都支持浅色 / 深色主题，有激活项目时显示状态，未激活时状态点隐藏或淡出。';
   return '主界面侧栏宽度与全站时间显示方式。';
 }
 function appearancePageDef(key){
   var def = key === 'appearance'
-    ? { title:'外观', desc:'主题、界面缩放、字体、字号、间距、强调色、动效、侧栏宽度、时间显示、时间分组与卡片封面；所有改动即时生效并写入 config.json，重启后保持。' }
+    ? { title:'外观', desc:'主题、界面缩放、字体、字号、间距、强调色、动效、侧栏宽度、时间显示、时间分组、卡片封面与悬浮球样式；所有改动即时生效并写入 config.json，重启后保持。' }
     : { title:(setSectionDef(key) || {}).label || '外观', desc:appearancePageDesc(key) };
   var keys = key === 'appearance' ? SET_APPEARANCE_KEYS : [key];
   var rows = keys.map(appearanceRowHtml).join('');
@@ -1926,7 +1979,7 @@ function settingsFootHtml(appearance){
   var confirm = '';
   if (S.resetConfirm) {
     confirm = '<div class="set-reset-warn" data-ui-reset-confirm>' + ic('alert', 14) +
-      '<span>恢复默认会重置外观 11 项：浅色、100%、默认字体、标准字号、标准间距、玉青、标准动效、240 侧栏、相对时间、相对分组、编号封面。</span>' +
+      '<span>恢复默认会重置外观 12 项：浅色、100%、默认字体、标准字号、标准间距、玉青、标准动效、240 侧栏、相对时间、相对分组、编号封面、小助手悬浮球。</span>' +
       '<span class="sp"></span>' +
       '<button class="btn sm" type="button" data-act="ui-reset-confirm">确认恢复</button>' +
       '<button class="btn ghost sm" type="button" data-act="ui-reset-cancel">取消</button></div>';
@@ -2034,6 +2087,7 @@ async function setUiChoice(key, val){
   if (!S.ui || !Object.prototype.hasOwnProperty.call(UI_DEFAULTS, key)) return;
   var next = val;
   if (key === 'zoomScale' || key === 'sidebarWidth') next = Number(val);
+  if (key === 'ballStyle') next = BALL_STYLE_STEPS.some(function(s){ return s.key === val; }) ? val : 'helper';
   S.ui[key] = next;
   if (key === 'fontSize') S.appearance.fontScale = next;
   if (key === 'density') S.appearance.density = next;
@@ -3254,6 +3308,7 @@ async function loadState(opts){
     else ui.timeGroup = 'day';
     if (['top','side'].indexOf(su.navLayout) >= 0) ui.navLayout = su.navLayout;
     if (['number','name'].indexOf(su.cardCover) >= 0) ui.cardCover = su.cardCover;
+    if (['helper','nib','porcelain','mark','ring','note'].indexOf(su.ballStyle) >= 0) ui.ballStyle = su.ballStyle;
     S.ui = ui;
     S.appearance = { fontScale: ui.fontSize, density: ui.density };
     if (su.settingsSection === 'appearance' || SET_SECTIONS.some(function(s){ return s.key === su.settingsSection; })) {
@@ -5071,7 +5126,7 @@ window.__pst = {
     var u = S.state.ui;
     return { theme:u.theme, zoomScale:u.zoomScale, fontFamily:u.fontFamily, fontSize:u.fontSize, density:u.density,
       accent:u.accent, motion:u.motion, sidebarWidth:u.sidebarWidth, timeFormat:u.timeFormat, timeGroup:u.timeGroup,
-      navLayout:u.navLayout };
+      navLayout:u.navLayout, ballStyle:u.ballStyle };
   },
   appliedTheme: function(){ return document.documentElement.getAttribute('data-theme'); },
   appliedThemePref: function(){ return document.documentElement.getAttribute('data-theme-pref'); },
@@ -5081,6 +5136,7 @@ window.__pst = {
   appliedFontFamily: function(){ return document.documentElement.getAttribute('data-font-family'); },
   appliedTimeFormat: function(){ return document.documentElement.getAttribute('data-time'); },
   appliedCardCover: function(){ return (S.ui && S.ui.cardCover) || 'number'; },
+  appliedBallStyle: function(){ var v = S.ui && S.ui.ballStyle; return ['helper','nib','porcelain','mark','ring','note'].indexOf(v) >= 0 ? v : 'helper'; },
   /* RC21 断言钩子：顶栏 56 / 四胶囊居中 / 240 侧栏 / navLayout 持久化 */
   appliedNavLayout: function(){ return document.body.getAttribute('data-nav') || 'top'; },
   /* RC21：配色审计 —— 暖纸色残留 / 令牌 / 对比度（WCAG 2.1） */

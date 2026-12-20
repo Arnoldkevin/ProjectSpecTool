@@ -207,7 +207,8 @@ function baseConfig(lastProjectPath) {
       timeFormat: 'relative',
       timeGroup: 'day',
       navLayout: 'top',
-      cardCover: 'number'
+      cardCover: 'number',
+      ballStyle: 'helper'
     }
   };
 }
@@ -254,6 +255,7 @@ function runApp(label, mode, userDataDir, statusDir, extraArgs) {
       PST_QUICKNOTE_STATUS_POLL_MS: '200',
       PST_QUICKNOTE_NO_OPEN: '1',
       PST_QUICKNOTE_KEEP_PANEL_ON_BLUR: '1',
+      PST_QUICKNOTE_BALLSTYLE_SHOTS: process.env.PST_QUICKNOTE_BALLSTYLE_SHOTS || '',
       PST_TRAY_TEST_DEFAULT_SHORTCUT: TEST_DEFAULT_SHORTCUT
     }),
     stdio: 'inherit',

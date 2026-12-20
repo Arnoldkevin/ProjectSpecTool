@@ -8,7 +8,6 @@
   var ROOT = document.getElementById('qn-root');
   var BALL_WRAP = document.getElementById('qn-ball-wrap');
   var BALL = document.getElementById('qn-ball');
-  var BALL_CHAR = document.getElementById('qn-ball-char');
   var BALL_DOT = document.getElementById('qn-ball-dot');
   var PANEL = document.getElementById('qn-panel');
   var PROJ_NAME = document.getElementById('qn-proj-name');
@@ -185,8 +184,6 @@
     } catch (e) {}
     softwareIconsLoading = false;
   }
-  function firstChar(s) { try { return Array.from(String(s || ''))[0] || '?'; } catch (e) { return String(s || '?').charAt(0) || '?'; } }
-
   function findEngIn(list, relPath) {
     for (var i = 0; i < (list || []).length; i++) if (sameRel(list[i].relPath, relPath)) return list[i];
     return null;
@@ -222,6 +219,7 @@
     root.setAttribute('data-density', ['compact', 'standard', 'relaxed'].indexOf(a.density) >= 0 ? a.density : 'standard');
     root.setAttribute('data-font-family', a.fontFamily === 'system' ? 'system' : 'default');
     root.setAttribute('data-motion', a.motion === 'reduced' ? 'reduced' : 'standard');
+    root.setAttribute('data-ball-style', ['helper', 'nib', 'porcelain', 'mark', 'ring', 'note'].indexOf(a.ballStyle) >= 0 ? a.ballStyle : 'helper');
   }
   if (systemThemeMq) {
     var onSystemTheme = function () {
@@ -254,16 +252,18 @@
   }
 
   /* ---------------- 球 ---------------- */
+  function currentBallStyle() {
+    var s = document.documentElement.getAttribute('data-ball-style');
+    return ['helper', 'nib', 'porcelain', 'mark', 'ring', 'note'].indexOf(s) >= 0 ? s : 'helper';
+  }
   function renderBall() {
     var active = state && state.active;
     if (active) {
-      BALL_CHAR.textContent = active.firstChar || firstChar(active.name);
       BALL.classList.remove('is-inactive');
-      BALL_DOT.hidden = false;
+      BALL_DOT.hidden = currentBallStyle() === 'ring';
       BALL.title = '当前激活：' + (active.name || active.id || '') + ' · 点击打开速记';
       BALL.setAttribute('aria-label', '当前激活项目 ' + (active.name || '') + '，打开速记面板');
     } else {
-      BALL_CHAR.textContent = '?';
       BALL.classList.add('is-inactive');
       BALL_DOT.hidden = true;
       BALL.title = '未激活项目 · 点击打开速记';
@@ -1238,7 +1238,91 @@
         theme: root.getAttribute('data-theme'),
         accent: root.getAttribute('data-accent'),
         font: root.getAttribute('data-font'),
-        density: root.getAttribute('data-density')
+        density: root.getAttribute('data-density'),
+        ballStyle: root.getAttribute('data-ball-style') || 'helper'
+      };
+    },
+    ball: function () {
+      var root = document.documentElement;
+      var style = root.getAttribute('data-ball-style') || 'helper';
+      var cs = getComputedStyle(BALL);
+      var core = document.querySelector('.qn-ball-core');
+      var coreCs = core ? getComputedStyle(core) : null;
+      var face = document.querySelector('.qn-ball-face');
+      var faceCs = face ? getComputedStyle(face) : null;
+      var eyes = document.querySelectorAll('.qn-ball-eye');
+      var eye0 = eyes[0] || null;
+      var nib = document.querySelector('.qn-ball-nib');
+      var nibCs = nib ? getComputedStyle(nib) : null;
+      var nibShape = document.querySelector('.qn-ball-nib-shape');
+      var nibShapeCs = nibShape ? getComputedStyle(nibShape) : null;
+      var mark = document.querySelector('.qn-ball-mark');
+      var markFront = document.querySelector('.qn-ball-mark-front');
+      var markBack = document.querySelector('.qn-ball-mark-back');
+      var markBackCs = markBack ? getComputedStyle(markBack) : null;
+      var markFrontCs = markFront ? getComputedStyle(markFront) : null;
+      var note = document.querySelector('.qn-ball-note');
+      var lines = document.querySelectorAll('.qn-ball-note-line');
+      var line0 = lines[0] || null;
+      var line0Cs = line0 ? getComputedStyle(line0) : null;
+      var fold = document.querySelector('.qn-ball-note-fold');
+      var dot = BALL_DOT;
+      var dotCs = dot ? getComputedStyle(dot) : null;
+      function vis(el) {
+        if (!el) return false;
+        var s = getComputedStyle(el);
+        var r = el.getBoundingClientRect();
+        return s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0 && r.width > 0 && r.height > 0;
+      }
+      var br = BALL.getBoundingClientRect();
+      var coreRect = core ? core.getBoundingClientRect() : null;
+      var dotRect = dot ? dot.getBoundingClientRect() : null;
+      return {
+        style: style,
+        theme: root.getAttribute('data-theme'),
+        inactive: BALL.classList.contains('is-inactive'),
+        title: BALL.title,
+        ariaLabel: BALL.getAttribute('aria-label'),
+        charCount: document.querySelectorAll('.qn-ball-char, #qn-ball-char').length,
+        ballRect: { width: Math.round(br.width), height: Math.round(br.height) },
+        coreRect: coreRect ? { width: Math.round(coreRect.width * 10) / 10, height: Math.round(coreRect.height * 10) / 10 } : null,
+        ballBg: cs.backgroundColor,
+        ballBorderColor: cs.borderTopColor,
+        ballBorderWidth: cs.borderTopWidth,
+        ballRadius: cs.borderTopLeftRadius,
+        ballBoxShadow: cs.boxShadow,
+        ballTransform: cs.transform,
+        coreBg: coreCs ? coreCs.backgroundColor : '',
+        coreTransform: coreCs ? coreCs.transform : '',
+        coreBoxShadow: coreCs ? coreCs.boxShadow : '',
+        faceVisible: vis(face),
+        faceOpacity: faceCs ? faceCs.opacity : '',
+        faceAnimation: faceCs ? faceCs.animationName : '',
+        eyeCount: eyes.length,
+        eyeVisible: eyes.length > 0 && vis(eyes[0]),
+        eyeBg: eye0 ? getComputedStyle(eye0).backgroundColor : '',
+        nibVisible: vis(nib),
+        nibFill: nibShapeCs ? nibShapeCs.fill : '',
+        nibOpacity: nibCs ? nibCs.opacity : '',
+        markVisible: vis(mark),
+        markFrontBg: markFrontCs ? markFrontCs.backgroundColor : '',
+        markBackBorderColor: markBackCs ? markBackCs.borderTopColor : '',
+        markBackBorderWidth: markBackCs ? markBackCs.borderTopWidth : '',
+        markBackShadow: markBackCs ? markBackCs.boxShadow : '',
+        noteVisible: vis(note),
+        noteBg: coreCs ? coreCs.backgroundColor : '',
+        noteRadius: coreCs ? (coreCs.borderTopLeftRadius + ' ' + coreCs.borderTopRightRadius + ' ' + coreCs.borderBottomRightRadius + ' ' + coreCs.borderBottomLeftRadius) : '',
+        noteLineCount: lines.length,
+        noteLineOpacity: line0Cs ? line0Cs.opacity : '',
+        noteLineBg: line0Cs ? line0Cs.backgroundColor : '',
+        noteFoldVisible: vis(fold),
+        noteFoldBg: fold ? getComputedStyle(fold).backgroundImage : '',
+        dotHidden: dot.hidden,
+        dotVisible: !dot.hidden && vis(dot),
+        dotBg: dotCs ? dotCs.backgroundColor : '',
+        dotBorderColor: dotCs ? dotCs.borderTopColor : '',
+        dotRect: dotRect ? { x: Math.round(dotRect.x), y: Math.round(dotRect.y), width: Math.round(dotRect.width), height: Math.round(dotRect.height) } : null,
+        ballOpacity: cs.opacity
       };
     },
     ballRect: function () { var r = BALL.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; },

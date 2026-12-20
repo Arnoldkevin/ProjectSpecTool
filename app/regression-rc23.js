@@ -494,15 +494,24 @@ async function runRegression(ctx) {
         '设置菜单含「常规」「外观」分组且各一次', setGroups.join(' | '));
       check(await js('window.__pst.settingsReturnPage()') === 'recent', '进入设置时记住来源页 recent');
 
-      // 外观页：11 行（RC24 增加「卡片封面」）
+      // 外观页：12 行（v3.0 增加「悬浮球样式」）
       check(await click('#settings-shell [data-set="appearance"]'), '外观入口可打开外观总览');
       check(await waitJs('window.__pst.settingsTitle()==="外观"', 5000), '外观总览标题正确', await js('window.__pst.settingsTitle()'));
       const rowKeys = await js('window.__pst.settingsRowKeys()');
-      check(rowKeys.join('/') === 'theme/zoom/fontFamily/fontSize/density/accent/motion/sidebarWidth/timeFormat/timeGroup/cardCover',
-        '外观页 11 项设置齐全且顺序正确', rowKeys.join(' | '));
+      check(rowKeys.join('/') === 'theme/zoom/fontFamily/fontSize/density/accent/motion/sidebarWidth/timeFormat/timeGroup/cardCover/ballStyle',
+        '外观页 12 项设置齐全且顺序正确', rowKeys.join(' | '));
       check((await js('window.__pst.settingsContentWidth()')) === 760, '设置内容宽度 760', await js('window.__pst.settingsContentWidth()'));
 
-      // 11 项逐一真实点击：即时生效 + 写入 config.ui
+      // 搜索「悬浮球」直达外观并高亮悬浮球样式行（6 个可视选项）
+      await js('(function(){var e=document.getElementById("set-search");e.value="悬浮球";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      await sleep(320);
+      const ballSearch = await js('(function(){var appNav=document.querySelector(\'#settings-shell .setnav-i[data-set="appearance"]\');var opts=document.querySelectorAll(\'#settings-shell .bs-opt\');return {title:window.__pst.settingsTitle(), hitRow:window.__pst.settingsHitRow(), appVisible:!!appNav&&!appNav.classList.contains("set-item-hidden"), opts:opts.length, previews:document.querySelectorAll(\'#settings-shell .bs-opt .bs-ball\').length, marks:window.__pst.settingsPanelMarkCount()};})()');
+      check(ballSearch.title === '外观' && ballSearch.hitRow === 'ballStyle' && ballSearch.appVisible === true && ballSearch.opts === 6 && ballSearch.previews === 6 && ballSearch.marks > 0,
+        '设置搜索「悬浮球」命中外观页并高亮悬浮球样式（6 个选项 + 预览球）', JSON.stringify(ballSearch));
+      await js('(function(){var e=document.getElementById("set-search");e.value="";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      await sleep(300);
+
+      // 12 项逐一真实点击：即时生效 + 写入 config.ui
       check(await click('[data-ui="theme"][data-val="dark"]'), '可点击主题「深色」');
       check(await waitJs('window.__pst.appliedTheme()==="dark"', 5000), '主题即时生效 data-theme=dark');
       check(await click('[data-ui="zoomScale"][data-val="110"]'), '可点击界面缩放 110%');
@@ -527,15 +536,24 @@ async function runRegression(ctx) {
       check(await waitJs('window.__pst.appliedTimeGroup()==="month"', 5000), '时间分组即时生效 data-time-group=month', await js('window.__pst.appliedTimeGroup()'));
       check(await click('[data-ui="cardCover"][data-val="name"]'), '可点击卡片封面「项目名」');
       check(await waitJs('window.__pst.appliedCardCover()==="name"', 5000), '卡片封面即时生效 name', await js('window.__pst.appliedCardCover()'));
+      const ballOptsBefore = await js('(function(){return Array.prototype.map.call(document.querySelectorAll(\'#settings-shell .bs-opt\'),function(b){return {val:b.dataset.val,name:(b.querySelector(".bs-name")||{}).textContent||"",pressed:b.getAttribute("aria-pressed"),hasPreview:!!b.querySelector(".bs-ball")};});})()');
+      check(ballOptsBefore.length === 6 && ballOptsBefore.map(o => o.val).join(',') === 'helper,nib,porcelain,mark,ring,note' &&
+        ballOptsBefore.map(o => o.name).join('/') === '小助手/墨章笔尖/白瓷笔尖/应用印记/状态环/便签' &&
+        ballOptsBefore.every(o => o.hasPreview) && ballOptsBefore[0].pressed === 'true' && ballOptsBefore.slice(1).every(o => o.pressed === 'false'),
+        '悬浮球样式选择器 6 个选项齐全、默认小助手高亮', JSON.stringify(ballOptsBefore));
+      check(await click('[data-ui="ballStyle"][data-val="note"]'), '可点击悬浮球样式「便签」');
+      check(await waitJs('window.__pst.appliedBallStyle()==="note"', 5000), '悬浮球样式即时生效 note', await js('window.__pst.appliedBallStyle()'));
+      check(await js('(function(){var b=document.querySelector(\'[data-ui="ballStyle"][data-val="note"]\');return !!b&&b.getAttribute("aria-pressed")==="true"&&document.querySelectorAll(\'[data-ui="ballStyle"][aria-pressed="true"]\').length===1;})()'),
+        '点击后便签选项高亮且唯一');
 
       let cfg = null;
       const uiComplete = c => !!(c && c.ui && c.ui.theme === 'dark' && c.ui.zoomScale === 110 &&
         c.ui.fontFamily === 'system' && c.ui.fontSize === 'small' && c.ui.density === 'relaxed' &&
         c.ui.accent === 'indigo' && c.ui.motion === 'reduced' && c.ui.sidebarWidth === 260 && c.ui.timeFormat === 'absolute' &&
-        c.ui.timeGroup === 'month' && c.ui.cardCover === 'name');
+        c.ui.timeGroup === 'month' && c.ui.cardCover === 'name' && c.ui.ballStyle === 'note');
       for (let i = 0; i < 80; i++) { cfg = ctx.readConfig(); if (uiComplete(cfg)) break; await sleep(100); }
-      check(uiComplete(cfg), '11 项设置写入 config.json ui', cfg && JSON.stringify(cfg.ui));
-      check(uiComplete(ctx.readConfig()) || uiComplete(cfg), 'config.ui 结构包含全部 11 个键', cfg && Object.keys(cfg.ui || {}).join(','));
+      check(uiComplete(cfg), '12 项设置写入 config.json ui', cfg && JSON.stringify(cfg.ui));
+      check(uiComplete(ctx.readConfig()) || uiComplete(cfg), 'config.ui 结构包含全部 12 个键', cfg && Object.keys(cfg.ui || {}).join(','));
       await shot('write-appearance.png');
 
       // 返回应用（Esc）回到来源页
@@ -1545,7 +1563,7 @@ async function runRegression(ctx) {
       check(ctx.readConfig().settingsSection === 'about', '设置分项写入用户配置', ctx.readConfig().settingsSection);
       await click('#settings-shell [data-set="appearance"]');
       check(await waitJs('window.__pst.settingsTitle()==="外观"', 5000), '外观入口直达外观单页');
-      check(await js('window.__pst.settingsRowKeys().length === 11'), '外观单页承载 11 个设置项', JSON.stringify(await js('window.__pst.settingsRowKeys()')));
+      check(await js('window.__pst.settingsRowKeys().length === 12'), '外观单页承载 12 个设置项', JSON.stringify(await js('window.__pst.settingsRowKeys()')));
 
       // 根目录页要素
       await click('#settings-shell [data-set="root"]');
@@ -1628,9 +1646,10 @@ async function runRegression(ctx) {
       const ui = (cfg && cfg.ui) || {};
       check(ui.theme === 'dark' && ui.zoomScale === 110 && ui.fontFamily === 'system' && ui.fontSize === 'small' &&
         ui.density === 'relaxed' && ui.accent === 'indigo' && ui.motion === 'reduced' && ui.sidebarWidth === 260 &&
-        ui.timeFormat === 'absolute' && ui.timeGroup === 'month' && ui.cardCover === 'name' && ui.navLayout === 'side',
-        '重启后 config.ui 11 项 + navLayout 全部保持', JSON.stringify(ui));
+        ui.timeFormat === 'absolute' && ui.timeGroup === 'month' && ui.cardCover === 'name' && ui.ballStyle === 'note' && ui.navLayout === 'side',
+        '重启后 config.ui 12 项 + navLayout 全部保持', JSON.stringify(ui));
       check(await js('window.__pst.appliedCardCover()') === 'name', '重启后应用卡片封面「项目名」', await js('window.__pst.appliedCardCover()'));
+      check(await js('window.__pst.appliedBallStyle()') === 'note', '重启后应用悬浮球样式「便签」', await js('window.__pst.appliedBallStyle()'));
       check(await js('window.__pst.appliedTimeGroup()') === 'month', '重启后应用按月分组', await js('window.__pst.appliedTimeGroup()'));
       check(await js('window.__pst.appliedTheme()') === 'dark', '重启后应用深色主题');
       check(await js('window.__pst.appliedAccent()') === 'indigo', '重启后应用靛蓝强调色');
@@ -1747,6 +1766,43 @@ async function runRegression(ctx) {
       check(await js('window.__pst.appliedTimeFormat()') === 'relative', '未设置时间时默认相对');
       check(await js('window.__pst.appliedNavLayout()') === 'top', '旧配置未设置 navLayout 时默认 top');
       check((await js('window.__pst.uiSettings()')).navLayout === 'top', '旧配置迁移补 ui.navLayout=top');
+      check(legacyUi.ballStyle === 'helper' && (await js('window.__pst.appliedBallStyle()')) === 'helper',
+        '旧配置缺少 ballStyle 时默认 helper（小助手）', JSON.stringify({ legacy: legacyUi.ballStyle, applied: await js('window.__pst.appliedBallStyle()') }));
+
+      // v3.0：非法 ballStyle 回落 helper；外观页 6 选项、点击写入、恢复默认重置为小助手
+      const badBall = await js('window.api.setUiSettings({ballStyle:"bogus"})');
+      check(!!badBall && badBall.ok === true && badBall.ui && badBall.ui.ballStyle === 'helper',
+        '非法 ballStyle 回落 helper', JSON.stringify(badBall && badBall.ui));
+      let cfgBadBall = null;
+      for (let i = 0; i < 40; i++) { cfgBadBall = ctx.readConfig(); if (cfgBadBall && cfgBadBall.ui && cfgBadBall.ui.ballStyle === 'helper') break; await sleep(100); }
+      check(!!cfgBadBall && cfgBadBall.ui && cfgBadBall.ui.ballStyle === 'helper', '非法 ballStyle 写入配置时回落 helper', cfgBadBall && JSON.stringify(cfgBadBall.ui));
+      await apply({ page: 'settings', settingsSection: 'appearance' });
+      check(await waitJs('window.__pst.settingsTitle()==="外观"', 5000), '老用户可打开设置 → 外观');
+      const oldBallOpts = await js('(function(){return Array.prototype.map.call(document.querySelectorAll(\'#settings-shell .bs-opt\'),function(b){return {val:b.dataset.val,name:(b.querySelector(".bs-name")||{}).textContent||"",pressed:b.getAttribute("aria-pressed"),hasPreview:!!b.querySelector(".bs-ball .bs-core")};});})()');
+      check(oldBallOpts.length === 6 && oldBallOpts.map(o => o.val).join(',') === 'helper,nib,porcelain,mark,ring,note' &&
+        oldBallOpts.map(o => o.name).join('/') === '小助手/墨章笔尖/白瓷笔尖/应用印记/状态环/便签' &&
+        oldBallOpts.every(o => o.hasPreview) && oldBallOpts[0].pressed === 'true' && oldBallOpts.slice(1).every(o => o.pressed === 'false'),
+        '外观页显示悬浮球样式 6 个选项（预览球 + 名称），默认小助手', JSON.stringify(oldBallOpts));
+      check(await click('#settings-shell .bs-opt[data-val="note"]'), '老用户可点击悬浮球样式「便签」');
+      check(await waitJs('window.__pst.appliedBallStyle()==="note"', 5000), '悬浮球样式即时生效 note', await js('window.__pst.appliedBallStyle()'));
+      let cfgBallNote = null;
+      for (let i = 0; i < 60; i++) { cfgBallNote = ctx.readConfig(); if (cfgBallNote && cfgBallNote.ui && cfgBallNote.ui.ballStyle === 'note') break; await sleep(100); }
+      check(!!cfgBallNote && cfgBallNote.ui && cfgBallNote.ui.ballStyle === 'note', '点击悬浮球样式写入 config.ui.ballStyle=note', cfgBallNote && JSON.stringify(cfgBallNote.ui));
+      check(await js('(function(){var b=document.querySelector(\'#settings-shell .bs-opt[data-val="note"]\');return !!b&&b.getAttribute("aria-pressed")==="true"&&document.querySelectorAll(\'#settings-shell .bs-opt[aria-pressed="true"]\').length===1;})()'),
+        '点击后便签选项高亮且唯一');
+      check(await click('#settings-shell [data-act="ui-reset-open"]'), '可打开恢复默认确认');
+      check(await waitJs('!!document.querySelector("#settings-shell [data-ui-reset-confirm]")', 3000), '显示恢复默认确认条');
+      const resetWarnText = await textOf('#settings-shell [data-ui-reset-confirm]');
+      check(resetWarnText.indexOf('12 项') >= 0 && resetWarnText.indexOf('小助手悬浮球') >= 0,
+        '恢复默认提示重置 12 项并列出小助手悬浮球', resetWarnText);
+      check(await click('#settings-shell [data-act="ui-reset-confirm"]'), '确认恢复默认');
+      check(await waitJs('window.__pst.appliedBallStyle()==="helper"', 5000), '恢复默认后悬浮球样式回到 helper', await js('window.__pst.appliedBallStyle()'));
+      let cfgBallReset = null;
+      for (let i = 0; i < 60; i++) { cfgBallReset = ctx.readConfig(); if (cfgBallReset && cfgBallReset.ui && cfgBallReset.ui.ballStyle === 'helper') break; await sleep(100); }
+      check(!!cfgBallReset && cfgBallReset.ui && cfgBallReset.ui.ballStyle === 'helper', '恢复默认写入 config.ui.ballStyle=helper', cfgBallReset && JSON.stringify(cfgBallReset.ui));
+      check(await js('(function(){var b=document.querySelector(\'#settings-shell .bs-opt[data-val="helper"]\');return !!b&&b.getAttribute("aria-pressed")==="true";})()'),
+        '恢复默认后小助手选项高亮');
+      check((await js('window.__pst.uiSettingsSaved()')).ballStyle === 'helper', '恢复默认后 S.state.ui.ballStyle=helper');
     }
 
     /* ================================================================
