@@ -35,6 +35,8 @@ contextBridge.exposeInMainWorld('api', {
   setUiSettings: (payload) => ipcRenderer.invoke('app:setUiSettings', payload),
   setNamingMode: (kind, mode) => ipcRenderer.invoke('app:setNamingMode', kind, mode),
   saveOutputNote: (payload) => ipcRenderer.invoke('app:saveOutputNote', payload),
+  linkOutput: (payload) => ipcRenderer.invoke('app:linkOutput', payload),
+  setOutputStatus: (payload) => ipcRenderer.invoke('app:setOutputStatus', payload),
   setMark: (payload) => ipcRenderer.invoke('app:setMark', payload),
   saveNote: (payload) => ipcRenderer.invoke('app:saveNote', payload),
   previewRename: (payload) => ipcRenderer.invoke('app:previewRename', payload),
