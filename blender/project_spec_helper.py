@@ -71,6 +71,12 @@ def _status_heartbeat_tick():
     if not _STATUS_TIMER_RUNNING:
         return None
     try:
+        if (not _SAVE_BUSY) and (not _RENDER_BUSY) and (not _SAVE_EXECUTING) and (not _RENDER_EXECUTING) and (_EDIT_DIALOG_BASE is None):
+            # 心跳顺带比对配置签名：桌面端切换项目根目录后自动重建列表并重映射当前工程
+            _refresh_if_config_changed(getattr(bpy, "context", None), allow_busy=False)
+    except Exception:
+        pass
+    try:
         _report_engineering_status(False)
     except Exception:
         pass
@@ -142,10 +148,66 @@ _PROJECT_ENUM_CACHE = [("__NONE__", "（未发现受管项目，请先用桌面�
 _PROJECTS_BY_PATH = {}
 _PROJECT_SOURCE_LABEL = "来源：未关联项目"
 _LAST_SYNCED_FILEPATH = None
+_APPLIED_CONFIG_SIG = None
+_LAST_PROJECTS_ROOT = None
 
 
 def _norm_path_key(path):
     return os.path.normpath(path).lower() if path else ""
+
+
+def _config_signature_now():
+    try:
+        return core.current_config_signature()
+    except Exception:
+        return ""
+
+
+def _refresh_if_config_changed(context=None, allow_busy=False):
+    """比对配置签名；桌面端切换项目根目录/改配置后自动刷新状态与重映射。"""
+    global _APPLIED_CONFIG_SIG
+    sig = _config_signature_now()
+    if _APPLIED_CONFIG_SIG is None:
+        _APPLIED_CONFIG_SIG = sig
+        return False
+    if sig == _APPLIED_CONFIG_SIG:
+        return False
+    if (not allow_busy) and (_SAVE_BUSY or _RENDER_BUSY or _SAVE_EXECUTING or _RENDER_EXECUTING):
+        return False
+    if context is None:
+        context = getattr(bpy, "context", None)
+    prev_fp = _LAST_SYNCED_FILEPATH
+    cur_fp = bpy.data.filepath or ""
+    doc_switched = bool(prev_fp is not None and prev_fp != cur_fp)
+    # 配置变化刷新：保留备注框里尚未保存的编辑；未改动的备注从新根项目重新载入。
+    # 只有真正的文档切换才重置编辑框（重新读取新文档备注）。
+    sync_all_state(context, force_reset_fields=False, reload_note=False)
+    try:
+        refresh_current_doc_note(context, preserve_edit=not doc_switched)
+    except Exception:
+        pass
+    _APPLIED_CONFIG_SIG = _config_signature_now()
+    return True
+
+
+def _ensure_config_fresh(context=None):
+    try:
+        return _refresh_if_config_changed(context, allow_busy=True)
+    except Exception:
+        return False
+
+
+def _doc_rel_path(proj_path, cur_fp=None):
+    """当前文档相对项目的 relPath：按物理文档所属项目（旧根）为基准，避免重映射后写成绝对路径。"""
+    fp = cur_fp if cur_fp is not None else (bpy.data.filepath or "")
+    if not fp:
+        return ""
+    physical = core.find_project_from_filepath(fp)
+    if physical:
+        return core.get_rel_path_in_project(physical, fp)
+    if proj_path and proj_path != "__NONE__":
+        return core.get_rel_path_in_project(proj_path, fp)
+    return fp.replace("/", "\\")
 
 
 def _now_stamp():
@@ -214,9 +276,11 @@ def _parse_current_names(cur_fp, proj_path=None):
     scene_name = "主场景"
     if cur_fp:
         draft_parsed = False
-        if proj_path:
+        # 相对路径按物理文档所属项目根解析（根目录切换重映射后旧根草稿文件名仍能正确识别）
+        rel_proj = core.find_project_from_filepath(cur_fp) or proj_path
+        if rel_proj:
             try:
-                rel = core.get_rel_path_in_project(proj_path, cur_fp).replace("/", "\\")
+                rel = core.get_rel_path_in_project(rel_proj, cur_fp).replace("/", "\\")
                 if _DRAFT_FOLDER_NAME and _DRAFT_FOLDER_NAME in rel:
                     base = os.path.splitext(os.path.basename(cur_fp))[0]
                     m = re.match(r"^(.+)_\d{8}_\d{2,3}$", base)
@@ -242,7 +306,7 @@ def _parse_current_names(cur_fp, proj_path=None):
 def _current_doc_badge_info(context=None, props=None):
     """当前打开工程与版本信息（供面板顶部醒目提示；只读，不修改状态）。"""
     cur_fp = bpy.data.filepath or ""
-    proj_path = core.find_project_from_filepath(cur_fp) if cur_fp else None
+    physical = core.find_project_from_filepath(cur_fp) if cur_fp else None
     if not cur_fp:
         proj_name = "未选定项目"
         if props is not None:
@@ -260,7 +324,7 @@ def _current_doc_badge_info(context=None, props=None):
             "version": "未保存",
         }
     fn = os.path.basename(cur_fp)
-    if not proj_path:
+    if not physical:
         return {
             "state": "external",
             "headline": "当前工程：⚠ 不属于受管项目",
@@ -268,12 +332,19 @@ def _current_doc_badge_info(context=None, props=None):
             "file": fn + "（不在任何受管项目内）",
             "version": "不受管",
         }
-    rel = core.get_rel_path_in_project(proj_path, cur_fp)
+    cfg = core.load_global_config()
+    det_obj = core.resolve_project_detection(cfg, physical)
+    detected = det_obj["path"] if det_obj else physical
+    remapped = bool(det_obj and det_obj.get("remapped"))
+    rel = core.get_rel_path_in_project(physical or detected, cur_fp)
     ver = core.parse_version_label(fn, rel, _DRAFT_FOLDER_NAME)
+    proj_name = os.path.basename(os.path.normpath(detected))
+    if remapped:
+        proj_name += "（已按当前根目录匹配）"
     return {
         "state": "saved",
         "headline": "当前工程：已保存 · " + ver,
-        "project": os.path.basename(os.path.normpath(proj_path)),
+        "project": proj_name,
         "file": fn,
         "version": ver,
     }
@@ -319,6 +390,7 @@ def _on_project_changed(self, context):
     # 真正切换到另一个项目：旧项目的手填工程名/渲染名不带到新项目，重新带入当前文档解析值
     scene_name, render_name = _parse_current_names(bpy.data.filepath or "", proj_path)
     _assign_name_fields(self, scene=scene_name, render=render_name, scene_edited=False, render_edited=False)
+    refresh_current_doc_note(context)
     refresh_blend_file_list(context)
 
 
@@ -413,15 +485,41 @@ def _sync_current_note_before_action(props, proj_path, rel_path, interactive):
     return True, next_star, next_note, ("ok", disk_star, disk_note)
 
 
-def refresh_current_doc_note(context):
+def _same_note_file_key(old_key, new_key):
+    if old_key == new_key:
+        return True
+    if not old_key or not new_key or "|" not in old_key or "|" not in new_key:
+        return False
+    old_rel = old_key.split("|", 1)[1]
+    new_rel = new_key.split("|", 1)[1]
+    return bool(old_rel) and old_rel == new_rel
+
+
+def refresh_current_doc_note(context, preserve_edit=False):
     global _LOADED_NOTE, _LOADED_STAR, _LOADED_KEY, _PENDING_OVERWRITE
-    _PENDING_OVERWRITE = None
     wm = getattr(context, "window_manager", None)
     if wm is None or not hasattr(wm, "pst_props"):
         return
     props = wm.pst_props
     proj_path = props.project_path
     cur_fp = bpy.data.filepath or ""
+    ui_dirty = False
+    if preserve_edit:
+        try:
+            ui_star = _normalize_star("" if props.cur_star == "NONE" else props.cur_star)
+            ui_note = (props.cur_note or "").strip()
+            ui_dirty = (ui_star != _normalize_star(_LOADED_STAR)) or (ui_note != (_LOADED_NOTE or "").strip())
+        except Exception:
+            ui_dirty = False
+    if preserve_edit and ui_dirty:
+        rel = _doc_rel_path(proj_path, cur_fp) if (proj_path and proj_path != "__NONE__" and cur_fp) else ""
+        target_key = _note_action_key(proj_path, rel) if cur_fp else ""
+        if preserve_edit and ui_dirty:
+            # 配置变化刷新：保留未保存的备注/星标输入；同一文件重映射时把基线 key 对齐到新项目
+            if _LOADED_KEY and target_key and _same_note_file_key(_LOADED_KEY, target_key):
+                _LOADED_KEY = target_key
+            return
+    _PENDING_OVERWRITE = None
     if not proj_path or proj_path == "__NONE__":
         props.cur_star = "NONE"
         props.cur_note = ""
@@ -429,7 +527,7 @@ def refresh_current_doc_note(context):
         _LOADED_STAR = ""
         _LOADED_KEY = ""
         return
-    rel = core.get_rel_path_in_project(proj_path, cur_fp) if cur_fp else ""
+    rel = _doc_rel_path(proj_path, cur_fp) if cur_fp else ""
     target_key = _note_action_key(proj_path, rel) if cur_fp else ""
     if not cur_fp:
         props.cur_star = "NONE"
@@ -509,17 +607,12 @@ def refresh_blend_file_list(context, keep_rel=""):
 
 def sync_all_state(context, force_reset_fields=True, reload_note=None):
     global _PROJECT_SOURCE_LABEL, _LAST_SYNCED_FILEPATH, _PROJECTS_BY_PATH, _PROJECT_ENUM_CACHE, _IN_SYNC, _DRAFT_FOLDER_NAME
+    global _APPLIED_CONFIG_SIG, _LAST_PROJECTS_ROOT
     wm = getattr(context, "window_manager", None)
     if wm is None or not hasattr(wm, "pst_props"):
+        _APPLIED_CONFIG_SIG = _config_signature_now()
         return
     props = wm.pst_props
-    cfg, projects = _rebuild_projects_cache()
-    try:
-        rules = core.load_spec_rules()
-        _DRAFT_FOLDER_NAME = (rules.get("scanRoots", {}) or {}).get("draftFolderName") or "00_测试草稿"
-    except Exception:
-        pass
-
     cur_fp = bpy.data.filepath or ""
     prev_fp = _LAST_SYNCED_FILEPATH
     fp_changed = prev_fp != cur_fp
@@ -527,44 +620,83 @@ def sync_all_state(context, force_reset_fields=True, reload_note=None):
     if reload_note is None:
         # RC26：动作前同步时若当前文件没变，不要把面板里尚未保存的备注/星标改动覆盖掉
         reload_note = bool(force_reset_fields) or fp_changed
-    detected = core.find_project_from_filepath(cur_fp)
-    global_last = cfg.get("lastProjectPath", "")
 
-    target_proj = None
+    prev_root = _LAST_PROJECTS_ROOT
+    prev_sel_path = props.project_path if props.project_path and props.project_path != "__NONE__" else ""
+    cfg, projects = _rebuild_projects_cache()
+    root = cfg.get("projectsRoot") or ""
+    root_changed = bool(prev_root) and _norm_path_key(prev_root) != _norm_path_key(root)
+    try:
+        rules = core.load_spec_rules()
+        _DRAFT_FOLDER_NAME = (rules.get("scanRoots", {}) or {}).get("draftFolderName") or "00_测试草稿"
+    except Exception:
+        pass
+
+    def ensure_cached(proj_path):
+        if not proj_path:
+            return ""
+        norm_d = os.path.normpath(proj_path)
+        found = _find_cached_project_key(norm_d)
+        if found:
+            return found
+        det_name = os.path.basename(norm_d)
+        det_meta = core.read_project_meta(norm_d) or {}
+        det_entry = {
+            "name": det_name,
+            "path": norm_d,
+            "prefix": det_meta.get("filePrefix") or core.default_prefix_from_folder(det_name),
+        }
+        _PROJECTS_BY_PATH[norm_d] = det_entry
+        _PROJECT_ENUM_CACHE.append((norm_d, det_name, norm_d, len(_PROJECT_ENUM_CACHE)))
+        return norm_d
+
+    det_obj = core.resolve_project_detection(cfg, core.find_project_from_filepath(cur_fp))
+    detected = det_obj["path"] if det_obj else ""
+    detected_remapped = bool(det_obj and det_obj.get("remapped"))
+    global_last = cfg.get("lastProjectPath", "")
+    if global_last and not core.is_path_inside_dir(global_last, root):
+        global_last = core.find_project_in_root_matching(root, global_last) or ""
+    if global_last and not os.path.isdir(global_last):
+        global_last = ""
+
+    target_proj = ""
     if detected:
-        _PROJECT_SOURCE_LABEL = "来源：本工程所属项目（已自动识别）"
+        _PROJECT_SOURCE_LABEL = (
+            "来源：本工程所属项目（已按当前根目录匹配）"
+            if detected_remapped
+            else "来源：本工程所属项目（已自动识别）"
+        )
         target_proj = detected
         # RC26：当前工程所属项目若不在管理根目录列表里（如工程被移到别处），补进缓存与下拉枚举
-        norm_d = os.path.normpath(detected)
-        if not _find_cached_project_key(norm_d):
-            det_name = os.path.basename(norm_d)
-            det_meta = core.read_project_meta(norm_d) or {}
-            det_entry = {
-                "name": det_name,
-                "path": norm_d,
-                "prefix": det_meta.get("filePrefix") or core.default_prefix_from_folder(det_name),
-            }
-            _PROJECTS_BY_PATH[norm_d] = det_entry
-            _PROJECT_ENUM_CACHE.append((norm_d, det_name, norm_d, len(_PROJECT_ENUM_CACHE)))
-    elif global_last and os.path.isdir(global_last):
+        target_proj = ensure_cached(target_proj)
+    elif global_last:
         _PROJECT_SOURCE_LABEL = "来源：全局激活项目"
-        target_proj = global_last
-    elif projects:
-        _PROJECT_SOURCE_LABEL = "来源：默认列表首项（暂无全局激活）"
-        target_proj = projects[0]["path"]
-    else:
-        _PROJECT_SOURCE_LABEL = "来源：未发现项目，请先用桌面助手创建/关联"
+        target_proj = ensure_cached(global_last)
+    elif root_changed and prev_sel_path:
+        # 根目录确实切换且桌面端清空了 lastProjectPath：沿用切换前选中项目在新根下的同名/同编号对应项目
+        remapped_sel = core.find_project_in_root_matching(root, prev_sel_path)
+        if remapped_sel:
+            target_proj = ensure_cached(remapped_sel)
+            _PROJECT_SOURCE_LABEL = "来源：沿用原选中项目（已按当前根目录匹配，新工程请核对）"
+    if not target_proj:
+        if projects:
+            _PROJECT_SOURCE_LABEL = "来源：默认列表首项（暂无全局激活）"
+            target_proj = projects[0]["path"]
+        else:
+            _PROJECT_SOURCE_LABEL = "来源：未发现项目，请先用桌面助手创建/关联"
 
+    project_changed = False
     if target_proj:
-        norm_t = os.path.normpath(target_proj).lower()
+        norm_t = _norm_path_key(target_proj)
         for k in _PROJECTS_BY_PATH:
-            if os.path.normpath(k).lower() == norm_t:
+            if _norm_path_key(k) == norm_t:
                 if props.project_path != k:
                     _IN_SYNC = True
                     try:
                         props.project_path = k
                     finally:
                         _IN_SYNC = False
+                    project_changed = True
                 break
 
     if force_reset_fields or fp_changed:
@@ -579,6 +711,9 @@ def sync_all_state(context, force_reset_fields=True, reload_note=None):
             _clear_feedback(props)
     else:
         _detect_name_edits(props)
+        proj = _PROJECTS_BY_PATH.get(props.project_path)
+        if proj and project_changed:
+            props.file_prefix = proj.get("prefix") or os.path.basename(proj["path"])
         scene_name, render_name = _parse_current_names(cur_fp, detected or props.project_path)
         if not _SCENE_NAME_EDITED or not (props.scene_name or "").strip():
             _assign_name_fields(props, scene=scene_name, scene_edited=False)
@@ -588,6 +723,8 @@ def sync_all_state(context, force_reset_fields=True, reload_note=None):
     if reload_note:
         refresh_current_doc_note(context)
     refresh_blend_file_list(context)
+    _LAST_PROJECTS_ROOT = root
+    _APPLIED_CONFIG_SIG = _config_signature_now()
 
 
 def _find_cached_project_key(proj_path):
@@ -790,6 +927,7 @@ class PST_OT_SetGlobalProject(bpy.types.Operator):
     bl_description = "将该设为全局激活项目，同步给桌面端、AE 与 C4D"
 
     def execute(self, context):
+        _ensure_config_fresh(context)
         props = context.window_manager.pst_props
         proj = _get_active_project(props)
         if not proj:
@@ -810,6 +948,7 @@ class PST_OT_ClearGlobalProject(bpy.types.Operator):
     bl_description = "清空全局激活项目（已保存工程仍可自动识别所属项目）"
 
     def execute(self, context):
+        _ensure_config_fresh(context)
         props = context.window_manager.pst_props
         cfg = core.load_global_config()
         cfg["lastProjectPath"] = ""
@@ -826,6 +965,7 @@ class PST_OT_OpenProjectDir(bpy.types.Operator):
     bl_description = "在资源管理器中打开当前所选项目目录"
 
     def execute(self, context):
+        _ensure_config_fresh(context)
         props = context.window_manager.pst_props
         proj = _get_active_project(props)
         if not proj or not os.path.isdir(proj["path"]):
@@ -869,6 +1009,7 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
         if _SAVE_BUSY or _RENDER_BUSY:
             self.report({"WARNING"}, "正在保存或写入渲染路径，请稍候再试")
             return {"CANCELLED"}
+        _ensure_config_fresh(context)
         proj = _get_active_project(props)
         if not proj:
             _set_feedback(props, "error", "保存失败：未选择项目", "请先选择项目（或点击“桌面助手”新建项目）")
@@ -878,8 +1019,9 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
         scene_name = (props.scene_name or "").strip() or "主场景"
         self.save_name = scene_name
         self._proj_name = proj["name"]
-        detected = core.find_project_from_filepath(bpy.data.filepath or "")
-        self._in_proj = bool(detected and os.path.normpath(detected).lower() == os.path.normpath(proj["path"]).lower())
+        det_obj = core.resolve_project_detection(core.load_global_config(), core.find_project_from_filepath(bpy.data.filepath or ""))
+        detected = det_obj["path"] if det_obj else ""
+        self._in_proj = bool(detected and _norm_path_key(detected) == _norm_path_key(proj["path"]))
         # 防重复：同一文档短时间内再次保存，在确认弹窗顶部明确提醒并列出将生成的文件名
         self._confirm_recent = False
         self._last_saved_name = ""
@@ -946,6 +1088,7 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
         _SAVE_BUSY = True
         props = context.window_manager.pst_props
         try:
+            _ensure_config_fresh(context)
             proj = _get_active_project(props)
             _detect_name_edits(props)
             scene_name = _normalize_scene_name(self.save_name, props)
@@ -958,7 +1101,14 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
                 return {"CANCELLED"}
 
             _assign_name_fields(props, scene=scene_name, scene_edited=True)
-            old_rel = core.get_rel_path_in_project(proj["path"], old_fp) if old_fp else ""
+            det_obj = core.resolve_project_detection(core.load_global_config(), core.find_project_from_filepath(old_fp)) if old_fp else None
+            detected_remapped = bool(
+                det_obj
+                and det_obj.get("remapped")
+                and proj
+                and _norm_path_key(det_obj.get("path")) == _norm_path_key(proj["path"])
+            )
+            old_rel = _doc_rel_path(proj["path"], old_fp) if old_fp else ""
             if old_fp:
                 try:
                     _sync_current_note_before_action(props, proj["path"], old_rel, False)
@@ -979,7 +1129,8 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
 
             # 台账 2A：保存成功后追加 save 事件（source 取保存前的旧工程；失败不影响保存）
             try:
-                old_src = core.get_ledger_source_for_fullpath(proj["path"], old_fp, "BL") if old_fp else None
+                src_proj = core.find_project_from_filepath(old_fp) if old_fp else None
+                old_src = core.get_ledger_source_for_fullpath(src_proj or proj["path"], old_fp, "BL") if old_fp else None
                 core.append_ledger_save_event(proj["path"], props.save_mode, old_src, target)
             except Exception:
                 pass
@@ -992,10 +1143,22 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
                     core.save_global_config(cfg)
 
             star_val = "" if props.cur_star == "NONE" else props.cur_star
-            note_str = (props.cur_note or "").strip()
-            if note_str == _LOADED_NOTE.strip():
-                note_str = ""
+            ui_note_raw = (props.cur_note or "").strip()
+            loaded_note_trim = _LOADED_NOTE.strip()
+            note_str = "" if ui_note_raw == loaded_note_trim else ui_note_raw
             rel = core.get_rel_path_in_project(proj["path"], target)
+            legacy_note = ""
+            if detected_remapped and old_rel and old_rel.lower() != rel.lower():
+                try:
+                    # 重映射工程保存进新根后：旧根相对路径的备注条目从新项目中移除，避免孤儿条目
+                    if not os.path.exists(os.path.join(proj["path"], old_rel)):
+                        _old_star, old_note = _read_disk_note_for_rel(proj["path"], old_rel)
+                        legacy_note = old_note
+                        core.upsert_project_note(proj["path"], old_rel, "BL", "", "")
+                except Exception:
+                    legacy_note = ""
+            if not note_str and legacy_note and ui_note_raw == loaded_note_trim:
+                note_str = legacy_note
             if star_val and old_rel and old_rel.lower() != rel.lower():
                 core.clear_star_for_rel(proj["path"], old_rel)
             if star_val == "main":
@@ -1063,6 +1226,7 @@ class PST_OT_ApplyRenderPath(bpy.types.Operator):
         if _RENDER_BUSY or _SAVE_BUSY:
             self.report({"WARNING"}, "正在保存或写入渲染路径，请稍候再试")
             return {"CANCELLED"}
+        _ensure_config_fresh(context)
         if not _get_active_project(props):
             _set_feedback(props, "error", "输出失败：未选择项目", "请先选择一个项目")
             self.report({"WARNING"}, "请先选择一个项目")
@@ -1103,6 +1267,7 @@ class PST_OT_ApplyRenderPath(bpy.types.Operator):
         _RENDER_BUSY = True
         props = context.window_manager.pst_props
         try:
+            _ensure_config_fresh(context)
             proj = _get_active_project(props)
             if not proj:
                 _set_feedback(props, "error", "输出失败：未选择项目", "请先选择一个项目")
@@ -1112,7 +1277,7 @@ class PST_OT_ApplyRenderPath(bpy.types.Operator):
             if bpy.data.filepath:
                 try:
                     _sync_current_note_before_action(
-                        props, proj["path"], core.get_rel_path_in_project(proj["path"], bpy.data.filepath), False
+                        props, proj["path"], _doc_rel_path(proj["path"], bpy.data.filepath), False
                     )
                 except Exception:
                     pass
@@ -1158,7 +1323,8 @@ class PST_OT_ApplyRenderPath(bpy.types.Operator):
             # 台账 2A：渲染路径写入成功后追加 output pending（取不到当前工程来源则不写；失败不影响写入）
             try:
                 cur_fp = bpy.data.filepath or ""
-                src = core.get_ledger_source_for_fullpath(proj["path"], cur_fp, "BL") if cur_fp else None
+                src_proj = core.find_project_from_filepath(cur_fp) if cur_fp else None
+                src = core.get_ledger_source_for_fullpath(src_proj or proj["path"], cur_fp, "BL") if cur_fp else None
                 core.append_ledger_output_event(proj["path"], "blender_render", src, target_dir, prefix)
             except Exception:
                 pass
@@ -1196,13 +1362,14 @@ class PST_OT_SaveCurrentNote(bpy.types.Operator):
     bl_description = "为当前打开的 .blend 文件保存星标与备忘（同步到 .project_notes.json 与 工程备忘.txt）"
 
     def execute(self, context):
+        _ensure_config_fresh(context)
         props = context.window_manager.pst_props
         proj = _get_active_project(props)
         cur_fp = bpy.data.filepath or ""
         if not proj or not cur_fp:
             self.report({"WARNING"}, "请先保存当前 .blend 工程，再保存备忘")
             return {"CANCELLED"}
-        rel = core.get_rel_path_in_project(proj["path"], cur_fp)
+        rel = _doc_rel_path(proj["path"], cur_fp)
         proceed, star_val, note_val, _info = _sync_current_note_before_action(props, proj["path"], rel, True)
         if not proceed:
             props.status_text = "检测到别处已更新：再点一次保存将覆盖；点「刷新」可载入最新内容"
@@ -1225,6 +1392,7 @@ class PST_OT_OpenSelectedBlend(bpy.types.Operator):
     _item_path = ""
 
     def invoke(self, context, event):
+        _ensure_config_fresh(context)
         props = context.window_manager.pst_props
         if not (0 <= props.file_index < len(props.file_items)):
             self.report({"WARNING"}, "请先在工程列表里选择一项")
@@ -1274,6 +1442,7 @@ class PST_OT_EditSelectedNote(bpy.types.Operator):
 
     def invoke(self, context, event):
         global _EDIT_DIALOG_BASE
+        _ensure_config_fresh(context)
         props = context.window_manager.pst_props
         if not (0 <= props.file_index < len(props.file_items)):
             self.report({"WARNING"}, "请先在工程列表里选择一项")
@@ -1294,6 +1463,10 @@ class PST_OT_EditSelectedNote(bpy.types.Operator):
         }
         return context.window_manager.invoke_props_dialog(self, width=440)
 
+    def cancel(self, context):
+        global _EDIT_DIALOG_BASE
+        _EDIT_DIALOG_BASE = None
+
     def draw(self, context):
         layout = self.layout
         props = context.window_manager.pst_props
@@ -1304,6 +1477,7 @@ class PST_OT_EditSelectedNote(bpy.types.Operator):
 
     def execute(self, context):
         global _EDIT_DIALOG_BASE
+        _ensure_config_fresh(context)
         props = context.window_manager.pst_props
         proj = _get_active_project(props)
         if not proj or not (0 <= props.file_index < len(props.file_items)):
@@ -1313,8 +1487,14 @@ class PST_OT_EditSelectedNote(bpy.types.Operator):
         rel = item.rel_path
         base = _EDIT_DIALOG_BASE
         _EDIT_DIALOG_BASE = None
-        disk_star, disk_note = _read_disk_note_for_rel(proj["path"], rel)
         key = _note_action_key(proj["path"], rel)
+        if base and base.get("key") and base.get("key") != key:
+            props.status_text = "项目或配置已变化，本次未保存；请重新打开编辑"
+            self.report({"WARNING"}, "项目或配置已变化，本次备注未保存；请重新打开编辑")
+            refresh_current_doc_note(context)
+            refresh_blend_file_list(context, keep_rel=rel)
+            return {"CANCELLED"}
+        disk_star, disk_note = _read_disk_note_for_rel(proj["path"], rel)
         if base and base.get("key") == key and (disk_star != base.get("star", "") or disk_note != base.get("note", "")):
             props.status_text = "别处已更新，本次未覆盖；请重新打开编辑载入最新内容"
             self.report({"WARNING"}, "这个工程的备注/标记刚在其他软件里更新过，本次未保存；请重新打开编辑")
@@ -1535,6 +1715,7 @@ def register():
 
 def unregister():
     global _STATUS_TIMER_RUNNING, _STATUS_REPORTED, _STATUS_LAST_PATH, _STATUS_LAST_TS
+    global _APPLIED_CONFIG_SIG, _LAST_PROJECTS_ROOT
     _STATUS_TIMER_RUNNING = False
     try:
         timers = getattr(bpy.app, "timers", None)
@@ -1555,6 +1736,8 @@ def unregister():
     _STATUS_REPORTED = False
     _STATUS_LAST_PATH = None
     _STATUS_LAST_TS = 0.0
+    _APPLIED_CONFIG_SIG = None
+    _LAST_PROJECTS_ROOT = None
     if hasattr(bpy.types.WindowManager, "pst_props"):
         del bpy.types.WindowManager.pst_props
     for cls in reversed(_CLASSES):

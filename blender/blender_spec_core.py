@@ -107,6 +107,21 @@ def load_global_config():
     return data
 
 
+def current_config_signature():
+    """当前全局配置签名：路径 + 原文；心跳/动作前比对，桌面端改配置后无需重启宿主。"""
+    cfg_path = get_global_cfg_path()
+    if not cfg_path:
+        return ""
+    raw = ""
+    try:
+        if os.path.isfile(cfg_path):
+            with open(cfg_path, "r", encoding="utf-8-sig", errors="replace") as f:
+                raw = f.read()
+    except Exception:
+        raw = ""
+    return cfg_path + "\n" + raw
+
+
 # ------------------------------------------------------------------
 # 当前打开工程上报（供桌面端悬浮球速记面板识别「当前打开」）
 # 每宿主一个文件：current_engineering_<host>.json；写到与配置相同的目录
@@ -558,9 +573,36 @@ def ensure_project_listed(projects, proj_path):
     return True
 
 
-def list_managed_projects(cfg=None):
-    if cfg is None:
-        cfg = load_global_config()
+def _norm_path_lower(path):
+    return os.path.normpath(path).lower() if path else ""
+
+
+def is_path_inside_dir(child_path, parent_dir):
+    c = (child_path or "").strip()
+    p = (parent_dir or "").strip()
+    if not c or not p:
+        return False
+    try:
+        c = os.path.normpath(c).rstrip("\\/").lower()
+        p = os.path.normpath(p).rstrip("\\/").lower()
+    except Exception:
+        return False
+    if not c or not p:
+        return False
+    return c == p or c.startswith(p + os.sep)
+
+
+def extract_project_number_key(name):
+    try:
+        base = os.path.basename(str(name or "").rstrip("\\/"))
+    except Exception:
+        base = str(name or "")
+    m = re.match(r"^(P\d+)(?:_|$)", base, flags=re.IGNORECASE)
+    return m.group(1).upper() if m else ""
+
+
+def scan_projects_under_root(root_path):
+    """扫描当前项目根目录下受管项目（含特征文件或 P 编号目录），供列表与重映射共用。"""
     projects = []
     seen = set()
 
@@ -572,15 +614,15 @@ def list_managed_projects(cfg=None):
         if key in seen or not os.path.isdir(norm):
             return
         seen.add(key)
-        meta = read_project_meta(norm)
+        meta = read_project_meta(norm) or {}
         projects.append({
             "name": os.path.basename(norm),
             "path": norm,
             "prefix": meta.get("filePrefix") or os.path.basename(norm),
+            "projectId": str(meta.get("projectId") or ""),
         })
 
-    add_proj(cfg.get("lastProjectPath", ""))
-    root = cfg.get("projectsRoot") or r"D:\Project\2026"
+    root = root_path or r"D:\Project\2026"
     if os.path.isdir(root):
         try:
             entries = sorted(os.listdir(root), reverse=True)
@@ -603,6 +645,86 @@ def list_managed_projects(cfg=None):
                                 add_proj(sfull)
                 except Exception:
                     pass
+    return projects
+
+
+def find_project_in_root_matching(root_path, src_proj_path):
+    """在配置根目录下按 目录名 -> projectId -> P 编号 找与 src 对应的项目；无匹配返回空。"""
+    try:
+        if not root_path or not src_proj_path:
+            return ""
+        src_norm = os.path.normpath(src_proj_path)
+        src_name = os.path.basename(src_norm).lower()
+        if not src_name:
+            return ""
+        src_meta = read_project_meta(src_norm) or {}
+        src_id = str(src_meta.get("projectId") or "").strip().upper()
+        src_num = extract_project_number_key(src_name)
+        candidates = scan_projects_under_root(root_path)
+        for c in candidates:
+            if os.path.basename(c.get("path", "")).lower() == src_name:
+                return c["path"]
+        if src_id:
+            for c in candidates:
+                if str(c.get("projectId") or "").strip().upper() == src_id:
+                    return c["path"]
+        if src_num:
+            for c in candidates:
+                if extract_project_number_key(c.get("name", "")) == src_num:
+                    return c["path"]
+    except Exception:
+        pass
+    return ""
+
+
+def resolve_project_detection(cfg, physical_proj_path):
+    """当前文档物理所属项目若在当前 projectsRoot 之外，尝试在新根按同名/同 ID/同 P 编号重映射。"""
+    if not physical_proj_path:
+        return None
+    physical = os.path.normpath(physical_proj_path)
+    root = ""
+    try:
+        root = os.path.normpath((cfg or {}).get("projectsRoot") or r"D:\Project\2026")
+    except Exception:
+        root = ""
+    if not root or is_path_inside_dir(physical, root):
+        return {"path": physical, "physicalPath": physical, "remapped": False}
+    mapped = find_project_in_root_matching(root, physical)
+    if mapped and _norm_path_lower(mapped) != _norm_path_lower(physical):
+        return {"path": mapped, "physicalPath": physical, "remapped": True}
+    return {"path": physical, "physicalPath": physical, "remapped": False}
+
+
+def list_managed_projects(cfg=None):
+    if cfg is None:
+        cfg = load_global_config()
+    projects = []
+    seen = set()
+    root = cfg.get("projectsRoot") or r"D:\Project\2026"
+
+    # 只纳入当前配置根目录内的 lastProjectPath；根目录切换后的旧根残留不再进入列表
+    last_path = cfg.get("lastProjectPath", "")
+    if last_path and is_path_inside_dir(last_path, root):
+        last_norm = os.path.normpath(last_path)
+        if os.path.isdir(last_norm):
+            meta = read_project_meta(last_norm) or {}
+            projects.append({
+                "name": os.path.basename(last_norm),
+                "path": last_norm,
+                "prefix": meta.get("filePrefix") or os.path.basename(last_norm),
+            })
+            seen.add(last_norm.lower())
+
+    for item in scan_projects_under_root(root):
+        key = item["path"].lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        projects.append({
+            "name": item["name"],
+            "path": item["path"],
+            "prefix": item["prefix"],
+        })
     return projects
 
 

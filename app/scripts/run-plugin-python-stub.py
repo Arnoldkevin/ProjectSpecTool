@@ -44,8 +44,10 @@ def check(cond, msg):
 def make_project(root, name="P001_20261219_客户A_项目", prefix="KHXM"):
     proj = os.path.join(root, name)
     os.makedirs(proj, exist_ok=True)
+    m = re.match(r"^(P\d+)(?:_|$)", name, flags=re.IGNORECASE)
+    project_id = m.group(1).upper() if m else "P001"
     with open(os.path.join(proj, ".project_spec.json"), "w", encoding="utf-8") as f:
-        json.dump({"projectId": "P001", "projectName": name, "filePrefix": prefix, "defaultAuthor": ""}, f, ensure_ascii=False)
+        json.dump({"projectId": project_id, "projectName": name, "filePrefix": prefix, "defaultAuthor": ""}, f, ensure_ascii=False)
     return proj
 
 
@@ -1843,6 +1845,8 @@ def test_c4d_ledger_save_render_events(c4d_core, fake_c4d):
 # ============================================================================
 def reset_blender_globals(helper):
     helper._LAST_SYNCED_FILEPATH = None
+    helper._APPLIED_CONFIG_SIG = None
+    helper._LAST_PROJECTS_ROOT = None
     helper._LAST_SAVE = None
     helper._SAVE_BUSY = False
     helper._SAVE_EXECUTING = False
@@ -2987,6 +2991,543 @@ def test_blender_ledger_save_render_events(bl_core, helper, fake_bpy):
 
 
 # ============================================================================
+# 根目录切换刷新 / 重映射回归（C4D + Blender 各一组）
+# ============================================================================
+def write_tool_cfg(env, projects_root, last_path="", author="张三"):
+    cfg_path = os.path.join(env.toolroot, "config.json")
+    with open(cfg_path, "w", encoding="utf-8") as f:
+        json.dump({
+            "projectsRoot": projects_root,
+            "lastProjectPath": last_path,
+            "defaultAuthor": author,
+            "defaultResolution": "1080p",
+            "namingModeEngineering": "standard",
+            "namingModeOutput": "standard",
+        }, f, ensure_ascii=False, indent=2)
+
+
+def set_project_meta(proj_path, project_id=None, prefix=None):
+    meta_path = os.path.join(proj_path, ".project_spec.json")
+    with open(meta_path, "r", encoding="utf-8-sig") as f:
+        data = json.load(f)
+    if project_id is not None:
+        data["projectId"] = project_id
+    if prefix is not None:
+        data["filePrefix"] = prefix
+    with open(meta_path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+
+
+def read_notes(proj_path):
+    notes_path = os.path.join(proj_path, ".project_notes.json")
+    if not os.path.isfile(notes_path):
+        return []
+    with open(notes_path, "r", encoding="utf-8-sig") as f:
+        return json.load(f).get("items", [])
+
+
+def test_c4d_root_switch_refresh_and_remap(c4d_core, fake_c4d):
+    env = make_tool_env("c4d_root_switch")
+    base = env.base
+    orig_open = c4d_core.SaveNameDialog.Open
+    c4d_core.SaveNameDialog.Open = c4d_fake_open(c4d_core, fake_c4d)
+    try:
+        # ---- 纯函数：重映射优先级（目录名 -> projectId -> P 编号）与列表过滤 ----
+        pri_old = make_project(os.path.join(base, "pri_old"), "P007_20261219_原项目", "KHXM")
+        set_project_meta(pri_old, project_id="ID-OLD")
+        pri_new = os.path.join(base, "pri_new")
+        pri_same = make_project(pri_new, "P007_20261219_原项目", "KHXM")
+        set_project_meta(pri_same, project_id="ID-OTHER")
+        pri_id = make_project(pri_new, "P099_20261219_不同名", "KHXM")
+        set_project_meta(pri_id, project_id="ID-OLD")
+        check(c4d_core.find_project_in_root_matching(pri_new, pri_old) == pri_same, "c4d remap dir name has top priority")
+
+        id_old = make_project(os.path.join(base, "id_old"), "P050_20261219_旧名", "KHXM")
+        set_project_meta(id_old, project_id="ID-PID")
+        id_new_root = os.path.join(base, "id_new")
+        id_match = make_project(id_new_root, "P099_20261219_别名", "KHXM")
+        set_project_meta(id_match, project_id="ID-PID")
+        id_pnum = make_project(id_new_root, "P050_20261219_另一", "KHXM")
+        set_project_meta(id_pnum, project_id="ID-OTHER")
+        check(c4d_core.find_project_in_root_matching(id_new_root, id_old) == id_match, "c4d remap projectId beats P number")
+
+        num_old = make_project(os.path.join(base, "num_old"), "P060_20261219_旧", "KHXM")
+        set_project_meta(num_old, project_id="ID-A")
+        num_new_root = os.path.join(base, "num_new")
+        num_match = make_project(num_new_root, "P060_20261219_新", "KHXM")
+        set_project_meta(num_match, project_id="ID-B")
+        check(c4d_core.find_project_in_root_matching(num_new_root, num_old) == num_match, "c4d remap P number fallback")
+
+        nomatch_root = os.path.join(base, "nomatch_new")
+        make_project(nomatch_root, "P099_20261219_无关", "KHXM")
+        det_none = c4d_core.resolve_project_detection({"projectsRoot": nomatch_root}, num_old)
+        check(det_none and det_none["path"] == num_old and not det_none["remapped"], "c4d no match returns physical not remapped")
+
+        # ---- ① 根目录切换 old->new（lastProjectPath 清空，未保存新工程）：Timer 刷新沿用原选中项目 ----
+        r1_old, r1_new = os.path.join(base, "r1_old"), os.path.join(base, "r1_new")
+        p1_old = make_project(r1_old, "P007_20261219_客户A_项目", "KHXM")
+        p1_new = make_project(r1_new, "P007_20261219_客户A_项目", "KHXM")
+        write_tool_cfg(env, r1_old, p1_old)
+        reset_c4d_state(fake_c4d, fake_c4d.FakeDoc("", "Untitled 1"))
+        dlg = new_c4d_dialog(c4d_core)
+        check((dlg._get_selected_project() or {}).get("path") == p1_old, "c4d ① initial selects old project")
+        write_tool_cfg(env, r1_new, "")
+        dlg.Timer(None)
+        check((dlg._get_selected_project() or {}).get("path") == p1_new, "c4d ① Timer refresh selects remapped new-root project")
+        badge = dlg.GetString(dlg.ID_PROJ_BADGE)
+        check("沿用原选中项目（已按当前根目录匹配" in badge and "新工程请核对" in badge, "c4d ① carried-over badge: %r" % badge)
+
+        # ---- ② 未保存新工程 + 根切换 + 原选中 P007 -> 新根按 P 编号匹配；保存/渲染前动作刷新写新根 ----
+        r2_old, r2_new = os.path.join(base, "r2_old"), os.path.join(base, "r2_new")
+        p2_old = make_project(r2_old, "P007_20261219_客户A_项目", "KHXM")
+        p2_new = make_project(r2_new, "P007_20261219_客户A_改名项目", "KHXM")
+        write_tool_cfg(env, r2_old, p2_old)
+        reset_c4d_state(fake_c4d, fake_c4d.FakeDoc("", "Untitled 1"))
+        dlg = new_c4d_dialog(c4d_core)
+        check((dlg._get_selected_project() or {}).get("path") == p2_old, "c4d ② initial old selection")
+        write_tool_cfg(env, r2_new, "")
+        fake_c4d.STATE["dialog_action"] = lambda d, initial: "刷新后保存"
+        saved_before = len(fake_c4d.STATE["saved"])
+        dlg._save_project("major")
+        check(len(fake_c4d.STATE["saved"]) == saved_before + 1, "c4d ② save succeeded after action refresh")
+        saved_path = fake_c4d.STATE["saved"][-1]
+        check(os.path.normpath(saved_path).lower().startswith(os.path.normpath(p2_new).lower() + os.sep),
+              "c4d ② unsaved save maps to new root: %r" % saved_path)
+        check(os.path.isfile(saved_path) and not saved_path.lower().startswith(p2_old.lower()), "c4d ② old root untouched")
+        check((dlg._get_selected_project() or {}).get("path") == p2_new, "c4d ② selection remapped to new-root P007")
+        write_tool_cfg(env, r2_old, p2_old)
+        reset_c4d_state(fake_c4d, fake_c4d.FakeDoc("", "Untitled 1"))
+        dlg = new_c4d_dialog(c4d_core)
+        write_tool_cfg(env, r2_new, "")
+        fake_c4d.STATE["dialog_action"] = lambda d, initial: "刷新后渲染"
+        dlg._apply_render()
+        rd = fake_c4d.STATE["doc"].GetActiveRenderData()
+        render_path = rd[c4d_core.c4d.RDATA_PATH]
+        check(os.path.normpath(render_path).lower().startswith(os.path.normpath(p2_new).lower() + os.sep),
+              "c4d ② unsaved render maps to new root: %r" % render_path)
+        check("刷新后渲染" in render_path and os.path.isdir(os.path.dirname(render_path)), "c4d ② render dir created in new root")
+        check(not render_path.lower().startswith(p2_old.lower()), "c4d ② render does not write old root")
+
+        # ---- ③ 旧根已保存文档物理路径 + 新根同名项目 -> 重映射；渲染/保存都写新根 ----
+        r3_old, r3_new = os.path.join(base, "r3_old"), os.path.join(base, "r3_new")
+        p3_old = make_project(r3_old, "P007_20261219_客户A_项目", "KHXM")
+        p3_new = make_project(r3_new, "P007_20261219_客户A_项目", "KHXM")
+        rel_old3 = os.path.join("04_CG三维工程", "01_三维源工程", "KHXM_CG_旧场景_V01_张三.c4d")
+        old_doc3 = write_bytes(os.path.join(p3_old, rel_old3), b"old-c4d")
+        write_tool_cfg(env, r3_old, p3_old)
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(old_doc3))
+        dlg = new_c4d_dialog(c4d_core)
+        check((dlg._get_selected_project() or {}).get("path") == p3_old, "c4d ③ initial physical project selected")
+        write_tool_cfg(env, r3_new, "")
+        dlg.Timer(None)
+        check((dlg._get_selected_project() or {}).get("path") == p3_new, "c4d ③ remapped selection in new root")
+        badge = dlg.GetString(dlg.ID_PROJ_BADGE)
+        check("已按当前根目录匹配" in badge, "c4d ③ remap source badge: %r" % badge)
+        doc_badge = dlg.GetString(dlg.ID_CUR_DOC_BADGE)
+        check("已保存 · V01" in doc_badge and "已按当前根目录匹配" in doc_badge, "c4d ③ doc badge remapped: %r" % doc_badge)
+        fake_c4d.STATE["dialog_action"] = lambda d, initial: "重映射渲染"
+        dlg._apply_render()
+        render_path = fake_c4d.STATE["doc"].GetActiveRenderData()[c4d_core.c4d.RDATA_PATH]
+        check(os.path.normpath(render_path).lower().startswith(os.path.normpath(p3_new).lower() + os.sep),
+              "c4d ③ render writes new root: %r" % render_path)
+        check(not render_path.lower().startswith(p3_old.lower()), "c4d ③ render not old root")
+        fake_c4d.STATE["dialog_action"] = lambda d, initial: "重映射保存"
+        dlg._save_project("major")
+        saved3 = fake_c4d.STATE["saved"][-1]
+        check(os.path.normpath(saved3).lower().startswith(os.path.normpath(p3_new).lower() + os.sep) and os.path.isfile(saved3),
+              "c4d ③ save writes new root: %r" % saved3)
+        old_root_files3 = []
+        for _r, _d, _fs in os.walk(p3_old):
+            old_root_files3.extend(_fs)
+        check(not any("重映射保存" in fn for fn in old_root_files3), "c4d ③ old root has no new saved file: %r" % old_root_files3)
+
+        # ---- ④ 新根无匹配 -> 保持 RC26：当前文档物理项目仍识别并选中 ----
+        r4_old, r4_new = os.path.join(base, "r4_old"), os.path.join(base, "r4_new")
+        p4_old = make_project(r4_old, "P007_20261219_客户A_项目", "KHXM")
+        make_project(r4_new, "P099_20261219_别的项目", "KHXM")
+        old_doc4 = write_bytes(os.path.join(p4_old, rel_old3), b"old-c4d-rc26")
+        write_tool_cfg(env, r4_old, p4_old)
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(old_doc4))
+        dlg = new_c4d_dialog(c4d_core)
+        check((dlg._get_selected_project() or {}).get("path") == p4_old, "c4d ④ initial old project selected")
+        write_tool_cfg(env, r4_new, p4_old)
+        listed = c4d_core.list_managed_projects(c4d_core.load_global_config())
+        check(not any(os.path.normpath(p["path"]).lower() == os.path.normpath(p4_old).lower() for p in listed),
+              "c4d list_managed_projects excludes out-of-root lastProjectPath: %r" % listed)
+        check(all(os.path.normpath(p["path"]).lower().startswith(os.path.normpath(r4_new).lower() + os.sep) for p in listed),
+              "c4d list only under new root: %r" % listed)
+        dlg.Timer(None)
+        check((dlg._get_selected_project() or {}).get("path") == p4_old, "c4d ④ RC26 keeps physical project selected")
+        badge = dlg.GetString(dlg.ID_PROJ_BADGE)
+        check("已识别" in badge and "已按当前根目录匹配" not in badge, "c4d ④ RC26 badge: %r" % badge)
+        doc_badge = dlg.GetString(dlg.ID_CUR_DOC_BADGE)
+        check("V01" in doc_badge and "已按当前根目录匹配" not in doc_badge, "c4d ④ RC26 doc badge: %r" % doc_badge)
+        fake_c4d.STATE["dialog_action"] = lambda d, initial: "RC26保存"
+        dlg._save_project("major")
+        saved4 = fake_c4d.STATE["saved"][-1]
+        check(os.path.normpath(saved4).lower().startswith(os.path.normpath(p4_old).lower() + os.sep) and os.path.isfile(saved4),
+              "c4d ④ RC26 saves into physical project: %r" % saved4)
+
+        # ---- ⑤ 根未变只清空 lastProjectPath：不误报匹配，维持无全局激活项目语义 ----
+        r5_old = os.path.join(base, "r5_old")
+        p5_p7 = make_project(r5_old, "P007_20261219_客户A_项目", "KHXM")
+        make_project(r5_old, "P050_20261219_客户B_项目", "KHXM")
+        write_tool_cfg(env, r5_old, p5_p7)
+        reset_c4d_state(fake_c4d, fake_c4d.FakeDoc("", "Untitled 1"))
+        dlg = new_c4d_dialog(c4d_core)
+        check((dlg._get_selected_project() or {}).get("path") == p5_p7, "c4d ⑤ initial active P007")
+        write_tool_cfg(env, r5_old, "")
+        dlg.Timer(None)
+        check(dlg._get_selected_project() is None, "c4d ⑤ clearing lastProjectPath without root change selects nothing")
+        badge = dlg.GetString(dlg.ID_PROJ_BADGE)
+        check("无全局激活项目" in badge and "沿用" not in badge, "c4d ⑤ no false match badge: %r" % badge)
+
+        # ---- ⑥ 配置变化刷新保留备注框/树备注框未保存编辑 ----
+        r6_old, r6_new = os.path.join(base, "r6_old"), os.path.join(base, "r6_new")
+        p6_old = make_project(r6_old, "P007_20261219_客户A_项目", "KHXM")
+        p6_new = make_project(r6_new, "P007_20261219_客户A_项目", "KHXM")
+        old_doc6 = write_bytes(os.path.join(p6_old, rel_old3), b"old-c4d-edit")
+        write_bytes(os.path.join(p6_new, rel_old3), b"new-c4d-edit")
+        write_tool_cfg(env, r6_old, p6_old)
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(old_doc6))
+        dlg = new_c4d_dialog(c4d_core)
+        rel_old3_win = rel_old3.replace("/", "\\")
+        check(any(it.get("relPath") == rel_old3_win for it in dlg.tree_items), "c4d ⑥ tree selected doc: %r" % [it.get("relPath") for it in dlg.tree_items])
+        dlg.SetString(dlg.ID_CUR_NOTE, "未保存当前备注")
+        dlg.SetInt32(dlg.ID_CUR_STAR, dlg._star_to_idx("key"))
+        dlg.SetString(dlg.ID_TREE_NOTE, "未保存列表备注")
+        dlg.SetInt32(dlg.ID_TREE_STAR, dlg._star_to_idx("test"))
+        write_tool_cfg(env, r6_new, "")
+        dlg.Timer(None)
+        check((dlg._get_selected_project() or {}).get("path") == p6_new, "c4d ⑥ remap happened during config refresh")
+        check(dlg.GetString(dlg.ID_CUR_NOTE) == "未保存当前备注", "c4d ⑥ cur note edit preserved: %r" % dlg.GetString(dlg.ID_CUR_NOTE))
+        check(dlg.GetInt32(dlg.ID_CUR_STAR) == dlg._star_to_idx("key"), "c4d ⑥ cur star edit preserved")
+        check(dlg.GetString(dlg.ID_TREE_NOTE) == "未保存列表备注", "c4d ⑥ tree note edit preserved: %r" % dlg.GetString(dlg.ID_TREE_NOTE))
+        check(dlg.GetInt32(dlg.ID_TREE_STAR) == dlg._star_to_idx("test"), "c4d ⑥ tree star edit preserved")
+        # 同根仅改配置（署名）时也保留
+        dlg.SetString(dlg.ID_CUR_NOTE, "再次未保存备注")
+        write_tool_cfg(env, r6_new, "", author="李四")
+        dlg.Timer(None)
+        check(dlg.GetString(dlg.ID_CUR_NOTE) == "再次未保存备注", "c4d ⑥ cur note survives same-root config refresh")
+
+        # ---- ⑦ 重映射备注 relPath 基于物理旧项目相对路径；保存进新根后相对新根且不留孤儿条目 ----
+        r7_old, r7_new = os.path.join(base, "r7_old"), os.path.join(base, "r7_new")
+        p7_old = make_project(r7_old, "P007_20261219_客户A_项目", "KHXM")
+        p7_new = make_project(r7_new, "P007_20261219_客户A_项目", "KHXM")
+        old_doc7 = write_bytes(os.path.join(p7_old, rel_old3), b"old-c4d-note")
+        write_tool_cfg(env, r7_old, p7_old)
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(old_doc7))
+        dlg = new_c4d_dialog(c4d_core)
+        dlg.SetInt32(dlg.ID_CUR_STAR, dlg._star_to_idx("key"))
+        dlg.SetString(dlg.ID_CUR_NOTE, "重映射备注")
+        write_tool_cfg(env, r7_new, "")
+        dlg._save_current_note()
+        items7 = read_notes(p7_new)
+        matched7 = [it for it in items7 if it.get("relPath", "").replace("/", "\\").lower() == rel_old3_win.lower()]
+        check(len(matched7) == 1 and matched7[0].get("star") == "key" and matched7[0].get("note") == "重映射备注",
+              "c4d ⑦ remapped note uses physical relative relPath: %r" % items7)
+        check(all(":" not in it.get("relPath", "") for it in items7), "c4d ⑦ no absolute path in new root notes: %r" % items7)
+        check(not read_notes(p7_old), "c4d ⑦ old root notes untouched: %r" % read_notes(p7_old))
+        fake_c4d.STATE["dialog_action"] = lambda d, initial: "重映射备注保存"
+        dlg._save_project("major")
+        saved7 = fake_c4d.STATE["saved"][-1]
+        check(os.path.normpath(saved7).lower().startswith(os.path.normpath(p7_new).lower() + os.sep) and os.path.isfile(saved7),
+              "c4d ⑦ project saved into new root: %r" % saved7)
+        new_rel7 = os.path.relpath(saved7, p7_new).replace("/", "\\")
+        items7b = read_notes(p7_new)
+        matched7b = [it for it in items7b if it.get("relPath", "").replace("/", "\\").lower() == new_rel7.lower()]
+        check(len(matched7b) == 1 and matched7b[0].get("note") == "重映射备注" and matched7b[0].get("star") == "key",
+              "c4d ⑦ note relPath relative to new root after save: %r" % items7b)
+        check(all(":" not in it.get("relPath", "") for it in items7b), "c4d ⑦ no absolute path after save: %r" % items7b)
+        check(not [it for it in items7b if it.get("relPath", "").replace("/", "\\").lower() == rel_old3_win.lower()],
+              "c4d ⑦ old remapped rel entry removed (no orphan): %r" % items7b)
+    finally:
+        c4d_core.SaveNameDialog.Open = orig_open
+
+
+def test_blender_root_switch_refresh_and_remap(bl_core, helper, fake_bpy):
+    env = make_tool_env("bl_root_switch")
+    base = env.base
+    # ---- 纯函数：重映射优先级（目录名 -> projectId -> P 编号）与列表过滤 ----
+    pri_old = make_project(os.path.join(base, "pri_old"), "P007_20261219_原项目", "KHXM")
+    set_project_meta(pri_old, project_id="ID-OLD")
+    pri_new = os.path.join(base, "pri_new")
+    pri_same = make_project(pri_new, "P007_20261219_原项目", "KHXM")
+    set_project_meta(pri_same, project_id="ID-OTHER")
+    pri_id = make_project(pri_new, "P099_20261219_不同名", "KHXM")
+    set_project_meta(pri_id, project_id="ID-OLD")
+    check(bl_core.find_project_in_root_matching(pri_new, pri_old) == pri_same, "blender remap dir name has top priority")
+    id_old = make_project(os.path.join(base, "id_old"), "P050_20261219_旧名", "KHXM")
+    set_project_meta(id_old, project_id="ID-PID")
+    id_new_root = os.path.join(base, "id_new")
+    id_match = make_project(id_new_root, "P099_20261219_别名", "KHXM")
+    set_project_meta(id_match, project_id="ID-PID")
+    id_pnum = make_project(id_new_root, "P050_20261219_另一", "KHXM")
+    set_project_meta(id_pnum, project_id="ID-OTHER")
+    check(bl_core.find_project_in_root_matching(id_new_root, id_old) == id_match, "blender remap projectId beats P number")
+    num_old = make_project(os.path.join(base, "num_old"), "P060_20261219_旧", "KHXM")
+    set_project_meta(num_old, project_id="ID-A")
+    num_new_root = os.path.join(base, "num_new")
+    num_match = make_project(num_new_root, "P060_20261219_新", "KHXM")
+    set_project_meta(num_match, project_id="ID-B")
+    check(bl_core.find_project_in_root_matching(num_new_root, num_old) == num_match, "blender remap P number fallback")
+    nomatch_root = os.path.join(base, "nomatch_new")
+    make_project(nomatch_root, "P099_20261219_无关", "KHXM")
+    det_none = bl_core.resolve_project_detection({"projectsRoot": nomatch_root}, num_old)
+    check(det_none and det_none["path"] == num_old and not det_none["remapped"], "blender no match returns physical not remapped")
+
+    # ---- ① 根目录切换 old->new（last 清空，未保存新工程）：心跳刷新沿用原选中项目 ----
+    r1_old, r1_new = os.path.join(base, "r1_old"), os.path.join(base, "r1_new")
+    p1_old = make_project(r1_old, "P007_20261219_客户A_项目", "KHXM")
+    p1_new = make_project(r1_new, "P007_20261219_客户A_项目", "KHXM")
+    write_tool_cfg(env, r1_old, p1_old)
+    se = fresh_blender_env(helper, fake_bpy, "bl_r1", initial_fp="", tool_env=env)
+    check(se.props.project_path == p1_old and "全局激活" in helper._PROJECT_SOURCE_LABEL, "blender ① initial old global project")
+    write_tool_cfg(env, r1_new, "")
+    helper._STATUS_TIMER_RUNNING = True
+    try:
+        rv = helper._status_heartbeat_tick()
+    finally:
+        helper._STATUS_TIMER_RUNNING = False
+    check(rv == 2.0, "blender ① heartbeat returned interval")
+    check(se.props.project_path == p1_new, "blender ① heartbeat refresh selects new-root matched project: %r" % se.props.project_path)
+    check("沿用原选中项目（已按当前根目录匹配" in helper._PROJECT_SOURCE_LABEL and "新工程请核对" in helper._PROJECT_SOURCE_LABEL,
+          "blender ① carried-over source label: %r" % helper._PROJECT_SOURCE_LABEL)
+    texts = bl_panel_texts(helper, se.ctx)
+    check(any("沿用原选中项目" in t for t in texts), "blender ① panel shows carried-over source: %r" % texts)
+
+    # ---- ② 未保存新工程 + 根切换 + 原选中 P007 -> 新根 P 编号匹配；保存/渲染动作前刷新 ----
+    r2_old, r2_new = os.path.join(base, "r2_old"), os.path.join(base, "r2_new")
+    p2_old = make_project(r2_old, "P007_20261219_客户A_项目", "KHXM")
+    p2_new = make_project(r2_new, "P007_20261219_客户A_改名项目", "KHXM")
+    write_tool_cfg(env, r2_old, p2_old)
+    se = fresh_blender_env(helper, fake_bpy, "bl_r2", initial_fp="", tool_env=env)
+    check(se.props.project_path == p2_old, "blender ② initial old selection")
+    write_tool_cfg(env, r2_new, "")
+    op = helper.PST_OT_SaveBlendSpec()
+    res = op.invoke(se.ctx, None)
+    check(res == {"RUNNING_MODAL"}, "blender ② save dialog invoked after action-before refresh")
+    op.save_name = "刷新后保存"
+    res = op.execute(se.ctx)
+    check(res == {"FINISHED"}, "blender ② unsaved save finished")
+    saved2 = BLENDER_STATE["save_calls"][-1]
+    check(os.path.normpath(saved2).lower().startswith(os.path.normpath(p2_new).lower() + os.sep) and os.path.isfile(saved2),
+          "blender ② unsaved save maps to new root: %r" % saved2)
+    check(not any("刷新后保存" in fn for _r, _d, fs in os.walk(p2_old) for fn in fs), "blender ② old root untouched")
+    check(se.props.project_path == p2_new, "blender ② selection remapped to new-root P007")
+    write_tool_cfg(env, r2_old, p2_old)
+    se2 = fresh_blender_env(helper, fake_bpy, "bl_r2b", initial_fp="", tool_env=env)
+    write_tool_cfg(env, r2_new, "")
+    rop = helper.PST_OT_ApplyRenderPath()
+    res = rop.invoke(se2.ctx, None)
+    check(res == {"RUNNING_MODAL"}, "blender ② render dialog invoked after action-before refresh")
+    rop.render_name = "刷新后渲染"
+    res = rop.execute(se2.ctx)
+    check(res == {"FINISHED"}, "blender ② unsaved render finished")
+    fpath2 = se2.ctx.scene.render.filepath
+    check(os.path.normpath(fpath2).lower().startswith(os.path.normpath(p2_new).lower() + os.sep),
+          "blender ② unsaved render maps to new root: %r" % fpath2)
+    check("刷新后渲染" in fpath2 and os.path.isdir(os.path.dirname(fpath2)), "blender ② render dir created in new root")
+    check(not fpath2.lower().startswith(p2_old.lower()), "blender ② render does not write old root")
+    check(se2.props.project_path == p2_new, "blender ② render action remapped selection")
+
+    # ---- ③ 旧根已保存文档 + 新根同名项目 -> 重映射；渲染/保存均写新根 ----
+    r3_old, r3_new = os.path.join(base, "r3_old"), os.path.join(base, "r3_new")
+    p3_old = make_project(r3_old, "P007_20261219_客户A_项目", "KHXM")
+    p3_new = make_project(r3_new, "P007_20261219_客户A_项目", "KHXM")
+    rel_old3 = os.path.join("04_CG三维工程", "01_三维源工程", "KHXM_CG_旧场景_V01_张三.blend")
+    old_doc3 = write_bytes(os.path.join(p3_old, rel_old3), b"old-blend")
+    write_tool_cfg(env, r3_old, p3_old)
+    se = fresh_blender_env(helper, fake_bpy, "bl_r3", initial_fp=old_doc3, tool_env=env)
+    check(se.props.project_path == p3_old and "已自动识别" in helper._PROJECT_SOURCE_LABEL, "blender ③ initial detected old project")
+    check(helper._current_doc_badge_info(se.ctx, se.props)["version"] == "V01", "blender ③ initial badge V01")
+    write_tool_cfg(env, r3_new, "")
+    helper._STATUS_TIMER_RUNNING = True
+    try:
+        helper._status_heartbeat_tick()
+    finally:
+        helper._STATUS_TIMER_RUNNING = False
+    check(se.props.project_path == p3_new, "blender ③ remapped new-root project selected: %r" % se.props.project_path)
+    check("已按当前根目录匹配" in helper._PROJECT_SOURCE_LABEL, "blender ③ remap source label: %r" % helper._PROJECT_SOURCE_LABEL)
+    info3 = helper._current_doc_badge_info(se.ctx, se.props)
+    check(info3["version"] == "V01" and "已按当前根目录匹配" in info3["project"] and info3["file"] == os.path.basename(old_doc3),
+          "blender ③ doc badge remapped physical rel: %r" % info3)
+    rop = helper.PST_OT_ApplyRenderPath()
+    rop.invoke(se.ctx, None)
+    rop.render_name = "重映射渲染"
+    check(rop.execute(se.ctx) == {"FINISHED"}, "blender ③ render finished")
+    fpath3 = se.ctx.scene.render.filepath
+    check(os.path.normpath(fpath3).lower().startswith(os.path.normpath(p3_new).lower() + os.sep),
+          "blender ③ render writes new root: %r" % fpath3)
+    check(not fpath3.lower().startswith(p3_old.lower()), "blender ③ render not old root")
+    op = helper.PST_OT_SaveBlendSpec()
+    op.invoke(se.ctx, None)
+    op.save_name = "重映射保存"
+    check(op.execute(se.ctx) == {"FINISHED"}, "blender ③ save finished")
+    saved3 = BLENDER_STATE["save_calls"][-1]
+    check(os.path.normpath(saved3).lower().startswith(os.path.normpath(p3_new).lower() + os.sep) and os.path.isfile(saved3),
+          "blender ③ save writes new root: %r" % saved3)
+    check(not any("重映射保存" in fn for _r, _d, fs in os.walk(p3_old) for fn in fs), "blender ③ old root has no new saved file")
+    info3b = helper._current_doc_badge_info(se.ctx, se.props)
+    check("已保存" in info3b["headline"] and "已按当前根目录匹配" not in info3b["project"], "blender ③ badge after save: %r" % info3b)
+
+    # ---- ④ 新根无匹配 -> 保持 RC26：当前文档物理项目仍识别并选中 ----
+    r4_old, r4_new = os.path.join(base, "r4_old"), os.path.join(base, "r4_new")
+    p4_old = make_project(r4_old, "P007_20261219_客户A_项目", "KHXM")
+    make_project(r4_new, "P099_20261219_别的项目", "KHXM")
+    old_doc4 = write_bytes(os.path.join(p4_old, rel_old3), b"old-blend-rc26")
+    write_tool_cfg(env, r4_old, p4_old)
+    se = fresh_blender_env(helper, fake_bpy, "bl_r4", initial_fp=old_doc4, tool_env=env)
+    check(se.props.project_path == p4_old, "blender ④ initial physical project selected")
+    write_tool_cfg(env, r4_new, p4_old)
+    listed = bl_core.list_managed_projects(bl_core.load_global_config())
+    check(not any(os.path.normpath(p["path"]).lower() == os.path.normpath(p4_old).lower() for p in listed),
+          "blender list_managed_projects excludes out-of-root lastProjectPath: %r" % listed)
+    check(all(os.path.normpath(p["path"]).lower().startswith(os.path.normpath(r4_new).lower() + os.sep) for p in listed),
+          "blender list only under new root: %r" % listed)
+    helper._STATUS_TIMER_RUNNING = True
+    try:
+        helper._status_heartbeat_tick()
+    finally:
+        helper._STATUS_TIMER_RUNNING = False
+    check(se.props.project_path == p4_old, "blender ④ RC26 keeps physical project selected: %r" % se.props.project_path)
+    check("已自动识别" in helper._PROJECT_SOURCE_LABEL and "已按当前根目录匹配" not in helper._PROJECT_SOURCE_LABEL,
+          "blender ④ RC26 source label: %r" % helper._PROJECT_SOURCE_LABEL)
+    info4 = helper._current_doc_badge_info(se.ctx, se.props)
+    check(info4["version"] == "V01" and "已按当前根目录匹配" not in info4["project"], "blender ④ RC26 doc badge: %r" % info4)
+    op = helper.PST_OT_SaveBlendSpec()
+    op.invoke(se.ctx, None)
+    op.save_name = "RC26保存"
+    check(op.execute(se.ctx) == {"FINISHED"}, "blender ④ RC26 save finished")
+    saved4 = BLENDER_STATE["save_calls"][-1]
+    check(os.path.normpath(saved4).lower().startswith(os.path.normpath(p4_old).lower() + os.sep) and os.path.isfile(saved4),
+          "blender ④ RC26 saves into physical project: %r" % saved4)
+
+    # ---- ⑤ 根未变只清空 lastProjectPath：不误报匹配，维持默认列表首项语义 ----
+    r5_old = os.path.join(base, "r5_old")
+    p5_p7 = make_project(r5_old, "P007_20261219_客户A_项目", "KHXM")
+    p5_p50 = make_project(r5_old, "P050_20261219_客户B_项目", "KHXM")
+    write_tool_cfg(env, r5_old, p5_p7)
+    se = fresh_blender_env(helper, fake_bpy, "bl_r5", initial_fp="", tool_env=env)
+    check(se.props.project_path == p5_p7, "blender ⑤ initial active P007")
+    write_tool_cfg(env, r5_old, "")
+    helper._STATUS_TIMER_RUNNING = True
+    try:
+        helper._status_heartbeat_tick()
+    finally:
+        helper._STATUS_TIMER_RUNNING = False
+    check(se.props.project_path == p5_p50, "blender ⑤ clearing lastProjectPath without root change falls back to first project: %r" % se.props.project_path)
+    check("默认列表首项（暂无全局激活）" in helper._PROJECT_SOURCE_LABEL and "沿用" not in helper._PROJECT_SOURCE_LABEL,
+          "blender ⑤ no false match source: %r" % helper._PROJECT_SOURCE_LABEL)
+    texts = bl_panel_texts(helper, se.ctx)
+    check(any("默认列表首项" in t for t in texts) and not any("沿用" in t for t in texts), "blender ⑤ panel source: %r" % texts)
+
+    # ---- ⑥ 配置变化刷新保留备注框/树备注框未保存编辑 ----
+    r6_old, r6_new = os.path.join(base, "r6_old"), os.path.join(base, "r6_new")
+    p6_old = make_project(r6_old, "P007_20261219_客户A_项目", "KHXM")
+    p6_new = make_project(r6_new, "P007_20261219_客户A_项目", "KHXM")
+    old_doc6 = write_bytes(os.path.join(p6_old, rel_old3), b"old-blend-edit")
+    write_bytes(os.path.join(p6_new, rel_old3), b"new-blend-edit")
+    write_tool_cfg(env, r6_old, p6_old)
+    se = fresh_blender_env(helper, fake_bpy, "bl_r6", initial_fp=old_doc6, tool_env=env)
+    check(se.props.project_path == p6_old, "blender ⑥ initial old project")
+    se.props.cur_note = "未保存当前备注"
+    se.props.cur_star = "key"
+    write_tool_cfg(env, r6_new, "")
+    helper._STATUS_TIMER_RUNNING = True
+    try:
+        helper._status_heartbeat_tick()
+    finally:
+        helper._STATUS_TIMER_RUNNING = False
+    check(se.props.project_path == p6_new, "blender ⑥ remap happened during config refresh")
+    check(se.props.cur_note == "未保存当前备注" and se.props.cur_star == "key",
+          "blender ⑥ cur note/star edit preserved: %r / %r" % (se.props.cur_note, se.props.cur_star))
+    se.props.cur_note = "再次未保存备注"
+    write_tool_cfg(env, r6_new, "", author="李四")
+    helper._STATUS_TIMER_RUNNING = True
+    try:
+        helper._status_heartbeat_tick()
+    finally:
+        helper._STATUS_TIMER_RUNNING = False
+    check(se.props.cur_note == "再次未保存备注" and se.props.cur_star == "key",
+          "blender ⑥ note/star survive same-root config refresh")
+
+    # 列表备注编辑弹窗（树备注框）在配置变化心跳时不被覆盖，确认后写入
+    write_tool_cfg(env, r6_new, p6_new, author="王五")
+    se2 = fresh_blender_env(helper, fake_bpy, "bl_r6b", initial_fp=os.path.join(p6_new, rel_old3), tool_env=env)
+    check(len(se2.props.file_items) >= 1, "blender ⑥ tree list has doc item")
+    eop = helper.PST_OT_EditSelectedNote()
+    check(eop.invoke(se2.ctx, None) == {"RUNNING_MODAL"} and helper._EDIT_DIALOG_BASE is not None, "blender ⑥ edit note dialog opened")
+    eop.star_val = "main"
+    eop.note_text = "未保存列表备注"
+    write_tool_cfg(env, r6_new, p6_new, author="赵六")
+    helper._STATUS_TIMER_RUNNING = True
+    try:
+        helper._status_heartbeat_tick()
+    finally:
+        helper._STATUS_TIMER_RUNNING = False
+    check(helper._EDIT_DIALOG_BASE is not None and eop.note_text == "未保存列表备注",
+          "blender ⑥ heartbeat skip keeps tree note edit dialog intact")
+    res = eop.execute(se2.ctx)
+    check(res == {"FINISHED"}, "blender ⑥ edit note saved after config refresh: %r" % res)
+    rel_old3_win = rel_old3.replace("/", "\\")
+    items6 = read_notes(p6_new)
+    matched6 = [it for it in items6 if it.get("relPath", "").replace("/", "\\").lower() == rel_old3_win.lower()]
+    check(len(matched6) == 1 and matched6[0].get("note") == "未保存列表备注" and matched6[0].get("star") == "main",
+          "blender ⑥ tree note saved: %r" % items6)
+    # 配置变化同时真实切换文档：才重置备注编辑框并从新文档对应项目备注载入
+    write_tool_cfg(env, r6_new, p6_new, author="钱七")
+    se3 = fresh_blender_env(helper, fake_bpy, "bl_r6c", initial_fp=os.path.join(p6_new, rel_old3), tool_env=env)
+    se3.props.cur_note = "旧文档未保存备注"
+    se3.props.cur_star = "key"
+    write_tool_cfg(env, r6_new, p6_new, author="孙八")
+    fake_bpy.data.filepath = old_doc6
+    helper._STATUS_TIMER_RUNNING = True
+    try:
+        helper._status_heartbeat_tick()
+    finally:
+        helper._STATUS_TIMER_RUNNING = False
+    check(se3.props.project_path == p6_new, "blender ⑥ doc switch + config change remaps/selects new root project")
+    check(se3.props.cur_note == "未保存列表备注" and se3.props.cur_star == "main",
+          "blender ⑥ real doc switch resets editor and loads note: %r / %r" % (se3.props.cur_note, se3.props.cur_star))
+
+    # ---- ⑦ 重映射备注 relPath 基于物理旧项目相对路径；保存进新根后相对新根且不留孤儿条目 ----
+    r7_old, r7_new = os.path.join(base, "r7_old"), os.path.join(base, "r7_new")
+    p7_old = make_project(r7_old, "P007_20261219_客户A_项目", "KHXM")
+    p7_new = make_project(r7_new, "P007_20261219_客户A_项目", "KHXM")
+    old_doc7 = write_bytes(os.path.join(p7_old, rel_old3), b"old-blend-note")
+    write_tool_cfg(env, r7_old, p7_old)
+    se = fresh_blender_env(helper, fake_bpy, "bl_r7", initial_fp=old_doc7, tool_env=env)
+    se.props.cur_note = "重映射备注"
+    se.props.cur_star = "key"
+    write_tool_cfg(env, r7_new, "")
+    res = helper.PST_OT_SaveCurrentNote().execute(se.ctx)
+    check(res == {"FINISHED"}, "blender ⑦ save current note after remap finished (action-before refresh): %r" % res)
+    items7 = read_notes(p7_new)
+    matched7 = [it for it in items7 if it.get("relPath", "").replace("/", "\\").lower() == rel_old3_win.lower()]
+    check(len(matched7) == 1 and matched7[0].get("star") == "key" and matched7[0].get("note") == "重映射备注",
+          "blender ⑦ remapped note uses physical relative relPath: %r" % items7)
+    check(all(":" not in it.get("relPath", "") for it in items7), "blender ⑦ no absolute path in new root notes: %r" % items7)
+    check(not read_notes(p7_old), "blender ⑦ old root notes untouched: %r" % read_notes(p7_old))
+    op = helper.PST_OT_SaveBlendSpec()
+    op.invoke(se.ctx, None)
+    op.save_name = "重映射备注保存"
+    res = op.execute(se.ctx)
+    check(res == {"FINISHED"}, "blender ⑦ save project into new root finished: %r" % res)
+    saved7 = BLENDER_STATE["save_calls"][-1]
+    check(os.path.normpath(saved7).lower().startswith(os.path.normpath(p7_new).lower() + os.sep) and os.path.isfile(saved7),
+          "blender ⑦ project saved into new root: %r" % saved7)
+    new_rel7 = os.path.relpath(saved7, p7_new).replace("/", "\\")
+    items7b = read_notes(p7_new)
+    matched7b = [it for it in items7b if it.get("relPath", "").replace("/", "\\").lower() == new_rel7.lower()]
+    check(len(matched7b) == 1 and matched7b[0].get("note") == "重映射备注" and matched7b[0].get("star") == "key",
+          "blender ⑦ note relPath relative to new root after save: %r" % items7b)
+    check(all(":" not in it.get("relPath", "") for it in items7b), "blender ⑦ no absolute path after save: %r" % items7b)
+    check(not [it for it in items7b if it.get("relPath", "").replace("/", "\\").lower() == rel_old3_win.lower()],
+          "blender ⑦ old remapped rel entry removed (no orphan): %r" % items7b)
+
+
+# ============================================================================
 # Test runner
 # ============================================================================
 TESTS = [
@@ -3005,6 +3546,8 @@ TESTS = [
     ("blender naming dual-mode default simple + increment/legacy/output", lambda m: test_blender_naming_dual_mode_default_simple(m[1], m[2], m[4])),
     ("blender naming four engineering/output combinations", lambda m: test_blender_naming_four_combinations(m[1], m[2], m[4])),
     ("blender ledger 2A save/render events + native save + unwritable + non-standard", lambda m: test_blender_ledger_save_render_events(m[1], m[2], m[4])),
+    ("c4d root switch refresh + remap + preserve edits + notes", lambda m: test_c4d_root_switch_refresh_and_remap(m[0], m[3])),
+    ("blender root switch refresh + remap + preserve edits + notes", lambda m: test_blender_root_switch_refresh_and_remap(m[1], m[2], m[4])),
 ]
 
 
