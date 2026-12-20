@@ -2,11 +2,12 @@
 
 /* build-write-fixture.js — 构造写入功能 E2E 使用的临时项目根目录。
  *
- *   node scripts/build-write-fixture.js <目标目录> [--mini]
+ *   node scripts/build-write-fixture.js <目标目录> [--mini | --ledger]
  *
  * 普通模式生成 P014 / P017 / P018 三个项目，覆盖 AE / C4D / PR / 草稿改名、
  * 标记、备注、未知字段保留、损坏备注等既有用例。
  * --mini 生成只含一个项目的迷你根目录（用于「更改根目录」用例）。
+ * --ledger 生成输出关联 / 台账 2A 专用根目录（标准项目 + 非标准项目 + 含容错/待确认/序列/手动补记事件的台账）。
  *
  * 只在传入的临时目录内写入，不触碰真实项目目录。
  */
@@ -16,8 +17,9 @@ const path = require('path');
 
 const dest = process.argv[2] ? path.resolve(process.argv[2]) : '';
 const mini = process.argv.includes('--mini');
+const ledger = process.argv.includes('--ledger');
 if (!dest) {
-  console.error('用法：node scripts/build-write-fixture.js <目标目录> [--mini]');
+  console.error('用法：node scripts/build-write-fixture.js <目标目录> [--mini | --ledger]');
   process.exit(1);
 }
 
@@ -119,7 +121,232 @@ function buildMini() {
   ]), null, 2));
 }
 
+/* ── 输出关联 / 台账 2A 专用 fixture ─────────────────────────────── */
+function buildLedger() {
+  const now = Date.now();
+  function writeBytes(relFromRoot, size, mtimeMs) {
+    const full = path.join(dest, relFromRoot);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, Buffer.alloc(size, 0x41));
+    if (mtimeMs != null) {
+      const d = new Date(mtimeMs);
+      fs.utimesSync(full, d, d);
+    }
+  }
+  function fileStat(relFromRoot) {
+    const st = fs.statSync(path.join(dest, relFromRoot));
+    return { size: st.size, mtimeMs: Math.round(st.mtimeMs) };
+  }
+  function producedFile(projDir, relWithinProject) {
+    const st = fileStat(projDir + '/' + relWithinProject);
+    const ext = (relWithinProject.split('.').pop() || '').toLowerCase();
+    return { kind: 'file', relPath: relWithinProject, ext, size: st.size, mtimeMs: st.mtimeMs, fp: { size: st.size, mtimeMs: st.mtimeMs } };
+  }
+  function mkEvent(o) {
+    return Object.assign({ v: 1 }, o);
+  }
+  function ledgerText(lines) {
+    return lines.join('\n') + '\n';
+  }
+
+  /* ── 项目 1：P101 标准项目（命名模式 standard） ── */
+  const p101 = 'P101_20261218_星河汽车_台账标准';
+  write(`${p101}/.project_spec.json`, JSON.stringify({
+    projectId: 'P101', startDate: '20261218', clientName: '星河汽车', projectName: '台账标准',
+    filePrefix: '星河汽车', defaultAuthor: '凯文'
+  }, null, 2));
+  const aeRel = '03_AE合成工程/01_主工程文件/星河汽车_AE_品牌TVC_V04_凯文.aep';
+  const aeDraftRel = '03_AE合成工程/01_主工程文件/00_测试草稿/片头动画_20261220_01.aep';
+  const c4dRel = '04_CG三维工程/01_三维源工程/星河汽车_CG_车漆灯光_V02_凯文.c4d';
+  const prRel = '02_PRO剪辑工程/01_主工程文件/星河汽车_品牌TVC_V03_20261218_凯文.prproj';
+  write(`${p101}/${aeRel}`, 'PST LEDGER FIXTURE AE V04\n');
+  write(`${p101}/${aeDraftRel}`, 'PST LEDGER FIXTURE AE DRAFT\n');
+  write(`${p101}/${c4dRel}`, 'PST LEDGER FIXTURE C4D V02\n');
+  write(`${p101}/${prRel}`, 'PST LEDGER FIXTURE PR V03\n');
+  const finalRel = '06_EXPORT输出成片/03_FINAL最终交付版/星河汽车_VF_1080p.mp4';
+  const reviewRel = '06_EXPORT输出成片/02_REVIEW审片版/星河汽车_审片_VF.mp4';
+  const draftRel = '06_EXPORT输出成片/01_DRAFT草稿版/星河汽车_草稿_1080p.mp4';
+  writeBytes(`${p101}/${finalRel}`, 1000);
+  writeBytes(`${p101}/${reviewRel}`, 800);
+  writeBytes(`${p101}/${draftRel}`, 500);
+  /* 已确认 CG 序列（台账独有；不在扫描目录内） */
+  const cgDir = '04_CG三维工程/03_CG渲染输出/CG镜头_已确认';
+  const cgPrefix = 'CG镜头_已确认_';
+  const cgFrames = [
+    { name: cgPrefix + '0001.png', size: 100 },
+    { name: cgPrefix + '0002.png', size: 200 },
+    { name: cgPrefix + '0003.png', size: 300 }
+  ];
+  for (const fr of cgFrames) writeBytes(`${p101}/${cgDir}/${fr.name}`, fr.size, now - 4000);
+  const cgStat = { size: 600, mtimeMs: fileStat(`${p101}/${cgDir}/${cgFrames[2].name}`).mtimeMs };
+  /* 手动画外补记（台账独有） */
+  const manualRel = '07_其他输出/手动画外小样.mp4';
+  writeBytes(`${p101}/${manualRel}`, 400);
+  /* 过期 pending（文件早于 at-5s）：保持 pending 不显示 */
+  const staleRel = '05_其他输出/旧文件_未确认.mp4';
+  writeBytes(`${p101}/${staleRel}`, 120, now - 120000);
+
+  const AE_SRC = { relPath: aeRel, kind: 'AE', contentName: '品牌TVC', version: 'V04' };
+  const C4D_SRC = { relPath: c4dRel, kind: 'C4D', contentName: '车漆灯光', version: 'V02' };
+  const idOf = (at, host, tag) => at + '-' + host + '-' + tag;
+  const oFinalId = idOf(now - 300000, 'ae', 'final01');
+  const oReviewId = idOf(now - 280000, 'ae', 'review01');
+  const pAeId = idOf(now, 'ae', 'pendfile');
+  const pOldId = idOf(now, 'ae', 'pendold');
+  const sCg1Id = idOf(now - 250000, 'c4d', 'cgseq01');
+  const sCg2Id = idOf(now, 'c4d', 'cgpend01');
+  const mManId = idOf(now - 240000, 'desktop', 'manual01');
+  const fMissId = idOf(now - 230000, 'desktop', 'missing01');
+
+  const baseFinal = mkEvent({
+    id: oFinalId, at: now - 300000, type: 'output', host: 'ae',
+    action: 'film_final', state: 'confirmed', namingMode: 'standard',
+    source: AE_SRC, produced: producedFile(p101, finalRel),
+    status: '', note: '', linkedBy: 'auto'
+  });
+  const sCg1Event = mkEvent({
+    id: sCg1Id, at: now - 250000, type: 'output', host: 'c4d',
+    action: 'cg_render', state: 'confirmed', namingMode: 'standard', source: C4D_SRC,
+    produced: {
+      kind: 'sequence', dir: cgDir, prefix: cgPrefix, ext: 'png', frameCount: 3,
+      size: cgStat.size, first: cgFrames[0].name, last: cgFrames[2].name,
+      mtimeMs: cgStat.mtimeMs, fp: { size: cgStat.size, mtimeMs: cgStat.mtimeMs }
+    },
+    status: 'in_progress', note: '', linkedBy: 'auto'
+  });
+  const lines101 = [
+    JSON.stringify(mkEvent({
+      id: idOf(now - 310000, 'ae', 'save01'), at: now - 310000, type: 'save', host: 'ae',
+      saveMode: 'major', namingMode: 'standard', source: null,
+      produced: producedFile(p101, aeRel), note: ''
+    })),
+    JSON.stringify(baseFinal),
+    JSON.stringify(mkEvent({
+      id: idOf(now - 299000, 'desktop', 'upd01'), at: now - 299000, type: 'update', host: 'desktop',
+      targetId: oFinalId, patch: { status: 'in_progress', note: '台账备注：初稿' }
+    })),
+    JSON.stringify(mkEvent({
+      id: idOf(now - 298000, 'desktop', 'upd02'), at: now - 298000, type: 'update', host: 'desktop',
+      targetId: oFinalId, patch: { status: 'final', note: '台账备注：终稿' }
+    })),
+    /* 语义去重：同 type+host+produced 且 60s 内 → 只保留最早一条 */
+    JSON.stringify(mkEvent({
+      id: idOf(now - 298500, 'ae', 'finaldup'), at: now - 300000 + 1500, type: 'output', host: 'ae',
+      action: 'film_final', state: 'confirmed', namingMode: 'standard', source: null,
+      produced: producedFile(p101, finalRel), status: '', note: '', linkedBy: ''
+    })),
+    /* id 去重：完全重复的一行 */
+    JSON.stringify(baseFinal),
+    JSON.stringify(mkEvent({
+      id: oReviewId, at: now - 280000, type: 'output', host: 'ae',
+      action: 'film_review', state: 'confirmed', namingMode: 'standard',
+      source: AE_SRC, produced: producedFile(p101, reviewRel),
+      status: '', note: '', linkedBy: 'auto'
+    })),
+    /* 待确认文件：此刻文件尚不存在，由回归脚本创建后确认 */
+    JSON.stringify(mkEvent({
+      id: pAeId, at: now, type: 'output', host: 'ae',
+      action: 'ae_handoff', state: 'pending', namingMode: 'standard',
+      source: AE_SRC, produced: { kind: 'file', relPath: '06_EXPORT输出成片/03_FINAL最终交付版/待确认_小样.mp4', ext: 'mp4' },
+      status: '', note: '', linkedBy: 'auto'
+    })),
+    /* 过期 pending：文件已存在但 mtime < at-5s → 保持 pending */
+    JSON.stringify(mkEvent({
+      id: pOldId, at: now, type: 'output', host: 'ae',
+      action: 'film_final', state: 'pending', namingMode: 'standard',
+      source: AE_SRC, produced: { kind: 'file', relPath: staleRel, ext: 'mp4' },
+      status: '', note: '', linkedBy: 'auto'
+    })),
+    /* 已确认 CG 序列（C4D 渲染输出，不在桌面扫描目录内） */
+    JSON.stringify(sCg1Event),
+  ];
+  lines101.push(
+    /* 待确认 CG 序列：帧文件由回归脚本创建 */
+    JSON.stringify(mkEvent({
+      id: sCg2Id, at: now, type: 'output', host: 'c4d',
+      action: 'cg_render', state: 'pending', namingMode: 'standard', source: C4D_SRC,
+      produced: { kind: 'sequence', dir: '04_CG三维工程/03_CG渲染输出/CG镜头_待确认', prefix: 'CG镜头_待确认_' },
+      status: '', note: '', linkedBy: 'auto'
+    })),
+    /* 手动画外补记（桌面 confirmed，source + linkedBy manual） */
+    JSON.stringify(mkEvent({
+      id: mManId, at: now - 240000, type: 'output', host: 'desktop',
+      action: 'manual', state: 'confirmed', namingMode: 'standard', source: AE_SRC,
+      produced: producedFile(p101, manualRel), status: '', note: '', linkedBy: 'manual'
+    })),
+    /* 已确认但文件已删除：2A 不列出（记录保留） */
+    JSON.stringify(mkEvent({
+      id: fMissId, at: now - 230000, type: 'output', host: 'desktop',
+      action: 'manual', state: 'confirmed', namingMode: 'standard', source: null,
+      produced: { kind: 'file', relPath: '07_其他输出/已删除产出.mp4', ext: 'mp4' },
+      status: '', note: '', linkedBy: ''
+    })),
+    /* 容错行（应被跳过并计数，不破坏后续行） */
+    '',
+    '   ',
+    'not json at all',
+    '{"v":99,"id":"bad-version","at":1,"type":"save","host":"ae"}',
+    '{"v":1,"id":"","at":0,"type":"output","host":"ae"}',
+    '{"v":1,"id":"orphan-update-1","at":1700000000000,"type":"update","host":"desktop","targetId":"no-such-target","patch":{"status":"final"}}'
+  );
+  write(`${p101}/.project_ledger.ndjson`, ledgerText(lines101));
+
+  /* ── 项目 2：P102 标准项目（命名模式 simple） ── */
+  const p102 = 'P102_20261219_星河汽车_台账简洁';
+  write(`${p102}/.project_spec.json`, JSON.stringify({
+    projectId: 'P102', startDate: '20261219', clientName: '星河汽车', projectName: '台账简洁',
+    filePrefix: '星河汽车', defaultAuthor: '凯文'
+  }, null, 2));
+  const sAeRel = '03_AE合成工程/01_主工程文件/品牌片头_1220.aep';
+  const sOutRel = '06_EXPORT输出成片/03_FINAL最终交付版/品牌片头_1220.mp4';
+  write(`${p102}/${sAeRel}`, 'PST LEDGER FIXTURE SIMPLE AE\n');
+  writeBytes(`${p102}/${sOutRel}`, 700);
+  const sOutId = idOf(now - 180000, 'ae', 'simple01');
+  write(`${p102}/.project_ledger.ndjson`, ledgerText([
+    JSON.stringify(mkEvent({
+      id: sOutId, at: now - 180000, type: 'output', host: 'ae',
+      action: 'film_final', state: 'confirmed', namingMode: 'simple',
+      source: { relPath: sAeRel, kind: 'AE', contentName: '品牌片头', version: '简洁' },
+      produced: producedFile(p102, sOutRel),
+      status: 'delivered', note: '', linkedBy: 'auto'
+    }))
+  ]));
+
+  /* ── 项目 3：非标准项目（无 .project_spec.json 且目录名不匹配 P\\d+_\\d{8}_）──
+     即使目录里放了台账文件，本阶段桌面也不读、不写、不显示来源。 */
+  const pNon = '杂项项目_非标准';
+  const nonAeRel = '03_AE合成工程/01_主工程文件/杂项_AE_测试_V01_凯文.aep';
+  const nonOutRel = '06_EXPORT输出成片/03_FINAL最终交付版/杂项输出.mp4';
+  write(`${pNon}/${nonAeRel}`, 'PST LEDGER FIXTURE NONSTD AE\n');
+  writeBytes(`${pNon}/${nonOutRel}`, 300);
+  const nonLedgerId = idOf(now - 100000, 'ae', 'nonstd01');
+  const nonLedgerText = ledgerText([
+    JSON.stringify(mkEvent({
+      id: nonLedgerId, at: now - 100000, type: 'output', host: 'ae',
+      action: 'film_final', state: 'confirmed', namingMode: 'standard',
+      source: { relPath: nonAeRel, kind: 'AE', contentName: '杂项', version: 'V01' },
+      produced: producedFile(pNon, nonOutRel),
+      status: 'final', note: '', linkedBy: 'auto'
+    }))
+  ]);
+  write(`${pNon}/.project_ledger.ndjson`, nonLedgerText);
+
+  write('__fixture_meta.json', JSON.stringify({
+    builtAt: now,
+    p101, p102, pNon,
+    ids: { oFinalId, oReviewId, pAeId, pOldId, sCg1Id, sCg2Id, mManId, fMissId, sOutId, nonLedgerId },
+    rels: { aeRel, aeDraftRel, c4dRel, prRel, finalRel, reviewRel, draftRel, cgDir, cgPrefix, manualRel, staleRel, sAeRel, sOutRel, nonAeRel, nonOutRel },
+    pendingCreate: {
+      pAeRel: '06_EXPORT输出成片/03_FINAL最终交付版/待确认_小样.mp4',
+      pCgDir: '04_CG三维工程/03_CG渲染输出/CG镜头_待确认',
+      pCgPrefix: 'CG镜头_待确认_'
+    }
+  }, null, 2));
+}
+
 if (fs.existsSync(dest)) fs.rmSync(dest, { recursive: true, force: true });
 fs.mkdirSync(dest, { recursive: true });
-if (mini) buildMini(); else buildFull();
-console.log('[write-fixture]', dest, mini ? '(mini)' : '(full)');
+if (mini) buildMini();
+else if (ledger) buildLedger();
+else buildFull();
+console.log('[write-fixture]', dest, mini ? '(mini)' : (ledger ? '(ledger)' : '(full)'));

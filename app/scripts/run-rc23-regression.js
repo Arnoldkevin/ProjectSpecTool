@@ -5,7 +5,7 @@
  *   cd app
  *   node scripts/run-rc23-regression.js
  *
- * 依次启动 10 次真实 Electron（write/persist 共用 userData 与临时根，migrate-persist 复用 migrate）：
+ * 依次启动 11 次真实 Electron（write/persist 共用 userData 与临时根，migrate-persist 复用 migrate）：
  *   1) write              标记 / 备注 / 改名 / 全窗设置 10 项外观 + 导航切换 / 月份折叠 / 产出备注
  *   2) persist            同一用户配置重启，验证 10 项外观、navLayout 侧栏保留 / 折叠 / 产出备注保持
  *   3) notes-sync         外部备注写入自动重读 / 草稿保留 / 保存冲突确认 / 标记防覆盖
@@ -16,6 +16,7 @@
  *   8) migrate-persist    页面切成按月后重启保持
  *   9) migrate-week       week 视为显式选择，不被迁移重置
  *   10) migrate-user-month 用户显式选择的 month 不被重置
+ *   11) ledger            输出关联 / 台账 2A（来源展示、未关联提示、选择器关联、状态、备注双写、待确认转正）
  *
  * 运行前后快照 D:\Project\2026 与真实插件目录，确认零写入。
  * 报告输出到 screenshots/v3.0-rc.23/regression/（可用 PST_RC23_REG_OUT 覆盖）。
@@ -66,7 +67,9 @@ const paths = {
   pluginTargets: path.join(base, 'plugin-targets'),
   demoFull: path.join(base, 'demo-projects-full'),
   demoEmpty: path.join(base, 'demo-projects-empty'),
-  demoOld: path.join(base, 'demo-projects-old')
+  demoOld: path.join(base, 'demo-projects-old'),
+  ledgerRoot: path.join(base, 'ledger-root'),
+  userDataLedger: path.join(base, 'userdata-ledger')
 };
 // I-5：测试模式只允许写入 PST_E2E_ROOT 之内；示例项目目标也必须落在对应测试根内，
 // 否则加载示例后项目根会跳出测试根，详情 / 备注等写接口会被统一防线拒绝。
@@ -75,7 +78,7 @@ paths.demoEmpty = path.join(paths.emptyRoot, 'demo-projects-empty');
 paths.demoOld = path.join(paths.oldUserRoot, 'demo-projects-old');
 for (const k of ['writeRoot', 'userDataWrite', 'notesRoot', 'userDataNotes', 'onboardRoot', 'userDataOnboard',
   'emptyRoot', 'userDataEmpty', 'oldUserRoot', 'userDataOld', 'userDataMigrate',
-  'userDataMigrateWeek', 'userDataMigrateUserMonth', 'pluginTargets']) mkdirp(paths[k]);
+  'userDataMigrateWeek', 'userDataMigrateUserMonth', 'pluginTargets', 'ledgerRoot', 'userDataLedger']) mkdirp(paths[k]);
 
 /* 防回归：所有测试根必须位于本次临时 base 内，且绝不能落在真实项目根内。 */
 const testRoots = [base].concat(Object.values(paths));
@@ -91,6 +94,20 @@ const fixtureNotes = spawnSync(process.execPath, [path.join(appDir, 'scripts', '
 if (fixtureNotes.status !== 0) { console.error('[rc23-reg] 备注同步 fixture 生成失败'); process.exit(1); }
 const fixture2 = spawnSync(process.execPath, [path.join(appDir, 'scripts', 'build-write-fixture.js'), paths.oldUserRoot, '--mini'], { stdio: 'inherit' });
 if (fixture2.status !== 0) { console.error('[rc23-reg] 老用户 fixture 生成失败'); process.exit(1); }
+const fixtureLedger = spawnSync(process.execPath, [path.join(appDir, 'scripts', 'build-write-fixture.js'), paths.ledgerRoot, '--ledger'], { stdio: 'inherit' });
+if (fixtureLedger.status !== 0) { console.error('[rc23-reg] 台账 fixture 生成失败'); process.exit(1); }
+
+fs.writeFileSync(path.join(paths.userDataLedger, 'config.json'), JSON.stringify({
+  projectsRoot: paths.ledgerRoot,
+  defaultAuthor: '凯文',
+  lastProjectPath: '',
+  defaultResolution: '1080p',
+  onboardingCompleted: true,
+  firstRunCompleted: true,
+  outputNotes: {
+    'P101_20261218_星河汽车_台账标准\\06_EXPORT输出成片\\02_REVIEW审片版\\星河汽车_审片_VF.mp4': '旧配置备注'
+  }
+}, null, 2) + '\n', 'utf8');
 
 fs.writeFileSync(path.join(paths.userDataWrite, 'config.json'), JSON.stringify({
   projectsRoot: paths.writeRoot,
@@ -336,6 +353,13 @@ results.migrateUserMonth = runApp('显式 month 不被迁移重置', {
   PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
 });
 results.migrateUserMonth.report = readReport('rc23-reg-migrate-user-month.json');
+
+results.ledger = runApp('输出关联 / 台账 2A（临时根）', {
+  PST_CAPTURE_DIR: outDir, PST_RC23_REG: 'ledger',
+  PST_E2E_ROOT: paths.ledgerRoot, PST_USER_DATA: paths.userDataLedger,
+  PST_PLUGIN_TARGET_OVERRIDE: paths.pluginTargets
+});
+results.ledger.report = readReport('rc23-reg-ledger.json');
 
 const afterReal = snapshot('D:\\Project\\2026');
 const afterPlugins = snapshotPlugins();

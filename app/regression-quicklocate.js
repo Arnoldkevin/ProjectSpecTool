@@ -508,9 +508,13 @@ async function runRegression(ctx) {
       const recentViewSrc = sliceBetween(appSrc, 'function recentView(){', 'function inspectorHtml(');
       const detailViewSrc = sliceBetween(appSrc, 'function detailView(){', 'function outputByKey(');
       const renderFocusSrc = sliceBetween(appSrc, 'if (S.focusKey) {', 'if (S.scrollSel) {');
+      /* 产出关联选择器（台账 2A）：键盘上下移动只滚动选择器当前选项到可视区，不属于筛选视图/点击筛选处理。 */
+      const pickerNavSrc = sliceBetween(appSrc, 'function moveLinkPick(', 'async function confirmLinkPick(');
+      const pickerScrollCalls = (pickerNavSrc.match(/scrollIntoView/g) || []).length;
       const filterScrollCalls = (filterClickSrc + recentViewSrc + detailViewSrc).match(/scrollIntoView|scrollTo\s*\(|scrollBy\s*\(/g) || [];
       const locateCss = cssSrc.match(/is-located|locatebar|locbtn|mark-locate|scroll-locate/g) || [];
       const wholeScrollInto = appSrc.match(/scrollIntoView/g) || [];
+      const nonPickerScrollInto = wholeScrollInto.length - pickerScrollCalls;
       const wholeScrollTo = appSrc.match(/scrollTo\s*\(/g) || [];
       const focusKeysOk = appSrc.indexOf('data-act="only-active" data-focus-key="recent-only-active"') >= 0 &&
         appSrc.indexOf('data-act="recent-mark-all" data-focus-key="recent-empty-mark-all"') >= 0 &&
@@ -520,10 +524,10 @@ async function runRegression(ctx) {
         detailViewSrc.indexOf('data-focus-key="detail-kind-all"') >= 0 &&
         appSrc.indexOf('data-focus-key="detail-ocat-') >= 0 &&
         appSrc.indexOf('data-focus-key="detail-view-') >= 0;
-      check(filterScrollCalls.length === 0 && wholeScrollInto.length === 3 && wholeScrollTo.length === 0 &&
+      check(filterScrollCalls.length === 0 && nonPickerScrollInto === 3 && pickerScrollCalls === 2 && wholeScrollTo.length === 0 &&
         renderFocusSrc.indexOf('preventScroll: true') >= 0 && locateCss.length === 0 && appSrc.indexOf('data-act="locate-mark"') < 0 && focusKeysOk,
-        '纯筛选静态检查：筛选视图与点击处理无 scrollIntoView/scrollTo/定位高亮类；焦点恢复使用 preventScroll 且辅助控件焦点键齐全',
-        JSON.stringify({ filterScrollCalls, scrollIntoViewTotal: wholeScrollInto.length, scrollToTotal: wholeScrollTo.length, focusPreventScroll: renderFocusSrc.indexOf('preventScroll: true') >= 0, locateCss, focusKeysOk }));
+        '纯筛选静态检查：筛选视图与点击处理无 scrollIntoView/scrollTo/定位高亮类（产出关联选择器键盘定位除外）；焦点恢复使用 preventScroll 且辅助控件焦点键齐全',
+        JSON.stringify({ filterScrollCalls, scrollIntoViewTotal: wholeScrollInto.length, pickerScrollCalls, nonPickerScrollInto, scrollToTotal: wholeScrollTo.length, focusPreventScroll: renderFocusSrc.indexOf('preventScroll: true') >= 0, locateCss, focusKeysOk }));
 
       /* ============================================================
          1) 最近改动：按标记筛选控件 + 多项目 / 13 工程压力筛选
