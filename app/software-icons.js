@@ -23,6 +23,7 @@ const LABELS = {
 
 const cache = new Map();       // exePath -> { dataUrl, path, width, height, bytes }
 const lastScan = { at: 0, result: null };
+let inflightScan = null;       // 同一时刻只允许一次扫描：主窗口与悬浮球启动时都会请求图标
 const SCAN_TTL_MS = 60 * 1000;
 
 function exists(p) {
@@ -182,12 +183,30 @@ async function iconFor(app, exe, stat) {
   return rec;
 }
 
-/* 读取四个软件的真实图标。force=true 时忽略 60 秒扫描缓存（图标缓存仍按 exe 复用）。 */
+/* 读取四个软件的真实图标。force=true 时忽略 60 秒扫描缓存（图标缓存仍按 exe 复用）。
+ * 并发调用共享同一次扫描：主窗口与悬浮球窗口启动时都会读取图标，分别扫描会重复调用
+ * app.getFileIcon（系统 Shell 图标提取），既拖慢首屏，也会让未完成的原生调用延续到进程退出阶段。 */
 async function getSoftwareIcons(opts) {
   opts = opts || {};
   const force = !!opts.force;
   if (!force && lastScan.result && Date.now() - lastScan.at < SCAN_TTL_MS) return lastScan.result;
+  if (inflightScan) return await inflightScan;
+  const run = scanSoftwareIcons();
+  inflightScan = run;
+  try {
+    return await run;
+  } finally {
+    if (inflightScan === run) inflightScan = null;
+  }
+}
 
+/* 等待正在进行的图标扫描结束（当前没有扫描时立即完成），供退出前收尾使用。 */
+function whenIdle() {
+  if (!inflightScan) return Promise.resolve();
+  return inflightScan.then(function () {}, function () {});
+}
+
+async function scanSoftwareIcons() {
   const installs = collectInstalls();
   const icons = {};
   const sources = {};
@@ -236,4 +255,4 @@ async function getSoftwareIcons(opts) {
   return result;
 }
 
-module.exports = { APP_KEYS, LABELS, getSoftwareIcons, collectInstalls };
+module.exports = { APP_KEYS, LABELS, getSoftwareIcons, whenIdle, collectInstalls };

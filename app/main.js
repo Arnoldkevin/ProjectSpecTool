@@ -2216,6 +2216,29 @@ function createWindow() {
   return mainWindow;
 }
 
+/* 回归脚本收尾退出：app.exit() 会直接拆除主进程；若渲染层启动时发起的软件图标读取
+ * （app.getFileIcon 走系统 Shell 原生调用）尚未返回，原生调用可能落在已拆除的进程上，
+ * 偶发 0xC0000005。退出前等进行中的图标扫描自然结束（最多 3 秒），超时仍照常退出。 */
+async function exitRegression(code) {
+  try {
+    if (typeof softwareIcons.whenIdle === 'function') {
+      let timer = null;
+      try {
+        await Promise.race([
+          softwareIcons.whenIdle(),
+          new Promise(resolve => {
+            timer = setTimeout(resolve, 3000);
+            if (timer && typeof timer.unref === 'function') timer.unref();
+          })
+        ]);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+  } catch (e) {}
+  app.exit(code);
+}
+
 /* 截图自动化：依次驱动渲染进程到 5 个目标视图并截取 PNG */
 async function runCapture(win, dir) {
   try {
@@ -2240,7 +2263,7 @@ async function runCapture(win, dir) {
         userConfigPath
       });
       console.log('[capture] quicklocate regression ->', r.pass ? 'PASS' : 'FAIL');
-      app.exit(r.pass ? 0 : 1);
+      await exitRegression(r.pass ? 0 : 1);
       return;
     }
 
@@ -2253,7 +2276,7 @@ async function runCapture(win, dir) {
         userConfigPath
       });
       console.log('[capture] cards-group regression ->', r.pass ? 'PASS' : 'FAIL');
-      app.exit(r.pass ? 0 : 1);
+      await exitRegression(r.pass ? 0 : 1);
       return;
     }
 
@@ -2270,7 +2293,7 @@ async function runCapture(win, dir) {
         dialog
       });
       console.log('[capture] tray regression ->', r.pass ? 'PASS' : 'FAIL');
-      app.exit(r.pass ? 0 : 1);
+      await exitRegression(r.pass ? 0 : 1);
       return;
     }
 
@@ -2288,7 +2311,7 @@ async function runCapture(win, dir) {
         dialog
       });
       console.log('[capture] quicknote regression ->', r.pass ? 'PASS' : 'FAIL');
-      app.exit(r.pass ? 0 : 1);
+      await exitRegression(r.pass ? 0 : 1);
       return;
     }
 
@@ -2304,7 +2327,7 @@ async function runCapture(win, dir) {
         dialog
       });
       console.log('[capture] rc23 regression ->', r.pass ? 'PASS' : 'FAIL');
-      app.exit(r.pass ? 0 : 1);
+      await exitRegression(r.pass ? 0 : 1);
       return;
     }
 
@@ -2329,7 +2352,7 @@ async function runCapture(win, dir) {
         dialog
       });
       console.log('[capture] rc22 regression ->', r.pass ? 'PASS' : 'FAIL');
-      app.exit(r.pass ? 0 : 1);
+      await exitRegression(r.pass ? 0 : 1);
       return;
     }
 
@@ -2354,7 +2377,7 @@ async function runCapture(win, dir) {
         dialog
       });
       console.log('[capture] rc21 regression ->', r.pass ? 'PASS' : 'FAIL');
-      app.exit(r.pass ? 0 : 1);
+      await exitRegression(r.pass ? 0 : 1);
       return;
     }
 
@@ -2379,7 +2402,7 @@ async function runCapture(win, dir) {
         dialog
       });
       console.log('[capture] rc18 regression ->', r.pass ? 'PASS' : 'FAIL');
-      app.exit(r.pass ? 0 : 1);
+      await exitRegression(r.pass ? 0 : 1);
       return;
     }
 
@@ -2404,7 +2427,7 @@ async function runCapture(win, dir) {
         dialog
       });
       console.log('[capture] rc17 regression ->', r.pass ? 'PASS' : 'FAIL');
-      app.exit(r.pass ? 0 : 1);
+      await exitRegression(r.pass ? 0 : 1);
       return;
     }
 
@@ -2429,7 +2452,7 @@ async function runCapture(win, dir) {
         dialog
       });
       console.log('[capture] rc16 regression ->', r.pass ? 'PASS' : 'FAIL');
-      app.exit(r.pass ? 0 : 1);
+      await exitRegression(r.pass ? 0 : 1);
       return;
     }
 
@@ -2454,7 +2477,7 @@ async function runCapture(win, dir) {
         dialog
       });
       console.log('[capture] rc15 regression ->', r.pass ? 'PASS' : 'FAIL');
-      app.exit(r.pass ? 0 : 1);
+      await exitRegression(r.pass ? 0 : 1);
       return;
     }
 
