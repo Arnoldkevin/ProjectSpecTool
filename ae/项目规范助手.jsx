@@ -348,6 +348,180 @@
         return trimStr(s).replace(/[\\\/:*?"<>|]/g, "_");
     }
 
+    /* ---------- 命名双模式：简洁（默认）/ 标准（沿用 rules.json 模板） ---------- */
+    function normalizeNamingMode(v) {
+        return v === "standard" ? "standard" : "simple";
+    }
+
+    function getTodayMmdd() {
+        var d = new Date();
+        return pad2(d.getMonth() + 1) + pad2(d.getDate());
+    }
+
+    function getEngineeringNamingMode() {
+        try {
+            return normalizeNamingMode(loadGlobalConfig().namingModeEngineering);
+        } catch (eMode) {
+            return "simple";
+        }
+    }
+
+    function getOutputNamingMode() {
+        try {
+            return normalizeNamingMode(loadGlobalConfig().namingModeOutput);
+        } catch (eMode) {
+            return "simple";
+        }
+    }
+
+    function simpleSanitizeContent(raw) {
+        var s = trimStr(raw == null ? "" : String(raw));
+        s = s.replace(/[\\\/:*?"<>|\x00-\x1f]/g, "_");
+        s = s.replace(/^[\s.]+|[\s.]+$/g, "");
+        return s;
+    }
+
+    function isValidSimpleMmdd(mmdd) {
+        var s = String(mmdd || "");
+        if (!/^(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$/.test(s)) return false;
+        var month = parseInt(s.substring(0, 2), 10);
+        var day = parseInt(s.substring(2, 4), 10);
+        var days = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+        return day >= 1 && day <= days[month - 1];
+    }
+
+    function parseSimpleName(stem) {
+        var m = String(stem == null ? "" : stem).match(/^(.*)_((?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))(?:_([1-9]\d*))?$/);
+        if (!m) return null;
+        if (!isValidSimpleMmdd(m[2])) return null;
+        if (!m[1] || !trimStr(m[1])) return null;
+        return { content: m[1], mmdd: m[2], seq: m[3] ? parseInt(m[3], 10) : 1 };
+    }
+
+    function formatSimpleStem(content, mmdd, seq) {
+        var n = parseInt(seq, 10) || 1;
+        return n <= 1 ? (content + "_" + mmdd) : (content + "_" + mmdd + "_" + n);
+    }
+
+    function simplePrefixList(prefixes) {
+        var list = [];
+        var seen = {};
+        function addOne(v) {
+            var s = simpleSanitizeContent(v);
+            if (!s) return;
+            var key = s.toLowerCase();
+            if (seen[key]) return;
+            seen[key] = true;
+            list.push(s);
+        }
+        if (prefixes instanceof Array) {
+            for (var i = 0; i < prefixes.length; i++) addOne(prefixes[i]);
+        } else {
+            addOne(prefixes);
+        }
+        for (var a = 0; a < list.length; a++) {
+            for (var b = a + 1; b < list.length; b++) {
+                if (list[b].length > list[a].length) {
+                    var tmp = list[a]; list[a] = list[b]; list[b] = tmp;
+                }
+            }
+        }
+        return list;
+    }
+
+    function simpleStripTrailingStandard(sIn) {
+        var s = String(sIn || "");
+        for (var i = 0; i < 4; i++) {
+            var before = s;
+            s = s.replace(/_(?:VF|V\d{2}(?:_\d{2})?)(?:_.*)?$/i, "");
+            s = s.replace(/_\d{8}_\d{2,3}(?:_.*)?$/, "");
+            s = s.replace(/[. ]+$/, "");
+            if (s === before) break;
+        }
+        return s;
+    }
+
+    function simpleContentName(raw, prefixes, fallback) {
+        var s = simpleSanitizeContent(raw);
+        var original = s;
+        if (!s) return simpleSanitizeContent(fallback);
+        var full = s.match(/^.+?_(?:AE|CG|BL)_(.+)_(?:VF|V\d{2}(?:_\d{2})?)(?:_.*)?$/i);
+        if (full && simpleSanitizeContent(full[1])) s = simpleSanitizeContent(full[1]);
+        var draft = s.match(/^(.+)_\d{8}_\d{2,3}$/);
+        if (draft && simpleSanitizeContent(draft[1])) s = simpleSanitizeContent(draft[1]);
+        s = simpleStripTrailingStandard(s);
+        var marked = s.match(/^.+?_(?:AE|CG|BL)_(.+)$/i);
+        if (marked && simpleSanitizeContent(marked[1])) s = simpleSanitizeContent(marked[1]);
+        var list = simplePrefixList(prefixes);
+        for (var i = 0; i < list.length; i++) {
+            var p = list[i];
+            var guard = 0;
+            while (guard++ < 3) {
+                if (s.length > p.length && s.substring(0, p.length).toLowerCase() === p.toLowerCase() && s.charAt(p.length) === "_") {
+                    s = simpleSanitizeContent(s.substring(p.length + 1));
+                } else {
+                    break;
+                }
+            }
+        }
+        s = simpleStripTrailingStandard(s);
+        s = simpleSanitizeContent(s);
+        if (s) return s;
+        var fb = simpleSanitizeContent(fallback);
+        if (fb) return fb;
+        return original;
+    }
+
+    function simplePrefixesForProject(projPath, prefix) {
+        var arr = [];
+        if (prefix) arr.push(prefix);
+        try {
+            var meta = readProjectMeta(projPath);
+            if (meta) {
+                if (meta.filePrefix) arr.push(meta.filePrefix);
+                if (meta.clientName) arr.push(meta.clientName);
+                if (meta.projectName) arr.push(meta.projectName);
+            }
+        } catch (eMeta) {}
+        return arr;
+    }
+
+    function getNextSimpleSeqInDir(dirPath, content, mmdd) {
+        var folder = new Folder(normalizePath(dirPath));
+        var maxSeq = 0;
+        if (folder.exists) {
+            var files = folder.getFiles();
+            for (var i = 0; i < files.length; i++) {
+                var nm = safeDecodeUri(files[i].name);
+                var stem = nm;
+                if (files[i] instanceof File) {
+                    var dot = stem.lastIndexOf(".");
+                    if (dot > 0) stem = stem.substring(0, dot);
+                }
+                var sp = parseSimpleName(stem);
+                if (sp && sp.content === content && sp.mmdd === mmdd && sp.seq > maxSeq) maxSeq = sp.seq;
+            }
+        }
+        return maxSeq + 1;
+    }
+
+    function resolveSimpleTargetInDir(dirPath, content, mmdd, ext) {
+        var seq = getNextSimpleSeqInDir(dirPath, content, mmdd);
+        var baseDir = normalizePath(dirPath).replace(/\/+$/, "");
+        for (var guard = 0; guard < 10000; guard++) {
+            var stem = formatSimpleStem(content, mmdd, seq);
+            var fileName = stem + (ext || "");
+            var fullPath = baseDir + "/" + fileName;
+            if (!(new File(fullPath)).exists && !(new Folder(fullPath)).exists) {
+                return { seq: seq, stem: stem, fileName: fileName, fullPath: fullPath };
+            }
+            seq++;
+        }
+        var stemFallback = formatSimpleStem(content, mmdd, seq);
+        var nameFallback = stemFallback + (ext || "");
+        return { seq: seq, stem: stemFallback, fileName: nameFallback, fullPath: baseDir + "/" + nameFallback };
+    }
+
     function normalizePath(p) {
         return String(p || "").replace(/\\/g, "/");
     }
@@ -434,6 +608,8 @@
         if (typeof cfg.defaultAuthor !== "string") cfg.defaultAuthor = "";
         if (typeof cfg.lastProjectPath !== "string") cfg.lastProjectPath = "";
         if (typeof cfg.defaultResolution !== "string" || !cfg.defaultResolution) cfg.defaultResolution = "1080p";
+        cfg.namingModeEngineering = normalizeNamingMode(cfg.namingModeEngineering);
+        cfg.namingModeOutput = normalizeNamingMode(cfg.namingModeOutput);
         return cfg;
     }
 
@@ -709,6 +885,9 @@
         if (m) return m[1];
         var m2 = nm.match(/^.+?_AE_(.+?)_VF/i);
         if (m2) return m2[1];
+        // 简洁命名：内容名_MMDD[_序号]
+        var sp = parseSimpleName(nm);
+        if (sp) return sp.content;
         // Strip trailing _V01 etc.
         nm = nm.replace(/_V\d+(_\d+)?.*$/i, "");
         return nm;
@@ -733,6 +912,9 @@
         var m = nm.match(/_V(\d{2})(?:_(\d{2}))?(?=[_.])/i);
         if (m) return "V" + m[1] + (m[2] ? ("_" + m[2]) : "");
         if (/[_\-]VF(?=[_.])/i.test(nm)) return "VF";
+        var dot = nm.lastIndexOf(".");
+        var stem = dot > 0 ? nm.substring(0, dot) : nm;
+        if (parseSimpleName(stem)) return "简洁";
         return "已保存";
     }
 
@@ -1939,11 +2121,26 @@
             var ext = (aeRule && aeRule.defaultExt) ? aeRule.defaultExt : ".aep";
             if (!trimStr(mod) && aeRule && aeRule.defaultContent) mod = sanitizeName(aeRule.defaultContent);
             var today = getTodayStr();
+            var namingMode = getEngineeringNamingMode();
             var baseRelDir = (aeRule && aeRule.dir) ? normalizePath(aeRule.dir).replace(/^\/+/, "") : "03_AE合成工程/01_主工程文件";
+            var isDraft = (mode === "draft");
+            var draftRel = (aeRule && aeRule.draftDir) ? normalizePath(aeRule.draftDir).replace(/^\/+/, "") : (baseRelDir + "/00_测试草稿");
+
+            if (namingMode === "simple") {
+                var defaultContent = (aeRule && aeRule.defaultContent) ? aeRule.defaultContent : "主合成";
+                var simpleContent = simpleContentName(mod, simplePrefixesForProject(projPath, prefix), defaultContent);
+                var simpleVars = { P: prefix, O: simpleContent, V: "V01", D: today, A: author, R: "1080p", SEQ: "01" };
+                var simpleRelDir = isDraft ? draftRel : baseRelDir;
+                var simpleDir = normalizePath(projPath) + "/" + expandSpecTemplate(simpleRelDir, simpleVars);
+                var sf = new Folder(simpleDir);
+                if (createDirs && !sf.exists) sf.create();
+                var simpleTarget = resolveSimpleTargetInDir(simpleDir, simpleContent, getTodayMmdd(), ext);
+                return simpleTarget.fullPath;
+            }
+
             var baseDir = normalizePath(projPath) + "/" + expandSpecTemplate(baseRelDir, { P: prefix, O: mod, V: "V01", D: today, A: author, R: "1080p", SEQ: "01" });
 
-            if (mode === "draft") {
-                var draftRel = (aeRule && aeRule.draftDir) ? normalizePath(aeRule.draftDir).replace(/^\/+/, "") : (baseRelDir + "/00_测试草稿");
+            if (isDraft) {
                 var draftDir = normalizePath(projPath) + "/" + expandSpecTemplate(draftRel, { P: prefix, O: mod, V: "V01", D: today, A: author, R: "1080p", SEQ: "01" });
                 var df = new Folder(draftDir);
                 if (createDirs && !df.exists) df.create();
@@ -1969,6 +2166,12 @@
             var prefix = sanitizeName(etPrefix.text) || "项目";
             var mod = sanitizeName(etModule.text) || "主合成";
             var author = sanitizeName(etAuthor.text) || "未署名";
+            if (getEngineeringNamingMode() === "simple") {
+                var simpleMajorName = safeDecodeUri(new File(buildAepTarget(p.path, "major", prefix, mod, author, false)).name);
+                var simpleDraftName = safeDecodeUri(new File(buildAepTarget(p.path, "draft", prefix, mod, author, false)).name);
+                txtNamePreview.text = "下次保存（简洁命名）：" + simpleMajorName + "\n测试草稿：" + simpleDraftName;
+                return;
+            }
             var majorName = safeDecodeUri(new File(buildAepTarget(p.path, "major", prefix, mod, author, false)).name);
             var minorName = safeDecodeUri(new File(buildAepTarget(p.path, "minor", prefix, mod, author, false)).name);
             txtNamePreview.text = "下次正式版：" + majorName + "\n下次小版：" + minorName;
@@ -2067,7 +2270,9 @@
             var modeLbl = modeLabels[mode] || mode;
             var curDetected = findProjectFromCurrentAep();
             var inProj = Boolean(curDetected && normalizePath(curDetected).toLowerCase() === normalizePath(p.path).toLowerCase());
-            var hint = "版本号由保存按钮自动计算，不需要写进工程名。";
+            var hint = getEngineeringNamingMode() === "simple"
+                ? "简洁命名：内容名_MMDD（同一天同一内容名自动递增 _2、_3…，不会覆盖已有文件）。"
+                : "版本号由保存按钮自动计算，不需要写进工程名。";
             if (!inProj) hint = "当前工程尚未保存或不在所选项目内，保存后会归入【" + p.name + "】。\n" + hint;
 
             setActionBusy(true);
@@ -2112,10 +2317,13 @@
 
                 var chosen = promptNameDialog("保存工程 · " + modeLbl, "工程名：", trimStr(etModule.text) || "主合成", hint, function (nm) {
                     var clean = sanitizeName(nm) || "主合成";
-                    var tp = buildAepTarget(p.path, mode, prefix, clean, author, false);
+                    var stored = getEngineeringNamingMode() === "simple"
+                        ? simpleContentName(clean, simplePrefixesForProject(p.path, prefix), "主合成")
+                        : clean;
+                    var tp = buildAepTarget(p.path, mode, prefix, stored, author, false);
                     var f = new File(tp);
                     return {
-                        name: clean,
+                        name: stored,
                         targetPath: tp,
                         fileName: safeDecodeUri(f.name),
                         dir: toWinSlash(f.parent ? f.parent.fsName : ""),
@@ -2289,6 +2497,20 @@
                 function computeRenderInfo(nm) {
                     var rName2 = sanitizeName(nm) || sanitizeName(comp.name);
                     var vars = { P: prefix, O: rName2, V: verForRule, D: today, A: author, R: resTag, SEQ: "01" };
+                    if (getOutputNamingMode() === "simple") {
+                        var simpleRenderContent = simpleContentName(rName2, simplePrefixesForProject(p.path, prefix), sanitizeName(comp.name) || "合成");
+                        vars.O = simpleRenderContent;
+                        var simpleTargetDir = root + "/" + expandSpecTemplate(relDir, vars);
+                        var simpleTarget = resolveSimpleTargetInDir(simpleTargetDir, simpleRenderContent, getTodayMmdd(), outExt);
+                        return {
+                            name: simpleRenderContent,
+                            targetPath: simpleTarget.fullPath,
+                            rawDir: simpleTargetDir,
+                            fileName: simpleTarget.fileName,
+                            dir: toWinSlash(simpleTargetDir),
+                            exists: false
+                        };
+                    }
                     var targetDir2 = root + "/" + expandSpecTemplate(relDir, vars);
                     if (rule && rule.template && rule.template.indexOf("{SEQ}") !== -1) {
                         vars.SEQ = getNextDateSeqInDir(targetDir2, today);
@@ -2318,11 +2540,14 @@
                     film_review: "整片审片",
                     film_final: "整片最终交付"
                 };
+                var renderHint = getOutputNamingMode() === "simple"
+                    ? "简洁命名：内容名_MMDD（同一天同一内容名自动递增 _2、_3…，不覆盖已有文件）；扩展名以 AE 输出模块为准。"
+                    : "输出文件名会自动拼接日期、序号、分辨率；扩展名以 AE 输出模块为准。";
                 var rInfo = promptNameDialog(
                     "输出命名 · " + (renderModeLabels[mode] || mode),
                     "渲染名：",
                     trimStr(etRenderName.text) || sanitizeName(comp.name),
-                    "输出文件名会自动拼接日期、序号、分辨率；扩展名以 AE 输出模块为准。",
+                    renderHint,
                     computeRenderInfo,
                     "写入队列"
                 );

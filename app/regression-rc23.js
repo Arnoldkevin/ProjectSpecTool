@@ -1214,6 +1214,76 @@ async function runRegression(ctx) {
       await js('window.__pst.setUi("zoomScale",110)');
       await sleep(400);
 
+      // 命名模式双开关：写入 config.json 并在重启后保持
+      await apply({ page: 'settings', settingsSection: 'rules' });
+      check(await waitJs('!!document.querySelector("#settings-shell [data-naming-mode-card]")', 6000), '写操作进入设置规则模板页');
+      // 命名模式：工程命名 / 产出命名两个独立开关，缺省简洁，点击持久化并保持焦点
+      const nm0 = await js('window.__pst.stateNamingMode()');
+      const nd0 = await js('window.__pst.namingModeDom()');
+      const nmBtn = (g, val) => ((g && g.buttons) || []).filter(b => b.val === val)[0] || null;
+      const nmBtnOk = b => !!b && b.tag === 'BUTTON' && b.type === 'button' && b.disabled === false && b.tabIndex >= 0;
+      check(nm0.engineering === 'simple' && nm0.output === 'simple', '命名模式两开关缺省按简洁生效', JSON.stringify(nm0));
+      check(!!nd0 && nd0.engineering && nd0.output &&
+        nd0.engineering.key === 'namingModeEngineering' && nd0.output.key === 'namingModeOutput' &&
+        nd0.engineering.role === 'group' && nd0.engineering.ariaLabel === '工程命名' &&
+        nd0.output.role === 'group' && nd0.output.ariaLabel === '产出命名' &&
+        /命名模式/.test(nd0.text) && /namingModeEngineering/.test(nd0.text) && /namingModeOutput/.test(nd0.text) &&
+        /不会重命名已有文件/.test(nd0.text) && /基地边缘测试_1201/.test(nd0.text) && /动画_1201/.test(nd0.text) &&
+        /工程命名/.test(nd0.engineering.text) && /产出命名/.test(nd0.output.text),
+        '设置页规则模板展示命名模式卡片（双键名 / 说明 / 示例）', JSON.stringify({ eng: nd0 && nd0.engineering && nd0.engineering.text, out: nd0 && nd0.output && nd0.output.text }));
+      for (const [name, g] of [['工程命名', nd0 && nd0.engineering], ['产出命名', nd0 && nd0.output]]) {
+        const bS = nmBtn(g, 'simple'), bT = nmBtn(g, 'standard');
+        check(!!g && g.buttons.length === 2 && nmBtnOk(bS) && nmBtnOk(bT) &&
+          bS.text === '简洁（默认）' && bT.text === '标准' &&
+          bS.pressed === true && bT.pressed === false &&
+          bS.focusKey === 'settings-naming-' + (name === '工程命名' ? 'engineering' : 'output') + '-simple' &&
+          bT.focusKey === 'settings-naming-' + (name === '工程命名' ? 'engineering' : 'output') + '-standard' &&
+          g.current === '当前生效：简洁（内容名_MMDD[_序号]）',
+          '「' + name + '」两个原生按钮控件（简洁默认 / 标准）且初始选中简洁', JSON.stringify(g && { b: g.buttons, cur: g.current }));
+      }
+
+      check(await click('#settings-shell [data-act="set-naming-mode"][data-kind="engineering"][data-val="standard"]'), '点击工程命名「标准」');
+      check(await waitJs('window.__pst.stateNamingMode().engineering==="standard"', 5000), '工程命名切换为标准即时生效');
+      await sleep(120);
+      let nmCfg = ctx.readConfig();
+      check(nmCfg.namingModeEngineering === 'standard' && nmCfg.namingModeOutput === undefined, '工程命名写入 config.namingModeEngineering 且不影响产出命名键', JSON.stringify({ e: nmCfg.namingModeEngineering, o: nmCfg.namingModeOutput }));
+      let nd1 = await js('window.__pst.namingModeDom()');
+      check(nmBtn(nd1.engineering, 'standard').pressed === true && nmBtn(nd1.engineering, 'simple').pressed === false &&
+        nmBtn(nd1.engineering, 'standard').focused === true && nd1.engineering.current === '当前生效：标准（按 rules.json 模板）' &&
+        nmBtn(nd1.output, 'simple').pressed === true && nmBtn(nd1.output, 'standard').pressed === false &&
+        nd1.output.current === '当前生效：简洁（内容名_MMDD[_序号]）',
+        '工程命名切标准后焦点回到同按钮，产出命名仍为简洁', JSON.stringify({ e: nd1.engineering, o: nd1.output }));
+
+      check(await click('#settings-shell [data-act="set-naming-mode"][data-kind="output"][data-val="standard"]'), '点击产出命名「标准」');
+      check(await waitJs('window.__pst.stateNamingMode().output==="standard"', 5000), '产出命名切换为标准即时生效');
+      await sleep(120);
+      nmCfg = ctx.readConfig();
+      check(nmCfg.namingModeEngineering === 'standard' && nmCfg.namingModeOutput === 'standard', '两开关同时为标准时分别写入两个配置键', JSON.stringify({ e: nmCfg.namingModeEngineering, o: nmCfg.namingModeOutput }));
+      let nd2 = await js('window.__pst.namingModeDom()');
+      check(nmBtn(nd2.output, 'standard').pressed === true && nmBtn(nd2.output, 'standard').focused === true && nd2.output.current === '当前生效：标准（按 rules.json 模板）',
+        '产出命名切标准后焦点回到同按钮', JSON.stringify(nd2.output));
+
+      check(await click('#settings-shell [data-act="set-naming-mode"][data-kind="engineering"][data-val="simple"]'), '点击工程命名「简洁」');
+      check(await waitJs('window.__pst.stateNamingMode().engineering==="simple" && window.__pst.stateNamingMode().output==="standard"', 5000), '仅工程命名切回简洁，产出命名保持标准');
+      await sleep(120);
+      nmCfg = ctx.readConfig();
+      check(nmCfg.namingModeEngineering === 'simple' && nmCfg.namingModeOutput === 'standard', '两开关独立持久化（简洁 / 标准）', JSON.stringify({ e: nmCfg.namingModeEngineering, o: nmCfg.namingModeOutput }));
+      let nd3 = await js('window.__pst.namingModeDom()');
+      check(nmBtn(nd3.engineering, 'simple').pressed === true && nmBtn(nd3.engineering, 'simple').focused === true &&
+        nd3.engineering.current === '当前生效：简洁（内容名_MMDD[_序号]）' &&
+        nmBtn(nd3.output, 'standard').pressed === true && nd3.output.current === '当前生效：标准（按 rules.json 模板）',
+        '工程简洁 / 产出标准组合的选中态与当前生效文案', JSON.stringify({ e: nd3.engineering, o: nd3.output }));
+
+      check(await click('#settings-shell [data-act="set-naming-mode"][data-kind="engineering"][data-val="standard"]'), '再次点击工程命名「标准」');
+      check(await waitJs('window.__pst.stateNamingMode().engineering==="standard" && window.__pst.stateNamingMode().output==="standard"', 5000), '工程命名再次切标准');
+      await sleep(100);
+      check(await click('#settings-shell [data-act="set-naming-mode"][data-kind="output"][data-val="simple"]'), '点击产出命名「简洁」留作重启保持状态');
+      check(await waitJs('window.__pst.stateNamingMode().engineering==="standard" && window.__pst.stateNamingMode().output==="simple"', 5000), '最终保持工程标准 / 产出简洁');
+      await sleep(120);
+      nmCfg = ctx.readConfig();
+      check(nmCfg.namingModeEngineering === 'standard' && nmCfg.namingModeOutput === 'simple', '最终命名双开关写入 config.json', JSON.stringify({ e: nmCfg.namingModeEngineering, o: nmCfg.namingModeOutput }));
+      await apply({ page: 'recent', query: '' });
+
       // 防回归：配置缺失时测试模式必须播种测试根，绝不能继承开发机真实根
       const cfgPath23 = ctx.userConfigPath();
       const cfgBackupFinal = fs.readFileSync(cfgPath23);
@@ -1576,6 +1646,20 @@ async function runRegression(ctx) {
       check(await js('window.__pst.appliedNavLayout()') === 'side', '重启后保留左侧栏导航');
       const prRail = await js('window.__pst.railInfo()');
       check(!!prRail && prRail.displayed && prRail.width === 260 && prRail.navCount === 3, '重启后侧栏 260px（外观侧栏宽度）、3 项导航', JSON.stringify(prRail));
+
+      // 命名双开关重启保持：配置键 + 主进程加载状态 + 设置页控件回显
+      check(cfg.namingModeEngineering === 'standard' && cfg.namingModeOutput === 'simple', '重启后 config.json 保持工程标准 / 产出简洁双开关', JSON.stringify({ e: cfg.namingModeEngineering, o: cfg.namingModeOutput }));
+      const nmPersist = await js('window.__pst.stateNamingMode()');
+      check(nmPersist.engineering === 'standard' && nmPersist.output === 'simple', '重启后主进程加载命名双开关一致', JSON.stringify(nmPersist));
+      await apply({ page: 'settings', settingsSection: 'rules' });
+      check(await waitJs('!!document.querySelector("#settings-shell [data-naming-mode-card]")', 6000), '重启后打开设置规则模板页');
+      const ndP = await js('window.__pst.namingModeDom()');
+      const pBtn = (g, val) => ((g && g.buttons) || []).filter(b => b.val === val)[0] || null;
+      check(!!ndP && pBtn(ndP.engineering, 'standard').pressed === true && pBtn(ndP.engineering, 'simple').pressed === false &&
+        ndP.engineering.current === '当前生效：标准（按 rules.json 模板）' &&
+        pBtn(ndP.output, 'simple').pressed === true && pBtn(ndP.output, 'standard').pressed === false &&
+        ndP.output.current === '当前生效：简洁（内容名_MMDD[_序号]）',
+        '重启后设置页命名双开关回显持久化状态', JSON.stringify({ e: ndP && ndP.engineering, o: ndP && ndP.output }));
 
       await apply({ page: 'all' });
       check(await js('window.__pst.wallGroupSaved()') === 'month', '重启后仍为月份分组', await js('window.__pst.wallGroupSaved()'));

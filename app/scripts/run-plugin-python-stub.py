@@ -70,6 +70,9 @@ def make_tool_env(prefix):
             "lastProjectPath": proj,
             "defaultAuthor": "张三",
             "defaultResolution": "1080p",
+            # 既有标准命名回归用例显式使用标准模式；简洁/缺省/四组合由新增命名双模式用例覆盖。
+            "namingModeEngineering": "standard",
+            "namingModeOutput": "standard",
         }, f, ensure_ascii=False, indent=2)
     if os.path.isfile(RULES_SRC):
         shutil.copyfile(RULES_SRC, os.path.join(toolroot, "rules.json"))
@@ -77,6 +80,36 @@ def make_tool_env(prefix):
     os.environ["LOCALAPPDATA"] = local
     os.environ["PROJECT_SPEC_TOOL_ROOT"] = toolroot
     return SimpleNamespace(base=base, toolroot=toolroot, projects_root=projects_root, proj=proj, appdata=appdata)
+
+
+
+_MISSING = object()
+
+
+def set_naming_config(env, eng=_MISSING, out=_MISSING):
+    """改写临时工具目录 config.json 的工程/产出命名开关；_MISSING 表示删除该键（测试缺省）。"""
+    cfg_path = os.path.join(env.toolroot, "config.json")
+    with open(cfg_path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    if eng is _MISSING:
+        data.pop("namingModeEngineering", None)
+    else:
+        data["namingModeEngineering"] = eng
+    if out is _MISSING:
+        data.pop("namingModeOutput", None)
+    else:
+        data["namingModeOutput"] = out
+    data.pop("namingMode", None)
+    with open(cfg_path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+def yy_mmdd_of(dt):
+    return dt.strftime("%m%d")
+
+
+def today_mmdd():
+    return datetime.datetime.now().strftime("%m%d")
 
 
 # ============================================================================
@@ -584,6 +617,257 @@ def c4d_config_paths(c4d_core):
     return c4d_core.get_global_cfg_path()
 
 
+
+# ============================================================================
+# 命名双模式（工程 / 产出各自独立）：C4D / Blender 共用纯函数与配置缺省测试
+# ============================================================================
+def test_naming_helpers_both_hosts(c4d_core, bl_core, fake_c4d):
+    env = make_tool_env("naming_helpers")
+    proj = env.proj
+    mmdd = today_mmdd()
+    mods = [("c4d", c4d_core), ("blender", bl_core)]
+
+    # 1) 配置缺省/无效/旧单键：两个开关均回落 simple；精确 standard 才生效；四组合独立。
+    for eng, out, exp_eng, exp_out in [
+        (_MISSING, _MISSING, "simple", "simple"),
+        ("bogus", "STANDARD", "simple", "simple"),
+        ("standard", _MISSING, "standard", "simple"),
+        (_MISSING, "standard", "simple", "standard"),
+        ("standard", "standard", "standard", "standard"),
+        ("simple", "simple", "simple", "simple"),
+    ]:
+        set_naming_config(env, eng, out)
+        for label, mod in mods:
+            cfg = mod.load_global_config()
+            check(cfg.get("namingModeEngineering") == exp_eng and cfg.get("namingModeOutput") == exp_out,
+                  "%s config normalization (%r,%r): %r" % (label, eng, out, cfg))
+            check(mod.get_current_naming_mode() == exp_eng and mod.get_current_naming_mode("engineering") == exp_eng,
+                  "%s engineering switch (%r,%r): %r/%r" % (label, eng, out, mod.get_current_naming_mode(), mod.get_current_naming_mode("engineering")))
+            check(mod.get_current_naming_mode("output") == exp_out,
+                  "%s output switch (%r,%r): %r" % (label, eng, out, mod.get_current_naming_mode("output")))
+
+    # 未发布的旧单开关 namingMode 不应当作新开关：缺失新键 -> simple。
+    set_naming_config(env, _MISSING, _MISSING)
+    cfg_path = os.path.join(env.toolroot, "config.json")
+    raw_cfg = json.load(open(cfg_path, "r", encoding="utf-8"))
+    raw_cfg["namingMode"] = "standard"
+    with open(cfg_path, "w", encoding="utf-8") as f:
+        json.dump(raw_cfg, f, ensure_ascii=False)
+    for label, mod in mods:
+        check(mod.get_current_naming_mode() == "simple" and mod.get_current_naming_mode("output") == "simple",
+              "%s legacy single namingMode ignored -> simple" % label)
+
+    # 2) 纯函数规则（两端实现语义一致）
+    invalid_simple = [
+        "基地边缘测试", "基地边缘测试_V01", "基地边缘测试_1201_01", "基地边缘测试_1201_0",
+        "基地边缘测试_1301", "基地边缘测试_0000", "基地边缘测试_0231", "基地边缘测试_0431",
+        "基地边缘测试_1201_", "_1201", "基地边缘测试_1201_2_3", "基地边缘测试_20261203_01",
+        "KHXM_AE_主合成_V01_张三", "主合成_20261203_01", "",
+    ]
+    for label, mod in mods:
+        # MMDD 格式
+        check(mod.get_today_mmdd(datetime.datetime(2026, 12, 1, 10, 0, 0)) == "1201", label + " mmdd 1201")
+        check(mod.get_today_mmdd(datetime.datetime(2026, 1, 5, 23, 59, 59)) == "0105", label + " mmdd 0105")
+        check(mod.get_today_mmdd(datetime.datetime(2026, 10, 9)) == "1009", label + " mmdd 1009")
+        check(mod.get_today_mmdd(datetime.datetime(2024, 2, 29)) == "0229", label + " mmdd 0229")
+        check(mod.is_valid_simple_mmdd("1201") and mod.is_valid_simple_mmdd("0229"), label + " valid mmdd")
+        check(not mod.is_valid_simple_mmdd("1301") and not mod.is_valid_simple_mmdd("0231") and not mod.is_valid_simple_mmdd("0431"),
+              label + " invalid mmdd rejected")
+        check(mod.parse_simple_name("基地边缘测试_1201") == {"content": "基地边缘测试", "mmdd": "1201", "seq": 1, "bare": True},
+              label + " parse bare")
+        check(mod.parse_simple_name("基地边缘测试_1201_2") == {"content": "基地边缘测试", "mmdd": "1201", "seq": 2, "bare": False},
+              label + " parse seq2")
+        check(mod.parse_simple_name("客户A_精修_0105_10") == {"content": "客户A_精修", "mmdd": "0105", "seq": 10, "bare": False},
+              label + " parse seq10")
+        for s in invalid_simple:
+            check(mod.parse_simple_name(s) is None, "%s should not parse simple: %r -> %r" % (label, s, mod.parse_simple_name(s)))
+        check(mod.format_simple_stem("基地边缘测试", "1201", 1) == "基地边缘测试_1201", label + " format seq1")
+        check(mod.format_simple_stem("基地边缘测试", "1201", 2) == "基地边缘测试_1201_2", label + " format seq2")
+        check(mod.format_simple_stem("基地边缘测试", "1201", 10) == "基地边缘测试_1201_10", label + " format seq10")
+        check(mod.format_simple_stem("基地边缘测试", "1201", 0) == "基地边缘测试_1201", label + " format seq0 fallback")
+        check(mod.format_simple_file_name("动画", "1201", 3, ".mp4") == "动画_1201_3.mp4", label + " format filename")
+        check(mod._simple_name_to_stem("D:/proj/动画_1201_3.mp4") == "动画_1201_3", label + " name to stem")
+        # 内容名提取
+        cases = [
+            ("KHXM_主合成", ["KHXM"], "", "主合成"),
+            ("khxm_主合成", ["KHXM"], "", "主合成"),
+            ("P001_20261219_客户A_项目_内容", ["KHXM", "P001_20261219_客户A_项目"], "", "内容"),
+            ("项目_客户_内容", ["项目", "客户"], "", "内容"),
+            ("客户_客户_内容", ["客户"], "", "内容"),
+            ("KHXM_AE_主合成_V01_张三", ["KHXM"], "", "主合成"),
+            ("KHXM_CG_主场景_V02_01_李四", ["KHXM"], "", "主场景"),
+            ("KHXM_BL_镜头_VF_王五", ["KHXM"], "", "镜头"),
+            ("主场景_20261203_01", [], "", "主场景"),
+            ("KHXM_动画_20261203_01_1080p", ["KHXM"], "", "动画"),
+            ("预告版_V02_20261214_凯文", ["星河汽车"], "", "预告版"),
+            ("KHXM_AE_主合成", ["KHXM"], "", "主合成"),
+            ("客户A精修", ["KHXM"], "", "客户A精修"),
+            ("客户A_精修版", ["KHXM", "项目"], "", "客户A_精修版"),
+            ("KHXM内容", ["KHXM"], "", "KHXM内容"),
+            ("新/内容:测试*?\"<>|\\", [], "", "新_内容_测试_______"),
+            ("  ..带空格内容..  ", [], "", "带空格内容"),
+            ("   ", [], "主合成", "主合成"),
+            ("", ["KHXM"], "主合成", "主合成"),
+            ("KHXM_", ["KHXM"], "主合成", "主合成"),
+        ]
+        for raw, prefixes, fallback, expect in cases:
+            got = mod.simple_content_name(raw, prefixes, fallback)
+            check(got == expect, "%s simple_content_name(%r) expected %r got %r" % (label, raw, expect, got))
+        once = mod.simple_content_name("KHXM_AE_主合成_V01_张三", ["KHXM"])
+        check(mod.simple_content_name(once, ["KHXM"]) == once, label + " content extract idempotent")
+        # 前缀候选包含项目元数据 filePrefix
+        pref_list = mod.simple_prefixes_for_project(proj, "KHXM")
+        check("KHXM" in pref_list, label + " project prefixes include KHXM: %r" % (pref_list,))
+
+        # 3) 序号计算：同日最大+1、跨扩展名、跨天重置、跨内容/目录独立、绝不覆盖
+        work = os.path.join(RUN_TMP, "naming_helpers_" + label)
+        dir_a = os.path.join(work, "target_a")
+        dir_b = os.path.join(work, "target_b")
+        os.makedirs(dir_a, exist_ok=True)
+        os.makedirs(dir_b, exist_ok=True)
+        seed1 = write_bytes(os.path.join(dir_a, "基地边缘测试_1201.aep"), b"KEEP-AEP")
+        seed2 = write_bytes(os.path.join(dir_a, "基地边缘测试_1201_2.aep"), b"KEEP-AEP-2")
+        seed4 = write_bytes(os.path.join(dir_a, "基地边缘测试_1201_4.mov"), b"KEEP-MOV-4")
+        write_bytes(os.path.join(dir_a, "其他内容_1201.aep"), b"KEEP-OTHER")
+        check(mod.get_next_simple_seq_in_dir(dir_a, "基地边缘测试", "1201") == 5, label + " next seq max+1")
+        check(mod.get_next_simple_seq_in_dir(dir_a, "基地边缘测试", "1202") == 1, label + " next seq cross-day reset")
+        check(mod.get_next_simple_seq_in_dir(dir_a, "其他内容", "1201") == 2, label + " next seq other content")
+        t1 = mod.resolve_simple_target_in_dir(dir_a, "基地边缘测试", "1201", ".aep")
+        check(t1["seq"] == 5 and t1["fileName"] == "基地边缘测试_1201_5.aep" and not os.path.exists(t1["fullPath"]),
+              label + " resolve target seq5: %r" % (t1,))
+        check(open(seed1, "rb").read() == b"KEEP-AEP" and open(seed2, "rb").read() == b"KEEP-AEP-2" and open(seed4, "rb").read() == b"KEEP-MOV-4",
+              label + " existing files untouched")
+        write_bytes(t1["fullPath"], b"NEW-5")
+        t2 = mod.resolve_simple_target_in_dir(dir_a, "基地边缘测试", "1201", ".aep")
+        check(t2["seq"] == 6 and t2["fileName"] == "基地边缘测试_1201_6.aep" and open(t1["fullPath"], "rb").read() == b"NEW-5",
+              label + " resolve target increments/no overwrite: %r" % (t2,))
+        cross = mod.resolve_simple_target_in_dir(dir_a, "基地边缘测试", "1202", ".aep")
+        check(cross["seq"] == 1 and cross["fileName"] == "基地边缘测试_1202.aep" and not os.path.exists(cross["fullPath"]),
+              label + " cross-day target bare: %r" % (cross,))
+        write_bytes(cross["fullPath"], b"DAY2")
+        check(open(seed1, "rb").read() == b"KEEP-AEP", label + " cross-day save keeps old file")
+        dirb1 = mod.resolve_simple_target_in_dir(dir_b, "基地边缘测试", "1201", ".aep")
+        check(dirb1["seq"] == 1 and dirb1["fileName"] == "基地边缘测试_1201.aep", label + " dir isolation: %r" % (dirb1,))
+        write_bytes(dirb1["fullPath"], b"DIRB")
+        dirb2 = mod.resolve_simple_target_in_dir(dir_b, "基地边缘测试", "1201", ".aep")
+        check(dirb2["seq"] == 2 and dirb2["fileName"] == "基地边缘测试_1201_2.aep", label + " dirB self increment: %r" % (dirb2,))
+        other = mod.resolve_simple_target_in_dir(dir_a, "其他内容", "1201", ".aep")
+        check(other["seq"] == 2 and other["fileName"] == "其他内容_1201_2.aep", label + " other content independent: %r" % (other,))
+        excl = mod.resolve_simple_target_in_dir(dir_a, "基地边缘测试", "1201", ".aep", exclude_path=seed1)
+        check(excl["seq"] == 6 and excl["fileName"] == "基地边缘测试_1201_6.aep", label + " excludePath consistent with scan: %r" % (excl,))
+
+        parent = os.path.join(work, "render_parent")
+        os.makedirs(os.path.join(parent, "动画_1201"), exist_ok=True)
+        write_bytes(os.path.join(parent, "动画_1201_2"), b"file-blocks-stem")
+        write_bytes(os.path.join(parent, "动画_1202_5.mp4"), b"other-day")
+        d1 = mod.resolve_simple_dir_in_parent(parent, "动画", "1201")
+        check(d1["seq"] == 3 and d1["stem"] == "动画_1201_3" and os.path.basename(d1["dirPath"]) == "动画_1201_3",
+              label + " render dir seq3: %r" % (d1,))
+        check(d1["prefix"] == d1["dirPath"] + os.sep and not os.path.exists(d1["dirPath"]), label + " render dir prefix/not created")
+        day2 = mod.resolve_simple_dir_in_parent(parent, "动画", "1202")
+        check(day2["seq"] == 6 and day2["stem"] == "动画_1202_6", label + " render dir cross-day: %r" % (day2,))
+        fresh_parent = os.path.join(work, "render_parent_fresh")
+        os.makedirs(fresh_parent, exist_ok=True)
+        fresh = mod.resolve_simple_dir_in_parent(fresh_parent, "动画", "1201")
+        check(fresh["seq"] == 1 and os.path.basename(fresh["dirPath"]) == "动画_1201", label + " fresh render dir bare: %r" % (fresh,))
+        os.makedirs(fresh["dirPath"], exist_ok=True)
+        nxt = mod.resolve_simple_dir_in_parent(fresh_parent, "动画", "1201")
+        check(nxt["seq"] == 2 and os.path.basename(nxt["dirPath"]) == "动画_1201_2", label + " existing render dir increments: %r" % (nxt,))
+
+        # 4) 版本/徽标/解析兼容
+        check(mod.parse_version_label("基地边缘测试_1201_2.c4d", "") == "简洁", label + " simple badge label")
+        check(mod.parse_version_label("基地边缘测试_1201_2.c4d", "03_AE合成工程\\01_主工程文件\\00_测试草稿\\基地边缘测试_1201_2.c4d") == "测试草稿",
+              label + " simple draft badge label")
+        check(mod.parse_version_label("KHXM_CG_主场景_V01_张三.c4d", "") == "V01", label + " standard V01 label unchanged")
+        check(mod.parse_version_label("KHXM_CG_主场景_V01_02_张三.c4d", "") == "V01_02", label + " standard minor label unchanged")
+        check(mod.parse_version_label("KHXM_CG_主场景_VF_张三.c4d", "") == "VF", label + " standard VF label unchanged")
+        if label == "c4d":
+            doc_std = fake_c4d.make_doc("D:/p/04_CG三维工程/01_三维源工程/KHXM_CG_旧工程_V01_张三.c4d")
+            check(mod.parse_scene_from_doc(doc_std) == "旧工程", "c4d old _V01 parse")
+            doc_simple = fake_c4d.make_doc("D:/p/04_CG三维工程/01_三维源工程/基地边缘测试_1201_2.c4d")
+            check(mod.parse_scene_from_doc(doc_simple) == "基地边缘测试", "c4d simple parse")
+        else:
+            check(mod.parse_scene_from_filepath("D:/p/04_CG三维工程/01_三维源工程/KHXM_CG_旧工程_V01_张三.blend") == "旧工程", "blender old _V01 parse")
+            check(mod.parse_scene_from_filepath("D:/p/04_CG三维工程/01_三维源工程/基地边缘测试_1201_2.blend") == "基地边缘测试", "blender simple parse")
+
+    # 5) core 构建路径：工程/产出分别受各自开关控制；标准模式与旧 _V01 递增不变
+    build_proj = make_project(os.path.join(RUN_TMP, "naming_helper_build", "projects"), "P009_20261219_测试_工程", "KHXM")
+    src_dir = os.path.join(build_proj, "04_CG三维工程", "01_三维源工程")
+    write_bytes(os.path.join(src_dir, "KHXM_CG_增量场景_V01_张三.c4d"), b"V01")
+    write_bytes(os.path.join(src_dir, "KHXM_CG_增量场景_V01_张三.blend"), b"V01")
+    c4d_rules = c4d_core.load_spec_rules()
+    c4d_cg_rule = c4d_core.get_naming_rule(c4d_rules, "CG_PROJ")
+    bl_rules = bl_core.load_spec_rules()
+    today8 = datetime.datetime.now().strftime("%Y%m%d")
+
+    def c4d_legacy_render_target(content, doc_name):
+        doc_for_render = fake_c4d.make_doc(os.path.join(src_dir, doc_name))
+        render_dlg = c4d_core.SetCgRenderDialog(doc_for_render)
+        render_dlg.CreateLayout()
+        render_dlg.InitValues()
+        render_dlg.SetString(render_dlg.ID_CONTENT, content)
+        render_dlg.Command(render_dlg.ID_CONTENT, None)
+        return render_dlg._compute_render_target(), render_dlg
+
+    # 组合一：工程简洁 + 产出简洁
+    set_naming_config(env, "simple", "simple")
+    c4d_simple = c4d_core.build_cg_target(build_proj, "major", "KHXM", "增量场景", "张三", c4d_cg_rule, today8)
+    check(os.path.basename(c4d_simple) == "增量场景_%s.c4d" % mmdd, "c4d build_cg_target simple: %r" % c4d_simple)
+    bl_simple = bl_core.compute_blend_save_path(build_proj, "KHXM", "张三", "增量场景", "major", rules=bl_rules)
+    check(os.path.basename(bl_simple) == "增量场景_%s.blend" % mmdd, "blender compute_blend_save_path simple: %r" % bl_simple)
+    (td_c4d, px_c4d), _rd1 = c4d_legacy_render_target("简洁动画", "KHXM_CG_增量场景_V01_张三.c4d")
+    check(os.path.basename(td_c4d) == "简洁动画_%s" % mmdd and os.path.basename(px_c4d) == "简洁动画_%s_" % mmdd,
+          "c4d simple render target: %r %r" % (td_c4d, px_c4d))
+    td_bl, px_bl = bl_core.compute_render_target(build_proj, "简洁动画", rules=bl_rules)
+    check(os.path.basename(td_bl) == "简洁动画_%s" % mmdd and os.path.basename(px_bl) == "简洁动画_%s_" % mmdd,
+          "blender simple render target: %r %r" % (td_bl, px_bl))
+    os.makedirs(td_c4d, exist_ok=True)
+    (td_c4d2, px_c4d2), _rd2 = c4d_legacy_render_target("简洁动画", "KHXM_CG_增量场景_V01_张三.c4d")
+    check(os.path.basename(td_c4d2) == "简洁动画_%s_2" % mmdd and os.path.basename(px_c4d2) == "简洁动画_%s_2_" % mmdd,
+          "c4d render dir increments: %r %r" % (td_c4d2, px_c4d2))
+    td_bl2, px_bl2 = bl_core.compute_render_target(build_proj, "简洁动画", rules=bl_rules)
+    check(os.path.basename(td_bl2) == "简洁动画_%s_2" % mmdd and os.path.basename(px_bl2) == "简洁动画_%s_2_" % mmdd,
+          "blender render dir increments: %r %r" % (td_bl2, px_bl2))
+
+    # 组合二：工程简洁 + 产出标准（工程仍简洁；产出按标准模板）
+    set_naming_config(env, "simple", "standard")
+    c4d_simple2 = c4d_core.build_cg_target(build_proj, "major", "KHXM", "增量场景", "张三", c4d_cg_rule, today8)
+    check(os.path.basename(c4d_simple2) == "增量场景_%s.c4d" % mmdd, "combo ST c4d engineering simple: %r" % c4d_simple2)
+    bl_simple2 = bl_core.compute_blend_save_path(build_proj, "KHXM", "张三", "增量场景", "major", rules=bl_rules)
+    check(os.path.basename(bl_simple2) == "增量场景_%s.blend" % mmdd, "combo ST blender engineering simple: %r" % bl_simple2)
+    (td_c4d_std, px_c4d_std), _rd3 = c4d_legacy_render_target("标准产出", "KHXM_CG_增量场景_V01_张三.c4d")
+    check(os.path.basename(td_c4d_std) == "%s_标准产出_01" % today8 and os.path.basename(px_c4d_std) == "标准产出_01_",
+          "combo ST c4d output standard: %r %r" % (td_c4d_std, px_c4d_std))
+    td_bl_std, px_bl_std = bl_core.compute_render_target(build_proj, "标准产出", rules=bl_rules)
+    check(os.path.basename(td_bl_std) == "%s_标准产出_01" % today8 and os.path.basename(px_bl_std) == "标准产出_01_",
+          "combo ST blender output standard: %r %r" % (td_bl_std, px_bl_std))
+
+    # 组合三：工程标准 + 产出简洁（旧 _V01 标准工程递增 V02 不变；产出按简洁目录）
+    set_naming_config(env, "standard", "simple")
+    c4d_std = c4d_core.build_cg_target(build_proj, "major", "KHXM", "增量场景", "张三", c4d_cg_rule, today8)
+    check(os.path.basename(c4d_std) == "KHXM_CG_增量场景_V02_张三.c4d", "combo TS c4d standard old V01 increments to V02: %r" % c4d_std)
+    bl_std = bl_core.compute_blend_save_path(build_proj, "KHXM", "张三", "增量场景", "major", rules=bl_rules)
+    check(os.path.basename(bl_std) == "KHXM_CG_增量场景_V02_张三.blend", "combo TS blender standard old V01 increments to V02: %r" % bl_std)
+    (td_c4d_ts, px_c4d_ts), _rd4 = c4d_legacy_render_target("简洁产出", "KHXM_CG_增量场景_V02_张三.c4d")
+    check(os.path.basename(td_c4d_ts) == "简洁产出_%s" % mmdd and os.path.basename(px_c4d_ts) == "简洁产出_%s_" % mmdd,
+          "combo TS c4d output simple: %r %r" % (td_c4d_ts, px_c4d_ts))
+    td_bl_ts, px_bl_ts = bl_core.compute_render_target(build_proj, "简洁产出", rules=bl_rules)
+    check(os.path.basename(td_bl_ts) == "简洁产出_%s" % mmdd and os.path.basename(px_bl_ts) == "简洁产出_%s_" % mmdd,
+          "combo TS blender output simple: %r %r" % (td_bl_ts, px_bl_ts))
+
+    # 组合四：工程标准 + 产出标准（均保持标准模板）
+    set_naming_config(env, "standard", "standard")
+    c4d_std2 = c4d_core.build_cg_target(build_proj, "major", "KHXM", "增量场景", "张三", c4d_cg_rule, today8)
+    check(os.path.basename(c4d_std2) == "KHXM_CG_增量场景_V02_张三.c4d", "combo TT c4d engineering standard: %r" % c4d_std2)
+    bl_std2 = bl_core.compute_blend_save_path(build_proj, "KHXM", "张三", "增量场景", "major", rules=bl_rules)
+    check(os.path.basename(bl_std2) == "KHXM_CG_增量场景_V02_张三.blend", "combo TT blender engineering standard: %r" % bl_std2)
+    (td_c4d_tt, px_c4d_tt), _rd5 = c4d_legacy_render_target("双标准产出", "KHXM_CG_增量场景_V02_张三.c4d")
+    check(os.path.basename(td_c4d_tt) == "%s_双标准产出_01" % today8 and os.path.basename(px_c4d_tt) == "双标准产出_01_",
+          "combo TT c4d output standard: %r %r" % (td_c4d_tt, px_c4d_tt))
+    td_bl_tt, px_bl_tt = bl_core.compute_render_target(build_proj, "双标准产出", rules=bl_rules)
+    check(os.path.basename(td_bl_tt) == "%s_双标准产出_01" % today8 and os.path.basename(px_bl_tt) == "双标准产出_01_",
+          "combo TT blender output standard: %r %r" % (td_bl_tt, px_bl_tt))
+
 # ============================================================================
 # C4D tests
 # ============================================================================
@@ -850,6 +1134,255 @@ def test_c4d_failure_and_badge_states(c4d_core, fake_c4d):
     finally:
         c4d_core.SaveNameDialog.Open = orig_open
 
+
+
+# ============================================================================
+# 命名双模式（工程 / 产出独立）：C4D 面板集成（缺省简洁 + 四组合 + 旧标准兼容）
+# ============================================================================
+def test_c4d_naming_dual_mode_default_simple(c4d_core, fake_c4d):
+    env = make_tool_env("c4d_name_simple")
+    set_naming_config(env)  # 两个开关缺省 -> 简洁
+    proj = env.proj
+    src_dir = os.path.join(proj, "04_CG三维工程", "01_三维源工程")
+    draft_dir = os.path.join(src_dir, "00_测试草稿")
+    render_root = os.path.join(proj, "04_CG三维工程", "04_渲染序列_RENDER")
+    mmdd = today_mmdd()
+    yday_mmdd = yy_mmdd_of(datetime.datetime.now() - datetime.timedelta(days=1))
+    src = write_bytes(os.path.join(src_dir, "KHXM_CG_原场景_V01_张三.c4d"), b"OLD-STANDARD")
+    reset_c4d_state(fake_c4d, fake_c4d.make_doc(src))
+    orig_open = c4d_core.SaveNameDialog.Open
+    c4d_core.SaveNameDialog.Open = c4d_fake_open(c4d_core, fake_c4d)
+    try:
+        dlg = new_c4d_dialog(c4d_core)
+        check(dlg.GetString(dlg.ID_SCENE) == "原场景", "缺省简洁：旧标准 _V01 工程解析: %r" % dlg.GetString(dlg.ID_SCENE))
+        check(dlg.GetString(dlg.ID_REN_CONTENT) == "原场景", "缺省简洁：初始渲染名: %r" % dlg.GetString(dlg.ID_REN_CONTENT))
+        preview = dlg.GetString(dlg.ID_SAVE_PREVIEW)
+        check(preview.startswith("下次保存（简洁命名）：") and ("原场景_%s.c4d" % mmdd) in preview and "KHXM_CG" not in preview and "_V01" not in preview,
+              "缺省简洁保存预览: %r" % preview)
+        ren_prev = dlg.GetString(dlg.ID_REN_PREVIEW)
+        check(ren_prev.endswith("原场景_%s_" % mmdd) and os.path.basename(os.path.dirname(ren_prev)) == "原场景_%s" % mmdd,
+              "缺省简洁渲染预览: %r" % ren_prev)
+        badge = dlg.GetString(dlg.ID_CUR_DOC_BADGE)
+        check("已保存" in badge and "V01" in badge and "KHXM_CG_原场景_V01_张三.c4d" in badge, "旧标准 _V01 徽标保持: %r" % badge)
+
+        # 第一次保存：对话框默认带入内容名；文件名 内容名_MMDD.c4d，不覆盖旧标准文件
+        fake_c4d.STATE["dialog_action"] = lambda d, initial: "基地边缘测试"
+        dlg._save_project("major")
+        check(fake_c4d.STATE["dialog_inits"][-1] == "原场景", "保存对话框初始内容名: %r" % fake_c4d.STATE["dialog_inits"][-1])
+        simple1 = os.path.join(src_dir, "基地边缘测试_%s.c4d" % mmdd)
+        check(os.path.exists(simple1), "简洁工程落盘: " + simple1)
+        check(open(simple1, "rb").read() == b"fake-c4d", "简洁工程内容写入")
+        check(open(src, "rb").read() == b"OLD-STANDARD", "旧标准文件未被覆盖")
+        check(dlg.GetString(dlg.ID_SCENE) == "基地边缘测试", "保存后字段同步内容名: %r" % dlg.GetString(dlg.ID_SCENE))
+        badge = dlg.GetString(dlg.ID_CUR_DOC_BADGE)
+        check("已保存 · 简洁" in badge and ("基地边缘测试_%s.c4d" % mmdd) in badge, "简洁工程徽标: %r" % badge)
+        fb = dlg.GetString(dlg.ID_ACTION_FEEDBACK)
+        check("【已保存 · 正式版 (V+1)】" in fb and ("基地边缘测试_%s.c4d" % mmdd) in fb and "04_CG三维工程\\01_三维源工程" in fb,
+              "简洁保存反馈: %r" % fb)
+        check("已保存" in dlg.GetString(dlg.ID_STATUS) and ("基地边缘测试_%s.c4d" % mmdd) in dlg.GetString(dlg.ID_STATUS), "简洁保存状态")
+
+        # 60 秒内再次保存：确认预测 _2；取消不生成；确认生成 _2 且不覆盖第一份
+        fake_c4d.STATE["question_fn"] = lambda msg: False
+        fake_c4d.STATE["dialog_action"] = None
+        inits_before = len(fake_c4d.STATE["dialog_inits"])
+        dlg._save_project("major")
+        check(len(fake_c4d.STATE["questions"]) == 1, "再次保存显示确认")
+        q = fake_c4d.STATE["questions"][0]
+        check(("基地边缘测试_%s.c4d" % mmdd) in q and ("基地边缘测试_%s_2.c4d" % mmdd) in q, "确认提示列出上次/预测 _2: %r" % q)
+        check(len(fake_c4d.STATE["dialog_inits"]) == inits_before, "取消确认不弹命名框")
+        simple2 = os.path.join(src_dir, "基地边缘测试_%s_2.c4d" % mmdd)
+        check(not os.path.exists(simple2), "取消确认不生成 _2")
+        check("已取消再次保存" in dlg.GetString(dlg.ID_ACTION_FEEDBACK), "取消确认反馈")
+        fake_c4d.STATE["question_fn"] = lambda msg: True
+        dlg._save_project("major")
+        check(os.path.exists(simple2), "确认后生成 _2: " + simple2)
+        check(open(simple1, "rb").read() == b"fake-c4d", "第一份简洁工程不被覆盖")
+        check(("基地边缘测试_%s_2.c4d" % mmdd) in dlg.GetString(dlg.ID_CUR_DOC_BADGE), "徽标更新为 _2: %r" % dlg.GetString(dlg.ID_CUR_DOC_BADGE))
+
+        # 跨天重置：预置前一天同内容文件；今天保存从裸日期重新开始，不动旧文件
+        cross_old = write_bytes(os.path.join(src_dir, "跨天内容_%s.c4d" % yday_mmdd), b"OLD-DAY")
+        dlg._last_save = None
+        fake_c4d.STATE["question_fn"] = None
+        fake_c4d.STATE["dialog_action"] = lambda d, initial: "跨天内容"
+        dlg._save_project("major")
+        cross_new = os.path.join(src_dir, "跨天内容_%s.c4d" % mmdd)
+        check(os.path.exists(cross_new), "跨天保存裸日期新名: " + cross_new)
+        check(open(cross_old, "rb").read() == b"OLD-DAY", "跨天保存不动旧日文件")
+
+        # 手动内容保留 / 前缀与标准模板剥离 / 非法字符清理
+        for raw, expect in [("客户A精修", "客户A精修"), ("KHXM_前缀内容", "前缀内容"),
+                            ("KHXM_CG_模板内容_V01_张三", "模板内容"), ("新/名", "新_名")]:
+            dlg._last_save = None
+            fake_c4d.STATE["dialog_action"] = (lambda r: (lambda d, initial: r))(raw)
+            dlg._save_project("major")
+            fp = os.path.join(src_dir, "%s_%s.c4d" % (expect, mmdd))
+            check(os.path.exists(fp), "手动/前缀/模板内容落盘: " + fp)
+            check(dlg.GetString(dlg.ID_SCENE) == expect, "字段同步规范化内容名: %r" % dlg.GetString(dlg.ID_SCENE))
+            base = os.path.basename(fp)
+            check("KHXM" not in base and "_V01" not in base and "CG_" not in base, "落盘名不含前缀/标准部件: " + base)
+
+        # 目录隔离：草稿目录同内容同日从裸日期开始
+        dlg._last_save = None
+        fake_c4d.STATE["dialog_action"] = lambda d, initial: "草稿内容"
+        dlg._save_project("draft")
+        draft_file = os.path.join(draft_dir, "草稿内容_%s.c4d" % mmdd)
+        check(os.path.exists(draft_file), "草稿独立目录简洁文件: " + draft_file)
+        check("测试草稿" in dlg.GetString(dlg.ID_CUR_DOC_BADGE) and ("草稿内容_%s.c4d" % mmdd) in dlg.GetString(dlg.ID_CUR_DOC_BADGE),
+              "简洁草稿徽标: %r" % dlg.GetString(dlg.ID_CUR_DOC_BADGE))
+        check("草稿内容_%s.c4d" % mmdd in dlg.GetString(dlg.ID_ACTION_FEEDBACK), "简洁草稿反馈")
+
+        # 旧标准 _V01 工程：识别内容名，另存为简洁名且不覆盖旧标准文件
+        old_std = write_bytes(os.path.join(src_dir, "KHXM_CG_旧工程_V03_张三.c4d"), b"OLD-V03")
+        fake_c4d.STATE["doc"] = fake_c4d.make_doc(old_std)
+        dlg._last_save = None
+        dlg.refresh_state()
+        check(dlg.GetString(dlg.ID_SCENE) == "旧工程", "旧标准工程内容解析: %r" % dlg.GetString(dlg.ID_SCENE))
+        check("V03" in dlg.GetString(dlg.ID_CUR_DOC_BADGE), "旧标准 V03 徽标: %r" % dlg.GetString(dlg.ID_CUR_DOC_BADGE))
+        fake_c4d.STATE["dialog_action"] = None
+        dlg._save_project("major")
+        legacy_simple = os.path.join(src_dir, "旧工程_%s.c4d" % mmdd)
+        check(os.path.exists(legacy_simple), "旧标准另存简洁名: " + legacy_simple)
+        check(open(old_std, "rb").read() == b"OLD-V03", "旧标准工程文件不被覆盖")
+        check("已保存 · 简洁" in dlg.GetString(dlg.ID_CUR_DOC_BADGE), "另存后简洁徽标")
+
+        # 产出简洁命名：手动渲染名去前缀 -> 内容名_MMDD 目录 + 前缀；第二次递增 _2
+        dlg.SetString(dlg.ID_REN_CONTENT, "KHXM_动画")
+        dlg.Command(dlg.ID_REN_CONTENT, None)
+        ren_prev = dlg.GetString(dlg.ID_REN_PREVIEW)
+        check(ren_prev.endswith("动画_%s_" % mmdd) and os.path.basename(os.path.dirname(ren_prev)) == "动画_%s" % mmdd,
+              "简洁渲染目录/前缀预览: %r" % ren_prev)
+        fake_c4d.STATE["dialog_action"] = None
+        dlg._apply_render()
+        rd = fake_c4d.STATE["doc"].GetActiveRenderData()
+        path1 = rd[c4d_core.c4d.RDATA_PATH]
+        dir1 = os.path.join(render_root, "动画_%s" % mmdd)
+        check(path1 == os.path.join(dir1, "动画_%s_" % mmdd), "简洁渲染路径: %r" % path1)
+        check(os.path.isdir(dir1), "简洁渲染目录创建: " + dir1)
+        check(dlg.GetString(dlg.ID_REN_CONTENT) == "动画", "简洁输出字段同步内容名: %r" % dlg.GetString(dlg.ID_REN_CONTENT))
+        fb = dlg.GetString(dlg.ID_ACTION_FEEDBACK)
+        check("已写入渲染路径" in fb and ("动画_%s_<帧号>" % mmdd) in fb and "04_CG三维工程\\04_渲染序列_RENDER" in fb,
+              "简洁渲染反馈: %r" % fb)
+        check(("CallCommand", 12161) in fake_c4d.STATE["calls"], "渲染设置命令调用")
+
+        dlg.SetString(dlg.ID_REN_CONTENT, "动画")
+        dlg.Command(dlg.ID_REN_CONTENT, None)
+        ren_prev2 = dlg.GetString(dlg.ID_REN_PREVIEW)
+        check(ren_prev2.endswith("动画_%s_2_" % mmdd) and os.path.basename(os.path.dirname(ren_prev2)) == "动画_%s_2" % mmdd,
+              "已有渲染目录递增预览: %r" % ren_prev2)
+        fake_c4d.STATE["dialog_action"] = None
+        dlg._apply_render()
+        path2 = rd[c4d_core.c4d.RDATA_PATH]
+        dir2 = os.path.join(render_root, "动画_%s_2" % mmdd)
+        check(path2 == os.path.join(dir2, "动画_%s_2_" % mmdd), "第二次简洁渲染路径 _2: %r" % path2)
+        check(os.path.isdir(dir2) and os.path.isdir(dir1), "两次渲染目录均保留")
+        check(("动画_%s_2_<帧号>" % mmdd) in dlg.GetString(dlg.ID_ACTION_FEEDBACK), "第二次简洁渲染反馈")
+
+        dlg.SetString(dlg.ID_REN_CONTENT, "客户输出")
+        dlg.Command(dlg.ID_REN_CONTENT, None)
+        fake_c4d.STATE["dialog_action"] = None
+        dlg._apply_render()
+        path3 = rd[c4d_core.c4d.RDATA_PATH]
+        check(os.path.basename(os.path.dirname(path3)) == "客户输出_%s" % mmdd and os.path.basename(path3) == "客户输出_%s_" % mmdd,
+              "手动渲染名保留: %r" % path3)
+        check(os.path.isdir(os.path.dirname(path3)), "手动渲染目录创建")
+
+        # 旧版保存/渲染对话框同样读取工程/产出开关
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(src))
+        legacy_save = c4d_core.SaveCgDialog(fake_c4d.STATE["doc"])
+        legacy_save.CreateLayout()
+        legacy_save.InitValues()
+        check(legacy_save.GetString(legacy_save.ID_SCENE) == "原场景", "legacy SaveCgDialog 解析旧标准名")
+        legacy_save.SetString(legacy_save.ID_SCENE, "旧版手动")
+        legacy_save.Command(legacy_save.ID_SCENE, None)
+        legacy_target = legacy_save._compute_target_path()
+        check(os.path.basename(legacy_target) == "旧版手动_%s.c4d" % mmdd, "legacy SaveCgDialog 简洁目标: %r" % legacy_target)
+        check(os.path.basename(legacy_target) in legacy_save.GetString(legacy_save.ID_PREVIEW), "legacy 保存预览简洁名")
+        legacy_save.Command(legacy_save.ID_BTN_SAVE, None)
+        check(os.path.exists(legacy_target), "legacy 简洁保存落盘: " + legacy_target)
+        check(open(src, "rb").read() == b"OLD-STANDARD", "legacy 保存不覆盖旧标准文件")
+
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(legacy_target))
+        legacy_ren = c4d_core.SetCgRenderDialog(fake_c4d.STATE["doc"])
+        legacy_ren.CreateLayout()
+        legacy_ren.InitValues()
+        legacy_ren.SetString(legacy_ren.ID_CONTENT, "KHXM_图渲染")
+        legacy_ren.Command(legacy_ren.ID_CONTENT, None)
+        ltd, lpx = legacy_ren._compute_render_target()
+        check(os.path.basename(ltd) == "图渲染_%s" % mmdd and os.path.basename(lpx) == "图渲染_%s_" % mmdd,
+              "legacy 渲染简洁目标: %r %r" % (ltd, lpx))
+        check(lpx in legacy_ren.GetString(legacy_ren.ID_PREVIEW), "legacy 渲染预览简洁前缀")
+        legacy_ren.Command(legacy_ren.ID_BTN_APPLY, None)
+        lrd = fake_c4d.STATE["doc"].GetActiveRenderData()
+        check(lrd[c4d_core.c4d.RDATA_PATH] == lpx and os.path.isdir(ltd), "legacy 渲染写入简洁路径")
+    finally:
+        c4d_core.SaveNameDialog.Open = orig_open
+
+
+def test_c4d_naming_four_combinations(c4d_core, fake_c4d):
+    mmdd = today_mmdd()
+    today8 = datetime.datetime.now().strftime("%Y%m%d")
+    combos = [("SS", "simple", "simple"), ("TT", "standard", "standard"), ("ST", "simple", "standard"), ("TS", "standard", "simple")]
+    for tag, eng, out in combos:
+        env = make_tool_env("c4d_naming_combo_" + tag)
+        set_naming_config(env, eng, out)
+        proj = env.proj
+        src_dir = os.path.join(proj, "04_CG三维工程", "01_三维源工程")
+        render_root = os.path.join(proj, "04_CG三维工程", "04_渲染序列_RENDER")
+        src = write_bytes(os.path.join(src_dir, "KHXM_CG_原场景_V01_张三.c4d"), b"OLD")
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(src))
+        orig_open = c4d_core.SaveNameDialog.Open
+        c4d_core.SaveNameDialog.Open = c4d_fake_open(c4d_core, fake_c4d)
+        try:
+            dlg = new_c4d_dialog(c4d_core)
+            eng_content = "工程%s内容" % tag
+            out_content = "产出%s内容" % tag
+            dlg.SetString(dlg.ID_SCENE, eng_content)
+            dlg.Command(dlg.ID_SCENE, None)
+            sp = dlg.GetString(dlg.ID_SAVE_PREVIEW)
+            if eng == "simple":
+                check(("下次保存（简洁命名）：%s_%s.c4d" % (eng_content, mmdd)) in sp and "KHXM_CG" not in sp, tag + " 工程简洁预览: %r" % sp)
+            else:
+                check(("正式版：KHXM_CG_%s_V01_张三.c4d" % eng_content) in sp, tag + " 工程标准预览: %r" % sp)
+            fake_c4d.STATE["dialog_action"] = None
+            dlg._save_project("major")
+            c4d_simple_path = os.path.join(src_dir, "%s_%s.c4d" % (eng_content, mmdd))
+            c4d_std_path = os.path.join(src_dir, "KHXM_CG_%s_V01_张三.c4d" % eng_content)
+            if eng == "simple":
+                check(os.path.exists(c4d_simple_path) and not os.path.exists(c4d_std_path), tag + " 工程简洁落盘")
+                check(("【已保存 · 正式版 (V+1)】" in dlg.GetString(dlg.ID_ACTION_FEEDBACK)) and
+                      (os.path.basename(c4d_simple_path) in dlg.GetString(dlg.ID_ACTION_FEEDBACK)), tag + " 工程简洁反馈")
+            else:
+                check(os.path.exists(c4d_std_path) and not os.path.exists(c4d_simple_path), tag + " 工程标准落盘")
+                check(("【已保存 · 正式版 (V+1)】" in dlg.GetString(dlg.ID_ACTION_FEEDBACK)) and
+                      (os.path.basename(c4d_std_path) in dlg.GetString(dlg.ID_ACTION_FEEDBACK)), tag + " 工程标准反馈")
+
+            dlg.SetString(dlg.ID_REN_CONTENT, out_content)
+            dlg.Command(dlg.ID_REN_CONTENT, None)
+            rp = dlg.GetString(dlg.ID_REN_PREVIEW)
+            if out == "simple":
+                exp_dir_name = "%s_%s" % (out_content, mmdd)
+                exp_prefix_name = "%s_%s_" % (out_content, mmdd)
+                check(os.path.basename(os.path.dirname(rp)) == exp_dir_name and os.path.basename(rp) == exp_prefix_name,
+                      tag + " 产出简洁预览: %r" % rp)
+            else:
+                exp_dir_name = "%s_%s_01" % (today8, out_content)
+                exp_prefix_name = "%s_01_" % out_content
+                check(os.path.basename(os.path.dirname(rp)) == exp_dir_name and os.path.basename(rp) == exp_prefix_name,
+                      tag + " 产出标准预览: %r" % rp)
+            fake_c4d.STATE["dialog_action"] = None
+            dlg._apply_render()
+            rd = fake_c4d.STATE["doc"].GetActiveRenderData()
+            path = rd[c4d_core.c4d.RDATA_PATH]
+            exp_dir = os.path.join(render_root, exp_dir_name)
+            check(path == os.path.join(exp_dir, exp_prefix_name), tag + " 产出落盘路径: %r" % path)
+            check(os.path.isdir(exp_dir), tag + " 产出目录创建")
+            check(dlg.GetString(dlg.ID_REN_CONTENT) == out_content, tag + " 产出字段同步: %r" % dlg.GetString(dlg.ID_REN_CONTENT))
+            fb = dlg.GetString(dlg.ID_ACTION_FEEDBACK)
+            check("已写入渲染路径" in fb and (exp_prefix_name + "<帧号>") in fb, tag + " 产出反馈: %r" % fb)
+            opposite_name = ("%s_%s" % (out_content, mmdd)) if out == "standard" else ("%s_%s_01" % (today8, out_content))
+            check(not os.path.exists(os.path.join(render_root, opposite_name)), tag + " 不应生成本模式外目录")
+        finally:
+            c4d_core.SaveNameDialog.Open = orig_open
 
 # ============================================================================
 # Blender helpers
@@ -1422,18 +1955,263 @@ def test_blender_unsaved_recent_confirmation_identity(helper, fake_bpy):
     check(os.path.exists(saved_b), "F5 new untitled file created: " + saved_b)
 
 
+
+# ============================================================================
+# 命名双模式（工程 / 产出独立）：Blender 插件集成（缺省简洁 + 四组合 + 旧标准兼容）
+# ============================================================================
+def test_blender_naming_dual_mode_default_simple(bl_core, helper, fake_bpy):
+    env = make_tool_env("bl_name_simple")
+    set_naming_config(env)  # 两开关缺省 -> 简洁
+    proj = env.proj
+    src_dir = os.path.join(proj, "04_CG三维工程", "01_三维源工程")
+    draft_dir = os.path.join(src_dir, "00_测试草稿")
+    render_root = os.path.join(proj, "04_CG三维工程", "04_渲染序列_RENDER")
+    mmdd = today_mmdd()
+    yday_mmdd = yy_mmdd_of(datetime.datetime.now() - datetime.timedelta(days=1))
+    src = write_bytes(os.path.join(src_dir, "KHXM_CG_原场景_V01_张三.blend"), b"OLD-STANDARD")
+    se = fresh_blender_env(helper, fake_bpy, "bl_name_simple_parent", initial_fp=src, tool_env=env)
+    props, ctx = se.props, se.ctx
+
+    check(props.scene_name == "原场景" and props.render_content == "原场景", "缺省简洁：旧标准工程/渲染解析: %r/%r" % (props.scene_name, props.render_content))
+    texts = bl_panel_texts(helper, ctx)
+    check(any("已保存 · V01" in t for t in texts), "旧标准 _V01 徽标保持: %r" % texts)
+
+    # 第一次保存：对话框默认内容名；预览/提示简洁；落盘 内容名_MMDD.blend，不覆盖旧标准文件
+    op = helper.PST_OT_SaveBlendSpec()
+    check(op.invoke(ctx, None) == {"RUNNING_MODAL"}, "保存对话框打开")
+    check(op.save_name == "原场景", "保存对话框初始内容名: %r" % op.save_name)
+    op.save_name = "基地边缘测试"
+    op.layout = FakeLayout()
+    op.draw(ctx)
+    texts = op.layout.texts()
+    check(any(("文件名：基地边缘测试_%s.blend" % mmdd) in t for t in texts), "保存对话框简洁文件名预览: %r" % texts)
+    check(any("简洁命名：内容名_MMDD" in t for t in texts), "保存对话框简洁提示: %r" % texts)
+    check(not any("版本号由保存类型自动计算" in t for t in texts), "简洁模式不出现标准提示")
+    check(op.execute(ctx) == {"FINISHED"}, "简洁保存成功")
+    simple1 = os.path.join(src_dir, "基地边缘测试_%s.blend" % mmdd)
+    check(os.path.exists(simple1), "简洁工程落盘: " + simple1)
+    check(open(simple1, "rb").read() == b"fake-blend", "简洁工程内容写入")
+    check(open(src, "rb").read() == b"OLD-STANDARD", "旧标准文件未被覆盖")
+    check(props.scene_name == "基地边缘测试", "保存后字段同步内容名: %r" % props.scene_name)
+    check(props.feedback_kind == "success" and ("基地边缘测试_%s.blend" % mmdd) in props.feedback_text, "简洁保存反馈: %r" % props.feedback_text)
+    check("正式版 (V+1)" in props.feedback_detail and "04_CG三维工程\\01_三维源工程" in props.feedback_detail, "简洁保存反馈目录: %r" % props.feedback_detail)
+    check("已规范保存" in props.status_text and ("基地边缘测试_%s.blend" % mmdd) in props.status_text, "简洁保存状态: %r" % props.status_text)
+    texts = bl_panel_texts(helper, ctx)
+    check(any("已保存 · 简洁" in t for t in texts) and any(("基地边缘测试_%s.blend" % mmdd) in t for t in texts), "简洁工程徽标: %r" % texts)
+
+    # 60 秒内再次保存：防重复提醒列出上次与预测 _2；确认后生成 _2，不覆盖第一份
+    op2 = helper.PST_OT_SaveBlendSpec()
+    check(op2.invoke(ctx, None) == {"RUNNING_MODAL"}, "第二次保存对话框打开")
+    check(op2._confirm_recent is True and op2._last_saved_name == "基地边缘测试_%s.blend" % mmdd, "防重复提醒状态: %r/%r" % (op2._confirm_recent, op2._last_saved_name))
+    op2.save_name = "基地边缘测试"
+    op2.layout = FakeLayout()
+    op2.draw(ctx)
+    texts2 = op2.layout.texts()
+    check(any("防重复提醒" in t for t in texts2), "防重复提醒绘制: %r" % texts2)
+    check(any(("刚才已保存为：基地边缘测试_%s.blend" % mmdd) in t for t in texts2), "提醒列出上次文件名: %r" % texts2)
+    check(any(("再次保存会生成：基地边缘测试_%s_2.blend" % mmdd) in t for t in texts2), "提醒列出预测 _2: %r" % texts2)
+    check(op2.execute(ctx) == {"FINISHED"}, "确认后简洁保存成功")
+    simple2 = os.path.join(src_dir, "基地边缘测试_%s_2.blend" % mmdd)
+    check(os.path.exists(simple2), "同日同内容递增 _2: " + simple2)
+    check(open(simple1, "rb").read() == b"fake-blend", "第一次文件不被覆盖")
+    texts = bl_panel_texts(helper, ctx)
+    check(any(("基地边缘测试_%s_2.blend" % mmdd) in t for t in texts), "徽标更新为 _2: %r" % texts)
+
+    # 跨天重置：预置前一天同内容文件；今天保存从裸日期重新开始，不动旧日文件
+    cross_old = write_bytes(os.path.join(src_dir, "跨天内容_%s.blend" % yday_mmdd), b"OLD-DAY")
+    helper._LAST_SAVE = None
+    op3 = helper.PST_OT_SaveBlendSpec()
+    check(op3.invoke(ctx, None) == {"RUNNING_MODAL"}, "跨天保存对话框打开")
+    op3.save_name = "跨天内容"
+    check(op3.execute(ctx) == {"FINISHED"}, "跨天保存成功")
+    cross_new = os.path.join(src_dir, "跨天内容_%s.blend" % mmdd)
+    check(os.path.exists(cross_new), "跨天保存裸日期新名: " + cross_new)
+    check(open(cross_old, "rb").read() == b"OLD-DAY", "跨天保存不动旧日文件")
+
+    # 手动内容保留 / 前缀与标准模板剥离 / 非法字符清理
+    for raw, expect in [("客户A精修", "客户A精修"), ("KHXM_前缀内容", "前缀内容"),
+                        ("KHXM_CG_模板内容_V01_张三", "模板内容"), ("新/名", "新_名")]:
+        helper._LAST_SAVE = None
+        opm = helper.PST_OT_SaveBlendSpec()
+        check(opm.invoke(ctx, None) == {"RUNNING_MODAL"}, "手动内容保存对话框打开: " + raw)
+        opm.save_name = raw
+        check(opm.execute(ctx) == {"FINISHED"}, "手动内容保存完成: " + raw)
+        fp = os.path.join(src_dir, "%s_%s.blend" % (expect, mmdd))
+        check(os.path.exists(fp), "手动/前缀/模板内容落盘: " + fp)
+        check(props.scene_name == expect, "字段同步规范化内容名: %r" % props.scene_name)
+        base = os.path.basename(fp)
+        check("KHXM" not in base and "_V01" not in base and "CG_" not in base, "落盘名不含前缀/标准部件: " + base)
+
+    # 目录隔离：草稿目录同内容同日从裸日期开始，不受主目录影响
+    helper._LAST_SAVE = None
+    props.save_mode = "draft"
+    opd = helper.PST_OT_SaveBlendSpec()
+    check(opd.invoke(ctx, None) == {"RUNNING_MODAL"}, "草稿保存对话框打开")
+    opd.save_name = "草稿内容"
+    check(opd.execute(ctx) == {"FINISHED"}, "简洁草稿保存成功")
+    props.save_mode = "major"
+    draft_file = os.path.join(draft_dir, "草稿内容_%s.blend" % mmdd)
+    check(os.path.exists(draft_file), "草稿独立目录简洁文件: " + draft_file)
+    check(props.scene_name == "草稿内容", "草稿字段保持内容名: %r" % props.scene_name)
+    check("测试草稿" in props.feedback_detail and "草稿内容_%s.blend" % mmdd in props.feedback_text, "简洁草稿反馈: %r / %r" % (props.feedback_text, props.feedback_detail))
+    texts = bl_panel_texts(helper, ctx)
+    check(any("已保存 · 测试草稿" in t for t in texts) and any(("草稿内容_%s.blend" % mmdd) in t for t in texts), "简洁草稿徽标: %r" % texts)
+
+    # 旧标准 _V01 工程：识别内容名，另存为简洁名且不覆盖旧标准文件
+    old_std = write_bytes(os.path.join(src_dir, "KHXM_CG_旧工程_V03_张三.blend"), b"OLD-V03")
+    helper._LAST_SAVE = None
+    fake_bpy.data.filepath = old_std
+    helper.sync_all_state(ctx, force_reset_fields=False)
+    check(props.scene_name == "旧工程", "旧标准工程内容解析: %r" % props.scene_name)
+    texts = bl_panel_texts(helper, ctx)
+    check(any("已保存 · V03" in t for t in texts), "旧标准 V03 徽标: %r" % texts)
+    opl = helper.PST_OT_SaveBlendSpec()
+    check(opl.invoke(ctx, None) == {"RUNNING_MODAL"}, "旧标准保存对话框打开")
+    opl.save_name = "旧工程"
+    check(opl.execute(ctx) == {"FINISHED"}, "旧标准另存成功")
+    legacy_simple = os.path.join(src_dir, "旧工程_%s.blend" % mmdd)
+    check(os.path.exists(legacy_simple), "旧标准另存简洁名: " + legacy_simple)
+    check(open(old_std, "rb").read() == b"OLD-V03", "旧标准工程文件不被覆盖")
+    texts = bl_panel_texts(helper, ctx)
+    check(any("已保存 · 简洁" in t for t in texts), "另存后简洁徽标: %r" % texts)
+
+    # 产出简洁命名：手动渲染名去前缀 -> 内容名_MMDD 目录 + 前缀；第二次递增 _2
+    props.render_content = "KHXM_动画"
+    rop = helper.PST_OT_ApplyRenderPath()
+    check(rop.invoke(ctx, None) == {"RUNNING_MODAL"}, "渲染对话框打开")
+    check(rop.render_name == "KHXM_动画", "渲染对话框初始手填名: %r" % rop.render_name)
+    rop.layout = FakeLayout()
+    rop.draw(ctx)
+    rtexts = rop.layout.texts()
+    check(any("序列目录：动画_%s" % mmdd == t.split("：", 1)[-1] or ("序列目录：动画_%s" % mmdd) in t for t in rtexts), "简洁序列目录预览: %r" % rtexts)
+    check(any(("文件前缀：动画_%s_<帧号>" % mmdd) in t for t in rtexts), "简洁文件前缀预览: %r" % rtexts)
+    check(any("简洁命名：内容名_MMDD" in t for t in rtexts), "渲染简洁提示: %r" % rtexts)
+    check(rop.execute(ctx) == {"FINISHED"}, "简洁渲染路径写入成功")
+    dir1 = os.path.join(render_root, "动画_%s" % mmdd)
+    prefix1 = os.path.join(dir1, "动画_%s_" % mmdd)
+    check(ctx.scene.render.filepath == prefix1, "简洁渲染路径: %r" % ctx.scene.render.filepath)
+    check(os.path.isdir(dir1), "简洁渲染目录创建: " + dir1)
+    check(props.render_content == "动画", "简洁输出字段同步内容名: %r" % props.render_content)
+    check("已写入渲染路径：动画_%s_<帧号>" % mmdd in props.feedback_text, "简洁渲染反馈: %r" % props.feedback_text)
+    check("04_CG三维工程\\04_渲染序列_RENDER" in props.feedback_detail, "简洁渲染反馈目录: %r" % props.feedback_detail)
+    check("已设置渲染：动画_%s" % mmdd in props.status_text, "简洁渲染状态: %r" % props.status_text)
+
+    rop2 = helper.PST_OT_ApplyRenderPath()
+    check(rop2.invoke(ctx, None) == {"RUNNING_MODAL"}, "第二次渲染对话框打开")
+    check(rop2.render_name == "动画", "第二次渲染初始内容名: %r" % rop2.render_name)
+    rop2.layout = FakeLayout()
+    rop2.draw(ctx)
+    rtexts2 = rop2.layout.texts()
+    check(any(("序列目录：动画_%s_2" % mmdd) in t for t in rtexts2), "已有目录后简洁预览 _2: %r" % rtexts2)
+    check(any(("文件前缀：动画_%s_2_<帧号>" % mmdd) in t for t in rtexts2), "已有目录后前缀预览 _2: %r" % rtexts2)
+    check(rop2.execute(ctx) == {"FINISHED"}, "第二次简洁渲染路径写入成功")
+    dir2 = os.path.join(render_root, "动画_%s_2" % mmdd)
+    prefix2 = os.path.join(dir2, "动画_%s_2_" % mmdd)
+    check(ctx.scene.render.filepath == prefix2, "第二次简洁渲染路径 _2: %r" % ctx.scene.render.filepath)
+    check(os.path.isdir(dir2) and os.path.isdir(dir1), "两次渲染目录均保留")
+    check(props.render_content == "动画", "输出后字段保持内容名: %r" % props.render_content)
+    check("已写入渲染路径：动画_%s_2_<帧号>" % mmdd in props.feedback_text, "第二次简洁渲染反馈: %r" % props.feedback_text)
+
+    # 手动渲染名去前缀并保留内容
+    props.render_content = "KHXM_手动渲染"
+    rop3 = helper.PST_OT_ApplyRenderPath()
+    check(rop3.invoke(ctx, None) == {"RUNNING_MODAL"}, "手填渲染名对话框打开")
+    check(rop3.render_name == "KHXM_手动渲染", "对话框初始保留手填渲染名: %r" % rop3.render_name)
+    check(rop3.execute(ctx) == {"FINISHED"}, "手填渲染名写入成功")
+    check(props.render_content == "手动渲染", "渲染字段同步去前缀内容名: %r" % props.render_content)
+    dir3 = os.path.join(render_root, "手动渲染_%s" % mmdd)
+    check(ctx.scene.render.filepath == os.path.join(dir3, "手动渲染_%s_" % mmdd) and os.path.isdir(dir3),
+          "手动渲染名简洁路径: %r" % ctx.scene.render.filepath)
+
+
+def test_blender_naming_four_combinations(bl_core, helper, fake_bpy):
+    mmdd = today_mmdd()
+    today8 = datetime.datetime.now().strftime("%Y%m%d")
+    combos = [("SS", "simple", "simple"), ("TT", "standard", "standard"), ("ST", "simple", "standard"), ("TS", "standard", "simple")]
+    for tag, eng, out in combos:
+        env = make_tool_env("bl_naming_combo_" + tag)
+        set_naming_config(env, eng, out)
+        proj = env.proj
+        src_dir = os.path.join(proj, "04_CG三维工程", "01_三维源工程")
+        render_root = os.path.join(proj, "04_CG三维工程", "04_渲染序列_RENDER")
+        src = write_bytes(os.path.join(src_dir, "KHXM_CG_原场景_V01_张三.blend"), b"OLD")
+        se = fresh_blender_env(helper, fake_bpy, "bl_naming_combo_" + tag + "_parent", initial_fp=src, tool_env=env)
+        props, ctx = se.props, se.ctx
+        eng_content = "工程%s内容" % tag
+        out_content = "产出%s内容" % tag
+
+        # 工程命名开关
+        op = helper.PST_OT_SaveBlendSpec()
+        check(op.invoke(ctx, None) == {"RUNNING_MODAL"}, tag + " 保存对话框打开")
+        op.save_name = eng_content
+        op.layout = FakeLayout()
+        op.draw(ctx)
+        texts = op.layout.texts()
+        if eng == "simple":
+            check(any(("文件名：%s_%s.blend" % (eng_content, mmdd)) in t for t in texts), tag + " 工程简洁预览: %r" % texts)
+            check(any("简洁命名：内容名_MMDD" in t for t in texts), tag + " 工程简洁提示: %r" % texts)
+        else:
+            check(any(("文件名：KHXM_CG_%s_V01_张三.blend" % eng_content) in t for t in texts), tag + " 工程标准预览: %r" % texts)
+            check(any("版本号由保存类型自动计算" in t for t in texts), tag + " 工程标准提示: %r" % texts)
+        check(op.execute(ctx) == {"FINISHED"}, tag + " 工程保存完成")
+        simple_path = os.path.join(src_dir, "%s_%s.blend" % (eng_content, mmdd))
+        std_path = os.path.join(src_dir, "KHXM_CG_%s_V01_张三.blend" % eng_content)
+        if eng == "simple":
+            check(os.path.exists(simple_path) and not os.path.exists(std_path), tag + " 工程简洁落盘")
+            check(os.path.basename(simple_path) in props.feedback_text, tag + " 工程简洁反馈: %r" % props.feedback_text)
+        else:
+            check(os.path.exists(std_path) and not os.path.exists(simple_path), tag + " 工程标准落盘")
+            check(os.path.basename(std_path) in props.feedback_text, tag + " 工程标准反馈: %r" % props.feedback_text)
+        check(props.scene_name == eng_content, tag + " 工程字段同步: %r" % props.scene_name)
+
+        # 产出命名开关
+        props.render_content = out_content
+        rop = helper.PST_OT_ApplyRenderPath()
+        check(rop.invoke(ctx, None) == {"RUNNING_MODAL"}, tag + " 渲染对话框打开")
+        check(rop.render_name == out_content, tag + " 渲染对话框初始名: %r" % rop.render_name)
+        rop.layout = FakeLayout()
+        rop.draw(ctx)
+        rtexts = rop.layout.texts()
+        if out == "simple":
+            exp_dir_name = "%s_%s" % (out_content, mmdd)
+            exp_prefix_name = "%s_%s_" % (out_content, mmdd)
+            check(any(("序列目录：%s" % exp_dir_name) in t for t in rtexts), tag + " 产出简洁目录预览: %r" % rtexts)
+            check(any(("文件前缀：%s<帧号>" % exp_prefix_name) in t for t in rtexts), tag + " 产出简洁前缀预览: %r" % rtexts)
+            check(any("简洁命名：内容名_MMDD" in t for t in rtexts), tag + " 产出简洁提示: %r" % rtexts)
+        else:
+            exp_dir_name = "%s_%s_01" % (today8, out_content)
+            exp_prefix_name = "%s_01_" % out_content
+            check(any(("序列目录：%s" % exp_dir_name) in t for t in rtexts), tag + " 产出标准目录预览: %r" % rtexts)
+            check(any(("文件前缀：%s<帧号>" % exp_prefix_name) in t for t in rtexts), tag + " 产出标准前缀预览: %r" % rtexts)
+            check(any("日期、序号由工具自动生成" in t for t in rtexts), tag + " 产出标准提示: %r" % rtexts)
+        check(rop.execute(ctx) == {"FINISHED"}, tag + " 渲染写入完成")
+        exp_dir = os.path.join(render_root, exp_dir_name)
+        exp_prefix = os.path.join(exp_dir, exp_prefix_name)
+        check(ctx.scene.render.filepath == exp_prefix, tag + " 产出路径: %r" % ctx.scene.render.filepath)
+        check(os.path.isdir(exp_dir), tag + " 产出目录创建")
+        check(props.render_content == out_content, tag + " 产出字段同步: %r" % props.render_content)
+        check(("已写入渲染路径：%s<帧号>" % exp_prefix_name) in props.feedback_text, tag + " 产出反馈: %r" % props.feedback_text)
+        check("04_CG三维工程\\04_渲染序列_RENDER" in props.feedback_detail, tag + " 产出反馈目录: %r" % props.feedback_detail)
+        opposite_name = ("%s_%s" % (out_content, mmdd)) if out == "standard" else ("%s_%s_01" % (today8, out_content))
+        check(not os.path.exists(os.path.join(render_root, opposite_name)), tag + " 不应生成本模式外目录")
+
 # ============================================================================
 # Test runner
 # ============================================================================
 TESTS = [
+    ("naming dual-mode pure helpers (C4D + Blender)", lambda m: test_naming_helpers_both_hosts(m[0], m[1], m[3])),
     ("c4d manual names refresh/dialog/render/switch", lambda m: test_c4d_manual_names_refresh_and_dialog(m[0], m[3])),
     ("c4d recent-save confirm + double-click", lambda m: test_c4d_recent_save_confirm_and_double_click(m[0], m[3])),
     ("c4d failure feedback + badge states + notes + draft", lambda m: test_c4d_failure_and_badge_states(m[0], m[3])),
+    ("c4d naming dual-mode default simple + legacy dialogs", lambda m: test_c4d_naming_dual_mode_default_simple(m[0], m[3])),
+    ("c4d naming four engineering/output combinations", lambda m: test_c4d_naming_four_combinations(m[0], m[3])),
     ("blender manual names refresh/dialog/render/switch", lambda m: test_blender_manual_names_refresh_and_dialog(m[1], m[2], m[4])),
     ("blender recent-save confirm + double-click", lambda m: test_blender_recent_save_confirm_and_double_click(m[1], m[2], m[4])),
     ("blender failure feedback + badge states + notes + draft + vf", lambda m: test_blender_failure_and_badge_states(m[1], m[2], m[4])),
     ("blender name normalization writeback (F4)", lambda m: test_blender_name_normalization_writeback(m[1], m[2], m[4])),
     ("blender unsaved recent confirmation identity (F5)", lambda m: test_blender_unsaved_recent_confirmation_identity(m[2], m[4])),
+    ("blender naming dual-mode default simple + increment/legacy/output", lambda m: test_blender_naming_dual_mode_default_simple(m[1], m[2], m[4])),
+    ("blender naming four engineering/output combinations", lambda m: test_blender_naming_four_combinations(m[1], m[2], m[4])),
 ]
 
 

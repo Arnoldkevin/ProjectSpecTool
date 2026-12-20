@@ -223,9 +223,14 @@ def _parse_current_names(cur_fp, proj_path=None):
                     if m:
                         scene_name = m.group(1)
                         draft_parsed = True
-                    elif base:
-                        scene_name = base
-                        draft_parsed = True
+                    else:
+                        sp = core.parse_simple_name(base)
+                        if sp:
+                            scene_name = sp["content"]
+                            draft_parsed = True
+                        elif base:
+                            scene_name = base
+                            draft_parsed = True
             except Exception:
                 draft_parsed = False
         if not draft_parsed:
@@ -615,11 +620,8 @@ def _compute_save_target_named(props, scene_name):
     )
 
 
-def _normalize_scene_name(raw):
+def _normalize_scene_name(raw, props=None):
     """按实际落盘规则规范化工程名（非法字符替换为 _；空/全空白回退默认工程名）。"""
-    safe = core.sanitize_name(raw or "")
-    if safe:
-        return safe
     default_c = "主场景"
     try:
         rule = core.get_naming_rule(core.load_spec_rules(), "CG_PROJ")
@@ -627,14 +629,26 @@ def _normalize_scene_name(raw):
             default_c = rule["defaultContent"]
     except Exception:
         pass
-    return default_c or "主场景"
-
-
-def _normalize_render_name(raw):
-    """按实际落盘规则规范化渲染名（与 core.compute_render_target 同一规则）。"""
+    if core.get_current_naming_mode("engineering") == "simple":
+        prefixes = []
+        try:
+            if props is not None:
+                proj = _get_active_project(props)
+                if proj:
+                    prefixes = core.simple_prefixes_for_project(proj["path"], props.file_prefix or "")
+                elif props.file_prefix:
+                    prefixes = [props.file_prefix]
+        except Exception:
+            prefixes = []
+        return core.simple_content_name(raw or "", prefixes, default_c)
     safe = core.sanitize_name(raw or "")
     if safe:
         return safe
+    return default_c or "主场景"
+
+
+def _normalize_render_name(raw, props=None):
+    """按实际落盘规则规范化渲染名（与 core.compute_render_target 同一规则）。"""
     default_c = "场景渲染"
     try:
         rule = core.get_naming_rule(core.load_spec_rules(), "CG_RENDER_DIR")
@@ -642,6 +656,21 @@ def _normalize_render_name(raw):
             default_c = rule["defaultContent"]
     except Exception:
         pass
+    if core.get_current_naming_mode("output") == "simple":
+        prefixes = []
+        try:
+            if props is not None:
+                proj = _get_active_project(props)
+                if proj:
+                    prefixes = core.simple_prefixes_for_project(proj["path"], props.file_prefix or "")
+                elif props.file_prefix:
+                    prefixes = [props.file_prefix]
+        except Exception:
+            prefixes = []
+        return core.simple_content_name(raw or "", prefixes, default_c)
+    safe = core.sanitize_name(raw or "")
+    if safe:
+        return safe
     return default_c or "场景渲染"
 
 
@@ -903,7 +932,10 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
             layout.label(text=f"目录：{os.path.dirname(target)}")
             if os.path.exists(target):
                 layout.label(text="警告：目标文件已存在，确认后将覆盖原文件！", icon="ERROR")
-        layout.label(text="版本号由保存类型自动计算，不需要写进工程名。")
+        if core.get_current_naming_mode("engineering") == "simple":
+            layout.label(text="简洁命名：内容名_MMDD（同一天同一内容名自动递增 _2、_3…，不会覆盖已有文件）。")
+        else:
+            layout.label(text="版本号由保存类型自动计算，不需要写进工程名。")
         layout.label(text="日常小改请直接 Ctrl+S；确认按上述规范另存吗？")
 
     def execute(self, context):
@@ -916,7 +948,7 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
         try:
             proj = _get_active_project(props)
             _detect_name_edits(props)
-            scene_name = _normalize_scene_name(self.save_name)
+            scene_name = _normalize_scene_name(self.save_name, props)
             old_fp = bpy.data.filepath or ""
             target = _compute_save_target_named(props, scene_name)
             if not proj or not target:
@@ -1051,7 +1083,10 @@ class PST_OT_ApplyRenderPath(bpy.types.Operator):
             if target_dir and prefix:
                 layout.label(text=f"序列目录：{os.path.basename(target_dir)}")
                 layout.label(text=f"文件前缀：{os.path.basename(prefix)}<帧号>")
-        layout.label(text="日期、序号由工具自动生成，不需要写进渲染名。")
+        if core.get_current_naming_mode("output") == "simple":
+            layout.label(text="简洁命名：内容名_MMDD（同一天同一内容名自动递增 _2、_3…，不覆盖已有目录）。")
+        else:
+            layout.label(text="日期、序号由工具自动生成，不需要写进渲染名。")
 
     def execute(self, context):
         global _RENDER_BUSY, _RENDER_EXECUTING
@@ -1075,7 +1110,7 @@ class PST_OT_ApplyRenderPath(bpy.types.Operator):
                 except Exception:
                     pass
 
-            render_name = _normalize_render_name(self.render_name)
+            render_name = _normalize_render_name(self.render_name, props)
             _assign_name_fields(props, render=render_name, render_edited=True)
             target_dir, prefix = core.compute_render_target(proj["path"], render_name)
             if not target_dir or not prefix:

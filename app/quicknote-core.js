@@ -10,6 +10,25 @@
  */
 
 var pathMod = require('path');
+var namingCore = require('./naming-core');
+
+function simpleParseForQuicknote(stem) {
+  var sp = namingCore.parseSimpleName(stem);
+  if (!sp) return null;
+  return {
+    matched: true,
+    simple: true,
+    content: sp.content,
+    contentStart: 0,
+    contentEnd: sp.content.length,
+    version: '',
+    date: sp.mmdd,
+    mmdd: sp.mmdd,
+    author: '',
+    prefix: '',
+    seq: sp.seq
+  };
+}
 
 var NOTE_LIMIT = 2000;
 var RECENT_LIMIT = 3;
@@ -223,6 +242,8 @@ function parseEngineeringName(stem, kind, opts) {
       out.seq = m[3];
       return out;
     }
+    var draftSimple = simpleParseForQuicknote(stem);
+    if (draftSimple) return draftSimple;
     out.content = stem;
     out.contentStart = 0;
     out.contentEnd = stem.length;
@@ -285,6 +306,10 @@ function parseEngineeringName(stem, kind, opts) {
       return out;
     }
   }
+
+  /* 简洁命名兼容：内容名_MMDD[_序号]；标准模板匹配优先，不会把标准名误判为简洁名。 */
+  var simpleRes = simpleParseForQuicknote(stem);
+  if (simpleRes) return simpleRes;
 
   out.content = stem.replace(/_V(?:F|\d{2}(?:_\d{2})?)(?:_.*)?$/i, '');
   out.contentStart = 0;
@@ -669,6 +694,7 @@ module.exports = {
   sameRelPath: sameRelPath,
   parseEngineeringName: parseEngineeringName,
   engineeringDisplayName: engineeringDisplayName,
+  parseSimpleName: namingCore.parseSimpleName,
   appendQuickNote: appendQuickNote,
   noteSummary: noteSummary,
   buildRecentNotes: buildRecentNotes,

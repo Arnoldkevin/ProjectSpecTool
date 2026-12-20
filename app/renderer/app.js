@@ -156,7 +156,7 @@ var CARD_COVER_STEPS = [
 var SET_SECTIONS = [
   { key:'root',       group:'常规', label:'项目根目录', ic:'folder',   kw:'项目 根目录 路径 文件夹 扫描 示例' },
   { key:'plugins',    group:'常规', label:'软件与插件', ic:'layout',   kw:'软件 插件 AE C4D Blender PR 部署 安装' },
-  { key:'rules',      group:'常规', label:'规则模板',   ic:'list',     kw:'规则 模板 标准目录 命名 扫描' },
+  { key:'rules',      group:'常规', label:'规则模板',   ic:'list',     kw:'规则 模板 标准目录 命名 命名模式 简洁 标准 扫描' },
   { key:'appearance', group:'外观', label:'外观',       ic:'half',     kw:'主题 浅色 深色 暗色 跟随系统 外观 缩放 字体 字号 间距 强调色 动效 侧栏 时间 分组 按周 按月 卡片 封面' },
   { key:'about',      group:'外观', label:'关于',       ic:'info',     kw:'关于 版本 更新 检查更新 自动更新 当前版本 软件信息 升级 托盘 后台 驻留 关闭 最小化 快捷键 全局快捷键 快速打开 悬浮球 速记 面板 当前工程 单实例 托盘图标' }
 ];
@@ -1708,7 +1708,7 @@ function updateSettingsContent(){
 function settingsPanelHtml(key){
   if (key === 'appearance') return appearancePageDef(key);
   if (key === 'plugins') return { eyebrow:'常规', title:'软件与插件', desc:'识别本机 After Effects / Cinema 4D / Blender / Premiere Pro 的安装路径与真实图标，并为前三者部署插件；覆盖前自动备份。', body:settingsPluginsHtml(), appearance:false };
-  if (key === 'rules') return { eyebrow:'常规', title:'规则模板', desc:'只读展示当前生效的 rules.json；目录树与命名模板用于扫描、结构检查和工程改名。', body:settingsRulesHtml(), appearance:false };
+  if (key === 'rules') return { eyebrow:'常规', title:'规则模板', desc:'分别选择工程命名与产出命名模式（简洁 / 标准，可独立组合），并只读查看当前生效的 rules.json；目录树与命名模板用于扫描、结构检查和工程改名。', body:settingsRulesHtml(), appearance:false };
   if (key === 'about') return { eyebrow:'设置', title:'关于', desc:'版本、更新、配置文件位置与后台快速打开。', body:settingsAboutHtml(), appearance:false };
   return { eyebrow:'常规', title:'项目根目录', desc:'所有符合命名规则的项目文件夹都放在这里；软件只读取该目录，写操作也限制在其中。', body:settingsRootHtml(), appearance:false };
 }
@@ -2190,6 +2190,69 @@ function folderTreeHtml(folders){
       ic(top ? 'folder' : 'chevronRight', 13) + '<span class="mono">' + esc(r.name) + '</span></div>';
   }).join('');
 }
+function namingModeState(){
+  var c = (S.state && S.state.config) || {};
+  return {
+    engineering: c.namingModeEngineering === 'standard' ? 'standard' : 'simple',
+    output: c.namingModeOutput === 'standard' ? 'standard' : 'simple'
+  };
+}
+function namingModeCurrentText(mode){
+  return mode === 'standard' ? '标准（按 rules.json 模板）' : '简洁（内容名_MMDD[_序号]）';
+}
+function settingsNamingModeHtml(){
+  var modes = namingModeState();
+  function modeButtons(kind){
+    var mode = modes[kind];
+    return function(val, label){
+      return '<button type="button" data-act="set-naming-mode" data-kind="' + kind + '" data-val="' + val + '" data-focus-key="settings-naming-' + kind + '-' + val + '" aria-pressed="' + (mode === val ? 'true' : 'false') + '">' + label + '</button>';
+    };
+  }
+  function modeRow(kind, key, label, desc, example){
+    var mode = modes[kind];
+    var btn = modeButtons(kind);
+    return '<div class="formrow" data-naming-row="' + key + '">' +
+      '<div class="k">' + label + '</div>' +
+      '<div class="formctl">' +
+        '<div class="seg" role="group" aria-label="' + label + '" data-naming-mode-group="' + kind + '">' + btn('simple', '简洁（默认）') + btn('standard', '标准') + '</div>' +
+        '<span class="muted" style="font-size:var(--fs-xs2);width:100%">' + desc + '</span>' +
+        '<span class="muted" style="font-size:var(--fs-xs2);width:100%" data-naming-mode-current="' + kind + '">当前生效：' + namingModeCurrentText(mode) + '</span>' +
+      '</div>' +
+    '</div>';
+  }
+  return '<section class="card" data-naming-mode-card>' +
+    '<div class="card-h"><div><div class="card-title">命名模式</div>' +
+      '<div class="card-desc">工程命名与产出命名各自独立选择简洁（默认）或标准，可任意组合；分别写入用户 config.json 的 namingModeEngineering 与 namingModeOutput，切换后立即对之后的新保存 / 输出生效，不会重命名已有文件。标准模式完全沿用 rules.json 模板与版本号；旧 _V01 标准文件仍兼容识别。</div></div></div>' +
+    modeRow('engineering', 'namingModeEngineering', '工程命名',
+      '三端插件（AE / C4D / Blender）保存工程与桌面端工程改名使用。简洁（默认）：内容名_MMDD[_序号]，例如 基地边缘测试_1201.aep、基地边缘测试_1201_2.aep；同一天同一内容名自动递增 _2、_3，不会覆盖已有文件，跨天重新从当天日期开始。标准：按 rules.json 模板与版本号，例如 项目_AE_主合成_V01_作者.aep。') +
+    modeRow('output', 'namingModeOutput', '产出命名',
+      '三端插件渲染输出 / 成片导出使用。简洁（默认）：内容名_MMDD[_序号]，例如 动画_1201.mp4、动画_1201_2.mp4；同一天同一内容名自动递增，不会覆盖已有文件，跨天重新从当天日期开始。标准：按 rules.json 输出模板与日期序号，例如 项目_动画_20261201_01_1080p.mp4。') +
+  '</section>';
+}
+async function setNamingModeChoice(kind, next){
+  if (kind !== 'engineering' && kind !== 'output') return;
+  var mode = next === 'standard' ? 'standard' : 'simple';
+  if (S.namingSaving) return;
+  S.namingSaving = true;
+  var r = null;
+  try { r = await window.api.setNamingMode(kind, mode); }
+  catch (e) { r = { ok:false, error: String(e && e.message || e) }; }
+  S.namingSaving = false;
+  if (!r || !r.ok) {
+    toast((kind === 'output' ? '保存产出命名失败：' : '保存工程命名失败：') + ((r && r.error) || '未知错误'), true);
+    return;
+  }
+  var applied = r.namingMode === 'standard' ? 'standard' : 'simple';
+  var key = kind === 'output' ? 'namingModeOutput' : 'namingModeEngineering';
+  if (S.state) {
+    S.state.config = Object.assign({}, S.state.config || {});
+    S.state.config[key] = applied;
+  }
+  S.focusKey = 'settings-naming-' + kind + '-' + applied;
+  render();
+  var label = kind === 'output' ? '产出命名' : '工程命名';
+  toast(label + (applied === 'standard' ? '已切换为标准：按 rules.json 模板生成' : '已切换为简洁：内容名_MMDD[_序号]'));
+}
 function settingsRulesHtml(){
   var r = st().rules || {};
   var scan = r.scanRoots || {};
@@ -2208,7 +2271,8 @@ function settingsRulesHtml(){
     ['扫描目录', scanText || '—', 'mono'],
     ['命名模板', ((r.namingRules || []).length) + ' 套（工程 / 成片 / AI 素材 / 文档）', '']
   ];
-  return '<section class="card">' +
+  return settingsNamingModeHtml() +
+    '<section class="card">' +
     '<div class="setrules">' + rows.map(function(row){
       return '<div class="sr"><span class="k">' + esc(row[0]) + '</span><span class="v ' + row[2] + '">' + esc(row[1]) + '</span></div>';
     }).join('') + '</div>' +
@@ -2777,8 +2841,10 @@ function renderInner(){
   if (S.focusKey) {
     var fkList = Array.isArray(S.focusKey) ? S.focusKey : [S.focusKey];
     S.focusKey = null;
+    var focusRoot = (settingsShell && !settingsShell.hidden) ? settingsShell : main;
     for (var fki = 0; fki < fkList.length; fki++) {
-      var fEl = main.querySelector('[data-focus-key="' + cssEscape(fkList[fki]) + '"]');
+      var fEl = focusRoot.querySelector('[data-focus-key="' + cssEscape(fkList[fki]) + '"]') ||
+        document.querySelector('[data-focus-key="' + cssEscape(fkList[fki]) + '"]');
       if (fEl) {
         try { fEl.focus({ preventScroll: true }); } catch (err) { try { fEl.focus(); } catch (e2) {} }
         break;
@@ -3909,6 +3975,7 @@ document.addEventListener('click', async function(e){
     if (a === 'download-update') { await downloadUpdateFromUi(); return; }
     if (a === 'toggle-close-to-tray') { await setDesktopChoice('closeToTray', !desktopState().closeToTray); return; }
     if (a === 'toggle-global-shortcut') { await setDesktopChoice('globalShortcut', !desktopState().globalShortcut); return; }
+    if (a === 'set-naming-mode') { await setNamingModeChoice(act.dataset.kind, act.dataset.val); return; }
     if (a === 'shortcut-record') { await startShortcutRecording(); return; }
     if (a === 'shortcut-reset') { await resetDesktopShortcut(); return; }
     if (a === 'restart-install') { toast('请关闭软件后运行下载好的安装包完成更新'); return; }
@@ -4351,6 +4418,51 @@ window.__pst = {
   stateRecent: function(){ return S.state ? S.state.recent : []; },
   stateActive: function(){ return S.state ? S.state.activeProject : null; },
   stateRules: function(){ return S.state ? S.state.rules : null; },
+  stateNamingMode: function(){ return namingModeState(); },
+  namingModeDom: function(){
+    var card = document.querySelector('[data-naming-mode-card]');
+    if (!card) return null;
+    function readGroup(kind, key){
+      var row = card.querySelector('[data-naming-row="' + key + '"]');
+      if (!row) return null;
+      var group = row.querySelector('[data-naming-mode-group]');
+      var btns = Array.prototype.slice.call(row.querySelectorAll('[data-act="set-naming-mode"]')).map(function(b){
+        return {
+          kind: b.dataset.kind || '',
+          val: b.dataset.val || '',
+          text: b.textContent.trim(),
+          pressed: b.getAttribute('aria-pressed') === 'true',
+          tag: b.tagName || '',
+          type: b.getAttribute('type') || '',
+          disabled: !!b.disabled,
+          tabIndex: b.tabIndex,
+          focused: document.activeElement === b,
+          focusKey: b.getAttribute('data-focus-key') || ''
+        };
+      });
+      var cur = row.querySelector('[data-naming-mode-current]');
+      return {
+        present: true,
+        key: key,
+        role: group ? (group.getAttribute('role') || '') : '',
+        ariaLabel: group ? (group.getAttribute('aria-label') || '') : '',
+        buttons: btns,
+        current: cur ? cur.textContent.trim() : '',
+        text: row.textContent
+      };
+    }
+    return {
+      present: true,
+      text: card.textContent,
+      engineering: readGroup('engineering', 'namingModeEngineering'),
+      output: readGroup('output', 'namingModeOutput')
+    };
+  },
+  async setNamingMode(kind, val){
+    await setNamingModeChoice(kind, val);
+    var modes = namingModeState();
+    return kind === 'output' ? modes.output : modes.engineering;
+  },
   stateDemo: function(){ return S.state ? S.state.demo : null; },
   stateDefaults: function(){ return S.state ? { defaultAuthor:S.state.config.defaultAuthor, defaultResolution:S.state.config.defaultResolution } : null; },
   firstRun: function(){ return S.state ? S.state.onboardingCompleted : null; },
