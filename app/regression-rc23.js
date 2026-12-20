@@ -2245,6 +2245,82 @@ async function runRegression(ctx) {
       fs.appendFileSync(ledgerFileOf(p101), JSON.stringify({ v: 1, id: watchId, at: Date.now(), type: 'update', host: 'desktop', targetId: ids.oFinalId, patch: { status: 'final', note: '外部追加台账备注' } }) + '\n', 'utf8');
       const watchSeen = await waitJs('(function(){var d=window.__pst.detailOutputKeys();var o=d.filter(function(x){return x.key===' + JSON.stringify(fullIn(p101, rels.finalRel)) + ';})[0];return !!o&&o.status==="final"&&o.note==="外部追加台账备注";})()', 8000);
       check(watchSeen, '外部追加台账事件经 watcher 自动刷新详情（状态/备注同步）', JSON.stringify(await js('(function(){var d=window.__pst.detailOutputKeys();var o=d.filter(function(x){return x.key===' + JSON.stringify(fullIn(p101, rels.finalRel)) + ';})[0];return o?{st:o.status,n:o.note}:null;})()')));
+
+      /* J. 路径型台账查找与展示口径一致：重复确认取最新记录，pending 仍拒绝 */
+      const dupFileFull = fullIn(p101, rels.dupFinalRel);
+      const beforePathSt = ledgerLinesOf(p101).length;
+      const pathSt = await apiCall('window.api.setOutputStatus(' + JSON.stringify({ projectPath: p101, outputRelPath: rels.dupFinalRel, status: 'delivered' }) + ')');
+      const pathStEvs = addedEvents(p101, beforePathSt);
+      const pathStEv = pathStEvs[0];
+      const pathStRow = byKey(pathSt && pathSt.detail && pathSt.detail.outputs, dupFileFull);
+      check(!!pathSt && pathSt.ok === true && pathSt.ledgerId === ids.dFileNewId && pathSt.ledgerUpdated === true &&
+        pathStEvs.length === 1 && !!pathStEv && pathStEv.type === 'update' && pathStEv.targetId === ids.dFileNewId && !!pathStEv.patch && pathStEv.patch.status === 'delivered' &&
+        !pathStEvs.some(e => e && e.targetId === ids.dFileOldId) &&
+        !!pathStRow && pathStRow.ledgerId === ids.dFileNewId && pathStRow.status === 'delivered',
+        '路径型 resolveOutputTarget（outputRelPath）改状态命中最新重复确认记录，不改旧记录',
+        pathStEv && JSON.stringify({ lid: pathSt.ledgerId, t: pathStEv.targetId, p: pathStEv.patch, row: pathStRow && { lid: pathStRow.ledgerId, st: pathStRow.status } }));
+
+      const dupPathNote = '路径兜底备注 ' + Date.now();
+      const dupFileRelKey = path.relative(ledgerRoot, dupFileFull).replace(/\//g, '\\');
+      const beforePathNote = ledgerLinesOf(p101).length;
+      const pathNote = await apiCall('window.api.saveOutputNote(' + JSON.stringify({ projectPath: p101, filePath: dupFileFull, note: dupPathNote }) + ')');
+      const pathNoteEvs = addedEvents(p101, beforePathNote);
+      const pathNoteEv = pathNoteEvs[0];
+      const dPathNote = await detailOf(p101);
+      const pathNoteRow = byKey(dPathNote && dPathNote.outputs, dupFileFull);
+      const cfgPathNote = ctx.readConfig();
+      const cfgPathNoteHit = !!(cfgPathNote && cfgPathNote.outputNotes && Object.keys(cfgPathNote.outputNotes).some(k => k.toLowerCase() === dupFileRelKey.toLowerCase() && cfgPathNote.outputNotes[k] === dupPathNote));
+      check(!!pathNote && pathNote.ok === true && pathNote.ledgerUpdated === true && String(pathNote.key || '').toLowerCase() === dupFileRelKey.toLowerCase() &&
+        pathNoteEvs.length === 1 && !!pathNoteEv && pathNoteEv.type === 'update' && pathNoteEv.targetId === ids.dFileNewId && !!pathNoteEv.patch && pathNoteEv.patch.note === dupPathNote &&
+        !pathNoteEvs.some(e => e && e.targetId === ids.dFileOldId) &&
+        !!pathNoteRow && pathNoteRow.ledgerId === ids.dFileNewId && pathNoteRow.note === dupPathNote && pathNoteRow.status === 'delivered' && cfgPathNoteHit,
+        '路径型 matchLedgerOutputByRel（saveOutputNote 绝对路径兜底）写备注落到最新记录并双写配置，不改旧记录',
+        pathNoteEv && JSON.stringify({ u: pathNote.ledgerUpdated, t: pathNoteEv.targetId, p: pathNoteEv.patch, row: pathNoteRow && { lid: pathNoteRow.ledgerId, note: pathNoteRow.note, st: pathNoteRow.status }, cfg: cfgPathNoteHit }));
+
+      const beforePathLink = ledgerLinesOf(p101).length;
+      const pathLink = await apiCall('window.api.linkOutput(' + JSON.stringify({ projectPath: p101, outputKey: dupFileFull, sourceRelPath: rels.aeRel }) + ')');
+      const pathLinkEvs = addedEvents(p101, beforePathLink);
+      const pathLinkEv = pathLinkEvs[0];
+      const pathLinkRow = byKey(pathLink && pathLink.detail && pathLink.detail.outputs, dupFileFull);
+      check(!!pathLink && pathLink.ok === true && pathLink.ledgerId === ids.dFileNewId && pathLink.ledgerUpdated === true &&
+        pathLinkEvs.length === 1 && !!pathLinkEv && pathLinkEv.type === 'update' && pathLinkEv.targetId === ids.dFileNewId &&
+        !!pathLinkEv.patch && pathLinkEv.patch.linkedBy === 'manual' && !!pathLinkEv.patch.source && pathLinkEv.patch.source.relPath === rels.aeRel &&
+        !pathLinkEvs.some(e => e && e.targetId === ids.dFileOldId) &&
+        !!pathLinkRow && pathLinkRow.ledgerId === ids.dFileNewId && pathLinkRow.source && pathLinkRow.source.linkedBy === 'manual',
+        '路径型 resolveOutputTarget（绝对 outputKey）手动关联命中最新重复确认记录，不改旧记录',
+        pathLinkEv && JSON.stringify({ lid: pathLink.ledgerId, t: pathLinkEv.targetId, lb: pathLinkEv.patch && pathLinkEv.patch.linkedBy, row: pathLinkRow && { lid: pathLinkRow.ledgerId, lb: pathLinkRow.source && pathLinkRow.source.linkedBy } }));
+
+      const dupSeqFrameRel = rels.dupSeqDir + '/' + rels.dupSeqPrefix + '0001.png';
+      const beforeSeqPathSt = ledgerLinesOf(p101).length;
+      const seqPathSt = await apiCall('window.api.setOutputStatus(' + JSON.stringify({ projectPath: p101, outputRelPath: dupSeqFrameRel, status: 'delivered' }) + ')');
+      const seqPathStEvs = addedEvents(p101, beforeSeqPathSt);
+      const seqPathStEv = seqPathStEvs[0];
+      const seqPathStRow = byKey(seqPathSt && seqPathSt.detail && seqPathSt.detail.outputs, 'ledger:' + ids.dSeqNewId);
+      check(!!seqPathSt && seqPathSt.ok === true && seqPathSt.ledgerId === ids.dSeqNewId && seqPathSt.ledgerUpdated === true &&
+        seqPathStEvs.length === 1 && !!seqPathStEv && seqPathStEv.type === 'update' && seqPathStEv.targetId === ids.dSeqNewId &&
+        !!seqPathStEv.patch && seqPathStEv.patch.status === 'delivered' && !seqPathStEvs.some(e => e && e.targetId === ids.dSeqOldId) &&
+        !!seqPathStRow && seqPathStRow.ledgerId === ids.dSeqNewId && seqPathStRow.status === 'delivered',
+        '同 dir+prefix 序列重复确认路径型改状态命中最新记录，不改旧记录',
+        seqPathStEv && JSON.stringify({ lid: seqPathSt.ledgerId, t: seqPathStEv.targetId, p: seqPathStEv.patch, row: seqPathStRow && { lid: seqPathStRow.ledgerId, st: seqPathStRow.status } }));
+
+      const seqPathLinkFull = fullIn(p101, dupSeqFrameRel);
+      const beforeSeqPathLink = ledgerLinesOf(p101).length;
+      const seqPathLink = await apiCall('window.api.linkOutput(' + JSON.stringify({ projectPath: p101, outputKey: seqPathLinkFull, sourceRelPath: rels.c4dRel }) + ')');
+      const seqPathLinkEvs = addedEvents(p101, beforeSeqPathLink);
+      const seqPathLinkEv = seqPathLinkEvs[0];
+      check(!!seqPathLink && seqPathLink.ok === true && seqPathLink.ledgerId === ids.dSeqNewId && seqPathLink.ledgerUpdated === true &&
+        seqPathLinkEvs.length === 1 && !!seqPathLinkEv && seqPathLinkEv.type === 'update' && seqPathLinkEv.targetId === ids.dSeqNewId &&
+        !!seqPathLinkEv.patch && seqPathLinkEv.patch.linkedBy === 'manual' && !seqPathLinkEvs.some(e => e && e.targetId === ids.dSeqOldId),
+        '同 dir+prefix 序列重复确认绝对路径手动关联命中最新记录，不改旧记录',
+        seqPathLinkEv && JSON.stringify({ lid: seqPathLink.ledgerId, t: seqPathLinkEv.targetId, lb: seqPathLinkEv.patch && seqPathLinkEv.patch.linkedBy }));
+
+      const beforePathPend = ledgerLinesOf(p101).length;
+      const pathPendSt = await apiCall('window.api.setOutputStatus(' + JSON.stringify({ projectPath: p101, outputRelPath: rels.staleRel, status: 'final' }) + ')');
+      const pathPendLink = await apiCall('window.api.linkOutput(' + JSON.stringify({ projectPath: p101, outputKey: fullIn(p101, rels.staleRel), sourceRelPath: rels.aeRel }) + ')');
+      check(!!pathPendSt && pathPendSt.ok === false && /尚未确认落盘/.test(pathPendSt.error || '') &&
+        !!pathPendLink && pathPendLink.ok === false && /尚未确认落盘/.test(pathPendLink.error || '') &&
+        ledgerLinesOf(p101).length === beforePathPend,
+        '路径兜底仍匹配 pending 并拒绝状态/关联且零写入', JSON.stringify({ st: pathPendSt && pathPendSt.error, link: pathPendLink && pathPendLink.error, lines: ledgerLinesOf(p101).length + ' vs ' + beforePathPend }));
     }
 
   } catch (e) {

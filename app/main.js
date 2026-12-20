@@ -2099,24 +2099,32 @@ function ledgerOutputItemById(fold, id) {
 function matchLedgerOutputByRel(fold, relLower) {
   if (!fold || !relLower) return null;
   const items = fold.items || [];
-  for (const it of items) {
+  // 与 mergeLedgerIntoOutputs 展示口径一致：同路径 / 同序列重复确认时取折叠顺序中
+  // 最后一条匹配的 confirmed；仅存在 pending 时仍返回 pending，供调用方拒绝未确认记录。
+  let pendingMatch = null;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
     if (!it || it.type !== 'output' || !it.produced) continue;
     const p = it.produced;
+    let matched = false;
     if (p.kind === 'file') {
       const r = ledgerCore.validateRelPath(p.relPath);
-      if (r && r.toLowerCase() === relLower) return it;
+      matched = !!(r && r.toLowerCase() === relLower);
     } else if (p.kind === 'sequence') {
       const dirRel = ledgerCore.validateRelPath(p.dir);
       if (!dirRel) continue;
       const dl = dirRel.toLowerCase();
-      if (relLower.indexOf(dl + '/') !== 0) continue;
-      const rest = relLower.slice(dl.length + 1);
-      if (!rest || rest.indexOf('/') >= 0) continue;
-      const prefixLower = String(p.prefix || '').toLowerCase();
-      if (prefixLower && rest.indexOf(prefixLower) === 0) return it;
+      if (relLower.indexOf(dl + '/') === 0) {
+        const rest = relLower.slice(dl.length + 1);
+        const prefixLower = String(p.prefix || '').toLowerCase();
+        matched = !!(rest && rest.indexOf('/') < 0 && prefixLower && rest.indexOf(prefixLower) === 0);
+      }
     }
+    if (!matched) continue;
+    if (it.state === 'confirmed') return it;
+    if (!pendingMatch) pendingMatch = it;
   }
-  return null;
+  return pendingMatch;
 }
 
 /* 纯扫描产出（无台账事件）：真实文件、位于项目内。 */
