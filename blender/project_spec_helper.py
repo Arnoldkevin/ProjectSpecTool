@@ -977,6 +977,13 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
                 self.report({"ERROR"}, f"保存失败：{fn}（{exc}）")
                 return {"CANCELLED"}
 
+            # 台账 2A：保存成功后追加 save 事件（source 取保存前的旧工程；失败不影响保存）
+            try:
+                old_src = core.get_ledger_source_for_fullpath(proj["path"], old_fp, "Blender") if old_fp else None
+                core.append_ledger_save_event(proj["path"], props.save_mode, old_src, target)
+            except Exception:
+                pass
+
             author_val = (props.author or "").strip()
             if author_val:
                 cfg = core.load_global_config()
@@ -1147,6 +1154,14 @@ class PST_OT_ApplyRenderPath(bpy.types.Operator):
                 props.status_text = f"输出失败：{final_name}"
                 self.report({"ERROR"}, f"写入渲染路径失败：{exc}")
                 return {"CANCELLED"}
+
+            # 台账 2A：渲染路径写入成功后追加 output pending（取不到当前工程来源则不写；失败不影响写入）
+            try:
+                cur_fp = bpy.data.filepath or ""
+                src = core.get_ledger_source_for_fullpath(proj["path"], cur_fp, "Blender") if cur_fp else None
+                core.append_ledger_output_event(proj["path"], "blender_render", src, target_dir, prefix)
+            except Exception:
+                pass
 
             msg = f"已写入渲染路径：{prefix}"
             if updated_nodes > 0:

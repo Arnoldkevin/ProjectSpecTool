@@ -823,6 +823,222 @@ def get_rel_path_in_project(proj_path, file_path):
     return full.replace("/", "\\")
 
 
+# ------------------------------------------------------------------
+# 产出关联 / 台账 2A：<项目根>/.project_ledger.ndjson
+# 只追加事件（UTF-8 无 BOM、LF、紧凑 JSON 一行一条）；任何失败都吞掉，
+# 绝不阻断保存 / 渲染路径写入 / 反馈。Ctrl+S（_on_save_post）不写台账。
+# ------------------------------------------------------------------
+LEDGER_FILE = ".project_ledger.ndjson"
+LEDGER_VERSION = 1
+
+
+def _ledger_now_ms():
+    return int(time.time() * 1000)
+
+
+def _ledger_new_id(at_ms, host):
+    try:
+        rnd = os.urandom(4).hex()
+    except Exception:
+        rnd = "%08x" % int((time.time() * 1000000) & 0xffffffff)
+    return "%d-%s-%s" % (int(at_ms), host, rnd)
+
+
+def _ledger_ext(name):
+    ext = os.path.splitext(str(name or ""))[1].lstrip(".").lower()
+    return ext if re.match(r"^[a-z0-9]{1,12}$", ext or "") else ""
+
+
+def _ledger_rel_path(proj_path, full_path):
+    try:
+        if not proj_path or not full_path:
+            return ""
+        root = os.path.normpath(str(proj_path)).rstrip("\\/")
+        full = os.path.normpath(str(full_path))
+        if not root or not full:
+            return ""
+        if not full.lower().startswith(root.lower() + os.sep):
+            return ""
+        rel = full[len(root) + 1:].replace("\\", "/")
+        segs = rel.split("/")
+        if not segs:
+            return ""
+        for s in segs:
+            if (not s) or s in (".", "..") or ":" in s:
+                return ""
+        return rel
+    except Exception:
+        return ""
+
+
+def _ledger_file_produced(proj_path, full_path):
+    try:
+        if not full_path or not os.path.isfile(full_path):
+            return None
+        rel = _ledger_rel_path(proj_path, full_path)
+        if not rel:
+            return None
+        st = os.stat(full_path)
+        size = int(st.st_size)
+        mtime_ms = int(round(st.st_mtime * 1000))
+        out = {"kind": "file", "relPath": rel}
+        ext = _ledger_ext(rel)
+        if ext:
+            out["ext"] = ext
+        out["size"] = size
+        out["mtimeMs"] = mtime_ms
+        out["fp"] = {"size": size, "mtimeMs": mtime_ms}
+        return out
+    except Exception:
+        return None
+
+
+def _ledger_source_content_from_filename(file_name):
+    try:
+        base = re.sub(r"\.blend\d*$", "", str(file_name or ""), flags=re.IGNORECASE)
+        m = re.match(r"^.+?_CG_(.+?)_(?:V\d+|VF)", base, flags=re.IGNORECASE)
+        if m:
+            return m.group(1)
+        try:
+            sp = parse_simple_name(base)
+            if sp:
+                return sp["content"]
+        except Exception:
+            pass
+        return re.sub(r"_V\d+(_\d+)?.*$", "", base, flags=re.IGNORECASE)
+    except Exception:
+        return ""
+
+
+def get_ledger_source_for_fullpath(proj_path, full_path, kind="Blender"):
+    try:
+        rel = _ledger_rel_path(proj_path, full_path)
+        if not rel:
+            return None
+        file_name = os.path.basename(str(full_path or ""))
+        content_name = _ledger_source_content_from_filename(file_name)
+        draft_name = "00_测试草稿"
+        try:
+            rules = load_spec_rules()
+            draft_name = (rules.get("scanRoots") or {}).get("draftFolderName") or draft_name
+        except Exception:
+            pass
+        try:
+            version = parse_version_label(file_name, rel, draft_name)
+        except Exception:
+            version = ""
+        return {
+            "relPath": rel,
+            "kind": kind,
+            "contentName": content_name or "",
+            "version": version or "",
+        }
+    except Exception:
+        return None
+
+
+def _ledger_append_events(proj_path, events):
+    try:
+        if not proj_path or not events:
+            return False
+        root_name = os.path.basename(str(proj_path).rstrip("\\/"))
+        if not (
+            os.path.isfile(os.path.join(proj_path, ".project_spec.json"))
+            or re.match(r"^P\d+_\d{8}_", root_name)
+        ):
+            return False
+        ledger_path = os.path.join(proj_path, LEDGER_FILE)
+        prefix = ""
+        if os.path.isfile(ledger_path) and os.path.getsize(ledger_path) > 0:
+            with open(ledger_path, "rb") as rf:
+                rf.seek(-1, os.SEEK_END)
+                if rf.read(1) != b"\n":
+                    prefix = "\n"
+        payload = prefix + "".join(
+            json.dumps(e, ensure_ascii=False, separators=(",", ":")) + "\n"
+            for e in events if e
+        )
+        if payload == prefix:
+            return False
+        with open(ledger_path, "ab") as f:
+            f.write(payload.encode("utf-8"))
+        return True
+    except Exception:
+        return False
+
+
+def _ledger_make_save_event(proj_path, save_mode, source, target_path):
+    try:
+        produced = _ledger_file_produced(proj_path, target_path)
+        if not produced:
+            return None
+        at_ms = _ledger_now_ms()
+        return {
+            "v": LEDGER_VERSION,
+            "id": _ledger_new_id(at_ms, "blender"),
+            "at": at_ms,
+            "type": "save",
+            "host": "blender",
+            "saveMode": save_mode,
+            "namingMode": get_current_naming_mode("engineering"),
+            "source": source if source else None,
+            "produced": produced,
+            "note": "",
+        }
+    except Exception:
+        return None
+
+
+def _ledger_make_output_event(proj_path, action, source, target_dir, prefix):
+    try:
+        if not source:
+            return None
+        dir_rel = _ledger_rel_path(proj_path, target_dir)
+        if not dir_rel:
+            return None
+        prefix_name = os.path.basename(str(prefix or "").rstrip("\\/"))
+        if not prefix_name or prefix_name in (".", "..") or any(c in prefix_name for c in "\\/:"):
+            return None
+        at_ms = _ledger_now_ms()
+        return {
+            "v": LEDGER_VERSION,
+            "id": _ledger_new_id(at_ms, "blender"),
+            "at": at_ms,
+            "type": "output",
+            "host": "blender",
+            "action": action,
+            "state": "pending",
+            "namingMode": get_current_naming_mode("output"),
+            "source": source,
+            "produced": {"kind": "sequence", "dir": dir_rel, "prefix": prefix_name},
+            "status": "",
+            "note": "",
+            "linkedBy": "auto",
+        }
+    except Exception:
+        return None
+
+
+def append_ledger_save_event(proj_path, save_mode, source, target_path):
+    try:
+        evt = _ledger_make_save_event(proj_path, save_mode, source, target_path)
+        if not evt:
+            return False
+        return _ledger_append_events(proj_path, [evt])
+    except Exception:
+        return False
+
+
+def append_ledger_output_event(proj_path, action, source, target_dir, prefix):
+    try:
+        evt = _ledger_make_output_event(proj_path, action, source, target_dir, prefix)
+        if not evt:
+            return False
+        return _ledger_append_events(proj_path, [evt])
+    except Exception:
+        return False
+
+
 def load_project_notes(proj_path):
     notes_path = os.path.join(proj_path, ".project_notes.json")
     if os.path.exists(notes_path):

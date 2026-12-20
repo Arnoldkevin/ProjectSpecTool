@@ -52,6 +52,245 @@
         f.close();
     }
 
+    /* ---------- 产出关联 / 台账 2A：<项目根>/.project_ledger.ndjson ----------
+     * 只追加事件（UTF-8 无 BOM、LF、紧凑 JSON 一行一条）；任何失败都吞掉，
+     * 绝不阻断保存 / 入队 / 反馈；原生 Ctrl+S 不经过这里，不记录。 */
+    var LEDGER_FILE_NAME = ".project_ledger.ndjson";
+
+    function serializeCompactJson(val) {
+        if (val === null || val === undefined) return "null";
+        var t = typeof val;
+        if (t === "boolean") return val ? "true" : "false";
+        if (t === "number") return isFinite(val) ? String(val) : "null";
+        if (t === "string") return '"' + jsonEscape(val) + '"';
+        if (val instanceof Array) {
+            var arr = [];
+            for (var i = 0; i < val.length; i++) arr.push(serializeCompactJson(val[i]));
+            return "[" + arr.join(",") + "]";
+        }
+        var parts = [];
+        for (var k in val) {
+            if (Object.prototype.hasOwnProperty.call(val, k) && val[k] !== undefined) {
+                parts.push('"' + jsonEscape(k) + '":' + serializeCompactJson(val[k]));
+            }
+        }
+        return "{" + parts.join(",") + "}";
+    }
+
+    function ledgerNowMs() {
+        return (new Date()).getTime();
+    }
+
+    function ledgerNewId(atMs, host) {
+        var rnd = "";
+        for (var i = 0; i < 8; i++) {
+            rnd += Math.floor(Math.random() * 16).toString(16);
+        }
+        return String(atMs) + "-" + host + "-" + rnd;
+    }
+
+    function ledgerRelPath(projPath, fullPath) {
+        var root = normalizePath(projPath).replace(/\/+$/, "");
+        var full = normalizePath(fullPath);
+        if (!root || !full) return "";
+        if (full.toLowerCase().indexOf(root.toLowerCase() + "/") !== 0) return "";
+        var rel = full.substring(root.length + 1);
+        var segs = rel.split("/");
+        if (!segs.length) return "";
+        for (var i = 0; i < segs.length; i++) {
+            var s = segs[i];
+            if (!s || s === "." || s === ".." || s.indexOf(":") >= 0) return "";
+        }
+        return rel;
+    }
+
+    function ledgerExtOf(relOrName) {
+        var s = String(relOrName || "");
+        var base = s.substring(Math.max(s.lastIndexOf("/"), s.lastIndexOf("\\")) + 1);
+        var dot = base.lastIndexOf(".");
+        if (dot <= 0 || dot >= base.length - 1) return "";
+        var ext = base.substring(dot + 1).toLowerCase();
+        if (!/^[a-z0-9]{1,12}$/.test(ext)) return "";
+        return ext;
+    }
+
+    function ledgerDecodeName(fileObj) {
+        if (!fileObj) return "";
+        try { return safeDecodeUri(fileObj.name || ""); } catch (e1) { return String(fileObj.name || ""); }
+    }
+
+    function ledgerStatFile(fileObj, fallbackAt) {
+        var size = 0;
+        var mtimeMs = fallbackAt || ledgerNowMs();
+        try {
+            var len = Number(fileObj.length);
+            if (isFinite(len) && len >= 0) size = Math.floor(len);
+        } catch (e1) {}
+        try {
+            var md = fileObj.modified;
+            if (md && md.getTime) {
+                var t = md.getTime();
+                if (isFinite(t) && t > 0) mtimeMs = t;
+            }
+        } catch (e2) {}
+        return { size: size, mtimeMs: mtimeMs };
+    }
+
+    function parseAeContentFromFileName(fileName) {
+        var nm = safeDecodeUri(String(fileName || "")).replace(/\.aep$/i, "");
+        var m = nm.match(/^.+?_AE_(.+?)_(?:VF|V\d{2}(?:_\d{2})?)(?:_.*)?$/i);
+        if (m && trimStr(m[1])) return m[1];
+        var sp = parseSimpleName(nm);
+        if (sp) return sp.content;
+        return nm.replace(/_V\d+(_\d+)?.*$/i, "");
+    }
+
+    function ledgerBuildSource(projPath, aepFile) {
+        try {
+            if (!aepFile) return null;
+            var full = "";
+            try { full = aepFile.fsName || ""; } catch (e0) { full = ""; }
+            if (!full) return null;
+            var rel = ledgerRelPath(projPath, full);
+            if (!rel) return null;
+            var fileName = ledgerDecodeName(aepFile);
+            var contentName = parseAeContentFromFileName(fileName);
+            var version = "已保存";
+            try { version = parseAeVersionLabel(fileName, rel); } catch (eV) { version = "已保存"; }
+            return {
+                relPath: rel,
+                kind: "AE",
+                contentName: contentName || "",
+                version: version || ""
+            };
+        } catch (eSrc) {
+            return null;
+        }
+    }
+
+    function ledgerProducedFile(projPath, fileObj) {
+        try {
+            if (!fileObj) return null;
+            var full = fileObj.fsName || "";
+            var rel = ledgerRelPath(projPath, full);
+            if (!rel) return null;
+            var stat = ledgerStatFile(fileObj);
+            var out = { kind: "file", relPath: rel };
+            var ext = ledgerExtOf(rel);
+            if (ext) out.ext = ext;
+            var size = Math.floor(Number(stat.size) || 0);
+            var mt = Math.round(Number(stat.mtimeMs) || 0);
+            out.size = size;
+            out.mtimeMs = mt;
+            out.fp = { size: size, mtimeMs: mt };
+            return out;
+        } catch (eProd) {
+            return null;
+        }
+    }
+
+    function ledgerIsStandardRoot(root) {
+        try {
+            if (!root) return false;
+            if ((new File(root + "/.project_spec.json")).exists) return true;
+            var nm = root.substring(root.lastIndexOf("/") + 1);
+            return /^P\d+_\d{8}_/.test(nm);
+        } catch (eStd) {
+            return false;
+        }
+    }
+
+    function appendLedgerEvents(projPath, events) {
+        if (!projPath || !events || !events.length) return false;
+        try {
+            var root = normalizePath(projPath).replace(/\/+$/, "");
+            if (!root) return false;
+            if (!ledgerIsStandardRoot(root)) return false;
+            var ledgerPath = root + "/" + LEDGER_FILE_NAME;
+            var prefix = "";
+            try {
+                var oldFile = new File(ledgerPath);
+                if (oldFile.exists) {
+                    oldFile.encoding = "UTF-8";
+                    if (oldFile.open("r")) {
+                        var oldText = oldFile.read();
+                        oldFile.close();
+                        if (oldText && oldText.length && oldText.charAt(oldText.length - 1) !== "\n") prefix = "\n";
+                    } else {
+                        try { oldFile.close(); } catch (eClose) {}
+                    }
+                }
+            } catch (eReadOld) {
+                prefix = "";
+            }
+            var payload = prefix;
+            for (var i = 0; i < events.length; i++) {
+                if (!events[i]) continue;
+                payload += serializeCompactJson(events[i]) + "\n";
+            }
+            if (payload === prefix) return false;
+            var f = new File(ledgerPath);
+            f.encoding = "UTF-8";
+            if (!f.open("a")) return false;
+            f.write(payload);
+            f.close();
+            return true;
+        } catch (eLedger) {
+            return false;
+        }
+    }
+
+    function ledgerBuildSaveEvent(projPath, mode, source, targetFile) {
+        try {
+            var produced = ledgerProducedFile(projPath, targetFile);
+            if (!produced) return null;
+            var at = ledgerNowMs();
+            return {
+                v: 1,
+                id: ledgerNewId(at, "ae"),
+                at: at,
+                type: "save",
+                host: "ae",
+                saveMode: mode,
+                namingMode: getEngineeringNamingMode(),
+                source: source || null,
+                produced: produced,
+                note: ""
+            };
+        } catch (eB) {
+            return null;
+        }
+    }
+
+    function ledgerBuildOutputEvent(projPath, action, source, fullOutputPath) {
+        try {
+            if (!source) return null;
+            var rel = ledgerRelPath(projPath, fullOutputPath);
+            if (!rel) return null;
+            var produced = { kind: "file", relPath: rel };
+            var ext = ledgerExtOf(rel);
+            if (ext) produced.ext = ext;
+            var at = ledgerNowMs();
+            return {
+                v: 1,
+                id: ledgerNewId(at, "ae"),
+                at: at,
+                type: "output",
+                host: "ae",
+                action: action,
+                state: "pending",
+                namingMode: getOutputNamingMode(),
+                source: source,
+                produced: produced,
+                status: "",
+                note: "",
+                linkedBy: "auto"
+            };
+        } catch (eB2) {
+            return null;
+        }
+    }
+
     function parseJsonSafe(raw) {
         if (!raw) return null;
         try {
@@ -2349,6 +2588,12 @@
                     try { syncCurrentNoteBeforeAction(p, oldRel, false); } catch (eSyncAep) {}
                 }
 
+                // 台账：保存前工程作为 source（保存后 app.project.file 已指向新文件）
+                var ledgerSourceBefore = null;
+                try {
+                    if (app.project && app.project.file) ledgerSourceBefore = ledgerBuildSource(p.path, app.project.file);
+                } catch (eLedgerSrc) { ledgerSourceBefore = null; }
+
                 try {
                     app.project.save(outFile);
                 } catch (eSave) {
@@ -2363,6 +2608,10 @@
                     setActionBusy(false);
                     return;
                 }
+                try {
+                    var ledgerSaveEvt = ledgerBuildSaveEvent(p.path, mode, ledgerSourceBefore, outFile);
+                    if (ledgerSaveEvt) appendLedgerEvents(p.path, [ledgerSaveEvt]);
+                } catch (eLedgerSave) {}
 
                 lastSyncedAepPath = currentAepPathKey();
                 try { reportCurrentEngineering(true); } catch (eStatusSaveAep2) {}
@@ -2636,6 +2885,12 @@
                 app.project.renderQueue.showWindow(true);
                 var renderDirLabel = formatDirLabelForProject(p.path, folderObj.fsName, true);
                 if (setSuccess) {
+                    try {
+                        var ledgerSrcRen = null;
+                        if (app.project && app.project.file) ledgerSrcRen = ledgerBuildSource(p.path, app.project.file);
+                        var ledgerOutEvt = ledgerBuildOutputEvent(p.path, mode, ledgerSrcRen, folderObj.fsName + sep + finalFileName);
+                        if (ledgerOutEvt) appendLedgerEvents(p.path, [ledgerOutEvt]);
+                    } catch (eLedgerOut) {}
                     setFeedback("success", "【已加入渲染队列】" + finalFileName + "\n目录：" + (renderDirLabel || "（未知目录）") + " · " + getDateTimeSecStr() + "（请核对格式后点渲染）");
                     txtStatus.text = "已加入渲染队列，请核对格式后点渲染：\n" + finalFileName;
                 } else {
