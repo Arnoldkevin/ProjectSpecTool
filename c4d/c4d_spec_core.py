@@ -2016,11 +2016,11 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self._tree_loaded_key = ""
         self._tree_loaded_star = ""
         self._tree_loaded_note = ""
+        self._manual_proj_path = ""
+        self._popup_note_target = None
         self._preview_key = None
-        try:
-            self._applied_config_sig = current_config_signature()
-        except Exception:
-            self._applied_config_sig = None
+        # 配置签名只在真正完成一次 refresh_state 后推进（CreateLayout/Timer 刷新都会写入）
+        self._applied_config_sig = None
 
     def DestroyWindow(self):
         # 面板关闭：停止 400ms 轮询并清理本宿主「当前打开工程」状态
@@ -2267,12 +2267,10 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
     def _refresh_if_config_changed(self):
         """比对配置签名；桌面端切换项目根目录/改配置后自动刷新状态与重映射。"""
         sig = current_config_signature()
-        if self._applied_config_sig is None:
-            self._applied_config_sig = sig
+        if self._applied_config_sig is not None and sig == self._applied_config_sig:
             return False
-        if sig == self._applied_config_sig:
-            return False
-        self.refresh_state(preserve_note_edit=True)
+        # 只有真正执行 refresh_state 并成功走到末尾时才推进签名；异常时保留旧签名下次重试
+        self.refresh_state(preserve_note_edit=bool(self._applied_config_sig is not None))
         return True
 
     def _ensure_config_fresh(self):
@@ -2280,6 +2278,27 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             return self._refresh_if_config_changed()
         except Exception:
             return False
+
+    def _save_cfg_field_and_mark_applied(self, field, value):
+        """写入单个配置字段并更新内存 cfg；仅当其它字段与界面已应用状态一致时才推进配置签名。
+
+        若保存期间外部已改了 projectsRoot/lastProjectPath 等其它字段，不吞掉新签名，
+        留给下一次 Timer / 动作前刷新按根目录切换逻辑处理。
+        """
+        applied_cfg = dict(self.cfg) if isinstance(self.cfg, dict) else {}
+        latest = load_global_config()
+        latest[field] = value
+        save_global_config(latest)
+        ui_cfg = dict(applied_cfg)
+        ui_cfg[field] = value
+        self.cfg = ui_cfg
+        latest_rest = {k: v for k, v in latest.items() if k != field}
+        applied_rest = {k: v for k, v in applied_cfg.items() if k != field}
+        if latest_rest == applied_rest:
+            try:
+                self._applied_config_sig = current_config_signature()
+            except Exception:
+                pass
 
     def _get_doc_rel_in_proj(self, proj, doc):
         """当前文档相对项目的 relPath：按物理文档所属项目（旧根）为基准，避免重映射后写成绝对路径。"""
@@ -2293,14 +2312,55 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             return _get_rel_path_in_project(proj["path"], cur_full)
         return cur_full.replace("/", "\\")
 
-    def _same_note_file_key(self, old_key, new_key):
+    def _parse_note_key(self, key):
+        if not key or "|" not in key:
+            return "", ""
+        proj, rel = key.split("|", 1)
+        return proj, rel
+
+    def _note_key_can_migrate(self, old_key, new_key, root_path=None):
+        """未保存备注基线 key 是否可从 old 迁到 new：同项目同 rel，或旧项目在当前根下重映射到新项目同 rel。"""
         if old_key == new_key:
             return True
-        if not old_key or not new_key or "|" not in old_key or "|" not in new_key:
+        old_proj, old_rel = self._parse_note_key(old_key)
+        new_proj, new_rel = self._parse_note_key(new_key)
+        if not old_proj or not new_proj or not old_rel or old_rel != new_rel:
             return False
-        old_rel = old_key.split("|", 1)[1]
-        new_rel = new_key.split("|", 1)[1]
-        return bool(old_rel) and old_rel == new_rel
+        if _norm_path_lower(old_proj) == _norm_path_lower(new_proj):
+            return True
+        root = root_path
+        if root is None:
+            root = (self.cfg.get("projectsRoot") if isinstance(self.cfg, dict) else "") or r"D:\Project\2026"
+        mapped = find_project_in_root_matching(root, old_proj)
+        return bool(mapped and _norm_path_lower(mapped) == _norm_path_lower(new_proj))
+
+    def _note_key_belongs_to_project(self, loaded_key, proj_path, root_path=None):
+        """备注 key 是否属于目标项目（同项目或其根切换重映射后的新项目）；空 key 沿用旧行为视为可写。"""
+        if not loaded_key:
+            return True
+        old_proj, _old_rel = self._parse_note_key(loaded_key)
+        if not old_proj or not proj_path:
+            return False
+        if _norm_path_lower(old_proj) == _norm_path_lower(proj_path):
+            return True
+        root = root_path
+        if root is None:
+            root = (self.cfg.get("projectsRoot") if isinstance(self.cfg, dict) else "") or r"D:\Project\2026"
+        mapped = find_project_in_root_matching(root, old_proj)
+        return bool(mapped and _norm_path_lower(mapped) == _norm_path_lower(proj_path))
+
+    def _resolve_note_target_project_path(self, remembered_proj_path):
+        """解析弹窗记住的目标项目在当前配置下的有效路径；根切换时映射到新根，无匹配保留仍存在的外部旧项目。"""
+        if not remembered_proj_path:
+            return ""
+        root = (self.cfg.get("projectsRoot") if isinstance(self.cfg, dict) else "") or r"D:\Project\2026"
+        if not is_path_inside_dir(remembered_proj_path, root):
+            mapped = find_project_in_root_matching(root, remembered_proj_path)
+            if mapped and os.path.isdir(mapped):
+                return os.path.normpath(mapped)
+        if os.path.isdir(remembered_proj_path):
+            return os.path.normpath(remembered_proj_path)
+        return ""
 
     def _switch_tab(self, tab_idx):
         self._active_tab = tab_idx
@@ -2519,16 +2579,33 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self.refresh_state()
 
     def _on_tree_doubleclick(self, obj):
-        self._confirm_and_open_item(obj)
+        try:
+            changed = bool(self._ensure_config_fresh())
+        except Exception:
+            changed = False
+        item = obj
+        rel = (obj or {}).get("relPath", "")
+        if changed and rel:
+            # 配置变化刷新后列表可能已按新根目录重映射：按相对路径定位刷新后的行
+            item = None
+            for it in self.tree_items:
+                if (it.get("relPath", "") or "").lower() == rel.lower():
+                    item = it
+                    break
+            if item is None:
+                c4d.gui.MessageDialog("原选中的工程文件在当前根目录列表中不存在，未打开。")
+                return
+        self._confirm_and_open_item(item)
 
     def refresh_tree_list(self, keep_rel="", keep_page=False, preserve_note_edit=False):
+        old_selected_item = self._get_selected_tree_item()
         old_tree_loaded_key = self._tree_loaded_key
         old_tree_loaded_star = self._tree_loaded_star
         old_tree_loaded_note = self._tree_loaded_note
         old_tree_dirty = False
         ui_star = self._normalize_star(old_tree_loaded_star)
         ui_note = (old_tree_loaded_note or "").strip()
-        if preserve_note_edit and old_tree_loaded_key:
+        if preserve_note_edit and (old_tree_loaded_key or old_selected_item):
             try:
                 ui_star = self._normalize_star(self._idx_to_star(self.GetInt32(self.ID_TREE_STAR)))
                 ui_note = (self.GetString(self.ID_TREE_NOTE) or "").strip()
@@ -2538,20 +2615,41 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                 )
             except Exception:
                 old_tree_dirty = False
+        old_tree_proj_path, old_tree_key_rel = self._parse_note_key(old_tree_loaded_key)
+        old_tree_rel = (old_selected_item.get("relPath", "") if old_selected_item else "") or old_tree_key_rel
+        old_tree_file_name = (old_selected_item.get("fileName", "") if old_selected_item else "") or os.path.basename(old_tree_rel or "")
         proj = self._get_selected_project()
         if not proj:
             self.tree_items = []
             self._total_pages = 1
             self._tree_page = 0
-            self._tree_loaded_key = ""
-            self._tree_loaded_star = ""
-            self._tree_loaded_note = ""
             if self.tree_gui:
                 self.tree_gui.SetRoot(self.tree_items, self.tree_model, None)
                 self.tree_gui.Refresh()
             self.SetString(self.ID_TXT_PAGE, "0/0页")
+            if preserve_note_edit and old_tree_dirty:
+                # 配置变化刷新：保留用户尚未保存的列表备注/星标输入与基线 key，不静默清空
+                self._tree_loaded_key = old_tree_loaded_key
+                self._tree_loaded_star = old_tree_loaded_star
+                self._tree_loaded_note = old_tree_loaded_note
+                self.SetString(self.ID_TREE_SEL_NAME, f"未选中工程（保留未保存备注：{old_tree_file_name or '原文件'}）")
+                return
+            self._tree_loaded_key = ""
+            self._tree_loaded_star = ""
+            self._tree_loaded_note = ""
             self.SetString(self.ID_TREE_SEL_NAME, "未选中工程")
             return
+
+        root = (self.cfg.get("projectsRoot") if isinstance(self.cfg, dict) else "") or r"D:\Project\2026"
+        mapped_selection = False
+        mapped_old_rel = old_tree_rel
+        if preserve_note_edit and old_tree_rel:
+            if not old_tree_proj_path or _norm_path_lower(old_tree_proj_path) == _norm_path_lower(proj["path"]):
+                mapped_selection = True
+            else:
+                mapped_proj = find_project_in_root_matching(root, old_tree_proj_path)
+                if mapped_proj and _norm_path_lower(mapped_proj) == _norm_path_lower(proj["path"]):
+                    mapped_selection = True
 
         kw = self.GetString(self.ID_SEARCH).strip().lower()
         fmode = self.GetInt32(self.ID_FILTER_MODE)
@@ -2563,6 +2661,9 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         cur_full = self._get_doc_fullpath(doc)
         cur_rel = self._get_doc_rel_in_proj(proj, doc).lower() if cur_full else ""
         target_rel = (keep_rel or cur_rel).lower()
+        if preserve_note_edit and mapped_selection:
+            # 配置变化刷新：按切换前选中的树行（项目+rel）保留；根切换时 rel 不变、项目已映射到新根
+            target_rel = mapped_old_rel.lower()
 
         filtered = []
         match_pos = -1
@@ -2604,9 +2705,12 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                 r["selected"] = True
                 selected_item = r
                 break
-        if not selected_item and visible:
+        # 配置变化刷新时若原选中行在新列表/新根中不存在，不用其它行（尤其当前文档行）顶替
+        allow_fallback = not (preserve_note_edit and mapped_selection and old_tree_rel)
+        if not selected_item and allow_fallback and visible:
             visible[0]["selected"] = True
             selected_item = visible[0]
+        selection_missing = bool(preserve_note_edit and old_tree_rel and selected_item is None)
 
         self.tree_items = visible
         if self.tree_gui:
@@ -2620,7 +2724,8 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                 preserve_note_edit
                 and old_tree_dirty
                 and old_tree_loaded_key
-                and self._same_note_file_key(old_tree_loaded_key, new_key)
+                and selected_item.get("relPath", "").lower() == target_rel
+                and self._note_key_can_migrate(old_tree_loaded_key, new_key)
             )
             self._on_tree_select(selected_item)
             if keep_tree_ui:
@@ -2629,10 +2734,35 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                 self._tree_loaded_key = new_key
                 self._tree_loaded_star = old_tree_loaded_star
                 self._tree_loaded_note = old_tree_loaded_note
+        elif selection_missing:
+            if preserve_note_edit and old_tree_dirty:
+                # 原选中行在新根目录/当前列表不存在：保留未保存输入与基线 key，等待用户重新选择目标
+                pending_key = self._note_action_key(proj["path"], mapped_old_rel) if mapped_selection else old_tree_loaded_key
+                self._tree_loaded_key = pending_key
+                self._tree_loaded_star = old_tree_loaded_star
+                self._tree_loaded_note = old_tree_loaded_note
+                self.SetString(self.ID_TREE_SEL_NAME, f"原选中文件在当前列表未找到（保留未保存备注）：{old_tree_file_name or mapped_old_rel}")
+            else:
+                self.SetString(self.ID_TREE_SEL_NAME, "未选中工程（原选中文件不在当前列表）")
+                self.SetInt32(self.ID_TREE_STAR, 0)
+                self.SetString(self.ID_TREE_NOTE, "")
+                self._tree_loaded_key = self._note_action_key(proj["path"], mapped_old_rel) if mapped_selection else ""
+                self._tree_loaded_star = ""
+                self._tree_loaded_note = ""
+        elif preserve_note_edit and old_tree_dirty:
+            # 列表为空/未找到行但仍有未保存输入：保留内容，不静默丢弃
+            pending_key = self._note_action_key(proj["path"], mapped_old_rel) if mapped_selection else old_tree_loaded_key
+            self._tree_loaded_key = pending_key
+            self._tree_loaded_star = old_tree_loaded_star
+            self._tree_loaded_note = old_tree_loaded_note
+            self.SetString(self.ID_TREE_SEL_NAME, f"原选中文件在当前列表未找到（保留未保存备注）：{old_tree_file_name or mapped_old_rel}")
         else:
             self.SetString(self.ID_TREE_SEL_NAME, "未选中工程")
             self.SetInt32(self.ID_TREE_STAR, 0)
             self.SetString(self.ID_TREE_NOTE, "")
+            self._tree_loaded_key = ""
+            self._tree_loaded_star = ""
+            self._tree_loaded_note = ""
 
     def _normalize_star(self, star):
         return star if star in ("main", "key", "test") else ""
@@ -2783,8 +2913,8 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         rel = self._get_doc_rel_in_proj(proj, doc).lower()
         target_key = self._note_action_key(proj["path"], rel)
         if preserve_edit and ui_dirty:
-            # 配置变化刷新：保留用户尚未保存的备注/星标输入；同一文件重映射时把基线 key 对齐到新项目
-            if self._same_note_file_key(self._loaded_key, target_key):
+            # 配置变化刷新：保留用户尚未保存的备注/星标输入；仅当同一项目或物理文档项目根切换重映射时迁移基线 key
+            if self._loaded_key and self._note_key_can_migrate(self._loaded_key, target_key):
                 self._loaded_key = target_key
             return
         notes = load_project_notes(proj["path"])
@@ -2821,6 +2951,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         report_current_engineering_from_doc(doc)
         prev_sel = self._get_selected_project()
         prev_sel_path = prev_sel.get("path", "") if prev_sel else ""
+        prev_manual = self._manual_proj_path or ""
         prev_root = self.cfg.get("projectsRoot", "") if isinstance(self.cfg, dict) else ""
         self.cfg = load_global_config()
         root = self.cfg.get("projectsRoot") or r"D:\Project\2026"
@@ -2836,17 +2967,39 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         # 也加入下拉列表并按它选中，绝不回退到上一个项目。
         # 根目录切换时：当前工程仍在旧根但新根有同名/同编号项目，detected 已重映射到新根项目。
         ensure_project_listed(self.projects, detected)
-        last_path = self.cfg.get("lastProjectPath", "")
-        if last_path and not is_path_inside_dir(last_path, root):
-            last_path = find_project_in_root_matching(root, last_path) or ""
-        target = detected or last_path or ""
+        # 规则：手动选择只在配置变化刷新（且当前文档未切换）时保留；
+        # 首次加载 / 真正切文档 / 用户主动刷新 / 动作前根切换但无手动选择时，仍走自动识别与根切换重映射优先级。
+        preserve_manual = bool(preserve_note_edit and not doc_changed and prev_manual)
+        manual_mode = ""
         carried_over = False
-        if not detected and not target and prev_sel_path and root_changed:
-            # 根目录切换且桌面端清空了 lastProjectPath：沿用切换前选中项目在新根下的同名/同编号对应项目
-            remapped_sel = find_project_in_root_matching(root, prev_sel_path)
-            if remapped_sel:
-                target = remapped_sel
-                carried_over = True
+        target = ""
+        if preserve_manual:
+            manual_src = prev_manual
+            if root_changed:
+                remapped_manual = find_project_in_root_matching(root, manual_src)
+                if remapped_manual:
+                    target = remapped_manual
+                    manual_mode = "remapped"
+                else:
+                    target = manual_src
+                    manual_mode = "unmatched"
+            else:
+                target = manual_src
+                manual_mode = "kept"
+            self._manual_proj_path = target
+            ensure_project_listed(self.projects, target)
+        else:
+            self._manual_proj_path = ""
+            last_path = self.cfg.get("lastProjectPath", "")
+            if last_path and not is_path_inside_dir(last_path, root):
+                last_path = find_project_in_root_matching(root, last_path) or ""
+            target = detected or last_path or ""
+            if not detected and not target and prev_sel_path and root_changed:
+                # 根目录切换且桌面端清空了 lastProjectPath：沿用切换前选中项目在新根下的同名/同编号对应项目
+                remapped_sel = find_project_in_root_matching(root, prev_sel_path)
+                if remapped_sel:
+                    target = remapped_sel
+                    carried_over = True
         sel_idx = 0
         for idx, p in enumerate(self.projects):
             self.AddChild(self.ID_PROJ, idx + 1, p["name"])
@@ -2856,7 +3009,15 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         if sel_idx > 0:
             active_proj = self.projects[sel_idx - 1]
             self.SetString(self.ID_PREFIX, active_proj["prefix"])
-            if detected:
+            target_is_detected = bool(detected and _norm_path_lower(active_proj["path"]) == _norm_path_lower(detected))
+            if preserve_manual and not target_is_detected:
+                if manual_mode == "remapped":
+                    self.SetString(self.ID_PROJ_BADGE, "来源：手动所选项目（已按当前根目录匹配；新工程请核对）")
+                elif manual_mode == "unmatched":
+                    self.SetString(self.ID_PROJ_BADGE, "来源：手动所选项目（当前根目录未找到匹配，保留原项目；新工程请核对）")
+                else:
+                    self.SetString(self.ID_PROJ_BADGE, "来源：手动所选项目（仅当前 C4D 面板切换，不影响其他软件）")
+            elif detected:
                 if detected_remapped:
                     self.SetString(self.ID_PROJ_BADGE, "来源：本工程所属项目（已按当前根目录匹配）")
                 else:
@@ -2866,6 +3027,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             else:
                 self.SetString(self.ID_PROJ_BADGE, "来源：桌面端全局激活项目（新工程请核对）")
         else:
+            self._manual_proj_path = ""
             self.SetString(self.ID_PREFIX, "")
             if self.projects:
                 self.SetString(self.ID_PROJ_BADGE, "无全局激活项目：请先在上方选项目或点【新建】")
@@ -3064,6 +3226,8 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             det_obj = resolve_project_detection(self.cfg, find_project_from_doc(doc))
             detected = det_obj["path"] if det_obj else ""
             detected_remapped = bool(det_obj and det_obj.get("remapped"))
+            # 模态确认期间配置可能已变化（如命名模式/根目录）：重读后再计算目标文件名
+            naming_mode_now = get_current_naming_mode("engineering")
             info = compute(dlg.result)
             scene = info["name"]
             self.SetString(self.ID_SCENE, scene)
@@ -3113,21 +3277,26 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             self.SetString(self.ID_PROJ_BADGE, "来源：本工程所属项目（已识别）")
             author_val = self.GetString(self.ID_AUTHOR).strip()
             if author_val and author_val != self.cfg.get("defaultAuthor", ""):
-                self.cfg = load_global_config()
-                self.cfg["defaultAuthor"] = author_val
                 try:
-                    save_global_config(self.cfg)
-                    self._applied_config_sig = current_config_signature()
+                    self._save_cfg_field_and_mark_applied("defaultAuthor", author_val)
                 except Exception:
                     pass
 
             rel = _get_rel_path_in_project(proj["path"], target)
-            star_val = self._idx_to_star(self.GetInt32(self.ID_CUR_STAR))
-            ui_note_raw = (self.GetString(self.ID_CUR_NOTE) or "").strip()
-            loaded_note_trim = (self._loaded_note or "").strip()
-            note_str = "" if ui_note_raw == loaded_note_trim else ui_note_raw
+            owner_ok = self._note_key_belongs_to_project(self._loaded_key, proj["path"])
+            if owner_ok:
+                star_val = self._idx_to_star(self.GetInt32(self.ID_CUR_STAR))
+                ui_note_raw = (self.GetString(self.ID_CUR_NOTE) or "").strip()
+                loaded_note_trim = (self._loaded_note or "").strip()
+                note_str = "" if ui_note_raw == loaded_note_trim else ui_note_raw
+            else:
+                # 面板未保存备注/星标归属其他项目（非当前保存项目及其根切换重映射）：绝不写入本项目
+                star_val = ""
+                ui_note_raw = ""
+                loaded_note_trim = ""
+                note_str = ""
             legacy_note = ""
-            if detected_remapped and old_rel and old_rel.lower() != rel.lower():
+            if owner_ok and old_rel and old_rel.lower() != rel.lower():
                 try:
                     # 重映射工程保存进新根后：旧根相对路径的备注条目从新项目中移除，避免孤儿条目
                     if not os.path.exists(os.path.join(proj["path"], old_rel)):
@@ -3136,13 +3305,13 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                         upsert_project_note(proj["path"], old_rel, "CG", "", "")
                 except Exception:
                     legacy_note = ""
-            if not note_str and legacy_note and ui_note_raw == loaded_note_trim:
+            if owner_ok and not note_str and legacy_note and ui_note_raw == loaded_note_trim:
                 note_str = legacy_note
-            if star_val and old_rel and old_rel.lower() != rel.lower():
+            if owner_ok and star_val and old_rel and old_rel.lower() != rel.lower():
                 clear_star_for_rel(proj["path"], old_rel)
-            if star_val == "main":
+            if owner_ok and star_val == "main":
                 clear_main_except(proj["path"], rel)
-            if star_val or note_str:
+            if owner_ok and (star_val or note_str):
                 upsert_project_note(proj["path"], rel, "CG", star_val, note_str)
 
             self.refresh_current_doc_note()
@@ -3208,6 +3377,15 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         if not proj or not item:
             c4d.gui.MessageDialog("请先在列表里点选一个工程文件。")
             return
+        target_key = self._note_action_key(proj["path"], item.get("relPath", ""))
+        if self._tree_loaded_key and not self._note_key_can_migrate(self._tree_loaded_key, target_key):
+            # 原选中行已因配置/根目录变化失效或未映射到当前行：不把未保存备注写到其他文件
+            c4d.gui.MessageDialog(
+                "原选中的工程文件与当前列表行不一致，未保存的备注/标记没有写入任何文件。\n"
+                "请重新在列表里选择目标文件后再保存（若原文件仍在旧根目录，可切回原项目保存）。"
+            )
+            self.SetString(self.ID_STATUS, "原选中工程已变化，未写入备注")
+            return
         ui_star = self._normalize_star(self._idx_to_star(self.GetInt32(self.ID_TREE_STAR)))
         ui_note = (self.GetString(self.ID_TREE_NOTE) or "").strip()
         proceed, star_val, note_val = self._sync_tree_note_before_save(proj, item, ui_star, ui_note)
@@ -3217,8 +3395,92 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             self.SetString(self.ID_STATUS, "已载入别处的最新标记与备注，未覆盖")
             return
         upsert_project_note(proj["path"], item["relPath"], "CG", star_val, note_val)
-        self.refresh_current_doc_note()
+        self.refresh_current_doc_note(preserve_edit=True)
         self.refresh_tree_list(keep_rel=item["relPath"])
+
+    def _confirm_popup_note(self, text):
+        """大窗编辑确认：写入弹窗打开时记住的目标行（项目路径+rel），目标失效时明确提示不写错行。"""
+        target = self._popup_note_target
+        if not isinstance(target, dict):
+            return
+        try:
+            self._ensure_config_fresh()
+        except Exception:
+            pass
+        rel = target.get("rel", "")
+        file_name = target.get("file_name", "") or os.path.basename(rel or "")
+        resolved_proj = self._resolve_note_target_project_path(target.get("proj_path", ""))
+        invalid_reason = ""
+        if not resolved_proj or not rel:
+            invalid_reason = "原目标项目已失效（可能已切换根目录且新根无对应项目）"
+        elif not os.path.isfile(os.path.join(resolved_proj, rel)):
+            invalid_reason = "原目标文件不存在（可能已切换根目录且新根无对应文件）"
+        if invalid_reason:
+            self._set_feedback(
+                "error",
+                f"【备注未保存】{file_name}\n{invalid_reason}。\n本次备注没有写入任何文件，请重新在列表里选择目标文件。",
+            )
+            self.SetString(self.ID_STATUS, "原目标已失效，未写入备注")
+            c4d.gui.MessageDialog(
+                f"{invalid_reason}：\n{file_name}\n\n本次备注没有写入任何文件。\n请重新在列表里选择目标文件后再编辑保存。"
+            )
+            return
+        ui_note = (text or "").strip()
+        target_key = self._note_action_key(resolved_proj, rel)
+        same_target = bool(self._tree_loaded_key == target_key)
+        current_ui_matches = same_target or self._note_key_can_migrate(self._tree_loaded_key, target_key)
+        if current_ui_matches:
+            ui_star = self._normalize_star(self._idx_to_star(self.GetInt32(self.ID_TREE_STAR)))
+        else:
+            ui_star = self._normalize_star(target.get("ui_star", ""))
+        base_star = self._normalize_star(target.get("base_star", ""))
+        base_note = (target.get("base_note", "") or "").strip()
+        disk_star, disk_note = self._read_disk_note_for_rel(resolved_proj, rel)
+        star_dirty = (ui_star != base_star)
+        note_dirty = (ui_note != base_note)
+        star_conflict = star_dirty and (disk_star != base_star)
+        note_conflict = note_dirty and (disk_note != base_note)
+        if star_conflict or note_conflict:
+            lines = []
+            if star_conflict:
+                lines.append(f"标记：{self._star_display_label(disk_star)}")
+            if note_conflict:
+                lines.append(f"备注：{disk_note or '（空）'}")
+            what = "标记和备注" if (star_conflict and note_conflict) else ("标记" if star_conflict else "备注")
+            msg = (
+                f"这个工程的{what}刚在其他软件里更新过。\n\n"
+                "磁盘上的最新内容：\n" + "\n".join(lines) + "\n\n"
+                "点“是”：用面板里的内容覆盖最新内容。\n"
+                "点“否”：放弃面板里的改动，载入最新内容。"
+            )
+            try:
+                overwrite = bool(c4d.gui.QuestionDialog(msg))
+            except Exception:
+                overwrite = False
+            if not overwrite:
+                if current_ui_matches:
+                    if same_target:
+                        self.SetInt32(self.ID_TREE_STAR, self._star_to_idx(disk_star))
+                        self.SetString(self.ID_TREE_NOTE, disk_note)
+                    self._tree_loaded_key = target_key
+                    self._tree_loaded_star = disk_star
+                    self._tree_loaded_note = disk_note
+                self.SetString(self.ID_STATUS, "已载入别处的最新标记与备注，未覆盖")
+                return
+        next_star = ui_star if star_dirty else disk_star
+        next_note = ui_note if note_dirty else disk_note
+        upsert_project_note(resolved_proj, rel, "CG", next_star, next_note)
+        if current_ui_matches:
+            self._tree_loaded_key = target_key
+            self._tree_loaded_star = next_star
+            self._tree_loaded_note = next_note
+            self.SetInt32(self.ID_TREE_STAR, self._star_to_idx(next_star))
+            self.SetString(self.ID_TREE_NOTE, next_note)
+        cur_proj = self._get_selected_project()
+        if cur_proj and _norm_path_lower(cur_proj.get("path", "")) == _norm_path_lower(resolved_proj):
+            self.refresh_current_doc_note(preserve_edit=True)
+            self.refresh_tree_list(keep_rel=rel, preserve_note_edit=True)
+        self.SetString(self.ID_STATUS, f"已存备注：{file_name}")
 
     def _open_tree_item(self):
         try:
@@ -3292,6 +3554,8 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                 self._set_feedback("error", "【输出失败】未选择项目\n请先在顶部下拉框选择项目或点【新建】。")
                 c4d.gui.MessageDialog("请先在顶部下拉框选择一个项目（或点【新建】创建项目）。")
                 return
+            # 模态确认期间配置可能已变化：重读当前命名模式再计算渲染路径
+            naming_mode_now = get_current_naming_mode("output")
             info = compute(dlg.result)
             self.SetString(self.ID_REN_CONTENT, info["name"])
             self._ren_edited = True
@@ -3372,6 +3636,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             self._switch_tab(new_tab)
         elif id == self.ID_PROJ:
             p = self._get_selected_project()
+            self._manual_proj_path = p["path"] if p else ""
             if p:
                 self.SetString(self.ID_PREFIX, p["prefix"])
                 det_obj = resolve_project_detection(self.cfg, find_project_from_doc(c4d.documents.GetActiveDocument()))
@@ -3382,7 +3647,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                     else:
                         self.SetString(self.ID_PROJ_BADGE, "来源：本工程所属项目（已识别）")
                 else:
-                    self.SetString(self.ID_PROJ_BADGE, "来源：仅当前 C4D 面板切换（不影响其他软件）")
+                    self.SetString(self.ID_PROJ_BADGE, "来源：手动所选项目（仅当前 C4D 面板切换，不影响其他软件）")
             else:
                 self.SetString(self.ID_PREFIX, "")
                 self.SetString(self.ID_PROJ_BADGE, "未选定项目：请在上方下拉选择或点【新建】")
@@ -3405,13 +3670,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             if not p:
                 c4d.gui.MessageDialog("请先在顶部下拉框选择一个项目。")
                 return True
-            self.cfg = load_global_config()
-            self.cfg["lastProjectPath"] = p["path"]
-            save_global_config(self.cfg)
-            try:
-                self._applied_config_sig = current_config_signature()
-            except Exception:
-                pass
+            self._save_cfg_field_and_mark_applied("lastProjectPath", p["path"])
             self.SetString(self.ID_PROJ_BADGE, "来源：已设为全局激活项目")
             self.SetString(self.ID_STATUS, f"已设为全局：{p['name']}")
         elif id == self.ID_BTN_POPUP_NOTE:
@@ -3420,19 +3679,41 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             except Exception:
                 pass
             item = self._get_selected_tree_item()
-            if not item:
+            proj = self._get_selected_project()
+            if not item or not proj:
                 c4d.gui.MessageDialog("请先在列表里点选一个工程文件。")
                 return True
+            target_key = self._note_action_key(proj["path"], item.get("relPath", ""))
+            same_loaded = bool(self._tree_loaded_key == target_key)
+            # 记住弹窗打开时的目标行（项目路径+rel），确认时只写该目标，不改写当前文档/当前选中行
+            self._popup_note_target = {
+                "proj_path": proj["path"],
+                "rel": item.get("relPath", ""),
+                "key": target_key,
+                "file_name": item.get("fileName", ""),
+                "star": self._normalize_star(item.get("star", "")),
+                "base_star": self._normalize_star(self._tree_loaded_star) if same_loaded else self._normalize_star(item.get("star", "")),
+                "base_note": (self._tree_loaded_note or "").strip() if same_loaded else (item.get("note", "") or "").strip(),
+                "ui_star": self._normalize_star(self._idx_to_star(self.GetInt32(self.ID_TREE_STAR))),
+            }
             pop = NotePopupDialog(f"编辑备注 - {item['fileName']}", self.GetString(self.ID_TREE_NOTE))
             pop.Open(c4d.DLG_TYPE_MODAL_RESIZEABLE, defaultw=420, defaulth=300)
             if pop.confirmed:
-                self.SetString(self.ID_TREE_NOTE, pop._text)
-                self._save_tree_item_note()
+                self._confirm_popup_note(pop._text)
+            self._popup_note_target = None
         elif id in (self.ID_SEARCH, self.ID_FILTER_MODE):
             self._tree_page = 0
             self.refresh_tree_list(keep_page=True)
-        elif id in (self.ID_CHK_FULLNAME, self.ID_CHK_SHOW_ALL, self.ID_BTN_SCAN_TREE):
+        elif id in (self.ID_CHK_FULLNAME, self.ID_CHK_SHOW_ALL):
             self.refresh_tree_list(keep_page=True)
+        elif id == self.ID_BTN_SCAN_TREE:
+            changed = False
+            try:
+                changed = bool(self._ensure_config_fresh())
+            except Exception:
+                changed = False
+            if not changed:
+                self.refresh_tree_list(keep_page=True)
         elif id == self.ID_BTN_PREV_PAGE:
             if self._tree_page > 0:
                 self._tree_page -= 1
@@ -3450,14 +3731,11 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         elif id == self.ID_BTN_REFRESH:
             self.refresh_state()
         elif id == self.ID_BTN_SAVE_AUTHOR:
-            self.cfg = load_global_config()
-            self.cfg["defaultAuthor"] = self.GetString(self.ID_AUTHOR).strip()
-            save_global_config(self.cfg)
             try:
-                self._applied_config_sig = current_config_signature()
+                self._save_cfg_field_and_mark_applied("defaultAuthor", self.GetString(self.ID_AUTHOR).strip())
             except Exception:
                 pass
-            self.SetString(self.ID_STATUS, f"已保存署名：{self.cfg['defaultAuthor']}")
+            self.SetString(self.ID_STATUS, f"已保存署名：{self.cfg.get('defaultAuthor', '')}")
         elif id == self.ID_SCENE:
             self._detect_name_edits()
             self._preview_key = None
