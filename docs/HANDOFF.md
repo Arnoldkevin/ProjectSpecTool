@@ -8,19 +8,19 @@
 
 ## 最后更新
 
-- 日期：2026-12-19（北京时间）
+- 日期：2026-12-20（北京时间）
 - 更新位置：家里电脑
 - 更新角色：ProjectSpecTool负责人（家里）
 
 ## 当前状态
 
-- 当前版本：`3.0.0-rc.32`（最新 GitHub Release，测试版；家里电脑已核实安装仍为 RC27，RC28/RC29/RC30/RC31/RC32 待升级实测）
-- 代码分支：`main` 仅含交接文档提交（本次基于 `f27fe9c`，未合入开发代码）；`feat/v3.0-app` 停在 `b5e3ac2`；开发分支 `feat/tray-quickopen` 已到 `32c9d11`（`a05529d` 托盘功能、`5f7d5de` 卡片分组修复、`68444cd` RC28、`dfda7b0`/`47c6eb9` RC29、`a1961b9` 工程标记筛选 + 激活项目强调、`a81e09e` 回归截图、`ee24a1f` 修复 2P1+3P2、`158ae3c` 修复焦点 P2、`7d4adb6` 文档措辞、`5d0e30c` RC30 版本号、`57c95a3` 全部项目点击不再误设激活、`d78b343` 快速打开全局快捷键自定义、`6902db5` 快捷键损坏配置与关闭/录制态反馈修复、`c95f95c` 激活项目「墨玉反相」正式实现、`3608a6c` 深色石墨激活卡角标对比度修复、`7322310` RC31 版本号、`3170d78` 三端插件保存闭环修复、`f169fd2` 独立验证 P2/P3 修复、`f19a49d` 筛选栏布局调整、`5fb104e` 今天/昨天具体修改时间、`32c9d11` RC32 版本号），已推送并发布 `v3.0.0-rc.32`，**尚未合并进 `main`**（主人要求先测试、开发好后再合并）
-- 最新发布：GitHub Release `v3.0.0-rc.32`（Latest，非 draft、非 prerelease；tag 指向 `feat/tray-quickopen` 分支提交 `32c9d11066be346bb6268ffc0aab9358c57b167e`，未合并 `main`）
-  - 链接：https://github.com/Arnoldkevin/ProjectSpecTool/releases/tag/v3.0.0-rc.32
-  - 目标提交：`32c9d11066be346bb6268ffc0aab9358c57b167e`
-  - 资产：`ProjectSpecTool_v3.0_RC32_Setup.exe`（84,460,858 字节，SHA256 `d5439dd57fd2c53935054c316eb85ee39dcedf25aceededf1c42727e1de64567`）、`ProjectSpecTool_v3.0_RC32_Setup.exe.blockmap`（88,663 字节，SHA256 `4a863f134a80a4fff5c2728b2010f7f2b1efc5ca9d042fc7511ff6692838adad`）、`latest.yml`（372 字节，SHA256 `61e47b9a684f6cb63d7aa1f27d501edbb80edf2c3da6b84ac2c3f2b17dd72c9f`）
-- 上一发布：GitHub Release `v3.0.0-rc.31`（资产 `ProjectSpecTool_v3.0_RC31_Setup.exe` 84,444,721 字节，SHA256 `662e485d6a4d4052f2619e549e0807d9e576460bea9b2ce9540f86f5ea9a9b1d`）；`v3.0.0-rc.30`（`ProjectSpecTool_v3.0_RC30_Setup.exe` 84,420,370 字节，SHA256 `45ad646b790563efe2f6742f2836efad60c36060f7ffa1f4479ec6e8d4f65cbc`）；`v3.0.0-rc.29`（`ProjectSpecTool_v3.0_RC29_Setup.exe` 84,391,215 字节，SHA256 `3dda7fac01ba3965b55c168b9e9923deee8d06ddecf95f739b089a51f19c2c1f`）；`v3.0.0-rc.28`（`ProjectSpecTool_v3.0_RC28_Setup.exe` 84,384,313 字节，SHA256 `0888889af182f53d6c195f7267f900fd841511154288f57c77e097885d00cb3d`）；`v3.0.0-rc.27`（`ProjectSpecTool_v3.0_RC27_Setup.exe` 84,371,296 字节）
+- 当前版本：`3.0.0-rc.33`（最新 GitHub Release，测试版；家里电脑已核实安装仍为 RC27，RC28/RC29/RC30/RC31/RC32/RC33 待升级实测）
+- 代码分支：`main` 仅含交接文档提交（本次基于 `f27fe9c`，未合入开发代码）；`feat/v3.0-app` 停在 `b5e3ac2`；开发分支 `feat/tray-quickopen` 已到 `8a8ae57`（`a05529d` 托盘功能、`5f7d5de` 卡片分组修复、`68444cd` RC28、`dfda7b0`/`47c6eb9` RC29、`a1961b9` 工程标记筛选 + 激活项目强调、`a81e09e` 回归截图、`ee24a1f` 修复 2P1+3P2、`158ae3c` 修复焦点 P2、`7d4adb6` 文档措辞、`5d0e30c` RC30 版本号、`57c95a3` 全部项目点击不再误设激活、`d78b343` 快速打开全局快捷键自定义、`6902db5` 快捷键损坏配置与关闭/录制态反馈修复、`c95f95c` 激活项目「墨玉反相」正式实现、`3608a6c` 深色石墨激活卡角标对比度修复、`7322310` RC31 版本号、`3170d78` 三端插件保存闭环修复、`f169fd2` 独立验证 P2/P3 修复、`f19a49d` 筛选栏布局调整、`5fb104e` 今天/昨天具体修改时间、`32c9d11` RC32 版本号、`2f01d5b` 合并 `quicknote-ball` 悬浮球面板 v3（含 `0dfefef`/`68878e9`/`37fa1ec`/`32d000c`/`ed20020`/`d57d787`）、`a299b0e` rc23 回归退出崩溃修复、`8a8ae57` RC33 版本号），已推送并发布 `v3.0.0-rc.33`，**尚未合并进 `main`**（主人要求先测试、开发好后再合并）
+- 最新发布：GitHub Release `v3.0.0-rc.33`（Latest，非 draft、非 prerelease；tag 指向 `feat/tray-quickopen` 分支提交 `8a8ae57780520541d02d89c27832c0a6fa418b66`，未合并 `main`）
+  - 链接：https://github.com/Arnoldkevin/ProjectSpecTool/releases/tag/v3.0.0-rc.33
+  - 目标提交：`8a8ae57780520541d02d89c27832c0a6fa418b66`
+  - 资产：`ProjectSpecTool_v3.0_RC33_Setup.exe`（84,567,895 字节，SHA256 `3e6f6ae817f6bb461b024647885eda80d589947120bd93303a7b8075ba4accf2`）、`ProjectSpecTool_v3.0_RC33_Setup.exe.blockmap`（88,737 字节，SHA256 `597b7b264ac7492bc52e82cc008094b6d60802ed7ae2522b3d7e995a9bdfb18d`）、`latest.yml`（372 字节，SHA256 `b6f50beb90869e1ac76a2680366abf8a6190383e301a67bc3ded9755828ce9ae`）
+- 上一发布：GitHub Release `v3.0.0-rc.32`（资产 `ProjectSpecTool_v3.0_RC32_Setup.exe` 84,460,858 字节，SHA256 `d5439dd57fd2c53935054c316eb85ee39dcedf25aceededf1c42727e1de64567`）；`v3.0.0-rc.31`（资产 `ProjectSpecTool_v3.0_RC31_Setup.exe` 84,444,721 字节，SHA256 `662e485d6a4d4052f2619e549e0807d9e576460bea9b2ce9540f86f5ea9a9b1d`）；`v3.0.0-rc.30`（`ProjectSpecTool_v3.0_RC30_Setup.exe` 84,420,370 字节，SHA256 `45ad646b790563efe2f6742f2836efad60c36060f7ffa1f4479ec6e8d4f65cbc`）；`v3.0.0-rc.29`（`ProjectSpecTool_v3.0_RC29_Setup.exe` 84,391,215 字节，SHA256 `3dda7fac01ba3965b55c168b9e9923deee8d06ddecf95f739b089a51f19c2c1f`）；`v3.0.0-rc.28`（`ProjectSpecTool_v3.0_RC28_Setup.exe` 84,384,313 字节，SHA256 `0888889af182f53d6c195f7267f900fd841511154288f57c77e097885d00cb3d`）；`v3.0.0-rc.27`（`ProjectSpecTool_v3.0_RC27_Setup.exe` 84,371,296 字节）
 - 桌面端安装情况：家里电脑已核实安装 `3.0.0-rc.27`（安装目录 `D:\ceshi\project-spec-tool`，exe 文件版本与 `app.asar` 内版本一致），插件已部署且与包内 `plugin-src` 哈希一致：AE 2025（AE 2023 未部署）、C4D 2023/2024/R25/R26、Blender 3.1/3.2/3.4；家里电脑当前项目根目录仍是演示工程 `DemoProjects`。公司开发机当前安装的桌面端仍为 RC26（尚未在本机升级/部署插件）。
 - 仓库策略：旧 v2.1 遗留文件（`ProjectSpecTool.ps1`、`core/`、旧 bat/exe、`build/` 等）按主人决定原样保留，不要顺手删除。
 
@@ -30,6 +30,16 @@
 - 三端插件（AE / C4D / Blender）动作前轻量重读：保存备注/标记、保存工程、写渲染输出前读取磁盘最新值；干净字段采用最新值，已修改字段保留；冲突时 AE/C4D 弹确认，Blender 第一次点击提示、再点一次覆盖（「刷新」载入最新）；保存工程和渲染只做被动合并。
 - 插件以 v2.2 为稳定底并保留 v3 适配：去掉 RC26 引入的 AE 每 800ms 定时轮询监听和按钮前整面板刷新，改为动作前只读识别当前工程所属项目；保留可编辑命名弹窗、文件名预览、v3 配置读写与 v3 项目识别。
 - RC27 版本号与安装包名更新；`feat/v3.0-app` 合并进 `main` 并推送。
+
+## 家里电脑新增进度（2026-12-20，分支 `feat/tray-quickopen` / `8a8ae57`，已发布 `v3.0.0-rc.33`，未合并 `main`）
+
+- 悬浮球与当前工程速记面板 v3 并入开发主线（合并提交 `2f01d5b`，合并 `quicknote-ball` 分支 `d57d787`，含 `0dfefef`、`68878e9`、`37fa1ec`、`32d000c`、`ed20020`）：悬浮球 + 「速记 / 快捷打开」双页签面板，共用头部与当前工程提示；关闭态保持 76×76 悬浮球、移除旧悬停卡；全局快捷键（默认 `Ctrl+Alt+P`）改为唤起 / 收起速记面板；速记页输入框 112–200px 自动增高、字数统计、`Enter` / `Shift+Enter` 换行、`Ctrl+Enter` 保存、打开同步聚焦与 IME / 组合结束守卫、页签切换 / 刷新 / 重开保留草稿；最近备注卡片显示简化工程名、修改时间、软件图标与标记图标，摘要与工程名左对齐，按实际存在的工程校验并保持 `noteUpdatedAt` 倒序去重；备忘同步失败给出中文原因。
+- 快捷打开与面板内详情：全部工程按修改时间从新到旧（`修改时间 ↓`）+ 固定筛选行（全部 / 主工程 / 重点 / 测试 / 普通）与计数、当前打开工程高亮、项目目录与固定底栏（打开项目主页 / 全部项目）；点工程进入面板内工程详情（元信息：修改时间 / 工程类型 / 相对路径；备注合一卡片追加保存），不直接启动工程；底部 2×2 固定操作区（打开工程 / 打开所在目录 / 复制路径 / 在主窗口查看），`Esc` 逐级安全退出。
+- 三端插件（AE / C4D / Blender）上报当前打开工程并对齐 `noteUpdatedAt`（`37fa1ec`）：新增 `current_engineering_<host>.json` 状态上报（原子写入，运行期心跳与打开 / 切换 / 保存事件上报，关闭清理）；三端备注写入仅在备注文本变化时更新秒级 `noteUpdatedAt`，只改星标保留 / 回填旧值。
+- rc23 回归退出崩溃修复（`a299b0e`）：合并后主窗口与悬浮球启动时并发读取软件图标，重复调用 `app.getFileIcon` 在 Electron 回归退出 `app.exit()` 时偶发 `0xC0000005`；修复为软件图标扫描共享进行中的 Promise、新增 `whenIdle()`，回归退出前最多等待 3 秒；修复后 rc23 回归（历史脚本名，不代表当前版本）连续 5 次通过且退出码 0。已知残余（不影响发布）：生产环境 `app.quit()` 路径未等待软件图标扫描完成、回归 `force` 扫描与进行中扫描共享、部分截图启动分支仍用 `app.quit()`。
+- 版本与发布：`8a8ae57` 更新 `app/package.json`、`app/package-lock.json`、`app/design/design.md`、`app/regression-rc23.js` 至 `3.0.0-rc.33` / `RC33` / `ProjectSpecTool_v3.0_RC33_Setup.${ext}`；推送 `feat/tray-quickopen`（`32c9d11..8a8ae57`，未 force）并发布 `v3.0.0-rc.33` 到 GitHub Release（Latest，非 draft、非 prerelease，tag 指向 `8a8ae57780520541d02d89c27832c0a6fa418b66`，**未合并 `main`**）；上传 exe 时默认网络连接被重置，改用直连网卡 curl 兜底成功，远端资产大小与 digest（SHA256）与本地一致。
+- 主人决策（2026-12-20）：明确要求「现在发 RC33，先排查 rc23 退出码问题再发」；本版为测试版，**未合并 `main`**，不含黑匣子 `spec-journal` 等其它分支功能；`quicknote-ball` 已合并进 `feat/tray-quickopen` 并随本版发布，仍未合并 `main`。
+- 家里电脑升级方式：设置 → 关于 → 检查更新，或从 GitHub Release 页面下载 `ProjectSpecTool_v3.0_RC33_Setup.exe` 手动安装。
 
 ## 家里电脑新增进度（2026-12-19，分支 `feat/tray-quickopen` / `32c9d11`，已发布 `v3.0.0-rc.32`，未合并 `main`）
 
@@ -82,16 +92,19 @@
 - RC30 回归与发布验证（`5d0e30c`）：版本号更新后复跑 quicklocate 回归 **147/147**、RC23 完整回归 **560/560**（运行版本断言为 `3.0.0-rc.30`，真实项目目录与真实插件文件未变化）；独立复核两轮通过（quicklocate 147/147、卡片分组 124/124、托盘 135/135、RC23 560/560）；安装包构建成功，`app.asar` 内版本 `3.0.0-rc.30`，包内 143 个应用文件（含 `regression-quicklocate.js`）、`resources/plugin-src` 7 个文件、demo-projects 307 个文件哈希与源码一致；安装包 `ProjectSpecTool_v3.0_RC30_Setup.exe`（84,420,370 字节，SHA256 `45ad646b790563efe2f6742f2836efad60c36060f7ffa1f4479ec6e8d4f65cbc`）、`.blockmap`（88,627 字节，SHA256 `4b4c6effd2b28b0e51f21bbb7ca3638b21f69b86b447a4438f9232754e0dcb4f`）、`latest.yml`（372 字节，SHA256 `3c131ef565cea2d63dfe5017a76cfdd56a2cb25929399efdc7dd1663ad8b242a`）；远端 3 个资产下载 SHA256 与本地一致，远端 `latest.yml` 含 `3.0.0-rc.30`、正确 exe 名、sha512 与 size 一致。
 - RC31 回归与发布验证（`7322310`）：五套回归通过——quicklocate **205/205**（含 P3 新增 17 条对比度断言与 6 组合真实回归）、托盘单元 **121/121**、托盘 Electron **226/226**（smoke 33、persist 26+27、beforeQuit 13、closeDisabled 12、singleInstance 16、shortcut 46、shortcutRestart 27、shortcutCorrupt 17，附加检查 9 项）、卡片分组 **124/124**（write 80 / persist 44）、RC23 **560/560**（运行版本断言 `3.0.0-rc.31`，真实项目目录与真实插件文件未变化）；版本号更新后复跑托盘单元 **121/121**、RC23 **560/560** 通过；安装包 `ProjectSpecTool_v3.0_RC31_Setup.exe`（84,444,721 字节，SHA256 `662e485d6a4d4052f2619e549e0807d9e576460bea9b2ce9540f86f5ea9a9b1d`）、`.blockmap`（88,748 字节，SHA256 `62144132024582081d10c3fcea03da44e302fd30b6cb155f45ffd63fc743aa1b`）、`latest.yml`（372 字节，SHA256 `8477b74d6ad5900dd48e0cff910fc457164e493e747d19f43aabc95119c8b6d5`）；远端 3 个资产大小与 digest（SHA256）与本地一致，远端 `latest.yml` 含 `3.0.0-rc.31`、正确 exe 名、size 与 sha512 一致，`releases/latest` 为 `v3.0.0-rc.31`，远端分支 `feat/tray-quickopen` = `7322310`。
 - RC32 回归与发布验证（`32c9d11`）：整合回归通过——tray-unit **121/121**、tray Electron **226/226**、quicklocate **214/214**、cards-group **128/128**、rc23 **564/564**、AE stub **5/5**、Python stub **8/8**、插件 E2E **48/48**（真实项目目录与真实插件文件未变化，真实用户 `config.json` 未改动）；安装包构建成功（`electron-builder --win nsis --x64 --publish never`），`app.asar` 内版本 `3.0.0-rc.32`、包内 454 个应用文件；包内 `resources/plugin-src` 7 个文件齐全（AE `项目规范助手.jsx`、C4D `ProjectSpecHelper.pyp` / `c4d_spec_core.py`、Blender `blender_spec_core.py` / `project_spec_helper.py`、`config.example.json`、`rules.json`），与源码哈希一致，内部无 `__pycache__` / `*.pyc` / `*.pyo`；`dist/win-unpacked` 主程序 exe 存在（约 173 MB 量级）；安装包 `ProjectSpecTool_v3.0_RC32_Setup.exe`（84,460,858 字节，SHA256 `d5439dd57fd2c53935054c316eb85ee39dcedf25aceededf1c42727e1de64567`）、`.blockmap`（88,663 字节，SHA256 `4a863f134a80a4fff5c2728b2010f7f2b1efc5ca9d042fc7511ff6692838adad`）、`latest.yml`（372 字节，SHA256 `61e47b9a684f6cb63d7aa1f27d501edbb80edf2c3da6b84ac2c3f2b17dd72c9f`）；远端 3 个资产大小与 digest（SHA256）与本地一致，远端 `latest.yml` 与本地完全一致（含 `3.0.0-rc.32`、正确 exe 名、size 与 sha512），`releases/latest` 为 `v3.0.0-rc.32`，远端分支 `feat/tray-quickopen` = `32c9d11`；`main` 仅新增交接文档提交，功能提交未进入 `main`。
+- RC33 回归与发布验证（`8a8ae57`）：合并 + 修复后主线与悬浮球两套回归全部通过、退出码 0——quicklocate **214/214**、cards-group **128/128**、rc23 **564/564**（独立复核连续 5 次）、tray-unit **131/131**、tray Electron **229/229**、插件 E2E **48/48**、AE stub **5/5**、Python stub **8/8**；悬浮球 quicknote **389/389**、AE quicknote stub **31/31**、quicknote fake Python **56/56**；回归使用临时 userData / 临时目录，真实用户 `config.json` 前后 SHA256 一致；安装包构建成功（`electron-builder --win nsis --x64 --publish never`），`app.asar` 内版本 `3.0.0-rc.33`、包内 462 个应用条目包含 quicknote 相关文件；包内 `resources/plugin-src` 7 个文件齐全（AE `项目规范助手.jsx`、C4D `ProjectSpecHelper.pyp` / `c4d_spec_core.py`、Blender `blender_spec_core.py` / `project_spec_helper.py`、`config.example.json`、`rules.json`），与源码哈希一致，内部无 `__pycache__` / `*.pyc` / `*.pyo`；`dist/win-unpacked` 主程序 exe 存在（约 173 MB 量级）；安装包 `ProjectSpecTool_v3.0_RC33_Setup.exe`（84,567,895 字节，SHA256 `3e6f6ae817f6bb461b024647885eda80d589947120bd93303a7b8075ba4accf2`）、`.blockmap`（88,737 字节，SHA256 `597b7b264ac7492bc52e82cc008094b6d60802ed7ae2522b3d7e995a9bdfb18d`）、`latest.yml`（372 字节，SHA256 `b6f50beb90869e1ac76a2680366abf8a6190383e301a67bc3ded9755828ce9ae`，含 `3.0.0-rc.33`、正确 exe 名、size 与 sha512）；远端 3 个资产大小与 digest（SHA256）与本地一致，远端 `latest.yml` 与本地完全一致，`releases/latest` 为 `v3.0.0-rc.33`，远端分支 `feat/tray-quickopen` = `8a8ae57`；`main` 仅新增交接文档提交，功能提交未进入 `main`。
 - **尚未做**：没有打开真实的 AE / C4D / Blender 宿主点击实测（按主人要求）；打包后托盘图标/气泡视觉与系统通知、从 RC27/RC28 自动更新并重启安装的完整流程、真实快捷键按键触发、工程标记筛选与激活项目强调的实机人工体验也尚未实测（单测/冒烟覆盖逻辑与自动回退；测试机 `Ctrl+Alt+P` 被占用时实测自动回退到 `Ctrl+Alt+Shift+P` 并在设置页提示），等家里电脑升级实测。
 - **尚未做（RC31）**：真实宿主 AE / C4D / Blender 点击实测；托盘图标 / 气泡视觉与系统通知、从旧版本自动更新并重启安装的完整流程、真实快捷键按键触发与录制体验（含损坏配置回退提示实机观感）、墨玉反相激活卡与点击「设为当前项目」的实机人工体验，均等家里电脑升级 RC31 实测。
 - **尚未做（RC32）**：本机无真实 AE / C4D / Blender 宿主，需在真实宿主重新部署插件后验收：多行控件高度与字体截断、AE 状态颜色（可能为默认色，以文本前缀为准）、真实保存 / 回调时序与防重复保存体验；已知残余风险：无跨实例保存锁、版本号非原子、写盘非原子、Windows 保留名 / 路径长度未校验。
+- **尚未做（RC33）**：本机无真实 AE / C4D / Blender 宿主，需在真实宿主重新部署插件后验收三端插件上报当前打开工程与保存闭环；悬浮球 / 面板交互（速记、快捷打开筛选 / 排序 / 计数、面板内工程详情与备注续写、`Esc` 逐级退出、快捷键唤起 / 收起）、最近备注简化工程名与软件 / 标记图标、保存失败与备忘同步失败提示、125% / 150% DPI 与深浅色主题均待实机验收；已知残余（不影响发布）：生产环境 `app.quit()` 路径未等待软件图标扫描完成、回归 `force` 扫描与进行中扫描共享、部分截图启动分支仍用 `app.quit()`。
 
 ## 当前待办 / 下一步
 
-1. **RC32 插件保存闭环 + 筛选栏布局 + 今天/昨天具体时间（含 RC28~RC31 功能）：等主人在家里电脑升级实测**：`v3.0.0-rc.32` 已发布（https://github.com/Arnoldkevin/ProjectSpecTool/releases/tag/v3.0.0-rc.32），家里电脑核实安装过的是 RC27（RC28/RC29/RC30/RC31/RC32 待升级）；升级方式：设置 → 关于 → 检查更新，或从 Release 页面下载 `ProjectSpecTool_v3.0_RC32_Setup.exe` 安装。升级到 RC32 后在真实宿主重新部署插件并实测：
-   - 三端插件保存闭环：手填工程名 / 渲染名不再被刷新覆盖、弹窗默认带入并实际采用、保存 / 输出成功与失败持久反馈与状态前缀、60 秒重复保存确认、防双击、顶部当前工程 / 版本提示；AE / C4D 多行控件高度与字体截断、AE 状态颜色（可能为默认色，以文本前缀为准）、Blender 名称规范化回写与防重边界、AE 文件名含字面 `%` 的兼容。
+1. **RC33 悬浮球面板 v3 + rc23 退出修复（含 RC28~RC32 功能）：等主人在家里电脑升级实测**：`v3.0.0-rc.33` 已发布（https://github.com/Arnoldkevin/ProjectSpecTool/releases/tag/v3.0.0-rc.33），家里电脑核实安装过的是 RC27（RC28/RC29/RC30/RC31/RC32/RC33 待升级）；升级方式：设置 → 关于 → 检查更新，或从 Release 页面下载 `ProjectSpecTool_v3.0_RC33_Setup.exe` 安装。升级到 RC33 后在真实宿主重新部署插件并实测：
+   - 悬浮球 / 面板交互：速记页自动增高、字数统计、`Enter` / `Shift+Enter` 换行与 `Ctrl+Enter` 保存、IME 输入、页签切换 / 刷新 / 重开草稿保留；快捷打开按修改时间倒序、全部 / 主工程 / 重点 / 测试 / 普通筛选与计数、当前打开工程高亮、项目目录与固定底栏；点工程进入面板内详情（不直接启动）、备注追加保存、2×2 操作区与 `Esc` 逐级退出；最近备注简化工程名、修改时间、软件图标与标记图标；保存失败与备忘同步失败提示；`Ctrl+Alt+P` 唤起 / 收起速记面板；125% / 150% DPI 与深浅色主题。
+   - 三端插件上报当前打开工程与保存闭环：AE / C4D / Blender 切换 / 打开工程后悬浮球「当前工程」与快捷打开高亮同步、`noteUpdatedAt` 排序正确；手填工程名 / 渲染名不再被刷新覆盖、弹窗默认带入并实际采用、保存 / 输出成功与失败持久反馈与状态前缀、60 秒重复保存确认、防双击、顶部当前工程 / 版本提示；AE / C4D 多行控件高度与字体截断、AE 状态颜色（可能为默认色，以文本前缀为准）、Blender 名称规范化回写与防重边界、AE 文件名含字面 `%` 的兼容。
    - 最近改动 / 项目详情：筛选栏「类型」靠左、「标记」+ 搜索框成组靠右、窄屏换行右对齐；今天 / 昨天工程与产出显示 `今天 HH:MM` / `昨天 HH:MM`、更早格式不变、悬停完整时间。
-   - 回看 RC28~RC31 功能：托盘驻留与快速打开、卡片分组、工程标记筛选与焦点恢复、激活项目「墨玉反相」与点击修正、快捷键自定义。
+   - 回看 RC28~RC32 功能：托盘驻留与快速打开、卡片分组、工程标记筛选与焦点恢复、激活项目「墨玉反相」与点击修正、快捷键自定义。
    - 把结果（成功或具体现象）反馈给负责人。主人已明确：**先不合并 `main`，等测试、开发好后再合并**。
 2. **真实宿主验收（等主人操作）**：在已更新到 RC27 的电脑上打开「设置 → 软件与插件」点「一键部署全部」（Blender 还需在偏好设置里启用插件），打开 P044 工程实测：
    - AE 切到 P044 工程后点保存 / 输出，确认不再使用上一个项目的路径；
@@ -101,8 +114,8 @@
 4. **并行开发（另一个聊天，主人 2026-12-18 说明）**：「项目自动变更记录（黑匣子）」由另一个聊天长期独立开发（当前做了第一层文件级自动流水账，独立工作区 `spec-journal` / 分支 `Arnoldkevin/spec-journal`，基于 `68444cd`）。该功能可能不好用、开发周期很长，也可能重构，**可能很长一段时间不会合并**；不要因为某一层做完就催着重基、合并或联合回归，合并/集成等主人明确要求再做。届时注意它与 `feat/tray-quickopen` 都会改 `app/main.js`、`app/renderer/app.js`（还涉及 `preload.js`、`index.html`、`styles.css`），再处理冲突、重基和联合回归。
 5. **暂缓、未经主人同意不要动的事项**：
    - 另存新版本时的备注迁移、主工程唯一、C4D/Blender 核心部署与状态检测（此前主人选择暂不修）。
-   - 是否把 `3.0.0-rc.32` 定为正式版 `3.0.0`，等真实宿主验收通过后由主人决定。
-6. **并行开发（Item 16，2026-12-19 记录）**：`Arnoldkevin/quicknote-ball` 仍是独立开发分支，未合并 `main`、未发布。
+   - 是否把 `3.0.0-rc.33` 定为正式版 `3.0.0`，等真实宿主验收通过后由主人决定。
+6. **并行开发（Item 16，2026-12-19 记录）**：`Arnoldkevin/quicknote-ball` 曾是独立开发分支（未合并 `main`、未发布）；2026-12-20 已合并进 `feat/tray-quickopen`（合并提交 `2f01d5b`）并随 RC33 测试版发布，仍未合并 `main`。
 
 ## 时间检查与同步确认（主人 2026-12-18 确认）
 
@@ -135,6 +148,7 @@
 
 | 日期 | 电脑 | 版本/提交 | 摘要 | 验证 |
 | --- | --- | --- | --- | --- |
+| 2026-12-20 | 家里电脑 | `v3.0.0-rc.33` / `8a8ae57` | 发布 RC33 测试版（`feat/tray-quickopen`，**未合并 `main`**）：悬浮球面板 v3 并入开发主线（合并 `quicknote-ball` 分支 `d57d787`，合并 `2f01d5b`：速记 / 快捷打开双页签、简化工程名 / 修改时间 / 软件与标记图标、快捷打开筛选排序计数、面板内工程详情与备注合一、三端插件上报当前打开工程并对齐 `noteUpdatedAt`）；修复 rc23 回归退出阶段软件图标并发扫描导致的 `0xC0000005`（`a299b0e`）；含 RC28~RC32 功能 | 主线与悬浮球两套回归全部通过、退出码 0：quicklocate 214/214、cards-group 128/128、rc23 564/564（独立复核连续 5 次）、tray-unit 131/131、tray Electron 229/229、插件 E2E 48/48、AE stub 5/5、Python stub 8/8；quicknote 389/389、AE quicknote stub 31/31、quicknote fake Python 56/56；打包 `plugin-src` 7 文件无 `__pycache__`；远端资产 digest / `latest.yml` / Latest / 分支 SHA 校验一致 |
 | 2026-12-19 | 家里电脑 | `v3.0.0-rc.32` / `32c9d11` | 发布 RC32 测试版（`feat/tray-quickopen`，**未合并 `main`**）：三端插件保存闭环修复（手填名称保留、弹窗采用、持久状态反馈、60 秒防重、防双击、当前工程提示）与独立验证 P2/P3 修复（控件加高、文本状态前缀、Blender 名称回写与防重、decodeURI 封装、打包排除 `__pycache__`）；筛选栏布局调整；今天/昨天显示具体修改时间；含 RC28~RC31 功能 | 整合回归 tray-unit 121/121、tray Electron 226/226、quicklocate 214/214、cards-group 128/128、rc23 564/564、AE stub 5/5、Python stub 8/8、插件 E2E 48/48；打包 `plugin-src` 7 文件无 `__pycache__`；远端资产 digest / `latest.yml` / Latest / 分支 SHA 校验一致 |
 | 2026-12-19 | 家里电脑 | `v3.0.0-rc.31` / `7322310` | 发布 RC31 测试版（`feat/tray-quickopen`，**未合并 `main`**）：全部项目激活项目「墨玉反相」正式实现并修复深色石墨激活卡角标对比度（P3）；点击项目不再误设当前激活、改为显式「设为当前项目」；快速打开全局快捷键自定义与损坏配置回退提示；含 RC28~RC30 功能 | quicklocate 205/205；托盘单元 121/121；托盘 Electron 226/226；卡片分组 124/124；RC23 560/560（版本断言 3.0.0-rc.31）；远端资产 digest / latest.yml / Latest / 分支 SHA 校验一致 |
 | 2026-12-19 | 家里电脑 | `v3.0.0-rc.30` / `5d0e30c` | 发布 RC30 测试版（`feat/tray-quickopen`，**未合并 `main`**）：最近改动 / 项目详情按工程标记筛选；全部项目激活项目列表 / 卡片强调；筛选辅助控件与空态焦点恢复；含 RC28 托盘与 RC29 卡片分组；主人决策先发 Release 测试、等确认后再合并 | quicklocate 147/147；RC23 560/560；卡片分组 124/124；托盘 135/135；独立复核两轮；安装包 asar 版本 / 文件哈希一致，远端资产与 `latest.yml` 校验一致 |
