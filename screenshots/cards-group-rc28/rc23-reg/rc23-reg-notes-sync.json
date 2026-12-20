@@ -1,0 +1,102 @@
+{
+  "pass": true,
+  "mode": "notes-sync",
+  "checks": [
+    {
+      "name": "应用启动并加载界面状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "运行版本 3.0.0-rc.28",
+      "pass": true,
+      "detail": "3.0.0-rc.28"
+    },
+    {
+      "name": "RC23 顶栏 56px、四胶囊居中",
+      "pass": true,
+      "detail": "{\"h\":56,\"count\":4,\"off\":0.5}"
+    },
+    {
+      "name": "四胶囊 14px 图标、7–8px 间距、文字中心偏差 ≤0.5px",
+      "pass": true,
+      "detail": "[{\"page\":\"recent\",\"w\":14,\"gap\":8,\"delta\":0},{\"page\":\"all\",\"w\":14,\"gap\":8,\"delta\":0},{\"page\":\"detail\",\"w\":14,\"gap\":8,\"delta\":0},{\"page\":\"settings\",\"w\":14,\"gap\":8,\"delta\":0}]"
+    },
+    {
+      "name": "全站阴影为 0",
+      "pass": true,
+      "detail": "{\"cssDecls\":0,\"cssSamples\":[],\"computed\":0,\"computedSamples\":[]}"
+    },
+    {
+      "name": "RC23 弱化文字 ≥4.5、主按钮 hover ≥4.5",
+      "pass": true,
+      "detail": "{\"mutedPaper\":5.02,\"mutedSurface\":5.42,\"mutedSunken\":4.72,\"primaryHover\":7.84}"
+    },
+    {
+      "name": "无 RC20 暖纸色残留",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "备注同步测试运行在临时根目录",
+      "pass": true,
+      "detail": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-rc23-reg-20261218125408\\notes-sync-root"
+    },
+    {
+      "name": "找到可测试的 AE 工程",
+      "pass": true,
+      "detail": "03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+    },
+    {
+      "name": "选中工程后备注编辑器就绪",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "当前选中工程所属项目已登记备注监听",
+      "pass": true,
+      "detail": "c:\\users\\kk\\appdata\\local\\temp\\pst-rc23-reg-20261218125408\\notes-sync-root\\p016_20261202_星河汽车_年度混剪|c:\\users\\kk\\appdata\\local\\temp\\pst-rc23-reg-20261218125408\\notes-sync-root\\p018_20261201_品牌片头_春季战役"
+    },
+    {
+      "name": "其他软件写入备注后桌面端自动重读（无需切回窗口）",
+      "pass": true,
+      "detail": "{\"key\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261218125408\\\\notes-sync-root\\\\P018_20261201_品牌片头_春季战役\\\\03_AE合成工程\\\\01_主工程文件\\\\片头_AE_标题动画_V04_凯文.aep\",\"value\":\"别处更新-自动重读 1797598488220\",\"saved\":\"别处更新-自动重读 1797598488220\",\"status\":\"\"}"
+    },
+    {
+      "name": "外部更新时保留未保存草稿并提示保存前会确认",
+      "pass": true,
+      "detail": "{\"key\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261218125408\\\\notes-sync-root\\\\P018_20261201_品牌片头_春季战役\\\\03_AE合成工程\\\\01_主工程文件\\\\片头_AE_标题动画_V04_凯文.aep\",\"value\":\"我的未保存草稿 1797598488600\",\"saved\":\"别处更新-自动重读 1797598488220\",\"status\":\"别处已更新，保存时会确认\"}"
+    },
+    {
+      "name": "保存冲突取消后未覆盖别处内容，并载入最新备注",
+      "pass": true,
+      "detail": "{\"ok\":true,\"calls\":1,\"status\":\"已载入最新内容\"}"
+    },
+    {
+      "name": "冲突取消后状态提示「已载入最新内容」",
+      "pass": true,
+      "detail": "已载入最新内容"
+    },
+    {
+      "name": "再次外部更新仍保留草稿",
+      "pass": true,
+      "detail": "{\"key\":\"C:\\\\Users\\\\kk\\\\AppData\\\\Local\\\\Temp\\\\pst-rc23-reg-20261218125408\\\\notes-sync-root\\\\P018_20261201_品牌片头_春季战役\\\\03_AE合成工程\\\\01_主工程文件\\\\片头_AE_标题动画_V04_凯文.aep\",\"value\":\"确认覆盖后的备注 1797598488984\",\"saved\":\"别处再次更新 1797598488601\",\"status\":\"别处已更新，保存时会确认\"}"
+    },
+    {
+      "name": "用户确认覆盖后才把草稿写入备注",
+      "pass": true,
+      "detail": "{\"ok\":true,\"calls\":1}"
+    },
+    {
+      "name": "模拟其他软件先把标记改为 main",
+      "pass": true,
+      "detail": "{\"ok\":true,\"item\":{\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\片头_AE_标题动画_V04_凯文.aep\",\"kind\":\"AE\",\"star\":\"main\",\"note\":\"确认覆盖后的备注 1797598488984\",\"updatedAt\":\"2026-12-18 20:54\",\"extraFlag\":\"keep-me\"},\"created\":false}"
+    },
+    {
+      "name": "标记冲突时保留别处最新值并刷新界面为最新标记",
+      "pass": true,
+      "detail": "{\"diskStar\":\"main\",\"expected\":\"main\"}"
+    }
+  ],
+  "finishedAt": "2026-12-18T12:54:49.916Z"
+}

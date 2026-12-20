@@ -8,9 +8,9 @@
       "detail": ""
     },
     {
-      "name": "运行版本 3.0.0-rc.23",
+      "name": "运行版本 3.0.0-rc.31",
       "pass": true,
-      "detail": "3.0.0-rc.23"
+      "detail": "3.0.0-rc.31"
     },
     {
       "name": "RC23 顶栏 56px、四胶囊居中",
@@ -55,7 +55,7 @@
     {
       "name": "预填的是老用户原根目录",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261214050122\\olduser-root"
+      "detail": "D:\\pst-time-display\\rc23b\\tmp\\olduser-root"
     },
     {
       "name": "跳过引导后进入最近改动",
@@ -75,7 +75,7 @@
     {
       "name": "旧配置 fontScale/density 迁移到 ui",
       "pass": true,
-      "detail": "{\"theme\":\"light\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"large\",\"density\":\"compact\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\",\"navLayout\":\"top\"}"
+      "detail": "{\"theme\":\"light\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"large\",\"density\":\"compact\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\",\"navLayout\":\"top\",\"cardCover\":\"number\"}"
     },
     {
       "name": "迁移后应用大字号",
@@ -123,5 +123,5 @@
       "detail": ""
     }
   ],
-  "finishedAt": "2026-12-14T05:02:08.918Z"
+  "finishedAt": "2026-12-19T11:06:38.377Z"
 }

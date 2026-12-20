@@ -44,6 +44,12 @@ let inited = false;
 let checkPromise = null;
 let startupTimer = null;
 let installTimer = null;
+let beforeInstallHook = null;
+
+/* 安装前钩子：让主进程明确标记「正在真正退出」，关闭窗口时不走托盘隐藏逻辑。 */
+function setBeforeInstall(fn) {
+  beforeInstallHook = typeof fn === 'function' ? fn : null;
+}
 
 function pad2(n) { return String(n).padStart(2, '0'); }
 
@@ -153,7 +159,8 @@ function configure() {
     if (installTimer) clearTimeout(installTimer);
     installTimer = setTimeout(() => {
       installTimer = null;
-      // 静默安装并自动重启；NSIS 更新模式只替换程序文件。
+      // 先标记真正退出，再静默安装并自动重启；NSIS 更新模式只替换程序文件。
+      try { if (beforeInstallHook) beforeInstallHook(); } catch (e) {}
       try { autoUpdater.quitAndInstall(true, true); } catch (e) { console.error('[update] 安装失败：', e); }
     }, 1500);
   });
@@ -260,5 +267,6 @@ module.exports = {
   checkForUpdates,
   downloadUpdate,
   scheduleStartupCheck,
+  setBeforeInstall,
   friendlyError
 };

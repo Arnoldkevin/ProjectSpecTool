@@ -3,5 +3,10 @@
   "defaultAuthor": "",
   "lastProjectPath": "",
   "defaultResolution": "1080p",
-  "onboardingCompleted": false
+  "namingModeEngineering": "simple",
+  "namingModeOutput": "simple",
+  "onboardingCompleted": false,
+  "closeToTray": true,
+  "globalShortcut": true,
+  "quickOpenShortcut": "CommandOrControl+Alt+P"
 }

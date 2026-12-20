@@ -8,9 +8,9 @@
       "detail": ""
     },
     {
-      "name": "运行版本 3.0.0-rc.23",
+      "name": "运行版本 3.0.0-rc.31",
       "pass": true,
-      "detail": "3.0.0-rc.23"
+      "detail": "3.0.0-rc.31"
     },
     {
       "name": "RC23 顶栏 56px、四胶囊居中",
@@ -43,9 +43,14 @@
       "detail": "side"
     },
     {
-      "name": "重启后 config.ui 10 项 + navLayout 全部保持",
+      "name": "重启后 config.ui 11 项 + navLayout 全部保持",
       "pass": true,
-      "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"small\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":260,\"timeFormat\":\"absolute\",\"timeGroup\":\"month\",\"navLayout\":\"side\",\"timeGroupExplicit\":true}"
+      "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"small\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":260,\"timeFormat\":\"absolute\",\"timeGroup\":\"month\",\"navLayout\":\"side\",\"cardCover\":\"name\",\"timeGroupExplicit\":true}"
+    },
+    {
+      "name": "重启后应用卡片封面「项目名」",
+      "pass": true,
+      "detail": "name"
     },
     {
       "name": "重启后应用按月分组",
@@ -155,12 +160,12 @@
     {
       "name": "重启后主进程仍返回产出备注",
       "pass": true,
-      "detail": "RC23 产出竞态 A 1797224499796"
+      "detail": "RC23 产出竞态 A 1797678358406"
     },
     {
       "name": "重启后产出检查器读回备注",
       "pass": true,
-      "detail": "RC23 产出竞态 A 1797224499796"
+      "detail": "RC23 产出竞态 A 1797678358406"
     },
     {
       "name": "重启后备注保存按钮为禁用",
@@ -168,5 +173,5 @@
       "detail": ""
     }
   ],
-  "finishedAt": "2026-12-14T05:01:57.591Z"
+  "finishedAt": "2026-12-19T11:06:17.177Z"
 }

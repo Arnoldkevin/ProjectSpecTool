@@ -1,0 +1,709 @@
+'use strict';
+
+/* 速记面板纯逻辑模块（无 Electron 依赖，主进程与单元测试共用）：
+ *  - 插件上报状态文件解析 / 心跳 TTL / 多宿主取最近；
+ *  - 上报工程路径到受管项目 / 当前激活项目 / 其他项目的归属判断；
+ *  - 备注追加（保留原多行，\n 另起一行、不带时间戳）与 2000 字上限；
+ *  - 最近备注（noteUpdatedAt 优先、同一工程一条、最多 3 条、摘要取最后一个非空行）；
+ *  - 工程备忘.txt 文本生成（与三端插件格式一致）；
+ *  - 悬浮球位置夹取（多显示器可见区域）与面板展开布局计算。
+ */
+
+var pathMod = require('path');
+var namingCore = require('./naming-core');
+
+function simpleParseForQuicknote(stem) {
+  var sp = namingCore.parseSimpleName(stem);
+  if (!sp) return null;
+  return {
+    matched: true,
+    simple: true,
+    content: sp.content,
+    contentStart: 0,
+    contentEnd: sp.content.length,
+    version: '',
+    date: sp.mmdd,
+    mmdd: sp.mmdd,
+    author: '',
+    prefix: '',
+    seq: sp.seq
+  };
+}
+
+var NOTE_LIMIT = 2000;
+var RECENT_LIMIT = 3;
+var STATUS_TTL_MS = 30000;
+var STATUS_HOSTS = ['ae', 'c4d', 'blender'];
+var HOST_LABELS = { ae: 'AE', c4d: 'C4D', blender: 'Blender' };
+var HOST_ORDER = { ae: 0, c4d: 1, blender: 2 };
+
+var BALL_VISUAL_SIZE = 60;
+var BALL_WINDOW_SIZE = 76;
+var BALL_PAD = 8;
+var PANEL_W = 360;
+var PANEL_H = 620;
+var PANEL_GAP = 10;
+var PANEL_SHADOW_PAD = 16;
+
+function pad2(n) { return String(n).padStart(2, '0'); }
+function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
+function round(n) { return Math.round(Number(n) || 0); }
+
+function normalizeHost(h) {
+  var s = String(h == null ? '' : h).trim().toLowerCase();
+  if (s === 'ae' || s === 'aftereffects' || s === 'after_effects') return 'ae';
+  if (s === 'c4d' || s === 'cinema4d' || s === 'cinema_4d') return 'c4d';
+  if (s === 'blender' || s === 'bl') return 'blender';
+  return '';
+}
+function hostLabel(host) { return HOST_LABELS[normalizeHost(host)] || ''; }
+
+/* 时间解析：插件写 ISO / epoch；桌面端读旧值 "YYYY-MM-DD HH:mm" 也接受（按本地时间）。 */
+function parseTimestampMs(v) {
+  if (v == null || v === '') return 0;
+  if (typeof v === 'number') {
+    if (!isFinite(v) || v <= 0) return 0;
+    return v >= 1e11 ? v : v * 1000;
+  }
+  var s = String(v).trim();
+  if (!s) return 0;
+  if (/^\d+(\.\d+)?$/.test(s)) {
+    var n = Number(s);
+    if (!isFinite(n) || n <= 0) return 0;
+    return n >= 1e11 ? n : n * 1000;
+  }
+  var m = /^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.(\d{1,3}))?$/.exec(s);
+  if (m) {
+    var ms = m[7] ? Number((m[7] + '00').slice(0, 3)) : 0;
+    var d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6] || 0), ms);
+    var t = d.getTime();
+    return isFinite(t) ? t : 0;
+  }
+  var parsed = Date.parse(s);
+  return isFinite(parsed) ? parsed : 0;
+}
+
+function formatTimeLabel(ms, nowMs) {
+  if (!ms || !isFinite(ms)) return '';
+  var d = new Date(ms);
+  if (isNaN(d.getTime())) return '';
+  var now = new Date(nowMs == null ? Date.now() : nowMs);
+  var hm = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  if (d.getFullYear() === now.getFullYear()) return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + hm;
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + hm;
+}
+
+function parseStatusRaw(raw, fallbackHost) {
+  if (raw == null) return null;
+  var text = String(raw);
+  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+  var obj;
+  try { obj = JSON.parse(text); } catch (e) { return null; }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+  var host = normalizeHost(obj.host || fallbackHost);
+  if (!host) return null;
+  var filePath = typeof obj.filePath === 'string' ? obj.filePath.trim() : '';
+  if (!filePath) return null;
+  var updatedAtMs = 0;
+  if (obj.updatedAtMs != null && obj.updatedAtMs !== '') updatedAtMs = parseTimestampMs(obj.updatedAtMs);
+  if (!updatedAtMs && obj.updatedAt != null) updatedAtMs = parseTimestampMs(obj.updatedAt);
+  if (!updatedAtMs || !isFinite(updatedAtMs)) return null;
+  return {
+    host: host,
+    hostLabel: hostLabel(host),
+    filePath: filePath,
+    updatedAtMs: updatedAtMs,
+    updatedAtRaw: obj.updatedAt != null ? String(obj.updatedAt) : String(updatedAtMs)
+  };
+}
+
+/* 从各宿主状态条目里取「仍有效（TTL 内 + 文件存在）」且最近活动的一条。 */
+function pickEffectiveStatus(entries, opts) {
+  var o = opts || {};
+  var nowMs = o.nowMs == null ? Date.now() : Number(o.nowMs);
+  var ttlMs = o.ttlMs == null ? STATUS_TTL_MS : Number(o.ttlMs);
+  var fileExists = typeof o.fileExists === 'function' ? o.fileExists : null;
+  var valid = [];
+  for (var i = 0; i < (entries || []).length; i++) {
+    var e = entries[i];
+    if (!e || !e.host || !e.filePath) continue;
+    var ts = e.updatedAtMs != null ? Number(e.updatedAtMs) : parseTimestampMs(e.updatedAt);
+    if (!isFinite(ts) || ts <= 0) continue;
+    if (ttlMs >= 0 && nowMs - ts > ttlMs) continue;
+    // 允许少量时钟偏差；未来太远视为坏数据
+    if (ts - nowMs > 5 * 60 * 1000) continue;
+    if (fileExists) {
+      var exists = false;
+      try { exists = !!fileExists(e.filePath); } catch (err) { exists = false; }
+      if (!exists) continue;
+    }
+    valid.push({
+      host: e.host,
+      hostLabel: hostLabel(e.host),
+      filePath: e.filePath,
+      updatedAt: e.updatedAt,
+      updatedAtMs: ts
+    });
+  }
+  valid.sort(function (a, b) {
+    if (b.updatedAtMs !== a.updatedAtMs) return b.updatedAtMs - a.updatedAtMs;
+    var ha = HOST_ORDER[a.host] == null ? 99 : HOST_ORDER[a.host];
+    var hb = HOST_ORDER[b.host] == null ? 99 : HOST_ORDER[b.host];
+    return ha - hb;
+  });
+  return valid[0] || null;
+}
+
+function normPathKey(p) {
+  return String(p == null ? '' : p).trim().replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+}
+function cleanRelPath(p) {
+  return String(p == null ? '' : p).replace(/\//g, '\\').replace(/^\\+/, '');
+}
+function relativeInProject(projectPath, filePath) {
+  var rel = '';
+  try { rel = pathMod.relative(pathMod.resolve(projectPath), pathMod.resolve(filePath)); } catch (e) { rel = ''; }
+  if (!rel || rel === '..' || rel.indexOf('..\\') === 0 || rel.indexOf('../') === 0 || pathMod.isAbsolute(rel)) return '';
+  return cleanRelPath(rel);
+}
+function isInsideOrEqual(parent, child) {
+  var p = normPathKey(parent);
+  var c = normPathKey(child);
+  if (!p || !c) return false;
+  return c === p || c.indexOf(p + '\\') === 0;
+}
+function findProjectForPath(projects, filePath) {
+  var best = null;
+  var bestLen = -1;
+  for (var i = 0; i < (projects || []).length; i++) {
+    var p = projects[i];
+    if (!p || !p.path) continue;
+    if (!isInsideOrEqual(p.path, filePath)) continue;
+    var len = normPathKey(p.path).length;
+    if (len > bestLen) { best = p; bestLen = len; }
+  }
+  return best;
+}
+function baseName(p) {
+  var s = String(p == null ? '' : p).replace(/[\\/]+$/, '');
+  var i = Math.max(s.lastIndexOf('\\'), s.lastIndexOf('/'));
+  return i >= 0 ? s.slice(i + 1) : s;
+}
+
+/* 上报状态 → 当前激活项目 / 其他项目 / 未检测到。路径不属于任何受管项目或文件不存在均视为未检测到。 */
+function resolveCurrentOpen(status, projects, activeProject, opts) {
+  var o = opts || {};
+  var none = { status: 'none' };
+  if (!status || !status.filePath) return none;
+  if (typeof o.fileExists === 'function') {
+    var ok = false;
+    try { ok = !!o.fileExists(status.filePath); } catch (e) { ok = false; }
+    if (!ok) return none;
+  }
+  var owner = findProjectForPath(projects, status.filePath);
+  if (!owner) return none;
+  var rel = relativeInProject(owner.path, status.filePath);
+  if (!rel) return none;
+  var isActive = !!(activeProject && normPathKey(activeProject.path) === normPathKey(owner.path));
+  return {
+    status: isActive ? 'active' : 'other',
+    host: status.host || '',
+    hostLabel: status.hostLabel || hostLabel(status.host),
+    filePath: status.filePath,
+    fileName: baseName(status.filePath),
+    relPath: rel,
+    projectId: owner.id || '',
+    projectName: owner.name || '',
+    projectPath: owner.path,
+    engRelPath: '',
+    matchedEngineering: false
+  };
+}
+
+function sameRelPath(a, b) {
+  return cleanRelPath(a).toLowerCase() === cleanRelPath(b).toLowerCase();
+}
+
+/* 从现有文件名解析出 P / O / V / D / A，并记录 O 在文件名中的位置。
+ * 主窗口改名与悬浮球简写显示共用同一口径，保证行为一致。 */
+function parseEngineeringName(stem, kind, opts) {
+  var out = { matched: false, content: '', contentStart: 0, contentEnd: 0, version: '', date: '', author: '', prefix: '' };
+  var verPat = '(V(?:F|\\d{2}(?:_\\d{2})?))';
+  var m = null;
+
+  if (opts && opts.draft) {
+    m = stem.match(/^(.*)_(\d{8})_(\d{2,3})$/);
+    if (m) {
+      out.matched = true;
+      out.content = m[1];
+      out.contentStart = 0;
+      out.contentEnd = m[1].length;
+      out.date = m[2];
+      out.seq = m[3];
+      return out;
+    }
+    var draftSimple = simpleParseForQuicknote(stem);
+    if (draftSimple) return draftSimple;
+    out.content = stem;
+    out.contentStart = 0;
+    out.contentEnd = stem.length;
+    return out;
+  }
+
+  if (kind === 'AE' || kind === 'C4D' || kind === 'BL') {
+    var tag = kind === 'AE' ? 'AE' : 'CG';
+    m = stem.match(new RegExp('^(.*?)_' + tag + '_(.+)' + '_' + verPat + '_([^_\\\\/]+)$'));
+    if (m) {
+      out.matched = true;
+      out.prefix = m[1];
+      out.content = m[2];
+      out.contentStart = m[1].length + tag.length + 2; // _AE_ / _CG_
+      out.contentEnd = out.contentStart + m[2].length;
+      out.version = m[3];
+      out.author = m[4];
+      return out;
+    }
+  }
+
+  if (kind === 'PR') {
+    // 完整 PR 模板：{P}{_O}_{V}_{D}_{A}
+    m = stem.match(new RegExp('^(.*?)_' + verPat + '_(\\d{8})_([^_\\\\/]+)$'));
+    if (m) {
+      out.matched = true;
+      out.prefix = m[1];
+      out.version = m[2];
+      out.date = m[3];
+      out.author = m[4];
+      var pre = m[1];
+      var idx = pre.indexOf('_');
+      if (idx >= 0) {
+        out.content = pre.slice(idx + 1);
+        out.contentStart = idx + 1;
+      } else {
+        out.content = '';
+        out.contentStart = pre.length;
+      }
+      out.contentEnd = out.contentStart + out.content.length;
+      return out;
+    }
+    // 旧文件缺少日期：{P}_(O_)_{V}_{A}
+    m = stem.match(new RegExp('^(.*?)_' + verPat + '_([^_\\\\/]+)$'));
+    if (m) {
+      out.matched = true;
+      out.prefix = m[1];
+      out.version = m[2];
+      out.author = m[3];
+      var preOld = m[1];
+      var idxOld = preOld.indexOf('_');
+      if (idxOld >= 0) {
+        out.content = preOld.slice(idxOld + 1);
+        out.contentStart = idxOld + 1;
+      } else {
+        out.content = '';
+        out.contentStart = preOld.length;
+      }
+      out.contentEnd = out.contentStart + out.content.length;
+      return out;
+    }
+  }
+
+  /* 简洁命名兼容：内容名_MMDD[_序号]；标准模板匹配优先，不会把标准名误判为简洁名。 */
+  var simpleRes = simpleParseForQuicknote(stem);
+  if (simpleRes) return simpleRes;
+
+  out.content = stem.replace(/_V(?:F|\d{2}(?:_\d{2})?)(?:_.*)?$/i, '');
+  out.contentStart = 0;
+  out.contentEnd = out.content.length;
+  return out;
+}
+
+/* 工程显示名：标准命名显示「{O} · {V}」，其余原样去掉最后一个扩展名（path.extname 语义）。 */
+function engineeringDisplayName(fileName, kind) {
+  var name = String(fileName == null ? '' : fileName);
+  if (!name) return '';
+  var k = String(kind == null ? '' : kind).toUpperCase();
+  var ext = pathMod.extname(name);
+  var stem = ext ? name.slice(0, name.length - ext.length) : name;
+  var parsed = parseEngineeringName(stem, k);
+  if (parsed.matched && parsed.content) {
+    return parsed.version ? (parsed.content + ' · ' + parsed.version) : parsed.content;
+  }
+  return stem;
+}
+
+/* 追加速记：原备注末尾另起一行 \n + 新文本；不添加时间戳、不改动原有多行文本。 */
+function appendQuickNote(existingNote, input, limit) {
+  var max = limit == null ? NOTE_LIMIT : Number(limit);
+  var base = existingNote == null ? '' : String(existingNote);
+  var text = input == null ? '' : String(input);
+  text = text.replace(/\r\n?/g, '\n').trim();
+  if (!text) return { ok: false, code: 'empty', error: '请输入备注内容' };
+  var baseNorm = base.replace(/\r\n?/g, '\n');
+  var combined = baseNorm ? (baseNorm + '\n' + text) : text;
+  if (combined.length > max) {
+    return {
+      ok: false,
+      code: 'too_long',
+      error: '该工程备注超过 ' + max + ' 字上限，请到主窗口整理后再添加'
+    };
+  }
+  return { ok: true, note: combined, appended: text };
+}
+
+function noteSummary(note) {
+  var raw = String(note == null ? '' : note).replace(/\r\n?/g, '\n');
+  var lines = raw.split('\n');
+  for (var i = lines.length - 1; i >= 0; i--) {
+    var s = lines[i].trim();
+    if (s) return s;
+  }
+  return '';
+}
+
+function resolveProjectRelFull(projectPath, relPath) {
+  var clean = cleanRelPath(relPath);
+  if (!clean) return '';
+  var segs = clean.split('\\');
+  for (var i = 0; i < segs.length; i++) {
+    if (!segs[i] || segs[i] === '.' || segs[i] === '..') return '';
+  }
+  var full = pathMod.resolve(projectPath, segs.join(pathMod.sep));
+  if (!isInsideOrEqual(projectPath, full)) return '';
+  if (normPathKey(projectPath) === normPathKey(full)) return '';
+  return full;
+}
+
+/* 最近备注：仅 note 非空；若提供 projectPath + fileExists，则按工程根实际校验 relPath
+ * 仍是存在的文件（排除已删除/目录；已扫描到的工程文件直接视为存在，减少重复 stat）。
+ * noteUpdatedAt 优先（缺失时回退旧 updatedAt，兼容旧数据）；
+ * 按 noteUpdatedAt 倒序，同一工程只占 1 条，最多 3 条；只改星标不会改 noteUpdatedAt。 */
+function buildRecentNotes(noteItems, engRows, limit, nowMs, opts) {
+  var max = limit == null ? RECENT_LIMIT : Number(limit);
+  var o = opts || {};
+  var projectPath = o.projectPath ? String(o.projectPath) : '';
+  var fileExistsFn = typeof o.fileExists === 'function' ? o.fileExists : null;
+  var checkExists = !!(projectPath && fileExistsFn);
+  var existsCache = new Map();
+  function noteRelExists(cleanRel, key) {
+    if (!checkExists) return true;
+    if (existsCache.has(key)) return existsCache.get(key);
+    var full = resolveProjectRelFull(projectPath, cleanRel);
+    var ok = false;
+    if (full) {
+      try { ok = !!fileExistsFn(full); } catch (e) { ok = false; }
+    }
+    existsCache.set(key, ok);
+    return ok;
+  }
+  var engByRel = new Map();
+  for (var i = 0; i < (engRows || []).length; i++) {
+    var er = engRows[i];
+    if (er && er.relPath) engByRel.set(cleanRelPath(er.relPath).toLowerCase(), er);
+  }
+  var byKey = new Map();
+  var seq = 0;
+  for (var j = 0; j < (noteItems || []).length; j++) {
+    var it = noteItems[j];
+    if (!it || !it.relPath) continue;
+    var full = String(it.note == null ? '' : it.note);
+    if (!full.trim()) continue;
+    var cleanRel = cleanRelPath(it.relPath);
+    if (!cleanRel) continue;
+    var key = cleanRel.toLowerCase();
+    // 扫描结果里的工程文件本轮刚从磁盘确认存在；其余路径按项目根实际 stat（isFile）校验
+    if (checkExists && !engByRel.has(key) && !noteRelExists(cleanRel, key)) continue;
+    var rawTime = it.noteUpdatedAt ? it.noteUpdatedAt : (it.updatedAt ? it.updatedAt : '');
+    var timeMs = parseTimestampMs(rawTime);
+    var eng = engByRel.get(key) || null;
+    var row = {
+      relPath: eng && eng.relPath ? eng.relPath : cleanRel,
+      fileName: eng && (eng.fileName || eng.name) ? (eng.fileName || eng.name) : baseName(it.relPath),
+      kind: eng && eng.kind ? eng.kind : (it.kind || ''),
+      mark: eng ? (eng.mark || '') : (it.star || ''),
+      displayName: eng && eng.displayName ? eng.displayName : '',
+      mtimeMs: eng && Number.isFinite(Number(eng.mtimeMs)) ? Number(eng.mtimeMs) : 0,
+      mtimeLabel: eng && typeof eng.mtimeLabel === 'string' ? eng.mtimeLabel : '',
+      summary: noteSummary(full),
+      fullNote: full,
+      timeRaw: rawTime,
+      timeMs: timeMs,
+      timeLabel: formatTimeLabel(timeMs, nowMs) || String(rawTime || ''),
+      _seq: seq++
+    };
+    var prev = byKey.get(key);
+    if (!prev) { byKey.set(key, row); continue; }
+    if (timeMs > prev.timeMs || (timeMs === prev.timeMs && row._seq > prev._seq)) byKey.set(key, row);
+  }
+  var list = Array.from(byKey.values()).filter(function (r) { return !!r.summary; });
+  list.sort(function (a, b) {
+    if (b.timeMs !== a.timeMs) return b.timeMs - a.timeMs;
+    return a._seq - b._seq;
+  });
+  return list.slice(0, max).map(function (r) {
+    var displayName = r.displayName || engineeringDisplayName(r.fileName, r.kind);
+    var mtimeLabel = r.mtimeLabel || (r.mtimeMs > 0 ? formatTimeLabel(r.mtimeMs, nowMs) : '');
+    return {
+      relPath: r.relPath,
+      fileName: r.fileName,
+      kind: r.kind,
+      mark: r.mark,
+      displayName: displayName,
+      mtimeMs: r.mtimeMs,
+      mtimeLabel: mtimeLabel,
+      summary: r.summary,
+      fullNote: r.fullNote,
+      timeRaw: r.timeRaw,
+      timeLabel: r.timeLabel
+    };
+  });
+}
+
+/* 工程备忘.txt：与 ae/c4d/blender 插件写入格式保持一致（插件原有 updatedAt 排序不变）。 */
+function buildMemoText(items) {
+  var rankOf = function (star) { return star === 'main' ? 0 : (star === 'key' ? 1 : (star === 'test' ? 3 : 2)); };
+  var arr = Array.isArray(items) ? items.slice() : [];
+  arr.sort(function (a, b) {
+    var sa = a && a.updatedAt != null ? String(a.updatedAt) : '';
+    var sb = b && b.updatedAt != null ? String(b.updatedAt) : '';
+    if (sa === sb) return 0;
+    return sa > sb ? -1 : 1;
+  });
+  arr.sort(function (a, b) { return rankOf(a && a.star) - rankOf(b && b.star); });
+  var lines = [
+    '项目重点工程与版本备忘（由《项目规范助手》自动同步）',
+    '================================================'
+  ];
+  for (var i = 0; i < arr.length; i++) {
+    var it = arr[i] || {};
+    var star = it.star || '';
+    var tag = star === 'main' ? '[★主工程]' : (star === 'key' ? '[☆重点]' : (star === 'test' ? '[测试]' : '[备注]'));
+    var rel = cleanRelPath(it.relPath || '');
+    var fn = baseName(rel);
+    var rawNote = String(it.note == null ? '' : it.note).replace(/\r\n?/g, '\n');
+    var noteLines = [];
+    var split = rawNote.split('\n');
+    for (var j = 0; j < split.length; j++) {
+      if (split[j].trim()) noteLines.push(split[j].replace(/\s+$/, ''));
+    }
+    if (noteLines.length <= 1) {
+      var tail = noteLines.length === 1 ? (' —— ' + noteLines[0]) : '';
+      lines.push(tag + ' [' + (it.kind || '') + '] ' + fn + tail);
+    } else {
+      lines.push(tag + ' [' + (it.kind || '') + '] ' + fn);
+      for (var k = 0; k < noteLines.length; k++) lines.push('   ' + noteLines[k]);
+    }
+    lines.push('   路径: ' + rel + '  (更新: ' + (it.updatedAt || '') + ')');
+  }
+  if (!arr.length) lines.push('（暂无重点工程标注或备注）');
+  return lines.join('\n') + '\n';
+}
+
+/* ------------------------------------------------------------------ */
+/* 悬浮球位置与面板布局（多显示器工作区）                          */
+/* ------------------------------------------------------------------ */
+
+function normalizeAreas(workAreas) {
+  var out = [];
+  for (var i = 0; i < (workAreas || []).length; i++) {
+    var w = workAreas[i];
+    if (!w) continue;
+    var x = Number(w.x), y = Number(w.y), width = Number(w.width), height = Number(w.height);
+    if (!isFinite(x) || !isFinite(y) || !isFinite(width) || !isFinite(height) || width <= 0 || height <= 0) continue;
+    out.push({ x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) });
+  }
+  return out;
+}
+function rectOverlapArea(a, b) {
+  var x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y);
+  var x2 = Math.min(a.x + a.w, b.x + b.w), y2 = Math.min(a.y + a.h, b.y + b.h);
+  if (x2 <= x1 || y2 <= y1) return 0;
+  return (x2 - x1) * (y2 - y1);
+}
+function rectDistance(a, b) {
+  var dx = 0, dy = 0;
+  if (a.x + a.w < b.x) dx = b.x - (a.x + a.w);
+  else if (b.x + b.w < a.x) dx = a.x - (b.x + b.w);
+  if (a.y + a.h < b.y) dy = b.y - (a.y + a.h);
+  else if (b.y + b.h < a.y) dy = a.y - (b.y + b.h);
+  return dx * dx + dy * dy;
+}
+function workAreaRect(w) { return { x: w.x, y: w.y, w: w.width, h: w.height }; }
+
+function pickWorkAreaForBall(ballPos, workAreas, primaryWorkArea) {
+  var areas = normalizeAreas(workAreas);
+  if (!areas.length) return null;
+  var ballRect = { x: ballPos.x, y: ballPos.y, w: BALL_WINDOW_SIZE, h: BALL_WINDOW_SIZE };
+  var primaryKey = primaryWorkArea ? normAreaKey(primaryWorkArea) : '';
+  var best = null, bestArea = -1, bestDist = Infinity;
+  for (var i = 0; i < areas.length; i++) {
+    var w = areas[i];
+    var ov = rectOverlapArea(ballRect, workAreaRect(w));
+    var dist = rectDistance(ballRect, workAreaRect(w));
+    if (ov > bestArea || (ov === bestArea && ov > 0 && !best) || (ov === bestArea && ov > 0 && primaryKey && normAreaKey(w) === primaryKey)) {
+      best = w; bestArea = ov; bestDist = dist;
+    } else if (ov === 0 && bestArea <= 0 && (dist < bestDist || (dist === bestDist && primaryKey && normAreaKey(w) === primaryKey))) {
+      best = w; bestDist = dist;
+    }
+  }
+  return best || areas[0];
+}
+function normAreaKey(w) {
+  return [round(w.x), round(w.y), round(w.width), round(w.height)].join(',');
+}
+function pickWorkAreaForPoint(x, y, workAreas, primaryWorkArea) {
+  var areas = normalizeAreas(workAreas);
+  if (!areas.length) return null;
+  var primaryKey = primaryWorkArea ? normAreaKey(primaryWorkArea) : '';
+  for (var i = 0; i < areas.length; i++) {
+    var w = areas[i];
+    if (x >= w.x && x < w.x + w.width && y >= w.y && y < w.y + w.height) return w;
+  }
+  if (primaryKey) {
+    for (var j = 0; j < areas.length; j++) if (normAreaKey(areas[j]) === primaryKey) return areas[j];
+  }
+  return areas[0];
+}
+
+function defaultBallPos(workAreas, primaryWorkArea) {
+  var w = primaryWorkArea ? normalizeAreas([primaryWorkArea])[0] : null;
+  if (!w) w = normalizeAreas(workAreas)[0];
+  if (!w) return { x: 40, y: 40 };
+  var maxX = w.x + Math.max(0, w.width - BALL_WINDOW_SIZE);
+  var maxY = w.y + Math.max(0, w.height - BALL_WINDOW_SIZE);
+  return {
+    x: clamp(Math.round(w.x + w.width - BALL_WINDOW_SIZE - 24), w.x, maxX),
+    y: clamp(Math.round(w.y + w.height - BALL_WINDOW_SIZE - 24), w.y, maxY)
+  };
+}
+
+function clampBallPos(pos, workAreas, primaryWorkArea) {
+  var areas = normalizeAreas(workAreas);
+  if (!areas.length) {
+    var p0 = pos && isFinite(Number(pos.x)) && isFinite(Number(pos.y)) ? { x: round(pos.x), y: round(pos.y) } : { x: 40, y: 40 };
+    return p0;
+  }
+  var fallback = defaultBallPos(areas, primaryWorkArea);
+  var candidate = (pos && isFinite(Number(pos.x)) && isFinite(Number(pos.y))) ? { x: round(pos.x), y: round(pos.y) } : fallback;
+  var wa = pickWorkAreaForBall(candidate, areas, primaryWorkArea);
+  var maxX = wa.x + Math.max(0, wa.width - BALL_WINDOW_SIZE);
+  var maxY = wa.y + Math.max(0, wa.height - BALL_WINDOW_SIZE);
+  return { x: clamp(candidate.x, wa.x, maxX), y: clamp(candidate.y, wa.y, maxY) };
+}
+
+function unionRects(rects) {
+  var x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  for (var i = 0; i < rects.length; i++) {
+    var r = rects[i];
+    if (!r) continue;
+    x1 = Math.min(x1, r.x); y1 = Math.min(y1, r.y);
+    x2 = Math.max(x2, r.x + r.w); y2 = Math.max(y2, r.y + r.h);
+  }
+  return { x: Math.round(x1), y: Math.round(y1), w: Math.round(x2 - x1), h: Math.round(y2 - y1) };
+}
+function localRect(rect, win) {
+  return { left: Math.round(rect.x - win.x), top: Math.round(rect.y - win.y), width: Math.round(rect.w), height: Math.round(rect.h) };
+}
+
+/* mode: 'closed' | 'open'。返回窗口屏幕坐标 + 内部元素相对窗口的坐标。
+ * 球外框（76×76，含 60px 球与 8px 阴影边）在关闭态屏幕位置不变；无悬停卡片扩展。 */
+function computeLayout(opts) {
+  var o = opts || {};
+  var areas = normalizeAreas(o.workAreas);
+  var primary = o.primaryWorkArea || null;
+  var rawPos = o.ballPos && isFinite(Number(o.ballPos.x)) && isFinite(Number(o.ballPos.y))
+    ? o.ballPos : defaultBallPos(areas, primary);
+  var ballPos = clampBallPos(rawPos, areas, primary);
+  var wa = pickWorkAreaForBall(ballPos, areas, primary) || { x: 0, y: 0, width: 1920, height: 1040 };
+  var ballOuter = { x: ballPos.x, y: ballPos.y, w: BALL_WINDOW_SIZE, h: BALL_WINDOW_SIZE };
+  var mode = o.mode === 'open' ? 'open' : 'closed';
+  var win = { x: ballPos.x, y: ballPos.y, w: BALL_WINDOW_SIZE, h: BALL_WINDOW_SIZE };
+  var side = 'right';
+  var panel = null;
+
+  if (mode === 'open') {
+    var maxPanelH = Math.max(180, wa.height - PANEL_SHADOW_PAD * 2);
+    var panelH = Math.min(PANEL_H, maxPanelH);
+    var need = PANEL_W + PANEL_GAP + PANEL_SHADOW_PAD;
+    var spaceRight = (wa.x + wa.width) - (ballOuter.x + ballOuter.w);
+    var spaceLeft = ballOuter.x - wa.x;
+    if (spaceRight >= need) side = 'right';
+    else if (spaceLeft >= need) side = 'left';
+    else side = spaceRight >= spaceLeft ? 'right' : 'left';
+    var panelX = side === 'right' ? ballOuter.x + ballOuter.w + PANEL_GAP : ballOuter.x - PANEL_GAP - PANEL_W;
+    var minX = wa.x + PANEL_SHADOW_PAD;
+    var maxX = wa.x + wa.width - PANEL_W - PANEL_SHADOW_PAD;
+    panelX = maxX >= minX ? clamp(panelX, minX, maxX) : wa.x;
+    var minY = wa.y + PANEL_SHADOW_PAD;
+    var maxY = wa.y + wa.height - panelH - PANEL_SHADOW_PAD;
+    var panelY = maxY >= minY ? clamp(ballOuter.y, minY, maxY) : wa.y;
+    var panelVisual = { x: panelX, y: panelY, w: PANEL_W, h: panelH };
+    var panelExpanded = { x: panelX - PANEL_SHADOW_PAD, y: panelY - PANEL_SHADOW_PAD, w: PANEL_W + PANEL_SHADOW_PAD * 2, h: panelH + PANEL_SHADOW_PAD * 2 };
+    win = unionRects([ballOuter, panelExpanded]);
+    panel = localRect(panelVisual, win);
+  } else {
+    win = { x: ballPos.x, y: ballPos.y, w: BALL_WINDOW_SIZE, h: BALL_WINDOW_SIZE };
+  }
+
+  return {
+    mode: mode,
+    side: side,
+    ballPos: { x: ballPos.x, y: ballPos.y },
+    workArea: { x: wa.x, y: wa.y, width: wa.width, height: wa.height },
+    window: { x: Math.round(win.x), y: Math.round(win.y), width: Math.round(win.w), height: Math.round(win.h) },
+    ball: localRect(ballOuter, win),
+    panel: panel
+  };
+}
+
+function isBallPosVisible(pos, workAreas) {
+  var areas = normalizeAreas(workAreas);
+  if (!areas.length) return true;
+  var rect = { x: pos.x, y: pos.y, w: BALL_WINDOW_SIZE, h: BALL_WINDOW_SIZE };
+  for (var i = 0; i < areas.length; i++) {
+    var wa = workAreaRect(areas[i]);
+    if (rect.x >= wa.x && rect.y >= wa.y && rect.x + rect.w <= wa.x + wa.w && rect.y + rect.h <= wa.y + wa.h) return true;
+  }
+  return false;
+}
+
+module.exports = {
+  NOTE_LIMIT: NOTE_LIMIT,
+  RECENT_LIMIT: RECENT_LIMIT,
+  STATUS_TTL_MS: STATUS_TTL_MS,
+  STATUS_HOSTS: STATUS_HOSTS,
+  HOST_LABELS: HOST_LABELS,
+  BALL_VISUAL_SIZE: BALL_VISUAL_SIZE,
+  BALL_WINDOW_SIZE: BALL_WINDOW_SIZE,
+  BALL_PAD: BALL_PAD,
+  PANEL_W: PANEL_W,
+  PANEL_H: PANEL_H,
+  normalizeHost: normalizeHost,
+  hostLabel: hostLabel,
+  parseTimestampMs: parseTimestampMs,
+  formatTimeLabel: formatTimeLabel,
+  parseStatusRaw: parseStatusRaw,
+  pickEffectiveStatus: pickEffectiveStatus,
+  normPathKey: normPathKey,
+  cleanRelPath: cleanRelPath,
+  resolveProjectRelFull: resolveProjectRelFull,
+  relativeInProject: relativeInProject,
+  isInsideOrEqual: isInsideOrEqual,
+  findProjectForPath: findProjectForPath,
+  baseName: baseName,
+  resolveCurrentOpen: resolveCurrentOpen,
+  sameRelPath: sameRelPath,
+  parseEngineeringName: parseEngineeringName,
+  engineeringDisplayName: engineeringDisplayName,
+  parseSimpleName: namingCore.parseSimpleName,
+  appendQuickNote: appendQuickNote,
+  noteSummary: noteSummary,
+  buildRecentNotes: buildRecentNotes,
+  buildMemoText: buildMemoText,
+  normalizeAreas: normalizeAreas,
+  pickWorkAreaForBall: pickWorkAreaForBall,
+  pickWorkAreaForPoint: pickWorkAreaForPoint,
+  defaultBallPos: defaultBallPos,
+  clampBallPos: clampBallPos,
+  computeLayout: computeLayout,
+  isBallPosVisible: isBallPosVisible
+};

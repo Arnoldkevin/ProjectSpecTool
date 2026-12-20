@@ -4,12 +4,17 @@
  * 主进程：文件系统扫描 + 打开文件/文件夹 + 备注/标记写入 + 工程改名 + 窗口控制。
  * 所有写操作都限制在 config.projectsRoot 内，并采用原子写入。 */
 
-const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, Tray, Menu, globalShortcut, nativeImage, Notification, screen, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const pluginDeploy = require('./plugin-deploy');
 const softwareIcons = require('./software-icons');
 const sampleProjects = require('./sample-projects');
+const trayQuickOpen = require('./tray-quickopen');
+const quicknoteCore = require('./quicknote-core');
+const quicknoteBallModule = require('./quicknote-ball');
+const namingCore = require('./naming-core');
+const ledgerCore = require('./ledger-core');
 
 /* 自动化测试专用：把 userData 重定向到临时目录，避免读写真实用户配置。
  * 必须在 app ready 之前设置。正常运行不设置该变量。 */
@@ -19,6 +24,19 @@ if (process.env.PST_USER_DATA) {
   } catch (e) {
     console.error('[pst] PST_USER_DATA 设置失败：', e && e.message || e);
   }
+}
+
+/* 单实例锁：必须在 app ready 之前、userData 重定向之后申请。
+ * 再次启动时第二个实例立刻退出，由第一个实例的 second-instance 事件把窗口显示并聚焦。
+ * 单实例锁按 userData 区分，自动化测试各自使用临时 userData，互不影响。 */
+let hasSingleInstanceLock = true;
+try {
+  if (typeof app.requestSingleInstanceLock === 'function') hasSingleInstanceLock = app.requestSingleInstanceLock();
+} catch (e) {
+  hasSingleInstanceLock = true;
+}
+if (!hasSingleInstanceLock) {
+  app.quit();
 }
 
 // 必须在 userData 重定向之后再加载：updater 会在模块初始化时读取应用版本。
@@ -184,6 +202,7 @@ function loadConfig() {
   const cfg = readConfigObject();
   const projectsRoot = (cfg.projectsRoot || '').replace(/\\/g, path.sep).replace(/\//g, path.sep);
   const ui = normalUiConfig(cfg);
+  const desktop = trayQuickOpen.normalizeSettings(cfg);
 
   // 新手引导只看 onboardingCompleted 标记：
   // 已有 projectsRoot 的老用户（RC1–RC4 升级上来）第一次也应看到引导，
@@ -209,6 +228,14 @@ function loadConfig() {
     fontScale: ui.fontSize,
     density: ui.density,
     outputNotes: normalOutputNotes(cfg.outputNotes),
+    // 后台驻留与快速打开（顶层字段，与外观 config.ui 独立；默认均开启）
+    closeToTray: desktop.closeToTray,
+    globalShortcut: desktop.globalShortcut,
+    trayHintShown: desktop.trayHintShown,
+    quickOpenShortcut: desktop.quickOpenShortcut,
+    // 命名双模式（工程 / 产出独立）：simple（默认，内容名_MMDD[_序号]）/ standard（按 rules.json 模板）；缺失或非法值回落到 simple。
+    namingModeEngineering: namingCore.normalizeNamingMode(cfg.namingModeEngineering),
+    namingModeOutput: namingCore.normalizeNamingMode(cfg.namingModeOutput),
     configPath: userConfigPath()
   };
 }
@@ -241,7 +268,9 @@ const UI_DEFAULTS = {
   // RC21：导航布局 —— top（顶栏居中胶囊，默认）/ side（240px 左侧栏）
   navLayout: 'top',
   // RC24：全部项目卡片封面大字 —— number（编号，默认）/ name（项目名）
-  cardCover: 'number'
+  cardCover: 'number',
+  // v3.0：悬浮球样式 —— helper（小助手，默认）/ nib / porcelain / mark / ring / note
+  ballStyle: 'helper'
 };
 
 function normalTheme(v) { return ['light', 'dark', 'system'].indexOf(v) >= 0 ? v : UI_DEFAULTS.theme; }
@@ -256,6 +285,7 @@ function normalTimeFormat(v) { return ['relative', 'absolute'].indexOf(v) >= 0 ?
 function normalTimeGroup(v) { return ['day', 'week', 'month'].indexOf(v) >= 0 ? v : UI_DEFAULTS.timeGroup; }
 function normalNavLayout(v) { return v === 'side' ? 'side' : 'top'; }
 function normalCardCover(v) { return v === 'name' ? 'name' : 'number'; }
+function normalBallStyle(v) { return ['helper', 'nib', 'porcelain', 'mark', 'ring', 'note'].indexOf(v) >= 0 ? v : 'helper'; }
 
 const UI_NORMALIZERS = {
   theme: normalTheme,
@@ -269,7 +299,8 @@ const UI_NORMALIZERS = {
   timeFormat: normalTimeFormat,
   timeGroup: normalTimeGroup,
   navLayout: normalNavLayout,
-  cardCover: normalCardCover
+  cardCover: normalCardCover,
+  ballStyle: normalBallStyle
 };
 
 function normalUiConfig(cfg) {
@@ -742,17 +773,26 @@ function notesFilePath(projectPath) {
   return path.join(projectPath, '.project_notes.json');
 }
 
-/* 外部备注同步：监听当前查看/激活项目的 .project_notes.json（项目目录监听可兼容原子替换），
- * 变化后通知渲染层轻量重读；桌面端自己写盘时记录指纹，避免自己触发一次多余刷新。 */
+function ledgerFilePath(projectPath) {
+  return path.join(projectPath, ledgerCore.LEDGER_FILE);
+}
+
+/* 外部备注同步：监听当前查看/激活项目的 .project_notes.json 与 .project_ledger.ndjson
+ * （项目目录监听可兼容原子替换），变化后通知渲染层轻量重读；桌面端自己写盘时记录指纹，
+ * 避免自己触发一次多余刷新。 */
 const notesWatchers = new Map();
 
-function notesFingerprint(projectPath) {
+function fileStatFingerprint(p) {
   try {
-    const st = fs.statSync(notesFilePath(projectPath));
+    const st = fs.statSync(p);
     return st.mtimeMs + ':' + st.size;
   } catch (e) {
     return 'none';
   }
+}
+
+function notesFingerprint(projectPath) {
+  return fileStatFingerprint(notesFilePath(projectPath)) + '|' + fileStatFingerprint(ledgerFilePath(projectPath));
 }
 
 function sendNotesChanged(projectPath) {
@@ -761,6 +801,7 @@ function sendNotesChanged(projectPath) {
       mainWindow.webContents.send('notes:changed', { projectPath });
     }
   } catch (e) {}
+  notifyQuicknoteRefresh(false);
 }
 
 function noteLocalWrite(projectPath) {
@@ -795,7 +836,7 @@ function setWatchedNoteProjects(paths) {
     try {
       w.watcher = fs.watch(project, { persistent: false }, (_event, filename) => {
         const nm = filename ? path.basename(String(filename)).toLowerCase() : '';
-        if (nm && nm !== '.project_notes.json') return;
+        if (nm && nm !== '.project_notes.json' && nm !== ledgerCore.LEDGER_FILE) return;
         clearTimeout(w.timer);
         w.timer = setTimeout(() => {
           if (!notesWatchers.has(key)) return;
@@ -863,6 +904,20 @@ function formatNow() {
   return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
 }
 
+function formatNowSec() {
+  const d = new Date();
+  return formatNow() + ':' + pad2(d.getSeconds());
+}
+
+// 仅备注文本变化时更新 noteUpdatedAt；只改星标/主/重点/路径不改它。
+// 旧数据缺 noteUpdatedAt 且有非空备注时，用旧 updatedAt 回填，避免一次星标修改把旧备注顶到最新。
+function backfillNoteUpdatedAt(item) {
+  if (!item) return;
+  if (String(item.note || '').trim() && !item.noteUpdatedAt && item.updatedAt) {
+    item.noteUpdatedAt = String(item.updatedAt);
+  }
+}
+
 // 串行化所有备注写入，避免备注失焦保存与标记切换同时读写同一个文件导致覆盖。
 let notesWriteChain = Promise.resolve();
 function queueNotesWrite(fn) {
@@ -920,8 +975,23 @@ function mutateNotes(projectPath, relPath, kindHint, patch) {
   }
   if (patch.relPath != null) item.relPath = String(patch.relPath).replace(/\//g, '\\');
   if (patch.star != null) item.star = patch.star;
-  if (patch.note != null) item.note = String(patch.note);
+  if (patch.appendNote != null) {
+    const appended = quicknoteCore.appendQuickNote(item.note || '', patch.appendNote, quicknoteCore.NOTE_LIMIT);
+    if (!appended.ok) return { ok: false, code: appended.code, error: appended.error };
+    if (String(item.note || '') !== appended.note) {
+      item.note = appended.note;
+      item.noteUpdatedAt = formatNowSec();
+    }
+  } else if (patch.note != null) {
+    const nextNote = String(patch.note);
+    if (String(item.note || '') !== nextNote) {
+      item.note = nextNote;
+      if (nextNote.trim()) item.noteUpdatedAt = formatNowSec();
+      else delete item.noteUpdatedAt;
+    }
+  }
   if (patch.kind != null) item.kind = String(patch.kind);
+  backfillNoteUpdatedAt(item);
   item.updatedAt = formatNow();
   try {
     writeJsonAtomicPreserveBom(notesFilePath(projectPath), obj, loaded.hadBom);
@@ -930,6 +1000,32 @@ function mutateNotes(projectPath, relPath, kindHint, patch) {
     return { ok: false, error: '写入 .project_notes.json 失败：' + (e && e.message || e) };
   }
   return { ok: true, item, created: !loaded.exists };
+}
+
+// 工程备忘.txt 写入失败的简述（面板 toast 用），完整错误由调用方记录日志。
+function memoWriteErrorBrief(e) {
+  const code = e && e.code ? String(e.code) : '';
+  if (code === 'EISDIR' || code === 'EPERM' || code === 'EACCES' || code === 'EROFS') {
+    return '目标文件不可写或被同名目录占用（' + code + '）';
+  }
+  if (code === 'EBUSY') return '文件正被其他程序占用（EBUSY）';
+  if (code === 'ENOSPC') return '磁盘空间不足（ENOSPC）';
+  return String((e && e.message) || e || '未知错误');
+}
+
+// 同步 工程备忘.txt（与三端插件写出的文本格式一致，供现有流程/用户查看）
+function syncProjectMemo(projectPath) {
+  try {
+    const loaded = readNotesForWrite(projectPath);
+    if (!loaded.ok) {
+      return { ok: false, error: String(loaded.error || '读取 .project_notes.json 失败'), rawError: String(loaded.error || '') };
+    }
+    writeFileAtomic(path.join(projectPath, '工程备忘.txt'), quicknoteCore.buildMemoText(loaded.obj.items));
+    return { ok: true };
+  } catch (e) {
+    const brief = memoWriteErrorBrief(e);
+    return { ok: false, code: e && e.code ? String(e.code) : '', error: brief, rawError: String((e && e.message) || e || brief) };
+  }
 }
 
 // 保留原文件是否带 BOM
@@ -985,91 +1081,18 @@ function renameRuleForFile(projectPath, relPath, kind) {
   return { rule, template: rule.template || '', ext: path.extname(relPath) };
 }
 
-/* 从现有文件名解析出 P / O / V / D / A，并记录 O 在文件名中的位置，
- * 改名时只替换 O，其余字段原样保留。 */
+/* 文件名解析统一由 quicknote-core 提供，主窗口改名与悬浮球显示共用同一口径。 */
 function parseEngineeringName(stem, kind, opts) {
-  const out = { matched: false, content: '', contentStart: 0, contentEnd: 0, version: '', date: '', author: '', prefix: '' };
-  const verPat = '(V(?:F|\\d{2}(?:_\\d{2})?))';
-  let m = null;
+  return quicknoteCore.parseEngineeringName(stem, kind, opts);
+}
 
-  if (opts && opts.draft) {
-    m = stem.match(/^(.*)_(\d{8})_(\d{2,3})$/);
-    if (m) {
-      out.matched = true;
-      out.content = m[1];
-      out.contentStart = 0;
-      out.contentEnd = m[1].length;
-      out.date = m[2];
-      out.seq = m[3];
-      return out;
-    }
-    out.content = stem;
-    out.contentStart = 0;
-    out.contentEnd = stem.length;
-    return out;
-  }
-
-  if (kind === 'AE' || kind === 'C4D' || kind === 'BL') {
-    const tag = kind === 'AE' ? 'AE' : 'CG';
-    m = stem.match(new RegExp('^(.*?)_' + tag + '_(.+)' + '_' + verPat + '_([^_\\\\/]+)$'));
-    if (m) {
-      out.matched = true;
-      out.prefix = m[1];
-      out.content = m[2];
-      out.contentStart = m[1].length + tag.length + 2; // _AE_ / _CG_
-      out.contentEnd = out.contentStart + m[2].length;
-      out.version = m[3];
-      out.author = m[4];
-      return out;
-    }
-  }
-
-  if (kind === 'PR') {
-    // 完整 PR 模板：{P}{_O}_{V}_{D}_{A}
-    m = stem.match(new RegExp('^(.*?)_' + verPat + '_(\\d{8})_([^_\\\\/]+)$'));
-    if (m) {
-      out.matched = true;
-      out.prefix = m[1];
-      out.version = m[2];
-      out.date = m[3];
-      out.author = m[4];
-      const pre = m[1];
-      const idx = pre.indexOf('_');
-      if (idx >= 0) {
-        out.content = pre.slice(idx + 1);
-        out.contentStart = idx + 1;
-      } else {
-        out.content = '';
-        out.contentStart = pre.length;
-      }
-      out.contentEnd = out.contentStart + out.content.length;
-      return out;
-    }
-    // 旧文件缺少日期：{P}_(O_)_{V}_{A}
-    m = stem.match(new RegExp('^(.*?)_' + verPat + '_([^_\\\\/]+)$'));
-    if (m) {
-      out.matched = true;
-      out.prefix = m[1];
-      out.version = m[2];
-      out.author = m[3];
-      const pre = m[1];
-      const idx = pre.indexOf('_');
-      if (idx >= 0) {
-        out.content = pre.slice(idx + 1);
-        out.contentStart = idx + 1;
-      } else {
-        out.content = '';
-        out.contentStart = pre.length;
-      }
-      out.contentEnd = out.contentStart + out.content.length;
-      return out;
-    }
-  }
-
-  out.content = stem.replace(/_V(?:F|\d{2}(?:_\d{2})?)(?:_.*)?$/i, '');
-  out.contentStart = 0;
-  out.contentEnd = out.content.length;
-  return out;
+function quicknoteKindForFileName(fileName) {
+  const ext = path.extname(String(fileName || '')).toLowerCase();
+  if (ext === '.aep') return 'AE';
+  if (ext === '.c4d') return 'C4D';
+  if (ext === '.blend') return 'BL';
+  if (ext === '.prproj') return 'PR';
+  return '';
 }
 
 function prefixForProject(projectPath) {
@@ -1081,6 +1104,20 @@ function prefixForProject(projectPath) {
     if (p) return p;
   }
   return path.basename(projectPath);
+}
+
+function projectPrefixCandidates(projectPath) {
+  const meta = readJsonSafe(path.join(projectPath, '.project_spec.json')) || {};
+  const out = [];
+  const push = (v) => {
+    const s = String(v == null ? '' : v).trim();
+    if (s && out.indexOf(s) < 0) out.push(s);
+  };
+  push(meta.filePrefix);
+  push(prefixForProject(projectPath));
+  push(meta.clientName);
+  push(meta.projectName);
+  return out;
 }
 
 function todayStr() {
@@ -1129,8 +1166,46 @@ function computeRenamePlan(projectPath, relPath, newContent) {
   }
   if (content.length > 120) return { ok: false, error: '工程名过长（最多 120 个字符）' };
 
+  // 工程命名模式：简洁（默认）生成 内容名_MMDD[_序号]，绝不覆盖已有文件；标准模式完全沿用下方模板逻辑。
+  const namingMode = namingCore.normalizeNamingMode(loadConfig().namingModeEngineering);
+  if (namingMode === 'simple') {
+    const simpleParsed = namingCore.parseSimpleName(stem);
+    const targetContent = namingCore.simpleContentName(content, projectPrefixCandidates(project), content);
+    if (!targetContent) return { ok: false, error: '工程名不能为空' };
+    if (simpleParsed && targetContent === simpleParsed.content) {
+      return { ok: false, error: '新文件名与当前文件名一致', unchanged: true, previewName: fileName, content: targetContent };
+    }
+    const mmdd = simpleParsed ? simpleParsed.mmdd : namingCore.getTodayMmdd();
+    const dir = path.dirname(oldPath);
+    const target = namingCore.resolveSimpleTargetInDir(dir, targetContent, mmdd, pick.ext, oldPath);
+    const newName = target.fileName;
+    const newPath = target.fullPath;
+    if (!isInsideOrEqual(project, newPath)) return { ok: false, error: '拒绝越界操作：目标路径不在项目目录内' };
+    if (newPath.toLowerCase() === oldPath.toLowerCase()) {
+      return { ok: false, error: '新文件名与当前文件名一致', unchanged: true, previewName: newName, content: targetContent };
+    }
+    if (fs.existsSync(newPath)) {
+      return { ok: false, error: '同名文件已存在：' + newName, conflict: true, previewName: newName, content: targetContent };
+    }
+    const lockedSimple = probeWriteLock(oldPath);
+    if (lockedSimple) return { ok: false, error: lockedSimple, previewName: newName, content: targetContent };
+    return {
+      ok: true,
+      content: targetContent,
+      fileName: fileName,
+      previewName: newName,
+      previewPath: newPath,
+      ruleKey: pick.rule ? pick.rule.key : '',
+      ruleLabel: pick.rule ? pick.rule.label : '',
+      draft: !!pick.draft,
+      namingMode: 'simple',
+      warnings: []
+    };
+  }
+
   let newStem;
-  if (parsed.matched && pick.template) {
+  const templateMatched = parsed.matched && !parsed.simple;
+  if (templateMatched && pick.template) {
     // 只替换 O 段，避免改动版本 / 日期 / 署名等其它字段；
     // 原文件名没有 O 段时，补上下划线再接新工程名。
     const anchor = parsed.content ? content : '_' + content;
@@ -1179,7 +1254,8 @@ function computeRenamePlan(projectPath, relPath, newContent) {
     ruleKey: pick.rule ? pick.rule.key : '',
     ruleLabel: pick.rule ? pick.rule.label : '',
     draft: !!pick.draft,
-    warnings: parsed.matched ? [] : ['当前文件名不符合 v2.2 命名模板，将按规则重建']
+    namingMode: 'standard',
+    warnings: templateMatched ? [] : ['当前文件名不符合 v2.2 命名模板，将按规则重建']
   };
 }
 
@@ -1421,21 +1497,21 @@ function groupKey(mtimeMs, now) {
   return 'older';
 }
 
-/* 相对时间（RC25）：今天 / 昨天；超过两天显示具体日期（同年 月-日 时:分，
-   跨年 年-月-日）。无效时间（0 / 非有限值）统一显示 —。 */
+/* 相对时间：今天 / 昨天附具体时分（今天 14:32 / 昨天 09:18）；超过两天显示具体日期
+   （同年 月-日 时:分，跨年 年-月-日）。今天/昨天按本地自然日判定，与 groupKey 分组
+   同一判定基准。无效时间（0 / 非有限值）统一显示 —。 */
 function fmtRelative(mtimeMs, now) {
   const n = now == null ? Date.now() : now;
   const t = Number(mtimeMs);
   if (!isFinite(t) || t <= 0) return '—';
   const d = new Date(t);
-  const diff = n - t;
-  if (!isFinite(diff) || diff < 0) return '今天';
+  const hm = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
   const today = startOfDay(n).getTime();
   const mday = startOfDay(d).getTime();
-  if (mday >= today) return '今天';
-  if (mday >= today - 86400000) return '昨天';
+  if (mday >= today) return '今天 ' + hm;
+  if (mday >= today - 86400000) return '昨天 ' + hm;
   if (d.getFullYear() === new Date(n).getFullYear()) {
-    return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + hm;
   }
   return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
 }
@@ -1591,8 +1667,15 @@ function buildState() {
       settingsSection: config.settingsSection,
       fontScale: config.fontScale,
       density: config.density,
+      closeToTray: config.closeToTray,
+      globalShortcut: config.globalShortcut,
+      trayHintShown: config.trayHintShown,
+      quickOpenShortcut: config.quickOpenShortcut,
+      namingModeEngineering: config.namingModeEngineering,
+      namingModeOutput: config.namingModeOutput,
       ui: config.ui
     },
+    desktop: trayController.getState(),
     ui: Object.assign({}, config.ui, {
       inspectorWidth: config.inspectorWidth,
       wallGroupMode: config.wallGroupMode,
@@ -1630,6 +1713,517 @@ function buildState() {
 }
 
 /* ------------------------------------------------------------------ */
+/* 产出关联 / 台账 2A（<项目根>/.project_ledger.ndjson）                 */
+/* 仅在项目详情读取折叠；列表 / 最近改动 / 速记 / 托盘不读台账。            */
+/* ------------------------------------------------------------------ */
+
+const LEDGER_ENGINEERING_EXTS = ['.aep', '.aepx', '.c4d', '.blend', '.prproj'];
+const ledgerFoldCache = new Map();
+
+function isStandardProjectDir(projectPath) {
+  try {
+    if (!projectPath) return false;
+    if (fs.existsSync(path.join(projectPath, '.project_spec.json'))) return true;
+    return /^P\d+_\d{8}_/.test(path.basename(projectPath));
+  } catch (e) { return false; }
+}
+
+function invalidateLedgerCache(projectPath) {
+  try {
+    const prefix = path.resolve(ledgerFilePath(projectPath)).toLowerCase() + '|';
+    for (const k of Array.from(ledgerFoldCache.keys())) {
+      if (k.indexOf(prefix) === 0) ledgerFoldCache.delete(k);
+    }
+  } catch (e) {}
+}
+
+/* 主进程缓存：按 (台账路径, mtimeMs, size) 缓存折叠结果。 */
+function readLedgerFoldCached(projectPath) {
+  let p = '';
+  let st = null;
+  try {
+    p = ledgerFilePath(projectPath);
+    st = fs.statSync(p);
+  } catch (e) { st = null; }
+  if (!st || !st.isFile()) return ledgerCore.readLedger(projectPath);
+  const key = ledgerCore.ledgerCacheKey(p, { mtimeMs: st.mtimeMs, size: st.size });
+  const hit = ledgerFoldCache.get(key);
+  if (hit) return hit;
+  const res = ledgerCore.readLedger(projectPath);
+  const prefix = path.resolve(p).toLowerCase() + '|';
+  for (const k of Array.from(ledgerFoldCache.keys())) {
+    if (k.indexOf(prefix) === 0) ledgerFoldCache.delete(k);
+  }
+  ledgerFoldCache.set(key, res);
+  if (ledgerFoldCache.size > 64) {
+    const oldest = ledgerFoldCache.keys().next().value;
+    if (oldest !== undefined) ledgerFoldCache.delete(oldest);
+  }
+  return res;
+}
+
+/* 读取折叠后的台账；同时把已落盘的 pending 输出确认一次（append update，幂等）。
+ * 不可写项目根：写盘失败保持 pending（不显示、不猜测），不影响详情加载。 */
+function loadProjectLedgerForDetail(projectPath) {
+  let fold = readLedgerFoldCached(projectPath);
+  const pending = (fold.items || []).filter(it => it.type === 'output' && it.state === 'pending');
+  if (!pending.length) return fold;
+  const updates = [];
+  const now = Date.now();
+  for (const ev of pending) {
+    let matched = null;
+    try { matched = ledgerCore.matchPendingOutput(projectPath, ev); } catch (e) { matched = null; }
+    if (!matched) continue;
+    try {
+      const upd = ledgerCore.buildUpdateEvent({
+        host: 'desktop', at: now, targetId: ev.id,
+        patch: { state: 'confirmed', produced: matched.produced }
+      });
+      if (upd) updates.push(upd);
+    } catch (e) {}
+  }
+  if (!updates.length) return fold;
+  try {
+    ledgerCore.appendEvents(projectPath, updates);
+    noteLocalWrite(projectPath);
+    invalidateLedgerCache(projectPath);
+    fold = readLedgerFoldCached(projectPath);
+  } catch (e) {
+    // 只读 / 不可写：保持 pending
+  }
+  return fold;
+}
+
+function ledgerKindForRelPath(relPath) {
+  const ext = path.extname(String(relPath || '')).toLowerCase();
+  if (ext === '.aep' || ext === '.aepx') return 'AE';
+  if (ext === '.c4d') return 'C4D';
+  if (ext === '.blend') return 'BL';
+  if (ext === '.prproj') return 'PR';
+  return '';
+}
+
+/* 从工程相对路径推算 内容名 / 版本标签（与三端插件 parse_version_label 同口径）。 */
+function ledgerNamingMeta(relPath, kind, rules) {
+  const relWin = String(relPath || '').replace(/\//g, '\\').replace(/^\\+/, '');
+  const fileName = relWin.split('\\').pop() || '';
+  const dot = fileName.lastIndexOf('.');
+  const stem = dot > 0 ? fileName.slice(0, dot) : fileName;
+  const k = String(kind || '').trim().toUpperCase();
+  let contentName = '';
+  if (k === 'AE' || k === 'C4D' || k === 'BL') {
+    const tag = k === 'AE' ? 'AE' : 'CG';
+    const m = stem.match(new RegExp('^.+?_' + tag + '_(.+?)_(?:VF|V\\d{2}(?:_\\d{2})?)(?:_.*)?$', 'i'));
+    if (m && m[1].trim()) contentName = m[1];
+  }
+  let simpleParsed = null;
+  try { simpleParsed = namingCore.parseSimpleName(stem); } catch (e) { simpleParsed = null; }
+  if (!contentName && simpleParsed && simpleParsed.content) contentName = simpleParsed.content;
+  if (!contentName) contentName = stem.replace(/_V\d+(?:_\d+)?.*$/i, '');
+  const draftName = (rules && rules.draftFolderName) || '00_测试草稿';
+  let version = '';
+  if (draftName && relWin.indexOf(draftName) >= 0) version = '测试草稿';
+  else {
+    const mv = fileName.match(/_V(\d{2})(?:_(\d{2}))?(?=[_.])/i);
+    if (mv) version = 'V' + mv[1] + (mv[2] ? '_' + mv[2] : '');
+    else if (/[_\-]VF(?=[_.])/i.test(fileName)) version = 'VF';
+    else if (simpleParsed) version = '简洁';
+    else version = '已保存';
+  }
+  return { fileName, contentName: contentName || '', version: version || '', kind: k };
+}
+
+/* 台账 source → 界面展示字段（先按项目根重新校验路径，再 stat / realpath 防越界）。 */
+function buildSourceDisplay(projectPath, item, rules) {
+  const src = item && item.source;
+  if (!src) return null;
+  const rel = ledgerCore.validateRelPath(src.relPath) || '';
+  let exists = false;
+  let fullPath = '';
+  if (rel) {
+    const full = ledgerCore.resolveInsideProject(projectPath, rel);
+    if (full) {
+      try {
+        const st = fs.statSync(full);
+        if (st.isFile() && ledgerCore.realpathInside(projectPath, full, false)) {
+          exists = true;
+          fullPath = full;
+        }
+      } catch (e) {}
+    }
+  }
+  const kind = src.kind || ledgerKindForRelPath(rel);
+  let meta = { contentName: '', version: '' };
+  try { meta = ledgerNamingMeta(rel || src.relPath, kind, rules); } catch (e) {}
+  const displayName = String(src.contentName || meta.contentName || (rel ? rel.split('/').pop() : '')).slice(0, 200);
+  const version = String(src.version || meta.version || '').slice(0, 60);
+  return {
+    displayName,
+    version,
+    kind,
+    kindLabel: { AE: 'After Effects', PR: 'Premiere Pro', C4D: 'Cinema 4D', BL: 'Blender' }[kind] || kind,
+    host: item.host || '',
+    hostLabel: ledgerCore.hostLabel(item.host),
+    action: item.action || '',
+    actionLabel: ledgerCore.actionLabel(item.action),
+    relPath: rel || String(src.relPath || ''),
+    exists,
+    fullPath,
+    linkedBy: item.linkedBy || ''
+  };
+}
+
+function applyLedgerOutputFields(o, item, projectPath, rules) {
+  o.ledgerId = item.id;
+  o.ledgerState = item.state || 'confirmed';
+  o.ledgerKind = item.produced && item.produced.kind ? item.produced.kind : 'file';
+  o.host = item.host || '';
+  o.action = item.action || '';
+  o.actionLabel = ledgerCore.actionLabel(item.action);
+  o.status = item.status || '';
+  o.linkedBy = item.linkedBy || '';
+  o.source = buildSourceDisplay(projectPath, item, rules);
+  const ledgerNote = String(item.note || '');
+  if (ledgerNote) o.note = ledgerNote;
+}
+
+/* 从磁盘扫描台账序列的实际帧（存在性 / 帧数 / 总大小 / 首末帧 / 最大 mtime / 统一扩展名）。 */
+function scanLedgerSequenceOnDisk(projectPath, produced) {
+  const dirRel = ledgerCore.validateRelPath(produced && produced.dir);
+  if (!dirRel) return null;
+  const dirFull = ledgerCore.resolveInsideProject(projectPath, dirRel);
+  if (!dirFull) return null;
+  let dst = null;
+  try { dst = fs.statSync(dirFull); } catch (e) { return null; }
+  if (!dst.isDirectory()) return null;
+  if (!ledgerCore.realpathInside(projectPath, dirFull, false)) return null;
+  const prefixLower = String((produced && produced.prefix) || '').toLowerCase();
+  if (!prefixLower) return null;
+  let ents = [];
+  try { ents = fs.readdirSync(dirFull, { withFileTypes: true }); } catch (e) { return null; }
+  const hits = [];
+  for (const ent of ents) {
+    if (!ent.name || ent.name.toLowerCase().indexOf(prefixLower) !== 0) continue;
+    if (typeof ent.isFile === 'function' && !ent.isFile()) continue;
+    const full = path.join(dirFull, ent.name);
+    let st = null;
+    try { st = fs.statSync(full); } catch (e) { continue; }
+    if (!st.isFile()) continue;
+    if (!ledgerCore.realpathInside(projectPath, full, false)) continue;
+    hits.push({ name: ent.name, size: st.size, mtimeMs: st.mtimeMs });
+  }
+  if (!hits.length) return null;
+  hits.sort((a, b) => ledgerCore.compareFrameNames(a.name, b.name));
+  let size = 0;
+  let maxMtime = 0;
+  const exts = [];
+  for (const h of hits) {
+    size += h.size;
+    if (h.mtimeMs > maxMtime) maxMtime = h.mtimeMs;
+    exts.push(ledgerCore.extFromPath(h.name));
+  }
+  let ext = '';
+  if (exts[0] && exts.every(x => x === exts[0])) ext = exts[0];
+  return {
+    dirRel,
+    dirFull,
+    frameCount: hits.length,
+    size,
+    mtimeMs: maxMtime,
+    ext,
+    first: hits[0].name,
+    last: hits[hits.length - 1].name
+  };
+}
+
+/* 合并扫描产出与台账：已确认的 ledger output 匹配扫描行；序列归并为整行；
+ * 台账独有且文件/帧仍在的已确认输出补成 ledger:<id> 行；pending 不显示。 */
+function mergeLedgerIntoOutputs(projectPath, scanned, fold, rules, config, now) {
+  const outputs = Array.isArray(scanned) ? scanned.slice() : [];
+  const notesRoot = config.projectsRoot || '';
+  const configNoteMap = new Map();
+  for (const k of Object.keys(config.outputNotes || {})) {
+    const nk = outputNoteKeyNorm(k);
+    if (nk) configNoteMap.set(nk, String(config.outputNotes[k] || '').slice(0, 500));
+  }
+  for (const o of outputs) {
+    o.date = fmtFull(o.mtime);
+    const relNoteKey = outputNoteRelKey(notesRoot, o.fullPath);
+    o.note = relNoteKey ? (configNoteMap.get(outputNoteKeyNorm(relNoteKey)) || '') : '';
+    o.kind = 'file';
+    o.source = null;
+    o.status = '';
+    o.ledgerId = '';
+    o.ledgerState = '';
+    o.ledgerKind = 'file';
+    o.linkedBy = '';
+    o.host = '';
+    o.action = '';
+    o.actionLabel = '';
+  }
+  if (!fold) return outputs; // 非标准项目 / 不读台账：不显示来源
+
+  const items = fold.items || [];
+  const confirmedAll = items.filter(it => it && it.type === 'output' && it.state === 'confirmed');
+  // 同一产出身份可能被重复确认（同文件路径或同序列目录+前缀，例如模板覆盖写回同一文件）：
+  // 合并前按身份去重，只保留台账折叠顺序中的最后一条，避免扫描行与旧 ledger 行同时出现或来源冲突。
+  const latestByIdentity = new Map();
+  for (const it of confirmedAll) {
+    const p = it.produced;
+    if (!p) continue;
+    let identity = '';
+    if (p.kind === 'file') {
+      const rel = ledgerCore.validateRelPath(p.relPath);
+      if (!rel) continue;
+      identity = 'file|' + rel.toLowerCase();
+    } else if (p.kind === 'sequence') {
+      const dir = ledgerCore.validateRelPath(p.dir);
+      if (!dir || !ledgerCore.isSafePrefix(p.prefix)) continue;
+      identity = 'seq|' + dir.toLowerCase() + '|' + String(p.prefix).toLowerCase();
+    } else {
+      continue;
+    }
+    if (latestByIdentity.has(identity)) latestByIdentity.delete(identity);
+    latestByIdentity.set(identity, it);
+  }
+  const confirmed = Array.from(latestByIdentity.values());
+  const fileItems = new Map();
+  const seqItems = [];
+  for (const it of confirmed) {
+    const p = it.produced;
+    if (!p) continue;
+    if (p.kind === 'file') {
+      const rel = ledgerCore.validateRelPath(p.relPath);
+      if (!rel) continue;
+      fileItems.set(rel.toLowerCase(), it);
+    } else if (p.kind === 'sequence') {
+      const dir = ledgerCore.validateRelPath(p.dir);
+      if (!dir || !ledgerCore.isSafePrefix(p.prefix)) continue;
+      seqItems.push({ item: it, dirLower: dir.toLowerCase(), prefixLower: String(p.prefix).toLowerCase() });
+    }
+  }
+
+  const kept = [];
+  const matchedIds = new Set();
+  for (const o of outputs) {
+    const relL = String(o.relPath || '').replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+    const inSeq = seqItems.some(sq => {
+      if (relL.indexOf(sq.dirLower + '/') !== 0) return false;
+      const rest = relL.slice(sq.dirLower.length + 1);
+      return !!rest && rest.indexOf('/') < 0 && rest.indexOf(sq.prefixLower) === 0;
+    });
+    if (inSeq) continue; // 属于台账序列：由整行表示
+    const it = fileItems.get(relL);
+    if (it) {
+      applyLedgerOutputFields(o, it, projectPath, rules);
+      matchedIds.add(it.id);
+    }
+    kept.push(o);
+  }
+
+  const ledgerRows = [];
+  for (const it of confirmed) {
+    const p = it.produced;
+    if (!p) continue;
+    if (p.kind === 'file') {
+      if (matchedIds.has(it.id)) continue;
+      const rel = ledgerCore.validateRelPath(p.relPath);
+      if (!rel) continue;
+      const full = ledgerCore.resolveInsideProject(projectPath, rel);
+      if (!full) continue;
+      let st = null;
+      try { st = fs.statSync(full); } catch (e) { st = null; }
+      if (!st || !st.isFile()) continue; // 2A：缺失文件不列出
+      if (!ledgerCore.realpathInside(projectPath, full, false)) continue;
+      const relWin = rel.replace(/\//g, '\\');
+      const ext = path.extname(rel).replace('.', '').toUpperCase();
+      const row = {
+        key: 'ledger:' + it.id,
+        name: rel.split('/').pop(),
+        fullPath: full,
+        relPath: relWin,
+        relDir: path.dirname(relWin),
+        ext,
+        category: categoryForOutput(rel),
+        use: useForOutput(rel),
+        size: st.size,
+        sizeLabel: formatSize(st.size),
+        mtime: st.mtimeMs,
+        date: fmtFull(st.mtimeMs),
+        kind: 'file',
+        note: ''
+      };
+      const relNoteKey = outputNoteRelKey(notesRoot, full);
+      if (relNoteKey) row.note = configNoteMap.get(outputNoteKeyNorm(relNoteKey)) || '';
+      applyLedgerOutputFields(row, it, projectPath, rules);
+      ledgerRows.push(row);
+    } else if (p.kind === 'sequence') {
+      const info = scanLedgerSequenceOnDisk(projectPath, p);
+      if (!info) continue; // 2A：序列帧缺失不列出
+      const dirWin = info.dirRel.replace(/\//g, '\\');
+      const row = {
+        key: 'ledger:' + it.id,
+        name: p.prefix + '<帧号>',
+        fullPath: info.dirFull,
+        relPath: dirWin + '\\' + p.prefix + '<帧号>',
+        relDir: dirWin,
+        ext: info.ext ? info.ext.toUpperCase() : '',
+        category: 'CG',
+        use: useForOutput(info.dirRel + '/'),
+        size: info.size,
+        sizeLabel: formatSize(info.size),
+        mtime: info.mtimeMs,
+        date: fmtFull(info.mtimeMs),
+        kind: 'sequence',
+        frameCount: info.frameCount,
+        first: info.first,
+        last: info.last,
+        prefix: p.prefix,
+        note: ''
+      };
+      applyLedgerOutputFields(row, it, projectPath, rules);
+      ledgerRows.push(row);
+    }
+  }
+  return kept.concat(ledgerRows);
+}
+
+/* ------------------------------------------------------------------ */
+/* 台账 IPC 解析辅助（linkOutput / setOutputStatus / saveOutputNote）   */
+/* ------------------------------------------------------------------ */
+
+function ledgerOutputItemById(fold, id) {
+  if (!fold || !id) return null;
+  for (const it of (fold.items || [])) {
+    if (it && it.type === 'output' && it.id === id) return it;
+  }
+  return null;
+}
+
+function matchLedgerOutputByRel(fold, relLower) {
+  if (!fold || !relLower) return null;
+  const items = fold.items || [];
+  // 与 mergeLedgerIntoOutputs 展示口径一致：同路径 / 同序列重复确认时取折叠顺序中
+  // 最后一条匹配的 confirmed；仅存在 pending 时仍返回 pending，供调用方拒绝未确认记录。
+  let pendingMatch = null;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (!it || it.type !== 'output' || !it.produced) continue;
+    const p = it.produced;
+    let matched = false;
+    if (p.kind === 'file') {
+      const r = ledgerCore.validateRelPath(p.relPath);
+      matched = !!(r && r.toLowerCase() === relLower);
+    } else if (p.kind === 'sequence') {
+      const dirRel = ledgerCore.validateRelPath(p.dir);
+      if (!dirRel) continue;
+      const dl = dirRel.toLowerCase();
+      if (relLower.indexOf(dl + '/') === 0) {
+        const rest = relLower.slice(dl.length + 1);
+        const prefixLower = String(p.prefix || '').toLowerCase();
+        matched = !!(rest && rest.indexOf('/') < 0 && prefixLower && rest.indexOf(prefixLower) === 0);
+      }
+    }
+    if (!matched) continue;
+    if (it.state === 'confirmed') return it;
+    if (!pendingMatch) pendingMatch = it;
+  }
+  return pendingMatch;
+}
+
+/* 纯扫描产出（无台账事件）：真实文件、位于项目内。 */
+function outputScanProduced(projectPath, full) {
+  let st = null;
+  try { st = fs.statSync(full); } catch (e) { return null; }
+  if (!st.isFile() || st.size <= 0) return null;
+  if (!ledgerCore.realpathInside(projectPath, full, false)) return null;
+  const relWin = path.relative(path.resolve(projectPath), path.resolve(full));
+  if (!relWin || relWin === '..' || relWin.startsWith('..' + path.sep) || path.isAbsolute(relWin)) return null;
+  const rel = ledgerCore.validateRelPath(relWin.replace(/\\/g, '/'));
+  if (!rel) return null;
+  const produced = ledgerCore.buildProducedFile(rel, { size: st.size, mtimeMs: st.mtimeMs });
+  if (!produced) return null;
+  return { rel, produced };
+}
+
+/* 解析 IPC 目标产出：ledgerId / outputKey（ledger:<id> 或绝对路径）/ outputRelPath。
+ * 返回 { ok, kind:'ledger', item } 或 { ok, kind:'scan', rel, produced }。 */
+function resolveOutputTarget(projectPath, payload, fold) {
+  const p = payload || {};
+  let ledgerId = typeof p.ledgerId === 'string' ? p.ledgerId.trim() : '';
+  if (!ledgerId && typeof p.outputKey === 'string' && p.outputKey.indexOf('ledger:') === 0) {
+    ledgerId = p.outputKey.slice('ledger:'.length);
+  }
+  if (ledgerId) {
+    const item = ledgerOutputItemById(fold, ledgerId);
+    if (!item) return { ok: false, error: '台账中找不到该产出记录' };
+    if (item.state !== 'confirmed') return { ok: false, error: '该产出尚未确认落盘，暂不能操作' };
+    return { ok: true, kind: 'ledger', item };
+  }
+  let rel = '';
+  if (typeof p.outputRelPath === 'string' && p.outputRelPath.trim()) {
+    const v = ledgerCore.validateRelPath(p.outputRelPath.trim());
+    if (!v) return { ok: false, error: '拒绝越界操作：产出路径不在项目目录内' };
+    rel = v;
+  } else if (typeof p.outputKey === 'string' && p.outputKey.trim()) {
+    const full = path.resolve(p.outputKey.trim());
+    if (!isInsideOrEqual(projectPath, full) || full.toLowerCase() === path.resolve(projectPath).toLowerCase()) {
+      return { ok: false, error: '拒绝越界操作：产出不在项目目录内' };
+    }
+    const relWin = path.relative(path.resolve(projectPath), full);
+    const v = ledgerCore.validateRelPath(relWin.replace(/\\/g, '/'));
+    if (!v) return { ok: false, error: '拒绝越界操作：产出路径不在项目目录内' };
+    rel = v;
+  }
+  if (!rel) return { ok: false, error: '缺少产出标识' };
+  const item = matchLedgerOutputByRel(fold, rel.toLowerCase());
+  if (item) {
+    if (item.state !== 'confirmed') return { ok: false, error: '该产出尚未确认落盘，暂不能操作' };
+    return { ok: true, kind: 'ledger', item };
+  }
+  const full = ledgerCore.resolveInsideProject(projectPath, rel);
+  if (!full) return { ok: false, error: '拒绝越界操作：产出路径不在项目目录内' };
+  const ext = path.extname(full).toLowerCase();
+  if (OUTPUT_EXTS.indexOf(ext) < 0) return { ok: false, error: '不是可识别的产出文件' };
+  const built = outputScanProduced(projectPath, full);
+  if (!built) {
+    let exists = false;
+    try { exists = fs.existsSync(full); } catch (e) {}
+    return { ok: false, error: exists ? '产出文件不可用' : '产出文件不存在' };
+  }
+  return { ok: true, kind: 'scan', rel: built.rel, produced: built.produced };
+}
+
+/* 解析关联来源工程：必须位于项目内、真实存在、是工程文件（realpath 防符号链接越界）。 */
+function resolveLinkSource(projectPath, sourceRelPath, rules) {
+  const rel = ledgerCore.validateRelPath(typeof sourceRelPath === 'string' ? sourceRelPath.trim() : '');
+  if (!rel) return { ok: false, error: '来源工程路径无效' };
+  const full = ledgerCore.resolveInsideProject(projectPath, rel);
+  if (!full) return { ok: false, error: '拒绝越界操作：来源工程不在项目目录内' };
+  let st = null;
+  try { st = fs.statSync(full); } catch (e) { return { ok: false, error: '来源工程文件不存在' }; }
+  if (!st.isFile()) return { ok: false, error: '来源工程不是文件' };
+  if (!ledgerCore.realpathInside(projectPath, full, false)) {
+    return { ok: false, error: '拒绝越界操作：来源工程不在项目目录内' };
+  }
+  const ext = path.extname(full).toLowerCase();
+  if (LEDGER_ENGINEERING_EXTS.indexOf(ext) < 0) {
+    return { ok: false, error: '来源工程不是可识别的工程文件（支持 .aep / .prproj / .c4d / .blend）' };
+  }
+  const kind = ext === '.aep' || ext === '.aepx' ? 'AE' : (ext === '.prproj' ? 'PR' : (ext === '.c4d' ? 'C4D' : 'BL'));
+  const meta = ledgerNamingMeta(rel, kind, rules);
+  const source = ledgerCore.buildSource({ relPath: rel, kind, contentName: meta.contentName, version: meta.version });
+  if (!source) return { ok: false, error: '来源工程路径无效' };
+  return { ok: true, source };
+}
+
+function ledgerNamingModeForConfig(cfg, kind) {
+  try {
+    return namingCore.normalizeNamingMode(kind === 'engineering' ? cfg.namingModeEngineering : cfg.namingModeOutput);
+  } catch (e) { return 'simple'; }
+}
+
+/* ------------------------------------------------------------------ */
 /* 项目详情                                                            */
 /* ------------------------------------------------------------------ */
 
@@ -1651,24 +2245,40 @@ function buildProjectDetail(projectPath) {
     e.projId = parsed.id;
     e.projName = parsed.name;
     e.projPath = projectPath;
+    try {
+      const em = ledgerNamingMeta(e.relPath, e.kind, rules);
+      e.displayName = em.contentName || e.name;
+      e.contentName = em.contentName || '';
+      e.version = em.version || '';
+    } catch (err) {
+      e.displayName = e.name;
+      e.contentName = '';
+      e.version = '';
+    }
   }
-  const outputs = scanOutputs(projectPath, rules);
-  outputs.sort((a, b) => b.mtime - a.mtime);
-  const noteMap = new Map();
-  const notesRoot = config.projectsRoot || '';
-  for (const k of Object.keys(config.outputNotes || {})) {
-    const nk = outputNoteKeyNorm(k);
-    if (nk) noteMap.set(nk, String(config.outputNotes[k] || '').slice(0, 500));
-  }
-  for (const o of outputs) {
-    o.date = fmtFull(o.mtime);
-    const relNoteKey = outputNoteRelKey(notesRoot, o.fullPath);
-    o.note = relNoteKey ? (noteMap.get(outputNoteKeyNorm(relNoteKey)) || '') : '';
-  }
+  const standard = isStandardProjectDir(projectPath);
+  const fold = standard ? loadProjectLedgerForDetail(projectPath) : null;
+  const outputs = mergeLedgerIntoOutputs(projectPath, scanOutputs(projectPath, rules), fold, rules, config, now);
+  outputs.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
   const structure = scanStructure(projectPath, rules);
 
   const outCats = { DRAFT: 0, REVIEW: 0, FINAL: 0, POSTER: 0 };
-  for (const o of outputs) outCats[o.category] = (outCats[o.category] || 0) + 1;
+  for (const o of outputs) {
+    if (o.category === 'CG') { outCats.CG = (outCats.CG || 0) + 1; continue; }
+    outCats[o.category] = (outCats[o.category] || 0) + 1;
+  }
+  if (!outCats.CG) delete outCats.CG;
+
+  const ledgerInfo = standard && fold ? {
+    standard: true,
+    exists: !!fold.exists,
+    file: ledgerCore.LEDGER_FILE,
+    truncated: !!fold.truncated,
+    warning: fold.truncated ? '台账文件过大，仅读取前 5MB / 前 5000 行' : '',
+    issues: fold.issues || null,
+    events: (fold.events || []).length,
+    items: (fold.items || []).length
+  } : { standard: false, exists: false, file: ledgerCore.LEDGER_FILE, truncated: false, warning: '', events: 0, items: 0 };
 
   const stats = {
     eng: eng.length,
@@ -1698,7 +2308,8 @@ function buildProjectDetail(projectPath) {
     stats,
     eng,
     outputs,
-    structure
+    structure,
+    ledger: ledgerInfo
   };
 }
 
@@ -1707,6 +2318,431 @@ function buildProjectDetail(projectPath) {
 /* ------------------------------------------------------------------ */
 
 let mainWindow = null;
+let quicknoteBall = null;
+
+/* 后台驻留 / 托盘 / 全局快捷键 / 首次提示。托盘始终只创建一个实例（ensureTray 幂等）。 */
+const trayController = trayQuickOpen.createTrayController({
+  app,
+  Tray,
+  Menu,
+  globalShortcut,
+  nativeImage,
+  Notification,
+  platform: process.platform,
+  appDir: APP_DIR,
+  resourcesPath: process.resourcesPath || '',
+  // 只返回原始配置；由 trayController 内部统一调用一次 normalizeSettings 规范化，
+  // 避免双重规范化把损坏值的 invalid / raw 提示洗掉（配置损坏时仍能提示并恢复默认清理）。
+  readSettings: () => readConfigObject(),
+  markHintShown: () => {
+    try {
+      const cfg = readConfigObject();
+      cfg.trayHintShown = true;
+      saveConfigObject(cfg);
+    } catch (e) {}
+  },
+  getWindow: () => mainWindow,
+  createWindow: () => createWindow(),
+  // 悬浮速记：全局快捷键改为打开 / 收起速记面板（与点击悬浮球共用同一实例），不再切换主窗口。
+  onShortcut: () => { if (quicknoteBall) quicknoteBall.togglePanel(); },
+  logger: console
+});
+
+/* ------------------------------------------------------------------ */
+/* 悬浮速记球 + 当前工程速记面板（Item 16）                             */
+/* ------------------------------------------------------------------ */
+
+function quicknoteAppearance() {
+  const ui = normalUiConfig(readConfigObject());
+  return {
+    theme: ui.theme,
+    accent: ui.accent,
+    fontSize: ui.fontSize,
+    density: ui.density,
+    fontFamily: ui.fontFamily,
+    motion: ui.motion,
+    ballStyle: ui.ballStyle
+  };
+}
+
+function readQuicknoteBallPos() {
+  try {
+    const p = readConfigObject().quicknoteBallPos;
+    if (p && isFinite(Number(p.x)) && isFinite(Number(p.y))) {
+      return { x: Math.round(Number(p.x)), y: Math.round(Number(p.y)) };
+    }
+  } catch (e) {}
+  return null;
+}
+
+function saveQuicknoteBallPos(pos) {
+  try {
+    if (!pos || !isFinite(Number(pos.x)) || !isFinite(Number(pos.y))) return;
+    const cfg = readConfigObject();
+    cfg.quicknoteBallPos = { x: Math.round(Number(pos.x)), y: Math.round(Number(pos.y)) };
+    saveConfigObject(cfg);
+  } catch (e) {}
+}
+
+function buildQuickNoteSnapshot(effectiveStatus) {
+  const st = buildState();
+  const rules = loadRules();
+  const active = st.activeProject || null;
+  let noteItems = [];
+  let engRows = [];
+  const nowMs = Date.now();
+  if (active) {
+    const notes = readNotes(active.path);
+    noteItems = notes.items;
+    const noteTimeByRel = new Map();
+    for (const it of noteItems) {
+      if (!it || !it.relPath) continue;
+      const clean = quicknoteCore.cleanRelPath(it.relPath);
+      if (!clean) continue;
+      const raw = it.noteUpdatedAt ? String(it.noteUpdatedAt) : (it.updatedAt ? String(it.updatedAt) : '');
+      const ms = quicknoteCore.parseTimestampMs(raw);
+      const label = ms > 0 ? quicknoteCore.formatTimeLabel(ms, nowMs) : raw;
+      if (label) noteTimeByRel.set(clean.toLowerCase(), label);
+    }
+    engRows = scanEngineering(active.path, rules, notes.map).map(e => {
+      const fileName = e.name;
+      const kind = e.kind;
+      const mtimeRaw = Number(e.mtime);
+      const mtimeMs = Number.isFinite(mtimeRaw) && mtimeRaw > 0 ? mtimeRaw : 0;
+      const cleanRel = quicknoteCore.cleanRelPath(e.relPath);
+      return {
+        relPath: e.relPath,
+        fileName: fileName,
+        fullPath: e.fullPath,
+        kind: kind,
+        mark: e.mark,
+        note: e.note,
+        displayName: quicknoteCore.engineeringDisplayName(fileName, kind),
+        mtimeMs: mtimeMs,
+        mtimeLabel: mtimeMs > 0 ? quicknoteCore.formatTimeLabel(mtimeMs, nowMs) : '',
+        noteTimeLabel: noteTimeByRel.get(cleanRel.toLowerCase()) || ''
+      };
+    });
+  }
+  const projects = (st.projects || []).map(p => ({ id: p.id, name: p.name, path: p.path }));
+  const fileExists = (p) => {
+    try { return fs.statSync(p).isFile(); } catch (e) { return false; }
+  };
+  const resolved = quicknoteCore.resolveCurrentOpen(effectiveStatus, projects, active, { fileExists });
+  let hit = null;
+  if (resolved.status !== 'none') {
+    hit = engRows.find(e => quicknoteCore.sameRelPath(e.relPath, resolved.relPath)) || null;
+    resolved.kind = hit ? hit.kind : quicknoteKindForFileName(resolved.fileName);
+    resolved.displayName = hit ? hit.displayName : quicknoteCore.engineeringDisplayName(resolved.fileName, resolved.kind);
+  }
+  resolved.matchedEngineering = !!hit;
+  resolved.engRelPath = hit ? hit.relPath : '';
+  const engineering = engRows.map(e => Object.assign({}, e, {
+    isCurrent: !!(resolved.status === 'active' && hit && quicknoteCore.sameRelPath(hit.relPath, e.relPath))
+  }));
+  let recentNotes = quicknoteCore.buildRecentNotes(
+    noteItems,
+    engRows,
+    quicknoteCore.RECENT_LIMIT,
+    nowMs,
+    active ? { projectPath: active.path, fileExists } : null
+  );
+  if (active && recentNotes.length) {
+    recentNotes = recentNotes.map(r => {
+      let mtimeMs = Number(r.mtimeMs) || 0;
+      let mtimeLabel = r.mtimeLabel || (mtimeMs > 0 ? quicknoteCore.formatTimeLabel(mtimeMs, nowMs) : '');
+      if (!mtimeMs && r.relPath) {
+        const full = quicknoteCore.resolveProjectRelFull(active.path, r.relPath);
+        if (full) {
+          try {
+            const st = fs.statSync(full);
+            if (st.isFile()) {
+              const ms = Number(st.mtimeMs);
+              if (Number.isFinite(ms) && ms > 0) {
+                mtimeMs = ms;
+                mtimeLabel = quicknoteCore.formatTimeLabel(ms, nowMs);
+              }
+            }
+          } catch (e) {}
+        }
+      }
+      return Object.assign({}, r, {
+        displayName: r.displayName || quicknoteCore.engineeringDisplayName(r.fileName, r.kind),
+        mtimeMs: mtimeMs,
+        mtimeLabel: mtimeLabel || ''
+      });
+    });
+  }
+  const quickOpen = engRows
+    .slice()
+    .sort((a, b) => {
+      const d = (Number(b.mtimeMs) || 0) - (Number(a.mtimeMs) || 0);
+      if (d) return d;
+      return String(a.fileName || '').localeCompare(String(b.fileName || ''), 'zh-CN');
+    })
+    .map(e => ({
+      relPath: e.relPath,
+      fileName: e.fileName,
+      fullPath: e.fullPath,
+      kind: e.kind,
+      mark: e.mark,
+      displayName: e.displayName,
+      mtimeMs: e.mtimeMs,
+      mtimeLabel: e.mtimeLabel
+    }));
+  const activeName = active ? String(active.name || active.id || '') : '';
+  let firstChar = '';
+  try { firstChar = Array.from(activeName.trim())[0] || ''; } catch (e) { firstChar = activeName.charAt(0); }
+  return {
+    active: active ? {
+      id: active.id,
+      name: active.name,
+      path: active.path,
+      firstChar: firstChar || '?'
+    } : null,
+    projects,
+    totalProjects: st.stats ? st.stats.totalProjects : projects.length,
+    engineering,
+    quickOpen,
+    recentNotes,
+    currentOpen: resolved,
+    defaultTargetRelPath: (resolved.status === 'active' && hit) ? hit.relPath : '',
+    appearance: quicknoteAppearance(),
+    path: loadConfig().projectsRoot || '',
+    root: loadConfig().projectsRoot || ''
+  };
+}
+
+function notifyQuicknoteRefresh(force) {
+  try {
+    if (quicknoteBall) quicknoteBall.refresh(!!force);
+  } catch (e) {}
+}
+
+function notifyMainActiveChanged(projectPath) {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('app:activeChanged', { projectPath: String(projectPath || '') });
+    }
+  } catch (e) {}
+}
+
+function sendMainNavigate(payload) {
+  const nav = Object.assign({}, payload || {});
+  try { trayController.showWindow(); } catch (e) {}
+  const win = mainWindow;
+  if (!win || win.isDestroyed()) return false;
+  const send = () => {
+    try {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('app:quicknoteNavigate', nav);
+    } catch (e) {}
+  };
+  try {
+    if (win.webContents && typeof win.webContents.isLoading === 'function' && win.webContents.isLoading()) {
+      win.webContents.once('did-finish-load', () => setTimeout(send, 40));
+    } else {
+      setTimeout(send, 20);
+    }
+  } catch (e) { setTimeout(send, 20); }
+  return true;
+}
+
+function registerQuicknoteIpc() {
+  const withFreshState = (extra) => {
+    const st = quicknoteBall ? quicknoteBall.refresh(true) : null;
+    return Object.assign({ ok: true }, extra || {}, { state: st });
+  };
+
+  ipcMain.handle('quicknote:saveNote', (_e, payload) => {
+    try {
+      const { projectPath, relPath, note, kind } = payload || {};
+      if (typeof note !== 'string') return { ok: false, error: '备注内容无效' };
+      const chk = assertProjectPath(projectPath);
+      if (!chk.ok) return { ok: false, error: chk.error };
+      const full = resolveFileInProject(chk.project, relPath);
+      if (!full) return { ok: false, error: '拒绝越界操作：文件不在项目目录内' };
+      if (!fs.existsSync(full)) return { ok: false, error: '工程文件不存在' };
+      return queueNotesWrite(() => {
+        const r = mutateNotes(chk.project, relPath, kind, { appendNote: note });
+        if (!r.ok) return r;
+        let memo = null;
+        try { memo = syncProjectMemo(chk.project); }
+        catch (e) { memo = { ok: false, error: String((e && e.message) || e || '未知错误'), rawError: String((e && e.message) || e || '') }; }
+        const memoSyncOk = !!(memo && memo.ok);
+        const memoSyncError = memoSyncOk ? '' : ('工程备忘.txt 同步失败：' + String((memo && memo.error) || '未知错误'));
+        if (!memoSyncOk) {
+          // .project_notes.json 已成功落盘；仅记录备忘录同步失败，不能把备注保存误报为失败
+          try { console.error('[quicknote] 备注已保存，但 ' + memoSyncError + (memo && memo.rawError ? '（' + memo.rawError + '）' : '')); } catch (e) {}
+        }
+        try { sendNotesChanged(chk.project); } catch (e) {}
+        return withFreshState({ item: r.item, memoSyncOk: memoSyncOk, memoSyncError: memoSyncError });
+      });
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:setActiveProject', (_e, projectPath) => {
+    try {
+      const chk = assertProjectPath(projectPath);
+      if (!chk.ok) return { ok: false, error: chk.error };
+      const cfg = readConfigObject();
+      cfg.lastProjectPath = chk.project;
+      cfg.noActiveProject = false;
+      saveConfigObject(cfg);
+      notifyMainActiveChanged(chk.project);
+      return withFreshState({ projectPath: chk.project });
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:openProjectFolder', async (_e, projectPath) => {
+    try {
+      const chk = assertProjectPath(projectPath);
+      if (!chk.ok) return { ok: false, error: chk.error };
+      if (process.env.PST_QUICKNOTE_NO_OPEN === '1') {
+        global.__pstQuicknoteLastOpened = { type: 'folder', path: chk.project };
+        return { ok: true, suppressed: true };
+      }
+      const err = await shell.openPath(chk.project);
+      return err ? { ok: false, error: err } : { ok: true };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:copyProjectPath', (_e, projectPath) => {
+    try {
+      const chk = assertProjectPath(projectPath);
+      if (!chk.ok) return { ok: false, error: chk.error };
+      clipboard.writeText(path.resolve(chk.project));
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:openEngineering', async (_e, payload) => {
+    try {
+      const { projectPath, relPath } = payload || {};
+      const chk = assertProjectPath(projectPath);
+      if (!chk.ok) return { ok: false, error: chk.error };
+      const full = resolveFileInProject(chk.project, relPath);
+      if (!full) return { ok: false, error: '拒绝越界操作：文件不在项目目录内' };
+      if (!fs.existsSync(full)) return { ok: false, error: '工程文件不存在' };
+      if (process.env.PST_QUICKNOTE_NO_OPEN === '1') {
+        global.__pstQuicknoteLastOpened = { type: 'engineering', path: full, projectPath: chk.project, relPath };
+        return { ok: true, suppressed: true };
+      }
+      const err = await shell.openPath(full);
+      return err ? { ok: false, error: err } : { ok: true };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:openEngineeringFolder', async (_e, payload) => {
+    try {
+      const { projectPath, relPath } = payload || {};
+      const chk = assertProjectPath(projectPath);
+      if (!chk.ok) return { ok: false, error: chk.error };
+      const full = resolveFileInProject(chk.project, relPath);
+      if (!full) return { ok: false, error: '拒绝越界操作：文件不在项目目录内' };
+      try {
+        if (!fs.statSync(full).isFile()) return { ok: false, error: '工程文件不存在' };
+      } catch (e) {
+        return { ok: false, error: '工程文件不存在' };
+      }
+      const dir = path.dirname(full);
+      if (!isInsideOrEqual(chk.project, dir)) return { ok: false, error: '拒绝越界操作：目录不在项目目录内' };
+      const cleanRel = path.relative(chk.project, full);
+      if (process.env.PST_QUICKNOTE_NO_OPEN === '1') {
+        global.__pstQuicknoteLastOpened = { type: 'engineeringFolder', path: dir, fullPath: full, projectPath: chk.project, relPath: cleanRel };
+        return { ok: true, suppressed: true };
+      }
+      const err = await shell.openPath(dir);
+      return err ? { ok: false, error: err } : { ok: true };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:copyEngineeringPath', (_e, payload) => {
+    try {
+      const { projectPath, relPath } = payload || {};
+      const chk = assertProjectPath(projectPath);
+      if (!chk.ok) return { ok: false, error: chk.error };
+      const full = resolveFileInProject(chk.project, relPath);
+      if (!full) return { ok: false, error: '拒绝越界操作：文件不在项目目录内' };
+      const resolvedFull = path.resolve(full);
+      clipboard.writeText(resolvedFull);
+      return { ok: true, path: resolvedFull };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:getSoftwareIcons', async () => {
+    try {
+      const r = await softwareIcons.getSoftwareIcons();
+      const src = (r && r.icons) || {};
+      const keys = softwareIcons.APP_KEYS || Object.keys(src);
+      const icons = {};
+      for (const app of keys) {
+        const rec = src[app];
+        if (rec && typeof rec.dataUrl === 'string' && rec.dataUrl) icons[app] = rec.dataUrl;
+      }
+      return { ok: true, icons: icons };
+    } catch (e) {
+      return { ok: false, icons: {}, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:openRecent', (_e, payload) => {
+    try {
+      const { projectPath, relPath } = payload || {};
+      const chk = assertProjectPath(projectPath);
+      if (!chk.ok) return { ok: false, error: chk.error };
+      const nextState = quicknoteBall ? quicknoteBall.closePanel() : null;
+      sendMainNavigate({ view: 'project', projectPath: chk.project, relPath: String(relPath || '') });
+      return { ok: true, state: nextState };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:openHome', () => {
+    try {
+      const nextState = quicknoteBall ? quicknoteBall.closePanel() : null;
+      sendMainNavigate({ view: 'home' });
+      return { ok: true, state: nextState };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:openAll', () => {
+    try {
+      const nextState = quicknoteBall ? quicknoteBall.closePanel() : null;
+      sendMainNavigate({ view: 'all' });
+      return { ok: true, state: nextState };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+}
+
+quicknoteBall = quicknoteBallModule.createQuickNoteController({
+  app,
+  BrowserWindow,
+  ipcMain,
+  screen,
+  readBallPos: readQuicknoteBallPos,
+  saveBallPos: saveQuicknoteBallPos,
+  buildSnapshot: buildQuickNoteSnapshot,
+  logger: console
+});
 
 // 界面缩放：用 Chromium 的页面缩放因子，整窗等比缩放并重新排版，
 // 不裁切、不错位；持久化在 config.ui.zoomScale，重启后恢复。
@@ -1753,7 +2789,56 @@ function createWindow() {
   mainWindow.on('maximize', () => mainWindow.webContents.send('win:maximized', true));
   mainWindow.on('unmaximize', () => mainWindow.webContents.send('win:maximized', false));
 
-  mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+    // 常驻悬浮球存在时 window-all-closed 不会再触发：主窗口真正关闭（未隐藏到托盘 / 托盘不可用）时在这里退出。
+    if (!trayController.isQuitting()) {
+      let desktop = { closeToTray: true };
+      try { desktop = trayQuickOpen.normalizeSettings(readConfigObject()); } catch (e) {}
+      if (!desktop.closeToTray || !trayController.getState().trayCreated) {
+        try { app.quit(); } catch (e) {}
+      }
+    }
+  });
+  // 关闭（X）默认隐藏到托盘；托盘菜单「退出」/ before-quit / 更新重启等真正退出时放行。
+  trayController.attachWindow(mainWindow);
+  // 录制快捷键期间若窗口失焦、关闭、刷新或渲染进程异常，立即结束录制并恢复原快捷键，
+  // 绝不让全局快捷键停留在未注册状态。
+  const cancelShortcutCapture = () => {
+    try { trayController.cancelShortcutCapture(); } catch (e) {}
+  };
+  mainWindow.on('blur', () => { if (trayController.isShortcutCaptureActive()) cancelShortcutCapture(); });
+  mainWindow.on('closed', cancelShortcutCapture);
+  try {
+    mainWindow.webContents.on('render-process-gone', cancelShortcutCapture);
+    mainWindow.webContents.on('did-start-navigation', (_e, _url, _isInPlace, isMainFrame) => {
+      if (isMainFrame) cancelShortcutCapture();
+    });
+  } catch (e) {}
+  return mainWindow;
+}
+
+/* 回归脚本收尾退出：app.exit() 会直接拆除主进程；若渲染层启动时发起的软件图标读取
+ * （app.getFileIcon 走系统 Shell 原生调用）尚未返回，原生调用可能落在已拆除的进程上，
+ * 偶发 0xC0000005。退出前等进行中的图标扫描自然结束（最多 3 秒），超时仍照常退出。 */
+async function exitRegression(code) {
+  try {
+    if (typeof softwareIcons.whenIdle === 'function') {
+      let timer = null;
+      try {
+        await Promise.race([
+          softwareIcons.whenIdle(),
+          new Promise(resolve => {
+            timer = setTimeout(resolve, 3000);
+            if (timer && typeof timer.unref === 'function') timer.unref();
+          })
+        ]);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+  } catch (e) {}
+  app.exit(code);
 }
 
 /* 截图自动化：依次驱动渲染进程到 5 个目标视图并截取 PNG */
@@ -1771,6 +2856,67 @@ async function runCapture(win, dir) {
       await new Promise(r => setTimeout(r, 200));
     }
 
+    // 最近改动 / 项目详情按工程标记筛选 + 全部项目激活项目强调回归（临时 userData，见 scripts/run-quicklocate-regression.js）
+    if (process.env.PST_QUICKLOCATE_REG) {
+      const { runRegression } = require('./regression-quicklocate');
+      const r = await runRegression({
+        win, dir,
+        readConfig: readConfigObject,
+        userConfigPath
+      });
+      console.log('[capture] quicklocate regression ->', r.pass ? 'PASS' : 'FAIL');
+      await exitRegression(r.pass ? 0 : 1);
+      return;
+    }
+
+    // 全部项目「卡片模式 + 分组调整」回归（只使用临时 userData，见 scripts/run-cards-group-regression.js）
+    if (process.env.PST_CARDS_GROUP_REG) {
+      const { runRegression } = require('./regression-all-cards-group');
+      const r = await runRegression({
+        win, dir,
+        readConfig: readConfigObject,
+        userConfigPath
+      });
+      console.log('[capture] cards-group regression ->', r.pass ? 'PASS' : 'FAIL');
+      await exitRegression(r.pass ? 0 : 1);
+      return;
+    }
+
+    // 托盘 / 关闭驻留 / 单实例 / 全局快捷键回归（只使用临时 userData，见 scripts/run-tray-regression.js）
+    if (process.env.PST_TRAY_REG) {
+      const { runRegression } = require('./regression-tray');
+      const r = await runRegression({
+        win, dir,
+        app,
+        tray: trayController,
+        quicknote: quicknoteBall,
+        readConfig: readConfigObject,
+        userConfigPath,
+        dialog
+      });
+      console.log('[capture] tray regression ->', r.pass ? 'PASS' : 'FAIL');
+      await exitRegression(r.pass ? 0 : 1);
+      return;
+    }
+
+    // 悬浮球 + 当前工程速记面板回归（只使用临时 userData / 临时状态目录，见 scripts/run-quicknote-regression.js）
+    if (process.env.PST_QUICKNOTE_REG) {
+      const { runRegression } = require('./regression-quicknote');
+      const r = await runRegression({
+        win, dir,
+        app,
+        tray: trayController,
+        quicknote: quicknoteBall,
+        quicknoteCore,
+        readConfig: readConfigObject,
+        userConfigPath,
+        dialog
+      });
+      console.log('[capture] quicknote regression ->', r.pass ? 'PASS' : 'FAIL');
+      await exitRegression(r.pass ? 0 : 1);
+      return;
+    }
+
     // RC23 回归：搜索右置 / 无表头 / 深浅色开关 / 主重点强化 / 软件图标 / 设置导航 / 新建项目
     if (process.env.PST_RC23_REG) {
       const { runRegression } = require('./regression-rc23');
@@ -1783,7 +2929,7 @@ async function runCapture(win, dir) {
         dialog
       });
       console.log('[capture] rc23 regression ->', r.pass ? 'PASS' : 'FAIL');
-      app.exit(r.pass ? 0 : 1);
+      await exitRegression(r.pass ? 0 : 1);
       return;
     }
 
@@ -1808,7 +2954,7 @@ async function runCapture(win, dir) {
         dialog
       });
       console.log('[capture] rc22 regression ->', r.pass ? 'PASS' : 'FAIL');
-      app.exit(r.pass ? 0 : 1);
+      await exitRegression(r.pass ? 0 : 1);
       return;
     }
 
@@ -1833,7 +2979,7 @@ async function runCapture(win, dir) {
         dialog
       });
       console.log('[capture] rc21 regression ->', r.pass ? 'PASS' : 'FAIL');
-      app.exit(r.pass ? 0 : 1);
+      await exitRegression(r.pass ? 0 : 1);
       return;
     }
 
@@ -1858,7 +3004,7 @@ async function runCapture(win, dir) {
         dialog
       });
       console.log('[capture] rc18 regression ->', r.pass ? 'PASS' : 'FAIL');
-      app.exit(r.pass ? 0 : 1);
+      await exitRegression(r.pass ? 0 : 1);
       return;
     }
 
@@ -1883,7 +3029,7 @@ async function runCapture(win, dir) {
         dialog
       });
       console.log('[capture] rc17 regression ->', r.pass ? 'PASS' : 'FAIL');
-      app.exit(r.pass ? 0 : 1);
+      await exitRegression(r.pass ? 0 : 1);
       return;
     }
 
@@ -1908,7 +3054,7 @@ async function runCapture(win, dir) {
         dialog
       });
       console.log('[capture] rc16 regression ->', r.pass ? 'PASS' : 'FAIL');
-      app.exit(r.pass ? 0 : 1);
+      await exitRegression(r.pass ? 0 : 1);
       return;
     }
 
@@ -1933,7 +3079,7 @@ async function runCapture(win, dir) {
         dialog
       });
       console.log('[capture] rc15 regression ->', r.pass ? 'PASS' : 'FAIL');
-      app.exit(r.pass ? 0 : 1);
+      await exitRegression(r.pass ? 0 : 1);
       return;
     }
 
@@ -2425,7 +3571,7 @@ async function runOnboardingScenarios(win, dir, mode) {
       check(groupGap != null && groupGap >= 20 && groupGap <= 28, '最近改动组与组之间 20–24px', groupGap);
       check(!!recentBox && recentBox.titleGap === 8, '最近改动分组标题与第一行之间 8px', recentBox && recentBox.titleGap);
       const relTimes = await js('window.__pst.recentTimes()');
-      const relRe = /^(刚刚|\d+ 分钟前|\d+ 小时前|昨天 \d{2}:\d{2}|周[一二三四五六日]|\d+ 天前|\d{4}-\d{2}-\d{2})$/;
+      const relRe = /^(刚刚|\d+ 分钟前|\d+ 小时前|今天 \d{2}:\d{2}|昨天 \d{2}:\d{2}|周[一二三四五六日]|\d+ 天前|\d{2}-\d{2} \d{2}:\d{2}|\d{4}-\d{2}-\d{2})$/;
       check(Array.isArray(relTimes) && relTimes.length > 0 && relTimes.every(t => relRe.test(t)),
         '最近改动显示相对时间', (relTimes || []).slice(0, 4).join(' | '));
       const rowTitleSize = await js('(function(){var e=document.querySelector(".page-recent .erow .row-name");return e?getComputedStyle(e).fontSize:null;})()');
@@ -3079,6 +4225,7 @@ async function runWriteScenarios(win, dir) {
 }
 
 function registerIpc() {
+  registerQuicknoteIpc();
   ipcMain.handle('app:getState', () => {
     try { return { ok: true, state: buildState() }; }
     catch (e) { return { ok: false, error: String(e && e.message || e) }; }
@@ -3152,6 +4299,7 @@ function registerIpc() {
       if (cfg.lastProjectPath && !isInsideOrEqual(picked, cfg.lastProjectPath)) cfg.lastProjectPath = '';
       cfg.noActiveProject = false;
       saveConfigObject(cfg);
+      notifyQuicknoteRefresh(true);
       return { ok: true, state: buildState() };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
@@ -3174,6 +4322,7 @@ function registerIpc() {
       cfg.onboardingCompleted = true;
       cfg.firstRunCompleted = true;
       saveConfigObject(cfg);
+      notifyQuicknoteRefresh(true);
       return { ok: true, state: buildState() };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
@@ -3196,6 +4345,7 @@ function registerIpc() {
       cfg.noActiveProject = false;
       if (cfg.lastProjectPath && !isInsideOrEqual(res.targetDir, cfg.lastProjectPath)) cfg.lastProjectPath = '';
       saveConfigObject(cfg);
+      notifyQuicknoteRefresh(true);
       return { ok: true, info: res, state: buildState() };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
@@ -3228,6 +4378,7 @@ function registerIpc() {
       cfg.lastProjectPath = '';
       cfg.noActiveProject = true;
       saveConfigObject(cfg);
+      notifyQuicknoteRefresh(true);
       return { ok: true, state: buildState() };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
@@ -3243,6 +4394,7 @@ function registerIpc() {
       cfg.lastProjectPath = chk.project;
       cfg.noActiveProject = false;
       saveConfigObject(cfg);
+      notifyQuicknoteRefresh(true);
       return { ok: true };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
@@ -3282,7 +4434,11 @@ function registerIpc() {
   });
 
   ipcMain.handle('app:createProject', (_e, payload) => {
-    try { return createProjectFromTemplate(payload); }
+    try {
+      const r = createProjectFromTemplate(payload);
+      if (r && r.ok) notifyQuicknoteRefresh(true);
+      return r;
+    }
     catch (e) { return { ok: false, error: String(e && e.message || e) }; }
   });
 
@@ -3345,6 +4501,7 @@ function registerIpc() {
       if ('fontSize' in p) ui.fontSize = normalFontSize(p.fontSize);
       cfg.ui = ui;
       saveConfigObject(cfg);
+      notifyQuicknoteRefresh(true);
       return { ok: true, appearance: { fontScale: ui.fontSize, density: ui.density }, ui };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
@@ -3365,28 +4522,97 @@ function registerIpc() {
       cfg.ui = ui;
       saveConfigObject(cfg);
       if (Object.prototype.hasOwnProperty.call(p, 'zoomScale')) applyUiZoom(ui.zoomScale);
+      notifyQuicknoteRefresh(true);
       return { ok: true, ui };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }
   });
 
-  // 产出备注：写回用户 config.json 的 outputNotes（key 相对 projectsRoot），不走项目目录
+  // 命名模式（工程 / 产出独立）：simple（默认，内容名_MMDD[_序号]）/ standard（按 rules.json 模板）；
+  // 立即写入 config.json 的 namingModeEngineering / namingModeOutput，后续保存/输出生效。
+  ipcMain.handle('app:setNamingMode', (_e, kind, mode) => {
+    try {
+      const key = kind === 'engineering' ? 'namingModeEngineering' : (kind === 'output' ? 'namingModeOutput' : '');
+      if (!key) return { ok: false, error: '未知命名开关：' + String(kind) };
+      const nextMode = namingCore.normalizeNamingMode(mode);
+      const cfg = readConfigObject();
+      cfg[key] = nextMode;
+      saveConfigObject(cfg);
+      return { ok: true, kind, namingMode: nextMode, key };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  // 产出备注：写回用户 config.json 的 outputNotes（key 相对 projectsRoot），不走项目目录；
+  // 若该产出有已确认的台账事件，额外追加 update {note}（台账序列目录只写台账，不写 config）。
   ipcMain.handle('app:saveOutputNote', (_e, payload) => {
     try {
-      const { projectPath, filePath, note } = payload || {};
+      const p = payload && typeof payload === 'object' ? payload : {};
+      const { projectPath, filePath, note } = p;
       if (typeof note !== 'string') return { ok: false, error: '备注内容无效' };
       if (note.length > 500) return { ok: false, error: '产出备注最多 500 字' };
       const chk = assertProjectPath(projectPath);
       if (!chk.ok) return { ok: false, error: chk.error };
+      const project = chk.project;
+      let ledgerId = typeof p.ledgerId === 'string' ? p.ledgerId.trim() : '';
+      if (!ledgerId && typeof filePath === 'string' && filePath.indexOf('ledger:') === 0) {
+        ledgerId = filePath.slice('ledger:'.length);
+      }
+      const fold = isStandardProjectDir(project) ? loadProjectLedgerForDetail(project) : null;
+
+      // 1) 显式台账记录（含序列目录 / 台账独有文件）
+      let ledgerItem = null;
+      if (ledgerId) {
+        ledgerItem = ledgerOutputItemById(fold, ledgerId);
+        if (!ledgerItem || ledgerItem.type !== 'output') return { ok: false, error: '台账中找不到该产出记录' };
+        if (ledgerItem.state !== 'confirmed') return { ok: false, error: '该产出尚未确认落盘，暂不能保存备注' };
+        if (ledgerItem.produced && ledgerItem.produced.kind === 'sequence') {
+          const curNote = String(ledgerItem.note || '');
+          if (curNote === note) return { ok: true, note: note, key: 'ledger:' + ledgerItem.id, ledgerUpdated: false };
+          const upd = ledgerCore.buildUpdateEvent({ host: 'desktop', targetId: ledgerItem.id, patch: { note: note } });
+          if (!upd) return { ok: false, error: '台账事件构造失败' };
+          try { ledgerCore.appendEvents(project, [upd]); }
+          catch (e2) { return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
+          noteLocalWrite(project); invalidateLedgerCache(project);
+          return { ok: true, note: note, key: 'ledger:' + ledgerItem.id, ledgerUpdated: true };
+        }
+      }
+
+      // 2) 原有校验 + config.outputNotes 写入（保持回归不变）
       const full = filePath ? path.resolve(filePath) : '';
-      if (!full || !isInsideOrEqual(chk.project, full)) return { ok: false, error: '拒绝越界操作：文件不在项目目录内' };
+      if (!full || !isInsideOrEqual(project, full)) return { ok: false, error: '拒绝越界操作：文件不在项目目录内' };
       if (!fs.existsSync(full)) return { ok: false, error: '产出文件不存在' };
       const ext = path.extname(full).toLowerCase();
       if (OUTPUT_EXTS.indexOf(ext) < 0) return { ok: false, error: '不是可识别的产出文件' };
       const cfg = readConfigObject();
       const relKey = outputNoteRelKey(cfg.projectsRoot, full);
       if (!relKey) return { ok: false, error: '产出不在当前项目根目录内' };
+
+      if (!ledgerItem && fold) {
+        const relWin = path.relative(project, full);
+        const rel = ledgerCore.validateRelPath(relWin.replace(/\\/g, '/'));
+        if (rel) {
+          const cand = matchLedgerOutputByRel(fold, rel.toLowerCase());
+          if (cand && cand.state === 'confirmed' && cand.produced && cand.produced.kind === 'file') ledgerItem = cand;
+        }
+      }
+
+      // 有台账事件：先追加 update {note}（失败显式报错，不写 config 以免半写）
+      let ledgerUpdated = false;
+      if (ledgerItem) {
+        const curNote = String(ledgerItem.note || '');
+        if (curNote !== note) {
+          const upd = ledgerCore.buildUpdateEvent({ host: 'desktop', targetId: ledgerItem.id, patch: { note: note } });
+          if (!upd) return { ok: false, error: '台账事件构造失败' };
+          try { ledgerCore.appendEvents(project, [upd]); }
+          catch (e2) { return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
+          noteLocalWrite(project); invalidateLedgerCache(project);
+          ledgerUpdated = true;
+        }
+      }
+
       const map = normalOutputNotes(cfg.outputNotes);
       // 同一文件（相对路径大小写不同，或旧版绝对路径键）只保留一条
       for (const k of Object.keys(map)) {
@@ -3396,7 +4622,111 @@ function registerIpc() {
       if (note) map[relKey] = note; else delete map[relKey];
       cfg.outputNotes = map;
       saveConfigObject(cfg);
-      return { ok: true, note: note, key: relKey };
+      return { ok: true, note: note, key: relKey, ledgerUpdated: ledgerUpdated };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  // 产出关联来源工程（2A）：已有已确认台账事件 → append update {source, linkedBy:'manual'}；
+  // 纯扫描产出（无台账事件）→ append 新 output confirmed（host desktop / action manual / linkedBy manual）。
+  ipcMain.handle('app:linkOutput', (_e, payload) => {
+    try {
+      const p = payload && typeof payload === 'object' ? payload : {};
+      const chk = assertProjectPath(p.projectPath || p.projectRoot);
+      if (!chk.ok) return { ok: false, error: chk.error };
+      const project = chk.project;
+      if (!isStandardProjectDir(project)) return { ok: false, error: '该项目不是标准项目，不支持台账关联' };
+      const cfg = readConfigObject();
+      const rules = loadRules();
+      const fold = loadProjectLedgerForDetail(project);
+      const target = resolveOutputTarget(project, p, fold);
+      if (!target.ok) return { ok: false, error: target.error };
+      const srcRes = resolveLinkSource(project, p.sourceRelPath, rules);
+      if (!srcRes.ok) return { ok: false, error: srcRes.error };
+      const source = srcRes.source;
+
+      if (target.kind === 'ledger') {
+        const item = target.item;
+        const sameSrc = !!(item.source && item.source.relPath && item.source.relPath.toLowerCase() === source.relPath.toLowerCase());
+        if (sameSrc && item.linkedBy === 'manual') {
+          return { ok: true, ledgerId: item.id, ledgerUpdated: false, detail: buildProjectDetail(project) };
+        }
+        const upd = ledgerCore.buildUpdateEvent({ host: 'desktop', targetId: item.id, patch: { source: source, linkedBy: 'manual' } });
+        if (!upd) return { ok: false, error: '台账事件构造失败' };
+        try { ledgerCore.appendEvents(project, [upd]); }
+        catch (e2) { return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
+        noteLocalWrite(project); invalidateLedgerCache(project);
+        return { ok: true, ledgerId: item.id, ledgerUpdated: true, detail: buildProjectDetail(project) };
+      }
+
+      const ev = ledgerCore.buildOutputEvent({
+        host: 'desktop',
+        action: 'manual',
+        state: 'confirmed',
+        namingMode: ledgerNamingModeForConfig(cfg, 'output'),
+        source: source,
+        produced: target.produced,
+        status: '',
+        note: '',
+        linkedBy: 'manual'
+      });
+      if (!ev) return { ok: false, error: '台账事件构造失败' };
+      try { ledgerCore.appendEvents(project, [ev]); }
+      catch (e2) { return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
+      noteLocalWrite(project); invalidateLedgerCache(project);
+      return { ok: true, ledgerId: ev.id, ledgerUpdated: true, detail: buildProjectDetail(project) };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  // 产出交付状态（2A）：手动标记（'' / in_progress / final / delivered），与目录推断 category 独立。
+  // 已有已确认台账事件 → append update {status}；纯扫描无台账 → 先补 output confirmed（source null, linkedBy ''）。
+  ipcMain.handle('app:setOutputStatus', (_e, payload) => {
+    try {
+      const p = payload && typeof payload === 'object' ? payload : {};
+      if (typeof p.status !== 'string' || ledgerCore.OUTPUT_STATUSES.indexOf(p.status) < 0) {
+        return { ok: false, error: '无效的产出状态' };
+      }
+      const chk = assertProjectPath(p.projectPath || p.projectRoot);
+      if (!chk.ok) return { ok: false, error: chk.error };
+      const project = chk.project;
+      if (!isStandardProjectDir(project)) return { ok: false, error: '该项目不是标准项目，不支持台账写入' };
+      const cfg = readConfigObject();
+      const fold = loadProjectLedgerForDetail(project);
+      const target = resolveOutputTarget(project, p, fold);
+      if (!target.ok) return { ok: false, error: target.error };
+
+      if (target.kind === 'ledger') {
+        const item = target.item;
+        if ((item.status || '') === p.status) {
+          return { ok: true, ledgerId: item.id, ledgerUpdated: false, detail: buildProjectDetail(project) };
+        }
+        const upd = ledgerCore.buildUpdateEvent({ host: 'desktop', targetId: item.id, patch: { status: p.status } });
+        if (!upd) return { ok: false, error: '台账事件构造失败' };
+        try { ledgerCore.appendEvents(project, [upd]); }
+        catch (e2) { return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
+        noteLocalWrite(project); invalidateLedgerCache(project);
+        return { ok: true, ledgerId: item.id, ledgerUpdated: true, detail: buildProjectDetail(project) };
+      }
+
+      const ev = ledgerCore.buildOutputEvent({
+        host: 'desktop',
+        action: 'manual',
+        state: 'confirmed',
+        namingMode: ledgerNamingModeForConfig(cfg, 'output'),
+        source: null,
+        produced: target.produced,
+        status: p.status,
+        note: '',
+        linkedBy: ''
+      });
+      if (!ev) return { ok: false, error: '台账事件构造失败' };
+      try { ledgerCore.appendEvents(project, [ev]); }
+      catch (e2) { return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
+      noteLocalWrite(project); invalidateLedgerCache(project);
+      return { ok: true, ledgerId: ev.id, ledgerUpdated: true, detail: buildProjectDetail(project) };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }
@@ -3414,7 +4744,10 @@ function registerIpc() {
     return queueNotesWrite(() => mutateNotes(chk.project, relPath, kind, {
       star: mark,
       baseStar: typeof baseMark === 'string' ? baseMark : undefined
-    }));
+    })).then((r) => {
+      if (r && r.ok) notifyQuicknoteRefresh(true);
+      return r;
+    });
   });
 
   // 保存备注：带 baseNote 时若别处已改过同一条备注则返回 conflict，不静默覆盖
@@ -3430,7 +4763,10 @@ function registerIpc() {
       note: note,
       baseNote: typeof baseNote === 'string' ? baseNote : undefined,
       force: force === true
-    }));
+    })).then((r) => {
+      if (r && r.ok) notifyQuicknoteRefresh(true);
+      return r;
+    });
   });
 
   // 改名预览 / 校验
@@ -3474,6 +4810,7 @@ function registerIpc() {
             if (item) {
               item.relPath = newRel.replace(/\//g, '\\');
               item.kind = item.kind || kindForRelPath(newRel);
+              backfillNoteUpdatedAt(item);
               item.updatedAt = formatNow();
               writeJsonAtomicPreserveBom(notesFilePath(project), loaded.obj, loaded.hadBom);
               noteLocalWrite(project);
@@ -3496,6 +4833,9 @@ function registerIpc() {
       } catch (e) {
         return { ok: false, error: String(e && e.message || e) };
       }
+    }).then((r) => {
+      if (r && r.ok) notifyQuicknoteRefresh(true);
+      return r;
     });
   });
 
@@ -3565,6 +4905,60 @@ function registerIpc() {
     }
   });
 
+  // 后台驻留与快速打开状态（托盘是否可用、快捷键是否已注册等）
+  ipcMain.handle('app:getDesktopState', () => {
+    try { return { ok: true, desktop: trayController.getState() }; }
+    catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+  });
+
+  // 快捷键录制开始：临时注销当前全局快捷键，避免录制时按到旧组合把主窗口切走 / 触发快速打开。
+  ipcMain.handle('app:beginShortcutCapture', () => {
+    try { return { ok: true, desktop: trayController.beginShortcutCapture() }; }
+    catch (e) { return { ok: false, error: String(e && e.message || e), desktop: trayController.getState() }; }
+  });
+
+  // 快捷键录制取消：恢复注册原快捷键。
+  ipcMain.handle('app:endShortcutCapture', () => {
+    try { return { ok: true, desktop: trayController.endShortcutCapture() }; }
+    catch (e) { return { ok: false, error: String(e && e.message || e), desktop: trayController.getState() }; }
+  });
+
+  // 保存「关闭按钮最小化到托盘」「全局快捷键」开关与自定义快捷键：写 config.json 并立即应用。
+  ipcMain.handle('app:setDesktopSettings', (_e, payload) => {
+    try {
+      const p = (payload && typeof payload === 'object' && !Array.isArray(payload)) ? payload : {};
+      const cfg = readConfigObject();
+      const next = trayQuickOpen.normalizeSettings(cfg);
+      const hasShortcut = Object.prototype.hasOwnProperty.call(p, 'quickOpenShortcut');
+      const hasClose = Object.prototype.hasOwnProperty.call(p, 'closeToTray');
+      const hasGlobal = Object.prototype.hasOwnProperty.call(p, 'globalShortcut');
+      let appliedShortcut = '';
+      if (hasShortcut) {
+        // 先尝试应用新快捷键：被占用 / 无效时保持旧值，不把坏值写入 config.json。
+        const r = trayController.setShortcut(p.quickOpenShortcut);
+        if (!r || !r.ok) {
+          return {
+            ok: false,
+            code: (r && r.code) || 'error',
+            error: (r && r.error) || '快捷键设置失败',
+            desktop: trayController.getState()
+          };
+        }
+        appliedShortcut = r.accelerator || '';
+      }
+      if (hasClose) next.closeToTray = trayQuickOpen.parseBool(p.closeToTray, next.closeToTray);
+      if (hasGlobal) next.globalShortcut = trayQuickOpen.parseBool(p.globalShortcut, next.globalShortcut);
+      if (hasClose) cfg.closeToTray = next.closeToTray;
+      if (hasGlobal) cfg.globalShortcut = next.globalShortcut;
+      if (hasShortcut && appliedShortcut) cfg.quickOpenShortcut = appliedShortcut;
+      if (hasClose || hasGlobal || hasShortcut) saveConfigObject(cfg);
+      trayController.applySettings();
+      return { ok: true, accelerator: appliedShortcut || undefined, desktop: trayController.getState() };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
   ipcMain.on('win:control', (_e, action) => {
     if (!mainWindow) return;
     if (action === 'minimize') mainWindow.minimize();
@@ -3575,24 +4969,43 @@ function registerIpc() {
   });
 }
 
-app.whenReady().then(() => {
-  updater.init();
-  if (process.env.PST_PLUGIN_E2E === '1') {
-    try {
-      require('./plugin-e2e').prepareFixture(process.env.PST_PLUGIN_TARGET_OVERRIDE);
-      pluginDeploy.invalidate();
-    } catch (e) {
-      console.error('[plugin-e2e] prepareFixture failed:', e);
-    }
-  }
-  registerIpc();
-  createWindow();
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+if (hasSingleInstanceLock) {
+  // 再次启动（桌面 / 开始菜单快捷方式 / 直接运行 exe）：不创建第二份，只把已有窗口显示并聚焦。
+  app.on('second-instance', () => {
+    trayController.handleSecondInstance();
   });
-});
+  // 任何真正的退出（更新重启 / app.quit 等）都先放行关闭，避免被托盘隐藏逻辑拦截卡死。
+  app.on('before-quit', () => { trayController.handleBeforeQuit(); });
+  app.on('will-quit', () => {
+    trayController.handleWillQuit();
+    try { if (quicknoteBall) quicknoteBall.destroy(); } catch (e) {}
+  });
 
-app.on('window-all-closed', () => {
-  closeAllNotesWatchers();
-  if (process.platform !== 'darwin') app.quit();
-});
+  app.whenReady().then(() => {
+    updater.init();
+    if (typeof updater.setBeforeInstall === 'function') {
+      updater.setBeforeInstall(() => { trayController.handleBeforeQuit(); });
+    }
+    if (process.env.PST_PLUGIN_E2E === '1') {
+      try {
+        require('./plugin-e2e').prepareFixture(process.env.PST_PLUGIN_TARGET_OVERRIDE);
+        pluginDeploy.invalidate();
+      } catch (e) {
+        console.error('[plugin-e2e] prepareFixture failed:', e);
+      }
+    }
+    registerIpc();
+    createWindow();
+    trayController.init();
+    try { quicknoteBall.init(); } catch (e) { console.error('[quicknote] 初始化失败：', e); }
+    app.on('activate', () => {
+      if (!mainWindow || mainWindow.isDestroyed()) createWindow();
+      else trayController.showWindow();
+    });
+  });
+
+  app.on('window-all-closed', () => {
+    closeAllNotesWatchers();
+    if (process.platform !== 'darwin') app.quit();
+  });
+}

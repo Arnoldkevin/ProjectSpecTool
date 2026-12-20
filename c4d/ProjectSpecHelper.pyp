@@ -53,6 +53,12 @@ import c4d_spec_core
 
 PLUGIN_ID = 1098421
 
+# C4D 启动加载插件时先上报一次当前打开工程（无文档/未保存会清空状态）
+try:
+    c4d_spec_core.report_current_engineering_from_doc()
+except Exception:
+    pass
+
 
 class ProjectSpecCommand(c4d.plugins.CommandData):
     dlg = None
@@ -68,12 +74,21 @@ class ProjectSpecCommand(c4d.plugins.CommandData):
         )
         if ok:
             self.dlg.refresh_state()
+        try:
+            c4d_spec_core.report_current_engineering_from_doc(doc, force=True)
+        except Exception:
+            pass
         return ok
 
     def RestoreLayout(self, secret):
         if self.dlg is None:
             self.dlg = c4d_spec_core.DockableCgSpecDialog()
-        return self.dlg.Restore(pluginid=PLUGIN_ID, secret=secret)
+        ok = self.dlg.Restore(pluginid=PLUGIN_ID, secret=secret)
+        try:
+            c4d_spec_core.report_current_engineering_from_doc(force=True)
+        except Exception:
+            pass
+        return ok
 
 
 if __name__ == "__main__":

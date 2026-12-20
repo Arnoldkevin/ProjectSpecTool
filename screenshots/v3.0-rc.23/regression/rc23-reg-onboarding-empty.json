@@ -8,9 +8,9 @@
       "detail": ""
     },
     {
-      "name": "运行版本 3.0.0-rc.23",
+      "name": "运行版本 3.0.0-rc.31",
       "pass": true,
-      "detail": "3.0.0-rc.23"
+      "detail": "3.0.0-rc.31"
     },
     {
       "name": "RC23 顶栏 56px、四胶囊居中",
@@ -50,7 +50,7 @@
     {
       "name": "根目录为临时目录",
       "pass": true,
-      "detail": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\pst-rc23-reg-20261214050122\\empty-root"
+      "detail": "D:\\pst-time-display\\rc23b\\tmp\\empty-root"
     },
     {
       "name": "空目录可跳过引导",
@@ -108,5 +108,5 @@
       "detail": ""
     }
   ],
-  "finishedAt": "2026-12-14T05:02:07.439Z"
+  "finishedAt": "2026-12-19T11:06:36.100Z"
 }

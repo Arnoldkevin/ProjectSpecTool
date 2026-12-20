@@ -33,12 +33,19 @@ contextBridge.exposeInMainWorld('api', {
   setSettingsSection: (section) => ipcRenderer.invoke('app:setSettingsSection', section),
   setAppearance: (payload) => ipcRenderer.invoke('app:setAppearance', payload),
   setUiSettings: (payload) => ipcRenderer.invoke('app:setUiSettings', payload),
+  setNamingMode: (kind, mode) => ipcRenderer.invoke('app:setNamingMode', kind, mode),
   saveOutputNote: (payload) => ipcRenderer.invoke('app:saveOutputNote', payload),
+  linkOutput: (payload) => ipcRenderer.invoke('app:linkOutput', payload),
+  setOutputStatus: (payload) => ipcRenderer.invoke('app:setOutputStatus', payload),
   setMark: (payload) => ipcRenderer.invoke('app:setMark', payload),
   saveNote: (payload) => ipcRenderer.invoke('app:saveNote', payload),
   previewRename: (payload) => ipcRenderer.invoke('app:previewRename', payload),
   renameProjectFile: (payload) => ipcRenderer.invoke('app:renameProjectFile', payload),
   windowControl: (action) => ipcRenderer.send('win:control', action),
+  getDesktopState: () => ipcRenderer.invoke('app:getDesktopState'),
+  setDesktopSettings: (payload) => ipcRenderer.invoke('app:setDesktopSettings', payload || {}),
+  beginShortcutCapture: () => ipcRenderer.invoke('app:beginShortcutCapture'),
+  endShortcutCapture: () => ipcRenderer.invoke('app:endShortcutCapture'),
   getPluginStatus: (force) => ipcRenderer.invoke('app:getPluginStatus', force),
   getSoftwareIcons: (opts) => ipcRenderer.invoke('app:getSoftwareIcons', opts || {}),
   deployPlugins: (payload) => ipcRenderer.invoke('app:deployPlugins', payload),
@@ -54,5 +61,11 @@ contextBridge.exposeInMainWorld('api', {
   },
   onMaximized: (cb) => {
     ipcRenderer.on('win:maximized', (_e, val) => cb(val));
+  },
+  onQuicknoteNavigate: (cb) => {
+    ipcRenderer.on('app:quicknoteNavigate', (_e, val) => cb(val));
+  },
+  onActiveChanged: (cb) => {
+    ipcRenderer.on('app:activeChanged', (_e, val) => cb(val));
   }
 });

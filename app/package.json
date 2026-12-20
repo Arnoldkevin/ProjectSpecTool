@@ -1,8 +1,8 @@
 {
   "name": "project-spec-tool",
   "productName": "项目规范助手",
-  "version": "3.0.0-rc.27",
-  "description": "项目规范助手 v3.0 RC27 桌面版",
+  "version": "3.0.0-rc.35",
+  "description": "项目规范助手 v3.0 RC35 桌面版",
   "main": "main.js",
   "author": "ProjectSpecTool",
   "license": "MIT",
@@ -15,7 +15,11 @@
     "e2e:rc22-shots": "node scripts/run-rc22-shots.js",
     "e2e:rc22-regression": "node scripts/run-rc22-regression.js",
     "e2e:rc23-shots": "node scripts/run-rc23-shots.js",
-    "e2e:rc23-regression": "node scripts/run-rc23-regression.js"
+    "e2e:rc23-regression": "node scripts/run-rc23-regression.js",
+    "e2e:quicklocate-regression": "node scripts/run-quicklocate-regression.js",
+    "e2e:tray-unit": "node scripts/run-tray-unit.js",
+    "e2e:tray": "node scripts/run-tray-regression.js",
+    "e2e:quicknote-regression": "node scripts/run-quicknote-regression.js"
   },
   "devDependencies": {
     "electron": "^31.0.0",
@@ -31,6 +35,13 @@
       "main.js",
       "preload.js",
       "updater.js",
+      "tray-quickopen.js",
+      "quicknote-core.js",
+      "naming-core.js",
+      "ledger-core.js",
+      "open-engineering-status.js",
+      "quicknote-ball.js",
+      "quicknote-preload.js",
       "update-e2e.js",
       "update-states-capture.js",
       "plugin-deploy.js",
@@ -45,7 +56,11 @@
       "shot-capture-rc22.js",
       "regression-rc22.js",
       "shot-capture-rc23.js",
-      "regression-rc23.js"
+      "regression-rc23.js",
+      "regression-tray.js",
+      "regression-quicknote.js",
+      "regression-all-cards-group.js",
+      "regression-quicklocate.js"
     ],
     "asarUnpack": [
       "deploy-helper.ps1"
@@ -53,15 +68,36 @@
     "extraResources": [
       {
         "from": "../ae",
-        "to": "plugin-src/ae"
+        "to": "plugin-src/ae",
+        "filter": [
+          "**/*",
+          "!**/__pycache__",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/*.pyo"
+        ]
       },
       {
         "from": "../c4d",
-        "to": "plugin-src/c4d"
+        "to": "plugin-src/c4d",
+        "filter": [
+          "**/*",
+          "!**/__pycache__",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/*.pyo"
+        ]
       },
       {
         "from": "../blender",
-        "to": "plugin-src/blender"
+        "to": "plugin-src/blender",
+        "filter": [
+          "**/*",
+          "!**/__pycache__",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/*.pyo"
+        ]
       },
       {
         "from": "../config.example.json",
@@ -102,7 +138,7 @@
       "createDesktopShortcut": true,
       "deleteAppDataOnUninstall": false
     },
-    "artifactName": "ProjectSpecTool_v3.0_RC27_Setup.${ext}"
+    "artifactName": "ProjectSpecTool_v3.0_RC35_Setup.${ext}"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"

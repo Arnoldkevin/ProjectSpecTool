@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import time
 
 
 def _is_valid_tool_root(path):
@@ -101,7 +102,82 @@ def load_global_config():
         data["lastProjectPath"] = ""
     if not isinstance(data.get("defaultResolution"), str) or not data.get("defaultResolution"):
         data["defaultResolution"] = "1080p"
+    data["namingModeEngineering"] = "standard" if data.get("namingModeEngineering") == "standard" else "simple"
+    data["namingModeOutput"] = "standard" if data.get("namingModeOutput") == "standard" else "simple"
     return data
+
+
+def current_config_signature():
+    """当前全局配置签名：路径 + 原文；心跳/动作前比对，桌面端改配置后无需重启宿主。"""
+    cfg_path = get_global_cfg_path()
+    if not cfg_path:
+        return ""
+    raw = ""
+    try:
+        if os.path.isfile(cfg_path):
+            with open(cfg_path, "r", encoding="utf-8-sig", errors="replace") as f:
+                raw = f.read()
+    except Exception:
+        raw = ""
+    return cfg_path + "\n" + raw
+
+
+# ------------------------------------------------------------------
+# 当前打开工程上报（供桌面端悬浮球速记面板识别「当前打开」）
+# 每宿主一个文件：current_engineering_<host>.json；写到与配置相同的目录
+# （优先 %APPDATA%\项目规范助手，v3 未装时回退旧工具目录）。
+# ------------------------------------------------------------------
+def get_status_dir():
+    cfg_path = get_global_cfg_path()
+    return os.path.dirname(cfg_path) if cfg_path else ""
+
+
+def get_status_file_path(host):
+    d = get_status_dir()
+    if not d:
+        return ""
+    return os.path.join(d, "current_engineering_%s.json" % host)
+
+
+def report_engineering_status(host, file_path):
+    """写/清当前宿主打开工程状态；file_path 为空视为未保存或无文档，删除状态文件。"""
+    path = get_status_file_path(host)
+    if not path:
+        return False
+    tmp_path = path + ".tmp.%d" % os.getpid()
+    try:
+        if not file_path:
+            try:
+                if os.path.isfile(path):
+                    os.remove(path)
+            except Exception:
+                pass
+            return True
+        folder = os.path.dirname(path)
+        if folder:
+            os.makedirs(folder, exist_ok=True)
+        now = datetime.datetime.now()
+        payload = {
+            "host": host,
+            "filePath": file_path,
+            "updatedAt": now.strftime("%Y-%m-%d %H:%M:%S"),
+            "updatedAtMs": int(time.time() * 1000),
+        }
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False)
+        os.replace(tmp_path, path)
+        return True
+    except Exception:
+        try:
+            if os.path.isfile(tmp_path):
+                os.remove(tmp_path)
+        except Exception:
+            pass
+        return False
+
+
+def clear_engineering_status(host):
+    return report_engineering_status(host, "")
 
 
 def save_global_config(cfg):
@@ -209,6 +285,223 @@ def sanitize_name(s):
     return re.sub(r'[\\/:*?"<>|]', "_", (s or "").strip())
 
 
+# ------------------------------------------------------------------
+# 命名双模式：简洁（默认，内容名_MMDD[_序号]）/ 标准（沿用 rules.json 模板）
+# ------------------------------------------------------------------
+_SIMPLE_NAME_RE = re.compile(r"^(.*)_((?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))(?:_([1-9]\d*))?$")
+
+
+def normalize_naming_mode(value):
+    return "standard" if value == "standard" else "simple"
+
+
+def get_current_naming_mode(kind="engineering"):
+    key = "namingModeOutput" if kind == "output" else "namingModeEngineering"
+    try:
+        return normalize_naming_mode(load_global_config().get(key))
+    except Exception:
+        return "simple"
+
+
+def get_today_mmdd(now=None):
+    d = now or datetime.datetime.now()
+    return d.strftime("%m%d")
+
+
+def simple_sanitize_content(raw):
+    s = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", str(raw if raw is not None else ""))
+    s = s.strip()
+    s = re.sub(r"^[\s.]+|[\s.]+$", "", s)
+    return s
+
+
+def is_valid_simple_mmdd(mmdd):
+    s = str(mmdd if mmdd is not None else "")
+    if not re.match(r"^(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$", s):
+        return False
+    month = int(s[:2])
+    day = int(s[2:4])
+    days = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    return 1 <= day <= days[month - 1]
+
+
+def parse_simple_name(stem):
+    m = _SIMPLE_NAME_RE.match(str(stem if stem is not None else ""))
+    if not m:
+        return None
+    if not is_valid_simple_mmdd(m.group(2)):
+        return None
+    content = m.group(1)
+    if not content or not content.strip():
+        return None
+    return {
+        "content": content,
+        "mmdd": m.group(2),
+        "seq": int(m.group(3)) if m.group(3) else 1,
+        "bare": not bool(m.group(3)),
+    }
+
+
+def format_simple_stem(content, mmdd, seq):
+    try:
+        n = int(seq)
+    except Exception:
+        n = 1
+    if n <= 1:
+        n = 1
+    return "%s_%s" % (content, mmdd) if n <= 1 else "%s_%s_%d" % (content, mmdd, n)
+
+
+def format_simple_file_name(content, mmdd, seq, ext=""):
+    return format_simple_stem(content, mmdd, seq) + (ext or "")
+
+
+def _simple_strip_trailing(s):
+    s = str(s or "")
+    for _ in range(4):
+        before = s
+        s = re.sub(r"_(?:VF|V\d{2}(?:_\d{2})?)(?:_.*)?$", "", s, flags=re.IGNORECASE)
+        s = re.sub(r"_\d{8}_\d{2,3}(?:_.*)?$", "", s)
+        s = re.sub(r"[. ]+$", "", s)
+        if s == before:
+            break
+    return s
+
+
+def simple_prefix_list(prefixes):
+    if isinstance(prefixes, (list, tuple, set)):
+        raw_list = list(prefixes)
+    else:
+        raw_list = [prefixes]
+    seen = set()
+    items = []
+    for raw in raw_list:
+        s = simple_sanitize_content(raw)
+        if not s:
+            continue
+        key = s.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        items.append(s)
+    items.sort(key=lambda x: len(x), reverse=True)
+    return items
+
+
+def simple_content_name(raw, prefixes=None, fallback=""):
+    s = simple_sanitize_content(raw)
+    original = s
+    if not s:
+        return simple_sanitize_content(fallback)
+    m = re.match(r"^.+?_(?:AE|CG|BL)_(.+)_(?:VF|V\d{2}(?:_\d{2})?)(?:_.*)?$", s, flags=re.IGNORECASE)
+    if m and simple_sanitize_content(m.group(1)):
+        s = simple_sanitize_content(m.group(1))
+    m = re.match(r"^(.+)_\d{8}_\d{2,3}$", s)
+    if m and simple_sanitize_content(m.group(1)):
+        s = simple_sanitize_content(m.group(1))
+    s = _simple_strip_trailing(s)
+    m = re.match(r"^.+?_(?:AE|CG|BL)_(.+)$", s, flags=re.IGNORECASE)
+    if m and simple_sanitize_content(m.group(1)):
+        s = simple_sanitize_content(m.group(1))
+    for p in simple_prefix_list(prefixes):
+        guard = 0
+        while guard < 3:
+            guard += 1
+            if len(s) >= len(p) + 1 and s[:len(p)].lower() == p.lower() and s[len(p)] == "_":
+                s = simple_sanitize_content(s[len(p) + 1:])
+            else:
+                break
+    s = _simple_strip_trailing(s)
+    s = simple_sanitize_content(s)
+    if s:
+        return s
+    fb = simple_sanitize_content(fallback)
+    if fb:
+        return fb
+    return original
+
+
+def simple_prefixes_for_project(proj_path, prefix=""):
+    items = []
+    if prefix:
+        items.append(prefix)
+    try:
+        meta = read_project_meta(proj_path) or {}
+        for k in ("filePrefix", "clientName", "projectName"):
+            if meta.get(k):
+                items.append(meta.get(k))
+    except Exception:
+        pass
+    return simple_prefix_list(items)
+
+
+def _simple_name_to_stem(name):
+    s = str(name if name is not None else "")
+    base = os.path.basename(s.replace("\\", "/"))
+    dot = base.rfind(".")
+    return base[:dot] if dot > 0 else base
+
+
+def get_next_simple_seq_in_dir(target_dir, content, mmdd):
+    max_seq = 0
+    if target_dir and os.path.isdir(target_dir):
+        try:
+            names = os.listdir(target_dir)
+        except Exception:
+            names = []
+        for fn in names:
+            sp = parse_simple_name(_simple_name_to_stem(fn))
+            if sp and sp["content"] == content and sp["mmdd"] == mmdd and sp["seq"] > max_seq:
+                max_seq = sp["seq"]
+    return max_seq + 1
+
+
+def resolve_simple_target_in_dir(target_dir, content, mmdd, ext="", exclude_path=None):
+    seq = get_next_simple_seq_in_dir(target_dir, content, mmdd)
+    exclude = os.path.normpath(exclude_path).lower() if exclude_path else ""
+    for _ in range(10000):
+        stem = format_simple_stem(content, mmdd, seq)
+        file_name = stem + (ext or "")
+        full_path = os.path.join(target_dir, file_name)
+        same_as_excluded = bool(exclude) and os.path.normpath(full_path).lower() == exclude
+        if not same_as_excluded and not os.path.exists(full_path):
+            return {"seq": seq, "stem": stem, "fileName": file_name, "fullPath": full_path}
+        seq += 1
+    stem = format_simple_stem(content, mmdd, seq)
+    file_name = stem + (ext or "")
+    return {"seq": seq, "stem": stem, "fileName": file_name, "fullPath": os.path.join(target_dir, file_name)}
+
+
+def resolve_simple_dir_in_parent(parent_dir, content, mmdd):
+    resolved = resolve_simple_target_in_dir(parent_dir, content, mmdd, "")
+    return {
+        "seq": resolved["seq"],
+        "stem": resolved["stem"],
+        "dirPath": resolved["fullPath"],
+        "prefix": resolved["fullPath"] + os.sep,
+    }
+
+
+def _render_root_from_rule(proj_path, rules=None, render_rule=None):
+    if render_rule is None and rules is not None:
+        render_rule = get_naming_rule(rules, "CG_RENDER_DIR")
+    cg_cfg = (rules or {}).get("scanRoots", {}).get("CG", {}) if rules else {}
+    cg_rel = (cg_cfg.get("dir") or "04_CG三维工程").replace("/", os.sep).replace("\\", os.sep).strip(os.sep)
+    default_dir = os.path.join(cg_rel, "04_渲染序列_RENDER", "{D}_{O}_{SEQ}")
+    dir_tpl = (render_rule.get("dir") if render_rule and render_rule.get("dir") else default_dir)
+    dir_tpl = dir_tpl.replace("/", os.sep).replace("\\", os.sep).strip(os.sep)
+    segs = dir_tpl.split(os.sep)
+    base_segs = []
+    tokens = ("{D}", "{O}", "{SEQ}", "{P}", "{V}", "{A}", "{R}", "{_O}")
+    for seg in segs:
+        if any(tok in seg for tok in tokens):
+            break
+        base_segs.append(seg)
+    if not base_segs:
+        base_segs = [s for s in cg_rel.split(os.sep) if s] + ["04_渲染序列_RENDER"]
+    return os.path.join(proj_path, *base_segs)
+
+
 def default_prefix_from_folder(folder_name):
     m = re.match(r"^P\d+_\d+_([^_]+)_(.+)$", folder_name)
     if m:
@@ -280,9 +573,36 @@ def ensure_project_listed(projects, proj_path):
     return True
 
 
-def list_managed_projects(cfg=None):
-    if cfg is None:
-        cfg = load_global_config()
+def _norm_path_lower(path):
+    return os.path.normpath(path).lower() if path else ""
+
+
+def is_path_inside_dir(child_path, parent_dir):
+    c = (child_path or "").strip()
+    p = (parent_dir or "").strip()
+    if not c or not p:
+        return False
+    try:
+        c = os.path.normpath(c).rstrip("\\/").lower()
+        p = os.path.normpath(p).rstrip("\\/").lower()
+    except Exception:
+        return False
+    if not c or not p:
+        return False
+    return c == p or c.startswith(p + os.sep)
+
+
+def extract_project_number_key(name):
+    try:
+        base = os.path.basename(str(name or "").rstrip("\\/"))
+    except Exception:
+        base = str(name or "")
+    m = re.match(r"^(P\d+)(?:_|$)", base, flags=re.IGNORECASE)
+    return m.group(1).upper() if m else ""
+
+
+def scan_projects_under_root(root_path):
+    """扫描当前项目根目录下受管项目（含特征文件或 P 编号目录），供列表与重映射共用。"""
     projects = []
     seen = set()
 
@@ -294,15 +614,15 @@ def list_managed_projects(cfg=None):
         if key in seen or not os.path.isdir(norm):
             return
         seen.add(key)
-        meta = read_project_meta(norm)
+        meta = read_project_meta(norm) or {}
         projects.append({
             "name": os.path.basename(norm),
             "path": norm,
             "prefix": meta.get("filePrefix") or os.path.basename(norm),
+            "projectId": str(meta.get("projectId") or ""),
         })
 
-    add_proj(cfg.get("lastProjectPath", ""))
-    root = cfg.get("projectsRoot") or r"D:\Project\2026"
+    root = root_path or r"D:\Project\2026"
     if os.path.isdir(root):
         try:
             entries = sorted(os.listdir(root), reverse=True)
@@ -328,6 +648,86 @@ def list_managed_projects(cfg=None):
     return projects
 
 
+def find_project_in_root_matching(root_path, src_proj_path):
+    """在配置根目录下按 目录名 -> projectId -> P 编号 找与 src 对应的项目；无匹配返回空。"""
+    try:
+        if not root_path or not src_proj_path:
+            return ""
+        src_norm = os.path.normpath(src_proj_path)
+        src_name = os.path.basename(src_norm).lower()
+        if not src_name:
+            return ""
+        src_meta = read_project_meta(src_norm) or {}
+        src_id = str(src_meta.get("projectId") or "").strip().upper()
+        src_num = extract_project_number_key(src_name)
+        candidates = scan_projects_under_root(root_path)
+        for c in candidates:
+            if os.path.basename(c.get("path", "")).lower() == src_name:
+                return c["path"]
+        if src_id:
+            for c in candidates:
+                if str(c.get("projectId") or "").strip().upper() == src_id:
+                    return c["path"]
+        if src_num:
+            for c in candidates:
+                if extract_project_number_key(c.get("name", "")) == src_num:
+                    return c["path"]
+    except Exception:
+        pass
+    return ""
+
+
+def resolve_project_detection(cfg, physical_proj_path):
+    """当前文档物理所属项目若在当前 projectsRoot 之外，尝试在新根按同名/同 ID/同 P 编号重映射。"""
+    if not physical_proj_path:
+        return None
+    physical = os.path.normpath(physical_proj_path)
+    root = ""
+    try:
+        root = os.path.normpath((cfg or {}).get("projectsRoot") or r"D:\Project\2026")
+    except Exception:
+        root = ""
+    if not root or is_path_inside_dir(physical, root):
+        return {"path": physical, "physicalPath": physical, "remapped": False}
+    mapped = find_project_in_root_matching(root, physical)
+    if mapped and _norm_path_lower(mapped) != _norm_path_lower(physical):
+        return {"path": mapped, "physicalPath": physical, "remapped": True}
+    return {"path": physical, "physicalPath": physical, "remapped": False}
+
+
+def list_managed_projects(cfg=None):
+    if cfg is None:
+        cfg = load_global_config()
+    projects = []
+    seen = set()
+    root = cfg.get("projectsRoot") or r"D:\Project\2026"
+
+    # 只纳入当前配置根目录内的 lastProjectPath；根目录切换后的旧根残留不再进入列表
+    last_path = cfg.get("lastProjectPath", "")
+    if last_path and is_path_inside_dir(last_path, root):
+        last_norm = os.path.normpath(last_path)
+        if os.path.isdir(last_norm):
+            meta = read_project_meta(last_norm) or {}
+            projects.append({
+                "name": os.path.basename(last_norm),
+                "path": last_norm,
+                "prefix": meta.get("filePrefix") or os.path.basename(last_norm),
+            })
+            seen.add(last_norm.lower())
+
+    for item in scan_projects_under_root(root):
+        key = item["path"].lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        projects.append({
+            "name": item["name"],
+            "path": item["path"],
+            "prefix": item["prefix"],
+        })
+    return projects
+
+
 def parse_scene_from_filepath(filepath):
     if not filepath:
         return "主场景"
@@ -339,8 +739,45 @@ def parse_scene_from_filepath(filepath):
     m = re.match(r"^.+?_CG_(.+?)_(?:V\d+|VF)", base, flags=re.IGNORECASE)
     if m:
         return m.group(1)
+    sp = parse_simple_name(base)
+    if sp:
+        return sp["content"]
     base = re.sub(r"_V\d+(_\d+)?.*$", "", base, flags=re.IGNORECASE)
     return base or "主场景"
+
+
+def parse_version_label(file_name, rel_path="", draft_folder_name="00_测试草稿"):
+    """当前工程版本/类型标签：V01_03 / V01 / VF / 测试草稿 / 已保存。"""
+    if not file_name:
+        return "未保存"
+    rel_win = (rel_path or "").replace("/", "\\")
+    if draft_folder_name and rel_win and draft_folder_name in rel_win:
+        return "测试草稿"
+    m = re.search(r"_V(\d{2})(?:_(\d{2}))?(?=[_.])", file_name, flags=re.IGNORECASE)
+    if m:
+        return "V%s%s" % (m.group(1), ("_" + m.group(2)) if m.group(2) else "")
+    if re.search(r"[_\-]VF(?=[_.])", file_name, flags=re.IGNORECASE):
+        return "VF"
+    stem = re.sub(r"\.[^.]+$", "", file_name)
+    if parse_simple_name(stem):
+        return "简洁"
+    return "已保存"
+
+
+def format_dir_label(proj_path, target_path, is_dir=False):
+    """相对项目根目录的文件夹名；不在项目内时退化为最后一级目录名。"""
+    root = os.path.normpath(proj_path or "").rstrip("\\/")
+    full = os.path.normpath(target_path or "")
+    if root and full.lower().startswith(root.lower() + os.sep):
+        rel = full[len(root) + 1:].replace("/", "\\")
+        if is_dir:
+            return rel or "项目根目录"
+        idx = rel.rfind("\\")
+        return rel[:idx] if idx >= 0 and rel[:idx] else "项目根目录"
+    if is_dir:
+        return os.path.basename(full.rstrip("\\/"))
+    parent = os.path.dirname(full)
+    return os.path.basename(parent) if parent else ""
 
 
 def get_next_version_in_dir(target_dir, prefix_filter, mode, ext=".blend"):
@@ -394,6 +831,36 @@ def compute_blend_save_path(proj_path, file_prefix, author, scene, mode, rules=N
     prefix = sanitize_name(file_prefix) or "项目"
     safe_author = sanitize_name(author) or "未署名"
     safe_scene = sanitize_name(scene) or default_c
+    base_rel = (
+        (cg_rule.get("dir") if cg_rule else r"04_CG三维工程\01_三维源工程")
+        .replace("/", os.sep)
+        .replace("\\", os.sep)
+        .strip(os.sep)
+    )
+    if get_current_naming_mode("engineering") == "simple":
+        simple_scene = simple_content_name(scene, simple_prefixes_for_project(proj_path, prefix), default_c)
+        today_mmdd = get_today_mmdd()
+        vars_simple = {
+            "P": prefix,
+            "O": simple_scene,
+            "V": "V01",
+            "D": datetime.datetime.now().strftime("%Y%m%d"),
+            "A": safe_author,
+            "R": "1080p",
+            "SEQ": "01",
+        }
+        if mode == "draft":
+            draft_rel = (
+                (cg_rule.get("draftDir") if cg_rule and cg_rule.get("draftDir") else os.path.join(base_rel, "00_测试草稿"))
+                .replace("/", os.sep)
+                .replace("\\", os.sep)
+                .strip(os.sep)
+            )
+            target_dir = os.path.join(proj_path, expand_spec_template(draft_rel, vars_simple))
+        else:
+            target_dir = os.path.join(proj_path, expand_spec_template(base_rel, vars_simple))
+        return resolve_simple_target_in_dir(target_dir, simple_scene, today_mmdd, ext)["fullPath"]
+
     today = datetime.datetime.now().strftime("%Y%m%d")
     vars_dict = {
         "P": prefix,
@@ -404,12 +871,6 @@ def compute_blend_save_path(proj_path, file_prefix, author, scene, mode, rules=N
         "R": "1080p",
         "SEQ": "01",
     }
-    base_rel = (
-        (cg_rule.get("dir") if cg_rule else r"04_CG三维工程\01_三维源工程")
-        .replace("/", os.sep)
-        .replace("\\", os.sep)
-        .strip(os.sep)
-    )
     base_dir = os.path.join(proj_path, expand_spec_template(base_rel, vars_dict))
 
     if mode == "draft":
@@ -441,8 +902,17 @@ def compute_render_target(proj_path, content, rules=None):
     render_rule = get_naming_rule(rules, "CG_RENDER_DIR")
     cg_cfg = rules.get("scanRoots", {}).get("CG", {})
     cg_rel = (cg_cfg.get("dir") or "04_CG三维工程").replace("/", os.sep).replace("\\", os.sep).strip(os.sep)
+    default_c = (render_rule.get("defaultContent") if render_rule else None) or "场景渲染"
 
-    safe_content = sanitize_name(content) or (render_rule.get("defaultContent") if render_rule else None) or "场景渲染"
+    if get_current_naming_mode("output") == "simple":
+        simple_content = simple_content_name(content, simple_prefixes_for_project(proj_path, ""), default_c)
+        render_root = _render_root_from_rule(proj_path, rules, render_rule)
+        info = resolve_simple_dir_in_parent(render_root, simple_content, get_today_mmdd())
+        target_dir = info["dirPath"]
+        prefix = os.path.join(target_dir, info["stem"] + "_")
+        return target_dir, prefix
+
+    safe_content = sanitize_name(content) or default_c
     today = datetime.datetime.now().strftime("%Y%m%d")
     vars_dict = {"P": "", "O": safe_content, "V": "V01", "D": today, "A": "", "R": "1080p", "SEQ": "01"}
 
@@ -473,6 +943,222 @@ def get_rel_path_in_project(proj_path, file_path):
     if full.lower().startswith(root.lower() + os.sep):
         return full[len(root) + 1:].replace("/", "\\")
     return full.replace("/", "\\")
+
+
+# ------------------------------------------------------------------
+# 产出关联 / 台账 2A：<项目根>/.project_ledger.ndjson
+# 只追加事件（UTF-8 无 BOM、LF、紧凑 JSON 一行一条）；任何失败都吞掉，
+# 绝不阻断保存 / 渲染路径写入 / 反馈。Ctrl+S（_on_save_post）不写台账。
+# ------------------------------------------------------------------
+LEDGER_FILE = ".project_ledger.ndjson"
+LEDGER_VERSION = 1
+
+
+def _ledger_now_ms():
+    return int(time.time() * 1000)
+
+
+def _ledger_new_id(at_ms, host):
+    try:
+        rnd = os.urandom(4).hex()
+    except Exception:
+        rnd = "%08x" % int((time.time() * 1000000) & 0xffffffff)
+    return "%d-%s-%s" % (int(at_ms), host, rnd)
+
+
+def _ledger_ext(name):
+    ext = os.path.splitext(str(name or ""))[1].lstrip(".").lower()
+    return ext if re.match(r"^[a-z0-9]{1,12}$", ext or "") else ""
+
+
+def _ledger_rel_path(proj_path, full_path):
+    try:
+        if not proj_path or not full_path:
+            return ""
+        root = os.path.normpath(str(proj_path)).rstrip("\\/")
+        full = os.path.normpath(str(full_path))
+        if not root or not full:
+            return ""
+        if not full.lower().startswith(root.lower() + os.sep):
+            return ""
+        rel = full[len(root) + 1:].replace("\\", "/")
+        segs = rel.split("/")
+        if not segs:
+            return ""
+        for s in segs:
+            if (not s) or s in (".", "..") or ":" in s:
+                return ""
+        return rel
+    except Exception:
+        return ""
+
+
+def _ledger_file_produced(proj_path, full_path):
+    try:
+        if not full_path or not os.path.isfile(full_path):
+            return None
+        rel = _ledger_rel_path(proj_path, full_path)
+        if not rel:
+            return None
+        st = os.stat(full_path)
+        size = int(st.st_size)
+        mtime_ms = int(round(st.st_mtime * 1000))
+        out = {"kind": "file", "relPath": rel}
+        ext = _ledger_ext(rel)
+        if ext:
+            out["ext"] = ext
+        out["size"] = size
+        out["mtimeMs"] = mtime_ms
+        out["fp"] = {"size": size, "mtimeMs": mtime_ms}
+        return out
+    except Exception:
+        return None
+
+
+def _ledger_source_content_from_filename(file_name):
+    try:
+        base = re.sub(r"\.blend\d*$", "", str(file_name or ""), flags=re.IGNORECASE)
+        m = re.match(r"^.+?_CG_(.+?)_(?:V\d+|VF)", base, flags=re.IGNORECASE)
+        if m:
+            return m.group(1)
+        try:
+            sp = parse_simple_name(base)
+            if sp:
+                return sp["content"]
+        except Exception:
+            pass
+        return re.sub(r"_V\d+(_\d+)?.*$", "", base, flags=re.IGNORECASE)
+    except Exception:
+        return ""
+
+
+def get_ledger_source_for_fullpath(proj_path, full_path, kind="BL"):
+    try:
+        rel = _ledger_rel_path(proj_path, full_path)
+        if not rel:
+            return None
+        file_name = os.path.basename(str(full_path or ""))
+        content_name = _ledger_source_content_from_filename(file_name)
+        draft_name = "00_测试草稿"
+        try:
+            rules = load_spec_rules()
+            draft_name = (rules.get("scanRoots") or {}).get("draftFolderName") or draft_name
+        except Exception:
+            pass
+        try:
+            version = parse_version_label(file_name, rel, draft_name)
+        except Exception:
+            version = ""
+        return {
+            "relPath": rel,
+            "kind": kind,
+            "contentName": content_name or "",
+            "version": version or "",
+        }
+    except Exception:
+        return None
+
+
+def _ledger_append_events(proj_path, events):
+    try:
+        if not proj_path or not events:
+            return False
+        root_name = os.path.basename(str(proj_path).rstrip("\\/"))
+        if not (
+            os.path.isfile(os.path.join(proj_path, ".project_spec.json"))
+            or re.match(r"^P\d+_\d{8}_", root_name)
+        ):
+            return False
+        ledger_path = os.path.join(proj_path, LEDGER_FILE)
+        prefix = ""
+        if os.path.isfile(ledger_path) and os.path.getsize(ledger_path) > 0:
+            with open(ledger_path, "rb") as rf:
+                rf.seek(-1, os.SEEK_END)
+                if rf.read(1) != b"\n":
+                    prefix = "\n"
+        payload = prefix + "".join(
+            json.dumps(e, ensure_ascii=False, separators=(",", ":")) + "\n"
+            for e in events if e
+        )
+        if payload == prefix:
+            return False
+        with open(ledger_path, "ab") as f:
+            f.write(payload.encode("utf-8"))
+        return True
+    except Exception:
+        return False
+
+
+def _ledger_make_save_event(proj_path, save_mode, source, target_path):
+    try:
+        produced = _ledger_file_produced(proj_path, target_path)
+        if not produced:
+            return None
+        at_ms = _ledger_now_ms()
+        return {
+            "v": LEDGER_VERSION,
+            "id": _ledger_new_id(at_ms, "blender"),
+            "at": at_ms,
+            "type": "save",
+            "host": "blender",
+            "saveMode": save_mode,
+            "namingMode": get_current_naming_mode("engineering"),
+            "source": source if source else None,
+            "produced": produced,
+            "note": "",
+        }
+    except Exception:
+        return None
+
+
+def _ledger_make_output_event(proj_path, action, source, target_dir, prefix):
+    try:
+        if not source:
+            return None
+        dir_rel = _ledger_rel_path(proj_path, target_dir)
+        if not dir_rel:
+            return None
+        prefix_name = os.path.basename(str(prefix or "").rstrip("\\/"))
+        if not prefix_name or prefix_name in (".", "..") or any(c in prefix_name for c in "\\/:"):
+            return None
+        at_ms = _ledger_now_ms()
+        return {
+            "v": LEDGER_VERSION,
+            "id": _ledger_new_id(at_ms, "blender"),
+            "at": at_ms,
+            "type": "output",
+            "host": "blender",
+            "action": action,
+            "state": "pending",
+            "namingMode": get_current_naming_mode("output"),
+            "source": source,
+            "produced": {"kind": "sequence", "dir": dir_rel, "prefix": prefix_name},
+            "status": "",
+            "note": "",
+            "linkedBy": "auto",
+        }
+    except Exception:
+        return None
+
+
+def append_ledger_save_event(proj_path, save_mode, source, target_path):
+    try:
+        evt = _ledger_make_save_event(proj_path, save_mode, source, target_path)
+        if not evt:
+            return False
+        return _ledger_append_events(proj_path, [evt])
+    except Exception:
+        return False
+
+
+def append_ledger_output_event(proj_path, action, source, target_dir, prefix):
+    try:
+        evt = _ledger_make_output_event(proj_path, action, source, target_dir, prefix)
+        if not evt:
+            return False
+        return _ledger_append_events(proj_path, [evt])
+    except Exception:
+        return False
 
 
 def load_project_notes(proj_path):
@@ -525,29 +1211,54 @@ def save_project_notes(proj_path, notes_obj):
         f.write("\n".join(lines) + "\n")
 
 
+def _note_updated_at_now_sec():
+    return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _backfill_note_updated_at(item):
+    """旧数据缺 noteUpdatedAt 且有非空备注时，用旧 updatedAt 回填（不改已有值）。"""
+    if not isinstance(item, dict):
+        return
+    if (item.get("note") or "").strip() and not item.get("noteUpdatedAt") and item.get("updatedAt"):
+        item["noteUpdatedAt"] = str(item.get("updatedAt"))
+
+
 def upsert_project_note(proj_path, rel_path, kind, star_val, note_text):
     norm_rel = rel_path.replace("/", "\\").lstrip("\\")
     notes = load_project_notes(proj_path)
-    new_items = [
-        it for it in notes.get("items", [])
-        if it.get("relPath", "").replace("/", "\\").lstrip("\\").lower() != norm_rel.lower()
-    ]
+    prev = None
+    new_items = []
+    for it in notes.get("items", []):
+        if it.get("relPath", "").replace("/", "\\").lstrip("\\").lower() != norm_rel.lower():
+            new_items.append(it)
+        else:
+            prev = it
     clean_star = star_val if star_val in ("main", "key", "test") else ""
     clean_note = (note_text or "").strip()
     if clean_star or clean_note:
-        new_items.append({
+        now_min = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+        new_item = {
             "relPath": norm_rel,
             "kind": kind or "BL",
             "star": clean_star,
             "note": clean_note,
-            "updatedAt": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
-        })
+            "updatedAt": now_min,
+        }
+        if clean_note:
+            prev_note = (prev.get("note") or "").strip() if isinstance(prev, dict) else None
+            if prev is not None and prev_note == clean_note:
+                nua = prev.get("noteUpdatedAt") or prev.get("updatedAt")
+                if nua:
+                    new_item["noteUpdatedAt"] = str(nua)
+            else:
+                new_item["noteUpdatedAt"] = _note_updated_at_now_sec()
+        new_items.append(new_item)
     notes["items"] = new_items
     save_project_notes(proj_path, notes)
 
 
 def clear_star_for_rel(proj_path, rel_path):
-    """保存新版本时把标记从旧文件摘掉（备注保留）。"""
+    """保存新版本时把标记从旧文件摘掉（备注保留）。只改星标不改 noteUpdatedAt。"""
     norm_rel = rel_path.replace("/", "\\").lstrip("\\").lower()
     notes = load_project_notes(proj_path)
     new_items = []
@@ -555,6 +1266,7 @@ def clear_star_for_rel(proj_path, rel_path):
     for it in notes.get("items", []):
         if it.get("relPath", "").replace("/", "\\").lstrip("\\").lower() == norm_rel:
             if it.get("star"):
+                _backfill_note_updated_at(it)
                 it["star"] = ""
                 it["updatedAt"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
                 changed = True
@@ -569,7 +1281,7 @@ def clear_star_for_rel(proj_path, rel_path):
 
 
 def clear_main_except(proj_path, keep_rel_path):
-    """主工程全项目唯一：设新主工程时，把其它 main 降为普通。"""
+    """主工程全项目唯一：设新主工程时，把其它 main 降为普通。只改星标不改 noteUpdatedAt。"""
     keep = keep_rel_path.replace("/", "\\").lstrip("\\").lower()
     notes = load_project_notes(proj_path)
     new_items = []
@@ -577,6 +1289,7 @@ def clear_main_except(proj_path, keep_rel_path):
     for it in notes.get("items", []):
         k = it.get("relPath", "").replace("/", "\\").lstrip("\\").lower()
         if it.get("star") == "main" and k != keep:
+            _backfill_note_updated_at(it)
             it["star"] = ""
             it["updatedAt"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
             changed = True
