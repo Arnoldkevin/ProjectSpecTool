@@ -870,10 +870,29 @@ class SaveCgDialog(c4d.gui.GeDialog):
                 if not c4d.gui.QuestionDialog(f"文件已存在，是否覆盖？\n{target}"):
                     return True
             os.makedirs(os.path.dirname(target), exist_ok=True)
+            old_full_before_save = _ledger_doc_fullpath(self.doc)
             ok = c4d.documents.SaveDocument(self.doc, target, c4d.SAVEDOCUMENTFLAGS_0, c4d.FORMAT_C4DEXPORT)
             if ok:
                 self.doc.SetDocumentPath(os.path.dirname(target))
                 self.doc.SetDocumentName(os.path.basename(target))
+                try:
+                    idx_l = self.GetInt32(self.ID_PROJ)
+                    proj_l = self.projects[idx_l] if 0 <= idx_l < len(self.projects) else None
+                    proj_path_l = proj_l["path"] if proj_l else ""
+                    if proj_path_l:
+                        mode_map = {
+                            self.MODE_MINOR: "minor",
+                            self.MODE_MAJOR: "major",
+                            self.MODE_VF: "vf",
+                            self.MODE_DRAFT: "draft",
+                        }
+                        save_mode_l = mode_map.get(self.GetInt32(self.ID_MODE), "minor")
+                        src_l = _ledger_source_for_fullpath(proj_path_l, old_full_before_save, "C4D") if old_full_before_save else None
+                        evt_l = _ledger_make_save_event(proj_path_l, save_mode_l, src_l, target)
+                        if evt_l:
+                            _ledger_append_events(proj_path_l, [evt_l])
+                except Exception:
+                    pass
                 author_val = self.GetString(self.ID_AUTHOR).strip()
                 if author_val and author_val != self.cfg.get("defaultAuthor", ""):
                     self.cfg = load_global_config()
@@ -1010,6 +1029,18 @@ class SetCgRenderDialog(c4d.gui.GeDialog):
                 rd[c4d.RDATA_MULTIPASS_FILENAME] = prefix
                 _update_octane_pass_path(rd, prefix)
 
+            try:
+                idx_l = self.GetInt32(self.ID_PROJ)
+                proj_l = self.projects[idx_l] if 0 <= idx_l < len(self.projects) else None
+                if proj_l:
+                    doc_full_l = _ledger_doc_fullpath(self.doc)
+                    src_l = _ledger_source_for_fullpath(proj_l["path"], doc_full_l, "C4D") if doc_full_l else None
+                    evt_l = _ledger_make_output_event(proj_l["path"], "cg_render", src_l, target_dir, prefix)
+                    if evt_l:
+                        _ledger_append_events(proj_l["path"], [evt_l])
+            except Exception:
+                pass
+
             c4d.EventAdd()
             self.Close()
             # Open C4D Render Settings window for user inspection
@@ -1035,6 +1066,212 @@ def _get_rel_path_in_project(proj_path, file_path):
     if full.lower().startswith(root.lower() + os.sep):
         return full[len(root) + 1:].replace("/", "\\")
     return full.replace("/", "\\")
+
+
+# ------------------------------------------------------------------
+# 产出关联 / 台账 2A：<项目根>/.project_ledger.ndjson
+# 只追加事件（UTF-8 无 BOM、LF、紧凑 JSON 一行一条）；任何失败都吞掉，
+# 绝不阻断保存 / 渲染路径写入 / 反馈。
+# ------------------------------------------------------------------
+LEDGER_FILE = ".project_ledger.ndjson"
+LEDGER_VERSION = 1
+
+
+def _ledger_now_ms():
+    return int(time.time() * 1000)
+
+
+def _ledger_new_id(at_ms, host):
+    try:
+        rnd = os.urandom(4).hex()
+    except Exception:
+        rnd = "%08x" % int((time.time() * 1000000) & 0xffffffff)
+    return "%d-%s-%s" % (int(at_ms), host, rnd)
+
+
+def _ledger_ext(name):
+    ext = os.path.splitext(str(name or ""))[1].lstrip(".").lower()
+    return ext if re.match(r"^[a-z0-9]{1,12}$", ext or "") else ""
+
+
+def _ledger_rel_path(proj_path, full_path):
+    try:
+        if not proj_path or not full_path:
+            return ""
+        root = os.path.normpath(str(proj_path)).rstrip("\\/")
+        full = os.path.normpath(str(full_path))
+        if not root or not full:
+            return ""
+        if not full.lower().startswith(root.lower() + os.sep):
+            return ""
+        rel = full[len(root) + 1:].replace("\\", "/")
+        segs = rel.split("/")
+        if not segs:
+            return ""
+        for s in segs:
+            if (not s) or s in (".", "..") or ":" in s:
+                return ""
+        return rel
+    except Exception:
+        return ""
+
+
+def _ledger_file_produced(proj_path, full_path):
+    try:
+        if not full_path or not os.path.isfile(full_path):
+            return None
+        rel = _ledger_rel_path(proj_path, full_path)
+        if not rel:
+            return None
+        st = os.stat(full_path)
+        size = int(st.st_size)
+        mtime_ms = int(round(st.st_mtime * 1000))
+        out = {"kind": "file", "relPath": rel}
+        ext = _ledger_ext(rel)
+        if ext:
+            out["ext"] = ext
+        out["size"] = size
+        out["mtimeMs"] = mtime_ms
+        out["fp"] = {"size": size, "mtimeMs": mtime_ms}
+        return out
+    except Exception:
+        return None
+
+
+def _ledger_doc_fullpath(doc):
+    try:
+        if not doc:
+            return ""
+        dp = doc.GetDocumentPath() or ""
+        dn = doc.GetDocumentName() or ""
+        if dp and dn and not dn.lower().startswith("untitled") and not dn.startswith("未标题"):
+            return os.path.join(dp, dn)
+    except Exception:
+        pass
+    return ""
+
+
+def _ledger_source_content_from_filename(file_name):
+    base = re.sub(r"\.[^.]+$", "", str(file_name or ""))
+    m = re.match(r"^.+?_CG_(.+?)_(?:V\d+|VF)", base, flags=re.IGNORECASE)
+    if m:
+        return m.group(1)
+    try:
+        sp = parse_simple_name(base)
+        if sp:
+            return sp["content"]
+    except Exception:
+        pass
+    return re.sub(r"_V\d+(_\d+)?.*$", "", base, flags=re.IGNORECASE)
+
+
+def _ledger_source_for_fullpath(proj_path, full_path, kind="C4D"):
+    try:
+        rel = _ledger_rel_path(proj_path, full_path)
+        if not rel:
+            return None
+        file_name = os.path.basename(str(full_path or ""))
+        content_name = _ledger_source_content_from_filename(file_name)
+        draft_name = "00_测试草稿"
+        try:
+            rules = load_spec_rules()
+            draft_name = (rules.get("scanRoots") or {}).get("draftFolderName") or draft_name
+        except Exception:
+            pass
+        try:
+            version = parse_version_label(file_name, rel, draft_name)
+        except Exception:
+            version = ""
+        return {
+            "relPath": rel,
+            "kind": kind,
+            "contentName": content_name or "",
+            "version": version or "",
+        }
+    except Exception:
+        return None
+
+
+def _ledger_append_events(proj_path, events):
+    try:
+        if not proj_path or not events:
+            return False
+        root_name = os.path.basename(str(proj_path).rstrip("\\/"))
+        if not (
+            os.path.isfile(os.path.join(proj_path, ".project_spec.json"))
+            or re.match(r"^P\d+_\d{8}_", root_name)
+        ):
+            return False
+        ledger_path = os.path.join(proj_path, LEDGER_FILE)
+        prefix = ""
+        if os.path.isfile(ledger_path) and os.path.getsize(ledger_path) > 0:
+            with open(ledger_path, "rb") as rf:
+                rf.seek(-1, os.SEEK_END)
+                if rf.read(1) != b"\n":
+                    prefix = "\n"
+        payload = prefix + "".join(
+            json.dumps(e, ensure_ascii=False, separators=(",", ":")) + "\n"
+            for e in events if e
+        )
+        if payload == prefix:
+            return False
+        with open(ledger_path, "ab") as f:
+            f.write(payload.encode("utf-8"))
+        return True
+    except Exception:
+        return False
+
+
+def _ledger_make_save_event(proj_path, save_mode, source, target_path):
+    try:
+        produced = _ledger_file_produced(proj_path, target_path)
+        if not produced:
+            return None
+        at_ms = _ledger_now_ms()
+        return {
+            "v": LEDGER_VERSION,
+            "id": _ledger_new_id(at_ms, "c4d"),
+            "at": at_ms,
+            "type": "save",
+            "host": "c4d",
+            "saveMode": save_mode,
+            "namingMode": get_current_naming_mode("engineering"),
+            "source": source if source else None,
+            "produced": produced,
+            "note": "",
+        }
+    except Exception:
+        return None
+
+
+def _ledger_make_output_event(proj_path, action, source, target_dir, prefix):
+    try:
+        if not source:
+            return None
+        dir_rel = _ledger_rel_path(proj_path, target_dir)
+        if not dir_rel:
+            return None
+        prefix_name = os.path.basename(str(prefix or "").rstrip("\\/"))
+        if not prefix_name or prefix_name in (".", "..") or any(c in prefix_name for c in "\\/:"):
+            return None
+        at_ms = _ledger_now_ms()
+        return {
+            "v": LEDGER_VERSION,
+            "id": _ledger_new_id(at_ms, "c4d"),
+            "at": at_ms,
+            "type": "output",
+            "host": "c4d",
+            "action": action,
+            "state": "pending",
+            "namingMode": get_current_naming_mode("output"),
+            "source": source,
+            "produced": {"kind": "sequence", "dir": dir_rel, "prefix": prefix_name},
+            "status": "",
+            "note": "",
+            "linkedBy": "auto",
+        }
+    except Exception:
+        return None
 
 
 def load_project_notes(proj_path):
@@ -2576,6 +2813,14 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                 c4d.gui.MessageDialog(f"保存失败：{fn}\n{reason}\n请检查权限或路径。")
                 return
 
+            try:
+                ledger_src = _ledger_source_for_fullpath(proj["path"], cur_full, "C4D") if cur_full else None
+                ledger_evt = _ledger_make_save_event(proj["path"], mode, ledger_src, target)
+                if ledger_evt:
+                    _ledger_append_events(proj["path"], [ledger_evt])
+            except Exception:
+                pass
+
             doc.SetDocumentPath(os.path.dirname(target))
             doc.SetDocumentName(os.path.basename(target))
             self._last_doc_fullpath = target
@@ -2752,6 +2997,14 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                 self._set_feedback("error", f"【输出失败】{final_name}\n{exc}\n请检查磁盘空间、权限或渲染设置。")
                 c4d.gui.MessageDialog(f"写入渲染路径失败：\n{exc}")
                 return
+            try:
+                src_full_l = self._get_doc_fullpath(doc)
+                ledger_src = _ledger_source_for_fullpath(proj["path"], src_full_l, "C4D") if src_full_l else None
+                ledger_evt = _ledger_make_output_event(proj["path"], "cg_render", ledger_src, target_dir, prefix)
+                if ledger_evt:
+                    _ledger_append_events(proj["path"], [ledger_evt])
+            except Exception:
+                pass
             c4d.EventAdd()
             self.SetString(self.ID_STATUS, "已写入路径，请核对渲染设置")
             dir_label = format_dir_label(proj["path"], target_dir, is_dir=True)

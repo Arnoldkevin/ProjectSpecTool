@@ -1818,6 +1818,406 @@ async function runRegression(ctx) {
       await shot('rc23-migrate-user-month.png');
     }
 
+    /* ================================================================
+       输出关联 / 台账 2A（PST_E2E_ROOT 临时根；仅读写 fixture）
+       ================================================================ */
+    if (mode === 'ledger') {
+      const ledgerRoot = path.resolve(String(tempRoot || ''));
+      const meta = readJson(path.join(ledgerRoot, '__fixture_meta.json'));
+      check(!!meta && !!ledgerRoot, '台账 fixture 元数据可读', meta ? ledgerRoot : 'missing');
+      if (!meta) throw new Error('缺少台账 fixture 元数据');
+      const p101 = path.join(ledgerRoot, meta.p101);
+      const p102 = path.join(ledgerRoot, meta.p102);
+      const pNon = path.join(ledgerRoot, meta.pNon);
+      const ids = meta.ids;
+      const rels = meta.rels;
+      check(insidePath(ledgerRoot, p101) && insidePath(ledgerRoot, p102) && insidePath(ledgerRoot, pNon), '台账 fixture 均位于临时根内', ledgerRoot);
+      const ledgerFileOf = proj => path.join(proj, '.project_ledger.ndjson');
+      const ledgerTextOf = proj => { try { return fs.readFileSync(ledgerFileOf(proj), 'utf8'); } catch (e) { return ''; } };
+      const ledgerLinesOf = proj => ledgerTextOf(proj).split('\n').map(s => s.trim()).filter(Boolean);
+      const addedEvents = (proj, before) => ledgerLinesOf(proj).slice(before).map(s => { try { return JSON.parse(s); } catch (e) { return null; } }).filter(Boolean);
+      const detailOf = async proj => {
+        const r = await apiCall('window.api.getProjectDetail(' + JSON.stringify(proj) + ')');
+        return (r && r.ok) ? r.detail : null;
+      };
+      const byKey = (outs, key) => (outs || []).filter(o => o.key === key)[0] || null;
+      const fullIn = (proj, rel) => path.join(proj, ...String(rel).split('/'));
+      const clickRow = key => js('(function(){var rows=document.querySelectorAll(".orow");for(var i=0;i<rows.length;i++){if(rows[i].dataset.key===' + JSON.stringify(key) + '){rows[i].dispatchEvent(new MouseEvent("click",{bubbles:true}));return true;}}return false;})()');
+      const outNoteSet = async note => {
+        await js('(function(){var t=document.getElementById("output-note-edit");if(!t)return false;t.focus();t.value=' + JSON.stringify(note) + ';t.dispatchEvent(new Event("input",{bubbles:true}));t.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",ctrlKey:true,bubbles:true}));return true;})()');
+      };
+
+      const nonRawBefore = ledgerTextOf(pNon);
+      const p101Before = ledgerLinesOf(p101).length;
+
+      /* A. 主进程详情：坏行容错 / 来源 / 备注回退 / 序列归并 / 缺失不列 */
+      const d101a = await detailOf(p101);
+      check(!!d101a, '读取 P101 项目详情');
+      const l101 = d101a && d101a.ledger;
+      check(!!l101 && l101.standard === true && l101.exists === true && l101.truncated === false,
+        'P101 标准项目读取到台账', JSON.stringify(l101 && { standard: l101.standard, exists: l101.exists, events: l101.events, items: l101.items }));
+      const iss = (l101 && l101.issues) || {};
+      check(iss.badJson === 1 && iss.invalid === 2 && iss.duplicates === 1 && iss.semanticDuplicates === 1 && iss.orphanUpdates === 1 && iss.emptyLines === 2 && iss.skipped === 5,
+        '台账坏行/无效/重复 id/语义重复/orphan update 被容错跳过并计数', JSON.stringify(iss));
+      check(ledgerLinesOf(p101).length === p101Before, '初始详情读取（pending 未落盘）不追加台账', ledgerLinesOf(p101).length + ' vs ' + p101Before);
+      const outs101 = (d101a && d101a.outputs) || [];
+      check(outs101.length === 5, 'P101 产出 5 行（扫描 3 + 台账序列 1 + 手动补记 1；缺失/待确认不列出）', outs101.map(o => o.name + ':' + o.kind + ':' + o.category).join(' | '));
+      const oFinal = byKey(outs101, fullIn(p101, rels.finalRel));
+      const oReview = byKey(outs101, fullIn(p101, rels.reviewRel));
+      const oDraft = byKey(outs101, fullIn(p101, rels.draftRel));
+      const oCg = byKey(outs101, 'ledger:' + ids.sCg1Id);
+      const oManual = byKey(outs101, 'ledger:' + ids.mManId);
+      check(!!oFinal && !!oFinal.source && oFinal.source.displayName === '品牌TVC' && oFinal.source.version === 'V04' && oFinal.source.linkedBy === 'auto' && oFinal.source.exists === true,
+        '已关联终稿显示来源名+版本（自动）', oFinal && JSON.stringify(oFinal.source));
+      check(!!oFinal && oFinal.ledgerId === ids.oFinalId && oFinal.ledgerState === 'confirmed' && oFinal.status === 'final' && oFinal.note === '台账备注：终稿' && oFinal.category === 'FINAL',
+        '终稿多条 update 折叠最后一条（备注：终稿，状态 final）', oFinal && JSON.stringify({ st: oFinal.status, note: oFinal.note }));
+      check(!!oReview && !!oReview.source && oReview.source.displayName === '品牌TVC' && oReview.note === '旧配置备注',
+        '审片版来源已关联；无台账备注时回退旧配置 outputNotes', oReview && oReview.note);
+      check(!!oDraft && oDraft.source === null && oDraft.ledgerId === '' && oDraft.status === '' && oDraft.kind === 'file',
+        '纯扫描产出未关联：source 为空', oDraft && JSON.stringify({ src: oDraft.source, lid: oDraft.ledgerId }));
+      check(!!oCg && oCg.kind === 'sequence' && oCg.frameCount === 3 && oCg.size === 600 && oCg.category === 'CG' && oCg.name === 'CG镜头_已确认_<帧号>' &&
+        !!oCg.source && oCg.source.displayName === '车漆灯光' && oCg.source.version === 'V02' && oCg.host === 'c4d' && oCg.action === 'cg_render' && oCg.status === 'in_progress',
+        '已确认 CG 序列归并整行：3 帧 / 600 B / 来源 车漆灯光 · V02 / CG 渲染 / 进行中', oCg && JSON.stringify({ n: oCg.name, fc: oCg.frameCount, sz: oCg.size, st: oCg.status }));
+      check(!!oManual && oManual.name === '手动画外小样.mp4' && !!oManual.source && oManual.source.displayName === '品牌TVC' && oManual.linkedBy === 'manual',
+        '台账独有手动补记产出列出并显示来源', oManual && JSON.stringify({ name: oManual.name, linkedBy: oManual.linkedBy }));
+      check(!outs101.some(o => o.name === '已删除产出.mp4' || o.name === '待确认_小样.mp4' || o.name === '旧文件_未确认.mp4' || o.name === 'CG镜头_待确认_<帧号>'),
+        '缺失文件、未确认 pending、过期 pending 均不列出', outs101.map(o => o.name).join(' | '));
+      check(!!d101a && !!d101a.stats && !!d101a.stats.outCats && d101a.stats.outCats.CG === 1 && d101a.stats.outCats.FINAL === 1 && d101a.stats.outCats.REVIEW === 1 && d101a.stats.outCats.DRAFT === 2,
+        '产出统计含 CG:1，既有 DRAFT/REVIEW/FINAL 不变', JSON.stringify(d101a && d101a.stats && d101a.stats.outCats));
+
+      const d102 = await detailOf(p102);
+      const o102 = d102 && (d102.outputs || [])[0];
+      check(!!o102 && o102.name === '品牌片头_1220.mp4' && !!o102.source && o102.source.displayName === '品牌片头' && o102.source.version === '简洁' && o102.ledgerId === ids.sOutId && o102.status === 'delivered',
+        '简洁命名项目：来源 品牌片头 · 简洁、状态 已交付', o102 && JSON.stringify({ n: o102.name, src: o102.source && { d: o102.source.displayName, v: o102.source.version }, st: o102.status }));
+
+      /* 非标准项目：不读不写台账、不显示来源；备注仍走旧配置 */
+      const dNon = await detailOf(pNon);
+      const oNon = dNon && (dNon.outputs || [])[0];
+      const nonFull = fullIn(pNon, rels.nonOutRel);
+      check(!!dNon && !!dNon.ledger && dNon.ledger.standard === false && dNon.ledger.exists === false && dNon.ledger.events === 0 && dNon.ledger.items === 0,
+        '非标准项目不读台账（即使目录内有台账文件）', JSON.stringify(dNon && dNon.ledger));
+      check(!!oNon && oNon.source === null && oNon.ledgerId === '' && oNon.status === '' && oNon.note === '',
+        '非标准项目产出不显示来源/状态/台账备注', oNon && JSON.stringify({ src: oNon.source, lid: oNon.ledgerId, st: oNon.status, note: oNon.note }));
+      const rNonLink = await apiCall('window.api.linkOutput(' + JSON.stringify({ projectPath: pNon, outputKey: nonFull, sourceRelPath: rels.nonAeRel }) + ')');
+      const rNonStatus = await apiCall('window.api.setOutputStatus(' + JSON.stringify({ projectPath: pNon, outputKey: nonFull, status: 'final' }) + ')');
+      check(!!rNonLink && rNonLink.ok === false && /不是标准项目/.test(rNonLink.error || ''), '非标准项目关联被拒绝', rNonLink && rNonLink.error);
+      check(!!rNonStatus && rNonStatus.ok === false && /不是标准项目/.test(rNonStatus.error || ''), '非标准项目状态写入被拒绝', rNonStatus && rNonStatus.error);
+      const rNonNote = await apiCall('window.api.saveOutputNote(' + JSON.stringify({ projectPath: pNon, filePath: nonFull, note: '非标准配置备注' }) + ')');
+      check(!!rNonNote && rNonNote.ok === true && rNonNote.ledgerUpdated === false, '非标准项目备注仅写旧配置', JSON.stringify(rNonNote).slice(0, 120));
+      check(ledgerTextOf(pNon) === nonRawBefore, '非标准项目台账文件完全未改动（不读不写）');
+      const cfgNon = ctx.readConfig();
+      check(!!cfgNon && !!cfgNon.outputNotes && Object.keys(cfgNon.outputNotes).some(k => cfgNon.outputNotes[k] === '非标准配置备注'), '非标准项目备注写入 config.outputNotes');
+      const dNon2 = await detailOf(pNon);
+      const oNon2 = dNon2 && (dNon2.outputs || [])[0];
+      check(!!oNon2 && oNon2.note === '非标准配置备注' && oNon2.source === null, '非标准项目备注从旧配置读回', oNon2 && oNon2.note);
+
+      /* B. 界面：产出页第二行 / CG chip / 行高与溢出 */
+      await apply({ page: 'detail', detailPath: p101, detailView: 'out', detailOutCat: 'all' });
+      check(await waitJs('!!document.querySelector(".page-detail .orow")', 8000), 'P101 详情产出页渲染');
+      const chips101 = await js('window.__pst.outCatChips()');
+      const chipKeys = chips101.map(c => c.key);
+      const chipCg = chips101.filter(c => c.key === 'CG')[0] || {};
+      check(chipKeys.join(',') === 'all,DRAFT,REVIEW,FINAL,POSTER,CG' && /CG渲染/.test(String(chipCg.text || '')) && /1$/.test(String(chipCg.text || '').replace(/\s+/g, '')),
+        '产出分类 chips 保持 4 类并在有 CG 时追加「CG渲染 1」', JSON.stringify(chips101));
+      const rows101 = await js('window.__pst.outputRowSourceLines()');
+      check(rows101.length === 5, '产出页渲染 5 行', rows101.length);
+      const rowOf = (lines, key) => lines.filter(r => r.key === key)[0] || null;
+      const rowFinal = rowOf(rows101, fullIn(p101, rels.finalRel));
+      const rowReview = rowOf(rows101, fullIn(p101, rels.reviewRel));
+      const rowDraft = rowOf(rows101, fullIn(p101, rels.draftRel));
+      const rowCg = rowOf(rows101, 'ledger:' + ids.sCg1Id);
+      const rowManual = rowOf(rows101, 'ledger:' + ids.mManId);
+      check(!!rowFinal && rowFinal.name === '星河汽车_VF_1080p.mp4' && rowFinal.text === '来源：品牌TVC · V04' && !rowFinal.manual && rowFinal.cls.indexOf('is-unlinked') < 0 && rowFinal.title === rels.aeRel,
+        '终稿行第二行显示「来源：品牌TVC · V04」，title 为来源相对路径', rowFinal && JSON.stringify({ t: rowFinal.text, title: rowFinal.title }));
+      check(!!rowReview && rowReview.text === '来源：品牌TVC · V04', '审片版行显示来源', rowReview && rowReview.text);
+      check(!!rowDraft && rowDraft.text === '未关联 · 选择来源工程' && rowDraft.cls.indexOf('is-unlinked') >= 0 && !rowDraft.manual,
+        '未关联行显示「未关联 · 选择来源工程」', rowDraft && rowDraft.text);
+      check(!!rowCg && rowCg.name === 'CG镜头_已确认_<帧号>' && rowCg.seqMeta === '3 帧' && rowCg.text === '来源：车漆灯光 · V02' && rowCg.use === 'CG 渲染' && rowCg.cat === 'CG',
+        'CG 序列行显示 3 帧、来源 车漆灯光 · V02、用途 CG 渲染', rowCg && JSON.stringify({ n: rowCg.name, m: rowCg.seqMeta, u: rowCg.use, t: rowCg.text }));
+      check(!!rowManual && rowManual.text === '来源：品牌TVC · V04' && rowManual.manual === true,
+        '手动补记行来源带「手动」徽标', rowManual && JSON.stringify({ t: rowManual.text, m: rowManual.manual }));
+      check(rows101.every(r => r.height >= 48 && r.height <= 64), '新增第二行后行高保持既有密度（无撑高）', rows101.map(r => r.height).join(','));
+      const cellFit = await js('(function(){var out=[];var cs=document.querySelectorAll(".page-detail .orow-file");for(var i=0;i<cs.length;i++){out.push({sh:cs[i].scrollHeight,ch:cs[i].clientHeight});}return out;})()');
+      check(cellFit.length === 5 && cellFit.every(c => c.sh <= c.ch + 1), '产出文件格两行内容未纵向溢出', JSON.stringify(cellFit));
+      await shot('ledger-rows.png');
+      check(await click('.page-detail [data-ocat="CG"]'), '点击 CG渲染 分类筛选');
+      await sleep(300);
+      const rowsCgOnly = await js('window.__pst.outputRowSourceLines()');
+      check(rowsCgOnly.length === 1 && rowsCgOnly[0].key === 'ledger:' + ids.sCg1Id, 'CG 分类仅显示 CG 序列行', rowsCgOnly.map(r => r.name).join(' | '));
+      check(await click('.page-detail [data-ocat="all"]'), '切回全部分类');
+      await sleep(300);
+
+      /* C. 检查器：来源工程区块 / 状态 / 未关联入口 */
+      check(await clickRow('ledger:' + ids.sCg1Id), '选中 CG 序列行');
+      await waitJs('!!window.__pst.outputInspectorInfo()', 5000);
+      const insCg = await js('window.__pst.outputInspectorInfo()');
+      check(!!insCg && insCg.hasSourceSection === true && insCg.sourceName === '车漆灯光' && insCg.sourcePath === rels.c4dRel &&
+        insCg.sourceMode === '自动关联' && /Cinema 4D/.test(insCg.sourceHost) && /CG 渲染/.test(insCg.sourceHost) &&
+        insCg.hasOpenSource === true && insCg.openSourceDisabled === false && insCg.openSourcePath === fullIn(p101, rels.c4dRel) && insCg.title === 'CG镜头_已确认_<帧号>',
+        '序列检查器来源区块：名称/路径/自动关联/Cinema 4D · CG 渲染/可打开工程', insCg && JSON.stringify({ n: insCg.sourceName, p: insCg.sourcePath, m: insCg.sourceMode, h: insCg.sourceHost, d: insCg.openSourceDisabled }));
+      check(!!insCg && insCg.statusValue === 'in_progress' && insCg.statusOptions.join('|') === ':未标记|in_progress:进行中|final:定稿|delivered:已交付' && insCg.noteLedgerId === ids.sCg1Id,
+        '检查器状态下拉 4 项且当前为进行中；备注框带 ledgerId', insCg && JSON.stringify({ v: insCg.statusValue, o: insCg.statusOptions }));
+      await shot('ledger-seq-inspector.png');
+
+      check(await clickRow(fullIn(p101, rels.draftRel)), '选中未关联草稿行');
+      await sleep(340);
+      const insDraft = await js('window.__pst.outputInspectorInfo()');
+      check(!!insDraft && insDraft.hasSourceSection === true && insDraft.sourceName === '' && insDraft.hasOpenSource === false &&
+        insDraft.unlinkedText.indexOf('尚未关联来源工程') === 0 && insDraft.unlinkedText.indexOf('哪一版做的') >= 0 &&
+        insDraft.linkBtnText === '关联到工程 / 版本…' && insDraft.statusValue === '',
+        '未关联检查器显示说明与「关联到工程 / 版本…」入口', insDraft && JSON.stringify({ t: insDraft.unlinkedText, b: insDraft.linkBtnText }));
+      await shot('ledger-unlinked-inspector.png');
+
+      check(await clickRow(fullIn(p101, rels.finalRel)), '选中终稿行');
+      await sleep(340);
+      const insFinal0 = await js('window.__pst.outputInspectorInfo()');
+      check(!!insFinal0 && insFinal0.sourceName === '品牌TVC' && insFinal0.sourceMode === '自动关联' && insFinal0.statusValue === 'final' && insFinal0.noteLedgerId === ids.oFinalId,
+        '终稿检查器显示自动关联来源与状态 final', JSON.stringify(insFinal0 && { n: insFinal0.sourceName, m: insFinal0.sourceMode, st: insFinal0.statusValue }));
+
+      /* D. 状态修改（UI → IPC → update 追加 → 刷新 → 幂等 / 非法拒绝） */
+      let beforeCount = ledgerLinesOf(p101).length;
+      await js('(function(){var s=document.getElementById("output-status-select");if(!s)return false;s.value="delivered";s.dispatchEvent(new Event("change",{bubbles:true}));return true;})()');
+      let statusLines = [];
+      for (let i = 0; i < 60; i++) { statusLines = addedEvents(p101, beforeCount); if (statusLines.length >= 1) break; await sleep(100); }
+      const stEv = statusLines[0];
+      check(statusLines.length === 1 && !!stEv && stEv.type === 'update' && stEv.host === 'desktop' && stEv.targetId === ids.oFinalId && !!stEv.patch && stEv.patch.status === 'delivered',
+        '界面改交付状态追加一条 update{status:delivered}', stEv && JSON.stringify({ t: stEv.type, id: stEv.targetId, p: stEv.patch }));
+      await waitJs('(function(){var i=window.__pst.outputInspectorInfo();return !!i&&i.statusValue==="delivered";})()', 5000);
+      const insFinal1 = await js('window.__pst.outputInspectorInfo()');
+      check(!!insFinal1 && insFinal1.statusValue === 'delivered', '状态更新后界面刷新为 已交付', insFinal1 && insFinal1.statusValue);
+      const toastSt = await js('window.__pst.toastText()');
+      check(toastSt.indexOf('已交付') >= 0, '状态更新提示 toast', toastSt);
+      const stIdem = await apiCall('window.api.setOutputStatus(' + JSON.stringify({ projectPath: p101, outputKey: fullIn(p101, rels.finalRel), status: 'delivered' }) + ')');
+      check(!!stIdem && stIdem.ok === true && stIdem.ledgerUpdated === false && ledgerLinesOf(p101).length === beforeCount + 1,
+        '同状态重复设置幂等（不再追加台账）', JSON.stringify({ ok: stIdem && stIdem.ok, upd: stIdem && stIdem.ledgerUpdated }));
+      const stBad = await apiCall('window.api.setOutputStatus(' + JSON.stringify({ projectPath: p101, ledgerId: ids.oFinalId, status: 'bogus' }) + ')');
+      check(!!stBad && stBad.ok === false && /无效的产出状态/.test(stBad.error || ''), '非法状态值被拒绝', stBad && stBad.error);
+      const pendingStatus = await apiCall('window.api.setOutputStatus(' + JSON.stringify({ projectPath: p101, ledgerId: ids.sCg2Id, status: 'final' }) + ')');
+      const pendingLink = await apiCall('window.api.linkOutput(' + JSON.stringify({ projectPath: p101, ledgerId: ids.pAeId, sourceRelPath: rels.aeRel }) + ')');
+      check(!!pendingStatus && pendingStatus.ok === false && /尚未确认落盘/.test(pendingStatus.error || ''), 'pending 产出拒绝状态写入', pendingStatus && pendingStatus.error);
+      check(!!pendingLink && pendingLink.ok === false && /尚未确认落盘/.test(pendingLink.error || ''), 'pending 产出拒绝关联', pendingLink && pendingLink.error);
+
+      /* E. 选择器关联（搜索 / ↑↓ / Enter / Esc / 焦点还原 / 幂等） */
+      check(await clickRow(fullIn(p101, rels.draftRel)), '重新选中未关联草稿行');
+      await sleep(300);
+      check(await click('[data-act="link-open"]'), '点击「关联到工程 / 版本…」打开选择器');
+      await waitJs('window.__pst.linkPickerInfo().rendered', 5000);
+      const pick0 = await js('window.__pst.linkPickerInfo()');
+      check(!!pick0 && pick0.open === true && pick0.layerCount === 1 && pick0.items.length === 4 && !!pick0.focused && pick0.focused.id === 'linkpick-search' && pick0.confirmDisabled === false,
+        '选择器列出 4 个工程文件并自动聚焦搜索框', JSON.stringify(pick0 && { n: pick0.items.length, f: pick0.focused }));
+      check(!!pick0 && pick0.items[0].active === true && pick0.items.filter(it => it.active).length === 1, '默认高亮第 1 项', JSON.stringify(pick0 && pick0.items.map(it => it.active)));
+      await js('(function(){var i=document.getElementById("linkpick-search");i.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true,cancelable:true}));return true;})()');
+      await sleep(80);
+      let pickNav = await js('window.__pst.linkPickerInfo()');
+      check(pickNav.activeIndex === 1 && pickNav.items[1].active === true && pickNav.items[0].active === false, 'ArrowDown 移动高亮到第 2 项', pickNav.activeIndex);
+      await js('(function(){var i=document.getElementById("linkpick-search");i.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowUp",bubbles:true,cancelable:true}));return true;})()');
+      await sleep(80);
+      pickNav = await js('window.__pst.linkPickerInfo()');
+      check(pickNav.activeIndex === 0 && pickNav.items[0].active === true, 'ArrowUp 回到第 1 项', pickNav.activeIndex);
+      await js('(function(){var i=document.getElementById("linkpick-search");i.focus();i.value="车漆";i.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      await waitJs('(function(){var p=window.__pst.linkPickerInfo();return p.query==="车漆"&&p.items.length===1;})()', 5000);
+      const pick1 = await js('window.__pst.linkPickerInfo()');
+      const normRel = x => String(x || '').replace(/\\/g, '/').toLowerCase();
+      check(!!pick1 && pick1.items.length === 1 && normRel(pick1.items[0].rel) === normRel(rels.c4dRel) && pick1.items[0].active === true && pick1.selText.indexOf('车漆灯光') >= 0,
+        '搜索「车漆」筛出 C4D 来源并同步选中摘要', pick1 && JSON.stringify({ n: pick1.items.length, rel: pick1.items[0] && pick1.items[0].rel, sel: pick1.selText }));
+      await shot('ledger-picker.png');
+      beforeCount = ledgerLinesOf(p101).length;
+      await js('(function(){var i=document.getElementById("linkpick-search");i.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true}));return true;})()');
+      const pickClosed = await waitJs('!window.__pst.linkPickerInfo().open && !document.getElementById("linkpick")', 8000);
+      check(pickClosed, '选择器确认后关闭');
+      const linkEvs = addedEvents(p101, beforeCount);
+      const linkEv = linkEvs[0];
+      check(linkEvs.length === 1 && !!linkEv && linkEv.type === 'output' && linkEv.host === 'desktop' && linkEv.action === 'manual' && linkEv.state === 'confirmed' &&
+        !!linkEv.source && linkEv.source.relPath === rels.c4dRel && !!linkEv.produced && linkEv.produced.kind === 'file' && linkEv.produced.relPath === rels.draftRel &&
+        linkEv.linkedBy === 'manual' && linkEv.namingMode === 'simple' && typeof linkEv.id === 'string' && linkEv.id.length > 8,
+        '选择器确认追加 output confirmed（host desktop / action manual / 来源 C4D / linkedBy manual）', linkEv && JSON.stringify({ t: linkEv.type, h: linkEv.host, a: linkEv.action, src: linkEv.source && linkEv.source.relPath, l: linkEv.linkedBy, nm: linkEv.namingMode }));
+      await sleep(300);
+      const rowsLinked = await js('window.__pst.outputRowSourceLines()');
+      const rowDraftLinked = rowOf(rowsLinked, fullIn(p101, rels.draftRel));
+      check(!!rowDraftLinked && rowDraftLinked.text === '来源：车漆灯光 · V02' && rowDraftLinked.manual === true,
+        '关联后产出行即时显示来源（车漆灯光 · V02）与「手动」徽标', rowDraftLinked && JSON.stringify({ t: rowDraftLinked.text, m: rowDraftLinked.manual }));
+      const insLinked = await js('window.__pst.outputInspectorInfo()');
+      check(!!insLinked && insLinked.sourceName === '车漆灯光' && insLinked.sourceMode === '手动关联' && insLinked.sourcePath === rels.c4dRel && insLinked.openSourceDisabled === false,
+        '关联后检查器显示来源卡片（手动关联、可打开）', insLinked && JSON.stringify({ n: insLinked.sourceName, m: insLinked.sourceMode }));
+      const toastLink = await js('window.__pst.toastText()');
+      check(toastLink.indexOf('已关联到 车漆灯光') >= 0, '关联成功 toast 提示', toastLink);
+      const activeAfterLink = await js('window.__pst.activeElementInfo()');
+      check(!!activeAfterLink && activeAfterLink.focusKey === 'output-link-btn', '关联完成焦点回到「更换来源…」', JSON.stringify(activeAfterLink));
+      await shot('ledger-linked.png');
+      const beforeIdem = ledgerLinesOf(p101).length;
+      const linkAgain = await apiCall('window.api.linkOutput(' + JSON.stringify({ projectPath: p101, outputKey: fullIn(p101, rels.draftRel), sourceRelPath: rels.c4dRel }) + ')');
+      check(!!linkAgain && linkAgain.ok === true && linkAgain.ledgerUpdated === false && ledgerLinesOf(p101).length === beforeIdem,
+        '相同手动关联重复调用幂等（不追加台账）', JSON.stringify({ ok: linkAgain && linkAgain.ok, u: linkAgain && linkAgain.ledgerUpdated }));
+
+      check(await click('[data-act="link-open"]'), '再次打开选择器（更换来源）');
+      await waitJs('window.__pst.linkPickerInfo().rendered', 5000);
+      const pick2 = await js('window.__pst.linkPickerInfo()');
+      check(!!pick2 && pick2.open === true && pick2.items.some(it => normRel(it.rel) === normRel(rels.c4dRel) && it.current === true && it.active === true),
+        '当前来源在选择器中预高亮', JSON.stringify(pick2 && pick2.items.filter(it => it.current || it.active).map(it => ({ r: it.rel, c: it.current, a: it.active }))));
+      const beforeEsc = ledgerLinesOf(p101).length;
+      await js('(function(){var i=document.getElementById("linkpick-search");i.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));return true;})()');
+      await waitJs('!window.__pst.linkPickerInfo().open', 4000);
+      const escInfo = await js('window.__pst.activeElementInfo()');
+      check(ledgerLinesOf(p101).length === beforeEsc && !(await js('!!document.getElementById("linkpick")')) && !!escInfo && escInfo.focusKey === 'output-link-btn',
+        'Esc 取消关闭选择器、不写台账、焦点还原', JSON.stringify(escInfo));
+
+      /* 越界 / 不存在 / 非工程 / 非产出目标拒绝，且零写入 */
+      const beforeBad = ledgerLinesOf(p101).length;
+      const badLinkRel = await apiCall('window.api.linkOutput(' + JSON.stringify({ projectPath: p101, outputKey: fullIn(p101, rels.draftRel), sourceRelPath: '../evil.aep' }) + ')');
+      const badLinkAbs = await apiCall('window.api.linkOutput(' + JSON.stringify({ projectPath: p101, outputKey: fullIn(p101, rels.draftRel), sourceRelPath: 'C:/Windows/win.ini' }) + ')');
+      const badLinkMiss = await apiCall('window.api.linkOutput(' + JSON.stringify({ projectPath: p101, outputKey: fullIn(p101, rels.draftRel), sourceRelPath: '03_AE合成工程/01_主工程文件/不存在_V01_凯文.aep' }) + ')');
+      const txtInside = path.join(p101, '说明.txt');
+      fs.writeFileSync(txtInside, 'not an engineering file\n', 'utf8');
+      const badLinkExt = await apiCall('window.api.linkOutput(' + JSON.stringify({ projectPath: p101, outputKey: fullIn(p101, rels.draftRel), sourceRelPath: '说明.txt' }) + ')');
+      const badTargetOut = await apiCall('window.api.linkOutput(' + JSON.stringify({ projectPath: p101, outputKey: path.join(ledgerRoot, 'outside.mp4'), sourceRelPath: rels.aeRel }) + ')');
+      const badTargetRel = await apiCall('window.api.linkOutput(' + JSON.stringify({ projectPath: p101, outputRelPath: '../outside.mp4', sourceRelPath: rels.aeRel }) + ')');
+      const badTargetExt = await apiCall('window.api.linkOutput(' + JSON.stringify({ projectPath: p101, outputRelPath: '说明.txt', sourceRelPath: rels.aeRel }) + ')');
+      check(!!badLinkRel && badLinkRel.ok === false && /路径无效/.test(badLinkRel.error || '') && !!badLinkAbs && badLinkAbs.ok === false && /路径无效/.test(badLinkAbs.error || ''),
+        '越界来源（.. / 绝对路径）被拒绝', (badLinkRel && badLinkRel.error) + ' | ' + (badLinkAbs && badLinkAbs.error));
+      check(!!badLinkMiss && badLinkMiss.ok === false && /不存在/.test(badLinkMiss.error || '') && !!badLinkExt && badLinkExt.ok === false && /不是可识别的工程文件/.test(badLinkExt.error || ''),
+        '不存在来源 / 非工程文件被拒绝', (badLinkMiss && badLinkMiss.error) + ' | ' + (badLinkExt && badLinkExt.error));
+      check(!!badTargetOut && badTargetOut.ok === false && /拒绝越界操作/.test(badTargetOut.error || '') && !!badTargetRel && badTargetRel.ok === false && /拒绝越界操作/.test(badTargetRel.error || '') &&
+        !!badTargetExt && badTargetExt.ok === false && /不是可识别的产出文件/.test(badTargetExt.error || ''),
+        '越界产出目标 / 非产出扩展被拒绝', [badTargetOut, badTargetRel, badTargetExt].map(r => r && r.error).join(' | '));
+      check(ledgerLinesOf(p101).length === beforeBad, '被拒绝的关联请求不产生任何台账写入', ledgerLinesOf(p101).length + ' vs ' + beforeBad);
+
+      /* F. pending 文件落盘 → 首次读取详情确认一次（幂等） */
+      const pendFileFull = fullIn(p101, meta.pendingCreate.pAeRel);
+      fs.mkdirSync(path.dirname(pendFileFull), { recursive: true });
+      fs.writeFileSync(pendFileFull, Buffer.alloc(222, 0x42));
+      const beforePendFile = ledgerLinesOf(p101).length;
+      const dPend1 = await detailOf(p101);
+      const pendFileEvs = addedEvents(p101, beforePendFile);
+      const pev = pendFileEvs[0];
+      check(pendFileEvs.length === 1 && !!pev && pev.type === 'update' && pev.targetId === ids.pAeId && !!pev.patch && pev.patch.state === 'confirmed' &&
+        !!pev.patch.produced && pev.patch.produced.kind === 'file' && pev.patch.produced.relPath === meta.pendingCreate.pAeRel && pev.patch.produced.size === 222,
+        'pending 文件落盘后首次详情追加一条 update 确认（含 produced/fp）', pev && JSON.stringify({ t: pev.type, id: pev.targetId, p: pev.patch && { st: pev.patch.state, sz: pev.patch.produced && pev.patch.produced.size } }));
+      const rowPend = byKey(dPend1 && dPend1.outputs, pendFileFull);
+      check(!!rowPend && rowPend.name === '待确认_小样.mp4' && rowPend.ledgerId === ids.pAeId && rowPend.ledgerState === 'confirmed' && !!rowPend.source && rowPend.source.displayName === '品牌TVC' && rowPend.source.version === 'V04' && rowPend.status === '',
+        '确认后的文件产出进入列表并显示来源', rowPend && JSON.stringify({ n: rowPend.name, s: rowPend.source && rowPend.source.displayName, st: rowPend.ledgerState }));
+      const beforePendAgain = ledgerLinesOf(p101).length;
+      await detailOf(p101);
+      check(ledgerLinesOf(p101).length === beforePendAgain, '已确认 pending 再次读取幂等（不重复追加）', ledgerLinesOf(p101).length + ' vs ' + beforePendAgain);
+      check(!ledgerLinesOf(p101).some(l => l.indexOf(ids.pOldId) >= 0 && l.indexOf('"type":"update"') >= 0), '过期 pending（mtime 早于 at-5s）未被确认');
+
+      /* G. pending 序列帧落盘 → 首次读取详情确认一次（幂等） */
+      const pCgDirFull = fullIn(p101, meta.pendingCreate.pCgDir);
+      fs.mkdirSync(pCgDirFull, { recursive: true });
+      const frameSizes = [50, 60, 70];
+      for (let i = 0; i < frameSizes.length; i++) fs.writeFileSync(path.join(pCgDirFull, meta.pendingCreate.pCgPrefix + '000' + (i + 1) + '.png'), Buffer.alloc(frameSizes[i], 0x43));
+      const beforePendSeq = ledgerLinesOf(p101).length;
+      const dSeq1 = await detailOf(p101);
+      const pendSeqEvs = addedEvents(p101, beforePendSeq);
+      const sev = pendSeqEvs[0];
+      check(pendSeqEvs.length === 1 && !!sev && sev.type === 'update' && sev.targetId === ids.sCg2Id && !!sev.patch && sev.patch.state === 'confirmed' &&
+        !!sev.patch.produced && sev.patch.produced.kind === 'sequence' && sev.patch.produced.frameCount === 3 && sev.patch.produced.size === 180 &&
+        sev.patch.produced.first === 'CG镜头_待确认_0001.png' && sev.patch.produced.last === 'CG镜头_待确认_0003.png' && sev.patch.produced.ext === 'png',
+        'pending 序列帧落盘后首次详情追加一条 update 确认（3 帧 / 180 B / 首末帧）', sev && JSON.stringify({ t: sev.type, id: sev.targetId, p: sev.patch && { st: sev.patch.state, fc: sev.patch.produced && sev.patch.produced.frameCount, sz: sev.patch.produced && sev.patch.produced.size } }));
+      const rowPendSeq = byKey(dSeq1 && dSeq1.outputs, 'ledger:' + ids.sCg2Id);
+      check(!!rowPendSeq && rowPendSeq.kind === 'sequence' && rowPendSeq.frameCount === 3 && rowPendSeq.size === 180 && rowPendSeq.category === 'CG' && !!rowPendSeq.source && rowPendSeq.source.displayName === '车漆灯光' && rowPendSeq.status === '',
+        '确认后的 CG 序列归并成行并显示来源 车漆灯光', rowPendSeq && JSON.stringify({ fc: rowPendSeq.frameCount, sz: rowPendSeq.size, cat: rowPendSeq.category }));
+      check(!!dSeq1 && !!dSeq1.stats && !!dSeq1.stats.outCats && dSeq1.stats.outCats.CG === 2, '两行 CG 序列统计为 CG:2', dSeq1 && JSON.stringify(dSeq1.stats && dSeq1.stats.outCats));
+      const beforeSeqAgain = ledgerLinesOf(p101).length;
+      await detailOf(p101);
+      check(ledgerLinesOf(p101).length === beforeSeqAgain, '已确认 pending 序列再次读取幂等', ledgerLinesOf(p101).length + ' vs ' + beforeSeqAgain);
+
+      /* H. 备注：序列仅台账；台账产出双写 config+台账；纯扫描仅配置 */
+      const cfgBeforeSeqNote = ctx.readConfig();
+      const outKeysBeforeSeq = Object.keys((cfgBeforeSeqNote && cfgBeforeSeqNote.outputNotes) || {});
+      await apply({ page: 'detail', detailPath: p101, detailView: 'out', detailOutCat: 'all' });
+      await waitJs('!!document.querySelector(".page-detail .orow")', 6000);
+      check(await clickRow('ledger:' + ids.sCg1Id), '选中 CG 已确认序列行（备注）');
+      check(await waitJs('!!document.getElementById("output-note-edit")', 5000), '序列产出检查器备注框就绪');
+      const seqNote = '序列备注 ' + Date.now() + '\n第二行';
+      const beforeSeqNote = ledgerLinesOf(p101).length;
+      await outNoteSet(seqNote);
+      let seqNoteEv = null;
+      for (let i = 0; i < 60; i++) { const evs = addedEvents(p101, beforeSeqNote); if (evs.length >= 1) { seqNoteEv = evs[0]; break; } await sleep(100); }
+      check(!!seqNoteEv && seqNoteEv.type === 'update' && seqNoteEv.targetId === ids.sCg1Id && !!seqNoteEv.patch && seqNoteEv.patch.note === seqNote,
+        '序列备注追加 update{note}', seqNoteEv && JSON.stringify({ t: seqNoteEv.type, id: seqNoteEv.targetId }));
+      const cfgAfterSeqNote = ctx.readConfig();
+      const outKeysAfterSeq = Object.keys((cfgAfterSeqNote && cfgAfterSeqNote.outputNotes) || {});
+      check(outKeysAfterSeq.length === outKeysBeforeSeq.length && !outKeysAfterSeq.some(k => k.indexOf('CG镜头_已确认') >= 0),
+        '序列备注不写 config.outputNotes（仅台账）', outKeysBeforeSeq.length + ' -> ' + outKeysAfterSeq.length);
+      const dSeqNote = await detailOf(p101);
+      const seqRowNote = byKey(dSeqNote && dSeqNote.outputs, 'ledger:' + ids.sCg1Id);
+      check(!!seqRowNote && seqRowNote.note === seqNote, '序列备注从台账读回', seqRowNote && seqRowNote.note);
+
+      const finalRelKey = path.relative(ledgerRoot, fullIn(p101, rels.finalRel)).replace(/\//g, '\\');
+      check(await clickRow(fullIn(p101, rels.finalRel)), '选中终稿行（备注双写）');
+      check(await waitJs('!!document.getElementById("output-note-edit")', 5000), '终稿检查器备注框就绪');
+      const finalNote = '台账+配置双写备注 ' + Date.now() + '\n第二行：<>&"';
+      const beforeFinalNote = ledgerLinesOf(p101).length;
+      await outNoteSet(finalNote);
+      let finalNoteEv = null;
+      let finalNoteCfg = false;
+      for (let i = 0; i < 60; i++) {
+        const evs = addedEvents(p101, beforeFinalNote);
+        if (evs.length >= 1) {
+          const cfgNow = ctx.readConfig();
+          finalNoteCfg = !!(cfgNow && cfgNow.outputNotes && Object.keys(cfgNow.outputNotes).some(k => k.toLowerCase() === finalRelKey.toLowerCase() && cfgNow.outputNotes[k] === finalNote));
+          if (finalNoteCfg) { finalNoteEv = evs[0]; break; }
+        }
+        await sleep(100);
+      }
+      check(!!finalNoteEv && finalNoteEv.type === 'update' && finalNoteEv.targetId === ids.oFinalId && !!finalNoteEv.patch && finalNoteEv.patch.note === finalNote,
+        '台账产出备注双写：追加 update{note}', finalNoteEv && JSON.stringify({ t: finalNoteEv.type, id: finalNoteEv.targetId }));
+      check(finalNoteCfg, '台账产出备注双写：config.outputNotes 同步更新', finalRelKey);
+      const dFinalNote = await detailOf(p101);
+      const rowFinalNote = byKey(dFinalNote && dFinalNote.outputs, fullIn(p101, rels.finalRel));
+      check(!!rowFinalNote && rowFinalNote.note === finalNote && rowFinalNote.status === 'delivered', '备注/状态从主进程读回一致', rowFinalNote && JSON.stringify({ n: rowFinalNote.note && rowFinalNote.note.split('\n')[0], st: rowFinalNote.status }));
+
+      const pureNoteRel = '06_EXPORT输出成片/01_DRAFT草稿版/纯扫描_仅备注.mp4';
+      const pureStatusRel = '06_EXPORT输出成片/01_DRAFT草稿版/纯扫描_状态.mp4';
+      const pureNoteFull = fullIn(p101, pureNoteRel);
+      const pureStatusFull = fullIn(p101, pureStatusRel);
+      fs.writeFileSync(pureNoteFull, Buffer.alloc(111, 0x44));
+      fs.writeFileSync(pureStatusFull, Buffer.alloc(120, 0x45));
+      const dPure = await detailOf(p101);
+      const rPureNote = byKey(dPure && dPure.outputs, pureNoteFull);
+      const rPureStatus = byKey(dPure && dPure.outputs, pureStatusFull);
+      check(!!rPureNote && rPureNote.source === null && rPureNote.ledgerId === '' && rPureNote.kind === 'file' && !!rPureStatus && rPureStatus.ledgerId === '',
+        '纯扫描新产出无台账记录（未关联）', JSON.stringify({ a: rPureNote && rPureNote.name, b: rPureStatus && rPureStatus.name }));
+      const beforePureNote = ledgerLinesOf(p101).length;
+      await apply({ page: 'detail', detailPath: p101, detailView: 'out', detailOutCat: 'all' });
+      await waitJs('!!document.querySelector(".page-detail .orow")', 6000);
+      check(await clickRow(pureNoteFull), '选中纯扫描产出（仅备注）');
+      check(await waitJs('!!document.getElementById("output-note-edit")', 5000), '纯扫描检查器就绪');
+      const pureNote = '纯扫描仅配置备注 ' + Date.now();
+      await outNoteSet(pureNote);
+      let pureNoteCfg = false;
+      for (let i = 0; i < 60; i++) { const c2 = ctx.readConfig(); if (c2 && c2.outputNotes && Object.values(c2.outputNotes).some(v => v === pureNote)) { pureNoteCfg = true; break; } await sleep(100); }
+      check(pureNoteCfg, '纯扫描产出备注写入 config.outputNotes');
+      check(ledgerLinesOf(p101).length === beforePureNote, '纯扫描产出仅备注不写台账', ledgerLinesOf(p101).length + ' vs ' + beforePureNote);
+      const dPure2 = await detailOf(p101);
+      const rPureNote2 = byKey(dPure2 && dPure2.outputs, pureNoteFull);
+      check(!!rPureNote2 && rPureNote2.note === pureNote && rPureNote2.ledgerId === '', '纯扫描备注从旧配置读回', rPureNote2 && rPureNote2.note);
+
+      const beforePureStatus = ledgerLinesOf(p101).length;
+      const rPureSt = await apiCall('window.api.setOutputStatus(' + JSON.stringify({ projectPath: p101, outputKey: pureStatusFull, status: 'in_progress' }) + ')');
+      const pureStEvs = addedEvents(p101, beforePureStatus);
+      const psev = pureStEvs[0];
+      check(!!rPureSt && rPureSt.ok === true && rPureSt.ledgerUpdated === true && pureStEvs.length === 1 && !!psev &&
+        psev.type === 'output' && psev.host === 'desktop' && psev.action === 'manual' && psev.state === 'confirmed' &&
+        psev.source === null && psev.linkedBy === '' && psev.status === 'in_progress' && psev.namingMode === 'simple' &&
+        !!psev.produced && psev.produced.kind === 'file' && psev.produced.relPath === pureStatusRel,
+        '纯扫描产出改状态补记 confirmed output（source null / linkedBy 空）', psev && JSON.stringify({ t: psev.type, h: psev.host, st: psev.status, src: psev.source, lb: psev.linkedBy }));
+      const rPureSt2 = await apiCall('window.api.setOutputStatus(' + JSON.stringify({ projectPath: p101, outputKey: pureStatusFull, status: 'in_progress' }) + ')');
+      check(!!rPureSt2 && rPureSt2.ok === true && rPureSt2.ledgerUpdated === false && ledgerLinesOf(p101).length === beforePureStatus + 1,
+        '补记后相同状态幂等', JSON.stringify({ ok: rPureSt2 && rPureSt2.ok, u: rPureSt2 && rPureSt2.ledgerUpdated }));
+      const rPureRow = byKey(rPureSt && rPureSt.detail && rPureSt.detail.outputs, pureStatusFull);
+      check(!!rPureRow && rPureRow.status === 'in_progress' && rPureRow.source === null && !!psev && rPureRow.ledgerId === psev.id,
+        '补记后详情返回状态且仍为未关联', rPureRow && JSON.stringify({ st: rPureRow.status, src: rPureRow.source, lid: rPureRow.ledgerId }));
+
+      /* I. 外部追加台账 → watcher 自动刷新详情 */
+      await apply({ page: 'detail', detailPath: p101, detailView: 'out', detailOutCat: 'all', outputSelected: fullIn(p101, rels.finalRel) });
+      await waitJs('!!document.getElementById("output-note-edit")', 6000);
+      const watchId = Date.now() + '-desktop-watch';
+      fs.appendFileSync(ledgerFileOf(p101), JSON.stringify({ v: 1, id: watchId, at: Date.now(), type: 'update', host: 'desktop', targetId: ids.oFinalId, patch: { status: 'final', note: '外部追加台账备注' } }) + '\n', 'utf8');
+      const watchSeen = await waitJs('(function(){var d=window.__pst.detailOutputKeys();var o=d.filter(function(x){return x.key===' + JSON.stringify(fullIn(p101, rels.finalRel)) + ';})[0];return !!o&&o.status==="final"&&o.note==="外部追加台账备注";})()', 8000);
+      check(watchSeen, '外部追加台账事件经 watcher 自动刷新详情（状态/备注同步）', JSON.stringify(await js('(function(){var d=window.__pst.detailOutputKeys();var o=d.filter(function(x){return x.key===' + JSON.stringify(fullIn(p101, rels.finalRel)) + ';})[0];return o?{st:o.status,n:o.note}:null;})()')));
+    }
+
   } catch (e) {
     check(false, 'RC23 回归执行异常', e && e.message || e);
   }

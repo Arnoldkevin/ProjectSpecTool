@@ -65,6 +65,9 @@ class FakeFile {
     get modified() {
         try { return new RealDate(fs.statSync(this._p).mtimeMs); } catch (e) { return null; }
     }
+    get length() {
+        try { return fs.statSync(this._p).size; } catch (e) { return 0; }
+    }
     open(mode) {
         this._mode = String(mode || 'r');
         try {
@@ -658,6 +661,15 @@ function listFilesRec(dir, out) {
         else out.push(p);
     }
     return out;
+}
+
+function ledgerOf(dir) {
+    const p = path.join(dir, '.project_ledger.ndjson');
+    if (!fs.existsSync(p)) return { exists: false, file: p, raw: '', lines: [], events: [] };
+    const raw = fs.readFileSync(p, 'utf8');
+    const lines = raw.split('\n').filter(s => s.trim());
+    const events = lines.map(s => { try { return JSON.parse(s); } catch (e) { return null; } });
+    return { exists: true, file: p, raw, lines, events };
 }
 
 function saveDialogHandler(opts) {
@@ -1468,6 +1480,226 @@ function testAeNamingSwitchTakesEffectImmediately() {
 }
 
 // ============================================================================
+// Test 9-13: 台账 2A —— 三端写入之 AE：版本保存 / 输出入队 pending / 容错
+// ============================================================================
+function testAeLedgerSaveEvents() {
+    const env = makeEnv('ae_ledger_save');
+    const srcDir = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const initialAep = writeBytes(path.join(srcDir, 'KHXM_AE_原场景_V01_张三.aep'));
+    const ctx = createAeContext(env, initialAep, '原场景');
+    const ui = ctx.ui;
+
+    // 取消对话框：不记录
+    ctx.onDialog = function (dlg) { clickDialogButton(dlg, '取消'); };
+    ui.btnSaveMajor.onClick();
+    check(!ledgerOf(env.proj).exists, 'cancelled save creates no ledger');
+
+    // 保存抛错：不记录
+    ctx.saveFail = new Error('disk full');
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveMajor.onClick();
+    check(feedbackText(ctx).indexOf('【保存失败】') === 0, 'save failure feedback: ' + feedbackText(ctx));
+    check(!ledgerOf(env.proj).exists, 'failed save creates no ledger');
+    ctx.saveFail = null;
+
+    // 保存成功：一条 save 事件
+    ctx.onDialog = saveDialogHandler({ newName: '台账场景名' });
+    ui.btnSaveMajor.onClick();
+    let lg = ledgerOf(env.proj);
+    check(lg.exists && lg.lines.length === 1, 'successful save appends one ledger line: ' + lg.lines.length);
+    check(lg.raw.charCodeAt(0) !== 0xfeff && lg.raw.charAt(lg.raw.length - 1) === '\n', 'ledger is UTF-8 no BOM and ends with LF');
+    const ev = lg.events[0];
+    const savedPath = path.join(srcDir, 'KHXM_AE_台账场景名_V01_张三.aep');
+    check(fs.existsSync(savedPath), 'saved AEP exists: ' + savedPath);
+    check(!!ev && ev.v === 1 && typeof ev.id === 'string' && /^\d+-ae-[0-9a-f]{8}$/.test(ev.id), 'save event v/id: ' + (ev && ev.id));
+    check(typeof ev.at === 'number' && Math.abs(ev.at - RealDate.now()) < 120000, 'save event at: ' + (ev && ev.at));
+    check(ev.type === 'save' && ev.host === 'ae' && ev.saveMode === 'major' && ev.namingMode === 'standard', 'save event type/host/mode/naming: ' + JSON.stringify({ t: ev.type, h: ev.host, m: ev.saveMode, n: ev.namingMode }));
+    check(!!ev.source && ev.source.relPath === '03_AE合成工程/01_主工程文件/KHXM_AE_原场景_V01_张三.aep' && ev.source.kind === 'AE' && ev.source.contentName === '原场景' && ev.source.version === 'V01',
+        'save event source = pre-save AEP: ' + JSON.stringify(ev.source));
+    const stSize = fs.statSync(savedPath).size;
+    check(!!ev.produced && ev.produced.kind === 'file' && ev.produced.relPath === '03_AE合成工程/01_主工程文件/KHXM_AE_台账场景名_V01_张三.aep' &&
+        ev.produced.ext === 'aep' && ev.produced.size === stSize && ev.produced.mtimeMs > 0 && !!ev.produced.fp && ev.produced.fp.size === stSize,
+        'save event produced relPath/ext/size/fp: ' + JSON.stringify(ev.produced));
+    check(ev.note === '', 'save event note empty');
+
+    // 60 秒内再次保存取消确认：不追加
+    ctx.confirms.length = 0;
+    ctx.confirmDefault = false;
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveMajor.onClick();
+    check(ctx.confirms.length === 1, 'recent-save confirm shown');
+    check(ledgerOf(env.proj).lines.length === 1, 'cancelled recent-save confirm appends nothing: ' + ledgerOf(env.proj).lines.length);
+
+    // 双击确认（busy 保护）：只追加一条
+    ctx.confirmDefault = true;
+    const dialogsBefore = ctx.dialogLog.length;
+    ctx.onDialog = saveDialogHandler({
+        doubleOk: true,
+        afterOk: function (dlg, et, c) { c.ui.btnSaveMajor.onClick(); }
+    });
+    ui.btnSaveMajor.onClick();
+    lg = ledgerOf(env.proj);
+    check(lg.lines.length === 2, 'double-click save appends exactly one event: ' + lg.lines.length);
+    const ev2 = lg.events[1];
+    check(!!ev2 && ev2.type === 'save' && ev2.saveMode === 'major' && ev2.namingMode === 'standard', 'second save event fields: ' + JSON.stringify({ t: ev2 && ev2.type, m: ev2 && ev2.saveMode }));
+    check(!!ev2.source && ev2.source.relPath === '03_AE合成工程/01_主工程文件/KHXM_AE_台账场景名_V01_张三.aep' && ev2.source.contentName === '台账场景名' && ev2.source.version === 'V01',
+        'second save source is previous saved file: ' + JSON.stringify(ev2.source));
+    check(!!ev2.produced && ev2.produced.relPath === '03_AE合成工程/01_主工程文件/KHXM_AE_台账场景名_V02_张三.aep', 'second save produced V02: ' + (ev2.produced && ev2.produced.relPath));
+    check(ctx.dialogLog.length === dialogsBefore + 1, 'double-click opened one dialog');
+}
+
+function testAeLedgerSimpleModeEvents() {
+    const env = makeEnv('ae_ledger_simple');
+    setNamingConfig(env, undefined, undefined);
+    const srcDir = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const initialAep = writeBytes(path.join(srcDir, 'KHXM_AE_原场景_V01_张三.aep'));
+    const ctx = createAeContext(env, initialAep, '原场景');
+    const ui = ctx.ui;
+    const mmdd = todayMmddOf(new RealDate());
+
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveDraft.onClick();
+    let lg = ledgerOf(env.proj);
+    check(lg.lines.length === 1, 'simple draft save appends one event: ' + lg.lines.length);
+    const ev = lg.events[0];
+    check(!!ev && ev.type === 'save' && ev.saveMode === 'draft' && ev.namingMode === 'simple', 'simple draft save fields: ' + JSON.stringify({ t: ev && ev.type, sm: ev && ev.saveMode, nm: ev && ev.namingMode }));
+    check(!!ev.produced && ev.produced.relPath === '03_AE合成工程/01_主工程文件/00_测试草稿/原场景_' + mmdd + '.aep', 'simple draft produced relPath: ' + (ev.produced && ev.produced.relPath));
+
+    ctx.onDialog = saveDialogHandler({ okText: '写入队列' });
+    ui.btnRenDraft.onClick();
+    lg = ledgerOf(env.proj);
+    check(lg.lines.length === 2, 'simple render enqueue appends one event: ' + lg.lines.length);
+    const outEv = lg.events[1];
+    const outFull = ctx.renderQueue[0] && ctx.renderQueue[0].om && ctx.renderQueue[0].om._file ? resolveNative(ctx.renderQueue[0].om._file.fsName) : '';
+    const outRel = outFull ? path.relative(env.proj, outFull).replace(/\\/g, '/') : '';
+    check(!!outEv && outEv.type === 'output' && outEv.action === 'ae_draft' && outEv.state === 'pending' && outEv.namingMode === 'simple' && outEv.host === 'ae',
+        'simple render output fields: ' + JSON.stringify({ t: outEv && outEv.type, a: outEv && outEv.action, st: outEv && outEv.state, nm: outEv && outEv.namingMode }));
+    check(!!outEv.produced && outEv.produced.kind === 'file' && outEv.produced.relPath === outRel && outEv.produced.ext === 'mp4' && /\/原场景_\d{4}\.mp4$/.test(outRel),
+        'simple render produced relPath matches final mp4: ' + (outEv.produced && outEv.produced.relPath));
+    check(!!outEv.source && outEv.source.relPath === '03_AE合成工程/01_主工程文件/00_测试草稿/原场景_' + mmdd + '.aep' && outEv.source.kind === 'AE' && outEv.source.contentName === '原场景' && outEv.source.version === '测试草稿',
+        'render source = current open AEP (draft saved above): ' + JSON.stringify(outEv.source));
+    check(outEv.linkedBy === 'auto' && outEv.status === '' && outEv.note === '', 'render pending linkedBy auto/status/note');
+}
+
+function testAeLedgerRenderActionsAndFallbacks() {
+    const env = makeEnv('ae_ledger_render');
+    const srcDir = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const initialAep = writeBytes(path.join(srcDir, 'KHXM_AE_原场景_V01_张三.aep'));
+    const ctx = createAeContext(env, initialAep, '原场景');
+    const ui = ctx.ui;
+    const actions = [
+        ['ae_draft', ui.btnRenDraft],
+        ['ae_handoff', ui.btnRenHandoff],
+        ['film_draft', ui.btnRenFilmDraft],
+        ['film_review', ui.btnRenReview],
+        ['film_final', ui.btnRenFinal]
+    ];
+    for (let i = 0; i < actions.length; i++) {
+        const action = actions[i][0];
+        const btn = actions[i][1];
+        ctx.onDialog = saveDialogHandler({ okText: '写入队列' });
+        btn.onClick();
+        const lg = ledgerOf(env.proj);
+        check(lg.lines.length === i + 1, action + ' enqueue appends one line: ' + lg.lines.length);
+        const ev = lg.events[lg.events.length - 1];
+        check(!!ev && ev.type === 'output' && ev.host === 'ae' && ev.action === action && ev.state === 'pending' && ev.namingMode === 'standard' && ev.linkedBy === 'auto',
+            action + ' event fields: ' + JSON.stringify({ t: ev && ev.type, a: ev && ev.action, st: ev && ev.state, nm: ev && ev.namingMode }));
+        const rq = ctx.renderQueue[ctx.renderQueue.length - 1];
+        const omPath = rq && rq.om && rq.om._file ? resolveNative(rq.om._file.fsName) : '';
+        const omRel = omPath ? path.relative(env.proj, omPath).replace(/\\/g, '/') : '';
+        const omExt = path.extname(omRel).replace('.', '').toLowerCase();
+        check(!!ev.produced && ev.produced.kind === 'file' && ev.produced.relPath === omRel && ev.produced.ext === omExt, action + ' produced relPath/ext matches final output: ' + (ev.produced && ev.produced.relPath));
+        check(ev.produced.size === undefined && ev.produced.mtimeMs === undefined && ev.produced.fp === undefined, action + ' pending produced has no size/mtime/fp');
+        check(!!ev.source && ev.source.relPath === '03_AE合成工程/01_主工程文件/KHXM_AE_原场景_V01_张三.aep' && ev.source.kind === 'AE' && ev.source.contentName === '原场景' && ev.source.version === 'V01', action + ' source current AEP');
+    }
+
+    // 入队失败：不记录
+    const beforeFail = ledgerOf(env.proj).lines.length;
+    ctx.renderAddFail = true;
+    ctx.onDialog = saveDialogHandler({ okText: '写入队列' });
+    ui.btnRenDraft.onClick();
+    check(ledgerOf(env.proj).lines.length === beforeFail, 'render queue failure appends nothing');
+    ctx.renderAddFail = false;
+
+    // 剪贴板回退（未成功写入队列路径）：不记录
+    ctx.renderSetSettingsFail = true;
+    ctx.renderFileAssignFail = true;
+    ctx.onDialog = saveDialogHandler({ okText: '写入队列' });
+    ui.btnRenDraft.onClick();
+    check(feedbackText(ctx).indexOf('【警告】未能直接写入渲染队列') === 0, 'clipboard fallback feedback: ' + feedbackText(ctx));
+    check(ledgerOf(env.proj).lines.length === beforeFail, 'clipboard fallback appends nothing');
+    ctx.renderSetSettingsFail = false;
+    ctx.renderFileAssignFail = false;
+
+    // 当前工程不在项目内（外部文件）：跳过记录，但入队仍成功
+    const countBeforeExt = ledgerOf(env.proj).lines.length;
+    const queueBeforeExt = ctx.renderQueue.length;
+    const extFile = writeBytes(path.join(env.base, 'external', '外部工程.aep'));
+    openDoc(ctx, extFile, '外部合成');
+    ctx.onDialog = saveDialogHandler({ okText: '写入队列' });
+    ui.btnRenDraft.onClick();
+    check(ctx.renderQueue.length === queueBeforeExt + 1, 'external-source render still enqueues');
+    check(feedbackText(ctx).indexOf('【已加入渲染队列】') === 0, 'external-source render success feedback');
+    check(ledgerOf(env.proj).lines.length === countBeforeExt, 'render with source outside project appends nothing');
+}
+
+function testAeLedgerExistingNewlineAndReadOnly() {
+    const env = makeEnv('ae_ledger_prefix');
+    const srcDir = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const initialAep = writeBytes(path.join(srcDir, 'KHXM_AE_原场景_V01_张三.aep'));
+    const ledgerPath = path.join(env.proj, '.project_ledger.ndjson');
+    const preLine = '{"v":1,"id":"pre-existing","at":1,"type":"update","host":"desktop","targetId":"x","patch":{}}';
+    fs.writeFileSync(ledgerPath, preLine, 'utf8'); // 末尾无换行
+    const ctx = createAeContext(env, initialAep, '原场景');
+    ctx.onDialog = saveDialogHandler({});
+    ctx.ui.btnSaveMajor.onClick();
+    const raw = fs.readFileSync(ledgerPath, 'utf8');
+    check(raw.indexOf(preLine + '\n') === 0 && raw.charAt(raw.length - 1) === '\n', 'missing trailing newline added before append; old line preserved');
+    const lines = raw.split('\n').filter(s => s.trim());
+    check(lines.length === 2, 'prefix ledger has old + new line: ' + lines.length);
+    const ev = JSON.parse(lines[1]);
+    check(ev.type === 'save' && ev.host === 'ae', 'event appended after old no-newline line');
+
+    // 只读台账：保存仍成功，台账内容不变
+    const env2 = makeEnv('ae_ledger_ro');
+    const srcDir2 = path.join(env2.proj, '03_AE合成工程', '01_主工程文件');
+    const initial2 = writeBytes(path.join(srcDir2, 'KHXM_AE_原场景_V01_张三.aep'));
+    const ledgerPath2 = path.join(env2.proj, '.project_ledger.ndjson');
+    const roContent = preLine + '\n';
+    fs.writeFileSync(ledgerPath2, roContent, 'utf8');
+    fs.chmodSync(ledgerPath2, 0o444);
+    try {
+        const ctx2 = createAeContext(env2, initial2, '原场景');
+        ctx2.onDialog = saveDialogHandler({});
+        ctx2.ui.btnSaveMajor.onClick();
+        check(fs.existsSync(path.join(srcDir2, 'KHXM_AE_原场景_V02_张三.aep')), 'save succeeds with read-only ledger');
+        check(feedbackText(ctx2).indexOf('【已保存工程 · 正式版 (V+1)】') === 0, 'success feedback with read-only ledger: ' + feedbackText(ctx2));
+        check(fs.readFileSync(ledgerPath2, 'utf8') === roContent, 'read-only ledger unchanged');
+    } finally {
+        try { fs.chmodSync(ledgerPath2, 0o666); } catch (e) {}
+    }
+}
+
+function testAeLedgerNonStandardProject() {
+    const env = makeEnv('ae_ledger_nonstd');
+    const nonDir = path.join(env.projectsRoot, '杂项项目_非标准');
+    fs.mkdirSync(nonDir, { recursive: true });
+    const cfgPath = path.join(env.toolroot, 'config.json');
+    const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    cfg.lastProjectPath = nonDir;
+    fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2), 'utf8');
+    const srcDir = path.join(nonDir, '03_AE合成工程', '01_主工程文件');
+    const initialAep = writeBytes(path.join(srcDir, 'KHXM_AE_原场景_V01_张三.aep'));
+    const ctx = createAeContext(env, initialAep, '原场景');
+    ctx.onDialog = saveDialogHandler({});
+    ctx.ui.btnSaveMajor.onClick();
+    const aeps = fs.readdirSync(srcDir).filter(function (f) { return /\.aep$/i.test(f); });
+    check(aeps.length === 2, 'non-standard project save still succeeds: ' + JSON.stringify(aeps));
+    check(feedbackText(ctx).indexOf('【已保存工程 · 正式版 (V+1)】') === 0, 'non-standard save success feedback: ' + feedbackText(ctx));
+    check(!fs.existsSync(path.join(nonDir, '.project_ledger.ndjson')), 'non-standard project writes no ledger');
+}
+
+// ============================================================================
 // Runner
 // ============================================================================
 const TESTS = [
@@ -1478,7 +1710,12 @@ const TESTS = [
     ['ae text-only status + percent/space filename', testAeTextOnlyStatusAndPercentFilename],
     ['ae naming dual-mode default simple + increment/cross-day/dir/manual/legacy/output', testAeNamingDefaultSimpleMode],
     ['ae naming four engineering/output switch combinations', testAeNamingFourCombinations],
-    ['ae naming switch takes effect immediately', testAeNamingSwitchTakesEffectImmediately]
+    ['ae naming switch takes effect immediately', testAeNamingSwitchTakesEffectImmediately],
+    ['ae ledger save events (success/cancel/fail/confirm/double-click)', testAeLedgerSaveEvents],
+    ['ae ledger simple mode save/output events', testAeLedgerSimpleModeEvents],
+    ['ae ledger render actions pending + failure/fallback/external skip', testAeLedgerRenderActionsAndFallbacks],
+    ['ae ledger existing no-newline + read-only tolerance', testAeLedgerExistingNewlineAndReadOnly],
+    ['ae ledger non-standard project no write', testAeLedgerNonStandardProject]
 ];
 
 let failed = 0;

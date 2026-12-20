@@ -307,6 +307,24 @@ Blender、Premiere Pro 的工程与产出整理。气质应当 **冷静、精确
 - **生效范围**：AE / C4D / Blender 工程保存读工程命名开关，渲染 / 成片产出读产出命名开关；桌面端工程改名读工程命名开关。AE 产出写入各规则既有输出目录的简洁文件名；C4D / Blender 渲染在渲染根下生成 `内容名_MMDD[_序号]` 子目录并以 `内容名_MMDD[_序号]_` 为文件前缀；桌面端产出扫描目录逻辑不变。简洁模式下 CG 渲染同名 sRGB / 透明等条目共享序号目录（同前缀）。
 - **标准模式与兼容**：标准模式完全沿用现行 `rules.json` 模板、版本号与输出规则；旧标准 `_V01` / `_VF` / 草稿文件可继续识别、递增与去重。桌面端改名与 quicknote 解析同时识别简洁名（不作为版本解析、显示内容名）与标准名（显示规则不变）；插件徽标对简洁工程显示「简洁」、草稿目录显示「测试草稿」、旧标准工程仍显示 `Vxx`。
 
+## 产出关联与项目台账（2A）
+
+- **范围**：回答「哪个项目 / 哪一版工程产出了这个文件」。本阶段不新增主导航或台账页，只在现有「产出」列表与检查器展示来源、手动关联与状态 / 备注；不改 quicknote-ball / 托盘，不触碰 `.specjournal/`，不改 `.project_notes.json` 与 `.project_spec.json` 格式，`config.outputNotes` 旧备注继续双写保留。
+- **存储**：`<项目根>/.project_ledger.ndjson`，UTF-8 无 BOM、LF、紧凑 JSON 每行一个事件；只追加、不改写历史，随项目目录迁移。追加前若文件非空且末尾缺少 `\n` 先补一个换行。写入失败绝不影响插件的保存 / 渲染成功结果；桌面端手动操作写台账失败需明确报错，不能假装成功。非标准项目（没有 `.project_spec.json` 且目录名不匹配 `P\d+_\d{8}_`）本阶段不读写台账、不显示来源。
+- **事件**：公共字段 `v:1`、`id`（`<atMs>-<host>-<8位随机十六进制>`）、`at`（毫秒时间戳）、`type`、`host`（`ae` / `c4d` / `blender` / `desktop`）。
+  - `save`：`saveMode`（`major` / `minor` / `vf` / `draft`）、`namingMode`（`simple` / `standard`）、`source`（保存前工程，可为 `null`）、`produced`（新工程文件）、`note:""`。
+  - `output`：`action`（`ae_draft` / `ae_handoff` / `film_draft` / `film_review` / `film_final` / `cg_render` / `blender_render` / 桌面手动 `manual`）、`state`（`pending` / `confirmed`）、`namingMode`（产出命名模式）、`source`、`produced`、`status`（默认 `""`）、`note`、`linkedBy`（`auto` / `manual` / `""`）。
+  - `update`：`targetId` + `patch`，`patch` 仅允许 `note` / `status` / `source` / `linkedBy` / `state` / `produced`；按文件顺序后写覆盖，不能修改 `type` / `host` / `id` / `at`。
+- **来源与产出结构**：`source` 为 `{relPath, kind, contentName, version}`；`produced` 单文件为 `{kind:"file", relPath, ext?, size?, mtimeMs?, fp?}`，序列为 `{kind:"sequence", dir, prefix, ext?, frameCount?, size?, first?, last?, mtimeMs?, fp?}`；`fp` 预留，2A 只写 `size` / `mtimeMs`。所有路径均相对于项目根、`/` 分隔、保留原始大小写；拒绝绝对路径、盘符、`..` 与越界路径，比较大小写不敏感，复用既有项目内路径校验后才读取或打开，不直接信任台账路径。
+- **写入点**：AE 仅成功保存（`saveAep`）与成功加入渲染队列后写事件，渲染入队失败 / 剪贴板回退 / 取消不写；C4D 在 `_save_project` / `_apply_render` 与旧版 `SaveCgDialog` / `SetCgRenderDialog` 成功路径写入；Blender 在 `PST_OT_SaveBlendSpec` / `PST_OT_ApplyRenderPath` 成功路径写入，原生 Ctrl+S 的 `_on_save_post` 不写台账。`source` 取保存前的旧工程或当前打开工程文件，当前工程不在项目内 / 未保存时保存事件 `source:null`，渲染事件直接跳过。
+- **读取容错与去重**：逐行解析，跳过空行、非法 JSON、缺 `v` / `type` / `id`、未知 `v` 的行并计数；单行超过 16KB 忽略；按 `id` 去重；同 `type` + `host` + `produced.relPath`（小写）且 `at` 相差不超过 60 秒视为语义重复，仅保留最早一条；文件超过 5MB 或 5000 行时只读前 5MB 并给出截断告警。主进程仅随 `buildProjectDetail` 读取，不进入 `buildState` / 最近列表 / quicknote / 托盘的常规刷新路径，并按 `(ledgerPath, mtimeMs, size)` 缓存折叠结果。
+- **待确认到已确认**：插件写入的 `output` 初始为 `pending`。桌面端读取详情时，若 `produced` 文件已存在且大小 > 0、`mtimeMs` 不早于事件 `at` 前 5 秒，或序列前缀已有帧落盘，则追加一条 `update` 将 `state` 置为 `confirmed` 并补全 `produced`（帧数 / 大小 / 首末帧名 / ext）；重复读取保持幂等，不重复追加。
+- **状态**：`status` 为手动交付状态，取值 `""`（未标记）/ `in_progress`（进行中）/ `final`（定稿）/ `delivered`（已交付），与按目录推断的产出分类 `category`（`DRAFT` / `REVIEW` / `FINAL` / `POSTER` / `CG`）相互独立、互不推导。
+- **桌面端展示**：产出行保留原有分类筛选与分组；已关联行在名称下显示「来源：内容名 · 版本」及宿主 / 动作标签（如 `Cinema 4D · CG 渲染`、`手动`），未关联行显示「尚未关联来源工程，无法回答“哪一版做的”」与「关联到工程 / 版本…」入口；已确认序列按一组行展示帧数与大小。检查器含「来源工程」区块（可打开工程、重新关联、缺失提示）、手动状态下拉与台账备注；台账产生的纯手动 / 仅台账行单独列出，待确认或已过期 pending 不列出。
+- **手动关联与双写**：关联选择器列出当前项目内可识别的工程文件（`.aep` / `.prproj` / `.c4d` / `.blend`），支持搜索、当前来源预高亮、↑/↓ 选择、Enter 确认、Esc 取消，并保持键盘焦点可恢复；确认后追加 `update` 写入 `source`、`linkedBy:"manual"`、`state:"confirmed"` 与 `produced`。状态切换追加 `update {status}`；备注写入对台账行追加 `update {note}`，同时既有配置备注（`config.outputNotes`）对同一产出继续保留双写；纯扫描产出只写旧配置。非标准项目、未确认 pending 行、非法路径 / 越界、不存在的来源或非工程文件均拒绝并给出明确错误，不写台账。
+- **刷新**：主进程文件监听白名单加入 `.project_ledger.ndjson`，备注 / 台账签名纳入来源、关联、状态与台账产出行；外部追加或面板内操作后复用既有焦点 / 可见性 / 草稿保护逻辑刷新产出列表与检查器。
+- **后续（2B 起）**：指纹改名恢复、Blender `render_complete` 事件、更多输出目录（渲染 / SC 等）、按状态筛选与台账时间线、旧备注迁移；2A 不提供本地失败回退缓存。
+
 ## 动效
 
 - 悬停 / 选中 / 面板切换 120–180ms ease-out；胶囊与分段控件过渡 180ms。

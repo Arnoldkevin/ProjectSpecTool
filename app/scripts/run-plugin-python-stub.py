@@ -10,6 +10,7 @@ import datetime
 import importlib.util
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -102,6 +103,107 @@ def set_naming_config(env, eng=_MISSING, out=_MISSING):
     data.pop("namingMode", None)
     with open(cfg_path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+# ============================================================================
+# 产出关联 / 台账 2A helpers
+# ============================================================================
+def make_raw_tool_env(prefix, proj_name, with_meta=False):
+    """自建项目目录 + 工具目录（支持非标准项目/无 .project_spec.json 场景）。"""
+    base = os.path.join(RUN_TMP, prefix)
+    toolroot = os.path.join(base, "toolroot")
+    projects_root = os.path.join(base, "projects")
+    appdata = os.path.join(base, "appdata")
+    local = os.path.join(base, "localappdata")
+    for d in (toolroot, projects_root, appdata, local):
+        os.makedirs(d, exist_ok=True)
+    proj = os.path.join(projects_root, proj_name)
+    os.makedirs(proj, exist_ok=True)
+    if with_meta:
+        with open(os.path.join(proj, ".project_spec.json"), "w", encoding="utf-8") as f:
+            json.dump({"projectId": "P102", "projectName": proj_name, "filePrefix": "KHXM", "defaultAuthor": ""}, f, ensure_ascii=False)
+    with open(os.path.join(toolroot, "config.json"), "w", encoding="utf-8") as f:
+        json.dump({
+            "projectsRoot": projects_root,
+            "lastProjectPath": proj,
+            "defaultAuthor": "张三",
+            "defaultResolution": "1080p",
+            "namingModeEngineering": "standard",
+            "namingModeOutput": "standard",
+        }, f, ensure_ascii=False, indent=2)
+    if os.path.isfile(RULES_SRC):
+        shutil.copyfile(RULES_SRC, os.path.join(toolroot, "rules.json"))
+    os.environ["APPDATA"] = appdata
+    os.environ["LOCALAPPDATA"] = local
+    os.environ["PROJECT_SPEC_TOOL_ROOT"] = toolroot
+    return SimpleNamespace(base=base, toolroot=toolroot, projects_root=projects_root, proj=proj, appdata=appdata)
+
+
+def ledger_of(proj):
+    path = os.path.join(proj, ".project_ledger.ndjson")
+    if not os.path.exists(path) or not os.path.isfile(path):
+        return {"exists": os.path.exists(path), "path": path, "raw": b"", "text": "", "lines": [], "events": []}
+    with open(path, "rb") as f:
+        raw = f.read()
+    text = raw.decode("utf-8")
+    lines = [ln for ln in text.split("\n") if ln.strip()]
+    events = []
+    for ln in lines:
+        try:
+            events.append(json.loads(ln))
+        except Exception:
+            events.append(None)
+    return {"exists": True, "path": path, "raw": raw, "text": text, "lines": lines, "events": events}
+
+
+def check_ledger_file_shape(info):
+    check(info["exists"], "ledger file exists: " + info["path"])
+    raw = info["raw"]
+    check(not raw.startswith(b"\xef\xbb\xbf"), "ledger 无 BOM")
+    check(raw.endswith(b"\n"), "ledger 以 LF 结尾")
+    check(b"\r\n" not in raw, "ledger 不含 CRLF")
+    check(all(ev is not None for ev in info["events"]), "ledger 所有行合法 JSON: %r" % info["lines"])
+    check(all(isinstance(ev, dict) and ev.get("v") == 1 for ev in info["events"]), "ledger 事件 v=1")
+
+
+def check_event_line_compact(info, idx):
+    ev = info["events"][idx]
+    line = info["lines"][idx]
+    check(json.dumps(ev, ensure_ascii=False, separators=(",", ":")) == line, "ledger 紧凑单行 JSON: %r" % line[:120])
+
+
+def check_event_base(ev, host, ev_type, at_before, at_after):
+    check(isinstance(ev, dict), "event 是对象: %r" % (ev,))
+    check(ev.get("v") == 1 and ev.get("host") == host and ev.get("type") == ev_type,
+          "事件基础字段 v/host/type: %r" % ev)
+    eid = str(ev.get("id", ""))
+    check(re.match(r"^\d+-%s-[0-9a-f]{8}$" % host, eid), "事件 id 格式: %r" % eid)
+    check(eid.startswith("%s-%s-" % (ev.get("at"), host)), "事件 id 以 at-host 开头: %r / %r" % (eid, ev.get("at")))
+    check(at_before <= ev.get("at", 0) <= at_after, "事件 at 为当前毫秒时间: %r not in [%r,%r]" % (ev.get("at"), at_before, at_after))
+
+
+def check_produced_file(produced, proj, rel, ext, size):
+    full = os.path.join(proj, *rel.split("/"))
+    check(os.path.isfile(full), "produced 文件存在: " + full)
+    st = os.stat(full)
+    mtime_ms = int(round(st.st_mtime * 1000))
+    check(produced == {
+        "kind": "file",
+        "relPath": rel,
+        "ext": ext,
+        "size": size,
+        "mtimeMs": mtime_ms,
+        "fp": {"size": size, "mtimeMs": mtime_ms},
+    }, "produced 文件字段: %r" % produced)
+
+
+def check_source(src, rel, kind, content_name, version):
+    check(src == {
+        "relPath": rel,
+        "kind": kind,
+        "contentName": content_name,
+        "version": version,
+    }, "source 字段: %r" % src)
 
 
 def yy_mmdd_of(dt):
@@ -1384,6 +1486,358 @@ def test_c4d_naming_four_combinations(c4d_core, fake_c4d):
         finally:
             c4d_core.SaveNameDialog.Open = orig_open
 
+
+def test_c4d_ledger_save_render_events(c4d_core, fake_c4d):
+    """C4D 台账 2A：保存/渲染成功追加事件、失败不写、旧版对话框、模式、换行前缀、不可写与非标准。"""
+    mmdd = today_mmdd()
+    today8 = datetime.datetime.now().strftime("%Y%m%d")
+    orig_open = c4d_core.SaveNameDialog.Open
+    c4d_core.SaveNameDialog.Open = c4d_fake_open(c4d_core, fake_c4d)
+    try:
+        # ---------- 1) 标准模式：保存 major（含取消不写/再次确认）+ 渲染 pending 递增 ----------
+        env = make_tool_env("c4d_ledger_std")
+        proj = env.proj
+        src_dir = os.path.join(proj, "04_CG三维工程", "01_三维源工程")
+        src_rel = "04_CG三维工程/01_三维源工程/KHXM_CG_原场景_V01_张三.c4d"
+        src = write_bytes(os.path.join(src_dir, "KHXM_CG_原场景_V01_张三.c4d"), b"OLD-C4D")
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(src))
+        check(not ledger_of(proj)["exists"], "初始无台账")
+        dlg = new_c4d_dialog(c4d_core)
+        fake_c4d.STATE["dialog_action"] = None
+        t0 = int(time.time() * 1000)
+        dlg._save_project("major")
+        t1 = int(time.time() * 1000)
+        check("已保存 · 正式版 (V+1)" in dlg.GetString(dlg.ID_ACTION_FEEDBACK), "标准保存成功反馈: %r" % dlg.GetString(dlg.ID_ACTION_FEEDBACK))
+        info = ledger_of(proj)
+        check_ledger_file_shape(info)
+        check(len(info["events"]) == 1, "标准保存追加 1 条: %r" % info["lines"])
+        check_event_line_compact(info, 0)
+        ev = info["events"][0]
+        check_event_base(ev, "c4d", "save", t0 - 2000, t1 + 2000)
+        v02_rel = "04_CG三维工程/01_三维源工程/KHXM_CG_原场景_V02_张三.c4d"
+        check(ev.get("saveMode") == "major" and ev.get("namingMode") == "standard", "save 事件模式字段: %r" % ev)
+        check_source(ev.get("source"), src_rel, "C4D", "原场景", "V01")
+        check_produced_file(ev.get("produced"), proj, v02_rel, "c4d", len(b"fake-c4d"))
+        check(ev.get("note") == "", "save note 为空: %r" % ev.get("note"))
+        check(set(ev.keys()) == {"v", "id", "at", "type", "host", "saveMode", "namingMode", "source", "produced", "note"}, "save 事件字段集合: %r" % sorted(ev.keys()))
+        v02 = os.path.join(proj, *v02_rel.split("/"))
+        check(os.path.isfile(v02) and open(src, "rb").read() == b"OLD-C4D", "V02 已生成且旧 V01 未被覆盖")
+
+        # 60 秒内再次保存取消 -> 不追加台账
+        before_raw = info["raw"]
+        fake_c4d.STATE["question_fn"] = lambda msg: False
+        fake_c4d.STATE["dialog_action"] = None
+        dlg._save_project("major")
+        check("已取消再次保存" in dlg.GetString(dlg.ID_ACTION_FEEDBACK), "取消再次保存反馈: %r" % dlg.GetString(dlg.ID_ACTION_FEEDBACK))
+        check(ledger_of(proj)["raw"] == before_raw, "取消保存不追加台账")
+
+        # 确认再次保存 -> V03，source 取保存前 V02
+        fake_c4d.STATE["question_fn"] = None
+        fake_c4d.STATE["dialog_action"] = None
+        dlg._save_project("major")
+        info = ledger_of(proj)
+        check(len(info["lines"]) == 2, "确认再次保存追加 1 条: %r" % info["lines"])
+        ev2 = info["events"][1]
+        check_event_base(ev2, "c4d", "save", ev["at"] - 1000, int(time.time() * 1000) + 2000)
+        v03_rel = "04_CG三维工程/01_三维源工程/KHXM_CG_原场景_V03_张三.c4d"
+        check_source(ev2.get("source"), v02_rel, "C4D", "原场景", "V02")
+        check_produced_file(ev2.get("produced"), proj, v03_rel, "c4d", len(b"fake-c4d"))
+        check(ev2.get("saveMode") == "major" and ev2.get("namingMode") == "standard", "第二次 save 模式字段: %r" % ev2)
+
+        # 标准渲染：图渲染 -> 01；第二次 -> 02；source 当前 doc V03
+        dlg.SetString(dlg.ID_REN_CONTENT, "图渲染")
+        dlg.Command(dlg.ID_REN_CONTENT, None)
+        fake_c4d.STATE["dialog_action"] = None
+        dlg._apply_render()
+        check("已写入渲染路径" in dlg.GetString(dlg.ID_ACTION_FEEDBACK), "标准渲染成功反馈: %r" % dlg.GetString(dlg.ID_ACTION_FEEDBACK))
+        info = ledger_of(proj)
+        check(len(info["lines"]) == 3, "标准渲染追加 1 条: %r" % info["lines"])
+        ev3 = info["events"][2]
+        check_event_base(ev3, "c4d", "output", ev2["at"] - 1000, int(time.time() * 1000) + 2000)
+        dir3_rel = "04_CG三维工程/04_渲染序列_RENDER/%s_图渲染_01" % today8
+        check(os.path.isdir(os.path.join(proj, *dir3_rel.split("/"))), "标准渲染目录已建")
+        check(ev3.get("action") == "cg_render" and ev3.get("state") == "pending" and ev3.get("namingMode") == "standard", "标准 output 字段: %r" % ev3)
+        check(ev3.get("linkedBy") == "auto" and ev3.get("status") == "" and ev3.get("note") == "", "标准 output 默认字段: %r" % ev3)
+        check_source(ev3.get("source"), v03_rel, "C4D", "原场景", "V03")
+        check(ev3.get("produced") == {"kind": "sequence", "dir": dir3_rel, "prefix": "图渲染_01_"}, "标准 output produced: %r" % ev3.get("produced"))
+        check(set(ev3.keys()) == {"v", "id", "at", "type", "host", "action", "state", "namingMode", "source", "produced", "status", "note", "linkedBy"}, "output 事件字段集合: %r" % sorted(ev3.keys()))
+
+        fake_c4d.STATE["dialog_action"] = None
+        dlg._apply_render()
+        info = ledger_of(proj)
+        check(len(info["lines"]) == 4, "第二次标准渲染追加 1 条: %r" % info["lines"])
+        ev4 = info["events"][3]
+        dir4_rel = "04_CG三维工程/04_渲染序列_RENDER/%s_图渲染_02" % today8
+        check(ev4.get("produced") == {"kind": "sequence", "dir": dir4_rel, "prefix": "图渲染_02_"}, "第二次标准 output produced: %r" % ev4.get("produced"))
+        check_source(ev4.get("source"), v03_rel, "C4D", "原场景", "V03")
+
+        # ---------- 2) 简洁模式（缺省）：保存 major/draft + 渲染递增；source 简洁/草稿标签 ----------
+        env_s = make_tool_env("c4d_ledger_simple")
+        set_naming_config(env_s)  # 缺省 -> 简洁
+        proj_s = env_s.proj
+        src_dir_s = os.path.join(proj_s, "04_CG三维工程", "01_三维源工程")
+        src_s = write_bytes(os.path.join(src_dir_s, "KHXM_CG_原场景_V01_张三.c4d"), b"OLD-SIMPLE")
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(src_s))
+        dlg_s = new_c4d_dialog(c4d_core)
+        fake_c4d.STATE["dialog_action"] = None
+        dlg_s._save_project("major")
+        check("已保存 · 正式版 (V+1)" in dlg_s.GetString(dlg_s.ID_ACTION_FEEDBACK), "简洁保存成功反馈: %r" % dlg_s.GetString(dlg_s.ID_ACTION_FEEDBACK))
+        simple_rel = "04_CG三维工程/01_三维源工程/原场景_%s.c4d" % mmdd
+        simple_path = os.path.join(proj_s, *simple_rel.split("/"))
+        check(os.path.isfile(simple_path) and open(src_s, "rb").read() == b"OLD-SIMPLE", "简洁保存生成新名且不覆盖旧标准文件: " + simple_path)
+        info_s = ledger_of(proj_s)
+        check_ledger_file_shape(info_s)
+        check(len(info_s["events"]) == 1, "简洁保存追加 1 条: %r" % info_s["lines"])
+        evs1 = info_s["events"][0]
+        check_event_base(evs1, "c4d", "save", int(time.time() * 1000) - 10000, int(time.time() * 1000) + 2000)
+        check(evs1.get("saveMode") == "major" and evs1.get("namingMode") == "simple", "简洁 save 模式字段: %r" % evs1)
+        check_source(evs1.get("source"), "04_CG三维工程/01_三维源工程/KHXM_CG_原场景_V01_张三.c4d", "C4D", "原场景", "V01")
+        check_produced_file(evs1.get("produced"), proj_s, simple_rel, "c4d", len(b"fake-c4d"))
+
+        dlg_s.SetString(dlg_s.ID_REN_CONTENT, "KHXM_动画")
+        dlg_s.Command(dlg_s.ID_REN_CONTENT, None)
+        fake_c4d.STATE["dialog_action"] = None
+        dlg_s._apply_render()
+        info_s = ledger_of(proj_s)
+        check(len(info_s["events"]) == 2, "简洁渲染追加 1 条: %r" % info_s["lines"])
+        evs2 = info_s["events"][1]
+        check_event_base(evs2, "c4d", "output", evs1["at"] - 1000, int(time.time() * 1000) + 2000)
+        dir_s1_rel = "04_CG三维工程/04_渲染序列_RENDER/动画_%s" % mmdd
+        check(evs2.get("action") == "cg_render" and evs2.get("state") == "pending" and evs2.get("namingMode") == "simple", "简洁 output 字段: %r" % evs2)
+        check_source(evs2.get("source"), simple_rel, "C4D", "原场景", "简洁")
+        check(evs2.get("produced") == {"kind": "sequence", "dir": dir_s1_rel, "prefix": "动画_%s_" % mmdd}, "简洁 output produced: %r" % evs2.get("produced"))
+
+        fake_c4d.STATE["dialog_action"] = None
+        dlg_s._apply_render()
+        info_s = ledger_of(proj_s)
+        evs3 = info_s["events"][2]
+        dir_s2_rel = "04_CG三维工程/04_渲染序列_RENDER/动画_%s_2" % mmdd
+        check(evs3.get("produced") == {"kind": "sequence", "dir": dir_s2_rel, "prefix": "动画_%s_2_" % mmdd}, "第二次简洁 output produced: %r" % evs3.get("produced"))
+        check_source(evs3.get("source"), simple_rel, "C4D", "原场景", "简洁")
+
+        # 简洁草稿保存：目录隔离 00_测试草稿，source 仍为当前简洁工程，namingMode simple
+        fake_c4d.STATE["dialog_action"] = None
+        dlg_s._save_project("draft")
+        info_s = ledger_of(proj_s)
+        check(len(info_s["events"]) == 4, "简洁草稿追加 1 条: %r" % info_s["lines"])
+        evs4 = info_s["events"][3]
+        check_event_base(evs4, "c4d", "save", evs3["at"] - 1000, int(time.time() * 1000) + 2000)
+        draft_s_rel = "04_CG三维工程/01_三维源工程/00_测试草稿/原场景_%s.c4d" % mmdd
+        check(evs4.get("saveMode") == "draft" and evs4.get("namingMode") == "simple", "简洁草稿 save 模式字段: %r" % evs4)
+        check_source(evs4.get("source"), simple_rel, "C4D", "原场景", "简洁")
+        check_produced_file(evs4.get("produced"), proj_s, draft_s_rel, "c4d", len(b"fake-c4d"))
+
+        # ---------- 3) 混合开关：工程 standard / 产出 simple 各自独立写入 namingMode ----------
+        env_m = make_tool_env("c4d_ledger_mixed")
+        set_naming_config(env_m, "standard", "simple")
+        proj_m = env_m.proj
+        src_dir_m = os.path.join(proj_m, "04_CG三维工程", "01_三维源工程")
+        src_m = write_bytes(os.path.join(src_dir_m, "KHXM_CG_原场景_V01_张三.c4d"), b"OLD-MIX")
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(src_m))
+        dlg_m = new_c4d_dialog(c4d_core)
+        fake_c4d.STATE["dialog_action"] = None
+        dlg_m._save_project("major")
+        dlg_m.SetString(dlg_m.ID_REN_CONTENT, "混合输出")
+        dlg_m.Command(dlg_m.ID_REN_CONTENT, None)
+        fake_c4d.STATE["dialog_action"] = None
+        dlg_m._apply_render()
+        info_m = ledger_of(proj_m)
+        check(len(info_m["events"]) == 2, "混合模式追加 2 条: %r" % info_m["lines"])
+        check(info_m["events"][0].get("namingMode") == "standard" and info_m["events"][0].get("saveMode") == "major", "混合工程 standard: %r" % info_m["events"][0])
+        check(info_m["events"][1].get("namingMode") == "simple" and info_m["events"][1].get("action") == "cg_render", "混合产出 simple: %r" % info_m["events"][1])
+        check(info_m["events"][1].get("produced") == {"kind": "sequence", "dir": "04_CG三维工程/04_渲染序列_RENDER/混合输出_%s" % mmdd, "prefix": "混合输出_%s_" % mmdd}, "混合产出 produced: %r" % info_m["events"][1].get("produced"))
+
+        # ---------- 4) 无来源/外部工程：保存 source=null；渲染无来源跳过（仍成功） ----------
+        env_u = make_tool_env("c4d_ledger_nosrc")
+        proj_u = env_u.proj
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(""))
+        dlg_u = new_c4d_dialog(c4d_core)
+        fake_c4d.STATE["dialog_action"] = None
+        dlg_u._save_project("major")
+        check("已保存 · 正式版 (V+1)" in dlg_u.GetString(dlg_u.ID_ACTION_FEEDBACK), "未保存文档保存成功: %r" % dlg_u.GetString(dlg_u.ID_ACTION_FEEDBACK))
+        info_u = ledger_of(proj_u)
+        check_ledger_file_shape(info_u)
+        check(len(info_u["events"]) == 1 and info_u["events"][0].get("source") is None, "无来源保存 source=null: %r" % info_u["events"])
+        v01_rel_u = "04_CG三维工程/01_三维源工程/KHXM_CG_主场景_V01_张三.c4d"
+        check_produced_file(info_u["events"][0].get("produced"), proj_u, v01_rel_u, "c4d", len(b"fake-c4d"))
+        # 渲染前把文档路径清空（无来源）：仍写入渲染路径、反馈成功，但不追加 output 事件
+        fake_c4d.STATE["doc"].SetDocumentPath("")
+        fake_c4d.STATE["doc"].SetDocumentName("Untitled 1")
+        dlg_u.SetString(dlg_u.ID_REN_CONTENT, "无来源渲染")
+        dlg_u.Command(dlg_u.ID_REN_CONTENT, None)
+        fake_c4d.STATE["dialog_action"] = None
+        dlg_u._apply_render()
+        check("已写入渲染路径" in dlg_u.GetString(dlg_u.ID_ACTION_FEEDBACK), "无来源渲染仍成功: %r" % dlg_u.GetString(dlg_u.ID_ACTION_FEEDBACK))
+        check(os.path.isdir(os.path.join(proj_u, "04_CG三维工程", "04_渲染序列_RENDER", "%s_无来源渲染_01" % today8)), "无来源渲染目录已建")
+        check(len(ledger_of(proj_u)["lines"]) == 1, "无来源渲染不写 output 事件")
+        # 渲染失败（无渲染设置）：不追加
+        fake_c4d.STATE["doc"]._active_rd = False
+        fake_c4d.STATE["dialog_action"] = None
+        dlg_u._apply_render()
+        check("输出失败" in dlg_u.GetString(dlg_u.ID_ACTION_FEEDBACK), "渲染失败反馈: %r" % dlg_u.GetString(dlg_u.ID_ACTION_FEEDBACK))
+        check(len(ledger_of(proj_u)["lines"]) == 1, "渲染失败不写 output 事件")
+        fake_c4d.STATE["doc"]._active_rd = True
+
+        # ---------- 5) 保存失败（返回 False / 未生成文件）：不写台账 ----------
+        env_f = make_tool_env("c4d_ledger_fail")
+        proj_f = env_f.proj
+        src_dir_f = os.path.join(proj_f, "04_CG三维工程", "01_三维源工程")
+        src_f = write_bytes(os.path.join(src_dir_f, "KHXM_CG_原场景_V01_张三.c4d"), b"OLD-FAIL")
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(src_f))
+        dlg_f = new_c4d_dialog(c4d_core)
+        fake_c4d.STATE["save_fn"] = lambda doc, target: False
+        fake_c4d.STATE["dialog_action"] = None
+        dlg_f._save_project("major")
+        check("保存失败" in dlg_f.GetString(dlg_f.ID_ACTION_FEEDBACK), "保存失败反馈: %r" % dlg_f.GetString(dlg_f.ID_ACTION_FEEDBACK))
+        check(not ledger_of(proj_f)["exists"], "保存返回 False 不创建台账")
+        fake_c4d.STATE["save_fn"] = lambda doc, target: True  # 返回成功但未生成文件
+        fake_c4d.STATE["dialog_action"] = None
+        dlg_f._save_project("major")
+        check("保存失败" in dlg_f.GetString(dlg_f.ID_ACTION_FEEDBACK), "缺文件失败反馈: %r" % dlg_f.GetString(dlg_f.ID_ACTION_FEEDBACK))
+        check(not ledger_of(proj_f)["exists"], "保存缺目标文件不创建台账")
+        fake_c4d.STATE["save_fn"] = None
+
+        # ---------- 6) 既有台账无结尾换行：追加前补 LF；旧行原样保留 ----------
+        env_p = make_tool_env("c4d_ledger_prefix")
+        proj_p = env_p.proj
+        src_dir_p = os.path.join(proj_p, "04_CG三维工程", "01_三维源工程")
+        src_p = write_bytes(os.path.join(src_dir_p, "KHXM_CG_原场景_V01_张三.c4d"), b"OLD-PFX")
+        old_line = '{"v":1,"type":"legacy","note":"旧行保留"}'
+        with open(os.path.join(proj_p, ".project_ledger.ndjson"), "wb") as lf:
+            lf.write(old_line.encode("utf-8"))  # 无结尾 \n
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(src_p))
+        dlg_p = new_c4d_dialog(c4d_core)
+        fake_c4d.STATE["dialog_action"] = None
+        dlg_p._save_project("major")
+        info_p = ledger_of(proj_p)
+        check_ledger_file_shape(info_p)
+        check(len(info_p["lines"]) == 2 and info_p["lines"][0] == old_line, "无换行前缀保留旧行: %r" % info_p["lines"])
+        check(info_p["raw"].startswith((old_line + "\n").encode("utf-8")), "追加前补一个 LF: %r" % info_p["raw"][:80])
+        check(info_p["events"][1].get("type") == "save" and info_p["events"][1].get("host") == "c4d", "前缀后新事件正确")
+        # 台账已以换行结尾后再渲染：不产生空行
+        dlg_p.SetString(dlg_p.ID_REN_CONTENT, "前缀渲染")
+        dlg_p.Command(dlg_p.ID_REN_CONTENT, None)
+        fake_c4d.STATE["dialog_action"] = None
+        dlg_p._apply_render()
+        info_p = ledger_of(proj_p)
+        check(len(info_p["lines"]) == 3 and "\n\n" not in info_p["text"], "已有换行不再补空行: %r" % info_p["text"])
+
+        # ---------- 7) 台账不可写（路径被目录占用）：保存/渲染仍成功 ----------
+        env_w = make_tool_env("c4d_ledger_unwritable")
+        proj_w = env_w.proj
+        src_dir_w = os.path.join(proj_w, "04_CG三维工程", "01_三维源工程")
+        src_w = write_bytes(os.path.join(src_dir_w, "KHXM_CG_原场景_V01_张三.c4d"), b"OLD-UNW")
+        os.makedirs(os.path.join(proj_w, ".project_ledger.ndjson"), exist_ok=True)
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(src_w))
+        dlg_w = new_c4d_dialog(c4d_core)
+        fake_c4d.STATE["dialog_action"] = None
+        dlg_w._save_project("major")
+        check("已保存 · 正式版 (V+1)" in dlg_w.GetString(dlg_w.ID_ACTION_FEEDBACK), "台账不可写仍保存成功: %r" % dlg_w.GetString(dlg_w.ID_ACTION_FEEDBACK))
+        check(os.path.isfile(os.path.join(src_dir_w, "KHXM_CG_原场景_V02_张三.c4d")), "台账不可写仍生成 V02")
+        dlg_w.SetString(dlg_w.ID_REN_CONTENT, "不可写渲染")
+        dlg_w.Command(dlg_w.ID_REN_CONTENT, None)
+        fake_c4d.STATE["dialog_action"] = None
+        dlg_w._apply_render()
+        check("已写入渲染路径" in dlg_w.GetString(dlg_w.ID_ACTION_FEEDBACK), "台账不可写仍写入渲染路径: %r" % dlg_w.GetString(dlg_w.ID_ACTION_FEEDBACK))
+        check(os.path.isdir(os.path.join(proj_w, "04_CG三维工程", "04_渲染序列_RENDER", "%s_不可写渲染_01" % today8)), "台账不可写仍建渲染目录")
+
+        # ---------- 8) 旧版对话框（SaveCgDialog / SetCgRenderDialog）：同样写台账 ----------
+        env_l = make_tool_env("c4d_ledger_legacy")
+        proj_l = env_l.proj
+        src_dir_l = os.path.join(proj_l, "04_CG三维工程", "01_三维源工程")
+        src_l = write_bytes(os.path.join(src_dir_l, "KHXM_CG_原场景_V01_张三.c4d"), b"OLD-LEGACY")
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(src_l))
+        legacy_save = c4d_core.SaveCgDialog(fake_c4d.STATE["doc"])
+        legacy_save.CreateLayout()
+        legacy_save.InitValues()
+        legacy_save.SetString(legacy_save.ID_SCENE, "旧版台账")
+        legacy_save.Command(legacy_save.ID_SCENE, None)
+        legacy_target = legacy_save._compute_target_path()
+        legacy_save.Command(legacy_save.ID_BTN_SAVE, None)
+        check(os.path.isfile(legacy_target), "旧版保存落盘: " + str(legacy_target))
+        info_l = ledger_of(proj_l)
+        check_ledger_file_shape(info_l)
+        check(len(info_l["events"]) == 1, "旧版保存追加 1 条: %r" % info_l["lines"])
+        evl1 = info_l["events"][0]
+        check_event_base(evl1, "c4d", "save", int(time.time() * 1000) - 10000, int(time.time() * 1000) + 2000)
+        check(evl1.get("saveMode") == "major" and evl1.get("namingMode") == "standard", "旧版 save 模式字段: %r" % evl1)
+        legacy_rel = "04_CG三维工程/01_三维源工程/KHXM_CG_旧版台账_V01_张三.c4d"
+        check_source(evl1.get("source"), "04_CG三维工程/01_三维源工程/KHXM_CG_原场景_V01_张三.c4d", "C4D", "原场景", "V01")
+        check_produced_file(evl1.get("produced"), proj_l, legacy_rel, "c4d", len(b"fake-c4d"))
+
+        legacy_ren = c4d_core.SetCgRenderDialog(fake_c4d.STATE["doc"])
+        legacy_ren.CreateLayout()
+        legacy_ren.InitValues()
+        legacy_ren.SetString(legacy_ren.ID_CONTENT, "图渲染")
+        legacy_ren.Command(legacy_ren.ID_CONTENT, None)
+        ltd, lpx = legacy_ren._compute_render_target()
+        legacy_ren.Command(legacy_ren.ID_BTN_APPLY, None)
+        info_l = ledger_of(proj_l)
+        check(len(info_l["lines"]) == 2, "旧版渲染追加 1 条: %r" % info_l["lines"])
+        evl2 = info_l["events"][1]
+        check_event_base(evl2, "c4d", "output", evl1["at"] - 1000, int(time.time() * 1000) + 2000)
+        ldir_rel = os.path.relpath(ltd, proj_l).replace("\\", "/")
+        check(evl2.get("action") == "cg_render" and evl2.get("state") == "pending" and evl2.get("namingMode") == "standard", "旧版 output 字段: %r" % evl2)
+        check(evl2.get("linkedBy") == "auto" and evl2.get("status") == "" and evl2.get("note") == "", "旧版 output 默认字段: %r" % evl2)
+        check_source(evl2.get("source"), legacy_rel, "C4D", "旧版台账", "V01")
+        check(evl2.get("produced") == {"kind": "sequence", "dir": ldir_rel, "prefix": os.path.basename(lpx)}, "旧版 output produced: %r / %r" % (evl2.get("produced"), lpx))
+
+        # 旧版保存失败：不追加
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(src_l))
+        legacy_fail = c4d_core.SaveCgDialog(fake_c4d.STATE["doc"])
+        legacy_fail.CreateLayout()
+        legacy_fail.InitValues()
+        fake_c4d.STATE["save_fn"] = lambda doc, target: False
+        legacy_fail.SetString(legacy_fail.ID_SCENE, "旧版失败")
+        legacy_fail.Command(legacy_fail.ID_SCENE, None)
+        before_l = info_l["raw"]
+        legacy_fail.Command(legacy_fail.ID_BTN_SAVE, None)
+        check(any("保存失败" in m for m in fake_c4d.STATE["messages"]), "旧版失败提示")
+        check(ledger_of(proj_l)["raw"] == before_l, "旧版保存失败不追加台账")
+        fake_c4d.STATE["save_fn"] = None
+
+        # ---------- 9) 非标准项目（无 .project_spec.json 且目录名不匹配 P#_YYYYMMDD_）：不写台账 ----------
+        env_n = make_raw_tool_env("c4d_ledger_nonstd", "杂项项目_非标准", with_meta=False)
+        proj_n = env_n.proj
+        src_dir_n = os.path.join(proj_n, "04_CG三维工程", "01_三维源工程")
+        src_n = write_bytes(os.path.join(src_dir_n, "KHXM_CG_原场景_V01_张三.c4d"), b"OLD-NONSTD")
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(src_n))
+        dlg_n = new_c4d_dialog(c4d_core)
+        fake_c4d.STATE["dialog_action"] = None
+        dlg_n._save_project("major")
+        check("已保存 · 正式版 (V+1)" in dlg_n.GetString(dlg_n.ID_ACTION_FEEDBACK), "非标准项目保存仍成功: %r" % dlg_n.GetString(dlg_n.ID_ACTION_FEEDBACK))
+        new_files_n = [fn for fn in os.listdir(src_dir_n) if fn.endswith(".c4d") and fn != "KHXM_CG_原场景_V01_张三.c4d"]
+        check(len(new_files_n) == 1, "非标准项目仍落盘新版本: %r" % new_files_n)
+        dlg_n.SetString(dlg_n.ID_REN_CONTENT, "非标准渲染")
+        dlg_n.Command(dlg_n.ID_REN_CONTENT, None)
+        fake_c4d.STATE["dialog_action"] = None
+        dlg_n._apply_render()
+        check("已写入渲染路径" in dlg_n.GetString(dlg_n.ID_ACTION_FEEDBACK), "非标准项目渲染仍成功: %r" % dlg_n.GetString(dlg_n.ID_ACTION_FEEDBACK))
+        check(os.path.isdir(os.path.join(proj_n, "04_CG三维工程", "04_渲染序列_RENDER", "%s_非标准渲染_01" % today8)), "非标准项目仍建渲染目录")
+        check(not os.path.exists(os.path.join(proj_n, ".project_ledger.ndjson")), "非标准项目不创建台账")
+
+        # 无 .project_spec.json 但目录名匹配 P#_YYYYMMDD_：视为标准项目，正常写台账
+        env_b = make_raw_tool_env("c4d_ledger_bname", "P102_20261219_星河_无标识", with_meta=False)
+        proj_b = env_b.proj
+        src_dir_b = os.path.join(proj_b, "04_CG三维工程", "01_三维源工程")
+        src_b = write_bytes(os.path.join(src_dir_b, "KHXM_CG_原场景_V01_张三.c4d"), b"OLD-BNAME")
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(src_b))
+        dlg_b = new_c4d_dialog(c4d_core)
+        fake_c4d.STATE["dialog_action"] = None
+        dlg_b._save_project("major")
+        check("已保存 · 正式版 (V+1)" in dlg_b.GetString(dlg_b.ID_ACTION_FEEDBACK), "目录名标准项目保存成功: %r" % dlg_b.GetString(dlg_b.ID_ACTION_FEEDBACK))
+        info_b = ledger_of(proj_b)
+        check_ledger_file_shape(info_b)
+        check(len(info_b["events"]) == 1 and info_b["events"][0].get("type") == "save", "目录名标准项目写台账: %r" % info_b["lines"])
+        new_files_b = [fn for fn in os.listdir(src_dir_b) if fn.endswith(".c4d") and fn != "KHXM_CG_原场景_V01_张三.c4d"]
+        check(len(new_files_b) == 1, "目录名标准项目生成一个 V02 文件: %r" % new_files_b)
+        b_rel = "04_CG三维工程/01_三维源工程/" + new_files_b[0]
+        check_source(info_b["events"][0].get("source"), "04_CG三维工程/01_三维源工程/KHXM_CG_原场景_V01_张三.c4d", "C4D", "原场景", "V01")
+        check_produced_file(info_b["events"][0].get("produced"), proj_b, b_rel, "c4d", len(b"fake-c4d"))
+    finally:
+        c4d_core.SaveNameDialog.Open = orig_open
+
+
 # ============================================================================
 # Blender helpers
 # ============================================================================
@@ -2195,6 +2649,343 @@ def test_blender_naming_four_combinations(bl_core, helper, fake_bpy):
         opposite_name = ("%s_%s" % (out_content, mmdd)) if out == "standard" else ("%s_%s_01" % (today8, out_content))
         check(not os.path.exists(os.path.join(render_root, opposite_name)), tag + " 不应生成本模式外目录")
 
+
+def test_blender_ledger_save_render_events(bl_core, helper, fake_bpy):
+    """Blender 台账 2A：保存/渲染追加、Ctrl+S _on_save_post 不写、失败不写、换行前缀、不可写、非标准、双模式。"""
+    mmdd = today_mmdd()
+    today8 = datetime.datetime.now().strftime("%Y%m%d")
+
+    # ---------- 1) 标准模式：保存 major V01->V02、再次 V02->V03；原生 _on_save_post 不写台账 ----------
+    env = make_tool_env("bl_ledger_std")
+    proj = env.proj
+    src_dir = os.path.join(proj, "04_CG三维工程", "01_三维源工程")
+    src_rel = "04_CG三维工程/01_三维源工程/KHXM_CG_原场景_V01_张三.blend"
+    src = write_bytes(os.path.join(src_dir, "KHXM_CG_原场景_V01_张三.blend"), b"OLD-BLEND")
+    BLENDER_STATE["save_fn"] = None
+    se = fresh_blender_env(helper, fake_bpy, "bl_ledger_std_parent", initial_fp=src, tool_env=env)
+    props, ctx = se.props, se.ctx
+    # 原生保存回调不写台账
+    helper._on_save_post(None)
+    check(not ledger_of(proj)["exists"], "Ctrl+S _on_save_post 不创建台账")
+    props.save_mode = "major"
+    op = helper.PST_OT_SaveBlendSpec()
+    check(op.invoke(ctx, None) == {"RUNNING_MODAL"}, "标准保存对话框打开")
+    op.save_name = "原场景"
+    t0 = int(time.time() * 1000)
+    check(op.execute(ctx) == {"FINISHED"}, "标准保存成功")
+    check(props.feedback_kind == "success", "标准保存成功反馈: %r" % props.feedback_text)
+    info = ledger_of(proj)
+    check_ledger_file_shape(info)
+    check(len(info["events"]) == 1, "标准保存追加 1 条: %r" % info["lines"])
+    check_event_line_compact(info, 0)
+    ev = info["events"][0]
+    check_event_base(ev, "blender", "save", t0 - 2000, int(time.time() * 1000) + 2000)
+    v02_rel = "04_CG三维工程/01_三维源工程/KHXM_CG_原场景_V02_张三.blend"
+    check(ev.get("saveMode") == "major" and ev.get("namingMode") == "standard", "blender save 模式字段: %r" % ev)
+    check_source(ev.get("source"), src_rel, "Blender", "原场景", "V01")
+    check_produced_file(ev.get("produced"), proj, v02_rel, "blend", len(b"fake-blend"))
+    check(ev.get("note") == "", "blender save note 为空: %r" % ev.get("note"))
+    check(set(ev.keys()) == {"v", "id", "at", "type", "host", "saveMode", "namingMode", "source", "produced", "note"}, "blender save 字段集合: %r" % sorted(ev.keys()))
+    v02 = os.path.join(proj, *v02_rel.split("/"))
+    check(os.path.isfile(v02) and open(src, "rb").read() == b"OLD-BLEND", "V02 已生成且旧 V01 未被覆盖")
+
+    # 保存后再模拟原生保存回调：台账不变
+    raw_after_save = ledger_of(proj)["raw"]
+    helper._on_save_post(None)
+    check(ledger_of(proj)["raw"] == raw_after_save, "保存后 _on_save_post 不追加事件")
+
+    # 再次保存同内容 -> V03，source 取保存前 V02
+    helper._LAST_SAVE = None
+    props.save_mode = "major"
+    op2 = helper.PST_OT_SaveBlendSpec()
+    check(op2.invoke(ctx, None) == {"RUNNING_MODAL"}, "第二次保存对话框打开")
+    op2.save_name = "原场景"
+    check(op2.execute(ctx) == {"FINISHED"}, "第二次保存成功")
+    info = ledger_of(proj)
+    check(len(info["lines"]) == 2, "第二次保存追加 1 条: %r" % info["lines"])
+    ev2 = info["events"][1]
+    check_event_base(ev2, "blender", "save", ev["at"] - 1000, int(time.time() * 1000) + 2000)
+    v03_rel = "04_CG三维工程/01_三维源工程/KHXM_CG_原场景_V03_张三.blend"
+    check_source(ev2.get("source"), v02_rel, "Blender", "原场景", "V02")
+    check_produced_file(ev2.get("produced"), proj, v03_rel, "blend", len(b"fake-blend"))
+    check(ev2.get("saveMode") == "major" and ev2.get("namingMode") == "standard", "第二次 blender save 模式字段: %r" % ev2)
+
+    # 标准渲染：图渲染 -> 01；第二次 -> 02；source 当前 V03
+    render_root = os.path.join(proj, "04_CG三维工程", "04_渲染序列_RENDER")
+    props.render_content = "图渲染"
+    rop = helper.PST_OT_ApplyRenderPath()
+    check(rop.invoke(ctx, None) == {"RUNNING_MODAL"}, "标准渲染对话框打开")
+    rop.render_name = "图渲染"
+    check(rop.execute(ctx) == {"FINISHED"}, "标准渲染写入成功")
+    check(props.feedback_kind == "success", "标准渲染成功反馈: %r" % props.feedback_text)
+    info = ledger_of(proj)
+    check(len(info["lines"]) == 3, "标准渲染追加 1 条: %r" % info["lines"])
+    ev3 = info["events"][2]
+    check_event_base(ev3, "blender", "output", ev2["at"] - 1000, int(time.time() * 1000) + 2000)
+    dir3_rel = "04_CG三维工程/04_渲染序列_RENDER/%s_图渲染_01" % today8
+    dir3 = os.path.join(render_root, "%s_图渲染_01" % today8)
+    check(os.path.isdir(dir3), "blender 标准渲染目录已建")
+    check(ctx.scene.render.filepath == os.path.join(dir3, "图渲染_01_"), "blender 标准渲染路径: %r" % ctx.scene.render.filepath)
+    check(ev3.get("action") == "blender_render" and ev3.get("state") == "pending" and ev3.get("namingMode") == "standard", "blender output 字段: %r" % ev3)
+    check(ev3.get("linkedBy") == "auto" and ev3.get("status") == "" and ev3.get("note") == "", "blender output 默认字段: %r" % ev3)
+    check_source(ev3.get("source"), v03_rel, "Blender", "原场景", "V03")
+    check(ev3.get("produced") == {"kind": "sequence", "dir": dir3_rel, "prefix": "图渲染_01_"}, "blender output produced: %r" % ev3.get("produced"))
+    check(set(ev3.keys()) == {"v", "id", "at", "type", "host", "action", "state", "namingMode", "source", "produced", "status", "note", "linkedBy"}, "blender output 字段集合: %r" % sorted(ev3.keys()))
+
+    rop2 = helper.PST_OT_ApplyRenderPath()
+    check(rop2.invoke(ctx, None) == {"RUNNING_MODAL"}, "第二次渲染对话框打开")
+    rop2.render_name = "图渲染"
+    check(rop2.execute(ctx) == {"FINISHED"}, "第二次渲染写入成功")
+    info = ledger_of(proj)
+    check(len(info["lines"]) == 4, "第二次渲染追加 1 条: %r" % info["lines"])
+    ev4 = info["events"][3]
+    dir4_rel = "04_CG三维工程/04_渲染序列_RENDER/%s_图渲染_02" % today8
+    check(ev4.get("produced") == {"kind": "sequence", "dir": dir4_rel, "prefix": "图渲染_02_"}, "第二次 blender output produced: %r" % ev4.get("produced"))
+    check_source(ev4.get("source"), v03_rel, "Blender", "原场景", "V03")
+
+    # 无来源（未保存文档）渲染：路径写入成功、不写台账
+    fake_bpy.data.filepath = ""
+    helper.sync_all_state(ctx, force_reset_fields=True)
+    props.render_content = "无来源渲染"
+    rop_u = helper.PST_OT_ApplyRenderPath()
+    check(rop_u.invoke(ctx, None) == {"RUNNING_MODAL"}, "无来源渲染对话框打开")
+    rop_u.render_name = "无来源渲染"
+    check(rop_u.execute(ctx) == {"FINISHED"}, "无来源渲染仍成功")
+    check(props.feedback_kind == "success", "无来源渲染成功反馈: %r" % props.feedback_text)
+    fp_u = ctx.scene.render.filepath
+    dir_u = os.path.dirname(fp_u)
+    check(os.path.isdir(dir_u) and os.path.basename(dir_u).startswith("%s_无来源渲染_" % today8) and os.path.basename(fp_u).startswith("无来源渲染_"), "无来源渲染目录已建: %r" % fp_u)
+    check(len(ledger_of(proj)["lines"]) == 4, "无来源渲染不追加 output 事件")
+
+    # 外部工程（不在项目内）渲染：同样跳过台账
+    ext = write_bytes(os.path.join(env.base, "outside", "外部工程.blend"), b"EXT")
+    fake_bpy.data.filepath = ext
+    helper.sync_all_state(ctx, force_reset_fields=True)
+    props.render_content = "外部渲染"
+    rop_e = helper.PST_OT_ApplyRenderPath()
+    check(rop_e.invoke(ctx, None) == {"RUNNING_MODAL"}, "外部渲染对话框打开")
+    rop_e.render_name = "外部渲染"
+    check(rop_e.execute(ctx) == {"FINISHED"}, "外部渲染仍成功")
+    check(len(ledger_of(proj)["lines"]) == 4, "外部渲染不追加 output 事件")
+
+    # 渲染失败（render 为空）：不追加
+    ctx.scene.render = None
+    props.render_content = "失败渲染"
+    rop_f = helper.PST_OT_ApplyRenderPath()
+    check(rop_f.invoke(ctx, None) == {"RUNNING_MODAL"}, "失败渲染对话框打开")
+    rop_f.render_name = "失败渲染"
+    res = rop_f.execute(ctx)
+    check(res == {"CANCELLED"} and props.feedback_kind == "error", "渲染失败取消: %r" % props.feedback_text)
+    check(len(ledger_of(proj)["lines"]) == 4, "渲染失败不追加 output 事件")
+    ctx.scene.render = FakeRender()
+
+    # ---------- 2) 简洁模式（缺省）：保存/渲染/草稿；source 简洁/草稿标签 ----------
+    env_s = make_tool_env("bl_ledger_simple")
+    set_naming_config(env_s)  # 缺省 -> 简洁
+    proj_s = env_s.proj
+    src_dir_s = os.path.join(proj_s, "04_CG三维工程", "01_三维源工程")
+    src_s = write_bytes(os.path.join(src_dir_s, "KHXM_CG_原场景_V01_张三.blend"), b"OLD-SIMPLE")
+    BLENDER_STATE["save_fn"] = None
+    se_s = fresh_blender_env(helper, fake_bpy, "bl_ledger_simple_parent", initial_fp=src_s, tool_env=env_s)
+    props_s, ctx_s = se_s.props, se_s.ctx
+    props_s.save_mode = "major"
+    ops = helper.PST_OT_SaveBlendSpec()
+    check(ops.invoke(ctx_s, None) == {"RUNNING_MODAL"}, "简洁保存对话框打开")
+    ops.save_name = "基地边缘测试"
+    check(ops.execute(ctx_s) == {"FINISHED"}, "简洁保存成功")
+    check(props_s.feedback_kind == "success", "简洁保存成功反馈: %r" % props_s.feedback_text)
+    simple_rel = "04_CG三维工程/01_三维源工程/基地边缘测试_%s.blend" % mmdd
+    check(os.path.isfile(os.path.join(proj_s, *simple_rel.split("/"))) and open(src_s, "rb").read() == b"OLD-SIMPLE", "简洁保存生成新名且不覆盖旧标准文件")
+    info_s = ledger_of(proj_s)
+    check_ledger_file_shape(info_s)
+    check(len(info_s["events"]) == 1, "简洁保存追加 1 条: %r" % info_s["lines"])
+    evs1 = info_s["events"][0]
+    check_event_base(evs1, "blender", "save", int(time.time() * 1000) - 10000, int(time.time() * 1000) + 2000)
+    check(evs1.get("saveMode") == "major" and evs1.get("namingMode") == "simple", "简洁 save 模式字段: %r" % evs1)
+    check_source(evs1.get("source"), "04_CG三维工程/01_三维源工程/KHXM_CG_原场景_V01_张三.blend", "Blender", "原场景", "V01")
+    check_produced_file(evs1.get("produced"), proj_s, simple_rel, "blend", len(b"fake-blend"))
+
+    props_s.render_content = "KHXM_动画"
+    rops = helper.PST_OT_ApplyRenderPath()
+    check(rops.invoke(ctx_s, None) == {"RUNNING_MODAL"}, "简洁渲染对话框打开")
+    rops.render_name = "KHXM_动画"
+    check(rops.execute(ctx_s) == {"FINISHED"}, "简洁渲染写入成功")
+    info_s = ledger_of(proj_s)
+    check(len(info_s["lines"]) == 2, "简洁渲染追加 1 条: %r" % info_s["lines"])
+    evs2 = info_s["events"][1]
+    check_event_base(evs2, "blender", "output", evs1["at"] - 1000, int(time.time() * 1000) + 2000)
+    dir_s1_rel = "04_CG三维工程/04_渲染序列_RENDER/动画_%s" % mmdd
+    check(evs2.get("action") == "blender_render" and evs2.get("state") == "pending" and evs2.get("namingMode") == "simple", "简洁 output 字段: %r" % evs2)
+    check_source(evs2.get("source"), simple_rel, "Blender", "基地边缘测试", "简洁")
+    check(evs2.get("produced") == {"kind": "sequence", "dir": dir_s1_rel, "prefix": "动画_%s_" % mmdd}, "简洁 output produced: %r" % evs2.get("produced"))
+
+    rops2 = helper.PST_OT_ApplyRenderPath()
+    check(rops2.invoke(ctx_s, None) == {"RUNNING_MODAL"}, "第二次简洁渲染对话框打开")
+    rops2.render_name = "动画"
+    check(rops2.execute(ctx_s) == {"FINISHED"}, "第二次简洁渲染写入成功")
+    info_s = ledger_of(proj_s)
+    evs3 = info_s["events"][2]
+    dir_s2_rel = "04_CG三维工程/04_渲染序列_RENDER/动画_%s_2" % mmdd
+    check(evs3.get("produced") == {"kind": "sequence", "dir": dir_s2_rel, "prefix": "动画_%s_2_" % mmdd}, "第二次简洁 output produced: %r" % evs3.get("produced"))
+    check_source(evs3.get("source"), simple_rel, "Blender", "基地边缘测试", "简洁")
+
+    # 简洁草稿保存：目录 00_测试草稿，source 当前简洁工程，namingMode simple
+    props_s.save_mode = "draft"
+    opd = helper.PST_OT_SaveBlendSpec()
+    check(opd.invoke(ctx_s, None) == {"RUNNING_MODAL"}, "简洁草稿对话框打开")
+    opd.save_name = "草稿内容"
+    check(opd.execute(ctx_s) == {"FINISHED"}, "简洁草稿保存成功")
+    info_s = ledger_of(proj_s)
+    check(len(info_s["lines"]) == 4, "简洁草稿追加 1 条: %r" % info_s["lines"])
+    evs4 = info_s["events"][3]
+    check_event_base(evs4, "blender", "save", evs3["at"] - 1000, int(time.time() * 1000) + 2000)
+    draft_s_rel = "04_CG三维工程/01_三维源工程/00_测试草稿/草稿内容_%s.blend" % mmdd
+    check(evs4.get("saveMode") == "draft" and evs4.get("namingMode") == "simple", "简洁草稿 save 模式字段: %r" % evs4)
+    check_source(evs4.get("source"), simple_rel, "Blender", "基地边缘测试", "简洁")
+    check_produced_file(evs4.get("produced"), proj_s, draft_s_rel, "blend", len(b"fake-blend"))
+
+    # ---------- 3) 混合开关：工程 standard / 产出 simple ----------
+    env_m = make_tool_env("bl_ledger_mixed")
+    set_naming_config(env_m, "standard", "simple")
+    proj_m = env_m.proj
+    src_dir_m = os.path.join(proj_m, "04_CG三维工程", "01_三维源工程")
+    src_m = write_bytes(os.path.join(src_dir_m, "KHXM_CG_原场景_V01_张三.blend"), b"OLD-MIX")
+    BLENDER_STATE["save_fn"] = None
+    se_m = fresh_blender_env(helper, fake_bpy, "bl_ledger_mixed_parent", initial_fp=src_m, tool_env=env_m)
+    props_m, ctx_m = se_m.props, se_m.ctx
+    props_m.save_mode = "major"
+    opm = helper.PST_OT_SaveBlendSpec()
+    opm.invoke(ctx_m, None)
+    opm.save_name = "原场景"
+    check(opm.execute(ctx_m) == {"FINISHED"}, "混合模式保存成功")
+    props_m.render_content = "混合输出"
+    ropm = helper.PST_OT_ApplyRenderPath()
+    ropm.invoke(ctx_m, None)
+    ropm.render_name = "混合输出"
+    check(ropm.execute(ctx_m) == {"FINISHED"}, "混合模式渲染成功")
+    info_m = ledger_of(proj_m)
+    check(len(info_m["events"]) == 2, "混合模式追加 2 条: %r" % info_m["lines"])
+    check(info_m["events"][0].get("namingMode") == "standard" and info_m["events"][0].get("saveMode") == "major", "混合工程 standard: %r" % info_m["events"][0])
+    check(info_m["events"][1].get("namingMode") == "simple" and info_m["events"][1].get("action") == "blender_render", "混合产出 simple: %r" % info_m["events"][1])
+    check(info_m["events"][1].get("produced") == {"kind": "sequence", "dir": "04_CG三维工程/04_渲染序列_RENDER/混合输出_%s" % mmdd, "prefix": "混合输出_%s_" % mmdd}, "混合产出 produced: %r" % info_m["events"][1].get("produced"))
+    check_source(info_m["events"][1].get("source"), "04_CG三维工程/01_三维源工程/KHXM_CG_原场景_V02_张三.blend", "Blender", "原场景", "V02")
+
+    # ---------- 4) 保存失败：不写台账 ----------
+    env_f = make_tool_env("bl_ledger_fail")
+    proj_f = env_f.proj
+    src_dir_f = os.path.join(proj_f, "04_CG三维工程", "01_三维源工程")
+    src_f = write_bytes(os.path.join(src_dir_f, "KHXM_CG_原场景_V01_张三.blend"), b"OLD-FAIL")
+    se_f = fresh_blender_env(helper, fake_bpy, "bl_ledger_fail_parent", initial_fp=src_f, tool_env=env_f)
+    props_f, ctx_f = se_f.props, se_f.ctx
+    def boom_fp(filepath):
+        raise RuntimeError("disk full")
+    BLENDER_STATE["save_fn"] = boom_fp
+    opf = helper.PST_OT_SaveBlendSpec()
+    opf.invoke(ctx_f, None)
+    opf.save_name = "失败工程"
+    check(opf.execute(ctx_f) == {"CANCELLED"}, "保存异常取消")
+    check(props_f.feedback_kind == "error" and "保存失败" in props_f.feedback_text, "保存异常反馈: %r" % props_f.feedback_text)
+    check(not ledger_of(proj_f)["exists"], "保存异常不创建台账")
+    BLENDER_STATE["save_fn"] = lambda filepath: {"FINISHED"}  # 返回成功但未生成文件
+    opf2 = helper.PST_OT_SaveBlendSpec()
+    opf2.invoke(ctx_f, None)
+    opf2.save_name = "缺文件"
+    check(opf2.execute(ctx_f) == {"CANCELLED"}, "缺目标文件取消")
+    check(not ledger_of(proj_f)["exists"], "缺目标文件不创建台账")
+    BLENDER_STATE["save_fn"] = None
+
+    # ---------- 5) 既有台账无结尾换行：追加前补 LF；后续不补空行 ----------
+    env_p = make_tool_env("bl_ledger_prefix")
+    proj_p = env_p.proj
+    src_dir_p = os.path.join(proj_p, "04_CG三维工程", "01_三维源工程")
+    src_p = write_bytes(os.path.join(src_dir_p, "KHXM_CG_原场景_V01_张三.blend"), b"OLD-PFX")
+    old_line = '{"v":1,"type":"legacy","note":"旧行保留"}'
+    with open(os.path.join(proj_p, ".project_ledger.ndjson"), "wb") as lf:
+        lf.write(old_line.encode("utf-8"))
+    se_p = fresh_blender_env(helper, fake_bpy, "bl_ledger_prefix_parent", initial_fp=src_p, tool_env=env_p)
+    props_p, ctx_p = se_p.props, se_p.ctx
+    props_p.save_mode = "major"
+    opp = helper.PST_OT_SaveBlendSpec()
+    opp.invoke(ctx_p, None)
+    opp.save_name = "原场景"
+    check(opp.execute(ctx_p) == {"FINISHED"}, "前缀模式保存成功")
+    info_p = ledger_of(proj_p)
+    check_ledger_file_shape(info_p)
+    check(len(info_p["lines"]) == 2 and info_p["lines"][0] == old_line, "blender 无换行前缀保留旧行: %r" % info_p["lines"])
+    check(info_p["raw"].startswith((old_line + "\n").encode("utf-8")), "blender 追加前补一个 LF: %r" % info_p["raw"][:80])
+    check(info_p["events"][1].get("type") == "save" and info_p["events"][1].get("host") == "blender", "blender 前缀后新事件正确")
+    props_p.render_content = "前缀渲染"
+    ropp = helper.PST_OT_ApplyRenderPath()
+    ropp.invoke(ctx_p, None)
+    ropp.render_name = "前缀渲染"
+    check(ropp.execute(ctx_p) == {"FINISHED"}, "前缀模式渲染成功")
+    info_p = ledger_of(proj_p)
+    check(len(info_p["lines"]) == 3 and "\n\n" not in info_p["text"], "blender 已有换行不再补空行: %r" % info_p["text"])
+
+    # ---------- 6) 台账不可写（路径被目录占用）：保存/渲染仍成功 ----------
+    env_w = make_tool_env("bl_ledger_unwritable")
+    proj_w = env_w.proj
+    src_dir_w = os.path.join(proj_w, "04_CG三维工程", "01_三维源工程")
+    src_w = write_bytes(os.path.join(src_dir_w, "KHXM_CG_原场景_V01_张三.blend"), b"OLD-UNW")
+    os.makedirs(os.path.join(proj_w, ".project_ledger.ndjson"), exist_ok=True)
+    se_w = fresh_blender_env(helper, fake_bpy, "bl_ledger_unwritable_parent", initial_fp=src_w, tool_env=env_w)
+    props_w, ctx_w = se_w.props, se_w.ctx
+    props_w.save_mode = "major"
+    opw = helper.PST_OT_SaveBlendSpec()
+    opw.invoke(ctx_w, None)
+    opw.save_name = "原场景"
+    check(opw.execute(ctx_w) == {"FINISHED"}, "台账不可写仍保存成功")
+    check(props_w.feedback_kind == "success" and os.path.isfile(os.path.join(src_dir_w, "KHXM_CG_原场景_V02_张三.blend")), "台账不可写仍落盘并反馈成功: %r" % props_w.feedback_text)
+    props_w.render_content = "不可写渲染"
+    ropw = helper.PST_OT_ApplyRenderPath()
+    ropw.invoke(ctx_w, None)
+    ropw.render_name = "不可写渲染"
+    check(ropw.execute(ctx_w) == {"FINISHED"}, "台账不可写仍写入渲染路径")
+    check(props_w.feedback_kind == "success" and os.path.isdir(os.path.join(proj_w, "04_CG三维工程", "04_渲染序列_RENDER", "%s_不可写渲染_01" % today8)), "台账不可写仍建渲染目录")
+
+    # ---------- 7) 非标准项目：不写台账；目录名符合 P#_YYYYMMDD_ 仍按标准写 ----------
+    env_n = make_raw_tool_env("bl_ledger_nonstd", "杂项项目_非标准", with_meta=False)
+    proj_n = env_n.proj
+    src_dir_n = os.path.join(proj_n, "04_CG三维工程", "01_三维源工程")
+    src_n = write_bytes(os.path.join(src_dir_n, "KHXM_CG_原场景_V01_张三.blend"), b"OLD-NONSTD")
+    se_n = fresh_blender_env(helper, fake_bpy, "bl_ledger_nonstd_parent", initial_fp=src_n, tool_env=env_n)
+    props_n, ctx_n = se_n.props, se_n.ctx
+    props_n.save_mode = "major"
+    opn = helper.PST_OT_SaveBlendSpec()
+    check(opn.invoke(ctx_n, None) == {"RUNNING_MODAL"}, "非标准项目保存对话框打开")
+    opn.save_name = "原场景"
+    check(opn.execute(ctx_n) == {"FINISHED"}, "非标准项目保存仍成功")
+    check(props_n.feedback_kind == "success", "非标准项目保存成功反馈: %r" % props_n.feedback_text)
+    props_n.render_content = "非标准渲染"
+    ropn = helper.PST_OT_ApplyRenderPath()
+    check(ropn.invoke(ctx_n, None) == {"RUNNING_MODAL"}, "非标准项目渲染对话框打开")
+    ropn.render_name = "非标准渲染"
+    check(ropn.execute(ctx_n) == {"FINISHED"}, "非标准项目渲染仍成功")
+    check(props_n.feedback_kind == "success", "非标准项目渲染成功反馈: %r" % props_n.feedback_text)
+    check(os.path.isdir(os.path.join(proj_n, "04_CG三维工程", "04_渲染序列_RENDER", "%s_非标准渲染_01" % today8)), "非标准项目仍建渲染目录")
+    check(not os.path.exists(os.path.join(proj_n, ".project_ledger.ndjson")), "非标准项目 blender 不创建台账")
+
+    env_b = make_raw_tool_env("bl_ledger_bname", "P102_20261219_星河_无标识", with_meta=False)
+    proj_b = env_b.proj
+    src_dir_b = os.path.join(proj_b, "04_CG三维工程", "01_三维源工程")
+    src_b = write_bytes(os.path.join(src_dir_b, "KHXM_CG_原场景_V01_张三.blend"), b"OLD-BNAME")
+    se_b = fresh_blender_env(helper, fake_bpy, "bl_ledger_bname_parent", initial_fp=src_b, tool_env=env_b)
+    props_b, ctx_b = se_b.props, se_b.ctx
+    props_b.save_mode = "major"
+    opb = helper.PST_OT_SaveBlendSpec()
+    check(opb.invoke(ctx_b, None) == {"RUNNING_MODAL"}, "目录名标准项目保存对话框打开")
+    opb.save_name = "原场景"
+    check(opb.execute(ctx_b) == {"FINISHED"}, "目录名标准项目保存成功")
+    info_b = ledger_of(proj_b)
+    check_ledger_file_shape(info_b)
+    check(len(info_b["events"]) == 1 and info_b["events"][0].get("type") == "save" and info_b["events"][0].get("host") == "blender", "目录名标准项目 blender 写台账: %r" % info_b["lines"])
+    new_files_b = [fn for fn in os.listdir(src_dir_b) if fn.endswith(".blend") and fn != "KHXM_CG_原场景_V01_张三.blend"]
+    check(len(new_files_b) == 1, "目录名标准项目生成一个 V02 文件: %r" % new_files_b)
+    b_rel = "04_CG三维工程/01_三维源工程/" + new_files_b[0]
+    check_source(info_b["events"][0].get("source"), "04_CG三维工程/01_三维源工程/KHXM_CG_原场景_V01_张三.blend", "Blender", "原场景", "V01")
+    check_produced_file(info_b["events"][0].get("produced"), proj_b, b_rel, "blend", len(b"fake-blend"))
+
+
 # ============================================================================
 # Test runner
 # ============================================================================
@@ -2205,6 +2996,7 @@ TESTS = [
     ("c4d failure feedback + badge states + notes + draft", lambda m: test_c4d_failure_and_badge_states(m[0], m[3])),
     ("c4d naming dual-mode default simple + legacy dialogs", lambda m: test_c4d_naming_dual_mode_default_simple(m[0], m[3])),
     ("c4d naming four engineering/output combinations", lambda m: test_c4d_naming_four_combinations(m[0], m[3])),
+    ("c4d ledger 2A save/render events + legacy + unwritable + non-standard", lambda m: test_c4d_ledger_save_render_events(m[0], m[3])),
     ("blender manual names refresh/dialog/render/switch", lambda m: test_blender_manual_names_refresh_and_dialog(m[1], m[2], m[4])),
     ("blender recent-save confirm + double-click", lambda m: test_blender_recent_save_confirm_and_double_click(m[1], m[2], m[4])),
     ("blender failure feedback + badge states + notes + draft + vf", lambda m: test_blender_failure_and_badge_states(m[1], m[2], m[4])),
@@ -2212,6 +3004,7 @@ TESTS = [
     ("blender unsaved recent confirmation identity (F5)", lambda m: test_blender_unsaved_recent_confirmation_identity(m[2], m[4])),
     ("blender naming dual-mode default simple + increment/legacy/output", lambda m: test_blender_naming_dual_mode_default_simple(m[1], m[2], m[4])),
     ("blender naming four engineering/output combinations", lambda m: test_blender_naming_four_combinations(m[1], m[2], m[4])),
+    ("blender ledger 2A save/render events + native save + unwritable + non-standard", lambda m: test_blender_ledger_save_render_events(m[1], m[2], m[4])),
 ]
 
 
