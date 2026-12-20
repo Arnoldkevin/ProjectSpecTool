@@ -37,6 +37,7 @@
       "updater.js",
       "tray-quickopen.js",
       "quicknote-core.js",
+      "naming-core.js",
       "open-engineering-status.js",
       "quicknote-ball.js",
       "quicknote-preload.js",

@@ -13,6 +13,7 @@ const sampleProjects = require('./sample-projects');
 const trayQuickOpen = require('./tray-quickopen');
 const quicknoteCore = require('./quicknote-core');
 const quicknoteBallModule = require('./quicknote-ball');
+const namingCore = require('./naming-core');
 
 /* 自动化测试专用：把 userData 重定向到临时目录，避免读写真实用户配置。
  * 必须在 app ready 之前设置。正常运行不设置该变量。 */
@@ -231,6 +232,9 @@ function loadConfig() {
     globalShortcut: desktop.globalShortcut,
     trayHintShown: desktop.trayHintShown,
     quickOpenShortcut: desktop.quickOpenShortcut,
+    // 命名双模式（工程 / 产出独立）：simple（默认，内容名_MMDD[_序号]）/ standard（按 rules.json 模板）；缺失或非法值回落到 simple。
+    namingModeEngineering: namingCore.normalizeNamingMode(cfg.namingModeEngineering),
+    namingModeOutput: namingCore.normalizeNamingMode(cfg.namingModeOutput),
     configPath: userConfigPath()
   };
 }
@@ -1088,6 +1092,20 @@ function prefixForProject(projectPath) {
   return path.basename(projectPath);
 }
 
+function projectPrefixCandidates(projectPath) {
+  const meta = readJsonSafe(path.join(projectPath, '.project_spec.json')) || {};
+  const out = [];
+  const push = (v) => {
+    const s = String(v == null ? '' : v).trim();
+    if (s && out.indexOf(s) < 0) out.push(s);
+  };
+  push(meta.filePrefix);
+  push(prefixForProject(projectPath));
+  push(meta.clientName);
+  push(meta.projectName);
+  return out;
+}
+
 function todayStr() {
   const d = new Date();
   return String(d.getFullYear()) + pad2(d.getMonth() + 1) + pad2(d.getDate());
@@ -1134,8 +1152,46 @@ function computeRenamePlan(projectPath, relPath, newContent) {
   }
   if (content.length > 120) return { ok: false, error: '工程名过长（最多 120 个字符）' };
 
+  // 工程命名模式：简洁（默认）生成 内容名_MMDD[_序号]，绝不覆盖已有文件；标准模式完全沿用下方模板逻辑。
+  const namingMode = namingCore.normalizeNamingMode(loadConfig().namingModeEngineering);
+  if (namingMode === 'simple') {
+    const simpleParsed = namingCore.parseSimpleName(stem);
+    const targetContent = namingCore.simpleContentName(content, projectPrefixCandidates(project), content);
+    if (!targetContent) return { ok: false, error: '工程名不能为空' };
+    if (simpleParsed && targetContent === simpleParsed.content) {
+      return { ok: false, error: '新文件名与当前文件名一致', unchanged: true, previewName: fileName, content: targetContent };
+    }
+    const mmdd = simpleParsed ? simpleParsed.mmdd : namingCore.getTodayMmdd();
+    const dir = path.dirname(oldPath);
+    const target = namingCore.resolveSimpleTargetInDir(dir, targetContent, mmdd, pick.ext, oldPath);
+    const newName = target.fileName;
+    const newPath = target.fullPath;
+    if (!isInsideOrEqual(project, newPath)) return { ok: false, error: '拒绝越界操作：目标路径不在项目目录内' };
+    if (newPath.toLowerCase() === oldPath.toLowerCase()) {
+      return { ok: false, error: '新文件名与当前文件名一致', unchanged: true, previewName: newName, content: targetContent };
+    }
+    if (fs.existsSync(newPath)) {
+      return { ok: false, error: '同名文件已存在：' + newName, conflict: true, previewName: newName, content: targetContent };
+    }
+    const lockedSimple = probeWriteLock(oldPath);
+    if (lockedSimple) return { ok: false, error: lockedSimple, previewName: newName, content: targetContent };
+    return {
+      ok: true,
+      content: targetContent,
+      fileName: fileName,
+      previewName: newName,
+      previewPath: newPath,
+      ruleKey: pick.rule ? pick.rule.key : '',
+      ruleLabel: pick.rule ? pick.rule.label : '',
+      draft: !!pick.draft,
+      namingMode: 'simple',
+      warnings: []
+    };
+  }
+
   let newStem;
-  if (parsed.matched && pick.template) {
+  const templateMatched = parsed.matched && !parsed.simple;
+  if (templateMatched && pick.template) {
     // 只替换 O 段，避免改动版本 / 日期 / 署名等其它字段；
     // 原文件名没有 O 段时，补上下划线再接新工程名。
     const anchor = parsed.content ? content : '_' + content;
@@ -1184,7 +1240,8 @@ function computeRenamePlan(projectPath, relPath, newContent) {
     ruleKey: pick.rule ? pick.rule.key : '',
     ruleLabel: pick.rule ? pick.rule.label : '',
     draft: !!pick.draft,
-    warnings: parsed.matched ? [] : ['当前文件名不符合 v2.2 命名模板，将按规则重建']
+    namingMode: 'standard',
+    warnings: templateMatched ? [] : ['当前文件名不符合 v2.2 命名模板，将按规则重建']
   };
 }
 
@@ -1600,6 +1657,8 @@ function buildState() {
       globalShortcut: config.globalShortcut,
       trayHintShown: config.trayHintShown,
       quickOpenShortcut: config.quickOpenShortcut,
+      namingModeEngineering: config.namingModeEngineering,
+      namingModeOutput: config.namingModeOutput,
       ui: config.ui
     },
     desktop: trayController.getState(),
@@ -3922,6 +3981,22 @@ function registerIpc() {
       if (Object.prototype.hasOwnProperty.call(p, 'zoomScale')) applyUiZoom(ui.zoomScale);
       notifyQuicknoteRefresh(true);
       return { ok: true, ui };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  // 命名模式（工程 / 产出独立）：simple（默认，内容名_MMDD[_序号]）/ standard（按 rules.json 模板）；
+  // 立即写入 config.json 的 namingModeEngineering / namingModeOutput，后续保存/输出生效。
+  ipcMain.handle('app:setNamingMode', (_e, kind, mode) => {
+    try {
+      const key = kind === 'engineering' ? 'namingModeEngineering' : (kind === 'output' ? 'namingModeOutput' : '');
+      if (!key) return { ok: false, error: '未知命名开关：' + String(kind) };
+      const nextMode = namingCore.normalizeNamingMode(mode);
+      const cfg = readConfigObject();
+      cfg[key] = nextMode;
+      saveConfigObject(cfg);
+      return { ok: true, kind, namingMode: nextMode, key };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }

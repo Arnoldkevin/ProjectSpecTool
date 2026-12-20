@@ -102,6 +102,8 @@ def load_global_config():
         data["lastProjectPath"] = ""
     if not isinstance(data.get("defaultResolution"), str) or not data.get("defaultResolution"):
         data["defaultResolution"] = "1080p"
+    data["namingModeEngineering"] = "standard" if data.get("namingModeEngineering") == "standard" else "simple"
+    data["namingModeOutput"] = "standard" if data.get("namingModeOutput") == "standard" else "simple"
     return data
 
 
@@ -268,6 +270,223 @@ def sanitize_name(s):
     return re.sub(r'[\\/:*?"<>|]', "_", (s or "").strip())
 
 
+# ------------------------------------------------------------------
+# 命名双模式：简洁（默认，内容名_MMDD[_序号]）/ 标准（沿用 rules.json 模板）
+# ------------------------------------------------------------------
+_SIMPLE_NAME_RE = re.compile(r"^(.*)_((?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))(?:_([1-9]\d*))?$")
+
+
+def normalize_naming_mode(value):
+    return "standard" if value == "standard" else "simple"
+
+
+def get_current_naming_mode(kind="engineering"):
+    key = "namingModeOutput" if kind == "output" else "namingModeEngineering"
+    try:
+        return normalize_naming_mode(load_global_config().get(key))
+    except Exception:
+        return "simple"
+
+
+def get_today_mmdd(now=None):
+    d = now or datetime.datetime.now()
+    return d.strftime("%m%d")
+
+
+def simple_sanitize_content(raw):
+    s = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", str(raw if raw is not None else ""))
+    s = s.strip()
+    s = re.sub(r"^[\s.]+|[\s.]+$", "", s)
+    return s
+
+
+def is_valid_simple_mmdd(mmdd):
+    s = str(mmdd if mmdd is not None else "")
+    if not re.match(r"^(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$", s):
+        return False
+    month = int(s[:2])
+    day = int(s[2:4])
+    days = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    return 1 <= day <= days[month - 1]
+
+
+def parse_simple_name(stem):
+    m = _SIMPLE_NAME_RE.match(str(stem if stem is not None else ""))
+    if not m:
+        return None
+    if not is_valid_simple_mmdd(m.group(2)):
+        return None
+    content = m.group(1)
+    if not content or not content.strip():
+        return None
+    return {
+        "content": content,
+        "mmdd": m.group(2),
+        "seq": int(m.group(3)) if m.group(3) else 1,
+        "bare": not bool(m.group(3)),
+    }
+
+
+def format_simple_stem(content, mmdd, seq):
+    try:
+        n = int(seq)
+    except Exception:
+        n = 1
+    if n <= 1:
+        n = 1
+    return "%s_%s" % (content, mmdd) if n <= 1 else "%s_%s_%d" % (content, mmdd, n)
+
+
+def format_simple_file_name(content, mmdd, seq, ext=""):
+    return format_simple_stem(content, mmdd, seq) + (ext or "")
+
+
+def _simple_strip_trailing(s):
+    s = str(s or "")
+    for _ in range(4):
+        before = s
+        s = re.sub(r"_(?:VF|V\d{2}(?:_\d{2})?)(?:_.*)?$", "", s, flags=re.IGNORECASE)
+        s = re.sub(r"_\d{8}_\d{2,3}(?:_.*)?$", "", s)
+        s = re.sub(r"[. ]+$", "", s)
+        if s == before:
+            break
+    return s
+
+
+def simple_prefix_list(prefixes):
+    if isinstance(prefixes, (list, tuple, set)):
+        raw_list = list(prefixes)
+    else:
+        raw_list = [prefixes]
+    seen = set()
+    items = []
+    for raw in raw_list:
+        s = simple_sanitize_content(raw)
+        if not s:
+            continue
+        key = s.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        items.append(s)
+    items.sort(key=lambda x: len(x), reverse=True)
+    return items
+
+
+def simple_content_name(raw, prefixes=None, fallback=""):
+    s = simple_sanitize_content(raw)
+    original = s
+    if not s:
+        return simple_sanitize_content(fallback)
+    m = re.match(r"^.+?_(?:AE|CG|BL)_(.+)_(?:VF|V\d{2}(?:_\d{2})?)(?:_.*)?$", s, flags=re.IGNORECASE)
+    if m and simple_sanitize_content(m.group(1)):
+        s = simple_sanitize_content(m.group(1))
+    m = re.match(r"^(.+)_\d{8}_\d{2,3}$", s)
+    if m and simple_sanitize_content(m.group(1)):
+        s = simple_sanitize_content(m.group(1))
+    s = _simple_strip_trailing(s)
+    m = re.match(r"^.+?_(?:AE|CG|BL)_(.+)$", s, flags=re.IGNORECASE)
+    if m and simple_sanitize_content(m.group(1)):
+        s = simple_sanitize_content(m.group(1))
+    for p in simple_prefix_list(prefixes):
+        guard = 0
+        while guard < 3:
+            guard += 1
+            if len(s) >= len(p) + 1 and s[:len(p)].lower() == p.lower() and s[len(p)] == "_":
+                s = simple_sanitize_content(s[len(p) + 1:])
+            else:
+                break
+    s = _simple_strip_trailing(s)
+    s = simple_sanitize_content(s)
+    if s:
+        return s
+    fb = simple_sanitize_content(fallback)
+    if fb:
+        return fb
+    return original
+
+
+def simple_prefixes_for_project(proj_path, prefix=""):
+    items = []
+    if prefix:
+        items.append(prefix)
+    try:
+        meta = read_project_meta(proj_path) or {}
+        for k in ("filePrefix", "clientName", "projectName"):
+            if meta.get(k):
+                items.append(meta.get(k))
+    except Exception:
+        pass
+    return simple_prefix_list(items)
+
+
+def _simple_name_to_stem(name):
+    s = str(name if name is not None else "")
+    base = os.path.basename(s.replace("\\", "/"))
+    dot = base.rfind(".")
+    return base[:dot] if dot > 0 else base
+
+
+def get_next_simple_seq_in_dir(target_dir, content, mmdd):
+    max_seq = 0
+    if target_dir and os.path.isdir(target_dir):
+        try:
+            names = os.listdir(target_dir)
+        except Exception:
+            names = []
+        for fn in names:
+            sp = parse_simple_name(_simple_name_to_stem(fn))
+            if sp and sp["content"] == content and sp["mmdd"] == mmdd and sp["seq"] > max_seq:
+                max_seq = sp["seq"]
+    return max_seq + 1
+
+
+def resolve_simple_target_in_dir(target_dir, content, mmdd, ext="", exclude_path=None):
+    seq = get_next_simple_seq_in_dir(target_dir, content, mmdd)
+    exclude = os.path.normpath(exclude_path).lower() if exclude_path else ""
+    for _ in range(10000):
+        stem = format_simple_stem(content, mmdd, seq)
+        file_name = stem + (ext or "")
+        full_path = os.path.join(target_dir, file_name)
+        same_as_excluded = bool(exclude) and os.path.normpath(full_path).lower() == exclude
+        if not same_as_excluded and not os.path.exists(full_path):
+            return {"seq": seq, "stem": stem, "fileName": file_name, "fullPath": full_path}
+        seq += 1
+    stem = format_simple_stem(content, mmdd, seq)
+    file_name = stem + (ext or "")
+    return {"seq": seq, "stem": stem, "fileName": file_name, "fullPath": os.path.join(target_dir, file_name)}
+
+
+def resolve_simple_dir_in_parent(parent_dir, content, mmdd):
+    resolved = resolve_simple_target_in_dir(parent_dir, content, mmdd, "")
+    return {
+        "seq": resolved["seq"],
+        "stem": resolved["stem"],
+        "dirPath": resolved["fullPath"],
+        "prefix": resolved["fullPath"] + os.sep,
+    }
+
+
+def _render_root_from_rule(proj_path, rules=None, render_rule=None):
+    if render_rule is None and rules is not None:
+        render_rule = get_naming_rule(rules, "CG_RENDER_DIR")
+    cg_cfg = (rules or {}).get("scanRoots", {}).get("CG", {}) if rules else {}
+    cg_rel = (cg_cfg.get("dir") or "04_CG三维工程").replace("/", os.sep).replace("\\", os.sep).strip(os.sep)
+    default_dir = os.path.join(cg_rel, "04_渲染序列_RENDER", "{D}_{O}_{SEQ}")
+    dir_tpl = (render_rule.get("dir") if render_rule and render_rule.get("dir") else default_dir)
+    dir_tpl = dir_tpl.replace("/", os.sep).replace("\\", os.sep).strip(os.sep)
+    segs = dir_tpl.split(os.sep)
+    base_segs = []
+    tokens = ("{D}", "{O}", "{SEQ}", "{P}", "{V}", "{A}", "{R}", "{_O}")
+    for seg in segs:
+        if any(tok in seg for tok in tokens):
+            break
+        base_segs.append(seg)
+    if not base_segs:
+        base_segs = [s for s in cg_rel.split(os.sep) if s] + ["04_渲染序列_RENDER"]
+    return os.path.join(proj_path, *base_segs)
+
+
 def default_prefix_from_folder(folder_name):
     m = re.match(r"^P\d+_\d+_([^_]+)_(.+)$", folder_name)
     if m:
@@ -398,6 +617,9 @@ def parse_scene_from_filepath(filepath):
     m = re.match(r"^.+?_CG_(.+?)_(?:V\d+|VF)", base, flags=re.IGNORECASE)
     if m:
         return m.group(1)
+    sp = parse_simple_name(base)
+    if sp:
+        return sp["content"]
     base = re.sub(r"_V\d+(_\d+)?.*$", "", base, flags=re.IGNORECASE)
     return base or "主场景"
 
@@ -414,6 +636,9 @@ def parse_version_label(file_name, rel_path="", draft_folder_name="00_测试草�
         return "V%s%s" % (m.group(1), ("_" + m.group(2)) if m.group(2) else "")
     if re.search(r"[_\-]VF(?=[_.])", file_name, flags=re.IGNORECASE):
         return "VF"
+    stem = re.sub(r"\.[^.]+$", "", file_name)
+    if parse_simple_name(stem):
+        return "简洁"
     return "已保存"
 
 
@@ -484,6 +709,36 @@ def compute_blend_save_path(proj_path, file_prefix, author, scene, mode, rules=N
     prefix = sanitize_name(file_prefix) or "项目"
     safe_author = sanitize_name(author) or "未署名"
     safe_scene = sanitize_name(scene) or default_c
+    base_rel = (
+        (cg_rule.get("dir") if cg_rule else r"04_CG三维工程\01_三维源工程")
+        .replace("/", os.sep)
+        .replace("\\", os.sep)
+        .strip(os.sep)
+    )
+    if get_current_naming_mode("engineering") == "simple":
+        simple_scene = simple_content_name(scene, simple_prefixes_for_project(proj_path, prefix), default_c)
+        today_mmdd = get_today_mmdd()
+        vars_simple = {
+            "P": prefix,
+            "O": simple_scene,
+            "V": "V01",
+            "D": datetime.datetime.now().strftime("%Y%m%d"),
+            "A": safe_author,
+            "R": "1080p",
+            "SEQ": "01",
+        }
+        if mode == "draft":
+            draft_rel = (
+                (cg_rule.get("draftDir") if cg_rule and cg_rule.get("draftDir") else os.path.join(base_rel, "00_测试草稿"))
+                .replace("/", os.sep)
+                .replace("\\", os.sep)
+                .strip(os.sep)
+            )
+            target_dir = os.path.join(proj_path, expand_spec_template(draft_rel, vars_simple))
+        else:
+            target_dir = os.path.join(proj_path, expand_spec_template(base_rel, vars_simple))
+        return resolve_simple_target_in_dir(target_dir, simple_scene, today_mmdd, ext)["fullPath"]
+
     today = datetime.datetime.now().strftime("%Y%m%d")
     vars_dict = {
         "P": prefix,
@@ -494,12 +749,6 @@ def compute_blend_save_path(proj_path, file_prefix, author, scene, mode, rules=N
         "R": "1080p",
         "SEQ": "01",
     }
-    base_rel = (
-        (cg_rule.get("dir") if cg_rule else r"04_CG三维工程\01_三维源工程")
-        .replace("/", os.sep)
-        .replace("\\", os.sep)
-        .strip(os.sep)
-    )
     base_dir = os.path.join(proj_path, expand_spec_template(base_rel, vars_dict))
 
     if mode == "draft":
@@ -531,8 +780,17 @@ def compute_render_target(proj_path, content, rules=None):
     render_rule = get_naming_rule(rules, "CG_RENDER_DIR")
     cg_cfg = rules.get("scanRoots", {}).get("CG", {})
     cg_rel = (cg_cfg.get("dir") or "04_CG三维工程").replace("/", os.sep).replace("\\", os.sep).strip(os.sep)
+    default_c = (render_rule.get("defaultContent") if render_rule else None) or "场景渲染"
 
-    safe_content = sanitize_name(content) or (render_rule.get("defaultContent") if render_rule else None) or "场景渲染"
+    if get_current_naming_mode("output") == "simple":
+        simple_content = simple_content_name(content, simple_prefixes_for_project(proj_path, ""), default_c)
+        render_root = _render_root_from_rule(proj_path, rules, render_rule)
+        info = resolve_simple_dir_in_parent(render_root, simple_content, get_today_mmdd())
+        target_dir = info["dirPath"]
+        prefix = os.path.join(target_dir, info["stem"] + "_")
+        return target_dir, prefix
+
+    safe_content = sanitize_name(content) or default_c
     today = datetime.datetime.now().strftime("%Y%m%d")
     vars_dict = {"P": "", "O": safe_content, "V": "V01", "D": today, "A": "", "R": "1080p", "SEQ": "01"}
 

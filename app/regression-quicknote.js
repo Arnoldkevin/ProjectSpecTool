@@ -991,13 +991,28 @@ async function runRegression(ctx) {
         ['灯光测试_最终版.c4d', 'C4D', '灯光测试_最终版'],
         ['工程.最终.v2.c4d', 'C4D', '工程.最终.v2'],
         ['星河汽车_AE_主合成_VF_凯文.aep', 'AE', '主合成 · VF'],
-        ['星河汽车_AE_主合成_V05_02_凯文.aep', 'AE', '主合成 · V05_02']
+        ['星河汽车_AE_主合成_V05_02_凯文.aep', 'AE', '主合成 · V05_02'],
+        ['基地边缘测试_1201.aep', 'AE', '基地边缘测试'],
+        ['基地边缘测试_1201_2.aep', 'AE', '基地边缘测试'],
+        ['动画_1201.mp4', 'PR', '动画'],
+        ['动画_1201_2.mp4', 'PR', '动画']
       ];
       const nameGot = nameCases.map(c => core.engineeringDisplayName(c[0], c[1]));
-      check(nameCases.every((c, i) => nameGot[i] === c[2]), 'quicknote-core.engineeringDisplayName：AE / C4D / BL(_CG_) / PR 新旧模板 / 非标准 / 多扩展名显示名规则正确', JSON.stringify({ names: nameGot }));
+      check(nameCases.every((c, i) => nameGot[i] === c[2]), 'quicknote-core.engineeringDisplayName：AE / C4D / BL(_CG_) / PR 新旧模板 / 简洁命名 / 非标准 / 多扩展名显示名规则正确', JSON.stringify({ names: nameGot }));
       check(core.parseEngineeringName('星河汽车_AE_主合成_V05_凯文', 'AE').matched === true && core.parseEngineeringName('星河汽车_AE_主合成_V05_凯文', 'AE').content === '主合成' &&
         core.parseEngineeringName('星河汽车_AE_主合成_V05_凯文', 'AE').version === 'V05' && core.parseEngineeringName('星河汽车_AE_主合成_V05_凯文', 'AE').author === '凯文',
         'quicknote-core.parseEngineeringName 与主窗口改名规则同口径（导出可复用）');
+      {
+        const sAe = core.parseEngineeringName('基地边缘测试_1201', 'AE');
+        const sAe2 = core.parseEngineeringName('基地边缘测试_1201_2', 'AE');
+        const sDraft = core.parseEngineeringName('基地边缘测试_1201_3', 'AE', { draft: true });
+        const sBad = core.parseEngineeringName('基地边缘测试_0231', 'AE');
+        check(sAe.matched === true && sAe.simple === true && sAe.content === '基地边缘测试' && sAe.version === '' && sAe.mmdd === '1201' && sAe.seq === 1 &&
+          sAe2.matched === true && sAe2.simple === true && sAe2.content === '基地边缘测试' && sAe2.mmdd === '1201' && sAe2.seq === 2 &&
+          sDraft.matched === true && sDraft.simple === true && sDraft.content === '基地边缘测试' && sDraft.seq === 3 &&
+          sBad.matched === false && sBad.simple !== true,
+          'quicknote 简洁命名识别：内容名_MMDD[_序号]（含草稿）不误判为版本/标准模板，非法日期不误判', JSON.stringify({ sAe, sAe2, sDraft, sBad }));
+      }
       const nowForCore = Date.now();
       const missingMtimeRows = core.buildRecentNotes(
         [{ relPath: '03_AE合成工程/01_主工程文件/项目_AE_合成_V01_凯文.aep', kind: 'AE', star: '', note: '缺 mtime 备注', updatedAt: '2026-12-19 10:00' }],

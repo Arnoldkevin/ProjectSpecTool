@@ -345,6 +345,24 @@ function clickDialogButton(dlg, text) {
     btn.onClick();
 }
 
+
+function setNamingConfig(env, eng, out) {
+    const cfgPath = path.join(env.toolroot, 'config.json');
+    const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    if (eng === undefined) delete cfg.namingModeEngineering; else cfg.namingModeEngineering = eng;
+    if (out === undefined) delete cfg.namingModeOutput; else cfg.namingModeOutput = out;
+    delete cfg.namingMode;
+    fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2), 'utf8');
+}
+
+function dialogTextContent(dlg) {
+    return allControls(dlg).filter(function (c) { return c.type === 'statictext'; }).map(function (c) { return String(c.text || ''); }).join('\n');
+}
+
+function todayMmddOf(d) {
+    return pad2(d.getMonth() + 1) + pad2(d.getDate());
+}
+
 // ============================================================================
 // Fake app / project / render queue
 // ============================================================================
@@ -444,7 +462,10 @@ function makeEnv(prefix) {
         projectsRoot: projectsRoot,
         lastProjectPath: projA,
         defaultAuthor: '张三',
-        defaultResolution: '1080p'
+        defaultResolution: '1080p',
+        // 既有标准命名回归用例显式使用标准模式；简洁/缺省/四组合由新增命名双模式用例覆盖。
+        namingModeEngineering: 'standard',
+        namingModeOutput: 'standard'
     }, null, 2), 'utf8');
     if (fs.existsSync(RULES_SRC)) fs.copyFileSync(RULES_SRC, path.join(toolroot, 'rules.json'));
     return {
@@ -1134,6 +1155,318 @@ function testAeTextOnlyStatusAndPercentFilename() {
     check(ui.etModule.text === '带 空格', 'space filename parsed module: ' + ui.etModule.text);
 }
 
+
+// ============================================================================
+// Test 6: 命名双模式 —— 配置缺省默认简洁：工程保存闭环 / 同日递增不覆盖 /
+//         跨天重置 / 目录隔离 / 手动内容 / 前缀与标准部件剥离 / 旧 _V01 兼容 /
+//         产出简洁命名与序号
+// ============================================================================
+function testAeNamingDefaultSimpleMode() {
+    const env = makeEnv('ae_name_simple');
+    setNamingConfig(env, undefined, undefined); // 两开关缺省 -> 均按简洁
+    const srcDir = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const draftDir = path.join(srcDir, '00_测试草稿');
+    const renderDir = path.join(env.proj, '03_AE合成工程', '06_AE渲染输出', '01_测试小样');
+    const initialAep = writeBytes(path.join(srcDir, 'KHXM_AE_原场景_V01_张三.aep'), 'OLD-STANDARD');
+    const ctx = createAeContext(env, initialAep, '原场景');
+    const ui = ctx.ui;
+    const now = new RealDate();
+    const mmdd = todayMmddOf(now);
+    const tomorrow = new RealDate(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5);
+    const tomorrowMmdd = todayMmddOf(tomorrow);
+
+    // 初始：配置缺省 -> 简洁预览；旧标准文件仍可解析，徽标仍识别 V01，不被误判为简洁。
+    check(ui.etModule.text === '原场景', '缺省简洁模式下旧标准文件模块解析: ' + ui.etModule.text);
+    check(badgeText(ctx).indexOf('【已保存 · V01】') === 0 && badgeText(ctx).indexOf('KHXM_AE_原场景_V01_张三.aep') !== -1, '旧标准文件徽标保持 V01: ' + badgeText(ctx));
+    check(ui.txtNamePreview.text.indexOf('下次保存（简洁命名）：') === 0, '缺省简洁预览提示: ' + ui.txtNamePreview.text);
+    check(ui.txtNamePreview.text.indexOf('原场景_' + mmdd + '.aep') !== -1, '缺省简洁预览文件名: ' + ui.txtNamePreview.text);
+    check(ui.txtNamePreview.text.indexOf('KHXM_') === -1 && ui.txtNamePreview.text.indexOf('_V01') === -1, '简洁预览不带前缀/版本: ' + ui.txtNamePreview.text);
+
+    // 手动填写工程名（内容名）：预览即时更新，不带前缀/类型标记/版本/署名。
+    setEdit(ui.etModule, '基地边缘测试');
+    check(ui.txtNamePreview.text.indexOf('基地边缘测试_' + mmdd + '.aep') !== -1, '编辑内容名后预览更新: ' + ui.txtNamePreview.text);
+
+    // 第一次保存：对话框默认带入可编辑内容名；提示/预览为简洁名；落盘 内容名_MMDD.aep。
+    let saveMeta = {};
+    ctx.onDialog = saveDialogHandler({
+        onOpen: function (dlg, et) {
+            saveMeta = { title: dlg.title || '', initial: et.text, text: dialogTextContent(dlg) };
+        }
+    });
+    ui.btnSaveMajor.onClick();
+    const simple1 = path.join(srcDir, '基地边缘测试_' + mmdd + '.aep');
+    check(saveMeta.title.indexOf('保存工程 · 正式版 (V+1)') === 0, '保存对话框标题: ' + saveMeta.title);
+    check(saveMeta.initial === '基地边缘测试', '保存对话框默认带入内容名: ' + saveMeta.initial);
+    check(saveMeta.text.indexOf('文件名：基地边缘测试_' + mmdd + '.aep') !== -1, '对话框预览简洁文件名: ' + saveMeta.text);
+    check(saveMeta.text.indexOf('简洁命名：内容名_MMDD') !== -1, '对话框简洁命名提示: ' + saveMeta.text);
+    check(saveMeta.text.indexOf('版本号由保存按钮自动计算') === -1, '简洁模式不显示标准版本提示');
+    check(fs.existsSync(simple1), '简洁工程文件已创建: ' + simple1);
+    check(fs.readFileSync(simple1, 'utf8') === 'fake-aep', '简洁工程文件内容由保存写入');
+    check(fs.readFileSync(initialAep, 'utf8') === 'OLD-STANDARD', '原有标准文件未被改写');
+    check(ui.etModule.text === '基地边缘测试', '保存后字段同步为内容名: ' + ui.etModule.text);
+    check(badgeText(ctx).indexOf('【已保存 · 简洁】') === 0 && badgeText(ctx).indexOf('基地边缘测试_' + mmdd + '.aep') !== -1, '简洁工程徽标: ' + badgeText(ctx));
+    check(feedbackText(ctx).indexOf('【已保存工程 · 正式版 (V+1)】') === 0 && feedbackText(ctx).indexOf('基地边缘测试_' + mmdd + '.aep') !== -1, '简洁保存反馈: ' + feedbackText(ctx));
+    check(feedbackText(ctx).indexOf('03_AE合成工程\\01_主工程文件') !== -1, '简洁保存反馈目录: ' + feedbackText(ctx));
+    check(statusText(ctx).indexOf('基地边缘测试_' + mmdd + '.aep') !== -1, '简洁保存状态栏: ' + statusText(ctx));
+
+    // 第二次保存（60 秒内确认）：预测并生成 _2，不覆盖第一次文件。
+    ctx.confirms.length = 0;
+    ctx.confirmDefault = true;
+    const firstBytes = fs.readFileSync(simple1, 'utf8');
+    let saveMeta2 = {};
+    ctx.onDialog = saveDialogHandler({
+        onOpen: function (dlg, et) {
+            saveMeta2 = { initial: et.text, text: dialogTextContent(dlg) };
+        }
+    });
+    ui.btnSaveMajor.onClick();
+    const simple2 = path.join(srcDir, '基地边缘测试_' + mmdd + '_2.aep');
+    check(ctx.confirms.length === 1, '再次保存显示 60 秒确认: ' + ctx.confirms.length);
+    check(ctx.confirms[0].indexOf('基地边缘测试_' + mmdd + '.aep') !== -1 && ctx.confirms[0].indexOf('基地边缘测试_' + mmdd + '_2.aep') !== -1, '确认提示列出上次/预测本次简洁名: ' + ctx.confirms[0]);
+    check(saveMeta2.initial === '基地边缘测试', '第二次保存仍带入内容名: ' + saveMeta2.initial);
+    check(saveMeta2.text.indexOf('文件名：基地边缘测试_' + mmdd + '_2.aep') !== -1, '第二次保存对话框预览 _2: ' + saveMeta2.text);
+    check(fs.existsSync(simple2), '同日同内容递增 _2: ' + simple2);
+    check(fs.readFileSync(simple1, 'utf8') === firstBytes, '第一次文件不被覆盖');
+    check(badgeText(ctx).indexOf('基地边缘测试_' + mmdd + '_2.aep') !== -1, '徽标更新为 _2: ' + badgeText(ctx));
+
+    // 跨天重置：预置当天同日文件作哨兵；模拟到第二天保存同内容 -> 从裸 MMDD 重新开始，不覆盖旧日文件。
+    const crossToday = writeBytes(path.join(srcDir, '跨天内容_' + mmdd + '.aep'), 'TODAY-ONLY');
+    ctx.timeOffsetMs = tomorrow.getTime() - now.getTime();
+    setEdit(ui.etModule, '跨天内容');
+    ctx.onDialog = saveDialogHandler({ newName: '跨天内容' });
+    ui.btnSaveMajor.onClick();
+    const crossTomorrow = path.join(srcDir, '跨天内容_' + tomorrowMmdd + '.aep');
+    check(fs.existsSync(crossTomorrow), '跨天保存使用新 MMDD 裸日期: ' + crossTomorrow);
+    check(fs.readFileSync(crossToday, 'utf8') === 'TODAY-ONLY', '跨天保存不覆盖前一天文件');
+    check(badgeText(ctx).indexOf('跨天内容_' + tomorrowMmdd + '.aep') !== -1, '跨天徽标显示新 MMDD: ' + badgeText(ctx));
+    ctx.timeOffsetMs = 0;
+
+    // 目录隔离：同内容在同日另存测试草稿，草稿目录从裸日期独立开始（不被主目录 _2 影响）。
+    setEdit(ui.etModule, '基地边缘测试');
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveDraft.onClick();
+    const draftFile = path.join(draftDir, '基地边缘测试_' + mmdd + '.aep');
+    check(fs.existsSync(draftFile), '草稿独立目录简洁文件: ' + draftFile);
+    check(!fs.existsSync(path.join(draftDir, '基地边缘测试_' + mmdd + '_2.aep')), '草稿目录序号独立不沿用主目录');
+    check(badgeText(ctx).indexOf('【已保存 · 测试草稿】') === 0 && badgeText(ctx).indexOf('基地边缘测试_' + mmdd + '.aep') !== -1, '简洁草稿徽标: ' + badgeText(ctx));
+    check(feedbackText(ctx).indexOf('【已保存工程 · 测试草稿】') === 0 && feedbackText(ctx).indexOf('00_测试草稿') !== -1, '简洁草稿反馈: ' + feedbackText(ctx));
+    check(fs.readFileSync(simple1, 'utf8') === firstBytes, '草稿保存不影响主目录已有文件');
+
+    // 手动内容保留 + 前缀剥离 + 粘贴标准模板只取内容 + 非法字符清理。
+    const manualCases = [
+        { raw: '客户A精修', expect: '客户A精修', prefix: '' },
+        { raw: 'KHXM_前缀内容', expect: '前缀内容', prefix: '_' },
+        { raw: 'KHXM_AE_模板内容_V01_张三', expect: '模板内容', prefix: '_' },
+        { raw: '新/内容', expect: '新_内容', prefix: '_' }
+    ];
+    for (const mc of manualCases) {
+        setEdit(ui.etModule, mc.raw);
+        let initName = '';
+        ctx.onDialog = saveDialogHandler({
+            onOpen: function (dlg, et) { initName = et.text; }
+        });
+        ui.btnSaveMajor.onClick();
+        const fp = path.join(srcDir, mc.expect + '_' + mmdd + '.aep');
+        check(initName === mc.raw, '对话框初始保留手填输入: ' + initName);
+        check(fs.existsSync(fp), '手动/前缀/模板内容文件落盘: ' + fp);
+        check(fs.readFileSync(fp, 'utf8') === 'fake-aep', '手动内容文件写入成功: ' + fp);
+        check(ui.etModule.text === mc.expect, '保存后字段同步清理结果: ' + ui.etModule.text);
+        check(path.basename(fp).indexOf('KHXM') === -1 && path.basename(fp).indexOf('_V01') === -1, '落盘名不含前缀/标准版本: ' + path.basename(fp));
+    }
+    check(fs.readFileSync(initialAep, 'utf8') === 'OLD-STANDARD', '多次保存后原有文件保持原样');
+
+    // 旧标准 _V01 工程兼容：识别内容名，再保存时按简洁命名生成新文件（不覆盖旧标准文件）。
+    const oldStandard = writeBytes(path.join(srcDir, 'KHXM_AE_旧工程_V03_张三.aep'), 'OLD-V03');
+    openDoc(ctx, oldStandard, '旧工程合成');
+    ui.btnRefresh.onClick();
+    check(ui.etModule.text === '旧工程', '旧标准 _V03 工程内容识别: ' + ui.etModule.text);
+    check(badgeText(ctx).indexOf('【已保存 · V03】') === 0, '旧标准工程徽标 V03: ' + badgeText(ctx));
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveMajor.onClick();
+    const legacySimple = path.join(srcDir, '旧工程_' + mmdd + '.aep');
+    check(fs.existsSync(legacySimple), '旧标准工程保存为简洁名: ' + legacySimple);
+    check(fs.readFileSync(oldStandard, 'utf8') === 'OLD-V03', '旧标准文件不被覆盖');
+    check(badgeText(ctx).indexOf('【已保存 · 简洁】') === 0 && badgeText(ctx).indexOf('旧工程_' + mmdd + '.aep') !== -1, '旧标准工程另存后简洁徽标: ' + badgeText(ctx));
+
+    // 产出简洁命名：手动渲染名去前缀；默认无覆盖冲突时 动画_MMDD.mp4。
+    setEdit(ui.etRenderName, 'KHXM_动画');
+    let renderMeta = {};
+    ctx.onDialog = saveDialogHandler({
+        okText: '写入队列',
+        onOpen: function (dlg, et) {
+            renderMeta = { initial: et.text, text: dialogTextContent(dlg) };
+        }
+    });
+    ui.btnRenDraft.onClick();
+    const render1 = path.join(renderDir, '动画_' + mmdd + '.mp4');
+    check(renderMeta.initial === 'KHXM_动画', '输出对话框初始保留手填渲染名: ' + renderMeta.initial);
+    check(renderMeta.text.indexOf('文件名：动画_' + mmdd + '.mp4') !== -1, '输出对话框预览简洁文件名: ' + renderMeta.text);
+    check(renderMeta.text.indexOf('简洁命名：内容名_MMDD') !== -1 && renderMeta.text.indexOf('扩展名以 AE 输出模块为准') !== -1, '输出简洁提示: ' + renderMeta.text);
+    check(ctx.renderQueue.length === 1, '简洁输出队列写入一次: ' + ctx.renderQueue.length);
+    check(ctx.renderQueue[0].om._file && path.basename(resolveNative(ctx.renderQueue[0].om._file.fsName)) === '动画_' + mmdd + '.mp4', '简洁输出路径文件名: ' + (ctx.renderQueue[0].om._file && ctx.renderQueue[0].om._file.fsName));
+    check(ui.etRenderName.text === '动画', '输出后字段同步内容名: ' + ui.etRenderName.text);
+    check(feedbackText(ctx).indexOf('【已加入渲染队列】') === 0 && feedbackText(ctx).indexOf('动画_' + mmdd + '.mp4') !== -1, '简洁输出反馈: ' + feedbackText(ctx));
+    check(feedbackText(ctx).indexOf('06_AE渲染输出\\01_测试小样') !== -1, '简洁输出反馈目录: ' + feedbackText(ctx));
+    check(path.basename(render1).indexOf('KHXM') === -1 && path.basename(render1).indexOf('1080p') === -1 && path.basename(render1).indexOf('_V') === -1, '简洁输出不带前缀/分辨率/版本');
+
+    // 已有产出文件时再输出同内容 -> _2.mp4，且原文件不被覆盖。
+    writeBytes(render1, 'RENDER-EXISTING');
+    ctx.onDialog = saveDialogHandler({ okText: '写入队列' });
+    ui.btnRenDraft.onClick();
+    const render2 = path.join(renderDir, '动画_' + mmdd + '_2.mp4');
+    check(ctx.renderQueue.length === 2, '第二次输出加入队列: ' + ctx.renderQueue.length);
+    check(ctx.renderQueue[1].om._file && path.basename(resolveNative(ctx.renderQueue[1].om._file.fsName)) === '动画_' + mmdd + '_2.mp4', '已有产出后递增 _2: ' + (ctx.renderQueue[1].om._file && ctx.renderQueue[1].om._file.fsName));
+    check(feedbackText(ctx).indexOf('动画_' + mmdd + '_2.mp4') !== -1, '递增输出反馈 _2: ' + feedbackText(ctx));
+    check(fs.readFileSync(render1, 'utf8') === 'RENDER-EXISTING', '已有产出文件不被覆盖');
+    check(!fs.existsSync(render2), '输出队列解析不提前创建产出文件（序号仍继续）');
+
+    // 不同产出目录独立：整片最终交付目录同名内容仍从裸日期开始。
+    setEdit(ui.etRenderName, '动画');
+    ctx.onDialog = saveDialogHandler({ okText: '写入队列' });
+    ui.btnRenFinal.onClick();
+    check(ctx.renderQueue.length === 3, '最终交付输出入队: ' + ctx.renderQueue.length);
+    const finalPath = ctx.renderQueue[2].om._file ? ctx.renderQueue[2].om._file.fsName : '';
+    check(path.basename(resolveNative(finalPath)) === '动画_' + mmdd + '.mp4', '不同产出目录独立裸日期: ' + finalPath);
+    check(finalPath.indexOf('06_EXPORT输出成片') !== -1, '最终交付目录按规则: ' + finalPath);
+    check(feedbackText(ctx).indexOf('动画_' + mmdd + '.mp4') !== -1, '最终交付简洁反馈: ' + feedbackText(ctx));
+}
+
+// ============================================================================
+// Test 7: 命名双模式 —— 工程/产出四种开关组合（简洁×简洁、标准×标准、简洁×标准、标准×简洁）
+// ============================================================================
+function testAeNamingFourCombinations() {
+    const mmdd = todayMmddOf(new RealDate());
+    const combos = [
+        { tag: 'SS', eng: 'simple', out: 'simple' },
+        { tag: 'TT', eng: 'standard', out: 'standard' },
+        { tag: 'ST', eng: 'simple', out: 'standard' },
+        { tag: 'TS', eng: 'standard', out: 'simple' }
+    ];
+    for (const combo of combos) {
+        const env = makeEnv('ae_naming_combo_' + combo.tag);
+        setNamingConfig(env, combo.eng, combo.out);
+        const srcDir = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+        const renderDir = path.join(env.proj, '03_AE合成工程', '06_AE渲染输出', '01_测试小样');
+        const initialAep = writeBytes(path.join(srcDir, 'KHXM_AE_原场景_V01_张三.aep'));
+        const ctx = createAeContext(env, initialAep, '原场景');
+        const ui = ctx.ui;
+        const engContent = '工程' + combo.tag + '内容';
+        const outContent = '产出' + combo.tag + '内容';
+
+        // 工程命名开关
+        setEdit(ui.etModule, engContent);
+        if (combo.eng === 'simple') {
+            check(ui.txtNamePreview.text.indexOf('下次保存（简洁命名）：' + engContent + '_' + mmdd + '.aep') !== -1, combo.tag + ' 工程简洁预览: ' + ui.txtNamePreview.text);
+        } else {
+            check(ui.txtNamePreview.text.indexOf('下次正式版：KHXM_AE_' + engContent + '_V01_张三.aep') !== -1, combo.tag + ' 工程标准预览: ' + ui.txtNamePreview.text);
+        }
+        let saveHint = '';
+        ctx.onDialog = saveDialogHandler({
+            onOpen: function (dlg) { saveHint = dialogTextContent(dlg); }
+        });
+        ui.btnSaveMajor.onClick();
+        if (combo.eng === 'simple') {
+            const simpleFile = path.join(srcDir, engContent + '_' + mmdd + '.aep');
+            const stdFile = path.join(srcDir, 'KHXM_AE_' + engContent + '_V01_张三.aep');
+            check(fs.existsSync(simpleFile), combo.tag + ' 工程简洁落盘: ' + simpleFile);
+            check(!fs.existsSync(stdFile), combo.tag + ' 工程简洁不应生成标准名');
+            check(saveHint.indexOf('文件名：' + engContent + '_' + mmdd + '.aep') !== -1 && saveHint.indexOf('简洁命名：内容名_MMDD') !== -1, combo.tag + ' 工程简洁对话框: ' + saveHint);
+            check(feedbackText(ctx).indexOf('【已保存工程 · 正式版 (V+1)】') === 0 && feedbackText(ctx).indexOf(engContent + '_' + mmdd + '.aep') !== -1, combo.tag + ' 工程简洁反馈: ' + feedbackText(ctx));
+        } else {
+            const stdFile = path.join(srcDir, 'KHXM_AE_' + engContent + '_V01_张三.aep');
+            const simpleFile = path.join(srcDir, engContent + '_' + mmdd + '.aep');
+            check(fs.existsSync(stdFile), combo.tag + ' 工程标准落盘: ' + stdFile);
+            check(!fs.existsSync(simpleFile), combo.tag + ' 工程标准不应生成简洁名');
+            check(saveHint.indexOf('文件名：KHXM_AE_' + engContent + '_V01_张三.aep') !== -1 && saveHint.indexOf('版本号由保存按钮自动计算') !== -1, combo.tag + ' 工程标准对话框: ' + saveHint);
+            check(feedbackText(ctx).indexOf('【已保存工程 · 正式版 (V+1)】') === 0 && feedbackText(ctx).indexOf('KHXM_AE_' + engContent + '_V01_张三.aep') !== -1, combo.tag + ' 工程标准反馈: ' + feedbackText(ctx));
+        }
+
+        // 产出命名开关
+        setEdit(ui.etRenderName, outContent);
+        let renderHint = '';
+        ctx.onDialog = saveDialogHandler({
+            okText: '写入队列',
+            onOpen: function (dlg) { renderHint = dialogTextContent(dlg); }
+        });
+        ui.btnRenDraft.onClick();
+        const outPath = ctx.renderQueue[0] && ctx.renderQueue[0].om._file ? ctx.renderQueue[0].om._file.fsName : '';
+        const outBase = outPath ? path.basename(resolveNative(outPath)) : '';
+        if (combo.out === 'simple') {
+            const expected = outContent + '_' + mmdd + '.mp4';
+            check(outBase === expected, combo.tag + ' 产出简洁文件名: ' + outBase);
+            check(!fs.existsSync(path.join(renderDir, 'KHXM_' + outContent + '_' + TODAY + '_01_1080p.mp4')), combo.tag + ' 产出简洁不应生成标准名');
+            check(renderHint.indexOf('文件名：' + expected) !== -1 && renderHint.indexOf('简洁命名：内容名_MMDD') !== -1, combo.tag + ' 产出简洁对话框: ' + renderHint);
+            check(feedbackText(ctx).indexOf(expected) !== -1, combo.tag + ' 产出简洁反馈: ' + feedbackText(ctx));
+        } else {
+            const expected = 'KHXM_' + outContent + '_' + TODAY + '_01_1080p.mp4';
+            check(outBase === expected, combo.tag + ' 产出标准文件名: ' + outBase);
+            check(!fs.existsSync(path.join(renderDir, outContent + '_' + mmdd + '.mp4')), combo.tag + ' 产出标准不应生成简洁名');
+            check(renderHint.indexOf('文件名：' + expected) !== -1 && renderHint.indexOf('输出文件名会自动拼接日期、序号、分辨率') !== -1, combo.tag + ' 产出标准对话框: ' + renderHint);
+            check(feedbackText(ctx).indexOf(expected) !== -1, combo.tag + ' 产出标准反馈: ' + feedbackText(ctx));
+        }
+    }
+}
+
+// ============================================================================
+// Test 8: 命名开关立即生效（无需重开面板），只影响之后的保存/输出，不改已有文件
+// ============================================================================
+function testAeNamingSwitchTakesEffectImmediately() {
+    const env = makeEnv('ae_naming_switch');
+    setNamingConfig(env, undefined, undefined); // 缺省简洁
+    const srcDir = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const renderDir = path.join(env.proj, '03_AE合成工程', '06_AE渲染输出', '01_测试小样');
+    const initialAep = writeBytes(path.join(srcDir, 'KHXM_AE_原场景_V01_张三.aep'));
+    const ctx = createAeContext(env, initialAep, '原场景');
+    const ui = ctx.ui;
+    const mmdd = todayMmddOf(new RealDate());
+
+    // 起始简洁：保存/输出为简洁名。
+    setEdit(ui.etModule, '切换内容');
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveMajor.onClick();
+    const simpleFile = path.join(srcDir, '切换内容_' + mmdd + '.aep');
+    check(fs.existsSync(simpleFile), '切换前简洁工程已生成: ' + simpleFile);
+    setEdit(ui.etRenderName, '切换产出');
+    ctx.onDialog = saveDialogHandler({ okText: '写入队列' });
+    ui.btnRenDraft.onClick();
+    check(path.basename(resolveNative(ctx.renderQueue[0].om._file.fsName)) === '切换产出_' + mmdd + '.mp4', '切换前简洁产出已入队');
+    writeBytes(path.join(renderDir, '切换产出_' + mmdd + '.mp4'), 'RENDER-1');
+
+    // 只切工程开关 -> 标准：产出开关仍简洁；刷新后预览立即变标准，旧简洁文件保留。
+    setNamingConfig(env, 'standard', 'simple');
+    ui.btnRefresh.onClick();
+    check(ui.txtNamePreview.text.indexOf('下次正式版：KHXM_AE_切换内容_V01_张三.aep') !== -1, '切工程标准后预览立即生效: ' + ui.txtNamePreview.text);
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveMajor.onClick();
+    const stdFile = path.join(srcDir, 'KHXM_AE_切换内容_V01_张三.aep');
+    check(fs.existsSync(stdFile), '切工程标准后保存生成标准名: ' + stdFile);
+    check(fs.existsSync(simpleFile), '切换模式不改名已有简洁文件: ' + simpleFile);
+    setEdit(ui.etRenderName, '切换产出');
+    ctx.onDialog = saveDialogHandler({ okText: '写入队列' });
+    ui.btnRenDraft.onClick();
+    check(path.basename(resolveNative(ctx.renderQueue[1].om._file.fsName)) === '切换产出_' + mmdd + '_2.mp4', '仅切工程开关时产出仍保持简洁并递增: ' + ctx.renderQueue[1].om._file.fsName);
+    writeBytes(path.join(renderDir, '切换产出_' + mmdd + '_2.mp4'), 'RENDER-2');
+
+    // 再切产出开关 -> 标准：工程/产出均为标准；新输出为标准模板。
+    setNamingConfig(env, 'standard', 'standard');
+    setEdit(ui.etRenderName, '切换产出');
+    let hint2 = '';
+    ctx.onDialog = saveDialogHandler({ okText: '写入队列', onOpen: function (dlg) { hint2 = dialogTextContent(dlg); } });
+    ui.btnRenDraft.onClick();
+    const stdRender = 'KHXM_切换产出_' + TODAY + '_01_1080p.mp4';
+    check(path.basename(resolveNative(ctx.renderQueue[2].om._file.fsName)) === stdRender, '切产出标准后立即输出标准名: ' + ctx.renderQueue[2].om._file.fsName);
+    check(hint2.indexOf('输出文件名会自动拼接日期、序号、分辨率') !== -1, '切产出标准后提示更新: ' + hint2);
+
+    // 只切产出回简洁、工程保持标准：保存仍标准，输出简洁。
+    setNamingConfig(env, 'standard', 'simple');
+    ui.btnRefresh.onClick();
+    check(ui.txtNamePreview.text.indexOf('下次正式版：KHXM_AE_切换内容_V02_张三.aep') !== -1, '仅切产出时工程预览保持标准并递增下一版本: ' + ui.txtNamePreview.text);
+    setEdit(ui.etRenderName, '切换产出');
+    ctx.onDialog = saveDialogHandler({ okText: '写入队列' });
+    ui.btnRenDraft.onClick();
+    check(path.basename(resolveNative(ctx.renderQueue[3].om._file.fsName)) === '切换产出_' + mmdd + '_3.mp4', '切产出简洁后输出简洁并递增: ' + ctx.renderQueue[3].om._file.fsName);
+}
+
 // ============================================================================
 // Runner
 // ============================================================================
@@ -1142,7 +1475,10 @@ const TESTS = [
     ['ae recent-save confirm + double-click', testAeRecentSaveConfirmAndDoubleClick],
     ['ae badge states', testAeBadgeStates],
     ['ae failure feedback + notes + render fallback', testAeFailureAndNotes],
-    ['ae text-only status + percent/space filename', testAeTextOnlyStatusAndPercentFilename]
+    ['ae text-only status + percent/space filename', testAeTextOnlyStatusAndPercentFilename],
+    ['ae naming dual-mode default simple + increment/cross-day/dir/manual/legacy/output', testAeNamingDefaultSimpleMode],
+    ['ae naming four engineering/output switch combinations', testAeNamingFourCombinations],
+    ['ae naming switch takes effect immediately', testAeNamingSwitchTakesEffectImmediately]
 ];
 
 let failed = 0;
