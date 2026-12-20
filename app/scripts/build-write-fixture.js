@@ -182,6 +182,24 @@ function buildLedger() {
   /* 手动画外补记（台账独有） */
   const manualRel = '07_其他输出/手动画外小样.mp4';
   writeBytes(`${p101}/${manualRel}`, 400);
+  /* 同路径重复确认：同一输出文件被两次 confirmed 输出事件记录（相隔 >60s，不同来源版本） */
+  const dupFinalRel = '06_EXPORT输出成片/03_FINAL最终交付版/星河汽车_重复确认_1080p.mp4';
+  writeBytes(`${p101}/${dupFinalRel}`, 900);
+  /* 同序列目录 + 前缀重复确认：同一组序列帧被两次 confirmed 输出事件记录（相隔 >60s，不同来源版本） */
+  const dupSeqDir = '04_CG三维工程/03_CG渲染输出/CG镜头_重复确认';
+  const dupSeqPrefix = 'CG镜头_重复确认_';
+  const dupSeqFrames = [
+    { name: dupSeqPrefix + '0001.png', size: 110 },
+    { name: dupSeqPrefix + '0002.png', size: 220 },
+    { name: dupSeqPrefix + '0003.png', size: 330 }
+  ];
+  for (const fr of dupSeqFrames) writeBytes(`${p101}/${dupSeqDir}/${fr.name}`, fr.size, now - 3500);
+  const dupSeqStat = { size: 660, mtimeMs: fileStat(`${p101}/${dupSeqDir}/${dupSeqFrames[2].name}`).mtimeMs };
+  const dupSeqProduced = {
+    kind: 'sequence', dir: dupSeqDir, prefix: dupSeqPrefix, ext: 'png', frameCount: 3,
+    size: dupSeqStat.size, first: dupSeqFrames[0].name, last: dupSeqFrames[2].name,
+    mtimeMs: dupSeqStat.mtimeMs, fp: { size: dupSeqStat.size, mtimeMs: dupSeqStat.mtimeMs }
+  };
   /* 过期 pending（文件早于 at-5s）：保持 pending 不显示 */
   const staleRel = '05_其他输出/旧文件_未确认.mp4';
   writeBytes(`${p101}/${staleRel}`, 120, now - 120000);
@@ -197,6 +215,10 @@ function buildLedger() {
   const sCg2Id = idOf(now, 'c4d', 'cgpend01');
   const mManId = idOf(now - 240000, 'desktop', 'manual01');
   const fMissId = idOf(now - 230000, 'desktop', 'missing01');
+  const dFileOldId = idOf(now - 260000, 'ae', 'dupfileold');
+  const dFileNewId = idOf(now - 170000, 'ae', 'dupfilenew');
+  const dSeqOldId = idOf(now - 220000, 'c4d', 'dupseqold');
+  const dSeqNewId = idOf(now - 130000, 'c4d', 'dupseqnew');
 
   const baseFinal = mkEvent({
     id: oFinalId, at: now - 300000, type: 'output', host: 'ae',
@@ -280,6 +302,36 @@ function buildLedger() {
       action: 'manual', state: 'confirmed', namingMode: 'standard', source: null,
       produced: { kind: 'file', relPath: '07_其他输出/已删除产出.mp4', ext: 'mp4' },
       status: '', note: '', linkedBy: ''
+    }))
+  );
+  lines101.push(
+    /* 同路径重复确认：旧记录（V04 / 进行中）先写入，新记录（V05 / 定稿）后写入，相隔 90s */
+    JSON.stringify(mkEvent({
+      id: dFileOldId, at: now - 260000, type: 'output', host: 'ae',
+      action: 'film_final', state: 'confirmed', namingMode: 'standard',
+      source: { relPath: aeRel, kind: 'AE', contentName: '品牌TVC', version: 'V04' },
+      produced: producedFile(p101, dupFinalRel),
+      status: 'in_progress', note: '重复确认旧记录', linkedBy: 'auto'
+    })),
+    JSON.stringify(mkEvent({
+      id: dFileNewId, at: now - 170000, type: 'output', host: 'ae',
+      action: 'film_final', state: 'confirmed', namingMode: 'standard',
+      source: { relPath: aeRel, kind: 'AE', contentName: '品牌TVC', version: 'V05' },
+      produced: producedFile(p101, dupFinalRel),
+      status: 'final', note: '重复确认新记录', linkedBy: 'auto'
+    })),
+    /* 同 dir + prefix 序列重复确认：旧记录（V02 / 定稿）先写入，新记录（V03 / 进行中）后写入，相隔 90s */
+    JSON.stringify(mkEvent({
+      id: dSeqOldId, at: now - 220000, type: 'output', host: 'c4d',
+      action: 'cg_render', state: 'confirmed', namingMode: 'standard',
+      source: { relPath: c4dRel, kind: 'C4D', contentName: '车漆灯光', version: 'V02' },
+      produced: dupSeqProduced, status: 'final', note: '旧序列重复记录', linkedBy: 'auto'
+    })),
+    JSON.stringify(mkEvent({
+      id: dSeqNewId, at: now - 130000, type: 'output', host: 'c4d',
+      action: 'cg_render', state: 'confirmed', namingMode: 'standard',
+      source: { relPath: c4dRel, kind: 'C4D', contentName: '车漆灯光', version: 'V03' },
+      produced: dupSeqProduced, status: 'in_progress', note: '新序列重复记录', linkedBy: 'auto'
     })),
     /* 容错行（应被跳过并计数，不破坏后续行） */
     '',
@@ -334,8 +386,8 @@ function buildLedger() {
   write('__fixture_meta.json', JSON.stringify({
     builtAt: now,
     p101, p102, pNon,
-    ids: { oFinalId, oReviewId, pAeId, pOldId, sCg1Id, sCg2Id, mManId, fMissId, sOutId, nonLedgerId },
-    rels: { aeRel, aeDraftRel, c4dRel, prRel, finalRel, reviewRel, draftRel, cgDir, cgPrefix, manualRel, staleRel, sAeRel, sOutRel, nonAeRel, nonOutRel },
+    ids: { oFinalId, oReviewId, pAeId, pOldId, sCg1Id, sCg2Id, mManId, fMissId, sOutId, nonLedgerId, dFileOldId, dFileNewId, dSeqOldId, dSeqNewId },
+    rels: { aeRel, aeDraftRel, c4dRel, prRel, finalRel, reviewRel, draftRel, cgDir, cgPrefix, manualRel, staleRel, sAeRel, sOutRel, nonAeRel, nonOutRel, dupFinalRel, dupSeqDir, dupSeqPrefix },
     pendingCreate: {
       pAeRel: '06_EXPORT输出成片/03_FINAL最终交付版/待确认_小样.mp4',
       pCgDir: '04_CG三维工程/03_CG渲染输出/CG镜头_待确认',

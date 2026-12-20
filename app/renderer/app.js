@@ -4561,6 +4561,8 @@ document.addEventListener('keydown', function(e){
   }
   if (S.obOpen) return;
   if (S.linkPicker) {
+    // 中文输入法组合期间方向键 / Esc / Enter 均交给输入法处理，避免误移动高亮或关闭选择器。
+    if (e.isComposing || e.keyCode === 229 || S.linkPickComposing) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       if (!S.linkPicker.busy) closeLinkPicker();

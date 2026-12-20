@@ -1861,12 +1861,14 @@ async function runRegression(ctx) {
         '台账坏行/无效/重复 id/语义重复/orphan update 被容错跳过并计数', JSON.stringify(iss));
       check(ledgerLinesOf(p101).length === p101Before, '初始详情读取（pending 未落盘）不追加台账', ledgerLinesOf(p101).length + ' vs ' + p101Before);
       const outs101 = (d101a && d101a.outputs) || [];
-      check(outs101.length === 5, 'P101 产出 5 行（扫描 3 + 台账序列 1 + 手动补记 1；缺失/待确认不列出）', outs101.map(o => o.name + ':' + o.kind + ':' + o.category).join(' | '));
+      check(outs101.length === 7, 'P101 产出 7 行（扫描 4 + 台账序列 2 + 手动补记 1；同路径/同序列重复确认各只留 1 行）', outs101.map(o => o.name + ':' + o.kind + ':' + o.category).join(' | '));
       const oFinal = byKey(outs101, fullIn(p101, rels.finalRel));
       const oReview = byKey(outs101, fullIn(p101, rels.reviewRel));
       const oDraft = byKey(outs101, fullIn(p101, rels.draftRel));
       const oCg = byKey(outs101, 'ledger:' + ids.sCg1Id);
       const oManual = byKey(outs101, 'ledger:' + ids.mManId);
+      const oDupFile = byKey(outs101, fullIn(p101, rels.dupFinalRel));
+      const oDupSeq = byKey(outs101, 'ledger:' + ids.dSeqNewId);
       check(!!oFinal && !!oFinal.source && oFinal.source.displayName === '品牌TVC' && oFinal.source.version === 'V04' && oFinal.source.linkedBy === 'auto' && oFinal.source.exists === true,
         '已关联终稿显示来源名+版本（自动）', oFinal && JSON.stringify(oFinal.source));
       check(!!oFinal && oFinal.ledgerId === ids.oFinalId && oFinal.ledgerState === 'confirmed' && oFinal.status === 'final' && oFinal.note === '台账备注：终稿' && oFinal.category === 'FINAL',
@@ -1880,10 +1882,23 @@ async function runRegression(ctx) {
         '已确认 CG 序列归并整行：3 帧 / 600 B / 来源 车漆灯光 · V02 / CG 渲染 / 进行中', oCg && JSON.stringify({ n: oCg.name, fc: oCg.frameCount, sz: oCg.size, st: oCg.status }));
       check(!!oManual && oManual.name === '手动画外小样.mp4' && !!oManual.source && oManual.source.displayName === '品牌TVC' && oManual.linkedBy === 'manual',
         '台账独有手动补记产出列出并显示来源', oManual && JSON.stringify({ name: oManual.name, linkedBy: oManual.linkedBy }));
+      check(!!oDupFile && oDupFile.ledgerId === ids.dFileNewId && !!oDupFile.source && oDupFile.source.displayName === '品牌TVC' && oDupFile.source.version === 'V05' &&
+        oDupFile.status === 'final' && oDupFile.note === '重复确认新记录' && oDupFile.category === 'FINAL' &&
+        outs101.filter(o => o.fullPath === fullIn(p101, rels.dupFinalRel)).length === 1 &&
+        !outs101.some(o => o.ledgerId === ids.dFileOldId || o.key === 'ledger:' + ids.dFileOldId),
+        '同路径重复确认文件只合并 1 行且取最新来源/状态/备注，旧记录不列出',
+        oDupFile && JSON.stringify({ lid: oDupFile.ledgerId, src: oDupFile.source && { d: oDupFile.source.displayName, v: oDupFile.source.version }, st: oDupFile.status, n: oDupFile.note, same: outs101.filter(o => o.fullPath === fullIn(p101, rels.dupFinalRel)).length }));
+      check(!!oDupSeq && oDupSeq.kind === 'sequence' && oDupSeq.name === rels.dupSeqPrefix + '<帧号>' && oDupSeq.frameCount === 3 && oDupSeq.size === 660 && oDupSeq.category === 'CG' &&
+        oDupSeq.ledgerId === ids.dSeqNewId && !!oDupSeq.source && oDupSeq.source.displayName === '车漆灯光' && oDupSeq.source.version === 'V03' &&
+        oDupSeq.status === 'in_progress' && oDupSeq.note === '新序列重复记录' &&
+        outs101.filter(o => o.name === rels.dupSeqPrefix + '<帧号>').length === 1 &&
+        !outs101.some(o => o.ledgerId === ids.dSeqOldId || o.key === 'ledger:' + ids.dSeqOldId),
+        '同 dir+prefix 序列重复确认只合并 1 行且取最新来源/状态/备注，旧记录不列出',
+        oDupSeq && JSON.stringify({ lid: oDupSeq.ledgerId, n: oDupSeq.name, fc: oDupSeq.frameCount, sz: oDupSeq.size, src: oDupSeq.source && { d: oDupSeq.source.displayName, v: oDupSeq.source.version }, st: oDupSeq.status, same: outs101.filter(o => o.name === rels.dupSeqPrefix + '<帧号>').length }));
       check(!outs101.some(o => o.name === '已删除产出.mp4' || o.name === '待确认_小样.mp4' || o.name === '旧文件_未确认.mp4' || o.name === 'CG镜头_待确认_<帧号>'),
         '缺失文件、未确认 pending、过期 pending 均不列出', outs101.map(o => o.name).join(' | '));
-      check(!!d101a && !!d101a.stats && !!d101a.stats.outCats && d101a.stats.outCats.CG === 1 && d101a.stats.outCats.FINAL === 1 && d101a.stats.outCats.REVIEW === 1 && d101a.stats.outCats.DRAFT === 2,
-        '产出统计含 CG:1，既有 DRAFT/REVIEW/FINAL 不变', JSON.stringify(d101a && d101a.stats && d101a.stats.outCats));
+      check(!!d101a && !!d101a.stats && !!d101a.stats.outCats && d101a.stats.outCats.CG === 2 && d101a.stats.outCats.FINAL === 2 && d101a.stats.outCats.REVIEW === 1 && d101a.stats.outCats.DRAFT === 2,
+        '产出统计含 CG:2 / FINAL:2，既有 REVIEW/DRAFT 不变', JSON.stringify(d101a && d101a.stats && d101a.stats.outCats));
 
       const d102 = await detailOf(p102);
       const o102 = d102 && (d102.outputs || [])[0];
@@ -1917,16 +1932,18 @@ async function runRegression(ctx) {
       const chips101 = await js('window.__pst.outCatChips()');
       const chipKeys = chips101.map(c => c.key);
       const chipCg = chips101.filter(c => c.key === 'CG')[0] || {};
-      check(chipKeys.join(',') === 'all,DRAFT,REVIEW,FINAL,POSTER,CG' && /CG渲染/.test(String(chipCg.text || '')) && /1$/.test(String(chipCg.text || '').replace(/\s+/g, '')),
-        '产出分类 chips 保持 4 类并在有 CG 时追加「CG渲染 1」', JSON.stringify(chips101));
+      check(chipKeys.join(',') === 'all,DRAFT,REVIEW,FINAL,POSTER,CG' && /CG渲染/.test(String(chipCg.text || '')) && /2$/.test(String(chipCg.text || '').replace(/\s+/g, '')),
+        '产出分类 chips 保持 4 类并在有 CG 时追加「CG渲染 2」', JSON.stringify(chips101));
       const rows101 = await js('window.__pst.outputRowSourceLines()');
-      check(rows101.length === 5, '产出页渲染 5 行', rows101.length);
+      check(rows101.length === 7, '产出页渲染 7 行', rows101.length);
       const rowOf = (lines, key) => lines.filter(r => r.key === key)[0] || null;
       const rowFinal = rowOf(rows101, fullIn(p101, rels.finalRel));
       const rowReview = rowOf(rows101, fullIn(p101, rels.reviewRel));
       const rowDraft = rowOf(rows101, fullIn(p101, rels.draftRel));
       const rowCg = rowOf(rows101, 'ledger:' + ids.sCg1Id);
       const rowManual = rowOf(rows101, 'ledger:' + ids.mManId);
+      const rowDupFile = rowOf(rows101, fullIn(p101, rels.dupFinalRel));
+      const rowDupSeq = rowOf(rows101, 'ledger:' + ids.dSeqNewId);
       check(!!rowFinal && rowFinal.name === '星河汽车_VF_1080p.mp4' && rowFinal.text === '来源：品牌TVC · V04' && !rowFinal.manual && rowFinal.cls.indexOf('is-unlinked') < 0 && rowFinal.title === rels.aeRel,
         '终稿行第二行显示「来源：品牌TVC · V04」，title 为来源相对路径', rowFinal && JSON.stringify({ t: rowFinal.text, title: rowFinal.title }));
       check(!!rowReview && rowReview.text === '来源：品牌TVC · V04', '审片版行显示来源', rowReview && rowReview.text);
@@ -1936,14 +1953,21 @@ async function runRegression(ctx) {
         'CG 序列行显示 3 帧、来源 车漆灯光 · V02、用途 CG 渲染', rowCg && JSON.stringify({ n: rowCg.name, m: rowCg.seqMeta, u: rowCg.use, t: rowCg.text }));
       check(!!rowManual && rowManual.text === '来源：品牌TVC · V04' && rowManual.manual === true,
         '手动补记行来源带「手动」徽标', rowManual && JSON.stringify({ t: rowManual.text, m: rowManual.manual }));
+      check(!!rowDupFile && rowDupFile.name === '星河汽车_重复确认_1080p.mp4' && rowDupFile.text === '来源：品牌TVC · V05' && !rowDupFile.manual &&
+        rows101.filter(r => r.key === fullIn(p101, rels.dupFinalRel)).length === 1 && !rows101.some(r => r.key === 'ledger:' + ids.dFileOldId),
+        '同路径重复确认界面只显示 1 行且来源取最新（V05）', rowDupFile && JSON.stringify({ n: rowDupFile.name, t: rowDupFile.text, same: rows101.filter(r => r.key === fullIn(p101, rels.dupFinalRel)).length }));
+      check(!!rowDupSeq && rowDupSeq.name === rels.dupSeqPrefix + '<帧号>' && rowDupSeq.seqMeta === '3 帧' && rowDupSeq.text === '来源：车漆灯光 · V03' &&
+        rows101.filter(r => r.name === rels.dupSeqPrefix + '<帧号>').length === 1 && !rows101.some(r => r.key === 'ledger:' + ids.dSeqOldId),
+        '同序列目录重复确认界面只显示 1 行且来源取最新（V03）', rowDupSeq && JSON.stringify({ n: rowDupSeq.name, m: rowDupSeq.seqMeta, t: rowDupSeq.text, same: rows101.filter(r => r.name === rels.dupSeqPrefix + '<帧号>').length }));
       check(rows101.every(r => r.height >= 48 && r.height <= 64), '新增第二行后行高保持既有密度（无撑高）', rows101.map(r => r.height).join(','));
       const cellFit = await js('(function(){var out=[];var cs=document.querySelectorAll(".page-detail .orow-file");for(var i=0;i<cs.length;i++){out.push({sh:cs[i].scrollHeight,ch:cs[i].clientHeight});}return out;})()');
-      check(cellFit.length === 5 && cellFit.every(c => c.sh <= c.ch + 1), '产出文件格两行内容未纵向溢出', JSON.stringify(cellFit));
+      check(cellFit.length === 7 && cellFit.every(c => c.sh <= c.ch + 1), '产出文件格两行内容未纵向溢出', JSON.stringify(cellFit));
       await shot('ledger-rows.png');
       check(await click('.page-detail [data-ocat="CG"]'), '点击 CG渲染 分类筛选');
       await sleep(300);
       const rowsCgOnly = await js('window.__pst.outputRowSourceLines()');
-      check(rowsCgOnly.length === 1 && rowsCgOnly[0].key === 'ledger:' + ids.sCg1Id, 'CG 分类仅显示 CG 序列行', rowsCgOnly.map(r => r.name).join(' | '));
+      const cgKeys = rowsCgOnly.map(r => r.key).sort().join(',');
+      check(rowsCgOnly.length === 2 && cgKeys === ['ledger:' + ids.sCg1Id, 'ledger:' + ids.dSeqNewId].sort().join(','), 'CG 分类显示 2 行已确认序列（含重复确认合并行）', rowsCgOnly.map(r => r.name).join(' | '));
       check(await click('.page-detail [data-ocat="all"]'), '切回全部分类');
       await sleep(300);
 
@@ -2006,6 +2030,11 @@ async function runRegression(ctx) {
       check(!!pick0 && pick0.open === true && pick0.layerCount === 1 && pick0.items.length === 4 && !!pick0.focused && pick0.focused.id === 'linkpick-search' && pick0.confirmDisabled === false,
         '选择器列出 4 个工程文件并自动聚焦搜索框', JSON.stringify(pick0 && { n: pick0.items.length, f: pick0.focused }));
       check(!!pick0 && pick0.items[0].active === true && pick0.items.filter(it => it.active).length === 1, '默认高亮第 1 项', JSON.stringify(pick0 && pick0.items.map(it => it.active)));
+      const imeGuard = await js('(function(){var i=document.getElementById("linkpick-search");if(!i)return null;i.dispatchEvent(new CompositionEvent("compositionstart",{bubbles:true}));var down=new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true,cancelable:true});i.dispatchEvent(down);var esc=new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true});i.dispatchEvent(esc);i.dispatchEvent(new CompositionEvent("compositionend",{bubbles:true}));return {downPrevented:down.defaultPrevented,escPrevented:esc.defaultPrevented};})()');
+      await sleep(80);
+      const pickIme = await js('window.__pst.linkPickerInfo()');
+      check(!!imeGuard && imeGuard.downPrevented === false && imeGuard.escPrevented === false && !!pickIme && pickIme.open === true && pickIme.activeIndex === 0,
+        'IME 组合期间 ArrowDown/Escape 不拦截（不移动高亮、不关闭选择器）', JSON.stringify({ g: imeGuard, open: pickIme && pickIme.open, ai: pickIme && pickIme.activeIndex }));
       await js('(function(){var i=document.getElementById("linkpick-search");i.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true,cancelable:true}));return true;})()');
       await sleep(80);
       let pickNav = await js('window.__pst.linkPickerInfo()');
@@ -2116,7 +2145,7 @@ async function runRegression(ctx) {
       const rowPendSeq = byKey(dSeq1 && dSeq1.outputs, 'ledger:' + ids.sCg2Id);
       check(!!rowPendSeq && rowPendSeq.kind === 'sequence' && rowPendSeq.frameCount === 3 && rowPendSeq.size === 180 && rowPendSeq.category === 'CG' && !!rowPendSeq.source && rowPendSeq.source.displayName === '车漆灯光' && rowPendSeq.status === '',
         '确认后的 CG 序列归并成行并显示来源 车漆灯光', rowPendSeq && JSON.stringify({ fc: rowPendSeq.frameCount, sz: rowPendSeq.size, cat: rowPendSeq.category }));
-      check(!!dSeq1 && !!dSeq1.stats && !!dSeq1.stats.outCats && dSeq1.stats.outCats.CG === 2, '两行 CG 序列统计为 CG:2', dSeq1 && JSON.stringify(dSeq1.stats && dSeq1.stats.outCats));
+      check(!!dSeq1 && !!dSeq1.stats && !!dSeq1.stats.outCats && dSeq1.stats.outCats.CG === 3, '三行 CG 序列统计为 CG:3', dSeq1 && JSON.stringify(dSeq1.stats && dSeq1.stats.outCats));
       const beforeSeqAgain = ledgerLinesOf(p101).length;
       await detailOf(p101);
       check(ledgerLinesOf(p101).length === beforeSeqAgain, '已确认 pending 序列再次读取幂等', ledgerLinesOf(p101).length + ' vs ' + beforeSeqAgain);

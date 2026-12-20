@@ -2682,7 +2682,7 @@ def test_blender_ledger_save_render_events(bl_core, helper, fake_bpy):
     check_event_base(ev, "blender", "save", t0 - 2000, int(time.time() * 1000) + 2000)
     v02_rel = "04_CG三维工程/01_三维源工程/KHXM_CG_原场景_V02_张三.blend"
     check(ev.get("saveMode") == "major" and ev.get("namingMode") == "standard", "blender save 模式字段: %r" % ev)
-    check_source(ev.get("source"), src_rel, "Blender", "原场景", "V01")
+    check_source(ev.get("source"), src_rel, "BL", "原场景", "V01")
     check_produced_file(ev.get("produced"), proj, v02_rel, "blend", len(b"fake-blend"))
     check(ev.get("note") == "", "blender save note 为空: %r" % ev.get("note"))
     check(set(ev.keys()) == {"v", "id", "at", "type", "host", "saveMode", "namingMode", "source", "produced", "note"}, "blender save 字段集合: %r" % sorted(ev.keys()))
@@ -2706,7 +2706,7 @@ def test_blender_ledger_save_render_events(bl_core, helper, fake_bpy):
     ev2 = info["events"][1]
     check_event_base(ev2, "blender", "save", ev["at"] - 1000, int(time.time() * 1000) + 2000)
     v03_rel = "04_CG三维工程/01_三维源工程/KHXM_CG_原场景_V03_张三.blend"
-    check_source(ev2.get("source"), v02_rel, "Blender", "原场景", "V02")
+    check_source(ev2.get("source"), v02_rel, "BL", "原场景", "V02")
     check_produced_file(ev2.get("produced"), proj, v03_rel, "blend", len(b"fake-blend"))
     check(ev2.get("saveMode") == "major" and ev2.get("namingMode") == "standard", "第二次 blender save 模式字段: %r" % ev2)
 
@@ -2728,7 +2728,7 @@ def test_blender_ledger_save_render_events(bl_core, helper, fake_bpy):
     check(ctx.scene.render.filepath == os.path.join(dir3, "图渲染_01_"), "blender 标准渲染路径: %r" % ctx.scene.render.filepath)
     check(ev3.get("action") == "blender_render" and ev3.get("state") == "pending" and ev3.get("namingMode") == "standard", "blender output 字段: %r" % ev3)
     check(ev3.get("linkedBy") == "auto" and ev3.get("status") == "" and ev3.get("note") == "", "blender output 默认字段: %r" % ev3)
-    check_source(ev3.get("source"), v03_rel, "Blender", "原场景", "V03")
+    check_source(ev3.get("source"), v03_rel, "BL", "原场景", "V03")
     check(ev3.get("produced") == {"kind": "sequence", "dir": dir3_rel, "prefix": "图渲染_01_"}, "blender output produced: %r" % ev3.get("produced"))
     check(set(ev3.keys()) == {"v", "id", "at", "type", "host", "action", "state", "namingMode", "source", "produced", "status", "note", "linkedBy"}, "blender output 字段集合: %r" % sorted(ev3.keys()))
 
@@ -2741,7 +2741,7 @@ def test_blender_ledger_save_render_events(bl_core, helper, fake_bpy):
     ev4 = info["events"][3]
     dir4_rel = "04_CG三维工程/04_渲染序列_RENDER/%s_图渲染_02" % today8
     check(ev4.get("produced") == {"kind": "sequence", "dir": dir4_rel, "prefix": "图渲染_02_"}, "第二次 blender output produced: %r" % ev4.get("produced"))
-    check_source(ev4.get("source"), v03_rel, "Blender", "原场景", "V03")
+    check_source(ev4.get("source"), v03_rel, "BL", "原场景", "V03")
 
     # 无来源（未保存文档）渲染：路径写入成功、不写台账
     fake_bpy.data.filepath = ""
@@ -2802,7 +2802,7 @@ def test_blender_ledger_save_render_events(bl_core, helper, fake_bpy):
     evs1 = info_s["events"][0]
     check_event_base(evs1, "blender", "save", int(time.time() * 1000) - 10000, int(time.time() * 1000) + 2000)
     check(evs1.get("saveMode") == "major" and evs1.get("namingMode") == "simple", "简洁 save 模式字段: %r" % evs1)
-    check_source(evs1.get("source"), "04_CG三维工程/01_三维源工程/KHXM_CG_原场景_V01_张三.blend", "Blender", "原场景", "V01")
+    check_source(evs1.get("source"), "04_CG三维工程/01_三维源工程/KHXM_CG_原场景_V01_张三.blend", "BL", "原场景", "V01")
     check_produced_file(evs1.get("produced"), proj_s, simple_rel, "blend", len(b"fake-blend"))
 
     props_s.render_content = "KHXM_动画"
@@ -2816,7 +2816,7 @@ def test_blender_ledger_save_render_events(bl_core, helper, fake_bpy):
     check_event_base(evs2, "blender", "output", evs1["at"] - 1000, int(time.time() * 1000) + 2000)
     dir_s1_rel = "04_CG三维工程/04_渲染序列_RENDER/动画_%s" % mmdd
     check(evs2.get("action") == "blender_render" and evs2.get("state") == "pending" and evs2.get("namingMode") == "simple", "简洁 output 字段: %r" % evs2)
-    check_source(evs2.get("source"), simple_rel, "Blender", "基地边缘测试", "简洁")
+    check_source(evs2.get("source"), simple_rel, "BL", "基地边缘测试", "简洁")
     check(evs2.get("produced") == {"kind": "sequence", "dir": dir_s1_rel, "prefix": "动画_%s_" % mmdd}, "简洁 output produced: %r" % evs2.get("produced"))
 
     rops2 = helper.PST_OT_ApplyRenderPath()
@@ -2827,7 +2827,7 @@ def test_blender_ledger_save_render_events(bl_core, helper, fake_bpy):
     evs3 = info_s["events"][2]
     dir_s2_rel = "04_CG三维工程/04_渲染序列_RENDER/动画_%s_2" % mmdd
     check(evs3.get("produced") == {"kind": "sequence", "dir": dir_s2_rel, "prefix": "动画_%s_2_" % mmdd}, "第二次简洁 output produced: %r" % evs3.get("produced"))
-    check_source(evs3.get("source"), simple_rel, "Blender", "基地边缘测试", "简洁")
+    check_source(evs3.get("source"), simple_rel, "BL", "基地边缘测试", "简洁")
 
     # 简洁草稿保存：目录 00_测试草稿，source 当前简洁工程，namingMode simple
     props_s.save_mode = "draft"
@@ -2841,7 +2841,7 @@ def test_blender_ledger_save_render_events(bl_core, helper, fake_bpy):
     check_event_base(evs4, "blender", "save", evs3["at"] - 1000, int(time.time() * 1000) + 2000)
     draft_s_rel = "04_CG三维工程/01_三维源工程/00_测试草稿/草稿内容_%s.blend" % mmdd
     check(evs4.get("saveMode") == "draft" and evs4.get("namingMode") == "simple", "简洁草稿 save 模式字段: %r" % evs4)
-    check_source(evs4.get("source"), simple_rel, "Blender", "基地边缘测试", "简洁")
+    check_source(evs4.get("source"), simple_rel, "BL", "基地边缘测试", "简洁")
     check_produced_file(evs4.get("produced"), proj_s, draft_s_rel, "blend", len(b"fake-blend"))
 
     # ---------- 3) 混合开关：工程 standard / 产出 simple ----------
@@ -2868,7 +2868,7 @@ def test_blender_ledger_save_render_events(bl_core, helper, fake_bpy):
     check(info_m["events"][0].get("namingMode") == "standard" and info_m["events"][0].get("saveMode") == "major", "混合工程 standard: %r" % info_m["events"][0])
     check(info_m["events"][1].get("namingMode") == "simple" and info_m["events"][1].get("action") == "blender_render", "混合产出 simple: %r" % info_m["events"][1])
     check(info_m["events"][1].get("produced") == {"kind": "sequence", "dir": "04_CG三维工程/04_渲染序列_RENDER/混合输出_%s" % mmdd, "prefix": "混合输出_%s_" % mmdd}, "混合产出 produced: %r" % info_m["events"][1].get("produced"))
-    check_source(info_m["events"][1].get("source"), "04_CG三维工程/01_三维源工程/KHXM_CG_原场景_V02_张三.blend", "Blender", "原场景", "V02")
+    check_source(info_m["events"][1].get("source"), "04_CG三维工程/01_三维源工程/KHXM_CG_原场景_V02_张三.blend", "BL", "原场景", "V02")
 
     # ---------- 4) 保存失败：不写台账 ----------
     env_f = make_tool_env("bl_ledger_fail")
@@ -2982,7 +2982,7 @@ def test_blender_ledger_save_render_events(bl_core, helper, fake_bpy):
     new_files_b = [fn for fn in os.listdir(src_dir_b) if fn.endswith(".blend") and fn != "KHXM_CG_原场景_V01_张三.blend"]
     check(len(new_files_b) == 1, "目录名标准项目生成一个 V02 文件: %r" % new_files_b)
     b_rel = "04_CG三维工程/01_三维源工程/" + new_files_b[0]
-    check_source(info_b["events"][0].get("source"), "04_CG三维工程/01_三维源工程/KHXM_CG_原场景_V01_张三.blend", "Blender", "原场景", "V01")
+    check_source(info_b["events"][0].get("source"), "04_CG三维工程/01_三维源工程/KHXM_CG_原场景_V01_张三.blend", "BL", "原场景", "V01")
     check_produced_file(info_b["events"][0].get("produced"), proj_b, b_rel, "blend", len(b"fake-blend"))
 
 

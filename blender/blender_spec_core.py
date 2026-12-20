@@ -910,7 +910,7 @@ def _ledger_source_content_from_filename(file_name):
         return ""
 
 
-def get_ledger_source_for_fullpath(proj_path, full_path, kind="Blender"):
+def get_ledger_source_for_fullpath(proj_path, full_path, kind="BL"):
     try:
         rel = _ledger_rel_path(proj_path, full_path)
         if not rel:

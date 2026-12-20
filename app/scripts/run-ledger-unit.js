@@ -150,6 +150,28 @@ test('buildOutputEvent：pending 默认值 / namingMode 可选 / 状态与 actio
   check(long.note.length === 500, 'note capped 500');
 });
 
+test('source.kind：规范值保留；Blender 旧别名兼容折叠为 BL；未知 kind 置空', () => {
+  for (const k of ['AE', 'C4D', 'BL', 'PR']) {
+    check(L.buildSource({ relPath: '03_AE合成工程/工程', kind: k, contentName: '内容', version: 'V01' }).kind === k, 'canonical ' + k);
+  }
+  check(L.normalizeSource({ relPath: '04_CG三维工程/动画.blend', kind: 'Blender', contentName: '动画', version: 'V01' }).kind === 'BL', 'Blender 别名 -> BL');
+  check(L.normalizeSource({ relPath: '04_CG三维工程/动画.blend', kind: '  blender  ' }).kind === 'BL', 'Blender 别名忽略大小写/空白');
+  check(L.buildSource({ relPath: '04_CG三维工程/动画.blend', kind: 'Blender' }).kind === 'BL', 'buildSource 同样走别名');
+  check(L.normalizeSource({ relPath: 'x.aep', kind: 'BlenderX' }).kind === '', '未知 kind 置空');
+  check(L.normalizeSource({ relPath: 'x.aep', kind: 'constructor' }).kind === '', '原型键不作为别名');
+  const p = freshProject('blender-alias');
+  writeLedger(p, JSON.stringify({
+    v: 1, id: AT + '-blender-old-1', at: AT, type: 'output', host: 'blender',
+    action: 'blender_render', state: 'confirmed',
+    source: { relPath: '04_CG三维工程/动画.blend', kind: 'Blender', contentName: '动画', version: 'V01' },
+    produced: { kind: 'sequence', dir: '06_EXPORT输出成片/bl', prefix: '动画_1201_' },
+    status: '', note: '', linkedBy: 'auto'
+  }) + '\n');
+  const r = L.readLedger(p);
+  check(r.events.length === 1 && !!r.events[0].source && r.events[0].source.kind === 'BL', '旧原始行 kind:"Blender" 读取后规范为 BL');
+  check(r.items.length === 1 && r.items[0].source && r.items[0].source.kind === 'BL', '折叠后 source.kind 为 BL');
+});
+
 test('buildUpdateEvent：仅白名单字段，非法值整条拒绝，额外字段丢弃', () => {
   const u = L.buildUpdateEvent({ at: AT, host: 'desktop', targetId: 'out-1', patch: { note: 'ok', status: 'final', source: src(), linkedBy: 'manual', state: 'confirmed', produced: fileProd(), type: 'save', host: 'ae', id: 'hack', at: 1, junk: 1 } });
   check(u && u.type === 'update' && u.targetId === 'out-1', 'update base');
@@ -394,22 +416,32 @@ test('matchPendingOutput 单文件：存在且 size>0 且 mtime>=at-5s 才确认
   check(L.resolveInsideProject(p, '../outside.mp4') === null, '.. escape rejected');
   check(L.resolveInsideProject(p, 'C:/outside.mp4') === null, 'drive rejected');
   check(L.resolveInsideProject(p, rel) === full, 'inside resolved');
-  // 符号链接逃逸（如环境允许创建 symlink）
+  // 符号链接逃逸（如环境允许创建 symlink；只对创建 symlink 的权限失败降级跳过，
+  // 断言失败必须抛出，不能被 catch 当成无权限吞掉）
   const p3 = freshProject('pendinglink');
   const outside = path.join(RUN_TMP, 'outside-secret.mp4');
   fs.writeFileSync(outside, 'secret');
   fs.utimesSync(outside, new Date(AT), new Date(AT));
+  const linkPath = path.join(p3, '06_EXPORT输出成片', '03_FINAL最终交付版', '星链.mp4');
+  fs.mkdirSync(path.dirname(linkPath), { recursive: true });
+  let symlinkReady = false;
+  let symlinkSkipped = false;
   try {
-    const linkPath = path.join(p3, '06_EXPORT输出成片', '03_FINAL最终交付版', '星链.mp4');
-    fs.mkdirSync(path.dirname(linkPath), { recursive: true });
     fs.symlinkSync(outside, linkPath);
+    symlinkReady = true;
+  } catch (e) {
+    if (e && (e.code === 'EPERM' || e.code === 'EACCES' || e.code === 'ENOTSUP')) {
+      symlinkSkipped = true; // 无符号链接权限的环境仅跳过该子断言
+    } else {
+      throw e;
+    }
+  }
+  if (symlinkReady) {
     const linkRel = '06_EXPORT输出成片/03_FINAL最终交付版/星链.mp4';
     const linkEv = L.buildOutputEvent(outFields({ id: 'pl', at: AT, produced: fileProd({ relPath: linkRel }) }));
     check(L.matchPendingOutput(p3, linkEv) === null, 'symlink 逃出项目根不确认');
-  } catch (e) {
-    if (e && /symlink|privilege|EPERM/i.test(String(e.message || e))) {
-      // 无符号链接权限的环境跳过该子断言
-    } else { throw e; }
+  } else if (!symlinkSkipped) {
+    throw new Error('symlink 未能创建且非权限跳过');
   }
 });
 

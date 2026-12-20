@@ -30,6 +30,8 @@ const OUTPUT_STATUSES = ['', 'in_progress', 'final', 'delivered'];
 const LINKED_BY = ['', 'auto', 'manual'];
 const UPDATE_PATCH_FIELDS = ['note', 'status', 'source', 'linkedBy', 'state', 'produced'];
 const SOURCE_KINDS = ['AE', 'C4D', 'BL', 'PR'];
+// 兼容 Blender 插件历史写入的 source.kind:"Blender"（原始台账行只追加不改写）。
+const SOURCE_KIND_ALIASES = { BLENDER: 'BL' };
 
 const MAX_LINE_BYTES = 16 * 1024;
 const MAX_READ_BYTES = 5 * 1024 * 1024;
@@ -151,7 +153,9 @@ function normalizeSource(raw) {
   const relPath = validateRelPath(raw.relPath);
   if (!relPath) return undefined;
   const kindRaw = typeof raw.kind === 'string' ? raw.kind.trim().toUpperCase() : '';
-  const kind = SOURCE_KINDS.indexOf(kindRaw) >= 0 ? kindRaw : '';
+  const kind = Object.prototype.hasOwnProperty.call(SOURCE_KIND_ALIASES, kindRaw)
+    ? SOURCE_KIND_ALIASES[kindRaw]
+    : (SOURCE_KINDS.indexOf(kindRaw) >= 0 ? kindRaw : '');
   return {
     relPath,
     kind,

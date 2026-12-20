@@ -1960,7 +1960,29 @@ function mergeLedgerIntoOutputs(projectPath, scanned, fold, rules, config, now) 
   if (!fold) return outputs; // 非标准项目 / 不读台账：不显示来源
 
   const items = fold.items || [];
-  const confirmed = items.filter(it => it && it.type === 'output' && it.state === 'confirmed');
+  const confirmedAll = items.filter(it => it && it.type === 'output' && it.state === 'confirmed');
+  // 同一产出身份可能被重复确认（同文件路径或同序列目录+前缀，例如模板覆盖写回同一文件）：
+  // 合并前按身份去重，只保留台账折叠顺序中的最后一条，避免扫描行与旧 ledger 行同时出现或来源冲突。
+  const latestByIdentity = new Map();
+  for (const it of confirmedAll) {
+    const p = it.produced;
+    if (!p) continue;
+    let identity = '';
+    if (p.kind === 'file') {
+      const rel = ledgerCore.validateRelPath(p.relPath);
+      if (!rel) continue;
+      identity = 'file|' + rel.toLowerCase();
+    } else if (p.kind === 'sequence') {
+      const dir = ledgerCore.validateRelPath(p.dir);
+      if (!dir || !ledgerCore.isSafePrefix(p.prefix)) continue;
+      identity = 'seq|' + dir.toLowerCase() + '|' + String(p.prefix).toLowerCase();
+    } else {
+      continue;
+    }
+    if (latestByIdentity.has(identity)) latestByIdentity.delete(identity);
+    latestByIdentity.set(identity, it);
+  }
+  const confirmed = Array.from(latestByIdentity.values());
   const fileItems = new Map();
   const seqItems = [];
   for (const it of confirmed) {
