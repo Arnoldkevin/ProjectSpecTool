@@ -863,6 +863,11 @@
 
     // 配置签名：轻量心跳/动作前比对 config.json 路径与内容，桌面端切换项目根目录后无需重启面板
     var _appliedConfigSig = null;
+    var _appliedProjectsRoot = null;
+    var _rootRemapActive = false;
+    function normalizeRootKey(rootPath) {
+        return normalizePath(rootPath || "").replace(/\/+$/, "").toLowerCase();
+    }
     function currentConfigSignature() {
         var cfgPath = getGlobalConfigPath();
         if (!cfgPath) return "";
@@ -1152,7 +1157,8 @@
             var srcName = safeDecodeUri(srcFolder.name).toLowerCase();
             if (!srcName) return "";
             var srcMeta = readProjectMeta(normalizePath(srcProjPath));
-            var srcId = (srcMeta && srcMeta.projectId) ? String(srcMeta.projectId).trim().toUpperCase() : "";
+            // 仅用 ES3 的 trimStr（ExtendScript 没有 String.prototype.trim）
+            var srcId = (srcMeta && srcMeta.projectId) ? trimStr(String(srcMeta.projectId)).toUpperCase() : "";
             var srcNum = extractProjectNumberKey(srcName);
             var candidates = scanProjectsUnderRoot(rootPath);
             var i, c;
@@ -1163,7 +1169,7 @@
             if (srcId) {
                 for (i = 0; i < candidates.length; i++) {
                     c = candidates[i];
-                    if (c.projectId && String(c.projectId).trim().toUpperCase() === srcId) return c.path;
+                    if (c.projectId && trimStr(String(c.projectId)).toUpperCase() === srcId) return c.path;
                 }
             }
             if (srcNum) {
@@ -1183,8 +1189,19 @@
         if (!root || isPathInsideDir(physical, root)) {
             return { path: physical, physicalPath: physical, remapped: false };
         }
+        // 仅当项目根目录确实发生变化（或面板首次按当前配置启动）时才重映射旧根工程；
+        // 根本未切换时保持 RC26：物理文档所属项目为准，不按根目录同名项目替换。
+        var curRootKey = normalizeRootKey(root);
+        var prevRoot = _appliedProjectsRoot;
+        var rootChanged = (prevRoot !== null && prevRoot !== curRootKey);
+        if (rootChanged) _rootRemapActive = true;
+        var allowRemap = (prevRoot === null) || rootChanged || _rootRemapActive;
+        if (!allowRemap) {
+            return { path: physical, physicalPath: physical, remapped: false };
+        }
         var mapped = findProjectInRootMatching(root, physical);
         if (mapped && normalizePath(mapped).toLowerCase() !== normalizePath(physical).toLowerCase()) {
+            _rootRemapActive = true;
             return { path: mapped, physicalPath: physical, remapped: true };
         }
         return { path: physical, physicalPath: physical, remapped: false };
@@ -1673,6 +1690,22 @@
             return projects[ddProj.selection.index - 1];
         }
 
+        // 当前打开文档在指定项目下的备注相对路径。
+        // 根目录切换重映射时，物理文档仍在旧根项目里：按物理文档所属项目根计算相对路径，
+        // 这样写入新根项目 .project_notes.json 的 key 与新根目录结构一致，不会写成旧根绝对路径的孤立条目。
+        function getCurrentAepRelInProject(projPath) {
+            if (!app.project || !app.project.file) return "";
+            var curProj = projPath || "";
+            try {
+                var det = resolveCurrentProjectDetection(loadGlobalConfig());
+                if (det && det.remapped && det.physicalPath && curProj &&
+                        normalizePath(det.path).toLowerCase() === normalizePath(curProj).toLowerCase()) {
+                    return getRelPathInProject(det.physicalPath, app.project.file.fsName);
+                }
+            } catch (eRel) {}
+            return getRelPathInProject(curProj, app.project.file.fsName);
+        }
+
         function refreshListUI(keepRel) {
             lstFiles.removeAll();
             aeListRows = [];
@@ -1685,7 +1718,7 @@
             var kw = trimStr(etSearch.text).toLowerCase();
             var fIdx = ddFilter.selection ? ddFilter.selection.index : 0;
             var allRows = scanAeFiles(p.path);
-            var curRel = (app.project && app.project.file) ? getRelPathInProject(p.path, app.project.file.fsName) : "";
+            var curRel = (app.project && app.project.file) ? getCurrentAepRelInProject(p.path) : "";
             var targetRel = (keepRel || curRel).toLowerCase();
             var selIdx = -1;
 
@@ -1872,7 +1905,7 @@
                 return;
             }
             var notes = loadProjectNotes(p.path);
-            var curRel = getRelPathInProject(p.path, app.project.file.fsName).toLowerCase();
+            var curRel = getCurrentAepRelInProject(p.path).toLowerCase();
             var curMatch = null;
             for (var i = 0; i < notes.items.length; i++) {
                 var it = notes.items[i];
@@ -1973,7 +2006,8 @@
                 return false;
             }
             if (sig === _appliedConfigSig) return false;
-            refreshState();
+            // preserveEditor=true：仅配置变化触发的刷新保留未保存的备注/星标编辑（真正切文档/项目仍重置）
+            refreshState(true);
             return true;
         }
 
@@ -2096,7 +2130,7 @@
             }
         }
 
-        function refreshState() {
+        function refreshState(preserveEditor) {
             var prevKey = lastSyncedAepPath;
             var curKey = currentAepPathKey();
             var aepChanged = (prevKey !== null && curKey !== prevKey);
@@ -2110,6 +2144,10 @@
             var prevSel = getSelectedProject();
             var prevSelPath = (prevSel && prevSel.path) ? prevSel.path : "";
             var cfg = loadGlobalConfig();
+            var prevRootKey = _appliedProjectsRoot;
+            var curRootKey = normalizeRootKey(cfg.projectsRoot);
+            var rootChanged = (prevRootKey !== null && prevRootKey !== curRootKey);
+            if (rootChanged) _rootRemapActive = true;
             var detObj = resolveCurrentProjectDetection(cfg);
             var detectedPath = detObj ? detObj.path : "";
             var detectedRemapped = Boolean(detObj && detObj.remapped);
@@ -2140,11 +2178,12 @@
 
             var lastPath = cfg.lastProjectPath || "";
             if (lastPath && !isPathInsideDir(lastPath, cfg.projectsRoot)) {
-                lastPath = findProjectInRootMatching(cfg.projectsRoot, lastPath) || "";
+                // 仅根目录确实切换过时才把根外旧 lastProjectPath 按新根匹配；否则视为无效旧值
+                lastPath = (rootChanged || _rootRemapActive) ? (findProjectInRootMatching(cfg.projectsRoot, lastPath) || "") : "";
             }
             var targetPath = detectedPath || lastPath || "";
             var carriedOver = false;
-            if (!detectedPath && !targetPath && prevSelPath) {
+            if (rootChanged && !detectedPath && !targetPath && prevSelPath) {
                 // 根目录切换且桌面端清空了 lastProjectPath：沿用切换前选中项目在新根下的同名/同编号对应项目
                 var remappedSel = findProjectInRootMatching(cfg.projectsRoot, prevSelPath);
                 if (remappedSel) {
@@ -2211,9 +2250,62 @@
             setBaseStatus(selIdx > 0
                 ? ("就绪：" + projects[selIdx - 1].name)
                 : (projects.length > 0 ? "当前未选定项目（请在顶部下拉选择）" : "未找到项目，请先用桌面【项目规范助手】建项"));
+            var newSelPath = selIdx > 0 ? projects[selIdx - 1].path : "";
+            var sameSelPath = (normalizePath(prevSelPath).toLowerCase() === normalizePath(newSelPath).toLowerCase());
+            // 仅配置内容变化、未切换文档/项目时：保留用户正在编辑但未保存的备注与星标（含列表页编辑框）
+            var contextChanged = (aepChanged || prevKey === null || !sameSelPath);
+            var keepNoteUi = null;
+            if (preserveEditor === true) {
+                var uiCurStarSel = ddCurStar.selection ? ddCurStar.selection.index : 0;
+                var uiCurStar = normalizeStar(idxToStar(uiCurStarSel));
+                var uiCurNoteRaw = etCurNote.text || "";
+                var curNoteDirty = (trimStr(uiCurNoteRaw) !== trimStr(currentLoadedNote));
+                var curStarDirty = (uiCurStar !== normalizeStar(currentLoadedStar));
+                var listSnap = null;
+                if (lstFiles.selection && aeListRows.length > 0 && aeListRows[lstFiles.selection.index]) {
+                    var rowSnap = aeListRows[lstFiles.selection.index];
+                    var uiListStarSel = ddListStar.selection ? ddListStar.selection.index : 0;
+                    var uiListStar = normalizeStar(idxToStar(uiListStarSel));
+                    var uiListNoteRaw = etListNote.text || "";
+                    listSnap = {
+                        relPath: rowSnap.relPath || "",
+                        starSel: uiListStarSel,
+                        starDirty: (uiListStar !== normalizeStar(rowSnap.star)),
+                        noteRaw: uiListNoteRaw,
+                        noteDirty: (trimStr(uiListNoteRaw) !== trimStr(rowSnap.note))
+                    };
+                }
+                keepNoteUi = {
+                    curStarSel: uiCurStarSel,
+                    curStarDirty: curStarDirty,
+                    curNoteRaw: uiCurNoteRaw,
+                    curNoteDirty: curNoteDirty,
+                    list: listSnap
+                };
+            }
             refreshBookmarksUI();
             refreshListUI("");
+            if (preserveEditor === true && keepNoteUi && !contextChanged) {
+                if (keepNoteUi.curStarDirty) ddCurStar.selection = keepNoteUi.curStarSel;
+                if (keepNoteUi.curNoteDirty) etCurNote.text = keepNoteUi.curNoteRaw;
+                if (keepNoteUi.list && aeListRows.length > 0) {
+                    var snapList = keepNoteUi.list;
+                    var snapRelLower = String(snapList.relPath || "").toLowerCase();
+                    var snapIdx = -1;
+                    for (var si = 0; si < aeListRows.length; si++) {
+                        if (String(aeListRows[si].relPath || "").toLowerCase() === snapRelLower) { snapIdx = si; break; }
+                    }
+                    if (snapIdx >= 0) {
+                        lstFiles.selection = snapIdx;
+                        var snapRow = aeListRows[snapIdx];
+                        ddListStar.selection = snapList.starDirty ? snapList.starSel : starToIdx(normalizeStar(snapRow.star));
+                        etListNote.text = snapList.noteDirty ? snapList.noteRaw : (snapRow.note || "");
+                        txtListSelInfo.text = "已选：" + snapRow.fileName + (snapRow.mtimeFull ? ("  (" + snapRow.mtimeFull + ")") : "");
+                    }
+                }
+            }
             lastSyncedAepPath = curKey;
+            _appliedProjectsRoot = curRootKey;
             _appliedConfigSig = currentConfigSignature();
             refreshCurrentDocBadge();
             try { reportCurrentEngineering(true); } catch (eStatusRefresh) {}
@@ -2415,7 +2507,7 @@
                 alert("请先保存当前 AE 工程，再保存备忘。");
                 return;
             }
-            var rel = getRelPathInProject(p.path, app.project.file.fsName);
+            var rel = getCurrentAepRelInProject(p.path);
             try {
                 var syncedCur = syncCurrentNoteBeforeAction(p, rel, true);
                 if (!syncedCur.proceed) {
@@ -2780,7 +2872,7 @@
 
                 var oldRel = "";
                 if (app.project && app.project.file) {
-                    oldRel = getRelPathInProject(p.path, app.project.file.fsName);
+                    oldRel = getCurrentAepRelInProject(p.path);
                     try { syncCurrentNoteBeforeAction(p, oldRel, false); } catch (eSyncAep) {}
                 }
 
@@ -2905,7 +2997,7 @@
             try {
                 detectManualFieldEdits();
                 if (app.project && app.project.file) {
-                    try { syncCurrentNoteBeforeAction(p, getRelPathInProject(p.path, app.project.file.fsName), false); } catch (eSyncRen) {}
+                    try { syncCurrentNoteBeforeAction(p, getCurrentAepRelInProject(p.path), false); } catch (eSyncRen) {}
                 }
 
                 // 只有未手改过渲染名（或字段为空）时才自动带入当前合成名；用户手填/已确认过的渲染名必须保留

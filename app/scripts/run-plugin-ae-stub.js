@@ -528,7 +528,8 @@ function makeFakeDate(ctx) {
     return FakeDate;
 }
 
-function createAeContext(env, initialFile, compName) {
+function createAeContext(env, initialFile, compName, opts) {
+    opts = opts || {};
     const ctx = {
         env: env,
         timeOffsetMs: 0,
@@ -599,8 +600,39 @@ function createAeContext(env, initialFile, compName) {
         Date: makeFakeDate(ctx)
     };
     ctx.sandbox = sandbox;
-    ctx.sandbox = sandbox;
     vm.createContext(sandbox);
+    if (opts.es3Strict) {
+        // 模拟真实 AE ExtendScript(ES3)：该 realm 内没有 ES5/ES6 原型方法（trim 等）
+        vm.runInContext([
+            'String.prototype.trim = undefined;',
+            'String.prototype.trimStart = undefined;',
+            'String.prototype.trimEnd = undefined;',
+            'String.prototype.includes = undefined;',
+            'String.prototype.startsWith = undefined;',
+            'String.prototype.endsWith = undefined;',
+            'String.prototype.repeat = undefined;',
+            'String.prototype.padStart = undefined;',
+            'String.prototype.padEnd = undefined;',
+            'Array.prototype.forEach = undefined;',
+            'Array.prototype.map = undefined;',
+            'Array.prototype.filter = undefined;',
+            'Array.prototype.some = undefined;',
+            'Array.prototype.every = undefined;',
+            'Array.prototype.reduce = undefined;',
+            'Array.prototype.indexOf = undefined;',
+            'Array.prototype.lastIndexOf = undefined;',
+            'Array.prototype.find = undefined;',
+            'Array.prototype.findIndex = undefined;',
+            'Array.prototype.includes = undefined;',
+            'Array.prototype.flat = undefined;',
+            'Array.isArray = undefined;',
+            'Object.keys = undefined;',
+            'Object.assign = undefined;',
+            'Object.values = undefined;',
+            'Object.entries = undefined;',
+            'JSON = undefined;'
+        ].join('\n'), sandbox);
+    }
     const code = fs.readFileSync(AE_JSX, 'utf8');
     new vm.Script(code, { filename: AE_JSX }).runInContext(sandbox);
 
@@ -647,8 +679,26 @@ function createAeContext(env, initialFile, compName) {
     ctx.ui.txtProjBadge = rowBadge ? rowBadge.children.find(function (c) { return c.type === 'statictext'; }) : null;
     const grpSaveStatics = ctx.ui.grpSave.children.filter(function (c) { return c.type === 'statictext'; });
     ctx.ui.txtNamePreview = grpSaveStatics[0];
+    const tabView = findControl(ctx.root, function (c) { return c.type === 'tab' && c.text === '查看工程'; });
+    const tabViewChildren = tabView ? tabView.children : [];
+    const lstFiles = tabView ? tabView.children.find(function (c) { return c.type === 'listbox'; }) : null;
+    const lstIdx = tabViewChildren.indexOf(lstFiles);
+    const rowListStar = lstIdx >= 0 ? tabViewChildren.slice(lstIdx + 1).find(function (c) { return c.type === 'group' && c.children.some(function (x) { return x.type === 'dropdownlist'; }); }) : null;
+    const rowListStarIdx = tabViewChildren.indexOf(rowListStar);
+    const grpCurNote = findControl(ctx.root, function (c) { return c.type === 'panel' && String(c.text || '').indexOf('当前工程标记') === 0; });
+    const rowCurNote = grpCurNote ? grpCurNote.children.find(function (c) { return c.type === 'group' && c.children.some(function (x) { return x.type === 'dropdownlist'; }); }) : null;
+    ctx.ui.tabView = tabView;
+    ctx.ui.grpCurNote = grpCurNote;
+    ctx.ui.ddCurStar = rowCurNote ? rowCurNote.children.find(function (c) { return c.type === 'dropdownlist'; }) : null;
+    ctx.ui.etCurNote = grpCurNote ? grpCurNote.children.find(function (c) { return c.type === 'edittext'; }) : null;
+    ctx.ui.lstFiles = lstFiles;
+    ctx.ui.ddListStar = rowListStar ? rowListStar.children.find(function (c) { return c.type === 'dropdownlist'; }) : null;
+    ctx.ui.etListNote = rowListStarIdx >= 0 ? tabViewChildren.slice(rowListStarIdx + 1).find(function (c) { return c.type === 'edittext'; }) : null;
+    ctx.ui.btnSaveCurNote = findButton(ctx.root, '存备忘');
+    ctx.ui.btnSaveListNote = findButton(ctx.root, '保存标记与备注');
     check(ctx.ui.ddProj && ctx.ui.btnRefresh && ctx.ui.etModule && ctx.ui.etRenderName && ctx.ui.chkAutoGrab, 'core ui controls located');
     check(ctx.ui.txtStatus && ctx.ui.txtCurDoc && ctx.ui.txtNamePreview && ctx.ui.txtProjBadge, 'status controls located');
+    check(ctx.ui.ddCurStar && ctx.ui.etCurNote && ctx.ui.lstFiles && ctx.ui.ddListStar && ctx.ui.etListNote && ctx.ui.btnSaveCurNote && ctx.ui.btnSaveListNote, 'note editor controls located');
     return ctx;
 }
 
@@ -723,6 +773,18 @@ function ledgerOf(dir) {
     const lines = raw.split('\n').filter(s => s.trim());
     const events = lines.map(s => { try { return JSON.parse(s); } catch (e) { return null; } });
     return { exists: true, file: p, raw, lines, events };
+}
+
+function readNotesItems(projDir) {
+    const p = path.join(projDir, '.project_notes.json');
+    if (!fs.existsSync(p)) return { exists: false, raw: '', items: [] };
+    const raw = fs.readFileSync(p, 'utf8');
+    let items = [];
+    try {
+        const data = JSON.parse(raw);
+        items = Array.isArray(data.items) ? data.items : [];
+    } catch (e) {}
+    return { exists: true, raw: raw, items: items };
 }
 
 function saveDialogHandler(opts) {
@@ -2014,6 +2076,214 @@ function testAeIssue3RootSwitchRefreshAndRemap() {
 }
 
 // ============================================================================
+// Test (ES3 strict): 真实 AE ExtendScript 没有 String.prototype.trim 等 ES5 方法
+// ============================================================================
+function testAeEs3StrictTrimMissingRemap() {
+    const env = makeEnv('ae_es3');
+    useV3Config(env);
+    const oldFolder = 'P007_20261212_旧根客户_旧项目';
+    const oldProj = makeProjectDirWithMeta(env.projectsRoot, oldFolder, 'OLDP', {
+        projectId: 'P007', projectName: oldFolder, filePrefix: 'OLDP', defaultAuthor: ''
+    });
+    updateConfig(env, { lastProjectPath: oldProj });
+    const oldSrc = path.join(oldProj, '03_AE合成工程', '01_主工程文件');
+    const oldAep = writeBytes(path.join(oldSrc, 'OLDP_AE_原场景_V01_张三.aep'));
+    const newRoot = path.join(env.base, 'newroot');
+    fs.mkdirSync(newRoot, { recursive: true });
+    const newFolder = 'P099_20261220_新根客户_新根项目';
+    // 故意目录名(不同名)/编号(P099)都对不上旧根，只能靠 projectId 去空白后匹配，覆盖两处 trimStr
+    const newProj = makeProjectDirWithMeta(newRoot, newFolder, 'NEWS', {
+        projectId: ' p007 ', projectName: newFolder, filePrefix: 'NEWS', defaultAuthor: '张三'
+    });
+    const ctx = createAeContext(env, oldAep, '原场景', { es3Strict: true });
+    const probe = vm.runInContext('(function(){try{return " x ".trim();}catch(e){return "ERR:"+e.name;}})()', ctx.sandbox);
+    check(probe === 'ERR:TypeError', 'es3: 脚本 realm 内 String.prototype.trim 已禁用: ' + probe);
+    check(ctx.ui.ddProj.selection && ctx.ui.ddProj.selection.text === oldFolder, 'es3: 初始选中旧根项目: ' + (ctx.ui.ddProj.selection && ctx.ui.ddProj.selection.text));
+
+    updateConfig(env, { projectsRoot: newRoot, lastProjectPath: '' });
+    runPendingTick(ctx);
+    check(ctx.ui.ddProj.selection && ctx.ui.ddProj.selection.text === newFolder, 'es3: trim 缺失时仍按 projectId 匹配重映射到新根项目: ' + (ctx.ui.ddProj.selection && ctx.ui.ddProj.selection.text));
+    check(ctx.ui.etPrefix.text === 'NEWS', 'es3: 新根前缀刷新: ' + ctx.ui.etPrefix.text);
+    check(sourceBadgeText(ctx).indexOf('已按当前根目录匹配') !== -1, 'es3: 来源徽标已按当前根目录匹配: ' + sourceBadgeText(ctx));
+    check(badgeText(ctx).indexOf('【已保存 · V01】') === 0 && badgeText(ctx).indexOf(newFolder) !== -1, 'es3: 当前工程徽标重映射到新根项目: ' + badgeText(ctx));
+
+    ctx.onDialog = saveDialogHandler({});
+    ctx.ui.btnSaveMajor.onClick();
+    const savedNew = path.join(newProj, '03_AE合成工程', '01_主工程文件', 'NEWS_AE_原场景_V01_张三.aep');
+    check(fs.existsSync(savedNew), 'es3: trim 缺失时保存仍写入新根项目: ' + savedNew);
+    check(!fs.existsSync(path.join(oldSrc, 'NEWS_AE_原场景_V01_张三.aep')), 'es3: 不再写入旧根项目');
+    check(feedbackText(ctx).indexOf('【已保存工程 · 正式版 (V+1)】NEWS_AE_原场景_V01_张三.aep') === 0, 'es3: 保存反馈正确: ' + feedbackText(ctx));
+    runPendingTick(ctx);
+    check(feedbackText(ctx).indexOf('【已保存工程 · 正式版 (V+1)】NEWS_AE_原场景_V01_张三.aep') === 0, 'es3: 心跳后反馈保留: ' + feedbackText(ctx));
+}
+
+// ============================================================================
+// Test (P2): 配置变化触发的 refreshState 不得覆盖未保存的备注/星标编辑
+// ============================================================================
+function testAeP2PreserveNoteEditAcrossConfigRefresh() {
+    const env = makeEnv('ae_p2');
+    useV3Config(env);
+    const srcDir = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const aep = writeBytes(path.join(srcDir, 'KHXM_AE_备注保护_V01_张三.aep'));
+    const ctx = createAeContext(env, aep, '备注保护');
+    const ui = ctx.ui;
+    check(ui.etCurNote && ui.ddCurStar && ui.lstFiles && ui.etListNote && ui.ddListStar, 'p2: note controls located');
+    check(ui.lstFiles.selection && ui.lstFiles.items.length > 0, 'p2: 初始列表已有选中行');
+
+    // 用户正在编辑未保存的当前工程备注/星标 + 列表页备注/星标
+    ui.etCurNote.text = '用户正在输入未保存的当前备注';
+    ui.ddCurStar.selection = 2; // ☆重点
+    ui.etListNote.text = '列表页正在输入的未保存备注';
+    ui.ddListStar.selection = 1; // ★主工程
+
+    // 1) 心跳检测到配置内容变化（仅 defaultAuthor），应保留编辑内容并应用新署名
+    updateConfig(env, { defaultAuthor: '李四' });
+    runPendingTick(ctx);
+    check(ui.etCurNote.text === '用户正在输入未保存的当前备注', 'p2: 心跳配置刷新后当前备注保留: ' + ui.etCurNote.text);
+    check(ui.ddCurStar.selection && ui.ddCurStar.selection.index === 2, 'p2: 心跳配置刷新后当前星标保留: ' + JSON.stringify(ui.ddCurStar.selection));
+    check(ui.etListNote.text === '列表页正在输入的未保存备注', 'p2: 心跳配置刷新后列表备注保留: ' + ui.etListNote.text);
+    check(ui.ddListStar.selection && ui.ddListStar.selection.index === 1, 'p2: 心跳配置刷新后列表星标保留: ' + JSON.stringify(ui.ddListStar.selection));
+    check(ui.etAuthor.text === '李四', 'p2: 配置刷新仍应用新默认署名: ' + ui.etAuthor.text);
+
+    // 2) 动作前 ensureConfigFresh 触发的配置刷新同样保留编辑内容
+    updateConfig(env, { defaultAuthor: '王五' });
+    ui.btnSetGlobal.onClick();
+    check(ui.etCurNote.text === '用户正在输入未保存的当前备注', 'p2: 动作前配置刷新后当前备注保留: ' + ui.etCurNote.text);
+    check(ui.ddCurStar.selection && ui.ddCurStar.selection.index === 2, 'p2: 动作前配置刷新后当前星标保留: ' + JSON.stringify(ui.ddCurStar.selection));
+    check(ui.etListNote.text === '列表页正在输入的未保存备注', 'p2: 动作前配置刷新后列表备注保留: ' + ui.etListNote.text);
+    check(ui.ddListStar.selection && ui.ddListStar.selection.index === 1, 'p2: 动作前配置刷新后列表星标保留: ' + JSON.stringify(ui.ddListStar.selection));
+
+    // 3) 保留的编辑内容仍是未保存脏值：点存备忘应把它写入磁盘（而非被磁盘空值覆盖）
+    ui.btnSaveCurNote.onClick();
+    const notesPath = path.join(env.proj, '.project_notes.json');
+    check(fs.existsSync(notesPath), 'p2: 存备忘已写入项目 notes');
+    const data = JSON.parse(fs.readFileSync(notesPath, 'utf8'));
+    const savedItem = (data.items || []).find(function (it) {
+        return String(it.relPath || '').toLowerCase().indexOf('khxm_ae_备注保护_v01_张三.aep') !== -1;
+    });
+    check(savedItem && savedItem.note === '用户正在输入未保存的当前备注' && savedItem.star === 'key', 'p2: 保留的备注/星标可按未保存编辑正确存盘: ' + JSON.stringify(savedItem));
+
+    // 4) 真正切文档时（即使由配置变化心跳触发刷新）按原行为重置，不串旧文档备注
+    ui.etCurNote.text = '切文档前的未保存备注';
+    ui.ddCurStar.selection = 2;
+    const other = writeBytes(path.join(srcDir, 'KHXM_AE_另一场景_V01_张三.aep'));
+    openDoc(ctx, other, '另一场景');
+    updateConfig(env, { defaultAuthor: '赵六' });
+    runPendingTick(ctx);
+    check(ui.etCurNote.text === '', 'p2: 真正切文档后旧未保存备注被重置: ' + ui.etCurNote.text);
+    check(ui.ddCurStar.selection && ui.ddCurStar.selection.index === 0, 'p2: 真正切文档后星标重置为普通: ' + JSON.stringify(ui.ddCurStar.selection));
+    check(ui.etAuthor.text === '赵六', 'p2: 切文档刷新仍应用新配置署名: ' + ui.etAuthor.text);
+}
+
+// ============================================================================
+// Test (P3): 根目录未变化仅清空 lastProjectPath 时不得误报按新根匹配/沿用
+// ============================================================================
+function testAeP3SameRootClearLastNoFalseRemap() {
+    const env = makeEnv('ae_p3');
+    useV3Config(env);
+    const projBName = path.basename(env.projB);
+    updateConfig(env, { lastProjectPath: env.projB });
+    const ctx = createAeContext(env, null, '未保存新工程');
+    check(ctx.ui.ddProj.selection && ctx.ui.ddProj.selection.text === projBName, 'p3: 初始选中最后项目: ' + (ctx.ui.ddProj.selection && ctx.ui.ddProj.selection.text));
+    check(sourceBadgeText(ctx).indexOf('桌面端全局激活项目') !== -1, 'p3: 初始来源为全局激活项目: ' + sourceBadgeText(ctx));
+
+    // 根目录不变，桌面端仅清空 lastProjectPath
+    updateConfig(env, { lastProjectPath: '' });
+    runPendingTick(ctx);
+    check(!ctx.ui.ddProj.selection || ctx.ui.ddProj.selection.index === 0, 'p3: 同根清空 lastProjectPath 后不再沿用旧选中项目: ' + JSON.stringify(ctx.ui.ddProj.selection));
+    check(ctx.ui.etPrefix.text === '', 'p3: 前缀清空: ' + ctx.ui.etPrefix.text);
+    check(sourceBadgeText(ctx).indexOf('无全局激活项目') !== -1, 'p3: 来源徽标如实提示无全局激活项目: ' + sourceBadgeText(ctx));
+    check(sourceBadgeText(ctx).indexOf('按当前根目录匹配') === -1 && sourceBadgeText(ctx).indexOf('沿用原选中项目') === -1, 'p3: 同根清空不得出现按新根匹配/沿用徽标: ' + sourceBadgeText(ctx));
+
+    // 有当前工程且工程就在根内：保持已识别，不出现按新根匹配
+    const env2 = makeEnv('ae_p3_saved');
+    useV3Config(env2);
+    updateConfig(env2, { lastProjectPath: env2.projB });
+    const srcDir2 = path.join(env2.projB, '03_AE合成工程', '01_主工程文件');
+    const aep2 = writeBytes(path.join(srcDir2, 'KHXB_AE_原场景_V01_张三.aep'));
+    const ctx2 = createAeContext(env2, aep2, '原场景');
+    check(ctx2.ui.ddProj.selection && ctx2.ui.ddProj.selection.text === path.basename(env2.projB), 'p3: 已保存工程初始选中所属项目: ' + (ctx2.ui.ddProj.selection && ctx2.ui.ddProj.selection.text));
+    updateConfig(env2, { lastProjectPath: '' });
+    runPendingTick(ctx2);
+    check(ctx2.ui.ddProj.selection && ctx2.ui.ddProj.selection.text === path.basename(env2.projB), 'p3: 同根清空后已保存工程仍选中所属项目: ' + (ctx2.ui.ddProj.selection && ctx2.ui.ddProj.selection.text));
+    check(sourceBadgeText(ctx2).indexOf('本工程所属项目（已识别）') !== -1 && sourceBadgeText(ctx2).indexOf('按当前根目录匹配') === -1, 'p3: 已保存工程同根清空保持已识别徽标: ' + sourceBadgeText(ctx2));
+}
+
+// ============================================================================
+// Test (P4): 重映射后当前文档备注/星标必须按相对路径读写新根项目，不留孤立绝对路径条目
+// ============================================================================
+function testAeP4RemappedNoteRelPathNotOrphan() {
+    const env = makeEnv('ae_p4');
+    useV3Config(env);
+    const oldFolder = 'P007_20261212_星河汽车_春季战役片头';
+    const oldProj = makeProjectDirWithMeta(env.projectsRoot, oldFolder, 'OLD7', {
+        projectId: 'P007', projectName: oldFolder, filePrefix: 'OLD7', defaultAuthor: ''
+    });
+    updateConfig(env, { lastProjectPath: oldProj });
+    const oldSrc = path.join(oldProj, '03_AE合成工程', '01_主工程文件');
+    const oldFileName = 'OLD7_AE_原场景_V01_张三.aep';
+    const oldAep = writeBytes(path.join(oldSrc, oldFileName));
+    const relOld = '03_AE合成工程\\01_主工程文件\\' + oldFileName;
+
+    const newRoot = path.join(env.base, 'newroot');
+    fs.mkdirSync(newRoot, { recursive: true });
+    const newFolder = 'P007_20261220_新根汽车_春季战役片头';
+    const newProj = makeProjectDirWithMeta(newRoot, newFolder, 'NEW7', {
+        projectId: 'P007', projectName: newFolder, filePrefix: 'NEW7', defaultAuthor: '张三'
+    });
+    // 新根项目 notes 里已有按相对路径记录的旧物理文档条目
+    fs.writeFileSync(path.join(newProj, '.project_notes.json'), JSON.stringify({
+        version: 1,
+        items: [{
+            relPath: relOld,
+            kind: 'AE',
+            star: 'key',
+            note: '新根旧文件备注',
+            updatedAt: '2026-12-20 10:00:00',
+            noteUpdatedAt: '2026-12-20 10:00:00'
+        }]
+    }, null, 2), 'utf8');
+
+    const ctx = createAeContext(env, oldAep, '原场景');
+    const ui = ctx.ui;
+    updateConfig(env, { projectsRoot: newRoot, lastProjectPath: '' });
+    runPendingTick(ctx);
+    check(ui.ddProj.selection && ui.ddProj.selection.text === newFolder, 'p4: 根切换后重映射选中新根项目: ' + (ui.ddProj.selection && ui.ddProj.selection.text));
+    check(ui.etCurNote.text === '新根旧文件备注', 'p4: 重映射后按相对路径读到新根项目备注: ' + ui.etCurNote.text);
+    check(ui.ddCurStar.selection && ui.ddCurStar.selection.index === 2, 'p4: 重映射后读到新根项目星标: ' + JSON.stringify(ui.ddCurStar.selection));
+
+    // 编辑当前备注后点【存备忘】：应更新新根项目里的相对路径条目，而不是写旧根绝对路径
+    ui.etCurNote.text = '重映射后备注';
+    ui.ddCurStar.selection = 2;
+    ui.btnSaveCurNote.onClick();
+    let notesE = readNotesItems(newProj);
+    check(notesE.exists, 'p4: 存备忘已写入新根项目 notes');
+    const isAbs = function (it) { return /^[a-z]:[\\/]/i.test(String(it.relPath || '')) || String(it.relPath || '').indexOf(':') !== -1; };
+    check(notesE.items.filter(isAbs).length === 0, 'p4: 存备忘后新根项目 notes 无绝对路径孤立条目: ' + JSON.stringify(notesE.items));
+    const afterNote = notesE.items.find(function (it) { return String(it.relPath || '').replace(/\//g, '\\').toLowerCase() === relOld.toLowerCase(); });
+    check(afterNote && afterNote.note === '重映射后备注', 'p4: 存备忘按旧根相对路径更新新根项目条目: ' + JSON.stringify(afterNote));
+    check(!fs.existsSync(path.join(oldProj, '.project_notes.json')), 'p4: 旧根项目 notes 未被写入');
+
+    // 再改备注并保存工程：新文件里的备注 relPath 必须为新根相对路径，旧相对条目只摘星不残留孤立项
+    ui.etCurNote.text = '保存到新文件备注';
+    ctx.onDialog = saveDialogHandler({ newName: '重映射原场景' });
+    ui.btnSaveMajor.onClick();
+    const newFileName = 'NEW7_AE_重映射原场景_V01_张三.aep';
+    const newRel = '03_AE合成工程\\01_主工程文件\\' + newFileName;
+    check(fs.existsSync(path.join(newProj, '03_AE合成工程', '01_主工程文件', newFileName)), 'p4: 重映射后保存写入新根项目: ' + newFileName);
+    check(!fs.existsSync(path.join(oldSrc, newFileName)), 'p4: 不再写入旧根项目');
+    notesE = readNotesItems(newProj);
+    check(notesE.items.filter(isAbs).length === 0, 'p4: 保存后新根项目 notes 仍无绝对路径孤立条目: ' + JSON.stringify(notesE.items));
+    const newEntry = notesE.items.find(function (it) { return String(it.relPath || '').replace(/\//g, '\\').toLowerCase() === newRel.toLowerCase(); });
+    check(newEntry && newEntry.star === 'key' && newEntry.note === '保存到新文件备注', 'p4: 保存后新文件备注按新相对路径写入: ' + JSON.stringify(newEntry));
+    const oldEntryAfter = notesE.items.find(function (it) { return String(it.relPath || '').replace(/\//g, '\\').toLowerCase() === relOld.toLowerCase(); });
+    check(oldEntryAfter && oldEntryAfter.star === '' && oldEntryAfter.note === '重映射后备注', 'p4: 旧相对条目星标摘除、备注保留: ' + JSON.stringify(oldEntryAfter));
+    check(notesE.items.length === 2, 'p4: 新根项目 notes 仅旧相对+新相对两条，无孤立条目: ' + notesE.items.length + ' ' + JSON.stringify(notesE.items));
+    check(ui.etCurNote.text === '保存到新文件备注', 'p4: 保存后当前备注编辑器载入新文件备注: ' + ui.etCurNote.text);
+    check(ui.ddCurStar.selection && ui.ddCurStar.selection.index === 2, 'p4: 保存后星标保持重点: ' + JSON.stringify(ui.ddCurStar.selection));
+}
+
+// ============================================================================
 // Runner
 // ============================================================================
 const TESTS = [
@@ -2032,7 +2302,11 @@ const TESTS = [
     ['ae ledger non-standard project no write', testAeLedgerNonStandardProject],
     ['ae issue1 compact feedback layout (no 56px reserved blank)', testAeIssue1CompactFeedbackLayout],
     ['ae issue2 first-save feedback visible + persists across refresh/tick', testAeIssue2FirstSaveFeedbackPersists],
-    ['ae issue3 root switch tick/action refresh + remap + RC26', testAeIssue3RootSwitchRefreshAndRemap]
+    ['ae issue3 root switch tick/action refresh + remap + RC26', testAeIssue3RootSwitchRefreshAndRemap],
+    ['ae es3 strict (no String.prototype.trim) remap + save', testAeEs3StrictTrimMissingRemap],
+    ['ae p2 preserve unsaved note/star edits across config refresh', testAeP2PreserveNoteEditAcrossConfigRefresh],
+    ['ae p3 same-root clear lastProjectPath no false remap badge', testAeP3SameRootClearLastNoFalseRemap],
+    ['ae p4 remapped current-doc notes use relative relPath in new root', testAeP4RemappedNoteRelPathNotOrphan]
 ];
 
 let failed = 0;
