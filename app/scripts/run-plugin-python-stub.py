@@ -1847,6 +1847,7 @@ def reset_blender_globals(helper):
     helper._LAST_SYNCED_FILEPATH = None
     helper._APPLIED_CONFIG_SIG = None
     helper._LAST_PROJECTS_ROOT = None
+    helper._MANUAL_PROJECT_PATH = ""
     helper._LAST_SAVE = None
     helper._SAVE_BUSY = False
     helper._SAVE_EXECUTING = False
@@ -3528,6 +3529,471 @@ def test_blender_root_switch_refresh_and_remap(bl_core, helper, fake_bpy):
 
 
 # ============================================================================
+# 第 2 轮复核修复回归（F1 树备注目标/保留、F2 手动选项目归属、F3 签名、F4 窄窗口）
+# ============================================================================
+def _notes_for_rel(proj_path, rel):
+    want = (rel or "").replace("/", "\\").lstrip("\\").lower()
+    out = []
+    for it in read_notes(proj_path):
+        r = (it.get("relPath", "") or "").replace("/", "\\").lstrip("\\").lower()
+        if r == want:
+            out.append(it)
+    return out
+
+
+def _norm_same(a, b):
+    return bool(a and b and os.path.normpath(a).lower() == os.path.normpath(b).lower())
+
+
+def _clear_project_notes(proj_path):
+    fp = os.path.join(proj_path, ".project_notes.json")
+    if os.path.isfile(fp):
+        os.remove(fp)
+
+
+def test_c4d_tree_note_preserve_noncurrent_row_f1(c4d_core, fake_c4d):
+    env = make_tool_env("c4d_f1")
+    base = env.base
+    r_old, r_new, r_missing = (
+        os.path.join(base, "r_old"),
+        os.path.join(base, "r_new"),
+        os.path.join(base, "r_missing"),
+    )
+    p_old = make_project(r_old, "P007_20261219_客户A_项目", "KHXM")
+    p_new = make_project(r_new, "P007_20261219_客户A_项目", "KHXM")
+    p_missing = make_project(r_missing, "P007_20261219_客户A_项目", "KHXM")
+    rel_doc = os.path.join("04_CG三维工程", "01_三维源工程", "KHXM_CG_当前文档_V01_张三.c4d")
+    rel_other = os.path.join("04_CG三维工程", "01_三维源工程", "KHXM_CG_其他工程_V01_李四.c4d")
+    doc_old = write_bytes(os.path.join(p_old, rel_doc), b"doc-old")
+    write_bytes(os.path.join(p_old, rel_other), b"other-old")
+    write_bytes(os.path.join(p_new, rel_doc), b"doc-new")
+    write_bytes(os.path.join(p_new, rel_other), b"other-new")
+    write_bytes(os.path.join(p_missing, rel_doc), b"doc-missing-root")
+    other_name = os.path.basename(rel_other)
+    doc_name = os.path.basename(rel_doc)
+
+    def open_old_dialog():
+        for _p in (p_old, p_new, p_missing):
+            _clear_project_notes(_p)
+        write_tool_cfg(env, r_old, p_old, author="张三")
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(doc_old))
+        dlg = new_c4d_dialog(c4d_core)
+        other = [it for it in dlg.tree_items if it.get("fileName") == other_name][0]
+        dlg.tree_model.Select(dlg.tree_items, None, other, c4d_core.c4d.SELECTION_NEW)
+        return dlg, other
+
+    # A) 同根仅改署名配置：非当前文档的选中树行 + 未保存备注/星标保持，不跳到当前文档行
+    dlg, _ = open_old_dialog()
+    dlg.SetString(dlg.ID_TREE_NOTE, "未保存其他工程备注")
+    dlg.SetInt32(dlg.ID_TREE_STAR, dlg._star_to_idx("main"))
+    write_tool_cfg(env, r_old, p_old, author="李四")
+    dlg.Timer(None)
+    sel = dlg._get_selected_tree_item() or {}
+    check(sel.get("fileName") == other_name, "c4d F1 same-root keeps selected non-current row: %r" % sel)
+    check((dlg._get_selected_project() or {}).get("path") == p_old, "c4d F1 same-root project unchanged")
+    check(dlg.GetString(dlg.ID_TREE_NOTE) == "未保存其他工程备注", "c4d F1 same-root tree note preserved: %r" % dlg.GetString(dlg.ID_TREE_NOTE))
+    check(dlg.GetInt32(dlg.ID_TREE_STAR) == dlg._star_to_idx("main"), "c4d F1 same-root tree star preserved")
+    check(dlg._tree_loaded_key == dlg._note_action_key(p_old, rel_other), "c4d F1 same-root loaded key stable: %r" % dlg._tree_loaded_key)
+    dlg._save_tree_item_note()
+    m = _notes_for_rel(p_old, rel_other)
+    check(len(m) == 1 and m[0].get("note") == "未保存其他工程备注" and m[0].get("star") == "main",
+          "c4d F1 same-root save writes selected other row: %r" % read_notes(p_old))
+    check(not _notes_for_rel(p_old, rel_doc), "c4d F1 same-root current doc row untouched")
+
+    # B) 根切换 old->new（新根同名项目含同 rel 文件）：选中行与未保存输入映射到新根项目同 rel 行
+    dlg, _ = open_old_dialog()
+    dlg.SetString(dlg.ID_TREE_NOTE, "根切换保留其他备注")
+    dlg.SetInt32(dlg.ID_TREE_STAR, dlg._star_to_idx("key"))
+    write_tool_cfg(env, r_new, "", author="张三")
+    dlg.Timer(None)
+    sel = dlg._get_selected_tree_item() or {}
+    check((dlg._get_selected_project() or {}).get("path") == p_new, "c4d F1 root switch remaps project")
+    check(sel.get("fileName") == other_name, "c4d F1 root switch keeps same rel row, not doc row: %r" % sel)
+    check(dlg.GetString(dlg.ID_TREE_NOTE) == "根切换保留其他备注" and dlg.GetInt32(dlg.ID_TREE_STAR) == dlg._star_to_idx("key"),
+          "c4d F1 root switch preserves tree note/star")
+    check(dlg._tree_loaded_key == dlg._note_action_key(p_new, rel_other),
+          "c4d F1 root switch migrated tree loaded key: %r" % dlg._tree_loaded_key)
+    dlg._save_tree_item_note()
+    m = _notes_for_rel(p_new, rel_other)
+    check(len(m) == 1 and m[0].get("note") == "根切换保留其他备注" and m[0].get("star") == "key",
+          "c4d F1 root switch save writes new-root other row: %r" % read_notes(p_new))
+    check(not _notes_for_rel(p_old, rel_other), "c4d F1 root switch old root notes untouched")
+    check(not _notes_for_rel(p_new, rel_doc), "c4d F1 root switch new-root doc row untouched")
+
+    # C) 新根有同名项目但没有原选中 rel 行：不强行跳到当前文档行，保留编辑内容，不写错文件
+    dlg, _ = open_old_dialog()
+    dlg.SetString(dlg.ID_TREE_NOTE, "新根无行也要保留")
+    dlg.SetInt32(dlg.ID_TREE_STAR, dlg._star_to_idx("test"))
+    write_tool_cfg(env, r_missing, "", author="张三")
+    dlg.Timer(None)
+    check((dlg._get_selected_project() or {}).get("path") == p_missing, "c4d F1 missing-row root switch remaps project")
+    check(dlg._get_selected_tree_item() is None, "c4d F1 missing-row does not force select current doc row: %r" % dlg._get_selected_tree_item())
+    check(dlg.GetString(dlg.ID_TREE_NOTE) == "新根无行也要保留" and dlg.GetInt32(dlg.ID_TREE_STAR) == dlg._star_to_idx("test"),
+          "c4d F1 missing-row preserves edit content")
+    check(dlg._tree_loaded_key == dlg._note_action_key(p_missing, rel_other),
+          "c4d F1 missing-row pending key mapped to new project rel: %r" % dlg._tree_loaded_key)
+    fake_c4d.STATE["messages"] = []
+    dlg._save_tree_item_note()
+    check(not read_notes(p_missing) and not read_notes(p_old), "c4d F1 missing-row save writes no wrong project/file")
+    check(any("点选一个工程文件" in m for m in fake_c4d.STATE["messages"]), "c4d F1 missing-row save shows explicit message")
+    check(dlg.GetString(dlg.ID_TREE_NOTE) == "新根无行也要保留", "c4d F1 missing-row note still preserved after blocked save")
+    # 用户主动点选另一行（当前文档行）：保持既有行为，载入所点行磁盘内容
+    doc_row = [it for it in dlg.tree_items if it.get("fileName") == doc_name][0]
+    dlg.tree_model.Select(dlg.tree_items, None, doc_row, c4d_core.c4d.SELECTION_NEW)
+    check(dlg.GetString(dlg.ID_TREE_NOTE) == "" and dlg._tree_loaded_key == dlg._note_action_key(p_missing, rel_doc),
+          "c4d F1 user row click keeps existing reset behavior: %r" % dlg.GetString(dlg.ID_TREE_NOTE))
+
+    # D) 大窗编辑记住打开时目标行：弹出期间配置切根，确认写入记住目标的新根同 rel 行，不写当前文档行
+    dlg, _ = open_old_dialog()
+    orig_popup = c4d_core.NotePopupDialog
+
+    class PopupSwitchRoot(orig_popup):
+        def Open(self, *a, **kw):
+            write_tool_cfg(env, r_new, "", author="张三")
+            self._text = "大窗记住目标备注"
+            self.confirmed = True
+            return True
+
+    c4d_core.NotePopupDialog = PopupSwitchRoot
+    try:
+        dlg.Command(dlg.ID_BTN_POPUP_NOTE, None)
+    finally:
+        c4d_core.NotePopupDialog = orig_popup
+    m = _notes_for_rel(p_new, rel_other)
+    check(len(m) == 1 and m[0].get("note") == "大窗记住目标备注", "c4d F1 popup writes remembered target new-root row: %r" % read_notes(p_new))
+    check(not _notes_for_rel(p_new, rel_doc), "c4d F1 popup does not write current doc row")
+    check(not _notes_for_rel(p_old, rel_other), "c4d F1 popup does not write old root row")
+    check(dlg._popup_note_target is None, "c4d F1 popup target cleared after confirm")
+
+    # E) 大窗目标已失效（新根无对应文件）：明确提示且绝不写到当前文档/其他行
+    dlg, _ = open_old_dialog()
+
+    class PopupInvalidTarget(orig_popup):
+        def Open(self, *a, **kw):
+            write_tool_cfg(env, r_missing, "", author="张三")
+            self._text = "失效目标备注"
+            self.confirmed = True
+            return True
+
+    c4d_core.NotePopupDialog = PopupInvalidTarget
+    fake_c4d.STATE["messages"] = []
+    try:
+        dlg.Command(dlg.ID_BTN_POPUP_NOTE, None)
+    finally:
+        c4d_core.NotePopupDialog = orig_popup
+    check(not read_notes(p_missing) and not read_notes(p_old), "c4d F1 popup invalid target writes nowhere: %r / %r" % (read_notes(p_missing), read_notes(p_old)))
+    check(any("没有写入任何文件" in m for m in fake_c4d.STATE["messages"]),
+          "c4d F1 popup invalid target shows explicit message: %r" % fake_c4d.STATE["messages"])
+    check(dlg._popup_note_target is None and "未写入" in dlg.GetString(dlg.ID_STATUS),
+          "c4d F1 popup invalid target status explicit: %r" % dlg.GetString(dlg.ID_STATUS))
+
+
+def test_c4d_manual_project_switch_note_ownership_f2(c4d_core, fake_c4d):
+    env = make_tool_env("c4d_f2")
+    base = env.base
+    r_old = os.path.join(base, "r_old")
+    p7 = make_project(r_old, "P007_20261219_客户A_项目", "KHXM")
+    p8 = make_project(r_old, "P008_20261219_客户B_项目", "KHXM")
+    rel = os.path.join("04_CG三维工程", "01_三维源工程", "KHXM_CG_当前文档_V01_张三.c4d")
+    doc7 = write_bytes(os.path.join(p7, rel), b"doc-p7")
+
+    def fresh_old():
+        for _p in (p7, p8):
+            _clear_project_notes(_p)
+        write_tool_cfg(env, r_old, p7, author="张三")
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(doc7))
+        dlg = new_c4d_dialog(c4d_core)
+        idx8 = [i for i, p in enumerate(dlg.projects) if _norm_same(p["path"], p8)][0]
+        dlg.SetInt32(dlg.ID_PROJ, idx8 + 1)
+        dlg.Command(dlg.ID_PROJ, None)
+        return dlg
+
+    # A) 手动切到 P008 + 写当前备注/星标 -> 同根改署名配置刷新 -> 仍选 P008，备注仍归 P008
+    dlg = fresh_old()
+    check((dlg._get_selected_project() or {}).get("path") == p8, "c4d F2 manual switch selects P008")
+    check("手动" in dlg.GetString(dlg.ID_PROJ_BADGE), "c4d F2 manual badge explicit: %r" % dlg.GetString(dlg.ID_PROJ_BADGE))
+    dlg.SetString(dlg.ID_CUR_NOTE, "给P008的备注")
+    dlg.SetInt32(dlg.ID_CUR_STAR, dlg._star_to_idx("key"))
+    check(dlg._loaded_key == dlg._note_action_key(p8, rel), "c4d F2 manual P008 note loaded key: %r" % dlg._loaded_key)
+    write_tool_cfg(env, r_old, p7, author="李四")
+    dlg.Timer(None)
+    check((dlg._get_selected_project() or {}).get("path") == p8, "c4d F2 same-root config refresh keeps manual P008: %r" % (dlg._get_selected_project() or {}).get("path"))
+    check("手动" in dlg.GetString(dlg.ID_PROJ_BADGE), "c4d F2 same-root manual badge preserved: %r" % dlg.GetString(dlg.ID_PROJ_BADGE))
+    check(dlg.GetString(dlg.ID_CUR_NOTE) == "给P008的备注" and dlg.GetInt32(dlg.ID_CUR_STAR) == dlg._star_to_idx("key"),
+          "c4d F2 same-root note/star preserved: %r/%r" % (dlg.GetString(dlg.ID_CUR_NOTE), dlg.GetInt32(dlg.ID_CUR_STAR)))
+    check(dlg._loaded_key == dlg._note_action_key(p8, rel), "c4d F2 same-root loaded key stays P008: %r" % dlg._loaded_key)
+    dlg._save_current_note()
+    m8 = _notes_for_rel(p8, rel)
+    check(len(m8) == 1 and m8[0].get("note") == "给P008的备注" and m8[0].get("star") == "key",
+          "c4d F2 save writes P008 notes: %r" % read_notes(p8))
+    check(not read_notes(p7), "c4d F2 P007 notes stay empty: %r" % read_notes(p7))
+
+    # B) 根切换且新根有同名 P008 -> 选区与未保存备注映射到新根 P008，而不是自动识别的 P007
+    r_new = os.path.join(base, "r_new")
+    n7 = make_project(r_new, "P007_20261219_客户A_项目", "KHXM")
+    n8 = make_project(r_new, "P008_20261219_客户B_项目", "KHXM")
+    dlg = fresh_old()
+    dlg.SetString(dlg.ID_CUR_NOTE, "映射到新根P008")
+    dlg.SetInt32(dlg.ID_CUR_STAR, dlg._star_to_idx("main"))
+    write_tool_cfg(env, r_new, "", author="张三")
+    dlg.Timer(None)
+    check((dlg._get_selected_project() or {}).get("path") == n8, "c4d F2 root switch maps manual P008 to new root P008: %r" % (dlg._get_selected_project() or {}).get("path"))
+    check("手动" in dlg.GetString(dlg.ID_PROJ_BADGE) and "已按当前根目录匹配" in dlg.GetString(dlg.ID_PROJ_BADGE),
+          "c4d F2 remapped manual badge: %r" % dlg.GetString(dlg.ID_PROJ_BADGE))
+    check(dlg.GetString(dlg.ID_CUR_NOTE) == "映射到新根P008" and dlg.GetInt32(dlg.ID_CUR_STAR) == dlg._star_to_idx("main"),
+          "c4d F2 remap preserves note/star")
+    check(dlg._loaded_key == dlg._note_action_key(n8, rel), "c4d F2 remap migrates loaded key to new P008: %r" % dlg._loaded_key)
+    dlg._save_current_note()
+    check(len(_notes_for_rel(n8, rel)) == 1 and _notes_for_rel(n8, rel)[0].get("note") == "映射到新根P008",
+          "c4d F2 remap save writes new P008: %r" % read_notes(n8))
+    check(not read_notes(p8) and not read_notes(n7), "c4d F2 remap does not write old P008 or new P007: %r / %r" % (read_notes(p8), read_notes(n7)))
+
+    # C) 根切换新根无 P008 匹配（但新根有同名 P007 会被自动识别）-> 保留原选 P008 为外部项目，不静默回退自动识别的 P007；保存写回原 P008
+    r_none = os.path.join(base, "r_none")
+    none7 = make_project(r_none, "P007_20261219_客户A_项目", "KHXM")
+    none99 = make_project(r_none, "P099_20261219_无关项目", "KHXM")
+    dlg = fresh_old()
+    dlg.SetString(dlg.ID_CUR_NOTE, "无匹配保留原P008")
+    dlg.SetInt32(dlg.ID_CUR_STAR, dlg._star_to_idx("test"))
+    write_tool_cfg(env, r_none, "", author="张三")
+    dlg.Timer(None)
+    check((dlg._get_selected_project() or {}).get("path") == p8, "c4d F2 unmatched root switch keeps manual P008 external: %r" % (dlg._get_selected_project() or {}).get("path"))
+    check("手动" in dlg.GetString(dlg.ID_PROJ_BADGE) and ("未找到匹配" in dlg.GetString(dlg.ID_PROJ_BADGE) or "保留原项目" in dlg.GetString(dlg.ID_PROJ_BADGE)),
+          "c4d F2 unmatched manual badge: %r" % dlg.GetString(dlg.ID_PROJ_BADGE))
+    check(dlg.GetString(dlg.ID_CUR_NOTE) == "无匹配保留原P008" and dlg.GetInt32(dlg.ID_CUR_STAR) == dlg._star_to_idx("test"),
+          "c4d F2 unmatched preserves note/star")
+    check(dlg._loaded_key == dlg._note_action_key(p8, rel), "c4d F2 unmatched loaded key stays original P008: %r" % dlg._loaded_key)
+    dlg._save_current_note()
+    check(len(_notes_for_rel(p8, rel)) == 1 and _notes_for_rel(p8, rel)[0].get("note") == "无匹配保留原P008",
+          "c4d F2 unmatched writes original P008: %r" % read_notes(p8))
+    check(not read_notes(p7) and not read_notes(none7) and not read_notes(none99), "c4d F2 unmatched does not write auto P007 or P099")
+
+    # D) 用户主动刷新回到自动识别优先级；设为全局作用于当前手动所选 P008
+    dlg = fresh_old()
+    dlg.SetString(dlg.ID_CUR_NOTE, "刷新前手动备注")
+    dlg.Command(dlg.ID_BTN_REFRESH, None)
+    check((dlg._get_selected_project() or {}).get("path") == p7, "c4d F2 explicit refresh resets manual selection to auto-detected P007: %r" % (dlg._get_selected_project() or {}).get("path"))
+    check(dlg._manual_proj_path == "", "c4d F2 explicit refresh clears manual state")
+    dlg = fresh_old()
+    write_tool_cfg(env, r_old, p7, author="李四")
+    dlg.Command(dlg.ID_BTN_SET_GLOBAL, None)
+    with open(os.path.join(env.toolroot, "config.json"), "r", encoding="utf-8") as f:
+        cfg_after = json.load(f)
+    check(_norm_same(cfg_after.get("lastProjectPath", ""), p8),
+          "c4d F2 SetGlobal after config change targets manual P008: %r" % cfg_after.get("lastProjectPath"))
+
+
+def test_blender_manual_project_switch_note_ownership_f2(bl_core, bl_helper, fake_bpy):
+    env = make_tool_env("bl_f2")
+    base = env.base
+    r_old = os.path.join(base, "r_old")
+    p7 = make_project(r_old, "P007_20261219_客户A_项目", "KHXM")
+    p8 = make_project(r_old, "P008_20261219_客户B_项目", "KHXM")
+    rel = os.path.join("04_CG三维工程", "01_三维源工程", "KHXM_CG_当前文档_V01_张三.blend")
+    doc7 = write_bytes(os.path.join(p7, rel), b"blend-p7")
+
+    def fresh_old():
+        for _p in (p7, p8):
+            _clear_project_notes(_p)
+        write_tool_cfg(env, r_old, p7, author="张三")
+        se = fresh_blender_env(bl_helper, fake_bpy, "bl_f2_env", initial_fp=doc7, tool_env=env)
+        se.props.project_path = p8
+        bl_helper._on_project_changed(se.props, se.ctx)
+        return se
+
+    def tick():
+        bl_helper._STATUS_TIMER_RUNNING = True
+        try:
+            return bl_helper._status_heartbeat_tick()
+        finally:
+            bl_helper._STATUS_TIMER_RUNNING = False
+
+    # A) 手动切到 P008 + 写当前备注/星标 -> 同根改署名配置刷新 -> 仍选 P008，备注仍归 P008
+    se = fresh_old()
+    check(_norm_same(se.props.project_path, p8), "bl F2 manual switch selects P008: %r" % se.props.project_path)
+    check("手动" in bl_helper._PROJECT_SOURCE_LABEL, "bl F2 manual source label explicit: %r" % bl_helper._PROJECT_SOURCE_LABEL)
+    se.props.cur_note = "给P008的备注"
+    se.props.cur_star = "key"
+    check(bl_helper._LOADED_KEY == bl_helper._note_action_key(p8, rel), "bl F2 manual P008 loaded key: %r" % bl_helper._LOADED_KEY)
+    write_tool_cfg(env, r_old, p7, author="李四")
+    tick()
+    check(_norm_same(se.props.project_path, p8), "bl F2 same-root config refresh keeps manual P008: %r" % se.props.project_path)
+    check("手动" in bl_helper._PROJECT_SOURCE_LABEL, "bl F2 same-root manual source preserved: %r" % bl_helper._PROJECT_SOURCE_LABEL)
+    check(se.props.cur_note == "给P008的备注" and se.props.cur_star == "key",
+          "bl F2 same-root note/star preserved: %r/%r" % (se.props.cur_note, se.props.cur_star))
+    check(bl_helper._LOADED_KEY == bl_helper._note_action_key(p8, rel), "bl F2 same-root loaded key stays P008: %r" % bl_helper._LOADED_KEY)
+    res = bl_helper.PST_OT_SaveCurrentNote().execute(se.ctx)
+    check(res == {"FINISHED"}, "bl F2 save current note finished: %r" % res)
+    m8 = _notes_for_rel(p8, rel)
+    check(len(m8) == 1 and m8[0].get("note") == "给P008的备注" and m8[0].get("star") == "key",
+          "bl F2 save writes P008 notes: %r" % read_notes(p8))
+    check(not read_notes(p7), "bl F2 P007 notes stay empty: %r" % read_notes(p7))
+
+    # B) 根切换且新根有同名 P008 -> 选区与未保存备注映射到新根 P008，而不是自动识别的 P007
+    r_new = os.path.join(base, "r_new")
+    n7 = make_project(r_new, "P007_20261219_客户A_项目", "KHXM")
+    n8 = make_project(r_new, "P008_20261219_客户B_项目", "KHXM")
+    se = fresh_old()
+    se.props.cur_note = "映射到新根P008"
+    se.props.cur_star = "main"
+    write_tool_cfg(env, r_new, "", author="张三")
+    tick()
+    check(_norm_same(se.props.project_path, n8), "bl F2 root switch maps manual P008 to new root P008: %r" % se.props.project_path)
+    check("手动" in bl_helper._PROJECT_SOURCE_LABEL and "已按当前根目录匹配" in bl_helper._PROJECT_SOURCE_LABEL,
+          "bl F2 remapped manual source: %r" % bl_helper._PROJECT_SOURCE_LABEL)
+    check(se.props.cur_note == "映射到新根P008" and se.props.cur_star == "main",
+          "bl F2 remap preserves note/star: %r/%r" % (se.props.cur_note, se.props.cur_star))
+    check(bl_helper._LOADED_KEY == bl_helper._note_action_key(n8, rel), "bl F2 remap migrates loaded key to new P008: %r" % bl_helper._LOADED_KEY)
+    res = bl_helper.PST_OT_SaveCurrentNote().execute(se.ctx)
+    check(res == {"FINISHED"}, "bl F2 remap save finished: %r" % res)
+    check(len(_notes_for_rel(n8, rel)) == 1 and _notes_for_rel(n8, rel)[0].get("note") == "映射到新根P008",
+          "bl F2 remap save writes new P008: %r" % read_notes(n8))
+    check(not read_notes(p8) and not read_notes(n7), "bl F2 remap does not write old P008 or new P007: %r / %r" % (read_notes(p8), read_notes(n7)))
+
+    # C) 根切换新根无 P008 匹配（但新根有同名 P007 会被自动识别）-> 保留原选 P008 为外部项目，不静默回退自动识别的 P007；保存写回原 P008
+    r_none = os.path.join(base, "r_none")
+    none7 = make_project(r_none, "P007_20261219_客户A_项目", "KHXM")
+    none99 = make_project(r_none, "P099_20261219_无关项目", "KHXM")
+    se = fresh_old()
+    se.props.cur_note = "无匹配保留原P008"
+    se.props.cur_star = "test"
+    write_tool_cfg(env, r_none, "", author="张三")
+    tick()
+    check(_norm_same(se.props.project_path, p8), "bl F2 unmatched root switch keeps manual P008 external: %r" % se.props.project_path)
+    check("手动" in bl_helper._PROJECT_SOURCE_LABEL and ("未找到匹配" in bl_helper._PROJECT_SOURCE_LABEL or "保留原项目" in bl_helper._PROJECT_SOURCE_LABEL),
+          "bl F2 unmatched manual source: %r" % bl_helper._PROJECT_SOURCE_LABEL)
+    check(se.props.cur_note == "无匹配保留原P008" and se.props.cur_star == "test",
+          "bl F2 unmatched preserves note/star: %r/%r" % (se.props.cur_note, se.props.cur_star))
+    check(bl_helper._LOADED_KEY == bl_helper._note_action_key(p8, rel), "bl F2 unmatched loaded key stays original P008: %r" % bl_helper._LOADED_KEY)
+    res = bl_helper.PST_OT_SaveCurrentNote().execute(se.ctx)
+    check(res == {"FINISHED"}, "bl F2 unmatched save finished: %r" % res)
+    check(len(_notes_for_rel(p8, rel)) == 1 and _notes_for_rel(p8, rel)[0].get("note") == "无匹配保留原P008",
+          "bl F2 unmatched writes original P008: %r" % read_notes(p8))
+    check(not read_notes(p7) and not read_notes(none7) and not read_notes(none99), "bl F2 unmatched does not write auto P007 or P099")
+
+    # D) 用户主动刷新按钮回到自动识别优先级
+    write_tool_cfg(env, r_old, p7, author="张三")
+    se = fresh_blender_env(bl_helper, fake_bpy, "bl_f2_env_r", initial_fp=doc7, tool_env=env)
+    se.props.project_path = p8
+    bl_helper._on_project_changed(se.props, se.ctx)
+    check(_norm_same(se.props.project_path, p8), "bl F2 before explicit refresh manual P008")
+    res = bl_helper.PST_OT_RefreshAll().execute(se.ctx)
+    check(res == {"FINISHED"}, "bl F2 refresh all finished")
+    check(_norm_same(se.props.project_path, p7), "bl F2 explicit refresh resets manual to auto-detected P007: %r" % se.props.project_path)
+    check(bl_helper._MANUAL_PROJECT_PATH == "", "bl F2 explicit refresh clears manual state")
+
+
+def test_blender_wm_missing_does_not_mark_config_signature_f3(bl_core, bl_helper, fake_bpy):
+    env = make_tool_env("bl_f3")
+    base = env.base
+    r_old, r_new = os.path.join(base, "r_old"), os.path.join(base, "r_new")
+    p_old = make_project(r_old, "P007_20261219_客户A_项目", "KHXM")
+    p_new = make_project(r_new, "P007_20261219_客户A_项目", "KHXM")
+    write_tool_cfg(env, r_old, p_old, author="张三")
+    se = fresh_blender_env(bl_helper, fake_bpy, "bl_f3_env", initial_fp="", tool_env=env)
+    check(_norm_same(se.props.project_path, p_old), "bl F3 initial selects old project")
+    sig_old = bl_helper._APPLIED_CONFIG_SIG
+    check(bool(sig_old), "bl F3 initial applied signature recorded: %r" % sig_old)
+    write_tool_cfg(env, r_new, "", author="张三")
+    sig_new = bl_helper._config_signature_now()
+    check(sig_new and sig_new != sig_old, "bl F3 config signature changed")
+    wm = se.ctx.window_manager
+    se.ctx.window_manager = None
+    # sync_all_state 在拿不到 wm 的早退路径不得推进签名
+    ret_sync = bl_helper.sync_all_state(se.ctx, force_reset_fields=False)
+    check(ret_sync is False and bl_helper._APPLIED_CONFIG_SIG == sig_old,
+          "bl F3 sync wm-missing early return keeps applied signature: %r" % bl_helper._APPLIED_CONFIG_SIG)
+    # 心跳拿不到 wm 也不得标记签名
+    bl_helper._STATUS_TIMER_RUNNING = True
+    try:
+        rv = bl_helper._status_heartbeat_tick()
+    finally:
+        bl_helper._STATUS_TIMER_RUNNING = False
+    check(rv == 2.0, "bl F3 heartbeat returned interval while wm missing: %r" % rv)
+    check(bl_helper._APPLIED_CONFIG_SIG == sig_old, "bl F3 heartbeat wm-missing keeps signature: %r" % bl_helper._APPLIED_CONFIG_SIG)
+    check(_norm_same(se.props.project_path, p_old), "bl F3 wm-missing does not partially sync project")
+    # 恢复 wm 后下一次心跳应真正刷新到新根并更新签名
+    se.ctx.window_manager = wm
+    bl_helper._STATUS_TIMER_RUNNING = True
+    try:
+        rv = bl_helper._status_heartbeat_tick()
+    finally:
+        bl_helper._STATUS_TIMER_RUNNING = False
+    check(_norm_same(se.props.project_path, p_new), "bl F3 restored wm next tick refreshes to new root: %r" % se.props.project_path)
+    check(bl_helper._APPLIED_CONFIG_SIG == sig_new, "bl F3 restored wm updates applied signature: %r" % bl_helper._APPLIED_CONFIG_SIG)
+
+
+def test_c4d_f4_action_precheck_and_config_signature_window(c4d_core, fake_c4d):
+    env = make_tool_env("c4d_f4")
+    base = env.base
+    r_old, r_new = os.path.join(base, "r_old"), os.path.join(base, "r_new")
+    p_old = make_project(r_old, "P007_20261219_客户A_项目", "KHXM")
+    p_new = make_project(r_new, "P007_20261219_客户A_项目", "KHXM")
+    rel_doc = os.path.join("04_CG三维工程", "01_三维源工程", "KHXM_CG_当前文档_V01_张三.c4d")
+    doc_old = write_bytes(os.path.join(p_old, rel_doc), b"old-f4")
+    doc_new = write_bytes(os.path.join(p_new, rel_doc), b"new-f4")
+
+    # A) 列表页刷新按钮先确保配置最新（根切换后点击直接刷新到新根）
+    write_tool_cfg(env, r_old, p_old, author="张三")
+    reset_c4d_state(fake_c4d, fake_c4d.make_doc(doc_old))
+    dlg = new_c4d_dialog(c4d_core)
+    write_tool_cfg(env, r_new, "", author="张三")
+    dlg.Command(dlg.ID_BTN_SCAN_TREE, None)
+    check((dlg._get_selected_project() or {}).get("path") == p_new, "c4d F4 scan button refreshes config first: %r" % (dlg._get_selected_project() or {}).get("path"))
+    check(any(it.get("relPath", "").lower() == rel_doc.lower() for it in dlg.tree_items), "c4d F4 scan button lists new-root files: %r" % [it.get("relPath") for it in dlg.tree_items])
+
+    # B) 列表行双击先确保配置最新，并按刷新后的新根行打开
+    write_tool_cfg(env, r_old, p_old, author="张三")
+    reset_c4d_state(fake_c4d, fake_c4d.make_doc(doc_old))
+    dlg = new_c4d_dialog(c4d_core)
+    old_row = dlg._get_selected_tree_item()
+    write_tool_cfg(env, r_new, "", author="张三")
+    fake_c4d.STATE["question_fn"] = lambda msg: True
+    dlg._on_tree_doubleclick(old_row)
+    opened = fake_c4d.STATE["doc"]
+    opened_full = os.path.join(opened.GetDocumentPath(), opened.GetDocumentName())
+    check(_norm_same(opened_full, doc_new), "c4d F4 double-click opens refreshed new-root file: %r" % opened_full)
+    check(len(fake_c4d.STATE["questions"]) == 1, "c4d F4 double-click confirms once")
+
+    # C) 保存署名/配置的窄窗口不吞掉外部根目录切换签名
+    write_tool_cfg(env, r_old, p_old, author="张三")
+    reset_c4d_state(fake_c4d, fake_c4d.make_doc(doc_old))
+    dlg = new_c4d_dialog(c4d_core)
+    sig_old = dlg._applied_config_sig
+    write_tool_cfg(env, r_new, "", author="李四")
+    dlg.SetString(dlg.ID_AUTHOR, "王五")
+    dlg.Command(dlg.ID_BTN_SAVE_AUTHOR, None)
+    check(dlg._applied_config_sig == sig_old, "c4d F4 save author does not swallow newer root-switch signature: %r" % dlg._applied_config_sig)
+    dlg.Timer(None)
+    check((dlg._get_selected_project() or {}).get("path") == p_new, "c4d F4 subsequent Timer still refreshes root switch: %r" % (dlg._get_selected_project() or {}).get("path"))
+    with open(os.path.join(env.toolroot, "config.json"), "r", encoding="utf-8") as f:
+        cfg_after = json.load(f)
+    check(cfg_after.get("defaultAuthor") == "王五" and _norm_same(cfg_after.get("projectsRoot", ""), r_new),
+          "c4d F4 save author merged without losing new root: %r" % cfg_after)
+
+    # D) 模态确认后重读命名模式：标准 -> 简洁变化后保存按简洁命名落盘
+    write_tool_cfg(env, r_old, p_old, author="张三")
+    reset_c4d_state(fake_c4d, fake_c4d.make_doc(doc_old))
+    dlg = new_c4d_dialog(c4d_core)
+    orig_open = c4d_core.SaveNameDialog.Open
+    c4d_core.SaveNameDialog.Open = c4d_fake_open(c4d_core, fake_c4d)
+
+    def switch_simple(d, initial):
+        set_naming_config(env, "simple", "standard")
+        return "切简洁保存"
+
+    fake_c4d.STATE["dialog_action"] = switch_simple
+    try:
+        dlg._save_project("major")
+    finally:
+        c4d_core.SaveNameDialog.Open = orig_open
+    simple_path = os.path.join(p_old, "04_CG三维工程", "01_三维源工程", "切简洁保存_%s.c4d" % today_mmdd())
+    check(os.path.exists(simple_path), "c4d F4 naming mode re-read after modal writes simple target: %r" % simple_path)
+    check(not any("_V01_" in fn and "切简洁保存" in fn for _r, _d, fs in os.walk(p_old) for fn in fs),
+          "c4d F4 modal naming switch does not fall back to stale standard target")
+
+
+# ============================================================================
 # Test runner
 # ============================================================================
 TESTS = [
@@ -3548,6 +4014,11 @@ TESTS = [
     ("blender ledger 2A save/render events + native save + unwritable + non-standard", lambda m: test_blender_ledger_save_render_events(m[1], m[2], m[4])),
     ("c4d root switch refresh + remap + preserve edits + notes", lambda m: test_c4d_root_switch_refresh_and_remap(m[0], m[3])),
     ("blender root switch refresh + remap + preserve edits + notes", lambda m: test_blender_root_switch_refresh_and_remap(m[1], m[2], m[4])),
+    ("c4d F1 tree note non-current row preserve/map/popup", lambda m: test_c4d_tree_note_preserve_noncurrent_row_f1(m[0], m[3])),
+    ("c4d F2 manual project switch + note ownership", lambda m: test_c4d_manual_project_switch_note_ownership_f2(m[0], m[3])),
+    ("blender F2 manual project switch + note ownership", lambda m: test_blender_manual_project_switch_note_ownership_f2(m[1], m[2], m[4])),
+    ("blender F3 wm-missing does not mark applied signature", lambda m: test_blender_wm_missing_does_not_mark_config_signature_f3(m[1], m[2], m[4])),
+    ("c4d F4 action precheck + signature window + naming re-read", lambda m: test_c4d_f4_action_precheck_and_config_signature_window(m[0], m[3])),
 ]
 
 
