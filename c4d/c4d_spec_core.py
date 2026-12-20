@@ -107,6 +107,98 @@ def load_global_config():
     return data
 
 
+# ------------------------------------------------------------------
+# 当前打开工程上报（供桌面端悬浮球速记面板识别「当前打开」）
+# 每宿主一个文件：current_engineering_<host>.json；写到与配置相同的目录
+# （优先 %APPDATA%\项目规范助手，v3 未装时回退旧工具目录）。
+# ------------------------------------------------------------------
+STATUS_HEARTBEAT_SEC = 8.0
+_STATUS_REPORTED = False
+_STATUS_LAST_PATH = None
+_STATUS_LAST_TS = 0.0
+
+
+def get_status_dir():
+    cfg_path = get_global_cfg_path()
+    return os.path.dirname(cfg_path) if cfg_path else ""
+
+
+def get_status_file_path(host):
+    d = get_status_dir()
+    if not d:
+        return ""
+    return os.path.join(d, "current_engineering_%s.json" % host)
+
+
+def report_engineering_status(host, file_path):
+    """写/清当前宿主打开工程状态；file_path 为空视为未保存或无文档，删除状态文件。"""
+    path = get_status_file_path(host)
+    if not path:
+        return False
+    tmp_path = path + ".tmp.%d" % os.getpid()
+    try:
+        if not file_path:
+            try:
+                if os.path.isfile(path):
+                    os.remove(path)
+            except Exception:
+                pass
+            return True
+        folder = os.path.dirname(path)
+        if folder:
+            os.makedirs(folder, exist_ok=True)
+        now = datetime.datetime.now()
+        payload = {
+            "host": host,
+            "filePath": file_path,
+            "updatedAt": now.strftime("%Y-%m-%d %H:%M:%S"),
+            "updatedAtMs": int(time.time() * 1000),
+        }
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False)
+        os.replace(tmp_path, path)
+        return True
+    except Exception:
+        try:
+            if os.path.isfile(tmp_path):
+                os.remove(tmp_path)
+        except Exception:
+            pass
+        return False
+
+
+def clear_engineering_status(host):
+    global _STATUS_REPORTED, _STATUS_LAST_PATH, _STATUS_LAST_TS
+    _STATUS_REPORTED = False
+    _STATUS_LAST_PATH = None
+    _STATUS_LAST_TS = 0.0
+    return report_engineering_status(host, "")
+
+
+def report_current_engineering_from_doc(doc=None, force=False):
+    """按当前激活 C4D 文档上报（未保存/无文档清除）；带心跳缓存避免每次消息都写盘。"""
+    global _STATUS_REPORTED, _STATUS_LAST_PATH, _STATUS_LAST_TS
+    try:
+        if doc is None:
+            doc = c4d.documents.GetActiveDocument()
+        fp = ""
+        if doc is not None:
+            dp = doc.GetDocumentPath() or ""
+            dn = doc.GetDocumentName() or ""
+            low = dn.lower()
+            if dp and dn and not low.startswith("untitled") and not dn.startswith("未标题"):
+                fp = os.path.join(dp, dn)
+        now = time.time()
+        if (not force) and _STATUS_REPORTED and fp == _STATUS_LAST_PATH and (now - _STATUS_LAST_TS) < STATUS_HEARTBEAT_SEC:
+            return
+        report_engineering_status("c4d", fp)
+        _STATUS_REPORTED = True
+        _STATUS_LAST_PATH = fp
+        _STATUS_LAST_TS = now
+    except Exception:
+        pass
+
+
 def save_global_config(cfg):
     cfg_path = get_global_cfg_path()
     if not cfg_path:
@@ -753,29 +845,58 @@ def save_project_notes(proj_path, notes_obj):
         f.write("\n".join(lines) + "\n")
 
 
+def _note_updated_at_now_sec():
+    return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _backfill_note_updated_at(item):
+    """旧数据缺 noteUpdatedAt 且有非空备注时，用旧 updatedAt 回填（不改已有值）。"""
+    if not isinstance(item, dict):
+        return
+    if (item.get("note") or "").strip() and not item.get("noteUpdatedAt") and item.get("updatedAt"):
+        item["noteUpdatedAt"] = str(item.get("updatedAt"))
+
+
 def upsert_project_note(proj_path, rel_path, kind, star, note):
     norm_rel = rel_path.replace("/", "\\").lstrip("\\")
     data = load_project_notes(proj_path)
-    next_items = [
-        it for it in data.get("items", [])
-        if it.get("relPath", "").replace("/", "\\").lstrip("\\").lower() != norm_rel.lower()
-    ]
+    prev = None
+    next_items = []
+    for it in data.get("items", []):
+        if it.get("relPath", "").replace("/", "\\").lstrip("\\").lower() != norm_rel.lower():
+            next_items.append(it)
+        else:
+            prev = it
     clean_star = star if star in ("main", "key", "test") else ""
     clean_note = (note or "").strip()
     if clean_star or clean_note:
-        next_items.append({
+        now_min = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+        new_item = {
             "relPath": norm_rel,
             "kind": kind,
             "star": clean_star,
             "note": clean_note,
-            "updatedAt": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
-        })
+            "updatedAt": now_min,
+        }
+        if clean_note:
+            prev_note = (prev.get("note") or "").strip() if isinstance(prev, dict) else None
+            if prev is not None and prev_note == clean_note:
+                # 备注文本未变：保留既有备注时间；旧数据缺 noteUpdatedAt 时用旧 updatedAt 回填
+                nua = prev.get("noteUpdatedAt") or prev.get("updatedAt")
+                if nua:
+                    new_item["noteUpdatedAt"] = str(nua)
+            else:
+                new_item["noteUpdatedAt"] = _note_updated_at_now_sec()
+        elif isinstance(prev, dict):
+            # 只改星标等且无备注：不带 noteUpdatedAt
+            pass
+        next_items.append(new_item)
     data["items"] = next_items
     save_project_notes(proj_path, data)
 
 
 def clear_star_for_rel(proj_path, rel_path):
-    """保存新版本时把标记从旧文件摘掉（备注保留）。"""
+    """保存新版本时把标记从旧文件摘掉（备注保留）。只改星标不改 noteUpdatedAt。"""
     norm_rel = rel_path.replace("/", "\\").lstrip("\\").lower()
     data = load_project_notes(proj_path)
     next_items = []
@@ -783,6 +904,7 @@ def clear_star_for_rel(proj_path, rel_path):
     for it in data.get("items", []):
         if it.get("relPath", "").replace("/", "\\").lstrip("\\").lower() == norm_rel:
             if it.get("star"):
+                _backfill_note_updated_at(it)
                 it["star"] = ""
                 it["updatedAt"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
                 changed = True
@@ -797,7 +919,7 @@ def clear_star_for_rel(proj_path, rel_path):
 
 
 def clear_main_except(proj_path, keep_rel_path):
-    """主工程全项目唯一：设新主工程时，把其它 main 降为普通。"""
+    """主工程全项目唯一：设新主工程时，把其它 main 降为普通。只改星标不改 noteUpdatedAt。"""
     keep = keep_rel_path.replace("/", "\\").lstrip("\\").lower()
     data = load_project_notes(proj_path)
     next_items = []
@@ -805,6 +927,7 @@ def clear_main_except(proj_path, keep_rel_path):
     for it in data.get("items", []):
         k = it.get("relPath", "").replace("/", "\\").lstrip("\\").lower()
         if it.get("star") == "main" and k != keep:
+            _backfill_note_updated_at(it)
             it["star"] = ""
             it["updatedAt"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
             changed = True
@@ -1268,6 +1391,18 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self._tree_loaded_note = ""
         self._preview_key = None
 
+    def DestroyWindow(self):
+        # 面板关闭：停止 400ms 轮询并清理本宿主「当前打开工程」状态
+        try:
+            self.SetTimer(0)
+        except Exception:
+            pass
+        try:
+            clear_engineering_status("c4d")
+        except Exception:
+            pass
+        return True
+
     def CreateLayout(self):
         self.SetTitle("项目规范助手")
 
@@ -1484,11 +1619,13 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
 
         self._switch_tab(0)
         self.refresh_state()
+        report_current_engineering_from_doc()
         self.SetTimer(400)
         return True
 
     def Timer(self, msg):
         self._update_save_preview()
+        report_current_engineering_from_doc()
         return True
 
     def _switch_tab(self, tab_idx):
@@ -1955,6 +2092,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         if doc_changed and prev_full is not None:
             self._clear_feedback()
         self._last_doc_fullpath = cur_full
+        report_current_engineering_from_doc(doc)
         self.cfg = load_global_config()
         self.projects = list_managed_projects(self.cfg)
         self.FreeChildren(self.ID_PROJ)
@@ -2178,6 +2316,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             doc.SetDocumentPath(os.path.dirname(target))
             doc.SetDocumentName(os.path.basename(target))
             self._last_doc_fullpath = target
+            report_current_engineering_from_doc(doc, force=True)
             self.SetString(self.ID_PROJ_BADGE, "来源：本工程所属项目（已识别）")
             author_val = self.GetString(self.ID_AUTHOR).strip()
             if author_val and author_val != self.cfg.get("defaultAuthor", ""):
@@ -2367,6 +2506,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             if self._save_busy or self._render_busy:
                 return super().CoreMessage(id, msg)
             doc = c4d.documents.GetActiveDocument()
+            report_current_engineering_from_doc(doc)
             cur_full = self._get_doc_fullpath(doc)
             prev_full = self._last_doc_fullpath
             if cur_full != prev_full:

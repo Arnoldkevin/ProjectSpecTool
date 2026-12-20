@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; font-src 'self';" />
+  <title>项目规范助手 · 速记</title>
+  <link rel="stylesheet" href="fonts.css" />
+  <link rel="stylesheet" href="quicknote.css" />
+</head>
+<body>
+<div class="qn-root" id="qn-root" data-side="right">
+  <div class="qn-ball-wrap" id="qn-ball-wrap">
+    <button class="qn-ball is-inactive" id="qn-ball" type="button" aria-label="打开当前工程速记" aria-expanded="false" title="项目规范助手 · 速记">
+      <span class="qn-ball-char" id="qn-ball-char">?</span>
+      <span class="qn-ball-dot" id="qn-ball-dot" hidden aria-hidden="true"></span>
+    </button>
+  </div>
+
+  <section class="qn-panel" id="qn-panel" role="dialog" aria-label="当前工程速记面板" hidden>
+    <header class="qn-head">
+      <div class="qn-head-main">
+        <div class="qn-eyebrow">当前激活项目</div>
+        <div class="qn-title-row">
+          <span class="qn-proj-name" id="qn-proj-name">未激活项目</span>
+          <span class="qn-proj-id" id="qn-proj-id" hidden></span>
+        </div>
+      </div>
+      <div class="qn-head-acts">
+        <button class="qn-btn qn-switch-btn" id="qn-switch-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="qn-switch-menu">切换激活项目</button>
+        <button class="qn-icon-btn" id="qn-close-btn" type="button" title="收起面板 (Esc)" aria-label="收起面板">
+          <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="qn-switch-menu" id="qn-switch-menu" role="menu" hidden></div>
+    </header>
+
+    <div class="qn-tabs" id="qn-tabs" role="tablist" aria-label="面板页签">
+      <button class="qn-tab is-active" id="qn-tab-note" type="button" role="tab" aria-selected="true" aria-controls="qn-tab-panel-note" data-tab="note">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15.5l.9-3.2L13.4 3.8a1.2 1.2 0 0 1 1.7 0l1.1 1.1a1.2 1.2 0 0 1 0 1.7L7.2 14.6 4 15.5z"/><path d="M11.8 5.4l2.8 2.8"/></svg>
+        <span>速记</span>
+      </button>
+      <button class="qn-tab" id="qn-tab-open" type="button" role="tab" aria-selected="false" aria-controls="qn-tab-panel-open" data-tab="open">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><path d="M14 11v6M11 14h6"/></svg>
+        <span>快捷打开</span>
+        <span class="qn-tab-n" id="qn-tab-open-count">0</span>
+      </button>
+    </div>
+
+    <div class="qn-inactive-hint" id="qn-inactive-hint" hidden></div>
+    <div class="qn-current" id="qn-current" role="status"></div>
+
+    <div class="qn-tab-body" id="qn-tab-panel-note" role="tabpanel" aria-labelledby="qn-tab-note">
+      <div class="qn-note-box" id="qn-note-box">
+        <textarea id="qn-note-input" class="qn-textarea" rows="3" maxlength="2000" spellcheck="false" placeholder="先选择要写备注的工程…" aria-label="备注内容"></textarea>
+        <div class="qn-note-meta">
+          <span class="qn-note-count" id="qn-note-count">0 / 2000</span>
+          <span class="qn-hint" id="qn-note-hint">Enter 换行 · Ctrl+Enter 保存</span>
+        </div>
+        <div class="qn-note-foot">
+          <label class="qn-target-label" for="qn-target">工程</label>
+          <select class="qn-select" id="qn-target" aria-label="选择要写备注的工程"></select>
+          <button class="qn-save-btn" id="qn-save-btn" type="button">保存</button>
+        </div>
+        <div class="qn-error" id="qn-note-error" role="alert" hidden></div>
+      </div>
+
+      <section class="qn-sec qn-recent-sec" id="qn-recent-sec">
+        <div class="qn-sec-h"><span>最近备注</span></div>
+        <div class="qn-recent" id="qn-recent"></div>
+      </section>
+    </div>
+
+    <div class="qn-tab-body" id="qn-tab-panel-open" role="tabpanel" aria-labelledby="qn-tab-open" hidden>
+      <div class="qn-open-filters" id="qn-open-filters" role="group" aria-label="筛选工程">
+        <button class="qn-filter-btn is-on" type="button" data-qn-filter="all" aria-pressed="true" title="显示全部工程">全部 <span class="qn-filter-n" id="qn-filter-all-count">0</span></button>
+        <button class="qn-filter-btn" type="button" data-qn-filter="main" aria-pressed="false" title="只看主工程">主工程 <span class="qn-filter-n" id="qn-filter-main-count">0</span></button>
+        <button class="qn-filter-btn" type="button" data-qn-filter="key" aria-pressed="false" title="只看重点工程">重点 <span class="qn-filter-n" id="qn-filter-key-count">0</span></button>
+        <button class="qn-filter-btn" type="button" data-qn-filter="test" aria-pressed="false" title="只看测试工程">测试 <span class="qn-filter-n" id="qn-filter-test-count">0</span></button>
+        <button class="qn-filter-btn" type="button" data-qn-filter="normal" aria-pressed="false" title="只看普通工程">普通 <span class="qn-filter-n" id="qn-filter-normal-count">0</span></button>
+        <span class="qn-open-sort" title="按修改时间从新到旧">修改时间 ↓</span>
+      </div>
+      <div class="qn-scroll" id="qn-open-scroll">
+        <div class="qn-q-list" id="qn-open-list"></div>
+        <div class="qn-empty qn-open-empty" id="qn-open-empty" hidden></div>
+        <section class="qn-sec">
+          <div class="qn-sec-h"><span>项目目录</span></div>
+          <div class="qn-path-row" id="qn-path-row">
+            <span class="qn-path" id="qn-path" title=""></span>
+            <button class="qn-btn qn-xs" id="qn-open-folder" type="button" data-qn-act="open-folder" title="在资源管理器中打开项目目录">打开目录</button>
+            <button class="qn-btn qn-xs" id="qn-copy-path" type="button" data-qn-act="copy-path" title="复制项目路径">复制路径</button>
+          </div>
+        </section>
+      </div>
+      <footer class="qn-foot" id="qn-foot">
+        <button class="qn-link" id="qn-open-home" type="button" data-qn-act="open-home">打开项目主页 →</button>
+        <button class="qn-link qn-link-all" id="qn-open-all" type="button" data-qn-act="open-all">全部项目 · <span id="qn-all-count">0</span></button>
+      </footer>
+    </div>
+
+    <div class="qn-detail-view" id="qn-detail-view" hidden>
+      <div class="qn-detail-top">
+        <button class="qn-detail-back" id="qn-detail-back" type="button" data-qn-act="detail-back"><span id="qn-detail-back-label">‹ 返回快捷打开</span></button>
+        <span class="qn-detail-crumb">工程详情</span>
+      </div>
+      <div class="qn-detail-scroll" id="qn-detail-scroll">
+        <div class="qn-detail-head">
+          <span class="qn-detail-ico-wrap" id="qn-detail-ico"></span>
+          <div class="qn-detail-title-wrap">
+            <div class="qn-detail-name-row">
+              <span class="qn-detail-name" id="qn-detail-name"></span>
+              <span class="qn-detail-mark-wrap" id="qn-detail-mark"></span>
+              <span class="qn-detail-now" id="qn-detail-now" hidden>打开中</span>
+            </div>
+            <div class="qn-detail-file" id="qn-detail-file"></div>
+          </div>
+        </div>
+        <div class="qn-detail-meta" id="qn-detail-meta">
+          <div class="qn-meta-row"><span class="qn-meta-k">修改时间</span><span class="qn-meta-v" id="qn-detail-mtime">—</span></div>
+          <div class="qn-meta-row"><span class="qn-meta-k">工程类型</span><span class="qn-meta-v" id="qn-detail-kind"></span></div>
+          <div class="qn-meta-row"><span class="qn-meta-k">相对路径</span><span class="qn-meta-v qn-mono" id="qn-detail-rel"></span></div>
+        </div>
+        <section class="qn-sec qn-detail-note-sec">
+          <div class="qn-sec-h"><span>工程备注</span><span class="qn-detail-note-time" id="qn-detail-note-time"></span></div>
+          <div class="qn-detail-note-card" id="qn-detail-note-card">
+            <div class="qn-detail-note-full" id="qn-detail-note-full"></div>
+            <textarea class="qn-textarea qn-detail-textarea" id="qn-detail-input" rows="2" maxlength="2000" spellcheck="false" placeholder="写备注…" aria-label="工程备注内容"></textarea>
+            <div class="qn-detail-compose-foot">
+              <span class="qn-note-count" id="qn-detail-count">0 / 2000</span>
+              <span class="qn-hint" id="qn-detail-hint">Enter 换行 · Ctrl+Enter 保存</span>
+              <button class="qn-save-btn qn-detail-save" id="qn-detail-save" type="button">保存</button>
+            </div>
+            <div class="qn-error" id="qn-detail-error" role="alert" hidden></div>
+          </div>
+        </section>
+      </div>
+      <div class="qn-detail-acts" id="qn-detail-acts">
+        <div class="qn-act-row">
+          <button class="qn-btn qn-primary" id="qn-detail-open" type="button" data-qn-act="detail-open">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4H5.5A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16h9a1.5 1.5 0 0 0 1.5-1.5V12"/><path d="M11 4h5v5M16 4l-7 7"/></svg>
+            <span>打开工程</span>
+          </button>
+          <button class="qn-btn" id="qn-detail-folder" type="button" data-qn-act="detail-folder">打开所在目录</button>
+        </div>
+        <div class="qn-act-row">
+          <button class="qn-btn" id="qn-detail-copy" type="button" data-qn-act="detail-copy">复制路径</button>
+          <button class="qn-btn" id="qn-detail-main" type="button" data-qn-act="detail-main">在主窗口查看 →</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="qn-toast" id="qn-toast" role="status" aria-live="polite" hidden></div>
+</div>
+<script src="quicknote.js"></script>
+</body>
+</html>

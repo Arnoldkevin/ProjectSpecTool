@@ -43,6 +43,54 @@ _RENDER_BUSY = False
 _RENDER_EXECUTING = False
 _DRAFT_FOLDER_NAME = "00_测试草稿"
 
+# 当前打开工程状态上报（桌面端悬浮球速记面板读取 current_engineering_blender.json）
+_STATUS_LAST_PATH = None
+_STATUS_LAST_TS = 0.0
+_STATUS_REPORTED = False
+_STATUS_HEARTBEAT_SEC = 8.0
+_STATUS_TIMER_INTERVAL = 2.0
+_STATUS_TIMER_RUNNING = False
+
+
+def _report_engineering_status(force=False):
+    global _STATUS_LAST_PATH, _STATUS_LAST_TS, _STATUS_REPORTED
+    try:
+        fp = bpy.data.filepath or ""
+        now = time.time()
+        if (not force) and _STATUS_REPORTED and fp == _STATUS_LAST_PATH and (now - _STATUS_LAST_TS) < _STATUS_HEARTBEAT_SEC:
+            return
+        core.report_engineering_status("blender", fp)
+        _STATUS_REPORTED = True
+        _STATUS_LAST_PATH = fp
+        _STATUS_LAST_TS = now
+    except Exception:
+        pass
+
+
+def _status_heartbeat_tick():
+    if not _STATUS_TIMER_RUNNING:
+        return None
+    try:
+        _report_engineering_status(False)
+    except Exception:
+        pass
+    return _STATUS_TIMER_INTERVAL if _STATUS_TIMER_RUNNING else None
+
+
+def _ensure_status_timer():
+    if not _STATUS_TIMER_RUNNING:
+        return
+    timers = getattr(bpy.app, "timers", None)
+    if timers is None:
+        return
+    try:
+        is_reg = getattr(timers, "is_registered", None)
+        if callable(is_reg) and is_reg(_status_heartbeat_tick):
+            return
+        timers.register(_status_heartbeat_tick, first_interval=_STATUS_TIMER_INTERVAL, persistent=True)
+    except Exception:
+        pass
+
 
 def _read_root_file(path):
     if not path or not os.path.isfile(path):
@@ -1346,9 +1394,25 @@ class PST_PT_MainPanel(bpy.types.Panel):
 @persistent
 def _on_load_post(dummy):
     try:
+        _report_engineering_status(force=True)
+    except Exception:
+        pass
+    try:
+        _ensure_status_timer()
+    except Exception:
+        pass
+    try:
         ctx = bpy.context
         if ctx and hasattr(ctx, "window_manager"):
             sync_all_state(ctx, force_reset_fields=True)
+    except Exception:
+        pass
+
+
+@persistent
+def _on_save_post(dummy):
+    try:
+        _report_engineering_status(force=True)
     except Exception:
         pass
 
@@ -1373,6 +1437,14 @@ _CLASSES = (
 
 def _deferred_startup_sync():
     try:
+        _report_engineering_status(force=True)
+    except Exception:
+        pass
+    try:
+        _ensure_status_timer()
+    except Exception:
+        pass
+    try:
         ctx = bpy.context
         if ctx and hasattr(ctx, "window_manager"):
             sync_all_state(ctx, force_reset_fields=True)
@@ -1382,14 +1454,29 @@ def _deferred_startup_sync():
 
 
 def register():
+    global _STATUS_TIMER_RUNNING
     for cls in _CLASSES:
         bpy.utils.register_class(cls)
     bpy.types.WindowManager.pst_props = bpy.props.PointerProperty(type=PST_WindowProperties)
     if _on_load_post not in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.append(_on_load_post)
+    if _on_save_post not in bpy.app.handlers.save_post:
+        bpy.app.handlers.save_post.append(_on_save_post)
+    _STATUS_TIMER_RUNNING = True
     try:
         if bpy.context and hasattr(bpy.context, "window_manager"):
             sync_all_state(bpy.context, force_reset_fields=True)
+    except Exception:
+        pass
+    try:
+        _report_engineering_status(force=True)
+    except Exception:
+        pass
+    try:
+        _ensure_status_timer()
+    except Exception:
+        pass
+    try:
         if hasattr(bpy.app, "timers"):
             bpy.app.timers.register(_deferred_startup_sync, first_interval=0.2)
     except Exception:
@@ -1397,8 +1484,27 @@ def register():
 
 
 def unregister():
+    global _STATUS_TIMER_RUNNING, _STATUS_REPORTED, _STATUS_LAST_PATH, _STATUS_LAST_TS
+    _STATUS_TIMER_RUNNING = False
+    try:
+        timers = getattr(bpy.app, "timers", None)
+        if timers is not None:
+            is_reg = getattr(timers, "is_registered", None)
+            if (not callable(is_reg)) or is_reg(_status_heartbeat_tick):
+                timers.unregister(_status_heartbeat_tick)
+    except Exception:
+        pass
     if _on_load_post in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.remove(_on_load_post)
+    if _on_save_post in bpy.app.handlers.save_post:
+        bpy.app.handlers.save_post.remove(_on_save_post)
+    try:
+        core.clear_engineering_status("blender")
+    except Exception:
+        pass
+    _STATUS_REPORTED = False
+    _STATUS_LAST_PATH = None
+    _STATUS_LAST_TS = 0.0
     if hasattr(bpy.types.WindowManager, "pst_props"):
         del bpy.types.WindowManager.pst_props
     for cls in reversed(_CLASSES):

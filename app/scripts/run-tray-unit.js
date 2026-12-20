@@ -183,6 +183,7 @@ function makeHarness(overrides) {
       win = makeWindow({ visible: true, focused: true });
       return win;
     },
+    onShortcut: overrides.onShortcut,
     logger: { warn(m) { state.warnings.push(String(m)); }, info() {} },
     fs: overrides.fs,
     path: overrides.path
@@ -810,6 +811,60 @@ async function main() {
     const dbg3 = h.ctl.getDebugState();
     check(dbg3.tooltip === tq.TRAY_TOOLTIP && dbg3.menuAccelerators.length === 0,
       '关闭全局快捷键后托盘提示恢复基础文案且不显示菜单快捷键', JSON.stringify({ tooltip: dbg3.tooltip, acc: dbg3.menuAccelerators }));
+  }
+  {
+    // onShortcut（悬浮速记面板）：快捷键改为切换速记面板，不切换主窗口；托盘点击/菜单仍显示隐藏主窗口
+    let shortcutCalls = 0;
+    const h = makeHarness({
+      settings: { closeToTray: true, globalShortcut: true, trayHintShown: false },
+      onShortcut: () => { shortcutCalls++; }
+    });
+    h.ctl.init();
+    const dbg0 = h.ctl.getDebugState();
+    const tray0 = h.trays[0];
+    check(shortcutCalls === 0 && dbg0.menuLabels.indexOf('打开速记面板') >= 0 && dbg0.menuLabels.indexOf('显示 / 隐藏主窗口') >= 0 && dbg0.menuLabels.indexOf('退出') >= 0,
+      'onShortcut：托盘菜单新增「打开速记面板」并保留显示/隐藏与退出', JSON.stringify(dbg0.menuLabels));
+    check(dbg0.menuAccelerators.indexOf('CommandOrControl+Alt+P') >= 0 && dbg0.tooltip.indexOf('速记') >= 0 && dbg0.tooltip.indexOf('Ctrl+Alt+P') >= 0,
+      'onShortcut：菜单快捷键与 tooltip 使用速记语义', JSON.stringify({ tooltip: dbg0.tooltip, acc: dbg0.menuAccelerators }));
+    const winVis0 = h.win.visible;
+    const trig = h.ctl.triggerActiveShortcut();
+    check(trig === true && shortcutCalls === 1 && h.win.visible === winVis0 && h.win.hideCalls === 0 && h.win.showCalls === 0,
+      'onShortcut：触发全局快捷键只调用速记面板回调，不显示/隐藏主窗口', JSON.stringify({ trig, shortcutCalls, vis: h.win.visible }));
+    const quickItem = tray0.menu.template.find(it => it && it.label === '打开速记面板');
+    const toggleItem = tray0.menu.template.find(it => it && it.label === '显示 / 隐藏主窗口');
+    check(!!quickItem && typeof quickItem.click === 'function' && quickItem.accelerator === 'CommandOrControl+Alt+P' && quickItem.registerAccelerator === false,
+      'onShortcut：菜单「打开速记面板」带当前快捷键展示且不重复注册', JSON.stringify(quickItem));
+    if (quickItem) quickItem.click();
+    check(shortcutCalls === 2, 'onShortcut：点击菜单「打开速记面板」调用同一回调', shortcutCalls);
+    if (toggleItem) toggleItem.click();
+    check(h.win.visible === false && h.win.hideCalls === 1, 'onShortcut：菜单「显示 / 隐藏主窗口」仍切换主窗口', JSON.stringify({ vis: h.win.visible, hide: h.win.hideCalls }));
+    // 首次关闭到托盘的气泡文案也提示速记快捷键
+    h.ctl.showWindow();
+    h.ctl.attachWindow(h.win);
+    h.win.triggerClose();
+    const balloon = tray0.balloons[0] || {};
+    check(String(balloon.content || '').indexOf('Ctrl+Alt+P') >= 0 && String(balloon.content || '').indexOf('速记面板') >= 0 && String(balloon.content || '').indexOf('退出') >= 0,
+      'onShortcut：首次关闭气泡文案提示按快捷键打开/收起速记面板', JSON.stringify(balloon));
+    // 自定义快捷键后沿用新组合
+    h.ctl.showWindow();
+    h.ctl.setShortcut('Ctrl+Alt+J');
+    const dbg1 = h.ctl.getDebugState();
+    check(dbg1.menuAccelerators.indexOf('CommandOrControl+Alt+J') >= 0 && dbg1.tooltip.indexOf('Ctrl+Alt+J') >= 0 && dbg1.tooltip.indexOf('速记') >= 0,
+      'onShortcut：自定义快捷键后菜单与 tooltip 同步', JSON.stringify({ tooltip: dbg1.tooltip, acc: dbg1.menuAccelerators }));
+    // 关闭全局快捷键：菜单仍保留「打开速记面板」但不显示快捷键
+    h.state.settings.globalShortcut = false;
+    h.ctl.applySettings();
+    const dbg2 = h.ctl.getDebugState();
+    const quickItem2 = h.trays[0].menu.template.find(it => it && it.label === '打开速记面板');
+    check(dbg2.menuLabels.indexOf('打开速记面板') >= 0 && dbg2.menuAccelerators.length === 0 && !!quickItem2 && !quickItem2.accelerator,
+      'onShortcut：关闭全局快捷键后菜单保留速记项且不显示快捷键', JSON.stringify({ labels: dbg2.menuLabels, acc: dbg2.menuAccelerators }));
+    // 录制期间不触发速记回调
+    h.state.settings.globalShortcut = true;
+    h.ctl.applySettings();
+    const callsBeforeCap = shortcutCalls;
+    h.ctl.beginShortcutCapture();
+    const capTrig = h.ctl.triggerActiveShortcut();
+    check(capTrig === false && shortcutCalls === callsBeforeCap, 'onShortcut：录制期间不触发速记回调', JSON.stringify({ capTrig, callsBeforeCap, now: shortcutCalls }));
   }
 
   const failed = checks.filter(c => !c.pass);

@@ -1,0 +1,37 @@
+{
+  "pass": true,
+  "mode": "persist",
+  "total": 5,
+  "passed": 5,
+  "failed": [],
+  "checks": [
+    {
+      "name": "重启读取 config.quicknoteBallPos",
+      "pass": true,
+      "detail": "{\"x\":922,\"y\":251}"
+    },
+    {
+      "name": "重启后悬浮球位置与上次保存一致",
+      "pass": true,
+      "detail": "{\"saved\":{\"x\":922,\"y\":251},\"dbg\":{\"x\":922,\"y\":251}}"
+    },
+    {
+      "name": "重启后悬浮球窗口位于记忆位置（关闭态 76×76）",
+      "pass": true,
+      "detail": "{\"saved\":{\"x\":922,\"y\":251},\"bounds\":{\"x\":922,\"y\":251,\"width\":76,\"height\":76}}"
+    },
+    {
+      "name": "重启后初始为关闭面板态且激活项目正确（无 hovered 字段）",
+      "pass": true,
+      "detail": "{\"active\":\"P201\",\"panelOpen\":false,\"keys\":[\"active\",\"projects\",\"totalProjects\",\"engineering\",\"quickOpen\",\"recentNotes\",\"currentOpen\",\"defaultTargetRelPath\",\"appearance\",\"path\",\"root\",\"panelOpen\",\"windowMode\",\"layout\",\"platform\",\"rev\"]}"
+    },
+    {
+      "name": "重启后无 peek / 旧 chips / 旧胶囊标签，默认页签为速记，快捷打开角标 9 且筛选默认全部",
+      "pass": true,
+      "detail": "{\"panelHidden\":true,\"peek\":0,\"taps\":{\"active\":\"note\",\"noteSelected\":true,\"openSelected\":false,\"noteHidden\":false,\"openHidden\":true,\"detailOpen\":false,\"detailHidden\":true,\"detailOrigin\":\"open\",\"openCount\":9},\"filter\":\"all\"}"
+    }
+  ],
+  "screenshots": [],
+  "details": {},
+  "finishedAt": "2026-12-19T12:23:06.054Z"
+}

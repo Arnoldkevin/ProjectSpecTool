@@ -3,8 +3,9 @@
 /* 后台驻留与快速打开：
  *  - 关闭窗口（X）默认隐藏到系统托盘并在后台继续运行，只有托盘菜单「退出」才真正退出；
  *  - 托盘图标单击显示 / 隐藏主窗口，双击始终显示并聚焦；
- *  - 全局快捷键（默认 Ctrl+Alt+P，可在「设置 → 关于 → 后台与快速打开」自定义录制）显示 / 聚焦主窗口，
- *    窗口已在前台时再按一次隐藏；被占用时按候选链自动回退并提示，配置保持不变；
+ *  - 全局快捷键（默认 Ctrl+Alt+P，可在「设置 → 关于 → 后台与快速打开」自定义录制）：
+ *    主程序传入 onShortcut 时用于打开 / 收起当前工程速记面板（不显示或聚焦主窗口）；
+ *    未传 onShortcut 的旧调用保持切换主窗口；被占用时按候选链自动回退并提示，配置保持不变；
  *  - 首次关闭到托盘时弹一次托盘气泡（或系统通知），说明仍在后台与从哪里退出；
  *  - 单实例由 main.js 的 app.requestSingleInstanceLock + second-instance 负责，收到第二实例时调用这里 showWindow()。
  *
@@ -137,6 +138,9 @@ function createTrayController(opts) {
   const markHintShown = typeof o.markHintShown === 'function' ? o.markHintShown : () => {};
   const getWindow = typeof o.getWindow === 'function' ? o.getWindow : () => null;
   const createWindow = typeof o.createWindow === 'function' ? o.createWindow : () => null;
+  // 传入 onShortcut 时（悬浮速记面板），全局快捷键改为打开 / 收起速记面板，不再显示/隐藏主窗口。
+  // 不传时保持原有切换主窗口行为，兼容既有单元测试与旧调用。
+  const onShortcut = typeof o.onShortcut === 'function' ? o.onShortcut : null;
   const logger = o.logger || console;
   const warn = (msg) => { try { if (logger && typeof logger.warn === 'function') logger.warn(msg); } catch (e) {} };
 
@@ -215,22 +219,36 @@ function createTrayController(opts) {
 
   function buildMenuTemplate() {
     const toggle = { label: TRAY_MENU_LABELS.toggle, click: () => { toggleWindow(); } };
-    if (shortcutRegistered && currentAccelerator) {
-      // 只用于右键菜单显示当前快捷键（不重复注册，实际全局注册由 globalShortcut 负责）。
-      toggle.accelerator = currentAccelerator;
-      toggle.registerAccelerator = false;
+    const items = [];
+    if (onShortcut) {
+      const quick = {
+        label: '打开速记面板',
+        click: () => { try { onShortcut(); } catch (e) { warn('[tray] 打开速记面板失败：' + (e && e.message || e)); } }
+      };
+      if (shortcutRegistered && currentAccelerator) {
+        // 只用于右键菜单显示当前快捷键（不重复注册，实际全局注册由 globalShortcut 负责）。
+        quick.accelerator = currentAccelerator;
+        quick.registerAccelerator = false;
+      }
+      items.push(quick, toggle);
+    } else {
+      if (shortcutRegistered && currentAccelerator) {
+        // 只用于右键菜单显示当前快捷键（不重复注册，实际全局注册由 globalShortcut 负责）。
+        toggle.accelerator = currentAccelerator;
+        toggle.registerAccelerator = false;
+      }
+      items.push(toggle);
     }
-    return [
-      toggle,
-      { type: 'separator' },
-      { label: TRAY_MENU_LABELS.quit, click: () => { quitApp(); } }
-    ];
+    items.push({ type: 'separator' }, { label: TRAY_MENU_LABELS.quit, click: () => { quitApp(); } });
+    return items;
   }
 
   function applyTrayPresentation() {
     const label = shortcutRegistered ? displayLabel(currentAccelerator) : displayLabel(configuredAccelerator);
     const tooltip = shortcutRegistered
-      ? ('项目规范助手 · 快速打开 ' + label + ' · 点击显示 / 隐藏窗口，右键退出')
+      ? (onShortcut
+        ? ('项目规范助手 · 速记 ' + label + ' · 点击显示 / 隐藏窗口，右键退出')
+        : ('项目规范助手 · 快速打开 ' + label + ' · 点击显示 / 隐藏窗口，右键退出'))
       : TRAY_TOOLTIP;
     lastTooltip = tooltip;
     if (tray && !isTrayGone(tray) && typeof tray.setTooltip === 'function') {
@@ -358,11 +376,16 @@ function createTrayController(opts) {
     return true;
   }
 
-  const shortcutHandler = () => { toggleWindow(); };
+  const shortcutHandler = onShortcut
+    ? () => { try { onShortcut(); } catch (e) { warn('[tray] 全局快捷键处理失败：' + (e && e.message || e)); } }
+    : () => { toggleWindow(); };
 
   function hintContentForCurrent() {
     if (!shortcutRegistered) return TRAY_HINT.content;
     const label = displayLabel(currentAccelerator);
+    if (onShortcut) {
+      return '程序仍在后台运行：点击托盘图标显示主窗口，或按 ' + label + ' 打开 / 收起速记面板；右键托盘图标选择「退出」可完全关闭。';
+    }
     return '程序仍在后台运行：点击托盘图标或按 ' + label + ' 可重新打开窗口；右键托盘图标选择「退出」可完全关闭。';
   }
 

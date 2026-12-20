@@ -158,7 +158,7 @@ var SET_SECTIONS = [
   { key:'plugins',    group:'常规', label:'软件与插件', ic:'layout',   kw:'软件 插件 AE C4D Blender PR 部署 安装' },
   { key:'rules',      group:'常规', label:'规则模板',   ic:'list',     kw:'规则 模板 标准目录 命名 扫描' },
   { key:'appearance', group:'外观', label:'外观',       ic:'half',     kw:'主题 浅色 深色 暗色 跟随系统 外观 缩放 字体 字号 间距 强调色 动效 侧栏 时间 分组 按周 按月 卡片 封面' },
-  { key:'about',      group:'外观', label:'关于',       ic:'info',     kw:'关于 版本 更新 检查更新 自动更新 当前版本 软件信息 升级 托盘 后台 驻留 关闭 最小化 快捷键 全局快捷键 快速打开 单实例 托盘图标' }
+  { key:'about',      group:'外观', label:'关于',       ic:'info',     kw:'关于 版本 更新 检查更新 自动更新 当前版本 软件信息 升级 托盘 后台 驻留 关闭 最小化 快捷键 全局快捷键 快速打开 悬浮球 速记 面板 当前工程 单实例 托盘图标' }
 ];
 var SET_GROUPS = [
   { key:'常规', title:'常规', sections:['root','plugins','rules'] },
@@ -2300,7 +2300,7 @@ function desktopSettingsCardHtml(){
   var trayNote = d.trayCreated ? '' : '<span class="pill miss">托盘不可用</span>';
   return '<section class="card" data-desktop-settings>' +
     '<div class="card-h"><div><div class="card-title">后台与快速打开</div>' +
-      '<div class="card-desc">关闭窗口后驻留系统托盘并继续在后台运行；可通过托盘图标、全局快捷键或再次打开程序快速回到窗口。设置写入用户 config.json，重启后保持。</div></div>' + trayNote + '</div>' +
+      '<div class="card-desc">关闭窗口后驻留系统托盘并继续在后台运行；可通过托盘图标或再次打开程序回到主窗口。全局快捷键用于打开 / 收起桌面悬浮球速记面板，把速记记到当前激活项目的工程。设置写入用户 config.json，重启后保持。</div></div>' + trayNote + '</div>' +
     '<div class="formrow" data-desktop-row="closeToTray">' +
       '<div class="k">关闭按钮最小化到托盘</div>' +
       '<div class="formctl">' +
@@ -2324,7 +2324,7 @@ function desktopSettingsCardHtml(){
         feedback +
         shortcutNote +
         configuredLine +
-        '<span class="muted" style="font-size:var(--fs-xs2);width:100%">在任意程序下按 ' + esc(label) + ' 显示并聚焦主窗口；窗口已在前台时再按一次隐藏。' +
+        '<span class="muted" style="font-size:var(--fs-xs2);width:100%">在任意程序下按 ' + esc(label) + ' 打开 / 收起桌面悬浮球速记面板（与点击悬浮球一致）。' +
           (d.globalShortcut ? '' : '当前已关闭全局快捷键，重新开启后会按已配置的组合注册。') +
           '默认 ' + esc(defaultLabel) + '；被其他程序占用时会自动尝试备用组合并在此提示。录制需包含至少一个修饰键（Ctrl / Alt / Shift）和一个主键。</span>' +
       '</div>' +
@@ -5827,11 +5827,110 @@ if (systemThemeMq) {
 }
 
 /* =====================================================================
+   悬浮球速记面板导航 / 激活项目变更（主进程 quicknote 面板 → 主窗口）
+   ===================================================================== */
+async function handleQuicknoteNavigate(payload){
+  var p = payload || {};
+  if (!S.state) {
+    try { await loadState({ keepOnboarding: true }); } catch (e) {}
+  }
+  if (p.view === 'all') {
+    S.obOpen = false;
+    S.renaming = null;
+    S.page = 'all';
+    render();
+    return;
+  }
+  if (p.view === 'home') {
+    var active = activeProject();
+    if (active) { await openProject(active.id); return; }
+    S.obOpen = false;
+    S.renaming = null;
+    S.page = 'detail';
+    S.detail = null;
+    S.detailId = null;
+    S.detailPath = null;
+    S.detailSel = null;
+    S.outSel = null;
+    render();
+    return;
+  }
+  if (p.view === 'project') {
+    var proj = p.projectPath ? projectByPath(p.projectPath) : null;
+    if (!proj && p.projectPath) {
+      try {
+        var r = await window.api.getState();
+        if (r && r.ok && r.state) S.state = r.state;
+      } catch (e) {}
+      proj = projectByPath(p.projectPath);
+    }
+    if (!proj) {
+      S.obOpen = false;
+      S.page = 'all';
+      render();
+      return;
+    }
+    S.obOpen = false;
+    await openProject(proj.id);
+    if (S.page !== 'detail' || String(S.detailPath || '').toLowerCase() !== String(proj.path || '').toLowerCase()) return;
+    var rel = String(p.relPath || '').replace(/\//g, '\\').replace(/^\\+/, '').toLowerCase();
+    var hit = null;
+    if (S.detail && Array.isArray(S.detail.eng) && rel) {
+      for (var i = 0; i < S.detail.eng.length; i++) {
+        var er = S.detail.eng[i];
+        var rr = String(er.relPath || er.name || '').replace(/\//g, '\\').replace(/^\\+/, '').toLowerCase();
+        if (rr === rel) { hit = er; break; }
+      }
+      if (!hit) {
+        var base = rel.split('\\').pop();
+        for (var j = 0; j < S.detail.eng.length; j++) {
+          if (String(S.detail.eng[j].name || '').toLowerCase() === base) { hit = S.detail.eng[j]; break; }
+        }
+      }
+    }
+    S.detailView = 'eng';
+    S.detailKind = 'all';
+    S.detailMark = 'all';
+    S.outCat = 'all';
+    S.query.detail = '';
+    S.outSel = null;
+    S.detailSel = hit ? hit.key : null;
+    if (hit) S.scrollSel = true;
+    render();
+  }
+}
+
+function applyActiveChangedFromQuicknote(payload){
+  if (!payload || !payload.projectPath || !S.state) return;
+  var p = projectByPath(payload.projectPath);
+  if (!p) return;
+  S.state.activeId = p.id;
+  S.state.activeProject = p;
+  S.state.config = Object.assign({}, S.state.config || {}, {
+    lastProjectPath: p.path,
+    noActiveProject: false
+  });
+  if (!S.obOpen && S.page !== 'settings') render();
+}
+
+/* =====================================================================
    外部备注变化监听：文件被其他软件（插件 / 编辑器）修改，或切回窗口时自动重读
    ===================================================================== */
 if (window.api && typeof window.api.onNotesChanged === 'function') {
   try {
     window.api.onNotesChanged(function(){ if (S.state) scheduleExternalNotesRefresh(); });
+  } catch (e) {}
+}
+if (window.api && typeof window.api.onQuicknoteNavigate === 'function') {
+  try {
+    window.api.onQuicknoteNavigate(function(payload){
+      handleQuicknoteNavigate(payload).catch(function(){});
+    });
+  } catch (e) {}
+}
+if (window.api && typeof window.api.onActiveChanged === 'function') {
+  try {
+    window.api.onActiveChanged(function(payload){ applyActiveChangedFromQuicknote(payload); });
   } catch (e) {}
 }
 window.addEventListener('focus', function(){

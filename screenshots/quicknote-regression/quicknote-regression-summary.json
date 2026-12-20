@@ -1,0 +1,163 @@
+{
+  "pass": true,
+  "suite": "quicknote-regression",
+  "tempBase": "C:\\Users\\kk\\AppData\\Local\\Temp\\pst-quicknote-20261219122153",
+  "outDir": "D:\\orca\\workspaces\\ProjectSpecTool\\quicknote-ball\\screenshots\\quicknote-regression",
+  "testRootSafety": {
+    "checked": 6,
+    "unsafe": 0
+  },
+  "suites": {
+    "main": {
+      "exitOk": true,
+      "status": 0,
+      "signal": "",
+      "durationMs": 70502,
+      "total": 353,
+      "passed": 353,
+      "failed": [],
+      "reportPass": true,
+      "reportPath": "D:\\orca\\workspaces\\ProjectSpecTool\\quicknote-ball\\screenshots\\quicknote-regression\\quicknote-reg-main.json",
+      "screenshots": [
+        "quicknote-state-none.png",
+        "quicknote-state-active.png",
+        "quicknote-state-other.png",
+        "quicknote-light-jade.png",
+        "quicknote-recent-light.png",
+        "quicknote-open-light.png",
+        "quicknote-open-test-light.png",
+        "quicknote-open-normal-light.png",
+        "quicknote-light-indigo.png",
+        "quicknote-light-graphite.png",
+        "quicknote-dark-jade.png",
+        "quicknote-recent-dark.png",
+        "quicknote-open-dark.png",
+        "quicknote-dark-indigo.png",
+        "quicknote-dark-graphite.png",
+        "quicknote-detail-light-note.png",
+        "quicknote-detail-dark-note.png",
+        "quicknote-detail-light-empty.png",
+        "quicknote-detail-dark-empty.png",
+        "quicknote-long-xlarge.png",
+        "quicknote-open-long-xlarge.png",
+        "quicknote-detail-long-xlarge.png",
+        "quicknote-ball-light.png",
+        "quicknote-ball-dark.png"
+      ]
+    },
+    "persist": {
+      "exitOk": true,
+      "status": 0,
+      "signal": "",
+      "durationMs": 2337,
+      "total": 5,
+      "passed": 5,
+      "failed": [],
+      "reportPass": true,
+      "reportPath": "D:\\orca\\workspaces\\ProjectSpecTool\\quicknote-ball\\screenshots\\quicknote-regression\\quicknote-reg-persist.json",
+      "screenshots": []
+    },
+    "dpi125": {
+      "exitOk": true,
+      "status": 0,
+      "signal": "",
+      "durationMs": 4156,
+      "total": 11,
+      "passed": 11,
+      "failed": [],
+      "reportPass": true,
+      "reportPath": "D:\\orca\\workspaces\\ProjectSpecTool\\quicknote-ball\\screenshots\\quicknote-regression\\quicknote-reg-dpi125.json",
+      "screenshots": [
+        "quicknote-dpi125.png",
+        "quicknote-open-dpi125.png"
+      ]
+    },
+    "dpi150": {
+      "exitOk": true,
+      "status": 0,
+      "signal": "",
+      "durationMs": 4184,
+      "total": 11,
+      "passed": 11,
+      "failed": [],
+      "reportPass": true,
+      "reportPath": "D:\\orca\\workspaces\\ProjectSpecTool\\quicknote-ball\\screenshots\\quicknote-regression\\quicknote-reg-dpi150.json",
+      "screenshots": [
+        "quicknote-dpi150.png",
+        "quicknote-open-dpi150.png"
+      ]
+    }
+  },
+  "extraChecks": [
+    {
+      "name": "真实 %APPDATA%\\项目规范助手 配置/状态文件未被测试改动",
+      "pass": true,
+      "detail": "{\"config\":{\"exists\":true,\"size\":908,\"mtimeMs\":1797682059379.985,\"sha256\":\"9490d8b288b964fd14795a41f90ecdad2f2d425f83b3c64bd42de29ce8e980b6\"},\"status\":[]}"
+    },
+    {
+      "name": "config.quicknoteBallPos 已持久化悬浮球位置",
+      "pass": true,
+      "detail": "{\"x\":922,\"y\":251}"
+    },
+    {
+      "name": "A 项目 .project_notes.json 写回后保留 BOM（格式校验通过）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A 主工程备注保留原多行内容 + 追加新行 + noteUpdatedAt 秒级时间戳",
+      "pass": true,
+      "detail": "{\"note\":\"主工程：最终合成输出\\n第二行：客户确认版本\\n追加速记：待确认镜头\\n第二行新增\\nIPC 备忘同步失败仍保存备注\\n界面提示备忘同步失败\\n恢复后备忘同步正常\\n恢复后界面保存正常\\n真实键盘第一行\\n第二行\",\"noteUpdatedAt\":\"2026-12-19 20:22:36\",\"updatedAt\":\"2026-12-19 20:22\"}"
+    },
+    {
+      "name": "只改标记时更新 updatedAt，但 noteUpdatedAt 保持旧时间（星标不改备注排序）",
+      "pass": true,
+      "detail": "{\"star\":\"main\",\"updatedAt\":\"2026-12-19 20:22\",\"noteUpdatedAt\":\"2026-12-15 11:00\"}"
+    },
+    {
+      "name": "工程备忘.txt 已随速记保存同步更新",
+      "pass": true,
+      "detail": "项目重点工程与版本备忘（由《项目规范助手》自动同步）\n================================================\n[★主工程] [AE] 星河汽车_AE_主合成_V05_凯文.aep\n   主工程：最终合成输出\n   第二行：客户确认版本\n   追加速记：待确认镜头\n   第二行新"
+    },
+    {
+      "name": "A 项目备注文件存在",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "主题/最近备注/筛选/详情两态/长文本/关键状态/关闭态球/高 DPI 真实截图齐全",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "旧悬停卡截图 quicknote-peek-light.png 已删除且不再生成",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "checksTotal": 389,
+  "checksPassed": 389,
+  "realAppData": {
+    "configPath": "C:\\Users\\kk\\AppData\\Roaming\\项目规范助手\\config.json",
+    "before": {
+      "exists": true,
+      "size": 908,
+      "mtimeMs": 1797682059379.985,
+      "sha256": "9490d8b288b964fd14795a41f90ecdad2f2d425f83b3c64bd42de29ce8e980b6"
+    },
+    "after": {
+      "exists": true,
+      "size": 908,
+      "mtimeMs": 1797682059379.985,
+      "sha256": "9490d8b288b964fd14795a41f90ecdad2f2d425f83b3c64bd42de29ce8e980b6"
+    },
+    "beforeStatus": [],
+    "afterStatus": [],
+    "unchanged": true
+  },
+  "savedBallPos": {
+    "x": 922,
+    "y": 251
+  },
+  "finishedAt": "2026-12-19T12:23:15.133Z"
+}

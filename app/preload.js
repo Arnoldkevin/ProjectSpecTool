@@ -58,5 +58,11 @@ contextBridge.exposeInMainWorld('api', {
   },
   onMaximized: (cb) => {
     ipcRenderer.on('win:maximized', (_e, val) => cb(val));
+  },
+  onQuicknoteNavigate: (cb) => {
+    ipcRenderer.on('app:quicknoteNavigate', (_e, val) => cb(val));
+  },
+  onActiveChanged: (cb) => {
+    ipcRenderer.on('app:activeChanged', (_e, val) => cb(val));
   }
 });

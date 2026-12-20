@@ -112,9 +112,9 @@
         return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
     }
 
-    function getDateTimeSecStr() {
-        var d = new Date();
-        return getDateTimeStr() + ":" + pad2(d.getSeconds());
+    function getDateTimeSecStr(d) {
+        if (!d) d = new Date();
+        return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
     }
 
     function toWinSlash(p) {
@@ -188,28 +188,42 @@
         var normRel = toWinSlash(relPath).replace(/^\\+/, "");
         var data = loadProjectNotes(projPath);
         var nextItems = [];
+        var prev = null;
         for (var i = 0; i < data.items.length; i++) {
             var it = data.items[i];
             if (toWinSlash(it.relPath).replace(/^\\+/, "").toLowerCase() !== normRel.toLowerCase()) {
                 nextItems.push(it);
+            } else {
+                prev = it;
             }
         }
         var cleanStar = (star === "main" || star === "key" || star === "test") ? star : "";
         var cleanNote = trimStr(note);
         if (cleanStar || cleanNote) {
-            nextItems.push({
+            var newItem = {
                 relPath: normRel,
                 kind: kind,
                 star: cleanStar,
                 note: cleanNote,
                 updatedAt: getDateTimeStr()
-            });
+            };
+            if (cleanNote) {
+                var prevNote = prev ? trimStr(prev.note || "") : null;
+                if (prev && prevNote === cleanNote) {
+                    // 备注文本未变：保留既有备注时间；旧数据缺 noteUpdatedAt 时用旧 updatedAt 回填
+                    var keptNua = prev.noteUpdatedAt || prev.updatedAt;
+                    if (keptNua) newItem.noteUpdatedAt = String(keptNua);
+                } else {
+                    newItem.noteUpdatedAt = getDateTimeSecStr();
+                }
+            }
+            nextItems.push(newItem);
         }
         data.items = nextItems;
         saveProjectNotes(projPath, data);
     }
 
-    // 保存新版本时，把标记从旧文件迁移到新文件：旧文件只摘星，备注保留
+    // 保存新版本时，把标记从旧文件迁移到新文件：旧文件只摘星，备注保留（不改 noteUpdatedAt）
     function clearStarForRel(projPath, relPath) {
         var normRel = toWinSlash(relPath).replace(/^\\+/, "").toLowerCase();
         var data = loadProjectNotes(projPath);
@@ -219,6 +233,7 @@
             var it = data.items[i];
             if (toWinSlash(it.relPath).replace(/^\\+/, "").toLowerCase() === normRel) {
                 if (it.star) {
+                    if (trimStr(it.note) && !it.noteUpdatedAt && it.updatedAt) it.noteUpdatedAt = String(it.updatedAt);
                     it.star = "";
                     it.updatedAt = getDateTimeStr();
                     changed = true;
@@ -234,7 +249,7 @@
         return changed;
     }
 
-    // 主工程全项目唯一：设新主工程时，自动把其它 main 降为普通
+    // 主工程全项目唯一：设新主工程时，自动把其它 main 降为普通（不改 noteUpdatedAt）
     function clearMainExcept(projPath, keepRelPath) {
         var keep = toWinSlash(keepRelPath).replace(/^\\+/, "").toLowerCase();
         var data = loadProjectNotes(projPath);
@@ -244,6 +259,7 @@
             var it = data.items[i];
             var k = toWinSlash(it.relPath).replace(/^\\+/, "").toLowerCase();
             if (it.star === "main" && k !== keep) {
+                if (trimStr(it.note) && !it.noteUpdatedAt && it.updatedAt) it.noteUpdatedAt = String(it.updatedAt);
                 it.star = "";
                 it.updatedAt = getDateTimeStr();
                 changed = true;
@@ -427,6 +443,100 @@
             throw new Error("未定位到 ProjectSpecTool 工具目录。\n请先运行一次《项目规范助手.exe》或执行一键安装脚本。");
         }
         writeTextFile(cfgPath, serializeFlatJson(cfg));
+    }
+
+    // === 当前打开工程状态上报（桌面端悬浮球速记面板读取 current_engineering_ae.json） ===
+    var _qnStatusActive = false;
+    var _qnStatusGen = 0;
+    var _qnStatusReported = false;
+    var _qnStatusLastPath = null;
+    var _qnStatusLastAt = 0;
+    var _qnStatusHeartbeatMs = 8000;
+
+    function getStatusDir() {
+        var cfgPath = getGlobalConfigPath();
+        if (!cfgPath) return "";
+        var idx = cfgPath.lastIndexOf("/");
+        return idx > 0 ? cfgPath.substring(0, idx) : "";
+    }
+
+    function getStatusFilePath() {
+        var d = getStatusDir();
+        return d ? (d + "/current_engineering_ae.json") : "";
+    }
+
+    function getActiveAepFsPath() {
+        try {
+            if (app.project && app.project.file && app.project.file.fsName) return String(app.project.file.fsName);
+        } catch (e) {}
+        return "";
+    }
+
+    function writeEngineeringStatus(targetPath) {
+        var statusPath = getStatusFilePath();
+        if (!statusPath) return false;
+        try {
+            if (!targetPath) {
+                var oldFile = new File(statusPath);
+                if (oldFile.exists) oldFile.remove();
+                return true;
+            }
+            var now = new Date();
+            var payload = "{\n" +
+                "  \"host\": \"ae\",\n" +
+                "  \"filePath\": \"" + jsonEscape(targetPath) + "\",\n" +
+                "  \"updatedAt\": \"" + getDateTimeSecStr(now) + "\",\n" +
+                "  \"updatedAtMs\": " + now.getTime() + "\n" +
+                "}\n";
+            writeTextFile(statusPath, payload);
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function reportCurrentEngineering(force) {
+        var fp = getActiveAepFsPath();
+        var now = (new Date()).getTime();
+        if (!force && _qnStatusReported && fp === _qnStatusLastPath && (now - _qnStatusLastAt) < _qnStatusHeartbeatMs) return;
+        writeEngineeringStatus(fp);
+        _qnStatusReported = true;
+        _qnStatusLastPath = fp;
+        _qnStatusLastAt = now;
+    }
+
+    function _qnScheduleStatusTick(delayMs) {
+        var gen = _qnStatusGen;
+        var code = "try{$.global.__pstQnStatusTick&&$.global.__pstQnStatusTick(" + gen + ")}catch(e){}";
+        try { app.scheduleTask(code, delayMs, false); } catch (e) {}
+    }
+
+    function _qnStatusTick(gen) {
+        if (!_qnStatusActive || gen !== _qnStatusGen) return;
+        try { reportCurrentEngineering(false); } catch (e) {}
+        if (!_qnStatusActive || gen !== _qnStatusGen) return;
+        _qnScheduleStatusTick(2000);
+    }
+
+    function startEngineeringStatus() {
+        _qnStatusActive = true;
+        _qnStatusGen += 1;
+        _qnStatusReported = false;
+        try { $.global.__pstQnStatusTick = _qnStatusTick; } catch (e) {}
+        try { reportCurrentEngineering(true); } catch (e) {}
+        _qnScheduleStatusTick(1000);
+    }
+
+    function stopEngineeringStatus(clearFile) {
+        _qnStatusActive = false;
+        _qnStatusGen += 1;
+        _qnStatusReported = false;
+        _qnStatusLastPath = null;
+        _qnStatusLastAt = 0;
+        try { delete $.global.__pstQnStatusTick; } catch (e) {}
+        if (clearFile) {
+            try { writeEngineeringStatus(""); } catch (e) {}
+        }
     }
 
     function getDefaultSpecRules() {
@@ -1502,6 +1612,7 @@
             refreshListUI("");
             lastSyncedAepPath = currentAepPathKey();
             refreshCurrentDocBadge();
+            try { reportCurrentEngineering(true); } catch (eStatusRefresh) {}
         }
 
         // 动作前只读解析当前 AE 工程所属项目，不重建整个面板，避免点击保存/输出时界面被刷新打断。
@@ -1627,6 +1738,7 @@
                 refreshBookmarksUI();
                 refreshListUI(item.relPath);
                 txtStatus.text = "已存备忘：" + item.fileName;
+                try { reportCurrentEngineering(true); } catch (eStatusList) {}
             } catch (e) {
                 alert(e.message);
             }
@@ -1704,6 +1816,7 @@
                 refreshBookmarksUI();
                 refreshListUI(rel);
                 txtStatus.text = "已存备忘：" + safeDecodeUri(app.project.file.name);
+                try { reportCurrentEngineering(true); } catch (eStatusCur) {}
             } catch (e) {
                 alert(e.message);
             }
@@ -2044,6 +2157,7 @@
                 }
 
                 lastSyncedAepPath = currentAepPathKey();
+                try { reportCurrentEngineering(true); } catch (eStatusSaveAep2) {}
                 txtProjBadge.text = "来源：本工程所属项目（已识别）";
 
                 var newRel = getRelPathInProject(p.path, outFile.fsName);
@@ -2339,6 +2453,13 @@
             win.center();
             win.show();
         }
+        try {
+            startEngineeringStatus();
+            win.onClose = function () { stopEngineeringStatus(true); };
+            if (win.addEventListener) {
+                win.addEventListener("close", function () { stopEngineeringStatus(true); });
+            }
+        } catch (eStatusStart) {}
         return win;
     }
 
