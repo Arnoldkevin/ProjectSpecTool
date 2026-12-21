@@ -10,9 +10,10 @@
  *                         非法自定义地址被拒（不写 config）→ 合法自定义地址保存 → 切回国内源 → 一键切回自定义
  *   2) restart-custom   — 同一 userData 重启：启动即应用自定义源；再切到 GitHub
  *   3) restart-github   — 再次重启：启动即应用 GitHub 源；点「自定义地址」一键切回已保存地址
- *   4) fallback-http    — 手改配置 custom + http 地址：回落国内源，只读不改写 config.json
+ *   4) fallback-http    — 手改配置 custom + http 地址：回落国内源，只读不改写 config.json；随后切 GitHub / 国内源清除残留 updateCustomUrl
  *   5) fallback-bogus   — 手改配置非法 updateSource：回落国内源
- *   6) override         — PST_UPDATE_FEED_URL 本地 generic 测试源最高优先：覆盖用户设置，切换只写配置
+ *   6) fallback-loopback— 手改配置 custom + 回环地址（localhost）：回落国内源
+ *   7) override         — PST_UPDATE_FEED_URL 本地 generic 测试源最高优先：覆盖用户设置，切换只写配置且不重置检查结果
  *
  * 运行前后对比真实项目目录与真实插件文件，确认没有被写入。
  */
@@ -235,6 +236,12 @@ async function main() {
       name: 'fallback-bogus', label: '更新源 · 非法配置回落（未知 updateSource）',
       userData: userDataDir('fallback-bogus'),
       cfg: baseCfg({ updateSource: 'socks5' }),
+      env: {}
+    },
+    {
+      name: 'fallback-loopback', label: '更新源 · 非法配置回落（custom + 回环地址）',
+      userData: userDataDir('fallback-loopback'),
+      cfg: baseCfg({ updateSource: 'custom', updateCustomUrl: 'https://localhost:8443/projectspectool-updates/' }),
       env: {}
     },
     {

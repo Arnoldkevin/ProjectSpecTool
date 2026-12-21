@@ -59,8 +59,8 @@ GitHub Releases（`Arnoldkevin/ProjectSpecTool`，仓库公开，读取 `latest.
 - **更新源可切换（设置 → 关于 → 更新源设置）**：
   - **国内源（默认）**：`https://www.notionreminder.fun/projectspectool-updates/`（显示为 `国内源 · notionreminder.fun`），日常自动更新走这里。
   - **GitHub**：GitHub Releases（显示为 `GitHub · Arnoldkevin/ProjectSpecTool`），官方备用源。
-  - **自定义地址**：仅接受 `https://` 开头的合法地址（generic 源，目录下同样需要 `latest.yml` 与安装包）。
-  - 选择即保存到 `config.json` 的 `updateSource`（`domestic` / `github` / `custom`）与 `updateCustomUrl`（仅 `custom` 使用），立即生效、重启保持；旧配置缺少字段或值非法时回落国内源，不自动回退 GitHub。非法自定义地址会给出错误提示且不保存。
+  - **自定义地址**：仅接受合法 `https://` 地址（generic 源，目录下同样需要 `latest.yml` 与安装包）；拒绝 `http://`、空白 / 控制字符、不可见字符、含用户名或密码（`@`）、非法主机名与本机回环地址（`localhost` / `127.x` / `::1`），内网私有地址允许。
+  - 国内源 / GitHub 点选即写入 `config.json` 的 `updateSource`（`domestic` / `github` / `custom`）并立即生效；自定义地址需填写后按回车或点「保存地址」才保存（`updateCustomUrl` 仅 `custom` 使用）；重启保持。旧配置缺少字段或值非法时回落国内源，不自动回退 GitHub。非法自定义地址会给出错误提示且不保存；正在检查 / 下载 / 已下载待安装时暂不允许切换。
 - **启动时静默检查一次**：检查失败不会弹窗、不会打断工作，只在「设置 → 关于」记录最近检查时间与失败原因。
 - **设置 → 关于**：显示当前版本号、最近检查时间、当前更新源（feedLabel）、更新源设置、「检查更新」按钮；发现新版本时显示版本号与「下载并安装」。
 - **下载完成后自动重启安装**：只替换程序文件，**不修改 userData 里的 `config.json`，也不会写入任何项目目录**。
@@ -70,7 +70,7 @@ GitHub Releases（`Arnoldkevin/ProjectSpecTool`，仓库公开，读取 `latest.
 
 本项目统一采用「**RC 也作为正式 release 发布**」：
 
-- `app/package.json` 中显式设置 `allowPrerelease = false`（见 `app/updater.js`）：GitHub 更新源只读取 **latest release**，国内静态源直接读取更新目录下的 `latest.yml`。
+- `app/package.json` 的 `build.publish` 指定 GitHub 源与 `releaseType: "release"`；`app/updater.js` 中显式设置 `allowPrerelease = false`：GitHub 更新源只读取 **latest release**，国内静态源直接读取更新目录下的 `latest.yml`。
 - 因此发布 RC 时 **不要** 把 release 标记为 pre-release（`gh release create` 不要加 `--prerelease`，网页端不要勾选「Set as a pre-release」）。
 - 如果误标为 pre-release，`allowPrerelease=false` 的客户端将看不到 GitHub 上的该版本。
 

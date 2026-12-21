@@ -4936,7 +4936,7 @@ function registerIpc() {
 
   // RC37 更新源：国内源（默认）/ GitHub / 自定义 https 地址。
   // 校验通过才写 config.json（updateSource / updateCustomUrl）并立即应用到 updater；
-  // 非法值或正在检查 / 下载更新时返回可读错误、不写入。
+  // 非法值或正在检查 / 下载 / 已下载待安装时返回可读错误（code 区分类别）、不写入。
   ipcMain.handle('app:setUpdateSource', (_e, payload) => {
     try {
       const p = (payload && typeof payload === 'object' && !Array.isArray(payload)) ? payload : {};
@@ -4947,21 +4947,40 @@ function registerIpc() {
         probe.customUrl = cfg.updateCustomUrl;
       }
       const chk = updater.validateUpdateChoice(probe);
-      if (!chk.ok) return { ok: false, error: chk.error, state: updater.getState() };
+      if (!chk.ok) return { ok: false, code: 'invalid', error: chk.error, state: updater.getState() };
       const cur = updater.getState();
       if (cur.status === 'checking' || cur.status === 'downloading') {
-        return { ok: false, error: '正在检查或下载更新，请稍候再切换更新源', state: cur };
+        return { ok: false, code: 'busy', error: '正在检查或下载更新，请稍候再切换更新源', state: cur };
+      }
+      if (cur.status === 'downloaded') {
+        return { ok: false, code: 'busy', error: '更新已下载完成，请先重启并安装后再切换更新源', state: cur };
       }
       const prev = updater.normalizeUpdateSettings({ source: cfg.updateSource, customUrl: cfg.updateCustomUrl });
       const nextCustomUrl = chk.source === 'custom' ? chk.customUrl : prev.customUrl;
+      const prevRaw = {
+        hadSource: Object.prototype.hasOwnProperty.call(cfg, 'updateSource'),
+        source: cfg.updateSource,
+        hadCustom: Object.prototype.hasOwnProperty.call(cfg, 'updateCustomUrl'),
+        customUrl: cfg.updateCustomUrl
+      };
       cfg.updateSource = chk.source;
-      if (chk.source === 'custom' || prev.customUrl) cfg.updateCustomUrl = nextCustomUrl;
+      // 仅 custom 写新地址；切到国内源 / GitHub 时保留已保存的「合法」自定义地址，
+      // 没有合法地址则删除该键（清除手改残留的非法值）。
+      if (chk.source === 'custom') cfg.updateCustomUrl = chk.customUrl;
+      else if (prev.customUrl) cfg.updateCustomUrl = prev.customUrl;
+      else delete cfg.updateCustomUrl;
       saveConfigObject(cfg);
       const applied = updater.applyUpdateSettings({ source: chk.source, customUrl: nextCustomUrl });
-      if (!applied.ok) return { ok: false, error: applied.error || '应用更新源失败', state: applied.state || updater.getState() };
+      if (!applied.ok) {
+        // setFeedURL 失败：回滚 config.json，保持旧源与旧 state。
+        if (prevRaw.hadSource) cfg.updateSource = prevRaw.source; else delete cfg.updateSource;
+        if (prevRaw.hadCustom) cfg.updateCustomUrl = prevRaw.customUrl; else delete cfg.updateCustomUrl;
+        try { saveConfigObject(cfg); } catch (e2) {}
+        return { ok: false, code: 'apply', error: applied.error || '应用更新源失败', state: applied.state || updater.getState() };
+      }
       return { ok: true, state: applied.state, updateSource: chk.source, updateCustomUrl: nextCustomUrl };
     } catch (e) {
-      return { ok: false, error: String(e && e.message || e), state: updater.getState() };
+      return { ok: false, code: 'error', error: String(e && e.message || e), state: updater.getState() };
     }
   });
 

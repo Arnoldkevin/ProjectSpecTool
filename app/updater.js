@@ -134,19 +134,50 @@ function normalizeUpdateSource(v) {
   return isValidUpdateSource(s) ? s : 'domestic';
 }
 
-/* 自定义地址校验：只接受 https:// 开头的合法 URL（先 trim）。返回 { ok, url } 或 { ok:false, error }。 */
+/* 自定义地址校验：只接受 https:// 开头的合法 URL（先 trim）。
+ * 拒绝：空、过长、不可见 / 双向控制字符（含零宽）、空格与控制字符、HTML / 模板字符、非法 % 转义、
+ *       非 https、含用户名 / 密码（userinfo，避免明文凭据进入 config.json 与界面）、
+ *       明显非法的主机名、本机回环地址（localhost / 127.x / ::1）。
+ * 内网私有地址（10.x / 192.168.x 等）保留允许。返回 { ok, url } 或 { ok:false, error }。 */
 function validateCustomUpdateUrl(raw) {
   const text = String(raw == null ? '' : raw).trim();
   if (!text) return { ok: false, error: '请输入自定义更新源地址（https:// 开头）' };
   if (text.length > CUSTOM_URL_MAX_LEN) return { ok: false, error: '自定义更新源地址过长（最多 ' + CUSTOM_URL_MAX_LEN + ' 个字符）' };
+  if (/[\u200b-\u200f\u202a-\u202e\u2028\u2029\u2060-\u2064\u2066-\u206f\u180e\ufeff\u00ad]/.test(text)) {
+    return { ok: false, error: '自定义更新源地址不能包含不可见字符，请检查后重试' };
+  }
   if (/[\s\u0000-\u001f\u007f]/.test(text)) return { ok: false, error: '自定义更新源地址不能包含空格或控制字符' };
   if (/[<>"'`\\^{}|]/.test(text)) return { ok: false, error: '自定义更新源地址包含非法字符，请检查后重试' };
   if (/%(?![0-9A-Fa-f]{2})/.test(text)) return { ok: false, error: '自定义更新源地址包含无效的 % 转义，请检查后重试' };
   if (!/^https:\/\//i.test(text)) return { ok: false, error: '自定义更新源只支持 https:// 开头的地址（不支持 http）' };
+  // userinfo：含空用户名的 https://@host 也拒绝（避免凭据明文进入 config.json 与界面）。
+  const authority = text.slice('https://'.length).split(/[\/?#]/)[0] || '';
+  if (authority.indexOf('@') >= 0) {
+    return { ok: false, error: '自定义更新源地址不能包含用户名或密码，请去掉 @ 前的内容' };
+  }
   let parsed = null;
   try { parsed = new URL(text); } catch (e) { return { ok: false, error: '自定义更新源地址格式不正确，请填写完整的 https:// 地址' }; }
   if (parsed.protocol !== 'https:') return { ok: false, error: '自定义更新源只支持 https:// 开头的地址（不支持 http）' };
-  if (!parsed.hostname) return { ok: false, error: '自定义更新源地址缺少主机名' };
+  if (parsed.username || parsed.password) {
+    return { ok: false, error: '自定义更新源地址不能包含用户名或密码，请去掉 @ 前的内容' };
+  }
+  const host = parsed.hostname;
+  if (!host) return { ok: false, error: '自定义更新源地址缺少主机名' };
+  if (host.charAt(0) !== '[') {
+    // 主机名沿用常见域名规则：非空、不以 . / - 开头结尾、无连续点、每段 1–63 位字母数字或连字符；
+    // 单标签主机名（无点）与现状一致，仍允许。
+    const labels = host.split('.');
+    const badLabel = labels.some(function (l) {
+      return !l || l.length > 63 || !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(l);
+    });
+    if (badLabel) return { ok: false, error: '自定义更新源地址的主机名格式不正确，请检查后重试' };
+  }
+  const hl = host.toLowerCase();
+  const isLoopback = hl === 'localhost' || /\.localhost$/.test(hl) || /^127\./.test(hl) ||
+    hl === '[::1]' || hl === '::1' || /^\[::ffff:7f[0-9a-f]{2}:/i.test(hl);
+  if (isLoopback) {
+    return { ok: false, error: '自定义更新源地址不能使用本机回环地址（localhost / 127.x / ::1），请填写可访问的 https:// 地址' };
+  }
   return { ok: true, url: text };
 }
 
@@ -235,9 +266,11 @@ function getAppliedFeed() {
 
 /* 解析当前应生效的 feed 并应用：
  *  - PST_UPDATE_FEED_URL 存在时最高优先（本地 generic 测试源），行为与之前一致；
- *  - 否则按用户配置（国内源 / GitHub / 自定义）解析，目标变化时才调用 setFeedURL；
- *  - state.feed / state.feedLabel / state.updateSource / state.updateCustomUrl 同步，
- *    有变化时 emit('update:state')，并作废上一次检查结果（正在检查 / 下载 / 待安装时保持）。 */
+ *  - 否则按用户配置（国内源 / GitHub / 自定义）解析，目标（target.key）变化时才调用 setFeedURL；
+ *  - 先 setFeedURL，成功后再更新 state.feed / feedLabel / updateSource / updateCustomUrl 与 appliedFeedKey；
+ *    setFeedURL 失败时抛出，旧 state 与 appliedFeedKey 保持不变，由调用方报错；
+ *  - 是否作废检查结果只看实际生效目标（target.key）是否变化：PST 测试源覆盖下只改配置源不重置结果；
+ *    换源时清空上一次检查结果与 lastChecked*（含 downloaded 待安装状态，避免新旧源混搭）。 */
 function applyFeed() {
   const setting = configuredUpdateSettings();
   const envUrl = String(process.env.PST_UPDATE_FEED_URL || '').trim();
@@ -254,6 +287,25 @@ function applyFeed() {
     target = feedTargetFor(setting);
   }
 
+  const prevKey = appliedFeedKey;
+  const keyChanged = prevKey !== target.key;
+
+  // 先真正应用 feed；失败直接抛出（此时 state 尚未改动）。
+  if (autoUpdater && keyChanged) autoUpdater.setFeedURL(target.options);
+
+  if (keyChanged) {
+    appliedFeedKey = target.key;
+    if (autoUpdater) {
+      appliedFeed = {
+        feed: target.feed,
+        label: target.label,
+        key: target.key,
+        options: Object.assign({}, target.options),
+        at: Date.now()
+      };
+    }
+  }
+
   const prevFeed = state.feed;
   const prevLabel = state.feedLabel;
   const prevSource = state.updateSource;
@@ -263,40 +315,33 @@ function applyFeed() {
   state.updateSource = setting.source;
   state.updateCustomUrl = setting.customUrl;
 
-  if (autoUpdater && appliedFeedKey !== target.key) {
-    autoUpdater.setFeedURL(target.options);
-    appliedFeedKey = target.key;
-    appliedFeed = {
-      feed: target.feed,
-      label: target.label,
-      key: target.key,
-      options: Object.assign({}, target.options),
-      at: Date.now()
-    };
+  if (keyChanged) {
+    state.status = 'idle';
+    state.latestVersion = '';
+    state.releaseNotes = '';
+    state.error = '';
+    state.progress = 0;
+    state.canDownload = false;
+    state.lastCheckedAt = '';
+    state.lastCheckedMs = 0;
+    state.lastCheckedLabel = '';
   }
 
-  const changed = prevFeed !== state.feed || prevLabel !== state.feedLabel ||
+  const stateChanged = prevFeed !== state.feed || prevLabel !== state.feedLabel ||
     prevSource !== state.updateSource || prevCustom !== state.updateCustomUrl;
-  if (changed) {
-    if (state.status !== 'checking' && state.status !== 'downloading' && state.status !== 'downloaded') {
-      state.status = 'idle';
-      state.latestVersion = '';
-      state.releaseNotes = '';
-      state.error = '';
-      state.progress = 0;
-      state.canDownload = false;
-    }
-    emit();
-  }
+  if (keyChanged || stateChanged) emit();
   return getState();
 }
 
-/* 应用更新源设置（主进程写入 config.json 之后调用）：立即 setFeedURL 并返回最新 state。 */
+/* 应用更新源设置（主进程写入 config.json 之后调用）：立即 setFeedURL 并返回最新 state。
+ * setFeedURL 失败时恢复内存设置、更新状态保持旧值，只记录错误并返回 ok:false。 */
 function applyUpdateSettings(raw) {
+  const prevExplicit = explicitSetting;
   explicitSetting = normalizeUpdateSettings(raw);
   try {
     return { ok: true, state: applyFeed() };
   } catch (e) {
+    explicitSetting = prevExplicit;
     state.error = friendlyError(e);
     emit();
     return { ok: false, error: state.error, state: getState() };

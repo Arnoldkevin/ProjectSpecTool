@@ -181,7 +181,7 @@ var SET_SECTIONS = [
   { key:'plugins',    group:'常规', label:'软件与插件', ic:'layout',   kw:'软件 插件 AE C4D Blender PR 部署 安装' },
   { key:'rules',      group:'常规', label:'规则模板',   ic:'list',     kw:'规则 模板 标准目录 命名 命名模式 简洁 标准 扫描' },
   { key:'appearance', group:'外观', label:'外观',       ic:'half',     kw:'主题 浅色 深色 暗色 跟随系统 外观 缩放 字体 字号 间距 强调色 动效 侧栏 时间 分组 按周 按月 卡片 封面 悬浮球 样式 小助手 笔尖 印记 状态环 便签' },
-  { key:'about',      group:'外观', label:'关于',       ic:'info',     kw:'关于 版本 更新 检查更新 自动更新 更新源 更新源设置 国内源 阿里云 国内 静态源 自定义 自定义地址 更新地址 切换更新源 GitHub 镜像 当前版本 软件信息 升级 托盘 后台 驻留 关闭 最小化 快捷键 全局快捷键 快速打开 悬浮球 速记 面板 当前工程 单实例 托盘图标' }
+  { key:'about',      group:'外观', label:'关于',       ic:'info',     kw:'关于 版本 更新 检查更新 自动更新 更新源 更新源设置 国内源 国内 静态源 自定义 自定义地址 更新地址 切换更新源 GitHub 镜像 当前版本 软件信息 升级 托盘 后台 驻留 关闭 最小化 快捷键 全局快捷键 快速打开 悬浮球 速记 面板 当前工程 单实例 托盘图标' }
 ];
 var SET_GROUPS = [
   { key:'常规', title:'常规', sections:['root','plugins','rules'] },
@@ -277,6 +277,7 @@ var S = {
   /* RC37 更新源设置（设置 → 关于）：保存中 / 最近一次错误 / 正在编辑的待保存选项 / 自定义地址草稿 */
   updateSourceSaving: false,
   updateSourceError: '',
+  updateSourceErrorKind: '',
   updateSourcePicked: null,
   updateCustomDraft: null,
   shortcutRecording: false,
@@ -3263,7 +3264,8 @@ function updateStatusText(u){
   return UPDATE_STATUS[u.status] || UPDATE_STATUS.idle;
 }
 /* RC37：更新源（默认国内静态源 / GitHub / 自定义 https 地址）。
-   选择即保存：主进程校验 → 写 config.json → 立即 setFeedURL 并返回最新 state。 */
+   国内源 / GitHub 点击即保存（主进程校验 → 写 config.json → 立即 setFeedURL 并返回最新 state）；
+   自定义地址首次点击只展开输入框，填写后按回车或点「保存地址」才保存。 */
 var UPDATE_SOURCE_OPTIONS = [
   { key:'domestic', label:'国内源（默认）' },
   { key:'github', label:'GitHub' },
@@ -3273,6 +3275,24 @@ var UPDATE_FEED_LABELS = {
   domestic: '国内源 · notionreminder.fun',
   github: 'GitHub · Arnoldkevin/ProjectSpecTool'
 };
+/* 切换设置分区 / 打开或关闭设置时清空更新源的临时编辑态（草稿、待保存选项、错误提示）。 */
+function resetUpdateSourceTransient(){
+  S.updateSourcePicked = null;
+  S.updateCustomDraft = null;
+  S.updateSourceError = '';
+  S.updateSourceErrorKind = '';
+}
+function updateStatusIsBusy(u){
+  return !!u && (u.status === 'checking' || u.status === 'downloading' || u.status === 'downloaded');
+}
+/* 当前应显示的更新源错误：忙碌类错误（正在检查 / 下载 / 待安装）在忙碌结束后自动清除。 */
+function updateSourceErrorText(){
+  if (S.updateSourceErrorKind === 'busy' && !updateStatusIsBusy(updateState())) {
+    S.updateSourceError = '';
+    S.updateSourceErrorKind = '';
+  }
+  return S.updateSourceError || '';
+}
 function updateSourceConfigured(){
   var u = updateState();
   var c = (S.state && S.state.config) || {};
@@ -3291,20 +3311,21 @@ function updateSourceUiState(){
   if (picked !== 'domestic' && picked !== 'github' && picked !== 'custom') picked = cfg.source;
   var showCustom = picked === 'custom';
   var customValue = showCustom ? (S.updateCustomDraft != null ? S.updateCustomDraft : cfg.customUrl) : '';
-  return { configured: cfg, picked: picked, showCustom: showCustom, customValue: customValue, saving: !!S.updateSourceSaving, error: S.updateSourceError || '' };
+  /* active 只反映已生效源（按钮 aria-pressed / 高亮只看 active）；picked 反映界面当前编辑态。 */
+  return { configured: cfg, active: cfg.source, picked: picked, showCustom: showCustom, customValue: customValue, saving: !!S.updateSourceSaving, error: updateSourceErrorText() };
 }
 function updateSourceSettingsHtml(){
   var ui = updateSourceUiState();
   var u = updateState();
   var busy = ui.saving;
   var segBtns = UPDATE_SOURCE_OPTIONS.map(function(opt){
-    var on = ui.picked === opt.key;
+    var on = ui.active === opt.key;
     return '<button type="button" data-act="set-update-source" data-val="' + opt.key + '" data-focus-key="settings-update-source-' + opt.key + '"' +
       ' aria-pressed="' + on + '"' + (busy ? ' aria-disabled="true"' : '') + '>' + esc(opt.label) + '</button>';
   }).join('');
   var hint;
-  if (ui.picked === 'github') hint = 'GitHub Releases（Arnoldkevin/ProjectSpecTool，公开仓库）：官方备用源，国内访问可能较慢。';
-  else if (ui.picked === 'custom') hint = '自定义地址仅支持 https:// 开头的地址；该地址对应的目录需放置 latest.yml、安装包与 .blockmap（electron-updater generic 源）。';
+  if (ui.picked === 'custom') hint = '自定义地址仅支持 https:// 开头的地址；填写后按回车或点「保存地址」才会保存并切换（当前生效源以选中项为准）；该地址对应目录需放置 latest.yml、安装包与 .blockmap（electron-updater generic 源）。';
+  else if (ui.picked === 'github') hint = 'GitHub Releases（Arnoldkevin/ProjectSpecTool，公开仓库）：官方备用源，国内访问可能较慢。';
   else hint = '国内源（默认）：从国内静态更新源检查更新（generic 源），日常自动更新走这里；GitHub Releases 保留为官方备用。';
   var testNote = (u.feed === 'test')
     ? '<div class="notice info" role="status" data-update-source-override>' + ic('info', 14) +
@@ -3332,7 +3353,7 @@ function updateSourceSettingsHtml(){
   return '<div class="formrow" data-update-source-row>' +
     '<div class="k">更新源设置</div>' +
     '<div class="formctl">' +
-      '<div class="seg" role="group" aria-label="更新源" data-update-source-group>' + segBtns + '</div>' +
+      '<div class="seg" role="group" aria-label="更新源" data-update-source-group data-update-source-active="' + esc(ui.active) + '" data-update-source-picked="' + esc(ui.picked) + '">' + segBtns + '</div>' +
       '<span class="muted" style="font-size:var(--fs-xs2);width:100%" data-update-source-hint>' + esc(hint) + '</span>' +
       testNote +
       (!ui.showCustom ? errHtml : '') +
@@ -4155,9 +4176,7 @@ function openSettings(section){
   if (section) S.setting = section;
   S.resetConfirm = false;
   S.setQ = '';
-  S.updateSourcePicked = null;
-  S.updateCustomDraft = null;
-  S.updateSourceError = '';
+  resetUpdateSourceTransient();
   render();
 }
 function settingsBack(){
@@ -4166,9 +4185,7 @@ function settingsBack(){
   S.page = back;
   S.setQ = '';
   S.resetConfirm = false;
-  S.updateSourcePicked = null;
-  S.updateCustomDraft = null;
-  S.updateSourceError = '';
+  resetUpdateSourceTransient();
   render();
 }
 function focusSettingsSearch(){
@@ -4182,6 +4199,7 @@ function settingsJumpFirst(){
   S.setting = list[0].key;
   S.setQ = '';
   S.resetConfirm = false;
+  resetUpdateSourceTransient();
   render();
   return true;
 }
@@ -4627,6 +4645,12 @@ async function deployPluginTargets(ids){
 function applyUpdateState(u){
   if (!u) return;
   S.update = u;
+  // 忙碌状态（检查中 / 下载中 / 已下载待安装）结束后清除「请稍候再切换更新源」类错误提示；
+  // 地址无效等其他错误保留，直到重新提交或切换分区。
+  if (S.updateSourceErrorKind === 'busy' && !updateStatusIsBusy(u)) {
+    S.updateSourceError = '';
+    S.updateSourceErrorKind = '';
+  }
   renderUpdateBadge();
   if (!S.obOpen && S.page === 'settings' && S.setting === 'about') {
     // 后台 update:state 触发的重绘保留正在输入的更新源地址与焦点。
@@ -4668,14 +4692,16 @@ async function submitUpdateSource(payload){
   if (S.updateSourceSaving) return { ok:false, error:'正在保存更新源设置，请稍候' };
   S.updateSourceSaving = true;
   S.updateSourceError = '';
+  S.updateSourceErrorKind = '';
   var r = null;
   try { r = await window.api.setUpdateSource(payload || {}); }
   catch (e) { r = { ok:false, error: String(e && e.message || e) }; }
   S.updateSourceSaving = false;
   if (!r || !r.ok) {
     S.updateSourceError = (r && r.error) || '保存更新源失败';
+    S.updateSourceErrorKind = (r && r.code) || 'error';
     if (r && r.state) S.update = r.state;
-    return { ok:false, error: S.updateSourceError, state: r && r.state };
+    return { ok:false, error: S.updateSourceError, code: S.updateSourceErrorKind, state: r && r.state };
   }
   var stt = r.state || null;
   if (stt) {
@@ -4689,6 +4715,7 @@ async function submitUpdateSource(payload){
   S.updateSourcePicked = null;
   S.updateCustomDraft = null;
   S.updateSourceError = '';
+  S.updateSourceErrorKind = '';
   renderUpdateBadge();
   return { ok:true, state: stt };
 }
@@ -4701,19 +4728,26 @@ async function setUpdateSourceFromUi(val){
   if (S.updateSourceSaving) return;
   var cfg = updateSourceConfigured();
   if (val === 'custom') {
+    if (S.updateSourcePicked === 'custom') {
+      // 已处于自定义选择态：只聚焦地址输入框，不清已输入草稿与已显示错误。
+      S.focusKey = 'settings-update-custom-url';
+      render();
+      return;
+    }
     if (cfg.source === 'custom') {
-      // 已经是自定义源：聚焦地址输入框即可，不重复保存。
+      // 当前生效源就是自定义：展开输入框并聚焦，保留未提交草稿（如有）与错误提示，不重复保存。
       S.updateSourcePicked = 'custom';
-      S.updateSourceError = '';
+      if (S.updateCustomDraft == null) S.updateCustomDraft = cfg.customUrl || '';
       S.focusKey = 'settings-update-custom-url';
       render();
       return;
     }
     S.updateSourceError = '';
+    S.updateSourceErrorKind = '';
     S.updateSourcePicked = 'custom';
     S.updateCustomDraft = cfg.customUrl || '';
     if (!cfg.customUrl) {
-      // 还没有保存过的自定义地址：显示输入框，等填写后按回车或点「保存地址」。
+      // 还没有保存过的自定义地址：只展开输入框，等填写后按回车或点「保存地址」。
       S.focusKey = 'settings-update-custom-url';
       render();
       return;
@@ -4758,11 +4792,14 @@ async function saveUpdateCustomUrlFromUi(){
     render();
     toast('已切换更新源：' + updateSourceFeedText());
   } else {
+    var msg = (r && r.error) || '请检查地址';
     S.updateSourcePicked = 'custom';
     S.updateCustomDraft = raw;
     S.focusKey = 'settings-update-custom-url';
     render();
-    toast('更新源地址无效：' + ((r && r.error) || '请检查地址'), true);
+    // 地址本身无效 →「更新源地址无效」；正在检查 / 下载 / 待安装等忙碌拒绝 →「切换更新源失败（请稍候）」。
+    if (r && r.code === 'invalid') toast('更新源地址无效：' + msg, true);
+    else toast('切换更新源失败：' + msg, true);
   }
 }
 
@@ -4915,6 +4952,8 @@ document.addEventListener('click', async function(e){
     S.demoConfirm = false;
     S.defaults = { author:'', resolution:'' };
     S.resetConfirm = false;
+    // 切换分区同样清空更新源的临时编辑态（未保存草稿 / 待保存选项 / 错误提示）。
+    resetUpdateSourceTransient();
     render();
     try { await window.api.setSettingsSection(S.setting); } catch (err) {}
     return;
@@ -7302,7 +7341,10 @@ window.__pst = {
       });
       S.appearance = { fontScale: S.ui.fontSize, density: S.ui.density };
     }
-    if ('settingsSection' in spec) S.setting = spec.settingsSection;
+    if ('settingsSection' in spec) {
+      if (S.setting !== spec.settingsSection) resetUpdateSourceTransient();
+      S.setting = spec.settingsSection;
+    }
     if ('setQ' in spec) S.setQ = spec.setQ || '';
     if ('select' in spec) S.selected = spec.select;
     if ('onboardingStep' in spec) { S.obOpen = true; S.obStep = spec.onboardingStep; }
