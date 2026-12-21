@@ -1045,6 +1045,167 @@ function syncProjectMemo(projectPath) {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* 未保存新工程待迁移备注（存桌面端 userData，不写入任何项目目录）        */
+/* ------------------------------------------------------------------ */
+
+function pendingUnsavedNotesPath() {
+  try { return path.join(app.getPath('userData'), 'pending_unsaved_notes.json'); } catch (e) { return ''; }
+}
+
+// 同一未保存文档以 host + docId 为稳定 key（docId 由插件在一次文档会话内生成并在保存后沿用）；
+// 旧状态缺 docId 时退回 host + projectPath + title，不同未保存文档不会互相覆盖。
+function pendingNoteStoreKey(host, docId, projectPath, title) {
+  const h = quicknoteCore.normalizeHost(host) || String(host || '').trim().toLowerCase();
+  const did = String(docId || '').trim();
+  if (did) return h + '|doc|' + did;
+  return h + '|fallback|' + quicknoteCore.normPathKey(projectPath || '') + '|' + String(title || '').trim();
+}
+
+function readPendingUnsavedStore() {
+  const p = pendingUnsavedNotesPath();
+  if (!p) return { version: 1, items: [] };
+  const obj = readJsonSafe(p);
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { version: 1, items: [] };
+  if (!Array.isArray(obj.items)) obj.items = [];
+  return obj;
+}
+
+function writePendingUnsavedStore(store) {
+  const p = pendingUnsavedNotesPath();
+  if (!p) return { ok: false, error: '无法定位用户数据目录' };
+  try {
+    writeJsonAtomic(p, { version: 1, items: (store && Array.isArray(store.items)) ? store.items : [] });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e || '未知错误') };
+  }
+}
+
+function findPendingNoteItem(store, host, docId, projectPath, title) {
+  if (!store || !Array.isArray(store.items)) return null;
+  const h = quicknoteCore.normalizeHost(host);
+  const did = String(docId || '').trim();
+  if (did) {
+    for (const it of store.items) {
+      if (it && quicknoteCore.normalizeHost(it.host) === h && String(it.docId || '').trim() === did) return it;
+    }
+    return null;
+  }
+  const key = pendingNoteStoreKey(h, '', projectPath, title);
+  for (const it of store.items) {
+    if (it && pendingNoteStoreKey(it.host, it.docId, it.projectPath, it.title) === key) return it;
+  }
+  return null;
+}
+
+function appendPendingUnsavedNote(payload) {
+  const p = payload || {};
+  const host = quicknoteCore.normalizeHost(p.host);
+  if (!host) return { ok: false, error: '宿主信息无效' };
+  if (typeof p.note !== 'string') return { ok: false, error: '备注内容无效' };
+  const docId = String(p.docId || '').trim();
+  const title = String(p.title || '').trim() || '无标题项目';
+  const projectPath = String(p.projectPath || '').trim();
+  const projectName = String(p.projectName || '').trim();
+  const store = readPendingUnsavedStore();
+  const key = pendingNoteStoreKey(host, docId, projectPath, title);
+  let item = null;
+  for (const it of store.items) {
+    if (it && pendingNoteStoreKey(it.host, it.docId, it.projectPath, it.title) === key) { item = it; break; }
+  }
+  const existingNote = item ? String(item.note || '') : '';
+  const appended = quicknoteCore.appendQuickNote(existingNote, p.note, quicknoteCore.NOTE_LIMIT);
+  if (!appended.ok) return { ok: false, code: appended.code, error: appended.error };
+  const now = formatNowSec();
+  if (!item) {
+    item = { host: host, docId: docId, title: title, projectPath: projectPath, projectName: projectName, note: '', updatedAt: formatNow() };
+    store.items.push(item);
+  }
+  item.host = host;
+  item.docId = docId;
+  item.title = title;
+  item.projectPath = projectPath;
+  item.projectName = projectName;
+  if (String(item.note || '') !== appended.note) {
+    item.note = appended.note;
+    item.noteUpdatedAt = now;
+  }
+  item.updatedAt = formatNow();
+  const w = writePendingUnsavedStore(store);
+  if (!w.ok) return w;
+  return { ok: true, item: item };
+}
+
+function projectNoteAlreadyContains(projectPath, relPath, text) {
+  const norm = String(text || '').replace(/\r\n?/g, '\n').trim();
+  if (!norm) return true;
+  const loaded = readNotesForWrite(projectPath);
+  if (!loaded.ok) return false;
+  for (const it of loaded.obj.items) {
+    if (!it || !sameRelPath(it.relPath, relPath)) continue;
+    const cur = String(it.note || '').replace(/\r\n?/g, '\n');
+    if (cur === norm || cur.endsWith('\n' + norm)) return true;
+  }
+  return false;
+}
+
+let pendingMigrationInProgress = false;
+
+/* 已保存状态携带同一 docId 时，把该未保存文档的待迁移备注并入对应工程备注（追加合并，保留原备注与星标），
+ * 成功后移除待迁移记录；docId 不匹配/缺失时不猜测迁移，待迁移记录保留在 userData。 */
+function migratePendingNotesForSavedStatus(effectiveStatus) {
+  if (pendingMigrationInProgress) return null;
+  if (!effectiveStatus || effectiveStatus.unsaved || !effectiveStatus.filePath) return null;
+  const docId = String(effectiveStatus.docId || '').trim();
+  if (!docId) return null;
+  const host = quicknoteCore.normalizeHost(effectiveStatus.host);
+  if (!host) return null;
+  let store;
+  try { store = readPendingUnsavedStore(); } catch (e) { return null; }
+  const matches = (store.items || []).filter(it => it && quicknoteCore.normalizeHost(it.host) === host && String(it.docId || '').trim() === docId);
+  if (!matches.length) return null;
+  pendingMigrationInProgress = true;
+  try {
+    const fileExists = (p) => {
+      try { return fs.statSync(p).isFile(); } catch (e) { return false; }
+    };
+    if (!fileExists(effectiveStatus.filePath)) return null;
+    const config = loadConfig();
+    const projects = scanProjects(config.projectsRoot).map(p => ({ id: p.id, name: p.name, path: p.path }));
+    const owner = quicknoteCore.findProjectForPath(projects, effectiveStatus.filePath);
+    if (!owner) return null;
+    const rel = quicknoteCore.relativeInProject(owner.path, effectiveStatus.filePath);
+    if (!rel) return null;
+    const kind = quicknoteKindForFileName(effectiveStatus.filePath) || '';
+    let anyNote = false;
+    for (const m of matches) {
+      const text = String(m.note || '');
+      if (!text.trim()) continue;
+      if (projectNoteAlreadyContains(owner.path, rel, text)) { anyNote = true; continue; }
+      const r = mutateNotes(owner.path, rel, kind, { appendNote: text });
+      if (!r.ok) {
+        try { console.error('[quicknote] 未保存新工程备注迁移失败：' + String(r.error || '未知错误')); } catch (e) {}
+        return { migrated: false, error: String(r.error || '迁移失败'), projectPath: owner.path, relPath: rel };
+      }
+      anyNote = true;
+    }
+    store.items = store.items.filter(it => !(it && quicknoteCore.normalizeHost(it.host) === host && String(it.docId || '').trim() === docId));
+    const w = writePendingUnsavedStore(store);
+    if (!w.ok) {
+      try { console.error('[quicknote] 清除待迁移备注记录失败：' + String(w.error || '')); } catch (e) {}
+    }
+    if (anyNote) {
+      try { syncProjectMemo(owner.path); } catch (e) {}
+      try { sendNotesChanged(owner.path); } catch (e) {}
+      return { migrated: true, projectPath: owner.path, relPath: rel };
+    }
+    return { migrated: true, clearedOnly: true };
+  } finally {
+    pendingMigrationInProgress = false;
+  }
+}
+
 // 保留原文件是否带 BOM
 function writeJsonAtomicPreserveBom(filePath, obj, hadBom) {
   const text = JSON.stringify(obj, null, 2) + '\n';
@@ -2405,6 +2566,8 @@ function saveQuicknoteBallPos(pos) {
 }
 
 function buildQuickNoteSnapshot(effectiveStatus) {
+  // 已保存工程携带同一 docId 时，先把未保存新工程的待迁移备注并入工程备注，再构建状态
+  try { migratePendingNotesForSavedStatus(effectiveStatus); } catch (e) {}
   const st = buildState();
   const rules = loadRules();
   const active = st.activeProject || null;
@@ -2450,7 +2613,22 @@ function buildQuickNoteSnapshot(effectiveStatus) {
   };
   const resolved = quicknoteCore.resolveCurrentOpen(effectiveStatus, projects, active, { fileExists });
   let hit = null;
-  if (resolved.status !== 'none') {
+  if (resolved.status === 'unsaved') {
+    resolved.kind = '';
+    resolved.displayName = resolved.title || '无标题项目';
+    resolved.matchedEngineering = false;
+    resolved.engRelPath = '';
+    resolved.pendingNote = '';
+    resolved.pendingNoteUpdatedAt = '';
+    try {
+      const pstore = readPendingUnsavedStore();
+      const pitem = findPendingNoteItem(pstore, resolved.host, resolved.docId, resolved.projectPath, resolved.title);
+      if (pitem) {
+        resolved.pendingNote = String(pitem.note || '');
+        resolved.pendingNoteUpdatedAt = String(pitem.noteUpdatedAt || pitem.updatedAt || '');
+      }
+    } catch (e) {}
+  } else if (resolved.status !== 'none') {
     hit = engRows.find(e => quicknoteCore.sameRelPath(e.relPath, resolved.relPath)) || null;
     resolved.kind = hit ? hit.kind : quicknoteKindForFileName(resolved.fileName);
     resolved.displayName = hit ? hit.displayName : quicknoteCore.engineeringDisplayName(resolved.fileName, resolved.kind);
@@ -2596,6 +2774,20 @@ function registerQuicknoteIpc() {
         }
         try { sendNotesChanged(chk.project); } catch (e) {}
         return withFreshState({ item: r.item, memoSyncOk: memoSyncOk, memoSyncError: memoSyncError });
+      });
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:savePendingNote', (_e, payload) => {
+    try {
+      const p = payload || {};
+      if (typeof p.note !== 'string') return { ok: false, error: '备注内容无效' };
+      return queueNotesWrite(() => {
+        const r = appendPendingUnsavedNote(p);
+        if (!r.ok) return r;
+        return withFreshState({ item: r.item, pending: true, memoSyncOk: true, memoSyncError: '' });
       });
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };

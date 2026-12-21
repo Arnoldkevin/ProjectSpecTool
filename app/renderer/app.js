@@ -224,6 +224,8 @@ var S = {
   setComposing: false,
   focusSetQ: false,
   pendingHitScroll: false,
+  /* RC38：切分区/重新进入设置时强制回顶；同分区子操作重绘保留滚动位置。 */
+  settingsForceTop: false,
   resetConfirm: false,
   wallMode: 'list',
   wallGroup: 'time',
@@ -1667,7 +1669,6 @@ function wallView(){
   var list = visibleProjects();
   var stats = st().stats || {};
   var totalEng = stats.totalEng || 0;
-  var totalGb = stats.totalSize || '0 B';
 
   var groups = wallGroupsOf(list);
 
@@ -1692,13 +1693,10 @@ function wallView(){
     '</div>';
   }
 
+  /* RC38：去掉页头右上统计块（项目数 / 工程数 / 占用），只保留页面标题；
+     工具栏筛选计数、列表行内数据与底部状态栏（N 个工程）保持原样。 */
   var pagehead = '<div class="pagehead">' +
     '<div class="ph-txt"><h1 class="ph-title">全部项目</h1></div>' +
-    '<div class="ph-stats">' +
-      '<span class="phstat"><b>' + projects().length + '</b>个项目</span>' +
-      '<span class="phstat"><b>' + totalEng + '</b>个工程</span>' +
-      '<span class="phstat"><b>' + esc(totalGb) + '</b>工程占用</span>' +
-    '</div>' +
   '</div>';
 
   // RC22：左侧「分组 | 视图」两组，中间 1px 分隔线；右侧搜索 + 默认值（右对齐）。
@@ -1964,7 +1962,7 @@ function detailView(){
         var on = S.detailKind === k;
         return '<button type="button" class="fchip' + (on ? ' is-on' : '') + '" data-ekind="' + k + '" data-focus-key="detail-kind-' + k + '" aria-pressed="' + on + '">' + k + '<span class="n">' + (kinds[k] || 0) + '</span></button>';
       }).join('') + '</div>';
-    // 筛选栏布局：类型组靠左；「标记」组与搜索框收进右侧组，宽屏与类型组明显分开，窄内容区整组换行并右对齐。
+    // 筛选栏布局：类型组靠左；「标记」组与搜索框收进右侧组，宽屏与类型组明显分开，窄内容区整组换行并左对齐（与类型行同一左边缘）。
     filterRow = '<div class="filterrow">' + engChips +
       '<div class="fright">' + detailMarkFilterHtml(p) + searchBox('detail', S.query.detail, '搜索工程名、路径或备注') + '</div>' +
     '</div>';
@@ -2149,30 +2147,20 @@ function segControl(key, steps, extra){
   var cls = extra && extra.cls ? ' ' + extra.cls : '';
   return '<div class="set-seg' + cls + '" role="group">' + steps.map(function(step){
     var on = String(cur) === String(step.key);
-    return '<button type="button" data-ui="' + esc(key) + '" data-val="' + esc(step.key) + '" aria-pressed="' + on + '">' +
+    return '<button type="button" data-ui="' + esc(key) + '" data-val="' + esc(step.key) + '"' +
+      ' data-focus-key="settings-ui-' + esc(key) + '-' + esc(step.key) + '" aria-pressed="' + on + '">' +
       (step.color ? '<span class="acc-dot" style="background:' + esc(step.color) + '"></span>' : '') +
       esc(step.label) + '</button>';
   }).join('') + '</div>';
 }
-function setRowHtml(key, title, desc, ctl){
+/* RC38：设置项只保留标题 + 控件，不再输出解释性说明文字。 */
+function setRowHtml(key, title, ctl){
   var q = String(S.setQ || '').trim().toLowerCase();
   var hit = appearanceRowHit(q, key);
   return '<div class="set-row' + hit + '" data-ui-row="' + esc(key) + '">' +
-    '<div class="set-row-txt"><div class="set-row-title">' + highlightText(title, q) + '</div>' +
-      '<div class="set-row-desc">' + esc(desc) + '</div></div>' +
+    '<div class="set-row-txt"><div class="set-row-title">' + highlightText(title, q) + '</div></div>' +
     '<div class="set-row-ctl">' + ctl + '</div>' +
   '</div>';
-}
-function themeDesc(){
-  var t = uiVal('theme');
-  if (t === 'dark') return '应用使用深色主题：低亮背景、柔和文字，夜间或暗光环境下更省眼。';
-  if (t === 'system') return '跟随系统的浅色 / 深色设置自动切换，系统换主题时应用同步更新。';
-  return '应用使用浅色主题：纸白画布、深色文字，适合白天与明亮环境。';
-}
-function fontFamilyDesc(){
-  return uiVal('fontFamily') === 'system'
-    ? '当前使用系统字体：微软雅黑 + Segoe UI，路径与编号使用 Consolas。'
-    : '当前使用随包字体：Geist + Noto Sans SC，路径与编号使用 Geist Mono。切换后行高与列宽自动重算。';
 }
 function ballPreviewHtml(style){
   var maskId = 'bs-nib-mask-' + style;
@@ -2201,72 +2189,52 @@ function ballStyleRowHtml(){
   var opts = BALL_STYLE_STEPS.map(function(step){
     var on = cur === step.key;
     var title = step.label + (step.desc ? '（' + step.desc + '）' : '');
-    return '<button type="button" class="bs-opt" data-ui="ballStyle" data-val="' + esc(step.key) + '" aria-pressed="' + on + '" title="' + esc(title) + '">' +
+    return '<button type="button" class="bs-opt" data-ui="ballStyle" data-val="' + esc(step.key) + '"' +
+      ' data-focus-key="settings-ui-ballStyle-' + esc(step.key) + '" aria-pressed="' + on + '" title="' + esc(title) + '">' +
       '<span class="bs-prev">' + ballPreviewHtml(step.key) + '</span>' +
       '<span class="bs-name">' + highlightText(step.label, q) + '</span>' +
     '</button>';
   }).join('');
   return '<div class="set-row set-row-ball' + hit + '" data-ui-row="ballStyle">' +
-    '<div class="set-row-txt"><div class="set-row-title">' + highlightText('悬浮球样式', q) + '</div>' +
-      '<div class="set-row-desc">选择悬浮速记球的外观：默认「小助手」，另有墨章笔尖、白瓷笔尖、应用印记、状态环与便签；只改变球本身，面板、拖动与快捷键不变。</div></div>' +
+    '<div class="set-row-txt"><div class="set-row-title">' + highlightText('悬浮球样式', q) + '</div></div>' +
     '<div class="set-row-ctl"><div class="bs-picker" role="group" aria-label="悬浮球样式">' + opts + '</div></div>' +
+    showBallInlineHtml() +
   '</div>';
 }
-function showBallRowHtml(){
+/* RC38：显示悬浮球作为「悬浮球样式」卡片内的开关行，不再单独成卡片。 */
+function showBallInlineHtml(){
   var on = uiVal('showBall') !== false;
-  var title = '显示悬浮球';
-  var desc = on
-    ? '悬浮球当前显示在桌面。关闭后隐藏悬浮球，仍可用全局快捷键唤起速记面板，面板收起后不再出现悬浮球；重新开启立即恢复并回到上次位置。'
-    : '悬浮球当前已隐藏。全局快捷键仍可唤起速记面板，面板收起后不显示悬浮球；重新开启立即显示并回到上次位置。';
   var q = String(S.setQ || '').trim().toLowerCase();
   var hit = appearanceRowHit(q, 'showBall');
-  return '<div class="set-row set-row-toggle' + hit + '" data-ui-row="showBall">' +
-    '<div class="set-row-txt"><div class="set-row-title">' + highlightText(title, q) + '</div>' +
-      '<div class="set-row-desc">' + esc(desc) + '</div></div>' +
-    '<div class="set-row-ctl"><button class="toggle set-toggle" type="button" role="switch" data-ui="showBall" data-val="' + (on ? 'false' : 'true') + '" aria-checked="' + on + '" title="' + esc(on ? '点击隐藏悬浮球' : '点击显示悬浮球') + '">' +
+  return '<div class="set-row-inline set-row-toggle' + hit + '" data-ui-row="showBall">' +
+    '<div class="set-row-txt"><div class="set-row-title">' + highlightText('显示悬浮球', q) + '</div></div>' +
+    '<div class="set-row-ctl"><button class="toggle set-toggle" type="button" role="switch" data-ui="showBall" data-val="' + (on ? 'false' : 'true') + '" data-focus-key="settings-ui-showBall" aria-checked="' + on + '" title="' + esc(on ? '点击隐藏悬浮球' : '点击显示悬浮球') + '">' +
       '<span class="sw" aria-checked="' + on + '"></span>' + esc(on ? '已开启' : '已关闭') + '</button></div>' +
   '</div>';
 }
 function appearanceRowHtml(key){
-  if (key === 'theme') return setRowHtml('theme', '主题', themeDesc(), segControl('theme', THEME_STEPS));
-  if (key === 'zoom') return setRowHtml('zoom', '界面缩放', '整窗等比缩放（90% / 100% / 110% / 125%），内容随窗口重新排版，不裁切、不错位。', segControl('zoomScale', ZOOM_STEPS));
-  if (key === 'fontFamily') return setRowHtml('fontFamily', '界面字体', fontFamilyDesc(), segControl('fontFamily', FAMILY_STEPS));
-  if (key === 'fontSize') return setRowHtml('fontSize', '字号', '正文字号基准：小 12 / 标准 13 / 大 14 / 特大 15px；标题、行高与列宽跟随一档调整，默认标准。', segControl('fontSize', FONT_STEPS));
-  if (key === 'density') return setRowHtml('density', '间距', '列表行高 54 / 58 / 62，同时调整分组间距与内容内边距。标准字号 + 紧凑间距 = RC15 的版式。', segControl('density', DENSITY_STEPS));
-  if (key === 'accent') return setRowHtml('accent', '强调色', '影响按钮、选中态与链接；主工程 / 重点 / 测试的标记三色保持不变。', segControl('accent', ACCENT_STEPS));
-  if (key === 'motion') return setRowHtml('motion', '动效', '「减少」会关闭过渡与折叠动画（含时间分组、月份折叠），界面切换更直接。', segControl('motion', MOTION_STEPS));
-  if (key === 'sidebarWidth') return setRowHtml('sidebarWidth', '侧栏宽度', '主界面左侧栏宽度 220 / 240 / 260px，内容区自动重排，不溢出。', segControl('sidebarWidth', SIDEBAR_STEPS));
-  if (key === 'timeFormat') return setRowHtml('timeFormat', '时间显示', '相对时间显示「今天 14:32 / 昨天 09:18 / 12-11 16:48」（今天与昨天附具体时分，更早显示具体日期与时间），绝对时间显示「16:48 / 2026-12-12」；列表、检查器与详情全站统一，悬浮可看完整日期时间。', segControl('timeFormat', TIME_STEPS));
-  if (key === 'timeGroup') return setRowHtml('timeGroup', '时间分组方式', '最近改动与全部项目共用：相对（默认，今天 / 昨天 / 本周 / 更早）、按周或按月；分组标题可点击折叠，状态写入配置。', segControl('timeGroup', TIME_GROUP_STEPS));
-  if (key === 'cardCover') return setRowHtml('cardCover', '卡片封面', '全部项目卡片封面上显示的大字：编号（默认）或项目名；另一个信息仍显示在卡身标题行，两种排法都保留客户色与几何母题。', segControl('cardCover', CARD_COVER_STEPS));
+  if (key === 'theme') return setRowHtml('theme', '主题', segControl('theme', THEME_STEPS));
+  if (key === 'zoom') return setRowHtml('zoom', '界面缩放', segControl('zoomScale', ZOOM_STEPS));
+  if (key === 'fontFamily') return setRowHtml('fontFamily', '界面字体', segControl('fontFamily', FAMILY_STEPS));
+  if (key === 'fontSize') return setRowHtml('fontSize', '字号', segControl('fontSize', FONT_STEPS));
+  if (key === 'density') return setRowHtml('density', '间距', segControl('density', DENSITY_STEPS));
+  if (key === 'accent') return setRowHtml('accent', '强调色', segControl('accent', ACCENT_STEPS));
+  if (key === 'motion') return setRowHtml('motion', '动效', segControl('motion', MOTION_STEPS));
+  if (key === 'sidebarWidth') return setRowHtml('sidebarWidth', '侧栏宽度', segControl('sidebarWidth', SIDEBAR_STEPS));
+  if (key === 'timeFormat') return setRowHtml('timeFormat', '时间显示', segControl('timeFormat', TIME_STEPS));
+  if (key === 'timeGroup') return setRowHtml('timeGroup', '时间分组方式', segControl('timeGroup', TIME_GROUP_STEPS));
+  if (key === 'cardCover') return setRowHtml('cardCover', '卡片封面', segControl('cardCover', CARD_COVER_STEPS));
   if (key === 'ballStyle') return ballStyleRowHtml();
-  if (key === 'showBall') return showBallRowHtml();
   return '';
 }
-function appearancePageDesc(key){
-  if (key === 'theme') return '选择应用的整体明暗外观。深色主题有完整的一套颜色令牌，所有页面、检查器和弹窗都会一起变化。';
-  if (key === 'zoom') return '放大或缩小整个界面。缩放只影响显示，不改变任何项目文件与配置内容。';
-  if (key === 'fontFamily') return '选择随包字体或系统字体。两种字体都覆盖中英文与路径编号。';
-  if (key === 'fontSize') return '调整全站正文字号基准。默认「标准」，与 RC15 的字号一致。';
-  if (key === 'density') return '调整列表行高与内容留白。标准字号 + 紧凑间距 = RC15 的版式。';
-  if (key === 'accent') return '选择按钮、选中态与链接使用的强调色。标记三色独立，不随强调色变化。';
-  if (key === 'motion') return '控制过渡与折叠动画。减少动效会立即关闭所有动画，包括时间分组与月份折叠。';
-  if (key === 'timeGroup') return '最近改动与全部项目的时间分组方式。折叠状态按分组键写入配置，重启保持。';
-  if (key === 'cardCover') return '选择全部项目卡片封面上的大字内容。编号适合快速核对项目号，项目名适合快速浏览内容；卡身标题行会自动显示另一项。';
-  if (key === 'ballStyle') return '选择悬浮速记球的外观。默认「小助手」；六种样式都支持浅色 / 深色主题，有激活项目时显示状态，未激活时状态点隐藏或淡出。';
-  if (key === 'showBall') return '控制桌面悬浮速记球是否显示。默认开启；关闭后隐藏悬浮球（仍可用全局快捷键唤起速记面板），重新开启后悬浮球回到上次位置。';
-  return '主界面侧栏宽度与全站时间显示方式。';
-}
 function appearancePageDef(key){
-  var def = key === 'appearance'
-    ? { title:'外观', desc:'主题、界面缩放、字体、字号、间距、强调色、动效、侧栏宽度、时间显示、时间分组、卡片封面、悬浮球样式与显示悬浮球；所有改动即时生效并写入 config.json，重启后保持。' }
-    : { title:(setSectionDef(key) || {}).label || '外观', desc:appearancePageDesc(key) };
-  var keys = key === 'appearance' ? SET_APPEARANCE_KEYS : [key];
+  var title = key === 'appearance' ? '外观' : ((setSectionDef(key) || {}).label || '外观');
+  // RC38：显示悬浮球并入「悬浮球样式」卡片内的开关行，不再作为独立卡片输出。
+  var keys = (key === 'appearance' ? SET_APPEARANCE_KEYS : [key]).filter(function(k){ return k !== 'showBall'; });
   var rows = keys.map(appearanceRowHtml).join('');
   return {
     eyebrow: '外观',
-    title: def.title,
-    desc: def.desc,
+    title: title,
     appearance: true,
     body: '<div class="set-rows">' + rows + '</div>'
   };
@@ -2276,13 +2244,13 @@ function settingsFootHtml(appearance){
   var confirm = '';
   if (S.resetConfirm) {
     confirm = '<div class="set-reset-warn" data-ui-reset-confirm>' + ic('alert', 14) +
-      '<span>恢复默认会重置外观 13 项：浅色、100%、默认字体、标准字号、标准间距、玉青、标准动效、240 侧栏、相对时间、相对分组、编号封面、小助手悬浮球、显示悬浮球。</span>' +
+      '<span>恢复默认会重置外观 13 项设置（含悬浮球样式、显示悬浮球）。</span>' +
       '<span class="sp"></span>' +
-      '<button class="btn sm" type="button" data-act="ui-reset-confirm">确认恢复</button>' +
-      '<button class="btn ghost sm" type="button" data-act="ui-reset-cancel">取消</button></div>';
+      '<button class="btn sm" type="button" data-act="ui-reset-confirm" data-focus-key="settings-ui-reset-confirm">确认恢复</button>' +
+      '<button class="btn ghost sm" type="button" data-act="ui-reset-cancel" data-focus-key="settings-ui-reset-cancel">取消</button></div>';
   }
   return '<div class="set-page-foot">' + confirm +
-    (S.resetConfirm ? '' : '<span class="sp"></span><button class="btn ghost sm" type="button" data-act="ui-reset-open">' + ic('restore', 14) + '恢复默认</button>') +
+    (S.resetConfirm ? '' : '<span class="sp"></span><button class="btn ghost sm" type="button" data-act="ui-reset-open" data-focus-key="settings-ui-reset-open">' + ic('restore', 14) + '恢复默认</button>') +
   '</div>';
 }
 function settingsMenuHtml(activeKey, q){
@@ -2315,7 +2283,6 @@ function settingsPanelFor(key, q){
     return {
       eyebrow: '搜索设置',
       title: '没有找到设置项',
-      desc: '换个关键词试试，例如「主题」「字号」「时间」「插件」。',
       body: '<div class="set-empty">' + ic('search', 32) +
         '<b>没有匹配的设置</b><span>当前关键词：' + esc(S.setQ) + '</span></div>',
       appearance: false
@@ -2328,7 +2295,6 @@ function settingsPageInner(key, q){
   return '<div class="set-page" data-set-panel="' + esc(key) + '">' +
     '<header class="set-page-head">' +
       '<h1 class="set-title">' + esc(panel.title || '') + '</h1>' +
-      '<p class="set-desc">' + esc(panel.desc || '') + '</p>' +
     '</header>' +
     panel.body +
     settingsFootHtml(panel.appearance) +
@@ -2355,18 +2321,20 @@ function clearSettingsHitTimer(){
   if (settingsHitTimer) { clearTimeout(settingsHitTimer); settingsHitTimer = null; }
 }
 /* RC36 F1：多命中时滚动到首个命中行，并在 1.8s 后清除全部命中高亮（包括悬浮球样式 + 显示悬浮球两行）。
+   RC38：显示悬浮球并入悬浮球样式卡片内，改为 .set-row-inline.is-hit，选择器一并覆盖。
    P3②：每次搜索变化 / 清除搜索 / 新命中都会先取消上一次定时器，避免旧定时器提前抹掉新的高亮。 */
+var SETTINGS_HIT_SEL = '.set-row.is-hit, .set-row-inline.is-hit';
 function applySettingsHitScroll(rootEl){
   if (!S.pendingHitScroll) return;
   S.pendingHitScroll = false;
   clearSettingsHitTimer();
   if (!rootEl) return;
-  var hits = rootEl.querySelectorAll('.set-row.is-hit');
+  var hits = rootEl.querySelectorAll(SETTINGS_HIT_SEL);
   if (!hits.length) return;
   try { hits[0].scrollIntoView({ block:'center' }); } catch (e) {}
   settingsHitTimer = setTimeout(function(){
     settingsHitTimer = null;
-    var live = document.querySelectorAll('#settings-shell .set-row.is-hit');
+    var live = document.querySelectorAll('#settings-shell ' + SETTINGS_HIT_SEL);
     for (var i = 0; i < live.length; i++) live[i].classList.remove('is-hit');
   }, 1800);
 }
@@ -2387,10 +2355,10 @@ function updateSettingsContent(){
 }
 function settingsPanelHtml(key){
   if (key === 'appearance') return appearancePageDef(key);
-  if (key === 'plugins') return { eyebrow:'常规', title:'软件与插件', desc:'识别本机 After Effects / Cinema 4D / Blender / Premiere Pro 的安装路径与真实图标，并为前三者部署插件；覆盖前自动备份。', body:settingsPluginsHtml(), appearance:false };
-  if (key === 'rules') return { eyebrow:'常规', title:'规则模板', desc:'分别选择工程命名与产出命名模式（简洁 / 标准，可独立组合），并只读查看当前生效的 rules.json；目录树与命名模板用于扫描、结构检查和工程改名。', body:settingsRulesHtml(), appearance:false };
-  if (key === 'about') return { eyebrow:'设置', title:'关于', desc:'版本、更新、配置文件位置与后台快速打开。', body:settingsAboutHtml(), appearance:false };
-  return { eyebrow:'常规', title:'项目根目录', desc:'所有符合命名规则的项目文件夹都放在这里；软件只读取该目录，写操作也限制在其中。', body:settingsRootHtml(), appearance:false };
+  if (key === 'plugins') return { eyebrow:'常规', title:'软件与插件', body:settingsPluginsHtml(), appearance:false };
+  if (key === 'rules') return { eyebrow:'常规', title:'规则模板', body:settingsRulesHtml(), appearance:false };
+  if (key === 'about') return { eyebrow:'设置', title:'关于', body:settingsAboutHtml(), appearance:false };
+  return { eyebrow:'常规', title:'项目根目录', body:settingsRootHtml(), appearance:false };
 }
 async function setUiChoice(key, val){
   if (!S.ui || !Object.prototype.hasOwnProperty.call(UI_DEFAULTS, key)) return;
@@ -2427,6 +2395,7 @@ async function resetUiSettings(){
   S.appearance = { fontScale: S.ui.fontSize, density: S.ui.density };
   S.resetConfirm = false;
   applyUi();
+  S.focusKey = 'settings-ui-reset-open';
   render();
   try {
     var resetPayload = Object.assign({}, UI_DEFAULTS);
@@ -2469,7 +2438,6 @@ function settingsRootHtml(){
     '<div class="setrules">' +
       '<div class="sr"><span class="k">命名规则</span><span class="v mono">P001_20261201_客户_项目名</span></div>' +
       '<div class="sr"><span class="k">文件夹格式</span><span class="v mono">' + esc((st().rules && st().rules.folderTemplate) || '{ID}_{DATE}_{CLIENT}_{PROJECT}') + '</span></div>' +
-      '<div class="sr"><span class="k">说明</span><span class="v">编号_日期_客户_项目名。不符合这个命名的文件夹不会显示在列表里。</span></div>' +
       '<div class="sr" data-demo-loc><span class="k">示例项目</span><span class="v">' + demoDesc + '</span></div>' +
     '</div>' +
   '</section>';
@@ -2830,7 +2798,7 @@ function settingsPluginsHtml(){
       }).join('') + '</div>';
     }
   } else {
-    logHtml = '<div class="deploylog"><div><span class="pill blank">尚未部署</span><span>本次启动还没有执行部署；点右上角「一键部署全部」开始。</span></div></div>';
+    logHtml = '<div class="deploylog"><div><span class="pill blank">尚未部署</span><span>本次启动还没有执行部署</span></div></div>';
   }
 
   return '<section class="plugins-shell" data-plugin-card>' +
@@ -2842,8 +2810,7 @@ function settingsPluginsHtml(){
     '<div class="plugins">' + (cards || '<div class="notice info">' + ic('info', 14) + '<span>未检测到可部署的软件。</span></div>') + '</div>' +
   '</section>' +
   '<section class="card">' +
-    '<div class="card-h"><div><div class="card-title">部署记录</div>' +
-      '<div class="card-desc">本次启动的最近一次部署结果</div></div></div>' +
+    '<div class="card-h"><div><div class="card-title">部署记录</div></div></div>' +
     logHtml +
   '</section>';
 }
@@ -2890,25 +2857,21 @@ function settingsNamingModeHtml(){
       return '<button type="button" data-act="set-naming-mode" data-kind="' + kind + '" data-val="' + val + '" data-focus-key="settings-naming-' + kind + '-' + val + '" aria-pressed="' + (mode === val ? 'true' : 'false') + '">' + label + '</button>';
     };
   }
-  function modeRow(kind, key, label, desc, example){
+  function modeRow(kind, key, label){
     var mode = modes[kind];
     var btn = modeButtons(kind);
     return '<div class="formrow" data-naming-row="' + key + '">' +
       '<div class="k">' + label + '</div>' +
       '<div class="formctl">' +
         '<div class="seg" role="group" aria-label="' + label + '" data-naming-mode-group="' + kind + '">' + btn('simple', '简洁（默认）') + btn('standard', '标准') + '</div>' +
-        '<span class="muted" style="font-size:var(--fs-xs2);width:100%">' + desc + '</span>' +
         '<span class="muted" style="font-size:var(--fs-xs2);width:100%" data-naming-mode-current="' + kind + '">当前生效：' + namingModeCurrentText(mode) + '</span>' +
       '</div>' +
     '</div>';
   }
   return '<section class="card" data-naming-mode-card>' +
-    '<div class="card-h"><div><div class="card-title">命名模式</div>' +
-      '<div class="card-desc">工程命名与产出命名各自独立选择简洁（默认）或标准，可任意组合；分别写入用户 config.json 的 namingModeEngineering 与 namingModeOutput，切换后立即对之后的新保存 / 输出生效，不会重命名已有文件。标准模式完全沿用 rules.json 模板与版本号；旧 _V01 标准文件仍兼容识别。</div></div></div>' +
-    modeRow('engineering', 'namingModeEngineering', '工程命名',
-      '三端插件（AE / C4D / Blender）保存工程与桌面端工程改名使用。简洁（默认）：内容名_MMDD[_序号]，例如 基地边缘测试_1201.aep、基地边缘测试_1201_2.aep；同一天同一内容名自动递增 _2、_3，不会覆盖已有文件，跨天重新从当天日期开始。标准：按 rules.json 模板与版本号，例如 项目_AE_主合成_V01_作者.aep。') +
-    modeRow('output', 'namingModeOutput', '产出命名',
-      '三端插件渲染输出 / 成片导出使用。简洁（默认）：内容名_MMDD[_序号]，例如 动画_1201.mp4、动画_1201_2.mp4；同一天同一内容名自动递增，不会覆盖已有文件，跨天重新从当天日期开始。标准：按 rules.json 输出模板与日期序号，例如 项目_动画_20261201_01_1080p.mp4。') +
+    '<div class="card-h"><div><div class="card-title">命名模式</div></div></div>' +
+    modeRow('engineering', 'namingModeEngineering', '工程命名') +
+    modeRow('output', 'namingModeOutput', '产出命名') +
   '</section>';
 }
 async function setNamingModeChoice(kind, next){
@@ -2945,7 +2908,6 @@ function settingsRulesHtml(){
   var rows = [
     ['当前方案', r.schemeName || '标准后期项目规范', 'mono'],
     ['规则来源', r.sourcePath || 'rules.json', 'mono'],
-    ['来源说明', r.sourceLabel || '安装包内置 rules.json（只读）', ''],
     ['文件夹格式', r.folderTemplate || '{ID}_{DATE}_{CLIENT}_{PROJECT}', 'mono'],
     ['项目编号', (r.idPrefix || 'P') + ' + ' + (r.idDigits || 3) + ' 位数字', 'mono'],
     ['标准目录', ((r.folders || []).length) + ' 个', ''],
@@ -3002,7 +2964,7 @@ function shortcutAccelLabel(accel, platform){
   return String(accel || '');
 }
 function desktopToggleHtml(act, checked, labelOn, labelOff){
-  return '<button class="toggle" type="button" role="switch" data-act="' + esc(act) + '" aria-checked="' + (checked ? 'true' : 'false') + '">' +
+  return '<button class="toggle" type="button" role="switch" data-act="' + esc(act) + '" data-focus-key="settings-desktop-' + esc(act) + '" aria-checked="' + (checked ? 'true' : 'false') + '">' +
     '<span class="sw" aria-checked="' + (checked ? 'true' : 'false') + '"></span>' +
     '<span>' + esc(checked ? labelOn : labelOff) + '</span>' +
   '</button>';
@@ -3045,40 +3007,26 @@ function desktopSettingsCardHtml(){
   var recordCls = recording ? 'btn primary sm' : 'btn sm';
   var trayNote = d.trayCreated ? '' : '<span class="pill miss">托盘不可用</span>';
   return '<section class="card" data-desktop-settings>' +
-    '<div class="card-h"><div><div class="card-title">后台与快速打开</div>' +
-      '<div class="card-desc">关闭窗口后驻留系统托盘并继续在后台运行；可通过托盘图标或再次打开程序回到主窗口。全局快捷键用于打开 / 收起桌面悬浮球速记面板，把速记记到当前激活项目的工程。设置写入用户 config.json，重启后保持。</div></div>' + trayNote + '</div>' +
+    '<div class="card-h"><div><div class="card-title">后台与快速打开</div></div>' + trayNote + '</div>' +
     '<div class="formrow" data-desktop-row="closeToTray">' +
       '<div class="k">关闭按钮最小化到托盘</div>' +
       '<div class="formctl">' +
         desktopToggleHtml('toggle-close-to-tray', d.closeToTray, '已开启', '已关闭') +
-        '<span class="muted" style="font-size:var(--fs-xs2)">' +
-          (d.closeToTray
-            ? '点右上角关闭（X）会隐藏到托盘并在后台继续运行；只有托盘菜单「退出」才真正退出'
-            : '点右上角关闭（X）会直接退出程序；开启后关闭按钮会改为隐藏到托盘') +
-        '</span>' +
       '</div>' +
     '</div>' +
     '<div class="formrow" data-desktop-row="globalShortcut">' +
       '<div class="k">全局快捷键</div>' +
       '<div class="formctl">' +
         '<span class="pathinput desktop-key' + (recording ? ' is-recording' : '') + '" data-shortcut-label data-shortcut-accelerator="' + esc(d.shortcutAccelerator || configuredAccel) + '">' + ic('brand', 13) + '<span>' + esc(label) + '</span></span>' +
-        '<button class="' + recordCls + '" type="button" data-act="shortcut-record" aria-pressed="' + (recording ? 'true' : 'false') + '"' + (saving ? ' disabled' : '') + '>' + esc(recording ? '录制中…（Esc 取消）' : (saving ? '正在应用…' : '修改快捷键')) + '</button>' +
-        '<button class="btn ghost sm" type="button" data-act="shortcut-reset"' + ((isDefault && !recording && !saving) ? ' disabled' : '') + '>恢复默认</button>' +
+        '<button class="' + recordCls + '" type="button" data-act="shortcut-record" data-focus-key="settings-desktop-shortcut-record" aria-pressed="' + (recording ? 'true' : 'false') + '"' + (saving ? ' disabled' : '') + '>' + esc(recording ? '录制中…（Esc 取消）' : (saving ? '正在应用…' : '修改快捷键')) + '</button>' +
+        '<button class="btn ghost sm" type="button" data-act="shortcut-reset" data-focus-key="settings-desktop-shortcut-reset"' + ((isDefault && !recording && !saving) ? ' disabled' : '') + '>恢复默认</button>' +
         desktopToggleHtml('toggle-global-shortcut', d.globalShortcut, '已开启', '已关闭') +
         '<span class="pill ' + statusCls + '" data-shortcut-status="' + statusKey + '">' + statusText + '</span>' +
         recordHint +
         feedback +
         shortcutNote +
         configuredLine +
-        '<span class="muted" style="font-size:var(--fs-xs2);width:100%">在任意程序下按 ' + esc(label) + ' 打开 / 收起桌面悬浮球速记面板（与点击悬浮球一致）。' +
-          (d.globalShortcut ? '' : '当前已关闭全局快捷键，重新开启后会按已配置的组合注册。') +
-          '默认 ' + esc(defaultLabel) + '；被其他程序占用时会自动尝试备用组合并在此提示。录制需包含至少一个修饰键（Ctrl / Alt / Shift）和一个主键。</span>' +
       '</div>' +
-    '</div>' +
-    '<div class="setrules">' +
-      '<div class="sr"><span class="k">托盘图标</span><span class="v">左键单击：显示并聚焦窗口，窗口已在前台时再点一次隐藏；双击：始终显示并聚焦；右键菜单「退出」：真正退出程序。</span></div>' +
-      '<div class="sr"><span class="k">再次启动</span><span class="v">程序只运行一个实例：再次双击桌面 / 开始菜单快捷方式或运行程序时，不会启动第二份，而是把已在运行的窗口显示并聚焦。</span></div>' +
-      '<div class="sr"><span class="k">首次提示</span><span class="v">首次关闭到托盘时会弹一次系统托盘提示，说明程序仍在后台以及从哪里退出；之后不再重复提示。</span></div>' +
     '</div>' +
   '</section>';
 }
@@ -3323,10 +3271,6 @@ function updateSourceSettingsHtml(){
     return '<button type="button" data-act="set-update-source" data-val="' + opt.key + '" data-focus-key="settings-update-source-' + opt.key + '"' +
       ' aria-pressed="' + on + '"' + (busy ? ' aria-disabled="true"' : '') + '>' + esc(opt.label) + '</button>';
   }).join('');
-  var hint;
-  if (ui.picked === 'custom') hint = '自定义地址仅支持 https:// 开头的地址；填写后按回车或点「保存地址」才会保存并切换（当前生效源以选中项为准）；该地址对应目录需放置 latest.yml、安装包与 .blockmap（electron-updater generic 源）。';
-  else if (ui.picked === 'github') hint = 'GitHub Releases（Arnoldkevin/ProjectSpecTool，公开仓库）：官方备用源，国内访问可能较慢。';
-  else hint = '国内源（默认）：从国内静态更新源检查更新（generic 源），日常自动更新走这里；GitHub Releases 保留为官方备用。';
   var testNote = (u.feed === 'test')
     ? '<div class="notice info" role="status" data-update-source-override>' + ic('info', 14) +
         '<span>当前由环境变量 PST_UPDATE_FEED_URL 指定为本地测试更新源「' + esc(u.feedLabel || '本地测试更新源') + '」；下面的选择会写入配置，但在测试源下暂不生效。</span></div>'
@@ -3336,17 +3280,15 @@ function updateSourceSettingsHtml(){
     : '';
   var customRow = '';
   if (ui.showCustom) {
-    var describedBy = ui.error ? 'update-source-msg' : 'update-source-custom-help';
     customRow = '<div class="formrow" data-update-custom-row>' +
       '<label class="k" for="update-custom-url">自定义地址</label>' +
       '<div class="formctl">' +
         '<input id="update-custom-url" class="input mono" type="url" inputmode="url" spellcheck="false" autocomplete="off"' +
           ' data-focus-key="settings-update-custom-url" placeholder="https://example.com/projectspectool-updates/"' +
-          ' aria-label="自定义更新源地址" aria-describedby="' + describedBy + '" aria-invalid="' + (ui.error ? 'true' : 'false') + '"' +
+          ' aria-label="自定义更新源地址"' + (ui.error ? ' aria-describedby="update-source-msg"' : '') + ' aria-invalid="' + (ui.error ? 'true' : 'false') + '"' +
           ' value="' + esc(ui.customValue) + '"' + (busy ? ' disabled' : '') + '>' +
         '<button class="btn primary sm" type="button" data-act="save-update-custom" data-focus-key="settings-update-custom-save"' + (busy ? ' disabled' : '') + '>' + ic('check', 14) + '保存地址</button>' +
-        (ui.error ? errHtml
-          : '<span class="muted" id="update-source-custom-help" style="font-size:var(--fs-xs2);width:100%">输入 https:// 开头的地址后按回车或点「保存地址」；保存后立即生效并写入 config.json，非法地址不会保存。</span>') +
+        (ui.error ? errHtml : '') +
       '</div>' +
     '</div>';
   }
@@ -3354,7 +3296,6 @@ function updateSourceSettingsHtml(){
     '<div class="k">更新源设置</div>' +
     '<div class="formctl">' +
       '<div class="seg" role="group" aria-label="更新源" data-update-source-group data-update-source-active="' + esc(ui.active) + '" data-update-source-picked="' + esc(ui.picked) + '">' + segBtns + '</div>' +
-      '<span class="muted" style="font-size:var(--fs-xs2);width:100%" data-update-source-hint>' + esc(hint) + '</span>' +
       testNote +
       (!ui.showCustom ? errHtml : '') +
     '</div>' +
@@ -3385,20 +3326,15 @@ function settingsAboutHtml(){
       '<div class="sr"><span class="k">最近检查</span><span class="v mono" data-update-checked>' + esc(checkedText) + '</span></div>' +
       '<div class="sr"><span class="k">更新状态</span><span class="v ' + statusCls + '" data-update-status>' + esc(statusText) + '</span></div>' +
       '<div class="sr"><span class="k">更新源</span><span class="v mono" data-update-feed>' + esc(u.feedLabel || UPDATE_FEED_LABELS.domestic) + '</span></div>' +
-      '<div class="sr"><span class="k">安装方式</span><span class="v">NSIS 安装包增量更新，自动重启；只替换程序文件</span></div>' +
-      '<div class="sr"><span class="k">写入范围</span><span class="v">更新不会修改用户设置（config.json），也不会写入任何项目目录</span></div>' +
     '</div>' +
     updateSourceSettingsHtml() +
-    '<div class="formrow"><div class="k">自动更新</div><div class="formctl">' + acts +
-      '<span class="muted" style="font-size:var(--fs-xs2)">启动时静默检查一次，失败不打扰；发现新版本才提示</span></div></div>' +
+    '<div class="formrow"><div class="k">自动更新</div><div class="formctl">' + acts + '</div></div>' +
     '<div class="setrules">' +
       '<div class="sr"><span class="k">配置文件</span><span class="v mono">' + esc(st().configPath || '—') + '</span></div>' +
-      '<div class="sr"><span class="k">说明</span><span class="v">这是你的用户设置文件，不是程序文件。卸载重装程序不会丢失；删除它会恢复出厂设置。</span></div>' +
-      '<div class="sr"><span class="k">安全</span><span class="v">所有写路径都校验在项目根目录内，采用原子写入</span></div>' +
     '</div>' +
     '<div class="formrow"><div class="k">配置操作</div><div class="formctl">' +
       '<button class="btn ghost sm" type="button" data-key="reveal-config">' + ic('folderOpen', 14) + '在文件夹中显示配置</button>' +
-      '<span class="muted" style="font-size:var(--fs-xs2)">示例项目会复制到用户数据目录，不会写入 Program Files</span></div></div>' +
+    '</div></div>' +
   '</section>' + desktopSettingsCardHtml();
 }
 
@@ -3559,10 +3495,44 @@ function renderInner(){
   main.inert = !!S.obOpen;
   if (appShell) { appShell.hidden = isSettings; appShell.inert = isSettings; }
   if (settingsShell) {
+    /* RC38：整页 innerHTML 重绘前记录设置页滚动位置 / 导航滚动 / 当前焦点键；
+       同分区子操作（外观开关、命名模式、更新源等）重绘后恢复，切分区或重新进入设置时仍回顶。 */
+    var keepSettingsView = null;
+    if (isSettings) {
+      var oldMain = settingsShell.querySelector('.set-main');
+      var oldPage = settingsShell.querySelector('.set-page[data-set-panel]');
+      var oldNav = settingsShell.querySelector('.set-nav');
+      var activeEl = document.activeElement;
+      var activeFocusKey = '';
+      if (activeEl && settingsShell.contains(activeEl) && activeEl.dataset && activeEl.dataset.focusKey) activeFocusKey = activeEl.dataset.focusKey;
+      if (oldMain && oldPage) {
+        keepSettingsView = {
+          panel: oldPage.dataset.setPanel || '',
+          mainTop: oldMain.scrollTop,
+          navTop: oldNav ? oldNav.scrollTop : 0,
+          activeFocusKey: activeFocusKey
+        };
+      }
+    }
     settingsShell.hidden = !isSettings;
     settingsShell.inert = !isSettings;
     settingsShell.innerHTML = isSettings ? settingsView() : '';
-    if (isSettings) applySettingsHitScroll(settingsShell);
+    if (isSettings) {
+      if (keepSettingsView && !S.settingsForceTop) {
+        var newPage = settingsShell.querySelector('.set-page[data-set-panel]');
+        if (newPage && (newPage.dataset.setPanel || '') === keepSettingsView.panel) {
+          var newMain = settingsShell.querySelector('.set-main');
+          if (newMain) newMain.scrollTop = keepSettingsView.mainTop;
+          var newNav = settingsShell.querySelector('.set-nav');
+          if (newNav) newNav.scrollTop = keepSettingsView.navTop;
+          if (keepSettingsView.activeFocusKey && !S.focusKey) S.focusKey = keepSettingsView.activeFocusKey;
+        }
+      }
+      S.settingsForceTop = false;
+      applySettingsHitScroll(settingsShell);
+    } else {
+      S.settingsForceTop = false;
+    }
   }
 
   applyUi();
@@ -4176,6 +4146,7 @@ function openSettings(section){
   if (section) S.setting = section;
   S.resetConfirm = false;
   S.setQ = '';
+  S.settingsForceTop = true;
   resetUpdateSourceTransient();
   render();
 }
@@ -4199,6 +4170,7 @@ function settingsJumpFirst(){
   S.setting = list[0].key;
   S.setQ = '';
   S.resetConfirm = false;
+  S.settingsForceTop = true;
   resetUpdateSourceTransient();
   render();
   return true;
@@ -4900,7 +4872,11 @@ document.addEventListener('click', async function(e){
   if (foldLegacy) { await toggleGroup(foldLegacy.dataset.foldMonth); return; }
 
   var uiBtn = e.target.closest('[data-ui]');
-  if (uiBtn) { await setUiChoice(uiBtn.dataset.ui, uiBtn.dataset.val); return; }
+  if (uiBtn) {
+    if (uiBtn.dataset.focusKey) S.focusKey = uiBtn.dataset.focusKey;
+    await setUiChoice(uiBtn.dataset.ui, uiBtn.dataset.val);
+    return;
+  }
 
   var dv = e.target.closest('[data-dv]');
   if (dv) {
@@ -4952,6 +4928,7 @@ document.addEventListener('click', async function(e){
     S.demoConfirm = false;
     S.defaults = { author:'', resolution:'' };
     S.resetConfirm = false;
+    S.settingsForceTop = true;
     // 切换分区同样清空更新源的临时编辑态（未保存草稿 / 待保存选项 / 错误提示）。
     resetUpdateSourceTransient();
     render();
@@ -4965,10 +4942,11 @@ document.addEventListener('click', async function(e){
   var act = e.target.closest('[data-act]');
   if (act) {
     var a = act.dataset.act;
+    if (act.dataset.focusKey) S.focusKey = act.dataset.focusKey;
     if (a === 'focus-search') { focusPageSearch(); return; }
     if (a === 'settings-back') { settingsBack(); return; }
-    if (a === 'ui-reset-open') { S.resetConfirm = true; render(); return; }
-    if (a === 'ui-reset-cancel') { S.resetConfirm = false; render(); return; }
+    if (a === 'ui-reset-open') { S.resetConfirm = true; S.focusKey = 'settings-ui-reset-confirm'; render(); return; }
+    if (a === 'ui-reset-cancel') { S.resetConfirm = false; S.focusKey = 'settings-ui-reset-open'; render(); return; }
     if (a === 'ui-reset-confirm') { await resetUiSettings(); return; }
     if (a === 'insp-drag') { return; }
     if (a === 'goto-all') { S.page = 'all'; S.detail = null; render(); return; }
@@ -6423,6 +6401,7 @@ window.__pst = {
     var sepCs = sep ? getComputedStyle(sep) : null;
     return {
       hasSub: !!page.querySelector('.ph-sub'),
+      hasStats: !!stats,
       statsText: stats ? stats.textContent.replace(/\s+/g, ' ').trim() : '',
       toolbar: children,
       search: search ? rect(search) : null,
@@ -7259,19 +7238,19 @@ window.__pst = {
       };
     });
   },
-  settingsHitRow: function(){ var el = document.querySelector('#settings-shell .set-row.is-hit'); return el ? el.dataset.uiRow : ''; },
+  settingsHitRow: function(){ var el = document.querySelector('#settings-shell ' + SETTINGS_HIT_SEL); return el ? el.dataset.uiRow : ''; },
   settingsHitRows: function(){
-    return Array.prototype.map.call(document.querySelectorAll('#settings-shell .set-row.is-hit'), function(el){ return el.dataset.uiRow || ''; });
+    return Array.prototype.map.call(document.querySelectorAll('#settings-shell ' + SETTINGS_HIT_SEL), function(el){ return el.dataset.uiRow || ''; });
   },
   settingsHitTimerPending: function(){ return !!settingsHitTimer; },
   settingsHitInView: function(){
-    var el = document.querySelector('#settings-shell .set-row.is-hit');
+    var el = document.querySelector('#settings-shell ' + SETTINGS_HIT_SEL);
     var m = document.querySelector('#settings-shell .set-main');
     if (!el || !m) return false;
     var er = el.getBoundingClientRect(), mr = m.getBoundingClientRect();
     return er.top >= mr.top - 1 && er.bottom <= mr.bottom + 1;
   },
-  settingsPanelMarkCount: function(){ return document.querySelectorAll('#settings-shell .set-row mark').length; },
+  settingsPanelMarkCount: function(){ return document.querySelectorAll('#settings-shell .set-row mark, #settings-shell .set-row-inline mark').length; },
   maxFontWeight: function(){
     var max = 0;
     Array.prototype.forEach.call(document.querySelectorAll('body *'), function(el){
@@ -7379,6 +7358,7 @@ window.__pst = {
     if ('recentMark' in spec) S.recentMark = (spec.recentMark === 'main' || spec.recentMark === 'key' || spec.recentMark === 'test' || spec.recentMark === 'all') ? spec.recentMark : 'all';
     if ('kind' in spec) S.kind = spec.kind || 'all';
     if ('onlyActive' in spec) S.onlyActive = !!spec.onlyActive;
+    if (spec.page === 'settings' || 'settingsSection' in spec || 'setQ' in spec) S.settingsForceTop = true;
     render();
     await new Promise(function(res){ requestAnimationFrame(function(){ requestAnimationFrame(res); }); });
   }

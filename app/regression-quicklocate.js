@@ -452,10 +452,13 @@ async function runRegression(ctx) {
     var segbar = document.querySelector('.page-detail .secbar .seg');
     var box = function(el){ if (!el) return null; var r = el.getBoundingClientRect(); return { l:Math.round(r.left), r:Math.round(r.right), t:Math.round(r.top), b:Math.round(r.bottom), w:Math.round(r.width), h:Math.round(r.height) }; };
     var kindEl = fr.querySelector('.fchips:not(.markf)');
+    var kindLabelEl = kindEl ? kindEl.querySelector('.grpctl-label') : null;
     var markEl = fr.querySelector('.markf');
     var labelEl = markEl ? markEl.querySelector('.grpctl-label') : null;
     var searchEl = fr.querySelector('.search');
-    var kind = box(kindEl), mark = box(markEl), markLabel = box(labelEl), search = box(searchEl);
+    var frightEl = fr.querySelector('.fright');
+    var frightCs = frightEl ? getComputedStyle(frightEl) : null;
+    var kind = box(kindEl), mark = box(markEl), markLabel = box(labelEl), kindLabel = box(kindLabelEl), search = box(searchEl);
     var chips = Array.prototype.map.call(fr.querySelectorAll('.markf [data-emark]'), function(b){ var r = b.getBoundingClientRect(); return { l:Math.round(r.left), r:Math.round(r.right), t:Math.round(r.top), b:Math.round(r.bottom), w:Math.round(r.width), h:Math.round(r.height) }; });
     var kindChips = Array.prototype.map.call(fr.querySelectorAll('[data-ekind]'), function(b){ var r = b.getBoundingClientRect(); return { l:Math.round(r.left), r:Math.round(r.right), t:Math.round(r.top), b:Math.round(r.bottom), w:Math.round(r.width), h:Math.round(r.height) }; });
     var boxes = { kind:kind, mark:mark, markLabel:markLabel, search:search };
@@ -481,6 +484,10 @@ async function runRegression(ctx) {
       fr: { l:Math.round(rr.left), r:Math.round(rr.right), t:Math.round(rr.top), b:Math.round(rr.bottom), w:Math.round(rr.width), h:Math.round(rr.height), client:fr.clientWidth, scroll:fr.scrollWidth, overflow:fr.scrollWidth > fr.clientWidth + 1, padL:Math.round(padL), padR:Math.round(padR) },
       content: { client:content ? content.clientWidth : -1, scroll:content ? content.scrollWidth : -1, overflow:content ? content.scrollWidth > content.clientWidth + 1 : true, rect:cr ? { l:Math.round(cr.left), r:Math.round(cr.right), w:Math.round(cr.width) } : null },
       boxes: boxes, chips: chips, overlaps: overlaps, markIntact: markIntact,
+      kindLabel: kindLabel,
+      frightJustify: frightCs ? frightCs.justifyContent : '',
+      leadAlignDelta: (kindLabel && markLabel) ? Math.abs(kindLabel.l - markLabel.l) : -1,
+      markLeadLeftAligned: !!(markLabel && Math.abs(markLabel.l - (rr.left + padL)) <= 2),
       gapKindMark: kind && mark ? Math.round(mark.l - kind.r) : -1,
       gapMarkSearch: mark && search ? Math.round(search.l - mark.r) : -1,
       kindLeftOfMark: !!(kind && mark && mark.l > kind.r),
@@ -490,7 +497,7 @@ async function runRegression(ctx) {
       kindMarkSameRow: !!(kind && mark && Math.abs(kind.t - mark.t) <= 2 && Math.abs(kind.b - mark.b) <= 2),
       markSearchSameRow: !!(mark && search && Math.abs(mark.t - search.t) <= 2 && Math.abs(mark.b - search.b) <= 2),
       markBelowKind: !!(kind && mark && mark.t >= kind.b + 4),
-      allInside: keys.every(function(k){ return inside(boxes[k]); }) && allChips.every(inside),
+      allInside: keys.every(function(k){ return inside(boxes[k]); }) && allChips.every(inside) && (!kindLabelEl || inside(kindLabel)),
       segGap: (function(){ if (!segbar || !kindChips.length) return -99; return Math.round(kindChips[0].t - segbar.getBoundingClientRect().bottom); })(),
       docOverflow: document.documentElement.scrollWidth > window.innerWidth + 1
     };
@@ -1000,10 +1007,11 @@ async function runRegression(ctx) {
         dSplit1280.content.overflow === false && dSplit1280.docOverflow === false &&
         dSplit1280.kindLeftAligned && dSplit1280.kindLeftOfMark && dSplit1280.gapKindMark >= 24 &&
         dSplit1280.gapMarkSearch >= 0 && dSplit1280.gapMarkSearch <= 16 && dSplit1280.markNearRight && dSplit1280.searchRightAligned &&
+        dSplit1280.frightJustify === 'flex-end' &&
         dSplit1280.kindMarkSameRow && dSplit1280.markSearchSameRow && dSplit1280.markIntact &&
         dSplit1280.overlaps.length === 0 && dSplit1280.allInside,
-        '1280 详情筛选行布局：类型靠左、标记+搜索靠右成组，类型组右缘到标记组左缘间隔 ≥24px，无重叠无溢出',
-        JSON.stringify({ gapKindMark: dSplit1280 && dSplit1280.gapKindMark, gapMarkSearch: dSplit1280 && dSplit1280.gapMarkSearch, kind: dSplit1280 && dSplit1280.boxes.kind, mark: dSplit1280 && dSplit1280.boxes.mark, search: dSplit1280 && dSplit1280.boxes.search, overlaps: dSplit1280 && dSplit1280.overlaps }));
+        '1280 详情筛选行布局：类型靠左、标记+搜索靠右成组（fright 右对齐），类型组右缘到标记组左缘间隔 ≥24px，无重叠无溢出',
+        JSON.stringify({ gapKindMark: dSplit1280 && dSplit1280.gapKindMark, gapMarkSearch: dSplit1280 && dSplit1280.gapMarkSearch, justify: dSplit1280 && dSplit1280.frightJustify, kind: dSplit1280 && dSplit1280.boxes.kind, mark: dSplit1280 && dSplit1280.boxes.mark, search: dSplit1280 && dSplit1280.boxes.search, overlaps: dSplit1280 && dSplit1280.overlaps }));
       check((await js('window.__pst.leftBarViolations()')).length === 0, '详情无 border-left / 伪元素竖条', JSON.stringify(await js('window.__pst.leftBarViolations()')));
       const sa1 = await js('window.__pst.shadowAudit()');
       check(sa1 && sa1.cssDecls === 0 && sa1.computed === 0, '详情无阴影（CSS 声明 0 / 计算样式 0）', JSON.stringify(sa1));
@@ -1313,21 +1321,45 @@ async function runRegression(ctx) {
         '1100 + 检查器窄内容区：详情工程表今天/昨天具体时间单行显示，不折行不截断不溢出',
         JSON.stringify({ audit: nTimeAudit, tl: nTimeTl && { count: nTimeTl.count, wrapped: nTimeTl.wrapped, truncated: nTimeTl.truncated }, cells: nTimeCells }));
 
-      /* 筛选栏布局：1100 + 检查器详情筛选行 —— 右侧组整组换行并右对齐，标记组完整、搜索不挤压、无溢出无重叠 */
+      /* 筛选栏布局：1100 + 检查器详情筛选行 —— 右侧组整组换行并左对齐（与「类型」行同一左边缘），标记组完整、搜索不挤压、无溢出无重叠 */
       const nSplit = await detailSplitAudit();
       check(nSplit && nSplit.winW === 1100 && nSplit.fr.overflow === false && nSplit.fr.scroll <= nSplit.fr.client &&
-        nSplit.content.overflow === false && nSplit.content.scroll <= nSplit.content.client && nSplit.docOverflow === false &&
+        nSplit.content.overflow === false && nSplit.content.scroll <= nSplit.content.client &&
+        nSplit.docOverflow === false && nSplit.kindLeftAligned && nSplit.markLeadLeftAligned &&
+        nSplit.frightJustify === 'flex-start' && nSplit.leadAlignDelta >= 0 && nSplit.leadAlignDelta <= 2 &&
         nSplit.markBelowKind && nSplit.markSearchSameRow && nSplit.gapMarkSearch >= 0 && nSplit.gapMarkSearch <= 16 &&
-        nSplit.searchRightAligned && nSplit.markIntact && nSplit.boxes.search.w >= 240 && nSplit.segGap === 24 &&
+        nSplit.markIntact && nSplit.boxes.search.w >= 240 && nSplit.segGap === 24 &&
         nSplit.overlaps.length === 0 && nSplit.allInside,
-        '1100 + 检查器详情筛选行布局：类型一行、标记+搜索右侧组换行右对齐，标记组完整（标签/图标/计数）、搜索不挤压，无溢出无重叠',
-        JSON.stringify({ fr: nSplit && nSplit.fr, content: nSplit && nSplit.content, gapMarkSearch: nSplit && nSplit.gapMarkSearch, mark: nSplit && nSplit.boxes.mark, label: nSplit && nSplit.boxes.markLabel, search: nSplit && nSplit.boxes.search, overlaps: nSplit && nSplit.overlaps, segGap: nSplit && nSplit.segGap, markIntact: nSplit && nSplit.markIntact }));
+        '1100 + 检查器详情筛选行布局：类型一行、标记+搜索右侧组换行后左对齐（「标记」与「类型」首元素左边缘差 ≤2px），标记组完整（标签/图标/计数）、搜索不挤压，无溢出无重叠',
+        JSON.stringify({ fr: nSplit && nSplit.fr, content: nSplit && nSplit.content, gapMarkSearch: nSplit && nSplit.gapMarkSearch, kindLabel: nSplit && nSplit.kindLabel, markLabel: nSplit && nSplit.boxes.markLabel, leadAlignDelta: nSplit && nSplit.leadAlignDelta, justify: nSplit && nSplit.frightJustify, mark: nSplit && nSplit.boxes.mark, search: nSplit && nSplit.boxes.search, overlaps: nSplit && nSplit.overlaps, segGap: nSplit && nSplit.segGap, markIntact: nSplit && nSplit.markIntact }));
       await shot('21-detail-1100-filter-inspector.png');
       await escKey();
       await waitJs('!document.getElementById("inspector")', 5000);
       try { win.setContentSize(1280, 900); } catch (e) {}
       await sleep(500);
       check((await js('window.innerWidth')) === 1280, '窗口恢复 1280×900（详情）', await js('window.innerWidth'));
+
+      /* RC38：1280 + 检查器（反馈截图场景）—— 内容区变窄换行后，「标记」行与「类型」行首元素左对齐 */
+      await fireApply({ page: 'detail', detailPath: p101.path, detailView: 'eng', detailKind: 'all', detailMark: 'all', query: '', detailSelected: mainKeys[0] });
+      const fiReady = await waitJs('(function(){var i=window.__pst.detailMarkFilterInfo();return window.innerWidth===1280&&i.inspectorVisible&&!!document.querySelector(".page-detail .filterrow .fright");})()', 10000);
+      const fiSplit = await detailSplitAudit();
+      check(fiReady && fiSplit && fiSplit.winW === 1280 && fiSplit.fr.overflow === false && fiSplit.content.overflow === false && fiSplit.docOverflow === false &&
+        fiSplit.kindLeftAligned && fiSplit.markLeadLeftAligned && fiSplit.frightJustify === 'flex-start' &&
+        fiSplit.leadAlignDelta >= 0 && fiSplit.leadAlignDelta <= 2 &&
+        fiSplit.markBelowKind && fiSplit.markSearchSameRow && fiSplit.markIntact && fiSplit.overlaps.length === 0 && fiSplit.allInside,
+        '1280 + 检查器详情筛选行：类型在上、标记+搜索换行后与类型行左对齐（首元素左边缘差 ≤2px），无重叠无溢出',
+        JSON.stringify({ fr: fiSplit && fiSplit.fr, content: fiSplit && fiSplit.content, kindLabel: fiSplit && fiSplit.kindLabel, markLabel: fiSplit && fiSplit.boxes.markLabel, leadAlignDelta: fiSplit && fiSplit.leadAlignDelta, justify: fiSplit && fiSplit.frightJustify, mark: fiSplit && fiSplit.boxes.mark, search: fiSplit && fiSplit.boxes.search, overlaps: fiSplit && fiSplit.overlaps }));
+      await shot('21b-detail-1280-filter-inspector.png');
+      await escKey();
+      await waitJs('!document.getElementById("inspector")', 5000);
+      /* 产出 / 结构视图筛选行（类型筛选行之外）在 1280 下同样不溢出、搜索框在行内 */
+      for (const dv of ['out', 'struct']) {
+        await fireApply({ page: 'detail', detailPath: p101.path, detailView: dv, query: '' });
+        await sleep(180);
+        const fv = await js('(function(){var f=document.querySelector(".page-detail .filterrow");if(!f)return null;var s=f.querySelector(".search");var r=f.getBoundingClientRect(),sr=s?s.getBoundingClientRect():null;return {view:window.__pst.detailView?window.__pst.detailView():"",overflow:f.scrollWidth>f.clientWidth+1,searchInView:!!sr&&sr.left>=r.left-1&&sr.right<=r.right+1,docOverflow:document.documentElement.scrollWidth>window.innerWidth+1};})()');
+        check(!!fv && fv.overflow === false && fv.searchInView && fv.docOverflow === false,
+          '1280 详情「' + dv + '」视图筛选行不溢出、搜索框在行内', JSON.stringify(fv));
+      }
 
       /* ============================================================
          3) P103 无标记项目：空状态/清除 → 检查器打标记即时更新计数与筛选
@@ -2489,9 +2521,58 @@ async function runRegression(ctx) {
         JSON.stringify({ inject: injectCardBtn, click: nestedCardClick, state: nestedCardAfter, cfgSame: cfgUnchanged(nestedCardCfgBefore, nestedCardCfgAfter), toast: nestedCardToast }));
       await js(`(function(){var b=document.querySelector('.qa-nested-act');if(b)b.remove();return true;})()`);
 
+      /* RC38：详情筛选行多宽度 + 界面缩放 —— 宽容器保持「类型靠左、标记+搜索靠右」；内容区变窄换行后
+         「标记」与「类型」首元素左对齐；不溢出、不遮挡。用 zoom 模拟 1366/1440/1600/1920 CSS 宽度。 */
+      const sweepKey = mainKeys[0] || ((await js('window.__pst.detailEngKeys()'))[0] || {}).key;
+      const detailAt = async inspectorOpen => {
+        await fireApply({ page: 'detail', detailPath: p101.path, detailView: 'eng', detailKind: 'all', detailMark: 'all', query: '', detailSelected: inspectorOpen ? sweepKey : null });
+        await waitJs('(function(){var insp=!!document.getElementById("inspector");return insp===' + (inspectorOpen ? 'true' : 'false') + '&&!!document.querySelector(".page-detail .filterrow .fright");})()', 10000);
+        await sleep(160);
+        return detailSplitAudit();
+      };
+      const sweepBaseOk = s => !!(s && s.fr.overflow === false && s.fr.scroll <= s.fr.client &&
+        s.content.overflow === false && s.content.scroll <= s.content.client && s.docOverflow === false &&
+        s.markIntact && s.overlaps.length === 0 && s.allInside && s.boxes.search.w >= 180 &&
+        s.boxes.search.l >= s.fr.l - 1 && s.boxes.search.r <= s.fr.r + 1);
+      const sweepWideOk = s => sweepBaseOk(s) && s.frightJustify === 'flex-end' && s.kindLeftAligned && s.kindLeftOfMark &&
+        s.gapKindMark >= 24 && s.markNearRight && s.searchRightAligned && s.kindMarkSameRow && s.markSearchSameRow;
+      const sweepWrapOk = s => sweepBaseOk(s) && s.frightJustify === 'flex-start' && s.kindLeftAligned && s.markLeadLeftAligned &&
+        s.leadAlignDelta >= 0 && s.leadAlignDelta <= 2 && s.markBelowKind;
+      for (const cssW of [1366, 1440, 1600, 1920]) {
+        try { win.webContents.setZoomFactor(1280 / cssW); } catch (e) {}
+        await sleep(280);
+        const sw = await detailAt(false);
+        check(sweepWideOk(sw) && Math.abs(sw.winW - cssW) <= 2,
+          '详情筛选行（窗口约 ' + cssW + 'px、无检查器）：宽容器保持类型靠左、标记+搜索靠右，无溢出无重叠',
+          JSON.stringify({ winW: sw && sw.winW, content: sw && sw.content, justify: sw && sw.frightJustify, gapKindMark: sw && sw.gapKindMark, gapMarkSearch: sw && sw.gapMarkSearch }));
+        const so = await detailAt(true);
+        const cw = so ? so.content.client : -1;
+        const wide = cw > 1080;
+        check(wide ? sweepWideOk(so) : sweepWrapOk(so),
+          '详情筛选行（窗口约 ' + cssW + 'px + 检查器，内容区 ' + cw + 'px）：' + (wide ? '宽容器保持标记+搜索靠右' : '换行后「标记」行与「类型」行首元素左对齐（差 ≤2px）') + '，无溢出无重叠',
+          JSON.stringify({ winW: so && so.winW, content: so && so.content, justify: so && so.frightJustify, leadAlignDelta: so && so.leadAlignDelta, kindLabel: so && so.kindLabel, markLabel: so && so.boxes.markLabel, mark: so && so.boxes.mark, search: so && so.boxes.search }));
+      }
+      for (const pct of [125, 150]) {
+        try { win.webContents.setZoomFactor(pct / 100); } catch (e) {}
+        await sleep(280);
+        const zc = await detailAt(false);
+        check(sweepWrapOk(zc), '详情筛选行（界面缩放 ' + pct + '% 等效窄内容区、无检查器）：换行后「标记」行与「类型」行首元素左对齐（差 ≤2px），无溢出无重叠',
+          JSON.stringify({ winW: zc && zc.winW, content: zc && zc.content, justify: zc && zc.frightJustify, leadAlignDelta: zc && zc.leadAlignDelta, mark: zc && zc.boxes.mark, search: zc && zc.boxes.search }));
+        const zo = await detailAt(true);
+        check(sweepWrapOk(zo), '详情筛选行（界面缩放 ' + pct + '% + 检查器）：换行后「标记」行与「类型」行首元素左对齐（差 ≤2px），无溢出无重叠',
+          JSON.stringify({ winW: zo && zo.winW, content: zo && zo.content, justify: zo && zo.frightJustify, leadAlignDelta: zo && zo.leadAlignDelta, mark: zo && zo.boxes.mark, search: zo && zo.boxes.search }));
+      }
+      try { win.webContents.setZoomFactor(1); } catch (e) {}
+      await sleep(280);
+      await escKey();
+      await waitJs('!document.getElementById("inspector")', 5000);
+
       /* 收尾回到浅色玉青 */
       await fireApply({ page: 'all', wallMode: 'list', ui: { theme: 'light', accent: 'jade', navLayout: 'top' } });
       await waitJs('document.documentElement.getAttribute("data-accent")==="jade" && !document.documentElement.matches("[data-theme=\\"dark\\"]")', 8000);
+      /* 全程无页面 JS 错误 */
+      const pageErrs = await js('window.__qlErrors || []');
+      check(Array.isArray(pageErrs) && pageErrs.length === 0, '全程无页面 JS 错误 / 未处理 Promise 拒绝', JSON.stringify(pageErrs.slice(0, 5)));
     } catch (e) {
       check(false, '标记筛选回归执行异常', (e && e.stack ? e.stack : String(e)));
     }

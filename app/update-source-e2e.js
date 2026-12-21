@@ -190,7 +190,7 @@ async function runUpdateSourceScenarios(ctx) {
       check(ui0.segLabels.length === 3 && ui0.segLabels.join('/') === '国内源（默认）/GitHub/自定义地址', '更新源提供 3 个选项：国内源（默认）/ GitHub / 自定义地址', ui0.segLabels.join('/'));
       check(ui0.groupLabel === '更新源', '更新源控件 aria-label=更新源', ui0.groupLabel);
       check(ui0.customRow === false && ui0.input === null, '默认不显示自定义地址输入框');
-      check(/国内源/.test(ui0.hint), '默认显示国内源说明', ui0.hint);
+      check(ui0.hint === '' && (await js('!document.querySelector("[data-update-source-hint]")')), '默认不显示解释性更新源提示文字（hint 已移除）', JSON.stringify(ui0.hint));
       const cfg0 = readConfig();
       check(!!cfg0 && !hasKey(cfg0, 'updateSource'), '读取旧配置不写回 updateSource 字段', JSON.stringify(cfg0 && { updateSource: cfg0.updateSource }));
       check(readConfigText() === cfgText0, '启动与默认读取未修改临时 config.json（逐字节一致）');
@@ -245,7 +245,7 @@ async function runUpdateSourceScenarios(ctx) {
       check(uiC0.github === 'true' && uiC0.domestic === 'false' && uiC0.custom === 'false' && uiC0.customRow === true && uiC0.saveBtn === true && uiC0.picked === 'custom' && uiC0.active === 'github',
         '选择自定义地址后展开输入框，但选中态（aria-pressed）仍只反映已生效的 GitHub 源', JSON.stringify({ active: uiC0.active, picked: uiC0.picked, pressed: { dom: uiC0.domestic, gh: uiC0.github, cu: uiC0.custom }, row: uiC0.customRow }));
       check(!!uiC0.input && uiC0.input.value === '' && uiC0.input.labelFor === '自定义地址' && uiC0.input.type === 'url', '自定义地址输入框为空、type=url、带可见 label「自定义地址」', JSON.stringify(uiC0.input));
-      check(/https:\/\//.test(uiC0.hint), '自定义地址说明提示仅支持 https://', uiC0.hint);
+      check(uiC0.hint === '' && uiC0.input.describedBy === '' && (await js('!document.querySelector("#update-source-custom-help")')), '自定义地址编辑态不显示解释性说明（无错误时无 aria-describedby / 说明文案）', JSON.stringify({ hint: uiC0.hint, describedBy: uiC0.input.describedBy }));
       const actC0 = await activeInfo();
       check(actC0.id === 'update-custom-url', '进入自定义编辑后焦点落在地址输入框', JSON.stringify(actC0));
       check(updater.getState().feed === 'github' && updater.getState().feedLabel === GITHUB_LABEL && readConfigText() === cfgAfterGh, '仅选中自定义（未填地址）不保存、不切源、不改 config.json');

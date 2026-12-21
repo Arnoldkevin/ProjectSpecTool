@@ -140,7 +140,7 @@ async function runRegression(ctx) {
     const loaded = await waitJs('!!window.__pst && window.__pst.hasState()', 20000);
     check(loaded, '应用启动并加载界面状态');
     const version = await js('window.__pst.stateVersion()');
-    check(version === '3.0.0-rc.37', '运行版本 3.0.0-rc.37', version);
+    check(version === '3.0.0-rc.38', '运行版本 3.0.0-rc.38', version);
 
     /* RC23 全局静态审计：顶栏胶囊 / 去阴影 / 对比度 / 无暖纸色 */
     // 顶栏胶囊只在 top 布局可见；重启保留侧栏的用例先临时切回 top 测量，测完恢复。
@@ -494,33 +494,34 @@ async function runRegression(ctx) {
         '设置菜单含「常规」「外观」分组且各一次', setGroups.join(' | '));
       check(await js('window.__pst.settingsReturnPage()') === 'recent', '进入设置时记住来源页 recent');
 
-      // 外观页：13 行（v3.0 增加「悬浮球样式」；RC36 增加「显示悬浮球」）
+      // 外观页：RC38 起 12 张卡片（13 个设置项；「显示悬浮球」并入「悬浮球样式」卡片内开关行，不再单独成卡片）
       check(await click('#settings-shell [data-set="appearance"]'), '外观入口可打开外观总览');
       check(await waitJs('window.__pst.settingsTitle()==="外观"', 5000), '外观总览标题正确', await js('window.__pst.settingsTitle()'));
-      const rowKeys = await js('window.__pst.settingsRowKeys()');
-      check(rowKeys.join('/') === 'theme/zoom/fontFamily/fontSize/density/accent/motion/sidebarWidth/timeFormat/timeGroup/cardCover/ballStyle/showBall',
-        '外观页 13 项设置齐全且顺序正确', rowKeys.join(' | '));
+      const appearDom = await js('(function(){var keys=window.__pst.settingsRowKeys();var ball=document.querySelector(\'#settings-shell .set-row[data-ui-row="ballStyle"]\');var inline=ball?ball.querySelector(\'.set-row-inline[data-ui-row="showBall"]\'):null;return {keys:keys,cards:window.__pst.settingsRowCount(),inlineInBall:!!inline,inlineToggle:!!(inline&&inline.querySelector(\'.toggle[data-ui="showBall"]\')),separateRow:!!document.querySelector(\'#settings-shell .set-row[data-ui-row="showBall"]\'),descCount:document.querySelectorAll(\'#settings-shell .set-row-desc, #settings-shell .set-desc, #settings-shell .card-desc\').length};})()');
+      check(appearDom.keys.join('/') === 'theme/zoom/fontFamily/fontSize/density/accent/motion/sidebarWidth/timeFormat/timeGroup/cardCover/ballStyle' &&
+        appearDom.cards === 12 && appearDom.inlineInBall && appearDom.inlineToggle && appearDom.separateRow === false && appearDom.descCount === 0,
+        '外观页 12 张设置卡片齐全且顺序正确；显示悬浮球并入悬浮球样式卡片内（无独立卡片、无解释性说明）', JSON.stringify(appearDom));
       check((await js('window.__pst.settingsContentWidth()')) === 760, '设置内容宽度 760', await js('window.__pst.settingsContentWidth()'));
 
-      // 搜索「悬浮球」直达外观页，同时高亮「悬浮球样式」与「显示悬浮球」两行，并自动滚动到首行（6 个可视选项）
+      // 搜索「悬浮球」直达外观页，同时高亮「悬浮球样式」卡片与卡内「显示悬浮球」开关行，并自动滚动到首行（6 个可视选项）
       await js('(function(){var e=document.getElementById("set-search");e.value="悬浮球";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
       await sleep(320);
-      const ballSearch = await js('(function(){var appNav=document.querySelector(\'#settings-shell .setnav-i[data-set="appearance"]\');var opts=document.querySelectorAll(\'#settings-shell .bs-opt\');return {title:window.__pst.settingsTitle(), hitRow:window.__pst.settingsHitRow(), hitRows:window.__pst.settingsHitRows(), hitCount:document.querySelectorAll(\'#settings-shell .set-row.is-hit\').length, hitInView:window.__pst.settingsHitInView(), appVisible:!!appNav&&!appNav.classList.contains("set-item-hidden"), opts:opts.length, previews:document.querySelectorAll(\'#settings-shell .bs-opt .bs-ball\').length, marks:window.__pst.settingsPanelMarkCount()};})()');
+      const ballSearch = await js('(function(){var appNav=document.querySelector(\'#settings-shell .setnav-i[data-set="appearance"]\');var opts=document.querySelectorAll(\'#settings-shell .bs-opt\');return {title:window.__pst.settingsTitle(), hitRow:window.__pst.settingsHitRow(), hitRows:window.__pst.settingsHitRows(), hitCount:document.querySelectorAll(\'#settings-shell .set-row.is-hit, #settings-shell .set-row-inline.is-hit\').length, hitInView:window.__pst.settingsHitInView(), appVisible:!!appNav&&!appNav.classList.contains("set-item-hidden"), opts:opts.length, previews:document.querySelectorAll(\'#settings-shell .bs-opt .bs-ball\').length, marks:window.__pst.settingsPanelMarkCount()};})()');
       check(ballSearch.title === '外观' && ballSearch.hitRow === 'ballStyle' && ballSearch.hitRows.join('/') === 'ballStyle/showBall' && ballSearch.hitCount === 2 &&
         ballSearch.hitInView === true && ballSearch.appVisible === true && ballSearch.opts === 6 && ballSearch.previews === 6 && ballSearch.marks > 0,
-        '设置搜索「悬浮球」命中外观页并同时高亮悬浮球样式与显示悬浮球两行（自动滚动到首行；6 个选项 + 预览球）', JSON.stringify(ballSearch));
-      // RC36：搜索「显示悬浮球」只命中新增的显示开关行
+        '设置搜索「悬浮球」命中外观页并同时高亮悬浮球样式卡片与卡内显示悬浮球开关行（自动滚动到首行；6 个选项 + 预览球）', JSON.stringify(ballSearch));
+      // RC36/RC38：搜索「显示悬浮球」只命中悬浮球样式卡片内的显示开关行
       await js('(function(){var e=document.getElementById("set-search");e.value="显示悬浮球";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
       await sleep(320);
-      const showBallSearch = await js('(function(){var appNav=document.querySelector(\'#settings-shell .setnav-i[data-set="appearance"]\');var row=document.querySelector(\'#settings-shell .set-row[data-ui-row="showBall"]\');var tg=row?row.querySelector(\'.toggle[data-ui="showBall"]\'):null;return {title:window.__pst.settingsTitle(), hitRow:window.__pst.settingsHitRow(), hitRows:window.__pst.settingsHitRows(), appVisible:!!appNav&&!appNav.classList.contains("set-item-hidden"), rowText:row?row.textContent:"", hasToggle:!!tg, checked:tg?tg.getAttribute("aria-checked"):"", val:tg?tg.dataset.val:"", marks:window.__pst.settingsPanelMarkCount()};})()');
+      const showBallSearch = await js('(function(){var appNav=document.querySelector(\'#settings-shell .setnav-i[data-set="appearance"]\');var row=document.querySelector(\'#settings-shell .set-row[data-ui-row="ballStyle"] .set-row-inline[data-ui-row="showBall"]\');var tg=row?row.querySelector(\'.toggle[data-ui="showBall"]\'):null;return {title:window.__pst.settingsTitle(), hitRow:window.__pst.settingsHitRow(), hitRows:window.__pst.settingsHitRows(), appVisible:!!appNav&&!appNav.classList.contains("set-item-hidden"), rowText:row?row.textContent:"", hasToggle:!!tg, checked:tg?tg.getAttribute("aria-checked"):"", val:tg?tg.dataset.val:"", marks:window.__pst.settingsPanelMarkCount()};})()');
       check(showBallSearch.title === '外观' && showBallSearch.hitRow === 'showBall' && showBallSearch.hitRows.join('/') === 'showBall' && showBallSearch.appVisible === true &&
         showBallSearch.rowText.indexOf('显示悬浮球') >= 0 && showBallSearch.hasToggle === true && showBallSearch.checked === 'true' && showBallSearch.val === 'false' && showBallSearch.marks > 0,
-        '设置搜索「显示悬浮球」命中外观页并高亮显示悬浮球开关（默认开启）', JSON.stringify(showBallSearch));
+        '设置搜索「显示悬浮球」命中外观页并高亮悬浮球样式卡片内的显示悬浮球开关（默认开启）', JSON.stringify(showBallSearch));
       // RC36 F1：命中高亮 1.8s 后清除（多命中两行一并清除）
       await sleep(2000);
       const hitClearedRows = await js('window.__pst.settingsHitRows()');
-      check(hitClearedRows.length === 0 && (await js('document.querySelectorAll(\'#settings-shell .set-row.is-hit\').length')) === 0,
-        '搜索命中高亮 1.8s 后全部清除（悬浮球样式 + 显示悬浮球两行）', JSON.stringify(hitClearedRows));
+      check(hitClearedRows.length === 0 && (await js('document.querySelectorAll(\'#settings-shell .set-row.is-hit, #settings-shell .set-row-inline.is-hit\').length')) === 0,
+        '搜索命中高亮 1.8s 后全部清除（悬浮球样式卡片 + 显示悬浮球开关行）', JSON.stringify(hitClearedRows));
       await js('(function(){var e=document.getElementById("set-search");e.value="";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
       await sleep(300);
       // RC36 P3②：清除搜索时取消命中高亮定时器（旧定时器不能残留并抹掉下一次搜索的高亮）
@@ -552,6 +553,55 @@ async function runRegression(ctx) {
         '新搜索的高亮在其 1.8s 后正常清除', JSON.stringify({ hits: kHitClearedAgain, pending: kTimerClearedAgain }));
       await js('(function(){var e=document.getElementById("set-search");e.value="";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
       await sleep(300);
+
+      /* RC38：外观页滚动到下方后调整任一外观项，不跳回页面顶部；触发控件仍可见并保留键盘焦点 */
+      await js('(function(){var m=document.querySelector("#settings-shell .set-main");if(!m)return false;m.scrollTop=m.scrollHeight;return true;})()');
+      await sleep(140);
+      const scrollTop0 = await js('(function(){var m=document.querySelector("#settings-shell .set-main");var b=document.querySelector(\'#settings-shell .bs-opt[data-val="nib"]\');var r=b?b.getBoundingClientRect():null;var mr=m.getBoundingClientRect();return {top:Math.round(m.scrollTop),max:Math.round(m.scrollHeight-m.clientHeight),inView:!!r&&r.top>=mr.top-1&&r.bottom<=mr.bottom+1};})()');
+      check(scrollTop0.top > 40 && scrollTop0.inView, '外观页可滚动到下方且悬浮球样式选项可见', JSON.stringify(scrollTop0));
+      const scrollProbe = sel => js('(function(){var m=document.querySelector("#settings-shell .set-main");var b=document.querySelector(' + JSON.stringify(sel) + ');var r=b?b.getBoundingClientRect():null;var mr=m?m.getBoundingClientRect():null;var ae=document.activeElement;return {top:m?Math.round(m.scrollTop):-1,inView:!!(r&&mr&&r.top>=mr.top-1&&r.bottom<=mr.bottom+1),focusKey:ae&&ae.dataset?(ae.dataset.focusKey||""):"",checked:b?b.getAttribute("aria-checked"):"",pressed:b?b.getAttribute("aria-pressed"):""};})()');
+      // 1) 悬浮球样式切换（便签 → 恢复小助手）
+      check(await click('#settings-shell .bs-opt[data-val="note"]'), '滚动后点击悬浮球样式「便签」');
+      check(await waitJs('window.__pst.appliedBallStyle()==="note"', 5000), '滚动后悬浮球样式即时生效 note', await js('window.__pst.appliedBallStyle()'));
+      const scroll1 = await scrollProbe('#settings-shell .bs-opt[data-val="note"]');
+      check(Math.abs(scroll1.top - scrollTop0.top) <= 1 && scroll1.inView && scroll1.pressed === 'true' && scroll1.focusKey === 'settings-ui-ballStyle-note',
+        '滚动后切换悬浮球样式：不跳回顶部（误差 ≤1px）、选项仍可见、焦点留在新选项', JSON.stringify({ before: scrollTop0.top, after: scroll1 }));
+      check(await click('#settings-shell .bs-opt[data-val="helper"]'), '滚动后恢复悬浮球样式「小助手」');
+      check(await waitJs('window.__pst.appliedBallStyle()==="helper"', 5000), '悬浮球样式恢复 helper', await js('window.__pst.appliedBallStyle()'));
+      const scroll1b = await scrollProbe('#settings-shell .bs-opt[data-val="helper"]');
+      check(Math.abs(scroll1b.top - scrollTop0.top) <= 1 && scroll1b.focusKey === 'settings-ui-ballStyle-helper',
+        '连续切换悬浮球样式：滚动位置保持、焦点跟随', JSON.stringify({ before: scrollTop0.top, after: scroll1b }));
+      // 2) 显示悬浮球开关（关闭 → 重新开启）
+      check(await click('#settings-shell [data-ui-row="showBall"] [data-ui="showBall"]'), '滚动后点击「显示悬浮球」开关');
+      check(await waitJs('window.__pst.appliedShowBall()===false', 5000), '滚动后显示悬浮球开关即时关闭', await js('window.__pst.appliedShowBall()'));
+      const scroll2 = await scrollProbe('#settings-shell [data-ui-row="showBall"] [data-ui="showBall"]');
+      check(Math.abs(scroll2.top - scrollTop0.top) <= 1 && scroll2.inView && scroll2.checked === 'false' && scroll2.focusKey === 'settings-ui-showBall',
+        '滚动后点击显示悬浮球开关：不跳回顶部（误差 ≤1px）、开关仍可见、焦点留在开关', JSON.stringify({ before: scrollTop0.top, after: scroll2 }));
+      check(await click('#settings-shell [data-ui-row="showBall"] [data-ui="showBall"]'), '滚动后再次点击「显示悬浮球」开关重新开启');
+      check(await waitJs('window.__pst.appliedShowBall()===true', 5000), '显示悬浮球开关恢复开启', await js('window.__pst.appliedShowBall()'));
+      const scroll2b = await scrollProbe('#settings-shell [data-ui-row="showBall"] [data-ui="showBall"]');
+      check(Math.abs(scroll2b.top - scrollTop0.top) <= 1 && scroll2b.inView && scroll2b.checked === 'true' && scroll2b.focusKey === 'settings-ui-showBall',
+        '再次开启显示悬浮球：滚动位置保持、开关仍可见、焦点保持', JSON.stringify({ before: scrollTop0.top, after: scroll2b }));
+      // 3) 另一外观项：滚动到强调色行可见后点击「靛蓝」
+      await js('(function(){var m=document.querySelector("#settings-shell .set-main");var row=document.querySelector(\'#settings-shell [data-ui-row="accent"]\');if(!m||!row)return false;var mr=m.getBoundingClientRect(), rr=row.getBoundingClientRect();m.scrollTop += Math.round(rr.top - mr.top - 120);return true;})()');
+      await sleep(140);
+      const scrollAcc0 = await scrollProbe('#settings-shell [data-ui-row="accent"] [data-ui="accent"][data-val="indigo"]');
+      check(scrollAcc0.top > 40 && scrollAcc0.inView, '外观页滚动到强调色行可见位置', JSON.stringify(scrollAcc0));
+      check(await click('#settings-shell [data-ui-row="accent"] [data-ui="accent"][data-val="indigo"]'), '滚动后点击强调色「靛蓝」');
+      check(await waitJs('window.__pst.appliedAccent()==="indigo"', 5000), '滚动后强调色即时生效 indigo', await js('window.__pst.appliedAccent()'));
+      const scrollAcc1 = await scrollProbe('#settings-shell [data-ui-row="accent"] [data-ui="accent"][data-val="indigo"]');
+      check(Math.abs(scrollAcc1.top - scrollAcc0.top) <= 1 && scrollAcc1.inView && scrollAcc1.pressed === 'true' && scrollAcc1.focusKey === 'settings-ui-accent-indigo',
+        '滚动后切换强调色：不跳回顶部（误差 ≤1px）、控件仍可见、焦点留在新按钮', JSON.stringify({ before: scrollAcc0.top, after: scrollAcc1 }));
+      // 切回页面顶部仍按既有行为工作（切分区回顶）
+      await click('#settings-shell [data-set="root"]');
+      await waitJs('!!document.querySelector("#settings-shell [data-set-panel=\\"root\\"]")', 5000);
+      await sleep(120);
+      const rootTop = await js('(function(){var m=document.querySelector("#settings-shell .set-main");return m?Math.round(m.scrollTop):-1;})()');
+      check(rootTop === 0, '切换设置分区仍回到顶部', rootTop);
+      await click('#settings-shell [data-set="appearance"]');
+      await waitJs('window.__pst.settingsTitle()==="外观"', 5000);
+      await sleep(150);
+      check(await js('(function(){var m=document.querySelector("#settings-shell .set-main");return !!m&&Math.round(m.scrollTop)===0;})()'), '切回外观分区回到顶部');
 
       // 13 项逐一真实点击：即时生效 + 写入 config.ui
       check(await click('[data-ui="theme"][data-val="dark"]'), '可点击主题「深色」');
@@ -780,8 +830,10 @@ async function runRegression(ctx) {
       await apply({ page: 'all' });
       const rcAll = await js('window.__pst.allHeaderInfo()');
       check(!!rcAll && !rcAll.hasSub, '全部项目无副标题', JSON.stringify(rcAll && { sub: rcAll.hasSub }));
-      check(!!rcAll && /个项目/.test(rcAll.statsText) && /个工程/.test(rcAll.statsText) && /工程占用/.test(rcAll.statsText),
-        '全部项目右上统计保留', rcAll && rcAll.statsText);
+      const allHead23 = await js('(function(){var p=document.querySelector(\'.page[data-page="all"]\');var t=p?p.querySelector(\'.pagehead .ph-title\'):null;var st=p?p.querySelector(\'.statusbar\'):null;return {title:t?t.textContent.trim():"",stats:p?p.querySelectorAll(".pagehead .ph-stats, .pagehead .phstat").length:-1,status:st?st.textContent.replace(/\\s+/g," ").trim():""};})()');
+      check(!!rcAll && rcAll.hasStats === false && rcAll.statsText === '' && allHead23 && allHead23.title === '全部项目' && allHead23.stats === 0 &&
+        /个项目/.test(allHead23.status) && /个工程/.test(allHead23.status),
+        '全部项目页头去掉 ph-stats 统计块、保留标题；底部状态栏仍保留 项目 / 工程 计数', JSON.stringify({ head: allHead23, hasStats: rcAll && rcAll.hasStats, statsText: rcAll && rcAll.statsText }));
       const rcTb = rcAll ? rcAll.toolbar : [];
       check(rcTb.length >= 7 && /grpctl/.test(rcTb[0].cls) && /tb-sep/.test(rcTb[1].cls) && /seg/.test(rcTb[2].cls) &&
         /search/.test(rcTb[rcTb.length - 3].cls) && /新建项目/.test(rcTb[rcTb.length - 2].text) && /默认值/.test(rcTb[rcTb.length - 1].text),
@@ -1293,14 +1345,16 @@ async function runRegression(ctx) {
       const nmBtn = (g, val) => ((g && g.buttons) || []).filter(b => b.val === val)[0] || null;
       const nmBtnOk = b => !!b && b.tag === 'BUTTON' && b.type === 'button' && b.disabled === false && b.tabIndex >= 0;
       check(nm0.engineering === 'simple' && nm0.output === 'simple', '命名模式两开关缺省按简洁生效', JSON.stringify(nm0));
+      const nmClean = await js('(function(){var c=document.querySelector("#settings-shell [data-naming-mode-card]");return c?{cardDesc:c.querySelectorAll(".card-desc").length,rowDesc:c.querySelectorAll("[data-naming-row] .muted:not([data-naming-mode-current])").length}:null;})()');
       check(!!nd0 && nd0.engineering && nd0.output &&
         nd0.engineering.key === 'namingModeEngineering' && nd0.output.key === 'namingModeOutput' &&
         nd0.engineering.role === 'group' && nd0.engineering.ariaLabel === '工程命名' &&
         nd0.output.role === 'group' && nd0.output.ariaLabel === '产出命名' &&
-        /命名模式/.test(nd0.text) && /namingModeEngineering/.test(nd0.text) && /namingModeOutput/.test(nd0.text) &&
-        /不会重命名已有文件/.test(nd0.text) && /基地边缘测试_1201/.test(nd0.text) && /动画_1201/.test(nd0.text) &&
-        /工程命名/.test(nd0.engineering.text) && /产出命名/.test(nd0.output.text),
-        '设置页规则模板展示命名模式卡片（双键名 / 说明 / 示例）', JSON.stringify({ eng: nd0 && nd0.engineering && nd0.engineering.text, out: nd0 && nd0.output && nd0.output.text }));
+        /命名模式/.test(nd0.text) && /工程命名/.test(nd0.engineering.text) && /产出命名/.test(nd0.output.text) &&
+        !/namingModeEngineering/.test(nd0.text) && !/namingModeOutput/.test(nd0.text) &&
+        !/不会重命名已有文件/.test(nd0.text) && !/基地边缘测试_1201/.test(nd0.text) && !/动画_1201/.test(nd0.text) &&
+        !/三端插件/.test(nd0.text) && !!nmClean && nmClean.cardDesc === 0 && nmClean.rowDesc === 0,
+        '设置页规则模板命名模式卡片精简为标题 / 按钮 / 当前生效（移除键名与示例说明文字）', JSON.stringify({ eng: nd0 && nd0.engineering && nd0.engineering.text, out: nd0 && nd0.output && nd0.output.text, clean: nmClean }));
       for (const [name, g] of [['工程命名', nd0 && nd0.engineering], ['产出命名', nd0 && nd0.output]]) {
         const bS = nmBtn(g, 'simple'), bT = nmBtn(g, 'standard');
         check(!!g && g.buttons.length === 2 && nmBtnOk(bS) && nmBtnOk(bT) &&
@@ -1615,13 +1669,18 @@ async function runRegression(ctx) {
       check(ctx.readConfig().settingsSection === 'about', '设置分项写入用户配置', ctx.readConfig().settingsSection);
       await click('#settings-shell [data-set="appearance"]');
       check(await waitJs('window.__pst.settingsTitle()==="外观"', 5000), '外观入口直达外观单页');
-      check(await js('window.__pst.settingsRowKeys().length === 13'), '外观单页承载 13 个设置项', JSON.stringify(await js('window.__pst.settingsRowKeys()')));
+      const apRowKeys = await js('window.__pst.settingsRowKeys()');
+      const apInline = await js('!!document.querySelector(\'#settings-shell .set-row[data-ui-row="ballStyle"] .set-row-inline[data-ui-row="showBall"]\')');
+      check(apRowKeys.length === 12 && apInline === true, '外观单页承载 12 张设置卡片（显示悬浮球并入悬浮球样式卡片内）', JSON.stringify({ keys: apRowKeys, inline: apInline }));
 
       // 根目录页要素
       await click('#settings-shell [data-set="root"]');
       await waitJs('!!document.querySelector("#settings-shell .set-page")', 6000);
       const rootPanel = await textOf('#settings-shell .set-main');
       check(/命名规则/.test(rootPanel) && /P\d{3}_\d{8}_/.test(rootPanel), '根目录页展示命名规则');
+      check(!/不符合这个命名的文件夹不会显示在列表里/.test(rootPanel) && !/换个关键词/.test(rootPanel) &&
+        (await js('document.querySelectorAll(\'#settings-shell [data-set-panel="root"] > section > .setrules .sr\').length')) === 3,
+        '根目录页保留命名规则 / 文件夹格式 / 示例项目三行，移除说明性文字');
       check(await js('!!document.querySelector(\'[data-act="load-demo"]\') && !!document.querySelector(\'[data-act="choose-root"]\') && !!document.querySelector(\'[data-act="rescan"]\')'),
         '根目录页提供加载示例 / 更改目录 / 重新扫描');
       check(/配置文件/.test(rootPanel), '根目录页显示配置文件位置');
@@ -1663,15 +1722,33 @@ async function runRegression(ctx) {
       const pGaps = pblocks.slice(1).map((b, i) => b.t - (pblocks[i].t + pblocks[i].h));
       check(pGaps.length >= 2 && pGaps.every(g => Math.abs(g - 12) <= 1), '软件卡片之间间距 12px', JSON.stringify(pGaps));
       check(await js('!!document.querySelector(\'[data-key="deploy-all"]\')'), '提供一键部署全部');
+      const pluginsClean = await js('(function(){var p=document.querySelector(\'#settings-shell [data-set-panel="plugins"]\');if(!p)return null;var t=p.textContent||"";return {cardDesc:p.querySelectorAll(".card-desc").length,hasRecord:/部署记录/.test(t),hasLog:!!p.querySelector(".deploylog"),oldHint:/点右上角「一键部署全部」开始/.test(t)||/本次启动的最近一次部署结果/.test(t)};})()');
+      check(!!pluginsClean && pluginsClean.cardDesc === 0 && pluginsClean.hasRecord && pluginsClean.hasLog && pluginsClean.oldHint === false,
+        '插件页保留软件卡片 / 部署记录状态，移除卡片说明与启动部署引导文字', JSON.stringify(pluginsClean));
       await click('#settings-shell [data-set="rules"]');
       await waitJs('!!document.querySelector("#settings-shell .rtree")', 6000);
       check((await js('window.__pst.stateRules().folders.length')) > 10, '规则模板展示标准目录');
+      const rulesPanel = await textOf('#settings-shell [data-set-panel="rules"]');
+      check(/当前方案/.test(rulesPanel) && /规则来源/.test(rulesPanel) && /命名模板/.test(rulesPanel) && !/来源说明/.test(rulesPanel) &&
+        !/安装包内置 rules\.json（只读）/.test(rulesPanel),
+        '规则模板页保留功能值行并移除「来源说明」解释行');
       await click('#settings-shell [data-set="about"]');
       await waitJs('!!document.querySelector(\'#settings-shell [data-set-panel="about"]\')', 6000);
       const aboutPanel = await textOf('#settings-shell [data-set-panel="about"]');
       check(aboutPanel.includes(await js('window.__pst.stateVersion()')), '关于页显示版本号');
       check(aboutPanel.includes(ctx.userConfigPath()), '关于页显示配置文件完整路径');
       check(await js('!!document.querySelector(\'[data-act="check-update"]\')'), '关于页提供检查更新');
+      const aboutSrKeys = await js('Array.prototype.map.call(document.querySelectorAll(\'#settings-shell [data-set-panel="about"] .setrules .sr .k\'),function(n){return n.textContent.trim();})');
+      check(aboutSrKeys.join('/') === '当前版本/最近检查/更新状态/更新源/配置文件',
+        '关于页只保留功能状态行（当前版本 / 最近检查 / 更新状态 / 更新源 / 配置文件），移除安装方式 / 写入范围 / 说明 / 安全', JSON.stringify(aboutSrKeys));
+      const aboutClean = await js('(function(){var p=document.querySelector(\'#settings-shell [data-set-panel="about"]\');var t=p?p.textContent:"";var d=document.querySelector("[data-desktop-settings]");var dt=d?d.textContent:"";var q=function(s){return document.querySelector(s);};return {explanations:/NSIS 安装包增量更新/.test(t)||/更新不会修改用户设置/.test(t)||/这是你的用户设置文件/.test(t)||/所有写路径都校验/.test(t)||/启动时静默检查一次/.test(t)||/示例项目会复制到用户数据目录/.test(t),hintEl:!!q("[data-update-source-hint]"),customHelp:!!q("#update-source-custom-help"),cardDesc:(p?p.querySelectorAll(".card-desc").length:1),desktopCardDesc:d?d.querySelectorAll(".card-desc").length:-1,desktopSr:d?d.querySelectorAll(".setrules .sr").length:-1,desktopText:dt,configured:(q("[data-desktop-settings] [data-shortcut-configured]")||{}).textContent||"",keyLabel:(q("[data-desktop-settings] [data-shortcut-label]")||{}).textContent||"",status:(q("[data-desktop-settings] [data-shortcut-status]")||{}).textContent||"",toggleOn:(q("[data-desktop-settings] [data-act=\\"toggle-close-to-tray\\"]")||{}).textContent||""};})()');
+      check(!!aboutClean && aboutClean.explanations === false && aboutClean.hintEl === false && aboutClean.customHelp === false && aboutClean.cardDesc === 0 &&
+        aboutClean.desktopCardDesc === 0 && aboutClean.desktopSr === 0 &&
+        !/右键菜单「退出」/.test(aboutClean.desktopText) && !/再次启动/.test(aboutClean.desktopText) && !/首次提示/.test(aboutClean.desktopText) &&
+        !/左键单击/.test(aboutClean.desktopText) && !/在任意程序下按/.test(aboutClean.desktopText) && !/点右上角关闭/.test(aboutClean.desktopText) &&
+        /已配置快捷键/.test(aboutClean.configured) && aboutClean.keyLabel.length > 0 && aboutClean.status.length > 0 && /已开启/.test(aboutClean.toggleOn),
+        '关于页与后台卡片移除防御性说明 / 更新源提示 / 托盘与单实例解释行，保留快捷键标签、已配置/状态与开关等功能信息',
+        JSON.stringify({ explanations: aboutClean && aboutClean.explanations, hintEl: aboutClean && aboutClean.hintEl, customHelp: aboutClean && aboutClean.customHelp, cardDesc: aboutClean && aboutClean.cardDesc, desktopCardDesc: aboutClean && aboutClean.desktopCardDesc, desktopSr: aboutClean && aboutClean.desktopSr, configured: aboutClean && aboutClean.configured, keyLabel: aboutClean && aboutClean.keyLabel, status: aboutClean && aboutClean.status, toggleOn: aboutClean && aboutClean.toggleOn }));
       await shot('settings-about.png');
 
       // 返回应用回到来源页 detail（Esc）
@@ -1845,8 +1922,8 @@ async function runRegression(ctx) {
       check(!!cfgBallNote && cfgBallNote.ui && cfgBallNote.ui.ballStyle === 'note', '点击悬浮球样式写入 config.ui.ballStyle=note', cfgBallNote && JSON.stringify(cfgBallNote.ui));
       check(await js('(function(){var b=document.querySelector(\'#settings-shell .bs-opt[data-val="note"]\');return !!b&&b.getAttribute("aria-pressed")==="true"&&document.querySelectorAll(\'#settings-shell .bs-opt[aria-pressed="true"]\').length===1;})()'),
         '点击后便签选项高亮且唯一');
-      // RC36：老用户可关闭显示悬浮球 → 写入配置 → 恢复默认回到开启
-      check(await click('#settings-shell .set-row[data-ui-row="showBall"] [data-ui="showBall"]'), '老用户可点击「显示悬浮球」开关');
+      // RC36/RC38：老用户可关闭悬浮球样式卡片内的显示悬浮球开关 → 写入配置 → 恢复默认回到开启
+      check(await click('#settings-shell [data-ui-row="showBall"] [data-ui="showBall"]'), '老用户可点击「显示悬浮球」开关');
       check(await waitJs('window.__pst.appliedShowBall()===false', 5000), '显示悬浮球开关即时生效 false', await js('window.__pst.appliedShowBall()'));
       let cfgShowBallOff = null;
       for (let i = 0; i < 60; i++) { cfgShowBallOff = ctx.readConfig(); if (cfgShowBallOff && cfgShowBallOff.ui && cfgShowBallOff.ui.showBall === false) break; await sleep(100); }
@@ -1854,8 +1931,8 @@ async function runRegression(ctx) {
       check(await click('#settings-shell [data-act="ui-reset-open"]'), '可打开恢复默认确认');
       check(await waitJs('!!document.querySelector("#settings-shell [data-ui-reset-confirm]")', 3000), '显示恢复默认确认条');
       const resetWarnText = await textOf('#settings-shell [data-ui-reset-confirm]');
-      check(resetWarnText.indexOf('13 项') >= 0 && resetWarnText.indexOf('小助手悬浮球') >= 0 && resetWarnText.indexOf('显示悬浮球') >= 0,
-        '恢复默认提示重置 13 项并列出小助手悬浮球、显示悬浮球', resetWarnText);
+      check(resetWarnText.indexOf('13 项') >= 0 && resetWarnText.indexOf('悬浮球样式') >= 0 && resetWarnText.indexOf('显示悬浮球') >= 0,
+        '恢复默认提示重置 13 项并点名悬浮球样式、显示悬浮球', resetWarnText);
       check(await click('#settings-shell [data-act="ui-reset-confirm"]'), '确认恢复默认');
       check(await waitJs('window.__pst.appliedBallStyle()==="helper"', 5000), '恢复默认后悬浮球样式回到 helper', await js('window.__pst.appliedBallStyle()'));
       check(await waitJs('window.__pst.appliedShowBall()===true', 5000), '恢复默认后显示悬浮球回到开启', await js('window.__pst.appliedShowBall()'));

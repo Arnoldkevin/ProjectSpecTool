@@ -139,30 +139,12 @@ def get_status_file_path(host):
     return os.path.join(d, "current_engineering_%s.json" % host)
 
 
-def report_engineering_status(host, file_path):
-    """写/清当前宿主打开工程状态；file_path 为空视为未保存或无文档，删除状态文件。"""
-    path = get_status_file_path(host)
-    if not path:
-        return False
+def _write_status_payload(path, payload):
     tmp_path = path + ".tmp.%d" % os.getpid()
     try:
-        if not file_path:
-            try:
-                if os.path.isfile(path):
-                    os.remove(path)
-            except Exception:
-                pass
-            return True
         folder = os.path.dirname(path)
         if folder:
             os.makedirs(folder, exist_ok=True)
-        now = datetime.datetime.now()
-        payload = {
-            "host": host,
-            "filePath": file_path,
-            "updatedAt": now.strftime("%Y-%m-%d %H:%M:%S"),
-            "updatedAtMs": int(time.time() * 1000),
-        }
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(payload, f, ensure_ascii=False)
         os.replace(tmp_path, path)
@@ -173,6 +155,66 @@ def report_engineering_status(host, file_path):
                 os.remove(tmp_path)
         except Exception:
             pass
+        return False
+
+
+def report_unsaved_engineering_status(host, title="", project_path="", project_name="", doc_id=""):
+    """写未保存新工程状态：filePath 为空、unsaved:true，保留 host/title/projectPath/projectName/docId。"""
+    path = get_status_file_path(host)
+    if not path:
+        return False
+    now = datetime.datetime.now()
+    payload = {
+        "host": host,
+        "filePath": "",
+        "unsaved": True,
+        "title": title or "无标题项目",
+        "projectPath": project_path or "",
+        "projectName": project_name or "",
+        "docId": doc_id or "",
+        "updatedAt": now.strftime("%Y-%m-%d %H:%M:%S"),
+        "updatedAtMs": int(time.time() * 1000),
+    }
+    return _write_status_payload(path, payload)
+
+
+def report_engineering_status(host, file_path, extra=None):
+    """写/清当前宿主打开工程状态。
+    file_path 为空且未传 unsaved 扩展信息时视为无文档，删除状态文件；
+    extra 可带 docId/projectPath/projectName；unsaved:true 时写未保存新工程状态。"""
+    path = get_status_file_path(host)
+    if not path:
+        return False
+    extra = extra if isinstance(extra, dict) else {}
+    if extra.get("unsaved"):
+        return report_unsaved_engineering_status(
+            host,
+            extra.get("title", ""),
+            extra.get("projectPath", ""),
+            extra.get("projectName", ""),
+            extra.get("docId", ""),
+        )
+    try:
+        if not file_path:
+            try:
+                if os.path.isfile(path):
+                    os.remove(path)
+            except Exception:
+                pass
+            return True
+        now = datetime.datetime.now()
+        payload = {
+            "host": host,
+            "filePath": file_path,
+            "unsaved": False,
+            "projectPath": extra.get("projectPath", "") or "",
+            "projectName": extra.get("projectName", "") or "",
+            "docId": extra.get("docId", "") or "",
+            "updatedAt": now.strftime("%Y-%m-%d %H:%M:%S"),
+            "updatedAtMs": int(time.time() * 1000),
+        }
+        return _write_status_payload(path, payload)
+    except Exception:
         return False
 
 

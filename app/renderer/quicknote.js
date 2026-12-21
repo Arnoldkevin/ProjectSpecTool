@@ -259,7 +259,16 @@
   }
   function renderBall() {
     var active = state && state.active;
-    if (active) {
+    var cur = state && state.currentOpen ? state.currentOpen : null;
+    if (cur && cur.status === 'unsaved') {
+      // 未保存新工程优先作为当前项目展示（即使已有激活项目），保存后自动切回正常已保存状态
+      BALL.classList.remove('is-inactive');
+      BALL_DOT.hidden = currentBallStyle() === 'ring';
+      var ut = cur.title || '无标题项目';
+      var up = cur.projectName ? '（' + cur.projectName + '）' : '';
+      BALL.title = '未保存新工程：' + ut + up + ' · 点击打开速记';
+      BALL.setAttribute('aria-label', '未保存新工程 ' + ut + up + '，打开速记面板');
+    } else if (active) {
       BALL.classList.remove('is-inactive');
       BALL_DOT.hidden = currentBallStyle() === 'ring';
       BALL.title = '当前激活：' + (active.name || active.id || '') + ' · 点击打开速记';
@@ -382,7 +391,8 @@
   }
 
   function renderInactiveHint() {
-    if (state.active) { INACTIVE_HINT.hidden = true; INACTIVE_HINT.textContent = ''; return; }
+    var cur = state.currentOpen || {};
+    if (state.active || cur.status === 'unsaved') { INACTIVE_HINT.hidden = true; INACTIVE_HINT.textContent = ''; return; }
     var projects = state.projects || [];
     INACTIVE_HINT.hidden = false;
     INACTIVE_HINT.textContent = projects.length
@@ -394,7 +404,18 @@
     var cur = state.currentOpen || { status: 'none' };
     var cls = 'qn-current';
     var html = '';
-    if (cur.status === 'active') {
+    if (cur.status === 'unsaved') {
+      cls += ' is-unsaved';
+      if (cur.projectStatus === 'other') cls += ' is-other';
+      var unsavedTitle = cur.title || '无标题项目';
+      var projSuffix = cur.projectName ? '（' + cur.projectName + '）' : '';
+      html = '<span class="qn-cur-dot is-warn"></span>' +
+        '<span class="qn-cur-main is-unsaved" title="' + esc('未保存新工程 · ' + unsavedTitle + projSuffix) + '">未保存新工程 · <b>' + esc(unsavedTitle) + '</b>' + esc(projSuffix) + '</span>' +
+        '<span class="qn-cur-pill">' + esc((cur.hostLabel || '') + ' 未保存') + '</span>';
+      if (cur.projectStatus === 'other' && cur.projectPath) {
+        html += '<button class="qn-cur-switch" type="button" data-qn-act="switch-open-project" data-project-path="' + esc(cur.projectPath || '') + '">切换激活项目 →</button>';
+      }
+    } else if (cur.status === 'active') {
       cls += ' is-active';
       html = '<span class="qn-cur-dot is-ok"></span>' +
         '<span class="qn-cur-main is-active" title="' + esc(cur.filePath || cur.fileName || '') + '">当前工程：<b>' + esc(cur.displayName || cur.fileName || '') + '</b></span>' +
@@ -416,7 +437,12 @@
     var curVal = TARGET.value;
     var active = state.active;
     var engs = state.engineering || [];
-    if (!active || !engs.length) {
+    var cur = state.currentOpen || {};
+    if (cur.status === 'unsaved') {
+      TARGET.innerHTML = '<option value="">未保存新工程（保存后自动迁移到工程备注）</option>';
+      TARGET.value = '';
+      TARGET.disabled = true;
+    } else if (!active || !engs.length) {
       TARGET.innerHTML = '<option value="">' + (active ? '当前项目还没有扫描到工程' : '请选择工程') + '</option>';
       TARGET.value = '';
       TARGET.disabled = true;
@@ -447,6 +473,11 @@
     if (!state) return;
     var active = state.active;
     var engs = state.engineering || [];
+    var cur = state.currentOpen || {};
+    if (cur.status === 'unsaved') {
+      TEXTAREA.placeholder = '给「' + (cur.title || '无标题项目') + '」写备注（保存工程后自动迁移）…';
+      return;
+    }
     if (!active) {
       TEXTAREA.placeholder = '先选择要写备注的工程…';
       return;
@@ -851,6 +882,45 @@
     if (saving || !state) return;
     var active = state.active;
     var engs = state.engineering || [];
+    var cur = state.currentOpen || {};
+    var unsavedOpen = cur.status === 'unsaved';
+    var text = TEXTAREA.value;
+    if (unsavedOpen) {
+      if (!text || !text.trim()) {
+        showNoteError('请输入备注内容', { focus: 'input', target: false, toast: true });
+        return;
+      }
+      saving = true;
+      SAVE_BTN.disabled = true;
+      clearNoteError();
+      var pr = null;
+      try {
+        pr = await qn.savePendingNote({
+          host: cur.host || '',
+          docId: cur.docId || '',
+          title: cur.title || '无标题项目',
+          projectPath: cur.projectPath || '',
+          projectName: cur.projectName || '',
+          note: text
+        });
+      } catch (e) {
+        pr = { ok: false, error: String(e && e.message || e) };
+      }
+      saving = false;
+      SAVE_BTN.disabled = false;
+      if (!pr || !pr.ok) {
+        var pmsg = (pr && pr.error) || '保存失败';
+        if (pmsg.indexOf('字上限') >= 0) pmsg = '该工程备注超过 2000 字上限，请到主窗口整理后再添加';
+        showNoteError(pmsg, { target: true, toast: true });
+        return;
+      }
+      resetTextarea();
+      clearNoteError();
+      if (pr.state) applyState(pr.state);
+      showToast('已保存到「未保存新工程 · ' + (cur.title || '无标题项目') + '」');
+      focusTextareaSoon();
+      return;
+    }
     if (!active) {
       showNoteError('请先选择要写备注的工程', { focus: 'switch', toast: true });
       return;
@@ -864,7 +934,6 @@
       showNoteError('请先选择要写备注的工程', { focus: 'select', toast: true });
       return;
     }
-    var text = TEXTAREA.value;
     if (!text || !text.trim()) {
       showNoteError('请输入备注内容', { focus: 'input', target: false, toast: true });
       return;

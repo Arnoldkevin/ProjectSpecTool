@@ -583,8 +583,10 @@ async function runRegression(ctx) {
       await apply({ page: 'all' });
       const rcAll = await js('window.__pst.allHeaderInfo()');
       check(!!rcAll && !rcAll.hasSub, '全部项目无副标题', JSON.stringify(rcAll && { sub: rcAll.hasSub }));
-      check(!!rcAll && /个项目/.test(rcAll.statsText) && /个工程/.test(rcAll.statsText) && /工程占用/.test(rcAll.statsText),
-        '全部项目右上统计保留', rcAll && rcAll.statsText);
+      const allHead22 = await js('(function(){var p=document.querySelector(\'.page[data-page="all"]\');var t=p?p.querySelector(\'.pagehead .ph-title\'):null;var st=p?p.querySelector(\'.statusbar\'):null;return {title:t?t.textContent.trim():"",stats:p?p.querySelectorAll(".pagehead .ph-stats, .pagehead .phstat").length:-1,status:st?st.textContent.replace(/\\s+/g," ").trim():""};})()');
+      check(!!rcAll && rcAll.hasStats === false && rcAll.statsText === '' && allHead22 && allHead22.title === '全部项目' && allHead22.stats === 0 &&
+        /个项目/.test(allHead22.status) && /个工程/.test(allHead22.status),
+        '全部项目页头去掉 ph-stats 统计块、保留标题；底部状态栏仍保留 项目 / 工程 计数', JSON.stringify({ head: allHead22, hasStats: rcAll && rcAll.hasStats }));
       const rcTb = rcAll ? rcAll.toolbar : [];
       check(rcTb.length >= 6 && /grpctl/.test(rcTb[0].cls) && /tb-sep/.test(rcTb[1].cls) && /seg/.test(rcTb[2].cls) &&
         /search/.test(rcTb[rcTb.length - 2].cls) && /默认值/.test(rcTb[rcTb.length - 1].text),

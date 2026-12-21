@@ -45,23 +45,97 @@ _DRAFT_FOLDER_NAME = "00_测试草稿"
 
 # 当前打开工程状态上报（桌面端悬浮球速记面板读取 current_engineering_blender.json）
 _STATUS_LAST_PATH = None
+_STATUS_LAST_SIG = None
 _STATUS_LAST_TS = 0.0
 _STATUS_REPORTED = False
 _STATUS_HEARTBEAT_SEC = 8.0
 _STATUS_TIMER_INTERVAL = 2.0
 _STATUS_TIMER_RUNNING = False
+# 未保存新工程识别：同一未保存文档保持 docId，保存成功后沿用同一 docId 供桌面端迁移待迁移备注
+_STATUS_DOC_ID = ""
+_STATUS_DOC_SEQ = 0
+_STATUS_DOC_KEY = None
+
+
+def _new_status_doc_id():
+    global _STATUS_DOC_SEQ
+    _STATUS_DOC_SEQ += 1
+    return "blender-%x-%d" % (int(time.time() * 1000), _STATUS_DOC_SEQ)
+
+
+def _reset_status_doc_identity():
+    global _STATUS_DOC_ID, _STATUS_DOC_KEY
+    _STATUS_DOC_ID = ""
+    _STATUS_DOC_KEY = None
+
+
+def _get_status_doc_id(fp):
+    """未保存文档 key=unsaved；已保存文档 key=file:<规范化路径>。
+    未保存 -> 保存成功沿用同一 docId；已保存 -> 未保存或切到另一已保存文件重新生成。"""
+    global _STATUS_DOC_ID, _STATUS_DOC_KEY
+    fp_key = os.path.normpath(fp).lower() if fp else ""
+    key = ("file:" + fp_key) if fp_key else "unsaved"
+    if not _STATUS_DOC_ID:
+        _STATUS_DOC_ID = _new_status_doc_id()
+    if _STATUS_DOC_KEY is None:
+        _STATUS_DOC_KEY = key
+    elif _STATUS_DOC_KEY != key:
+        if not (fp_key and str(_STATUS_DOC_KEY) == "unsaved"):
+            _STATUS_DOC_ID = _new_status_doc_id()
+        _STATUS_DOC_KEY = key
+    return _STATUS_DOC_ID
+
+
+def _get_status_project_info(props=None):
+    try:
+        if props is None:
+            wm = getattr(getattr(bpy, "context", None), "window_manager", None)
+            props = getattr(wm, "pst_props", None) if wm is not None else None
+        if props is None:
+            return "", ""
+        p = None
+        try:
+            p = _get_active_project(props)
+        except Exception:
+            p = None
+        if p:
+            return str(p.get("path", "") or ""), str(p.get("name", "") or "")
+        pp = str(getattr(props, "project_path", "") or "")
+        if pp and pp != "__NONE__":
+            return pp, os.path.basename(os.path.normpath(pp))
+    except Exception:
+        pass
+    return "", ""
 
 
 def _report_engineering_status(force=False):
-    global _STATUS_LAST_PATH, _STATUS_LAST_TS, _STATUS_REPORTED
+    global _STATUS_LAST_PATH, _STATUS_LAST_SIG, _STATUS_LAST_TS, _STATUS_REPORTED
     try:
         fp = bpy.data.filepath or ""
         now = time.time()
-        if (not force) and _STATUS_REPORTED and fp == _STATUS_LAST_PATH and (now - _STATUS_LAST_TS) < _STATUS_HEARTBEAT_SEC:
+        doc_id = _get_status_doc_id(fp)
+        proj_path, proj_name = _get_status_project_info()
+        title = "无标题项目"
+        sig = "|".join([
+            doc_id,
+            os.path.normpath(fp).lower() if fp else "",
+            proj_path.lower(),
+            proj_name,
+            ("" if fp else title),
+        ])
+        if (not force) and _STATUS_REPORTED and sig == _STATUS_LAST_SIG and (now - _STATUS_LAST_TS) < _STATUS_HEARTBEAT_SEC:
             return
-        core.report_engineering_status("blender", fp)
+        if fp:
+            core.report_engineering_status("blender", fp, {
+                "docId": doc_id,
+                "projectPath": proj_path,
+                "projectName": proj_name,
+            })
+        else:
+            core.report_unsaved_engineering_status("blender", title, proj_path, proj_name, doc_id)
         _STATUS_REPORTED = True
         _STATUS_LAST_PATH = fp
+        _STATUS_LAST_SIG = sig
         _STATUS_LAST_TS = now
     except Exception:
         pass
@@ -415,6 +489,10 @@ def _on_project_changed(self, context):
     _assign_name_fields(self, scene=scene_name, render=render_name, scene_edited=False, render_edited=False)
     refresh_current_doc_note(context)
     refresh_blend_file_list(context)
+    try:
+        _report_engineering_status(force=True)
+    except Exception:
+        pass
 
 
 def _normalize_star(star):
@@ -840,6 +918,11 @@ def sync_all_state(context, force_reset_fields=True, reload_note=None, reset_man
     _LAST_PROJECTS_ROOT = root
     # 只记录本次实际应用到的配置签名（不重新读取当前磁盘签名，避免吞掉同步期间的新配置变化）
     _APPLIED_CONFIG_SIG = sig_before
+    # 选中项目/文档路径可能已更新：刷新状态里的 projectPath/projectName/docId
+    try:
+        _report_engineering_status(force=True)
+    except Exception:
+        pass
     return True
 
 
@@ -1123,6 +1206,7 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
         global _SAVE_BUSY
         props = context.window_manager.pst_props
         if _SAVE_BUSY or _RENDER_BUSY:
+            _set_feedback(props, "info", "【保存工程】正在处理上一次操作，请稍候再试；若长时间无响应请重开面板", "")
             self.report({"WARNING"}, "正在保存或写入渲染路径，请稍候再试")
             return {"CANCELLED"}
         _ensure_config_fresh(context)
@@ -1157,6 +1241,7 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
                     self._last_saved_name = last.get("file_name", "")
         _SAVE_BUSY = True
         try:
+            _set_feedback(props, "info", "【保存工程】请在弹出的命名窗口确认工程名与目录（确认后才会写入磁盘）", "")
             return context.window_manager.invoke_props_dialog(self, width=560)
         except Exception:
             _SAVE_BUSY = False
@@ -1165,6 +1250,11 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
     def cancel(self, context):
         global _SAVE_BUSY
         _SAVE_BUSY = False
+        try:
+            props = context.window_manager.pst_props
+            _set_feedback(props, "info", "【已取消】未保存工程", "")
+        except Exception:
+            pass
 
     def draw(self, context):
         layout = self.layout
@@ -1292,6 +1382,10 @@ class PST_OT_SaveBlendSpec(bpy.types.Operator):
 
             # 保存后同步时按新路径重读列表，但不重置刚确认的工程名/渲染名
             _LAST_SYNCED_FILEPATH = bpy.data.filepath or ""
+            try:
+                _report_engineering_status(force=True)
+            except Exception:
+                pass
             sync_all_state(context, force_reset_fields=False)
             refresh_current_doc_note(context)
             props.status_text = f"已规范保存：{fn}"
@@ -1348,6 +1442,7 @@ class PST_OT_ApplyRenderPath(bpy.types.Operator):
         global _RENDER_BUSY
         props = context.window_manager.pst_props
         if _RENDER_BUSY or _SAVE_BUSY:
+            _set_feedback(props, "info", "【输出】正在处理上一次操作，请稍候再试；若长时间无响应请重开面板", "")
             self.report({"WARNING"}, "正在保存或写入渲染路径，请稍候再试")
             return {"CANCELLED"}
         _ensure_config_fresh(context)
@@ -1359,6 +1454,7 @@ class PST_OT_ApplyRenderPath(bpy.types.Operator):
         self.render_name = (props.render_content or "").strip() or "场景渲染"
         _RENDER_BUSY = True
         try:
+            _set_feedback(props, "info", "【输出命名】请在弹出的命名窗口确认渲染名（确认后才会写入渲染路径）", "")
             return context.window_manager.invoke_props_dialog(self, width=560)
         except Exception:
             _RENDER_BUSY = False
@@ -1367,6 +1463,11 @@ class PST_OT_ApplyRenderPath(bpy.types.Operator):
     def cancel(self, context):
         global _RENDER_BUSY
         _RENDER_BUSY = False
+        try:
+            props = context.window_manager.pst_props
+            _set_feedback(props, "info", "【已取消】未写入渲染路径", "")
+        except Exception:
+            pass
 
     def draw(self, context):
         layout = self.layout
@@ -1784,6 +1885,11 @@ class PST_PT_MainPanel(bpy.types.Panel):
 @persistent
 def _on_load_post(dummy):
     try:
+        # 新打开/新建文档：重置未保存 docId，避免沿用上一个文档的身份
+        _reset_status_doc_identity()
+    except Exception:
+        pass
+    try:
         _report_engineering_status(force=True)
     except Exception:
         pass
@@ -1874,7 +1980,7 @@ def register():
 
 
 def unregister():
-    global _STATUS_TIMER_RUNNING, _STATUS_REPORTED, _STATUS_LAST_PATH, _STATUS_LAST_TS
+    global _STATUS_TIMER_RUNNING, _STATUS_REPORTED, _STATUS_LAST_PATH, _STATUS_LAST_SIG, _STATUS_LAST_TS
     global _APPLIED_CONFIG_SIG, _LAST_PROJECTS_ROOT, _MANUAL_PROJECT_PATH
     _STATUS_TIMER_RUNNING = False
     try:
@@ -1895,7 +2001,9 @@ def unregister():
         pass
     _STATUS_REPORTED = False
     _STATUS_LAST_PATH = None
+    _STATUS_LAST_SIG = None
     _STATUS_LAST_TS = 0.0
+    _reset_status_doc_identity()
     _APPLIED_CONFIG_SIG = None
     _LAST_PROJECTS_ROOT = None
     _MANUAL_PROJECT_PATH = ""

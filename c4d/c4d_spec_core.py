@@ -117,7 +117,13 @@ def load_global_config():
 STATUS_HEARTBEAT_SEC = 8.0
 _STATUS_REPORTED = False
 _STATUS_LAST_PATH = None
+_STATUS_LAST_SIG = None
 _STATUS_LAST_TS = 0.0
+# 未保存新工程识别：同一未保存文档保持 docId，保存成功后沿用同一 docId 供桌面端迁移待迁移备注
+_STATUS_DOC_ID = ""
+_STATUS_DOC_SEQ = 0
+_STATUS_DOC_KEY = None
+_STATUS_PROJECT_PROVIDER = None
 
 
 def get_status_dir():
@@ -132,30 +138,58 @@ def get_status_file_path(host):
     return os.path.join(d, "current_engineering_%s.json" % host)
 
 
-def report_engineering_status(host, file_path):
-    """写/清当前宿主打开工程状态；file_path 为空视为未保存或无文档，删除状态文件。"""
-    path = get_status_file_path(host)
-    if not path:
-        return False
+def set_status_project_provider(provider):
+    """面板设置当前选中项目提供者，供状态上报写入 projectPath/projectName。"""
+    global _STATUS_PROJECT_PROVIDER
+    _STATUS_PROJECT_PROVIDER = provider if callable(provider) else None
+
+
+def get_status_project_info():
+    try:
+        if callable(_STATUS_PROJECT_PROVIDER):
+            info = _STATUS_PROJECT_PROVIDER()
+            if isinstance(info, dict) and info.get("path"):
+                return {"path": str(info.get("path") or ""), "name": str(info.get("name") or "")}
+    except Exception:
+        pass
+    return {"path": "", "name": ""}
+
+
+def _new_status_doc_id(host):
+    global _STATUS_DOC_SEQ
+    _STATUS_DOC_SEQ += 1
+    return "%s-%x-%d" % (host, int(time.time() * 1000), _STATUS_DOC_SEQ)
+
+
+def _reset_status_doc_identity():
+    global _STATUS_DOC_ID, _STATUS_DOC_KEY
+    _STATUS_DOC_ID = ""
+    _STATUS_DOC_KEY = None
+
+
+def get_status_doc_id(host, doc_key):
+    """doc_key: 已保存文档为 file:<规范化路径>，未保存文档为 unsaved:<文档名>。
+    未保存 -> 保存成功沿用同一 docId；已保存 -> 其他文档或已保存 -> 未保存重新生成。"""
+    global _STATUS_DOC_ID, _STATUS_DOC_KEY
+    key = str(doc_key or "")
+    is_saved = key.startswith("file:")
+    if not _STATUS_DOC_ID:
+        _STATUS_DOC_ID = _new_status_doc_id(host)
+    if _STATUS_DOC_KEY is None:
+        _STATUS_DOC_KEY = key
+    elif _STATUS_DOC_KEY != key:
+        if not (is_saved and str(_STATUS_DOC_KEY).startswith("unsaved:")):
+            _STATUS_DOC_ID = _new_status_doc_id(host)
+        _STATUS_DOC_KEY = key
+    return _STATUS_DOC_ID
+
+
+def _write_status_payload(path, payload):
     tmp_path = path + ".tmp.%d" % os.getpid()
     try:
-        if not file_path:
-            try:
-                if os.path.isfile(path):
-                    os.remove(path)
-            except Exception:
-                pass
-            return True
         folder = os.path.dirname(path)
         if folder:
             os.makedirs(folder, exist_ok=True)
-        now = datetime.datetime.now()
-        payload = {
-            "host": host,
-            "filePath": file_path,
-            "updatedAt": now.strftime("%Y-%m-%d %H:%M:%S"),
-            "updatedAtMs": int(time.time() * 1000),
-        }
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(payload, f, ensure_ascii=False)
         os.replace(tmp_path, path)
@@ -169,33 +203,117 @@ def report_engineering_status(host, file_path):
         return False
 
 
+def report_unsaved_engineering_status(host, title="", project_path="", project_name="", doc_id=""):
+    """写未保存新工程状态：filePath 为空、unsaved:true，保留 host/title/projectPath/projectName/docId。"""
+    path = get_status_file_path(host)
+    if not path:
+        return False
+    now = datetime.datetime.now()
+    payload = {
+        "host": host,
+        "filePath": "",
+        "unsaved": True,
+        "title": title or "无标题项目",
+        "projectPath": project_path or "",
+        "projectName": project_name or "",
+        "docId": doc_id or "",
+        "updatedAt": now.strftime("%Y-%m-%d %H:%M:%S"),
+        "updatedAtMs": int(time.time() * 1000),
+    }
+    return _write_status_payload(path, payload)
+
+
+def report_engineering_status(host, file_path, extra=None):
+    """写/清当前宿主打开工程状态。
+    file_path 为空且未传 unsaved 扩展信息时视为无文档，删除状态文件；
+    extra 可带 docId/projectPath/projectName；unsaved:true 时写未保存新工程状态。"""
+    path = get_status_file_path(host)
+    if not path:
+        return False
+    extra = extra if isinstance(extra, dict) else {}
+    if extra.get("unsaved"):
+        return report_unsaved_engineering_status(
+            host,
+            extra.get("title", ""),
+            extra.get("projectPath", ""),
+            extra.get("projectName", ""),
+            extra.get("docId", ""),
+        )
+    try:
+        if not file_path:
+            try:
+                if os.path.isfile(path):
+                    os.remove(path)
+            except Exception:
+                pass
+            return True
+        now = datetime.datetime.now()
+        payload = {
+            "host": host,
+            "filePath": file_path,
+            "unsaved": False,
+            "projectPath": extra.get("projectPath", "") or "",
+            "projectName": extra.get("projectName", "") or "",
+            "docId": extra.get("docId", "") or "",
+            "updatedAt": now.strftime("%Y-%m-%d %H:%M:%S"),
+            "updatedAtMs": int(time.time() * 1000),
+        }
+        return _write_status_payload(path, payload)
+    except Exception:
+        return False
+
+
 def clear_engineering_status(host):
-    global _STATUS_REPORTED, _STATUS_LAST_PATH, _STATUS_LAST_TS
+    global _STATUS_REPORTED, _STATUS_LAST_PATH, _STATUS_LAST_SIG, _STATUS_LAST_TS
     _STATUS_REPORTED = False
     _STATUS_LAST_PATH = None
+    _STATUS_LAST_SIG = None
     _STATUS_LAST_TS = 0.0
+    _reset_status_doc_identity()
     return report_engineering_status(host, "")
 
 
 def report_current_engineering_from_doc(doc=None, force=False):
-    """按当前激活 C4D 文档上报（未保存/无文档清除）；带心跳缓存避免每次消息都写盘。"""
-    global _STATUS_REPORTED, _STATUS_LAST_PATH, _STATUS_LAST_TS
+    """按当前激活 C4D 文档上报（未保存写 unsaved 状态；无文档清除）；带心跳缓存避免每次消息都写盘。"""
+    global _STATUS_REPORTED, _STATUS_LAST_PATH, _STATUS_LAST_SIG, _STATUS_LAST_TS
     try:
         if doc is None:
             doc = c4d.documents.GetActiveDocument()
-        fp = ""
-        if doc is not None:
-            dp = doc.GetDocumentPath() or ""
-            dn = doc.GetDocumentName() or ""
-            low = dn.lower()
-            if dp and dn and not low.startswith("untitled") and not dn.startswith("未标题"):
-                fp = os.path.join(dp, dn)
-        now = time.time()
-        if (not force) and _STATUS_REPORTED and fp == _STATUS_LAST_PATH and (now - _STATUS_LAST_TS) < STATUS_HEARTBEAT_SEC:
+        if doc is None:
+            now = time.time()
+            sig = ""
+            if (not force) and _STATUS_REPORTED and _STATUS_LAST_SIG == sig and (now - _STATUS_LAST_TS) < STATUS_HEARTBEAT_SEC:
+                return
+            report_engineering_status("c4d", "")
+            _reset_status_doc_identity()
+            _STATUS_REPORTED = True
+            _STATUS_LAST_PATH = ""
+            _STATUS_LAST_SIG = sig
+            _STATUS_LAST_TS = now
             return
-        report_engineering_status("c4d", fp)
+        dp = doc.GetDocumentPath() or ""
+        dn = doc.GetDocumentName() or ""
+        low = dn.lower()
+        fp = ""
+        if dp and dn and not low.startswith("untitled") and not dn.startswith("未标题"):
+            fp = os.path.join(dp, dn)
+        title = dn or "无标题项目"
+        doc_key = ("file:" + os.path.normpath(fp).lower()) if fp else ("unsaved:" + title.lower())
+        doc_id = get_status_doc_id("c4d", doc_key)
+        pinfo = get_status_project_info()
+        proj_path = pinfo.get("path", "") or ""
+        proj_name = pinfo.get("name", "") or ""
+        sig = "|".join([doc_id, doc_key, proj_path.lower(), proj_name, ("" if fp else title)])
+        now = time.time()
+        if (not force) and _STATUS_REPORTED and _STATUS_LAST_SIG == sig and (now - _STATUS_LAST_TS) < STATUS_HEARTBEAT_SEC:
+            return
+        if fp:
+            report_engineering_status("c4d", fp, {"docId": doc_id, "projectPath": proj_path, "projectName": proj_name})
+        else:
+            report_unsaved_engineering_status("c4d", title, proj_path, proj_name, doc_id)
         _STATUS_REPORTED = True
         _STATUS_LAST_PATH = fp
+        _STATUS_LAST_SIG = sig
         _STATUS_LAST_TS = now
     except Exception:
         pass
@@ -2021,11 +2139,28 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self._preview_key = None
         # 配置签名只在真正完成一次 refresh_state 后推进（CreateLayout/Timer 刷新都会写入）
         self._applied_config_sig = None
+        try:
+            set_status_project_provider(self._status_project_info)
+        except Exception:
+            pass
+
+    def _status_project_info(self):
+        try:
+            p = self._get_selected_project()
+            if p:
+                return {"path": p.get("path", "") or "", "name": p.get("name", "") or ""}
+        except Exception:
+            pass
+        return {"path": "", "name": ""}
 
     def DestroyWindow(self):
         # 面板关闭：停止 400ms 轮询并清理本宿主「当前打开工程」状态
         try:
             self.SetTimer(0)
+        except Exception:
+            pass
+        try:
+            set_status_project_provider(None)
         except Exception:
             pass
         try:
@@ -3045,6 +3180,11 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
         self._update_render_preview()
         self._update_current_doc_badge()
         self._applied_config_sig = current_config_signature()
+        # 项目列表/下拉选中已更新：按最新选中项目刷新状态里的 projectPath/projectName
+        try:
+            report_current_engineering_from_doc(doc, force=True)
+        except Exception:
+            pass
 
     def _get_selected_project(self):
         if not self.projects:
@@ -3138,6 +3278,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
 
     def _save_project(self, mode):
         if self._save_busy or self._render_busy:
+            self._set_feedback("info", "【保存工程】正在处理上一次操作，请稍候再试；若长时间无响应请重开面板")
             return
         self._save_busy = True
         self._set_busy_controls(True)
@@ -3207,10 +3348,12 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                         self._set_feedback("info", "已取消再次保存（刚才已保存为：%s）。" % last.get("file_name", ""))
                         return
 
+            self._set_feedback("info", "【保存工程】请在弹出的命名窗口确认文件名与目录（确认后才会写入磁盘）")
             dlg = SaveNameDialog(f"保存工程 · {mode_lbl}", "工程名：", scene, hint, compute, "保存")
             dlg.Open(c4d.DLG_TYPE_MODAL, 0, -1, -1, 560, 260)
             # RC26：空名称 = 使用默认工程名继续（取消时 result 为 None）
             if dlg.result is None:
+                self._set_feedback("info", "【已取消】未保存工程")
                 return
 
             try:
@@ -3495,6 +3638,7 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
 
     def _apply_render(self):
         if self._save_busy or self._render_busy:
+            self._set_feedback("info", "【输出】正在处理上一次操作，请稍候再试；若长时间无响应请重开面板")
             return
         self._render_busy = True
         self._set_busy_controls(True)
@@ -3538,11 +3682,13 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
                 }
 
             render_hint = "简洁命名：内容名_MMDD（同一天同一内容名自动递增 _2、_3…，不覆盖已有目录）；自动建立内容目录与序列前缀。" if naming_mode_now == "simple" else "渲染序列会按日期和序号自动建立目录，不需要手动写序号。"
+            self._set_feedback("info", "【输出命名】请在弹出的命名窗口确认输出目录与文件名（确认后才会写入渲染队列）")
             dlg = SaveNameDialog("输出命名 · CG 渲染序列", "渲染名：", initial,
                                  render_hint, compute, "写入路径")
             dlg.Open(c4d.DLG_TYPE_MODAL, 0, -1, -1, 560, 260)
             # RC26：空名称 = 使用默认渲染名继续（取消时 result 为 None）
             if dlg.result is None:
+                self._set_feedback("info", "【已取消】未加入渲染队列")
                 return
 
             try:
@@ -3659,6 +3805,10 @@ class DockableCgSpecDialog(c4d.gui.GeDialog):
             self._update_save_preview()
             self._update_render_preview()
             self._update_current_doc_badge()
+            try:
+                report_current_engineering_from_doc(c4d.documents.GetActiveDocument(), force=True)
+            except Exception:
+                pass
         elif id in (self.ID_BTN_NEW_PROJ, self.ID_BTN_OPEN_DESKTOP):
             self._open_desktop_tool()
         elif id == self.ID_BTN_SET_GLOBAL:

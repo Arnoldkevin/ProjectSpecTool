@@ -209,7 +209,7 @@ def run_c4d_tests():
     # debounce + heartbeat + force
     calls = []
     orig_report = core.report_engineering_status
-    core.report_engineering_status = lambda h, p: (calls.append((h, p)), orig_report(h, p))[1]
+    core.report_engineering_status = lambda h, p, extra=None: (calls.append((h, p, extra)), orig_report(h, p, extra))[1]
     try:
         core._STATUS_REPORTED = False
         core.report_current_engineering_from_doc(docA)
@@ -228,9 +228,42 @@ def run_c4d_tests():
     finally:
         core.report_engineering_status = orig_report
 
-    # unsaved / untitled -> clear
-    core.report_current_engineering_from_doc(FakeC4DDoc("", "Untitled 1"), force=True)
-    check(not os.path.isfile(status_path), "C4D 未保存/无路径清除状态文件")
+    # unsaved / untitled -> keep status with unsaved:true, stable docId, project info, then migrate to saved
+    proj_u = make_project("c4d_unsaved_proj")
+    proj_u2 = make_project("c4d_unsaved_proj2")
+    core.set_status_project_provider(lambda: {"path": proj_u, "name": "C4D测试项目"})
+    try:
+        core.report_current_engineering_from_doc(FakeC4DDoc("", "Untitled 1"), force=True)
+        st_u = read_json(status_path)
+        check(st_u.get("unsaved") is True and st_u.get("filePath") == "" and st_u.get("title") == "Untitled 1"
+              and st_u.get("projectPath") == proj_u and st_u.get("projectName") == "C4D测试项目" and st_u.get("docId"),
+              "C4D 未保存新工程写 unsaved:true 状态并带项目信息", st_u)
+        unsaved_id = st_u.get("docId")
+        core._STATUS_LAST_TS -= 9.0
+        core.report_current_engineering_from_doc(FakeC4DDoc("", "Untitled 1"))
+        st_u2 = read_json(status_path)
+        check(st_u2.get("unsaved") is True and st_u2.get("docId") == unsaved_id
+              and st_u2.get("updatedAtMs", 0) >= st_u.get("updatedAtMs", 0),
+              "C4D 未保存心跳保持同一 docId 并刷新时间", st_u2)
+        core.set_status_project_provider(lambda: {"path": proj_u2, "name": "C4D新项目"})
+        core.report_current_engineering_from_doc(FakeC4DDoc("", "Untitled 1"))
+        st_u3 = read_json(status_path)
+        check(st_u3.get("projectPath") == proj_u2 and st_u3.get("projectName") == "C4D新项目"
+              and st_u3.get("docId") == unsaved_id and st_u3.get("unsaved") is True,
+              "C4D 未保存切换项目刷新 projectPath/projectName 且 docId 不变", st_u3)
+        saved_doc = FakeC4DDoc(proj_u2, "scene_new.c4d")
+        core.report_current_engineering_from_doc(saved_doc, force=True)
+        st_s = read_json(status_path)
+        check(st_s.get("unsaved") is False and st_s.get("filePath") == os.path.join(proj_u2, "scene_new.c4d")
+              and st_s.get("docId") == unsaved_id and st_s.get("projectPath") == proj_u2,
+              "C4D 未保存保存成功后写正常状态并沿用 docId", st_s)
+        other_doc = FakeC4DDoc(proj_u2, "scene_other.c4d")
+        core.report_current_engineering_from_doc(other_doc, force=True)
+        st_o = read_json(status_path)
+        check(st_o.get("filePath") == os.path.join(proj_u2, "scene_other.c4d") and st_o.get("docId") != unsaved_id,
+              "C4D 切到另一已保存文档重新生成 docId", st_o)
+    finally:
+        core.set_status_project_provider(None)
     core.report_current_engineering_from_doc(docA, force=True)
     doc_holder["doc"] = None
     core.report_current_engineering_from_doc(force=True)
@@ -284,7 +317,7 @@ def run_c4d_tests():
           "C4D .pyp 加载(启动)时上报当前打开工程", st)
     calls = []
     orig_report = core.report_engineering_status
-    core.report_engineering_status = lambda h, p: (calls.append((h, p)), orig_report(h, p))[1]
+    core.report_engineering_status = lambda h, p, extra=None: (calls.append((h, p, extra)), orig_report(h, p, extra))[1]
     try:
         class FakeDlg:
             def Open(self, *a, **k):
@@ -485,10 +518,9 @@ def run_blender_tests():
 
     calls = []
     orig_report = core.report_engineering_status
-    core.report_engineering_status = lambda h, p: (calls.append((h, p)), orig_report(h, p))[1]
+    core.report_engineering_status = lambda h, p, extra=None: (calls.append((h, p, extra)), orig_report(h, p, extra))[1]
     try:
         helper._STATUS_REPORTED = True
-        helper._STATUS_LAST_PATH = blendA
         helper._STATUS_LAST_TS = time.time()
         rv = helper._status_heartbeat_tick()
         check(rv == 2.0 and len(calls) == 0, "Blender 心跳 tick 同路径未过期不写盘并返回下次间隔", (rv, calls))
@@ -499,10 +531,12 @@ def run_blender_tests():
         rv = helper._status_heartbeat_tick()
         check(rv == 2.0 and len(calls) == 2 and read_json(status_path).get("filePath") == blendB,
               "Blender 心跳 tick 检测到文件切换并更新状态", calls)
-        # load_post: open another file / unsaved clear / re-ensure timer
+        # load_post: open another file / unsaved new project / re-ensure timer
         bpy.data.filepath = ""
         helper._on_load_post(None)
-        check(not os.path.isfile(status_path), "Blender load_post 无路径清除状态文件")
+        st_lp_u = read_json(status_path) if os.path.isfile(status_path) else {}
+        check(os.path.isfile(status_path) and st_lp_u.get("unsaved") is True and st_lp_u.get("filePath") == ""
+              and st_lp_u.get("docId"), "Blender load_post 无路径写 unsaved:true 状态", st_lp_u)
         bpy.data.filepath = blendB
         bpy.app.timers.unregister(helper._status_heartbeat_tick)
         helper._on_load_post(None)
@@ -528,11 +562,44 @@ def run_blender_tests():
     check(not os.path.isfile(status_path), "Blender unregister 清理状态文件")
     check(helper._STATUS_TIMER_RUNNING is False and helper._status_heartbeat_tick() is None,
           "Blender unregister 后心跳停止返回 None")
-    # register with empty filepath clears stale status
+    # register with empty filepath writes unsaved:true status (replaces stale content)
     open(status_path, "w", encoding="utf-8").write("{}")
     bpy.data.filepath = ""
     helper.register()
-    check(not os.path.isfile(status_path), "Blender 启动时未打开工程清理旧状态")
+    st_reg_u = read_json(status_path) if os.path.isfile(status_path) else {}
+    check(os.path.isfile(status_path) and st_reg_u.get("unsaved") is True and st_reg_u.get("filePath") == ""
+          and st_reg_u.get("docId"), "Blender 启动时未打开工程写 unsaved:true 状态", st_reg_u)
+    helper.unregister()
+
+    # unsaved new project docId: heartbeat stable, project switch refresh, save preserves docId
+    bpy.data.filepath = ""
+    helper.register()
+    st_bu = read_json(status_path)
+    bu_id = st_bu.get("docId")
+    check(st_bu.get("unsaved") is True and bu_id, "Blender 未保存新工程生成 docId", st_bu)
+    helper._STATUS_LAST_TS -= 9.0
+    helper._status_heartbeat_tick()
+    st_bu2 = read_json(status_path)
+    check(st_bu2.get("unsaved") is True and st_bu2.get("docId") == bu_id and st_bu2.get("updatedAtMs", 0) >= st_bu.get("updatedAtMs", 0),
+          "Blender 未保存心跳保持同一 docId 并刷新时间", st_bu2)
+    fake_props = types.SimpleNamespace(project_path=proj)
+    bpy.context.window_manager = types.SimpleNamespace(pst_props=fake_props)
+    helper._report_engineering_status(force=True)
+    st_bu3 = read_json(status_path)
+    check(st_bu3.get("projectPath") == proj and st_bu3.get("projectName") == os.path.basename(proj)
+          and st_bu3.get("docId") == bu_id and st_bu3.get("unsaved") is True,
+          "Blender 未保存切换项目刷新 projectPath/projectName 且 docId 不变", st_bu3)
+    bpy.data.filepath = blendA
+    helper._on_save_post(None)
+    st_bs = read_json(status_path)
+    check(st_bs.get("unsaved") is False and st_bs.get("filePath") == blendA and st_bs.get("docId") == bu_id,
+          "Blender 未保存保存成功后写正常状态并沿用 docId", st_bs)
+    bpy.data.filepath = blendB
+    helper._on_save_post(None)
+    st_bo = read_json(status_path)
+    check(st_bo.get("filePath") == blendB and st_bo.get("docId") != bu_id,
+          "Blender 切到另一已保存文档重新生成 docId", st_bo)
+    bpy.context.window_manager = None
     helper.unregister()
 
     # noteUpdatedAt behavior

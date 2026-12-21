@@ -1,6 +1,6 @@
 ---
 name: ProjectSpec Workbench
-version: RC37
+version: RC38
 colors:
   background: '#F6F6F7'
   surface: '#FFFFFF'
@@ -380,3 +380,13 @@ Blender、Premiere Pro 的工程与产出整理。气质应当 **冷静、精确
 - 中文界面，简洁、可执行；按钮用动词开头。
 - 不使用解释性副标题；必要说明放在空状态、字段提示或帮助弹层内。
 - 路径、版本、日期一律等宽字体；文件路径可复制。
+
+## RC38 修复
+
+- **设置页去解释性说明**：设置各页 / 各分区不再输出标题下方的解释性副标题与每行说明文字（`set-page-head` 只留标题，设置行只留标题 + 控件；恢复默认确认文案精简为「重置外观 13 项设置（含悬浮球样式、显示悬浮球）」；搜索无匹配空态保留关键词提示，不再附解释）；帮助说明仍放在空状态 / 字段提示 / 帮助弹层内。
+- **显示悬浮球并入悬浮球样式卡**：设置 → 外观仍为 13 项；「显示悬浮球」不再单独成卡，改为「悬浮球样式」卡片内的同宽开关行（`.set-row-inline`，`data-ui-row="showBall"`，控件仍为 `button.toggle[role="switch"][data-ui="showBall"]`，文案 已开启 / 已关闭，写入 `config.ui.showBall`，默认开启，即时隐藏 / 恢复悬浮球）。搜索「悬浮球」同时高亮悬浮球样式与显示悬浮球两行（多命中改为 `.set-row.is-hit, .set-row-inline.is-hit`），首行滚入视口居中，约 1.8s 后清除全部高亮。
+- **外观操作保留滚动与焦点**：切分区或重新进入设置时强制回顶；同一外观分区内切换选项 / 重绘保留当前滚动位置；交互控件带稳定的 `data-focus-key`（如 `settings-ui-theme-*`、`settings-ui-ballStyle-*`、`settings-ui-showBall`、`settings-ui-reset-*`），重绘后把焦点还给同一控件，键盘操作不丢焦点。
+- **全部项目去页头统计**：全部项目页头只保留「全部项目」标题，不再显示项目数 / 工程数 / 占用统计块；工具栏筛选计数、列表行内数据与底部状态栏（N 个工程）保持不变。
+- **详情筛选行换行左对齐**：工程详情筛选栏在内容区变窄换行时，「标记」组与搜索框整行左对齐（与类型筛选行同一左边缘）；宽屏仍靠右分组，中间 1px 分隔线保留。
+- **未保存新工程状态上报与备注待迁移**：三端插件（AE / C4D / Blender）在新建未保存工程时上报状态 `{ host, unsaved: true, filePath: '', title, projectPath, projectName, docId, updatedAt }`，并按约 8 秒心跳续期；同一未保存文档在保存前保持同一 `docId`，保存成功后沿用同一 `docId` 上报已保存状态，切到另一未保存 / 已保存文档重新生成 `docId`（AE 跟随 `app.project` 引用，切换未保存工程会重新生成）。桌面端 `quicknote-core.js` 解析未保存状态（不检查 `filePath` 存在，仅受心跳 TTL 约束），`resolveCurrentOpen` 返回 `status: 'unsaved'`；悬浮球优先显示「未保存新工程：<标题>（项目）」，速记面板当前项目条显示「未保存新工程 · <标题>（项目）」并禁用工程选择，备注占位提示「保存工程后自动迁移」。未保存期间的备注写入 userData 的 `pending_unsaved_notes.json`（按 `host + docId` 归并，缺 `docId` 时回落 `host + projectPath + title`，同一文档追加合并并保留字数上限）；保存后状态携带同一 `docId` 且为已保存时，把该文档待迁移备注追加进对应工程备注（保留原备注与星标、已包含则去重、成功后移除待迁移记录；`docId` 不匹配 / 缺失不猜测迁移，记录保留在 userData）。
+- **AE / C4D / Blender 保存与渲染反馈加固**：保存工程、渲染输出入口统一异常保护；AE 未选择项目点保存时先弹窗提醒、选择项目后保存弹命名框并显示结果，取消 / 失败均有可见反馈；C4D / Blender 在忙碌或取消保存 / 渲染时给出明确状态反馈，不再静默无反应。

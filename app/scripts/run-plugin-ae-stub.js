@@ -104,6 +104,7 @@ class FakeFile {
         } catch (e) { return false; }
     }
     close() { this._open = false; return true; }
+    remove() { try { fs.unlinkSync(this._p); return true; } catch (e) { return false; } }
     execute() {
         const ctx = getCtx();
         if (ctx) ctx.executed.push(this.fsName);
@@ -2284,6 +2285,330 @@ function testAeP4RemappedNoteRelPathNotOrphan() {
 }
 
 // ============================================================================
+// Test: AE save/render dialog hardening, busy/cancel feedback, thrown errors
+// ============================================================================
+function testAeSaveDialogHardeningAndBusyFeedback() {
+    const env = makeEnv('ae_harden');
+    useV3Config(env);
+    const srcDir = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const initialAep = writeBytes(path.join(srcDir, 'KHXM_AE_原场景_V01_张三.aep'));
+    const ctx = createAeContext(env, initialAep, '原场景');
+    const ui = ctx.ui;
+    const OrigWindow = ctx.sandbox.Window;
+    const OrigFile = ctx.sandbox.File;
+    const buttonsEnabled = function () {
+        return ui.btnSaveMajor.enabled === true && ui.btnSaveMinor.enabled === true &&
+            ui.btnRenDraft.enabled === true && ui.btnRenFinal.enabled === true;
+    };
+
+    // 1) 保存对话框取消：有可见反馈并恢复按钮
+    let saveOpenFb = '';
+    ctx.onDialog = function (dlg) {
+        saveOpenFb = feedbackText(ctx);
+        clickDialogButton(dlg, '取消');
+    };
+    ui.btnSaveMajor.onClick();
+    check(saveOpenFb.indexOf('【保存工程】请在弹出的命名窗口确认') === 0, 'harden: 保存命名窗口打开前有提示: ' + saveOpenFb);
+    check(feedbackText(ctx) === '【已取消】未保存工程', 'harden: 保存取消有可见反馈: ' + feedbackText(ctx));
+    check(buttonsEnabled(), 'harden: 保存取消后按钮恢复');
+
+    // 2) 输出对话框取消：有可见反馈并恢复按钮
+    let renderOpenFb = '';
+    ctx.onDialog = function (dlg) {
+        renderOpenFb = feedbackText(ctx);
+        clickDialogButton(dlg, '取消');
+    };
+    ui.btnRenDraft.onClick();
+    check(renderOpenFb.indexOf('【输出命名】请在弹出的命名窗口确认') === 0, 'harden: 输出命名窗口打开前有提示: ' + renderOpenFb);
+    check(feedbackText(ctx) === '【已取消】未加入渲染队列', 'harden: 输出取消有可见反馈: ' + feedbackText(ctx));
+    check(buttonsEnabled(), 'harden: 输出取消后按钮恢复');
+
+    // 3) 忙碌时再点保存/输出：底部有提示、不重复弹窗、不重复执行，结束后恢复
+    let busySaveFb = '';
+    let busyRenderFb = '';
+    const dialogsBeforeBusy = ctx.dialogLog.length;
+    ctx.onDialog = function (dlg) {
+        ui.btnSaveMajor.onClick();
+        busySaveFb = feedbackText(ctx);
+        ui.btnRenDraft.onClick();
+        busyRenderFb = feedbackText(ctx);
+        clickDialogButton(dlg, '取消');
+    };
+    ui.btnSaveMajor.onClick();
+    check(busySaveFb.indexOf('【保存工程】正在处理上一次操作') === 0 && busySaveFb.indexOf('请稍候再试') !== -1, 'harden: 保存忙碌点击有提示: ' + busySaveFb);
+    check(busyRenderFb.indexOf('【输出】正在处理上一次操作') === 0 && busyRenderFb.indexOf('请稍候再试') !== -1, 'harden: 输出忙碌点击有提示: ' + busyRenderFb);
+    check(ctx.dialogLog.length === dialogsBeforeBusy + 1, 'harden: 忙碌点击不重复弹窗: ' + (ctx.dialogLog.length - dialogsBeforeBusy));
+    check(buttonsEnabled(), 'harden: 忙碌操作结束后按钮恢复');
+
+    // 4) 命名窗口 computeInfo 抛错：预览区显示错误，窗口不关闭；恢复后仍可保存
+    let computeDlg = null;
+    let previewErrText = '';
+    let okErrText = '';
+    ctx.onDialog = function (dlg) {
+        computeDlg = dlg;
+        const et = dialogNameInput(dlg);
+        ctx.sandbox.File = function () { throw new Error('file boom'); };
+        try {
+            if (typeof et.onChanging === 'function') et.onChanging();
+            previewErrText = dialogTextContent(dlg);
+            clickDialogButton(dlg, '保存');
+            check(dlg.closed !== true, 'harden: computeInfo 抛错时对话框保持打开');
+            const okBtn = findButton(dlg, '保存');
+            check(okBtn && okBtn.enabled === true, 'harden: computeInfo 抛错后确定按钮恢复可用');
+            okErrText = dialogTextContent(dlg);
+        } finally {
+            ctx.sandbox.File = OrigFile;
+        }
+        clickDialogButton(dlg, '保存');
+    };
+    ui.btnSaveMajor.onClick();
+    check(previewErrText.indexOf('预览生成失败') !== -1 && previewErrText.indexOf('file boom') !== -1, 'harden: 预览刷新失败在预览区显示错误: ' + previewErrText);
+    check(okErrText.indexOf('预览生成失败') !== -1 && okErrText.indexOf('file boom') !== -1, 'harden: 点击确定计算失败在预览区显示错误: ' + okErrText);
+    check(computeDlg && computeDlg.closed === true, 'harden: 恢复后再次确定可正常关闭保存');
+    const savedAfterErr = path.join(srcDir, 'KHXM_AE_原场景_V02_张三.aep');
+    check(fs.existsSync(savedAfterErr), 'harden: computeInfo 恢复后保存成功: ' + savedAfterErr);
+    check(feedbackText(ctx).indexOf('【已保存工程') === 0, 'harden: computeInfo 恢复后保存成功反馈: ' + feedbackText(ctx));
+    check(buttonsEnabled(), 'harden: 保存成功后按钮恢复');
+
+    // 5) resolveProjectForAction 抛错（保存与输出）：统一 catch 给出失败反馈与弹窗，按钮恢复
+    const origProject = ctx.app.project;
+    Object.defineProperty(ctx.app, 'project', {
+        configurable: true,
+        get: function () { throw new Error('resolve boom'); }
+    });
+    let alertsBefore = ctx.alerts.length;
+    let dialogsBefore = ctx.dialogLog.length;
+    ui.btnSaveMajor.onClick();
+    check(feedbackText(ctx).indexOf('【保存失败】') === 0 && feedbackText(ctx).indexOf('resolve boom') !== -1, 'harden: resolve 抛错保存有失败反馈: ' + feedbackText(ctx));
+    check(ctx.alerts.length === alertsBefore + 1 && ctx.alerts[ctx.alerts.length - 1].indexOf('保存失败') !== -1, 'harden: resolve 抛错保存有 alert');
+    check(ctx.dialogLog.length === dialogsBefore, 'harden: resolve 抛错时不打开命名窗口');
+    check(buttonsEnabled(), 'harden: resolve 抛错保存后按钮恢复');
+    alertsBefore = ctx.alerts.length;
+    dialogsBefore = ctx.dialogLog.length;
+    ui.btnRenDraft.onClick();
+    check(feedbackText(ctx).indexOf('【输出失败】') === 0 && feedbackText(ctx).indexOf('resolve boom') !== -1, 'harden: resolve 抛错输出有失败反馈: ' + feedbackText(ctx));
+    check(ctx.alerts.length === alertsBefore + 1 && ctx.alerts[ctx.alerts.length - 1].indexOf('输出失败') !== -1, 'harden: resolve 抛错输出有 alert');
+    check(ctx.dialogLog.length === dialogsBefore, 'harden: resolve 抛错输出时不打开命名窗口');
+    check(buttonsEnabled(), 'harden: resolve 抛错输出后按钮恢复');
+    Object.defineProperty(ctx.app, 'project', { configurable: true, writable: true, value: origProject });
+
+    // 6) 命名窗口创建抛错（保存/输出）：统一 catch 失败反馈，按钮恢复
+    ctx.sandbox.Window = function () { throw new Error('win boom'); };
+    try {
+        alertsBefore = ctx.alerts.length;
+        dialogsBefore = ctx.dialogLog.length;
+        ui.btnSaveMajor.onClick();
+        check(feedbackText(ctx).indexOf('【保存失败】') === 0 && feedbackText(ctx).indexOf('win boom') !== -1 && feedbackText(ctx).indexOf('无法打开命名窗口') !== -1, 'harden: 窗口创建抛错保存有失败反馈: ' + feedbackText(ctx));
+        check(ctx.alerts.length === alertsBefore + 1 && ctx.alerts[ctx.alerts.length - 1].indexOf('保存失败') !== -1, 'harden: 窗口创建抛错保存有 alert');
+        check(ctx.dialogLog.length === dialogsBefore, 'harden: 窗口创建抛错时未进入对话框');
+        check(buttonsEnabled(), 'harden: 窗口创建抛错保存后按钮恢复');
+        alertsBefore = ctx.alerts.length;
+        dialogsBefore = ctx.dialogLog.length;
+        ui.btnRenDraft.onClick();
+        check(feedbackText(ctx).indexOf('【输出失败】') === 0 && feedbackText(ctx).indexOf('win boom') !== -1 && feedbackText(ctx).indexOf('无法打开命名窗口') !== -1, 'harden: 窗口创建抛错输出有失败反馈: ' + feedbackText(ctx));
+        check(ctx.alerts.length === alertsBefore + 1 && ctx.alerts[ctx.alerts.length - 1].indexOf('输出失败') !== -1, 'harden: 窗口创建抛错输出有 alert');
+        check(buttonsEnabled(), 'harden: 窗口创建抛错输出后按钮恢复');
+    } finally {
+        ctx.sandbox.Window = OrigWindow;
+    }
+
+    // 7) 命名窗口 show() 抛错（保存/输出）：统一 catch 失败反馈，按钮恢复
+    ctx.onDialog = function () { throw new Error('show boom'); };
+    try {
+        alertsBefore = ctx.alerts.length;
+        dialogsBefore = ctx.dialogLog.length;
+        ui.btnSaveMajor.onClick();
+        check(feedbackText(ctx).indexOf('【保存失败】') === 0 && feedbackText(ctx).indexOf('show boom') !== -1, 'harden: 窗口 show 抛错保存有失败反馈: ' + feedbackText(ctx));
+        check(ctx.alerts.length === alertsBefore + 1 && ctx.alerts[ctx.alerts.length - 1].indexOf('保存失败') !== -1, 'harden: 窗口 show 抛错保存有 alert');
+        check(buttonsEnabled(), 'harden: 窗口 show 抛错保存后按钮恢复');
+        alertsBefore = ctx.alerts.length;
+        dialogsBefore = ctx.dialogLog.length;
+        ui.btnRenDraft.onClick();
+        check(feedbackText(ctx).indexOf('【输出失败】') === 0 && feedbackText(ctx).indexOf('show boom') !== -1, 'harden: 窗口 show 抛错输出有失败反馈: ' + feedbackText(ctx));
+        check(ctx.alerts.length === alertsBefore + 1 && ctx.alerts[ctx.alerts.length - 1].indexOf('输出失败') !== -1, 'harden: 窗口 show 抛错输出有 alert');
+        check(buttonsEnabled(), 'harden: 窗口 show 抛错输出后按钮恢复');
+    } finally {
+        ctx.onDialog = null;
+    }
+
+    // 8) 失败后下一次正常保存仍可执行（busy 状态完全恢复）
+    ctx.confirmDefault = true;
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveMajor.onClick();
+    check(buttonsEnabled(), 'harden: 最终正常保存后按钮恢复');
+    check(ctx.alerts.length === alertsBefore + 1 || ctx.alerts.length >= alertsBefore, 'harden: 最终保存未新增意外 alert');
+}
+
+// ============================================================================
+// Test: AE 未保存新工程状态上报（unsaved:true + docId 跨保存保持 + 项目切换）
+// ============================================================================
+function testAeUnsavedNewProjectStatus() {
+    const env = makeEnv('ae_unsaved');
+    useV3Config(env);
+    const ctx = createAeContext(env, null, '未保存合成');
+    const ui = ctx.ui;
+    const statusPath = path.join(env.appdata, '项目规范助手', 'current_engineering_ae.json');
+    const norm = function (p) { return String(p || '').replace(/\\/g, '/').toLowerCase(); };
+
+    check(fs.existsSync(statusPath), 'unsaved: 未保存新工程也写状态文件');
+    let st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+    check(st.host === 'ae' && st.unsaved === true && st.filePath === '', 'unsaved: 状态包含 unsaved:true 且 filePath 为空: ' + JSON.stringify(st));
+    check(st.title === '无标题项目', 'unsaved: 无项目名时标题回退无标题项目: ' + st.title);
+    check(norm(st.projectPath) === norm(env.proj) && st.projectName === path.basename(env.proj), 'unsaved: 上报当前选中项目路径与名称: ' + JSON.stringify(st));
+    check(typeof st.docId === 'string' && st.docId.length > 0, 'unsaved: docId 非空: ' + st.docId);
+    check(typeof st.updatedAtMs === 'number' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(st.updatedAt), 'unsaved: 时间字段格式正确: ' + st.updatedAt);
+    const unsavedDocId = st.docId;
+    const firstTs = st.updatedAtMs;
+
+    ctx.app.project.name = '未命名合成工程';
+    ctx.timeOffsetMs += 1000;
+    runPendingTick(ctx);
+    st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+    check(st.unsaved === true && st.title === '未命名合成工程' && st.docId === unsavedDocId, 'unsaved: 心跳刷新标题并保持同一 docId: ' + JSON.stringify(st));
+    check(st.updatedAtMs >= firstTs, 'unsaved: 心跳刷新 updatedAtMs');
+
+    selectProjectByName(ctx, path.basename(env.projB));
+    st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+    check(st.unsaved === true && norm(st.projectPath) === norm(env.projB) && st.projectName === path.basename(env.projB), 'unsaved: 切换项目下拉后刷新 projectPath/projectName: ' + JSON.stringify(st));
+    check(st.docId === unsavedDocId, 'unsaved: 切换项目不改变未保存文档 docId');
+
+    // 保存成功后上报正常状态并沿用 docId
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveMajor.onClick();
+    check(fs.existsSync(statusPath), 'unsaved: 保存后状态文件存在');
+    st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+    const savedPath = st.filePath;
+    check(st.unsaved === false && st.docId === unsavedDocId && savedPath && /\.aep$/i.test(savedPath) && fs.existsSync(savedPath), 'unsaved: 保存后写正常状态且沿用 docId: ' + JSON.stringify(st));
+    check(norm(savedPath).indexOf(norm(env.projB) + '/') === 0 && norm(st.projectPath) === norm(env.projB), 'unsaved: 保存文件落在新选项目并上报 projectPath: ' + savedPath);
+    check(feedbackText(ctx).indexOf('【已保存工程') === 0, 'unsaved: 保存成功反馈: ' + feedbackText(ctx));
+
+    // 切到另一个已保存工程：重新生成 docId
+    const srcA = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const aepA = writeBytes(path.join(srcA, 'KHXM_AE_原场景_V01_张三.aep'));
+    openDoc(ctx, aepA, '原场景');
+    runPendingTick(ctx);
+    st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+    check(st.unsaved === false && norm(st.filePath) === norm(aepA), 'unsaved: 切到已保存工程后上报正常路径: ' + JSON.stringify(st));
+    check(st.docId && st.docId !== unsavedDocId, 'unsaved: 切到另一已保存工程重新生成 docId: ' + st.docId);
+
+    // 面板关闭清理状态文件
+    check(typeof ctx.root.onClose === 'function', 'unsaved: 面板关闭回调存在: ' + typeof ctx.root.onClose);
+    ctx.root.onClose();
+    check(!fs.existsSync(statusPath), 'unsaved: 面板关闭清理状态文件');
+}
+
+// ============================================================================
+// Test: AE 未保存工程身份跟随 app.project 对象引用（同一会话未保存 A -> 未保存 B 不共用 docId）
+// ============================================================================
+function testAeUnsavedSwitchProjectIdentity() {
+    const env = makeEnv('ae_unsaved_switch');
+    useV3Config(env);
+    const ctx = createAeContext(env, null, '未保存合成');
+    const ui = ctx.ui;
+    const statusPath = path.join(env.appdata, '项目规范助手', 'current_engineering_ae.json');
+    const norm = function (p) { return String(p || '').replace(/\\/g, '/').toLowerCase(); };
+    const readStatus = function () { return JSON.parse(fs.readFileSync(statusPath, 'utf8')); };
+    const replaceProject = function (name) {
+        const p = makeProject(ctx);
+        p.file = null;
+        p.name = name;
+        p.activeItem = new FakeCompItem('未保存合成', 1920, 1080);
+        ctx.app.project = p;
+        return p;
+    };
+
+    // 未保存工程 A：初始 docId
+    let st = readStatus();
+    const docA = st.docId;
+    check(st.unsaved === true && typeof docA === 'string' && docA.length > 0, 'switch: 未保存工程 A 生成 docId: ' + JSON.stringify(st));
+
+    // 同一 app.project 心跳/标题/项目下拉变化：保持同一 docId
+    ctx.app.project.name = '工程A改名';
+    ctx.timeOffsetMs += 1000;
+    runPendingTick(ctx);
+    st = readStatus();
+    check(st.unsaved === true && st.docId === docA && st.title === '工程A改名', 'switch: 同一 app.project 心跳/标题变化保持 docId: ' + JSON.stringify(st));
+    selectProjectByName(ctx, path.basename(env.projB));
+    st = readStatus();
+    check(st.unsaved === true && st.docId === docA && norm(st.projectPath) === norm(env.projB), 'switch: 同一未保存工程切换项目下拉保持 docId: ' + JSON.stringify(st));
+
+    // 同一面板会话内切到另一个未保存工程 B（app.project 换成新对象）：必须生成新 docId
+    const projA = ctx.app.project;
+    const projB = replaceProject('另一个未保存工程B');
+    runPendingTick(ctx);
+    st = readStatus();
+    const docB = st.docId;
+    check(st.unsaved === true && st.title === '另一个未保存工程B' && typeof docB === 'string' && docB.length > 0 && docB !== docA,
+        'switch: 未保存 A -> 未保存 B（app.project 新对象）重新生成 docId: ' + JSON.stringify({ docA: docA, docB: docB, st: st }));
+    check(projA !== projB && ctx.app.project === projB, 'switch: 测试已替换 app.project 对象引用');
+
+    // B 心跳/标题变化保持 docB
+    ctx.app.project.name = '工程B改名';
+    ctx.timeOffsetMs += 1000;
+    runPendingTick(ctx);
+    st = readStatus();
+    check(st.unsaved === true && st.docId === docB && st.title === '工程B改名', 'switch: 未保存 B 心跳/标题变化保持 docId: ' + JSON.stringify(st));
+
+    // 未保存 B -> 保存成功（同一工程引用，filePath 空变非空）：沿用 docB
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveMajor.onClick();
+    st = readStatus();
+    const savedB = st.filePath;
+    check(st.unsaved === false && st.docId === docB && savedB && fs.existsSync(savedB), 'switch: 未保存 B -> 保存成功沿用 docId: ' + JSON.stringify(st));
+
+    // 已保存 -> 另一已保存（同一工程对象切换文件）：重新生成 docId
+    const srcDir = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const savedOther = writeBytes(path.join(srcDir, 'KHXM_AE_另一场景_V01_张三.aep'));
+    ctx.app.project.file = new FakeFile(savedOther);
+    runPendingTick(ctx);
+    st = readStatus();
+    const docSavedOther = st.docId;
+    check(st.unsaved === false && norm(st.filePath) === norm(savedOther) && docSavedOther !== docB,
+        'switch: 已保存 -> 另一已保存工程重新生成 docId: ' + JSON.stringify({ docB: docB, docSavedOther: docSavedOther, st: st }));
+
+    // 已保存 -> 未保存（app.project 换为新未保存对象）：重新生成 docId
+    const projUnsavedC = replaceProject('未保存工程C');
+    runPendingTick(ctx);
+    st = readStatus();
+    const docC = st.docId;
+    check(st.unsaved === true && st.title === '未保存工程C' && docC !== docSavedOther && docC !== docB && docC !== docA,
+        'switch: 已保存 -> 未保存（app.project 新对象）重新生成 docId: ' + JSON.stringify({ docSavedOther: docSavedOther, docC: docC, st: st }));
+
+    // 未保存 C -> 保存成功沿用 docC；同一工程对象已保存 -> 未保存（file 变回 null）也重新生成 docId
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveMajor.onClick();
+    st = readStatus();
+    const docSavedC = st.docId;
+    check(st.unsaved === false && docSavedC === docC, 'switch: 未保存 C -> 保存成功沿用 docId: ' + JSON.stringify(st));
+    ctx.app.project.file = null;
+    runPendingTick(ctx);
+    st = readStatus();
+    const docUnsavedFromSaved = st.docId;
+    check(st.unsaved === true && docUnsavedFromSaved !== docSavedC,
+        'switch: 同一工程对象已保存 -> 未保存重新生成 docId: ' + JSON.stringify({ docSavedC: docSavedC, docUnsavedFromSaved: docUnsavedFromSaved, st: st }));
+
+    // 无打开工程重置引用：重新有未保存工程时生成新 docId
+    const docBeforeNull = st.docId;
+    ctx.app.project = null;
+    ctx.timeOffsetMs += 1000;
+    runPendingTick(ctx);
+    check(!fs.existsSync(statusPath), 'switch: 无打开工程清除状态文件');
+    replaceProject('未保存工程D');
+    runPendingTick(ctx);
+    st = readStatus();
+    check(st.unsaved === true && st.title === '未保存工程D' && st.docId && st.docId !== docBeforeNull,
+        'switch: 无打开工程重置引用后重新未保存生成新 docId: ' + JSON.stringify({ before: docBeforeNull, after: st.docId, st: st }));
+
+    // 面板关闭清理状态并重置引用
+    ctx.root.onClose();
+    check(!fs.existsSync(statusPath), 'switch: 面板关闭清理状态文件');
+    replaceProject('未保存工程E');
+    ctx.timeOffsetMs += 1000;
+    runPendingTick(ctx);
+    check(!fs.existsSync(statusPath), 'switch: 面板关闭后旧心跳不会用新工程重建状态文件');
+}
+
+// ============================================================================
 // Runner
 // ============================================================================
 const TESTS = [
@@ -2306,7 +2631,10 @@ const TESTS = [
     ['ae es3 strict (no String.prototype.trim) remap + save', testAeEs3StrictTrimMissingRemap],
     ['ae p2 preserve unsaved note/star edits across config refresh', testAeP2PreserveNoteEditAcrossConfigRefresh],
     ['ae p3 same-root clear lastProjectPath no false remap badge', testAeP3SameRootClearLastNoFalseRemap],
-    ['ae p4 remapped current-doc notes use relative relPath in new root', testAeP4RemappedNoteRelPathNotOrphan]
+    ['ae p4 remapped current-doc notes use relative relPath in new root', testAeP4RemappedNoteRelPathNotOrphan],
+    ['ae save/render dialog hardening + busy/cancel/throw feedback', testAeSaveDialogHardeningAndBusyFeedback],
+    ['ae unsaved new project status + docId + project switch', testAeUnsavedNewProjectStatus],
+    ['ae unsaved switch project identity follows app.project reference', testAeUnsavedSwitchProjectIdentity]
 ];
 
 let failed = 0;

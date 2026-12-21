@@ -313,6 +313,66 @@ try {
   vm1.test.reportCurrentEngineering(true);
   check(fs.existsSync(statusPath), 'AE 重新有工程后恢复上报');
 
+  // unsaved new project: keep status file with unsaved:true + stable docId across heartbeat/save
+  const savedDocIdA = JSON.parse(fs.readFileSync(statusPath, 'utf8')).docId;
+  vm1.projectState.file = null;
+  delete vm1.projectState.name;
+  vm1.test.reportCurrentEngineering(true);
+  check(fs.existsSync(statusPath), 'AE 未保存新工程保留状态文件');
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  check(st.host === 'ae' && st.unsaved === true && st.filePath === '', 'AE 未保存状态包含 unsaved:true 且 filePath 为空', st);
+  check(st.title === '无标题项目', 'AE 未保存无项目名时标题回退无标题项目', st.title);
+  check(path.resolve(st.projectPath) === path.resolve(PROJECT) && st.projectName === path.basename(PROJECT), 'AE 未保存状态上报选中项目路径与名称', st);
+  const unsavedDocId = st.docId;
+  check(typeof unsavedDocId === 'string' && unsavedDocId.length > 0 && unsavedDocId !== savedDocIdA, 'AE 未保存新工程生成新 docId', { unsavedDocId, savedDocIdA });
+  vm1.projectState.name = '未命名测试工程';
+  runTask(vm1, vm1.tasks[vm1.tasks.length - 1]);
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  check(st.unsaved === true && st.title === '未命名测试工程' && st.docId === unsavedDocId, 'AE 心跳刷新未保存状态标题并保持 docId', st);
+  vm1.projectState.file = new FileStub(AEP_A);
+  vm1.test.reportCurrentEngineering(true);
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  check(st.unsaved === false && path.resolve(st.filePath) === path.resolve(AEP_A) && st.docId === unsavedDocId, 'AE 未保存保存成功后写正常状态并沿用 docId', st);
+  vm1.projectState.file = new FileStub(AEP_B);
+  vm1.test.reportCurrentEngineering(true);
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  check(path.resolve(st.filePath) === path.resolve(AEP_B) && st.docId && st.docId !== unsavedDocId, 'AE 切到另一已保存工程重新生成 docId', st);
+  vm1.projectState.file = new FileStub(AEP_A);
+  vm1.test.reportCurrentEngineering(true);
+
+  // docId follows app.project object reference: saved->unsaved / unsaved A->unsaved B regenerate; same ref keeps
+  vm1.projectState.file = null;
+  delete vm1.projectState.name;
+  vm1.test.reportCurrentEngineering(true);
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  const unsavedDocIdFromSaved = st.docId;
+  check(st.unsaved === true && unsavedDocIdFromSaved && unsavedDocIdFromSaved !== unsavedDocId, 'AE 已保存 -> 未保存重新生成 docId', { unsavedDocId, unsavedDocIdFromSaved, st });
+  vm1.test.reportCurrentEngineering(true);
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  check(st.unsaved === true && st.docId === unsavedDocIdFromSaved, 'AE 同一未保存 app.project 重复上报保持 docId', st);
+  const projectAObj = vm1.projectState;
+  const projectBState = {
+    file: null,
+    activeItem: null,
+    save(f) { this.file = f; try { if (f && f.fsName) writeFile(f.fsName, 'saved aep'); } catch (e) {} }
+  };
+  vm1.app.project = projectBState;
+  vm1.test.reportCurrentEngineering(true);
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  const unsavedDocIdB = st.docId;
+  check(st.unsaved === true && unsavedDocIdB && unsavedDocIdB !== unsavedDocIdFromSaved, 'AE 同会话切到另一未保存工程（新 app.project 对象）重新生成 docId', { unsavedDocIdFromSaved, unsavedDocIdB, st });
+  projectBState.file = new FileStub(AEP_A);
+  vm1.test.reportCurrentEngineering(true);
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  check(st.unsaved === false && path.resolve(st.filePath) === path.resolve(AEP_A) && st.docId === unsavedDocIdB, 'AE 新 app.project 未保存 -> 保存成功沿用 docId', st);
+  projectBState.file = null;
+  vm1.test.reportCurrentEngineering(true);
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  check(st.unsaved === true && st.docId && st.docId !== unsavedDocIdB, 'AE 新 app.project 已保存 -> 未保存重新生成 docId', { unsavedDocIdB, st });
+  vm1.app.project = projectAObj;
+  vm1.projectState.file = new FileStub(AEP_A);
+  vm1.test.reportCurrentEngineering(true);
+
   // close cleanup stops heartbeat and removes status (pending old task is ignored)
   const pending = vm1.tasks[vm1.tasks.length - 1];
   const beforeCloseTasks = vm1.tasks.length;
