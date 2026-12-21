@@ -218,7 +218,13 @@ async function runRegression(ctx) {
           '默认快捷键被占用时设置页提示已改用备用组合', dom0 && dom0.shortcutNotice);
       }
       check(!!dom0 && dom0.shortcutStatus === 'registered' && dom0.shortcutStatusText === '已注册', '设置页显示快捷键已注册状态', dom0 && (dom0.shortcutStatus + '/' + dom0.shortcutStatusText));
-      check(!!dom0 && dom0.text.indexOf('右键菜单「退出」') >= 0 && dom0.text.indexOf('再次启动') >= 0 && dom0.text.indexOf('首次提示') >= 0, '设置页说明托盘退出、单实例与首次提示', dom0 && dom0.text.slice(0, 80));
+      check(!!dom0 && dom0.text.indexOf('右键菜单「退出」') < 0 && dom0.text.indexOf('再次启动') < 0 && dom0.text.indexOf('首次提示') < 0 &&
+        dom0.text.indexOf('左键单击') < 0 && dom0.text.indexOf('在任意程序下按') < 0 && dom0.text.indexOf('点右上角关闭') < 0 &&
+        /已配置快捷键/.test(dom0.shortcutConfigured || ''),
+        '设置页已移除托盘/单实例/首次提示/关闭与快捷键解释性说明，保留「已配置快捷键」等功能信息', dom0 && { configured: dom0.shortcutConfigured, text: dom0.text.slice(0, 120) });
+      const domClean0 = await js('(function(){var c=document.querySelector("[data-desktop-settings]");return c?{cardDesc:c.querySelectorAll(".card-desc").length,sr:c.querySelectorAll(".setrules .sr").length,muted:c.querySelectorAll(".formctl > span.muted:not([data-shortcut-configured]):not([data-shortcut-notice])").length}:null;})()');
+      check(!!domClean0 && domClean0.cardDesc === 0 && domClean0.sr === 0 && domClean0.muted === 0,
+        '后台与快速打开卡片无 card-desc、无托盘说明行、控件下无解释段落', JSON.stringify(domClean0));
       try {
         await sleep(250);
         const img = await win.webContents.capturePage();
