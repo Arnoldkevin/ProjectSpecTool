@@ -1,7 +1,7 @@
 {
   "pass": true,
   "testRootSafety": {
-    "base": "D:\\pst-rc36-tmp\\rc23full3",
+    "base": "D:\\pst-rc36-tmp\\rc23full5",
     "checked": 20,
     "unsafe": 0
   },
@@ -9,8 +9,8 @@
     "write": {
       "exitOk": true,
       "status": 0,
-      "total": 354,
-      "passed": 354,
+      "total": 357,
+      "passed": 357,
       "failed": []
     },
     "persist": {
@@ -79,25 +79,25 @@
     "ledger": {
       "exitOk": true,
       "status": 0,
-      "total": 165,
-      "passed": 165,
+      "total": 175,
+      "passed": 175,
       "failed": []
     }
   },
-  "checksTotal": 793,
-  "checksPassed": 793,
+  "checksTotal": 806,
+  "checksPassed": 806,
   "realProjectRoot": {
     "before": {
       "root": "D:\\Project\\2026",
       "exists": true,
-      "count": 28537,
-      "maxMtimeMs": 1797819310810.8098
+      "count": 28562,
+      "maxMtimeMs": 1797835383464.922
     },
     "after": {
       "root": "D:\\Project\\2026",
       "exists": true,
-      "count": 28537,
-      "maxMtimeMs": 1797819310810.8098
+      "count": 28562,
+      "maxMtimeMs": 1797835383464.922
     },
     "unchanged": true
   },
@@ -106,6 +106,6 @@
     "after": 9,
     "unchanged": true
   },
-  "tempBase": "D:\\pst-rc36-tmp\\rc23full3",
-  "finishedAt": "2026-12-21T05:50:12.193Z"
+  "tempBase": "D:\\pst-rc36-tmp\\rc23full5",
+  "finishedAt": "2026-12-21T06:50:44.469Z"
 }

@@ -33,7 +33,7 @@
     {
       "name": "高 DPI 150% 速记页真实截图已保存",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-dpi150.png\",\"bytes\":128428,\"width\":750,\"height\":1044}"
+      "detail": "{\"name\":\"quicknote-dpi150.png\",\"bytes\":127551,\"width\":750,\"height\":1044}"
     },
     {
       "name": "高 DPI 150%：切到快捷打开页（页签生效且底栏可见）",
@@ -708,7 +708,7 @@
         "overflowX": "hidden",
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
-        "scrollWidth": 880,
+        "scrollWidth": 887,
         "clientWidth": 174,
         "visible": true
       },
@@ -1041,5 +1041,5 @@
       "peekCount": 0
     }
   },
-  "finishedAt": "2026-12-21T05:54:42.770Z"
+  "finishedAt": "2026-12-21T06:52:57.850Z"
 }

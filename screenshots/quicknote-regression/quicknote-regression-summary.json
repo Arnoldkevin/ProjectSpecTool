@@ -1,7 +1,7 @@
 {
   "pass": true,
   "suite": "quicknote-regression",
-  "tempBase": "D:\\pst-rc36-tmp\\qn7",
+  "tempBase": "D:\\pst-rc36-tmp\\qn10",
   "outDir": "D:\\orca\\workspaces\\ProjectSpecTool\\rc36-feedback\\screenshots\\quicknote-regression",
   "testRootSafety": {
     "checked": 6,
@@ -12,7 +12,7 @@
       "exitOk": true,
       "status": 0,
       "signal": "",
-      "durationMs": 118319,
+      "durationMs": 119127,
       "total": 474,
       "passed": 474,
       "failed": [],
@@ -82,7 +82,7 @@
       "exitOk": true,
       "status": 0,
       "signal": "",
-      "durationMs": 1454,
+      "durationMs": 1511,
       "total": 7,
       "passed": 7,
       "failed": [],
@@ -94,7 +94,7 @@
       "exitOk": true,
       "status": 0,
       "signal": "",
-      "durationMs": 3448,
+      "durationMs": 3540,
       "total": 11,
       "passed": 11,
       "failed": [],
@@ -109,7 +109,7 @@
       "exitOk": true,
       "status": 0,
       "signal": "",
-      "durationMs": 3463,
+      "durationMs": 3531,
       "total": 11,
       "passed": 11,
       "failed": [],
@@ -125,7 +125,7 @@
     {
       "name": "真实 %APPDATA%\\项目规范助手 配置/状态文件未被测试改动",
       "pass": true,
-      "detail": "{\"config\":{\"exists\":true,\"size\":853,\"mtimeMs\":1797819962530.6152,\"sha256\":\"688ed91f06973d6e8bc65638a4aa54a1bb86041702e5db13d27eaf33f4d51f3d\"},\"status\":[]}"
+      "detail": "{\"config\":{\"exists\":true,\"size\":875,\"mtimeMs\":1797833239542.7031,\"sha256\":\"43b30d371b4c4d7758d921fbab56b87cc57a59fa6d59485aa3bf65c34c28ebc5\"},\"status\":[]}"
     },
     {
       "name": "config.quicknoteBallPos 已持久化悬浮球位置",
@@ -140,12 +140,12 @@
     {
       "name": "A 主工程备注保留原多行内容 + 追加新行 + noteUpdatedAt 秒级时间戳",
       "pass": true,
-      "detail": "{\"note\":\"主工程：最终合成输出\\n第二行：客户确认版本\\n追加速记：待确认镜头\\n第二行新增\\nIPC 备忘同步失败仍保存备注\\n界面提示备忘同步失败\\n恢复后备忘同步正常\\n恢复后界面保存正常\\n真实键盘第一行\\n第二行\",\"noteUpdatedAt\":\"2026-12-21 13:53:18\",\"updatedAt\":\"2026-12-21 13:53\"}"
+      "detail": "{\"note\":\"主工程：最终合成输出\\n第二行：客户确认版本\\n追加速记：待确认镜头\\n第二行新增\\nIPC 备忘同步失败仍保存备注\\n界面提示备忘同步失败\\n恢复后备忘同步正常\\n恢复后界面保存正常\\n真实键盘第一行\\n第二行\",\"noteUpdatedAt\":\"2026-12-21 14:51:33\",\"updatedAt\":\"2026-12-21 14:51\"}"
     },
     {
       "name": "只改标记时更新 updatedAt，但 noteUpdatedAt 保持旧时间（星标不改备注排序）",
       "pass": true,
-      "detail": "{\"star\":\"main\",\"updatedAt\":\"2026-12-21 13:53\",\"noteUpdatedAt\":\"2026-12-15 11:00\"}"
+      "detail": "{\"star\":\"main\",\"updatedAt\":\"2026-12-21 14:51\",\"noteUpdatedAt\":\"2026-12-15 11:00\"}"
     },
     {
       "name": "工程备忘.txt 已随速记保存同步更新",
@@ -174,15 +174,15 @@
     "configPath": "C:\\Users\\Administrator\\AppData\\Roaming\\项目规范助手\\config.json",
     "before": {
       "exists": true,
-      "size": 853,
-      "mtimeMs": 1797819962530.6152,
-      "sha256": "688ed91f06973d6e8bc65638a4aa54a1bb86041702e5db13d27eaf33f4d51f3d"
+      "size": 875,
+      "mtimeMs": 1797833239542.7031,
+      "sha256": "43b30d371b4c4d7758d921fbab56b87cc57a59fa6d59485aa3bf65c34c28ebc5"
     },
     "after": {
       "exists": true,
-      "size": 853,
-      "mtimeMs": 1797819962530.6152,
-      "sha256": "688ed91f06973d6e8bc65638a4aa54a1bb86041702e5db13d27eaf33f4d51f3d"
+      "size": 875,
+      "mtimeMs": 1797833239542.7031,
+      "sha256": "43b30d371b4c4d7758d921fbab56b87cc57a59fa6d59485aa3bf65c34c28ebc5"
     },
     "beforeStatus": [],
     "afterStatus": [],
@@ -192,5 +192,5 @@
     "x": 922,
     "y": 252
   },
-  "finishedAt": "2026-12-21T05:54:42.894Z"
+  "finishedAt": "2026-12-21T06:52:57.968Z"
 }

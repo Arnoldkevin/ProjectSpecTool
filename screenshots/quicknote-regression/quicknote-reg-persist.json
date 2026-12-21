@@ -33,7 +33,7 @@
     {
       "name": "RC36 重启后任务栏：悬浮球窗口仍带 WS_EX_TOOLWINDOW",
       "pass": true,
-      "detail": "{\"ok\":true,\"hwnd\":\"2559122\",\"ex\":\"0x88\",\"toolWindow\":true,\"appWindow\":false}"
+      "detail": "{\"ok\":true,\"hwnd\":\"6033378\",\"ex\":\"0x88\",\"toolWindow\":true,\"appWindow\":false}"
     },
     {
       "name": "重启后无 peek / 旧 chips / 旧胶囊标签，默认页签为速记，快捷打开角标 9 且筛选默认全部",
@@ -43,5 +43,5 @@
   ],
   "screenshots": [],
   "details": {},
-  "finishedAt": "2026-12-21T05:54:35.861Z"
+  "finishedAt": "2026-12-21T06:52:50.755Z"
 }

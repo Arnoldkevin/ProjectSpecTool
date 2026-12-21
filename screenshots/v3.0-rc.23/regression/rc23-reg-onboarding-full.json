@@ -70,7 +70,7 @@
     {
       "name": "选择文件夹可设置项目根目录",
       "pass": true,
-      "detail": "D:\\pst-rc36-tmp\\rc23full3\\onboard-root"
+      "detail": "D:\\pst-rc36-tmp\\rc23full5\\onboard-root"
     },
     {
       "name": "进入第 3 步（示例 / 自有目录）",
@@ -85,7 +85,7 @@
     {
       "name": "项目根目录切到示例目录",
       "pass": true,
-      "detail": "D:\\pst-rc36-tmp\\rc23full3\\onboard-root\\demo-projects-full"
+      "detail": "D:\\pst-rc36-tmp\\rc23full5\\onboard-root\\demo-projects-full"
     },
     {
       "name": "进入第 4 步（完成）",
@@ -443,5 +443,5 @@
       "detail": ""
     }
   ],
-  "finishedAt": "2026-12-21T05:49:39.740Z"
+  "finishedAt": "2026-12-21T06:50:06.131Z"
 }

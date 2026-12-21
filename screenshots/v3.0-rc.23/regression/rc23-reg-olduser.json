@@ -55,7 +55,7 @@
     {
       "name": "预填的是老用户原根目录",
       "pass": true,
-      "detail": "D:\\pst-rc36-tmp\\rc23full3\\olduser-root"
+      "detail": "D:\\pst-rc36-tmp\\rc23full5\\olduser-root"
     },
     {
       "name": "跳过引导后进入最近改动",
@@ -248,5 +248,5 @@
       "detail": ""
     }
   ],
-  "finishedAt": "2026-12-21T05:49:43.841Z"
+  "finishedAt": "2026-12-21T06:50:10.233Z"
 }
