@@ -1,7 +1,7 @@
 {
   "pass": true,
   "suite": "quicknote-regression",
-  "tempBase": "D:\\pst-rc36-tmp\\qn5",
+  "tempBase": "D:\\pst-rc36-tmp\\qn7",
   "outDir": "D:\\orca\\workspaces\\ProjectSpecTool\\rc36-feedback\\screenshots\\quicknote-regression",
   "testRootSafety": {
     "checked": 6,
@@ -12,7 +12,7 @@
       "exitOk": true,
       "status": 0,
       "signal": "",
-      "durationMs": 118780,
+      "durationMs": 118319,
       "total": 474,
       "passed": 474,
       "failed": [],
@@ -82,7 +82,7 @@
       "exitOk": true,
       "status": 0,
       "signal": "",
-      "durationMs": 1431,
+      "durationMs": 1454,
       "total": 7,
       "passed": 7,
       "failed": [],
@@ -94,7 +94,7 @@
       "exitOk": true,
       "status": 0,
       "signal": "",
-      "durationMs": 3521,
+      "durationMs": 3448,
       "total": 11,
       "passed": 11,
       "failed": [],
@@ -109,7 +109,7 @@
       "exitOk": true,
       "status": 0,
       "signal": "",
-      "durationMs": 3490,
+      "durationMs": 3463,
       "total": 11,
       "passed": 11,
       "failed": [],
@@ -140,12 +140,12 @@
     {
       "name": "A 主工程备注保留原多行内容 + 追加新行 + noteUpdatedAt 秒级时间戳",
       "pass": true,
-      "detail": "{\"note\":\"主工程：最终合成输出\\n第二行：客户确认版本\\n追加速记：待确认镜头\\n第二行新增\\nIPC 备忘同步失败仍保存备注\\n界面提示备忘同步失败\\n恢复后备忘同步正常\\n恢复后界面保存正常\\n真实键盘第一行\\n第二行\",\"noteUpdatedAt\":\"2026-12-21 12:31:53\",\"updatedAt\":\"2026-12-21 12:31\"}"
+      "detail": "{\"note\":\"主工程：最终合成输出\\n第二行：客户确认版本\\n追加速记：待确认镜头\\n第二行新增\\nIPC 备忘同步失败仍保存备注\\n界面提示备忘同步失败\\n恢复后备忘同步正常\\n恢复后界面保存正常\\n真实键盘第一行\\n第二行\",\"noteUpdatedAt\":\"2026-12-21 13:53:18\",\"updatedAt\":\"2026-12-21 13:53\"}"
     },
     {
       "name": "只改标记时更新 updatedAt，但 noteUpdatedAt 保持旧时间（星标不改备注排序）",
       "pass": true,
-      "detail": "{\"star\":\"main\",\"updatedAt\":\"2026-12-21 12:31\",\"noteUpdatedAt\":\"2026-12-15 11:00\"}"
+      "detail": "{\"star\":\"main\",\"updatedAt\":\"2026-12-21 13:53\",\"noteUpdatedAt\":\"2026-12-15 11:00\"}"
     },
     {
       "name": "工程备忘.txt 已随速记保存同步更新",
@@ -192,5 +192,5 @@
     "x": 922,
     "y": 252
   },
-  "finishedAt": "2026-12-21T04:33:18.036Z"
+  "finishedAt": "2026-12-21T05:54:42.894Z"
 }

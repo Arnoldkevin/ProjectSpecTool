@@ -40,12 +40,12 @@
     {
       "name": "台账 fixture 元数据可读",
       "pass": true,
-      "detail": "D:\\pst-rc36-tmp\\rc23full\\ledger-root"
+      "detail": "D:\\pst-rc36-tmp\\rc23full3\\ledger-root"
     },
     {
       "name": "台账 fixture 均位于临时根内",
       "pass": true,
-      "detail": "D:\\pst-rc36-tmp\\rc23full\\ledger-root"
+      "detail": "D:\\pst-rc36-tmp\\rc23full3\\ledger-root"
     },
     {
       "name": "读取 P101 项目详情",
@@ -75,7 +75,7 @@
     {
       "name": "已关联终稿显示来源名+版本（自动）",
       "pass": true,
-      "detail": "{\"displayName\":\"品牌TVC\",\"version\":\"V04\",\"kind\":\"AE\",\"kindLabel\":\"After Effects\",\"host\":\"ae\",\"hostLabel\":\"After Effects\",\"action\":\"film_final\",\"actionLabel\":\"成片终稿\",\"relPath\":\"03_AE合成工程/01_主工程文件/星河汽车_AE_品牌TVC_V04_凯文.aep\",\"exists\":true,\"fullPath\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\ledger-root\\\\P101_20261218_星河汽车_台账标准\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_品牌TVC_V04_凯文.aep\",\"linkedBy\":\"auto\"}"
+      "detail": "{\"displayName\":\"品牌TVC\",\"version\":\"V04\",\"kind\":\"AE\",\"kindLabel\":\"After Effects\",\"host\":\"ae\",\"hostLabel\":\"After Effects\",\"action\":\"film_final\",\"actionLabel\":\"成片终稿\",\"relPath\":\"03_AE合成工程/01_主工程文件/星河汽车_AE_品牌TVC_V04_凯文.aep\",\"exists\":true,\"fullPath\":\"D:\\\\pst-rc36-tmp\\\\rc23full3\\\\ledger-root\\\\P101_20261218_星河汽车_台账标准\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_品牌TVC_V04_凯文.aep\",\"linkedBy\":\"auto\"}"
     },
     {
       "name": "终稿多条 update 折叠最后一条（备注：终稿，状态 final）",
@@ -105,12 +105,12 @@
     {
       "name": "同路径重复确认文件只合并 1 行且取最新来源/状态/备注，旧记录不列出",
       "pass": true,
-      "detail": "{\"lid\":\"1797827493893-ae-dupfilenew\",\"src\":{\"d\":\"品牌TVC\",\"v\":\"V05\"},\"st\":\"final\",\"n\":\"重复确认新记录\",\"same\":1}"
+      "detail": "{\"lid\":\"1797831955231-ae-dupfilenew\",\"src\":{\"d\":\"品牌TVC\",\"v\":\"V05\"},\"st\":\"final\",\"n\":\"重复确认新记录\",\"same\":1}"
     },
     {
       "name": "同 dir+prefix 序列重复确认只合并 1 行且取最新来源/状态/备注，旧记录不列出",
       "pass": true,
-      "detail": "{\"lid\":\"1797827533893-c4d-dupseqnew\",\"n\":\"CG镜头_重复确认_<帧号>\",\"fc\":3,\"sz\":660,\"src\":{\"d\":\"车漆灯光\",\"v\":\"V03\"},\"st\":\"in_progress\",\"same\":1}"
+      "detail": "{\"lid\":\"1797831995231-c4d-dupseqnew\",\"n\":\"CG镜头_重复确认_<帧号>\",\"fc\":3,\"sz\":660,\"src\":{\"d\":\"车漆灯光\",\"v\":\"V03\"},\"st\":\"in_progress\",\"same\":1}"
     },
     {
       "name": "缺失文件、未确认 pending、过期 pending 均不列出",
@@ -280,7 +280,7 @@
     {
       "name": "界面改交付状态追加一条 update{status:delivered}",
       "pass": true,
-      "detail": "{\"t\":\"update\",\"id\":\"1797827363893-ae-final01\",\"p\":{\"status\":\"delivered\"}}"
+      "detail": "{\"t\":\"update\",\"id\":\"1797831825231-ae-final01\",\"p\":{\"status\":\"delivered\"}}"
     },
     {
       "name": "状态更新后界面刷新为 已交付",
@@ -425,7 +425,7 @@
     {
       "name": "pending 文件落盘后首次详情追加一条 update 确认（含 produced/fp）",
       "pass": true,
-      "detail": "{\"t\":\"update\",\"id\":\"1797827663893-ae-pendfile\",\"p\":{\"st\":\"confirmed\",\"sz\":222}}"
+      "detail": "{\"t\":\"update\",\"id\":\"1797832125231-ae-pendfile\",\"p\":{\"st\":\"confirmed\",\"sz\":222}}"
     },
     {
       "name": "确认后的文件产出进入列表并显示来源",
@@ -445,7 +445,7 @@
     {
       "name": "pending 序列帧落盘后首次详情追加一条 update 确认（3 帧 / 180 B / 首末帧）",
       "pass": true,
-      "detail": "{\"t\":\"update\",\"id\":\"1797827663893-c4d-cgpend01\",\"p\":{\"st\":\"confirmed\",\"fc\":3,\"sz\":180}}"
+      "detail": "{\"t\":\"update\",\"id\":\"1797832125231-c4d-cgpend01\",\"p\":{\"st\":\"confirmed\",\"fc\":3,\"sz\":180}}"
     },
     {
       "name": "确认后的 CG 序列归并成行并显示来源 车漆灯光",
@@ -475,7 +475,7 @@
     {
       "name": "序列备注追加 update{note}",
       "pass": true,
-      "detail": "{\"t\":\"update\",\"id\":\"1797827413893-c4d-cgseq01\"}"
+      "detail": "{\"t\":\"update\",\"id\":\"1797831875231-c4d-cgseq01\"}"
     },
     {
       "name": "序列备注不写 config.outputNotes（仅台账）",
@@ -485,7 +485,7 @@
     {
       "name": "序列备注从台账读回",
       "pass": true,
-      "detail": "序列备注 1797827735822\n第二行"
+      "detail": "序列备注 1797832196810\n第二行"
     },
     {
       "name": "选中终稿行（备注双写）",
@@ -500,7 +500,7 @@
     {
       "name": "台账产出备注双写：追加 update{note}",
       "pass": true,
-      "detail": "{\"t\":\"update\",\"id\":\"1797827363893-ae-final01\"}"
+      "detail": "{\"t\":\"update\",\"id\":\"1797831825231-ae-final01\"}"
     },
     {
       "name": "台账产出备注双写：config.outputNotes 同步更新",
@@ -510,7 +510,7 @@
     {
       "name": "备注/状态从主进程读回一致",
       "pass": true,
-      "detail": "{\"n\":\"台账+配置双写备注 1797827735879\",\"st\":\"delivered\"}"
+      "detail": "{\"n\":\"台账+配置双写备注 1797832196871\",\"st\":\"delivered\"}"
     },
     {
       "name": "纯扫描新产出无台账记录（未关联）",
@@ -540,7 +540,7 @@
     {
       "name": "纯扫描备注从旧配置读回",
       "pass": true,
-      "detail": "纯扫描仅配置备注 1797827736276"
+      "detail": "纯扫描仅配置备注 1797832197270"
     },
     {
       "name": "纯扫描产出改状态补记 confirmed output（source null / linkedBy 空）",
@@ -555,7 +555,7 @@
     {
       "name": "补记后详情返回状态且仍为未关联",
       "pass": true,
-      "detail": "{\"st\":\"in_progress\",\"src\":null,\"lid\":\"1797827736350-desktop-3de1a5e6\"}"
+      "detail": "{\"st\":\"in_progress\",\"src\":null,\"lid\":\"1797832197340-desktop-240197ff\"}"
     },
     {
       "name": "外部追加台账事件经 watcher 自动刷新详情（状态/备注同步）",
@@ -565,27 +565,27 @@
     {
       "name": "路径型 resolveOutputTarget（outputRelPath）改状态命中最新重复确认记录，不改旧记录",
       "pass": true,
-      "detail": "{\"lid\":\"1797827493893-ae-dupfilenew\",\"t\":\"1797827493893-ae-dupfilenew\",\"p\":{\"status\":\"delivered\"},\"row\":{\"lid\":\"1797827493893-ae-dupfilenew\",\"st\":\"delivered\"}}"
+      "detail": "{\"lid\":\"1797831955231-ae-dupfilenew\",\"t\":\"1797831955231-ae-dupfilenew\",\"p\":{\"status\":\"delivered\"},\"row\":{\"lid\":\"1797831955231-ae-dupfilenew\",\"st\":\"delivered\"}}"
     },
     {
       "name": "路径型 matchLedgerOutputByRel（saveOutputNote 绝对路径兜底）写备注落到最新记录并双写配置，不改旧记录",
       "pass": true,
-      "detail": "{\"u\":true,\"t\":\"1797827493893-ae-dupfilenew\",\"p\":{\"note\":\"路径兜底备注 1797827737145\"},\"row\":{\"lid\":\"1797827493893-ae-dupfilenew\",\"note\":\"路径兜底备注 1797827737145\",\"st\":\"delivered\"},\"cfg\":true}"
+      "detail": "{\"u\":true,\"t\":\"1797831955231-ae-dupfilenew\",\"p\":{\"note\":\"路径兜底备注 1797832198144\"},\"row\":{\"lid\":\"1797831955231-ae-dupfilenew\",\"note\":\"路径兜底备注 1797832198144\",\"st\":\"delivered\"},\"cfg\":true}"
     },
     {
       "name": "路径型 resolveOutputTarget（绝对 outputKey）手动关联命中最新重复确认记录，不改旧记录",
       "pass": true,
-      "detail": "{\"lid\":\"1797827493893-ae-dupfilenew\",\"t\":\"1797827493893-ae-dupfilenew\",\"lb\":\"manual\",\"row\":{\"lid\":\"1797827493893-ae-dupfilenew\",\"lb\":\"manual\"}}"
+      "detail": "{\"lid\":\"1797831955231-ae-dupfilenew\",\"t\":\"1797831955231-ae-dupfilenew\",\"lb\":\"manual\",\"row\":{\"lid\":\"1797831955231-ae-dupfilenew\",\"lb\":\"manual\"}}"
     },
     {
       "name": "同 dir+prefix 序列重复确认路径型改状态命中最新记录，不改旧记录",
       "pass": true,
-      "detail": "{\"lid\":\"1797827533893-c4d-dupseqnew\",\"t\":\"1797827533893-c4d-dupseqnew\",\"p\":{\"status\":\"delivered\"},\"row\":{\"lid\":\"1797827533893-c4d-dupseqnew\",\"st\":\"delivered\"}}"
+      "detail": "{\"lid\":\"1797831995231-c4d-dupseqnew\",\"t\":\"1797831995231-c4d-dupseqnew\",\"p\":{\"status\":\"delivered\"},\"row\":{\"lid\":\"1797831995231-c4d-dupseqnew\",\"st\":\"delivered\"}}"
     },
     {
       "name": "同 dir+prefix 序列重复确认绝对路径手动关联命中最新记录，不改旧记录",
       "pass": true,
-      "detail": "{\"lid\":\"1797827533893-c4d-dupseqnew\",\"t\":\"1797827533893-c4d-dupseqnew\",\"lb\":\"manual\"}"
+      "detail": "{\"lid\":\"1797831995231-c4d-dupseqnew\",\"t\":\"1797831995231-c4d-dupseqnew\",\"lb\":\"manual\"}"
     },
     {
       "name": "路径兜底仍匹配 pending 并拒绝状态/关联且零写入",
@@ -643,9 +643,14 @@
       "detail": ""
     },
     {
+      "name": "点击相关产出后目标产出行确实滚入可见区并选中高亮（滚动定位命中产出行而非页签）",
+      "pass": true,
+      "detail": "{\"scrollTop\":197,\"scrollHeight\":656,\"clientHeight\":439,\"rowSel\":\"D:\\\\pst-rc36-tmp\\\\rc23full3\\\\ledger-root\\\\P101_20261218_星河汽车_台账标准\\\\06_EXPORT输出成片\\\\03_FINAL最终交付版\\\\星河汽车_VF_1080p.mp4\",\"rowCount\":11,\"rowTop\":666,\"rowBottom\":720,\"scTop\":281,\"scBottom\":720,\"rowVisible\":true,\"rowBg\":\"rgb(230, 242, 240)\",\"rowOutline\":\"solid\",\"selectedTab\":\"out\"}"
+    },
+    {
       "name": "点击后：产出页签选中、产出行选中、产出检查器打开；相关产出区块只在工程检查器出现",
       "pass": true,
-      "detail": "{\"tab\":\"true\",\"rowSel\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\ledger-root\\\\P101_20261218_星河汽车_台账标准\\\\06_EXPORT输出成片\\\\03_FINAL最终交付版\\\\星河汽车_VF_1080p.mp4\",\"cat\":\"all\",\"outRows\":11,\"inspLabel\":\"产出检查器\",\"q\":\"\",\"sel\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\ledger-root\\\\P101_20261218_星河汽车_台账标准\\\\06_EXPORT输出成片\\\\03_FINAL最终交付版\\\\星河汽车_VF_1080p.mp4\",\"detail\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\ledger-root\\\\P101_20261218_星河汽车_台账标准\"}"
+      "detail": "{\"tab\":\"true\",\"rowSel\":\"D:\\\\pst-rc36-tmp\\\\rc23full3\\\\ledger-root\\\\P101_20261218_星河汽车_台账标准\\\\06_EXPORT输出成片\\\\03_FINAL最终交付版\\\\星河汽车_VF_1080p.mp4\",\"cat\":\"all\",\"outRows\":11,\"inspLabel\":\"产出检查器\",\"q\":\"\",\"sel\":\"D:\\\\pst-rc36-tmp\\\\rc23full3\\\\ledger-root\\\\P101_20261218_星河汽车_台账标准\\\\06_EXPORT输出成片\\\\03_FINAL最终交付版\\\\星河汽车_VF_1080p.mp4\",\"detail\":\"D:\\\\pst-rc36-tmp\\\\rc23full3\\\\ledger-root\\\\P101_20261218_星河汽车_台账标准\"}"
     },
     {
       "name": "产出检查器「所属项目」同为客户色块 + 固定母题（与详情页头 / 工程检查器一致，无首字头像）",
@@ -688,6 +693,31 @@
       "detail": ""
     },
     {
+      "name": "相关产出读取失败显示失败状态（错误信息 + 重试按钮），不显示「暂无相关产出」空态",
+      "pass": true,
+      "detail": "{\"state\":\"error\",\"err\":\"读取相关产出失败：项目文件夹不存在\",\"retry\":true,\"fetches\":1,\"thrown\":\"\"}"
+    },
+    {
+      "name": "相关产出失败状态不自动循环重读（等待 620ms 请求数不变）",
+      "pass": true,
+      "detail": "1 vs 1"
+    },
+    {
+      "name": "相关产出失败状态可点击「重试」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重试后相关产出加载成功",
+      "pass": true,
+      "detail": "期望 1 条"
+    },
+    {
+      "name": "重试后恢复：文件名 + 视频图标 + 已交付，错误提示消失且缓存回到当前数据版本",
+      "pass": true,
+      "detail": "{\"state\":\"ready\",\"rows\":[\"品牌片头_1220.mp4|已交付\"],\"fetches\":2}"
+    },
+    {
       "name": "最近改动选中 P102 工程：跨项目懒加载相关产出",
       "pass": true,
       "detail": "期望 1 条"
@@ -715,7 +745,7 @@
     {
       "name": "跨项目点击：详情切到 P102、产出页签选中该产出并打开产出检查器",
       "pass": true,
-      "detail": "{\"tab\":\"true\",\"rowSel\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\ledger-root\\\\P102_20261219_星河汽车_台账简洁\\\\06_EXPORT输出成片\\\\03_FINAL最终交付版\\\\品牌片头_1220.mp4\",\"cat\":\"all\",\"outRows\":1,\"sel\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\ledger-root\\\\P102_20261219_星河汽车_台账简洁\\\\06_EXPORT输出成片\\\\03_FINAL最终交付版\\\\品牌片头_1220.mp4\",\"detail\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\ledger-root\\\\P102_20261219_星河汽车_台账简洁\",\"engSel\":null}"
+      "detail": "{\"tab\":\"true\",\"rowSel\":\"D:\\\\pst-rc36-tmp\\\\rc23full3\\\\ledger-root\\\\P102_20261219_星河汽车_台账简洁\\\\06_EXPORT输出成片\\\\03_FINAL最终交付版\\\\品牌片头_1220.mp4\",\"cat\":\"all\",\"outRows\":1,\"sel\":\"D:\\\\pst-rc36-tmp\\\\rc23full3\\\\ledger-root\\\\P102_20261219_星河汽车_台账简洁\\\\06_EXPORT输出成片\\\\03_FINAL最终交付版\\\\品牌片头_1220.mp4\",\"detail\":\"D:\\\\pst-rc36-tmp\\\\rc23full3\\\\ledger-root\\\\P102_20261219_星河汽车_台账简洁\",\"engSel\":null}"
     },
     {
       "name": "跨项目打开后产出检查器「所属项目」与 P102 页头 / 最近改动行同色同母题",
@@ -725,13 +755,78 @@
     {
       "name": "工程列表行 / 卡片不加产出数量标记（仍只显示工程数）",
       "pass": true,
-      "detail": "{\"rows\":[\"1:P102台账简洁星河汽车1今天 12:34当前激\",\"4:P101台账标准星河汽车4今天 12:34设为当\"],\"hits\":0,\"badges\":0,\"cards\":0}"
+      "detail": "{\"rows\":[\"1:P102台账简洁星河汽车1今天 13:48当前激\",\"4:P101台账标准星河汽车4今天 13:48设为当\"],\"hits\":0,\"badges\":0,\"cards\":0}"
     },
     {
       "name": "最近改动列表行不加产出数量标记",
       "pass": true,
       "detail": "5 行"
+    },
+    {
+      "name": "最近改动包含 P101 的多个工程（可切换同一项目选中项）",
+      "pass": true,
+      "detail": "{\"ae\":\"D:\\\\pst-rc36-tmp\\\\rc23full3\\\\ledger-root\\\\P101_20261218_星河汽车_台账标准\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_品牌TVC_V04_凯文.aep\",\"c4d\":\"D:\\\\pst-rc36-tmp\\\\rc23full3\\\\ledger-root\\\\P101_20261218_星河汽车_台账标准\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_车漆灯光_V02_凯文.c4d\"}"
+    },
+    {
+      "name": "缓存稳定性测试：详情切到 P102（P101 走跨项目缓存）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "跨项目选中 P101 AE 工程：相关产出就绪",
+      "pass": true,
+      "detail": "期望 5 条"
+    },
+    {
+      "name": "跨项目选中 P101 工程：相关产出走项目缓存（已读且版本 = 当前数据版本）",
+      "pass": true,
+      "detail": "{\"fetches\":2,\"ver\":1,\"cache\":{\"loading\":false,\"loaded\":true,\"error\":\"\",\"ver\":1,\"outputs\":11}}"
+    },
+    {
+      "name": "同项目切换选中项到 P101 C4D 工程：相关产出就绪",
+      "pass": true,
+      "detail": "期望 4 条"
+    },
+    {
+      "name": "同项目切换选中项命中缓存：不重复读取项目详情（请求数不变），列表按新工程重算",
+      "pass": true,
+      "detail": "{\"before\":2,\"after\":2,\"rows\":[\"CG镜头_待确认_<帧号>\",\"星河汽车_草稿_1080p.mp4\",\"CG镜头_重复确认_<帧号>\",\"CG镜头_已确认_<帧号>\"]}"
+    },
+    {
+      "name": "同项目切回 P101 AE 工程：相关产出就绪",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "同项目多次切换始终复用缓存（无额外项目详情读取）",
+      "pass": true,
+      "detail": "{\"before\":2,\"after\":2}"
+    },
+    {
+      "name": "外部刷新测试：当前详情为 P101（被外部修改的是另一个项目 P102）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "最近改动选中 P102 工程（跨项目）：相关产出显示「已交付」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "P102 已登记备注 / 台账监听（最近改动跨项目选中工程）",
+      "pass": true,
+      "detail": "d:\\pst-rc36-tmp\\rc23full3\\ledger-root\\p101_20261218_星河汽车_台账标准|d:\\pst-rc36-tmp\\rc23full3\\ledger-root\\p102_20261219_星河汽车_台账简洁"
+    },
+    {
+      "name": "外部台账变更后自动失效 P102 缓存并重读 1 次（P101 缓存保持有效），相关产出状态更新为「定稿」",
+      "pass": true,
+      "detail": "{\"rows\":[\"品牌片头_1220.mp4|定稿\"],\"fetches\":\"2->3\",\"p102Ver\":1,\"p101Ver\":1,\"ver\":1}"
+    },
+    {
+      "name": "外部刷新完成后缓存保持稳定（无重复读取 / 版本不再变动）",
+      "pass": true,
+      "detail": "{\"fetches\":3,\"ver\":1}"
     }
   ],
-  "finishedAt": "2026-12-21T04:35:43.760Z"
+  "finishedAt": "2026-12-21T05:50:09.763Z"
 }

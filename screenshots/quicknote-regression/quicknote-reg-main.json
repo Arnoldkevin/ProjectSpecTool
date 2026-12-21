@@ -8,7 +8,7 @@
     {
       "name": "状态监听目录指向临时 PST_QUICKNOTE_STATUS_DIR",
       "pass": true,
-      "detail": "{\"got\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\status-main\",\"want\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\status-main\"}"
+      "detail": "{\"got\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\status-main\",\"want\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\status-main\"}"
     },
     {
       "name": "初始窗口：主窗口 + 唯一悬浮球窗口（2 个）且球可见",
@@ -23,7 +23,7 @@
     {
       "name": "RC36 任务栏：悬浮球窗口创建即带 WS_EX_TOOLWINDOW（tool window），不进任务栏 / Alt+Tab / 窗口预览",
       "pass": true,
-      "detail": "{\"ok\":true,\"hwnd\":\"7146510\",\"ex\":\"0x88\",\"toolWindow\":true,\"appWindow\":false}"
+      "detail": "{\"ok\":true,\"hwnd\":\"2493654\",\"ex\":\"0x88\",\"toolWindow\":true,\"appWindow\":false}"
     },
     {
       "name": "初始关闭态球窗口 108×108（60px 球 + 24px 阴影留边）",
@@ -498,7 +498,7 @@
     {
       "name": "备注文本变化时写入秒级 noteUpdatedAt",
       "pass": true,
-      "detail": "2026-12-21 12:31:18"
+      "detail": "2026-12-21 13:52:44"
     },
     {
       "name": "写回保留 .project_notes.json BOM",
@@ -513,7 +513,7 @@
     {
       "name": "保存后最近备注刷新：该工程排第一、显示简化名、摘要取最后一行、title 含完整文件名与完整备注",
       "pass": true,
-      "detail": "{\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"fileName\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"mark\":\"main\",\"displayName\":\"主合成 · V05\",\"title\":\"星河汽车_AE_主合成_V05_凯文.aep\\n主工程：最终合成输出\\n第二行：客户确认版本\\n追加速记：待确认镜头\\n第二行新增\",\"time\":\"12-21 12:31\",\"summary\":\"第二行新增\",\"markClass\":\"mark-main\",\"markTitle\":\"主工程\",\"markHasSvg\":true,\"softTitle\":\"After Effects\",\"softSrc\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAEtElEQVRogd2aT0gcVxzHPzurJjsqbbMaSLurgVLB9rADm1J2QaEsJV5y8ZBCGxrbQiW3ltw0N83ZnJTkUkP/BDx40UJ6sAWhK4VYV2haaEuL7mKbuEP6J8n6b3d78M06zr6ZnXXV0XzhsTjznPf9/v69t/NbH/ZQxPCLoQA+h/n7jSKQB7bEZ1GMXZAR8m0TjrbC2Q+g4R1QXj0czlbkf4a1O/DbOPz4ENgEClay1r/r4fwbcOoOKC8dLmE75FfgwXvw7RywLjwCIjQMCPJvxaBlGpQWb8jKoDRDYy80fw+ZFVNIoZhm+aHzDAS/BF+zd2TtoDTB2U+hvQ04YXA3BChAA7zyIfhf9JaoE5Qz8Nr7QKNMQAACb3tL0A2aeoG"
+      "detail": "{\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"fileName\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"mark\":\"main\",\"displayName\":\"主合成 · V05\",\"title\":\"星河汽车_AE_主合成_V05_凯文.aep\\n主工程：最终合成输出\\n第二行：客户确认版本\\n追加速记：待确认镜头\\n第二行新增\",\"time\":\"12-21 13:52\",\"summary\":\"第二行新增\",\"markClass\":\"mark-main\",\"markTitle\":\"主工程\",\"markHasSvg\":true,\"softTitle\":\"After Effects\",\"softSrc\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAEtElEQVRogd2aT0gcVxzHPzurJjsqbbMaSLurgVLB9rADm1J2QaEsJV5y8ZBCGxrbQiW3ltw0N83ZnJTkUkP/BDx40UJ6sAWhK4VYV2haaEuL7mKbuEP6J8n6b3d78M06zr6ZnXXV0XzhsTjznPf9/v69t/NbH/ZQxPCLoQA+h/n7jSKQB7bEZ1GMXZAR8m0TjrbC2Q+g4R1QXj0czlbkf4a1O/DbOPz4ENgEClay1r/r4fwbcOoOKC8dLmE75FfgwXvw7RywLjwCIjQMCPJvxaBlGpQWb8jKoDRDYy80fw+ZFVNIoZhm+aHzDAS/BF+zd2TtoDTB2U+hvQ04YXA3BChAA7zyIfhf9JaoE5Qz8Nr7QKNMQAACb3tL0A2aeoG"
     },
     {
       "name": "保存后同步工程备忘.txt（包含追加内容与工程条目）",
@@ -618,17 +618,17 @@
     {
       "name": "切换激活项目菜单列出全部 4 个项目",
       "pass": true,
-      "detail": "[{\"path\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P203_20261216_空白客户_空项目\",\"text\":\"P203空项目\",\"current\":false},{\"path\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"text\":\"P201星河汽车TVC\",\"current\":false},{\"path\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P204_20261215_超长客户名称国际影视广告传媒集团有限公司_超长项目名称用于验证悬浮球面板文字截断与高字号布局不溢出\",\"text\":\"P204超长项目名称用于验证悬浮球面板文字截断与高字号布局不溢出\",\"current\":false},{\"path\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\",\"text\":\"P202新岚科技产品片\",\"current\":false}]"
+      "detail": "[{\"path\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P203_20261216_空白客户_空项目\",\"text\":\"P203空项目\",\"current\":false},{\"path\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"text\":\"P201星河汽车TVC\",\"current\":false},{\"path\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P204_20261215_超长客户名称国际影视广告传媒集团有限公司_超长项目名称用于验证悬浮球面板文字截断与高字号布局不溢出\",\"text\":\"P204超长项目名称用于验证悬浮球面板文字截断与高字号布局不溢出\",\"current\":false},{\"path\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\",\"text\":\"P202新岚科技产品片\",\"current\":false}]"
     },
     {
       "name": "通过头部菜单切回激活项目 P201",
       "pass": true,
-      "detail": "{\"id\":\"P201\",\"name\":\"星河汽车TVC\",\"path\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"firstChar\":\"星\"}"
+      "detail": "{\"id\":\"P201\",\"name\":\"星河汽车TVC\",\"path\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"firstChar\":\"星\"}"
     },
     {
       "name": "切换激活项目写入 config.lastProjectPath 语义",
       "pass": true,
-      "detail": "D:\\pst-rc36-tmp\\qn5\\projects\\P201_20261218_星河汽车_星河汽车TVC"
+      "detail": "D:\\pst-rc36-tmp\\qn7\\projects\\P201_20261218_星河汽车_星河汽车TVC"
     },
     {
       "name": "切回后头部/球面恢复激活项目显示（helper 眼睛恢复 + 状态点显示）",
@@ -683,17 +683,17 @@
     {
       "name": "未检测到当前工程关键状态截图已保存",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-state-none.png\",\"bytes\":64578,\"width\":500,\"height\":696}"
+      "detail": "{\"name\":\"quicknote-state-none.png\",\"bytes\":64705,\"width\":500,\"height\":696}"
     },
     {
       "name": "AE 上报命中当前激活项目主工程（带 displayName/kind）",
       "pass": true,
-      "detail": "{\"status\":\"active\",\"host\":\"ae\",\"hostLabel\":\"AE\",\"filePath\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"fileName\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"projectId\":\"P201\",\"projectName\":\"星河汽车TVC\",\"projectPath\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"engRelPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"matchedEngineering\":true,\"kind\":\"AE\",\"displayName\":\"主合成 · V05\"}"
+      "detail": "{\"status\":\"active\",\"host\":\"ae\",\"hostLabel\":\"AE\",\"filePath\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"fileName\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"projectId\":\"P201\",\"projectName\":\"星河汽车TVC\",\"projectPath\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"engRelPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"matchedEngineering\":true,\"kind\":\"AE\",\"displayName\":\"主合成 · V05\"}"
     },
     {
       "name": "当前工程提示条（激活命中）：显示简化工程名 + AE 当前打开，title 保留完整文件名",
       "pass": true,
-      "detail": "{\"main\":\"当前工程：主合成 · V05\",\"title\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"pill\":\"AE 当前打开\"}"
+      "detail": "{\"main\":\"当前工程：主合成 · V05\",\"title\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"pill\":\"AE 当前打开\"}"
     },
     {
       "name": "命中当前打开工程时默认选中该工程",
@@ -723,7 +723,7 @@
     {
       "name": "命中当前工程关键状态截图已保存",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-state-active.png\",\"bytes\":68110,\"width\":500,\"height\":696}"
+      "detail": "{\"name\":\"quicknote-state-active.png\",\"bytes\":68177,\"width\":500,\"height\":696}"
     },
     {
       "name": "多宿主：较旧的 C4D 上报不覆盖较新的 AE 活动",
@@ -733,7 +733,7 @@
     {
       "name": "多宿主：新的 C4D 上报覆盖 AE 为当前打开",
       "pass": true,
-      "detail": "{\"status\":\"active\",\"host\":\"c4d\",\"hostLabel\":\"C4D\",\"filePath\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"fileName\":\"星河汽车_CG_产品镜头_V03_凯文.c4d\",\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"projectId\":\"P201\",\"projectName\":\"星河汽车TVC\",\"projectPath\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"engRelPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"matchedEngineering\":true,\"kind\":\"C4D\",\"displayName\":\"产品镜头 · V03\"}"
+      "detail": "{\"status\":\"active\",\"host\":\"c4d\",\"hostLabel\":\"C4D\",\"filePath\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"fileName\":\"星河汽车_CG_产品镜头_V03_凯文.c4d\",\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"projectId\":\"P201\",\"projectName\":\"星河汽车TVC\",\"projectPath\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"engRelPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"matchedEngineering\":true,\"kind\":\"C4D\",\"displayName\":\"产品镜头 · V03\"}"
     },
     {
       "name": "当前工程提示条显示 C4D 简化名与 C4D 当前打开",
@@ -773,7 +773,7 @@
     {
       "name": "上报路径不属于任何受管项目：有效状态存在但当前打开视为未检测到",
       "pass": true,
-      "detail": "{\"eff\":{\"host\":\"blender\",\"hostLabel\":\"Blender\",\"filePath\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\outside\\\\ghost.aep\",\"updatedAtMs\":1797827487852},\"cur\":{\"status\":\"none\",\"matchedEngineering\":false,\"engRelPath\":\"\"}}"
+      "detail": "{\"eff\":{\"host\":\"blender\",\"hostLabel\":\"Blender\",\"filePath\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\outside\\\\ghost.aep\",\"updatedAtMs\":1797832373187},\"cur\":{\"status\":\"none\",\"matchedEngineering\":false,\"engRelPath\":\"\"}}"
     },
     {
       "name": "未受管路径下回退为未检测到，不猜测项目且目标置空",
@@ -788,12 +788,12 @@
     {
       "name": "其他项目上报：归属项目/提示字段正确且激活项目仍为 P201",
       "pass": true,
-      "detail": "{\"status\":\"other\",\"host\":\"c4d\",\"hostLabel\":\"C4D\",\"filePath\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\\\\03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"fileName\":\"新岚科技_AE_主合成_V03_凯文.aep\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"projectId\":\"P202\",\"projectName\":\"新岚科技产品片\",\"projectPath\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\",\"engRelPath\":\"\",\"matchedEngineering\":false,\"kind\":\"AE\",\"displayName\":\"主合成 · V03\"}"
+      "detail": "{\"status\":\"other\",\"host\":\"c4d\",\"hostLabel\":\"C4D\",\"filePath\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\\\\03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"fileName\":\"新岚科技_AE_主合成_V03_凯文.aep\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"projectId\":\"P202\",\"projectName\":\"新岚科技产品片\",\"projectPath\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\",\"engRelPath\":\"\",\"matchedEngineering\":false,\"kind\":\"AE\",\"displayName\":\"主合成 · V03\"}"
     },
     {
       "name": "当前工程提示条（其他项目）：显示简化工程名 + host + 所属项目，title 保留完整文件名",
       "pass": true,
-      "detail": "{\"main\":\"当前打开：主合成 · V03（C4D），属于《新岚科技产品片》\",\"title\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\\\\03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"cls\":\"qn-current is-other\"}"
+      "detail": "{\"main\":\"当前打开：主合成 · V03（C4D），属于《新岚科技产品片》\",\"title\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\\\\03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"cls\":\"qn-current is-other\"}"
     },
     {
       "name": "提示旁提供「切换激活项目 →」按钮（目标项目 B）",
@@ -803,7 +803,7 @@
     {
       "name": "未点击切换前 config.lastProjectPath 未被自动改动",
       "pass": true,
-      "detail": "D:\\pst-rc36-tmp\\qn5\\projects\\P201_20261218_星河汽车_星河汽车TVC"
+      "detail": "D:\\pst-rc36-tmp\\qn7\\projects\\P201_20261218_星河汽车_星河汽车TVC"
     },
     {
       "name": "未点击切换前主窗口激活项目仍为 P201",
@@ -818,7 +818,7 @@
     {
       "name": "属于其他项目上报关键状态截图已保存",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-state-other.png\",\"bytes\":66971,\"width\":500,\"height\":696}"
+      "detail": "{\"name\":\"quicknote-state-other.png\",\"bytes\":67095,\"width\":500,\"height\":696}"
     },
     {
       "name": "其他项目上报且未手选目标时 Ctrl+Enter 拒绝保存，不写入任何项目",
@@ -828,7 +828,7 @@
     {
       "name": "点击「切换激活项目 →」写入 config.lastProjectPath=B",
       "pass": true,
-      "detail": "D:\\pst-rc36-tmp\\qn5\\projects\\P202_20261217_新岚科技_新岚科技产品片"
+      "detail": "D:\\pst-rc36-tmp\\qn7\\projects\\P202_20261217_新岚科技_新岚科技产品片"
     },
     {
       "name": "切换后：头部更新为 B，当前工程提示条变为绿色当前工程（简化名 + C4D 当前打开）",
@@ -863,17 +863,17 @@
     {
       "name": "菜单切回 A 后其他项目上报重新显示为提示",
       "pass": true,
-      "detail": "{\"status\":\"other\",\"host\":\"c4d\",\"hostLabel\":\"C4D\",\"filePath\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\\\\03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"fileName\":\"新岚科技_AE_主合成_V03_凯文.aep\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"projectId\":\"P202\",\"projectName\":\"新岚科技产品片\",\"projectPath\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\",\"engRelPath\":\"\",\"matchedEngineering\":false,\"kind\":\"AE\",\"displayName\":\"主合成 · V03\"}"
+      "detail": "{\"status\":\"other\",\"host\":\"c4d\",\"hostLabel\":\"C4D\",\"filePath\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\\\\03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"fileName\":\"新岚科技_AE_主合成_V03_凯文.aep\",\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\新岚科技_AE_主合成_V03_凯文.aep\",\"projectId\":\"P202\",\"projectName\":\"新岚科技产品片\",\"projectPath\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\",\"engRelPath\":\"\",\"matchedEngineering\":false,\"kind\":\"AE\",\"displayName\":\"主合成 · V03\"}"
     },
     {
       "name": "详情打开/筛选重点时切换激活项目：安全退出详情并清空未保存详情输入，筛选回「全部」，列表恢复 9 条",
       "pass": true,
-      "detail": "{\"detail\":{\"open\":false,\"relPath\":\"\",\"origin\":\"open\",\"backLabel\":\"‹ 返回快捷打开\",\"crumb\":\"工程详情\",\"name\":\"产品渲染 · V02\",\"fileName\":\"新岚科技_CG_产品渲染_V02_凯文.c4d\",\"fileTitle\":\"新岚科技_CG_产品渲染_V02_凯文.c4d\",\"markClass\":\"mark-key\",\"markTitle\":\"重点\",\"markHasSvg\":true,\"nowHidden\":true,\"nowText\":\"打开中\",\"mtime\":\"12-19 15:00\",\"kind\":\"Cinema 4D · .c4d\",\"rel\":\"04_CG三维工程\\\\01_三维源工程\\\\新岚科技_CG_产品渲染_V02_凯文.c4d\",\"relTitle\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\\\\04_CG三维工程\\\\01_三维源工程\\\\新岚科技_CG_产品渲染_V02_凯文.c4d\",\"noteText\":\"B重点渲染\",\"noteEmpty\":false,\"noteTime\":\"最近更新 12-16 08:00\",\"placeholder\":\"继续写备注…\",\"inputValue\":\"\",\"count\":\"0 / 2000\",\"inputHeight\":0,\"error\":\"\",\"cardNeed\":false,\"inputInvalid\":false,\"saving\":false,\"softTitle\":\"Cinema 4D\",\"softSrc\":\"icons/c4d.svg\",\"softEmpty\":false},\"filter\":\"all\",\"rows\":9}"
+      "detail": "{\"detail\":{\"open\":false,\"relPath\":\"\",\"origin\":\"open\",\"backLabel\":\"‹ 返回快捷打开\",\"crumb\":\"工程详情\",\"name\":\"产品渲染 · V02\",\"fileName\":\"新岚科技_CG_产品渲染_V02_凯文.c4d\",\"fileTitle\":\"新岚科技_CG_产品渲染_V02_凯文.c4d\",\"markClass\":\"mark-key\",\"markTitle\":\"重点\",\"markHasSvg\":true,\"nowHidden\":true,\"nowText\":\"打开中\",\"mtime\":\"12-19 15:00\",\"kind\":\"Cinema 4D · .c4d\",\"rel\":\"04_CG三维工程\\\\01_三维源工程\\\\新岚科技_CG_产品渲染_V02_凯文.c4d\",\"relTitle\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P202_20261217_新岚科技_新岚科技产品片\\\\04_CG三维工程\\\\01_三维源工程\\\\新岚科技_CG_产品渲染_V02_凯文.c4d\",\"noteText\":\"B重点渲染\",\"noteEmpty\":false,\"noteTime\":\"最近更新 12-16 08:00\",\"placeholder\":\"继续写备注…\",\"inputValue\":\"\",\"count\":\"0 / 2000\",\"inputHeight\":0,\"error\":\"\",\"cardNeed\":false,\"inputInvalid\":false,\"saving\":false,\"softTitle\":\"Cinema 4D\",\"softSrc\":\"icons/c4d.svg\",\"softEmpty\":false},\"filter\":\"all\",\"rows\":9}"
     },
     {
       "name": "上报心跳超时（TTL）后按「未检测到」处理",
       "pass": true,
-      "detail": "{\"elapsed\":8092}"
+      "detail": "{\"elapsed\":8192}"
     },
     {
       "name": "超时后默认目标随之清空（不默认最近备注工程）",
@@ -923,7 +923,7 @@
     {
       "name": "星标变化刷新 updatedAt 但保留旧 noteUpdatedAt（旧数据回填）",
       "pass": true,
-      "detail": "{\"updatedAt\":\"2026-12-21 12:31\",\"noteUpdatedAt\":\"2026-12-15 11:00\",\"oldUpdatedAt\":\"2026-12-15 11:00\"}"
+      "detail": "{\"updatedAt\":\"2026-12-21 13:53\",\"noteUpdatedAt\":\"2026-12-15 11:00\",\"oldUpdatedAt\":\"2026-12-15 11:00\"}"
     },
     {
       "name": "改为主工程后快捷打开页该行标记图标同步变主工程（整表仍 9 条不分组），筛选计数 主工程 2 / 普通 3",
@@ -963,7 +963,7 @@
     {
       "name": "快捷打开页：速记框隐藏，项目目录行与固定底栏可见且可用",
       "pass": true,
-      "detail": "{\"noteBox\":false,\"footer\":true,\"pathRow\":true,\"pathText\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\"}"
+      "detail": "{\"noteBox\":false,\"footer\":true,\"pathRow\":true,\"pathText\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\"}"
     },
     {
       "name": "筛选行计数随星标更新（全部 9 / 主工程 2 / 重点 3 / 测试 1 / 普通 3），默认「全部」",
@@ -1018,12 +1018,12 @@
     {
       "name": "快捷打开页「项目目录 · 打开目录」打开当前激活项目目录",
       "pass": true,
-      "detail": "{\"type\":\"folder\",\"path\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\"}"
+      "detail": "{\"type\":\"folder\",\"path\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\"}"
     },
     {
       "name": "快捷打开页项目目录「复制路径」写入剪贴板并提示（未破坏原语义）",
       "pass": true,
-      "detail": "{\"clip\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"toast\":\"已复制项目路径\"}"
+      "detail": "{\"clip\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"toast\":\"已复制项目路径\"}"
     },
     {
       "name": "点击快捷打开行不直接启动/打开工程（无 openEngineering IPC 调用）",
@@ -1038,7 +1038,7 @@
     {
       "name": "详情页标题区/元信息/工程备注：38px 软件图标、简化显示名、标记徽章、完整文件名单行、修改时间、工程类型、相对路径、已有备注全文与最近更新、继续写占位",
       "pass": true,
-      "detail": "{\"open\":true,\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"origin\":\"open\",\"backLabel\":\"‹ 返回快捷打开\",\"crumb\":\"工程详情\",\"name\":\"产品镜头 · V03\",\"fileName\":\"星河汽车_CG_产品镜头_V03_凯文.c4d\",\"fileTitle\":\"星河汽车_CG_产品镜头_V03_凯文.c4d\",\"markClass\":\"mark-key\",\"markTitle\":\"重点\",\"markHasSvg\":true,\"nowHidden\":true,\"nowText\":\"打开中\",\"mtime\":\"12-19 15:20\",\"kind\":\"Cinema 4D · .c4d\",\"rel\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"relTitle\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"noteText\":\"重点镜头，客户确认版\",\"noteEmpty\":false,\"noteTime\":\"最近更新 12-16 10:00\",\"placeholder\":\"继续写备注…\",\"inputValue\":\"\",\"count\":\"0 / 2000\",\"inputHeight\":58,\"error\":\"\",\"cardNeed\":false,\"inputInvalid\":false,\"saving\":false,\"softTitle\":\"Cinema 4D\",\"softSrc\":\"icons/c4d.svg\",\"softEmpt"
+      "detail": "{\"open\":true,\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"origin\":\"open\",\"backLabel\":\"‹ 返回快捷打开\",\"crumb\":\"工程详情\",\"name\":\"产品镜头 · V03\",\"fileName\":\"星河汽车_CG_产品镜头_V03_凯文.c4d\",\"fileTitle\":\"星河汽车_CG_产品镜头_V03_凯文.c4d\",\"markClass\":\"mark-key\",\"markTitle\":\"重点\",\"markHasSvg\":true,\"nowHidden\":true,\"nowText\":\"打开中\",\"mtime\":\"12-19 15:20\",\"kind\":\"Cinema 4D · .c4d\",\"rel\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"relTitle\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"noteText\":\"重点镜头，客户确认版\",\"noteEmpty\":false,\"noteTime\":\"最近更新 12-16 10:00\",\"placeholder\":\"继续写备注…\",\"inputValue\":\"\",\"count\":\"0 / 2000\",\"inputHeight\":58,\"error\":\"\",\"cardNeed\":false,\"inputInvalid\":false,\"saving\":false,\"softTitle\":\"Cinema 4D\",\"softSrc\":\"icons/c4d.svg\",\"softEmpt"
     },
     {
       "name": "详情页布局：无溢出，顶部返回行与底部 2×2 操作区固定可见，内容区内部滚动，标题/文件名/相对路径单行省略",
@@ -1048,7 +1048,7 @@
     {
       "name": "详情「打开工程」主按钮才调用 openEngineering（主进程校验后打开对应工程文件）",
       "pass": true,
-      "detail": "{\"type\":\"engineering\",\"path\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"projectPath\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\"}"
+      "detail": "{\"type\":\"engineering\",\"path\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"projectPath\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\"}"
     },
     {
       "name": "详情内打开工程不关闭详情、不产生错误提示",
@@ -1058,12 +1058,12 @@
     {
       "name": "详情「打开所在目录」调用新增 openEngineeringFolder，打开工程所在目录（主进程校验路径在项目内）",
       "pass": true,
-      "detail": "{\"type\":\"engineeringFolder\",\"path\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\",\"fullPath\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"projectPath\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\"}"
+      "detail": "{\"type\":\"engineeringFolder\",\"path\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\",\"fullPath\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"projectPath\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\"}"
     },
     {
       "name": "详情「复制路径」复制工程完整 fullPath 到剪贴板并提示，不破坏项目路径复制",
       "pass": true,
-      "detail": "{\"clip\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"toast\":\"已复制工程路径\"}"
+      "detail": "{\"clip\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"toast\":\"已复制工程路径\"}"
     },
     {
       "name": "详情「‹ 返回快捷打开」回到快捷打开列表（筛选仍全部），离开详情清空未保存详情输入",
@@ -1103,7 +1103,7 @@
     {
       "name": "最近备注来源详情：返回「‹ 返回速记」、当前打开胶囊、修改时间、After Effects · .aep、完整文件名、已有备注全文与最近更新",
       "pass": true,
-      "detail": "{\"open\":true,\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"origin\":\"note\",\"backLabel\":\"‹ 返回速记\",\"crumb\":\"工程详情\",\"name\":\"主合成 · V05\",\"fileName\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"fileTitle\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"markClass\":\"mark-main\",\"markTitle\":\"主工程\",\"markHasSvg\":true,\"nowHidden\":false,\"nowText\":\"打开中\",\"mtime\":\"12-19 16:38\",\"kind\":\"After Effects · .aep\",\"rel\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"relTitle\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"noteText\":\"主工程：最终合成输出\\n第二行：客户确认版本\\n追加速记：待确认镜头\\n第二行新增\\nIPC 备忘同步失败仍保存备注\\n界面提示备忘同步失败\\n恢复后备忘同步正常\\n恢复后界面保存正常\",\"noteEmpty\":false,\"noteTime\":\"最近更新 12-21 12:31\",\"placeholder\":\"继续写备注…\",\"inputValue\":\"\",\"count\":\"0 / 2000\",\"inputHeight\":58,\"error\":\"\",\"cardNeed\":false,\"inputInvalid\""
+      "detail": "{\"open\":true,\"relPath\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"origin\":\"note\",\"backLabel\":\"‹ 返回速记\",\"crumb\":\"工程详情\",\"name\":\"主合成 · V05\",\"fileName\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"fileTitle\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"markClass\":\"mark-main\",\"markTitle\":\"主工程\",\"markHasSvg\":true,\"nowHidden\":false,\"nowText\":\"打开中\",\"mtime\":\"12-19 16:38\",\"kind\":\"After Effects · .aep\",\"rel\":\"03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"relTitle\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"noteText\":\"主工程：最终合成输出\\n第二行：客户确认版本\\n追加速记：待确认镜头\\n第二行新增\\nIPC 备忘同步失败仍保存备注\\n界面提示备忘同步失败\\n恢复后备忘同步正常\\n恢复后界面保存正常\",\"noteEmpty\":false,\"noteTime\":\"最近更新 12-21 13:52\",\"placeholder\":\"继续写备注…\",\"inputValue\":\"\",\"count\":\"0 / 2000\",\"inputHeight\":58,\"error\":\"\",\"cardNeed\":false,\"inputInvalid\""
     },
     {
       "name": "打开详情不自动聚焦详情输入框，也不清空 / 抢走速记页草稿",
@@ -1118,7 +1118,7 @@
     {
       "name": "详情「在主窗口查看 →」复用 openRecent：切到主窗口项目详情并选中对应工程",
       "pass": true,
-      "detail": "{\"page\":\"detail\",\"dp\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"sel\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\"}"
+      "detail": "{\"page\":\"detail\",\"dp\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"sel\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\"}"
     },
     {
       "name": "「在主窗口查看 →」后主窗口显示在桌面",
@@ -1178,7 +1178,7 @@
     {
       "name": "面板打开后 0 / 10 / 20 / 30ms 内真实 Space 均落入 textarea（不触发球 toggle、不收起、不保存）",
       "pass": true,
-      "detail": "[{\"delay\":0,\"openWaitMs\":4,\"activeBefore\":\"qn-note-input\",\"val\":\" \",\"open\":true,\"toast\":\"\",\"err\":\"\"},{\"delay\":10,\"openWaitMs\":5,\"activeBefore\":\"qn-note-input\",\"val\":\" \",\"open\":true,\"toast\":\"\",\"err\":\"\"},{\"delay\":20,\"openWaitMs\":5,\"activeBefore\":\"qn-note-input\",\"val\":\" \",\"open\":true,\"toast\":\"\",\"err\":\"\"},{\"delay\":30,\"openWaitMs\":5,\"activeBefore\":\"qn-note-input\",\"val\":\" \",\"open\":true,\"toast\":\"\",\"err\":\"\"}]"
+      "detail": "[{\"delay\":0,\"openWaitMs\":6,\"activeBefore\":\"qn-note-input\",\"val\":\" \",\"open\":true,\"toast\":\"\",\"err\":\"\"},{\"delay\":10,\"openWaitMs\":6,\"activeBefore\":\"qn-note-input\",\"val\":\" \",\"open\":true,\"toast\":\"\",\"err\":\"\"},{\"delay\":20,\"openWaitMs\":6,\"activeBefore\":\"qn-note-input\",\"val\":\" \",\"open\":true,\"toast\":\"\",\"err\":\"\"},{\"delay\":30,\"openWaitMs\":5,\"activeBefore\":\"qn-note-input\",\"val\":\" \",\"open\":true,\"toast\":\"\",\"err\":\"\"}]"
     },
     {
       "name": "面板状态应用瞬间同步聚焦 textarea，紧接真实 Space 直接输入空格不触发球",
@@ -1308,17 +1308,17 @@
     {
       "name": "详情 Ctrl+Enter 追加保存：已有备注 + \\n + 新文本（无时间戳）、写回保留 BOM 并写秒级 noteUpdatedAt",
       "pass": true,
-      "detail": "{\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"kind\":\"C4D\",\"star\":\"key\",\"note\":\"重点镜头，客户确认版\\n详情追加第一行\\n详情追加第二行\",\"updatedAt\":\"2026-12-21 12:31\",\"noteUpdatedAt\":\"2026-12-21 12:31:58\"}"
+      "detail": "{\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"kind\":\"C4D\",\"star\":\"key\",\"note\":\"重点镜头，客户确认版\\n详情追加第一行\\n详情追加第二行\",\"updatedAt\":\"2026-12-21 13:53\",\"noteUpdatedAt\":\"2026-12-21 13:53:23\"}"
     },
     {
       "name": "详情保存成功：保持详情打开，刷新备注全文与最近更新、清空输入/复位高度/计数 0，toast「已保存到「产品镜头 · V03」」",
       "pass": true,
-      "detail": "{\"detail\":{\"open\":true,\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"origin\":\"open\",\"backLabel\":\"‹ 返回快捷打开\",\"crumb\":\"工程详情\",\"name\":\"产品镜头 · V03\",\"fileName\":\"星河汽车_CG_产品镜头_V03_凯文.c4d\",\"fileTitle\":\"星河汽车_CG_产品镜头_V03_凯文.c4d\",\"markClass\":\"mark-key\",\"markTitle\":\"重点\",\"markHasSvg\":true,\"nowHidden\":true,\"nowText\":\"打开中\",\"mtime\":\"12-19 15:20\",\"kind\":\"Cinema 4D · .c4d\",\"rel\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"relTitle\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"noteText\":\"重点镜头，客户确认版\\n详情追加第一行\\n详情追加第二行\",\"noteEmpty\":false,\"noteTime\":\"最近更新 12-21 12:31\",\"placeholder\":\"继续写备注…\",\"inputValue\":\"\",\"count\":\"0 / 2000\",\"inputHeight\":58,\"error\":\"\",\"cardNeed\":false,\"inputInvalid\":false,\"saving\":false,\"softTitle\":\"Cinema 4D\",\"softSr"
+      "detail": "{\"detail\":{\"open\":true,\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"origin\":\"open\",\"backLabel\":\"‹ 返回快捷打开\",\"crumb\":\"工程详情\",\"name\":\"产品镜头 · V03\",\"fileName\":\"星河汽车_CG_产品镜头_V03_凯文.c4d\",\"fileTitle\":\"星河汽车_CG_产品镜头_V03_凯文.c4d\",\"markClass\":\"mark-key\",\"markTitle\":\"重点\",\"markHasSvg\":true,\"nowHidden\":true,\"nowText\":\"打开中\",\"mtime\":\"12-19 15:20\",\"kind\":\"Cinema 4D · .c4d\",\"rel\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"relTitle\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"noteText\":\"重点镜头，客户确认版\\n详情追加第一行\\n详情追加第二行\",\"noteEmpty\":false,\"noteTime\":\"最近更新 12-21 13:53\",\"placeholder\":\"继续写备注…\",\"inputValue\":\"\",\"count\":\"0 / 2000\",\"inputHeight\":58,\"error\":\"\",\"cardNeed\":false,\"inputInvalid\":false,\"saving\":false,\"softTitle\":\"Cinema 4D\",\"softSr"
     },
     {
       "name": "详情保存后最近备注刷新（C4D 排第一、摘要取最后一行、简化名/标记）且快捷打开同步",
       "pass": true,
-      "detail": "{\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"fileName\":\"星河汽车_CG_产品镜头_V03_凯文.c4d\",\"mark\":\"key\",\"displayName\":\"产品镜头 · V03\",\"title\":\"星河汽车_CG_产品镜头_V03_凯文.c4d\\n重点镜头，客户确认版\\n详情追加第一行\\n详情追加第二行\",\"time\":\"12-21 12:31\",\"summary\":\"详情追加第二行\",\"markClass\":\"mark-key\",\"markTitle\":\"重点\",\"markHasSvg\":true,\"softTitle\":\"Cinema 4D\",\"softSrc\":\"icons/c4d.svg\",\"softEmpty\":false,\"markTag\":\"\",\"fileTag\":\"\",\"hasLegacyTag\":false}"
+      "detail": "{\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\星河汽车_CG_产品镜头_V03_凯文.c4d\",\"fileName\":\"星河汽车_CG_产品镜头_V03_凯文.c4d\",\"mark\":\"key\",\"displayName\":\"产品镜头 · V03\",\"title\":\"星河汽车_CG_产品镜头_V03_凯文.c4d\\n重点镜头，客户确认版\\n详情追加第一行\\n详情追加第二行\",\"time\":\"12-21 13:53\",\"summary\":\"详情追加第二行\",\"markClass\":\"mark-key\",\"markTitle\":\"重点\",\"markHasSvg\":true,\"softTitle\":\"Cinema 4D\",\"softSrc\":\"icons/c4d.svg\",\"softEmpty\":false,\"markTag\":\"\",\"fileTag\":\"\",\"hasLegacyTag\":false}"
     },
     {
       "name": "详情返回列表：清空详情未保存输入（不跨详情保留）",
@@ -1343,7 +1343,7 @@
     {
       "name": "无备注工程详情：显示「还没有备注，在下面写一条。」、最近更新为空、占位「写备注…」",
       "pass": true,
-      "detail": "{\"open\":true,\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\灯光测试_最终版.c4d\",\"origin\":\"open\",\"backLabel\":\"‹ 返回快捷打开\",\"crumb\":\"工程详情\",\"name\":\"灯光测试_最终版\",\"fileName\":\"灯光测试_最终版.c4d\",\"fileTitle\":\"灯光测试_最终版.c4d\",\"markClass\":\"mark-key\",\"markTitle\":\"重点\",\"markHasSvg\":true,\"nowHidden\":true,\"nowText\":\"打开中\",\"mtime\":\"12-17 18:20\",\"kind\":\"Cinema 4D · .c4d\",\"rel\":\"04_CG三维工程\\\\01_三维源工程\\\\灯光测试_最终版.c4d\",\"relTitle\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\灯光测试_最终版.c4d\",\"noteText\":\"还没有备注，在下面写一条。\",\"noteEmpty\":true,\"noteTime\":\"\",\"placeholder\":\"写备注…\",\"inputValue\":\"\",\"count\":\"0 / 2000\",\"inputHeight\":58,\"error\":\"\",\"cardNeed\":false,\"inputInvalid\":false,\"saving\":false,\"softTitle\":\"Cinema 4D\",\"softSrc\":\"icons/c4d.svg\",\"softEmpty\":false}"
+      "detail": "{\"open\":true,\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\灯光测试_最终版.c4d\",\"origin\":\"open\",\"backLabel\":\"‹ 返回快捷打开\",\"crumb\":\"工程详情\",\"name\":\"灯光测试_最终版\",\"fileName\":\"灯光测试_最终版.c4d\",\"fileTitle\":\"灯光测试_最终版.c4d\",\"markClass\":\"mark-key\",\"markTitle\":\"重点\",\"markHasSvg\":true,\"nowHidden\":true,\"nowText\":\"打开中\",\"mtime\":\"12-17 18:20\",\"kind\":\"Cinema 4D · .c4d\",\"rel\":\"04_CG三维工程\\\\01_三维源工程\\\\灯光测试_最终版.c4d\",\"relTitle\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\灯光测试_最终版.c4d\",\"noteText\":\"还没有备注，在下面写一条。\",\"noteEmpty\":true,\"noteTime\":\"\",\"placeholder\":\"写备注…\",\"inputValue\":\"\",\"count\":\"0 / 2000\",\"inputHeight\":58,\"error\":\"\",\"cardNeed\":false,\"inputInvalid\":false,\"saving\":false,\"softTitle\":\"Cinema 4D\",\"softSrc\":\"icons/c4d.svg\",\"softEmpty\":false}"
     },
     {
       "name": "无备注工程详情空提交：内联报错并红框，不写文件",
@@ -1353,12 +1353,12 @@
     {
       "name": "详情点击「保存」按钮保存第一条备注（无前导换行、保留 star/kind/BOM）",
       "pass": true,
-      "detail": "{\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\灯光测试_最终版.c4d\",\"kind\":\"C4D\",\"star\":\"key\",\"note\":\"第一条详情备注\\n第二行\",\"updatedAt\":\"2026-12-21 12:31\",\"noteUpdatedAt\":\"2026-12-21 12:31:59\"}"
+      "detail": "{\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\灯光测试_最终版.c4d\",\"kind\":\"C4D\",\"star\":\"key\",\"note\":\"第一条详情备注\\n第二行\",\"updatedAt\":\"2026-12-21 13:53\",\"noteUpdatedAt\":\"2026-12-21 13:53:24\"}"
     },
     {
       "name": "首条详情保存后保持详情、切到有备注态（全文/最近更新/继续写占位）、最近备注同步并 toast 简化名",
       "pass": true,
-      "detail": "{\"detail\":{\"open\":true,\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\灯光测试_最终版.c4d\",\"origin\":\"open\",\"backLabel\":\"‹ 返回快捷打开\",\"crumb\":\"工程详情\",\"name\":\"灯光测试_最终版\",\"fileName\":\"灯光测试_最终版.c4d\",\"fileTitle\":\"灯光测试_最终版.c4d\",\"markClass\":\"mark-key\",\"markTitle\":\"重点\",\"markHasSvg\":true,\"nowHidden\":true,\"nowText\":\"打开中\",\"mtime\":\"12-17 18:20\",\"kind\":\"Cinema 4D · .c4d\",\"rel\":\"04_CG三维工程\\\\01_三维源工程\\\\灯光测试_最终版.c4d\",\"relTitle\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\灯光测试_最终版.c4d\",\"noteText\":\"第一条详情备注\\n第二行\",\"noteEmpty\":false,\"noteTime\":\"最近更新 12-21 12:31\",\"placeholder\":\"继续写备注…\",\"inputValue\":\"\",\"count\":\"0 / 2000\",\"inputHeight\":58,\"error\":\"\",\"cardNeed\":false,\"inputInvalid\":false,\"saving\":false,\"softTitle\":\"Cinema 4D\",\"softSrc\":\"icons/c4d.svg\",\"softEmpty\":false},\"toast\":\"已保存到「灯光测试_最终版」\",\"recent0\":"
+      "detail": "{\"detail\":{\"open\":true,\"relPath\":\"04_CG三维工程\\\\01_三维源工程\\\\灯光测试_最终版.c4d\",\"origin\":\"open\",\"backLabel\":\"‹ 返回快捷打开\",\"crumb\":\"工程详情\",\"name\":\"灯光测试_最终版\",\"fileName\":\"灯光测试_最终版.c4d\",\"fileTitle\":\"灯光测试_最终版.c4d\",\"markClass\":\"mark-key\",\"markTitle\":\"重点\",\"markHasSvg\":true,\"nowHidden\":true,\"nowText\":\"打开中\",\"mtime\":\"12-17 18:20\",\"kind\":\"Cinema 4D · .c4d\",\"rel\":\"04_CG三维工程\\\\01_三维源工程\\\\灯光测试_最终版.c4d\",\"relTitle\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\04_CG三维工程\\\\01_三维源工程\\\\灯光测试_最终版.c4d\",\"noteText\":\"第一条详情备注\\n第二行\",\"noteEmpty\":false,\"noteTime\":\"最近更新 12-21 13:53\",\"placeholder\":\"继续写备注…\",\"inputValue\":\"\",\"count\":\"0 / 2000\",\"inputHeight\":58,\"error\":\"\",\"cardNeed\":false,\"inputInvalid\":false,\"saving\":false,\"softTitle\":\"Cinema 4D\",\"softSrc\":\"icons/c4d.svg\",\"softEmpty\":false},\"toast\":\"已保存到「灯光测试_最终版」\",\"recent0\":"
     },
     {
       "name": "详情追加快照超过 2000 字上限：内联提示、红框聚焦、保留输入、不写文件",
@@ -1433,22 +1433,22 @@
     {
       "name": "真实截图：light / jade",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-light-jade.png\",\"bytes\":66855,\"width\":500,\"height\":696}"
+      "detail": "{\"name\":\"quicknote-light-jade.png\",\"bytes\":67189,\"width\":500,\"height\":696}"
     },
     {
       "name": "最近备注新卡片异常截图：light / jade",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-recent-light.png\",\"bytes\":66855,\"width\":500,\"height\":696}"
+      "detail": "{\"name\":\"quicknote-recent-light.png\",\"bytes\":67194,\"width\":500,\"height\":696}"
     },
     {
       "name": "白色背景：面板阴影四边无裁切线（light；透明边界 alpha ≤ 2 且白底四边 ≥ 250）",
       "pass": true,
-      "detail": "{\"alpha\":{\"ok\":true,\"width\":500,\"height\":696,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-panel-light.png\",\"bytes\":58117,\"width\":500,\"height\":696,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":500,\"h\":696,\"imageBytes\":66855}}"
+      "detail": "{\"alpha\":{\"ok\":true,\"width\":500,\"height\":696,\"pixels\":348000,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":294357,\"opaque\":222912,\"semi\":71445,\"transparent\":53643},\"white\":{\"name\":\"quicknote-white-panel-light.png\",\"bytes\":58352,\"width\":500,\"height\":696,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhite\":80975,\"minLum\":0,\"pngNonWhite\":80975,\"pngMinLum\":0,\"w\":500,\"h\":696,\"imageBytes\":67194}}"
     },
     {
       "name": "白色背景：切换项目弹层阴影四边无裁切线（light）",
       "pass": true,
-      "detail": "{\"menuOpen\":true,\"alpha\":{\"ok\":true,\"width\":500,\"height\":696,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-panel-menu-light.png\",\"bytes\":64982,\"width\":500,\"height\":696,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":500,\"h\":696,\"imageBytes\":74412}}"
+      "detail": "{\"menuOpen\":true,\"alpha\":{\"ok\":true,\"width\":500,\"height\":696,\"pixels\":348000,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":294357,\"opaque\":222912,\"semi\":71445,\"transparent\":53643},\"white\":{\"name\":\"quicknote-white-panel-menu-light.png\",\"bytes\":65236,\"width\":500,\"height\":696,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhite\":86702,\"minLum\":0,\"pngNonWhite\":86702,\"pngMinLum\":0,\"w\":500,\"h\":696,\"imageBytes\":74702}}"
     },
     {
       "name": "阴影截图后收起切换项目弹层恢复面板原状",
@@ -1478,7 +1478,7 @@
     {
       "name": "快捷打开测试筛选真实截图已保存",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-open-test-light.png\",\"bytes\":53436,\"width\":500,\"height\":696}"
+      "detail": "{\"name\":\"quicknote-open-test-light.png\",\"bytes\":53340,\"width\":500,\"height\":696}"
     },
     {
       "name": "筛选「普通」：仅普通工程 3 条（PR/BL/旧 PR 简化名 + 软件图标 + 普通空心圆标记）",
@@ -1488,7 +1488,7 @@
     {
       "name": "快捷打开普通筛选真实截图已保存",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-open-normal-light.png\",\"bytes\":64612,\"width\":500,\"height\":696}"
+      "detail": "{\"name\":\"quicknote-open-normal-light.png\",\"bytes\":64523,\"width\":500,\"height\":696}"
     },
     {
       "name": "筛选点回「全部」恢复 9 条列表",
@@ -1508,7 +1508,7 @@
     {
       "name": "真实截图：light / indigo",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-light-indigo.png\",\"bytes\":66703,\"width\":500,\"height\":696}"
+      "detail": "{\"name\":\"quicknote-light-indigo.png\",\"bytes\":66999,\"width\":500,\"height\":696}"
     },
     {
       "name": "快捷打开页页签生效（light/indigo）",
@@ -1533,7 +1533,7 @@
     {
       "name": "真实截图：light / graphite",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-light-graphite.png\",\"bytes\":66706,\"width\":500,\"height\":696}"
+      "detail": "{\"name\":\"quicknote-light-graphite.png\",\"bytes\":67039,\"width\":500,\"height\":696}"
     },
     {
       "name": "快捷打开页页签生效（light/graphite）",
@@ -1558,22 +1558,22 @@
     {
       "name": "真实截图：dark / jade",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-dark-jade.png\",\"bytes\":65076,\"width\":500,\"height\":696}"
+      "detail": "{\"name\":\"quicknote-dark-jade.png\",\"bytes\":65384,\"width\":500,\"height\":696}"
     },
     {
       "name": "最近备注新卡片异常截图：dark / jade",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-recent-dark.png\",\"bytes\":65076,\"width\":500,\"height\":696}"
+      "detail": "{\"name\":\"quicknote-recent-dark.png\",\"bytes\":65384,\"width\":500,\"height\":696}"
     },
     {
       "name": "白色背景：面板阴影四边无裁切线（dark；透明边界 alpha ≤ 2 且白底四边 ≥ 250）",
       "pass": true,
-      "detail": "{\"alpha\":{\"ok\":true,\"width\":500,\"height\":696,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-panel-dark.png\",\"bytes\":59052,\"width\":500,\"height\":696,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":500,\"h\":696,\"imageBytes\":65076}}"
+      "detail": "{\"alpha\":{\"ok\":true,\"width\":500,\"height\":696,\"pixels\":348000,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":296258,\"opaque\":222918,\"semi\":73340,\"transparent\":51742},\"white\":{\"name\":\"quicknote-white-panel-dark.png\",\"bytes\":59325,\"width\":500,\"height\":696,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhite\":271279,\"minLum\":0,\"pngNonWhite\":271279,\"pngMinLum\":0,\"w\":500,\"h\":696,\"imageBytes\":65377}}"
     },
     {
       "name": "白色背景：切换项目弹层阴影四边无裁切线（dark）",
       "pass": true,
-      "detail": "{\"menuOpen\":true,\"alpha\":{\"ok\":true,\"width\":500,\"height\":696,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-panel-menu-dark.png\",\"bytes\":66765,\"width\":500,\"height\":696,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":500,\"h\":696,\"imageBytes\":73218}}"
+      "detail": "{\"menuOpen\":true,\"alpha\":{\"ok\":true,\"width\":500,\"height\":696,\"pixels\":348000,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":296258,\"opaque\":222918,\"semi\":73340,\"transparent\":51742},\"white\":{\"name\":\"quicknote-white-panel-menu-dark.png\",\"bytes\":67059,\"width\":500,\"height\":696,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhite\":271279,\"minLum\":0,\"pngNonWhite\":271279,\"pngMinLum\":0,\"w\":500,\"h\":696,\"imageBytes\":73513}}"
     },
     {
       "name": "阴影截图后收起切换项目弹层恢复面板原状",
@@ -1608,7 +1608,7 @@
     {
       "name": "真实截图：dark / indigo",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-dark-indigo.png\",\"bytes\":61596,\"width\":500,\"height\":696}"
+      "detail": "{\"name\":\"quicknote-dark-indigo.png\",\"bytes\":61902,\"width\":500,\"height\":696}"
     },
     {
       "name": "快捷打开页页签生效（dark/indigo）",
@@ -1633,7 +1633,7 @@
     {
       "name": "真实截图：dark / graphite",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-dark-graphite.png\",\"bytes\":61615,\"width\":500,\"height\":696}"
+      "detail": "{\"name\":\"quicknote-dark-graphite.png\",\"bytes\":61879,\"width\":500,\"height\":696}"
     },
     {
       "name": "快捷打开页页签生效（dark/graphite）",
@@ -1658,7 +1658,7 @@
     {
       "name": "浅色工程详情（有备注/当前打开主工程）：标题区、元信息、工程备注合一卡片与固定操作区内容正确",
       "pass": true,
-      "detail": "{\"name\":\"主合成 · V05\",\"file\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"mark\":\"mark-main\",\"nowHidden\":false,\"kind\":\"After Effects · .aep\",\"mtime\":\"12-19 16:38\",\"noteTime\":\"最近更新 12-21 12:31\",\"relTitle\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"soft\":\"After Effects\"}"
+      "detail": "{\"name\":\"主合成 · V05\",\"file\":\"星河汽车_AE_主合成_V05_凯文.aep\",\"mark\":\"mark-main\",\"nowHidden\":false,\"kind\":\"After Effects · .aep\",\"mtime\":\"12-19 16:38\",\"noteTime\":\"最近更新 12-21 13:53\",\"relTitle\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\\\\03_AE合成工程\\\\01_主工程文件\\\\星河汽车_AE_主合成_V05_凯文.aep\",\"soft\":\"After Effects\"}"
     },
     {
       "name": "工程详情页布局审计（浅色）：无溢出、顶部返回行与底部 2×2 操作区固定可见、名称/文件名/路径单行省略、列表底栏隐藏",
@@ -1668,7 +1668,7 @@
     {
       "name": "工程详情浅色有备注真实截图已保存",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-detail-light-note.png\",\"bytes\":81779,\"width\":500,\"height\":696}"
+      "detail": "{\"name\":\"quicknote-detail-light-note.png\",\"bytes\":81994,\"width\":500,\"height\":696}"
     },
     {
       "name": "切换深色后工程详情保持打开（头部/页签保留、列表与速记内容隐藏、底部操作区可见）",
@@ -1683,7 +1683,7 @@
     {
       "name": "工程详情深色有备注真实截图已保存",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-detail-dark-note.png\",\"bytes\":80373,\"width\":500,\"height\":696}"
+      "detail": "{\"name\":\"quicknote-detail-dark-note.png\",\"bytes\":80583,\"width\":500,\"height\":696}"
     },
     {
       "name": "详情页 Esc 仅返回来源快捷打开列表（不关面板、不残留详情）",
@@ -1748,7 +1748,7 @@
     {
       "name": "长文本 + 大字号速记页截图已保存",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-long-xlarge.png\",\"bytes\":94030,\"width\":500,\"height\":696}"
+      "detail": "{\"name\":\"quicknote-long-xlarge.png\",\"bytes\":94401,\"width\":500,\"height\":696}"
     },
     {
       "name": "长名称项目快捷打开页：全部 7 条按 mtime 倒序，简化名/标记/软件图标/修改时间与当前打开高亮正确，title 为完整文件名",
@@ -1828,7 +1828,7 @@
     {
       "name": "悬浮球样式 helper（小助手）浅色：即时生效、60px、无旧首字、a11y 文案正确",
       "pass": true,
-      "detail": "{\"switchMs\":48,\"style\":\"helper\",\"theme\":\"light\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"light\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"helper\",\"ballVisible\":true,\"showBall\":true}}"
+      "detail": "{\"switchMs\":42,\"style\":\"helper\",\"theme\":\"light\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"light\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"helper\",\"ballVisible\":true,\"showBall\":true}}"
     },
     {
       "name": "悬浮球样式 helper（小助手）浅色：可见标记与状态点/环规则正确",
@@ -1843,7 +1843,7 @@
     {
       "name": "白色背景：悬浮球 helper（小助手）浅色 常规/悬停阴影四边无裁切线",
       "pass": true,
-      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-ball-helper-light.png\",\"bytes\":2475,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":108,\"h\":108,\"imageBytes\":3357}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":1,\"left\":0,\"right\":0,\"maxEdge\":1},\"white\":{\"name\":\"quicknote-white-ball-hover-helper-light.png\",\"bytes\":3165,\"width\":108,\"height\":108,\"canvasEdgeMin\":254,\"canvasEdgeWhere\":\"bottom@38\",\"pngEdgeMin\":254,\"w\":108,\"h\":108,\"imageBytes\":4451}}}"
+      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":6142,\"opaque\":3231,\"semi\":2911,\"transparent\":5522},\"white\":{\"name\":\"quicknote-white-ball-helper-light.png\",\"bytes\":2475,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhite\":1659,\"minLum\":23,\"pngNonWhite\":1659,\"pngMinLum\":23,\"w\":108,\"h\":108,\"imageBytes\":3357}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":1,\"left\":0,\"right\":0,\"maxEdge\":1,\"maxAlpha\":255,\"nonZero\":7912,\"opaque\":3211,\"semi\":4701,\"transparent\":3752},\"white\":{\"name\":\"quicknote-white-ball-hover-helper-light.png\",\"bytes\":3168,\"width\":108,\"height\":108,\"canvasEdgeMin\":254,\"canvasEdgeWhere\":\"bottom@38\",\"pngEdgeMin\""
     },
     {
       "name": "悬浮球 helper/light：悬停态截图前后 :hover 生效并正确退出",
@@ -1853,7 +1853,7 @@
     {
       "name": "悬浮球样式 nib（墨章笔尖）浅色：即时生效、60px、无旧首字、a11y 文案正确",
       "pass": true,
-      "detail": "{\"switchMs\":85,\"style\":\"nib\",\"theme\":\"light\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"light\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"nib\",\"ballVisible\":true,\"showBall\":true}}"
+      "detail": "{\"switchMs\":60,\"style\":\"nib\",\"theme\":\"light\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"light\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"nib\",\"ballVisible\":true,\"showBall\":true}}"
     },
     {
       "name": "悬浮球样式 nib（墨章笔尖）浅色：可见标记与状态点/环规则正确",
@@ -1868,7 +1868,7 @@
     {
       "name": "白色背景：悬浮球 nib（墨章笔尖）浅色 常规/悬停阴影四边无裁切线",
       "pass": true,
-      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-ball-nib-light.png\",\"bytes\":3850,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":108,\"h\":108,\"imageBytes\":4590}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-ball-hover-nib-light.png\",\"bytes\":4536,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":108,\"h\":108,\"imageBytes\":5506}}}"
+      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":6288,\"opaque\":2786,\"semi\":3502,\"transparent\":5376},\"white\":{\"name\":\"quicknote-white-ball-nib-light.png\",\"bytes\":3850,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhite\":4547,\"minLum\":19,\"pngNonWhite\":4547,\"pngMinLum\":19,\"w\":108,\"h\":108,\"imageBytes\":4590}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":6926,\"opaque\":2795,\"semi\":4131,\"transparent\":4738},\"white\":{\"name\":\"quicknote-white-ball-hover-nib-light.png\",\"bytes\":4536,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhite\""
     },
     {
       "name": "悬浮球 nib/light：悬停态截图前后 :hover 生效并正确退出",
@@ -1878,7 +1878,7 @@
     {
       "name": "悬浮球样式 porcelain（白瓷笔尖）浅色：即时生效、60px、无旧首字、a11y 文案正确",
       "pass": true,
-      "detail": "{\"switchMs\":61,\"style\":\"porcelain\",\"theme\":\"light\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"light\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"porcelain\",\"ballVisible\":true,\"showBall\":true}}"
+      "detail": "{\"switchMs\":58,\"style\":\"porcelain\",\"theme\":\"light\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"light\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"porcelain\",\"ballVisible\":true,\"showBall\":true}}"
     },
     {
       "name": "悬浮球样式 porcelain（白瓷笔尖）浅色：可见标记与状态点/环规则正确",
@@ -1893,7 +1893,7 @@
     {
       "name": "白色背景：悬浮球 porcelain（白瓷笔尖）浅色 常规/悬停阴影四边无裁切线",
       "pass": true,
-      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-ball-porcelain-light.png\",\"bytes\":3345,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":108,\"h\":108,\"imageBytes\":4595}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":1,\"left\":0,\"right\":0,\"maxEdge\":1},\"white\":{\"name\":\"quicknote-white-ball-hover-porcelain-light.png\",\"bytes\":4057,\"width\":108,\"height\":108,\"canvasEdgeMin\":254,\"canvasEdgeWhere\":\"bottom@45\",\"pngEdgeMin\":254,\"w\":108,\"h\":108,\"imageBytes\":5660}}}"
+      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":5544,\"opaque\":2748,\"semi\":2796,\"transparent\":6120},\"white\":{\"name\":\"quicknote-white-ball-porcelain-light.png\",\"bytes\":3345,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhite\":1775,\"minLum\":23,\"pngNonWhite\":1775,\"pngMinLum\":23,\"w\":108,\"h\":108,\"imageBytes\":4595}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":1,\"left\":0,\"right\":0,\"maxEdge\":1,\"maxAlpha\":255,\"nonZero\":7212,\"opaque\":2730,\"semi\":4482,\"transparent\":4452},\"white\":{\"name\":\"quicknote-white-ball-hover-porcelain-light.png\",\"bytes\":4057,\"width\":108,\"height\":108,\"canvasEdgeMin\":254,\"canvasEdgeWhere\":\"bottom@45\",\"pngEd"
     },
     {
       "name": "悬浮球 porcelain/light：悬停态截图前后 :hover 生效并正确退出",
@@ -1903,7 +1903,7 @@
     {
       "name": "悬浮球样式 mark（应用印记）浅色：即时生效、60px、无旧首字、a11y 文案正确",
       "pass": true,
-      "detail": "{\"switchMs\":42,\"style\":\"mark\",\"theme\":\"light\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"light\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"mark\",\"ballVisible\":true,\"showBall\":true}}"
+      "detail": "{\"switchMs\":40,\"style\":\"mark\",\"theme\":\"light\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"light\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"mark\",\"ballVisible\":true,\"showBall\":true}}"
     },
     {
       "name": "悬浮球样式 mark（应用印记）浅色：可见标记与状态点/环规则正确",
@@ -1918,7 +1918,7 @@
     {
       "name": "白色背景：悬浮球 mark（应用印记）浅色 常规/悬停阴影四边无裁切线",
       "pass": true,
-      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-ball-mark-light.png\",\"bytes\":3215,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":108,\"h\":108,\"imageBytes\":3853}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-ball-hover-mark-light.png\",\"bytes\":3939,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":108,\"h\":108,\"imageBytes\":4859}}}"
+      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":6869,\"opaque\":3267,\"semi\":3602,\"transparent\":4795},\"white\":{\"name\":\"quicknote-white-ball-mark-light.png\",\"bytes\":3215,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhite\":5265,\"minLum\":19,\"pngNonWhite\":5265,\"pngMinLum\":19,\"w\":108,\"h\":108,\"imageBytes\":3853}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":7561,\"opaque\":3249,\"semi\":4312,\"transparent\":4103},\"white\":{\"name\":\"quicknote-white-ball-hover-mark-light.png\",\"bytes\":3939,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhit"
     },
     {
       "name": "悬浮球 mark/light：悬停态截图前后 :hover 生效并正确退出",
@@ -1928,7 +1928,7 @@
     {
       "name": "悬浮球样式 ring（状态环）浅色：即时生效、60px、无旧首字、a11y 文案正确",
       "pass": true,
-      "detail": "{\"switchMs\":38,\"style\":\"ring\",\"theme\":\"light\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"light\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"ring\",\"ballVisible\":true,\"showBall\":true}}"
+      "detail": "{\"switchMs\":53,\"style\":\"ring\",\"theme\":\"light\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"light\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"ring\",\"ballVisible\":true,\"showBall\":true}}"
     },
     {
       "name": "悬浮球样式 ring（状态环）浅色：可见标记与状态点/环规则正确",
@@ -1943,7 +1943,7 @@
     {
       "name": "白色背景：悬浮球 ring（状态环）浅色 常规/悬停阴影四边无裁切线",
       "pass": true,
-      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-ball-ring-light.png\",\"bytes\":4470,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":108,\"h\":108,\"imageBytes\":4899}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-ball-hover-ring-light.png\",\"bytes\":4743,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":108,\"h\":108,\"imageBytes\":5257}}}"
+      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":3260,\"opaque\":1828,\"semi\":1432,\"transparent\":8404},\"white\":{\"name\":\"quicknote-white-ball-ring-light.png\",\"bytes\":4470,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhite\":2940,\"minLum\":22,\"pngNonWhite\":2940,\"pngMinLum\":22,\"w\":108,\"h\":108,\"imageBytes\":4899}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":4014,\"opaque\":1846,\"semi\":2168,\"transparent\":7650},\"white\":{\"name\":\"quicknote-white-ball-hover-ring-light.png\",\"bytes\":4743,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhit"
     },
     {
       "name": "悬浮球 ring/light：悬停态截图前后 :hover 生效并正确退出",
@@ -1953,7 +1953,7 @@
     {
       "name": "悬浮球样式 note（便签）浅色：即时生效、60px、无旧首字、a11y 文案正确",
       "pass": true,
-      "detail": "{\"switchMs\":65,\"style\":\"note\",\"theme\":\"light\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"light\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"note\",\"ballVisible\":true,\"showBall\":true}}"
+      "detail": "{\"switchMs\":67,\"style\":\"note\",\"theme\":\"light\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"light\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"note\",\"ballVisible\":true,\"showBall\":true}}"
     },
     {
       "name": "悬浮球样式 note（便签）浅色：可见标记与状态点/环规则正确",
@@ -1968,7 +1968,7 @@
     {
       "name": "白色背景：悬浮球 note（便签）浅色 常规/悬停阴影四边无裁切线",
       "pass": true,
-      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-ball-note-light.png\",\"bytes\":2697,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":108,\"h\":108,\"imageBytes\":3891}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-ball-hover-note-light.png\",\"bytes\":3789,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":108,\"h\":108,\"imageBytes\":5914}}}"
+      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":5291,\"opaque\":2614,\"semi\":2677,\"transparent\":6373},\"white\":{\"name\":\"quicknote-white-ball-note-light.png\",\"bytes\":2697,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhite\":4030,\"minLum\":30,\"pngNonWhite\":4030,\"pngMinLum\":30,\"w\":108,\"h\":108,\"imageBytes\":3891}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":7073,\"opaque\":2573,\"semi\":4500,\"transparent\":4591},\"white\":{\"name\":\"quicknote-white-ball-hover-note-light.png\",\"bytes\":3789,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhit"
     },
     {
       "name": "悬浮球 note/light：悬停态截图前后 :hover 生效并正确退出",
@@ -1978,7 +1978,7 @@
     {
       "name": "悬浮球样式 helper（小助手）深色：即时生效、60px、无旧首字、a11y 文案正确",
       "pass": true,
-      "detail": "{\"switchMs\":47,\"style\":\"helper\",\"theme\":\"dark\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"dark\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"helper\",\"ballVisible\":true,\"showBall\":true}}"
+      "detail": "{\"switchMs\":61,\"style\":\"helper\",\"theme\":\"dark\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"dark\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"helper\",\"ballVisible\":true,\"showBall\":true}}"
     },
     {
       "name": "悬浮球样式 helper（小助手）深色：可见标记与状态点/环规则正确",
@@ -1993,7 +1993,7 @@
     {
       "name": "白色背景：悬浮球 helper（小助手）深色 常规/悬停阴影四边无裁切线",
       "pass": true,
-      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-ball-helper-dark.png\",\"bytes\":3302,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":108,\"h\":108,\"imageBytes\":3459}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-ball-hover-helper-dark.png\",\"bytes\":3499,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":108,\"h\":108,\"imageBytes\":3791}}}"
+      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":7163,\"opaque\":3267,\"semi\":3896,\"transparent\":4501},\"white\":{\"name\":\"quicknote-white-ball-helper-dark.png\",\"bytes\":3302,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhite\":5805,\"minLum\":16,\"pngNonWhite\":5805,\"pngMinLum\":16,\"w\":108,\"h\":108,\"imageBytes\":3459}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":7640,\"opaque\":3249,\"semi\":4391,\"transparent\":4024},\"white\":{\"name\":\"quicknote-white-ball-hover-helper-dark.png\",\"bytes\":3499,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWh"
     },
     {
       "name": "悬浮球 helper/dark：悬停态截图前后 :hover 生效并正确退出",
@@ -2003,7 +2003,7 @@
     {
       "name": "悬浮球样式 nib（墨章笔尖）深色：即时生效、60px、无旧首字、a11y 文案正确",
       "pass": true,
-      "detail": "{\"switchMs\":65,\"style\":\"nib\",\"theme\":\"dark\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"dark\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"nib\",\"ballVisible\":true,\"showBall\":true}}"
+      "detail": "{\"switchMs\":53,\"style\":\"nib\",\"theme\":\"dark\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"dark\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"nib\",\"ballVisible\":true,\"showBall\":true}}"
     },
     {
       "name": "悬浮球样式 nib（墨章笔尖）深色：可见标记与状态点/环规则正确",
@@ -2018,7 +2018,7 @@
     {
       "name": "白色背景：悬浮球 nib（墨章笔尖）深色 常规/悬停阴影四边无裁切线",
       "pass": true,
-      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-ball-nib-dark.png\",\"bytes\":4190,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":108,\"h\":108,\"imageBytes\":4630}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":1,\"left\":0,\"right\":0,\"maxEdge\":1},\"white\":{\"name\":\"quicknote-white-ball-hover-nib-dark.png\",\"bytes\":4417,\"width\":108,\"height\":108,\"canvasEdgeMin\":254,\"canvasEdgeWhere\":\"bottom@49\",\"pngEdgeMin\":254,\"w\":108,\"h\":108,\"imageBytes\":4921}}}"
+      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":6616,\"opaque\":2786,\"semi\":3830,\"transparent\":5048},\"white\":{\"name\":\"quicknote-white-ball-nib-dark.png\",\"bytes\":4190,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhite\":5173,\"minLum\":20,\"pngNonWhite\":5173,\"pngMinLum\":20,\"w\":108,\"h\":108,\"imageBytes\":4630}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":1,\"left\":0,\"right\":0,\"maxEdge\":1,\"maxAlpha\":255,\"nonZero\":7622,\"opaque\":2795,\"semi\":4827,\"transparent\":4042},\"white\":{\"name\":\"quicknote-white-ball-hover-nib-dark.png\",\"bytes\":4417,\"width\":108,\"height\":108,\"canvasEdgeMin\":254,\"canvasEdgeWhere\":\"bottom@49\",\"pngEdgeMin\":254,\"no"
     },
     {
       "name": "悬浮球 nib/dark：悬停态截图前后 :hover 生效并正确退出",
@@ -2028,7 +2028,7 @@
     {
       "name": "悬浮球样式 porcelain（白瓷笔尖）深色：即时生效、60px、无旧首字、a11y 文案正确",
       "pass": true,
-      "detail": "{\"switchMs\":45,\"style\":\"porcelain\",\"theme\":\"dark\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"dark\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"porcelain\",\"ballVisible\":true,\"showBall\":true}}"
+      "detail": "{\"switchMs\":51,\"style\":\"porcelain\",\"theme\":\"dark\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"dark\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"porcelain\",\"ballVisible\":true,\"showBall\":true}}"
     },
     {
       "name": "悬浮球样式 porcelain（白瓷笔尖）深色：可见标记与状态点/环规则正确",
@@ -2043,7 +2043,7 @@
     {
       "name": "白色背景：悬浮球 porcelain（白瓷笔尖）深色 常规/悬停阴影四边无裁切线",
       "pass": true,
-      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-ball-porcelain-dark.png\",\"bytes\":4432,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":108,\"h\":108,\"imageBytes\":4835}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-ball-hover-porcelain-dark.png\",\"bytes\":4640,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":108,\"h\":108,\"imageBytes\":5037}}}"
+      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":6616,\"opaque\":2786,\"semi\":3830,\"transparent\":5048},\"white\":{\"name\":\"quicknote-white-ball-porcelain-dark.png\",\"bytes\":4432,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhite\":5092,\"minLum\":16,\"pngNonWhite\":5092,\"pngMinLum\":16,\"w\":108,\"h\":108,\"imageBytes\":4835}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":6990,\"opaque\":2795,\"semi\":4195,\"transparent\":4674},\"white\":{\"name\":\"quicknote-white-ball-hover-porcelain-dark.png\",\"bytes\":4640,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,"
     },
     {
       "name": "悬浮球 porcelain/dark：悬停态截图前后 :hover 生效并正确退出",
@@ -2053,7 +2053,7 @@
     {
       "name": "悬浮球样式 mark（应用印记）深色：即时生效、60px、无旧首字、a11y 文案正确",
       "pass": true,
-      "detail": "{\"switchMs\":59,\"style\":\"mark\",\"theme\":\"dark\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"dark\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"mark\",\"ballVisible\":true,\"showBall\":true}}"
+      "detail": "{\"switchMs\":69,\"style\":\"mark\",\"theme\":\"dark\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"dark\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"mark\",\"ballVisible\":true,\"showBall\":true}}"
     },
     {
       "name": "悬浮球样式 mark（应用印记）深色：可见标记与状态点/环规则正确",
@@ -2068,7 +2068,7 @@
     {
       "name": "白色背景：悬浮球 mark（应用印记）深色 常规/悬停阴影四边无裁切线",
       "pass": true,
-      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-ball-mark-dark.png\",\"bytes\":3400,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":108,\"h\":108,\"imageBytes\":3612}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-ball-hover-mark-dark.png\",\"bytes\":3782,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":108,\"h\":108,\"imageBytes\":4120}}}"
+      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":7163,\"opaque\":3267,\"semi\":3896,\"transparent\":4501},\"white\":{\"name\":\"quicknote-white-ball-mark-dark.png\",\"bytes\":3400,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhite\":5864,\"minLum\":20,\"pngNonWhite\":5864,\"pngMinLum\":20,\"w\":108,\"h\":108,\"imageBytes\":3612}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":8221,\"opaque\":3251,\"semi\":4970,\"transparent\":3443},\"white\":{\"name\":\"quicknote-white-ball-hover-mark-dark.png\",\"bytes\":3782,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhite\""
     },
     {
       "name": "悬浮球 mark/dark：悬停态截图前后 :hover 生效并正确退出",
@@ -2078,7 +2078,7 @@
     {
       "name": "悬浮球样式 ring（状态环）深色：即时生效、60px、无旧首字、a11y 文案正确",
       "pass": true,
-      "detail": "{\"switchMs\":60,\"style\":\"ring\",\"theme\":\"dark\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"dark\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"ring\",\"ballVisible\":true,\"showBall\":true}}"
+      "detail": "{\"switchMs\":66,\"style\":\"ring\",\"theme\":\"dark\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"dark\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"ring\",\"ballVisible\":true,\"showBall\":true}}"
     },
     {
       "name": "悬浮球样式 ring（状态环）深色：可见标记与状态点/环规则正确",
@@ -2093,7 +2093,7 @@
     {
       "name": "白色背景：悬浮球 ring（状态环）深色 常规/悬停阴影四边无裁切线",
       "pass": true,
-      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-ball-ring-dark.png\",\"bytes\":4414,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":108,\"h\":108,\"imageBytes\":4876}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-ball-hover-ring-dark.png\",\"bytes\":4989,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":108,\"h\":108,\"imageBytes\":5720}}}"
+      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":3520,\"opaque\":1832,\"semi\":1688,\"transparent\":8144},\"white\":{\"name\":\"quicknote-white-ball-ring-dark.png\",\"bytes\":4414,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhite\":3086,\"minLum\":22,\"pngNonWhite\":3086,\"pngMinLum\":22,\"w\":108,\"h\":108,\"imageBytes\":4876}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":5605,\"opaque\":1852,\"semi\":3753,\"transparent\":6059},\"white\":{\"name\":\"quicknote-white-ball-hover-ring-dark.png\",\"bytes\":4989,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhite\""
     },
     {
       "name": "悬浮球 ring/dark：悬停态截图前后 :hover 生效并正确退出",
@@ -2103,7 +2103,7 @@
     {
       "name": "悬浮球样式 note（便签）深色：即时生效、60px、无旧首字、a11y 文案正确",
       "pass": true,
-      "detail": "{\"switchMs\":75,\"style\":\"note\",\"theme\":\"dark\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"dark\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"note\",\"ballVisible\":true,\"showBall\":true}}"
+      "detail": "{\"switchMs\":64,\"style\":\"note\",\"theme\":\"dark\",\"rect\":{\"width\":60,\"height\":60},\"title\":\"当前激活：星河汽车TVC · 点击打开速记\",\"aria\":\"当前激活项目 星河汽车TVC，打开速记面板\",\"app\":{\"theme\":\"dark\",\"accent\":\"jade\",\"font\":\"standard\",\"density\":\"standard\",\"ballStyle\":\"note\",\"ballVisible\":true,\"showBall\":true}}"
     },
     {
       "name": "悬浮球样式 note（便签）深色：可见标记与状态点/环规则正确",
@@ -2118,7 +2118,7 @@
     {
       "name": "白色背景：悬浮球 note（便签）深色 常规/悬停阴影四边无裁切线",
       "pass": true,
-      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-ball-note-dark.png\",\"bytes\":2870,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":108,\"h\":108,\"imageBytes\":3214}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0},\"white\":{\"name\":\"quicknote-white-ball-hover-note-dark.png\",\"bytes\":3106,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"w\":108,\"h\":108,\"imageBytes\":3457}}}"
+      "detail": "{\"norm\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":6789,\"opaque\":2615,\"semi\":4174,\"transparent\":4875},\"white\":{\"name\":\"quicknote-white-ball-note-dark.png\",\"bytes\":2870,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhite\":5303,\"minLum\":30,\"pngNonWhite\":5303,\"pngMinLum\":30,\"w\":108,\"h\":108,\"imageBytes\":3214}},\"hover\":{\"alpha\":{\"ok\":true,\"width\":108,\"height\":108,\"pixels\":11664,\"top\":0,\"bottom\":0,\"left\":0,\"right\":0,\"maxEdge\":0,\"maxAlpha\":255,\"nonZero\":6810,\"opaque\":2577,\"semi\":4233,\"transparent\":4854},\"white\":{\"name\":\"quicknote-white-ball-hover-note-dark.png\",\"bytes\":3106,\"width\":108,\"height\":108,\"canvasEdgeMin\":255,\"canvasEdgeWhere\":\"\",\"pngEdgeMin\":255,\"nonWhite\""
     },
     {
       "name": "悬浮球 note/dark：悬停态截图前后 :hover 生效并正确退出",
@@ -2223,27 +2223,27 @@
     {
       "name": "RC36 任务栏：关闭态悬浮球窗口带 WS_EX_TOOLWINDOW 且非 APPWINDOW",
       "pass": true,
-      "detail": "{\"ok\":true,\"hwnd\":\"7146510\",\"ex\":\"0x88\",\"toolWindow\":true,\"appWindow\":false}"
+      "detail": "{\"ok\":true,\"hwnd\":\"2493654\",\"ex\":\"0x88\",\"toolWindow\":true,\"appWindow\":false}"
     },
     {
       "name": "RC36 任务栏：面板展开 / focus 后仍保持 WS_EX_TOOLWINDOW",
       "pass": true,
-      "detail": "{\"ok\":true,\"hwnd\":\"7146510\",\"ex\":\"0x88\",\"toolWindow\":true,\"appWindow\":false}"
+      "detail": "{\"ok\":true,\"hwnd\":\"2493654\",\"ex\":\"0x88\",\"toolWindow\":true,\"appWindow\":false}"
     },
     {
       "name": "RC36 任务栏：show / focus / 改 bounds 后重复应用 setSkipTaskbar(true)",
       "pass": true,
-      "detail": "{\"before\":123,\"after\":128}"
+      "detail": "{\"before\":120,\"after\":124}"
     },
     {
       "name": "RC36 任务栏：再次 hide/show/focus 后 WS_EX_TOOLWINDOW 不丢失",
       "pass": true,
-      "detail": "{\"ok\":true,\"hwnd\":\"7146510\",\"ex\":\"0x88\",\"toolWindow\":true,\"appWindow\":false}"
+      "detail": "{\"ok\":true,\"hwnd\":\"2493654\",\"ex\":\"0x88\",\"toolWindow\":true,\"appWindow\":false}"
     },
     {
       "name": "RC36 任务栏：show/focus 不新增窗口（仍为主窗口 + 悬浮球，白底探针窗口除外）且 skipTaskbar 再次应用",
       "pass": true,
-      "detail": "{\"count\":3,\"before\":3,\"applied\":131}"
+      "detail": "{\"count\":3,\"before\":3,\"applied\":127}"
     },
     {
       "name": "RC36 关闭兜底：面板展开时 close()（Alt+F4 / 任务栏关闭）被拦截，面板收起、球窗口未销毁",
@@ -2288,7 +2288,7 @@
     {
       "name": "RC36 显示悬浮球关闭：面板打开截图（速记页无悬浮球）",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-showball-off-light.png\",\"bytes\":61463,\"width\":500,\"height\":696}"
+      "detail": "{\"name\":\"quicknote-showball-off-light.png\",\"bytes\":61427,\"width\":500,\"height\":696}"
     },
     {
       "name": "RC36 显示悬浮球关闭：面板收起后窗口再次隐藏、不出现悬浮球",
@@ -2323,7 +2323,7 @@
     {
       "name": "RC36 打开主页面：速记页截图已保存",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-homebtn-note-light.png\",\"bytes\":63536,\"width\":500,\"height\":696}"
+      "detail": "{\"name\":\"quicknote-homebtn-note-light.png\",\"bytes\":63493,\"width\":500,\"height\":696}"
     },
     {
       "name": "RC36 打开主页面：悬停有可见反馈（背景色变化）",
@@ -2348,7 +2348,7 @@
     {
       "name": "RC36 打开主页面：工程详情页截图已保存",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-homebtn-detail-light.png\",\"bytes\":80947,\"width\":500,\"height\":696}"
+      "detail": "{\"name\":\"quicknote-homebtn-detail-light.png\",\"bytes\":81159,\"width\":500,\"height\":696}"
     },
     {
       "name": "RC36 打开主页面：深色主题下按钮可见，图标 currentColor 跟随主题文字色",
@@ -2358,7 +2358,7 @@
     {
       "name": "RC36 打开主页面：深色主题截图已保存",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-homebtn-note-dark.png\",\"bytes\":61909,\"width\":500,\"height\":696}"
+      "detail": "{\"name\":\"quicknote-homebtn-note-dark.png\",\"bytes\":61884,\"width\":500,\"height\":696}"
     },
     {
       "name": "RC36 打开主页面：点击前主窗口位于全部项目页",
@@ -2368,7 +2368,7 @@
     {
       "name": "RC36 打开主页面：一键点击复用 quicknote:openHome（主窗口显示并回到当前项目、面板收起、悬浮球保留）",
       "pass": true,
-      "detail": "{\"homeNavOk\":true,\"page\":\"detail\",\"dp\":\"D:\\\\pst-rc36-tmp\\\\qn5\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"winVisible\":true,\"panelOpen\":false}"
+      "detail": "{\"homeNavOk\":true,\"page\":\"detail\",\"dp\":\"D:\\\\pst-rc36-tmp\\\\qn7\\\\projects\\\\P201_20261218_星河汽车_星河汽车TVC\",\"winVisible\":true,\"panelOpen\":false}"
     },
     {
       "name": "RC36 打开主页面：快捷打开页底栏「打开项目主页 →」原入口仍保留可用",
@@ -2478,7 +2478,7 @@
             }
           }
         ],
-        "statusDir": "D:\\pst-rc36-tmp\\qn5\\status-main",
+        "statusDir": "D:\\pst-rc36-tmp\\qn7\\status-main",
         "statusTtlMs": 8000,
         "effectiveStatus": null,
         "watchingStatusDir": true,
@@ -2487,10 +2487,10 @@
         "ballShown": true,
         "windowReady": true,
         "skipTaskbarApplied": 4,
-        "lastSkipTaskbarAt": 1797827471395,
+        "lastSkipTaskbarAt": 1797832356800,
         "closePrevented": 0
       },
-      "statusDir": "D:\\pst-rc36-tmp\\qn5\\status-main"
+      "statusDir": "D:\\pst-rc36-tmp\\qn7\\status-main"
     },
     "hoverProbe": {
       "afterHoverDbg": {
@@ -2560,7 +2560,7 @@
             }
           }
         ],
-        "statusDir": "D:\\pst-rc36-tmp\\qn5\\status-main",
+        "statusDir": "D:\\pst-rc36-tmp\\qn7\\status-main",
         "statusTtlMs": 8000,
         "effectiveStatus": null,
         "statusEntries": [],
@@ -2570,7 +2570,7 @@
         "ballShown": true,
         "windowReady": true,
         "skipTaskbarApplied": 4,
-        "lastSkipTaskbarAt": 1797827471395,
+        "lastSkipTaskbarAt": 1797832356800,
         "closePrevented": 0
       },
       "hoverExtra": {
@@ -2939,10 +2939,10 @@
       "kind": "AE",
       "star": "main",
       "note": "主工程：最终合成输出\n第二行：客户确认版本\n追加速记：待确认镜头\n第二行新增",
-      "updatedAt": "2026-12-21 12:31",
-      "noteUpdatedAt": "2026-12-21 12:31:18"
+      "updatedAt": "2026-12-21 13:52",
+      "noteUpdatedAt": "2026-12-21 13:52:44"
     },
-    "memoSnippet": "项目重点工程与版本备忘（由《项目规范助手》自动同步）\n================================================\n[★主工程] [AE] 星河汽车_AE_主合成_V05_凯文.aep\n   主工程：最终合成输出\n   第二行：客户确认版本\n   追加速记：待确认镜头\n   第二行新增\n   路径: 03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep  (更新: 2026-12-21 12:31)\n[☆重点] [C4D] 星河汽车_CG_产品镜头_V03_凯文.c4d —— 重点镜头，客户确认版\n   路径: 04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d  (更新: 2026-12-16 10:00)\n[☆重点] [BL] 星河汽车_BL_灯光_V02_凯文.blend\n   路径: 04_CG三维工程\\01_三维源工程\\星河汽车_BL_灯光_V02_凯文.blend  (更新: 2026-12-13 09:00)\n[☆重点] [C4D] 灯光测试_最终版.c4d\n   路径: ",
+    "memoSnippet": "项目重点工程与版本备忘（由《项目规范助手》自动同步）\n================================================\n[★主工程] [AE] 星河汽车_AE_主合成_V05_凯文.aep\n   主工程：最终合成输出\n   第二行：客户确认版本\n   追加速记：待确认镜头\n   第二行新增\n   路径: 03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep  (更新: 2026-12-21 13:52)\n[☆重点] [C4D] 星河汽车_CG_产品镜头_V03_凯文.c4d —— 重点镜头，客户确认版\n   路径: 04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d  (更新: 2026-12-16 10:00)\n[☆重点] [BL] 星河汽车_BL_灯光_V02_凯文.blend\n   路径: 04_CG三维工程\\01_三维源工程\\星河汽车_BL_灯光_V02_凯文.blend  (更新: 2026-12-13 09:00)\n[☆重点] [C4D] 灯光测试_最终版.c4d\n   路径: ",
     "memoFailIpc": {
       "res": {
         "ok": true,
@@ -2985,12 +2985,12 @@
       "status": "active",
       "host": "ae",
       "hostLabel": "AE",
-      "filePath": "D:\\pst-rc36-tmp\\qn5\\projects\\P201_20261218_星河汽车_星河汽车TVC\\03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
+      "filePath": "D:\\pst-rc36-tmp\\qn7\\projects\\P201_20261218_星河汽车_星河汽车TVC\\03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
       "fileName": "星河汽车_AE_主合成_V05_凯文.aep",
       "relPath": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
       "projectId": "P201",
       "projectName": "星河汽车TVC",
-      "projectPath": "D:\\pst-rc36-tmp\\qn5\\projects\\P201_20261218_星河汽车_星河汽车TVC",
+      "projectPath": "D:\\pst-rc36-tmp\\qn7\\projects\\P201_20261218_星河汽车_星河汽车TVC",
       "engRelPath": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
       "matchedEngineering": true,
       "kind": "AE",
@@ -3000,18 +3000,18 @@
       "status": "other",
       "host": "c4d",
       "hostLabel": "C4D",
-      "filePath": "D:\\pst-rc36-tmp\\qn5\\projects\\P202_20261217_新岚科技_新岚科技产品片\\03_AE合成工程\\01_主工程文件\\新岚科技_AE_主合成_V03_凯文.aep",
+      "filePath": "D:\\pst-rc36-tmp\\qn7\\projects\\P202_20261217_新岚科技_新岚科技产品片\\03_AE合成工程\\01_主工程文件\\新岚科技_AE_主合成_V03_凯文.aep",
       "fileName": "新岚科技_AE_主合成_V03_凯文.aep",
       "relPath": "03_AE合成工程\\01_主工程文件\\新岚科技_AE_主合成_V03_凯文.aep",
       "projectId": "P202",
       "projectName": "新岚科技产品片",
-      "projectPath": "D:\\pst-rc36-tmp\\qn5\\projects\\P202_20261217_新岚科技_新岚科技产品片",
+      "projectPath": "D:\\pst-rc36-tmp\\qn7\\projects\\P202_20261217_新岚科技_新岚科技产品片",
       "engRelPath": "",
       "matchedEngineering": false,
       "kind": "AE",
       "displayName": "主合成 · V03"
     },
-    "ttlExpiryMs": 8092,
+    "ttlExpiryMs": 8192,
     "recentExistence": {
       "rows": [
         {
@@ -3066,13 +3066,13 @@
         "kind": "AE",
         "star": "main",
         "note": "备选合成",
-        "updatedAt": "2026-12-21 12:31",
+        "updatedAt": "2026-12-21 13:53",
         "noteUpdatedAt": "2026-12-15 11:00"
       },
       "beforeRows": [
         {
           "rel": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
-          "time": "12-21 12:31"
+          "time": "12-21 13:52"
         },
         {
           "rel": "04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d",
@@ -3086,7 +3086,7 @@
       "afterRows": [
         {
           "rel": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
-          "time": "12-21 12:31",
+          "time": "12-21 13:52",
           "markClass": "mark-main",
           "markTitle": "主工程"
         },
@@ -3109,7 +3109,7 @@
         {
           "rel": "03_AE合成工程\\01_主工程文件\\星河汽车_AE_主合成_V05_凯文.aep",
           "summary": "恢复后界面保存正常",
-          "time": "12-21 12:31"
+          "time": "12-21 13:52"
         },
         {
           "rel": "03_AE合成工程\\02_工程素材\\星河汽车_AE_备选合成_V01_凯文.aep",
@@ -4108,15 +4108,15 @@
     },
     "detailActionOpen": {
       "type": "engineering",
-      "path": "D:\\pst-rc36-tmp\\qn5\\projects\\P201_20261218_星河汽车_星河汽车TVC\\04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d",
-      "projectPath": "D:\\pst-rc36-tmp\\qn5\\projects\\P201_20261218_星河汽车_星河汽车TVC",
+      "path": "D:\\pst-rc36-tmp\\qn7\\projects\\P201_20261218_星河汽车_星河汽车TVC\\04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d",
+      "projectPath": "D:\\pst-rc36-tmp\\qn7\\projects\\P201_20261218_星河汽车_星河汽车TVC",
       "relPath": "04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d"
     },
     "detailActionFolder": {
       "type": "engineeringFolder",
-      "path": "D:\\pst-rc36-tmp\\qn5\\projects\\P201_20261218_星河汽车_星河汽车TVC\\04_CG三维工程\\01_三维源工程",
-      "fullPath": "D:\\pst-rc36-tmp\\qn5\\projects\\P201_20261218_星河汽车_星河汽车TVC\\04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d",
-      "projectPath": "D:\\pst-rc36-tmp\\qn5\\projects\\P201_20261218_星河汽车_星河汽车TVC",
+      "path": "D:\\pst-rc36-tmp\\qn7\\projects\\P201_20261218_星河汽车_星河汽车TVC\\04_CG三维工程\\01_三维源工程",
+      "fullPath": "D:\\pst-rc36-tmp\\qn7\\projects\\P201_20261218_星河汽车_星河汽车TVC\\04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d",
+      "projectPath": "D:\\pst-rc36-tmp\\qn7\\projects\\P201_20261218_星河汽车_星河汽车TVC",
       "relPath": "04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d"
     },
     "detailSaved": {
@@ -4125,8 +4125,8 @@
         "kind": "C4D",
         "star": "key",
         "note": "重点镜头，客户确认版\n详情追加第一行\n详情追加第二行",
-        "updatedAt": "2026-12-21 12:31",
-        "noteUpdatedAt": "2026-12-21 12:31:58"
+        "updatedAt": "2026-12-21 13:53",
+        "noteUpdatedAt": "2026-12-21 13:53:23"
       },
       "detail": {
         "open": true,
@@ -4145,10 +4145,10 @@
         "mtime": "12-19 15:20",
         "kind": "Cinema 4D · .c4d",
         "rel": "04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d",
-        "relTitle": "D:\\pst-rc36-tmp\\qn5\\projects\\P201_20261218_星河汽车_星河汽车TVC\\04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d",
+        "relTitle": "D:\\pst-rc36-tmp\\qn7\\projects\\P201_20261218_星河汽车_星河汽车TVC\\04_CG三维工程\\01_三维源工程\\星河汽车_CG_产品镜头_V03_凯文.c4d",
         "noteText": "重点镜头，客户确认版\n详情追加第一行\n详情追加第二行",
         "noteEmpty": false,
-        "noteTime": "最近更新 12-21 12:31",
+        "noteTime": "最近更新 12-21 13:53",
         "placeholder": "继续写备注…",
         "inputValue": "",
         "count": "0 / 2000",
@@ -4490,24 +4490,36 @@
         "ok": true,
         "width": 500,
         "height": 696,
+        "pixels": 348000,
         "top": 0,
         "bottom": 0,
         "left": 0,
         "right": 0,
-        "maxEdge": 0
+        "maxEdge": 0,
+        "maxAlpha": 255,
+        "nonZero": 294357,
+        "opaque": 222912,
+        "semi": 71445,
+        "transparent": 53643
       },
       "white": {
         "name": "quicknote-white-panel-light.png",
-        "bytes": 58117,
+        "bytes": 58352,
         "width": 500,
         "height": 696,
         "canvasEdgeMin": 255,
         "canvasEdgeWhere": "",
         "pngEdgeMin": 255,
+        "nonWhite": 80975,
+        "minLum": 0,
+        "pngNonWhite": 80975,
+        "pngMinLum": 0,
         "w": 500,
         "h": 696,
-        "imageBytes": 66855
+        "imageBytes": 67194
       },
+      "alphaContent": true,
+      "whiteContent": true,
       "label": "panel/light"
     },
     "whitePanelMenu_light": {
@@ -4517,24 +4529,36 @@
         "ok": true,
         "width": 500,
         "height": 696,
+        "pixels": 348000,
         "top": 0,
         "bottom": 0,
         "left": 0,
         "right": 0,
-        "maxEdge": 0
+        "maxEdge": 0,
+        "maxAlpha": 255,
+        "nonZero": 294357,
+        "opaque": 222912,
+        "semi": 71445,
+        "transparent": 53643
       },
       "white": {
         "name": "quicknote-white-panel-menu-light.png",
-        "bytes": 64982,
+        "bytes": 65236,
         "width": 500,
         "height": 696,
         "canvasEdgeMin": 255,
         "canvasEdgeWhere": "",
         "pngEdgeMin": 255,
+        "nonWhite": 86702,
+        "minLum": 0,
+        "pngNonWhite": 86702,
+        "pngMinLum": 0,
         "w": 500,
         "h": 696,
-        "imageBytes": 74412
+        "imageBytes": 74702
       },
+      "alphaContent": true,
+      "whiteContent": true,
       "label": "menu/light"
     },
     "audit_light_jade_open": {
@@ -6487,24 +6511,36 @@
         "ok": true,
         "width": 500,
         "height": 696,
+        "pixels": 348000,
         "top": 0,
         "bottom": 0,
         "left": 0,
         "right": 0,
-        "maxEdge": 0
+        "maxEdge": 0,
+        "maxAlpha": 255,
+        "nonZero": 296258,
+        "opaque": 222918,
+        "semi": 73340,
+        "transparent": 51742
       },
       "white": {
         "name": "quicknote-white-panel-dark.png",
-        "bytes": 59052,
+        "bytes": 59325,
         "width": 500,
         "height": 696,
         "canvasEdgeMin": 255,
         "canvasEdgeWhere": "",
         "pngEdgeMin": 255,
+        "nonWhite": 271279,
+        "minLum": 0,
+        "pngNonWhite": 271279,
+        "pngMinLum": 0,
         "w": 500,
         "h": 696,
-        "imageBytes": 65076
+        "imageBytes": 65377
       },
+      "alphaContent": true,
+      "whiteContent": true,
       "label": "panel/dark"
     },
     "whitePanelMenu_dark": {
@@ -6514,24 +6550,36 @@
         "ok": true,
         "width": 500,
         "height": 696,
+        "pixels": 348000,
         "top": 0,
         "bottom": 0,
         "left": 0,
         "right": 0,
-        "maxEdge": 0
+        "maxEdge": 0,
+        "maxAlpha": 255,
+        "nonZero": 296258,
+        "opaque": 222918,
+        "semi": 73340,
+        "transparent": 51742
       },
       "white": {
         "name": "quicknote-white-panel-menu-dark.png",
-        "bytes": 66765,
+        "bytes": 67059,
         "width": 500,
         "height": 696,
         "canvasEdgeMin": 255,
         "canvasEdgeWhere": "",
         "pngEdgeMin": 255,
+        "nonWhite": 271279,
+        "minLum": 0,
+        "pngNonWhite": 271279,
+        "pngMinLum": 0,
         "w": 500,
         "h": 696,
-        "imageBytes": 73218
+        "imageBytes": 73513
       },
+      "alphaContent": true,
+      "whiteContent": true,
       "label": "menu/dark"
     },
     "audit_dark_jade_open": {
@@ -10909,11 +10957,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 0,
           "left": 0,
           "right": 0,
-          "maxEdge": 0
+          "maxEdge": 0,
+          "maxAlpha": 255,
+          "nonZero": 6142,
+          "opaque": 3231,
+          "semi": 2911,
+          "transparent": 5522
         },
         "white": {
           "name": "quicknote-white-ball-helper-light.png",
@@ -10923,10 +10977,16 @@
           "canvasEdgeMin": 255,
           "canvasEdgeWhere": "",
           "pngEdgeMin": 255,
+          "nonWhite": 1659,
+          "minLum": 23,
+          "pngNonWhite": 1659,
+          "pngMinLum": 23,
           "w": 108,
           "h": 108,
           "imageBytes": 3357
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ball/helper/light"
       },
       "hover": {
@@ -10935,24 +10995,36 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 1,
           "left": 0,
           "right": 0,
-          "maxEdge": 1
+          "maxEdge": 1,
+          "maxAlpha": 255,
+          "nonZero": 7912,
+          "opaque": 3211,
+          "semi": 4701,
+          "transparent": 3752
         },
         "white": {
           "name": "quicknote-white-ball-hover-helper-light.png",
-          "bytes": 3165,
+          "bytes": 3168,
           "width": 108,
           "height": 108,
           "canvasEdgeMin": 254,
           "canvasEdgeWhere": "bottom@38",
           "pngEdgeMin": 254,
+          "nonWhite": 2680,
+          "minLum": 23,
+          "pngNonWhite": 2680,
+          "pngMinLum": 23,
           "w": 108,
           "h": 108,
-          "imageBytes": 4451
+          "imageBytes": 4453
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ballHover/helper/light"
       },
       "hoverOn": true,
@@ -10965,11 +11037,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 0,
           "left": 0,
           "right": 0,
-          "maxEdge": 0
+          "maxEdge": 0,
+          "maxAlpha": 255,
+          "nonZero": 6288,
+          "opaque": 2786,
+          "semi": 3502,
+          "transparent": 5376
         },
         "white": {
           "name": "quicknote-white-ball-nib-light.png",
@@ -10979,10 +11057,16 @@
           "canvasEdgeMin": 255,
           "canvasEdgeWhere": "",
           "pngEdgeMin": 255,
+          "nonWhite": 4547,
+          "minLum": 19,
+          "pngNonWhite": 4547,
+          "pngMinLum": 19,
           "w": 108,
           "h": 108,
           "imageBytes": 4590
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ball/nib/light"
       },
       "hover": {
@@ -10991,11 +11075,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 0,
           "left": 0,
           "right": 0,
-          "maxEdge": 0
+          "maxEdge": 0,
+          "maxAlpha": 255,
+          "nonZero": 6926,
+          "opaque": 2795,
+          "semi": 4131,
+          "transparent": 4738
         },
         "white": {
           "name": "quicknote-white-ball-hover-nib-light.png",
@@ -11005,10 +11095,16 @@
           "canvasEdgeMin": 255,
           "canvasEdgeWhere": "",
           "pngEdgeMin": 255,
+          "nonWhite": 5058,
+          "minLum": 18,
+          "pngNonWhite": 5058,
+          "pngMinLum": 18,
           "w": 108,
           "h": 108,
           "imageBytes": 5506
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ballHover/nib/light"
       },
       "hoverOn": true,
@@ -11021,11 +11117,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 0,
           "left": 0,
           "right": 0,
-          "maxEdge": 0
+          "maxEdge": 0,
+          "maxAlpha": 255,
+          "nonZero": 5544,
+          "opaque": 2748,
+          "semi": 2796,
+          "transparent": 6120
         },
         "white": {
           "name": "quicknote-white-ball-porcelain-light.png",
@@ -11035,10 +11137,16 @@
           "canvasEdgeMin": 255,
           "canvasEdgeWhere": "",
           "pngEdgeMin": 255,
+          "nonWhite": 1775,
+          "minLum": 23,
+          "pngNonWhite": 1775,
+          "pngMinLum": 23,
           "w": 108,
           "h": 108,
           "imageBytes": 4595
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ball/porcelain/light"
       },
       "hover": {
@@ -11047,11 +11155,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 1,
           "left": 0,
           "right": 0,
-          "maxEdge": 1
+          "maxEdge": 1,
+          "maxAlpha": 255,
+          "nonZero": 7212,
+          "opaque": 2730,
+          "semi": 4482,
+          "transparent": 4452
         },
         "white": {
           "name": "quicknote-white-ball-hover-porcelain-light.png",
@@ -11061,10 +11175,16 @@
           "canvasEdgeMin": 254,
           "canvasEdgeWhere": "bottom@45",
           "pngEdgeMin": 254,
+          "nonWhite": 2678,
+          "minLum": 23,
+          "pngNonWhite": 2678,
+          "pngMinLum": 23,
           "w": 108,
           "h": 108,
           "imageBytes": 5660
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ballHover/porcelain/light"
       },
       "hoverOn": true,
@@ -11077,11 +11197,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 0,
           "left": 0,
           "right": 0,
-          "maxEdge": 0
+          "maxEdge": 0,
+          "maxAlpha": 255,
+          "nonZero": 6869,
+          "opaque": 3267,
+          "semi": 3602,
+          "transparent": 4795
         },
         "white": {
           "name": "quicknote-white-ball-mark-light.png",
@@ -11091,10 +11217,16 @@
           "canvasEdgeMin": 255,
           "canvasEdgeWhere": "",
           "pngEdgeMin": 255,
+          "nonWhite": 5265,
+          "minLum": 19,
+          "pngNonWhite": 5265,
+          "pngMinLum": 19,
           "w": 108,
           "h": 108,
           "imageBytes": 3853
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ball/mark/light"
       },
       "hover": {
@@ -11103,11 +11235,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 0,
           "left": 0,
           "right": 0,
-          "maxEdge": 0
+          "maxEdge": 0,
+          "maxAlpha": 255,
+          "nonZero": 7561,
+          "opaque": 3249,
+          "semi": 4312,
+          "transparent": 4103
         },
         "white": {
           "name": "quicknote-white-ball-hover-mark-light.png",
@@ -11117,10 +11255,16 @@
           "canvasEdgeMin": 255,
           "canvasEdgeWhere": "",
           "pngEdgeMin": 255,
+          "nonWhite": 5753,
+          "minLum": 18,
+          "pngNonWhite": 5753,
+          "pngMinLum": 18,
           "w": 108,
           "h": 108,
           "imageBytes": 4859
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ballHover/mark/light"
       },
       "hoverOn": true,
@@ -11133,11 +11277,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 0,
           "left": 0,
           "right": 0,
-          "maxEdge": 0
+          "maxEdge": 0,
+          "maxAlpha": 255,
+          "nonZero": 3260,
+          "opaque": 1828,
+          "semi": 1432,
+          "transparent": 8404
         },
         "white": {
           "name": "quicknote-white-ball-ring-light.png",
@@ -11147,10 +11297,16 @@
           "canvasEdgeMin": 255,
           "canvasEdgeWhere": "",
           "pngEdgeMin": 255,
+          "nonWhite": 2940,
+          "minLum": 22,
+          "pngNonWhite": 2940,
+          "pngMinLum": 22,
           "w": 108,
           "h": 108,
           "imageBytes": 4899
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ball/ring/light"
       },
       "hover": {
@@ -11159,11 +11315,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 0,
           "left": 0,
           "right": 0,
-          "maxEdge": 0
+          "maxEdge": 0,
+          "maxAlpha": 255,
+          "nonZero": 4014,
+          "opaque": 1846,
+          "semi": 2168,
+          "transparent": 7650
         },
         "white": {
           "name": "quicknote-white-ball-hover-ring-light.png",
@@ -11173,10 +11335,16 @@
           "canvasEdgeMin": 255,
           "canvasEdgeWhere": "",
           "pngEdgeMin": 255,
+          "nonWhite": 3207,
+          "minLum": 22,
+          "pngNonWhite": 3207,
+          "pngMinLum": 22,
           "w": 108,
           "h": 108,
           "imageBytes": 5257
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ballHover/ring/light"
       },
       "hoverOn": true,
@@ -11189,11 +11357,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 0,
           "left": 0,
           "right": 0,
-          "maxEdge": 0
+          "maxEdge": 0,
+          "maxAlpha": 255,
+          "nonZero": 5291,
+          "opaque": 2614,
+          "semi": 2677,
+          "transparent": 6373
         },
         "white": {
           "name": "quicknote-white-ball-note-light.png",
@@ -11203,10 +11377,16 @@
           "canvasEdgeMin": 255,
           "canvasEdgeWhere": "",
           "pngEdgeMin": 255,
+          "nonWhite": 4030,
+          "minLum": 30,
+          "pngNonWhite": 4030,
+          "pngMinLum": 30,
           "w": 108,
           "h": 108,
           "imageBytes": 3891
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ball/note/light"
       },
       "hover": {
@@ -11215,11 +11395,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 0,
           "left": 0,
           "right": 0,
-          "maxEdge": 0
+          "maxEdge": 0,
+          "maxAlpha": 255,
+          "nonZero": 7073,
+          "opaque": 2573,
+          "semi": 4500,
+          "transparent": 4591
         },
         "white": {
           "name": "quicknote-white-ball-hover-note-light.png",
@@ -11229,10 +11415,16 @@
           "canvasEdgeMin": 255,
           "canvasEdgeWhere": "",
           "pngEdgeMin": 255,
+          "nonWhite": 5117,
+          "minLum": 30,
+          "pngNonWhite": 5117,
+          "pngMinLum": 30,
           "w": 108,
           "h": 108,
           "imageBytes": 5914
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ballHover/note/light"
       },
       "hoverOn": true,
@@ -11245,11 +11437,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 0,
           "left": 0,
           "right": 0,
-          "maxEdge": 0
+          "maxEdge": 0,
+          "maxAlpha": 255,
+          "nonZero": 7163,
+          "opaque": 3267,
+          "semi": 3896,
+          "transparent": 4501
         },
         "white": {
           "name": "quicknote-white-ball-helper-dark.png",
@@ -11259,10 +11457,16 @@
           "canvasEdgeMin": 255,
           "canvasEdgeWhere": "",
           "pngEdgeMin": 255,
+          "nonWhite": 5805,
+          "minLum": 16,
+          "pngNonWhite": 5805,
+          "pngMinLum": 16,
           "w": 108,
           "h": 108,
           "imageBytes": 3459
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ball/helper/dark"
       },
       "hover": {
@@ -11271,11 +11475,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 0,
           "left": 0,
           "right": 0,
-          "maxEdge": 0
+          "maxEdge": 0,
+          "maxAlpha": 255,
+          "nonZero": 7640,
+          "opaque": 3249,
+          "semi": 4391,
+          "transparent": 4024
         },
         "white": {
           "name": "quicknote-white-ball-hover-helper-dark.png",
@@ -11285,10 +11495,16 @@
           "canvasEdgeMin": 255,
           "canvasEdgeWhere": "",
           "pngEdgeMin": 255,
+          "nonWhite": 6224,
+          "minLum": 16,
+          "pngNonWhite": 6224,
+          "pngMinLum": 16,
           "w": 108,
           "h": 108,
           "imageBytes": 3791
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ballHover/helper/dark"
       },
       "hoverOn": true,
@@ -11301,11 +11517,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 0,
           "left": 0,
           "right": 0,
-          "maxEdge": 0
+          "maxEdge": 0,
+          "maxAlpha": 255,
+          "nonZero": 6616,
+          "opaque": 2786,
+          "semi": 3830,
+          "transparent": 5048
         },
         "white": {
           "name": "quicknote-white-ball-nib-dark.png",
@@ -11315,10 +11537,16 @@
           "canvasEdgeMin": 255,
           "canvasEdgeWhere": "",
           "pngEdgeMin": 255,
+          "nonWhite": 5173,
+          "minLum": 20,
+          "pngNonWhite": 5173,
+          "pngMinLum": 20,
           "w": 108,
           "h": 108,
           "imageBytes": 4630
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ball/nib/dark"
       },
       "hover": {
@@ -11327,11 +11555,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 1,
           "left": 0,
           "right": 0,
-          "maxEdge": 1
+          "maxEdge": 1,
+          "maxAlpha": 255,
+          "nonZero": 7622,
+          "opaque": 2795,
+          "semi": 4827,
+          "transparent": 4042
         },
         "white": {
           "name": "quicknote-white-ball-hover-nib-dark.png",
@@ -11341,10 +11575,16 @@
           "canvasEdgeMin": 254,
           "canvasEdgeWhere": "bottom@49",
           "pngEdgeMin": 254,
+          "nonWhite": 5548,
+          "minLum": 20,
+          "pngNonWhite": 5548,
+          "pngMinLum": 20,
           "w": 108,
           "h": 108,
           "imageBytes": 4921
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ballHover/nib/dark"
       },
       "hoverOn": true,
@@ -11357,11 +11597,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 0,
           "left": 0,
           "right": 0,
-          "maxEdge": 0
+          "maxEdge": 0,
+          "maxAlpha": 255,
+          "nonZero": 6616,
+          "opaque": 2786,
+          "semi": 3830,
+          "transparent": 5048
         },
         "white": {
           "name": "quicknote-white-ball-porcelain-dark.png",
@@ -11371,10 +11617,16 @@
           "canvasEdgeMin": 255,
           "canvasEdgeWhere": "",
           "pngEdgeMin": 255,
+          "nonWhite": 5092,
+          "minLum": 16,
+          "pngNonWhite": 5092,
+          "pngMinLum": 16,
           "w": 108,
           "h": 108,
           "imageBytes": 4835
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ball/porcelain/dark"
       },
       "hover": {
@@ -11383,11 +11635,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 0,
           "left": 0,
           "right": 0,
-          "maxEdge": 0
+          "maxEdge": 0,
+          "maxAlpha": 255,
+          "nonZero": 6990,
+          "opaque": 2795,
+          "semi": 4195,
+          "transparent": 4674
         },
         "white": {
           "name": "quicknote-white-ball-hover-porcelain-dark.png",
@@ -11397,10 +11655,16 @@
           "canvasEdgeMin": 255,
           "canvasEdgeWhere": "",
           "pngEdgeMin": 255,
+          "nonWhite": 5480,
+          "minLum": 16,
+          "pngNonWhite": 5480,
+          "pngMinLum": 16,
           "w": 108,
           "h": 108,
           "imageBytes": 5037
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ballHover/porcelain/dark"
       },
       "hoverOn": true,
@@ -11413,11 +11677,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 0,
           "left": 0,
           "right": 0,
-          "maxEdge": 0
+          "maxEdge": 0,
+          "maxAlpha": 255,
+          "nonZero": 7163,
+          "opaque": 3267,
+          "semi": 3896,
+          "transparent": 4501
         },
         "white": {
           "name": "quicknote-white-ball-mark-dark.png",
@@ -11427,10 +11697,16 @@
           "canvasEdgeMin": 255,
           "canvasEdgeWhere": "",
           "pngEdgeMin": 255,
+          "nonWhite": 5864,
+          "minLum": 20,
+          "pngNonWhite": 5864,
+          "pngMinLum": 20,
           "w": 108,
           "h": 108,
           "imageBytes": 3612
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ball/mark/dark"
       },
       "hover": {
@@ -11439,11 +11715,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 0,
           "left": 0,
           "right": 0,
-          "maxEdge": 0
+          "maxEdge": 0,
+          "maxAlpha": 255,
+          "nonZero": 8221,
+          "opaque": 3251,
+          "semi": 4970,
+          "transparent": 3443
         },
         "white": {
           "name": "quicknote-white-ball-hover-mark-dark.png",
@@ -11453,10 +11735,16 @@
           "canvasEdgeMin": 255,
           "canvasEdgeWhere": "",
           "pngEdgeMin": 255,
+          "nonWhite": 6312,
+          "minLum": 20,
+          "pngNonWhite": 6312,
+          "pngMinLum": 20,
           "w": 108,
           "h": 108,
           "imageBytes": 4120
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ballHover/mark/dark"
       },
       "hoverOn": true,
@@ -11469,11 +11757,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 0,
           "left": 0,
           "right": 0,
-          "maxEdge": 0
+          "maxEdge": 0,
+          "maxAlpha": 255,
+          "nonZero": 3520,
+          "opaque": 1832,
+          "semi": 1688,
+          "transparent": 8144
         },
         "white": {
           "name": "quicknote-white-ball-ring-dark.png",
@@ -11483,10 +11777,16 @@
           "canvasEdgeMin": 255,
           "canvasEdgeWhere": "",
           "pngEdgeMin": 255,
+          "nonWhite": 3086,
+          "minLum": 22,
+          "pngNonWhite": 3086,
+          "pngMinLum": 22,
           "w": 108,
           "h": 108,
           "imageBytes": 4876
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ball/ring/dark"
       },
       "hover": {
@@ -11495,11 +11795,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 0,
           "left": 0,
           "right": 0,
-          "maxEdge": 0
+          "maxEdge": 0,
+          "maxAlpha": 255,
+          "nonZero": 5605,
+          "opaque": 1852,
+          "semi": 3753,
+          "transparent": 6059
         },
         "white": {
           "name": "quicknote-white-ball-hover-ring-dark.png",
@@ -11509,10 +11815,16 @@
           "canvasEdgeMin": 255,
           "canvasEdgeWhere": "",
           "pngEdgeMin": 255,
+          "nonWhite": 3959,
+          "minLum": 22,
+          "pngNonWhite": 3959,
+          "pngMinLum": 22,
           "w": 108,
           "h": 108,
           "imageBytes": 5720
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ballHover/ring/dark"
       },
       "hoverOn": true,
@@ -11525,11 +11837,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 0,
           "left": 0,
           "right": 0,
-          "maxEdge": 0
+          "maxEdge": 0,
+          "maxAlpha": 255,
+          "nonZero": 6789,
+          "opaque": 2615,
+          "semi": 4174,
+          "transparent": 4875
         },
         "white": {
           "name": "quicknote-white-ball-note-dark.png",
@@ -11539,10 +11857,16 @@
           "canvasEdgeMin": 255,
           "canvasEdgeWhere": "",
           "pngEdgeMin": 255,
+          "nonWhite": 5303,
+          "minLum": 30,
+          "pngNonWhite": 5303,
+          "pngMinLum": 30,
           "w": 108,
           "h": 108,
           "imageBytes": 3214
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ball/note/dark"
       },
       "hover": {
@@ -11551,11 +11875,17 @@
           "ok": true,
           "width": 108,
           "height": 108,
+          "pixels": 11664,
           "top": 0,
           "bottom": 0,
           "left": 0,
           "right": 0,
-          "maxEdge": 0
+          "maxEdge": 0,
+          "maxAlpha": 255,
+          "nonZero": 6810,
+          "opaque": 2577,
+          "semi": 4233,
+          "transparent": 4854
         },
         "white": {
           "name": "quicknote-white-ball-hover-note-dark.png",
@@ -11565,10 +11895,16 @@
           "canvasEdgeMin": 255,
           "canvasEdgeWhere": "",
           "pngEdgeMin": 255,
+          "nonWhite": 5370,
+          "minLum": 30,
+          "pngNonWhite": 5370,
+          "pngMinLum": 30,
           "w": 108,
           "h": 108,
           "imageBytes": 3457
         },
+        "alphaContent": true,
+        "whiteContent": true,
         "label": "ballHover/note/dark"
       },
       "hoverOn": true,
@@ -11576,7 +11912,7 @@
     },
     "ballStyles": {
       "light-helper": {
-        "switchMs": 48,
+        "switchMs": 42,
         "ball": {
           "style": "helper",
           "theme": "light",
@@ -11637,7 +11973,7 @@
         }
       },
       "light-nib": {
-        "switchMs": 85,
+        "switchMs": 60,
         "ball": {
           "style": "nib",
           "theme": "light",
@@ -11698,7 +12034,7 @@
         }
       },
       "light-porcelain": {
-        "switchMs": 61,
+        "switchMs": 58,
         "ball": {
           "style": "porcelain",
           "theme": "light",
@@ -11759,7 +12095,7 @@
         }
       },
       "light-mark": {
-        "switchMs": 42,
+        "switchMs": 40,
         "ball": {
           "style": "mark",
           "theme": "light",
@@ -11820,7 +12156,7 @@
         }
       },
       "light-ring": {
-        "switchMs": 38,
+        "switchMs": 53,
         "ball": {
           "style": "ring",
           "theme": "light",
@@ -11881,7 +12217,7 @@
         }
       },
       "light-note": {
-        "switchMs": 65,
+        "switchMs": 67,
         "ball": {
           "style": "note",
           "theme": "light",
@@ -11942,7 +12278,7 @@
         }
       },
       "dark-helper": {
-        "switchMs": 47,
+        "switchMs": 61,
         "ball": {
           "style": "helper",
           "theme": "dark",
@@ -12003,7 +12339,7 @@
         }
       },
       "dark-nib": {
-        "switchMs": 65,
+        "switchMs": 53,
         "ball": {
           "style": "nib",
           "theme": "dark",
@@ -12064,7 +12400,7 @@
         }
       },
       "dark-porcelain": {
-        "switchMs": 45,
+        "switchMs": 51,
         "ball": {
           "style": "porcelain",
           "theme": "dark",
@@ -12125,7 +12461,7 @@
         }
       },
       "dark-mark": {
-        "switchMs": 59,
+        "switchMs": 69,
         "ball": {
           "style": "mark",
           "theme": "dark",
@@ -12186,7 +12522,7 @@
         }
       },
       "dark-ring": {
-        "switchMs": 60,
+        "switchMs": 66,
         "ball": {
           "style": "ring",
           "theme": "dark",
@@ -12247,7 +12583,7 @@
         }
       },
       "dark-note": {
-        "switchMs": 75,
+        "switchMs": 64,
         "ball": {
           "style": "note",
           "theme": "dark",
@@ -12309,5 +12645,5 @@
       }
     }
   },
-  "finishedAt": "2026-12-21T04:33:09.393Z"
+  "finishedAt": "2026-12-21T05:54:34.332Z"
 }

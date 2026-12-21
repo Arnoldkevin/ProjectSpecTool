@@ -1,7 +1,7 @@
 {
   "pass": true,
   "testRootSafety": {
-    "base": "D:\\pst-rc36-tmp\\rc23full",
+    "base": "D:\\pst-rc36-tmp\\rc23full3",
     "checked": 20,
     "unsafe": 0
   },
@@ -9,8 +9,8 @@
     "write": {
       "exitOk": true,
       "status": 0,
-      "total": 353,
-      "passed": 353,
+      "total": 354,
+      "passed": 354,
       "failed": []
     },
     "persist": {
@@ -79,13 +79,13 @@
     "ledger": {
       "exitOk": true,
       "status": 0,
-      "total": 146,
-      "passed": 146,
+      "total": 165,
+      "passed": 165,
       "failed": []
     }
   },
-  "checksTotal": 773,
-  "checksPassed": 773,
+  "checksTotal": 793,
+  "checksPassed": 793,
   "realProjectRoot": {
     "before": {
       "root": "D:\\Project\\2026",
@@ -106,6 +106,6 @@
     "after": 9,
     "unchanged": true
   },
-  "tempBase": "D:\\pst-rc36-tmp\\rc23full",
-  "finishedAt": "2026-12-21T04:35:46.228Z"
+  "tempBase": "D:\\pst-rc36-tmp\\rc23full3",
+  "finishedAt": "2026-12-21T05:50:12.193Z"
 }
