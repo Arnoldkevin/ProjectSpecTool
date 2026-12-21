@@ -883,6 +883,11 @@
     var _qnStatusLastAt = 0;
     var _qnStatusHeartbeatMs = 8000;
     var _qnConfigCheck = null;
+    // 未保存新工程识别：同一次面板会话内给未保存文档一个稳定 docId，保存成功后沿用同一 docId 供桌面端迁移待迁移备注
+    var _qnStatusDocId = "";
+    var _qnStatusDocSeq = 0;
+    var _qnStatusDocKey = null;
+    var _qnStatusProjectProvider = null;
 
     function getStatusDir() {
         var cfgPath = getGlobalConfigPath();
@@ -903,22 +908,102 @@
         return "";
     }
 
-    function writeEngineeringStatus(targetPath) {
+    function _qnHasOpenProject() {
+        try { return !!(app.project); } catch (eHasProj) { return false; }
+    }
+
+    function _qnNewDocId() {
+        _qnStatusDocSeq += 1;
+        return "ae-" + (new Date()).getTime().toString(36) + "-" + _qnStatusDocSeq;
+    }
+
+    // docId 规则：未保存文档首次上报生成，心跳保持；未保存 -> 保存成功沿用同一 docId；切到其他已保存文件/其他未保存文档重新生成
+    function getStatusDocId(filePath) {
+        var fpKey = filePath ? normalizePath(filePath).toLowerCase() : "";
+        if (!fpKey) {
+            if (_qnStatusDocKey === null || _qnStatusDocKey !== "") {
+                _qnStatusDocId = _qnNewDocId();
+                _qnStatusDocKey = "";
+            }
+            return _qnStatusDocId;
+        }
+        var savedKey = "file:" + fpKey;
+        if (!_qnStatusDocId) _qnStatusDocId = _qnNewDocId();
+        if (_qnStatusDocKey === null) {
+            _qnStatusDocKey = savedKey;
+        } else if (_qnStatusDocKey !== savedKey) {
+            // 未保存 -> 保存成功（_qnStatusDocKey 为空）沿用 docId；已保存 -> 另一已保存文件则重新生成
+            if (_qnStatusDocKey !== "") {
+                _qnStatusDocId = _qnNewDocId();
+            }
+            _qnStatusDocKey = savedKey;
+        }
+        return _qnStatusDocId;
+    }
+
+    function _qnResetStatusDocIdentity() {
+        _qnStatusDocId = "";
+        _qnStatusDocKey = null;
+    }
+
+    function getUnsavedDocTitle() {
+        try {
+            if (app.project && app.project.name && typeof app.project.name === "string" && trimStr(app.project.name)) {
+                return String(app.project.name);
+            }
+        } catch (eDocTitle) {}
+        return "无标题项目";
+    }
+
+    function getStatusProjectInfo() {
+        try {
+            if (typeof _qnStatusProjectProvider === "function") {
+                var info = _qnStatusProjectProvider();
+                if (info && info.path) return { path: String(info.path), name: String(info.name || "") };
+            }
+        } catch (eProjInfo) {}
+        return { path: "", name: "" };
+    }
+
+    // targetPath 非空写正常已保存状态；unsavedInfo 存在写未保存新工程状态（filePath 为空、unsaved:true）；
+    // 两者都没有则删除状态文件（无工程/面板关闭）。
+    function writeEngineeringStatus(targetPath, unsavedInfo) {
         var statusPath = getStatusFilePath();
         if (!statusPath) return false;
         try {
-            if (!targetPath) {
+            if (!targetPath && !unsavedInfo) {
                 var oldFile = new File(statusPath);
                 if (oldFile.exists) oldFile.remove();
                 return true;
             }
             var now = new Date();
-            var payload = "{\n" +
-                "  \"host\": \"ae\",\n" +
-                "  \"filePath\": \"" + jsonEscape(targetPath) + "\",\n" +
-                "  \"updatedAt\": \"" + getDateTimeSecStr(now) + "\",\n" +
-                "  \"updatedAtMs\": " + now.getTime() + "\n" +
-                "}\n";
+            var payload;
+            if (unsavedInfo) {
+                payload = "{\n" +
+                    "  \"host\": \"ae\",\n" +
+                    "  \"filePath\": \"\",\n" +
+                    "  \"unsaved\": true,\n" +
+                    "  \"title\": \"" + jsonEscape(unsavedInfo.title || "无标题项目") + "\",\n" +
+                    "  \"projectPath\": \"" + jsonEscape(unsavedInfo.projectPath || "") + "\",\n" +
+                    "  \"projectName\": \"" + jsonEscape(unsavedInfo.projectName || "") + "\",\n" +
+                    "  \"docId\": \"" + jsonEscape(unsavedInfo.docId || "") + "\",\n" +
+                    "  \"updatedAt\": \"" + getDateTimeSecStr(now) + "\",\n" +
+                    "  \"updatedAtMs\": " + now.getTime() + "\n" +
+                    "}\n";
+            } else {
+                var pinfo = getStatusProjectInfo();
+                var docId = _qnStatusDocId || getStatusDocId(targetPath);
+                payload = "{\n" +
+                    "  \"host\": \"ae\",\n" +
+                    "  \"filePath\": \"" + jsonEscape(targetPath) + "\",\n" +
+                    "  \"unsaved\": false,\n" +
+                    "  \"projectPath\": \"" + jsonEscape(pinfo.path || "") + "\",\n" +
+                    "  \"projectName\": \"" + jsonEscape(pinfo.name || "") + "\",\n" +
+                    "  \"docId\": \"" + jsonEscape(docId) + "\",\n" +
+                    "  \"updatedAt\": \"" + getDateTimeSecStr(now) + "\",\n" +
+                    "  \"updatedAtMs\": " + now.getTime() + "\n" +
+                    "}\n";
+            }
             writeTextFile(statusPath, payload);
             return true;
         } catch (e) {
@@ -927,12 +1012,38 @@
     }
 
     function reportCurrentEngineering(force) {
-        var fp = getActiveAepFsPath();
         var now = (new Date()).getTime();
-        if (!force && _qnStatusReported && fp === _qnStatusLastPath && (now - _qnStatusLastAt) < _qnStatusHeartbeatMs) return;
-        writeEngineeringStatus(fp);
+        if (!_qnHasOpenProject()) {
+            // 无打开的工程（未打开项目/已关闭文档）：沿用旧行为清除状态文件，并重置文档身份
+            writeEngineeringStatus("");
+            _qnResetStatusDocIdentity();
+            _qnStatusReported = true;
+            _qnStatusLastPath = "";
+            _qnStatusLastAt = now;
+            return;
+        }
+        var fp = getActiveAepFsPath();
+        var pinfo = getStatusProjectInfo();
+        var projPath = pinfo.path || "";
+        var projName = pinfo.name || "";
+        var docId = getStatusDocId(fp);
+        var title = fp ? "" : getUnsavedDocTitle();
+        var sig = fp
+            ? ("file|" + normalizePath(fp).toLowerCase() + "|" + docId + "|" + normalizePath(projPath).toLowerCase() + "|" + projName)
+            : ("unsaved|" + docId + "|" + title + "|" + normalizePath(projPath).toLowerCase() + "|" + projName);
+        if (!force && _qnStatusReported && sig === _qnStatusLastPath && (now - _qnStatusLastAt) < _qnStatusHeartbeatMs) return;
+        if (fp) {
+            writeEngineeringStatus(fp);
+        } else {
+            writeEngineeringStatus("", {
+                title: title || "无标题项目",
+                projectPath: projPath,
+                projectName: projName,
+                docId: docId
+            });
+        }
         _qnStatusReported = true;
-        _qnStatusLastPath = fp;
+        _qnStatusLastPath = sig;
         _qnStatusLastAt = now;
     }
 
@@ -968,6 +1079,7 @@
         _qnStatusReported = false;
         _qnStatusLastPath = null;
         _qnStatusLastAt = 0;
+        _qnResetStatusDocIdentity();
         try { delete $.global.__pstQnStatusTick; } catch (e) {}
         if (clearFile) {
             try { writeEngineeringStatus(""); } catch (e) {}
@@ -1690,6 +1802,12 @@
             return projects[ddProj.selection.index - 1];
         }
 
+        // 状态上报读取当前下拉选中的项目，供桌面端把未保存新工程归入对应项目
+        _qnStatusProjectProvider = function () {
+            var sp = getSelectedProject();
+            return sp ? { path: sp.path, name: sp.name } : null;
+        };
+
         // 当前打开文档在指定项目下的备注相对路径。
         // 根目录切换重映射时，物理文档仍在旧根项目里：按物理文档所属项目根计算相对路径，
         // 这样写入新根项目 .project_notes.json 的 key 与新根目录结构一致，不会写成旧根绝对路径的孤立条目。
@@ -2387,6 +2505,7 @@
                     lastSyncedAepPath = curKey;
                 }
                 refreshCurrentDocBadge();
+                try { reportCurrentEngineering(true); } catch (eStatusResolve1) {}
                 return projects[idx];
             }
             // 当前工程未保存或不在受管项目内：若刚从别的文档切到新（未保存）工程，也要重置旧文档手填名
@@ -2403,6 +2522,7 @@
                 detectManualFieldEdits();
             }
             refreshCurrentDocBadge();
+            try { reportCurrentEngineering(true); } catch (eStatusResolve2) {}
             return getSelectedProject();
         }
 
@@ -2601,6 +2721,7 @@
                 setStatus("当前未选定项目");
             }
             refreshCurrentDocBadge();
+            try { reportCurrentEngineering(true); } catch (eStatusDd) {}
         };
 
         btnRefresh.onClick = refreshState;
@@ -2705,41 +2826,64 @@
 
         function promptNameDialog(titleText, labelText, initialName, hintText, computeInfo, okText) {
             var out = { ok: false, name: initialName, targetPath: "" };
-            var dlg = new Window("dialog", titleText);
-            dlg.orientation = "column";
-            dlg.alignChildren = ["fill", "top"];
-            dlg.margins = 14;
-            dlg.spacing = 8;
-            dlg.preferredSize.width = 520;
+            var dlg = null;
+            var etName = null;
+            var txtFile = null;
+            var txtDir = null;
+            var txtWarn = null;
+            var btnOk = null;
+            var btnCancel = null;
+            try {
+                dlg = new Window("dialog", titleText);
+                dlg.orientation = "column";
+                dlg.alignChildren = ["fill", "top"];
+                dlg.margins = 14;
+                dlg.spacing = 8;
+                dlg.preferredSize.width = 520;
 
-            var rowName = dlg.add("group");
-            rowName.orientation = "row";
-            rowName.alignChildren = ["left", "center"];
-            rowName.add("statictext", undefined, labelText || "名称：").preferredSize.width = 56;
-            var etName = rowName.add("edittext", undefined, initialName);
-            etName.preferredSize.width = 330;
-            etName.alignment = ["fill", "center"];
+                var rowName = dlg.add("group");
+                rowName.orientation = "row";
+                rowName.alignChildren = ["left", "center"];
+                rowName.add("statictext", undefined, labelText || "名称：").preferredSize.width = 56;
+                etName = rowName.add("edittext", undefined, initialName);
+                etName.preferredSize.width = 330;
+                etName.alignment = ["fill", "center"];
 
-            var txtFile = dlg.add("statictext", undefined, "", { multiline: true });
-            txtFile.preferredSize.width = 480;
-            txtFile.preferredSize.height = 34;
-            var txtDir = dlg.add("statictext", undefined, "", { multiline: true });
-            txtDir.preferredSize.width = 480;
-            txtDir.preferredSize.height = 34;
-            var txtWarn = dlg.add("statictext", undefined, "");
-            var txtHint = dlg.add("statictext", undefined, hintText || "", { multiline: true });
-            txtHint.preferredSize.width = 480;
+                txtFile = dlg.add("statictext", undefined, "", { multiline: true });
+                txtFile.preferredSize.width = 480;
+                txtFile.preferredSize.height = 34;
+                txtDir = dlg.add("statictext", undefined, "", { multiline: true });
+                txtDir.preferredSize.width = 480;
+                txtDir.preferredSize.height = 34;
+                txtWarn = dlg.add("statictext", undefined, "");
+                var txtHint = dlg.add("statictext", undefined, hintText || "", { multiline: true });
+                txtHint.preferredSize.width = 480;
 
-            var rowBtn = dlg.add("group");
-            rowBtn.alignment = ["right", "center"];
-            var btnOk = rowBtn.add("button", undefined, okText || "确定");
-            var btnCancel = rowBtn.add("button", undefined, "取消");
+                var rowBtn = dlg.add("group");
+                rowBtn.alignment = ["right", "center"];
+                btnOk = rowBtn.add("button", undefined, okText || "确定");
+                btnCancel = rowBtn.add("button", undefined, "取消");
+            } catch (eDlgCreate) {
+                try { if (dlg) dlg.close(0); } catch (eDlgClose) {}
+                throw new Error("无法打开命名窗口：" + (eDlgCreate && eDlgCreate.message ? eDlgCreate.message : eDlgCreate));
+            }
+
+            function showPreviewError(err) {
+                try { txtFile.text = "预览生成失败：" + (err && err.message ? err.message : err); } catch (eTxt1) {}
+                try { txtDir.text = ""; } catch (eTxt2) {}
+                try { txtWarn.text = ""; } catch (eTxt3) {}
+            }
 
             function refresh() {
-                var info = computeInfo(etName.text);
-                txtFile.text = "文件名：" + info.fileName;
-                txtDir.text = "目录：" + info.dir;
-                txtWarn.text = info.exists ? "⚠ 目标文件已存在，继续会覆盖原文件" : "";
+                try {
+                    var info = computeInfo(etName.text);
+                    txtFile.text = "文件名：" + info.fileName;
+                    txtDir.text = "目录：" + info.dir;
+                    txtWarn.text = info.exists ? "⚠ 目标文件已存在，继续会覆盖原文件" : "";
+                } catch (eRefresh) {
+                    // 预览计算失败时在预览区显示原因，对话框仍可继续（确定时重算）或取消
+                    showPreviewError(eRefresh);
+                }
             }
 
             var dialogClosed = false;
@@ -2763,7 +2907,8 @@
                 } catch (eOk) {
                     dialogClosed = false;
                     try { btnOk.enabled = true; } catch (eBtnOk2) {}
-                    throw eOk;
+                    // 计算失败不关闭窗口：在预览区显示错误，用户可修改后重试或取消
+                    showPreviewError(eOk);
                 }
             };
             btnCancel.onClick = function () {
@@ -2771,39 +2916,44 @@
                 dialogClosed = true;
                 dlg.close(0);
             };
-            refresh();
-            dlg.center();
+            try { refresh(); } catch (eRefresh0) {}
+            try { dlg.center(); } catch (eCenter) {}
+            try { if (typeof dlg.front === "function") dlg.front(); } catch (eFront) {}
+            // show() 抛错交由 saveAep / queueRender 的统一 catch 处理
             dlg.show();
             return out.ok ? out : null;
         }
 
         function saveAep(mode) {
-            if (actionBusy) return;
-            var p = resolveProjectForAction();
-            if (!p) {
-                setFeedback("error", "【保存失败】请先在上方选择一个项目");
-                alert("请先在上方选择一个项目！");
+            if (actionBusy) {
+                setFeedback("info", "【保存工程】正在处理上一次操作，请稍候再试；若长时间无响应请重开面板");
                 return;
             }
-            var prefix = sanitizeName(etPrefix.text) || "项目";
-            var author = sanitizeName(etAuthor.text) || "未署名";
-            var modeLabels = {
-                minor: "小版本 (+0.1)",
-                major: "正式版 (V+1)",
-                vf: "最终版 (VF)",
-                draft: "测试草稿"
-            };
-            var modeLbl = modeLabels[mode] || mode;
-            var curDetObj = resolveCurrentProjectDetection(loadGlobalConfig());
-            var curDetected = curDetObj ? curDetObj.path : "";
-            var inProj = Boolean(curDetected && normalizePath(curDetected).toLowerCase() === normalizePath(p.path).toLowerCase());
-            var hint = getEngineeringNamingMode() === "simple"
-                ? "简洁命名：内容名_MMDD（同一天同一内容名自动递增 _2、_3…，不会覆盖已有文件）。"
-                : "版本号由保存按钮自动计算，不需要写进工程名。";
-            if (!inProj) hint = "当前工程尚未保存或不在所选项目内，保存后会归入【" + p.name + "】。\n" + hint;
-
             setActionBusy(true);
             try {
+                var p = resolveProjectForAction();
+                if (!p) {
+                    setFeedback("error", "【保存失败】请先在上方选择一个项目");
+                    alert("请先在上方选择一个项目！");
+                    return;
+                }
+                var prefix = sanitizeName(etPrefix.text) || "项目";
+                var author = sanitizeName(etAuthor.text) || "未署名";
+                var modeLabels = {
+                    minor: "小版本 (+0.1)",
+                    major: "正式版 (V+1)",
+                    vf: "最终版 (VF)",
+                    draft: "测试草稿"
+                };
+                var modeLbl = modeLabels[mode] || mode;
+                var curDetObj = resolveCurrentProjectDetection(loadGlobalConfig());
+                var curDetected = curDetObj ? curDetObj.path : "";
+                var inProj = Boolean(curDetected && normalizePath(curDetected).toLowerCase() === normalizePath(p.path).toLowerCase());
+                var hint = getEngineeringNamingMode() === "simple"
+                    ? "简洁命名：内容名_MMDD（同一天同一内容名自动递增 _2、_3…，不会覆盖已有文件）。"
+                    : "版本号由保存按钮自动计算，不需要写进工程名。";
+                if (!inProj) hint = "当前工程尚未保存或不在所选项目内，保存后会归入【" + p.name + "】。\n" + hint;
+
                 // 短时间（60 秒）内对同一工程再次点保存：先确认，避免“以为没保存又点一次”生成多余版本
                 var saveDocKey = currentAepPathKey();
                 var nowMs = new Date().getTime();
@@ -2824,7 +2974,6 @@
                     try { goOn = confirm(recentMsg); } catch (eRecent) { goOn = false; }
                     if (!goOn) {
                         setFeedback("info", "【提示】已取消再次保存（刚才已保存：" + lastSaveInfo.fileName + "）");
-                        setActionBusy(false);
                         return;
                     }
                 }
@@ -2838,10 +2987,10 @@
                 } catch (eCfg) {
                     setFeedback("error", "【保存失败】无法写入配置\n" + (eCfg && eCfg.message ? eCfg.message : eCfg));
                     alert(eCfg && eCfg.message ? eCfg.message : String(eCfg));
-                    setActionBusy(false);
                     return;
                 }
 
+                setFeedback("info", "【保存工程】请在弹出的命名窗口确认文件名与目录（确认后才会写入磁盘）");
                 var chosen = promptNameDialog("保存工程 · " + modeLbl, "工程名：", trimStr(etModule.text) || "主合成", hint, function (nm) {
                     var clean = sanitizeName(nm) || "主合成";
                     var stored = getEngineeringNamingMode() === "simple"
@@ -2858,7 +3007,7 @@
                     };
                 }, "保存");
                 if (!chosen) {
-                    setActionBusy(false);
+                    setFeedback("info", "【已取消】未保存工程");
                     return;
                 }
 
@@ -2887,13 +3036,11 @@
                 } catch (eSave) {
                     setFeedback("error", "【保存失败】" + chosenFileName + "\n" + (eSave && eSave.message ? eSave.message : eSave));
                     alert("保存失败：\n" + (eSave && eSave.message ? eSave.message : String(eSave)));
-                    setActionBusy(false);
                     return;
                 }
                 if (!outFile.exists) {
                     setFeedback("error", "【保存失败】保存后未找到目标文件\n" + chosenFileName + "\n目录：" + (dirLabel || "（未知目录）"));
                     alert("保存失败：保存后未找到目标文件，请检查磁盘空间或写入权限。\n" + toWinSlash(outFile.fsName));
-                    setActionBusy(false);
                     return;
                 }
                 try {
@@ -2936,11 +3083,11 @@
                     path: outFile.fsName,
                     mode: mode
                 };
-                setActionBusy(false);
             } catch (eOuter) {
-                setActionBusy(false);
                 setFeedback("error", "【保存失败】\n" + (eOuter && eOuter.message ? eOuter.message : eOuter));
                 alert("保存失败：\n" + (eOuter && eOuter.message ? eOuter.message : String(eOuter)));
+            } finally {
+                setActionBusy(false);
             }
         }
 
@@ -2979,22 +3126,24 @@
         etAuthor.onChanging = function () { updateNamePreview(); };
 
         function queueRender(mode) {
-            if (actionBusy) return;
-            var p = resolveProjectForAction();
-            if (!p) {
-                setFeedback("error", "【输出失败】请先在上方选择一个项目");
-                alert("请先在上方选择一个项目！");
+            if (actionBusy) {
+                setFeedback("info", "【输出】正在处理上一次操作，请稍候再试；若长时间无响应请重开面板");
                 return;
             }
-            var comp = app.project.activeItem;
-            if (!(comp instanceof CompItem)) {
-                setFeedback("error", "【输出失败】请先打开或选中要渲染的合成(Comp)");
-                alert("请先打开或选中要渲染的合成(Comp)！");
-                return;
-            }
-
             setActionBusy(true);
             try {
+                var p = resolveProjectForAction();
+                if (!p) {
+                    setFeedback("error", "【输出失败】请先在上方选择一个项目");
+                    alert("请先在上方选择一个项目！");
+                    return;
+                }
+                var comp = app.project.activeItem;
+                if (!(comp instanceof CompItem)) {
+                    setFeedback("error", "【输出失败】请先打开或选中要渲染的合成(Comp)");
+                    alert("请先打开或选中要渲染的合成(Comp)！");
+                    return;
+                }
                 detectManualFieldEdits();
                 if (app.project && app.project.file) {
                     try { syncCurrentNoteBeforeAction(p, getCurrentAepRelInProject(p.path), false); } catch (eSyncRen) {}
@@ -3080,6 +3229,7 @@
                 var renderHint = getOutputNamingMode() === "simple"
                     ? "简洁命名：内容名_MMDD（同一天同一内容名自动递增 _2、_3…，不覆盖已有文件）；扩展名以 AE 输出模块为准。"
                     : "输出文件名会自动拼接日期、序号、分辨率；扩展名以 AE 输出模块为准。";
+                setFeedback("info", "【输出命名】请在弹出的命名窗口确认输出目录与文件名（确认后才会写入渲染队列）");
                 var rInfo = promptNameDialog(
                     "输出命名 · " + (renderModeLabels[mode] || mode),
                     "渲染名：",
@@ -3089,7 +3239,7 @@
                     "写入队列"
                 );
                 if (!rInfo) {
-                    setActionBusy(false);
+                    setFeedback("info", "【已取消】未加入渲染队列");
                     return;
                 }
                 setFieldRenderNoEvent(rInfo.name);
@@ -3108,7 +3258,6 @@
                     if (!folderObj.create()) {
                         setFeedback("error", "【输出失败】无法创建目录\n" + toWinSlash(targetDir));
                         alert("无法创建目录：\n" + targetDir + "\n请确认 AE【编辑 -> 首选项 -> 脚本和表达式 -> 允许脚本写入文件和访问网络】已勾选。");
-                        setActionBusy(false);
                         return;
                     }
                 }
@@ -3198,11 +3347,11 @@
                     alert("提示：AE 2025/2026 脚本接口写入中文路径会被系统替换成下划线。\n\n已自动把正确路径和规范文件名复制到你的剪贴板：\n" + nativeFsPath + "\n\n请在下方渲染队列点一下蓝色的【输出到】，直接按 Ctrl+V 粘贴并回车即可。");
                 }
                 refreshCurrentDocBadge();
-                setActionBusy(false);
             } catch (eOuterRen) {
-                setActionBusy(false);
                 setFeedback("error", "【输出失败】\n" + (eOuterRen && eOuterRen.message ? eOuterRen.message : eOuterRen));
                 alert("输出失败：\n" + (eOuterRen && eOuterRen.message ? eOuterRen.message : String(eOuterRen)));
+            } finally {
+                setActionBusy(false);
             }
         }
 

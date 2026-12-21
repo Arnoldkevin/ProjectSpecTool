@@ -313,6 +313,33 @@ try {
   vm1.test.reportCurrentEngineering(true);
   check(fs.existsSync(statusPath), 'AE 重新有工程后恢复上报');
 
+  // unsaved new project: keep status file with unsaved:true + stable docId across heartbeat/save
+  const savedDocIdA = JSON.parse(fs.readFileSync(statusPath, 'utf8')).docId;
+  vm1.projectState.file = null;
+  delete vm1.projectState.name;
+  vm1.test.reportCurrentEngineering(true);
+  check(fs.existsSync(statusPath), 'AE 未保存新工程保留状态文件');
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  check(st.host === 'ae' && st.unsaved === true && st.filePath === '', 'AE 未保存状态包含 unsaved:true 且 filePath 为空', st);
+  check(st.title === '无标题项目', 'AE 未保存无项目名时标题回退无标题项目', st.title);
+  check(path.resolve(st.projectPath) === path.resolve(PROJECT) && st.projectName === path.basename(PROJECT), 'AE 未保存状态上报选中项目路径与名称', st);
+  const unsavedDocId = st.docId;
+  check(typeof unsavedDocId === 'string' && unsavedDocId.length > 0 && unsavedDocId !== savedDocIdA, 'AE 未保存新工程生成新 docId', { unsavedDocId, savedDocIdA });
+  vm1.projectState.name = '未命名测试工程';
+  runTask(vm1, vm1.tasks[vm1.tasks.length - 1]);
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  check(st.unsaved === true && st.title === '未命名测试工程' && st.docId === unsavedDocId, 'AE 心跳刷新未保存状态标题并保持 docId', st);
+  vm1.projectState.file = new FileStub(AEP_A);
+  vm1.test.reportCurrentEngineering(true);
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  check(st.unsaved === false && path.resolve(st.filePath) === path.resolve(AEP_A) && st.docId === unsavedDocId, 'AE 未保存保存成功后写正常状态并沿用 docId', st);
+  vm1.projectState.file = new FileStub(AEP_B);
+  vm1.test.reportCurrentEngineering(true);
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  check(path.resolve(st.filePath) === path.resolve(AEP_B) && st.docId && st.docId !== unsavedDocId, 'AE 切到另一已保存工程重新生成 docId', st);
+  vm1.projectState.file = new FileStub(AEP_A);
+  vm1.test.reportCurrentEngineering(true);
+
   // close cleanup stops heartbeat and removes status (pending old task is ignored)
   const pending = vm1.tasks[vm1.tasks.length - 1];
   const beforeCloseTasks = vm1.tasks.length;

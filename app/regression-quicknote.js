@@ -298,6 +298,52 @@ async function runRegression(ctx) {
   function clearStatuses() {
     ['ae', 'c4d', 'blender'].forEach(removeStatus);
   }
+  function writeUnsavedStatus(host, fields, ts) {
+    const t = ts == null ? Date.now() : Number(ts);
+    const f = fields || {};
+    if (!statusDir) throw new Error('PST_QUICKNOTE_STATUS_DIR 未设置');
+    fs.mkdirSync(statusDir, { recursive: true });
+    fs.writeFileSync(path.join(statusDir, 'current_engineering_' + host + '.json'), JSON.stringify({
+      host,
+      filePath: '',
+      unsaved: true,
+      title: f.title || '无标题项目',
+      projectPath: f.projectPath || '',
+      projectName: f.projectName || '',
+      docId: f.docId || '',
+      updatedAt: new Date(t).toISOString(),
+      updatedAtMs: t
+    }, null, 2) + '\n', 'utf8');
+  }
+  function writeSavedStatusWithDoc(host, filePath, fields, ts) {
+    const t = ts == null ? Date.now() : Number(ts);
+    const f = fields || {};
+    if (!statusDir) throw new Error('PST_QUICKNOTE_STATUS_DIR 未设置');
+    fs.mkdirSync(statusDir, { recursive: true });
+    const obj = {
+      host,
+      filePath,
+      unsaved: false,
+      updatedAt: new Date(t).toISOString(),
+      updatedAtMs: t
+    };
+    if (f.docId) obj.docId = f.docId;
+    if (f.title) obj.title = f.title;
+    if (f.projectPath) obj.projectPath = f.projectPath;
+    if (f.projectName) obj.projectName = f.projectName;
+    fs.writeFileSync(path.join(statusDir, 'current_engineering_' + host + '.json'), JSON.stringify(obj, null, 2) + '\n', 'utf8');
+  }
+  function pendingNotesFilePath() {
+    const ud = String(process.env.PST_USER_DATA || '').trim();
+    if (!ud) throw new Error('PST_USER_DATA 未设置');
+    return path.join(ud, 'pending_unsaved_notes.json');
+  }
+  function readPendingStore() {
+    const p = pendingNotesFilePath();
+    if (!fs.existsSync(p)) return { version: 1, items: [] };
+    const obj = JSON.parse(fs.readFileSync(p, 'utf8'));
+    return { version: obj.version || 1, items: Array.isArray(obj.items) ? obj.items : [] };
+  }
   async function captureBallPng(name) {
     const w = ballWindow();
     await sleep(160);
@@ -1924,6 +1970,227 @@ async function runRegression(ctx) {
       const dom = await grabDom();
       check(elapsed >= 6500 && dom.currentClass.indexOf('is-none') >= 0 && dom.currentText === '未检测到当前打开的工程', '上报心跳超时（TTL）后按「未检测到」处理', JSON.stringify({ elapsed }));
       check(dom.targetValue === '', '超时后默认目标随之清空（不默认最近备注工程）', dom.targetValue);
+    }
+
+    /* ---------- 未保存新工程：状态展示 / 悬浮球 / 速记待迁移 / 保存后迁移 / TTL ---------- */
+    {
+      clearStatuses();
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'none', '未保存用例前置：未检测到当前工程', 5000);
+      const pendingPath = pendingNotesFilePath();
+      check(!fs.existsSync(pendingPath), '未保存用例前置：userData 中尚无待迁移备注文件', pendingPath);
+      const rawA0 = readNotesFile(projA).raw;
+      const rawB0 = readNotesFile(projB).raw;
+      const rawC0 = readNotesFile(projC).raw;
+      const rawD0 = readNotesFile(projD).raw;
+      await ensurePanelOpen();
+
+      // 1) 未保存 AE 新工程归属当前激活项目
+      writeUnsavedStatus('ae', { title: '未保存测试合成', projectPath: projA, projectName: '星河汽车TVC', docId: 'doc-unsaved-1' }, Date.now());
+      const stU1 = await waitQState(s => s.currentOpen && s.currentOpen.status === 'unsaved' && s.currentOpen.host === 'ae', '未保存 AE 上报成为当前打开', 6000);
+      await sleep(240);
+      const domU1 = await grabDom();
+      details.unsavedOpen = stU1.currentOpen;
+      check(stU1.currentOpen.unsaved === true && stU1.currentOpen.docId === 'doc-unsaved-1' && stU1.currentOpen.title === '未保存测试合成' && stU1.currentOpen.projectId === 'P201' && stU1.currentOpen.projectStatus === 'active' && stU1.currentOpen.projectName === '星河汽车TVC' && stU1.currentOpen.filePath === '' && stU1.currentOpen.relPath === '',
+        '未保存新工程：resolveCurrentOpen 返回 unsaved 身份并按 projectPath 归属当前激活项目', JSON.stringify(stU1.currentOpen));
+      check(domU1.currentClass.indexOf('is-unsaved') >= 0 && domU1.currentMainText === '未保存新工程 · 未保存测试合成（星河汽车TVC）' && domU1.currentPillText === 'AE 未保存' && domU1.currentText.indexOf('AE 未保存') >= 0,
+        '面板当前工程条显示未保存新工程标题/项目名/宿主（中文，无英文 unsaved）', JSON.stringify({ cls: domU1.currentClass, main: domU1.currentMainText, pill: domU1.currentPillText, text: domU1.currentText }));
+      check(domU1.ballInactive === false && domU1.ball.dotHidden === false && domU1.ball.dotVisible === true && domU1.ballTitle === '未保存新工程：未保存测试合成（星河汽车TVC） · 点击打开速记' && domU1.ballAriaLabel === '未保存新工程 未保存测试合成（星河汽车TVC），打开速记面板',
+        '悬浮球把未保存新工程作为当前项目显示（标题 + 项目名 + 状态点）', JSON.stringify({ title: domU1.ballTitle, aria: domU1.ballAriaLabel, ball: domU1.ball }));
+      check(domU1.targetDisabled === true && domU1.targetOptions.length === 1 && domU1.targetOptions[0].text === '未保存新工程（保存后自动迁移到工程备注）' && domU1.placeholder === '给「未保存测试合成」写备注（保存工程后自动迁移）…' && domU1.inactiveHidden === true,
+        '未保存新工程允许速记：目标下拉提示保存后自动迁移，placeholder 对应未保存标题', JSON.stringify({ targetDisabled: domU1.targetDisabled, opts: domU1.targetOptions, ph: domU1.placeholder }));
+      const unsavedVisibleText = [domU1.currentText, domU1.currentMainText, domU1.currentPillText, domU1.placeholder, domU1.ballTitle, domU1.ballAriaLabel].join(' ');
+      check(!/unsaved/i.test(unsavedVisibleText), '未保存新工程界面文案不含英文 unsaved', unsavedVisibleText);
+      await setTextarea('未保存工程第一条备注');
+      await pressCtrlEnterReal();
+      await waitFor(async () => { const d = await grabDom(); return d.toast.indexOf('已保存到「未保存新工程 · 未保存测试合成」') === 0 && d.textareaValue === ''; }, '未保存新工程速记保存 toast', 3000);
+      await waitFor(() => fs.existsSync(pendingPath) && readPendingStore().items.length === 1, '待迁移备注写入 userData', 3000);
+      const ps1 = readPendingStore();
+      const p1 = ps1.items.find(it => it && it.docId === 'doc-unsaved-1');
+      check(!!p1 && p1.host === 'ae' && p1.title === '未保存测试合成' && p1.projectPath === projA && p1.projectName === '星河汽车TVC' && p1.note === '未保存工程第一条备注' && !!p1.noteUpdatedAt,
+        '未保存速记保存到桌面端 userData/pending_unsaved_notes.json（host+docId 记录，不写项目目录）', JSON.stringify(p1));
+      check(path.resolve(path.dirname(pendingPath)) === path.resolve(String(process.env.PST_USER_DATA)) && readNotesFile(projA).raw === rawA0 && readNotesFile(projB).raw === rawB0 && readNotesFile(projC).raw === rawC0 && readNotesFile(projD).raw === rawD0,
+        '待迁移备注只存 userData，未写入任何已扫描项目 .project_notes.json', path.dirname(pendingPath));
+      await setTextarea('未保存工程第二条备注');
+      await pressCtrlEnterReal();
+      await waitFor(async () => { const d = await grabDom(); return d.toast.indexOf('已保存到「未保存新工程 · 未保存测试合成」') === 0 && d.textareaValue === ''; }, '未保存新工程第二次速记保存 toast', 3000);
+      const ps2 = readPendingStore();
+      const p1b = ps2.items.find(it => it && it.docId === 'doc-unsaved-1');
+      check(ps2.items.length === 1 && !!p1b && p1b.note === '未保存工程第一条备注\n未保存工程第二条备注',
+        '同一未保存文档（同 host+docId）再次速记追加到同一条待迁移记录', JSON.stringify(ps2.items));
+      check(readNotesFile(projA).raw === rawA0, '同 docId 追加后项目备注仍未被提前写入', 'projA notes changed');
+
+      // 2) 另一未保存 C4D 新工程归属其他项目（projC）
+      writeUnsavedStatus('c4d', { title: '另一个未保存C4D', projectPath: projC, projectName: '空项目', docId: 'doc-unsaved-2' }, Date.now() + 30);
+      const stU2 = await waitQState(s => s.currentOpen && s.currentOpen.status === 'unsaved' && s.currentOpen.host === 'c4d', '未保存 C4D 上报成为当前打开', 6000);
+      await sleep(240);
+      const domU2 = await grabDom();
+      check(stU2.currentOpen.projectId === 'P203' && stU2.currentOpen.projectStatus === 'other' && stU2.currentOpen.projectName === '空项目' && domU2.currentClass.indexOf('is-unsaved') >= 0 && domU2.currentClass.indexOf('is-other') >= 0 && domU2.currentMainText === '未保存新工程 · 另一个未保存C4D（空项目）' && domU2.currentPillText === 'C4D 未保存' && domU2.currentSwitchText === '切换激活项目 →' && path.resolve(domU2.currentSwitchProjectPath) === path.resolve(projC),
+        '未保存新工程归属其他项目：提示所属项目并提供切换按钮，不自动改激活项目', JSON.stringify({ cur: stU2.currentOpen, cls: domU2.currentClass, switch: domU2.currentSwitchText }));
+      check((await qstate()).active && (await qstate()).active.id === 'P201', '未保存其他项目上报不自动切换激活项目');
+      await setTextarea('另一个未保存文档备注');
+      await pressCtrlEnterReal();
+      await waitFor(async () => { const d = await grabDom(); return d.toast.indexOf('已保存到「未保存新工程 · 另一个未保存C4D」') === 0 && d.textareaValue === ''; }, '另一个未保存 C4D 速记保存 toast', 3000);
+      const ps3 = readPendingStore();
+      const p2 = ps3.items.find(it => it && it.docId === 'doc-unsaved-2');
+      const p1c = ps3.items.find(it => it && it.docId === 'doc-unsaved-1');
+      check(ps3.items.length === 2 && !!p2 && p2.host === 'c4d' && p2.note === '另一个未保存文档备注' && !!p1c && p1c.note === '未保存工程第一条备注\n未保存工程第二条备注',
+        '不同未保存文档（不同 docId）各自保存待迁移记录，互不覆盖', JSON.stringify(ps3.items));
+
+      // 3) 无 projectPath 的未保存 Blender 新工程仍展示/可速记
+      writeUnsavedStatus('blender', { title: '无项目未保存', projectPath: '', projectName: '', docId: 'doc-unsaved-noproj' }, Date.now() + 60);
+      const stU3 = await waitQState(s => s.currentOpen && s.currentOpen.status === 'unsaved' && s.currentOpen.host === 'blender', '无项目未保存 Blender 上报成为当前打开', 6000);
+      await sleep(240);
+      const domU3 = await grabDom();
+      check(stU3.currentOpen.projectStatus === 'none' && stU3.currentOpen.projectId === '' && stU3.currentOpen.projectPath === '' && domU3.currentClass.indexOf('is-unsaved') >= 0 && domU3.currentMainText === '未保存新工程 · 无项目未保存' && domU3.currentPillText === 'Blender 未保存' && domU3.currentSwitchText === '' && domU3.ballTitle === '未保存新工程：无项目未保存 · 点击打开速记',
+        '未保存新工程无 projectPath：仍显示标题/宿主并允许速记（不显示切换按钮/项目名）', JSON.stringify({ cur: stU3.currentOpen, main: domU3.currentMainText, ball: domU3.ballTitle }));
+      await setTextarea('无项目待迁移备注');
+      await pressCtrlEnterReal();
+      await waitFor(async () => { const d = await grabDom(); return d.toast.indexOf('已保存到「未保存新工程 · 无项目未保存」') === 0 && d.textareaValue === ''; }, '无项目未保存速记保存 toast', 3000);
+      const ps4 = readPendingStore();
+      const p3 = ps4.items.find(it => it && it.docId === 'doc-unsaved-noproj');
+      check(ps4.items.length === 3 && !!p3 && p3.host === 'blender' && p3.projectPath === '' && p3.note === '无项目待迁移备注',
+        '无 projectPath 未保存新工程待迁移备注按 host+docId 独立保存', JSON.stringify(ps4.items));
+      check(readNotesFile(projC).raw === rawC0, '未保存速记阶段 projC 项目备注未被改动', 'projC notes changed');
+
+      // 4) 保存后迁移：同 host+docId+filePath 到达，追加合并并保留已有备注/星标
+      const migAeRel = '03_AE合成工程/01_主工程文件/空白客户_AE_新工程_V01_凯文.aep';
+      const migC4dRel = '04_CG三维工程/01_三维源工程/空白客户_CG_新工程_V01_凯文.c4d';
+      const migBlRel = '04_CG三维工程/01_三维源工程/空白客户_BL_新工程_V01_凯文.blend';
+      for (const rel of [migAeRel, migC4dRel, migBlRel]) {
+        const full = relToFull(projC, rel);
+        fs.mkdirSync(path.dirname(full), { recursive: true });
+        fs.writeFileSync(full, 'fixture migrated new project ' + rel + '\n', 'utf8');
+      }
+      const cSeed = readNotesFile(projC);
+      const cSeedObj = JSON.parse(JSON.stringify(cSeed.obj));
+      cSeedObj.items.push({ relPath: winRel(migAeRel), kind: 'AE', star: 'key', note: '已有工程备注', updatedAt: '2026-12-10 09:00', noteUpdatedAt: '2026-12-10 09:00' });
+      fs.writeFileSync(path.join(projC, '.project_notes.json'), (cSeed.bom ? '\uFEFF' : '') + JSON.stringify(cSeedObj, null, 2) + '\n', 'utf8');
+      clearStatuses();
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'none', '迁移前清空上报状态', 5000);
+      writeSavedStatusWithDoc('ae', relToFull(projC, migAeRel), { docId: 'doc-unsaved-1', title: '未保存测试合成', projectPath: projA, projectName: '星河汽车TVC' }, Date.now());
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'other' && s.currentOpen.host === 'ae' && s.currentOpen.projectId === 'P203', '已保存状态携带同 docId 到达', 6000);
+      await waitFor(() => {
+        const it = findNoteItem(projC, migAeRel).item;
+        return !!it && it.note === '已有工程备注\n未保存工程第一条备注\n未保存工程第二条备注';
+      }, '待迁移备注并入项目工程备注', 5000);
+      const migAeItem = findNoteItem(projC, migAeRel).item;
+      const psAfterAe = readPendingStore();
+      const memoC = fs.existsSync(path.join(projC, '工程备忘.txt')) ? fs.readFileSync(path.join(projC, '工程备忘.txt'), 'utf8') : '';
+      check(!!migAeItem && migAeItem.note === '已有工程备注\n未保存工程第一条备注\n未保存工程第二条备注' && migAeItem.star === 'key' && migAeItem.kind === 'AE' && migAeItem.noteUpdatedAt !== '2026-12-10 09:00',
+        '保存后同 docId 迁移：追加合并到目标工程备注，保留已有备注与星标并刷新 noteUpdatedAt', JSON.stringify(migAeItem));
+      check(!psAfterAe.items.some(it => it && it.docId === 'doc-unsaved-1') && psAfterAe.items.length === 2 && memoC.indexOf('未保存工程第一条备注') >= 0 && memoC.indexOf('未保存工程第二条备注') >= 0,
+        '迁移成功后清除该 docId 待迁移记录并同步工程备忘.txt，其他待迁移记录保留', JSON.stringify({ pending: psAfterAe.items.map(it => it.docId), memoHas: memoC.indexOf('未保存工程第二条备注') >= 0 }));
+      check(readNotesFile(projA).raw === rawA0 && readNotesFile(projB).raw === rawB0 && readNotesFile(projD).raw === rawD0, '迁移只写入归属项目 projC，不影响 projA/projB/projD 备注', 'other project notes changed');
+
+      // 5) docId 不匹配不猜测迁移；旧插件无 docId 状态不迁移
+      const cBeforeMismatch = readNotesFile(projC).raw;
+      writeSavedStatusWithDoc('c4d', relToFull(projC, migC4dRel), { docId: 'doc-not-matching' }, Date.now() + 30);
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'other' && s.currentOpen.host === 'c4d' && s.currentOpen.projectId === 'P203', 'docId 不匹配的已保存状态到达', 6000);
+      await sleep(420);
+      const psMismatch = readPendingStore();
+      check(readNotesFile(projC).raw === cBeforeMismatch && psMismatch.items.some(it => it && it.docId === 'doc-unsaved-2' && it.note === '另一个未保存文档备注') && psMismatch.items.some(it => it && it.docId === 'doc-unsaved-noproj'),
+        '保存状态 docId 不匹配：不猜测迁移，待迁移记录与项目备注保持不变', JSON.stringify(psMismatch.items.map(it => it && it.docId)));
+      writeStatus('blender', relToFull(projC, migBlRel), Date.now() + 60);
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'other' && s.currentOpen.host === 'blender' && s.currentOpen.projectId === 'P203', '旧插件无 docId 已保存状态到达', 6000);
+      await sleep(420);
+      const psLegacy = readPendingStore();
+      check(readNotesFile(projC).raw === cBeforeMismatch && psLegacy.items.some(it => it && it.docId === 'doc-unsaved-noproj' && it.note === '无项目待迁移备注'),
+        '旧插件已保存状态无 docId：不迁移未保存待迁移记录（保持兼容）', JSON.stringify(psLegacy.items.map(it => it && it.docId)));
+
+      // 6) 正确 docId 到达后分别迁移 C4D / 无项目 Blender 记录
+      clearStatuses();
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'none', '迁移 C4D 前清空上报状态', 5000);
+      writeSavedStatusWithDoc('c4d', relToFull(projC, migC4dRel), { docId: 'doc-unsaved-2', title: '另一个未保存C4D', projectPath: projC, projectName: '空项目' }, Date.now());
+      await waitFor(() => { const it = findNoteItem(projC, migC4dRel).item; return !!it && it.note === '另一个未保存文档备注'; }, 'C4D 未保存备注迁移到目标工程', 5000);
+      const migC4dItem = findNoteItem(projC, migC4dRel).item;
+      const psAfterC4d = readPendingStore();
+      check(!!migC4dItem && migC4dItem.kind === 'C4D' && migC4dItem.note === '另一个未保存文档备注' && migC4dItem.star === '' && psAfterC4d.items.length === 1 && psAfterC4d.items[0].docId === 'doc-unsaved-noproj',
+        '同 docId 的 C4D 已保存状态到达：迁移到对应工程并清除该条待迁移记录', JSON.stringify({ item: migC4dItem, pending: psAfterC4d.items.map(it => it.docId) }));
+      clearStatuses();
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'none', '迁移 Blender 前清空上报状态', 5000);
+      writeSavedStatusWithDoc('blender', relToFull(projC, migBlRel), { docId: 'doc-unsaved-noproj', title: '无项目未保存' }, Date.now());
+      await waitFor(() => { const it = findNoteItem(projC, migBlRel).item; return !!it && it.note === '无项目待迁移备注'; }, '无项目未保存备注迁移到保存后的目标工程', 5000);
+      const migBlItem = findNoteItem(projC, migBlRel).item;
+      const psAfterBl = readPendingStore();
+      check(!!migBlItem && migBlItem.kind === 'BL' && migBlItem.note === '无项目待迁移备注' && psAfterBl.items.length === 0,
+        '无 projectPath 未保存文档保存后按 host+docId 迁移到对应工程并清空待迁移记录', JSON.stringify({ item: migBlItem, pending: psAfterBl.items }));
+      check(fs.readdirSync(projC).every(n => !/pending/i.test(n)), '项目目录内不存在任何 pending 待迁移备注文件（仅 userData 存放）', JSON.stringify(fs.readdirSync(projC)));
+
+      // 7) 心跳只刷新时间戳不触发重扫（watcher 签名去重），未保存身份字段变化才触发
+      const unitDir = path.join(dir, 'status-watcher-unit');
+      fs.mkdirSync(unitDir, { recursive: true });
+      const watcherMod = require('./open-engineering-status');
+      const unitCore = require('./quicknote-core');
+      let unitNow = 1790000000000;
+      const unitEvents = [];
+      const unitWatcher = watcherMod.createEngineeringStatusWatcher({
+        dir: unitDir,
+        now: () => unitNow,
+        ttlMs: 8000,
+        pollMs: 100000,
+        fileExists: () => false,
+        onChange: (eff) => { unitEvents.push(eff ? { status: eff.unsaved ? 'unsaved' : 'saved', host: eff.host, docId: eff.docId || '', title: eff.title || '', projectPath: eff.projectPath || '' } : null); }
+      });
+      try {
+        const unitFile = path.join(unitDir, 'current_engineering_ae.json');
+        const writeUnit = (obj) => fs.writeFileSync(unitFile, JSON.stringify(obj, null, 2) + '\n', 'utf8');
+        writeUnit({ host: 'ae', filePath: '', unsaved: true, title: '单元未保存', projectPath: projA, projectName: '星河汽车TVC', docId: 'unit-doc-1', updatedAtMs: unitNow, updatedAt: new Date(unitNow).toISOString() });
+        const eff0 = unitWatcher.scan();
+        check(!!eff0 && eff0.unsaved === true && eff0.host === 'ae' && eff0.docId === 'unit-doc-1' && eff0.title === '单元未保存' && unitEvents.length === 1,
+          '状态监听：unsaved 状态无需文件存在即被接受（fileExists=false）并触发一次变更', JSON.stringify({ eff: eff0, events: unitEvents.length }));
+        unitNow += 1500;
+        writeUnit({ host: 'ae', filePath: '', unsaved: true, title: '单元未保存', projectPath: projA, projectName: '星河汽车TVC', docId: 'unit-doc-1', updatedAtMs: unitNow, updatedAt: new Date(unitNow).toISOString() });
+        const eff1 = unitWatcher.scan();
+        check(!!eff1 && eff1.unsaved === true && eff1.updatedAtMs === unitNow && unitEvents.length === 1,
+          '状态监听：未保存心跳仅更新时间戳不触发重扫（onChange 次数不变）', JSON.stringify({ events: unitEvents.length, updatedAtMs: eff1 && eff1.updatedAtMs }));
+        unitNow += 100;
+        writeUnit({ host: 'ae', filePath: '', unsaved: true, title: '单元改名', projectPath: projA, projectName: '星河汽车TVC', docId: 'unit-doc-1', updatedAtMs: unitNow, updatedAt: new Date(unitNow).toISOString() });
+        unitWatcher.scan();
+        unitNow += 100;
+        writeUnit({ host: 'ae', filePath: '', unsaved: true, title: '单元改名', projectPath: projB, projectName: '新岚科技产品片', docId: 'unit-doc-1', updatedAtMs: unitNow, updatedAt: new Date(unitNow).toISOString() });
+        unitWatcher.scan();
+        unitNow += 100;
+        writeUnit({ host: 'ae', filePath: '', unsaved: true, title: '单元改名', projectPath: projB, projectName: '新岚科技产品片', docId: 'unit-doc-2', updatedAtMs: unitNow, updatedAt: new Date(unitNow).toISOString() });
+        unitWatcher.scan();
+        check(unitEvents.length === 4 && unitEvents[1].title === '单元改名' && path.resolve(unitEvents[2].projectPath) === path.resolve(projB) && unitEvents[3].docId === 'unit-doc-2',
+          '状态监听：未保存身份（title/projectPath/docId）变化分别触发变更', JSON.stringify(unitEvents));
+        unitNow += 9000;
+        const effExpired = unitWatcher.scan();
+        check(!effExpired && unitEvents.length === 5 && unitEvents[4] === null,
+          '状态监听：未保存状态心跳停止超过 TTL 后过期（有效状态为空）', JSON.stringify({ eff: effExpired, events: unitEvents }));
+        const parsedCore = unitCore.parseStatusRaw(JSON.stringify({ host: 'c4d', filePath: '', unsaved: true, title: '核心解析', projectPath: projA, docId: 'core-doc', updatedAtMs: unitNow }), 'c4d');
+        const pickedCore = unitCore.pickEffectiveStatus([parsedCore], { nowMs: unitNow, ttlMs: 8000, fileExists: () => false });
+        check(!!parsedCore && parsedCore.unsaved === true && !!pickedCore && pickedCore.unsaved === true && pickedCore.docId === 'core-doc' && pickedCore.title === '核心解析',
+          'quicknote-core：parseStatusRaw/pickEffectiveStatus 接受 unsaved 且不要求 filePath 存在', JSON.stringify({ parsed: parsedCore, picked: pickedCore }));
+      } finally {
+        try { unitWatcher.close(); } catch (e) {}
+      }
+
+      // 8) 未保存状态心跳停止超过 TTL 回退（不回退陈旧 unsaved；有其它有效宿主则回退该宿主）
+      clearStatuses();
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'none', '未保存 TTL 前清空状态', 5000);
+      writeStatus('c4d', relToFull(projA, A_C4D_REL), Date.now());
+      writeUnsavedStatus('ae', { title: '过期未保存AE', projectPath: projA, projectName: '星河汽车TVC', docId: 'doc-stale-unsaved' }, Date.now() - 12000);
+      const stFallback = await waitQState(s => s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.host === 'c4d', '过期未保存状态被过滤并回退其他有效宿主', 6000);
+      await sleep(200);
+      check(stFallback.currentOpen.host === 'c4d' && stFallback.currentOpen.unsaved === false && stFallback.currentOpen.fileName === '星河汽车_CG_产品镜头_V03_凯文.c4d',
+        '超过 TTL 的陈旧未保存状态不参与当前打开判断，回退仍在心跳的已保存宿主', JSON.stringify(stFallback.currentOpen));
+      clearStatuses();
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'none', '真实 TTL 测试前清空状态', 5000);
+      writeUnsavedStatus('ae', { title: '心跳停止未保存', projectPath: projA, projectName: '星河汽车TVC', docId: 'doc-ttl-unsaved' }, Date.now());
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'unsaved' && s.currentOpen.host === 'ae', '真实 TTL：未保存 AE 当前打开', 5000);
+      const ttlU0 = Date.now();
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'none', '未保存心跳停止 TTL 后回退未检测到', 13000);
+      const ttlUElapsed = Date.now() - ttlU0;
+      details.unsavedTtlExpiryMs = ttlUElapsed;
+      await sleep(200);
+      const domTtl = await grabDom();
+      check(ttlUElapsed >= 6500 && domTtl.currentClass.indexOf('is-none') >= 0 && domTtl.currentText === '未检测到当前打开的工程' && domTtl.ballInactive === false && domTtl.ballTitle === '当前激活：星河汽车TVC · 点击打开速记',
+        '未保存新工程心跳停止 TTL 过期后回到未检测到（不残留陈旧 unsaved，悬浮球回退激活项目）', JSON.stringify({ elapsed: ttlUElapsed, cur: domTtl.currentText, ball: domTtl.ballTitle }));
+      clearStatuses();
+      await sleep(250);
+      check(readNotesFile(projA).raw === rawA0 && readNotesFile(projB).raw === rawB0 && readNotesFile(projD).raw === rawD0,
+        '未保存新工程全流程结束：projA/projB/projD 备注保持不变', 'notes changed');
     }
 
     /* ---------- 最近备注：已删除/不存在/目录条目排除；实际存在的工程文件正常出现 ---------- */

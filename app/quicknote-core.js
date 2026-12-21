@@ -102,6 +102,10 @@ function formatTimeLabel(ms, nowMs) {
   return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + hm;
 }
 
+function _isTruthyFlag(v) {
+  return v === true || v === 1 || v === '1' || v === 'true' || v === 'TRUE' || v === 'True';
+}
+
 function parseStatusRaw(raw, fallbackHost) {
   if (raw == null) return null;
   var text = String(raw);
@@ -112,21 +116,47 @@ function parseStatusRaw(raw, fallbackHost) {
   var host = normalizeHost(obj.host || fallbackHost);
   if (!host) return null;
   var filePath = typeof obj.filePath === 'string' ? obj.filePath.trim() : '';
-  if (!filePath) return null;
+  var docId = typeof obj.docId === 'string' ? obj.docId.trim() : '';
+  var projectPath = typeof obj.projectPath === 'string' ? obj.projectPath.trim() : '';
+  var projectName = typeof obj.projectName === 'string' ? obj.projectName.trim() : '';
+  var rawTitle = (typeof obj.title === 'string' && obj.title.trim()) ? obj.title.trim()
+    : ((typeof obj.projectTitle === 'string' && obj.projectTitle.trim()) ? obj.projectTitle.trim() : '');
+  // 未保存新工程：unsaved:true 且 filePath 为空；兼容仅带 docId/title/projectPath 的未保存状态
+  var isUnsaved = _isTruthyFlag(obj.unsaved) || (!filePath && !!(docId || rawTitle || projectPath || projectName));
+  if (!filePath && !isUnsaved) return null;
   var updatedAtMs = 0;
   if (obj.updatedAtMs != null && obj.updatedAtMs !== '') updatedAtMs = parseTimestampMs(obj.updatedAtMs);
   if (!updatedAtMs && obj.updatedAt != null) updatedAtMs = parseTimestampMs(obj.updatedAt);
   if (!updatedAtMs || !isFinite(updatedAtMs)) return null;
+  if (isUnsaved) {
+    return {
+      host: host,
+      hostLabel: hostLabel(host),
+      filePath: '',
+      unsaved: true,
+      title: rawTitle || '无标题项目',
+      projectPath: projectPath,
+      projectName: projectName,
+      docId: docId,
+      updatedAtMs: updatedAtMs,
+      updatedAtRaw: obj.updatedAt != null ? String(obj.updatedAt) : String(updatedAtMs)
+    };
+  }
   return {
     host: host,
     hostLabel: hostLabel(host),
     filePath: filePath,
+    unsaved: false,
+    title: '',
+    projectPath: projectPath,
+    projectName: projectName,
+    docId: docId,
     updatedAtMs: updatedAtMs,
     updatedAtRaw: obj.updatedAt != null ? String(obj.updatedAt) : String(updatedAtMs)
   };
 }
 
-/* 从各宿主状态条目里取「仍有效（TTL 内 + 文件存在）」且最近活动的一条。 */
+/* 从各宿主状态条目里取「仍有效（TTL 内 + 已保存文件存在 / 未保存新工程依赖心跳）」且最近活动的一条。 */
 function pickEffectiveStatus(entries, opts) {
   var o = opts || {};
   var nowMs = o.nowMs == null ? Date.now() : Number(o.nowMs);
@@ -135,24 +165,46 @@ function pickEffectiveStatus(entries, opts) {
   var valid = [];
   for (var i = 0; i < (entries || []).length; i++) {
     var e = entries[i];
-    if (!e || !e.host || !e.filePath) continue;
+    if (!e || !e.host) continue;
+    var isUnsaved = _isTruthyFlag(e.unsaved);
+    if (!isUnsaved && !e.filePath) continue;
     var ts = e.updatedAtMs != null ? Number(e.updatedAtMs) : parseTimestampMs(e.updatedAt);
     if (!isFinite(ts) || ts <= 0) continue;
     if (ttlMs >= 0 && nowMs - ts > ttlMs) continue;
     // 允许少量时钟偏差；未来太远视为坏数据
     if (ts - nowMs > 5 * 60 * 1000) continue;
-    if (fileExists) {
+    if (fileExists && !isUnsaved) {
       var exists = false;
       try { exists = !!fileExists(e.filePath); } catch (err) { exists = false; }
       if (!exists) continue;
     }
-    valid.push({
-      host: e.host,
-      hostLabel: hostLabel(e.host),
-      filePath: e.filePath,
-      updatedAt: e.updatedAt,
-      updatedAtMs: ts
-    });
+    if (isUnsaved) {
+      valid.push({
+        host: e.host,
+        hostLabel: hostLabel(e.host),
+        filePath: '',
+        unsaved: true,
+        title: e.title || e.projectTitle || '无标题项目',
+        projectPath: e.projectPath || '',
+        projectName: e.projectName || '',
+        docId: e.docId || '',
+        updatedAt: e.updatedAt,
+        updatedAtMs: ts
+      });
+    } else {
+      valid.push({
+        host: e.host,
+        hostLabel: hostLabel(e.host),
+        filePath: e.filePath,
+        unsaved: false,
+        title: '',
+        projectPath: e.projectPath || '',
+        projectName: e.projectName || '',
+        docId: e.docId || '',
+        updatedAt: e.updatedAt,
+        updatedAtMs: ts
+      });
+    }
   }
   valid.sort(function (a, b) {
     if (b.updatedAtMs !== a.updatedAtMs) return b.updatedAtMs - a.updatedAtMs;
@@ -199,31 +251,65 @@ function baseName(p) {
   return i >= 0 ? s.slice(i + 1) : s;
 }
 
-/* 上报状态 → 当前激活项目 / 其他项目 / 未检测到。路径不属于任何受管项目或文件不存在均视为未检测到。 */
+/* 上报状态 → 当前激活项目 / 其他项目 / 未保存新工程 / 未检测到。
+ * 已保存工程：路径不属于任何受管项目或文件不存在均视为未检测到。
+ * 未保存新工程：不要求 filePath 存在；按 projectPath 归属受管/激活项目，无 projectPath 也保留展示与待迁移备注。 */
 function resolveCurrentOpen(status, projects, activeProject, opts) {
   var o = opts || {};
   var none = { status: 'none' };
-  if (!status || !status.filePath) return none;
+  if (!status) return none;
+  var isUnsaved = _isTruthyFlag(status.unsaved);
+  if (isUnsaved) {
+    var repProjPath = typeof status.projectPath === 'string' ? status.projectPath.trim() : '';
+    var owner = repProjPath ? findProjectForPath(projects, repProjPath) : null;
+    var isActive = !!(activeProject && owner && normPathKey(activeProject.path) === normPathKey(owner.path));
+    var title = (typeof status.title === 'string' && status.title.trim())
+      ? status.title.trim()
+      : ((typeof status.projectTitle === 'string' && status.projectTitle.trim()) ? status.projectTitle.trim() : '无标题项目');
+    var projectPath = owner ? owner.path : repProjPath;
+    var projectName = owner ? (owner.name || '') : (status.projectName || (repProjPath ? baseName(repProjPath) : ''));
+    return {
+      status: 'unsaved',
+      unsaved: true,
+      host: status.host || '',
+      hostLabel: status.hostLabel || hostLabel(status.host),
+      docId: typeof status.docId === 'string' ? status.docId.trim() : '',
+      title: title,
+      filePath: '',
+      fileName: '',
+      relPath: '',
+      projectId: owner ? (owner.id || '') : '',
+      projectName: projectName,
+      projectPath: projectPath,
+      projectStatus: owner ? (isActive ? 'active' : 'other') : 'none',
+      engRelPath: '',
+      matchedEngineering: false
+    };
+  }
+  if (!status.filePath) return none;
   if (typeof o.fileExists === 'function') {
     var ok = false;
     try { ok = !!o.fileExists(status.filePath); } catch (e) { ok = false; }
     if (!ok) return none;
   }
-  var owner = findProjectForPath(projects, status.filePath);
-  if (!owner) return none;
-  var rel = relativeInProject(owner.path, status.filePath);
+  var ownerSaved = findProjectForPath(projects, status.filePath);
+  if (!ownerSaved) return none;
+  var rel = relativeInProject(ownerSaved.path, status.filePath);
   if (!rel) return none;
-  var isActive = !!(activeProject && normPathKey(activeProject.path) === normPathKey(owner.path));
+  var isActiveSaved = !!(activeProject && normPathKey(activeProject.path) === normPathKey(ownerSaved.path));
   return {
-    status: isActive ? 'active' : 'other',
+    status: isActiveSaved ? 'active' : 'other',
+    unsaved: false,
     host: status.host || '',
     hostLabel: status.hostLabel || hostLabel(status.host),
+    docId: typeof status.docId === 'string' ? status.docId.trim() : '',
+    title: '',
     filePath: status.filePath,
     fileName: baseName(status.filePath),
     relPath: rel,
-    projectId: owner.id || '',
-    projectName: owner.name || '',
-    projectPath: owner.path,
+    projectId: ownerSaved.id || '',
+    projectName: ownerSaved.name || '',
+    projectPath: ownerSaved.path,
     engRelPath: '',
     matchedEngineering: false
   };
