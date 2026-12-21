@@ -72,6 +72,15 @@ function createEngineeringStatusWatcher(opts) {
     return out;
   }
 
+  function effectiveSignature(e) {
+    if (!e) return '';
+    if (e.unsaved) {
+      return 'unsaved|' + e.host + '|' + (e.docId || '') + '|' + (e.title || '') + '|' +
+        core.normPathKey(e.projectPath || '') + '|' + (e.projectName || '');
+    }
+    return 'file|' + e.host + '|' + core.normPathKey(e.filePath || '');
+  }
+
   function scan() {
     if (closed) return effective;
     entries = readEntries();
@@ -81,9 +90,14 @@ function createEngineeringStatusWatcher(opts) {
       fileExists: fileExists
     });
     effective = eff;
-    var sig = eff ? (eff.host + '|' + core.normPathKey(eff.filePath)) : '';
-    // 记录原始有效集签名，便于测试/调试观察心跳变化
-    var readSig = entries.map(function (e) { return e.host + ':' + Math.round(e.updatedAtMs) + ':' + core.normPathKey(e.filePath); }).join('|');
+    var sig = effectiveSignature(eff);
+    // 记录原始有效集签名，便于测试/调试观察心跳变化（未保存工程含 docId/title/projectPath 身份）
+    var readSig = entries.map(function (e) {
+      if (e.unsaved) {
+        return e.host + ':' + Math.round(e.updatedAtMs) + ':' + effectiveSignature(e);
+      }
+      return e.host + ':' + Math.round(e.updatedAtMs) + ':' + core.normPathKey(e.filePath);
+    }).join('|');
     lastReadSig = readSig;
     if (sig !== effectiveSig) {
       effectiveSig = sig;

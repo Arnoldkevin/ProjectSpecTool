@@ -41,6 +41,11 @@ def check(cond, msg):
         raise AssertionError(msg)
 
 
+def read_json(path):
+    with open(path, "r", encoding="utf-8-sig") as f:
+        return json.load(f)
+
+
 def make_project(root, name="P001_20261219_客户A_项目", prefix="KHXM"):
     proj = os.path.join(root, name)
     os.makedirs(proj, exist_ok=True)
@@ -3996,6 +4001,188 @@ def test_c4d_f4_action_precheck_and_config_signature_window(c4d_core, fake_c4d):
 # ============================================================================
 # Test runner
 # ============================================================================
+# ============================================================================
+# Task A/B: C4D / Blender dialog feedback hardening + unsaved new project status
+# ============================================================================
+def test_c4d_feedback_and_unsaved_status(c4d_core, fake_c4d):
+    env = make_tool_env("c4d_newproj_fb")
+    proj2 = make_project(env.projects_root, "P002_20261219_客户B_项目", "KHXB")
+    src_dir = os.path.join(env.proj, "04_CG三维工程", "01_三维源工程")
+    src = write_bytes(os.path.join(src_dir, "KHXM_CG_原场景_V01_张三.c4d"))
+    status_path = c4d_core.get_status_file_path("c4d")
+    orig_open = c4d_core.SaveNameDialog.Open
+    c4d_core.SaveNameDialog.Open = c4d_fake_open(c4d_core, fake_c4d)
+    try:
+        # --- Task A: cancel/pre-dialog/busy feedback ---
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(src))
+        dlg = new_c4d_dialog(c4d_core)
+        dialogs_before = len(fake_c4d.STATE["dialog_inits"])
+        pre_fb = {"save": "", "render": ""}
+        fake_c4d.STATE["dialog_action"] = lambda d, initial: (pre_fb.__setitem__("save", dlg.GetString(dlg.ID_ACTION_FEEDBACK)), "cancel")[1]
+        dlg._save_project("major")
+        check(pre_fb["save"].startswith("【保存工程】请在弹出的命名窗口确认"), "C4D 保存命名窗口打开前有提示: %r" % pre_fb["save"])
+        check(dlg.GetString(dlg.ID_ACTION_FEEDBACK) == "【已取消】未保存工程", "C4D 保存取消有可见反馈: %r" % dlg.GetString(dlg.ID_ACTION_FEEDBACK))
+        check(dlg._save_busy is False and dlg._render_busy is False, "C4D 保存取消后忙碌状态恢复")
+        check(dlg._enabled.get(dlg.ID_BTN_SAVE_MAJOR, True) is True and dlg._enabled.get(dlg.ID_BTN_APPLY_RENDER, True) is True,
+              "C4D 保存取消后按钮恢复可用: %r" % dlg._enabled)
+        check(len(fake_c4d.STATE["dialog_inits"]) == dialogs_before + 1, "C4D 保存取消只弹一次命名窗口")
+
+        fake_c4d.STATE["dialog_action"] = lambda d, initial: (pre_fb.__setitem__("render", dlg.GetString(dlg.ID_ACTION_FEEDBACK)), "cancel")[1]
+        dlg._apply_render()
+        check(pre_fb["render"].startswith("【输出命名】请在弹出的命名窗口确认"), "C4D 输出命名窗口打开前有提示: %r" % pre_fb["render"])
+        check(dlg.GetString(dlg.ID_ACTION_FEEDBACK) == "【已取消】未加入渲染队列", "C4D 输出取消有可见反馈: %r" % dlg.GetString(dlg.ID_ACTION_FEEDBACK))
+        check(dlg._render_busy is False and dlg._enabled.get(dlg.ID_BTN_APPLY_RENDER, True) is True, "C4D 输出取消后忙碌与按钮恢复")
+
+        # busy guards give visible feedback, no extra dialog
+        inits_before = len(fake_c4d.STATE["dialog_inits"])
+        dlg._save_busy = True
+        dlg._save_project("major")
+        check(dlg.GetString(dlg.ID_ACTION_FEEDBACK).startswith("【保存工程】正在处理上一次操作"), "C4D 保存忙碌点击有可见提示: %r" % dlg.GetString(dlg.ID_ACTION_FEEDBACK))
+        dlg._save_busy = False
+        dlg._render_busy = True
+        dlg._apply_render()
+        check(dlg.GetString(dlg.ID_ACTION_FEEDBACK).startswith("【输出】正在处理上一次操作"), "C4D 输出忙碌点击有可见提示: %r" % dlg.GetString(dlg.ID_ACTION_FEEDBACK))
+        dlg._render_busy = False
+        check(len(fake_c4d.STATE["dialog_inits"]) == inits_before, "C4D 忙碌点击不弹新命名窗口")
+
+        # --- Task B: unsaved new project status, project switch, save keeps docId ---
+        reset_c4d_state(fake_c4d, fake_c4d.make_doc(""))
+        dlg = new_c4d_dialog(c4d_core)
+        check(os.path.isfile(status_path), "C4D 未保存新工程也写状态文件: %s" % status_path)
+        st = read_json(status_path)
+        check(st.get("host") == "c4d" and st.get("unsaved") is True and st.get("filePath") == ""
+              and st.get("title") == "Untitled 1" and st.get("docId"), "C4D 未保存状态字段: %r" % st)
+        check(os.path.normpath(st.get("projectPath", "")).lower() == os.path.normpath(env.proj).lower()
+              and st.get("projectName") == os.path.basename(env.proj),
+              "C4D 未保存状态上报当前选中项目: %r" % st)
+        unsaved_id = st.get("docId")
+        dlg.Timer(None)
+        st2 = read_json(status_path)
+        check(st2.get("unsaved") is True and st2.get("docId") == unsaved_id and st2.get("updatedAtMs", 0) >= st.get("updatedAtMs", 0),
+              "C4D 未保存心跳保持同一 docId: %r" % st2)
+        # switch project dropdown -> projectPath/projectName refresh, docId stays
+        dlg.refresh_state()
+        sel_idx = 0
+        for idx, p in enumerate(dlg.projects):
+            if os.path.normpath(p["path"]).lower() == os.path.normpath(proj2).lower():
+                sel_idx = idx + 1
+                break
+        check(sel_idx > 0, "C4D 第二项目已进入下拉列表: %r" % [p["path"] for p in dlg.projects])
+        dlg.SetInt32(dlg.ID_PROJ, sel_idx)
+        dlg.Command(dlg.ID_PROJ, None)
+        st3 = read_json(status_path)
+        check(st3.get("unsaved") is True and os.path.normpath(st3.get("projectPath", "")).lower() == os.path.normpath(proj2).lower()
+              and st3.get("projectName") == os.path.basename(proj2) and st3.get("docId") == unsaved_id,
+              "C4D 未保存切换项目刷新 projectPath/projectName 且 docId 不变: %r" % st3)
+        # save from unsaved -> normal status same docId
+        fake_c4d.STATE["dialog_action"] = lambda d, initial: "未保存转正式"
+        dlg._save_project("major")
+        st4 = read_json(status_path)
+        saved_fp = st4.get("filePath", "")
+        check(st4.get("unsaved") is False and os.path.isfile(saved_fp) and st4.get("docId") == unsaved_id,
+              "C4D 未保存保存成功后写正常状态并沿用 docId: %r" % st4)
+        check(os.path.normpath(saved_fp).lower().startswith(os.path.normpath(proj2).lower() + os.sep.lower())
+              and os.path.normpath(st4.get("projectPath", "")).lower() == os.path.normpath(proj2).lower(),
+              "C4D 保存文件落在新选项目并上报 projectPath: %r" % st4)
+        # switch to another saved doc -> new docId
+        other = write_bytes(os.path.join(src_dir, "KHXM_CG_另一已保存_V01_张三.c4d"))
+        fake_c4d.STATE["doc"] = fake_c4d.make_doc(other)
+        dlg.CoreMessage(c4d_core.c4d.EVMSG_CHANGE, None)
+        st5 = read_json(status_path)
+        check(st5.get("unsaved") is False and os.path.normpath(st5.get("filePath", "")).lower() == os.path.normpath(other).lower()
+              and st5.get("docId") and st5.get("docId") != unsaved_id,
+              "C4D 切到另一已保存文档重新生成 docId: %r" % st5)
+        dlg.DestroyWindow()
+        check(not os.path.isfile(status_path), "C4D DestroyWindow 清理状态文件")
+    finally:
+        c4d_core.SaveNameDialog.Open = orig_open
+
+
+def test_blender_feedback_and_unsaved_status(bl_core, helper, fake_bpy):
+    env = make_tool_env("bl_newproj_fb")
+    proj2 = make_project(env.projects_root, "P002_20261219_客户B_项目", "KHXB")
+    src_dir = os.path.join(env.proj, "04_CG三维工程", "01_三维源工程")
+    src = write_bytes(os.path.join(src_dir, "KHXM_CG_原场景_V01_张三.blend"))
+    status_path = bl_core.get_status_file_path("blender")
+
+    # --- Task A: pre-dialog / cancel / busy feedback ---
+    se = fresh_blender_env(helper, fake_bpy, "bl_fb_parent", initial_fp=src, proj=env.proj, tool_env=env)
+    props, ctx = se.props, se.ctx
+    op = helper.PST_OT_SaveBlendSpec()
+    res = op.invoke(ctx, None)
+    check(res == {"RUNNING_MODAL"} and props.feedback_text.startswith("【保存工程】请在弹出的命名窗口确认"), "Blender 保存命名窗口打开前有提示: %r" % props.feedback_text)
+    check(helper._SAVE_BUSY is True, "Blender 保存弹窗期间忙碌标志置位")
+    op.cancel(ctx)
+    check(props.feedback_text == "【已取消】未保存工程", "Blender 保存取消有可见反馈: %r" % props.feedback_text)
+    check(helper._SAVE_BUSY is False, "Blender 保存取消后忙碌恢复")
+    op_busy = helper.PST_OT_SaveBlendSpec()
+    check(op_busy.invoke(ctx, None) == {"RUNNING_MODAL"}, "Blender 再次打开保存弹窗")
+    dialogs_before = len(ctx.window_manager.dialogs)
+    op_blocked = helper.PST_OT_SaveBlendSpec()
+    check(op_blocked.invoke(ctx, None) == {"CANCELLED"}, "Blender 保存忙碌时再次 invoke 被拒绝")
+    check(props.feedback_text.startswith("【保存工程】正在处理上一次操作"), "Blender 保存忙碌点击有可见提示: %r" % props.feedback_text)
+    check(len(ctx.window_manager.dialogs) == dialogs_before, "Blender 保存忙碌点击不弹新窗口")
+    op_busy.cancel(ctx)
+
+    rop = helper.PST_OT_ApplyRenderPath()
+    res = rop.invoke(ctx, None)
+    check(res == {"RUNNING_MODAL"} and props.feedback_text.startswith("【输出命名】请在弹出的命名窗口确认"), "Blender 输出命名窗口打开前有提示: %r" % props.feedback_text)
+    rop_blocked = helper.PST_OT_ApplyRenderPath()
+    check(rop_blocked.invoke(ctx, None) == {"CANCELLED"}, "Blender 输出忙碌时再次 invoke 被拒绝")
+    check(props.feedback_text.startswith("【输出】正在处理上一次操作"), "Blender 输出忙碌点击有可见提示: %r" % props.feedback_text)
+    rop.cancel(ctx)
+    check(props.feedback_text == "【已取消】未写入渲染路径", "Blender 输出取消有可见反馈: %r" % props.feedback_text)
+    check(helper._RENDER_BUSY is False and helper._SAVE_BUSY is False, "Blender 输出取消后忙碌恢复")
+
+    # --- Task B: unsaved new project status, project switch, save keeps docId ---
+    helper._STATUS_REPORTED = False
+    helper._STATUS_LAST_SIG = None
+    helper._STATUS_LAST_TS = 0.0
+    helper._reset_status_doc_identity()
+    se2 = fresh_blender_env(helper, fake_bpy, "bl_newproj_parent", initial_fp="", proj=env.proj, tool_env=env)
+    props2, ctx2 = se2.props, se2.ctx
+    check(os.path.isfile(status_path), "Blender 未保存新工程也写状态文件: %s" % status_path)
+    st = read_json(status_path)
+    check(st.get("host") == "blender" and st.get("unsaved") is True and st.get("filePath") == ""
+          and st.get("title") == "无标题项目" and st.get("docId"), "Blender 未保存状态字段: %r" % st)
+    check(os.path.normpath(st.get("projectPath", "")).lower() == os.path.normpath(env.proj).lower()
+          and st.get("projectName") == os.path.basename(env.proj),
+          "Blender 未保存状态上报当前选中项目: %r" % st)
+    unsaved_id = st.get("docId")
+    helper._STATUS_LAST_TS -= 9.0
+    helper._status_heartbeat_tick()
+    st2 = read_json(status_path)
+    check(st2.get("unsaved") is True and st2.get("docId") == unsaved_id and st2.get("updatedAtMs", 0) >= st.get("updatedAtMs", 0),
+          "Blender 未保存心跳保持同一 docId: %r" % st2)
+    # switch project -> projectPath/projectName refresh, docId stays
+    props2.project_path = proj2
+    helper._report_engineering_status(force=True)
+    st3 = read_json(status_path)
+    check(st3.get("unsaved") is True and os.path.normpath(st3.get("projectPath", "")).lower() == os.path.normpath(proj2).lower()
+          and st3.get("projectName") == os.path.basename(proj2) and st3.get("docId") == unsaved_id,
+          "Blender 未保存切换项目刷新 projectPath/projectName 且 docId 不变: %r" % st3)
+    # save from unsaved -> normal status same docId
+    op2 = helper.PST_OT_SaveBlendSpec()
+    check(op2.invoke(ctx2, None) == {"RUNNING_MODAL"}, "Blender 未保存保存弹窗打开")
+    op2.save_name = "未保存转正式"
+    res = op2.execute(ctx2)
+    check(res == {"FINISHED"}, "Blender 未保存保存成功: %r" % (res,))
+    st4 = read_json(status_path)
+    saved_fp = st4.get("filePath", "")
+    check(st4.get("unsaved") is False and os.path.isfile(saved_fp) and st4.get("docId") == unsaved_id,
+          "Blender 未保存保存成功后写正常状态并沿用 docId: %r" % st4)
+    check(os.path.normpath(saved_fp).lower().startswith(os.path.normpath(proj2).lower() + os.sep.lower()),
+          "Blender 保存文件落在新选项目: %r" % st4)
+    # switch to another saved doc -> new docId
+    other = write_bytes(os.path.join(src_dir, "KHXM_CG_另一已保存_V01_张三.blend"))
+    fake_bpy.data.filepath = other
+    helper._on_load_post(None)
+    st5 = read_json(status_path)
+    check(st5.get("unsaved") is False and os.path.normpath(st5.get("filePath", "")).lower() == os.path.normpath(other).lower()
+          and st5.get("docId") and st5.get("docId") != unsaved_id,
+          "Blender 切到另一已保存文档重新生成 docId: %r" % st5)
+
+
 TESTS = [
     ("naming dual-mode pure helpers (C4D + Blender)", lambda m: test_naming_helpers_both_hosts(m[0], m[1], m[3])),
     ("c4d manual names refresh/dialog/render/switch", lambda m: test_c4d_manual_names_refresh_and_dialog(m[0], m[3])),
@@ -4019,6 +4206,8 @@ TESTS = [
     ("blender F2 manual project switch + note ownership", lambda m: test_blender_manual_project_switch_note_ownership_f2(m[1], m[2], m[4])),
     ("blender F3 wm-missing does not mark applied signature", lambda m: test_blender_wm_missing_does_not_mark_config_signature_f3(m[1], m[2], m[4])),
     ("c4d F4 action precheck + signature window + naming re-read", lambda m: test_c4d_f4_action_precheck_and_config_signature_window(m[0], m[3])),
+    ("c4d feedback hardening + unsaved new project status", lambda m: test_c4d_feedback_and_unsaved_status(m[0], m[3])),
+    ("blender feedback hardening + unsaved new project status", lambda m: test_blender_feedback_and_unsaved_status(m[1], m[2], m[4])),
 ]
 
 
