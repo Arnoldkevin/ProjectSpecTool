@@ -340,6 +340,39 @@ try {
   vm1.projectState.file = new FileStub(AEP_A);
   vm1.test.reportCurrentEngineering(true);
 
+  // docId follows app.project object reference: saved->unsaved / unsaved A->unsaved B regenerate; same ref keeps
+  vm1.projectState.file = null;
+  delete vm1.projectState.name;
+  vm1.test.reportCurrentEngineering(true);
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  const unsavedDocIdFromSaved = st.docId;
+  check(st.unsaved === true && unsavedDocIdFromSaved && unsavedDocIdFromSaved !== unsavedDocId, 'AE 已保存 -> 未保存重新生成 docId', { unsavedDocId, unsavedDocIdFromSaved, st });
+  vm1.test.reportCurrentEngineering(true);
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  check(st.unsaved === true && st.docId === unsavedDocIdFromSaved, 'AE 同一未保存 app.project 重复上报保持 docId', st);
+  const projectAObj = vm1.projectState;
+  const projectBState = {
+    file: null,
+    activeItem: null,
+    save(f) { this.file = f; try { if (f && f.fsName) writeFile(f.fsName, 'saved aep'); } catch (e) {} }
+  };
+  vm1.app.project = projectBState;
+  vm1.test.reportCurrentEngineering(true);
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  const unsavedDocIdB = st.docId;
+  check(st.unsaved === true && unsavedDocIdB && unsavedDocIdB !== unsavedDocIdFromSaved, 'AE 同会话切到另一未保存工程（新 app.project 对象）重新生成 docId', { unsavedDocIdFromSaved, unsavedDocIdB, st });
+  projectBState.file = new FileStub(AEP_A);
+  vm1.test.reportCurrentEngineering(true);
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  check(st.unsaved === false && path.resolve(st.filePath) === path.resolve(AEP_A) && st.docId === unsavedDocIdB, 'AE 新 app.project 未保存 -> 保存成功沿用 docId', st);
+  projectBState.file = null;
+  vm1.test.reportCurrentEngineering(true);
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  check(st.unsaved === true && st.docId && st.docId !== unsavedDocIdB, 'AE 新 app.project 已保存 -> 未保存重新生成 docId', { unsavedDocIdB, st });
+  vm1.app.project = projectAObj;
+  vm1.projectState.file = new FileStub(AEP_A);
+  vm1.test.reportCurrentEngineering(true);
+
   // close cleanup stops heartbeat and removes status (pending old task is ignored)
   const pending = vm1.tasks[vm1.tasks.length - 1];
   const beforeCloseTasks = vm1.tasks.length;

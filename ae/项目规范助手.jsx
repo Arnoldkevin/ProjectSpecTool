@@ -883,10 +883,12 @@
     var _qnStatusLastAt = 0;
     var _qnStatusHeartbeatMs = 8000;
     var _qnConfigCheck = null;
-    // 未保存新工程识别：同一次面板会话内给未保存文档一个稳定 docId，保存成功后沿用同一 docId 供桌面端迁移待迁移备注
+    // 未保存新工程识别：同一次面板会话内跟随 app.project 对象引用给文档一个稳定 docId；
+    // 同一未保存工程心跳/项目切换/标题变化保持 docId，未保存 -> 保存成功沿用同一 docId 供桌面端迁移待迁移备注
     var _qnStatusDocId = "";
     var _qnStatusDocSeq = 0;
     var _qnStatusDocKey = null;
+    var _qnStatusDocProject = null;
     var _qnStatusProjectProvider = null;
 
     function getStatusDir() {
@@ -917,33 +919,45 @@
         return "ae-" + (new Date()).getTime().toString(36) + "-" + _qnStatusDocSeq;
     }
 
-    // docId 规则：未保存文档首次上报生成，心跳保持；未保存 -> 保存成功沿用同一 docId；切到其他已保存文件/其他未保存文档重新生成
+    function _qnGetAppProject() {
+        try { return app.project || null; } catch (eGetProj) { return null; }
+    }
+
+    // docId 规则（跟随 app.project 对象引用）：
+    //  - 首次上报或 app.project 对象引用变化（同一面板会话内切到另一个未保存工程 / 已保存 -> 未保存 / 打开另一已保存工程）重新生成；
+    //  - 同一工程引用下心跳、项目下拉切换、标题变化保持 docId；
+    //  - 同一工程引用下未保存 -> 保存成功（filePath 空变非空）沿用同一 docId；
+    //  - 同一工程引用下已保存 -> 未保存、已保存 -> 另一已保存文件重新生成。
     function getStatusDocId(filePath) {
+        var curProj = _qnGetAppProject();
         var fpKey = filePath ? normalizePath(filePath).toLowerCase() : "";
-        if (!fpKey) {
-            if (_qnStatusDocKey === null || _qnStatusDocKey !== "") {
-                _qnStatusDocId = _qnNewDocId();
-                _qnStatusDocKey = "";
-            }
+        var curKey = fpKey ? ("file:" + fpKey) : "unsaved";
+        if (!_qnStatusDocId || _qnStatusDocProject === null) {
+            _qnStatusDocId = _qnNewDocId();
+            _qnStatusDocProject = curProj;
+            _qnStatusDocKey = curKey;
             return _qnStatusDocId;
         }
-        var savedKey = "file:" + fpKey;
-        if (!_qnStatusDocId) _qnStatusDocId = _qnNewDocId();
-        if (_qnStatusDocKey === null) {
-            _qnStatusDocKey = savedKey;
-        } else if (_qnStatusDocKey !== savedKey) {
-            // 未保存 -> 保存成功（_qnStatusDocKey 为空）沿用 docId；已保存 -> 另一已保存文件则重新生成
-            if (_qnStatusDocKey !== "") {
-                _qnStatusDocId = _qnNewDocId();
-            }
-            _qnStatusDocKey = savedKey;
+        if (curProj !== _qnStatusDocProject) {
+            _qnStatusDocId = _qnNewDocId();
+            _qnStatusDocProject = curProj;
+            _qnStatusDocKey = curKey;
+            return _qnStatusDocId;
         }
+        if (_qnStatusDocKey === curKey) return _qnStatusDocId;
+        if (_qnStatusDocKey === "unsaved" && curKey !== "unsaved") {
+            _qnStatusDocKey = curKey;
+            return _qnStatusDocId;
+        }
+        _qnStatusDocId = _qnNewDocId();
+        _qnStatusDocKey = curKey;
         return _qnStatusDocId;
     }
 
     function _qnResetStatusDocIdentity() {
         _qnStatusDocId = "";
         _qnStatusDocKey = null;
+        _qnStatusDocProject = null;
     }
 
     function getUnsavedDocTitle() {
@@ -992,7 +1006,7 @@
                     "}\n";
             } else {
                 var pinfo = getStatusProjectInfo();
-                var docId = _qnStatusDocId || getStatusDocId(targetPath);
+                var docId = getStatusDocId(targetPath);
                 payload = "{\n" +
                     "  \"host\": \"ae\",\n" +
                     "  \"filePath\": \"" + jsonEscape(targetPath) + "\",\n" +

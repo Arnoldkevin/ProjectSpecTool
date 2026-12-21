@@ -2498,6 +2498,117 @@ function testAeUnsavedNewProjectStatus() {
 }
 
 // ============================================================================
+// Test: AE 未保存工程身份跟随 app.project 对象引用（同一会话未保存 A -> 未保存 B 不共用 docId）
+// ============================================================================
+function testAeUnsavedSwitchProjectIdentity() {
+    const env = makeEnv('ae_unsaved_switch');
+    useV3Config(env);
+    const ctx = createAeContext(env, null, '未保存合成');
+    const ui = ctx.ui;
+    const statusPath = path.join(env.appdata, '项目规范助手', 'current_engineering_ae.json');
+    const norm = function (p) { return String(p || '').replace(/\\/g, '/').toLowerCase(); };
+    const readStatus = function () { return JSON.parse(fs.readFileSync(statusPath, 'utf8')); };
+    const replaceProject = function (name) {
+        const p = makeProject(ctx);
+        p.file = null;
+        p.name = name;
+        p.activeItem = new FakeCompItem('未保存合成', 1920, 1080);
+        ctx.app.project = p;
+        return p;
+    };
+
+    // 未保存工程 A：初始 docId
+    let st = readStatus();
+    const docA = st.docId;
+    check(st.unsaved === true && typeof docA === 'string' && docA.length > 0, 'switch: 未保存工程 A 生成 docId: ' + JSON.stringify(st));
+
+    // 同一 app.project 心跳/标题/项目下拉变化：保持同一 docId
+    ctx.app.project.name = '工程A改名';
+    ctx.timeOffsetMs += 1000;
+    runPendingTick(ctx);
+    st = readStatus();
+    check(st.unsaved === true && st.docId === docA && st.title === '工程A改名', 'switch: 同一 app.project 心跳/标题变化保持 docId: ' + JSON.stringify(st));
+    selectProjectByName(ctx, path.basename(env.projB));
+    st = readStatus();
+    check(st.unsaved === true && st.docId === docA && norm(st.projectPath) === norm(env.projB), 'switch: 同一未保存工程切换项目下拉保持 docId: ' + JSON.stringify(st));
+
+    // 同一面板会话内切到另一个未保存工程 B（app.project 换成新对象）：必须生成新 docId
+    const projA = ctx.app.project;
+    const projB = replaceProject('另一个未保存工程B');
+    runPendingTick(ctx);
+    st = readStatus();
+    const docB = st.docId;
+    check(st.unsaved === true && st.title === '另一个未保存工程B' && typeof docB === 'string' && docB.length > 0 && docB !== docA,
+        'switch: 未保存 A -> 未保存 B（app.project 新对象）重新生成 docId: ' + JSON.stringify({ docA: docA, docB: docB, st: st }));
+    check(projA !== projB && ctx.app.project === projB, 'switch: 测试已替换 app.project 对象引用');
+
+    // B 心跳/标题变化保持 docB
+    ctx.app.project.name = '工程B改名';
+    ctx.timeOffsetMs += 1000;
+    runPendingTick(ctx);
+    st = readStatus();
+    check(st.unsaved === true && st.docId === docB && st.title === '工程B改名', 'switch: 未保存 B 心跳/标题变化保持 docId: ' + JSON.stringify(st));
+
+    // 未保存 B -> 保存成功（同一工程引用，filePath 空变非空）：沿用 docB
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveMajor.onClick();
+    st = readStatus();
+    const savedB = st.filePath;
+    check(st.unsaved === false && st.docId === docB && savedB && fs.existsSync(savedB), 'switch: 未保存 B -> 保存成功沿用 docId: ' + JSON.stringify(st));
+
+    // 已保存 -> 另一已保存（同一工程对象切换文件）：重新生成 docId
+    const srcDir = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const savedOther = writeBytes(path.join(srcDir, 'KHXM_AE_另一场景_V01_张三.aep'));
+    ctx.app.project.file = new FakeFile(savedOther);
+    runPendingTick(ctx);
+    st = readStatus();
+    const docSavedOther = st.docId;
+    check(st.unsaved === false && norm(st.filePath) === norm(savedOther) && docSavedOther !== docB,
+        'switch: 已保存 -> 另一已保存工程重新生成 docId: ' + JSON.stringify({ docB: docB, docSavedOther: docSavedOther, st: st }));
+
+    // 已保存 -> 未保存（app.project 换为新未保存对象）：重新生成 docId
+    const projUnsavedC = replaceProject('未保存工程C');
+    runPendingTick(ctx);
+    st = readStatus();
+    const docC = st.docId;
+    check(st.unsaved === true && st.title === '未保存工程C' && docC !== docSavedOther && docC !== docB && docC !== docA,
+        'switch: 已保存 -> 未保存（app.project 新对象）重新生成 docId: ' + JSON.stringify({ docSavedOther: docSavedOther, docC: docC, st: st }));
+
+    // 未保存 C -> 保存成功沿用 docC；同一工程对象已保存 -> 未保存（file 变回 null）也重新生成 docId
+    ctx.onDialog = saveDialogHandler({});
+    ui.btnSaveMajor.onClick();
+    st = readStatus();
+    const docSavedC = st.docId;
+    check(st.unsaved === false && docSavedC === docC, 'switch: 未保存 C -> 保存成功沿用 docId: ' + JSON.stringify(st));
+    ctx.app.project.file = null;
+    runPendingTick(ctx);
+    st = readStatus();
+    const docUnsavedFromSaved = st.docId;
+    check(st.unsaved === true && docUnsavedFromSaved !== docSavedC,
+        'switch: 同一工程对象已保存 -> 未保存重新生成 docId: ' + JSON.stringify({ docSavedC: docSavedC, docUnsavedFromSaved: docUnsavedFromSaved, st: st }));
+
+    // 无打开工程重置引用：重新有未保存工程时生成新 docId
+    const docBeforeNull = st.docId;
+    ctx.app.project = null;
+    ctx.timeOffsetMs += 1000;
+    runPendingTick(ctx);
+    check(!fs.existsSync(statusPath), 'switch: 无打开工程清除状态文件');
+    replaceProject('未保存工程D');
+    runPendingTick(ctx);
+    st = readStatus();
+    check(st.unsaved === true && st.title === '未保存工程D' && st.docId && st.docId !== docBeforeNull,
+        'switch: 无打开工程重置引用后重新未保存生成新 docId: ' + JSON.stringify({ before: docBeforeNull, after: st.docId, st: st }));
+
+    // 面板关闭清理状态并重置引用
+    ctx.root.onClose();
+    check(!fs.existsSync(statusPath), 'switch: 面板关闭清理状态文件');
+    replaceProject('未保存工程E');
+    ctx.timeOffsetMs += 1000;
+    runPendingTick(ctx);
+    check(!fs.existsSync(statusPath), 'switch: 面板关闭后旧心跳不会用新工程重建状态文件');
+}
+
+// ============================================================================
 // Runner
 // ============================================================================
 const TESTS = [
@@ -2522,7 +2633,8 @@ const TESTS = [
     ['ae p3 same-root clear lastProjectPath no false remap badge', testAeP3SameRootClearLastNoFalseRemap],
     ['ae p4 remapped current-doc notes use relative relPath in new root', testAeP4RemappedNoteRelPathNotOrphan],
     ['ae save/render dialog hardening + busy/cancel/throw feedback', testAeSaveDialogHardeningAndBusyFeedback],
-    ['ae unsaved new project status + docId + project switch', testAeUnsavedNewProjectStatus]
+    ['ae unsaved new project status + docId + project switch', testAeUnsavedNewProjectStatus],
+    ['ae unsaved switch project identity follows app.project reference', testAeUnsavedSwitchProjectIdentity]
 ];
 
 let failed = 0;
