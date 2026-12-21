@@ -1,6 +1,6 @@
 ---
 name: ProjectSpec Workbench
-version: RC35
+version: RC37
 colors:
   background: '#F6F6F7'
   surface: '#FFFFFF'
@@ -266,6 +266,7 @@ Blender、Premiere Pro 的工程与产出整理。气质应当 **冷静、精确
   1px 行分隔；悬停用下沉底色 + 1px 内描边；选中用浅玉青底 + 1px 玉青描边，无阴影。
 - **卡片**：白底、1px 边框、12px 圆角；悬停只提高边框对比度，不位移、不加投影。
 - **检查器**：白底、1px 左边框；标题区与滚动区分层；字段分组之间用 16px 留白与 1px 分隔。
+  工程检查器与产出检查器的「所属项目」入口（`.insp-proj`）使用 20px 几何标识 `insp-proj-mark`（客户色底 + 项目固定母题，`projectTone` / `projectMarkHtml` 同源），与详情页头 `.phead-icon`、最近改动项目链接 `.rproj-mark` 同色同母题；不再使用首字头像（旧 `.avatar` 样式与 `avatar()` 辅助函数已清理）。样式 `width/height:20px; flex:0 0 20px; border-radius:6px`，母题线宽 `9.5`，浅 / 深主题沿用 `.pmark.tone-*` 令牌。工程检查器的「相关产出」区块见「产出关联与项目台账」。
 - **对话框**：白底、1px 边框、12px 圆角；遮罩保留 `rgba(15,17,20,.38)`，对话框本身无投影。
 - **新建项目**：全部项目页头主按钮 + 空状态入口；弹窗展示只读项目根目录、编号 / 名称 / 客户、完整文件夹名与路径预览、
   以及从 `rules.json` 读取的标准目录清单（8 个一级 + 36 个子目录）；目标已存在时只报错、绝不覆盖，失败回滚已建目录。
@@ -300,6 +301,15 @@ Blender、Premiere Pro 的工程与产出整理。气质应当 **冷静、精确
   非标记筛选无结果时为「没有匹配的工程」+「清除筛选」；无工程时仍为「空项目 · 待建工程」。
   空项目在全部项目列表标「空项目」、详情标「空项目 · 待建工程」。
 
+## 更新源（RC37）
+
+- **默认与选项**：从 RC37 起自动更新默认走国内静态更新源（generic）`https://www.notionreminder.fun/projectspectool-updates/`（`latest.yml` + 安装包 + `.blockmap`），设置 → 关于的「更新源」一行显示 `国内源 · notionreminder.fun`。用户可在同页「更新源设置」切换：**国内源（默认）** / **GitHub**（`GitHub · Arnoldkevin/ProjectSpecTool`，GitHub Releases 官方备用公开源）/ **自定义地址**（generic，仅接受 `https://` 合法 URL，`feedLabel` 显示该地址，过长时沿用 `.sr .v` 的自动换行）。不自动回退 GitHub，保持用户所选源；切换更新源不会自动发起检查。
+- **配置与规范化**：`config.updateSource`：`domestic` | `github` | `custom`；`config.updateCustomUrl` 仅 `custom` 使用（已校验的 https 地址）。旧 `config.json` 无字段、未知 `updateSource`、`custom` 但地址缺失 / 非法（如 `http://`）时统一回落 `domestic`，只读规范化不改写文件。切回国内源 / GitHub 时保留已保存的合法自定义地址，下次点「自定义地址」一键复用。保存写入 `config.json` 后立即应用到 updater（`setFeedURL`），重启后保持。
+- **生效顺序**：`PST_UPDATE_FEED_URL`（本地 generic 测试源，`feedLabel` = `本地测试更新源`）最高优先、行为不变，覆盖用户设置并在设置页显示覆盖提示；否则按用户配置解析。每次 `checkForUpdates` 前重新应用当前 feed（实际生效目标变化才调用 `setFeedURL`，成功后才更新 `state.feed` / `feedLabel` / `updateSource` / `updateCustomUrl`，失败保持旧 state 并报错）。是否作废检查结果只看实际生效目标是否变化：换源时清空上一次检查结果与「最近检查」时间（含 `downloaded` 待安装状态，避免新旧源混搭）；`PST_UPDATE_FEED_URL` 覆盖下只改配置源不重置结果。IPC 在检查中 / 下载中 / 已下载待安装时拒绝切换并给出可读提示（`code: busy`），界面在忙碌结束后自动清除该提示。
+- **界面与无障碍**：关于页在「更新源」显示行下方新增 `.formrow[data-update-source-row]`：`.seg[role="group"][aria-label="更新源"]` 三个原生按钮（`aria-pressed` 只反映当前已生效源，输入态 / 待保存选项不改变选中项；`data-focus-key=settings-update-source-<key>`）。「国内源（默认）」「GitHub」点击即保存（Toast 反馈，重绘后焦点回到同一选项）；「自定义地址」首次点击只展开输入框并聚焦（未保存、不切源），已有已保存的合法自定义地址时点击直接复用并保存；已处于自定义选择态时再次点击只聚焦输入框，不清草稿与错误提示。选择「自定义地址」时显示 `.formrow[data-update-custom-row]`：`<label for="update-custom-url">自定义地址</label>` + `input#update-custom-url.input.mono[type="url"]` + 「保存地址」按钮；回车或点击保存，主进程校验通过才写 `config.json` 并生效。非法地址（空、`http://`、非 https、含空格 / 控制字符 / `< > " ' \ ^ { } |`、非法 `%` 转义、不可见字符（零宽 / 双向控制等）、含用户名或密码、主机名格式错误、本机回环地址 `localhost` / `127.x` / `::1`、格式错误）在输入框下方以 `.notice.err[role="alert"]` 显示可读错误（输入框 `aria-invalid="true"`、`aria-describedby` 指向错误），不保存、不切源，草稿保留供修改；内网私有地址保留允许。切到非 custom 时保留已保存的合法自定义地址，没有则删除 `updateCustomUrl` 键（不残留手改的非法值）。切换设置分区 / 离开设置时清空未保存草稿、待保存选项与错误提示。Toast 前缀区分「更新源地址无效：…」与「切换更新源失败：…（正在检查 / 下载 / 待安装）」。`data-update-feed`、`data-update-status` 等既有钩子与文案保留。
+- **搜索**：设置搜索「更新源」按现有 `SET_SECTIONS` 关键词机制登记（`about` 的 `kw` 含「更新源 更新源设置 国内源 国内 静态源 自定义 自定义地址 更新地址 切换更新源 GitHub 镜像」），命中「关于」并显示更新源设置控件。
+- **回归**：`npm run e2e:update-source`（`app/update-source-e2e.js` + `scripts/run-update-source-e2e.js`）覆盖默认国内源（`state` + 实际 `setFeedURL` 参数 + electron-updater 当前 provider）、切换 GitHub / 自定义（写 `config.json`、重启保持）、非法自定义地址被拒（含 userinfo / 零宽字符 / 回环地址 / 非法主机名）、非法配置回落（http / 未知源 / 回环地址）、切非 custom 清除残留 `updateCustomUrl`、切换分区不残留编辑态、重复点击自定义不清草稿、`downloaded` 待安装拒绝切换、忙碌错误清除与 Toast 区分、`PST_UPDATE_FEED_URL` 仍覆盖设置且改配置源不重置检查结果 / 再次检查仍走本地测试源；`npm run e2e:update` 既有三态验收保持全过。
+
 ## 命名双模式（简洁 / 标准）
 
 - **两个独立开关**：设置 → 规则模板 → 命名模式卡片内分「工程命名」「产出命名」两行，各自用原生按钮提供「简洁（默认）」「标准」（`role="group"`，`aria-label` 为「工程命名」/「产出命名」，`aria-pressed` 标出当前项）。点击即写入用户 `config.json` 的 `namingModeEngineering` / `namingModeOutput`，两键互不影响，可任意组合；缺省、无效值或旧版单键 `namingMode` 均按 `simple`（简洁）处理。切换后立即对之后的新保存 / 输出生效，不重命名已有文件；重绘后焦点回到同一按钮并给出 Toast 反馈。规则模板页顶部说明同步只读展示当前生效 `rules.json`。
@@ -322,12 +332,25 @@ Blender、Premiere Pro 的工程与产出整理。气质应当 **冷静、精确
 - **状态**：`status` 为手动交付状态，取值 `""`（未标记）/ `in_progress`（进行中）/ `final`（定稿）/ `delivered`（已交付），与按目录推断的产出分类 `category`（`DRAFT` / `REVIEW` / `FINAL` / `POSTER` / `CG`）相互独立、互不推导。
 - **桌面端展示**：产出行保留原有分类筛选与分组；已关联行在名称下显示「来源：内容名 · 版本」及宿主 / 动作标签（如 `Cinema 4D · CG 渲染`、`手动`），未关联行显示「尚未关联来源工程，无法回答“哪一版做的”」与「关联到工程 / 版本…」入口；已确认序列按一组行展示帧数与大小。检查器含「来源工程」区块（可打开工程、重新关联、缺失提示）、手动状态下拉与台账备注；台账产生的纯手动 / 仅台账行单独列出，待确认或已过期 pending 不列出。
 - **手动关联与双写**：关联选择器列出当前项目内可识别的工程文件（`.aep` / `.prproj` / `.c4d` / `.blend`），支持搜索、当前来源预高亮、↑/↓ 选择、Enter 确认、Esc 取消，并保持键盘焦点可恢复；确认后追加 `update` 写入 `source`、`linkedBy:"manual"`、`state:"confirmed"` 与 `produced`。状态切换追加 `update {status}`；备注写入对台账行追加 `update {note}`，同时既有配置备注（`config.outputNotes`）对同一产出继续保留双写；纯扫描产出只写旧配置。非标准项目、未确认 pending 行、非法路径 / 越界、不存在的来源或非工程文件均拒绝并给出明确错误，不写台账。
-- **刷新**：主进程文件监听白名单加入 `.project_ledger.ndjson`，备注 / 台账签名纳入来源、关联、状态与台账产出行；外部追加或面板内操作后复用既有焦点 / 可见性 / 草稿保护逻辑刷新产出列表与检查器。
+- **刷新**：主进程文件监听白名单加入 `.project_ledger.ndjson`，备注 / 台账签名纳入来源、关联、状态与台账产出行；外部追加或面板内操作后复用既有焦点 / 可见性 / 草稿保护逻辑刷新产出列表与检查器。渲染层按主进程**实际登记**的监听列表确认是否同步（不只看本地期望列表）：有项目暂不可用（如目录被临时移走）时主进程跳过它，渲染层不标记已同步并在下次渲染 / 外部刷新时自动重试登记；watcher 出错时主进程移除登记以便重建。
+- **工程检查器「相关产出」（RC36）**：右侧工程检查器在「完整路径 / 所属项目」之后新增 `.insp-outs` 区块（字段头「相关产出」+ 右侧计数「N 条 · 按修改时间」，空态 / 加载中为「已确认关联」）；从最近改动跨项目打开工程检查器时同样显示，点击后切到所属项目详情「产出」页签。
+  - 每条显示：产出文件名 + 类型图标（22px 圆角图标：序列帧 `ro-ic-sequence`、视频 `ro-ic-video`、图片 `ro-ic-image`、音频 `ro-ic-audio`、文档 / 其它 `ro-ic-file`，图标带 `title` / `aria-label` 如「视频」「序列帧」）+ 状态胶囊（已交付 / 定稿 / 进行中，仅标过才显示；未标记不出胶囊、不占位）；按修改时间从新到旧（同时间按名称 `zh-CN` 排序）。
+  - 口径：只列已确认关联（台账 `confirmed` 自动关联 `linkedBy:auto` + 手动关联 `linkedBy:manual`，即 `source.relPath` 与当前工程 `relPath` 相同）；同路径重复记录合并为一条，与产出列表共用同一份 `detail.outputs`（重复确认文件 / 同 dir+prefix 序列由主进程归并后只留最新一条，前端再按路径去重兜底）；缺失文件、待确认 / 过期 pending、未关联（`source:null`）不列出。
+  - 数据来源：当前详情项目直接复用 `S.detail.outputs`；最近改动跨项目场景用 `window.api.getProjectDetail(projPath)` 懒加载并按**项目路径 + 数据版本**缓存（`S.projOutsCache` 条目带 `ver` / `dirty`，与全局 `S.projOutsVer` 比对），同一项目内切换工程不重复拉取，换项目只在缓存缺失 / 版本过期时懒加载；打开 / 静默刷新详情、关联、改状态后同步更新对应项目缓存。外部 `notes:changed` / 台账变化时（签名变化、事件项目路径，或两者同时发生，均分别执行）：备注 / 台账签名变化（如备注、标记或当前详情产出更新）全局递增数据版本 `S.projOutsVer`；事件带项目路径（可多个，按路径集合合并处理，不丢请求）时定向过期对应项目、无关项目缓存保持有效；正在读取中的条目收到失效记 `dirty`，当前读取完成后自动再读一次；读取完成仅当视图确有变化才重绘，重绘保留正在输入的备注草稿。不改 `.project_ledger.ndjson` / `.project_notes.json` 格式，不新增主进程接口、主导航或台账页。
+  - 读取失败与重试：加载失败时区块显示独立错误态 `.ro-error`（「读取相关产出失败：<原因>」+「重试」按钮 `data-act="retry-related-outs"`，字段头提示「读取失败」），不与真实空态「暂无相关产出」混淆；失败后不自动循环重试，点击「重试」先进入加载态，失败则回到可重试的错误态（不卡在「正在读取相关产出…」、不丢提示）。已有上次结果但刷新失败时保留旧列表并在顶部显示 `.ro-stale`「刷新失败：<原因>（显示上次结果）」与重试入口；过期态重试期间与再次失败后旧列表和过期提示保持不丢，成功后才清除。
+  - 点击某条：复用现有选中逻辑 `openRelatedOutput(projId, outKey)`——必要时 `openProject` 切到所属项目详情，置 `S.detailView='out'`、`S.outCat='all'`、清空搜索与工程选中，`S.outSel = 产出 key` 并打开产出检查器（同一项目 / 跨项目行为一致）；渲染后经 `S.scrollSel` 把目标产出行滚入视口（`scrollIntoView({block:'nearest'})`，选择器限定 `.orow / .rrow / .erow[aria-selected="true"]`，不再误中详情页签按钮）并保持选中高亮；相关产出区块只在工程检查器出现，产出检查器中不渲染。
+  - 空状态：「暂无相关产出」+ 提示「到「产出」页把产出关联到这个工程后会出现在这里」；工程检查器内不出现多余标记 / 首字头像（`markCount = 0`）。
+  - 工程列表行（全部项目列表 / 卡片 / 最近改动行）不加产出数量标记（第一版不做），仍只显示工程数；样式沿用检查器字段语言（1px 边框、`--surface` / `--sunken`、悬停 `--raised`、`focus-visible` 2px `--accent-text` 外环、无阴影），浅 / 深主题分别使用 `.ro-status.st-*` 与 `.pmark.tone-*` 令牌。
+  - 回归：`regression-rc23.js` ledger 模式 K 段覆盖 AE（5 条：自动 + 手动 + 重复合并 + 状态仅标过显示 + 排序）、C4D（3 条序列帧 + 手动关联草稿）、PR 空状态、同项目点击、深色主题、最近改动跨项目 P102 懒加载 + 点击切换（窗口缩到 1280×720 校验目标产出行滚入视口、`data-dv="out"` 页签选中且行高亮）、读取失败错误态与重试（临时重命名 P102 目录模拟失败 → 错误文案 + 重试按钮 + 无自动循环 → **失败持续时再点重试回到可重试错误态（不卡在加载中）** → 目录恢复后点击重试成功并确认 watcher 重新登记，截图 `rc36-eng-insp-related-error-light.png`）、**已有旧结果时刷新失败**（外部改 P101 备注触发签名变化 → 全局递增数据版本 → P102 读取失败保留旧列表 + `.ro-stale` 过期提示；失败持续时重试仍保持过期提示；失败解除后重试成功清除提示。该场景的读取失败经回归钩子注入、不改磁盘，以保持最近改动选中项不丢，截图 `rc36-eng-insp-related-stale-light.png`）、同项目内切换工程复用缓存不重复拉取、外部台账更新经 `notes:changed` 定向失效跨项目相关产出缓存并刷新当前检查器（无关项目缓存保持有效）、**备注签名与台账同时变化**（全局递增版本 + 定向失效 + 重读，并保留正在输入的备注草稿）、**读取进行中再次失效**（人工延迟 800ms 制造竞态：记 dirty 完成后自动重读一次得到最新状态）、列表无产出数量标记；write 模式另覆盖搜索「悬浮球」同时高亮两行、首行滚入视口、1.8s 后清除全部高亮，以及**清除搜索 / 重新搜索时取消旧高亮定时器**（清除后定时器不残留、旧定时器不提前清除新命中）；截图 `rc36-eng-insp-related-light.png` / `rc36-eng-insp-related-dark.png` / `rc36-eng-insp-related-empty-light.png` / `rc36-recent-p102-related-light.png` / `rc36-eng-insp-related-error-light.png` / `rc36-eng-insp-related-stale-light.png` / `rc36-out-insp-proj-light.png` / `rc36-out-insp-proj-dark.png` / `rc36-cross-open-output-light.png`（`screenshots/v3.0-rc.23/regression/`）。
 - **后续（2B 起）**：指纹改名恢复、Blender `render_complete` 事件、更多输出目录（渲染 / SC 等）、按状态筛选与台账时间线、旧备注迁移；2A 不提供本地失败回退缓存。
 
 ## 悬浮速记球
 
-- **窗口与尺寸**：独立透明置顶小球窗口，关闭态 76×76（60px 球 + 8px 阴影留边），可拖动；面板、快捷键、拖动与窗口尺寸不随样式变化。
+- **窗口与尺寸**：独立透明置顶小球窗口，关闭态 108×108（60px 球 + 四周各 24px 阴影留白，`BALL_SHADOW_PAD = 24`、`BALL_WINDOW_SIZE = 108`），可拖动；面板、快捷键、拖动与窗口尺寸不随样式变化。展开面板时窗口取球窗口与面板外扩矩形的并集（默认面板 360×620、球可视边与面板可视边间距 18px → 500×696），按所在显示器工作区夹取，四边留白始终完整。
+- **阴影与留白（RC36）**：透明窗口没有合成器投影，阴影必须完整落在窗口内，否则会被窗口边界硬裁成一条横线 / 竖线（白底下可见切边）。留边与 `renderer/quicknote.css` 的阴影 token 一一对应：
+  - 球：暗色悬停阴影底部约 20px、左右约 17px、顶部约 12px（悬停再上浮 1.5px）→ 四边留边 24px；`.qn-ball-wrap` 108×108、`padding:24px`、`pointer-events:none`，`.qn-ball{pointer-events:auto}`（留白不挡点击）。
+  - 面板：亮色 `0 12px 30px rgba(15,17,20,.20), 0 2px 6px rgba(15,17,20,.10)`（左右 25 / 顶 13 / 底 37）、暗色 `0 12px 28px rgba(0,0,0,.50), 0 2px 8px rgba(0,0,0,.36)`（左右 29 / 顶 17 / 底 41）→ 左右 38 / 上 24 / 下 52（`PANEL_SHADOW_PAD_X/TOP/BOTTOM`，各多留 7–11px 余量）；`.qn-panel{overflow:visible}`；屏幕夹取按不对称留边计算（`minX/maxX/minY/maxY` 扣掉对应留边），不裁阴影。
+  - 回归口径：`regression-quicknote.js` 在纯白探针窗口上 1:1 合成透明截图，要求透明截图四边 alpha ≤2、白底合成图四边最小亮度 ≥250（canvas 读数 + 独立 PNG 解码双通道），且截图内容非空、非单色（透明通道同时含不透明主体像素、半透明阴影像素与透明区，白底合成图含非白且较暗像素；canvas 与独立 PNG 解码双通道计数），避免全空 / 纯白图像误过；覆盖全部 6 种球的静止 / 悬停 / 浅 / 深色、面板打开 / 最近 / 工程详情 / 长文本 / 125% / 150% DPI；白底截图四边不再出现切边线（`quicknote-white-*.png`、`quicknote-open-*.png` 等）。
 - **六种样式**（设置 → 外观 → 悬浮球样式，`config.ui.ballStyle`，默认 `helper`；全部为内联 SVG / CSS，不引外部资源）：
   - `helper` 小助手（默认，H）：30% 圆角方 + 两只眼睛。浅色白底 `#FFFFFF` + 1px `#E1E3E8` 描边、墨色眼睛 `#17181B`、状态点 `#1E9E63`（白描边）；深色炭黑底 `#16171A` + 1px `rgba(255,255,255,.10)`、浅色眼睛 `#FAFAF7`、状态点 `#3DD68C`（炭黑描边）、顶部内高光与底部暗边。
   - `nib` 墨章笔尖（A）：两种主题均为炭黑圆 + 白色笔尖（外轮廓 + 圆孔 + 开缝，SVG mask），深色加细微亮边。
@@ -337,7 +360,13 @@ Blender、Premiere Pro 的工程与产出整理。气质应当 **冷静、精确
   - `note` 便签（E）：两种主题均为暖色便签 `#FFE59C`（52.8px，88% 球宽，圆角 `24% 24% 8% 24%`）+ 右下折角 `#E8C264→#F4D486` + 两行墨线（宽 34% / 21%、高 5%）；状态点 `#1E9E63`（便签色描边）。
 - **状态点**：`helper` / `nib` / `porcelain` / `mark` / `note` 右上角状态点有激活项目时显示、未激活时隐藏；`ring` 不使用状态点。未激活时 `helper` 眼睛淡出（约 `.34`），`ring` 笔尖淡出，`note` 墨线淡出；`nib` / `porcelain` / `mark` 保持标记并隐藏状态点。
 - **悬停与动效**：悬停上浮 1.5px 并加深阴影（`ring` 仅内圆上浮）；`helper` 悬停眨眼约 0.5s（45% 处 `scaleY(.12)`）；`data-motion="reduced"` 沿用全局规则关闭过渡与动画。面板打开时 `.qn-root.is-open .qn-ball` 的缩放 / 透明度逻辑保持不变。
-- **外观设置**：设置 → 外观 → 悬浮球样式提供 6 个可视选项（预览球 + 名称，跟随当前主题 / 强调色高亮），点击即时生效并写入 `config.ui.ballStyle`；旧配置缺少该键或值非法时回落 `helper`；「恢复默认」重置为小助手悬浮球。搜索「悬浮球」可直达外观页并高亮该行。
+- **外观设置**：设置 → 外观 → 悬浮球样式提供 6 个可视选项（预览球 + 名称，跟随当前主题 / 强调色高亮），点击即时生效并写入 `config.ui.ballStyle`；旧配置缺少该键或值非法时回落 `helper`；「恢复默认」重置为小助手悬浮球。搜索「悬浮球」可直达外观页并高亮全部命中行。
+- **显示悬浮球（RC36）**：设置 → 外观 → 悬浮球样式正下方新增同宽开关行「显示悬浮球」（`data-ui-row="showBall"`，`button.toggle[role="switch"][data-ui="showBall"]` + `aria-checked`，文案 已开启 / 已关闭），默认开启，写入 `config.ui.showBall`（主进程 `UI_DEFAULTS.showBall = true`，非法值回落 `true`），即时生效：关闭后悬浮球窗口隐藏（无球、不可点；托盘 / 快捷键仍可打开速记面板，面板收起后窗口继续隐藏，不再出现球）；重新开启后悬浮球在记住的位置恢复显示。设置 → 外观共 13 项（`SET_APPEARANCE_KEYS` / 重置确认文案含「小助手悬浮球、显示悬浮球」），搜索「悬浮球」命中外观页并同时高亮悬浮球样式与显示悬浮球两行（多命中：全部匹配行加 `.is-hit`，首行滚入视口居中，约 1.8s 后清除全部高亮；清除搜索或重新搜索时先取消上一轮定时器，旧定时器不会提前抹掉新高亮）；搜索「显示悬浮球」只高亮显示悬浮球一行；「恢复默认」把 `showBall` 重置为开启。
+- **面板头部操作区（RC36）**：面板 header 右侧 `.qn-head-acts` 常驻三枚图标按钮：切换样式、**打开主页面**（`#qn-home-btn.qn-home-btn`，描边小房子图标，`title` / `aria-label` = 「打开主页面」，`data-qn-act="open-home"`）、收起面板；在「速记」「快捷打开」两个页签与面板内「工程详情」视图中始终可见（28×28 命中区，与其它头部图标按钮同样的悬停 `--qn-accent-hover` / 文字 `--qn-accent-text`、`focus-visible` 轮廓，浅 / 深主题一致）。点击复用既有 `quicknote:openHome` 通道：显示并聚焦主窗口、切到主页面（有激活项目进其工程详情，否则进项目详情空态）、收起速记面板；底部「打开项目主页 →」链接保留，两处行为一致。
+- **任务栏与关闭行为（RC36）**：
+  - 窗口不进入任务栏 / Alt+Tab / 窗口预览：Windows / Linux 上小球窗口创建为 `type:'toolbar'`（实测 Win32 扩展样式 `WS_EX_TOOLWINDOW`，无 `WS_EX_APPWINDOW`）；并在 `commit`、`applyWindowBounds`、`openPanel`、创建、`ready-to-show`、`show` / `focus` 事件后重新调用 `win.setSkipTaskbar(true)`（含 `setTimeout(0)` 兜底），主窗口保持正常任务栏图标。回归用 PowerShell 读取真实窗口 `GWL_EXSTYLE`（`TOOLWINDOW=True / APPWINDOW=False`）并在关闭 / 展开 / 收起 / 隐藏后恢复焦点各状态下复核。
+  - 关闭兜底：通过任务栏 / Alt+F4 等方式关闭小球窗口时不再永久丢失悬浮球——`win.on('close')` 在非真正退出时 `preventDefault()`，若面板展开则收起面板，球保留在记住位置（`closePrevented` 计数）；只有应用真正退出（`before-quit` 置 `quitting`，或系统关机 `session-end`）才放行关闭。面板展开时按 Esc / 收起按钮仍只收起面板；关闭后再按快捷键可正常打开面板。
+  - 回归：`regression-quicknote.js` RC36 段覆盖任务栏样式（关闭 / 展开 / 收起 / 隐藏后恢复 / 关闭兜底各状态）、`skipTaskbarApplied` 递增、关闭兜底两次（面板展开 → 收起保留球；已收起 → 仍保留）与随后快捷键打开面板、`showBall` 关闭 / 恢复（窗口 `isVisible()`、位置保持、`data-ball-visible="false"`、`.qn-ball-wrap` 宽度 0、面板展开 / 收起、`config.ui.showBall` 落盘），截图 `quicknote-showball-off-light.png`；`regression-rc23.js` 覆盖外观 13 行、搜索「显示悬浮球」、开关切换 / 持久化 / 恢复默认与旧配置缺省为开启。
 - **无障碍**：球按钮 `title` / `aria-label` 保持原口径——有激活项目：`当前激活：<name> · 点击打开速记` / `当前激活项目 <name>，打开速记面板`；无激活项目：`未激活项目 · 点击打开速记` / `未激活项目，打开速记面板`。
 
 ## 动效

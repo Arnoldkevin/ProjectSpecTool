@@ -8,9 +8,9 @@
       "detail": ""
     },
     {
-      "name": "运行版本 3.0.0-rc.31",
+      "name": "运行版本 3.0.0-rc.35",
       "pass": true,
-      "detail": "3.0.0-rc.31"
+      "detail": "3.0.0-rc.35"
     },
     {
       "name": "RC23 顶栏 56px、四胶囊居中",
@@ -43,14 +43,24 @@
       "detail": "side"
     },
     {
-      "name": "重启后 config.ui 11 项 + navLayout 全部保持",
+      "name": "重启后 config.ui 13 项 + navLayout 全部保持",
       "pass": true,
-      "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"small\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":260,\"timeFormat\":\"absolute\",\"timeGroup\":\"month\",\"navLayout\":\"side\",\"cardCover\":\"name\",\"timeGroupExplicit\":true}"
+      "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"small\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":260,\"timeFormat\":\"absolute\",\"timeGroup\":\"month\",\"navLayout\":\"side\",\"cardCover\":\"name\",\"ballStyle\":\"note\",\"showBall\":false,\"timeGroupExplicit\":true}"
     },
     {
       "name": "重启后应用卡片封面「项目名」",
       "pass": true,
       "detail": "name"
+    },
+    {
+      "name": "重启后应用悬浮球样式「便签」",
+      "pass": true,
+      "detail": "note"
+    },
+    {
+      "name": "重启后应用显示悬浮球开关（关闭）",
+      "pass": true,
+      "detail": "false"
     },
     {
       "name": "重启后应用按月分组",
@@ -123,6 +133,26 @@
       "detail": "{\"displayed\":true,\"width\":260,\"bg\":\"rgb(26, 27, 30)\",\"borderRight\":\"rgb(42, 44, 49)\",\"navCount\":3,\"itemHeight\":36,\"activeText\":\"最近改动\",\"activeBg\":\"rgb(29, 41, 70)\",\"activeFg\":\"rgb(192, 208, 255)\",\"hasRootRow\":false,\"hasFoot\":true}"
     },
     {
+      "name": "重启后 config.json 保持工程标准 / 产出简洁双开关",
+      "pass": true,
+      "detail": "{\"e\":\"standard\",\"o\":\"simple\"}"
+    },
+    {
+      "name": "重启后主进程加载命名双开关一致",
+      "pass": true,
+      "detail": "{\"engineering\":\"standard\",\"output\":\"simple\"}"
+    },
+    {
+      "name": "重启后打开设置规则模板页",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "重启后设置页命名双开关回显持久化状态",
+      "pass": true,
+      "detail": "{\"e\":{\"present\":true,\"key\":\"namingModeEngineering\",\"role\":\"group\",\"ariaLabel\":\"工程命名\",\"buttons\":[{\"kind\":\"engineering\",\"val\":\"simple\",\"text\":\"简洁（默认）\",\"pressed\":false,\"tag\":\"BUTTON\",\"type\":\"button\",\"disabled\":false,\"tabIndex\":0,\"focused\":false,\"focusKey\":\"settings-naming-engineering-simple\"},{\"kind\":\"engineering\",\"val\":\"standard\",\"text\":\"标准\",\"pressed\":true,\"tag\":\"BUTTON\",\"type\":\"button\",\"disabled\":false,\"tabIndex\":0,\"focused\":false,\"focusKey\":\"settings-naming-engineering-standard\"}],\"current\":\"当前生效：标准（按 rules.json 模板）\",\"text\":\"工程命名简洁（默认）标准三端插件（AE / C4D / Blender）保存工程与桌面端工程改名使用。简洁（默认）：内容名_MMDD[_序号]，例如 基地边缘测试_1201.aep、基地边缘测试_1201_2.aep；同一天同一内容名自动递增 _2、_3，不会覆盖已有文件，跨天重新从当天日期开始。标准：按 rules.json 模板与版本号，例如 项目_AE_主合成_V01_作者.aep。当前生效：标准（按 rules.json 模板）\"},\"o\":{\"present\":true,\"key\":\"namingModeOutput\",\"role\":\"group\",\"ariaLabel\":\"产出命名\",\"buttons\":[{\"kind\":\"output\",\"val\":\"simple\",\"text\":\"简洁（默认）\",\"pressed\":true,\"tag\":\"BUTTON\",\"type\":\"button\",\"disabled\":false,\"tabIndex\":0,\"focused\":false,\"focusKey\":\"settings-naming-output-simple\"},{\"kind\":\"output\",\"val\":\"standard\",\"text\":\"标准\",\"pressed\":false,\"tag\":\"BUTTON\",\"type\":\"button\",\"disabled\":false,\"tabIndex\":0,\"focused\":false,\"focusKey\":\"settings-naming-output-standard\"}],\"current\":\"当前生效：简洁（内容名_MMDD[_序号]）\",\"text\":\"产出命名简洁（默认）标准三端插件渲染输出 / 成片导出使用。简洁（默认）：内容名_MMDD[_序号]，例如 动画_1201.mp4、动画_1201_2.mp4；同一天同一内容名自动递增，不会覆盖已有文件，跨天重新从当天日期开始。标准：按 rules.json 输出模板与日期序号，例如 项目_动画_20261201_01_1080p.mp4。当前生效：简洁（内容名_MMDD[_序号]）\"}}"
+    },
+    {
       "name": "重启后仍为月份分组",
       "pass": true,
       "detail": "month"
@@ -160,12 +190,12 @@
     {
       "name": "重启后主进程仍返回产出备注",
       "pass": true,
-      "detail": "RC23 产出竞态 A 1797678358406"
+      "detail": "RC23 产出竞态 A 1797835773102"
     },
     {
       "name": "重启后产出检查器读回备注",
       "pass": true,
-      "detail": "RC23 产出竞态 A 1797678358406"
+      "detail": "RC23 产出竞态 A 1797835773102"
     },
     {
       "name": "重启后备注保存按钮为禁用",
@@ -173,5 +203,5 @@
       "detail": ""
     }
   ],
-  "finishedAt": "2026-12-19T11:06:17.177Z"
+  "finishedAt": "2026-12-21T06:49:53.689Z"
 }

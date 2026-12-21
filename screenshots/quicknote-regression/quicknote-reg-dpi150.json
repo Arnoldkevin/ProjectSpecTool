@@ -23,7 +23,7 @@
     {
       "name": "高 DPI 150%：面板完整位于窗口内",
       "pass": true,
-      "detail": "{\"left\":16,\"top\":16,\"right\":376,\"bottom\":636,\"width\":360,\"height\":620}"
+      "detail": "{\"left\":38,\"top\":24,\"right\":398,\"bottom\":644,\"width\":360,\"height\":620}"
     },
     {
       "name": "高 DPI 150%：速记页无纵向/横向溢出且无页脚（textarea 完整在面板内）",
@@ -33,7 +33,7 @@
     {
       "name": "高 DPI 150% 速记页真实截图已保存",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-dpi150.png\",\"bytes\":132439,\"width\":693,\"height\":978}"
+      "detail": "{\"name\":\"quicknote-dpi150.png\",\"bytes\":127551,\"width\":750,\"height\":1044}"
     },
     {
       "name": "高 DPI 150%：切到快捷打开页（页签生效且底栏可见）",
@@ -43,22 +43,22 @@
     {
       "name": "高 DPI 150%：快捷打开页无溢出、筛选行在列表上方完整可见、列表在底栏上方内部滚动且页脚完整可见",
       "pass": true,
-      "detail": "{\"over\":[],\"panelScrollHeight\":619,\"panelClientHeight\":619,\"footerRect\":{\"left\":29,\"top\":601,\"right\":363,\"bottom\":623,\"height\":23},\"openScroll\":{\"visible\":true,\"rect\":{\"left\":29,\"top\":188,\"right\":363,\"bottom\":593,\"width\":335,\"height\":405},\"scrollHeight\":518,\"clientHeight\":405,\"scrollWidth\":327,\"clientWidth\":327,\"scrollTop\":0,\"noVerticalOverflow\":false,\"noHorizontalOverflow\":true,\"scrollable\":true},\"openScrollAboveFooter\":true,\"filters\":{\"visible\":true,\"rect\":{\"left\":29,\"top\":153,\"right\":363,\"bottom\":180,\"height\":27},\"scrollWidth\":335,\"clientWidth\":335,\"noHorizontalOverflow\":true,\"withinPanel\":true,\"aboveOpenScroll\":true,\"buttons\":[{\"filter\":\"all\",\"left\":29,\"right\":75,\"top\":153,\"bottom\":180,\"width\":46,\"withinRow\":true,\"visible\":true},{\"filter\":\"main\",\"left\":79,\"right\":136,\"top\":153,\"bottom\""
+      "detail": "{\"over\":[],\"panelScrollHeight\":619,\"panelClientHeight\":619,\"footerRect\":{\"left\":51,\"top\":609,\"right\":385,\"bottom\":631,\"height\":23},\"openScroll\":{\"visible\":true,\"rect\":{\"left\":51,\"top\":196,\"right\":385,\"bottom\":601,\"width\":335,\"height\":405},\"scrollHeight\":518,\"clientHeight\":405,\"scrollWidth\":327,\"clientWidth\":327,\"scrollTop\":0,\"noVerticalOverflow\":false,\"noHorizontalOverflow\":true,\"scrollable\":true},\"openScrollAboveFooter\":true,\"filters\":{\"visible\":true,\"rect\":{\"left\":51,\"top\":161,\"right\":385,\"bottom\":188,\"height\":27},\"scrollWidth\":335,\"clientWidth\":335,\"noHorizontalOverflow\":true,\"withinPanel\":true,\"aboveOpenScroll\":true,\"buttons\":[{\"filter\":\"all\",\"left\":51,\"right\":97,\"top\":161,\"bottom\":188,\"width\":46,\"withinRow\":true,\"visible\":true},{\"filter\":\"main\",\"left\":101,\"right\":158,\"top\":161,\"bottom"
     },
     {
       "name": "高 DPI 150% 快捷打开页真实截图已保存",
       "pass": true,
-      "detail": "{\"name\":\"quicknote-open-dpi150.png\",\"bytes\":161570,\"width\":693,\"height\":978}"
+      "detail": "{\"name\":\"quicknote-open-dpi150.png\",\"bytes\":157989,\"width\":750,\"height\":1044}"
     },
     {
       "name": "高 DPI 150%：工程详情页无溢出，顶部返回与底部 2×2 操作区固定可见，工程名/文件名单行省略",
       "pass": true,
-      "detail": "{\"over\":[],\"detail\":{\"topVisible\":true,\"topWithinPanel\":true,\"topAboveScroll\":true,\"actsVisible\":true,\"actsWithinPanel\":true,\"actsInViewport\":true,\"actsBelowScroll\":true,\"scrollWithinPanel\":true,\"scroll\":{\"visible\":true,\"rect\":{\"left\":29,\"top\":149,\"right\":363,\"bottom\":553,\"width\":335,\"height\":404},\"scrollHeight\":407,\"clientHeight\":404,\"scrollWidth\":327,\"clientWidth\":327,\"scrollTop\":0,\"noVerticalOverflow\":false,\"noHorizontalOverflow\":true,\"scrollable\":true},\"scrollNoHorizontalOverflow\":true,\"noteFull\":{\"visible\":true,\"rect\":{\"left\":37,\"top\":327,\"right\":345,\"bottom\":447,\"width\":307,\"height\":120},\"scrollHeight\":142,\"clientHeight\":120,\"scrollWidth\":299,\"clientWidth\":299,\"scrollTop\":0,\"noVerticalOverflow\":false,\"noHorizontalOverflow\":true,\"scrollable\":true},\"name\":{\"overflow\":\"hidden\",\"overflow"
+      "detail": "{\"over\":[],\"detail\":{\"topVisible\":true,\"topWithinPanel\":true,\"topAboveScroll\":true,\"actsVisible\":true,\"actsWithinPanel\":true,\"actsInViewport\":true,\"actsBelowScroll\":true,\"scrollWithinPanel\":true,\"scroll\":{\"visible\":true,\"rect\":{\"left\":51,\"top\":157,\"right\":385,\"bottom\":561,\"width\":335,\"height\":404},\"scrollHeight\":407,\"clientHeight\":404,\"scrollWidth\":327,\"clientWidth\":327,\"scrollTop\":0,\"noVerticalOverflow\":false,\"noHorizontalOverflow\":true,\"scrollable\":true},\"scrollNoHorizontalOverflow\":true,\"noteFull\":{\"visible\":true,\"rect\":{\"left\":59,\"top\":335,\"right\":367,\"bottom\":455,\"width\":307,\"height\":120},\"scrollHeight\":142,\"clientHeight\":120,\"scrollWidth\":299,\"clientWidth\":299,\"scrollTop\":0,\"noVerticalOverflow\":false,\"noHorizontalOverflow\":true,\"scrollable\":true},\"name\":{\"overflow\":\"hidden\",\"overflow"
     },
     {
       "name": "高 DPI 150%：球与面板窗口夹在显示器可见工作区",
       "pass": true,
-      "detail": "{\"bounds\":{\"x\":1220,\"y\":276,\"width\":463,\"height\":652},\"workArea\":{\"x\":0,\"y\":0,\"width\":1707,\"height\":928}}"
+      "detail": "{\"bounds\":{\"x\":1182,\"y\":238,\"width\":501,\"height\":696},\"workArea\":{\"x\":0,\"y\":0,\"width\":1707,\"height\":934}}"
     }
   ],
   "screenshots": [
@@ -88,15 +88,15 @@
         "openCount": 7
       },
       "panelRect": {
-        "left": 16,
-        "top": 16,
-        "right": 376,
-        "bottom": 636,
+        "left": 38,
+        "top": 24,
+        "right": 398,
+        "bottom": 644,
         "width": 360,
         "height": 620
       },
-      "innerW": 462,
-      "innerH": 652,
+      "innerW": 500,
+      "innerH": 696,
       "panelScrollHeight": 619,
       "panelClientHeight": 619,
       "panelScrollWidth": 359,
@@ -104,8 +104,8 @@
       "panelScrollTop": 0,
       "panelNoVerticalOverflow": true,
       "panelNoHorizontalOverflow": true,
-      "docScrollHeight": 652,
-      "docScrollWidth": 462,
+      "docScrollHeight": 696,
+      "docScrollWidth": 500,
       "footerVisible": false,
       "footerRequired": false,
       "footerRect": null,
@@ -262,10 +262,10 @@
       "recent": {
         "visible": true,
         "rect": {
-          "left": 29,
-          "top": 362,
-          "right": 363,
-          "bottom": 623,
+          "left": 51,
+          "top": 370,
+          "right": 385,
+          "bottom": 631,
           "width": 335,
           "height": 262
         },
@@ -280,8 +280,8 @@
       },
       "recentSummaryAlign": {
         "visible": true,
-        "nameLeft": 70.3,
-        "summaryLeft": 70.3,
+        "nameLeft": 92.3,
+        "summaryLeft": 92.3,
         "paddingLeft": "0px",
         "textAlign": "left",
         "aligned": true
@@ -337,7 +337,7 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 471,
-        "clientWidth": 158,
+        "clientWidth": 126,
         "visible": true
       },
       "recentSummary": {
@@ -409,15 +409,15 @@
         "openCount": 7
       },
       "panelRect": {
-        "left": 16,
-        "top": 16,
-        "right": 376,
-        "bottom": 636,
+        "left": 38,
+        "top": 24,
+        "right": 398,
+        "bottom": 644,
         "width": 360,
         "height": 620
       },
-      "innerW": 462,
-      "innerH": 652,
+      "innerW": 500,
+      "innerH": 696,
       "panelScrollHeight": 619,
       "panelClientHeight": 619,
       "panelScrollWidth": 359,
@@ -425,15 +425,15 @@
       "panelScrollTop": 0,
       "panelNoVerticalOverflow": true,
       "panelNoHorizontalOverflow": true,
-      "docScrollHeight": 652,
-      "docScrollWidth": 462,
+      "docScrollHeight": 696,
+      "docScrollWidth": 500,
       "footerVisible": true,
       "footerRequired": true,
       "footerRect": {
-        "left": 29,
-        "top": 601,
-        "right": 363,
-        "bottom": 623,
+        "left": 51,
+        "top": 609,
+        "right": 385,
+        "bottom": 631,
         "height": 23
       },
       "footerWithinPanel": true,
@@ -442,10 +442,10 @@
       "filters": {
         "visible": true,
         "rect": {
-          "left": 29,
-          "top": 153,
-          "right": 363,
-          "bottom": 180,
+          "left": 51,
+          "top": 161,
+          "right": 385,
+          "bottom": 188,
           "height": 27
         },
         "scrollWidth": 335,
@@ -456,50 +456,50 @@
         "buttons": [
           {
             "filter": "all",
-            "left": 29,
-            "right": 75,
-            "top": 153,
-            "bottom": 180,
+            "left": 51,
+            "right": 97,
+            "top": 161,
+            "bottom": 188,
             "width": 46,
             "withinRow": true,
             "visible": true
           },
           {
             "filter": "main",
-            "left": 79,
-            "right": 136,
-            "top": 153,
-            "bottom": 180,
+            "left": 101,
+            "right": 158,
+            "top": 161,
+            "bottom": 188,
             "width": 57,
             "withinRow": true,
             "visible": true
           },
           {
             "filter": "key",
-            "left": 140,
-            "right": 187,
-            "top": 153,
-            "bottom": 180,
+            "left": 162,
+            "right": 209,
+            "top": 161,
+            "bottom": 188,
             "width": 46,
             "withinRow": true,
             "visible": true
           },
           {
             "filter": "test",
-            "left": 191,
-            "right": 237,
-            "top": 153,
-            "bottom": 180,
+            "left": 213,
+            "right": 259,
+            "top": 161,
+            "bottom": 188,
             "width": 46,
             "withinRow": true,
             "visible": true
           },
           {
             "filter": "normal",
-            "left": 241,
-            "right": 287,
-            "top": 153,
-            "bottom": 180,
+            "left": 263,
+            "right": 309,
+            "top": 161,
+            "bottom": 188,
             "width": 46,
             "withinRow": true,
             "visible": true
@@ -632,10 +632,10 @@
       "openScroll": {
         "visible": true,
         "rect": {
-          "left": 29,
-          "top": 188,
-          "right": 363,
-          "bottom": 593,
+          "left": 51,
+          "top": 196,
+          "right": 385,
+          "bottom": 601,
           "width": 335,
           "height": 405
         },
@@ -664,7 +664,7 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 471,
-        "clientWidth": 158,
+        "clientWidth": 126,
         "visible": true
       },
       "recentSummary": {
@@ -708,7 +708,7 @@
         "overflowX": "hidden",
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
-        "scrollWidth": 1156,
+        "scrollWidth": 887,
         "clientWidth": 174,
         "visible": true
       },
@@ -736,15 +736,15 @@
         "openCount": 7
       },
       "panelRect": {
-        "left": 16,
-        "top": 16,
-        "right": 376,
-        "bottom": 636,
+        "left": 38,
+        "top": 24,
+        "right": 398,
+        "bottom": 644,
         "width": 360,
         "height": 620
       },
-      "innerW": 462,
-      "innerH": 652,
+      "innerW": 500,
+      "innerH": 696,
       "panelScrollHeight": 619,
       "panelClientHeight": 619,
       "panelScrollWidth": 359,
@@ -752,8 +752,8 @@
       "panelScrollTop": 0,
       "panelNoVerticalOverflow": true,
       "panelNoHorizontalOverflow": true,
-      "docScrollHeight": 652,
-      "docScrollWidth": 462,
+      "docScrollHeight": 696,
+      "docScrollWidth": 500,
       "footerVisible": false,
       "footerRequired": false,
       "footerRect": null,
@@ -843,10 +843,10 @@
         "scroll": {
           "visible": true,
           "rect": {
-            "left": 29,
-            "top": 149,
-            "right": 363,
-            "bottom": 553,
+            "left": 51,
+            "top": 157,
+            "right": 385,
+            "bottom": 561,
             "width": 335,
             "height": 404
           },
@@ -863,10 +863,10 @@
         "noteFull": {
           "visible": true,
           "rect": {
-            "left": 37,
-            "top": 327,
-            "right": 345,
-            "bottom": 447,
+            "left": 59,
+            "top": 335,
+            "right": 367,
+            "bottom": 455,
             "width": 307,
             "height": 120
           },
@@ -985,7 +985,7 @@
         "textOverflow": "ellipsis",
         "whiteSpace": "nowrap",
         "scrollWidth": 471,
-        "clientWidth": 158,
+        "clientWidth": 126,
         "visible": true
       },
       "recentSummary": {
@@ -1041,5 +1041,5 @@
       "peekCount": 0
     }
   },
-  "finishedAt": "2026-12-19T12:23:14.640Z"
+  "finishedAt": "2026-12-21T06:52:57.850Z"
 }

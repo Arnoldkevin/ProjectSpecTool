@@ -166,8 +166,9 @@ function buildLedger() {
   const finalRel = '06_EXPORT输出成片/03_FINAL最终交付版/星河汽车_VF_1080p.mp4';
   const reviewRel = '06_EXPORT输出成片/02_REVIEW审片版/星河汽车_审片_VF.mp4';
   const draftRel = '06_EXPORT输出成片/01_DRAFT草稿版/星河汽车_草稿_1080p.mp4';
-  writeBytes(`${p101}/${finalRel}`, 1000);
-  writeBytes(`${p101}/${reviewRel}`, 800);
+  /* RC36：「相关产出」按修改时间从新到旧断言用固定 mtime（与 CG 帧 now-4000 / now-3500 错开） */
+  writeBytes(`${p101}/${finalRel}`, 1000, now - 5200);
+  writeBytes(`${p101}/${reviewRel}`, 800, now - 5100);
   writeBytes(`${p101}/${draftRel}`, 500);
   /* 已确认 CG 序列（台账独有；不在扫描目录内） */
   const cgDir = '04_CG三维工程/03_CG渲染输出/CG镜头_已确认';
@@ -181,10 +182,10 @@ function buildLedger() {
   const cgStat = { size: 600, mtimeMs: fileStat(`${p101}/${cgDir}/${cgFrames[2].name}`).mtimeMs };
   /* 手动画外补记（台账独有） */
   const manualRel = '07_其他输出/手动画外小样.mp4';
-  writeBytes(`${p101}/${manualRel}`, 400);
+  writeBytes(`${p101}/${manualRel}`, 400, now - 5000);
   /* 同路径重复确认：同一输出文件被两次 confirmed 输出事件记录（相隔 >60s，不同来源版本） */
   const dupFinalRel = '06_EXPORT输出成片/03_FINAL最终交付版/星河汽车_重复确认_1080p.mp4';
-  writeBytes(`${p101}/${dupFinalRel}`, 900);
+  writeBytes(`${p101}/${dupFinalRel}`, 900, now - 4900);
   /* 同序列目录 + 前缀重复确认：同一组序列帧被两次 confirmed 输出事件记录（相隔 >60s，不同来源版本） */
   const dupSeqDir = '04_CG三维工程/03_CG渲染输出/CG镜头_重复确认';
   const dupSeqPrefix = 'CG镜头_重复确认_';

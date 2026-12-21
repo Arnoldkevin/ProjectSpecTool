@@ -1,8 +1,8 @@
 {
   "name": "project-spec-tool",
   "productName": "项目规范助手",
-  "version": "3.0.0-rc.35",
-  "description": "项目规范助手 v3.0 RC35 桌面版",
+  "version": "3.0.0-rc.37",
+  "description": "项目规范助手 v3.0 RC37 桌面版",
   "main": "main.js",
   "author": "ProjectSpecTool",
   "license": "MIT",
@@ -12,6 +12,7 @@
     "e2e:plugins": "node scripts/run-plugin-e2e.js",
     "e2e:rc2": "node scripts/run-rc2-e2e.js",
     "e2e:update": "node scripts/run-update-e2e.js",
+    "e2e:update-source": "node scripts/run-update-source-e2e.js",
     "e2e:rc22-shots": "node scripts/run-rc22-shots.js",
     "e2e:rc22-regression": "node scripts/run-rc22-regression.js",
     "e2e:rc23-shots": "node scripts/run-rc23-shots.js",
@@ -43,6 +44,7 @@
       "quicknote-ball.js",
       "quicknote-preload.js",
       "update-e2e.js",
+      "update-source-e2e.js",
       "update-states-capture.js",
       "plugin-deploy.js",
       "plugin-e2e.js",
@@ -138,7 +140,7 @@
       "createDesktopShortcut": true,
       "deleteAppDataOnUninstall": false
     },
-    "artifactName": "ProjectSpecTool_v3.0_RC35_Setup.${ext}"
+    "artifactName": "ProjectSpecTool_v3.0_RC37_Setup.${ext}"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"

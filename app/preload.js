@@ -53,6 +53,7 @@ contextBridge.exposeInMainWorld('api', {
   getUpdateState: () => ipcRenderer.invoke('app:getUpdateState'),
   checkForUpdates: () => ipcRenderer.invoke('app:checkForUpdates'),
   downloadUpdate: () => ipcRenderer.invoke('app:downloadUpdate'),
+  setUpdateSource: (payload) => ipcRenderer.invoke('app:setUpdateSource', payload || {}),
   onUpdateState: (cb) => {
     ipcRenderer.on('update:state', (_e, val) => cb(val));
   },

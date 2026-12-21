@@ -1,29 +1,39 @@
 {
   "pass": true,
   "mode": "persist",
-  "total": 5,
-  "passed": 5,
+  "total": 7,
+  "passed": 7,
   "failed": [],
   "checks": [
     {
       "name": "重启读取 config.quicknoteBallPos",
       "pass": true,
-      "detail": "{\"x\":922,\"y\":251}"
+      "detail": "{\"x\":922,\"y\":252}"
     },
     {
       "name": "重启后悬浮球位置与上次保存一致",
       "pass": true,
-      "detail": "{\"saved\":{\"x\":922,\"y\":251},\"dbg\":{\"x\":922,\"y\":251}}"
+      "detail": "{\"saved\":{\"x\":922,\"y\":252},\"dbg\":{\"x\":922,\"y\":252}}"
     },
     {
-      "name": "重启后悬浮球窗口位于记忆位置（关闭态 76×76）",
+      "name": "重启后悬浮球窗口位于记忆位置（关闭态 108×108）",
       "pass": true,
-      "detail": "{\"saved\":{\"x\":922,\"y\":251},\"bounds\":{\"x\":922,\"y\":251,\"width\":76,\"height\":76}}"
+      "detail": "{\"saved\":{\"x\":922,\"y\":252},\"bounds\":{\"x\":922,\"y\":252,\"width\":108,\"height\":108}}"
     },
     {
       "name": "重启后初始为关闭面板态且激活项目正确（无 hovered 字段）",
       "pass": true,
       "detail": "{\"active\":\"P201\",\"panelOpen\":false,\"keys\":[\"active\",\"projects\",\"totalProjects\",\"engineering\",\"quickOpen\",\"recentNotes\",\"currentOpen\",\"defaultTargetRelPath\",\"appearance\",\"path\",\"root\",\"panelOpen\",\"windowMode\",\"layout\",\"platform\",\"rev\"]}"
+    },
+    {
+      "name": "RC36 重启后：「显示悬浮球」默认开、球窗口就绪且已应用 skipTaskbar",
+      "pass": true,
+      "detail": "{\"showBall\":true,\"ballShown\":true,\"windowReady\":true,\"skipTaskbarApplied\":4}"
+    },
+    {
+      "name": "RC36 重启后任务栏：悬浮球窗口仍带 WS_EX_TOOLWINDOW",
+      "pass": true,
+      "detail": "{\"ok\":true,\"hwnd\":\"6033378\",\"ex\":\"0x88\",\"toolWindow\":true,\"appWindow\":false}"
     },
     {
       "name": "重启后无 peek / 旧 chips / 旧胶囊标签，默认页签为速记，快捷打开角标 9 且筛选默认全部",
@@ -33,5 +43,5 @@
   ],
   "screenshots": [],
   "details": {},
-  "finishedAt": "2026-12-19T12:23:06.054Z"
+  "finishedAt": "2026-12-21T06:52:50.755Z"
 }

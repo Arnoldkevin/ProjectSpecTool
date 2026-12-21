@@ -8,9 +8,9 @@
       "detail": ""
     },
     {
-      "name": "运行版本 3.0.0-rc.31",
+      "name": "运行版本 3.0.0-rc.35",
       "pass": true,
-      "detail": "3.0.0-rc.31"
+      "detail": "3.0.0-rc.35"
     },
     {
       "name": "RC23 顶栏 56px、四胶囊居中",
@@ -55,7 +55,7 @@
     {
       "name": "预填的是老用户原根目录",
       "pass": true,
-      "detail": "D:\\pst-time-display\\rc23b\\tmp\\olduser-root"
+      "detail": "D:\\pst-rc36-tmp\\rc23full5\\olduser-root"
     },
     {
       "name": "跳过引导后进入最近改动",
@@ -75,7 +75,7 @@
     {
       "name": "旧配置 fontScale/density 迁移到 ui",
       "pass": true,
-      "detail": "{\"theme\":\"light\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"large\",\"density\":\"compact\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\",\"navLayout\":\"top\",\"cardCover\":\"number\"}"
+      "detail": "{\"theme\":\"light\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"large\",\"density\":\"compact\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\",\"navLayout\":\"top\",\"cardCover\":\"number\",\"ballStyle\":\"helper\",\"showBall\":true}"
     },
     {
       "name": "迁移后应用大字号",
@@ -121,7 +121,132 @@
       "name": "旧配置迁移补 ui.navLayout=top",
       "pass": true,
       "detail": ""
+    },
+    {
+      "name": "旧配置缺少 ballStyle 时默认 helper（小助手）",
+      "pass": true,
+      "detail": "{\"legacy\":\"helper\",\"applied\":\"helper\"}"
+    },
+    {
+      "name": "旧配置缺少 showBall 时默认显示悬浮球（true）",
+      "pass": true,
+      "detail": "{\"legacy\":true,\"applied\":true}"
+    },
+    {
+      "name": "非法 ballStyle 回落 helper",
+      "pass": true,
+      "detail": "{\"theme\":\"light\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"large\",\"density\":\"compact\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\",\"navLayout\":\"top\",\"cardCover\":\"number\",\"ballStyle\":\"helper\",\"showBall\":true,\"timeGroupExplicit\":false}"
+    },
+    {
+      "name": "非法 ballStyle 写入配置时回落 helper",
+      "pass": true,
+      "detail": "{\"theme\":\"light\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"large\",\"density\":\"compact\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\",\"navLayout\":\"top\",\"cardCover\":\"number\",\"ballStyle\":\"helper\",\"showBall\":true,\"timeGroupExplicit\":false}"
+    },
+    {
+      "name": "老用户可打开设置 → 外观",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "外观页显示悬浮球样式 6 个选项（预览球 + 名称），默认小助手",
+      "pass": true,
+      "detail": "[{\"val\":\"helper\",\"name\":\"小助手\",\"pressed\":\"true\",\"hasPreview\":true},{\"val\":\"nib\",\"name\":\"墨章笔尖\",\"pressed\":\"false\",\"hasPreview\":true},{\"val\":\"porcelain\",\"name\":\"白瓷笔尖\",\"pressed\":\"false\",\"hasPreview\":true},{\"val\":\"mark\",\"name\":\"应用印记\",\"pressed\":\"false\",\"hasPreview\":true},{\"val\":\"ring\",\"name\":\"状态环\",\"pressed\":\"false\",\"hasPreview\":true},{\"val\":\"note\",\"name\":\"便签\",\"pressed\":\"false\",\"hasPreview\":true}]"
+    },
+    {
+      "name": "老用户可点击悬浮球样式「便签」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "悬浮球样式即时生效 note",
+      "pass": true,
+      "detail": "note"
+    },
+    {
+      "name": "点击悬浮球样式写入 config.ui.ballStyle=note",
+      "pass": true,
+      "detail": "{\"theme\":\"light\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"large\",\"density\":\"compact\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\",\"navLayout\":\"top\",\"cardCover\":\"number\",\"ballStyle\":\"note\",\"showBall\":true,\"timeGroupExplicit\":false}"
+    },
+    {
+      "name": "点击后便签选项高亮且唯一",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "老用户可点击「显示悬浮球」开关",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "显示悬浮球开关即时生效 false",
+      "pass": true,
+      "detail": "false"
+    },
+    {
+      "name": "关闭显示悬浮球写入 config.ui.showBall=false",
+      "pass": true,
+      "detail": "{\"theme\":\"light\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"large\",\"density\":\"compact\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\",\"navLayout\":\"top\",\"cardCover\":\"number\",\"ballStyle\":\"note\",\"showBall\":false,\"timeGroupExplicit\":false}"
+    },
+    {
+      "name": "可打开恢复默认确认",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "显示恢复默认确认条",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "恢复默认提示重置 13 项并列出小助手悬浮球、显示悬浮球",
+      "pass": true,
+      "detail": "恢复默认会重置外观 13 项：浅色、100%、默认字体、标准字号、标准间距、玉青、标准动效、240 侧栏、相对时间、相对分组、编号封面、小助手悬浮球、显示悬浮球。确认恢复取消"
+    },
+    {
+      "name": "确认恢复默认",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "恢复默认后悬浮球样式回到 helper",
+      "pass": true,
+      "detail": "helper"
+    },
+    {
+      "name": "恢复默认后显示悬浮球回到开启",
+      "pass": true,
+      "detail": "true"
+    },
+    {
+      "name": "恢复默认写入 config.ui.ballStyle=helper",
+      "pass": true,
+      "detail": "{\"theme\":\"light\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"standard\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\",\"navLayout\":\"top\",\"cardCover\":\"number\",\"ballStyle\":\"helper\",\"showBall\":true,\"timeGroupExplicit\":true}"
+    },
+    {
+      "name": "恢复默认写入 config.ui.showBall=true",
+      "pass": true,
+      "detail": "{\"theme\":\"light\",\"zoomScale\":100,\"fontFamily\":\"default\",\"fontSize\":\"standard\",\"density\":\"standard\",\"accent\":\"jade\",\"motion\":\"standard\",\"sidebarWidth\":240,\"timeFormat\":\"relative\",\"timeGroup\":\"day\",\"navLayout\":\"top\",\"cardCover\":\"number\",\"ballStyle\":\"helper\",\"showBall\":true,\"timeGroupExplicit\":true}"
+    },
+    {
+      "name": "恢复默认后小助手选项高亮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "恢复默认后显示悬浮球开关回到已开启",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "恢复默认后 S.state.ui.ballStyle=helper",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "恢复默认后 S.state.ui.showBall=true",
+      "pass": true,
+      "detail": ""
     }
   ],
-  "finishedAt": "2026-12-19T11:06:38.377Z"
+  "finishedAt": "2026-12-21T06:50:10.233Z"
 }

@@ -1,10 +1,13 @@
 'use strict';
 
 /* 悬浮速记球 + 面板窗口控制器：
- *  - 独立透明置顶无边框小球窗口（约 60px 球 + 8px 阴影留边），不占任务栏；
- *  - 点击 / 全局快捷键 toggle 同一面板实例；Esc / 点面板外 / 失焦收起；
+ *  - 独立透明置顶无边框小球窗口（60px 球 + 四边 24px 阴影留边 = 108×108，关闭态），不占任务栏、
+ *    不出现在 Alt+Tab / 任务栏窗口预览（type:'toolbar' → WS_EX_TOOLWINDOW，并在每次 show/focus/改 bounds 后
+ *    重新应用 setSkipTaskbar(true) 兜底）；
+ *  - 点击 / 全局快捷键 toggle 同一面板实例；Esc / 点面板外 / 失焦收起；Alt+F4 / 关闭只收起面板并保留球窗口（可真正退出）；
  *  - 悬停仅球自身轻微视觉反馈（无悬停卡片、不扩展窗口、不改状态）；
  *  - 拖拽与点击区分（由渲染层指针阈值判定后通知主进程移动窗口），松手夹进多显示器可见区并记住位置；
+ *  - 「显示悬浮球」开关（config.ui.showBall，默认开）：关闭时面板收起态隐藏整个球窗口，快捷键仍可唤起面板，重新开启恢复原位置；
  *  - 三端插件上报状态由 open-engineering-status 监听，变化后重建快照推给球渲染层。
  *
  * 纯 Electron 封装；领域读写（备注/激活项目/导航主窗口）由 main.js 通过 IPC 回调处理。
@@ -26,6 +29,7 @@ function createQuickNoteController(opts) {
 
   var ballWindow = null;
   var ballLoaded = false;
+  var ballReady = false;
   var initialized = false;
   var destroyed = false;
   var ipcRegistered = false;
@@ -38,9 +42,18 @@ function createQuickNoteController(opts) {
     panelOpen: false,
     ballPos: null,
     hadStoredPos: false,
-    rev: 0
+    rev: 0,
+    // RC36：可观测计数（探针 / 回归断言用）
+    skipTaskbarApplied: 0,
+    closePrevented: 0,
+    lastSkipTaskbarAt: 0
   };
   var drag = null;
+  /* 真正退出（app.quit() / 托盘退出 / 更新重启）时放行 close；Alt+F4 / 任务栏关闭只收起面板保留悬浮球。 */
+  var quitting = false;
+  if (app && typeof app.on === 'function') {
+    app.on('before-quit', function () { quitting = true; });
+  }
 
   function getWorkAreas() {
     try {
@@ -88,7 +101,7 @@ function createQuickNoteController(opts) {
     return {
       active: null, projects: [], totalProjects: 0, engineering: [], quickOpen: [],
       recentNotes: [], currentOpen: { status: 'none' }, defaultTargetRelPath: '',
-      appearance: { theme: 'light', accent: 'jade', fontSize: 'standard', density: 'standard', fontFamily: 'default', motion: 'standard', ballStyle: 'helper' },
+      appearance: { theme: 'light', accent: 'jade', fontSize: 'standard', density: 'standard', fontFamily: 'default', motion: 'standard', ballStyle: 'helper', showBall: true },
       path: '', root: ''
     };
   }
@@ -119,12 +132,57 @@ function createQuickNoteController(opts) {
     });
     return { base: base, layout: layout, client: client, sig: JSON.stringify([base, state.panelOpen, layout]) };
   }
+  /* ---------------- 任务栏隐藏 / 「显示悬浮球」 ---------------- */
+  /* 兜底：Windows 上 Explorer 可能在窗口 show / focus / 改 bounds 后把任务栏按钮加回来
+   * （skipTaskbar 走 ITaskbarList::DeleteTab，且受系统版本影响）。窗口用 type:'toolbar' 获得 WS_EX_TOOLWINDOW
+   * 本身就不会进任务栏 / Alt+Tab / 窗口预览；这里在每个显示/激活/改尺寸节点再调用一次 setSkipTaskbar(true)。 */
+  function applySkipTaskbar(win) {
+    if (!win || win.isDestroyed()) return false;
+    try {
+      win.setSkipTaskbar(true);
+      state.skipTaskbarApplied += 1;
+      state.lastSkipTaskbarAt = Date.now();
+      return true;
+    } catch (e) { return false; }
+  }
+  function isBallVisibleWanted() {
+    var base = state.base;
+    if (!base) {
+      try { base = safeBuildBase(); } catch (e) { base = null; }
+    }
+    var a = base && base.appearance;
+    return !(a && a.showBall === false);
+  }
+  /* 「显示悬浮球」开关（config.ui.showBall）：
+   *  - 关闭：面板收起态隐藏整个球窗口（不显示球、不响应点击）；面板展开态窗口保持显示（快捷键仍可唤起 / 收起面板），
+   *    渲染层按 appearance.showBall=false 用 CSS 隐藏球本身，面板收起后窗口隐藏、不显示球；
+   *  - 开启：恢复显示球窗口，位置沿用记忆位置（state.ballPos 不重置）。 */
+  function syncWindowVisibility() {
+    if (!ballWindow || ballWindow.isDestroyed() || !ballReady || destroyed) return;
+    var win = ballWindow;
+    if (state.panelOpen) {
+      if (!win.isVisible()) {
+        try { win.show(); win.focus(); } catch (e) {}
+        applySkipTaskbar(win);
+      }
+      return;
+    }
+    if (isBallVisibleWanted()) {
+      if (!win.isVisible()) {
+        try { win.showInactive(); } catch (e) {}
+        applySkipTaskbar(win);
+      }
+    } else if (win.isVisible()) {
+      try { win.hide(); } catch (e) {}
+    }
+  }
   function applyWindowBounds(rect) {
     if (!ballWindow || ballWindow.isDestroyed()) return false;
     try {
       var cur = ballWindow.getBounds();
       if (cur.x === rect.x && cur.y === rect.y && cur.width === rect.width && cur.height === rect.height) return false;
       ballWindow.setBounds({ x: rect.x, y: rect.y, width: rect.width, height: rect.height }, false);
+      applySkipTaskbar(ballWindow);
       return true;
     } catch (e) { logWarn('[quicknote] 设置球窗口位置失败：' + (e && e.message || e)); return false; }
   }
@@ -145,6 +203,7 @@ function createQuickNoteController(opts) {
       state.sentSig = built.sig;
       sendState(built.client);
     }
+    syncWindowVisibility();
     return built.client;
   }
   function refresh(force) {
@@ -162,6 +221,7 @@ function createQuickNoteController(opts) {
     if (destroyed || !ballWindow || ballWindow.isDestroyed()) return state.clientState;
     if (state.panelOpen) {
       try { ballWindow.show(); ballWindow.focus(); } catch (e) {}
+      applySkipTaskbar(ballWindow);
       return state.clientState || refresh(true);
     }
     state.panelOpen = true;
@@ -170,6 +230,7 @@ function createQuickNoteController(opts) {
     var built = makeClient(base);
     applyWindowBounds(built.layout.window);
     try { ballWindow.show(); ballWindow.focus(); } catch (e) {}
+    applySkipTaskbar(ballWindow);
     return commit(built, true, false);
   }
   function closePanel() {
@@ -303,6 +364,10 @@ function createQuickNoteController(opts) {
       y: initLayout.window.y,
       width: initLayout.window.width,
       height: initLayout.window.height,
+      // RC36：任务栏 / Alt+Tab 根因修复 —— Windows 用 WS_EX_TOOLWINDOW（tool window）从窗口样式层面保证
+      // 永不进入任务栏与窗口预览；Electron 的 skipTaskbar 仅靠 ITaskbarList::DeleteTab，在 show/focus 后
+      // 可能被 Explorer 重新加回（尤其 Win11）。下方 show/focus/bounds 后仍会重新 setSkipTaskbar(true) 兜底。
+      type: process.platform === 'darwin' ? undefined : 'toolbar',
       frame: false,
       thickFrame: false,
       transparent: true,
@@ -329,8 +394,9 @@ function createQuickNoteController(opts) {
     });
     ballWindow = win;
     ballLoaded = false;
+    ballReady = false;
     try { win.setAlwaysOnTop(true, 'floating'); } catch (e) {}
-    try { win.setSkipTaskbar(true); } catch (e) {}
+    applySkipTaskbar(win);
     try { if (typeof win.setMenu === 'function') win.setMenu(null); } catch (e) {}
     try { if (typeof win.setVisibleOnAllWorkspaces === 'function') win.setVisibleOnAllWorkspaces(false); } catch (e) {}
     try { win.setBounds(initLayout.window, false); } catch (e) {}
@@ -342,8 +408,38 @@ function createQuickNoteController(opts) {
       if (state.clientState) sendState(state.clientState);
     });
     win.once('ready-to-show', function () {
-      if (!win.isDestroyed()) {
+      if (win.isDestroyed() || destroyed) return;
+      ballReady = true;
+      if (isBallVisibleWanted()) {
         try { win.showInactive(); } catch (e) {}
+        applySkipTaskbar(win);
+      } else {
+        // 「显示悬浮球」关闭：启动时不显示球窗口（快捷键唤起面板时再显示）
+        try { win.hide(); } catch (e) {}
+      }
+    });
+    /* show / focus 事件里再应用一次 setSkipTaskbar(true)（同步 + 下一轮事件循环），防止任务栏按钮被重新加回。 */
+    win.on('show', function () {
+      applySkipTaskbar(win);
+      setTimeout(function () { if (!destroyed && !win.isDestroyed()) applySkipTaskbar(win); }, 0);
+    });
+    win.on('focus', function () {
+      applySkipTaskbar(win);
+    });
+    /* Alt+F4 / 任务栏关闭兜底：不销毁球窗口（避免 ballWindow 永久为 null 导致悬浮球消失），
+     * 只收起面板并保留悬浮球；真正退出（before-quit / destroy / 系统注销）才放行。 */
+    win.on('close', function (e) {
+      if (destroyed || quitting) return;
+      e.preventDefault();
+      state.closePrevented += 1;
+      if (state.panelOpen) {
+        try { closePanel(); } catch (err) {}
+      }
+    });
+    win.on('session-end', function () {
+      quitting = true;
+      if (ballWindow && !ballWindow.isDestroyed()) {
+        try { ballWindow.destroy(); } catch (e) {}
       }
     });
     win.on('blur', function () {
@@ -358,6 +454,7 @@ function createQuickNoteController(opts) {
     win.on('closed', function () {
       if (ballWindow === win) ballWindow = null;
       ballLoaded = false;
+      ballReady = false;
     });
     win.loadFile(htmlPath);
     return win;
@@ -382,6 +479,7 @@ function createQuickNoteController(opts) {
     try { if (ballWindow && !ballWindow.isDestroyed()) ballWindow.destroy(); } catch (e) {}
     ballWindow = null;
     ballLoaded = false;
+    ballReady = false;
   }
 
   function getClientState() {
@@ -400,6 +498,7 @@ function createQuickNoteController(opts) {
     }
     var all = [];
     try { all = BrowserWindow.getAllWindows().map(function (w) { return w && !w.isDestroyed() ? { id: w.id, title: w.getTitle(), bounds: w.getBounds() } : null; }).filter(Boolean); } catch (e) {}
+    var wantBall = isBallVisibleWanted();
     return {
       initialized: initialized,
       destroyed: destroyed,
@@ -417,7 +516,14 @@ function createQuickNoteController(opts) {
       effectiveStatus: statusWatcher ? statusWatcher.getEffective() : null,
       statusEntries: statusWatcher ? statusWatcher.getEntries() : [],
       watchingStatusDir: statusWatcher ? statusWatcher.isWatchingDir() : false,
-      baseBuilt: !!state.base
+      baseBuilt: !!state.base,
+      // RC36：显示悬浮球 / 任务栏兜底 / 关闭兜底的可观测状态
+      showBall: wantBall,
+      ballShown: wantBall && visible === true,
+      windowReady: ballReady,
+      skipTaskbarApplied: state.skipTaskbarApplied,
+      lastSkipTaskbarAt: state.lastSkipTaskbarAt,
+      closePrevented: state.closePrevented
     };
   }
 

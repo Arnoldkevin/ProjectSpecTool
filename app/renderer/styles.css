@@ -83,7 +83,7 @@
   --fs-3xs:10px; --fs-2xs2:10.5px; --fs-9:9.5px;
   --fs-7xl:22px; --fs-8xl:24px; --fs-9xl:28px;
   /* 图标 / 徽标随字号档小幅调整 */
-  --ic-size:15.5px; --avatar-size:20px; --mark-size:26px; --mark-font:11px;
+  --ic-size:15.5px; --mark-size:26px; --mark-font:11px;
   /* ── 间距（外观设置）：紧凑 54 / 标准 58 / 宽松 62 行高 ── */
   --row-h:58px; --row-h-out:54px; --row-h-struct:48px;
   --gap-group:18px; --gap-sec:22px; --pad-x:22px; --pad-y:16px; --card-gap:14px;
@@ -99,7 +99,7 @@
   --fs-6xl:20px; --fs-title:20px; --fs-h2:22px;
   --fs-3xs:9.5px; --fs-2xs2:10px; --fs-9:9px;
   --fs-7xl:21px; --fs-8xl:23px; --fs-9xl:27px;
-  --ic-size:15px; --avatar-size:20px; --mark-size:26px; --mark-font:11px;
+  --ic-size:15px; --mark-size:26px; --mark-font:11px;
 }
 :root[data-font="standard"]{
   --fs-2xs:11px; --fs-xs:11.5px; --fs-xs2:12px; --fs-sm:12.5px;
@@ -108,7 +108,7 @@
   --fs-6xl:20px; --fs-title:20px; --fs-h2:22px;
   --fs-3xs:10px; --fs-2xs2:10.5px; --fs-9:9.5px;
   --fs-7xl:22px; --fs-8xl:24px; --fs-9xl:28px;
-  --ic-size:15.5px; --avatar-size:20px; --mark-size:26px; --mark-font:11px;
+  --ic-size:15.5px; --mark-size:26px; --mark-font:11px;
 }
 :root[data-font="large"]{
   --fs-2xs:11.5px; --fs-xs:12px; --fs-xs2:12.5px; --fs-sm:13px;
@@ -117,7 +117,7 @@
   --fs-6xl:21px; --fs-title:21px; --fs-h2:23px;
   --fs-3xs:10.5px; --fs-2xs2:11px; --fs-9:10px;
   --fs-7xl:23px; --fs-8xl:25px; --fs-9xl:29px;
-  --ic-size:16px; --avatar-size:21px; --mark-size:26px; --mark-font:12px;
+  --ic-size:16px; --mark-size:26px; --mark-font:12px;
 }
 :root[data-font="xlarge"]{
   --fs-2xs:12.5px; --fs-xs:13px; --fs-xs2:13.5px; --fs-sm:14px;
@@ -126,7 +126,7 @@
   --fs-6xl:22px; --fs-title:22px; --fs-h2:24px;
   --fs-3xs:11.5px; --fs-2xs2:12px; --fs-9:11px;
   --fs-7xl:24px; --fs-8xl:27px; --fs-9xl:31px;
-  --ic-size:17px; --avatar-size:22px; --mark-size:26px; --mark-font:13px;
+  --ic-size:17px; --mark-size:26px; --mark-font:13px;
 }
 /* 页面标题字号（随字号档轻微缩放）：最近改动 / 全部项目 / 项目详情 */
 :root{ --fs-page:24px; --fs-proj:26px }
@@ -511,11 +511,6 @@ body.is-settings #nav-toggle{display:none}
 .rproj-mark svg g{stroke-width:9.5}
 .rproj:hover{color:var(--accent-text)}
 .rtime{color:var(--steel);font-size:var(--fs-xs2);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.avatar{
-  width:var(--avatar-size);height:var(--avatar-size);flex:0 0 var(--avatar-size);border-radius:5px;background:var(--sunken);color:var(--steel);
-  display:grid;place-items:center;font-size:var(--fs-3xs);font-weight:500;
-}
-.avatar.lg{width:42px;height:42px;flex:0 0 42px;border-radius:10px;font-size:var(--fs-3xl)}
 /* RC22：全部项目 28px 字母牌。按客户 + 项目名确定性配色，低饱和底 + 高对比字母。 */
 .ptile{
   width:28px;height:28px;flex:0 0 28px;border-radius:8px;display:grid;place-items:center;
@@ -945,7 +940,10 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .insp-title{font-size:var(--fs-lg);font-weight:600;margin-top:6px;word-break:break-all;line-height:1.45}
 .insp-proj{display:inline-flex;align-items:center;gap:7px;margin-top:8px;font-size:var(--fs-sm);color:var(--steel);max-width:100%}
 .insp-proj:hover{color:var(--accent-text)}
-.insp-proj span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.insp-proj .insp-proj-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* RC36：检查器「所属项目」改用客户色块 + 固定母题（与详情页头 / 最近改动同口径），不再用首字头像 */
+.insp-proj-mark{width:20px;height:20px;flex:0 0 20px;border-radius:6px}
+.insp-proj-mark svg g{stroke-width:9.5}
 .insp-body{flex:1;overflow-y:auto;padding:14px 16px 20px;display:flex;flex-direction:column;gap:16px}
 .acts{display:flex;gap:6px}
 .acts .btn.block{flex:1 1 auto;width:auto;min-width:0}
@@ -1034,6 +1032,37 @@ select.input{padding-right:6px}
 .osrc-status{height:30px;max-width:180px}
 .osrc-hint{font-size:var(--fs-3xs);color:var(--muted);background:var(--sunken);border-radius:4px;padding:1px 5px;white-space:nowrap;flex:0 0 auto}
 .osrc-hint.is-cur{background:var(--jade-soft);color:var(--jade-ink)}
+/* RC36：工程检查器「相关产出」区块（完整路径 / 所属项目之后） */
+.insp-outs{min-width:0}
+.ro-list{display:flex;flex-direction:column;gap:4px}
+.ro-row{
+  display:flex;align-items:center;gap:7px;width:100%;min-width:0;text-align:left;
+  padding:6px 8px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);
+  font-size:var(--fs-xs2);line-height:1.45;color:var(--ink);cursor:pointer;
+  transition:background .14s ease,border-color .14s ease;
+}
+.ro-row:hover{background:var(--raised);border-color:var(--line-2)}
+.ro-row:focus-visible{outline:2px solid var(--accent-text);outline-offset:1px}
+.ro-ic{flex:0 0 22px;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;background:var(--sunken);color:var(--steel)}
+.ro-ic .ic{width:14px;height:14px}
+.ro-ic-sequence,.ro-ic-video{background:var(--jade-soft);color:var(--jade-ink)}
+.ro-ic-image{background:var(--accent-soft,var(--jade-soft));color:var(--accent-text,var(--jade-ink))}
+.ro-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ro-status{flex:0 0 auto;font-size:var(--fs-3xs);line-height:1.4;padding:1px 6px;border-radius:999px;white-space:nowrap;background:var(--sunken);color:var(--steel)}
+.ro-status.st-delivered{background:var(--jade-soft);color:var(--jade-ink);font-weight:500}
+.ro-status.st-final{background:var(--sunken);color:var(--ink);font-weight:500}
+.ro-status.st-in_progress{background:transparent;border:1px solid var(--line-2);color:var(--steel)}
+.ro-go{flex:0 0 auto;display:grid;place-items:center;color:var(--muted)}
+.ro-row:hover .ro-go{color:var(--accent-text)}
+.ro-empty{font-size:var(--fs-xs2);color:var(--steel);line-height:1.5}
+.ro-hint{margin-top:2px;font-size:var(--fs-3xs);color:var(--muted);line-height:1.5}
+.ro-loading{font-size:var(--fs-xs2);color:var(--muted);line-height:1.5}
+.ro-error{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+.ro-err-msg{flex:1 1 auto;min-width:0;display:inline-flex;align-items:flex-start;gap:5px;font-size:var(--fs-xs2);color:var(--steel);line-height:1.45}
+.ro-err-msg .ic{margin-top:2px;flex:0 0 auto;color:var(--muted)}
+.ro-stale{display:flex;align-items:center;gap:8px;min-width:0;margin-bottom:4px;flex-wrap:wrap}
+.ro-stale-msg{flex:1 1 auto;min-width:0;display:inline-flex;align-items:center;gap:4px;font-size:var(--fs-3xs);color:var(--muted);line-height:1.45}
+.ro-retry{flex:0 0 auto}
 
 .linkpick-layer{position:fixed;inset:0;z-index:110;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(15,17,20,.38)}
 .linkpick{width:min(540px,100%);max-height:min(620px,calc(100vh - 48px));background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);display:flex;flex-direction:column;overflow:hidden;min-height:0}
@@ -1137,7 +1166,6 @@ select.input{padding-right:6px}
 .rtree-row.is-top{font-weight:500;color:var(--ink)}
 .rtree-row .ic{width:13px;height:13px;color:var(--muted)}
 .setactive{display:flex;align-items:center;gap:10px;padding:14px;flex-wrap:wrap}
-.setactive .avatar{width:34px;height:34px;flex:0 0 34px;border-radius:9px;font-size:var(--fs-xl)}
 .setactive-txt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .setactive-txt b{font-size:var(--fs-base)}
 .setactive-txt span{font-size:var(--fs-xs);color:var(--muted)}
@@ -1470,6 +1498,9 @@ select.input{padding-right:6px}
 .set-row-title{font-size:var(--fs-base);font-weight:600;line-height:1.5}
 .set-row-desc{font-size:var(--fs-xs2);color:var(--muted);line-height:1.65;margin-top:3px}
 .set-row-ctl{flex:0 0 auto;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;max-width:100%}
+/* RC36：外观 → 显示悬浮球（开关与表单里的 toggle 同款描边样式） */
+.set-row-toggle .toggle{height:30px;border:1px solid var(--line);background:var(--surface);padding:0 10px;gap:8px;color:var(--ink)}
+.set-row-toggle .toggle:hover{background:var(--raised);border-color:var(--line-2)}
 .set-seg{display:flex;background:var(--sunken);border-radius:999px;padding:2px;gap:2px;flex-wrap:nowrap}
 .set-seg button{
   display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:999px;

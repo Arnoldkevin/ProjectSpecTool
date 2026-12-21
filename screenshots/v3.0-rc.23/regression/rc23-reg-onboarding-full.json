@@ -8,9 +8,9 @@
       "detail": ""
     },
     {
-      "name": "运行版本 3.0.0-rc.31",
+      "name": "运行版本 3.0.0-rc.35",
       "pass": true,
-      "detail": "3.0.0-rc.31"
+      "detail": "3.0.0-rc.35"
     },
     {
       "name": "RC23 顶栏 56px、四胶囊居中",
@@ -70,7 +70,7 @@
     {
       "name": "选择文件夹可设置项目根目录",
       "pass": true,
-      "detail": "D:\\pst-time-display\\rc23b\\tmp\\onboard-root"
+      "detail": "D:\\pst-rc36-tmp\\rc23full5\\onboard-root"
     },
     {
       "name": "进入第 3 步（示例 / 自有目录）",
@@ -85,7 +85,7 @@
     {
       "name": "项目根目录切到示例目录",
       "pass": true,
-      "detail": "D:\\pst-time-display\\rc23b\\tmp\\onboard-root\\demo-projects-full"
+      "detail": "D:\\pst-rc36-tmp\\rc23full5\\onboard-root\\demo-projects-full"
     },
     {
       "name": "进入第 4 步（完成）",
@@ -288,9 +288,9 @@
       "detail": ""
     },
     {
-      "name": "外观单页承载 11 个设置项",
+      "name": "外观单页承载 13 个设置项",
       "pass": true,
-      "detail": "[\"theme\",\"zoom\",\"fontFamily\",\"fontSize\",\"density\",\"accent\",\"motion\",\"sidebarWidth\",\"timeFormat\",\"timeGroup\",\"cardCover\"]"
+      "detail": "[\"theme\",\"zoom\",\"fontFamily\",\"fontSize\",\"density\",\"accent\",\"motion\",\"sidebarWidth\",\"timeFormat\",\"timeGroup\",\"cardCover\",\"ballStyle\",\"showBall\"]"
     },
     {
       "name": "根目录页展示命名规则",
@@ -443,5 +443,5 @@
       "detail": ""
     }
   ],
-  "finishedAt": "2026-12-19T11:06:33.764Z"
+  "finishedAt": "2026-12-21T06:50:06.131Z"
 }
