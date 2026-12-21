@@ -382,9 +382,6 @@ body.is-settings #nav-toggle{display:none}
 .grpctl-label{color:var(--muted);font-size:var(--fs-xs2);white-space:nowrap}
 .seg-sm{padding:1px;gap:1px;border-radius:999px}
 .seg-sm button{height:24px;padding:0 8px;font-size:var(--fs-xs);border-radius:999px}
-.ph-stats{display:flex;align-items:center;gap:16px;margin-left:auto;padding-top:3px;color:var(--steel);font-size:var(--fs-xs2);flex-wrap:wrap}
-.phstat{display:inline-flex;align-items:baseline;gap:5px;white-space:nowrap}
-.phstat b{font-size:var(--fs-2xl);font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
 .ph-acts{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin-left:auto}
 /* RC22：全部项目工具条 —— 左组「分组 | 视图」，右侧「搜索 默认值」。1px 分隔线只做视觉分组。 */
 .all-toolbar .search{margin-left:0}
@@ -820,7 +817,7 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .filterrow{display:flex;align-items:flex-start;flex-wrap:wrap;gap:8px 10px;padding:24px var(--pad-x) 12px;min-height:40px}
 /* 筛选栏布局：详情工程视图右侧组 —— 「标记」筛选与搜索框同处右侧，与左侧类型组明显分开；
    宽屏占据类型组右侧剩余空间并右对齐（「标记 + 搜索」单行、不收缩、不拆散）；
-   内容区变窄时整组换到下一行并保持右对齐。 */
+   内容区变窄时整组换到下一行并左对齐（与「类型」行同一左边缘，避免第二行悬空缩进）。 */
 .filterrow .fright{
   display:flex;align-items:center;justify-content:flex-end;gap:8px 10px;flex-wrap:nowrap;
   flex:1 1 auto;min-width:0;margin-left:0;
@@ -1127,7 +1124,6 @@ select.input{padding-right:6px}
 .card + .card{margin-top:12px}
 .card-h{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .card-title{font-size:var(--fs-body);font-weight:600}
-.card-desc{color:var(--muted);font-weight:400;font-size:var(--fs-xs2);margin-top:2px;line-height:1.6}
 .card-h > div:first-child{min-width:0;flex:1}
 .card-acts{display:flex;gap:6px;flex-wrap:wrap}
 .formrow{display:grid;grid-template-columns:132px minmax(0,1fr);gap:14px;align-items:center;padding:11px 14px;border-bottom:1px solid var(--line)}
@@ -1338,8 +1334,9 @@ select.input{padding-right:6px}
   60%{background:var(--jade-soft)}
   100%{background:var(--surface)}
 }
-.set-row.is-hit{animation:setHitFlash 1.6s ease-out 1;border-color:var(--accent-line)}
-:root[data-motion="reduced"] .set-row.is-hit{animation:none;background:var(--jade-soft);border-color:var(--accent-line)}
+.set-row.is-hit,.set-row-inline.is-hit{animation:setHitFlash 1.6s ease-out 1;border-color:var(--accent-line)}
+:root[data-motion="reduced"] .set-row.is-hit,
+:root[data-motion="reduced"] .set-row-inline.is-hit{animation:none;background:var(--jade-soft);border-color:var(--accent-line)}
 
 /* ── Toast ──────────────────────────────────────────────── */
 .toast{
@@ -1371,9 +1368,10 @@ select.input{padding-right:6px}
   .phead-tools{gap:6px}
   .phead-switch span{display:none}
 }
-/* 筛选栏布局：内容区不足以让「类型 + 右侧（标记 + 搜索）」保持明显间隔时，右侧组整体换到下一行并右对齐。 */
+/* 筛选栏布局：内容区不足以让「类型 + 右侧（标记 + 搜索）」保持明显间隔时，右侧组整体换到下一行并左对齐，
+   与「类型」行共用同一左边缘；内部标记组与搜索框仍单行排列、不拆散。 */
 @container detail (max-width:1080px){
-  .filterrow .fright{flex:1 1 100%;margin-left:0;flex-wrap:wrap}
+  .filterrow .fright{flex:1 1 100%;margin-left:0;flex-wrap:wrap;justify-content:flex-start}
 }
 
 @container body (max-width:660px){
@@ -1487,7 +1485,6 @@ select.input{padding-right:6px}
 .set-page-head{padding-bottom:2px}
 .set-eyebrow{font-size:var(--fs-2xs);color:var(--muted);letter-spacing:.08em;font-weight:600;text-transform:uppercase}
 .set-title{font-size:var(--fs-9xl);line-height:1.25;font-weight:600;letter-spacing:-.02em;margin:5px 0 0}
-.set-desc{color:var(--steel);font-size:var(--fs-body);line-height:1.75;margin:7px 0 0;max-width:62ch}
 .set-rows{display:flex;flex-direction:column;gap:10px;margin-top:22px}
 .set-row{
   display:flex;align-items:center;gap:22px;padding:14px 16px;
@@ -1496,11 +1493,13 @@ select.input{padding-right:6px}
 .set-row + .set-row{margin-top:0}
 .set-row-txt{flex:1;min-width:0}
 .set-row-title{font-size:var(--fs-base);font-weight:600;line-height:1.5}
-.set-row-desc{font-size:var(--fs-xs2);color:var(--muted);line-height:1.65;margin-top:3px}
 .set-row-ctl{flex:0 0 auto;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;max-width:100%}
-/* RC36：外观 → 显示悬浮球（开关与表单里的 toggle 同款描边样式） */
+/* RC36：显示悬浮球（开关与表单里的 toggle 同款描边样式）；RC38 并入悬浮球样式卡片内开关行 */
 .set-row-toggle .toggle{height:30px;border:1px solid var(--line);background:var(--surface);padding:0 10px;gap:8px;color:var(--ink)}
 .set-row-toggle .toggle:hover{background:var(--raised);border-color:var(--line-2)}
+.set-row-inline{display:flex;align-items:center;gap:22px;padding-top:12px;border-top:1px solid var(--line)}
+.set-row-inline .set-row-txt{flex:1;min-width:0}
+.set-row-inline .set-row-ctl{flex:0 0 auto}
 .set-seg{display:flex;background:var(--sunken);border-radius:999px;padding:2px;gap:2px;flex-wrap:nowrap}
 .set-seg button{
   display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:999px;
@@ -1511,7 +1510,7 @@ select.input{padding-right:6px}
 .set-seg button .acc-dot{width:10px;height:10px;border-radius:50%;flex:0 0 10px;border:1px solid rgba(0,0,0,.12)}
 /* v3.0：外观 → 悬浮球样式（6 个可视选项；预览跟随当前主题 / 强调色） */
 .set-row-ball{flex-direction:column;align-items:stretch;gap:14px}
-.set-row-ball .set-row-ctl{justify-content:flex-start;max-width:none;width:100%}
+.set-row-ball > .set-row-ctl{justify-content:flex-start;max-width:none;width:100%}
 .bs-picker{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;width:100%}
 .bs-opt{
   display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 6px 9px;
@@ -1611,6 +1610,7 @@ select.input{padding-right:6px}
   .set-main{padding:24px 22px 48px}
   .set-page{margin-left:0}
   .set-row{flex-wrap:wrap;gap:12px}
+  .set-row-inline{flex-wrap:wrap;gap:12px}
   .set-row-ctl{width:100%;justify-content:flex-start}
   .bs-picker{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
