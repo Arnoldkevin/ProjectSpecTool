@@ -375,7 +375,25 @@ const expectedShots = [
   'quicknote-state-none.png', 'quicknote-state-active.png', 'quicknote-state-other.png',
   'quicknote-ball-light.png', 'quicknote-ball-dark.png',
   'quicknote-dpi125.png', 'quicknote-dpi150.png',
-  'quicknote-open-dpi125.png', 'quicknote-open-dpi150.png'
+  'quicknote-open-dpi125.png', 'quicknote-open-dpi150.png',
+  /* RC36：白底阴影不裁切（面板 / 切换项目弹层 / 六种球样式 × 明暗 × 常规与悬停） */
+  'quicknote-white-panel-light.png', 'quicknote-white-panel-dark.png',
+  'quicknote-white-panel-menu-light.png', 'quicknote-white-panel-menu-dark.png',
+  'quicknote-white-ball-helper-light.png', 'quicknote-white-ball-helper-dark.png',
+  'quicknote-white-ball-nib-light.png', 'quicknote-white-ball-nib-dark.png',
+  'quicknote-white-ball-porcelain-light.png', 'quicknote-white-ball-porcelain-dark.png',
+  'quicknote-white-ball-mark-light.png', 'quicknote-white-ball-mark-dark.png',
+  'quicknote-white-ball-ring-light.png', 'quicknote-white-ball-ring-dark.png',
+  'quicknote-white-ball-note-light.png', 'quicknote-white-ball-note-dark.png',
+  'quicknote-white-ball-hover-helper-light.png', 'quicknote-white-ball-hover-helper-dark.png',
+  'quicknote-white-ball-hover-nib-light.png', 'quicknote-white-ball-hover-nib-dark.png',
+  'quicknote-white-ball-hover-porcelain-light.png', 'quicknote-white-ball-hover-porcelain-dark.png',
+  'quicknote-white-ball-hover-mark-light.png', 'quicknote-white-ball-hover-mark-dark.png',
+  'quicknote-white-ball-hover-ring-light.png', 'quicknote-white-ball-hover-ring-dark.png',
+  'quicknote-white-ball-hover-note-light.png', 'quicknote-white-ball-hover-note-dark.png',
+  /* RC36：面板 header「打开主页面」按钮（速记 / 快捷打开 / 工程详情 + 深色）与显示悬浮球关闭态截图 */
+  'quicknote-homebtn-note-light.png', 'quicknote-homebtn-open-light.png', 'quicknote-homebtn-detail-light.png', 'quicknote-homebtn-note-dark.png',
+  'quicknote-showball-off-light.png'
 ];
 const missingShots = expectedShots.filter(n => !fs.existsSync(path.join(outDir, n)));
 extra(missingShots.length === 0, '主题/最近备注/筛选/详情两态/长文本/关键状态/关闭态球/高 DPI 真实截图齐全', missingShots.join(','));

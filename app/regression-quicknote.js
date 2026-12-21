@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const electron = require('electron');
 const { screen, clipboard } = electron;
+const { execFileSync } = require('child_process');
 
 const A_MAIN_REL = '03_AE合成工程/01_主工程文件/星河汽车_AE_主合成_V05_凯文.aep';
 const A_MAIN_NOTE = '主工程：最终合成输出\n第二行：客户确认版本';
@@ -66,6 +67,28 @@ function sameRel(a, b) {
 function relToFull(projPath, rel) { return path.join(projPath, ...String(rel || '').split('/')); }
 function relToFullWin(rel) { return relToFull('', rel); }
 
+/* RC36：读取原生窗口扩展样式（Win32 GetWindowLongPtr(GWL_EXSTYLE)）。WS_EX_TOOLWINDOW(0x80) 由
+ * BrowserWindow type:'toolbar' 提供，从窗口样式层面保证悬浮球窗口不进入任务栏 / Alt+Tab / 窗口预览。 */
+let qnExTypeSeq = 0;
+function winExStyle(win) {
+  try {
+    if (process.platform !== 'win32') return { ok: false, reason: 'non-win32' };
+    if (!win || win.isDestroyed()) return { ok: false, reason: 'no-window' };
+    const buf = win.getNativeWindowHandle();
+    const hwnd = buf.length >= 8 ? buf.readBigUInt64LE(0).toString() : String(buf.readUInt32LE(0));
+    const typeName = 'WinEx' + (++qnExTypeSeq) + '_' + Date.now();
+    const ps = '$sig = \'[DllImport("user32.dll", EntryPoint="GetWindowLongPtrW")] public static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);\'; ' +
+      'Add-Type -MemberDefinition $sig -Name ' + typeName + ' -Namespace PstQn | Out-Null; ' +
+      '$ex = [PstQn.' + typeName + ']::GetWindowLongPtr([IntPtr][Int64]' + hwnd + ', -20).ToInt64(); ' +
+      'Write-Output ("EX=" + $ex)';
+    const out = execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], { encoding: 'utf8', timeout: 20000 }).trim();
+    const m = /EX=(-?\d+)/.exec(out);
+    if (!m) return { ok: false, error: out.slice(0, 200) };
+    const ex = Number(m[1]);
+    return { ok: true, hwnd, ex: '0x' + (ex >>> 0).toString(16), toolWindow: (ex & 0x80) !== 0, appWindow: (ex & 0x40000) !== 0 };
+  } catch (e) { return { ok: false, error: String(e && e.message || e).slice(0, 200) }; }
+}
+
 async function runRegression(ctx) {
   const win = ctx.win;
   const qn = ctx.quicknote;
@@ -90,6 +113,7 @@ async function runRegression(ctx) {
     return ok;
   }
   function finish(reportExtra) {
+    destroyWhiteProbe();
     const pass = failed.length === 0 && total > 0 && passed === total;
     const report = Object.assign({
       pass,
@@ -287,6 +311,126 @@ async function runRegression(ctx) {
     const size = img.getSize();
     screenshots.push(name);
     return { name, bytes: png.length, width: size.width, height: size.height };
+  }
+  /* RC36：阴影不裁切验证辅助 ——
+   * 1) captureBallImage：取当前透明窗口截图（不落盘）；
+   * 2) alphaEdgeStats：读取 capturePage 位图（BGRA，byte3=alpha），返回四条边上的最大 alpha（0–255）；
+   *    窗口外 alpha 应为 0，边界 alpha 明显 >0 即说明阴影被透明窗口边界硬切出一条线；
+   * 3) whiteComposite：把透明截图 1:1 画到纯白临时探针窗口的 canvas 上，输出白底合成 PNG 并读取四边最小亮度
+   *    （纯白=255；阴影未裁切时边界应接近纯白）。 */
+  async function captureBallImage() {
+    const w = ballWindow();
+    await sleep(140);
+    let img = await w.webContents.capturePage();
+    if (!img || (typeof img.isEmpty === 'function' && img.isEmpty())) {
+      await sleep(200);
+      img = await w.webContents.capturePage();
+    }
+    return img;
+  }
+  function alphaEdgeStats(img) {
+    const bmp = img.toBitmap();
+    const size = img.getSize();
+    let w = size.width, h = size.height;
+    if (bmp.length !== w * h * 4) {
+      const ratio = Math.sqrt((bmp.length / 4) / (w * h));
+      if (ratio > 0 && isFinite(ratio)) {
+        const w2 = Math.round(w * ratio), h2 = Math.round(h * ratio);
+        if (w2 * h2 * 4 === bmp.length) { w = w2; h = h2; }
+      }
+    }
+    if (bmp.length !== w * h * 4) return { ok: false, error: 'bitmap ' + bmp.length + ' != ' + (w * h * 4), width: w, height: h };
+    const alphaAt = (x, y) => bmp[(y * w + x) * 4 + 3];
+    let top = 0, bottom = 0, left = 0, right = 0;
+    for (let x = 0; x < w; x++) { const t = alphaAt(x, 0), b = alphaAt(x, h - 1); if (t > top) top = t; if (b > bottom) bottom = b; }
+    for (let y = 0; y < h; y++) { const l = alphaAt(0, y), r = alphaAt(w - 1, y); if (l > left) left = l; if (r > right) right = r; }
+    return { ok: true, width: w, height: h, top: top, bottom: bottom, left: left, right: right, maxEdge: Math.max(top, bottom, left, right) };
+  }
+  let whiteProbeWin = null;
+  function destroyWhiteProbe() {
+    try { if (whiteProbeWin && !whiteProbeWin.isDestroyed()) whiteProbeWin.destroy(); } catch (e) {}
+    whiteProbeWin = null;
+  }
+  async function whiteComposite(img, name) {
+    const png = img.toPNG();
+    const size = img.getSize();
+    const w = Math.max(1, Math.round(size.width)), h = Math.max(1, Math.round(size.height));
+    if (!whiteProbeWin || whiteProbeWin.isDestroyed()) {
+      const wa = screen.getPrimaryDisplay().workArea;
+      whiteProbeWin = new electron.BrowserWindow({
+        width: w, height: h,
+        x: wa.x + Math.max(0, wa.width - w - 12), y: wa.y + 12,
+        show: false, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false,
+        skipTaskbar: true, focusable: false, alwaysOnTop: true, backgroundColor: '#ffffff',
+        webPreferences: { sandbox: false, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
+      });
+      await whiteProbeWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><html><body style="margin:0;background:#fff;overflow:hidden"><canvas id="c" style="display:block"></canvas></body></html>'));
+    }
+    const probe = whiteProbeWin;
+    const pb = probe.getBounds();
+    if (pb.width !== w || pb.height !== h) probe.setBounds({ x: pb.x, y: pb.y, width: w, height: h });
+    if (!probe.isVisible()) probe.showInactive();
+    const b64 = png.toString('base64');
+    const stats = await probe.webContents.executeJavaScript('(' + (async function (b64, w, h) {
+      const img = new Image();
+      img.src = 'data:image/png;base64,' + b64;
+      await img.decode();
+      const c = document.getElementById('c');
+      c.width = w; c.height = h; c.style.width = w + 'px'; c.style.height = h + 'px';
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      const d = ctx.getImageData(0, 0, w, h).data;
+      const minAt = (x, y) => { const i = (y * w + x) * 4; return Math.min(d[i], d[i + 1], d[i + 2]); };
+      let edgeMin = 255, edgeWhere = '';
+      for (let x = 0; x < w; x++) {
+        const t = minAt(x, 0), b = minAt(x, h - 1);
+        if (t < edgeMin) { edgeMin = t; edgeWhere = 'top@' + x; }
+        if (b < edgeMin) { edgeMin = b; edgeWhere = 'bottom@' + x; }
+      }
+      for (let y = 0; y < h; y++) {
+        const l = minAt(0, y), r = minAt(w - 1, y);
+        if (l < edgeMin) { edgeMin = l; edgeWhere = 'left@' + y; }
+        if (r < edgeMin) { edgeMin = r; edgeWhere = 'right@' + y; }
+      }
+      return { edgeMin: edgeMin, edgeWhere: edgeWhere, w: w, h: h };
+    }).toString() + ')(' + JSON.stringify(b64) + ',' + w + ',' + h + ')', true);
+    await sleep(80);
+    let comp = await probe.webContents.capturePage();
+    if (!comp || (typeof comp.isEmpty === 'function' && comp.isEmpty())) { await sleep(160); comp = await probe.webContents.capturePage(); }
+    const compPng = comp.toPNG();
+    fs.writeFileSync(path.join(dir, name), compPng);
+    screenshots.push(name);
+    const compSize = comp.getSize();
+    // 对落盘后的白底 PNG 再独立解码校验一次四边最小亮度
+    const vec = electron.nativeImage.createFromBuffer(compPng);
+    const vb = vec.toBitmap();
+    const vs = vec.getSize();
+    let bw = vs.width, bh = vs.height;
+    if (vb.length !== bw * bh * 4) {
+      const ratio = Math.sqrt((vb.length / 4) / (bw * bh));
+      const w2 = Math.round(bw * ratio), h2 = Math.round(bh * ratio);
+      if (w2 * h2 * 4 === vb.length) { bw = w2; bh = h2; }
+    }
+    let pngEdgeMin = 255;
+    if (vb.length === bw * bh * 4) {
+      const lum = (x, y) => { const i = (y * bw + x) * 4; return Math.min(vb[i], vb[i + 1], vb[i + 2]); };
+      for (let x = 0; x < bw; x++) { pngEdgeMin = Math.min(pngEdgeMin, lum(x, 0), lum(x, bh - 1)); }
+      for (let y = 0; y < bh; y++) { pngEdgeMin = Math.min(pngEdgeMin, lum(0, y), lum(bw - 1, y)); }
+    }
+    return {
+      name: name, bytes: compPng.length, width: compSize.width, height: compSize.height,
+      canvasEdgeMin: stats.edgeMin, canvasEdgeWhere: stats.edgeWhere, pngEdgeMin: pngEdgeMin,
+      w: w, h: h, imageBytes: png.length
+    };
+  }
+  /* 白底阴影不裁切断言：源透明图四边 alpha ≤ 2 且白底合成图四边像素 ≥ 250（纯白 255）。 */
+  function shadowNotClipped(capImg, whiteName, label) {
+    const alpha = alphaEdgeStats(capImg);
+    return whiteComposite(capImg, whiteName).then(function (white) {
+      const pass = alpha.ok === true && alpha.maxEdge <= 2 && white.canvasEdgeMin >= 250 && white.pngEdgeMin >= 250;
+      return { pass: pass, alpha: alpha, white: white, label: label };
+    });
   }
   function sendBallInput(ev) {
     const w = ballWindow();
@@ -750,7 +894,7 @@ async function runRegression(ctx) {
   async function prepareCleanClosedBallShot(label) {
     await ensurePanelClosed();
     await hideToastForShot();
-    // 之前模拟点击留下的合成指针坐标在窗口缩回 76×76 后可能落回球上触发 hover（现在仅视觉反馈，不展开任何卡片）
+    // 之前模拟点击留下的合成指针坐标在窗口缩回 108×108 后可能落回球上触发 hover（现在仅视觉反馈，不展开任何卡片）
     try {
       const w = ballWindow();
       if (w && !w.isDestroyed()) w.webContents.sendInputEvent({ type: 'mouseLeave', x: -1, y: -1 });
@@ -770,8 +914,8 @@ async function runRegression(ctx) {
     }
     await waitFor(() => {
       const dbg = qn.getDebugState();
-      return !!(dbg.mode === 'closed' && dbg.windowBounds && dbg.windowBounds.width === 76 && dbg.windowBounds.height === 76);
-    }, label + '：窗口缩回关闭态 76×76', 4000);
+      return !!(dbg.mode === 'closed' && dbg.windowBounds && dbg.windowBounds.width === 108 && dbg.windowBounds.height === 108);
+    }, label + '：窗口缩回关闭态 108×108', 4000);
     await sleep(420);
     return await qjs('(' + (function () {
       var b = document.getElementById('qn-ball');
@@ -810,10 +954,17 @@ async function runRegression(ctx) {
       check(!!saved && dbg.ballPos && dbg.ballPos.x === Math.round(saved.x) && dbg.ballPos.y === Math.round(saved.y),
         '重启后悬浮球位置与上次保存一致', JSON.stringify({ saved, dbg: dbg.ballPos }));
       const bounds = dbg.windowBounds;
-      check(!!saved && !!bounds && bounds.x === Math.round(saved.x) && bounds.y === Math.round(saved.y) && bounds.width === 76 && bounds.height === 76,
-        '重启后悬浮球窗口位于记忆位置（关闭态 76×76）', JSON.stringify({ saved, bounds }));
+      check(!!saved && !!bounds && bounds.x === Math.round(saved.x) && bounds.y === Math.round(saved.y) && bounds.width === 108 && bounds.height === 108,
+        '重启后悬浮球窗口位于记忆位置（关闭态 108×108）', JSON.stringify({ saved, bounds }));
       check(st && st.active && st.active.id === 'P201' && st.panelOpen === false && !Object.prototype.hasOwnProperty.call(st, 'hovered'),
         '重启后初始为关闭面板态且激活项目正确（无 hovered 字段）', JSON.stringify(st && { active: st.active && st.active.id, panelOpen: st.panelOpen, keys: Object.keys(st) }));
+      check(dbg.showBall === true && dbg.ballShown === true && dbg.windowReady === true && dbg.skipTaskbarApplied >= 1,
+        'RC36 重启后：「显示悬浮球」默认开、球窗口就绪且已应用 skipTaskbar', JSON.stringify({ showBall: dbg.showBall, ballShown: dbg.ballShown, windowReady: dbg.windowReady, skipTaskbarApplied: dbg.skipTaskbarApplied }));
+      const exPersist = winExStyle(ballWindow());
+      if (process.platform === 'win32') {
+        check(exPersist.ok === true && exPersist.toolWindow === true && exPersist.appWindow === false,
+          'RC36 重启后任务栏：悬浮球窗口仍带 WS_EX_TOOLWINDOW', JSON.stringify(exPersist));
+      }
       const domRestart = await grabDom();
       check(domRestart.panelHidden === true && domRestart.peekCount === 0 && domRestart.legacyChipCount === 0 && domRestart.legacyTagCount === 0 && domRestart.tabs.active === 'note' && domRestart.tabs.openCount === 9 && domRestart.openFilter === 'all',
         '重启后无 peek / 旧 chips / 旧胶囊标签，默认页签为速记，快捷打开角标 9 且筛选默认全部', JSON.stringify({ panelHidden: domRestart.panelHidden, peek: domRestart.peekCount, taps: domRestart.tabs, filter: domRestart.openFilter }));
@@ -918,7 +1069,14 @@ async function runRegression(ctx) {
 
     check(dbgInit.statusDir === path.resolve(statusDir), '状态监听目录指向临时 PST_QUICKNOTE_STATUS_DIR', JSON.stringify({ got: dbgInit.statusDir, want: statusDir }));
     check(dbgInit.windowCount === 2 && dbgInit.windowVisible === true, '初始窗口：主窗口 + 唯一悬浮球窗口（2 个）且球可见', JSON.stringify({ count: dbgInit.windowCount, visible: dbgInit.windowVisible }));
-    check(!!dbgInit.windowBounds && dbgInit.windowBounds.width === 76 && dbgInit.windowBounds.height === 76, '初始关闭态球窗口 76×76（60px 球 + 8px 阴影留边）', JSON.stringify(dbgInit.windowBounds));
+    check(dbgInit.showBall === true && dbgInit.ballShown === true && dbgInit.windowReady === true && dbgInit.skipTaskbarApplied >= 1 && dbgInit.closePrevented === 0,
+      'RC36 初始状态：「显示悬浮球」默认开、球窗口就绪且已应用 skipTaskbar', JSON.stringify({ showBall: dbgInit.showBall, ballShown: dbgInit.ballShown, windowReady: dbgInit.windowReady, skipTaskbarApplied: dbgInit.skipTaskbarApplied, closePrevented: dbgInit.closePrevented }));
+    const exInit = winExStyle(ballWindow());
+    if (process.platform === 'win32') {
+      check(exInit.ok === true && exInit.toolWindow === true && exInit.appWindow === false,
+        'RC36 任务栏：悬浮球窗口创建即带 WS_EX_TOOLWINDOW（tool window），不进任务栏 / Alt+Tab / 窗口预览', JSON.stringify(exInit));
+    }
+    check(!!dbgInit.windowBounds && dbgInit.windowBounds.width === 108 && dbgInit.windowBounds.height === 108, '初始关闭态球窗口 108×108（60px 球 + 24px 阴影留边）', JSON.stringify(dbgInit.windowBounds));
     check(ballWindow() !== win, '悬浮球是独立于主窗口的 BrowserWindow');
     check(ballWindow().isAlwaysOnTop() === true, '悬浮球窗口始终置顶');
     check(ballWindow().isResizable() === false, '悬浮球窗口不可手动缩放');
@@ -1066,10 +1224,10 @@ async function runRegression(ctx) {
         '渲染调试 API 已移除 peek/chips 入口，保留双页签与 quickRows', JSON.stringify(hoverDebugKeys));
       check(afterHoverDbg.panelOpen === false && afterHoverDbg.mode === 'closed' && !Object.prototype.hasOwnProperty.call(afterHoverDbg, 'hovered') &&
         JSON.stringify(afterHoverDbg.windowBounds) === JSON.stringify(beforeHoverDbg.windowBounds) &&
-        afterHoverDbg.windowBounds.width === 76 && afterHoverDbg.windowBounds.height === 76 &&
+        afterHoverDbg.windowBounds.width === 108 && afterHoverDbg.windowBounds.height === 108 &&
         JSON.stringify(afterHoverDbg.layout) === JSON.stringify(beforeHoverDbg.layout) &&
         JSON.stringify(afterHoverDom.tabs) === JSON.stringify(beforeHoverDom.tabs) && afterHoverDom.quickRows.length === beforeHoverDom.quickRows.length,
-        '悬停小球不改变任何状态/布局/窗口 bounds（仍为关闭态 76×76，无 hovered 字段）', JSON.stringify({ mode: afterHoverDbg.mode, bounds: afterHoverDbg.windowBounds, before: beforeHoverDbg.windowBounds, hoveredKey: Object.prototype.hasOwnProperty.call(afterHoverDbg, 'hovered') }));
+        '悬停小球不改变任何状态/布局/窗口 bounds（仍为关闭态 108×108，无 hovered 字段）', JSON.stringify({ mode: afterHoverDbg.mode, bounds: afterHoverDbg.windowBounds, before: beforeHoverDbg.windowBounds, hoveredKey: Object.prototype.hasOwnProperty.call(afterHoverDbg, 'hovered') }));
       check(ballWindow().isVisible() === true && Math.round(ballRect0.width) === 60, '悬停时小球保持可见（仅 CSS 视觉反馈）', JSON.stringify(hoverExtra));
     }
 
@@ -1113,9 +1271,9 @@ async function runRegression(ctx) {
     await waitFor(async () => (await qstate()).panelOpen === false, 'Esc 收面板', 4000).catch(() => {});
     check(escClosed && (await qstate()).panelOpen === false, 'Esc 收起面板');
     const dbgClosed = qn.getDebugState();
-    check(dbgClosed.panelOpen === false && dbgClosed.mode === 'closed' && ballWindow().isVisible() && dbgClosed.windowBounds.width === 76 && dbgClosed.windowBounds.height === 76 &&
+    check(dbgClosed.panelOpen === false && dbgClosed.mode === 'closed' && ballWindow().isVisible() && dbgClosed.windowBounds.width === 108 && dbgClosed.windowBounds.height === 108 &&
       !Object.prototype.hasOwnProperty.call(dbgClosed, 'hovered'),
-      'Esc 后面板收起回关闭态 76×76、无 peek/hovered 状态且悬浮球可见', JSON.stringify({ mode: dbgClosed.mode, bounds: dbgClosed.windowBounds }));
+      'Esc 后面板收起回关闭态 108×108、无 peek/hovered 状态且悬浮球可见', JSON.stringify({ mode: dbgClosed.mode, bounds: dbgClosed.windowBounds }));
 
     /* ---------- 真实鼠标点击球 toggle + 快捷打开 toggle 同一实例 ---------- */
     const mainVisibleBefore = win.isVisible();
@@ -1187,8 +1345,11 @@ async function runRegression(ctx) {
       core.clampBallPos(savedClamp, displays, { x: primaryWa.x, y: primaryWa.y, width: primaryWa.width, height: primaryWa.height }).y === savedClamp.y,
       '夹取后的位置满足可见区约束（clamp 幂等）', JSON.stringify(savedClamp));
     check(dbgClamp.ballPos.x === savedClamp.x && dbgClamp.ballPos.y === savedClamp.y, '控制器状态使用夹取后位置');
-    check(dbgClamp.windowBounds.x + dbgClamp.windowBounds.width <= primaryWa.x + primaryWa.width + 2 && dbgClamp.windowBounds.y + dbgClamp.windowBounds.height <= primaryWa.y + primaryWa.height + 2,
-      '夹取后窗口仍位于工作区内', JSON.stringify({ bounds: dbgClamp.windowBounds, wa: primaryWa }));
+    const allDisplaysWa = displays;
+    check(dbgClamp.windowBounds.x === savedClamp.x && dbgClamp.windowBounds.y === savedClamp.y &&
+      allDisplaysWa.some(wa => dbgClamp.windowBounds.x >= wa.x - 1 && dbgClamp.windowBounds.y >= wa.y - 1 &&
+        dbgClamp.windowBounds.x + dbgClamp.windowBounds.width <= wa.x + wa.width + 2 && dbgClamp.windowBounds.y + dbgClamp.windowBounds.height <= wa.y + wa.height + 2),
+      '夹取后窗口仍位于某个显示器工作区内（多显示器时夹进离拖拽点最近的屏幕）', JSON.stringify({ bounds: dbgClamp.windowBounds, wa: primaryWa, displays }));
 
     /* 纯函数多显示器布局夹取（左屏 + 主屏 + 右屏） */
     {
@@ -1202,12 +1363,32 @@ async function runRegression(ctx) {
       check(leftPos.x === -500 && leftPos.y === 200, '多显示器：左屏内位置保持不强制拉回主屏', JSON.stringify(leftPos));
       const offPos = core.clampBallPos({ x: -2500, y: -300 }, virtualAreas, primaryArea);
       check(core.isBallPosVisible(offPos, virtualAreas) && offPos.x >= -1920 && offPos.y >= 0, '多显示器：越界位置夹进最近可用屏幕', JSON.stringify(offPos));
-      const edgeLayout = core.computeLayout({ ballPos: { x: 1920 - 76 - 2, y: 100 }, mode: 'open', workAreas: virtualAreas, primaryWorkArea: primaryArea });
+      const edgeLayout = core.computeLayout({ ballPos: { x: 1920 - 108 - 2, y: 100 }, mode: 'open', workAreas: virtualAreas, primaryWorkArea: primaryArea });
       check(edgeLayout.side === 'left' && edgeLayout.panel && edgeLayout.panel.left >= 0 && edgeLayout.panel.left + edgeLayout.panel.width <= edgeLayout.window.width,
         '多显示器：右侧贴边时面板自动向左展开且不越出窗口', JSON.stringify({ side: edgeLayout.side, panel: edgeLayout.panel, win: edgeLayout.window }));
       const leftEdgeLayout = core.computeLayout({ ballPos: { x: 2, y: 100 }, mode: 'open', workAreas: virtualAreas, primaryWorkArea: primaryArea });
       check(leftEdgeLayout.side === 'right' && leftEdgeLayout.panel && leftEdgeLayout.panel.top >= 4 && leftEdgeLayout.panel.top + leftEdgeLayout.panel.height <= 1040,
         '多显示器：左侧贴边时面板向右展开并垂直夹取在工作区内', JSON.stringify({ side: leftEdgeLayout.side, panel: leftEdgeLayout.panel }));
+
+      /* RC36 阴影留边与贴球布局：球 60px + 四边 24px 阴影留边 = 108px；面板留边 X38 / 上24 / 下52，可视间距 18px（与球可视边） */
+      check(core.BALL_VISUAL_SIZE === 60 && core.BALL_PAD === 24 && core.BALL_WINDOW_SIZE === 108 &&
+        core.PANEL_SHADOW_PAD_X === 38 && core.PANEL_SHADOW_PAD_TOP === 24 && core.PANEL_SHADOW_PAD_BOTTOM === 52 && core.PANEL_GAP === 18,
+        'RC36 几何常量：球 60px + 四边 24px 阴影留边 = 108px；面板留边 X38/上24/下52、球-面板可视间距 18px',
+        JSON.stringify({ ballWin: core.BALL_WINDOW_SIZE, pad: core.BALL_PAD, px: core.PANEL_SHADOW_PAD_X, pt: core.PANEL_SHADOW_PAD_TOP, pb: core.PANEL_SHADOW_PAD_BOTTOM, gap: core.PANEL_GAP }));
+      const waMid = [{ x: 0, y: 0, width: 1920, height: 1040 }];
+      const closedMid = core.computeLayout({ ballPos: { x: 300, y: 200 }, mode: 'closed', workAreas: waMid, primaryWorkArea: waMid[0] });
+      const midLayout = core.computeLayout({ ballPos: { x: 300, y: 200 }, mode: 'open', workAreas: waMid, primaryWorkArea: waMid[0] });
+      const midBallVisualRight = midLayout.ball.left + core.BALL_PAD + core.BALL_VISUAL_SIZE;
+      check(closedMid.window.width === 108 && closedMid.window.height === 108 && closedMid.window.x === 300 && closedMid.window.y === 200 &&
+        closedMid.ball.left === 0 && closedMid.ball.top === 0 && closedMid.ball.width === 108 && closedMid.ball.height === 108 &&
+        midLayout.ball.left === 0 && midLayout.ball.top === 0 && midLayout.ball.width === 108 && midLayout.panel.width === 360 &&
+        midLayout.panel.left - midBallVisualRight === core.PANEL_GAP &&
+        midLayout.panel.top === midLayout.ball.top + core.BALL_PAD &&
+        midLayout.panel.left >= core.PANEL_SHADOW_PAD_X && midLayout.panel.top >= core.PANEL_SHADOW_PAD_TOP &&
+        midLayout.window.width - (midLayout.panel.left + midLayout.panel.width) >= core.PANEL_SHADOW_PAD_X &&
+        midLayout.window.height - (midLayout.panel.top + midLayout.panel.height) >= core.PANEL_SHADOW_PAD_BOTTOM,
+        'RC36 布局：关闭态 108×108；展开态面板顶对齐球可视顶、与球可视边相距 18px，窗口四边为球/面板阴影留足余量',
+        JSON.stringify({ closed: closedMid.window, win: midLayout.window, ball: midLayout.ball, panel: midLayout.panel }));
     }
 
     /* 把球移回便于测试/截图的位置（主屏 36% x 18%） */
@@ -2636,6 +2817,27 @@ async function runRegression(ctx) {
           if (accent === 'jade') {
             const recentShot = await captureBallPng('quicknote-recent-' + theme + '.png');
             check(recentShot.bytes > 2000 && recentShot.width > 360, '最近备注新卡片异常截图：' + theme + ' / ' + accent, JSON.stringify(recentShot));
+            /* RC36：面板阴影不被透明窗口边界裁切 —— 窗口边界 alpha + 白底合成四边无切割线 */
+            await hideToastForShot();
+            await sleep(120);
+            const panelCap = await captureBallImage();
+            const panelShadow = await shadowNotClipped(panelCap, 'quicknote-white-panel-' + theme + '.png', 'panel/' + theme);
+            details['whitePanel_' + theme] = panelShadow;
+            check(panelShadow.pass, '白色背景：面板阴影四边无裁切线（' + theme + '；透明边界 alpha ≤ 2 且白底四边 ≥ 250）',
+              JSON.stringify({ alpha: panelShadow.alpha, white: panelShadow.white }));
+            /* 切换项目弹层（--qn-shadow-pop）展开时阴影同样完整落在窗口留边内（面板不再 overflow:hidden 裁切） */
+            await qjs('document.getElementById("qn-switch-btn").click(); true');
+            await sleep(220);
+            const menuOpen = await qjs('(function(){ var m=document.getElementById("qn-switch-menu"); return !!(m && !m.hidden && m.children.length > 0); })()');
+            const menuCap = await captureBallImage();
+            const menuShadow = await shadowNotClipped(menuCap, 'quicknote-white-panel-menu-' + theme + '.png', 'menu/' + theme);
+            details['whitePanelMenu_' + theme] = Object.assign({ menuOpen: menuOpen }, menuShadow);
+            check(menuOpen === true && menuShadow.pass, '白色背景：切换项目弹层阴影四边无裁切线（' + theme + '）',
+              JSON.stringify({ menuOpen: menuOpen, alpha: menuShadow.alpha, white: menuShadow.white }));
+            await qjs('document.getElementById("qn-switch-btn").click(); true');
+            await sleep(160);
+            const menuClosed = await qjs('(function(){ var m=document.getElementById("qn-switch-menu"); return !!(m && m.hidden); })()');
+            check(menuClosed === true, '阴影截图后收起切换项目弹层恢复面板原状');
           }
           // 同一外观下审计快捷打开页（固定筛选行 + 固定底栏 + 列表内部滚动 + 单行省略）；浅/深各输出一张快捷打开页截图
           const domOpen = await switchTabReal('open');
@@ -2950,7 +3152,7 @@ async function runRegression(ctx) {
         JSON.stringify({ over: auditCompactOpen.over, panelScrollHeight: auditCompactOpen.panelScrollHeight, panelClientHeight: auditCompactOpen.panelClientHeight, footerVisible: auditCompactOpen.footerVisible, footerRect: auditCompactOpen.footerRect, openScroll: auditCompactOpen.openScroll, filters: auditCompactOpen.filters, quickCount: auditCompactOpen.quickCount }));
       await switchTabReal('note');
 
-      // 浅色/深色关闭态悬浮球截图：清掉 toast 并等动画结束，输出干净 76×76 关闭态
+      // 浅色/深色关闭态悬浮球截图：清掉 toast 并等动画结束，输出干净 108×108 关闭态
       await chooseActive(projA);
       await waitQState(s => s.active && s.active.id === 'P201', '关闭态截图前切回激活项目 P201');
       await mjs('window.api.setUiSettings({theme:"light",accent:"jade",fontSize:"standard",density:"standard"})');
@@ -2958,26 +3160,26 @@ async function runRegression(ctx) {
       const cleanLight = await prepareCleanClosedBallShot('浅色关闭态');
       details.ballLightClean = cleanLight;
       check(cleanLight && cleanLight.panelOpen === false && cleanLight.hoveredField === false && cleanLight.peekCount === 0 && cleanLight.toastHidden === true &&
-        cleanLight.innerWidth === 76 && cleanLight.innerHeight === 76 && cleanLight.ballRect.width === 60 && cleanLight.ballRect.height === 60 &&
+        cleanLight.innerWidth === 108 && cleanLight.innerHeight === 108 && cleanLight.ballRect.width === 60 && cleanLight.ballRect.height === 60 &&
         cleanLight.rootClass.indexOf('is-open') < 0 && cleanLight.rootClass.indexOf('is-hover') < 0 &&
         cleanLight.ballStyle === 'helper' && cleanLight.charCount === 0,
-        '浅色关闭态截图前：面板收起、无 hovered 字段/peek/toast、窗口 76×76、球 60px（默认 helper）',
+        '浅色关闭态截图前：面板收起、无 hovered 字段/peek/toast、窗口 108×108、球 60px（默认 helper）',
         JSON.stringify(cleanLight));
       const ballLight = await captureBallPng('quicknote-ball-light.png');
-      check(ballLight.bytes > 500 && ballLight.width === 76 && ballLight.height === 76, '浅色关闭态悬浮球截图已保存（干净关闭态 76×76，无 peek/toast）', JSON.stringify(ballLight));
+      check(ballLight.bytes > 500 && ballLight.width === 108 && ballLight.height === 108, '浅色关闭态悬浮球截图已保存（干净关闭态 108×108，无 peek/toast）', JSON.stringify(ballLight));
 
       await mjs('window.api.setUiSettings({theme:"dark",accent:"jade",fontSize:"standard",density:"standard"})');
       await sleep(220);
       const cleanDark = await prepareCleanClosedBallShot('深色关闭态');
       details.ballDarkClean = cleanDark;
       check(cleanDark && cleanDark.panelOpen === false && cleanDark.hoveredField === false && cleanDark.peekCount === 0 && cleanDark.toastHidden === true &&
-        cleanDark.innerWidth === 76 && cleanDark.innerHeight === 76 && cleanDark.ballRect.width === 60 && cleanDark.ballRect.height === 60 &&
+        cleanDark.innerWidth === 108 && cleanDark.innerHeight === 108 && cleanDark.ballRect.width === 60 && cleanDark.ballRect.height === 60 &&
         cleanDark.rootClass.indexOf('is-open') < 0 && cleanDark.rootClass.indexOf('is-hover') < 0 &&
         cleanDark.ballStyle === 'helper' && cleanDark.charCount === 0,
-        '深色关闭态截图前：面板收起、无 hovered 字段/peek/toast、窗口 76×76、球 60px（默认 helper）',
+        '深色关闭态截图前：面板收起、无 hovered 字段/peek/toast、窗口 108×108、球 60px（默认 helper）',
         JSON.stringify(cleanDark));
       const ballDark = await captureBallPng('quicknote-ball-dark.png');
-      check(ballDark.bytes > 500 && ballDark.width === 76 && ballDark.height === 76, '深色关闭态悬浮球截图已保存（干净关闭态 76×76，无 peek/toast）', JSON.stringify(ballDark));
+      check(ballDark.bytes > 500 && ballDark.width === 108 && ballDark.height === 108, '深色关闭态悬浮球截图已保存（干净关闭态 108×108，无 peek/toast）', JSON.stringify(ballDark));
 
       /* ---------- v3.0 悬浮球样式：6 种样式 × 亮/暗 × 激活/未激活 + 即时切换 + 悬停/减少动效 ---------- */
       {
@@ -3074,10 +3276,30 @@ async function runRegression(ctx) {
                 'note ' + theme + '：暖色便签 + 右下折角 + 两行墨线（52.8px，两种主题都保持暖色）',
                 JSON.stringify({ bg: b.noteBg, lineBg: b.noteLineBg, fold: b.noteFoldBg, radius: b.noteRadius, core: b.coreRect }));
             }
+            /* RC36：六种样式 × 明暗 × 常规/悬停 —— 球阴影四边都不被透明窗口边界裁切（边界 alpha + 白底合成截图） */
+            {
+              await hideToastForShot();
+              await sleep(120);
+              const normCap = await captureBallImage();
+              const normShadow = await shadowNotClipped(normCap, 'quicknote-white-ball-' + st.key + '-' + theme + '.png', 'ball/' + st.key + '/' + theme);
+              const hc = await ballCenter();
+              sendBallInput({ type: 'mouseMove', x: hc.x, y: hc.y });
+              await sleep(340);
+              const hoverOn = await qjs('document.getElementById("qn-ball").matches(":hover")');
+              const hoverCap = await captureBallImage();
+              const hoverShadow = await shadowNotClipped(hoverCap, 'quicknote-white-ball-hover-' + st.key + '-' + theme + '.png', 'ballHover/' + st.key + '/' + theme);
+              sendBallInput({ type: 'mouseLeave', x: -1, y: -1 });
+              await sleep(260);
+              const hoverOff = await qjs('document.getElementById("qn-ball").matches(":hover")');
+              details['whiteBall_' + theme + '_' + st.key] = { norm: normShadow, hover: hoverShadow, hoverOn: hoverOn, hoverOff: hoverOff };
+              check(normShadow.pass && hoverShadow.pass, '白色背景：悬浮球 ' + st.key + '（' + st.label + '）' + (theme === 'light' ? '浅色' : '深色') + ' 常规/悬停阴影四边无裁切线',
+                JSON.stringify({ norm: { alpha: normShadow.alpha, white: normShadow.white }, hover: { alpha: hoverShadow.alpha, white: hoverShadow.white } }));
+              check(hoverOn === true && hoverOff === false, '悬浮球 ' + st.key + '/' + theme + '：悬停态截图前后 :hover 生效并正确退出', JSON.stringify({ hoverOn: hoverOn, hoverOff: hoverOff }));
+            }
             if (wantStyleShots) {
               await hideToastForShot();
               const styleShot = await captureBallPng('quicknote-ballstyle-' + st.key + '-' + theme + '.png');
-              check(styleShot.bytes > 500 && styleShot.width === 76 && styleShot.height === 76, '悬浮球样式截图 ' + st.key + '/' + theme + ' 已保存', JSON.stringify(styleShot));
+              check(styleShot.bytes > 500 && styleShot.width === 108 && styleShot.height === 108, '悬浮球样式截图 ' + st.key + '/' + theme + ' 已保存', JSON.stringify(styleShot));
             }
           }
         }
@@ -3163,6 +3385,219 @@ async function runRegression(ctx) {
         const restored = await qjs('window.__qn.ball()');
         check(restored.style === 'helper' && restored.theme === 'light' && restored.inactive === false && restored.dotVisible === true && restored.faceVisible === true,
           '球样式矩阵结束恢复默认 helper / 浅色 / 激活项目 P201', JSON.stringify({ style: restored.style, theme: restored.theme, inactive: restored.inactive, dot: restored.dotVisible }));
+      }
+
+      /* ================= RC36：任务栏隐藏 / 关闭兜底 / 显示悬浮球开关 / header「打开主页面」 ================= */
+      {
+        /* ---------- 2a 任务栏：WS_EX_TOOLWINDOW + 重复 setSkipTaskbar ---------- */
+        await ensurePanelClosed();
+        await sleep(240);
+        const exClosed = winExStyle(ballWindow());
+        if (process.platform === 'win32') {
+          check(exClosed.ok === true && exClosed.toolWindow === true && exClosed.appWindow === false,
+            'RC36 任务栏：关闭态悬浮球窗口带 WS_EX_TOOLWINDOW 且非 APPWINDOW', JSON.stringify(exClosed));
+        }
+        const dbgBeforeFocus = qn.getDebugState();
+        await ensurePanelOpen();
+        await sleep(260);
+        const dbgFocus = qn.getDebugState();
+        const exOpen = winExStyle(ballWindow());
+        if (process.platform === 'win32') {
+          check(exOpen.ok === true && exOpen.toolWindow === true, 'RC36 任务栏：面板展开 / focus 后仍保持 WS_EX_TOOLWINDOW', JSON.stringify(exOpen));
+        }
+        check(dbgFocus.skipTaskbarApplied > dbgBeforeFocus.skipTaskbarApplied && dbgFocus.skipTaskbarApplied >= 3,
+          'RC36 任务栏：show / focus / 改 bounds 后重复应用 setSkipTaskbar(true)', JSON.stringify({ before: dbgBeforeFocus.skipTaskbarApplied, after: dbgFocus.skipTaskbarApplied }));
+        const bwT = ballWindow();
+        bwT.hide(); await sleep(240);
+        bwT.show(); bwT.focus(); await sleep(420);
+        const exShown = winExStyle(bwT);
+        if (process.platform === 'win32') {
+          check(exShown.ok === true && exShown.toolWindow === true && bwT.isVisible() === true, 'RC36 任务栏：再次 hide/show/focus 后 WS_EX_TOOLWINDOW 不丢失', JSON.stringify(exShown));
+        }
+        const dbgShown = qn.getDebugState();
+        check(dbgShown.windowCount === dbgFocus.windowCount && dbgShown.skipTaskbarApplied > dbgFocus.skipTaskbarApplied,
+          'RC36 任务栏：show/focus 不新增窗口（仍为主窗口 + 悬浮球，白底探针窗口除外）且 skipTaskbar 再次应用', JSON.stringify({ count: dbgShown.windowCount, before: dbgFocus.windowCount, applied: dbgShown.skipTaskbarApplied }));
+        await ensurePanelClosed();
+        await sleep(300);
+
+        /* ---------- 2b 关闭兜底：close() 不销毁球窗口，只收起面板保留悬浮球 ---------- */
+        const ballPosBeforeClose = Object.assign({}, qn.getDebugState().ballPos);
+        const bwClose = ballWindow();
+        await ensurePanelOpen();
+        await sleep(280);
+        const cpBefore1 = qn.getDebugState().closePrevented;
+        bwClose.close();
+        await sleep(520);
+        const dbgClose1 = qn.getDebugState();
+        check(bwClose.isDestroyed() === false && qn.getBallWindow() === bwClose && dbgClose1.closePrevented === cpBefore1 + 1 && dbgClose1.panelOpen === false && dbgClose1.mode === 'closed',
+          'RC36 关闭兜底：面板展开时 close()（Alt+F4 / 任务栏关闭）被拦截，面板收起、球窗口未销毁', JSON.stringify({ destroyed: bwClose.isDestroyed(), closePrevented: dbgClose1.closePrevented, panelOpen: dbgClose1.panelOpen, mode: dbgClose1.mode }));
+        check(dbgClose1.windowVisible === true && bwClose.isVisible() === true && dbgClose1.windowCount === dbgFocus.windowCount &&
+          dbgClose1.windowBounds.width === 108 && dbgClose1.windowBounds.height === 108 &&
+          JSON.stringify(dbgClose1.ballPos) === JSON.stringify(ballPosBeforeClose),
+          'RC36 关闭兜底：收起后悬浮球仍在原位置可见（不再 ballWindow=null 永久丢球）', JSON.stringify({ visible: dbgClose1.windowVisible, bounds: dbgClose1.windowBounds, pos: dbgClose1.ballPos }));
+        const cpBefore2 = dbgClose1.closePrevented;
+        bwClose.close();
+        await sleep(460);
+        const dbgClose2 = qn.getDebugState();
+        check(bwClose.isDestroyed() === false && dbgClose2.closePrevented === cpBefore2 + 1 && dbgClose2.panelOpen === false && dbgClose2.windowVisible === true && dbgClose2.windowCount === dbgFocus.windowCount,
+          'RC36 关闭兜底：面板收起态 close() 仍保留悬浮球', JSON.stringify({ destroyed: bwClose.isDestroyed(), closePrevented: dbgClose2.closePrevented, visible: dbgClose2.windowVisible }));
+        await openPanelViaShortcut();
+        await sleep(260);
+        check((await qstate()).panelOpen === true && qn.getDebugState().windowVisible === true && qn.getDebugState().windowCount === dbgFocus.windowCount,
+          'RC36 关闭兜底后全局快捷键仍可正常打开同一面板');
+        await ensurePanelClosed();
+        await sleep(320);
+
+        /* ---------- 2c 显示悬浮球开关（config.ui.showBall；默认开 → 关 → 快捷键仍可用 → 开恢复记忆位置） ---------- */
+        const offRes = await mjs('window.api.setUiSettings({showBall:false})');
+        check(!!offRes && offRes.ok === true && !!offRes.ui && offRes.ui.showBall === false,
+          'RC36 显示悬浮球：app:setUiSettings 接受 showBall=false', JSON.stringify(offRes && offRes.ui && { showBall: offRes.ui.showBall }));
+        await waitQState(s => s.appearance && s.appearance.showBall === false, '速记渲染层收到 showBall=false');
+        await sleep(520);
+        const dbgOffClosed = qn.getDebugState();
+        const domOffClosed = await qjs('(function(){ var w=document.getElementById("qn-ball-wrap"); var cs=getComputedStyle(w); var r=w.getBoundingClientRect(); var b=document.getElementById("qn-ball").getBoundingClientRect(); return { attr: document.documentElement.getAttribute("data-ball-visible"), ballVisibleFn: window.__qn.ballVisible(), wrapDisplay: cs.display, wrapRect: { width: Math.round(r.width), height: Math.round(r.height) }, ballRect: { width: Math.round(b.width), height: Math.round(b.height) }, appearance: window.__qn.appearance() }; })()');
+        check(dbgOffClosed.showBall === false && dbgOffClosed.panelOpen === false && dbgOffClosed.windowVisible === false && dbgOffClosed.ballShown === false &&
+          ballWindow().isVisible() === false && dbgOffClosed.windowBounds.width === 108 && dbgOffClosed.windowBounds.height === 108 &&
+          dbgOffClosed.windowCount === dbgFocus.windowCount && JSON.stringify(dbgOffClosed.ballPos) === JSON.stringify(ballPosBeforeClose),
+          'RC36 显示悬浮球关闭：面板收起态隐藏整个球窗口（不显示球、不响应点击），位置仍记住',
+          JSON.stringify({ showBall: dbgOffClosed.showBall, visible: dbgOffClosed.windowVisible, bounds: dbgOffClosed.windowBounds, pos: dbgOffClosed.ballPos }));
+        check(domOffClosed.attr === 'false' && domOffClosed.ballVisibleFn === false && domOffClosed.appearance.showBall === false &&
+          domOffClosed.appearance.ballVisible === false && domOffClosed.wrapDisplay === 'none' && domOffClosed.wrapRect.width === 0 && domOffClosed.ballRect.width === 0,
+          'RC36 显示悬浮球关闭：渲染层 data-ball-visible=false，球节点 display:none（0×0）', JSON.stringify(domOffClosed));
+        tray.triggerActiveShortcut();
+        await waitQState(s => s.panelOpen === true, '关闭悬浮球后全局快捷键唤起面板');
+        await sleep(520);
+        const dbgOffOpen = qn.getDebugState();
+        const domOffOpen = await qjs('(function(){ var p=document.getElementById("qn-panel"); var w=document.getElementById("qn-ball-wrap"); var pr=p.getBoundingClientRect(); return { panelHidden: p.hidden, panelRect: { x: Math.round(pr.left), y: Math.round(pr.top), width: Math.round(pr.width), height: Math.round(pr.height) }, wrapDisplay: getComputedStyle(w).display, ballVisibleFn: window.__qn.ballVisible(), tab: window.__qn.tab() }; })()');
+        check(dbgOffOpen.panelOpen === true && dbgOffOpen.windowVisible === true && ballWindow().isVisible() === true && dbgOffOpen.showBall === false &&
+          domOffOpen.panelHidden === false && domOffOpen.panelRect.width === 360 && domOffOpen.wrapDisplay === 'none' && domOffOpen.ballVisibleFn === false,
+          'RC36 显示悬浮球关闭：全局快捷键仍可唤起速记面板（面板可见、球保持隐藏）',
+          JSON.stringify({ dbg: { visible: dbgOffOpen.windowVisible, showBall: dbgOffOpen.showBall, bounds: dbgOffOpen.windowBounds }, dom: domOffOpen }));
+        await hideToastForShot();
+        await sleep(100);
+        const offShot = await captureBallPng('quicknote-showball-off-light.png');
+        check(offShot.bytes > 2000 && offShot.width > 360, 'RC36 显示悬浮球关闭：面板打开截图（速记页无悬浮球）', JSON.stringify(offShot));
+        tray.triggerActiveShortcut();
+        await waitQState(s => s.panelOpen === false, '关闭悬浮球时快捷键收起面板');
+        await sleep(560);
+        const dbgOffClosed2 = qn.getDebugState();
+        check(dbgOffClosed2.panelOpen === false && dbgOffClosed2.windowVisible === false && ballWindow().isVisible() === false && dbgOffClosed2.showBall === false &&
+          dbgOffClosed2.windowBounds.width === 108 && dbgOffClosed2.windowBounds.height === 108 &&
+          dbgOffClosed2.ballPos.x === ballPosBeforeClose.x && dbgOffClosed2.ballPos.y === ballPosBeforeClose.y,
+          'RC36 显示悬浮球关闭：面板收起后窗口再次隐藏、不出现悬浮球',
+          JSON.stringify({ visible: dbgOffClosed2.windowVisible, bounds: dbgOffClosed2.windowBounds }));
+        const cfgOff = ctx.readConfig();
+        check(!!cfgOff && !!cfgOff.ui && cfgOff.ui.showBall === false, 'RC36 显示悬浮球关闭写入 config.json ui.showBall=false', JSON.stringify({ showBall: cfgOff && cfgOff.ui && cfgOff.ui.showBall }));
+        const onRes = await mjs('window.api.setUiSettings({showBall:true})');
+        check(!!onRes && onRes.ok === true && !!onRes.ui && onRes.ui.showBall === true,
+          'RC36 显示悬浮球：app:setUiSettings 接受 showBall=true', JSON.stringify(onRes && onRes.ui && { showBall: onRes.ui.showBall }));
+        await waitQState(s => s.appearance && s.appearance.showBall === true, '速记渲染层收到 showBall=true');
+        await waitFor(() => {
+          const d = qn.getDebugState();
+          const bw = ballWindow();
+          return !!(d.showBall === true && d.windowVisible === true && bw && !bw.isDestroyed() && bw.isVisible() && bw.getBounds().width === 108);
+        }, '重新开启后悬浮球恢复显示', 5000);
+        await sleep(320);
+        const dbgOn = qn.getDebugState();
+        const domOn = await qjs('(function(){ var w=document.getElementById("qn-ball-wrap"); return { attr: document.documentElement.getAttribute("data-ball-visible"), wrapDisplay: getComputedStyle(w).display, ballVisibleFn: window.__qn.ballVisible(), ballRect: window.__qn.ballRect(), appearance: window.__qn.appearance() }; })()');
+        check(dbgOn.showBall === true && dbgOn.ballShown === true && dbgOn.windowVisible === true &&
+          dbgOn.windowBounds.x === ballPosBeforeClose.x && dbgOn.windowBounds.y === ballPosBeforeClose.y &&
+          JSON.stringify(dbgOn.ballPos) === JSON.stringify(ballPosBeforeClose) &&
+          domOn.attr === 'true' && domOn.wrapDisplay === 'block' && domOn.ballVisibleFn === true && Math.round(domOn.ballRect.width) === 60 && domOn.appearance.showBall === true,
+          'RC36 显示悬浮球重新开启：立即恢复显示并回到上次记忆位置（60px 球 / 108×108 窗口）',
+          JSON.stringify({ dbg: { showBall: dbgOn.showBall, bounds: dbgOn.windowBounds, pos: dbgOn.ballPos }, dom: domOn }));
+        const cfgOn = ctx.readConfig();
+        check(!!cfgOn && !!cfgOn.ui && cfgOn.ui.showBall === true, 'RC36 显示悬浮球重新开启写入 config.json ui.showBall=true', JSON.stringify({ showBall: cfgOn && cfgOn.ui && cfgOn.ui.showBall }));
+
+        /* ---------- 5 面板 header「打开主页面」按钮：速记 / 快捷打开 / 工程详情常驻可见，一键回主页 ---------- */
+        await ensurePanelOpen();
+        if ((await qjs('window.__qn.tab()')) !== 'note') await switchTabReal('note');
+        await hideToastForShot();
+        await sleep(200);
+        const homeBtnNote = await qjs('window.__qn.headerHomeBtn()');
+        const homeBtnNoteLayout = await qjs('(function(){ var b=document.getElementById("qn-home-btn"); var acts=b?b.closest(".qn-head-acts"):null; var head=document.querySelector(".qn-head"); var panel=document.getElementById("qn-panel"); var br=b?b.getBoundingClientRect():null; var hr=head?head.getBoundingClientRect():null; var pr=panel.getBoundingClientRect(); var close=document.getElementById("qn-close-btn"); var cr=close?close.getBoundingClientRect():null; return { inActs: !!acts, inHead: !!(head&&b&&head.contains(b)), beforeClose: !!(cr&&br&&br.right<=cr.left+0.5), withinPanel: !!(br&&br.left>=pr.left&&br.right<=pr.right&&br.top>=pr.top&&br.bottom<=pr.bottom), withinHeader: !!(hr&&br&&br.top>=hr.top-0.5&&br.bottom<=hr.bottom+0.5), svgStroke: b&&b.querySelector("svg path")?getComputedStyle(b.querySelector("svg path")).stroke:"" }; })()');
+        check(!!homeBtnNote && homeBtnNote.exists === true && homeBtnNote.visible === true && homeBtnNote.title === '打开主页面' && homeBtnNote.ariaLabel === '打开主页面' &&
+          homeBtnNote.hasSvg === true && homeBtnNote.tab === 'note' && homeBtnNote.detailOpen === false && homeBtnNote.rect.width >= 24 && homeBtnNote.rect.height >= 24 &&
+          homeBtnNoteLayout.inActs && homeBtnNoteLayout.inHead && homeBtnNoteLayout.beforeClose && homeBtnNoteLayout.withinPanel && homeBtnNoteLayout.withinHeader,
+          'RC36 打开主页面：速记页 header 常驻可见（主页图标、title/aria-label=打开主页面、位于切换激活项目与收起按钮之间且在面板内）',
+          JSON.stringify({ btn: homeBtnNote, layout: homeBtnNoteLayout }));
+        const homeNoteShot = await captureBallPng('quicknote-homebtn-note-light.png');
+        check(homeNoteShot.bytes > 2000 && homeNoteShot.width > 360, 'RC36 打开主页面：速记页截图已保存', JSON.stringify(homeNoteShot));
+        const hbCenter = homeBtnNote.rect;
+        sendBallInput({ type: 'mouseMove', x: hbCenter.x + Math.round(hbCenter.width / 2), y: hbCenter.y + Math.round(hbCenter.height / 2) });
+        await sleep(220);
+        const homeHover = await qjs('(function(){ var b=document.getElementById("qn-home-btn"); var cs=getComputedStyle(b); return { hovered: b.matches(":hover"), bg: cs.backgroundColor, color: cs.color }; })()');
+        sendBallInput({ type: 'mouseMove', x: 1, y: 1 });
+        await sleep(200);
+        const homeIdle = await qjs('(function(){ var b=document.getElementById("qn-home-btn"); var cs=getComputedStyle(b); return { bg: cs.backgroundColor, color: cs.color }; })()');
+        check(homeHover.hovered === true && homeHover.bg !== homeIdle.bg, 'RC36 打开主页面：悬停有可见反馈（背景色变化）', JSON.stringify({ hover: homeHover, idle: homeIdle }));
+        const domHomeOpen = await switchTabReal('open');
+        const homeBtnOpen = await qjs('window.__qn.headerHomeBtn()');
+        check(domHomeOpen.activeTab === 'open' && !!homeBtnOpen && homeBtnOpen.visible === true && homeBtnOpen.tab === 'open' &&
+          homeBtnOpen.title === '打开主页面' && homeBtnOpen.ariaLabel === '打开主页面' && homeBtnOpen.hasSvg === true,
+          'RC36 打开主页面：快捷打开页 header 同样常驻可见', JSON.stringify(homeBtnOpen));
+        await hideToastForShot(); await sleep(90);
+        const homeOpenShot = await captureBallPng('quicknote-homebtn-open-light.png');
+        check(homeOpenShot.bytes > 2000 && homeOpenShot.width > 360, 'RC36 打开主页面：快捷打开页截图已保存', JSON.stringify(homeOpenShot));
+        await qjs('window.__qn.openDetail(' + JSON.stringify(winRel(A_MAIN_REL)) + ', "open"); true');
+        await sleep(360);
+        const homeBtnDetail = await qjs('window.__qn.headerHomeBtn()');
+        const domHomeDetail = await grabDom();
+        check(domHomeDetail.tabs.detailOpen === true && !!homeBtnDetail && homeBtnDetail.visible === true && homeBtnDetail.detailOpen === true &&
+          homeBtnDetail.title === '打开主页面' && homeBtnDetail.ariaLabel === '打开主页面' && homeBtnDetail.hasSvg === true,
+          'RC36 打开主页面：工程详情页 header 同样常驻可见', JSON.stringify(homeBtnDetail));
+        await hideToastForShot(); await sleep(90);
+        const homeDetailShot = await captureBallPng('quicknote-homebtn-detail-light.png');
+        check(homeDetailShot.bytes > 2000 && homeDetailShot.width > 360, 'RC36 打开主页面：工程详情页截图已保存', JSON.stringify(homeDetailShot));
+        await qjs('document.getElementById("qn-detail-back").click(); true');
+        await sleep(240);
+        await switchTabReal('note');
+        await mjs('window.api.setUiSettings({theme:"dark"})');
+        await waitFor(async () => { const a = await qjs('window.__qn.appearance()'); return !!(a && a.theme === 'dark'); }, '打开主页面深色截图：切深色', 4000);
+        await sleep(260);
+        if ((await qjs('window.__qn.tab()')) !== 'note') await switchTabReal('note');
+        await hideToastForShot(); await sleep(90);
+        const homeBtnDark = await qjs('window.__qn.headerHomeBtn()');
+        const homeDarkColors = await qjs('(function(){ var b=document.getElementById("qn-home-btn"); var svg=b.querySelector("svg path"); return { color: getComputedStyle(b).color, stroke: svg?getComputedStyle(svg).stroke:"", panelBg: getComputedStyle(document.getElementById("qn-panel")).backgroundColor }; })()');
+        check(!!homeBtnDark && homeBtnDark.visible === true && homeBtnDark.title === '打开主页面' && homeBtnDark.ariaLabel === '打开主页面' &&
+          homeDarkColors.color !== 'rgba(0, 0, 0, 0)' && homeDarkColors.stroke === homeDarkColors.color,
+          'RC36 打开主页面：深色主题下按钮可见，图标 currentColor 跟随主题文字色', JSON.stringify({ btn: homeBtnDark, colors: homeDarkColors }));
+        const homeDarkShot = await captureBallPng('quicknote-homebtn-note-dark.png');
+        check(homeDarkShot.bytes > 2000 && homeDarkShot.width > 360, 'RC36 打开主页面：深色主题截图已保存', JSON.stringify(homeDarkShot));
+        await mjs('window.api.setUiSettings({theme:"light"})');
+        await waitFor(async () => { const a = await qjs('window.__qn.appearance()'); return !!(a && a.theme === 'light'); }, '打开主页面点击测试：恢复浅色', 4000);
+        await sleep(240);
+        // 一键点击：先把主窗口切到全部项目页，再真实鼠标点击 header 主页面按钮 → 主窗口回到当前项目详情、面板收起、悬浮球保留
+        const gotoAllOk = await mjs('(function(){ var n=document.querySelector(\'.navi[data-page="all"]\'); if(!n) return false; n.click(); return true; })()');
+        await sleep(420);
+        const mainPageBeforeHome = await mjs('window.__pst.pageName()');
+        check(gotoAllOk === true && mainPageBeforeHome === 'all', 'RC36 打开主页面：点击前主窗口位于全部项目页', JSON.stringify({ gotoAllOk, page: mainPageBeforeHome }));
+        const hbNow = await qjs('window.__qn.headerHomeBtn()');
+        const hx = hbNow.rect.x + Math.round(hbNow.rect.width / 2), hy = hbNow.rect.y + Math.round(hbNow.rect.height / 2);
+        sendBallInput({ type: 'mouseMove', x: hx, y: hy });
+        await sleep(180);
+        sendBallInput({ type: 'mouseDown', x: hx, y: hy, button: 'left', clickCount: 1 });
+        sendBallInput({ type: 'mouseUp', x: hx, y: hy, button: 'left', clickCount: 1 });
+        let homeNavOk = false;
+        try {
+          await waitFor(async () => {
+            const page = await mjs('window.__pst.pageName()');
+            const dp = await mjs('window.__pst.detailPathValue()');
+            homeNavOk = page === 'detail' && path.resolve(String(dp || '')) === path.resolve(projA);
+            return homeNavOk;
+          }, '点击 header 主页面按钮切主窗口到当前项目详情', 7000);
+        } catch (e) {}
+        await sleep(360);
+        const qAfterHome = await qstate();
+        check(homeNavOk && win.isVisible() === true && qAfterHome.panelOpen === false && ballWindow().isVisible() === true,
+          'RC36 打开主页面：一键点击复用 quicknote:openHome（主窗口显示并回到当前项目、面板收起、悬浮球保留）',
+          JSON.stringify({ homeNavOk, page: await mjs('window.__pst.pageName()'), dp: await mjs('window.__pst.detailPathValue()'), winVisible: win.isVisible(), panelOpen: qAfterHome.panelOpen }));
+        await openPanelViaShortcut();
+        const domFooter = await switchTabReal('open');
+        check(domFooter.footerVisible === true && domFooter.homeDisabled === false && (await qjs('!!document.getElementById("qn-open-home")')) === true,
+          'RC36 打开主页面：快捷打开页底栏「打开项目主页 →」原入口仍保留可用');
+        await ensurePanelClosed();
+        await sleep(240);
       }
 
       // 恢复浅色默认（persist 模式验证重启后激活项目与球位置恢复）

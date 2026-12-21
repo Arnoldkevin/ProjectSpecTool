@@ -38,12 +38,21 @@ var HOST_LABELS = { ae: 'AE', c4d: 'C4D', blender: 'Blender' };
 var HOST_ORDER = { ae: 0, c4d: 1, blender: 2 };
 
 var BALL_VISUAL_SIZE = 60;
-var BALL_WINDOW_SIZE = 76;
-var BALL_PAD = 8;
+/* 阴影留边：透明窗口没有合成器投影，所有 box-shadow 必须完整落在窗口内，否则会被窗口边界硬裁成一条竖线/横线。
+ * 留边按实测 alpha 衰减距离取值（chromium 透明窗口 capturePage 逐像素读取）：
+ *   球：暗色悬停阴影 0 6px 15px 底部≈20px、左右≈17px、顶≈12px（悬停再上浮 1.5px）→ 四边留边 24px 足够；
+ *   面板：亮色阴影 0 12px 30px 左右 25 / 顶 13 / 底 37；暗色 0 12px 28px 左右 29 / 顶 17 / 底 41
+ *        → 左右 38 / 上 24 / 下 52（各多留 7–11px 余量）。参数与 renderer/quicknote.css 的 token 一一对应。 */
+var BALL_SHADOW_PAD = 24;
+var BALL_PAD = BALL_SHADOW_PAD;
+var BALL_WINDOW_SIZE = BALL_VISUAL_SIZE + BALL_PAD * 2;
 var PANEL_W = 360;
 var PANEL_H = 620;
-var PANEL_GAP = 10;
-var PANEL_SHADOW_PAD = 16;
+/* 面板可视边与球可视边间距：沿用旧版可视间距 18px（旧 8px 球留边 + 10px 间隙）。 */
+var PANEL_GAP = 18;
+var PANEL_SHADOW_PAD_X = 38;
+var PANEL_SHADOW_PAD_TOP = 24;
+var PANEL_SHADOW_PAD_BOTTOM = 52;
 
 function pad2(n) { return String(n).padStart(2, '0'); }
 function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
@@ -605,7 +614,9 @@ function localRect(rect, win) {
 }
 
 /* mode: 'closed' | 'open'。返回窗口屏幕坐标 + 内部元素相对窗口的坐标。
- * 球外框（76×76，含 60px 球与 8px 阴影边）在关闭态屏幕位置不变；无悬停卡片扩展。 */
+ * 球窗口（BALL_WINDOW_SIZE×BALL_WINDOW_SIZE，含 60px 球与四边 BALL_PAD 阴影留边）在关闭态屏幕位置不变；
+ * 展开时面板可视边以球可视边为基准定位（顶对齐球可视顶、侧边留 PANEL_GAP 可视间距），
+ * 窗口取「球窗口 ∪ 面板可视矩形 + 不对称阴影留边」的并集，保证球与面板阴影都不触及透明窗口边界。 */
 function computeLayout(opts) {
   var o = opts || {};
   var areas = normalizeAreas(o.workAreas);
@@ -615,29 +626,32 @@ function computeLayout(opts) {
   var ballPos = clampBallPos(rawPos, areas, primary);
   var wa = pickWorkAreaForBall(ballPos, areas, primary) || { x: 0, y: 0, width: 1920, height: 1040 };
   var ballOuter = { x: ballPos.x, y: ballPos.y, w: BALL_WINDOW_SIZE, h: BALL_WINDOW_SIZE };
+  var ballVisual = { x: ballPos.x + BALL_PAD, y: ballPos.y + BALL_PAD, w: BALL_VISUAL_SIZE, h: BALL_VISUAL_SIZE };
   var mode = o.mode === 'open' ? 'open' : 'closed';
   var win = { x: ballPos.x, y: ballPos.y, w: BALL_WINDOW_SIZE, h: BALL_WINDOW_SIZE };
   var side = 'right';
   var panel = null;
 
   if (mode === 'open') {
-    var maxPanelH = Math.max(180, wa.height - PANEL_SHADOW_PAD * 2);
+    var padX = PANEL_SHADOW_PAD_X, padTop = PANEL_SHADOW_PAD_TOP, padBottom = PANEL_SHADOW_PAD_BOTTOM;
+    var maxPanelH = Math.max(180, wa.height - padTop - padBottom);
     var panelH = Math.min(PANEL_H, maxPanelH);
-    var need = PANEL_W + PANEL_GAP + PANEL_SHADOW_PAD;
+    /* 从球窗口右/左边缘算起，容纳面板可视宽 + 可视间距 + 面板阴影留边（扣掉球窗口自带的 BALL_PAD）。 */
+    var need = PANEL_W + PANEL_GAP + padX - BALL_PAD;
     var spaceRight = (wa.x + wa.width) - (ballOuter.x + ballOuter.w);
     var spaceLeft = ballOuter.x - wa.x;
     if (spaceRight >= need) side = 'right';
     else if (spaceLeft >= need) side = 'left';
     else side = spaceRight >= spaceLeft ? 'right' : 'left';
-    var panelX = side === 'right' ? ballOuter.x + ballOuter.w + PANEL_GAP : ballOuter.x - PANEL_GAP - PANEL_W;
-    var minX = wa.x + PANEL_SHADOW_PAD;
-    var maxX = wa.x + wa.width - PANEL_W - PANEL_SHADOW_PAD;
+    var panelX = side === 'right' ? ballVisual.x + ballVisual.w + PANEL_GAP : ballVisual.x - PANEL_GAP - PANEL_W;
+    var minX = wa.x + padX;
+    var maxX = wa.x + wa.width - PANEL_W - padX;
     panelX = maxX >= minX ? clamp(panelX, minX, maxX) : wa.x;
-    var minY = wa.y + PANEL_SHADOW_PAD;
-    var maxY = wa.y + wa.height - panelH - PANEL_SHADOW_PAD;
-    var panelY = maxY >= minY ? clamp(ballOuter.y, minY, maxY) : wa.y;
+    var minY = wa.y + padTop;
+    var maxY = wa.y + wa.height - panelH - padBottom;
+    var panelY = maxY >= minY ? clamp(ballVisual.y, minY, maxY) : wa.y;
     var panelVisual = { x: panelX, y: panelY, w: PANEL_W, h: panelH };
-    var panelExpanded = { x: panelX - PANEL_SHADOW_PAD, y: panelY - PANEL_SHADOW_PAD, w: PANEL_W + PANEL_SHADOW_PAD * 2, h: panelH + PANEL_SHADOW_PAD * 2 };
+    var panelExpanded = { x: panelX - padX, y: panelY - padTop, w: PANEL_W + padX * 2, h: panelH + padTop + padBottom };
     win = unionRects([ballOuter, panelExpanded]);
     panel = localRect(panelVisual, win);
   } else {
@@ -675,8 +689,13 @@ module.exports = {
   BALL_VISUAL_SIZE: BALL_VISUAL_SIZE,
   BALL_WINDOW_SIZE: BALL_WINDOW_SIZE,
   BALL_PAD: BALL_PAD,
+  BALL_SHADOW_PAD: BALL_SHADOW_PAD,
   PANEL_W: PANEL_W,
   PANEL_H: PANEL_H,
+  PANEL_GAP: PANEL_GAP,
+  PANEL_SHADOW_PAD_X: PANEL_SHADOW_PAD_X,
+  PANEL_SHADOW_PAD_TOP: PANEL_SHADOW_PAD_TOP,
+  PANEL_SHADOW_PAD_BOTTOM: PANEL_SHADOW_PAD_BOTTOM,
   normalizeHost: normalizeHost,
   hostLabel: hostLabel,
   parseTimestampMs: parseTimestampMs,

@@ -220,6 +220,7 @@
     root.setAttribute('data-font-family', a.fontFamily === 'system' ? 'system' : 'default');
     root.setAttribute('data-motion', a.motion === 'reduced' ? 'reduced' : 'standard');
     root.setAttribute('data-ball-style', ['helper', 'nib', 'porcelain', 'mark', 'ring', 'note'].indexOf(a.ballStyle) >= 0 ? a.ballStyle : 'helper');
+    root.setAttribute('data-ball-visible', a.showBall === false ? 'false' : 'true');
   }
   if (systemThemeMq) {
     var onSystemTheme = function () {
@@ -1239,7 +1240,33 @@
         accent: root.getAttribute('data-accent'),
         font: root.getAttribute('data-font'),
         density: root.getAttribute('data-density'),
-        ballStyle: root.getAttribute('data-ball-style') || 'helper'
+        ballStyle: root.getAttribute('data-ball-style') || 'helper',
+        ballVisible: root.getAttribute('data-ball-visible') !== 'false',
+        showBall: root.getAttribute('data-ball-visible') !== 'false'
+      };
+    },
+    ballVisible: function () {
+      var wrap = BALL_WRAP;
+      var cs = getComputedStyle(wrap);
+      var r = wrap.getBoundingClientRect();
+      return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+    },
+    ballWrapDisplay: function () { return getComputedStyle(BALL_WRAP).display; },
+    headerHomeBtn: function () {
+      var el = document.getElementById('qn-home-btn');
+      if (!el) return null;
+      var r = el.getBoundingClientRect();
+      var cs = getComputedStyle(el);
+      return {
+        exists: true,
+        visible: cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0,
+        title: el.getAttribute('title') || '',
+        ariaLabel: el.getAttribute('aria-label') || '',
+        text: (el.textContent || '').trim(),
+        hasSvg: !!el.querySelector('svg'),
+        rect: { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) },
+        tab: activeTab,
+        detailOpen: !!detailRel
       };
     },
     ball: function () {
