@@ -244,6 +244,8 @@ var S = {
   projOutsCache: {},
   projOutsVer: 1,
   projOutsFetches: 0,
+  projOutsDebugDelay: 0,
+  projOutsDebugFail: {}, // 仅回归钩子：投影路径 → 注入的失败文案（不触碰磁盘；用于稳定验证 .ro-stale 过期态）
   kind: 'all',
   onlyActive: false,
   recentMark: 'all',
@@ -805,27 +807,49 @@ function nextName(name){
      window.api.getProjectDetail(projPath)（不改 main.js 台账，不读 .project_ledger.ndjson）；
    - 缓存（RC36 F2/F3）：按项目路径 + 数据版本（S.projOutsVer）稳定缓存——同一版本内切换同项目
      的不同选中项不会重复读取项目详情；外部备注 / 台账变化（applyExternalNotesRefresh）时失效并重读；
-   - 失败（RC36 F5）：无旧数据时显示失败状态 + 「重试」，与真实空态区分；有旧数据时保留旧列表并提示刷新失败；
+   - 失败（RC36 F5 / P2-1）：无旧数据时显示失败状态 + 「重试」，与真实空态区分，失败持续时再点重试仍回到可重试错误态；
+     有旧数据时保留旧列表并显示过期提示（.ro-stale），过期态重试期间 / 再次失败后旧结果与提示保持，成功才清除；
    - 口径：仅列已确认关联（o.source 仅由台账 confirmed 自动关联 / 手动关联写入），
      同路径重复记录合并为一条，按 mtime 倒序；状态仅在已标记时显示；
    - 点击：切到该项目详情「产出」页签并选中该产出（复用 S.outSel / outputInspectorHtml 现有逻辑）。
    ===================================================================== */
 function normPathKey(p){ return String(p || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase(); }
 function normRelKey(rel){ return String(rel || '').replace(/\//g, '\\').replace(/^\\+/, '').toLowerCase(); }
+/* 最近一次实际渲染进 DOM 的「相关产出」视图（key = 工程所属项目，sig = 视图签名）。
+   读取完成后与它比对：只有界面确实会变化才重绘（重绘保留备注草稿），避免无意义重绘打断输入。 */
+var projOutsShown = { key: '', sig: '' };
+/* 相关产出视图签名：状态 + 错误 / 过期错误文案 + 行（key / 名称 / 状态），覆盖区块内全部可见差异。 */
+function relOutsDisplaySig(rel){
+  if (!rel) return 'none';
+  return [
+    rel.state || '',
+    rel.error || '',
+    rel.staleError || '',
+    (rel.rows || []).map(function(r){
+      return [r.key || r.relPath || r.fullPath || '', r.name || '', r.status || ''].join('\u0001');
+    }).join('\u0002')
+  ].join('\u0003');
+}
 function rememberProjectOutputs(projPath, outputs){
   var key = normPathKey(projPath);
   if (!key) return;
-  S.projOutsCache[key] = { loading: false, loaded: true, outputs: outputs || [], error: '', ver: S.projOutsVer };
+  S.projOutsCache[key] = { loading: false, loaded: true, outputs: outputs || [], error: '', ver: S.projOutsVer, dirty: false };
 }
 /* RC36 F2：外部备注 / 台账变化后失效「相关产出」缓存。
-   传项目路径：只把该项目标为过期（其他项目缓存保持有效）；不传：整体提升数据版本。
-   过期条目保留已读 outputs（后台重读期间不闪空态），下一次渲染由 ensureProjectOutputs 重读。 */
+   - 传项目路径：只把该项目标为过期（其他项目缓存保持有效）；若该项目正在读取，记 dirty，
+     读完当前请求后自动再读一次（P3① 竞态）；
+   - 不传：整体提升数据版本（全局失效），所有项目下次显示时按需重读。
+   过期条目保留已读 outputs（后台重读期间不闪空态、不丢过期提示），下一次渲染由 ensureProjectOutputs 重读。 */
 function invalidateProjOutsCache(projPath){
   if (projPath) {
     var key = normPathKey(projPath);
     var c = key && S.projOutsCache[key];
-    // 正在读取中的条目不再重置版本：本次读取由同一轮外部变更触发，结果已是新的。
-    if (c && !c.loading && c.ver !== 0) S.projOutsCache[key] = Object.assign({}, c, { ver: 0 });
+    if (!c) return;
+    if (c.loading) {
+      if (!c.dirty) S.projOutsCache[key] = Object.assign({}, c, { dirty: true });
+      return;
+    }
+    if (c.ver !== 0 || c.dirty) S.projOutsCache[key] = Object.assign({}, c, { ver: 0, dirty: false });
     return;
   }
   S.projOutsVer = (S.projOutsVer || 1) + 1;
@@ -840,6 +864,24 @@ function inspectorEngProjKey(){
   var it = currentInspectorEngItem();
   return it ? normPathKey(it.projPath) : '';
 }
+/* 仅回归钩子：给相关产出的项目详情读取加人工延迟 / 注入失败，便于稳定验证「读取中再次失效」竞态（P3①）
+   与「已有旧结果时刷新失败」过期态（P3⑤）；只影响相关产出的跨项目读取，不改主进程与磁盘。 */
+function fetchProjectDetailForOuts(projPath){
+  var fk = normPathKey(projPath);
+  if (S.projOutsDebugFail && S.projOutsDebugFail[fk]) {
+    return Promise.resolve({ ok: false, error: S.projOutsDebugFail[fk] });
+  }
+  var delay = Number(S.projOutsDebugDelay) || 0;
+  if (delay > 0) {
+    return new Promise(function(resolve, reject){
+      setTimeout(function(){
+        try { Promise.resolve(window.api.getProjectDetail(projPath)).then(resolve, reject); }
+        catch (e) { reject(e); }
+      }, delay);
+    });
+  }
+  return window.api.getProjectDetail(projPath);
+}
 function ensureProjectOutputs(projPath, opts){
   var key = normPathKey(projPath);
   if (!key || !projPath) return;
@@ -849,34 +891,55 @@ function ensureProjectOutputs(projPath, opts){
   }
   var c = S.projOutsCache[key];
   var retry = !!(opts && opts.retry);
-  if (c && c.loading) return;
+  if (c && c.loading) return; // 进行中的条目由完成回调按 dirty 处理重读（P3①）
   // RC36 F3：同项目路径 + 同一数据版本已读过（成功或失败待重试）→ 稳定命中，不再重扫项目详情
   if (!retry && c && c.ver === S.projOutsVer && (c.loaded || c.error)) return;
   var reqVer = S.projOutsVer || 1;
   S.projOutsFetches = (S.projOutsFetches || 0) + 1;
-  S.projOutsCache[key] = { loading: true, loaded: !!(c && c.loaded), outputs: (c && c.outputs) || [], error: '', ver: c ? c.ver : 0 };
-  // RC36 F2/F5 防抖：读取完成后仅当缓存内容相对发起时确有变化才重绘；重绘保留正在输入的备注草稿
-  // （避免打断外部备注同步 / 手动输入时的未保存内容）。
-  var beforeSig = JSON.stringify([!!(c && c.loading), !!(c && c.loaded), (c && c.error) || '', (c && c.outputs) || []]);
+  // RC36 F5（修订）：已有旧结果时重读期间保留旧列表与过期提示（error 不清空），失败后仍显示过期提示 + 重试；
+  // 无旧结果时清空错误进入「正在读取…」，失败后回到可重试的错误态（不会卡在 loading）。
+  var prevLoaded = !!(c && c.loaded);
+  S.projOutsCache[key] = {
+    loading: true,
+    loaded: prevLoaded,
+    outputs: (c && c.outputs) || [],
+    error: prevLoaded ? ((c && c.error) || '') : '',
+    ver: c ? (c.ver || 0) : 0,
+    dirty: false
+  };
   var p = null;
-  try { p = window.api.getProjectDetail(projPath); } catch (e) { p = null; }
+  try { p = fetchProjectDetailForOuts(projPath); } catch (e) { p = null; }
   Promise.resolve(p).then(function(res){
     var ok = !!(res && res.ok && res.detail);
-    var prev = S.projOutsCache[key] || {};
-    S.projOutsCache[key] = {
-      loading: false,
-      loaded: ok || !!prev.loaded,
-      outputs: ok ? (res.detail.outputs || []) : (prev.outputs || []),
-      error: ok ? '' : ((res && res.error) || '读取失败'),
-      ver: reqVer
-    };
-    var afterSig = JSON.stringify([false, !!(ok || prev.loaded), ok ? '' : ((res && res.error) || '读取失败'), ok ? (res.detail.outputs || []) : (prev.outputs || [])]);
-    if (inspectorEngProjKey() === key && afterSig !== beforeSig) renderPreservingDrafts();
+    var errText = ok ? '' : ((res && res.error) || '读取失败');
+    finishProjectOutputsLoad(key, projPath, reqVer, ok, errText, ok ? (res.detail.outputs || []) : null);
   }).catch(function(e){
-    var prev = S.projOutsCache[key] || {};
-    S.projOutsCache[key] = { loading: false, loaded: !!prev.loaded, outputs: prev.outputs || [], error: String((e && e.message) || e || '读取失败'), ver: reqVer };
-    if (inspectorEngProjKey() === key) renderPreservingDrafts();
+    finishProjectOutputsLoad(key, projPath, reqVer, false, String((e && e.message) || e || '读取失败'), null);
   });
+}
+function finishProjectOutputsLoad(key, projPath, reqVer, ok, errText, outputs){
+  var prev = S.projOutsCache[key] || {};
+  // RC36 P3①：读取期间收到失效（定向 dirty，或全局版本已递增）→ 保存本次结果后立刻再读一次
+  var dirty = !!prev.dirty || reqVer !== (S.projOutsVer || 1);
+  var entry = {
+    loading: false,
+    loaded: ok || !!prev.loaded,
+    outputs: ok ? outputs : (prev.outputs || []),
+    error: ok ? '' : (errText || '读取失败'),
+    ver: dirty ? 0 : reqVer,
+    dirty: false
+  };
+  S.projOutsCache[key] = entry;
+  if (dirty) {
+    ensureProjectOutputs(projPath, { retry: true });
+    return;
+  }
+  if (inspectorEngProjKey() !== key) return;
+  var inspItem = currentInspectorEngItem();
+  if (!inspItem) return;
+  var shownSig = projOutsShown.key === key ? projOutsShown.sig : '';
+  var nextSig = relOutsDisplaySig(relatedOutputsFor(inspItem, entry));
+  if (nextSig !== shownSig) renderPreservingDrafts();
 }
 /* 只重绘并恢复备注草稿（用于相关产出后台读取完成）；期间旧输入框的 focusout 不算用户失焦。 */
 function renderPreservingDrafts(){
@@ -917,7 +980,7 @@ function outTypeInfo(o){
   if (['pdf', 'doc', 'docx', 'txt', 'xls', 'xlsx', 'ppt', 'pptx', 'md', 'csv'].indexOf(ext) >= 0) return { key: 'doc', label: '文档', ic: 'file' };
   return { key: 'file', label: ext ? ext.toUpperCase() + ' 文件' : '文件', ic: 'file' };
 }
-function relatedOutputsFor(it){
+function relatedOutputsFor(it, cacheOverride){
   var key = normPathKey(it && it.projPath);
   var outputs = null;
   var staleError = '';
@@ -925,7 +988,7 @@ function relatedOutputsFor(it){
   if (S.detail && normPathKey(S.detail.path) === key && Array.isArray(S.detail.outputs)) {
     outputs = S.detail.outputs;
   } else {
-    var c = S.projOutsCache[key];
+    var c = cacheOverride || S.projOutsCache[key];
     if (!c || (c.loading && !c.loaded)) return { state: 'loading', rows: [], staleError: '' };
     // RC36 F5：读取失败且没有可显示的旧数据 → 失败状态（可重试），与真实空态「暂无相关产出」区分
     if (!c.loaded && c.error) return { state: 'error', error: c.error, rows: [], staleError: '' };
@@ -955,6 +1018,7 @@ function relatedOutputsFor(it){
 }
 function relatedOutputsSectionHtml(it){
   var rel = relatedOutputsFor(it);
+  projOutsShown = { key: normPathKey(it.projPath), sig: relOutsDisplaySig(rel) };
   var inner = '';
   if (rel.state === 'loading') {
     inner = '<div class="ro-loading">正在读取相关产出…</div>';
@@ -2280,15 +2344,22 @@ function settingsView(){
     '</aside>' +
     '<main class="set-main" id="set-main">' + settingsPageInner(key, q) + '</main>';
 }
-/* RC36 F1：多命中时滚动到首个命中行，并在 1.8s 后清除全部命中高亮（包括悬浮球样式 + 显示悬浮球两行）。 */
+var settingsHitTimer = null;
+function clearSettingsHitTimer(){
+  if (settingsHitTimer) { clearTimeout(settingsHitTimer); settingsHitTimer = null; }
+}
+/* RC36 F1：多命中时滚动到首个命中行，并在 1.8s 后清除全部命中高亮（包括悬浮球样式 + 显示悬浮球两行）。
+   P3②：每次搜索变化 / 清除搜索 / 新命中都会先取消上一次定时器，避免旧定时器提前抹掉新的高亮。 */
 function applySettingsHitScroll(rootEl){
   if (!S.pendingHitScroll) return;
   S.pendingHitScroll = false;
+  clearSettingsHitTimer();
   if (!rootEl) return;
   var hits = rootEl.querySelectorAll('.set-row.is-hit');
   if (!hits.length) return;
   try { hits[0].scrollIntoView({ block:'center' }); } catch (e) {}
-  setTimeout(function(){
+  settingsHitTimer = setTimeout(function(){
+    settingsHitTimer = null;
     var live = document.querySelectorAll('#settings-shell .set-row.is-hit');
     for (var i = 0; i < live.length; i++) live[i].classList.remove('is-hit');
   }, 1800);
@@ -3657,13 +3728,32 @@ function watchedNoteProjects(){
   }
   return out;
 }
-function syncNotesWatchers(){
+/* RC36 P3④：按主进程实际登记的监听列表确认是否同步成功。
+   - 有项目暂不可用（如目录被临时移走）时主进程会跳过它：此时不标记已同步，
+     下次渲染 / 外部刷新会自动重试登记；恢复后再登记成功。
+   - force=true 强制重新下发（主进程对已登记项目保持幂等）。 */
+function syncNotesWatchers(force){
   if (!window.api || typeof window.api.watchNotesProjects !== 'function') return;
   var list = watchedNoteProjects();
   var key = list.join('|').toLowerCase();
-  if (S._notesWatchKey === key) return;
+  if (!force && S._notesWatchKey === key && S._notesWatchSynced) return;
   S._notesWatchKey = key;
-  try { window.api.watchNotesProjects(list); } catch (e) {}
+  S._notesWatchSynced = false;
+  var p = null;
+  try { p = window.api.watchNotesProjects(list); } catch (e) { p = null; }
+  if (!p || typeof p.then !== 'function') { S._notesWatchSynced = true; return; }
+  p.then(function(res){
+    if (S._notesWatchKey !== key) return; // 期间已有更新的监听列表，丢弃旧结果
+    var okRes = !!(res && res.ok);
+    var got = (okRes && Array.isArray(res.projects)) ? res.projects.slice() : [];
+    S._notesWatchActual = got;
+    var gotKeys = got.map(function(x){ return String(x).toLowerCase(); });
+    var wantKeys = list.map(function(x){ return String(x).toLowerCase(); });
+    var allOk = okRes && gotKeys.length === wantKeys.length && wantKeys.every(function(x){ return gotKeys.indexOf(x) >= 0; });
+    S._notesWatchSynced = allOk;
+  }).catch(function(){
+    if (S._notesWatchKey === key) { S._notesWatchSynced = false; S._notesWatchActual = []; }
+  });
 }
 function captureDraftEditor(id){
   var el = document.getElementById(id);
@@ -3713,12 +3803,43 @@ function updateNotePreviewNode(key, value){
 }
 var externalRefreshBusy = false;
 var externalRefreshPending = false;
-var externalRefreshPendingPath = '';
+var externalRefreshPendingPaths = {}; // 小写路径 → 原始路径：多个并发 notes:changed / 刷新请求合并（P3③）
 var externalRefreshTimer = null;
 var suppressNoteFocusSave = false;
-async function applyExternalNotesRefresh(quiet, changedProjectPath){
+function addExternalRefreshPath(p){
+  if (!p) return;
+  var s = String(p);
+  externalRefreshPendingPaths[s.toLowerCase()] = s;
+}
+function mergeExternalRefreshPaths(map){
+  if (!map) return;
+  Object.keys(map).forEach(function(k){
+    var s = map[k];
+    if (s) externalRefreshPendingPaths[String(s).toLowerCase()] = String(s);
+  });
+}
+function takeExternalRefreshPaths(){
+  var m = externalRefreshPendingPaths;
+  externalRefreshPendingPaths = {};
+  return m;
+}
+function normalizeExternalRefreshPaths(arg){
+  var map = {};
+  if (!arg) return map;
+  if (typeof arg === 'string') { var s = String(arg); if (s) map[s.toLowerCase()] = s; return map; }
+  if (typeof arg === 'object') {
+    Object.keys(arg).forEach(function(k){
+      var v = arg[k];
+      var sv = (typeof v === 'string' && v) ? v : String(k || '');
+      if (sv) map[sv.toLowerCase()] = sv;
+    });
+  }
+  return map;
+}
+async function applyExternalNotesRefresh(quiet, changedProjectPaths){
+  var changedMap = normalizeExternalRefreshPaths(changedProjectPaths);
   if (externalRefreshBusy) {
-    if (changedProjectPath) externalRefreshPendingPath = String(changedProjectPath);
+    mergeExternalRefreshPaths(changedMap);
     externalRefreshPending = true;
     return;
   }
@@ -3730,35 +3851,46 @@ async function applyExternalNotesRefresh(quiet, changedProjectPath){
     var newState = res.state;
     var detailPath0 = S.detailPath;
     var detailKey0 = normPathKey(detailPath0 || '');
-    var changedKey = normPathKey(changedProjectPath || '');
     var newDetail = null;
     if (detailPath0) {
       var dr = null;
       try { dr = await window.api.getProjectDetail(detailPath0); } catch (e) { dr = null; }
-      if (S.detailPath !== detailPath0) { externalRefreshPending = true; return; }
+      if (S.detailPath !== detailPath0) {
+        // 详情已切走：保留本次待刷新路径，稍后按最新状态重跑（不能丢，P3③）
+        mergeExternalRefreshPaths(changedMap);
+        externalRefreshPending = true;
+        return;
+      }
       if (dr && dr.ok && dr.detail) newDetail = dr.detail;
     }
     var newSig = notesSignatureFrom(newState, newDetail || (detailPath0 ? S.detail : null));
     var sigChanged = newSig !== oldSig;
-    /* RC36 F2：外部备注 / 台账变化 → 失效「相关产出」跨项目缓存并重新加载当前检查器工程：
-       - 签名变化（备注 / 标记 / 当前详情产出）：重绘；当前详情项目直接复用刷新后的 S.detail.outputs，
-         其它项目缓存不受影响（不整体提升版本）；
-       - notes:changed 带项目路径（最近改动选中工程的台账 / 备注被改）：只过期该项目；命中当前检查器则重绘重读；
-       - 无路径且签名未变（切回窗口 / 轮询等）：不失效缓存，保持既有惰性行为。 */
+    /* RC36 F2（修订）：外部备注 / 台账变化 → 失效「相关产出」缓存并重读；签名变化与事件路径同时出现时两者都执行：
+       - 签名变化（备注 / 标记 / 当前详情产出）：全局递增数据版本 S.projOutsVer（所有项目下次显示时按需重读）；
+       - notes:changed 带一个或多个项目路径：逐个定向过期对应项目（无关项目缓存保持有效）；
+         若该项目正在读取则记 dirty，读完后自动再读一次（P3①）；
+       - 两者都无（切回窗口 / 轮询且无变化）：不失效缓存，保持既有惰性行为。 */
     var inspItem = currentInspectorEngItem();
     var inspKey = inspItem ? normPathKey(inspItem.projPath) : '';
-    var needRender = false;
-    if (sigChanged) {
-      needRender = true;
-    } else if (changedKey) {
-      if (changedKey !== detailKey0) invalidateProjOutsCache(changedProjectPath);
-      if (inspKey && inspKey === changedKey) needRender = true;
+    var changedKeys = Object.keys(changedMap);
+    var needRender = !!sigChanged;
+    if (sigChanged) invalidateProjOutsCache();
+    for (var ci = 0; ci < changedKeys.length; ci++) {
+      var ck = changedKeys[ci];
+      if (ck !== detailKey0) invalidateProjOutsCache(changedMap[ck]);
+      if (inspKey && inspKey === ck) needRender = true;
     }
-    if (!sigChanged && !needRender) return;
+    if (!sigChanged && !needRender) {
+      // 没有数据变化：若之前有监听项目登记失败（如目录暂不可用），借这次外部刷新重试登记（P3④）
+      if (S._notesWatchKey && !S._notesWatchSynced) syncNotesWatchers();
+      return;
+    }
     S.state = newState;
     if (newDetail) S.detail = newDetail;
     S.update = newState.update || S.update;
-    // 设置页 / 引导 / 改名输入中不重绘当前内容；S 已更新，返回或下次 render 即生效（缓存已过期，届时自动重读）。
+    // 外部刷新后按最新状态重试 / 更新备注监听（设置页 / 引导 / 改名输入中不会走 render）
+    syncNotesWatchers();
+    // 设置页 / 引导 / 改名输入中不重绘当前内容；S 已更新（缓存已失效，返回或下次 render 即生效并自动重读）。
     if (S.page === 'settings' || S.obOpen || S.renaming) return;
     var draftNote = captureDraftEditor('note-edit');
     var draftOut = captureDraftEditor('output-note-edit');
@@ -3792,19 +3924,18 @@ async function applyExternalNotesRefresh(quiet, changedProjectPath){
     externalRefreshBusy = false;
     if (externalRefreshPending) {
       externalRefreshPending = false;
-      var pendPath = externalRefreshPendingPath;
-      externalRefreshPendingPath = '';
-      setTimeout(function(){ applyExternalNotesRefresh(false, pendPath); }, 120);
+      var pendPaths = takeExternalRefreshPaths();
+      setTimeout(function(){ applyExternalNotesRefresh(false, pendPaths); }, 120);
     }
   }
 }
 function scheduleExternalNotesRefresh(projectPath){
-  if (projectPath) externalRefreshPendingPath = String(projectPath);
+  addExternalRefreshPath(projectPath);
   clearTimeout(externalRefreshTimer);
   externalRefreshTimer = setTimeout(function(){
-    var p = externalRefreshPendingPath;
-    externalRefreshPendingPath = '';
-    applyExternalNotesRefresh(false, p);
+    externalRefreshTimer = null;
+    var paths = takeExternalRefreshPaths();
+    applyExternalNotesRefresh(false, paths);
   }, 150);
 }
 /* RC30 Phase A：打开项目详情默认只查看，不再隐式设为当前激活项目。
@@ -5519,7 +5650,7 @@ window.__pst = {
     var cache = {};
     Object.keys(S.projOutsCache || {}).forEach(function(k){
       var c = S.projOutsCache[k] || {};
-      cache[k] = { loading: !!c.loading, loaded: !!c.loaded, error: c.error || '', ver: c.ver || 0, outputs: (c.outputs || []).length };
+      cache[k] = { loading: !!c.loading, loaded: !!c.loaded, error: c.error || '', ver: c.ver || 0, dirty: !!c.dirty, outputs: (c.outputs || []).length };
     });
     return {
       fetches: S.projOutsFetches || 0,
@@ -5529,6 +5660,14 @@ window.__pst = {
       page: S.page,
       cache: cache
     };
+  },
+  setRelatedOutsDebugDelay: function(ms){ S.projOutsDebugDelay = Math.max(0, Number(ms) || 0); return S.projOutsDebugDelay; },
+  setRelatedOutsDebugFail: function(projPath, msg){
+    var key = normPathKey(projPath);
+    if (!S.projOutsDebugFail) S.projOutsDebugFail = {};
+    if (msg) S.projOutsDebugFail[key] = String(msg);
+    else delete S.projOutsDebugFail[key];
+    return (S.projOutsDebugFail && S.projOutsDebugFail[key]) || '';
   },
   projectListOutInfo: function(){
     var rows = Array.prototype.map.call(document.querySelectorAll('.page[data-page="all"] .wrow'), function(n){
@@ -6876,6 +7015,7 @@ window.__pst = {
   settingsHitRows: function(){
     return Array.prototype.map.call(document.querySelectorAll('#settings-shell .set-row.is-hit'), function(el){ return el.dataset.uiRow || ''; });
   },
+  settingsHitTimerPending: function(){ return !!settingsHitTimer; },
   settingsHitInView: function(){
     var el = document.querySelector('#settings-shell .set-row.is-hit');
     var m = document.querySelector('#settings-shell .set-main');
@@ -6910,6 +7050,7 @@ window.__pst = {
   async reloadState(){ await loadState({ keepOnboarding:true }); return true; },
   notesSignature: function(){ return currentNotesSignature(); },
   watchedNotes: function(){ return S._notesWatchKey || ''; },
+  notesWatchInfo: function(){ return { key: S._notesWatchKey || '', actual: (S._notesWatchActual || []).slice(), synced: !!S._notesWatchSynced }; },
   noteEditor: function(){
     var el = document.getElementById('note-edit');
     if (!el) return null;

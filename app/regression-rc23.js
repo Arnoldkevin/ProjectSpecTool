@@ -523,6 +523,35 @@ async function runRegression(ctx) {
         '搜索命中高亮 1.8s 后全部清除（悬浮球样式 + 显示悬浮球两行）', JSON.stringify(hitClearedRows));
       await js('(function(){var e=document.getElementById("set-search");e.value="";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
       await sleep(300);
+      // RC36 P3②：清除搜索时取消命中高亮定时器（旧定时器不能残留并抹掉下一次搜索的高亮）
+      await js('(function(){var e=document.getElementById("set-search");e.value="悬浮球";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      await sleep(140);
+      const kHitBeforeClear = await js('window.__pst.settingsHitRows()');
+      const kTimerBeforeClear = await js('window.__pst.settingsHitTimerPending()');
+      await js('(function(){var e=document.getElementById("set-search");e.value="";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      await sleep(120);
+      const kHitAfterClear = await js('window.__pst.settingsHitRows()');
+      const kTimerAfterClear = await js('window.__pst.settingsHitTimerPending()');
+      check(kHitBeforeClear.join('/') === 'ballStyle/showBall' && kTimerBeforeClear === true && kHitAfterClear.length === 0 && kTimerAfterClear === false,
+        '清除搜索时命中高亮立即移除并取消 1.8s 清除定时器（定时器不残留）', JSON.stringify({ before: kHitBeforeClear, t1: kTimerBeforeClear, after: kHitAfterClear, t2: kTimerAfterClear }));
+      // 定时器取消的时序验证：第一次搜索的旧定时器（约 1.8s）不得提前清除第二次搜索的新高亮
+      await js('(function(){var e=document.getElementById("set-search");e.value="悬浮球";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      await sleep(900);
+      await js('(function(){var e=document.getElementById("set-search");e.value="";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      await sleep(60);
+      await js('(function(){var e=document.getElementById("set-search");e.value="显示悬浮球";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      await sleep(1150); // 此时距第一次搜索约 2.1s（>1.8s），距第二次搜索约 1.2s
+      const kHitStillAfterOldTimer = await js('window.__pst.settingsHitRows()');
+      const kTimerStillPending = await js('window.__pst.settingsHitTimerPending()');
+      check(kHitStillAfterOldTimer.join('/') === 'showBall' && kTimerStillPending === true,
+        '清除后重新搜索：旧高亮定时器不会提前清除新搜索的高亮（新命中保持到自己的 1.8s）', JSON.stringify({ hits: kHitStillAfterOldTimer, pending: kTimerStillPending }));
+      await sleep(950);
+      const kHitClearedAgain = await js('window.__pst.settingsHitRows()');
+      const kTimerClearedAgain = await js('window.__pst.settingsHitTimerPending()');
+      check(kHitClearedAgain.length === 0 && kTimerClearedAgain === false,
+        '新搜索的高亮在其 1.8s 后正常清除', JSON.stringify({ hits: kHitClearedAgain, pending: kTimerClearedAgain }));
+      await js('(function(){var e=document.getElementById("set-search");e.value="";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      await sleep(300);
 
       // 13 项逐一真实点击：即时生效 + 写入 config.ui
       check(await click('[data-ui="theme"][data-val="dark"]'), '可点击主题「深色」');
@@ -2563,43 +2592,155 @@ async function runRegression(ctx) {
       const kNormPath = x => String(x || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
       const kClickInspBtn = act => js('(function(){var b=document.querySelector(\'#inspector [data-act="' + act + '"]\');if(!b)return false;b.click();return true;})()');
 
-      /* K5b. RC36 F5：相关产出加载失败 → 独立失败状态（错误信息 + 重试），与「暂无相关产出」空态区分 */
+      /* K5b. RC36 F5（修订）：相关产出加载失败 → 独立失败状态（错误信息 + 重试），与「暂无相关产出」空态区分；
+         失败持续时点「重试」→ 加载后回到可重试的错误态（P2-1，不卡在「正在读取…」）；
+         目录恢复后重试成功，且备注 / 台账监听重新登记（P3④） */
       const kDbgBeforeErr = await js('window.__pst.relatedOutsDebug()');
       const kP102Bak = p102 + '_tmp_fail';
-      fs.renameSync(p102, kP102Bak);
+      const kP102NormKey = kNormPath(p102);
       let kErrInfo = null;
       let kErrApplyThrown = '';
+      let kErrDbg = null;
+      let kErrDbg2 = null;
+      let kErrRetryClickOk = false;
+      let kErrRetryDone = false;
+      let kErrRetryInfo = null;
+      let kErrRetryDbg = null;
+      let kErrRetryDbg2 = null;
+      let kErrRetryInfo2 = null;
       try {
-        kErrInfo = await js('(async function(){ try { await window.__pst.apply(' + JSON.stringify({ page: 'recent', select: kP102EngKey }) + '); } catch(e) {} var r=window.__pst.inspRelatedInfo(); for (var i=0;i<80 && !(r && r.uiState==="error"); i++){ await new Promise(function(res){ requestAnimationFrame(res); }); r=window.__pst.inspRelatedInfo(); } return r; })()');
-      } catch (e) { kErrApplyThrown = String(e && e.message || e); } finally {
-        fs.renameSync(kP102Bak, p102);
+        fs.renameSync(p102, kP102Bak);
+        try {
+          kErrInfo = await js('(async function(){ try { await window.__pst.apply(' + JSON.stringify({ page: 'recent', select: kP102EngKey }) + '); } catch(e) {} var r=window.__pst.inspRelatedInfo(); for (var i=0;i<80 && !(r && r.uiState==="error"); i++){ await new Promise(function(res){ requestAnimationFrame(res); }); r=window.__pst.inspRelatedInfo(); } return r; })()');
+        } catch (e) { kErrApplyThrown = String(e && e.message || e); }
+        kErrDbg = await js('window.__pst.relatedOutsDebug()');
+        await shot('rc36-eng-insp-related-error-light.png');
+        await sleep(620);
+        kErrDbg2 = await js('window.__pst.relatedOutsDebug()');
+        // P2-1：失败持续时点击「重试」→ 失败后必须回到可重试的错误态，不能永久停在「正在读取相关产出…」
+        kErrRetryClickOk = await kClickInspBtn('retry-related-outs');
+        kErrRetryDone = await waitJs('(function(){var d=window.__pst.relatedOutsDebug();var c=d.cache[' + JSON.stringify(kP102NormKey) + ']||{};var r=window.__pst.inspRelatedInfo();return d.fetches===' + (kErrDbg.fetches + 1) + ' && c.loading===false && !!r && r.uiState==="error" && !!r.hasRetry;})()', 10000);
+        kErrRetryInfo = await kRelInfo();
+        kErrRetryDbg = await js('window.__pst.relatedOutsDebug()');
+        await sleep(500);
+        kErrRetryInfo2 = await kRelInfo();
+        kErrRetryDbg2 = await js('window.__pst.relatedOutsDebug()');
+      } finally {
+        try { fs.renameSync(kP102Bak, p102); } catch (e) {}
       }
-      const kErrDbg = await js('window.__pst.relatedOutsDebug()');
-      const kErrCache = kErrDbg.cache[kNormPath(p102)] || {};
+      const kErrCache = kErrDbg.cache[kP102NormKey] || {};
       check(!kErrApplyThrown && !!kErrInfo && kErrInfo.present === true && kErrInfo.inspector === '工程检查器' && kErrInfo.uiState === 'error' &&
         kErrInfo.afterKv === true && kErrInfo.fieldLabel === '相关产出' && kErrInfo.hintText === '读取失败' &&
         kErrInfo.errorText.indexOf('读取相关产出失败') >= 0 && kErrInfo.errorText.indexOf('项目文件夹不存在') >= 0 &&
         kErrInfo.hasRetry === true && kErrInfo.retryAct === 'retry-related-outs' &&
         kErrInfo.emptyText === '' && kErrInfo.emptyHint === '' && kErrInfo.listCount === 0 && kErrInfo.rows.length === 0 &&
         kErrDbg.fetches === kDbgBeforeErr.fetches + 1 && kErrCache.loaded === false && kErrCache.ver === kErrDbg.ver && !!kErrCache.error &&
-        kErrDbg.inspProj === kNormPath(p102) && kErrDbg.detailProj === kNormPath(p101),
+        kErrDbg.inspProj === kP102NormKey && kErrDbg.detailProj === kNormPath(p101),
         '相关产出读取失败显示失败状态（错误信息 + 重试按钮），不显示「暂无相关产出」空态',
         JSON.stringify({ state: kErrInfo && kErrInfo.uiState, err: kErrInfo && kErrInfo.errorText, retry: kErrInfo && kErrInfo.hasRetry, fetches: kErrDbg.fetches, thrown: kErrApplyThrown }));
-      await shot('rc36-eng-insp-related-error-light.png');
-      await sleep(620);
-      const kErrDbg2 = await js('window.__pst.relatedOutsDebug()');
       check(kErrDbg2.fetches === kErrDbg.fetches && (await kRelInfo()).uiState === 'error',
         '相关产出失败状态不自动循环重读（等待 620ms 请求数不变）', kErrDbg2.fetches + ' vs ' + kErrDbg.fetches);
-      check(await kClickInspBtn('retry-related-outs'), '相关产出失败状态可点击「重试」');
+      const kErrRetryCache = kErrRetryDbg.cache[kP102NormKey] || {};
+      check(kErrRetryClickOk && kErrRetryDone && !!kErrRetryInfo && kErrRetryInfo.uiState === 'error' && kErrRetryInfo.loadingText === '' &&
+        kErrRetryInfo.hintText === '读取失败' && kErrRetryInfo.errorText.indexOf('读取相关产出失败') >= 0 && kErrRetryInfo.errorText.indexOf('项目文件夹不存在') >= 0 &&
+        kErrRetryInfo.hasRetry === true && kErrRetryInfo.emptyText === '' && kErrRetryInfo.rows.length === 0 &&
+        kErrRetryDbg.fetches === kErrDbg.fetches + 1 && kErrRetryCache.loading === false && kErrRetryCache.loaded === false && !!kErrRetryCache.error && kErrRetryCache.ver === kErrRetryDbg.ver &&
+        kErrRetryInfo2.uiState === 'error' && kErrRetryDbg2.fetches === kErrRetryDbg.fetches,
+        '失败持续时点击「重试」：加载失败后回到可重试的错误态（不卡在「正在读取相关产出…」、不丢错误提示、不自动循环）',
+        JSON.stringify({ click: kErrRetryClickOk, done: kErrRetryDone, state: kErrRetryInfo && kErrRetryInfo.uiState, loadingText: kErrRetryInfo && kErrRetryInfo.loadingText, err: kErrRetryInfo && kErrRetryInfo.errorText, fetches: kErrDbg.fetches + '->' + kErrRetryDbg.fetches, after: kErrRetryDbg2.fetches }));
+      check(await kClickInspBtn('retry-related-outs'), '目录恢复后相关产出失败状态可点击「重试」');
       check(await kWaitRows(kP102Exp.length), '重试后相关产出加载成功', '期望 ' + kP102Exp.length + ' 条');
       const kRetryInfo = await kRelInfo();
       const kRetryDbg = await js('window.__pst.relatedOutsDebug()');
-      const kRetryCache = kRetryDbg.cache[kNormPath(p102)] || {};
+      const kRetryCache = kRetryDbg.cache[kP102NormKey] || {};
       check(kCheckRows(kRetryInfo, kP102Exp, 'P102') && kRetryInfo.uiState === 'ready' && kRetryInfo.hasRetry === false &&
         kRetryInfo.errorText === '' && kRetryInfo.hintText === '1 条 · 按修改时间' &&
-        kRetryDbg.fetches === kErrDbg.fetches + 1 && kRetryCache.loaded === true && kRetryCache.error === '' && kRetryCache.ver === kRetryDbg.ver,
+        kRetryDbg.fetches === kErrRetryDbg.fetches + 1 && kRetryCache.loaded === true && kRetryCache.error === '' && kRetryCache.ver === kRetryDbg.ver,
         '重试后恢复：文件名 + 视频图标 + 已交付，错误提示消失且缓存回到当前数据版本',
         JSON.stringify({ state: kRetryInfo.uiState, rows: kRetryInfo.rows.map(r => r.name + '|' + r.status), fetches: kRetryDbg.fetches }));
+      // P3④：目录临时不可用期间登记失败的 watcher，恢复后应自动重新登记（不能停留在「渲染层以为已监听」）
+      const kWatchRecovered = await waitJs('(function(){var w=window.__pst.notesWatchInfo();return !!(w&&w.synced===true&&w.actual&&w.actual.some(function(p){return String(p).toLowerCase().indexOf(' + JSON.stringify(p102.toLowerCase()) + ')>=0;}));})()', 6000);
+      const kWatchRecoveredInfo = await js('window.__pst.notesWatchInfo()');
+      check(kWatchRecovered === true && kWatchRecoveredInfo.synced === true,
+        '目录恢复后 P102 备注 / 台账监听重新登记成功（按主进程实际登记列表确认）', JSON.stringify(kWatchRecoveredInfo));
+
+      /* K5c. RC36 F5/P2-1/P2-2 + P3⑤：已有旧结果时刷新失败 → 保留旧列表 + .ro-stale 过期提示 + 重试；
+         失败持续时重试 → 过期提示保持、仍可重试；目录恢复后重试成功清除过期提示。
+         触发方式：外部改 P101 备注 → 备注签名变化 → 全局递增数据版本（P2-2）→ 当前跨项目 P102 缓存被重读但读取失败。
+         失败通过回归钩子 setRelatedOutsDebugFail 注入（不改磁盘、不改项目路径，保持最近改动选中项不丢），
+         真实目录缺失路径已在 K5b 覆盖。 */
+      const kNotesFileOf = proj => path.join(proj, '.project_notes.json');
+      const kWriteProjNote = (proj, relVal, noteText) => {
+        const f = kNotesFileOf(proj);
+        let obj = null;
+        try { obj = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { obj = null; }
+        if (!obj || typeof obj !== 'object') obj = { version: 1, items: [] };
+        if (!Array.isArray(obj.items)) obj.items = [];
+        const wantRel = normRel(relVal);
+        let it = obj.items.find(x => x && normRel(x.relPath) === wantRel);
+        if (!it) { it = { relPath: String(relVal).split('/').join('\\'), kind: 'AE', star: '', note: '', updatedAt: '2026-12-10 09:00' }; obj.items.push(it); }
+        it.note = noteText;
+        fs.writeFileSync(f, JSON.stringify(obj, null, 2) + '\n', 'utf8');
+      };
+      const kStaleFailMsg = '测试注入：项目文件夹不存在';
+      const kStaleNote1 = 'P101 外部备注（触发全局签名变化） ' + Date.now();
+      const kPreStaleDbg = await js('window.__pst.relatedOutsDebug()');
+      let kStaleSeen = false;
+      let kStaleInfo = null;
+      let kStaleDbg = null;
+      let kStaleRetryClickOk = false;
+      let kStaleRetryDone = false;
+      let kStaleRetryInfo = null;
+      let kStaleRetryInfo2 = null;
+      let kStaleRetryDbg = null;
+      let kStaleRetryDbg2 = null;
+      try {
+        await js('window.__pst.setRelatedOutsDebugFail(' + JSON.stringify(p102) + ',' + JSON.stringify(kStaleFailMsg) + ')');
+        kWriteProjNote(p101, rels.aeRel, kStaleNote1);
+        kStaleSeen = await waitJs('(function(){var r=window.__pst.inspRelatedInfo();var d=window.__pst.relatedOutsDebug();var c=d.cache[' + JSON.stringify(kP102NormKey) + ']||{};return !!(r&&r.uiState==="stale"&&c.loading===false&&c.loaded===true&&!!c.error&&d.ver>' + kPreStaleDbg.ver + ');})()', 12000);
+        kStaleInfo = await kRelInfo();
+        kStaleDbg = await js('window.__pst.relatedOutsDebug()');
+        await shot('rc36-eng-insp-related-stale-light.png');
+        kStaleRetryClickOk = await kClickInspBtn('retry-related-outs');
+        kStaleRetryDone = await waitJs('(function(){var d=window.__pst.relatedOutsDebug();var c=d.cache[' + JSON.stringify(kP102NormKey) + ']||{};var r=window.__pst.inspRelatedInfo();return d.fetches===' + (kStaleDbg.fetches + 1) + ' && c.loading===false && !!r && r.uiState==="stale" && !!r.hasRetry;})()', 10000);
+        kStaleRetryInfo = await kRelInfo();
+        kStaleRetryDbg = await js('window.__pst.relatedOutsDebug()');
+        await sleep(500);
+        kStaleRetryInfo2 = await kRelInfo();
+        kStaleRetryDbg2 = await js('window.__pst.relatedOutsDebug()');
+      } finally {
+        try { await js('window.__pst.setRelatedOutsDebugFail(' + JSON.stringify(p102) + ',"")'); } catch (e) {}
+      }
+      const kStaleCache = (kStaleDbg && kStaleDbg.cache[kP102NormKey]) || {};
+      check(kStaleSeen && !!kStaleInfo && kCheckRows(kStaleInfo, kP102Exp, 'P102') &&
+        kStaleInfo.uiState === 'stale' && kStaleInfo.hintText === '1 条 · 按修改时间' && kStaleInfo.errorText === '' &&
+        kStaleInfo.staleText.indexOf('刷新失败') >= 0 && kStaleInfo.staleText.indexOf('项目文件夹不存在') >= 0 && kStaleInfo.staleText.indexOf('显示上次结果') >= 0 &&
+        kStaleInfo.hasRetry === true && kStaleInfo.retryAct === 'retry-related-outs' && kStaleInfo.emptyText === '' && kStaleInfo.listCount === 1 && kStaleInfo.rows.length === 1 &&
+        kStaleDbg.ver === kPreStaleDbg.ver + 1 && kStaleDbg.fetches === kPreStaleDbg.fetches + 1 &&
+        kStaleCache.loading === false && kStaleCache.loaded === true && !!kStaleCache.error && kStaleCache.ver === kStaleDbg.ver &&
+        kStaleDbg.inspProj === kP102NormKey && kStaleDbg.detailProj === kNormPath(p101),
+        '已有旧结果时刷新失败：保留上次结果 + .ro-stale 过期提示 + 重试（备注签名变化 → 全局递增数据版本并重读）',
+        JSON.stringify({ state: kStaleInfo && kStaleInfo.uiState, staleText: kStaleInfo && kStaleInfo.staleText, rows: kStaleInfo && kStaleInfo.rows.map(r => r.name + '|' + r.status), ver: kPreStaleDbg.ver + '->' + (kStaleDbg && kStaleDbg.ver), fetches: kPreStaleDbg.fetches + '->' + (kStaleDbg && kStaleDbg.fetches) }));
+      check(kStaleRetryClickOk && kStaleRetryDone && !!kStaleRetryInfo && kStaleRetryInfo.uiState === 'stale' && kStaleRetryInfo.loadingText === '' && kStaleRetryInfo.errorText === '' &&
+        kStaleRetryInfo.staleText.indexOf('刷新失败') >= 0 && kStaleRetryInfo.staleText.indexOf('显示上次结果') >= 0 && kStaleRetryInfo.hasRetry === true &&
+        kCheckRows(kStaleRetryInfo, kP102Exp, 'P102') && kStaleRetryInfo.listCount === 1 &&
+        kStaleRetryDbg.fetches === kStaleDbg.fetches + 1 && (kStaleRetryDbg.cache[kP102NormKey] || {}).loading === false && !!((kStaleRetryDbg.cache[kP102NormKey] || {}).error) &&
+        kStaleRetryInfo2.uiState === 'stale' && kStaleRetryInfo2.hasRetry === true && kStaleRetryDbg2.fetches === kStaleRetryDbg.fetches && kStaleRetryDbg2.ver === kStaleRetryDbg.ver,
+        '过期态失败持续时点击「重试」：旧列表与「刷新失败」过期提示保持并可重试（不丢提示、不卡在加载中、不自动循环）',
+        JSON.stringify({ click: kStaleRetryClickOk, done: kStaleRetryDone, state: kStaleRetryInfo && kStaleRetryInfo.uiState, staleText: kStaleRetryInfo && kStaleRetryInfo.staleText, fetches: (kStaleDbg && kStaleDbg.fetches) + '->' + (kStaleRetryDbg && kStaleRetryDbg.fetches) }));
+      check(await kClickInspBtn('retry-related-outs'), 'P102 目录恢复后过期态可点击「重试」');
+      const kStaleAfterRows = await kWaitRows(kP102Exp.length);
+      const kStaleAfterState = await waitJs('(function(){var r=window.__pst.inspRelatedInfo();return !!(r&&r.uiState==="ready"&&!r.hasRetry&&r.staleText===""&&r.hintText==="1 条 · 按修改时间");})()', 10000);
+      const kStaleAfterInfo = await kRelInfo();
+      const kStaleAfterDbg = await js('window.__pst.relatedOutsDebug()');
+      const kStaleAfterCache = kStaleAfterDbg.cache[kP102NormKey] || {};
+      const kStaleWatchOk = await waitJs('(function(){var w=window.__pst.notesWatchInfo();return !!(w&&w.synced===true&&w.actual&&w.actual.some(function(p){return String(p).toLowerCase().indexOf(' + JSON.stringify(p102.toLowerCase()) + ')>=0;}));})()', 6000);
+      check(kStaleAfterRows && kStaleAfterState && kCheckRows(kStaleAfterInfo, kP102Exp, 'P102') && kStaleAfterInfo.uiState === 'ready' && kStaleAfterInfo.hasRetry === false &&
+        kStaleAfterInfo.staleText === '' && kStaleAfterInfo.errorText === '' && kStaleAfterInfo.hintText === '1 条 · 按修改时间' &&
+        kStaleAfterDbg.fetches === kStaleRetryDbg.fetches + 1 && kStaleAfterCache.loading === false && kStaleAfterCache.loaded === true && kStaleAfterCache.error === '' && kStaleAfterCache.ver === kStaleAfterDbg.ver &&
+        kStaleWatchOk === true,
+        '目录恢复后重试成功：过期提示消失、相关产出恢复「已交付」，备注监听重新登记',
+        JSON.stringify({ state: kStaleAfterInfo.uiState, rows: kStaleAfterInfo.rows.map(r => r.name + '|' + r.status), fetches: kStaleAfterDbg.fetches, ver: kStaleAfterDbg.ver }));
       await apply({ page: 'recent', select: fullIn(p102, rels.sAeRel) });
       check(await waitJs('(function(){var r=window.__pst.inspRelatedInfo();return !!(r&&r.present&&r.inspector==="工程检查器"&&r.rows&&r.rows.length===' + kP102Exp.length + ');})()', 10000),
         '最近改动选中 P102 工程：跨项目懒加载相关产出', '期望 ' + kP102Exp.length + ' 条');
@@ -2692,8 +2833,9 @@ async function runRegression(ctx) {
         '最近改动选中 P102 工程（跨项目）：相关产出显示「已交付」');
       await sleep(420); // 等待渲染层把 P102 登记为备注 / 台账监听项目
       const kWatchKey = await js('window.__pst.watchedNotes()');
-      check(String(kWatchKey).toLowerCase().indexOf(p102.toLowerCase()) >= 0,
-        'P102 已登记备注 / 台账监听（最近改动跨项目选中工程）', kWatchKey);
+      const kWatchActualOk = await waitJs('(function(){var w=window.__pst.notesWatchInfo();return !!(w&&w.synced===true&&w.actual&&w.actual.some(function(p){return String(p).toLowerCase().indexOf(' + JSON.stringify(p102.toLowerCase()) + ')>=0;}));})()', 6000);
+      check(String(kWatchKey).toLowerCase().indexOf(p102.toLowerCase()) >= 0 && kWatchActualOk === true,
+        'P102 已登记备注 / 台账监听（最近改动跨项目选中工程，主进程实际登记列表确认）', JSON.stringify({ key: kWatchKey, info: await js('window.__pst.notesWatchInfo()') }));
       const kDbgExt0 = await js('window.__pst.relatedOutsDebug()');
       const kExtNow = Date.now();
       fs.appendFileSync(ledgerFileOf(p102), JSON.stringify({
@@ -2716,6 +2858,70 @@ async function runRegression(ctx) {
       const kExtDbgStable = await js('window.__pst.relatedOutsDebug()');
       check(kExtDbgStable.fetches === kExtDbg.fetches && kExtDbgStable.ver === kExtDbg.ver,
         '外部刷新完成后缓存保持稳定（无重复读取 / 版本不再变动）', JSON.stringify({ fetches: kExtDbgStable.fetches, ver: kExtDbgStable.ver }));
+
+      /* K9b. RC36 P2-2：备注签名与台账 / 产出同时变化 → 全局递增数据版本 + 定向失效被改项目并重读（不再因签名变化跳过），
+         且刷新 / 重读过程中保留正在输入的备注草稿 */
+      const kCombNote = 'P102 同时外部备注 ' + Date.now();
+      const kDraftBase = (await js('window.__pst.noteEditor()')).saved;
+      const kCombDraft = '我的未保存草稿（相关产出重读中保留） ' + Date.now();
+      await js('(function(){var t=document.getElementById("note-edit");t.focus();t.value=' + JSON.stringify(kCombDraft) + ';t.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      const kDbgBeforeComb = await js('window.__pst.relatedOutsDebug()');
+      const kCombNow = Date.now();
+      kWriteProjNote(p102, rels.sAeRel, kCombNote);
+      fs.appendFileSync(ledgerFileOf(p102), JSON.stringify({
+        v: 1, id: 'ext-comb-' + kCombNow, at: kCombNow, type: 'update', host: 'desktop',
+        targetId: ids.sOutId, patch: { status: 'in_progress' }
+      }) + '\n', 'utf8');
+      const kCombDone = await waitJs('(function(){var r=window.__pst.inspRelatedInfo();var d=window.__pst.relatedOutsDebug();var c=d.cache[' + JSON.stringify(kP102NormKey) + ']||{};return !!(r&&r.uiState==="ready"&&r.rows&&r.rows.length===1&&r.rows[0].status==="进行中"&&c.loading===false&&c.loaded===true&&c.error===""&&c.ver===d.ver);})()', 15000);
+      await sleep(520);
+      const kCombInfo = await kRelInfo();
+      const kCombDbg = await js('window.__pst.relatedOutsDebug()');
+      const kCombEd = await js('window.__pst.noteEditor()');
+      const kCombRecentItems = [];
+      for (const g of await js('window.__pst.stateRecent()')) for (const it of (g.items || [])) kCombRecentItems.push(it);
+      const kCombRecent = kCombRecentItems.filter(it => it.key === kP102EngKey)[0] || null;
+      const kCombExp = [Object.assign({}, kP102Exp[0], { status: 'in_progress' })];
+      check(kCombDone && kCheckRows(kCombInfo, kCombExp, 'P102') && /st-in_progress/.test(kCombInfo.rows[0].statusClass) &&
+        kCombInfo.hintText === '1 条 · 按修改时间' && kCombInfo.uiState === 'ready' &&
+        kCombDbg.ver === kDbgBeforeComb.ver + 1 && kCombDbg.fetches === kDbgBeforeComb.fetches + 1 &&
+        (kCombDbg.cache[kP102NormKey] || {}).ver === kCombDbg.ver && (kCombDbg.cache[kP102NormKey] || {}).dirty === false &&
+        !!kCombRecent && kCombRecent.note === kCombNote &&
+        kCombDbg.inspProj === kP102NormKey && kCombDbg.detailProj === kNormPath(p101),
+        '备注签名与台账同时变化：全局递增数据版本 + 定向失效 P102 并重读，相关产出更新为「进行中」',
+        JSON.stringify({ rows: kCombInfo.rows.map(r => r.name + '|' + r.status), ver: kDbgBeforeComb.ver + '->' + kCombDbg.ver, fetches: kDbgBeforeComb.fetches + '->' + kCombDbg.fetches, note: kCombRecent && kCombRecent.note }));
+      check(!!kCombEd && kCombEd.value === kCombDraft && kCombEd.saved === kDraftBase && kCombEd.value !== kCombEd.saved,
+        '相关产出失效重读 + 备注同时外部更新时：正在输入的备注草稿保留（未保存状态仍在）',
+        JSON.stringify({ value: kCombEd && kCombEd.value, saved: kCombEd && kCombEd.saved, base: kDraftBase }));
+      const kCombStable = await js('window.__pst.relatedOutsDebug()');
+      check(kCombStable.fetches === kCombDbg.fetches && kCombStable.ver === kCombDbg.ver,
+        '同批变化完成后缓存稳定（不重复读取 / 版本不再变动）', JSON.stringify({ fetches: kCombStable.fetches, ver: kCombStable.ver }));
+
+      /* K10. RC36 P3①：读取进行中收到外部失效 → 标记 dirty，完成后自动再读一次，最终得到最新状态 */
+      await js('window.__pst.setRelatedOutsDebugDelay(800)');
+      const kRace0 = await js('window.__pst.relatedOutsDebug()');
+      const kRaceNow1 = Date.now();
+      fs.appendFileSync(ledgerFileOf(p102), JSON.stringify({
+        v: 1, id: 'ext-race1-' + kRaceNow1, at: kRaceNow1, type: 'update', host: 'desktop',
+        targetId: ids.sOutId, patch: { status: 'final' }
+      }) + '\n', 'utf8');
+      const kRaceLoading = await waitJs('(function(){var d=window.__pst.relatedOutsDebug();var c=d.cache[' + JSON.stringify(kP102NormKey) + ']||{};return d.fetches===' + (kRace0.fetches + 1) + ' && c.loading===true;})()', 10000);
+      const kRaceNow2 = Date.now();
+      fs.appendFileSync(ledgerFileOf(p102), JSON.stringify({
+        v: 1, id: 'ext-race2-' + kRaceNow2, at: kRaceNow2, type: 'update', host: 'desktop',
+        targetId: ids.sOutId, patch: { status: 'delivered' }
+      }) + '\n', 'utf8');
+      const kRaceDone = await waitJs('(function(){var r=window.__pst.inspRelatedInfo();var d=window.__pst.relatedOutsDebug();var c=d.cache[' + JSON.stringify(kP102NormKey) + ']||{};return !!(r&&r.uiState==="ready"&&r.rows&&r.rows.length===1&&r.rows[0].status==="已交付"&&c.loading===false&&c.loaded===true&&c.error===""&&c.ver===d.ver);})()', 25000);
+      const kRaceInfo = await kRelInfo();
+      const kRaceDbg = await js('window.__pst.relatedOutsDebug()');
+      await js('window.__pst.setRelatedOutsDebugDelay(0)');
+      await sleep(700);
+      const kRaceDbg2 = await js('window.__pst.relatedOutsDebug()');
+      check(kRaceLoading && kRaceDone && kCheckRows(kRaceInfo, [Object.assign({}, kP102Exp[0], { status: 'delivered' })], 'P102') &&
+        kRaceDbg.fetches === kRace0.fetches + 2 && kRaceDbg.ver === kRace0.ver &&
+        (kRaceDbg.cache[kP102NormKey] || {}).ver === kRaceDbg.ver && (kRaceDbg.cache[kP102NormKey] || {}).loading === false && (kRaceDbg.cache[kP102NormKey] || {}).dirty === false &&
+        kRaceDbg2.fetches === kRaceDbg.fetches && kRaceDbg2.ver === kRaceDbg.ver,
+        '读取进行中收到外部失效：完成后自动重读一次并得到最新「已交付」（不把脏缓存当最新、不卡在加载中、无多余重读）',
+        JSON.stringify({ loading: kRaceLoading, done: kRaceDone, rows: kRaceInfo.rows.map(r => r.name + '|' + r.status), fetches: kRace0.fetches + '->' + kRaceDbg.fetches, ver: kRaceDbg.ver }));
     }
 
   } catch (e) {

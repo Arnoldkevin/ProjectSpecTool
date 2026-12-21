@@ -835,7 +835,9 @@ function setWatchedNoteProjects(paths) {
     notesWatchers.delete(key);
   }
   for (const [key, project] of want.entries()) {
-    if (notesWatchers.has(key)) continue;
+    const existing = notesWatchers.get(key);
+    if (existing && existing.watcher) continue;
+    if (existing) notesWatchers.delete(key);
     const w = { projectPath: project, watcher: null, timer: null, lastFp: notesFingerprint(project) };
     try {
       w.watcher = fs.watch(project, { persistent: false }, (_event, filename) => {
@@ -843,20 +845,26 @@ function setWatchedNoteProjects(paths) {
         if (nm && nm !== '.project_notes.json' && nm !== ledgerCore.LEDGER_FILE) return;
         clearTimeout(w.timer);
         w.timer = setTimeout(() => {
-          if (!notesWatchers.has(key)) return;
+          if (notesWatchers.get(key) !== w) return;
           const fp = notesFingerprint(project);
           if (fp === w.lastFp) return;
           w.lastFp = fp;
           sendNotesChanged(project);
         }, 120);
       });
-      w.watcher.on('error', () => {});
+      // RC36 P3④：watcher 失效（如目录被临时移走 / 重建）时从表中移除，下次登记会重新创建
+      w.watcher.on('error', () => {
+        try { if (w.watcher) w.watcher.close(); } catch (e) {}
+        w.watcher = null;
+        clearTimeout(w.timer);
+        if (notesWatchers.get(key) === w) notesWatchers.delete(key);
+      });
     } catch (e) {
       w.watcher = null;
     }
-    notesWatchers.set(key, w);
+    if (w.watcher) notesWatchers.set(key, w);
   }
-  return Array.from(notesWatchers.values()).map(w => w.projectPath);
+  return Array.from(notesWatchers.values()).filter(w => w && w.watcher).map(w => w.projectPath);
 }
 
 function closeAllNotesWatchers() {
