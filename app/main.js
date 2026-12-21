@@ -208,6 +208,8 @@ function loadConfig() {
   // 已有 projectsRoot 的老用户（RC1–RC4 升级上来）第一次也应看到引导，
   // 根目录预填当前值，确认/更换/加载示例均可，不覆盖原设置。
   const onboardingCompleted = cfg.onboardingCompleted === true;
+  // RC37 更新源：默认国内静态源；旧配置无字段或非法值回落 domestic，不自动回退 GitHub。
+  const updateSettings = updater.normalizeUpdateSettings({ source: cfg.updateSource, customUrl: cfg.updateCustomUrl });
 
   return {
     source: 'userData',
@@ -236,6 +238,9 @@ function loadConfig() {
     // 命名双模式（工程 / 产出独立）：simple（默认，内容名_MMDD[_序号]）/ standard（按 rules.json 模板）；缺失或非法值回落到 simple。
     namingModeEngineering: namingCore.normalizeNamingMode(cfg.namingModeEngineering),
     namingModeOutput: namingCore.normalizeNamingMode(cfg.namingModeOutput),
+    // RC37 更新源：domestic（默认，国内静态源）/ github / custom（需合法 https 地址）
+    updateSource: updateSettings.source,
+    updateCustomUrl: updateSettings.customUrl,
     configPath: userConfigPath()
   };
 }
@@ -1685,6 +1690,8 @@ function buildState() {
       quickOpenShortcut: config.quickOpenShortcut,
       namingModeEngineering: config.namingModeEngineering,
       namingModeOutput: config.namingModeOutput,
+      updateSource: config.updateSource,
+      updateCustomUrl: config.updateCustomUrl,
       ui: config.ui
     },
     desktop: trayController.getState(),
@@ -3216,6 +3223,15 @@ async function runCapture(win, dir) {
     if (process.env.PST_UPDATE_E2E) {
       const { runUpdateScenarios } = require('./update-e2e');
       await runUpdateScenarios({ win, dir, updater });
+      console.log('[capture] done ->', dir);
+      app.quit();
+      return;
+    }
+
+    // RC37 更新源 E2E：默认国内源 / 切换 GitHub / 自定义 / 校验 / 重启保持 / PST_UPDATE_FEED_URL 覆盖
+    if (process.env.PST_UPDATE_SOURCE_E2E) {
+      const { runUpdateSourceScenarios } = require('./update-source-e2e');
+      await runUpdateSourceScenarios({ win, dir, updater });
       console.log('[capture] done ->', dir);
       app.quit();
       return;
@@ -4918,6 +4934,37 @@ function registerIpc() {
     }
   });
 
+  // RC37 更新源：国内源（默认）/ GitHub / 自定义 https 地址。
+  // 校验通过才写 config.json（updateSource / updateCustomUrl）并立即应用到 updater；
+  // 非法值或正在检查 / 下载更新时返回可读错误、不写入。
+  ipcMain.handle('app:setUpdateSource', (_e, payload) => {
+    try {
+      const p = (payload && typeof payload === 'object' && !Array.isArray(payload)) ? payload : {};
+      const cfg = readConfigObject();
+      const probe = Object.assign({}, p);
+      // 仅「自定义地址」会覆盖 updateCustomUrl；未带地址时沿用已保存的合法地址。
+      if (String(probe.source == null ? '' : probe.source).trim().toLowerCase() === 'custom' && probe.customUrl == null) {
+        probe.customUrl = cfg.updateCustomUrl;
+      }
+      const chk = updater.validateUpdateChoice(probe);
+      if (!chk.ok) return { ok: false, error: chk.error, state: updater.getState() };
+      const cur = updater.getState();
+      if (cur.status === 'checking' || cur.status === 'downloading') {
+        return { ok: false, error: '正在检查或下载更新，请稍候再切换更新源', state: cur };
+      }
+      const prev = updater.normalizeUpdateSettings({ source: cfg.updateSource, customUrl: cfg.updateCustomUrl });
+      const nextCustomUrl = chk.source === 'custom' ? chk.customUrl : prev.customUrl;
+      cfg.updateSource = chk.source;
+      if (chk.source === 'custom' || prev.customUrl) cfg.updateCustomUrl = nextCustomUrl;
+      saveConfigObject(cfg);
+      const applied = updater.applyUpdateSettings({ source: chk.source, customUrl: nextCustomUrl });
+      if (!applied.ok) return { ok: false, error: applied.error || '应用更新源失败', state: applied.state || updater.getState() };
+      return { ok: true, state: applied.state, updateSource: chk.source, updateCustomUrl: nextCustomUrl };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e), state: updater.getState() };
+    }
+  });
+
   // 后台驻留与快速打开状态（托盘是否可用、快捷键是否已注册等）
   ipcMain.handle('app:getDesktopState', () => {
     try { return { ok: true, desktop: trayController.getState() }; }
@@ -4995,6 +5042,15 @@ if (hasSingleInstanceLock) {
   });
 
   app.whenReady().then(() => {
+    // RC37：updater 在 init / 每次检查前通过该回调读取 config.json 的更新源设置（默认国内源）。
+    updater.setConfigProvider(() => {
+      try {
+        const c = loadConfig();
+        return { source: c.updateSource, customUrl: c.updateCustomUrl };
+      } catch (e) {
+        return {};
+      }
+    });
     updater.init();
     if (typeof updater.setBeforeInstall === 'function') {
       updater.setBeforeInstall(() => { trayController.handleBeforeQuit(); });

@@ -301,6 +301,15 @@ Blender、Premiere Pro 的工程与产出整理。气质应当 **冷静、精确
   非标记筛选无结果时为「没有匹配的工程」+「清除筛选」；无工程时仍为「空项目 · 待建工程」。
   空项目在全部项目列表标「空项目」、详情标「空项目 · 待建工程」。
 
+## 更新源（RC37）
+
+- **默认与选项**：从 RC37 起自动更新默认走国内静态更新源（generic）`https://www.notionreminder.fun/projectspectool-updates/`（`latest.yml` + 安装包 + `.blockmap`），设置 → 关于的「更新源」一行显示 `国内源 · notionreminder.fun`。用户可在同页「更新源设置」切换：**国内源（默认）** / **GitHub**（`GitHub · Arnoldkevin/ProjectSpecTool`，GitHub Releases 官方备用公开源）/ **自定义地址**（generic，仅接受 `https://` 合法 URL，`feedLabel` 显示该地址，过长时沿用 `.sr .v` 的自动换行）。不自动回退 GitHub，保持用户所选源；切换更新源不会自动发起检查。
+- **配置与规范化**：`config.updateSource`：`domestic` | `github` | `custom`；`config.updateCustomUrl` 仅 `custom` 使用（已校验的 https 地址）。旧 `config.json` 无字段、未知 `updateSource`、`custom` 但地址缺失 / 非法（如 `http://`）时统一回落 `domestic`，只读规范化不改写文件。切回国内源 / GitHub 时保留已保存的合法自定义地址，下次点「自定义地址」一键复用。保存写入 `config.json` 后立即应用到 updater（`setFeedURL`），重启后保持。
+- **生效顺序**：`PST_UPDATE_FEED_URL`（本地 generic 测试源，`feedLabel` = `本地测试更新源`）最高优先、行为不变，覆盖用户设置并在设置页显示覆盖提示；否则按用户配置解析。每次 `checkForUpdates` 前重新应用当前 feed（目标变化才调用 `setFeedURL`），换源时作废上一次检查结果（检查中 / 下载中 / 待安装保持不变；IPC 在检查中或下载中拒绝切换并提示）。
+- **界面与无障碍**：关于页在「更新源」显示行下方新增 `.formrow[data-update-source-row]`：`.seg[role="group"][aria-label="更新源"]` 三个原生按钮（`aria-pressed`），`data-focus-key=settings-update-source-<key>`，点击即保存（Toast 反馈，重绘后焦点回到同一选项）。选择「自定义地址」时显示 `.formrow[data-update-custom-row]`：`<label for="update-custom-url">自定义地址</label>` + `input#update-custom-url.input.mono[type="url"]` + 「保存地址」按钮；回车或点击保存，主进程校验通过才写 `config.json` 并生效。非法地址（空、`http://`、非 https、含空格 / 控制字符 / `< > " ' \ ^ { } |`、非法 `%` 转义、格式错误）在输入框下方以 `.notice.err[role="alert"]` 显示可读错误（输入框 `aria-invalid="true"`、`aria-describedby` 指向错误），不保存、不切源，草稿保留供修改。`data-update-feed`、`data-update-status` 等既有钩子与文案保留。
+- **搜索**：设置搜索「更新源」按现有 `SET_SECTIONS` 关键词机制登记（`about` 的 `kw` 含「更新源 更新源设置 国内源 阿里云 国内 静态源 自定义 自定义地址 更新地址 切换更新源 GitHub 镜像」），命中「关于」并显示更新源设置控件。
+- **回归**：`npm run e2e:update-source`（`app/update-source-e2e.js` + `scripts/run-update-source-e2e.js`）覆盖默认国内源（`state` + 实际 `setFeedURL` 参数 + electron-updater 当前 provider）、切换 GitHub / 自定义（写 `config.json`、重启保持）、非法自定义地址被拒、非法配置回落、`PST_UPDATE_FEED_URL` 仍覆盖设置与再次检查仍走本地测试源；`npm run e2e:update` 既有三态验收保持全过。
+
 ## 命名双模式（简洁 / 标准）
 
 - **两个独立开关**：设置 → 规则模板 → 命名模式卡片内分「工程命名」「产出命名」两行，各自用原生按钮提供「简洁（默认）」「标准」（`role="group"`，`aria-label` 为「工程命名」/「产出命名」，`aria-pressed` 标出当前项）。点击即写入用户 `config.json` 的 `namingModeEngineering` / `namingModeOutput`，两键互不影响，可任意组合；缺省、无效值或旧版单键 `namingMode` 均按 `simple`（简洁）处理。切换后立即对之后的新保存 / 输出生效，不重命名已有文件；重绘后焦点回到同一按钮并给出 Toast 反馈。规则模板页顶部说明同步只读展示当前生效 `rules.json`。

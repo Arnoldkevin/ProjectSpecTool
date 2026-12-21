@@ -3,7 +3,13 @@
 /* 自动更新（electron-updater）
  *
  * 策略（与 README 中的发版流程一致）：
- *  - 更新源为 GitHub Releases：Arnoldkevin/ProjectSpecTool（仓库公开，读取 latest.yml 不需要 token）。
+ *  - RC37 起默认更新源为国内静态源（generic）：https://www.notionreminder.fun/projectspectool-updates/
+ *    目录下放置 latest.yml + 安装包 + .blockmap（该目录由发版流程上传三件套）。
+ *  - 设置 → 关于 可切换更新源：国内源（默认）/ GitHub Releases（Arnoldkevin/ProjectSpecTool，官方备用公开源）/
+ *    自定义 https 地址（generic）。选项持久化在 config.updateSource / config.updateCustomUrl；
+ *    缺失或非法值回落 domestic（不自动回退 GitHub，保持用户所选源）。
+ *  - 每次 checkForUpdates 前按当前配置重新应用 feed（切源后立即生效）。
+ *  - 自动化测试用 PST_UPDATE_FEED_URL 指定本地 generic 源：最高优先，覆盖用户设置。
  *  - RC 版本也按「正式 release」发布（gh release create 不加 --prerelease）；
  *    应用显式设置 allowPrerelease = false，只认 GitHub 的 latest release。
  *    这样 RC 与后续正式版走同一条升级路径，不会出现「预发布被忽略」的问题。
@@ -21,8 +27,13 @@ try {
   loadError = String(e && e.message || e);
 }
 
+const UPDATE_SOURCE_VALUES = ['domestic', 'github', 'custom'];
+const DOMESTIC_FEED_URL = 'https://www.notionreminder.fun/projectspectool-updates/';
+const DOMESTIC_FEED_LABEL = '国内源 · notionreminder.fun';
+const GITHUB_FEED_OPTIONS = { provider: 'github', owner: 'Arnoldkevin', repo: 'ProjectSpecTool', releaseType: 'release' };
 const GITHUB_FEED_LABEL = 'GitHub · Arnoldkevin/ProjectSpecTool';
 const TEST_FEED_LABEL = '本地测试更新源';
+const CUSTOM_URL_MAX_LEN = 2048;
 
 const state = {
   currentVersion: app.getVersion(),
@@ -34,8 +45,10 @@ const state = {
   error: '',
   progress: 0,
   releaseNotes: '',
-  feed: 'github',
-  feedLabel: GITHUB_FEED_LABEL,
+  feed: 'domestic',          // 实际生效的更新源：domestic | github | custom | test（PST_UPDATE_FEED_URL 覆盖）
+  feedLabel: DOMESTIC_FEED_LABEL,
+  updateSource: 'domestic',  // 用户配置的更新源：domestic | github | custom
+  updateCustomUrl: '',       // 仅 updateSource=custom 时生效（已校验的 https 地址）
   canCheck: !!autoUpdater,
   canDownload: false
 };
@@ -45,6 +58,10 @@ let checkPromise = null;
 let startupTimer = null;
 let installTimer = null;
 let beforeInstallHook = null;
+let configProvider = null;   // 主进程注入：() => ({ updateSource, updateCustomUrl }) 或 ({ source, customUrl })
+let explicitSetting = null;  // 无配置提供者 / 提供者异常时的内存设置
+let appliedFeedKey = '';     // 最近一次真正传给 autoUpdater.setFeedURL 的目标键
+let appliedFeed = null;      // 最近一次 setFeedURL 的参数记录（诊断 / 回归用）
 
 /* 安装前钩子：让主进程明确标记「正在真正退出」，关闭窗口时不走托盘隐藏逻辑。 */
 function setBeforeInstall(fn) {
@@ -104,6 +121,188 @@ function setStatus(status, patch) {
   emit();
 }
 
+/* ------------------------------------------------------------------ */
+/* RC37 更新源设置：国内源（默认）/ GitHub / 自定义 https 地址          */
+/* ------------------------------------------------------------------ */
+
+function isValidUpdateSource(v) {
+  return UPDATE_SOURCE_VALUES.indexOf(v) >= 0;
+}
+
+function normalizeUpdateSource(v) {
+  const s = String(v == null ? '' : v).trim().toLowerCase();
+  return isValidUpdateSource(s) ? s : 'domestic';
+}
+
+/* 自定义地址校验：只接受 https:// 开头的合法 URL（先 trim）。返回 { ok, url } 或 { ok:false, error }。 */
+function validateCustomUpdateUrl(raw) {
+  const text = String(raw == null ? '' : raw).trim();
+  if (!text) return { ok: false, error: '请输入自定义更新源地址（https:// 开头）' };
+  if (text.length > CUSTOM_URL_MAX_LEN) return { ok: false, error: '自定义更新源地址过长（最多 ' + CUSTOM_URL_MAX_LEN + ' 个字符）' };
+  if (/[\s\u0000-\u001f\u007f]/.test(text)) return { ok: false, error: '自定义更新源地址不能包含空格或控制字符' };
+  if (/[<>"'`\\^{}|]/.test(text)) return { ok: false, error: '自定义更新源地址包含非法字符，请检查后重试' };
+  if (/%(?![0-9A-Fa-f]{2})/.test(text)) return { ok: false, error: '自定义更新源地址包含无效的 % 转义，请检查后重试' };
+  if (!/^https:\/\//i.test(text)) return { ok: false, error: '自定义更新源只支持 https:// 开头的地址（不支持 http）' };
+  let parsed = null;
+  try { parsed = new URL(text); } catch (e) { return { ok: false, error: '自定义更新源地址格式不正确，请填写完整的 https:// 地址' }; }
+  if (parsed.protocol !== 'https:') return { ok: false, error: '自定义更新源只支持 https:// 开头的地址（不支持 http）' };
+  if (!parsed.hostname) return { ok: false, error: '自定义更新源地址缺少主机名' };
+  return { ok: true, url: text };
+}
+
+/* 读取 config.updateSource / config.updateCustomUrl 并规范化：
+ * 缺失 / 非法 → domestic；updateSource=custom 但没有合法 https 地址 → domestic（不自动回退 GitHub）。 */
+function normalizeUpdateSettings(raw) {
+  const r = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+  const rawSource = r.source != null ? r.source : r.updateSource;
+  const rawUrl = r.customUrl != null ? r.customUrl : r.updateCustomUrl;
+  let source = normalizeUpdateSource(rawSource);
+  const chk = validateCustomUpdateUrl(rawUrl);
+  const customUrl = chk.ok ? chk.url : '';
+  if (source === 'custom' && !customUrl) source = 'domestic';
+  return { source: source, customUrl: customUrl };
+}
+
+/* 校验来自设置页的更新源选择（IPC 用）。非法值返回可读错误，调用方不得写入配置。 */
+function validateUpdateChoice(payload) {
+  const p = (payload && typeof payload === 'object' && !Array.isArray(payload)) ? payload : {};
+  const rawSource = String(p.source == null ? '' : p.source).trim().toLowerCase();
+  if (!isValidUpdateSource(rawSource)) {
+    return { ok: false, error: '未知的更新源选项，请选择国内源、GitHub 或自定义地址' };
+  }
+  if (rawSource === 'custom') {
+    const chk = validateCustomUpdateUrl(p.customUrl);
+    if (!chk.ok) return { ok: false, error: chk.error };
+    return { ok: true, source: 'custom', customUrl: chk.url };
+  }
+  return { ok: true, source: rawSource, customUrl: '' };
+}
+
+function feedTargetFor(settings) {
+  const s = normalizeUpdateSettings(settings);
+  if (s.source === 'github') {
+    return {
+      feed: 'github',
+      label: GITHUB_FEED_LABEL,
+      key: 'github',
+      options: Object.assign({}, GITHUB_FEED_OPTIONS)
+    };
+  }
+  if (s.source === 'custom' && s.customUrl) {
+    return {
+      feed: 'custom',
+      label: s.customUrl,
+      key: 'generic:' + s.customUrl,
+      options: { provider: 'generic', url: s.customUrl }
+    };
+  }
+  return {
+    feed: 'domestic',
+    label: DOMESTIC_FEED_LABEL,
+    key: 'generic:' + DOMESTIC_FEED_URL,
+    options: { provider: 'generic', url: DOMESTIC_FEED_URL }
+  };
+}
+
+/* 主进程注入配置读取函数（每次读取 config.json 的规范化结果）。 */
+function setConfigProvider(fn) {
+  configProvider = typeof fn === 'function' ? fn : null;
+}
+
+function configuredUpdateSettings() {
+  if (configProvider) {
+    try {
+      const raw = configProvider();
+      if (raw && typeof raw === 'object') return normalizeUpdateSettings(raw);
+    } catch (e) {
+      console.warn('[update] 读取更新源配置失败：', e && e.message || e);
+    }
+  }
+  return normalizeUpdateSettings(explicitSetting || {});
+}
+
+/* 最近一次真正传给 autoUpdater.setFeedURL 的参数（诊断 / 回归用）。 */
+function getAppliedFeed() {
+  if (!appliedFeed) return null;
+  return {
+    feed: appliedFeed.feed,
+    label: appliedFeed.label,
+    key: appliedFeed.key,
+    options: Object.assign({}, appliedFeed.options),
+    at: appliedFeed.at
+  };
+}
+
+/* 解析当前应生效的 feed 并应用：
+ *  - PST_UPDATE_FEED_URL 存在时最高优先（本地 generic 测试源），行为与之前一致；
+ *  - 否则按用户配置（国内源 / GitHub / 自定义）解析，目标变化时才调用 setFeedURL；
+ *  - state.feed / state.feedLabel / state.updateSource / state.updateCustomUrl 同步，
+ *    有变化时 emit('update:state')，并作废上一次检查结果（正在检查 / 下载 / 待安装时保持）。 */
+function applyFeed() {
+  const setting = configuredUpdateSettings();
+  const envUrl = String(process.env.PST_UPDATE_FEED_URL || '').trim();
+  let target;
+  if (envUrl) {
+    if (autoUpdater) autoUpdater.forceDevUpdateConfig = true;
+    target = {
+      feed: 'test',
+      label: TEST_FEED_LABEL,
+      key: 'generic:' + envUrl,
+      options: { provider: 'generic', url: envUrl }
+    };
+  } else {
+    target = feedTargetFor(setting);
+  }
+
+  const prevFeed = state.feed;
+  const prevLabel = state.feedLabel;
+  const prevSource = state.updateSource;
+  const prevCustom = state.updateCustomUrl;
+  state.feed = target.feed;
+  state.feedLabel = target.label;
+  state.updateSource = setting.source;
+  state.updateCustomUrl = setting.customUrl;
+
+  if (autoUpdater && appliedFeedKey !== target.key) {
+    autoUpdater.setFeedURL(target.options);
+    appliedFeedKey = target.key;
+    appliedFeed = {
+      feed: target.feed,
+      label: target.label,
+      key: target.key,
+      options: Object.assign({}, target.options),
+      at: Date.now()
+    };
+  }
+
+  const changed = prevFeed !== state.feed || prevLabel !== state.feedLabel ||
+    prevSource !== state.updateSource || prevCustom !== state.updateCustomUrl;
+  if (changed) {
+    if (state.status !== 'checking' && state.status !== 'downloading' && state.status !== 'downloaded') {
+      state.status = 'idle';
+      state.latestVersion = '';
+      state.releaseNotes = '';
+      state.error = '';
+      state.progress = 0;
+      state.canDownload = false;
+    }
+    emit();
+  }
+  return getState();
+}
+
+/* 应用更新源设置（主进程写入 config.json 之后调用）：立即 setFeedURL 并返回最新 state。 */
+function applyUpdateSettings(raw) {
+  explicitSetting = normalizeUpdateSettings(raw);
+  try {
+    return { ok: true, state: applyFeed() };
+  } catch (e) {
+    state.error = friendlyError(e);
+    emit();
+    return { ok: false, error: state.error, state: getState() };
+  }
+}
+
 function configure() {
   if (!autoUpdater) return;
 
@@ -118,15 +317,7 @@ function configure() {
     debug: (m) => console.log('[update:debug] ' + m)
   };
 
-  // 自动化测试：用本地 generic 源代替 GitHub，真实走 electron-updater 的检查流程。
-  const feedUrl = process.env.PST_UPDATE_FEED_URL;
-  if (feedUrl) {
-    autoUpdater.forceDevUpdateConfig = true;
-    autoUpdater.setFeedURL({ provider: 'generic', url: feedUrl });
-    state.feed = 'test';
-    state.feedLabel = TEST_FEED_LABEL;
-  }
-
+  // 更新源在此处按当前配置应用（RC37：默认国内源；PST_UPDATE_FEED_URL 测试源最高优先，见 applyFeed）。
   autoUpdater.on('checking-for-update', () => {
     if (state.status !== 'checking') setStatus('checking');
   });
@@ -155,7 +346,7 @@ function configure() {
       progress: 100
     });
     // 下载完成自动退出并安装（安装器只会替换程序文件，不碰 userData 与项目目录）。
-    if (process.env.PST_UPDATE_E2E) return; // 自动化测试不执行真实安装
+    if (process.env.PST_UPDATE_E2E || process.env.PST_UPDATE_SOURCE_E2E) return; // 自动化测试不执行真实安装
     if (installTimer) clearTimeout(installTimer);
     installTimer = setTimeout(() => {
       installTimer = null;
@@ -172,6 +363,14 @@ function configure() {
       console.error('[update] 后台错误：', err && err.message || err);
     }
   });
+
+  // 按当前配置（或 PST_UPDATE_FEED_URL 测试源）应用默认 feed；每次 checkForUpdates 前还会再次应用。
+  try {
+    applyFeed();
+  } catch (e) {
+    console.error('[update] 应用更新源失败：', e);
+    state.error = friendlyError(e);
+  }
 }
 
 function init() {
@@ -194,6 +393,16 @@ function checkForUpdates(opts) {
   }
   if (checkPromise) return checkPromise;
   if (state.status === 'downloading') return Promise.resolve(getState());
+
+  // 每次检查前按当前配置重新应用更新源（切源后立即生效；PST_UPDATE_FEED_URL 仍最高优先）。
+  try {
+    applyFeed();
+  } catch (e) {
+    state.status = 'error';
+    state.error = friendlyError(e);
+    emit();
+    return Promise.resolve(getState());
+  }
 
   noteChecked();
   state.error = '';
@@ -264,9 +473,20 @@ function scheduleStartupCheck() {
 module.exports = {
   init,
   getState,
+  getAppliedFeed,
+  setConfigProvider,
+  applyUpdateSettings,
+  validateUpdateChoice,
+  normalizeUpdateSettings,
+  validateCustomUpdateUrl,
+  normalizeUpdateSource,
   checkForUpdates,
   downloadUpdate,
   scheduleStartupCheck,
   setBeforeInstall,
-  friendlyError
+  friendlyError,
+  DOMESTIC_FEED_URL,
+  DOMESTIC_FEED_LABEL,
+  GITHUB_FEED_LABEL,
+  TEST_FEED_LABEL
 };
