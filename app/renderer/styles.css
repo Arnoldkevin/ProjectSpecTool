@@ -945,7 +945,10 @@ button.mark:hover{outline:1px solid var(--line-2);outline-offset:1px}
 .insp-title{font-size:var(--fs-lg);font-weight:600;margin-top:6px;word-break:break-all;line-height:1.45}
 .insp-proj{display:inline-flex;align-items:center;gap:7px;margin-top:8px;font-size:var(--fs-sm);color:var(--steel);max-width:100%}
 .insp-proj:hover{color:var(--accent-text)}
-.insp-proj span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.insp-proj .insp-proj-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* RC36：检查器「所属项目」改用客户色块 + 固定母题（与详情页头 / 最近改动同口径），不再用首字头像 */
+.insp-proj-mark{width:20px;height:20px;flex:0 0 20px;border-radius:6px}
+.insp-proj-mark svg g{stroke-width:9.5}
 .insp-body{flex:1;overflow-y:auto;padding:14px 16px 20px;display:flex;flex-direction:column;gap:16px}
 .acts{display:flex;gap:6px}
 .acts .btn.block{flex:1 1 auto;width:auto;min-width:0}
@@ -1034,6 +1037,31 @@ select.input{padding-right:6px}
 .osrc-status{height:30px;max-width:180px}
 .osrc-hint{font-size:var(--fs-3xs);color:var(--muted);background:var(--sunken);border-radius:4px;padding:1px 5px;white-space:nowrap;flex:0 0 auto}
 .osrc-hint.is-cur{background:var(--jade-soft);color:var(--jade-ink)}
+/* RC36：工程检查器「相关产出」区块（完整路径 / 所属项目之后） */
+.insp-outs{min-width:0}
+.ro-list{display:flex;flex-direction:column;gap:4px}
+.ro-row{
+  display:flex;align-items:center;gap:7px;width:100%;min-width:0;text-align:left;
+  padding:6px 8px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);
+  font-size:var(--fs-xs2);line-height:1.45;color:var(--ink);cursor:pointer;
+  transition:background .14s ease,border-color .14s ease;
+}
+.ro-row:hover{background:var(--raised);border-color:var(--line-2)}
+.ro-row:focus-visible{outline:2px solid var(--accent-text);outline-offset:1px}
+.ro-ic{flex:0 0 22px;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;background:var(--sunken);color:var(--steel)}
+.ro-ic .ic{width:14px;height:14px}
+.ro-ic-sequence,.ro-ic-video{background:var(--jade-soft);color:var(--jade-ink)}
+.ro-ic-image{background:var(--accent-soft,var(--jade-soft));color:var(--accent-text,var(--jade-ink))}
+.ro-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ro-status{flex:0 0 auto;font-size:var(--fs-3xs);line-height:1.4;padding:1px 6px;border-radius:999px;white-space:nowrap;background:var(--sunken);color:var(--steel)}
+.ro-status.st-delivered{background:var(--jade-soft);color:var(--jade-ink);font-weight:500}
+.ro-status.st-final{background:var(--sunken);color:var(--ink);font-weight:500}
+.ro-status.st-in_progress{background:transparent;border:1px solid var(--line-2);color:var(--steel)}
+.ro-go{flex:0 0 auto;display:grid;place-items:center;color:var(--muted)}
+.ro-row:hover .ro-go{color:var(--accent-text)}
+.ro-empty{font-size:var(--fs-xs2);color:var(--steel);line-height:1.5}
+.ro-hint{margin-top:2px;font-size:var(--fs-3xs);color:var(--muted);line-height:1.5}
+.ro-loading{font-size:var(--fs-xs2);color:var(--muted);line-height:1.5}
 
 .linkpick-layer{position:fixed;inset:0;z-index:110;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(15,17,20,.38)}
 .linkpick{width:min(540px,100%);max-height:min(620px,calc(100vh - 48px));background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);display:flex;flex-direction:column;overflow:hidden;min-height:0}
@@ -1470,6 +1498,9 @@ select.input{padding-right:6px}
 .set-row-title{font-size:var(--fs-base);font-weight:600;line-height:1.5}
 .set-row-desc{font-size:var(--fs-xs2);color:var(--muted);line-height:1.65;margin-top:3px}
 .set-row-ctl{flex:0 0 auto;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;max-width:100%}
+/* RC36：外观 → 显示悬浮球（开关与表单里的 toggle 同款描边样式） */
+.set-row-toggle .toggle{height:30px;border:1px solid var(--line);background:var(--surface);padding:0 10px;gap:8px;color:var(--ink)}
+.set-row-toggle .toggle:hover{background:var(--raised);border-color:var(--line-2)}
 .set-seg{display:flex;background:var(--sunken);border-radius:999px;padding:2px;gap:2px;flex-wrap:nowrap}
 .set-seg button{
   display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:999px;

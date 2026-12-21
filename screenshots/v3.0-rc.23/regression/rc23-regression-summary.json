@@ -1,23 +1,23 @@
 {
   "pass": true,
   "testRootSafety": {
-    "base": "D:\\pst-time-display\\rc23b\\tmp",
-    "checked": 18,
+    "base": "D:\\pst-rc36-tmp\\rc23full",
+    "checked": 20,
     "unsafe": 0
   },
   "suites": {
     "write": {
       "exitOk": true,
       "status": 0,
-      "total": 321,
-      "passed": 321,
+      "total": 353,
+      "passed": 353,
       "failed": []
     },
     "persist": {
       "exitOk": true,
       "status": 0,
-      "total": 34,
-      "passed": 34,
+      "total": 40,
+      "passed": 40,
       "failed": []
     },
     "notesSync": {
@@ -44,8 +44,8 @@
     "olduser": {
       "exitOk": true,
       "status": 0,
-      "total": 24,
-      "passed": 24,
+      "total": 49,
+      "passed": 49,
       "failed": []
     },
     "migrate": {
@@ -75,30 +75,37 @@
       "total": 13,
       "passed": 13,
       "failed": []
+    },
+    "ledger": {
+      "exitOk": true,
+      "status": 0,
+      "total": 146,
+      "passed": 146,
+      "failed": []
     }
   },
-  "checksTotal": 564,
-  "checksPassed": 564,
+  "checksTotal": 773,
+  "checksPassed": 773,
   "realProjectRoot": {
     "before": {
       "root": "D:\\Project\\2026",
-      "exists": false,
-      "count": 0,
-      "maxMtimeMs": 0
+      "exists": true,
+      "count": 28537,
+      "maxMtimeMs": 1797819310810.8098
     },
     "after": {
       "root": "D:\\Project\\2026",
-      "exists": false,
-      "count": 0,
-      "maxMtimeMs": 0
+      "exists": true,
+      "count": 28537,
+      "maxMtimeMs": 1797819310810.8098
     },
     "unchanged": true
   },
   "realPluginFiles": {
-    "before": 7,
-    "after": 7,
+    "before": 9,
+    "after": 9,
     "unchanged": true
   },
-  "tempBase": "D:\\pst-time-display\\rc23b\\tmp",
-  "finishedAt": "2026-12-19T11:06:48.826Z"
+  "tempBase": "D:\\pst-rc36-tmp\\rc23full",
+  "finishedAt": "2026-12-21T04:35:46.228Z"
 }

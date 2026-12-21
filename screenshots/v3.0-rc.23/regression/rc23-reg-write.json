@@ -8,9 +8,9 @@
       "detail": ""
     },
     {
-      "name": "运行版本 3.0.0-rc.31",
+      "name": "运行版本 3.0.0-rc.35",
       "pass": true,
-      "detail": "3.0.0-rc.31"
+      "detail": "3.0.0-rc.35"
     },
     {
       "name": "RC23 顶栏 56px、四胶囊居中",
@@ -40,7 +40,7 @@
     {
       "name": "写入测试运行在临时根目录",
       "pass": true,
-      "detail": "D:\\pst-time-display\\rc23b\\tmp\\write-root"
+      "detail": "D:\\pst-rc36-tmp\\rc23full\\write-root"
     },
     {
       "name": "找到可测试的 AE 工程",
@@ -110,7 +110,7 @@
     {
       "name": "列表备注首行同步更新",
       "pass": true,
-      "detail": "RC23 备注 1797678344441\n第二行：<>&\""
+      "detail": "RC23 备注 1797827669498\n第二行：<>&\""
     },
     {
       "name": "Ctrl+Enter 保存备注",
@@ -150,12 +150,12 @@
     {
       "name": "竞态用例找到两个工程 A/B",
       "pass": true,
-      "detail": "D:\\pst-time-display\\rc23b\\tmp\\write-root\\P017_20261205_电商大促_主视觉KV\\04_CG三维工程\\01_三维源工程\\大促_CG_主视觉_V01_凯文.c4d | D:\\pst-time-display\\rc23b\\tmp\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+      "detail": "D:\\pst-rc36-tmp\\rc23full\\write-root\\P017_20261205_电商大促_主视觉KV\\04_CG三维工程\\01_三维源工程\\大促_CG_主视觉_V01_凯文.c4d | D:\\pst-rc36-tmp\\rc23full\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
     },
     {
       "name": "竞态：点 B 后检查器切换到 B",
       "pass": true,
-      "detail": "D:\\pst-time-display\\rc23b\\tmp\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+      "detail": "D:\\pst-rc36-tmp\\rc23full\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
     },
     {
       "name": "竞态：A 的备注仍然成功落盘",
@@ -165,7 +165,7 @@
     {
       "name": "竞态：B 不出现「已保存」",
       "pass": true,
-      "detail": "D:\\pst-time-display\\rc23b\\tmp\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep / "
+      "detail": "D:\\pst-rc36-tmp\\rc23full\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep / "
     },
     {
       "name": "竞态：B 保存按钮不为可用",
@@ -175,7 +175,7 @@
     {
       "name": "改名预览通过校验",
       "pass": true,
-      "detail": "星河汽车_AE_RC23改名278_V04_凯文.aep"
+      "detail": "RC23改名582_1221.aep"
     },
     {
       "name": "检查器可打开改名面板",
@@ -195,12 +195,12 @@
     {
       "name": "实时文件名预览正确",
       "pass": true,
-      "detail": "星河汽车_AE_RC23改名278_V04_凯文.aep"
+      "detail": "RC23改名582_1221.aep"
     },
     {
       "name": "确认后真实重命名工程文件",
       "pass": true,
-      "detail": "星河汽车_AE_RC23改名278_V04_凯文.aep"
+      "detail": "RC23改名582_1221.aep"
     },
     {
       "name": "改名完成后退出编辑态",
@@ -210,12 +210,12 @@
     {
       "name": "改名后备注条目跟随新文件名",
       "pass": true,
-      "detail": "星河汽车_AE_RC23改名278_V04_凯文.aep"
+      "detail": "RC23改名582_1221.aep"
     },
     {
       "name": "改名后列表选中新文件",
       "pass": true,
-      "detail": "D:\\pst-time-display\\rc23b\\tmp\\write-root\\P014_20261203_星河汽车_品牌TVC\\03_AE合成工程\\01_主工程文件\\星河汽车_AE_RC23改名278_V04_凯文.aep"
+      "detail": "D:\\pst-rc36-tmp\\rc23full\\write-root\\P014_20261203_星河汽车_品牌TVC\\03_AE合成工程\\01_主工程文件\\RC23改名582_1221.aep"
     },
     {
       "name": "最近改动渲染真实工程行",
@@ -225,7 +225,7 @@
     {
       "name": "最近改动行：今天工程显示具体「今天 HH:MM」而非仅「今天」，title 完整日期时间",
       "pass": true,
-      "detail": "{\"audit\":{\"today\":6,\"todayFormatted\":6,\"titlesOk\":true},\"problems\":[],\"sample\":[{\"text\":\"今天 19:05\",\"title\":\"2026-12-19 19:05:41\",\"mtime\":1797678341607.3052},{\"text\":\"今天 19:05\",\"title\":\"2026-12-19 19:05:41\",\"mtime\":1797678341605.8013},{\"text\":\"今天 19:05\",\"title\":\"2026-12-19 19:05:41\",\"mtime\":1797678341600.2456},{\"text\":\"今天 19:05\",\"title\":\"2026-12-19 19:05:41\",\"mtime\":1797678341599.7334}]}"
+      "detail": "{\"audit\":{\"today\":6,\"todayFormatted\":6,\"titlesOk\":true},\"problems\":[],\"sample\":[{\"text\":\"今天 12:34\",\"title\":\"2026-12-21 12:34:23\",\"mtime\":1797827663737.3315},{\"text\":\"今天 12:34\",\"title\":\"2026-12-21 12:34:23\",\"mtime\":1797827663736.0635},{\"text\":\"今天 12:34\",\"title\":\"2026-12-21 12:34:23\",\"mtime\":1797827663731.9836},{\"text\":\"今天 12:34\",\"title\":\"2026-12-21 12:34:23\",\"mtime\":1797827663731.469}]}"
     },
     {
       "name": "搜索可过滤工程列表",
@@ -240,7 +240,7 @@
     {
       "name": "↑↓ 可在工程间切换选中",
       "pass": true,
-      "detail": "D:\\pst-time-display\\rc23b\\tmp\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
+      "detail": "D:\\pst-rc36-tmp\\rc23full\\write-root\\P018_20261201_品牌片头_春季战役\\03_AE合成工程\\01_主工程文件\\片头_AE_标题动画_V04_凯文.aep"
     },
     {
       "name": "Esc 收起检查器",
@@ -280,7 +280,7 @@
     {
       "name": "详情工程表：今天工程显示具体「今天 HH:MM」而非仅「今天」，title 完整日期时间",
       "pass": true,
-      "detail": "{\"audit\":{\"count\":1,\"today\":1,\"todayFormatted\":1,\"titlesOk\":true},\"problems\":[],\"sample\":[{\"text\":\"今天 19:05\",\"title\":\"2026-12-19 19:05:41\",\"mtime\":1797678341605.8013}]}"
+      "detail": "{\"audit\":{\"count\":1,\"today\":1,\"todayFormatted\":1,\"titlesOk\":true},\"problems\":[],\"sample\":[{\"text\":\"今天 12:34\",\"title\":\"2026-12-21 12:34:23\",\"mtime\":1797827663736.0635}]}"
     },
     {
       "name": "工程视图类型筛选只显示 AE",
@@ -310,7 +310,7 @@
     {
       "name": "产出列表与产出检查器：今天「今天 HH:MM」/ 昨天「昨天 HH:MM」/ 更早保持原格式，title 完整日期时间，产出表时间单元格不折行不截断，检查器「修改时间」与选中行一致",
       "pass": true,
-      "detail": "{\"audit\":{\"today\":1,\"yesterday\":1,\"todayFormatted\":1,\"yesterdayFormatted\":1,\"titlesOk\":true},\"rows\":[{\"key\":\"D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\write-root\\\\P014_20261203_星河汽车_品牌TVC\\\\06_EXPORT输出成片\\\\03_FINAL最终交付版\\\\星河汽车_VF_1080p.mp4\",\"text\":\"今天 19:05\",\"title\":\"2026-12-19 19:05:41\",\"mtime\":1797678341601,\"date\":\"2026-12-19 19:05\"},{\"key\":\"D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\write-root\\\\P014_20261203_星河汽车_品牌TVC\\\\06_EXPORT输出成片\\\\01_DRAFT草稿版\\\\星河汽车_草稿_1080p.mp4\",\"text\":\"昨天 09:18\",\"title\":\"2026-12-18 09:18:00\",\"mtime\":1797556680000,\"date\":\"2026-12-18 09:18\"}],\"tl\":{\"count\":2,\"wrapped\":0,\"truncated\":0},\"insp\":{\"text\":\"昨天 09:18\",\"title\":\"2026-12-18 09:18:00\"},\"problems\":[]}"
+      "detail": "{\"audit\":{\"today\":1,\"yesterday\":1,\"todayFormatted\":1,\"yesterdayFormatted\":1,\"titlesOk\":true},\"rows\":[{\"key\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\write-root\\\\P014_20261203_星河汽车_品牌TVC\\\\06_EXPORT输出成片\\\\03_FINAL最终交付版\\\\星河汽车_VF_1080p.mp4\",\"text\":\"今天 12:34\",\"title\":\"2026-12-21 12:34:23\",\"mtime\":1797827663733,\"date\":\"2026-12-21 12:34\"},{\"key\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\write-root\\\\P014_20261203_星河汽车_品牌TVC\\\\06_EXPORT输出成片\\\\01_DRAFT草稿版\\\\星河汽车_草稿_1080p.mp4\",\"text\":\"昨天 09:18\",\"title\":\"2026-12-20 09:18:00\",\"mtime\":1797729480000,\"date\":\"2026-12-20 09:18\"}],\"tl\":{\"count\":2,\"wrapped\":0,\"truncated\":0},\"insp\":{\"text\":\"昨天 09:18\",\"title\":\"2026-12-20 09:18:00\"},\"problems\":[]}"
     },
     {
       "name": "结构视图逐目录检查",
@@ -503,14 +503,24 @@
       "detail": "外观"
     },
     {
-      "name": "外观页 11 项设置齐全且顺序正确",
+      "name": "外观页 13 项设置齐全且顺序正确",
       "pass": true,
-      "detail": "theme | zoom | fontFamily | fontSize | density | accent | motion | sidebarWidth | timeFormat | timeGroup | cardCover"
+      "detail": "theme | zoom | fontFamily | fontSize | density | accent | motion | sidebarWidth | timeFormat | timeGroup | cardCover | ballStyle | showBall"
     },
     {
       "name": "设置内容宽度 760",
       "pass": true,
       "detail": "760"
+    },
+    {
+      "name": "设置搜索「悬浮球」命中外观页并高亮悬浮球样式（6 个选项 + 预览球）",
+      "pass": true,
+      "detail": "{\"title\":\"外观\",\"hitRow\":\"ballStyle\",\"appVisible\":true,\"opts\":6,\"previews\":6,\"marks\":2}"
+    },
+    {
+      "name": "设置搜索「显示悬浮球」命中外观页并高亮显示悬浮球开关（默认开启）",
+      "pass": true,
+      "detail": "{\"title\":\"外观\",\"hitRow\":\"showBall\",\"appVisible\":true,\"rowText\":\"显示悬浮球悬浮球当前显示在桌面。关闭后隐藏悬浮球，仍可用全局快捷键唤起速记面板，面板收起后不再出现悬浮球；重新开启立即恢复并回到上次位置。已开启\",\"hasToggle\":true,\"checked\":\"true\",\"val\":\"false\",\"marks\":1}"
     },
     {
       "name": "可点击主题「深色」",
@@ -633,14 +643,54 @@
       "detail": "name"
     },
     {
-      "name": "11 项设置写入 config.json ui",
+      "name": "悬浮球样式选择器 6 个选项齐全、默认小助手高亮",
       "pass": true,
-      "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"small\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":260,\"timeFormat\":\"absolute\",\"timeGroup\":\"month\",\"navLayout\":\"side\",\"cardCover\":\"name\",\"timeGroupExplicit\":true}"
+      "detail": "[{\"val\":\"helper\",\"name\":\"小助手\",\"pressed\":\"true\",\"hasPreview\":true},{\"val\":\"nib\",\"name\":\"墨章笔尖\",\"pressed\":\"false\",\"hasPreview\":true},{\"val\":\"porcelain\",\"name\":\"白瓷笔尖\",\"pressed\":\"false\",\"hasPreview\":true},{\"val\":\"mark\",\"name\":\"应用印记\",\"pressed\":\"false\",\"hasPreview\":true},{\"val\":\"ring\",\"name\":\"状态环\",\"pressed\":\"false\",\"hasPreview\":true},{\"val\":\"note\",\"name\":\"便签\",\"pressed\":\"false\",\"hasPreview\":true}]"
     },
     {
-      "name": "config.ui 结构包含全部 11 个键",
+      "name": "可点击悬浮球样式「便签」",
       "pass": true,
-      "detail": "theme,zoomScale,fontFamily,fontSize,density,accent,motion,sidebarWidth,timeFormat,timeGroup,navLayout,cardCover,timeGroupExplicit"
+      "detail": ""
+    },
+    {
+      "name": "悬浮球样式即时生效 note",
+      "pass": true,
+      "detail": "note"
+    },
+    {
+      "name": "点击后便签选项高亮且唯一",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "「显示悬浮球」默认开启（开关 aria-checked=true、文案已开启）",
+      "pass": true,
+      "detail": "{\"checked\":\"true\",\"val\":\"false\",\"text\":\"已开启\",\"sw\":\"true\"}"
+    },
+    {
+      "name": "可点击「显示悬浮球」开关关闭",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "显示悬浮球开关即时生效 false",
+      "pass": true,
+      "detail": "false"
+    },
+    {
+      "name": "关闭后开关 aria-checked=false、文案已关闭、再次点击可重新开启",
+      "pass": true,
+      "detail": "{\"checked\":\"false\",\"val\":\"true\",\"text\":\"已关闭\",\"sw\":\"false\"}"
+    },
+    {
+      "name": "13 项设置写入 config.json ui",
+      "pass": true,
+      "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"small\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":260,\"timeFormat\":\"absolute\",\"timeGroup\":\"month\",\"navLayout\":\"side\",\"cardCover\":\"name\",\"ballStyle\":\"note\",\"showBall\":false,\"timeGroupExplicit\":true}"
+    },
+    {
+      "name": "config.ui 结构包含全部 13 个键",
+      "pass": true,
+      "detail": "theme,zoomScale,fontFamily,fontSize,density,accent,motion,sidebarWidth,timeFormat,timeGroup,navLayout,cardCover,ballStyle,showBall,timeGroupExplicit"
     },
     {
       "name": "Esc 返回应用回到来源页 recent",
@@ -720,7 +770,7 @@
     {
       "name": "产出备注从主进程读回一致",
       "pass": true,
-      "detail": "RC23 产出备注 1797678356929"
+      "detail": "RC23 产出备注 1797827684146"
     },
     {
       "name": "重新打开检查器备注仍为写入内容",
@@ -740,7 +790,7 @@
     {
       "name": "产出备注 key 不含项目根绝对前缀",
       "pass": true,
-      "detail": "D:\\pst-time-display\\rc23b\\tmp\\write-root"
+      "detail": "D:\\pst-rc36-tmp\\rc23full\\write-root"
     },
     {
       "name": "产出备注 key 与相对 projectsRoot 路径一致",
@@ -760,7 +810,7 @@
     {
       "name": "产出竞态找到第二条产出 B",
       "pass": true,
-      "detail": "D:\\pst-time-display\\rc23b\\tmp\\write-root\\P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\01_DRAFT草稿版\\星河汽车_草稿_1080p.mp4"
+      "detail": "D:\\pst-rc36-tmp\\rc23full\\write-root\\P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\01_DRAFT草稿版\\星河汽车_草稿_1080p.mp4"
     },
     {
       "name": "产出竞态：A 的备注仍然成功落盘",
@@ -770,7 +820,7 @@
     {
       "name": "产出竞态：B 不出现「已保存」",
       "pass": true,
-      "detail": "D:\\pst-time-display\\rc23b\\tmp\\write-root\\P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\01_DRAFT草稿版\\星河汽车_草稿_1080p.mp4 / "
+      "detail": "D:\\pst-rc36-tmp\\rc23full\\write-root\\P014_20261203_星河汽车_品牌TVC\\06_EXPORT输出成片\\01_DRAFT草稿版\\星河汽车_草稿_1080p.mp4 / "
     },
     {
       "name": "产出竞态：B 保存按钮不为可用",
@@ -805,7 +855,7 @@
     {
       "name": "页内按周写入 config.ui.timeGroup",
       "pass": true,
-      "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"small\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":260,\"timeFormat\":\"absolute\",\"timeGroup\":\"week\",\"navLayout\":\"side\",\"cardCover\":\"name\",\"timeGroupExplicit\":true}"
+      "detail": "{\"theme\":\"dark\",\"zoomScale\":110,\"fontFamily\":\"system\",\"fontSize\":\"small\",\"density\":\"relaxed\",\"accent\":\"indigo\",\"motion\":\"reduced\",\"sidebarWidth\":260,\"timeFormat\":\"absolute\",\"timeGroup\":\"week\",\"navLayout\":\"side\",\"cardCover\":\"name\",\"ballStyle\":\"note\",\"showBall\":false,\"timeGroupExplicit\":true}"
     },
     {
       "name": "页内按周写入 ui.timeGroupExplicit=true",
@@ -855,12 +905,12 @@
     {
       "name": "按 AE 筛选后列表类型一致",
       "pass": true,
-      "detail": "{\"rows\":3,\"projects\":2,\"kinds\":[\"AE\",\"AE\",\"AE\"],\"badges\":0,\"notes\":3,\"noteTall\":0,\"noteTitles\":[\"无备注\",\"无备注\",\"RC23 按钮保存 1797678344464\"],\"rowHeights\":[62,62,62],\"noteLines\":[1,1,1]}"
+      "detail": "{\"rows\":3,\"projects\":2,\"kinds\":[\"AE\",\"AE\",\"AE\"],\"badges\":0,\"notes\":3,\"noteTall\":0,\"noteTitles\":[\"无备注\",\"无备注\",\"RC23 按钮保存 1797827669668\"],\"rowHeights\":[62,62,62],\"noteLines\":[1,1,1]}"
     },
     {
       "name": "按 C4D 筛选后列表类型一致",
       "pass": true,
-      "detail": "{\"rows\":2,\"projects\":2,\"kinds\":[\"C4D\",\"C4D\"],\"badges\":0,\"notes\":2,\"noteTall\":0,\"noteTitles\":[\"RC23 竞态 A 1797678344985\",\"车漆高光别动\"],\"rowHeights\":[62,62],\"noteLines\":[1,1]}"
+      "detail": "{\"rows\":2,\"projects\":2,\"kinds\":[\"C4D\",\"C4D\"],\"badges\":0,\"notes\":2,\"noteTall\":0,\"noteTitles\":[\"RC23 竞态 A 1797827670244\",\"车漆高光别动\"],\"rowHeights\":[62,62],\"noteLines\":[1,1]}"
     },
     {
       "name": "按 BL 筛选后列表类型一致",
@@ -875,7 +925,7 @@
     {
       "name": "只看当前项目：行内「当前」徽标与行数一致",
       "pass": true,
-      "detail": "{\"rows\":1,\"projects\":1,\"kinds\":[\"C4D\"],\"badges\":1,\"notes\":1,\"noteTall\":0,\"noteTitles\":[\"RC23 竞态 A 1797678344985\"],\"rowHeights\":[62],\"noteLines\":[1]}"
+      "detail": "{\"rows\":1,\"projects\":1,\"kinds\":[\"C4D\"],\"badges\":1,\"notes\":1,\"noteTall\":0,\"noteTitles\":[\"RC23 竞态 A 1797827670244\"],\"rowHeights\":[62],\"noteLines\":[1]}"
     },
     {
       "name": "全部项目无副标题",
@@ -970,7 +1020,7 @@
     {
       "name": "详情辅助行含 主工程/重点/测试/最后改动/占用",
       "pass": true,
-      "detail": "主工程0·重点0·测试0·最后改动19:05·占用26 B"
+      "detail": "主工程0·重点0·测试0·最后改动12:34·占用26 B"
     },
     {
       "name": "详情辅助行 12px / 次级色（浅 #55585E / 深 #A6A9AE）",
@@ -1010,7 +1060,7 @@
     {
       "name": "检查器仍显示完整「所在目录」",
       "pass": true,
-      "detail": "工程片头_AE_标题动画_V04_凯文.aep春春季战役打开工程标记点击切换，再次点击取消主工程重点测试备注失焦或 Ctrl+Enter 保存保存工程改名按命名规则重命名片头_AE_标题动画_V04_凯文.aep完整路径D:\\pst-time-display\\rc23b\\tmp\\write-root\\P018_2026"
+      "detail": "工程片头_AE_标题动画_V04_凯文.aep春季战役打开工程标记点击切换，再次点击取消主工程重点测试备注失焦或 Ctrl+Enter 保存保存工程改名按命名规则重命名片头_AE_标题动画_V04_凯文.aep完整路径D:\\pst-rc36-tmp\\rc23full\\write-root\\P018_20261201_品"
     },
     {
       "name": "打开检查器后详情内容区变窄约 380px（±6px）",
@@ -1035,17 +1085,17 @@
     {
       "name": "检查器 380 时工程表修改时间单行、不截断",
       "pass": true,
-      "detail": "{\"count\":1,\"wrapped\":0,\"truncated\":0,\"sample\":{\"row\":\"erow\",\"text\":\"19:05\",\"width\":72,\"height\":18,\"clientWidth\":72,\"scrollWidth\":72,\"whiteSpace\":\"nowrap\",\"lineCount\":1,\"overflow\":false}}"
+      "detail": "{\"count\":1,\"wrapped\":0,\"truncated\":0,\"sample\":{\"row\":\"erow\",\"text\":\"12:34\",\"width\":72,\"height\":18,\"clientWidth\":72,\"scrollWidth\":72,\"whiteSpace\":\"nowrap\",\"lineCount\":1,\"overflow\":false}}"
     },
     {
       "name": "详情工程表（绝对时间模式）：今天显示 HH:MM，title 仍为完整日期时间",
       "pass": true,
-      "detail": "{\"count\":1,\"bad\":[],\"sample\":[{\"text\":\"19:05\",\"title\":\"2026-12-19 19:05:41\",\"mtime\":1797678341605.8013}]}"
+      "detail": "{\"count\":1,\"bad\":[],\"sample\":[{\"text\":\"12:34\",\"title\":\"2026-12-21 12:34:23\",\"mtime\":1797827663736.0635}]}"
     },
     {
       "name": "检查器打开后页头左侧坐标不变",
       "pass": true,
-      "detail": "{\"before\":{\"hasPath\":false,\"hasStatsBlock\":false,\"hasChips\":false,\"chipRows\":0,\"chipCount\":0,\"auxText\":\"主工程0·重点0·测试0·最后改动19:05·占用26 B\",\"auxRect\":{\"left\":286,\"right\":1138,\"top\":144,\"bottom\":162,\"width\":852,\"height\":18},\"auxFontSize\":\"12px\",\"auxColor\":\"rgb(166, 169, 174)\",\"tabsText\":\"工程 1产出 0结构 1/8\",\"tabCount\":3,\"tabsRect\":{\"left\":526,\"right\":898,\"top\":182,\"bottom\":216,\"width\":372,\"height\":34},\"icon\":{\"left\":286,\"right\":334,\"top\":80,\"bottom\":128,\"width\":48,\"height\":48},\"name\":{\"left\":348,\"right\":809,\"top\":80,\"bottom\":113,\"width\":461,\"height\":33},\"id\":{\"left\":348,\"right\":809,\"top\":116,\"bottom\":137,\"width\":461,\"height\":21},\"tools\":{\"left\":823,\"right\":1138,\"top\":82,\"bottom\":114,\"width\":315,\"height\":32},\"phead\":{\"left\":260,\"right\":1164,\"top\":56,\"bottom\":162,\"width\":904,\"height\":106}},\"after\":{\"hasPath\":false,\"hasStatsBlock\":false,\"hasChips\":false,\"chipRows\":0,\"chipCount\":0,\"auxText\":\"主工程0·重点0·测试0·最后改动19:05·占用26 B\",\"auxRect\":{\"left\":286,\"right\":756,\"top\":144,\"bottom\":162,\"width\":470,\"height\":18},\"auxFontSize\":\"12px\",\"auxColor\":\"rgb(166, 169, 174)\",\"tabsText\":\"工程 1产出 0结构 1/8\",\"tabCount\":3,\"tabsRect\":{\"left\":335,\"right\":707,\"top\":182,\"bottom\":216,\"width\":372,\"height\":34},\"icon\":{\"left\":286,\"right\":334,\"top\":80,\"bottom\":128,\"width\":48,\"height\":48},\"name\":{\"left\":348,\"right\":484,\"top\":80,\"bottom\":113,\"width\":136,\"height\":33},\"id\":{\"left\":348,\"right\":484,\"top\":116,\"bottom\":137,\"width\":136,\"height\":21},\"tools\":{\"left\":498,\"right\":756,\"top\":82,\"bottom\":114,\"width\":258,\"height\":32},\"phead\":{\"left\":260,\"right\":782,\"top\":56,\"bottom\":162,\"width\":522,\"height\":106}}}"
+      "detail": "{\"before\":{\"hasPath\":false,\"hasStatsBlock\":false,\"hasChips\":false,\"chipRows\":0,\"chipCount\":0,\"auxText\":\"主工程0·重点0·测试0·最后改动12:34·占用26 B\",\"auxRect\":{\"left\":286,\"right\":1138,\"top\":144,\"bottom\":162,\"width\":852,\"height\":18},\"auxFontSize\":\"12px\",\"auxColor\":\"rgb(166, 169, 174)\",\"tabsText\":\"工程 1产出 0结构 1/8\",\"tabCount\":3,\"tabsRect\":{\"left\":526,\"right\":898,\"top\":182,\"bottom\":216,\"width\":372,\"height\":34},\"icon\":{\"left\":286,\"right\":334,\"top\":80,\"bottom\":128,\"width\":48,\"height\":48},\"name\":{\"left\":348,\"right\":809,\"top\":80,\"bottom\":113,\"width\":461,\"height\":33},\"id\":{\"left\":348,\"right\":809,\"top\":116,\"bottom\":137,\"width\":461,\"height\":21},\"tools\":{\"left\":823,\"right\":1138,\"top\":82,\"bottom\":114,\"width\":315,\"height\":32},\"phead\":{\"left\":260,\"right\":1164,\"top\":56,\"bottom\":162,\"width\":904,\"height\":106}},\"after\":{\"hasPath\":false,\"hasStatsBlock\":false,\"hasChips\":false,\"chipRows\":0,\"chipCount\":0,\"auxText\":\"主工程0·重点0·测试0·最后改动12:34·占用26 B\",\"auxRect\":{\"left\":286,\"right\":756,\"top\":144,\"bottom\":162,\"width\":470,\"height\":18},\"auxFontSize\":\"12px\",\"auxColor\":\"rgb(166, 169, 174)\",\"tabsText\":\"工程 1产出 0结构 1/8\",\"tabCount\":3,\"tabsRect\":{\"left\":335,\"right\":707,\"top\":182,\"bottom\":216,\"width\":372,\"height\":34},\"icon\":{\"left\":286,\"right\":334,\"top\":80,\"bottom\":128,\"width\":48,\"height\":48},\"name\":{\"left\":348,\"right\":484,\"top\":80,\"bottom\":113,\"width\":136,\"height\":33},\"id\":{\"left\":348,\"right\":484,\"top\":116,\"bottom\":137,\"width\":136,\"height\":21},\"tools\":{\"left\":498,\"right\":756,\"top\":82,\"bottom\":114,\"width\":258,\"height\":32},\"phead\":{\"left\":260,\"right\":782,\"top\":56,\"bottom\":162,\"width\":522,\"height\":106}}}"
     },
     {
       "name": "检查器与页头工具条无交集",
@@ -1110,7 +1160,7 @@
     {
       "name": "软件卡片头使用本机真实图标（缺失时回退品牌 SVG）",
       "pass": true,
-      "detail": "[{\"app\":\"AE\",\"native\":true,\"loaded\":true},{\"app\":\"C4D\",\"native\":true,\"loaded\":true},{\"app\":\"Blender\",\"native\":false,\"loaded\":true},{\"app\":\"PR\",\"native\":true,\"loaded\":true}]"
+      "detail": "[{\"app\":\"AE\",\"native\":true,\"loaded\":true},{\"app\":\"C4D\",\"native\":false,\"loaded\":true},{\"app\":\"Blender\",\"native\":true,\"loaded\":true},{\"app\":\"PR\",\"native\":true,\"loaded\":true}]"
     },
     {
       "name": "卡片头不再用文字 AE/C4D/BL 徽标充当图标",
@@ -1120,7 +1170,7 @@
     {
       "name": "插件行包含版本徽标 / 路径 / 状态 / 操作 / 定位",
       "pass": true,
-      "detail": "[{\"app\":\"AE\",\"version\":\"2025\",\"path\":\"D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2025\",\"versionText\":\"2025\",\"versionTitle\":\"Adobe After Effects 2025\",\"versionClipped\":false,\"openPath\":\"D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2025\",\"openAct\":\"open-folder\",\"openDisabled\":false,\"status\":\"missing\",\"pill\":\"未安装\",\"action\":\"安装\",\"hasOpen\":true,\"height\":38},{\"app\":\"AE\",\"version\":\"2026\",\"path\":\"D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2026\",\"versionText\":\"2026\",\"versionTitle\":\"Adobe After Effects 2026\",\"versionClipped\":false,\"openPath\":\"D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2026\\\\Support Files\\\\Scripts\\\\ScriptUI Panels\\\\项目规范助手.jsx\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"outdated\",\"pill\":\"已安装旧版\",\"action\":\"更新\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"2025\",\"path\":\"D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2025_0A1B2C3D\",\"versionText\":\"2025\",\"versionTitle\":\"Maxon Cinema 4D 2025_0A1B2C3D\",\"versionClipped\":false,\"openPath\":\"D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2025_0A1B2C3D\\\\plugins\\\\ProjectSpecHelper\\\\ProjectSpecHelper.pyp\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"current\",\"pill\":\"已是最新\",\"action\":\"重新部署\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"2026\",\"path\":\"D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2026_11223344\",\"versionText\":\"2026\",\"versionTitle\":\"Maxon Cinema 4D 2026_11223344\",\"versionClipped\":false,\"openPath\":\"D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2026_11223344\\\\plugins\\\\ProjectSpecHelper\\\\ProjectSpecHelper.pyp\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"outdated\",\"pill\":\"已安装旧版\",\"action\":\"更新\",\"hasOpen\":true,\"height\":38},{\"app\":\"Blender\",\"version\":\"4.2\",\"path\":\"D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\plugin-targets\\\\blender\\\\appdata\\\\4.2\\\\scripts\\\\addons\",\"versionText\":\"4.2\",\"versionTitle\":\"Blender 4.2\",\"versionClipped\":false,\"openPath\":\"D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\plugin-targets\\\\blender\\\\appdata\\\\4.2\\\\scripts\\\\addons\",\"openAct\":\"open-folder\",\"openDisabled\":false,\"status\":\"missing\",\"pill\":\"未安装\",\"action\":\"安装\",\"hasOpen\":true,\"height\":38},{\"app\":\"Blender\",\"version\":\"4.5\",\"path\":\"D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\plugin-targets\\\\blender\\\\appdata\\\\4.5\\\\scripts\\\\addons\",\"versionText\":\"4.5\",\"versionTitle\":\"Blender 4.5\",\"versionClipped\":false,\"openPath\":\"D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\plugin-targets\\\\blender\\\\appdata\\\\4.5\\\\scripts\\\\addons\\\\project_spec_helper.py\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"current\",\"pill\":\"已是最新\",\"action\":\"重新部署\",\"hasOpen\":true,\"height\":38}]"
+      "detail": "[{\"app\":\"AE\",\"version\":\"2025\",\"path\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2025\",\"versionText\":\"2025\",\"versionTitle\":\"Adobe After Effects 2025\",\"versionClipped\":false,\"openPath\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2025\",\"openAct\":\"open-folder\",\"openDisabled\":false,\"status\":\"missing\",\"pill\":\"未安装\",\"action\":\"安装\",\"hasOpen\":true,\"height\":38},{\"app\":\"AE\",\"version\":\"2026\",\"path\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2026\",\"versionText\":\"2026\",\"versionTitle\":\"Adobe After Effects 2026\",\"versionClipped\":false,\"openPath\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\plugin-targets\\\\ae\\\\Adobe After Effects 2026\\\\Support Files\\\\Scripts\\\\ScriptUI Panels\\\\项目规范助手.jsx\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"outdated\",\"pill\":\"已安装旧版\",\"action\":\"更新\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"2025\",\"path\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2025_0A1B2C3D\",\"versionText\":\"2025\",\"versionTitle\":\"Maxon Cinema 4D 2025_0A1B2C3D\",\"versionClipped\":false,\"openPath\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2025_0A1B2C3D\\\\plugins\\\\ProjectSpecHelper\\\\ProjectSpecHelper.pyp\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"current\",\"pill\":\"已是最新\",\"action\":\"重新部署\",\"hasOpen\":true,\"height\":38},{\"app\":\"C4D\",\"version\":\"2026\",\"path\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2026_11223344\",\"versionText\":\"2026\",\"versionTitle\":\"Maxon Cinema 4D 2026_11223344\",\"versionClipped\":false,\"openPath\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\plugin-targets\\\\c4d\\\\maxon-appdata\\\\Maxon Cinema 4D 2026_11223344\\\\plugins\\\\ProjectSpecHelper\\\\ProjectSpecHelper.pyp\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"outdated\",\"pill\":\"已安装旧版\",\"action\":\"更新\",\"hasOpen\":true,\"height\":38},{\"app\":\"Blender\",\"version\":\"4.2\",\"path\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\plugin-targets\\\\blender\\\\appdata\\\\4.2\\\\scripts\\\\addons\",\"versionText\":\"4.2\",\"versionTitle\":\"Blender 4.2\",\"versionClipped\":false,\"openPath\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\plugin-targets\\\\blender\\\\appdata\\\\4.2\\\\scripts\\\\addons\",\"openAct\":\"open-folder\",\"openDisabled\":false,\"status\":\"missing\",\"pill\":\"未安装\",\"action\":\"安装\",\"hasOpen\":true,\"height\":38},{\"app\":\"Blender\",\"version\":\"4.5\",\"path\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\plugin-targets\\\\blender\\\\appdata\\\\4.5\\\\scripts\\\\addons\",\"versionText\":\"4.5\",\"versionTitle\":\"Blender 4.5\",\"versionClipped\":false,\"openPath\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\plugin-targets\\\\blender\\\\appdata\\\\4.5\\\\scripts\\\\addons\\\\project_spec_helper.py\",\"openAct\":\"show-in-folder\",\"openDisabled\":false,\"status\":\"current\",\"pill\":\"已是最新\",\"action\":\"重新部署\",\"hasOpen\":true,\"height\":38}]"
     },
     {
       "name": "Premiere Pro 为「无需插件」说明行",
@@ -1150,7 +1200,7 @@
     {
       "name": "最近改动类型列使用 16–18px 真实软件图标（无文字徽标）",
       "pass": true,
-      "detail": "{\"icons\":6,\"text\":0,\"sample\":{\"kind\":\"C4D\",\"src\":\"data:image/png;base64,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\",\"native\":true,\"svg\":false,\"loaded\":true,\"box\":{\"w\":17,\"h\":17},\"title\":\"Cinema 4D\",\"aria\":\"Cinema 4D\",\"wrapBg\":\"rgb(31, 33, 37)\",\"wrapBorder\":\"rgb(42, 44, 49)\"}}"
+      "detail": "{\"icons\":6,\"text\":0,\"sample\":{\"kind\":\"C4D\",\"src\":\"icons/c4d.svg\",\"native\":false,\"svg\":true,\"loaded\":true,\"box\":{\"w\":17,\"h\":17},\"title\":\"Cinema 4D\",\"aria\":\"Cinema 4D\",\"wrapBg\":\"rgb(31, 33, 37)\",\"wrapBorder\":\"rgb(42, 44, 49)\"}}"
     },
     {
       "name": "未标记行保持空心点、无标签",
@@ -1160,7 +1210,7 @@
     {
       "name": "找到未标记行用于主工程标记",
       "pass": true,
-      "detail": "D:\\pst-time-display\\rc23b\\tmp\\write-root\\P017_20261205_电商大促_主视觉KV\\04_CG三维工程\\01_三维源工程\\大促_CG_主视觉_V01_凯文.c4d"
+      "detail": "D:\\pst-rc36-tmp\\rc23full\\write-root\\P017_20261205_电商大促_主视觉KV\\04_CG三维工程\\01_三维源工程\\大促_CG_主视觉_V01_凯文.c4d"
     },
     {
       "name": "选中行打开检查器标记按钮",
@@ -1300,17 +1350,17 @@
     {
       "name": "弹窗展示只读根目录与 8 个标准一级目录",
       "pass": true,
-      "detail": "{\"root\":\"D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\write-root\",\"dirs\":8}"
+      "detail": "{\"root\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\write-root\",\"dirs\":8}"
     },
     {
       "name": "测试模式根目录位于 PST_E2E_ROOT 内（防真实根回退）",
       "pass": true,
-      "detail": "{\"tempRoot\":\"D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\write-root\",\"root\":\"D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\write-root\"}"
+      "detail": "{\"tempRoot\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\write-root\",\"root\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\write-root\"}"
     },
     {
       "name": "编号自动建议、日期与命名模板来自 rules.json",
       "pass": true,
-      "detail": "{\"id\":\"P019\",\"date\":\"20261219\",\"template\":\"{ID}_{DATE}_{CLIENT}_{PROJECT}\"}"
+      "detail": "{\"id\":\"P019\",\"date\":\"20261221\",\"template\":\"{ID}_{DATE}_{CLIENT}_{PROJECT}\"}"
     },
     {
       "name": "空表单禁止创建并提示缺少名称 / 客户",
@@ -1325,12 +1375,12 @@
     {
       "name": "文件夹名 / 完整路径 / 8+36 目录预览正确",
       "pass": true,
-      "detail": "{\"folder\":\"P019_20261219_回归客户_回归新建片\",\"tops\":8,\"leaf\":36}"
+      "detail": "{\"folder\":\"P019_20261221_回归客户_回归新建片\",\"tops\":8,\"leaf\":36}"
     },
     {
       "name": "预览目标路径位于测试根之内（写入前断言）",
       "pass": true,
-      "detail": "D:\\pst-time-display\\rc23b\\tmp\\write-root\\P019_20261219_回归客户_回归新建片"
+      "detail": "D:\\pst-rc36-tmp\\rc23full\\write-root\\P019_20261221_回归客户_回归新建片"
     },
     {
       "name": "名称含非法字符时明确报错并禁止创建",
@@ -1360,7 +1410,7 @@
     {
       "name": "首尾与连续空格被清洗但允许创建",
       "pass": true,
-      "detail": "P019_20261219_回归客户_回归 新建片"
+      "detail": "P019_20261221_回归客户_回归 新建片"
     },
     {
       "name": "客户名含下划线时明确报错并禁止创建",
@@ -1380,17 +1430,17 @@
     {
       "name": "客户合法时项目名 A_片 可创建",
       "pass": true,
-      "detail": "P019_20261219_回归客户_A_片"
+      "detail": "P019_20261221_回归客户_A_片"
     },
     {
       "name": "后端可创建项目名带下划线的项目",
       "pass": true,
-      "detail": "{\"ok\":true,\"id\":\"P032\",\"folderName\":\"P032_20261219_回归客户_A_片\",\"path\":\"D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\write-root\\\\P032_20261219_回归客户_A_片\",\"topDirs\":[\"01_RAW原始素材\",\"02_PRO剪辑工程\",\"03_AE合成工程\",\"04_CG三维工程\",\"05_AI生成内容\",\"06_EXPORT输出成片\",\"07_ASSET包装资产\",\"08_DOC资料文档\"],\"subdirCount\":36}"
+      "detail": "{\"ok\":true,\"id\":\"P032\",\"folderName\":\"P032_20261221_回归客户_A_片\",\"path\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\write-root\\\\P032_20261221_回归客户_A_片\",\"topDirs\":[\"01_RAW原始素材\",\"02_PRO剪辑工程\",\"03_AE合成工程\",\"04_CG三维工程\",\"05_AI生成内容\",\"06_EXPORT输出成片\",\"07_ASSET包装资产\",\"08_DOC资料文档\"],\"subdirCount\":36}"
     },
     {
       "name": "下划线解析测试项目位于测试根内",
       "pass": true,
-      "detail": "D:\\pst-time-display\\rc23b\\tmp\\write-root\\P032_20261219_回归客户_A_片"
+      "detail": "D:\\pst-rc36-tmp\\rc23full\\write-root\\P032_20261221_回归客户_A_片"
     },
     {
       "name": "项目名 A_片 解析为客户 / 项目名不串位",
@@ -1410,17 +1460,17 @@
     {
       "name": "占位文件位于测试根之内（写入前断言）",
       "pass": true,
-      "detail": "D:\\pst-time-display\\rc23b\\tmp\\write-root\\P030_20261219_占位客户_已存在目录"
+      "detail": "D:\\pst-rc36-tmp\\rc23full\\write-root\\P030_20261221_占位客户_已存在目录"
     },
     {
       "name": "目标路径已存在时明确报错并禁止创建",
       "pass": true,
-      "detail": "目标文件夹已存在：P030_20261219_占位客户_已存在目录"
+      "detail": "目标文件夹已存在：P030_20261221_占位客户_已存在目录"
     },
     {
       "name": "主进程拒绝覆盖已存在路径",
       "pass": true,
-      "detail": "{\"ok\":false,\"error\":\"目标文件夹已存在：P030_20261219_占位客户_已存在目录\",\"field\":\"path\"}"
+      "detail": "{\"ok\":false,\"error\":\"目标文件夹已存在：P030_20261221_占位客户_已存在目录\",\"field\":\"path\"}"
     },
     {
       "name": "已存在路径内容零改动",
@@ -1430,37 +1480,37 @@
     {
       "name": "测试模式拒绝在测试根之外创建项目",
       "pass": true,
-      "detail": "{\"ok\":false,\"error\":\"测试模式：拒绝在测试根目录之外创建项目（D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\rc23-outside-test-root\\\\P031_20261219_测试客户_越界测试）\",\"field\":\"path\"}"
+      "detail": "{\"ok\":false,\"error\":\"测试模式：拒绝在测试根目录之外创建项目（D:\\\\pst-rc36-tmp\\\\rc23full\\\\rc23-outside-test-root\\\\P031_20261221_测试客户_越界测试）\",\"field\":\"path\"}"
     },
     {
       "name": "测试根之外没有留下目录",
       "pass": true,
-      "detail": "D:\\pst-time-display\\rc23b\\tmp\\rc23-outside-test-root\\P031_20261219_测试客户_越界测试"
+      "detail": "D:\\pst-rc36-tmp\\rc23full\\rc23-outside-test-root\\P031_20261221_测试客户_越界测试"
     },
     {
       "name": "测试模式拒绝在测试根之外写标记",
       "pass": true,
-      "detail": "{\"ok\":false,\"error\":\"测试模式：拒绝写入测试根目录之外（D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\rc23-outside-test-root\\\\P033_20261219_越界客户_越界项目）\"}"
+      "detail": "{\"ok\":false,\"error\":\"测试模式：拒绝写入测试根目录之外（D:\\\\pst-rc36-tmp\\\\rc23full\\\\rc23-outside-test-root\\\\P033_20261221_越界客户_越界项目）\"}"
     },
     {
       "name": "测试模式拒绝在测试根之外写备注",
       "pass": true,
-      "detail": "{\"ok\":false,\"error\":\"测试模式：拒绝写入测试根目录之外（D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\rc23-outside-test-root\\\\P033_20261219_越界客户_越界项目）\"}"
+      "detail": "{\"ok\":false,\"error\":\"测试模式：拒绝写入测试根目录之外（D:\\\\pst-rc36-tmp\\\\rc23full\\\\rc23-outside-test-root\\\\P033_20261221_越界客户_越界项目）\"}"
     },
     {
       "name": "测试模式拒绝在测试根之外写产出备注",
       "pass": true,
-      "detail": "{\"ok\":false,\"error\":\"测试模式：拒绝写入测试根目录之外（D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\rc23-outside-test-root\\\\P033_20261219_越界客户_越界项目）\"}"
+      "detail": "{\"ok\":false,\"error\":\"测试模式：拒绝写入测试根目录之外（D:\\\\pst-rc36-tmp\\\\rc23full\\\\rc23-outside-test-root\\\\P033_20261221_越界客户_越界项目）\"}"
     },
     {
       "name": "测试模式拒绝测试根之外的改名预览",
       "pass": true,
-      "detail": "{\"ok\":false,\"error\":\"测试模式：拒绝写入测试根目录之外（D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\rc23-outside-test-root\\\\P033_20261219_越界客户_越界项目）\"}"
+      "detail": "{\"ok\":false,\"error\":\"测试模式：拒绝写入测试根目录之外（D:\\\\pst-rc36-tmp\\\\rc23full\\\\rc23-outside-test-root\\\\P033_20261221_越界客户_越界项目）\"}"
     },
     {
       "name": "测试模式拒绝测试根之外的重命名",
       "pass": true,
-      "detail": "{\"ok\":false,\"error\":\"测试模式：拒绝写入测试根目录之外（D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\rc23-outside-test-root\\\\P033_20261219_越界客户_越界项目）\"}"
+      "detail": "{\"ok\":false,\"error\":\"测试模式：拒绝写入测试根目录之外（D:\\\\pst-rc36-tmp\\\\rc23full\\\\rc23-outside-test-root\\\\P033_20261221_越界客户_越界项目）\"}"
     },
     {
       "name": "越界标记 / 备注没有生成 .project_notes.json",
@@ -1500,12 +1550,12 @@
     {
       "name": "空项目也出现在项目列表（扫描可见）",
       "pass": true,
-      "detail": "{\"id\":\"P019\",\"name\":\"回归新建片\",\"client\":\"回归客户\",\"count\":0,\"path\":\"D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\write-root\\\\P019_20261219_回归客户_回归新建片\"}"
+      "detail": "{\"id\":\"P019\",\"name\":\"回归新建片\",\"client\":\"回归客户\",\"count\":0,\"path\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\write-root\\\\P019_20261221_回归客户_回归新建片\"}"
     },
     {
       "name": "新项目创建路径位于测试根内",
       "pass": true,
-      "detail": "D:\\pst-time-display\\rc23b\\tmp\\write-root\\P019_20261219_回归客户_回归新建片"
+      "detail": "D:\\pst-rc36-tmp\\rc23full\\write-root\\P019_20261221_回归客户_回归新建片"
     },
     {
       "name": "新建目录仅含标准子目录 + 1 个 .project_spec.json 标识文件",
@@ -1515,7 +1565,7 @@
     {
       "name": "新建项目写入 .project_spec.json（插件据此识别当前工程所属项目与文件前缀）",
       "pass": true,
-      "detail": "{\"projectId\":\"P019\",\"startDate\":\"20261219\",\"clientName\":\"回归客户\",\"projectName\":\"回归新建片\",\"filePrefix\":\"回归回归新建片\",\"defaultAuthor\":\"凯文\"}"
+      "detail": "{\"projectId\":\"P019\",\"startDate\":\"20261221\",\"clientName\":\"回归客户\",\"projectName\":\"回归新建片\",\"filePrefix\":\"回归回归新建片\",\"defaultAuthor\":\"凯文\"}"
     },
     {
       "name": "一级目录按 01–08 现有模板创建",
@@ -1540,7 +1590,7 @@
     {
       "name": "空项目 modified 取文件夹时间且 > 0",
       "pass": true,
-      "detail": "1797678370618.1543"
+      "detail": "1797827698464.5127"
     },
     {
       "name": "空项目标准目录存在数为 8/8",
@@ -1555,7 +1605,7 @@
     {
       "name": "新建空项目列表时间不是 —",
       "pass": true,
-      "detail": "19:06"
+      "detail": "12:34"
     },
     {
       "name": "卡片视图项目数与列表一致",
@@ -1590,17 +1640,127 @@
     {
       "name": "空项目卡片角标不是更早、卡身时间不是 —",
       "pass": true,
-      "detail": "{\"time\":\"本月\",\"meta\":\"0 工程19:06\"}"
+      "detail": "{\"time\":\"本月\",\"meta\":\"0 工程12:34\"}"
     },
     {
       "name": "卡片使用 1px 边框且当前项目存在专属描边",
       "pass": true,
-      "detail": "{\"current\":\"rgb(79, 123, 232)\",\"other\":{\"id\":\"P016\",\"group\":\"2026-12\",\"groupTitle\":\"2026 年 12 月\",\"current\":false,\"tone\":\"amber\",\"width\":295,\"height\":186,\"top\":206,\"left\":337,\"coverHeight\":96,\"coverBg\":\"rgb(42, 35, 25)\",\"motif\":true,\"motifOpacity\":\"0.4\",\"name\":\"\",\"nameClipped\":false,\"nameColor\":\"\",\"nameSize\":\"\",\"number\":\"P016\",\"setActive\":true,\"coverMode\":\"name\",\"coverText\":\"年度混剪\",\"coverSize\":\"20px\",\"coverTitle\":\"年度混剪\",\"meta\":\"0 工程19:05\",\"metaColor\":\"rgb(166, 169, 174)\",\"time\":\"本月\",\"badges\":[\"缺 8 个目录\"],\"foot\":\"结构 0/80 B设为当前项目\",\"structure\":\"结构 0/8\",\"bg\":\"rgb(26, 27, 30)\",\"border\":\"rgb(42, 44, 49)\",\"shadow\":\"none\"}}"
+      "detail": "{\"current\":\"rgb(79, 123, 232)\",\"other\":{\"id\":\"P016\",\"group\":\"2026-12\",\"groupTitle\":\"2026 年 12 月\",\"current\":false,\"tone\":\"amber\",\"width\":295,\"height\":186,\"top\":206,\"left\":337,\"coverHeight\":96,\"coverBg\":\"rgb(42, 35, 25)\",\"motif\":true,\"motifOpacity\":\"0.4\",\"name\":\"\",\"nameClipped\":false,\"nameColor\":\"\",\"nameSize\":\"\",\"number\":\"P016\",\"setActive\":true,\"coverMode\":\"name\",\"coverText\":\"年度混剪\",\"coverSize\":\"20px\",\"coverTitle\":\"年度混剪\",\"meta\":\"0 工程12:34\",\"metaColor\":\"rgb(166, 169, 174)\",\"time\":\"本月\",\"badges\":[\"缺 8 个目录\"],\"foot\":\"结构 0/80 B设为当前项目\",\"structure\":\"结构 0/8\",\"bg\":\"rgb(26, 27, 30)\",\"border\":\"rgb(42, 44, 49)\",\"shadow\":\"none\"}}"
+    },
+    {
+      "name": "写操作进入设置规则模板页",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "命名模式两开关缺省按简洁生效",
+      "pass": true,
+      "detail": "{\"engineering\":\"simple\",\"output\":\"simple\"}"
+    },
+    {
+      "name": "设置页规则模板展示命名模式卡片（双键名 / 说明 / 示例）",
+      "pass": true,
+      "detail": "{\"eng\":\"工程命名简洁（默认）标准三端插件（AE / C4D / Blender）保存工程与桌面端工程改名使用。简洁（默认）：内容名_MMDD[_序号]，例如 基地边缘测试_1201.aep、基地边缘测试_1201_2.aep；同一天同一内容名自动递增 _2、_3，不会覆盖已有文件，跨天重新从当天日期开始。标准：按 rules.json 模板与版本号，例如 项目_AE_主合成_V01_作者.aep。当前生效：简洁（内容名_MMDD[_序号]）\",\"out\":\"产出命名简洁（默认）标准三端插件渲染输出 / 成片导出使用。简洁（默认）：内容名_MMDD[_序号]，例如 动画_1201.mp4、动画_1201_2.mp4；同一天同一内容名自动递增，不会覆盖已有文件，跨天重新从当天日期开始。标准：按 rules.json 输出模板与日期序号，例如 项目_动画_20261201_01_1080p.mp4。当前生效：简洁（内容名_MMDD[_序号]）\"}"
+    },
+    {
+      "name": "「工程命名」两个原生按钮控件（简洁默认 / 标准）且初始选中简洁",
+      "pass": true,
+      "detail": "{\"b\":[{\"kind\":\"engineering\",\"val\":\"simple\",\"text\":\"简洁（默认）\",\"pressed\":true,\"tag\":\"BUTTON\",\"type\":\"button\",\"disabled\":false,\"tabIndex\":0,\"focused\":false,\"focusKey\":\"settings-naming-engineering-simple\"},{\"kind\":\"engineering\",\"val\":\"standard\",\"text\":\"标准\",\"pressed\":false,\"tag\":\"BUTTON\",\"type\":\"button\",\"disabled\":false,\"tabIndex\":0,\"focused\":false,\"focusKey\":\"settings-naming-engineering-standard\"}],\"cur\":\"当前生效：简洁（内容名_MMDD[_序号]）\"}"
+    },
+    {
+      "name": "「产出命名」两个原生按钮控件（简洁默认 / 标准）且初始选中简洁",
+      "pass": true,
+      "detail": "{\"b\":[{\"kind\":\"output\",\"val\":\"simple\",\"text\":\"简洁（默认）\",\"pressed\":true,\"tag\":\"BUTTON\",\"type\":\"button\",\"disabled\":false,\"tabIndex\":0,\"focused\":false,\"focusKey\":\"settings-naming-output-simple\"},{\"kind\":\"output\",\"val\":\"standard\",\"text\":\"标准\",\"pressed\":false,\"tag\":\"BUTTON\",\"type\":\"button\",\"disabled\":false,\"tabIndex\":0,\"focused\":false,\"focusKey\":\"settings-naming-output-standard\"}],\"cur\":\"当前生效：简洁（内容名_MMDD[_序号]）\"}"
+    },
+    {
+      "name": "点击工程命名「标准」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "工程命名切换为标准即时生效",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "工程命名写入 config.namingModeEngineering 且不影响产出命名键",
+      "pass": true,
+      "detail": "{\"e\":\"standard\"}"
+    },
+    {
+      "name": "工程命名切标准后焦点回到同按钮，产出命名仍为简洁",
+      "pass": true,
+      "detail": "{\"e\":{\"present\":true,\"key\":\"namingModeEngineering\",\"role\":\"group\",\"ariaLabel\":\"工程命名\",\"buttons\":[{\"kind\":\"engineering\",\"val\":\"simple\",\"text\":\"简洁（默认）\",\"pressed\":false,\"tag\":\"BUTTON\",\"type\":\"button\",\"disabled\":false,\"tabIndex\":0,\"focused\":false,\"focusKey\":\"settings-naming-engineering-simple\"},{\"kind\":\"engineering\",\"val\":\"standard\",\"text\":\"标准\",\"pressed\":true,\"tag\":\"BUTTON\",\"type\":\"button\",\"disabled\":false,\"tabIndex\":0,\"focused\":true,\"focusKey\":\"settings-naming-engineering-standard\"}],\"current\":\"当前生效：标准（按 rules.json 模板）\",\"text\":\"工程命名简洁（默认）标准三端插件（AE / C4D / Blender）保存工程与桌面端工程改名使用。简洁（默认）：内容名_MMDD[_序号]，例如 基地边缘测试_1201.aep、基地边缘测试_1201_2.aep；同一天同一内容名自动递增 _2、_3，不会覆盖已有文件，跨天重新从当天日期开始。标准：按 rules.json 模板与版本号，例如 项目_AE_主合成_V01_作者.aep。当前生效：标准（按 rules.json 模板）\"},\"o\":{\"present\":true,\"key\":\"namingModeOutput\",\"role\":\"group\",\"ariaLabel\":\"产出命名\",\"buttons\":[{\"kind\":\"output\",\"val\":\"simple\",\"text\":\"简洁（默认）\",\"pressed\":true,\"tag\":\"BUTTON\",\"type\":\"button\",\"disabled\":false,\"tabIndex\":0,\"focused\":false,\"focusKey\":\"settings-naming-output-simple\"},{\"kind\":\"output\",\"val\":\"standard\",\"text\":\"标准\",\"pressed\":false,\"tag\":\"BUTTON\",\"type\":\"button\",\"disabled\":false,\"tabIndex\":0,\"focused\":false,\"focusKey\":\"settings-naming-output-standard\"}],\"current\":\"当前生效：简洁（内容名_MMDD[_序号]）\",\"text\":\"产出命名简洁（默认）标准三端插件渲染输出 / 成片导出使用。简洁（默认）：内容名_MMDD[_序号]，例如 动画_1201.mp4、动画_1201_2.mp4；同一天同一内容名自动递增，不会覆盖已有文件，跨天重新从当天日期开始。标准：按 rules.json 输出模板与日期序号，例如 项目_动画_20261201_01_1080p.mp4。当前生效：简洁（内容名_MMDD[_序号]）\"}}"
+    },
+    {
+      "name": "点击产出命名「标准」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "产出命名切换为标准即时生效",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "两开关同时为标准时分别写入两个配置键",
+      "pass": true,
+      "detail": "{\"e\":\"standard\",\"o\":\"standard\"}"
+    },
+    {
+      "name": "产出命名切标准后焦点回到同按钮",
+      "pass": true,
+      "detail": "{\"present\":true,\"key\":\"namingModeOutput\",\"role\":\"group\",\"ariaLabel\":\"产出命名\",\"buttons\":[{\"kind\":\"output\",\"val\":\"simple\",\"text\":\"简洁（默认）\",\"pressed\":false,\"tag\":\"BUTTON\",\"type\":\"button\",\"disabled\":false,\"tabIndex\":0,\"focused\":false,\"focusKey\":\"settings-naming-output-simple\"},{\"kind\":\"output\",\"val\":\"standard\",\"text\":\"标准\",\"pressed\":true,\"tag\":\"BUTTON\",\"type\":\"button\",\"disabled\":false,\"tabIndex\":0,\"focused\":true,\"focusKey\":\"settings-naming-output-standard\"}],\"current\":\"当前生效：标准（按 rules.json 模板）\",\"text\":\"产出命名简洁（默认）标准三端插件渲染输出 / 成片导出使用。简洁（默认）：内容名_MMDD[_序号]，例如 动画_1201.mp4、动画_1201_2.mp4；同一天同一内容名自动递增，不会覆盖已有文件，跨天重新从当天日期开始。标准：按 rules.json 输出模板与日期序号，例如 项目_动画_20261201_01_1080p.mp4。当前生效：标准（按 rules.json 模板）\"}"
+    },
+    {
+      "name": "点击工程命名「简洁」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "仅工程命名切回简洁，产出命名保持标准",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "两开关独立持久化（简洁 / 标准）",
+      "pass": true,
+      "detail": "{\"e\":\"simple\",\"o\":\"standard\"}"
+    },
+    {
+      "name": "工程简洁 / 产出标准组合的选中态与当前生效文案",
+      "pass": true,
+      "detail": "{\"e\":{\"present\":true,\"key\":\"namingModeEngineering\",\"role\":\"group\",\"ariaLabel\":\"工程命名\",\"buttons\":[{\"kind\":\"engineering\",\"val\":\"simple\",\"text\":\"简洁（默认）\",\"pressed\":true,\"tag\":\"BUTTON\",\"type\":\"button\",\"disabled\":false,\"tabIndex\":0,\"focused\":true,\"focusKey\":\"settings-naming-engineering-simple\"},{\"kind\":\"engineering\",\"val\":\"standard\",\"text\":\"标准\",\"pressed\":false,\"tag\":\"BUTTON\",\"type\":\"button\",\"disabled\":false,\"tabIndex\":0,\"focused\":false,\"focusKey\":\"settings-naming-engineering-standard\"}],\"current\":\"当前生效：简洁（内容名_MMDD[_序号]）\",\"text\":\"工程命名简洁（默认）标准三端插件（AE / C4D / Blender）保存工程与桌面端工程改名使用。简洁（默认）：内容名_MMDD[_序号]，例如 基地边缘测试_1201.aep、基地边缘测试_1201_2.aep；同一天同一内容名自动递增 _2、_3，不会覆盖已有文件，跨天重新从当天日期开始。标准：按 rules.json 模板与版本号，例如 项目_AE_主合成_V01_作者.aep。当前生效：简洁（内容名_MMDD[_序号]）\"},\"o\":{\"present\":true,\"key\":\"namingModeOutput\",\"role\":\"group\",\"ariaLabel\":\"产出命名\",\"buttons\":[{\"kind\":\"output\",\"val\":\"simple\",\"text\":\"简洁（默认）\",\"pressed\":false,\"tag\":\"BUTTON\",\"type\":\"button\",\"disabled\":false,\"tabIndex\":0,\"focused\":false,\"focusKey\":\"settings-naming-output-simple\"},{\"kind\":\"output\",\"val\":\"standard\",\"text\":\"标准\",\"pressed\":true,\"tag\":\"BUTTON\",\"type\":\"button\",\"disabled\":false,\"tabIndex\":0,\"focused\":false,\"focusKey\":\"settings-naming-output-standard\"}],\"current\":\"当前生效：标准（按 rules.json 模板）\",\"text\":\"产出命名简洁（默认）标准三端插件渲染输出 / 成片导出使用。简洁（默认）：内容名_MMDD[_序号]，例如 动画_1201.mp4、动画_1201_2.mp4；同一天同一内容名自动递增，不会覆盖已有文件，跨天重新从当天日期开始。标准：按 rules.json 输出模板与日期序号，例如 项目_动画_20261201_01_1080p.mp4。当前生效：标准（按 rules.json 模板）\"}}"
+    },
+    {
+      "name": "再次点击工程命名「标准」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "工程命名再次切标准",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "点击产出命名「简洁」留作重启保持状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "最终保持工程标准 / 产出简洁",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "最终命名双开关写入 config.json",
+      "pass": true,
+      "detail": "{\"e\":\"standard\",\"o\":\"simple\"}"
     },
     {
       "name": "配置缺失时强制使用测试根，不回退真实项目根",
       "pass": true,
-      "detail": "{\"root\":\"D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\write-root\",\"tempRoot\":\"D:\\\\pst-time-display\\\\rc23b\\\\tmp\\\\write-root\"}"
+      "detail": "{\"root\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\write-root\",\"tempRoot\":\"D:\\\\pst-rc36-tmp\\\\rc23full\\\\write-root\"}"
     },
     {
       "name": "配置缺失时未命中开发机真实项目根",
@@ -1608,5 +1768,5 @@
       "detail": ""
     }
   ],
-  "finishedAt": "2026-12-19T11:06:12.923Z"
+  "finishedAt": "2026-12-21T04:35:02.437Z"
 }

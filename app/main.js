@@ -270,7 +270,9 @@ const UI_DEFAULTS = {
   // RC24：全部项目卡片封面大字 —— number（编号，默认）/ name（项目名）
   cardCover: 'number',
   // v3.0：悬浮球样式 —— helper（小助手，默认）/ nib / porcelain / mark / ring / note
-  ballStyle: 'helper'
+  ballStyle: 'helper',
+  // RC36：显示悬浮球 —— 外观设置里的桌面悬浮球开关（默认 true）；关闭后隐藏球窗口、不响应点击，全局快捷键仍可唤起 / 收起速记面板
+  showBall: true
 };
 
 function normalTheme(v) { return ['light', 'dark', 'system'].indexOf(v) >= 0 ? v : UI_DEFAULTS.theme; }
@@ -286,6 +288,7 @@ function normalTimeGroup(v) { return ['day', 'week', 'month'].indexOf(v) >= 0 ? 
 function normalNavLayout(v) { return v === 'side' ? 'side' : 'top'; }
 function normalCardCover(v) { return v === 'name' ? 'name' : 'number'; }
 function normalBallStyle(v) { return ['helper', 'nib', 'porcelain', 'mark', 'ring', 'note'].indexOf(v) >= 0 ? v : 'helper'; }
+function normalShowBall(v) { return v === false || v === 'false' || v === 0 || v === '0' ? false : true; }
 
 const UI_NORMALIZERS = {
   theme: normalTheme,
@@ -300,7 +303,8 @@ const UI_NORMALIZERS = {
   timeGroup: normalTimeGroup,
   navLayout: normalNavLayout,
   cardCover: normalCardCover,
-  ballStyle: normalBallStyle
+  ballStyle: normalBallStyle,
+  showBall: normalShowBall
 };
 
 function normalUiConfig(cfg) {
@@ -2361,7 +2365,8 @@ function quicknoteAppearance() {
     density: ui.density,
     fontFamily: ui.fontFamily,
     motion: ui.motion,
-    ballStyle: ui.ballStyle
+    ballStyle: ui.ballStyle,
+    showBall: ui.showBall !== false
   };
 }
 
