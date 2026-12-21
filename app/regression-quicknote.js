@@ -314,10 +314,10 @@ async function runRegression(ctx) {
   }
   /* RC36：阴影不裁切验证辅助 ——
    * 1) captureBallImage：取当前透明窗口截图（不落盘）；
-   * 2) alphaEdgeStats：读取 capturePage 位图（BGRA，byte3=alpha），返回四条边上的最大 alpha（0–255）；
-   *    窗口外 alpha 应为 0，边界 alpha 明显 >0 即说明阴影被透明窗口边界硬切出一条线；
+   * 2) alphaEdgeStats：读取 capturePage 位图（BGRA，byte3=alpha），返回四条边上的最大 alpha（0–255）
+   *    以及全图 alpha 分布（不透明内容 / 半透明阴影 / 透明留白像素数，用于非空、非纯色校验）；
    * 3) whiteComposite：把透明截图 1:1 画到纯白临时探针窗口的 canvas 上，输出白底合成 PNG 并读取四边最小亮度
-   *    （纯白=255；阴影未裁切时边界应接近纯白）。 */
+   *    （纯白=255；阴影未裁切时边界应接近纯白）与非白像素数 / 最低亮度（canvas + 落盘 PNG 双通道）。 */
   async function captureBallImage() {
     const w = ballWindow();
     await sleep(140);
@@ -344,7 +344,19 @@ async function runRegression(ctx) {
     let top = 0, bottom = 0, left = 0, right = 0;
     for (let x = 0; x < w; x++) { const t = alphaAt(x, 0), b = alphaAt(x, h - 1); if (t > top) top = t; if (b > bottom) bottom = b; }
     for (let y = 0; y < h; y++) { const l = alphaAt(0, y), r = alphaAt(w - 1, y); if (l > left) left = l; if (r > right) right = r; }
-    return { ok: true, width: w, height: h, top: top, bottom: bottom, left: left, right: right, maxEdge: Math.max(top, bottom, left, right) };
+    /* RC36 F7：非空 / 非纯色校验 —— 统计全图 alpha 分布（内容像素、不透明像素、透明留白） */
+    let maxAlpha = 0, nonZero = 0, opaque = 0, semi = 0, transparent = 0;
+    for (let i = 3; i < bmp.length; i += 4) {
+      const a = bmp[i];
+      if (a > maxAlpha) maxAlpha = a;
+      if (a === 0) transparent++;
+      else { nonZero++; if (a >= 250) opaque++; else semi++; }
+    }
+    return {
+      ok: true, width: w, height: h, pixels: w * h,
+      top: top, bottom: bottom, left: left, right: right, maxEdge: Math.max(top, bottom, left, right),
+      maxAlpha: maxAlpha, nonZero: nonZero, opaque: opaque, semi: semi, transparent: transparent
+    };
   }
   let whiteProbeWin = null;
   function destroyWhiteProbe() {
@@ -393,7 +405,14 @@ async function runRegression(ctx) {
         if (l < edgeMin) { edgeMin = l; edgeWhere = 'left@' + y; }
         if (r < edgeMin) { edgeMin = r; edgeWhere = 'right@' + y; }
       }
-      return { edgeMin: edgeMin, edgeWhere: edgeWhere, w: w, h: h };
+      /* RC36 F7：非空 / 非纯色校验 —— 统计白底合成图里的非白像素数与全局最低亮度（空图 / 纯白图会被判失败） */
+      let nonWhite = 0, minLum = 255;
+      for (let i = 0; i < d.length; i += 4) {
+        const m = Math.min(d[i], d[i + 1], d[i + 2]);
+        if (m < 250) nonWhite++;
+        if (m < minLum) minLum = m;
+      }
+      return { edgeMin: edgeMin, edgeWhere: edgeWhere, w: w, h: h, nonWhite: nonWhite, minLum: minLum, pixels: w * h };
     }).toString() + ')(' + JSON.stringify(b64) + ',' + w + ',' + h + ')', true);
     await sleep(80);
     let comp = await probe.webContents.capturePage();
@@ -413,23 +432,41 @@ async function runRegression(ctx) {
       if (w2 * h2 * 4 === vb.length) { bw = w2; bh = h2; }
     }
     let pngEdgeMin = 255;
+    let pngNonWhite = 0, pngMinLum = 255;
     if (vb.length === bw * bh * 4) {
       const lum = (x, y) => { const i = (y * bw + x) * 4; return Math.min(vb[i], vb[i + 1], vb[i + 2]); };
       for (let x = 0; x < bw; x++) { pngEdgeMin = Math.min(pngEdgeMin, lum(x, 0), lum(x, bh - 1)); }
       for (let y = 0; y < bh; y++) { pngEdgeMin = Math.min(pngEdgeMin, lum(0, y), lum(bw - 1, y)); }
+      for (let i = 0; i < vb.length; i += 4) {
+        const m = Math.min(vb[i], vb[i + 1], vb[i + 2]);
+        if (m < 250) pngNonWhite++;
+        if (m < pngMinLum) pngMinLum = m;
+      }
     }
     return {
       name: name, bytes: compPng.length, width: compSize.width, height: compSize.height,
       canvasEdgeMin: stats.edgeMin, canvasEdgeWhere: stats.edgeWhere, pngEdgeMin: pngEdgeMin,
+      nonWhite: stats.nonWhite, minLum: stats.minLum, pngNonWhite: pngNonWhite, pngMinLum: pngMinLum,
       w: w, h: h, imageBytes: png.length
     };
   }
-  /* 白底阴影不裁切断言：源透明图四边 alpha ≤ 2 且白底合成图四边像素 ≥ 250（纯白 255）。 */
+  /* 白底阴影不裁切断言：源透明图四边 alpha ≤ 2 且白底合成图四边像素 ≥ 250（纯白 255）；
+     RC36 F7：同时校验内容非空 / 非纯色 —— 源透明图要有不透明内容像素、半透明阴影像素与透明留白，
+     白底合成图（canvas 读数 + 落盘 PNG 独立解码）要有足量非白像素且存在明显深色内容，空图 / 纯色图不能通过。 */
   function shadowNotClipped(capImg, whiteName, label) {
     const alpha = alphaEdgeStats(capImg);
     return whiteComposite(capImg, whiteName).then(function (white) {
-      const pass = alpha.ok === true && alpha.maxEdge <= 2 && white.canvasEdgeMin >= 250 && white.pngEdgeMin >= 250;
-      return { pass: pass, alpha: alpha, white: white, label: label };
+      const px = Math.max(1, (Number(alpha.pixels) || (alpha.width || 1) * (alpha.height || 1)));
+      const alphaContent = alpha.ok === true && alpha.width > 0 && alpha.height > 0 &&
+        alpha.maxAlpha >= 240 &&
+        alpha.opaque >= Math.max(200, Math.round(px * 0.02)) &&
+        alpha.nonZero >= Math.max(400, Math.round(px * 0.08)) &&
+        alpha.transparent >= Math.max(50, Math.round(px * 0.005));
+      const wpx = Math.max(1, (Number(white.pixels) || (white.w || 1) * (white.h || 1)));
+      const whiteContent = white.nonWhite >= Math.max(200, Math.round(wpx * 0.02)) && white.minLum <= 160 &&
+        white.pngNonWhite >= Math.max(200, Math.round(wpx * 0.02)) && white.pngMinLum <= 160;
+      const pass = alpha.ok === true && alphaContent && whiteContent && alpha.maxEdge <= 2 && white.canvasEdgeMin >= 250 && white.pngEdgeMin >= 250;
+      return { pass: pass, alpha: alpha, white: white, alphaContent: alphaContent, whiteContent: whiteContent, label: label };
     });
   }
   function sendBallInput(ev) {

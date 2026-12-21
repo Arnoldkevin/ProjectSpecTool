@@ -266,7 +266,7 @@ Blender、Premiere Pro 的工程与产出整理。气质应当 **冷静、精确
   1px 行分隔；悬停用下沉底色 + 1px 内描边；选中用浅玉青底 + 1px 玉青描边，无阴影。
 - **卡片**：白底、1px 边框、12px 圆角；悬停只提高边框对比度，不位移、不加投影。
 - **检查器**：白底、1px 左边框；标题区与滚动区分层；字段分组之间用 16px 留白与 1px 分隔。
-  工程检查器与产出检查器的「所属项目」入口（`.insp-proj`）使用 20px 几何标识 `insp-proj-mark`（客户色底 + 项目固定母题，`projectTone` / `projectMarkHtml` 同源），与详情页头 `.phead-icon`、最近改动项目链接 `.rproj-mark` 同色同母题；不再使用首字头像 `.avatar`。样式 `width/height:20px; flex:0 0 20px; border-radius:6px`，母题线宽 `9.5`，浅 / 深主题沿用 `.pmark.tone-*` 令牌。工程检查器的「相关产出」区块见「产出关联与项目台账」。
+  工程检查器与产出检查器的「所属项目」入口（`.insp-proj`）使用 20px 几何标识 `insp-proj-mark`（客户色底 + 项目固定母题，`projectTone` / `projectMarkHtml` 同源），与详情页头 `.phead-icon`、最近改动项目链接 `.rproj-mark` 同色同母题；不再使用首字头像（旧 `.avatar` 样式与 `avatar()` 辅助函数已清理）。样式 `width/height:20px; flex:0 0 20px; border-radius:6px`，母题线宽 `9.5`，浅 / 深主题沿用 `.pmark.tone-*` 令牌。工程检查器的「相关产出」区块见「产出关联与项目台账」。
 - **对话框**：白底、1px 边框、12px 圆角；遮罩保留 `rgba(15,17,20,.38)`，对话框本身无投影。
 - **新建项目**：全部项目页头主按钮 + 空状态入口；弹窗展示只读项目根目录、编号 / 名称 / 客户、完整文件夹名与路径预览、
   以及从 `rules.json` 读取的标准目录清单（8 个一级 + 36 个子目录）；目标已存在时只报错、绝不覆盖，失败回滚已建目录。
@@ -327,11 +327,12 @@ Blender、Premiere Pro 的工程与产出整理。气质应当 **冷静、精确
 - **工程检查器「相关产出」（RC36）**：右侧工程检查器在「完整路径 / 所属项目」之后新增 `.insp-outs` 区块（字段头「相关产出」+ 右侧计数「N 条 · 按修改时间」，空态 / 加载中为「已确认关联」）；从最近改动跨项目打开工程检查器时同样显示，点击后切到所属项目详情「产出」页签。
   - 每条显示：产出文件名 + 类型图标（22px 圆角图标：序列帧 `ro-ic-sequence`、视频 `ro-ic-video`、图片 `ro-ic-image`、音频 `ro-ic-audio`、文档 / 其它 `ro-ic-file`，图标带 `title` / `aria-label` 如「视频」「序列帧」）+ 状态胶囊（已交付 / 定稿 / 进行中，仅标过才显示；未标记不出胶囊、不占位）；按修改时间从新到旧（同时间按名称 `zh-CN` 排序）。
   - 口径：只列已确认关联（台账 `confirmed` 自动关联 `linkedBy:auto` + 手动关联 `linkedBy:manual`，即 `source.relPath` 与当前工程 `relPath` 相同）；同路径重复记录合并为一条，与产出列表共用同一份 `detail.outputs`（重复确认文件 / 同 dir+prefix 序列由主进程归并后只留最新一条，前端再按路径去重兜底）；缺失文件、待确认 / 过期 pending、未关联（`source:null`）不列出。
-  - 数据来源：当前详情项目直接复用 `S.detail.outputs`；最近改动跨项目场景用 `window.api.getProjectDetail(projPath)` 懒加载并按项目路径缓存（`S.projOutsCache`，打开 / 静默刷新详情、关联、改状态后同步刷新），不改 `.project_ledger.ndjson` / `.project_notes.json` 格式，不新增主进程接口、主导航或台账页。
-  - 点击某条：复用现有选中逻辑 `openRelatedOutput(projId, outKey)`——必要时 `openProject` 切到所属项目详情，置 `S.detailView='out'`、`S.outCat='all'`、清空搜索与工程选中，`S.outSel = 产出 key` 并打开产出检查器（同一项目 / 跨项目行为一致）；相关产出区块只在工程检查器出现，产出检查器中不渲染。
-  - 空状态：「暂无相关产出」+ 提示「到「产出」页把产出关联到这个工程后会出现在这里」；工程检查器内不出现多余标记 / 头像（`markCount = 0`）。
+  - 数据来源：当前详情项目直接复用 `S.detail.outputs`；最近改动跨项目场景用 `window.api.getProjectDetail(projPath)` 懒加载并按**项目路径 + 数据版本**缓存（`S.projOutsCache` 条目带 `ver`，与全局 `S.projOutsVer` 比对），同一项目内切换工程不重复拉取，换项目只在缓存缺失 / 版本过期时懒加载；打开 / 静默刷新详情、关联、改状态后同步更新对应项目缓存。外部 `notes:changed` 刷新时按事件项目路径定向失效；备注 / 台账签名变化（如台账产出或状态更新）时全局递增版本并重拉当前检查器项目，其他项目的有效缓存保留；不改 `.project_ledger.ndjson` / `.project_notes.json` 格式，不新增主进程接口、主导航或台账页。
+  - 读取失败与重试：加载失败时区块显示独立错误态 `.ro-error`（「读取相关产出失败：<原因>」+「重试」按钮 `data-act="retry-related-outs"`，字段头提示「读取失败」），不与真实空态「暂无相关产出」混淆；失败后不自动循环重试，点击「重试」重新拉取。已有上次结果但刷新失败时保留旧列表，并在顶部显示 `.ro-stale`「刷新失败：<原因>（显示上次结果）」与重试入口。
+  - 点击某条：复用现有选中逻辑 `openRelatedOutput(projId, outKey)`——必要时 `openProject` 切到所属项目详情，置 `S.detailView='out'`、`S.outCat='all'`、清空搜索与工程选中，`S.outSel = 产出 key` 并打开产出检查器（同一项目 / 跨项目行为一致）；渲染后经 `S.scrollSel` 把目标产出行滚入视口（`scrollIntoView({block:'nearest'})`，选择器限定 `.orow / .rrow / .erow[aria-selected="true"]`，不再误中详情页签按钮）并保持选中高亮；相关产出区块只在工程检查器出现，产出检查器中不渲染。
+  - 空状态：「暂无相关产出」+ 提示「到「产出」页把产出关联到这个工程后会出现在这里」；工程检查器内不出现多余标记 / 首字头像（`markCount = 0`）。
   - 工程列表行（全部项目列表 / 卡片 / 最近改动行）不加产出数量标记（第一版不做），仍只显示工程数；样式沿用检查器字段语言（1px 边框、`--surface` / `--sunken`、悬停 `--raised`、`focus-visible` 2px `--accent-text` 外环、无阴影），浅 / 深主题分别使用 `.ro-status.st-*` 与 `.pmark.tone-*` 令牌。
-  - 回归：`regression-rc23.js` ledger 模式 K 段覆盖 AE（5 条：自动 + 手动 + 重复合并 + 状态仅标过显示 + 排序）、C4D（3 条序列帧 + 手动关联草稿）、PR 空状态、同项目点击、深色主题、最近改动跨项目 P102 懒加载 + 点击切换、列表无产出数量标记；截图 `rc36-eng-insp-related-light.png` / `rc36-eng-insp-related-dark.png` / `rc36-eng-insp-related-empty-light.png` / `rc36-recent-p102-related-light.png` / `rc36-out-insp-proj-light.png` / `rc36-out-insp-proj-dark.png` / `rc36-cross-open-output-light.png`（`screenshots/v3.0-rc.23/regression/`）。
+  - 回归：`regression-rc23.js` ledger 模式 K 段覆盖 AE（5 条：自动 + 手动 + 重复合并 + 状态仅标过显示 + 排序）、C4D（3 条序列帧 + 手动关联草稿）、PR 空状态、同项目点击、深色主题、最近改动跨项目 P102 懒加载 + 点击切换（窗口缩到 1280×720 校验目标产出行滚入视口、`data-dv="out"` 页签选中且行高亮）、读取失败错误态与重试（临时重命名 P102 目录模拟失败 → 错误文案 + 重试按钮 + 无自动循环 → 恢复后点击重试成功，截图 `rc36-eng-insp-related-error-light.png`）、同项目内切换工程复用缓存不重复拉取、外部台账更新经 `notes:changed` 失效跨项目相关产出缓存并刷新当前检查器（无关项目缓存保持有效）、列表无产出数量标记；onboarding-full 另覆盖搜索「悬浮球」同时高亮两行、首行滚入视口与 1.8s 后清除全部高亮；截图 `rc36-eng-insp-related-light.png` / `rc36-eng-insp-related-dark.png` / `rc36-eng-insp-related-empty-light.png` / `rc36-recent-p102-related-light.png` / `rc36-eng-insp-related-error-light.png` / `rc36-out-insp-proj-light.png` / `rc36-out-insp-proj-dark.png` / `rc36-cross-open-output-light.png`（`screenshots/v3.0-rc.23/regression/`）。
 - **后续（2B 起）**：指纹改名恢复、Blender `render_complete` 事件、更多输出目录（渲染 / SC 等）、按状态筛选与台账时间线、旧备注迁移；2A 不提供本地失败回退缓存。
 
 ## 悬浮速记球
@@ -340,7 +341,7 @@ Blender、Premiere Pro 的工程与产出整理。气质应当 **冷静、精确
 - **阴影与留白（RC36）**：透明窗口没有合成器投影，阴影必须完整落在窗口内，否则会被窗口边界硬裁成一条横线 / 竖线（白底下可见切边）。留边与 `renderer/quicknote.css` 的阴影 token 一一对应：
   - 球：暗色悬停阴影底部约 20px、左右约 17px、顶部约 12px（悬停再上浮 1.5px）→ 四边留边 24px；`.qn-ball-wrap` 108×108、`padding:24px`、`pointer-events:none`，`.qn-ball{pointer-events:auto}`（留白不挡点击）。
   - 面板：亮色 `0 12px 30px rgba(15,17,20,.20), 0 2px 6px rgba(15,17,20,.10)`（左右 25 / 顶 13 / 底 37）、暗色 `0 12px 28px rgba(0,0,0,.50), 0 2px 8px rgba(0,0,0,.36)`（左右 29 / 顶 17 / 底 41）→ 左右 38 / 上 24 / 下 52（`PANEL_SHADOW_PAD_X/TOP/BOTTOM`，各多留 7–11px 余量）；`.qn-panel{overflow:visible}`；屏幕夹取按不对称留边计算（`minX/maxX/minY/maxY` 扣掉对应留边），不裁阴影。
-  - 回归口径：`regression-quicknote.js` 在纯白探针窗口上 1:1 合成透明截图，要求透明截图四边 alpha ≤2、白底合成图四边最小亮度 ≥250（canvas 读数 + 独立 PNG 解码双通道），覆盖全部 6 种球的静止 / 悬停 / 浅 / 深色、面板打开 / 最近 / 工程详情 / 长文本 / 125% / 150% DPI；白底截图四边不再出现切边线（`quicknote-white-*.png`、`quicknote-open-*.png` 等）。
+  - 回归口径：`regression-quicknote.js` 在纯白探针窗口上 1:1 合成透明截图，要求透明截图四边 alpha ≤2、白底合成图四边最小亮度 ≥250（canvas 读数 + 独立 PNG 解码双通道），且截图内容非空、非单色（透明通道同时含不透明主体像素、半透明阴影像素与透明区，白底合成图含非白且较暗像素；canvas 与独立 PNG 解码双通道计数），避免全空 / 纯白图像误过；覆盖全部 6 种球的静止 / 悬停 / 浅 / 深色、面板打开 / 最近 / 工程详情 / 长文本 / 125% / 150% DPI；白底截图四边不再出现切边线（`quicknote-white-*.png`、`quicknote-open-*.png` 等）。
 - **六种样式**（设置 → 外观 → 悬浮球样式，`config.ui.ballStyle`，默认 `helper`；全部为内联 SVG / CSS，不引外部资源）：
   - `helper` 小助手（默认，H）：30% 圆角方 + 两只眼睛。浅色白底 `#FFFFFF` + 1px `#E1E3E8` 描边、墨色眼睛 `#17181B`、状态点 `#1E9E63`（白描边）；深色炭黑底 `#16171A` + 1px `rgba(255,255,255,.10)`、浅色眼睛 `#FAFAF7`、状态点 `#3DD68C`（炭黑描边）、顶部内高光与底部暗边。
   - `nib` 墨章笔尖（A）：两种主题均为炭黑圆 + 白色笔尖（外轮廓 + 圆孔 + 开缝，SVG mask），深色加细微亮边。
@@ -350,8 +351,8 @@ Blender、Premiere Pro 的工程与产出整理。气质应当 **冷静、精确
   - `note` 便签（E）：两种主题均为暖色便签 `#FFE59C`（52.8px，88% 球宽，圆角 `24% 24% 8% 24%`）+ 右下折角 `#E8C264→#F4D486` + 两行墨线（宽 34% / 21%、高 5%）；状态点 `#1E9E63`（便签色描边）。
 - **状态点**：`helper` / `nib` / `porcelain` / `mark` / `note` 右上角状态点有激活项目时显示、未激活时隐藏；`ring` 不使用状态点。未激活时 `helper` 眼睛淡出（约 `.34`），`ring` 笔尖淡出，`note` 墨线淡出；`nib` / `porcelain` / `mark` 保持标记并隐藏状态点。
 - **悬停与动效**：悬停上浮 1.5px 并加深阴影（`ring` 仅内圆上浮）；`helper` 悬停眨眼约 0.5s（45% 处 `scaleY(.12)`）；`data-motion="reduced"` 沿用全局规则关闭过渡与动画。面板打开时 `.qn-root.is-open .qn-ball` 的缩放 / 透明度逻辑保持不变。
-- **外观设置**：设置 → 外观 → 悬浮球样式提供 6 个可视选项（预览球 + 名称，跟随当前主题 / 强调色高亮），点击即时生效并写入 `config.ui.ballStyle`；旧配置缺少该键或值非法时回落 `helper`；「恢复默认」重置为小助手悬浮球。搜索「悬浮球」可直达外观页并高亮该行。
-- **显示悬浮球（RC36）**：设置 → 外观 → 悬浮球样式正下方新增同宽开关行「显示悬浮球」（`data-ui-row="showBall"`，`button.toggle[role="switch"][data-ui="showBall"]` + `aria-checked`，文案 已开启 / 已关闭），默认开启，写入 `config.ui.showBall`（主进程 `UI_DEFAULTS.showBall = true`，非法值回落 `true`），即时生效：关闭后悬浮球窗口隐藏（无球、不可点；托盘 / 快捷键仍可打开速记面板，面板收起后窗口继续隐藏，不再出现球）；重新开启后悬浮球在记住的位置恢复显示。设置 → 外观共 13 项（`SET_APPEARANCE_KEYS` / 重置确认文案含「小助手悬浮球、显示悬浮球」），搜索「悬浮球」命中外观页并同时高亮悬浮球样式与显示悬浮球两行；「恢复默认」把 `showBall` 重置为开启。
+- **外观设置**：设置 → 外观 → 悬浮球样式提供 6 个可视选项（预览球 + 名称，跟随当前主题 / 强调色高亮），点击即时生效并写入 `config.ui.ballStyle`；旧配置缺少该键或值非法时回落 `helper`；「恢复默认」重置为小助手悬浮球。搜索「悬浮球」可直达外观页并高亮全部命中行。
+- **显示悬浮球（RC36）**：设置 → 外观 → 悬浮球样式正下方新增同宽开关行「显示悬浮球」（`data-ui-row="showBall"`，`button.toggle[role="switch"][data-ui="showBall"]` + `aria-checked`，文案 已开启 / 已关闭），默认开启，写入 `config.ui.showBall`（主进程 `UI_DEFAULTS.showBall = true`，非法值回落 `true`），即时生效：关闭后悬浮球窗口隐藏（无球、不可点；托盘 / 快捷键仍可打开速记面板，面板收起后窗口继续隐藏，不再出现球）；重新开启后悬浮球在记住的位置恢复显示。设置 → 外观共 13 项（`SET_APPEARANCE_KEYS` / 重置确认文案含「小助手悬浮球、显示悬浮球」），搜索「悬浮球」命中外观页并同时高亮悬浮球样式与显示悬浮球两行（多命中：全部匹配行加 `.is-hit`，首行滚入视口居中，约 1.8s 后清除全部高亮）；搜索「显示悬浮球」只高亮显示悬浮球一行；「恢复默认」把 `showBall` 重置为开启。
 - **面板头部操作区（RC36）**：面板 header 右侧 `.qn-head-acts` 常驻三枚图标按钮：切换样式、**打开主页面**（`#qn-home-btn.qn-home-btn`，描边小房子图标，`title` / `aria-label` = 「打开主页面」，`data-qn-act="open-home"`）、收起面板；在「速记」「快捷打开」两个页签与面板内「工程详情」视图中始终可见（28×28 命中区，与其它头部图标按钮同样的悬停 `--qn-accent-hover` / 文字 `--qn-accent-text`、`focus-visible` 轮廓，浅 / 深主题一致）。点击复用既有 `quicknote:openHome` 通道：显示并聚焦主窗口、切到主页面（有激活项目进其工程详情，否则进项目详情空态）、收起速记面板；底部「打开项目主页 →」链接保留，两处行为一致。
 - **任务栏与关闭行为（RC36）**：
   - 窗口不进入任务栏 / Alt+Tab / 窗口预览：Windows / Linux 上小球窗口创建为 `type:'toolbar'`（实测 Win32 扩展样式 `WS_EX_TOOLWINDOW`，无 `WS_EX_APPWINDOW`）；并在 `commit`、`applyWindowBounds`、`openPanel`、创建、`ready-to-show`、`show` / `focus` 事件后重新调用 `win.setSkipTaskbar(true)`（含 `setTimeout(0)` 兜底），主窗口保持正常任务栏图标。回归用 PowerShell 读取真实窗口 `GWL_EXSTYLE`（`TOOLWINDOW=True / APPWINDOW=False`）并在关闭 / 展开 / 收起 / 隐藏后恢复焦点各状态下复核。

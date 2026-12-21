@@ -240,8 +240,10 @@ var S = {
   detailSel: null,
   outSel: null,
   linkPicker: null,
-  /* RC36：工程检查器「相关产出」跨项目懒加载缓存（key = 规范化项目路径） */
+  /* RC36：工程检查器「相关产出」跨项目懒加载缓存（key = 规范化项目路径，随数据版本 projOutsVer 失效） */
   projOutsCache: {},
+  projOutsVer: 1,
+  projOutsFetches: 0,
   kind: 'all',
   onlyActive: false,
   recentMark: 'all',
@@ -550,10 +552,6 @@ function displayTime(rel, full, ms){
 /* =====================================================================
    小组件
    ===================================================================== */
-function avatar(name){
-  var c = String(name || '?').trim().charAt(0).toUpperCase();
-  return '<span class="avatar">' + esc(c) + '</span>';
-}
 /* RC22：全部项目的 28px 字母牌。按客户哈希 → 固定色调，同一客户所有项目同底色；
    客户为空或「—」时回退到项目名，保证每个项目仍有稳定底色。 */
 var TILE_TONES = ['jade', 'amber', 'blue', 'violet', 'slate', 'rose'];
@@ -805,6 +803,9 @@ function nextName(name){
    RC36：工程检查器「相关产出」
    - 数据：当前项目详情直接用 S.detail.outputs；最近改动等跨项目场景按项目懒加载
      window.api.getProjectDetail(projPath)（不改 main.js 台账，不读 .project_ledger.ndjson）；
+   - 缓存（RC36 F2/F3）：按项目路径 + 数据版本（S.projOutsVer）稳定缓存——同一版本内切换同项目
+     的不同选中项不会重复读取项目详情；外部备注 / 台账变化（applyExternalNotesRefresh）时失效并重读；
+   - 失败（RC36 F5）：无旧数据时显示失败状态 + 「重试」，与真实空态区分；有旧数据时保留旧列表并提示刷新失败；
    - 口径：仅列已确认关联（o.source 仅由台账 confirmed 自动关联 / 手动关联写入），
      同路径重复记录合并为一条，按 mtime 倒序；状态仅在已标记时显示；
    - 点击：切到该项目详情「产出」页签并选中该产出（复用 S.outSel / outputInspectorHtml 现有逻辑）。
@@ -814,7 +815,20 @@ function normRelKey(rel){ return String(rel || '').replace(/\//g, '\\').replace(
 function rememberProjectOutputs(projPath, outputs){
   var key = normPathKey(projPath);
   if (!key) return;
-  S.projOutsCache[key] = { loading: false, loaded: true, outputs: outputs || [], error: '', triedForItem: '' };
+  S.projOutsCache[key] = { loading: false, loaded: true, outputs: outputs || [], error: '', ver: S.projOutsVer };
+}
+/* RC36 F2：外部备注 / 台账变化后失效「相关产出」缓存。
+   传项目路径：只把该项目标为过期（其他项目缓存保持有效）；不传：整体提升数据版本。
+   过期条目保留已读 outputs（后台重读期间不闪空态），下一次渲染由 ensureProjectOutputs 重读。 */
+function invalidateProjOutsCache(projPath){
+  if (projPath) {
+    var key = normPathKey(projPath);
+    var c = key && S.projOutsCache[key];
+    // 正在读取中的条目不再重置版本：本次读取由同一轮外部变更触发，结果已是新的。
+    if (c && !c.loading && c.ver !== 0) S.projOutsCache[key] = Object.assign({}, c, { ver: 0 });
+    return;
+  }
+  S.projOutsVer = (S.projOutsVer || 1) + 1;
 }
 function currentInspectorEngItem(){
   if (S.obOpen) return null;
@@ -826,7 +840,7 @@ function inspectorEngProjKey(){
   var it = currentInspectorEngItem();
   return it ? normPathKey(it.projPath) : '';
 }
-function ensureProjectOutputs(projPath, itemKey){
+function ensureProjectOutputs(projPath, opts){
   var key = normPathKey(projPath);
   if (!key || !projPath) return;
   if (S.detail && normPathKey(S.detail.path) === key && Array.isArray(S.detail.outputs)) {
@@ -834,9 +848,16 @@ function ensureProjectOutputs(projPath, itemKey){
     return;
   }
   var c = S.projOutsCache[key];
-  var stamp = String(itemKey || '');
-  if (c && (c.loading || c.triedForItem === stamp)) return;
-  S.projOutsCache[key] = { loading: true, loaded: !!(c && c.loaded), outputs: (c && c.outputs) || [], error: '', triedForItem: c ? c.triedForItem : '' };
+  var retry = !!(opts && opts.retry);
+  if (c && c.loading) return;
+  // RC36 F3：同项目路径 + 同一数据版本已读过（成功或失败待重试）→ 稳定命中，不再重扫项目详情
+  if (!retry && c && c.ver === S.projOutsVer && (c.loaded || c.error)) return;
+  var reqVer = S.projOutsVer || 1;
+  S.projOutsFetches = (S.projOutsFetches || 0) + 1;
+  S.projOutsCache[key] = { loading: true, loaded: !!(c && c.loaded), outputs: (c && c.outputs) || [], error: '', ver: c ? c.ver : 0 };
+  // RC36 F2/F5 防抖：读取完成后仅当缓存内容相对发起时确有变化才重绘；重绘保留正在输入的备注草稿
+  // （避免打断外部备注同步 / 手动输入时的未保存内容）。
+  var beforeSig = JSON.stringify([!!(c && c.loading), !!(c && c.loaded), (c && c.error) || '', (c && c.outputs) || []]);
   var p = null;
   try { p = window.api.getProjectDetail(projPath); } catch (e) { p = null; }
   Promise.resolve(p).then(function(res){
@@ -847,19 +868,39 @@ function ensureProjectOutputs(projPath, itemKey){
       loaded: ok || !!prev.loaded,
       outputs: ok ? (res.detail.outputs || []) : (prev.outputs || []),
       error: ok ? '' : ((res && res.error) || '读取失败'),
-      triedForItem: stamp
+      ver: reqVer
     };
-    if (inspectorEngProjKey() === key) render();
+    var afterSig = JSON.stringify([false, !!(ok || prev.loaded), ok ? '' : ((res && res.error) || '读取失败'), ok ? (res.detail.outputs || []) : (prev.outputs || [])]);
+    if (inspectorEngProjKey() === key && afterSig !== beforeSig) renderPreservingDrafts();
   }).catch(function(e){
     var prev = S.projOutsCache[key] || {};
-    S.projOutsCache[key] = { loading: false, loaded: !!prev.loaded, outputs: prev.outputs || [], error: String(e && e.message || e), triedForItem: stamp };
-    if (inspectorEngProjKey() === key) render();
+    S.projOutsCache[key] = { loading: false, loaded: !!prev.loaded, outputs: prev.outputs || [], error: String((e && e.message) || e || '读取失败'), ver: reqVer };
+    if (inspectorEngProjKey() === key) renderPreservingDrafts();
   });
+}
+/* 只重绘并恢复备注草稿（用于相关产出后台读取完成）；期间旧输入框的 focusout 不算用户失焦。 */
+function renderPreservingDrafts(){
+  var draftNote = captureDraftEditor('note-edit');
+  var draftOut = captureDraftEditor('output-note-edit');
+  suppressNoteFocusSave = true;
+  try {
+    render();
+    if (draftNote) restoreDraftEditor(draftNote);
+    if (draftOut) restoreDraftEditor(draftOut);
+  } finally {
+    setTimeout(function(){ suppressNoteFocusSave = false; }, 0);
+  }
 }
 function maybeEnsureProjectOutputs(){
   var it = currentInspectorEngItem();
   if (!it || !it.projPath) return;
-  ensureProjectOutputs(it.projPath, it.key);
+  ensureProjectOutputs(it.projPath);
+}
+function retryRelatedOutputs(){
+  var it = currentInspectorEngItem();
+  if (!it || !it.projPath) return;
+  ensureProjectOutputs(it.projPath, { retry: true });
+  render();
 }
 function outStatusBadgeLabel(o){
   var s = (o && o.status) || '';
@@ -879,14 +920,16 @@ function outTypeInfo(o){
 function relatedOutputsFor(it){
   var key = normPathKey(it && it.projPath);
   var outputs = null;
-  var state = 'ready';
-  if (!key) return { state: 'ready', rows: [] };
+  var staleError = '';
+  if (!key) return { state: 'ready', rows: [], staleError: '' };
   if (S.detail && normPathKey(S.detail.path) === key && Array.isArray(S.detail.outputs)) {
     outputs = S.detail.outputs;
   } else {
     var c = S.projOutsCache[key];
-    if (!c || (c.loading && !c.loaded)) return { state: 'loading', rows: [] };
-    if (!c.loaded && c.error) return { state: 'ready', rows: [] };
+    if (!c || (c.loading && !c.loaded)) return { state: 'loading', rows: [], staleError: '' };
+    // RC36 F5：读取失败且没有可显示的旧数据 → 失败状态（可重试），与真实空态「暂无相关产出」区分
+    if (!c.loaded && c.error) return { state: 'error', error: c.error, rows: [], staleError: '' };
+    if (c.loaded && c.error) staleError = c.error; // 刷新失败：保留上次结果，同时提示并允许重试
     outputs = c.outputs || [];
   }
   var relWant = normRelKey(it.relPath);
@@ -908,18 +951,29 @@ function relatedOutputsFor(it){
     if (dm) return dm;
     return String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN');
   });
-  return { state: 'ready', rows: rows };
+  return { state: 'ready', rows: rows, staleError: staleError };
 }
 function relatedOutputsSectionHtml(it){
   var rel = relatedOutputsFor(it);
   var inner = '';
   if (rel.state === 'loading') {
     inner = '<div class="ro-loading">正在读取相关产出…</div>';
+  } else if (rel.state === 'error') {
+    inner = '<div class="ro-error" data-ro-error="1">' +
+      '<div class="ro-err-msg">' + ic('alert', 14) + '<span>读取相关产出失败：' + esc(rel.error || '未知错误') + '</span></div>' +
+      '<button class="btn ghost sm ro-retry" type="button" data-act="retry-related-outs" title="重新读取该项目的产出">' + ic('refresh', 13) + '重试</button>' +
+    '</div>';
   } else if (!rel.rows.length) {
     inner = '<div class="ro-empty">暂无相关产出</div>' +
       '<div class="ro-hint">到「产出」页把产出关联到这个工程后会出现在这里</div>';
   } else {
-    inner = '<div class="ro-list">' + rel.rows.map(function(o){
+    var stale = rel.staleError
+      ? '<div class="ro-stale" data-ro-stale="1">' +
+        '<span class="ro-stale-msg">' + ic('alert', 13) + '刷新失败：' + esc(rel.staleError) + '（显示上次结果）</span>' +
+        '<button class="btn ghost sm ro-retry" type="button" data-act="retry-related-outs" title="重新读取该项目的产出">' + ic('refresh', 13) + '重试</button>' +
+      '</div>'
+      : '';
+    inner = stale + '<div class="ro-list">' + rel.rows.map(function(o){
       var t = outTypeInfo(o);
       var st = outStatusBadgeLabel(o);
       return '<button class="ro-row" type="button" data-act="open-related-out" data-rproj="' + esc(it.projId) + '" data-key="' + esc(o.key) + '" title="切到所属项目「产出」页并选中「' + esc(o.name || '') + '」">' +
@@ -930,7 +984,8 @@ function relatedOutputsSectionHtml(it){
       '</button>';
     }).join('') + '</div>';
   }
-  var hint = rel.state === 'ready' && rel.rows.length ? rel.rows.length + ' 条 · 按修改时间' : '已确认关联';
+  var hint = rel.state === 'error' ? '读取失败'
+    : (rel.state === 'ready' && rel.rows.length ? rel.rows.length + ' 条 · 按修改时间' : '已确认关联');
   return '<section class="insp-outs" data-insp-outs="1">' +
     '<div class="field-h">相关产出<span class="hint">' + esc(hint) + '</span></div>' +
     inner +
@@ -1979,11 +2034,16 @@ function appearanceItemMatches(item, q){
   if (!q) return true;
   return (item.label + ' ' + (item.kw || '')).toLowerCase().indexOf(q) >= 0;
 }
-function appearanceHitKey(q){
+/* RC36 F1：搜索返回全部命中的外观子项（如「悬浮球」同时命中「悬浮球样式」与「显示悬浮球」两行）。 */
+function appearanceHitKeys(q){
   q = String(q || '').trim().toLowerCase();
-  if (!q) return '';
-  for (var i = 0; i < APPEARANCE_ITEMS.length; i++) if (appearanceItemMatches(APPEARANCE_ITEMS[i], q)) return APPEARANCE_ITEMS[i].key;
-  return '';
+  var out = [];
+  if (!q) return out;
+  for (var i = 0; i < APPEARANCE_ITEMS.length; i++) if (appearanceItemMatches(APPEARANCE_ITEMS[i], q)) out.push(APPEARANCE_ITEMS[i].key);
+  return out;
+}
+function appearanceRowHit(q, key){
+  return appearanceHitKeys(q).indexOf(key) >= 0 ? ' is-hit' : '';
 }
 function settingsMatches(def, q){
   if (!q) return true;
@@ -2026,7 +2086,7 @@ function segControl(key, steps, extra){
 }
 function setRowHtml(key, title, desc, ctl){
   var q = String(S.setQ || '').trim().toLowerCase();
-  var hit = q && appearanceHitKey(q) === key ? ' is-hit' : '';
+  var hit = appearanceRowHit(q, key);
   return '<div class="set-row' + hit + '" data-ui-row="' + esc(key) + '">' +
     '<div class="set-row-txt"><div class="set-row-title">' + highlightText(title, q) + '</div>' +
       '<div class="set-row-desc">' + esc(desc) + '</div></div>' +
@@ -2067,7 +2127,7 @@ function ballStyleRowHtml(){
   var cur = uiVal('ballStyle');
   if (!BALL_STYLE_STEPS.some(function(s){ return s.key === cur; })) cur = 'helper';
   var q = String(S.setQ || '').trim().toLowerCase();
-  var hit = q && appearanceHitKey(q) === 'ballStyle' ? ' is-hit' : '';
+  var hit = appearanceRowHit(q, 'ballStyle');
   var opts = BALL_STYLE_STEPS.map(function(step){
     var on = cur === step.key;
     var title = step.label + (step.desc ? '（' + step.desc + '）' : '');
@@ -2089,7 +2149,7 @@ function showBallRowHtml(){
     ? '悬浮球当前显示在桌面。关闭后隐藏悬浮球，仍可用全局快捷键唤起速记面板，面板收起后不再出现悬浮球；重新开启立即恢复并回到上次位置。'
     : '悬浮球当前已隐藏。全局快捷键仍可唤起速记面板，面板收起后不显示悬浮球；重新开启立即显示并回到上次位置。';
   var q = String(S.setQ || '').trim().toLowerCase();
-  var hit = q && appearanceHitKey(q) === 'showBall' ? ' is-hit' : '';
+  var hit = appearanceRowHit(q, 'showBall');
   return '<div class="set-row set-row-toggle' + hit + '" data-ui-row="showBall">' +
     '<div class="set-row-txt"><div class="set-row-title">' + highlightText(title, q) + '</div>' +
       '<div class="set-row-desc">' + esc(desc) + '</div></div>' +
@@ -2220,13 +2280,18 @@ function settingsView(){
     '</aside>' +
     '<main class="set-main" id="set-main">' + settingsPageInner(key, q) + '</main>';
 }
+/* RC36 F1：多命中时滚动到首个命中行，并在 1.8s 后清除全部命中高亮（包括悬浮球样式 + 显示悬浮球两行）。 */
 function applySettingsHitScroll(rootEl){
   if (!S.pendingHitScroll) return;
   S.pendingHitScroll = false;
-  var hit = rootEl && rootEl.querySelector('.set-row.is-hit');
-  if (!hit) return;
-  try { hit.scrollIntoView({ block:'center' }); } catch (e) {}
-  setTimeout(function(){ hit.classList.remove('is-hit'); }, 1800);
+  if (!rootEl) return;
+  var hits = rootEl.querySelectorAll('.set-row.is-hit');
+  if (!hits.length) return;
+  try { hits[0].scrollIntoView({ block:'center' }); } catch (e) {}
+  setTimeout(function(){
+    var live = document.querySelectorAll('#settings-shell .set-row.is-hit');
+    for (var i = 0; i < live.length; i++) live[i].classList.remove('is-hit');
+  }, 1800);
 }
 /* 搜索输入只更新导航与内容，保留输入节点本身（中文输入法组合与光标不被打断）。 */
 function updateSettingsContent(){
@@ -3393,9 +3458,12 @@ function renderInner(){
       }
     }
   }
+  /* RC36 F4：滚动定位只找真实列表行（最近改动 .rrow / 工程 .erow / 产出 .orow）。
+     旧选择器 main.querySelector('[aria-selected="true"]') 在详情页会先命中页签按钮（role=tab），
+     导致点击「相关产出」后目标产出行不会滚入可见区。 */
   if (S.scrollSel) {
-    var sel = main.querySelector('[aria-selected="true"]');
-    if (sel && sel.scrollIntoView) sel.scrollIntoView({ block:'nearest' });
+    var sel = main.querySelector('.rrow[aria-selected="true"], .erow[aria-selected="true"], .orow[aria-selected="true"]');
+    if (sel && sel.scrollIntoView) { try { sel.scrollIntoView({ block:'nearest' }); } catch (err) {} }
     S.scrollSel = false;
   }
   syncNotesWatchers();
@@ -3645,10 +3713,15 @@ function updateNotePreviewNode(key, value){
 }
 var externalRefreshBusy = false;
 var externalRefreshPending = false;
+var externalRefreshPendingPath = '';
 var externalRefreshTimer = null;
 var suppressNoteFocusSave = false;
-async function applyExternalNotesRefresh(quiet){
-  if (externalRefreshBusy) { externalRefreshPending = true; return; }
+async function applyExternalNotesRefresh(quiet, changedProjectPath){
+  if (externalRefreshBusy) {
+    if (changedProjectPath) externalRefreshPendingPath = String(changedProjectPath);
+    externalRefreshPending = true;
+    return;
+  }
   externalRefreshBusy = true;
   try {
     var oldSig = currentNotesSignature();
@@ -3656,6 +3729,8 @@ async function applyExternalNotesRefresh(quiet){
     if (!res || !res.ok || !res.state) return;
     var newState = res.state;
     var detailPath0 = S.detailPath;
+    var detailKey0 = normPathKey(detailPath0 || '');
+    var changedKey = normPathKey(changedProjectPath || '');
     var newDetail = null;
     if (detailPath0) {
       var dr = null;
@@ -3664,11 +3739,26 @@ async function applyExternalNotesRefresh(quiet){
       if (dr && dr.ok && dr.detail) newDetail = dr.detail;
     }
     var newSig = notesSignatureFrom(newState, newDetail || (detailPath0 ? S.detail : null));
-    if (newSig === oldSig) return;
+    var sigChanged = newSig !== oldSig;
+    /* RC36 F2：外部备注 / 台账变化 → 失效「相关产出」跨项目缓存并重新加载当前检查器工程：
+       - 签名变化（备注 / 标记 / 当前详情产出）：重绘；当前详情项目直接复用刷新后的 S.detail.outputs，
+         其它项目缓存不受影响（不整体提升版本）；
+       - notes:changed 带项目路径（最近改动选中工程的台账 / 备注被改）：只过期该项目；命中当前检查器则重绘重读；
+       - 无路径且签名未变（切回窗口 / 轮询等）：不失效缓存，保持既有惰性行为。 */
+    var inspItem = currentInspectorEngItem();
+    var inspKey = inspItem ? normPathKey(inspItem.projPath) : '';
+    var needRender = false;
+    if (sigChanged) {
+      needRender = true;
+    } else if (changedKey) {
+      if (changedKey !== detailKey0) invalidateProjOutsCache(changedProjectPath);
+      if (inspKey && inspKey === changedKey) needRender = true;
+    }
+    if (!sigChanged && !needRender) return;
     S.state = newState;
     if (newDetail) S.detail = newDetail;
     S.update = newState.update || S.update;
-    // 设置页 / 引导 / 改名输入中不重绘当前内容；S 已更新，返回或下次 render 即生效。
+    // 设置页 / 引导 / 改名输入中不重绘当前内容；S 已更新，返回或下次 render 即生效（缓存已过期，届时自动重读）。
     if (S.page === 'settings' || S.obOpen || S.renaming) return;
     var draftNote = captureDraftEditor('note-edit');
     var draftOut = captureDraftEditor('output-note-edit');
@@ -3691,7 +3781,7 @@ async function applyExternalNotesRefresh(quiet){
       if (draftOut) restoreDraftEditor(draftOut);
       if (noteConflict) {
         toast('备注刚在其他软件里更新过，已保留你正在输入的内容', true);
-      } else if (!quiet) {
+      } else if (!quiet && sigChanged) {
         toast('已自动同步最新备注');
       }
     } finally {
@@ -3702,13 +3792,20 @@ async function applyExternalNotesRefresh(quiet){
     externalRefreshBusy = false;
     if (externalRefreshPending) {
       externalRefreshPending = false;
-      setTimeout(function(){ applyExternalNotesRefresh(false); }, 120);
+      var pendPath = externalRefreshPendingPath;
+      externalRefreshPendingPath = '';
+      setTimeout(function(){ applyExternalNotesRefresh(false, pendPath); }, 120);
     }
   }
 }
-function scheduleExternalNotesRefresh(){
+function scheduleExternalNotesRefresh(projectPath){
+  if (projectPath) externalRefreshPendingPath = String(projectPath);
   clearTimeout(externalRefreshTimer);
-  externalRefreshTimer = setTimeout(function(){ applyExternalNotesRefresh(false); }, 150);
+  externalRefreshTimer = setTimeout(function(){
+    var p = externalRefreshPendingPath;
+    externalRefreshPendingPath = '';
+    applyExternalNotesRefresh(false, p);
+  }, 150);
 }
 /* RC30 Phase A：打开项目详情默认只查看，不再隐式设为当前激活项目。
    只有显式「设为当前项目」按钮（setActiveFromUi）、新建项目后的明确进入（opts.activate）才写盘切换；
@@ -4521,6 +4618,7 @@ document.addEventListener('click', async function(e){
     if (a === 'detail-filters-clear') { detailFiltersClear(); S.focusKey = ['detail-empty-filters-clear', 'detail-kind-all']; render(); return; }
     if (a === 'open-file') { openFile(act.dataset.key); return; }
     if (a === 'open-related-out') { await openRelatedOutput(act.dataset.rproj || '', act.dataset.key || '', act.dataset.outfull || ''); return; }
+    if (a === 'retry-related-outs') { retryRelatedOutputs(); return; }
     if (a === 'open-source') {
       if (!act.dataset.path) return;
       var osr = await window.api.openFile(act.dataset.path);
@@ -5197,6 +5295,30 @@ window.__pst = {
   selectedKey: function(){ return S.selected; },
   detailSelectedKey: function(){ return S.detailSel; },
   outputSelectedKey: function(){ return S.outSel; },
+  /* RC36 F4：详情页产出列表滚动定位（目标行是否真正滚入 .pagebody 可见区并选中高亮） */
+  outputScrollInfo: function(){
+    var page = document.querySelector('.page-detail');
+    var sc = page ? page.querySelector('.pagebody') : null;
+    var row = page ? page.querySelector('.orow[aria-selected="true"]') : null;
+    var tab = page ? page.querySelector('.secbar [role="tab"][aria-selected="true"]') : null;
+    var rr = row ? row.getBoundingClientRect() : null;
+    var sr = sc ? sc.getBoundingClientRect() : null;
+    return {
+      scrollTop: sc ? Math.round(sc.scrollTop) : 0,
+      scrollHeight: sc ? sc.scrollHeight : 0,
+      clientHeight: sc ? sc.clientHeight : 0,
+      rowSel: row ? (row.dataset.key || '') : '',
+      rowCount: page ? page.querySelectorAll('.orow').length : 0,
+      rowTop: rr ? Math.round(rr.top) : 0,
+      rowBottom: rr ? Math.round(rr.bottom) : 0,
+      scTop: sr ? Math.round(sr.top) : 0,
+      scBottom: sr ? Math.round(sr.bottom) : 0,
+      rowVisible: !!(rr && sr && rr.height > 0 && rr.top >= sr.top - 1 && rr.bottom <= sr.bottom + 1),
+      rowBg: row ? getComputedStyle(row).backgroundColor : '',
+      rowOutline: row ? getComputedStyle(row).outlineStyle : '',
+      selectedTab: tab ? (tab.dataset.dv || '') : ''
+    };
+  },
   detailEngKeys: function(){ return ((S.detail && S.detail.eng) || []).map(function(e){ return { key:e.key, mark:e.mark, kind:e.kind }; }); },
   detailOutputKeys: function(){
     return ((S.detail && S.detail.outputs) || []).map(function(o){
@@ -5320,8 +5442,6 @@ window.__pst = {
       hasMark: !!mark,
       markClass: cls,
       tone: tm ? tm[0] : '',
-      hasAvatar: !!el.querySelector('.avatar'),
-      avatarCount: document.querySelectorAll('#inspector .avatar').length,
       markW: mr ? Math.round(mr.width) : 0,
       markH: mr ? Math.round(mr.height) : 0,
       markBg: mark ? getComputedStyle(mark).backgroundColor : '',
@@ -5369,6 +5489,11 @@ window.__pst = {
     var empty = sec.querySelector('.ro-empty');
     var hintEl = sec.querySelector('.ro-hint');
     var loading = sec.querySelector('.ro-loading');
+    var errEl = sec.querySelector('.ro-error');
+    var staleEl = sec.querySelector('.ro-stale');
+    var errMsg = sec.querySelector('.ro-err-msg');
+    var retryBtn = sec.querySelector('[data-act="retry-related-outs"]');
+    var uiState = loading ? 'loading' : (errEl ? 'error' : (empty ? 'empty' : (staleEl ? 'stale' : 'ready')));
     return {
       present: true,
       inspector: String(insp.getAttribute('aria-label') || ''),
@@ -5376,12 +5501,33 @@ window.__pst = {
       afterKv: afterKv,
       fieldLabel: head && head.childNodes[0] ? String(head.childNodes[0].textContent || '').trim() : '',
       hintText: hint ? hint.textContent.trim() : '',
+      uiState: uiState,
       loadingText: loading ? loading.textContent.trim() : '',
+      errorText: errMsg ? errMsg.textContent.trim() : '',
+      staleText: staleEl ? staleEl.textContent.trim() : '',
+      hasRetry: !!retryBtn,
+      retryAct: retryBtn ? (retryBtn.dataset.act || '') : '',
       emptyText: empty ? empty.textContent.trim() : '',
       emptyHint: hintEl ? hintEl.textContent.trim() : '',
       listCount: sec.querySelectorAll('.ro-list').length,
       rows: rows,
-      markCount: sec.querySelectorAll('.pmark, .avatar').length
+      markCount: sec.querySelectorAll('.pmark').length
+    };
+  },
+  /* RC36：相关产出跨项目缓存 / 数据版本 / 请求次数（F2/F3/F5 回归钩子） */
+  relatedOutsDebug: function(){
+    var cache = {};
+    Object.keys(S.projOutsCache || {}).forEach(function(k){
+      var c = S.projOutsCache[k] || {};
+      cache[k] = { loading: !!c.loading, loaded: !!c.loaded, error: c.error || '', ver: c.ver || 0, outputs: (c.outputs || []).length };
+    });
+    return {
+      fetches: S.projOutsFetches || 0,
+      ver: S.projOutsVer || 1,
+      inspProj: inspectorEngProjKey(),
+      detailProj: normPathKey(S.detail ? S.detail.path : ''),
+      page: S.page,
+      cache: cache
     };
   },
   projectListOutInfo: function(){
@@ -5677,8 +5823,7 @@ window.__pst = {
     };
     return {
       list: Array.prototype.map.call(document.querySelectorAll('.page[data-page="all"] .wrow .ptile'), info),
-      cards: Array.prototype.map.call(document.querySelectorAll('.page[data-page="all"] .wcard .ptile'), info),
-      legacyAvatars: document.querySelectorAll('.page[data-page="all"] .avatar').length
+      cards: Array.prototype.map.call(document.querySelectorAll('.page[data-page="all"] .wcard .ptile'), info)
     };
   },
   /* RC23：全部项目列表的项目几何标识（w-mark，替代 RC22 字母牌断言）。 */
@@ -5705,8 +5850,7 @@ window.__pst = {
     return {
       list: Array.prototype.map.call(document.querySelectorAll('.page[data-page="all"] .wrow .pmark'), info),
       cards: Array.prototype.map.call(document.querySelectorAll('.page[data-page="all"] .wcard .pmark'), info),
-      legacyTiles: document.querySelectorAll('.page[data-page="all"] .ptile').length,
-      legacyAvatars: document.querySelectorAll('.page[data-page="all"] .avatar').length
+      legacyTiles: document.querySelectorAll('.page[data-page="all"] .ptile').length
     };
   },
   softwareIconsInfo: function(){
@@ -6729,6 +6873,9 @@ window.__pst = {
     });
   },
   settingsHitRow: function(){ var el = document.querySelector('#settings-shell .set-row.is-hit'); return el ? el.dataset.uiRow : ''; },
+  settingsHitRows: function(){
+    return Array.prototype.map.call(document.querySelectorAll('#settings-shell .set-row.is-hit'), function(el){ return el.dataset.uiRow || ''; });
+  },
   settingsHitInView: function(){
     var el = document.querySelector('#settings-shell .set-row.is-hit');
     var m = document.querySelector('#settings-shell .set-main');
@@ -6941,7 +7088,10 @@ function applyActiveChangedFromQuicknote(payload){
    ===================================================================== */
 if (window.api && typeof window.api.onNotesChanged === 'function') {
   try {
-    window.api.onNotesChanged(function(){ if (S.state) scheduleExternalNotesRefresh(); });
+    window.api.onNotesChanged(function(payload){
+      if (!S.state) return;
+      scheduleExternalNotesRefresh(payload && payload.projectPath ? String(payload.projectPath) : '');
+    });
   } catch (e) {}
 }
 if (window.api && typeof window.api.onQuicknoteNavigate === 'function') {

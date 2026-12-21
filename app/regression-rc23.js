@@ -502,19 +502,25 @@ async function runRegression(ctx) {
         '外观页 13 项设置齐全且顺序正确', rowKeys.join(' | '));
       check((await js('window.__pst.settingsContentWidth()')) === 760, '设置内容宽度 760', await js('window.__pst.settingsContentWidth()'));
 
-      // 搜索「悬浮球」直达外观并高亮悬浮球样式行（6 个可视选项）
+      // 搜索「悬浮球」直达外观页，同时高亮「悬浮球样式」与「显示悬浮球」两行，并自动滚动到首行（6 个可视选项）
       await js('(function(){var e=document.getElementById("set-search");e.value="悬浮球";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
       await sleep(320);
-      const ballSearch = await js('(function(){var appNav=document.querySelector(\'#settings-shell .setnav-i[data-set="appearance"]\');var opts=document.querySelectorAll(\'#settings-shell .bs-opt\');return {title:window.__pst.settingsTitle(), hitRow:window.__pst.settingsHitRow(), appVisible:!!appNav&&!appNav.classList.contains("set-item-hidden"), opts:opts.length, previews:document.querySelectorAll(\'#settings-shell .bs-opt .bs-ball\').length, marks:window.__pst.settingsPanelMarkCount()};})()');
-      check(ballSearch.title === '外观' && ballSearch.hitRow === 'ballStyle' && ballSearch.appVisible === true && ballSearch.opts === 6 && ballSearch.previews === 6 && ballSearch.marks > 0,
-        '设置搜索「悬浮球」命中外观页并高亮悬浮球样式（6 个选项 + 预览球）', JSON.stringify(ballSearch));
-      // RC36：搜索「显示悬浮球」命中新增的显示开关行
+      const ballSearch = await js('(function(){var appNav=document.querySelector(\'#settings-shell .setnav-i[data-set="appearance"]\');var opts=document.querySelectorAll(\'#settings-shell .bs-opt\');return {title:window.__pst.settingsTitle(), hitRow:window.__pst.settingsHitRow(), hitRows:window.__pst.settingsHitRows(), hitCount:document.querySelectorAll(\'#settings-shell .set-row.is-hit\').length, hitInView:window.__pst.settingsHitInView(), appVisible:!!appNav&&!appNav.classList.contains("set-item-hidden"), opts:opts.length, previews:document.querySelectorAll(\'#settings-shell .bs-opt .bs-ball\').length, marks:window.__pst.settingsPanelMarkCount()};})()');
+      check(ballSearch.title === '外观' && ballSearch.hitRow === 'ballStyle' && ballSearch.hitRows.join('/') === 'ballStyle/showBall' && ballSearch.hitCount === 2 &&
+        ballSearch.hitInView === true && ballSearch.appVisible === true && ballSearch.opts === 6 && ballSearch.previews === 6 && ballSearch.marks > 0,
+        '设置搜索「悬浮球」命中外观页并同时高亮悬浮球样式与显示悬浮球两行（自动滚动到首行；6 个选项 + 预览球）', JSON.stringify(ballSearch));
+      // RC36：搜索「显示悬浮球」只命中新增的显示开关行
       await js('(function(){var e=document.getElementById("set-search");e.value="显示悬浮球";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
       await sleep(320);
-      const showBallSearch = await js('(function(){var appNav=document.querySelector(\'#settings-shell .setnav-i[data-set="appearance"]\');var row=document.querySelector(\'#settings-shell .set-row[data-ui-row="showBall"]\');var tg=row?row.querySelector(\'.toggle[data-ui="showBall"]\'):null;return {title:window.__pst.settingsTitle(), hitRow:window.__pst.settingsHitRow(), appVisible:!!appNav&&!appNav.classList.contains("set-item-hidden"), rowText:row?row.textContent:"", hasToggle:!!tg, checked:tg?tg.getAttribute("aria-checked"):"", val:tg?tg.dataset.val:"", marks:window.__pst.settingsPanelMarkCount()};})()');
-      check(showBallSearch.title === '外观' && showBallSearch.hitRow === 'showBall' && showBallSearch.appVisible === true &&
+      const showBallSearch = await js('(function(){var appNav=document.querySelector(\'#settings-shell .setnav-i[data-set="appearance"]\');var row=document.querySelector(\'#settings-shell .set-row[data-ui-row="showBall"]\');var tg=row?row.querySelector(\'.toggle[data-ui="showBall"]\'):null;return {title:window.__pst.settingsTitle(), hitRow:window.__pst.settingsHitRow(), hitRows:window.__pst.settingsHitRows(), appVisible:!!appNav&&!appNav.classList.contains("set-item-hidden"), rowText:row?row.textContent:"", hasToggle:!!tg, checked:tg?tg.getAttribute("aria-checked"):"", val:tg?tg.dataset.val:"", marks:window.__pst.settingsPanelMarkCount()};})()');
+      check(showBallSearch.title === '外观' && showBallSearch.hitRow === 'showBall' && showBallSearch.hitRows.join('/') === 'showBall' && showBallSearch.appVisible === true &&
         showBallSearch.rowText.indexOf('显示悬浮球') >= 0 && showBallSearch.hasToggle === true && showBallSearch.checked === 'true' && showBallSearch.val === 'false' && showBallSearch.marks > 0,
         '设置搜索「显示悬浮球」命中外观页并高亮显示悬浮球开关（默认开启）', JSON.stringify(showBallSearch));
+      // RC36 F1：命中高亮 1.8s 后清除（多命中两行一并清除）
+      await sleep(2000);
+      const hitClearedRows = await js('window.__pst.settingsHitRows()');
+      check(hitClearedRows.length === 0 && (await js('document.querySelectorAll(\'#settings-shell .set-row.is-hit\').length')) === 0,
+        '搜索命中高亮 1.8s 后全部清除（悬浮球样式 + 显示悬浮球两行）', JSON.stringify(hitClearedRows));
       await js('(function(){var e=document.getElementById("set-search");e.value="";e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
       await sleep(300);
 
@@ -758,10 +764,11 @@ async function runRegression(ctx) {
         rcAll.defaults.right >= rcAll.toolbarRect.right - 26 && rcAll.search.left > rcAll.toolbarRect.left + (rcAll.toolbarRect.width / 2),
         '搜索与默认值在右侧、默认值最右', JSON.stringify({ search: rcAll && rcAll.search, def: rcAll && rcAll.defaults, bar: rcAll && rcAll.toolbarRect }));
       const tilesList = await js('window.__pst.projectMarksInfo()');
-      check(!!tilesList && tilesList.list.length > 0 && tilesList.legacyTiles === 0 && tilesList.legacyAvatars === 0 &&
+      const legacyAvatarNodes = await js('document.querySelectorAll(".avatar").length');
+      check(!!tilesList && tilesList.list.length > 0 && tilesList.legacyTiles === 0 && legacyAvatarNodes === 0 &&
         tilesList.list.every(t => t.w === 28 && t.h === 28 && t.radius >= 6 && t.motif),
-        '全部项目列表：28px 项目几何标识、无字母牌 / 旧头像',
-        JSON.stringify(tilesList && { n: tilesList.list.length, tiles: tilesList.legacyTiles, legacy: tilesList.legacyAvatars, first: tilesList.list[0] }));
+        '全部项目列表：28px 项目几何标识、无字母牌 / 首字头像',
+        JSON.stringify(tilesList && { n: tilesList.list.length, tiles: tilesList.legacyTiles, avatarNodes: legacyAvatarNodes, first: tilesList.list[0] }));
       check(!!tilesList && new Set(tilesList.list.map(t => t.tone)).size >= 2,
         '项目标识按客户取色（≥2 种色调）', JSON.stringify(tilesList && Array.from(new Set(tilesList.list.map(t => t.tone)))));
       const toneByClient = {};
@@ -2460,7 +2467,7 @@ async function runRegression(ctx) {
         'AE 相关产出：仅已确认关联（自动 + 手动），同路径重复记录合并为 1 条，与产出列表口径一致，未关联 / 已删 / 过期 pending 不列出',
         JSON.stringify({ names: kAeInfo.rows.map(r => r.name), status: kAeInfo.rows.map(r => r.status) }));
       check(!!kAeProj && kAeProj.hasMark && /\bpmark\b/.test(kAeProj.markClass) && /insp-proj-mark/.test(kAeProj.markClass) && /^tone-/.test(kAeProj.tone) &&
-        !kAeProj.hasAvatar && kAeProj.avatarCount === 0 && kAeProj.hasMotif && kAeProj.markW === 20 && kAeProj.markH === 20 &&
+        kAeProj.hasMotif && kAeProj.markW === 20 && kAeProj.markH === 20 &&
         kAeProj.text === '台账标准' && kAeProj.hasNameSpan && kAeProj.insideHead && kAeProj.visible && kAeProj.arrowCount >= 1 &&
         !!kAeProj.headSig && kAeProj.sig === kAeProj.headSig,
         '工程检查器「所属项目」改用客户色块 + 固定母题（与详情页头同色同母题、20px），不再用首字头像',
@@ -2493,10 +2500,22 @@ async function runRegression(ctx) {
       await apply({ page: 'detail', detailPath: p101, detailView: 'eng', detailSelected: kAeKey });
       check(await kWaitRows(kAeExp.length), '再次选中 AE 工程（同项目点击前）');
       const kFinalOutKey = fullIn(p101, rels.finalRel);
+      /* RC36 F4：把窗口压到最小高度 720，使产出列表必然可滚动，再点最底部（最早修改）的终稿相关产出 */
+      const kOrigSize = win.getContentSize();
+      win.setContentSize(1280, 720);
+      await sleep(340);
       check(await kClickRelRow(kFinalOutKey), '点击相关产出「星河汽车_VF_1080p.mp4」');
       check(await waitJs('window.__pst.pageName()==="detail" && window.__pst.detailSelectedKey()===null && window.__pst.outputSelectedKey()===' + JSON.stringify(kFinalOutKey) + ' && !!window.__pst.outputInspectorInfo() && window.__pst.outputInspectorInfo().title==="星河汽车_VF_1080p.mp4"', 10000),
         '点击相关产出：切到项目详情「产出」页签、选中该产出并打开产出检查器（复用现有选中逻辑）');
-      await sleep(260);
+      await sleep(200);
+      const kScrollInfo = await js('window.__pst.outputScrollInfo()');
+      check(kScrollInfo.rowSel === kFinalOutKey && kScrollInfo.selectedTab === 'out' && kScrollInfo.rowVisible === true &&
+        kScrollInfo.scrollHeight > kScrollInfo.clientHeight + 2 && kScrollInfo.scrollTop > 0 && kScrollInfo.rowCount >= 6 &&
+        kScrollInfo.rowBg && kScrollInfo.rowBg !== 'rgba(0, 0, 0, 0)' && kScrollInfo.rowOutline !== 'none',
+        '点击相关产出后目标产出行确实滚入可见区并选中高亮（滚动定位命中产出行而非页签）',
+        JSON.stringify(kScrollInfo));
+      win.setContentSize(kOrigSize[0], kOrigSize[1]);
+      await sleep(380);
       const kClickState = await js('(function(){var el=document.getElementById("inspector");var tab=document.querySelector(".page-detail .secbar [data-dv=\\"out\\"]");var row=document.querySelector(".page-detail .orow[aria-selected=\\"true\\"]");var cat=document.querySelector(".page-detail [data-ocat].is-on");var q=document.querySelector(\'[data-q="detail"]\');return {tab:tab?tab.getAttribute("aria-selected"):"",rowSel:row?row.dataset.key:"",cat:cat?cat.dataset.ocat:"",outRows:document.querySelectorAll(".page-detail .orow").length,inspLabel:el?el.getAttribute("aria-label"):"",q:q?q.value:"",sel:window.__pst.outputSelectedKey(),detail:window.__pst.detailPathValue()};})()');
       const kClickOutInfo = await js('window.__pst.outputInspectorInfo()');
       const kClickProj = await js('window.__pst.inspProjInfo()');
@@ -2507,7 +2526,7 @@ async function runRegression(ctx) {
         kClickRel.present === false,
         '点击后：产出页签选中、产出行选中、产出检查器打开；相关产出区块只在工程检查器出现', JSON.stringify(kClickState));
       check(!!kClickProj && kClickProj.hasMark && /insp-proj-mark/.test(kClickProj.markClass) && kClickProj.tone === kAeProj.tone && kClickProj.sig === kAeProj.sig &&
-        kClickProj.sig === kClickProj.headSig && kClickProj.avatarCount === 0 && !kClickProj.hasAvatar && kClickProj.text === '台账标准' && kClickProj.markW === 20 && kClickProj.markH === 20,
+        kClickProj.sig === kClickProj.headSig && kClickProj.text === '台账标准' && kClickProj.markW === 20 && kClickProj.markH === 20,
         '产出检查器「所属项目」同为客户色块 + 固定母题（与详情页头 / 工程检查器一致，无首字头像）',
         JSON.stringify({ cls: kClickProj && kClickProj.markClass, tone: kClickProj && kClickProj.tone, sameAsHead: !!(kClickProj && kClickProj.sig === kClickProj.headSig) }));
       await shot('rc36-out-insp-proj-light.png');
@@ -2531,7 +2550,7 @@ async function runRegression(ctx) {
       const kDarkOutProj = await js('window.__pst.inspProjInfo()');
       const kDarkOutRel = await kRelInfo();
       check(!!kDarkOutProj && kDarkOutProj.hasMark && /insp-proj-mark/.test(kDarkOutProj.markClass) && kDarkOutProj.sig === kAeProj.sig &&
-        kDarkOutProj.markBg === kDarkProj.markBg && kDarkOutProj.avatarCount === 0 && kDarkOutProj.markW === 20 && kDarkOutProj.markH === 20 &&
+        kDarkOutProj.markBg === kDarkProj.markBg && kDarkOutProj.markW === 20 && kDarkOutProj.markH === 20 &&
         kDarkOutProj.text === '台账标准' && kDarkOutRel.present === false,
         '深色主题产出检查器所属项目色块与工程检查器一致', JSON.stringify({ cls: kDarkOutProj && kDarkOutProj.markClass, bg: kDarkOutProj && kDarkOutProj.markBg }));
       await shot('rc36-out-insp-proj-dark.png');
@@ -2540,6 +2559,47 @@ async function runRegression(ctx) {
 
       const kP102Outs = ((await detailOf(p102)) || {}).outputs || [];
       const kP102Exp = kExpRel(kP102Outs, rels.sAeRel);
+      const kP102EngKey = fullIn(p102, rels.sAeRel);
+      const kNormPath = x => String(x || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+      const kClickInspBtn = act => js('(function(){var b=document.querySelector(\'#inspector [data-act="' + act + '"]\');if(!b)return false;b.click();return true;})()');
+
+      /* K5b. RC36 F5：相关产出加载失败 → 独立失败状态（错误信息 + 重试），与「暂无相关产出」空态区分 */
+      const kDbgBeforeErr = await js('window.__pst.relatedOutsDebug()');
+      const kP102Bak = p102 + '_tmp_fail';
+      fs.renameSync(p102, kP102Bak);
+      let kErrInfo = null;
+      let kErrApplyThrown = '';
+      try {
+        kErrInfo = await js('(async function(){ try { await window.__pst.apply(' + JSON.stringify({ page: 'recent', select: kP102EngKey }) + '); } catch(e) {} var r=window.__pst.inspRelatedInfo(); for (var i=0;i<80 && !(r && r.uiState==="error"); i++){ await new Promise(function(res){ requestAnimationFrame(res); }); r=window.__pst.inspRelatedInfo(); } return r; })()');
+      } catch (e) { kErrApplyThrown = String(e && e.message || e); } finally {
+        fs.renameSync(kP102Bak, p102);
+      }
+      const kErrDbg = await js('window.__pst.relatedOutsDebug()');
+      const kErrCache = kErrDbg.cache[kNormPath(p102)] || {};
+      check(!kErrApplyThrown && !!kErrInfo && kErrInfo.present === true && kErrInfo.inspector === '工程检查器' && kErrInfo.uiState === 'error' &&
+        kErrInfo.afterKv === true && kErrInfo.fieldLabel === '相关产出' && kErrInfo.hintText === '读取失败' &&
+        kErrInfo.errorText.indexOf('读取相关产出失败') >= 0 && kErrInfo.errorText.indexOf('项目文件夹不存在') >= 0 &&
+        kErrInfo.hasRetry === true && kErrInfo.retryAct === 'retry-related-outs' &&
+        kErrInfo.emptyText === '' && kErrInfo.emptyHint === '' && kErrInfo.listCount === 0 && kErrInfo.rows.length === 0 &&
+        kErrDbg.fetches === kDbgBeforeErr.fetches + 1 && kErrCache.loaded === false && kErrCache.ver === kErrDbg.ver && !!kErrCache.error &&
+        kErrDbg.inspProj === kNormPath(p102) && kErrDbg.detailProj === kNormPath(p101),
+        '相关产出读取失败显示失败状态（错误信息 + 重试按钮），不显示「暂无相关产出」空态',
+        JSON.stringify({ state: kErrInfo && kErrInfo.uiState, err: kErrInfo && kErrInfo.errorText, retry: kErrInfo && kErrInfo.hasRetry, fetches: kErrDbg.fetches, thrown: kErrApplyThrown }));
+      await shot('rc36-eng-insp-related-error-light.png');
+      await sleep(620);
+      const kErrDbg2 = await js('window.__pst.relatedOutsDebug()');
+      check(kErrDbg2.fetches === kErrDbg.fetches && (await kRelInfo()).uiState === 'error',
+        '相关产出失败状态不自动循环重读（等待 620ms 请求数不变）', kErrDbg2.fetches + ' vs ' + kErrDbg.fetches);
+      check(await kClickInspBtn('retry-related-outs'), '相关产出失败状态可点击「重试」');
+      check(await kWaitRows(kP102Exp.length), '重试后相关产出加载成功', '期望 ' + kP102Exp.length + ' 条');
+      const kRetryInfo = await kRelInfo();
+      const kRetryDbg = await js('window.__pst.relatedOutsDebug()');
+      const kRetryCache = kRetryDbg.cache[kNormPath(p102)] || {};
+      check(kCheckRows(kRetryInfo, kP102Exp, 'P102') && kRetryInfo.uiState === 'ready' && kRetryInfo.hasRetry === false &&
+        kRetryInfo.errorText === '' && kRetryInfo.hintText === '1 条 · 按修改时间' &&
+        kRetryDbg.fetches === kErrDbg.fetches + 1 && kRetryCache.loaded === true && kRetryCache.error === '' && kRetryCache.ver === kRetryDbg.ver,
+        '重试后恢复：文件名 + 视频图标 + 已交付，错误提示消失且缓存回到当前数据版本',
+        JSON.stringify({ state: kRetryInfo.uiState, rows: kRetryInfo.rows.map(r => r.name + '|' + r.status), fetches: kRetryDbg.fetches }));
       await apply({ page: 'recent', select: fullIn(p102, rels.sAeRel) });
       check(await waitJs('(function(){var r=window.__pst.inspRelatedInfo();return !!(r&&r.present&&r.inspector==="工程检查器"&&r.rows&&r.rows.length===' + kP102Exp.length + ');})()', 10000),
         '最近改动选中 P102 工程：跨项目懒加载相关产出', '期望 ' + kP102Exp.length + ' 条');
@@ -2549,8 +2609,8 @@ async function runRegression(ctx) {
         kRecInfo.hintText === '1 条 · 按修改时间' && kRecInfo.afterKv && kRecInfo.inBody,
         '跨项目（最近改动）工程检查器同样显示相关产出：文件名 + 视频图标 + 已交付状态',
         JSON.stringify(kRecInfo.rows.map(r => r.name + '|' + r.icLabel + '|' + r.status)));
-      check(!!kRecProj && kRecProj.hasMark && /insp-proj-mark/.test(kRecProj.markClass) && kRecProj.hasMotif && kRecProj.avatarCount === 0 &&
-        !kRecProj.hasAvatar && kRecProj.markW === 20 && kRecProj.markH === 20 && kRecProj.text === '台账简洁' && kRecProj.hasNameSpan &&
+      check(!!kRecProj && kRecProj.hasMark && /insp-proj-mark/.test(kRecProj.markClass) && kRecProj.hasMotif &&
+        kRecProj.markW === 20 && kRecProj.markH === 20 && kRecProj.text === '台账简洁' && kRecProj.hasNameSpan &&
         kRecProj.insideHead && kRecProj.visible && !!kRecProj.rowSig && kRecProj.sig === kRecProj.rowSig,
         '最近改动工程检查器「所属项目」色块与列表行同色同母题', JSON.stringify({ cls: kRecProj && kRecProj.markClass, row: !!(kRecProj && kRecProj.rowSig) }));
       await shot('rc36-recent-p102-related-light.png');
@@ -2566,7 +2626,7 @@ async function runRegression(ctx) {
         kCrossState.outRows === 1 && kCrossState.sel === kP102OutKey && kCrossState.engSel === null &&
         !!kCrossOut && kCrossOut.title === '品牌片头_1220.mp4' && kCrossOut.sourceName === '品牌片头' && kCrossOut.sourceMode === '自动关联' && kCrossOut.statusValue === 'delivered',
         '跨项目点击：详情切到 P102、产出页签选中该产出并打开产出检查器', JSON.stringify(kCrossState));
-      check(!!kCrossProj && kCrossProj.hasMark && /insp-proj-mark/.test(kCrossProj.markClass) && kCrossProj.text === '台账简洁' && kCrossProj.avatarCount === 0 &&
+      check(!!kCrossProj && kCrossProj.hasMark && /insp-proj-mark/.test(kCrossProj.markClass) && kCrossProj.text === '台账简洁' &&
         kCrossProj.markW === 20 && kCrossProj.markH === 20 && kCrossProj.sig === kCrossProj.headSig && kCrossProj.sig === kRecProj.sig,
         '跨项目打开后产出检查器「所属项目」与 P102 页头 / 最近改动行同色同母题', JSON.stringify({ cls: kCrossProj && kCrossProj.markClass }));
       await shot('rc36-cross-open-output-light.png');
@@ -2585,6 +2645,77 @@ async function runRegression(ctx) {
       const kRecList = await js('window.__pst.projectListOutInfo()');
       check(kRecList.recentCount > 0 && kRecList.recentTextHits === 0 && kRecList.recentBadgeHits === 0,
         '最近改动列表行不加产出数量标记', kRecList.recentCount + ' 行');
+
+      /* K8. RC36 F3：相关产出缓存按「项目路径 + 数据版本」稳定命中 —— 同项目切换选中项不重复读取项目详情 */
+      const kRecentItems = [];
+      for (const g of await js('window.__pst.stateRecent()')) for (const it of g.items) kRecentItems.push(it);
+      const kP101AeRecent = kRecentItems.filter(it => it.projId === 'P101' && normRel(it.relPath) === normRel(rels.aeRel))[0] || null;
+      const kP101C4dRecent = kRecentItems.filter(it => it.projId === 'P101' && normRel(it.relPath) === normRel(rels.c4dRel))[0] || null;
+      check(!!kP101AeRecent && !!kP101C4dRecent && kP101AeRecent.key !== kP101C4dRecent.key,
+        '最近改动包含 P101 的多个工程（可切换同一项目选中项）', JSON.stringify({ ae: kP101AeRecent && kP101AeRecent.key, c4d: kP101C4dRecent && kP101C4dRecent.key }));
+      await apply({ page: 'detail', detailPath: p102, detailView: 'eng', detailSelected: kP102EngKey });
+      check(await waitJs('window.__pst.pageName()==="detail" && window.__pst.detailPathValue()===' + JSON.stringify(p102) + '', 8000),
+        '缓存稳定性测试：详情切到 P102（P101 走跨项目缓存）');
+      await apply({ page: 'recent', select: kP101AeRecent.key });
+      check(await waitJs('(function(){var r=window.__pst.inspRelatedInfo();return !!(r&&r.present&&r.inspector==="工程检查器"&&r.rows&&r.rows.length===' + kAeExp.length + ');})()', 10000),
+        '跨项目选中 P101 AE 工程：相关产出就绪', '期望 ' + kAeExp.length + ' 条');
+      const kDbg1 = await js('window.__pst.relatedOutsDebug()');
+      const kAeRecInfo = await kRelInfo();
+      check(kDbg1.page === 'recent' && kDbg1.detailProj === kNormPath(p102) && kDbg1.inspProj === kNormPath(p101) &&
+        kCheckRows(kAeRecInfo, kAeExp, 'P101') &&
+        (kDbg1.cache[kNormPath(p101)] || {}).loaded === true && (kDbg1.cache[kNormPath(p101)] || {}).ver === kDbg1.ver,
+        '跨项目选中 P101 工程：相关产出走项目缓存（已读且版本 = 当前数据版本）',
+        JSON.stringify({ fetches: kDbg1.fetches, ver: kDbg1.ver, cache: kDbg1.cache[kNormPath(p101)] }));
+      await apply({ page: 'recent', select: kP101C4dRecent.key });
+      check(await waitJs('(function(){var r=window.__pst.inspRelatedInfo();return !!(r&&r.present&&r.inspector==="工程检查器"&&r.rows&&r.rows.length===' + kC4dExp.length + ');})()', 10000),
+        '同项目切换选中项到 P101 C4D 工程：相关产出就绪', '期望 ' + kC4dExp.length + ' 条');
+      const kDbg2 = await js('window.__pst.relatedOutsDebug()');
+      const kC4dRecInfo = await kRelInfo();
+      check(kDbg2.fetches === kDbg1.fetches && kDbg2.inspProj === kNormPath(p101) && kCheckRows(kC4dRecInfo, kC4dExp, 'P101'),
+        '同项目切换选中项命中缓存：不重复读取项目详情（请求数不变），列表按新工程重算',
+        JSON.stringify({ before: kDbg1.fetches, after: kDbg2.fetches, rows: kC4dRecInfo.rows.map(r => r.name) }));
+      await apply({ page: 'recent', select: kP101AeRecent.key });
+      check(await waitJs('(function(){var r=window.__pst.inspRelatedInfo();return !!(r&&r.present&&r.inspector==="工程检查器"&&r.rows&&r.rows.length===' + kAeExp.length + ');})()', 10000),
+        '同项目切回 P101 AE 工程：相关产出就绪');
+      const kDbg3 = await js('window.__pst.relatedOutsDebug()');
+      check(kDbg3.fetches === kDbg2.fetches && kCheckRows(await kRelInfo(), kAeExp, 'P101'),
+        '同项目多次切换始终复用缓存（无额外项目详情读取）', JSON.stringify({ before: kDbg2.fetches, after: kDbg3.fetches }));
+
+      /* K9. RC36 F2：外部台账变化（notes:changed）→ 只失效被改项目的跨项目相关产出缓存并自动重读当前检查器工程 */
+      await apply({ page: 'detail', detailPath: p101, detailView: 'eng', detailSelected: kAeKey });
+      check(await waitJs('window.__pst.pageName()==="detail" && window.__pst.detailPathValue()===' + JSON.stringify(p101) + '', 8000),
+        '外部刷新测试：当前详情为 P101（被外部修改的是另一个项目 P102）');
+      await apply({ page: 'recent', select: null });
+      await sleep(140);
+      await apply({ page: 'recent', select: kP102EngKey });
+      check(await waitJs('(function(){var r=window.__pst.inspRelatedInfo();return !!(r&&r.present&&r.inspector==="工程检查器"&&r.rows&&r.rows.length===1&&r.rows[0].status==="已交付");})()', 10000),
+        '最近改动选中 P102 工程（跨项目）：相关产出显示「已交付」');
+      await sleep(420); // 等待渲染层把 P102 登记为备注 / 台账监听项目
+      const kWatchKey = await js('window.__pst.watchedNotes()');
+      check(String(kWatchKey).toLowerCase().indexOf(p102.toLowerCase()) >= 0,
+        'P102 已登记备注 / 台账监听（最近改动跨项目选中工程）', kWatchKey);
+      const kDbgExt0 = await js('window.__pst.relatedOutsDebug()');
+      const kExtNow = Date.now();
+      fs.appendFileSync(ledgerFileOf(p102), JSON.stringify({
+        v: 1, id: 'ext-update-' + kExtNow, at: kExtNow, type: 'update', host: 'desktop',
+        targetId: ids.sOutId, patch: { status: 'final' }
+      }) + '\n', 'utf8');
+      const kExtOk = await waitJs('(function(){var r=window.__pst.inspRelatedInfo();return !!(r&&r.present&&r.rows&&r.rows.length===1&&r.rows[0].name==="品牌片头_1220.mp4"&&r.rows[0].status==="定稿");})()', 12000);
+      const kExtInfo = await kRelInfo();
+      const kExtDbg = await js('window.__pst.relatedOutsDebug()');
+      const kExtFinalExp = [Object.assign({}, kP102Exp[0], { status: 'final' })];
+      check(kExtOk && kCheckRows(kExtInfo, kExtFinalExp, 'P102') &&
+        kExtInfo.hintText === '1 条 · 按修改时间' && kExtInfo.uiState === 'ready' && kExtInfo.rows[0].key === kP102OutKey &&
+        /st-final/.test(kExtInfo.rows[0].statusClass) &&
+        kExtDbg.detailProj === kNormPath(p101) && kExtDbg.inspProj === kNormPath(p102) &&
+        kExtDbg.fetches === kDbgExt0.fetches + 1 && (kExtDbg.cache[kNormPath(p102)] || {}).ver === kExtDbg.ver &&
+        (kExtDbg.cache[kNormPath(p101)] || {}).ver === kExtDbg.ver,
+        '外部台账变更后自动失效 P102 缓存并重读 1 次（P101 缓存保持有效），相关产出状态更新为「定稿」',
+        JSON.stringify({ rows: kExtInfo.rows.map(r => r.name + '|' + r.status), fetches: kDbgExt0.fetches + '->' + kExtDbg.fetches, p102Ver: (kExtDbg.cache[kNormPath(p102)] || {}).ver, p101Ver: (kExtDbg.cache[kNormPath(p101)] || {}).ver, ver: kExtDbg.ver }));
+      await sleep(600);
+      const kExtDbgStable = await js('window.__pst.relatedOutsDebug()');
+      check(kExtDbgStable.fetches === kExtDbg.fetches && kExtDbgStable.ver === kExtDbg.ver,
+        '外部刷新完成后缓存保持稳定（无重复读取 / 版本不再变动）', JSON.stringify({ fetches: kExtDbgStable.fetches, ver: kExtDbgStable.ver }));
     }
 
   } catch (e) {

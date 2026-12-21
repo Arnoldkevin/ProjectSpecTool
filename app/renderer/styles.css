@@ -83,7 +83,7 @@
   --fs-3xs:10px; --fs-2xs2:10.5px; --fs-9:9.5px;
   --fs-7xl:22px; --fs-8xl:24px; --fs-9xl:28px;
   /* 图标 / 徽标随字号档小幅调整 */
-  --ic-size:15.5px; --avatar-size:20px; --mark-size:26px; --mark-font:11px;
+  --ic-size:15.5px; --mark-size:26px; --mark-font:11px;
   /* ── 间距（外观设置）：紧凑 54 / 标准 58 / 宽松 62 行高 ── */
   --row-h:58px; --row-h-out:54px; --row-h-struct:48px;
   --gap-group:18px; --gap-sec:22px; --pad-x:22px; --pad-y:16px; --card-gap:14px;
@@ -99,7 +99,7 @@
   --fs-6xl:20px; --fs-title:20px; --fs-h2:22px;
   --fs-3xs:9.5px; --fs-2xs2:10px; --fs-9:9px;
   --fs-7xl:21px; --fs-8xl:23px; --fs-9xl:27px;
-  --ic-size:15px; --avatar-size:20px; --mark-size:26px; --mark-font:11px;
+  --ic-size:15px; --mark-size:26px; --mark-font:11px;
 }
 :root[data-font="standard"]{
   --fs-2xs:11px; --fs-xs:11.5px; --fs-xs2:12px; --fs-sm:12.5px;
@@ -108,7 +108,7 @@
   --fs-6xl:20px; --fs-title:20px; --fs-h2:22px;
   --fs-3xs:10px; --fs-2xs2:10.5px; --fs-9:9.5px;
   --fs-7xl:22px; --fs-8xl:24px; --fs-9xl:28px;
-  --ic-size:15.5px; --avatar-size:20px; --mark-size:26px; --mark-font:11px;
+  --ic-size:15.5px; --mark-size:26px; --mark-font:11px;
 }
 :root[data-font="large"]{
   --fs-2xs:11.5px; --fs-xs:12px; --fs-xs2:12.5px; --fs-sm:13px;
@@ -117,7 +117,7 @@
   --fs-6xl:21px; --fs-title:21px; --fs-h2:23px;
   --fs-3xs:10.5px; --fs-2xs2:11px; --fs-9:10px;
   --fs-7xl:23px; --fs-8xl:25px; --fs-9xl:29px;
-  --ic-size:16px; --avatar-size:21px; --mark-size:26px; --mark-font:12px;
+  --ic-size:16px; --mark-size:26px; --mark-font:12px;
 }
 :root[data-font="xlarge"]{
   --fs-2xs:12.5px; --fs-xs:13px; --fs-xs2:13.5px; --fs-sm:14px;
@@ -126,7 +126,7 @@
   --fs-6xl:22px; --fs-title:22px; --fs-h2:24px;
   --fs-3xs:11.5px; --fs-2xs2:12px; --fs-9:11px;
   --fs-7xl:24px; --fs-8xl:27px; --fs-9xl:31px;
-  --ic-size:17px; --avatar-size:22px; --mark-size:26px; --mark-font:13px;
+  --ic-size:17px; --mark-size:26px; --mark-font:13px;
 }
 /* 页面标题字号（随字号档轻微缩放）：最近改动 / 全部项目 / 项目详情 */
 :root{ --fs-page:24px; --fs-proj:26px }
@@ -511,11 +511,6 @@ body.is-settings #nav-toggle{display:none}
 .rproj-mark svg g{stroke-width:9.5}
 .rproj:hover{color:var(--accent-text)}
 .rtime{color:var(--steel);font-size:var(--fs-xs2);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.avatar{
-  width:var(--avatar-size);height:var(--avatar-size);flex:0 0 var(--avatar-size);border-radius:5px;background:var(--sunken);color:var(--steel);
-  display:grid;place-items:center;font-size:var(--fs-3xs);font-weight:500;
-}
-.avatar.lg{width:42px;height:42px;flex:0 0 42px;border-radius:10px;font-size:var(--fs-3xl)}
 /* RC22：全部项目 28px 字母牌。按客户 + 项目名确定性配色，低饱和底 + 高对比字母。 */
 .ptile{
   width:28px;height:28px;flex:0 0 28px;border-radius:8px;display:grid;place-items:center;
@@ -1062,6 +1057,12 @@ select.input{padding-right:6px}
 .ro-empty{font-size:var(--fs-xs2);color:var(--steel);line-height:1.5}
 .ro-hint{margin-top:2px;font-size:var(--fs-3xs);color:var(--muted);line-height:1.5}
 .ro-loading{font-size:var(--fs-xs2);color:var(--muted);line-height:1.5}
+.ro-error{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+.ro-err-msg{flex:1 1 auto;min-width:0;display:inline-flex;align-items:flex-start;gap:5px;font-size:var(--fs-xs2);color:var(--steel);line-height:1.45}
+.ro-err-msg .ic{margin-top:2px;flex:0 0 auto;color:var(--muted)}
+.ro-stale{display:flex;align-items:center;gap:8px;min-width:0;margin-bottom:4px;flex-wrap:wrap}
+.ro-stale-msg{flex:1 1 auto;min-width:0;display:inline-flex;align-items:center;gap:4px;font-size:var(--fs-3xs);color:var(--muted);line-height:1.45}
+.ro-retry{flex:0 0 auto}
 
 .linkpick-layer{position:fixed;inset:0;z-index:110;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(15,17,20,.38)}
 .linkpick{width:min(540px,100%);max-height:min(620px,calc(100vh - 48px));background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);display:flex;flex-direction:column;overflow:hidden;min-height:0}
@@ -1165,7 +1166,6 @@ select.input{padding-right:6px}
 .rtree-row.is-top{font-weight:500;color:var(--ink)}
 .rtree-row .ic{width:13px;height:13px;color:var(--muted)}
 .setactive{display:flex;align-items:center;gap:10px;padding:14px;flex-wrap:wrap}
-.setactive .avatar{width:34px;height:34px;flex:0 0 34px;border-radius:9px;font-size:var(--fs-xl)}
 .setactive-txt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .setactive-txt b{font-size:var(--fs-base)}
 .setactive-txt span{font-size:var(--fs-xs);color:var(--muted)}
