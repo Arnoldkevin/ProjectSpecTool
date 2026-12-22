@@ -40,6 +40,8 @@ const ORDER = ['AE', 'C4D', 'Blender'];
 const LEGACY_BACKUP_RE = /^(项目规范助手\.jsx|ProjectSpecHelper\.pyp|project_spec_helper\.py)\.bak-\d{8}-\d{6}(-\d+)?$/;
 /* 部署事务临时文件（含回滚副本 .rb.tmp）：只清理本软件前缀。 */
 const DEPLOY_TMP_RE = /^\.pst-deploy-[A-Za-z0-9-]+(?:\.rb)?\.tmp$/i;
+/* 仅清理超过该年龄的部署事务临时文件，避免第二次部署 / 并发调用删掉进行中部署的 tmp / 回滚副本。 */
+const DEPLOY_TEMP_STALE_MS = 10 * 60 * 1000;
 
 const DEFS = {
   AE: {
@@ -649,15 +651,23 @@ function cleanupLegacyBackups(targetDir) {
 }
 
 /* 清理本软件部署事务遗留的 .pst-deploy-*.tmp / *.rb.tmp（崩溃残留，best-effort）。 */
-function cleanupStaleDeployTemps(targetDir) {
+function cleanupStaleDeployTemps(targetDir, nowMs) {
   const removed = [];
+  const now = nowMs == null ? Date.now() : Number(nowMs);
   let entries;
   try { entries = fs.readdirSync(targetDir, { withFileTypes: true }); } catch (e) { return removed; }
   for (const ent of entries) {
     if (!ent || !ent.isFile()) continue;
     if (!DEPLOY_TMP_RE.test(ent.name)) continue;
     const full = path.join(targetDir, ent.name);
-    try { fs.unlinkSync(full); removed.push(full); } catch (e) {}
+    try {
+      const st = fs.statSync(full);
+      if (!st.isFile()) continue;
+      // 只删除已过期的崩溃残留；进行中部署刚创建的临时文件 / 回滚副本不碰
+      if (now - st.mtimeMs <= DEPLOY_TEMP_STALE_MS) continue;
+      fs.unlinkSync(full);
+      removed.push(full);
+    } catch (e) {}
   }
   return removed;
 }
@@ -862,7 +872,7 @@ function runElevated(targets) {
 
     timer = setTimeout(() => {
       try { child.kill(); } catch (e) {}
-      finish({ status: 'error', message: '部署助手超时（180 秒），未做任何修改' });
+      finish({ status: 'error', message: '部署助手超时，结果未知，请稍后核对插件状态' });
     }, 180000);
 
     child.on('error', (err) => {
@@ -975,7 +985,23 @@ function cancelledResults(targets, message) {
   return targets.map(t => resultFor(t, { status: 'cancelled', message }));
 }
 
+let deployInFlight = false;
+function isDeployInFlight() { return deployInFlight; }
+
 async function deployPlugins(opts) {
+  // 主进程部署互斥：自动同步 / 手动部署 / 重复点击同一时间只允许一个部署事务，避免互相清理临时文件与回滚副本
+  if (deployInFlight) {
+    return { ok: false, code: 'busy', error: '正在部署插件，请稍候再试', results: [], state: getPluginState(true) };
+  }
+  deployInFlight = true;
+  try {
+    return await deployPluginsInner(opts);
+  } finally {
+    deployInFlight = false;
+  }
+}
+
+async function deployPluginsInner(opts) {
   const options = opts || {};
   const onProgress = typeof options.onProgress === 'function' ? options.onProgress : () => {};
   const ids = options.ids;
@@ -1150,6 +1176,8 @@ module.exports = {
   helperScriptPath,
   cleanupLegacyBackups,
   cleanupStaleDeployTemps,
+  isDeployInFlight,
   isLegacyBackupName,
-  LEGACY_BACKUP_RE
+  LEGACY_BACKUP_RE,
+  DEPLOY_TEMP_STALE_MS
 };

@@ -41,6 +41,11 @@ function write(file, text) {
   mkdirp(path.dirname(file));
   fs.writeFileSync(file, text, 'utf8');
 }
+/* RC39 P3-8：崩溃遗留临时文件按 mtime 过期清理（>10 分钟），夹具需把 mtime 拨旧 */
+function ageFile(file, minutes) {
+  const t = new Date(Date.now() - (minutes || 15) * 60 * 1000);
+  fs.utimesSync(file, t, t);
+}
 
 function sha256File(file) {
   try { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); } catch (e) { return null; }
@@ -94,6 +99,8 @@ function prepareFixture(overrideDir) {
   write(path.join(ae2026Dir, 'FX Console.jsx.bak-20261221-101504'), '// third party backup\n');
   write(path.join(ae2026Dir, '.pst-deploy-old-deadbeef.tmp'), 'stale tmp');
   write(path.join(ae2026Dir, '.pst-deploy-old-cafebabe.rb.tmp'), 'stale rb tmp');
+  ageFile(path.join(ae2026Dir, '.pst-deploy-old-deadbeef.tmp'), 15);
+  ageFile(path.join(ae2026Dir, '.pst-deploy-old-cafebabe.rb.tmp'), 15);
 
   // C4D 2025：已是最新（内容与源文件一致）
   const state = require('./plugin-deploy').getPluginState(true);
@@ -115,6 +122,7 @@ function prepareFixture(overrideDir) {
     write(f.bl45Target, fs.readFileSync(src.Blender));
     write(path.join(path.dirname(f.bl45Target), BL_FILE + '.bak-20261221-101504'), '# LEGACY BLENDER BACKUP\n');
     write(path.join(path.dirname(f.bl45Target), '.pst-deploy-old-1122.tmp'), 'stale tmp');
+    ageFile(path.join(path.dirname(f.bl45Target), '.pst-deploy-old-1122.tmp'), 15);
   } else {
     write(f.bl45Target, '# source missing\n');
   }
@@ -395,6 +403,7 @@ async function runPluginScenarios({ win, dir, pluginDeploy }) {
       const st = pluginDeploy.getPluginState(true);
       const c4dTarget = st.groups.find(g => g.app === 'C4D').targets.find(t => /2026/.test(t.name));
       write(path.join(c4dDir, '.pst-deploy-old-stale.tmp'), 'stale tmp');
+      ageFile(path.join(c4dDir, '.pst-deploy-old-stale.tmp'), 15);
       const realRenameSync = fs.renameSync;
       fs.renameSync = function (src, dst) {
         if (/\.pst-deploy-.*\.tmp$/i.test(String(src)) && !/\.rb\.tmp$/i.test(String(src)) &&

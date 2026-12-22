@@ -313,6 +313,29 @@ try {
   vm1.test.reportCurrentEngineering(true);
   check(fs.existsSync(statusPath), 'AE 重新有工程后恢复上报');
 
+  // P1-1: activeAtMs only changes on real active doc switch; heartbeat/force same doc only refreshes updatedAtMs
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  const aeFirstActiveAt = st.activeAtMs;
+  const aeFirstUpdatedAt = st.updatedAtMs;
+  const aeDocFile = path.join(V3_DIR, 'current_engineering_ae.' + st.instanceId + '.json');
+  const aeInstFiles0 = fs.readdirSync(V3_DIR).filter(n => /^current_engineering_ae\.[A-Za-z0-9_-]+\.json$/.test(n));
+  check(!!st.instanceId && aeInstFiles0.length === 1 && aeInstFiles0[0] === 'current_engineering_ae.' + st.instanceId + '.json' &&
+    fs.existsSync(aeDocFile) && JSON.parse(fs.readFileSync(aeDocFile, 'utf8')).instanceId === st.instanceId,
+    'P2-1 AE 写带实例标识的状态文件并保留旧固定名兼容镜像（镜像含 instanceId）', { instanceId: st.instanceId, files: aeInstFiles0 });
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 8);
+  vm1.test.reportCurrentEngineering(true);
+  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  check(st.activeAtMs === aeFirstActiveAt && st.docs[0].activeAtMs === aeFirstActiveAt && st.updatedAtMs > aeFirstUpdatedAt,
+    'P1-1 AE 同文档心跳/重复上报只刷新 updatedAtMs，activeAtMs 保持不变', { first: aeFirstActiveAt, now: st.activeAtMs, upd: st.updatedAtMs, oldUpd: aeFirstUpdatedAt });
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 8);
+  vm1.projectState.file = new FileStub(AEP_B);
+  vm1.test.reportCurrentEngineering(true);
+  const stAeSwitchB = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  check(stAeSwitchB.activeAtMs > aeFirstActiveAt && stAeSwitchB.docs[0].activeAtMs === stAeSwitchB.activeAtMs,
+    'P1-1 AE 真正切换活动文档后 activeAtMs 更新为切换时间', { first: aeFirstActiveAt, switched: stAeSwitchB.activeAtMs });
+  vm1.projectState.file = new FileStub(AEP_A);
+  vm1.test.reportCurrentEngineering(true);
+
   // unsaved new project: keep status file with unsaved:true + stable docId across heartbeat/save
   const savedDocIdA = JSON.parse(fs.readFileSync(statusPath, 'utf8')).docId;
   const savedStA = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
@@ -387,6 +410,8 @@ try {
   const beforeCloseTasks = vm1.tasks.length;
   vm1.win.onClose();
   check(!fs.existsSync(statusPath), 'AE 面板关闭清理状态文件');
+  const aeInstAfterClose = fs.readdirSync(V3_DIR).filter(n => /^current_engineering_ae\.[A-Za-z0-9_-]+\.json$/.test(n));
+  check(aeInstAfterClose.length === 0, 'AE 面板关闭清理自身实例状态文件', aeInstAfterClose);
   check(!vm1.extGlobal.__pstQnStatusTick, 'AE 面板关闭删除心跳回调');
   runTask(vm1, pending);
   check(vm1.tasks.length === beforeCloseTasks, 'AE 面板关闭后待执行旧 tick 不再安排新任务');
@@ -404,6 +429,48 @@ try {
   vm1.test.reportCurrentEngineering(true);
   check(!fs.existsSync(legacyStatus), 'AE 回退目录无工程时也清理状态文件');
   enableV3();
+
+  // P2-1 multi-instance: two AE processes write independent instance files; stop removes only own file;
+  // legacy fixed mirror is deleted only when its instanceId belongs to the stopping instance.
+  {
+    const oldLegacyMirror = path.join(V3_DIR, 'current_engineering_ae.json');
+    const mx = runAeVm({ aepPath: AEP_A });
+    const xInst = JSON.parse(fs.readFileSync(oldLegacyMirror, 'utf8')).instanceId;
+    const xInstPath = path.join(V3_DIR, 'current_engineering_ae.' + xInst + '.json');
+    check(fs.existsSync(xInstPath) && xInst, 'P2-1 AE 实例启动写自己的实例状态文件', { xInst });
+    // 模拟旧插件/其他来源写入无 instanceId 的旧固定名文件：关闭本实例不应删除非自有镜像
+    fs.writeFileSync(oldLegacyMirror, JSON.stringify({ host: 'ae', filePath: AEP_B, updatedAtMs: Date.now() }) + '\n', 'utf8');
+    mx.win.onClose();
+    check(!fs.existsSync(xInstPath) && fs.existsSync(oldLegacyMirror),
+      'P2-1 AE 关闭仅删除自身实例文件，旧固定名非自有镜像保留', { xGone: !fs.existsSync(xInstPath), mirrorKept: fs.existsSync(oldLegacyMirror) });
+    try { fs.unlinkSync(oldLegacyMirror); } catch (e) {}
+
+    const ma = runAeVm({ aepPath: AEP_A });
+    const mb = runAeVm({ aepPath: AEP_B });
+    const instFiles = fs.readdirSync(V3_DIR).filter(n => /^current_engineering_ae\.[A-Za-z0-9_-]+\.json$/.test(n));
+    let instA = null, instB = null;
+    for (const n of instFiles) {
+      try {
+        const o = JSON.parse(fs.readFileSync(path.join(V3_DIR, n), 'utf8'));
+        if (path.resolve(o.filePath || '') === path.resolve(AEP_A)) instA = n;
+        if (path.resolve(o.filePath || '') === path.resolve(AEP_B)) instB = n;
+      } catch (e) {}
+    }
+    const mirrorObj = JSON.parse(fs.readFileSync(oldLegacyMirror, 'utf8'));
+    check(instFiles.length === 2 && !!instA && !!instB && instA !== instB && mirrorObj.instanceId && mirrorObj.filePath &&
+      path.resolve(mirrorObj.filePath) === path.resolve(AEP_B) && path.basename(instB) === 'current_engineering_ae.' + mirrorObj.instanceId + '.json',
+      'P2-1 两 AE 实例同时运行各自状态文件并存（A/B 均可见），旧固定名镜像由最后写入实例拥有',
+      { instFiles, instA, instB, mirrorInst: mirrorObj.instanceId });
+    ma.win.onClose();
+    const afterCloseA = fs.readdirSync(V3_DIR).filter(n => /^current_engineering_ae\.[A-Za-z0-9_-]+\.json$/.test(n));
+    check(afterCloseA.length === 1 && afterCloseA[0] === instB && fs.existsSync(oldLegacyMirror) &&
+      path.resolve(JSON.parse(fs.readFileSync(oldLegacyMirror, 'utf8')).filePath || '') === path.resolve(AEP_B),
+      'P2-1 关闭 AE 实例 A 后 B 实例文件仍在，旧镜像属于 B 不被 A 删除', { afterCloseA, mirror: fs.existsSync(oldLegacyMirror) });
+    mb.win.onClose();
+    const afterCloseB = fs.readdirSync(V3_DIR).filter(n => /^current_engineering_ae\.[A-Za-z0-9_-]+\.json$/.test(n));
+    check(afterCloseB.length === 0 && !fs.existsSync(oldLegacyMirror),
+      'P2-1 关闭 AE 实例 B（镜像所有者）后实例文件与旧镜像均清理', { afterCloseB, mirror: fs.existsSync(oldLegacyMirror) });
+  }
 
   // noteUpdatedAt & memo
   const notesPath = path.join(PROJECT, '.project_notes.json');

@@ -74,6 +74,8 @@ class FakeFile {
             if (this._mode.indexOf('r') !== -1) {
                 if (!this.exists) return false;
                 this._open = true;
+                this._buf = fs.readFileSync(this._p);
+                this._pos = 0;
                 return true;
             }
             if (this._mode.indexOf('w') !== -1) {
@@ -93,7 +95,23 @@ class FakeFile {
     }
     read() {
         if (!this._open) return '';
-        try { return fs.readFileSync(this._p, 'utf8'); } catch (e) { return ''; }
+        try {
+            if (this._buf) {
+                const out = this._buf.slice(this._pos).toString('utf8');
+                this._pos = this._buf.length;
+                return out;
+            }
+            return fs.readFileSync(this._p, 'utf8');
+        } catch (e) { return ''; }
+    }
+    seek(offset, mode) {
+        try {
+            const n = Number(offset);
+            if (!isFinite(n) || n < 0) return false;
+            const total = this._buf ? this._buf.length : (this.exists ? fs.statSync(this._p).size : 0);
+            this._pos = n > total ? total : Math.floor(n);
+            return true;
+        } catch (e) { return false; }
     }
     write(content) {
         if (!this._open) return false;
@@ -103,7 +121,7 @@ class FakeFile {
             return true;
         } catch (e) { return false; }
     }
-    close() { this._open = false; return true; }
+    close() { this._open = false; this._buf = null; this._pos = 0; return true; }
     remove() { try { fs.unlinkSync(this._p); return true; } catch (e) { return false; } }
     execute() {
         const ctx = getCtx();
@@ -2849,6 +2867,108 @@ function testAeNativeRenderQueueUnsavedAndProjectSwitchBinding() {
         'RQ 原生渲染不破坏未保存工程 docId/状态上报: ' + JSON.stringify(st));
 }
 
+function testAeNativeRenderQueueRerenderFreshBaselineAndLedgerCache() {
+    const env = makeEnv('ae_native_rerender');
+    const srcDir = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const initialAep = writeBytes(path.join(srcDir, 'KHXM_AE_原场景_V01_张三.aep'));
+    const ctx = createAeContext(env, initialAep, '原场景');
+    const outPath = path.join(env.proj, '03_AE合成工程', '06_AE渲染输出', '快速重渲染.mp4');
+    const item = addNativeRqItem(ctx, [outPath], RQ_STATUS.RENDERING);
+    runPendingTick(ctx);
+    touchRendered(outPath, 'v1', RealDate.now());
+    item.status = RQ_STATUS.DONE;
+    runPendingTick(ctx);
+    check(ledgerOf(env.proj).lines.length === 1, 'P3-3 首次 DONE 登记: ' + ledgerOf(env.proj).lines.length);
+
+    // P3-3a 两次轮询之间重渲染完成且状态仍为 DONE（未观察到 QUEUED/RENDERING）：输出 mtime/size 变化 → 视为新产出
+    touchRendered(outPath, 'v2-rerender-longer-content', RealDate.now() + 1000);
+    runPendingTick(ctx);
+    check(ledgerOf(env.proj).lines.length === 2, 'P3-3 DONE->DONE 输出 sig 变化触发重新登记: ' + ledgerOf(env.proj).lines.length);
+    runPendingTick(ctx);
+    check(ledgerOf(env.proj).lines.length === 2, 'P3-3 输出未变化时重复轮询不重复登记: ' + ledgerOf(env.proj).lines.length);
+
+    // P3-3b DONE -> QUEUED -> DONE（渲染全程落在两次轮询之间，未观察到 RENDERING）
+    item.status = RQ_STATUS.QUEUED;
+    runPendingTick(ctx);
+    touchRendered(outPath, 'v3-queued-then-done-between-polls', RealDate.now() + 2000);
+    item.status = RQ_STATUS.DONE;
+    runPendingTick(ctx);
+    check(ledgerOf(env.proj).lines.length === 3, 'P3-3 DONE->QUEUED->DONE 未观察 RENDERING 仍登记: ' + ledgerOf(env.proj).lines.length);
+    runPendingTick(ctx);
+    runPendingTick(ctx);
+    check(ledgerOf(env.proj).lines.length === 3, 'P3-3 重渲染后连续轮询不重复: ' + ledgerOf(env.proj).lines.length);
+
+    // P3-4a 长动画 freshDone：入队时捕获旧帧快照，渲染期间无轮询；完成帧 mtime 均早于 15s 窗口也应按差异完整登记
+    const longDir = path.join(env.proj, '03_AE合成工程', '06_AE渲染输出', '长动画');
+    const longTpl = path.join(longDir, '长动画_[####].png');
+    const now = RealDate.now();
+    touchRendered(path.join(longDir, '长动画_0001.png'), 'old-frame-1', now - 3600 * 1000);
+    const seqItem = addNativeRqItem(ctx, [longTpl], RQ_STATUS.QUEUED);
+    runPendingTick(ctx); // 捕获渲染前旧输出快照
+    touchRendered(path.join(longDir, '长动画_0001.png'), 'new-frame-1-a', now - 120000);
+    touchRendered(path.join(longDir, '长动画_0002.png'), 'new-frame-2-bb', now - 100000);
+    touchRendered(path.join(longDir, '长动画_0003.png'), 'new-frame-3-ccc', now - 80000);
+    seqItem.status = RQ_STATUS.DONE;
+    runPendingTick(ctx);
+    let lg = ledgerOf(env.proj);
+    check(lg.lines.length === 4, 'P3-4 长动画 freshDone 基线差异登记一条: ' + lg.lines.length + ' raw=' + lg.raw);
+    const evLong = lg.events[lg.events.length - 1];
+    const pLong = evLong && evLong.produced || {};
+    const expectLongSize = Buffer.byteLength('new-frame-1-a') + Buffer.byteLength('new-frame-2-bb') + Buffer.byteLength('new-frame-3-ccc');
+    check(pLong.kind === 'sequence' && pLong.dir === '03_AE合成工程/06_AE渲染输出/长动画' && pLong.prefix === '长动画_'
+        && pLong.frameCount === 3 && pLong.first === '长动画_0001.png' && pLong.last === '长动画_0003.png' && pLong.size === expectLongSize
+        && pLong.mtimeMs === now - 80000,
+        'P3-4 长动画按渲染前快照差异识别全部 3 帧（不依赖 15s 窗口）: ' + JSON.stringify(pLong));
+
+    // P3-4b 无入队快照但台账已有同目录同前缀历史序列：按历史 mtime 基线识别刷新帧（仍早于 15s 窗口）
+    const ctx2 = createAeContext(env, initialAep, '原场景');
+    touchRendered(path.join(longDir, '长动画_0001.png'), 're-1', now - 70000);
+    touchRendered(path.join(longDir, '长动画_0002.png'), 're-22', now - 60000);
+    touchRendered(path.join(longDir, '长动画_0003.png'), 're-333', now - 50000);
+    addNativeRqItem(ctx2, [longTpl], RQ_STATUS.DONE);
+    runPendingTick(ctx2);
+    lg = ledgerOf(env.proj);
+    check(lg.lines.length === 5, 'P3-4 无入队快照时按台账序列基线登记: ' + lg.lines.length + ' raw=' + lg.raw);
+    const pLedger = (lg.events[lg.events.length - 1] || {}).produced || {};
+    check(pLedger.kind === 'sequence' && pLedger.frameCount === 3 && pLedger.size === Buffer.byteLength('re-1') + Buffer.byteLength('re-22') + Buffer.byteLength('re-333')
+        && pLedger.mtimeMs === now - 50000,
+        'P3-4 台账基线识别全部 3 帧（mtime 早于 15s 窗口）: ' + JSON.stringify(pLedger));
+    runPendingTick(ctx2);
+    check(ledgerOf(env.proj).lines.length === 5, 'P3-4 基线差异登记后重复轮询不重复: ' + ledgerOf(env.proj).lines.length);
+
+    // P3-6 同一轮询多队列项：台账签名缓存命中/追加后（stub File 支持 seek 走增量尾部）两文件均登记且不重复、不误用旧缓存
+    const ctx3 = createAeContext(env, initialAep, '原场景');
+    const fileA = path.join(env.proj, '03_AE合成工程', '06_AE渲染输出', '队列项A.mp4');
+    const fileB = path.join(env.proj, '03_AE合成工程', '06_AE渲染输出', '队列项B.mp4');
+    const itemA = addNativeRqItem(ctx3, [fileA], RQ_STATUS.RENDERING);
+    const itemB = addNativeRqItem(ctx3, [fileB], RQ_STATUS.RENDERING);
+    runPendingTick(ctx3);
+    touchRendered(fileA, 'queue-a-output', RealDate.now());
+    touchRendered(fileB, 'queue-b-output-longer', RealDate.now());
+    itemA.status = RQ_STATUS.DONE;
+    itemB.status = RQ_STATUS.DONE;
+    runPendingTick(ctx3);
+    lg = ledgerOf(env.proj);
+    check(lg.lines.length === 7 && !!lg.events[5].produced.fp && !!lg.events[6].produced.fp,
+        'P3-6 同轮询两项 DONE 均登记（台账缓存/增量尾部不丢事件）: ' + lg.lines.length + ' raw=' + lg.raw);
+    // 队列项移除后无 id 新项同索引：不继承旧队列项状态，正常识别新 DONE 文件
+    ctx3.renderQueue.length = 0;
+    runPendingTick(ctx3);
+    const fileC = path.join(env.proj, '03_AE合成工程', '06_AE渲染输出', '队列项C.mp4');
+    const itemNoId = {
+        comp: new FakeCompItem('同位置无ID队列项', 1920, 1080),
+        status: RQ_STATUS.DONE,
+        _oms: [makeNativeOutputModule(fileC)],
+        get numOutputModules() { return this._oms.length; },
+        outputModule: function (i) { return this._oms[i - 1] || null; }
+    };
+    touchRendered(fileC, 'queue-c-after-churn', RealDate.now());
+    ctx3.renderQueue.push(itemNoId);
+    runPendingTick(ctx3);
+    lg = ledgerOf(env.proj);
+    check(lg.lines.length === 8, 'P3-6 队列移除/无 id 新项不误用旧状态且正常登记: ' + lg.lines.length + ' raw=' + lg.raw);
+}
+
 // ============================================================================
 // Runner
 // ============================================================================
@@ -2879,7 +2999,8 @@ const TESTS = [
     ['ae native render queue single/multi-module + dedupe across polls/restart', testAeNativeRenderQueueSingleMultiModuleAndDedupe],
     ['ae native render queue sequence template + missing + fresh old skip', testAeNativeRenderQueueSequenceTemplateAndMissing],
     ['ae native render queue stopped/failed + exception isolation', testAeNativeRenderQueueStoppedAndExceptionIsolation],
-    ['ae native render queue unsaved/project-switch binding', testAeNativeRenderQueueUnsavedAndProjectSwitchBinding]
+    ['ae native render queue unsaved/project-switch binding', testAeNativeRenderQueueUnsavedAndProjectSwitchBinding],
+    ['ae native render queue rerender/fresh baseline/ledger cache', testAeNativeRenderQueueRerenderFreshBaselineAndLedgerCache]
 ];
 
 let failed = 0;

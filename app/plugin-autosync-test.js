@@ -257,7 +257,7 @@ const run = (opts) => autosync.runStartupAutoSync(Object.assign({ force: true, i
       pluginDeploy.invalidate();
     }
 
-    /* ---------------- 5. AE 提权失败 -> 提示 + 记住拒绝 ---------------- */
+    /* ---------------- 5. AE 提权失败 -> 提示 + 记录失败但不记拒绝，下次启动重试；手动部署成功清除 ---------------- */
     {
       const ov = freshOverride('ae-fail');
       const ae26 = addAe(ov, '2026', 'outdated');
@@ -269,9 +269,36 @@ const run = (opts) => autosync.runStartupAutoSync(Object.assign({ force: true, i
       check(texts.length === 1 && texts[0] === 'AE 插件仍为旧版，可在 设置 → 软件与插件 更新',
         'AE 提权失败提示指向 设置 → 软件与插件', JSON.stringify(texts));
       check(sha256File(ae26.target) === oldHash, 'AE 提权失败目标文件未被改写');
-      const st = autosync.readAutoSyncState(autosync.autoSyncStatePath());
-      check(st.aeRejectedSourceHash === sha256File(SRC.AE), 'AE 提权失败也记住源哈希拒绝');
+      const statePath = autosync.autoSyncStatePath();
+      const st = autosync.readAutoSyncState(statePath);
+      const srcHash = sha256File(SRC.AE);
+      check(!st.aeRejectedSourceHash && !st.aeRejectedAt, 'AE 提权失败不写入拒绝记忆（下次启动允许重试）', JSON.stringify(st));
+      check(st.aeLastFailedSourceHash === srcHash && Number(st.aeLastFailedCount) === 1 && !!st.aeLastFailedAt,
+        'AE 提权失败仅记录失败哈希 / 时间 / 次数', JSON.stringify(st));
       check(actionsOf(res, 'AE').includes('failed'), 'AE 动作记录为 failed');
+
+      // 下一次启动（提权桩成功）自动重试成功，并清除失败记录
+      process.env.PST_PLUGIN_ELEVATION_STUB = 'success';
+      let retryCalls = 0;
+      const res2 = await run({ deployFn: async (ids, extra) => { retryCalls++; return pluginDeploy.deployPlugins(Object.assign({ ids }, extra)); } });
+      delete process.env.PST_PLUGIN_ELEVATION_STUB;
+      const st2 = autosync.readAutoSyncState(statePath);
+      check(retryCalls === 1 && actionsOf(res2, 'AE').includes('updated') && noticeTexts(res2).indexOf('AE 插件已更新，重启 AE 生效') >= 0,
+        '提权失败后下次启动自动重试并更新成功', JSON.stringify({ calls: retryCalls, acts: actionsOf(res2, 'AE'), notices: noticeTexts(res2) }));
+      check(sha256File(ae26.target) === srcHash, '重试成功后目标文件哈希正确');
+      check(!st2.aeRejectedSourceHash && !st2.aeLastFailedSourceHash && !st2.aeLastFailedAt && !st2.aeLastFailedCount,
+        '重试成功后失败记录已清除', JSON.stringify(st2));
+
+      // 手动部署成功 / 状态清理辅助：清除拒绝与失败记录
+      autosync.writeAutoSyncState(statePath, Object.assign({}, st2, {
+        aeRejectedSourceHash: 'old-rejected', aeRejectedAt: '2026-12-20T00:00:00.000Z',
+        aeLastFailedSourceHash: 'old-failed', aeLastFailedAt: '2026-12-20T00:00:00.000Z', aeLastFailedCount: 2
+      }));
+      const cleared = autosync.clearAeRejectedState(statePath);
+      const st3 = autosync.readAutoSyncState(statePath);
+      check(cleared === true && !st3.aeRejectedSourceHash && !st3.aeRejectedAt && !st3.aeLastFailedSourceHash && !st3.aeLastFailedAt && !st3.aeLastFailedCount,
+        '手动部署成功清理拒绝 / 失败记录（clearAeRejectedState）', JSON.stringify(st3));
+      check(autosync.clearAeRejectedState(statePath) === false, '无拒绝 / 失败记录时清理为空操作');
     }
 
     /* ---------------- 6. AE 运行中跳过（不记为拒绝），下次启动重试 ---------------- */
@@ -336,7 +363,11 @@ const run = (opts) => autosync.runStartupAutoSync(Object.assign({ force: true, i
       const c4dOld = addC4d(ov, 'Maxon Cinema 4D 2026_11223344', 'outdated');
       const oldContent = fs.readFileSync(c4dOld.target, 'utf8');
       const oldHash = sha256File(c4dOld.target);
-      writeFile(path.join(c4dOld.targetDir, '.pst-deploy-old-stale.tmp'), 'stale');
+      const staleTmpFile = path.join(c4dOld.targetDir, '.pst-deploy-old-stale.tmp');
+      writeFile(staleTmpFile, 'stale');
+      // P3-8：只清理超过 10 分钟的崩溃残留；把夹具 mtime 设到 15 分钟前
+      const staleDate = new Date(Date.now() - 15 * 60 * 1000);
+      fs.utimesSync(staleTmpFile, staleDate, staleDate);
       const state = pluginDeploy.getPluginState(true);
       const target = state.groups.find(g => g.app === 'C4D').targets[0];
 
@@ -365,6 +396,48 @@ const run = (opts) => autosync.runStartupAutoSync(Object.assign({ force: true, i
       check(deployTemps(c4dOld.targetDir).length === 0 && ownBaks(c4dOld.targetDir).length === 0,
         '回滚后无临时文件 / .bak-* 残留', listDir(c4dOld.targetDir).join(', '));
       check(listDir(c4dOld.targetDir).every(n => !/\.pst-deploy-old-stale\.tmp/.test(n)), '遗留旧事务临时文件已清理');
+    }
+
+    /* ---------------- 10. 遗留临时文件按 mtime 过期清理，新鲜临时文件不误删 ---------------- */
+    {
+      const ov = freshOverride('temp-age');
+      const dir = path.join(ov, 'target');
+      fs.mkdirSync(dir, { recursive: true });
+      const fresh = path.join(dir, '.pst-deploy-fresh-active.tmp');
+      const old = path.join(dir, '.pst-deploy-old-stale.tmp');
+      const rb = path.join(dir, '.pst-deploy-old-stale.rb.tmp');
+      const unrelated = path.join(dir, 'other.tmp');
+      writeFile(fresh, 'fresh'); writeFile(old, 'old'); writeFile(rb, 'rb'); writeFile(unrelated, 'keep');
+      const oldDate = new Date(Date.now() - (pluginDeploy.DEPLOY_TEMP_STALE_MS + 60 * 1000));
+      fs.utimesSync(old, oldDate, oldDate);
+      fs.utimesSync(rb, oldDate, oldDate);
+      const removed = pluginDeploy.cleanupStaleDeployTemps(dir);
+      const left = listDir(dir);
+      check(pluginDeploy.DEPLOY_TEMP_STALE_MS === 10 * 60 * 1000 && /DEPLOY_TEMP_STALE_MS/.test(require('fs').readFileSync(path.join(REPO_ROOT, 'app', 'plugin-deploy.js'), 'utf8')),
+        '临时文件过期阈值为 10 分钟', pluginDeploy.DEPLOY_TEMP_STALE_MS);
+      check(removed.length === 2 && removed.indexOf(old) >= 0 && removed.indexOf(rb) >= 0 && left.indexOf('.pst-deploy-old-stale.tmp') < 0 && left.indexOf('.pst-deploy-old-stale.rb.tmp') < 0,
+        '超过阈值的 .pst-deploy-*.tmp / *.rb.tmp 被清理', JSON.stringify({ removed: removed.map(p => path.basename(p)), left }));
+      check(left.indexOf('.pst-deploy-fresh-active.tmp') >= 0, '未过期的临时文件（可能正在部署）不被删除', left.join(','));
+      check(left.indexOf('other.tmp') >= 0, '非本软件前缀的临时文件不被触碰');
+    }
+
+    /* ---------------- 11. 主进程部署互斥：并发部署返回 busy，完成后释放 ---------------- */
+    {
+      const ov = freshOverride('deploy-busy');
+      const c4dOld = addC4d(ov, 'Maxon Cinema 4D 2026_11223344', 'outdated');
+      const target = pluginDeploy.getPluginState(true).groups.find(g => g.app === 'C4D').targets[0];
+      check(pluginDeploy.isDeployInFlight() === false, '部署前互斥状态为空闲');
+      const p1 = pluginDeploy.deployPlugins({ ids: [target.id] });
+      const inFlightDuring = pluginDeploy.isDeployInFlight();
+      const p2 = await pluginDeploy.deployPlugins({ ids: [target.id] });
+      const r1 = await p1;
+      const inFlightAfter = pluginDeploy.isDeployInFlight();
+      check(inFlightDuring === true && p2 && p2.ok === false && p2.code === 'busy' && /正在部署插件/.test(p2.error || '') && Array.isArray(p2.results) && p2.results.length === 0,
+        '部署进行中的并发调用立即返回 busy 而不并发改动目标', JSON.stringify({ inFlightDuring, p2: p2 && { ok: p2.ok, code: p2.code, error: p2.error } }));
+      check(r1 && r1.ok === true && sha256File(c4dOld.target) === sha256File(SRC.C4D) && inFlightAfter === false,
+        '首个部署正常完成，互斥在结束后释放', JSON.stringify({ ok: r1 && r1.ok, inFlightAfter }));
+      const p3 = await pluginDeploy.deployPlugins({ ids: [target.id] });
+      check(p3 && p3.ok === true, '互斥释放后可再次部署（已最新 skipped）', JSON.stringify({ ok: p3 && p3.ok, err: p3 && p3.error }));
     }
   } catch (e) {
     check(false, '测试执行异常', e && (e.stack || e.message || e));

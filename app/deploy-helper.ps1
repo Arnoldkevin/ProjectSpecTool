@@ -1,4 +1,4 @@
-# deploy-helper.ps1 - ProjectSpecTool plugin deploy helper (elevation capable)
+﻿# deploy-helper.ps1 - ProjectSpecTool plugin deploy helper (elevation capable)
 #
 # Invoked by the Electron main process:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File deploy-helper.ps1 -JobPath <job.json>
@@ -123,8 +123,9 @@ function Get-Sha256 {
 function Remove-StaleDeployTemps {
     param([string]$TargetDir)
     try {
+        $cutoff = (Get-Date).AddMinutes(-10)
         Get-ChildItem -LiteralPath $TargetDir -File -Force -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -match '^\.pst-deploy-[A-Za-z0-9-]+(\.rb)?\.tmp$' } |
+            Where-Object { $_.Name -match '^\.pst-deploy-[A-Za-z0-9-]+(\.rb)?\.tmp$' -and $_.LastWriteTime -lt $cutoff } |
             ForEach-Object {
                 try { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop } catch {}
             }

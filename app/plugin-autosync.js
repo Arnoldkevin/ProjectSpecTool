@@ -8,9 +8,10 @@
  *     宿主正在运行时跳过并提示，关闭后下次启动再试。
  *   - AE（Program Files，需提权）：宿主未运行且 outdated 时启动后自动尝试一次
  *     提权部署（一次处理所有 outdated AE 目标）。成功后提示「AE 插件已更新，重启 AE
- *     生效」；用户取消 UAC 或提权失败则提示「AE 插件仍为旧版，可在 设置 → 软件与插件
- *     更新」，并记住该插件源哈希已拒绝（同一新版不再每次启动弹 UAC，源码变化后重新
- *     允许尝试）；AE 正在运行则跳过并提示，不记为拒绝。
+ *     生效」；用户取消 UAC 则提示「AE 插件仍为旧版，可在 设置 → 软件与插件更新」，
+ *     并记住该插件源哈希已拒绝（同一新版不再每次启动弹 UAC，源码变化后重新允许尝试）；
+ *     提权失败（瞬时原因）也提示，但不记为拒绝，下次启动继续重试（仅记录失败信息）；
+ *     AE 正在运行则跳过并提示，不记为拒绝。手动部署成功后清除 AE 拒绝记录。
  *   - 只同步“已安装且哈希 ≠ 新版”的目标；missing 不自动首次安装。
  *   - 测试/覆盖模式（任意 PST_* 环境变量或 PST_PLUGIN_TARGET_OVERRIDE）绝不自动触发；
  *     测试可直接调用 runStartupAutoSync({ force: true, isHostRunning: ... }) 注入桩。
@@ -328,9 +329,12 @@ async function runStartupAutoSync(options) {
           aeResults.every(r => r.status === 'ok' || r.status === 'skipped');
         if (allOk) {
           actions.push({ app: 'AE', action: 'updated', ids: aeList.map(t => t.id), status: 'ok' });
-          if (stateObj && stateObj.aeRejectedSourceHash) {
+          if (stateObj && (stateObj.aeRejectedSourceHash || stateObj.aeRejectedAt || stateObj.aeLastFailedSourceHash || stateObj.aeLastFailedAt || stateObj.aeLastFailedCount)) {
             delete stateObj.aeRejectedSourceHash;
             delete stateObj.aeRejectedAt;
+            delete stateObj.aeLastFailedSourceHash;
+            delete stateObj.aeLastFailedAt;
+            delete stateObj.aeLastFailedCount;
             writeAutoSyncState(statePath, stateObj);
           }
           pushNotice({ code: 'ae-updated', app: 'AE', text: noticeTextFor('ae-updated', 'AE') });
@@ -342,9 +346,22 @@ async function runStartupAutoSync(options) {
             status: cancelled ? 'cancelled' : 'error',
             message: (res && res.error) || ''
           });
-          // 取消 UAC 或提权失败：记住该源哈希已拒绝，同一新版不再每次启动弹 UAC
-          stateObj.aeRejectedSourceHash = srcHash;
-          stateObj.aeRejectedAt = new Date().toISOString();
+          if (cancelled) {
+            // 仅用户主动取消 UAC：记住该源哈希已拒绝，同一新版不再每次启动弹 UAC
+            stateObj.aeRejectedSourceHash = srcHash;
+            stateObj.aeRejectedAt = new Date().toISOString();
+            delete stateObj.aeLastFailedSourceHash;
+            delete stateObj.aeLastFailedAt;
+            delete stateObj.aeLastFailedCount;
+          } else {
+            // 提权失败可能是瞬时原因（文件占用 / 杀毒锁定等）：只记录失败信息，不记拒绝，下次启动重试
+            const prevFailCount = Number(stateObj.aeLastFailedCount) || 0;
+            stateObj.aeLastFailedSourceHash = srcHash;
+            stateObj.aeLastFailedAt = new Date().toISOString();
+            stateObj.aeLastFailedCount = prevFailCount + 1;
+            delete stateObj.aeRejectedSourceHash;
+            delete stateObj.aeRejectedAt;
+          }
           writeAutoSyncState(statePath, stateObj);
           pushNotice({ code: 'ae-declined', app: 'AE', text: noticeTextFor('ae-declined', 'AE') });
         }
@@ -369,6 +386,21 @@ async function runStartupAutoSync(options) {
   };
 }
 
+/* 手动部署成功 / 用户重新下载插件后清除 AE 拒绝与失败记录，使下次启动可重新自动同步。 */
+function clearAeRejectedState(statePath) {
+  const sp = statePath != null ? statePath : autoSyncStatePath();
+  if (!sp) return false;
+  const obj = readAutoSyncState(sp);
+  const had = !!(obj && (obj.aeRejectedSourceHash || obj.aeRejectedAt || obj.aeLastFailedSourceHash || obj.aeLastFailedAt || obj.aeLastFailedCount));
+  if (!had) return false;
+  delete obj.aeRejectedSourceHash;
+  delete obj.aeRejectedAt;
+  delete obj.aeLastFailedSourceHash;
+  delete obj.aeLastFailedAt;
+  delete obj.aeLastFailedCount;
+  return writeAutoSyncState(sp, obj);
+}
+
 module.exports = {
   HOST_INFO,
   hasPstTestEnv,
@@ -378,5 +410,6 @@ module.exports = {
   autoSyncStatePath,
   readAutoSyncState,
   writeAutoSyncState,
+  clearAeRejectedState,
   runStartupAutoSync
 };

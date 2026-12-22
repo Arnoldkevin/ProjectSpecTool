@@ -883,6 +883,9 @@
     var _qnStatusLastAt = 0;
     var _qnStatusHeartbeatMs = 8000;
     var _qnConfigCheck = null;
+    var _qnStatusInstanceId = "";
+    var _qnStatusActiveDocId = "";
+    var _qnStatusActiveAtMs = 0;
     // 未保存新工程识别：同一次面板会话内跟随 app.project 对象引用给文档一个稳定 docId；
     // 同一未保存工程心跳/项目切换/标题变化保持 docId，未保存 -> 保存成功沿用同一 docId 供桌面端迁移待迁移备注
     var _qnStatusDocId = "";
@@ -893,6 +896,10 @@
     // 原生渲染队列（Ctrl+M）自动关联：按 RQ item 记录观测到的状态/开始时间/渲染开始时绑定的工程上下文
     var _qnRqItems = {};
     var _qnRqToleranceMs = 5000;
+    var _qnRqRerenderFallbackMs = 30000;
+    var _qnRqFreshUnseenWindowMs = 15000;
+    // 台账签名缓存：按项目根缓存 { key: mtime:size, readBytes, sigs, seqBaselines }，同批 DONE 项共享，变化时优先读取尾部增量
+    var _qnRqLedgerCache = {};
 
     function getStatusDir() {
         var cfgPath = getGlobalConfigPath();
@@ -901,9 +908,47 @@
         return idx > 0 ? cfgPath.substring(0, idx) : "";
     }
 
+    // 旧固定名保留为兼容镜像（旧桌面端读取）；新桌面端优先读带实例标识的实例文件，避免同宿主多实例互相覆盖
     function getStatusFilePath() {
         var d = getStatusDir();
         return d ? (d + "/current_engineering_ae.json") : "";
+    }
+
+    function getStatusInstanceId() {
+        if (!_qnStatusInstanceId) {
+            _qnStatusInstanceId = "s" + (new Date()).getTime().toString(36) + "-" +
+                Math.floor(Math.random() * 0x7fffffff).toString(36);
+        }
+        return _qnStatusInstanceId;
+    }
+
+    function getStatusInstanceFilePath() {
+        var d = getStatusDir();
+        return d ? (d + "/current_engineering_ae." + getStatusInstanceId() + ".json") : "";
+    }
+
+    function _qnRemoveStatusFile(path) {
+        if (!path) return;
+        try {
+            var f = new File(path);
+            if (f.exists) f.remove();
+        } catch (eRemoveStatus) {}
+    }
+
+    // 只清理本实例状态文件；旧固定名镜像仅当其中 instanceId 属于本实例时才删除
+    function _qnClearOwnStatusFiles() {
+        _qnRemoveStatusFile(getStatusInstanceFilePath());
+        var legacyPath = getStatusFilePath();
+        if (legacyPath) {
+            var owner = "";
+            try {
+                var obj = parseJsonSafe(readTextFile(legacyPath));
+                if (obj && typeof obj.instanceId === "string") owner = obj.instanceId;
+            } catch (eOwner) {}
+            if (owner && owner === getStatusInstanceId()) _qnRemoveStatusFile(legacyPath);
+        }
+        _qnStatusActiveDocId = "";
+        _qnStatusActiveAtMs = 0;
     }
 
     function getActiveAepFsPath() {
@@ -961,6 +1006,8 @@
         _qnStatusDocId = "";
         _qnStatusDocKey = null;
         _qnStatusDocProject = null;
+        _qnStatusActiveDocId = "";
+        _qnStatusActiveAtMs = 0;
     }
 
     function getUnsavedDocTitle() {
@@ -989,13 +1036,21 @@
         if (!statusPath) return false;
         try {
             if (!targetPath && !unsavedInfo) {
-                var oldFile = new File(statusPath);
-                if (oldFile.exists) oldFile.remove();
+                _qnClearOwnStatusFiles();
                 return true;
             }
             var now = new Date();
             var nowMs = now.getTime();
             var docId = unsavedInfo ? String(unsavedInfo.docId || "") : getStatusDocId(targetPath);
+            // activeAtMs 只在活动文档真正切换（docId 变化）或首次激活时更新；心跳只刷新 updatedAtMs
+            var statusDocKey = docId || ("path:" + normalizePath(unsavedInfo ? "" : targetPath).toLowerCase());
+            if (!_qnStatusActiveAtMs || _qnStatusActiveDocId !== statusDocKey) {
+                _qnStatusActiveDocId = statusDocKey;
+                _qnStatusActiveAtMs = nowMs;
+            }
+            var activeAtMs = _qnStatusActiveAtMs;
+            var instanceId = getStatusInstanceId();
+            var instancePath = getStatusInstanceFilePath();
             var docTitle = unsavedInfo
                 ? String(unsavedInfo.title || "无标题项目")
                 : (function (p) {
@@ -1015,9 +1070,10 @@
                 "\",\"projectPath\":\"" + jsonEscape(topProjectPath) +
                 "\",\"projectName\":\"" + jsonEscape(topProjectName) +
                 "\",\"active\":true,\"updatedAtMs\":" + nowMs +
-                ",\"activeAtMs\":" + nowMs + "}]";
-            var commonTail = "  \"activeDocId\": \"" + jsonEscape(docId) + "\",\n" +
-                "  \"activeAtMs\": " + nowMs + ",\n" +
+                ",\"activeAtMs\":" + activeAtMs + "}]";
+            var commonTail = "  \"instanceId\": \"" + jsonEscape(instanceId) + "\",\n" +
+                "  \"activeDocId\": \"" + jsonEscape(docId) + "\",\n" +
+                "  \"activeAtMs\": " + activeAtMs + ",\n" +
                 "  \"docs\": " + docsJson + ",\n" +
                 "  \"updatedAt\": \"" + getDateTimeSecStr(now) + "\",\n" +
                 "  \"updatedAtMs\": " + nowMs + "\n" +
@@ -1041,6 +1097,7 @@
                     "  \"projectName\": \"" + jsonEscape(topProjectName) + "\",\n" +
                     "  \"docId\": \"" + jsonEscape(docId) + "\",\n" + commonTail;
             }
+            if (instancePath) writeTextFile(instancePath, payload);
             writeTextFile(statusPath, payload);
             return true;
         } catch (e) {
@@ -1107,6 +1164,12 @@
         try {
             if (item && item.id !== undefined && item.id !== null) return "id:" + String(item.id);
         } catch (eKey) {}
+        // 无 id 的旧队列项：附带合成名降低队列增删后 idx 错位复用旧记录的概率（配合轮询结束清理已移除项）
+        try {
+            var cn = "";
+            try { if (item && item.comp && item.comp.name) cn = String(item.comp.name); } catch (eCompKey) { cn = ""; }
+            if (cn) return "nocomp:" + cn.toLowerCase() + ":" + String(idx);
+        } catch (eKey2) {}
         return "idx:" + String(idx);
     }
 
@@ -1157,15 +1220,46 @@
         }
     }
 
-    function _qnRqReadLedgerSigs(projPath) {
-        var sigs = {};
+    function _qnRqCopyMap(src) {
+        var out = {};
         try {
-            if (!projPath) return sigs;
-            var root = normalizePath(projPath).replace(/\/+$/, "");
-            if (!root) return sigs;
-            var raw = readTextFile(root + "/" + LEDGER_FILE_NAME);
-            if (!raw) return sigs;
-            var lines = String(raw).split("\n");
+            for (var k in src) {
+                if (Object.prototype.hasOwnProperty.call(src, k)) out[k] = src[k];
+            }
+        } catch (eCopy) {}
+        return out;
+    }
+
+    function _qnRqLedgerSeqKey(p) {
+        try {
+            if (!p || p.kind !== "sequence") return "";
+            var pre = String(p.prefix || "").toLowerCase();
+            if (p.external) {
+                var ad = _qnRqAbsPath(p.absDir || "").toLowerCase();
+                return ad ? ("extseq|" + ad + "|" + pre) : "";
+            }
+            var dd = normalizePath(p.dir || "").replace(/^\/+|\/+$/g, "").toLowerCase();
+            return dd ? ("seq|" + dd + "|" + pre) : "";
+        } catch (eKey) { return ""; }
+    }
+
+    function _qnRqCurrentSeqKey(projPath, dirFull, prefix) {
+        try {
+            var pre = String(prefix || "").toLowerCase();
+            var rel = ledgerRelPath(projPath, dirFull);
+            if (rel) {
+                var rr = normalizePath(rel).replace(/^\/+|\/+$/g, "").toLowerCase();
+                if (rr) return "seq|" + rr + "|" + pre;
+            }
+            var ad = _qnRqAbsPath(dirFull).toLowerCase();
+            return ad ? ("extseq|" + ad + "|" + pre) : "";
+        } catch (eCur) { return ""; }
+    }
+
+    function _qnRqParseLedgerText(text, sigs, seqBaselines) {
+        try {
+            var raw = stripBom(String(text || ""));
+            var lines = raw.split("\n");
             for (var i = 0; i < lines.length; i++) {
                 var line = String(lines[i] || "").replace(/\r$/, "");
                 if (!trimStr(line)) continue;
@@ -1173,9 +1267,254 @@
                 if (!ev || ev.type !== "output" || !ev.produced) continue;
                 var sig = _qnRqProducedSig(ev.produced);
                 if (sig) sigs[sig] = true;
+                var bk = _qnRqLedgerSeqKey(ev.produced);
+                if (bk) {
+                    var mt = Math.round(Number(ev.produced.mtimeMs) || 0);
+                    if (!(seqBaselines[bk] >= mt)) seqBaselines[bk] = mt;
+                }
             }
-        } catch (eReadSigs) {}
-        return sigs;
+        } catch (eParse) {}
+    }
+
+    // 读取台账签名 + 已有序列基线（同 dir/prefix 历史产出的最大 mtimeMs），缓存命中不重读；变化时尝试 seek 只读追加尾部
+    function _qnRqReadLedgerInfo(projPath) {
+        var empty = { sigs: {}, seqBaselines: {} };
+        try {
+            if (!projPath) return empty;
+            var root = normalizePath(projPath).replace(/\/+$/, "");
+            if (!root) return empty;
+            var lp = root + "/" + LEDGER_FILE_NAME;
+            var f = new File(lp);
+            if (!f.exists) {
+                _qnRqLedgerCache[root] = null;
+                return empty;
+            }
+            var st = ledgerStatFile(f, 0);
+            var key = String(Math.round(Number(st.mtimeMs) || 0)) + ":" + String(Math.floor(Number(st.size) || 0));
+            var prev = _qnRqLedgerCache[root];
+            if (prev && prev.key === key) {
+                return { sigs: _qnRqCopyMap(prev.sigs), seqBaselines: _qnRqCopyMap(prev.seqBaselines) };
+            }
+            var sigs = {};
+            var seqBaselines = {};
+            var usedIncremental = false;
+            if (prev && prev.readBytes > 0 && st.size > prev.readBytes) {
+                try {
+                    var tf = new File(lp);
+                    tf.encoding = "UTF-8";
+                    if (tf.open("r")) {
+                        var canSeek = false;
+                        try { canSeek = (typeof tf.seek === "function"); } catch (eSeekType) { canSeek = false; }
+                        if (canSeek) {
+                            try {
+                                tf.seek(prev.readBytes, 0);
+                                var tail = tf.read();
+                                tf.close();
+                                if (tail !== null && tail !== undefined && String(tail).length > 0) {
+                                    sigs = _qnRqCopyMap(prev.sigs);
+                                    seqBaselines = _qnRqCopyMap(prev.seqBaselines);
+                                    _qnRqParseLedgerText(tail, sigs, seqBaselines);
+                                    usedIncremental = true;
+                                }
+                            } catch (eSeekRun) { try { tf.close(); } catch (eClose1) {} }
+                        } else {
+                            try { tf.close(); } catch (eClose2) {}
+                        }
+                    }
+                } catch (eInc) { usedIncremental = false; }
+            }
+            if (!usedIncremental) {
+                sigs = {};
+                seqBaselines = {};
+                var allText = readTextFile(lp);
+                if (allText) _qnRqParseLedgerText(allText, sigs, seqBaselines);
+            }
+            _qnRqLedgerCache[root] = {
+                key: key,
+                readBytes: Math.floor(Number(st.size) || 0),
+                sigs: sigs,
+                seqBaselines: seqBaselines
+            };
+            return { sigs: _qnRqCopyMap(sigs), seqBaselines: _qnRqCopyMap(seqBaselines) };
+        } catch (eRead) {
+            return empty;
+        }
+    }
+
+    // 枚举输出目录内所有匹配模板前缀/后缀/纯数字的帧（不按时间过滤），供快照 / freshDone 差异比较使用
+    function _qnRqScanTemplateHits(dirFull, baseName) {
+        try {
+            var parts = _qnRqTemplateParts(baseName);
+            if (!parts || !parts.prefix) return null;
+            var folder = new Folder(dirFull);
+            if (!folder.exists) return { parts: parts, hits: [] };
+            var files = null;
+            try { files = folder.getFiles(); } catch (eFiles2) { files = null; }
+            if (!files || !files.length) return { parts: parts, hits: [] };
+            var preL = String(parts.prefix).toLowerCase();
+            var sufL = String(parts.suffix).toLowerCase();
+            var hits = [];
+            for (var i = 0; i < files.length; i++) {
+                var f = files[i];
+                if (!f) continue;
+                try { if (f instanceof Folder) continue; } catch (eFolder2) {}
+                var nm = "";
+                try { nm = safeDecodeUri(String(f.name || "")); } catch (eName2) { nm = String(f.name || ""); }
+                if (!nm) continue;
+                var nl = nm.toLowerCase();
+                if (nl.indexOf(preL) !== 0) continue;
+                if (sufL) {
+                    if (nl.length < preL.length + sufL.length) continue;
+                    if (nl.lastIndexOf(sufL) !== nl.length - sufL.length) continue;
+                }
+                var mid = nm.substring(parts.prefix.length, nm.length - parts.suffix.length);
+                if (!mid || !/^\d+$/.test(mid)) continue;
+                var st = ledgerStatFile(f);
+                hits.push({
+                    name: nm,
+                    num: parseInt(mid, 10),
+                    size: Math.floor(Number(st.size) || 0),
+                    mtimeMs: Math.round(Number(st.mtimeMs) || 0)
+                });
+            }
+            hits.sort(function (a, b) {
+                if (a.num !== b.num) return a.num - b.num;
+                var al = a.name.toLowerCase(), bl = b.name.toLowerCase();
+                return al < bl ? -1 : (al > bl ? 1 : 0);
+            });
+            return { parts: parts, hits: hits };
+        } catch (eScan2) {
+            return null;
+        }
+    }
+
+    function _qnRqSequenceInfoFromHits(scan, hits, dirFull) {
+        try {
+            if (!scan || !scan.parts || !hits || !hits.length) return null;
+            var total = 0;
+            var maxMt = 0;
+            var exts = {};
+            var extCount = 0;
+            var singleExt = "";
+            for (var j = 0; j < hits.length; j++) {
+                total += hits[j].size;
+                if (hits[j].mtimeMs > maxMt) maxMt = hits[j].mtimeMs;
+                var e = ledgerExtOf(hits[j].name);
+                if (e) {
+                    if (!exts[e]) { exts[e] = true; extCount++; singleExt = e; }
+                }
+            }
+            return {
+                prefix: scan.parts.prefix,
+                suffix: scan.parts.suffix,
+                frameCount: hits.length,
+                size: total,
+                mtimeMs: maxMt,
+                ext: extCount === 1 ? singleExt : "",
+                first: hits[0].name,
+                last: hits[hits.length - 1].name,
+                dirFull: dirFull
+            };
+        } catch (eInfo) { return null; }
+    }
+
+    // freshDone 序列识别：优先按渲染前/上次完成文件快照差异（新增或 mtime/size 变化），其次台账同序列历史 mtime 基线；
+    // 仅当完全没有基线（首次渲染且渲染期间未轮询到、也无历史台账）时才退回短时间窗口；该不可验证场景见交接真机验收。
+    function _qnRqMatchSequenceFresh(dirFull, baseName, baselineFiles, ledgerBaseMtime, fallbackMinMtime) {
+        try {
+            var scan = _qnRqScanTemplateHits(dirFull, baseName);
+            if (!scan || !scan.hits || !scan.hits.length) return null;
+            var hasBaseline = !!baselineFiles;
+            var picked = [];
+            for (var i = 0; i < scan.hits.length; i++) {
+                var h = scan.hits[i];
+                if (hasBaseline) {
+                    var old = null;
+                    if (Object.prototype.hasOwnProperty.call(baselineFiles, h.name)) old = baselineFiles[h.name];
+                    if (old &&
+                        Math.round(Number(old.mtimeMs) || 0) === h.mtimeMs &&
+                        Math.floor(Number(old.size) || 0) === h.size) continue;
+                    picked.push(h);
+                } else if (ledgerBaseMtime > 0) {
+                    if (h.mtimeMs > ledgerBaseMtime) picked.push(h);
+                } else if (h.mtimeMs >= fallbackMinMtime) {
+                    picked.push(h);
+                }
+            }
+            if (!picked.length) return null;
+            return _qnRqSequenceInfoFromHits(scan, picked, dirFull);
+        } catch (eFresh) { return null; }
+    }
+
+    // 输出模块当前落盘快照 / 指纹：用于检测两次轮询之间完成的重渲染，以及 freshDone 文件差异基线
+    function _qnRqOutputSnapshot(item) {
+        var outputs = {};
+        var fpParts = [];
+        try {
+            if (!item) return { fp: "", outputs: outputs };
+            var modCount = 1;
+            try {
+                if (item.numOutputModules !== undefined && item.numOutputModules !== null) {
+                    modCount = Math.floor(Number(item.numOutputModules));
+                }
+            } catch (eModN) { modCount = 1; }
+            if (!(modCount > 0)) modCount = 1;
+            for (var j = 1; j <= modCount; j++) {
+                try {
+                    var om = null;
+                    try { om = item.outputModule(j); } catch (eOmG) { om = null; }
+                    if (!om) continue;
+                    var fobj = null;
+                    try { fobj = om.file; } catch (eOmF) { fobj = null; }
+                    if (!fobj) continue;
+                    var rawFs = "";
+                    try { rawFs = String(fobj.fsName || ""); } catch (eOmFs) { rawFs = ""; }
+                    if (!trimStr(rawFs)) continue;
+                    var fullPath = _qnRqAbsPath(rawFs);
+                    if (!fullPath) continue;
+                    var baseName = _qnRqBaseName(fullPath);
+                    var key = normalizePath(fullPath).toLowerCase();
+                    var tpl = _qnRqTemplateParts(baseName);
+                    if (tpl && tpl.prefix) {
+                        var dirFull = _qnRqDirName(fullPath);
+                        var scan = _qnRqScanTemplateHits(dirFull, baseName);
+                        var files = {};
+                        var count = 0;
+                        var total = 0;
+                        var maxMt = 0;
+                        var firstName = "";
+                        if (scan && scan.hits) {
+                            for (var h = 0; h < scan.hits.length; h++) {
+                                var hit = scan.hits[h];
+                                files[hit.name] = { size: hit.size, mtimeMs: hit.mtimeMs };
+                                count++;
+                                total += hit.size;
+                                if (hit.mtimeMs > maxMt) maxMt = hit.mtimeMs;
+                                if (!firstName) firstName = hit.name;
+                            }
+                        }
+                        outputs[key] = { kind: "template", files: files };
+                        fpParts.push("t|" + normalizePath(dirFull).toLowerCase() + "|" + String(tpl.prefix).toLowerCase() + "|" + String(tpl.suffix).toLowerCase() + "|" + String(count) + "|" + String(total) + "|" + String(maxMt) + "|" + firstName);
+                    } else {
+                        var ex = false;
+                        var sz = 0;
+                        var mt = 0;
+                        try {
+                            var nf = new File(rawFs);
+                            ex = !!nf.exists;
+                            if (ex) {
+                                var st = ledgerStatFile(nf, 0);
+                                sz = Math.floor(Number(st.size) || 0);
+                                mt = Math.round(Number(st.mtimeMs) || 0);
+                            }
+                        } catch (eStat) {}
+                        outputs[key] = { kind: "file", exists: ex, size: sz, mtimeMs: mt };
+                        fpParts.push("f|" + key + "|" + (ex ? "1" : "0") + "|" + String(sz) + "|" + String(mt));
+                    }
+                } catch (eOneMod) {}
+            }
+        } catch (eSnap) {}
+        return { fp: fpParts.join(";"), outputs: outputs };
     }
 
     function _qnRqCaptureContext() {
@@ -1349,7 +1688,10 @@
             var freshDone = !!rec.freshDone;
             var doneAt = Number(rec.doneAt) || ledgerNowMs();
             var minMtime = startedAt - _qnRqToleranceMs;
-            var sigSet = _qnRqReadLedgerSigs(projPath);
+            var ledgerInfo = _qnRqReadLedgerInfo(projPath);
+            var sigSet = ledgerInfo.sigs;
+            var seqBaselines = ledgerInfo.seqBaselines || {};
+            var baselineOutputs = rec.baselineOutputs || null;
             var events = [];
             var modCount = 1;
             try {
@@ -1373,11 +1715,24 @@
                     if (!fullPath) continue;
                     var baseName = _qnRqBaseName(fullPath);
                     var tpl = _qnRqTemplateParts(baseName);
+                    var modKey = normalizePath(fullPath).toLowerCase();
+                    var baselineEntry = null;
+                    if (baselineOutputs && Object.prototype.hasOwnProperty.call(baselineOutputs, modKey)) {
+                        baselineEntry = baselineOutputs[modKey];
+                    }
                     var produced = null;
                     if (tpl) {
                         if (tpl.prefix) {
                             var dirFull = _qnRqDirName(fullPath);
-                            var info = _qnRqMatchSequence(dirFull, baseName, startedAt, _qnRqToleranceMs);
+                            var info = null;
+                            if (!freshDone) {
+                                info = _qnRqMatchSequence(dirFull, baseName, startedAt, _qnRqToleranceMs);
+                            } else {
+                                var baseFiles = (baselineEntry && baselineEntry.kind === "template") ? baselineEntry.files : null;
+                                var seqKey = _qnRqCurrentSeqKey(projPath, dirFull, tpl.prefix);
+                                var ledgerBaseMtime = (seqKey && seqBaselines[seqKey]) ? (Number(seqBaselines[seqKey]) || 0) : 0;
+                                info = _qnRqMatchSequenceFresh(dirFull, baseName, baseFiles, ledgerBaseMtime, doneAt - _qnRqFreshUnseenWindowMs);
+                            }
                             if (info) {
                                 produced = _qnRqBuildSequenceProduced(projPath, dirFull, info.prefix, info);
                             } else if (!freshDone) {
@@ -1393,9 +1748,20 @@
                         if (exists) {
                             var st = ledgerStatFile(fobj, doneAt);
                             var mt = Math.round(Number(st.mtimeMs) || 0);
-                            var cut = freshDone ? (ledgerNowMs() - 30000) : minMtime;
-                            if (mt >= cut) {
-                                produced = _qnRqBuildFileProduced(projPath, fullPath, st.size, mt);
+                            var sz = Math.floor(Number(st.size) || 0);
+                            if (freshDone) {
+                                if (baselineEntry && baselineEntry.kind === "file") {
+                                    // 与渲染前快照比较：新增文件或 mtime/size 变化才算本次新产出
+                                    if (!baselineEntry.exists ||
+                                        Math.round(Number(baselineEntry.mtimeMs) || 0) !== mt ||
+                                        Math.floor(Number(baselineEntry.size) || 0) !== sz) {
+                                        produced = _qnRqBuildFileProduced(projPath, fullPath, sz, mt);
+                                    }
+                                } else if (mt >= ledgerNowMs() - _qnRqRerenderFallbackMs) {
+                                    produced = _qnRqBuildFileProduced(projPath, fullPath, sz, mt);
+                                }
+                            } else if (mt >= minMtime) {
+                                produced = _qnRqBuildFileProduced(projPath, fullPath, sz, mt);
                             }
                         } else if (!freshDone) {
                             produced = _qnRqBuildFileProduced(projPath, fullPath, 0, doneAt);
@@ -1441,19 +1807,25 @@
             try { n = Math.floor(Number(rq.numItems) || 0); } catch (eNum) { return; }
             if (!(n > 0)) return;
             var now = ledgerNowMs();
+            var activeKeys = {};
             for (var i = 1; i <= n; i++) {
                 try {
                     var item = null;
                     try { item = rq.item(i); } catch (eItemGet) { item = null; }
                     if (!item) continue;
                     var key = _qnRqItemKey(item, i);
+                    activeKeys[key] = true;
                     var st = null;
                     try { st = item.status; } catch (eItemStatus) { st = null; }
                     var kind = _qnRqStatusKind(st);
                     if (!kind) continue;
                     var rec = _qnRqItems[key];
                     if (!rec) {
-                        rec = { lastKind: "", startedAt: 0, ctx: null, failed: false, doneHandled: false, freshDone: false, doneAt: 0 };
+                        rec = {
+                            lastKind: "", startedAt: 0, ctx: null, failed: false, doneHandled: false,
+                            freshDone: false, doneAt: 0, doneFingerprint: "", doneOutputs: null,
+                            preDoneSnapshot: null, baselineOutputs: null
+                        };
                         _qnRqItems[key] = rec;
                     }
                     if (kind === "RENDERING") {
@@ -1464,6 +1836,8 @@
                             rec.doneHandled = false;
                             rec.freshDone = false;
                             rec.doneAt = 0;
+                            rec.preDoneSnapshot = null;
+                            rec.baselineOutputs = null;
                         }
                         rec.lastKind = "RENDERING";
                     } else if (kind === "DONE") {
@@ -1474,23 +1848,71 @@
                                     rec.ctx = _qnRqCaptureContext();
                                     rec.startedAt = now - 10000;
                                     rec.freshDone = true;
+                                    if ((rec.lastKind === "QUEUED" || rec.lastKind === "NEEDS_OUTPUT") &&
+                                        rec.preDoneSnapshot && rec.preDoneSnapshot.outputs) {
+                                        rec.baselineOutputs = rec.preDoneSnapshot.outputs;
+                                    } else if (rec.doneOutputs) {
+                                        rec.baselineOutputs = rec.doneOutputs;
+                                    } else {
+                                        rec.baselineOutputs = rec.baselineOutputs || null;
+                                    }
                                 } else {
                                     rec.freshDone = false;
+                                    rec.baselineOutputs = null;
                                 }
                                 rec.doneAt = now;
                                 rec.doneHandled = true;
                                 try { _qnRqProcessItemDone(item, rec); } catch (eDoneOne) {}
                             }
+                            rec.lastKind = "DONE";
+                            var doneSnap = _qnRqOutputSnapshot(item);
+                            rec.doneFingerprint = doneSnap.fp;
+                            rec.doneOutputs = doneSnap.outputs;
+                            rec.preDoneSnapshot = null;
+                            rec.baselineOutputs = null;
+                        } else {
+                            // 已处理 DONE：若输出文件 mtime/size/帧数/首帧变化，说明重渲染在两次轮询之间完成
+                            var curSnap = _qnRqOutputSnapshot(item);
+                            if (rec.doneFingerprint && curSnap && curSnap.fp && curSnap.fp !== rec.doneFingerprint) {
+                                rec.ctx = _qnRqCaptureContext();
+                                rec.startedAt = now - 10000;
+                                rec.freshDone = true;
+                                rec.failed = false;
+                                rec.doneAt = now;
+                                rec.baselineOutputs = rec.doneOutputs || null;
+                                rec.doneHandled = true;
+                                try { _qnRqProcessItemDone(item, rec); } catch (eDoneAgain) {}
+                                rec.doneFingerprint = curSnap.fp;
+                                rec.doneOutputs = curSnap.outputs;
+                                rec.baselineOutputs = null;
+                            } else if (curSnap && curSnap.fp && !rec.doneFingerprint) {
+                                rec.doneFingerprint = curSnap.fp;
+                                rec.doneOutputs = curSnap.outputs;
+                            }
                         }
-                        rec.lastKind = "DONE";
                     } else if (kind === "STOPPED") {
                         rec.failed = true;
                         rec.doneHandled = false;
                         rec.lastKind = "STOPPED";
                     } else if (kind === "QUEUED" || kind === "NEEDS_OUTPUT") {
+                        if (rec.lastKind !== "QUEUED" && rec.lastKind !== "NEEDS_OUTPUT") {
+                            // 新一轮入队：记录渲染前的旧产出快照，并允许本项再次进入 DONE 处理（即使未观察到 RENDERING）
+                            rec.doneHandled = false;
+                            rec.failed = false;
+                            rec.freshDone = false;
+                            rec.baselineOutputs = null;
+                            rec.preDoneSnapshot = _qnRqOutputSnapshot(item);
+                        } else if (!rec.preDoneSnapshot) {
+                            rec.preDoneSnapshot = _qnRqOutputSnapshot(item);
+                        }
                         rec.lastKind = kind;
                     }
                 } catch (eItemPoll) {}
+            }
+            // 清理已从渲染队列移除的项，避免旧记录残留 / 队列项增删后无 id 键错位复用
+            for (var oldKey in _qnRqItems) {
+                if (!Object.prototype.hasOwnProperty.call(_qnRqItems, oldKey)) continue;
+                if (!activeKeys[oldKey]) delete _qnRqItems[oldKey];
             }
         } catch (ePollAll) {}
     }
