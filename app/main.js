@@ -826,10 +826,13 @@ function noteLocalWrite(projectPath) {
   } catch (e) {}
 }
 
-function setWatchedNoteProjects(paths) {
+let rendererWatchedNoteProjects = [];
+let quicknoteWatchedProject = '';
+function applyWatchedNoteProjects() {
   const want = new Map();
-  const list = Array.isArray(paths) ? paths.slice(0, 6) : [];
-  for (const p of list) {
+  const list = rendererWatchedNoteProjects.slice(0, 6);
+  if (quicknoteWatchedProject) list.push(quicknoteWatchedProject);
+  for (const p of list.slice(0, 8)) {
     const chk = assertProjectPath(p);
     if (!chk.ok) continue;
     const key = path.resolve(chk.project).toLowerCase();
@@ -874,7 +877,22 @@ function setWatchedNoteProjects(paths) {
   return Array.from(notesWatchers.values()).filter(w => w && w.watcher).map(w => w.projectPath);
 }
 
+function setWatchedNoteProjects(paths) {
+  rendererWatchedNoteProjects = Array.isArray(paths) ? paths.slice(0, 6) : [];
+  return applyWatchedNoteProjects();
+}
+
+/* 悬浮球聚焦工程可能不在主窗口当前监听列表（多开聚焦其他项目）：登记它的备注/台账监听，
+ * 插件原生输出写入 .project_ledger.ndjson 后即时触发悬浮球快照刷新。 */
+function ensureQuicknoteWatchProject(projectPath) {
+  const p = projectPath ? path.resolve(String(projectPath)) : '';
+  if (p === quicknoteWatchedProject) return;
+  quicknoteWatchedProject = p;
+  try { applyWatchedNoteProjects(); } catch (e) {}
+}
+
 function closeAllNotesWatchers() {
+  quicknoteWatchedProject = '';
   for (const w of notesWatchers.values()) {
     try { if (w.watcher) w.watcher.close(); } catch (e) {}
     clearTimeout(w.timer);
@@ -2303,6 +2321,51 @@ function scanLedgerSequenceOnDisk(projectPath, produced) {
   };
 }
 
+/* 扫描项目外绝对序列目录的实际帧（原生渲染输出在项目外时使用；不做项目内 realpath 限制）。 */
+function scanExternalSequenceOnDisk(absDirRaw, prefixRaw) {
+  const absDir = ledgerCore.normalizeAbsPath(absDirRaw);
+  if (!absDir) return null;
+  const dirFull = path.resolve(absDir);
+  let dst = null;
+  try { dst = fs.statSync(dirFull); } catch (e) { return null; }
+  if (!dst.isDirectory()) return null;
+  const prefixLower = String(prefixRaw || '').toLowerCase();
+  if (!prefixLower) return null;
+  let ents = [];
+  try { ents = fs.readdirSync(dirFull, { withFileTypes: true }); } catch (e) { return null; }
+  const hits = [];
+  for (const ent of ents) {
+    if (!ent.name || ent.name.toLowerCase().indexOf(prefixLower) !== 0) continue;
+    if (typeof ent.isFile === 'function' && !ent.isFile()) continue;
+    const full = path.join(dirFull, ent.name);
+    let st = null;
+    try { st = fs.statSync(full); } catch (e) { continue; }
+    if (!st.isFile()) continue;
+    hits.push({ name: ent.name, size: st.size, mtimeMs: st.mtimeMs });
+  }
+  if (!hits.length) return null;
+  hits.sort((a, b) => ledgerCore.compareFrameNames(a.name, b.name));
+  let size = 0;
+  let maxMtime = 0;
+  const exts = [];
+  for (const h of hits) {
+    size += h.size;
+    if (h.mtimeMs > maxMtime) maxMtime = h.mtimeMs;
+    exts.push(ledgerCore.extFromPath(h.name));
+  }
+  let ext = '';
+  if (exts[0] && exts.every(x => x === exts[0])) ext = exts[0];
+  return {
+    dirFull,
+    frameCount: hits.length,
+    size,
+    mtimeMs: maxMtime,
+    ext,
+    first: hits[0].name,
+    last: hits[hits.length - 1].name
+  };
+}
+
 /* 合并扫描产出与台账：已确认的 ledger output 匹配扫描行；序列归并为整行；
  * 台账独有且文件/帧仍在的已确认输出补成 ledger:<id> 行；pending 不显示。 */
 function mergeLedgerIntoOutputs(projectPath, scanned, fold, rules, config, now, opts) {
@@ -2314,6 +2377,9 @@ function mergeLedgerIntoOutputs(projectPath, scanned, fold, rules, config, now, 
     const nk = outputNoteKeyNorm(k);
     if (nk) configNoteMap.set(nk, String(config.outputNotes[k] || '').slice(0, 500));
   }
+  const outsideProjectOf = (full) => {
+    try { return !isInsideOrEqual(projectPath, full); } catch (e) { return true; }
+  };
   for (const o of outputs) {
     o.date = fmtFull(o.mtime);
     const relNoteKey = outputNoteRelKey(notesRoot, o.fullPath);
@@ -2328,6 +2394,8 @@ function mergeLedgerIntoOutputs(projectPath, scanned, fold, rules, config, now, 
     o.host = '';
     o.action = '';
     o.actionLabel = '';
+    o.external = false;
+    o.outsideProject = false;
   }
   if (!fold) return outputs; // 非标准项目 / 不读台账：不显示来源
 
@@ -2340,7 +2408,19 @@ function mergeLedgerIntoOutputs(projectPath, scanned, fold, rules, config, now, 
     const p = it.produced;
     if (!p) continue;
     let identity = '';
-    if (p.kind === 'file') {
+    if (p.external) {
+      if (p.kind === 'file') {
+        const abs = ledgerCore.normalizeAbsPath(p.absPath);
+        if (!abs) continue;
+        identity = 'extfile|' + abs.toLowerCase();
+      } else if (p.kind === 'sequence') {
+        const absDir = ledgerCore.normalizeAbsPath(p.absDir);
+        if (!absDir || !ledgerCore.isSafePrefix(p.prefix)) continue;
+        identity = 'extseq|' + absDir.toLowerCase() + '|' + String(p.prefix).toLowerCase();
+      } else {
+        continue;
+      }
+    } else if (p.kind === 'file') {
       const rel = ledgerCore.validateRelPath(p.relPath);
       if (!rel) continue;
       identity = 'file|' + rel.toLowerCase();
@@ -2356,10 +2436,24 @@ function mergeLedgerIntoOutputs(projectPath, scanned, fold, rules, config, now, 
   }
   const confirmed = Array.from(latestByIdentity.values());
   const fileItems = new Map();
+  const extFileItems = new Map();
   const seqItems = [];
+  const extSeqItems = [];
   for (const it of confirmed) {
     const p = it.produced;
     if (!p) continue;
+    if (p.external) {
+      if (p.kind === 'file') {
+        const abs = ledgerCore.normalizeAbsPath(p.absPath);
+        if (!abs) continue;
+        extFileItems.set(abs.toLowerCase(), { item: it, abs });
+      } else if (p.kind === 'sequence') {
+        const absDir = ledgerCore.normalizeAbsPath(p.absDir);
+        if (!absDir || !ledgerCore.isSafePrefix(p.prefix)) continue;
+        extSeqItems.push({ item: it, absDir, prefixLower: String(p.prefix).toLowerCase() });
+      }
+      continue;
+    }
     if (p.kind === 'file') {
       const rel = ledgerCore.validateRelPath(p.relPath);
       if (!rel) continue;
@@ -2395,96 +2489,134 @@ function mergeLedgerIntoOutputs(projectPath, scanned, fold, rules, config, now, 
     if (!p) continue;
     if (p.kind === 'file') {
       if (matchedIds.has(it.id)) continue;
-      const rel = ledgerCore.validateRelPath(p.relPath);
-      if (!rel) continue;
-      const full = ledgerCore.resolveInsideProject(projectPath, rel);
-      if (!full) continue;
-      const relWin = rel.replace(/\//g, '\\');
-      const ext = path.extname(rel).replace('.', '').toUpperCase();
+      let rel = '';
+      let full = null;
+      let external = false;
+      if (p.external) {
+        const abs = ledgerCore.normalizeAbsPath(p.absPath);
+        if (!abs) continue;
+        full = path.resolve(abs);
+        external = true;
+      } else {
+        rel = ledgerCore.validateRelPath(p.relPath);
+        if (!rel) continue;
+        full = ledgerCore.resolveInsideProject(projectPath, rel);
+        if (!full) continue;
+      }
+      const baseName = path.basename(external ? full : rel);
+      const relWin = external ? '' : rel.replace(/\//g, '\\');
       let st = null;
       try { st = fs.statSync(full); } catch (e) { st = null; }
       const fileMissing = !st || !st.isFile();
       if (fileMissing && !includeMissing) continue; // 2A：缺失文件不列出（悬浮球最近产出可保留置灰）
-      if (!fileMissing && !ledgerCore.realpathInside(projectPath, full, false)) continue;
+      if (!fileMissing && !external && !ledgerCore.realpathInside(projectPath, full, false)) continue;
       const rowMtime = fileMissing ? Math.max(0, Number(p.mtimeMs) || 0) : st.mtimeMs;
       const rowSize = fileMissing ? 0 : st.size;
+      const categoryPath = external ? full : rel;
       const row = {
         key: 'ledger:' + it.id,
-        name: rel.split('/').pop(),
+        name: baseName,
         fullPath: full,
-        relPath: relWin,
-        relDir: path.dirname(relWin),
-        ext,
-        category: categoryForOutput(rel),
-        use: useForOutput(rel),
+        relPath: external ? full : relWin,
+        relDir: external ? path.dirname(full) : path.dirname(relWin),
+        ext: String(p.ext || ledgerCore.extFromPath(baseName) || '').toUpperCase(),
+        category: categoryForOutput(categoryPath),
+        use: useForOutput(categoryPath),
         size: rowSize,
         sizeLabel: formatSize(rowSize),
         mtime: rowMtime,
         date: rowMtime > 0 ? fmtFull(rowMtime) : '',
         kind: 'file',
-        note: ''
+        note: '',
+        external,
+        outsideProject: external ? outsideProjectOf(full) : false
       };
-      const relNoteKey = outputNoteRelKey(notesRoot, full);
-      if (relNoteKey) row.note = configNoteMap.get(outputNoteKeyNorm(relNoteKey)) || '';
+      if (!external) {
+        const relNoteKey = outputNoteRelKey(notesRoot, full);
+        if (relNoteKey) row.note = configNoteMap.get(outputNoteKeyNorm(relNoteKey)) || '';
+      }
       applyLedgerOutputFields(row, it, projectPath, rules);
       ledgerRows.push(row);
     } else if (p.kind === 'sequence') {
-      const info = scanLedgerSequenceOnDisk(projectPath, p);
+      const external = !!p.external;
+      let info = null;
+      let dirFull = null;
+      let dirRel = '';
+      let absDir = '';
+      if (external) {
+        absDir = ledgerCore.normalizeAbsPath(p.absDir) || '';
+        if (!absDir) continue;
+        dirFull = path.resolve(absDir);
+        info = scanExternalSequenceOnDisk(absDir, p.prefix);
+      } else {
+        dirRel = ledgerCore.validateRelPath(p.dir) || '';
+        if (!dirRel) continue;
+        dirFull = ledgerCore.resolveInsideProject(projectPath, dirRel);
+        if (!dirFull) continue;
+        info = scanLedgerSequenceOnDisk(projectPath, p);
+      }
+      const seqName = p.prefix + '<帧号>';
+      const seqFullPath = info ? (external ? info.dirFull : info.dirFull) : dirFull;
+      const seqMtime = info ? info.mtimeMs : Math.max(0, Number(p.mtimeMs) || 0);
+      const seqSize = info ? info.size : Math.max(0, Number(p.size) || 0);
+      const seqExt = info && info.ext ? info.ext : (p.ext ? String(p.ext) : '');
+      const seqFrameCount = info ? info.frameCount : Math.max(0, Number(p.frameCount) || 0);
+      const seqFirst = info ? info.first : String(p.first || '');
+      const seqLast = info ? info.last : String(p.last || '');
       let row = null;
       if (info) {
-        const dirWin = info.dirRel.replace(/\//g, '\\');
+        const dirWin = external ? '' : dirRel.replace(/\//g, '\\');
         row = {
           key: 'ledger:' + it.id,
-          name: p.prefix + '<帧号>',
-          fullPath: info.dirFull,
-          relPath: dirWin + '\\' + p.prefix + '<帧号>',
-          relDir: dirWin,
-          ext: info.ext ? info.ext.toUpperCase() : '',
+          name: seqName,
+          fullPath: seqFullPath,
+          relPath: external ? '' : (dirWin + '\\' + seqName),
+          relDir: external ? dirFull : dirWin,
+          ext: seqExt ? seqExt.toUpperCase() : '',
           category: 'CG',
-          use: useForOutput(info.dirRel + '/'),
-          size: info.size,
-          sizeLabel: formatSize(info.size),
-          mtime: info.mtimeMs,
-          date: fmtFull(info.mtimeMs),
+          use: external ? '' : useForOutput(dirRel + '/'),
+          size: seqSize,
+          sizeLabel: formatSize(seqSize),
+          mtime: seqMtime,
+          date: fmtFull(seqMtime),
           kind: 'sequence',
-          frameCount: info.frameCount,
-          first: info.first,
-          last: info.last,
+          frameCount: seqFrameCount,
+          first: seqFirst,
+          last: seqLast,
           prefix: p.prefix,
-          note: ''
+          note: '',
+          external,
+          outsideProject: external ? outsideProjectOf(dirFull) : false
         };
       } else if (includeMissing) {
-        const dir = ledgerCore.validateRelPath(p.dir);
-        const dirFull = dir ? ledgerCore.resolveInsideProject(projectPath, dir) : null;
-        if (dirFull) {
-          const dirWin = dir.replace(/\//g, '\\');
-          const sMtime = Math.max(0, Number(p.mtimeMs) || 0);
-          const sSize = Math.max(0, Number(p.size) || 0);
-          row = {
-            key: 'ledger:' + it.id,
-            name: p.prefix + '<帧号>',
-            fullPath: dirFull,
-            relPath: dirWin + '\\' + p.prefix + '<帧号>',
-            relDir: dirWin,
-            ext: p.ext ? String(p.ext).toUpperCase() : '',
-            category: 'CG',
-            use: useForOutput(dir + '/'),
-            size: sSize,
-            sizeLabel: formatSize(sSize),
-            mtime: sMtime,
-            date: sMtime > 0 ? fmtFull(sMtime) : '',
-            kind: 'sequence',
-            frameCount: Math.max(0, Number(p.frameCount) || 0),
-            first: String(p.first || ''),
-            last: String(p.last || ''),
-            prefix: p.prefix,
-            note: ''
-          };
-        }
+        row = {
+          key: 'ledger:' + it.id,
+          name: seqName,
+          fullPath: dirFull,
+          relPath: external ? '' : (dirRel.replace(/\//g, '\\') + '\\' + seqName),
+          relDir: external ? dirFull : dirRel.replace(/\//g, '\\'),
+          ext: seqExt ? seqExt.toUpperCase() : '',
+          category: 'CG',
+          use: external ? '' : useForOutput(dirRel + '/'),
+          size: seqSize,
+          sizeLabel: formatSize(seqSize),
+          mtime: seqMtime,
+          date: seqMtime > 0 ? fmtFull(seqMtime) : '',
+          kind: 'sequence',
+          frameCount: seqFrameCount,
+          first: seqFirst,
+          last: seqLast,
+          prefix: p.prefix,
+          note: '',
+          external,
+          outsideProject: external ? outsideProjectOf(dirFull) : false
+        };
       }
       if (!row) continue; // 2A：序列帧缺失不列出（悬浮球最近产出可保留置灰）
       applyLedgerOutputFields(row, it, projectPath, rules);
       ledgerRows.push(row);
+    } else if (p.external && p.kind) {
+      continue;
     }
   }
   return kept.concat(ledgerRows);
@@ -2869,7 +3001,14 @@ function buildQuickNoteSnapshot(effectiveStatus, opts) {
   const pathExists = (p, row) => {
     try {
       const s = fs.statSync(p);
-      return row && row.kind === 'sequence' ? s.isDirectory() : s.isFile();
+      if (row && row.kind === 'sequence') {
+        if (!s.isDirectory()) return false;
+        if (row.first) {
+          try { return fs.statSync(path.join(p, String(row.first))).isFile(); } catch (e2) { return false; }
+        }
+        return true;
+      }
+      return s.isFile();
     } catch (e) { return false; }
   };
 
@@ -2998,6 +3137,7 @@ function buildQuickNoteSnapshot(effectiveStatus, opts) {
     path: contentOwner.path,
     firstChar: _qnFirstChar(contentOwner.name)
   } : null;
+  if (contentProject && contentProject.path) ensureQuicknoteWatchProject(contentProject.path);
 
   /* ---------- 2) 内容项目（聚焦工程所属项目，无宿主工程回退激活项目）的数据 ---------- */
   let noteItems = [];
@@ -3443,6 +3583,47 @@ function registerQuicknoteIpc() {
 
   /* 最近产出快捷打开：只允许项目目录内的产出路径；序列行可带首帧文件名。
    * 文件缺失交回渲染层置灰提示，此处再次 stat 防竞态并拒绝越界。 */
+  /* 项目外原生产出：仅允许打开已在该项目台账中确认登记的外部路径（不信渲染层任意绝对路径）。 */
+  const matchExternalLedgerOutput = (projectPath, targetFull, kind, firstRaw) => {
+    try {
+      if (!isStandardProjectDir(projectPath)) return null;
+      const fold = loadProjectLedgerForDetail(projectPath);
+      if (!fold) return null;
+      const targetNorm = path.resolve(targetFull).toLowerCase();
+      const items = fold.items || [];
+      for (let i = items.length - 1; i >= 0; i--) {
+        const it = items[i];
+        if (!it || it.type !== 'output' || it.state !== 'confirmed') continue;
+        const p = it.produced;
+        if (!p || !p.external) continue;
+        if (kind === 'sequence') {
+          if (p.kind !== 'sequence') continue;
+          const absDir = ledgerCore.normalizeAbsPath(p.absDir);
+          if (!absDir) continue;
+          if (path.resolve(absDir).toLowerCase() !== targetNorm) continue;
+          const dirFull = path.resolve(absDir);
+          let openPath = dirFull;
+          const first = String(firstRaw || '').trim();
+          if (first) {
+            if (/[\\/:]/.test(first) || first === '.' || first === '..') return null;
+            const cand = path.resolve(dirFull, first);
+            if (!isInsideOrEqual(dirFull, cand) || cand.toLowerCase() === dirFull.toLowerCase()) return null;
+            openPath = cand;
+          }
+          return { openPath, kind: 'sequence', external: true };
+        }
+        if (p.kind !== 'file') continue;
+        const abs = ledgerCore.normalizeAbsPath(p.absPath);
+        if (!abs) continue;
+        if (path.resolve(abs).toLowerCase() !== targetNorm) continue;
+        return { openPath: path.resolve(abs), kind: 'file', external: true };
+      }
+      return null;
+    } catch (e) {
+      return null;
+    }
+  };
+
   const resolveOutputOpenTarget = (payload) => {
     const p = payload || {};
     const chk = assertProjectPath(p.projectPath);
@@ -3450,10 +3631,15 @@ function registerQuicknoteIpc() {
     const fullRaw = String(p.fullPath || '').trim();
     if (!fullRaw) return { ok: false, error: '缺少产出路径' };
     const full = path.resolve(fullRaw);
-    if (!isInsideOrEqual(chk.project, full) || _qnSamePath(full, chk.project)) {
-      return { ok: false, error: '拒绝越界操作：产出不在项目目录内' };
-    }
     const kind = String(p.kind || '').toLowerCase() === 'sequence' ? 'sequence' : 'file';
+    if (!isInsideOrEqual(chk.project, full) || _qnSamePath(full, chk.project)) {
+      const extHit = matchExternalLedgerOutput(chk.project, full, kind, p.first);
+      if (!extHit) return { ok: false, error: '拒绝越界操作：产出不在项目目录内或未登记' };
+      return {
+        ok: true, project: chk.project, full, openPath: extHit.openPath,
+        kind, relPath: String(p.relPath || ''), external: true
+      };
+    }
     let openPath = full;
     if (kind === 'sequence') {
       const first = String(p.first || '').trim();
@@ -3465,7 +3651,7 @@ function registerQuicknoteIpc() {
         openPath = candidate;
       }
     }
-    return { ok: true, project: chk.project, full, openPath, kind, relPath: String(p.relPath || '') };
+    return { ok: true, project: chk.project, full, openPath, kind, relPath: String(p.relPath || ''), external: false };
   };
 
   ipcMain.handle('quicknote:openOutput', async (_e, payload) => {
@@ -3502,7 +3688,7 @@ function registerQuicknoteIpc() {
       let st = null;
       try { st = fs.statSync(dir); } catch (e) { st = null; }
       if (!st || !st.isDirectory()) return { ok: false, error: '产出所在文件夹不存在' };
-      if (!isInsideOrEqual(t.project, dir)) return { ok: false, error: '拒绝越界操作：目录不在项目目录内' };
+      if (!t.external && !isInsideOrEqual(t.project, dir)) return { ok: false, error: '拒绝越界操作：目录不在项目目录内' };
       if (process.env.PST_QUICKNOTE_NO_OPEN === '1') {
         global.__pstQuicknoteLastOpened = {
           type: 'outputFolder', path: dir, fullPath: t.full, projectPath: t.project, relPath: t.relPath, kind: t.kind
@@ -5099,7 +5285,13 @@ function registerIpc() {
 
   // 监听指定项目的 .project_notes.json 变化（只读，最多 6 个项目；路径先经项目根校验）
   ipcMain.handle('app:watchNotesProjects', (_e, projectPaths) => {
-    try { return { ok: true, projects: setWatchedNoteProjects(projectPaths) }; }
+    try {
+      const all = setWatchedNoteProjects(projectPaths);
+      const wanted = new Set((Array.isArray(projectPaths) ? projectPaths : []).map(x => {
+        try { return path.resolve(String(x)).toLowerCase(); } catch (e) { return String(x).toLowerCase(); }
+      }));
+      return { ok: true, projects: all.filter(x => wanted.has(path.resolve(x).toLowerCase())) };
+    }
     catch (e) { return { ok: false, error: String(e && e.message || e) }; }
   });
 

@@ -88,6 +88,8 @@ function _normalizeRow(row, nowMs) {
   var sourceLabel = sourceLabelForOutput(row);
   var size = Number(row.size) || 0;
   var identity = recentOutputRowIdentity(row);
+  var external = !!row.external;
+  var outsideProject = external ? row.outsideProject !== false : false;
   return {
     key: identity,
     id: String(row.ledgerId || row.id || identity),
@@ -119,7 +121,14 @@ function _normalizeRow(row, nowMs) {
     last: String(row.last || ''),
     prefix: String(row.prefix || ''),
     exists: row.exists === false ? false : true,
-    missing: false
+    missing: false,
+    external: external,
+    outsideProject: outsideProject,
+    host: String(row.host || ''),
+    action: String(row.action || ''),
+    actionLabel: String(row.actionLabel || ''),
+    status: String(row.status || ''),
+    linkedBy: String(row.linkedBy || '')
   };
 }
 
@@ -143,6 +152,15 @@ function _mergeRows(a, b) {
   if (!merged.size && other.size) { merged.size = other.size; merged.sizeLabel = other.sizeLabel; }
   if (!merged.mtimeMs && other.mtimeMs) { merged.mtimeMs = other.mtimeMs; merged.mtimeLabel = other.mtimeLabel; }
   if (other.exists === false) merged.exists = false;
+  if (other.external) {
+    merged.external = true;
+    if (other.outsideProject) merged.outsideProject = true;
+  }
+  if (!merged.host && other.host) merged.host = other.host;
+  if (!merged.action && other.action) merged.action = other.action;
+  if (!merged.actionLabel && other.actionLabel) merged.actionLabel = other.actionLabel;
+  if (!merged.status && other.status) merged.status = other.status;
+  if (!merged.linkedBy && other.linkedBy) merged.linkedBy = other.linkedBy;
   merged.hasSource = !!merged.sourceLabel;
   return merged;
 }

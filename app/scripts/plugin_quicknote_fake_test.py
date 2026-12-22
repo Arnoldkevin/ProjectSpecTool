@@ -488,6 +488,9 @@ def install_fake_bpy():
     handlers = types.ModuleType("bpy.app.handlers")
     handlers.load_post = []
     handlers.save_post = []
+    handlers.render_init = []
+    handlers.render_complete = []
+    handlers.render_cancel = []
     handlers.persistent = lambda fn: fn
     app.handlers = handlers
     timers = types.ModuleType("bpy.app.timers")
@@ -726,9 +729,222 @@ def run_blender_tests():
           "Blender 工程备忘.txt 格式保持且不混入 noteUpdatedAt")
 
 
+def run_blender_native_render_tests():
+    """Blender 原生渲染完成自动关联：render_init 绑定工程/开始时间，render_complete 仅完成登记，取消/旧文件不登记。"""
+    bpy = install_fake_bpy()
+    enable_v3()
+    helper = load_module_from_file("pst_blender_native_helper_test", os.path.join(REPO, "blender", "project_spec_helper.py"))
+    proj = make_project("blender_native_render")
+    other = make_project("blender_native_other")
+    blend_rel = "04_CG三维工程/01_三维源工程/KHXM_CG_原生_V01_张三.blend"
+    blend = os.path.join(proj, "04_CG三维工程", "01_三维源工程", "KHXM_CG_原生_V01_张三.blend")
+    os.makedirs(os.path.dirname(blend), exist_ok=True)
+    with open(blend, "w", encoding="utf-8") as f:
+        f.write("fake blend\n")
+    bpy.data.filepath = blend
+    helper.register()
+    props = types.SimpleNamespace(project_path=proj)
+    bpy.context.window_manager = types.SimpleNamespace(pst_props=props)
+    check(helper._on_render_init in bpy.app.handlers.render_init
+          and helper._on_render_complete in bpy.app.handlers.render_complete
+          and helper._on_render_cancel in bpy.app.handlers.render_cancel,
+          "Blender register 注册 render_init/render_complete/render_cancel handler")
+
+    class FakeRender:
+        def __init__(self, filepath):
+            self.filepath = filepath
+            self.image_settings = types.SimpleNamespace(file_format="PNG")
+
+    class FakeScene:
+        def __init__(self, filepath="", frame_start=1, frame_end=1, frame_current=1):
+            self.render = FakeRender(filepath)
+            self.frame_start = frame_start
+            self.frame_end = frame_end
+            self.frame_current = frame_current
+
+    def ledger_events(p):
+        lp = os.path.join(p, ".project_ledger.ndjson")
+        if not os.path.isfile(lp):
+            return []
+        out = []
+        with open(lp, "r", encoding="utf-8-sig") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    out.append(json.loads(line))
+                except Exception:
+                    pass
+        return out
+
+    def ledger_raw(p):
+        lp = os.path.join(p, ".project_ledger.ndjson")
+        if not os.path.isfile(lp):
+            return ""
+        with open(lp, "r", encoding="utf-8-sig") as f:
+            return f.read()
+
+    def touch(path, data, mtime_s=None):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data)
+        if mtime_s is not None:
+            os.utime(path, (mtime_s, mtime_s))
+        return path
+
+    # 1) 单文件：RENDERING/完成登记，项目内 relPath + source + fp
+    out_in = os.path.join(proj, "06_EXPORT输出成片", "原生单文件.mp4")
+    sc = FakeScene(out_in)
+    helper._on_render_init(sc)
+    touch(out_in, b"native-blender")
+    helper._on_render_complete(sc)
+    evs = ledger_events(proj)
+    check(len(evs) == 1, "Blender 原生渲染完成追加一条台账: %r" % evs)
+    ev = evs[0]
+    check(ev.get("v") == 1 and ev.get("type") == "output" and ev.get("host") == "blender"
+          and ev.get("action") == "blender_render" and ev.get("state") == "confirmed" and ev.get("linkedBy") == "auto",
+          "Blender 原生渲染事件基础字段: %r" % ev)
+    check(ev.get("source") and ev["source"].get("relPath") == blend_rel and ev["source"].get("kind") == "BL",
+          "Blender 原生渲染绑定渲染开始时工程 source: %r" % ev.get("source"))
+    prod = ev.get("produced") or {}
+    check(prod.get("kind") == "file" and prod.get("relPath") == "06_EXPORT输出成片/原生单文件.mp4"
+          and prod.get("ext") == "mp4" and prod.get("size") == len(b"native-blender")
+          and prod.get("mtimeMs") and prod.get("fp", {}).get("size") == len(b"native-blender"),
+          "Blender 原生单文件 produced relPath/ext/size/fp: %r" % prod)
+    raw1 = ledger_raw(proj)
+    helper._on_render_init(sc)
+    helper._on_render_complete(sc)
+    helper._on_render_complete(sc)  # 重启/迟到 complete 同一文件
+    check(ledger_raw(proj) == raw1, "Blender 同一文件重复 complete/重启不重复登记")
+
+    # 2) 取消不登记；取消后的迟到 complete 不登记；打开前已完成的旧文件不登记
+    out_cancel = os.path.join(proj, "06_EXPORT输出成片", "取消不记.mp4")
+    sc_c = FakeScene(out_cancel)
+    helper._on_render_init(sc_c)
+    touch(out_cancel, b"cancel-partial")
+    helper._on_render_cancel(sc_c)
+    helper._on_render_complete(sc_c)
+    check(len(ledger_events(proj)) == 1, "Blender render_cancel 不登记且迟到 complete 不登记: %r" % ledger_events(proj))
+    helper._NATIVE_RENDER_LAST_CANCEL_AT = 0.0
+    helper._NATIVE_RENDER_STATE = None
+    old_out = os.path.join(proj, "06_EXPORT输出成片", "旧完成.mp4")
+    old_ts = time.time() - 3600
+    touch(old_out, b"old", old_ts)
+    helper._on_render_complete(FakeScene(old_out))
+    check(len(ledger_events(proj)) == 1, "Blender 插件打开前已完成旧文件不登记: %r" % ledger_events(proj))
+
+    # 3) 序列模板 [#] / 插件前缀路径 / 无帧缺失模板
+    seq_dir = os.path.join(proj, "04_CG三维工程", "04_渲染序列_RENDER", "原生序列")
+    tpl_path = os.path.join(seq_dir, "动画_####.png")
+    sc_seq = FakeScene(tpl_path, frame_start=1, frame_end=3, frame_current=1)
+    helper._on_render_init(sc_seq)
+    now_s = time.time()
+    touch(os.path.join(seq_dir, "动画_0001.png"), b"f1", now_s - 1)
+    touch(os.path.join(seq_dir, "动画_0002.png"), b"f22", now_s - 0.5)
+    touch(os.path.join(seq_dir, "动画_0003.png"), b"f333", now_s)
+    touch(os.path.join(seq_dir, "动画_0000.png"), b"old", now_s - 3600)
+    touch(os.path.join(seq_dir, "别的_0001.png"), b"other", now_s)
+    touch(os.path.join(seq_dir, "动画_bad.png"), b"bad", now_s)
+    helper._on_render_complete(sc_seq)
+    evs = ledger_events(proj)
+    check(len(evs) == 2, "Blender 序列模板登记一条: %r" % evs)
+    pseq = evs[-1].get("produced") or {}
+    check(pseq.get("kind") == "sequence" and pseq.get("dir") == "04_CG三维工程/04_渲染序列_RENDER/原生序列"
+          and pseq.get("prefix") == "动画_" and pseq.get("ext") == "png"
+          and pseq.get("frameCount") == 3 and pseq.get("first") == "动画_0001.png" and pseq.get("last") == "动画_0003.png"
+          and pseq.get("size") == len(b"f1") + len(b"f22") + len(b"f333") and pseq.get("fp", {}).get("size") == pseq.get("size"),
+          "Blender 序列模板 frameCount/首末帧/仅新鲜帧/size: %r" % pseq)
+
+    seq_dir2 = os.path.join(proj, "04_CG三维工程", "04_渲染序列_RENDER", "原生序列2")
+    prefix_path = os.path.join(seq_dir2, "镜头_")
+    sc_pfx = FakeScene(prefix_path, frame_start=1, frame_end=2, frame_current=1)
+    helper._on_render_init(sc_pfx)
+    touch(os.path.join(seq_dir2, "镜头_0001.png"), b"a", now_s - 0.2)
+    touch(os.path.join(seq_dir2, "镜头_0002.png"), b"bb", now_s)
+    helper._on_render_complete(sc_pfx)
+    evs = ledger_events(proj)
+    check(len(evs) == 3, "Blender 插件前缀路径登记一条: %r" % evs)
+    pfx = evs[-1].get("produced") or {}
+    check(pfx.get("kind") == "sequence" and pfx.get("dir") == "04_CG三维工程/04_渲染序列_RENDER/原生序列2"
+          and pfx.get("prefix") == "镜头_" and pfx.get("frameCount") == 2 and pfx.get("first") == "镜头_0001.png"
+          and pfx.get("ext") == "png", "Blender 前缀路径 produced 统计: %r" % pfx)
+
+    miss_tpl = os.path.join(seq_dir, "缺失_####.png")
+    sc_miss = FakeScene(miss_tpl, frame_start=1, frame_end=2, frame_current=1)
+    helper._on_render_init(sc_miss)
+    helper._on_render_complete(sc_miss)
+    evs = ledger_events(proj)
+    check(len(evs) == 4, "Blender 无匹配模板保留一条: %r" % evs)
+    pm = evs[-1].get("produced") or {}
+    check(pm.get("kind") == "file" and pm.get("relPath") == "04_CG三维工程/04_渲染序列_RENDER/原生序列/缺失_####.png"
+          and pm.get("size") == 0 and pm.get("mtimeMs") and pm.get("fp", {}).get("size") == 0,
+          "Blender 无匹配模板记录模板路径 size0 不伪造: %r" % pm)
+
+    # 4) 项目外输出：记录 external 绝对路径，不移动/不写产出文件
+    out_ext = os.path.join(TMP, "blender_external", "外拍.mp4")
+    sc_ext = FakeScene(out_ext)
+    helper._on_render_init(sc_ext)
+    touch(out_ext, b"external-blender")
+    helper._on_render_complete(sc_ext)
+    evs = ledger_events(proj)
+    pe = (evs[-1] if evs else {}).get("produced") or {}
+    check(len(evs) == 5 and pe.get("kind") == "file" and pe.get("external") is True
+          and "\\" not in str(pe.get("absPath")) and str(pe.get("absPath")).endswith("/blender_external/外拍.mp4")
+          and pe.get("ext") == "mp4" and pe.get("size") == len(b"external-blender"),
+          "Blender 项目外原生输出 external/absPath/size: %r" % pe)
+
+    # 5) 未保存工程 + 渲染中途切项目：按渲染开始时项目绑定，source=null
+    bpy.data.filepath = ""
+    props.project_path = proj
+    out_unsaved = os.path.join(proj, "06_EXPORT输出成片", "未保存绑定.mp4")
+    sc_u = FakeScene(out_unsaved)
+    helper._on_render_init(sc_u)
+    touch(out_unsaved, b"unsaved-native")
+    props.project_path = other
+    helper._on_render_complete(sc_u)
+    evs_proj = ledger_events(proj)
+    evs_other = ledger_events(other)
+    pu = evs_proj[-1] if evs_proj else {}
+    check(len(evs_proj) == 6 and len(evs_other) == 0, "Blender 未保存/中途切项目仍绑定开始项目: proj=%d other=%d" % (len(evs_proj), len(evs_other)))
+    check(pu.get("source") is None and (pu.get("produced") or {}).get("relPath") == "06_EXPORT输出成片/未保存绑定.mp4",
+          "Blender 未保存 source=null 且 relPath 归开始项目: %r" % pu)
+
+    # 6) 异常隔离：坏 scene / 空 scene 不抛异常、不改台账；handler 仍注册可用
+    raw_before = ledger_raw(proj)
+    class BadScene:
+        @property
+        def render(self):
+            raise RuntimeError("scene boom")
+    for bad in (None, BadScene()):
+        helper._on_render_init(bad)
+        helper._on_render_complete(bad)
+        helper._on_render_cancel(bad)
+    check(ledger_raw(proj) == raw_before, "Blender 坏 scene/空 scene 异常吞掉不写台账")
+    bpy.data.filepath = blend
+    bpy.context.window_manager = types.SimpleNamespace(pst_props=props)
+    props.project_path = proj
+    out_after = os.path.join(proj, "06_EXPORT输出成片", "异常后正常.mp4")
+    sc_ok = FakeScene(out_after)
+    helper._on_render_init(sc_ok)
+    touch(out_after, b"ok")
+    helper._on_render_complete(sc_ok)
+    check(len(ledger_events(proj)) == 7, "Blender 异常后后续原生渲染仍正常登记")
+
+    # 7) unregister 移除渲染 handler 并清理状态
+    helper.unregister()
+    check(helper._on_render_init not in bpy.app.handlers.render_init
+          and helper._on_render_complete not in bpy.app.handlers.render_complete
+          and helper._on_render_cancel not in bpy.app.handlers.render_cancel,
+          "Blender unregister 移除 render_init/render_complete/render_cancel handler")
+    check(helper._NATIVE_RENDER_STATE is None, "Blender unregister 清理原生渲染上下文")
+    bpy.context.window_manager = None
+
+
 try:
     run_c4d_tests()
     run_blender_tests()
+    run_blender_native_render_tests()
 except Exception as e:
     import traceback
     traceback.print_exc()

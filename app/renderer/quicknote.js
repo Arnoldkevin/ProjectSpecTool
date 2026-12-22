@@ -606,6 +606,7 @@
           '<div class="qn-out-meta">' +
             '<span class="qn-out-type">' + esc(typeLabel) + '</span>' +
             (source ? '<span class="qn-out-source" title="' + esc(source) + '">' + esc(source) + '</span>' : '') +
+            ((r.external && r.outsideProject !== false) ? '<span class="qn-out-ext-tag">项目外</span>' : '') +
             (missing ? '<span class="qn-out-missing-tag">已不存在</span>' : '') +
           '</div>' +
           '<div class="qn-out-acts">' +
@@ -1901,6 +1902,7 @@
         var openBtn = n.querySelector('[data-qn-act="output-open"]');
         var folderBtn = n.querySelector('[data-qn-act="output-folder"]');
         var missingTag = n.querySelector('.qn-out-missing-tag');
+        var extTag = n.querySelector('.qn-out-ext-tag');
         return {
           key: n.dataset.outputKey || '',
           kind: n.dataset.kind || '',
@@ -1915,6 +1917,8 @@
           source: source ? source.textContent : '',
           hasSource: !!source,
           missingText: missingTag ? missingTag.textContent : '',
+          hasExtTag: !!extTag,
+          extTagText: extTag ? extTag.textContent : '',
           openDisabled: !!(openBtn && openBtn.disabled),
           folderDisabled: !!(folderBtn && folderBtn.disabled),
           openFullPath: openBtn ? (openBtn.dataset.fullPath || '') : '',

@@ -890,6 +890,9 @@
     var _qnStatusDocKey = null;
     var _qnStatusDocProject = null;
     var _qnStatusProjectProvider = null;
+    // 原生渲染队列（Ctrl+M）自动关联：按 RQ item 记录观测到的状态/开始时间/渲染开始时绑定的工程上下文
+    var _qnRqItems = {};
+    var _qnRqToleranceMs = 5000;
 
     function getStatusDir() {
         var cfgPath = getGlobalConfigPath();
@@ -1081,6 +1084,417 @@
         _qnStatusLastAt = now;
     }
 
+    function _qnRqStatusKind(st) {
+        try {
+            if (typeof RQItemStatus !== "undefined" && RQItemStatus) {
+                if (st === RQItemStatus.RENDERING) return "RENDERING";
+                if (st === RQItemStatus.DONE) return "DONE";
+                if (st === RQItemStatus.USER_STOPPED || st === RQItemStatus.ERR_STOPPED) return "STOPPED";
+                if (st === RQItemStatus.QUEUED) return "QUEUED";
+                if (st === RQItemStatus.NEEDS_OUTPUT) return "NEEDS_OUTPUT";
+            }
+        } catch (eRqEnum) {}
+        var t = String(st === undefined || st === null ? "" : st).toUpperCase();
+        if (t.indexOf("RENDERING") >= 0) return "RENDERING";
+        if (t === "DONE" || t.indexOf("DONE") >= 0) return "DONE";
+        if (t.indexOf("STOPPED") >= 0 || t.indexOf("ERR_") === 0) return "STOPPED";
+        if (t.indexOf("QUEUED") >= 0) return "QUEUED";
+        if (t.indexOf("NEEDS_OUTPUT") >= 0) return "NEEDS_OUTPUT";
+        return "";
+    }
+
+    function _qnRqItemKey(item, idx) {
+        try {
+            if (item && item.id !== undefined && item.id !== null) return "id:" + String(item.id);
+        } catch (eKey) {}
+        return "idx:" + String(idx);
+    }
+
+    function _qnRqBaseName(fullPath) {
+        var s = normalizePath(fullPath || "");
+        var i = s.lastIndexOf("/");
+        return i >= 0 ? s.substring(i + 1) : s;
+    }
+
+    function _qnRqDirName(fullPath) {
+        var s = normalizePath(fullPath || "");
+        var i = s.lastIndexOf("/");
+        if (i < 0) return "";
+        if (i === 0) return "/";
+        if (i === 2 && s.charAt(1) === ":") return s.substring(0, 3);
+        return s.substring(0, i);
+    }
+
+    function _qnRqAbsPath(p) {
+        var s = normalizePath(trimStr(p));
+        if (!s) return "";
+        while (s.length > 1 && s.charAt(s.length - 1) === "/" && !/^[A-Za-z]:\/$/.test(s)) {
+            s = s.substring(0, s.length - 1);
+        }
+        return s;
+    }
+
+    function _qnRqProducedSig(p) {
+        try {
+            if (!p || !p.kind) return "";
+            var base = "";
+            if (p.kind === "file") {
+                base = p.external ? ("extfile|" + String(p.absPath || "").toLowerCase())
+                    : ("file|" + String(p.relPath || "").toLowerCase());
+            } else if (p.kind === "sequence") {
+                base = p.external
+                    ? ("extseq|" + String(p.absDir || "").toLowerCase() + "|" + String(p.prefix || "").toLowerCase())
+                    : ("seq|" + String(p.dir || "").toLowerCase() + "|" + String(p.prefix || "").toLowerCase());
+            } else {
+                return "";
+            }
+            var mt = Math.round(Number(p.mtimeMs) || 0);
+            var sz = Math.round(Number(p.size) || 0);
+            var fc = Math.round(Number(p.frameCount) || 0);
+            return base + "|" + mt + "|" + sz + "|" + fc + "|" + String(p.first || "");
+        } catch (eSig) {
+            return "";
+        }
+    }
+
+    function _qnRqReadLedgerSigs(projPath) {
+        var sigs = {};
+        try {
+            if (!projPath) return sigs;
+            var root = normalizePath(projPath).replace(/\/+$/, "");
+            if (!root) return sigs;
+            var raw = readTextFile(root + "/" + LEDGER_FILE_NAME);
+            if (!raw) return sigs;
+            var lines = String(raw).split("\n");
+            for (var i = 0; i < lines.length; i++) {
+                var line = String(lines[i] || "").replace(/\r$/, "");
+                if (!trimStr(line)) continue;
+                var ev = parseJsonSafe(line);
+                if (!ev || ev.type !== "output" || !ev.produced) continue;
+                var sig = _qnRqProducedSig(ev.produced);
+                if (sig) sigs[sig] = true;
+            }
+        } catch (eReadSigs) {}
+        return sigs;
+    }
+
+    function _qnRqCaptureContext() {
+        try {
+            var fp = getActiveAepFsPath();
+            var pinfo = getStatusProjectInfo();
+            var docId = getStatusDocId(fp);
+            var src = null;
+            try {
+                if (app.project && app.project.file && pinfo.path) {
+                    src = ledgerBuildSource(pinfo.path, app.project.file);
+                }
+            } catch (eSrc) { src = null; }
+            return {
+                at: ledgerNowMs(),
+                projectPath: pinfo.path || "",
+                projectName: pinfo.name || "",
+                docId: docId || "",
+                unsaved: !fp,
+                filePath: fp || "",
+                source: src
+            };
+        } catch (eCtx) {
+            return null;
+        }
+    }
+
+    function _qnRqBuildFileProduced(projPath, fullPath, size, mtimeMs) {
+        try {
+            var ext = ledgerExtOf(fullPath);
+            var rel = ledgerRelPath(projPath, fullPath);
+            var out;
+            if (rel) out = { kind: "file", relPath: rel };
+            else out = { kind: "file", external: true, absPath: _qnRqAbsPath(fullPath) };
+            if (ext) out.ext = ext;
+            var sz = Math.floor(Number(size) || 0);
+            if (!(sz >= 0)) sz = 0;
+            var mt = Math.round(Number(mtimeMs) || 0);
+            if (!(mt > 0)) mt = ledgerNowMs();
+            out.size = sz;
+            out.mtimeMs = mt;
+            out.fp = { size: sz, mtimeMs: mt };
+            return out;
+        } catch (eBuildFile) {
+            return null;
+        }
+    }
+
+    function _qnRqBuildSequenceProduced(projPath, dirFull, prefix, info) {
+        try {
+            var relDir = ledgerRelPath(projPath, dirFull);
+            var out;
+            if (relDir) out = { kind: "sequence", dir: relDir, prefix: prefix };
+            else out = { kind: "sequence", external: true, absDir: _qnRqAbsPath(dirFull), prefix: prefix };
+            if (info.ext) out.ext = info.ext;
+            out.frameCount = Math.floor(Number(info.frameCount) || 0);
+            out.size = Math.floor(Number(info.size) || 0);
+            if (info.first) out.first = info.first;
+            if (info.last) out.last = info.last;
+            var mt = Math.round(Number(info.mtimeMs) || 0);
+            if (!(mt > 0)) mt = ledgerNowMs();
+            out.mtimeMs = mt;
+            out.fp = { size: out.size, mtimeMs: mt };
+            return out;
+        } catch (eBuildSeq) {
+            return null;
+        }
+    }
+
+    // 识别输出模块文件名模板：AE 常见 [####] / [###] / [##] / [#]，兼容 %04d 写法。
+    function _qnRqTemplateParts(baseName) {
+        try {
+            var nm = safeDecodeUri(String(baseName || ""));
+            var m = nm.match(/\[(#+)\]/);
+            if (m) {
+                return {
+                    prefix: nm.substring(0, m.index),
+                    suffix: nm.substring(m.index + m[0].length)
+                };
+            }
+            var m2 = nm.match(/%0?(\d*)d/);
+            if (m2) {
+                return {
+                    prefix: nm.substring(0, m2.index),
+                    suffix: nm.substring(m2.index + m2[0].length)
+                };
+            }
+            return null;
+        } catch (eTpl) {
+            return null;
+        }
+    }
+
+    // 在输出目录按模板前缀/后缀/中间纯数字匹配实际帧，且 mtime >= 开始时间 - 容差；返回统计。
+    function _qnRqMatchSequence(dirFull, baseName, startedAtMs, toleranceMs) {
+        try {
+            var parts = _qnRqTemplateParts(baseName);
+            if (!parts || !parts.prefix) return null;
+            var folder = new Folder(dirFull);
+            if (!folder.exists) return null;
+            var files = null;
+            try { files = folder.getFiles(); } catch (eFiles) { files = null; }
+            if (!files || !files.length) return null;
+            var preL = String(parts.prefix).toLowerCase();
+            var sufL = String(parts.suffix).toLowerCase();
+            var minMtime = Number(startedAtMs) - (Number(toleranceMs) || _qnRqToleranceMs);
+            var hits = [];
+            for (var i = 0; i < files.length; i++) {
+                var f = files[i];
+                if (!f) continue;
+                try { if (f instanceof Folder) continue; } catch (eFolderCheck) {}
+                var nm = "";
+                try { nm = safeDecodeUri(String(f.name || "")); } catch (eName) { nm = String(f.name || ""); }
+                if (!nm) continue;
+                var nl = nm.toLowerCase();
+                if (nl.indexOf(preL) !== 0) continue;
+                if (sufL) {
+                    if (nl.length < preL.length + sufL.length) continue;
+                    if (nl.lastIndexOf(sufL) !== nl.length - sufL.length) continue;
+                }
+                var mid = nm.substring(parts.prefix.length, nm.length - parts.suffix.length);
+                if (!mid || !/^\d+$/.test(mid)) continue;
+                var st = ledgerStatFile(f);
+                var mt = Math.round(Number(st.mtimeMs) || 0);
+                if (mt < minMtime) continue;
+                hits.push({ name: nm, num: parseInt(mid, 10), size: Math.floor(Number(st.size) || 0), mtimeMs: mt });
+            }
+            if (!hits.length) return null;
+            hits.sort(function (a, b) {
+                if (a.num !== b.num) return a.num - b.num;
+                var al = a.name.toLowerCase(), bl = b.name.toLowerCase();
+                return al < bl ? -1 : (al > bl ? 1 : 0);
+            });
+            var total = 0;
+            var maxMt = 0;
+            var exts = {};
+            var extCount = 0;
+            var singleExt = "";
+            for (var j = 0; j < hits.length; j++) {
+                total += hits[j].size;
+                if (hits[j].mtimeMs > maxMt) maxMt = hits[j].mtimeMs;
+                var e = ledgerExtOf(hits[j].name);
+                if (e) {
+                    if (!exts[e]) { exts[e] = true; extCount++; singleExt = e; }
+                }
+            }
+            return {
+                prefix: parts.prefix,
+                suffix: parts.suffix,
+                frameCount: hits.length,
+                size: total,
+                mtimeMs: maxMt,
+                ext: extCount === 1 ? singleExt : "",
+                first: hits[0].name,
+                last: hits[hits.length - 1].name,
+                dirFull: dirFull
+            };
+        } catch (eMatch) {
+            return null;
+        }
+    }
+
+    function _qnRqProcessItemDone(item, rec) {
+        try {
+            if (!item || !rec) return;
+            var ctx = rec.ctx || _qnRqCaptureContext();
+            if (!ctx || !ctx.projectPath) return;
+            var projPath = normalizePath(ctx.projectPath).replace(/\/+$/, "");
+            if (!projPath) return;
+            var startedAt = Number(rec.startedAt) || ledgerNowMs();
+            var freshDone = !!rec.freshDone;
+            var doneAt = Number(rec.doneAt) || ledgerNowMs();
+            var minMtime = startedAt - _qnRqToleranceMs;
+            var sigSet = _qnRqReadLedgerSigs(projPath);
+            var events = [];
+            var modCount = 1;
+            try {
+                if (item.numOutputModules !== undefined && item.numOutputModules !== null) {
+                    modCount = Math.floor(Number(item.numOutputModules));
+                }
+            } catch (eModCount) { modCount = 1; }
+            if (!(modCount > 0)) modCount = 1;
+            for (var j = 1; j <= modCount; j++) {
+                try {
+                    var om = null;
+                    try { om = item.outputModule(j); } catch (eOmGet) { om = null; }
+                    if (!om) continue;
+                    var fobj = null;
+                    try { fobj = om.file; } catch (eOmFile) { fobj = null; }
+                    if (!fobj) continue;
+                    var rawFs = "";
+                    try { rawFs = String(fobj.fsName || ""); } catch (eOmFs) { rawFs = ""; }
+                    if (!trimStr(rawFs)) continue;
+                    var fullPath = _qnRqAbsPath(rawFs);
+                    if (!fullPath) continue;
+                    var baseName = _qnRqBaseName(fullPath);
+                    var tpl = _qnRqTemplateParts(baseName);
+                    var produced = null;
+                    if (tpl) {
+                        if (tpl.prefix) {
+                            var dirFull = _qnRqDirName(fullPath);
+                            var info = _qnRqMatchSequence(dirFull, baseName, startedAt, _qnRqToleranceMs);
+                            if (info) {
+                                produced = _qnRqBuildSequenceProduced(projPath, dirFull, info.prefix, info);
+                            } else if (!freshDone) {
+                                // DONE 但没有匹配到实际帧：保留模板路径并标记缺失，不伪造帧
+                                produced = _qnRqBuildFileProduced(projPath, fullPath, 0, doneAt);
+                            }
+                        } else if (!freshDone) {
+                            produced = _qnRqBuildFileProduced(projPath, fullPath, 0, doneAt);
+                        }
+                    } else {
+                        var exists = false;
+                        try { exists = (new File(rawFs)).exists; } catch (eExists) { exists = false; }
+                        if (exists) {
+                            var st = ledgerStatFile(fobj, doneAt);
+                            var mt = Math.round(Number(st.mtimeMs) || 0);
+                            var cut = freshDone ? (ledgerNowMs() - 30000) : minMtime;
+                            if (mt >= cut) {
+                                produced = _qnRqBuildFileProduced(projPath, fullPath, st.size, mt);
+                            }
+                        } else if (!freshDone) {
+                            produced = _qnRqBuildFileProduced(projPath, fullPath, 0, doneAt);
+                        }
+                    }
+                    if (!produced) continue;
+                    var sig = _qnRqProducedSig(produced);
+                    if (!sig || sigSet[sig]) continue;
+                    sigSet[sig] = true;
+                    var at = ledgerNowMs();
+                    var ev = {
+                        v: 1,
+                        id: ledgerNewId(at, "ae"),
+                        at: at,
+                        type: "output",
+                        host: "ae",
+                        action: "ae_render",
+                        state: "confirmed",
+                        namingMode: getOutputNamingMode(),
+                        source: ctx.source || null,
+                        produced: produced,
+                        status: "",
+                        note: "",
+                        linkedBy: "auto"
+                    };
+                    events.push(ev);
+                } catch (eMod) {}
+            }
+            if (events.length) appendLedgerEvents(projPath, events);
+        } catch (eDoneProc) {}
+    }
+
+    // 心跳内轮询 app.project.renderQueue：任何异常都吞掉，绝不影响心跳/面板/保存/备注。
+    function _qnPollRenderQueue() {
+        try {
+            var proj = null;
+            try { proj = app.project; } catch (eNoProj) { return; }
+            if (!proj) return;
+            var rq = null;
+            try { rq = proj.renderQueue; } catch (eNoRq) { return; }
+            if (!rq) return;
+            var n = 0;
+            try { n = Math.floor(Number(rq.numItems) || 0); } catch (eNum) { return; }
+            if (!(n > 0)) return;
+            var now = ledgerNowMs();
+            for (var i = 1; i <= n; i++) {
+                try {
+                    var item = null;
+                    try { item = rq.item(i); } catch (eItemGet) { item = null; }
+                    if (!item) continue;
+                    var key = _qnRqItemKey(item, i);
+                    var st = null;
+                    try { st = item.status; } catch (eItemStatus) { st = null; }
+                    var kind = _qnRqStatusKind(st);
+                    if (!kind) continue;
+                    var rec = _qnRqItems[key];
+                    if (!rec) {
+                        rec = { lastKind: "", startedAt: 0, ctx: null, failed: false, doneHandled: false, freshDone: false, doneAt: 0 };
+                        _qnRqItems[key] = rec;
+                    }
+                    if (kind === "RENDERING") {
+                        if (rec.lastKind !== "RENDERING" || !rec.startedAt) {
+                            rec.startedAt = now;
+                            rec.ctx = _qnRqCaptureContext();
+                            rec.failed = false;
+                            rec.doneHandled = false;
+                            rec.freshDone = false;
+                            rec.doneAt = 0;
+                        }
+                        rec.lastKind = "RENDERING";
+                    } else if (kind === "DONE") {
+                        if (rec.lastKind !== "DONE") {
+                            var wasRendering = (rec.lastKind === "RENDERING" && !!rec.ctx);
+                            if (!rec.failed && !rec.doneHandled) {
+                                if (!wasRendering) {
+                                    rec.ctx = _qnRqCaptureContext();
+                                    rec.startedAt = now - 10000;
+                                    rec.freshDone = true;
+                                } else {
+                                    rec.freshDone = false;
+                                }
+                                rec.doneAt = now;
+                                rec.doneHandled = true;
+                                try { _qnRqProcessItemDone(item, rec); } catch (eDoneOne) {}
+                            }
+                        }
+                        rec.lastKind = "DONE";
+                    } else if (kind === "STOPPED") {
+                        rec.failed = true;
+                        rec.doneHandled = false;
+                        rec.lastKind = "STOPPED";
+                    } else if (kind === "QUEUED" || kind === "NEEDS_OUTPUT") {
+                        rec.lastKind = kind;
+                    }
+                } catch (eItemPoll) {}
+            }
+        } catch (ePollAll) {}
+    }
+
     function _qnScheduleStatusTick(delayMs) {
         var gen = _qnStatusGen;
         var code = "try{$.global.__pstQnStatusTick&&$.global.__pstQnStatusTick(" + gen + ")}catch(e){}";
@@ -1094,6 +1508,8 @@
         }
         if (!_qnStatusActive || gen !== _qnStatusGen) return;
         try { reportCurrentEngineering(false); } catch (e) {}
+        if (!_qnStatusActive || gen !== _qnStatusGen) return;
+        try { _qnPollRenderQueue(); } catch (eRqPoll) {}
         if (!_qnStatusActive || gen !== _qnStatusGen) return;
         _qnScheduleStatusTick(2000);
     }

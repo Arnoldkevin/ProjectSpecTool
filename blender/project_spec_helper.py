@@ -16,6 +16,7 @@ import time
 import os
 import re
 import sys
+import json
 import bpy
 from bpy.app.handlers import persistent
 
@@ -55,6 +56,11 @@ _STATUS_TIMER_RUNNING = False
 _STATUS_DOC_ID = ""
 _STATUS_DOC_SEQ = 0
 _STATUS_DOC_KEY = None
+# 原生渲染（Ctrl+F12 / Render）自动关联：render_init 记录绑定工程与开始时间，render_complete 仅在完成时登记；
+# render_cancel / 失败不登记。任何异常吞掉，不影响渲染/面板/心跳/保存/备注。
+_NATIVE_RENDER_STATE = None
+_NATIVE_RENDER_LAST_CANCEL_AT = 0.0
+_NATIVE_RENDER_TOLERANCE_MS = 5000
 
 
 def _new_status_doc_id():
@@ -1900,6 +1906,456 @@ class PST_PT_MainPanel(bpy.types.Panel):
         layout.label(text=props.status_text, icon="INFO")
 
 
+def _native_handler_list(name):
+    try:
+        h = getattr(bpy.app.handlers, name, None)
+        if isinstance(h, list):
+            return h
+        try:
+            setattr(bpy.app.handlers, name, [])
+            h = getattr(bpy.app.handlers, name, None)
+            if isinstance(h, list):
+                return h
+        except Exception:
+            pass
+    except Exception:
+        pass
+    return None
+
+
+def _native_resolve_output_path(raw, blend_fp=""):
+    try:
+        s = str(raw or "").strip()
+        if not s:
+            return ""
+        if s.startswith("//"):
+            base = os.path.dirname(os.path.normpath(str(blend_fp or ""))) if blend_fp else ""
+            if base:
+                s = os.path.join(base, s[2:])
+        try:
+            ab = bpy.path.abspath(s)
+            if ab:
+                s = str(ab)
+        except Exception:
+            pass
+        return os.path.normpath(s) if s else ""
+    except Exception:
+        return ""
+
+
+def _native_format_ext(scene):
+    mapping = {
+        "PNG": ".png", "JPEG": ".jpg", "JPG": ".jpg", "OPEN_EXR": ".exr",
+        "OPEN_EXR_MULTILAYER": ".exr", "TIFF": ".tif", "TARGA": ".tga",
+        "BMP": ".bmp", "WEBP": ".webp", "AVIF": ".avif",
+    }
+    try:
+        iset = getattr(getattr(scene, "render", None), "image_settings", None)
+        fmt = str(getattr(iset, "file_format", "") or "").upper()
+        return mapping.get(fmt, ".png")
+    except Exception:
+        return ".png"
+
+
+def _native_scene_frame_path(scene, frame, blend_fp=""):
+    try:
+        r = getattr(scene, "render", None)
+        fn = getattr(r, "frame_path", None)
+        if callable(fn):
+            try:
+                p = fn(frame=int(frame))
+            except Exception:
+                p = fn()
+            if p:
+                return _native_resolve_output_path(str(p), blend_fp)
+    except Exception:
+        pass
+    return ""
+
+
+def _native_template_from_path(path):
+    try:
+        s = str(path or "")
+        if not s:
+            return None
+        d = os.path.dirname(s)
+        base = os.path.basename(s)
+        if not base:
+            return None
+        m = re.search(r"(#+)", base)
+        if m:
+            return {"dir": d or ".", "prefix": base[:m.start()], "suffix": base[m.end():]}
+        m2 = re.search(r"%0?(\d*)d", base)
+        if m2:
+            return {"dir": d or ".", "prefix": base[:m2.start()], "suffix": base[m2.end():]}
+    except Exception:
+        pass
+    return None
+
+
+def _native_capture_render_context(scene):
+    try:
+        fp = ""
+        try:
+            fp = str(getattr(bpy.data, "filepath", "") or "")
+        except Exception:
+            fp = ""
+        proj_path, proj_name = _get_status_project_info()
+        source = None
+        try:
+            if proj_path and fp:
+                source = core.get_ledger_source_for_fullpath(proj_path, fp, "BL")
+        except Exception:
+            source = None
+        raw_fp = ""
+        try:
+            r = getattr(scene, "render", None)
+            raw_fp = getattr(r, "filepath", "") or ""
+        except Exception:
+            raw_fp = ""
+        return {
+            "startedAt": time.time(),
+            "projectPath": str(proj_path or ""),
+            "projectName": str(proj_name or ""),
+            "filePath": fp,
+            "source": source,
+            "filepath": _native_resolve_output_path(raw_fp, fp),
+            "docId": _get_status_doc_id(fp),
+            "unsaved": not bool(fp),
+        }
+    except Exception:
+        return None
+
+
+def _native_produced_sig(p):
+    try:
+        if not isinstance(p, dict):
+            return ""
+        kind = p.get("kind")
+        external = p.get("external") is True
+        if kind == "file":
+            if external:
+                base = "extfile|" + str(p.get("absPath", "")).lower()
+            else:
+                base = "file|" + str(p.get("relPath", "")).lower()
+        elif kind == "sequence":
+            if external:
+                base = "extseq|" + str(p.get("absDir", "")).lower() + "|" + str(p.get("prefix", "")).lower()
+            else:
+                base = "seq|" + str(p.get("dir", "")).lower() + "|" + str(p.get("prefix", "")).lower()
+        else:
+            return ""
+        try:
+            mt = int(round(float(p.get("mtimeMs") or 0)))
+        except Exception:
+            mt = 0
+        try:
+            sz = int(p.get("size") or 0)
+        except Exception:
+            sz = 0
+        try:
+            fc = int(p.get("frameCount") or 0)
+        except Exception:
+            fc = 0
+        return "%s|%d|%d|%d|%s" % (base, mt, sz, fc, str(p.get("first", "") or ""))
+    except Exception:
+        return ""
+
+
+def _native_read_ledger_sigs(proj_path):
+    sigs = set()
+    try:
+        if not proj_path:
+            return sigs
+        lp = os.path.join(proj_path, ".project_ledger.ndjson")
+        if not os.path.isfile(lp):
+            return sigs
+        with open(lp, "r", encoding="utf-8-sig", errors="ignore") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    ev = json.loads(line)
+                except Exception:
+                    continue
+                if not isinstance(ev, dict) or ev.get("type") != "output":
+                    continue
+                sig = _native_produced_sig(ev.get("produced"))
+                if sig:
+                    sigs.add(sig)
+    except Exception:
+        pass
+    return sigs
+
+
+def _native_scan_sequence(dir_path, prefix, suffix, min_mtime_ms):
+    try:
+        if not dir_path or not prefix or not os.path.isdir(dir_path):
+            return None
+        pre_l = str(prefix).lower()
+        suf = str(suffix or "")
+        suf_l = suf.lower()
+        hits = []
+        for name in os.listdir(dir_path):
+            if not name:
+                continue
+            nl = name.lower()
+            if not nl.startswith(pre_l):
+                continue
+            full = os.path.join(dir_path, name)
+            try:
+                if not os.path.isfile(full):
+                    continue
+            except Exception:
+                continue
+            rest = name[len(prefix):]
+            if suf_l:
+                if len(rest) <= len(suf) or not rest.lower().endswith(suf_l):
+                    continue
+                mid = rest[:len(rest) - len(suf)]
+                if not mid.isdigit():
+                    continue
+                digits = mid
+            else:
+                stem, ext = os.path.splitext(rest)
+                if stem.isdigit():
+                    digits = stem
+                elif rest.isdigit():
+                    digits = rest
+                else:
+                    continue
+            try:
+                st = os.stat(full)
+                mt = int(round(st.st_mtime * 1000))
+                sz = int(st.st_size)
+            except Exception:
+                continue
+            if mt < min_mtime_ms:
+                continue
+            hits.append({"name": name, "num": int(digits), "size": sz, "mtimeMs": mt})
+        if not hits:
+            return None
+        hits.sort(key=lambda h: (h["num"], h["name"].lower()))
+        total = 0
+        max_mt = 0
+        exts = set()
+        for h in hits:
+            total += h["size"]
+            if h["mtimeMs"] > max_mt:
+                max_mt = h["mtimeMs"]
+            e = os.path.splitext(h["name"])[1].lstrip(".").lower()
+            if re.match(r"^[a-z0-9]{1,12}$", e or ""):
+                exts.add(e)
+        ext = ""
+        if len(exts) == 1:
+            ext = next(iter(exts))
+        return {
+            "frameCount": len(hits),
+            "size": total,
+            "mtimeMs": max_mt,
+            "ext": ext,
+            "first": hits[0]["name"],
+            "last": hits[-1]["name"],
+        }
+    except Exception:
+        return None
+
+
+def _native_is_animation(scene, filepath):
+    try:
+        if "#" in str(filepath or "") or re.search(r"%0?\d*d", str(filepath or "")):
+            return True
+        fs = int(getattr(scene, "frame_start", 1))
+        fe = int(getattr(scene, "frame_end", fs))
+        if fe > fs:
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def _native_build_outputs(scene, state, min_mtime_ms, fresh):
+    """根据 render_init 捕获的路径与当前 scene 输出设置，枚举实际存在且新鲜的产出。"""
+    produced_list = []
+    root = str(state.get("projectPath") or "")
+    if not root:
+        return produced_list
+    fp = str(state.get("filepath") or "")
+    blend_fp = str(state.get("filePath") or "")
+    if not fp:
+        return produced_list
+    now_ms = int(time.time() * 1000)
+    ext_fmt = _native_format_ext(scene)
+
+    def add_seq(dir_path, prefix, suffix):
+        info = _native_scan_sequence(dir_path, prefix, suffix, min_mtime_ms)
+        if not info:
+            return False
+        prod = core.build_native_sequence_produced(
+            root, dir_path, prefix,
+            ext=info.get("ext") or (suffix.lstrip(".") if suffix else ext_fmt.lstrip(".")),
+            frame_count=info.get("frameCount", 0), size=info.get("size", 0),
+            first=info.get("first", ""), last=info.get("last", ""),
+            mtime_ms=info.get("mtimeMs", 0),
+        )
+        if prod:
+            produced_list.append(prod)
+            return True
+        return False
+
+    def add_file(path, require_fresh=True):
+        try:
+            if not path or not os.path.isfile(path):
+                return False
+            st = os.stat(path)
+            mt = int(round(st.st_mtime * 1000))
+            if require_fresh and mt < min_mtime_ms:
+                return False
+            prod = core.build_native_file_produced(root, path, size=int(st.st_size), mtime_ms=mt)
+            if prod:
+                produced_list.append(prod)
+                return True
+        except Exception:
+            pass
+        return False
+
+    # 1) 显式模板（# / %04d）
+    tpl = _native_template_from_path(fp)
+    if tpl:
+        if tpl.get("prefix") and add_seq(tpl["dir"], tpl["prefix"], tpl.get("suffix", "")):
+            return produced_list
+        if not fresh:
+            prod = core.build_native_file_produced(root, fp, size=0, mtime_ms=now_ms)
+            if prod:
+                produced_list.append(prod)
+        return produced_list
+
+    # 2) 现成单文件（Render Image / 已落盘路径）
+    if os.path.isfile(fp):
+        if add_file(fp, require_fresh=True):
+            return produced_list
+        return produced_list
+
+    # 3) Blender frame_path 推断（动画路径解析 / 单帧解析）
+    frame_candidates = []
+    try:
+        fs = int(getattr(scene, "frame_start", 1))
+        fc = int(getattr(scene, "frame_current", fs))
+        for fr in (fc, fs):
+            p = _native_scene_frame_path(scene, fr, blend_fp)
+            if p and p not in frame_candidates:
+                frame_candidates.append(p)
+    except Exception:
+        pass
+    for cand in frame_candidates:
+        if os.path.isfile(cand):
+            base = os.path.basename(cand)
+            m = re.match(r"^(.*?)(\d+)(\D*)$", base)
+            if m and m.group(1):
+                if add_seq(os.path.dirname(cand) or ".", m.group(1), m.group(3)):
+                    return produced_list
+            if add_file(cand, require_fresh=True):
+                return produced_list
+
+    # 4) 无扩展前缀路径（插件设置的渲染序列前缀如 .../动画_1201_）或动画帧路径推断
+    d = os.path.dirname(fp)
+    base = os.path.basename(fp)
+    if base and "." not in base:
+        if add_seq(d or ".", base, ext_fmt):
+            return produced_list
+        if add_seq(d or ".", base, ""):
+            return produced_list
+    for cand in frame_candidates:
+        if not os.path.isfile(cand):
+            continue
+        basec = os.path.basename(cand)
+        m = re.match(r"^(.*?)(\d+)(\D*)$", basec)
+        if m and m.group(1) and add_seq(os.path.dirname(cand) or ".", m.group(1), m.group(3)):
+            return produced_list
+
+    # 5) 没有任何实际产出：已观察 RENDERING->DONE 保留缺失路径；fresh DONE 视为旧队列项不登记
+    if not fresh:
+        prod = core.build_native_file_produced(root, fp, size=0, mtime_ms=now_ms)
+        if prod:
+            produced_list.append(prod)
+    return produced_list
+
+
+def _native_process_render_complete(scene, state):
+    try:
+        if not isinstance(state, dict) or not scene:
+            return
+        root = str(state.get("projectPath") or "")
+        if not root:
+            return
+        fresh = state.get("freshDone") is True
+        try:
+            started_ms = int(round(float(state.get("startedAt") or time.time()) * 1000))
+        except Exception:
+            started_ms = int(time.time() * 1000)
+        if fresh:
+            started_ms = int(time.time() * 1000) - 30000
+        min_mt = started_ms - _NATIVE_RENDER_TOLERANCE_MS
+        produced_list = _native_build_outputs(scene, state, min_mt, fresh)
+        if not produced_list:
+            return
+        sigs = _native_read_ledger_sigs(root)
+        for prod in produced_list:
+            sig = _native_produced_sig(prod)
+            if not sig or sig in sigs:
+                continue
+            sigs.add(sig)
+            core.append_ledger_native_output_event(root, "blender", "blender_render", state.get("source"), prod)
+    except Exception:
+        pass
+
+
+@persistent
+def _on_render_init(scene):
+    global _NATIVE_RENDER_STATE, _NATIVE_RENDER_LAST_CANCEL_AT
+    _NATIVE_RENDER_LAST_CANCEL_AT = 0.0
+    try:
+        _NATIVE_RENDER_STATE = _native_capture_render_context(scene)
+    except Exception:
+        _NATIVE_RENDER_STATE = None
+
+
+@persistent
+def _on_render_complete(scene):
+    global _NATIVE_RENDER_STATE
+    state = _NATIVE_RENDER_STATE
+    _NATIVE_RENDER_STATE = None
+    try:
+        if state is None:
+            # 刚被取消/失败的渲染即使收到迟到 complete 也不登记
+            try:
+                if _NATIVE_RENDER_LAST_CANCEL_AT > 0 and (time.time() - _NATIVE_RENDER_LAST_CANCEL_AT) < 30.0:
+                    return
+            except Exception:
+                pass
+            # 未经过 render_init（插件中途加载/脚本渲染）：按完成时刻回溯 30 秒新鲜度，仅登记刚生成的产出
+            state = _native_capture_render_context(scene)
+            if isinstance(state, dict):
+                state["freshDone"] = True
+                state["startedAt"] = time.time() - 30.0
+        if isinstance(state, dict):
+            _native_process_render_complete(scene, state)
+    except Exception:
+        pass
+
+
+@persistent
+def _on_render_cancel(scene):
+    global _NATIVE_RENDER_STATE, _NATIVE_RENDER_LAST_CANCEL_AT
+    # 取消/失败：清空本次上下文并记录取消时刻，不登记为产出
+    _NATIVE_RENDER_STATE = None
+    try:
+        _NATIVE_RENDER_LAST_CANCEL_AT = time.time()
+    except Exception:
+        _NATIVE_RENDER_LAST_CANCEL_AT = 0.0
+
+
 @persistent
 def _on_load_post(dummy):
     try:
@@ -1976,6 +2432,10 @@ def register():
         bpy.app.handlers.load_post.append(_on_load_post)
     if _on_save_post not in bpy.app.handlers.save_post:
         bpy.app.handlers.save_post.append(_on_save_post)
+    for hn, hfn in (("render_init", _on_render_init), ("render_complete", _on_render_complete), ("render_cancel", _on_render_cancel)):
+        hl = _native_handler_list(hn)
+        if hl is not None and hfn not in hl:
+            hl.append(hfn)
     _STATUS_TIMER_RUNNING = True
     try:
         if bpy.context and hasattr(bpy.context, "window_manager"):
@@ -1999,8 +2459,10 @@ def register():
 
 def unregister():
     global _STATUS_TIMER_RUNNING, _STATUS_REPORTED, _STATUS_LAST_PATH, _STATUS_LAST_SIG, _STATUS_LAST_TS
-    global _APPLIED_CONFIG_SIG, _LAST_PROJECTS_ROOT, _MANUAL_PROJECT_PATH
+    global _APPLIED_CONFIG_SIG, _LAST_PROJECTS_ROOT, _MANUAL_PROJECT_PATH, _NATIVE_RENDER_STATE, _NATIVE_RENDER_LAST_CANCEL_AT
     _STATUS_TIMER_RUNNING = False
+    _NATIVE_RENDER_STATE = None
+    _NATIVE_RENDER_LAST_CANCEL_AT = 0.0
     try:
         timers = getattr(bpy.app, "timers", None)
         if timers is not None:
@@ -2013,6 +2475,10 @@ def unregister():
         bpy.app.handlers.load_post.remove(_on_load_post)
     if _on_save_post in bpy.app.handlers.save_post:
         bpy.app.handlers.save_post.remove(_on_save_post)
+    for hn, hfn in (("render_init", _on_render_init), ("render_complete", _on_render_complete), ("render_cancel", _on_render_cancel)):
+        hl = _native_handler_list(hn)
+        if hl is not None and hfn in hl:
+            hl.remove(hfn)
     try:
         core.clear_engineering_status("blender")
     except Exception:

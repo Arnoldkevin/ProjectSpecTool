@@ -4321,6 +4321,125 @@ async function runRegression(ctx) {
           await waitQState(s => s.focusedOpen && s.focusedOpen.status === 'none' && Array.isArray(s.recentOutputs) && s.recentOutputs.length === 0, '最近产出测试结束后清理状态与临时产出', 5000);
           await sleep(180);
         }
+
+        /* ---------- 第 3 步：原生渲染输出（AE/Blender）台账即时进入最近产出 + 项目外产出受控打开 ---------- */
+        {
+          clearStatuses();
+          await waitQState(s => s.focusedOpen && s.focusedOpen.status === 'none' && s.contentProject && s.contentProject.id === 'P201', '原生产出测试前置清空状态回退 A', 5000);
+          if (!(await qstate()).panelOpen) await ensurePanelOpen();
+          const domNativeBefore = await switchTabReal('outputs');
+          if (domNativeBefore.outputRows.length !== 0) await waitQState(s => Array.isArray(s.recentOutputs) && s.recentOutputs.length === 0, '原生产出测试前最近产出为空', 3000);
+          await sleep(220);
+          const nativeOutDir = path.join(path.dirname(projA), '..', 'rc39-native-outside');
+          fs.rmSync(nativeOutDir, { recursive: true, force: true });
+          fs.mkdirSync(nativeOutDir, { recursive: true });
+          const extFile = path.join(nativeOutDir, 'AE_原生渲染_V07_成片.mp4');
+          const extSeqDir = path.join(nativeOutDir, 'SEQ_原生');
+          fs.mkdirSync(extSeqDir, { recursive: true });
+          const extSeqF1 = path.join(extSeqDir, 'AE镜头_0001.png');
+          const extSeqF2 = path.join(extSeqDir, 'AE镜头_0002.png');
+          const extGhost = path.join(nativeOutDir, 'AE_外部缺失.mp4');
+          const arbitraryFile = path.join(nativeOutDir, '未登记_任意.mp4');
+          const intDir = path.join(projA, '06_EXPORT输出成片', '03_FINAL最终交付');
+          fs.mkdirSync(intDir, { recursive: true });
+          const intFile = path.join(intDir, 'AE_工程内_原生_V02.mp4');
+          fs.writeFileSync(extFile, Buffer.alloc(256, 7));
+          fs.writeFileSync(arbitraryFile, Buffer.alloc(64, 8));
+          fs.writeFileSync(extSeqF1, Buffer.alloc(128, 9));
+          fs.writeFileSync(extSeqF2, Buffer.alloc(128, 10));
+          fs.writeFileSync(intFile, Buffer.alloc(300, 11));
+          const nowNative = Date.now();
+          const tIntNative = nowNative - 500;
+          const tExtNative = nowNative - 1000;
+          const tSeqNative = nowNative - 2000;
+          const tGhostNative = nowNative - 3000;
+          fs.utimesSync(intFile, new Date(tIntNative), new Date(tIntNative));
+          fs.utimesSync(extFile, new Date(tExtNative), new Date(tExtNative));
+          fs.utimesSync(extSeqF1, new Date(tSeqNative - 100), new Date(tSeqNative - 100));
+          fs.utimesSync(extSeqF2, new Date(tSeqNative), new Date(tSeqNative));
+          const toPosixAbs = (p) => path.resolve(p).split(path.sep).join('/');
+          const relIntNative = '06_EXPORT输出成片/03_FINAL最终交付/AE_工程内_原生_V02.mp4';
+          const nativeEvents = [
+            { v: 1, id: 'rc39-native-ae-file', at: tExtNative, type: 'output', host: 'ae', action: 'ae_render', state: 'confirmed', namingMode: 'simple', source: { relPath: A_MAIN_REL, kind: 'AE', contentName: '主合成', version: 'V05' }, produced: { kind: 'file', external: true, absPath: toPosixAbs(extFile), ext: 'mp4', size: 256, mtimeMs: tExtNative }, status: '', note: '', linkedBy: 'auto' },
+            { v: 1, id: 'rc39-native-ae-seq', at: tSeqNative, type: 'output', host: 'ae', action: 'ae_render', state: 'confirmed', namingMode: 'simple', source: null, produced: { kind: 'sequence', external: true, absDir: toPosixAbs(extSeqDir), prefix: 'AE镜头_', ext: 'png', frameCount: 2, size: 256, first: 'AE镜头_0001.png', last: 'AE镜头_0002.png', mtimeMs: tSeqNative }, status: '', note: '', linkedBy: 'auto' },
+            { v: 1, id: 'rc39-native-bl-file', at: tIntNative, type: 'output', host: 'blender', action: 'blender_render', state: 'confirmed', source: { relPath: A_BL_REL, kind: 'BL', contentName: '灯光', version: 'V02' }, produced: { kind: 'file', relPath: relIntNative, ext: 'mp4', size: 300, mtimeMs: tIntNative }, status: '', note: '', linkedBy: 'auto' },
+            { v: 1, id: 'rc39-native-ae-ghost', at: tGhostNative, type: 'output', host: 'ae', action: 'ae_render', state: 'confirmed', namingMode: 'simple', source: null, produced: { kind: 'file', external: true, absPath: toPosixAbs(extGhost), ext: 'mp4', size: 100, mtimeMs: tGhostNative }, status: '', note: '', linkedBy: 'auto' }
+          ];
+          const tWriteNative = Date.now();
+          fs.writeFileSync(path.join(projA, '.project_ledger.ndjson'), nativeEvents.map(e => JSON.stringify(e)).join('\n') + '\n', 'utf8');
+          // 不手动调用 qn.refresh：仅靠台账目录监听自动刷新悬浮球最近产出
+          const stNative = await waitQState(s => s.recentOutputs && s.recentOutputs.length === 4 && s.recentOutputs.some(r => r.ledgerId === 'rc39-native-ae-seq' && r.kind === 'sequence' && r.external === true), '原生产出台账写入后悬浮球自动刷新最近产出', 4500);
+          const nativeRefreshMs = Date.now() - tWriteNative;
+          const listNative = stNative.recentOutputs;
+          const rowIntNative = listNative.find(r => r.ledgerId === 'rc39-native-bl-file');
+          const rowExtNative = listNative.find(r => r.ledgerId === 'rc39-native-ae-file');
+          const rowSeqNative = listNative.find(r => r.ledgerId === 'rc39-native-ae-seq');
+          const rowGhostNative = listNative.find(r => r.ledgerId === 'rc39-native-ae-ghost');
+          check(listNative.length === 4 && listNative[0].ledgerId === 'rc39-native-bl-file' && listNative[1].ledgerId === 'rc39-native-ae-file' && listNative[2].ledgerId === 'rc39-native-ae-seq' && listNative[3].ledgerId === 'rc39-native-ae-ghost',
+            '原生输出自动关联：写入台账后 ~2s 内无需手动刷新进入悬浮球最近产出，按 mtime 倒序（工程内 Blender 输出 > 项目外 AE 输出 > 外部序列 > 缺失）', JSON.stringify({ ms: nativeRefreshMs, order: listNative.map(r => r.ledgerId) }));
+          check(!!rowExtNative && rowExtNative.external === true && rowExtNative.outsideProject === true && rowExtNative.typeKey === 'video' && rowExtNative.host === 'ae' && rowExtNative.action === 'ae_render' && rowExtNative.actionLabel === 'AE 原生渲染' && rowExtNative.sourceLabel === '主合成 · V05' && path.resolve(rowExtNative.fullPath) === path.resolve(extFile) && rowExtNative.missing === false,
+            '原生输出（项目外 AE 渲染）：保留外部/项目外标记、来源工程与 AE 原生渲染动作，路径指向实际输出文件', JSON.stringify(rowExtNative && { n: rowExtNative.fileName, ext: rowExtNative.external, out: rowExtNative.outsideProject, a: rowExtNative.actionLabel, s: rowExtNative.sourceLabel, p: rowExtNative.fullPath }));
+          check(!!rowIntNative && rowIntNative.external === false && rowIntNative.outsideProject === false && rowIntNative.host === 'blender' && rowIntNative.action === 'blender_render' && rowIntNative.actionLabel === 'Blender 渲染' && rowIntNative.hasSource === true && rowIntNative.missing === false && path.resolve(rowIntNative.fullPath) === path.resolve(intFile),
+            '原生输出（工程内 Blender 渲染）：按项目内路径与扫描合并为 1 条，保留 Blender 动作/来源，不误标项目外', JSON.stringify(rowIntNative && { n: rowIntNative.fileName, ext: rowIntNative.external, out: rowIntNative.outsideProject, a: rowIntNative.actionLabel, s: rowIntNative.sourceLabel }));
+          check(!!rowSeqNative && rowSeqNative.kind === 'sequence' && rowSeqNative.typeKey === 'sequence' && rowSeqNative.external === true && rowSeqNative.outsideProject === true && rowSeqNative.frameCount === 2 && rowSeqNative.first === 'AE镜头_0001.png' && rowSeqNative.last === 'AE镜头_0002.png' && rowSeqNative.hasSource === false && rowSeqNative.missing === false && path.resolve(rowSeqNative.fullPath) === path.resolve(extSeqDir),
+            '原生输出（项目外序列帧）：按实际输出目录扫描合并为 1 条序列（2 帧/首末帧/首帧可打开），无工程上下文时不伪造来源', JSON.stringify(rowSeqNative && { k: rowSeqNative.kind, f: rowSeqNative.frameCount, first: rowSeqNative.first, ext: rowSeqNative.external, s: rowSeqNative.sourceLabel }));
+          check(!!rowGhostNative && rowGhostNative.external === true && rowGhostNative.missing === true && rowGhostNative.exists === false && rowGhostNative.ledgerId === 'rc39-native-ae-ghost',
+            '原生输出（项目外文件实际不存在）：保留台账行并标记 missing（不伪造文件）', JSON.stringify(rowGhostNative && { m: rowGhostNative.missing, ex: rowGhostNative.exists }));
+          await sleep(220);
+          const domNative = await grabDom();
+          const uiInt = domNative.outputRows.find(r => r.openFullPath === intFile);
+          const uiExt = domNative.outputRows.find(r => r.openFullPath === extFile);
+          const uiSeq = domNative.outputRows.find(r => r.openKind === 'sequence');
+          const uiGhost = domNative.outputRows.find(r => r.openFullPath === path.resolve(extGhost));
+          check(domNative.tabs.active === 'outputs' && domNative.outputRows.length === 4 && !!uiInt && uiExt && uiSeq && uiGhost &&
+            uiInt.hasExtTag === false && uiExt.hasExtTag === true && uiExt.extTagText === '项目外' && uiSeq.hasExtTag === true && uiSeq.extTagText === '项目外' && uiGhost.hasExtTag === true && uiGhost.extTagText === '项目外' &&
+            uiExt.openKind === 'file' && uiExt.openDisabled === false && uiExt.folderDisabled === false && uiExt.iconType === 'type-video' && uiExt.source === '主合成 · V05' &&
+            uiSeq.openKind === 'sequence' && uiSeq.openFirst === 'AE镜头_0001.png' && uiSeq.openDisabled === false && uiSeq.typeLabel === '序列' &&
+            uiGhost.missing === true && uiGhost.missingClass === true && uiGhost.openDisabled === true && uiGhost.folderDisabled === true && uiGhost.missingText === '已不存在' &&
+            domNative.outputsEmpty.missingHidden === false && domNative.outputsEmpty.missingText.indexOf('1 个') >= 0,
+            '原生产出 UI：项目外行显示「项目外」标签（工程内不显示），序列首帧可打开，缺失外部行置灰禁用并计入缺失提示', JSON.stringify({ rows: domNative.outputRows.map(r => ({ n: r.fileName, ext: r.extTagText, miss: r.missing, dis: r.openDisabled, k: r.openKind })), empty: domNative.outputsEmpty }));
+          if ((await qjs('window.__qn.tab()')) !== 'outputs') await switchTabReal('outputs');
+          const clickNativeBtn = async (act, fullPathWant) => {
+            return await qjs('(function(){ var bs=document.querySelectorAll("#qn-output-list button"); for(var i=0;i<bs.length;i++){ var b=bs[i]; if(b.dataset.qnAct===' + JSON.stringify(act) + ' && b.dataset.fullPath===' + JSON.stringify(fullPathWant) + '){ b.click(); return true; } } return false; })()');
+          };
+          global.__pstQuicknoteLastOpened = null;
+          const clickExtOpen = await clickNativeBtn('output-open', extFile);
+          await waitFor(() => global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'output', '打开项目外原生产出文件', 3000).catch(() => {});
+          check(clickExtOpen === true && global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'output' && path.resolve(global.__pstQuicknoteLastOpened.path) === path.resolve(extFile) && path.resolve(global.__pstQuicknoteLastOpened.fullPath) === path.resolve(extFile) && global.__pstQuicknoteLastOpened.kind === 'file' && fs.existsSync(extFile) && fs.statSync(extFile).size === 256,
+            '项目外原生产出「打开文件」：调用受控 openOutput 打开已登记外部路径，不移动/不改写输出文件', JSON.stringify(global.__pstQuicknoteLastOpened));
+          global.__pstQuicknoteLastOpened = null;
+          const clickExtFolder = await clickNativeBtn('output-folder', extFile);
+          await waitFor(() => global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'outputFolder', '打开项目外原生产出文件夹', 3000).catch(() => {});
+          check(clickExtFolder === true && global.__pstQuicknoteLastOpened && path.resolve(global.__pstQuicknoteLastOpened.path) === path.resolve(nativeOutDir) && path.resolve(global.__pstQuicknoteLastOpened.fullPath) === path.resolve(extFile),
+            '项目外原生产出「打开所在文件夹」：打开输出实际目录', JSON.stringify(global.__pstQuicknoteLastOpened));
+          global.__pstQuicknoteLastOpened = null;
+          const clickSeqOpen = await clickNativeBtn('output-open', extSeqDir);
+          await waitFor(() => global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'output', '打开项目外原生序列首帧', 3000).catch(() => {});
+          check(clickSeqOpen === true && global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.kind === 'sequence' && path.resolve(global.__pstQuicknoteLastOpened.path) === path.resolve(extSeqF1) && path.resolve(global.__pstQuicknoteLastOpened.fullPath) === path.resolve(extSeqDir),
+            '项目外原生序列「打开文件」：打开实际首帧 AE镜头_0001.png', JSON.stringify(global.__pstQuicknoteLastOpened));
+          global.__pstQuicknoteLastOpened = null;
+          const clickSeqFolder = await clickNativeBtn('output-folder', extSeqDir);
+          await waitFor(() => global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'outputFolder', '打开项目外原生序列文件夹', 3000).catch(() => {});
+          check(clickSeqFolder === true && global.__pstQuicknoteLastOpened && path.resolve(global.__pstQuicknoteLastOpened.path) === path.resolve(extSeqDir),
+            '项目外原生序列「打开所在文件夹」：打开序列帧实际目录', JSON.stringify(global.__pstQuicknoteLastOpened));
+          global.__pstQuicknoteLastOpened = null;
+          const rejectArbOpen = await qjs('window.qnApi.openOutput(' + JSON.stringify({ projectPath: projA, fullPath: arbitraryFile, relPath: '', kind: 'file', first: '' }) + ')');
+          const rejectArbFolder = await qjs('window.qnApi.openOutputFolder(' + JSON.stringify({ projectPath: projA, fullPath: arbitraryFile, relPath: '', kind: 'file', first: '' }) + ')');
+          const rejectBadFirst = await qjs('window.qnApi.openOutput(' + JSON.stringify({ projectPath: projA, fullPath: extSeqDir, relPath: '', kind: 'sequence', first: '../escape.png' }) + ')');
+          check(rejectArbOpen && rejectArbOpen.ok === false && String(rejectArbOpen.error || '').indexOf('拒绝越界') >= 0 &&
+            rejectArbFolder && rejectArbFolder.ok === false && String(rejectArbFolder.error || '').indexOf('拒绝越界') >= 0 &&
+            rejectBadFirst && rejectBadFirst.ok === false && String(rejectBadFirst.error || '').indexOf('拒绝越界') >= 0 && global.__pstQuicknoteLastOpened === null,
+            '项目外产出安全校验：未登记外部路径的打开文件/文件夹与越界序列首帧均被主进程拒绝（不信任渲染层任意绝对路径）', JSON.stringify({ open: rejectArbOpen, folder: rejectArbFolder, first: rejectBadFirst }));
+          global.__pstQuicknoteLastOpened = null;
+          // 清理本块临时项目外目录/内部产出/台账
+          try { fs.unlinkSync(path.join(projA, '.project_ledger.ndjson')); } catch (e) {}
+          try { fs.rmSync(path.join(projA, '06_EXPORT输出成片'), { recursive: true, force: true }); } catch (e) {}
+          try { fs.rmSync(nativeOutDir, { recursive: true, force: true }); } catch (e) {}
+          await switchTabReal('note');
+          clearStatuses();
+          await waitQState(s => s.focusedOpen && s.focusedOpen.status === 'none' && Array.isArray(s.recentOutputs) && s.recentOutputs.length === 0, '原生输出测试结束后清理状态与临时产出', 5000);
+          await sleep(200);
+        }
       }
 
       // 恢复浅色默认（persist 模式验证重启后激活项目与球位置恢复）

@@ -5,6 +5,8 @@ blender_spec_core.py - Shared Blender (2.80 ~ 4.x+) helper for ProjectSpecTool
 import datetime
 import json
 import os
+import ntpath
+import posixpath
 import re
 import subprocess
 import time
@@ -1203,6 +1205,152 @@ def append_ledger_save_event(proj_path, save_mode, source, target_path):
         if not evt:
             return False
         return _ledger_append_events(proj_path, [evt])
+    except Exception:
+        return False
+
+
+def ledger_abs_path(raw):
+    try:
+        if not isinstance(raw, str):
+            return ""
+        s = raw.strip()
+        if not s or len(s) > 2048:
+            return ""
+        if any(ord(c) < 32 for c in s):
+            return ""
+        if re.match(r"^[A-Za-z]:[\\/]", s) or s.startswith("\\\\"):
+            out = ntpath.normpath(s.replace("/", "\\")).replace("\\", "/")
+        elif s.startswith("/"):
+            out = posixpath.normpath(s)
+        else:
+            return ""
+        if len(out) > 1 and out.endswith("/"):
+            out = out[:-1]
+        if not out or out == "/" or re.match(r"^[A-Za-z]:/$", out):
+            return ""
+        return out
+    except Exception:
+        return ""
+
+
+def build_native_file_produced(proj_path, full_path, size=None, mtime_ms=None):
+    """构建原生渲染单文件 produced：项目内记录相对路径，项目外记录 external 绝对路径。"""
+    try:
+        full = os.path.normpath(str(full_path or ""))
+        if not full:
+            return None
+        rel = _ledger_rel_path(proj_path, full)
+        if rel:
+            out = {"kind": "file", "relPath": rel}
+        else:
+            abs_path = ledger_abs_path(full)
+            if not abs_path:
+                return None
+            out = {"kind": "file", "external": True, "absPath": abs_path}
+        ext = _ledger_ext(rel or full)
+        if ext:
+            out["ext"] = ext
+        try:
+            sz = int(size) if size is not None else 0
+        except Exception:
+            sz = 0
+        try:
+            mt = int(round(float(mtime_ms))) if mtime_ms is not None else 0
+        except Exception:
+            mt = 0
+        if sz < 0:
+            sz = 0
+        if mt <= 0:
+            mt = _ledger_now_ms()
+        out["size"] = sz
+        out["mtimeMs"] = mt
+        out["fp"] = {"size": sz, "mtimeMs": mt}
+        return out
+    except Exception:
+        return None
+
+
+def build_native_sequence_produced(proj_path, dir_full, prefix, ext="", frame_count=0, size=0, first="", last="", mtime_ms=0):
+    """构建原生渲染序列 produced（项目内 dir / 项目外 external absDir）。"""
+    try:
+        if not isinstance(prefix, str):
+            return None
+        prefix = str(prefix)
+        if (not prefix) or len(prefix) > 240 or re.search(r"[\\/:]", prefix) or prefix in (".", ".."):
+            return None
+        if any(ord(c) < 32 for c in prefix):
+            return None
+        full_dir = os.path.normpath(str(dir_full or ""))
+        if not full_dir:
+            return None
+        rel_dir = _ledger_rel_path(proj_path, full_dir)
+        if rel_dir:
+            out = {"kind": "sequence", "dir": rel_dir, "prefix": prefix}
+        else:
+            abs_dir = ledger_abs_path(full_dir)
+            if not abs_dir:
+                return None
+            out = {"kind": "sequence", "external": True, "absDir": abs_dir, "prefix": prefix}
+        ex = _ledger_ext("x." + str(ext or "").lstrip(".")) if ext else ""
+        if ex:
+            out["ext"] = ex
+        try:
+            fc = int(frame_count)
+        except Exception:
+            fc = 0
+        if fc < 0:
+            fc = 0
+        out["frameCount"] = fc
+        try:
+            sz = int(size)
+        except Exception:
+            sz = 0
+        if sz < 0:
+            sz = 0
+        out["size"] = sz
+        if first:
+            out["first"] = str(first)
+        if last:
+            out["last"] = str(last)
+        try:
+            mt = int(round(float(mtime_ms)))
+        except Exception:
+            mt = 0
+        if mt <= 0:
+            mt = _ledger_now_ms()
+        out["mtimeMs"] = mt
+        out["fp"] = {"size": sz, "mtimeMs": mt}
+        return out
+    except Exception:
+        return None
+
+
+def append_ledger_native_output_event(proj_path, host, action, source, produced):
+    """原生渲染（Ctrl+M / Blender Render）完成后的 confirmed output 事件；任何失败吞掉。"""
+    try:
+        if not proj_path or not produced or not isinstance(produced, dict):
+            return False
+        if host not in ("ae", "c4d", "blender"):
+            return False
+        if action not in ("ae_draft", "ae_handoff", "ae_render", "film_draft", "film_review", "film_final", "cg_render", "blender_render", "manual"):
+            return False
+        at_ms = _ledger_now_ms()
+        ev = {
+            "v": LEDGER_VERSION,
+            "id": _ledger_new_id(at_ms, host),
+            "at": at_ms,
+            "type": "output",
+            "host": host,
+            "action": action,
+            "state": "confirmed",
+            "namingMode": get_current_naming_mode("output"),
+            "source": source if source else None,
+            "produced": produced,
+            "status": "",
+            "note": "",
+            "linkedBy": "auto",
+        }
+        return _ledger_append_events(proj_path, [ev])
     except Exception:
         return False
 

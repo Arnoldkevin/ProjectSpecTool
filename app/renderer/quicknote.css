@@ -685,6 +685,10 @@ textarea,select{ font:inherit; color:inherit; }
   flex:0 0 auto; white-space:nowrap; color:var(--qn-warn); font-weight:600;
   background:var(--qn-warn-bg); border:1px solid var(--qn-warn-line); border-radius:4px; padding:0 4px;
 }
+.qn-out-ext-tag{
+  flex:0 0 auto; white-space:nowrap; color:var(--qn-accent-text); font-weight:600;
+  background:var(--qn-accent-hover); border:1px solid var(--qn-accent-line); border-radius:4px; padding:0 4px;
+}
 .qn-out-acts{ display:flex; align-items:center; gap:5px; margin-top:3px; min-width:0; }
 .qn-out-btn{
   flex:0 0 auto; height:21px; padding:0 7px; border-radius:6px; white-space:nowrap;
