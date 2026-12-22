@@ -16,6 +16,7 @@ const quicknoteCore = require('./quicknote-core');
 const quicknoteBallModule = require('./quicknote-ball');
 const namingCore = require('./naming-core');
 const ledgerCore = require('./ledger-core');
+const recentOutputsCore = require('./recent-outputs-core');
 
 /* 自动化测试专用：把 userData 重定向到临时目录，避免读写真实用户配置。
  * 必须在 app ready 之前设置。正常运行不设置该变量。 */
@@ -2304,7 +2305,8 @@ function scanLedgerSequenceOnDisk(projectPath, produced) {
 
 /* 合并扫描产出与台账：已确认的 ledger output 匹配扫描行；序列归并为整行；
  * 台账独有且文件/帧仍在的已确认输出补成 ledger:<id> 行；pending 不显示。 */
-function mergeLedgerIntoOutputs(projectPath, scanned, fold, rules, config, now) {
+function mergeLedgerIntoOutputs(projectPath, scanned, fold, rules, config, now, opts) {
+  const includeMissing = !!(opts && opts.includeMissing);
   const outputs = Array.isArray(scanned) ? scanned.slice() : [];
   const notesRoot = config.projectsRoot || '';
   const configNoteMap = new Map();
@@ -2397,12 +2399,15 @@ function mergeLedgerIntoOutputs(projectPath, scanned, fold, rules, config, now) 
       if (!rel) continue;
       const full = ledgerCore.resolveInsideProject(projectPath, rel);
       if (!full) continue;
-      let st = null;
-      try { st = fs.statSync(full); } catch (e) { st = null; }
-      if (!st || !st.isFile()) continue; // 2A：缺失文件不列出
-      if (!ledgerCore.realpathInside(projectPath, full, false)) continue;
       const relWin = rel.replace(/\//g, '\\');
       const ext = path.extname(rel).replace('.', '').toUpperCase();
+      let st = null;
+      try { st = fs.statSync(full); } catch (e) { st = null; }
+      const fileMissing = !st || !st.isFile();
+      if (fileMissing && !includeMissing) continue; // 2A：缺失文件不列出（悬浮球最近产出可保留置灰）
+      if (!fileMissing && !ledgerCore.realpathInside(projectPath, full, false)) continue;
+      const rowMtime = fileMissing ? Math.max(0, Number(p.mtimeMs) || 0) : st.mtimeMs;
+      const rowSize = fileMissing ? 0 : st.size;
       const row = {
         key: 'ledger:' + it.id,
         name: rel.split('/').pop(),
@@ -2412,10 +2417,10 @@ function mergeLedgerIntoOutputs(projectPath, scanned, fold, rules, config, now) 
         ext,
         category: categoryForOutput(rel),
         use: useForOutput(rel),
-        size: st.size,
-        sizeLabel: formatSize(st.size),
-        mtime: st.mtimeMs,
-        date: fmtFull(st.mtimeMs),
+        size: rowSize,
+        sizeLabel: formatSize(rowSize),
+        mtime: rowMtime,
+        date: rowMtime > 0 ? fmtFull(rowMtime) : '',
         kind: 'file',
         note: ''
       };
@@ -2425,28 +2430,59 @@ function mergeLedgerIntoOutputs(projectPath, scanned, fold, rules, config, now) 
       ledgerRows.push(row);
     } else if (p.kind === 'sequence') {
       const info = scanLedgerSequenceOnDisk(projectPath, p);
-      if (!info) continue; // 2A：序列帧缺失不列出
-      const dirWin = info.dirRel.replace(/\//g, '\\');
-      const row = {
-        key: 'ledger:' + it.id,
-        name: p.prefix + '<帧号>',
-        fullPath: info.dirFull,
-        relPath: dirWin + '\\' + p.prefix + '<帧号>',
-        relDir: dirWin,
-        ext: info.ext ? info.ext.toUpperCase() : '',
-        category: 'CG',
-        use: useForOutput(info.dirRel + '/'),
-        size: info.size,
-        sizeLabel: formatSize(info.size),
-        mtime: info.mtimeMs,
-        date: fmtFull(info.mtimeMs),
-        kind: 'sequence',
-        frameCount: info.frameCount,
-        first: info.first,
-        last: info.last,
-        prefix: p.prefix,
-        note: ''
-      };
+      let row = null;
+      if (info) {
+        const dirWin = info.dirRel.replace(/\//g, '\\');
+        row = {
+          key: 'ledger:' + it.id,
+          name: p.prefix + '<帧号>',
+          fullPath: info.dirFull,
+          relPath: dirWin + '\\' + p.prefix + '<帧号>',
+          relDir: dirWin,
+          ext: info.ext ? info.ext.toUpperCase() : '',
+          category: 'CG',
+          use: useForOutput(info.dirRel + '/'),
+          size: info.size,
+          sizeLabel: formatSize(info.size),
+          mtime: info.mtimeMs,
+          date: fmtFull(info.mtimeMs),
+          kind: 'sequence',
+          frameCount: info.frameCount,
+          first: info.first,
+          last: info.last,
+          prefix: p.prefix,
+          note: ''
+        };
+      } else if (includeMissing) {
+        const dir = ledgerCore.validateRelPath(p.dir);
+        const dirFull = dir ? ledgerCore.resolveInsideProject(projectPath, dir) : null;
+        if (dirFull) {
+          const dirWin = dir.replace(/\//g, '\\');
+          const sMtime = Math.max(0, Number(p.mtimeMs) || 0);
+          const sSize = Math.max(0, Number(p.size) || 0);
+          row = {
+            key: 'ledger:' + it.id,
+            name: p.prefix + '<帧号>',
+            fullPath: dirFull,
+            relPath: dirWin + '\\' + p.prefix + '<帧号>',
+            relDir: dirWin,
+            ext: p.ext ? String(p.ext).toUpperCase() : '',
+            category: 'CG',
+            use: useForOutput(dir + '/'),
+            size: sSize,
+            sizeLabel: formatSize(sSize),
+            mtime: sMtime,
+            date: sMtime > 0 ? fmtFull(sMtime) : '',
+            kind: 'sequence',
+            frameCount: Math.max(0, Number(p.frameCount) || 0),
+            first: String(p.first || ''),
+            last: String(p.last || ''),
+            prefix: p.prefix,
+            note: ''
+          };
+        }
+      }
+      if (!row) continue; // 2A：序列帧缺失不列出（悬浮球最近产出可保留置灰）
       applyLedgerOutputFields(row, it, projectPath, rules);
       ledgerRows.push(row);
     }
@@ -2801,17 +2837,173 @@ function saveQuicknoteBallPos(pos) {
   } catch (e) {}
 }
 
-function buildQuickNoteSnapshot(effectiveStatus) {
+function _qnFirstChar(name) {
+  const s = String(name || '');
+  let ch = '';
+  try { ch = Array.from(s.trim())[0] || ''; } catch (e) { ch = s.charAt(0); }
+  return ch || '?';
+}
+
+function _qnTruthy(v) {
+  return v === true || v === 1 || v === '1' || v === 'true' || v === 'TRUE' || v === 'True';
+}
+
+function _qnSamePath(a, b) {
+  return !!a && !!b && quicknoteCore.normPathKey(a) === quicknoteCore.normPathKey(b);
+}
+
+function buildQuickNoteSnapshot(effectiveStatus, opts) {
+  const o = opts || {};
   // 已保存工程携带同一 docId 时，先把未保存新工程的待迁移备注并入工程备注，再构建状态
   try { migratePendingNotesForSavedStatus(effectiveStatus); } catch (e) {}
   const st = buildState();
   const rules = loadRules();
+  const config = loadConfig();
   const active = st.activeProject || null;
+  const nowMs = Date.now();
+  const projectsFull = st.projects || [];
+  const projects = projectsFull.map(p => ({ id: p.id, name: p.name, path: p.path }));
+  const fileExists = (p) => {
+    try { return fs.statSync(p).isFile(); } catch (e) { return false; }
+  };
+  const pathExists = (p, row) => {
+    try {
+      const s = fs.statSync(p);
+      return row && row.kind === 'sequence' ? s.isDirectory() : s.isFile();
+    } catch (e) { return false; }
+  };
+
+  /* ---------- 1) 聚合打开文档（多宿主 / C4D 多文档）+ 真实聚焦 ---------- */
+  let rawDocs = [];
+  if (Array.isArray(o.openDocs)) rawDocs = o.openDocs.slice();
+  else if (effectiveStatus) {
+    rawDocs = (Array.isArray(effectiveStatus.docs) && effectiveStatus.docs.length)
+      ? effectiveStatus.docs.slice()
+      : [Object.assign({}, effectiveStatus, {
+        active: true,
+        activeAtMs: effectiveStatus.updatedAtMs || nowMs,
+        updatedAtMs: effectiveStatus.updatedAtMs || nowMs
+      })];
+  }
+  const docsByKey = new Map();
+  for (const raw of rawDocs) {
+    if (!raw || typeof raw !== 'object') continue;
+    const host = quicknoteCore.normalizeHost(raw.host);
+    if (!host) continue;
+    const unsaved = _qnTruthy(raw.unsaved);
+    const filePath = unsaved ? '' : String(raw.filePath || '').trim();
+    if (!unsaved && !filePath) continue;
+    if (!unsaved && !fileExists(filePath)) continue;
+    const docId = String(raw.docId || '').trim();
+    const rawTitle = String(raw.title || '').trim();
+    const title = unsaved ? (rawTitle || '无标题项目') : (rawTitle || quicknoteCore.baseName(filePath));
+    const repPath = String(raw.projectPath || '').trim();
+    let owner = null;
+    if (unsaved) {
+      owner = repPath ? quicknoteCore.findProjectForPath(projects, repPath) : null;
+    } else {
+      owner = quicknoteCore.findProjectForPath(projects, filePath);
+      if (owner && !quicknoteCore.relativeInProject(owner.path, filePath)) owner = null;
+    }
+    const doc = {
+      docKey: quicknoteCore.openDocKey({
+        host, docId, unsaved, title, filePath,
+        projectPath: owner ? owner.path : repPath,
+        projectName: owner ? owner.name : String(raw.projectName || '')
+      }),
+      host,
+      hostLabel: quicknoteCore.hostLabel(host),
+      docId,
+      unsaved,
+      filePath,
+      fileName: filePath ? quicknoteCore.baseName(filePath) : '',
+      title,
+      active: _qnTruthy(raw.active),
+      activeAtMs: Number(raw.activeAtMs) || 0,
+      updatedAtMs: Number(raw.updatedAtMs) || 0,
+      projectId: owner ? owner.id : '',
+      projectName: owner ? owner.name : String(raw.projectName || ''),
+      projectPath: owner ? owner.path : (unsaved ? repPath : ''),
+      relPath: owner ? quicknoteCore.relativeInProject(owner.path, filePath) : '',
+      owned: !!owner,
+      outside: !unsaved && !owner,
+      projectStatus: owner ? (_qnSamePath(owner.path, active && active.path) ? 'active' : 'other') : 'none',
+      kind: '',
+      displayName: unsaved ? title : '',
+      matchedEngineering: false,
+      engRelPath: '',
+      pendingNote: '',
+      pendingNoteUpdatedAt: ''
+    };
+    const prev = docsByKey.get(doc.docKey);
+    if (!prev) {
+      docsByKey.set(doc.docKey, doc);
+    } else {
+      prev.active = !!(prev.active || doc.active);
+      prev.activeAtMs = Math.max(prev.activeAtMs || 0, doc.activeAtMs || 0);
+      prev.updatedAtMs = Math.max(prev.updatedAtMs || 0, doc.updatedAtMs || 0);
+      if (!prev.owned && doc.owned) {
+        prev.owned = true;
+        prev.projectId = doc.projectId;
+        prev.projectName = doc.projectName;
+        prev.projectPath = doc.projectPath;
+        prev.relPath = doc.relPath;
+        prev.projectStatus = doc.projectStatus;
+        prev.outside = false;
+      }
+    }
+  }
+  const hostOrder = { ae: 0, c4d: 1, blender: 2 };
+  const openDocs = Array.from(docsByKey.values());
+  openDocs.sort((a, b) => {
+    if (a.active !== b.active) return a.active ? -1 : 1;
+    if (b.activeAtMs !== a.activeAtMs) return b.activeAtMs - a.activeAtMs;
+    if (b.updatedAtMs !== a.updatedAtMs) return b.updatedAtMs - a.updatedAtMs;
+    const ha = hostOrder[a.host] == null ? 99 : hostOrder[a.host];
+    const hb = hostOrder[b.host] == null ? 99 : hostOrder[b.host];
+    if (ha !== hb) return ha - hb;
+    return String(a.docKey).localeCompare(String(b.docKey));
+  });
+  let focusMode = o.focusMode === 'pinned' ? 'pinned' : 'follow';
+  let pinnedDocKey = focusMode === 'pinned' ? String(o.pinnedDocKey || '') : '';
+  if (pinnedDocKey && !openDocs.some(d => d.docKey === pinnedDocKey)) {
+    focusMode = 'follow';
+    pinnedDocKey = '';
+  }
+  const focusedDoc = quicknoteCore.pickFocusedDoc(openDocs, { pinnedDocKey: pinnedDocKey }) || null;
+  // 所有打开文档都可以携带同 docId 的保存迁移：聚焦/固定文档优先，其余打开文档也先完成迁移
+  for (const doc of openDocs) {
+    if (doc.unsaved || !doc.owned) continue;
+    try {
+      migratePendingNotesForSavedStatus({
+        host: doc.host, filePath: doc.filePath, docId: doc.docId,
+        projectPath: doc.projectPath, projectName: doc.projectName, unsaved: false
+      });
+    } catch (e) {}
+  }
+
+  const focusProjectOwner = focusedDoc && focusedDoc.owned
+    ? (projectsFull.find(p => _qnSamePath(p.path, focusedDoc.projectPath)) || null)
+    : null;
+  const focusProject = focusProjectOwner ? {
+    id: focusProjectOwner.id,
+    name: focusProjectOwner.name,
+    path: focusProjectOwner.path,
+    firstChar: _qnFirstChar(focusProjectOwner.name)
+  } : null;
+  const contentOwner = focusProjectOwner || active;
+  const contentProject = contentOwner ? {
+    id: contentOwner.id,
+    name: contentOwner.name,
+    path: contentOwner.path,
+    firstChar: _qnFirstChar(contentOwner.name)
+  } : null;
+
+  /* ---------- 2) 内容项目（聚焦工程所属项目，无宿主工程回退激活项目）的数据 ---------- */
   let noteItems = [];
   let engRows = [];
-  const nowMs = Date.now();
-  if (active) {
-    const notes = readNotes(active.path);
+  if (contentProject) {
+    const notes = readNotes(contentProject.path);
     noteItems = notes.items;
     const noteTimeByRel = new Map();
     for (const it of noteItems) {
@@ -2823,7 +3015,7 @@ function buildQuickNoteSnapshot(effectiveStatus) {
       const label = ms > 0 ? quicknoteCore.formatTimeLabel(ms, nowMs) : raw;
       if (label) noteTimeByRel.set(clean.toLowerCase(), label);
     }
-    engRows = scanEngineering(active.path, rules, notes.map).map(e => {
+    engRows = scanEngineering(contentProject.path, rules, notes.map).map(e => {
       const fileName = e.name;
       const kind = e.kind;
       const mtimeRaw = Number(e.mtime);
@@ -2843,10 +3035,87 @@ function buildQuickNoteSnapshot(effectiveStatus) {
       };
     });
   }
-  const projects = (st.projects || []).map(p => ({ id: p.id, name: p.name, path: p.path }));
-  const fileExists = (p) => {
-    try { return fs.statSync(p).isFile(); } catch (e) { return false; }
-  };
+
+  // 未保存聚焦文档的待迁移备注
+  if (focusedDoc && focusedDoc.unsaved) {
+    try {
+      const pstore = readPendingUnsavedStore();
+      const pitem = findPendingNoteItem(pstore, focusedDoc.host, focusedDoc.docId, focusedDoc.projectPath, focusedDoc.title);
+      if (pitem) {
+        focusedDoc.pendingNote = String(pitem.note || '');
+        focusedDoc.pendingNoteUpdatedAt = String(pitem.noteUpdatedAt || pitem.updatedAt || '');
+      }
+    } catch (e) {}
+  }
+
+  // 打开文档补充 Kind/显示名/工程命中（用于胶囊、顶部聚焦信息与快捷操作）
+  const focusedHit = (focusedDoc && focusedDoc.owned && !focusedDoc.unsaved && contentProject &&
+    _qnSamePath(focusedDoc.projectPath, contentProject.path))
+    ? (engRows.find(e => quicknoteCore.sameRelPath(e.relPath, focusedDoc.relPath)) || null)
+    : null;
+  if (focusedDoc) {
+    if (focusedDoc.unsaved) {
+      focusedDoc.kind = '';
+      focusedDoc.displayName = focusedDoc.title || '无标题项目';
+    } else if (focusedHit) {
+      focusedDoc.kind = focusedHit.kind;
+      focusedDoc.displayName = focusedHit.displayName;
+      focusedDoc.matchedEngineering = true;
+      focusedDoc.engRelPath = focusedHit.relPath;
+    } else {
+      focusedDoc.kind = quicknoteKindForFileName(focusedDoc.fileName);
+      focusedDoc.displayName = quicknoteCore.engineeringDisplayName(focusedDoc.fileName, focusedDoc.kind);
+    }
+  }
+  for (const doc of openDocs) {
+    if (doc.unsaved) {
+      doc.kind = '';
+      doc.displayName = doc.title || '无标题项目';
+    } else if (contentProject && doc.owned && _qnSamePath(doc.projectPath, contentProject.path)) {
+      const h = engRows.find(e => quicknoteCore.sameRelPath(e.relPath, doc.relPath)) || null;
+      if (h) {
+        doc.kind = h.kind;
+        doc.displayName = h.displayName;
+        doc.matchedEngineering = true;
+        doc.engRelPath = h.relPath;
+      } else {
+        doc.kind = quicknoteKindForFileName(doc.fileName);
+        doc.displayName = quicknoteCore.engineeringDisplayName(doc.fileName, doc.kind);
+      }
+    } else {
+      doc.kind = quicknoteKindForFileName(doc.fileName);
+      doc.displayName = quicknoteCore.engineeringDisplayName(doc.fileName, doc.kind);
+    }
+    doc.isFocused = !!(focusedDoc && doc.docKey === focusedDoc.docKey);
+  }
+
+  const focusedOpen = focusedDoc ? {
+    status: focusedDoc.unsaved ? 'unsaved' : (focusedDoc.outside ? 'outside' : 'open'),
+    unsaved: !!focusedDoc.unsaved,
+    host: focusedDoc.host,
+    hostLabel: focusedDoc.hostLabel,
+    docId: focusedDoc.docId,
+    title: focusedDoc.unsaved ? focusedDoc.title : focusedDoc.fileName,
+    filePath: focusedDoc.filePath,
+    fileName: focusedDoc.fileName,
+    relPath: focusedDoc.relPath,
+    projectId: focusedDoc.projectId,
+    projectName: focusedDoc.projectName,
+    projectPath: focusedDoc.projectPath,
+    projectStatus: focusedDoc.projectStatus,
+    owned: focusedDoc.owned,
+    outside: focusedDoc.outside,
+    active: !!focusedDoc.active,
+    kind: focusedDoc.kind || '',
+    displayName: focusedDoc.displayName || (focusedDoc.unsaved ? focusedDoc.title : focusedDoc.fileName),
+    matchedEngineering: !!focusedDoc.matchedEngineering,
+    engRelPath: focusedDoc.engRelPath || '',
+    pendingNote: focusedDoc.pendingNote || '',
+    pendingNoteUpdatedAt: focusedDoc.pendingNoteUpdatedAt || '',
+    docKey: focusedDoc.docKey
+  } : { status: 'none' };
+
+  /* ---------- 3) 兼容旧字段 currentOpen（相对配置激活项目）+ 聚焦字段 ---------- */
   const resolved = quicknoteCore.resolveCurrentOpen(effectiveStatus, projects, active, { fileExists });
   let hit = null;
   if (resolved.status === 'unsaved') {
@@ -2865,28 +3134,34 @@ function buildQuickNoteSnapshot(effectiveStatus) {
       }
     } catch (e) {}
   } else if (resolved.status !== 'none') {
-    hit = engRows.find(e => quicknoteCore.sameRelPath(e.relPath, resolved.relPath)) || null;
+    if (contentProject && _qnSamePath(resolved.projectPath, contentProject.path)) {
+      hit = engRows.find(e => quicknoteCore.sameRelPath(e.relPath, resolved.relPath)) || null;
+    }
     resolved.kind = hit ? hit.kind : quicknoteKindForFileName(resolved.fileName);
     resolved.displayName = hit ? hit.displayName : quicknoteCore.engineeringDisplayName(resolved.fileName, resolved.kind);
   }
   resolved.matchedEngineering = !!hit;
   resolved.engRelPath = hit ? hit.relPath : '';
+
+  const focusedCurrentRel = (focusedDoc && focusedDoc.owned && !focusedDoc.unsaved && contentProject &&
+    _qnSamePath(focusedDoc.projectPath, contentProject.path)) ? focusedDoc.relPath : '';
   const engineering = engRows.map(e => Object.assign({}, e, {
-    isCurrent: !!(resolved.status === 'active' && hit && quicknoteCore.sameRelPath(hit.relPath, e.relPath))
+    isCurrent: !!(focusedCurrentRel && quicknoteCore.sameRelPath(focusedCurrentRel, e.relPath))
   }));
+
   let recentNotes = quicknoteCore.buildRecentNotes(
     noteItems,
     engRows,
     quicknoteCore.RECENT_LIMIT,
     nowMs,
-    active ? { projectPath: active.path, fileExists } : null
+    contentProject ? { projectPath: contentProject.path, fileExists } : null
   );
-  if (active && recentNotes.length) {
+  if (contentProject && recentNotes.length) {
     recentNotes = recentNotes.map(r => {
       let mtimeMs = Number(r.mtimeMs) || 0;
       let mtimeLabel = r.mtimeLabel || (mtimeMs > 0 ? quicknoteCore.formatTimeLabel(mtimeMs, nowMs) : '');
       if (!mtimeMs && r.relPath) {
-        const full = quicknoteCore.resolveProjectRelFull(active.path, r.relPath);
+        const full = quicknoteCore.resolveProjectRelFull(contentProject.path, r.relPath);
         if (full) {
           try {
             const st = fs.statSync(full);
@@ -2924,26 +3199,61 @@ function buildQuickNoteSnapshot(effectiveStatus) {
       mtimeMs: e.mtimeMs,
       mtimeLabel: e.mtimeLabel
     }));
-  const activeName = active ? String(active.name || active.id || '') : '';
-  let firstChar = '';
-  try { firstChar = Array.from(activeName.trim())[0] || ''; } catch (e) { firstChar = activeName.charAt(0); }
+
+  /* ---------- 4) 最近产出（扫描 + 台账合并，复用 recent-outputs-core） ---------- */
+  let recentOutputs = [];
+  if (contentProject) {
+    try {
+      const fold = isStandardProjectDir(contentProject.path) ? loadProjectLedgerForDetail(contentProject.path) : null;
+      const scanned = scanOutputs(contentProject.path, rules);
+      const merged = mergeLedgerIntoOutputs(contentProject.path, scanned, fold, rules, config, nowMs, { includeMissing: true });
+      recentOutputs = recentOutputsCore.buildRecentOutputs(merged, { nowMs, pathExists });
+    } catch (e) { recentOutputs = []; }
+  }
+
+  /* ---------- 5) 已保存到已登记项目之外的非阻塞提示 ---------- */
+  let outsideDoc = focusedDoc && focusedDoc.outside ? focusedDoc : null;
+  if (!outsideDoc) outsideDoc = openDocs.find(d => d.outside) || null;
+  const outsideSave = outsideDoc ? {
+    filePath: outsideDoc.filePath,
+    dirPath: path.dirname(outsideDoc.filePath),
+    fileName: outsideDoc.fileName,
+    host: outsideDoc.host,
+    hostLabel: outsideDoc.hostLabel,
+    docId: outsideDoc.docId,
+    focused: !!(focusedDoc && focusedDoc.docKey === outsideDoc.docKey),
+    message: '已保存到 ' + outsideDoc.filePath + '（不在已登记项目内）'
+  } : null;
+
+  const defaultTargetRelPath = (focusedHit && !(focusedDoc && focusedDoc.unsaved)) ? focusedHit.relPath : '';
+  const activeOut = active ? {
+    id: active.id,
+    name: active.name,
+    path: active.path,
+    firstChar: _qnFirstChar(active.name || active.id)
+  } : null;
+  const projectsRoot = config.projectsRoot || '';
   return {
-    active: active ? {
-      id: active.id,
-      name: active.name,
-      path: active.path,
-      firstChar: firstChar || '?'
-    } : null,
+    active: activeOut,
+    focusProject,
+    contentProject,
+    focusMode,
+    pinnedDocKey,
+    openDocs,
+    focusedDoc: focusedDoc ? Object.assign({}, focusedDoc) : null,
+    focusedOpen,
+    outsideSave,
     projects,
     totalProjects: st.stats ? st.stats.totalProjects : projects.length,
     engineering,
     quickOpen,
     recentNotes,
+    recentOutputs,
     currentOpen: resolved,
-    defaultTargetRelPath: (resolved.status === 'active' && hit) ? hit.relPath : '',
+    defaultTargetRelPath,
     appearance: quicknoteAppearance(),
-    path: loadConfig().projectsRoot || '',
-    root: loadConfig().projectsRoot || ''
+    path: projectsRoot,
+    root: projectsRoot
   };
 }
 
@@ -3126,6 +3436,103 @@ function registerQuicknoteIpc() {
       const resolvedFull = path.resolve(full);
       clipboard.writeText(resolvedFull);
       return { ok: true, path: resolvedFull };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  /* 最近产出快捷打开：只允许项目目录内的产出路径；序列行可带首帧文件名。
+   * 文件缺失交回渲染层置灰提示，此处再次 stat 防竞态并拒绝越界。 */
+  const resolveOutputOpenTarget = (payload) => {
+    const p = payload || {};
+    const chk = assertProjectPath(p.projectPath);
+    if (!chk.ok) return { ok: false, error: chk.error };
+    const fullRaw = String(p.fullPath || '').trim();
+    if (!fullRaw) return { ok: false, error: '缺少产出路径' };
+    const full = path.resolve(fullRaw);
+    if (!isInsideOrEqual(chk.project, full) || _qnSamePath(full, chk.project)) {
+      return { ok: false, error: '拒绝越界操作：产出不在项目目录内' };
+    }
+    const kind = String(p.kind || '').toLowerCase() === 'sequence' ? 'sequence' : 'file';
+    let openPath = full;
+    if (kind === 'sequence') {
+      const first = String(p.first || '').trim();
+      if (first) {
+        const candidate = path.resolve(full, first);
+        if (!isInsideOrEqual(full, candidate) || candidate.toLowerCase() === full.toLowerCase()) {
+          return { ok: false, error: '拒绝越界操作：序列帧不在产出目录内' };
+        }
+        openPath = candidate;
+      }
+    }
+    return { ok: true, project: chk.project, full, openPath, kind, relPath: String(p.relPath || '') };
+  };
+
+  ipcMain.handle('quicknote:openOutput', async (_e, payload) => {
+    try {
+      const t = resolveOutputOpenTarget(payload);
+      if (!t.ok) return { ok: false, error: t.error };
+      let st = null;
+      try { st = fs.statSync(t.openPath); } catch (e) { st = null; }
+      if (!st) return { ok: false, error: '产出文件不存在' };
+      if (t.kind === 'sequence' && t.openPath === t.full) {
+        if (!st.isDirectory()) return { ok: false, error: '产出文件不存在' };
+      } else if (!st.isFile()) {
+        return { ok: false, error: '产出文件不存在' };
+      }
+      if (process.env.PST_QUICKNOTE_NO_OPEN === '1') {
+        global.__pstQuicknoteLastOpened = {
+          type: 'output', path: t.openPath, fullPath: t.full, dirPath: path.dirname(t.openPath),
+          projectPath: t.project, relPath: t.relPath, kind: t.kind
+        };
+        return { ok: true, suppressed: true };
+      }
+      const err = await shell.openPath(t.openPath);
+      return err ? { ok: false, error: err } : { ok: true };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('quicknote:openOutputFolder', async (_e, payload) => {
+    try {
+      const t = resolveOutputOpenTarget(payload);
+      if (!t.ok) return { ok: false, error: t.error };
+      let dir = t.kind === 'sequence' ? t.full : path.dirname(t.openPath);
+      let st = null;
+      try { st = fs.statSync(dir); } catch (e) { st = null; }
+      if (!st || !st.isDirectory()) return { ok: false, error: '产出所在文件夹不存在' };
+      if (!isInsideOrEqual(t.project, dir)) return { ok: false, error: '拒绝越界操作：目录不在项目目录内' };
+      if (process.env.PST_QUICKNOTE_NO_OPEN === '1') {
+        global.__pstQuicknoteLastOpened = {
+          type: 'outputFolder', path: dir, fullPath: t.full, projectPath: t.project, relPath: t.relPath, kind: t.kind
+        };
+        return { ok: true, suppressed: true };
+      }
+      const err = await shell.openPath(dir);
+      return err ? { ok: false, error: err } : { ok: true };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  /* 已保存到已登记项目之外：仅打开所在文件夹；不移动/不改写用户文件。
+   * 自动登记方案涉及项目扫描/配置/测试根校验等多处模型，待主人确认后再实现。 */
+  ipcMain.handle('quicknote:openOutsideFolder', async (_e, payload) => {
+    try {
+      const filePath = String((payload && payload.filePath) || '').trim();
+      if (!filePath || !path.isAbsolute(filePath)) return { ok: false, error: '外部保存路径无效' };
+      const full = path.resolve(filePath);
+      let st = null;
+      try { st = fs.statSync(full); } catch (e) { st = null; }
+      if (!st || !st.isFile()) return { ok: false, error: '保存的文件不存在' };
+      const dir = path.dirname(full);
+      if (process.env.PST_QUICKNOTE_NO_OPEN === '1') {
+        global.__pstQuicknoteLastOpened = { type: 'outsideFolder', path: dir, filePath: full };
+        return { ok: true, suppressed: true };
+      }
+      const err = await shell.openPath(dir);
+      return err ? { ok: false, error: err } : { ok: true };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }

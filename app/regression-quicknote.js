@@ -199,6 +199,7 @@ async function runRegression(ctx) {
         inactiveHidden: document.getElementById('qn-inactive-hint').hidden,
         inactiveText: txt('#qn-inactive-hint'),
         currentClass: document.getElementById('qn-current').className,
+        eyebrowText: txt('#qn-eyebrow'),
         currentText: txt('#qn-current'),
         currentMainText: txt('#qn-current .qn-cur-main'),
         currentMainTitle: (document.querySelector('#qn-current .qn-cur-main') || {}).title || '',
@@ -252,6 +253,13 @@ async function runRegression(ctx) {
         copyPathDisabled: document.getElementById('qn-copy-path').disabled,
         ballInactive: ball.classList.contains('is-inactive'),
         dotHidden: dot.hidden,
+        docChips: window.__qn.docChips(),
+        follow: window.__qn.follow(),
+        focusActs: window.__qn.focusActs(),
+        outside: window.__qn.outside(),
+        outputRows: window.__qn.outputRows(),
+        outputsEmpty: window.__qn.outputsEmpty(),
+        outputsPanelHidden: document.getElementById('qn-tab-panel-outputs').hidden,
         ballTitle: ball.title,
         ballAriaLabel: ball.getAttribute('aria-label'),
         ballStyle: document.documentElement.getAttribute('data-ball-style'),
@@ -291,6 +299,49 @@ async function runRegression(ctx) {
       updatedAt: new Date(t).toISOString(),
       updatedAtMs: t
     }, null, 2) + '\n', 'utf8');
+  }
+  function writeDocsStatus(host, docs, activeDocId, ts) {
+    const t = ts == null ? Date.now() : Number(ts);
+    const list = Array.isArray(docs) ? docs : [];
+    const wantActive = activeDocId || (list.find(d => d && d.active) || list[0] || {}).docId || '';
+    const docsOut = list.map(d => {
+      const o = Object.assign({
+        host,
+        docId: '',
+        filePath: '',
+        unsaved: false,
+        title: '',
+        projectPath: '',
+        projectName: '',
+        active: false,
+        updatedAtMs: t,
+        activeAtMs: 0
+      }, d || {});
+      o.host = host;
+      o.unsaved = !!o.unsaved;
+      if (o.unsaved) { o.filePath = ''; o.title = o.title || '无标题项目'; }
+      o.active = wantActive ? o.docId === wantActive : !!o.active;
+      if (o.active && !o.activeAtMs) o.activeAtMs = t;
+      return o;
+    });
+    const act = docsOut.find(d => d.active) || docsOut[0] || {};
+    const obj = {
+      host,
+      filePath: act.unsaved ? '' : (act.filePath || ''),
+      unsaved: !!act.unsaved,
+      title: act.title || '',
+      projectPath: act.projectPath || '',
+      projectName: act.projectName || '',
+      docId: act.docId || '',
+      activeDocId: wantActive || act.docId || '',
+      activeAtMs: act.activeAtMs || t,
+      updatedAt: new Date(t).toISOString(),
+      updatedAtMs: t,
+      docs: docsOut
+    };
+    if (!statusDir) throw new Error('PST_QUICKNOTE_STATUS_DIR 未设置');
+    fs.mkdirSync(statusDir, { recursive: true });
+    fs.writeFileSync(path.join(statusDir, 'current_engineering_' + host + '.json'), JSON.stringify(obj, null, 2) + '\n', 'utf8');
   }
   function removeStatus(host) {
     try { fs.unlinkSync(path.join(statusDir, 'current_engineering_' + host + '.json')); } catch (e) {}
@@ -964,7 +1015,7 @@ async function runRegression(ctx) {
     }).toString() + ')()');
   }
   async function switchTabReal(tab) {
-    const targetId = tab === 'open' ? 'qn-tab-open' : 'qn-tab-note';
+    const targetId = tab === 'open' ? 'qn-tab-open' : (tab === 'outputs' ? 'qn-tab-outputs' : 'qn-tab-note');
     await qjs('document.getElementById(' + JSON.stringify(targetId) + ').click(); true');
     await sleep(120);
     return await grabDom();
@@ -1865,10 +1916,30 @@ async function runRegression(ctx) {
       await sleep(450);
       let st = await qstate();
       let dbg = qn.getDebugState();
-      check(dbg.effectiveStatus && dbg.effectiveStatus.host === 'blender' && st.currentOpen.status === 'none', '上报路径不属于任何受管项目：有效状态存在但当前打开视为未检测到', JSON.stringify({ eff: dbg.effectiveStatus, cur: st.currentOpen }));
+      check(dbg.effectiveStatus && dbg.effectiveStatus.host === 'blender' && st.currentOpen.status === 'none' && st.focusedOpen && st.focusedOpen.status === 'outside' && st.focusedOpen.outside === true && st.focusedOpen.filePath === ghost && st.outsideSave && st.outsideSave.filePath === ghost && st.outsideSave.focused === true && st.outsideSave.message.indexOf('不在已登记项目内') >= 0,
+        '已保存到已登记项目之外：legacy currentOpen 不命中任何受管项目，聚焦/outsideSave 显示项目外工程与提示', JSON.stringify({ eff: dbg.effectiveStatus, cur: st.currentOpen, fo: st.focusedOpen, outside: st.outsideSave }));
       await sleep(160);
       const dom = await grabDom();
-      check(dom.currentClass.indexOf('is-none') >= 0 && dom.currentText === '未检测到当前打开的工程' && dom.targetValue === '', '未受管路径下回退为未检测到，不猜测项目且目标置空', JSON.stringify({ current: dom.currentText, target: dom.targetValue }));
+      check(dom.currentClass.indexOf('is-outside') >= 0 && dom.currentMainText === '当前工程：ghost（项目外）' && dom.currentPillText === 'Blender 已保存' && dom.targetValue === '' &&
+        dom.outside.visible === true && dom.outside.text.indexOf('已保存到') >= 0 && dom.outside.text.indexOf('ghost.aep') >= 0 && dom.outside.text.indexOf('不在已登记项目内') >= 0 && dom.outside.folderText === '打开所在文件夹' && dom.outside.registerText === '登记' &&
+        dom.focusActs.visible === true && dom.focusActs.focusFolderDisabled === false && dom.focusActs.projectFolderDisabled === false,
+        '项目外保存非阻塞提示：顶部显示项目外工程，提示条含路径与「打开所在文件夹 / 登记」，不默认锁定目标', JSON.stringify({ current: dom.currentText, target: dom.targetValue, outside: dom.outside, acts: dom.focusActs }));
+      await hideToastForShot();
+      await sleep(60);
+      await captureBallPng('quicknote-rc39-outside.png');
+      const cfgOutsideBefore = JSON.stringify(ctx.readConfig());
+      global.__pstQuicknoteLastOpened = null;
+      await qjs('document.getElementById("qn-outside-folder").click(); true');
+      await waitFor(() => global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'outsideFolder', '项目外提示「打开所在文件夹」', 3000).catch(() => {});
+      check(global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'outsideFolder' && path.resolve(global.__pstQuicknoteLastOpened.path) === path.resolve(outsideDir) && path.resolve(global.__pstQuicknoteLastOpened.filePath) === path.resolve(ghost),
+        '项目外提示「打开所在文件夹」调用 openOutsideFolder 打开保存所在目录（不移动文件）', JSON.stringify(global.__pstQuicknoteLastOpened));
+      await qjs('document.getElementById("qn-outside-register").click(); true');
+      await sleep(140);
+      const domReg = await grabDom();
+      const cfgOutsideAfter = JSON.stringify(ctx.readConfig());
+      check(domReg.toast.indexOf('登记') >= 0 && domReg.toast.indexOf('方案') >= 0 && cfgOutsideAfter === cfgOutsideBefore,
+        '项目外提示「登记」仅非阻塞说明登记方案待确认，不改动 config/项目目录（不做半成品登记）', JSON.stringify({ toast: domReg.toast, cfgSame: cfgOutsideAfter === cfgOutsideBefore }));
+      await hideToastForShot();
       // 删除 ghost 文件：状态应被 fileExists 过滤并回退到仍在有效期内的 AE
       fs.unlinkSync(ghost);
       await waitQState(s => s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.host === 'ae', '上报文件删除后回退上一有效宿主', 6000);
@@ -1876,56 +1947,53 @@ async function runRegression(ctx) {
       check((await qstate()).currentOpen.fileName === '星河汽车_AE_主合成_V05_凯文.aep', '上报文件被删除后回退到仍有效的 AE 上报');
     }
 
-    /* 其他项目上报：只显示提示，不自动改激活项目；点击「切换激活项目 →」才切换 */
+    /* 其他项目自动聚焦：多开/聚焦模型下默认跟随最近打开工程 B，内容切到 B；配置 active 仍 A；点「切换激活项目 →」才写 config */
     {
       clearStatuses();
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'none', '其他项目用例前置清空', 4000);
       const bMainFull = relToFull(projB, B_MAIN_REL);
+      const bKeyRel = '04_CG三维工程/01_三维源工程/新岚科技_CG_产品渲染_V02_凯文.c4d';
       writeStatus('c4d', bMainFull, Date.now());
-      const stOther = await waitQState(s => s.currentOpen && s.currentOpen.status === 'other', '其他项目上报进入提示态', 6000);
-      await sleep(260);
+      const stOther = await waitQState(s => s.currentOpen && s.currentOpen.status === 'other' && s.focusedOpen && s.focusedOpen.status === 'open' && s.focusProject && s.focusProject.id === 'P202' && s.contentProject && s.contentProject.id === 'P202',
+        '其他项目上报自动聚焦进入 B 内容', 6000);
+      await sleep(280);
       const dom = await grabDom();
       const cfgBefore = ctx.readConfig();
       details.otherOpen = stOther.currentOpen;
-      check(stOther.currentOpen.projectId === 'P202' && stOther.currentOpen.projectName === '新岚科技产品片' && stOther.active && stOther.active.id === 'P201',
-        '其他项目上报：归属项目/提示字段正确且激活项目仍为 P201', JSON.stringify(stOther.currentOpen));
-      check(dom.currentClass.indexOf('is-other') >= 0 && dom.currentMainText === '当前打开：主合成 · V03（C4D），属于《新岚科技产品片》' && dom.currentMainTitle === bMainFull,
-        '当前工程提示条（其他项目）：显示简化工程名 + host + 所属项目，title 保留完整文件名', JSON.stringify({ main: dom.currentMainText, title: dom.currentMainTitle, cls: dom.currentClass }));
-      check(dom.currentSwitchText === '切换激活项目 →' && path.resolve(dom.currentSwitchProjectPath) === path.resolve(projB), '提示旁提供「切换激活项目 →」按钮（目标项目 B）', dom.currentSwitchText);
-      check(path.resolve(cfgBefore.lastProjectPath) === path.resolve(projA), '未点击切换前 config.lastProjectPath 未被自动改动', cfgBefore.lastProjectPath);
+      check(stOther.currentOpen.projectId === 'P202' && stOther.currentOpen.projectName === '新岚科技产品片' && stOther.active && stOther.active.id === 'P201' && stOther.focusMode === 'follow' && stOther.focusedOpen.host === 'c4d',
+        '其他项目上报（follow）：legacy currentOpen 仍标 other/归属 B，配置 active 仍 P201，聚焦自动跟随最近打开 C4D B', JSON.stringify({ cur: stOther.currentOpen, mode: stOther.focusMode, fo: stOther.focusedOpen }));
+      check(dom.projName === '新岚科技产品片' && dom.projId === 'P202' && dom.eyebrowText.indexOf('当前聚焦项目') >= 0 && dom.currentClass.indexOf('is-other') >= 0 && dom.currentMainText === '当前工程：主合成 · V03（新岚科技产品片）' && dom.currentPillText === 'C4D 当前打开' && dom.currentMainTitle === bMainFull,
+        '其他项目自动聚焦 UI：头部/眉题显示聚焦项目 B，顶部当前工程为简化名 +（B 项目名）+ C4D 当前打开', JSON.stringify({ proj: dom.projName, eyebrow: dom.eyebrowText, main: dom.currentMainText, cls: dom.currentClass }));
+      check(dom.currentSwitchText === '切换激活项目 →' && path.resolve(dom.currentSwitchProjectPath) === path.resolve(projB), '提示旁保留「切换激活项目 →」按钮（目标项目 B）', dom.currentSwitchText);
+      check(path.resolve(cfgBefore.lastProjectPath) === path.resolve(projA) && cfgBefore.noActiveProject !== true, '未点击切换前 config.lastProjectPath 保持 A 不变', cfgBefore.lastProjectPath);
       check((await mjs('window.__pst.stateActive() && window.__pst.stateActive().id')) === 'P201', '未点击切换前主窗口激活项目仍为 P201');
-      check(dom.targetValue === '' && dom.placeholder === '先选择要写备注的工程…' && dom.quickRows.every(q => !q.current),
-        '其他项目上报时不默认锁它为目标（目标仍需手选，快捷打开行不高亮）', JSON.stringify({ target: dom.targetValue, ph: dom.placeholder }));
+      check(dom.targetValue === winRel(B_MAIN_REL) && dom.placeholder === '给「主合成 · V03」写备注…' && dom.quickRows.length === 2 && dom.quickRows[0].current === true && dom.recentRows.length === 2 && dom.recentRows[0].summary === 'B主工程备注' && dom.recentRows[1].summary === 'B重点渲染' && dom.filters.map(f => f.count).join(',') === '2,1,1,0,0' && dom.tabs.openCount === 2,
+        '聚焦 B 后内容全部切换：默认目标 B 主工程、最近备注 2 条、快捷打开 2 条且 B 主工程高亮、筛选计数 B', JSON.stringify({ target: dom.targetValue, ph: dom.placeholder, recent: dom.recentRows.map(r => r.summary), quick: dom.quickRows.length, filters: dom.filters.map(f => f.count) }));
+      const rawBeforeA = readNotesFile(projA).raw;
+      const rawBeforeB = readNotesFile(projB).raw;
       await hideToastForShot();
       await sleep(60);
       const otherShot = await captureBallPng('quicknote-state-other.png');
-      check(otherShot.bytes > 2000, '属于其他项目上报关键状态截图已保存', JSON.stringify(otherShot));
-      const rawA = readNotesFile(projA).raw;
-      const rawB = readNotesFile(projB).raw;
-      await setTextarea('其他项目上报不应自动记录');
-      await pressCtrlEnterReal();
-      await sleep(140);
-      const domErr = await grabDom();
-      check(domErr.error === '请先选择要写备注的工程' && readNotesFile(projA).raw === rawA && readNotesFile(projB).raw === rawB, '其他项目上报且未手选目标时 Ctrl+Enter 拒绝保存，不写入任何项目');
-      // 点击提示按钮才切换
+      check(otherShot.bytes > 2000, '自动聚焦其他项目关键状态截图已保存', JSON.stringify(otherShot));
+      check(readNotesFile(projA).raw === rawBeforeA && readNotesFile(projB).raw === rawBeforeB, '自动聚焦仅切换速记内容上下文，不改写 A/B 备注文件');
+      // 点击提示按钮才把配置激活项目切到 B
       await qjs('document.querySelector(".qn-cur-switch").click()');
-      const stSwitched = await waitQState(s => s.active && s.active.id === 'P202' && s.currentOpen && s.currentOpen.status === 'active', '点击提示按钮切换激活项目到 B', 6000);
+      const stSwitched = await waitQState(s => s.active && s.active.id === 'P202' && s.currentOpen && s.currentOpen.status === 'active', '点击提示按钮切换配置激活项目到 B', 6000);
       await sleep(240);
       const dom2 = await grabDom();
       const cfgAfter = ctx.readConfig();
       check(path.resolve(cfgAfter.lastProjectPath) === path.resolve(projB) && cfgAfter.noActiveProject !== true, '点击「切换激活项目 →」写入 config.lastProjectPath=B', cfgAfter.lastProjectPath);
-      check(dom2.projName === '新岚科技产品片' && dom2.projId === 'P202' && dom2.currentClass.indexOf('is-active') >= 0 && dom2.currentMainText === '当前工程：主合成 · V03' && dom2.currentPillText === 'C4D 当前打开',
-        '切换后：头部更新为 B，当前工程提示条变为绿色当前工程（简化名 + C4D 当前打开）', JSON.stringify({ name: dom2.projName, cur: dom2.currentText }));
-      check(dom2.targetValue === winRel(B_MAIN_REL) && dom2.placeholder === '给「主合成 · V03」写备注…' && dom2.textareaValue === '', '切换后默认目标即当前打开工程 B 主工程，未保存草稿随 activeKey 变化清空', JSON.stringify({ target: dom2.targetValue, draft: dom2.textareaValue }));
-      check(dom2.recentRows.length === 2 && dom2.recentRows[0].summary === 'B主工程备注' && dom2.recentRows[1].summary === 'B重点渲染' &&
-        dom2.recentRows[0].displayName === '主合成 · V03' && dom2.recentRows[1].displayName === '产品渲染 · V02' &&
-        dom2.quickRows.length === 2 && dom2.tabs.openCount === 2 && dom2.filters.map(f => f.count).join(',') === '2,1,1,0,0',
-        '切换激活项目后最近备注来自 B 项目（简化显示名）、快捷打开 2 条且筛选计数更新', JSON.stringify({ recent: dom2.recentRows.map(r => r.displayName), quick: dom2.quickRows.length, counts: dom2.filters.map(f => f.count) }));
+      check(dom2.projName === '新岚科技产品片' && dom2.projId === 'P202' && dom2.currentClass.indexOf('is-active') >= 0 && dom2.currentMainText === '当前工程：主合成 · V03' && dom2.currentPillText === 'C4D 当前打开' && dom2.eyebrowText.indexOf('当前聚焦项目') >= 0,
+        '切换配置激活后：当前工程条变为绿色「当前工程：主合成 · V03」（C4D 当前打开）', JSON.stringify({ name: dom2.projName, cur: dom2.currentText, eyebrow: dom2.eyebrowText }));
+      check(dom2.targetValue === winRel(B_MAIN_REL) && dom2.placeholder === '给「主合成 · V03」写备注…' && dom2.textareaValue === '', '切换配置激活项目后草稿清空，默认目标仍 B 主工程', JSON.stringify({ target: dom2.targetValue, draft: dom2.textareaValue }));
+      check(dom2.recentRows.length === 2 && dom2.quickRows.length === 2 && dom2.tabs.openCount === 2 && dom2.filters.map(f => f.count).join(',') === '2,1,1,0,0',
+        '切换配置激活项目后最近备注/快捷打开/筛选仍来自 B 项目', JSON.stringify({ recent: dom2.recentRows.map(r => r.displayName), quick: dom2.quickRows.length, counts: dom2.filters.map(f => f.count) }));
       let mainActiveSynced = false;
       try {
         await waitFor(async () => { mainActiveSynced = (await mjs('window.__pst.stateActive() && window.__pst.stateActive().id')) === 'P202'; return mainActiveSynced; }, '主窗口同步激活项目 B', 4000);
       } catch (e) {}
       check(mainActiveSynced, '速记面板切换激活项目后主窗口同步激活项目（app:activeChanged）');
-      // B 项目筛选到 0 条空态 + 停留详情时切回 A：详情清空、筛选回全部
+      // B 项目筛选 0 条空态 + 详情草稿
       await switchTabReal('open');
       await qjs('document.querySelector(\'#qn-open-filters [data-qn-filter="test"]\').click(); true');
       await sleep(80);
@@ -1934,26 +2002,32 @@ async function runRegression(ctx) {
         'B 项目筛选「测试」0 条显示「这个项目还没有测试工程」', JSON.stringify({ empty: bTestEmpty.openEmptyText }));
       await qjs('document.querySelector(\'#qn-open-filters [data-qn-filter="key"]\').click(); true');
       await sleep(80);
-      const bKeyRow = await clickRelRow('04_CG三维工程/01_三维源工程/新岚科技_CG_产品渲染_V02_凯文.c4d', '#qn-open-list .qn-q-row');
+      const bKeyRow = await clickRelRow(bKeyRel, '#qn-open-list .qn-q-row');
       await sleep(100);
       await setDetailInput('跨项目详情草稿');
       const domBeforeSwitch = await grabDom();
       check(!!bKeyRow && bKeyRow.ok && domBeforeSwitch.detail.open === true && domBeforeSwitch.detail.origin === 'open' && domBeforeSwitch.detail.inputValue === '跨项目详情草稿' && domBeforeSwitch.openFilter === 'key',
-        '切项目前处于 B 项目详情且筛选为重点、详情有未保存草稿', JSON.stringify({ detail: domBeforeSwitch.detail.open, filter: domBeforeSwitch.openFilter }));
-      // 切回 A（此时 C4D 上报仍指向 B 文件 -> 回到其他项目提示）；同时在详情中点菜单切换激活项目
+        '切换前处于 B 项目详情且筛选为重点、详情有未保存草稿', JSON.stringify({ detail: domBeforeSwitch.detail.open, filter: domBeforeSwitch.openFilter }));
+      // 配置激活项目切回 A（C4D B 仍是最近打开 -> follow 继续聚焦 B）：详情/草稿/筛选保留
       const stBack = await chooseActive(projA);
-      await sleep(200);
-      const domBack = await grabDom();
-      check(stBack.active && stBack.active.id === 'P201' && stBack.currentOpen && stBack.currentOpen.status === 'other', '菜单切回 A 后其他项目上报重新显示为提示', JSON.stringify(stBack.currentOpen));
-      check(domBack.detail.open === false && domBack.tabs.detailOpen === false && domBack.detailViewVisible === false && domBack.openFilter === 'all' &&
-        domBack.quickRows.length === 9 && domBack.tabs.openCount === 9 && domBack.detail.inputValue === '' && domBack.detail.count === '0 / 2000' &&
-        domBack.openEmptyHidden === true,
-        '详情打开/筛选重点时切换激活项目：安全退出详情并清空未保存详情输入，筛选回「全部」，列表恢复 9 条', JSON.stringify({ detail: domBack.detail, filter: domBack.openFilter, rows: domBack.quickRows.length }));
-      // 把上报切回 A 主工程，进入后续测试
-      writeStatus('ae', relToFull(projA, A_MAIN_REL), Date.now());
-      await waitQState(s => s.active && s.active.id === 'P201' && s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.host === 'ae', '上报切回 A 主工程', 6000);
-      removeStatus('c4d');
       await sleep(240);
+      const domBack = await grabDom();
+      check(stBack.active && stBack.active.id === 'P201' && stBack.currentOpen && stBack.currentOpen.status === 'other' && stBack.focusProject && stBack.focusProject.id === 'P202' && stBack.contentProject && stBack.contentProject.id === 'P202',
+        '配置激活项目切回 A：legacy currentOpen 回到 other，但 follow 仍聚焦最近打开 B，内容项目不跳', JSON.stringify({ active: stBack.active && stBack.active.id, cur: stBack.currentOpen, fp: stBack.focusProject && stBack.focusProject.id, cp: stBack.contentProject && stBack.contentProject.id }));
+      check(domBack.projName === '新岚科技产品片' && domBack.projId === 'P202' && domBack.currentClass.indexOf('is-other') >= 0 && domBack.currentMainText === '当前工程：主合成 · V03（新岚科技产品片）' && domBack.detail.open === true && domBack.tabs.detailOpen === true && domBack.openFilter === 'key' && domBack.detail.inputValue === '跨项目详情草稿' && domBack.quickRows.length === 1,
+        '聚焦 B 与配置 active 分离：切 active 回 A 不改变内容上下文，详情/草稿/筛选保留', JSON.stringify({ proj: domBack.projName, cls: domBack.currentClass, detail: domBack.detail.open, filter: domBack.openFilter, rows: domBack.quickRows.length }));
+      // 写入更新的 AE A 主工程状态 -> follow 聚焦切换到 A：内容切回 A，退出详情并清空草稿/筛选
+      writeStatus('ae', relToFull(projA, A_MAIN_REL), Date.now());
+      const stFocusA = await waitQState(s => s.focusedOpen && s.focusedOpen.status === 'open' && s.focusedOpen.host === 'ae' && s.focusProject && s.focusProject.id === 'P201' && s.contentProject && s.contentProject.id === 'P201' && s.currentOpen && s.currentOpen.status === 'active',
+        '更新 AE A 状态 -> follow 聚焦/内容切回 A', 6000);
+      await sleep(280);
+      const domA = await grabDom();
+      check(stFocusA.focusMode === 'follow' && stFocusA.active && stFocusA.active.id === 'P201' && domA.projName === '星河汽车TVC' && domA.projId === 'P201' && domA.currentClass.indexOf('is-active') >= 0 && domA.currentMainText === '当前工程：主合成 · V05' && domA.currentPillText === 'AE 当前打开' && domA.targetValue === winRel(A_MAIN_REL) && domA.placeholder === '给「主合成 · V05」写备注…' && domA.quickRows.length === 9 && domA.recentRows.length === 3,
+        'follow 聚焦从 B 切回 A：头部/备注/快捷打开/目标立即切换，顶部 C4D B 提示消失', JSON.stringify({ proj: domA.projName, main: domA.currentMainText, target: domA.targetValue, quick: domA.quickRows.length, recent: domA.recentRows.length }));
+      check(domA.detail.open === false && domA.tabs.detailOpen === false && domA.detailViewVisible === false && domA.openFilter === 'all' && domA.detail.inputValue === '' && domA.detail.count === '0 / 2000' && domA.openEmptyHidden === true,
+        '聚焦内容项目变化：退出已打开详情、丢弃未保存详情草稿并重置筛选为「全部」', JSON.stringify({ detail: domA.detail, filter: domA.openFilter, rows: domA.quickRows.length }));
+      removeStatus('c4d');
+      await sleep(180);
       await switchTabReal('note');
     }
 
@@ -3051,22 +3125,25 @@ async function runRegression(ctx) {
       check(domRestored.quickRows.length === 9 && domRestored.quickRows.some(q => q.relPath === winRel(A_BL_CG_REL)), '恢复被改名工程文件后列表恢复 9 条', JSON.stringify({ rows: domRestored.quickRows.length }));
 
       // 缺 mtime（stat 失败 0/空）兜底：快捷打开行显示「修改于 —」，详情修改时间显示「—」且不崩溃
-      const mutated = await qjs('(function(){ var st=window.__qn.getState(); if(!st) return false; var q=st.quickOpen.find(function(x){return String(x.relPath).toLowerCase()===' + JSON.stringify(winRel(A_C4D_REL).toLowerCase()) + ';}); if(q){ q.mtimeLabel=""; q.mtimeMs=0; } var e=st.engineering.find(function(x){return String(x.relPath).toLowerCase()===' + JSON.stringify(winRel(A_C4D_REL).toLowerCase()) + ';}); if(e){ e.mtimeLabel=""; e.mtimeMs=0; } return !!(q&&e); })()');
+      const mutatedInfo = await qjs('(function(){ var st=window.__qn.getState(); if(!st) return {ok:false}; var q=st.quickOpen.find(function(x){return String(x.relPath).toLowerCase()===' + JSON.stringify(winRel(A_C4D_REL).toLowerCase()) + ';}); if(q){ q.mtimeLabel=""; q.mtimeMs=0; } var e=st.engineering.find(function(x){return String(x.relPath).toLowerCase()===' + JSON.stringify(winRel(A_C4D_REL).toLowerCase()) + ';}); if(e){ e.mtimeLabel=""; e.mtimeMs=0; } return {ok:!!(q&&e), rev:st.rev}; })()');
+      const mutated = !!mutatedInfo.ok;
       await qjs('document.querySelector(\'#qn-open-filters [data-qn-filter="all"]\').click(); true');
       await sleep(70);
       const domNoMtime = await grabDom();
       const noMtimeRow = domNoMtime.quickRows.find(r => r.relPath === winRel(A_C4D_REL));
       check(mutated === true && noMtimeRow && noMtimeRow.sub === '修改于 —', '快捷打开行缺 mtime（0/空）时第二行兜底显示「修改于 —」', JSON.stringify(noMtimeRow && { sub: noMtimeRow.sub }));
-      await qjs('window.__qn.openDetail(' + JSON.stringify(winRel(A_C4D_REL)) + ', "open"); true');
-      await sleep(100);
-      const domNoMtimeDetail = await grabDom();
-      check(domNoMtimeDetail.detail.open === true && domNoMtimeDetail.detail.mtime === '—' && domNoMtimeDetail.detail.name === '产品镜头 · V03' && domNoMtimeDetail.panelHidden === false,
-        '详情缺 mtime 时修改时间兜底显示「—」，其余信息正常不崩溃', JSON.stringify({ mtime: domNoMtimeDetail.detail.mtime, name: domNoMtimeDetail.detail.name }));
-      // 切项目强制重建快照恢复 mtime；切回 A 并复位到速记页
+      // 同一同步脚本内重新置缺 mtime 并打开详情，避免异步状态刷新把测试用临时变更覆盖后再断言
+      const noMtimeDetailNow = await qjs('(function(){ var st=window.__qn.getState(); if(!st) return {ok:false}; var e=st.engineering.find(function(x){return String(x.relPath).toLowerCase()===' + JSON.stringify(winRel(A_C4D_REL).toLowerCase()) + ';}); if(!e) return {ok:false, why:"no-eng"}; e.mtimeLabel=""; e.mtimeMs=0; window.__qn.openDetail(' + JSON.stringify(winRel(A_C4D_REL)) + ', "open"); var detail=window.__qn.detail() || {}; return { ok:true, mtime: document.getElementById("qn-detail-mtime").textContent, name: document.getElementById("qn-detail-name").textContent, detailOpen: detail.open === true, panelHidden: document.getElementById("qn-panel").hidden }; })()');
+      check(noMtimeDetailNow && noMtimeDetailNow.ok === true && noMtimeDetailNow.detailOpen === true && noMtimeDetailNow.mtime === '—' && noMtimeDetailNow.name === '产品镜头 · V03' && noMtimeDetailNow.panelHidden === false,
+        '详情缺 mtime 时修改时间兜底显示「—」，其余信息正常不崩溃', JSON.stringify(noMtimeDetailNow));
+      // 切项目强制重建快照恢复 mtime；切回 A 并复位到速记页（RC39：宿主状态切换驱动内容项目切换）
       await chooseActive(projB);
-      await waitFor(async () => (await qstate()).active && (await qstate()).active.id === 'P202', '恢复 mtime 前切到 B', 4000);
+      writeStatus('ae', relToFull(projB, B_MAIN_REL), Date.now());
+      await waitQState(s => s.active && s.active.id === 'P202' && s.contentProject && s.contentProject.id === 'P202', '恢复 mtime 前切到 B 并切内容项目', 5000);
+      await sleep(180);
       await chooseActive(projA);
-      await waitFor(async () => (await qstate()).active && (await qstate()).active.id === 'P201', '恢复 mtime 后切回 A', 5000);
+      writeStatus('ae', relToFull(projA, A_MAIN_REL), Date.now());
+      await waitQState(s => s.active && s.active.id === 'P201' && s.contentProject && s.contentProject.id === 'P201', '恢复 mtime 后切回 A', 5000);
       await sleep(240);
       if (!(await qstate()).panelOpen) await ensurePanelOpen();
       const domMtimeRestored = await grabDom();
@@ -3513,7 +3590,23 @@ async function runRegression(ctx) {
         await mjs('window.api.setUiSettings({theme:"light",accent:"jade",fontSize:"standard",density:"standard",motion:"standard",ballStyle:"helper"})');
         await sleep(220);
 
+        writeStatus('ae', relToFull(projD, D_LONG_REL), Date.now());
+        await sleep(440);
         const styleMatrixDetails = {};
+        function wantedBallCopy(st) {
+          const stf = (st && st.focusedOpen) || {};
+          if (stf.status === 'unsaved') {
+            const ut = stf.title || '无标题项目';
+            const up = stf.projectName ? '（' + stf.projectName + '）' : '';
+            return { title: '未保存新工程：' + ut + up + ' · 点击打开速记', aria: '未保存新工程 ' + ut + up + '，打开速记面板' };
+          }
+          if (stf.status === 'open' || stf.status === 'outside' || stf.status === 'active' || stf.status === 'other') {
+            const fl = stf.displayName || stf.fileName || stf.title || '';
+            const fp = stf.projectName ? '（' + stf.projectName + '）' : (stf.status === 'outside' ? '（项目外）' : '');
+            return { title: '当前工程：' + fl + fp + ' · 点击打开速记', aria: '当前工程 ' + fl + fp + '，打开速记面板' };
+          }
+          return { title: '当前激活：' + ((st && st.active && st.active.name) || '') + ' · 点击打开速记', aria: '当前激活项目 ' + ((st && st.active && st.active.name) || '') + '，打开速记面板' };
+        }
         for (const theme of ['light', 'dark']) {
           await mjs('window.api.setUiSettings({theme:"' + theme + '",accent:"jade",fontSize:"standard",density:"standard",motion:"standard"})');
           await sleep(220);
@@ -3526,15 +3619,20 @@ async function runRegression(ctx) {
             }, '球样式即时切换 ' + st.key + '/' + theme, 2500);
             const switchMs = Date.now() - t0;
             await sleep(320);
+            writeStatus('ae', relToFull(projD, D_LONG_REL), Date.now());
             const b = await qjs('window.__qn.ball()');
             const ap = await qjs('window.__qn.appearance()');
+            const stNow = await qstate();
+            const wantCopy = wantedBallCopy(stNow);
+            const matrixWantTitle = wantCopy.title;
+            const matrixWantAria = wantCopy.aria;
             styleMatrixDetails[theme + '-' + st.key] = { switchMs, ball: b };
             const isNote = st.key === 'note';
             const expectDotBg = isNote ? DOT_LIGHT : (theme === 'light' ? DOT_LIGHT : DOT_DARK);
             const commonOk = b && b.style === st.key && b.theme === theme && b.inactive === false && b.charCount === 0 &&
               b.ballRect.width === 60 && b.ballRect.height === 60 &&
-              b.title === '当前激活：星河汽车TVC · 点击打开速记' &&
-              b.ariaLabel === '当前激活项目 星河汽车TVC，打开速记面板' &&
+              matrixWantTitle !== '' && b.title === matrixWantTitle &&
+              b.ariaLabel === matrixWantAria &&
               ap.ballStyle === st.key && switchMs < 1500;
             check(commonOk, '悬浮球样式 ' + st.key + '（' + st.label + '）' + (theme === 'light' ? '浅色' : '深色') + '：即时生效、60px、无旧首字、a11y 文案正确',
               JSON.stringify({ switchMs, style: b && b.style, theme: b && b.theme, rect: b && b.ballRect, title: b && b.title, aria: b && b.ariaLabel, app: ap }));
@@ -3610,6 +3708,9 @@ async function runRegression(ctx) {
         details.ballStyles = styleMatrixDetails;
 
         /* 未激活：状态点隐藏 / helper 眼睛淡出 / ring 灰环 + 笔尖淡出 / note 墨线淡出 */
+        clearStatuses();
+        await waitQState(s => s.focusedOpen && s.focusedOpen.status === 'none', '球样式矩阵未激活测试前清空宿主上报', 3000).catch(() => {});
+        await sleep(160);
         const clrStyle = await mjs('window.api.clearActiveProject()');
         check(clrStyle && clrStyle.ok === true, '悬浮球样式矩阵：清除激活项目');
         await waitQState(s => !s.active, '球样式矩阵进入未激活项目态');
@@ -3902,6 +4003,324 @@ async function runRegression(ctx) {
           'RC36 打开主页面：快捷打开页底栏「打开项目主页 →」原入口仍保留可用');
         await ensurePanelClosed();
         await sleep(240);
+      }
+
+      /* ================= RC39：自动识别当前工程 + 多开聚焦 + 最近产出快捷打开 ================= */
+      {
+        await ensurePanelOpen();
+        if ((await qjs('window.__qn.tab()')) !== 'note') await switchTabReal('note');
+        clearStatuses();
+        await waitQState(s => s.focusedOpen && s.focusedOpen.status === 'none' && s.openDocs && s.openDocs.length === 0, 'RC39 多开测试前置清空状态', 5000);
+        await sleep(200);
+
+        /* ---------- quicknote-core：docs 协议解析 / 兼容旧状态 / 聚合 / 签名 ---------- */
+        {
+          const unitNow = Date.now();
+          const rawDocsStatus = JSON.stringify({
+            host: 'c4d', filePath: relToFull(projA, A_C4D_REL), projectPath: projA, projectName: '星河汽车TVC',
+            unsaved: false, activeDocId: 'u-d2', activeAtMs: unitNow, updatedAt: unitNow, updatedAtMs: unitNow,
+            updatedAt: new Date(unitNow).toISOString(),
+            docs: [
+              { docId: 'u-d1', filePath: relToFull(projA, A_NONSTD_REL), unsaved: false, title: '灯光测试_最终版.c4d', updatedAtMs: unitNow - 200, activeAtMs: 0, active: false },
+              { docId: 'u-d2', filePath: relToFull(projA, A_C4D_REL), unsaved: false, title: '星河汽车_CG_产品镜头_V03_凯文.c4d', updatedAtMs: unitNow, activeAtMs: unitNow, active: true }
+            ]
+          });
+          const parsedDocs = core.parseStatusRaw(rawDocsStatus, 'c4d');
+          const legacyParsed = core.parseStatusRaw(JSON.stringify({ host: 'ae', filePath: relToFull(projA, A_MAIN_REL), updatedAtMs: unitNow - 500, updatedAt: new Date(unitNow - 500).toISOString(), unsaved: false }), 'ae');
+          check(!!parsedDocs && parsedDocs.activeDocId === 'u-d2' && parsedDocs.docs.length === 2 && parsedDocs.docs.find(d => d.docId === 'u-d2').active === true && parsedDocs.docs.find(d => d.docId === 'u-d1').active === false && parsedDocs.filePath === relToFull(projA, A_C4D_REL),
+            'quicknote-core：新状态 docs 数组 / activeDocId / active 标记解析正确，顶层兼容字段保留', JSON.stringify(parsedDocs));
+          check(!!legacyParsed && legacyParsed.docs.length === 1 && legacyParsed.docs[0].active === true && legacyParsed.docs[0].filePath === relToFull(projA, A_MAIN_REL),
+            'quicknote-core：旧状态文件无 docs 时合成单条 active 文档，兼容旧插件', JSON.stringify(legacyParsed));
+          const docsCollected = core.collectOpenDocs([parsedDocs, legacyParsed], { nowMs: unitNow, ttlMs: 8000, fileExists: () => true });
+          const sigA = core.openDocsSignature(docsCollected);
+          const parsedHeartbeat = core.parseStatusRaw(rawDocsStatus.replace(String(unitNow), String(unitNow + 1234)), 'c4d');
+          const docsCollectedB = core.collectOpenDocs([parsedHeartbeat, legacyParsed], { nowMs: unitNow + 1500, ttlMs: 8000, fileExists: () => true });
+          const sigB = core.openDocsSignature(docsCollectedB);
+          const parsedAdded = JSON.parse(rawDocsStatus);
+          parsedAdded.docs.push({ docId: 'u-d3', filePath: '', unsaved: true, title: '未保存草稿', active: false, updatedAtMs: unitNow + 1000, activeAtMs: 0 });
+          const docsCollectedC = core.collectOpenDocs([parsedAdded, legacyParsed], { nowMs: unitNow + 1500, ttlMs: 8000, fileExists: () => true });
+          const sigC = core.openDocsSignature(docsCollectedC);
+          const pickedU = core.pickFocusedDoc(docsCollected, {});
+          check(docsCollected.length === 3 && docsCollected.filter(d => d.active).length === 2 && sigA === sigB && sigA !== sigC && pickedU && pickedU.docId === 'u-d2',
+            'quicknote-core：跨宿主聚合 3 文档（C4D 活动 u-d2 优先），心跳时间变化签名不变、新增/活动变化签名变化', JSON.stringify({ n: docsCollected.length, active: docsCollected.filter(d => d.active).length, picked: pickedU && pickedU.docId, sameHeartbeat: sigA === sigB }));
+        }
+
+        /* ---------- recent-outputs-core：类型/来源/去重/limit 20/missing 纯数据层 ---------- */
+        {
+          const roCore = require('./recent-outputs-core');
+          const unitRows = [];
+          for (let i = 0; i < 25; i++) unitRows.push({ fileName: 'out_' + i + '.mp4', fullPath: 'C:/tmp/rc39/out_' + i + '.mp4', ext: 'mp4', kind: 'file', mtimeMs: 1000 + i, size: 64 });
+          unitRows.push({ fileName: 'out_9.mp4', fullPath: 'C:/tmp/rc39/out_9.mp4', ext: 'mp4', kind: 'file', mtimeMs: 5000, source: { displayName: '主合成', version: 'V05' }, ledgerId: 'unit-ledger-1' });
+          unitRows.push({ fileName: 'missing.mp4', fullPath: 'C:/tmp/rc39/missing.mp4', ext: 'mp4', kind: 'file', mtimeMs: 6000 });
+          unitRows.push({ fileName: 'seq_<frame>.png', fullPath: 'C:/tmp/rc39/seq', kind: 'sequence', prefix: 'seq_', frameCount: 3, first: 'seq_0001.png', ext: 'png', mtimeMs: 7000, sourceLabel: '备选 · V01' });
+          unitRows.push({ fileName: 'seq_<frame>.png', fullPath: 'C:/tmp/rc39/seq', kind: 'sequence', prefix: 'seq_', frameCount: 3, first: 'seq_0001.png', ext: 'png', mtimeMs: 6500, sourceLabel: '主合成 · V02' });
+          unitRows.push({ fileName: 'note.txt', fullPath: 'C:/tmp/rc39/note.txt', ext: 'txt', kind: 'file', mtimeMs: 8000 });
+          const built = roCore.buildRecentOutputs(unitRows, { limit: 20, nowMs: 20000, pathExists: p => p !== 'C:/tmp/rc39/missing.mp4' });
+          const builtSeq = built.find(r => r.kind === 'sequence');
+          const builtMissing = built.find(r => r.fileName === 'missing.mp4');
+          const builtMerged = built.find(r => r.fullPath === 'C:/tmp/rc39/out_9.mp4');
+          const dupFiles = built.filter(r => r.fullPath === 'C:/tmp/rc39/out_9.mp4');
+          const dupSeqs = built.filter(r => r.kind === 'sequence');
+          check(built.length === 20 && built[0] && built[0].fileName === 'note.txt' && built[0].typeKey === 'file' && builtSeq && builtSeq.kind === 'sequence' && builtSeq.typeKey === 'sequence' && builtSeq.typeLabel === '序列' && dupSeqs.length === 1 && dupSeqs[0].sourceLabel === '备选 · V01' && builtMissing && builtMissing.missing === true && builtMissing.exists === false && built[2] && built[2].fileName === 'missing.mp4' && built[2].missing === true,
+            'recent-outputs-core：limit 20 截断、mtime 倒序、序列去重、缺失文件保留并标记 missing', JSON.stringify({ len: built.length, top: built.slice(0, 3).map(r => ({ n: r.fileName, m: r.missing, t: r.typeKey, s: r.sourceLabel })) }));
+          check(dupFiles.length === 1 && builtMerged && builtMerged.ledgerId === 'unit-ledger-1' && builtMerged.sourceLabel === '主合成 · V05' && builtMerged.hasSource === true && builtMerged.mtimeMs === 5000 && roCore.classifyOutputType({ ext: 'jpg' }).typeKey === 'image' && roCore.classifyOutputType({ ext: 'wav' }).typeKey === 'audio' && roCore.classifyOutputType({ ext: 'aep' }).typeKey === 'project' && roCore.classifyOutputType({ ext: 'txt' }).typeKey === 'file',
+            'recent-outputs-core：同路径扫描+台账行合并为 1 条并保留来源/台账 id，类型分类 video/image/audio/project/file 正确', JSON.stringify({ merged: builtMerged && { l: builtMerged.ledgerId, s: builtMerged.sourceLabel, m: builtMerged.mtimeMs } }));
+        }
+
+        /* ---------- 无宿主工程回退：不显示多开条/跟随，内容回退激活项目 A ---------- */
+        {
+          const domNoHost = await grabDom();
+          check(domNoHost.projName === '星河汽车TVC' && domNoHost.projId === 'P201' && domNoHost.eyebrowText.indexOf('当前激活项目') >= 0 &&
+            domNoHost.currentClass.indexOf('is-none') >= 0 && domNoHost.currentText === '未检测到当前打开的工程' &&
+            domNoHost.docChips.length === 0 && domNoHost.follow.visible === false && domNoHost.outside.visible === false &&
+            domNoHost.recentRows.length === 3 && domNoHost.quickRows.length === 9 && domNoHost.targetValue === '',
+            '无宿主工程回退：头部/内容为激活项目 A（最近备注 3、快捷打开 9），多开条/跟随/提示隐藏，当前未检测到', JSON.stringify({ proj: domNoHost.projName, cur: domNoHost.currentText, chips: domNoHost.docChips.length, follow: domNoHost.follow.visible }));
+          check(domNoHost.focusActs.visible === true && domNoHost.focusActs.focusFolderDisabled === true && domNoHost.focusActs.projectFolderDisabled === false && domNoHost.focusActs.projectDetailDisabled === false && domNoHost.focusActs.focusFolderTitle.indexOf('没有聚焦') >= 0,
+            '无宿主工程：聚焦快捷操作保留项目目录/项目详情可用，工程目录禁用并说明', JSON.stringify(domNoHost.focusActs));
+          const recentA = await qstate();
+          check(Array.isArray(recentA.recentOutputs) && recentA.recentOutputs.length === 0 && recentA.outsideSave === null, '无最近产出项目：recentOutputs 空数组、无项目外提示', JSON.stringify({ len: recentA.recentOutputs && recentA.recentOutputs.length, outside: recentA.outsideSave }));
+        }
+
+        /* ---------- 多宿主 + 同宿主多文档（AE 2 + C4D 2）：自动跟随最近活动 / 点击固定 / 恢复跟随 ---------- */
+        {
+          const tBase = Date.now();
+          const aeDocs = [
+            { docId: 'rc39-ae-main', filePath: relToFull(projA, A_MAIN_REL), unsaved: false, title: '星河汽车_AE_主合成_V05_凯文.aep', updatedAtMs: tBase - 400, activeAtMs: tBase - 400, active: false },
+            { docId: 'rc39-ae-alt', filePath: relToFull(projA, A_ALT_REL), unsaved: false, title: '星河汽车_AE_备选合成_V01_凯文.aep', updatedAtMs: tBase - 300, activeAtMs: 0, active: false }
+          ];
+          const c4dDocs = [
+            { docId: 'rc39-c4d-main', filePath: relToFull(projA, A_C4D_REL), unsaved: false, title: '星河汽车_CG_产品镜头_V03_凯文.c4d', updatedAtMs: tBase, activeAtMs: tBase, active: false },
+            { docId: 'rc39-c4d-alt', filePath: relToFull(projA, A_NONSTD_REL), unsaved: false, title: '灯光测试_最终版.c4d', updatedAtMs: tBase - 200, activeAtMs: 0, active: false }
+          ];
+          writeDocsStatus('ae', aeDocs, 'rc39-ae-main', tBase - 500);
+          writeDocsStatus('c4d', c4dDocs, 'rc39-c4d-main', tBase);
+          const t0Docs = Date.now();
+          const stMulti = await waitQState(s => s.openDocs && s.openDocs.length === 4 && s.focusedDoc && s.focusedDoc.docId === 'rc39-c4d-main' && s.focusedOpen && s.focusedOpen.status === 'open', 'RC39 多宿主多文档聚合生效', 5000);
+          const docsElapsed = Date.now() - t0Docs;
+          await sleep(260);
+          const domMulti = await grabDom();
+          const docKeys = stMulti.openDocs.map(d => d.host + ':' + d.docId);
+          check(stMulti.openDocs.length === 4 && docKeys.indexOf('ae:rc39-ae-main') >= 0 && docKeys.indexOf('ae:rc39-ae-alt') >= 0 && docKeys.indexOf('c4d:rc39-c4d-main') >= 0 && docKeys.indexOf('c4d:rc39-c4d-alt') >= 0 && stMulti.focusMode === 'follow' && stMulti.focusProject.id === 'P201' && stMulti.contentProject.id === 'P201' && stMulti.active.id === 'P201',
+            '多宿主+同宿主多文档聚合：AE 2 + C4D 2 共 4 个打开工程，follow 默认聚焦最近活动 C4D 主文档', JSON.stringify({ docs: docKeys, focus: stMulti.focusedDoc && stMulti.focusedDoc.docId }));
+          check(domMulti.docChips.length === 4 && domMulti.follow.visible === true && domMulti.follow.on === true && domMulti.follow.pressed === true &&
+            domMulti.docChips.filter(c => c.focused).length === 1 && domMulti.docChips.find(c => c.focused).docKey === stMulti.focusedDoc.docKey &&
+            domMulti.docChips.filter(c => c.activeTag === '活动').length === 2 && domMulti.docChips.every(c => c.hostText && c.name && c.project === '星河汽车TVC') &&
+            domMulti.currentMainText === '当前工程：产品镜头 · V03' && domMulti.currentPillText === 'C4D 当前打开' && domMulti.targetValue === winRel(A_C4D_REL) && domMulti.placeholder === '给「产品镜头 · V03」写备注…',
+            '多开条 UI：4 个胶囊（宿主/名称/项目/活动标记）、当前聚焦高亮、跟随按钮 on，顶部/默认目标/placeholder 跟随 C4D 活动文档', JSON.stringify({ chips: domMulti.docChips.map(c => c.text), follow: domMulti.follow, target: domMulti.targetValue }));
+          const aeMainDoc = stMulti.openDocs.find(d => d.docId === 'rc39-ae-main');
+          await qjs('(function(){ var els=document.querySelectorAll("#qn-doc-chips .qn-doc-chip"); for(var i=0;i<els.length;i++){ if(els[i].dataset.docKey===' + JSON.stringify(aeMainDoc.docKey) + '){ els[i].click(); return true; } } return false; })()');
+          const stPin = await waitQState(s => s.focusMode === 'pinned' && s.pinnedDocKey === aeMainDoc.docKey && s.focusedDoc && s.focusedDoc.docId === 'rc39-ae-main', '点击胶囊固定聚焦 AE 主工程', 4000);
+          await sleep(220);
+          const domPin = await grabDom();
+          check(stPin.focusedOpen.displayName === '主合成 · V05' && domPin.docChips.find(c => c.focused).docKey === aeMainDoc.docKey && domPin.follow.on === false && domPin.follow.pressed === false &&
+            domPin.currentMainText === '当前工程：主合成 · V05' && domPin.currentPillText === 'AE 当前打开' && domPin.targetValue === winRel(A_MAIN_REL) && domPin.placeholder === '给「主合成 · V05」写备注…',
+            '点击工程胶囊立即固定聚焦：聚焦条/默认目标/placeholder 切到 AE 主工程，跟随按钮关闭', JSON.stringify({ mode: stPin.focusMode, cur: domPin.currentMainText, target: domPin.targetValue, follow: domPin.follow }));
+          // 固定期间宿主活动/心跳更新（C4D 仍是最近活动）不抢走固定聚焦
+          const c4dBeatTs = Date.now() + 100;
+          writeDocsStatus('c4d', c4dDocs.map(d => Object.assign({}, d, { updatedAtMs: d.active ? c4dBeatTs : d.updatedAtMs, activeAtMs: d.active ? c4dBeatTs : 0 })), 'rc39-c4d-main', c4dBeatTs);
+          await sleep(620);
+          const stStillPin = await qstate();
+          check(stStillPin.focusMode === 'pinned' && stStillPin.focusedDoc && stStillPin.focusedDoc.docId === 'rc39-ae-main' && stStillPin.focusedOpen.displayName === '主合成 · V05',
+            '固定聚焦期间宿主活动/心跳变化不改变当前聚焦工程', JSON.stringify({ mode: stStillPin.focusMode, focus: stStillPin.focusedDoc && stStillPin.focusedDoc.docId }));
+          // 点击跟随活动 -> 立即跟随最新活动 C4D
+          await qjs('document.getElementById("qn-follow-btn").click(); true');
+          const stFollow = await waitQState(s => s.focusMode === 'follow' && s.pinnedDocKey === '' && s.focusedDoc && s.focusedDoc.docId === 'rc39-c4d-main', '点击跟随活动恢复自动聚焦', 4000);
+          await sleep(220);
+          const domFollow = await grabDom();
+          check(stFollow.focusedOpen.displayName === '产品镜头 · V03' && domFollow.follow.on === true && domFollow.follow.pressed === true && domFollow.currentMainText === '当前工程：产品镜头 · V03' && domFollow.targetValue === winRel(A_C4D_REL),
+            '点击「跟随活动」恢复 follow：重新聚焦最近活动 C4D 工程并更新默认目标', JSON.stringify({ focus: stFollow.focusedOpen.displayName, follow: domFollow.follow }));
+          const latencyOk = docsElapsed < 2200;
+          check(latencyOk, '状态文件变化到悬浮球状态/UI 更新延迟在 2 秒内', JSON.stringify({ docsElapsed }));
+          // 跨项目多开：C4D 同时打开 A 产品镜头(active) + B 产品渲染(非活动)，AE 仍 A 2 份
+          const bDocId = 'rc39-b-c4d';
+          const bKeyRel = '04_CG三维工程/01_三维源工程/新岚科技_CG_产品渲染_V02_凯文.c4d';
+          const mixedT = Date.now() + 200;
+          writeDocsStatus('c4d', [
+            { docId: 'rc39-c4d-main', filePath: relToFull(projA, A_C4D_REL), unsaved: false, title: '星河汽车_CG_产品镜头_V03_凯文.c4d', updatedAtMs: mixedT, activeAtMs: mixedT, active: true },
+            { docId: bDocId, filePath: relToFull(projB, bKeyRel), unsaved: false, title: '新岚科技_CG_产品渲染_V02_凯文.c4d', updatedAtMs: mixedT - 100, activeAtMs: 0, active: false }
+          ], 'rc39-c4d-main', mixedT);
+          const stMixed = await waitQState(s => s.openDocs && s.openDocs.length === 4 && s.openDocs.some(d => d.docId === bDocId) && s.focusMode === 'follow' && s.contentProject && s.contentProject.id === 'P201', 'C4D 多开含 B 项目文档聚合', 5000);
+          const bChip = stMixed.openDocs.find(d => d.docId === bDocId);
+          await sleep(180);
+          const domMixed = await grabDom();
+          check(domMixed.docChips.length === 4 && domMixed.docChips.find(c => c.docKey === bChip.docKey).project === '新岚科技产品片' && domMixed.docChips.filter(c => c.activeTag === '活动').length === 2,
+            '跨项目多开胶囊：B 文档胶囊显示所属项目《新岚科技产品片》，宿主活动标记仍为各宿主 active 文档', JSON.stringify({ chips: domMixed.docChips.map(c => c.text) }));
+          await qjs('(function(){ var els=document.querySelectorAll("#qn-doc-chips .qn-doc-chip"); for(var i=0;i<els.length;i++){ if(els[i].dataset.docKey===' + JSON.stringify(bChip.docKey) + '){ els[i].click(); return true; } } return false; })()');
+          const stFocusB = await waitQState(s => s.focusMode === 'pinned' && s.focusedDoc && s.focusedDoc.docId === bDocId && s.focusProject && s.focusProject.id === 'P202' && s.contentProject && s.contentProject.id === 'P202', '点击 B 工程胶囊固定并切内容项目 B', 4000);
+          await sleep(260);
+          const domFocusB = await grabDom();
+          check(stFocusB.active && stFocusB.active.id === 'P201' && stFocusB.currentOpen && stFocusB.currentOpen.status === 'active' && stFocusB.currentOpen.fileName === '星河汽车_CG_产品镜头_V03_凯文.c4d' && domFocusB.projName === '新岚科技产品片' && domFocusB.projId === 'P202' && domFocusB.eyebrowText.indexOf('当前聚焦项目') >= 0 &&
+            domFocusB.recentRows.length === 2 && domFocusB.recentRows[0].displayName === '主合成 · V03' && domFocusB.recentRows[1].displayName === '产品渲染 · V02' &&
+            domFocusB.quickRows.length === 2 && domFocusB.tabs.openCount === 2 && domFocusB.targetValue === winRel(bKeyRel) && domFocusB.placeholder === '给「产品渲染 · V02」写备注…' &&
+            domFocusB.currentClass.indexOf('is-other') >= 0 && domFocusB.currentMainText === '当前工程：产品渲染 · V02（新岚科技产品片）' && domFocusB.currentPillText === 'C4D 当前打开',
+            '多开跨项目点击聚焦：内容切到 B（头部/最近备注 2/快捷打开 2/默认目标 B 产品渲染），配置 active 仍 A 不变', JSON.stringify({ active: stFocusB.active && stFocusB.active.id, proj: domFocusB.projName, recent: domFocusB.recentRows.map(r => r.displayName), quick: domFocusB.quickRows.length, target: domFocusB.targetValue, cur: domFocusB.currentMainText, pill: domFocusB.currentPillText, ph: domFocusB.placeholder, cls: domFocusB.currentClass, tabs: domFocusB.tabs }));
+          if (domFocusB.docChips.length === 4 && domFocusB.currentMainText.indexOf('新岚科技') >= 0) {
+            await hideToastForShot();
+            await captureBallPng('quicknote-rc39-multi-docs.png').catch(() => {});
+          }
+          // 再点 A 产品镜头胶囊 -> 内容切回 A；聚焦快捷操作
+          const aC4dDoc = stFocusB.openDocs.find(d => d.docId === 'rc39-c4d-main');
+          await qjs('(function(){ var els=document.querySelectorAll("#qn-doc-chips .qn-doc-chip"); for(var i=0;i<els.length;i++){ if(els[i].dataset.docKey===' + JSON.stringify(aC4dDoc.docKey) + '){ els[i].click(); return true; } } return false; })()');
+          const stFocusA = await waitQState(s => s.focusedDoc && s.focusedDoc.docId === 'rc39-c4d-main' && s.contentProject && s.contentProject.id === 'P201', '点击 A 工程胶囊切回内容项目 A', 4000);
+          await sleep(240);
+          const domFocusA = await grabDom();
+          check(stFocusA.focusedOpen.displayName === '产品镜头 · V03' && domFocusA.projName === '星河汽车TVC' && domFocusA.recentRows.length === 3 && domFocusA.quickRows.length === 9 && domFocusA.targetValue === winRel(A_C4D_REL) &&
+            domFocusA.focusActs.visible === true && domFocusA.focusActs.focusFolderDisabled === false && domFocusA.focusActs.projectFolderDisabled === false && domFocusA.focusActs.projectDetailDisabled === false,
+            '点击 A 工程胶囊切回：最近备注 3 / 快捷打开 9 / 默认目标 A 产品镜头，聚焦快捷操作全部可用', JSON.stringify({ recent: domFocusA.recentRows.length, quick: domFocusA.quickRows.length, acts: domFocusA.focusActs }));
+          global.__pstQuicknoteLastOpened = null;
+          await qjs('document.getElementById("qn-act-focus-folder").click(); true');
+          await waitFor(() => global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'engineeringFolder', '聚焦操作：工程目录', 3000).catch(() => {});
+          check(global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'engineeringFolder' && path.resolve(global.__pstQuicknoteLastOpened.path) === path.resolve(path.dirname(relToFull(projA, A_C4D_REL))),
+            '聚焦快捷操作「工程目录」调用 openEngineeringFolder 打开聚焦工程所在目录', JSON.stringify(global.__pstQuicknoteLastOpened));
+          global.__pstQuicknoteLastOpened = null;
+          await qjs('document.getElementById("qn-act-project-folder").click(); true');
+          await waitFor(() => global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'folder', '聚焦操作：项目目录', 3000).catch(() => {});
+          const pfHook = global.__pstQuicknoteLastOpened;
+          if (!pfHook || pfHook.type !== 'folder') {
+            const dbgPF = await qjs('(function(){ var b=document.getElementById("qn-act-project-folder"); var t=document.getElementById("qn-toast"); return { hasApi: typeof window.qnApi.openProjectFolder, disabled: b && b.disabled, act: b && b.dataset.qnAct, toast: t ? t.textContent : "", toastHidden: t ? t.hidden : null }; })()');
+            check(false, '聚焦快捷操作「项目目录」调用 openProjectFolder 打开聚焦项目目录', JSON.stringify({ hook: pfHook, dbgPF }));
+          } else {
+            check(!!pfHook && pfHook.type === 'folder' && path.resolve(pfHook.path) === path.resolve(projA),
+              '聚焦快捷操作「项目目录」调用 openProjectFolder 打开聚焦项目目录', JSON.stringify(pfHook));
+          }
+          await qjs('document.getElementById("qn-follow-btn").click(); true');
+          await waitQState(s => s.focusMode === 'follow', '聚焦操作后恢复跟随', 3000);
+          await sleep(180);
+          // 项目详情快捷操作：主窗口先停全部项目页，再点击聚焦项目详情
+          await mjs('(function(){ var n=document.querySelector(\'.navi[data-page="all"]\'); if(n) n.click(); return true; })()');
+          await sleep(420);
+          const beforeNavPage = await mjs('window.__pst.pageName()');
+          await qjs('document.getElementById("qn-act-project-detail").click(); true');
+          let projectNavOk = false;
+          try {
+            await waitFor(async () => {
+              const p = await mjs('window.__pst.pageName()');
+              const dp = await mjs('window.__pst.detailPathValue()');
+              projectNavOk = p === 'detail' && path.resolve(String(dp || '')) === path.resolve(projA);
+              return projectNavOk;
+            }, '聚焦快捷操作项目详情导航', 6000);
+          } catch (e) {}
+          await sleep(260);
+          const stAfterNav = await qstate();
+          check(projectNavOk && beforeNavPage === 'all' && stAfterNav.panelOpen === false && win.isVisible() === true,
+            '聚焦快捷操作「项目详情」复用 openRecent 导航主窗口到聚焦项目详情并收起面板', JSON.stringify({ beforeNavPage, projectNavOk, panelOpen: stAfterNav.panelOpen }));
+          await ensurePanelOpen();
+          await sleep(200);
+        }
+
+        /* ---------- 最近产出：扫描 + 台账合并 / 排序去重 / 来源 / 实际打开文件与文件夹 / 缺失置灰 ---------- */
+        {
+          clearStatuses();
+          await waitQState(s => s.focusedOpen && s.focusedOpen.status === 'none' && s.contentProject && s.contentProject.id === 'P201', '最近产出测试前置清空状态回退 A', 5000);
+          const outDirFinal = path.join(projA, '06_EXPORT输出成片', '03_FINAL最终交付');
+          const outDirDraft = path.join(projA, '06_EXPORT输出成片', '01_DRAFT草稿');
+          const seqDir = path.join(outDirFinal, 'SEQ镜头01');
+          fs.mkdirSync(seqDir, { recursive: true });
+          fs.mkdirSync(outDirDraft, { recursive: true });
+          const outMp4 = path.join(outDirFinal, '星河汽车_成片_V05_凯文.mp4');
+          const outJpg = path.join(outDirFinal, '星河汽车_封面_V05_凯文.jpg');
+          const outMov = path.join(outDirDraft, '星河汽车_粗剪_V01_凯文.mov');
+          const seqF1 = path.join(seqDir, '镜头01_0001.png');
+          const seqF2 = path.join(seqDir, '镜头01_0002.png');
+          fs.writeFileSync(outMp4, Buffer.alloc(128, 1));
+          fs.writeFileSync(outJpg, Buffer.alloc(128, 2));
+          fs.writeFileSync(outMov, Buffer.alloc(128, 3));
+          fs.writeFileSync(seqF1, Buffer.alloc(128, 4));
+          fs.writeFileSync(seqF2, Buffer.alloc(128, 5));
+          const tFinal = new Date('2026-12-20T10:00:00').getTime();
+          const tJpg = new Date('2026-12-20T09:40:00').getTime();
+          const tDraft = new Date('2026-12-20T09:20:00').getTime();
+          const tSeq = new Date('2026-12-20T09:50:00').getTime();
+          fs.utimesSync(outMp4, new Date(tFinal), new Date(tFinal));
+          fs.utimesSync(outJpg, new Date(tJpg), new Date(tJpg));
+          fs.utimesSync(outMov, new Date(tDraft), new Date(tDraft));
+          fs.utimesSync(seqF1, new Date(tSeq - 1000), new Date(tSeq - 1000));
+          fs.utimesSync(seqF2, new Date(tSeq), new Date(tSeq));
+          const relOutMp4 = '06_EXPORT输出成片/03_FINAL最终交付/星河汽车_成片_V05_凯文.mp4';
+          const relOutJpg = '06_EXPORT输出成片/03_FINAL最终交付/星河汽车_封面_V05_凯文.jpg';
+          const relOutMov = '06_EXPORT输出成片/01_DRAFT草稿/星河汽车_粗剪_V01_凯文.mov';
+          const relSeqDir = '06_EXPORT输出成片/03_FINAL最终交付/SEQ镜头01';
+          const ledgerEvents = [
+            { v: 1, id: 'rc39-out-mp4', at: tFinal, type: 'output', host: 'desktop', action: 'ae_handoff', state: 'confirmed', source: { relPath: A_MAIN_REL, kind: 'AE', contentName: '主合成', version: 'V05' }, produced: { kind: 'file', relPath: relOutMp4, ext: 'mp4', size: 128, mtimeMs: tFinal }, status: '', note: '交付成片', linkedBy: 'auto' },
+            { v: 1, id: 'rc39-out-seq', at: tSeq, type: 'output', host: 'desktop', action: 'ae_handoff', state: 'confirmed', source: { relPath: A_MAIN_REL, kind: 'AE', contentName: '主合成', version: 'V05' }, produced: { kind: 'sequence', dir: relSeqDir, prefix: '镜头01_', frameCount: 2, first: '镜头01_0001.png', last: '镜头01_0002.png', ext: 'png', size: 256, mtimeMs: tSeq }, status: '', note: '序列输出', linkedBy: 'auto' },
+            { v: 1, id: 'rc39-out-jpg', at: tJpg, type: 'output', host: 'desktop', action: 'manual', state: 'confirmed', source: null, produced: { kind: 'file', relPath: relOutJpg, ext: 'jpg', size: 128, mtimeMs: tJpg }, status: '', note: '', linkedBy: 'manual' }
+          ];
+          fs.writeFileSync(path.join(projA, '.project_ledger.ndjson'), ledgerEvents.map(e => JSON.stringify(e)).join('\n') + '\n', 'utf8');
+          qn.refresh(true);
+          const stOut = await waitQState(s => s.recentOutputs && s.recentOutputs.some(r => r.kind === 'sequence') && s.recentOutputs.length === 4, '最近产出扫描+台账合并完成', 5000);
+          const outList = stOut.recentOutputs;
+          const rowOutMp4 = outList.find(r => r.fileName === '星河汽车_成片_V05_凯文.mp4');
+          const seqRow = outList.find(r => r.kind === 'sequence');
+          const jpgRow = outList.find(r => r.fileName === '星河汽车_封面_V05_凯文.jpg');
+          const movRow = outList.find(r => r.fileName === '星河汽车_粗剪_V01_凯文.mov');
+          check(outList.length === 4 && outList[0].fileName === '星河汽车_成片_V05_凯文.mp4' && outList[0].typeKey === 'video' && outList[0].sourceLabel === '主合成 · V05' && outList[0].hasSource === true && outList[0].ledgerId === 'rc39-out-mp4' && outList.filter(r => r.fullPath && sameRel(r.fullPath, outMp4)).length === 1 && outList[0].note === '交付成片',
+            '最近产出：按 mtime 倒序（mp4 最新），扫描与台账合并去重为 1 条并保留来源工程/备注', JSON.stringify(outList.map(r => ({ n: r.fileName, t: r.typeKey, s: r.sourceLabel, l: r.ledgerId, m: r.mtimeMs }))));
+          check(!!seqRow && seqRow.typeKey === 'sequence' && seqRow.typeLabel === '序列' && seqRow.frameCount === 2 && seqRow.first === '镜头01_0001.png' && seqRow.sourceLabel === '主合成 · V05' && !!jpgRow && jpgRow.typeKey === 'image' && jpgRow.typeLabel === '图片' && jpgRow.hasSource === false && !!movRow && movRow.typeKey === 'video',
+            '最近产出类型分类：mp4/mov 视频、jpg 图片、台账序列帧合并为单条序列（2 帧/来源工程），纯扫描无来源不显示来源', JSON.stringify({ seq: seqRow && { k: seqRow.kind, t: seqRow.typeKey, fc: seqRow.frameCount, s: seqRow.sourceLabel }, jpg: jpgRow && jpgRow.typeKey, mov: movRow && movRow.typeKey }));
+          check(outList[0].fileName.indexOf('成片') >= 0 && outList[1] && outList[1].kind === 'sequence' && outList[2] && outList[2].fileName.indexOf('封面') >= 0 && outList[3] && outList[3].fileName.indexOf('粗剪') >= 0,
+            '最近产出排序：mp4(10:00) > 序列(09:50) > jpg(09:40) > mov(09:20)（mtime 倒序）', JSON.stringify(outList.map(r => r.fileName)));
+          if ((await qjs('window.__qn.tab()')) !== 'note') await switchTabReal('note');
+          const domOutTab = await switchTabReal('outputs');
+          await sleep(200);
+          check(domOutTab.activeTab === 'outputs' && domOutTab.tabs.outputsSelected === true && domOutTab.tabs.openSelected === false && domOutTab.tabs.noteSelected === false && domOutTab.tabs.outputsCount === 4 && domOutTab.outputsPanelHidden === false &&
+            domOutTab.outputRows.length === 4 && domOutTab.outputsEmpty.emptyHidden === true && domOutTab.outputsEmpty.missingHidden === true,
+            '最近产出页签：角标 4，列表 4 行（含序列单行），空态/缺失提示隐藏', JSON.stringify({ tabs: domOutTab.tabs, rows: domOutTab.outputRows.length }));
+          const rowMp4Ui = domOutTab.outputRows[0];
+          const rowSeqUi = domOutTab.outputRows.find(r => r.kind === 'sequence');
+          check(rowMp4Ui.iconType === 'type-video' && rowMp4Ui.hasSvg === true && rowMp4Ui.fileName === '星河汽车_成片_V05_凯文.mp4' && rowMp4Ui.missing === false && rowMp4Ui.openDisabled === false && rowMp4Ui.folderDisabled === false && rowMp4Ui.source === '主合成 · V05' && rowMp4Ui.openFullPath === outMp4 && rowMp4Ui.openKind === 'file',
+            '最近产出行 UI：类型 SVG 图标/文件名/时间/来源工程/可用操作与完整路径数据', JSON.stringify(rowMp4Ui));
+          check(!!rowSeqUi && rowSeqUi.iconType === 'type-sequence' && rowSeqUi.typeLabel === '序列' && rowSeqUi.source === '主合成 · V05' && rowSeqUi.openKind === 'sequence' && rowSeqUi.openFirst === '镜头01_0001.png' && rowSeqUi.openDisabled === false,
+            '序列行 UI：序列图标/类型/来源工程，打开数据携带首帧', JSON.stringify(rowSeqUi));
+          await hideToastForShot();
+          await captureBallPng('quicknote-rc39-outputs.png').catch(() => {});
+          const clickOutputBtn = async (act, fullPathWant) => {
+            return await qjs('(function(){ var bs=document.querySelectorAll("#qn-output-list button"); for(var i=0;i<bs.length;i++){ var b=bs[i]; if(b.dataset.qnAct===' + JSON.stringify(act) + ' && b.dataset.fullPath===' + JSON.stringify(fullPathWant) + '){ b.click(); return true; } } return false; })()');
+          };
+          global.__pstQuicknoteLastOpened = null;
+          const clickedOpenMp4 = await clickOutputBtn('output-open', outMp4);
+          await waitFor(() => global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'output', '打开产出文件', 3000).catch(() => {});
+          check(clickedOpenMp4 === true && global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'output' && path.resolve(global.__pstQuicknoteLastOpened.path) === path.resolve(outMp4) && path.resolve(global.__pstQuicknoteLastOpened.fullPath) === path.resolve(outMp4) && global.__pstQuicknoteLastOpened.kind === 'file',
+            '「打开文件」：文件行调用 openOutput 打开对应文件（记录 output 类型与完整路径）', JSON.stringify(global.__pstQuicknoteLastOpened));
+          global.__pstQuicknoteLastOpened = null;
+          const clickedFolderMp4 = await clickOutputBtn('output-folder', outMp4);
+          await waitFor(() => global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'outputFolder', '打开产出所在文件夹', 3000).catch(() => {});
+          check(clickedFolderMp4 === true && global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'outputFolder' && path.resolve(global.__pstQuicknoteLastOpened.path) === path.resolve(path.dirname(outMp4)) && path.resolve(global.__pstQuicknoteLastOpened.fullPath) === path.resolve(outMp4),
+            '「打开所在文件夹」：文件行调用 openOutputFolder 打开所在目录', JSON.stringify(global.__pstQuicknoteLastOpened));
+          global.__pstQuicknoteLastOpened = null;
+          const clickedOpenSeq = await clickOutputBtn('output-open', seqDir);
+          await waitFor(() => global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'output', '打开序列首帧', 3000).catch(() => {});
+          check(clickedOpenSeq === true && global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'output' && path.resolve(global.__pstQuicknoteLastOpened.path) === path.resolve(seqF1) && path.resolve(global.__pstQuicknoteLastOpened.fullPath) === path.resolve(seqDir) && global.__pstQuicknoteLastOpened.kind === 'sequence',
+            '「打开文件」序列行：使用首帧 镜头01_0001.png 作为打开目标', JSON.stringify(global.__pstQuicknoteLastOpened));
+          global.__pstQuicknoteLastOpened = null;
+          const clickedFolderSeq = await clickOutputBtn('output-folder', seqDir);
+          await waitFor(() => global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'outputFolder', '打开序列所在文件夹', 3000).catch(() => {});
+          check(clickedFolderSeq === true && global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'outputFolder' && path.resolve(global.__pstQuicknoteLastOpened.path) === path.resolve(seqDir),
+            '「打开所在文件夹」序列行：打开序列帧目录', JSON.stringify(global.__pstQuicknoteLastOpened));
+          // 真实删除一个产出后再刷新：缺失行保留、置灰、按钮禁用并显示缺失提示
+          fs.unlinkSync(outJpg);
+          qn.refresh(true);
+          const stMissing = await waitQState(s => s.recentOutputs && s.recentOutputs.some(r => r.fileName === '星河汽车_封面_V05_凯文.jpg' && r.missing === true && r.exists === false), '删除产出后刷新标记 missing', 5000);
+          await qn.refresh(true);
+          await sleep(220);
+          const domMissing = await grabDom();
+          const missingRow = domMissing.outputRows.find(r => r.missing === true);
+          check(stMissing.recentOutputs.length === 4 && !!missingRow && missingRow.missingClass === true && missingRow.openDisabled === true && missingRow.folderDisabled === true && missingRow.missingText === '已不存在' && missingRow.missing === true &&
+            domMissing.outputsEmpty.missingHidden === false && domMissing.outputsEmpty.missingText.indexOf('1 个') >= 0 && domMissing.outputsEmpty.missingText.indexOf('不存在') >= 0,
+            '产出缺失（真实删除后刷新）：行保留并置灰 is-missing、按钮禁用、显示「已不存在」与顶部 1 个缺失提示', JSON.stringify({ row: missingRow, note: domMissing.outputsEmpty }));
+          global.__pstQuicknoteLastOpened = null;
+          await clickOutputBtn('output-open', outJpg);
+          await sleep(180);
+          check(global.__pstQuicknoteLastOpened === null, '缺失行按钮 disabled，点击不触发打开 IPC');
+          await hideToastForShot();
+          await captureBallPng('quicknote-rc39-outputs-missing.png').catch(() => {});
+          // 清理：删除测试台账/产出（下次 persist 运行不残留），重置状态
+          try { fs.unlinkSync(path.join(projA, '.project_ledger.ndjson')); } catch (e) {}
+          try { fs.rmSync(path.join(projA, '06_EXPORT输出成片'), { recursive: true, force: true }); } catch (e) {}
+          await switchTabReal('note');
+          clearStatuses();
+          await waitQState(s => s.focusedOpen && s.focusedOpen.status === 'none' && Array.isArray(s.recentOutputs) && s.recentOutputs.length === 0, '最近产出测试结束后清理状态与临时产出', 5000);
+          await sleep(180);
+        }
       }
 
       // 恢复浅色默认（persist 模式验证重启后激活项目与球位置恢复）

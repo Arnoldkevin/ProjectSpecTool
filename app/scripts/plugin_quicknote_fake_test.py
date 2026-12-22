@@ -162,15 +162,19 @@ def install_fake_c4d():
 
 
 class FakeC4DDoc:
-    def __init__(self, path, name):
+    def __init__(self, path, name, next_doc=None):
         self._path = path
         self._name = name
+        self._next_doc = next_doc
 
     def GetDocumentPath(self):
         return self._path
 
     def GetDocumentName(self):
         return self._name
+
+    def GetNext(self):
+        return self._next_doc
 
 
 def load_module_from_file(name, path):
@@ -204,6 +208,12 @@ def run_c4d_tests():
           "C4D updatedAt 为可解析时间字符串", st.get("updatedAt"))
     check(isinstance(st.get("updatedAtMs"), (int, float)) and abs(st.get("updatedAtMs") - now_ms()) < 5000,
           "C4D updatedAtMs 接近当前毫秒时间", st.get("updatedAtMs"))
+    c4d_docs0 = st.get("docs")
+    check(isinstance(c4d_docs0, list) and len(c4d_docs0) == 1 and c4d_docs0[0].get("docId") == st.get("docId")
+          and c4d_docs0[0].get("filePath") == st.get("filePath") and c4d_docs0[0].get("unsaved") is False
+          and c4d_docs0[0].get("active") is True and st.get("activeDocId") == st.get("docId")
+          and isinstance(st.get("activeAtMs"), (int, float)),
+          "C4D 状态追加 docs/activeDocId/activeAtMs 协议字段并保留旧顶层字段", st)
     check(not [n for n in os.listdir(V3_DIR) if n.endswith(".tmp") or ".tmp." in n], "C4D 原子写入后无残留临时文件")
 
     # debounce + heartbeat + force
@@ -228,6 +238,48 @@ def run_c4d_tests():
     finally:
         core.report_engineering_status = orig_report
 
+    # 同进程多开：GetFirstDocument/GetNext 枚举多个打开文档，docs 聚合 + active 标记
+    docM1 = FakeC4DDoc(os.path.join(TMP, "projects", "M1"), "multi_1.c4d")
+    docM2 = FakeC4DDoc(os.path.join(TMP, "projects", "M2"), "multi_2.c4d")
+    docM3 = FakeC4DDoc(os.path.join(TMP, "projects", "M3"), "multi_3.c4d")
+    docM1._next_doc = docM2
+    doc_holder["doc"] = docM1
+    c4d.documents.GetFirstDocument = lambda: docM1
+    try:
+        core._STATUS_REPORTED = False
+        core.report_current_engineering_from_doc(docM1, force=True)
+        st_m1 = read_json(status_path)
+        dm1 = st_m1.get("docs") or []
+        check(len(dm1) == 2 and dm1[0].get("filePath", "").endswith("multi_1.c4d") and dm1[0].get("active") is True
+              and dm1[1].get("filePath", "").endswith("multi_2.c4d") and dm1[1].get("active") is False
+              and st_m1.get("activeDocId") == dm1[0].get("docId") and dm1[0].get("docId") != dm1[1].get("docId")
+              and st_m1.get("docId") == dm1[0].get("docId"),
+              "C4D 多开状态上报 docs 列表含非活动文档且 activeDocId 指向当前文档", st_m1)
+        m1_id = dm1[0].get("docId")
+        m2_id = dm1[1].get("docId")
+        core.report_current_engineering_from_doc(docM2, force=True)
+        st_m2 = read_json(status_path)
+        dm2 = st_m2.get("docs") or []
+        m2_active = [d for d in dm2 if d.get("filePath", "").endswith("multi_2.c4d")]
+        m1_inactive = [d for d in dm2 if d.get("filePath", "").endswith("multi_1.c4d")]
+        check(len(dm2) == 2 and len(m2_active) == 1 and m2_active[0].get("active") is True
+              and m2_active[0].get("docId") == m2_id and st_m2.get("activeDocId") == m2_id
+              and len(m1_inactive) == 1 and m1_inactive[0].get("active") is False
+              and m1_inactive[0].get("docId") == m1_id,
+              "C4D 多开切换活动文档后 docs 激活标记更新且各文档 docId 稳定", st_m2)
+        docM2._next_doc = docM3
+        core.report_current_engineering_from_doc(docM2)
+        st_m3 = read_json(status_path)
+        dm3 = st_m3.get("docs") or []
+        m3_item = [d for d in dm3 if d.get("filePath", "").endswith("multi_3.c4d")]
+        check(len(dm3) == 3 and len(m3_item) == 1 and m3_item[0].get("active") is False and m3_item[0].get("docId")
+              and [d.get("active") for d in dm3 if d.get("docId") == m2_id] == [True],
+              "C4D 多开新增打开文档时立即刷新状态 docs", st_m3)
+    finally:
+        c4d.documents.GetFirstDocument = lambda: None
+        doc_holder["doc"] = docA
+        core._STATUS_REPORTED = False
+
     # unsaved / untitled -> keep status with unsaved:true, stable docId, project info, then migrate to saved
     proj_u = make_project("c4d_unsaved_proj")
     proj_u2 = make_project("c4d_unsaved_proj2")
@@ -238,6 +290,11 @@ def run_c4d_tests():
         check(st_u.get("unsaved") is True and st_u.get("filePath") == "" and st_u.get("title") == "Untitled 1"
               and st_u.get("projectPath") == proj_u and st_u.get("projectName") == "C4D测试项目" and st_u.get("docId"),
               "C4D 未保存新工程写 unsaved:true 状态并带项目信息", st_u)
+        c4d_docs_u = st_u.get("docs") or []
+        check(len(c4d_docs_u) == 1 and c4d_docs_u[0].get("unsaved") is True and c4d_docs_u[0].get("active") is True
+              and c4d_docs_u[0].get("filePath") == "" and c4d_docs_u[0].get("docId") == st_u.get("docId")
+              and st_u.get("activeDocId") == st_u.get("docId"),
+              "C4D 未保存状态 docs 标记 unsaved/active 且与顶层一致", st_u)
         unsaved_id = st_u.get("docId")
         core._STATUS_LAST_TS -= 9.0
         core.report_current_engineering_from_doc(FakeC4DDoc("", "Untitled 1"))
@@ -515,6 +572,11 @@ def run_blender_tests():
     check(helper._deferred_startup_sync in bpy.app.timers._reg, "Blender register 保留延迟初始化 timer")
     st = read_json(status_path) if os.path.isfile(status_path) else {}
     check(st.get("filePath") == blendA, "Blender register 启动上报当前打开工程", st)
+    bl_docs = st.get("docs") or []
+    check(len(bl_docs) == 1 and bl_docs[0].get("docId") == st.get("docId") and bl_docs[0].get("filePath") == blendA
+          and bl_docs[0].get("unsaved") is False and bl_docs[0].get("active") is True
+          and st.get("activeDocId") == st.get("docId") and isinstance(st.get("activeAtMs"), (int, float)),
+          "Blender 状态追加 docs/activeDocId/activeAtMs 协议字段并保留旧顶层字段", st)
 
     calls = []
     orig_report = core.report_engineering_status
@@ -537,6 +599,11 @@ def run_blender_tests():
         st_lp_u = read_json(status_path) if os.path.isfile(status_path) else {}
         check(os.path.isfile(status_path) and st_lp_u.get("unsaved") is True and st_lp_u.get("filePath") == ""
               and st_lp_u.get("docId"), "Blender load_post 无路径写 unsaved:true 状态", st_lp_u)
+        bl_docs_u = st_lp_u.get("docs") or []
+        check(len(bl_docs_u) == 1 and bl_docs_u[0].get("unsaved") is True and bl_docs_u[0].get("active") is True
+              and bl_docs_u[0].get("filePath") == "" and bl_docs_u[0].get("docId") == st_lp_u.get("docId")
+              and st_lp_u.get("activeDocId") == st_lp_u.get("docId"),
+              "Blender 未保存状态 docs 标记 unsaved/active 且与顶层一致", st_lp_u)
         bpy.data.filepath = blendB
         bpy.app.timers.unregister(helper._status_heartbeat_tick)
         helper._on_load_post(None)

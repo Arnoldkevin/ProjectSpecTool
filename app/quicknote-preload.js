@@ -23,6 +23,11 @@ contextBridge.exposeInMainWorld('qnApi', {
   openEngineeringFolder: (payload) => ipcRenderer.invoke('quicknote:openEngineeringFolder', payload || {}),
   copyEngineeringPath: (payload) => ipcRenderer.invoke('quicknote:copyEngineeringPath', payload || {}),
   getSoftwareIcons: () => ipcRenderer.invoke('quicknote:getSoftwareIcons'),
+  focusDoc: (payload) => ipcRenderer.invoke('quicknote:focusDoc', payload || {}),
+  followFocus: () => ipcRenderer.invoke('quicknote:followFocus'),
+  openOutput: (payload) => ipcRenderer.invoke('quicknote:openOutput', payload || {}),
+  openOutputFolder: (payload) => ipcRenderer.invoke('quicknote:openOutputFolder', payload || {}),
+  openOutsideFolder: (payload) => ipcRenderer.invoke('quicknote:openOutsideFolder', payload || {}),
   openRecent: (payload) => ipcRenderer.invoke('quicknote:openRecent', payload || {}),
   openHome: () => ipcRenderer.invoke('quicknote:openHome'),
   openAll: () => ipcRenderer.invoke('quicknote:openAll')

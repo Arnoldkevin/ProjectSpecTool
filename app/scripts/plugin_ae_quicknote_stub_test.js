@@ -315,6 +315,12 @@ try {
 
   // unsaved new project: keep status file with unsaved:true + stable docId across heartbeat/save
   const savedDocIdA = JSON.parse(fs.readFileSync(statusPath, 'utf8')).docId;
+  const savedStA = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  check(Array.isArray(savedStA.docs) && savedStA.docs.length === 1 && savedStA.docs[0].docId === savedDocIdA
+    && savedStA.docs[0].filePath === savedStA.filePath && savedStA.docs[0].unsaved === false && savedStA.docs[0].active === true
+    && savedStA.activeDocId === savedDocIdA && typeof savedStA.activeAtMs === 'number'
+    && savedStA.host === 'ae' && typeof savedStA.updatedAtMs === 'number',
+    'AE 已保存状态追加 docs/activeDocId/activeAtMs 协议字段并保留旧顶层字段', savedStA);
   vm1.projectState.file = null;
   delete vm1.projectState.name;
   vm1.test.reportCurrentEngineering(true);
@@ -325,6 +331,9 @@ try {
   check(path.resolve(st.projectPath) === path.resolve(PROJECT) && st.projectName === path.basename(PROJECT), 'AE 未保存状态上报选中项目路径与名称', st);
   const unsavedDocId = st.docId;
   check(typeof unsavedDocId === 'string' && unsavedDocId.length > 0 && unsavedDocId !== savedDocIdA, 'AE 未保存新工程生成新 docId', { unsavedDocId, savedDocIdA });
+  check(Array.isArray(st.docs) && st.docs.length === 1 && st.docs[0].docId === unsavedDocId && st.docs[0].unsaved === true
+    && st.docs[0].active === true && st.docs[0].filePath === '' && st.activeDocId === unsavedDocId && typeof st.activeAtMs === 'number',
+    'AE 未保存状态 docs 标记 unsaved/active 且与顶层一致', st.docs);
   vm1.projectState.name = '未命名测试工程';
   runTask(vm1, vm1.tasks[vm1.tasks.length - 1]);
   st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));

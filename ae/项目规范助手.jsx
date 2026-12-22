@@ -991,32 +991,52 @@
                 return true;
             }
             var now = new Date();
+            var nowMs = now.getTime();
+            var docId = unsavedInfo ? String(unsavedInfo.docId || "") : getStatusDocId(targetPath);
+            var docTitle = unsavedInfo
+                ? String(unsavedInfo.title || "无标题项目")
+                : (function (p) {
+                    var s = String(p || "");
+                    return s.substring(Math.max(s.lastIndexOf("/"), s.lastIndexOf("\\")) + 1) || s;
+                })(targetPath);
+            var docProjectPath = unsavedInfo ? String(unsavedInfo.projectPath || "") : "";
+            var docProjectName = unsavedInfo ? String(unsavedInfo.projectName || "") : "";
+            var pinfoSaved = unsavedInfo ? null : getStatusProjectInfo();
+            var topProjectPath = unsavedInfo ? docProjectPath : String(pinfoSaved.path || "");
+            var topProjectName = unsavedInfo ? docProjectName : String(pinfoSaved.name || "");
+            // 多开识别：AE 每实例仅一个打开工程；保留旧顶层字段，追加 activeDocId/activeAtMs/docs 供桌面端聚合
+            var docsJson = "[{\"docId\":\"" + jsonEscape(docId) +
+                "\",\"filePath\":\"" + jsonEscape(unsavedInfo ? "" : targetPath) +
+                "\",\"unsaved\":" + (unsavedInfo ? "true" : "false") +
+                ",\"title\":\"" + jsonEscape(docTitle) +
+                "\",\"projectPath\":\"" + jsonEscape(topProjectPath) +
+                "\",\"projectName\":\"" + jsonEscape(topProjectName) +
+                "\",\"active\":true,\"updatedAtMs\":" + nowMs +
+                ",\"activeAtMs\":" + nowMs + "}]";
+            var commonTail = "  \"activeDocId\": \"" + jsonEscape(docId) + "\",\n" +
+                "  \"activeAtMs\": " + nowMs + ",\n" +
+                "  \"docs\": " + docsJson + ",\n" +
+                "  \"updatedAt\": \"" + getDateTimeSecStr(now) + "\",\n" +
+                "  \"updatedAtMs\": " + nowMs + "\n" +
+                "}\n";
             var payload;
             if (unsavedInfo) {
                 payload = "{\n" +
                     "  \"host\": \"ae\",\n" +
                     "  \"filePath\": \"\",\n" +
                     "  \"unsaved\": true,\n" +
-                    "  \"title\": \"" + jsonEscape(unsavedInfo.title || "无标题项目") + "\",\n" +
-                    "  \"projectPath\": \"" + jsonEscape(unsavedInfo.projectPath || "") + "\",\n" +
-                    "  \"projectName\": \"" + jsonEscape(unsavedInfo.projectName || "") + "\",\n" +
-                    "  \"docId\": \"" + jsonEscape(unsavedInfo.docId || "") + "\",\n" +
-                    "  \"updatedAt\": \"" + getDateTimeSecStr(now) + "\",\n" +
-                    "  \"updatedAtMs\": " + now.getTime() + "\n" +
-                    "}\n";
+                    "  \"title\": \"" + jsonEscape(docTitle) + "\",\n" +
+                    "  \"projectPath\": \"" + jsonEscape(topProjectPath) + "\",\n" +
+                    "  \"projectName\": \"" + jsonEscape(topProjectName) + "\",\n" +
+                    "  \"docId\": \"" + jsonEscape(docId) + "\",\n" + commonTail;
             } else {
-                var pinfo = getStatusProjectInfo();
-                var docId = getStatusDocId(targetPath);
                 payload = "{\n" +
                     "  \"host\": \"ae\",\n" +
                     "  \"filePath\": \"" + jsonEscape(targetPath) + "\",\n" +
                     "  \"unsaved\": false,\n" +
-                    "  \"projectPath\": \"" + jsonEscape(pinfo.path || "") + "\",\n" +
-                    "  \"projectName\": \"" + jsonEscape(pinfo.name || "") + "\",\n" +
-                    "  \"docId\": \"" + jsonEscape(docId) + "\",\n" +
-                    "  \"updatedAt\": \"" + getDateTimeSecStr(now) + "\",\n" +
-                    "  \"updatedAtMs\": " + now.getTime() + "\n" +
-                    "}\n";
+                    "  \"projectPath\": \"" + jsonEscape(topProjectPath) + "\",\n" +
+                    "  \"projectName\": \"" + jsonEscape(topProjectName) + "\",\n" +
+                    "  \"docId\": \"" + jsonEscape(docId) + "\",\n" + commonTail;
             }
             writeTextFile(statusPath, payload);
             return true;

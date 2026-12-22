@@ -158,7 +158,7 @@ def _write_status_payload(path, payload):
         return False
 
 
-def report_unsaved_engineering_status(host, title="", project_path="", project_name="", doc_id=""):
+def report_unsaved_engineering_status(host, title="", project_path="", project_name="", doc_id="", extra=None):
     """写未保存新工程状态：filePath 为空、unsaved:true，保留 host/title/projectPath/projectName/docId。"""
     path = get_status_file_path(host)
     if not path:
@@ -175,6 +175,13 @@ def report_unsaved_engineering_status(host, title="", project_path="", project_n
         "updatedAt": now.strftime("%Y-%m-%d %H:%M:%S"),
         "updatedAtMs": int(time.time() * 1000),
     }
+    if isinstance(extra, dict):
+        if extra.get("docs") is not None:
+            payload["docs"] = extra.get("docs")
+        if extra.get("activeDocId") is not None:
+            payload["activeDocId"] = extra.get("activeDocId")
+        if extra.get("activeAtMs") is not None:
+            payload["activeAtMs"] = extra.get("activeAtMs")
     return _write_status_payload(path, payload)
 
 
@@ -193,6 +200,7 @@ def report_engineering_status(host, file_path, extra=None):
             extra.get("projectPath", ""),
             extra.get("projectName", ""),
             extra.get("docId", ""),
+            extra=extra,
         )
     try:
         if not file_path:
@@ -213,6 +221,12 @@ def report_engineering_status(host, file_path, extra=None):
             "updatedAt": now.strftime("%Y-%m-%d %H:%M:%S"),
             "updatedAtMs": int(time.time() * 1000),
         }
+        if extra.get("docs") is not None:
+            payload["docs"] = extra.get("docs")
+        if extra.get("activeDocId") is not None:
+            payload["activeDocId"] = extra.get("activeDocId")
+        if extra.get("activeAtMs") is not None:
+            payload["activeAtMs"] = extra.get("activeAtMs")
         return _write_status_payload(path, payload)
     except Exception:
         return False

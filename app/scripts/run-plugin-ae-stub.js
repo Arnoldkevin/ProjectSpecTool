@@ -2456,6 +2456,9 @@ function testAeUnsavedNewProjectStatus() {
     check(st.title === '无标题项目', 'unsaved: 无项目名时标题回退无标题项目: ' + st.title);
     check(norm(st.projectPath) === norm(env.proj) && st.projectName === path.basename(env.proj), 'unsaved: 上报当前选中项目路径与名称: ' + JSON.stringify(st));
     check(typeof st.docId === 'string' && st.docId.length > 0, 'unsaved: docId 非空: ' + st.docId);
+    check(Array.isArray(st.docs) && st.docs.length === 1 && st.docs[0].docId === st.docId && st.docs[0].unsaved === true
+        && st.docs[0].active === true && st.docs[0].filePath === '' && st.activeDocId === st.docId && typeof st.activeAtMs === 'number',
+        'unsaved: 上报 docs/activeDocId/activeAtMs 协议字段: ' + JSON.stringify(st.docs));
     check(typeof st.updatedAtMs === 'number' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(st.updatedAt), 'unsaved: 时间字段格式正确: ' + st.updatedAt);
     const unsavedDocId = st.docId;
     const firstTs = st.updatedAtMs;
@@ -2479,6 +2482,9 @@ function testAeUnsavedNewProjectStatus() {
     st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
     const savedPath = st.filePath;
     check(st.unsaved === false && st.docId === unsavedDocId && savedPath && /\.aep$/i.test(savedPath) && fs.existsSync(savedPath), 'unsaved: 保存后写正常状态且沿用 docId: ' + JSON.stringify(st));
+    check(Array.isArray(st.docs) && st.docs.length === 1 && st.docs[0].docId === unsavedDocId && st.docs[0].unsaved === false
+        && st.docs[0].active === true && norm(st.docs[0].filePath) === norm(savedPath) && st.activeDocId === unsavedDocId,
+        'unsaved: 保存后 docs 字段跟随顶层更新: ' + JSON.stringify(st.docs));
     check(norm(savedPath).indexOf(norm(env.projB) + '/') === 0 && norm(st.projectPath) === norm(env.projB), 'unsaved: 保存文件落在新选项目并上报 projectPath: ' + savedPath);
     check(feedbackText(ctx).indexOf('【已保存工程') === 0, 'unsaved: 保存成功反馈: ' + feedbackText(ctx));
 

@@ -125,14 +125,32 @@ def _report_engineering_status(force=False):
         ])
         if (not force) and _STATUS_REPORTED and sig == _STATUS_LAST_SIG and (now - _STATUS_LAST_TS) < _STATUS_HEARTBEAT_SEC:
             return
+        now_ms = int(now * 1000)
+        doc_title = os.path.basename(os.path.normpath(fp)) if fp else title
+        # Blender 单实例单文档：保留旧顶层字段，追加单元素 docs/activeDocId/activeAtMs 与桌面端聚合协议一致
+        docs = [{
+            "docId": doc_id,
+            "filePath": fp,
+            "unsaved": not bool(fp),
+            "title": doc_title,
+            "projectPath": proj_path,
+            "projectName": proj_name,
+            "active": True,
+            "updatedAtMs": now_ms,
+            "activeAtMs": now_ms,
+        }]
+        extra_state = {
+            "docId": doc_id,
+            "projectPath": proj_path,
+            "projectName": proj_name,
+            "docs": docs,
+            "activeDocId": doc_id,
+            "activeAtMs": now_ms,
+        }
         if fp:
-            core.report_engineering_status("blender", fp, {
-                "docId": doc_id,
-                "projectPath": proj_path,
-                "projectName": proj_name,
-            })
+            core.report_engineering_status("blender", fp, extra_state)
         else:
-            core.report_unsaved_engineering_status("blender", title, proj_path, proj_name, doc_id)
+            core.report_unsaved_engineering_status("blender", title, proj_path, proj_name, doc_id, extra=extra_state)
         _STATUS_REPORTED = True
         _STATUS_LAST_PATH = fp
         _STATUS_LAST_SIG = sig

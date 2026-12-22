@@ -47,6 +47,7 @@ function createEngineeringStatusWatcher(opts) {
   var started = false;
   var entries = [];
   var effective = null;
+  var openDocs = [];
   var effectiveSig = '';
   var lastReadSig = '';
 
@@ -84,13 +85,22 @@ function createEngineeringStatusWatcher(opts) {
   function scan() {
     if (closed) return effective;
     entries = readEntries();
+    var nowMs = now();
     var eff = core.pickEffectiveStatus(entries, {
-      nowMs: now(),
+      nowMs: nowMs,
+      ttlMs: ttlMs,
+      fileExists: fileExists
+    });
+    var docs = core.collectOpenDocs(entries, {
+      nowMs: nowMs,
       ttlMs: ttlMs,
       fileExists: fileExists
     });
     effective = eff;
-    var sig = effectiveSignature(eff);
+    openDocs = docs;
+    var baseSig = effectiveSignature(eff);
+    var docsSig = core.openDocsSignature(docs);
+    var sig = baseSig + (docsSig ? ('||docs||' + docsSig) : '');
     // 记录原始有效集签名，便于测试/调试观察心跳变化（未保存工程含 docId/title/projectPath 身份）
     var readSig = entries.map(function (e) {
       if (e.unsaved) {
@@ -172,6 +182,7 @@ function createEngineeringStatusWatcher(opts) {
     getDir: function () { return dir; },
     getTtlMs: function () { return ttlMs; },
     getEffective: function () { return effective; },
+    getOpenDocs: function () { return openDocs.slice(); },
     getEntries: function () { return entries.slice(); },
     getLastReadSig: function () { return lastReadSig; },
     isWatchingDir: function () { return !!dirWatcher; }
