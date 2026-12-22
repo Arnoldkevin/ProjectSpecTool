@@ -1,8 +1,8 @@
 {
   "name": "project-spec-tool",
   "productName": "项目规范助手",
-  "version": "3.0.0-rc.38",
-  "description": "项目规范助手 v3.0 RC38 桌面版",
+  "version": "3.0.0-rc.39",
+  "description": "项目规范助手 v3.0 RC39 桌面版",
   "main": "main.js",
   "author": "ProjectSpecTool",
   "license": "MIT",
@@ -143,7 +143,7 @@
       "createDesktopShortcut": true,
       "deleteAppDataOnUninstall": false
     },
-    "artifactName": "ProjectSpecTool_v3.0_RC38_Setup.${ext}"
+    "artifactName": "ProjectSpecTool_v3.0_RC39_Setup.${ext}"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"
