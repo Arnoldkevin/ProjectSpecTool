@@ -343,8 +343,68 @@ async function runRegression(ctx) {
     fs.mkdirSync(statusDir, { recursive: true });
     fs.writeFileSync(path.join(statusDir, 'current_engineering_' + host + '.json'), JSON.stringify(obj, null, 2) + '\n', 'utf8');
   }
+  function writeInstanceDocsStatus(host, instanceId, docs, activeDocId, ts, opts) {
+    const t = ts == null ? Date.now() : Number(ts);
+    const o = opts || {};
+    const list = Array.isArray(docs) ? docs : [];
+    const wantActive = activeDocId || (list.find(d => d && d.active) || list[0] || {}).docId || '';
+    const docsOut = list.map(d => {
+      const item = Object.assign({
+        host,
+        docId: '',
+        filePath: '',
+        unsaved: false,
+        title: '',
+        projectPath: '',
+        projectName: '',
+        active: false,
+        updatedAtMs: t,
+        activeAtMs: 0
+      }, d || {});
+      item.host = host;
+      item.unsaved = !!item.unsaved;
+      if (item.unsaved) { item.filePath = ''; item.title = item.title || '无标题项目'; }
+      item.active = wantActive ? item.docId === wantActive : !!item.active;
+      return item;
+    });
+    const act = docsOut.find(d => d.active) || docsOut[0] || {};
+    const obj = {
+      host,
+      instanceId: instanceId || '',
+      filePath: act.unsaved ? '' : (act.filePath || ''),
+      unsaved: !!act.unsaved,
+      title: act.title || '',
+      projectPath: act.projectPath || '',
+      projectName: act.projectName || '',
+      docId: act.docId || '',
+      activeDocId: wantActive || act.docId || '',
+      activeAtMs: Number(act.activeAtMs) || 0,
+      updatedAt: new Date(t).toISOString(),
+      updatedAtMs: t,
+      docs: docsOut
+    };
+    if (!statusDir) throw new Error('PST_QUICKNOTE_STATUS_DIR 未设置');
+    fs.mkdirSync(statusDir, { recursive: true });
+    const body = JSON.stringify(obj, null, 2) + '\n';
+    if (instanceId) {
+      fs.writeFileSync(path.join(statusDir, 'current_engineering_' + host + '.' + instanceId + '.json'), body, 'utf8');
+    }
+    if (o.mirror !== false) {
+      fs.writeFileSync(path.join(statusDir, 'current_engineering_' + host + '.json'), body, 'utf8');
+    }
+    return obj;
+  }
   function removeStatus(host) {
     try { fs.unlinkSync(path.join(statusDir, 'current_engineering_' + host + '.json')); } catch (e) {}
+    try {
+      const names = fs.readdirSync(statusDir);
+      for (const n of names) {
+        const m = /^current_engineering_(ae|c4d|blender)\.([A-Za-z0-9_-]+)\.json$/i.exec(n);
+        if (m && m[1].toLowerCase() === host) {
+          try { fs.unlinkSync(path.join(statusDir, n)); } catch (e2) {}
+        }
+      }
+    } catch (e3) {}
   }
   function clearStatuses() {
     ['ae', 'c4d', 'blender'].forEach(removeStatus);
@@ -2238,6 +2298,108 @@ async function runRegression(ctx) {
           'quicknote-core：parseStatusRaw/pickEffectiveStatus 接受 unsaved 且不要求 filePath 存在', JSON.stringify({ parsed: parsedCore, picked: pickedCore }));
       } finally {
         try { unitWatcher.close(); } catch (e) {}
+        try { fs.rmSync(unitDir, { recursive: true, force: true }); } catch (e) {}
+      }
+
+      // 7b) P1-1 / P2-1：新协议心跳稳定性、同宿主多实例聚合、旧固定名镜像去重/旧插件兼容、TTL 清理实例文件
+      {
+        const multiDir = path.join(dir, 'status-watcher-multi');
+        fs.mkdirSync(multiDir, { recursive: true });
+        let mNow = 1791000000000;
+        const mkDoc = (host, docId, filePath, activeAtMs, updatedAtMs, active) => ({
+          host, docId, filePath, unsaved: false, title: path.basename(filePath), projectPath: '', projectName: '',
+          active: !!active, activeAtMs, updatedAtMs
+        });
+        const mkObj = (host, inst, docs, activeDocId) => {
+          const act = docs.find(d => d.docId === activeDocId) || docs[0];
+          return {
+            host, instanceId: inst, filePath: act.filePath, unsaved: false, docId: act.docId,
+            activeDocId: act.docId, activeAtMs: act.activeAtMs, updatedAt: new Date(act.updatedAtMs).toISOString(),
+            updatedAtMs: act.updatedAtMs, docs
+          };
+        };
+        const writeMulti = (name, obj) => fs.writeFileSync(path.join(multiDir, name), JSON.stringify(obj, null, 2) + '\n', 'utf8');
+        const ae1 = () => [mkDoc('ae', 'm-ae1', 'C:\\p\\m1.aep', mNow - 5000, mNow, true)];
+        const ae2 = () => [mkDoc('ae', 'm-ae2', 'C:\\p\\m2.aep', mNow - 3000, mNow, true)];
+        const c4dOldTs = mNow - 6000;
+        const c4dOld = { host: 'c4d', filePath: 'C:\\p\\m.c4d', unsaved: false, updatedAtMs: c4dOldTs, updatedAt: new Date(c4dOldTs).toISOString() };
+        writeMulti('current_engineering_ae.inst1.json', mkObj('ae', 'inst1', ae1(), 'm-ae1'));
+        writeMulti('current_engineering_ae.inst2.json', mkObj('ae', 'inst2', ae2(), 'm-ae2'));
+        // 新插件兼容镜像带 instanceId：同一实例文件优先，跳过镜像避免重复；旧固定名无 instanceId 仍读取
+        writeMulti('current_engineering_ae.json', mkObj('ae', 'inst2', ae2(), 'm-ae2'));
+        writeMulti('current_engineering_c4d.json', c4dOld);
+        const mEvents = [];
+        const mw = watcherMod.createEngineeringStatusWatcher({
+          dir: multiDir, now: () => mNow, ttlMs: 10000, pollMs: 100000, fileExists: () => true,
+          onChange: (eff) => { mEvents.push(eff ? eff.host : null); }
+        });
+        try {
+          mw.start();
+          let mDocs = mw.getOpenDocs();
+          let mEntries = mw.getEntries();
+          const mPicked = unitCore.pickFocusedDoc(mDocs, {});
+          check(mEntries.length === 3 && mDocs.length === 3 && mPicked && mPicked.docId === 'm-ae2' && mEvents.length === 1 &&
+            mDocs.some(d => d.docId === 'm-ae1') && mDocs.some(d => d.docId === 'm-ae2') && mDocs.some(d => d.host === 'c4d'),
+            'P2-1 状态监听：同宿主两实例文件 + 旧固定名旧插件文件聚合为 3 文档；带 instanceId 的新镜像不重复；按 activeAtMs 选中 ae2',
+            JSON.stringify({ entries: mEntries.length, docs: mDocs.map(d => d.docId || d.host), picked: mPicked && mPicked.docId, events: mEvents.length }));
+          const pinnedKey = unitCore.openDocKey(mDocs.find(d => d.docId === 'm-ae1'));
+          const eventsAfterInitial = mEvents.length;
+          const ae1ActiveAtFixed = mNow - 5000;
+          const ae2ActiveAtFixed = mNow - 3000;
+          for (let i = 0; i < 5; i++) {
+            mNow += 500;
+            // 两实例交替心跳：只改 updatedAtMs，activeAtMs 固定不变
+            if (i % 2 === 0) {
+              writeMulti('current_engineering_ae.inst1.json', mkObj('ae', 'inst1',
+                [mkDoc('ae', 'm-ae1', 'C:\\p\\m1.aep', ae1ActiveAtFixed, mNow, true)], 'm-ae1'));
+            } else {
+              const beatDocs = [mkDoc('ae', 'm-ae2', 'C:\\p\\m2.aep', ae2ActiveAtFixed, mNow, true)];
+              writeMulti('current_engineering_ae.inst2.json', mkObj('ae', 'inst2', beatDocs, 'm-ae2'));
+            }
+            mw.scan();
+            const pinPick = unitCore.pickFocusedDoc(mw.getOpenDocs(), { pinnedDocKey: pinnedKey });
+            if (!pinPick || pinPick.docId !== 'm-ae1') throw new Error('pinned doc lost during heartbeat: ' + (pinPick && pinPick.docId));
+          }
+          mDocs = mw.getOpenDocs();
+          const focusedBeat = unitCore.pickFocusedDoc(mDocs, {});
+          check(mEvents.length === eventsAfterInitial && mDocs.length === 3 && focusedBeat && focusedBeat.docId === 'm-ae2' &&
+            mNow - (mDocs.find(d => d.docId === 'm-ae1').activeAtMs) > 5000,
+            'P1-1 状态监听：两宿主/两实例交替心跳 only updatedAtMs 增加，onChange 不触发、聚焦稳定、固定匹配仍有效',
+            JSON.stringify({ events: mEvents.length, focused: focusedBeat && focusedBeat.docId, docs: mDocs.map(d => d.docId) }));
+          // 真实切换活动文档（inst2 新增活动文档 m-ae3）
+          mNow += 1000;
+          const switchDocs = [
+            mkDoc('ae', 'm-ae2', 'C:\\p\\m2.aep', mNow - 2500, mNow - 10, false),
+            mkDoc('ae', 'm-ae3', 'C:\\p\\m3.aep', mNow, mNow, true)
+          ];
+          writeMulti('current_engineering_ae.inst2.json', mkObj('ae', 'inst2', switchDocs, 'm-ae3'));
+          const eventsBeforeSwitch = mEvents.length;
+          mw.scan();
+          mDocs = mw.getOpenDocs();
+          const focusedSwitch = unitCore.pickFocusedDoc(mDocs, {});
+          check(mEvents.length === eventsBeforeSwitch + 1 && mDocs.length === 4 && focusedSwitch && focusedSwitch.docId === 'm-ae3',
+            'P1-1 状态监听：活动文档真正切换（activeAtMs 更新 + active 标记变化）触发一次 onChange 并聚焦新文档',
+            JSON.stringify({ events: mEvents.length, docs: mDocs.map(d => d.docId), focused: focusedSwitch && focusedSwitch.docId }));
+          // 关闭 inst1：只删除其自身实例文件
+          fs.unlinkSync(path.join(multiDir, 'current_engineering_ae.inst1.json'));
+          const eventsBeforeClose = mEvents.length;
+          mw.scan();
+          mDocs = mw.getOpenDocs();
+          check(mDocs.length === 3 && !mDocs.some(d => d.docId === 'm-ae1') && mEvents.length === eventsBeforeClose + 1,
+            'P2-1 状态监听：关闭一个实例只移除该实例文档，同宿主其它实例文档保留',
+            JSON.stringify({ docs: mDocs.map(d => d.docId), events: mEvents.length }));
+          // TTL 过期：失效实例文件被清理；旧固定名旧插件文件不擅自删除
+          mNow += 30000;
+          const staleInstance = path.join(multiDir, 'current_engineering_ae.inst2.json');
+          const legacyFixed = path.join(multiDir, 'current_engineering_c4d.json');
+          mw.scan();
+          check(!fs.existsSync(staleInstance) && fs.existsSync(legacyFixed) && mw.getOpenDocs().length === 0,
+            'P2-1 状态监听：TTL 过期自动清理失效实例文件，旧固定名遗留文件不误删（仅 TTL 过滤）',
+            JSON.stringify({ staleGone: !fs.existsSync(staleInstance), legacyKept: fs.existsSync(legacyFixed), docs: mw.getOpenDocs().length }));
+        } finally {
+          try { mw.close(); } catch (e) {}
+          try { fs.rmSync(multiDir, { recursive: true, force: true }); } catch (e) {}
+        }
       }
 
       // 8) 未保存状态心跳停止超过 TTL 回退（不回退陈旧 unsaved；有其它有效宿主则回退该宿主）
@@ -3125,9 +3287,9 @@ async function runRegression(ctx) {
       check(domRestored.quickRows.length === 9 && domRestored.quickRows.some(q => q.relPath === winRel(A_BL_CG_REL)), '恢复被改名工程文件后列表恢复 9 条', JSON.stringify({ rows: domRestored.quickRows.length }));
 
       // 缺 mtime（stat 失败 0/空）兜底：快捷打开行显示「修改于 —」，详情修改时间显示「—」且不崩溃
-      const mutatedInfo = await qjs('(function(){ var st=window.__qn.getState(); if(!st) return {ok:false}; var q=st.quickOpen.find(function(x){return String(x.relPath).toLowerCase()===' + JSON.stringify(winRel(A_C4D_REL).toLowerCase()) + ';}); if(q){ q.mtimeLabel=""; q.mtimeMs=0; } var e=st.engineering.find(function(x){return String(x.relPath).toLowerCase()===' + JSON.stringify(winRel(A_C4D_REL).toLowerCase()) + ';}); if(e){ e.mtimeLabel=""; e.mtimeMs=0; } return {ok:!!(q&&e), rev:st.rev}; })()');
+      // 修改本地状态后同步点击筛选触发重绘（同一 JS 任务内完成，避免外部状态刷新在两次 qjs 之间插入覆盖测试注入值）
+      const mutatedInfo = await qjs('(function(){ var st=window.__qn.getState(); if(!st) return {ok:false}; var q=st.quickOpen.find(function(x){return String(x.relPath).toLowerCase()===' + JSON.stringify(winRel(A_C4D_REL).toLowerCase()) + ';}); if(q){ q.mtimeLabel=""; q.mtimeMs=0; } var e=st.engineering.find(function(x){return String(x.relPath).toLowerCase()===' + JSON.stringify(winRel(A_C4D_REL).toLowerCase()) + ';}); if(e){ e.mtimeLabel=""; e.mtimeMs=0; } var f=document.querySelector(\'#qn-open-filters [data-qn-filter="all"]\'); if(f) f.click(); return {ok:!!(q&&e), rev:st.rev}; })()');
       const mutated = !!mutatedInfo.ok;
-      await qjs('document.querySelector(\'#qn-open-filters [data-qn-filter="all"]\').click(); true');
       await sleep(70);
       const domNoMtime = await grabDom();
       const noMtimeRow = domNoMtime.quickRows.find(r => r.relPath === winRel(A_C4D_REL));
@@ -4033,9 +4195,27 @@ async function runRegression(ctx) {
             'quicknote-core：旧状态文件无 docs 时合成单条 active 文档，兼容旧插件', JSON.stringify(legacyParsed));
           const docsCollected = core.collectOpenDocs([parsedDocs, legacyParsed], { nowMs: unitNow, ttlMs: 8000, fileExists: () => true });
           const sigA = core.openDocsSignature(docsCollected);
-          const parsedHeartbeat = core.parseStatusRaw(rawDocsStatus.replace(String(unitNow), String(unitNow + 1234)), 'c4d');
+          const rawHeartbeat = JSON.parse(rawDocsStatus);
+          rawHeartbeat.updatedAtMs = rawHeartbeat.updatedAt = unitNow + 1234;
+          rawHeartbeat.docs.forEach(d => { d.updatedAtMs = unitNow + 1234; });
+          const parsedHeartbeat = core.parseStatusRaw(JSON.stringify(rawHeartbeat), 'c4d');
           const docsCollectedB = core.collectOpenDocs([parsedHeartbeat, legacyParsed], { nowMs: unitNow + 1500, ttlMs: 8000, fileExists: () => true });
           const sigB = core.openDocsSignature(docsCollectedB);
+          const rawNoActive = JSON.parse(rawDocsStatus);
+          delete rawNoActive.activeAtMs;
+          rawNoActive.docs.forEach(d => { delete d.activeAtMs; d.updatedAtMs = unitNow + 777; });
+          const parsedNoActive = core.parseStatusRaw(JSON.stringify(rawNoActive), 'c4d');
+          const activeNoAt = parsedNoActive && parsedNoActive.docs.find(d => d.active);
+          const tieA = core.pickFocusedDoc([
+            { host: 'c4d', docKey: 'c4d|doc|tie-b', active: true, activeAtMs: 100, updatedAtMs: 5000 },
+            { host: 'ae', docKey: 'ae|doc|tie-a', active: true, activeAtMs: 100, updatedAtMs: 10 }
+          ], {});
+          check(rawHeartbeat.activeAtMs === unitNow && rawHeartbeat.docs[1].activeAtMs === unitNow &&
+            parsedHeartbeat.docs.find(d => d.docId === 'u-d2').activeAtMs === unitNow &&
+            !!parsedNoActive && activeNoAt && activeNoAt.activeAtMs === 0 && parsedNoActive.activeAtMs === 0 &&
+            tieA && tieA.host === 'ae',
+            'P1-1 quicknote-core：心跳只改 updatedAtMs 不改 activeAtMs；缺 activeAtMs 时不用 updatedAtMs 兜底；pickFocusedDoc 不按心跳 updatedAtMs 决胜',
+            JSON.stringify({ hbActive: parsedHeartbeat.docs.find(d => d.docId === 'u-d2').activeAtMs, noAt: activeNoAt && activeNoAt.activeAtMs, tie: tieA && tieA.host }));
           const parsedAdded = JSON.parse(rawDocsStatus);
           parsedAdded.docs.push({ docId: 'u-d3', filePath: '', unsaved: true, title: '未保存草稿', active: false, updatedAtMs: unitNow + 1000, activeAtMs: 0 });
           const docsCollectedC = core.collectOpenDocs([parsedAdded, legacyParsed], { nowMs: unitNow + 1500, ttlMs: 8000, fileExists: () => true });
@@ -4117,7 +4297,7 @@ async function runRegression(ctx) {
             '点击工程胶囊立即固定聚焦：聚焦条/默认目标/placeholder 切到 AE 主工程，跟随按钮关闭', JSON.stringify({ mode: stPin.focusMode, cur: domPin.currentMainText, target: domPin.targetValue, follow: domPin.follow }));
           // 固定期间宿主活动/心跳更新（C4D 仍是最近活动）不抢走固定聚焦
           const c4dBeatTs = Date.now() + 100;
-          writeDocsStatus('c4d', c4dDocs.map(d => Object.assign({}, d, { updatedAtMs: d.active ? c4dBeatTs : d.updatedAtMs, activeAtMs: d.active ? c4dBeatTs : 0 })), 'rc39-c4d-main', c4dBeatTs);
+          writeDocsStatus('c4d', c4dDocs.map(d => Object.assign({}, d, { updatedAtMs: d.active ? c4dBeatTs : d.updatedAtMs })), 'rc39-c4d-main', c4dBeatTs);
           await sleep(620);
           const stStillPin = await qstate();
           check(stStillPin.focusMode === 'pinned' && stStillPin.focusedDoc && stStillPin.focusedDoc.docId === 'rc39-ae-main' && stStillPin.focusedOpen.displayName === '主合成 · V05',
@@ -4206,6 +4386,133 @@ async function runRegression(ctx) {
             '聚焦快捷操作「项目详情」复用 openRecent 导航主窗口到聚焦项目详情并收起面板', JSON.stringify({ beforeNavPage, projectNavOk, panelOpen: stAfterNav.panelOpen }));
           await ensurePanelOpen();
           await sleep(200);
+        }
+
+        /* ---------- P1-1 心跳稳定性：两宿主交替心跳不触发 onChange/聚焦翻转、悬浮球输入草稿不被清空；真实切换才聚焦变化 ---------- */
+        {
+          clearStatuses();
+          await waitQState(s => s.focusedOpen && s.focusedOpen.status === 'none' && s.openDocs && s.openDocs.length === 0, 'P1-1 心跳测试前置清空状态', 5000);
+          await sleep(160);
+          const hbBase = Date.now() - 6000;
+          const aeHbFile = relToFull(projA, A_MAIN_REL);
+          const c4dHbFile = relToFull(projA, A_C4D_REL);
+          const c4dAltFile = relToFull(projA, A_ALT_REL);
+          const aeHbAt = hbBase - 1200;
+          const c4dHbAt = hbBase - 500;
+          writeInstanceDocsStatus('ae', 'hb-ae', [
+            { docId: 'p1-ae', filePath: aeHbFile, unsaved: false, title: '星河汽车_AE_主合成_V05_凯文.aep', active: true, activeAtMs: aeHbAt, updatedAtMs: hbBase }
+          ], 'p1-ae', hbBase, { mirror: false });
+          writeInstanceDocsStatus('c4d', 'hb-c4d', [
+            { docId: 'p1-c4d', filePath: c4dHbFile, unsaved: false, title: '星河汽车_CG_产品镜头_V03_凯文.c4d', active: true, activeAtMs: c4dHbAt, updatedAtMs: hbBase }
+          ], 'p1-c4d', hbBase, { mirror: false });
+          const stHb0 = await waitQState(s => s.openDocs && s.openDocs.length === 2 && s.focusedDoc && s.focusedDoc.docId === 'p1-c4d' && s.focusedOpen && s.focusedOpen.status === 'open', 'P1-1 新协议两宿主初始聚焦 C4D', 5000);
+          await sleep(200);
+          await setTextarea('心跳期间保留的草稿');
+          const draftBeforeHb = await getTextareaValue();
+          const focusedSeq = [];
+          let hbBeat = hbBase;
+          for (let hi = 0; hi < 6; hi++) {
+            hbBeat += 500;
+            if (hi % 2 === 0) {
+              writeInstanceDocsStatus('ae', 'hb-ae', [
+                { docId: 'p1-ae', filePath: aeHbFile, unsaved: false, title: '星河汽车_AE_主合成_V05_凯文.aep', active: true, activeAtMs: aeHbAt, updatedAtMs: hbBeat }
+              ], 'p1-ae', hbBeat, { mirror: false });
+            } else {
+              writeInstanceDocsStatus('c4d', 'hb-c4d', [
+                { docId: 'p1-c4d', filePath: c4dHbFile, unsaved: false, title: '星河汽车_CG_产品镜头_V03_凯文.c4d', active: true, activeAtMs: c4dHbAt, updatedAtMs: hbBeat }
+              ], 'p1-c4d', hbBeat, { mirror: false });
+            }
+            await sleep(280);
+            const ss = await qstate();
+            focusedSeq.push(ss.focusedDoc && ss.focusedDoc.docId);
+          }
+          const stHbAfter = await qstate();
+          const draftAfterHb = await getTextareaValue();
+          check(stHb0 && stHb0.focusedOpen && stHb0.focusedOpen.displayName === '产品镜头 · V03' &&
+            focusedSeq.length === 6 && focusedSeq.every(x => x === 'p1-c4d') &&
+            stHbAfter.focusedDoc && stHbAfter.focusedDoc.docId === 'p1-c4d' &&
+            stHbAfter.focusedOpen && stHbAfter.focusedOpen.displayName === '产品镜头 · V03' &&
+            stHbAfter.contentProject && stHbAfter.contentProject.id === 'P201' &&
+            draftBeforeHb === '心跳期间保留的草稿' && draftAfterHb === '心跳期间保留的草稿',
+            'P1-1 两宿主交替心跳（updatedAtMs 前进、activeAtMs 不变）：聚焦/内容项目全程稳定，正在输入的草稿不被清空',
+            JSON.stringify({ seq: focusedSeq, focused: stHbAfter.focusedDoc && stHbAfter.focusedDoc.docId, draft: draftAfterHb, proj: stHbAfter.contentProject && stHbAfter.contentProject.id }));
+          // 真实切换 C4D 活动文档（旧文档非活动、新文档 activeAtMs 更新）→ 才更新聚焦并触发内容变化
+          const swAt = Date.now() - 100;
+          writeInstanceDocsStatus('c4d', 'hb-c4d', [
+            { docId: 'p1-c4d', filePath: c4dHbFile, unsaved: false, title: '星河汽车_CG_产品镜头_V03_凯文.c4d', active: false, activeAtMs: c4dHbAt, updatedAtMs: swAt - 10 },
+            { docId: 'p1-c4d-alt', filePath: c4dAltFile, unsaved: false, title: '星河汽车_AE_备选合成_V01_凯文.aep', active: true, activeAtMs: swAt, updatedAtMs: swAt }
+          ], 'p1-c4d-alt', swAt, { mirror: false });
+          const stHbSwitch = await waitQState(s => s.focusedDoc && s.focusedDoc.docId === 'p1-c4d-alt' && s.focusedOpen && s.focusedOpen.displayName === '备选合成 · V01' && s.openDocs && s.openDocs.length === 3,
+            'P1-1 真实切换活动文档后聚焦更新到新文档', 5000);
+          await sleep(180);
+          const stHbSwitchNow = await qstate();
+          check(stHbSwitch && stHbSwitchNow.focusedDoc && stHbSwitchNow.focusedDoc.docId === 'p1-c4d-alt' &&
+            stHbSwitchNow.focusedOpen.displayName === '备选合成 · V01' && stHbSwitchNow.focusedOpen.filePath === c4dAltFile &&
+            stHbSwitchNow.openDocs.filter(d => d.active).length === 2,
+            'P1-1 真实切换：active 标记/activeAtMs 变化触发聚焦切换到 C4D 新活动文档，旧文档仍保留打开列表',
+            JSON.stringify({ focused: stHbSwitchNow.focusedDoc && stHbSwitchNow.focusedDoc.docId, active: stHbSwitchNow.openDocs && stHbSwitchNow.openDocs.filter(d => d.active).map(d => d.docId) }));
+        }
+
+        /* ---------- P2-1 同宿主多实例状态：两 AE 实例独立文件聚合成两个打开文档，pin 不因另一实例心跳丢失，关闭实例才移除 ---------- */
+        {
+          clearStatuses();
+          await waitQState(s => s.focusedOpen && s.focusedOpen.status === 'none' && s.openDocs && s.openDocs.length === 0, 'P2-1 多实例测试前置清空状态', 5000);
+          await sleep(160);
+          const miBase = Date.now() - 5000;
+          const miAe1File = relToFull(projA, A_MAIN_REL);
+          const miAe2File = relToFull(projA, A_ALT_REL);
+          const miC4dFile = relToFull(projA, A_C4D_REL);
+          const miAe1At = miBase - 900;
+          const miAe2At = miBase - 450;
+          writeInstanceDocsStatus('c4d', 'mi-c4d', [
+            { docId: 'p2-c4d', filePath: miC4dFile, unsaved: false, title: '星河汽车_CG_产品镜头_V03_凯文.c4d', active: true, activeAtMs: miBase - 1300, updatedAtMs: miBase }
+          ], 'p2-c4d', miBase, { mirror: false });
+          writeInstanceDocsStatus('ae', 'mi-inst1', [
+            { docId: 'p2-ae1', filePath: miAe1File, unsaved: false, title: '星河汽车_AE_主合成_V05_凯文.aep', active: true, activeAtMs: miAe1At, updatedAtMs: miBase }
+          ], 'p2-ae1', miBase, { mirror: false });
+          writeInstanceDocsStatus('ae', 'mi-inst2', [
+            { docId: 'p2-ae2', filePath: miAe2File, unsaved: false, title: '星河汽车_AE_备选合成_V01_凯文.aep', active: true, activeAtMs: miAe2At, updatedAtMs: miBase }
+          ], 'p2-ae2', miBase, { mirror: true });
+          const stMi0 = await waitQState(s => s.openDocs && s.openDocs.length === 3 && s.openDocs.filter(d => d.host === 'ae').length === 2 && s.focusedDoc && s.focusedDoc.docId === 'p2-ae2',
+            'P2-1 两 AE 实例独立状态文件聚合成 2 个 AE 文档且聚焦最近激活 ae2', 5000);
+          await sleep(180);
+          const domMi0 = await grabDom();
+          check(stMi0.openDocs.length === 3 && stMi0.openDocs.some(d => d.docId === 'p2-ae1') && stMi0.openDocs.some(d => d.docId === 'p2-ae2') &&
+            stMi0.focusedDoc.docId === 'p2-ae2' && domMi0.docChips.length === 3 && domMi0.docChips.filter(c => c.hostText === 'AE').length === 2 &&
+            domMi0.docChips.filter(c => c.activeTag === '活动').length === 3,
+            'P2-1 多实例：悬浮球同时列出同宿主两个 AE 实例文档（共 3 胶囊），各自活动标记保留、聚焦按真实激活时间',
+            JSON.stringify({ docs: stMi0.openDocs.map(d => d.docId), chips: domMi0.docChips.map(c => c.text), active: domMi0.docChips.filter(c => c.activeTag === '活动').map(c => c.text) }));
+          // 点击 pin AE 实例 1
+          const ae1Key = stMi0.openDocs.find(d => d.docId === 'p2-ae1').docKey;
+          await qjs('(function(){ var els=document.querySelectorAll("#qn-doc-chips .qn-doc-chip"); for(var i=0;i<els.length;i++){ if(els[i].dataset.docKey===' + JSON.stringify(ae1Key) + '){ els[i].click(); return true; } } return false; })()');
+          const stMiPin = await waitQState(s => s.focusMode === 'pinned' && s.pinnedDocKey === ae1Key && s.focusedDoc && s.focusedDoc.docId === 'p2-ae1', 'P2-1 点击胶囊固定 AE 实例 1 文档', 4000);
+          await sleep(180);
+          // 另一 AE 实例心跳（镜像同步更新）：不得让 pinned 文档消失或 pin 被复位
+          const miBeat = Date.now();
+          writeInstanceDocsStatus('ae', 'mi-inst2', [
+            { docId: 'p2-ae2', filePath: miAe2File, unsaved: false, title: '星河汽车_AE_备选合成_V01_凯文.aep', active: true, activeAtMs: miAe2At, updatedAtMs: miBeat }
+          ], 'p2-ae2', miBeat, { mirror: true });
+          await sleep(360);
+          const stMiPin2 = await qstate();
+          check(stMiPin && stMiPin2.focusMode === 'pinned' && stMiPin2.pinnedDocKey === ae1Key && stMiPin2.focusedDoc && stMiPin2.focusedDoc.docId === 'p2-ae1' &&
+            stMiPin2.openDocs && stMiPin2.openDocs.length === 3,
+            'P2-1 同宿主另一实例写心跳/镜像不覆盖已打开文档，pin 保持不复位',
+            JSON.stringify({ mode: stMiPin2.focusMode, pin: stMiPin2.pinnedDocKey, focus: stMiPin2.focusedDoc && stMiPin2.focusedDoc.docId, n: stMiPin2.openDocs && stMiPin2.openDocs.length }));
+          // 模拟关闭 AE 实例 2：删除其自身实例文件及属于它的旧名镜像；实例 1 文档/pin 不受影响
+          fs.unlinkSync(path.join(statusDir, 'current_engineering_ae.mi-inst2.json'));
+          try { fs.unlinkSync(path.join(statusDir, 'current_engineering_ae.json')); } catch (e) {}
+          const stMiClosed2 = await waitQState(s => s.openDocs && s.openDocs.length === 2 && !s.openDocs.some(d => d.docId === 'p2-ae2') && s.openDocs.some(d => d.docId === 'p2-ae1') &&
+            s.focusMode === 'pinned' && s.focusedDoc && s.focusedDoc.docId === 'p2-ae1', 'P2-1 关闭 AE 实例 2 只移除其文档，实例 1 固定保持', 5000);
+          check(stMiClosed2 && stMiClosed2.focusedDoc.docId === 'p2-ae1' && stMiClosed2.focusMode === 'pinned',
+            'P2-1 关闭一个同宿主实例：仅其文档移除，另一实例文档仍在且 pin 保持不变（不被误判文档关闭）',
+            JSON.stringify({ docs: stMiClosed2.openDocs && stMiClosed2.openDocs.map(d => d.docId), mode: stMiClosed2.focusMode, focus: stMiClosed2.focusedDoc && stMiClosed2.focusedDoc.docId }));
+          // 关闭 AE 实例 1（唯一 AE 文档消失）→ pin 文档真正关闭，复位 follow 并聚焦 C4D
+          fs.unlinkSync(path.join(statusDir, 'current_engineering_ae.mi-inst1.json'));
+          const stMiClosed1 = await waitQState(s => s.openDocs && s.openDocs.length === 1 && s.focusedDoc && s.focusedDoc.docId === 'p2-c4d' && s.focusMode === 'follow' && s.pinnedDocKey === '',
+            'P2-1 固定文档真正关闭后复位 follow', 5000);
+          check(stMiClosed1 && stMiClosed1.focusedDoc.docId === 'p2-c4d' && stMiClosed1.focusMode === 'follow',
+            'P2-1 固定文档真正关闭（实例文件移除）才复位 follow，回退剩余有效宿主',
+            JSON.stringify({ docs: stMiClosed1.openDocs && stMiClosed1.openDocs.map(d => d.docId), mode: stMiClosed1.focusMode }));
         }
 
         /* ---------- 最近产出：扫描 + 台账合并 / 排序去重 / 来源 / 实际打开文件与文件夹 / 缺失置灰 ---------- */

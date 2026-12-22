@@ -1,17 +1,19 @@
 'use strict';
 
-/* 当前打开工程上报状态监听（三端插件写 %APPDATA%\项目规范助手\current_engineering_<host>.json）：
- *  - 每宿主一个文件，避免 AE / C4D / Blender 同时打开时互相覆盖；
- *  - fs.watch（目录）即时响应 + 低频轮询回退（目录晚创建 / 文件被删 / 心跳过期）；
- *  - TTL 内 + 上报路径文件存在才视为有效；多宿主取最近活动；
- *  - 仅当「命中的宿主或路径」变化时通知上层刷新，心跳只更新时间戳不触发重扫。
+/* 当前打开工程上报状态监听（三端插件写 %APPDATA%\项目规范助手\current_engineering_<host>[.<instance>].json）：
+ *  - 新插件每实例一个文件 current_engineering_<host>.<instanceId>.json，避免同宿主多实例互相覆盖；
+ *    同时保留旧固定名 current_engineering_<host>.json 镜像（带 instanceId）供旧桌面端读取；
+ *  - 仍读取旧插件无 instanceId 的固定名文件；优先使用实例文件，忽略同一实例的旧名镜像避免重复；
+ *  - fs.watch（目录）即时响应 + 低频轮询回退（目录晚创建 / 文件被删 / 心跳过期）；TTL 过期清理失效实例文件；
+ *  - TTL 内 + 上报路径文件存在才视为有效；多宿主按真实激活时间取最近，心跳只更新时间戳；
+ *  - 仅当文档集合/激活状态变化时通知上层刷新，心跳不触发重扫。
  */
 
 var fs = require('fs');
 var path = require('path');
 var core = require('./quicknote-core');
 
-var STATUS_FILE_RE = /^current_engineering_(ae|c4d|blender)\.json$/i;
+var STATUS_FILE_RE = /^current_engineering_(ae|c4d|blender)(?:\.([A-Za-z0-9_-]+))?\.json$/i;
 
 function statusDirFor(app, env) {
   var e = env || process.env;
@@ -52,15 +54,16 @@ function createEngineeringStatusWatcher(opts) {
   var lastReadSig = '';
 
   function readEntries() {
-    var out = [];
-    if (!dir) return out;
+    var all = [];
+    if (!dir) return all;
     var names = [];
-    try { names = fsMod.readdirSync(dir); } catch (err) { return out; }
+    try { names = fsMod.readdirSync(dir); } catch (err) { return all; }
     names.sort();
     for (var i = 0; i < names.length; i++) {
       var m = STATUS_FILE_RE.exec(names[i]);
       if (!m) continue;
       var hostFromName = m[1].toLowerCase();
+      var instanceToken = m[2] || '';
       var full = path.join(dir, names[i]);
       var raw = null;
       try { raw = fsMod.readFileSync(full, 'utf8'); } catch (err) { continue; }
@@ -68,9 +71,39 @@ function createEngineeringStatusWatcher(opts) {
       if (!parsed) continue;
       if (parsed.host !== hostFromName) parsed.host = hostFromName;
       parsed.sourceFile = full;
-      out.push(parsed);
+      parsed._instanceFile = !!instanceToken;
+      parsed._fileInstanceToken = instanceToken;
+      all.push(parsed);
+    }
+    // 新插件实例文件优先；旧固定名镜像若带 instanceId 且同实例文件已读到则跳过，避免同一状态重复入聚合
+    var instanceKeys = {};
+    for (var a = 0; a < all.length; a++) {
+      var ea = all[a];
+      if (!ea._instanceFile) continue;
+      var tok = String(ea.instanceId || ea._fileInstanceToken || '').trim();
+      if (tok) instanceKeys[ea.host + '|' + tok] = true;
+    }
+    var out = [];
+    for (var b = 0; b < all.length; b++) {
+      var eb = all[b];
+      if (!eb._instanceFile) {
+        var mirrorOwner = typeof eb.instanceId === 'string' ? eb.instanceId.trim() : '';
+        if (mirrorOwner && instanceKeys[eb.host + '|' + mirrorOwner]) continue;
+      }
+      out.push(eb);
     }
     return out;
+  }
+
+  function cleanupStaleInstanceFiles(list, nowMs) {
+    if (!(ttlMs >= 0)) return;
+    for (var i = 0; i < (list || []).length; i++) {
+      var e = list[i];
+      if (!e || !e._instanceFile || !e.sourceFile) continue;
+      var ts = Number(e.updatedAtMs) || 0;
+      if (!(ts > 0) || nowMs - ts <= ttlMs) continue;
+      try { fsMod.unlinkSync(e.sourceFile); } catch (err) {}
+    }
   }
 
   function effectiveSignature(e) {
@@ -86,6 +119,7 @@ function createEngineeringStatusWatcher(opts) {
     if (closed) return effective;
     entries = readEntries();
     var nowMs = now();
+    cleanupStaleInstanceFiles(entries, nowMs);
     var eff = core.pickEffectiveStatus(entries, {
       nowMs: nowMs,
       ttlMs: ttlMs,
@@ -98,7 +132,13 @@ function createEngineeringStatusWatcher(opts) {
     });
     effective = eff;
     openDocs = docs;
-    var baseSig = effectiveSignature(eff);
+    // docs 协议：聚焦/内容完全由 openDocsSignature（docKey + active + 真实激活时间）决定；
+    // 新协议不再把按心跳排序的 effective host 拼进签名（旧无 docs 插件仍保留 baseSig 以兼容其按心跳切换宿主）。
+    var hasLegacyDoc = false;
+    for (var di = 0; di < docs.length; di++) {
+      if (docs[di] && docs[di]._legacyActiveAt) { hasLegacyDoc = true; break; }
+    }
+    var baseSig = (docs.length && !hasLegacyDoc) ? '' : effectiveSignature(eff);
     var docsSig = core.openDocsSignature(docs);
     var sig = baseSig + (docsSig ? ('||docs||' + docsSig) : '');
     // 记录原始有效集签名，便于测试/调试观察心跳变化（未保存工程含 docId/title/projectPath 身份）

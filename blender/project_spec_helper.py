@@ -44,7 +44,7 @@ _RENDER_BUSY = False
 _RENDER_EXECUTING = False
 _DRAFT_FOLDER_NAME = "00_测试草稿"
 
-# 当前打开工程状态上报（桌面端悬浮球速记面板读取 current_engineering_blender.json）
+# 当前打开工程状态上报（桌面端悬浮球速记面板读取 current_engineering_blender[.<instance>].json）
 _STATUS_LAST_PATH = None
 _STATUS_LAST_SIG = None
 _STATUS_LAST_TS = 0.0
@@ -56,6 +56,9 @@ _STATUS_TIMER_RUNNING = False
 _STATUS_DOC_ID = ""
 _STATUS_DOC_SEQ = 0
 _STATUS_DOC_KEY = None
+# 文档激活时间：仅在活动文档真正切换（docId 变化）或首次激活时更新；心跳只更新 updatedAtMs
+_STATUS_ACTIVE_DOC_ID = ""
+_STATUS_ACTIVE_AT_MS = 0
 # 原生渲染（Ctrl+F12 / Render）自动关联：render_init 记录绑定工程与开始时间，render_complete 仅在完成时登记；
 # render_cancel / 失败不登记。任何异常吞掉，不影响渲染/面板/心跳/保存/备注。
 _NATIVE_RENDER_STATE = None
@@ -70,9 +73,11 @@ def _new_status_doc_id():
 
 
 def _reset_status_doc_identity():
-    global _STATUS_DOC_ID, _STATUS_DOC_KEY
+    global _STATUS_DOC_ID, _STATUS_DOC_KEY, _STATUS_ACTIVE_DOC_ID, _STATUS_ACTIVE_AT_MS
     _STATUS_DOC_ID = ""
     _STATUS_DOC_KEY = None
+    _STATUS_ACTIVE_DOC_ID = ""
+    _STATUS_ACTIVE_AT_MS = 0
 
 
 def _get_status_doc_id(fp):
@@ -116,6 +121,7 @@ def _get_status_project_info(props=None):
 
 def _report_engineering_status(force=False):
     global _STATUS_LAST_PATH, _STATUS_LAST_SIG, _STATUS_LAST_TS, _STATUS_REPORTED
+    global _STATUS_ACTIVE_DOC_ID, _STATUS_ACTIVE_AT_MS
     try:
         fp = bpy.data.filepath or ""
         now = time.time()
@@ -132,6 +138,10 @@ def _report_engineering_status(force=False):
         if (not force) and _STATUS_REPORTED and sig == _STATUS_LAST_SIG and (now - _STATUS_LAST_TS) < _STATUS_HEARTBEAT_SEC:
             return
         now_ms = int(now * 1000)
+        if not _STATUS_ACTIVE_AT_MS or _STATUS_ACTIVE_DOC_ID != doc_id:
+            _STATUS_ACTIVE_DOC_ID = doc_id
+            _STATUS_ACTIVE_AT_MS = now_ms
+        active_at_ms = _STATUS_ACTIVE_AT_MS
         doc_title = os.path.basename(os.path.normpath(fp)) if fp else title
         # Blender 单实例单文档：保留旧顶层字段，追加单元素 docs/activeDocId/activeAtMs 与桌面端聚合协议一致
         docs = [{
@@ -143,7 +153,7 @@ def _report_engineering_status(force=False):
             "projectName": proj_name,
             "active": True,
             "updatedAtMs": now_ms,
-            "activeAtMs": now_ms,
+            "activeAtMs": active_at_ms,
         }]
         extra_state = {
             "docId": doc_id,
@@ -151,7 +161,7 @@ def _report_engineering_status(force=False):
             "projectName": proj_name,
             "docs": docs,
             "activeDocId": doc_id,
-            "activeAtMs": now_ms,
+            "activeAtMs": active_at_ms,
         }
         if fp:
             core.report_engineering_status("blender", fp, extra_state)
@@ -1944,17 +1954,34 @@ def _native_resolve_output_path(raw, blend_fp=""):
 
 
 def _native_format_ext(scene):
+    """输出格式对应扩展名；视频按 scene.render.ffmpeg.format 映射，未知格式返回空串（绝不默认 .png 猜测）。"""
     mapping = {
         "PNG": ".png", "JPEG": ".jpg", "JPG": ".jpg", "OPEN_EXR": ".exr",
         "OPEN_EXR_MULTILAYER": ".exr", "TIFF": ".tif", "TARGA": ".tga",
         "BMP": ".bmp", "WEBP": ".webp", "AVIF": ".avif",
     }
+    video_mapping = {
+        "MPEG4": ".mp4", "MPEG1": ".mpg", "MPEG2": ".mpeg", "AVI": ".avi",
+        "QUICKTIME": ".mov", "DV": ".dv", "OGG": ".ogv", "MKV": ".mkv",
+        "WEBM": ".webm", "FLV": ".flv",
+    }
     try:
-        iset = getattr(getattr(scene, "render", None), "image_settings", None)
+        r = getattr(scene, "render", None)
+        iset = getattr(r, "image_settings", None)
         fmt = str(getattr(iset, "file_format", "") or "").upper()
-        return mapping.get(fmt, ".png")
+        if fmt.startswith("FFMPEG") or fmt.startswith("AVI_"):
+            ff = getattr(r, "ffmpeg", None)
+            ffmt = str(getattr(ff, "format", "") or "").upper()
+            if ffmt in video_mapping:
+                return video_mapping[ffmt]
+            if fmt in ("AVI_JPEG", "AVI_RAW"):
+                return ".avi"
+            return ""
+        if fmt in mapping:
+            return mapping[fmt]
+        return ""
     except Exception:
-        return ".png"
+        return ""
 
 
 def _native_scene_frame_path(scene, frame, blend_fp=""):
@@ -2162,19 +2189,6 @@ def _native_scan_sequence(dir_path, prefix, suffix, min_mtime_ms):
         return None
 
 
-def _native_is_animation(scene, filepath):
-    try:
-        if "#" in str(filepath or "") or re.search(r"%0?\d*d", str(filepath or "")):
-            return True
-        fs = int(getattr(scene, "frame_start", 1))
-        fe = int(getattr(scene, "frame_end", fs))
-        if fe > fs:
-            return True
-    except Exception:
-        pass
-    return False
-
-
 def _native_build_outputs(scene, state, min_mtime_ms, fresh):
     """根据 render_init 捕获的路径与当前 scene 输出设置，枚举实际存在且新鲜的产出。"""
     produced_list = []
@@ -2259,13 +2273,15 @@ def _native_build_outputs(scene, state, min_mtime_ms, fresh):
                 return produced_list
 
     # 4) 无扩展前缀路径（插件设置的渲染序列前缀如 .../动画_1201_）或动画帧路径推断
+    #    未知/无法映射的输出格式（如 FFMPEG 视频未识别）不按 .png 猜测扫描
     d = os.path.dirname(fp)
     base = os.path.basename(fp)
     if base and "." not in base:
-        if add_seq(d or ".", base, ext_fmt):
-            return produced_list
-        if add_seq(d or ".", base, ""):
-            return produced_list
+        if ext_fmt:
+            if add_seq(d or ".", base, ext_fmt):
+                return produced_list
+            if add_seq(d or ".", base, ""):
+                return produced_list
     for cand in frame_candidates:
         if not os.path.isfile(cand):
             continue
@@ -2275,7 +2291,8 @@ def _native_build_outputs(scene, state, min_mtime_ms, fresh):
             return produced_list
 
     # 5) 没有任何实际产出：已观察 RENDERING->DONE 保留缺失路径；fresh DONE 视为旧队列项不登记
-    if not fresh:
+    #    未知/无法映射输出格式（ext_fmt 为空）显式跳过，不伪造缺失登记
+    if not fresh and ext_fmt:
         prod = core.build_native_file_produced(root, fp, size=0, mtime_ms=now_ms)
         if prod:
             produced_list.append(prod)

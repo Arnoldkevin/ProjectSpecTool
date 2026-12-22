@@ -461,6 +461,76 @@ def run_c4d_tests():
     check("项目重点工程与版本备忘" in memo and "追加一行" in memo and rel_old in memo and "noteUpdatedAt" not in memo,
           "C4D 工程备忘.txt 格式保持且不混入 noteUpdatedAt")
 
+    # P1-1 / P2-1：实例状态文件 + 旧固定名镜像 + activeAtMs 仅在真实激活/切换时更新 + 仅清理本实例
+    c4d_inst = core.get_status_instance_id("c4d")
+    c4d_inst_path = os.path.join(V3_DIR, "current_engineering_c4d.%s.json" % c4d_inst)
+    c4d_other_path = os.path.join(V3_DIR, "current_engineering_c4d.other-inst.json")
+    for p in (status_path, c4d_inst_path, c4d_other_path):
+        try:
+            os.remove(p)
+        except FileNotFoundError:
+            pass
+    doc_holder["doc"] = docA
+    core._STATUS_REPORTED = False
+    core._reset_status_doc_identity()
+    core.report_current_engineering_from_doc(docA, force=True)
+    st_inst = read_json(c4d_inst_path) if os.path.isfile(c4d_inst_path) else {}
+    st_mir = read_json(status_path) if os.path.isfile(status_path) else {}
+    check(os.path.isfile(c4d_inst_path) and os.path.isfile(status_path)
+          and st_inst.get("instanceId") == c4d_inst and st_mir.get("instanceId") == c4d_inst
+          and st_inst.get("filePath") == st_mir.get("filePath") == os.path.join(docA.GetDocumentPath(), docA.GetDocumentName())
+          and isinstance(st_mir.get("updatedAtMs"), (int, float)),
+          "C4D P2-1 写实例状态文件与旧固定名兼容镜像（均带 instanceId，旧字段可读）", (c4d_inst_path, st_mir.get("instanceId")))
+    act0 = st_inst.get("activeAtMs")
+    upd0 = st_inst.get("updatedAtMs")
+    c4d_docs_inst = st_inst.get("docs") or []
+    check(isinstance(act0, (int, float)) and len(c4d_docs_inst) == 1
+          and c4d_docs_inst[0].get("activeAtMs") == act0 and c4d_docs_inst[0].get("active") is True
+          and st_inst.get("activeDocId") == st_inst.get("docId"),
+          "C4D P1-1 顶层 activeAtMs 与活动文档 docs.activeAtMs 一致", st_inst)
+    core._STATUS_LAST_TS -= 9.0
+    core.report_current_engineering_from_doc(docA)
+    st_hb = read_json(c4d_inst_path)
+    check(st_hb.get("updatedAtMs", 0) >= upd0 and st_hb.get("activeAtMs") == act0
+          and (st_hb.get("docs") or [{}])[0].get("updatedAtMs", 0) >= upd0
+          and (st_hb.get("docs") or [{}])[0].get("activeAtMs") == act0,
+          "C4D P1-1 同一活动文档心跳只刷新 updatedAtMs，不改 activeAtMs", st_hb)
+    core._STATUS_LAST_TS -= 9.0
+    core.report_current_engineering_from_doc(docB, force=True)
+    st_sw = read_json(c4d_inst_path)
+    check(st_sw.get("filePath", "").endswith("scene_B.c4d") and isinstance(st_sw.get("activeAtMs"), (int, float))
+          and st_sw.get("activeAtMs", 0) >= act0
+          and [d for d in (st_sw.get("docs") or []) if d.get("filePath", "").endswith("scene_B.c4d")][0].get("activeAtMs", 0) >= act0,
+          "C4D P1-1 真实切换活动文档后更新 activeAtMs", st_sw)
+    act_b = st_sw.get("activeAtMs")
+    core._STATUS_LAST_TS -= 9.0
+    core.report_current_engineering_from_doc(docB)
+    st_hb_b = read_json(c4d_inst_path)
+    check(st_hb_b.get("activeAtMs") == act_b and st_hb_b.get("updatedAtMs", 0) >= st_sw.get("updatedAtMs", 0),
+          "C4D P1-1 切换后心跳保持新 activeAtMs", st_hb_b)
+    # 多实例：另一个实例文件存在；镜像由另一个实例写入时，清理本实例不删它
+    write_json(c4d_other_path, {"instanceId": "other-inst", "host": "c4d", "filePath": "other.c4d", "updatedAtMs": now_ms(), "activeAtMs": now_ms()})
+    write_json(status_path, {"instanceId": "other-inst", "host": "c4d", "filePath": "other.c4d", "updatedAtMs": now_ms(), "activeAtMs": now_ms()})
+    core._STATUS_REPORTED = False
+    core.report_current_engineering_from_doc(docA, force=True)
+    write_json(status_path, {"instanceId": "other-inst", "host": "c4d", "filePath": "other.c4d", "updatedAtMs": now_ms(), "activeAtMs": now_ms()})
+    core.clear_engineering_status("c4d")
+    check(not os.path.isfile(c4d_inst_path) and os.path.isfile(c4d_other_path)
+          and os.path.isfile(status_path) and read_json(status_path).get("instanceId") == "other-inst",
+          "C4D P2-1 停止/清理由本实例只删自己的实例文件，不删其它实例文件与他人镜像")
+    core._STATUS_REPORTED = False
+    core.report_current_engineering_from_doc(docA, force=True)
+    check(os.path.isfile(c4d_inst_path) and read_json(status_path).get("instanceId") == c4d_inst,
+          "C4D P2-1 重新上报恢复自己的实例文件与镜像")
+    core.clear_engineering_status("c4d")
+    check(not os.path.isfile(c4d_inst_path) and not os.path.isfile(status_path) and os.path.isfile(c4d_other_path),
+          "C4D P2-1 镜像归属本实例时清理会同时删除自己的实例文件与旧固定名镜像")
+    try:
+        os.remove(c4d_other_path)
+    except FileNotFoundError:
+        pass
+    core._STATUS_REPORTED = False
+    doc_holder["doc"] = docA
 
 def install_fake_bpy():
     class Dummy:
@@ -728,6 +798,82 @@ def run_blender_tests():
     check("项目重点工程与版本备忘" in memo and "追加一行" in memo and "noteUpdatedAt" not in memo,
           "Blender 工程备忘.txt 格式保持且不混入 noteUpdatedAt")
 
+    # P1-1 / P2-1：Blender 实例状态文件 + 旧固定名镜像 + activeAtMs 仅真实激活/切换更新 + 仅清理本实例
+    bl_inst = core.get_status_instance_id("blender")
+    bl_inst_path = os.path.join(V3_DIR, "current_engineering_blender.%s.json" % bl_inst)
+    bl_other_path = os.path.join(V3_DIR, "current_engineering_blender.other-inst.json")
+    for p in (status_path, bl_inst_path, bl_other_path):
+        try:
+            os.remove(p)
+        except FileNotFoundError:
+            pass
+    bpy.data.filepath = blendA
+    bpy.context.window_manager = None
+    helper._STATUS_REPORTED = False
+    helper._STATUS_ACTIVE_DOC_ID = ""
+    helper._STATUS_ACTIVE_AT_MS = 0
+    helper._reset_status_doc_identity()
+    helper._report_engineering_status(force=True)
+    st_bi = read_json(bl_inst_path) if os.path.isfile(bl_inst_path) else {}
+    st_bm = read_json(status_path) if os.path.isfile(status_path) else {}
+    check(os.path.isfile(bl_inst_path) and os.path.isfile(status_path)
+          and st_bi.get("instanceId") == bl_inst and st_bm.get("instanceId") == bl_inst
+          and st_bi.get("filePath") == st_bm.get("filePath") == blendA
+          and isinstance(st_bm.get("updatedAtMs"), (int, float)),
+          "Blender P2-1 写实例状态文件与旧固定名兼容镜像（均带 instanceId）", (bl_inst_path, st_bm.get("instanceId")))
+    bl_act0 = st_bi.get("activeAtMs")
+    bl_upd0 = st_bi.get("updatedAtMs")
+    bl_docs_i = st_bi.get("docs") or []
+    check(isinstance(bl_act0, (int, float)) and len(bl_docs_i) == 1
+          and bl_docs_i[0].get("activeAtMs") == bl_act0 and bl_docs_i[0].get("active") is True
+          and st_bi.get("activeDocId") == st_bi.get("docId"),
+          "Blender P1-1 顶层 activeAtMs 与 docs.activeAtMs 一致", st_bi)
+    helper._STATUS_LAST_TS -= 9.0
+    helper._report_engineering_status()
+    st_bhb = read_json(bl_inst_path)
+    check(st_bhb.get("updatedAtMs", 0) >= bl_upd0 and st_bhb.get("activeAtMs") == bl_act0
+          and (st_bhb.get("docs") or [{}])[0].get("updatedAtMs", 0) >= bl_upd0
+          and (st_bhb.get("docs") or [{}])[0].get("activeAtMs") == bl_act0,
+          "Blender P1-1 同一活动文档心跳只刷新 updatedAtMs，不改 activeAtMs", st_bhb)
+    # 模拟激活已过去 10 秒：同一文档再次上报仍不得改写 activeAtMs；切到另一文档才更新
+    bl_backdated = now_ms() - 10000
+    helper._STATUS_ACTIVE_AT_MS = bl_backdated
+    helper._STATUS_LAST_TS -= 9.0
+    helper._report_engineering_status()
+    st_bhb2 = read_json(bl_inst_path)
+    check(st_bhb2.get("activeAtMs") == bl_backdated and (st_bhb2.get("docs") or [{}])[0].get("activeAtMs") == bl_backdated,
+          "Blender P1-1 旧 activeAtMs 在心跳/同文档重报中保持不变", st_bhb2)
+    old_act = helper._STATUS_ACTIVE_AT_MS
+    bpy.data.filepath = blendB
+    helper._STATUS_LAST_TS -= 9.0
+    helper._report_engineering_status()
+    st_bsw = read_json(bl_inst_path)
+    check(st_bsw.get("filePath") == blendB and st_bsw.get("activeAtMs", 0) > old_act
+          and (st_bsw.get("docs") or [{}])[0].get("activeAtMs", 0) > old_act,
+          "Blender P1-1 真实切换活动文档更新 activeAtMs", st_bsw)
+    # 多实例：其它实例文件存在；镜像属于其它实例时本实例清理不删
+    write_json(bl_other_path, {"instanceId": "other-inst", "host": "blender", "filePath": blendC, "updatedAtMs": now_ms(), "activeAtMs": now_ms()})
+    helper._STATUS_REPORTED = False
+    helper._report_engineering_status(force=True)
+    write_json(status_path, {"instanceId": "other-inst", "host": "blender", "filePath": blendC, "updatedAtMs": now_ms(), "activeAtMs": now_ms()})
+    core.clear_engineering_status("blender")
+    check(not os.path.isfile(bl_inst_path) and os.path.isfile(bl_other_path)
+          and os.path.isfile(status_path) and read_json(status_path).get("instanceId") == "other-inst",
+          "Blender P2-1 停止/清理由本实例只删自己的实例文件，不删其它实例文件与他人镜像")
+    helper._STATUS_REPORTED = False
+    helper._STATUS_ACTIVE_AT_MS = 0
+    helper._STATUS_ACTIVE_DOC_ID = ""
+    helper._report_engineering_status(force=True)
+    check(os.path.isfile(bl_inst_path) and read_json(status_path).get("instanceId") == bl_inst,
+          "Blender P2-1 重新上报恢复自己的实例文件与镜像")
+    core.clear_engineering_status("blender")
+    check(not os.path.isfile(bl_inst_path) and not os.path.isfile(status_path) and os.path.isfile(bl_other_path),
+          "Blender P2-1 镜像归属本实例时清理会同时删除自己的实例文件与旧固定名镜像")
+    try:
+        os.remove(bl_other_path)
+    except FileNotFoundError:
+        pass
+    helper._STATUS_REPORTED = False
 
 def run_blender_native_render_tests():
     """Blender 原生渲染完成自动关联：render_init 绑定工程/开始时间，render_complete 仅完成登记，取消/旧文件不登记。"""
@@ -910,6 +1056,53 @@ def run_blender_native_render_tests():
     check(pu.get("source") is None and (pu.get("produced") or {}).get("relPath") == "06_EXPORT输出成片/未保存绑定.mp4",
           "Blender 未保存 source=null 且 relPath 归开始项目: %r" % pu)
 
+    # 5b) P3-5 输出格式映射：FFMPEG 视频按 scene.render.ffmpeg.format 映射扩展名；未知格式显式跳过不默认 .png
+    bpy.data.filepath = blend
+    props.project_path = proj
+    sc_fmt = FakeScene(os.path.join(proj, "06_EXPORT输出成片", "x.png"))
+    sc_fmt.render.image_settings = types.SimpleNamespace(file_format="PNG")
+    check(helper._native_format_ext(sc_fmt) == ".png", "Blender 格式映射 PNG -> .png")
+    sc_fmt.render.image_settings = types.SimpleNamespace(file_format="FFMPEG")
+    sc_fmt.render.ffmpeg = types.SimpleNamespace(format="MPEG4")
+    check(helper._native_format_ext(sc_fmt) == ".mp4", "Blender 格式映射 FFMPEG/MPEG4 -> .mp4")
+    sc_fmt.render.ffmpeg = types.SimpleNamespace(format="QUICKTIME")
+    check(helper._native_format_ext(sc_fmt) == ".mov", "Blender 格式映射 FFMPEG/QUICKTIME -> .mov")
+    sc_fmt.render.ffmpeg = types.SimpleNamespace(format="")
+    check(helper._native_format_ext(sc_fmt) == "", "Blender 格式映射 FFMPEG 未知编码 -> 空串不猜 .png")
+    sc_fmt.render.image_settings = types.SimpleNamespace(file_format="UNKNOWN_FMT")
+    check(helper._native_format_ext(sc_fmt) == "", "Blender 格式映射未知格式 -> 空串不猜 .png")
+    sc_fmt.render.image_settings = types.SimpleNamespace()
+    check(helper._native_format_ext(sc_fmt) == "", "Blender 格式映射缺 file_format -> 空串")
+    sc_fmt.render.image_settings = None
+    check(helper._native_format_ext(sc_fmt) == "", "Blender 格式映射缺 image_settings -> 空串")
+    check(not hasattr(helper, "_native_is_animation"), "Blender 未使用死代码 _native_is_animation 已移除")
+
+    # FFMPEG/MPEG4 视频前缀输出：按 .mp4 匹配（不是 .png）
+    vid_dir = os.path.join(proj, "06_EXPORT输出成片", "原生视频")
+    vid_prefix = os.path.join(vid_dir, "输出视频_")
+    sc_v = FakeScene(vid_prefix, frame_start=1, frame_end=2, frame_current=1)
+    sc_v.render.image_settings = types.SimpleNamespace(file_format="FFMPEG")
+    sc_v.render.ffmpeg = types.SimpleNamespace(format="MPEG4")
+    helper._on_render_init(sc_v)
+    touch(os.path.join(vid_dir, "输出视频_0001.mp4"), b"video-chunk", time.time())
+    helper._on_render_complete(sc_v)
+    evs = ledger_events(proj)
+    pv = (evs[-1] if evs else {}).get("produced") or {}
+    check(len(evs) == 7 and pv.get("kind") == "sequence" and pv.get("prefix") == "输出视频_" and pv.get("ext") == "mp4"
+          and pv.get("frameCount") == 1, "Blender FFMPEG 视频前缀按 .mp4 登记不误用 .png: %r" % pv)
+
+    # 未知格式前缀输出：即使同名前缀存在 .png 也不猜测登记
+    unk_dir = os.path.join(proj, "06_EXPORT输出成片", "未知格式")
+    unk_prefix = os.path.join(unk_dir, "未知_")
+    sc_unk = FakeScene(unk_prefix, frame_start=1, frame_end=2, frame_current=1)
+    sc_unk.render.image_settings = types.SimpleNamespace(file_format="UNKNOWN_FMT")
+    helper._on_render_init(sc_unk)
+    touch(os.path.join(unk_dir, "未知_0001.png"), b"should-not-match", time.time())
+    helper._on_render_complete(sc_unk)
+    evs = ledger_events(proj)
+    check(len(evs) == 7 and evs[-1].get("action") == "blender_render" and (evs[-1].get("produced") or {}).get("prefix") == "输出视频_",
+          "Blender 未知格式不按 .png 猜测登记: %r" % evs[-1:])
+
     # 6) 异常隔离：坏 scene / 空 scene 不抛异常、不改台账；handler 仍注册可用
     raw_before = ledger_raw(proj)
     class BadScene:
@@ -929,7 +1122,7 @@ def run_blender_native_render_tests():
     helper._on_render_init(sc_ok)
     touch(out_after, b"ok")
     helper._on_render_complete(sc_ok)
-    check(len(ledger_events(proj)) == 7, "Blender 异常后后续原生渲染仍正常登记")
+    check(len(ledger_events(proj)) == 8, "Blender 异常后后续原生渲染仍正常登记")
 
     # 7) unregister 移除渲染 handler 并清理状态
     helper.unregister()

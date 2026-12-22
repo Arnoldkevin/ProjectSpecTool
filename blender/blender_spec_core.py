@@ -126,19 +126,77 @@ def current_config_signature():
 
 # ------------------------------------------------------------------
 # 当前打开工程上报（供桌面端悬浮球速记面板识别「当前打开」）
-# 每宿主一个文件：current_engineering_<host>.json；写到与配置相同的目录
-# （优先 %APPDATA%\项目规范助手，v3 未装时回退旧工具目录）。
+# 新协议每实例一个文件：current_engineering_<host>.<instanceId>.json（避免同宿主多实例互相覆盖），
+# 同时写旧固定名 current_engineering_<host>.json 兼容镜像（带 instanceId，旧桌面端可读）；
+# 写到与配置相同的目录（优先 %APPDATA%\项目规范助手，v3 未装时回退旧工具目录）。
 # ------------------------------------------------------------------
 def get_status_dir():
     cfg_path = get_global_cfg_path()
     return os.path.dirname(cfg_path) if cfg_path else ""
 
 
+_STATUS_INSTANCE_IDS = {}
+
+
 def get_status_file_path(host):
+    """旧固定名状态文件路径（兼容旧桌面端/旧插件读取）。"""
     d = get_status_dir()
     if not d:
         return ""
     return os.path.join(d, "current_engineering_%s.json" % host)
+
+
+def get_status_instance_id(host):
+    key = str(host or "")
+    inst = _STATUS_INSTANCE_IDS.get(key)
+    if not inst:
+        inst = "%s-%d-%x" % (key, os.getpid(), int(time.time() * 1000) & 0xffffffff)
+        _STATUS_INSTANCE_IDS[key] = inst
+    return inst
+
+
+def get_status_instance_file_path(host):
+    """当前宿主实例独立状态文件路径：current_engineering_<host>.<instanceId>.json。"""
+    d = get_status_dir()
+    if not d:
+        return ""
+    return os.path.join(d, "current_engineering_%s.%s.json" % (host, get_status_instance_id(host)))
+
+
+def _write_status_with_mirror(host, payload):
+    payload = dict(payload)
+    payload["instanceId"] = get_status_instance_id(host)
+    ok_instance = _write_status_payload(get_status_instance_file_path(host), payload)
+    ok_legacy = _write_status_payload(get_status_file_path(host), payload)
+    return bool(ok_instance or ok_legacy)
+
+
+def _status_file_instance_owner(path):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            obj = json.load(f)
+        if isinstance(obj, dict):
+            return str(obj.get("instanceId") or "")
+    except Exception:
+        pass
+    return ""
+
+
+def _clear_own_status_files(host):
+    """只清理本实例文件；旧固定名镜像仅当其中 instanceId 属于本实例时才删除。"""
+    own_path = get_status_instance_file_path(host)
+    try:
+        if own_path and os.path.isfile(own_path):
+            os.remove(own_path)
+    except Exception:
+        pass
+    legacy_path = get_status_file_path(host)
+    try:
+        if legacy_path and os.path.isfile(legacy_path):
+            if _status_file_instance_owner(legacy_path) == get_status_instance_id(host):
+                os.remove(legacy_path)
+    except Exception:
+        pass
 
 
 def _write_status_payload(path, payload):
@@ -184,7 +242,7 @@ def report_unsaved_engineering_status(host, title="", project_path="", project_n
             payload["activeDocId"] = extra.get("activeDocId")
         if extra.get("activeAtMs") is not None:
             payload["activeAtMs"] = extra.get("activeAtMs")
-    return _write_status_payload(path, payload)
+    return _write_status_with_mirror(host, payload)
 
 
 def report_engineering_status(host, file_path, extra=None):
@@ -206,11 +264,7 @@ def report_engineering_status(host, file_path, extra=None):
         )
     try:
         if not file_path:
-            try:
-                if os.path.isfile(path):
-                    os.remove(path)
-            except Exception:
-                pass
+            _clear_own_status_files(host)
             return True
         now = datetime.datetime.now()
         payload = {
@@ -229,7 +283,7 @@ def report_engineering_status(host, file_path, extra=None):
             payload["activeDocId"] = extra.get("activeDocId")
         if extra.get("activeAtMs") is not None:
             payload["activeAtMs"] = extra.get("activeAtMs")
-        return _write_status_payload(path, payload)
+        return _write_status_with_mirror(host, payload)
     except Exception:
         return False
 

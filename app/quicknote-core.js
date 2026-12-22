@@ -119,7 +119,7 @@ function _baseOpenDocFromStatus(base) {
     projectName: base.projectName || '',
     active: true,
     updatedAtMs: Number(base.updatedAtMs) || 0,
-    activeAtMs: Number(base.updatedAtMs) || 0
+    activeAtMs: parseTimestampMs(base.activeAtMs) || 0
   };
 }
 
@@ -139,10 +139,9 @@ function _parseOpenDocItem(item, fallbackHost, defaults) {
   if (item.updatedAtMs != null && item.updatedAtMs !== '') updatedAtMs = parseTimestampMs(item.updatedAtMs);
   if (!updatedAtMs && item.updatedAt != null) updatedAtMs = parseTimestampMs(item.updatedAt);
   if (!updatedAtMs && defaults) updatedAtMs = Number(defaults.updatedAtMs) || 0;
-  var activeAtMs = parseTimestampMs(item.activeAtMs);
-  if (!activeAtMs && defaults) activeAtMs = Number(defaults.activeAtMs) || 0;
+  // 激活时间只取显式 activeAtMs；不得用心跳 updatedAtMs 兜底（否则每次心跳都会改变聚焦排序）
+  var activeAtMs = parseTimestampMs(item.activeAtMs) || 0;
   var active = _isTruthyFlag(item.active);
-  if (active && !activeAtMs) activeAtMs = updatedAtMs;
   return {
     host: host,
     hostLabel: hostLabel(host),
@@ -160,16 +159,24 @@ function _parseOpenDocItem(item, fallbackHost, defaults) {
 
 function _normalizeStatusDocs(obj, host, base) {
   var docs = [];
+  var hasDocsField = Object.prototype.hasOwnProperty.call(obj, 'docs');
   var topUpdatedAtMs = Number(base.updatedAtMs) || 0;
   var topActiveAtMs = parseTimestampMs(obj.activeAtMs) || 0;
   var activeDocId = typeof obj.activeDocId === 'string' ? obj.activeDocId.trim() : '';
   if (Array.isArray(obj.docs)) {
     for (var i = 0; i < obj.docs.length; i++) {
-      var d = _parseOpenDocItem(obj.docs[i], host, { updatedAtMs: topUpdatedAtMs, activeAtMs: topActiveAtMs });
+      var d = _parseOpenDocItem(obj.docs[i], host, { updatedAtMs: topUpdatedAtMs });
       if (d) docs.push(d);
     }
   }
   var topDoc = _baseOpenDocFromStatus(base);
+  // 仅兼容旧插件（状态里完全没有 docs 字段且无 activeAtMs）：旧插件只有 updatedAtMs 能表达「最近上报/打开」。
+  // 新 docs 协议绝不把心跳 updatedAtMs 折进 activeAtMs。
+  if (!hasDocsField && topActiveAtMs <= 0) {
+    topDoc.activeAtMs = topUpdatedAtMs;
+    topDoc._legacyActiveAt = true;
+    base._legacyActiveAtFallback = true;
+  }
   var topIdx = -1;
   for (var j = 0; j < docs.length; j++) {
     if (topDoc.docId && docs[j].docId === topDoc.docId) { topIdx = j; break; }
@@ -198,12 +205,17 @@ function _normalizeStatusDocs(obj, host, base) {
   if (chosen < 0) chosen = topIdx;
   for (var m = 0; m < docs.length; m++) {
     docs[m].active = (m === chosen);
-    if (m === chosen) {
-      docs[m].activeAtMs = Math.max(docs[m].activeAtMs || 0, topActiveAtMs || 0, topUpdatedAtMs, docs[m].updatedAtMs || 0);
+  }
+  if (chosen >= 0) {
+    // 顶层 activeAtMs 是活动文档的激活时间（显式）；仅在显式存在时补齐/更新选中文档
+    if (topActiveAtMs > 0 && topActiveAtMs > (docs[chosen].activeAtMs || 0) &&
+        (chosen === topIdx || (topDoc.docId && docs[chosen].docId === topDoc.docId))) {
+      docs[chosen].activeAtMs = topActiveAtMs;
     }
+    if (docs[chosen]._legacyActiveAt) base._legacyActiveAtFallback = true;
   }
   base.activeDocId = docs[chosen].docId || activeDocId || '';
-  base.activeAtMs = docs[chosen].activeAtMs || topActiveAtMs || topUpdatedAtMs;
+  base.activeAtMs = docs[chosen].activeAtMs || topActiveAtMs || 0;
   base.docs = docs;
   return base;
 }
@@ -242,6 +254,7 @@ function parseStatusRaw(raw, fallbackHost) {
       projectName: projectName,
       docId: docId,
       updatedAtMs: updatedAtMs,
+      activeAtMs: parseTimestampMs(obj.activeAtMs) || 0,
       updatedAtRaw: obj.updatedAt != null ? String(obj.updatedAt) : String(updatedAtMs)
     };
   } else {
@@ -255,14 +268,42 @@ function parseStatusRaw(raw, fallbackHost) {
       projectName: projectName,
       docId: docId,
       updatedAtMs: updatedAtMs,
+      activeAtMs: parseTimestampMs(obj.activeAtMs) || 0,
       updatedAtRaw: obj.updatedAt != null ? String(obj.updatedAt) : String(updatedAtMs)
     };
   }
+  // 实例标识（新插件实例文件 / 带 instanceId 的旧名镜像）：供监听端去重与诊断
+  parsed.instanceId = typeof obj.instanceId === 'string' ? obj.instanceId.trim() : '';
   // 兼容旧插件（无 docs）：单文档合成，桌面端多开聚合统一走 docs 协议
   return _normalizeStatusDocs(obj, host, parsed);
 }
 
-/* 从各宿主状态条目里取「仍有效（TTL 内 + 已保存文件存在 / 未保存新工程依赖心跳）」且最近活动的一条。 */
+/* 条目真实激活时间：显式 activeAtMs / 激活文档 activeAtMs；仅旧协议（无 docs 无 activeAtMs）回退心跳 updatedAtMs。 */
+function _entryActivationMs(e, updatedAtMs) {
+  var topActive = parseTimestampMs(e.activeAtMs) || 0;
+  if (topActive > 0) return topActive;
+  if (Array.isArray(e.docs) && e.docs.length) {
+    var activeDocId = typeof e.activeDocId === 'string' ? e.activeDocId.trim() : '';
+    var fallback = 0;
+    for (var i = 0; i < e.docs.length; i++) {
+      var d = e.docs[i];
+      if (!d || typeof d !== 'object') continue;
+      var isActive = activeDocId ? (String(d.docId || '').trim() === activeDocId) : _isTruthyFlag(d.active);
+      if (!isActive) continue;
+      var at = parseTimestampMs(d.activeAtMs) || 0;
+      if (at > 0 && !_isTruthyFlag(d._legacyActiveAt)) return at;
+      if (_isTruthyFlag(d._legacyActiveAt)) fallback = Math.max(fallback, parseTimestampMs(d.updatedAtMs) || updatedAtMs);
+    }
+    if (fallback > 0) return fallback;
+    if (_isTruthyFlag(e._legacyActiveAtFallback)) return updatedAtMs;
+    return 0;
+  }
+  if (_isTruthyFlag(e._legacyActiveAtFallback)) return updatedAtMs;
+  return 0;
+}
+
+/* 从各宿主状态条目里取「仍有效（TTL 内 + 已保存文件存在 / 未保存新工程依赖心跳）」且最近激活的一条。
+ * 排序按真实激活时间（不按心跳 updatedAtMs），同一批心跳不会造成有效宿主翻转。 */
 function pickEffectiveStatus(entries, opts) {
   var o = opts || {};
   var nowMs = o.nowMs == null ? Date.now() : Number(o.nowMs);
@@ -284,6 +325,7 @@ function pickEffectiveStatus(entries, opts) {
       try { exists = !!fileExists(e.filePath); } catch (err) { exists = false; }
       if (!exists) continue;
     }
+    var activeAtMs = _entryActivationMs(e, ts);
     if (isUnsaved) {
       valid.push({
         host: e.host,
@@ -295,7 +337,8 @@ function pickEffectiveStatus(entries, opts) {
         projectName: e.projectName || '',
         docId: e.docId || '',
         updatedAt: e.updatedAt,
-        updatedAtMs: ts
+        updatedAtMs: ts,
+        activeAtMs: activeAtMs
       });
     } else {
       valid.push({
@@ -308,15 +351,17 @@ function pickEffectiveStatus(entries, opts) {
         projectName: e.projectName || '',
         docId: e.docId || '',
         updatedAt: e.updatedAt,
-        updatedAtMs: ts
+        updatedAtMs: ts,
+        activeAtMs: activeAtMs
       });
     }
   }
   valid.sort(function (a, b) {
-    if (b.updatedAtMs !== a.updatedAtMs) return b.updatedAtMs - a.updatedAtMs;
+    if (b.activeAtMs !== a.activeAtMs) return b.activeAtMs - a.activeAtMs;
     var ha = HOST_ORDER[a.host] == null ? 99 : HOST_ORDER[a.host];
     var hb = HOST_ORDER[b.host] == null ? 99 : HOST_ORDER[b.host];
-    return ha - hb;
+    if (ha !== hb) return ha - hb;
+    return String(openDocKey(a)).localeCompare(String(openDocKey(b)));
   });
   return valid[0] || null;
 }
@@ -367,8 +412,13 @@ function collectOpenDocs(entries, opts) {
       }
       var updatedAtMs = (d.updatedAtMs != null && parseTimestampMs(d.updatedAtMs)) || entryTs;
       var active = _isTruthyFlag(d.active);
-      var activeAtMs = parseTimestampMs(d.activeAtMs);
-      if (!activeAtMs && active) activeAtMs = Math.max(updatedAtMs, entryTs);
+      var activeAtMs = parseTimestampMs(d.activeAtMs) || 0;
+      var legacyActive = _isTruthyFlag(d._legacyActiveAt);
+      // 旧插件（无 activeAtMs）兼容：心跳代表其活动时间；新 docs 协议心跳绝不出现在 activeAtMs
+      if (!activeAtMs && (legacyActive || _isTruthyFlag(e._legacyActiveAtFallback))) {
+        activeAtMs = Math.max(updatedAtMs, entryTs);
+        legacyActive = true;
+      }
       var doc = {
         host: host,
         hostLabel: hostLabel(host),
@@ -381,7 +431,8 @@ function collectOpenDocs(entries, opts) {
         projectName: d.projectName || '',
         active: active,
         updatedAtMs: updatedAtMs,
-        activeAtMs: activeAtMs || 0
+        activeAtMs: activeAtMs || 0,
+        _legacyActiveAt: legacyActive
       };
       doc.docKey = openDocKey(doc);
       var prev = byKey[doc.docKey];
@@ -390,9 +441,11 @@ function collectOpenDocs(entries, opts) {
       } else {
         var keepDoc = (doc.updatedAtMs > prev.updatedAtMs || (doc.updatedAtMs === prev.updatedAtMs && doc.active && !prev.active)) ? doc : prev;
         var dropDoc = keepDoc === doc ? prev : doc;
+        var bothLegacyActive = !!prev._legacyActiveAt && !!doc._legacyActiveAt;
         keepDoc.active = !!(prev.active || doc.active);
         keepDoc.activeAtMs = Math.max(prev.activeAtMs || 0, doc.activeAtMs || 0);
         keepDoc.updatedAtMs = Math.max(prev.updatedAtMs || 0, doc.updatedAtMs || 0);
+        keepDoc._legacyActiveAt = bothLegacyActive;
         if (!keepDoc.projectPath && dropDoc.projectPath) keepDoc.projectPath = dropDoc.projectPath;
         if (!keepDoc.projectName && dropDoc.projectName) keepDoc.projectName = dropDoc.projectName;
         byKey[doc.docKey] = keepDoc;
@@ -406,7 +459,6 @@ function collectOpenDocs(entries, opts) {
   out.sort(function (a, b) {
     if (a.active !== b.active) return a.active ? -1 : 1;
     if (b.activeAtMs !== a.activeAtMs) return b.activeAtMs - a.activeAtMs;
-    if (b.updatedAtMs !== a.updatedAtMs) return b.updatedAtMs - a.updatedAtMs;
     var ha = HOST_ORDER[a.host] == null ? 99 : HOST_ORDER[a.host];
     var hb = HOST_ORDER[b.host] == null ? 99 : HOST_ORDER[b.host];
     if (ha !== hb) return ha - hb;
@@ -439,13 +491,11 @@ function pickFocusedDoc(openDocs, opts) {
       if ((c.activeAtMs || 0) > (best.activeAtMs || 0)) best = c;
       continue;
     }
-    if ((c.updatedAtMs || 0) !== (best.updatedAtMs || 0)) {
-      if ((c.updatedAtMs || 0) > (best.updatedAtMs || 0)) best = c;
-      continue;
-    }
+    // 激活时间相同：固定按宿主顺序 + docKey 排序，不使用心跳 updatedAtMs（避免心跳互换焦点）
     var hc = HOST_ORDER[c.host] == null ? 99 : HOST_ORDER[c.host];
     var hb = HOST_ORDER[best.host] == null ? 99 : HOST_ORDER[best.host];
-    if (hc < hb) best = c;
+    if (hc !== hb) { if (hc < hb) best = c; continue; }
+    if (String(openDocKey(c)).localeCompare(String(openDocKey(best))) < 0) best = c;
   }
   return best || null;
 }
@@ -457,9 +507,12 @@ function openDocsSignature(openDocs) {
   for (var i = 0; i < docs.length; i++) {
     var d = docs[i];
     if (!d) continue;
+    var activeAtSig = '';
+    if (!_isTruthyFlag(d._legacyActiveAt) && d.activeAtMs) activeAtSig = String(Math.round(Number(d.activeAtMs) || 0));
     parts.push([
       openDocKey(d),
       d.active ? '1' : '0',
+      activeAtSig,
       _isTruthyFlag(d.unsaved) ? '1' : '0',
       normPathKey(d.filePath || ''),
       d.title || '',
