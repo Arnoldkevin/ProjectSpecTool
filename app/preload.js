@@ -8,6 +8,10 @@ const { contextBridge, ipcRenderer, clipboard } = require('electron');
 contextBridge.exposeInMainWorld('api', {
   writeClipboard: (text) => clipboard.writeText(text),
   getState: () => ipcRenderer.invoke('app:getState'),
+  getRecentOutputs: (opts) => ipcRenderer.invoke('app:getRecentOutputs', opts || {}),
+  onRecentOutputsUpdated: (cb) => {
+    ipcRenderer.on('recentOutputs:updated', (_e, val) => cb(val));
+  },
   watchNotesProjects: (paths) => ipcRenderer.invoke('app:watchNotesProjects', paths),
   onNotesChanged: (cb) => {
     ipcRenderer.on('notes:changed', (_e, val) => cb(val));
@@ -18,6 +22,8 @@ contextBridge.exposeInMainWorld('api', {
   getProjectDetail: (projectPath) => ipcRenderer.invoke('app:getProjectDetail', projectPath),
   openFile: (filePath) => ipcRenderer.invoke('app:openFile', filePath),
   openFolder: (folderPath) => ipcRenderer.invoke('app:openFolder', folderPath),
+  openRecentOutput: (payload) => ipcRenderer.invoke('app:openRecentOutput', payload || {}),
+  openRecentOutputFolder: (payload) => ipcRenderer.invoke('app:openRecentOutputFolder', payload || {}),
   showInFolder: (filePath) => ipcRenderer.invoke('app:showInFolder', filePath),
   revealConfig: () => ipcRenderer.invoke('app:revealConfig'),
   chooseProjectsRoot: () => ipcRenderer.invoke('app:chooseProjectsRoot'),
@@ -32,6 +38,8 @@ contextBridge.exposeInMainWorld('api', {
   createProject: (payload) => ipcRenderer.invoke('app:createProject', payload || {}),
   setInspectorWidth: (width) => ipcRenderer.invoke('app:setInspectorWidth', width),
   setWallGroupMode: (mode) => ipcRenderer.invoke('app:setWallGroupMode', mode),
+  setWallMode: (mode) => ipcRenderer.invoke('app:setWallMode', mode),
+  setRecentView: (view) => ipcRenderer.invoke('app:setRecentView', view),
   setWallCollapsedMonths: (months) => ipcRenderer.invoke('app:setWallCollapsedMonths', months),
   setSettingsSection: (section) => ipcRenderer.invoke('app:setSettingsSection', section),
   setAppearance: (payload) => ipcRenderer.invoke('app:setAppearance', payload),

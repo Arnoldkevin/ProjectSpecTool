@@ -227,7 +227,12 @@ var S = {
   /* RC38：切分区/重新进入设置时强制回顶；同分区子操作重绘保留滚动位置。 */
   settingsForceTop: false,
   resetConfirm: false,
-  wallMode: 'list',
+  wallMode: 'cards',
+  recentView: 'changes',
+  recentOutType: 'all',
+  recentOutputs: { rows: [], loading: false, loaded: false, partial: false, scanning: false, generatedAt: 0, seq: 0, root: '', error: '' },
+  recentOutsLoadSeq: 0,
+  recentOutKeepScroll: null,
   wallGroup: 'time',
   wallCollapsed: [],
   detailView: 'eng',
@@ -255,7 +260,7 @@ var S = {
   recentMark: 'all',
   ui: Object.assign({}, UI_DEFAULTS),
   appearance: { fontScale:'standard', density:'standard' },
-  query: { recent:'', all:'', detail:'' },
+  query: { recent:'', all:'', detail:'', out:'' },
   focusQ: null,
   focusKey: null,
   scrollSel: false,
@@ -729,6 +734,244 @@ function recentRowHtml(it){
     '<span class="rtime" title="' + esc(titleTime(it.mtime, it.modified)) + '">' + esc(displayTime(it.time, it.modified, it.mtime)) + '</span>' +
   '</div>';
 }
+/* =====================================================================
+   RC39 Step 4：最近改动页「最近改动 | 最近产出」视图切换 + 跨项目最近产出
+   - 数据来自主进程跨项目汇总索引（window.api.getRecentOutputs / onRecentOutputsUpdated）：
+     先返回已确认台账快照（partial），后台异步扫描全部项目后推送完整结果；
+   - 产出视图只列产出（视频 / 图片 / 音频 / 序列帧 / 其他文件），不含工程文件与改动；
+   - 行操作：打开文件 / 打开文件夹（IPC 校验项目内或台账已确认外部路径）、跳转到项目详情产出页签；
+     缺失文件保留并置灰提示，禁用打开操作；
+   - 分组 / 折叠复用全站时间分组（timeGroupMode / wallCollapsedMonths），搜索与类型筛选与「最近改动」独立。
+   ===================================================================== */
+var RECENT_OUT_TYPE_DEFS = [
+  { key:'all', label:'全部', icon:'file' },
+  { key:'video', label:'视频', icon:'film' },
+  { key:'image', label:'图片', icon:'image' },
+  { key:'audio', label:'音频', icon:'audio' },
+  { key:'sequence', label:'序列帧', icon:'film' },
+  { key:'other', label:'其他', icon:'file' }
+];
+function recentOutTypeKey(r){
+  var t = r && r.typeKey;
+  return (t === 'video' || t === 'image' || t === 'audio' || t === 'sequence') ? t : 'other';
+}
+function recentOutTypeDef(key){
+  for (var i = 0; i < RECENT_OUT_TYPE_DEFS.length; i++) if (RECENT_OUT_TYPE_DEFS[i].key === key) return RECENT_OUT_TYPE_DEFS[i];
+  return RECENT_OUT_TYPE_DEFS[RECENT_OUT_TYPE_DEFS.length - 1];
+}
+function recentOutTypeLabel(r){
+  if (r && r.typeLabel) return String(r.typeLabel);
+  var k = recentOutTypeKey(r);
+  return k === 'other' ? '文件' : recentOutTypeDef(k).label;
+}
+function recentOutTypeIcon(r){
+  var k = recentOutTypeKey(r);
+  if (k === 'video' || k === 'sequence') return 'film';
+  if (k === 'image') return 'image';
+  if (k === 'audio') return 'audio';
+  return 'file';
+}
+function recentOutCounts(){
+  var rows = (S.recentOutputs && S.recentOutputs.rows) || [];
+  var c = { all: rows.length, video: 0, image: 0, audio: 0, sequence: 0, other: 0 };
+  rows.forEach(function(r){ c[recentOutTypeKey(r)]++; });
+  return c;
+}
+function recentOutputRowByKey(key){
+  var rows = (S.recentOutputs && S.recentOutputs.rows) || [];
+  for (var i = 0; i < rows.length; i++) if (rows[i].key === key) return rows[i];
+  return null;
+}
+function recentOutputsVisible(){
+  var rows = (S.recentOutputs && S.recentOutputs.rows) || [];
+  var type = S.recentOutType || 'all';
+  var q = String(S.query.out || '').trim().toLowerCase();
+  return rows.filter(function(r){
+    if (type !== 'all' && recentOutTypeKey(r) !== type) return false;
+    if (!q) return true;
+    var hay = [r.fileName, r.name, r.fullPath, r.relPath, r.sourceLabel, r.sourceHostLabel, r.note,
+      r.projId, r.projName, r.projClient, r.projFullName, r.typeLabel, r.status, outStatusBadgeLabel(r),
+      r.actionLabel, r.host, r.missing ? '已不存在 缺失' : '', r.outsideProject ? '项目外 外部' : '',
+      recentOutTypeLabel(r)].join(' ').toLowerCase();
+    return hay.indexOf(q) >= 0;
+  });
+}
+function recentOutputsStatusText(){
+  var o = S.recentOutputs || {};
+  if (o.partial) return ['正在补全扫描'];
+  if (o.scanning) return ['后台刷新中'];
+  return [];
+}
+function recentOutputRowHtml(r){
+  var missing = !!r.missing || r.exists === false;
+  var outside = !!r.outsideProject;
+  var statusText = outStatusBadgeLabel(r);
+  var typeKey = recentOutTypeKey(r);
+  var tags = '<span class="rout-tag rout-tag-type">' + esc(recentOutTypeLabel(r)) + '</span>';
+  if (r.kind === 'sequence') {
+    var n = Number(r.frameCount) || 0;
+    tags += '<span class="rout-tag">' + esc(n > 0 ? '序列 ' + n + ' 帧' : '序列') + '</span>';
+  }
+  if (statusText) tags += '<span class="rout-tag rout-tag-status">' + esc(statusText) + '</span>';
+  if (outside) tags += '<span class="rout-tag rout-tag-ext" title="台账已确认登记的项目外产出">项目外</span>';
+  if (missing) tags += '<span class="rout-tag rout-tag-miss">' + ic('alert', 11) + '已不存在</span>';
+  var projTxt = [r.projId, r.projName].filter(Boolean).join(' ');
+  var meta = '<div class="rout-meta">' +
+    (r.projId ? '<button class="rout-proj" type="button" data-proj="' + esc(r.projId) + '" title="进入项目详情：' + esc(projTxt) + '">' +
+      projectMarkHtml({ id: r.projId, name: r.projName, client: r.projClient }, 'rout-proj-mark') +
+      '<span class="rout-proj-txt"><b>' + esc(r.projId) + '</b>' + (r.projName ? '<span>' + esc(r.projName) + '</span>' : '') + '</span>' + ic('chevronRight', 11) + '</button>' : '') +
+    (r.sourceLabel ? '<span class="rout-src" title="来源：' + esc(r.sourceLabel) + '">' + ic('file', 11) + '<span>' + esc(r.sourceLabel) + '</span></span>' : '') +
+    (r.actionLabel ? '<span class="rout-src" title="' + esc(r.actionLabel) + '">' + esc(r.actionLabel) + '</span>' : '') +
+    (r.note ? '<span class="rout-note" title="' + esc(noteTitle(r.note)) + '">' + esc(notePreview(r.note).split('\n')[0]) + '</span>' : '') +
+  '</div>';
+  var fullPath = String(r.fullPath || '');
+  var relPath = String(r.relPath || '');
+  var subParts = [];
+  if (r.sizeLabel) subParts.push(r.sizeLabel);
+  if (missing) subParts.push('文件已不存在');
+  var subList = subParts.concat([missing ? '' : (relPath || fullPath)]).filter(Boolean);
+  var timeLabel = displayTime('', r.mtimeLabel || '', r.mtimeMs);
+  var dis = missing ? ' disabled' : '';
+  var keyEsc = esc(r.key);
+  var acts = '<div class="rout-acts">' +
+    '<button class="btn sm rout-btn" type="button" data-act="open-recent-output" data-focus-key="recent-out-open-' + keyEsc + '"' + dis + ' title="打开产出文件">' + ic('external', 13) + '打开文件</button>' +
+    '<button class="btn sm rout-btn" type="button" data-act="open-recent-output-folder" data-focus-key="recent-out-folder-' + keyEsc + '"' + dis + ' title="打开产出所在文件夹">' + ic('folderOpen', 13) + '打开文件夹</button>' +
+    '<button class="btn sm rout-btn" type="button" data-act="jump-recent-output" data-rproj="' + esc(r.projId) + '" data-out-key="' + esc(r.outputKey || '') + '" data-out-full="' + esc(fullPath) + '" data-focus-key="recent-out-jump-' + keyEsc + '" title="跳转到项目详情「产出」页签并选中该产出"' + (r.projId ? '' : ' disabled') + '>' + ic('arrowUpRight', 13) + '项目产出</button>' +
+  '</div>';
+  return '<div class="recent-out-row' + (missing ? ' is-missing' : '') + (outside ? ' is-external' : '') + '" data-out-key="' + keyEsc + '" data-proj="' + esc(r.projId) + '">' +
+    '<span class="rout-ic rout-ic-' + esc(typeKey) + '" aria-hidden="true">' + ic(recentOutTypeIcon(r), 16) + '</span>' +
+    '<div class="rout-main">' +
+      '<div class="rout-line"><span class="rout-name" title="' + esc(fullPath || r.fileName) + '">' + esc(r.fileName) + '</span>' + tags + '</div>' +
+      meta +
+    '</div>' +
+    '<div class="rout-side"><span class="rout-time" title="' + esc(titleTime(r.mtimeMs, r.mtimeLabel)) + '">' + esc(timeLabel || '—') + '</span>' +
+      '<span class="rout-sub" title="' + esc(subList.join(' · ')) + '">' + esc(subList.join(' · ')) + '</span></div>' +
+    acts +
+  '</div>';
+}
+function recentOutputsEmptyHtml(hasRows){
+  var q = String(S.query.out || '').trim();
+  if (!hasRows) {
+    if (S.recentOutputs && S.recentOutputs.error) {
+      return emptyState('读取最近产出失败', S.recentOutputs.error, 'alert',
+        '<button class="btn sm" type="button" data-act="recent-outs-retry" data-focus-key="recent-outs-retry">' + ic('refresh', 13) + '重试</button>');
+    }
+    return emptyState('暂无最近产出', '当前项目根目录下还没有扫描到视频、图片、音频等产出文件。', 'film',
+      '<button class="btn sm" type="button" data-act="recent-outs-retry" data-focus-key="recent-outs-retry">' + ic('refresh', 13) + '重新扫描</button>');
+  }
+  var hasFilter = (S.recentOutType && S.recentOutType !== 'all') || !!q;
+  return emptyState('没有匹配的产出',
+    '当前类型或搜索条件下没有产出。清空搜索并切回「全部」查看。',
+    'search',
+    hasFilter ? '<button class="btn sm" type="button" data-act="recent-outs-clear" data-focus-key="recent-outs-clear">' + ic('refresh', 13) + '清除筛选</button>' : '');
+}
+function recentOutputsViewHtml(pagehead, viewSwitch){
+  var o = S.recentOutputs || { rows: [], loading: false, loaded: false, partial: false, scanning: false };
+  var allRows = o.rows || [];
+  var rows = recentOutputsVisible();
+  var counts = recentOutCounts();
+  var typeSeg = '<div class="seg" role="group" aria-label="按产出类型筛选">' +
+    RECENT_OUT_TYPE_DEFS.map(function(d){
+      var on = (S.recentOutType || 'all') === d.key;
+      return '<button type="button" data-seg="recentOutType" data-val="' + d.key + '" data-focus-key="recent-out-type-' + d.key + '" aria-pressed="' + on + '">' +
+        (d.key === 'all' ? '' : ic(d.icon, 12)) + d.label + '<span class="n">' + (counts[d.key] || 0) + '</span></button>';
+    }).join('') +
+  '</div>';
+  var toolbar = '<div class="toolbar recent-outputs-toolbar">' + typeSeg + '<span class="sp"></span>' +
+    searchBox('out', S.query.out || '', '搜索产出名、项目或来源') + '</div>';
+  var body = '';
+  if (o.loading && !allRows.length) {
+    body = '<div class="rout-loading">' + ic('refresh', 15) + '<span>正在读取最近产出…</span></div>';
+  } else if (!allRows.length) {
+    body = recentOutputsEmptyHtml(false);
+  } else if (!rows.length) {
+    body = recentOutputsEmptyHtml(true);
+  } else {
+    body = timeGroupsOf(rows, function(r){ return r.mtimeMs; }, timeGroupMode()).map(function(g){
+      var collapsed = groupCollapsed(g.key);
+      return '<section class="grp' + (collapsed ? ' is-collapsed' : '') + '" data-group="' + esc(g.key) + '">' +
+        groupHeadHtml(g, g.items.length + ' 条') +
+        '<div class="grp-collapse"><div class="grp-collapse-inner"><div class="grp-body rout-list">' +
+          g.items.map(recentOutputRowHtml).join('') +
+        '</div></div></div></section>';
+    }).join('');
+    var scanNotes = recentOutputsStatusText();
+    body += '<div class="stream-end">' + ic('info', 13) + ' 共 ' + rows.length + ' 条最近产出 · 按修改时间倒序' +
+      (scanNotes.length ? ' · ' + esc(scanNotes.join(' · ')) + '…' : '') + '</div>';
+  }
+  return '<div class="page" data-page="recent" style="--insp-w:' + S.inspW + 'px"><div class="content">' +
+    pagehead + viewSwitch + toolbar + '<div class="scroll">' + body + '</div>' +
+  '</div></div>';
+}
+async function loadRecentOutputs(force){
+  if (!window.api || typeof window.api.getRecentOutputs !== 'function') return;
+  var seq = ++S.recentOutsLoadSeq;
+  if (!S.recentOutputs.loaded && !S.recentOutputs.loading) {
+    S.recentOutputs.loading = true;
+    if (S.page === 'recent' && S.recentView === 'outputs') refreshRecentOutputsView();
+  }
+  var res = null;
+  try { res = await window.api.getRecentOutputs({ force: !!force }); } catch (e) { res = null; }
+  if (seq !== S.recentOutsLoadSeq) return;
+  if (!res || !res.ok) {
+    S.recentOutputs.loading = false;
+    if (!S.recentOutputs.loaded) {
+      S.recentOutputs.loaded = true;
+      S.recentOutputs.error = (res && res.error) || '读取最近产出失败';
+      if (S.page === 'recent' && S.recentView === 'outputs') refreshRecentOutputsView();
+    }
+    return;
+  }
+  applyRecentOutputsPayload(res, false);
+}
+function applyRecentOutputsPayload(payload, fromPush){
+  if (!payload || !payload.ok) return false;
+  var cur = S.recentOutputs || {};
+  if (fromPush && cur.loaded) {
+    if (Number(payload.generatedAt) && cur.generatedAt && Number(payload.generatedAt) < Number(cur.generatedAt)) return false;
+    if (Number(payload.seq) && cur.seq && Number(payload.seq) < Number(cur.seq)) return false;
+  }
+  S.recentOutputs = {
+    rows: Array.isArray(payload.rows) ? payload.rows : [],
+    loading: false,
+    loaded: true,
+    partial: !!payload.partial,
+    scanning: !!payload.scanning,
+    generatedAt: Number(payload.generatedAt) || 0,
+    seq: Number(payload.seq) || 0,
+    root: String(payload.root || ''),
+    error: String(payload.error || '')
+  };
+  if (S.page === 'recent' && S.recentView === 'outputs') refreshRecentOutputsView();
+  return true;
+}
+function refreshRecentOutputsView(){
+  if (!(S.page === 'recent' && S.recentView === 'outputs')) return;
+  var ae = document.activeElement;
+  if (ae && main.contains(ae) && ae.dataset) {
+    if (ae.dataset.q === 'out') S.focusQ = 'out';
+    else if (ae.dataset.focusKey) S.focusKey = ae.dataset.focusKey;
+  }
+  render();
+}
+async function openRecentOutputAction(actEl, isFolder){
+  var rowEl = actEl && actEl.closest ? actEl.closest('.recent-out-row') : null;
+  var r = rowEl ? recentOutputRowByKey(rowEl.dataset.outKey || '') : null;
+  if (!r) { toast('找不到该产出行', true); return; }
+  if (r.missing || r.exists === false) { toast('产出文件已不存在', true); return; }
+  var payload = {
+    projectPath: r.projPath || '', fullPath: r.fullPath || '', relPath: r.relPath || '',
+    kind: r.kind || 'file', first: r.first || ''
+  };
+  var res = null;
+  try {
+    res = isFolder
+      ? await window.api.openRecentOutputFolder(payload)
+      : await window.api.openRecentOutput(payload);
+  } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
+  if (!res || !res.ok) toast((isFolder ? '打开文件夹失败：' : '打开文件失败：') + ((res && res.error) || '未知错误'), true);
+}
+
 function recentView(){
   reconcileRecentSel();
   var rows = visibleRecent();
@@ -776,6 +1019,12 @@ function recentView(){
       pageGroupControl() + '</div>' +
   '</div>';
 
+  var viewSwitch = '<div class="viewswitch-row"><div class="seg viewswitch" role="group" aria-label="最近改动与最近产出">' +
+    '<button type="button" data-seg="recentView" data-val="changes" data-focus-key="recent-view-changes" aria-pressed="' + (S.recentView !== 'outputs') + '" title="最近改动的工程">' + ic('clock', 13) + '最近改动</button>' +
+    '<button type="button" data-seg="recentView" data-val="outputs" data-focus-key="recent-view-outputs" aria-pressed="' + (S.recentView === 'outputs') + '" title="跨项目最近产出（视频 / 图片 / 音频等）">' + ic('film', 13) + '最近产出</button>' +
+  '</div></div>';
+  if (S.recentView === 'outputs') return recentOutputsViewHtml(pagehead, viewSwitch);
+
   // RC23：搜索框移到「分组 / 相对 / 按周 / 按月」下一行的右端；左侧保留类型筛选与「只看当前项目」。
   // 筛选栏布局：标记筛选与类型筛选分开 —— 左侧只留类型按钮与「只看当前项目」，右侧把「标记」筛选和搜索框收成一组（窄窗整组换行并右对齐）。
   var toolbar = '<div class="toolbar recent-toolbar">' +
@@ -801,7 +1050,7 @@ function recentView(){
   }
   // RC20：检查器恢复为与内容并列的整高右侧面板（RC18 结构），内容区打开时变窄。
   return '<div class="page" data-page="recent" style="--insp-w:' + S.inspW + 'px"><div class="content">' +
-    pagehead + toolbar + '<div class="scroll">' + body + '</div>' +
+    pagehead + viewSwitch + toolbar + '<div class="scroll">' + body + '</div>' +
   '</div>' + (it ? '<div class="insp-split" data-act="insp-drag" title="拖动调整检查器宽度，双击恢复默认"></div>' + inspectorHtml(it) : '') + '</div>';
 }
 
@@ -3511,6 +3760,12 @@ function renderInner(){
   document.body.classList.toggle('is-settings', isSettings);
   main.inert = !!S.obOpen;
   if (appShell) { appShell.hidden = isSettings; appShell.inert = isSettings; }
+  /* RC39 Step 4：最近产出视图重绘（后台扫描推送 / 搜索 / 筛选）保留列表滚动位置。 */
+  var oldOutScroll = null;
+  if (!isSettings && !S.obOpen && S.page === 'recent' && S.recentView === 'outputs') {
+    var oldOutSc = main.querySelector('.page[data-page="recent"] .scroll');
+    if (oldOutSc) oldOutScroll = oldOutSc.scrollTop;
+  }
   if (settingsShell) {
     /* RC38：整页 innerHTML 重绘前记录设置页滚动位置 / 导航滚动 / 当前焦点键；
        同分区子操作（外观开关、命名模式、更新源等）重绘后恢复，切分区或重新进入设置时仍回顶。 */
@@ -3579,7 +3834,15 @@ function renderInner(){
 
   if (isSettings) {
     // 设置页独立渲染，不触碰主界面骨架
-  } else if (S.page === 'recent') main.innerHTML = recentView();
+  } else if (S.page === 'recent') {
+    main.innerHTML = recentView();
+    if (S.recentView === 'outputs') {
+      var routSc = main.querySelector('.page[data-page="recent"] .scroll');
+      var keepOut = S.recentOutKeepScroll != null ? S.recentOutKeepScroll : oldOutScroll;
+      if (routSc && keepOut != null) routSc.scrollTop = keepOut;
+      S.recentOutKeepScroll = null;
+    }
+  }
   else if (S.page === 'all') main.innerHTML = wallView();
   else if (S.page === 'detail') main.innerHTML = detailView();
   else main.innerHTML = recentView();
@@ -3682,6 +3945,9 @@ async function loadState(opts){
     return;
   }
   S.state = res.state;
+  // RC39 Step 4：全部项目默认卡片模式；最近改动页视图（最近改动 / 最近产出）跟随配置恢复。
+  S.wallMode = (S.state.config && S.state.config.wallMode) === 'list' ? 'list' : 'cards';
+  S.recentView = (S.state.config && S.state.config.recentView) === 'outputs' ? 'outputs' : 'changes';
   // RC39：启动自动同步结果若早于 getState 返回，确保插件状态仍显示最新。
   if (S.pluginAutoSync && S.pluginAutoSync.state) S.state.plugins = S.pluginAutoSync.state;
   if (S.state.ui && Number.isFinite(Number(S.state.ui.inspectorWidth))) {
@@ -3736,7 +4002,9 @@ async function loadState(opts){
   }
   var tbVer = document.getElementById('tb-ver');
   if (tbVer) tbVer.textContent = 'v' + S.state.version;
+  if (S.page === 'recent' && S.recentView === 'outputs' && !S.recentOutputs.loaded) S.recentOutputs.loading = true;
   render();
+  if (S.page === 'recent' && S.recentView === 'outputs') loadRecentOutputs(false);
   // 本机软件图标异步读取；只影响设置 → 软件与插件页，不阻塞主界面。
   loadSoftwareIcons(false);
 }
@@ -4981,7 +5249,37 @@ document.addEventListener('click', async function(e){
       S.recentMark = (val === 'main' || val === 'key' || val === 'test') ? val : 'all';
       reconcileRecentSel();
     }
-    else if (type === 'wall') S.wallMode = val;
+    else if (type === 'wall') {
+      S.wallMode = val === 'list' ? 'list' : 'cards';
+      if (S.state) {
+        if (S.state.config) S.state.config.wallMode = S.wallMode;
+        S.state.wallMode = S.wallMode;
+      }
+      if (seg.dataset.focusKey) S.focusKey = seg.dataset.focusKey;
+      render();
+      try { await window.api.setWallMode(S.wallMode); } catch (e) {}
+      return;
+    }
+    else if (type === 'recentView') {
+      var rv = val === 'outputs' ? 'outputs' : 'changes';
+      S.recentView = rv;
+      if (S.state) {
+        if (S.state.config) S.state.config.recentView = rv;
+        S.state.recentView = rv;
+      }
+      if (rv === 'outputs' && !S.recentOutputs.loaded) S.recentOutputs.loading = true;
+      if (seg.dataset.focusKey) S.focusKey = seg.dataset.focusKey;
+      render();
+      try { await window.api.setRecentView(rv); } catch (e) {}
+      if (rv === 'outputs') loadRecentOutputs(false);
+      return;
+    }
+    else if (type === 'recentOutType') {
+      S.recentOutType = (val === 'video' || val === 'image' || val === 'audio' || val === 'sequence' || val === 'other') ? val : 'all';
+      if (seg.dataset.focusKey) S.focusKey = seg.dataset.focusKey;
+      render();
+      return;
+    }
     else if (type === 'group') { await setWallGroup(val); return; }
     if (seg.dataset.focusKey) S.focusKey = seg.dataset.focusKey;
     render();
@@ -5072,7 +5370,12 @@ document.addEventListener('click', async function(e){
     if (a === 'ui-reset-confirm') { await resetUiSettings(); return; }
     if (a === 'insp-drag') { return; }
     if (a === 'goto-all') { S.page = 'all'; S.detail = null; render(); return; }
-    if (a === 'rescan') { await loadState({ keepOnboarding:true }); toast('已重新扫描'); return; }
+    if (a === 'rescan') {
+      await loadState({ keepOnboarding:true });
+      if (S.page === 'recent' && S.recentView === 'outputs') await loadRecentOutputs(true);
+      toast('已重新扫描');
+      return;
+    }
     if (a === 'choose-root') { await chooseProjectsRoot(); return; }
     if (a === 'reveal-config') { await window.api.revealConfig(); return; }
     if (a === 'load-demo') { await settingsLoadDemo(false); return; }
@@ -5083,6 +5386,17 @@ document.addEventListener('click', async function(e){
     if (a === 'recent-mark-all') { S.recentMark = 'all'; reconcileRecentSel(); S.focusKey = ['recent-empty-mark-all', 'recent-mark-all']; render(); return; }
     if (a === 'recent-filters-clear') {
       S.recentMark = 'all'; S.kind = 'all'; S.onlyActive = false; S.query.recent = ''; reconcileRecentSel(); S.focusKey = ['recent-empty-filters-clear', 'recent-kind-all']; render(); return;
+    }
+    if (a === 'recent-outs-retry') { await loadRecentOutputs(true); return; }
+    if (a === 'recent-outs-clear') {
+      S.recentOutType = 'all'; S.query.out = ''; S.focusKey = 'recent-out-type-all'; render(); return;
+    }
+    if (a === 'open-recent-output') { await openRecentOutputAction(act, false); return; }
+    if (a === 'open-recent-output-folder') { await openRecentOutputAction(act, true); return; }
+    if (a === 'jump-recent-output') {
+      if (!act.dataset.rproj) { toast('找不到所属项目', true); return; }
+      await openRelatedOutput(act.dataset.rproj, act.dataset.outKey || '', act.dataset.outFull || '');
+      return;
     }
     if (a === 'detail-filters-clear') { detailFiltersClear(); S.focusKey = ['detail-empty-filters-clear', 'detail-kind-all']; render(); return; }
     if (a === 'open-file') { openFile(act.dataset.key); return; }
@@ -5472,7 +5786,7 @@ document.addEventListener('keydown', function(e){
   if (e.key === 'Escape') {
     if (S.page === 'settings') { settingsBack(); return; }
     if (S.page === 'detail') { S.detailSel = null; S.outSel = null; }
-    else if (S.page === 'recent') S.selected = null;
+    else if (S.page === 'recent' && S.recentView !== 'outputs') S.selected = null;
     else return;
     render();
     return;
@@ -5505,7 +5819,7 @@ document.addEventListener('keydown', function(e){
     return;
   }
 
-  if (S.page === 'recent' || S.page === 'detail') {
+  if ((S.page === 'recent' && S.recentView !== 'outputs') || S.page === 'detail') {
     var list, cur;
     if (S.page === 'recent') { list = visibleRecent(); cur = S.selected; }
     else { var p = S.detail; list = p ? filteredEngs(p) : []; cur = S.detailSel; }
@@ -5757,6 +6071,10 @@ window.__pst = {
   wallGroupCount: function(){ return document.querySelectorAll('.page[data-page="all"] .wall-group').length; },
   wallGroupTitles: function(){ return Array.prototype.map.call(document.querySelectorAll('.page[data-page="all"] .gh-t'), function(n){ return n.textContent; }); },
   wallGroup: function(){ return S.wallGroup; },
+  wallMode: function(){ return S.wallMode; },
+  wallModeSaved: function(){ return S.state ? ((S.state.config && S.state.config.wallMode) || S.state.wallMode || '') : ''; },
+  recentViewMode: function(){ return S.recentView; },
+  recentViewSaved: function(){ return S.state ? ((S.state.config && S.state.config.recentView) || S.state.recentView || '') : ''; },
   wallCollapsed: function(){ return S.wallCollapsed.slice(); },
   wallCollapsedSaved: function(){ return S.state && S.state.ui && Array.isArray(S.state.ui.wallCollapsedMonths) ? S.state.ui.wallCollapsedMonths.slice() : []; },
   wallGroupSaved: function(){ return S.state && S.state.ui ? S.state.ui.timeGroup : ''; },
@@ -6949,6 +7267,83 @@ window.__pst = {
       groupCount: page.querySelectorAll('.grp').length
     };
   },
+  /* RC39 Step 4：最近产出视图数据 / DOM 审计钩子。 */
+  recentOutputsInfo: function(){
+    var o = S.recentOutputs || {};
+    return {
+      count: (o.rows || []).length, loading: !!o.loading, loaded: !!o.loaded, partial: !!o.partial, scanning: !!o.scanning,
+      generatedAt: o.generatedAt || 0, seq: o.seq || 0, error: o.error || '',
+      activeType: S.recentOutType || 'all', query: S.query.out || '',
+      visibleCount: recentOutputsVisible().length,
+      counts: recentOutCounts(),
+      rows: (o.rows || []).map(function(r){
+        return { key:r.key || '', outputKey:r.outputKey || '', fileName:r.fileName || '', fullPath:r.fullPath || '', relPath:r.relPath || '',
+          kind:r.kind || 'file', typeKey:r.typeKey || '', typeLabel:r.typeLabel || '', projId:r.projId || '', projName:r.projName || '',
+          projPath:r.projPath || '', mtimeMs:r.mtimeMs || 0, missing:!!r.missing, exists:r.exists !== false,
+          external:!!r.external, outsideProject:!!r.outsideProject, status:r.status || '', statusLabel:outStatusBadgeLabel(r),
+          sourceLabel:r.sourceLabel || '', actionLabel:r.actionLabel || '', linkedBy:r.linkedBy || '',
+          first:r.first || '', frameCount:Number(r.frameCount) || 0, sizeLabel:r.sizeLabel || '', note:r.note || '' };
+      })
+    };
+  },
+  recentOutputsDom: function(){
+    var page = document.querySelector('.page[data-page="recent"]');
+    if (!page) return null;
+    var viewBtns = Array.prototype.map.call(page.querySelectorAll('.viewswitch [data-seg="recentView"]'), function(b){
+      var r = b.getBoundingClientRect();
+      return { val:b.dataset.val || '', pressed:b.getAttribute('aria-pressed') === 'true', text:b.textContent.replace(/\s+/g, ' ').trim(),
+        focusKey:b.dataset.focusKey || '', w:Math.round(r.width), h:Math.round(r.height), top:Math.round(r.top), left:Math.round(r.left), right:Math.round(r.right) };
+    });
+    var typeBtns = Array.prototype.map.call(page.querySelectorAll('.recent-outputs-toolbar [data-seg="recentOutType"]'), function(b){
+      return { val:b.dataset.val || '', pressed:b.getAttribute('aria-pressed') === 'true', text:b.textContent.replace(/\s+/g, ' ').trim(), focusKey:b.dataset.focusKey || '' };
+    });
+    var rows = Array.prototype.map.call(page.querySelectorAll('.recent-out-row'), function(el){
+      var r = el.getBoundingClientRect();
+      var gh = el.querySelector('.rout-proj');
+      return { key:el.dataset.outKey || '', proj:el.dataset.proj || '', cls:String(el.className || ''),
+        name:(el.querySelector('.rout-name') || {}).textContent || '', time:(el.querySelector('.rout-time') || {}).textContent || '',
+        tags:Array.prototype.map.call(el.querySelectorAll('.rout-tag'), function(t){ return { text:t.textContent.replace(/\s+/g, ' ').trim(), cls:String(t.className || '') }; }),
+        projText:gh ? gh.textContent.replace(/\s+/g, ' ').trim() : '',
+        srcs:Array.prototype.map.call(el.querySelectorAll('.rout-src'), function(t){ return t.textContent.replace(/\s+/g, ' ').trim(); }),
+        sub:(el.querySelector('.rout-sub') || {}).textContent || '',
+        acts:Array.prototype.map.call(el.querySelectorAll('.rout-acts button[data-act]'), function(b){
+          return { act:b.dataset.act || '', text:b.textContent.replace(/\s+/g, ' ').trim(), disabled:!!b.disabled, focusKey:b.dataset.focusKey || '' };
+        }),
+        bg:getComputedStyle(el).backgroundColor,
+        visible: r.width > 0 && r.height > 0, w:Math.round(r.width), h:Math.round(r.height) };
+    });
+    var groups = Array.prototype.map.call(page.querySelectorAll('.grp'), function(sec){
+      var fh = sec.querySelector('.gh-fold');
+      return { key:sec.dataset.group || '', title:(sec.querySelector('.gh-t') || {}).textContent || '',
+        count:(sec.querySelector('.gh-count') || {}).textContent || '',
+        collapsed:sec.classList.contains('is-collapsed'), rows:sec.querySelectorAll('.recent-out-row').length,
+        ariaExpanded:fh ? fh.getAttribute('aria-expanded') : null };
+    });
+    var sc = page.querySelector('.scroll');
+    var emptyEl = page.querySelector('.empty-state');
+    var tb = page.querySelector('.recent-outputs-toolbar');
+    var sw = page.querySelector('.viewswitch-row');
+    var swr = sw ? sw.getBoundingClientRect() : null;
+    var ph = page.querySelector('.pagehead');
+    var phr = ph ? ph.getBoundingClientRect() : null;
+    return {
+      present:true, viewSwitch:viewBtns, typeBtns:typeBtns, rows:rows, groups:groups,
+      rowCount:rows.length, groupCount:groups.length,
+      title:(page.querySelector('.ph-title') || {}).textContent || '',
+      viewSwitchCentered: swr && phr ? Math.abs((swr.left + swr.right) / 2 - (phr.left + phr.right) / 2) <= 2 : false,
+      toolbarOverflow: tb ? tb.scrollWidth > tb.clientWidth + 1 : null,
+      toolbarText: tb ? tb.textContent.replace(/\s+/g, ' ').trim() : '',
+      searchValue: (page.querySelector('[data-q="out"]') || {}).value || '',
+      scrollTop: sc ? Math.round(sc.scrollTop) : 0,
+      loading: !!page.querySelector('.rout-loading'),
+      emptyTitle: emptyEl && emptyEl.querySelector('.empty-title') ? emptyEl.querySelector('.empty-title').textContent.trim() : '',
+      emptyDesc: emptyEl && emptyEl.querySelector('.empty-desc') ? emptyEl.querySelector('.empty-desc').textContent.trim() : '',
+      emptyActions: Array.prototype.map.call(page.querySelectorAll('.empty-state .empty-actions button'), function(b){ return b.textContent.replace(/\s+/g, ' ').trim(); }),
+      streamEnd: (page.querySelector('.stream-end') || {}).textContent || '',
+      groupControlCount: page.querySelectorAll('.pagehead .grpctl, .toolbar .grpctl').length
+    };
+  },
+  async loadRecentOutputs(force){ await loadRecentOutputs(!!force); return true; },
   /* RC30：详情工程筛选（类型 + 标记 + 搜索）审计钩子。 */
   detailMarkFilterInfo: function(){
     var page = document.querySelector('.page-detail');
@@ -7432,7 +7827,10 @@ window.__pst = {
       if (spec.page === 'settings' && S.page !== 'settings') S.returnPage = S.page;
       S.page = spec.page;
     }
-    if ('wallMode' in spec) S.wallMode = spec.wallMode;
+    if ('wallMode' in spec) S.wallMode = spec.wallMode === 'list' ? 'list' : 'cards';
+    if ('recentView' in spec) S.recentView = spec.recentView === 'outputs' ? 'outputs' : 'changes';
+    if ('recentOutType' in spec) S.recentOutType = spec.recentOutType || 'all';
+    if ('recentOutQuery' in spec) S.query.out = spec.recentOutQuery || '';
     if ('navLayout' in spec) S.ui.navLayout = spec.navLayout === 'side' ? 'side' : 'top';
     if ('wallGroup' in spec) {
       S.wallGroup = spec.wallGroup === 'month' ? 'month' : 'time';
@@ -7615,11 +8013,28 @@ if (window.api && typeof window.api.onActiveChanged === 'function') {
     window.api.onActiveChanged(function(payload){ applyActiveChangedFromQuicknote(payload); });
   } catch (e) {}
 }
+if (window.api && typeof window.api.onRecentOutputsUpdated === 'function') {
+  try {
+    window.api.onRecentOutputsUpdated(function(payload){
+      if (!payload || !payload.ok || !S.state) return;
+      var curRoot = String(S.state.root || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+      var pushRoot = String(payload.root || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+      if (curRoot && pushRoot && curRoot !== pushRoot) return;
+      applyRecentOutputsPayload(payload, true);
+    });
+  } catch (e) {}
+}
 window.addEventListener('focus', function(){
-  if (S.state) scheduleExternalNotesRefresh();
+  if (S.state) {
+    scheduleExternalNotesRefresh();
+    if (S.page === 'recent' && S.recentView === 'outputs') loadRecentOutputs(false);
+  }
 });
 document.addEventListener('visibilitychange', function(){
-  if (!document.hidden && S.state) scheduleExternalNotesRefresh();
+  if (!document.hidden && S.state) {
+    scheduleExternalNotesRefresh();
+    if (S.page === 'recent' && S.recentView === 'outputs') loadRecentOutputs(false);
+  }
 });
 
 /* =====================================================================

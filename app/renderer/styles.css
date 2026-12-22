@@ -400,6 +400,49 @@ body.is-settings #nav-toggle{display:none}
 .markctl .grpctl-label{color:var(--steel)}
 .markctl .seg .n{min-width:1.2em}
 
+/* RC39 Step 4：最近改动页内视图切换（最近改动 | 最近产出）与跨项目最近产出列表。
+   与顶栏胶囊 / 纸面玉青同一套令牌；不使用阴影与竖条。 */
+.viewswitch-row{display:flex;justify-content:center;padding:10px var(--pad-x) 0}
+.viewswitch{padding:2px;gap:2px}
+.viewswitch button{height:28px;padding:0 14px;font-size:var(--fs-sm)}
+.page[data-page="recent"] .recent-outputs-toolbar{padding-top:10px}
+.recent-outputs-toolbar .sp{flex:1}
+.recent-outputs-toolbar .search{margin-left:0}
+.rout-loading{display:flex;align-items:center;justify-content:center;gap:8px;padding:48px 16px;color:var(--steel);font-size:var(--fs-sm)}
+.rout-list{overflow:hidden}
+.recent-out-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line-row);transition:background .14s ease}
+.recent-out-row:last-child{border-bottom:0}
+.recent-out-row:hover{background:var(--sunken);outline:1px solid var(--line-2);outline-offset:-1px;z-index:1}
+.recent-out-row.is-missing{background:var(--sunken)}
+.recent-out-row.is-missing .rout-name,.recent-out-row.is-missing .rout-ic{color:var(--steel)}
+.recent-out-row.is-missing .rout-name{text-decoration:line-through}
+.rout-ic{width:34px;height:34px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;background:var(--sunken);border:1px solid var(--line);color:var(--steel)}
+.rout-ic-video,.rout-ic-sequence{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-text)}
+.rout-ic-image{background:var(--jade-soft);border-color:var(--line);color:var(--jade-ink)}
+.rout-ic-audio{background:var(--raised);border-color:var(--line-2);color:var(--ink)}
+.rout-main{min-width:0;display:flex;flex-direction:column;gap:3px}
+.rout-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.rout-name{font-size:var(--fs-body);font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.rout-tag{display:inline-flex;align-items:center;gap:3px;height:18px;padding:0 6px;border-radius:999px;background:var(--sunken);border:1px solid var(--line);color:var(--steel);font-size:var(--fs-3xs);white-space:nowrap;flex:0 0 auto}
+.rout-tag-type{background:var(--jade-soft);border-color:var(--line);color:var(--jade-ink)}
+.rout-tag-status,.rout-tag-ext{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-text)}
+.rout-tag-miss{background:var(--missing-bg);border-color:var(--line);color:var(--red)}
+.rout-tag-miss .ic{width:11px;height:11px}
+.rout-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;color:var(--steel);font-size:var(--fs-xs2)}
+.rout-proj{display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:100%;color:var(--ink);border-radius:6px;padding:1px 4px;margin:-1px -4px}
+.rout-proj:hover{background:var(--raised)}
+.rout-proj-mark{width:16px;height:16px;border-radius:5px;flex:0 0 16px}
+.rout-proj-txt{display:inline-flex;align-items:center;gap:4px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rout-proj-txt b{font-family:var(--mono);font-weight:600}
+.rout-proj-txt span{color:var(--steel);overflow:hidden;text-overflow:ellipsis}
+.rout-proj .ic{opacity:.6;flex:0 0 auto}
+.rout-src,.rout-note{display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--steel)}
+.rout-side{display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:0;max-width:210px;text-align:right}
+.rout-time{font-family:var(--mono);font-size:var(--fs-xs2);color:var(--steel);white-space:nowrap}
+.rout-sub{font-size:var(--fs-3xs);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:210px}
+.rout-acts{display:flex;align-items:center;gap:4px;flex-wrap:nowrap}
+.rout-acts .btn{padding:0 7px;font-size:var(--fs-xs)}
+
 /* ── 页面骨架 ───────────────────────────────────────────── */
 .appbody{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
 .page{display:flex;flex:1;min-height:0;min-width:0;flex-direction:row}
@@ -1623,4 +1666,21 @@ select.input{padding-right:6px}
   .set-side-foot{border-top:0;padding:0}
   .set-side-ver{display:none}
   .set-main{padding:18px 16px 40px}
+}
+
+/* RC39 Step 4：最近产出响应式（窄窗操作按钮换行，不横向溢出） */
+@media (max-width:1360px){
+  .recent-out-row{grid-template-columns:34px minmax(0,1fr) auto;grid-template-areas:"ic main side" "ic acts acts";row-gap:6px}
+  .rout-ic{grid-area:ic;align-self:start}
+  .rout-main{grid-area:main}
+  .rout-side{grid-area:side}
+  .rout-acts{grid-area:acts;justify-content:flex-start}
+}
+@media (max-width:760px){
+  .viewswitch-row{padding-left:16px;padding-right:16px}
+  .recent-out-row{grid-template-columns:30px minmax(0,1fr);grid-template-areas:"ic main" "acts acts" "side side";padding:10px 12px;gap:8px}
+  .rout-side{flex-direction:row;align-items:center;max-width:none;gap:8px;flex-wrap:wrap;text-align:left}
+  .rout-sub{max-width:100%}
+  .rout-acts{flex-wrap:wrap}
+  .recent-outputs-toolbar .search{flex:1 1 100%}
 }

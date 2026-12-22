@@ -258,7 +258,8 @@ function snapshotPlugins() {
 function cleanEnv(extra) {
   const env = Object.assign({}, process.env);
   for (const k of Object.keys(env)) if (/^PST_/.test(k)) delete env[k];
-  return Object.assign(env, extra);
+  /* 测试期间禁止 shell.openPath 真的拉起本机应用：统一抑制系统打开（返回 suppressed:true）。 */
+  return Object.assign(env, { PST_QUICKNOTE_NO_OPEN: '1' }, extra);
 }
 
 function runApp(label, extraEnv) {

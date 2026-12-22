@@ -827,7 +827,7 @@ async function runRegression(ctx) {
       await apply({ page: 'recent', onlyActive: false });
 
       // 全部项目：无副标题；左「分组 | 视图」，右侧「搜索 默认值」；列表项目几何标识
-      await apply({ page: 'all' });
+      await apply({ page: 'all', wallMode: 'list' });
       const rcAll = await js('window.__pst.allHeaderInfo()');
       check(!!rcAll && !rcAll.hasSub, '全部项目无副标题', JSON.stringify(rcAll && { sub: rcAll.hasSub }));
       const allHead23 = await js('(function(){var p=document.querySelector(\'.page[data-page="all"]\');var t=p?p.querySelector(\'.pagehead .ph-title\'):null;var st=p?p.querySelector(\'.statusbar\'):null;return {title:t?t.textContent.trim():"",stats:p?p.querySelectorAll(".pagehead .ph-stats, .pagehead .phstat").length:-1,status:st?st.textContent.replace(/\\s+/g," ").trim():""};})()');
@@ -862,7 +862,7 @@ async function runRegression(ctx) {
       check(multiClientGroups.length > 0 && multiClientGroups.every(g => g.every(t => t.bg === g[0].bg)),
         '同一客户的项目标识底色相同（按客户定色）',
         JSON.stringify(multiClientGroups.map(g => ({ client: g[0].client, projects: g.map(t => t.project), bgs: g.map(t => t.bg) }))));
-      await apply({ page: 'all' });
+      await apply({ page: 'all', wallMode: 'list' });
       const tilesAgain = await js('window.__pst.projectMarksInfo()');
       check(!!tilesList && !!tilesAgain && JSON.stringify(tilesList.list.map(t => t.project + ':' + t.tone)) === JSON.stringify(tilesAgain.list.map(t => t.project + ':' + t.tone)),
         '同一项目重新渲染后标识色调不变（确定性）', JSON.stringify(tilesAgain && tilesAgain.list.map(t => t.project + ':' + t.tone)));
@@ -1424,6 +1424,139 @@ async function runRegression(ctx) {
       await apply({ page: 'recent', query: '' });
 
       await apply({ page: 'recent' });
+
+      /* ================================================================
+         RC39 Step 4：最近改动页「最近改动 | 最近产出」视图切换 + 全部项目默认卡片
+         ================================================================ */
+      const waitCfg4 = async (fn, ms) => {
+        const end = Date.now() + (ms || 5000);
+        while (Date.now() < end) { try { if (fn()) return true; } catch (e) {} await sleep(100); }
+        return false;
+      };
+      const cfg4 = () => { try { return ctx.readConfig() || {}; } catch (e) { return {}; } };
+
+      /* 1) 最近改动默认视图 = 最近改动；页内居中胶囊切换（无副标题 / 无竖条） */
+      await apply({ page: 'recent', query: '' });
+      const rvDefault = await js('window.__pst.recentViewMode()');
+      const rvDom0 = await js('window.__pst.recentOutputsDom()');
+      check(rvDefault === 'changes' && !!rvDom0 && rvDom0.title === '最近改动' && rvDom0.viewSwitch.length === 2 &&
+        rvDom0.viewSwitch[0].val === 'changes' && rvDom0.viewSwitch[0].pressed === true &&
+        rvDom0.viewSwitch[0].text === '最近改动' && rvDom0.viewSwitch[1].val === 'outputs' &&
+        rvDom0.viewSwitch[1].pressed === false && rvDom0.viewSwitch[1].text === '最近产出' &&
+        rvDom0.viewSwitchCentered === true &&
+        (await js('!!document.querySelector(".page[data-page=\\"recent\\"] .recent-toolbar") && !document.querySelector(".page[data-page=\\"recent\\"] .recent-outputs-toolbar")')) === true &&
+        (await js('window.__pst.recentMarkInfo().rows.length')) > 0 &&
+        (await js('window.__pst.visibleRecentCount ? true : document.querySelectorAll(".page[data-page=\\"recent\\"] .rrow").length')) > 0,
+        '最近改动默认显示「最近改动」+ 页内居中胶囊「最近改动 | 最近产出」，原分组/标记/搜索工具栏保留',
+        JSON.stringify({ rvDefault, switch: rvDom0 && rvDom0.viewSwitch, centered: rvDom0 && rvDom0.viewSwitchCentered }));
+
+      /* 2) 切到最近产出（真实点击）：跨项目汇总 P014 产出 + 视图状态写入配置 */
+      const rvClickOut = await click('.page[data-page="recent"] .viewswitch [data-seg="recentView"][data-val="outputs"]');
+      const rvOutReady = await waitJs('(function(){var i=window.__pst.recentOutputsInfo();var d=window.__pst.recentOutputsDom();return !!(i&&i.loaded&&!i.loading&&!i.scanning&&!i.partial&&d&&d.rowCount>0);})()', 15000);
+      const rvCfgOut = await waitCfg4(() => cfg4().recentView === 'outputs');
+      const rvDom1 = await js('window.__pst.recentOutputsDom()');
+      const rvInfo1 = await js('window.__pst.recentOutputsInfo()');
+      const rvNames1 = (rvInfo1 && rvInfo1.rows || []).map(r => r.fileName);
+      check(rvClickOut && rvOutReady && rvCfgOut && (await js('window.__pst.recentViewMode()')) === 'outputs',
+        '点击「最近产出」立即切换并写入 config.recentView=outputs', JSON.stringify({ hit: rvClickOut, cfg: cfg4().recentView, ready: rvOutReady }));
+      check(!!rvDom1 && rvDom1.viewSwitch[1].pressed === true && rvDom1.viewSwitch[0].pressed === false &&
+        rvDom1.title === '最近改动' && rvDom1.viewSwitchCentered === true &&
+        (await js('!!document.querySelector(".page[data-page=\\"recent\\"] .recent-outputs-toolbar") && !document.querySelector(".page[data-page=\\"recent\\"] .recent-toolbar")')) === true &&
+        rvDom1.groupControlCount === 1 && rvDom1.typeBtns.length === 6,
+        '最近产出视图：胶囊选中态切换、类型筛选 + 搜索、页头分组控件仍只有 1 个、无原最近改动工具栏',
+        JSON.stringify({ switch: rvDom1 && rvDom1.viewSwitch, types: rvDom1 && rvDom1.typeBtns.map(b => b.text), grp: rvDom1 && rvDom1.groupControlCount }));
+      check(!!rvInfo1 && rvInfo1.count > 0 && rvInfo1.rows.every(r => !!r.projId && !!r.projName && !!r.projPath) &&
+        rvInfo1.rows.some(r => r.fileName === '星河汽车_VF_1080p.mp4' && r.projId === 'P014' && r.typeKey === 'video') &&
+        rvInfo1.rows.some(r => r.fileName === '星河汽车_草稿_1080p.mp4' && r.projId === 'P014' && r.typeKey === 'video') &&
+        rvInfo1.rows.every(r => ['video','image','audio','sequence'].indexOf(r.typeKey) >= 0) &&
+        rvInfo1.rows.every(r => !/\.(aep|c4d|prproj|blend)$/i.test(r.fileName)),
+        '最近产出只汇总产出（P014 视频等），带所属项目字段，不含工程文件 / 改动',
+        JSON.stringify({ count: rvInfo1 && rvInfo1.count, rows: rvInfo1 && rvInfo1.rows.map(r => r.projId + ':' + r.fileName + ':' + r.typeKey) }));
+      check(!!rvDom1 && rvDom1.rows.length === rvInfo1.count && rvDom1.rows.every(r =>
+        r.acts.length === 3 && r.acts[0].act === 'open-recent-output' && r.acts[1].act === 'open-recent-output-folder' && r.acts[2].act === 'jump-recent-output' && !r.acts[0].disabled) &&
+        rvDom1.groups.length > 0 && rvDom1.groups.every(g => g.rows > 0 && /条$/.test(g.count)) &&
+        /按修改时间倒序/.test(rvDom1.streamEnd) && rvDom1.groupControlCount === 1,
+        '最近产出行：每条 3 个操作（打开文件 / 打开文件夹 / 项目产出），时间分组 + 倒序说明',
+        JSON.stringify({ rows: rvDom1 && rvDom1.rows.length, groups: rvDom1 && rvDom1.groups.map(g => [g.title, g.rows, g.count]), end: rvDom1 && rvDom1.streamEnd }));
+
+      /* 3) 切回最近改动：原视图能力与 DOM 保留 */
+      const rvClickCh = await click('.page[data-page="recent"] .viewswitch [data-seg="recentView"][data-val="changes"]');
+      const rvChCfg = await waitCfg4(() => cfg4().recentView === 'changes');
+      const rvDom2 = await js('window.__pst.recentOutputsDom()');
+      check(rvClickCh && rvChCfg && (await js('window.__pst.recentViewMode()')) === 'changes' &&
+        !!rvDom2 && rvDom2.viewSwitch[0].pressed === true && rvDom2.viewSwitch[1].pressed === false &&
+        (await js('!!document.querySelector(".page[data-page=\\"recent\\"] .recent-toolbar") && !document.querySelector(".page[data-page=\\"recent\\"] .recent-outputs-toolbar")')) === true &&
+        (await js('document.querySelectorAll(".page[data-page=\\"recent\\"] .rrow").length')) > 0,
+        '点击「最近改动」切回原视图并写入 config.recentView=changes（原列表 / 分组 / 标记 / 搜索恢复）',
+        JSON.stringify({ hit: rvClickCh, cfg: cfg4().recentView }));
+
+      /* 4) 全部项目默认卡片模式（配置未手动选择 wallMode 时） */
+      await apply({ page: 'all', query: '' });
+      await js('window.__pst.reloadState()');
+      await sleep(420);
+      const allDefDom = await js('(function(){var p=document.querySelector(".page[data-page=\\"all\\"]");if(!p)return null;var s=p.querySelector(".scroll");var cards=Array.prototype.map.call(p.querySelectorAll(".wcard"),function(c){var r=c.getBoundingClientRect();return {w:Math.round(r.width),h:Math.round(r.height)};});return {cards:cards.length,rows:p.querySelectorAll(".wrow").length,wallCards:!!p.querySelector(".wall-cards"),cardRectsOk:cards.every(c=>c.w>0&&c.h>0),gh:p.querySelectorAll(".gh-fold").length,overflowX:s?s.scrollWidth>s.clientWidth+2:null,seg:p.querySelector(".all-toolbar [data-seg=\\"wall\\"][aria-pressed=\\"true\\"]")?p.querySelector(".all-toolbar [data-seg=\\"wall\\"][aria-pressed=\\"true\\"]").dataset.val:""};})()');
+      const allMode0 = await js('window.__pst.wallMode()');
+      const allModeSaved0 = await js('window.__pst.wallModeSaved()');
+      check(allMode0 === 'cards' && allModeSaved0 === 'cards' && !!allDefDom && allDefDom.cards > 0 && allDefDom.rows === 0 &&
+        allDefDom.wallCards === true && allDefDom.cardRectsOk === true && allDefDom.gh > 0 && allDefDom.overflowX === false && allDefDom.seg === 'cards',
+        '全部项目默认卡片模式：有卡片无列表行、卡片按钮选中、保留分组组头、无横向溢出',
+        JSON.stringify({ mode: allMode0, saved: allModeSaved0, dom: allDefDom, cfg: cfg4().wallMode || '' }));
+      await shot('rc39-step4-default-cards.png');
+
+      /* 5) 卡片模式内：分组（相对/按周/按月）/ 搜索 / 空态 / 窄窗 */
+      await apply({ page: 'all', wallMode: 'cards', query: '', ui: { timeGroup: 'day' } });
+      const allDayDom = await js('(function(){var p=document.querySelector(".page[data-page=\\"all\\"]");if(!p)return null;return {cards:p.querySelectorAll(".wcard").length,rows:p.querySelectorAll(".wrow").length,gh:p.querySelectorAll(".gh-fold").length,titles:Array.prototype.map.call(p.querySelectorAll(".gh-t"),function(n){return n.textContent;}),overflowX:(function(){var s=p.querySelector(".scroll");return s?s.scrollWidth>s.clientWidth+2:null;})()};})()');
+      check(!!allDayDom && allDayDom.cards > 0 && allDayDom.rows === 0 && allDayDom.gh > 0 && allDayDom.overflowX === false,
+        '卡片模式按相对分组：组头 + 卡片网格，无列表行、无溢出', JSON.stringify(allDayDom));
+      await apply({ page: 'all', wallMode: 'cards', query: '星河汽车', ui: { timeGroup: 'day' } });
+      const allSearchDom = await js('(function(){var p=document.querySelector(".page[data-page=\\"all\\"]");return p?{cards:p.querySelectorAll(".wcard").length,rows:p.querySelectorAll(".wrow").length,empty:!!p.querySelector(".empty-state")}:null;})()');
+      check(!!allSearchDom && allSearchDom.cards > 0 && allSearchDom.rows === 0 && allSearchDom.empty === false,
+        '卡片模式搜索「星河汽车」：仍为卡片网格（无列表行）', JSON.stringify(allSearchDom));
+      await apply({ page: 'all', wallMode: 'cards', query: '不存在的项目关键词zzz', ui: { timeGroup: 'day' } });
+      const allEmptyDom = await js('(function(){var p=document.querySelector(".page[data-page=\\"all\\"]");if(!p)return null;var es=p.querySelector(".empty-state");var s=p.querySelector(".scroll");return {cards:p.querySelectorAll(".wcard").length,rows:p.querySelectorAll(".wrow").length,emptyTitle:es&&es.querySelector(".empty-title")?es.querySelector(".empty-title").textContent.trim():"",newBtn:!!(es&&es.querySelector("[data-act=\\"new-project\\"]")),overflowX:s?s.scrollWidth>s.clientWidth+2:null};})()');
+      check(!!allEmptyDom && allEmptyDom.cards === 0 && allEmptyDom.rows === 0 && allEmptyDom.emptyTitle === '没有项目' && allEmptyDom.newBtn === true && allEmptyDom.overflowX === false,
+        '卡片模式搜索无结果：显示「没有项目」空态与新建项目按钮', JSON.stringify(allEmptyDom));
+      await apply({ page: 'all', wallMode: 'cards', query: '', ui: { timeGroup: 'day' } });
+      ctx.win.setMinimumSize(760, 600);
+      ctx.win.setContentSize(760, 900);
+      await sleep(520);
+      const allNarrowDom = await js('(function(){var p=document.querySelector(".page[data-page=\\"all\\"]");if(!p)return null;var cards=Array.prototype.map.call(p.querySelectorAll(".wcard"),function(c){var r=c.getBoundingClientRect();return {w:Math.round(r.width),left:Math.round(r.left),right:Math.round(r.right)};});var s=p.querySelector(".scroll");var tb=p.querySelector(".all-toolbar");return {win:window.innerWidth,cards:cards.length,rectsOk:cards.every(c=>c.w>0&&c.left>=-1&&c.right<=window.innerWidth+1),overflowX:s?s.scrollWidth>s.clientWidth+2:null,toolbarOverflow:tb?tb.scrollWidth>tb.clientWidth+2:null};})()');
+      check(!!allNarrowDom && allNarrowDom.win <= 760 && allNarrowDom.cards > 0 && allNarrowDom.rectsOk === true && allNarrowDom.overflowX === false,
+        '窄窗（760px）卡片模式：卡片仍在视口内、列表与工具条无横向溢出', JSON.stringify(allNarrowDom));
+      await shot('rc39-step4-cards-narrow.png');
+      ctx.win.setMinimumSize(1100, 720);
+      ctx.win.setContentSize(1280, 900);
+      await sleep(420);
+      await apply({ page: 'all', wallMode: 'cards', query: '', ui: { timeGroup: 'month' } });
+
+      /* 6) 手动选择 列表 / 卡片 写入配置并在重载状态后保持（持久化） */
+      const clickList4 = await click('.page[data-page="all"] .all-toolbar [data-seg="wall"][data-val="list"]');
+      const list4Cfg = await waitCfg4(() => cfg4().wallMode === 'list');
+      const list4Dom = await js('(function(){var p=document.querySelector(".page[data-page=\\"all\\"]");return p?{rows:p.querySelectorAll(".wrow").length,cards:p.querySelectorAll(".wcard").length,seg:p.querySelector(".all-toolbar [data-seg=\\"wall\\"][aria-pressed=\\"true\\"]").dataset.val}:null;})()');
+      check(clickList4 && list4Cfg && (await js('window.__pst.wallMode()')) === 'list' && !!list4Dom && list4Dom.rows > 0 &&
+        list4Dom.cards === 0 && list4Dom.seg === 'list',
+        '手动切列表写入 config.wallMode=list 并更新界面', JSON.stringify({ hit: clickList4, cfg: cfg4().wallMode, dom: list4Dom }));
+      await js('window.__pst.reloadState()');
+      const list4Reload = await waitJs('window.__pst.wallMode()==="list" && !!document.querySelector(".page[data-page=\\"all\\"] .wrow") && !document.querySelector(".page[data-page=\\"all\\"] .wcard")', 8000);
+      check(!!list4Reload, '重新加载状态后保持手动列表选择（不被默认卡片覆盖）');
+      const clickCards4 = await click('.page[data-page="all"] .all-toolbar [data-seg="wall"][data-val="cards"]');
+      const cards4Cfg = await waitCfg4(() => cfg4().wallMode === 'cards');
+      const cards4Dom = await js('(function(){var p=document.querySelector(".page[data-page=\\"all\\"]");return p?{rows:p.querySelectorAll(".wrow").length,cards:p.querySelectorAll(".wcard").length,seg:p.querySelector(".all-toolbar [data-seg=\\"wall\\"][aria-pressed=\\"true\\"]").dataset.val}:null;})()');
+      check(clickCards4 && cards4Cfg && !!cards4Dom && cards4Dom.cards > 0 && cards4Dom.rows === 0 && cards4Dom.seg === 'cards',
+        '手动切回卡片写入 config.wallMode=cards 并更新界面', JSON.stringify({ hit: clickCards4, cfg: cfg4().wallMode, dom: cards4Dom }));
+      await js('window.__pst.reloadState()');
+      const cards4Reload = await waitJs('window.__pst.wallMode()==="cards" && !!document.querySelector(".page[data-page=\\"all\\"] .wcard") && !document.querySelector(".page[data-page=\\"all\\"] .wrow")', 8000);
+      check(!!cards4Reload, '重新加载状态后保持手动卡片选择');
+
+      /* 7) 收尾留给 persist 重启验证：列表选择 + 最近产出视图 */
+      await click('.page[data-page="all"] .all-toolbar [data-seg="wall"][data-val="list"]');
+      const endListCfg = await waitCfg4(() => cfg4().wallMode === 'list');
+      check(endListCfg && (await js('window.__pst.wallMode()')) === 'list', 'write 收尾保存手动列表选择供重启验证');
+      await apply({ page: 'recent', query: '' });
+      await click('.page[data-page="recent"] .viewswitch [data-seg="recentView"][data-val="outputs"]');
+      const endOutCfg = await waitCfg4(() => cfg4().recentView === 'outputs');
+      check(endOutCfg && (await js('window.__pst.recentViewMode()')) === 'outputs', 'write 收尾保存最近产出视图供重启验证');
+      await sleep(200);
     }
 
     /* ================================================================
@@ -1622,18 +1755,20 @@ async function runRegression(ctx) {
       }
       check(navOk, '三个主菜单可切换并显示对应页面');
 
-      // 全部项目两种模式
+      // 全部项目默认卡片模式（RC39 Step 4），手动切列表显示 8 行
       await click('.sidebar .navi[data-page="all"]');
+      await waitJs('!!document.querySelector(".wcard")', 8000);
+      check(await js('window.__pst.wallMode() === "cards"'), '全部项目默认进入卡片模式');
+      check(await js('document.querySelectorAll(".wcard").length === 8 && document.querySelectorAll(".wrow").length === 0'), '全部项目默认卡片显示 8 个项目');
+      check(await js('window.__pst.wallGroupTitles().length >= 2'), '全部项目按时间分组');
+      await shot('main-all-cards.png');
+      await click('[data-seg="wall"][data-val="cards"]');
+      await sleep(300);
+      await click('[data-seg="wall"][data-val="list"]');
       await waitJs('!!document.querySelector(".wrow")', 8000);
       const wrows = await js('document.querySelectorAll(".wrow").length');
       check(wrows === 8, '全部项目列表显示 8 个项目', wrows);
-      check(await js('window.__pst.wallGroupTitles().length >= 2'), '全部项目按时间分组');
-      await click('[data-seg="wall"][data-val="cards"]');
-      await sleep(300);
-      check(await js('document.querySelectorAll(".wcard").length === 8'), '卡片模式显示 8 个项目');
-      await shot('main-all-cards.png');
-      await click('[data-seg="wall"][data-val="list"]');
-      await sleep(300);
+      await sleep(120);
 
       // 项目详情
       await click('.sidebar .navi[data-page="detail"]');
@@ -1772,6 +1907,16 @@ async function runRegression(ctx) {
     if (mode === 'persist') {
       if (!tempRoot) throw new Error('PST_E2E_ROOT 未设置');
       const cfg = ctx.readConfig();
+      /* RC39 Step 4：重启恢复 write 收尾保存的手动列表选择与最近产出视图 */
+      const p4wall = await js('window.__pst.wallMode()');
+      const p4rv = await js('window.__pst.recentViewMode()');
+      const p4rvDom = await waitJs('(function(){var d=window.__pst.recentOutputsDom();return !!(d&&d.viewSwitch&&d.viewSwitch[1]&&d.viewSwitch[1].pressed&&d.rowCount>0);})()', 12000);
+      check(p4wall === 'list' && cfg.wallMode === 'list', '重启后恢复手动列表选择 wallMode=list（配置与渲染一致）', JSON.stringify({ ui: p4wall, cfg: cfg.wallMode }));
+      check(p4rv === 'outputs' && cfg.recentView === 'outputs' && !!p4rvDom,
+        '重启后恢复最近产出视图（config.recentView=outputs，视图胶囊与产出列表已渲染）', JSON.stringify({ ui: p4rv, cfg: cfg.recentView, dom: !!p4rvDom }));
+      await js('(function(){var b=document.querySelector(".viewswitch [data-seg=\\"recentView\\"][data-val=\\"changes\\"]");if(b)b.click();return true;})()');
+      check(await waitJs('window.__pst.recentViewMode()==="changes" && !!document.querySelector(".page[data-page=\\"recent\\"] .recent-toolbar")', 8000),
+        '重启后切回最近改动视图正常');
       const ui = (cfg && cfg.ui) || {};
       check(ui.theme === 'dark' && ui.zoomScale === 110 && ui.fontFamily === 'system' && ui.fontSize === 'small' &&
         ui.density === 'relaxed' && ui.accent === 'indigo' && ui.motion === 'reduced' && ui.sidebarWidth === 260 &&
@@ -1810,7 +1955,7 @@ async function runRegression(ctx) {
         ndP.output.current === '当前生效：简洁（内容名_MMDD[_序号]）',
         '重启后设置页命名双开关回显持久化状态', JSON.stringify({ e: ndP && ndP.engineering, o: ndP && ndP.output }));
 
-      await apply({ page: 'all' });
+      await apply({ page: 'all', wallMode: 'list' });
       check(await js('window.__pst.wallGroupSaved()') === 'month', '重启后仍为月份分组', await js('window.__pst.wallGroupSaved()'));
       check(await waitJs('!!document.querySelector(".gh-fold")', 8000), '月份分组标题存在');
       const collapsedSaved = await js('window.__pst.wallCollapsedSaved()');
@@ -2851,7 +2996,7 @@ async function runRegression(ctx) {
 
       const kD101 = await detailOf(p101);
       const kEngCount101 = ((kD101 && kD101.eng) || []).length;
-      await apply({ page: 'all' });
+      await apply({ page: 'all', wallMode: 'list' });
       const kAllList = await js('window.__pst.projectListOutInfo()');
       const kRow101 = kAllList.rows.filter(r => r.text.indexOf('台账标准') >= 0)[0] || null;
       check(kAllList.rows.length === 2 && kAllList.textHits === 0 && kAllList.badgeHits === 0 &&
@@ -2999,6 +3144,284 @@ async function runRegression(ctx) {
         kRaceDbg2.fetches === kRaceDbg.fetches && kRaceDbg2.ver === kRaceDbg.ver,
         '读取进行中收到外部失效：完成后自动重读一次并得到最新「已交付」（不把脏缓存当最新、不卡在加载中、无多余重读）',
         JSON.stringify({ loading: kRaceLoading, done: kRaceDone, rows: kRaceInfo.rows.map(r => r.name + '|' + r.status), fetches: kRace0.fetches + '->' + kRaceDbg.fetches, ver: kRaceDbg.ver }));
+
+      /* ================================================================
+         RC39 Step 4：最近改动页「最近产出」跨项目汇总 / 首屏快照 / 操作权限 / 分组搜索 / 视图切换
+         ================================================================ */
+      const waitCfgS4 = async (fn, ms) => {
+        const end = Date.now() + (ms || 5000);
+        while (Date.now() < end) { try { if (fn()) return true; } catch (e) {} await sleep(100); }
+        return false;
+      };
+      const cfgS4 = () => { try { return ctx.readConfig() || {}; } catch (e) { return {}; } };
+      const s4Fresh = { rv: await js('window.__pst.recentViewMode()'), cfg: cfgS4().recentView || '' };
+      check(s4Fresh.rv === 'changes' && s4Fresh.cfg === '',
+        '最近产出视图默认「最近改动」（旧配置未设置 recentView 时不改变原行为）', JSON.stringify(s4Fresh));
+
+      const s4Now = Date.now();
+      const s4AudioRel = '06_EXPORT输出成片/01_DRAFT草稿版/星河汽车_配音_V01.wav';
+      const s4ImageRel = '06_EXPORT输出成片/04_POSTER封面/星河汽车_封面_1080p.png';
+      const s4OldRel = '06_EXPORT输出成片/01_DRAFT草稿版/星河汽车_旧版混剪.mp4';
+      const s4AudioFull = fullIn(p101, s4AudioRel);
+      const s4ImageFull = fullIn(p101, s4ImageRel);
+      const s4OldFull = fullIn(p101, s4OldRel);
+      const s4Yest = new Date(s4Now); s4Yest.setDate(s4Yest.getDate() - 1); s4Yest.setHours(12, 0, 0, 0);
+      const s4Older = new Date(s4Now); s4Older.setDate(s4Older.getDate() - 10); s4Older.setHours(12, 0, 0, 0);
+      fs.mkdirSync(path.dirname(s4AudioFull), { recursive: true });
+      fs.writeFileSync(s4AudioFull, Buffer.alloc(320, 0x57)); fs.utimesSync(s4AudioFull, new Date(s4Now), new Date(s4Now));
+      fs.mkdirSync(path.dirname(s4ImageFull), { recursive: true });
+      fs.writeFileSync(s4ImageFull, Buffer.alloc(420, 0x49)); fs.utimesSync(s4ImageFull, s4Yest, s4Yest);
+      fs.writeFileSync(s4OldFull, Buffer.alloc(520, 0x56)); fs.utimesSync(s4OldFull, s4Older, s4Older);
+
+      /* 1) 首屏快路径（仅缓存项目清单 + 已确认台账，不扫盘） */
+      const s4t0 = Date.now();
+      const s4Fast = await apiCall('window.api.getRecentOutputs({})');
+      const s4FastMs = Date.now() - s4t0;
+      const s4FastNames = ((s4Fast && s4Fast.rows) || []).map(r => r.fileName);
+      check(!!s4Fast && s4Fast.ok === true && s4Fast.partial === true && s4Fast.scanning === true && s4Fast.rows.length > 0 &&
+        s4Fast.rows.every(r => !!r.projId && !!r.projName && !!r.projPath) &&
+        s4Fast.rows.some(r => r.fileName === '星河汽车_VF_1080p.mp4' && r.projId === 'P101') &&
+        s4Fast.rows.some(r => r.fileName === '品牌片头_1220.mp4' && r.projId === 'P102') &&
+        s4Fast.rows.some(r => r.fileName === '已删除产出.mp4' && r.missing === true && r.exists === false) &&
+        s4FastNames.indexOf('星河汽车_配音_V01.wav') < 0 && s4FastNames.indexOf('星河汽车_封面_1080p.png') < 0 && s4FastNames.indexOf('星河汽车_旧版混剪.mp4') < 0,
+        '最近产出首屏快照（仅已确认台账）：partial/scanning 标记、跨项目含缺失行、不含尚未扫描到的纯文件产出',
+        JSON.stringify({ ms: s4FastMs, count: s4Fast && s4Fast.rows && s4Fast.rows.length, partial: s4Fast && s4Fast.partial, scanning: s4Fast && s4Fast.scanning, hasNewFiles: s4FastNames.indexOf('星河汽车_配音_V01.wav') >= 0 }));
+
+      /* 2) 最近改动视图默认 + 点击切到最近产出（写入配置） */
+      await apply({ page: 'recent', recentView: 'changes', query: '' });
+      const s4ChDom0 = await js('window.__pst.recentOutputsDom()');
+      check(!!s4ChDom0 && s4ChDom0.viewSwitch.length === 2 && s4ChDom0.viewSwitch[0].pressed === true && s4ChDom0.viewSwitch[0].text === '最近改动' &&
+        s4ChDom0.viewSwitch[1].text === '最近产出' && s4ChDom0.viewSwitchCentered === true &&
+        (await js('!!document.querySelector(".page[data-page=\\"recent\\"] .recent-toolbar") && !document.querySelector(".page[data-page=\\"recent\\"] .recent-outputs-toolbar")')) === true &&
+        (await js('document.querySelectorAll(".page[data-page=\\"recent\\"] .rrow").length')) > 0,
+        '最近改动视图：页内居中胶囊「最近改动 | 最近产出」，原工具栏与最近改动列表保留',
+        JSON.stringify({ sw: s4ChDom0 && s4ChDom0.viewSwitch, centered: s4ChDom0 && s4ChDom0.viewSwitchCentered }));
+      const s4ClickOut = await click('.page[data-page="recent"] .viewswitch [data-seg="recentView"][data-val="outputs"]');
+      const s4OutReady = await waitJs('(function(){var i=window.__pst.recentOutputsInfo();var d=window.__pst.recentOutputsDom();return !!(i&&i.loaded&&!i.loading&&!i.partial&&!i.scanning&&d&&d.rowCount>0);})()', 25000);
+      const s4CfgOut = await waitCfgS4(() => cfgS4().recentView === 'outputs');
+      check(s4ClickOut && s4OutReady && s4CfgOut && (await js('window.__pst.recentViewMode()')) === 'outputs',
+        '点击「最近产出」：切换并异步加载完整扫描结果，写入 config.recentView=outputs',
+        JSON.stringify({ hit: s4ClickOut, ready: s4OutReady, cfg: cfgS4().recentView }));
+
+      const s4Dom1 = await js('window.__pst.recentOutputsDom()');
+      const s4Info1 = await js('window.__pst.recentOutputsInfo()');
+      check(!!s4Dom1 && s4Dom1.title === '最近改动' && s4Dom1.viewSwitch[1].pressed === true && s4Dom1.viewSwitch[0].pressed === false &&
+        s4Dom1.viewSwitchCentered === true && s4Dom1.groupControlCount === 1 && s4Dom1.typeBtns.length === 6 &&
+        s4Dom1.toolbarOverflow === false &&
+        (await js('!!document.querySelector(".page[data-page=\\"recent\\"] .recent-outputs-toolbar") && !document.querySelector(".page[data-page=\\"recent\\"] .recent-toolbar") && !document.querySelector(".page[data-page=\\"recent\\"] #inspector")')) === true,
+        '最近产出视图：胶囊选中「最近产出」、6 类筛选 + 搜索、无旧工具栏 / 检查器、无横向溢出',
+        JSON.stringify({ sw: s4Dom1 && s4Dom1.viewSwitch, types: s4Dom1 && s4Dom1.typeBtns.map(b => b.text), grp: s4Dom1 && s4Dom1.groupControlCount, overflow: s4Dom1 && s4Dom1.toolbarOverflow }));
+      await shot('rc39-step4-recent-outputs-ledger.png');
+
+      /* 3) 跨项目 / 去重 / 分类 / 元数据 */
+      const s4ByName = {};
+      s4Info1.rows.forEach(r => { if (!s4ByName[r.fileName]) s4ByName[r.fileName] = []; s4ByName[r.fileName].push(r); });
+      const s4One = name => (s4ByName[name] || [])[0] || null;
+      const s4FinalRow = s4One('星河汽车_VF_1080p.mp4');
+      const s4DupFileRow = s4One('星河汽车_重复确认_1080p.mp4');
+      const s4CgRow = s4One('CG镜头_已确认_<帧号>');
+      const s4DupCgRow = s4One('CG镜头_重复确认_<帧号>');
+      const s4BrandRow = s4One('品牌片头_1220.mp4');
+      const s4AudioRow = s4One('星河汽车_配音_V01.wav');
+      const s4ImageRow = s4One('星河汽车_封面_1080p.png');
+      const s4OldRow = s4One('星河汽车_旧版混剪.mp4');
+      const s4ManualRow = s4One('手动画外小样.mp4');
+      const s4MissRow = s4One('已删除产出.mp4');
+      const s4DraftRow = s4One('星河汽车_草稿_1080p.mp4');
+      const s4Keys = s4Info1.rows.map(r => r.key);
+      const s4Sorted = s4Info1.rows.every((r, i, arr) => i === 0 || (Number(arr[i - 1].mtimeMs) || 0) >= (Number(r.mtimeMs) || 0));
+      const s4Projs = Array.from(new Set(s4Info1.rows.map(r => r.projId))).sort();
+      const s4Cnt = s4Info1.counts;
+      const s4TypeSum = (s4Cnt.video || 0) + (s4Cnt.image || 0) + (s4Cnt.audio || 0) + (s4Cnt.sequence || 0) + (s4Cnt.other || 0);
+      check(!!s4FinalRow && !!s4BrandRow && s4Projs.join(',') === 'P101,P102' &&
+        !s4Info1.rows.some(r => r.fileName === '杂项输出.mp4' || /非标准/.test(r.projName)) &&
+        s4Info1.rows.every(r => !/\.(aep|c4d|prproj|blend)$/i.test(r.fileName)) &&
+        s4Info1.rows.every(r => ['video','image','audio','sequence'].indexOf(r.typeKey) >= 0) &&
+        s4Info1.rows.every(r => !!r.projId && !!r.projName && !!r.projPath) &&
+        new Set(s4Keys).size === s4Keys.length && s4Sorted && s4Cnt.all === s4Info1.count && s4TypeSum === s4Info1.count &&
+        s4Cnt.video >= 1 && s4Cnt.image >= 1 && s4Cnt.audio >= 1 && s4Cnt.sequence >= 1,
+        '最近产出跨项目汇总（仅标准项目 P101/P102、仅产出类型、唯一键、按 mtime 倒序、类型计数合计一致）',
+        JSON.stringify({ projs: s4Projs, count: s4Info1.count, counts: s4Cnt, sorted: s4Sorted, unique: new Set(s4Keys).size === s4Keys.length }));
+      check((s4ByName['星河汽车_VF_1080p.mp4'] || []).length === 1 && !!s4FinalRow && s4FinalRow.projId === 'P101' &&
+        s4FinalRow.statusLabel === '定稿' && s4FinalRow.note === '外部追加台账备注' && /品牌TVC/.test(s4FinalRow.sourceLabel) &&
+        (s4ByName['星河汽车_重复确认_1080p.mp4'] || []).length === 1 && !!s4DupFileRow && s4DupFileRow.projId === 'P101' &&
+        s4DupFileRow.statusLabel === '已交付' && s4DupFileRow.linkedBy === 'manual' && s4DupFileRow.note === dupPathNote && /品牌TVC/.test(s4DupFileRow.sourceLabel),
+        '重复确认文件 / 台账与扫描合并去重为 1 行（保留最新状态、备注、来源与手动关联）',
+        JSON.stringify({ final: s4FinalRow && { st: s4FinalRow.statusLabel, note: s4FinalRow.note, src: s4FinalRow.sourceLabel }, dup: s4DupFileRow && { st: s4DupFileRow.statusLabel, note: s4DupFileRow.note, src: s4DupFileRow.sourceLabel, lb: s4DupFileRow.linkedBy } }));
+      check(!!s4CgRow && s4CgRow.projId === 'P101' && s4CgRow.kind === 'sequence' && s4CgRow.typeKey === 'sequence' && s4CgRow.frameCount === 3 &&
+        s4CgRow.statusLabel === '进行中' && /车漆灯光/.test(s4CgRow.sourceLabel) &&
+        (s4ByName['CG镜头_已确认_<帧号>'] || []).length === 1 &&
+        !!s4DupCgRow && s4DupCgRow.kind === 'sequence' && s4DupCgRow.frameCount === 3 && s4DupCgRow.statusLabel === '已交付' &&
+        s4DupCgRow.note === '新序列重复记录' && /车漆灯光/.test(s4DupCgRow.sourceLabel) &&
+        (s4ByName['CG镜头_重复确认_<帧号>'] || []).length === 1 &&
+        !!s4BrandRow && s4BrandRow.projId === 'P102' && s4BrandRow.projName === '台账简洁' && s4BrandRow.typeKey === 'video' &&
+        s4BrandRow.statusLabel === '已交付' && s4BrandRow.sourceLabel === '品牌片头 · 简洁' &&
+        !!s4ManualRow && s4ManualRow.linkedBy === 'manual' && !!s4DraftRow && s4DraftRow.typeKey === 'video',
+        '序列行归并帧数 / 状态 / 来源；P102 项目名与来源；手动关联与扫描产出行齐全',
+        JSON.stringify({ cg: s4CgRow && [s4CgRow.frameCount, s4CgRow.statusLabel, s4CgRow.sourceLabel], dupCg: s4DupCgRow && [s4DupCgRow.frameCount, s4DupCgRow.statusLabel, s4DupCgRow.note, s4DupCgRow.sourceLabel], brand: s4BrandRow && [s4BrandRow.projName, s4BrandRow.statusLabel, s4BrandRow.sourceLabel] }));
+      check(!!s4AudioRow && s4AudioRow.projId === 'P101' && s4AudioRow.typeKey === 'audio' && s4AudioRow.typeLabel === '音频' && /星河汽车_配音_V01\.wav$/.test(s4AudioRow.fullPath) &&
+        !!s4ImageRow && s4ImageRow.typeKey === 'image' && s4ImageRow.typeLabel === '图片' && /星河汽车_封面_1080p\.png$/.test(s4ImageRow.fullPath) &&
+        !!s4OldRow && s4OldRow.typeKey === 'video' && s4OldRow.typeLabel === '视频' && /星河汽车_旧版混剪\.mp4$/.test(s4OldRow.fullPath) &&
+        !!s4MissRow && s4MissRow.missing === true && s4MissRow.exists === false,
+        '异步扫描补全纯文件产出：音频 WAV / 图片 PNG / 旧视频 MP4 分类正确；缺失台账行保留并标记 missing',
+        JSON.stringify({ audio: s4AudioRow && [s4AudioRow.typeKey, s4AudioRow.typeLabel], image: s4ImageRow && [s4ImageRow.typeKey, s4ImageRow.typeLabel], old: s4OldRow && [s4OldRow.typeKey, s4OldRow.typeLabel], miss: s4MissRow && [s4MissRow.missing, s4MissRow.exists] }));
+
+      /* 4) 时间分组（今天 / 昨天 / 更早）+ 全站分组设置（按月）+ 折叠记忆 */
+      const s4DomInfo = await js('window.__pst.recentOutputsDom()');
+      const s4G = (s4DomInfo && s4DomInfo.groups) || [];
+      check(!!s4DomInfo && s4DomInfo.rows.length === s4Info1.count && s4G.length >= 3 &&
+        s4G.map(g => g.title).join('|') === '今天|昨天|更早' &&
+        s4G.reduce((n, g) => n + g.rows, 0) === s4Info1.count &&
+        s4G.every(g => g.rows > 0 && /条$/.test(g.count)) &&
+        /按修改时间倒序/.test(s4DomInfo.streamEnd) && s4DomInfo.groupControlCount === 1,
+        '最近产出按修改时间分组（今天 / 昨天 / 更早）并标注倒序与条数',
+        JSON.stringify({ titles: s4G.map(g => g.title), counts: s4G.map(g => g.count), rows: s4G.map(g => g.rows), total: s4Info1.count, end: s4DomInfo && s4DomInfo.streamEnd }));
+      await apply({ page: 'recent', recentView: 'outputs', query: '', ui: { timeGroup: 'month' } });
+      const s4MonthDom = await js('window.__pst.recentOutputsDom()');
+      const s4MonthTitles = ((s4MonthDom && s4MonthDom.groups) || []).map(g => g.title);
+      check(!!s4MonthDom && s4MonthTitles.length > 0 && s4MonthTitles.every(t => t === '更早' || /^\d{4} 年 \d{1,2} 月$/.test(t)) &&
+        s4MonthDom.viewSwitchCentered === true && s4MonthDom.groupControlCount === 1,
+        '最近产出分组跟随全站时间分组设置（按月）', JSON.stringify(s4MonthTitles));
+      await apply({ page: 'recent', recentView: 'outputs', query: '', ui: { timeGroup: 'day' } });
+      const s4ReadGrp0 = '(function(){var g=document.querySelector(".page[data-page=\\"recent\\"] .grp");if(!g)return null;var f=g.querySelector(".gh-fold");return {key:g.dataset.group||"",collapsed:g.classList.contains("is-collapsed"),aria:f?f.getAttribute("aria-expanded"):"",rows:g.querySelectorAll(".recent-out-row").length};})()';
+      const s4ClickGrp0 = () => js('(function(){var g=document.querySelector(".page[data-page=\\"recent\\"] .grp");var f=g&&g.querySelector(".gh-fold");if(!f)return false;f.click();return true;})()');
+      let s4Grp0Before = await js(s4ReadGrp0);
+      if (s4Grp0Before && s4Grp0Before.collapsed) { await s4ClickGrp0(); await sleep(240); s4Grp0Before = await js(s4ReadGrp0); }
+      const s4FoldKey = s4Grp0Before && s4Grp0Before.key || '';
+      const s4FoldClick = await s4ClickGrp0();
+      const s4ColCfg = await waitCfgS4(() => { const c = cfgS4(); return Array.isArray(c.wallCollapsedMonths) && c.wallCollapsedMonths.indexOf(s4FoldKey) >= 0; });
+      const s4ColDom = await js(s4ReadGrp0);
+      check(!!s4Grp0Before && s4Grp0Before.collapsed === false && s4FoldClick && s4ColCfg && !!s4ColDom &&
+        s4ColDom.collapsed === true && s4ColDom.aria === 'false' && s4ColDom.rows > 0,
+        '最近产出分组可折叠：点击组头折叠并写入 config.wallCollapsedMonths（行仍在组内）',
+        JSON.stringify({ key: s4FoldKey, before: s4Grp0Before, cfg: cfgS4().wallCollapsedMonths, after: s4ColDom }));
+      await s4ClickGrp0();
+      const s4ExpandCfg = await waitCfgS4(() => { const c = cfgS4(); return !(Array.isArray(c.wallCollapsedMonths) && c.wallCollapsedMonths.indexOf(s4FoldKey) >= 0); });
+      const s4ExpDom = await js(s4ReadGrp0);
+      check(s4ExpandCfg && !!s4ExpDom && s4ExpDom.collapsed === false && s4ExpDom.aria === 'true',
+        '最近产出分组展开：移除折叠记录并恢复 aria-expanded=true', JSON.stringify({ cfg: cfgS4().wallCollapsedMonths, dom: s4ExpDom }));
+
+      /* 5) 类型筛选 / 搜索 / 空结果 / 清除筛选 */
+      const s4Seg = val => '.page[data-page="recent"] .recent-outputs-toolbar [data-seg="recentOutType"][data-val="' + val + '"]';
+      const s4SetQuery = async function(val){
+        await js('(function(){var i=document.querySelector(".page[data-page=\\"recent\\"] [data-q=\\"out\\"]");if(!i)return false;i.focus();i.value=' + JSON.stringify(val) + ';i.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+        await sleep(230);
+      };
+      check(await click(s4Seg('sequence')), '点击类型筛选「序列帧」');
+      await sleep(230);
+      const s4SeqInfo = await js('window.__pst.recentOutputsInfo()');
+      const s4SeqDom = await js('window.__pst.recentOutputsDom()');
+      check(s4SeqInfo.activeType === 'sequence' && s4SeqInfo.visibleCount === s4Cnt.sequence && s4SeqInfo.visibleCount >= 2 &&
+        s4SeqDom.rows.length === s4SeqInfo.visibleCount &&
+        s4SeqDom.rows.every(r => r.tags.some(t => /序列/.test(t.text))) &&
+        s4SeqDom.typeBtns.filter(b => b.pressed).length === 1 && s4SeqDom.typeBtns.filter(b => b.pressed)[0].val === 'sequence',
+        '类型筛选「序列帧」：只显示序列行、按钮单选、可见数与计数一致',
+        JSON.stringify({ visible: s4SeqInfo.visibleCount, names: s4SeqDom.rows.map(r => r.name), pressed: s4SeqDom.typeBtns.filter(b => b.pressed).map(b => b.val) }));
+      await click(s4Seg('audio'));
+      await sleep(230);
+      const s4AudInfo = await js('window.__pst.recentOutputsInfo()');
+      const s4AudDom = await js('window.__pst.recentOutputsDom()');
+      check(s4AudInfo.activeType === 'audio' && s4AudInfo.visibleCount === 1 && s4AudDom.rows.length === 1 &&
+        s4AudDom.rows[0].name === '星河汽车_配音_V01.wav' && !!s4AudioRow && s4AudioRow.typeKey === 'audio',
+        '类型筛选「音频」：只显示扫描到的 WAV 产出', JSON.stringify({ visible: s4AudInfo.visibleCount, name: s4AudDom.rows[0] && s4AudDom.rows[0].name }));
+      await s4SetQuery('配音');
+      const s4QAudio = await js('window.__pst.recentOutputsInfo()');
+      check(s4QAudio.activeType === 'audio' && s4QAudio.query === '配音' && s4QAudio.visibleCount === 1,
+        '搜索「配音」保留类型筛选并命中音频产出', JSON.stringify({ type: s4QAudio.activeType, q: s4QAudio.query, visible: s4QAudio.visibleCount }));
+      await click(s4Seg('all'));
+      await sleep(230);
+      await s4SetQuery('台账简洁');
+      const s4QProj = await js('window.__pst.recentOutputsInfo()');
+      const s4QProjDom = await js('window.__pst.recentOutputsDom()');
+      check(s4QProj.activeType === 'all' && s4QProj.query === '台账简洁' && s4QProj.visibleCount === 1 &&
+        s4QProjDom.rowCount === 1 && s4QProjDom.rows[0].name === '品牌片头_1220.mp4' &&
+        /P102/.test(s4QProjDom.rows[0].projText) && /台账简洁/.test(s4QProjDom.rows[0].projText),
+        '搜索项目名「台账简洁」命中 P102 产出（不限文件名）',
+        JSON.stringify({ q: s4QProj.query, row: s4QProjDom.rows[0] && { n: s4QProjDom.rows[0].name, p: s4QProjDom.rows[0].projText } }));
+      await s4SetQuery('不存在zzz');
+      const s4EmptyDom = await js('window.__pst.recentOutputsDom()');
+      check(!!s4EmptyDom && s4EmptyDom.rowCount === 0 && s4EmptyDom.emptyTitle === '没有匹配的产出' && s4EmptyDom.emptyActions.some(a => a.indexOf('清除筛选') >= 0),
+        '最近产出搜索无结果：显示「没有匹配的产出」空态与「清除筛选」按钮',
+        JSON.stringify({ title: s4EmptyDom && s4EmptyDom.emptyTitle, actions: s4EmptyDom && s4EmptyDom.emptyActions }));
+      const s4ClearClick = await click('.page[data-page="recent"] [data-act="recent-outs-clear"]');
+      await sleep(240);
+      const s4Cleared = await js('window.__pst.recentOutputsInfo()');
+      const s4ClearedDom = await js('window.__pst.recentOutputsDom()');
+      check(s4ClearClick && s4Cleared.activeType === 'all' && s4Cleared.query === '' && s4Cleared.visibleCount === s4Cleared.count &&
+        s4ClearedDom.rowCount > 0 && s4ClearedDom.searchValue === '',
+        '「清除筛选」恢复全部类型 / 空搜索 / 全部产出', JSON.stringify({ type: s4Cleared.activeType, q: s4Cleared.query, visible: s4Cleared.visibleCount, rows: s4ClearedDom.rowCount }));
+
+      /* 6) 行操作 / 主进程路径校验 / 缺失与越界拒绝 / 跳转项目产出 */
+      const s4ClearToast = () => js('(function(){var t=document.querySelector(".toast");if(t)t.remove();return true;})()');
+      const s4ClickRowBtn = async function(name, act){
+        return await js('(function(){var rows=document.querySelectorAll(".page[data-page=\\"recent\\"] .recent-out-row");for(var i=0;i<rows.length;i++){var nm=rows[i].querySelector(".rout-name");if(nm&&nm.textContent===' + JSON.stringify(name) + '){var bs=rows[i].querySelectorAll(".rout-acts button[data-act]");for(var j=0;j<bs.length;j++){if(bs[j].dataset.act===' + JSON.stringify(act) + '){if(bs[j].disabled)return false;bs[j].click();return true;}}}}return false;})()');
+      };
+      const s4ToastNow = () => js('(function(){var t=document.querySelector(".toast");return t?{text:t.textContent,cls:String(t.className)}:null;})()');
+      await s4ClearToast();
+      const s4ClickOpen = await s4ClickRowBtn('星河汽车_配音_V01.wav', 'open-recent-output');
+      await sleep(380);
+      const s4ToastOpen = await s4ToastNow();
+      check(s4ClickOpen && !s4ToastOpen && (await js('window.__pst.pageName()')) === 'recent' && (await js('window.__pst.recentViewMode()')) === 'outputs',
+        '行「打开文件」按钮经主进程校验成功返回（测试环境抑制系统打开、无失败提示）', JSON.stringify({ hit: s4ClickOpen, toast: s4ToastOpen }));
+      await s4ClearToast();
+      const s4ClickFolder = await s4ClickRowBtn('星河汽车_配音_V01.wav', 'open-recent-output-folder');
+      await sleep(380);
+      const s4ToastFolder = await s4ToastNow();
+      check(s4ClickFolder && !s4ToastFolder && (await js('window.__pst.pageName()')) === 'recent',
+        '行「打开文件夹」按钮经主进程校验成功返回（测试环境抑制系统打开、无失败提示）', JSON.stringify({ hit: s4ClickFolder, toast: s4ToastFolder }));
+
+      const s4AudioRelInfo = s4AudioRow ? s4AudioRow.relPath : '';
+      const s4CgInfo = s4CgRow || { fullPath: '', relPath: '', first: '' };
+      const s4MissInfo = s4MissRow || { fullPath: '', relPath: '' };
+      const s4BrandInfo = s4BrandRow || { outputKey: '' };
+      const s4PosFile = await apiCall('window.api.openRecentOutput(' + JSON.stringify({ projectPath: p101, fullPath: s4AudioFull, relPath: s4AudioRelInfo, kind: 'file', first: '' }) + ')');
+      const s4PosFolder = await apiCall('window.api.openRecentOutputFolder(' + JSON.stringify({ projectPath: p101, fullPath: s4AudioFull, relPath: s4AudioRelInfo, kind: 'file', first: '' }) + ')');
+      const s4PosSeq = await apiCall('window.api.openRecentOutput(' + JSON.stringify({ projectPath: p101, fullPath: s4CgInfo.fullPath, relPath: s4CgInfo.relPath, kind: 'sequence', first: s4CgInfo.first }) + ')');
+      check(!!s4PosFile && s4PosFile.ok === true && s4PosFile.suppressed === true &&
+        !!s4PosFolder && s4PosFolder.ok === true && s4PosFolder.suppressed === true &&
+        !!s4PosSeq && s4PosSeq.ok === true && s4PosSeq.suppressed === true,
+        '主进程打开校验：项目内音频文件 / 所在文件夹 / 序列首帧通过（suppressed 测试抑制）',
+        JSON.stringify({ file: s4PosFile, folder: s4PosFolder, seq: s4PosSeq }));
+
+      const s4MissDom = await js('(function(){var row=document.querySelector(".page[data-page=\\"recent\\"] .recent-out-row.is-missing");if(!row)return null;var bs=Array.prototype.map.call(row.querySelectorAll(".rout-acts button[data-act]"),function(b){return {act:b.dataset.act,disabled:!!b.disabled};});return {name:(row.querySelector(".rout-name")||{}).textContent||"",missTag:!!row.querySelector(".rout-tag-miss"),sub:(row.querySelector(".rout-sub")||{}).textContent||"",acts:bs};})()');
+      check(!!s4MissDom && s4MissDom.name === '已删除产出.mp4' && s4MissDom.missTag === true && /已不存在/.test(s4MissDom.sub) &&
+        s4MissDom.acts.filter(b => b.act === 'open-recent-output' || b.act === 'open-recent-output-folder').every(b => b.disabled === true),
+        '缺失产出保留置灰：「已不存在」标签 + 打开文件 / 打开文件夹禁用',
+        JSON.stringify(s4MissDom));
+      const s4MissOpen = await apiCall('window.api.openRecentOutput(' + JSON.stringify({ projectPath: p101, fullPath: s4MissInfo.fullPath, relPath: s4MissInfo.relPath, kind: 'file', first: '' }) + ')');
+      const s4OutsideFull = path.join(ledgerRoot, 'evil_not_in_project.mp4');
+      const s4Forged = await apiCall('window.api.openRecentOutput(' + JSON.stringify({ projectPath: p101, fullPath: s4OutsideFull, relPath: 'evil_not_in_project.mp4', kind: 'file', first: '' }) + ')');
+      const s4ForgedFolder = await apiCall('window.api.openRecentOutputFolder(' + JSON.stringify({ projectPath: p101, fullPath: s4OutsideFull, relPath: 'evil_not_in_project.mp4', kind: 'file', first: '' }) + ')');
+      const s4Traversal = await apiCall('window.api.openRecentOutput(' + JSON.stringify({ projectPath: p101, fullPath: fullIn(p101, rels.cgDir), relPath: rels.cgDir, kind: 'sequence', first: '..\\..\\evil.exe' }) + ')');
+      check(!!s4MissOpen && s4MissOpen.ok === false && /产出文件不存在/.test(s4MissOpen.error || '') &&
+        !!s4Forged && s4Forged.ok === false && /拒绝越界操作/.test(s4Forged.error || '') &&
+        !!s4ForgedFolder && s4ForgedFolder.ok === false && /拒绝越界操作/.test(s4ForgedFolder.error || '') &&
+        !!s4Traversal && s4Traversal.ok === false && /序列帧不在产出目录内/.test(s4Traversal.error || ''),
+        '主进程拒绝缺失文件 / 项目外未登记路径 / 序列首帧目录穿越（不改用渲染层路径信任）',
+        JSON.stringify({ miss: s4MissOpen && s4MissOpen.error, forged: s4Forged && s4Forged.error, forgedFolder: s4ForgedFolder && s4ForgedFolder.error, traversal: s4Traversal && s4Traversal.error }));
+
+      const s4JumpClick = await s4ClickRowBtn('品牌片头_1220.mp4', 'jump-recent-output');
+      const s4JumpOk = await waitJs('window.__pst.pageName()==="detail" && window.__pst.detailPathValue()===' + JSON.stringify(p102) + ' && window.__pst.outputSelectedKey()===' + JSON.stringify(s4BrandInfo.outputKey) + ' && !!window.__pst.outputInspectorInfo() && window.__pst.outputInspectorInfo().title==="品牌片头_1220.mp4"', 12000);
+      const s4JumpState = await js('(function(){var tab=document.querySelector(".page-detail .secbar [data-dv=\\"out\\"]");var row=document.querySelector(".page-detail .orow[aria-selected=\\"true\\"]");return {tab:tab?tab.getAttribute("aria-selected"):"",rowSel:row?row.dataset.key:"",outRows:document.querySelectorAll(".page-detail .orow").length,detail:window.__pst.detailPathValue(),insp:window.__pst.outputInspectorInfo()?window.__pst.outputInspectorInfo().title:""};})()');
+      check(s4JumpClick && s4JumpOk && s4JumpState.tab === 'true' && s4JumpState.rowSel === s4BrandInfo.outputKey && s4JumpState.outRows >= 1,
+        '行「项目产出」跳转：切到所属项目 P102 详情「产出」页签并选中该产出',
+        JSON.stringify({ hit: s4JumpClick, state: s4JumpState, outKey: s4BrandInfo.outputKey }));
+      await apply({ page: 'recent', query: '' });
+      const s4BackOk = await waitJs('(function(){var d=window.__pst.recentOutputsDom();return !!(window.__pst.pageName()==="recent"&&window.__pst.recentViewMode()==="outputs"&&d&&d.rowCount>0);})()', 8000);
+      check(!!s4BackOk, '从项目详情返回最近改动页仍保持最近产出视图与数据');
+
+      /* 7) 再切回最近改动 / 切回最近产出（配置持久化） */
+      const s4ClickCh = await click('.page[data-page="recent"] .viewswitch [data-seg="recentView"][data-val="changes"]');
+      const s4CfgCh = await waitCfgS4(() => cfgS4().recentView === 'changes');
+      const s4ChDom = await js('window.__pst.recentOutputsDom()');
+      check(s4ClickCh && s4CfgCh && (await js('window.__pst.recentViewMode()')) === 'changes' && !!s4ChDom && s4ChDom.viewSwitch[0].pressed === true &&
+        (await js('!!document.querySelector(".page[data-page=\\"recent\\"] .recent-toolbar") && !document.querySelector(".page[data-page=\\"recent\\"] .recent-outputs-toolbar")')) === true,
+        '切回最近改动：写入 config.recentView=changes 且原工具栏 / 最近改动列表恢复',
+        JSON.stringify({ hit: s4ClickCh, cfg: cfgS4().recentView }));
+      const s4ClickOut2 = await click('.page[data-page="recent"] .viewswitch [data-seg="recentView"][data-val="outputs"]');
+      const s4CfgOut2 = await waitCfgS4(() => cfgS4().recentView === 'outputs');
+      check(s4ClickOut2 && s4CfgOut2 && (await js('window.__pst.recentViewMode()')) === 'outputs',
+        '再次切到最近产出并写入 config.recentView=outputs', JSON.stringify({ hit: s4ClickOut2, cfg: cfgS4().recentView }));
     }
 
   } catch (e) {

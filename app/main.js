@@ -17,6 +17,7 @@ const quicknoteBallModule = require('./quicknote-ball');
 const namingCore = require('./naming-core');
 const ledgerCore = require('./ledger-core');
 const recentOutputsCore = require('./recent-outputs-core');
+let latestProjectsSnapshot = null;
 
 /* 自动化测试专用：把 userData 重定向到临时目录，避免读写真实用户配置。
  * 必须在 app ready 之前设置。正常运行不设置该变量。 */
@@ -227,6 +228,9 @@ function loadConfig() {
     wallGroupMode: normalWallGroupMode(cfg.wallGroupMode),
     wallCollapsedMonths: normalWallCollapsedMonths(cfg.wallCollapsedMonths),
     settingsSection: normalSettingsSection(cfg.settingsSection),
+    // RC39：全部项目默认卡片模式；最近改动页内视图（最近改动 / 最近产出）分别记忆
+    wallMode: normalWallMode(cfg.wallMode),
+    recentView: normalRecentView(cfg.recentView),
     ui,
     // 兼容旧字段名：RC16 及更早的渲染层 / 回归脚本读 fontScale、density。
     fontScale: ui.fontSize,
@@ -250,6 +254,16 @@ function loadConfig() {
 // 全部项目分组：time（今天/昨天/本周/更早，默认）/ month（按月份）
 function normalWallGroupMode(v) {
   return v === 'month' ? 'month' : 'time';
+}
+
+// RC39 Step 4：全部项目视图默认卡片；用户手动切回列表后按持久化值保持
+function normalWallMode(v) {
+  return v === 'list' ? 'list' : 'cards';
+}
+
+// RC39 Step 4：最近改动页内视图（默认最近改动；可切到最近产出并持久化）
+function normalRecentView(v) {
+  return v === 'outputs' ? 'outputs' : 'changes';
 }
 
 function normalFontScale(v) {
@@ -812,6 +826,7 @@ function sendNotesChanged(projectPath) {
       mainWindow.webContents.send('notes:changed', { projectPath });
     }
   } catch (e) {}
+  scheduleRecentOutputsInvalidate();
   notifyQuicknoteRefresh(false);
 }
 
@@ -1552,6 +1567,9 @@ function walk(dir, g, projectPath, rules, notesMap, rows) {
 const MEDIA_EXTS = ['.mp4', '.mov', '.avi', '.mkv', '.mxf', '.wmv'];
 const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp'];
 const OUTPUT_EXTS = MEDIA_EXTS.concat(IMAGE_EXTS);
+// RC39 Step 4：最近产出汇总额外覆盖音频文件（详情页产出列表口径不变）
+const RECENT_OUTPUT_AUDIO_EXTS = ['.wav', '.mp3', '.aac', '.m4a', '.flac', '.ogg', '.aif', '.aiff'];
+const RECENT_OUTPUT_EXTS = OUTPUT_EXTS.concat(RECENT_OUTPUT_AUDIO_EXTS);
 
 function useForOutput(rel) {
   const lower = rel.toLowerCase();
@@ -2008,6 +2026,13 @@ function buildState() {
   });
   projectList.sort((a, b) => b.modified - a.modified);
 
+  // RC39 Step 4：最近产出首屏快路径复用本次扫描的项目清单（10 秒内有效），避免切换视图时再次同步扫根目录。
+  latestProjectsSnapshot = {
+    root: config.projectsRoot || '',
+    at: Date.now(),
+    projects: projectList.map(p => ({ id: p.id, date: p.date, client: p.client, name: p.name, fullName: p.fullName, path: p.path }))
+  };
+
   // 当前激活项目：优先 config.lastProjectPath，否则最近改动
   let activeId = '';
   if (config.lastProjectPath) {
@@ -2048,6 +2073,8 @@ function buildState() {
       wallGroupMode: config.wallGroupMode,
       wallCollapsedMonths: config.wallCollapsedMonths,
       settingsSection: config.settingsSection,
+      wallMode: config.wallMode,
+      recentView: config.recentView,
       fontScale: config.fontScale,
       density: config.density,
       closeToTray: config.closeToTray,
@@ -2066,6 +2093,8 @@ function buildState() {
       wallGroupMode: config.wallGroupMode,
       wallCollapsedMonths: config.wallCollapsedMonths,
       settingsSection: config.settingsSection,
+      wallMode: config.wallMode,
+      recentView: config.recentView,
       // 兼容旧字段名，同时以 ui.fontSize / ui.density 为准。
       fontScale: config.fontScale,
       density: config.density
@@ -2120,6 +2149,7 @@ function invalidateLedgerCache(projectPath) {
       if (k.indexOf(prefix) === 0) ledgerFoldCache.delete(k);
     }
   } catch (e) {}
+  scheduleRecentOutputsInvalidate();
 }
 
 /* 主进程缓存：按 (台账路径, mtimeMs, size) 缓存折叠结果。 */
@@ -2620,6 +2650,304 @@ function mergeLedgerIntoOutputs(projectPath, scanned, fold, rules, config, now, 
     }
   }
   return kept.concat(ledgerRows);
+}
+
+/* ------------------------------------------------------------------ */
+/* RC39 Step 4：最近改动页「最近产出」跨项目汇总索引                      */
+/* ------------------------------------------------------------------ */
+/* 首屏快路径只读缓存的项目清单 + 已确认台账（不扫盘），后台用 fs.promises
+ * 异步扫描所有项目输出目录并按同口径合并台账，完成后推送 recentOutputs:updated。
+ * 缓存按根目录隔离；TTL 过期时先返回旧结果再后台刷新；台账/输出变更主动失效。 */
+const RECENT_OUTPUTS_TTL_MS = 15000;
+const recentOutputsIndex = {
+  rootKey: '',
+  rows: [],
+  partial: false,
+  scanning: false,
+  generatedAt: 0,
+  seq: 0,
+  promise: null,
+  scanRootKey: '',
+  rerun: false,
+  error: ''
+};
+let recentOutputsRefreshTimer = null;
+
+function recentOutputsRootKey(root) {
+  try { return root ? path.resolve(String(root)).toLowerCase() : ''; } catch (e) { return String(root || '').toLowerCase(); }
+}
+
+function recentOutputsSnapshotProjects(root) {
+  const snap = latestProjectsSnapshot;
+  if (snap && recentOutputsRootKey(snap.root) === recentOutputsRootKey(root) && Date.now() - snap.at < 10000) {
+    return snap.projects.slice();
+  }
+  try {
+    return scanProjects(root).map(p => ({ id: p.id, date: p.date, client: p.client, name: p.name, fullName: p.fullName, path: p.path }));
+  } catch (e) {
+    return [];
+  }
+}
+
+function recentOutputPathExistsSync(fullPath, row) {
+  if (!fullPath) return false;
+  try {
+    const st = fs.statSync(fullPath);
+    if (row && row.kind === 'sequence') {
+      if (!st.isDirectory()) return false;
+      if (row.first) {
+        try { return fs.statSync(path.join(fullPath, String(row.first))).isFile(); } catch (e) { return false; }
+      }
+      return true;
+    }
+    return st.isFile();
+  } catch (e) { return false; }
+}
+
+async function recentOutputPathExistsAsync(row) {
+  if (!row || !row.fullPath) return false;
+  try {
+    const st = await fs.promises.stat(row.fullPath);
+    if (row.kind === 'sequence') {
+      if (!st.isDirectory()) return false;
+      if (row.first) {
+        try { return (await fs.promises.stat(path.join(row.fullPath, String(row.first)))).isFile(); } catch (e) { return false; }
+      }
+      return true;
+    }
+    return st.isFile();
+  } catch (e) { return false; }
+}
+
+/* 项目字段 + 跨项目唯一 key：同项目内仍按 recent-outputs-core 的原路径 / 序列身份去重合并。 */
+function decorateRecentOutputRow(row, project) {
+  if (!row || !project) return row;
+  const originalKey = String(row.key || '');
+  row.projId = project.id || '';
+  row.projName = project.name || '';
+  row.projClient = project.client || '';
+  row.projFullName = project.fullName || '';
+  row.projPath = project.path || '';
+  row.outputKey = originalKey;
+  row.key = originalKey;
+  row.crossKey = 'proj:' + String(project.id || '').toLowerCase() + '|' + recentOutputsCore.recentOutputRowIdentity(row);
+  return row;
+}
+
+function buildRecentOutputsFastRows(root, config, rules, nowMs) {
+  const projects = recentOutputsSnapshotProjects(root);
+  const rows = [];
+  for (const p of projects) {
+    if (!isStandardProjectDir(p.path)) continue;
+    try {
+      const fold = readLedgerFoldCached(p.path);
+      if (!fold) continue;
+      const ledgerRows = mergeLedgerIntoOutputs(p.path, [], fold, rules, config, nowMs, { includeMissing: true });
+      for (const row of ledgerRows) {
+        decorateRecentOutputRow(row, p);
+        rows.push(row);
+      }
+    } catch (e) {}
+  }
+  return recentOutputsCore.buildRecentOutputs(rows, { limit: 0, nowMs, pathExists: recentOutputPathExistsSync });
+}
+
+async function walkRecentMediaAsync(dir, projectPath, rows) {
+  let entries;
+  try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch (e) { return; }
+  for (const ent of entries) {
+    const full = path.join(dir, ent.name);
+    if (ent.isDirectory()) { await walkRecentMediaAsync(full, projectPath, rows); continue; }
+    const ext = path.extname(ent.name).toLowerCase();
+    if (RECENT_OUTPUT_EXTS.indexOf(ext) < 0) continue;
+    let stat = null;
+    try { stat = await fs.promises.stat(full); } catch (e) { stat = null; }
+    if (!stat || !stat.isFile()) continue;
+    const rel = relPath(projectPath, full);
+    rows.push({
+      key: full,
+      name: ent.name,
+      fullPath: full,
+      relPath: rel,
+      relDir: path.dirname(rel),
+      ext: ext.replace('.', '').toUpperCase(),
+      category: categoryForOutput(rel),
+      use: useForOutput(rel),
+      size: stat.size,
+      sizeLabel: formatSize(stat.size),
+      mtime: stat.mtimeMs,
+      kind: 'file',
+      exists: true
+    });
+  }
+}
+
+async function scanRecentOutputsAsync(projectPath) {
+  const roots = [
+    path.join(projectPath, '06_EXPORT输出成片'),
+    path.join(projectPath, '03_AE合成工程', '06_AE渲染输出')
+  ];
+  const rows = [];
+  for (const r of roots) {
+    let st = null;
+    try { st = await fs.promises.stat(r); } catch (e) { st = null; }
+    if (!st || !st.isDirectory()) continue;
+    await walkRecentMediaAsync(r, projectPath, rows);
+  }
+  return rows;
+}
+
+async function scanAllRecentOutputs(root, config, rules) {
+  let projects = [];
+  try {
+    projects = scanProjects(root).map(p => ({ id: p.id, date: p.date, client: p.client, name: p.name, fullName: p.fullName, path: p.path }));
+  } catch (e) { projects = []; }
+  const nowMs = Date.now();
+  const allRows = [];
+  for (const p of projects) {
+    let scanned = [];
+    try { scanned = await scanRecentOutputsAsync(p.path); } catch (e) { scanned = []; }
+    let fold = null;
+    try { if (isStandardProjectDir(p.path)) fold = readLedgerFoldCached(p.path); } catch (e) { fold = null; }
+    let merged = [];
+    try { merged = mergeLedgerIntoOutputs(p.path, scanned, fold, rules, config, nowMs, { includeMissing: true }); }
+    catch (e) { merged = scanned; }
+    for (const row of merged) {
+      if (String(row.key || '').indexOf('ledger:') === 0) {
+        row.exists = await recentOutputPathExistsAsync(row);
+      } else if (row.exists === undefined) {
+        row.exists = true;
+      }
+      decorateRecentOutputRow(row, p);
+      allRows.push(row);
+    }
+    // 逐项目让出主线程，避免大根目录扫描阻塞输入 / 页签切换。
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  return recentOutputsCore.buildRecentOutputs(allRows, { limit: 0, nowMs });
+}
+
+function recentOutputsPayload(partial, scanning) {
+  return {
+    ok: true,
+    rows: recentOutputsIndex.rows,
+    partial: !!partial,
+    scanning: !!scanning,
+    generatedAt: recentOutputsIndex.generatedAt,
+    seq: recentOutputsIndex.seq,
+    root: recentOutputsIndex.rootKey,
+    error: recentOutputsIndex.error || ''
+  };
+}
+
+function emitRecentOutputsUpdated(payload) {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('recentOutputs:updated', payload);
+  } catch (e) {}
+}
+
+function kickRecentOutputsRefresh(root, force) {
+  const localRootKey = recentOutputsRootKey(root);
+  if (recentOutputsIndex.scanRootKey === localRootKey && recentOutputsIndex.promise) {
+    recentOutputsIndex.rerun = true; // 合并期间的新变更：当前扫描结束后再扫一次
+    return;
+  }
+  const config = loadConfig();
+  const rules = loadRules();
+  const mySeq = ++recentOutputsIndex.seq;
+  recentOutputsIndex.scanRootKey = localRootKey;
+  recentOutputsIndex.scanning = true;
+  const p = (async () => {
+    let rows = [];
+    let error = '';
+    try {
+      if (root && fs.existsSync(root)) rows = await scanAllRecentOutputs(root, config, rules);
+    } catch (e) { error = String(e && e.message || e); }
+    if (recentOutputsIndex.scanRootKey !== localRootKey || recentOutputsIndex.seq !== mySeq) return;
+    recentOutputsIndex.rows = rows;
+    recentOutputsIndex.partial = false;
+    recentOutputsIndex.scanning = false;
+    recentOutputsIndex.generatedAt = Date.now();
+    recentOutputsIndex.error = error;
+    emitRecentOutputsUpdated(recentOutputsPayload(false, false));
+  })();
+  recentOutputsIndex.promise = p;
+  p.catch(() => {}).then(() => {
+    if (recentOutputsIndex.promise === p) recentOutputsIndex.promise = null;
+    if (recentOutputsIndex.scanRootKey === localRootKey && recentOutputsIndex.rerun) {
+      recentOutputsIndex.rerun = false;
+      kickRecentOutputsRefresh(root, false);
+    }
+  });
+}
+
+function resetRecentOutputsIndex(root) {
+  recentOutputsIndex.rootKey = root == null ? '' : recentOutputsRootKey(root);
+  recentOutputsIndex.rows = [];
+  recentOutputsIndex.partial = false;
+  recentOutputsIndex.scanning = false;
+  recentOutputsIndex.generatedAt = 0;
+  recentOutputsIndex.seq = 0;
+  recentOutputsIndex.promise = null;
+  recentOutputsIndex.scanRootKey = '';
+  recentOutputsIndex.rerun = false;
+  recentOutputsIndex.error = '';
+  clearTimeout(recentOutputsRefreshTimer);
+  recentOutputsRefreshTimer = null;
+}
+
+function scheduleRecentOutputsInvalidate() {
+  if (!recentOutputsIndex.rootKey) return;
+  clearTimeout(recentOutputsRefreshTimer);
+  recentOutputsRefreshTimer = setTimeout(() => {
+    recentOutputsRefreshTimer = null;
+    try {
+      const cfg = loadConfig();
+      const root = cfg.projectsRoot || '';
+      if (recentOutputsRootKey(root) !== recentOutputsIndex.rootKey) return;
+      kickRecentOutputsRefresh(root, false);
+    } catch (e) {}
+  }, 200);
+  if (recentOutputsRefreshTimer && typeof recentOutputsRefreshTimer.unref === 'function') recentOutputsRefreshTimer.unref();
+}
+
+function getRecentOutputsPayload(opts) {
+  const o = opts && typeof opts === 'object' ? opts : {};
+  const force = !!o.force;
+  const config = loadConfig();
+  const root = config.projectsRoot || '';
+  const rootKey = recentOutputsRootKey(root);
+  if (recentOutputsIndex.rootKey !== rootKey) resetRecentOutputsIndex(rootKey);
+  const now = Date.now();
+  let rootExists = false;
+  try { rootExists = !!root && fs.statSync(root).isDirectory(); } catch (e) { rootExists = false; }
+  if (!rootExists) {
+    recentOutputsIndex.rows = [];
+    recentOutputsIndex.partial = false;
+    recentOutputsIndex.scanning = false;
+    recentOutputsIndex.generatedAt = now;
+    recentOutputsIndex.error = '';
+    return recentOutputsPayload(false, false);
+  }
+  if (recentOutputsIndex.generatedAt === 0) {
+    try {
+      const rules = loadRules();
+      recentOutputsIndex.rows = buildRecentOutputsFastRows(root, config, rules, now);
+      recentOutputsIndex.partial = true;
+    } catch (e) {
+      recentOutputsIndex.rows = [];
+      recentOutputsIndex.partial = true;
+      recentOutputsIndex.error = String(e && e.message || e);
+    }
+    kickRecentOutputsRefresh(root, true);
+    return recentOutputsPayload(true, true);
+  }
+  const age = now - recentOutputsIndex.generatedAt;
+  if (force || age >= RECENT_OUTPUTS_TTL_MS) {
+    kickRecentOutputsRefresh(root, force);
+    return recentOutputsPayload(recentOutputsIndex.partial, true);
+  }
+  return recentOutputsPayload(recentOutputsIndex.partial, recentOutputsIndex.scanning || !!recentOutputsIndex.promise);
 }
 
 /* ------------------------------------------------------------------ */
@@ -3692,6 +4020,56 @@ function registerQuicknoteIpc() {
       if (process.env.PST_QUICKNOTE_NO_OPEN === '1') {
         global.__pstQuicknoteLastOpened = {
           type: 'outputFolder', path: dir, fullPath: t.full, projectPath: t.project, relPath: t.relPath, kind: t.kind
+        };
+        return { ok: true, suppressed: true };
+      }
+      const err = await shell.openPath(dir);
+      return err ? { ok: false, error: err } : { ok: true };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  /* RC39 Step 4：最近改动页「最近产出」的打开 / 打开文件夹。校验与悬浮球共用：
+   * 只允许项目目录内产出，或该项目台账已确认登记的外部路径（不信渲染层任意绝对路径）。 */
+  ipcMain.handle('app:openRecentOutput', async (_e, payload) => {
+    try {
+      const t = resolveOutputOpenTarget(payload);
+      if (!t.ok) return { ok: false, error: t.error };
+      let st = null;
+      try { st = fs.statSync(t.openPath); } catch (e) { st = null; }
+      if (!st) return { ok: false, error: '产出文件不存在' };
+      if (t.kind === 'sequence' && t.openPath === t.full) {
+        if (!st.isDirectory()) return { ok: false, error: '产出文件不存在' };
+      } else if (!st.isFile()) {
+        return { ok: false, error: '产出文件不存在' };
+      }
+      if (process.env.PST_QUICKNOTE_NO_OPEN === '1') {
+        global.__pstRecentOutputLastOpened = {
+          type: 'output', path: t.openPath, fullPath: t.full, dirPath: path.dirname(t.openPath),
+          projectPath: t.project, relPath: t.relPath, kind: t.kind, external: t.external
+        };
+        return { ok: true, suppressed: true };
+      }
+      const err = await shell.openPath(t.openPath);
+      return err ? { ok: false, error: err } : { ok: true };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('app:openRecentOutputFolder', async (_e, payload) => {
+    try {
+      const t = resolveOutputOpenTarget(payload);
+      if (!t.ok) return { ok: false, error: t.error };
+      let dir = t.kind === 'sequence' ? t.full : path.dirname(t.openPath);
+      let st = null;
+      try { st = fs.statSync(dir); } catch (e) { st = null; }
+      if (!st || !st.isDirectory()) return { ok: false, error: '产出所在文件夹不存在' };
+      if (!t.external && !isInsideOrEqual(t.project, dir)) return { ok: false, error: '拒绝越界操作：目录不在项目目录内' };
+      if (process.env.PST_QUICKNOTE_NO_OPEN === '1') {
+        global.__pstRecentOutputLastOpened = {
+          type: 'outputFolder', path: dir, fullPath: t.full, projectPath: t.project, relPath: t.relPath, kind: t.kind, external: t.external
         };
         return { ok: true, suppressed: true };
       }
@@ -5283,6 +5661,12 @@ function registerIpc() {
     catch (e) { return { ok: false, error: String(e && e.message || e) }; }
   });
 
+  // RC39 Step 4：最近产出跨项目汇总（缓存 + 后台异步扫描；首屏快路径先返回已有 / 台账数据）
+  ipcMain.handle('app:getRecentOutputs', (_e, opts) => {
+    try { return getRecentOutputsPayload(opts || {}); }
+    catch (e) { return { ok: false, error: String(e && e.message || e), rows: [] }; }
+  });
+
   // 监听指定项目的 .project_notes.json 变化（只读，最多 6 个项目；路径先经项目根校验）
   ipcMain.handle('app:watchNotesProjects', (_e, projectPaths) => {
     try {
@@ -5519,6 +5903,30 @@ function registerIpc() {
       cfg.wallGroupMode = normalWallGroupMode(mode);
       saveConfigObject(cfg);
       return { ok: true, mode: cfg.wallGroupMode };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  // RC39：全部项目视图（默认卡片；用户手动切回列表后记忆）
+  ipcMain.handle('app:setWallMode', (_e, mode) => {
+    try {
+      const cfg = readConfigObject();
+      cfg.wallMode = normalWallMode(mode);
+      saveConfigObject(cfg);
+      return { ok: true, mode: cfg.wallMode };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  // RC39：最近改动页内视图（最近改动 / 最近产出）写入配置，下次启动保持
+  ipcMain.handle('app:setRecentView', (_e, view) => {
+    try {
+      const cfg = readConfigObject();
+      cfg.recentView = normalRecentView(view);
+      saveConfigObject(cfg);
+      return { ok: true, view: cfg.recentView };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }

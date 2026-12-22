@@ -87,11 +87,22 @@ function _normalizeRow(row, nowMs) {
   var source = row.source && typeof row.source === 'object' ? row.source : null;
   var sourceLabel = sourceLabelForOutput(row);
   var size = Number(row.size) || 0;
-  var identity = recentOutputRowIdentity(row);
+  var rawIdentity = recentOutputRowIdentity(row);
+  // 跨项目汇总（RC39 Step 4）：以 crossKey 区分不同项目里的同名路径；悬浮球单项目不传 crossKey，行为不变。
+  var crossKey = String(row.crossKey || '');
+  var identity = crossKey || rawIdentity;
   var external = !!row.external;
   var outsideProject = external ? row.outsideProject !== false : false;
   return {
     key: identity,
+    identity: rawIdentity,
+    outputKey: String(row.outputKey != null ? row.outputKey : rawIdentity),
+    crossKey: crossKey,
+    projId: String(row.projId || ''),
+    projName: String(row.projName || ''),
+    projClient: String(row.projClient || ''),
+    projFullName: String(row.projFullName || ''),
+    projPath: String(row.projPath || ''),
     id: String(row.ledgerId || row.id || identity),
     ledgerId: String(row.ledgerId || ''),
     kind: kind,
@@ -161,6 +172,13 @@ function _mergeRows(a, b) {
   if (!merged.actionLabel && other.actionLabel) merged.actionLabel = other.actionLabel;
   if (!merged.status && other.status) merged.status = other.status;
   if (!merged.linkedBy && other.linkedBy) merged.linkedBy = other.linkedBy;
+  if (!merged.projId && other.projId) merged.projId = other.projId;
+  if (!merged.projName && other.projName) merged.projName = other.projName;
+  if (!merged.projClient && other.projClient) merged.projClient = other.projClient;
+  if (!merged.projFullName && other.projFullName) merged.projFullName = other.projFullName;
+  if (!merged.projPath && other.projPath) merged.projPath = other.projPath;
+  if (!merged.outputKey && other.outputKey) merged.outputKey = other.outputKey;
+  if (!merged.crossKey && other.crossKey) merged.crossKey = other.crossKey;
   merged.hasSource = !!merged.sourceLabel;
   return merged;
 }
