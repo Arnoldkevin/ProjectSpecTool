@@ -2833,7 +2833,7 @@ async function runRegression(ctx) {
       try {
         fs.renameSync(p102, kP102Bak);
         try {
-          kErrInfo = await js('(async function(){ try { await window.__pst.apply(' + JSON.stringify({ page: 'recent', select: kP102EngKey }) + '); } catch(e) {} var r=window.__pst.inspRelatedInfo(); for (var i=0;i<80 && !(r && r.uiState==="error"); i++){ await new Promise(function(res){ requestAnimationFrame(res); }); r=window.__pst.inspRelatedInfo(); } return r; })()');
+          kErrInfo = await js('(async function(){ try { await window.__pst.apply(' + JSON.stringify({ page: 'recent', select: kP102EngKey }) + '); } catch(e) {} var r=window.__pst.inspRelatedInfo(); for (var i=0;i<60 && !(r && r.uiState==="error"); i++){ await new Promise(function(res){ setTimeout(res, 25); }); r=window.__pst.inspRelatedInfo(); } return r; })()');
         } catch (e) { kErrApplyThrown = String(e && e.message || e); }
         kErrDbg = await js('window.__pst.relatedOutsDebug()');
         await shot('rc36-eng-insp-related-error-light.png');
@@ -3422,6 +3422,178 @@ async function runRegression(ctx) {
       const s4CfgOut2 = await waitCfgS4(() => cfgS4().recentView === 'outputs');
       check(s4ClickOut2 && s4CfgOut2 && (await js('window.__pst.recentViewMode()')) === 'outputs',
         '再次切到最近产出并写入 config.recentView=outputs', JSON.stringify({ hit: s4ClickOut2, cfg: cfgS4().recentView }));
+      /* ================================================================
+         RC39 P2-2：最近产出序列折叠 / 每项目 Top N + 全局 Top M 上限 / 懒渲染分页 /
+         非激活视图不重扫不推送不重绘 / 激活后按需刷新 / 缺失与打开动作无回归
+         ================================================================ */
+      await js('(function(){window.__rc39RecentPushes=[];if(!window.__rc39RecentPushHook){window.__rc39RecentPushHook=true;window.api.onRecentOutputsUpdated(function(p){try{window.__rc39RecentPushes.push({active:!!(p&&p.active),pushCount:Number(p&&p.pushCount)||0,scanCount:Number(p&&p.scanCount)||0,generatedAt:Number(p&&p.generatedAt)||0,lastScanMs:Number(p&&p.lastScanMs)||0,count:(p&&p.rows||[]).length,total:Number(p&&p.total)||0,capped:!!(p&&p.capped),projectCapped:!!(p&&p.projectCapped),globalCapped:!!(p&&p.globalCapped)});}catch(e){}});}return true;})()');
+      await waitJs('(function(){var i=window.__pst.recentOutputsInfo();return !!(i&&i.loaded&&!i.loading&&!i.scanning&&!i.partial);})()', 15000);
+      await js('window.__rc39RecentPushes.length = 0');
+      await js('window.__pst.loadRecentOutputs(true)');
+      const p22BaseOk = await waitJs('window.__rc39RecentPushes.length > 0 && window.__rc39RecentPushes[window.__rc39RecentPushes.length - 1].active === true', 20000);
+      await sleep(320);
+      const p22BasePush = await js('window.__rc39RecentPushes[window.__rc39RecentPushes.length - 1] || null');
+      check(p22BaseOk && !!p22BasePush, 'P2-2 最近产出激活态强制刷新完成后收到推送（非激活过滤基线）', JSON.stringify(p22BasePush));
+
+      const p22Now = Date.now();
+      const p22Letters = function(n){ var s = ''; do { s = String.fromCharCode(97 + (n % 26)) + s; n = Math.floor(n / 26); } while (n > 0); return s; };
+      const p22MakeBulk = function(projDir, count, baseMs) {
+        const outDir = path.join(projDir, '06_EXPORT输出成片', '07_RC39上限测试');
+        fs.mkdirSync(outDir, { recursive: true });
+        for (let i = 0; i < count; i++) {
+          const f = path.join(outDir, 'rc39_bulk_' + p22Letters(i) + '_final.mp4');
+          fs.writeFileSync(f, Buffer.alloc(24, 0x42));
+          const d = new Date(baseMs + i);
+          fs.utimesSync(f, d, d);
+        }
+      };
+      const p22MakeProj = function(id, name) {
+        const proj = path.join(ledgerRoot, [id, '20261220', '星河汽车', name].join('_'));
+        fs.mkdirSync(proj, { recursive: true });
+        fs.writeFileSync(path.join(proj, '.project_spec.json'), JSON.stringify({
+          projectId: id, startDate: '20261220', clientName: '星河汽车', projectName: name,
+          filePrefix: '星河汽车', defaultAuthor: '凯文'
+        }, null, 2) + '\n', 'utf8');
+        return proj;
+      };
+      p22MakeBulk(p101, 130, p22Now - 100000);
+      p22MakeBulk(p102, 85, p22Now - 200000);
+      const p22p103 = p22MakeProj('P103', '上限测试三');
+      const p22p104 = p22MakeProj('P104', '上限测试四');
+      const p22p105 = p22MakeProj('P105', '上限测试五');
+      p22MakeBulk(p22p103, 80, p22Now - 300000);
+      p22MakeBulk(p22p104, 80, p22Now - 400000);
+      p22MakeBulk(p22p105, 80, p22Now - 500000);
+      const p22MissName = '缺失_RC39.mp4';
+      const p22MissRel = '06_EXPORT输出成片/07_RC39上限测试/' + p22MissName;
+      fs.writeFileSync(path.join(p22p103, '.project_ledger.ndjson'), JSON.stringify({
+        v: 1, id: 'rc39-p22-missing-1', at: p22Now - 5000, type: 'output', host: 'desktop', action: 'manual',
+        state: 'confirmed', namingMode: 'standard', source: null,
+        produced: { kind: 'file', relPath: p22MissRel, ext: 'mp4', mtimeMs: p22Now - 500 },
+        status: '', note: 'RC39 缺失行', linkedBy: 'manual'
+      }) + '\n', 'utf8');
+      const p22SeqDir = path.join(p101, '06_EXPORT输出成片', '05_RC39序列测试');
+      fs.mkdirSync(p22SeqDir, { recursive: true });
+      const p22SeqPrefix = 'RC39采样_';
+      const p22SeqFrames = 240;
+      const p22SeqTime = new Date(p22Now - 1000);
+      for (let i = 1; i <= p22SeqFrames; i++) {
+        const f = path.join(p22SeqDir, p22SeqPrefix + String(i).padStart(4, '0') + '.png');
+        fs.writeFileSync(f, Buffer.alloc(8, i & 0xff));
+        fs.utimesSync(f, p22SeqTime, p22SeqTime);
+      }
+
+      await js('window.__rc39RecentPushes.length = 0');
+      await js('window.__pst.loadRecentOutputs(true)');
+      const p22BigReady = await waitJs('(function(){var ps=window.__rc39RecentPushes;var i=window.__pst.recentOutputsInfo();var d=window.__pst.recentOutputsDom();return !!(ps.length>0&&ps[ps.length-1].capped&&ps[ps.length-1].count===300&&i&&i.loaded&&!i.scanning&&!i.partial&&i.count===300&&i.capped&&d&&d.rowCount===60);})()', 30000);
+      await sleep(260);
+      const p22BigPush = await js('window.__rc39RecentPushes[window.__rc39RecentPushes.length - 1] || null');
+      const p22Info = await js('window.__pst.recentOutputsInfo()');
+      const p22Dom = await js('window.__pst.recentOutputsDom()');
+      const p22SeqName = p22SeqPrefix + '<帧号>';
+      const p22SeqRow = (p22Info.rows || []).filter(function(r){ return r.kind === 'sequence' && r.fileName === p22SeqName; })[0] || null;
+      const p22MissRow = (p22Info.rows || []).filter(function(r){ return r.fileName === p22MissName; })[0] || null;
+      const p22ProjCounts = {};
+      (p22Info.rows || []).forEach(function(r){ p22ProjCounts[r.projId] = (p22ProjCounts[r.projId] || 0) + 1; });
+      const p22UniqueKeys = new Set((p22Info.rows || []).map(function(r){ return r.key; })).size;
+      const p22Sorted = (p22Info.rows || []).every(function(r, idx, arr){ return idx === 0 || (Number(arr[idx - 1].mtimeMs) || 0) >= (Number(r.mtimeMs) || 0); });
+      const p22SeqNoRaw = !(p22Info.rows || []).some(function(r){ return /^RC39采样_\d+\.png$/.test(r.fileName || ''); });
+      check(p22BigReady && !!p22BigPush && p22BigPush.capped === true && p22BigPush.projectCapped === true && p22BigPush.globalCapped === true &&
+        p22BigPush.count === 300 && p22BigPush.total >= 460 && p22BigPush.lastScanMs > 0,
+        'P2-2 大目录扫描后主进程推送受上限保护：rows=300、stats.total 保留总数、每项目/全局截断标记齐全',
+        JSON.stringify({ push: p22BigPush }));
+      check(!!p22SeqRow && p22SeqRow.frameCount === 240 && p22SeqRow.typeKey === 'sequence' && p22SeqRow.projId === 'P101' && p22SeqRow.projPath === p101 &&
+        p22SeqRow.fullPath === p22SeqDir && p22SeqRow.first === (p22SeqPrefix + '0001.png') && p22SeqNoRaw,
+        'P2-2 同目录同前缀 240 帧 PNG 折叠为单条序列行（帧数/首帧/类型/路径正确，不产生 240 条散帧行）',
+        JSON.stringify({ seq: p22SeqRow && { name: p22SeqRow.fileName, fc: p22SeqRow.frameCount, t: p22SeqRow.typeKey, proj: p22SeqRow.projId, first: p22SeqRow.first, full: p22SeqRow.fullPath }, rawFrames: p22SeqNoRaw }));
+      check(p22Info.count === 300 && p22Info.total >= 460 && p22Info.capped === true && p22Info.projectCapped === true && p22Info.globalCapped === true &&
+        p22Info.perProjectLimit === 100 && p22Info.globalLimit === 300 && p22UniqueKeys === 300 && p22Sorted &&
+        p22ProjCounts.P101 === 100 && p22ProjCounts.P102 >= 86 && p22ProjCounts.P102 <= 100 && p22ProjCounts.P103 === 81 &&
+        (p22ProjCounts.P104 || 0) <= 100 && (p22ProjCounts.P105 || 0) <= 100 &&
+        Object.keys(p22ProjCounts).reduce(function(n, k){ return n + p22ProjCounts[k]; }, 0) === 300,
+        'P2-2 上限生效：P101 命中每项目 100 上限、P103=81、P102 全保留；全局截断到 300 且 key 唯一、mtime 倒序、无项目超 100',
+        JSON.stringify({ projCounts: p22ProjCounts, total: p22Info.total, count: p22Info.count, capped: p22Info.capped, unique: p22UniqueKeys, sorted: p22Sorted, limits: [p22Info.perProjectLimit, p22Info.globalLimit] }));
+      check(!!p22MissRow && p22MissRow.missing === true && p22MissRow.exists === false && p22MissRow.projId === 'P103' && p22MissRow.projPath === p22p103,
+        'P2-2 缺失台账行在截断后仍保留 missing/exists=false 状态（P103 缺失_RC39.mp4）',
+        JSON.stringify(p22MissRow && { name: p22MissRow.fileName, missing: p22MissRow.missing, exists: p22MissRow.exists, proj: p22MissRow.projId, mtime: p22MissRow.mtimeMs }));
+      const p22DomSeq = (p22Dom.rows || []).filter(function(r){ return r.name === p22SeqName; })[0] || null;
+      const p22DomMiss = (p22Dom.rows || []).filter(function(r){ return r.name === p22MissName; })[0] || null;
+      check(p22Dom.rowCount === 60 && p22Info.renderedCount === 60 && p22Info.hasMore === true && p22Info.pageSize === 60 &&
+        p22Dom.groups.reduce(function(n, g){ return n + g.rows; }, 0) === 60 &&
+        /仅显示最近 300 条/.test(p22Dom.streamEnd || '') && /共 300 条最近产出/.test(p22Dom.streamEnd || '') && /按修改时间倒序/.test(p22Dom.streamEnd || ''),
+        'P2-2 首屏懒渲染：300 行仅渲染 60 行 + 分组只含已渲染行；stream-end 标注共 300 条 / 按修改时间倒序 / 仅显示最近 300 条',
+        JSON.stringify({ rowCount: p22Dom.rowCount, rendered: p22Info.renderedCount, hasMore: p22Info.hasMore, pageSize: p22Info.pageSize, groupRows: (p22Dom.groups || []).reduce(function(n, g){ return n + g.rows; }, 0), streamEnd: p22Dom.streamEnd }));
+      const p22MoreText0 = await js('(function(){var b=document.querySelector(".page[data-page=\\"recent\\"] .rout-more [data-act=\\"recent-outs-more\\"]");return b?{text:b.textContent.replace(/\\s+/g," ").trim(),disabled:!!b.disabled}:null;})()');
+      check(!!p22MoreText0 && /显示更多（剩余 240 条）/.test(p22MoreText0.text) && p22MoreText0.disabled === false,
+        'P2-2 分页按钮显示「显示更多（剩余 240 条）」', JSON.stringify(p22MoreText0));
+      check(!!p22DomSeq && p22DomSeq.tags.some(function(t){ return /序列 240 帧/.test(t.text); }) && p22DomSeq.acts.length === 3 && p22DomSeq.acts.every(function(a){ return a.disabled === false; }) && /P101/.test(p22DomSeq.projText),
+        'P2-2 序列行 DOM：标签「序列 240 帧」、3 个操作可用、所属 P101', JSON.stringify(p22DomSeq));
+      const p22MissOpenActs = p22DomMiss ? p22DomMiss.acts.filter(function(a){ return a.act === 'open-recent-output' || a.act === 'open-recent-output-folder'; }) : [];
+      check(!!p22DomMiss && /is-missing/.test(p22DomMiss.cls || '') && p22DomMiss.tags.some(function(t){ return /已不存在/.test(t.text); }) && p22MissOpenActs.length === 2 && p22MissOpenActs.every(function(a){ return a.disabled === true; }) && /已不存在/.test(p22DomMiss.sub || ''),
+        'P2-2 上限视图内缺失行仍呈现「已不存在」且打开文件/文件夹按钮置灰',
+        JSON.stringify(p22DomMiss && { name: p22DomMiss.name, cls: p22DomMiss.cls, tags: p22DomMiss.tags.map(function(t){ return t.text; }), acts: p22DomMiss.acts, sub: p22DomMiss.sub }));
+
+      const p22P101Bulk = (p22Info.rows || []).filter(function(r){ return r.projId === 'P101' && /^rc39_bulk_/.test(r.fileName); })[0] || null;
+      const p22SeqOpen = p22SeqRow ? await apiCall('window.api.openRecentOutput(' + JSON.stringify({ projectPath: p22SeqRow.projPath, fullPath: p22SeqRow.fullPath, relPath: p22SeqRow.relPath, kind: 'sequence', first: p22SeqRow.first }) + ')') : null;
+      const p22BulkFolder = p22P101Bulk ? await apiCall('window.api.openRecentOutputFolder(' + JSON.stringify({ projectPath: p22P101Bulk.projPath, fullPath: p22P101Bulk.fullPath, relPath: p22P101Bulk.relPath, kind: 'file', first: '' }) + ')') : null;
+      const p22MissOpenApi = p22MissRow ? await apiCall('window.api.openRecentOutput(' + JSON.stringify({ projectPath: p22MissRow.projPath, fullPath: p22MissRow.fullPath, relPath: p22MissRow.relPath, kind: 'file', first: '' }) + ')') : null;
+      check(!!p22P101Bulk && !!p22SeqOpen && p22SeqOpen.ok === true && p22SeqOpen.suppressed === true &&
+        !!p22BulkFolder && p22BulkFolder.ok === true && p22BulkFolder.suppressed === true &&
+        !!p22MissOpenApi && p22MissOpenApi.ok === false && /产出文件不存在/.test(p22MissOpenApi.error || ''),
+        'P2-2 上限/折叠后打开动作无回归：序列首帧打开、批量产出行打开文件夹成功（测试抑制系统打开），缺失行被主进程拒绝',
+        JSON.stringify({ seq: p22SeqOpen, folder: p22BulkFolder, miss: p22MissOpenApi && p22MissOpenApi.error }));
+
+      let p22MoreOk = true;
+      const p22MoreSnap = [];
+      for (let k = 0; k < 4; k++) {
+        const clicked = await click('.page[data-page="recent"] .rout-more [data-act="recent-outs-more"]');
+        await sleep(180);
+        const di = await js('(function(){var i=window.__pst.recentOutputsInfo();var d=window.__pst.recentOutputsDom();var b=document.querySelector(".page[data-page=\\"recent\\"] .rout-more [data-act=\\"recent-outs-more\\"]");return {rendered:i.renderedCount,hasMore:i.hasMore,rows:d.rowCount,btn:b?b.textContent.replace(/\\s+/g," ").trim():""};})()');
+        p22MoreSnap.push(Object.assign({ clicked: clicked, step: k + 1 }, di));
+        if (!clicked || di.rows !== Math.min(300, 120 + k * 60) || di.rendered !== di.rows) p22MoreOk = false;
+      }
+      const p22FinalMore = await js('(function(){var i=window.__pst.recentOutputsInfo();var d=window.__pst.recentOutputsDom();return {rendered:i.renderedCount,hasMore:i.hasMore,rows:d.rowCount,moreBtn:!!document.querySelector(".page[data-page=\\"recent\\"] .rout-more [data-act=\\"recent-outs-more\\"]"),count:i.count};})()');
+      check(p22MoreOk && p22FinalMore.rows === 300 && p22FinalMore.rendered === 300 && p22FinalMore.hasMore === false && p22FinalMore.count === 300 && p22FinalMore.moreBtn === false,
+        'P2-2 分页加载：每次 +60 行（120/180/240/300），全部加载后按钮消失、无重复/遗漏',
+        JSON.stringify({ steps: p22MoreSnap, final: p22FinalMore }));
+
+      const p22ChClick = await click('.page[data-page="recent"] .viewswitch [data-seg="recentView"][data-val="changes"]');
+      const p22ChCfg = await waitCfgS4(() => cfgS4().recentView === 'changes');
+      await sleep(360);
+      const p22Peek0 = await apiCall('window.api.getRecentOutputs({})');
+      check(p22ChClick && p22ChCfg && !!p22Peek0 && p22Peek0.ok === true && p22Peek0.active === false && p22Peek0.scanCount === p22BigPush.scanCount,
+        'P2-2 切到最近改动视图：主进程 active=false（不触发重扫），扫描计数与基线一致',
+        JSON.stringify({ click: p22ChClick, cfg: cfgS4().recentView, active: p22Peek0 && p22Peek0.active, scanCount: p22Peek0 && p22Peek0.scanCount, baseScan: p22BigPush.scanCount, pushCount: p22Peek0 && p22Peek0.pushCount }));
+      const p22InactiveSetup = await js('(function(){window.__rc39RecentPushes = [];window.__rc39ChangesRowRef = document.querySelector(".page[data-page=\\"recent\\"] .rrow");window.__rc39ChangesRowCount = document.querySelectorAll(".page[data-page=\\"recent\\"] .rrow").length;return {hasRef:!!window.__rc39ChangesRowRef,count:window.__rc39ChangesRowCount,gen:window.__pst.recentOutputsInfo().generatedAt};})()');
+      const p22NoteSave = await apiCall('window.api.saveOutputNote(' + JSON.stringify({ projectPath: p101, ledgerId: meta.ids.sCg1Id, filePath: s4CgRow ? s4CgRow.fullPath : '', note: 'RC39 P2-2 非激活保存备注 ' + p22Now }) + ')');
+      await sleep(1100);
+      const p22Idle = await js('(function(){var r=document.querySelector(".page[data-page=\\"recent\\"] .rrow");var i=window.__pst.recentOutputsInfo();return {pushes:window.__rc39RecentPushes.length,sameRow:!!r&&r===window.__rc39ChangesRowRef&&r.isConnected,rows:document.querySelectorAll(".page[data-page=\\"recent\\"] .rrow").length,gen:i.generatedAt,loaded:i.loaded};})()');
+      check(!!s4CgRow && !!p22NoteSave && p22NoteSave.ok === true && p22InactiveSetup.hasRef === true &&
+        p22Idle.pushes === 0 && p22Idle.sameRow === true && p22Idle.rows === p22InactiveSetup.count && p22Idle.gen === p22InactiveSetup.gen && p22Idle.loaded === true,
+        'P2-2 最近产出视图未激活时保存台账/产出备注：不推送、不重扫、原最近改动视图 DOM 不重绘、缓存代次不变',
+        JSON.stringify({ save: p22NoteSave && { ok: p22NoteSave.ok, ledgerUpdated: p22NoteSave.ledgerUpdated, error: p22NoteSave.error }, idle: p22Idle, setup: p22InactiveSetup }));
+
+      const p22BackClick = await click('.page[data-page="recent"] .viewswitch [data-seg="recentView"][data-val="outputs"]');
+      const p22BackCfg = await waitCfgS4(() => cfgS4().recentView === 'outputs');
+      const p22BackPushOk = await waitJs('window.__rc39RecentPushes.length > 0', 20000);
+      await sleep(320);
+      const p22BackPushes = await js('window.__rc39RecentPushes.slice()');
+      const p22BackPush = p22BackPushes[p22BackPushes.length - 1] || null;
+      const p22BackInfo = await js('window.__pst.recentOutputsInfo()');
+      const p22BackDom = await js('window.__pst.recentOutputsDom()');
+      const p22Peek1 = await apiCall('window.api.getRecentOutputs({})');
+      // 推送 payload 中的 pushCount 是本次推送前计数（emit 在 send 前自增）；用 peek 读取刷新后的主进程最终计数
+      check(p22BackClick && p22BackCfg && p22BackPushOk && p22BackPushes.length === 1 && !!p22BackPush &&
+        p22BackPush.active === true && p22BackPush.pushCount === (Number(p22Peek0.pushCount) || 0) &&
+        p22BackPush.scanCount === (Number(p22Peek0.scanCount) || 0) + 1 &&
+        !!p22Peek1 && p22Peek1.ok === true && p22Peek1.active === true && p22Peek1.scanCount === (Number(p22Peek0.scanCount) || 0) + 1 &&
+        p22Peek1.pushCount === (Number(p22Peek0.pushCount) || 0) + 1 &&
+        p22BackPush.count === 300 && p22BackPush.capped === true && p22BackPush.generatedAt > p22InactiveSetup.gen &&
+        !!p22BackInfo && p22BackInfo.loaded === true && !p22BackInfo.scanning && !p22BackInfo.partial && p22BackInfo.count === 300 &&
+        p22BackInfo.generatedAt > p22InactiveSetup.gen && p22BackInfo.renderedCount === 60 && p22BackDom.rowCount === 60,
+        'P2-2 回到最近产出视图按需刷新一次：dirty 触发扫描并推送 active=true（主进程 scan/push 计数各 +1），不重复扫描、DOM 重绘分页回到 60 行',
+        JSON.stringify({ back: { click: p22BackClick, cfg: cfgS4().recentView, pushes: p22BackPushes.length, push: p22BackPush, peek1: { active: p22Peek1 && p22Peek1.active, scanCount: p22Peek1 && p22Peek1.scanCount, pushCount: p22Peek1 && p22Peek1.pushCount, dirty: p22Peek1 && p22Peek1.dirty }, info: { count: p22BackInfo.count, gen: p22BackInfo.generatedAt, rendered: p22BackInfo.renderedCount, scanning: p22BackInfo.scanning, partial: p22BackInfo.partial }, domRows: p22BackDom.rowCount, idleGen: p22InactiveSetup.gen, peek0: { active: p22Peek0.active, scanCount: p22Peek0.scanCount, pushCount: p22Peek0.pushCount } } }));
+
     }
 
   } catch (e) {

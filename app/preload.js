@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('api', {
   writeClipboard: (text) => clipboard.writeText(text),
   getState: () => ipcRenderer.invoke('app:getState'),
   getRecentOutputs: (opts) => ipcRenderer.invoke('app:getRecentOutputs', opts || {}),
+  setRecentOutputsActive: (active) => ipcRenderer.send('recentOutputs:setActive', !!active),
   onRecentOutputsUpdated: (cb) => {
     ipcRenderer.on('recentOutputs:updated', (_e, val) => cb(val));
   },

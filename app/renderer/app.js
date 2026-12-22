@@ -230,7 +230,8 @@ var S = {
   wallMode: 'cards',
   recentView: 'changes',
   recentOutType: 'all',
-  recentOutputs: { rows: [], loading: false, loaded: false, partial: false, scanning: false, generatedAt: 0, seq: 0, root: '', error: '' },
+  recentOutputs: { rows: [], loading: false, loaded: false, partial: false, scanning: false, generatedAt: 0, seq: 0, root: '', error: '', total: 0, capped: false, projectCapped: false, globalCapped: false, perProjectLimit: 0, globalLimit: 0 },
+  recentOutShown: 0,
   recentOutsLoadSeq: 0,
   recentOutKeepScroll: null,
   wallGroup: 'time',
@@ -743,6 +744,10 @@ function recentRowHtml(it){
      缺失文件保留并置灰提示，禁用打开操作；
    - 分组 / 折叠复用全站时间分组（timeGroupMode / wallCollapsedMonths），搜索与类型筛选与「最近改动」独立。
    ===================================================================== */
+/* RC39 P2-2：长列表分页懒渲染（每页 60 行，按组渲染已加载部分，底部「显示更多」继续展开） */
+var RECENT_OUTS_PAGE_SIZE = 60;
+function recentOutShownLimit(){ return Math.max(RECENT_OUTS_PAGE_SIZE, Number(S.recentOutShown) || RECENT_OUTS_PAGE_SIZE); }
+function resetRecentOutShown(){ S.recentOutShown = RECENT_OUTS_PAGE_SIZE; }
 var RECENT_OUT_TYPE_DEFS = [
   { key:'all', label:'全部', icon:'file' },
   { key:'video', label:'视频', icon:'film' },
@@ -869,6 +874,8 @@ function recentOutputsViewHtml(pagehead, viewSwitch){
   var o = S.recentOutputs || { rows: [], loading: false, loaded: false, partial: false, scanning: false };
   var allRows = o.rows || [];
   var rows = recentOutputsVisible();
+  var shownLimit = recentOutShownLimit();
+  var shownRows = rows.length > shownLimit ? rows.slice(0, shownLimit) : rows;
   var counts = recentOutCounts();
   var typeSeg = '<div class="seg" role="group" aria-label="按产出类型筛选">' +
     RECENT_OUT_TYPE_DEFS.map(function(d){
@@ -887,7 +894,7 @@ function recentOutputsViewHtml(pagehead, viewSwitch){
   } else if (!rows.length) {
     body = recentOutputsEmptyHtml(true);
   } else {
-    body = timeGroupsOf(rows, function(r){ return r.mtimeMs; }, timeGroupMode()).map(function(g){
+    body = timeGroupsOf(shownRows, function(r){ return r.mtimeMs; }, timeGroupMode()).map(function(g){
       var collapsed = groupCollapsed(g.key);
       return '<section class="grp' + (collapsed ? ' is-collapsed' : '') + '" data-group="' + esc(g.key) + '">' +
         groupHeadHtml(g, g.items.length + ' 条') +
@@ -895,16 +902,31 @@ function recentOutputsViewHtml(pagehead, viewSwitch){
           g.items.map(recentOutputRowHtml).join('') +
         '</div></div></div></section>';
     }).join('');
+    if (rows.length > shownRows.length) {
+      body += '<div class="rout-more"><button class="btn sm" type="button" data-act="recent-outs-more" data-focus-key="recent-outs-more">显示更多（剩余 ' + (rows.length - shownRows.length) + ' 条）</button></div>';
+    }
     var scanNotes = recentOutputsStatusText();
-    body += '<div class="stream-end">' + ic('info', 13) + ' 共 ' + rows.length + ' 条最近产出 · 按修改时间倒序' +
+    var capNote = o.capped ? ' · 仅显示最近 ' + allRows.length + ' 条' : '';
+    body += '<div class="stream-end">' + ic('info', 13) + ' 共 ' + rows.length + ' 条最近产出 · 按修改时间倒序' + capNote +
       (scanNotes.length ? ' · ' + esc(scanNotes.join(' · ')) + '…' : '') + '</div>';
   }
   return '<div class="page" data-page="recent" style="--insp-w:' + S.inspW + 'px"><div class="content">' +
     pagehead + viewSwitch + toolbar + '<div class="scroll">' + body + '</div>' +
   '</div></div>';
 }
+var recentOutsWatchSent = null;
+/* RC39 P2-2：最近产出视图激活/可见状态同步到主进程；仅激活时主进程才自动重扫并推送 */
+function syncRecentOutputsWatch(){
+  if (!window.api || typeof window.api.setRecentOutputsActive !== 'function') return;
+  // 仅按视图激活（不按 document.hidden：Electron 窗口被其它窗口遮挡时 document.hidden 会变 true，导致路由已到最近产出却不刷新）
+  var active = !!(S.state && S.page === 'recent' && S.recentView === 'outputs');
+  if (recentOutsWatchSent === active) return;
+  recentOutsWatchSent = active;
+  try { window.api.setRecentOutputsActive(active); } catch (e) {}
+}
 async function loadRecentOutputs(force){
   if (!window.api || typeof window.api.getRecentOutputs !== 'function') return;
+  syncRecentOutputsWatch();
   var seq = ++S.recentOutsLoadSeq;
   if (!S.recentOutputs.loaded && !S.recentOutputs.loading) {
     S.recentOutputs.loading = true;
@@ -927,12 +949,17 @@ async function loadRecentOutputs(force){
 function applyRecentOutputsPayload(payload, fromPush){
   if (!payload || !payload.ok) return false;
   var cur = S.recentOutputs || {};
-  if (fromPush && cur.loaded) {
+  var nextRows = Array.isArray(payload.rows) ? payload.rows : [];
+  // 推送与非推送（invoke 返回）响应统一做新旧单调校验，避免在途的旧快照覆盖已应用的较新推送；根目录切换除外
+  var nextRoot = String(payload.root || '');
+  var curRoot = String(cur.root || '');
+  var rootChanged = !!(nextRoot && curRoot && nextRoot !== curRoot);
+  if (cur.loaded && !rootChanged) {
     if (Number(payload.generatedAt) && cur.generatedAt && Number(payload.generatedAt) < Number(cur.generatedAt)) return false;
     if (Number(payload.seq) && cur.seq && Number(payload.seq) < Number(cur.seq)) return false;
   }
   S.recentOutputs = {
-    rows: Array.isArray(payload.rows) ? payload.rows : [],
+    rows: nextRows,
     loading: false,
     loaded: true,
     partial: !!payload.partial,
@@ -940,7 +967,13 @@ function applyRecentOutputsPayload(payload, fromPush){
     generatedAt: Number(payload.generatedAt) || 0,
     seq: Number(payload.seq) || 0,
     root: String(payload.root || ''),
-    error: String(payload.error || '')
+    error: String(payload.error || ''),
+    total: Number(payload.total) || nextRows.length,
+    capped: !!payload.capped,
+    projectCapped: !!payload.projectCapped,
+    globalCapped: !!payload.globalCapped,
+    perProjectLimit: Number(payload.perProjectLimit) || 0,
+    globalLimit: Number(payload.globalLimit) || 0
   };
   if (S.page === 'recent' && S.recentView === 'outputs') refreshRecentOutputsView();
   return true;
@@ -3752,6 +3785,7 @@ function render(){
   /* 一次渲染共用同一个「现在」：时间分组、相对时间文案、绝对模式同一时钟基准。 */
   renderClockMs = Date.now();
   try { renderInner(); } finally { renderClockMs = 0; }
+  syncRecentOutputsWatch();
 }
 function renderInner(){
   var appEl = document.getElementById('app');
@@ -5263,6 +5297,7 @@ document.addEventListener('click', async function(e){
     else if (type === 'recentView') {
       var rv = val === 'outputs' ? 'outputs' : 'changes';
       S.recentView = rv;
+      resetRecentOutShown();
       if (S.state) {
         if (S.state.config) S.state.config.recentView = rv;
         S.state.recentView = rv;
@@ -5276,6 +5311,7 @@ document.addEventListener('click', async function(e){
     }
     else if (type === 'recentOutType') {
       S.recentOutType = (val === 'video' || val === 'image' || val === 'audio' || val === 'sequence' || val === 'other') ? val : 'all';
+      resetRecentOutShown();
       if (seg.dataset.focusKey) S.focusKey = seg.dataset.focusKey;
       render();
       return;
@@ -5389,7 +5425,13 @@ document.addEventListener('click', async function(e){
     }
     if (a === 'recent-outs-retry') { await loadRecentOutputs(true); return; }
     if (a === 'recent-outs-clear') {
-      S.recentOutType = 'all'; S.query.out = ''; S.focusKey = 'recent-out-type-all'; render(); return;
+      S.recentOutType = 'all'; S.query.out = ''; resetRecentOutShown(); S.focusKey = 'recent-out-type-all'; render(); return;
+    }
+    if (a === 'recent-outs-more') {
+      S.recentOutShown = recentOutShownLimit() + RECENT_OUTS_PAGE_SIZE;
+      S.focusKey = 'recent-outs-more';
+      render();
+      return;
     }
     if (a === 'open-recent-output') { await openRecentOutputAction(act, false); return; }
     if (a === 'open-recent-output-folder') { await openRecentOutputAction(act, true); return; }
@@ -5570,6 +5612,7 @@ document.addEventListener('input', function(e){
     S.focusQ = q.dataset.q;
     if (q.dataset.q === 'detail') { reconcileDetailSel(); reconcileOutSel(); }
     else if (q.dataset.q === 'recent') reconcileRecentSel();
+    else if (q.dataset.q === 'out') resetRecentOutShown();
     render();
     return;
   }
@@ -7270,11 +7313,16 @@ window.__pst = {
   /* RC39 Step 4：最近产出视图数据 / DOM 审计钩子。 */
   recentOutputsInfo: function(){
     var o = S.recentOutputs || {};
+    var visRows = recentOutputsVisible();
+    var shownCount = Math.min(visRows.length, recentOutShownLimit());
     return {
       count: (o.rows || []).length, loading: !!o.loading, loaded: !!o.loaded, partial: !!o.partial, scanning: !!o.scanning,
       generatedAt: o.generatedAt || 0, seq: o.seq || 0, error: o.error || '',
+      total: o.total || (o.rows || []).length, capped: !!o.capped, projectCapped: !!o.projectCapped, globalCapped: !!o.globalCapped,
+      perProjectLimit: o.perProjectLimit || 0, globalLimit: o.globalLimit || 0,
+      renderedCount: shownCount, pageSize: RECENT_OUTS_PAGE_SIZE, hasMore: visRows.length > shownCount,
       activeType: S.recentOutType || 'all', query: S.query.out || '',
-      visibleCount: recentOutputsVisible().length,
+      visibleCount: visRows.length,
       counts: recentOutCounts(),
       rows: (o.rows || []).map(function(r){
         return { key:r.key || '', outputKey:r.outputKey || '', fileName:r.fileName || '', fullPath:r.fullPath || '', relPath:r.relPath || '',
@@ -7887,7 +7935,8 @@ window.__pst = {
     if ('onlyActive' in spec) S.onlyActive = !!spec.onlyActive;
     if (spec.page === 'settings' || 'settingsSection' in spec || 'setQ' in spec) S.settingsForceTop = true;
     render();
-    await new Promise(function(res){ requestAnimationFrame(function(){ requestAnimationFrame(res); }); });
+    // 测试钩子：窗口被遮挡时 rAF 可能不触发，用超时兜底避免回归脚本永久等待
+    await new Promise(function(res){ var done=false; function fin(){ if(done) return; done=true; res(); } try { requestAnimationFrame(function(){ requestAnimationFrame(fin); }); } catch(e){} setTimeout(fin, 80); });
   }
 };
 
@@ -8027,10 +8076,12 @@ if (window.api && typeof window.api.onRecentOutputsUpdated === 'function') {
 window.addEventListener('focus', function(){
   if (S.state) {
     scheduleExternalNotesRefresh();
+    syncRecentOutputsWatch();
     if (S.page === 'recent' && S.recentView === 'outputs') loadRecentOutputs(false);
   }
 });
 document.addEventListener('visibilitychange', function(){
+  syncRecentOutputsWatch();
   if (!document.hidden && S.state) {
     scheduleExternalNotesRefresh();
     if (S.page === 'recent' && S.recentView === 'outputs') loadRecentOutputs(false);

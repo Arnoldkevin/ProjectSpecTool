@@ -13,6 +13,9 @@ var path = require('path');
 var core = require('./quicknote-core');
 
 var RECENT_OUTPUT_LIMIT = 20;
+// RC39 P2-2：跨项目「最近产出」行数上限（每项目 Top N + 全局 Top M）
+var RECENT_OUTPUT_PROJECT_LIMIT = 100;
+var RECENT_OUTPUT_GLOBAL_LIMIT = 300;
 
 var VIDEO_EXTS = ['mp4', 'mov', 'avi', 'mkv', 'm4v', 'webm', 'wmv', 'flv', 'mxf', 'mpg', 'mpeg'];
 var IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'tif', 'tiff', 'exr', 'psd', 'tga', 'bmp', 'webp', 'gif', 'heic'];
@@ -183,17 +186,113 @@ function _mergeRows(a, b) {
   return merged;
 }
 
+/* 同目录同前缀连续帧折叠（RC39 P2-2）：
+ * entries: [{name, size, mtimeMs}]（调用方已 stat）；返回
+ *   { kind:'sequence', prefix, ext, first, last, frameCount, size, mtimeMs, frames:[name...] }
+ *   { kind:'file', name, ext, size, mtimeMs }
+ * 仅同目录、同前缀（文件名去掉结尾纯数字及扩展名前缀）、同扩展名且 >=2 帧才折为序列；
+ * 单帧保持文件行。音频不折叠（避免多条配音被误并为序列）。 */
+var SEQ_FRAME_RE = /^(.*?)(\d+)(\.[^.]+)$/;
+var NON_FOLD_EXTS = ['wav', 'mp3', 'aac', 'm4a', 'flac', 'ogg', 'aif', 'aiff'];
+
+function _cmpFrame(a, b) {
+  var da = String(a.digits || '').replace(/^0+/, '') || '0';
+  var db = String(b.digits || '').replace(/^0+/, '') || '0';
+  if (da.length !== db.length) return da.length - db.length;
+  if (da !== db) return da < db ? -1 : 1;
+  var na = String(a.name || ''), nb = String(b.name || '');
+  return na < nb ? -1 : na > nb ? 1 : 0;
+}
+
+function foldRecentMediaEntries(entries, opts) {
+  var o = opts || {};
+  var extList = Array.isArray(o.extList) && o.extList.length ? o.extList.map(function (x) { return String(x).toLowerCase().replace(/^\./, ''); }) : null;
+  var noFold = Array.isArray(o.noFoldExts) ? o.noFoldExts.map(function (x) { return String(x).toLowerCase().replace(/^\./, ''); }) : NON_FOLD_EXTS;
+  var list = Array.isArray(entries) ? entries : [];
+  var groups = {};
+  var groupKeys = [];
+  var singles = [];
+  for (var i = 0; i < list.length; i++) {
+    var ent = list[i];
+    if (!ent || !ent.name) continue;
+    var name = String(ent.name);
+    var ext = path.extname(name).toLowerCase().replace(/^\./, '');
+    if (!ext) continue;
+    if (extList && extList.indexOf(ext) < 0) continue;
+    var info = { name: name, ext: ext, size: Number(ent.size) || 0, mtimeMs: Number(ent.mtimeMs) || 0 };
+    var m = noFold.indexOf(ext) >= 0 ? null : SEQ_FRAME_RE.exec(name);
+    if (m && m[1]) {
+      var gk = m[1].toLowerCase() + '|' + ext;
+      if (!groups[gk]) { groups[gk] = { prefix: m[1], ext: ext, frames: [] }; groupKeys.push(gk); }
+      groups[gk].frames.push({ name: name, digits: m[2], size: info.size, mtimeMs: info.mtimeMs });
+    } else {
+      singles.push(info);
+    }
+  }
+  var out = [];
+  for (var gi = 0; gi < groupKeys.length; gi++) {
+    var g = groups[groupKeys[gi]];
+    if (g.frames.length < 2) {
+      for (var fi = 0; fi < g.frames.length; fi++) {
+        var fr = g.frames[fi];
+        singles.push({ name: fr.name, ext: g.ext, size: fr.size, mtimeMs: fr.mtimeMs });
+      }
+      continue;
+    }
+    g.frames.sort(_cmpFrame);
+    var size = 0;
+    var maxMtime = 0;
+    var names = [];
+    for (var j = 0; j < g.frames.length; j++) {
+      size += g.frames[j].size;
+      if (g.frames[j].mtimeMs > maxMtime) maxMtime = g.frames[j].mtimeMs;
+      names.push(g.frames[j].name);
+    }
+    out.push({
+      kind: 'sequence',
+      prefix: g.prefix,
+      ext: g.ext,
+      first: names[0],
+      last: names[names.length - 1],
+      frameCount: names.length,
+      size: size,
+      mtimeMs: maxMtime,
+      frames: names
+    });
+  }
+  for (var si = 0; si < singles.length; si++) {
+    var s = singles[si];
+    out.push({ kind: 'file', name: s.name, ext: s.ext, size: s.size, mtimeMs: s.mtimeMs });
+  }
+  return out;
+}
+
 /* buildRecentOutputs(rows, opts):
  *   opts.limit (默认 20；<=0 表示全部)
  *   opts.nowMs
  *   opts.pathExists(fullPath, row) 或 opts.fileExists(fullPath) 逐行检查存在性（优先 pathExists）
  * 返回行数组（mtime 倒序，最多 limit 条）；缺失文件保留并标记 exists=false / missing=true。
  */
-function buildRecentOutputs(rows, opts) {
+function _sortRecentRows(out) {
+  out.sort(function (a, b) {
+    if (b.mtimeMs !== a.mtimeMs) return b.mtimeMs - a.mtimeMs;
+    var c = String(a.fileName || '').localeCompare(String(b.fileName || ''), 'zh-CN');
+    if (c) return c;
+    return String(a.key).localeCompare(String(b.key));
+  });
+  return out;
+}
+
+/* 归一化去重 + 排序 + 每项目 Top N / 全局 Top M 截断 + 存在性检查。
+ * 先截断再对保留行做 stat/存在性检查，避免大项目库扫描后逐项 stat 被截掉的行。
+ * 返回 { rows, stats: { total, capped, projectCapped, globalCapped, perProjectLimit, globalLimit } }。 */
+function buildRecentOutputsReport(rows, opts) {
   var o = opts || {};
   var nowMs = o.nowMs == null ? Date.now() : Number(o.nowMs);
   var limit = o.limit == null ? RECENT_OUTPUT_LIMIT : Number(o.limit);
   if (!Number.isFinite(limit) || limit < 0) limit = RECENT_OUTPUT_LIMIT;
+  var projectLimit = o.projectLimit == null ? 0 : Number(o.projectLimit);
+  if (!Number.isFinite(projectLimit) || projectLimit < 0) projectLimit = 0;
   var existsFn = null;
   if (typeof o.pathExists === 'function') existsFn = o.pathExists;
   else if (typeof o.fileExists === 'function') existsFn = function (p) { return o.fileExists(p); };
@@ -205,9 +304,35 @@ function buildRecentOutputs(rows, opts) {
     var prev = byKey[row.key];
     byKey[row.key] = prev ? _mergeRows(prev, row) : row;
   }
-  var out = [];
+  var all = [];
   for (var k in byKey) {
-    if (Object.prototype.hasOwnProperty.call(byKey, k)) out.push(byKey[k]);
+    if (Object.prototype.hasOwnProperty.call(byKey, k)) all.push(byKey[k]);
+  }
+  _sortRecentRows(all);
+  var total = all.length;
+  var out = all;
+  var projectCapped = false;
+  var globalCapped = false;
+  if (projectLimit > 0) {
+    var byProj = {};
+    var projKey = function (r) { return String(r.projId || r.projPath || ''); };
+    for (var pi = 0; pi < all.length; pi++) {
+      var pk = projKey(all[pi]);
+      if (!byProj[pk]) byProj[pk] = [];
+      byProj[pk].push(all[pi]);
+    }
+    var evenOut = [];
+    for (var pk2 in byProj) {
+      if (!Object.prototype.hasOwnProperty.call(byProj, pk2)) continue;
+      var arr = byProj[pk2]; // 已按全局顺序（mtime 倒序）排列，直接切前 N
+      if (arr.length > projectLimit) { projectCapped = true; arr = arr.slice(0, projectLimit); }
+      for (var ai = 0; ai < arr.length; ai++) evenOut.push(arr[ai]);
+    }
+    out = _sortRecentRows(evenOut);
+  }
+  if (limit > 0 && out.length > limit) {
+    out = out.slice(0, limit);
+    globalCapped = true;
   }
   for (var j = 0; j < out.length; j++) {
     var r = out[j];
@@ -218,20 +343,31 @@ function buildRecentOutputs(rows, opts) {
     r.exists = !!exists;
     r.missing = !r.exists;
   }
-  out.sort(function (a, b) {
-    if (b.mtimeMs !== a.mtimeMs) return b.mtimeMs - a.mtimeMs;
-    var c = String(a.fileName || '').localeCompare(String(b.fileName || ''), 'zh-CN');
-    if (c) return c;
-    return String(a.key).localeCompare(String(b.key));
-  });
-  if (limit > 0 && out.length > limit) out = out.slice(0, limit);
-  return out;
+  return {
+    rows: out,
+    stats: {
+      total: total,
+      capped: projectCapped || globalCapped,
+      projectCapped: projectCapped,
+      globalCapped: globalCapped,
+      perProjectLimit: projectLimit,
+      globalLimit: limit > 0 ? limit : 0
+    }
+  };
+}
+
+function buildRecentOutputs(rows, opts) {
+  return buildRecentOutputsReport(rows, opts).rows;
 }
 
 module.exports = {
   RECENT_OUTPUT_LIMIT: RECENT_OUTPUT_LIMIT,
+  RECENT_OUTPUT_PROJECT_LIMIT: RECENT_OUTPUT_PROJECT_LIMIT,
+  RECENT_OUTPUT_GLOBAL_LIMIT: RECENT_OUTPUT_GLOBAL_LIMIT,
+  foldRecentMediaEntries: foldRecentMediaEntries,
   classifyOutputType: classifyOutputType,
   sourceLabelForOutput: sourceLabelForOutput,
   recentOutputRowIdentity: recentOutputRowIdentity,
-  buildRecentOutputs: buildRecentOutputs
+  buildRecentOutputs: buildRecentOutputs,
+  buildRecentOutputsReport: buildRecentOutputsReport
 };

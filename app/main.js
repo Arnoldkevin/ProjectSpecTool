@@ -1707,6 +1707,7 @@ function scanStructureStatus(projectPath, rules) {
 const STRUCTURE_COUNT_TTL_MS = 10000;
 const structureCountCache = new Map(); // 标准目录绝对路径(小写) → { sig, count, size, at }
 const structureJobs = new Map();       // 项目路径(小写) → 正在执行的统计 Promise（同项目合并）
+const structureRerun = new Set();       // 任务在飞期间又收到新请求的项目（结束后补跑一次，避免漏掉新 pending 目录）
 const structureRetryCounts = new Map(); // 项目路径(小写) → 已重试次数（仅兜底统计期间目录才出现的情况）
 let structureUpdateSeq = 0;            // 推送序号：渲染层据此避免旧详情响应覆盖更新的结构
 
@@ -1812,7 +1813,7 @@ function pushStructureUpdate(projectPath, structure) {
 function ensureStructureRefresh(projectPath, rules, tasks) {
   if (!tasks || !tasks.length) return;
   const key = path.resolve(projectPath).toLowerCase();
-  if (structureJobs.has(key)) return;
+  if (structureJobs.has(key)) { structureRerun.add(key); return; }
   const job = (async () => {
     const computed = new Map(); // 标准目录绝对路径(小写) → { count, size }
     let resolvedPending = false;
@@ -1873,7 +1874,15 @@ function ensureStructureRefresh(projectPath, rules, tasks) {
     }
   })();
   structureJobs.set(key, job);
-  job.catch(() => {}).then(() => { if (structureJobs.get(key) === job) structureJobs.delete(key); });
+  job.catch(() => {}).then(() => {
+    if (structureJobs.get(key) !== job) return;
+    structureJobs.delete(key);
+    if (!structureRerun.delete(key)) return;
+    try {
+      const snap = buildStructureSnapshot(projectPath, rules);
+      if (snap.tasks && snap.tasks.length) ensureStructureRefresh(projectPath, rules, snap.tasks);
+    } catch (e) {}
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -2414,7 +2423,8 @@ function mergeLedgerIntoOutputs(projectPath, scanned, fold, rules, config, now, 
     o.date = fmtFull(o.mtime);
     const relNoteKey = outputNoteRelKey(notesRoot, o.fullPath);
     o.note = relNoteKey ? (configNoteMap.get(outputNoteKeyNorm(relNoteKey)) || '') : '';
-    o.kind = 'file';
+    // RC39 P2-2：扫描阶段折叠出的序列行保留 kind:'sequence'（其余行仍按文件行归一）
+    o.kind = String(o.kind || '').toLowerCase() === 'sequence' ? 'sequence' : 'file';
     o.source = null;
     o.status = '';
     o.ledgerId = '';
@@ -2659,9 +2669,13 @@ function mergeLedgerIntoOutputs(projectPath, scanned, fold, rules, config, now, 
  * 异步扫描所有项目输出目录并按同口径合并台账，完成后推送 recentOutputs:updated。
  * 缓存按根目录隔离；TTL 过期时先返回旧结果再后台刷新；台账/输出变更主动失效。 */
 const RECENT_OUTPUTS_TTL_MS = 15000;
+// RC39 P2-2：每项目 Top N + 全局 Top M，避免跨项目汇总行数 / IPC / DOM 无上限
+const RECENT_OUTPUTS_PROJECT_LIMIT = recentOutputsCore.RECENT_OUTPUT_PROJECT_LIMIT || 100;
+const RECENT_OUTPUTS_GLOBAL_LIMIT = recentOutputsCore.RECENT_OUTPUT_GLOBAL_LIMIT || 300;
 const recentOutputsIndex = {
   rootKey: '',
   rows: [],
+  stats: { total: 0, capped: false, projectCapped: false, globalCapped: false, perProjectLimit: RECENT_OUTPUTS_PROJECT_LIMIT, globalLimit: RECENT_OUTPUTS_GLOBAL_LIMIT },
   partial: false,
   scanning: false,
   generatedAt: 0,
@@ -2669,7 +2683,13 @@ const recentOutputsIndex = {
   promise: null,
   scanRootKey: '',
   rerun: false,
-  error: ''
+  error: '',
+  active: false,
+  dirty: false,
+  invalidateSeq: 0,
+  scanCount: 0,
+  pushCount: 0,
+  lastScanMs: 0
 };
 let recentOutputsRefreshTimer = null;
 
@@ -2749,37 +2769,84 @@ function buildRecentOutputsFastRows(root, config, rules, nowMs) {
       }
     } catch (e) {}
   }
-  return recentOutputsCore.buildRecentOutputs(rows, { limit: 0, nowMs, pathExists: recentOutputPathExistsSync });
+  return recentOutputsCore.buildRecentOutputsReport(rows, {
+    limit: RECENT_OUTPUTS_GLOBAL_LIMIT,
+    projectLimit: RECENT_OUTPUTS_PROJECT_LIMIT,
+    nowMs,
+    pathExists: recentOutputPathExistsSync
+  });
 }
 
 async function walkRecentMediaAsync(dir, projectPath, rows) {
   let entries;
   try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch (e) { return; }
+  const subdirs = [];
+  const media = [];
   for (const ent of entries) {
     const full = path.join(dir, ent.name);
-    if (ent.isDirectory()) { await walkRecentMediaAsync(full, projectPath, rows); continue; }
+    if (ent.isDirectory()) { subdirs.push(full); continue; }
     const ext = path.extname(ent.name).toLowerCase();
     if (RECENT_OUTPUT_EXTS.indexOf(ext) < 0) continue;
-    let stat = null;
-    try { stat = await fs.promises.stat(full); } catch (e) { stat = null; }
-    if (!stat || !stat.isFile()) continue;
-    const rel = relPath(projectPath, full);
-    rows.push({
-      key: full,
-      name: ent.name,
-      fullPath: full,
-      relPath: rel,
-      relDir: path.dirname(rel),
-      ext: ext.replace('.', '').toUpperCase(),
-      category: categoryForOutput(rel),
-      use: useForOutput(rel),
-      size: stat.size,
-      sizeLabel: formatSize(stat.size),
-      mtime: stat.mtimeMs,
-      kind: 'file',
-      exists: true
-    });
+    media.push(full);
   }
+  if (media.length) {
+    const stats = await Promise.all(media.map(async full => {
+      try {
+        const st = await fs.promises.stat(full);
+        if (!st || !st.isFile()) return null;
+        return { full, name: path.basename(full), size: st.size, mtimeMs: st.mtimeMs };
+      } catch (e) { return null; }
+    }));
+    const files = stats.filter(Boolean);
+    // RC39 P2-2：同目录同前缀连续帧折叠为一条序列行（240 帧 PNG 不再各占一行）
+    const folded = recentOutputsCore.foldRecentMediaEntries(files, { extList: RECENT_OUTPUT_EXTS });
+    const dirRel = relPath(projectPath, dir);
+    const dirRelWin = dirRel.replace(/\//g, '\\');
+    const dirRelSlash = dirRel.replace(/\\/g, '/');
+    for (const item of folded) {
+      if (item.kind === 'sequence') {
+        const seqName = item.prefix + '<帧号>';
+        rows.push({
+          key: path.join(dir, item.first || ''),
+          name: seqName,
+          fullPath: dir,
+          relPath: dirRelWin ? (dirRelWin + '\\' + seqName) : seqName,
+          relDir: dirRelWin,
+          ext: String(item.ext || '').toUpperCase(),
+          category: categoryForOutput(dirRelSlash ? (dirRelSlash + '/') : ''),
+          use: useForOutput(dirRelSlash ? (dirRelSlash + '/') : ''),
+          size: item.size,
+          sizeLabel: formatSize(item.size),
+          mtime: item.mtimeMs,
+          kind: 'sequence',
+          frameCount: item.frameCount,
+          first: item.first,
+          last: item.last,
+          prefix: item.prefix,
+          exists: true
+        });
+      } else {
+        const full = path.join(dir, item.name);
+        const rel = relPath(projectPath, full);
+        rows.push({
+          key: full,
+          name: item.name,
+          fullPath: full,
+          relPath: rel,
+          relDir: path.dirname(rel),
+          ext: String(item.ext || '').toUpperCase(),
+          category: categoryForOutput(rel),
+          use: useForOutput(rel),
+          size: item.size,
+          sizeLabel: formatSize(item.size),
+          mtime: item.mtimeMs,
+          kind: 'file',
+          exists: true
+        });
+      }
+    }
+  }
+  for (const sub of subdirs) await walkRecentMediaAsync(sub, projectPath, rows);
 }
 
 async function scanRecentOutputsAsync(projectPath) {
@@ -2813,21 +2880,24 @@ async function scanAllRecentOutputs(root, config, rules) {
     try { merged = mergeLedgerIntoOutputs(p.path, scanned, fold, rules, config, nowMs, { includeMissing: true }); }
     catch (e) { merged = scanned; }
     for (const row of merged) {
-      if (String(row.key || '').indexOf('ledger:') === 0) {
-        row.exists = await recentOutputPathExistsAsync(row);
-      } else if (row.exists === undefined) {
-        row.exists = true;
-      }
+      // RC39 P2-2：存在性检查延后到截断之后，只对最终保留的行 stat（最多全局上限条）
+      if (row.exists === undefined) row.exists = true;
       decorateRecentOutputRow(row, p);
       allRows.push(row);
     }
     // 逐项目让出主线程，避免大根目录扫描阻塞输入 / 页签切换。
     await new Promise(resolve => setImmediate(resolve));
   }
-  return recentOutputsCore.buildRecentOutputs(allRows, { limit: 0, nowMs });
+  return recentOutputsCore.buildRecentOutputsReport(allRows, {
+    limit: RECENT_OUTPUTS_GLOBAL_LIMIT,
+    projectLimit: RECENT_OUTPUTS_PROJECT_LIMIT,
+    nowMs,
+    pathExists: recentOutputPathExistsSync
+  });
 }
 
 function recentOutputsPayload(partial, scanning) {
+  const stats = recentOutputsIndex.stats || {};
   return {
     ok: true,
     rows: recentOutputsIndex.rows,
@@ -2836,13 +2906,29 @@ function recentOutputsPayload(partial, scanning) {
     generatedAt: recentOutputsIndex.generatedAt,
     seq: recentOutputsIndex.seq,
     root: recentOutputsIndex.rootKey,
-    error: recentOutputsIndex.error || ''
+    error: recentOutputsIndex.error || '',
+    total: Number(stats.total) || recentOutputsIndex.rows.length,
+    capped: !!stats.capped,
+    projectCapped: !!stats.projectCapped,
+    globalCapped: !!stats.globalCapped,
+    perProjectLimit: Number(stats.perProjectLimit) || RECENT_OUTPUTS_PROJECT_LIMIT,
+    globalLimit: Number(stats.globalLimit) || RECENT_OUTPUTS_GLOBAL_LIMIT,
+    active: !!recentOutputsIndex.active,
+    dirty: !!recentOutputsIndex.dirty,
+    scanCount: recentOutputsIndex.scanCount || 0,
+    pushCount: recentOutputsIndex.pushCount || 0,
+    lastScanMs: recentOutputsIndex.lastScanMs || 0
   };
 }
 
 function emitRecentOutputsUpdated(payload) {
+  // RC39 P2-2：仅最近产出视图激活（可见）时才推送行；隐藏/其它页仅保留索引并标 dirty，进入视图时按需刷新
+  if (!recentOutputsIndex.active) return;
   try {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('recentOutputs:updated', payload);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      recentOutputsIndex.pushCount = (recentOutputsIndex.pushCount || 0) + 1;
+      mainWindow.webContents.send('recentOutputs:updated', payload);
+    }
   } catch (e) {}
 }
 
@@ -2855,20 +2941,27 @@ function kickRecentOutputsRefresh(root, force) {
   const config = loadConfig();
   const rules = loadRules();
   const mySeq = ++recentOutputsIndex.seq;
+  const startInv = recentOutputsIndex.invalidateSeq || 0;
+  const startedAt = Date.now();
   recentOutputsIndex.scanRootKey = localRootKey;
   recentOutputsIndex.scanning = true;
+  recentOutputsIndex.scanCount = (recentOutputsIndex.scanCount || 0) + 1;
   const p = (async () => {
-    let rows = [];
+    let report = { rows: [], stats: { total: 0, capped: false, projectCapped: false, globalCapped: false, perProjectLimit: RECENT_OUTPUTS_PROJECT_LIMIT, globalLimit: RECENT_OUTPUTS_GLOBAL_LIMIT } };
     let error = '';
     try {
-      if (root && fs.existsSync(root)) rows = await scanAllRecentOutputs(root, config, rules);
+      if (root && fs.existsSync(root)) report = await scanAllRecentOutputs(root, config, rules);
     } catch (e) { error = String(e && e.message || e); }
     if (recentOutputsIndex.scanRootKey !== localRootKey || recentOutputsIndex.seq !== mySeq) return;
-    recentOutputsIndex.rows = rows;
+    recentOutputsIndex.rows = report.rows || [];
+    recentOutputsIndex.stats = report.stats || recentOutputsIndex.stats;
     recentOutputsIndex.partial = false;
     recentOutputsIndex.scanning = false;
     recentOutputsIndex.generatedAt = Date.now();
+    recentOutputsIndex.lastScanMs = recentOutputsIndex.generatedAt - startedAt;
     recentOutputsIndex.error = error;
+    // 扫描期间若又发生备注/台账变更：保留 dirty 供下一次按需刷新
+    recentOutputsIndex.dirty = (recentOutputsIndex.invalidateSeq || 0) !== startInv;
     emitRecentOutputsUpdated(recentOutputsPayload(false, false));
   })();
   recentOutputsIndex.promise = p;
@@ -2876,7 +2969,8 @@ function kickRecentOutputsRefresh(root, force) {
     if (recentOutputsIndex.promise === p) recentOutputsIndex.promise = null;
     if (recentOutputsIndex.scanRootKey === localRootKey && recentOutputsIndex.rerun) {
       recentOutputsIndex.rerun = false;
-      kickRecentOutputsRefresh(root, false);
+      if (recentOutputsIndex.active) kickRecentOutputsRefresh(root, false);
+      else recentOutputsIndex.dirty = true;
     }
   });
 }
@@ -2884,6 +2978,7 @@ function kickRecentOutputsRefresh(root, force) {
 function resetRecentOutputsIndex(root) {
   recentOutputsIndex.rootKey = root == null ? '' : recentOutputsRootKey(root);
   recentOutputsIndex.rows = [];
+  recentOutputsIndex.stats = { total: 0, capped: false, projectCapped: false, globalCapped: false, perProjectLimit: RECENT_OUTPUTS_PROJECT_LIMIT, globalLimit: RECENT_OUTPUTS_GLOBAL_LIMIT };
   recentOutputsIndex.partial = false;
   recentOutputsIndex.scanning = false;
   recentOutputsIndex.generatedAt = 0;
@@ -2892,16 +2987,26 @@ function resetRecentOutputsIndex(root) {
   recentOutputsIndex.scanRootKey = '';
   recentOutputsIndex.rerun = false;
   recentOutputsIndex.error = '';
+  recentOutputsIndex.dirty = false;
+  recentOutputsIndex.scanCount = 0;
+  recentOutputsIndex.pushCount = 0;
+  recentOutputsIndex.lastScanMs = 0;
   clearTimeout(recentOutputsRefreshTimer);
   recentOutputsRefreshTimer = null;
 }
 
 function scheduleRecentOutputsInvalidate() {
   if (!recentOutputsIndex.rootKey) return;
+  recentOutputsIndex.invalidateSeq = (recentOutputsIndex.invalidateSeq || 0) + 1;
+  recentOutputsIndex.dirty = true;
   clearTimeout(recentOutputsRefreshTimer);
+  recentOutputsRefreshTimer = null;
+  // RC39 P2-2：只在最近产出视图激活（窗口可见）时防抖重扫并推送；其它页面只记 dirty，进入视图按需刷新
+  if (!recentOutputsIndex.active) return;
   recentOutputsRefreshTimer = setTimeout(() => {
     recentOutputsRefreshTimer = null;
     try {
+      if (!recentOutputsIndex.active) return;
       const cfg = loadConfig();
       const root = cfg.projectsRoot || '';
       if (recentOutputsRootKey(root) !== recentOutputsIndex.rootKey) return;
@@ -2923,27 +3028,33 @@ function getRecentOutputsPayload(opts) {
   try { rootExists = !!root && fs.statSync(root).isDirectory(); } catch (e) { rootExists = false; }
   if (!rootExists) {
     recentOutputsIndex.rows = [];
+    recentOutputsIndex.stats = { total: 0, capped: false, projectCapped: false, globalCapped: false, perProjectLimit: RECENT_OUTPUTS_PROJECT_LIMIT, globalLimit: RECENT_OUTPUTS_GLOBAL_LIMIT };
     recentOutputsIndex.partial = false;
     recentOutputsIndex.scanning = false;
     recentOutputsIndex.generatedAt = now;
     recentOutputsIndex.error = '';
+    recentOutputsIndex.dirty = false;
     return recentOutputsPayload(false, false);
   }
   if (recentOutputsIndex.generatedAt === 0) {
     try {
       const rules = loadRules();
-      recentOutputsIndex.rows = buildRecentOutputsFastRows(root, config, rules, now);
+      const fast = buildRecentOutputsFastRows(root, config, rules, now);
+      recentOutputsIndex.rows = fast.rows || [];
+      recentOutputsIndex.stats = fast.stats || recentOutputsIndex.stats;
+      recentOutputsIndex.generatedAt = now;
       recentOutputsIndex.partial = true;
     } catch (e) {
       recentOutputsIndex.rows = [];
       recentOutputsIndex.partial = true;
+      recentOutputsIndex.generatedAt = now;
       recentOutputsIndex.error = String(e && e.message || e);
     }
     kickRecentOutputsRefresh(root, true);
     return recentOutputsPayload(true, true);
   }
   const age = now - recentOutputsIndex.generatedAt;
-  if (force || age >= RECENT_OUTPUTS_TTL_MS) {
+  if (force || recentOutputsIndex.dirty || age >= RECENT_OUTPUTS_TTL_MS) {
     kickRecentOutputsRefresh(root, force);
     return recentOutputsPayload(recentOutputsIndex.partial, true);
   }
@@ -3425,7 +3536,7 @@ function buildQuickNoteSnapshot(effectiveStatus, opts) {
   openDocs.sort((a, b) => {
     if (a.active !== b.active) return a.active ? -1 : 1;
     if (b.activeAtMs !== a.activeAtMs) return b.activeAtMs - a.activeAtMs;
-    if (b.updatedAtMs !== a.updatedAtMs) return b.updatedAtMs - a.updatedAtMs;
+    // 心跳 updatedAtMs 不参与聚焦/排序 tie-break，避免多宿主交替心跳让胶囊顺序或焦点抖动
     const ha = hostOrder[a.host] == null ? 99 : hostOrder[a.host];
     const hb = hostOrder[b.host] == null ? 99 : hostOrder[b.host];
     if (ha !== hb) return ha - hb;
@@ -3915,7 +4026,8 @@ function registerQuicknoteIpc() {
   const matchExternalLedgerOutput = (projectPath, targetFull, kind, firstRaw) => {
     try {
       if (!isStandardProjectDir(projectPath)) return null;
-      const fold = loadProjectLedgerForDetail(projectPath);
+      // 只读 fold：打开外部产出不得顺带向台账追加 pending 自动确认 update
+      const fold = readLedgerFoldCached(projectPath);
       if (!fold) return null;
       const targetNorm = path.resolve(targetFull).toLowerCase();
       const items = fold.items || [];
@@ -5666,6 +5778,13 @@ function registerIpc() {
     try { return getRecentOutputsPayload(opts || {}); }
     catch (e) { return { ok: false, error: String(e && e.message || e), rows: [] }; }
   });
+  // RC39 P2-2：渲染端最近产出视图激活/可见状态（仅激活时自动重扫并推送）
+  ipcMain.on('recentOutputs:setActive', (e, active) => {
+    try {
+      if (!mainWindow || mainWindow.isDestroyed() || e.sender !== mainWindow.webContents) return;
+      recentOutputsIndex.active = !!active;
+    } catch (err) {}
+  });
 
   // 监听指定项目的 .project_notes.json 变化（只读，最多 6 个项目；路径先经项目根校验）
   ipcMain.handle('app:watchNotesProjects', (_e, projectPaths) => {
@@ -6337,6 +6456,13 @@ function registerIpc() {
           try { if (sender && !sender.isDestroyed()) sender.send('plugin:progress', p); } catch (err) {}
         }
       }));
+      // 手动部署 AE 成功 / 已是最新：清除自动同步的拒绝 / 失败记录，允许后续启动重新自动同步
+      try {
+        if (result && result.ok && Array.isArray(result.results) &&
+          result.results.some(r => r && r.app === 'AE' && (r.status === 'ok' || r.status === 'skipped'))) {
+          pluginAutoSync.clearAeRejectedState();
+        }
+      } catch (e) {}
       return result;
     } catch (err) {
       return {
