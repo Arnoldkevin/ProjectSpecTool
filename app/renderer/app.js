@@ -238,6 +238,8 @@ var S = {
   detailId: null,
   detailPath: null,
   detail: null,
+  /* RC39 P0：主进程异步补算结构计数后推送的最新结果（按项目路径缓存，用于补丁早于详情响应到达的竞态） */
+  detailStructureUpdates: {},
   selected: null,
   detailSel: null,
   outSel: null,
@@ -1897,7 +1899,9 @@ function detailView(){
   if (!p) return S.detailPending ? detailLoadingView() : detailEmptyView();
   var stats = p.stats || {};
   var dirsTotal = stats.dirsTotal || 0;
-  var dirsOk = stats.dirsOk || 0;
+  // RC39 P0：结构计数异步补算中（首屏只有轻量快照）——不能显示成 0 / 正常 0 / 空 8。
+  var structPending = !!(p.structurePending || stats.structurePending);
+  var dirsOk = stats.dirsOk != null ? stats.dirsOk : 0;
   // tab 的「结构 X/8」与卡片同口径：目录存在即计数；结构页正文仍用 dirsOk（正常/空/缺失）。
   var dirsPresent = stats.dirsPresent != null ? stats.dirsPresent : dirsOk;
   var c = { main:stats.main || 0, key:stats.key || 0, test:stats.test || 0 };
@@ -2019,32 +2023,36 @@ function detailView(){
   } else {
     var rows = filteredStructure(p);
     var missing = stats.dirsMissing || 0;
-    var dirsEmpty = Math.max(0, dirsTotal - dirsOk - missing);
+    var dirsEmpty = structPending ? 0 : Math.max(0, dirsTotal - dirsOk - missing);
     var missingNames = (p.structure || []).filter(function(s){ return s.status === 'missing'; }).map(function(s){ return s.name; }).join('、');
-    var structSummary = '<div class="fchips"><span class="fsummary">' +
-      '<b>' + dirsTotal + '</b> 个标准目录 · 正常 <b class="ok">' + dirsOk + '</b> / 空 <b>' + dirsEmpty + '</b> / 缺失 <b class="miss">' + missing + '</b>' +
-      '</span></div>';
+    var structSummary = structPending
+      ? '<div class="fchips"><span class="fsummary"><b>' + dirsTotal + '</b> 个标准目录 · 正在统计文件数与占用…</span></div>'
+      : '<div class="fchips"><span class="fsummary">' +
+        '<b>' + dirsTotal + '</b> 个标准目录 · 正常 <b class="ok">' + dirsOk + '</b> / 空 <b>' + dirsEmpty + '</b> / 缺失 <b class="miss">' + missing + '</b>' +
+        '</span></div>';
     filterRow = '<div class="filterrow">' + structSummary + searchBox('detail', S.query.detail, '搜索标准目录') + '</div>';
     body = '<div class="pagebody" style="padding-top:12px">' +
       '<div class="statsum">' +
         '<div class="ss"><span class="n">' + dirsTotal + '</span><span class="l">标准目录</span></div>' +
-        '<div class="ss"><span class="n">' + dirsOk + '</span><span class="l">已有</span></div>' +
+        (structPending ? '' : '<div class="ss"><span class="n">' + dirsOk + '</span><span class="l">已有</span></div>') +
         '<div class="ss"><span class="n">' + esc(stats.engSize || '0 B') + '</span><span class="l">工程占用</span></div>' +
         (missing > 0
           ? '<div class="ss alert">' + ic('alert', 13) + '缺 ' + missing + ' 个：' + esc(missingNames) + '</div>'
           : '<div class="ss" style="color:var(--ok);display:flex;align-items:center;gap:6px;font-size:var(--fs-xs2)">' + ic('check', 13) + '目录齐全</div>') +
-        '<span class="sp"></span><span class="muted" style="font-size:var(--fs-xs2)">按规则模板检查，只读</span>' +
+        '<span class="sp"></span><span class="muted" style="font-size:var(--fs-xs2)">' + (structPending ? '正在统计文件数…' : '按规则模板检查，只读') + '</span>' +
       '</div>' +
-      '<div class="tablewrap">' +
+      '<div class="tablewrap"' + (structPending ? ' aria-busy="true"' : '') + '>' +
         '<div class="thead thead-struct"><div>标准目录</div><div class="r">文件数</div><div class="r">占用</div><div>状态</div><div></div></div>' +
         rows.map(function(s){
-          var pill = s.status === 'ok' ? '<span class="pill ok">正常</span>'
+          var isPending = s.status === 'pending' || s.pending === true;
+          var pill = isPending ? '<span class="pill blank">统计中</span>'
+            : s.status === 'ok' ? '<span class="pill ok">正常</span>'
             : s.status === 'empty' ? '<span class="pill blank">空</span>'
             : '<span class="pill miss">缺失</span>';
-          return '<div class="srow' + (s.status === 'missing' ? ' missing' : '') + '">' +
+          return '<div class="srow' + (s.status === 'missing' ? ' missing' : '') + (isPending ? ' pending' : '') + '"' + (isPending ? ' aria-busy="true"' : '') + '>' +
             '<div class="sname">' + esc(s.name) + '</div>' +
-            '<div class="r num">' + (s.status === 'missing' ? '—' : esc(String(s.count))) + '</div>' +
-            '<div class="size">' + (s.status === 'missing' || s.status === 'empty' ? '—' : esc(s.sizeLabel || '')) + '</div>' +
+            '<div class="r num">' + (isPending ? '…' : (s.status === 'missing' ? '—' : esc(String(s.count)))) + '</div>' +
+            '<div class="size">' + (isPending ? '…' : (s.status === 'missing' || s.status === 'empty' ? '—' : esc(s.sizeLabel || ''))) + '</div>' +
             '<div>' + pill + '</div>' +
             '<div>' + (s.status === 'missing' ? '' : '<button class="btn ghost sm" type="button" data-act="open-folder" data-path="' + esc(s.path) + '">打开</button>') + '</div>' +
           '</div>';
@@ -3735,8 +3743,64 @@ async function refreshDetailSilent(){
   // 结果属于已经离开的项目：丢弃，避免覆盖当前详情。
   if (S.detailPath !== path0) return;
   if (res && res.ok && res.detail) {
-    S.detail = res.detail;
+    S.detail = adoptProjectDetail(res.detail);
     rememberProjectOutputs(S.detail.path, S.detail.outputs || []);
+  }
+}
+
+/* RC39 P0：详情结构统计异步补算结果（主进程 detail:structure 推送）
+   - 首屏详情响应只带轻量结构（未缓存目录 status='pending'，count/size=null），
+     后台算完后按 seq 合并；seq 防止较旧的详情响应覆盖较新的推送。
+   - 当前正在看结构页签时重绘行；其它视图列头 / 页签口径（dirsPresent/dirsTotal）首屏已准确，无需重绘。 */
+function applyDetailStructurePayload(detail, payload){
+  if (!detail || !payload || !Array.isArray(payload.structure)) return false;
+  var seq = Number(payload.seq) || 0;
+  var curSeq = Number(detail.structureSeq) || 0;
+  if (seq && curSeq && seq < curSeq) return false;
+  detail.structure = payload.structure;
+  detail.structureSeq = Math.max(curSeq, seq);
+  detail.structurePending = !!payload.structurePending;
+  detail.stats = Object.assign({}, detail.stats || {}, {
+    dirsOk: payload.dirsOk,
+    dirsPresent: payload.dirsPresent,
+    dirsTotal: payload.dirsTotal,
+    dirsMissing: payload.dirsMissing
+  });
+  return true;
+}
+function adoptProjectDetail(detail){
+  if (!detail) return detail;
+  var key = normPathKey(detail.path || '');
+  var up = key && S.detailStructureUpdates ? S.detailStructureUpdates[key] : null;
+  if (up && (Number(up.seq) || 0) > (Number(detail.structureSeq) || 0)) applyDetailStructurePayload(detail, up);
+  return detail;
+}
+function onDetailStructureUpdate(payload){
+  if (!payload || !Array.isArray(payload.structure)) return;
+  var key = normPathKey(payload.projectPath || '');
+  if (!key) return;
+  S.detailStructureUpdates[key] = payload;
+  var keys = Object.keys(S.detailStructureUpdates);
+  if (keys.length > 24) {
+    for (var i = 0; i < keys.length - 24; i++) delete S.detailStructureUpdates[keys[i]];
+  }
+  var cur = S.detail;
+  var applied = false;
+  if (cur && normPathKey(cur.path || '') === key) applied = applyDetailStructurePayload(cur, payload);
+  if (!applied) return;
+  if (S.page === 'detail' && S.detailView === 'struct' && !S.obOpen && !S.detailPending) {
+    var pb = main.querySelector('.pagebody');
+    var top = pb ? pb.scrollTop : 0;
+    var activeFocusKey = '';
+    var ae = document.activeElement;
+    if (ae && main.contains(ae) && ae.dataset && ae.dataset.focusKey) activeFocusKey = ae.dataset.focusKey;
+    render();
+    var pb2 = main.querySelector('.pagebody');
+    if (pb2) pb2.scrollTop = top;
+    if (activeFocusKey) {
+      var fe = main.querySelector('[data-focus-key="' + cssEscape(activeFocusKey) + '"]');
+      if (fe) { try { fe.focus({ preventScroll: true }); } catch (e) {} }
+    }
   }
 }
 
@@ -3917,16 +3981,27 @@ async function applyExternalNotesRefresh(quiet, changedProjectPaths){
     externalRefreshPending = true;
     return;
   }
+  /* RC39 P0：窗口不可见（最小化 / 隐藏到托盘 / 被遮挡为隐藏态）时跳过本次刷新，
+     把变更路径留在队列里，待恢复可见 / 聚焦时由 scheduleExternalNotesRefresh 统一处理。 */
+  if (document.hidden) {
+    mergeExternalRefreshPaths(changedMap);
+    return;
+  }
   externalRefreshBusy = true;
   try {
     var oldSig = currentNotesSignature();
+    var oldDetail = S.detail;
     var res = await window.api.getState();
     if (!res || !res.ok || !res.state) return;
     var newState = res.state;
     var detailPath0 = S.detailPath;
     var detailKey0 = normPathKey(detailPath0 || '');
     var newDetail = null;
-    if (detailPath0) {
+    /* RC39 P0：只有当前确实在详情页且该详情已加载时才重读项目详情（含工程 / 产出 / 结构）；
+       最近改动 / 全部项目 / 设置页以及详情尚未加载时只做 getState 轻量签名检查。 */
+    var onLoadedDetail = S.page === 'detail' && !S.obOpen && !!detailPath0 && !!oldDetail &&
+      normPathKey(oldDetail.path || '') === normPathKey(detailPath0);
+    if (onLoadedDetail) {
       var dr = null;
       try { dr = await window.api.getProjectDetail(detailPath0); } catch (e) { dr = null; }
       if (S.detailPath !== detailPath0) {
@@ -3937,7 +4012,10 @@ async function applyExternalNotesRefresh(quiet, changedProjectPaths){
       }
       if (dr && dr.ok && dr.detail) newDetail = dr.detail;
     }
-    var newSig = notesSignatureFrom(newState, newDetail || (detailPath0 ? S.detail : null));
+    /* 未重读详情（或读取失败）时，newSig 必须与 oldSig 用同一份 oldDetail 基线：
+       否则等待 getState 期间 S.detail 从 null → 对象（详情刚加载完）会被误判为签名变化，
+       触发多余重绘 / 误提示「已自动同步最新备注」。 */
+    var newSig = notesSignatureFrom(newState, newDetail || oldDetail);
     var sigChanged = newSig !== oldSig;
     /* RC36 F2（修订）：外部备注 / 台账变化 → 失效「相关产出」缓存并重读；签名变化与事件路径同时出现时两者都执行：
        - 签名变化（备注 / 标记 / 当前详情产出）：全局递增数据版本 S.projOutsVer（所有项目下次显示时按需重读）；
@@ -3960,7 +4038,7 @@ async function applyExternalNotesRefresh(quiet, changedProjectPaths){
       return;
     }
     S.state = newState;
-    if (newDetail) S.detail = newDetail;
+    if (newDetail) S.detail = adoptProjectDetail(newDetail);
     S.update = newState.update || S.update;
     // 外部刷新后按最新状态重试 / 更新备注监听（设置页 / 引导 / 改名输入中不会走 render）
     syncNotesWatchers();
@@ -4071,7 +4149,7 @@ async function openProject(pid, opts){
     toast('读取项目详情失败：' + ((res && res.error) || '未知错误'), true);
     return;
   }
-  S.detail = res.detail || null;
+  S.detail = res.detail ? adoptProjectDetail(res.detail) : null;
   // RC36：刷新「相关产出」跨项目缓存，保证回到最近改动时与详情页口径一致
   if (S.detail) rememberProjectOutputs(S.detail.path, S.detail.outputs || []);
   if (onThisDetail) render();
@@ -7334,7 +7412,7 @@ window.__pst = {
       S.detailId = p ? p.id : null;
       S.detailPath = spec.detailPath;
       var r = await window.api.getProjectDetail(spec.detailPath);
-      if (r && r.ok) S.detail = r.detail;
+      if (r && r.ok) S.detail = adoptProjectDetail(r.detail);
       else S.detail = null;
       S.outSel = null;
       S.detailMark = 'all';
@@ -7467,6 +7545,11 @@ if (window.api && typeof window.api.onNotesChanged === 'function') {
       if (!S.state) return;
       scheduleExternalNotesRefresh(payload && payload.projectPath ? String(payload.projectPath) : '');
     });
+  } catch (e) {}
+}
+if (window.api && typeof window.api.onDetailStructure === 'function') {
+  try {
+    window.api.onDetailStructure(function(payload){ onDetailStructureUpdate(payload); });
   } catch (e) {}
 }
 if (window.api && typeof window.api.onQuicknoteNavigate === 'function') {

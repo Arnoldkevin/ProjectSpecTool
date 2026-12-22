@@ -12,6 +12,9 @@ contextBridge.exposeInMainWorld('api', {
   onNotesChanged: (cb) => {
     ipcRenderer.on('notes:changed', (_e, val) => cb(val));
   },
+  onDetailStructure: (cb) => {
+    ipcRenderer.on('detail:structure', (_e, val) => cb(val));
+  },
   getProjectDetail: (projectPath) => ipcRenderer.invoke('app:getProjectDetail', projectPath),
   openFile: (filePath) => ipcRenderer.invoke('app:openFile', filePath),
   openFolder: (folderPath) => ipcRenderer.invoke('app:openFolder', folderPath),
