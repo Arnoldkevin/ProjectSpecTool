@@ -12,7 +12,13 @@
  * 安全约束：
  *   - 只写检测得到的目录，路径必须命中固定后缀白名单且位于允许根目录内；
  *   - 拒绝含 ".." 段、相对路径、空字节的路径；
- *   - 覆盖前备份 .bak-<时间戳>，先写临时文件再替换，替换后做 SHA-256 校验；
+ *   - RC39 免备份事务：写同目录 .pst-deploy-*.tmp → SHA-256 校验 → 同目录
+ *     .pst-deploy-*.rb.tmp 回滚副本 / rename 替换 → 最终校验 → 删除回滚副本；
+ *     失败用回滚副本还原旧文件。不再生成永久的 目标文件.bak-<时间戳>。
+ *     成功/失败都不在宿主目录留下 .bak-* / .pst-deploy-*.tmp 残留
+ *     （异常中断遗留的临时文件在下次部署该目录时清理）。
+ *   - 每次成功部署 / 跳过（已是最新）后 best-effort 清理该目标目录内本软件
+ *     三个入口文件自己的旧 .bak-YYYYMMDD-HHMMSS(-N) 备份，其它文件绝不碰。
  *   - 目标在 Program Files 等不可写目录时，通过 PowerShell Start-Process -Verb RunAs
  *     运行 deploy-helper.ps1（自提权），结果写入结果文件再由主进程读取。
  *
@@ -25,9 +31,15 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
-const { spawnSync } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 const ORDER = ['AE', 'C4D', 'Blender'];
+
+/* 本软件自己的旧备份文件名：严格匹配三个入口文件 + .bak-YYYYMMDD-HHMMSS(-N)。
+ * 其它文件（FX Console 等同目录插件、以及它们自己的 .bak）绝不匹配。 */
+const LEGACY_BACKUP_RE = /^(项目规范助手\.jsx|ProjectSpecHelper\.pyp|project_spec_helper\.py)\.bak-\d{8}-\d{6}(-\d+)?$/;
+/* 部署事务临时文件（含回滚副本 .rb.tmp）：只清理本软件前缀。 */
+const DEPLOY_TMP_RE = /^\.pst-deploy-[A-Za-z0-9-]+(?:\.rb)?\.tmp$/i;
 
 const DEFS = {
   AE: {
@@ -614,20 +626,40 @@ function validateTarget(app, targetFile, allowedRoots) {
 /* 部署（直接写，当前用户权限足够时）                                  */
 /* ------------------------------------------------------------------ */
 
-function timestamp() {
-  const d = new Date();
-  const p = n => String(n).padStart(2, '0');
-  return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+function isLegacyBackupName(name) {
+  return LEGACY_BACKUP_RE.test(String(name || ''));
 }
 
-function nextBackupPath(targetFile) {
-  const base = targetFile + '.bak-' + timestamp();
-  if (!exists(base)) return base;
-  for (let i = 1; i < 100; i++) {
-    const p = base + '-' + i;
-    if (!exists(p)) return p;
+/* 清理某目标目录里本软件入口文件自己的旧 .bak-*（严格匹配，best-effort）。
+ * 绝不碰同目录其它文件或其它插件自己的备份。 */
+function cleanupLegacyBackups(targetDir) {
+  const removed = [];
+  const failed = [];
+  if (!targetDir) return { removed, failed };
+  let entries;
+  try { entries = fs.readdirSync(targetDir, { withFileTypes: true }); } catch (e) { return { removed, failed }; }
+  for (const ent of entries) {
+    if (!ent || !ent.isFile()) continue;
+    if (!isLegacyBackupName(ent.name)) continue;
+    const full = path.join(targetDir, ent.name);
+    try { fs.unlinkSync(full); removed.push(full); }
+    catch (e) { failed.push(full); }
   }
-  return base + '-' + crypto.randomBytes(3).toString('hex');
+  return { removed, failed };
+}
+
+/* 清理本软件部署事务遗留的 .pst-deploy-*.tmp / *.rb.tmp（崩溃残留，best-effort）。 */
+function cleanupStaleDeployTemps(targetDir) {
+  const removed = [];
+  let entries;
+  try { entries = fs.readdirSync(targetDir, { withFileTypes: true }); } catch (e) { return removed; }
+  for (const ent of entries) {
+    if (!ent || !ent.isFile()) continue;
+    if (!DEPLOY_TMP_RE.test(ent.name)) continue;
+    const full = path.join(targetDir, ent.name);
+    try { fs.unlinkSync(full); removed.push(full); } catch (e) {}
+  }
+  return removed;
 }
 
 function busyMessage(app, err) {
@@ -656,8 +688,8 @@ function deployOneDirect(target) {
   }
   const sourceHash = sha256Buffer(sourceBuf);
 
-  let backupPath = '';
   let existed = false;
+  let currentHash = null;
   try {
     existed = fs.statSync(targetFile).isFile();
   } catch (e) {
@@ -665,58 +697,81 @@ function deployOneDirect(target) {
   }
 
   if (existed) {
-    const currentHash = sha256FileFresh(targetFile);
+    currentHash = sha256FileFresh(targetFile);
     if (currentHash === null) {
       return { status: 'error', message: def.closeHint + '（文件被占用或没有权限）' };
     }
     if (currentHash === sourceHash) {
-      return { status: 'skipped', message: '已是最新，无需更新', verified: true, targetHash: currentHash };
-    }
-    try {
-      backupPath = nextBackupPath(targetFile);
-      fs.copyFileSync(targetFile, backupPath);
-    } catch (e) {
-      return { status: 'error', message: DEFS[target.app].closeHint + '（备份旧文件失败，未做任何修改）' };
+      return { status: 'skipped', message: '已是最新，无需更新', verified: true, backupPath: '', targetHash: currentHash };
     }
   }
 
   let tmpPath = '';
+  let rollbackPath = '';
+  let rollbackReady = false;
+  const drop = p => { if (p) { try { fs.unlinkSync(p); } catch (e) {} } };
   try {
     fs.mkdirSync(targetDir, { recursive: true });
-    tmpPath = path.join(targetDir, '.pst-deploy-' + process.pid + '-' + crypto.randomBytes(4).toString('hex') + '.tmp');
+    cleanupStaleDeployTemps(targetDir);
+    const token = process.pid + '-' + crypto.randomBytes(6).toString('hex');
+    tmpPath = path.join(targetDir, '.pst-deploy-' + token + '.tmp');
     fs.writeFileSync(tmpPath, sourceBuf);
-    const tmpHash = sha256FileFresh(tmpPath);
-    if (tmpHash !== sourceHash) throw new Error('临时文件 SHA-256 校验失败');
+    if (sha256FileFresh(tmpPath) !== sourceHash) throw new Error('临时文件 SHA-256 校验失败');
+    if (existed) {
+      // 同目录临时回滚副本（名字不以 .bak- 开头；成功或失败都会删除）
+      rollbackPath = path.join(targetDir, '.pst-deploy-' + token + '.rb.tmp');
+      try { fs.copyFileSync(targetFile, rollbackPath); }
+      catch (e) {
+        const err = new Error('rollback_copy: ' + String(e && e.message || e));
+        err.pstCode = 'rollback_copy';
+        throw err;
+      }
+      if (sha256FileFresh(rollbackPath) !== currentHash) {
+        const err = new Error('rollback_copy: 回滚副本 SHA-256 校验不一致');
+        err.pstCode = 'rollback_copy';
+        throw err;
+      }
+      rollbackReady = true;
+    }
     // rename 在 Windows 上是替换式移动；目标被占用时失败，旧文件保持不动。
     fs.renameSync(tmpPath, targetFile);
     tmpPath = '';
   } catch (e) {
-    if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch (e2) {} }
-    // 尝试用备份恢复（仅在目标缺失/损坏时）
-    if (backupPath) {
+    drop(tmpPath);
+    if (rollbackReady && rollbackPath) {
       try {
         const nowHash = sha256FileFresh(targetFile);
-        if (nowHash === null) fs.copyFileSync(backupPath, targetFile);
-      } catch (e3) {}
+        if (nowHash !== currentHash) fs.copyFileSync(rollbackPath, targetFile);
+      } catch (e2) {}
     }
-    return { status: 'error', message: busyMessage(target.app, e), backupPath };
+    drop(rollbackPath);
+    if (e && e.pstCode === 'rollback_copy') {
+      return { status: 'error', message: def.closeHint + '（创建回滚副本失败，未做任何修改）', backupPath: '' };
+    }
+    return { status: 'error', message: busyMessage(target.app, e), backupPath: '' };
   }
 
   const finalHash = sha256FileFresh(targetFile);
   if (finalHash !== sourceHash) {
     let restored = false;
-    try {
-      if (backupPath && exists(backupPath)) { fs.copyFileSync(backupPath, targetFile); restored = true; }
-      else { fs.unlinkSync(targetFile); }
-    } catch (e) {}
+    if (rollbackReady && rollbackPath) {
+      try {
+        fs.copyFileSync(rollbackPath, targetFile);
+        restored = sha256FileFresh(targetFile) === currentHash;
+      } catch (e) { restored = false; }
+    } else if (!existed) {
+      try { fs.unlinkSync(targetFile); restored = true; } catch (e) {}
+    }
+    drop(rollbackPath);
     return {
       status: 'error',
-      message: '复制后 SHA-256 校验不一致' + (restored ? '，已恢复旧文件' : ''),
-      backupPath
+      message: '复制后 SHA-256 校验不一致' + (restored ? '，已恢复旧文件' : '，旧文件恢复失败'),
+      backupPath: ''
     };
   }
 
-  return { status: 'ok', message: existed ? '已更新（旧文件已备份）' : '已安装', verified: true, backupPath, targetHash: finalHash };
+  drop(rollbackPath);
+  return { status: 'ok', message: existed ? '已更新' : '已安装', verified: true, backupPath: '', targetHash: finalHash };
 }
 
 /* ------------------------------------------------------------------ */
@@ -733,61 +788,106 @@ function readJsonSafeFile(filePath) {
   }
 }
 
+/* 异步提权部署：不阻塞主进程事件循环（启动自动同步弹 UAC 时窗口仍可响应）。 */
 function runElevated(targets) {
-  const helper = helperScriptPath();
-  if (!exists(helper)) {
-    return {
-      status: 'error',
-      message: '未找到部署助手脚本 deploy-helper.ps1，请重新安装应用'
+  return new Promise((resolve) => {
+    const helper = helperScriptPath();
+    if (!exists(helper)) {
+      resolve({
+        status: 'error',
+        message: '未找到部署助手脚本 deploy-helper.ps1，请重新安装应用'
+      });
+      return;
+    }
+    let tmpDir = '';
+    try {
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pst-deploy-'));
+    } catch (e) {
+      resolve({ status: 'error', message: '启动部署助手失败：' + String(e && e.message || e) });
+      return;
+    }
+    const jobPath = path.join(tmpDir, 'job.json');
+    const resultPath = path.join(tmpDir, 'result.json');
+    const payload = {
+      version: 1,
+      resultPath,
+      sourceRoot: resolveSourceRoot(),
+      targets: targets.map(t => ({
+        id: t.id,
+        app: t.app,
+        appLabel: t.appLabel,
+        name: t.name,
+        source: t.sourcePath,
+        targetFile: t.targetFile,
+        targetDir: t.targetDir
+      }))
     };
-  }
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pst-deploy-'));
-  const jobPath = path.join(tmpDir, 'job.json');
-  const resultPath = path.join(tmpDir, 'result.json');
-  const payload = {
-    version: 1,
-    resultPath,
-    sourceRoot: resolveSourceRoot(),
-    targets: targets.map(t => ({
-      id: t.id,
-      app: t.app,
-      appLabel: t.appLabel,
-      name: t.name,
-      source: t.sourcePath,
-      targetFile: t.targetFile,
-      targetDir: t.targetDir
-    }))
-  };
 
-  try {
-    fs.writeFileSync(jobPath, JSON.stringify(payload, null, 2), 'utf8');
-    const res = spawnSync('powershell.exe', [
-      '-NoProfile',
-      '-ExecutionPolicy', 'Bypass',
-      '-File', helper,
-      '-JobPath', jobPath
-    ], { windowsHide: true, timeout: 180000, encoding: 'utf8' });
+    let done = false;
+    let child = null;
+    let timer = null;
+    const finish = (r) => {
+      if (done) return;
+      done = true;
+      if (timer) clearTimeout(timer);
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) {}
+      resolve(r);
+    };
 
-    const result = readJsonSafeFile(resultPath);
-    if (!result) {
-      const detail = res && res.error ? String(res.error.message || res.error) : '';
-      if (res && res.status === 4) {
-        return { status: 'cancelled', message: '已取消，未做任何修改' };
-      }
-      return {
+    try {
+      fs.writeFileSync(jobPath, JSON.stringify(payload, null, 2), 'utf8');
+    } catch (e) {
+      finish({ status: 'error', message: '启动部署助手失败：' + String(e && e.message || e) });
+      return;
+    }
+
+    const readResult = () => {
+      const result = readJsonSafeFile(resultPath);
+      if (!result) return null;
+      if (result.status === 'cancelled') return { status: 'cancelled', message: '已取消，未做任何修改' };
+      return { status: 'elevated', message: result.message || '', results: Array.isArray(result.results) ? result.results : [] };
+    };
+
+    try {
+      child = spawn('powershell.exe', [
+        '-NoProfile',
+        '-ExecutionPolicy', 'Bypass',
+        '-File', helper,
+        '-JobPath', jobPath
+      ], { windowsHide: true, stdio: 'ignore' });
+    } catch (e) {
+      finish({ status: 'error', message: '启动部署助手失败：' + String(e && e.message || e) });
+      return;
+    }
+
+    timer = setTimeout(() => {
+      try { child.kill(); } catch (e) {}
+      finish({ status: 'error', message: '部署助手超时（180 秒），未做任何修改' });
+    }, 180000);
+
+    child.on('error', (err) => {
+      const detail = err && err.message ? String(err.message) : '';
+      finish({
         status: 'error',
         message: '部署助手未返回结果' + (detail ? '：' + detail : '（可能已取消管理员授权）')
-      };
-    }
-    if (result.status === 'cancelled') {
-      return { status: 'cancelled', message: '已取消，未做任何修改' };
-    }
-    return { status: 'elevated', message: result.message || '', results: Array.isArray(result.results) ? result.results : [] };
-  } catch (e) {
-    return { status: 'error', message: '启动部署助手失败：' + String(e && e.message || e) };
-  } finally {
-    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) {}
-  }
+      });
+    });
+    child.on('close', (code) => {
+      const result = readResult();
+      if (!result) {
+        if (code === 4) {
+          finish({ status: 'cancelled', message: '已取消，未做任何修改' });
+          return;
+        }
+        finish({
+          status: 'error',
+          message: '部署助手未返回结果（可能已取消管理员授权）'
+        });
+        return;
+      }
+      finish(result);
+    });
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -855,7 +955,7 @@ function elevatedMessage(target, r) {
     case 'source_missing':
       return '插件源文件缺失或不可读：' + target.sourcePath;
     case 'backup_failed':
-      return (def.closeHint || '请先关闭对应软件后重试') + '（备份旧文件失败，未做任何修改）';
+      return (def.closeHint || '请先关闭对应软件后重试') + '（创建回滚副本失败，未做任何修改）';
     case 'hash_mismatch':
       return '复制后 SHA-256 校验不一致，已尝试恢复旧文件';
     case 'invalid_target':
@@ -863,7 +963,7 @@ function elevatedMessage(target, r) {
     case 'copy_failed':
       return '复制失败：' + (r.message || '未知错误');
     case '':
-      if (r && r.status === 'ok') return r.message === 'installed' ? '已安装' : '已更新（旧文件已备份）';
+      if (r && r.status === 'ok') return r.message === 'installed' ? '已安装' : '已更新';
       if (r && r.status === 'skipped') return '已是最新，无需更新';
       return (r && r.message) || '部署失败';
     default:
@@ -875,7 +975,7 @@ function cancelledResults(targets, message) {
   return targets.map(t => resultFor(t, { status: 'cancelled', message }));
 }
 
-function deployPlugins(opts) {
+async function deployPlugins(opts) {
   const options = opts || {};
   const onProgress = typeof options.onProgress === 'function' ? options.onProgress : () => {};
   const ids = options.ids;
@@ -915,7 +1015,7 @@ function deployPlugins(opts) {
     }
   }
 
-  const forceElevate = envValue('PST_PLUGIN_FORCE_ELEVATE') === '1';
+  const forceElevate = envValue('PST_PLUGIN_FORCE_ELEVATE') === '1' || options.forceElevate === true;
   const needsElevation = selected.some(t => forceElevate || t.needsAdmin);
 
   const finish = (results, extra) => {
@@ -927,11 +1027,25 @@ function deployPlugins(opts) {
       ensureSourceConfig(state.sourceRoot || resolveSourceRoot());
       marker = m.ok ? m.path : '';
     }
+    // RC39：每个成功 / 跳过的目标部署后，顺带 best-effort 清理该目录里本软件自己的旧 .bak-* 与遗留临时文件。
+    const cleanup = [];
+    for (const t of selected) {
+      const r = results.find(x => x && x.id === t.id);
+      if (!r || (r.status !== 'ok' && r.status !== 'skipped')) continue;
+      try {
+        const c = cleanupLegacyBackups(t.targetDir);
+        const staleTemps = cleanupStaleDeployTemps(t.targetDir);
+        if (c.removed.length || c.failed.length || staleTemps.length) {
+          cleanup.push({ id: t.id, targetDir: t.targetDir, removed: c.removed, failed: c.failed, staleTemps });
+        }
+      } catch (e) {}
+    }
     const failed = results.filter(r => r.status !== 'ok' && r.status !== 'skipped' && r.status !== 'cancelled');
     const out = Object.assign({
       ok: results.every(r => r.status === 'ok' || r.status === 'skipped'),
       results,
       markerPath: marker,
+      cleanup,
       error: failed.length ? ('部分目标部署失败（' + failed.length + ' 个），请查看下方原因') : '',
       state: getPluginState(true)
     }, extra || {});
@@ -951,8 +1065,18 @@ function deployPlugins(opts) {
       onProgress({ phase: 'done', done: 0, total: selected.length, results });
       return finish(results, { cancelled: false, error: '管理员授权失败，未做任何修改' });
     }
+    // 仅测试重定向模式可用的提权成功桩：直接落到 override 临时树，不触发真实 UAC。
+    if (stub === 'success' && getOverrideRoot()) {
+      const results = selected.map(t => {
+        let r;
+        try { r = deployOneDirect(t); } catch (e) { r = { status: 'error', message: '部署失败：' + String(e && e.message || e) }; }
+        return resultFor(t, r);
+      });
+      onProgress({ phase: 'done', done: results.length, total: selected.length, results });
+      return finish(results, { elevatedStub: true });
+    }
 
-    const elevated = runElevated(selected);
+    const elevated = await runElevated(selected);
     if (elevated.status === 'cancelled') {
       const results = cancelledResults(selected, elevated.message);
       onProgress({ phase: 'done', done: 0, total: selected.length, results });
@@ -1023,5 +1147,9 @@ module.exports = {
   selfTest,
   markerPath,
   resolveSourceRoot,
-  helperScriptPath
+  helperScriptPath,
+  cleanupLegacyBackups,
+  cleanupStaleDeployTemps,
+  isLegacyBackupName,
+  LEGACY_BACKUP_RE
 };

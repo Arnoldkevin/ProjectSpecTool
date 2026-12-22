@@ -50,6 +50,7 @@ contextBridge.exposeInMainWorld('api', {
   beginShortcutCapture: () => ipcRenderer.invoke('app:beginShortcutCapture'),
   endShortcutCapture: () => ipcRenderer.invoke('app:endShortcutCapture'),
   getPluginStatus: (force) => ipcRenderer.invoke('app:getPluginStatus', force),
+  getPluginAutoSync: () => ipcRenderer.invoke('app:getPluginAutoSync'),
   getSoftwareIcons: (opts) => ipcRenderer.invoke('app:getSoftwareIcons', opts || {}),
   deployPlugins: (payload) => ipcRenderer.invoke('app:deployPlugins', payload),
   pluginSelfTest: (payload) => ipcRenderer.invoke('app:pluginSelfTest', payload),
@@ -62,6 +63,9 @@ contextBridge.exposeInMainWorld('api', {
   },
   onPluginProgress: (cb) => {
     ipcRenderer.on('plugin:progress', (_e, val) => cb(val));
+  },
+  onPluginAutoSync: (cb) => {
+    ipcRenderer.on('plugin:autosync', (_e, val) => cb(val));
   },
   onMaximized: (cb) => {
     ipcRenderer.on('win:maximized', (_e, val) => cb(val));

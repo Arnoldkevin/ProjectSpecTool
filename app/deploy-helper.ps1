@@ -120,16 +120,31 @@ function Get-Sha256 {
     }
 }
 
-function New-BackupPath {
-    param([string]$TargetFile)
-    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-    $backup = $TargetFile + '.bak-' + $stamp
-    $i = 1
-    while (Test-Path -LiteralPath $backup) {
-        $backup = $TargetFile + '.bak-' + $stamp + '-' + $i
-        $i++
-    }
-    return $backup
+function Remove-StaleDeployTemps {
+    param([string]$TargetDir)
+    try {
+        Get-ChildItem -LiteralPath $TargetDir -File -Force -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '^\.pst-deploy-[A-Za-z0-9-]+(\.rb)?\.tmp$' } |
+            ForEach-Object {
+                try { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop } catch {}
+            }
+    } catch {}
+}
+
+# Remove only this software's own legacy backups in the target dir:
+# <one of the three entry file names>.bak-YYYYMMDD-HHMMSS(-N). Never touches other files.
+function Remove-LegacyBackups {
+    param([string]$TargetDir, [string]$TargetFile)
+    try {
+        $base = [System.IO.Path]::GetFileName($TargetFile)
+        if (-not $base) { return }
+        $pat = '^' + [regex]::Escape($base) + '\.bak-\d{8}-\d{6}(-\d+)?$'
+        Get-ChildItem -LiteralPath $TargetDir -File -Force -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match $pat } |
+            ForEach-Object {
+                try { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop } catch {}
+            }
+    } catch {}
 }
 
 function Deploy-One {
@@ -168,6 +183,7 @@ function Deploy-One {
     }
 
     $exists = Test-Path -LiteralPath $targetFile -PathType Leaf
+    $curHash = $null
     if ($exists) {
         $curHash = Get-Sha256 -Path $targetFile
         if (-not $curHash) {
@@ -176,65 +192,95 @@ function Deploy-One {
             return [PSCustomObject]$r
         }
         if ($curHash -eq $srcHash) {
+            Remove-StaleDeployTemps -TargetDir $targetDir
+            Remove-LegacyBackups -TargetDir $targetDir -TargetFile $targetFile
             $r.status = 'skipped'
             $r.verified = $true
             $r.message = 'up_to_date'
             return [PSCustomObject]$r
         }
-        try {
-            $backup = New-BackupPath -TargetFile $targetFile
-            Copy-Item -LiteralPath $targetFile -Destination $backup -Force -ErrorAction Stop
-            $r.backupPath = $backup
-        } catch {
-            $r.code = 'backup_failed'
-            $r.message = 'backup_failed: ' + $_.Exception.Message
-            return [PSCustomObject]$r
-        }
     }
 
     $tmp = $null
+    $rollback = $null
+    $rollbackReady = $false
     try {
         if (-not (Test-Path -LiteralPath $targetDir)) {
             New-Item -ItemType Directory -Path $targetDir -Force -ErrorAction Stop | Out-Null
         }
-        $tmp = Join-Path $targetDir ('.pst-deploy-' + [guid]::NewGuid().ToString('N') + '.tmp')
+        Remove-StaleDeployTemps -TargetDir $targetDir
+        $token = [guid]::NewGuid().ToString('N')
+        $tmp = Join-Path $targetDir ('.pst-deploy-' + $token + '.tmp')
         Copy-Item -LiteralPath $source -Destination $tmp -Force -ErrorAction Stop
         $tmpHash = Get-Sha256 -Path $tmp
         if ($tmpHash -ne $srcHash) {
             throw 'hash_mismatch_tmp'
         }
         if ($exists) {
-            # File.Replace keeps the old content as the backup file (same path we
-            # already copied) and replaces the destination in one step. Passing
-            # $null for the backup argument is unreliable on Windows PowerShell 5.1.
-            $replaceBackup = $r.backupPath
-            if (-not $replaceBackup) { $replaceBackup = New-BackupPath -TargetFile $targetFile }
-            [System.IO.File]::Replace($tmp, $targetFile, $replaceBackup, $true)
-            $r.backupPath = $replaceBackup
+            # Same-directory rollback copy (never a .bak-* name). Delete on success or failure.
+            $rollback = Join-Path $targetDir ('.pst-deploy-' + $token + '.rb.tmp')
+            Copy-Item -LiteralPath $targetFile -Destination $rollback -Force -ErrorAction Stop
+            if ((Get-Sha256 -Path $rollback) -ne $curHash) {
+                throw 'rollback_copy_failed'
+            }
+            $rollbackReady = $true
+            # Atomic replace: old dest goes to $rollback, $tmp becomes dest.
+            [System.IO.File]::Replace($tmp, $targetFile, $rollback, $true)
+            $tmp = $null
         } else {
             [System.IO.File]::Move($tmp, $targetFile)
+            $tmp = $null
         }
-        $tmp = $null
         $finalHash = Get-Sha256 -Path $targetFile
         if ($finalHash -ne $srcHash) {
-            if ($r.backupPath -and (Test-Path -LiteralPath $r.backupPath)) {
-                try { Copy-Item -LiteralPath $r.backupPath -Destination $targetFile -Force -ErrorAction Stop } catch {}
+            $restored = $false
+            if ($rollbackReady -and $rollback -and (Test-Path -LiteralPath $rollback)) {
+                try {
+                    Copy-Item -LiteralPath $rollback -Destination $targetFile -Force -ErrorAction Stop
+                    $restored = ((Get-Sha256 -Path $targetFile) -eq $curHash)
+                } catch { $restored = $false }
+            } elseif (-not $exists) {
+                try { Remove-Item -LiteralPath $targetFile -Force -ErrorAction Stop; $restored = $true } catch {}
             }
+            if ($rollback -and (Test-Path -LiteralPath $rollback)) {
+                try { Remove-Item -LiteralPath $rollback -Force -ErrorAction SilentlyContinue } catch {}
+            }
+            $rollback = $null
+            if (-not $restored) { throw 'hash_mismatch_restore_failed' }
             throw 'hash_mismatch_final'
         }
+        if ($rollback -and (Test-Path -LiteralPath $rollback)) {
+            try { Remove-Item -LiteralPath $rollback -Force -ErrorAction SilentlyContinue } catch {}
+        }
+        $rollback = $null
+        Remove-LegacyBackups -TargetDir $targetDir -TargetFile $targetFile
         $r.status = 'ok'
         $r.verified = $true
         if ($exists) { $r.message = 'updated' } else { $r.message = 'installed' }
         return [PSCustomObject]$r
     } catch {
+        $msg = [string]$_.Exception.Message
+        if (-not $msg) { $msg = 'unknown' }
         if ($tmp -and (Test-Path -LiteralPath $tmp)) {
             try { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue } catch {}
         }
-        $msg = [string]$_.Exception.Message
+        if ($rollbackReady -and $rollback -and (Test-Path -LiteralPath $rollback)) {
+            try {
+                $nowHash = Get-Sha256 -Path $targetFile
+                if ($nowHash -ne $curHash) {
+                    Copy-Item -LiteralPath $rollback -Destination $targetFile -Force -ErrorAction Stop
+                }
+            } catch {}
+        }
+        if ($rollback -and (Test-Path -LiteralPath $rollback)) {
+            try { Remove-Item -LiteralPath $rollback -Force -ErrorAction SilentlyContinue } catch {}
+        }
         $r.status = 'error'
         $r.verified = $false
         $r.message = $msg
-        if ($msg -eq 'hash_mismatch_tmp' -or $msg -eq 'hash_mismatch_final') {
+        if ($msg -eq 'rollback_copy_failed') {
+            $r.code = 'backup_failed'
+        } elseif ($msg -eq 'hash_mismatch_tmp' -or $msg -eq 'hash_mismatch_final' -or $msg -eq 'hash_mismatch_restore_failed') {
             $r.code = 'hash_mismatch'
         } elseif ($msg -match 'being used|Access is denied|拒绝访问|另一个程序|0x20|EBUSY|EPERM') {
             $r.code = 'busy'

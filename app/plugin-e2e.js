@@ -84,9 +84,16 @@ function prepareFixture(overrideDir) {
 
   // AE 2025：全新（无插件目标）
   makeInstallTree(f.ae2025Dir);
-  // AE 2026：旧版
+  // AE 2026：旧版（同时放本软件旧备份 / 遗留临时文件 / 同目录第三方插件，验证清理只清本软件旧备份）
   makeInstallTree(f.ae2026Dir);
   write(f.ae2026Target, '// OLD AE PLUGIN build 1\n// fixture: outdated\n');
+  const ae2026Dir = path.dirname(f.ae2026Target);
+  write(path.join(ae2026Dir, AE_FILE + '.bak-20261215-103013'), '// LEGACY AE BACKUP 1\n');
+  write(path.join(ae2026Dir, AE_FILE + '.bak-20261221-101504-1'), '// LEGACY AE BACKUP 2\n');
+  write(path.join(ae2026Dir, 'FX Console.jsx'), '// third party plugin\n');
+  write(path.join(ae2026Dir, 'FX Console.jsx.bak-20261221-101504'), '// third party backup\n');
+  write(path.join(ae2026Dir, '.pst-deploy-old-deadbeef.tmp'), 'stale tmp');
+  write(path.join(ae2026Dir, '.pst-deploy-old-cafebabe.rb.tmp'), 'stale rb tmp');
 
   // C4D 2025：已是最新（内容与源文件一致）
   const state = require('./plugin-deploy').getPluginState(true);
@@ -97,13 +104,17 @@ function prepareFixture(overrideDir) {
     // 同时放一个安装目录副本，但同版本会被 AppData 覆盖，不参与部署
     touch(path.join(override, 'c4d', 'program-files', 'Maxon Cinema 4D 2025', 'Cinema 4D.exe'));
   }
-  // C4D 2026：旧版
+  // C4D 2026：旧版（含本软件旧备份 / 同目录其它插件版本备份）
   write(f.c4d2026Target, '# OLD C4D PLUGIN build 1\n# fixture: outdated\n');
+  write(path.join(path.dirname(f.c4d2026Target), C4D_FILE + '.bak-20261221-101504'), '# LEGACY C4D BACKUP\n');
+  write(path.join(path.dirname(f.c4d2026Target), 'OtherAddon.pyp.bak-20261221-101504'), '# third party backup\n');
 
-  // Blender 4.2：全新；4.5：已是最新
+  // Blender 4.2：全新；4.5：已是最新（放本软件旧备份 / 遗留临时文件，验证跳过时也会清理）
   mkdirp(path.join(override, 'blender', 'appdata', '4.2', 'scripts', 'addons'));
   if (src.Blender && fs.existsSync(src.Blender)) {
     write(f.bl45Target, fs.readFileSync(src.Blender));
+    write(path.join(path.dirname(f.bl45Target), BL_FILE + '.bak-20261221-101504'), '# LEGACY BLENDER BACKUP\n');
+    write(path.join(path.dirname(f.bl45Target), '.pst-deploy-old-1122.tmp'), 'stale tmp');
   } else {
     write(f.bl45Target, '# source missing\n');
   }
@@ -229,17 +240,24 @@ async function runPluginScenarios({ win, dir, pluginDeploy }) {
     check(sha256File(f.c4d2026Target) === c4dHash, '旧版更新：C4D 2026 更新后哈希一致');
     check(sha256File(f.bl42Target) === blHash, '全新安装：Blender 4.2 文件哈希一致');
 
-    // 备份
-    const backups = p => {
-      try { return fs.readdirSync(path.dirname(p)).filter(n => n.startsWith(path.basename(p) + '.bak-')); } catch (e) { return []; }
-    };
-    const aeBackups = backups(f.ae2026Target);
-    const c4dBackups = backups(f.c4d2026Target);
-    check(aeBackups.length >= 1, 'AE 覆盖前已备份 .bak-<时间戳>', aeBackups.join(', '));
-    check(c4dBackups.length >= 1, 'C4D 覆盖前已备份 .bak-<时间戳>', c4dBackups.join(', '));
-    const aeBackupText = aeBackups.length ? fs.readFileSync(path.join(path.dirname(f.ae2026Target), aeBackups[0]), 'utf8') : '';
-    check(/OLD AE PLUGIN/.test(aeBackupText), '备份内容为旧版文件');
-    check(!backups(f.ae2025Target).length, '全新安装不产生备份');
+    // RC39：覆盖不再生成 .bak-*；顺带清理本软件旧 .bak-* / 遗留临时文件；第三方文件不动
+    const dirListing = p => { try { return fs.readdirSync(path.dirname(p)); } catch (e) { return []; } };
+    const baksOf = p => dirListing(p).filter(n => /^(项目规范助手\.jsx|ProjectSpecHelper\.pyp|project_spec_helper\.py)\.bak-/.test(n));
+    const allOwnBackups = [
+      ...baksOf(f.ae2025Target), ...baksOf(f.ae2026Target),
+      ...baksOf(f.c4d2025Target), ...baksOf(f.c4d2026Target),
+      ...baksOf(f.bl42Target), ...baksOf(f.bl45Target)
+    ];
+    check(allOwnBackups.length === 0, '部署后不生成且已清理本软件旧 .bak-*', allOwnBackups.join(', '));
+    const aeDirNames = dirListing(f.ae2026Target);
+    check(aeDirNames.includes('FX Console.jsx') && aeDirNames.includes('FX Console.jsx.bak-20261221-101504'),
+      'AE 同目录第三方插件及其备份未被触碰', aeDirNames.join(', '));
+    const c4dDirNames = dirListing(f.c4d2026Target);
+    check(c4dDirNames.includes('OtherAddon.pyp.bak-20261221-101504'),
+      'C4D 同目录非本软件备份未被触碰', c4dDirNames.join(', '));
+    const leftoverTemps = [f.ae2026Target, f.bl45Target].flatMap(p => dirListing(p).filter(n => /^\.pst-deploy-/.test(n)));
+    check(leftoverTemps.length === 0, '部署后无 .pst-deploy-*.tmp 临时文件残留', leftoverTemps.join(', '));
+    check(!baksOf(f.ae2025Target).length, '全新安装不产生备份');
 
     const results = (resAll && resAll.results) || [];
     const okResults = results.filter(r => r.status === 'ok');
@@ -247,6 +265,25 @@ async function runPluginScenarios({ win, dir, pluginDeploy }) {
     check(okResults.length === 4, '安装/更新 4 个目标', okResults.length);
     check(skipResults.length === 2, '已是最新 2 个目标被跳过', skipResults.length);
     check(okResults.every(r => r.verified === true), '部署结果标记 SHA-256 校验通过');
+    check(results.every(r => !r.backupPath), '部署结果不返回 .bak 备份路径');
+
+    // RC39：重复部署幂等（第二次全部 skipped，不改写、不产生备份/临时文件）
+    const beforeHashes = {
+      ae2026: sha256File(f.ae2026Target),
+      c4d2026: sha256File(f.c4d2026Target),
+      bl42: sha256File(f.bl42Target)
+    };
+    const secondRes = await js('window.api.deployPlugins({ ids: "all" })');
+    check(secondRes && secondRes.ok === true, '重复部署整体成功（幂等）', secondRes && secondRes.error);
+    const secondResults = (secondRes && secondRes.results) || [];
+    check(secondResults.length === 6 && secondResults.every(r => r.status === 'skipped'),
+      '重复部署 6 个目标全部 skipped', JSON.stringify(secondResults.map(r => r.status)));
+    check(sha256File(f.ae2026Target) === beforeHashes.ae2026 &&
+      sha256File(f.c4d2026Target) === beforeHashes.c4d2026 &&
+      sha256File(f.bl42Target) === beforeHashes.bl42, '重复部署不改写已是最新文件');
+    const secondLeftovers = [f.ae2025Target, f.ae2026Target, f.c4d2025Target, f.c4d2026Target, f.bl42Target, f.bl45Target]
+      .flatMap(p => dirListing(p).filter(n => /\.bak-/.test(n) && /^(项目规范助手\.jsx|ProjectSpecHelper\.pyp|project_spec_helper\.py)\.bak-/.test(n) || /^\.pst-deploy-/.test(n)));
+    check(secondLeftovers.length === 0, '重复部署后无 .bak-* / 临时文件残留', secondLeftovers.join(', '));
     const allInside = results.every(r => isInside(override, r.targetFile));
     check(allInside, '所有写入均位于 override 临时树内');
     const marker = resAll && resAll.markerPath;
@@ -292,6 +329,9 @@ async function runPluginScenarios({ win, dir, pluginDeploy }) {
     if (locker) { try { locker.kill(); } catch (e) {} locker = null; }
     await sleep(700);
     check(sha256File(f.ae2026Target) === lockedOldHash, '占用失败时旧文件未被破坏');
+    const afterLockNames = fs.readdirSync(path.dirname(f.ae2026Target));
+    check(!afterLockNames.some(n => /^(项目规范助手\.jsx)\.bak-/.test(n) || /^\.pst-deploy-/.test(n)),
+      '占用失败后无 .bak-* / 临时文件残留', afterLockNames.join(', '));
     try { fs.unlinkSync(lockReady); } catch (e) {}
 
     // -------- UAC 取消（打桩） --------
@@ -344,6 +384,71 @@ async function runPluginScenarios({ win, dir, pluginDeploy }) {
     const badId = await js('window.api.deployPlugins({ ids: ["../../etc"] })');
     check(badId && badId.ok === false && /未找到部署目标/.test(badId.error || ''),
       '未知/伪造目标 id 被拒绝', badId && badId.error);
+
+    // -------- RC39 覆盖失败还原旧文件（模拟替换后哈希不一致 -> 回滚副本还原） --------
+    {
+      const c4dDir = path.dirname(f.c4d2026Target);
+      write(f.c4d2026Target, '# FAILED REPLACE OLD CONTENT\n');
+      const oldText = fs.readFileSync(f.c4d2026Target, 'utf8');
+      const oldHash = sha256File(f.c4d2026Target);
+      pluginDeploy.invalidate();
+      const st = pluginDeploy.getPluginState(true);
+      const c4dTarget = st.groups.find(g => g.app === 'C4D').targets.find(t => /2026/.test(t.name));
+      write(path.join(c4dDir, '.pst-deploy-old-stale.tmp'), 'stale tmp');
+      const realRenameSync = fs.renameSync;
+      fs.renameSync = function (src, dst) {
+        if (/\.pst-deploy-.*\.tmp$/i.test(String(src)) && !/\.rb\.tmp$/i.test(String(src)) &&
+          String(dst).toLowerCase() === f.c4d2026Target.toLowerCase()) {
+          fs.writeFileSync(dst, 'CORRUPTED REPLACEMENT CONTENT');
+          fs.unlinkSync(src);
+          return;
+        }
+        return realRenameSync.apply(fs, arguments);
+      };
+      let rbRes;
+      try {
+        rbRes = await pluginDeploy.deployPlugins({ ids: [c4dTarget.id] });
+      } finally {
+        fs.renameSync = realRenameSync;
+      }
+      const rbItem = rbRes && rbRes.results && rbRes.results[0];
+      check(rbItem && rbItem.status === 'error' && /SHA-256 校验不一致/.test(rbItem.message || '') && /已恢复旧文件/.test(rbItem.message || ''),
+        '最终校验失败时恢复旧文件并报错', rbItem && rbItem.message);
+      check(fs.readFileSync(f.c4d2026Target, 'utf8') === oldText && sha256File(f.c4d2026Target) === oldHash,
+        '回滚后旧文件内容与哈希未变');
+      const rbDirNames = fs.readdirSync(c4dDir);
+      check(!rbDirNames.some(n => /^\.pst-deploy-/.test(n) || /^ProjectSpecHelper\.pyp\.bak-/.test(n)),
+        '回滚后无临时文件 / .bak-* 残留', rbDirNames.join(', '));
+      // 还原为最新源文件，避免影响后续状态
+      fs.copyFileSync(srcPaths.C4D, f.c4d2026Target);
+      pluginDeploy.invalidate();
+      pluginDeploy.getPluginState(true);
+    }
+
+    // -------- RC39 测试环境不触发启动自动同步 --------
+    const autosync = require('./plugin-autosync');
+    check(autosync.shouldAutoSyncOnStartup() === false, 'RC39 任意 PST_* 测试环境下启动自动同步跳过');
+    const autoRes = await js('window.api.getPluginAutoSync()');
+    check(autoRes && autoRes.ok === true && autoRes.result === null,
+      'E2E 环境中主进程未执行启动自动同步', JSON.stringify(autoRes));
+    check((await js('window.__pst.pluginAutoSync()')) === null, '测试环境启动后无自动同步通知');
+
+    // -------- RC39 自动同步提示渲染（注入结果，不触发真实部署） --------
+    const fakeRun = {
+      runId: 'e2e-autosync-render-1', skipped: false, ok: true,
+      notices: [{ code: 'updated', apps: ['C4D', 'Blender'], text: '插件已更新，重启 C4D / Blender 生效' }],
+      results: [], actions: [], state: null
+    };
+    const applied = await js('window.__pst.applyPluginAutoSync(' + JSON.stringify(fakeRun) + ')');
+    check(applied === true, '自动同步结果应用到渲染层');
+    const autoToast = await js('window.__pst.toastText()');
+    check(autoToast === '插件已更新，重启 C4D / Blender 生效', '自动同步成功后轻量提示文案正确', autoToast);
+    const dupApplied = await js('window.__pst.applyPluginAutoSync(' + JSON.stringify(fakeRun) + ')');
+    check(dupApplied === false, '同一 runId 自动同步结果不重复处理');
+    await js('window.__pst.apply({ page: "settings", settingsSection: "plugins" })');
+    const autoDomText = await js('(function(){var e=document.querySelector("[data-plugin-autosync]");return e?e.textContent:"";})()');
+    check(autoDomText.indexOf('插件已更新，重启 C4D / Blender 生效') >= 0,
+      '设置→软件与插件页保留自动同步提示条', autoDomText);
   } catch (e) {
     check(false, '插件部署 E2E 执行异常', e && e.message || e);
   } finally {

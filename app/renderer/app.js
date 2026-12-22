@@ -276,6 +276,8 @@ var S = {
   pluginBusy: false,
   pluginProgress: null,
   pluginResults: null,
+  /* RC39：启动自动同步旧版插件的结果（含轻量提示列表；仅正常启动非测试模式才可能有） */
+  pluginAutoSync: null,
   softwareIcons: null,
   update: null,
   /* RC37 更新源设置（设置 → 关于）：保存中 / 最近一次错误 / 正在编辑的待保存选项 / 自定义地址草稿 */
@@ -2749,6 +2751,12 @@ function settingsPluginsHtml(){
   var override = pl.overrideEnabled
     ? '<div class="notice info" style="margin:0 0 12px">' + ic('info', 14) + '<span>测试重定向模式：所有部署目标写入 <b class="mono">' + esc(pl.override) + '</b>，不会触碰真实软件安装目录。</span></div>'
     : '';
+  var autoSyncNotices = (S.pluginAutoSync && Array.isArray(S.pluginAutoSync.notices)) ? S.pluginAutoSync.notices : [];
+  var autoSyncHtml = autoSyncNotices.length
+    ? autoSyncNotices.map(function(n){
+        return '<div class="notice info" style="margin:0 0 12px" data-plugin-autosync="' + esc(n.code || '') + '">' + ic('info', 14) + '<span>' + esc(n.text || '') + '</span></div>';
+      }).join('')
+    : '';
   var cards = groups.map(function(g){
     var detected = !!g.detected;
     var targets = g.targets || [];
@@ -2815,6 +2823,7 @@ function settingsPluginsHtml(){
         '<button class="btn primary sm" type="button" data-act="deploy-all" data-key="deploy-all"' + (S.pluginBusy ? ' disabled' : '') + '>' + ic('check', 14) + (S.pluginBusy ? '部署中…' : '一键部署全部') + '</button>' +
       '</div></div>' +
     override +
+    autoSyncHtml +
     '<div class="plugins">' + (cards || '<div class="notice info">' + ic('info', 14) + '<span>未检测到可部署的软件。</span></div>') + '</div>' +
   '</section>' +
   '<section class="card">' +
@@ -3673,6 +3682,8 @@ async function loadState(opts){
     return;
   }
   S.state = res.state;
+  // RC39：启动自动同步结果若早于 getState 返回，确保插件状态仍显示最新。
+  if (S.pluginAutoSync && S.pluginAutoSync.state) S.state.plugins = S.pluginAutoSync.state;
   if (S.state.ui && Number.isFinite(Number(S.state.ui.inspectorWidth))) {
     S.inspW = Math.max(320, Math.min(560, Number(S.state.ui.inspectorWidth) || 380));
   }
@@ -4657,6 +4668,39 @@ async function handleOb(act){
 }
 
 /* ---------------- 插件 ---------------- */
+/* RC39 启动自动同步通知：结果从主进程推送 / 启动后主动拉取；按 runId 去重。
+   - 更新 S.state.plugins 为最新状态（设置页下次进入直接显示已是最新 / 旧版）；
+   - 轻量提示依次 toast，不打断当前操作；设置 → 软件与插件页保留同内容提示条。 */
+var pluginAutoSyncNoticeTimers = [];
+function applyPluginAutoSyncResult(result){
+  if (!result || result.skipped) return false;
+  if (S.pluginAutoSync && S.pluginAutoSync.runId && S.pluginAutoSync.runId === result.runId) return false;
+  S.pluginAutoSync = result;
+  if (result.state && S.state) S.state.plugins = result.state;
+  var notices = Array.isArray(result.notices) ? result.notices : [];
+  if (notices.length) {
+    pluginAutoSyncNoticeTimers.forEach(function(t){ clearTimeout(t); });
+    pluginAutoSyncNoticeTimers = [];
+    notices.forEach(function(n, i){
+      var show = function(){
+        if (!n || !n.text) return;
+        var isErr = n.code === 'update-failed' || n.code === 'needs-manual';
+        toast(String(n.text), isErr);
+      };
+      if (i === 0) show();
+      else pluginAutoSyncNoticeTimers.push(setTimeout(show, i * 2800));
+    });
+  }
+  if (S.page === 'settings' && S.setting === 'plugins') render();
+  return true;
+}
+async function pullPluginAutoSyncResult(){
+  if (!window.api || typeof window.api.getPluginAutoSync !== 'function') return;
+  try {
+    var r = await window.api.getPluginAutoSync();
+    if (r && r.ok && r.result) applyPluginAutoSyncResult(r.result);
+  } catch (e) {}
+}
 async function refreshPluginStatus(force){
   try {
     var r = await window.api.getPluginStatus(!!force);
@@ -5550,6 +5594,11 @@ if (window.api && typeof window.api.onPluginProgress === 'function') {
     if (S.page === 'settings') render();
   });
 }
+if (window.api && typeof window.api.onPluginAutoSync === 'function') {
+  try {
+    window.api.onPluginAutoSync(function(result){ applyPluginAutoSyncResult(result); });
+  } catch (e) {}
+}
 
 /* =====================================================================
    测试钩子（自动化用，正常界面不可见）
@@ -6438,6 +6487,8 @@ window.__pst = {
   renamingKey: function(){ return S.renaming; },
   pluginIdle: function(){ return !S.pluginBusy; },
   pluginResults: function(){ return S.pluginResults; },
+  pluginAutoSync: function(){ return S.pluginAutoSync; },
+  applyPluginAutoSync: function(result){ return applyPluginAutoSyncResult(result); },
   pluginMap: function(){
     var out = {};
     var gs = (S.state && S.state.plugins && S.state.plugins.groups) || [];
@@ -7575,3 +7626,4 @@ document.addEventListener('visibilitychange', function(){
    启动
    ===================================================================== */
 loadState();
+pullPluginAutoSyncResult();

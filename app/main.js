@@ -8,6 +8,7 @@ const { app, BrowserWindow, ipcMain, shell, dialog, Tray, Menu, globalShortcut, 
 const path = require('path');
 const fs = require('fs');
 const pluginDeploy = require('./plugin-deploy');
+const pluginAutoSync = require('./plugin-autosync');
 const softwareIcons = require('./software-icons');
 const sampleProjects = require('./sample-projects');
 const trayQuickOpen = require('./tray-quickopen');
@@ -2695,6 +2696,46 @@ function buildProjectDetail(projectPath) {
 let mainWindow = null;
 let quicknoteBall = null;
 
+/* RC39：启动后异步自动同步已部署的旧版插件（测试/覆盖模式一律跳过）。
+ * 窗口就绪后延迟触发，不阻塞启动；结果经 plugin:autosync 推送并可由 IPC 拉取。 */
+let pluginAutoSyncScheduled = false;
+let pluginAutoSyncResult = null;
+let pluginAutoSyncErrSeq = 0;
+
+async function runPluginAutoSyncBackground() {
+  if (!pluginAutoSync.shouldAutoSyncOnStartup()) return null;
+  let result;
+  try {
+    result = await pluginAutoSync.runStartupAutoSync({ pluginDeploy });
+  } catch (e) {
+    result = {
+      runId: 'as-err-' + Date.now().toString(36) + '-' + (++pluginAutoSyncErrSeq),
+      skipped: false,
+      ok: false,
+      error: String(e && e.message || e),
+      notices: [],
+      results: [],
+      actions: []
+    };
+  }
+  pluginAutoSyncResult = result;
+  try {
+    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents && !mainWindow.webContents.isDestroyed()) {
+      mainWindow.webContents.send('plugin:autosync', result);
+    }
+  } catch (e) {}
+  return result;
+}
+
+function schedulePluginAutoSync() {
+  if (pluginAutoSyncScheduled) return;
+  pluginAutoSyncScheduled = true;
+  if (!pluginAutoSync.shouldAutoSyncOnStartup()) return;
+  setTimeout(() => {
+    runPluginAutoSyncBackground().catch(() => {});
+  }, 600);
+}
+
 /* 后台驻留 / 托盘 / 全局快捷键 / 首次提示。托盘始终只创建一个实例（ensureTray 幂等）。 */
 const trayController = trayQuickOpen.createTrayController({
   app,
@@ -3188,6 +3229,8 @@ function createWindow() {
     try { applyUiZoom(loadConfig().ui.zoomScale); } catch (e) {}
     // 启动后静默检查一次更新：失败不弹窗，不打断当前工作。
     if (!process.env.PST_RC5_CAPTURE && !process.env.PST_RC6_CAPTURE && !process.env.PST_RC7_CAPTURE && !process.env.PST_RC8_CAPTURE && !process.env.PST_RC9_CAPTURE && !process.env.PST_RC10_CAPTURE && !process.env.PST_RC11_CAPTURE && !process.env.PST_RC12_CAPTURE && !process.env.PST_RC13_CAPTURE && !process.env.PST_RC14_CAPTURE && !process.env.PST_RC15_CAPTURE && !process.env.PST_RC16_CAPTURE && !process.env.PST_RC17_CAPTURE && !process.env.PST_RC18_CAPTURE && !process.env.PST_RC21_CAPTURE && !process.env.PST_RC22_CAPTURE && !process.env.PST_RC23_CAPTURE) updater.scheduleStartupCheck();
+    // RC39：窗口就绪后异步检测/同步旧版插件（测试覆盖模式内部自动跳过）。
+    schedulePluginAutoSync();
     if (process.env.PST_CAPTURE_DIR) {
       setTimeout(() => runCapture(mainWindow, process.env.PST_CAPTURE_DIR), 400);
     }
@@ -5262,6 +5305,12 @@ function registerIpc() {
   ipcMain.handle('app:getPluginStatus', (_e, force) => {
     try { return { ok: true, state: pluginDeploy.getPluginState(!!force) }; }
     catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+  });
+
+  // RC39 启动自动同步结果（渲染层可主动拉取，避免竞态漏收 plugin:autosync 事件）
+  ipcMain.handle('app:getPluginAutoSync', () => {
+    try { return { ok: true, result: pluginAutoSyncResult }; }
+    catch (e) { return { ok: false, error: String(e && e.message || e), result: null }; }
   });
 
   // 本机软件图标（只读）：按安装路径用 app.getFileIcon 取真实图标，缓存为 data URL。
