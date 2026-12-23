@@ -1,6 +1,6 @@
 ---
 name: ProjectSpec Workbench
-version: RC42
+version: RC43
 colors:
   background: '#F6F6F7'
   surface: '#FFFFFF'
@@ -419,3 +419,10 @@ Blender、Premiere Pro 的工程与产出整理。气质应当 **冷静、精确
 - **AE 心跳调度自愈**：tick 重入保护带 30 秒时间戳过期自愈；watchdog 与 tick 互相补挂（tick 超过 6.5 秒未跑恢复重复任务并补跑，watchdog 超过 15 秒未触发重挂）；面板 `resize` / `show` / `refreshState` 触发 1 秒节流的幂等 `_qnEnsureStatusTimers`；无数字 id 宿主的一次性兜底链加 pending 时间戳，避免丢拍后无法重挂或重复重挂。
 - **切换检测重试与写失败退避**：`_qnDocCheck` 拆分面板刷新与强制上报重试——`refreshState` 抛异常 / 中断才重试刷新，强写失败 5 秒退避、最多 3 次后交正常 tick 心跳退避；新文档切换立即重置退避，写恢复后补写并清 pending。
 - **受控诊断日志**：仅当 `Folder.temp/pst-ae-status-debug.on` 存在时追加写 `Folder.temp/pst-ae-status-debug.log`（记录 start / stop / schedule / cancel / tick / watchdog / ensure / docCheck 等事件），默认关闭零文件写入，用于真机排查启动自动恢复、重开面板与大工程切换的定时行为。
+
+## RC43 修复
+
+- **AE 切换工程旧宿主引用失效修复**：真机诊断日志显示旧面板会话主 tick 每约 2 秒正常触发，但每轮 `[tick] report-err=对象无效`，状态文件停在旧工程；关开面板后新会话立即写出新工程并恢复正常。根因是 `getStatusDocId` 对缓存的上一个 `app.project` 宿主引用直接做 `=== null` 比较，AE 切换工程后旧引用失效抛出「对象无效」，异常发生在刷新缓存之前，导致旧会话永久上报失败。
+- **布尔标志替代宿主引用直接比较**：新增 `_qnStatusHasDocProjectRef` 记录缓存文档是否来自宿主工程引用；旧引用只经 `_qnSameProjectRef` 比较，比较异常时当轮刷新缓存并生成新 docId，后续心跳稳定；`getStatusDocId` 整体兜底不抛异常。
+- **上报全程兜底与阶段日志**：`reportCurrentEngineering` 全程 try/catch，异常返回 false 并写 `[report] err stage=<阶段> err=...`，保留原有 true/false、skip-heartbeat、退避与 `_qnLastReportOk` 语义；`currentAepPathKey` 加固，吞掉宿主访问异常。
+- **缓存审计与回归**：审计 `_qnDocCheck`、`_qnPollRenderQueue`、`_qnPanelDocKey` 等其余缓存，未发现其它跨 tick 宿主引用；新增 RC43 回归模拟旧 `app.project` 引用失效抛「对象无效」，覆盖已保存切换、未保存 / 保存沿用 docId、后续心跳稳定与上报阶段异常自恢复。
