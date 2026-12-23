@@ -6,7 +6,9 @@
  *   node scripts/run-quicknote-regression.js
  *
  * 使用独立临时 userData、临时项目根、临时插件上报状态目录（PST_* 环境变量），
- * 绝不读写真实 %APPDATA%\项目规范助手 配置 / 状态文件或真实项目目录：
+ * 子进程不读写真实 %APPDATA%\项目规范助手 状态文件或真实项目目录；
+ * 真实用户目录只读校验仅比对真实 config.json（不读取/哈希真实 current_engineering_*.json，
+ * 避免运行中的真实 AE 心跳导致误报）：
  *   1) main     完整功能：球/双页签（速记 / 快捷打开）共用同一面板、无悬停卡、快捷键 toggle、
  *                Esc/点外/拖动与位置夹取、真实键盘（0–30ms Space、Enter/Shift+Enter 换行、Ctrl+Enter 保存、IME 守卫）、
  *                未选工程 / 无工程拒绝保存、命中当前工程默认选中、三端状态上报与回退/TTL、
@@ -286,19 +288,11 @@ function fileSignature(p) {
     return { exists: false };
   }
 }
-function dirStatusSignature(dir) {
-  try {
-    const names = fs.readdirSync(dir).filter(n => /^current_engineering_/i.test(n)).sort();
-    return names.map(n => ({ name: n, sig: fileSignature(path.join(dir, n)) }));
-  } catch (e) {
-    return [];
-  }
-}
-
 const realAppDataDir = path.join(process.env.APPDATA || '', '项目规范助手');
 const realCfgPath = path.join(realAppDataDir, 'config.json');
+// P3-2：只读校验真实 config.json 不应被测试改动；真实状态文件由正在运行的真实 AE 持续心跳更新，
+// 不纳入测试运行前后对比（也不读取），测试自身状态上报改为检查临时状态目录。
 const beforeRealCfg = fileSignature(realCfgPath);
-const beforeRealStatus = dirStatusSignature(realAppDataDir);
 const beforeDefaults = fileSignature(path.join(paths.userDataMain, 'config.json'));
 
 const results = {};
@@ -319,8 +313,38 @@ results.dpi150 = runApp('高 DPI 150%：布局不溢出审计 + 截图', 'dpi150
 
 /* ---------------- 退出后文件层校验 ---------------- */
 const afterRealCfg = fileSignature(realCfgPath);
-const afterRealStatus = dirStatusSignature(realAppDataDir);
-const realConfigUnchanged = JSON.stringify(beforeRealCfg) === JSON.stringify(afterRealCfg) && JSON.stringify(beforeRealStatus) === JSON.stringify(afterRealStatus);
+const realConfigUnchanged = JSON.stringify(beforeRealCfg) === JSON.stringify(afterRealCfg);
+/* 断言测试子进程的状态上报只写入临时状态目录：子进程报告里的「状态监听目录」检查必须通过且指向本次临时
+ * status 目录，退出后目录内不得残留状态文件；不再依赖真实 %APPDATA% 状态文件（真实 AE 运行时会实时改写）。 */
+function auditTempStatusDir(dir, mode) {
+  let names = [];
+  try { names = fs.readdirSync(dir).filter(n => /^current_engineering_.*\.json$/i.test(n)).sort(); } catch (e) { names = []; }
+  let report = null;
+  try { report = JSON.parse(fs.readFileSync(path.join(outDir, 'quicknote-reg-' + mode + '.json'), 'utf8')); } catch (e) { report = null; }
+  const checks = report && Array.isArray(report.checks) ? report.checks : [];
+  const statusCheck = checks.find(c => c && /状态监听目录指向临时 PST_QUICKNOTE_STATUS_DIR/.test(String(c.name || ''))) || null;
+  let got = '';
+  try { got = statusCheck && statusCheck.detail ? String(JSON.parse(statusCheck.detail).got || '') : ''; } catch (e) { got = ''; }
+  const resolved = path.resolve(dir);
+  const reportedDirMatches = !!got && path.resolve(got).toLowerCase() === resolved.toLowerCase() && isInsideDir(base, got);
+  const usedTempDir = !!(report && report.pass === true && statusCheck && statusCheck.pass === true && reportedDirMatches);
+  return {
+    dir,
+    insideBase: isInsideDir(base, dir),
+    reportFound: !!report,
+    reportPass: !!(report && report.pass === true),
+    statusCheckPassed: !!(statusCheck && statusCheck.pass === true),
+    reportedStatusDir: got,
+    reportedDirMatches,
+    filesLeft: names.length,
+    usedTempDir
+  };
+}
+const tempStatusMain = auditTempStatusDir(paths.statusMain, 'main');
+const tempStatusDpi = auditTempStatusDir(paths.statusDpi, 'dpi125');
+const tempStatusUsed = tempStatusMain.insideBase && tempStatusDpi.insideBase &&
+  tempStatusMain.usedTempDir && tempStatusDpi.usedTempDir &&
+  tempStatusMain.filesLeft === 0 && tempStatusDpi.filesLeft === 0;
 const cfgMain = (() => { try { return JSON.parse(fs.readFileSync(path.join(paths.userDataMain, 'config.json'), 'utf8')); } catch (e) { return null; } })();
 
 function readNotesFile(projPath) {
@@ -343,8 +367,10 @@ const extraChecks = [];
 function extra(pass, name, detail) {
   extraChecks.push({ name, pass: !!pass, detail: detail == null ? '' : String(detail) });
 }
-extra(realConfigUnchanged, '真实 %APPDATA%\\项目规范助手 配置/状态文件未被测试改动',
-  JSON.stringify({ config: beforeRealCfg, status: beforeRealStatus }));
+extra(realConfigUnchanged, '真实 %APPDATA%\\项目规范助手\\config.json 未被测试改动（只读校验，不比较真实 AE 状态文件）',
+  JSON.stringify({ config: beforeRealCfg, after: afterRealCfg }));
+extra(tempStatusUsed, '测试子进程状态上报仅写入临时状态目录（不读写真实状态文件）',
+  JSON.stringify({ main: tempStatusMain, dpi: tempStatusDpi, tempProjectsRoot: paths.root }));
 extra(!!savedPos && Number.isFinite(savedPos.x) && Number.isFinite(savedPos.y), 'config.quicknoteBallPos 已持久化悬浮球位置', JSON.stringify(savedPos));
 extra(finalNotesA && finalNotesA.bom === true, 'A 项目 .project_notes.json 写回后保留 BOM（格式校验通过）');
 extra(!!mainEng && mainEng.star === 'main' && typeof mainEng.note === 'string' && mainEng.note.indexOf(A_MAIN_NOTE) === 0 &&
@@ -436,7 +462,8 @@ const summary = {
   extraChecks,
   checksTotal,
   checksPassed,
-  realAppData: { configPath: realCfgPath, before: beforeRealCfg, after: afterRealCfg, beforeStatus: beforeRealStatus, afterStatus: afterRealStatus, unchanged: realConfigUnchanged },
+  realAppData: { configPath: realCfgPath, before: beforeRealCfg, after: afterRealCfg, unchanged: realConfigUnchanged },
+  tempStatusDirs: { main: tempStatusMain, dpi: tempStatusDpi, used: tempStatusUsed },
   savedBallPos: savedPos || null,
   finishedAt: new Date().toISOString()
 };
@@ -449,7 +476,7 @@ for (const [k, v] of Object.entries(suites)) {
 }
 for (const c of extraChecks) console.log((c.pass ? 'PASS  ' : 'FAIL  ') + c.name + (c.pass ? '' : ' :: ' + c.detail));
 console.log('总计：' + checksPassed + '/' + checksTotal);
-console.log('真实用户配置/状态未变化：' + (realConfigUnchanged ? '是' : '否'));
+console.log('真实用户配置未变化：' + (realConfigUnchanged ? '是' : '否') + ' · 临时状态目录已隔离：' + (tempStatusUsed ? '是' : '否'));
 console.log('报告与截图目录：' + outDir);
 console.log('===============================================================');
 

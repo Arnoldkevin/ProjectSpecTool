@@ -80,7 +80,7 @@ test('常量：台账文件名 / 状态 / 动作 / 字段白名单', () => {
   check(L.LEDGER_FILE === '.project_ledger.ndjson', 'ledger filename');
   check(L.SCHEMA_VERSION === 1, 'schema version');
   eq(L.OUTPUT_STATUSES, ['', 'in_progress', 'final', 'delivered'], 'status whitelist');
-  eq(L.OUTPUT_ACTIONS, ['ae_draft', 'ae_handoff', 'film_draft', 'film_review', 'film_final', 'cg_render', 'blender_render', 'manual'], 'action whitelist');
+  eq(L.OUTPUT_ACTIONS, ['ae_draft', 'ae_handoff', 'ae_render', 'film_draft', 'film_review', 'film_final', 'cg_render', 'blender_render', 'manual'], 'action whitelist');
   eq(L.UPDATE_PATCH_FIELDS, ['note', 'status', 'source', 'linkedBy', 'state', 'produced'], 'patch whitelist');
   eq(L.HOSTS, ['ae', 'c4d', 'blender', 'desktop'], 'hosts');
   eq(L.SAVE_MODES, ['major', 'minor', 'vf', 'draft'], 'save modes');
@@ -394,6 +394,59 @@ function touchFile(full, content, mtimeMs) {
   const d = new Date(mtimeMs);
   fs.utimesSync(full, d, d);
 }
+
+test('原生渲染 action 与项目外 external produced：规范化/校验/折叠/去重/不参与 pending 匹配', () => {
+  // external 文件 / 序列字段
+  const extFile = L.normalizeProduced({ kind: 'file', external: true, absPath: 'C:\\Out\\Seq\\final.MP4', size: 12, mtimeMs: AT });
+  check(!!extFile && extFile.kind === 'file' && extFile.external === true && extFile.absPath === 'C:/Out/Seq/final.MP4'
+    && extFile.ext === 'mp4' && extFile.size === 12 && extFile.mtimeMs === AT, 'external file normalize: ' + JSON.stringify(extFile));
+  const extSeq = L.normalizeProduced({ kind: 'sequence', external: true, absDir: 'D:\\render\\shot\\', prefix: '动画_', ext: '.EXR',
+    frameCount: 3, size: 99, first: '动画_0001.exr', last: '动画_0003.exr', mtimeMs: AT, fp: { size: 99, mtimeMs: AT } });
+  check(!!extSeq && extSeq.kind === 'sequence' && extSeq.external === true && extSeq.absDir === 'D:/render/shot'
+    && extSeq.prefix === '动画_' && extSeq.ext === 'exr' && extSeq.frameCount === 3 && extSeq.fp.size === 99, 'external sequence normalize: ' + JSON.stringify(extSeq));
+  // 非法 external 拒绝
+  check(L.normalizeProduced({ kind: 'file', external: true, relPath: 'a.mp4' }) === null, 'external file missing absPath rejected');
+  check(L.normalizeProduced({ kind: 'file', external: true, absPath: 'relative/a.mp4' }) === null, 'external file relative rejected');
+  check(L.normalizeProduced({ kind: 'file', external: true, absPath: 'C:/' }) === null, 'external root rejected');
+  check(L.normalizeProduced({ kind: 'sequence', external: true, absDir: 'D:\\x', prefix: '../a' }) === null, 'external seq unsafe prefix rejected');
+  check(L.normalizeProduced({ kind: 'sequence', external: true, absDir: 'relative', prefix: 'a_' }) === null, 'external seq relative dir rejected');
+  // 项目内仍要求 relPath / dir
+  check(L.normalizeProduced({ kind: 'file', relPath: 'out/a.mp4', external: false }).relPath === 'out/a.mp4', 'internal file still ok');
+  check(!('external' in L.normalizeProduced({ kind: 'file', relPath: 'out/a.mp4' })), 'internal produced has no external flag');
+  check(L.validateEvent({ v: 1, id: 'ext-1', at: AT, type: 'output', host: 'ae', action: 'ae_render', state: 'confirmed',
+    source: null, produced: { kind: 'file', external: true, absPath: 'C:/Out/a.mp4', size: 1, mtimeMs: AT } }).ok, 'ae_render external event valid');
+  check(!L.validateEvent({ v: 1, id: 'ext-2', at: AT, type: 'output', host: 'ae', action: 'bad_action', state: 'confirmed',
+    source: null, produced: fileProd() }).ok, 'unknown action still rejected');
+  // 事件往返保留 external；semanticKey 使用绝对路径
+  const p = freshProject('external');
+  const ev = L.buildOutputEvent(outFields({ id: 'o-ext', host: 'ae', action: 'ae_render', state: 'confirmed',
+    produced: { kind: 'file', external: true, absPath: 'C:/Out/a.mp4', size: 7, mtimeMs: AT } }));
+  check(!!ev && ev.action === 'ae_render' && ev.produced.external === true, 'buildOutputEvent external ok');
+  check(L.producedRelKey(ev.produced) === 'c:/out/a.mp4', 'producedRelKey external lowercase');
+  check(L.appendEvent(p, ev) === 1, 'append external event');
+  const rd = L.readLedger(p);
+  check(rd.items.length === 1 && rd.items[0].produced.external === true && rd.items[0].produced.absPath === 'C:/Out/a.mp4'
+    && rd.items[0].action === 'ae_render' && rd.items[0].linkedBy === 'auto', 'readLedger external folded', rd.items[0]);
+  // external 相同路径大小写不同视为语义重复（60s 内）
+  const evDup = L.buildOutputEvent(outFields({ id: 'o-ext-2', at: AT + 1000, host: 'ae', action: 'ae_render', state: 'confirmed',
+    produced: { kind: 'file', external: true, absPath: 'c:\\out\\A.mp4', size: 8, mtimeMs: AT + 1000 } }));
+  L.appendEvent(p, evDup);
+  const rd2 = L.readLedger(p);
+  check(rd2.items.length === 1 && rd2.issues.semanticDuplicates === 1, 'external same path semantic dedupe', rd2.issues);
+  // different external abs path not deduped
+  const evOther = L.buildOutputEvent(outFields({ id: 'o-ext-3', host: 'ae', action: 'ae_render', state: 'confirmed',
+    produced: { kind: 'file', external: true, absPath: 'C:/Out/b.mp4', size: 8, mtimeMs: AT + 1000 } }));
+  L.appendEvent(p, evOther);
+  check(L.readLedger(p).items.length === 2, 'external different path kept');
+  // external produced 不参与 matchPendingOutput（即使文件存在）
+  const evPending = L.buildOutputEvent(outFields({ id: 'o-ext-p', host: 'ae', action: 'ae_render', state: 'pending', produced: extFile }));
+  check(!!evPending && L.matchPendingOutput(p, evPending) === null, 'external pending never auto-confirmed');
+  // update patch 可写 external produced（尺寸/时间变更后保留 external）
+  const u = L.buildUpdateEvent({ at: AT + 2000, host: 'desktop', targetId: 'o-ext', patch: {
+    state: 'confirmed', produced: { kind: 'file', external: true, absPath: 'C:/Out/a.mp4', size: 9, mtimeMs: AT + 2000 }
+  } });
+  check(!!u && L.foldEvents([ev, u]).items[0].produced.external === true && L.foldEvents([ev, u]).items[0].produced.size === 9, 'update external produced folded');
+});
 
 test('matchPendingOutput 单文件：存在且 size>0 且 mtime>=at-5s 才确认；越界/过旧/空文件保持 pending', () => {
   const p = freshProject('pendingfile');

@@ -22,7 +22,7 @@ const EVENT_TYPES = ['save', 'output', 'update'];
 const SAVE_MODES = ['major', 'minor', 'vf', 'draft'];
 const NAMING_MODES = ['simple', 'standard'];
 const OUTPUT_ACTIONS = [
-  'ae_draft', 'ae_handoff', 'film_draft', 'film_review', 'film_final',
+  'ae_draft', 'ae_handoff', 'ae_render', 'film_draft', 'film_review', 'film_final',
   'cg_render', 'blender_render', 'manual'
 ];
 const OUTPUT_STATES = ['pending', 'confirmed'];
@@ -43,6 +43,7 @@ const NOTE_MAX = 500;
 const ACTION_LABELS = {
   ae_draft: 'AE 小样',
   ae_handoff: 'AE 交付',
+  ae_render: 'AE 原生渲染',
   film_draft: '成片草稿',
   film_review: '成片审片',
   film_final: '成片终稿',
@@ -147,6 +148,46 @@ function normalizeBasename(raw, max) {
   return raw;
 }
 
+/* 绝对路径（项目外原生产出）：只规范化保存，不做存在性检查；统一正斜杠。 */
+function normalizeAbsPath(raw) {
+  if (typeof raw !== 'string') return null;
+  let s = raw.trim();
+  if (!s || s.length > 2048) return null;
+  if (/[\u0000-\u001f]/.test(s)) return null;
+  const winAbs = /^[A-Za-z]:[\\/]/.test(s) || /^\\\\/.test(s);
+  let out;
+  if (winAbs) {
+    out = path.win32.normalize(s.replace(/\//g, '\\')).replace(/\\/g, '/');
+  } else if (s.charAt(0) === '/') {
+    out = path.posix.normalize(s);
+  } else {
+    return null;
+  }
+  if (out.length > 1 && out.charAt(out.length - 1) === '/') out = out.slice(0, -1);
+  if (!out || out === '/' || /^[A-Za-z]:\/?$/.test(out)) return null;
+  if (/[\u0000-\u001f]/.test(out)) return null;
+  return out;
+}
+
+function normalizeProducedStat(out, raw) {
+  if (raw.size != null) {
+    const size = toFiniteNumber(raw.size);
+    if (size == null || size < 0) return false;
+    out.size = Math.floor(size);
+  }
+  if (raw.mtimeMs != null) {
+    const mt = toFiniteNumber(raw.mtimeMs);
+    if (mt == null || mt <= 0) return false;
+    out.mtimeMs = Math.round(mt);
+  }
+  if (raw.fp != null) {
+    const fp = normalizeFp(raw.fp);
+    if (!fp) return false;
+    out.fp = fp;
+  }
+  return true;
+}
+
 function normalizeSource(raw) {
   if (raw === null || raw === undefined) return null;
   if (typeof raw !== 'object' || Array.isArray(raw)) return undefined;
@@ -180,34 +221,38 @@ function normalizeFp(raw) {
 function normalizeProduced(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const kind = raw.kind;
+  const external = raw.external === true;
   if (kind === 'file') {
-    const relPath = validateRelPath(raw.relPath);
-    if (!relPath) return null;
-    const out = { kind: 'file', relPath };
-    const ext = raw.ext != null ? normalizeExt(raw.ext) : extFromPath(relPath);
+    let out;
+    let pathForExt;
+    if (external) {
+      const absPath = normalizeAbsPath(raw.absPath);
+      if (!absPath) return null;
+      out = { kind: 'file', external: true, absPath };
+      pathForExt = absPath;
+    } else {
+      const relPath = validateRelPath(raw.relPath);
+      if (!relPath) return null;
+      out = { kind: 'file', relPath };
+      pathForExt = relPath;
+    }
+    const ext = raw.ext != null ? normalizeExt(raw.ext) : extFromPath(pathForExt);
     if (ext) out.ext = ext;
-    if (raw.size != null) {
-      const size = toFiniteNumber(raw.size);
-      if (size == null || size < 0) return null;
-      out.size = Math.floor(size);
-    }
-    if (raw.mtimeMs != null) {
-      const mt = toFiniteNumber(raw.mtimeMs);
-      if (mt == null || mt <= 0) return null;
-      out.mtimeMs = Math.round(mt);
-    }
-    if (raw.fp != null) {
-      const fp = normalizeFp(raw.fp);
-      if (!fp) return null;
-      out.fp = fp;
-    }
+    if (!normalizeProducedStat(out, raw)) return null;
     return out;
   }
   if (kind === 'sequence') {
-    const dir = validateRelPath(raw.dir);
-    if (!dir) return null;
+    let out;
     if (!isSafePrefix(raw.prefix)) return null;
-    const out = { kind: 'sequence', dir, prefix: raw.prefix };
+    if (external) {
+      const absDir = normalizeAbsPath(raw.absDir);
+      if (!absDir) return null;
+      out = { kind: 'sequence', external: true, absDir, prefix: raw.prefix };
+    } else {
+      const dir = validateRelPath(raw.dir);
+      if (!dir) return null;
+      out = { kind: 'sequence', dir, prefix: raw.prefix };
+    }
     if (raw.ext != null) {
       const e = normalizeExt(raw.ext);
       if (e) out.ext = e;
@@ -246,7 +291,6 @@ function normalizeProduced(raw) {
   }
   return null;
 }
-
 function normalizePatch(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const patch = {};
@@ -543,8 +587,16 @@ function appendEvent(projectRoot, event) {
 
 function sameProducedKey(produced) {
   if (!produced) return '';
-  if (produced.kind === 'file') return 'file|' + produced.relPath.toLowerCase();
-  if (produced.kind === 'sequence') return 'seq|' + produced.dir.toLowerCase() + '|' + produced.prefix.toLowerCase();
+  if (produced.kind === 'file') {
+    return produced.external
+      ? 'extfile|' + String(produced.absPath || '').toLowerCase()
+      : 'file|' + produced.relPath.toLowerCase();
+  }
+  if (produced.kind === 'sequence') {
+    return produced.external
+      ? 'extseq|' + String(produced.absDir || '').toLowerCase() + '|' + produced.prefix.toLowerCase()
+      : 'seq|' + produced.dir.toLowerCase() + '|' + produced.prefix.toLowerCase();
+  }
   return '';
 }
 function semanticKeyFor(ev) {
@@ -555,6 +607,11 @@ function semanticKeyFor(ev) {
 }
 function producedRelKey(produced) {
   if (!produced) return '';
+  if (produced.external) {
+    if (produced.kind === 'file') return String(produced.absPath || '').toLowerCase();
+    if (produced.kind === 'sequence') return String(produced.absDir || '').toLowerCase() + '|' + produced.prefix.toLowerCase();
+    return '';
+  }
   if (produced.kind === 'file') return produced.relPath.toLowerCase();
   if (produced.kind === 'sequence') return produced.dir.toLowerCase() + '/' + produced.prefix.toLowerCase();
   return '';
@@ -784,6 +841,7 @@ function matchPendingOutput(projectRoot, event, opts) {
   if (!projectRoot || !event || event.type !== 'output' || event.state !== 'pending') return null;
   const produced = normalizeProduced(event.produced);
   if (!produced) return null;
+  if (produced.external) return null; // 项目外产出只由插件原生渲染自动记录，不做 pending 确认匹配
   const o = opts || {};
   const slack = o.slackMs != null ? Math.max(0, Number(o.slackMs) || 0) : PENDING_SLACK_MS;
   const minMtime = Number(event.at) - slack;
@@ -904,6 +962,7 @@ module.exports = {
 
   validateRelPath,
   normalizeRelPath,
+  normalizeAbsPath,
   isSafePrefix,
   normalizeExt,
   extFromPath,

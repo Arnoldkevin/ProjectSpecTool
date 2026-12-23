@@ -32,7 +32,28 @@ function simpleParseForQuicknote(stem) {
 
 var NOTE_LIMIT = 2000;
 var RECENT_LIMIT = 3;
-var STATUS_TTL_MS = 30000;
+// RC41 补充2：状态 TTL 按宿主区分——AE 心跳 60s，AE TTL 180s（约 3 次心跳）；C4D/Blender 心跳 8s，TTL 60s。
+// 过期状态（含旧固定名文件）一律忽略，避免悬浮球显示过期工程。
+var STATUS_TTL_MS = 180000;
+var STATUS_TTL_BY_HOST = { ae: 180000, c4d: 60000, blender: 60000 };
+
+/* 取某宿主的状态有效期（毫秒）；opts.ttlMs 显式标量优先（测试/环境变量覆盖全部宿主），其次 opts.ttlForHost(host)。 */
+function statusTtlMs(host, opts) {
+  var o = opts || {};
+  if (o.ttlMs != null && o.ttlMs !== '') {
+    var n = Number(o.ttlMs);
+    if (isFinite(n)) return n;
+  }
+  if (typeof o.ttlForHost === 'function') {
+    try {
+      var v = Number(o.ttlForHost(host));
+      if (isFinite(v)) return v;
+    } catch (err) {}
+  }
+  var h = normalizeHost(host) || String(host || '').trim().toLowerCase();
+  if (STATUS_TTL_BY_HOST[h] != null) return STATUS_TTL_BY_HOST[h];
+  return STATUS_TTL_MS;
+}
 var STATUS_HOSTS = ['ae', 'c4d', 'blender'];
 var HOST_LABELS = { ae: 'AE', c4d: 'C4D', blender: 'Blender' };
 var HOST_ORDER = { ae: 0, c4d: 1, blender: 2 };
@@ -106,6 +127,120 @@ function _isTruthyFlag(v) {
   return v === true || v === 1 || v === '1' || v === 'true' || v === 'TRUE' || v === 'True';
 }
 
+function _baseOpenDocFromStatus(base) {
+  var isUnsaved = _isTruthyFlag(base.unsaved);
+  return {
+    host: base.host,
+    hostLabel: base.hostLabel || hostLabel(base.host),
+    docId: typeof base.docId === 'string' ? base.docId.trim() : '',
+    filePath: isUnsaved ? '' : (base.filePath || ''),
+    unsaved: isUnsaved,
+    title: isUnsaved ? (base.title || '无标题项目') : baseName(base.filePath || ''),
+    projectPath: base.projectPath || '',
+    projectName: base.projectName || '',
+    active: true,
+    updatedAtMs: Number(base.updatedAtMs) || 0,
+    activeAtMs: parseTimestampMs(base.activeAtMs) || 0
+  };
+}
+
+function _parseOpenDocItem(item, fallbackHost, defaults) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+  var host = normalizeHost(item.host || fallbackHost);
+  if (!host) return null;
+  var filePath = typeof item.filePath === 'string' ? item.filePath.trim() : '';
+  var docId = typeof item.docId === 'string' ? item.docId.trim() : '';
+  var title = (typeof item.title === 'string' && item.title.trim()) ? item.title.trim()
+    : ((typeof item.projectTitle === 'string' && item.projectTitle.trim()) ? item.projectTitle.trim() : '');
+  var projectPath = typeof item.projectPath === 'string' ? item.projectPath.trim() : '';
+  var projectName = typeof item.projectName === 'string' ? item.projectName.trim() : '';
+  var isUnsaved = _isTruthyFlag(item.unsaved) || (!filePath && !!(docId || title || projectPath || projectName));
+  if (!filePath && !isUnsaved) return null;
+  var updatedAtMs = 0;
+  if (item.updatedAtMs != null && item.updatedAtMs !== '') updatedAtMs = parseTimestampMs(item.updatedAtMs);
+  if (!updatedAtMs && item.updatedAt != null) updatedAtMs = parseTimestampMs(item.updatedAt);
+  if (!updatedAtMs && defaults) updatedAtMs = Number(defaults.updatedAtMs) || 0;
+  // 激活时间只取显式 activeAtMs；不得用心跳 updatedAtMs 兜底（否则每次心跳都会改变聚焦排序）
+  var activeAtMs = parseTimestampMs(item.activeAtMs) || 0;
+  var active = _isTruthyFlag(item.active);
+  return {
+    host: host,
+    hostLabel: hostLabel(host),
+    docId: docId,
+    filePath: isUnsaved ? '' : filePath,
+    unsaved: isUnsaved,
+    title: isUnsaved ? (title || '无标题项目') : (title || baseName(filePath)),
+    projectPath: projectPath,
+    projectName: projectName,
+    active: active,
+    updatedAtMs: updatedAtMs,
+    activeAtMs: activeAtMs
+  };
+}
+
+function _normalizeStatusDocs(obj, host, base) {
+  var docs = [];
+  var hasDocsField = Object.prototype.hasOwnProperty.call(obj, 'docs');
+  var topUpdatedAtMs = Number(base.updatedAtMs) || 0;
+  var topActiveAtMs = parseTimestampMs(obj.activeAtMs) || 0;
+  var activeDocId = typeof obj.activeDocId === 'string' ? obj.activeDocId.trim() : '';
+  if (Array.isArray(obj.docs)) {
+    for (var i = 0; i < obj.docs.length; i++) {
+      var d = _parseOpenDocItem(obj.docs[i], host, { updatedAtMs: topUpdatedAtMs });
+      if (d) docs.push(d);
+    }
+  }
+  var topDoc = _baseOpenDocFromStatus(base);
+  // 仅兼容旧插件（状态里完全没有 docs 字段且无 activeAtMs）：旧插件只有 updatedAtMs 能表达「最近上报/打开」。
+  // 新 docs 协议绝不把心跳 updatedAtMs 折进 activeAtMs。
+  if (!hasDocsField && topActiveAtMs <= 0) {
+    topDoc.activeAtMs = topUpdatedAtMs;
+    topDoc._legacyActiveAt = true;
+    base._legacyActiveAtFallback = true;
+  }
+  var topIdx = -1;
+  for (var j = 0; j < docs.length; j++) {
+    if (topDoc.docId && docs[j].docId === topDoc.docId) { topIdx = j; break; }
+    if (!topDoc.docId && ((topDoc.unsaved && docs[j].unsaved && docs[j].title === topDoc.title) ||
+      (!topDoc.unsaved && docs[j].filePath && normPathKey(docs[j].filePath) === normPathKey(topDoc.filePath)))) {
+      topIdx = j;
+      break;
+    }
+  }
+  if (topIdx < 0) {
+    docs.unshift(topDoc);
+    topIdx = 0;
+  }
+  // 激活标记：activeDocId 优先；否则沿用 docs.active；再否则激活顶层状态对应文档
+  var chosen = -1;
+  if (activeDocId) {
+    for (var k = 0; k < docs.length; k++) {
+      if (docs[k].docId === activeDocId) { chosen = k; break; }
+    }
+  }
+  if (chosen < 0) {
+    for (var a = 0; a < docs.length; a++) {
+      if (docs[a].active) { chosen = a; break; }
+    }
+  }
+  if (chosen < 0) chosen = topIdx;
+  for (var m = 0; m < docs.length; m++) {
+    docs[m].active = (m === chosen);
+  }
+  if (chosen >= 0) {
+    // 顶层 activeAtMs 是活动文档的激活时间（显式）；仅在显式存在时补齐/更新选中文档
+    if (topActiveAtMs > 0 && topActiveAtMs > (docs[chosen].activeAtMs || 0) &&
+        (chosen === topIdx || (topDoc.docId && docs[chosen].docId === topDoc.docId))) {
+      docs[chosen].activeAtMs = topActiveAtMs;
+    }
+    if (docs[chosen]._legacyActiveAt) base._legacyActiveAtFallback = true;
+  }
+  base.activeDocId = docs[chosen].docId || activeDocId || '';
+  base.activeAtMs = docs[chosen].activeAtMs || topActiveAtMs || 0;
+  base.docs = docs;
+  return base;
+}
+
 function parseStatusRaw(raw, fallbackHost) {
   if (raw == null) return null;
   var text = String(raw);
@@ -128,8 +263,9 @@ function parseStatusRaw(raw, fallbackHost) {
   if (obj.updatedAtMs != null && obj.updatedAtMs !== '') updatedAtMs = parseTimestampMs(obj.updatedAtMs);
   if (!updatedAtMs && obj.updatedAt != null) updatedAtMs = parseTimestampMs(obj.updatedAt);
   if (!updatedAtMs || !isFinite(updatedAtMs)) return null;
+  var parsed;
   if (isUnsaved) {
-    return {
+    parsed = {
       host: host,
       hostLabel: hostLabel(host),
       filePath: '',
@@ -139,28 +275,60 @@ function parseStatusRaw(raw, fallbackHost) {
       projectName: projectName,
       docId: docId,
       updatedAtMs: updatedAtMs,
+      activeAtMs: parseTimestampMs(obj.activeAtMs) || 0,
+      updatedAtRaw: obj.updatedAt != null ? String(obj.updatedAt) : String(updatedAtMs)
+    };
+  } else {
+    parsed = {
+      host: host,
+      hostLabel: hostLabel(host),
+      filePath: filePath,
+      unsaved: false,
+      title: '',
+      projectPath: projectPath,
+      projectName: projectName,
+      docId: docId,
+      updatedAtMs: updatedAtMs,
+      activeAtMs: parseTimestampMs(obj.activeAtMs) || 0,
       updatedAtRaw: obj.updatedAt != null ? String(obj.updatedAt) : String(updatedAtMs)
     };
   }
-  return {
-    host: host,
-    hostLabel: hostLabel(host),
-    filePath: filePath,
-    unsaved: false,
-    title: '',
-    projectPath: projectPath,
-    projectName: projectName,
-    docId: docId,
-    updatedAtMs: updatedAtMs,
-    updatedAtRaw: obj.updatedAt != null ? String(obj.updatedAt) : String(updatedAtMs)
-  };
+  // 实例标识（新插件实例文件 / 带 instanceId 的旧名镜像）：供监听端去重与诊断
+  parsed.instanceId = typeof obj.instanceId === 'string' ? obj.instanceId.trim() : '';
+  // 兼容旧插件（无 docs）：单文档合成，桌面端多开聚合统一走 docs 协议
+  return _normalizeStatusDocs(obj, host, parsed);
 }
 
-/* 从各宿主状态条目里取「仍有效（TTL 内 + 已保存文件存在 / 未保存新工程依赖心跳）」且最近活动的一条。 */
+/* 条目真实激活时间：显式 activeAtMs / 激活文档 activeAtMs；仅旧协议（无 docs 无 activeAtMs）回退心跳 updatedAtMs。 */
+function _entryActivationMs(e, updatedAtMs) {
+  var topActive = parseTimestampMs(e.activeAtMs) || 0;
+  if (topActive > 0) return topActive;
+  if (Array.isArray(e.docs) && e.docs.length) {
+    var activeDocId = typeof e.activeDocId === 'string' ? e.activeDocId.trim() : '';
+    var fallback = 0;
+    for (var i = 0; i < e.docs.length; i++) {
+      var d = e.docs[i];
+      if (!d || typeof d !== 'object') continue;
+      var isActive = activeDocId ? (String(d.docId || '').trim() === activeDocId) : _isTruthyFlag(d.active);
+      if (!isActive) continue;
+      var at = parseTimestampMs(d.activeAtMs) || 0;
+      if (at > 0 && !_isTruthyFlag(d._legacyActiveAt)) return at;
+      if (_isTruthyFlag(d._legacyActiveAt)) fallback = Math.max(fallback, parseTimestampMs(d.updatedAtMs) || updatedAtMs);
+    }
+    if (fallback > 0) return fallback;
+    if (_isTruthyFlag(e._legacyActiveAtFallback)) return updatedAtMs;
+    return 0;
+  }
+  if (_isTruthyFlag(e._legacyActiveAtFallback)) return updatedAtMs;
+  return 0;
+}
+
+/* 从各宿主状态条目里取「仍有效（TTL 内 + 已保存文件存在 / 未保存新工程依赖心跳）」且最近激活的一条。
+ * 排序按真实激活时间（不按心跳 updatedAtMs），同一批心跳不会造成有效宿主翻转。 */
 function pickEffectiveStatus(entries, opts) {
   var o = opts || {};
   var nowMs = o.nowMs == null ? Date.now() : Number(o.nowMs);
-  var ttlMs = o.ttlMs == null ? STATUS_TTL_MS : Number(o.ttlMs);
+  var ttlOpts = { ttlMs: o.ttlMs, ttlForHost: o.ttlForHost };
   var fileExists = typeof o.fileExists === 'function' ? o.fileExists : null;
   var valid = [];
   for (var i = 0; i < (entries || []).length; i++) {
@@ -170,6 +338,7 @@ function pickEffectiveStatus(entries, opts) {
     if (!isUnsaved && !e.filePath) continue;
     var ts = e.updatedAtMs != null ? Number(e.updatedAtMs) : parseTimestampMs(e.updatedAt);
     if (!isFinite(ts) || ts <= 0) continue;
+    var ttlMs = statusTtlMs(e.host, ttlOpts);
     if (ttlMs >= 0 && nowMs - ts > ttlMs) continue;
     // 允许少量时钟偏差；未来太远视为坏数据
     if (ts - nowMs > 5 * 60 * 1000) continue;
@@ -178,6 +347,7 @@ function pickEffectiveStatus(entries, opts) {
       try { exists = !!fileExists(e.filePath); } catch (err) { exists = false; }
       if (!exists) continue;
     }
+    var activeAtMs = _entryActivationMs(e, ts);
     if (isUnsaved) {
       valid.push({
         host: e.host,
@@ -189,7 +359,8 @@ function pickEffectiveStatus(entries, opts) {
         projectName: e.projectName || '',
         docId: e.docId || '',
         updatedAt: e.updatedAt,
-        updatedAtMs: ts
+        updatedAtMs: ts,
+        activeAtMs: activeAtMs
       });
     } else {
       valid.push({
@@ -202,17 +373,179 @@ function pickEffectiveStatus(entries, opts) {
         projectName: e.projectName || '',
         docId: e.docId || '',
         updatedAt: e.updatedAt,
-        updatedAtMs: ts
+        updatedAtMs: ts,
+        activeAtMs: activeAtMs
       });
     }
   }
   valid.sort(function (a, b) {
-    if (b.updatedAtMs !== a.updatedAtMs) return b.updatedAtMs - a.updatedAtMs;
+    if (b.activeAtMs !== a.activeAtMs) return b.activeAtMs - a.activeAtMs;
     var ha = HOST_ORDER[a.host] == null ? 99 : HOST_ORDER[a.host];
     var hb = HOST_ORDER[b.host] == null ? 99 : HOST_ORDER[b.host];
-    return ha - hb;
+    if (ha !== hb) return ha - hb;
+    return String(openDocKey(a)).localeCompare(String(openDocKey(b)));
   });
   return valid[0] || null;
+}
+
+/* 打开文档唯一键：同宿主优先 docId（未保存 -> 保存沿用同一 docId 时聚焦不跳）；旧插件无 docId 时按路径/标题回退。 */
+function openDocKey(doc) {
+  if (!doc) return '';
+  var host = normalizeHost(doc.host) || String(doc.host || '');
+  var docId = typeof doc.docId === 'string' ? doc.docId.trim() : '';
+  if (docId) return host + '|doc|' + docId;
+  if (_isTruthyFlag(doc.unsaved)) {
+    return host + '|unsaved|' + (doc.title || '无标题项目') + '|' + normPathKey(doc.projectPath || '');
+  }
+  return host + '|file|' + normPathKey(doc.filePath || '');
+}
+
+/* 聚合当前上报的全部打开文档（跨宿主多开 / C4D 多文档）：
+ *  - 每个宿主状态文件先按 TTL + 顶层心跳时间校验；docs 内已保存文档还要求文件存在；
+ *  - 按 host + docId（无 docId 回退路径/标题）去重；合并 active/最近活动时间；
+ *  - 排序：激活优先 -> 最近激活 -> 最近上报 -> 宿主固定顺序。 */
+function collectOpenDocs(entries, opts) {
+  var o = opts || {};
+  var nowMs = o.nowMs == null ? Date.now() : Number(o.nowMs);
+  var ttlOpts = { ttlMs: o.ttlMs, ttlForHost: o.ttlForHost };
+  var fileExists = typeof o.fileExists === 'function' ? o.fileExists : null;
+  var byKey = {};
+  var list = (entries || []);
+  for (var i = 0; i < list.length; i++) {
+    var e = list[i];
+    if (!e || !e.host) continue;
+    var entryTs = e.updatedAtMs != null ? Number(e.updatedAtMs) : parseTimestampMs(e.updatedAt);
+    if (!isFinite(entryTs) || entryTs <= 0) continue;
+    var ttlMs = statusTtlMs(e.host, ttlOpts);
+    if (ttlMs >= 0 && nowMs - entryTs > ttlMs) continue;
+    if (entryTs - nowMs > 5 * 60 * 1000) continue;
+    var rawDocs = (Array.isArray(e.docs) && e.docs.length) ? e.docs : [_baseOpenDocFromStatus(e)];
+    for (var j = 0; j < rawDocs.length; j++) {
+      var d = rawDocs[j];
+      if (!d || typeof d !== 'object') continue;
+      var host = normalizeHost(d.host || e.host);
+      if (!host) continue;
+      var filePath = typeof d.filePath === 'string' ? d.filePath.trim() : '';
+      var unsaved = _isTruthyFlag(d.unsaved) || (!filePath && !!d.title);
+      if (!unsaved && !filePath) continue;
+      if (!unsaved && fileExists) {
+        var exists = false;
+        try { exists = !!fileExists(filePath); } catch (err) { exists = false; }
+        if (!exists) continue;
+      }
+      var updatedAtMs = (d.updatedAtMs != null && parseTimestampMs(d.updatedAtMs)) || entryTs;
+      var active = _isTruthyFlag(d.active);
+      var activeAtMs = parseTimestampMs(d.activeAtMs) || 0;
+      var legacyActive = _isTruthyFlag(d._legacyActiveAt);
+      // 旧插件（无 activeAtMs）兼容：心跳代表其活动时间；新 docs 协议心跳绝不出现在 activeAtMs
+      if (!activeAtMs && (legacyActive || _isTruthyFlag(e._legacyActiveAtFallback))) {
+        activeAtMs = Math.max(updatedAtMs, entryTs);
+        legacyActive = true;
+      }
+      var doc = {
+        host: host,
+        hostLabel: hostLabel(host),
+        docId: typeof d.docId === 'string' ? d.docId.trim() : '',
+        filePath: unsaved ? '' : filePath,
+        unsaved: unsaved,
+        title: unsaved ? (String(d.title || '').trim() || '无标题项目')
+          : (String(d.title || '').trim() || baseName(filePath)),
+        projectPath: d.projectPath || '',
+        projectName: d.projectName || '',
+        active: active,
+        updatedAtMs: updatedAtMs,
+        activeAtMs: activeAtMs || 0,
+        _legacyActiveAt: legacyActive
+      };
+      doc.docKey = openDocKey(doc);
+      var prev = byKey[doc.docKey];
+      if (!prev) {
+        byKey[doc.docKey] = doc;
+      } else {
+        var keepDoc = (doc.updatedAtMs > prev.updatedAtMs || (doc.updatedAtMs === prev.updatedAtMs && doc.active && !prev.active)) ? doc : prev;
+        var dropDoc = keepDoc === doc ? prev : doc;
+        var bothLegacyActive = !!prev._legacyActiveAt && !!doc._legacyActiveAt;
+        keepDoc.active = !!(prev.active || doc.active);
+        keepDoc.activeAtMs = Math.max(prev.activeAtMs || 0, doc.activeAtMs || 0);
+        keepDoc.updatedAtMs = Math.max(prev.updatedAtMs || 0, doc.updatedAtMs || 0);
+        keepDoc._legacyActiveAt = bothLegacyActive;
+        if (!keepDoc.projectPath && dropDoc.projectPath) keepDoc.projectPath = dropDoc.projectPath;
+        if (!keepDoc.projectName && dropDoc.projectName) keepDoc.projectName = dropDoc.projectName;
+        byKey[doc.docKey] = keepDoc;
+      }
+    }
+  }
+  var out = [];
+  for (var k in byKey) {
+    if (Object.prototype.hasOwnProperty.call(byKey, k)) out.push(byKey[k]);
+  }
+  out.sort(function (a, b) {
+    if (a.active !== b.active) return a.active ? -1 : 1;
+    if (b.activeAtMs !== a.activeAtMs) return b.activeAtMs - a.activeAtMs;
+    var ha = HOST_ORDER[a.host] == null ? 99 : HOST_ORDER[a.host];
+    var hb = HOST_ORDER[b.host] == null ? 99 : HOST_ORDER[b.host];
+    if (ha !== hb) return ha - hb;
+    return String(a.docKey).localeCompare(String(b.docKey));
+  });
+  return out;
+}
+
+/* 跟随活动工程：默认取激活文档（多宿主同时激活取最近激活/上报）；无激活标记取最近活动；pinnedDocKey 匹配时固定该文档。 */
+function pickFocusedDoc(openDocs, opts) {
+  var o = opts || {};
+  var docs = openDocs || [];
+  if (o.pinnedDocKey) {
+    for (var p = 0; p < docs.length; p++) {
+      if (openDocKey(docs[p]) === o.pinnedDocKey) return docs[p];
+    }
+  }
+  var pool = [];
+  var i;
+  for (i = 0; i < docs.length; i++) {
+    if (docs[i] && docs[i].active) pool.push(docs[i]);
+  }
+  if (!pool.length) pool = docs.slice();
+  var best = null;
+  for (i = 0; i < pool.length; i++) {
+    var c = pool[i];
+    if (!c) continue;
+    if (!best) { best = c; continue; }
+    if ((c.activeAtMs || 0) !== (best.activeAtMs || 0)) {
+      if ((c.activeAtMs || 0) > (best.activeAtMs || 0)) best = c;
+      continue;
+    }
+    // 激活时间相同：固定按宿主顺序 + docKey 排序，不使用心跳 updatedAtMs（避免心跳互换焦点）
+    var hc = HOST_ORDER[c.host] == null ? 99 : HOST_ORDER[c.host];
+    var hb = HOST_ORDER[best.host] == null ? 99 : HOST_ORDER[best.host];
+    if (hc !== hb) { if (hc < hb) best = c; continue; }
+    if (String(openDocKey(c)).localeCompare(String(openDocKey(best))) < 0) best = c;
+  }
+  return best || null;
+}
+
+/* 文档集合稳定签名（不含心跳时间戳/活动时间）：集合增删、激活切换、保存路径/标题/归属变化才触发刷新。 */
+function openDocsSignature(openDocs) {
+  var docs = openDocs || [];
+  var parts = [];
+  for (var i = 0; i < docs.length; i++) {
+    var d = docs[i];
+    if (!d) continue;
+    var activeAtSig = '';
+    if (!_isTruthyFlag(d._legacyActiveAt) && d.activeAtMs) activeAtSig = String(Math.round(Number(d.activeAtMs) || 0));
+    parts.push([
+      openDocKey(d),
+      d.active ? '1' : '0',
+      activeAtSig,
+      _isTruthyFlag(d.unsaved) ? '1' : '0',
+      normPathKey(d.filePath || ''),
+      d.title || '',
+      normPathKey(d.projectPath || ''),
+      d.projectName || '',
+      normalizeHost(d.host)
+    ].join('~'));
+  }
+  parts.sort();
+  return parts.join('||');
 }
 
 function normPathKey(p) {
@@ -770,6 +1103,8 @@ module.exports = {
   NOTE_LIMIT: NOTE_LIMIT,
   RECENT_LIMIT: RECENT_LIMIT,
   STATUS_TTL_MS: STATUS_TTL_MS,
+  STATUS_TTL_BY_HOST: STATUS_TTL_BY_HOST,
+  statusTtlMs: statusTtlMs,
   STATUS_HOSTS: STATUS_HOSTS,
   HOST_LABELS: HOST_LABELS,
   BALL_VISUAL_SIZE: BALL_VISUAL_SIZE,
@@ -788,6 +1123,10 @@ module.exports = {
   formatTimeLabel: formatTimeLabel,
   parseStatusRaw: parseStatusRaw,
   pickEffectiveStatus: pickEffectiveStatus,
+  openDocKey: openDocKey,
+  collectOpenDocs: collectOpenDocs,
+  pickFocusedDoc: pickFocusedDoc,
+  openDocsSignature: openDocsSignature,
   normPathKey: normPathKey,
   cleanRelPath: cleanRelPath,
   resolveProjectRelFull: resolveProjectRelFull,

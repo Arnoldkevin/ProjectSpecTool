@@ -5,10 +5,11 @@
  * 由 main.js 的 runCapture 在 PST_CARDS_GROUP_REG 模式下调用
  *（见 scripts/run-cards-group-regression.js，只使用临时 userData + 临时项目根）：
  *   write    示例项目（今天/昨天/本周/更早各 2 个）：
- *            列表基准 → 切卡片（组头 + 分组网格）→ 卡片内真实点击 按周 / 按月 / 相对 →
- *            卡片内真实点击组头折叠 / 展开 → 切列表同步 → 回卡片 → 收尾「按月 + 折叠本月」
- *   persist  复用 write 的 userData 重启：保持按月 + 折叠 → 切卡片仍折叠 → 展开 →
- *            卡片内改按周 / 相对 → 列表同步 → 回卡片收尾按月
+ *            默认卡片（RC39 Step 4）→ 手动切列表（列表基准 + 写入 wallMode=list）→ 切卡片（组头 + 分组网格）→
+ *            卡片内真实点击 按周 / 按月 / 相对 → 卡片内真实点击组头折叠 / 展开 → 切列表同步 → 回卡片 →
+ *            收尾「按月 + 折叠本月」→ 切列表收尾（验证手动选择列表持久化）
+ *   persist  复用 write 的 userData 重启：恢复手动选择的列表（非默认卡片）+ 按月 + 折叠 →
+ *            切卡片仍折叠 → 展开 → 卡片内改按周 / 相对 → 列表同步 → 回卡片收尾按月
  */
 
 const fs = require('fs');
@@ -49,15 +50,28 @@ async function runRegression(ctx) {
   const win = ctx.win;
   const dir = ctx.dir;
   const mode = String(process.env.PST_CARDS_GROUP_REG || 'write');
+  /* 固定测试时钟到 2026-12-20 18:00（周日）：示例项目 freshen 后的 今天/昨天/本周/更早 与 本月/上月
+     期望不随真实星期和日期漂移（自然日分组在周一/周二无法同时出现 今天/昨天/本周 三组）。
+     仅替换本测试进程与渲染页的 Date，结束前恢复，不改系统时间与生产代码。 */
+  const RealDate = Date;
+  const FIXED_NOW_MS = new RealDate(2026, 11, 20, 18, 0, 0).getTime();
+  class FixedDate extends RealDate {
+    constructor(...args) { if (args.length === 0) super(FIXED_NOW_MS); else super(...args); }
+    static now() { return FIXED_NOW_MS; }
+  }
+  global.Date = FixedDate;
   const checks = [];
   const check = (pass, name, detail) => {
     checks.push({ name, pass: !!pass, detail: detail == null ? '' : String(detail) });
     console.log('[cards-group] ' + (pass ? 'PASS' : 'FAIL') + ' ' + name + (detail == null ? '' : ' :: ' + detail));
   };
   const js = code => win.webContents.executeJavaScript(code);
+  try {
+    await js('(function(){var R=Date,FIXED=' + FIXED_NOW_MS + ';class D extends R{constructor(){var a=Array.prototype.slice.call(arguments);if(!a.length)super(FIXED);else super(...a);}static now(){return FIXED;}}window.Date=D;})()');
+  } catch (e) {}
   const waitFor = async (fn, timeout, interval) => {
-    const end = Date.now() + (timeout || 12000);
-    while (Date.now() < end) {
+    const end = RealDate.now() + (timeout || 12000);
+    while (RealDate.now() < end) {
       try { const v = await fn(); if (v) return v; } catch (e) {}
       await sleep(interval || 120);
     }
@@ -100,6 +114,7 @@ async function runRegression(ctx) {
     const c = readCfg();
     return c && Array.isArray(c.wallCollapsedMonths) ? c.wallCollapsedMonths.slice() : [];
   };
+  const cfgWallMode = () => { const c = readCfg(); return c && c.wallMode ? c.wallMode : ''; };
 
   /* 页面状态采集（列表 / 卡片通用）：组头、卡片、折叠、角标、控件、溢出。 */
   const groupState = () => js('(function(){' +
@@ -182,7 +197,7 @@ async function runRegression(ctx) {
       passed: checks.length - failed.length,
       failed: failed.map(c => c.name + ' :: ' + c.detail),
       checks,
-      finishedAt: new Date().toISOString()
+      finishedAt: new RealDate().toISOString()
     }, extra || {});
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, reportName), JSON.stringify(report, null, 2) + '\n', 'utf8');
@@ -303,6 +318,9 @@ async function runRegression(ctx) {
     const loaded = await waitFor(() => js('!!window.__pst && window.__pst.hasState && window.__pst.hasState()'), 25000);
     check(loaded, '应用启动并加载界面状态');
     if (!loaded) { writeReport(); return { pass: false }; }
+    /* 主进程与渲染页已切换固定时钟：重新取状态，确保首次渲染/分组都使用测试时钟。 */
+    await js('window.__pst.reloadState && window.__pst.reloadState()');
+    await sleep(350);
 
     const tempRoot = process.env.PST_E2E_ROOT;
     check(!!tempRoot, 'PST_E2E_ROOT 已设置', tempRoot);
@@ -327,6 +345,8 @@ async function runRegression(ctx) {
         '重启后配置仍为按月且显式为用户选择', JSON.stringify(savedUi));
       const savedCol = cfgCollapsed();
       check(savedCol.indexOf(curMonthKey) >= 0, '重启后折叠状态仍含本月分组键 ' + curMonthKey, JSON.stringify(savedCol));
+      check((await js('window.__pst.wallMode()')) === 'list' && cfgWallMode() === 'list',
+        '重启后恢复手动选择的列表模式（非默认卡片），配置 wallMode=list', JSON.stringify({ ui: await js('window.__pst.wallMode()'), cfg: cfgWallMode() }));
     }
 
     /* ---------- 进入全部项目 ---------- */
@@ -335,21 +355,40 @@ async function runRegression(ctx) {
     await sleep(260);
     const s0 = await groupState();
     check(!!s0, '全部项目页面已渲染');
-    check(!!s0 && !s0.cardsMode && s0.listMode === true && s0.cardCount === 0, '初始为列表模式（无卡片）');
 
     if (mode === 'write') {
-      check(!!s0 && s0.groupBtn === '相对' && s0.groupVal === 'day', '初始分组控件为「相对」', s0 && (s0.groupBtn + ' / ' + s0.groupVal));
-      check(!!s0 && s0.groups.length === 4 && s0.groups.map(g => g.rows).join('/') === '2/2/2/2' &&
-        s0.groupTitles.join('/') === '今天/昨天/本周/更早',
-        '列表基准：相对分组 今天/昨天/本周/更早 各 2 行', s0 && JSON.stringify({ titles: s0.groupTitles, rows: s0.groups.map(g => g.rows) }));
+      /* RC39 Step 4：全新用户配置下，全部项目默认卡片模式（不再默认列表）。 */
+      check(!!s0 && s0.cardsMode === true && !s0.listMode && s0.cardCount === 8,
+        '默认进入卡片模式（无需点击，8 张卡片，无列表行）', s0 && JSON.stringify({ cardsMode: s0.cardsMode, listMode: s0.listMode, n: s0.cardCount }));
+      check((await js('window.__pst.wallMode()')) === 'cards' && (await js('window.__pst.wallModeSaved()')) === 'cards',
+        '默认卡片模式与保存配置 wallMode=cards 一致', JSON.stringify({ ui: await js('window.__pst.wallMode()'), saved: await js('window.__pst.wallModeSaved()'), cfg: cfgWallMode() }));
+      check((await js('(function(){var b=document.querySelector(".page[data-page=\\"all\\"] [data-seg=\\"wall\\"][data-val=\\"cards\\"]");return !!b&&b.getAttribute("aria-pressed")==="true";})()')) === true,
+        '默认卡片按钮为选中态（aria-pressed=true）');
+      await shot('00-default-cards.png');
+
+      /* 手动切到列表：既恢复列表基准检查，也验证手动选择写入配置。 */
+      const toList0 = await realClick('.page[data-page="all"] .all-toolbar [data-seg="wall"][data-val="list"]');
+      const list0Ready = await waitFor(async () => { const s = await groupState(); return s && s.listMode && s.cardCount === 0 ? s : false; }, 8000);
+      const sList0 = list0Ready || await groupState();
+      check(!!toList0 && toList0.ok && /wall:list/.test(String(toList0.hit)) && !!list0Ready,
+        '真实点击「列表」切到列表模式（手动选择）', JSON.stringify(toList0));
+      check((await js('window.__pst.wallMode()')) === 'list' && cfgWallMode() === 'list',
+        '手动选择列表写入配置 wallMode=list', JSON.stringify({ ui: await js('window.__pst.wallMode()'), cfg: cfgWallMode() }));
+      check(!!sList0 && sList0.segButtons.some(b => b.seg === 'wall' && b.val === 'list' && b.pressed === 'true') &&
+        sList0.segButtons.some(b => b.seg === 'wall' && b.val === 'cards' && b.pressed === 'false'),
+        '手动切换后列表按钮选中、卡片按钮取消选中');
+      check(!!sList0 && sList0.groupBtn === '相对' && sList0.groupVal === 'day', '初始分组控件为「相对」', sList0 && (sList0.groupBtn + ' / ' + sList0.groupVal));
+      check(!!sList0 && sList0.groups.length === 4 && sList0.groups.map(g => g.rows).join('/') === '2/2/2/2' &&
+        sList0.groupTitles.join('/') === '今天/昨天/本周/更早',
+        '列表基准：相对分组 今天/昨天/本周/更早 各 2 行', sList0 && JSON.stringify({ titles: sList0.groupTitles, rows: sList0.groups.map(g => g.rows) }));
       const mods0 = await projectModMap();
-      const s0Times = timeEntriesAudit(s0 && s0.rowTimes, mods0, Date.now(), 'list');
+      const s0Times = timeEntriesAudit(sList0 && sList0.rowTimes, mods0, Date.now(), 'list');
       check(s0Times.count === 8 && s0Times.today === 2 && s0Times.yesterday === 2 &&
         s0Times.todayFormatted === 2 && s0Times.yesterdayFormatted === 2 &&
         s0Times.earlierOk && s0Times.titlesOk && s0Times.geometryOk &&
         s0Times.bareDay === 0 && s0Times.problems.length === 0,
         '列表·相对：今天 2 行显示「今天 HH:MM」/ 昨天 2 行显示「昨天 HH:MM」/ 更早保持原格式，title 完整日期时间，时间列不折行不截断不溢出；分组标题不变',
-        JSON.stringify({ audit: s0Times, rows: s0 && s0.rowTimes }));
+        JSON.stringify({ audit: s0Times, rows: sList0 && sList0.rowTimes }));
       await shot('01-list-day.png');
 
       /* ---------- 列表切卡片（真实鼠标点击） ---------- */
@@ -359,6 +398,8 @@ async function runRegression(ctx) {
       check(!!toCards && toCards.ok && /wall:cards/.test(String(toCards.hit)), '真实点击「卡片」按钮命中', JSON.stringify(toCards));
       check(!!s1 && s1.cardsMode === true && s1.cardCount === 8, '卡片模式显示 8 张卡片', s1 && s1.cardCount);
       check(!!s1 && s1.segButtons.some(b => b.seg === 'wall' && b.val === 'cards' && b.pressed === 'true'), '卡片按钮为选中态');
+      check((await js('window.__pst.wallMode()')) === 'cards' && cfgWallMode() === 'cards',
+        '再次手动切卡片写入配置 wallMode=cards', JSON.stringify({ ui: await js('window.__pst.wallMode()'), cfg: cfgWallMode() }));
 
       /* 修复点：卡片模式也按时间分组显示组头（不再是只靠角标）且组头可折叠 */
       check(!!s1 && s1.groups.length === 4 && s1.groups.every(g => g.headH >= 14 && g.ariaExpanded === 'true'),
@@ -529,9 +570,23 @@ async function runRegression(ctx) {
         '结束时配置 ui.timeGroup=month + timeGroupExplicit=true', JSON.stringify(endUi));
       check(endCol.indexOf(curMonthKey) >= 0 && endCol.indexOf('today') < 0,
         '结束时折叠配置只保留 ' + curMonthKey, JSON.stringify(endCol));
-      stateSaved = { curMonthKey, prevMonthKey, curMonthTitle, prevMonthTitle, endUi, endCol };
+
+      /* ---------- 收尾：手动切回列表（供 persist 重启验证手动选择持久化） ---------- */
+      const endListClick = await realClick('.page[data-page="all"] .all-toolbar [data-seg="wall"][data-val="list"]');
+      const endListReady = await waitFor(async () => { const s = await groupState(); return s && s.listMode && s.cardCount === 0 ? s : false; }, 8000);
+      const sEndList = endListReady || await groupState();
+      check(!!endListClick && endListClick.ok && /wall:list/.test(String(endListClick.hit)) && !!endListReady,
+        '收尾：真实点击切回列表模式', JSON.stringify(endListClick));
+      check((await js('window.__pst.wallMode()')) === 'list' && cfgWallMode() === 'list',
+        '收尾：手动选择列表写入配置 wallMode=list（供重启验证）', JSON.stringify({ ui: await js('window.__pst.wallMode()'), cfg: cfgWallMode() }));
+      check(!!sEndList && sEndList.groups[0].key === curMonthKey && sEndList.groups[0].collapsed === true,
+        '收尾：列表仍保持按月分组与本月折叠', sEndList && JSON.stringify(sEndList.groups.map(g => [g.key, g.collapsed])));
+      await shot('09-list-month-folded-end.png');
+      stateSaved = { curMonthKey, prevMonthKey, curMonthTitle, prevMonthTitle, endUi, endCol, wallMode: 'list' };
     } else {
-      /* ---------- persist：重启后保持按月 + 折叠；卡片内继续调整 ---------- */
+      /* ---------- persist：重启后保持手动选择的列表 + 按月 + 折叠；卡片内继续调整 ---------- */
+      check(!!s0 && s0.listMode === true && !s0.cardsMode && s0.cardCount === 0,
+        '重启后保持手动选择的列表模式（未被默认卡片覆盖）', s0 && JSON.stringify({ listMode: s0.listMode, cardsMode: s0.cardsMode, n: s0.cardCount }));
       check(!!s0 && s0.groupBtn === '按月' && s0.groupVal === 'month', '重启后全部项目页分组控件为「按月」', s0 && (s0.groupBtn + ' / ' + s0.groupVal));
       check(!!s0 && s0.groupTitles.join('/') === curMonthTitle + '/' + prevMonthTitle && s0.groups.map(g => g.rows).join('/') === '6/2',
         '重启后列表按月分组标题为 ' + curMonthTitle + ' / ' + prevMonthTitle, s0 && JSON.stringify({ titles: s0.groupTitles, rows: s0.groups.map(g => g.rows) }));
@@ -655,6 +710,7 @@ async function runRegression(ctx) {
     check(false, '回归脚本异常', e && (e.stack || e.message || e));
   }
 
+  global.Date = RealDate;
   const report = writeReport({ stateSaved });
   return { pass: report.pass };
 }

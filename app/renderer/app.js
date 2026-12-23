@@ -12,6 +12,8 @@ var IC = {
   clock:'<circle cx="10" cy="10" r="7"/><path d="M10 6v4.2l2.8 1.6"/>',
   grid:'<rect x="3.25" y="3.25" width="5.5" height="5.5" rx="1.2"/><rect x="11.25" y="3.25" width="5.5" height="5.5" rx="1.2"/><rect x="3.25" y="11.25" width="5.5" height="5.5" rx="1.2"/><rect x="11.25" y="11.25" width="5.5" height="5.5" rx="1.2"/>',
   film:'<rect x="3" y="4.5" width="14" height="11" rx="1.6"/><path d="M7.5 4.5v11M12.5 4.5v11"/><path d="M3 8h4.5M3 12h4.5M12.5 8H17M12.5 12H17"/>',
+  /* RC39 反馈 F：序列帧独立图标（叠放的帧），与视频胶片图标区分形状，不只靠颜色 */
+  sequence:'<rect x="3.2" y="6.2" width="10.4" height="10.4" rx="1.6"/><path d="M6.6 3.4h10.2v10.2"/><path d="M6.1 11.2h4.6M6.1 13.8h3.2"/>',
   gear:'<circle cx="10" cy="10" r="5.4"/><circle cx="10" cy="10" r="2.2"/><path d="M10 4.6V2.8M10 17.2v-1.8M15.4 10h1.8M2.8 10h1.8M13.8 6.2l1.3-1.3M4.9 15.1l1.3-1.3M13.8 13.8l1.3 1.3M4.9 4.9l1.3 1.3"/>',
   list:'<path d="M4 6h12M4 10h12M4 14h12"/>',
   sliders:'<path d="M4 6h12M4 10h12M4 14h12"/><circle cx="8" cy="6" r="1.6" fill="var(--surface)"/><circle cx="13" cy="10" r="1.6" fill="var(--surface)"/><circle cx="7" cy="14" r="1.6" fill="var(--surface)"/>',
@@ -227,7 +229,16 @@ var S = {
   /* RC38：切分区/重新进入设置时强制回顶；同分区子操作重绘保留滚动位置。 */
   settingsForceTop: false,
   resetConfirm: false,
-  wallMode: 'list',
+  wallMode: 'cards',
+  recentView: 'changes',
+  recentOutType: 'all',
+  /* RC39 反馈 E/G：最近产出「聚焦当前项目」开关（默认关，保持跨项目总览）+ 右侧详情选中的产出 key */
+  recentOutFocus: false,
+  recentOutSel: null,
+  recentOutputs: { rows: [], loading: false, loaded: false, partial: false, scanning: false, generatedAt: 0, seq: 0, root: '', error: '', total: 0, capped: false, projectCapped: false, globalCapped: false, perProjectLimit: 0, globalLimit: 0 },
+  recentOutShown: 0,
+  recentOutsLoadSeq: 0,
+  recentOutKeepScroll: null,
   wallGroup: 'time',
   wallCollapsed: [],
   detailView: 'eng',
@@ -238,6 +249,8 @@ var S = {
   detailId: null,
   detailPath: null,
   detail: null,
+  /* RC39 P0：主进程异步补算结构计数后推送的最新结果（按项目路径缓存，用于补丁早于详情响应到达的竞态） */
+  detailStructureUpdates: {},
   selected: null,
   detailSel: null,
   outSel: null,
@@ -253,7 +266,7 @@ var S = {
   recentMark: 'all',
   ui: Object.assign({}, UI_DEFAULTS),
   appearance: { fontScale:'standard', density:'standard' },
-  query: { recent:'', all:'', detail:'' },
+  query: { recent:'', all:'', detail:'', out:'' },
   focusQ: null,
   focusKey: null,
   scrollSel: false,
@@ -274,6 +287,8 @@ var S = {
   pluginBusy: false,
   pluginProgress: null,
   pluginResults: null,
+  /* RC39：启动自动同步旧版插件的结果（含轻量提示列表；仅正常启动非测试模式才可能有） */
+  pluginAutoSync: null,
   softwareIcons: null,
   update: null,
   /* RC37 更新源设置（设置 → 关于）：保存中 / 最近一次错误 / 正在编辑的待保存选项 / 自定义地址草稿 */
@@ -725,6 +740,624 @@ function recentRowHtml(it){
     '<span class="rtime" title="' + esc(titleTime(it.mtime, it.modified)) + '">' + esc(displayTime(it.time, it.modified, it.mtime)) + '</span>' +
   '</div>';
 }
+/* =====================================================================
+   RC39 Step 4：最近改动页「最近改动 | 最近产出」视图切换 + 跨项目最近产出
+   - 数据来自主进程跨项目汇总索引（window.api.getRecentOutputs / onRecentOutputsUpdated）：
+     先返回已确认台账快照（partial），后台异步扫描全部项目后推送完整结果；
+   - 产出视图只列产出（视频 / 图片 / 音频 / 序列帧 / 其他文件），不含工程文件与改动；
+   - 行操作：打开文件 / 打开文件夹（IPC 校验项目内或台账已确认外部路径）、跳转到项目详情产出页签；
+     缺失文件保留并置灰提示，禁用打开操作；
+   - 分组 / 折叠复用全站时间分组（timeGroupMode / wallCollapsedMonths），搜索与类型筛选与「最近改动」独立。
+   ===================================================================== */
+/* RC39 P2-2：长列表分页懒渲染（每页 60 行，按组渲染已加载部分，底部「显示更多」继续展开） */
+var RECENT_OUTS_PAGE_SIZE = 60;
+function recentOutShownLimit(){ return Math.max(RECENT_OUTS_PAGE_SIZE, Number(S.recentOutShown) || RECENT_OUTS_PAGE_SIZE); }
+function resetRecentOutShown(){ S.recentOutShown = RECENT_OUTS_PAGE_SIZE; }
+var RECENT_OUT_TYPE_DEFS = [
+  { key:'all', label:'全部', icon:'file' },
+  { key:'video', label:'视频', icon:'film' },
+  { key:'image', label:'图片', icon:'image' },
+  { key:'audio', label:'音频', icon:'audio' },
+  { key:'sequence', label:'序列帧', icon:'sequence' },
+  { key:'other', label:'其他', icon:'file' }
+];
+function recentOutTypeKey(r){
+  var t = r && r.typeKey;
+  return (t === 'video' || t === 'image' || t === 'audio' || t === 'sequence') ? t : 'other';
+}
+function recentOutTypeDef(key){
+  for (var i = 0; i < RECENT_OUT_TYPE_DEFS.length; i++) if (RECENT_OUT_TYPE_DEFS[i].key === key) return RECENT_OUT_TYPE_DEFS[i];
+  return RECENT_OUT_TYPE_DEFS[RECENT_OUT_TYPE_DEFS.length - 1];
+}
+function recentOutTypeLabel(r){
+  if (r && r.typeLabel) return String(r.typeLabel);
+  var k = recentOutTypeKey(r);
+  return k === 'other' ? '文件' : recentOutTypeDef(k).label;
+}
+function recentOutTypeIcon(r){
+  var k = recentOutTypeKey(r);
+  if (k === 'video') return 'film';
+  if (k === 'sequence') return 'sequence';
+  if (k === 'image') return 'image';
+  if (k === 'audio') return 'audio';
+  return 'file';
+}
+/* RC39 反馈 G：最近产出「聚焦当前项目」的当前项目口径（与悬浮球一致）：
+   优先当前聚焦打开工程所属项目（主进程 state.focusProject），否则配置/主进程当前激活项目。 */
+function currentFocusProject(){
+  var s = st() || {};
+  var fp = s.focusProject;
+  if (fp && fp.id) {
+    var list = s.projects || [];
+    for (var i = 0; i < list.length; i++) if (list[i].id === fp.id) return list[i];
+    return { id: fp.id, name: fp.name || '', path: fp.path || '' };
+  }
+  return activeProject();
+}
+function currentFocusProjectId(){
+  var p = currentFocusProject();
+  return p && p.id ? p.id : '';
+}
+/* RC39 复核 P3-1：主进程当前聚焦工程会随插件切换工程而变化，渲染层需在窗口重新获得焦点 /
+   聚焦按钮点击时主动拉取，避免用旧的聚焦项目过滤或误关聚焦。 */
+function applyFocusProjectFromMain(fpr){
+  if (!S.state || !fpr || !fpr.ok) return false;
+  var prevId = currentFocusProjectId();
+  S.state.focusProject = fpr.focusProject || null;
+  var nextId = currentFocusProjectId();
+  if (prevId !== nextId && S.recentOutFocus) {
+    resetRecentOutShown();
+    reconcileRecentOutSel();
+    if (S.page === 'recent' && S.recentView === 'outputs') refreshRecentOutputsView();
+  }
+  return prevId !== nextId;
+}
+async function refreshFocusProjectFromMain(){
+  if (!S.state || !window.api || typeof window.api.getFocusProject !== 'function') return false;
+  var fpr = null;
+  try { fpr = await window.api.getFocusProject(); } catch (e) { fpr = null; }
+  return applyFocusProjectFromMain(fpr);
+}
+function recentOutputFocusActive(){
+  return !!(S.recentOutFocus && currentFocusProjectId());
+}
+/* 最近产出基础范围：类型 / 搜索之前，先按「聚焦当前项目」限定所属项目。 */
+function recentOutputsScopeRows(){
+  var rows = (S.recentOutputs && S.recentOutputs.rows) || [];
+  if (!recentOutputFocusActive()) return rows;
+  var fid = currentFocusProjectId();
+  return rows.filter(function(r){ return r && r.projId === fid; });
+}
+function recentOutCounts(){
+  var rows = recentOutputsScopeRows();
+  var c = { all: rows.length, video: 0, image: 0, audio: 0, sequence: 0, other: 0 };
+  rows.forEach(function(r){ c[recentOutTypeKey(r)]++; });
+  return c;
+}
+function recentOutputRowByKey(key){
+  var rows = (S.recentOutputs && S.recentOutputs.rows) || [];
+  for (var i = 0; i < rows.length; i++) if (rows[i].key === key) return rows[i];
+  return null;
+}
+function recentOutputsVisible(){
+  var rows = recentOutputsScopeRows();
+  var type = S.recentOutType || 'all';
+  var q = String(S.query.out || '').trim().toLowerCase();
+  return rows.filter(function(r){
+    if (type !== 'all' && recentOutTypeKey(r) !== type) return false;
+    if (!q) return true;
+    var hay = [r.fileName, r.name, r.fullPath, r.relPath, r.sourceLabel, r.sourceHostLabel, r.note,
+      r.projId, r.projName, r.projClient, r.projFullName, r.typeLabel, r.status, outStatusBadgeLabel(r),
+      r.actionLabel, r.host, r.missing ? '已不存在 缺失' : '', r.outsideProject ? '项目外 外部' : '',
+      recentOutTypeLabel(r)].join(' ').toLowerCase();
+    return hay.indexOf(q) >= 0;
+  });
+}
+function reconcileRecentOutSel(){
+  if (S.recentOutFocus && !currentFocusProjectId()) { S.recentOutFocus = false; resetRecentOutShown(); }
+  if (!S.recentOutSel) return;
+  var rows = recentOutputsVisible();
+  for (var i = 0; i < rows.length; i++) if (rows[i].key === S.recentOutSel) return;
+  S.recentOutSel = null;
+}
+function recentOutputsStatusText(){
+  var o = S.recentOutputs || {};
+  if (o.partial) return ['正在补全扫描'];
+  if (o.scanning) return ['后台刷新中'];
+  return [];
+}
+/* =====================================================================
+   RC40 缩略图：桌面端最近产出列表 / 右侧详情预览
+   - 只对视频/图片/序列（非缺失、有路径）请求；音频/文件/缺失保留现有彩色类型图标
+   - 主进程校验产出白名单并按 userData/thumbnails 缓存生成 data URL；失败/超时回退图标
+   - 懒加载（IntersectionObserver，并发≤3）+ 渲染层按内容签名内存缓存；
+     节点以 data-thumb-sig 标记请求身份，旧响应回来时若节点已重绘/筛选/换行则不写入
+   ===================================================================== */
+var outThumbMem = {};
+var outThumbMemKeys = [];
+var outThumbQueue = [];
+var outThumbActive = 0;
+var outThumbIO = null;
+var outThumbStats = { requests: 0, active: 0, maxActive: 0, queue: 0 };
+var OUT_THUMB_MEM_MAX = 400;
+var OUT_THUMB_MEM_MAX_CHARS = 2 * 1024 * 1024;
+var outThumbMemChars = 0;
+function thumbSigFor(parts){
+  var s = parts.join('|');
+  var h1 = 2166136261 >>> 0;
+  var h2 = 0x9e3779b9 >>> 0;
+  for (var i = 0; i < s.length; i++){
+    var c = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+    h2 = Math.imul(h2 ^ c, 2246822519) >>> 0;
+  }
+  return 't' + h1.toString(16) + h2.toString(16);
+}
+function recentOutThumbInfo(r, projectPath){
+  if (!r) return null;
+  if (r.missing || r.exists === false) return null;
+  var typeKey = recentOutTypeKey(r);
+  if (typeKey !== 'video' && typeKey !== 'image' && typeKey !== 'sequence') return null;
+  var kind = String(r.kind || 'file').toLowerCase() === 'sequence' ? 'sequence' : 'file';
+  if (kind === 'sequence' && !r.first) return null;
+  var pp = String(projectPath || r.projPath || r.projectPath || '');
+  if (!pp || !r.fullPath) return null;
+  var isSeq = kind === 'sequence';
+  var fullLower = String(r.fullPath || '').toLowerCase();
+  var firstPath = isSeq ? (fullLower.replace(/[\\/]+$/, '') + '/' + String(r.first || '').toLowerCase()) : '';
+  var firstMtime = isSeq ? (Number(r.firstMtimeMs) || Number(r.firstFrameMtimeMs) || 0) : 0;
+  var firstSize = isSeq ? (Number(r.firstSize) || Number(r.firstFrameSize) || 0) : 0;
+  var sigMtime = firstMtime > 0 ? firstMtime : (Number(r.mtimeMs) || 0);
+  var sigSize = firstSize > 0 ? firstSize : (Number(r.size) || 0);
+  var sig = thumbSigFor([pp.toLowerCase(), fullLower, kind, firstPath, String(r.first || '').toLowerCase(), String(r.prefix || '').toLowerCase(), sigMtime, sigSize]);
+  return {
+    sig: sig,
+    payload: {
+      projectPath: pp, fullPath: r.fullPath || '', relPath: r.relPath || '',
+      kind: kind, first: r.first || '', prefix: r.prefix || ''
+    }
+  };
+}
+function outThumbMemSet(sig, val){
+  var had = Object.prototype.hasOwnProperty.call(outThumbMem, sig);
+  var prev = outThumbMem[sig];
+  if (prev && prev.status === 'ok' && prev.dataUrl) outThumbMemChars -= prev.dataUrl.length;
+  if (had){
+    var idx = outThumbMemKeys.indexOf(sig);
+    if (idx >= 0) outThumbMemKeys.splice(idx, 1);
+  }
+  outThumbMemKeys.push(sig);
+  outThumbMem[sig] = val;
+  if (val && val.status === 'ok' && val.dataUrl) outThumbMemChars += val.dataUrl.length;
+  if (outThumbMemChars < 0) outThumbMemChars = 0;
+  while ((outThumbMemKeys.length > OUT_THUMB_MEM_MAX || outThumbMemChars > OUT_THUMB_MEM_MAX_CHARS) && outThumbMemKeys.length > 1){
+    var old = outThumbMemKeys.shift();
+    if (old === sig) { outThumbMemKeys.push(old); break; }
+    var oldVal = outThumbMem[old];
+    if (oldVal && oldVal.status === 'ok' && oldVal.dataUrl) outThumbMemChars -= oldVal.dataUrl.length;
+    delete outThumbMem[old];
+  }
+}
+function applyOutThumbToNode(el, st, sig){
+  if (!el || !el.isConnected || el.dataset.thumbSig !== sig) return;
+  if (st.status === 'ok'){
+    var img = el.querySelector('img.rout-thumb-img');
+    if (!img){
+      img = document.createElement('img');
+      img.className = 'rout-thumb-img';
+      img.alt = '';
+      img.draggable = false;
+      el.appendChild(img);
+    }
+    img.onerror = function(){
+      if (!el.isConnected || el.dataset.thumbSig !== sig) return;
+      var cur = outThumbMem[sig];
+      if (cur && cur.status !== 'fail') outThumbMemSet(sig, { status:'fail' });
+      applyOutThumbResult(sig);
+    };
+    if (img.getAttribute('src') !== st.dataUrl) img.src = st.dataUrl;
+    el.classList.add('is-loaded');
+    el.classList.remove('is-failed');
+  } else if (st.status === 'fail'){
+    el.classList.add('is-failed');
+    el.classList.remove('is-loaded');
+    var oldImg = el.querySelector('img.rout-thumb-img');
+    if (oldImg) oldImg.remove();
+  }
+}
+function applyOutThumbResult(sig){
+  var st = outThumbMem[sig];
+  if (!st || st.status === 'loading') return;
+  var nodes = document.querySelectorAll('[data-thumb-sig="' + cssEscape(sig) + '"]');
+  for (var i = 0; i < nodes.length; i++) applyOutThumbToNode(nodes[i], st, sig);
+}
+function pumpOutThumbQueue(){
+  while (outThumbActive < 3 && outThumbQueue.length){
+    var info = outThumbQueue.shift();
+    outThumbActive++;
+    outThumbStats.active = outThumbActive;
+    outThumbStats.requests++;
+    outThumbStats.queue = outThumbQueue.length;
+    if (outThumbActive > outThumbStats.maxActive) outThumbStats.maxActive = outThumbActive;
+    (function(item){
+      var done = function(res){
+        outThumbActive--;
+        outThumbStats.active = outThumbActive;
+        var ok = !!(res && res.ok && typeof res.dataUrl === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(res.dataUrl));
+        if (ok){
+          outThumbMemSet(item.sig, { status:'ok', dataUrl: res.dataUrl, width: Number(res.width) || 0, height: Number(res.height) || 0, bytes: Number(res.bytes) || 0, cacheHit: !!res.cacheHit });
+        } else {
+          outThumbMemSet(item.sig, { status:'fail' });
+        }
+        applyOutThumbResult(item.sig);
+        pumpOutThumbQueue();
+      };
+      var p = null;
+      try { p = Promise.resolve(window.api.getOutputThumbnail(item.payload)); } catch (e) { p = Promise.resolve(null); }
+      Promise.resolve(p).then(done, function(){ done(null); });
+    })(info);
+  }
+}
+function ensureOutThumbRequest(info){
+  if (!info || !window.api || typeof window.api.getOutputThumbnail !== 'function') return null;
+  var st = outThumbMem[info.sig];
+  if (st) return st;
+  outThumbMemSet(info.sig, { status:'loading' });
+  outThumbQueue.push(info);
+  outThumbStats.queue = outThumbQueue.length;
+  pumpOutThumbQueue();
+  return outThumbMem[info.sig];
+}
+function setupRecentOutputThumbs(){
+  if (outThumbIO){ try { outThumbIO.disconnect(); } catch (e) {} outThumbIO = null; }
+  if (!S.state || S.page !== 'recent' || S.recentView !== 'outputs') return;
+  if (!main || !main.querySelector) return;
+  var nodes = Array.prototype.slice.call(main.querySelectorAll('[data-thumb-sig]'));
+  if (!nodes.length) return;
+  var nodeInfo = new Map();
+  var toObserve = [];
+  nodes.forEach(function(el){
+    var key = el.dataset.thumbKey || '';
+    var r = recentOutputRowByKey(key);
+    if (!r) return;
+    var info = recentOutThumbInfo(r);
+    if (!info || info.sig !== el.dataset.thumbSig) return;
+    var st = outThumbMem[info.sig];
+    if (st && st.status === 'ok') { applyOutThumbToNode(el, st, info.sig); return; }
+    if (st && st.status === 'fail') { applyOutThumbToNode(el, st, info.sig); return; }
+    if (st && st.status === 'loading') return;
+    nodeInfo.set(el, info);
+    toObserve.push(el);
+  });
+  if (!toObserve.length) return;
+  if (typeof IntersectionObserver !== 'function'){
+    toObserve.forEach(function(el){ ensureOutThumbRequest(nodeInfo.get(el)); });
+    return;
+  }
+  var sc = main.querySelector('.page[data-page="recent"] .scroll');
+  outThumbIO = new IntersectionObserver(function(entries){
+    entries.forEach(function(entry){
+      if (!entry.isIntersecting) return;
+      var el = entry.target;
+      if (outThumbIO) { try { outThumbIO.unobserve(el); } catch (e) {} }
+      var info = nodeInfo.get(el);
+      if (info && el.isConnected && el.dataset.thumbSig === info.sig) ensureOutThumbRequest(info);
+    });
+  }, { root: sc || null, rootMargin: '160px 0px' });
+  toObserve.forEach(function(el){ outThumbIO.observe(el); });
+}
+function recentOutputRowHtml(r){
+  var missing = !!r.missing || r.exists === false;
+  var outside = !!r.outsideProject;
+  var statusText = outStatusBadgeLabel(r);
+  var typeKey = recentOutTypeKey(r);
+  var tags = '<span class="rout-tag rout-tag-type">' + esc(recentOutTypeLabel(r)) + '</span>';
+  if (r.kind === 'sequence') {
+    var n = Number(r.frameCount) || 0;
+    tags += '<span class="rout-tag">' + esc(n > 0 ? '序列 ' + n + ' 帧' : '序列') + '</span>';
+  }
+  if (statusText) tags += '<span class="rout-tag rout-tag-status">' + esc(statusText) + '</span>';
+  if (outside) tags += '<span class="rout-tag rout-tag-ext" title="台账已确认登记的项目外产出">项目外</span>';
+  if (missing) tags += '<span class="rout-tag rout-tag-miss">' + ic('alert', 11) + '已不存在</span>';
+  var projTxt = [r.projId, r.projName].filter(Boolean).join(' ');
+  var meta = '<div class="rout-meta">' +
+    (r.projId ? '<button class="rout-proj" type="button" data-proj="' + esc(r.projId) + '" title="进入项目详情：' + esc(projTxt) + '">' +
+      projectMarkHtml({ id: r.projId, name: r.projName, client: r.projClient }, 'rout-proj-mark') +
+      '<span class="rout-proj-txt"><b>' + esc(r.projId) + '</b>' + (r.projName ? '<span>' + esc(r.projName) + '</span>' : '') + '</span>' + ic('chevronRight', 11) + '</button>' : '') +
+    (r.sourceLabel ? '<span class="rout-src" title="来源：' + esc(r.sourceLabel) + '">' + ic('file', 11) + '<span>' + esc(r.sourceLabel) + '</span></span>' : '') +
+    (r.actionLabel ? '<span class="rout-src" title="' + esc(r.actionLabel) + '">' + esc(r.actionLabel) + '</span>' : '') +
+    (r.note ? '<span class="rout-note" title="' + esc(noteTitle(r.note)) + '">' + esc(notePreview(r.note).split('\n')[0]) + '</span>' : '') +
+  '</div>';
+  var fullPath = String(r.fullPath || '');
+  var relPath = String(r.relPath || '');
+  var subParts = [];
+  if (r.sizeLabel) subParts.push(r.sizeLabel);
+  if (missing) subParts.push('文件已不存在');
+  var subList = subParts.concat([missing ? '' : (relPath || fullPath)]).filter(Boolean);
+  var timeLabel = displayTime('', r.mtimeLabel || '', r.mtimeMs);
+  var dis = missing ? ' disabled' : '';
+  var keyEsc = esc(r.key);
+  var acts = '<div class="rout-acts">' +
+    '<button class="btn sm rout-btn" type="button" data-act="open-recent-output" data-out-key="' + keyEsc + '" data-focus-key="recent-out-open-' + keyEsc + '"' + dis + ' title="打开产出文件">' + ic('external', 13) + '打开文件</button>' +
+    '<button class="btn sm rout-btn" type="button" data-act="open-recent-output-folder" data-out-key="' + keyEsc + '" data-focus-key="recent-out-folder-' + keyEsc + '"' + dis + ' title="打开产出所在文件夹并选中该文件">' + ic('folderOpen', 13) + '打开文件夹</button>' +
+  '</div>';
+  var selected = S.recentOutSel === r.key;
+  var thumbInfo = recentOutThumbInfo(r);
+  var icHtml = '<span class="rout-ic rout-ic-' + esc(typeKey) + '" aria-hidden="true">' + ic(recentOutTypeIcon(r), 16) + '</span>';
+  var leadHtml = thumbInfo
+    ? '<span class="rout-thumb" data-thumb-sig="' + esc(thumbInfo.sig) + '" data-thumb-key="' + keyEsc + '" aria-hidden="true">' + icHtml + '</span>'
+    : icHtml;
+  return '<div class="recent-out-row' + (missing ? ' is-missing' : '') + (outside ? ' is-external' : '') + (selected ? ' is-selected' : '') + (thumbInfo ? ' has-thumb' : '') + '" data-out-key="' + keyEsc + '" aria-selected="' + (selected ? 'true' : 'false') + '" title="单击查看详情">' +
+    leadHtml +
+    '<div class="rout-main">' +
+      '<div class="rout-line"><span class="rout-name" title="' + esc(fullPath || r.fileName) + '">' + esc(r.fileName) + '</span>' + tags + '</div>' +
+      meta +
+    '</div>' +
+    '<div class="rout-side"><span class="rout-time" title="' + esc(titleTime(r.mtimeMs, r.mtimeLabel)) + '">' + esc(timeLabel || '—') + '</span>' +
+      '<span class="rout-sub" title="' + esc(subList.join(' · ')) + '">' + esc(subList.join(' · ')) + '</span></div>' +
+    acts +
+  '</div>';
+}
+function recentOutputsEmptyHtml(hasRows){
+  var q = String(S.query.out || '').trim();
+  var typeOn = !!(S.recentOutType && S.recentOutType !== 'all');
+  var focusOn = recentOutputFocusActive();
+  var focusProj = focusOn ? currentFocusProject() : null;
+  if (!hasRows) {
+    if (S.recentOutputs && S.recentOutputs.error) {
+      return emptyState('读取最近产出失败', S.recentOutputs.error, 'alert',
+        '<button class="btn sm" type="button" data-act="recent-outs-retry" data-focus-key="recent-outs-retry">' + ic('refresh', 13) + '重试</button>');
+    }
+    return emptyState('暂无最近产出', '当前项目根目录下还没有扫描到视频、图片、音频等产出文件。', 'film',
+      '<button class="btn sm" type="button" data-act="recent-outs-retry" data-focus-key="recent-outs-retry">' + ic('refresh', 13) + '重新扫描</button>');
+  }
+  var hasFilter = typeOn || !!q;
+  if (focusOn && !hasFilter) {
+    var fpTxt = focusProj ? (focusProj.id + (focusProj.name ? ' ' + focusProj.name : '')) : '当前项目';
+    return emptyState('当前项目暂无产出',
+      '当前项目「' + fpTxt + '」下还没有扫描到视频、图片、音频等产出文件。切回全部项目查看其他项目。',
+      'film',
+      '<button class="btn sm" type="button" data-act="recent-out-focus-clear" data-focus-key="recent-out-focus-clear">' + ic('refresh', 13) + '查看全部项目</button>');
+  }
+  return emptyState('没有匹配的产出',
+    '当前类型或搜索条件下没有产出。清空搜索并切回「全部」查看。',
+    'search',
+    hasFilter ? '<button class="btn sm" type="button" data-act="recent-outs-clear" data-focus-key="recent-outs-clear">' + ic('refresh', 13) + '清除筛选</button>' : '');
+}
+/* RC39 反馈 E：最近产出右侧详情面板（单击行打开，不再跳到项目详情）。
+   复用工程检查器的整高 .insp / .insp-head / .insp-body / .kv / .pathbox 结构与设计令牌；
+   行数据已含项目、来源工程、台账状态、序列信息、备注等跨项目字段，无需额外请求。 */
+function recentOutputInspectorHtml(r){
+  var missing = !!r.missing || r.exists === false;
+  var outside = !!r.outsideProject;
+  var typeKey = recentOutTypeKey(r);
+  var typeLabel = recentOutTypeLabel(r);
+  var statusText = outStatusBadgeLabel(r);
+  var fullPath = String(r.fullPath || '');
+  var projId = String(r.projId || '');
+  var projName = String(r.projName || '');
+  var timeLabel = displayTime('', r.mtimeLabel || '', r.mtimeMs);
+  var src = r.hasSource ? String(r.sourceLabel || '') : '';
+  var linked = r.linkedBy === 'manual' ? '手动关联' : (r.linkedBy === 'auto' ? '自动关联' : (r.ledgerId ? '台账登记' : ''));
+  var dis = missing ? ' disabled' : '';
+  var keyEsc = esc(r.key);
+  var thumbInfo = recentOutThumbInfo(r);
+  var body = '';
+  if (thumbInfo){
+    body += '<div class="rout-preview" data-thumb-sig="' + esc(thumbInfo.sig) + '" data-thumb-key="' + keyEsc + '" aria-hidden="true">' +
+      '<span class="rout-ic rout-ic-' + esc(typeKey) + '">' + ic(recentOutTypeIcon(r), 16) + '</span></div>';
+  }
+  body += '<div class="acts">' +
+    '<button class="btn primary block" type="button" data-act="open-recent-output" data-out-key="' + keyEsc + '"' + dis + ' title="打开产出文件">' + ic('external', 15) + '打开产出</button>' +
+    '<button class="btn" type="button" data-act="open-recent-output-folder" data-out-key="' + keyEsc + '"' + dis + ' aria-label="在文件夹中显示" title="打开所在文件夹并选中该文件">' + ic('folderOpen', 16) + '</button>' +
+  '</div>';
+  body += '<div class="acts">' +
+    '<button class="btn block" type="button" data-act="jump-recent-output" data-rproj="' + esc(projId) + '" data-out-key="' + esc(r.outputKey || '') + '" data-out-full="' + esc(fullPath) + '" data-focus-key="recent-out-jump-' + keyEsc + '" title="跳转到项目详情「产出」页签并选中该产出"' + (projId ? '' : ' disabled') + '>' + ic('arrowUpRight', 15) + '在项目中查看</button>' +
+  '</div>';
+  body += '<section data-insp-sec="project"><div class="field-h">所属项目与工程</div>' +
+    (projId ? '<button class="insp-proj" type="button" data-proj="' + esc(projId) + '" title="进入项目详情：' + esc(projId + ' ' + projName) + '">' +
+      projectMarkHtml({ id: projId, name: projName, client: r.projClient }, 'insp-proj-mark') +
+      '<span class="insp-proj-name">' + esc(projId + (projName ? ' ' + projName : '')) + '</span>' + ic('chevronRight', 12) + '</button>'
+      : '<div class="ro-empty">未归属任何项目</div>') +
+    '<dl class="kv">' +
+      '<dt>来源工程</dt><dd class="rout-insp-src' + (src ? '' : ' is-off') + '">' + esc(src || '未关联来源工程') + '</dd>' +
+      (linked ? '<dt>关联方式</dt><dd>' + esc(linked) + '</dd>' : '') +
+      (r.actionLabel ? '<dt>产出动作</dt><dd>' + esc(r.actionLabel) + '</dd>' : '') +
+      (r.host ? '<dt>宿主</dt><dd>' + esc(r.host) + '</dd>' : '') +
+    '</dl></section>';
+  body += '<section data-insp-sec="file"><div class="field-h">文件信息</div><dl class="kv">' +
+    '<dt>文件名</dt><dd class="rout-insp-name" title="' + esc(r.fileName || '') + '">' + esc(r.fileName || '—') + '</dd>' +
+    '<dt>类型</dt><dd><span class="rout-insp-type"><span class="rout-ic rout-ic-' + esc(typeKey) + '" aria-hidden="true">' + ic(recentOutTypeIcon(r), 13) + '</span>' + esc(typeLabel) + '</span></dd>' +
+    '<dt>状态</dt><dd>' + (statusText ? esc(statusText) : '未标记') + '</dd>' +
+    '<dt>存在性</dt><dd class="rout-insp-exist' + (missing ? ' is-missing' : '') + '">' + (missing ? '已不存在（缺失）' : '存在') + (outside ? ' · 项目外' : '') + '</dd>' +
+    (r.ext ? '<dt>格式</dt><dd>' + esc(String(r.ext).toUpperCase()) + '</dd>' : '') +
+    '<dt>大小</dt><dd>' + esc(r.sizeLabel || '—') + '</dd>' +
+    '<dt>修改时间</dt><dd title="' + esc(titleTime(r.mtimeMs, r.mtimeLabel)) + '">' + esc(timeLabel || '—') + '</dd>' +
+    (r.relDir ? '<dt>所在目录</dt><dd title="' + esc(r.relDir) + '">' + esc(r.relDir) + '</dd>' : '') +
+    (r.category ? '<dt>分类</dt><dd>' + esc(outCatLabel(r.category)) + '</dd>' : '') +
+  '</dl></section>';
+  if (r.kind === 'sequence') {
+    body += '<section data-insp-sec="sequence"><div class="field-h">序列信息</div><dl class="kv">' +
+      '<dt>帧数</dt><dd>' + esc(String(Number(r.frameCount) || 0) + ' 帧') + '</dd>' +
+      '<dt>首帧</dt><dd class="rout-insp-mono">' + esc(r.first || '—') + '</dd>' +
+      '<dt>末帧</dt><dd class="rout-insp-mono">' + esc(r.last || '—') + '</dd>' +
+      (r.prefix ? '<dt>前缀</dt><dd class="rout-insp-mono">' + esc(r.prefix) + '</dd>' : '') +
+    '</dl></section>';
+  }
+  body += '<section data-insp-sec="path"><div class="field-h">完整路径</div>' +
+    '<div class="pathbox outpath">' + ic('file', 13) + '<span>' + esc(fullPath || '—') + '</span></div>' +
+    '<div class="field-row"><span class="sp"></span>' +
+      '<button class="btn ghost sm" type="button" data-act="copy" data-path="' + esc(fullPath) + '"' + (fullPath ? '' : ' disabled') + '>' + ic('copy', 13) + '复制路径</button></div>' +
+  '</section>';
+  body += '<section data-insp-sec="note"><div class="field-h">备注<span class="hint">台账备注</span></div>' +
+    (r.note ? '<div class="rout-insp-note">' + esc(r.note) + '</div>' : '<div class="ro-empty">暂无备注</div>') +
+  '</section>';
+  return '<aside class="insp" id="inspector" aria-label="产出详情" data-insp-kind="recent-output">' +
+    '<div class="insp-head">' +
+      '<div class="insp-eyebrow"><span class="pill use">最近产出</span><span class="sp"></span>' +
+        '<button class="iconbtn" type="button" data-act="close-recent-out-insp" aria-label="收起详情" title="收起详情 (Esc)">' + ic('close', 14) + '</button></div>' +
+      '<div class="insp-title">' + esc(r.name || r.fileName || '产出') + '</div>' +
+      '<div class="insp-type"><span class="pill use">' + esc(typeLabel) + '</span>' +
+        (statusText ? '<span class="insp-sub rout-insp-status">' + esc(statusText) + '</span>' : '') +
+        (r.kind === 'sequence' ? '<span class="insp-sub">序列</span>' : '') +
+        (missing ? '<span class="insp-sub rout-insp-miss">已不存在</span>' : '') + '</div>' +
+    '</div>' +
+    '<div class="insp-body">' + body + '</div>' +
+  '</aside>';
+}
+function recentOutputsViewHtml(pagehead, viewSwitch){
+  var o = S.recentOutputs || { rows: [], loading: false, loaded: false, partial: false, scanning: false };
+  var allRows = o.rows || [];
+  reconcileRecentOutSel();
+  var rows = recentOutputsVisible();
+  var shownLimit = recentOutShownLimit();
+  var shownRows = rows.length > shownLimit ? rows.slice(0, shownLimit) : rows;
+  var counts = recentOutCounts();
+  var focusProj = currentFocusProject();
+  var focusId = focusProj && focusProj.id ? focusProj.id : '';
+  var focusOn = !!(S.recentOutFocus && focusId);
+  var typeSeg = '<div class="seg" role="group" aria-label="按产出类型筛选">' +
+    RECENT_OUT_TYPE_DEFS.map(function(d){
+      var on = (S.recentOutType || 'all') === d.key;
+      return '<button type="button" data-seg="recentOutType" data-val="' + d.key + '" data-focus-key="recent-out-type-' + d.key + '" aria-pressed="' + on + '">' +
+        (d.key === 'all' ? '' : ic(d.icon, 12)) + d.label + '<span class="n">' + (counts[d.key] || 0) + '</span></button>';
+    }).join('') +
+  '</div>';
+  var focusBtn = '<button class="toggle rout-focus-toggle' + (focusOn ? ' is-on' : '') + '" type="button" data-act="recent-out-focus-current" data-focus-key="recent-out-focus-current" aria-pressed="' + (focusOn ? 'true' : 'false') + '"' + (focusId ? '' : ' disabled') +
+    ' title="' + esc(focusId ? ('只看当前项目 ' + focusId + (focusProj.name ? ' ' + focusProj.name : '') + ' 的产出；再点切回全部项目') : '未确定当前项目，无法聚焦') + '">' +
+    '<span class="sw" role="switch" aria-checked="' + (focusOn ? 'true' : 'false') + '" aria-label="聚焦当前项目"></span>聚焦当前项目' +
+    (focusId ? '<span class="rout-focus-proj" title="' + esc(focusId + (focusProj.name ? ' ' + focusProj.name : '')) + '">' + esc(focusId) + '</span>' : '') +
+  '</button>';
+  var toolbar = '<div class="toolbar recent-outputs-toolbar">' + typeSeg + focusBtn + '<span class="sp"></span>' +
+    searchBox('out', S.query.out || '', '搜索产出名、项目或来源') + '</div>';
+  var body = '';
+  if (o.loading && !allRows.length) {
+    body = '<div class="rout-loading">' + ic('refresh', 15) + '<span>正在读取最近产出…</span></div>';
+  } else if (!allRows.length) {
+    body = recentOutputsEmptyHtml(false);
+  } else if (!rows.length) {
+    body = recentOutputsEmptyHtml(true);
+  } else {
+    body = timeGroupsOf(shownRows, function(r){ return r.mtimeMs; }, timeGroupMode()).map(function(g){
+      var collapsed = groupCollapsed(g.key);
+      return '<section class="grp' + (collapsed ? ' is-collapsed' : '') + '" data-group="' + esc(g.key) + '">' +
+        groupHeadHtml(g, g.items.length + ' 条') +
+        '<div class="grp-collapse"><div class="grp-collapse-inner"><div class="grp-body rout-list">' +
+          g.items.map(recentOutputRowHtml).join('') +
+        '</div></div></div></section>';
+    }).join('');
+    if (rows.length > shownRows.length) {
+      body += '<div class="rout-more"><button class="btn sm" type="button" data-act="recent-outs-more" data-focus-key="recent-outs-more">显示更多（剩余 ' + (rows.length - shownRows.length) + ' 条）</button></div>';
+    }
+    var scanNotes = recentOutputsStatusText();
+    var capNote = o.capped ? ' · 仅显示最近 ' + allRows.length + ' 条' : '';
+    body += '<div class="stream-end">' + ic('info', 13) + ' 共 ' + rows.length + ' 条最近产出 · 按修改时间倒序' + capNote +
+      (scanNotes.length ? ' · ' + esc(scanNotes.join(' · ')) + '…' : '') + '</div>';
+  }
+  var selRow = null;
+  if (S.recentOutSel) {
+    for (var si = 0; si < rows.length; si++) if (rows[si].key === S.recentOutSel) { selRow = rows[si]; break; }
+    if (!selRow) S.recentOutSel = null;
+  }
+  return '<div class="page" data-page="recent" style="--insp-w:' + S.inspW + 'px"><div class="content">' +
+    pagehead + viewSwitch + toolbar + '<div class="scroll">' + body + '</div>' +
+  '</div>' + (selRow ? '<div class="insp-split" data-act="insp-drag" title="拖动调整检查器宽度，双击恢复默认"></div>' + recentOutputInspectorHtml(selRow) : '') + '</div>';
+}
+var recentOutsWatchSent = null;
+/* RC39 P2-2：最近产出视图激活/可见状态同步到主进程；仅激活时主进程才自动重扫并推送 */
+function syncRecentOutputsWatch(){
+  if (!window.api || typeof window.api.setRecentOutputsActive !== 'function') return;
+  // 仅按视图激活（不按 document.hidden：Electron 窗口被其它窗口遮挡时 document.hidden 会变 true，导致路由已到最近产出却不刷新）
+  var active = !!(S.state && S.page === 'recent' && S.recentView === 'outputs');
+  if (recentOutsWatchSent === active) return;
+  recentOutsWatchSent = active;
+  try { window.api.setRecentOutputsActive(active); } catch (e) {}
+}
+async function loadRecentOutputs(force){
+  if (!window.api || typeof window.api.getRecentOutputs !== 'function') return;
+  syncRecentOutputsWatch();
+  var seq = ++S.recentOutsLoadSeq;
+  if (!S.recentOutputs.loaded && !S.recentOutputs.loading) {
+    S.recentOutputs.loading = true;
+    if (S.page === 'recent' && S.recentView === 'outputs') refreshRecentOutputsView();
+  }
+  var res = null;
+  try { res = await window.api.getRecentOutputs({ force: !!force }); } catch (e) { res = null; }
+  if (seq !== S.recentOutsLoadSeq) return;
+  if (!res || !res.ok) {
+    S.recentOutputs.loading = false;
+    if (!S.recentOutputs.loaded) {
+      S.recentOutputs.loaded = true;
+      S.recentOutputs.error = (res && res.error) || '读取最近产出失败';
+      if (S.page === 'recent' && S.recentView === 'outputs') refreshRecentOutputsView();
+    }
+    return;
+  }
+  applyRecentOutputsPayload(res, false);
+}
+function applyRecentOutputsPayload(payload, fromPush){
+  if (!payload || !payload.ok) return false;
+  var cur = S.recentOutputs || {};
+  var nextRows = Array.isArray(payload.rows) ? payload.rows : [];
+  // 推送与非推送（invoke 返回）响应统一做新旧单调校验，避免在途的旧快照覆盖已应用的较新推送；根目录切换除外
+  var nextRoot = String(payload.root || '');
+  var curRoot = String(cur.root || '');
+  var rootChanged = !!(nextRoot && curRoot && nextRoot !== curRoot);
+  if (cur.loaded && !rootChanged) {
+    if (Number(payload.generatedAt) && cur.generatedAt && Number(payload.generatedAt) < Number(cur.generatedAt)) return false;
+    if (Number(payload.seq) && cur.seq && Number(payload.seq) < Number(cur.seq)) return false;
+  }
+  S.recentOutputs = {
+    rows: nextRows,
+    loading: false,
+    loaded: true,
+    partial: !!payload.partial,
+    scanning: !!payload.scanning,
+    generatedAt: Number(payload.generatedAt) || 0,
+    seq: Number(payload.seq) || 0,
+    root: String(payload.root || ''),
+    error: String(payload.error || ''),
+    total: Number(payload.total) || nextRows.length,
+    capped: !!payload.capped,
+    projectCapped: !!payload.projectCapped,
+    globalCapped: !!payload.globalCapped,
+    perProjectLimit: Number(payload.perProjectLimit) || 0,
+    globalLimit: Number(payload.globalLimit) || 0
+  };
+  if (S.page === 'recent' && S.recentView === 'outputs') refreshRecentOutputsView();
+  return true;
+}
+function refreshRecentOutputsView(){
+  if (!(S.page === 'recent' && S.recentView === 'outputs')) return;
+  var ae = document.activeElement;
+  if (ae && main.contains(ae) && ae.dataset) {
+    if (ae.dataset.q === 'out') S.focusQ = 'out';
+    else if (ae.dataset.focusKey) S.focusKey = ae.dataset.focusKey;
+  }
+  render();
+}
+async function openRecentOutputAction(actEl, isFolder){
+  var rowEl = actEl && actEl.closest ? actEl.closest('.recent-out-row') : null;
+  var r = rowEl ? recentOutputRowByKey(rowEl.dataset.outKey || '') : null;
+  if (!r && actEl && actEl.dataset) {
+    var outKey = actEl.dataset.outKey || S.recentOutSel || '';
+    if (outKey) r = recentOutputRowByKey(outKey);
+  }
+  if (!r) { toast('找不到该产出行', true); return; }
+  if (r.missing || r.exists === false) { toast('产出文件已不存在', true); return; }
+  var payload = {
+    projectPath: r.projPath || '', fullPath: r.fullPath || '', relPath: r.relPath || '',
+    kind: r.kind || 'file', first: r.first || '', prefix: r.prefix || ''
+  };
+  var res = null;
+  try {
+    res = isFolder
+      ? await window.api.openRecentOutputFolder(payload)
+      : await window.api.openRecentOutput(payload);
+  } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
+  if (!res || !res.ok) toast((isFolder ? '打开文件夹失败：' : '打开文件失败：') + ((res && res.error) || '未知错误'), true);
+}
+
 function recentView(){
   reconcileRecentSel();
   var rows = visibleRecent();
@@ -772,6 +1405,12 @@ function recentView(){
       pageGroupControl() + '</div>' +
   '</div>';
 
+  var viewSwitch = '<div class="viewswitch-row"><div class="seg viewswitch" role="group" aria-label="最近改动与最近产出">' +
+    '<button type="button" data-seg="recentView" data-val="changes" data-focus-key="recent-view-changes" aria-pressed="' + (S.recentView !== 'outputs') + '" title="最近改动的工程">' + ic('clock', 13) + '最近改动</button>' +
+    '<button type="button" data-seg="recentView" data-val="outputs" data-focus-key="recent-view-outputs" aria-pressed="' + (S.recentView === 'outputs') + '" title="跨项目最近产出（视频 / 图片 / 音频等）">' + ic('film', 13) + '最近产出</button>' +
+  '</div></div>';
+  if (S.recentView === 'outputs') return recentOutputsViewHtml(pagehead, viewSwitch);
+
   // RC23：搜索框移到「分组 / 相对 / 按周 / 按月」下一行的右端；左侧保留类型筛选与「只看当前项目」。
   // 筛选栏布局：标记筛选与类型筛选分开 —— 左侧只留类型按钮与「只看当前项目」，右侧把「标记」筛选和搜索框收成一组（窄窗整组换行并右对齐）。
   var toolbar = '<div class="toolbar recent-toolbar">' +
@@ -797,7 +1436,7 @@ function recentView(){
   }
   // RC20：检查器恢复为与内容并列的整高右侧面板（RC18 结构），内容区打开时变窄。
   return '<div class="page" data-page="recent" style="--insp-w:' + S.inspW + 'px"><div class="content">' +
-    pagehead + toolbar + '<div class="scroll">' + body + '</div>' +
+    pagehead + viewSwitch + toolbar + '<div class="scroll">' + body + '</div>' +
   '</div>' + (it ? '<div class="insp-split" data-act="insp-drag" title="拖动调整检查器宽度，双击恢复默认"></div>' + inspectorHtml(it) : '') + '</div>';
 }
 
@@ -1180,6 +1819,13 @@ function outputStatusSelectHtml(o){
       }).join('') +
     '</select></section>';
 }
+function outputFolderAttrs(o, p){
+  var projPath = (p && p.path) || (S.detail && S.detail.path) || '';
+  return ' data-out-folder="1" data-project-path="' + esc(projPath) + '"' +
+    ' data-path="' + esc((o && o.fullPath) || '') + '" data-rel-path="' + esc((o && o.relPath) || '') + '"' +
+    ' data-kind="' + esc((o && o.kind) || 'file') + '" data-first="' + esc((o && o.first) || '') + '"' +
+    ' data-prefix="' + esc((o && o.prefix) || '') + '"';
+}
 function outputInspectorHtml(o, p){
   var catLabel = outCatLabel(o.category);
   var note = String(o.note || '');
@@ -1188,7 +1834,7 @@ function outputInspectorHtml(o, p){
   var body = '';
   body += '<div class="acts">' +
     '<button class="btn primary block" type="button" data-act="open-file-out" data-path="' + esc(o.fullPath) + '">' + ic('external', 15) + '打开产出</button>' +
-    '<button class="btn" type="button" data-act="show-in-folder" data-path="' + esc(o.fullPath) + '" aria-label="在文件夹中显示" title="在文件夹中显示">' + ic('folderOpen', 16) + '</button>' +
+    '<button class="btn" type="button" data-act="show-in-folder"' + outputFolderAttrs(o, p) + ' aria-label="在文件夹中显示" title="在文件夹中显示">' + ic('folderOpen', 16) + '</button>' +
   '</div>';
   body += outSourceSectionHtml(o);
   body += '<section><div class="field-h">文件信息</div><dl class="kv">' +
@@ -1897,7 +2543,9 @@ function detailView(){
   if (!p) return S.detailPending ? detailLoadingView() : detailEmptyView();
   var stats = p.stats || {};
   var dirsTotal = stats.dirsTotal || 0;
-  var dirsOk = stats.dirsOk || 0;
+  // RC39 P0：结构计数异步补算中（首屏只有轻量快照）——不能显示成 0 / 正常 0 / 空 8。
+  var structPending = !!(p.structurePending || stats.structurePending);
+  var dirsOk = stats.dirsOk != null ? stats.dirsOk : 0;
   // tab 的「结构 X/8」与卡片同口径：目录存在即计数；结构页正文仍用 dirsOk（正常/空/缺失）。
   var dirsPresent = stats.dirsPresent != null ? stats.dirsPresent : dirsOk;
   var c = { main:stats.main || 0, key:stats.key || 0, test:stats.test || 0 };
@@ -2012,39 +2660,43 @@ function detailView(){
           '<div class="mod" style="text-align:left" title="' + esc(titleTime(o.mtime, o.date)) + '">' + esc(displayTime('', o.date, o.mtime)) + '</div>' +
           '<div class="size">' + esc(o.sizeLabel || '') + '</div>' +
           '<div class="oacts"><button class="btn ghost sm" type="button" data-act="open-file-out" data-path="' + esc(o.fullPath) + '" title="打开产出">' + ic('external', 13) + '<span class="oact-label">打开</span></button>' +
-            '<button class="btn ghost sm" type="button" data-act="show-in-folder" data-path="' + esc(o.fullPath) + '" title="在文件夹中显示">' + ic('folderOpen', 13) + '</button></div>' +
+            '<button class="btn ghost sm" type="button" data-act="show-in-folder"' + outputFolderAttrs(o, p) + ' title="在文件夹中显示">' + ic('folderOpen', 13) + '</button></div>' +
         '</div>';
       }).join('') + '</div>' : emptyState('没有产出', S.outCat === 'all' ? '该项目下未扫描到成片、小样或封面文件。' : '该分类下没有产出，切换其它分类看看。', 'search');
     body = '<div class="pagebody"><div class="dtable-scroll">' + outTable + '</div></div>';
   } else {
     var rows = filteredStructure(p);
     var missing = stats.dirsMissing || 0;
-    var dirsEmpty = Math.max(0, dirsTotal - dirsOk - missing);
+    var dirsEmpty = structPending ? 0 : Math.max(0, dirsTotal - dirsOk - missing);
     var missingNames = (p.structure || []).filter(function(s){ return s.status === 'missing'; }).map(function(s){ return s.name; }).join('、');
-    var structSummary = '<div class="fchips"><span class="fsummary">' +
-      '<b>' + dirsTotal + '</b> 个标准目录 · 正常 <b class="ok">' + dirsOk + '</b> / 空 <b>' + dirsEmpty + '</b> / 缺失 <b class="miss">' + missing + '</b>' +
-      '</span></div>';
+    var structSummary = structPending
+      ? '<div class="fchips"><span class="fsummary"><b>' + dirsTotal + '</b> 个标准目录 · 正在统计文件数与占用…</span></div>'
+      : '<div class="fchips"><span class="fsummary">' +
+        '<b>' + dirsTotal + '</b> 个标准目录 · 正常 <b class="ok">' + dirsOk + '</b> / 空 <b>' + dirsEmpty + '</b> / 缺失 <b class="miss">' + missing + '</b>' +
+        '</span></div>';
     filterRow = '<div class="filterrow">' + structSummary + searchBox('detail', S.query.detail, '搜索标准目录') + '</div>';
     body = '<div class="pagebody" style="padding-top:12px">' +
       '<div class="statsum">' +
         '<div class="ss"><span class="n">' + dirsTotal + '</span><span class="l">标准目录</span></div>' +
-        '<div class="ss"><span class="n">' + dirsOk + '</span><span class="l">已有</span></div>' +
+        (structPending ? '' : '<div class="ss"><span class="n">' + dirsOk + '</span><span class="l">已有</span></div>') +
         '<div class="ss"><span class="n">' + esc(stats.engSize || '0 B') + '</span><span class="l">工程占用</span></div>' +
         (missing > 0
           ? '<div class="ss alert">' + ic('alert', 13) + '缺 ' + missing + ' 个：' + esc(missingNames) + '</div>'
           : '<div class="ss" style="color:var(--ok);display:flex;align-items:center;gap:6px;font-size:var(--fs-xs2)">' + ic('check', 13) + '目录齐全</div>') +
-        '<span class="sp"></span><span class="muted" style="font-size:var(--fs-xs2)">按规则模板检查，只读</span>' +
+        '<span class="sp"></span><span class="muted" style="font-size:var(--fs-xs2)">' + (structPending ? '正在统计文件数…' : '按规则模板检查，只读') + '</span>' +
       '</div>' +
-      '<div class="tablewrap">' +
+      '<div class="tablewrap"' + (structPending ? ' aria-busy="true"' : '') + '>' +
         '<div class="thead thead-struct"><div>标准目录</div><div class="r">文件数</div><div class="r">占用</div><div>状态</div><div></div></div>' +
         rows.map(function(s){
-          var pill = s.status === 'ok' ? '<span class="pill ok">正常</span>'
+          var isPending = s.status === 'pending' || s.pending === true;
+          var pill = isPending ? '<span class="pill blank">统计中</span>'
+            : s.status === 'ok' ? '<span class="pill ok">正常</span>'
             : s.status === 'empty' ? '<span class="pill blank">空</span>'
             : '<span class="pill miss">缺失</span>';
-          return '<div class="srow' + (s.status === 'missing' ? ' missing' : '') + '">' +
+          return '<div class="srow' + (s.status === 'missing' ? ' missing' : '') + (isPending ? ' pending' : '') + '"' + (isPending ? ' aria-busy="true"' : '') + '>' +
             '<div class="sname">' + esc(s.name) + '</div>' +
-            '<div class="r num">' + (s.status === 'missing' ? '—' : esc(String(s.count))) + '</div>' +
-            '<div class="size">' + (s.status === 'missing' || s.status === 'empty' ? '—' : esc(s.sizeLabel || '')) + '</div>' +
+            '<div class="r num">' + (isPending ? '…' : (s.status === 'missing' ? '—' : esc(String(s.count)))) + '</div>' +
+            '<div class="size">' + (isPending ? '…' : (s.status === 'missing' || s.status === 'empty' ? '—' : esc(s.sizeLabel || ''))) + '</div>' +
             '<div>' + pill + '</div>' +
             '<div>' + (s.status === 'missing' ? '' : '<button class="btn ghost sm" type="button" data-act="open-folder" data-path="' + esc(s.path) + '">打开</button>') + '</div>' +
           '</div>';
@@ -2741,6 +3393,12 @@ function settingsPluginsHtml(){
   var override = pl.overrideEnabled
     ? '<div class="notice info" style="margin:0 0 12px">' + ic('info', 14) + '<span>测试重定向模式：所有部署目标写入 <b class="mono">' + esc(pl.override) + '</b>，不会触碰真实软件安装目录。</span></div>'
     : '';
+  var autoSyncNotices = (S.pluginAutoSync && Array.isArray(S.pluginAutoSync.notices)) ? S.pluginAutoSync.notices : [];
+  var autoSyncHtml = autoSyncNotices.length
+    ? autoSyncNotices.map(function(n){
+        return '<div class="notice info" style="margin:0 0 12px" data-plugin-autosync="' + esc(n.code || '') + '">' + ic('info', 14) + '<span>' + esc(n.text || '') + '</span></div>';
+      }).join('')
+    : '';
   var cards = groups.map(function(g){
     var detected = !!g.detected;
     var targets = g.targets || [];
@@ -2807,6 +3465,7 @@ function settingsPluginsHtml(){
         '<button class="btn primary sm" type="button" data-act="deploy-all" data-key="deploy-all"' + (S.pluginBusy ? ' disabled' : '') + '>' + ic('check', 14) + (S.pluginBusy ? '部署中…' : '一键部署全部') + '</button>' +
       '</div></div>' +
     override +
+    autoSyncHtml +
     '<div class="plugins">' + (cards || '<div class="notice info">' + ic('info', 14) + '<span>未检测到可部署的软件。</span></div>') + '</div>' +
   '</section>' +
   '<section class="card">' +
@@ -3486,6 +4145,7 @@ function render(){
   /* 一次渲染共用同一个「现在」：时间分组、相对时间文案、绝对模式同一时钟基准。 */
   renderClockMs = Date.now();
   try { renderInner(); } finally { renderClockMs = 0; }
+  syncRecentOutputsWatch();
 }
 function renderInner(){
   var appEl = document.getElementById('app');
@@ -3494,6 +4154,12 @@ function renderInner(){
   document.body.classList.toggle('is-settings', isSettings);
   main.inert = !!S.obOpen;
   if (appShell) { appShell.hidden = isSettings; appShell.inert = isSettings; }
+  /* RC39 Step 4：最近产出视图重绘（后台扫描推送 / 搜索 / 筛选）保留列表滚动位置。 */
+  var oldOutScroll = null;
+  if (!isSettings && !S.obOpen && S.page === 'recent' && S.recentView === 'outputs') {
+    var oldOutSc = main.querySelector('.page[data-page="recent"] .scroll');
+    if (oldOutSc) oldOutScroll = oldOutSc.scrollTop;
+  }
   if (settingsShell) {
     /* RC38：整页 innerHTML 重绘前记录设置页滚动位置 / 导航滚动 / 当前焦点键；
        同分区子操作（外观开关、命名模式、更新源等）重绘后恢复，切分区或重新进入设置时仍回顶。 */
@@ -3562,7 +4228,15 @@ function renderInner(){
 
   if (isSettings) {
     // 设置页独立渲染，不触碰主界面骨架
-  } else if (S.page === 'recent') main.innerHTML = recentView();
+  } else if (S.page === 'recent') {
+    main.innerHTML = recentView();
+    if (S.recentView === 'outputs') {
+      var routSc = main.querySelector('.page[data-page="recent"] .scroll');
+      var keepOut = S.recentOutKeepScroll != null ? S.recentOutKeepScroll : oldOutScroll;
+      if (routSc && keepOut != null) routSc.scrollTop = keepOut;
+      S.recentOutKeepScroll = null;
+    }
+  }
   else if (S.page === 'all') main.innerHTML = wallView();
   else if (S.page === 'detail') main.innerHTML = detailView();
   else main.innerHTML = recentView();
@@ -3571,6 +4245,7 @@ function renderInner(){
   renderUpdateBadge();
   // RC36：工程检查器「相关产出」—— 跨项目场景（最近改动等）按需懒加载该项目详情，加载完成后自动重绘
   maybeEnsureProjectOutputs();
+  setupRecentOutputThumbs();
 
   if (S.focusSetQ) {
     var se = document.getElementById('set-search');
@@ -3665,6 +4340,11 @@ async function loadState(opts){
     return;
   }
   S.state = res.state;
+  // RC39 Step 4：全部项目默认卡片模式；最近改动页视图（最近改动 / 最近产出）跟随配置恢复。
+  S.wallMode = (S.state.config && S.state.config.wallMode) === 'list' ? 'list' : 'cards';
+  S.recentView = (S.state.config && S.state.config.recentView) === 'outputs' ? 'outputs' : 'changes';
+  // RC39：启动自动同步结果若早于 getState 返回，确保插件状态仍显示最新。
+  if (S.pluginAutoSync && S.pluginAutoSync.state) S.state.plugins = S.pluginAutoSync.state;
   if (S.state.ui && Number.isFinite(Number(S.state.ui.inspectorWidth))) {
     S.inspW = Math.max(320, Math.min(560, Number(S.state.ui.inspectorWidth) || 380));
   }
@@ -3717,7 +4397,9 @@ async function loadState(opts){
   }
   var tbVer = document.getElementById('tb-ver');
   if (tbVer) tbVer.textContent = 'v' + S.state.version;
+  if (S.page === 'recent' && S.recentView === 'outputs' && !S.recentOutputs.loaded) S.recentOutputs.loading = true;
   render();
+  if (S.page === 'recent' && S.recentView === 'outputs') loadRecentOutputs(false);
   // 本机软件图标异步读取；只影响设置 → 软件与插件页，不阻塞主界面。
   loadSoftwareIcons(false);
 }
@@ -3735,8 +4417,64 @@ async function refreshDetailSilent(){
   // 结果属于已经离开的项目：丢弃，避免覆盖当前详情。
   if (S.detailPath !== path0) return;
   if (res && res.ok && res.detail) {
-    S.detail = res.detail;
+    S.detail = adoptProjectDetail(res.detail);
     rememberProjectOutputs(S.detail.path, S.detail.outputs || []);
+  }
+}
+
+/* RC39 P0：详情结构统计异步补算结果（主进程 detail:structure 推送）
+   - 首屏详情响应只带轻量结构（未缓存目录 status='pending'，count/size=null），
+     后台算完后按 seq 合并；seq 防止较旧的详情响应覆盖较新的推送。
+   - 当前正在看结构页签时重绘行；其它视图列头 / 页签口径（dirsPresent/dirsTotal）首屏已准确，无需重绘。 */
+function applyDetailStructurePayload(detail, payload){
+  if (!detail || !payload || !Array.isArray(payload.structure)) return false;
+  var seq = Number(payload.seq) || 0;
+  var curSeq = Number(detail.structureSeq) || 0;
+  if (seq && curSeq && seq < curSeq) return false;
+  detail.structure = payload.structure;
+  detail.structureSeq = Math.max(curSeq, seq);
+  detail.structurePending = !!payload.structurePending;
+  detail.stats = Object.assign({}, detail.stats || {}, {
+    dirsOk: payload.dirsOk,
+    dirsPresent: payload.dirsPresent,
+    dirsTotal: payload.dirsTotal,
+    dirsMissing: payload.dirsMissing
+  });
+  return true;
+}
+function adoptProjectDetail(detail){
+  if (!detail) return detail;
+  var key = normPathKey(detail.path || '');
+  var up = key && S.detailStructureUpdates ? S.detailStructureUpdates[key] : null;
+  if (up && (Number(up.seq) || 0) > (Number(detail.structureSeq) || 0)) applyDetailStructurePayload(detail, up);
+  return detail;
+}
+function onDetailStructureUpdate(payload){
+  if (!payload || !Array.isArray(payload.structure)) return;
+  var key = normPathKey(payload.projectPath || '');
+  if (!key) return;
+  S.detailStructureUpdates[key] = payload;
+  var keys = Object.keys(S.detailStructureUpdates);
+  if (keys.length > 24) {
+    for (var i = 0; i < keys.length - 24; i++) delete S.detailStructureUpdates[keys[i]];
+  }
+  var cur = S.detail;
+  var applied = false;
+  if (cur && normPathKey(cur.path || '') === key) applied = applyDetailStructurePayload(cur, payload);
+  if (!applied) return;
+  if (S.page === 'detail' && S.detailView === 'struct' && !S.obOpen && !S.detailPending) {
+    var pb = main.querySelector('.pagebody');
+    var top = pb ? pb.scrollTop : 0;
+    var activeFocusKey = '';
+    var ae = document.activeElement;
+    if (ae && main.contains(ae) && ae.dataset && ae.dataset.focusKey) activeFocusKey = ae.dataset.focusKey;
+    render();
+    var pb2 = main.querySelector('.pagebody');
+    if (pb2) pb2.scrollTop = top;
+    if (activeFocusKey) {
+      var fe = main.querySelector('[data-focus-key="' + cssEscape(activeFocusKey) + '"]');
+      if (fe) { try { fe.focus({ preventScroll: true }); } catch (e) {} }
+    }
   }
 }
 
@@ -3917,16 +4655,27 @@ async function applyExternalNotesRefresh(quiet, changedProjectPaths){
     externalRefreshPending = true;
     return;
   }
+  /* RC39 P0：窗口不可见（最小化 / 隐藏到托盘 / 被遮挡为隐藏态）时跳过本次刷新，
+     把变更路径留在队列里，待恢复可见 / 聚焦时由 scheduleExternalNotesRefresh 统一处理。 */
+  if (document.hidden) {
+    mergeExternalRefreshPaths(changedMap);
+    return;
+  }
   externalRefreshBusy = true;
   try {
     var oldSig = currentNotesSignature();
+    var oldDetail = S.detail;
     var res = await window.api.getState();
     if (!res || !res.ok || !res.state) return;
     var newState = res.state;
     var detailPath0 = S.detailPath;
     var detailKey0 = normPathKey(detailPath0 || '');
     var newDetail = null;
-    if (detailPath0) {
+    /* RC39 P0：只有当前确实在详情页且该详情已加载时才重读项目详情（含工程 / 产出 / 结构）；
+       最近改动 / 全部项目 / 设置页以及详情尚未加载时只做 getState 轻量签名检查。 */
+    var onLoadedDetail = S.page === 'detail' && !S.obOpen && !!detailPath0 && !!oldDetail &&
+      normPathKey(oldDetail.path || '') === normPathKey(detailPath0);
+    if (onLoadedDetail) {
       var dr = null;
       try { dr = await window.api.getProjectDetail(detailPath0); } catch (e) { dr = null; }
       if (S.detailPath !== detailPath0) {
@@ -3937,7 +4686,10 @@ async function applyExternalNotesRefresh(quiet, changedProjectPaths){
       }
       if (dr && dr.ok && dr.detail) newDetail = dr.detail;
     }
-    var newSig = notesSignatureFrom(newState, newDetail || (detailPath0 ? S.detail : null));
+    /* 未重读详情（或读取失败）时，newSig 必须与 oldSig 用同一份 oldDetail 基线：
+       否则等待 getState 期间 S.detail 从 null → 对象（详情刚加载完）会被误判为签名变化，
+       触发多余重绘 / 误提示「已自动同步最新备注」。 */
+    var newSig = notesSignatureFrom(newState, newDetail || oldDetail);
     var sigChanged = newSig !== oldSig;
     /* RC36 F2（修订）：外部备注 / 台账变化 → 失效「相关产出」缓存并重读；签名变化与事件路径同时出现时两者都执行：
        - 签名变化（备注 / 标记 / 当前详情产出）：全局递增数据版本 S.projOutsVer（所有项目下次显示时按需重读）；
@@ -3960,7 +4712,7 @@ async function applyExternalNotesRefresh(quiet, changedProjectPaths){
       return;
     }
     S.state = newState;
-    if (newDetail) S.detail = newDetail;
+    if (newDetail) S.detail = adoptProjectDetail(newDetail);
     S.update = newState.update || S.update;
     // 外部刷新后按最新状态重试 / 更新备注监听（设置页 / 引导 / 改名输入中不会走 render）
     syncNotesWatchers();
@@ -4071,7 +4823,7 @@ async function openProject(pid, opts){
     toast('读取项目详情失败：' + ((res && res.error) || '未知错误'), true);
     return;
   }
-  S.detail = res.detail || null;
+  S.detail = res.detail ? adoptProjectDetail(res.detail) : null;
   // RC36：刷新「相关产出」跨项目缓存，保证回到最近改动时与详情页口径一致
   if (S.detail) rememberProjectOutputs(S.detail.path, S.detail.outputs || []);
   if (onThisDetail) render();
@@ -4579,6 +5331,39 @@ async function handleOb(act){
 }
 
 /* ---------------- 插件 ---------------- */
+/* RC39 启动自动同步通知：结果从主进程推送 / 启动后主动拉取；按 runId 去重。
+   - 更新 S.state.plugins 为最新状态（设置页下次进入直接显示已是最新 / 旧版）；
+   - 轻量提示依次 toast，不打断当前操作；设置 → 软件与插件页保留同内容提示条。 */
+var pluginAutoSyncNoticeTimers = [];
+function applyPluginAutoSyncResult(result){
+  if (!result || result.skipped) return false;
+  if (S.pluginAutoSync && S.pluginAutoSync.runId && S.pluginAutoSync.runId === result.runId) return false;
+  S.pluginAutoSync = result;
+  if (result.state && S.state) S.state.plugins = result.state;
+  var notices = Array.isArray(result.notices) ? result.notices : [];
+  if (notices.length) {
+    pluginAutoSyncNoticeTimers.forEach(function(t){ clearTimeout(t); });
+    pluginAutoSyncNoticeTimers = [];
+    notices.forEach(function(n, i){
+      var show = function(){
+        if (!n || !n.text) return;
+        var isErr = n.code === 'update-failed' || n.code === 'needs-manual';
+        toast(String(n.text), isErr);
+      };
+      if (i === 0) show();
+      else pluginAutoSyncNoticeTimers.push(setTimeout(show, i * 2800));
+    });
+  }
+  if (S.page === 'settings' && S.setting === 'plugins') render();
+  return true;
+}
+async function pullPluginAutoSyncResult(){
+  if (!window.api || typeof window.api.getPluginAutoSync !== 'function') return;
+  try {
+    var r = await window.api.getPluginAutoSync();
+    if (r && r.ok && r.result) applyPluginAutoSyncResult(r.result);
+  } catch (e) {}
+}
 async function refreshPluginStatus(force){
   try {
     var r = await window.api.getPluginStatus(!!force);
@@ -4859,7 +5644,39 @@ document.addEventListener('click', async function(e){
       S.recentMark = (val === 'main' || val === 'key' || val === 'test') ? val : 'all';
       reconcileRecentSel();
     }
-    else if (type === 'wall') S.wallMode = val;
+    else if (type === 'wall') {
+      S.wallMode = val === 'list' ? 'list' : 'cards';
+      if (S.state) {
+        if (S.state.config) S.state.config.wallMode = S.wallMode;
+        S.state.wallMode = S.wallMode;
+      }
+      if (seg.dataset.focusKey) S.focusKey = seg.dataset.focusKey;
+      render();
+      try { await window.api.setWallMode(S.wallMode); } catch (e) {}
+      return;
+    }
+    else if (type === 'recentView') {
+      var rv = val === 'outputs' ? 'outputs' : 'changes';
+      S.recentView = rv;
+      resetRecentOutShown();
+      if (S.state) {
+        if (S.state.config) S.state.config.recentView = rv;
+        S.state.recentView = rv;
+      }
+      if (rv === 'outputs' && !S.recentOutputs.loaded) S.recentOutputs.loading = true;
+      if (seg.dataset.focusKey) S.focusKey = seg.dataset.focusKey;
+      render();
+      try { await window.api.setRecentView(rv); } catch (e) {}
+      if (rv === 'outputs') loadRecentOutputs(false);
+      return;
+    }
+    else if (type === 'recentOutType') {
+      S.recentOutType = (val === 'video' || val === 'image' || val === 'audio' || val === 'sequence' || val === 'other') ? val : 'all';
+      resetRecentOutShown();
+      if (seg.dataset.focusKey) S.focusKey = seg.dataset.focusKey;
+      render();
+      return;
+    }
     else if (type === 'group') { await setWallGroup(val); return; }
     if (seg.dataset.focusKey) S.focusKey = seg.dataset.focusKey;
     render();
@@ -4950,7 +5767,12 @@ document.addEventListener('click', async function(e){
     if (a === 'ui-reset-confirm') { await resetUiSettings(); return; }
     if (a === 'insp-drag') { return; }
     if (a === 'goto-all') { S.page = 'all'; S.detail = null; render(); return; }
-    if (a === 'rescan') { await loadState({ keepOnboarding:true }); toast('已重新扫描'); return; }
+    if (a === 'rescan') {
+      await loadState({ keepOnboarding:true });
+      if (S.page === 'recent' && S.recentView === 'outputs') await loadRecentOutputs(true);
+      toast('已重新扫描');
+      return;
+    }
     if (a === 'choose-root') { await chooseProjectsRoot(); return; }
     if (a === 'reveal-config') { await window.api.revealConfig(); return; }
     if (a === 'load-demo') { await settingsLoadDemo(false); return; }
@@ -4961,6 +5783,61 @@ document.addEventListener('click', async function(e){
     if (a === 'recent-mark-all') { S.recentMark = 'all'; reconcileRecentSel(); S.focusKey = ['recent-empty-mark-all', 'recent-mark-all']; render(); return; }
     if (a === 'recent-filters-clear') {
       S.recentMark = 'all'; S.kind = 'all'; S.onlyActive = false; S.query.recent = ''; reconcileRecentSel(); S.focusKey = ['recent-empty-filters-clear', 'recent-kind-all']; render(); return;
+    }
+    if (a === 'recent-outs-retry') { await loadRecentOutputs(true); return; }
+    if (a === 'recent-out-focus-current') {
+      var wasFocusOn = !!S.recentOutFocus;
+      var prevFocusId = currentFocusProjectId();
+      if (window.api && typeof window.api.getFocusProject === 'function') {
+        try {
+          var fpr = await window.api.getFocusProject();
+          if (fpr && fpr.ok && S.state) S.state.focusProject = fpr.focusProject || null;
+        } catch (e) {}
+      }
+      var nextFocusId = currentFocusProjectId();
+      if (!nextFocusId) {
+        if (wasFocusOn) { S.recentOutFocus = false; resetRecentOutShown(); reconcileRecentOutSel(); render(); }
+        toast('未确定当前项目，无法聚焦', true);
+        return;
+      }
+      if (wasFocusOn && prevFocusId && nextFocusId !== prevFocusId) {
+        // 已在聚焦态但当前打开工程已切到别的项目：跟随切到新项目，而不是误关聚焦
+        resetRecentOutShown();
+        reconcileRecentOutSel();
+        S.focusKey = 'recent-out-focus-current';
+        render();
+        return;
+      }
+      S.recentOutFocus = !wasFocusOn;
+      resetRecentOutShown();
+      reconcileRecentOutSel();
+      S.focusKey = 'recent-out-focus-current';
+      render();
+      return;
+    }
+    if (a === 'recent-out-focus-clear') {
+      S.recentOutFocus = false;
+      resetRecentOutShown();
+      reconcileRecentOutSel();
+      S.focusKey = 'recent-out-focus-current';
+      render();
+      return;
+    }
+    if (a === 'recent-outs-clear') {
+      S.recentOutType = 'all'; S.query.out = ''; resetRecentOutShown(); S.focusKey = 'recent-out-type-all'; render(); return;
+    }
+    if (a === 'recent-outs-more') {
+      S.recentOutShown = recentOutShownLimit() + RECENT_OUTS_PAGE_SIZE;
+      S.focusKey = 'recent-outs-more';
+      render();
+      return;
+    }
+    if (a === 'open-recent-output') { await openRecentOutputAction(act, false); return; }
+    if (a === 'open-recent-output-folder') { await openRecentOutputAction(act, true); return; }
+    if (a === 'jump-recent-output') {
+      if (!act.dataset.rproj) { toast('找不到所属项目', true); return; }
+      await openRelatedOutput(act.dataset.rproj, act.dataset.outKey || '', act.dataset.outFull || '');
+      return;
     }
     if (a === 'detail-filters-clear') { detailFiltersClear(); S.focusKey = ['detail-empty-filters-clear', 'detail-kind-all']; render(); return; }
     if (a === 'open-file') { openFile(act.dataset.key); return; }
@@ -4987,7 +5864,19 @@ document.addEventListener('click', async function(e){
       return;
     }
     if (a === 'show-in-folder') {
-      var sfr = await window.api.showInFolder(act.dataset.path);
+      var sfr;
+      if (act.dataset.outFolder === '1' && window.api && typeof window.api.openOutputFolder === 'function') {
+        sfr = await window.api.openOutputFolder({
+          projectPath: act.dataset.projectPath || '',
+          fullPath: act.dataset.path || '',
+          relPath: act.dataset.relPath || '',
+          kind: act.dataset.kind || 'file',
+          first: act.dataset.first || '',
+          prefix: act.dataset.prefix || ''
+        });
+      } else {
+        sfr = await window.api.showInFolder(act.dataset.path);
+      }
       if (!sfr || !sfr.ok) toast('定位失败：' + ((sfr && sfr.error) || '未知错误'), true);
       return;
     }
@@ -5023,6 +5912,7 @@ document.addEventListener('click', async function(e){
       return;
     }
     if (a === 'close-out-insp') { S.outSel = null; S.linkPicker = null; render(); return; }
+    if (a === 'close-recent-out-insp') { S.recentOutSel = null; render(); return; }
     if (a === 'go-about') { openSettings('about'); return; }
     if (a === 'save-defaults') { await saveDefaultsFromUi(); return; }
     if (a === 'defaults-open') { openDefaultsModal(); return; }
@@ -5049,6 +5939,16 @@ document.addEventListener('click', async function(e){
     return;
   }
 
+  /* RC39 反馈 E：最近产出行单击选中并在右侧打开产出详情（不跳项目详情）；行内按钮仍交给各自处理器。 */
+  var outRow = e.target.closest('.recent-out-row[data-out-key]');
+  if (outRow) {
+    if (e.target.closest('button, a, input, select, textarea, [role="button"], [data-act], [data-seg]')) return;
+    if (S.page !== 'recent' || S.recentView !== 'outputs') return;
+    S.recentOutSel = outRow.dataset.outKey || null;
+    render();
+    return;
+  }
+
   var row = e.target.closest('.rrow[data-key], .erow[data-key], .orow[data-key]');
   if (row) {
     if (row.classList.contains('orow')) {
@@ -5070,6 +5970,18 @@ document.addEventListener('click', async function(e){
 
 document.addEventListener('dblclick', async function(e){
   if (S.obOpen) return;
+  var outRowDbl = e.target.closest('.recent-out-row[data-out-key]');
+  if (outRowDbl) {
+    if (e.target.closest('button, a, input, select, textarea, [role="button"], [data-act]')) return;
+    var orr = recentOutputRowByKey(outRowDbl.dataset.outKey || '');
+    if (!orr || orr.missing || orr.exists === false) return;
+    var ro = await window.api.openRecentOutput({
+      projectPath: orr.projPath || '', fullPath: orr.fullPath || '', relPath: orr.relPath || '',
+      kind: orr.kind || 'file', first: orr.first || ''
+    });
+    if (!ro || !ro.ok) toast('打开文件失败：' + ((ro && ro.error) || '未知错误'), true);
+    return;
+  }
   var orow = e.target.closest('.orow[data-key]');
   if (orow && orow.dataset.key) {
     var lo = outputByKey(orow.dataset.key);
@@ -5134,6 +6046,7 @@ document.addEventListener('input', function(e){
     S.focusQ = q.dataset.q;
     if (q.dataset.q === 'detail') { reconcileDetailSel(); reconcileOutSel(); }
     else if (q.dataset.q === 'recent') reconcileRecentSel();
+    else if (q.dataset.q === 'out') resetRecentOutShown();
     render();
     return;
   }
@@ -5350,6 +6263,9 @@ document.addEventListener('keydown', function(e){
   if (e.key === 'Escape') {
     if (S.page === 'settings') { settingsBack(); return; }
     if (S.page === 'detail') { S.detailSel = null; S.outSel = null; }
+    else if (S.page === 'recent' && S.recentView === 'outputs') {
+      if (S.recentOutSel) S.recentOutSel = null; else return;
+    }
     else if (S.page === 'recent') S.selected = null;
     else return;
     render();
@@ -5383,7 +6299,7 @@ document.addEventListener('keydown', function(e){
     return;
   }
 
-  if (S.page === 'recent' || S.page === 'detail') {
+  if ((S.page === 'recent' && S.recentView !== 'outputs') || S.page === 'detail') {
     var list, cur;
     if (S.page === 'recent') { list = visibleRecent(); cur = S.selected; }
     else { var p = S.detail; list = p ? filteredEngs(p) : []; cur = S.detailSel; }
@@ -5471,6 +6387,11 @@ if (window.api && typeof window.api.onPluginProgress === 'function') {
     S.pluginProgress = p || null;
     if (S.page === 'settings') render();
   });
+}
+if (window.api && typeof window.api.onPluginAutoSync === 'function') {
+  try {
+    window.api.onPluginAutoSync(function(result){ applyPluginAutoSyncResult(result); });
+  } catch (e) {}
 }
 
 /* =====================================================================
@@ -5630,6 +6551,10 @@ window.__pst = {
   wallGroupCount: function(){ return document.querySelectorAll('.page[data-page="all"] .wall-group').length; },
   wallGroupTitles: function(){ return Array.prototype.map.call(document.querySelectorAll('.page[data-page="all"] .gh-t'), function(n){ return n.textContent; }); },
   wallGroup: function(){ return S.wallGroup; },
+  wallMode: function(){ return S.wallMode; },
+  wallModeSaved: function(){ return S.state ? ((S.state.config && S.state.config.wallMode) || S.state.wallMode || '') : ''; },
+  recentViewMode: function(){ return S.recentView; },
+  recentViewSaved: function(){ return S.state ? ((S.state.config && S.state.config.recentView) || S.state.recentView || '') : ''; },
   wallCollapsed: function(){ return S.wallCollapsed.slice(); },
   wallCollapsedSaved: function(){ return S.state && S.state.ui && Array.isArray(S.state.ui.wallCollapsedMonths) ? S.state.ui.wallCollapsedMonths.slice() : []; },
   wallGroupSaved: function(){ return S.state && S.state.ui ? S.state.ui.timeGroup : ''; },
@@ -6360,6 +7285,8 @@ window.__pst = {
   renamingKey: function(){ return S.renaming; },
   pluginIdle: function(){ return !S.pluginBusy; },
   pluginResults: function(){ return S.pluginResults; },
+  pluginAutoSync: function(){ return S.pluginAutoSync; },
+  applyPluginAutoSync: function(result){ return applyPluginAutoSyncResult(result); },
   pluginMap: function(){
     var out = {};
     var gs = (S.state && S.state.plugins && S.state.plugins.groups) || [];
@@ -6820,6 +7747,184 @@ window.__pst = {
       groupCount: page.querySelectorAll('.grp').length
     };
   },
+  /* RC39 Step 4：最近产出视图数据 / DOM 审计钩子。 */
+  recentOutputsInfo: function(){
+    var o = S.recentOutputs || {};
+    var visRows = recentOutputsVisible();
+    var shownCount = Math.min(visRows.length, recentOutShownLimit());
+    return {
+      count: (o.rows || []).length, loading: !!o.loading, loaded: !!o.loaded, partial: !!o.partial, scanning: !!o.scanning,
+      generatedAt: o.generatedAt || 0, seq: o.seq || 0, error: o.error || '',
+      total: o.total || (o.rows || []).length, capped: !!o.capped, projectCapped: !!o.projectCapped, globalCapped: !!o.globalCapped,
+      perProjectLimit: o.perProjectLimit || 0, globalLimit: o.globalLimit || 0,
+      renderedCount: shownCount, pageSize: RECENT_OUTS_PAGE_SIZE, hasMore: visRows.length > shownCount,
+      activeType: S.recentOutType || 'all', query: S.query.out || '',
+      visibleCount: visRows.length,
+      focusActive: recentOutputFocusActive(), focusToggle: !!S.recentOutFocus,
+      focusId: currentFocusProjectId(), focusName: (currentFocusProject() || {}).name || '',
+      selectedKey: S.recentOutSel || '',
+      counts: recentOutCounts(),
+      rows: (o.rows || []).map(function(r){
+        return { key:r.key || '', outputKey:r.outputKey || '', fileName:r.fileName || '', fullPath:r.fullPath || '', relPath:r.relPath || '',
+          relDir:r.relDir || '', ext:r.ext || '', category:r.category || '',
+          kind:r.kind || 'file', typeKey:r.typeKey || '', typeLabel:r.typeLabel || '', projId:r.projId || '', projName:r.projName || '',
+          projPath:r.projPath || '', mtimeMs:r.mtimeMs || 0, missing:!!r.missing, exists:r.exists !== false,
+          external:!!r.external, outsideProject:!!r.outsideProject, status:r.status || '', statusLabel:outStatusBadgeLabel(r),
+          sourceLabel:r.sourceLabel || '', hasSource:!!r.hasSource, actionLabel:r.actionLabel || '', linkedBy:r.linkedBy || '',
+          host:r.host || '', first:r.first || '', last:r.last || '', prefix:r.prefix || '',
+          firstMtimeMs:Number(r.firstMtimeMs) || 0, firstSize:Number(r.firstSize) || 0,
+          frameCount:Number(r.frameCount) || 0, sizeLabel:r.sizeLabel || '', note:r.note || '' };
+      })
+    };
+  },
+  recentThumbsInfo: function(){
+    var nodes = document.querySelectorAll('[data-thumb-sig]');
+    var domLoaded = 0, domFailed = 0;
+    for (var i = 0; i < nodes.length; i++){
+      if (nodes[i].classList.contains('is-loaded')) domLoaded++;
+      else if (nodes[i].classList.contains('is-failed')) domFailed++;
+    }
+    var memOk = 0, memFail = 0, memLoading = 0;
+    var keys = Object.keys(outThumbMem);
+    keys.forEach(function(k){
+      var st = outThumbMem[k];
+      if (!st) return;
+      if (st.status === 'ok') memOk++;
+      else if (st.status === 'fail') memFail++;
+      else if (st.status === 'loading') memLoading++;
+    });
+    return {
+      requests: outThumbStats.requests, active: outThumbActive, maxActive: outThumbStats.maxActive, queue: outThumbQueue.length,
+      domNodes: nodes.length, domLoaded: domLoaded, domFailed: domFailed,
+      memTotal: keys.length, memOk: memOk, memFail: memFail, memLoading: memLoading,
+      memChars: outThumbMemChars, memMaxChars: OUT_THUMB_MEM_MAX_CHARS
+    };
+  },
+  recentOutputsDom: function(){
+    var page = document.querySelector('.page[data-page="recent"]');
+    if (!page) return null;
+    var viewBtns = Array.prototype.map.call(page.querySelectorAll('.viewswitch [data-seg="recentView"]'), function(b){
+      var r = b.getBoundingClientRect();
+      return { val:b.dataset.val || '', pressed:b.getAttribute('aria-pressed') === 'true', text:b.textContent.replace(/\s+/g, ' ').trim(),
+        focusKey:b.dataset.focusKey || '', w:Math.round(r.width), h:Math.round(r.height), top:Math.round(r.top), left:Math.round(r.left), right:Math.round(r.right) };
+    });
+    var typeBtns = Array.prototype.map.call(page.querySelectorAll('.recent-outputs-toolbar [data-seg="recentOutType"]'), function(b){
+      return { val:b.dataset.val || '', pressed:b.getAttribute('aria-pressed') === 'true', text:b.textContent.replace(/\s+/g, ' ').trim(), focusKey:b.dataset.focusKey || '' };
+    });
+    var rows = Array.prototype.map.call(page.querySelectorAll('.recent-out-row'), function(el){
+      var r = el.getBoundingClientRect();
+      var gh = el.querySelector('.rout-proj');
+      var icEl = el.querySelector('.rout-ic');
+      var ics = icEl ? getComputedStyle(icEl) : null;
+      return { key:el.dataset.outKey || '', proj:el.dataset.proj || (gh ? (gh.dataset.proj || '') : ''), hasRowDataProj:el.hasAttribute('data-proj'),
+        selected:el.classList.contains('is-selected'), ariaSelected:el.getAttribute('aria-selected') || '',
+        cls:String(el.className || ''),
+        name:(el.querySelector('.rout-name') || {}).textContent || '', time:(el.querySelector('.rout-time') || {}).textContent || '',
+        tags:Array.prototype.map.call(el.querySelectorAll('.rout-tag'), function(t){ return { text:t.textContent.replace(/\s+/g, ' ').trim(), cls:String(t.className || '') }; }),
+        projText:gh ? gh.textContent.replace(/\s+/g, ' ').trim() : '',
+        srcs:Array.prototype.map.call(el.querySelectorAll('.rout-src'), function(t){ return t.textContent.replace(/\s+/g, ' ').trim(); }),
+        sub:(el.querySelector('.rout-sub') || {}).textContent || '',
+        ic: icEl ? { cls:String(icEl.className || ''), bg:ics.backgroundColor, color:ics.color, border:ics.borderColor,
+          pathCount:icEl.querySelectorAll('path, circle, rect').length, svg:icEl.innerHTML, opacity:ics.opacity } : null,
+        thumb: (function(){
+          var th = el.querySelector('.rout-thumb');
+          if (!th) return null;
+          var im = th.querySelector('img.rout-thumb-img');
+          var tr = th.getBoundingClientRect();
+          var ts = getComputedStyle(th);
+          return { sig: th.dataset.thumbSig || '', loaded: th.classList.contains('is-loaded'), failed: th.classList.contains('is-failed'),
+            hasImg: !!im, imgSrc: im ? String(im.getAttribute('src') || '').slice(0, 32) : '', imgLen: im ? String(im.getAttribute('src') || '').length : 0,
+            w: Math.round(tr.width), h: Math.round(tr.height), radius: ts.borderRadius, bg: ts.backgroundColor,
+            imgW: im ? Math.round(im.getBoundingClientRect().width) : 0, imgH: im ? Math.round(im.getBoundingClientRect().height) : 0 };
+        })(),
+        acts:Array.prototype.map.call(el.querySelectorAll('.rout-acts button[data-act]'), function(b){
+          return { act:b.dataset.act || '', text:b.textContent.replace(/\s+/g, ' ').trim(), disabled:!!b.disabled, focusKey:b.dataset.focusKey || '' };
+        }),
+        bg:getComputedStyle(el).backgroundColor,
+        visible: r.width > 0 && r.height > 0, w:Math.round(r.width), h:Math.round(r.height) };
+    });
+    var fEl = page.querySelector('.recent-outputs-toolbar [data-act="recent-out-focus-current"]');
+    var focusInfo = fEl ? {
+      exists: true, disabled: !!fEl.disabled, pressed: fEl.getAttribute('aria-pressed') === 'true',
+      checked: (fEl.querySelector('.sw') || {}).getAttribute ? fEl.querySelector('.sw').getAttribute('aria-checked') === 'true' : false,
+      text: fEl.textContent.replace(/\s+/g, ' ').trim(), title: fEl.title || '',
+      proj: (fEl.querySelector('.rout-focus-proj') || {}).textContent || '',
+      on: fEl.classList.contains('is-on'), focusKey: fEl.dataset.focusKey || ''
+    } : { exists: false };
+    var inspEl = page.querySelector('#inspector[data-insp-kind="recent-output"]');
+    var inspInfo = null;
+    if (inspEl) {
+      var kv = {};
+      Array.prototype.forEach.call(inspEl.querySelectorAll('dl.kv'), function(dl){
+        var kids = dl.children;
+        for (var ki = 0; ki + 1 < kids.length; ki += 2) {
+          if (kids[ki].tagName === 'DT' && kids[ki + 1].tagName === 'DD') kv[kids[ki].textContent.trim()] = kids[ki + 1].textContent.replace(/\s+/g, ' ').trim();
+        }
+      });
+      inspInfo = {
+        present: true, kind: inspEl.dataset.inspKind || '',
+        title: (inspEl.querySelector('.insp-title') || {}).textContent || '',
+        eyebrow: (inspEl.querySelector('.insp-eyebrow') || {}).textContent.replace(/\s+/g, ' ').trim() || '',
+        typeLine: (inspEl.querySelector('.insp-type') || {}).textContent.replace(/\s+/g, ' ').trim() || '',
+        projId: inspEl.querySelector('.insp-proj') ? (inspEl.querySelector('.insp-proj').dataset.proj || '') : '',
+        projText: inspEl.querySelector('.insp-proj') ? inspEl.querySelector('.insp-proj').textContent.replace(/\s+/g, ' ').trim() : '',
+        acts: Array.prototype.map.call(inspEl.querySelectorAll('.acts button[data-act]'), function(b){
+          return { act:b.dataset.act || '', text:b.textContent.replace(/\s+/g, ' ').trim(), disabled:!!b.disabled, focusKey:b.dataset.focusKey || '',
+            rproj:b.dataset.rproj || '', outKey:b.dataset.outKey || '', outFull:b.dataset.outFull || '', ariaLabel:b.getAttribute('aria-label') || '' };
+        }),
+        kv: kv,
+        preview: (function(){
+          var pv = inspEl.querySelector('.rout-preview');
+          if (!pv) return null;
+          var im = pv.querySelector('img.rout-thumb-img');
+          var pr = pv.getBoundingClientRect();
+          return { sig: pv.dataset.thumbSig || '', loaded: pv.classList.contains('is-loaded'), failed: pv.classList.contains('is-failed'),
+            hasImg: !!im, imgSrc: im ? String(im.getAttribute('src') || '').slice(0, 32) : '', imgLen: im ? String(im.getAttribute('src') || '').length : 0,
+            w: Math.round(pr.width), h: Math.round(pr.height) };
+        })(),
+        path: (inspEl.querySelector('.pathbox span') || {}).textContent || '',
+        note: (inspEl.querySelector('.rout-insp-note') || {}).textContent || '',
+        noteEmpty: !!inspEl.querySelector('[data-insp-sec="note"] .ro-empty'),
+        sections: Array.prototype.map.call(inspEl.querySelectorAll('[data-insp-sec]'), function(s){ return s.dataset.inspSec || ''; }),
+        closeBtn: !!inspEl.querySelector('[data-act="close-recent-out-insp"]'),
+        rect: (function(){ var ir = inspEl.getBoundingClientRect(); return { w:Math.round(ir.width), h:Math.round(ir.height), left:Math.round(ir.left), top:Math.round(ir.top) }; })()
+      };
+    }
+    var groups = Array.prototype.map.call(page.querySelectorAll('.grp'), function(sec){
+      var fh = sec.querySelector('.gh-fold');
+      return { key:sec.dataset.group || '', title:(sec.querySelector('.gh-t') || {}).textContent || '',
+        count:(sec.querySelector('.gh-count') || {}).textContent || '',
+        collapsed:sec.classList.contains('is-collapsed'), rows:sec.querySelectorAll('.recent-out-row').length,
+        ariaExpanded:fh ? fh.getAttribute('aria-expanded') : null };
+    });
+    var sc = page.querySelector('.scroll');
+    var emptyEl = page.querySelector('.empty-state');
+    var tb = page.querySelector('.recent-outputs-toolbar');
+    var sw = page.querySelector('.viewswitch-row');
+    var swr = sw ? sw.getBoundingClientRect() : null;
+    var ph = page.querySelector('.pagehead');
+    var phr = ph ? ph.getBoundingClientRect() : null;
+    return {
+      present:true, viewSwitch:viewBtns, typeBtns:typeBtns, rows:rows, groups:groups,
+      rowCount:rows.length, groupCount:groups.length,
+      title:(page.querySelector('.ph-title') || {}).textContent || '',
+      viewSwitchCentered: swr && phr ? Math.abs((swr.left + swr.right) / 2 - (phr.left + phr.right) / 2) <= 2 : false,
+      toolbarOverflow: tb ? tb.scrollWidth > tb.clientWidth + 1 : null,
+      toolbarText: tb ? tb.textContent.replace(/\s+/g, ' ').trim() : '',
+      searchValue: (page.querySelector('[data-q="out"]') || {}).value || '',
+      scrollTop: sc ? Math.round(sc.scrollTop) : 0,
+      loading: !!page.querySelector('.rout-loading'),
+      emptyTitle: emptyEl && emptyEl.querySelector('.empty-title') ? emptyEl.querySelector('.empty-title').textContent.trim() : '',
+      emptyDesc: emptyEl && emptyEl.querySelector('.empty-desc') ? emptyEl.querySelector('.empty-desc').textContent.trim() : '',
+      emptyActions: Array.prototype.map.call(page.querySelectorAll('.empty-state .empty-actions button'), function(b){ return b.textContent.replace(/\s+/g, ' ').trim(); }),
+      streamEnd: (page.querySelector('.stream-end') || {}).textContent || '',
+      groupControlCount: page.querySelectorAll('.pagehead .grpctl, .toolbar .grpctl').length,
+      focus: focusInfo,
+      inspector: inspInfo,
+      inspectorVisible: !!inspEl
+    };
+  },
+  async loadRecentOutputs(force){ await loadRecentOutputs(!!force); return true; },
   /* RC30：详情工程筛选（类型 + 标记 + 搜索）审计钩子。 */
   detailMarkFilterInfo: function(){
     var page = document.querySelector('.page-detail');
@@ -7303,7 +8408,10 @@ window.__pst = {
       if (spec.page === 'settings' && S.page !== 'settings') S.returnPage = S.page;
       S.page = spec.page;
     }
-    if ('wallMode' in spec) S.wallMode = spec.wallMode;
+    if ('wallMode' in spec) S.wallMode = spec.wallMode === 'list' ? 'list' : 'cards';
+    if ('recentView' in spec) S.recentView = spec.recentView === 'outputs' ? 'outputs' : 'changes';
+    if ('recentOutType' in spec) S.recentOutType = spec.recentOutType || 'all';
+    if ('recentOutQuery' in spec) S.query.out = spec.recentOutQuery || '';
     if ('navLayout' in spec) S.ui.navLayout = spec.navLayout === 'side' ? 'side' : 'top';
     if ('wallGroup' in spec) {
       S.wallGroup = spec.wallGroup === 'month' ? 'month' : 'time';
@@ -7334,7 +8442,7 @@ window.__pst = {
       S.detailId = p ? p.id : null;
       S.detailPath = spec.detailPath;
       var r = await window.api.getProjectDetail(spec.detailPath);
-      if (r && r.ok) S.detail = r.detail;
+      if (r && r.ok) S.detail = adoptProjectDetail(r.detail);
       else S.detail = null;
       S.outSel = null;
       S.detailMark = 'all';
@@ -7360,7 +8468,8 @@ window.__pst = {
     if ('onlyActive' in spec) S.onlyActive = !!spec.onlyActive;
     if (spec.page === 'settings' || 'settingsSection' in spec || 'setQ' in spec) S.settingsForceTop = true;
     render();
-    await new Promise(function(res){ requestAnimationFrame(function(){ requestAnimationFrame(res); }); });
+    // 测试钩子：窗口被遮挡时 rAF 可能不触发，用超时兜底避免回归脚本永久等待
+    await new Promise(function(res){ var done=false; function fin(){ if(done) return; done=true; res(); } try { requestAnimationFrame(function(){ requestAnimationFrame(fin); }); } catch(e){} setTimeout(fin, 80); });
   }
 };
 
@@ -7469,6 +8578,11 @@ if (window.api && typeof window.api.onNotesChanged === 'function') {
     });
   } catch (e) {}
 }
+if (window.api && typeof window.api.onDetailStructure === 'function') {
+  try {
+    window.api.onDetailStructure(function(payload){ onDetailStructureUpdate(payload); });
+  } catch (e) {}
+}
 if (window.api && typeof window.api.onQuicknoteNavigate === 'function') {
   try {
     window.api.onQuicknoteNavigate(function(payload){
@@ -7481,14 +8595,36 @@ if (window.api && typeof window.api.onActiveChanged === 'function') {
     window.api.onActiveChanged(function(payload){ applyActiveChangedFromQuicknote(payload); });
   } catch (e) {}
 }
+if (window.api && typeof window.api.onRecentOutputsUpdated === 'function') {
+  try {
+    window.api.onRecentOutputsUpdated(function(payload){
+      if (!payload || !payload.ok || !S.state) return;
+      var curRoot = String(S.state.root || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+      var pushRoot = String(payload.root || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+      if (curRoot && pushRoot && curRoot !== pushRoot) return;
+      applyRecentOutputsPayload(payload, true);
+    });
+  } catch (e) {}
+}
 window.addEventListener('focus', function(){
-  if (S.state) scheduleExternalNotesRefresh();
+  if (S.state) {
+    scheduleExternalNotesRefresh();
+    refreshFocusProjectFromMain().catch(function(){});
+    syncRecentOutputsWatch();
+    if (S.page === 'recent' && S.recentView === 'outputs') loadRecentOutputs(false);
+  }
 });
 document.addEventListener('visibilitychange', function(){
-  if (!document.hidden && S.state) scheduleExternalNotesRefresh();
+  syncRecentOutputsWatch();
+  if (!document.hidden && S.state) {
+    scheduleExternalNotesRefresh();
+    refreshFocusProjectFromMain().catch(function(){});
+    if (S.page === 'recent' && S.recentView === 'outputs') loadRecentOutputs(false);
+  }
 });
 
 /* =====================================================================
    启动
    ===================================================================== */
 loadState();
+pullPluginAutoSyncResult();

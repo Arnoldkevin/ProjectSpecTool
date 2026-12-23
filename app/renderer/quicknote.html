@@ -43,7 +43,7 @@
   <section class="qn-panel" id="qn-panel" role="dialog" aria-label="当前工程速记面板" hidden>
     <header class="qn-head">
       <div class="qn-head-main">
-        <div class="qn-eyebrow">当前激活项目</div>
+        <div class="qn-eyebrow" id="qn-eyebrow">当前激活项目</div>
         <div class="qn-title-row">
           <span class="qn-proj-name" id="qn-proj-name">未激活项目</span>
           <span class="qn-proj-id" id="qn-proj-id" hidden></span>
@@ -71,10 +71,29 @@
         <span>快捷打开</span>
         <span class="qn-tab-n" id="qn-tab-open-count">0</span>
       </button>
+      <button class="qn-tab" id="qn-tab-outputs" type="button" role="tab" aria-selected="false" aria-controls="qn-tab-panel-outputs" data-tab="outputs">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.6" y="4.2" width="14.8" height="11.6" rx="2"/><path d="M8.2 7.6l4.6 2.4-4.6 2.4z" fill="currentColor" stroke="none"/></svg>
+        <span>最近产出</span>
+        <span class="qn-tab-n" id="qn-tab-outputs-count">0</span>
+      </button>
     </div>
 
     <div class="qn-inactive-hint" id="qn-inactive-hint" hidden></div>
     <div class="qn-current" id="qn-current" role="status"></div>
+    <div class="qn-docs" id="qn-docs" hidden>
+      <div class="qn-doc-chips" id="qn-doc-chips"></div>
+      <button class="qn-follow-btn is-on" id="qn-follow-btn" type="button" data-qn-act="follow-focus" aria-pressed="true" title="跟随宿主活动/最近心跳工程">跟随活动</button>
+    </div>
+    <div class="qn-focus-acts" id="qn-focus-acts" hidden>
+      <button class="qn-btn qn-xs" id="qn-act-focus-folder" type="button" data-qn-act="focus-folder" title="打开当前聚焦工程所在文件夹">工程目录</button>
+      <button class="qn-btn qn-xs" id="qn-act-project-folder" type="button" data-qn-act="project-folder" title="打开当前聚焦项目目录">项目目录</button>
+      <button class="qn-btn qn-xs" id="qn-act-project-detail" type="button" data-qn-act="project-detail" title="在主窗口打开当前聚焦项目详情">项目详情</button>
+    </div>
+    <div class="qn-outside-notice" id="qn-outside-notice" role="status" hidden>
+      <span class="qn-outside-text" id="qn-outside-text"></span>
+      <button class="qn-btn qn-xs" id="qn-outside-folder" type="button" data-qn-act="outside-folder" title="在资源管理器中打开保存所在文件夹">打开所在文件夹</button>
+      <button class="qn-btn qn-xs" id="qn-outside-register" type="button" data-qn-act="outside-register" title="登记为受管项目（方案待确认）">登记</button>
+    </div>
 
     <div class="qn-tab-body" id="qn-tab-panel-note" role="tabpanel" aria-labelledby="qn-tab-note">
       <div class="qn-note-box" id="qn-note-box">
@@ -106,6 +125,11 @@
         <button class="qn-filter-btn" type="button" data-qn-filter="normal" aria-pressed="false" title="只看普通工程">普通 <span class="qn-filter-n" id="qn-filter-normal-count">0</span></button>
         <span class="qn-open-sort" title="按修改时间从新到旧">修改时间 ↓</span>
       </div>
+      <div class="qn-open-scope" id="qn-open-scope" role="group" aria-label="工程范围">
+        <button class="qn-scope-btn is-on" id="qn-open-focus-current" type="button" data-qn-act="open-scope-focus" aria-pressed="true" title="只显示当前聚焦项目的工程">聚焦当前项目</button>
+        <button class="qn-scope-btn" id="qn-open-focus-all" type="button" data-qn-act="open-scope-all" aria-pressed="false" title="显示所有项目的工程">全部项目</button>
+        <span class="qn-scope-proj" id="qn-open-scope-proj"></span>
+      </div>
       <div class="qn-scroll" id="qn-open-scroll">
         <div class="qn-q-list" id="qn-open-list"></div>
         <div class="qn-empty qn-open-empty" id="qn-open-empty" hidden></div>
@@ -122,6 +146,14 @@
         <button class="qn-link" id="qn-open-home" type="button" data-qn-act="open-home">打开项目主页 →</button>
         <button class="qn-link qn-link-all" id="qn-open-all" type="button" data-qn-act="open-all">全部项目 · <span id="qn-all-count">0</span></button>
       </footer>
+    </div>
+
+    <div class="qn-tab-body" id="qn-tab-panel-outputs" role="tabpanel" aria-labelledby="qn-tab-outputs" hidden>
+      <div class="qn-outputs-missing" id="qn-outputs-missing" role="status" hidden></div>
+      <div class="qn-scroll qn-outputs-scroll" id="qn-outputs-scroll">
+        <div class="qn-output-list" id="qn-output-list"></div>
+        <div class="qn-empty qn-outputs-empty" id="qn-outputs-empty" hidden></div>
+      </div>
     </div>
 
     <div class="qn-detail-view" id="qn-detail-view" hidden>

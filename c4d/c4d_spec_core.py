@@ -111,8 +111,9 @@ def load_global_config():
 
 # ------------------------------------------------------------------
 # 当前打开工程上报（供桌面端悬浮球速记面板识别「当前打开」）
-# 每宿主一个文件：current_engineering_<host>.json；写到与配置相同的目录
-# （优先 %APPDATA%\项目规范助手，v3 未装时回退旧工具目录）。
+# 新协议每实例一个文件：current_engineering_<host>.<instanceId>.json（避免同宿主多实例互相覆盖），
+# 同时写旧固定名 current_engineering_<host>.json 兼容镜像（带 instanceId，旧桌面端可读）；
+# 写到与配置相同的目录（优先 %APPDATA%\项目规范助手，v3 未装时回退旧工具目录）。
 # ------------------------------------------------------------------
 STATUS_HEARTBEAT_SEC = 8.0
 _STATUS_REPORTED = False
@@ -124,6 +125,12 @@ _STATUS_DOC_ID = ""
 _STATUS_DOC_SEQ = 0
 _STATUS_DOC_KEY = None
 _STATUS_PROJECT_PROVIDER = None
+# 多开文档：非激活文档的稳定 docId（按文档 key 缓存）与最近激活时间
+_STATUS_DOC_IDS = {}
+_STATUS_DOC_ACTIVE_AT = {}
+# 本进程实例标识 / 当前活动文档 key（activeAtMs 仅在真正切换活动文档或首次激活时更新）
+_STATUS_INSTANCE_IDS = {}
+_STATUS_LAST_ACTIVE_KEY = None
 
 
 def get_status_dir():
@@ -132,10 +139,64 @@ def get_status_dir():
 
 
 def get_status_file_path(host):
+    """旧固定名状态文件路径（兼容旧桌面端/旧插件读取）。"""
     d = get_status_dir()
     if not d:
         return ""
     return os.path.join(d, "current_engineering_%s.json" % host)
+
+
+def get_status_instance_id(host):
+    key = str(host or "")
+    inst = _STATUS_INSTANCE_IDS.get(key)
+    if not inst:
+        inst = "%s-%d-%x" % (key, os.getpid(), int(time.time() * 1000) & 0xffffffff)
+        _STATUS_INSTANCE_IDS[key] = inst
+    return inst
+
+
+def get_status_instance_file_path(host):
+    """当前宿主实例独立状态文件路径：current_engineering_<host>.<instanceId>.json。"""
+    d = get_status_dir()
+    if not d:
+        return ""
+    return os.path.join(d, "current_engineering_%s.%s.json" % (host, get_status_instance_id(host)))
+
+
+def _write_status_with_mirror(host, payload):
+    payload = dict(payload)
+    payload["instanceId"] = get_status_instance_id(host)
+    ok_instance = _write_status_payload(get_status_instance_file_path(host), payload)
+    ok_legacy = _write_status_payload(get_status_file_path(host), payload)
+    return bool(ok_instance or ok_legacy)
+
+
+def _status_file_instance_owner(path):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            obj = json.load(f)
+        if isinstance(obj, dict):
+            return str(obj.get("instanceId") or "")
+    except Exception:
+        pass
+    return ""
+
+
+def _clear_own_status_files(host):
+    """只清理本实例文件；旧固定名镜像仅当其中 instanceId 属于本实例时才删除。"""
+    own_path = get_status_instance_file_path(host)
+    try:
+        if own_path and os.path.isfile(own_path):
+            os.remove(own_path)
+    except Exception:
+        pass
+    legacy_path = get_status_file_path(host)
+    try:
+        if legacy_path and os.path.isfile(legacy_path):
+            if _status_file_instance_owner(legacy_path) == get_status_instance_id(host):
+                os.remove(legacy_path)
+    except Exception:
+        pass
 
 
 def set_status_project_provider(provider):
@@ -162,9 +223,15 @@ def _new_status_doc_id(host):
 
 
 def _reset_status_doc_identity():
-    global _STATUS_DOC_ID, _STATUS_DOC_KEY
+    global _STATUS_DOC_ID, _STATUS_DOC_KEY, _STATUS_LAST_ACTIVE_KEY
     _STATUS_DOC_ID = ""
     _STATUS_DOC_KEY = None
+    _STATUS_LAST_ACTIVE_KEY = None
+    try:
+        _STATUS_DOC_IDS.clear()
+        _STATUS_DOC_ACTIVE_AT.clear()
+    except Exception:
+        pass
 
 
 def get_status_doc_id(host, doc_key):
@@ -203,7 +270,133 @@ def _write_status_payload(path, payload):
         return False
 
 
-def report_unsaved_engineering_status(host, title="", project_path="", project_name="", doc_id=""):
+def _get_active_doc_id(host, doc_key):
+    """激活文档 docId：已知多开文档复用缓存；未保存 -> 保存沿用旧 docId（沿用原语义）。"""
+    global _STATUS_DOC_ID, _STATUS_DOC_KEY
+    cached = _STATUS_DOC_IDS.get(doc_key)
+    if cached:
+        _STATUS_DOC_ID = cached
+        _STATUS_DOC_KEY = doc_key
+        return cached
+    prev_key = _STATUS_DOC_KEY
+    prev_id = _STATUS_DOC_ID
+    doc_id = get_status_doc_id(host, doc_key)
+    if prev_key and prev_key != doc_key and doc_id == prev_id:
+        _STATUS_DOC_IDS[prev_key] = doc_id
+    _STATUS_DOC_IDS[doc_key] = doc_id
+    return doc_id
+
+
+def _status_doc_fields(doc):
+    """返回 (filePath, title, doc_key, valid)；非真实文档对象（测试桩占位）返回 valid=False。"""
+    try:
+        dp = doc.GetDocumentPath()
+        dn = doc.GetDocumentName()
+    except Exception:
+        return "", "", "", False
+    if not isinstance(dp, str) and not isinstance(dn, str):
+        return "", "", "", False
+    dp = str(dp or "")
+    dn = str(dn or "")
+    low = dn.lower()
+    fp = ""
+    if dp and dn and not low.startswith("untitled") and not dn.startswith("未标题"):
+        fp = os.path.join(dp, dn)
+    title = dn or "无标题项目"
+    doc_key = ("file:" + os.path.normpath(fp).lower()) if fp else ("unsaved:" + title.lower())
+    return fp, title, doc_key, True
+
+
+def _open_document_list():
+    """安全枚举当前 C4D 进程打开的全部文档；老宿主/测试桩无 GetFirstDocument 时返回空表。"""
+    out = []
+    try:
+        docs_mod = getattr(c4d, "documents", None)
+        get_first = getattr(docs_mod, "GetFirstDocument", None)
+        if not callable(get_first):
+            return out
+        cur = get_first()
+        seen = set()
+        steps = 0
+        while cur is not None and steps < 64:
+            steps += 1
+            ident = id(cur)
+            if ident in seen:
+                break
+            seen.add(ident)
+            out.append(cur)
+            get_next = getattr(cur, "GetNext", None)
+            if not callable(get_next):
+                get_next = getattr(cur, "GetNextDocument", None)
+            nxt = get_next() if callable(get_next) else None
+            if nxt is None or nxt is cur:
+                break
+            cur = nxt
+    except Exception:
+        pass
+    return out
+
+
+def _build_status_docs(host, active_doc, active_fp, active_title, active_key, active_id,
+                       project_path, project_name, now_ms):
+    """构造 docs 数组（按枚举顺序，当前激活文档 active:true），各文档独立 docId 稳定上报。
+    activeAtMs 只在活动文档真正切换（active_key 变化）或首次激活时更新；心跳仅刷新 updatedAtMs。"""
+    global _STATUS_LAST_ACTIVE_KEY
+    docs = []
+    seen_keys = set()
+    active_added = False
+    active_at_map = _STATUS_DOC_ACTIVE_AT
+    if _STATUS_LAST_ACTIVE_KEY != active_key or active_key not in active_at_map:
+        active_at_map[active_key] = now_ms
+        _STATUS_LAST_ACTIVE_KEY = active_key
+    active_at_ms = active_at_map.get(active_key, now_ms)
+    for cur in _open_document_list():
+        fp, title, key, valid = _status_doc_fields(cur)
+        if not valid:
+            break
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        is_active = (cur is active_doc) or (not active_added and key == active_key)
+        if is_active:
+            active_added = True
+            did = active_id
+            _STATUS_DOC_IDS[key] = did
+            pp, pn = project_path, project_name
+        else:
+            did = _STATUS_DOC_IDS.get(key)
+            if not did:
+                did = _new_status_doc_id(host)
+                _STATUS_DOC_IDS[key] = did
+            pp, pn = "", ""
+        docs.append({
+            "docId": did,
+            "filePath": fp,
+            "unsaved": not bool(fp),
+            "title": title,
+            "projectPath": pp,
+            "projectName": pn,
+            "active": bool(is_active),
+            "updatedAtMs": now_ms,
+            "activeAtMs": active_at_ms if is_active else active_at_map.get(key, 0),
+        })
+    if not active_added:
+        docs.insert(0, {
+            "docId": active_id,
+            "filePath": active_fp,
+            "unsaved": not bool(active_fp),
+            "title": active_title,
+            "projectPath": project_path,
+            "projectName": project_name,
+            "active": True,
+            "updatedAtMs": now_ms,
+            "activeAtMs": active_at_ms,
+        })
+        _STATUS_DOC_IDS[active_key] = active_id
+    return docs
+
+
+def report_unsaved_engineering_status(host, title="", project_path="", project_name="", doc_id="", extra=None):
     """写未保存新工程状态：filePath 为空、unsaved:true，保留 host/title/projectPath/projectName/docId。"""
     path = get_status_file_path(host)
     if not path:
@@ -220,7 +413,14 @@ def report_unsaved_engineering_status(host, title="", project_path="", project_n
         "updatedAt": now.strftime("%Y-%m-%d %H:%M:%S"),
         "updatedAtMs": int(time.time() * 1000),
     }
-    return _write_status_payload(path, payload)
+    if isinstance(extra, dict):
+        if extra.get("docs") is not None:
+            payload["docs"] = extra.get("docs")
+        if extra.get("activeDocId") is not None:
+            payload["activeDocId"] = extra.get("activeDocId")
+        if extra.get("activeAtMs") is not None:
+            payload["activeAtMs"] = extra.get("activeAtMs")
+    return _write_status_with_mirror(host, payload)
 
 
 def report_engineering_status(host, file_path, extra=None):
@@ -238,14 +438,11 @@ def report_engineering_status(host, file_path, extra=None):
             extra.get("projectPath", ""),
             extra.get("projectName", ""),
             extra.get("docId", ""),
+            extra=extra,
         )
     try:
         if not file_path:
-            try:
-                if os.path.isfile(path):
-                    os.remove(path)
-            except Exception:
-                pass
+            _clear_own_status_files(host)
             return True
         now = datetime.datetime.now()
         payload = {
@@ -258,7 +455,13 @@ def report_engineering_status(host, file_path, extra=None):
             "updatedAt": now.strftime("%Y-%m-%d %H:%M:%S"),
             "updatedAtMs": int(time.time() * 1000),
         }
-        return _write_status_payload(path, payload)
+        if extra.get("docs") is not None:
+            payload["docs"] = extra.get("docs")
+        if extra.get("activeDocId") is not None:
+            payload["activeDocId"] = extra.get("activeDocId")
+        if extra.get("activeAtMs") is not None:
+            payload["activeAtMs"] = extra.get("activeAtMs")
+        return _write_status_with_mirror(host, payload)
     except Exception:
         return False
 
@@ -291,26 +494,34 @@ def report_current_engineering_from_doc(doc=None, force=False):
             _STATUS_LAST_SIG = sig
             _STATUS_LAST_TS = now
             return
-        dp = doc.GetDocumentPath() or ""
-        dn = doc.GetDocumentName() or ""
-        low = dn.lower()
-        fp = ""
-        if dp and dn and not low.startswith("untitled") and not dn.startswith("未标题"):
-            fp = os.path.join(dp, dn)
-        title = dn or "无标题项目"
-        doc_key = ("file:" + os.path.normpath(fp).lower()) if fp else ("unsaved:" + title.lower())
-        doc_id = get_status_doc_id("c4d", doc_key)
+        fp, title, doc_key, _valid = _status_doc_fields(doc)
+        doc_id = _get_active_doc_id("c4d", doc_key)
         pinfo = get_status_project_info()
         proj_path = pinfo.get("path", "") or ""
         proj_name = pinfo.get("name", "") or ""
-        sig = "|".join([doc_id, doc_key, proj_path.lower(), proj_name, ("" if fp else title)])
+        # 打开文档集合变化（多开打开/关闭/切换）时立即重写，心跳仅按 8s 间隔刷新时间戳
+        open_keys = []
+        for od in _open_document_list():
+            _ofp, _otitle, _okey, _ovalid = _status_doc_fields(od)
+            if not _ovalid:
+                break
+            if _okey not in open_keys:
+                open_keys.append(_okey)
+        open_keys.sort()
+        docs_sig = ",".join(open_keys)
+        sig = "|".join([doc_id, doc_key, proj_path.lower(), proj_name, ("" if fp else title), docs_sig])
         now = time.time()
         if (not force) and _STATUS_REPORTED and _STATUS_LAST_SIG == sig and (now - _STATUS_LAST_TS) < STATUS_HEARTBEAT_SEC:
             return
+        now_ms = int(now * 1000)
+        docs = _build_status_docs("c4d", doc, fp, title, doc_key, doc_id, proj_path, proj_name, now_ms)
+        active_at_ms = _STATUS_DOC_ACTIVE_AT.get(doc_key, now_ms)
+        extra_state = {"docs": docs, "activeDocId": doc_id, "activeAtMs": active_at_ms}
         if fp:
-            report_engineering_status("c4d", fp, {"docId": doc_id, "projectPath": proj_path, "projectName": proj_name})
+            extra_state.update({"docId": doc_id, "projectPath": proj_path, "projectName": proj_name})
+            report_engineering_status("c4d", fp, extra_state)
         else:
-            report_unsaved_engineering_status("c4d", title, proj_path, proj_name, doc_id)
+            report_unsaved_engineering_status("c4d", title, proj_path, proj_name, doc_id, extra=extra_state)
         _STATUS_REPORTED = True
         _STATUS_LAST_PATH = fp
         _STATUS_LAST_SIG = sig

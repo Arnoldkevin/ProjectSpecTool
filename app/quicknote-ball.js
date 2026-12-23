@@ -43,6 +43,9 @@ function createQuickNoteController(opts) {
     ballPos: null,
     hadStoredPos: false,
     rev: 0,
+    // 聚焦模型：默认跟随当前活动/最近上报工程；点击工程胶囊后固定该工程，直到点「跟随」或工程关闭
+    focusMode: 'follow',
+    pinnedDocKey: '',
     // RC36：可观测计数（探针 / 回归断言用）
     skipTaskbarApplied: 0,
     closePrevented: 0,
@@ -88,10 +91,29 @@ function createQuickNoteController(opts) {
     } catch (e) {}
     return null;
   }
+  function currentOpenDocs() {
+    try { return statusWatcher ? statusWatcher.getOpenDocs() : []; } catch (e) { return []; }
+  }
+  function normalizeFocusForDocs(docs) {
+    if (state.focusMode !== 'pinned' || !state.pinnedDocKey) return;
+    for (var i = 0; i < (docs || []).length; i++) {
+      var d = docs[i];
+      if (d && (d.docKey === state.pinnedDocKey || core.openDocKey(d) === state.pinnedDocKey)) return;
+    }
+    // 固定的工程已关闭/心跳过期：自动回到跟随活动工程
+    state.focusMode = 'follow';
+    state.pinnedDocKey = '';
+  }
   function safeBuildBase() {
     try {
       if (typeof o.buildSnapshot === 'function') {
-        var base = o.buildSnapshot(statusWatcher ? statusWatcher.getEffective() : null);
+        var docs = currentOpenDocs();
+        normalizeFocusForDocs(docs);
+        var base = o.buildSnapshot(statusWatcher ? statusWatcher.getEffective() : null, {
+          openDocs: docs,
+          focusMode: state.focusMode,
+          pinnedDocKey: state.pinnedDocKey
+        });
         if (base && typeof base === 'object') return base;
       }
     } catch (e) {
@@ -100,7 +122,9 @@ function createQuickNoteController(opts) {
     if (state.base) return state.base;
     return {
       active: null, projects: [], totalProjects: 0, engineering: [], quickOpen: [],
-      recentNotes: [], currentOpen: { status: 'none' }, defaultTargetRelPath: '',
+      recentNotes: [], recentOutputs: [], openDocs: [], focusedDoc: null, focusedOpen: { status: 'none' },
+      focusMode: 'follow', pinnedDocKey: '', focusProject: null, contentProject: null, outsideSave: null,
+      currentOpen: { status: 'none' }, defaultTargetRelPath: '',
       appearance: { theme: 'light', accent: 'jade', fontSize: 'standard', density: 'standard', fontFamily: 'default', motion: 'standard', ballStyle: 'helper', showBall: true },
       path: '', root: ''
     };
@@ -343,6 +367,33 @@ function createQuickNoteController(opts) {
     ipcMain.handle('quicknote:dragEnd', function (e, payload) { return handleDragEnd(e, payload); });
     ipcMain.on('quicknote:dragStart', function (e, payload) { handleDragStart(e, payload); });
     ipcMain.on('quicknote:dragMove', function (e, payload) { handleDragMove(e, payload); });
+    ipcMain.handle('quicknote:focusDoc', function (_e, payload) {
+      try {
+        var key = typeof payload === 'string' ? payload : (payload && payload.docKey ? String(payload.docKey) : '');
+        if (!key) return { ok: false, error: '缺少工程标识' };
+        var docs = currentOpenDocs();
+        var found = false;
+        for (var i = 0; i < docs.length; i++) {
+          var d = docs[i];
+          if (d && ((d.docKey && d.docKey === key) || core.openDocKey(d) === key)) { found = true; break; }
+        }
+        if (!found) return { ok: false, error: '该工程已关闭或未打开' };
+        state.focusMode = 'pinned';
+        state.pinnedDocKey = key;
+        return { ok: true, state: refresh(true) };
+      } catch (e) {
+        return { ok: false, error: String(e && e.message || e) };
+      }
+    });
+    ipcMain.handle('quicknote:followFocus', function () {
+      try {
+        state.focusMode = 'follow';
+        state.pinnedDocKey = '';
+        return { ok: true, state: refresh(true) };
+      } catch (e) {
+        return { ok: false, error: String(e && e.message || e) };
+      }
+    });
   }
 
   /* ---------------- 窗口 ---------------- */
@@ -514,6 +565,9 @@ function createQuickNoteController(opts) {
       statusDir: statusWatcher ? statusWatcher.getDir() : '',
       statusTtlMs: statusWatcher ? statusWatcher.getTtlMs() : 0,
       effectiveStatus: statusWatcher ? statusWatcher.getEffective() : null,
+      openDocs: currentOpenDocs(),
+      focusMode: state.focusMode,
+      pinnedDocKey: state.pinnedDocKey,
       statusEntries: statusWatcher ? statusWatcher.getEntries() : [],
       watchingStatusDir: statusWatcher ? statusWatcher.isWatchingDir() : false,
       baseBuilt: !!state.base,
@@ -532,6 +586,8 @@ function createQuickNoteController(opts) {
     destroy: destroy,
     refresh: refresh,
     getClientState: getClientState,
+    /* RC39 反馈 G：主窗口读取悬浮球最近一次快照里的聚焦项目（不触发 refresh，避免与 buildState 递归） */
+    getBaseSnapshot: function () { return state.base || null; },
     getDebugState: getDebugState,
     getBallWindow: function () { return ballWindow && !ballWindow.isDestroyed() ? ballWindow : null; },
     getStatusWatcher: function () { return statusWatcher; },

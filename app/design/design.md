@@ -1,6 +1,6 @@
 ---
 name: ProjectSpec Workbench
-version: RC38
+version: RC43
 colors:
   background: '#F6F6F7'
   surface: '#FFFFFF'
@@ -390,3 +390,39 @@ Blender、Premiere Pro 的工程与产出整理。气质应当 **冷静、精确
 - **详情筛选行换行左对齐**：工程详情筛选栏在内容区变窄换行时，「标记」组与搜索框整行左对齐（与类型筛选行同一左边缘）；宽屏仍靠右分组，中间 1px 分隔线保留。
 - **未保存新工程状态上报与备注待迁移**：三端插件（AE / C4D / Blender）在新建未保存工程时上报状态 `{ host, unsaved: true, filePath: '', title, projectPath, projectName, docId, updatedAt }`，并按约 8 秒心跳续期；同一未保存文档在保存前保持同一 `docId`，保存成功后沿用同一 `docId` 上报已保存状态，切到另一未保存 / 已保存文档重新生成 `docId`（AE 跟随 `app.project` 引用，切换未保存工程会重新生成）。桌面端 `quicknote-core.js` 解析未保存状态（不检查 `filePath` 存在，仅受心跳 TTL 约束），`resolveCurrentOpen` 返回 `status: 'unsaved'`；悬浮球优先显示「未保存新工程：<标题>（项目）」，速记面板当前项目条显示「未保存新工程 · <标题>（项目）」并禁用工程选择，备注占位提示「保存工程后自动迁移」。未保存期间的备注写入 userData 的 `pending_unsaved_notes.json`（按 `host + docId` 归并，缺 `docId` 时回落 `host + projectPath + title`，同一文档追加合并并保留字数上限）；保存后状态携带同一 `docId` 且为已保存时，把该文档待迁移备注追加进对应工程备注（保留原备注与星标、已包含则去重、成功后移除待迁移记录；`docId` 不匹配 / 缺失不猜测迁移，记录保留在 userData）。
 - **AE / C4D / Blender 保存与渲染反馈加固**：保存工程、渲染输出入口统一异常保护；AE 未选择项目点保存时先弹窗提醒、选择项目后保存弹命名框并显示结果，取消 / 失败均有可见反馈；C4D / Blender 在忙碌或取消保存 / 渲染时给出明确状态反馈，不再静默无反应。
+
+## RC39 修复
+
+- **页签卡顿（P0）**：工程详情结构统计改为轻量快照 + 异步补算递归计数，外部刷新按需更新；详情页签切换不再被同步目录扫描阻塞。
+- **最近改动页「最近产出」视图**：最近改动页页内居中胶囊切换「最近改动 / 最近产出」并持久化 `recentView`；跨项目汇总台账 + 扫描（含音频、同目录同前缀序列帧折叠、缺失行置灰）、按时间分组折叠、类型计数筛选与搜索，支持打开文件 / 文件夹 / 跳转所属项目产出（主进程校验路径与序列首帧）；每项目 Top 100 + 全局 Top 300 截断并保留 total / capped，仅在视图激活时防抖重扫并推送（非激活记 dirty，进入时按需刷新），渲染层分页懒渲染每页 60 行 + 「显示更多」，推送 / 响应统一新旧单调校验。
+- **全部项目默认卡片**：全新用户配置默认卡片模式；手动切换列表 / 卡片写入 `wallMode` 并保持。
+- **悬浮球自动识别当前工程与多开聚焦**：插件状态追加 `docs` / `activeDocId` / `activeAtMs`（保留旧顶层字段；C4D 枚举同进程多开文档），各实例写 `current_engineering_<host>.<instanceId>.json` 并保留旧固定名镜像，监听端聚合多实例、去重镜像、TTL 清理失效实例文件；按真实 `activeAtMs` 排序与聚焦（心跳只更新 `updatedAtMs`），悬浮球聚合多宿主 / 多开工程列表，点击聚焦并跟随活动切换；新增最近产出页签与 `recent-outputs-core.js`（台账 + 扫描合并去重、缺失置灰、打开文件 / 所在文件夹、项目外标记与受控打开、台账监听即时刷新）。
+- **原生渲染输出自动关联当前工程**：AE 渲染队列轮询 `RENDERING → DONE` 绑定渲染时工程 / 未保存项目上下文（快速重渲染按输出签名识别、长序列按渲染前快照基线 / 台账序列基线识别、多输出模块与序列模板按实际帧合并、失败 / 停止不登记，台账增量尾部读取与去重）；Blender `render_complete` 同样自动关联去重，原生输出格式按 FFMPEG 映射且未知格式不默认 `.png`；C4D 完成回调不可靠暂不自动登记。
+- **插件部署免备份与启动自动同步**：部署改为同目录临时文件事务 + SHA-256 校验（成功后顺带清理本软件旧 `.bak-*` 与超过 10 分钟的崩溃遗留临时文件；主进程部署互斥；提权超时提示结果未知；`deploy-helper.ps1` 加 UTF-8 BOM 兼容 PowerShell 5.1 中文正则）；启动后异步自动同步已部署的旧版插件（测试 / 覆盖模式跳过；仅用户取消 UAC 记为拒绝，提权失败仅记次数允许重试，手动部署成功清除记录）。
+
+## RC40 修复
+
+- **最近产出缩略图**：新增 `thumbnail-cache.js`，主进程经 `app:getOutputThumbnail` / `quicknote:getOutputThumbnail` 按需用 `nativeImage` 生成 240px JPEG80 缩略图并缓存到 `userData/thumbnails`（500 条 / 50MB LRU、并发 2、2s 超时、`.tmp` 原子写入、会话负缓存，复用产出白名单校验）；桌面最近产出列表 72×40 + 详情预览 160×90，悬浮球最近产出 44×26，IntersectionObserver 懒加载（并发 ≤3）+ 渲染层内容签名缓存，失败回退原彩色类型图标。
+- **坏缓存与解码失败回退（复核 P2）**：磁盘缓存读取改为完整 JPEG 结构解析 + `nativeImage` 解码校验，损坏缓存删除后重新生成或失败；渲染端缩略图 `img` 增加 `onerror`，隐藏破图、恢复原彩色类型图标并在会话内存缓存记失败，重绘不重复请求。
+- **序列首帧签名与内存上限（复核 P3）**：序列缩略图缓存键与渲染签名优先跟随首帧路径 / mtime / size（无首帧不发请求），并透传 `firstMtimeMs` / `firstSize`；渲染层内存缓存增加字符上限（桌面 2MB / 悬浮球 1MB）与 MRU 淘汰。
+
+## RC41 修复
+
+- **AE 面板心跳调度可靠化**：主调度改为 `app.scheduleTask(code, 2000, true)` 重复任务，失败退回一次性自预约链；独立看门狗约每 5 秒检查、超过 6.5 秒未 tick 则取消旧 code、恢复主重复任务并补跑；tick 重入保护与各段 try/catch 隔离；面板关闭同时绑定 `win.onClose` 与 `win.addEventListener("close")`，取消本会话 tick / watchdog 并清理状态文件。
+- **切换工程即时上报**：`_qnDocCheck` 检测到工程切换后先 `refreshState(true)` 再立即强制上报，不等心跳周期；同步面板文档键。
+- **心跳减量与按宿主 TTL**：状态 JSON 改紧凑单行（约 858 字节）；心跳周期 60 秒只写实例文件，固定名镜像仅在语义内容变化时写；桌面端状态有效时长按宿主区分（AE 180 秒、C4D / Blender 60 秒），过期旧固定名文件忽略但保留，过期实例文件不遮蔽新鲜镜像并按宿主 TTL 清理。
+- **DONE 输出轮询性能保护**：已处理 DONE 的模板序列输出稳态零磁盘访问（不列目录、不逐帧 stat），DONE 转换当次 tick 的登记与完成快照共享一次扫描；非模板单文件输出保留每 tick 轻量 `exists / length / modified` 探测兜底快速重渲染。
+
+## RC42 修复
+
+- **AE 取消任务改用数字 taskID**：`app.cancelTask` 只传 `app.scheduleTask` 返回的数字 taskID（传代码字符串会被 AE 静默中止调用函数）；当前会话任务 id 登记到全局注册表，新会话 / 脚本重新求值按数字 id 清理旧会话残留，关闭面板可靠取消本会话任务并清理状态文件；旧会话回调 gen 不匹配直接返回。
+- **AE 心跳调度自愈**：tick 重入保护带 30 秒时间戳过期自愈；watchdog 与 tick 互相补挂（tick 超过 6.5 秒未跑恢复重复任务并补跑，watchdog 超过 15 秒未触发重挂）；面板 `resize` / `show` / `refreshState` 触发 1 秒节流的幂等 `_qnEnsureStatusTimers`；无数字 id 宿主的一次性兜底链加 pending 时间戳，避免丢拍后无法重挂或重复重挂。
+- **切换检测重试与写失败退避**：`_qnDocCheck` 拆分面板刷新与强制上报重试——`refreshState` 抛异常 / 中断才重试刷新，强写失败 5 秒退避、最多 3 次后交正常 tick 心跳退避；新文档切换立即重置退避，写恢复后补写并清 pending。
+- **受控诊断日志**：仅当 `Folder.temp/pst-ae-status-debug.on` 存在时追加写 `Folder.temp/pst-ae-status-debug.log`（记录 start / stop / schedule / cancel / tick / watchdog / ensure / docCheck 等事件），默认关闭零文件写入，用于真机排查启动自动恢复、重开面板与大工程切换的定时行为。
+
+## RC43 修复
+
+- **AE 切换工程旧宿主引用失效修复**：真机诊断日志显示旧面板会话主 tick 每约 2 秒正常触发，但每轮 `[tick] report-err=对象无效`，状态文件停在旧工程；关开面板后新会话立即写出新工程并恢复正常。根因是 `getStatusDocId` 对缓存的上一个 `app.project` 宿主引用直接做 `=== null` 比较，AE 切换工程后旧引用失效抛出「对象无效」，异常发生在刷新缓存之前，导致旧会话永久上报失败。
+- **布尔标志替代宿主引用直接比较**：新增 `_qnStatusHasDocProjectRef` 记录缓存文档是否来自宿主工程引用；旧引用只经 `_qnSameProjectRef` 比较，比较异常时当轮刷新缓存并生成新 docId，后续心跳稳定；`getStatusDocId` 整体兜底不抛异常。
+- **上报全程兜底与阶段日志**：`reportCurrentEngineering` 全程 try/catch，异常返回 false 并写 `[report] err stage=<阶段> err=...`，保留原有 true/false、skip-heartbeat、退避与 `_qnLastReportOk` 语义；`currentAepPathKey` 加固，吞掉宿主访问异常。
+- **缓存审计与回归**：审计 `_qnDocCheck`、`_qnPollRenderQueue`、`_qnPanelDocKey` 等其余缓存，未发现其它跨 tick 宿主引用；新增 RC43 回归模拟旧 `app.project` 引用失效抛「对象无效」，覆盖已保存切换、未保存 / 保存沿用 docId、后续心跳稳定与上报阶段异常自恢复。

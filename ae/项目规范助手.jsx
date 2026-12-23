@@ -875,21 +875,95 @@
         return cfgPath + "\n" + (raw === null ? "" : raw);
     }
 
-    // === 当前打开工程状态上报（桌面端悬浮球速记面板读取 current_engineering_ae.json） ===
+    // === 当前打开工程状态上报（桌面端悬浮球速记面板读取 current_engineering_ae[.<instance>].json） ===
     var _qnStatusActive = false;
-    var _qnStatusGen = 0;
+    // RC41：面板会话标识（含实例唯一随机段，跨面板重开/脚本重载也不复用）；旧会话残留回调 gen 不匹配即空转/自取消
+    var _qnStatusGen = "";
+    var _qnStatusGenSeq = 0;
     var _qnStatusReported = false;
     var _qnStatusLastPath = null;
     var _qnStatusLastAt = 0;
-    var _qnStatusHeartbeatMs = 8000;
+    // RC41 补充2：心跳 8s→60s（桌面端 TTL 按宿主区分：AE 180s ≈ 3 次心跳，C4D/Blender 60s）；
+    // 切换工程/保存/标题变化仍立即写状态文件，不等心跳
+    var _qnStatusHeartbeatMs = 60000;
+    // 固定名兼容镜像只在内容变化（切换/保存/标题/项目变化）时写；心跳周期只写实例文件
+    var _qnStatusMirrorWritten = false;
+    var _qnStatusMirrorPath = "";
+    var _qnStatusMirrorKey = "";
+    // RC41：心跳调度可靠化（重复任务优先 + 一次性自预约兜底链 + 独立 watchdog + 重入保护）
+    var _qnStatusTickIntervalMs = 2000;
+    var _qnStatusWatchdogIntervalMs = 5000;
+    var _qnStatusWatchdogStaleMs = 6500;
+    var _qnStatusWatchdogRescueMs = 15000;
+    var _qnStatusRepeatOk = false;
+    var _qnStatusOneShotPending = false;
+    var _qnStatusTickBusy = false;
+    var _qnStatusLastTickAt = 0;
+    var _qnStatusWatchdogRepeatOk = false;
+    var _qnStatusWatchdogPending = false;
+    // RC42：taskID 全链路数字化（AE app.scheduleTask 返回数字 id，cancelTask 只接受数字 id；
+    // 传字符串会被宿主静默中止调用函数）。0 表示宿主未返回数字 id（旧/假宿主），取消时跳过。
+    var _qnStatusTickTaskId = 0;
+    var _qnStatusTickTaskIsRepeat = false;
+    var _qnStatusTickOneShotId = 0;
+    var _qnStatusWatchdogTaskId = 0;
+    var _qnStatusWatchdogTaskIsRepeat = false;
+    var _qnStatusWatchdogOneShotId = 0;
+    // RC42 fix1：一次性兜底任务调度时间戳（无数字 id 宿主判断 pending 是否新鲜/丢拍；新鲜 pending 不重复重挂）
+    var _qnStatusTickOneShotAt = 0;
+    var _qnStatusWatchdogOneShotAt = 0;
+    var _qnStatusTickOneShotStaleMs = 5000;
+    var _qnStatusWatchdogOneShotStaleMs = 10000;
+    // RC42：busy 时间戳重入保护（宿主静默中止导致 finally 不执行时，30s 后自愈重置）
+    var _qnStatusTickBusyAt = 0;
+    var _qnStatusTickBusyStaleMs = 30000;
+    var _qnStatusLastWatchdogAt = 0;
+    var _qnStatusEnsureLastAt = 0;
+    // RC42 fix1：上报连续失败退避（正常 tick force=false 至少间隔 5s 再试，避免每 tick 写盘；成功即恢复）
+    var _qnStatusReportFailed = false;
+    var _qnStatusReportFailedAt = 0;
+    var _qnStatusReportFailBackoffMs = 5000;
+    // 最近一次 reportCurrentEngineering 的返回结果（null=本次尚未调用），供 docCheck 区分 refresh 内部上报是否执行/成功
+    var _qnLastReportOk = true;
     var _qnConfigCheck = null;
+    var _qnStatusInstanceId = "";
+    var _qnStatusActiveDocId = "";
+    var _qnStatusActiveAtMs = 0;
     // 未保存新工程识别：同一次面板会话内跟随 app.project 对象引用给文档一个稳定 docId；
     // 同一未保存工程心跳/项目切换/标题变化保持 docId，未保存 -> 保存成功沿用同一 docId 供桌面端迁移待迁移备注
     var _qnStatusDocId = "";
     var _qnStatusDocSeq = 0;
     var _qnStatusDocKey = null;
+    // RC43 修复：缓存的上一个 app.project 宿主引用仅用于 _qnSameProjectRef 比较；
+    // 是否已缓存改由独立布尔标志判断，禁止对宿主引用直接做 === null / == 等比较
+    // （真实 AE 切换工程后旧宿主引用失效，直接比较会抛"对象无效"且每轮在刷新缓存前中断）。
     var _qnStatusDocProject = null;
+    var _qnStatusHasDocProjectRef = false;
+    // RC39 修复：真实 AE 切换工程后旧 app.project 宿主引用可能失效，引用比较可能抛异常；
+    // 记录连续比较失败次数，避免引用比较不可用时每次心跳都重新生成 docId。
+    var _qnStatusRefNullStreak = 0;
     var _qnStatusProjectProvider = null;
+    var _qnDocCheck = null;
+    // 面板当前已同步的文档切换键（模块级：无工程心跳稳定为 "none"，避免每次 2 秒 tick 误判切换）
+    var _qnPanelDocKey = null;
+    // RC42 fix1：docCheck 拆分“面板刷新待重试”与“强制上报待重试”；上报失败按 5s 退避、最多 3 次后交给正常 tick/心跳
+    var _qnDocSwitchPending = false;
+    var _qnDocRefreshPending = false;
+    var _qnDocReportPending = false;
+    var _qnDocReportRetryAt = 0;
+    var _qnDocReportAttempts = 0;
+    var _qnDocReportRetryMs = 5000;
+    var _qnDocReportMaxAttempts = 3;
+    // 原生渲染队列（Ctrl+M）自动关联：按 RQ item 记录观测到的状态/开始时间/渲染开始时绑定的工程上下文
+    var _qnRqItems = {};
+    // 当前轮询所属文档作用域（docId）：app.project 切换后 docId 变化，据此清空旧队列记录并重建基线
+    var _qnRqScope = null;
+    var _qnRqNeedsBaseline = false;
+    var _qnRqToleranceMs = 5000;
+    var _qnRqRerenderFallbackMs = 30000;
+    var _qnRqFreshUnseenWindowMs = 15000;
+    // 台账签名缓存：按项目根缓存 { key: mtime:size, readBytes, sigs, seqBaselines }，同批 DONE 项共享，变化时优先读取尾部增量
+    var _qnRqLedgerCache = {};
 
     function getStatusDir() {
         var cfgPath = getGlobalConfigPath();
@@ -898,9 +972,51 @@
         return idx > 0 ? cfgPath.substring(0, idx) : "";
     }
 
+    // 旧固定名保留为兼容镜像（旧桌面端读取）；新桌面端优先读带实例标识的实例文件，避免同宿主多实例互相覆盖
     function getStatusFilePath() {
         var d = getStatusDir();
         return d ? (d + "/current_engineering_ae.json") : "";
+    }
+
+    function getStatusInstanceId() {
+        if (!_qnStatusInstanceId) {
+            _qnStatusInstanceId = "s" + (new Date()).getTime().toString(36) + "-" +
+                Math.floor(Math.random() * 0x7fffffff).toString(36);
+        }
+        return _qnStatusInstanceId;
+    }
+
+    function getStatusInstanceFilePath() {
+        var d = getStatusDir();
+        return d ? (d + "/current_engineering_ae." + getStatusInstanceId() + ".json") : "";
+    }
+
+    function _qnRemoveStatusFile(path) {
+        if (!path) return;
+        try {
+            var f = new File(path);
+            if (f.exists) f.remove();
+        } catch (eRemoveStatus) {}
+    }
+
+    // 只清理本实例状态文件；旧固定名镜像仅当其中 instanceId 属于本实例时才删除
+    function _qnClearOwnStatusFiles() {
+        _qnRemoveStatusFile(getStatusInstanceFilePath());
+        var legacyPath = getStatusFilePath();
+        if (legacyPath) {
+            var owner = "";
+            try {
+                var obj = parseJsonSafe(readTextFile(legacyPath));
+                if (obj && typeof obj.instanceId === "string") owner = obj.instanceId;
+            } catch (eOwner) {}
+            if (owner && owner === getStatusInstanceId()) _qnRemoveStatusFile(legacyPath);
+        }
+        _qnStatusActiveDocId = "";
+        _qnStatusActiveAtMs = 0;
+        // 清理后重置镜像缓存，下次上报无条件重建旧固定名镜像
+        _qnStatusMirrorWritten = false;
+        _qnStatusMirrorPath = "";
+        _qnStatusMirrorKey = "";
     }
 
     function getActiveAepFsPath() {
@@ -923,41 +1039,123 @@
         try { return app.project || null; } catch (eGetProj) { return null; }
     }
 
-    // docId 规则（跟随 app.project 对象引用）：
+    // 安全比较 app.project 宿主对象引用：true/false 为确定结果；null 表示比较本身抛异常（旧宿主引用失效等）
+    function _qnSameProjectRef(a, b) {
+        try {
+            if (a === b) return true;
+            return false;
+        } catch (eCmp) {
+            return null;
+        }
+    }
+
+    // RC43 修复：安全缓存当前 app.project 宿主引用；是否持有引用由布尔标志记录，
+    // 任何宿主引用访问/赋值异常都在此吞掉并降级为"未持有引用"，绝不向调用方抛出。
+    function _qnCacheStatusDocProjectRef(proj) {
+        try {
+            if (!proj) {
+                _qnStatusDocProject = null;
+                _qnStatusHasDocProjectRef = false;
+                return false;
+            }
+            _qnStatusDocProject = proj;
+            _qnStatusHasDocProjectRef = true;
+            return true;
+        } catch (eCacheProjRef) {
+            try { _qnStatusDocProject = null; } catch (eCacheProjRefNull) {}
+            _qnStatusHasDocProjectRef = false;
+            return false;
+        }
+    }
+
+    // docId 规则（跟随 app.project 对象引用 + 文件路径/未保存键）：
     //  - 首次上报或 app.project 对象引用变化（同一面板会话内切到另一个未保存工程 / 已保存 -> 未保存 / 打开另一已保存工程）重新生成；
     //  - 同一工程引用下心跳、项目下拉切换、标题变化保持 docId；
     //  - 同一工程引用下未保存 -> 保存成功（filePath 空变非空）沿用同一 docId；
     //  - 同一工程引用下已保存 -> 未保存、已保存 -> 另一已保存文件重新生成。
+    // RC39 修复：每次调用都把缓存引用刷新为当前 app.project（旧引用失效后不再持续比较失败）；
+    // 引用比较抛异常时视为已切换工程生成新 docId，连续失败则退回只按路径/未保存键判断，绝不抛出中断状态上报。
+    // RC43 修复：不再对缓存的 _qnStatusDocProject 做 === null 等直接比较（改查 _qnStatusHasDocProjectRef 标志），
+    // 旧引用只交给 _qnSameProjectRef 比较，且无论比较是否抛异常都在当轮刷新缓存引用；函数体整体兜底不向外抛异常。
     function getStatusDocId(filePath) {
-        var curProj = _qnGetAppProject();
-        var fpKey = filePath ? normalizePath(filePath).toLowerCase() : "";
-        var curKey = fpKey ? ("file:" + fpKey) : "unsaved";
-        if (!_qnStatusDocId || _qnStatusDocProject === null) {
+        var curKey = "unsaved";
+        var curProj = null;
+        try {
+            var fpKey = "";
+            try { fpKey = filePath ? normalizePath(filePath).toLowerCase() : ""; } catch (eFpKey) { fpKey = ""; }
+            curKey = fpKey ? ("file:" + fpKey) : "unsaved";
+            curProj = _qnGetAppProject();
+        } catch (eDocIdPre) {
+            curProj = null;
+        }
+        try {
+            if (!_qnStatusDocId) {
+                _qnStatusDocId = _qnNewDocId();
+                _qnStatusDocKey = curKey;
+                _qnCacheStatusDocProjectRef(curProj);
+                _qnStatusRefNullStreak = 0;
+                return _qnStatusDocId;
+            }
+            if (!_qnStatusHasDocProjectRef) {
+                // 尚未缓存有效工程引用（无工程恢复/缓存曾失效）：先刷新引用，再按路径/未保存键判断，避免每轮漂移 docId
+                _qnCacheStatusDocProjectRef(curProj);
+                if (_qnStatusDocKey === curKey) return _qnStatusDocId;
+                if (_qnStatusDocKey === "unsaved" && curKey !== "unsaved") {
+                    _qnStatusDocKey = curKey;
+                    return _qnStatusDocId;
+                }
+                _qnStatusDocId = _qnNewDocId();
+                _qnStatusDocKey = curKey;
+                return _qnStatusDocId;
+            }
+            var sameRef = _qnSameProjectRef(curProj, _qnStatusDocProject);
+            _qnCacheStatusDocProjectRef(curProj);
+            if (sameRef === null) {
+                _qnStatusRefNullStreak += 1;
+                if (_qnStatusRefNullStreak <= 1) {
+                    _qnStatusDocId = _qnNewDocId();
+                    _qnStatusDocKey = curKey;
+                    return _qnStatusDocId;
+                }
+                // 连续两次比较失败：宿主引用比较不可用，下面按路径/未保存键判断
+            } else {
+                _qnStatusRefNullStreak = 0;
+                if (sameRef === false) {
+                    _qnStatusDocId = _qnNewDocId();
+                    _qnStatusDocKey = curKey;
+                    return _qnStatusDocId;
+                }
+            }
+            if (_qnStatusDocKey === curKey) return _qnStatusDocId;
+            if (_qnStatusDocKey === "unsaved" && curKey !== "unsaved") {
+                _qnStatusDocKey = curKey;
+                return _qnStatusDocId;
+            }
             _qnStatusDocId = _qnNewDocId();
-            _qnStatusDocProject = curProj;
             _qnStatusDocKey = curKey;
             return _qnStatusDocId;
+        } catch (eDocIdAll) {
+            try {
+                _qnStatusRefNullStreak = 0;
+                _qnCacheStatusDocProjectRef(curProj);
+                if (!_qnStatusDocId) {
+                    _qnStatusDocId = _qnNewDocId();
+                    _qnStatusDocKey = curKey;
+                }
+                _qnStatusDebugLog("docId", "recover err=" + _qnStatusErrText(eDocIdAll));
+            } catch (eDocIdRecover) {}
+            return _qnStatusDocId || "";
         }
-        if (curProj !== _qnStatusDocProject) {
-            _qnStatusDocId = _qnNewDocId();
-            _qnStatusDocProject = curProj;
-            _qnStatusDocKey = curKey;
-            return _qnStatusDocId;
-        }
-        if (_qnStatusDocKey === curKey) return _qnStatusDocId;
-        if (_qnStatusDocKey === "unsaved" && curKey !== "unsaved") {
-            _qnStatusDocKey = curKey;
-            return _qnStatusDocId;
-        }
-        _qnStatusDocId = _qnNewDocId();
-        _qnStatusDocKey = curKey;
-        return _qnStatusDocId;
     }
 
     function _qnResetStatusDocIdentity() {
         _qnStatusDocId = "";
         _qnStatusDocKey = null;
         _qnStatusDocProject = null;
+        _qnStatusHasDocProjectRef = false;
+        _qnStatusRefNullStreak = 0;
+        _qnStatusActiveDocId = "";
+        _qnStatusActiveAtMs = 0;
     }
 
     function getUnsavedDocTitle() {
@@ -981,123 +1179,1731 @@
 
     // targetPath 非空写正常已保存状态；unsavedInfo 存在写未保存新工程状态（filePath 为空、unsaved:true）；
     // 两者都没有则删除状态文件（无工程/面板关闭）。
+    // RC41：心跳周期只写实例文件（紧凑单行 JSON）；旧固定名兼容镜像只在语义内容变化
+    // （切换工程/未保存状态/保存/标题或项目变化）时写，心跳不重写。
     function writeEngineeringStatus(targetPath, unsavedInfo) {
         var statusPath = getStatusFilePath();
         if (!statusPath) return false;
         try {
             if (!targetPath && !unsavedInfo) {
-                var oldFile = new File(statusPath);
-                if (oldFile.exists) oldFile.remove();
+                _qnClearOwnStatusFiles();
                 return true;
             }
             var now = new Date();
-            var payload;
-            if (unsavedInfo) {
-                payload = "{\n" +
-                    "  \"host\": \"ae\",\n" +
-                    "  \"filePath\": \"\",\n" +
-                    "  \"unsaved\": true,\n" +
-                    "  \"title\": \"" + jsonEscape(unsavedInfo.title || "无标题项目") + "\",\n" +
-                    "  \"projectPath\": \"" + jsonEscape(unsavedInfo.projectPath || "") + "\",\n" +
-                    "  \"projectName\": \"" + jsonEscape(unsavedInfo.projectName || "") + "\",\n" +
-                    "  \"docId\": \"" + jsonEscape(unsavedInfo.docId || "") + "\",\n" +
-                    "  \"updatedAt\": \"" + getDateTimeSecStr(now) + "\",\n" +
-                    "  \"updatedAtMs\": " + now.getTime() + "\n" +
-                    "}\n";
-            } else {
-                var pinfo = getStatusProjectInfo();
-                var docId = getStatusDocId(targetPath);
-                payload = "{\n" +
-                    "  \"host\": \"ae\",\n" +
-                    "  \"filePath\": \"" + jsonEscape(targetPath) + "\",\n" +
-                    "  \"unsaved\": false,\n" +
-                    "  \"projectPath\": \"" + jsonEscape(pinfo.path || "") + "\",\n" +
-                    "  \"projectName\": \"" + jsonEscape(pinfo.name || "") + "\",\n" +
-                    "  \"docId\": \"" + jsonEscape(docId) + "\",\n" +
-                    "  \"updatedAt\": \"" + getDateTimeSecStr(now) + "\",\n" +
-                    "  \"updatedAtMs\": " + now.getTime() + "\n" +
-                    "}\n";
+            var nowMs = now.getTime();
+            var docId = unsavedInfo ? String(unsavedInfo.docId || "") : getStatusDocId(targetPath);
+            // activeAtMs 只在活动文档真正切换（docId 变化）或首次激活时更新；心跳只刷新 updatedAtMs
+            var statusDocKey = docId || ("path:" + normalizePath(unsavedInfo ? "" : targetPath).toLowerCase());
+            if (!_qnStatusActiveAtMs || _qnStatusActiveDocId !== statusDocKey) {
+                _qnStatusActiveDocId = statusDocKey;
+                _qnStatusActiveAtMs = nowMs;
             }
-            writeTextFile(statusPath, payload);
+            var activeAtMs = _qnStatusActiveAtMs;
+            var instanceId = getStatusInstanceId();
+            var instancePath = getStatusInstanceFilePath();
+            var docTitle = unsavedInfo
+                ? String(unsavedInfo.title || "无标题项目")
+                : (function (p) {
+                    var s = String(p || "");
+                    return s.substring(Math.max(s.lastIndexOf("/"), s.lastIndexOf("\\")) + 1) || s;
+                })(targetPath);
+            var docProjectPath = unsavedInfo ? String(unsavedInfo.projectPath || "") : "";
+            var docProjectName = unsavedInfo ? String(unsavedInfo.projectName || "") : "";
+            var pinfoSaved = unsavedInfo ? null : getStatusProjectInfo();
+            var topProjectPath = unsavedInfo ? docProjectPath : String(pinfoSaved.path || "");
+            var topProjectName = unsavedInfo ? docProjectName : String(pinfoSaved.name || "");
+            // 多开识别：AE 每实例仅一个打开工程；保留旧顶层字段，追加 activeDocId/activeAtMs/docs 供桌面端聚合
+            var docsJson = "[{\"docId\":\"" + jsonEscape(docId) +
+                "\",\"filePath\":\"" + jsonEscape(unsavedInfo ? "" : targetPath) +
+                "\",\"unsaved\":" + (unsavedInfo ? "true" : "false") +
+                ",\"title\":\"" + jsonEscape(docTitle) +
+                "\",\"projectPath\":\"" + jsonEscape(topProjectPath) +
+                "\",\"projectName\":\"" + jsonEscape(topProjectName) +
+                "\",\"active\":true,\"updatedAtMs\":" + nowMs +
+                ",\"activeAtMs\":" + activeAtMs + "}]";
+            var payloadHead = unsavedInfo
+                ? ("{\"host\":\"ae\",\"filePath\":\"\",\"unsaved\":true,\"title\":\"" + jsonEscape(docTitle) +
+                    "\",\"projectPath\":\"" + jsonEscape(topProjectPath) +
+                    "\",\"projectName\":\"" + jsonEscape(topProjectName) +
+                    "\",\"docId\":\"" + jsonEscape(docId) + "\",")
+                : ("{\"host\":\"ae\",\"filePath\":\"" + jsonEscape(targetPath) +
+                    "\",\"unsaved\":false,\"projectPath\":\"" + jsonEscape(topProjectPath) +
+                    "\",\"projectName\":\"" + jsonEscape(topProjectName) +
+                    "\",\"docId\":\"" + jsonEscape(docId) + "\",");
+            var payload = payloadHead +
+                "\"instanceId\":\"" + jsonEscape(instanceId) + "\"," +
+                "\"activeDocId\":\"" + jsonEscape(docId) + "\"," +
+                "\"activeAtMs\":" + activeAtMs + "," +
+                "\"docs\":" + docsJson + "," +
+                "\"updatedAt\":\"" + getDateTimeSecStr(now) + "\"," +
+                "\"updatedAtMs\":" + nowMs + "}\n";
+            // 心跳周期只写实例文件
+            if (instancePath) writeTextFile(instancePath, payload);
+            // 旧固定名兼容镜像：仅在语义内容（不含 updatedAt/updatedAtMs 时间戳）变化时写
+            var mirrorKey = statusPath + "|" + instanceId + "|" + (unsavedInfo ? "u" : "f") + "|" +
+                normalizePath(targetPath || "").toLowerCase() + "|" + docId + "|" +
+                (unsavedInfo ? docTitle : "") + "|" + normalizePath(topProjectPath || "").toLowerCase() + "|" +
+                topProjectName + "|" + activeAtMs;
+            if (!_qnStatusMirrorWritten || _qnStatusMirrorPath !== statusPath || _qnStatusMirrorKey !== mirrorKey) {
+                writeTextFile(statusPath, payload);
+                _qnStatusMirrorWritten = true;
+                _qnStatusMirrorPath = statusPath;
+                _qnStatusMirrorKey = mirrorKey;
+            }
             return true;
         } catch (e) {
             return false;
         }
     }
 
+    // RC43 修复：整体兜底并记录失败阶段；任何宿主/内部异常都只让本次上报返回 false 并写
+    // [report] err stage=<阶段> err=<错误>，不再把异常抛给心跳/切换检查导致状态永久卡死。
     function reportCurrentEngineering(force) {
-        var now = (new Date()).getTime();
-        if (!_qnHasOpenProject()) {
-            // 无打开的工程（未打开项目/已关闭文档）：沿用旧行为清除状态文件，并重置文档身份
-            writeEngineeringStatus("");
-            _qnResetStatusDocIdentity();
+        var stage = "init";
+        try {
+            var now = (new Date()).getTime();
+            stage = "has-project";
+            if (!_qnHasOpenProject()) {
+                // 无打开的工程（未打开项目/已关闭文档）：沿用旧行为清除状态文件，并重置文档身份
+                // RC41：无工程稳态（已清理过且上次签名已为空）不再每 2s tick 重复检查/读取状态目录
+                var clearOk = true;
+                var didClear = false;
+                if (!force && _qnStatusReportFailed && (now - _qnStatusReportFailedAt) < _qnStatusReportFailBackoffMs) {
+                    _qnStatusDebugLog("report", "result=skip-clear-backoff project=none");
+                    _qnLastReportOk = true;
+                    return true;
+                }
+                if (!_qnStatusReported || _qnStatusLastPath !== "" || _qnStatusReportFailed) {
+                    didClear = true;
+                    stage = "clear-write";
+                    try {
+                        if (writeEngineeringStatus("") === false) clearOk = false;
+                    } catch (eClearWrite) {
+                        clearOk = false;
+                        _qnStatusDebugLog("report", "clear-err=" + _qnStatusErrText(eClearWrite) + " project=none");
+                    }
+                }
+                stage = "clear-reset";
+                _qnResetStatusDocIdentity();
+                _qnPanelDocKey = "none";
+                _qnRqReset();
+                _qnStatusReported = true;
+                _qnStatusLastPath = "";
+                _qnStatusLastAt = now;
+                if (clearOk) {
+                    _qnStatusReportFailed = false;
+                    _qnStatusReportFailedAt = 0;
+                } else {
+                    _qnStatusReportFailed = true;
+                    _qnStatusReportFailedAt = now;
+                }
+                _qnLastReportOk = clearOk;
+                _qnStatusDebugLog("report", "result=" + (clearOk ? (didClear ? "clear" : "clear-skip") : "fail") + " project=none");
+                return clearOk;
+            }
+            stage = "active-path";
+            var fp = getActiveAepFsPath();
+            stage = "project-info";
+            var pinfo = getStatusProjectInfo();
+            var projPath = pinfo.path || "";
+            var projName = pinfo.name || "";
+            stage = "docId";
+            var docId = getStatusDocId(fp);
+            stage = "title";
+            var title = fp ? "" : getUnsavedDocTitle();
+            stage = "sig";
+            var sig = fp
+                ? ("file|" + normalizePath(fp).toLowerCase() + "|" + docId + "|" + normalizePath(projPath).toLowerCase() + "|" + projName)
+                : ("unsaved|" + docId + "|" + title + "|" + normalizePath(projPath).toLowerCase() + "|" + projName);
+            stage = "gate";
+            if (!force) {
+                if (_qnStatusReportFailed) {
+                    if ((now - _qnStatusReportFailedAt) < _qnStatusReportFailBackoffMs) {
+                        _qnStatusDebugLog("report", "result=skip-fail-backoff docId=" + docId + " unsaved=" + (fp ? 0 : 1));
+                        _qnLastReportOk = true;
+                        return true;
+                    }
+                } else if (_qnStatusReported && sig === _qnStatusLastPath && (now - _qnStatusLastAt) < _qnStatusHeartbeatMs) {
+                    _qnStatusDebugLog("report", "result=skip-heartbeat docId=" + docId + " unsaved=" + (fp ? 0 : 1));
+                    _qnLastReportOk = true;
+                    return true;
+                }
+            }
+            stage = "write";
+            var writeOk = true;
+            if (fp) {
+                if (writeEngineeringStatus(fp) === false) writeOk = false;
+            } else {
+                if (writeEngineeringStatus("", {
+                    title: title || "无标题项目",
+                    projectPath: projPath,
+                    projectName: projName,
+                    docId: docId
+                }) === false) writeOk = false;
+            }
             _qnStatusReported = true;
-            _qnStatusLastPath = "";
+            _qnStatusLastPath = sig;
             _qnStatusLastAt = now;
+            if (writeOk) {
+                _qnStatusReportFailed = false;
+                _qnStatusReportFailedAt = 0;
+            } else {
+                _qnStatusReportFailed = true;
+                _qnStatusReportFailedAt = now;
+            }
+            _qnLastReportOk = writeOk;
+            _qnStatusDebugLog("report", "result=" + (writeOk ? (fp ? "write-file" : "write-unsaved") : "fail") + " docId=" + docId + " unsaved=" + (fp ? 0 : 1));
+            return writeOk;
+        } catch (eReport) {
+            _qnLastReportOk = false;
+            _qnStatusDebugLog("report", "err stage=" + stage + " err=" + _qnStatusErrText(eReport));
+            return false;
+        }
+    }
+
+    function _qnRqStatusKind(st) {
+        try {
+            if (typeof RQItemStatus !== "undefined" && RQItemStatus) {
+                if (st === RQItemStatus.RENDERING) return "RENDERING";
+                if (st === RQItemStatus.DONE) return "DONE";
+                if (st === RQItemStatus.USER_STOPPED || st === RQItemStatus.ERR_STOPPED) return "STOPPED";
+                if (st === RQItemStatus.QUEUED) return "QUEUED";
+                if (st === RQItemStatus.NEEDS_OUTPUT) return "NEEDS_OUTPUT";
+            }
+        } catch (eRqEnum) {}
+        var t = String(st === undefined || st === null ? "" : st).toUpperCase();
+        if (t.indexOf("RENDERING") >= 0) return "RENDERING";
+        if (t === "DONE" || t.indexOf("DONE") >= 0) return "DONE";
+        if (t.indexOf("STOPPED") >= 0 || t.indexOf("ERR_") === 0) return "STOPPED";
+        if (t.indexOf("QUEUED") >= 0) return "QUEUED";
+        if (t.indexOf("NEEDS_OUTPUT") >= 0) return "NEEDS_OUTPUT";
+        return "";
+    }
+
+    function _qnRqItemKey(item, idx) {
+        try {
+            if (item && item.id !== undefined && item.id !== null) return "id:" + String(item.id);
+        } catch (eKey) {}
+        // 无 id 的旧队列项：附带合成名降低队列增删后 idx 错位复用旧记录的概率（配合轮询结束清理已移除项）
+        try {
+            var cn = "";
+            try { if (item && item.comp && item.comp.name) cn = String(item.comp.name); } catch (eCompKey) { cn = ""; }
+            if (cn) return "nocomp:" + cn.toLowerCase() + ":" + String(idx);
+        } catch (eKey2) {}
+        return "idx:" + String(idx);
+    }
+
+    function _qnRqBaseName(fullPath) {
+        var s = normalizePath(fullPath || "");
+        var i = s.lastIndexOf("/");
+        return i >= 0 ? s.substring(i + 1) : s;
+    }
+
+    function _qnRqDirName(fullPath) {
+        var s = normalizePath(fullPath || "");
+        var i = s.lastIndexOf("/");
+        if (i < 0) return "";
+        if (i === 0) return "/";
+        if (i === 2 && s.charAt(1) === ":") return s.substring(0, 3);
+        return s.substring(0, i);
+    }
+
+    function _qnRqAbsPath(p) {
+        var s = normalizePath(trimStr(p));
+        if (!s) return "";
+        while (s.length > 1 && s.charAt(s.length - 1) === "/" && !/^[A-Za-z]:\/$/.test(s)) {
+            s = s.substring(0, s.length - 1);
+        }
+        return s;
+    }
+
+    function _qnRqProducedSig(p) {
+        try {
+            if (!p || !p.kind) return "";
+            var base = "";
+            if (p.kind === "file") {
+                base = p.external ? ("extfile|" + String(p.absPath || "").toLowerCase())
+                    : ("file|" + String(p.relPath || "").toLowerCase());
+            } else if (p.kind === "sequence") {
+                base = p.external
+                    ? ("extseq|" + String(p.absDir || "").toLowerCase() + "|" + String(p.prefix || "").toLowerCase())
+                    : ("seq|" + String(p.dir || "").toLowerCase() + "|" + String(p.prefix || "").toLowerCase());
+            } else {
+                return "";
+            }
+            var mt = Math.round(Number(p.mtimeMs) || 0);
+            var sz = Math.round(Number(p.size) || 0);
+            var fc = Math.round(Number(p.frameCount) || 0);
+            return base + "|" + mt + "|" + sz + "|" + fc + "|" + String(p.first || "");
+        } catch (eSig) {
+            return "";
+        }
+    }
+
+    function _qnRqCopyMap(src) {
+        var out = {};
+        try {
+            for (var k in src) {
+                if (Object.prototype.hasOwnProperty.call(src, k)) out[k] = src[k];
+            }
+        } catch (eCopy) {}
+        return out;
+    }
+
+    // 清空原生渲染队列跟踪状态（工程关闭/面板关闭时调用）；_qnRqScopeKey 为当前工程文档作用域标识
+    function _qnRqReset() {
+        _qnRqItems = {};
+        _qnRqScope = null;
+        _qnRqNeedsBaseline = false;
+    }
+
+    function _qnRqCurrentScope() {
+        try {
+            return "doc:" + String(getStatusDocId(getActiveAepFsPath()) || "");
+        } catch (eRqScope) {
+            return "";
+        }
+    }
+
+    function _qnRqLedgerSeqKey(p) {
+        try {
+            if (!p || p.kind !== "sequence") return "";
+            var pre = String(p.prefix || "").toLowerCase();
+            if (p.external) {
+                var ad = _qnRqAbsPath(p.absDir || "").toLowerCase();
+                return ad ? ("extseq|" + ad + "|" + pre) : "";
+            }
+            var dd = normalizePath(p.dir || "").replace(/^\/+|\/+$/g, "").toLowerCase();
+            return dd ? ("seq|" + dd + "|" + pre) : "";
+        } catch (eKey) { return ""; }
+    }
+
+    function _qnRqCurrentSeqKey(projPath, dirFull, prefix) {
+        try {
+            var pre = String(prefix || "").toLowerCase();
+            var rel = ledgerRelPath(projPath, dirFull);
+            if (rel) {
+                var rr = normalizePath(rel).replace(/^\/+|\/+$/g, "").toLowerCase();
+                if (rr) return "seq|" + rr + "|" + pre;
+            }
+            var ad = _qnRqAbsPath(dirFull).toLowerCase();
+            return ad ? ("extseq|" + ad + "|" + pre) : "";
+        } catch (eCur) { return ""; }
+    }
+
+    function _qnRqParseLedgerText(text, sigs, seqBaselines) {
+        try {
+            var raw = stripBom(String(text || ""));
+            var lines = raw.split("\n");
+            for (var i = 0; i < lines.length; i++) {
+                var line = String(lines[i] || "").replace(/\r$/, "");
+                if (!trimStr(line)) continue;
+                var ev = parseJsonSafe(line);
+                if (!ev || ev.type !== "output" || !ev.produced) continue;
+                var sig = _qnRqProducedSig(ev.produced);
+                if (sig) sigs[sig] = true;
+                var bk = _qnRqLedgerSeqKey(ev.produced);
+                if (bk) {
+                    var mt = Math.round(Number(ev.produced.mtimeMs) || 0);
+                    if (!(seqBaselines[bk] >= mt)) seqBaselines[bk] = mt;
+                }
+            }
+        } catch (eParse) {}
+    }
+
+    // 读取台账签名 + 已有序列基线（同 dir/prefix 历史产出的最大 mtimeMs），缓存命中不重读；变化时尝试 seek 只读追加尾部
+    function _qnRqReadLedgerInfo(projPath) {
+        var empty = { sigs: {}, seqBaselines: {} };
+        try {
+            if (!projPath) return empty;
+            var root = normalizePath(projPath).replace(/\/+$/, "");
+            if (!root) return empty;
+            var lp = root + "/" + LEDGER_FILE_NAME;
+            var f = new File(lp);
+            if (!f.exists) {
+                _qnRqLedgerCache[root] = null;
+                return empty;
+            }
+            var st = ledgerStatFile(f, 0);
+            var key = String(Math.round(Number(st.mtimeMs) || 0)) + ":" + String(Math.floor(Number(st.size) || 0));
+            var prev = _qnRqLedgerCache[root];
+            if (prev && prev.key === key) {
+                return { sigs: _qnRqCopyMap(prev.sigs), seqBaselines: _qnRqCopyMap(prev.seqBaselines) };
+            }
+            var sigs = {};
+            var seqBaselines = {};
+            var usedIncremental = false;
+            if (prev && prev.readBytes > 0 && st.size > prev.readBytes) {
+                try {
+                    var tf = new File(lp);
+                    tf.encoding = "UTF-8";
+                    if (tf.open("r")) {
+                        var canSeek = false;
+                        try { canSeek = (typeof tf.seek === "function"); } catch (eSeekType) { canSeek = false; }
+                        if (canSeek) {
+                            try {
+                                tf.seek(prev.readBytes, 0);
+                                var tail = tf.read();
+                                tf.close();
+                                if (tail !== null && tail !== undefined && String(tail).length > 0) {
+                                    sigs = _qnRqCopyMap(prev.sigs);
+                                    seqBaselines = _qnRqCopyMap(prev.seqBaselines);
+                                    _qnRqParseLedgerText(tail, sigs, seqBaselines);
+                                    usedIncremental = true;
+                                }
+                            } catch (eSeekRun) { try { tf.close(); } catch (eClose1) {} }
+                        } else {
+                            try { tf.close(); } catch (eClose2) {}
+                        }
+                    }
+                } catch (eInc) { usedIncremental = false; }
+            }
+            if (!usedIncremental) {
+                sigs = {};
+                seqBaselines = {};
+                var allText = readTextFile(lp);
+                if (allText) _qnRqParseLedgerText(allText, sigs, seqBaselines);
+            }
+            _qnRqLedgerCache[root] = {
+                key: key,
+                readBytes: Math.floor(Number(st.size) || 0),
+                sigs: sigs,
+                seqBaselines: seqBaselines
+            };
+            return { sigs: _qnRqCopyMap(sigs), seqBaselines: _qnRqCopyMap(seqBaselines) };
+        } catch (eRead) {
+            return empty;
+        }
+    }
+
+    // 枚举输出目录内所有匹配模板前缀/后缀/纯数字的帧（不按时间过滤），供快照 / freshDone 差异比较使用
+    // RC41：可选 tick 内扫描缓存（同一次轮询内 DONE 登记与完成后快照复用同一次 getFiles/逐帧 stat）
+    function _qnRqScanTemplateHits(dirFull, baseName, scanCache) {
+        var cacheKey = "";
+        try {
+            if (scanCache) {
+                cacheKey = normalizePath(dirFull).toLowerCase() + "|" + String(baseName || "").toLowerCase();
+                if (Object.prototype.hasOwnProperty.call(scanCache, cacheKey)) return scanCache[cacheKey];
+            }
+        } catch (eScanKey) { cacheKey = ""; }
+        var scanRes = _qnRqScanTemplateHitsRaw(dirFull, baseName);
+        if (scanCache && cacheKey) {
+            try { scanCache[cacheKey] = scanRes; } catch (eScanStore) {}
+        }
+        return scanRes;
+    }
+
+    function _qnRqScanTemplateHitsRaw(dirFull, baseName) {
+        try {
+            var parts = _qnRqTemplateParts(baseName);
+            if (!parts || !parts.prefix) return null;
+            var folder = new Folder(dirFull);
+            if (!folder.exists) return { parts: parts, hits: [] };
+            var files = null;
+            try { files = folder.getFiles(); } catch (eFiles2) { files = null; }
+            if (!files || !files.length) return { parts: parts, hits: [] };
+            var preL = String(parts.prefix).toLowerCase();
+            var sufL = String(parts.suffix).toLowerCase();
+            var hits = [];
+            for (var i = 0; i < files.length; i++) {
+                var f = files[i];
+                if (!f) continue;
+                try { if (f instanceof Folder) continue; } catch (eFolder2) {}
+                var nm = "";
+                try { nm = safeDecodeUri(String(f.name || "")); } catch (eName2) { nm = String(f.name || ""); }
+                if (!nm) continue;
+                var nl = nm.toLowerCase();
+                if (nl.indexOf(preL) !== 0) continue;
+                if (sufL) {
+                    if (nl.length < preL.length + sufL.length) continue;
+                    if (nl.lastIndexOf(sufL) !== nl.length - sufL.length) continue;
+                }
+                var mid = nm.substring(parts.prefix.length, nm.length - parts.suffix.length);
+                if (!mid || !/^\d+$/.test(mid)) continue;
+                var st = ledgerStatFile(f);
+                hits.push({
+                    name: nm,
+                    num: parseInt(mid, 10),
+                    size: Math.floor(Number(st.size) || 0),
+                    mtimeMs: Math.round(Number(st.mtimeMs) || 0)
+                });
+            }
+            hits.sort(function (a, b) {
+                if (a.num !== b.num) return a.num - b.num;
+                var al = a.name.toLowerCase(), bl = b.name.toLowerCase();
+                return al < bl ? -1 : (al > bl ? 1 : 0);
+            });
+            return { parts: parts, hits: hits };
+        } catch (eScan2) {
+            return null;
+        }
+    }
+
+    function _qnRqSequenceInfoFromHits(scan, hits, dirFull) {
+        try {
+            if (!scan || !scan.parts || !hits || !hits.length) return null;
+            var total = 0;
+            var maxMt = 0;
+            var exts = {};
+            var extCount = 0;
+            var singleExt = "";
+            for (var j = 0; j < hits.length; j++) {
+                total += hits[j].size;
+                if (hits[j].mtimeMs > maxMt) maxMt = hits[j].mtimeMs;
+                var e = ledgerExtOf(hits[j].name);
+                if (e) {
+                    if (!exts[e]) { exts[e] = true; extCount++; singleExt = e; }
+                }
+            }
+            return {
+                prefix: scan.parts.prefix,
+                suffix: scan.parts.suffix,
+                frameCount: hits.length,
+                size: total,
+                mtimeMs: maxMt,
+                ext: extCount === 1 ? singleExt : "",
+                first: hits[0].name,
+                last: hits[hits.length - 1].name,
+                dirFull: dirFull
+            };
+        } catch (eInfo) { return null; }
+    }
+
+    // freshDone 序列识别：优先按渲染前/上次完成文件快照差异（新增或 mtime/size 变化），其次台账同序列历史 mtime 基线；
+    // 仅当完全没有基线（首次渲染且渲染期间未轮询到、也无历史台账）时才退回短时间窗口；该不可验证场景见交接真机验收。
+    function _qnRqMatchSequenceFresh(dirFull, baseName, baselineFiles, ledgerBaseMtime, fallbackMinMtime, scanCache) {
+        try {
+            var scan = _qnRqScanTemplateHits(dirFull, baseName, scanCache);
+            if (!scan || !scan.hits || !scan.hits.length) return null;
+            var hasBaseline = !!baselineFiles;
+            var picked = [];
+            for (var i = 0; i < scan.hits.length; i++) {
+                var h = scan.hits[i];
+                if (hasBaseline) {
+                    var old = null;
+                    if (Object.prototype.hasOwnProperty.call(baselineFiles, h.name)) old = baselineFiles[h.name];
+                    if (old &&
+                        Math.round(Number(old.mtimeMs) || 0) === h.mtimeMs &&
+                        Math.floor(Number(old.size) || 0) === h.size) continue;
+                    picked.push(h);
+                } else if (ledgerBaseMtime > 0) {
+                    if (h.mtimeMs > ledgerBaseMtime) picked.push(h);
+                } else if (h.mtimeMs >= fallbackMinMtime) {
+                    picked.push(h);
+                }
+            }
+            if (!picked.length) return null;
+            return _qnRqSequenceInfoFromHits(scan, picked, dirFull);
+        } catch (eFresh) { return null; }
+    }
+
+    // 输出模块当前落盘快照 / 指纹：用于检测两次轮询之间完成的重渲染，以及 freshDone 文件差异基线
+    function _qnRqOutputSnapshot(item, scanCache) {
+        var outputs = {};
+        var fpParts = [];
+        try {
+            if (!item) return { fp: "", outputs: outputs };
+            var modCount = 1;
+            try {
+                if (item.numOutputModules !== undefined && item.numOutputModules !== null) {
+                    modCount = Math.floor(Number(item.numOutputModules));
+                }
+            } catch (eModN) { modCount = 1; }
+            if (!(modCount > 0)) modCount = 1;
+            for (var j = 1; j <= modCount; j++) {
+                try {
+                    var om = null;
+                    try { om = item.outputModule(j); } catch (eOmG) { om = null; }
+                    if (!om) continue;
+                    var fobj = null;
+                    try { fobj = om.file; } catch (eOmF) { fobj = null; }
+                    if (!fobj) continue;
+                    var rawFs = "";
+                    try { rawFs = String(fobj.fsName || ""); } catch (eOmFs) { rawFs = ""; }
+                    if (!trimStr(rawFs)) continue;
+                    var fullPath = _qnRqAbsPath(rawFs);
+                    if (!fullPath) continue;
+                    var baseName = _qnRqBaseName(fullPath);
+                    var key = normalizePath(fullPath).toLowerCase();
+                    var tpl = _qnRqTemplateParts(baseName);
+                    if (tpl && tpl.prefix) {
+                        var dirFull = _qnRqDirName(fullPath);
+                        var scan = _qnRqScanTemplateHits(dirFull, baseName, scanCache);
+                        var files = {};
+                        var count = 0;
+                        var total = 0;
+                        var maxMt = 0;
+                        var firstName = "";
+                        if (scan && scan.hits) {
+                            for (var h = 0; h < scan.hits.length; h++) {
+                                var hit = scan.hits[h];
+                                files[hit.name] = { size: hit.size, mtimeMs: hit.mtimeMs };
+                                count++;
+                                total += hit.size;
+                                if (hit.mtimeMs > maxMt) maxMt = hit.mtimeMs;
+                                if (!firstName) firstName = hit.name;
+                            }
+                        }
+                        outputs[key] = { kind: "template", files: files };
+                        fpParts.push("t|" + normalizePath(dirFull).toLowerCase() + "|" + String(tpl.prefix).toLowerCase() + "|" + String(tpl.suffix).toLowerCase() + "|" + String(count) + "|" + String(total) + "|" + String(maxMt) + "|" + firstName);
+                    } else {
+                        var ex = false;
+                        var sz = 0;
+                        var mt = 0;
+                        try {
+                            var nf = new File(rawFs);
+                            ex = !!nf.exists;
+                            if (ex) {
+                                var st = ledgerStatFile(nf, 0);
+                                sz = Math.floor(Number(st.size) || 0);
+                                mt = Math.round(Number(st.mtimeMs) || 0);
+                            }
+                        } catch (eStat) {}
+                        outputs[key] = { kind: "file", exists: ex, size: sz, mtimeMs: mt };
+                        fpParts.push("f|" + key + "|" + (ex ? "1" : "0") + "|" + String(sz) + "|" + String(mt));
+                    }
+                } catch (eOneMod) {}
+            }
+        } catch (eSnap) {}
+        return { fp: fpParts.join(";"), outputs: outputs };
+    }
+
+    function _qnRqCaptureContext() {
+        try {
+            var fp = getActiveAepFsPath();
+            var pinfo = getStatusProjectInfo();
+            var docId = getStatusDocId(fp);
+            var src = null;
+            try {
+                if (app.project && app.project.file && pinfo.path) {
+                    src = ledgerBuildSource(pinfo.path, app.project.file);
+                }
+            } catch (eSrc) { src = null; }
+            return {
+                at: ledgerNowMs(),
+                projectPath: pinfo.path || "",
+                projectName: pinfo.name || "",
+                docId: docId || "",
+                unsaved: !fp,
+                filePath: fp || "",
+                source: src
+            };
+        } catch (eCtx) {
+            return null;
+        }
+    }
+
+    function _qnRqBuildFileProduced(projPath, fullPath, size, mtimeMs) {
+        try {
+            var ext = ledgerExtOf(fullPath);
+            var rel = ledgerRelPath(projPath, fullPath);
+            var out;
+            if (rel) out = { kind: "file", relPath: rel };
+            else out = { kind: "file", external: true, absPath: _qnRqAbsPath(fullPath) };
+            if (ext) out.ext = ext;
+            var sz = Math.floor(Number(size) || 0);
+            if (!(sz >= 0)) sz = 0;
+            var mt = Math.round(Number(mtimeMs) || 0);
+            if (!(mt > 0)) mt = ledgerNowMs();
+            out.size = sz;
+            out.mtimeMs = mt;
+            out.fp = { size: sz, mtimeMs: mt };
+            return out;
+        } catch (eBuildFile) {
+            return null;
+        }
+    }
+
+    function _qnRqBuildSequenceProduced(projPath, dirFull, prefix, info) {
+        try {
+            var relDir = ledgerRelPath(projPath, dirFull);
+            var out;
+            if (relDir) out = { kind: "sequence", dir: relDir, prefix: prefix };
+            else out = { kind: "sequence", external: true, absDir: _qnRqAbsPath(dirFull), prefix: prefix };
+            if (info.ext) out.ext = info.ext;
+            out.frameCount = Math.floor(Number(info.frameCount) || 0);
+            out.size = Math.floor(Number(info.size) || 0);
+            if (info.first) out.first = info.first;
+            if (info.last) out.last = info.last;
+            var mt = Math.round(Number(info.mtimeMs) || 0);
+            if (!(mt > 0)) mt = ledgerNowMs();
+            out.mtimeMs = mt;
+            out.fp = { size: out.size, mtimeMs: mt };
+            return out;
+        } catch (eBuildSeq) {
+            return null;
+        }
+    }
+
+    // 识别输出模块文件名模板：AE 常见 [####] / [###] / [##] / [#]，兼容 %04d 写法。
+    function _qnRqTemplateParts(baseName) {
+        try {
+            var nm = safeDecodeUri(String(baseName || ""));
+            var m = nm.match(/\[(#+)\]/);
+            if (m) {
+                return {
+                    prefix: nm.substring(0, m.index),
+                    suffix: nm.substring(m.index + m[0].length)
+                };
+            }
+            var m2 = nm.match(/%0?(\d*)d/);
+            if (m2) {
+                return {
+                    prefix: nm.substring(0, m2.index),
+                    suffix: nm.substring(m2.index + m2[0].length)
+                };
+            }
+            return null;
+        } catch (eTpl) {
+            return null;
+        }
+    }
+
+    // 在输出目录按模板前缀/后缀/中间纯数字匹配实际帧，且 mtime >= 开始时间 - 容差；返回统计。
+    // RC41：复用 _qnRqScanTemplateHits（带 tick 内缓存），与完成后的快照共用同一次目录扫描/逐帧 stat
+    function _qnRqMatchSequence(dirFull, baseName, startedAtMs, toleranceMs, scanCache) {
+        try {
+            var scan = _qnRqScanTemplateHits(dirFull, baseName, scanCache);
+            if (!scan || !scan.parts || !scan.parts.prefix || !scan.hits || !scan.hits.length) return null;
+            var minMtime = Number(startedAtMs) - (Number(toleranceMs) || _qnRqToleranceMs);
+            var picked = [];
+            for (var i = 0; i < scan.hits.length; i++) {
+                var h = scan.hits[i];
+                if (!h || h.mtimeMs < minMtime) continue;
+                picked.push(h);
+            }
+            if (!picked.length) return null;
+            return _qnRqSequenceInfoFromHits(scan, picked, dirFull);
+        } catch (eMatch) {
+            return null;
+        }
+    }
+
+    function _qnRqProcessItemDone(item, rec, scanCache) {
+        try {
+            if (!item || !rec) return;
+            var ctx = rec.ctx || _qnRqCaptureContext();
+            if (!ctx || !ctx.projectPath) return;
+            var projPath = normalizePath(ctx.projectPath).replace(/\/+$/, "");
+            if (!projPath) return;
+            var startedAt = Number(rec.startedAt) || ledgerNowMs();
+            var freshDone = !!rec.freshDone;
+            var doneAt = Number(rec.doneAt) || ledgerNowMs();
+            var minMtime = startedAt - _qnRqToleranceMs;
+            var ledgerInfo = _qnRqReadLedgerInfo(projPath);
+            var sigSet = ledgerInfo.sigs;
+            var seqBaselines = ledgerInfo.seqBaselines || {};
+            var baselineOutputs = rec.baselineOutputs || null;
+            var events = [];
+            var modCount = 1;
+            try {
+                if (item.numOutputModules !== undefined && item.numOutputModules !== null) {
+                    modCount = Math.floor(Number(item.numOutputModules));
+                }
+            } catch (eModCount) { modCount = 1; }
+            if (!(modCount > 0)) modCount = 1;
+            for (var j = 1; j <= modCount; j++) {
+                try {
+                    var om = null;
+                    try { om = item.outputModule(j); } catch (eOmGet) { om = null; }
+                    if (!om) continue;
+                    var fobj = null;
+                    try { fobj = om.file; } catch (eOmFile) { fobj = null; }
+                    if (!fobj) continue;
+                    var rawFs = "";
+                    try { rawFs = String(fobj.fsName || ""); } catch (eOmFs) { rawFs = ""; }
+                    if (!trimStr(rawFs)) continue;
+                    var fullPath = _qnRqAbsPath(rawFs);
+                    if (!fullPath) continue;
+                    var baseName = _qnRqBaseName(fullPath);
+                    var tpl = _qnRqTemplateParts(baseName);
+                    var modKey = normalizePath(fullPath).toLowerCase();
+                    var baselineEntry = null;
+                    if (baselineOutputs && Object.prototype.hasOwnProperty.call(baselineOutputs, modKey)) {
+                        baselineEntry = baselineOutputs[modKey];
+                    }
+                    var produced = null;
+                    if (tpl) {
+                        if (tpl.prefix) {
+                            var dirFull = _qnRqDirName(fullPath);
+                            var info = null;
+                            if (!freshDone) {
+                                info = _qnRqMatchSequence(dirFull, baseName, startedAt, _qnRqToleranceMs, scanCache);
+                            } else {
+                                var baseFiles = (baselineEntry && baselineEntry.kind === "template") ? baselineEntry.files : null;
+                                var seqKey = _qnRqCurrentSeqKey(projPath, dirFull, tpl.prefix);
+                                var ledgerBaseMtime = (seqKey && seqBaselines[seqKey]) ? (Number(seqBaselines[seqKey]) || 0) : 0;
+                                info = _qnRqMatchSequenceFresh(dirFull, baseName, baseFiles, ledgerBaseMtime, doneAt - _qnRqFreshUnseenWindowMs, scanCache);
+                            }
+                            if (info) {
+                                produced = _qnRqBuildSequenceProduced(projPath, dirFull, info.prefix, info);
+                            } else if (!freshDone) {
+                                // DONE 但没有匹配到实际帧：保留模板路径并标记缺失，不伪造帧
+                                produced = _qnRqBuildFileProduced(projPath, fullPath, 0, doneAt);
+                            }
+                        } else if (!freshDone) {
+                            produced = _qnRqBuildFileProduced(projPath, fullPath, 0, doneAt);
+                        }
+                    } else {
+                        var exists = false;
+                        try { exists = (new File(rawFs)).exists; } catch (eExists) { exists = false; }
+                        if (exists) {
+                            var st = ledgerStatFile(fobj, doneAt);
+                            var mt = Math.round(Number(st.mtimeMs) || 0);
+                            var sz = Math.floor(Number(st.size) || 0);
+                            if (freshDone) {
+                                if (baselineEntry && baselineEntry.kind === "file") {
+                                    // 与渲染前快照比较：新增文件或 mtime/size 变化才算本次新产出
+                                    if (!baselineEntry.exists ||
+                                        Math.round(Number(baselineEntry.mtimeMs) || 0) !== mt ||
+                                        Math.floor(Number(baselineEntry.size) || 0) !== sz) {
+                                        produced = _qnRqBuildFileProduced(projPath, fullPath, sz, mt);
+                                    }
+                                } else if (mt >= ledgerNowMs() - _qnRqRerenderFallbackMs) {
+                                    produced = _qnRqBuildFileProduced(projPath, fullPath, sz, mt);
+                                }
+                            } else if (mt >= minMtime) {
+                                produced = _qnRqBuildFileProduced(projPath, fullPath, sz, mt);
+                            }
+                        } else if (!freshDone) {
+                            produced = _qnRqBuildFileProduced(projPath, fullPath, 0, doneAt);
+                        }
+                    }
+                    if (!produced) continue;
+                    var sig = _qnRqProducedSig(produced);
+                    if (!sig || sigSet[sig]) continue;
+                    sigSet[sig] = true;
+                    var at = ledgerNowMs();
+                    var ev = {
+                        v: 1,
+                        id: ledgerNewId(at, "ae"),
+                        at: at,
+                        type: "output",
+                        host: "ae",
+                        action: "ae_render",
+                        state: "confirmed",
+                        namingMode: getOutputNamingMode(),
+                        source: ctx.source || null,
+                        produced: produced,
+                        status: "",
+                        note: "",
+                        linkedBy: "auto"
+                    };
+                    events.push(ev);
+                } catch (eMod) {}
+            }
+            if (events.length) appendLedgerEvents(projPath, events);
+        } catch (eDoneProc) {}
+    }
+
+    // RC41：稳态已处理 DONE 项的探测策略——彻底取消模板序列目录扫描：
+    //  - 纯模板序列输出项：稳态零磁盘访问（不再每 tick 调 Folder.getFiles/逐帧 stat），
+    //    重渲染依靠 AE 状态转换（QUEUED / RENDERING -> DONE）重新登记；
+    //  - 普通文件输出项：仍每 tick 做轻量 exists/length/modified 检查（不列目录），用于兜底快速重渲染；
+    //  - 文件+序列混合输出项：稳态只探测文件输出，仅当文件输出变化才触发一次完整快照/重新登记。
+    function _qnRqOutputsHaveFile(outputs) {
+        if (!outputs) return false;
+        try {
+            for (var k in outputs) {
+                if (!Object.prototype.hasOwnProperty.call(outputs, k)) continue;
+                var o = outputs[k];
+                if (o && o.kind === "file") return true;
+            }
+        } catch (eHaveFile) {}
+        return false;
+    }
+
+    function _qnRqFileFpFromOutputs(outputs) {
+        if (!outputs) return "";
+        try {
+            var keys = [];
+            for (var k in outputs) {
+                if (!Object.prototype.hasOwnProperty.call(outputs, k)) continue;
+                var o = outputs[k];
+                if (o && o.kind === "file") keys.push(k);
+            }
+            keys.sort();
+            var parts = [];
+            for (var i = 0; i < keys.length; i++) {
+                var kk = keys[i];
+                var oo = outputs[kk];
+                parts.push("f|" + kk + "|" + (oo.exists ? "1" : "0") + "|" +
+                    String(Math.floor(Number(oo.size) || 0)) + "|" + String(Math.round(Number(oo.mtimeMs) || 0)));
+            }
+            return parts.join(";");
+        } catch (eFileFp) {
+            return "";
+        }
+    }
+
+    // 稳态探测：只读普通文件输出（不列目录、跳过模板序列），返回与 _qnRqFileFpFromOutputs 同格式指纹
+    function _qnRqProbeFileOutputsFp(item) {
+        try {
+            if (!item) return "";
+            var modCount = 1;
+            try {
+                if (item.numOutputModules !== undefined && item.numOutputModules !== null) {
+                    modCount = Math.floor(Number(item.numOutputModules));
+                }
+            } catch (eModN) { modCount = 1; }
+            if (!(modCount > 0)) modCount = 1;
+            var cur = {};
+            for (var j = 1; j <= modCount; j++) {
+                try {
+                    var om = null;
+                    try { om = item.outputModule(j); } catch (eOmG) { om = null; }
+                    if (!om) continue;
+                    var fobj = null;
+                    try { fobj = om.file; } catch (eOmF) { fobj = null; }
+                    if (!fobj) continue;
+                    var rawFs = "";
+                    try { rawFs = String(fobj.fsName || ""); } catch (eOmFs) { rawFs = ""; }
+                    if (!trimStr(rawFs)) continue;
+                    var fullPath = _qnRqAbsPath(rawFs);
+                    if (!fullPath) continue;
+                    var baseName = _qnRqBaseName(fullPath);
+                    var tpl = _qnRqTemplateParts(baseName);
+                    if (tpl && tpl.prefix) continue;
+                    var key = normalizePath(fullPath).toLowerCase();
+                    var ex = false;
+                    var sz = 0;
+                    var mt = 0;
+                    try {
+                        var nf = new File(rawFs);
+                        ex = !!nf.exists;
+                        if (ex) {
+                            var st = ledgerStatFile(nf, 0);
+                            sz = Math.floor(Number(st.size) || 0);
+                            mt = Math.round(Number(st.mtimeMs) || 0);
+                        }
+                    } catch (eStat) {}
+                    cur[key] = { kind: "file", exists: ex, size: sz, mtimeMs: mt };
+                } catch (eOneMod) {}
+            }
+            return _qnRqFileFpFromOutputs(cur);
+        } catch (eProbe) {
+            return "";
+        }
+    }
+
+    // 心跳内轮询 app.project.renderQueue：任何异常都吞掉，绝不影响心跳/面板/保存/备注。
+    function _qnPollRenderQueue() {
+        try {
+            var proj = null;
+            try { proj = app.project; } catch (eNoProj) { return; }
+            if (!proj) return;
+            // RC39 修复：跟踪当前工程文档作用域（docId 随 app.project 切换重新生成）。
+            // 切换工程后 app.project.renderQueue 已换成新工程的队列，item id 从 1 重新编号：
+            // 必须清空旧工程项记录（否则旧工程 RENDERING 记录会与新工程同 id 项串用、把新工程产出写进旧工程台账），
+            // 并把新工程队列当前已有项仅采样为基线（旧 DONE 项绝不登记为新渲染）。
+            var scope = _qnRqCurrentScope();
+            if (!scope) return;
+            if (_qnRqScope === null) {
+                _qnRqScope = scope;
+            } else if (scope !== _qnRqScope) {
+                _qnRqScope = scope;
+                _qnRqItems = {};
+                _qnRqNeedsBaseline = true;
+            }
+            var rq = null;
+            try { rq = proj.renderQueue; } catch (eNoRq) { return; }
+            if (!rq) return;
+            var n = 0;
+            try { n = Math.floor(Number(rq.numItems) || 0); } catch (eNum) { _qnRqNeedsBaseline = false; return; }
+            var baselinePass = _qnRqNeedsBaseline;
+            _qnRqNeedsBaseline = false;
+            if (!(n > 0)) return;
+            var now = ledgerNowMs();
+            var activeKeys = {};
+            // RC41：同一次 tick 内 DONE 登记与完成后快照共享模板序列目录扫描（避免同一目录 getFiles/逐帧 stat 两次）
+            var tickScanCache = {};
+            for (var i = 1; i <= n; i++) {
+                try {
+                    var item = null;
+                    try { item = rq.item(i); } catch (eItemGet) { item = null; }
+                    if (!item) continue;
+                    var key = scope + "||" + _qnRqItemKey(item, i);
+                    activeKeys[key] = true;
+                    var st = null;
+                    try { st = item.status; } catch (eItemStatus) { st = null; }
+                    var kind = _qnRqStatusKind(st);
+                    if (!kind) continue;
+                    var rec = _qnRqItems[key];
+                    if (!rec) {
+                        rec = {
+                            lastKind: "", startedAt: 0, ctx: null, failed: false, doneHandled: false,
+                            freshDone: false, doneAt: 0, doneFingerprint: "", doneOutputs: null,
+                            doneFileFp: "", preDoneSnapshot: null, baselineOutputs: null
+                        };
+                        _qnRqItems[key] = rec;
+                    }
+                    if (baselinePass) {
+                        // 切换工程后的首次轮询：只记录新工程队列当前状态作为基线，不登记任何已有产出
+                        rec.lastKind = kind;
+                        rec.startedAt = 0;
+                        rec.ctx = null;
+                        rec.failed = (kind === "STOPPED");
+                        rec.doneHandled = (kind === "DONE");
+                        rec.freshDone = false;
+                        rec.doneAt = 0;
+                        rec.doneFingerprint = "";
+                        rec.doneOutputs = null;
+                        rec.doneFileFp = "";
+                        rec.preDoneSnapshot = null;
+                        rec.baselineOutputs = null;
+                        if (kind === "DONE") {
+                            var baseSnap = _qnRqOutputSnapshot(item, tickScanCache);
+                            rec.doneAt = now;
+                            rec.doneFingerprint = baseSnap.fp;
+                            rec.doneOutputs = baseSnap.outputs;
+                            rec.doneFileFp = _qnRqFileFpFromOutputs(baseSnap.outputs);
+                        } else if (kind === "QUEUED" || kind === "NEEDS_OUTPUT") {
+                            rec.preDoneSnapshot = _qnRqOutputSnapshot(item, tickScanCache);
+                        } else if (kind === "RENDERING") {
+                            // 正在渲染的新工程队列项：绑定当前（新）工程上下文，DONE 时正常登记
+                            rec.startedAt = now;
+                            rec.ctx = _qnRqCaptureContext();
+                            rec.doneHandled = false;
+                        }
+                        continue;
+                    }
+                    if (kind === "RENDERING") {
+                        if (rec.lastKind !== "RENDERING" || !rec.startedAt) {
+                            rec.startedAt = now;
+                            rec.ctx = _qnRqCaptureContext();
+                            rec.failed = false;
+                            rec.doneHandled = false;
+                            rec.freshDone = false;
+                            rec.doneAt = 0;
+                            rec.doneFileFp = "";
+                            rec.preDoneSnapshot = null;
+                            rec.baselineOutputs = null;
+                        }
+                        rec.lastKind = "RENDERING";
+                    } else if (kind === "DONE") {
+                        if (rec.lastKind !== "DONE") {
+                            var wasRendering = (rec.lastKind === "RENDERING" && !!rec.ctx);
+                            if (!rec.failed && !rec.doneHandled) {
+                                if (!wasRendering) {
+                                    rec.ctx = _qnRqCaptureContext();
+                                    rec.startedAt = now - 10000;
+                                    rec.freshDone = true;
+                                    if ((rec.lastKind === "QUEUED" || rec.lastKind === "NEEDS_OUTPUT") &&
+                                        rec.preDoneSnapshot && rec.preDoneSnapshot.outputs) {
+                                        rec.baselineOutputs = rec.preDoneSnapshot.outputs;
+                                    } else if (rec.doneOutputs) {
+                                        rec.baselineOutputs = rec.doneOutputs;
+                                    } else {
+                                        rec.baselineOutputs = rec.baselineOutputs || null;
+                                    }
+                                } else {
+                                    rec.freshDone = false;
+                                    rec.baselineOutputs = null;
+                                }
+                                rec.doneAt = now;
+                                rec.doneHandled = true;
+                                try { _qnRqProcessItemDone(item, rec, tickScanCache); } catch (eDoneOne) {}
+                            }
+                            rec.lastKind = "DONE";
+                            rec.doneAt = now;
+                            var doneSnap = _qnRqOutputSnapshot(item, tickScanCache);
+                            rec.doneFingerprint = doneSnap.fp;
+                            rec.doneOutputs = doneSnap.outputs;
+                            rec.doneFileFp = _qnRqFileFpFromOutputs(doneSnap.outputs);
+                            rec.preDoneSnapshot = null;
+                            rec.baselineOutputs = null;
+                        } else {
+                            // 已处理 DONE 稳态：模板序列输出零磁盘访问（不列目录、不逐帧 stat）。
+                            // 重渲染正常路径：AE 状态变 QUEUED / RENDERING -> DONE 时重新登记；
+                            // 仅普通文件输出保留每 tick 轻量 exists/length/modified 探测兜底快速重渲染。
+                            var needFullSnap = false;
+                            if (rec.doneFingerprint && _qnRqOutputsHaveFile(rec.doneOutputs)) {
+                                var probeFp = _qnRqProbeFileOutputsFp(item);
+                                if (probeFp !== rec.doneFileFp) needFullSnap = true;
+                            }
+                            if (needFullSnap) {
+                                var curSnap = _qnRqOutputSnapshot(item, tickScanCache);
+                                if (rec.doneFingerprint && curSnap && curSnap.fp && curSnap.fp !== rec.doneFingerprint) {
+                                    rec.ctx = _qnRqCaptureContext();
+                                    rec.startedAt = now - 10000;
+                                    rec.freshDone = true;
+                                    rec.failed = false;
+                                    rec.doneAt = now;
+                                    rec.baselineOutputs = rec.doneOutputs || null;
+                                    rec.doneHandled = true;
+                                    try { _qnRqProcessItemDone(item, rec, tickScanCache); } catch (eDoneAgain) {}
+                                    rec.doneFingerprint = curSnap.fp;
+                                    rec.doneOutputs = curSnap.outputs;
+                                    rec.doneFileFp = _qnRqFileFpFromOutputs(curSnap.outputs);
+                                    rec.baselineOutputs = null;
+                                } else if (curSnap && curSnap.fp) {
+                                    rec.doneFingerprint = curSnap.fp;
+                                    rec.doneOutputs = curSnap.outputs;
+                                    rec.doneFileFp = _qnRqFileFpFromOutputs(curSnap.outputs);
+                                }
+                            }
+                        }
+                    } else if (kind === "STOPPED") {
+                        rec.failed = true;
+                        rec.doneHandled = false;
+                        rec.lastKind = "STOPPED";
+                    } else if (kind === "QUEUED" || kind === "NEEDS_OUTPUT") {
+                        if (rec.lastKind !== "QUEUED" && rec.lastKind !== "NEEDS_OUTPUT") {
+                            // 新一轮入队：记录渲染前的旧产出快照，并允许本项再次进入 DONE 处理（即使未观察到 RENDERING）
+                            rec.doneHandled = false;
+                            rec.failed = false;
+                            rec.freshDone = false;
+                            rec.baselineOutputs = null;
+                            rec.doneFileFp = "";
+                            rec.preDoneSnapshot = _qnRqOutputSnapshot(item, tickScanCache);
+                        } else if (!rec.preDoneSnapshot) {
+                            rec.preDoneSnapshot = _qnRqOutputSnapshot(item, tickScanCache);
+                        }
+                        rec.lastKind = kind;
+                    }
+                } catch (eItemPoll) {}
+            }
+            // 清理已从渲染队列移除的项，避免旧记录残留 / 队列项增删后无 id 键错位复用
+            for (var oldKey in _qnRqItems) {
+                if (!Object.prototype.hasOwnProperty.call(_qnRqItems, oldKey)) continue;
+                if (!activeKeys[oldKey]) delete _qnRqItems[oldKey];
+            }
+        } catch (ePollAll) {}
+    }
+
+    // RC41：心跳调度可靠化
+    //  - 主循环：app.scheduleTask(code, 2000, true) 真正重复任务（code 含面板会话 gen，稳定复用/取消）；
+    //  - 兜底：宿主不支持重复任务/返回失败/抛异常时，退回原有一次性自预约链（链内同一时刻最多挂 1 个待触发任务）；
+    //  - watchdog：不同 code 每 5s 检查上次 tick 时间，超过 6.5s 未 tick（如 AE 忙时丢 tick）则恢复重复任务并补跑一轮；
+    //  - 重入保护：上一轮 tick 未结束时跳过本轮，不叠加；任何异常都被隔离，不中断后续调度；
+    // RC42：
+    //  - AE app.scheduleTask 返回数字 taskID，app.cancelTask 只接受数字 id（传字符串会静默中止调用它的函数）；
+    //    所有取消统一走 _qnStatusCancelTaskId，全文件不再向 cancelTask 传字符串；
+    //  - busy 带时间戳（30s 视为上一轮被宿主中止并自愈重置）；doc 切换 pending 重试；tick/watchdog 互救 + ensure 自愈；
+    //  - 旧面板会话残留回调：gen 不匹配直接 return，不触碰宿主任务；
+    //  - 受控诊断日志：默认关闭，仅 Folder.temp/pst-ae-status-debug.on 存在时追加写 pst-ae-status-debug.log。
+    function _qnStatusNowMs() {
+        try { return (new Date()).getTime(); } catch (eNow) { return 0; }
+    }
+
+    // RC42 fix1：busy 是否仍在新鲜重入窗口内（30s 阈值）；busy=true 但无时间戳/已超时均视为陈旧可恢复
+    function _qnStatusBusyFresh(nowMs) {
+        try {
+            if (!_qnStatusTickBusy) return false;
+            var at = Number(_qnStatusTickBusyAt) || 0;
+            if (at <= 0) return false;
+            var now = (nowMs === undefined || nowMs === null) ? _qnStatusNowMs() : nowMs;
+            return (now - at) < _qnStatusTickBusyStaleMs;
+        } catch (eBusyFresh) { return false; }
+    }
+
+    // 非 fresh 的 stale busy 清零（记日志），返回是否确实清理；供 watchdog/ensure/tick 共用
+    function _qnStatusClearStaleBusy(nowMs, tag, extra) {
+        try {
+            if (!_qnStatusTickBusy || _qnStatusBusyFresh(nowMs)) return false;
+            var at = Number(_qnStatusTickBusyAt) || 0;
+            var elapsed = at > 0 ? (nowMs - at) : -1;
+            _qnStatusTickBusy = false;
+            _qnStatusTickBusyAt = 0;
+            _qnStatusDebugLog(tag, "busy=stale-reset" + (extra ? (" " + extra) : "") + " elapsedMs=" + elapsed);
+            return true;
+        } catch (eClearBusy) { return false; }
+    }
+
+    // 无数字 id 宿主的一次性兜底 pending 是否新鲜（有调度时间戳且未超过时限；无时间戳视为不可信/陈旧）
+    function _qnStatusOneShotFresh(pending, atMs, staleMs, nowMs) {
+        if (!pending) return false;
+        var at = Number(atMs) || 0;
+        if (at <= 0) return false;
+        var now = (nowMs === undefined || nowMs === null) ? _qnStatusNowMs() : nowMs;
+        return (now - at) < staleMs;
+    }
+
+    function _qnDocResetPendingState() {
+        _qnDocSwitchPending = false;
+        _qnDocRefreshPending = false;
+        _qnDocReportPending = false;
+        _qnDocReportRetryAt = 0;
+        _qnDocReportAttempts = 0;
+    }
+
+    function _qnStatusErrText(e) {
+        try {
+            if (!e) return "";
+            if (e.message !== undefined && e.message !== null && String(e.message) !== "") return String(e.message);
+            return String(e);
+        } catch (eTxt) { return "err"; }
+    }
+
+    function _qnStatusFlatVal(v) {
+        try {
+            if (v === null) return "null";
+            if (v === undefined) return "undefined";
+            var t = typeof v;
+            if (t === "number" || t === "boolean") return String(v);
+            var s = (t === "object" || t === "function") ? ("[" + t + "]") : String(v);
+            s = s.replace(/[\r\n]+/g, " ");
+            if (s.length > 120) s = s.substring(0, 120) + "...";
+            return s;
+        } catch (eV) { return "?"; }
+    }
+
+    function _qnStatusAppVersion() {
+        try {
+            if (app && app.version !== undefined && app.version !== null) return String(app.version);
+        } catch (eVer) {}
+        return "";
+    }
+
+    function _qnStatusHasScheduleFn() {
+        try { return !!(app && typeof app.scheduleTask === "function"); } catch (eHasSched) { return false; }
+    }
+
+    // 受控诊断日志（默认完全关闭）：开关文件不存在时只做一次 File.exists 检查，不创建任何文件
+    function _qnStatusDebugLog(tag, text) {
+        try {
+            var tf = Folder.temp;
+            if (!tf || !tf.fsName) return;
+            var base = String(tf.fsName);
+            if (!(new File(base + "/pst-ae-status-debug.on")).exists) return;
+            var f = new File(base + "/pst-ae-status-debug.log");
+            f.encoding = "UTF-8";
+            if (!f.open("a")) return;
+            f.write((new Date()).getTime() + " [" + String(tag) + "] " +
+                String(text === undefined || text === null ? "" : text) + "\n");
+            f.close();
+        } catch (eDebugLog) {}
+    }
+
+    function _qnStatusSafeGenToken(gen) {
+        try {
+            var s = String(gen === undefined || gen === null ? "" : gen);
+            var out = "";
+            for (var i = 0; i < s.length; i++) {
+                var c = s.charAt(i);
+                if ((c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || (c >= "0" && c <= "9") || c === "_" || c === "-") {
+                    out += c;
+                } else {
+                    out += "_";
+                }
+            }
+            return out || "g";
+        } catch (eTok) { return "g"; }
+    }
+
+    function _qnStatusTickCode(gen) {
+        return "try{$.global.__pstQnStatusTick&&$.global.__pstQnStatusTick(\"" +
+            _qnStatusSafeGenToken(gen) + "\")}catch(e){}";
+    }
+
+    function _qnStatusWatchdogCode(gen) {
+        return "try{$.global.__pstQnStatusWatchdog&&$.global.__pstQnStatusWatchdog(\"" +
+            _qnStatusSafeGenToken(gen) + "\")}catch(e){}";
+    }
+
+    // 只有数字 taskID 才调用 app.cancelTask；字符串/对象/0 一律跳过（AE 收到非数字会静默中止调用函数）
+    function _qnStatusCancelTaskId(id, why) {
+        try {
+            if (typeof id !== "number" || !isFinite(id) || id <= 0) {
+                if (id !== 0 && id !== undefined && id !== null) {
+                    _qnStatusDebugLog("cancel", "why=" + (why || "") + " skip=non-numeric id=" + _qnStatusFlatVal(id));
+                }
+                return false;
+            }
+            if (!app || typeof app.cancelTask !== "function") return false;
+            app.cancelTask(id);
+            _qnStatusDebugLog("cancel", "why=" + (why || "") + " id=" + id + " ok=1");
+            return true;
+        } catch (eCancelId) {
+            _qnStatusDebugLog("cancel", "why=" + (why || "") + " id=" + _qnStatusFlatVal(id) + " ok=0 err=" + _qnStatusErrText(eCancelId));
+            return false;
+        }
+    }
+
+    // 当前会话已挂任务数字 id 同步到 $.global（脚本重新求值/新面板会话可据此清理旧会话残留数字任务）
+    function _qnStatusSyncTimerRegistry(gen) {
+        try {
+            var g = (gen !== undefined && gen !== null && gen !== "") ? gen : _qnStatusGen;
+            if (!g) return;
+            $.global.__pstQnStatusTimerRegistry = {
+                gen: g,
+                tickId: _qnStatusTickTaskId,
+                tickIsRepeat: !!_qnStatusTickTaskIsRepeat,
+                tickOneShotId: _qnStatusTickOneShotId,
+                watchdogId: _qnStatusWatchdogTaskId,
+                watchdogIsRepeat: !!_qnStatusWatchdogTaskIsRepeat,
+                watchdogOneShotId: _qnStatusWatchdogOneShotId
+            };
+        } catch (eSyncReg) {}
+    }
+
+    function _qnStatusClearTimerRegistry(gen) {
+        try {
+            var reg = $.global.__pstQnStatusTimerRegistry;
+            if (reg && gen && reg.gen === gen) {
+                $.global.__pstQnStatusTimerRegistry = null;
+            }
+        } catch (eRegClr) {}
+    }
+
+    function _qnStatusCancelRegistryTasks(reg) {
+        if (!reg) return;
+        _qnStatusCancelTaskId(reg.tickId, "old-registry-tick");
+        _qnStatusCancelTaskId(reg.tickOneShotId, "old-registry-tick-oneshot");
+        _qnStatusCancelTaskId(reg.watchdogId, "old-registry-watchdog");
+        _qnStatusCancelTaskId(reg.watchdogOneShotId, "old-registry-watchdog-oneshot");
+    }
+
+    // 返回 { ok: true/false, id: 数字 taskID 或 0 }
+    // false/null → 调度失败；数字 → 成功并保存 id；true/undefined → 兼容旧/假宿主，视为成功但无 id（id 记 0）
+    function _qnStatusScheduleRaw(kind, code, delayMs, repeat) {
+        var info = { ok: false, id: 0, resType: "none", resVal: "undefined" };
+        try {
+            if (!_qnStatusHasScheduleFn()) {
+                info.resType = "noschedule";
+                info.resVal = "noschedule";
+                _qnStatusDebugLog("schedule", "kind=" + kind + " delayMs=" + delayMs + " repeat=" + (repeat ? 1 : 0) + " ok=0 resType=noschedule id=0");
+                return info;
+            }
+            var res = app.scheduleTask(code, delayMs, !!repeat);
+            info.resType = typeof res;
+            info.resVal = _qnStatusFlatVal(res);
+            if (res === false || res === null) {
+                _qnStatusDebugLog("schedule", "kind=" + kind + " delayMs=" + delayMs + " repeat=" + (repeat ? 1 : 0) +
+                    " ok=0 resType=" + info.resType + " resVal=" + info.resVal + " id=0");
+                return info;
+            }
+            info.ok = true;
+            if (typeof res === "number" && isFinite(res) && res > 0) info.id = res;
+            _qnStatusDebugLog("schedule", "kind=" + kind + " delayMs=" + delayMs + " repeat=" + (repeat ? 1 : 0) +
+                " ok=1 resType=" + info.resType + " resVal=" + info.resVal + " id=" + info.id);
+            return info;
+        } catch (eSched) {
+            info.ok = false;
+            info.id = 0;
+            _qnStatusDebugLog("schedule", "kind=" + kind + " delayMs=" + delayMs + " repeat=" + (repeat ? 1 : 0) +
+                " ok=0 err=" + _qnStatusErrText(eSched) + " id=0");
+            return info;
+        }
+    }
+
+    // 统一挂任务入口：所有 scheduleTask 调用经此，保证新数字 id 写回模块变量并同步 $.global registry
+    // slot: "tick"（repeat 主心跳）| "tickOneShot" | "watchdog"（repeat watchdog）| "watchdogOneShot"
+    function _qnStatusMountTask(slot, gen, delayMs, repeat, why) {
+        var isTick = (slot === "tick" || slot === "tickOneShot");
+        var ms = Math.max(50, Math.floor(Number(delayMs) || (isTick ? _qnStatusTickIntervalMs : _qnStatusWatchdogIntervalMs)));
+        var code = isTick ? _qnStatusTickCode(gen) : _qnStatusWatchdogCode(gen);
+        var kind = slot + (repeat ? "-repeat" : "-oneshot") + (why ? (":" + why) : "");
+        var info = _qnStatusScheduleRaw(kind, code, ms, !!repeat);
+        if (slot === "tick") {
+            _qnStatusTickTaskId = info.ok ? info.id : 0;
+            _qnStatusTickTaskIsRepeat = !!info.ok;
+        } else if (slot === "tickOneShot") {
+            _qnStatusTickOneShotId = info.ok ? info.id : 0;
+            _qnStatusTickOneShotAt = info.ok ? _qnStatusNowMs() : 0;
+        } else if (slot === "watchdog") {
+            _qnStatusWatchdogTaskId = info.ok ? info.id : 0;
+            _qnStatusWatchdogTaskIsRepeat = !!info.ok;
+        } else {
+            _qnStatusWatchdogOneShotId = info.ok ? info.id : 0;
+            _qnStatusWatchdogOneShotAt = info.ok ? _qnStatusNowMs() : 0;
+        }
+        _qnStatusSyncTimerRegistry(gen);
+        return info;
+    }
+
+    // 兜底一次性自预约链：同一时刻最多 1 个待触发 tick，防止叠加/雪崩
+    function _qnScheduleStatusTick(delayMs) {
+        if (!_qnStatusActive) return false;
+        if (_qnStatusRepeatOk) return false;
+        if (_qnStatusOneShotPending) return false;
+        var gen = _qnStatusGen;
+        var ms = Math.max(50, Math.floor(Number(delayMs) || _qnStatusTickIntervalMs));
+        _qnStatusOneShotPending = true;
+        var info = _qnStatusMountTask("tickOneShot", gen, ms, false, "oneshot");
+        if (info.ok) return true;
+        _qnStatusOneShotPending = false;
+        _qnStatusTickOneShotId = 0;
+        _qnStatusTickOneShotAt = 0;
+        return false;
+    }
+
+    function _qnScheduleStatusWatchdog(delayMs) {
+        if (!_qnStatusActive) return false;
+        if (_qnStatusWatchdogRepeatOk) return false;
+        if (_qnStatusWatchdogPending) return false;
+        var gen = _qnStatusGen;
+        var ms = Math.max(50, Math.floor(Number(delayMs) || _qnStatusWatchdogIntervalMs));
+        _qnStatusWatchdogPending = true;
+        var info = _qnStatusMountTask("watchdogOneShot", gen, ms, false, "oneshot");
+        if (info.ok) return true;
+        _qnStatusWatchdogPending = false;
+        _qnStatusWatchdogOneShotId = 0;
+        _qnStatusWatchdogOneShotAt = 0;
+        return false;
+    }
+
+    // 恢复主重复任务：先取消当前已挂 tick 数字 id（重复或一次性兜底），再重新安装 repeat=true
+    function _qnRestoreStatusRepeat(gen) {
+        if (!_qnStatusActive || gen !== _qnStatusGen) return false;
+        var oldTickId = _qnStatusTickTaskId;
+        var oldOneShotId = _qnStatusTickOneShotId;
+        _qnStatusTickTaskId = 0;
+        _qnStatusTickTaskIsRepeat = false;
+        _qnStatusTickOneShotId = 0;
+        _qnStatusTickOneShotAt = 0;
+        // RC42 fix1：无论旧一次性任务是否有数字 id（无 id 宿主 id=0），恢复时都清 pending；
+        // 否则重挂 repeat 仍失败时 _qnScheduleStatusTick 因 pending 无法重挂新的一次性兜底
+        _qnStatusOneShotPending = false;
+        _qnStatusCancelTaskId(oldTickId, "restore-tick-repeat");
+        if (oldOneShotId > 0) _qnStatusCancelTaskId(oldOneShotId, "restore-tick-oneshot");
+        var info = _qnStatusMountTask("tick", gen, _qnStatusTickIntervalMs, true, "restore");
+        _qnStatusRepeatOk = info.ok;
+        // 仅新重复任务真正挂上才刷新健康时间戳；失败时不刷新，交由调用方重挂一次性兜底/后续重试，
+        // 避免调度全部失败时 lastTickAt 被反复刷新导致永远不 stale
+        if (_qnStatusRepeatOk) _qnStatusLastTickAt = _qnStatusNowMs();
+        _qnStatusDebugLog("restore", "kind=tick repeatOk=" + (_qnStatusRepeatOk ? 1 : 0) + " id=" + info.id + " gen=" + _qnStatusSafeGenToken(gen));
+        return _qnStatusRepeatOk;
+    }
+
+    function _qnRestoreStatusWatchdogRepeat(gen) {
+        if (!_qnStatusActive || gen !== _qnStatusGen) return false;
+        var oldWdId = _qnStatusWatchdogTaskId;
+        var oldOneShotId = _qnStatusWatchdogOneShotId;
+        _qnStatusWatchdogTaskId = 0;
+        _qnStatusWatchdogTaskIsRepeat = false;
+        _qnStatusWatchdogOneShotId = 0;
+        _qnStatusWatchdogOneShotAt = 0;
+        _qnStatusWatchdogPending = false;
+        _qnStatusCancelTaskId(oldWdId, "restore-watchdog-repeat");
+        if (oldOneShotId > 0) _qnStatusCancelTaskId(oldOneShotId, "restore-watchdog-oneshot");
+        var info = _qnStatusMountTask("watchdog", gen, _qnStatusWatchdogIntervalMs, true, "restore");
+        _qnStatusWatchdogRepeatOk = info.ok;
+        if (_qnStatusWatchdogRepeatOk) _qnStatusLastWatchdogAt = _qnStatusNowMs();
+        _qnStatusDebugLog("restore", "kind=watchdog repeatOk=" + (_qnStatusWatchdogRepeatOk ? 1 : 0) + " id=" + info.id + " gen=" + _qnStatusSafeGenToken(gen));
+        return _qnStatusWatchdogRepeatOk;
+    }
+
+    function _qnStatusTick(gen, fromWatchdog) {
+        var genTok = _qnStatusSafeGenToken(gen);
+        _qnStatusDebugLog("tick", "enter gen=" + genTok + " match=" + ((_qnStatusActive && gen === _qnStatusGen) ? 1 : 0) +
+            " fromWd=" + (fromWatchdog ? 1 : 0) + " busy=" + (_qnStatusTickBusy ? 1 : 0));
+        if (!_qnStatusActive || gen !== _qnStatusGen) {
+            // 旧面板会话残留回调：gen 不匹配直接 return（不再触碰宿主 cancelTask）
+            _qnStatusDebugLog("tick", "ignore-stale gen=" + genTok + " active=" + (_qnStatusActive ? 1 : 0));
             return;
         }
-        var fp = getActiveAepFsPath();
-        var pinfo = getStatusProjectInfo();
-        var projPath = pinfo.path || "";
-        var projName = pinfo.name || "";
-        var docId = getStatusDocId(fp);
-        var title = fp ? "" : getUnsavedDocTitle();
-        var sig = fp
-            ? ("file|" + normalizePath(fp).toLowerCase() + "|" + docId + "|" + normalizePath(projPath).toLowerCase() + "|" + projName)
-            : ("unsaved|" + docId + "|" + title + "|" + normalizePath(projPath).toLowerCase() + "|" + projName);
-        if (!force && _qnStatusReported && sig === _qnStatusLastPath && (now - _qnStatusLastAt) < _qnStatusHeartbeatMs) return;
-        if (fp) {
-            writeEngineeringStatus(fp);
-        } else {
-            writeEngineeringStatus("", {
-                title: title || "无标题项目",
-                projectPath: projPath,
-                projectName: projName,
-                docId: docId
-            });
+        if (!fromWatchdog) {
+            // 当前 tick 已触发：清除兜底链“待触发”标记与已触发一次性任务 id/时间戳
+            _qnStatusOneShotPending = false;
+            _qnStatusTickOneShotAt = 0;
+            if (_qnStatusTickOneShotId) {
+                _qnStatusTickOneShotId = 0;
+                _qnStatusSyncTimerRegistry(_qnStatusGen);
+            }
         }
-        _qnStatusReported = true;
-        _qnStatusLastPath = sig;
-        _qnStatusLastAt = now;
+        var nowTick = _qnStatusNowMs();
+        if (_qnStatusBusyFresh(nowTick)) {
+            var busyElapsed = nowTick - (Number(_qnStatusTickBusyAt) || 0);
+            // 重入保护：上一轮 tick 尚未结束（AE 忙/同步耗时），跳过本轮不叠加；兜底链补挂下一轮避免断链
+            _qnStatusDebugLog("tick", "busy=skip gen=" + genTok + " elapsedMs=" + busyElapsed);
+            if (!_qnStatusRepeatOk) _qnScheduleStatusTick(_qnStatusTickIntervalMs);
+            return;
+        }
+        if (_qnStatusTickBusy) {
+            // RC42：busy 超过阈值（宿主静默中止导致 finally 未执行），上一轮已死，重置后继续本次 tick
+            _qnStatusClearStaleBusy(nowTick, "tick", "gen=" + genTok);
+        }
+        _qnStatusTickBusy = true;
+        _qnStatusTickBusyAt = nowTick;
+        var wdRescued = false;
+        try {
+            if (typeof _qnConfigCheck === "function") {
+                try { _qnConfigCheck(); } catch (eCfgTick) { _qnStatusDebugLog("tick", "configCheck-err=" + _qnStatusErrText(eCfgTick)); }
+            }
+            if (!_qnStatusActive || gen !== _qnStatusGen) return;
+            // RC39：切换工程后不关闭面板也自动重新识别项目并刷新面板状态（放在上报之前，保证同一次 tick 用新项目上下文上报）
+            if (typeof _qnDocCheck === "function") {
+                try { _qnDocCheck(); } catch (eDocTick) { _qnStatusDebugLog("tick", "docCheck-err=" + _qnStatusErrText(eDocTick)); }
+            }
+            if (!_qnStatusActive || gen !== _qnStatusGen) return;
+            var repRes = "err";
+            try { repRes = reportCurrentEngineering(false) === false ? "fail" : "ok"; } catch (eReportTick) {
+                repRes = "err";
+                _qnStatusDebugLog("tick", "report-err=" + _qnStatusErrText(eReportTick));
+            }
+            _qnStatusDebugLog("tick", "report gen=" + genTok + " result=" + repRes);
+            if (!_qnStatusActive || gen !== _qnStatusGen) return;
+            try { _qnPollRenderQueue(); } catch (eRqPoll) { _qnStatusDebugLog("tick", "rqPoll-err=" + _qnStatusErrText(eRqPoll)); }
+            if (!_qnStatusActive || gen !== _qnStatusGen) return;
+            // RC42：watchdog 互救——watchdog 长时间未触发（3 个周期）、兜底链断裂/丢拍时重挂 watchdog
+            if (!fromWatchdog) {
+                var wdNow = _qnStatusNowMs();
+                var wdLast = Number(_qnStatusLastWatchdogAt) || 0;
+                var wdSilent = (wdLast <= 0) || ((wdNow - wdLast) > _qnStatusWatchdogRescueMs);
+                var wdPendingFresh = !_qnStatusWatchdogRepeatOk &&
+                    _qnStatusOneShotFresh(_qnStatusWatchdogPending, _qnStatusWatchdogOneShotAt, _qnStatusWatchdogOneShotStaleMs, wdNow);
+                var wdChainBroken = !_qnStatusWatchdogRepeatOk && !_qnStatusWatchdogPending;
+                var wdPendingStale = !_qnStatusWatchdogRepeatOk && _qnStatusWatchdogPending && !wdPendingFresh;
+                if (!wdPendingFresh && (wdSilent || wdChainBroken || wdPendingStale)) {
+                    _qnStatusDebugLog("tick", "watchdog-rescue gen=" + genTok + " silentMs=" + (wdLast > 0 ? (wdNow - wdLast) : -1) +
+                        " repeatOk=" + (_qnStatusWatchdogRepeatOk ? 1 : 0) + " pending=" + (_qnStatusWatchdogPending ? 1 : 0) +
+                        " pendingFresh=" + (wdPendingFresh ? 1 : 0));
+                    wdRescued = true;
+                    _qnRestoreStatusWatchdogRepeat(gen);
+                    if (!_qnStatusWatchdogRepeatOk) _qnScheduleStatusWatchdog(_qnStatusWatchdogIntervalMs);
+                }
+            }
+        } catch (eTickAll) {
+            _qnStatusDebugLog("tick", "err=" + _qnStatusErrText(eTickAll));
+        } finally {
+            _qnStatusTickBusy = false;
+            _qnStatusTickBusyAt = 0;
+            _qnStatusLastTickAt = _qnStatusNowMs();
+            // 兜底：仅当重复任务未生效且会话仍活跃时，才安排下一次一次性 tick
+            if (_qnStatusActive && gen === _qnStatusGen && !_qnStatusRepeatOk) {
+                _qnScheduleStatusTick(_qnStatusTickIntervalMs);
+            }
+            _qnStatusDebugLog("tick", "exit gen=" + genTok + " lastTickAt=" + _qnStatusLastTickAt + " repeatOk=" + (_qnStatusRepeatOk ? 1 : 0) + " wdRescued=" + (wdRescued ? 1 : 0));
+        }
     }
 
-    function _qnScheduleStatusTick(delayMs) {
-        var gen = _qnStatusGen;
-        var code = "try{$.global.__pstQnStatusTick&&$.global.__pstQnStatusTick(" + gen + ")}catch(e){}";
-        try { app.scheduleTask(code, delayMs, false); } catch (e) {}
+    // 轻量 watchdog：每 5s 检查主 tick 时间；主循环被 AE 丢弃/重复任务未生效时恢复主重复任务并立即补跑一轮
+    function _qnStatusWatchdog(gen) {
+        var genTok = _qnStatusSafeGenToken(gen);
+        _qnStatusDebugLog("watchdog", "enter gen=" + genTok + " match=" + ((_qnStatusActive && gen === _qnStatusGen) ? 1 : 0));
+        if (!_qnStatusActive || gen !== _qnStatusGen) {
+            _qnStatusDebugLog("watchdog", "ignore-stale gen=" + genTok);
+            return;
+        }
+        _qnStatusWatchdogPending = false;
+        _qnStatusWatchdogOneShotAt = 0;
+        if (_qnStatusWatchdogOneShotId) {
+            _qnStatusWatchdogOneShotId = 0;
+            _qnStatusSyncTimerRegistry(_qnStatusGen);
+        }
+        var nowMs = _qnStatusNowMs();
+        _qnStatusLastWatchdogAt = nowMs;
+        try {
+            // RC42 fix1：busy 仅在新鲜窗口内阻止自愈；stale busy 先清零，再恢复主任务并补跑
+            var busyFresh = _qnStatusBusyFresh(nowMs);
+            var busyStaleCleared = _qnStatusClearStaleBusy(nowMs, "watchdog", "gen=" + genTok);
+            var lastAt = Number(_qnStatusLastTickAt) || 0;
+            var age = lastAt > 0 ? (nowMs - lastAt) : -1;
+            if (!busyFresh && (busyStaleCleared || (lastAt > 0 && age > _qnStatusWatchdogStaleMs))) {
+                // 先清掉可能已丢失的待触发标记，再恢复重复任务并补跑一轮
+                _qnStatusDebugLog("watchdog", "gen=" + genTok + " tickAgeMs=" + age + " action=restore busyStale=" + (busyStaleCleared ? 1 : 0));
+                _qnRestoreStatusRepeat(gen);
+                _qnStatusTick(gen, true);
+            } else {
+                _qnStatusDebugLog("watchdog", "gen=" + genTok + " tickAgeMs=" + age + " action=none busy=" + (busyFresh ? 1 : 0) + " busyStale=" + (busyStaleCleared ? 1 : 0));
+            }
+        } catch (eWdBody) {
+            _qnStatusDebugLog("watchdog", "gen=" + genTok + " err=" + _qnStatusErrText(eWdBody));
+        }
+        if (_qnStatusActive && gen === _qnStatusGen && !_qnStatusWatchdogRepeatOk) {
+            _qnScheduleStatusWatchdog(_qnStatusWatchdogIntervalMs);
+        }
     }
 
-    function _qnStatusTick(gen) {
-        if (!_qnStatusActive || gen !== _qnStatusGen) return;
-        if (typeof _qnConfigCheck === "function") {
-            try { _qnConfigCheck(); } catch (eCfgTick) {}
+    // RC42：幂等自愈入口——仅补挂失效/丢失的调度任务；健康时不取消、不新建任务
+    function _qnEnsureStatusTimers(reason) {
+        if (!_qnStatusActive) return false;
+        var did = false;
+        try {
+            var gen = _qnStatusGen;
+            var genTok = _qnStatusSafeGenToken(gen);
+            var nowMs = _qnStatusNowMs();
+            // RC42 fix1：新鲜 busy 才视为 tick 运行中；stale busy 先清零并走恢复+补跑
+            if (_qnStatusBusyFresh(nowMs)) {
+                _qnStatusDebugLog("ensure", "reason=" + reason + " action=busy-skip gen=" + genTok);
+                return false;
+            }
+            var busyStaleCleared = _qnStatusClearStaleBusy(nowMs, "ensure", "reason=" + reason + " gen=" + genTok);
+            var lastTickAt = Number(_qnStatusLastTickAt) || 0;
+            var tickAge = lastTickAt > 0 ? (nowMs - lastTickAt) : -1;
+            var tickPending = !_qnStatusRepeatOk && _qnStatusOneShotPending;
+            var tickPendingFresh = tickPending &&
+                _qnStatusOneShotFresh(_qnStatusOneShotPending, _qnStatusTickOneShotAt, _qnStatusTickOneShotStaleMs, nowMs);
+            var tickPendingStale = tickPending && !tickPendingFresh;
+            var tickStale = lastTickAt > 0 && tickAge > _qnStatusWatchdogStaleMs && !tickPendingFresh;
+            var tickChainBroken = !_qnStatusRepeatOk && !_qnStatusOneShotPending;
+            if (busyStaleCleared || tickStale || tickChainBroken || tickPendingStale) {
+                _qnStatusDebugLog("ensure", "reason=" + reason + " action=tick stale=" + (tickStale ? 1 : 0) +
+                    " chainBroken=" + (tickChainBroken ? 1 : 0) + " pendingStale=" + (tickPendingStale ? 1 : 0) +
+                    " busyStale=" + (busyStaleCleared ? 1 : 0) + " tickAgeMs=" + tickAge + " gen=" + genTok);
+                _qnRestoreStatusRepeat(gen);
+                var tickRecovered = !!_qnStatusRepeatOk;
+                if (!_qnStatusRepeatOk) {
+                    if (_qnScheduleStatusTick(_qnStatusTickIntervalMs)) tickRecovered = true;
+                }
+                if (tickRecovered) {
+                    did = true;
+                    // 恢复成功后立即补跑一轮 tick（避免等下一轮/下一周期）；fromWatchdog=true 不破坏兜底 pending
+                    _qnStatusTick(gen, true);
+                    nowMs = _qnStatusNowMs();
+                } else {
+                    _qnStatusDebugLog("ensure", "reason=" + reason + " tick-recover-failed gen=" + genTok);
+                }
+            }
+            var lastWdAt = Number(_qnStatusLastWatchdogAt) || 0;
+            var wdAge = (nowMs - lastWdAt);
+            var wdPending = !_qnStatusWatchdogRepeatOk && _qnStatusWatchdogPending;
+            var wdPendingFresh = wdPending &&
+                _qnStatusOneShotFresh(_qnStatusWatchdogPending, _qnStatusWatchdogOneShotAt, _qnStatusWatchdogOneShotStaleMs, nowMs);
+            var wdPendingStale = wdPending && !wdPendingFresh;
+            var wdStale = (lastWdAt <= 0 || wdAge > _qnStatusWatchdogRescueMs) && !wdPendingFresh;
+            var wdChainBroken = !_qnStatusWatchdogRepeatOk && !_qnStatusWatchdogPending;
+            if (wdStale || wdChainBroken || wdPendingStale) {
+                _qnStatusDebugLog("ensure", "reason=" + reason + " action=watchdog stale=" + (wdStale ? 1 : 0) +
+                    " chainBroken=" + (wdChainBroken ? 1 : 0) + " pendingStale=" + (wdPendingStale ? 1 : 0) +
+                    " wdAgeMs=" + wdAge + " gen=" + genTok);
+                _qnRestoreStatusWatchdogRepeat(gen);
+                var wdRecovered = !!_qnStatusWatchdogRepeatOk;
+                if (!_qnStatusWatchdogRepeatOk) {
+                    if (_qnScheduleStatusWatchdog(_qnStatusWatchdogIntervalMs)) wdRecovered = true;
+                }
+                if (wdRecovered) did = true;
+                else _qnStatusDebugLog("ensure", "reason=" + reason + " watchdog-recover-failed gen=" + genTok);
+            }
+            if (!did) {
+                _qnStatusDebugLog("ensure", "reason=" + reason + " action=none gen=" + genTok);
+            }
+            return did;
+        } catch (eEnsure) {
+            _qnStatusDebugLog("ensure", "reason=" + reason + " err=" + _qnStatusErrText(eEnsure));
+            return did;
         }
-        if (!_qnStatusActive || gen !== _qnStatusGen) return;
-        try { reportCurrentEngineering(false); } catch (e) {}
-        if (!_qnStatusActive || gen !== _qnStatusGen) return;
-        _qnScheduleStatusTick(2000);
+    }
+
+    // 面板 resize/show/refreshState 等轻量时机节流调用（1s 内最多一次）
+    function _qnStatusEnsureThrottled(reason) {
+        try {
+            if (!_qnStatusActive) return false;
+            var nowMs = _qnStatusNowMs();
+            // RC42 fix1：仅新鲜 busy 阻止节流自愈；stale busy 必须允许进入 ensure 清理并恢复
+            if (_qnStatusBusyFresh(nowMs)) return false;
+            if (_qnStatusEnsureLastAt > 0 && (nowMs - _qnStatusEnsureLastAt) < 1000) return false;
+            _qnStatusEnsureLastAt = nowMs;
+            return _qnEnsureStatusTimers(reason);
+        } catch (eEnsureThrottle) {
+            _qnStatusDebugLog("ensure", "reason=" + reason + " err=" + _qnStatusErrText(eEnsureThrottle));
+            return false;
+        }
     }
 
     function startEngineeringStatus() {
+        var prevGen = _qnStatusGen;
+        // 新会话启动前取消旧会话残留调度：只用数字 taskID；脚本重新求值（模块变量为空）时由 registry 兜底
+        if (prevGen) {
+            _qnStatusCancelTaskId(_qnStatusTickTaskId, "restart-tick");
+            _qnStatusCancelTaskId(_qnStatusTickOneShotId, "restart-tick-oneshot");
+            _qnStatusCancelTaskId(_qnStatusWatchdogTaskId, "restart-watchdog");
+            _qnStatusCancelTaskId(_qnStatusWatchdogOneShotId, "restart-watchdog-oneshot");
+        }
+        _qnStatusGenSeq += 1;
+        var newGen = "g" + _qnStatusSafeGenToken(getStatusInstanceId()) + "-" + String(_qnStatusGenSeq);
+        try {
+            var oldReg = $.global.__pstQnStatusTimerRegistry;
+            if (oldReg && oldReg.gen && oldReg.gen !== newGen && oldReg.gen !== prevGen) {
+                _qnStatusCancelRegistryTasks(oldReg);
+            }
+        } catch (eOldReg) {}
+        _qnStatusGen = newGen;
         _qnStatusActive = true;
-        _qnStatusGen += 1;
         _qnStatusReported = false;
-        try { $.global.__pstQnStatusTick = _qnStatusTick; } catch (e) {}
-        try { reportCurrentEngineering(true); } catch (e) {}
-        _qnScheduleStatusTick(1000);
+        _qnStatusOneShotPending = false;
+        _qnStatusTickBusy = false;
+        _qnStatusTickBusyAt = 0;
+        _qnStatusRepeatOk = false;
+        _qnStatusWatchdogRepeatOk = false;
+        _qnStatusWatchdogPending = false;
+        _qnStatusTickTaskId = 0;
+        _qnStatusTickTaskIsRepeat = false;
+        _qnStatusTickOneShotId = 0;
+        _qnStatusTickOneShotAt = 0;
+        _qnStatusWatchdogTaskId = 0;
+        _qnStatusWatchdogTaskIsRepeat = false;
+        _qnStatusWatchdogOneShotId = 0;
+        _qnStatusWatchdogOneShotAt = 0;
+        _qnStatusReportFailed = false;
+        _qnStatusReportFailedAt = 0;
+        _qnLastReportOk = true;
+        _qnDocResetPendingState();
+        _qnStatusEnsureLastAt = 0;
+        _qnStatusLastTickAt = _qnStatusNowMs();
+        _qnStatusLastWatchdogAt = _qnStatusLastTickAt;
+        try { $.global.__pstQnStatusTick = _qnStatusTick; } catch (eInstallTick) {}
+        try { $.global.__pstQnStatusWatchdog = _qnStatusWatchdog; } catch (eInstallWd) {}
+        _qnStatusDebugLog("start", "instanceId=" + getStatusInstanceId() + " gen=" + _qnStatusGen +
+            " appVersion=" + _qnStatusAppVersion() + " projectPath=" + _qnStatusFlatVal(getActiveAepFsPath()) +
+            " scheduleTask=" + (_qnStatusHasScheduleFn() ? 1 : 0));
+        try { reportCurrentEngineering(true); } catch (eFirstReport) {
+            _qnStatusDebugLog("start", "firstReport-err=" + _qnStatusErrText(eFirstReport));
+        }
+        // 主循环优先真正重复任务（每 2s）；失败/异常退回一次性自预约链
+        var tickInfo = _qnStatusMountTask("tick", _qnStatusGen, _qnStatusTickIntervalMs, true, "start");
+        _qnStatusRepeatOk = tickInfo.ok;
+        if (!_qnStatusRepeatOk) _qnScheduleStatusTick(_qnStatusTickIntervalMs);
+        // 独立 code 的轻量 watchdog（每 5s）；重复任务失败时退回一次性链
+        var wdInfo = _qnStatusMountTask("watchdog", _qnStatusGen, _qnStatusWatchdogIntervalMs, true, "start");
+        _qnStatusWatchdogRepeatOk = wdInfo.ok;
+        _qnStatusLastWatchdogAt = _qnStatusNowMs();
+        if (!_qnStatusWatchdogRepeatOk) _qnScheduleStatusWatchdog(_qnStatusWatchdogIntervalMs);
+        _qnEnsureStatusTimers("start");
     }
 
     function stopEngineeringStatus(clearFile) {
+        var gen = _qnStatusGen;
+        _qnStatusDebugLog("stop", "gen=" + gen + " clearFile=" + (clearFile ? 1 : 0));
         _qnStatusActive = false;
-        _qnStatusGen += 1;
+        _qnStatusGen = "";
         _qnStatusReported = false;
         _qnStatusLastPath = null;
         _qnStatusLastAt = 0;
-        _qnResetStatusDocIdentity();
-        try { delete $.global.__pstQnStatusTick; } catch (e) {}
-        if (clearFile) {
-            try { writeEngineeringStatus(""); } catch (e) {}
+        _qnStatusRepeatOk = false;
+        _qnStatusOneShotPending = false;
+        _qnStatusTickBusy = false;
+        _qnStatusTickBusyAt = 0;
+        _qnStatusLastTickAt = 0;
+        _qnStatusTickOneShotAt = 0;
+        _qnStatusWatchdogRepeatOk = false;
+        _qnStatusWatchdogPending = false;
+        _qnStatusWatchdogOneShotAt = 0;
+        _qnStatusLastWatchdogAt = 0;
+        _qnStatusReportFailed = false;
+        _qnStatusReportFailedAt = 0;
+        _qnLastReportOk = true;
+        _qnDocResetPendingState();
+        _qnStatusEnsureLastAt = 0;
+        var tickId = _qnStatusTickTaskId;
+        var tickOneId = _qnStatusTickOneShotId;
+        var wdId = _qnStatusWatchdogTaskId;
+        var wdOneId = _qnStatusWatchdogOneShotId;
+        _qnStatusTickTaskId = 0;
+        _qnStatusTickTaskIsRepeat = false;
+        _qnStatusTickOneShotId = 0;
+        _qnStatusWatchdogTaskId = 0;
+        _qnStatusWatchdogTaskIsRepeat = false;
+        _qnStatusWatchdogOneShotId = 0;
+        if (gen) {
+            // 只用数字 taskID 取消；取消异常被吞掉，保证后续 doc 身份/reset/清状态文件一定执行
+            _qnStatusCancelTaskId(tickId, "stop-tick");
+            _qnStatusCancelTaskId(tickOneId, "stop-tick-oneshot");
+            _qnStatusCancelTaskId(wdId, "stop-watchdog");
+            _qnStatusCancelTaskId(wdOneId, "stop-watchdog-oneshot");
+            _qnStatusClearTimerRegistry(gen);
         }
+        _qnResetStatusDocIdentity();
+        _qnRqReset();
+        // 不删除 $.global.__pstQnStatusTick / __pstQnStatusWatchdog：若宿主仍有旧会话残留回调，
+        // 旧 gen 回调进入后因 gen 不匹配直接 return；新会话已安装时保持新回调不动。
+        if (clearFile) {
+            try { writeEngineeringStatus(""); } catch (eClearStatus) {
+                _qnStatusDebugLog("stop", "clearFile-err=" + _qnStatusErrText(eClearStatus));
+            }
+        }
+        _qnStatusDebugLog("stop", "done gen=" + gen + " clearFile=" + (clearFile ? 1 : 0));
     }
 
     function getDefaultSpecRules() {
@@ -2064,6 +3870,7 @@
         }
 
         var lastSyncedAepPath = null;
+        var lastSyncedDocKey = null;
         var moduleDirty = false;
         var renderDirty = false;
         var autoModuleText = trimStr(etModule.text) || "主合成";
@@ -2073,8 +3880,24 @@
         var RECENT_SAVE_CONFIRM_MS = 60000;
 
         function currentAepPathKey() {
-            if (!app.project || !app.project.file) return "";
-            return normalizePath(app.project.file.fsName).toLowerCase();
+            // RC43：宿主工程切换/关闭瞬间访问 app.project/file 可能抛"对象无效"，此处吞掉按空路径处理
+            try {
+                if (!app.project || !app.project.file) return "";
+                return normalizePath(app.project.file.fsName).toLowerCase();
+            } catch (eCurPathKey) {
+                return "";
+            }
+        }
+
+        // 当前文档身份键：路径 + docId（未保存工程按 app.project 引用生成稳定 docId）。
+        // 用于识别「未保存 A -> 未保存 B」这类路径同为空串、但实际已切换文档的情况，
+        // 防止旧文档未保存的备注/星标/手填模块名/渲染名串到新文档。
+        function currentDocIdentityKey() {
+            if (!_qnHasOpenProject()) return "none";
+            var fpKey = currentAepPathKey();
+            var docId = "";
+            try { docId = getStatusDocId(fpKey); } catch (eDocId) { docId = ""; }
+            return (fpKey ? ("file:" + fpKey) : "unsaved") + "|" + docId;
         }
 
         // 真实 ScriptUI 的 statictext 通常没有可写的 graphics（仅自定义 onDraw 才可靠），
@@ -2265,7 +4088,10 @@
         function refreshState(preserveEditor) {
             var prevKey = lastSyncedAepPath;
             var curKey = currentAepPathKey();
-            var aepChanged = (prevKey !== null && curKey !== prevKey);
+            var prevDocKey = lastSyncedDocKey;
+            var curDocKey = currentDocIdentityKey();
+            var docChanged = (prevDocKey !== null && curDocKey !== prevDocKey);
+            var aepChanged = (prevKey !== null && curKey !== prevKey) || docChanged;
             if (aepChanged || prevKey === null) {
                 moduleDirty = false;
                 renderDirty = false;
@@ -2437,10 +4263,14 @@
                 }
             }
             lastSyncedAepPath = curKey;
+            lastSyncedDocKey = curDocKey;
             _appliedProjectsRoot = curRootKey;
             _appliedConfigSig = currentConfigSignature();
             refreshCurrentDocBadge();
-            try { reportCurrentEngineering(true); } catch (eStatusRefresh) {}
+            try { reportCurrentEngineering(true); } catch (eStatusRefresh) { _qnLastReportOk = false; }
+            try { _qnPanelDocKey = _qnCurrentDocSwitchKey(); } catch (eDocKeyRefresh) {}
+            // RC42：面板刷新后顺手幂等自愈（健康时不新建/不取消任务；tick 执行中自动跳过避免重入）
+            try { _qnStatusEnsureThrottled("refreshState"); } catch (eEnsureRefresh) {}
         }
 
         // 动作前只读解析当前 AE 工程所属项目，不重建整个面板，避免点击保存/输出时界面被刷新打断。
@@ -2476,7 +4306,9 @@
                 var curSel = getSelectedProject();
                 var sameSel = Boolean(curSel && normalizePath(curSel.path).toLowerCase() === normalizePath(detectedPath).toLowerCase());
                 var curKey = currentAepPathKey();
-                var aepChanged = (lastSyncedAepPath !== null && curKey !== lastSyncedAepPath);
+                var curDocKey = currentDocIdentityKey();
+                var docChanged = (lastSyncedDocKey !== null && curDocKey !== lastSyncedDocKey);
+                var aepChanged = (lastSyncedAepPath !== null && curKey !== lastSyncedAepPath) || docChanged;
                 if (aepChanged) {
                     // 真正切换到另一个文档：旧文档的手填名作废，按新文档重新带入默认/解析值
                     moduleDirty = false;
@@ -2517,6 +4349,7 @@
                         : "来源：本工程所属项目（已识别）";
                     updateNamePreview();
                     lastSyncedAepPath = curKey;
+                    lastSyncedDocKey = curDocKey;
                 }
                 refreshCurrentDocBadge();
                 try { reportCurrentEngineering(true); } catch (eStatusResolve1) {}
@@ -2524,15 +4357,20 @@
             }
             // 当前工程未保存或不在受管项目内：若刚从别的文档切到新（未保存）工程，也要重置旧文档手填名
             var curKeyNoProj = currentAepPathKey();
-            var changedNoProj = (lastSyncedAepPath !== null && curKeyNoProj !== lastSyncedAepPath);
+            var curDocKeyNoProj = currentDocIdentityKey();
+            var changedNoProj = (lastSyncedAepPath !== null && curKeyNoProj !== lastSyncedAepPath) ||
+                (lastSyncedDocKey !== null && curDocKeyNoProj !== lastSyncedDocKey);
             if (changedNoProj) {
                 setFeedback("", "");
                 resetNameFieldsForCurrentDoc();
                 updateNamePreview();
                 lastSyncedAepPath = curKeyNoProj;
+                lastSyncedDocKey = curDocKeyNoProj;
             } else if (lastSyncedAepPath === null) {
                 lastSyncedAepPath = curKeyNoProj;
+                lastSyncedDocKey = curDocKeyNoProj;
             } else {
+                if (lastSyncedDocKey === null) lastSyncedDocKey = curDocKeyNoProj;
                 detectManualFieldEdits();
             }
             refreshCurrentDocBadge();
@@ -3063,8 +4901,10 @@
                 } catch (eLedgerSave) {}
 
                 lastSyncedAepPath = normalizePath(outFile.fsName).toLowerCase();
+                try { lastSyncedDocKey = currentDocIdentityKey(); } catch (eSavedDocKey) {}
                 var savedDocKey = lastSyncedAepPath;
                 try { reportCurrentEngineering(true); } catch (eStatusSaveAep2) {}
+                try { _qnPanelDocKey = _qnCurrentDocSwitchKey(); } catch (eDocKeySave) {}
                 txtProjBadge.text = "来源：本工程所属项目（已识别）";
 
                 var newRel = getRelPathInProject(p.path, outFile.fsName);
@@ -3380,23 +5220,182 @@
             if (actionBusy) return;
             refreshIfConfigChanged();
         };
+        // RC39：心跳每 2 秒检查当前 AE 文档是否切换（File→Open/最近工程/新建未保存工程）：
+        // 切换后不关闭面板也自动按新工程重新识别项目、刷新下拉/列表/当前文档信息，并立即强制上报状态文件。
+        function _qnCurrentDocSwitchKey() {
+            // 无打开工程时返回稳定键：不调用 getStatusDocId，避免每 2 秒心跳生成新 docId 触发整面板刷新
+            if (!_qnHasOpenProject()) return "none";
+            var fpKey = currentAepPathKey();
+            var docId = "";
+            try { docId = getStatusDocId(fpKey); } catch (eDocIdKey) { docId = ""; }
+            return (fpKey ? ("file:" + fpKey) : "unsaved") + "|" + docId;
+        }
+        _qnDocCheck = function () {
+            if (actionBusy) return;
+            var cur = "";
+            try { cur = _qnCurrentDocSwitchKey(); } catch (eDocKey) {
+                _qnStatusDebugLog("docCheck", "key-err=" + _qnStatusErrText(eDocKey));
+                return;
+            }
+            if (_qnPanelDocKey === null) {
+                _qnPanelDocKey = cur;
+                _qnDocResetPendingState();
+                return;
+            }
+            var keyChanged = (cur !== _qnPanelDocKey);
+            if (keyChanged) {
+                _qnStatusDebugLog("docCheck", "switch old=" + _qnPanelDocKey + " new=" + cur + " pending=" + (_qnDocSwitchPending ? 1 : 0));
+                // 新切换：刷新/强制上报重新开始，清空旧键退避与次数，不被旧退避卡住
+                _qnPanelDocKey = cur;
+                _qnDocRefreshPending = true;
+                _qnDocReportPending = true;
+                _qnDocReportRetryAt = 0;
+                _qnDocReportAttempts = 0;
+                _qnDocSwitchPending = true;
+            } else if (!_qnDocSwitchPending && !_qnDocRefreshPending && !_qnDocReportPending) {
+                return;
+            }
+            var nowMs = _qnStatusNowMs();
+            if (_qnDocRefreshPending) {
+                // 刷新面板与强制上报拆成独立状态：刷新只做一次，成功提交后不再因上报失败重复 refreshState
+                _qnDocRefreshPending = false;
+                _qnLastReportOk = null;
+                var refreshOk = true;
+                try {
+                    refreshState(true);
+                } catch (eDocRefresh) {
+                    refreshOk = false;
+                    _qnDocRefreshPending = true;
+                    _qnStatusDebugLog("docCheck", "refresh-err=" + _qnStatusErrText(eDocRefresh));
+                }
+                var reportDone = (_qnLastReportOk === true || _qnLastReportOk === false);
+                if (!reportDone) {
+                    // refreshState 受异常/宿主打断未走到末尾内部 report：沿用 RC42 当轮仍尝试一次强制上报
+                    var syncOk = true;
+                    try {
+                        if (reportCurrentEngineering(true) === false) syncOk = false;
+                    } catch (eDocReportSync) {
+                        syncOk = false;
+                        _qnStatusDebugLog("docCheck", "report-err=" + _qnStatusErrText(eDocReportSync));
+                    }
+                    _qnLastReportOk = syncOk;
+                }
+                if (_qnLastReportOk === true) {
+                    _qnDocReportPending = false;
+                    _qnDocReportAttempts = 0;
+                    _qnDocReportRetryAt = 0;
+                } else {
+                    // refreshState 内部已上报但仍失败（或补报失败）：转入上报重试退避
+                    _qnDocReportPending = true;
+                    if (_qnDocReportAttempts <= 0) _qnDocReportAttempts = 1;
+                    _qnDocReportRetryAt = nowMs + _qnDocReportRetryMs;
+                    _qnStatusDebugLog("docCheck", "report-fail refreshOk=" + (refreshOk ? 1 : 0) +
+                        " attempts=" + _qnDocReportAttempts + " retryInMs=" + _qnDocReportRetryMs);
+                }
+            } else if (_qnDocReportPending) {
+                if (nowMs >= _qnDocReportRetryAt) {
+                    var retryOk = true;
+                    try {
+                        if (reportCurrentEngineering(true) === false) retryOk = false;
+                    } catch (eDocReportRetry) {
+                        retryOk = false;
+                        _qnStatusDebugLog("docCheck", "report-retry-err=" + _qnStatusErrText(eDocReportRetry));
+                    }
+                    _qnLastReportOk = retryOk;
+                    if (retryOk) {
+                        _qnDocReportPending = false;
+                        _qnDocReportAttempts = 0;
+                        _qnDocReportRetryAt = 0;
+                        _qnStatusDebugLog("docCheck", "report-retry-ok");
+                    } else {
+                        _qnDocReportAttempts += 1;
+                        if (_qnDocReportAttempts >= _qnDocReportMaxAttempts) {
+                            // 有限重试后交给正常 tick 的 reportCurrentEngineering(false)/心跳退避路径，避免 pending 永真
+                            _qnDocReportPending = false;
+                            _qnDocReportRetryAt = 0;
+                            _qnStatusDebugLog("docCheck", "report-giveup attempts=" + _qnDocReportAttempts);
+                        } else {
+                            _qnDocReportRetryAt = nowMs + _qnDocReportRetryMs;
+                            _qnStatusDebugLog("docCheck", "report-retry-fail attempts=" + _qnDocReportAttempts + " retryInMs=" + _qnDocReportRetryMs);
+                        }
+                    }
+                } else {
+                    _qnStatusDebugLog("docCheck", "report-wait remainMs=" + (_qnDocReportRetryAt - nowMs));
+                }
+            }
+            // 刷新/上报期间若文档再次变化或进入无工程态：立即为新键重新开始（不被旧退避卡住）
+            var cur2 = cur;
+            var keyOk = true;
+            try {
+                cur2 = _qnCurrentDocSwitchKey();
+            } catch (eDocKeyAfter) {
+                keyOk = false;
+                _qnStatusDebugLog("docCheck", "keyAfter-err=" + _qnStatusErrText(eDocKeyAfter));
+            }
+            if (keyOk) {
+                if (cur2 !== cur) {
+                    _qnPanelDocKey = cur2;
+                    _qnDocRefreshPending = true;
+                    _qnDocReportPending = true;
+                    _qnDocReportRetryAt = 0;
+                    _qnDocReportAttempts = 0;
+                    _qnDocSwitchPending = true;
+                    _qnStatusDebugLog("docCheck", "switch-during old=" + cur + " new=" + cur2);
+                } else {
+                    _qnPanelDocKey = cur;
+                    _qnDocSwitchPending = (_qnDocRefreshPending || _qnDocReportPending);
+                }
+            } else {
+                _qnDocSwitchPending = true;
+            }
+            _qnStatusDebugLog("docCheck", "done cur=" + cur + " panelKey=" + _qnPanelDocKey + " pending=" + (_qnDocSwitchPending ? 1 : 0) +
+                " refreshPending=" + (_qnDocRefreshPending ? 1 : 0) + " reportPending=" + (_qnDocReportPending ? 1 : 0) +
+                " attempts=" + _qnDocReportAttempts);
+        };
         refreshState();
+        try { _qnPanelDocKey = _qnCurrentDocSwitchKey(); } catch (eInitDocKey) { _qnPanelDocKey = null; }
         win.layout.layout(true);
-        win.onResizing = win.onResize = function () { this.layout.resize(); };
+        win.onResizing = win.onResize = function () {
+            this.layout.resize();
+            // RC42：面板缩放等时机幂等自愈（节流 1s；健康时不打扰现有任务）
+            try { _qnStatusEnsureThrottled("resize"); } catch (eResizeEnsure) {}
+        };
+        // RC42：show 事件自愈（ScriptUI 支持则挂，不支持静默跳过）
+        try {
+            if (typeof win.addEventListener === "function") {
+                win.addEventListener("show", function () {
+                    try { _qnStatusEnsureThrottled("show"); } catch (eShowEnsure) {}
+                });
+            }
+        } catch (eShowBind) {}
+        try {
+            win.onShow = function () {
+                try { _qnStatusEnsureThrottled("show"); } catch (eShowEnsure2) {}
+            };
+        } catch (eOnShowBind) {}
         if (win instanceof Window) {
             win.center();
             win.show();
         }
         var onPanelClose = function () {
+            _qnStatusDebugLog("panelClose", "gen=" + _qnStatusGen + " active=" + (_qnStatusActive ? 1 : 0));
             _qnConfigCheck = null;
-            stopEngineeringStatus(true);
+            _qnDocCheck = null;
+            _qnPanelDocKey = null;
+            _qnDocResetPendingState();
+            try { stopEngineeringStatus(true); } catch (ePanelCloseStatus) {
+                _qnStatusDebugLog("panelClose", "stop-err=" + _qnStatusErrText(ePanelCloseStatus));
+            }
         };
+        // RC41：先绑定关闭处理（onClose + close 事件），再启动状态心跳；两处均触发时 stop 幂等，清理自有状态文件并取消定时任务
         try {
-            startEngineeringStatus();
             win.onClose = onPanelClose;
             if (win.addEventListener) {
                 win.addEventListener("close", onPanelClose);
             }
+        } catch (eCloseBind) {}
+        try {
+            startEngineeringStatus();
         } catch (eStatusStart) {}
         return win;
     }

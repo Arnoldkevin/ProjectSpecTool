@@ -8,13 +8,26 @@ const { contextBridge, ipcRenderer, clipboard } = require('electron');
 contextBridge.exposeInMainWorld('api', {
   writeClipboard: (text) => clipboard.writeText(text),
   getState: () => ipcRenderer.invoke('app:getState'),
+  getRecentOutputs: (opts) => ipcRenderer.invoke('app:getRecentOutputs', opts || {}),
+  setRecentOutputsActive: (active) => ipcRenderer.send('recentOutputs:setActive', !!active),
+  onRecentOutputsUpdated: (cb) => {
+    ipcRenderer.on('recentOutputs:updated', (_e, val) => cb(val));
+  },
   watchNotesProjects: (paths) => ipcRenderer.invoke('app:watchNotesProjects', paths),
   onNotesChanged: (cb) => {
     ipcRenderer.on('notes:changed', (_e, val) => cb(val));
   },
+  onDetailStructure: (cb) => {
+    ipcRenderer.on('detail:structure', (_e, val) => cb(val));
+  },
   getProjectDetail: (projectPath) => ipcRenderer.invoke('app:getProjectDetail', projectPath),
   openFile: (filePath) => ipcRenderer.invoke('app:openFile', filePath),
   openFolder: (folderPath) => ipcRenderer.invoke('app:openFolder', folderPath),
+  openRecentOutput: (payload) => ipcRenderer.invoke('app:openRecentOutput', payload || {}),
+  openRecentOutputFolder: (payload) => ipcRenderer.invoke('app:openRecentOutputFolder', payload || {}),
+  openOutputFolder: (payload) => ipcRenderer.invoke('app:openOutputFolder', payload || {}),
+  getOutputThumbnail: (payload) => ipcRenderer.invoke('app:getOutputThumbnail', payload || {}),
+  getFocusProject: () => ipcRenderer.invoke('app:getFocusProject'),
   showInFolder: (filePath) => ipcRenderer.invoke('app:showInFolder', filePath),
   revealConfig: () => ipcRenderer.invoke('app:revealConfig'),
   chooseProjectsRoot: () => ipcRenderer.invoke('app:chooseProjectsRoot'),
@@ -29,6 +42,8 @@ contextBridge.exposeInMainWorld('api', {
   createProject: (payload) => ipcRenderer.invoke('app:createProject', payload || {}),
   setInspectorWidth: (width) => ipcRenderer.invoke('app:setInspectorWidth', width),
   setWallGroupMode: (mode) => ipcRenderer.invoke('app:setWallGroupMode', mode),
+  setWallMode: (mode) => ipcRenderer.invoke('app:setWallMode', mode),
+  setRecentView: (view) => ipcRenderer.invoke('app:setRecentView', view),
   setWallCollapsedMonths: (months) => ipcRenderer.invoke('app:setWallCollapsedMonths', months),
   setSettingsSection: (section) => ipcRenderer.invoke('app:setSettingsSection', section),
   setAppearance: (payload) => ipcRenderer.invoke('app:setAppearance', payload),
@@ -47,6 +62,7 @@ contextBridge.exposeInMainWorld('api', {
   beginShortcutCapture: () => ipcRenderer.invoke('app:beginShortcutCapture'),
   endShortcutCapture: () => ipcRenderer.invoke('app:endShortcutCapture'),
   getPluginStatus: (force) => ipcRenderer.invoke('app:getPluginStatus', force),
+  getPluginAutoSync: () => ipcRenderer.invoke('app:getPluginAutoSync'),
   getSoftwareIcons: (opts) => ipcRenderer.invoke('app:getSoftwareIcons', opts || {}),
   deployPlugins: (payload) => ipcRenderer.invoke('app:deployPlugins', payload),
   pluginSelfTest: (payload) => ipcRenderer.invoke('app:pluginSelfTest', payload),
@@ -59,6 +75,9 @@ contextBridge.exposeInMainWorld('api', {
   },
   onPluginProgress: (cb) => {
     ipcRenderer.on('plugin:progress', (_e, val) => cb(val));
+  },
+  onPluginAutoSync: (cb) => {
+    ipcRenderer.on('plugin:autosync', (_e, val) => cb(val));
   },
   onMaximized: (cb) => {
     ipcRenderer.on('win:maximized', (_e, val) => cb(val));

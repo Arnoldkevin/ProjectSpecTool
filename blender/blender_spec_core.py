@@ -5,6 +5,8 @@ blender_spec_core.py - Shared Blender (2.80 ~ 4.x+) helper for ProjectSpecTool
 import datetime
 import json
 import os
+import ntpath
+import posixpath
 import re
 import subprocess
 import time
@@ -124,19 +126,77 @@ def current_config_signature():
 
 # ------------------------------------------------------------------
 # 当前打开工程上报（供桌面端悬浮球速记面板识别「当前打开」）
-# 每宿主一个文件：current_engineering_<host>.json；写到与配置相同的目录
-# （优先 %APPDATA%\项目规范助手，v3 未装时回退旧工具目录）。
+# 新协议每实例一个文件：current_engineering_<host>.<instanceId>.json（避免同宿主多实例互相覆盖），
+# 同时写旧固定名 current_engineering_<host>.json 兼容镜像（带 instanceId，旧桌面端可读）；
+# 写到与配置相同的目录（优先 %APPDATA%\项目规范助手，v3 未装时回退旧工具目录）。
 # ------------------------------------------------------------------
 def get_status_dir():
     cfg_path = get_global_cfg_path()
     return os.path.dirname(cfg_path) if cfg_path else ""
 
 
+_STATUS_INSTANCE_IDS = {}
+
+
 def get_status_file_path(host):
+    """旧固定名状态文件路径（兼容旧桌面端/旧插件读取）。"""
     d = get_status_dir()
     if not d:
         return ""
     return os.path.join(d, "current_engineering_%s.json" % host)
+
+
+def get_status_instance_id(host):
+    key = str(host or "")
+    inst = _STATUS_INSTANCE_IDS.get(key)
+    if not inst:
+        inst = "%s-%d-%x" % (key, os.getpid(), int(time.time() * 1000) & 0xffffffff)
+        _STATUS_INSTANCE_IDS[key] = inst
+    return inst
+
+
+def get_status_instance_file_path(host):
+    """当前宿主实例独立状态文件路径：current_engineering_<host>.<instanceId>.json。"""
+    d = get_status_dir()
+    if not d:
+        return ""
+    return os.path.join(d, "current_engineering_%s.%s.json" % (host, get_status_instance_id(host)))
+
+
+def _write_status_with_mirror(host, payload):
+    payload = dict(payload)
+    payload["instanceId"] = get_status_instance_id(host)
+    ok_instance = _write_status_payload(get_status_instance_file_path(host), payload)
+    ok_legacy = _write_status_payload(get_status_file_path(host), payload)
+    return bool(ok_instance or ok_legacy)
+
+
+def _status_file_instance_owner(path):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            obj = json.load(f)
+        if isinstance(obj, dict):
+            return str(obj.get("instanceId") or "")
+    except Exception:
+        pass
+    return ""
+
+
+def _clear_own_status_files(host):
+    """只清理本实例文件；旧固定名镜像仅当其中 instanceId 属于本实例时才删除。"""
+    own_path = get_status_instance_file_path(host)
+    try:
+        if own_path and os.path.isfile(own_path):
+            os.remove(own_path)
+    except Exception:
+        pass
+    legacy_path = get_status_file_path(host)
+    try:
+        if legacy_path and os.path.isfile(legacy_path):
+            if _status_file_instance_owner(legacy_path) == get_status_instance_id(host):
+                os.remove(legacy_path)
+    except Exception:
+        pass
 
 
 def _write_status_payload(path, payload):
@@ -158,7 +218,7 @@ def _write_status_payload(path, payload):
         return False
 
 
-def report_unsaved_engineering_status(host, title="", project_path="", project_name="", doc_id=""):
+def report_unsaved_engineering_status(host, title="", project_path="", project_name="", doc_id="", extra=None):
     """写未保存新工程状态：filePath 为空、unsaved:true，保留 host/title/projectPath/projectName/docId。"""
     path = get_status_file_path(host)
     if not path:
@@ -175,7 +235,14 @@ def report_unsaved_engineering_status(host, title="", project_path="", project_n
         "updatedAt": now.strftime("%Y-%m-%d %H:%M:%S"),
         "updatedAtMs": int(time.time() * 1000),
     }
-    return _write_status_payload(path, payload)
+    if isinstance(extra, dict):
+        if extra.get("docs") is not None:
+            payload["docs"] = extra.get("docs")
+        if extra.get("activeDocId") is not None:
+            payload["activeDocId"] = extra.get("activeDocId")
+        if extra.get("activeAtMs") is not None:
+            payload["activeAtMs"] = extra.get("activeAtMs")
+    return _write_status_with_mirror(host, payload)
 
 
 def report_engineering_status(host, file_path, extra=None):
@@ -193,14 +260,11 @@ def report_engineering_status(host, file_path, extra=None):
             extra.get("projectPath", ""),
             extra.get("projectName", ""),
             extra.get("docId", ""),
+            extra=extra,
         )
     try:
         if not file_path:
-            try:
-                if os.path.isfile(path):
-                    os.remove(path)
-            except Exception:
-                pass
+            _clear_own_status_files(host)
             return True
         now = datetime.datetime.now()
         payload = {
@@ -213,7 +277,13 @@ def report_engineering_status(host, file_path, extra=None):
             "updatedAt": now.strftime("%Y-%m-%d %H:%M:%S"),
             "updatedAtMs": int(time.time() * 1000),
         }
-        return _write_status_payload(path, payload)
+        if extra.get("docs") is not None:
+            payload["docs"] = extra.get("docs")
+        if extra.get("activeDocId") is not None:
+            payload["activeDocId"] = extra.get("activeDocId")
+        if extra.get("activeAtMs") is not None:
+            payload["activeAtMs"] = extra.get("activeAtMs")
+        return _write_status_with_mirror(host, payload)
     except Exception:
         return False
 
@@ -1189,6 +1259,152 @@ def append_ledger_save_event(proj_path, save_mode, source, target_path):
         if not evt:
             return False
         return _ledger_append_events(proj_path, [evt])
+    except Exception:
+        return False
+
+
+def ledger_abs_path(raw):
+    try:
+        if not isinstance(raw, str):
+            return ""
+        s = raw.strip()
+        if not s or len(s) > 2048:
+            return ""
+        if any(ord(c) < 32 for c in s):
+            return ""
+        if re.match(r"^[A-Za-z]:[\\/]", s) or s.startswith("\\\\"):
+            out = ntpath.normpath(s.replace("/", "\\")).replace("\\", "/")
+        elif s.startswith("/"):
+            out = posixpath.normpath(s)
+        else:
+            return ""
+        if len(out) > 1 and out.endswith("/"):
+            out = out[:-1]
+        if not out or out == "/" or re.match(r"^[A-Za-z]:/$", out):
+            return ""
+        return out
+    except Exception:
+        return ""
+
+
+def build_native_file_produced(proj_path, full_path, size=None, mtime_ms=None):
+    """构建原生渲染单文件 produced：项目内记录相对路径，项目外记录 external 绝对路径。"""
+    try:
+        full = os.path.normpath(str(full_path or ""))
+        if not full:
+            return None
+        rel = _ledger_rel_path(proj_path, full)
+        if rel:
+            out = {"kind": "file", "relPath": rel}
+        else:
+            abs_path = ledger_abs_path(full)
+            if not abs_path:
+                return None
+            out = {"kind": "file", "external": True, "absPath": abs_path}
+        ext = _ledger_ext(rel or full)
+        if ext:
+            out["ext"] = ext
+        try:
+            sz = int(size) if size is not None else 0
+        except Exception:
+            sz = 0
+        try:
+            mt = int(round(float(mtime_ms))) if mtime_ms is not None else 0
+        except Exception:
+            mt = 0
+        if sz < 0:
+            sz = 0
+        if mt <= 0:
+            mt = _ledger_now_ms()
+        out["size"] = sz
+        out["mtimeMs"] = mt
+        out["fp"] = {"size": sz, "mtimeMs": mt}
+        return out
+    except Exception:
+        return None
+
+
+def build_native_sequence_produced(proj_path, dir_full, prefix, ext="", frame_count=0, size=0, first="", last="", mtime_ms=0):
+    """构建原生渲染序列 produced（项目内 dir / 项目外 external absDir）。"""
+    try:
+        if not isinstance(prefix, str):
+            return None
+        prefix = str(prefix)
+        if (not prefix) or len(prefix) > 240 or re.search(r"[\\/:]", prefix) or prefix in (".", ".."):
+            return None
+        if any(ord(c) < 32 for c in prefix):
+            return None
+        full_dir = os.path.normpath(str(dir_full or ""))
+        if not full_dir:
+            return None
+        rel_dir = _ledger_rel_path(proj_path, full_dir)
+        if rel_dir:
+            out = {"kind": "sequence", "dir": rel_dir, "prefix": prefix}
+        else:
+            abs_dir = ledger_abs_path(full_dir)
+            if not abs_dir:
+                return None
+            out = {"kind": "sequence", "external": True, "absDir": abs_dir, "prefix": prefix}
+        ex = _ledger_ext("x." + str(ext or "").lstrip(".")) if ext else ""
+        if ex:
+            out["ext"] = ex
+        try:
+            fc = int(frame_count)
+        except Exception:
+            fc = 0
+        if fc < 0:
+            fc = 0
+        out["frameCount"] = fc
+        try:
+            sz = int(size)
+        except Exception:
+            sz = 0
+        if sz < 0:
+            sz = 0
+        out["size"] = sz
+        if first:
+            out["first"] = str(first)
+        if last:
+            out["last"] = str(last)
+        try:
+            mt = int(round(float(mtime_ms)))
+        except Exception:
+            mt = 0
+        if mt <= 0:
+            mt = _ledger_now_ms()
+        out["mtimeMs"] = mt
+        out["fp"] = {"size": sz, "mtimeMs": mt}
+        return out
+    except Exception:
+        return None
+
+
+def append_ledger_native_output_event(proj_path, host, action, source, produced):
+    """原生渲染（Ctrl+M / Blender Render）完成后的 confirmed output 事件；任何失败吞掉。"""
+    try:
+        if not proj_path or not produced or not isinstance(produced, dict):
+            return False
+        if host not in ("ae", "c4d", "blender"):
+            return False
+        if action not in ("ae_draft", "ae_handoff", "ae_render", "film_draft", "film_review", "film_final", "cg_render", "blender_render", "manual"):
+            return False
+        at_ms = _ledger_now_ms()
+        ev = {
+            "v": LEDGER_VERSION,
+            "id": _ledger_new_id(at_ms, host),
+            "at": at_ms,
+            "type": "output",
+            "host": host,
+            "action": action,
+            "state": "confirmed",
+            "namingMode": get_current_naming_mode("output"),
+            "source": source if source else None,
+            "produced": produced,
+            "status": "",
+            "note": "",
+            "linkedBy": "auto",
+        }
+        return _ledger_append_events(proj_path, [ev])
     except Exception:
         return False
 
