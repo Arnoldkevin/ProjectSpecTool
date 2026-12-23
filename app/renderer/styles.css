@@ -433,6 +433,13 @@ body.is-settings #nav-toggle{display:none}
 .rout-ic-audio{background:var(--type-audio-bg);border-color:var(--type-audio-line);color:var(--type-audio-fg)}
 .rout-ic-sequence{background:var(--type-seq-bg);border-color:var(--type-seq-line);color:var(--type-seq-fg)}
 .rout-ic-other{background:var(--sunken);border-color:var(--line);color:var(--steel)}
+/* RC40：最近产出缩略图盒子（72×40，圆角 6；加载成功后隐藏底下的彩色类型图标但保留 DOM/几何，失败/缺失回退原图标） */
+.recent-out-row.has-thumb{grid-template-columns:72px minmax(0,1fr) auto auto}
+.rout-thumb{position:relative;width:72px;height:40px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;background:var(--sunken);border:1px solid var(--line);overflow:hidden;flex:0 0 auto}
+.rout-thumb .rout-ic,.rout-preview .rout-ic{grid-area:auto;align-self:center}
+.rout-thumb.is-loaded > .rout-ic,.rout-preview.is-loaded > .rout-ic{opacity:0}
+.rout-thumb > .rout-thumb-img,.rout-preview > .rout-thumb-img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;background:var(--sunken)}
+.rout-preview{position:relative;width:160px;max-width:100%;height:90px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:var(--sunken);border:1px solid var(--line);overflow:hidden;flex:0 0 auto}
 /* 缺失行图标统一回到中性灰，不与类型色混淆 */
 .recent-out-row.is-missing .rout-ic{background:var(--sunken);border-color:var(--line);color:var(--muted)}
 .rout-main{min-width:0;display:flex;flex-direction:column;gap:3px}
@@ -1704,7 +1711,9 @@ select.input{padding-right:6px}
 /* RC39 Step 4：最近产出响应式（窄窗操作按钮换行，不横向溢出） */
 @media (max-width:1360px){
   .recent-out-row{grid-template-columns:34px minmax(0,1fr) auto;grid-template-areas:"ic main side" "ic acts acts";row-gap:6px}
+  .recent-out-row.has-thumb{grid-template-columns:72px minmax(0,1fr) auto;grid-template-areas:"ic main side" "ic acts acts"}
   .rout-ic{grid-area:ic;align-self:start}
+  .rout-thumb{grid-area:ic;align-self:start}
   .rout-main{grid-area:main}
   .rout-side{grid-area:side}
   .rout-acts{grid-area:acts;justify-content:flex-start}
@@ -1712,6 +1721,7 @@ select.input{padding-right:6px}
 @media (max-width:760px){
   .viewswitch-row{padding-left:16px;padding-right:16px}
   .recent-out-row{grid-template-columns:30px minmax(0,1fr);grid-template-areas:"ic main" "acts acts" "side side";padding:10px 12px;gap:8px}
+  .recent-out-row.has-thumb{grid-template-columns:72px minmax(0,1fr);grid-template-areas:"ic main" "acts acts" "side side"}
   .rout-side{flex-direction:row;align-items:center;max-width:none;gap:8px;flex-wrap:wrap;text-align:left}
   .rout-sub{max-width:100%}
   .rout-acts{flex-wrap:wrap}

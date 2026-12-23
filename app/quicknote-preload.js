@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('qnApi', {
   followFocus: () => ipcRenderer.invoke('quicknote:followFocus'),
   openOutput: (payload) => ipcRenderer.invoke('quicknote:openOutput', payload || {}),
   openOutputFolder: (payload) => ipcRenderer.invoke('quicknote:openOutputFolder', payload || {}),
+  getOutputThumbnail: (payload) => ipcRenderer.invoke('quicknote:getOutputThumbnail', payload || {}),
   openOutsideFolder: (payload) => ipcRenderer.invoke('quicknote:openOutsideFolder', payload || {}),
   openRecent: (payload) => ipcRenderer.invoke('quicknote:openRecent', payload || {}),
   openHome: () => ipcRenderer.invoke('quicknote:openHome'),

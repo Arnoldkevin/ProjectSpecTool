@@ -5055,6 +5055,9 @@ async function runRegression(ctx) {
             fShape.bl === fShape.br && fShape.bt === fShape.bb && fShape.bl !== '0px' && parseFloat(fShape.radius) >= 4,
             'F 悬浮球最近产出类型图标：视频/图片/音频/序列 4 类图标形状与底色/前景色彼此不同（序列不再与视频同色），圆角方形色块非左侧竖条',
             JSON.stringify({ types: Object.fromEntries(Object.entries(fByType).map(([k, v]) => [k, { cls: v.iconType, bg: v.iconBg, fg: v.iconColor, border: v.iconBorder, svgLen: String(v.iconSvg || '').length }])), shape: fShape }));
+          check(fTypes.every(t => !!fByType[t] && fByType[t].hasThumb === (t !== 'audio') && (t === 'audio' || fByType[t].thumbLoaded === false) && fByType[t].iconOpacity !== '0'),
+            'F+RC40 悬浮球类型图标与缩略图共存：音频行不创建缩略图盒子；视频/图片/序列仅包裹缩略图盒子且失败前保持原图标可见',
+            JSON.stringify(fTypes.map(t => ({ t, hasThumb: fByType[t] && fByType[t].hasThumb, loaded: fByType[t] && fByType[t].thumbLoaded, failed: fByType[t] && fByType[t].thumbFailed, opacity: fByType[t] && fByType[t].iconOpacity }))));
           const fCss = await qjs('(function(){ var out={rules:{},light:{},dark:{}}; var keys=["--qn-type-video-bg","--qn-type-video","--qn-type-image-bg","--qn-type-image","--qn-type-audio-bg","--qn-type-audio","--qn-type-seq-bg","--qn-type-seq"]; var grab=function(r,dst){ keys.forEach(function(k){ var v=String(r.style.getPropertyValue(k)||"").trim(); if(v&&dst[k]!==v) dst[k]=v; }); }; var walk=function(rules){ for(var i=0;i<rules.length;i++){ var r=rules[i]; if(r.cssRules && r.cssRules.length){ walk(r.cssRules); continue; } var sel=String(r.selectorText||""); if(sel.indexOf(".qn-out-ico.type-") >= 0) out.rules[sel]=String(r.cssText||""); if(sel===":root") grab(r,out.light); if(sel===":root[data-theme=\\"dark\\"]") grab(r,out.dark); } }; for(var s=0;s<document.styleSheets.length;s++){ try{ walk(document.styleSheets[s].cssRules); }catch(e){} } return out; })()');
           const fCssKeys = Object.keys(fCss.rules || {});
           const fBgKeys = ['--qn-type-video-bg', '--qn-type-image-bg', '--qn-type-audio-bg', '--qn-type-seq-bg'];
@@ -5082,6 +5085,152 @@ async function runRegression(ctx) {
           await waitQState(s => s.recentOutputs && s.recentOutputs.length === 0 && s.focusedOpen && s.focusedOpen.status === 'none', 'F 清理后状态恢复', 5000);
           await switchTabReal('note');
           await sleep(160);
+
+          /* G：RC40 悬浮球最近产出小缩略图 44×26（真实 PNG；懒加载/缓存/失败回退/重绘不重复请求） */
+          {
+            const gzlib = require('zlib');
+            const gCrcTable = (() => {
+              const t = new Int32Array(256);
+              for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c; }
+              return t;
+            })();
+            const gCrc32 = buf => { let c = 0xffffffff; for (let i = 0; i < buf.length; i++) c = gCrcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+            const gChunk = (type, data) => {
+              const len = Buffer.alloc(4); len.writeUInt32BE(data.length, 0);
+              const td = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+              const crc = Buffer.alloc(4); crc.writeUInt32BE(gCrc32(td), 0);
+              return Buffer.concat([len, td, crc]);
+            };
+            const gMakePng = (file, w, h, rgb) => {
+              const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+              const ihdr = Buffer.alloc(13);
+              ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+              const stride = w * 3;
+              const raw = Buffer.alloc((stride + 1) * h);
+              for (let y = 0; y < h; y++) {
+                const off = y * (stride + 1);
+                raw[off] = 0;
+                for (let x = 0; x < w; x++) {
+                  const p = off + 1 + x * 3;
+                  const band = Math.floor((x * 6) / w);
+                  raw[p] = (rgb[0] + band * 10) & 255;
+                  raw[p + 1] = (rgb[1] + Math.floor((y * 16) / h)) & 255;
+                  raw[p + 2] = (rgb[2] + band * 7) & 255;
+                }
+              }
+              fs.writeFileSync(file, Buffer.concat([sig, gChunk('IHDR', ihdr), gChunk('IDAT', gzlib.deflateSync(raw)), gChunk('IEND', Buffer.alloc(0))]));
+            };
+            const gOutDir = path.join(projA, '06_EXPORT输出成片', '03_FINAL最终交付', 'RC40悬浮球缩略图');
+            const gSeqDir = path.join(gOutDir, 'SEQ缩略图');
+            const gImg = path.join(gOutDir, 'RC40悬浮球_横图.png');
+            const gBad = path.join(gOutDir, 'RC40悬浮球_坏图.png');
+            const gSeq1 = path.join(gSeqDir, 'gseq_0001.png');
+            const gSeq2 = path.join(gSeqDir, 'gseq_0002.png');
+            const gLedgerPath = path.join(projA, '.project_ledger.ndjson');
+            const gLedgerBefore = fs.existsSync(gLedgerPath) ? fs.readFileSync(gLedgerPath, 'utf8') : null;
+            const gThumbBase = await qjs('window.__qn.outputThumbInfo()');
+            try {
+              fs.rmSync(gOutDir, { recursive: true, force: true });
+              fs.mkdirSync(gSeqDir, { recursive: true });
+              gMakePng(gImg, 480, 270, [210, 70, 60]);
+              gMakePng(gSeq1, 320, 180, [50, 170, 90]);
+              gMakePng(gSeq2, 320, 180, [170, 140, 50]);
+              fs.writeFileSync(gBad, Buffer.from('not a png for quicknote'));
+              const gBase = Date.now() + 300;
+              [[gImg, 0], [gBad, 1], [gSeq2, 3], [gSeq1, 4]].forEach(([f, i]) => {
+                const d = new Date(gBase - i * 1000);
+                fs.utimesSync(f, d, d);
+              });
+              const gRelDir = '06_EXPORT输出成片/03_FINAL最终交付/RC40悬浮球缩略图';
+              const gEvent = { v: 1, id: 'rc40-qn-seq-icon', at: gBase - 3000, type: 'output', host: 'desktop', action: 'manual', state: 'confirmed', namingMode: 'standard', source: null, produced: { kind: 'sequence', dir: gRelDir + '/SEQ缩略图', prefix: 'gseq_', frameCount: 2, first: 'gseq_0001.png', last: 'gseq_0002.png', ext: 'png', size: 128, mtimeMs: gBase - 3000 }, status: '', note: '', linkedBy: 'manual' };
+              fs.writeFileSync(gLedgerPath, (gLedgerBefore || '') + JSON.stringify(gEvent) + '\n', 'utf8');
+              qn.refresh(true);
+              const gInState = await waitQState(s => s.recentOutputs && s.recentOutputs.some(r => r.fileName === 'RC40悬浮球_横图.png') &&
+                s.recentOutputs.some(r => r.kind === 'sequence' && r.first === 'gseq_0001.png') &&
+                s.recentOutputs.some(r => r.fileName === 'RC40悬浮球_坏图.png'),
+                'G 悬浮球缩略图测试文件入库', 6000);
+              if (!(await qstate()).panelOpen) await ensurePanelOpen();
+              await switchTabReal('outputs');
+              await qjs('(function(){var sc=document.getElementById("qn-outputs-scroll");if(sc)sc.scrollTop=0;return true;})()');
+              const gFirstLoaded = await waitFor(async () => {
+                const rows = await qjs('window.__qn.outputRows()');
+                const by = {};
+                rows.forEach(r => { by[r.fileName] = r; });
+                const gimg = by['RC40悬浮球_横图.png'], gbad = by['RC40悬浮球_坏图.png'];
+                return !!(gimg && gimg.thumbLoaded && gimg.thumbHasImg && gbad && gbad.thumbFailed && !gbad.thumbHasImg);
+              }, 'G 悬浮球横图/坏图缩略图加载', 15000);
+              await qjs('(function(){var sc=document.getElementById("qn-outputs-scroll");if(sc)sc.scrollTop=sc.scrollHeight+200;return true;})()');
+              const gSeqLoaded = await waitFor(async () => {
+                const rows = await qjs('window.__qn.outputRows()');
+                const seq = rows.filter(r => r.kind === 'sequence' && r.openFirst === 'gseq_0001.png')[0];
+                return !!(seq && seq.thumbLoaded && seq.thumbHasImg);
+              }, 'G 悬浮球序列缩略图加载（滚动懒加载）', 12000);
+              await sleep(200);
+              const gDom = await grabDom();
+              const gRows = gDom.outputRows || [];
+              const gBy = {};
+              gRows.forEach(r => { if (r.fileName) gBy[r.fileName] = r; });
+              const gImgRow = gBy['RC40悬浮球_横图.png'] || null;
+              const gBadRow = gBy['RC40悬浮球_坏图.png'] || null;
+              const gSeqRow = gRows.filter(r => r.kind === 'sequence' && r.openFirst === 'gseq_0001.png')[0] || null;
+              const gThumbInfo1 = await qjs('window.__qn.outputThumbInfo()');
+              check(!!gInState && gFirstLoaded && gSeqLoaded && !!gImgRow && !!gBadRow && !!gSeqRow,
+                'G 悬浮球缩略图：真实 PNG/序列文件进入最近产出并自动加载，坏图失败回退',
+                JSON.stringify({ inState: gInState, first: gFirstLoaded, seq: gSeqLoaded, rows: gRows.map(r => ({ n: r.fileName, k: r.kind, th: r.hasThumb, ok: r.thumbLoaded, bad: r.thumbFailed })), stats: gThumbInfo1 }));
+              check(!!gImgRow && gImgRow.hasThumb === true && gImgRow.thumbLoaded === true && gImgRow.thumbHasImg === true &&
+                /^data:image\/jpeg;base64,/.test(gImgRow.thumbImgSrc || '') && gImgRow.thumbImgLen > 100 &&
+                gImgRow.thumbW === 44 && gImgRow.thumbH === 26 && parseFloat(gImgRow.thumbRadius) >= 4 &&
+                gImgRow.iconOpacity === '0' && gImgRow.iconType === 'type-image' && gImgRow.hasSvg === true,
+                'G 悬浮球缩略图：图片行显示 44×26 小缩略图（data:image/jpeg），底下彩色类型图标保留 DOM 但透明隐藏',
+                JSON.stringify({ row: { w: gImgRow && gImgRow.thumbW, h: gImgRow && gImgRow.thumbH, radius: gImgRow && gImgRow.thumbRadius, loaded: gImgRow && gImgRow.thumbLoaded, imgLen: gImgRow && gImgRow.thumbImgLen, iconOpacity: gImgRow && gImgRow.iconOpacity, iconType: gImgRow && gImgRow.iconType } }));
+              check(!!gSeqRow && gSeqRow.hasThumb === true && gSeqRow.thumbLoaded === true && gSeqRow.thumbHasImg === true &&
+                gSeqRow.thumbW === 44 && gSeqRow.thumbH === 26 && gSeqRow.iconOpacity === '0' && gSeqRow.iconType === 'type-sequence',
+                'G 悬浮球缩略图：序列行显示 44×26 小缩略图（首帧生成）',
+                JSON.stringify({ seq: gSeqRow && { w: gSeqRow.thumbW, h: gSeqRow.thumbH, loaded: gSeqRow.thumbLoaded, openFirst: gSeqRow.openFirst, iconOpacity: gSeqRow.iconOpacity } }));
+              check(!!gBadRow && gBadRow.hasThumb === true && gBadRow.thumbFailed === true && gBadRow.thumbHasImg === false && gBadRow.thumbLoaded === false &&
+                gBadRow.iconOpacity !== '0' && gBadRow.iconType === 'type-image' && gBadRow.hasSvg === true &&
+                gBadRow.thumbW === 44 && gBadRow.thumbH === 26,
+                'G 悬浮球缩略图：坏图失败时回退原彩色类型图标，无破图 img、无占位跳动',
+                JSON.stringify({ bad: gBadRow && { loaded: gBadRow.thumbLoaded, failed: gBadRow.thumbFailed, hasImg: gBadRow.thumbHasImg, w: gBadRow.thumbW, h: gBadRow.thumbH, iconOpacity: gBadRow.iconOpacity, iconType: gBadRow.iconType } }));
+              const gDeltaReq = gThumbInfo1.requests - (gThumbBase && gThumbBase.requests || 0);
+              const gDeltaOk = gThumbInfo1.memOk - (gThumbBase && gThumbBase.memOk || 0);
+              const gDeltaFail = gThumbInfo1.memFail - (gThumbBase && gThumbBase.memFail || 0);
+              check(!!gThumbInfo1 && gThumbInfo1.maxActive <= 3 && gDeltaReq === 3 &&
+                gDeltaOk >= 2 && gDeltaFail >= 1 && gThumbInfo1.domNodes === 3,
+                'G 悬浮球缩略图：只对 3 个媒体行请求（音频/文件行不请求），并发 ≤3，成功/失败均进入渲染层内存缓存',
+                JSON.stringify({ base: gThumbBase, now: gThumbInfo1, deltaReq: gDeltaReq, deltaOk: gDeltaOk, deltaFail: gDeltaFail }));
+              const gApiPayload = { projectPath: projA, fullPath: gImg, relPath: '', kind: 'file', first: '', prefix: '' };
+              const gApiRes = await qjs('window.qnApi.getOutputThumbnail(' + JSON.stringify(gApiPayload) + ')');
+              check(!!gApiRes && gApiRes.ok === true && gApiRes.cacheHit === true && gApiRes.width > 0 && gApiRes.height > 0 && gApiRes.width <= 240 && gApiRes.height <= 240,
+                'G 悬浮球缩略图 IPC：quicknote-preload 暴露 getOutputThumbnail，已加载图片命中缓存',
+                JSON.stringify({ ok: gApiRes && gApiRes.ok, hit: gApiRes && gApiRes.cacheHit, w: gApiRes && gApiRes.width, h: gApiRes && gApiRes.height }));
+              const gReqBefore = gThumbInfo1 ? gThumbInfo1.requests : 0;
+              await switchTabReal('note');
+              await sleep(120);
+              await switchTabReal('outputs');
+              await sleep(320);
+              const gDom2 = await grabDom();
+              const gThumbInfo2 = await qjs('window.__qn.outputThumbInfo()');
+              const gRows2 = gDom2.outputRows || [];
+              const gBy2 = {};
+              gRows2.forEach(r => { if (r.fileName) gBy2[r.fileName] = r; });
+              const gImg2 = gBy2['RC40悬浮球_横图.png'] || null;
+              const gSeq2Row = gRows2.filter(r => r.kind === 'sequence' && r.openFirst === 'gseq_0001.png')[0] || null;
+              const gBad2 = gBy2['RC40悬浮球_坏图.png'] || null;
+              check(!!gImg2 && gImg2.thumbLoaded === true && !!gSeq2Row && gSeq2Row.thumbLoaded === true && !!gBad2 && gBad2.thumbFailed === true &&
+                !!gThumbInfo2 && gThumbInfo2.requests === gReqBefore && gThumbInfo2.memOk >= 2 && gThumbInfo2.memFail >= 1,
+                'G 悬浮球缩略图：切换页签重绘后从内存缓存直接恢复已加载/失败状态，不重复发 IPC 请求',
+                JSON.stringify({ before: gReqBefore, after: gThumbInfo2, img: gImg2 && { loaded: gImg2.thumbLoaded }, seq: gSeq2Row && { loaded: gSeq2Row.thumbLoaded }, bad: gBad2 && { failed: gBad2.thumbFailed } }));
+            } catch (e) {
+              check(false, 'G 悬浮球缩略图测试执行异常', e && (e.stack || e.message || e));
+            } finally {
+              try { fs.rmSync(gOutDir, { recursive: true, force: true }); } catch (e) {}
+              try { if (gLedgerBefore == null) fs.unlinkSync(gLedgerPath); else fs.writeFileSync(gLedgerPath, gLedgerBefore, 'utf8'); } catch (e) {}
+              try { qn.refresh(true); } catch (e) {}
+              await waitQState(s => s.recentOutputs && s.recentOutputs.length === 0 && s.focusedOpen && s.focusedOpen.status === 'none', 'G 悬浮球缩略图清理后状态恢复', 5000).catch(() => {});
+              try { await switchTabReal('note'); } catch (e) {}
+            }
+          }
         }
 
       // 恢复浅色默认（persist 模式验证重启后激活项目与球位置恢复）

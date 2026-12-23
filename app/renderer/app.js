@@ -866,6 +866,160 @@ function recentOutputsStatusText(){
   if (o.scanning) return ['后台刷新中'];
   return [];
 }
+/* =====================================================================
+   RC40 缩略图：桌面端最近产出列表 / 右侧详情预览
+   - 只对视频/图片/序列（非缺失、有路径）请求；音频/文件/缺失保留现有彩色类型图标
+   - 主进程校验产出白名单并按 userData/thumbnails 缓存生成 data URL；失败/超时回退图标
+   - 懒加载（IntersectionObserver，并发≤3）+ 渲染层按内容签名内存缓存；
+     节点以 data-thumb-sig 标记请求身份，旧响应回来时若节点已重绘/筛选/换行则不写入
+   ===================================================================== */
+var outThumbMem = {};
+var outThumbMemKeys = [];
+var outThumbQueue = [];
+var outThumbActive = 0;
+var outThumbIO = null;
+var outThumbStats = { requests: 0, active: 0, maxActive: 0, queue: 0 };
+var OUT_THUMB_MEM_MAX = 400;
+function thumbSigFor(parts){
+  var s = parts.join('|');
+  var h1 = 2166136261 >>> 0;
+  var h2 = 0x9e3779b9 >>> 0;
+  for (var i = 0; i < s.length; i++){
+    var c = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+    h2 = Math.imul(h2 ^ c, 2246822519) >>> 0;
+  }
+  return 't' + h1.toString(16) + h2.toString(16);
+}
+function recentOutThumbInfo(r, projectPath){
+  if (!r) return null;
+  if (r.missing || r.exists === false) return null;
+  var typeKey = recentOutTypeKey(r);
+  if (typeKey !== 'video' && typeKey !== 'image' && typeKey !== 'sequence') return null;
+  var kind = String(r.kind || 'file').toLowerCase() === 'sequence' ? 'sequence' : 'file';
+  if (kind === 'sequence' && !r.first) return null;
+  var pp = String(projectPath || r.projPath || r.projectPath || '');
+  if (!pp || !r.fullPath) return null;
+  var sig = thumbSigFor([pp.toLowerCase(), String(r.fullPath || '').toLowerCase(), kind, String(r.first || '').toLowerCase(), String(r.prefix || '').toLowerCase(), Number(r.mtimeMs) || 0, Number(r.size) || 0]);
+  return {
+    sig: sig,
+    payload: {
+      projectPath: pp, fullPath: r.fullPath || '', relPath: r.relPath || '',
+      kind: kind, first: r.first || '', prefix: r.prefix || ''
+    }
+  };
+}
+function outThumbMemSet(sig, val){
+  if (!Object.prototype.hasOwnProperty.call(outThumbMem, sig)) outThumbMemKeys.push(sig);
+  outThumbMem[sig] = val;
+  while (outThumbMemKeys.length > OUT_THUMB_MEM_MAX){
+    var old = outThumbMemKeys.shift();
+    if (old === sig) continue;
+    delete outThumbMem[old];
+  }
+}
+function applyOutThumbToNode(el, st, sig){
+  if (!el || !el.isConnected || el.dataset.thumbSig !== sig) return;
+  if (st.status === 'ok'){
+    var img = el.querySelector('img.rout-thumb-img');
+    if (!img){
+      img = document.createElement('img');
+      img.className = 'rout-thumb-img';
+      img.alt = '';
+      img.draggable = false;
+      el.appendChild(img);
+    }
+    if (img.getAttribute('src') !== st.dataUrl) img.src = st.dataUrl;
+    el.classList.add('is-loaded');
+    el.classList.remove('is-failed');
+  } else if (st.status === 'fail'){
+    el.classList.add('is-failed');
+    el.classList.remove('is-loaded');
+    var oldImg = el.querySelector('img.rout-thumb-img');
+    if (oldImg) oldImg.remove();
+  }
+}
+function applyOutThumbResult(sig){
+  var st = outThumbMem[sig];
+  if (!st || st.status === 'loading') return;
+  var nodes = document.querySelectorAll('[data-thumb-sig="' + cssEscape(sig) + '"]');
+  for (var i = 0; i < nodes.length; i++) applyOutThumbToNode(nodes[i], st, sig);
+}
+function pumpOutThumbQueue(){
+  while (outThumbActive < 3 && outThumbQueue.length){
+    var info = outThumbQueue.shift();
+    outThumbActive++;
+    outThumbStats.active = outThumbActive;
+    outThumbStats.requests++;
+    outThumbStats.queue = outThumbQueue.length;
+    if (outThumbActive > outThumbStats.maxActive) outThumbStats.maxActive = outThumbActive;
+    (function(item){
+      var done = function(res){
+        outThumbActive--;
+        outThumbStats.active = outThumbActive;
+        var ok = !!(res && res.ok && typeof res.dataUrl === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(res.dataUrl));
+        if (ok){
+          outThumbMemSet(item.sig, { status:'ok', dataUrl: res.dataUrl, width: Number(res.width) || 0, height: Number(res.height) || 0, bytes: Number(res.bytes) || 0, cacheHit: !!res.cacheHit });
+        } else {
+          outThumbMemSet(item.sig, { status:'fail' });
+        }
+        applyOutThumbResult(item.sig);
+        pumpOutThumbQueue();
+      };
+      var p = null;
+      try { p = Promise.resolve(window.api.getOutputThumbnail(item.payload)); } catch (e) { p = Promise.resolve(null); }
+      Promise.resolve(p).then(done, function(){ done(null); });
+    })(info);
+  }
+}
+function ensureOutThumbRequest(info){
+  if (!info || !window.api || typeof window.api.getOutputThumbnail !== 'function') return null;
+  var st = outThumbMem[info.sig];
+  if (st) return st;
+  outThumbMemSet(info.sig, { status:'loading' });
+  outThumbQueue.push(info);
+  outThumbStats.queue = outThumbQueue.length;
+  pumpOutThumbQueue();
+  return outThumbMem[info.sig];
+}
+function setupRecentOutputThumbs(){
+  if (outThumbIO){ try { outThumbIO.disconnect(); } catch (e) {} outThumbIO = null; }
+  if (!S.state || S.page !== 'recent' || S.recentView !== 'outputs') return;
+  if (!main || !main.querySelector) return;
+  var nodes = Array.prototype.slice.call(main.querySelectorAll('[data-thumb-sig]'));
+  if (!nodes.length) return;
+  var nodeInfo = new Map();
+  var toObserve = [];
+  nodes.forEach(function(el){
+    var key = el.dataset.thumbKey || '';
+    var r = recentOutputRowByKey(key);
+    if (!r) return;
+    var info = recentOutThumbInfo(r);
+    if (!info || info.sig !== el.dataset.thumbSig) return;
+    var st = outThumbMem[info.sig];
+    if (st && st.status === 'ok') { applyOutThumbToNode(el, st, info.sig); return; }
+    if (st && st.status === 'fail') { applyOutThumbToNode(el, st, info.sig); return; }
+    if (st && st.status === 'loading') return;
+    nodeInfo.set(el, info);
+    toObserve.push(el);
+  });
+  if (!toObserve.length) return;
+  if (typeof IntersectionObserver !== 'function'){
+    toObserve.forEach(function(el){ ensureOutThumbRequest(nodeInfo.get(el)); });
+    return;
+  }
+  var sc = main.querySelector('.page[data-page="recent"] .scroll');
+  outThumbIO = new IntersectionObserver(function(entries){
+    entries.forEach(function(entry){
+      if (!entry.isIntersecting) return;
+      var el = entry.target;
+      if (outThumbIO) { try { outThumbIO.unobserve(el); } catch (e) {} }
+      var info = nodeInfo.get(el);
+      if (info && el.isConnected && el.dataset.thumbSig === info.sig) ensureOutThumbRequest(info);
+    });
+  }, { root: sc || null, rootMargin: '160px 0px' });
+  toObserve.forEach(function(el){ outThumbIO.observe(el); });
+}
 function recentOutputRowHtml(r){
   var missing = !!r.missing || r.exists === false;
   var outside = !!r.outsideProject;
@@ -902,8 +1056,13 @@ function recentOutputRowHtml(r){
     '<button class="btn sm rout-btn" type="button" data-act="open-recent-output-folder" data-out-key="' + keyEsc + '" data-focus-key="recent-out-folder-' + keyEsc + '"' + dis + ' title="打开产出所在文件夹并选中该文件">' + ic('folderOpen', 13) + '打开文件夹</button>' +
   '</div>';
   var selected = S.recentOutSel === r.key;
-  return '<div class="recent-out-row' + (missing ? ' is-missing' : '') + (outside ? ' is-external' : '') + (selected ? ' is-selected' : '') + '" data-out-key="' + keyEsc + '" aria-selected="' + (selected ? 'true' : 'false') + '" title="单击查看详情">' +
-    '<span class="rout-ic rout-ic-' + esc(typeKey) + '" aria-hidden="true">' + ic(recentOutTypeIcon(r), 16) + '</span>' +
+  var thumbInfo = recentOutThumbInfo(r);
+  var icHtml = '<span class="rout-ic rout-ic-' + esc(typeKey) + '" aria-hidden="true">' + ic(recentOutTypeIcon(r), 16) + '</span>';
+  var leadHtml = thumbInfo
+    ? '<span class="rout-thumb" data-thumb-sig="' + esc(thumbInfo.sig) + '" data-thumb-key="' + keyEsc + '" aria-hidden="true">' + icHtml + '</span>'
+    : icHtml;
+  return '<div class="recent-out-row' + (missing ? ' is-missing' : '') + (outside ? ' is-external' : '') + (selected ? ' is-selected' : '') + (thumbInfo ? ' has-thumb' : '') + '" data-out-key="' + keyEsc + '" aria-selected="' + (selected ? 'true' : 'false') + '" title="单击查看详情">' +
+    leadHtml +
     '<div class="rout-main">' +
       '<div class="rout-line"><span class="rout-name" title="' + esc(fullPath || r.fileName) + '">' + esc(r.fileName) + '</span>' + tags + '</div>' +
       meta +
@@ -956,7 +1115,12 @@ function recentOutputInspectorHtml(r){
   var linked = r.linkedBy === 'manual' ? '手动关联' : (r.linkedBy === 'auto' ? '自动关联' : (r.ledgerId ? '台账登记' : ''));
   var dis = missing ? ' disabled' : '';
   var keyEsc = esc(r.key);
+  var thumbInfo = recentOutThumbInfo(r);
   var body = '';
+  if (thumbInfo){
+    body += '<div class="rout-preview" data-thumb-sig="' + esc(thumbInfo.sig) + '" data-thumb-key="' + keyEsc + '" aria-hidden="true">' +
+      '<span class="rout-ic rout-ic-' + esc(typeKey) + '">' + ic(recentOutTypeIcon(r), 16) + '</span></div>';
+  }
   body += '<div class="acts">' +
     '<button class="btn primary block" type="button" data-act="open-recent-output" data-out-key="' + keyEsc + '"' + dis + ' title="打开产出文件">' + ic('external', 15) + '打开产出</button>' +
     '<button class="btn" type="button" data-act="open-recent-output-folder" data-out-key="' + keyEsc + '"' + dis + ' aria-label="在文件夹中显示" title="打开所在文件夹并选中该文件">' + ic('folderOpen', 16) + '</button>' +
@@ -4055,6 +4219,7 @@ function renderInner(){
   renderUpdateBadge();
   // RC36：工程检查器「相关产出」—— 跨项目场景（最近改动等）按需懒加载该项目详情，加载完成后自动重绘
   maybeEnsureProjectOutputs();
+  setupRecentOutputThumbs();
 
   if (S.focusSetQ) {
     var se = document.getElementById('set-search');
@@ -7585,6 +7750,28 @@ window.__pst = {
       })
     };
   },
+  recentThumbsInfo: function(){
+    var nodes = document.querySelectorAll('[data-thumb-sig]');
+    var domLoaded = 0, domFailed = 0;
+    for (var i = 0; i < nodes.length; i++){
+      if (nodes[i].classList.contains('is-loaded')) domLoaded++;
+      else if (nodes[i].classList.contains('is-failed')) domFailed++;
+    }
+    var memOk = 0, memFail = 0, memLoading = 0;
+    var keys = Object.keys(outThumbMem);
+    keys.forEach(function(k){
+      var st = outThumbMem[k];
+      if (!st) return;
+      if (st.status === 'ok') memOk++;
+      else if (st.status === 'fail') memFail++;
+      else if (st.status === 'loading') memLoading++;
+    });
+    return {
+      requests: outThumbStats.requests, active: outThumbActive, maxActive: outThumbStats.maxActive, queue: outThumbQueue.length,
+      domNodes: nodes.length, domLoaded: domLoaded, domFailed: domFailed,
+      memTotal: keys.length, memOk: memOk, memFail: memFail, memLoading: memLoading
+    };
+  },
   recentOutputsDom: function(){
     var page = document.querySelector('.page[data-page="recent"]');
     if (!page) return null;
@@ -7610,7 +7797,18 @@ window.__pst = {
         srcs:Array.prototype.map.call(el.querySelectorAll('.rout-src'), function(t){ return t.textContent.replace(/\s+/g, ' ').trim(); }),
         sub:(el.querySelector('.rout-sub') || {}).textContent || '',
         ic: icEl ? { cls:String(icEl.className || ''), bg:ics.backgroundColor, color:ics.color, border:ics.borderColor,
-          pathCount:icEl.querySelectorAll('path, circle, rect').length, svg:icEl.innerHTML } : null,
+          pathCount:icEl.querySelectorAll('path, circle, rect').length, svg:icEl.innerHTML, opacity:ics.opacity } : null,
+        thumb: (function(){
+          var th = el.querySelector('.rout-thumb');
+          if (!th) return null;
+          var im = th.querySelector('img.rout-thumb-img');
+          var tr = th.getBoundingClientRect();
+          var ts = getComputedStyle(th);
+          return { sig: th.dataset.thumbSig || '', loaded: th.classList.contains('is-loaded'), failed: th.classList.contains('is-failed'),
+            hasImg: !!im, imgSrc: im ? String(im.getAttribute('src') || '').slice(0, 32) : '', imgLen: im ? String(im.getAttribute('src') || '').length : 0,
+            w: Math.round(tr.width), h: Math.round(tr.height), radius: ts.borderRadius, bg: ts.backgroundColor,
+            imgW: im ? Math.round(im.getBoundingClientRect().width) : 0, imgH: im ? Math.round(im.getBoundingClientRect().height) : 0 };
+        })(),
         acts:Array.prototype.map.call(el.querySelectorAll('.rout-acts button[data-act]'), function(b){
           return { act:b.dataset.act || '', text:b.textContent.replace(/\s+/g, ' ').trim(), disabled:!!b.disabled, focusKey:b.dataset.focusKey || '' };
         }),
@@ -7647,6 +7845,15 @@ window.__pst = {
             rproj:b.dataset.rproj || '', outKey:b.dataset.outKey || '', outFull:b.dataset.outFull || '', ariaLabel:b.getAttribute('aria-label') || '' };
         }),
         kv: kv,
+        preview: (function(){
+          var pv = inspEl.querySelector('.rout-preview');
+          if (!pv) return null;
+          var im = pv.querySelector('img.rout-thumb-img');
+          var pr = pv.getBoundingClientRect();
+          return { sig: pv.dataset.thumbSig || '', loaded: pv.classList.contains('is-loaded'), failed: pv.classList.contains('is-failed'),
+            hasImg: !!im, imgSrc: im ? String(im.getAttribute('src') || '').slice(0, 32) : '', imgLen: im ? String(im.getAttribute('src') || '').length : 0,
+            w: Math.round(pr.width), h: Math.round(pr.height) };
+        })(),
         path: (inspEl.querySelector('.pathbox span') || {}).textContent || '',
         note: (inspEl.querySelector('.rout-insp-note') || {}).textContent || '',
         noteEmpty: !!inspEl.querySelector('[data-insp-sec="note"] .ro-empty'),

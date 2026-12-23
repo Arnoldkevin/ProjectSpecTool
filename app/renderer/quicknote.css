@@ -708,6 +708,16 @@ textarea,select{ font:inherit; color:inherit; }
 .qn-out-ico.type-project{ background:var(--qn-accent-soft); color:var(--qn-accent-text); border-color:var(--qn-accent-line); }
 .qn-out-ico.type-file{ background:var(--qn-sunken); color:var(--qn-steel); border-color:var(--qn-line); }
 .qn-out-row.is-missing .qn-out-ico{ background:var(--qn-sunken); color:var(--qn-muted); border-color:var(--qn-line); }
+/* RC40：悬浮球最近产出小缩略图（44×26，圆角 6；加载成功后隐藏底下类型图标，失败/缺失回退原图标） */
+.qn-out-thumb{
+  flex:0 0 auto; position:relative; width:44px; height:26px; border-radius:6px;
+  display:inline-flex; align-items:center; justify-content:center;
+  background:var(--qn-sunken); border:1px solid var(--qn-line); overflow:hidden;
+}
+.qn-out-thumb.is-loaded > .qn-out-ico{ opacity:0; }
+.qn-out-thumb > .qn-out-thumb-img{
+  position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; background:var(--qn-sunken);
+}
 .qn-out-main{ flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:2px; }
 .qn-out-top{ display:flex; align-items:center; gap:6px; min-width:0; }
 .qn-out-name{

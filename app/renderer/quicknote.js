@@ -607,6 +607,157 @@
     OUTSIDE_TEXT.textContent = o.message || ('已保存到 ' + o.filePath + '（不在已登记项目内）');
     OUTSIDE_TEXT.title = OUTSIDE_TEXT.textContent;
   }
+  /* RC40：悬浮球最近产出小缩略图（44×26）。懒加载 + 内存缓存 + 并发≤3；
+     只对视频/图片/序列（非缺失）请求，音频/文件/缺失或失败保留原彩色类型图标。
+     节点以 data-thumb-sig 绑定本次请求身份，重绘/切换后旧响应不会写入新节点。 */
+  var qnThumbMem = {};
+  var qnThumbMemKeys = [];
+  var qnThumbQueue = [];
+  var qnThumbActive = 0;
+  var qnThumbIO = null;
+  var qnThumbStats = { requests: 0, active: 0, maxActive: 0, queue: 0 };
+  var QN_THUMB_MEM_MAX = 200;
+  function qnThumbSigFor(parts) {
+    var s = parts.join('|');
+    var h1 = 2166136261 >>> 0;
+    var h2 = 0x9e3779b9 >>> 0;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+      h2 = Math.imul(h2 ^ c, 2246822519) >>> 0;
+    }
+    return 'q' + h1.toString(16) + h2.toString(16);
+  }
+  function qnOutThumbInfo(r, projectPath) {
+    if (!r) return null;
+    if (r.missing || r.exists === false) return null;
+    var typeKey = r.typeKey || 'file';
+    if (typeKey !== 'video' && typeKey !== 'image' && typeKey !== 'sequence') return null;
+    var kind = String(r.kind || 'file').toLowerCase() === 'sequence' ? 'sequence' : 'file';
+    if (kind === 'sequence' && !r.first) return null;
+    var pp = String(projectPath || r.projectPath || (contentProject() || {}).path || '');
+    if (!pp || !r.fullPath) return null;
+    var sig = qnThumbSigFor([pp.toLowerCase(), String(r.fullPath || '').toLowerCase(), kind, String(r.first || '').toLowerCase(), String(r.prefix || '').toLowerCase(), Number(r.mtimeMs) || 0, Number(r.size) || 0]);
+    return {
+      sig: sig,
+      payload: {
+        projectPath: pp, fullPath: r.fullPath || '', relPath: r.relPath || '',
+        kind: kind, first: r.first || '', prefix: r.prefix || ''
+      }
+    };
+  }
+  function qnThumbMemSet(sig, val) {
+    if (!Object.prototype.hasOwnProperty.call(qnThumbMem, sig)) qnThumbMemKeys.push(sig);
+    qnThumbMem[sig] = val;
+    while (qnThumbMemKeys.length > QN_THUMB_MEM_MAX) {
+      var old = qnThumbMemKeys.shift();
+      if (old === sig) continue;
+      delete qnThumbMem[old];
+    }
+  }
+  function applyQnThumbToNode(el, st, sig) {
+    if (!el || !el.isConnected || el.dataset.thumbSig !== sig) return;
+    if (st.status === 'ok') {
+      var img = el.querySelector('img.qn-out-thumb-img');
+      if (!img) {
+        img = document.createElement('img');
+        img.className = 'qn-out-thumb-img';
+        img.alt = '';
+        img.draggable = false;
+        el.appendChild(img);
+      }
+      if (img.getAttribute('src') !== st.dataUrl) img.src = st.dataUrl;
+      el.classList.add('is-loaded');
+      el.classList.remove('is-failed');
+    } else if (st.status === 'fail') {
+      el.classList.add('is-failed');
+      el.classList.remove('is-loaded');
+      var oldImg = el.querySelector('img.qn-out-thumb-img');
+      if (oldImg) oldImg.remove();
+    }
+  }
+  function applyQnThumbResult(sig) {
+    var st = qnThumbMem[sig];
+    if (!st || st.status === 'loading') return;
+    if (!OUTPUT_LIST) return;
+    var nodes = OUTPUT_LIST.querySelectorAll('[data-thumb-sig="' + sig.replace(/[^a-zA-Z0-9_-]/g, '') + '"]');
+    for (var i = 0; i < nodes.length; i++) applyQnThumbToNode(nodes[i], st, sig);
+  }
+  function pumpQnThumbQueue() {
+    while (qnThumbActive < 3 && qnThumbQueue.length) {
+      var info = qnThumbQueue.shift();
+      qnThumbActive++;
+      qnThumbStats.active = qnThumbActive;
+      qnThumbStats.requests++;
+      qnThumbStats.queue = qnThumbQueue.length;
+      if (qnThumbActive > qnThumbStats.maxActive) qnThumbStats.maxActive = qnThumbActive;
+      (function (item) {
+        var done = function (res) {
+          qnThumbActive--;
+          qnThumbStats.active = qnThumbActive;
+          var ok = !!(res && res.ok && typeof res.dataUrl === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(res.dataUrl));
+          if (ok) qnThumbMemSet(item.sig, { status: 'ok', dataUrl: res.dataUrl, width: Number(res.width) || 0, height: Number(res.height) || 0, bytes: Number(res.bytes) || 0, cacheHit: !!res.cacheHit });
+          else qnThumbMemSet(item.sig, { status: 'fail' });
+          applyQnThumbResult(item.sig);
+          pumpQnThumbQueue();
+        };
+        var p = null;
+        try {
+          p = (qn && typeof qn.getOutputThumbnail === 'function') ? qn.getOutputThumbnail(item.payload) : Promise.resolve(null);
+        } catch (e) { p = Promise.resolve(null); }
+        Promise.resolve(p).then(done, function () { done(null); });
+      })(info);
+    }
+  }
+  function ensureQnThumbRequest(info) {
+    if (!info || !qn || typeof qn.getOutputThumbnail !== 'function') return null;
+    var st = qnThumbMem[info.sig];
+    if (st) return st;
+    qnThumbMemSet(info.sig, { status: 'loading' });
+    qnThumbQueue.push(info);
+    qnThumbStats.queue = qnThumbQueue.length;
+    pumpQnThumbQueue();
+    return qnThumbMem[info.sig];
+  }
+  function setupQnOutputThumbs() {
+    if (qnThumbIO) { try { qnThumbIO.disconnect(); } catch (e) {} qnThumbIO = null; }
+    if (!OUTPUT_LIST || activeTab !== 'outputs' || !state || !state.panelOpen) return;
+    var nodes = Array.prototype.slice.call(OUTPUT_LIST.querySelectorAll('[data-thumb-sig]'));
+    if (!nodes.length) return;
+    var list = (state && state.recentOutputs) || [];
+    var byKey = {};
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].key) byKey[list[i].key] = list[i];
+    var projectPath = contentProject() ? contentProject().path : '';
+    var nodeInfo = new Map();
+    var toObserve = [];
+    nodes.forEach(function (el) {
+      var r = byKey[el.dataset.thumbKey || ''];
+      if (!r) return;
+      var info = qnOutThumbInfo(r, projectPath);
+      if (!info || info.sig !== el.dataset.thumbSig) return;
+      var st = qnThumbMem[info.sig];
+      if (st && st.status === 'ok') { applyQnThumbToNode(el, st, info.sig); return; }
+      if (st && st.status === 'fail') { applyQnThumbToNode(el, st, info.sig); return; }
+      if (st && st.status === 'loading') return;
+      nodeInfo.set(el, info);
+      toObserve.push(el);
+    });
+    if (!toObserve.length) return;
+    if (typeof IntersectionObserver !== 'function') {
+      toObserve.forEach(function (el) { ensureQnThumbRequest(nodeInfo.get(el)); });
+      return;
+    }
+    qnThumbIO = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        var el = entry.target;
+        if (qnThumbIO) { try { qnThumbIO.unobserve(el); } catch (e) {} }
+        var info = nodeInfo.get(el);
+        if (info && el.isConnected && el.dataset.thumbSig === info.sig) ensureQnThumbRequest(info);
+      });
+    }, { root: OUTPUTS_SCROLL || null, rootMargin: '120px 0px' });
+    toObserve.forEach(function (el) { qnThumbIO.observe(el); });
+  }
   function outputIconHtml(typeKey) {
     var k = OUT_ICONS[typeKey] ? typeKey : 'file';
     return '<span class="qn-out-ico type-' + esc(k) + '" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + OUT_ICONS[k] + '</svg></span>';
@@ -618,10 +769,12 @@
     for (var i = 0; i < list.length; i++) if (list[i] && list[i].missing) missingCount++;
     OUTPUTS_MISSING.hidden = missingCount === 0;
     OUTPUTS_MISSING.textContent = missingCount ? ('有 ' + missingCount + ' 个产出文件当前不存在（已置灰）') : '';
+    var projectPath = contentProject() ? contentProject().path : '';
     if (!list.length) {
       OUTPUT_LIST.innerHTML = '';
       OUTPUTS_EMPTY.hidden = false;
       OUTPUTS_EMPTY.textContent = contentProject() ? '当前项目还没有产出文件' : '还没有扫描到项目';
+      setupQnOutputThumbs();
       return;
     }
     OUTPUTS_EMPTY.hidden = true;
@@ -635,8 +788,13 @@
       var typeLabel = r.typeLabel || '文件';
       var source = r.hasSource ? (r.sourceLabel || r.source || '') : '';
       var title = (r.fullPath || name || '') + (missing ? '（文件不存在）' : '');
-      html += '<div class="qn-out-row' + (missing ? ' is-missing' : '') + '" data-output-key="' + esc(r.key || '') + '" data-kind="' + esc(r.kind || 'file') + '" data-missing="' + (missing ? 'true' : 'false') + '">' +
-        outputIconHtml(typeKey) +
+      var thumbInfo = qnOutThumbInfo(r, projectPath);
+      var icoHtml = outputIconHtml(typeKey);
+      var leadHtml = thumbInfo
+        ? '<span class="qn-out-thumb" data-thumb-sig="' + esc(thumbInfo.sig) + '" data-thumb-key="' + esc(r.key || '') + '" aria-hidden="true">' + icoHtml + '</span>'
+        : icoHtml;
+      html += '<div class="qn-out-row' + (missing ? ' is-missing' : '') + (thumbInfo ? ' has-thumb' : '') + '" data-output-key="' + esc(r.key || '') + '" data-kind="' + esc(r.kind || 'file') + '" data-missing="' + (missing ? 'true' : 'false') + '">' +
+        leadHtml +
         '<div class="qn-out-main">' +
           '<div class="qn-out-top">' +
             '<span class="qn-out-name" title="' + esc(title) + '">' + esc(name) + '</span>' +
@@ -656,6 +814,7 @@
       '</div>';
     }
     OUTPUT_LIST.innerHTML = html;
+    setupQnOutputThumbs();
   }
 
   function renderTarget(resetTarget) {
@@ -2188,11 +2347,26 @@
         var missingTag = n.querySelector('.qn-out-missing-tag');
         var extTag = n.querySelector('.qn-out-ext-tag');
         var icoCs = ico ? getComputedStyle(ico) : null;
+        var th = n.querySelector('.qn-out-thumb');
+        var thImg = th ? th.querySelector('img.qn-out-thumb-img') : null;
+        var thR = th ? th.getBoundingClientRect() : null;
+        var thCs = th ? getComputedStyle(th) : null;
         return {
           key: n.dataset.outputKey || '',
           kind: n.dataset.kind || '',
           missing: n.dataset.missing === 'true',
           missingClass: n.classList.contains('is-missing'),
+          hasThumb: !!th,
+          thumbLoaded: !!(th && th.classList.contains('is-loaded')),
+          thumbFailed: !!(th && th.classList.contains('is-failed')),
+          thumbSig: th ? (th.dataset.thumbSig || '') : '',
+          thumbHasImg: !!thImg,
+          thumbImgSrc: thImg ? String(thImg.getAttribute('src') || '').slice(0, 32) : '',
+          thumbImgLen: thImg ? String(thImg.getAttribute('src') || '').length : 0,
+          thumbW: thR ? Math.round(thR.width) : 0,
+          thumbH: thR ? Math.round(thR.height) : 0,
+          thumbRadius: thCs ? thCs.borderRadius : '',
+          iconOpacity: icoCs ? icoCs.opacity : '',
           iconType: ico ? Array.prototype.filter.call(ico.classList, function (c) { return c.indexOf('type-') === 0; }).join(' ') : '',
           hasSvg: !!(ico && ico.querySelector('svg')),
           iconBg: icoCs ? icoCs.backgroundColor : '',
@@ -2217,6 +2391,28 @@
           text: n.textContent.trim()
         };
       });
+    },
+    outputThumbInfo: function () {
+      var nodes = OUTPUT_LIST ? OUTPUT_LIST.querySelectorAll('[data-thumb-sig]') : [];
+      var domLoaded = 0, domFailed = 0;
+      for (var i = 0; i < nodes.length; i++) {
+        if (nodes[i].classList.contains('is-loaded')) domLoaded++;
+        else if (nodes[i].classList.contains('is-failed')) domFailed++;
+      }
+      var keys = Object.keys(qnThumbMem);
+      var ok = 0, fail = 0, loading = 0;
+      keys.forEach(function (k) {
+        var st = qnThumbMem[k];
+        if (!st) return;
+        if (st.status === 'ok') ok++;
+        else if (st.status === 'fail') fail++;
+        else if (st.status === 'loading') loading++;
+      });
+      return {
+        requests: qnThumbStats.requests, active: qnThumbActive, maxActive: qnThumbStats.maxActive, queue: qnThumbQueue.length,
+        domNodes: nodes.length, domLoaded: domLoaded, domFailed: domFailed,
+        memTotal: keys.length, memOk: ok, memFail: fail, memLoading: loading
+      };
     },
     outputsEmpty: function () {
       var r = OUTPUTS_EMPTY.getBoundingClientRect();

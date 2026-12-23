@@ -4149,6 +4149,266 @@ async function runRegression(ctx) {
         'P2-2 回到最近产出视图按需刷新一次：dirty 触发扫描并推送 active=true（主进程 scan/push 计数各 +1），不重复扫描、DOM 重绘分页回到 60 行',
         JSON.stringify({ back: { click: p22BackClick, cfg: cfgS4().recentView, pushes: p22BackPushes.length, push: p22BackPush, peek1: { active: p22Peek1 && p22Peek1.active, scanCount: p22Peek1 && p22Peek1.scanCount, pushCount: p22Peek1 && p22Peek1.pushCount, dirty: p22Peek1 && p22Peek1.dirty }, info: { count: p22BackInfo.count, gen: p22BackInfo.generatedAt, rendered: p22BackInfo.renderedCount, scanning: p22BackInfo.scanning, partial: p22BackInfo.partial }, domRows: p22BackDom.rowCount, idleGen: p22InactiveSetup.gen, peek0: { active: p22Peek0.active, scanCount: p22Peek0.scanCount, pushCount: p22Peek0.pushCount } } }));
 
+      /* ================================================================
+         RC40 缩略图（桌面端最近产出列表 72×40 + 右侧详情预览 + 懒加载/缓存/安全）
+         全部使用临时根内的真实 PNG 文件（zlib 生成）；不写真实项目/配置/插件。
+         ================================================================ */
+      const tzlib = require('zlib');
+      const tCrcTable = (() => {
+        const t = new Int32Array(256);
+        for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c; }
+        return t;
+      })();
+      const tCrc32 = buf => { let c = 0xffffffff; for (let i = 0; i < buf.length; i++) c = tCrcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+      const tChunk = (type, data) => {
+        const len = Buffer.alloc(4); len.writeUInt32BE(data.length, 0);
+        const td = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+        const crc = Buffer.alloc(4); crc.writeUInt32BE(tCrc32(td), 0);
+        return Buffer.concat([len, td, crc]);
+      };
+      const tMakePng = (file, w, h, rgb) => {
+        const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+        const ihdr = Buffer.alloc(13);
+        ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+        const stride = w * 3;
+        const raw = Buffer.alloc((stride + 1) * h);
+        for (let y = 0; y < h; y++) {
+          const off = y * (stride + 1);
+          raw[off] = 0;
+          for (let x = 0; x < w; x++) {
+            const p = off + 1 + x * 3;
+            const band = Math.floor((x * 6) / w);
+            raw[p] = (rgb[0] + band * 12) & 255;
+            raw[p + 1] = (rgb[1] + Math.floor((y * 20) / h)) & 255;
+            raw[p + 2] = (rgb[2] + band * 8) & 255;
+          }
+        }
+        const png = Buffer.concat([sig, tChunk('IHDR', ihdr), tChunk('IDAT', tzlib.deflateSync(raw)), tChunk('IEND', Buffer.alloc(0))]);
+        fs.writeFileSync(file, png);
+      };
+      const tDir = path.join(p101, '06_EXPORT输出成片', '08_RC40缩略图');
+      const tSeqDir = path.join(tDir, 'RC40缩略图序列');
+      const tDirNamedMp4 = path.join(tDir, 'RC40目录.mp4');
+      const tOutsideFile = path.join(ledgerRoot, 'rc40_outside_not_ledger.png');
+      const tState = { restored: false };
+      try {
+        fs.rmSync(tDir, { recursive: true, force: true });
+        fs.mkdirSync(tSeqDir, { recursive: true });
+        fs.mkdirSync(tDirNamedMp4, { recursive: true });
+        const tImg = path.join(tDir, 'RC40缩略图_横图.png');
+        const tPortrait = path.join(tDir, 'RC40缩略图_竖图.png');
+        const tBad = path.join(tDir, 'RC40缩略图_坏图.png');
+        const tAudio = path.join(tDir, 'RC40缩略图_音频.wav');
+        const tText = path.join(tDir, 'RC40缩略图_文本.txt');
+        const tSeq1 = path.join(tSeqDir, 'rc40seq_0001.png');
+        const tSeq2 = path.join(tSeqDir, 'rc40seq_0002.png');
+        tMakePng(tImg, 480, 270, [200, 60, 60]);
+        tMakePng(tPortrait, 180, 360, [50, 110, 210]);
+        tMakePng(tSeq1, 320, 180, [40, 180, 90]);
+        tMakePng(tSeq2, 320, 180, [180, 150, 40]);
+        tMakePng(tOutsideFile, 160, 90, [90, 90, 90]);
+        fs.writeFileSync(tBad, Buffer.from('not a real png image'));
+        fs.writeFileSync(tAudio, Buffer.alloc(128, 3));
+        fs.writeFileSync(tText, 'not media');
+        const tBase = Date.now() + 500;
+        [[tImg, 0], [tPortrait, 1], [tBad, 2], [tAudio, 3], [tText, 4], [tSeq2, 5], [tSeq1, 6]].forEach(([f, i]) => {
+          const d = new Date(tBase - i * 1000);
+          fs.utimesSync(f, d, d);
+        });
+
+        await js('window.__pst.loadRecentOutputs(true)');
+        const tScanOk = await waitJs('(function(){var i=window.__pst.recentOutputsInfo();return !!(i&&i.loaded&&!i.loading&&!i.scanning&&!i.partial&&i.rows&&i.rows.some(function(r){return r.fileName==="RC40缩略图_横图.png";})&&i.rows.some(function(r){return r.kind==="sequence"&&r.first==="rc40seq_0001.png";}));})()', 20000);
+        await sleep(260);
+        const tInfo1 = await js('window.__pst.recentOutputsInfo()');
+        const tFindInfo = fn => (tInfo1.rows || []).filter(fn)[0] || null;
+        const tRowImg = tFindInfo(r => r.fileName === 'RC40缩略图_横图.png');
+        const tRowPortrait = tFindInfo(r => r.fileName === 'RC40缩略图_竖图.png');
+        const tRowBad = tFindInfo(r => r.fileName === 'RC40缩略图_坏图.png');
+        const tRowAudio = tFindInfo(r => r.fileName === 'RC40缩略图_音频.wav');
+        const tRowSeq = tFindInfo(r => r.kind === 'sequence' && r.first === 'rc40seq_0001.png');
+        const tRowMiss = tFindInfo(r => r.fileName === '缺失_RC39.mp4');
+        const tRowKeysOk = !!(tRowImg && tRowPortrait && tRowBad && tRowAudio && tRowSeq);
+        const tDrain0 = await waitJs('(function(){var t=window.__pst.recentThumbsInfo();return !!(t&&t.active===0&&t.queue===0);})()', 4000).catch(() => false);
+        await js('(function(){var sc=document.querySelector(".page[data-page=\\"recent\\"] .scroll");if(sc)sc.scrollTop=0;return true;})()');
+        const tWaitPrefix = '(function(){var d=window.__pst.recentOutputsDom();if(!d)return false;var by={};d.rows.forEach(function(r){by[r.key]=r;});var a=by[' + JSON.stringify(tRowImg ? tRowImg.key : '') + '],p=by[' + JSON.stringify(tRowPortrait ? tRowPortrait.key : '') + '],s=by[' + JSON.stringify(tRowSeq ? tRowSeq.key : '') + '],b=by[' + JSON.stringify(tRowBad ? tRowBad.key : '') + '];return !!(a&&a.thumb&&a.thumb.loaded&&a.thumb.hasImg&&p&&p.thumb&&p.thumb.loaded&&p.thumb.hasImg&&s&&s.thumb&&s.thumb.loaded&&s.thumb.hasImg&&b&&b.thumb&&b.thumb.failed&&!b.thumb.hasImg);})()';
+        const tLoadedOk = await waitJs(tWaitPrefix, 20000);
+        await sleep(220);
+        const tDom1 = await js('window.__pst.recentOutputsDom()');
+        const tThumbs1 = await js('window.__pst.recentThumbsInfo()');
+        const tDomByKey = {};
+        (tDom1.rows || []).forEach(r => { tDomByKey[r.key] = r; });
+        const dImg = tDomByKey[tRowImg && tRowImg.key];
+        const dPortrait = tDomByKey[tRowPortrait && tRowPortrait.key];
+        const dBad = tDomByKey[tRowBad && tRowBad.key];
+        const dAudio = tDomByKey[tRowAudio && tRowAudio.key];
+        const dSeq = tDomByKey[tRowSeq && tRowSeq.key];
+        const dMiss = tDomByKey[tRowMiss && tRowMiss.key];
+        const tMainStats1 = global.__pstThumbnailCache && global.__pstThumbnailCache.getStats ? global.__pstThumbnailCache.getStats() : null;
+        check(tScanOk && tRowKeysOk && tLoadedOk && !!dImg && !!dPortrait && !!dBad && !!dAudio && !!dSeq,
+          'RC40 缩略图：真实 PNG/序列产出刷新后自动懒加载，横图/竖图/序列加载成功，坏图失败回退',
+          JSON.stringify({ scan: tScanOk, loaded: tLoadedOk, keys: tRowKeysOk, rows: { img: tRowImg && tRowImg.key, portrait: tRowPortrait && tRowPortrait.key, seq: tRowSeq && tRowSeq.key, bad: tRowBad && tRowBad.key, audio: tRowAudio && tRowAudio.key }, dom: { img: dImg && dImg.thumb, portrait: dPortrait && dPortrait.thumb, seq: dSeq && dSeq.thumb, bad: dBad && dBad.thumb, audioThumb: dAudio && dAudio.thumb }, stats: tThumbs1, main: tMainStats1 }));
+        check(!!dImg && !!dImg.thumb && dImg.thumb.loaded && dImg.thumb.hasImg &&
+          /^data:image\/jpeg;base64,/.test(dImg.thumb.imgSrc || '') && dImg.thumb.imgLen > 100 &&
+          dImg.thumb.w === 72 && dImg.thumb.h === 40 && parseFloat(dImg.thumb.radius) >= 5 &&
+          dImg.thumb.imgW > 50 && dImg.thumb.imgH > 25 && dImg.thumb.imgW <= 72 && dImg.thumb.imgH <= 40 &&
+          !!dImg.ic && dImg.ic.opacity === '0' && dImg.ic.pathCount > 0,
+          'RC40 缩略图：桌面最近产出横图行盒子 72×40、圆角、data:image/jpeg 生效，底下的彩色类型图标保留 DOM 但透明隐藏',
+          JSON.stringify({ thumb: dImg && dImg.thumb, ic: dImg && dImg.ic && { opacity: dImg.ic.opacity, pathCount: dImg.ic.pathCount } }));
+        check(!!dPortrait && !!dPortrait.thumb && dPortrait.thumb.loaded && dPortrait.thumb.w === 72 && dPortrait.thumb.h === 40 &&
+          !!dSeq && !!dSeq.thumb && dSeq.thumb.loaded && dSeq.thumb.w === 72 && dSeq.thumb.h === 40 &&
+          !!dSeq.ic && dSeq.ic.opacity === '0',
+          'RC40 缩略图：竖图与序列行同样使用 72×40 缩略图（序列取首帧生成）',
+          JSON.stringify({ portrait: dPortrait && dPortrait.thumb, seq: dSeq && dSeq.thumb }));
+        check(!!dBad && !!dBad.thumb && dBad.thumb.failed === true && dBad.thumb.hasImg === false && dBad.thumb.loaded === false &&
+          !!dBad.ic && dBad.ic.opacity !== '0' && dBad.ic.pathCount > 0 && dBad.thumb.w === 72 && dBad.thumb.h === 40,
+          'RC40 缩略图：坏图生成失败时回退原彩色类型图标（无破图 img、图标可见、盒子不抖动）',
+          JSON.stringify({ bad: dBad && dBad.thumb, ic: dBad && dBad.ic && { opacity: dBad.ic.opacity, cls: dBad.ic.cls } }));
+        check(!!dAudio && dAudio.thumb === null && !!dAudio.ic && dAudio.ic.cls.indexOf('rout-ic-audio') >= 0 && dAudio.ic.opacity !== '0',
+          'RC40 缩略图：音频行不请求缩略图，保持原彩色类型图标与原 34×34 图标布局',
+          JSON.stringify({ audio: dAudio && { thumb: dAudio.thumb, ic: dAudio.ic && { cls: dAudio.ic.cls, opacity: dAudio.ic.opacity } } }));
+        check((!dMiss || dMiss.thumb === null) && tRowMiss && tRowMiss.missing === true,
+          'RC40 缩略图：缺失产出行不请求缩略图（缺失行保留原置灰图标）',
+          JSON.stringify({ hasRow: !!dMiss, missing: tRowMiss && tRowMiss.missing, thumb: dMiss && dMiss.thumb }));
+        check(!!dImg && !!dAudio && Math.abs((dImg.h || 0) - (dAudio.h || 0)) <= 1 && (dImg.h || 0) >= 40 && (dAudio.h || 0) >= 40,
+          'RC40 缩略图：带缩略图行高与普通行一致，不撑高列表行（72×40 盒子适配既有行密度）',
+          JSON.stringify({ imgRowH: dImg && dImg.h, audioRowH: dAudio && dAudio.h }));
+        check(!!tThumbs1 && tThumbs1.maxActive <= 3 && tThumbs1.requests > 0 && tThumbs1.requests < 60 && tThumbs1.domNodes > 0 &&
+          tThumbs1.memOk >= 3 && tThumbs1.memFail >= 1,
+          'RC40 缩略图：仅对当前可见/近邻行懒加载（请求数远小于总行数），并发上限 ≤3，渲染层内存缓存记录成功/失败',
+          JSON.stringify(tThumbs1));
+        check(!!tMainStats1 && tMainStats1.generated === 3 && tMainStats1.failures >= 1 && tMainStats1.maxActive <= 2 &&
+          !!tThumbs1 && tMainStats1.requests === tThumbs1.requests,
+          'RC40 缩略图：主进程按需生成并缓存（横图/竖图/序列首帧各 1 次，渲染层缓存避免重复请求），并发队列默认 ≤2',
+          JSON.stringify({ main: tMainStats1, renderer: tThumbs1 && { requests: tThumbs1.requests } }));
+
+        /* 右侧详情预览：与行缩略图同源、同尺寸盒 160×90；重绘不重复生成 */
+        const tGenBeforeInsp = tMainStats1 ? tMainStats1.generated : 0;
+        const tClickImg = await js('(function(){var rows=document.querySelectorAll(".page[data-page=\\"recent\\"] .recent-out-row");for(var i=0;i<rows.length;i++){if(rows[i].dataset.outKey===' + JSON.stringify(tRowImg ? tRowImg.key : '') + '){rows[i].click();return true;}}return false;})()');
+        const tInspLoaded = await waitJs('(function(){var d=window.__pst.recentOutputsDom();return !!(d&&d.inspectorVisible&&d.inspector&&d.inspector.preview&&d.inspector.preview.loaded&&d.inspector.preview.hasImg);})()', 8000);
+        await sleep(220);
+        const tDom2 = await js('window.__pst.recentOutputsDom()');
+        const tMainStats2 = global.__pstThumbnailCache && global.__pstThumbnailCache.getStats ? global.__pstThumbnailCache.getStats() : null;
+        const tInspPrev = tDom2 && tDom2.inspector && tDom2.inspector.preview;
+        check(tClickImg === true && tInspLoaded && !!tInspPrev && tInspPrev.loaded && tInspPrev.hasImg &&
+          /^data:image\/jpeg;base64,/.test(tInspPrev.imgSrc || '') && tInspPrev.imgLen > 100 &&
+          tInspPrev.w === 160 && tInspPrev.h === 90 &&
+          !!tMainStats2 && tMainStats2.generated === tGenBeforeInsp,
+          'RC40 缩略图：点击行打开右侧详情，顶部 160×90 预览使用同一份缓存 data URL；重绘不重复生成',
+          JSON.stringify({ click: tClickImg, preview: tInspPrev, before: tGenBeforeInsp, after: tMainStats2 && tMainStats2.generated, stats: tMainStats2 }));
+
+        /* 直接 IPC：缓存命中、尺寸比例、连续两次不重复生成 */
+        const tImgPayload = { projectPath: p101, fullPath: tImg, relPath: '', kind: 'file', first: '', prefix: '' };
+        const tImgR1 = await apiCall('window.api.getOutputThumbnail(' + JSON.stringify(tImgPayload) + ')');
+        const tImgR2 = await apiCall('window.api.getOutputThumbnail(' + JSON.stringify(tImgPayload) + ')');
+        const tPortraitPayload = { projectPath: p101, fullPath: tPortrait, relPath: '', kind: 'file', first: '', prefix: '' };
+        const tPortraitR = await apiCall('window.api.getOutputThumbnail(' + JSON.stringify(tPortraitPayload) + ')');
+        const tSeqPayload = { projectPath: p101, fullPath: tSeqDir, relPath: '', kind: 'sequence', first: 'rc40seq_0001.png', prefix: 'rc40seq_' };
+        const tSeqR1 = await apiCall('window.api.getOutputThumbnail(' + JSON.stringify(tSeqPayload) + ')');
+        const tMainStats3 = global.__pstThumbnailCache && global.__pstThumbnailCache.getStats ? global.__pstThumbnailCache.getStats() : null;
+        check(!!tImgR1 && tImgR1.ok === true && tImgR1.cacheHit === true && !!tImgR2 && tImgR2.ok === true && tImgR2.cacheHit === true &&
+          tImgR1.dataUrl === tImgR2.dataUrl && tImgR1.width <= 240 && tImgR1.height <= 240 && tImgR1.width > 0 && tImgR1.height > 0 &&
+          Math.abs(tImgR1.width / tImgR1.height - 16 / 9) <= 0.08 &&
+          (!tMainStats3 || tMainStats3.generated === tGenBeforeInsp),
+          'RC40 缩略图 IPC：已加载图片再次请求直接命中缓存（cacheHit=true、不增加生成次数），横图保持 16:9 且最长边 ≤240',
+          JSON.stringify({ r1: { ok: tImgR1 && tImgR1.ok, hit: tImgR1 && tImgR1.cacheHit, w: tImgR1 && tImgR1.width, h: tImgR1 && tImgR1.height, bytes: tImgR1 && tImgR1.bytes, key: tImgR1 && tImgR1.key }, r2: { hit: tImgR2 && tImgR2.cacheHit }, portrait: { ok: tPortraitR && tPortraitR.ok, w: tPortraitR && tPortraitR.width, h: tPortraitR && tPortraitR.height }, seq: { ok: tSeqR1 && tSeqR1.ok, hit: tSeqR1 && tSeqR1.cacheHit, w: tSeqR1 && tSeqR1.width, h: tSeqR1 && tSeqR1.height }, main: tMainStats3 }));
+        check(!!tPortraitR && tPortraitR.ok === true && tPortraitR.width > 0 && tPortraitR.height > 0 &&
+          tPortraitR.width <= 240 && tPortraitR.height <= 240 &&
+          Math.abs(tPortraitR.width / tPortraitR.height - 0.5) <= 0.08,
+          'RC40 缩略图 IPC：竖图缩略图保持竖图比例（最长边 ≤240，不拉伸变形）',
+          JSON.stringify({ portrait: tPortraitR && { ok: tPortraitR.ok, w: tPortraitR.width, h: tPortraitR.height, bytes: tPortraitR.bytes } }));
+        check(!!tSeqR1 && tSeqR1.ok === true && tSeqR1.cacheHit === true && tSeqR1.width > 0 && tSeqR1.height > 0 &&
+          tSeqR1.width <= 240 && tSeqR1.height <= 240,
+          'RC40 缩略图 IPC：序列行（首帧）命中缓存并返回有效缩略图',
+          JSON.stringify({ seq: tSeqR1 && { ok: tSeqR1.ok, hit: tSeqR1.cacheHit, w: tSeqR1.width, h: tSeqR1.height, key: tSeqR1.key } }));
+
+        /* 序列：第二帧 mtime 变化不失效；首帧 mtime 变化换键重新生成 */
+        const tSeqKey1 = tSeqR1 && tSeqR1.key;
+        const tOld2 = new Date(Date.now() - 60000);
+        fs.utimesSync(tSeq2, tOld2, tOld2);
+        const tSeqR2 = await apiCall('window.api.getOutputThumbnail(' + JSON.stringify(tSeqPayload) + ')');
+        const tOld1 = new Date(Date.now() - 120000);
+        fs.utimesSync(tSeq1, tOld1, tOld1);
+        const tSeqR3 = await apiCall('window.api.getOutputThumbnail(' + JSON.stringify(tSeqPayload) + ')');
+        const tMainStats4 = global.__pstThumbnailCache && global.__pstThumbnailCache.getStats ? global.__pstThumbnailCache.getStats() : null;
+        check(!!tSeqR2 && tSeqR2.ok === true && tSeqR2.cacheHit === true && tSeqR2.key === tSeqKey1 &&
+          !!tSeqR3 && tSeqR3.ok === true && tSeqR3.cacheHit === false && tSeqR3.key !== tSeqKey1 &&
+          (!tMainStats3 || !tMainStats4 || tMainStats4.generated === tMainStats3.generated + 1),
+          'RC40 缩略图：序列缓存键跟随首帧（改第二帧命中旧缓存；改首帧 mtime 换键并重新生成，生成次数 +1）',
+          JSON.stringify({ key1: tSeqKey1, r2: tSeqR2 && { ok: tSeqR2.ok, hit: tSeqR2.cacheHit, key: tSeqR2.key }, r3: tSeqR3 && { ok: tSeqR3.ok, hit: tSeqR3.cacheHit, key: tSeqR3.key, w: tSeqR3.width, h: tSeqR3.height }, genBefore: tMainStats3 && tMainStats3.generated, genAfter: tMainStats4 && tMainStats4.generated }));
+
+        /* 直接 IPC 安全：.. / 外部未登记 / 缺失 / 目录 / 音频 / 文本 / 序列无首帧 / 坏图 均失败且不生成 */
+        const tOutsidePayload = { projectPath: p101, fullPath: tOutsideFile, relPath: '', kind: 'file', first: '', prefix: '' };
+        const tDotDotPath = p101 + path.sep + '06_EXPORT输出成片' + path.sep + '..' + path.sep + '..' + path.sep + 'rc40_escape.png';
+        const tDotDotPayload = { projectPath: p101, fullPath: tDotDotPath, relPath: '', kind: 'file', first: '', prefix: '' };
+        const tMissingPayload = { projectPath: p101, fullPath: path.join(tDir, 'rc40_missing.png'), relPath: '', kind: 'file', first: '', prefix: '' };
+        const tDirPayload = { projectPath: p101, fullPath: tDirNamedMp4, relPath: '', kind: 'file', first: '', prefix: '' };
+        const tAudioPayload = { projectPath: p101, fullPath: tAudio, relPath: '', kind: 'file', first: '', prefix: '' };
+        const tTextPayload = { projectPath: p101, fullPath: tText, relPath: '', kind: 'file', first: '', prefix: '' };
+        const tSeqNoFirstPayload = { projectPath: p101, fullPath: tSeqDir, relPath: '', kind: 'sequence', first: '', prefix: 'rc40seq_' };
+        const tSeqEscapePayload = { projectPath: p101, fullPath: tSeqDir, relPath: '', kind: 'sequence', first: '../escape.png', prefix: 'rc40seq_' };
+        const tBadPayload = { projectPath: p101, fullPath: tBad, relPath: '', kind: 'file', first: '', prefix: '' };
+        const tSecR = {};
+        for (const [key, payload] of [['dotdot', tDotDotPayload], ['outside', tOutsidePayload], ['missing', tMissingPayload], ['dir', tDirPayload], ['audio', tAudioPayload], ['text', tTextPayload], ['seqNoFirst', tSeqNoFirstPayload], ['seqEscape', tSeqEscapePayload], ['bad', tBadPayload]]) {
+          tSecR[key] = await apiCall('window.api.getOutputThumbnail(' + JSON.stringify(payload) + ')');
+        }
+        check(Object.keys(tSecR).every(k => tSecR[k] && tSecR[k].ok === false && !tSecR[k].dataUrl),
+          'RC40 缩略图 IPC 安全：.. 路径 / 未登记项目外文件 / 缺失 / 目录 / 音频 / 文本 / 序列无首帧 / 首帧越界 / 坏图 全部返回 ok:false 且不返回数据',
+          JSON.stringify(tSecR));
+
+        /* 主题 / 缩放 / 窄窗（默认 1280 已命中 ≤1360 响应式）下缩略图盒子与布局稳定 */
+        const tThemeBefore = await js('document.documentElement.getAttribute("data-theme")');
+        await apply({ theme: 'dark' });
+        await waitJs('(function(){return document.documentElement.getAttribute("data-theme")==="dark";})()', 4000);
+        const tDarkOk = await waitJs('(function(){var d=window.__pst.recentOutputsDom();if(!d)return false;var row=d.rows.filter(function(r){return r.name==="RC40缩略图_横图.png";})[0];return !!(row&&row.thumb&&row.thumb.loaded&&row.thumb.w===72&&row.thumb.h===40);})()', 6000);
+        const tDarkDom = await js('window.__pst.recentOutputsDom()');
+        const tDarkRow = (tDarkDom.rows || []).filter(r => r.name === 'RC40缩略图_横图.png')[0] || null;
+        const tOverflow = await js('(function(){var sc=document.querySelector(".page[data-page=\\"recent\\"] .scroll");return sc?{sw:sc.scrollWidth,cw:sc.clientWidth}:null;})()');
+        check(tThemeBefore !== 'dark' ? (tDarkOk && !!tDarkRow && tDarkRow.thumb.loaded && tDarkRow.thumb.w === 72 && tDarkRow.thumb.h === 40 && !!tDarkRow.thumb.bg && tDarkRow.thumb.bg !== 'rgba(0, 0, 0, 0)') : (!!tDarkRow && tDarkRow.thumb.loaded),
+          'RC40 缩略图：暗色主题下列表行缩略图保持 72×40 与有效底色，不破坏行布局',
+          JSON.stringify({ themeBefore: tThemeBefore, row: tDarkRow && { thumb: tDarkRow.thumb, ic: tDarkRow.ic && { opacity: tDarkRow.ic.opacity } } }));
+        check(!!tOverflow && tOverflow.sw <= tOverflow.cw + 2,
+          'RC40 缩略图：默认 1280 窗口（命中 ≤1360 响应式）列表无横向溢出',
+          JSON.stringify(tOverflow));
+        if (tThemeBefore && tThemeBefore !== 'dark') await apply({ theme: tThemeBefore });
+        else await apply({ theme: 'light' });
+
+        /* 图片 mtime 变化 → 重新扫描后按新签名重新生成并加载（端到端失效） */
+        const tGenBeforeMtime = global.__pstThumbnailCache && global.__pstThumbnailCache.getStats ? global.__pstThumbnailCache.getStats().generated : 0;
+        const tNewMtime = new Date(Date.now() + 5000);
+        fs.utimesSync(tImg, tNewMtime, tNewMtime);
+        await js('window.__pst.loadRecentOutputs(true)');
+        const tMtimeReloaded = await waitJs('(function(){var i=window.__pst.recentOutputsInfo();var d=window.__pst.recentOutputsDom();if(!i||!d)return false;var row=i.rows.filter(function(r){return r.fileName==="RC40缩略图_横图.png";})[0];if(!row)return false;var dr=d.rows.filter(function(r){return r.key===row.key;})[0];return !!(dr&&dr.thumb&&dr.thumb.loaded&&dr.thumb.sig&&dr.thumb.sig!==' + JSON.stringify(dImg ? dImg.thumb.sig : '') + ');})()', 20000);
+        await sleep(180);
+        const tGenAfterMtime = global.__pstThumbnailCache && global.__pstThumbnailCache.getStats ? global.__pstThumbnailCache.getStats().generated : 0;
+        const tMtimeDom = await js('window.__pst.recentOutputsDom()');
+        const tMtimeRow = (tMtimeDom.rows || []).filter(r => r.name === 'RC40缩略图_横图.png')[0] || null;
+        check(tMtimeReloaded && !!tMtimeRow && tMtimeRow.thumb && tMtimeRow.thumb.loaded && tGenAfterMtime > tGenBeforeMtime,
+          'RC40 缩略图：图片 mtime 变化后刷新最近产出，渲染层签名更新并重新请求/生成缩略图',
+          JSON.stringify({ reloaded: tMtimeReloaded, before: tGenBeforeMtime, after: tGenAfterMtime, row: tMtimeRow && tMtimeRow.thumb }));
+
+        /* 缓存只写 userData/thumbnails，且无残留 .tmp / 不写项目目录 */
+        const tUserData = String(process.env.PST_USER_DATA || '');
+        const tCacheDir = tUserData ? path.join(tUserData, 'thumbnails') : '';
+        const tCacheNames = tCacheDir && fs.existsSync(tCacheDir) ? fs.readdirSync(tCacheDir) : [];
+        const tJpgNames = tCacheNames.filter(n => /^[0-9a-f]{40}\.jpg$/.test(n));
+        const tTmpNames = tCacheNames.filter(n => /\.tmp$/i.test(n));
+        const tJpegMagicOk = tJpgNames.length > 0 && tJpgNames.every(n => {
+          try { const b = fs.readFileSync(path.join(tCacheDir, n)); return b.length > 4 && b[0] === 0xff && b[1] === 0xd8 && b[b.length - 2] === 0xff && b[b.length - 1] === 0xd9; } catch (e) { return false; }
+        });
+        const tDirNames = fs.readdirSync(tDir);
+        check(!!tCacheDir && fs.existsSync(tCacheDir) && tJpgNames.length >= 3 && tTmpNames.length === 0 && tJpegMagicOk &&
+          !tDirNames.some(n => /\.jpg$/i.test(n)) && !tDirNames.includes('thumbnails'),
+          'RC40 缩略图缓存只落在临时 userData/thumbnails（<40hex>.jpg 合法 JPEG、无残留 .tmp），项目目录不写缓存文件',
+          JSON.stringify({ cacheDir: tCacheDir, jpgs: tJpgNames.length, tmps: tTmpNames, magic: tJpegMagicOk, projectEntries: tDirNames }));
+      } catch (e) {
+        check(false, 'RC40 缩略图（桌面端）执行异常', e && (e.stack || e.message || e));
+      } finally {
+        if (tState) {
+          try { fs.rmSync(tDir, { recursive: true, force: true }); } catch (e) {}
+          try { fs.rmSync(tOutsideFile, { force: true }); } catch (e) {}
+        }
+      }
+
     }
 
   } catch (e) {

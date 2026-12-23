@@ -17,6 +17,7 @@ const quicknoteBallModule = require('./quicknote-ball');
 const namingCore = require('./naming-core');
 const ledgerCore = require('./ledger-core');
 const recentOutputsCore = require('./recent-outputs-core');
+const thumbnailCacheModule = require('./thumbnail-cache');
 let latestProjectsSnapshot = null;
 
 /* 自动化测试专用：把 userData 重定向到临时目录，避免读写真实用户配置。
@@ -4085,7 +4086,8 @@ function buildQuickNoteSnapshot(effectiveStatus, opts) {
       const fold = isStandardProjectDir(contentProject.path) ? loadProjectLedgerForDetail(contentProject.path) : null;
       const scanned = scanOutputs(contentProject.path, rules);
       const merged = mergeLedgerIntoOutputs(contentProject.path, scanned, fold, rules, config, nowMs, { includeMissing: true });
-      recentOutputs = recentOutputsCore.buildRecentOutputs(merged, { nowMs, pathExists });
+      recentOutputs = recentOutputsCore.buildRecentOutputs(merged, { nowMs, pathExists })
+        .map(r => Object.assign({}, r, { projectPath: contentProject ? contentProject.path : '' }));
     } catch (e) { recentOutputs = []; }
   }
 
@@ -4569,6 +4571,32 @@ function registerQuicknoteIpc() {
       return { ok: false, error: String((e && e.message) || e) };
     }
   });
+
+  /* RC40 缩略图：最近产出缩略图（桌面端最近产出列表 / 右侧详情预览 / 悬浮球最近产出）。
+   * 只允许经 resolveOutputOpenTarget 校验通过的已登记产出文件/序列首帧；缓存只写 userData/thumbnails。
+   * 失败/超时返回 { ok:false }，由渲染层回退彩色类型图标，不抛到主流程。 */
+  let outputThumbnailCache = null;
+  const getOutputThumbnailCache = () => {
+    if (!outputThumbnailCache) {
+      outputThumbnailCache = thumbnailCacheModule.createThumbnailCache({
+        userDataDir: app.getPath('userData'),
+        nativeImage,
+        resolveOutputTarget: (payload) => resolveOutputOpenTarget(payload)
+      });
+      try { global.__pstThumbnailCache = outputThumbnailCache; } catch (e) {}
+      try { outputThumbnailCache.init().catch(() => {}); } catch (e) {}
+    }
+    return outputThumbnailCache;
+  };
+  const handleOutputThumbnail = async (_e, payload) => {
+    try {
+      return await getOutputThumbnailCache().getForOutput(payload || {});
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e) };
+    }
+  };
+  ipcMain.handle('app:getOutputThumbnail', handleOutputThumbnail);
+  ipcMain.handle('quicknote:getOutputThumbnail', handleOutputThumbnail);
 
   /* RC39 反馈 C：快捷打开「全部项目」按需扫描所有项目的工程（不改动既有当前项目快捷打开列表）。
    * 复核 P2-4：异步分片扫描 + 5s 缓存 + 过期先返回旧缓存并后台刷新；备注变化使缓存失效。 */

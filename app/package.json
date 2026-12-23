@@ -21,7 +21,8 @@
     "e2e:quicklocate-regression": "node scripts/run-quicklocate-regression.js",
     "e2e:tray-unit": "node scripts/run-tray-unit.js",
     "e2e:tray": "node scripts/run-tray-regression.js",
-    "e2e:quicknote-regression": "node scripts/run-quicknote-regression.js"
+    "e2e:quicknote-regression": "node scripts/run-quicknote-regression.js",
+    "e2e:thumbnails-unit": "node scripts/run-thumbnail-unit.js"
   },
   "devDependencies": {
     "electron": "^31.0.0",
@@ -40,6 +41,7 @@
       "tray-quickopen.js",
       "quicknote-core.js",
       "recent-outputs-core.js",
+      "thumbnail-cache.js",
       "naming-core.js",
       "ledger-core.js",
       "open-engineering-status.js",
