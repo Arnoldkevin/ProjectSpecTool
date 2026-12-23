@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('api', {
   openFolder: (folderPath) => ipcRenderer.invoke('app:openFolder', folderPath),
   openRecentOutput: (payload) => ipcRenderer.invoke('app:openRecentOutput', payload || {}),
   openRecentOutputFolder: (payload) => ipcRenderer.invoke('app:openRecentOutputFolder', payload || {}),
+  getFocusProject: () => ipcRenderer.invoke('app:getFocusProject'),
   showInFolder: (filePath) => ipcRenderer.invoke('app:showInFolder', filePath),
   revealConfig: () => ipcRenderer.invoke('app:revealConfig'),
   chooseProjectsRoot: () => ipcRenderer.invoke('app:chooseProjectsRoot'),

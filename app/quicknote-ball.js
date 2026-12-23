@@ -586,6 +586,8 @@ function createQuickNoteController(opts) {
     destroy: destroy,
     refresh: refresh,
     getClientState: getClientState,
+    /* RC39 反馈 G：主窗口读取悬浮球最近一次快照里的聚焦项目（不触发 refresh，避免与 buildState 递归） */
+    getBaseSnapshot: function () { return state.base || null; },
     getDebugState: getDebugState,
     getBallWindow: function () { return ballWindow && !ballWindow.isDestroyed() ? ballWindow : null; },
     getStatusWatcher: function () { return statusWatcher; },

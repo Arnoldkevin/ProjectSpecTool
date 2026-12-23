@@ -1473,10 +1473,10 @@ async function runRegression(ctx) {
         '最近产出只汇总产出（P014 视频等），带所属项目字段，不含工程文件 / 改动',
         JSON.stringify({ count: rvInfo1 && rvInfo1.count, rows: rvInfo1 && rvInfo1.rows.map(r => r.projId + ':' + r.fileName + ':' + r.typeKey) }));
       check(!!rvDom1 && rvDom1.rows.length === rvInfo1.count && rvDom1.rows.every(r =>
-        r.acts.length === 3 && r.acts[0].act === 'open-recent-output' && r.acts[1].act === 'open-recent-output-folder' && r.acts[2].act === 'jump-recent-output' && !r.acts[0].disabled) &&
+        r.acts.length === 2 && r.acts[0].act === 'open-recent-output' && r.acts[1].act === 'open-recent-output-folder' && !r.acts[0].disabled && r.hasRowDataProj === false) &&
         rvDom1.groups.length > 0 && rvDom1.groups.every(g => g.rows > 0 && /条$/.test(g.count)) &&
         /按修改时间倒序/.test(rvDom1.streamEnd) && rvDom1.groupControlCount === 1,
-        '最近产出行：每条 3 个操作（打开文件 / 打开文件夹 / 项目产出），时间分组 + 倒序说明',
+        '最近产出行：每条 2 个操作（打开文件 / 打开文件夹），行点击改为右侧详情、「项目产出」按钮移入详情；时间分组 + 倒序说明',
         JSON.stringify({ rows: rvDom1 && rvDom1.rows.length, groups: rvDom1 && rvDom1.groups.map(g => [g.title, g.rows, g.count]), end: rvDom1 && rvDom1.streamEnd }));
 
       /* 3) 切回最近改动：原视图能力与 DOM 保留 */
@@ -3377,11 +3377,16 @@ async function runRegression(ctx) {
       const s4PosFile = await apiCall('window.api.openRecentOutput(' + JSON.stringify({ projectPath: p101, fullPath: s4AudioFull, relPath: s4AudioRelInfo, kind: 'file', first: '' }) + ')');
       const s4PosFolder = await apiCall('window.api.openRecentOutputFolder(' + JSON.stringify({ projectPath: p101, fullPath: s4AudioFull, relPath: s4AudioRelInfo, kind: 'file', first: '' }) + ')');
       const s4PosSeq = await apiCall('window.api.openRecentOutput(' + JSON.stringify({ projectPath: p101, fullPath: s4CgInfo.fullPath, relPath: s4CgInfo.relPath, kind: 'sequence', first: s4CgInfo.first }) + ')');
+      const s4PosSeqFolder = await apiCall('window.api.openRecentOutputFolder(' + JSON.stringify({ projectPath: p101, fullPath: s4CgInfo.fullPath, relPath: s4CgInfo.relPath, kind: 'sequence', first: s4CgInfo.first }) + ')');
+      const s4PosSeqFolderSel = s4CgInfo.fullPath && s4CgInfo.first ? path.join(s4CgInfo.fullPath, s4CgInfo.first) : '';
       check(!!s4PosFile && s4PosFile.ok === true && s4PosFile.suppressed === true &&
         !!s4PosFolder && s4PosFolder.ok === true && s4PosFolder.suppressed === true &&
-        !!s4PosSeq && s4PosSeq.ok === true && s4PosSeq.suppressed === true,
-        '主进程打开校验：项目内音频文件 / 所在文件夹 / 序列首帧通过（suppressed 测试抑制）',
-        JSON.stringify({ file: s4PosFile, folder: s4PosFolder, seq: s4PosSeq }));
+        s4PosFolder.via === 'showItemInFolder' && path.resolve(s4PosFolder.selectedPath || '') === path.resolve(s4AudioFull) &&
+        !!s4PosSeq && s4PosSeq.ok === true && s4PosSeq.suppressed === true &&
+        !!s4PosSeqFolder && s4PosSeqFolder.ok === true && s4PosSeqFolder.suppressed === true &&
+        s4PosSeqFolder.via === 'showItemInFolder' && path.resolve(s4PosSeqFolder.selectedPath || '') === path.resolve(s4PosSeqFolderSel),
+        '主进程打开校验（RC39 反馈 D）：音频/序列首帧通过；「打开文件夹」走 showItemInFolder 并传入完整目标文件路径（序列传首帧）',
+        JSON.stringify({ file: s4PosFile, folder: s4PosFolder, seq: s4PosSeq, seqFolder: s4PosSeqFolder, seqSel: s4PosSeqFolderSel }));
 
       const s4MissDom = await js('(function(){var row=document.querySelector(".page[data-page=\\"recent\\"] .recent-out-row.is-missing");if(!row)return null;var bs=Array.prototype.map.call(row.querySelectorAll(".rout-acts button[data-act]"),function(b){return {act:b.dataset.act,disabled:!!b.disabled};});return {name:(row.querySelector(".rout-name")||{}).textContent||"",missTag:!!row.querySelector(".rout-tag-miss"),sub:(row.querySelector(".rout-sub")||{}).textContent||"",acts:bs};})()');
       check(!!s4MissDom && s4MissDom.name === '已删除产出.mp4' && s4MissDom.missTag === true && /已不存在/.test(s4MissDom.sub) &&
@@ -3389,26 +3394,351 @@ async function runRegression(ctx) {
         '缺失产出保留置灰：「已不存在」标签 + 打开文件 / 打开文件夹禁用',
         JSON.stringify(s4MissDom));
       const s4MissOpen = await apiCall('window.api.openRecentOutput(' + JSON.stringify({ projectPath: p101, fullPath: s4MissInfo.fullPath, relPath: s4MissInfo.relPath, kind: 'file', first: '' }) + ')');
+      const s4MissFolder = await apiCall('window.api.openRecentOutputFolder(' + JSON.stringify({ projectPath: p101, fullPath: s4MissInfo.fullPath, relPath: s4MissInfo.relPath, kind: 'file', first: '' }) + ')');
       const s4OutsideFull = path.join(ledgerRoot, 'evil_not_in_project.mp4');
       const s4Forged = await apiCall('window.api.openRecentOutput(' + JSON.stringify({ projectPath: p101, fullPath: s4OutsideFull, relPath: 'evil_not_in_project.mp4', kind: 'file', first: '' }) + ')');
       const s4ForgedFolder = await apiCall('window.api.openRecentOutputFolder(' + JSON.stringify({ projectPath: p101, fullPath: s4OutsideFull, relPath: 'evil_not_in_project.mp4', kind: 'file', first: '' }) + ')');
+      const s4ForgedFolderExt = await apiCall('window.api.openRecentOutputFolder(' + JSON.stringify({ projectPath: p101, fullPath: fullIn(p101, rels.cgDir), relPath: rels.cgDir, kind: 'sequence', first: '..\\..\\evil.exe' }) + ')');
       const s4Traversal = await apiCall('window.api.openRecentOutput(' + JSON.stringify({ projectPath: p101, fullPath: fullIn(p101, rels.cgDir), relPath: rels.cgDir, kind: 'sequence', first: '..\\..\\evil.exe' }) + ')');
       check(!!s4MissOpen && s4MissOpen.ok === false && /产出文件不存在/.test(s4MissOpen.error || '') &&
+        !!s4MissFolder && (s4MissFolder.ok === false || (s4MissFolder.via === 'openPath' && s4MissFolder.selectedPath === '')) &&
         !!s4Forged && s4Forged.ok === false && /拒绝越界操作/.test(s4Forged.error || '') &&
         !!s4ForgedFolder && s4ForgedFolder.ok === false && /拒绝越界操作/.test(s4ForgedFolder.error || '') &&
+        !!s4ForgedFolderExt && s4ForgedFolderExt.ok === false && /序列帧不在产出目录内/.test(s4ForgedFolderExt.error || '') &&
         !!s4Traversal && s4Traversal.ok === false && /序列帧不在产出目录内/.test(s4Traversal.error || ''),
-        '主进程拒绝缺失文件 / 项目外未登记路径 / 序列首帧目录穿越（不改用渲染层路径信任）',
-        JSON.stringify({ miss: s4MissOpen && s4MissOpen.error, forged: s4Forged && s4Forged.error, forgedFolder: s4ForgedFolder && s4ForgedFolder.error, traversal: s4Traversal && s4Traversal.error }));
+        '主进程拒绝缺失文件打开 / 项目外未登记路径 / 序列首帧目录穿越（文件夹动作也不信任渲染层路径，缺失回退不选中）',
+        JSON.stringify({ miss: s4MissOpen && s4MissOpen.error, missFolder: s4MissFolder, forged: s4Forged && s4Forged.error, forgedFolder: s4ForgedFolder && s4ForgedFolder.error, forgedFolderExt: s4ForgedFolderExt && s4ForgedFolderExt.error, traversal: s4Traversal && s4Traversal.error }));
 
-      const s4JumpClick = await s4ClickRowBtn('品牌片头_1220.mp4', 'jump-recent-output');
+      /* RC39 反馈 E：单击行打开右侧产出详情，再由详情「在项目中查看」跳转所属项目 P102 产出页签 */
+      const s4SelectRow = async function(name){
+        return await js('(function(){var rows=document.querySelectorAll(".page[data-page=\\"recent\\"] .recent-out-row");for(var i=0;i<rows.length;i++){var nm=rows[i].querySelector(".rout-name");if(nm&&nm.textContent===' + JSON.stringify(name) + '){nm.click();return true;}}return false;})()');
+      };
+      const s4SelectClick = await s4SelectRow('品牌片头_1220.mp4');
+      const s4SelDom = await waitJs('(function(){var d=window.__pst.recentOutputsDom();return !!(d&&d.inspectorVisible&&d.inspector&&d.inspector.title==="品牌片头_1220.mp4"&&window.__pst.pageName()==="recent");})()', 6000);
+      const s4SelState = await js('(function(){var d=window.__pst.recentOutputsDom();var selRow=null;for(var i=0;i<d.rows.length;i++){if(d.rows[i].selected)selRow=d.rows[i];}return {page:window.__pst.pageName(),view:window.__pst.recentViewMode(),selKey:selRow?selRow.key:"",aria:selRow?selRow.ariaSelected:"",insp:d.inspector};})()');
+      check(s4SelectClick && !!s4SelDom && s4SelState.page === 'recent' && s4SelState.view === 'outputs' &&
+        s4SelState.selKey === s4BrandInfo.key && s4SelState.aria === 'true' &&
+        s4SelState.insp && s4SelState.insp.present === true && s4SelState.insp.kind === 'recent-output' &&
+        s4SelState.insp.title === '品牌片头_1220.mp4' && s4SelState.insp.projId === 'P102' &&
+        s4SelState.insp.path === s4BrandInfo.fullPath && s4SelState.insp.kv['文件名'] === '品牌片头_1220.mp4' &&
+        s4SelState.insp.kv['存在性'] === '存在' && !!s4SelState.insp.kv['类型'] &&
+        s4SelState.insp.sections.indexOf('project') >= 0 && s4SelState.insp.sections.indexOf('file') >= 0 && s4SelState.insp.sections.indexOf('path') >= 0 && s4SelState.insp.sections.indexOf('note') >= 0 &&
+        s4SelState.insp.closeBtn === true &&
+        s4SelState.insp.acts.length >= 3 && s4SelState.insp.acts.some(a => a.act === 'open-recent-output' && a.disabled === false) &&
+        s4SelState.insp.acts.some(a => a.act === 'open-recent-output-folder' && a.disabled === false && /在文件夹中显示/.test(a.ariaLabel)) &&
+        s4SelState.insp.acts.some(a => a.act === 'jump-recent-output' && a.disabled === false && a.rproj === 'P102' && a.outKey === s4BrandInfo.outputKey && a.outFull === s4BrandInfo.fullPath),
+        '单击最近产出行：不跳转项目，行高亮选中并打开右侧产出详情（标题/类型/所属项目/路径/存在性/操作齐全，含「在项目中查看」）',
+        JSON.stringify({ sel: s4SelState.selKey, aria: s4SelState.aria, page: s4SelState.page, insp: s4SelState.insp && { title: s4SelState.insp.title, proj: s4SelState.insp.projId, kv: s4SelState.insp.kv, acts: s4SelState.insp.acts, sections: s4SelState.insp.sections } }));
+
+      const s4JumpClick = await js('(function(){var insp=document.querySelector(".page[data-page=\\"recent\\"] #inspector[data-insp-kind=\\"recent-output\\"]");if(!insp)return false;var b=insp.querySelector("[data-act=\\"jump-recent-output\\"]");if(!b||b.disabled)return false;b.click();return true;})()');
       const s4JumpOk = await waitJs('window.__pst.pageName()==="detail" && window.__pst.detailPathValue()===' + JSON.stringify(p102) + ' && window.__pst.outputSelectedKey()===' + JSON.stringify(s4BrandInfo.outputKey) + ' && !!window.__pst.outputInspectorInfo() && window.__pst.outputInspectorInfo().title==="品牌片头_1220.mp4"', 12000);
       const s4JumpState = await js('(function(){var tab=document.querySelector(".page-detail .secbar [data-dv=\\"out\\"]");var row=document.querySelector(".page-detail .orow[aria-selected=\\"true\\"]");return {tab:tab?tab.getAttribute("aria-selected"):"",rowSel:row?row.dataset.key:"",outRows:document.querySelectorAll(".page-detail .orow").length,detail:window.__pst.detailPathValue(),insp:window.__pst.outputInspectorInfo()?window.__pst.outputInspectorInfo().title:""};})()');
       check(s4JumpClick && s4JumpOk && s4JumpState.tab === 'true' && s4JumpState.rowSel === s4BrandInfo.outputKey && s4JumpState.outRows >= 1,
-        '行「项目产出」跳转：切到所属项目 P102 详情「产出」页签并选中该产出',
+        '产出详情「在项目中查看」跳转：切到所属项目 P102 详情「产出」页签并选中该产出',
         JSON.stringify({ hit: s4JumpClick, state: s4JumpState, outKey: s4BrandInfo.outputKey }));
       await apply({ page: 'recent', query: '' });
       const s4BackOk = await waitJs('(function(){var d=window.__pst.recentOutputsDom();return !!(window.__pst.pageName()==="recent"&&window.__pst.recentViewMode()==="outputs"&&d&&d.rowCount>0);})()', 8000);
       check(!!s4BackOk, '从项目详情返回最近改动页仍保持最近产出视图与数据');
+
+      /* RC39 反馈 E：详情关闭按钮 / Esc 收起；缺失行详情禁用打开但保留「在项目中查看」 */
+      const s4CloseBtn = await js('(function(){var b=document.querySelector(".page[data-page=\\"recent\\"] #inspector[data-insp-kind=\\"recent-output\\"] [data-act=\\"close-recent-out-insp\\"]");if(!b)return false;b.click();return true;})()');
+      const s4Closed = await waitJs('(function(){var d=window.__pst.recentOutputsDom();return !!(d&&!d.inspectorVisible&&!d.inspector&&window.__pst.recentOutputsInfo().selectedKey==="");})()', 5000);
+      const s4ClosedDom = await js('(function(){var d=window.__pst.recentOutputsDom();return {insp:!!d.inspector,vis:d.inspectorVisible,sel:window.__pst.recentOutputsInfo().selectedKey,selRows:d.rows.filter(function(r){return r.selected;}).length};})()');
+      check(s4CloseBtn && !!s4Closed && s4ClosedDom.insp === false && s4ClosedDom.selRows === 0,
+        '产出详情关闭按钮：收起右侧详情并清除行选中态', JSON.stringify(s4ClosedDom));
+
+      await s4SelectRow('星河汽车_VF_1080p.mp4');
+      const s4EscOpen = await waitJs('(function(){var d=window.__pst.recentOutputsDom();return !!(d&&d.inspectorVisible&&d.inspector&&d.inspector.title==="星河汽车_VF_1080p.mp4");})()', 5000);
+      await js('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
+      const s4EscClosed = await waitJs('(function(){var d=window.__pst.recentOutputsDom();return !!(d&&!d.inspectorVisible&&!d.inspector&&window.__pst.recentOutputsInfo().selectedKey==="");})()', 5000);
+      check(s4EscOpen && !!s4EscClosed, '产出详情按 Esc：收起右侧详情并清除行选中态（不跳转页面）');
+
+      await s4SelectRow('已删除产出.mp4');
+      const s4MissInspOk = await waitJs('(function(){var d=window.__pst.recentOutputsDom();return !!(d&&d.inspectorVisible&&d.inspector&&d.inspector.title==="已删除产出.mp4");})()', 5000);
+      const s4MissInsp = await js('(function(){var d=window.__pst.recentOutputsDom();var sel=null;for(var i=0;i<d.rows.length;i++){if(d.rows[i].selected)sel=d.rows[i];}return {insp:d.inspector,selRow:sel?{key:sel.key,cls:sel.cls,missing:sel.tags.some(function(t){return /已不存在/.test(t.text);})}:null};})()');
+      const s4MissInspActs = (s4MissInsp.insp && s4MissInsp.insp.acts) || [];
+      check(!!s4MissInspOk && !!s4MissInsp.selRow && s4MissInsp.selRow.cls.indexOf('is-missing') >= 0 && s4MissInsp.selRow.missing === true &&
+        s4MissInsp.insp.kv['存在性'] && /已不存在/.test(s4MissInsp.insp.kv['存在性']) && /已不存在/.test(s4MissInsp.insp.typeLine || '') &&
+        s4MissInsp.insp.acts.some(a => a.act === 'open-recent-output' && a.disabled === true) &&
+        s4MissInsp.insp.acts.some(a => a.act === 'open-recent-output-folder' && a.disabled === true) &&
+        s4MissInsp.insp.acts.some(a => a.act === 'jump-recent-output' && a.disabled === false && a.rproj === 'P101'),
+        '缺失产出行：单击选中并打开详情，标注已不存在，打开产出 / 在文件夹中显示禁用，「在项目中查看」仍可用',
+        JSON.stringify({ ok: s4MissInspOk, kv: s4MissInsp.insp && s4MissInsp.insp.kv, acts: s4MissInspActs }));
+      const s4MissInspClose = await js('(function(){var b=document.querySelector(".page[data-page=\\"recent\\"] #inspector [data-act=\\"close-recent-out-insp\\"]");if(!b)return false;b.click();return true;})()');
+      const s4MissInspClosed = await waitJs('(function(){var d=window.__pst.recentOutputsDom();return !!(d&&!d.inspectorVisible&&window.__pst.recentOutputsInfo().selectedKey==="");})()', 4000);
+      check(s4MissInspClose && !!s4MissInspClosed, '缺失产出详情可关闭（关闭后清除选中，不残留检查器）');
+
+      /* RC39 反馈 F：桌面端最近产出类型图标（形状 + 配色，亮/暗令牌 + 对比度） */
+      const s4DomF = await js('window.__pst.recentOutputsDom()');
+      const s4InfoF = await js('window.__pst.recentOutputsInfo()');
+      const s4TypeOfKey = {};
+      const s4MissingKeys = {};
+      s4InfoF.rows.forEach(r => { s4TypeOfKey[r.key] = r.typeKey; if (r.missing) s4MissingKeys[r.key] = true; });
+      const s4IconByType = {};
+      s4DomF.rows.forEach(r => { const t = s4TypeOfKey[r.key]; if (t && !s4MissingKeys[r.key] && !s4IconByType[t] && r.ic) s4IconByType[t] = r.ic; });
+      const s4FTypes = ['video', 'image', 'audio', 'sequence'];
+      const s4Uniq = arr => new Set(arr.filter(Boolean)).size;
+      const s4IBg = s4FTypes.map(t => s4IconByType[t] && s4IconByType[t].bg);
+      const s4IFg = s4FTypes.map(t => s4IconByType[t] && s4IconByType[t].color);
+      const s4ISvg = s4FTypes.map(t => s4IconByType[t] && s4IconByType[t].svg);
+      const s4IconMap = await js('(function(){var t=["video","image","audio","sequence","other","weird"];return t.map(function(k){return {k:k,key:recentOutTypeKey({typeKey:k}),icon:recentOutTypeIcon({typeKey:k})};});})()');
+      const s4IconShapes = ['video', 'image', 'audio', 'sequence', 'other'].map(k => { const m = s4IconMap.find(x => x.k === k); return m ? m.icon : ''; });
+      check(s4FTypes.every(t => !!s4IconByType[t] && s4IconByType[t].cls.indexOf('rout-ic-' + t) >= 0 &&
+          !!s4IconByType[t].bg && s4IconByType[t].bg !== 'rgba(0, 0, 0, 0)' && s4IconByType[t].bg !== 'transparent' &&
+          !!s4IconByType[t].color && s4IconByType[t].pathCount >= 1) &&
+        s4Uniq(s4IBg) === 4 && s4Uniq(s4IFg) === 4 && s4Uniq(s4ISvg) === 4 &&
+        s4Uniq(s4IconShapes) === 5 && s4IconMap.find(x => x.k === 'weird').key === 'other' && s4IconMap.find(x => x.k === 'weird').icon === 'file',
+        'F 桌面端最近产出类型图标：视频/图片/音频/序列 4 类图标形状与底色/前景色两两不同，其他类归为中性 file 图标（5 种形状互异）',
+        JSON.stringify({ types: Object.fromEntries(s4FTypes.map(t => [t, s4IconByType[t] && { cls: s4IconByType[t].cls, bg: s4IconByType[t].bg, fg: s4IconByType[t].color, border: s4IconByType[t].border, paths: s4IconByType[t].pathCount }])), shapes: s4IconShapes, map: s4IconMap }));
+
+      const s4IconShape = await js('(function(){var el=document.querySelector(".page[data-page=\\"recent\\"] .recent-out-row .rout-ic");if(!el)return null;var r=el.getBoundingClientRect();var cs=getComputedStyle(el);return {w:Math.round(r.width),h:Math.round(r.height),bl:cs.borderLeftWidth,br:cs.borderRightWidth,bt:cs.borderTopWidth,bb:cs.borderBottomWidth,radius:cs.borderTopLeftRadius};})()');
+      check(!!s4IconShape && s4IconShape.w >= 28 && s4IconShape.h >= 28 && Math.abs(s4IconShape.w - s4IconShape.h) <= 2 &&
+        s4IconShape.bl === s4IconShape.br && s4IconShape.bt === s4IconShape.bb && s4IconShape.bl !== '0px' && parseFloat(s4IconShape.radius) >= 6,
+        'F 桌面端图标为圆角方形色块（四边等宽边框 + 底色），不是左侧竖条', JSON.stringify(s4IconShape));
+
+      const s4CssF = await js('(function(){var out={rules:{},light:{},dark:{}};var keys=["--type-video-bg","--type-video-fg","--type-image-bg","--type-image-fg","--type-audio-bg","--type-audio-fg","--type-seq-bg","--type-seq-fg"];var grab=function(r,dst){keys.forEach(function(k){var v=String(r.style.getPropertyValue(k)||"").trim();if(v&&dst[k]!==v)dst[k]=v;});};var walk=function(rules){for(var i=0;i<rules.length;i++){var r=rules[i];if(r.cssRules&&r.cssRules.length){walk(r.cssRules);continue;}var sel=String(r.selectorText||"");if(sel.indexOf(".rout-ic-")>=0)out.rules[sel]=String(r.cssText||"");if(sel===":root")grab(r,out.light);if(sel===":root[data-theme=\\"dark\\"]")grab(r,out.dark);}};for(var s=0;s<document.styleSheets.length;s++){try{walk(document.styleSheets[s].cssRules);}catch(e){}}return out;})()');
+      const s4Lum = hex => { const h = String(hex || '').replace('#', ''); if (h.length !== 6) return null; const c = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+      const s4Contrast = (a, b) => { const la = s4Lum(a), lb = s4Lum(b); if (la == null || lb == null) return 0; const hi = Math.max(la, lb), lo = Math.min(la, lb); return (hi + 0.05) / (lo + 0.05); };
+      const s4FgKeys = ['--type-video-fg', '--type-image-fg', '--type-audio-fg', '--type-seq-fg'];
+      const s4BgKeys = ['--type-video-bg', '--type-image-bg', '--type-audio-bg', '--type-seq-bg'];
+      const s4Contrasts = {
+        light: s4FgKeys.map((fk, i) => s4Contrast(s4CssF.light[fk], s4CssF.light[s4BgKeys[i]])),
+        dark: s4FgKeys.map((fk, i) => s4Contrast(s4CssF.dark[fk], s4CssF.dark[s4BgKeys[i]]))
+      };
+      const s4CssRuleKeys = Object.keys(s4CssF.rules || {});
+      check(['.rout-ic-video', '.rout-ic-image', '.rout-ic-audio', '.rout-ic-sequence', '.rout-ic-other'].every(k => s4CssRuleKeys.indexOf(k) >= 0) &&
+        s4CssF.rules['.rout-ic-video'].indexOf('--type-video-bg') >= 0 && s4CssF.rules['.rout-ic-sequence'].indexOf('--type-seq-bg') >= 0 &&
+        s4CssF.rules['.rout-ic-other'].indexOf('--sunken') >= 0 && s4CssF.rules['.rout-ic-other'].indexOf('--type-') < 0 &&
+        s4BgKeys.every(k => s4CssF.light[k] && s4CssF.dark[k] && s4CssF.light[k] !== s4CssF.dark[k]) &&
+        s4FgKeys.every(k => s4CssF.light[k] && s4CssF.dark[k] && s4CssF.light[k] !== s4CssF.dark[k]) &&
+        new Set(s4BgKeys.map(k => s4CssF.light[k])).size === 4 && new Set(s4BgKeys.map(k => s4CssF.dark[k])).size === 4 &&
+        new Set(s4FgKeys.map(k => s4CssF.light[k])).size === 4 && new Set(s4FgKeys.map(k => s4CssF.dark[k])).size === 4 &&
+        s4Contrasts.light.every(v => v >= 4.5) && s4Contrasts.dark.every(v => v >= 4.5),
+        'F 桌面端图标 CSS 回归：video/image/audio/sequence 各自独立令牌、other 用中性色，亮/暗主题 4 套色互异且前景/底色对比度均 ≥ 4.5',
+        JSON.stringify({ contrasts: s4Contrasts, light: s4CssF.light, dark: s4CssF.dark, rules: s4CssRuleKeys }));
+
+      /* RC39 反馈 G：桌面端最近产出「聚焦当前项目」（统一以 P101 为激活项目验证，结束后恢复原激活项目） */
+      const s4GStartActive = await js('window.__pst.stateActive()');
+      try { await apiCall('window.api.setActiveProject(' + JSON.stringify(p101) + ')'); } catch (e) {}
+      await js('window.__pst.reloadState()');
+      await sleep(280);
+      await apply({ page: 'recent', recentView: 'outputs', query: '' });
+      await waitJs('(function(){var i=window.__pst.recentOutputsInfo();var d=window.__pst.recentOutputsDom();return !!(i&&i.loaded&&!i.loading&&d&&d.rowCount>0);})()', 15000);
+      const s4G0 = await js('(function(){var i=window.__pst.recentOutputsInfo();var d=window.__pst.recentOutputsDom();return {info:i,dom:d};})()');
+      const s4GFocusId = s4G0.info.focusId;
+      const s4GProjs = Array.from(new Set(s4G0.info.rows.map(r => r.projId)));
+      check(!!s4GFocusId && s4G0.dom.focus && s4G0.dom.focus.exists === true && s4G0.dom.focus.disabled === false &&
+        s4G0.dom.focus.pressed === false && s4G0.dom.focus.checked === false && s4G0.dom.focus.on === false &&
+        /聚焦当前项目/.test(s4G0.dom.focus.text || '') && s4G0.dom.focus.proj === s4GFocusId &&
+        s4GProjs.indexOf(s4GFocusId) >= 0 && s4GProjs.length >= 2 && s4G0.dom.toolbarOverflow === false,
+        'G 最近产出工具栏提供「聚焦当前项目」开关（默认未按下，显示当前项目编号；全部项目产出同屏）',
+        JSON.stringify({ focusId: s4GFocusId, focus: s4G0.dom.focus, projs: s4GProjs, counts: s4G0.info.counts, overflow: s4G0.dom.toolbarOverflow }));
+
+      await click('[data-act="recent-out-focus-current"]');
+      await sleep(300);
+      const s4GOn = await js('(function(){var i=window.__pst.recentOutputsInfo();var d=window.__pst.recentOutputsDom();return {info:i,dom:d};})()');
+      const s4GOnExpected = s4GOn.info.rows.filter(r => r.projId === s4GFocusId).length;
+      const s4GOnDomRows = s4GOn.dom.rows || [];
+      const s4GOnCountSum = ['video', 'image', 'audio', 'sequence', 'other'].reduce((n, k) => n + (Number(s4GOn.info.counts[k]) || 0), 0);
+      check(s4GOn.info.focusActive === true && s4GOn.info.focusToggle === true && s4GOn.info.focusId === s4GFocusId &&
+        s4GOn.dom.focus.pressed === true && s4GOn.dom.focus.checked === true && s4GOn.dom.focus.on === true &&
+        s4GOn.info.visibleCount === s4GOnExpected && s4GOnExpected > 0 && s4GOnExpected < s4GOn.info.count &&
+        s4GOnDomRows.length === s4GOnExpected && s4GOnDomRows.every(r => r.proj === s4GFocusId) &&
+        s4GOn.info.counts.all === s4GOnExpected && s4GOnCountSum === s4GOnExpected &&
+        s4GOn.dom.viewSwitch[1].pressed === true && s4GOn.dom.inspectorVisible === false &&
+        s4GOn.dom.toolbarOverflow === false,
+        'G 点击「聚焦当前项目」：只显示当前项目产出，行/类型计数同步收窄且合计一致，工具栏不溢出',
+        JSON.stringify({ focusId: s4GFocusId, focusActive: s4GOn.info.focusActive, visible: s4GOn.info.visibleCount, expected: s4GOnExpected, total: s4GOn.info.count, counts: s4GOn.info.counts, overflow: s4GOn.dom.toolbarOverflow }));
+
+      /* 聚焦态下筛选 / 搜索 / 分组折叠仍正常 */
+      const s4GPickType = ['video', 'image', 'audio', 'sequence'].find(t => (s4GOn.info.counts[t] || 0) > 0) || 'video';
+      await click('.page[data-page="recent"] .recent-outputs-toolbar [data-seg="recentOutType"][data-val="' + s4GPickType + '"]');
+      await sleep(280);
+      const s4GTypeInfo = await js('window.__pst.recentOutputsInfo()');
+      const s4GTypeDom = await js('window.__pst.recentOutputsDom()');
+      const s4GTypeRows = s4GTypeInfo.rows.filter(r => r.projId === s4GFocusId && r.typeKey === s4GPickType).length;
+      const s4GTypeKeyMap = {};
+      s4GTypeInfo.rows.forEach(r => { s4GTypeKeyMap[r.key] = r.typeKey; });
+      check(s4GTypeInfo.focusActive === true && s4GTypeInfo.activeType === s4GPickType && s4GTypeInfo.visibleCount === s4GTypeRows &&
+        s4GTypeDom.rows.length === s4GTypeRows && s4GTypeDom.rows.every(r => r.proj === s4GFocusId && s4GTypeKeyMap[r.key] === s4GPickType) &&
+        s4GTypeInfo.counts[s4GPickType] === s4GTypeRows,
+        'G 聚焦态下类型筛选正常：仅当前项目且命中类型，可见数与范围计数一致',
+        JSON.stringify({ type: s4GPickType, visible: s4GTypeInfo.visibleCount, rows: s4GTypeRows, counts: s4GTypeInfo.counts }));
+      await click('.page[data-page="recent"] .recent-outputs-toolbar [data-seg="recentOutType"][data-val="all"]');
+      await sleep(240);
+
+      const s4GSearchRow = s4GOn.info.rows.find(r => r.projId === s4GFocusId && !r.missing) || s4GOn.info.rows.find(r => r.projId === s4GFocusId);
+      const s4GQuery = s4GSearchRow ? s4GSearchRow.fileName : '';
+      await js('(function(){var i=document.querySelector(".page[data-page=\\"recent\\"] [data-q=\\"out\\"]");if(!i)return false;i.focus();i.value=' + JSON.stringify(s4GQuery) + ';i.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      await sleep(300);
+      const s4GQInfo = await js('window.__pst.recentOutputsInfo()');
+      const s4GQDom = await js('window.__pst.recentOutputsDom()');
+      check(!!s4GQuery && s4GQInfo.focusActive === true && s4GQInfo.query === s4GQuery && s4GQInfo.visibleCount >= 1 &&
+        s4GQDom.rows.length === s4GQInfo.visibleCount && s4GQDom.rows.every(r => r.proj === s4GFocusId) &&
+        s4GQInfo.rows.some(r => r.key === s4GSearchRow.key && r.projId === s4GFocusId),
+        'G 聚焦态下搜索正常：仅当前项目且命中目标产出，不混入其他项目',
+        JSON.stringify({ q: s4GQuery, visible: s4GQInfo.visibleCount, rows: s4GQDom.rowCount }));
+      await js('(function(){var i=document.querySelector(".page[data-page=\\"recent\\"] [data-q=\\"out\\"]");if(!i)return false;i.value="";i.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+      await sleep(260);
+
+      const s4GReadGrp = '(function(){var g=document.querySelector(".page[data-page=\\"recent\\"] .grp");if(!g)return null;var f=g.querySelector(".gh-fold");return {key:g.dataset.group||"",collapsed:g.classList.contains("is-collapsed"),aria:f?f.getAttribute("aria-expanded"):"",rows:g.querySelectorAll(".recent-out-row").length};})()';
+      let s4GGroupBefore = await js(s4GReadGrp);
+      if (s4GGroupBefore && s4GGroupBefore.collapsed) {
+        await js('(function(){var g=document.querySelector(".page[data-page=\\"recent\\"] .grp");var f=g&&g.querySelector(".gh-fold");if(f)f.click();return true;})()');
+        await sleep(240);
+        s4GGroupBefore = await js(s4GReadGrp);
+      }
+      await js('(function(){var g=document.querySelector(".page[data-page=\\"recent\\"] .grp");var f=g&&g.querySelector(".gh-fold");if(f)f.click();return true;})()');
+      await sleep(280);
+      const s4GGroupCollapsed = await js(s4GReadGrp);
+      const s4GGroupInfoCollapsed = await js('window.__pst.recentOutputsInfo()');
+      await js('(function(){var g=document.querySelector(".page[data-page=\\"recent\\"] .grp");var f=g&&g.querySelector(".gh-fold");if(f)f.click();return true;})()');
+      await sleep(280);
+      const s4GGroupExpanded = await js(s4GReadGrp);
+      check(!!s4GGroupBefore && s4GGroupBefore.collapsed === false && !!s4GGroupCollapsed && s4GGroupCollapsed.collapsed === true &&
+        s4GGroupCollapsed.aria === 'false' && s4GGroupCollapsed.rows > 0 &&
+        s4GGroupInfoCollapsed.focusActive === true && s4GGroupInfoCollapsed.visibleCount === s4GOnExpected &&
+        !!s4GGroupExpanded && s4GGroupExpanded.collapsed === false && s4GGroupExpanded.aria === 'true',
+        'G 聚焦态下分组折叠/展开正常：折叠不丢行、展开恢复，分组数据仍限于当前项目',
+        JSON.stringify({ before: s4GGroupBefore, collapsed: s4GGroupCollapsed, expanded: s4GGroupExpanded }));
+
+      /* 聚焦态下单击行查看右侧详情（详情所属项目一致），再关闭 */
+      const s4GFocusRow = s4GOn.info.rows.find(r => r.projId === s4GFocusId && !r.missing) || s4GOn.info.rows.find(r => r.projId === s4GFocusId);
+      const s4GSelClick = s4GFocusRow ? await s4SelectRow(s4GFocusRow.fileName) : false;
+      const s4GInspOk = await waitJs('(function(){var d=window.__pst.recentOutputsDom();return !!(d&&d.inspectorVisible&&d.inspector&&d.inspector.title===' + JSON.stringify(s4GFocusRow ? s4GFocusRow.fileName : '') + ');})()', 5000);
+      const s4GInspDom = await js('(function(){var d=window.__pst.recentOutputsDom();var sel=null;for(var i=0;i<d.rows.length;i++){if(d.rows[i].selected)sel=d.rows[i];}return {insp:d.inspector,selProj:sel?sel.proj:"",rows:d.rows.length,allFocus:d.rows.every(function(r){return r.proj===' + JSON.stringify(s4GFocusId) + ';})};})()');
+      check(s4GSelClick === true && !!s4GInspOk && !!s4GInspDom.insp && s4GInspDom.insp.projId === s4GFocusId &&
+        s4GInspDom.rows === s4GOnExpected && s4GInspDom.allFocus === true && s4GInspDom.selProj === s4GFocusId,
+        'G 聚焦态下单击行仍打开右侧产出详情，详情/选中行所属项目与当前项目一致',
+        JSON.stringify({ click: s4GSelClick, proj: s4GInspDom.insp && s4GInspDom.insp.projId, rows: s4GInspDom.rows, selProj: s4GInspDom.selProj }));
+      await js('(function(){var b=document.querySelector(".page[data-page=\\"recent\\"] #inspector [data-act=\\"close-recent-out-insp\\"]");if(b)b.click();return true;})()');
+      await sleep(220);
+
+      await click('[data-act="recent-out-focus-current"]');
+      await sleep(300);
+      const s4GOff = await js('(function(){var i=window.__pst.recentOutputsInfo();var d=window.__pst.recentOutputsDom();return {info:i,dom:d};})()');
+      const s4GOffProjs = Array.from(new Set((s4GOff.dom.rows || []).map(r => r.proj)));
+      check(s4GOff.info.focusActive === false && s4GOff.info.focusToggle === false && s4GOff.dom.focus.pressed === false &&
+        s4GOff.dom.focus.on === false && s4GOff.info.visibleCount === s4GOff.info.count &&
+        s4GOff.dom.rowCount === s4GOff.info.count && s4GOffProjs.length >= 2 &&
+        s4GOff.info.counts.all === s4GOff.info.count,
+        'G 再点「聚焦当前项目」按钮：恢复全部项目产出与原始计数', JSON.stringify({ active: s4GOff.info.focusActive, visible: s4GOff.info.visibleCount, count: s4GOff.info.count, projs: s4GOffProjs }));
+
+      /* G 口径与悬浮球一致：有聚焦打开工程（P102 AE）时优先按所属项目 P102（即使激活项目仍是 P101），关闭上报后回退激活项目 */
+      const s4GStatusDir = path.dirname(ctx.userConfigPath());
+      const s4GStatusFile = path.join(s4GStatusDir, 'current_engineering_ae.json');
+      const s4GP102Ae = fullIn(p102, rels.sAeRel);
+      const s4GPrevActive = await js('window.__pst.stateActive()');
+      let s4GfpInfo = null, s4GfpState = null, s4GfpFocus = null;
+      try {
+        await apiCall('window.api.setActiveProject(' + JSON.stringify(p101) + ')');
+        await js('window.__pst.reloadState()');
+        await sleep(260);
+        fs.mkdirSync(s4GStatusDir, { recursive: true });
+        fs.writeFileSync(s4GStatusFile, JSON.stringify({ host: 'ae', filePath: s4GP102Ae, updatedAt: new Date().toISOString(), updatedAtMs: Date.now() }, null, 2) + '\n', 'utf8');
+        for (let i = 0; i < 50; i++) {
+          const fp = await apiCall('window.api.getFocusProject()');
+          if (fp && fp.ok && fp.focusProject && fp.focusProject.id === 'P102') { s4GfpInfo = fp; break; }
+          await sleep(150);
+        }
+        await js('window.__pst.reloadState()');
+        await sleep(300);
+        s4GfpState = await js('(function(){var s=window.__pst.stateActive();var i=window.__pst.recentOutputsInfo();return {active:s?{id:s.id,name:s.name}:null,focusId:i.focusId,focusName:i.focusName};})()');
+        if (!!s4GfpInfo && s4GfpInfo.ok === true && s4GfpInfo.focusProject && s4GfpInfo.focusProject.id === 'P102' &&
+          s4GfpState && s4GfpState.focusId === 'P102' && s4GfpState.active && s4GfpState.active.id === 'P101') {
+          await click('[data-act="recent-out-focus-current"]');
+          await sleep(320);
+          const fi = await js('window.__pst.recentOutputsInfo()');
+          const fd = await js('window.__pst.recentOutputsDom()');
+          s4GfpFocus = { focusId: fi.focusId, focusName: fi.focusName, focusActive: fi.focusActive, visible: fi.visibleCount, domRows: fd.rowCount, allP102: (fd.rows || []).length > 0 && (fd.rows || []).every(r => r.proj === 'P102'), expects: fi.rows.filter(r => r.projId === 'P102').length, toggle: fd.focus };
+        }
+      } catch (e) {
+        s4GfpFocus = { error: String(e && (e.stack || e)) };
+      } finally {
+        try { fs.unlinkSync(s4GStatusFile); } catch (e) {}
+      }
+      for (let i = 0; i < 50; i++) {
+        const fp = await apiCall('window.api.getFocusProject()');
+        if (!fp || !fp.focusProject) break;
+        await sleep(150);
+      }
+      await js('window.__pst.reloadState()');
+      await sleep(300);
+      const s4GfpAfter = await js('(function(){var i=window.__pst.recentOutputsInfo();return {focusId:i.focusId,focusName:i.focusName,focusActive:i.focusActive,focusToggle:i.focusToggle,visible:i.visibleCount,count:i.count};})()');
+      if (s4GfpAfter.focusActive || s4GfpAfter.focusToggle) { await click('[data-act="recent-out-focus-current"]'); await sleep(280); }
+      const s4GfpAfterOff = await js('(function(){var i=window.__pst.recentOutputsInfo();return {focusId:i.focusId,focusActive:i.focusActive,visible:i.visibleCount,count:i.count};})()');
+      if (s4GPrevActive && s4GPrevActive.path) {
+        await apiCall('window.api.setActiveProject(' + JSON.stringify(s4GPrevActive.path) + ')');
+        await js('window.__pst.reloadState()');
+        await sleep(280);
+      }
+      check(!!s4GfpInfo && s4GfpInfo.ok === true && s4GfpInfo.focusProject && s4GfpInfo.focusProject.id === 'P102' &&
+        !!s4GfpState && s4GfpState.active && s4GfpState.active.id === 'P101' && s4GfpState.focusId === 'P102' &&
+        !!s4GfpFocus && s4GfpFocus.focusActive === true && s4GfpFocus.focusId === 'P102' && s4GfpFocus.focusName === '台账简洁' &&
+        s4GfpFocus.visible > 0 && s4GfpFocus.visible === s4GfpFocus.expects && s4GfpFocus.domRows === s4GfpFocus.visible && s4GfpFocus.allP102 === true &&
+        s4GfpFocus.toggle && s4GfpFocus.toggle.pressed === true && s4GfpFocus.toggle.proj === 'P102' &&
+        s4GfpAfterOff.focusId === 'P101' && s4GfpAfterOff.focusActive === false && s4GfpAfterOff.visible === s4GfpAfterOff.count,
+        'G 当前项目判定与悬浮球一致：聚焦打开 P102 AE 工程时优先按所属项目 P102 聚焦（激活项目仍为 P101），上报清除后回退激活项目 P101',
+        JSON.stringify({ fp: s4GfpInfo, state: s4GfpState, focus: s4GfpFocus, after: s4GfpAfterOff }));
+
+      /* G 空态：临时标准项目 P900 无产出，聚焦时显示「当前项目暂无产出」+「查看全部项目」，点击恢复全部 */
+      const s4GOrigActive = await js('window.__pst.stateActive()');
+      const s4GP900 = path.join(ledgerRoot, 'P900_20261223_星河汽车_空产出验证');
+      let s4GEmpty = null, s4GEmptyOk = false, s4GEmptyRestore = false;
+      try {
+        fs.mkdirSync(s4GP900, { recursive: true });
+        fs.writeFileSync(path.join(s4GP900, '.project_spec.json'), JSON.stringify({
+          projectId: 'P900', startDate: '20261223', clientName: '星河汽车', projectName: '空产出验证', filePrefix: '星河汽车', defaultAuthor: '凯文'
+        }, null, 2) + '\n', 'utf8');
+        const s4GSet = await apiCall('window.api.setActiveProject(' + JSON.stringify(s4GP900) + ')');
+        await js('window.__pst.reloadState()');
+        await sleep(320);
+        await apply({ page: 'recent', recentView: 'outputs', query: '' });
+        const actP900 = await js('window.__pst.stateActive()');
+        const i0 = await js('window.__pst.recentOutputsInfo()');
+        const d0 = await js('window.__pst.recentOutputsDom()');
+        s4GEmpty = { set: s4GSet, active: actP900 && actP900.id, focusId0: i0.focusId, total: i0.count, visible0: i0.visibleCount, toggle0: d0 && d0.focus };
+        if (s4GSet && s4GSet.ok === true && actP900 && actP900.id === 'P900' && i0.focusId === 'P900' && i0.count > 0) {
+          await click('[data-act="recent-out-focus-current"]');
+          await sleep(320);
+          const i1 = await js('window.__pst.recentOutputsInfo()');
+          const d1 = await js('window.__pst.recentOutputsDom()');
+          s4GEmpty.focusActive = i1.focusActive;
+          s4GEmpty.focusId = i1.focusId;
+          s4GEmpty.visible = i1.visibleCount;
+          s4GEmpty.emptyTitle = d1 && d1.emptyTitle;
+          s4GEmpty.emptyDesc = d1 && d1.emptyDesc;
+          s4GEmpty.emptyActions = d1 && d1.emptyActions;
+          s4GEmpty.toggle1 = d1 && d1.focus;
+          s4GEmptyOk = i1.focusActive === true && i1.focusId === 'P900' && i1.visibleCount === 0 && d1 && d1.rowCount === 0 &&
+            d1.emptyTitle === '当前项目暂无产出' && /P900/.test(d1.emptyDesc || '') &&
+            d1.emptyActions.some(a => a.indexOf('查看全部项目') >= 0) &&
+            d1.focus && d1.focus.pressed === true && d1.focus.proj === 'P900';
+          const s4GClearHit = await click('.page[data-page="recent"] [data-act="recent-out-focus-clear"]');
+          await sleep(320);
+          const i2 = await js('window.__pst.recentOutputsInfo()');
+          const d2 = await js('window.__pst.recentOutputsDom()');
+          s4GEmpty.cleared = { hit: s4GClearHit, focusActive: i2.focusActive, visible: i2.visibleCount, rows: d2 && d2.rowCount };
+          s4GEmptyRestore = s4GClearHit === true && i2.focusActive === false && i2.visibleCount === i2.count && i2.count > 0 && d2 && d2.rowCount > 0;
+        }
+      } catch (e) {
+        s4GEmpty = Object.assign({}, s4GEmpty || {}, { error: String(e && (e.stack || e)) });
+      } finally {
+        try { fs.rmSync(s4GP900, { recursive: true, force: true }); } catch (e) {}
+        try { if (s4GOrigActive && s4GOrigActive.path) await apiCall('window.api.setActiveProject(' + JSON.stringify(s4GOrigActive.path) + ')'); } catch (e) {}
+        await js('window.__pst.reloadState()');
+        await sleep(320);
+      }
+      const s4GAfterP900 = await js('(function(){var a=window.__pst.stateActive();var i=window.__pst.recentOutputsInfo();return {active:a&&a.id,focusId:i.focusId,focusActive:i.focusActive,visible:i.visibleCount,count:i.count};})()');
+      check(s4GEmptyOk && s4GEmptyRestore && s4GAfterP900.active === (s4GOrigActive && s4GOrigActive.id) &&
+        s4GAfterP900.focusActive === false && s4GAfterP900.visible === s4GAfterP900.count,
+        'G 聚焦空态：无产出项目聚焦时显示「当前项目暂无产出」与「查看全部项目」，点击恢复全部；移除临时项目后恢复原激活项目',
+        JSON.stringify({ empty: s4GEmpty, after: s4GAfterP900, orig: s4GOrigActive && s4GOrigActive.id }));
+      if (s4GStartActive && s4GStartActive.path) {
+        try { await apiCall('window.api.setActiveProject(' + JSON.stringify(s4GStartActive.path) + ')'); } catch (e) {}
+        await js('window.__pst.reloadState()');
+        await sleep(280);
+      }
 
       /* 7) 再切回最近改动 / 切回最近产出（配置持久化） */
       const s4ClickCh = await click('.page[data-page="recent"] .viewswitch [data-seg="recentView"][data-val="changes"]');
@@ -3526,8 +3856,8 @@ async function runRegression(ctx) {
       const p22MoreText0 = await js('(function(){var b=document.querySelector(".page[data-page=\\"recent\\"] .rout-more [data-act=\\"recent-outs-more\\"]");return b?{text:b.textContent.replace(/\\s+/g," ").trim(),disabled:!!b.disabled}:null;})()');
       check(!!p22MoreText0 && /显示更多（剩余 240 条）/.test(p22MoreText0.text) && p22MoreText0.disabled === false,
         'P2-2 分页按钮显示「显示更多（剩余 240 条）」', JSON.stringify(p22MoreText0));
-      check(!!p22DomSeq && p22DomSeq.tags.some(function(t){ return /序列 240 帧/.test(t.text); }) && p22DomSeq.acts.length === 3 && p22DomSeq.acts.every(function(a){ return a.disabled === false; }) && /P101/.test(p22DomSeq.projText),
-        'P2-2 序列行 DOM：标签「序列 240 帧」、3 个操作可用、所属 P101', JSON.stringify(p22DomSeq));
+      check(!!p22DomSeq && p22DomSeq.tags.some(function(t){ return /序列 240 帧/.test(t.text); }) && p22DomSeq.acts.length === 2 && p22DomSeq.acts.every(function(a){ return a.disabled === false; }) && /P101/.test(p22DomSeq.projText),
+        'P2-2 序列行 DOM：标签「序列 240 帧」、2 个行内操作可用（打开/文件夹，跳转在右侧详情）、所属 P101', JSON.stringify(p22DomSeq));
       const p22MissOpenActs = p22DomMiss ? p22DomMiss.acts.filter(function(a){ return a.act === 'open-recent-output' || a.act === 'open-recent-output-folder'; }) : [];
       check(!!p22DomMiss && /is-missing/.test(p22DomMiss.cls || '') && p22DomMiss.tags.some(function(t){ return /已不存在/.test(t.text); }) && p22MissOpenActs.length === 2 && p22MissOpenActs.every(function(a){ return a.disabled === true; }) && /已不存在/.test(p22DomMiss.sub || ''),
         'P2-2 上限视图内缺失行仍呈现「已不存在」且打开文件/文件夹按钮置灰',
@@ -3556,6 +3886,24 @@ async function runRegression(ctx) {
       check(p22MoreOk && p22FinalMore.rows === 300 && p22FinalMore.rendered === 300 && p22FinalMore.hasMore === false && p22FinalMore.count === 300 && p22FinalMore.moreBtn === false,
         'P2-2 分页加载：每次 +60 行（120/180/240/300），全部加载后按钮消失、无重复/遗漏',
         JSON.stringify({ steps: p22MoreSnap, final: p22FinalMore }));
+
+      /* G 补充：聚焦当前项目后分页仍按当前项目范围工作（P102 86 行 → 首 60 行 → 展开全部 86 行 → 取消聚焦恢复 300 行/首屏 60 行） */
+      const p22FocusClick = await click('[data-act="recent-out-focus-current"]');
+      await sleep(320);
+      const p22Focus0 = await js('(function(){var i=window.__pst.recentOutputsInfo();var d=window.__pst.recentOutputsDom();var b=document.querySelector(".page[data-page=\\"recent\\"] .rout-more [data-act=\\"recent-outs-more\\"]");return {focusId:i.focusId,focusActive:i.focusActive,visible:i.visibleCount,rendered:i.renderedCount,hasMore:i.hasMore,rows:d.rowCount,more:b?b.textContent.replace(/\\s+/g," ").trim():"",allFocus:(d.rows||[]).every(function(r){return r.proj===i.focusId;}),counts:i.counts,count:i.count};})()');
+      const p22FocusMore = await click('.page[data-page="recent"] .rout-more [data-act="recent-outs-more"]');
+      await sleep(240);
+      const p22Focus1 = await js('(function(){var i=window.__pst.recentOutputsInfo();var d=window.__pst.recentOutputsDom();return {visible:i.visibleCount,rendered:i.renderedCount,hasMore:i.hasMore,rows:d.rowCount,moreBtn:!!document.querySelector(".page[data-page=\\"recent\\"] .rout-more [data-act=\\"recent-outs-more\\"]"),allFocus:(d.rows||[]).every(function(r){return r.proj===i.focusId;})};})()');
+      await click('[data-act="recent-out-focus-current"]');
+      await sleep(300);
+      const p22FocusOff = await js('(function(){var i=window.__pst.recentOutputsInfo();return {focusActive:i.focusActive,visible:i.visibleCount,rendered:i.renderedCount,rows:window.__pst.recentOutputsDom().rowCount,count:i.count};})()');
+      check(p22FocusClick && p22Focus0.focusActive === true && p22Focus0.visible > 60 && p22Focus0.visible <= 100 && p22Focus0.visible < p22Focus0.count &&
+        p22Focus0.rendered === 60 && p22Focus0.rows === 60 && p22Focus0.hasMore === true && /显示更多（剩余 \d+ 条）/.test(p22Focus0.more || '') &&
+        p22Focus0.allFocus === true && p22Focus0.counts.all === p22Focus0.visible &&
+        p22FocusMore === true && p22Focus1.rendered === p22Focus0.visible && p22Focus1.rows === p22Focus0.visible && p22Focus1.hasMore === false && p22Focus1.moreBtn === false && p22Focus1.allFocus === true &&
+        p22FocusOff.focusActive === false && p22FocusOff.visible === p22FocusOff.count && p22FocusOff.rendered === 60 && p22FocusOff.rows === 60,
+        'G 聚焦态下分页正常：聚焦当前项目后仅渲染该项目首 60 行并提供「显示更多」，展开至项目内全部命中行后按钮消失；取消聚焦恢复全部产出并重置首屏',
+        JSON.stringify({ click: p22FocusClick, more: p22FocusMore, f0: p22Focus0, f1: p22Focus1, off: p22FocusOff }));
 
       const p22ChClick = await click('.page[data-page="recent"] .viewswitch [data-seg="recentView"][data-val="changes"]');
       const p22ChCfg = await waitCfgS4(() => cfgS4().recentView === 'changes');

@@ -2052,6 +2052,20 @@ function buildState() {
 
   const activeProject = projectList.find(pr => pr.id === activeId) || null;
 
+  /* RC39 反馈 G：桌面端「聚焦当前项目」口径 —— 当前聚焦打开工程所属项目优先（悬浮球快照 focusProject），
+     否则回退配置/主进程当前激活项目。只读已有快照，不在 buildState 内触发 refresh。 */
+  let focusProject = null;
+  try {
+    const qbBase = quicknoteBall && typeof quicknoteBall.getBaseSnapshot === 'function' ? quicknoteBall.getBaseSnapshot() : null;
+    if (qbBase && qbBase.focusProject && qbBase.focusProject.id) {
+      const fp = qbBase.focusProject;
+      const owner = projectList.find(pr => pr.id === fp.id) || null;
+      focusProject = owner
+        ? { id: owner.id, name: owner.name, path: owner.path }
+        : { id: fp.id, name: fp.name || '', path: fp.path || '' };
+    }
+  } catch (e) { focusProject = null; }
+
   const stats = {
     totalProjects: projectList.length,
     totalEng: recentItems.length,
@@ -2127,6 +2141,7 @@ function buildState() {
     demo: sampleProjects.getDemoInfo(),
     activeId,
     activeProject,
+    focusProject,
     projects: projectList,
     recent,
     stats,
@@ -4120,22 +4135,57 @@ function registerQuicknoteIpc() {
     }
   });
 
+  /* RC39 反馈 D：针对具体产出文件的「打开文件夹」统一走 shell.showItemInFolder(文件路径)，
+   * 由资源管理器打开父目录并自动选中该文件；序列使用首帧代表文件（并在序列目录中选中首帧）。
+   * 只有目标文件已缺失时才回退到打开父目录（shell.openPath(dir)）。 */
+  const resolveOutputFolderTarget = (payload) => {
+    const t = resolveOutputOpenTarget(payload);
+    if (!t.ok) return t;
+    const dir = t.kind === 'sequence' ? t.full : path.dirname(t.openPath);
+    let dst = null;
+    try { dst = fs.statSync(dir); } catch (e) { dst = null; }
+    if (!dst || !dst.isDirectory()) return { ok: false, error: '产出所在文件夹不存在' };
+    if (!t.external && !isInsideOrEqual(t.project, dir)) return { ok: false, error: '拒绝越界操作：目录不在项目目录内' };
+    let selectPath = '';
+    if (t.kind === 'sequence') {
+      if (t.openPath && t.openPath.toLowerCase() !== t.full.toLowerCase()) selectPath = t.openPath;
+    } else {
+      selectPath = t.openPath;
+    }
+    let targetOk = false;
+    if (selectPath) {
+      let fst = null;
+      try { fst = fs.statSync(selectPath); } catch (e) { fst = null; }
+      targetOk = !!(fst && fst.isFile());
+      if (!targetOk) selectPath = '';
+    }
+    return {
+      ok: true, project: t.project, full: t.full, dir: dir, selectPath: selectPath, targetOk: targetOk,
+      kind: t.kind, relPath: t.relPath, external: t.external
+    };
+  };
+
+  const openOutputFolderVia = async (t) => {
+    if (t.targetOk && t.selectPath) {
+      shell.showItemInFolder(t.selectPath);
+      return null;
+    }
+    return await shell.openPath(t.dir);
+  };
+
   ipcMain.handle('quicknote:openOutputFolder', async (_e, payload) => {
     try {
-      const t = resolveOutputOpenTarget(payload);
+      const t = resolveOutputFolderTarget(payload);
       if (!t.ok) return { ok: false, error: t.error };
-      let dir = t.kind === 'sequence' ? t.full : path.dirname(t.openPath);
-      let st = null;
-      try { st = fs.statSync(dir); } catch (e) { st = null; }
-      if (!st || !st.isDirectory()) return { ok: false, error: '产出所在文件夹不存在' };
-      if (!t.external && !isInsideOrEqual(t.project, dir)) return { ok: false, error: '拒绝越界操作：目录不在项目目录内' };
+      const via = (t.targetOk && t.selectPath) ? 'showItemInFolder' : 'openPath';
       if (process.env.PST_QUICKNOTE_NO_OPEN === '1') {
         global.__pstQuicknoteLastOpened = {
-          type: 'outputFolder', path: dir, fullPath: t.full, projectPath: t.project, relPath: t.relPath, kind: t.kind
+          type: 'outputFolder', path: t.dir, fullPath: t.full, projectPath: t.project, relPath: t.relPath, kind: t.kind,
+          selectedPath: t.selectPath, via: via
         };
         return { ok: true, suppressed: true };
       }
-      const err = await shell.openPath(dir);
+      const err = await openOutputFolderVia(t);
       return err ? { ok: false, error: err } : { ok: true };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
@@ -4172,27 +4222,24 @@ function registerQuicknoteIpc() {
 
   ipcMain.handle('app:openRecentOutputFolder', async (_e, payload) => {
     try {
-      const t = resolveOutputOpenTarget(payload);
+      const t = resolveOutputFolderTarget(payload);
       if (!t.ok) return { ok: false, error: t.error };
-      let dir = t.kind === 'sequence' ? t.full : path.dirname(t.openPath);
-      let st = null;
-      try { st = fs.statSync(dir); } catch (e) { st = null; }
-      if (!st || !st.isDirectory()) return { ok: false, error: '产出所在文件夹不存在' };
-      if (!t.external && !isInsideOrEqual(t.project, dir)) return { ok: false, error: '拒绝越界操作：目录不在项目目录内' };
+      const via = (t.targetOk && t.selectPath) ? 'showItemInFolder' : 'openPath';
       if (process.env.PST_QUICKNOTE_NO_OPEN === '1') {
         global.__pstRecentOutputLastOpened = {
-          type: 'outputFolder', path: dir, fullPath: t.full, projectPath: t.project, relPath: t.relPath, kind: t.kind, external: t.external
+          type: 'outputFolder', path: t.dir, fullPath: t.full, projectPath: t.project, relPath: t.relPath, kind: t.kind, external: t.external,
+          selectedPath: t.selectPath, via: via
         };
-        return { ok: true, suppressed: true };
+        return { ok: true, suppressed: true, via: via, selectedPath: t.selectPath || '', dir: t.dir, fullPath: t.full, kind: t.kind };
       }
-      const err = await shell.openPath(dir);
+      const err = await openOutputFolderVia(t);
       return err ? { ok: false, error: err } : { ok: true };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }
   });
 
-  /* 已保存到已登记项目之外：仅打开所在文件夹；不移动/不改写用户文件。
+  /* 已保存到已登记项目之外：在资源管理器中定位并选中该文件；不移动/不改写用户文件。
    * 自动登记方案涉及项目扫描/配置/测试根校验等多处模型，待主人确认后再实现。 */
   ipcMain.handle('quicknote:openOutsideFolder', async (_e, payload) => {
     try {
@@ -4204,13 +4251,67 @@ function registerQuicknoteIpc() {
       if (!st || !st.isFile()) return { ok: false, error: '保存的文件不存在' };
       const dir = path.dirname(full);
       if (process.env.PST_QUICKNOTE_NO_OPEN === '1') {
-        global.__pstQuicknoteLastOpened = { type: 'outsideFolder', path: dir, filePath: full };
+        global.__pstQuicknoteLastOpened = {
+          type: 'outsideFolder', path: dir, filePath: full, selectedPath: full, via: 'showItemInFolder'
+        };
         return { ok: true, suppressed: true };
       }
-      const err = await shell.openPath(dir);
-      return err ? { ok: false, error: err } : { ok: true };
+      shell.showItemInFolder(full);
+      return { ok: true };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  /* RC39 反馈 C：快捷打开「全部项目」按需扫描所有项目的工程（不改动既有当前项目快捷打开列表）。 */
+  let allEngineeringCache = { at: 0, root: '', rows: null };
+  ipcMain.handle('quicknote:getAllEngineering', (_e, payload) => {
+    try {
+      const force = !!(payload && payload.force);
+      const config = loadConfig();
+      const root = config.projectsRoot || '';
+      const nowMs = Date.now();
+      if (!force && allEngineeringCache.rows && allEngineeringCache.root === root && (nowMs - allEngineeringCache.at) < 5000) {
+        return { ok: true, rows: allEngineeringCache.rows, cached: true };
+      }
+      const rules = loadRules();
+      const projects = scanProjects(root);
+      const rows = [];
+      for (const p of projects) {
+        try {
+          const notes = readNotes(p.path);
+          const eng = scanEngineering(p.path, rules, notes.map);
+          for (const e of eng) {
+            const fileName = e.name;
+            const kind = e.kind;
+            const mtimeRaw = Number(e.mtime);
+            const mtimeMs = Number.isFinite(mtimeRaw) && mtimeRaw > 0 ? mtimeRaw : 0;
+            rows.push({
+              projectId: p.id,
+              projectName: p.name,
+              projectFullName: p.fullName || '',
+              projectPath: p.path,
+              relPath: e.relPath,
+              fileName: fileName,
+              fullPath: e.fullPath,
+              kind: kind,
+              mark: e.mark || '',
+              displayName: quicknoteCore.engineeringDisplayName(fileName, kind),
+              mtimeMs: mtimeMs,
+              mtimeLabel: mtimeMs > 0 ? quicknoteCore.formatTimeLabel(mtimeMs, nowMs) : ''
+            });
+          }
+        } catch (e) {}
+      }
+      rows.sort((a, b) => {
+        const d = (b.mtimeMs || 0) - (a.mtimeMs || 0);
+        if (d) return d;
+        return String(a.fileName || '').localeCompare(String(b.fileName || ''), 'zh-CN');
+      });
+      allEngineeringCache = { at: Date.now(), root: root, rows: rows };
+      return { ok: true, rows: rows, cached: false };
+    } catch (e) {
+      return { ok: false, rows: [], error: String((e && e.message) || e) };
     }
   });
 
@@ -5771,6 +5872,18 @@ function registerIpc() {
   ipcMain.handle('app:getState', () => {
     try { return { ok: true, state: buildState() }; }
     catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+  });
+
+  /* RC39 反馈 G：桌面端点击「聚焦当前项目」前即时读取悬浮球最新聚焦项目（只读已有快照） */
+  ipcMain.handle('app:getFocusProject', () => {
+    try {
+      const qbBase = quicknoteBall && typeof quicknoteBall.getBaseSnapshot === 'function' ? quicknoteBall.getBaseSnapshot() : null;
+      const fp = qbBase && qbBase.focusProject ? qbBase.focusProject : null;
+      if (fp && fp.id) return { ok: true, focusProject: { id: fp.id, name: fp.name || '', path: fp.path || '' } };
+      return { ok: true, focusProject: null };
+    } catch (e) {
+      return { ok: false, focusProject: null, error: String(e && e.message || e) };
+    }
   });
 
   // RC39 Step 4：最近产出跨项目汇总（缓存 + 后台异步扫描；首屏快路径先返回已有 / 台账数据）

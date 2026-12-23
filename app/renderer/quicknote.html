@@ -125,6 +125,11 @@
         <button class="qn-filter-btn" type="button" data-qn-filter="normal" aria-pressed="false" title="只看普通工程">普通 <span class="qn-filter-n" id="qn-filter-normal-count">0</span></button>
         <span class="qn-open-sort" title="按修改时间从新到旧">修改时间 ↓</span>
       </div>
+      <div class="qn-open-scope" id="qn-open-scope" role="group" aria-label="工程范围">
+        <button class="qn-scope-btn is-on" id="qn-open-focus-current" type="button" data-qn-act="open-scope-focus" aria-pressed="true" title="只显示当前聚焦项目的工程">聚焦当前项目</button>
+        <button class="qn-scope-btn" id="qn-open-focus-all" type="button" data-qn-act="open-scope-all" aria-pressed="false" title="显示所有项目的工程">全部项目</button>
+        <span class="qn-scope-proj" id="qn-open-scope-proj"></span>
+      </div>
       <div class="qn-scroll" id="qn-open-scroll">
         <div class="qn-q-list" id="qn-open-list"></div>
         <div class="qn-empty qn-open-empty" id="qn-open-empty" hidden></div>

@@ -49,6 +49,11 @@
   --kind-c4d-bg:#E4EFFA; --kind-c4d-fg:#15558F;
   --kind-bl-bg:#FBF0E4; --kind-bl-fg:#96510B;
   --ok-bg:#E6F3EC; --missing-bg:#FBEDEC;
+  /* RC39 反馈 F：最近产出类型图标语义色（视频 / 图片 / 音频 / 序列帧 / 其他），亮暗主题各自取值 */
+  --type-video-bg:#E7ECFB; --type-video-fg:#1F4FD8; --type-video-line:#D4DCF7;
+  --type-image-bg:#E6F3EC; --type-image-fg:#127040; --type-image-line:#B9DFC9;
+  --type-audio-bg:#F8EDDF; --type-audio-fg:#8A4A05; --type-audio-line:#EBD9C2;
+  --type-seq-bg:#F1E8FB; --type-seq-fg:#6A2FA0; --type-seq-line:#DFCCF3;
   --toast-bg:#22242A; --toast-fg:#FFFFFF;
   /* RC22：全站去阴影，只用 1px 边框 / 底色 / 留白分层（模态遮罩保留）。 */
   --pill-active-bg:#1B1C1F; --pill-active-fg:#FFFFFF;
@@ -184,6 +189,10 @@
   --kind-c4d-bg:#1E3247; --kind-c4d-fg:#9BCBF5;
   --kind-bl-bg:#3B2B18; --kind-bl-fg:#F2B678;
   --ok-bg:#1C3328; --missing-bg:#2A1D1C;
+  --type-video-bg:#1F2A4D; --type-video-fg:#B4C6FF; --type-video-line:#33436F;
+  --type-image-bg:#1C3328; --type-image-fg:#5BD69A; --type-image-line:#2B5A43;
+  --type-audio-bg:#3B2B18; --type-audio-fg:#F3BE7E; --type-audio-line:#5A4326;
+  --type-seq-bg:#3A2450; --type-seq-fg:#D6A9F5; --type-seq-line:#5A3A78;
   --toast-bg:#2E3339; --toast-fg:#F2F4F6;
   --pill-active-bg:#ECEDEF; --pill-active-fg:#141416;
   /* 墨玉反相（深色）：亮强调色封面 + 浅纸面板身深字，与浅色主题互为镜像。 */
@@ -413,13 +422,19 @@ body.is-settings #nav-toggle{display:none}
 .recent-out-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line-row);transition:background .14s ease}
 .recent-out-row:last-child{border-bottom:0}
 .recent-out-row:hover{background:var(--sunken);outline:1px solid var(--line-2);outline-offset:-1px;z-index:1}
+.recent-out-row.is-selected{background:var(--jade-soft);outline:1px solid var(--accent-line);outline-offset:-1px}
+.recent-out-row.is-selected .rout-name{color:var(--jade-ink)}
 .recent-out-row.is-missing{background:var(--sunken)}
 .recent-out-row.is-missing .rout-name,.recent-out-row.is-missing .rout-ic{color:var(--steel)}
 .recent-out-row.is-missing .rout-name{text-decoration:line-through}
 .rout-ic{width:34px;height:34px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;background:var(--sunken);border:1px solid var(--line);color:var(--steel)}
-.rout-ic-video,.rout-ic-sequence{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-text)}
-.rout-ic-image{background:var(--jade-soft);border-color:var(--line);color:var(--jade-ink)}
-.rout-ic-audio{background:var(--raised);border-color:var(--line-2);color:var(--ink)}
+.rout-ic-video{background:var(--type-video-bg);border-color:var(--type-video-line);color:var(--type-video-fg)}
+.rout-ic-image{background:var(--type-image-bg);border-color:var(--type-image-line);color:var(--type-image-fg)}
+.rout-ic-audio{background:var(--type-audio-bg);border-color:var(--type-audio-line);color:var(--type-audio-fg)}
+.rout-ic-sequence{background:var(--type-seq-bg);border-color:var(--type-seq-line);color:var(--type-seq-fg)}
+.rout-ic-other{background:var(--sunken);border-color:var(--line);color:var(--steel)}
+/* 缺失行图标统一回到中性灰，不与类型色混淆 */
+.recent-out-row.is-missing .rout-ic{background:var(--sunken);border-color:var(--line);color:var(--muted)}
 .rout-main{min-width:0;display:flex;flex-direction:column;gap:3px}
 .rout-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
 .rout-name{font-size:var(--fs-body);font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
@@ -442,6 +457,24 @@ body.is-settings #nav-toggle{display:none}
 .rout-sub{font-size:var(--fs-3xs);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:210px}
 .rout-acts{display:flex;align-items:center;gap:4px;flex-wrap:nowrap}
 .rout-acts .btn{padding:0 7px;font-size:var(--fs-xs)}
+/* RC39 反馈 G：最近产出「聚焦当前项目」开关 */
+.rout-focus-toggle{gap:6px;padding:0 9px;font-size:var(--fs-sm);white-space:nowrap;flex:0 0 auto}
+.rout-focus-toggle.is-on{background:var(--jade-soft);color:var(--jade-ink)}
+.rout-focus-toggle:disabled{opacity:.5;cursor:default}
+.rout-focus-toggle:disabled:hover{background:transparent}
+.rout-focus-proj{font-family:var(--mono);font-size:var(--fs-2xs);font-weight:600;color:var(--muted)}
+.rout-focus-toggle.is-on .rout-focus-proj{color:var(--jade-ink)}
+/* RC39 反馈 E：最近产出右侧详情面板 */
+.rout-insp-type{display:inline-flex;align-items:center;gap:6px}
+.rout-insp-type .rout-ic{width:22px;height:22px;border-radius:6px}
+.rout-insp-type .rout-ic .ic{width:13px;height:13px}
+.rout-insp-name{word-break:break-all}
+.rout-insp-mono{font-family:var(--mono);font-size:var(--fs-xs2);word-break:break-all}
+.rout-insp-src.is-off{color:var(--muted)}
+.rout-insp-exist.is-missing{color:var(--red)}
+.rout-insp-status{color:var(--accent-text)}
+.rout-insp-miss{color:var(--red)}
+.rout-insp-note{white-space:pre-wrap;word-break:break-word;font-size:var(--fs-sm);line-height:1.6;color:var(--ink);background:var(--raised);border:1px solid var(--line);border-radius:var(--r-md);padding:8px 10px}
 
 /* ── 页面骨架 ───────────────────────────────────────────── */
 .appbody{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}

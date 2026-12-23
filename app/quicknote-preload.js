@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('qnApi', {
   openProjectFolder: (projectPath) => ipcRenderer.invoke('quicknote:openProjectFolder', projectPath),
   copyProjectPath: (projectPath) => ipcRenderer.invoke('quicknote:copyProjectPath', projectPath),
   openEngineering: (payload) => ipcRenderer.invoke('quicknote:openEngineering', payload || {}),
+  getAllEngineering: (payload) => ipcRenderer.invoke('quicknote:getAllEngineering', payload || {}),
   openEngineeringFolder: (payload) => ipcRenderer.invoke('quicknote:openEngineeringFolder', payload || {}),
   copyEngineeringPath: (payload) => ipcRenderer.invoke('quicknote:copyEngineeringPath', payload || {}),
   getSoftwareIcons: () => ipcRenderer.invoke('quicknote:getSoftwareIcons'),

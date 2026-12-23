@@ -115,6 +115,12 @@
   var state = null;
   var activeTab = 'note';
   var openFilter = 'all';
+  /* RC39 反馈 C：快捷打开范围 —— false=聚焦当前项目（默认，沿用原 contentProject 数据）；
+     true=全部项目（按需经 quicknote:getAllEngineering 跨项目汇总）。 */
+  var openScopeAll = false;
+  var allQuickRows = null;
+  var allQuickLoading = false;
+  var allQuickError = '';
   var targetTouched = false;
   var composing = false;
   var lastCompositionEndAt = 0;
@@ -466,13 +472,22 @@
     var cur = focusInfo();
     var cls = 'qn-current';
     var html = '';
+    /* RC39 反馈 B：工程名独占第一行（主名称不被长前缀/项目名挤出），前缀与项目名作为第二行弱化信息；
+       DOM 顺序保持「前缀 → 工程名 → 项目」以兼容既有读屏/文案，视觉顺序由 CSS flex order 控制。 */
     if (cur.status === 'unsaved') {
       cls += ' is-unsaved';
       if (cur.projectStatus === 'other') cls += ' is-other';
       var unsavedTitle = cur.title || '无标题项目';
       var projSuffix = cur.projectName ? '（' + cur.projectName + '）' : '';
+      var unsavedProj = cur.projectName
+        ? '<span class="qn-cur-proj is-bare" title="' + esc(cur.projectName) + '"><span class="qn-cur-paren">（</span>' + esc(cur.projectName) + '<span class="qn-cur-paren">）</span></span>'
+        : '';
       html = '<span class="qn-cur-dot is-warn"></span>' +
-        '<span class="qn-cur-main is-unsaved" title="' + esc('未保存新工程 · ' + unsavedTitle + projSuffix) + '">未保存新工程 · <b>' + esc(unsavedTitle) + '</b>' + esc(projSuffix) + '</span>' +
+        '<span class="qn-cur-main is-unsaved' + (unsavedProj ? ' has-proj' : '') + '" title="' + esc('未保存新工程 · ' + unsavedTitle + projSuffix) + '">' +
+          '<span class="qn-cur-prefix">未保存新工程<span class="qn-cur-sep"> · </span></span>' +
+          '<b class="qn-cur-name" title="' + esc(unsavedTitle) + '">' + esc(unsavedTitle) + '</b>' +
+          unsavedProj +
+        '</span>' +
         '<span class="qn-cur-pill">' + esc((cur.hostLabel || '') + ' 未保存') + '</span>';
       if (cur.projectStatus === 'other' && cur.projectPath) {
         html += '<button class="qn-cur-switch" type="button" data-qn-act="switch-open-project" data-project-path="' + esc(cur.projectPath || '') + '">切换激活项目 →</button>';
@@ -481,8 +496,15 @@
       var isOther = cur.status === 'open' && cur.projectStatus === 'other';
       cls += isOther ? ' is-other' : ' is-active';
       var projName = isOther && cur.projectName ? '（' + cur.projectName + '）' : '';
+      var projSpan = (isOther && cur.projectName)
+        ? '<span class="qn-cur-proj" title="' + esc(cur.projectName) + '"><span class="qn-cur-paren">（</span>' + esc(cur.projectName) + '<span class="qn-cur-paren">）</span></span>'
+        : '';
       html = '<span class="qn-cur-dot ' + (isOther ? 'is-warn' : 'is-ok') + '"></span>' +
-        '<span class="qn-cur-main ' + (isOther ? 'is-other' : 'is-active') + '" title="' + esc(cur.filePath || cur.fileName || '') + '">当前工程：<b>' + esc(cur.displayName || cur.fileName || '') + '</b>' + esc(projName) + '</span>' +
+        '<span class="qn-cur-main ' + (isOther ? 'is-other' : 'is-active') + (projSpan ? ' has-proj' : '') + '" title="' + esc(cur.filePath || cur.fileName || '') + '">' +
+          '<span class="qn-cur-prefix">当前工程<span class="qn-cur-colon">：</span></span>' +
+          '<b class="qn-cur-name" title="' + esc(cur.displayName || cur.fileName || '') + '">' + esc(cur.displayName || cur.fileName || '') + '</b>' +
+          projSpan +
+        '</span>' +
         '<span class="qn-cur-pill">' + esc((cur.hostLabel || '') + ' 当前打开') + '</span>';
       if (isOther && cur.projectPath) {
         html += '<button class="qn-cur-switch" type="button" data-qn-act="switch-open-project" data-project-path="' + esc(cur.projectPath || '') + '">切换激活项目 →</button>';
@@ -490,12 +512,20 @@
     } else if (cur.status === 'outside') {
       cls += ' is-other is-outside';
       html = '<span class="qn-cur-dot is-warn"></span>' +
-        '<span class="qn-cur-main is-other" title="' + esc(cur.filePath || cur.fileName || '') + '">当前工程：<b>' + esc(cur.displayName || cur.fileName || '') + '</b>（项目外）</span>' +
+        '<span class="qn-cur-main is-other has-proj" title="' + esc(cur.filePath || cur.fileName || '') + '">' +
+          '<span class="qn-cur-prefix">当前工程<span class="qn-cur-colon">：</span></span>' +
+          '<b class="qn-cur-name" title="' + esc(cur.displayName || cur.fileName || '') + '">' + esc(cur.displayName || cur.fileName || '') + '</b>' +
+          '<span class="qn-cur-proj"><span class="qn-cur-paren">（</span>项目外<span class="qn-cur-paren">）</span></span>' +
+        '</span>' +
         '<span class="qn-cur-pill">' + esc((cur.hostLabel || '') + ' 已保存') + '</span>';
     } else if (cur.status === 'other') {
       cls += ' is-other';
       html = '<span class="qn-cur-dot is-warn"></span>' +
-        '<span class="qn-cur-main is-other" title="' + esc(cur.filePath || cur.fileName || '') + '">当前打开：<b>' + esc(cur.displayName || cur.fileName || '') + '</b>（' + esc(cur.hostLabel || '') + '），属于《' + esc(cur.projectName || '') + '》</span>' +
+        '<span class="qn-cur-main is-other has-proj" title="' + esc(cur.filePath || cur.fileName || '') + '">' +
+          '<span class="qn-cur-prefix">当前打开<span class="qn-cur-colon">：</span></span>' +
+          '<b class="qn-cur-name" title="' + esc(cur.displayName || cur.fileName || '') + '">' + esc(cur.displayName || cur.fileName || '') + '</b>' +
+          '<span class="qn-cur-proj"><span class="qn-cur-paren">（</span>' + esc(cur.hostLabel || '') + '<span class="qn-cur-paren">）</span>，属于《' + esc(cur.projectName || '') + '》</span>' +
+        '</span>' +
         '<button class="qn-cur-switch" type="button" data-qn-act="switch-open-project" data-project-path="' + esc(cur.projectPath || '') + '">切换激活项目 →</button>';
     } else {
       cls += ' is-none';
@@ -529,12 +559,17 @@
       var proj = d.projectName || (d.outside ? '项目外' : '');
       var isFocused = !!key && key === focusedKey;
       var title = host + ' · ' + name + (proj ? (' · ' + proj) : '') + (d.active ? ' · 宿主活动工程' : '') + (d.unsaved ? ' · 未保存' : '');
+      /* RC39 反馈 B：工程名独占第一行作为主体；宿主缩为短徽标、项目名放第二行，避免「宿主+长工程名」把主名挤出 */
       html += '<button class="qn-doc-chip' + (isFocused ? ' is-focused' : '') + (d.unsaved ? ' is-unsaved' : '') + '" type="button" data-qn-act="focus-doc" data-doc-key="' + esc(key) + '" data-host="' + esc(d.host || '') + '" aria-pressed="' + (isFocused ? 'true' : 'false') + '" title="' + esc(title) + '">' +
-        '<span class="qn-doc-host">' + esc(host) + '</span>' +
-        '<span class="qn-doc-name">' + esc(name) + '</span>' +
-        (proj ? '<span class="qn-doc-proj">' + esc(proj) + '</span>' : '') +
-        (d.active ? '<span class="qn-doc-tag is-active">活动</span>' : '') +
-        (d.unsaved ? '<span class="qn-doc-tag is-unsaved">未保存</span>' : '') +
+        '<span class="qn-doc-line1">' +
+          '<span class="qn-doc-name">' + esc(name) + '</span>' +
+          (d.active ? '<span class="qn-doc-tag is-active">活动</span>' : '') +
+          (d.unsaved ? '<span class="qn-doc-tag is-unsaved">未保存</span>' : '') +
+        '</span>' +
+        '<span class="qn-doc-line2">' +
+          '<span class="qn-doc-host">' + esc(host) + '</span>' +
+          (proj ? '<span class="qn-doc-proj" title="' + esc(proj) + '">' + esc(proj) + '</span>' : '') +
+        '</span>' +
       '</button>';
     }
     DOC_CHIPS.innerHTML = html;
@@ -705,7 +740,20 @@
     RECENT.innerHTML = html;
   }
 
+  function quickSourceRows() {
+    if (openScopeAll) return allQuickRows || [];
+    return (state && state.quickOpen) || [];
+  }
   function quickEmptyText() {
+    if (openScopeAll) {
+      if (allQuickLoading && !allQuickRows) return '正在读取全部项目工程…';
+      if (allQuickError && !(allQuickRows && allQuickRows.length)) return allQuickError;
+      if (openFilter === 'main') return '所有项目里还没有主工程';
+      if (openFilter === 'key') return '所有项目里还没有重点工程';
+      if (openFilter === 'test') return '所有项目里还没有测试工程';
+      if (openFilter === 'normal') return '所有项目里还没有普通工程';
+      return '还没有扫描到任何工程';
+    }
     if (!state || !contentProject()) return '当前项目还没有扫描到工程';
     if (openFilter === 'main') return '这个项目还没有主工程';
     if (openFilter === 'key') return '这个项目还没有重点工程';
@@ -713,9 +761,15 @@
     if (openFilter === 'normal') return '这个项目还没有普通工程';
     return '当前项目还没有扫描到工程';
   }
+  function rowIsFocusedDoc(row) {
+    var fd = state && (state.focusedOpen || state.focusedDoc);
+    if (!fd) return false;
+    var fp = fd.filePath || '';
+    return !!(fp && row && row.fullPath && normKey(fp) === normKey(row.fullPath));
+  }
   function renderQuickOpen() {
     var active = contentProject();
-    var all = (state.quickOpen) || [];
+    var all = quickSourceRows();
     var counts = { all: all.length, main: 0, key: 0, test: 0, normal: 0 };
     for (var i = 0; i < all.length; i++) {
       var mk = markKey(all[i].mark);
@@ -730,6 +784,35 @@
       btns[b].setAttribute('aria-pressed', on ? 'true' : 'false');
       var n = btns[b].querySelector('.qn-filter-n');
       if (n) n.textContent = String(counts[f] == null ? 0 : counts[f]);
+    }
+    /* RC39 反馈 C：范围切换（聚焦当前项目 / 全部项目）状态与当前项目提示 */
+    var focusBtn = document.getElementById('qn-open-focus-current');
+    var allBtn = document.getElementById('qn-open-focus-all');
+    var scopeProj = document.getElementById('qn-open-scope-proj');
+    var canFocus = !!active;
+    var onFocus = !openScopeAll && canFocus;
+    var onAll = openScopeAll;
+    if (focusBtn) {
+      focusBtn.classList.toggle('is-on', onFocus);
+      focusBtn.setAttribute('aria-pressed', onFocus ? 'true' : 'false');
+      focusBtn.disabled = !canFocus;
+      focusBtn.title = canFocus
+        ? ('只显示当前项目「' + ((active.id ? active.id + ' ' : '') + (active.name || '')) + '」的工程；再点切到全部项目')
+        : '当前没有聚焦项目，无法聚焦';
+    }
+    if (allBtn) {
+      allBtn.classList.toggle('is-on', onAll);
+      allBtn.setAttribute('aria-pressed', onAll ? 'true' : 'false');
+      allBtn.title = '显示所有项目的工程（按修改时间倒序）';
+    }
+    if (scopeProj) {
+      if (openScopeAll) {
+        var projCount = (state && state.projects) ? state.projects.length : 0;
+        scopeProj.textContent = allQuickLoading ? '正在读取全部项目…' : ('全部项目 · ' + projCount + ' 个 · ' + all.length + ' 个工程');
+      } else {
+        scopeProj.textContent = canFocus ? ((active.id ? active.id + ' · ' : '') + (active.name || '')) : '未聚焦项目';
+      }
+      scopeProj.title = scopeProj.textContent;
     }
     var list = [];
     for (var j = 0; j < all.length; j++) {
@@ -748,25 +831,66 @@
     var html = '';
     for (var k = 0; k < list.length; k++) {
       var row = list[k];
-      var eng = findEng(row.relPath);
-      var isCur = eng ? isCurrentEng(eng) : false;
+      var eng = openScopeAll ? null : findEng(row.relPath);
+      var isCur = openScopeAll ? rowIsFocusedDoc(row) : (eng ? isCurrentEng(eng) : false);
       var fileName = row.fileName || (eng && eng.fileName) || '';
       var displayName = row.displayName || (eng && eng.displayName) || fileName;
-      var kind = engKind(eng) || resolveKind(row.kind, fileName);
-      var title = fileName + (isCur ? ' · 当前打开' : '');
-      html += '<button class="qn-q-row' + (isCur ? ' is-current' : '') + '" type="button" data-qn-act="open-detail" data-origin="open" data-project-path="' + esc(active ? active.path : '') + '" data-rel-path="' + esc(row.relPath) + '" data-file-name="' + esc(fileName) + '" data-display-name="' + esc(displayName) + '" data-mark="' + esc(row.mark || '') + '"' + (isCur ? ' aria-current="true"' : '') + ' title="' + esc(title) + '">' +
+      var kind = openScopeAll ? resolveKind(row.kind, fileName) : (engKind(eng) || resolveKind(row.kind, fileName));
+      var projLabel = openScopeAll ? [row.projectId, row.projectName].filter(Boolean).join(' ') : '';
+      var subText = '修改于 ' + (row.mtimeLabel || '—');
+      if (openScopeAll && projLabel) subText = projLabel + ' · ' + subText;
+      var title = fileName + (openScopeAll && projLabel ? ' · ' + projLabel : '') + (isCur ? ' · 当前打开' : '');
+      var rowProjPath = row.projectPath || (active ? active.path : '');
+      var rowProjId = row.projectId || (active ? active.id : '');
+      var rowProjName = row.projectName || (active ? active.name : '');
+      html += '<button class="qn-q-row' + (isCur ? ' is-current' : '') + '" type="button" data-qn-act="open-detail" data-origin="open" data-project-path="' + esc(rowProjPath) + '" data-project-id="' + esc(rowProjId) + '" data-project-name="' + esc(rowProjName) + '" data-rel-path="' + esc(row.relPath) + '" data-file-name="' + esc(fileName) + '" data-display-name="' + esc(displayName) + '" data-mark="' + esc(row.mark || '') + '"' + (isCur ? ' aria-current="true"' : '') + ' title="' + esc(title) + '">' +
         markBadgeHtml(row.mark) +
         '<span class="qn-q-row-main">' +
           '<span class="qn-q-row-top">' +
             '<span class="qn-q-row-name">' + esc(displayName) + '</span>' +
             (isCur ? '<span class="qn-q-now">打开中</span>' : '') +
           '</span>' +
-          '<span class="qn-q-row-sub">修改于 ' + esc(row.mtimeLabel || '—') + '</span>' +
+          '<span class="qn-q-row-sub">' + esc(subText) + '</span>' +
         '</span>' +
         softIconHtml(kind) +
       '</button>';
     }
     OPEN_LIST.innerHTML = html;
+  }
+  async function loadAllQuickRows(force) {
+    if (!qn || typeof qn.getAllEngineering !== 'function') {
+      allQuickRows = [];
+      allQuickError = '当前版本不支持读取全部项目工程';
+      renderQuickOpen();
+      return;
+    }
+    if (allQuickLoading) return;
+    allQuickLoading = true;
+    allQuickError = '';
+    renderQuickOpen();
+    try {
+      var r = await qn.getAllEngineering({ force: !!force });
+      if (r && r.ok) {
+        allQuickRows = Array.isArray(r.rows) ? r.rows : [];
+        allQuickError = '';
+      } else {
+        allQuickRows = allQuickRows || [];
+        allQuickError = (r && r.error) || '读取全部项目工程失败';
+      }
+    } catch (e) {
+      allQuickRows = allQuickRows || [];
+      allQuickError = String(e && e.message || e);
+    }
+    allQuickLoading = false;
+    if (state) renderQuickOpen();
+  }
+  async function setOpenScope(all) {
+    openScopeAll = !!all;
+    if (OPEN_SCROLL) OPEN_SCROLL.scrollTop = 0;
+    if (openScopeAll) {
+      await loadAllQuickRows(true);
+    }
+    if (state) renderQuickOpen();
   }
   function setOpenFilter(f) {
     openFilter = FILTERS.indexOf(f) >= 0 ? f : 'all';
@@ -1018,6 +1142,7 @@
     if (contentChanged) {
       if (detailRel) exitDetailState();
       openFilter = 'all';
+      openScopeAll = false;
     }
 
     if (next.panelOpen) {
@@ -1025,6 +1150,7 @@
         targetTouched = false;
         clearNoteError();
         openFilter = 'all';
+        openScopeAll = false;
         if (detailRel) exitDetailState();
       }
       var vanished = false;
@@ -1381,6 +1507,23 @@
     if (r.state) applyState(r.state);
   }
 
+  async function openEngineeringFromAll(projectPath, relPath) {
+    if (!projectPath || !relPath) return;
+    var r = null;
+    try { r = await qn.openEngineering({ projectPath: projectPath, relPath: relPath }); }
+    catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+    if (!r || !r.ok) showToast('打开工程失败：' + ((r && r.error) || '未知错误'), true);
+  }
+  function handleOpenDetailClick(btn) {
+    var rowProjPath = (btn && btn.dataset && btn.dataset.projectPath) || '';
+    var cp = contentProject();
+    if (openScopeAll && rowProjPath && (!cp || normKey(rowProjPath) !== normKey(cp.path || ''))) {
+      openEngineeringFromAll(rowProjPath, (btn.dataset && btn.dataset.relPath) || '');
+      return;
+    }
+    openDetail((btn && btn.dataset && btn.dataset.relPath) || '', (btn && btn.dataset && btn.dataset.origin === 'note') ? 'note' : 'open');
+  }
+
   /* ---------------- 事件 ---------------- */
   document.addEventListener('click', function (e) {
     var t = e.target && e.target.closest ? e.target.closest('[data-qn-act]') : null;
@@ -1399,7 +1542,16 @@
     if (act === 'outside-register') { outsideRegisterNotice(); return; }
     if (act === 'output-open') { openOutputFile(t); return; }
     if (act === 'output-folder') { openOutputFolder(t); return; }
-    if (act === 'open-detail') { openDetail(t.dataset.relPath || '', t.dataset.origin === 'note' ? 'note' : 'open'); return; }
+    if (act === 'open-detail') { handleOpenDetailClick(t); return; }
+    if (act === 'open-scope-focus') {
+      if (!contentProject()) { showToast('当前没有聚焦项目，无法聚焦', true); return; }
+      setOpenScope(!openScopeAll);
+      return;
+    }
+    if (act === 'open-scope-all') {
+      if (!openScopeAll) setOpenScope(true);
+      return;
+    }
     if (act === 'detail-back') { backFromDetail(); return; }
     if (act === 'detail-open') { detailOpenEng(); return; }
     if (act === 'detail-folder') { detailOpenFolder(); return; }
@@ -1768,6 +1920,9 @@
           relPath: n.dataset.relPath,
           fileName: n.dataset.fileName,
           mark: n.dataset.mark,
+          projectPath: n.dataset.projectPath || '',
+          projectId: n.dataset.projectId || '',
+          projectName: n.dataset.projectName || '',
           displayName: n.dataset.displayName || (name ? name.textContent : ''),
           name: name ? name.textContent : '',
           markClass: mk ? Array.prototype.filter.call(mk.classList, function (c) { return c.indexOf('mark-') === 0; }).join(' ') : '',
@@ -1801,6 +1956,38 @@
       });
     },
     openFilter: function () { return openFilter; },
+    openScope: function () {
+      var f = document.getElementById('qn-open-focus-current');
+      var a = document.getElementById('qn-open-focus-all');
+      var p = document.getElementById('qn-open-scope-proj');
+      var r = p ? p.getBoundingClientRect() : null;
+      var cp = contentProject();
+      return {
+        all: openScopeAll,
+        loading: allQuickLoading,
+        error: allQuickError || '',
+        allRowsCount: allQuickRows ? allQuickRows.length : 0,
+        contentProject: cp ? { id: cp.id || '', name: cp.name || '', path: cp.path || '' } : null,
+        focusBtn: f ? {
+          exists: true,
+          disabled: !!f.disabled,
+          pressed: f.getAttribute('aria-pressed') === 'true',
+          on: f.classList.contains('is-on'),
+          text: f.textContent.trim(),
+          title: f.getAttribute('title') || ''
+        } : null,
+        allBtn: a ? {
+          exists: true,
+          pressed: a.getAttribute('aria-pressed') === 'true',
+          on: a.classList.contains('is-on'),
+          text: a.textContent.trim(),
+          title: a.getAttribute('title') || ''
+        } : null,
+        projLabel: p ? p.textContent.trim() : '',
+        projVisible: !!(r && r.width > 0 && r.height > 0),
+        rowCount: document.querySelectorAll('#qn-open-list .qn-q-row').length
+      };
+    },
     detail: function () {
       var mk = DETAIL_MARK.querySelector('.qn-mark');
       var img = DETAIL_ICO.querySelector('img.qn-soft-ico');
@@ -1838,6 +2025,63 @@
         softSrc: img ? (img.getAttribute('src') || '') : '',
         softEmpty: !!emptyIco
       };
+    },
+    /* RC39 反馈 B：当前工程条 / 多开胶囊两行布局审计钩子 */
+    currentLayout: function () {
+      var main = document.querySelector('#qn-current .qn-cur-main');
+      if (!main) return null;
+      var prefix = main.querySelector('.qn-cur-prefix');
+      var name = main.querySelector('.qn-cur-name');
+      var proj = main.querySelector('.qn-cur-proj');
+      var pill = document.querySelector('#qn-current .qn-cur-pill');
+      var cs = getComputedStyle(main);
+      function rect(el) {
+        if (!el) return null;
+        var r = el.getBoundingClientRect();
+        var c = getComputedStyle(el);
+        return {
+          x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height),
+          right: Math.round(r.right), bottom: Math.round(r.bottom),
+          text: el.textContent || '', title: el.getAttribute('title') || '',
+          overflow: c.overflow, textOverflow: c.textOverflow, whiteSpace: c.whiteSpace,
+          scrollWidth: el.scrollWidth, clientWidth: el.clientWidth,
+          visible: r.width > 0 && r.height > 0
+        };
+      }
+      return {
+        text: main.textContent,
+        title: main.getAttribute('title') || '',
+        hasProj: main.classList.contains('has-proj'),
+        display: cs.display, flexWrap: cs.flexWrap,
+        main: rect(main), name: rect(name), prefix: rect(prefix), proj: rect(proj), pill: rect(pill)
+      };
+    },
+    docChipLayout: function () {
+      return Array.prototype.map.call(document.querySelectorAll('#qn-doc-chips .qn-doc-chip'), function (n) {
+        function rect(el) {
+          if (!el) return null;
+          var r = el.getBoundingClientRect();
+          var c = getComputedStyle(el);
+          return {
+            x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height),
+            right: Math.round(r.right), bottom: Math.round(r.bottom),
+            text: el.textContent || '',
+            overflow: c.overflow, textOverflow: c.textOverflow, whiteSpace: c.whiteSpace,
+            scrollWidth: el.scrollWidth, clientWidth: el.clientWidth
+          };
+        }
+        return {
+          chip: rect(n),
+          line1: rect(n.querySelector('.qn-doc-line1')),
+          line2: rect(n.querySelector('.qn-doc-line2')),
+          name: rect(n.querySelector('.qn-doc-name')),
+          host: rect(n.querySelector('.qn-doc-host')),
+          proj: rect(n.querySelector('.qn-doc-proj')),
+          tag: rect(n.querySelector('.qn-doc-tag')),
+          title: n.getAttribute('title') || '',
+          text: (n.textContent || '').trim()
+        };
+      });
     },
     docChips: function () {
       return Array.prototype.map.call(document.querySelectorAll('#qn-doc-chips .qn-doc-chip'), function (n) {
@@ -1903,6 +2147,7 @@
         var folderBtn = n.querySelector('[data-qn-act="output-folder"]');
         var missingTag = n.querySelector('.qn-out-missing-tag');
         var extTag = n.querySelector('.qn-out-ext-tag');
+        var icoCs = ico ? getComputedStyle(ico) : null;
         return {
           key: n.dataset.outputKey || '',
           kind: n.dataset.kind || '',
@@ -1910,6 +2155,10 @@
           missingClass: n.classList.contains('is-missing'),
           iconType: ico ? Array.prototype.filter.call(ico.classList, function (c) { return c.indexOf('type-') === 0; }).join(' ') : '',
           hasSvg: !!(ico && ico.querySelector('svg')),
+          iconBg: icoCs ? icoCs.backgroundColor : '',
+          iconColor: icoCs ? icoCs.color : '',
+          iconBorder: icoCs ? icoCs.borderTopColor : '',
+          iconSvg: ico ? ico.innerHTML : '',
           fileName: name ? name.textContent : '',
           title: name ? (name.getAttribute('title') || '') : '',
           time: time ? time.textContent : '',
