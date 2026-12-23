@@ -1,6 +1,6 @@
 ---
 name: ProjectSpec Workbench
-version: RC41
+version: RC42
 colors:
   background: '#F6F6F7'
   surface: '#FFFFFF'
@@ -412,3 +412,10 @@ Blender、Premiere Pro 的工程与产出整理。气质应当 **冷静、精确
 - **切换工程即时上报**：`_qnDocCheck` 检测到工程切换后先 `refreshState(true)` 再立即强制上报，不等心跳周期；同步面板文档键。
 - **心跳减量与按宿主 TTL**：状态 JSON 改紧凑单行（约 858 字节）；心跳周期 60 秒只写实例文件，固定名镜像仅在语义内容变化时写；桌面端状态有效时长按宿主区分（AE 180 秒、C4D / Blender 60 秒），过期旧固定名文件忽略但保留，过期实例文件不遮蔽新鲜镜像并按宿主 TTL 清理。
 - **DONE 输出轮询性能保护**：已处理 DONE 的模板序列输出稳态零磁盘访问（不列目录、不逐帧 stat），DONE 转换当次 tick 的登记与完成快照共享一次扫描；非模板单文件输出保留每 tick 轻量 `exists / length / modified` 探测兜底快速重渲染。
+
+## RC42 修复
+
+- **AE 取消任务改用数字 taskID**：`app.cancelTask` 只传 `app.scheduleTask` 返回的数字 taskID（传代码字符串会被 AE 静默中止调用函数）；当前会话任务 id 登记到全局注册表，新会话 / 脚本重新求值按数字 id 清理旧会话残留，关闭面板可靠取消本会话任务并清理状态文件；旧会话回调 gen 不匹配直接返回。
+- **AE 心跳调度自愈**：tick 重入保护带 30 秒时间戳过期自愈；watchdog 与 tick 互相补挂（tick 超过 6.5 秒未跑恢复重复任务并补跑，watchdog 超过 15 秒未触发重挂）；面板 `resize` / `show` / `refreshState` 触发 1 秒节流的幂等 `_qnEnsureStatusTimers`；无数字 id 宿主的一次性兜底链加 pending 时间戳，避免丢拍后无法重挂或重复重挂。
+- **切换检测重试与写失败退避**：`_qnDocCheck` 拆分面板刷新与强制上报重试——`refreshState` 抛异常 / 中断才重试刷新，强写失败 5 秒退避、最多 3 次后交正常 tick 心跳退避；新文档切换立即重置退避，写恢复后补写并清 pending。
+- **受控诊断日志**：仅当 `Folder.temp/pst-ae-status-debug.on` 存在时追加写 `Folder.temp/pst-ae-status-debug.log`（记录 start / stop / schedule / cancel / tick / watchdog / ensure / docCheck 等事件），默认关闭零文件写入，用于真机排查启动自动恢复、重开面板与大工程切换的定时行为。
