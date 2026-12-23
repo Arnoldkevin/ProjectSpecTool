@@ -827,6 +827,7 @@ function sendNotesChanged(projectPath) {
     }
   } catch (e) {}
   scheduleRecentOutputsInvalidate();
+  try { invalidateAllEngineeringCache(); } catch (e) {}
   notifyQuicknoteRefresh(false);
 }
 
@@ -1558,6 +1559,263 @@ function walk(dir, g, projectPath, rules, notesMap, rows) {
       mtime: stat.mtimeMs
     });
   }
+}
+
+/* RC39 复核 P2-4：悬浮球「全部项目」快捷打开的异步分片扫描。
+ * 与 scanProjects / readNotes / scanEngineering 保持相同口径（分类穿透、浅层编号优先、
+ * 排除目录、草稿默认标记、产物字段/排序），但全部走 fs.promises 并在目录/文件之间
+ * 让出事件循环，避免大工程或网络盘上的同步 statSync 卡住主进程。 */
+const ALL_ENG_CACHE_TTL_MS = 5000;
+let allEngineeringCache = { at: 0, root: '', rows: null, scanId: 0 };
+let allEngineeringScan = null;
+let allEngineeringScanSeq = 0;
+const allEngineeringStats = {
+  scans: 0, cacheHits: 0, staleHits: 0, bgRefreshes: 0, invalidations: 0,
+  yields: 0, lastScanMs: 0, lastRows: 0,
+  cacheRows: 0, cacheAt: 0, scanId: 0, scanning: false
+};
+try { global.__pstAllEngStats = allEngineeringStats; } catch (e) {}
+
+function refreshAllEngineeringStatsView() {
+  allEngineeringStats.cacheRows = allEngineeringCache.rows ? allEngineeringCache.rows.length : 0;
+  allEngineeringStats.cacheAt = allEngineeringCache.at;
+  allEngineeringStats.scanId = allEngineeringCache.scanId || 0;
+  allEngineeringStats.scanning = !!allEngineeringScan;
+}
+
+/* 备注变化（桌面端写入笔记 / 星标 / watcher 检测到外部修改）后让缓存失效，
+ * 下次打开「全部项目」重新扫描而不是继续用旧标记。 */
+function invalidateAllEngineeringCache() {
+  allEngineeringCache.rows = null;
+  allEngineeringCache.at = 0;
+  allEngineeringCache.root = '';
+  allEngineeringStats.invalidations += 1;
+  refreshAllEngineeringStatsView();
+}
+
+function parseNotesData(data) {
+  const items = (data && Array.isArray(data.items)) ? data.items : [];
+  const map = new Map();
+  for (const it of items) {
+    if (!it || !it.relPath) continue;
+    const key = it.relPath.replace(/\//g, path.sep).replace(/^[\\/]+/, '').toLowerCase();
+    map.set(key, {
+      star: it.star === 'main' || it.star === 'key' || it.star === 'test' ? it.star : '',
+      note: String(it.note || ''),
+      kind: it.kind || ''
+    });
+  }
+  return { items, map };
+}
+
+async function readJsonSafeAsync(filePath) {
+  try {
+    const raw = await fs.promises.readFile(filePath, 'utf8');
+    const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+    try {
+      return JSON.parse(text);
+    } catch (e) {
+      const repaired = text.replace(/\\([^"\\/bfnrtu])/g, '\\\\$1');
+      return JSON.parse(repaired);
+    }
+  } catch (e) {
+    return null;
+  }
+}
+
+async function readNotesAsync(projectPath, tick) {
+  const data = await readJsonSafeAsync(path.join(projectPath, '.project_notes.json'));
+  if (tick) await tick();
+  return parseNotesData(data);
+}
+
+async function scanProjectsAsync(root, tick) {
+  const out = [];
+  if (!root) return out;
+  let rootStat = null;
+  try { rootStat = await fs.promises.stat(root); } catch (e) { rootStat = null; }
+  if (tick) await tick();
+  if (!rootStat || !rootStat.isDirectory()) return out;
+  const seenIds = new Set();
+  const walkAsync = async (dir, depth) => {
+    let entries = [];
+    try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch (e) { entries = []; }
+    if (tick) await tick();
+    const subDirs = [];
+    for (const ent of entries) {
+      if (!ent.isDirectory()) continue;
+      const full = path.join(dir, ent.name);
+      const parsed = parseProjectFolder(ent.name);
+      if (!parsed) {
+        if (depth < PROJECT_SCAN_MAX_DEPTH && !PROJECT_SCAN_SKIP_RE.test(ent.name)) subDirs.push(full);
+        continue;
+      }
+      if (seenIds.has(parsed.id)) continue;
+      seenIds.add(parsed.id);
+      let meta = null;
+      try { meta = await readJsonSafeAsync(path.join(full, '.project_spec.json')); } catch (e) { meta = null; }
+      const notes = await readNotesAsync(full, tick);
+      let dirMtimeMs = 0;
+      let hasNotes = false;
+      try { const st = await fs.promises.stat(full); dirMtimeMs = st.mtimeMs; } catch (e) {}
+      try { const ns = await fs.promises.stat(path.join(full, '.project_notes.json')); hasNotes = !!ns; } catch (e) {}
+      out.push({
+        id: parsed.id,
+        date: parsed.date,
+        client: parsed.client,
+        name: parsed.name,
+        fullName: parsed.fullName,
+        path: full,
+        meta,
+        dirMtimeMs,
+        notesCount: notes.items.length,
+        hasNotes
+      });
+      if (tick) await tick();
+    }
+    for (const sub of subDirs) await walkAsync(sub, depth + 1);
+  };
+  await walkAsync(root, 0);
+  out.sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+  return out;
+}
+
+async function walkEngineeringAsync(dir, g, projectPath, rules, notesMap, rows, state) {
+  let entries = [];
+  try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch (e) { return; }
+  state.yieldsLeft = Math.max(0, (state.yieldsLeft || 0) - 1);
+  if (state.yieldsLeft <= 0) {
+    await state.tick();
+    state.yieldsLeft = 24;
+  }
+  const subDirs = [];
+  for (const ent of entries) {
+    const full = path.join(dir, ent.name);
+    if (ent.isDirectory()) {
+      const rel = relPath(projectPath, full);
+      if (EXCLUDE_RE.test(rel + path.sep)) continue;
+      subDirs.push(full);
+      continue;
+    }
+    if (!ent.isFile()) continue;
+    const ext = path.extname(ent.name).toLowerCase();
+    if (!g.exts.includes(ext)) continue;
+    const rel = relPath(projectPath, full);
+    if (EXCLUDE_RE.test(rel)) continue;
+    const noteMeta = notesMap.get(rel.toLowerCase());
+    const isDraft = rel.split(/[\\/]/).includes(rules.draftFolderName);
+    const mark = noteMeta ? noteMeta.star : (isDraft ? 'test' : '');
+    let stat = null;
+    try { stat = await fs.promises.stat(full); } catch (e) { stat = { mtimeMs: 0, size: 0 }; }
+    rows.push({
+      key: full,
+      name: ent.name,
+      fullPath: full,
+      relPath: rel,
+      dir: g.dir,
+      kind: kindForExt(ext, g.group),
+      mark: mark,
+      note: noteMeta ? noteMeta.note : '',
+      size: stat.size,
+      sizeLabel: formatSize(stat.size),
+      mtime: stat.mtimeMs
+    });
+    state.files += 1;
+    if (state.files % 24 === 0) {
+      await state.tick();
+      state.yieldsLeft = 24;
+    }
+  }
+  for (const sub of subDirs) await walkEngineeringAsync(sub, g, projectPath, rules, notesMap, rows, state);
+}
+
+async function scanEngineeringAsync(projectPath, rules, notesMap, tick) {
+  const rows = [];
+  const groups = [
+    { group: 'PR', dir: rules.scanRoots.PR.dir, exts: rules.scanRoots.PR.exts },
+    { group: 'AE', dir: rules.scanRoots.AE.dir, exts: rules.scanRoots.AE.exts },
+    { group: 'CG', dir: rules.scanRoots.CG.dir, exts: rules.scanRoots.CG.exts }
+  ];
+  const state = { files: 0, yieldsLeft: 24, tick };
+  for (const g of groups) {
+    const scanDir = path.join(projectPath, g.dir);
+    let st = null;
+    try { st = await fs.promises.stat(scanDir); } catch (e) { st = null; }
+    if (!st || !st.isDirectory()) continue;
+    await walkEngineeringAsync(scanDir, g, projectPath, rules, notesMap, rows, state);
+    await tick();
+  }
+  return rows;
+}
+
+async function runAllEngineeringScan(root, rules) {
+  const scanId = ++allEngineeringScanSeq;
+  const t0 = Date.now();
+  const tick = async () => {
+    allEngineeringStats.yields += 1;
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  const projects = await scanProjectsAsync(root, tick);
+  const rows = [];
+  const nowMs = t0;
+  for (const p of projects) {
+    try {
+      const notes = await readNotesAsync(p.path, tick);
+      const eng = await scanEngineeringAsync(p.path, rules, notes.map, tick);
+      for (const e of eng) {
+        const fileName = e.name;
+        const kind = e.kind;
+        const mtimeRaw = Number(e.mtime);
+        const mtimeMs = Number.isFinite(mtimeRaw) && mtimeRaw > 0 ? mtimeRaw : 0;
+        rows.push({
+          projectId: p.id,
+          projectName: p.name,
+          projectFullName: p.fullName || '',
+          projectPath: p.path,
+          relPath: e.relPath,
+          fileName: fileName,
+          fullPath: e.fullPath,
+          kind: kind,
+          mark: e.mark || '',
+          displayName: quicknoteCore.engineeringDisplayName(fileName, kind),
+          mtimeMs: mtimeMs,
+          mtimeLabel: mtimeMs > 0 ? quicknoteCore.formatTimeLabel(mtimeMs, nowMs) : ''
+        });
+      }
+    } catch (e) {}
+    await tick();
+  }
+  rows.sort((a, b) => {
+    const d = (b.mtimeMs || 0) - (a.mtimeMs || 0);
+    if (d) return d;
+    return String(a.fileName || '').localeCompare(String(b.fileName || ''), 'zh-CN');
+  });
+  const at = Date.now();
+  allEngineeringCache = { at: at, root: root, rows: rows, scanId: scanId };
+  allEngineeringStats.scans += 1;
+  allEngineeringStats.lastScanMs = at - t0;
+  allEngineeringStats.lastRows = rows.length;
+  refreshAllEngineeringStatsView();
+  try {
+    const bw = quicknoteBall && typeof quicknoteBall.getBallWindow === 'function' ? quicknoteBall.getBallWindow() : null;
+    if (bw && !bw.isDestroyed()) {
+      bw.webContents.send('quicknote:allEngineeringUpdated', { at: at, scanId: scanId, rowsCount: rows.length });
+    }
+  } catch (e) {}
+  return { rows: rows, at: at, scanId: scanId, ms: at - t0 };
+}
+
+function startAllEngineeringScan(root, rules) {
+  const p = runAllEngineeringScan(root, rules).catch((e) => ({ error: String((e && e.message) || e) })).then((r) => {
+    if (allEngineeringScan === p) {
+      allEngineeringScan = null;
+      refreshAllEngineeringStatsView();
+    }
+    return r;
+  });
+  allEngineeringScan = p;
+  refreshAllEngineeringStatsView();
+  return p;
 }
 
 /* ------------------------------------------------------------------ */
@@ -2310,6 +2568,32 @@ function buildSourceDisplay(projectPath, item, rules) {
     fullPath,
     linkedBy: item.linkedBy || ''
   };
+}
+
+/* RC39 反馈 P3-5：序列缺少 first 元数据时，若目录内存在可识别的帧文件则推断首帧（优先匹配 prefix，未给 prefix 时只取图片/视频扩展名）。 */
+function inferSequenceFirstFrame(dirFull, prefixRaw) {
+  try {
+    let dst = null;
+    try { dst = fs.statSync(dirFull); } catch (e) { return ''; }
+    if (!dst || !dst.isDirectory()) return '';
+    const prefixLower = String(prefixRaw || '').trim().toLowerCase();
+    let ents = [];
+    try { ents = fs.readdirSync(dirFull, { withFileTypes: true }); } catch (e) { return ''; }
+    const hits = [];
+    for (const ent of ents) {
+      if (!ent.name) continue;
+      if (prefixLower && ent.name.toLowerCase().indexOf(prefixLower) !== 0) continue;
+      if (typeof ent.isFile === 'function' && !ent.isFile()) continue;
+      if (!prefixLower) {
+        const ext = path.extname(ent.name).toLowerCase();
+        if (!IMAGE_EXTS.includes(ext) && !MEDIA_EXTS.includes(ext)) continue;
+      }
+      hits.push(ent.name);
+    }
+    if (!hits.length) return '';
+    hits.sort((a, b) => ledgerCore.compareFrameNames(a, b));
+    return hits[0] || '';
+  } catch (e) { return ''; }
 }
 
 function applyLedgerOutputFields(o, item, projectPath, rules) {
@@ -4058,7 +4342,8 @@ function registerQuicknoteIpc() {
           if (path.resolve(absDir).toLowerCase() !== targetNorm) continue;
           const dirFull = path.resolve(absDir);
           let openPath = dirFull;
-          const first = String(firstRaw || '').trim();
+          let first = String(firstRaw || '').trim();
+          if (!first) first = inferSequenceFirstFrame(dirFull, p.prefix);
           if (first) {
             if (/[\\/:]/.test(first) || first === '.' || first === '..') return null;
             const cand = path.resolve(dirFull, first);
@@ -4097,7 +4382,8 @@ function registerQuicknoteIpc() {
     }
     let openPath = full;
     if (kind === 'sequence') {
-      const first = String(p.first || '').trim();
+      let first = String(p.first || '').trim();
+      if (!first) first = inferSequenceFirstFrame(full, p.prefix);
       if (first) {
         const candidate = path.resolve(full, first);
         if (!isInsideOrEqual(full, candidate) || candidate.toLowerCase() === full.toLowerCase()) {
@@ -4263,53 +4549,79 @@ function registerQuicknoteIpc() {
     }
   });
 
-  /* RC39 反馈 C：快捷打开「全部项目」按需扫描所有项目的工程（不改动既有当前项目快捷打开列表）。 */
-  let allEngineeringCache = { at: 0, root: '', rows: null };
-  ipcMain.handle('quicknote:getAllEngineering', (_e, payload) => {
+  /* 项目详情「产出」列表 / 详情右侧「在文件夹中显示」：
+   * 与悬浮球 / 最近产出共用同一套校验与定位逻辑，序列优先选中首帧；首帧缺失时回退打开序列目录本身。 */
+  ipcMain.handle('app:openOutputFolder', async (_e, payload) => {
+    try {
+      const t = resolveOutputFolderTarget(payload);
+      if (!t.ok) return { ok: false, error: t.error };
+      const via = (t.targetOk && t.selectPath) ? 'showItemInFolder' : 'openPath';
+      if (process.env.PST_QUICKNOTE_NO_OPEN === '1') {
+        global.__pstProjectOutputLastOpened = {
+          type: 'outputFolder', path: t.dir, fullPath: t.full, projectPath: t.project, relPath: t.relPath, kind: t.kind, external: t.external,
+          selectedPath: t.selectPath, via: via
+        };
+        return { ok: true, suppressed: true, via: via, selectedPath: t.selectPath || '', dir: t.dir, fullPath: t.full, kind: t.kind };
+      }
+      const err = await openOutputFolderVia(t);
+      return err ? { ok: false, error: err } : { ok: true, via: via };
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e) };
+    }
+  });
+
+  /* RC39 反馈 C：快捷打开「全部项目」按需扫描所有项目的工程（不改动既有当前项目快捷打开列表）。
+   * 复核 P2-4：异步分片扫描 + 5s 缓存 + 过期先返回旧缓存并后台刷新；备注变化使缓存失效。 */
+  ipcMain.handle('quicknote:getAllEngineering', async (_e, payload) => {
     try {
       const force = !!(payload && payload.force);
       const config = loadConfig();
       const root = config.projectsRoot || '';
       const nowMs = Date.now();
-      if (!force && allEngineeringCache.rows && allEngineeringCache.root === root && (nowMs - allEngineeringCache.at) < 5000) {
-        return { ok: true, rows: allEngineeringCache.rows, cached: true };
+      const age = nowMs - allEngineeringCache.at;
+      if (!force && allEngineeringCache.rows && allEngineeringCache.root === root) {
+        if (age < ALL_ENG_CACHE_TTL_MS) {
+          allEngineeringStats.cacheHits += 1;
+          refreshAllEngineeringStatsView();
+          return {
+            ok: true, rows: allEngineeringCache.rows, cached: true, stale: false,
+            scanning: !!allEngineeringScan, scannedAt: allEngineeringCache.at,
+            scanId: allEngineeringCache.scanId || 0, ageMs: age
+          };
+        }
+        // 过期：立即返回旧缓存保证界面不等待，同时后台重扫并在完成后推送刷新事件。
+        allEngineeringStats.staleHits += 1;
+        if (!allEngineeringScan) {
+          allEngineeringStats.bgRefreshes += 1;
+          try { startAllEngineeringScan(root, loadRules()); } catch (e) {}
+        }
+        refreshAllEngineeringStatsView();
+        return {
+          ok: true, rows: allEngineeringCache.rows, cached: true, stale: true,
+          scanning: true, scannedAt: allEngineeringCache.at,
+          scanId: allEngineeringCache.scanId || 0, ageMs: age
+        };
       }
-      const rules = loadRules();
-      const projects = scanProjects(root);
-      const rows = [];
-      for (const p of projects) {
-        try {
-          const notes = readNotes(p.path);
-          const eng = scanEngineering(p.path, rules, notes.map);
-          for (const e of eng) {
-            const fileName = e.name;
-            const kind = e.kind;
-            const mtimeRaw = Number(e.mtime);
-            const mtimeMs = Number.isFinite(mtimeRaw) && mtimeRaw > 0 ? mtimeRaw : 0;
-            rows.push({
-              projectId: p.id,
-              projectName: p.name,
-              projectFullName: p.fullName || '',
-              projectPath: p.path,
-              relPath: e.relPath,
-              fileName: fileName,
-              fullPath: e.fullPath,
-              kind: kind,
-              mark: e.mark || '',
-              displayName: quicknoteCore.engineeringDisplayName(fileName, kind),
-              mtimeMs: mtimeMs,
-              mtimeLabel: mtimeMs > 0 ? quicknoteCore.formatTimeLabel(mtimeMs, nowMs) : ''
-            });
-          }
-        } catch (e) {}
+      // 首次加载 / 强制刷新：若有在途扫描先等它结束；force 需要保证拿到发起请求后的最新结果，再扫一次。
+      if (allEngineeringScan) {
+        try { await allEngineeringScan; } catch (e) {}
+        if (!force && allEngineeringCache.rows && allEngineeringCache.root === root) {
+          allEngineeringStats.cacheHits += 1;
+          refreshAllEngineeringStatsView();
+          return {
+            ok: true, rows: allEngineeringCache.rows, cached: false, stale: false,
+            scanning: !!allEngineeringScan, scannedAt: allEngineeringCache.at,
+            scanId: allEngineeringCache.scanId || 0, ageMs: Date.now() - allEngineeringCache.at
+          };
+        }
       }
-      rows.sort((a, b) => {
-        const d = (b.mtimeMs || 0) - (a.mtimeMs || 0);
-        if (d) return d;
-        return String(a.fileName || '').localeCompare(String(b.fileName || ''), 'zh-CN');
-      });
-      allEngineeringCache = { at: Date.now(), root: root, rows: rows };
-      return { ok: true, rows: rows, cached: false };
+      const res = await startAllEngineeringScan(root, loadRules());
+      if (res && res.error) return { ok: false, rows: [], error: res.error };
+      return {
+        ok: true, rows: res.rows, cached: false, stale: false,
+        scanning: !!allEngineeringScan, scannedAt: res.at,
+        scanId: res.scanId, scanMs: res.ms, ageMs: Date.now() - res.at
+      };
     } catch (e) {
       return { ok: false, rows: [], error: String((e && e.message) || e) };
     }

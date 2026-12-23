@@ -798,6 +798,26 @@ function currentFocusProjectId(){
   var p = currentFocusProject();
   return p && p.id ? p.id : '';
 }
+/* RC39 复核 P3-1：主进程当前聚焦工程会随插件切换工程而变化，渲染层需在窗口重新获得焦点 /
+   聚焦按钮点击时主动拉取，避免用旧的聚焦项目过滤或误关聚焦。 */
+function applyFocusProjectFromMain(fpr){
+  if (!S.state || !fpr || !fpr.ok) return false;
+  var prevId = currentFocusProjectId();
+  S.state.focusProject = fpr.focusProject || null;
+  var nextId = currentFocusProjectId();
+  if (prevId !== nextId && S.recentOutFocus) {
+    resetRecentOutShown();
+    reconcileRecentOutSel();
+    if (S.page === 'recent' && S.recentView === 'outputs') refreshRecentOutputsView();
+  }
+  return prevId !== nextId;
+}
+async function refreshFocusProjectFromMain(){
+  if (!S.state || !window.api || typeof window.api.getFocusProject !== 'function') return false;
+  var fpr = null;
+  try { fpr = await window.api.getFocusProject(); } catch (e) { fpr = null; }
+  return applyFocusProjectFromMain(fpr);
+}
 function recentOutputFocusActive(){
   return !!(S.recentOutFocus && currentFocusProjectId());
 }
@@ -878,8 +898,8 @@ function recentOutputRowHtml(r){
   var dis = missing ? ' disabled' : '';
   var keyEsc = esc(r.key);
   var acts = '<div class="rout-acts">' +
-    '<button class="btn sm rout-btn" type="button" data-act="open-recent-output" data-focus-key="recent-out-open-' + keyEsc + '"' + dis + ' title="打开产出文件">' + ic('external', 13) + '打开文件</button>' +
-    '<button class="btn sm rout-btn" type="button" data-act="open-recent-output-folder" data-focus-key="recent-out-folder-' + keyEsc + '"' + dis + ' title="打开产出所在文件夹并选中该文件">' + ic('folderOpen', 13) + '打开文件夹</button>' +
+    '<button class="btn sm rout-btn" type="button" data-act="open-recent-output" data-out-key="' + keyEsc + '" data-focus-key="recent-out-open-' + keyEsc + '"' + dis + ' title="打开产出文件">' + ic('external', 13) + '打开文件</button>' +
+    '<button class="btn sm rout-btn" type="button" data-act="open-recent-output-folder" data-out-key="' + keyEsc + '" data-focus-key="recent-out-folder-' + keyEsc + '"' + dis + ' title="打开产出所在文件夹并选中该文件">' + ic('folderOpen', 13) + '打开文件夹</button>' +
   '</div>';
   var selected = S.recentOutSel === r.key;
   return '<div class="recent-out-row' + (missing ? ' is-missing' : '') + (outside ? ' is-external' : '') + (selected ? ' is-selected' : '') + '" data-out-key="' + keyEsc + '" aria-selected="' + (selected ? 'true' : 'false') + '" title="单击查看详情">' +
@@ -938,8 +958,8 @@ function recentOutputInspectorHtml(r){
   var keyEsc = esc(r.key);
   var body = '';
   body += '<div class="acts">' +
-    '<button class="btn primary block" type="button" data-act="open-recent-output"' + dis + ' title="打开产出文件">' + ic('external', 15) + '打开产出</button>' +
-    '<button class="btn" type="button" data-act="open-recent-output-folder"' + dis + ' aria-label="在文件夹中显示" title="打开所在文件夹并选中该文件">' + ic('folderOpen', 16) + '</button>' +
+    '<button class="btn primary block" type="button" data-act="open-recent-output" data-out-key="' + keyEsc + '"' + dis + ' title="打开产出文件">' + ic('external', 15) + '打开产出</button>' +
+    '<button class="btn" type="button" data-act="open-recent-output-folder" data-out-key="' + keyEsc + '"' + dis + ' aria-label="在文件夹中显示" title="打开所在文件夹并选中该文件">' + ic('folderOpen', 16) + '</button>' +
   '</div>';
   body += '<div class="acts">' +
     '<button class="btn block" type="button" data-act="jump-recent-output" data-rproj="' + esc(projId) + '" data-out-key="' + esc(r.outputKey || '') + '" data-out-full="' + esc(fullPath) + '" data-focus-key="recent-out-jump-' + keyEsc + '" title="跳转到项目详情「产出」页签并选中该产出"' + (projId ? '' : ' disabled') + '>' + ic('arrowUpRight', 15) + '在项目中查看</button>' +
@@ -1129,11 +1149,15 @@ function refreshRecentOutputsView(){
 async function openRecentOutputAction(actEl, isFolder){
   var rowEl = actEl && actEl.closest ? actEl.closest('.recent-out-row') : null;
   var r = rowEl ? recentOutputRowByKey(rowEl.dataset.outKey || '') : null;
+  if (!r && actEl && actEl.dataset) {
+    var outKey = actEl.dataset.outKey || S.recentOutSel || '';
+    if (outKey) r = recentOutputRowByKey(outKey);
+  }
   if (!r) { toast('找不到该产出行', true); return; }
   if (r.missing || r.exists === false) { toast('产出文件已不存在', true); return; }
   var payload = {
     projectPath: r.projPath || '', fullPath: r.fullPath || '', relPath: r.relPath || '',
-    kind: r.kind || 'file', first: r.first || ''
+    kind: r.kind || 'file', first: r.first || '', prefix: r.prefix || ''
   };
   var res = null;
   try {
@@ -1605,6 +1629,13 @@ function outputStatusSelectHtml(o){
       }).join('') +
     '</select></section>';
 }
+function outputFolderAttrs(o, p){
+  var projPath = (p && p.path) || (S.detail && S.detail.path) || '';
+  return ' data-out-folder="1" data-project-path="' + esc(projPath) + '"' +
+    ' data-path="' + esc((o && o.fullPath) || '') + '" data-rel-path="' + esc((o && o.relPath) || '') + '"' +
+    ' data-kind="' + esc((o && o.kind) || 'file') + '" data-first="' + esc((o && o.first) || '') + '"' +
+    ' data-prefix="' + esc((o && o.prefix) || '') + '"';
+}
 function outputInspectorHtml(o, p){
   var catLabel = outCatLabel(o.category);
   var note = String(o.note || '');
@@ -1613,7 +1644,7 @@ function outputInspectorHtml(o, p){
   var body = '';
   body += '<div class="acts">' +
     '<button class="btn primary block" type="button" data-act="open-file-out" data-path="' + esc(o.fullPath) + '">' + ic('external', 15) + '打开产出</button>' +
-    '<button class="btn" type="button" data-act="show-in-folder" data-path="' + esc(o.fullPath) + '" aria-label="在文件夹中显示" title="在文件夹中显示">' + ic('folderOpen', 16) + '</button>' +
+    '<button class="btn" type="button" data-act="show-in-folder"' + outputFolderAttrs(o, p) + ' aria-label="在文件夹中显示" title="在文件夹中显示">' + ic('folderOpen', 16) + '</button>' +
   '</div>';
   body += outSourceSectionHtml(o);
   body += '<section><div class="field-h">文件信息</div><dl class="kv">' +
@@ -2439,7 +2470,7 @@ function detailView(){
           '<div class="mod" style="text-align:left" title="' + esc(titleTime(o.mtime, o.date)) + '">' + esc(displayTime('', o.date, o.mtime)) + '</div>' +
           '<div class="size">' + esc(o.sizeLabel || '') + '</div>' +
           '<div class="oacts"><button class="btn ghost sm" type="button" data-act="open-file-out" data-path="' + esc(o.fullPath) + '" title="打开产出">' + ic('external', 13) + '<span class="oact-label">打开</span></button>' +
-            '<button class="btn ghost sm" type="button" data-act="show-in-folder" data-path="' + esc(o.fullPath) + '" title="在文件夹中显示">' + ic('folderOpen', 13) + '</button></div>' +
+            '<button class="btn ghost sm" type="button" data-act="show-in-folder"' + outputFolderAttrs(o, p) + ' title="在文件夹中显示">' + ic('folderOpen', 13) + '</button></div>' +
         '</div>';
       }).join('') + '</div>' : emptyState('没有产出', S.outCat === 'all' ? '该项目下未扫描到成片、小样或封面文件。' : '该分类下没有产出，切换其它分类看看。', 'search');
     body = '<div class="pagebody"><div class="dtable-scroll">' + outTable + '</div></div>';
@@ -5564,14 +5595,29 @@ document.addEventListener('click', async function(e){
     }
     if (a === 'recent-outs-retry') { await loadRecentOutputs(true); return; }
     if (a === 'recent-out-focus-current') {
-      if (!S.recentOutFocus && window.api && typeof window.api.getFocusProject === 'function') {
+      var wasFocusOn = !!S.recentOutFocus;
+      var prevFocusId = currentFocusProjectId();
+      if (window.api && typeof window.api.getFocusProject === 'function') {
         try {
           var fpr = await window.api.getFocusProject();
           if (fpr && fpr.ok && S.state) S.state.focusProject = fpr.focusProject || null;
         } catch (e) {}
       }
-      if (!currentFocusProjectId()) { toast('未确定当前项目，无法聚焦', true); return; }
-      S.recentOutFocus = !S.recentOutFocus;
+      var nextFocusId = currentFocusProjectId();
+      if (!nextFocusId) {
+        if (wasFocusOn) { S.recentOutFocus = false; resetRecentOutShown(); reconcileRecentOutSel(); render(); }
+        toast('未确定当前项目，无法聚焦', true);
+        return;
+      }
+      if (wasFocusOn && prevFocusId && nextFocusId !== prevFocusId) {
+        // 已在聚焦态但当前打开工程已切到别的项目：跟随切到新项目，而不是误关聚焦
+        resetRecentOutShown();
+        reconcileRecentOutSel();
+        S.focusKey = 'recent-out-focus-current';
+        render();
+        return;
+      }
+      S.recentOutFocus = !wasFocusOn;
       resetRecentOutShown();
       reconcileRecentOutSel();
       S.focusKey = 'recent-out-focus-current';
@@ -5627,7 +5673,19 @@ document.addEventListener('click', async function(e){
       return;
     }
     if (a === 'show-in-folder') {
-      var sfr = await window.api.showInFolder(act.dataset.path);
+      var sfr;
+      if (act.dataset.outFolder === '1' && window.api && typeof window.api.openOutputFolder === 'function') {
+        sfr = await window.api.openOutputFolder({
+          projectPath: act.dataset.projectPath || '',
+          fullPath: act.dataset.path || '',
+          relPath: act.dataset.relPath || '',
+          kind: act.dataset.kind || 'file',
+          first: act.dataset.first || '',
+          prefix: act.dataset.prefix || ''
+        });
+      } else {
+        sfr = await window.api.showInFolder(act.dataset.path);
+      }
       if (!sfr || !sfr.ok) toast('定位失败：' + ((sfr && sfr.error) || '未知错误'), true);
       return;
     }
@@ -8316,6 +8374,7 @@ if (window.api && typeof window.api.onRecentOutputsUpdated === 'function') {
 window.addEventListener('focus', function(){
   if (S.state) {
     scheduleExternalNotesRefresh();
+    refreshFocusProjectFromMain().catch(function(){});
     syncRecentOutputsWatch();
     if (S.page === 'recent' && S.recentView === 'outputs') loadRecentOutputs(false);
   }
@@ -8324,6 +8383,7 @@ document.addEventListener('visibilitychange', function(){
   syncRecentOutputsWatch();
   if (!document.hidden && S.state) {
     scheduleExternalNotesRefresh();
+    refreshFocusProjectFromMain().catch(function(){});
     if (S.page === 'recent' && S.recentView === 'outputs') loadRecentOutputs(false);
   }
 });

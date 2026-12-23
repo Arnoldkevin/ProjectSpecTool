@@ -2644,6 +2644,148 @@ function testAeUnsavedSwitchProjectIdentity() {
 }
 
 // ============================================================================
+// Test: RC39 P2-1 无打开工程时心跳稳态不再重复 refreshState，恢复工程后刷新一次并上报
+// ============================================================================
+function testAeNoProjectHeartbeatStable() {
+    const env = makeEnv('ae_no_project_heartbeat');
+    useV3Config(env);
+    const srcDir = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const aepA = writeBytes(path.join(srcDir, 'KHXM_AE_无工程稳态_V01_张三.aep'));
+    const ctx = createAeContext(env, aepA, '原场景');
+    const ui = ctx.ui;
+    const statusPath = path.join(env.appdata, '项目规范助手', 'current_engineering_ae.json');
+    const norm = function (p) { return String(p || '').replace(/\\/g, '/').toLowerCase(); };
+    let refreshCalls = 0;
+    const origRemoveAll = ui.ddProj.removeAll;
+    ui.ddProj.removeAll = function () {
+        refreshCalls += 1;
+        return origRemoveAll.call(this);
+    };
+
+    // 进入无工程状态：第一次 tick 允许一次切换刷新（清状态/重置身份）
+    ctx.app.project = null;
+    ctx.timeOffsetMs += 2000;
+    refreshCalls = 0;
+    runPendingTick(ctx);
+    const transitionRefreshes = refreshCalls;
+    check(!fs.existsSync(statusPath), 'no-project: 无打开工程清除状态文件');
+    check(transitionRefreshes <= 1, 'no-project: 进入无工程最多一次切换刷新: ' + transitionRefreshes);
+
+    // 稳态：连续 5 次心跳不得再整面板刷新，状态文件保持不存在
+    refreshCalls = 0;
+    for (let i = 0; i < 5; i++) {
+        ctx.timeOffsetMs += 2000;
+        runPendingTick(ctx);
+        if (fs.existsSync(statusPath)) {
+            check(false, 'no-project: 稳态心跳不应重新写状态文件 (tick ' + i + ')');
+        }
+    }
+    check(refreshCalls === 0, 'no-project: 连续 5 次心跳 refreshState 次数为 0: ' + refreshCalls);
+
+    // 恢复打开一个已保存工程：切回有工程应刷新一次并正确上报文件/docId；之后稳态不再刷新
+    const p2 = makeProject(ctx);
+    p2.file = new FakeFile(aepA);
+    p2.activeItem = new FakeCompItem('原场景', 1920, 1080);
+    ctx.app.project = p2;
+    ctx.timeOffsetMs += 2000;
+    refreshCalls = 0;
+    runPendingTick(ctx);
+    check(refreshCalls === 1, 'no-project: 恢复工程后刷新一次: ' + refreshCalls);
+    check(fs.existsSync(statusPath), 'no-project: 恢复工程后重新上报状态文件');
+    let st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+    const recoveredDocId = st.docId;
+    check(st.unsaved === false && norm(st.filePath) === norm(aepA) && norm(st.projectPath) === norm(env.proj) &&
+        typeof recoveredDocId === 'string' && recoveredDocId.length > 0,
+        'no-project: 恢复工程后状态文件包含 filePath/projectPath/docId: ' + JSON.stringify(st));
+    refreshCalls = 0;
+    for (let j = 0; j < 3; j++) {
+        ctx.timeOffsetMs += 2000;
+        runPendingTick(ctx);
+    }
+    check(refreshCalls === 0, 'no-project: 恢复工程后稳态心跳不再刷新: ' + refreshCalls);
+    st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+    check(st.docId === recoveredDocId && norm(st.filePath) === norm(aepA), 'no-project: 恢复后稳态心跳保持同一 docId: ' + JSON.stringify(st));
+
+    ctx.root.onClose();
+    check(!fs.existsSync(statusPath), 'no-project: 面板关闭清理状态文件');
+}
+
+// ============================================================================
+// Test: RC39 P2-2 未保存工程 A -> 未保存工程 B：备注草稿/星标/手工模块/渲染名不串到新工程
+// ============================================================================
+function testAeUnsavedSwitchDraftIsolation() {
+    const env = makeEnv('ae_unsaved_draft_isolation');
+    useV3Config(env);
+    const ctx = createAeContext(env, null, '未保存A合成');
+    const ui = ctx.ui;
+    const statusPath = path.join(env.appdata, '项目规范助手', 'current_engineering_ae.json');
+    const replaceUnsaved = function (name, compName) {
+        const p = makeProject(ctx);
+        p.file = null;
+        p.name = name;
+        p.activeItem = new FakeCompItem(compName, 1920, 1080);
+        ctx.app.project = p;
+        return p;
+    };
+    const norm = function (p) { return String(p || '').replace(/\\/g, '/').toLowerCase(); };
+
+    let st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+    const docA = st.docId;
+    check(st.unsaved === true && ui.etRenderName.text === '未保存A合成', 'unsaved-draft: A 初始渲染名跟随当前合成: ' + ui.etRenderName.text);
+
+    // A 中：未保存当前工程备注草稿、星标草稿、手工工程名（渲染名保持自动跟随）
+    ui.etCurNote.text = 'DRAFT_A_SECRET';
+    ui.ddCurStar.selection = 2; // ☆重点
+    setEdit(ui.etModule, '手工模块A');
+    setEdit(ui.etCurNote, 'DRAFT_A_SECRET');
+
+    // 切到未保存工程 B（app.project 新对象、file 仍为 null）：tick 自动识别切换并清除 A 的草稿与手填名
+    replaceUnsaved('未保存B工程', '未保存B合成');
+    ctx.timeOffsetMs += 2000;
+    runPendingTick(ctx);
+    st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+    const docB = st.docId;
+    check(st.unsaved === true && st.title === '未保存B工程' && docB && docB !== docA,
+        'unsaved-draft: 未保存 A -> B 重新生成 docId: ' + JSON.stringify({ docA: docA, docB: docB, st: st }));
+    check(ui.etCurNote.text === '' && ui.ddCurStar.selection && ui.ddCurStar.selection.index === 0,
+        'unsaved-draft: 切到未保存 B 后 A 的未保存备注草稿/星标被清除: ' + JSON.stringify({ note: ui.etCurNote.text, star: ui.ddCurStar.selection }));
+    check(ui.etModule.text === '主合成', 'unsaved-draft: 切到未保存 B 后手工模块名重置为主合成: ' + ui.etModule.text);
+    check(ui.etRenderName.text === '未保存B合成', 'unsaved-draft: 切到未保存 B 后按新工程 activeItem 重新抓取渲染名: ' + ui.etRenderName.text);
+    check(feedbackText(ctx).indexOf('【已保存工程') !== 0, 'unsaved-draft: 切换后不保留 A 的保存反馈: ' + feedbackText(ctx));
+
+    // B 中再次输入草稿并手工改渲染名（关闭自动跟随），切到未保存 C：草稿/手工渲染名都不得带入 C
+    ui.etCurNote.text = 'DRAFT_B_SECRET';
+    ui.ddCurStar.selection = 3; // 测试
+    setEdit(ui.etModule, '手工模块B');
+    setEdit(ui.etRenderName, '手工渲染B');
+    replaceUnsaved('未保存C工程', '未保存C合成');
+    ctx.timeOffsetMs += 2000;
+    runPendingTick(ctx);
+    const docC = JSON.parse(fs.readFileSync(statusPath, 'utf8')).docId;
+    check(docC && docC !== docB, 'unsaved-draft: 未保存 B -> C 再次重新生成 docId: ' + docC);
+    check(ui.etCurNote.text === '' && ui.ddCurStar.selection && ui.ddCurStar.selection.index === 0,
+        'unsaved-draft: B -> C 后 B 的草稿/星标不残留: ' + JSON.stringify({ note: ui.etCurNote.text, star: ui.ddCurStar.selection }));
+    check(ui.etModule.text === '主合成' && ui.etRenderName.text !== '手工渲染B',
+        'unsaved-draft: B -> C 后手工模块/渲染名不串到 C: ' + JSON.stringify({ mod: ui.etModule.text, render: ui.etRenderName.text }));
+
+    // 在 C 保存：写入的工程/备注/台账不得包含上一工程的 DRAFT_A_SECRET / DRAFT_B_SECRET
+    ctx.onDialog = saveDialogHandler({ newName: '未保存C合成' });
+    ui.btnSaveMajor.onClick();
+    st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+    check(st.unsaved === false && st.filePath && fs.existsSync(st.filePath), 'unsaved-draft: C 保存成功: ' + JSON.stringify(st));
+    const notesC = readNotesItems(env.proj);
+    const ledgerC = ledgerOf(env.proj);
+    check(notesC.raw.indexOf('DRAFT_A_SECRET') === -1 && notesC.raw.indexOf('DRAFT_B_SECRET') === -1,
+        'unsaved-draft: C 保存后项目笔记不包含上一工程草稿: ' + notesC.raw);
+    check(ledgerC.raw.indexOf('DRAFT_A_SECRET') === -1 && ledgerC.raw.indexOf('DRAFT_B_SECRET') === -1,
+        'unsaved-draft: C 保存后台账不包含上一工程草稿');
+    check(norm(st.filePath).indexOf(norm(env.proj) + '/') === 0, 'unsaved-draft: C 保存文件位于当前项目: ' + st.filePath);
+
+    ctx.root.onClose();
+    check(!fs.existsSync(statusPath), 'unsaved-draft: 面板关闭清理状态文件');
+}
+
+// ============================================================================
 // Native render queue (Ctrl+M) auto-link
 // ============================================================================
 function makeNativeOutputModule(filePath) {
@@ -3143,6 +3285,8 @@ const TESTS = [
     ['ae save/render dialog hardening + busy/cancel/throw feedback', testAeSaveDialogHardeningAndBusyFeedback],
     ['ae unsaved new project status + docId + project switch', testAeUnsavedNewProjectStatus],
     ['ae unsaved switch project identity follows app.project reference', testAeUnsavedSwitchProjectIdentity],
+    ['ae no-project heartbeat stable + recovery refresh once', testAeNoProjectHeartbeatStable],
+    ['ae unsaved A -> unsaved B draft/field isolation', testAeUnsavedSwitchDraftIsolation],
     ['ae native render queue single/multi-module + dedupe across polls/restart', testAeNativeRenderQueueSingleMultiModuleAndDedupe],
     ['ae native render queue sequence template + missing + fresh old skip', testAeNativeRenderQueueSequenceTemplateAndMissing],
     ['ae native render queue stopped/failed + exception isolation', testAeNativeRenderQueueStoppedAndExceptionIsolation],

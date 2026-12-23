@@ -8,6 +8,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('qnApi', {
   getState: () => ipcRenderer.invoke('quicknote:getState'),
   onState: (cb) => { ipcRenderer.on('quicknote:state', (_e, val) => { if (typeof cb === 'function') cb(val); }); },
+  onAllEngineeringUpdated: (cb) => { ipcRenderer.on('quicknote:allEngineeringUpdated', (_e, val) => { if (typeof cb === 'function') cb(val); }); },
   togglePanel: () => ipcRenderer.invoke('quicknote:togglePanel'),
   openPanel: () => ipcRenderer.invoke('quicknote:openPanel'),
   closePanel: () => ipcRenderer.invoke('quicknote:closePanel'),

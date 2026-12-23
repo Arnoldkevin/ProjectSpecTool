@@ -121,6 +121,10 @@
   var allQuickRows = null;
   var allQuickLoading = false;
   var allQuickError = '';
+  /* RC39 复核 P2-4：全部项目缓存状态（主进程 5s 缓存 + 后台刷新推送） */
+  var allQuickMeta = { cached: false, stale: false, scanning: false, scanId: 0, scannedAt: 0 };
+  var allQuickReloadPending = false;
+  var allQuickSeq = 0;
   var targetTouched = false;
   var composing = false;
   var lastCompositionEndAt = 0;
@@ -808,7 +812,9 @@
     if (scopeProj) {
       if (openScopeAll) {
         var projCount = (state && state.projects) ? state.projects.length : 0;
-        scopeProj.textContent = allQuickLoading ? '正在读取全部项目…' : ('全部项目 · ' + projCount + ' 个 · ' + all.length + ' 个工程');
+        var scopeTxt = allQuickLoading ? '正在读取全部项目…' : ('全部项目 · ' + projCount + ' 个 · ' + all.length + ' 个工程');
+        if (!allQuickLoading && (allQuickMeta.stale || allQuickMeta.scanning)) scopeTxt += ' · 后台刷新中…';
+        scopeProj.textContent = scopeTxt;
       } else {
         scopeProj.textContent = canFocus ? ((active.id ? active.id + ' · ' : '') + (active.name || '')) : '未聚焦项目';
       }
@@ -864,31 +870,56 @@
       renderQuickOpen();
       return;
     }
-    if (allQuickLoading) return;
+    if (allQuickLoading) {
+      if (force) allQuickReloadPending = true;
+      return;
+    }
     allQuickLoading = true;
     allQuickError = '';
     renderQuickOpen();
+    var seq = ++allQuickSeq;
     try {
       var r = await qn.getAllEngineering({ force: !!force });
+      if (seq !== allQuickSeq) return;
       if (r && r.ok) {
         allQuickRows = Array.isArray(r.rows) ? r.rows : [];
         allQuickError = '';
+        allQuickMeta = {
+          cached: !!r.cached,
+          stale: !!r.stale,
+          scanning: !!r.scanning,
+          scanId: Number(r.scanId) || 0,
+          scannedAt: Number(r.scannedAt) || 0
+        };
       } else {
         allQuickRows = allQuickRows || [];
         allQuickError = (r && r.error) || '读取全部项目工程失败';
       }
     } catch (e) {
+      if (seq !== allQuickSeq) return;
       allQuickRows = allQuickRows || [];
       allQuickError = String(e && e.message || e);
     }
+    if (seq !== allQuickSeq) return;
     allQuickLoading = false;
     if (state) renderQuickOpen();
+    /* 加载期间收到后台扫描完成推送：结束后自动再取一次最新缓存（命中缓存，不会重复扫描） */
+    if (allQuickReloadPending) {
+      allQuickReloadPending = false;
+      if (openScopeAll) loadAllQuickRows(false);
+    }
+  }
+  function handleAllEngineeringUpdated() {
+    if (!state || !openScopeAll) return;
+    if (allQuickLoading) { allQuickReloadPending = true; return; }
+    loadAllQuickRows(false);
   }
   async function setOpenScope(all) {
     openScopeAll = !!all;
     if (OPEN_SCROLL) OPEN_SCROLL.scrollTop = 0;
     if (openScopeAll) {
-      await loadAllQuickRows(true);
+      // 进入「全部项目」默认走主进程缓存；仅首次 / 缓存过期后台刷新 / 手动强制才真正扫描
+      await loadAllQuickRows(false);
     }
     if (state) renderQuickOpen();
   }
@@ -1726,6 +1757,11 @@
   /* 启动 */
   try { qn.onState(function (s) { applyState(s); }); } catch (e) {}
   try {
+    if (qn && typeof qn.onAllEngineeringUpdated === 'function') {
+      qn.onAllEngineeringUpdated(function () { handleAllEngineeringUpdated(); });
+    }
+  } catch (e) {}
+  try {
     qn.getState().then(function (s) { applyState(s); }).catch(function () {});
   } catch (e) {}
   setTimeout(loadSoftwareIcons, 60);
@@ -1967,6 +2003,10 @@
         loading: allQuickLoading,
         error: allQuickError || '',
         allRowsCount: allQuickRows ? allQuickRows.length : 0,
+        cached: !!allQuickMeta.cached,
+        stale: !!allQuickMeta.stale,
+        scanning: !!allQuickMeta.scanning,
+        scanId: Number(allQuickMeta.scanId) || 0,
         contentProject: cp ? { id: cp.id || '', name: cp.name || '', path: cp.path || '' } : null,
         focusBtn: f ? {
           exists: true,

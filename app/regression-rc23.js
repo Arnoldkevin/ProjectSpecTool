@@ -2325,6 +2325,55 @@ async function runRegression(ctx) {
         '序列检查器来源区块：名称/路径/自动关联/Cinema 4D · CG 渲染/可打开工程', insCg && JSON.stringify({ n: insCg.sourceName, p: insCg.sourcePath, m: insCg.sourceMode, h: insCg.sourceHost, d: insCg.openSourceDisabled }));
       check(!!insCg && insCg.statusValue === 'in_progress' && insCg.statusOptions.join('|') === ':未标记|in_progress:进行中|final:定稿|delivered:已交付' && insCg.noteLedgerId === ids.sCg1Id,
         '检查器状态下拉 4 项且当前为进行中；备注框带 ledgerId', insCg && JSON.stringify({ v: insCg.statusValue, o: insCg.statusOptions }));
+
+      /* RC39 复核 P2-3：项目详情「产出」列表 / 检查器的序列行「在文件夹中显示」选中首帧而非序列目录；首帧缺失回退打开序列目录 */
+      const sCgDirFull = fullIn(p101, rels.cgDir);
+      const sCgFirstFull = path.join(sCgDirFull, rels.cgPrefix + '0001.png');
+      const p23ClickSel = sel => js('(function(){var b=document.querySelector(' + JSON.stringify(sel) + ');if(!b||b.disabled)return false;b.click();return true;})()');
+      const p23WaitHook = async () => {
+        let h = null;
+        for (let i = 0; i < 40; i++) { h = global.__pstProjectOutputLastOpened; if (h) break; await sleep(100); }
+        await sleep(160);
+        return h;
+      };
+      global.__pstProjectOutputLastOpened = null;
+      const p23InspClick = await p23ClickSel('.page-detail #inspector[aria-label="产出检查器"] [data-act="show-in-folder"]');
+      const p23InspHook = await p23WaitHook();
+      check(p23InspClick === true && !!p23InspHook && p23InspHook.type === 'outputFolder' &&
+        path.resolve(p23InspHook.path) === path.resolve(sCgDirFull) &&
+        path.resolve(p23InspHook.fullPath) === path.resolve(sCgDirFull) &&
+        path.resolve(p23InspHook.selectedPath) === path.resolve(sCgFirstFull) &&
+        p23InspHook.via === 'showItemInFolder' && p23InspHook.kind === 'sequence' &&
+        path.resolve(p23InspHook.projectPath) === path.resolve(p101),
+        'P2-3 项目详情产出检查器序列行「在文件夹中显示」：真实点击经统一校验接口选中首帧（showItemInFolder）而非序列目录',
+        JSON.stringify({ click: p23InspClick, hook: p23InspHook, expectFirst: sCgFirstFull }));
+      global.__pstProjectOutputLastOpened = null;
+      const p23RowClick = await p23ClickSel('.page-detail .orow[data-key="ledger:' + ids.sCg1Id + '"] [data-act="show-in-folder"]');
+      const p23RowHook = await p23WaitHook();
+      check(p23RowClick === true && !!p23RowHook && p23RowHook.type === 'outputFolder' &&
+        path.resolve(p23RowHook.path) === path.resolve(sCgDirFull) &&
+        path.resolve(p23RowHook.selectedPath) === path.resolve(sCgFirstFull) &&
+        p23RowHook.via === 'showItemInFolder',
+        'P2-3 项目详情产出列表序列行「在文件夹中显示」：真实点击选中首帧',
+        JSON.stringify({ click: p23RowClick, hook: p23RowHook }));
+      const p23AutoFirst = await apiCall('window.api.openOutputFolder(' + JSON.stringify({ projectPath: p101, fullPath: sCgDirFull, relPath: rels.cgDir, kind: 'sequence', first: '', prefix: rels.cgPrefix }) + ')');
+      check(!!p23AutoFirst && p23AutoFirst.ok === true && p23AutoFirst.suppressed === true &&
+        p23AutoFirst.via === 'showItemInFolder' && path.resolve(p23AutoFirst.selectedPath || '') === path.resolve(sCgFirstFull) &&
+        path.resolve(p23AutoFirst.dir || '') === path.resolve(sCgDirFull),
+        'P3-5 序列未显式提供首帧时按目录扫描推断首帧并选中',
+        JSON.stringify(p23AutoFirst));
+      global.__pstProjectOutputLastOpened = null;
+      const p23Fallback = await apiCall('window.api.openOutputFolder(' + JSON.stringify({ projectPath: p101, fullPath: sCgDirFull, relPath: rels.cgDir, kind: 'sequence', first: '', prefix: '不存在的帧前缀_' }) + ')');
+      const p23FallbackHook = global.__pstProjectOutputLastOpened;
+      check(!!p23Fallback && p23Fallback.ok === true && p23Fallback.suppressed === true &&
+        p23Fallback.via === 'openPath' && (p23Fallback.selectedPath || '') === '' &&
+        path.resolve(p23Fallback.dir || '') === path.resolve(sCgDirFull) &&
+        !!p23FallbackHook && p23FallbackHook.type === 'outputFolder' &&
+        path.resolve(p23FallbackHook.path) === path.resolve(sCgDirFull) &&
+        (p23FallbackHook.selectedPath || '') === '' && p23FallbackHook.via === 'openPath',
+        'P2-3 序列首帧缺失（无法推断）回退打开序列目录本身（不选中父目录/不报错）',
+        JSON.stringify({ res: p23Fallback, hook: p23FallbackHook }));
+      global.__pstProjectOutputLastOpened = null;
       await shot('ledger-seq-inspector.png');
 
       check(await clickRow(fullIn(p101, rels.draftRel)), '选中未关联草稿行');
@@ -3430,6 +3479,39 @@ async function runRegression(ctx) {
         '单击最近产出行：不跳转项目，行高亮选中并打开右侧产出详情（标题/类型/所属项目/路径/存在性/操作齐全，含「在项目中查看」）',
         JSON.stringify({ sel: s4SelState.selKey, aria: s4SelState.aria, page: s4SelState.page, insp: s4SelState.insp && { title: s4SelState.insp.title, proj: s4SelState.insp.projId, kv: s4SelState.insp.kv, acts: s4SelState.insp.acts, sections: s4SelState.insp.sections } }));
 
+      /* RC39 复核 P1-1：右侧详情「打开产出 / 在文件夹中显示」按钮不在 .recent-out-row 内，真实点击也要能按 data-out-key 找到行并调起 IPC */
+      const s4InspClick = act => js('(function(){var b=document.querySelector(".page[data-page=\\"recent\\"] #inspector[data-insp-kind=\\"recent-output\\"] [data-act=\\"' + act + '\\"]");if(!b||b.disabled)return false;b.click();return true;})()');
+      const s4WaitRecentHook = async () => {
+        let h = null;
+        for (let i = 0; i < 40; i++) { h = global.__pstRecentOutputLastOpened; if (h) break; await sleep(100); }
+        await sleep(160);
+        return h;
+      };
+      await s4ClearToast();
+      global.__pstRecentOutputLastOpened = null;
+      const s4InspOpenClick = await s4InspClick('open-recent-output');
+      const s4InspOpenHook = await s4WaitRecentHook();
+      const s4InspOpenToast = await s4ToastNow();
+      check(s4InspOpenClick === true && !!s4InspOpenHook && s4InspOpenHook.type === 'output' &&
+        path.resolve(s4InspOpenHook.path) === path.resolve(s4BrandInfo.fullPath) &&
+        path.resolve(s4InspOpenHook.fullPath) === path.resolve(s4BrandInfo.fullPath) &&
+        path.resolve(s4InspOpenHook.projectPath) === path.resolve(p102) &&
+        s4InspOpenHook.kind === 'file' && !s4InspOpenToast,
+        'P1-1 最近产出详情「打开产出」真实点击：按 data-out-key 找到选中行并调用 app:openRecentOutput（无「找不到该产出行」提示）',
+        JSON.stringify({ click: s4InspOpenClick, hook: s4InspOpenHook, toast: s4InspOpenToast, full: s4BrandInfo.fullPath }));
+      await s4ClearToast();
+      global.__pstRecentOutputLastOpened = null;
+      const s4InspFolderClick = await s4InspClick('open-recent-output-folder');
+      const s4InspFolderHook = await s4WaitRecentHook();
+      const s4InspFolderToast = await s4ToastNow();
+      check(s4InspFolderClick === true && !!s4InspFolderHook && s4InspFolderHook.type === 'outputFolder' &&
+        path.resolve(s4InspFolderHook.path) === path.resolve(path.dirname(s4BrandInfo.fullPath)) &&
+        path.resolve(s4InspFolderHook.selectedPath || '') === path.resolve(s4BrandInfo.fullPath) &&
+        s4InspFolderHook.via === 'showItemInFolder' &&
+        path.resolve(s4InspFolderHook.projectPath) === path.resolve(p102) && !s4InspFolderToast,
+        'P1-1 最近产出详情「在文件夹中显示」真实点击：按 data-out-key 找到选中行并经主进程 showItemInFolder 选中文件（无失败提示）',
+        JSON.stringify({ click: s4InspFolderClick, hook: s4InspFolderHook, toast: s4InspFolderToast }));
+
       const s4JumpClick = await js('(function(){var insp=document.querySelector(".page[data-page=\\"recent\\"] #inspector[data-insp-kind=\\"recent-output\\"]");if(!insp)return false;var b=insp.querySelector("[data-act=\\"jump-recent-output\\"]");if(!b||b.disabled)return false;b.click();return true;})()');
       const s4JumpOk = await waitJs('window.__pst.pageName()==="detail" && window.__pst.detailPathValue()===' + JSON.stringify(p102) + ' && window.__pst.outputSelectedKey()===' + JSON.stringify(s4BrandInfo.outputKey) + ' && !!window.__pst.outputInspectorInfo() && window.__pst.outputInspectorInfo().title==="品牌片头_1220.mp4"', 12000);
       const s4JumpState = await js('(function(){var tab=document.querySelector(".page-detail .secbar [data-dv=\\"out\\"]");var row=document.querySelector(".page-detail .orow[aria-selected=\\"true\\"]");return {tab:tab?tab.getAttribute("aria-selected"):"",rowSel:row?row.dataset.key:"",outRows:document.querySelectorAll(".page-detail .orow").length,detail:window.__pst.detailPathValue(),insp:window.__pst.outputInspectorInfo()?window.__pst.outputInspectorInfo().title:""};})()');
@@ -3680,6 +3762,131 @@ async function runRegression(ctx) {
         s4GfpAfterOff.focusId === 'P101' && s4GfpAfterOff.focusActive === false && s4GfpAfterOff.visible === s4GfpAfterOff.count,
         'G 当前项目判定与悬浮球一致：聚焦打开 P102 AE 工程时优先按所属项目 P102 聚焦（激活项目仍为 P101），上报清除后回退激活项目 P101',
         JSON.stringify({ fp: s4GfpInfo, state: s4GfpState, focus: s4GfpFocus, after: s4GfpAfterOff }));
+
+      /* P3-1：已开启「聚焦当前项目」时悬浮球/AE 切换了打开工程，再点按钮应重新拉取最新聚焦项目并切到新项目（而不是关掉聚焦）；
+         窗口重新获得焦点 / 可见时也自动刷新聚焦项目 */
+      let s4GP31On = null, s4GP31StaleBefore = null, s4GP31AfterClick = null, s4GP31AfterFocus = null, s4GP31AfterVis = null, s4GP31VisSkipped = null;
+      const s4GP31PrevActive = await js('window.__pst.stateActive()');
+      const s4GP31P101Ae = fullIn(p101, rels.aeRel);
+      try {
+        await apiCall('window.api.setActiveProject(' + JSON.stringify(p101) + ')');
+        await js('window.__pst.reloadState()');
+        await sleep(260);
+        await apply({ page: 'recent', recentView: 'outputs', query: '' });
+        await waitJs('window.__pst.recentOutputsInfo().rows.length > 0', 6000);
+        const s4GP31Init = await js('window.__pst.recentOutputsInfo()');
+        if (s4GP31Init.focusActive || s4GP31Init.focusToggle) {
+          await click('[data-act="recent-out-focus-current"]');
+          await sleep(300);
+        }
+        await click('[data-act="recent-out-focus-current"]');
+        await waitJs('window.__pst.recentOutputsInfo().focusActive === true && window.__pst.recentOutputsInfo().focusId === "P101"', 3000);
+        await sleep(160);
+        const onInfo = await js('window.__pst.recentOutputsInfo()');
+        const onDom = await js('window.__pst.recentOutputsDom()');
+        s4GP31On = { focusId: onInfo.focusId, focusActive: onInfo.focusActive, toggle: onDom.focus, visible: onInfo.visibleCount };
+
+        /* 模拟悬浮球/AE 切到 P102 工程：主进程 focusProject 变为 P102，但渲染层尚未 reloadState（信息过期） */
+        fs.mkdirSync(s4GStatusDir, { recursive: true });
+        fs.writeFileSync(s4GStatusFile, JSON.stringify({ host: 'ae', filePath: s4GP102Ae, updatedAt: new Date().toISOString(), updatedAtMs: Date.now() }, null, 2) + '\n', 'utf8');
+        for (let i = 0; i < 50; i++) {
+          const fp = await apiCall('window.api.getFocusProject()');
+          if (fp && fp.ok && fp.focusProject && fp.focusProject.id === 'P102') break;
+          await sleep(150);
+        }
+        const staleInfo = await js('window.__pst.recentOutputsInfo()');
+        s4GP31StaleBefore = { focusId: staleInfo.focusId, focusActive: staleInfo.focusActive };
+
+        /* 点击已按下的聚焦按钮：应重新拉取主进程最新 focusProject 并切到 P102，仍保持聚焦开启 */
+        const p31Clicked = await click('[data-act="recent-out-focus-current"]');
+        await waitJs('window.__pst.recentOutputsInfo().focusId === "P102" && window.__pst.recentOutputsInfo().focusActive === true', 3000);
+        await sleep(200);
+        const clickInfo = await js('window.__pst.recentOutputsInfo()');
+        const clickDom = await js('window.__pst.recentOutputsDom()');
+        const clickExpect = clickInfo.rows.filter(r => r.projId === 'P102').length;
+        s4GP31AfterClick = {
+          clicked: p31Clicked, focusId: clickInfo.focusId, focusActive: clickInfo.focusActive, focusToggle: clickInfo.focusToggle,
+          visible: clickInfo.visibleCount, expects: clickExpect, domRows: clickDom.rowCount,
+          allP102: (clickDom.rows || []).length > 0 && (clickDom.rows || []).every(r => r.proj === 'P102'),
+          toggle: clickDom.focus
+        };
+
+        /* 窗口重新获得焦点：主进程 focusProject 变回 P101，dispatch focus 后渲染层自动刷新，无需 reloadState */
+        fs.writeFileSync(s4GStatusFile, JSON.stringify({ host: 'ae', filePath: s4GP31P101Ae, updatedAt: new Date().toISOString(), updatedAtMs: Date.now() }, null, 2) + '\n', 'utf8');
+        for (let i = 0; i < 50; i++) {
+          const fp = await apiCall('window.api.getFocusProject()');
+          if (fp && fp.ok && fp.focusProject && fp.focusProject.id === 'P101') break;
+          await sleep(150);
+        }
+        const staleFocusInfo = await js('window.__pst.recentOutputsInfo()');
+        await js('window.dispatchEvent(new Event("focus"))');
+        await waitJs('window.__pst.recentOutputsInfo().focusId === "P101" && window.__pst.recentOutputsInfo().focusActive === true', 3000);
+        await sleep(200);
+        const focusInfo = await js('window.__pst.recentOutputsInfo()');
+        const focusDom = await js('window.__pst.recentOutputsDom()');
+        s4GP31AfterFocus = {
+          staleFocusIdBefore: staleFocusInfo.focusId, focusId: focusInfo.focusId, focusActive: focusInfo.focusActive, focusToggle: focusInfo.focusToggle,
+          visible: focusInfo.visibleCount, domRows: focusDom.rowCount,
+          allP101: (focusDom.rows || []).length > 0 && (focusDom.rows || []).every(r => r.proj === 'P101'),
+          toggle: focusDom.focus
+        };
+
+        /* 可见性变化：主进程 focusProject 切到 P102，visibilitychange（文档可见时）同样自动刷新 */
+        fs.writeFileSync(s4GStatusFile, JSON.stringify({ host: 'ae', filePath: s4GP102Ae, updatedAt: new Date().toISOString(), updatedAtMs: Date.now() }, null, 2) + '\n', 'utf8');
+        for (let i = 0; i < 50; i++) {
+          const fp = await apiCall('window.api.getFocusProject()');
+          if (fp && fp.ok && fp.focusProject && fp.focusProject.id === 'P102') break;
+          await sleep(150);
+        }
+        const visHidden = await js('document.hidden === true');
+        if (visHidden) {
+          s4GP31VisSkipped = 'document.hidden=true（跳过可见性事件派发）';
+        } else {
+          await js('document.dispatchEvent(new Event("visibilitychange"))');
+          await waitJs('window.__pst.recentOutputsInfo().focusId === "P102" && window.__pst.recentOutputsInfo().focusActive === true', 3000);
+          await sleep(200);
+          const visInfo = await js('window.__pst.recentOutputsInfo()');
+          const visDom = await js('window.__pst.recentOutputsDom()');
+          s4GP31AfterVis = {
+            focusId: visInfo.focusId, focusActive: visInfo.focusActive, visible: visInfo.visibleCount,
+            allP102: (visDom.rows || []).length > 0 && (visDom.rows || []).every(r => r.proj === 'P102'), toggle: visDom.focus
+          };
+        }
+      } catch (e) {
+        s4GP31AfterClick = s4GP31AfterClick || { error: String(e && (e.stack || e)) };
+      } finally {
+        try { fs.unlinkSync(s4GStatusFile); } catch (e) {}
+      }
+      for (let i = 0; i < 50; i++) {
+        const fp = await apiCall('window.api.getFocusProject()');
+        if (!fp || !fp.focusProject) break;
+        await sleep(150);
+      }
+      await js('window.__pst.reloadState()');
+      await sleep(280);
+      const s4GP31After = await js('window.__pst.recentOutputsInfo()');
+      if (s4GP31After.focusActive || s4GP31After.focusToggle) { await click('[data-act="recent-out-focus-current"]'); await sleep(280); }
+      if (s4GP31PrevActive && s4GP31PrevActive.path) {
+        await apiCall('window.api.setActiveProject(' + JSON.stringify(s4GP31PrevActive.path) + ')');
+        await js('window.__pst.reloadState()');
+        await sleep(280);
+      }
+      check(!!s4GP31On && s4GP31On.focusActive === true && s4GP31On.focusId === 'P101' && s4GP31On.toggle && s4GP31On.toggle.pressed === true &&
+        !!s4GP31AfterClick && s4GP31AfterClick.clicked === true && s4GP31AfterClick.focusActive === true && s4GP31AfterClick.focusToggle === true &&
+        s4GP31AfterClick.focusId === 'P102' && s4GP31AfterClick.visible > 0 && s4GP31AfterClick.visible === s4GP31AfterClick.expects &&
+        s4GP31AfterClick.domRows === s4GP31AfterClick.visible && s4GP31AfterClick.allP102 === true &&
+        s4GP31AfterClick.toggle && s4GP31AfterClick.toggle.pressed === true && s4GP31AfterClick.toggle.proj === 'P102',
+        'P3-1 聚焦已开启时再点按钮：重新拉取最新聚焦项目并由 P101 切到 P102（仍保持聚焦开启，不误关闭）',
+        JSON.stringify({ on: s4GP31On, stale: s4GP31StaleBefore, after: s4GP31AfterClick }));
+      check(!!s4GP31AfterFocus && s4GP31AfterFocus.focusActive === true && s4GP31AfterFocus.focusToggle === true &&
+        s4GP31AfterFocus.focusId === 'P101' && s4GP31AfterFocus.visible > 0 && s4GP31AfterFocus.domRows === s4GP31AfterFocus.visible &&
+        s4GP31AfterFocus.allP101 === true && s4GP31AfterFocus.toggle && s4GP31AfterFocus.toggle.proj === 'P101',
+        'P3-1 窗口获得焦点（focus 事件）：自动刷新聚焦项目 P102→P101 并重绘聚焦产出',
+        JSON.stringify(s4GP31AfterFocus));
+      check(s4GP31VisSkipped ? true : (!!s4GP31AfterVis && s4GP31AfterVis.focusActive === true && s4GP31AfterVis.focusId === 'P102' &&
+        s4GP31AfterVis.visible > 0 && s4GP31AfterVis.allP102 === true && s4GP31AfterVis.toggle && s4GP31AfterVis.toggle.proj === 'P102'),
+        'P3-1 页面可见性变化（visibilitychange）：自动刷新聚焦项目 P101→P102 并重绘聚焦产出',
+        JSON.stringify(s4GP31VisSkipped ? { skipped: s4GP31VisSkipped } : s4GP31AfterVis));
 
       /* G 空态：临时标准项目 P900 无产出，聚焦时显示「当前项目暂无产出」+「查看全部项目」，点击恢复全部 */
       const s4GOrigActive = await js('window.__pst.stateActive()');

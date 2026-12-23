@@ -1176,6 +1176,9 @@ async function runRegression(ctx) {
       const dpr = await qjs('window.devicePixelRatio');
       details.dpr = { switchValue: scaleRaw, expectedScale, dpr };
       check(Math.abs(Number(dpr) - expectedScale) < 0.02, '高 DPI 缩放实际生效（window.devicePixelRatio）', JSON.stringify({ expectedScale, dpr }));
+      const dbgDpiStatus = qn.getDebugState();
+      check(dbgDpiStatus.statusDir === path.resolve(statusDir), '状态监听目录指向临时 PST_QUICKNOTE_STATUS_DIR',
+        JSON.stringify({ got: dbgDpiStatus.statusDir, want: path.resolve(statusDir) }));
       await openPanelViaShortcut();
       // 切到超长名称项目验证高 DPI + 长文本不溢出
       const projects = await qjs('window.__qn.getState().projects.map(function(p){return {id:p.id,name:p.name,path:p.path};})');
@@ -4911,6 +4914,68 @@ async function runRegression(ctx) {
           const cToggleAll = await qjs('window.__qn.openScope()');
           check(cToggleAll.all === true && cToggleAll.focusBtn.pressed === false && cToggleAll.allBtn.pressed === true && cToggleAll.rowCount === cQuickAll.length,
             'C 聚焦态再点「聚焦当前项目」按钮：切到全部项目（按钮按下态切换）', JSON.stringify(cToggleAll));
+
+          /* C P2-4：全部项目缓存命中（聚焦↔全部反复切换不重复扫描）+ 异步分片扫描不阻塞主进程事件循环 */
+          const cStatsBeforeHit = Object.assign({}, global.__pstAllEngStats);
+          await qjs('document.getElementById("qn-open-focus-current").click(); true');
+          await sleep(220);
+          await qjs('document.getElementById("qn-open-focus-all").click(); true');
+          await waitFor(async () => { const s = await qjs('window.__qn.openScope()'); return !!(s && s.all === true && s.loading === false && s.allRowsCount > 0); }, 'C 缓存命中全部项目加载', 6000).catch(() => {});
+          await sleep(140);
+          const cCacheScope = await qjs('window.__qn.openScope()');
+          const cStatsAfterHit = Object.assign({}, global.__pstAllEngStats);
+          check(cStatsAfterHit.scans === cStatsBeforeHit.scans && cStatsAfterHit.scans === 1 &&
+            cCacheScope.all === true && cCacheScope.cached === true && cCacheScope.stale === false && cCacheScope.scanning === false &&
+            cStatsAfterHit.cacheHits > cStatsBeforeHit.cacheHits && cCacheScope.allRowsCount === cQuickAll.length,
+            'C P2-4 聚焦↔全部反复切换命中缓存：只扫描一次，返回缓存行不重复扫描',
+            JSON.stringify({ before: cStatsBeforeHit, after: cStatsAfterHit, scope: cCacheScope }));
+
+          // 大工程目录 + 600 个工程文件：force 触发一次异步分片全量扫描，期间主进程事件循环不被长时间阻塞
+          const cPerfDir = path.join(root, 'P299_20261223_性能_临时大工程');
+          const cPerfEngDir = path.join(cPerfDir, '03_AE合成工程', '01_主工程文件');
+          let cPerfLag = { samples: 0, maxLagMs: 0 };
+          let cPerfRes = null;
+          let cPerfElapsedMs = 0;
+          let cPerfStats = null;
+          try {
+            fs.mkdirSync(cPerfEngDir, { recursive: true });
+            fs.writeFileSync(path.join(cPerfDir, '.project_spec.json'), JSON.stringify({
+              projectId: 'P299', startDate: '20261223', clientName: '性能', projectName: '临时大工程',
+              projectType: '企业宣传片', resolution: '1080p', filePrefix: '性能', defaultAuthor: '凯文'
+            }, null, 2) + '\n', 'utf8');
+            for (let ci = 0; ci < 600; ci++) {
+              fs.writeFileSync(path.join(cPerfEngDir, '性能工程_' + String(ci).padStart(4, '0') + '_V01_凯文.aep'), 'perf-fixture\n');
+            }
+            const cStatsBeforePerf = Object.assign({}, global.__pstAllEngStats);
+            let cTimerLast = Date.now();
+            let cPerfSamples = 0;
+            let cPerfMaxLag = 0;
+            const cTimer = setInterval(() => {
+              const now = Date.now();
+              const lag = Math.max(0, now - cTimerLast - 5);
+              if (lag > cPerfMaxLag) cPerfMaxLag = lag;
+              cTimerLast = now;
+              cPerfSamples += 1;
+            }, 5);
+            const cPerfT0 = Date.now();
+            try {
+              cPerfRes = await qjs('window.qnApi.getAllEngineering({ force: true }).then(function (r) { return { ok: !!r.ok, cached: !!r.cached, stale: !!r.stale, rowsCount: r.rows ? r.rows.length : 0, scanMs: r.scanMs || 0, scanId: r.scanId || 0 }; })');
+            } finally {
+              cPerfElapsedMs = Date.now() - cPerfT0;
+              clearInterval(cTimer);
+            }
+            cPerfLag = { samples: cPerfSamples, maxLagMs: cPerfMaxLag };
+            cPerfStats = Object.assign({}, global.__pstAllEngStats);
+            check(!!cPerfRes && cPerfRes.ok === true && cPerfRes.cached === false && cPerfRes.rowsCount >= cQuickAll.length + 600 &&
+              cPerfStats.scans === cStatsBeforePerf.scans + 1 && cPerfStats.yields > cStatsBeforePerf.yields &&
+              cPerfStats.lastScanMs > 0 && cPerfLag.samples > 5 && cPerfLag.maxLagMs < 200,
+              'C P2-4 大工程目录（600 文件）全部项目扫描异步分片：结果完整且主进程事件循环最大卡顿 < 200ms',
+              JSON.stringify({ res: cPerfRes, elapsedMs: cPerfElapsedMs, statsBefore: cStatsBeforePerf, statsAfter: cPerfStats, lag: cPerfLag }));
+          } finally {
+            try { fs.rmSync(cPerfDir, { recursive: true, force: true }); } catch (e) {}
+          }
+          details.cAllPerf = { res: cPerfRes, elapsedMs: cPerfElapsedMs, lag: cPerfLag, stats: cPerfStats };
+
           await qjs('document.getElementById("qn-open-focus-current").click(); true');
           await sleep(220);
           const stCReal = await qstate();

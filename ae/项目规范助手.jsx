@@ -897,6 +897,8 @@
     var _qnStatusRefNullStreak = 0;
     var _qnStatusProjectProvider = null;
     var _qnDocCheck = null;
+    // 面板当前已同步的文档切换键（模块级：无工程心跳稳定为 "none"，避免每次 2 秒 tick 误判切换）
+    var _qnPanelDocKey = null;
     // 原生渲染队列（Ctrl+M）自动关联：按 RQ item 记录观测到的状态/开始时间/渲染开始时绑定的工程上下文
     var _qnRqItems = {};
     // 当前轮询所属文档作用域（docId）：app.project 切换后 docId 变化，据此清空旧队列记录并重建基线
@@ -1144,6 +1146,7 @@
             // 无打开的工程（未打开项目/已关闭文档）：沿用旧行为清除状态文件，并重置文档身份
             writeEngineeringStatus("");
             _qnResetStatusDocIdentity();
+            _qnPanelDocKey = "none";
             _qnRqReset();
             _qnStatusReported = true;
             _qnStatusLastPath = "";
@@ -3020,6 +3023,7 @@
         }
 
         var lastSyncedAepPath = null;
+        var lastSyncedDocKey = null;
         var moduleDirty = false;
         var renderDirty = false;
         var autoModuleText = trimStr(etModule.text) || "主合成";
@@ -3031,6 +3035,17 @@
         function currentAepPathKey() {
             if (!app.project || !app.project.file) return "";
             return normalizePath(app.project.file.fsName).toLowerCase();
+        }
+
+        // 当前文档身份键：路径 + docId（未保存工程按 app.project 引用生成稳定 docId）。
+        // 用于识别「未保存 A -> 未保存 B」这类路径同为空串、但实际已切换文档的情况，
+        // 防止旧文档未保存的备注/星标/手填模块名/渲染名串到新文档。
+        function currentDocIdentityKey() {
+            if (!_qnHasOpenProject()) return "none";
+            var fpKey = currentAepPathKey();
+            var docId = "";
+            try { docId = getStatusDocId(fpKey); } catch (eDocId) { docId = ""; }
+            return (fpKey ? ("file:" + fpKey) : "unsaved") + "|" + docId;
         }
 
         // 真实 ScriptUI 的 statictext 通常没有可写的 graphics（仅自定义 onDraw 才可靠），
@@ -3221,7 +3236,10 @@
         function refreshState(preserveEditor) {
             var prevKey = lastSyncedAepPath;
             var curKey = currentAepPathKey();
-            var aepChanged = (prevKey !== null && curKey !== prevKey);
+            var prevDocKey = lastSyncedDocKey;
+            var curDocKey = currentDocIdentityKey();
+            var docChanged = (prevDocKey !== null && curDocKey !== prevDocKey);
+            var aepChanged = (prevKey !== null && curKey !== prevKey) || docChanged;
             if (aepChanged || prevKey === null) {
                 moduleDirty = false;
                 renderDirty = false;
@@ -3393,6 +3411,7 @@
                 }
             }
             lastSyncedAepPath = curKey;
+            lastSyncedDocKey = curDocKey;
             _appliedProjectsRoot = curRootKey;
             _appliedConfigSig = currentConfigSignature();
             refreshCurrentDocBadge();
@@ -3433,7 +3452,9 @@
                 var curSel = getSelectedProject();
                 var sameSel = Boolean(curSel && normalizePath(curSel.path).toLowerCase() === normalizePath(detectedPath).toLowerCase());
                 var curKey = currentAepPathKey();
-                var aepChanged = (lastSyncedAepPath !== null && curKey !== lastSyncedAepPath);
+                var curDocKey = currentDocIdentityKey();
+                var docChanged = (lastSyncedDocKey !== null && curDocKey !== lastSyncedDocKey);
+                var aepChanged = (lastSyncedAepPath !== null && curKey !== lastSyncedAepPath) || docChanged;
                 if (aepChanged) {
                     // 真正切换到另一个文档：旧文档的手填名作废，按新文档重新带入默认/解析值
                     moduleDirty = false;
@@ -3474,6 +3495,7 @@
                         : "来源：本工程所属项目（已识别）";
                     updateNamePreview();
                     lastSyncedAepPath = curKey;
+                    lastSyncedDocKey = curDocKey;
                 }
                 refreshCurrentDocBadge();
                 try { reportCurrentEngineering(true); } catch (eStatusResolve1) {}
@@ -3481,15 +3503,20 @@
             }
             // 当前工程未保存或不在受管项目内：若刚从别的文档切到新（未保存）工程，也要重置旧文档手填名
             var curKeyNoProj = currentAepPathKey();
-            var changedNoProj = (lastSyncedAepPath !== null && curKeyNoProj !== lastSyncedAepPath);
+            var curDocKeyNoProj = currentDocIdentityKey();
+            var changedNoProj = (lastSyncedAepPath !== null && curKeyNoProj !== lastSyncedAepPath) ||
+                (lastSyncedDocKey !== null && curDocKeyNoProj !== lastSyncedDocKey);
             if (changedNoProj) {
                 setFeedback("", "");
                 resetNameFieldsForCurrentDoc();
                 updateNamePreview();
                 lastSyncedAepPath = curKeyNoProj;
+                lastSyncedDocKey = curDocKeyNoProj;
             } else if (lastSyncedAepPath === null) {
                 lastSyncedAepPath = curKeyNoProj;
+                lastSyncedDocKey = curDocKeyNoProj;
             } else {
+                if (lastSyncedDocKey === null) lastSyncedDocKey = curDocKeyNoProj;
                 detectManualFieldEdits();
             }
             refreshCurrentDocBadge();
@@ -4020,8 +4047,10 @@
                 } catch (eLedgerSave) {}
 
                 lastSyncedAepPath = normalizePath(outFile.fsName).toLowerCase();
+                try { lastSyncedDocKey = currentDocIdentityKey(); } catch (eSavedDocKey) {}
                 var savedDocKey = lastSyncedAepPath;
                 try { reportCurrentEngineering(true); } catch (eStatusSaveAep2) {}
+                try { _qnPanelDocKey = _qnCurrentDocSwitchKey(); } catch (eDocKeySave) {}
                 txtProjBadge.text = "来源：本工程所属项目（已识别）";
 
                 var newRel = getRelPathInProject(p.path, outFile.fsName);
@@ -4339,8 +4368,9 @@
         };
         // RC39：心跳每 2 秒检查当前 AE 文档是否切换（File→Open/最近工程/新建未保存工程）：
         // 切换后不关闭面板也自动按新工程重新识别项目、刷新下拉/列表/当前文档信息，并立即强制上报状态文件。
-        var _qnPanelDocKey = null;
         function _qnCurrentDocSwitchKey() {
+            // 无打开工程时返回稳定键：不调用 getStatusDocId，避免每 2 秒心跳生成新 docId 触发整面板刷新
+            if (!_qnHasOpenProject()) return "none";
             var fpKey = currentAepPathKey();
             var docId = "";
             try { docId = getStatusDocId(fpKey); } catch (eDocIdKey) { docId = ""; }
@@ -4366,6 +4396,7 @@
         var onPanelClose = function () {
             _qnConfigCheck = null;
             _qnDocCheck = null;
+            _qnPanelDocKey = null;
             stopEngineeringStatus(true);
         };
         try {
