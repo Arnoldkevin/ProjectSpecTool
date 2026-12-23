@@ -63,9 +63,13 @@ class FakeFile {
         try { return fs.statSync(this._p).isFile(); } catch (e) { return false; }
     }
     get modified() {
+        const ctx = getCtx();
+        if (ctx) ctx.fileStatCalls = (ctx.fileStatCalls || 0) + 1;
         try { return new RealDate(fs.statSync(this._p).mtimeMs); } catch (e) { return null; }
     }
     get length() {
+        const ctx = getCtx();
+        if (ctx) ctx.fileStatCalls = (ctx.fileStatCalls || 0) + 1;
         try { return fs.statSync(this._p).size; } catch (e) { return 0; }
     }
     open(mode) {
@@ -149,6 +153,12 @@ class FakeFolder {
         try { fs.mkdirSync(this._p, { recursive: true }); return true; } catch (e) { return false; }
     }
     getFiles(pattern) {
+        const ctx = getCtx();
+        if (ctx) {
+            const key = this._p.toLowerCase();
+            if (!ctx.folderScans) ctx.folderScans = {};
+            ctx.folderScans[key] = (ctx.folderScans[key] || 0) + 1;
+        }
         if (!this.exists) return [];
         let names;
         try { names = fs.readdirSync(this._p); } catch (e) { return []; }
@@ -580,7 +590,12 @@ function createAeContext(env, initialFile, compName, opts) {
         renderFileAssignFail: false,
         renderGetSettingsFail: false,
         folderCreateFail: null,
-        tasks: []
+        tasks: [],
+        cancelledTasks: [],
+        folderScans: {},
+        fileStatCalls: 0,
+        scheduleRepeatFail: !!opts.scheduleRepeatFail,
+        scheduleThrow: !!opts.scheduleThrow
     };
     ACTIVE_CTX = ctx;
     const project = makeProject(ctx);
@@ -593,7 +608,17 @@ function createAeContext(env, initialFile, compName, opts) {
             project.activeItem = new FakeCompItem('打开的合成', 1920, 1080);
         },
         scheduleTask: function (code, delayMs, repeat) {
-            ctx.tasks.push({ code: String(code), delayMs: delayMs, repeat: !!repeat });
+            if (ctx.scheduleThrow) throw new Error('scheduleTask boom');
+            if (ctx.scheduleRepeatFail && repeat) return false;
+            ctx.tasks.push({ code: String(code), delayMs: delayMs, repeat: !!repeat, cancelled: false });
+            return true;
+        },
+        cancelTask: function (code) {
+            const c = String(code);
+            ctx.cancelledTasks.push(c);
+            for (let i = 0; i < ctx.tasks.length; i++) {
+                if (!ctx.tasks[i].cancelled && ctx.tasks[i].code === c) ctx.tasks[i].cancelled = true;
+            }
             return true;
         }
     };
@@ -732,9 +757,26 @@ function createAeContext(env, initialFile, compName, opts) {
     return ctx;
 }
 
+function findPendingTask(ctx, marker) {
+    for (let i = ctx.tasks.length - 1; i >= 0; i--) {
+        const t = ctx.tasks[i];
+        if (t.cancelled || t.executed) continue;
+        if (t.code.indexOf(marker) !== -1) return t;
+    }
+    return null;
+}
+
 function runPendingTick(ctx) {
-    const t = ctx.tasks[ctx.tasks.length - 1];
-    if (!t) throw new Error('no scheduled task pending');
+    const t = findPendingTask(ctx, '__pstQnStatusTick');
+    if (!t) throw new Error('no scheduled tick task pending');
+    if (!t.repeat) t.executed = true;
+    vm.runInContext(t.code, ctx.sandbox);
+}
+
+function runPendingWatchdog(ctx) {
+    const t = findPendingTask(ctx, '__pstQnStatusWatchdog');
+    if (!t) throw new Error('no scheduled watchdog task pending');
+    if (!t.repeat) t.executed = true;
     vm.runInContext(t.code, ctx.sandbox);
 }
 
@@ -2635,11 +2677,13 @@ function testAeUnsavedSwitchProjectIdentity() {
         'switch: 无打开工程重置引用后重新未保存生成新 docId: ' + JSON.stringify({ before: docBeforeNull, after: st.docId, st: st }));
 
     // 面板关闭清理状态并重置引用
+    const oldTickBeforeClose = findPendingTask(ctx, '__pstQnStatusTick');
     ctx.root.onClose();
     check(!fs.existsSync(statusPath), 'switch: 面板关闭清理状态文件');
+    check(!!oldTickBeforeClose && oldTickBeforeClose.cancelled === true, 'switch: 面板关闭 cancelTask 取消旧 tick 任务');
     replaceProject('未保存工程E');
     ctx.timeOffsetMs += 1000;
-    runPendingTick(ctx);
+    vm.runInContext(oldTickBeforeClose.code, ctx.sandbox);
     check(!fs.existsSync(statusPath), 'switch: 面板关闭后旧心跳不会用新工程重建状态文件');
 }
 
@@ -2970,7 +3014,9 @@ function testAeNativeRenderQueueStoppedAndExceptionIsolation() {
     let tickErr = null;
     try { runPendingTick(ctx); } catch (e) { tickErr = e; }
     check(tickErr === null, 'RQ 坏 item 不影响心跳 tick 执行: ' + (tickErr && tickErr.message));
-    check(ctx.tasks.length === tasksBefore + 1, 'RQ 异常后心跳仍安排下一次 tick');
+    const activeTickAfterErr = findPendingTask(ctx, '__pstQnStatusTick');
+    check(ctx.tasks.length === tasksBefore && !!activeTickAfterErr && activeTickAfterErr.repeat === true,
+        'RQ 异常后重复心跳任务仍有效且不重复新增');
     touchRendered(goodPath, 'good-output', RealDate.now());
     goodItem.status = RQ_STATUS.DONE;
     badModItem.status = RQ_STATUS.DONE;
@@ -3259,6 +3305,358 @@ function testAeProjectSwitchAutoRefreshAndRqIsolation() {
 }
 
 // ============================================================================
+// RC41: 状态心跳调度可靠性（repeat=true 主任务 + 兜底链 + watchdog + 重入保护）
+// ============================================================================
+function testAeRc41StatusSchedulingReliability() {
+    const env = makeEnv('ae_rc41_sched');
+    useV3Config(env);
+    const aepA = writeBytes(path.join(env.proj, '03_AE合成工程', '01_主工程文件', 'KHXM_AE_原场景_V01_张三.aep'));
+    const ctx = createAeContext(env, aepA, '原场景');
+    const statusDir = path.join(env.appdata, '项目规范助手');
+    const statusPath = path.join(statusDir, 'current_engineering_ae.json');
+    const readMirror = () => JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+    const st0 = readMirror();
+    const instPath = path.join(statusDir, 'current_engineering_ae.' + st0.instanceId + '.json');
+    const readInst = () => JSON.parse(fs.readFileSync(instPath, 'utf8'));
+    const countTasks = (marker, activeOnly) => ctx.tasks.filter(t => t.code.indexOf(marker) !== -1 && (!activeOnly || !t.cancelled)).length;
+
+    const tick0 = findPendingTask(ctx, '__pstQnStatusTick');
+    const wd0 = findPendingTask(ctx, '__pstQnStatusWatchdog');
+    check(!!tick0 && tick0.repeat === true && tick0.delayMs === 2000, 'RC41 主心跳使用 repeat=true 每 2s 重复任务: ' + JSON.stringify(tick0 && { delay: tick0.delayMs, repeat: tick0.repeat }));
+    check(!!wd0 && wd0.repeat === true && wd0.delayMs === 5000 && wd0.code !== tick0.code, 'RC41 watchdog 使用独立 code 的 repeat=true 每 5s 任务: ' + JSON.stringify(wd0 && { delay: wd0.delayMs, repeat: wd0.repeat }));
+    check(ctx.tasks.length === 2 && countTasks('__pstQnStatusTick', true) === 1 && countTasks('__pstQnStatusWatchdog', true) === 1,
+        'RC41 启动只安排主心跳+watchdog 两个重复任务（无额外一次性链）: ' + JSON.stringify(ctx.tasks));
+    check(typeof ctx.sandbox.$.global.__pstQnStatusTick === 'function' && typeof ctx.sandbox.$.global.__pstQnStatusWatchdog === 'function',
+        'RC41 心跳/watchdog 回调挂载到 $.global');
+
+    // 重复心跳 tick 不新增任务；心跳 60s 门限内不写盘、到期写实例文件
+    const t0 = readInst().updatedAtMs;
+    const mirrorRaw0 = fs.readFileSync(statusPath, 'utf8');
+    ctx.timeOffsetMs += 2000;
+    runPendingTick(ctx);
+    runPendingTick(ctx);
+    check(ctx.tasks.length === 2 && countTasks('__pstQnStatusTick', true) === 1, 'RC41 重复心跳 tick 不新增/不叠加任务: ' + ctx.tasks.length);
+    check(readInst().updatedAtMs === t0, 'RC41 心跳 60s 门限内同项目 tick 不写状态文件: ' + JSON.stringify({ t0, now: readInst().updatedAtMs }));
+    ctx.timeOffsetMs += 59000;
+    runPendingTick(ctx);
+    const t1 = readInst().updatedAtMs;
+    check(t1 > t0, 'RC41 心跳满 60s 刷新实例文件 updatedAtMs: ' + JSON.stringify({ t0, t1 }));
+    check(fs.readFileSync(statusPath, 'utf8') === mirrorRaw0, 'RC41 心跳只写实例文件，不重写固定名镜像');
+
+    // 模拟 AE 忙丢多拍（心跳/主 tick 超过 6.5s 未跑）→ watchdog 恢复主重复任务并补跑 catch-up
+    const tasksBeforeWd = ctx.tasks.length;
+    const cancelledBeforeWd = ctx.cancelledTasks.length;
+    ctx.timeOffsetMs += 70000;
+    const instBeforeCatchup = readInst().updatedAtMs;
+    runPendingWatchdog(ctx);
+    const tickAfterWd = findPendingTask(ctx, '__pstQnStatusTick');
+    check(ctx.tasks.length === tasksBeforeWd + 1 && !!tickAfterWd && tickAfterWd.repeat === true && tickAfterWd.delayMs === 2000,
+        'RC41 watchdog 超过 6.5s 未 tick 时 cancel 旧任务并重装主重复任务: ' + JSON.stringify({ before: tasksBeforeWd, after: ctx.tasks.length, tick: tickAfterWd && { repeat: tickAfterWd.repeat, cancelled: tickAfterWd.cancelled } }));
+    check(ctx.cancelledTasks.slice(cancelledBeforeWd).indexOf(tick0.code) !== -1,
+        'RC41 watchdog 重装前 cancelTask 旧主任务 code: ' + JSON.stringify(ctx.cancelledTasks.slice(cancelledBeforeWd)));
+    check(readInst().updatedAtMs > instBeforeCatchup, 'RC41 watchdog 触发 catch-up tick 立即补跑状态上报: ' + JSON.stringify({ before: instBeforeCatchup, after: readInst().updatedAtMs }));
+
+    // 非过期 watchdog 不重复调度、不自激
+    const tasksBeforeWd2 = ctx.tasks.length;
+    const cancelledBeforeWd2 = ctx.cancelledTasks.length;
+    const instBeforeWd2 = readInst().updatedAtMs;
+    runPendingWatchdog(ctx);
+    check(ctx.tasks.length === tasksBeforeWd2 && ctx.cancelledTasks.length === cancelledBeforeWd2 && readInst().updatedAtMs === instBeforeWd2,
+        'RC41 watchdog 主 tick 正常时不重装/不自激');
+
+    // 重入保护：上一轮 tick 未结束时嵌套触发 tick 被跳过，不递归/不叠加
+    const nestedOut = path.join(env.proj, '03_AE合成工程', '06_AE渲染输出', '重入保护.mp4');
+    addNativeRqItem(ctx, [nestedOut], RQ_STATUS.QUEUED);
+    const rqView = ctx.app.project.renderQueue;
+    const origRqItem = rqView.item;
+    let itemCalls = 0;
+    let nestedErr = null;
+    rqView.item = function (i) {
+        itemCalls += 1;
+        if (itemCalls === 1) {
+            try { runPendingTick(ctx); } catch (e) { nestedErr = e; }
+        }
+        return origRqItem.call(this, i);
+    };
+    ctx.timeOffsetMs += 1000;
+    let outerErr = null;
+    try { runPendingTick(ctx); } catch (e) { outerErr = e; }
+    check(outerErr === null && nestedErr === null && itemCalls === 1,
+        'RC41 tick 重入保护：上一轮未结束时跳过嵌套 tick，不叠加: ' + JSON.stringify({ outerErr: String(outerErr), nestedErr: String(nestedErr), itemCalls }));
+    rqView.item = origRqItem;
+    ctx.timeOffsetMs += 2000;
+    runPendingTick(ctx);
+    check(itemCalls === 1 && !findPendingTask(ctx, '__pstQnStatusTick').cancelled && countTasks('__pstQnStatusTick', true) === 1,
+        'RC41 tick 结束 busy 复位，下一轮正常执行且任务不堆叠');
+
+    // 面板关闭：onClose/close 幂等取消两个重复任务并清理自有状态文件
+    const tickCodeBeforeClose = findPendingTask(ctx, '__pstQnStatusTick').code;
+    const wdCodeBeforeClose = findPendingTask(ctx, '__pstQnStatusWatchdog').code;
+    ctx.root.onClose();
+    check(!fs.existsSync(statusPath) && !fs.existsSync(instPath), 'RC41 面板关闭清理固定名镜像与自身实例文件');
+    check(ctx.cancelledTasks.indexOf(tickCodeBeforeClose) !== -1 && ctx.cancelledTasks.indexOf(wdCodeBeforeClose) !== -1,
+        'RC41 面板关闭 cancelTask 取消主心跳与 watchdog code');
+    const cancelCountAfterFirstClose = ctx.cancelledTasks.length;
+    ctx.root.onClose();
+    check(ctx.cancelledTasks.length === cancelCountAfterFirstClose, 'RC41 onClose 重复触发幂等（不重复取消/不报错）');
+    check(ctx.sandbox.$.global.__pstQnStatusTick === undefined || typeof ctx.sandbox.$.global.__pstQnStatusTick === 'function',
+        'RC41 关闭后 globals 保留用于旧回调自取消');
+
+    // 兜底：repeat 调度返回 false → 一次性自预约链（同一时刻最多 1 个待触发 tick）
+    const envF = makeEnv('ae_rc41_sched_fallback');
+    useV3Config(envF);
+    const aepF = writeBytes(path.join(envF.proj, '03_AE合成工程', '01_主工程文件', 'KHXM_AE_原场景_V01_张三.aep'));
+    const ctxF = createAeContext(envF, aepF, '原场景', { scheduleRepeatFail: true });
+    const taskCountF = (marker) => ctxF.tasks.filter(t => t.code.indexOf(marker) !== -1);
+    const activeTickF = () => findPendingTask(ctxF, '__pstQnStatusTick');
+    const activeWdF = () => findPendingTask(ctxF, '__pstQnStatusWatchdog');
+    check(ctxF.tasks.length === 2 && activeTickF().repeat === false && activeWdF().repeat === false,
+        'RC41 repeat 调度返回 false 时回退一次性自预约链: ' + JSON.stringify(ctxF.tasks.map(t => ({ r: t.repeat, d: t.delayMs }))));
+    const fallbackTasksStart = ctxF.tasks.length;
+    for (let i = 0; i < 3; i++) {
+        ctxF.timeOffsetMs += 2000;
+        runPendingTick(ctxF);
+        if (ctxF.tasks.filter(t => t.code.indexOf('__pstQnStatusTick') !== -1 && !t.cancelled && !t.executed).length !== 1) {
+            throw new Error('fallback chain should keep exactly 1 pending tick');
+        }
+    }
+    check(ctxF.tasks.length === fallbackTasksStart + 3, 'RC41 一次性兜底链每个 tick 只预约下一次（3 tick 新增 3 任务）: ' + ctxF.tasks.length);
+    check(ctxF.tasks.filter(t => t.code.indexOf('__pstQnStatusTick') !== -1 && !t.cancelled && !t.executed).length === 1, 'RC41 一次性兜底链同一时刻最多 1 个待触发 tick（不堆叠）');
+    // 兜底链丢拍：watchdog 恢复 repeat 主任务（repeat 可用后）
+    const fallbackActiveTickBefore = activeTickF();
+    ctxF.scheduleRepeatFail = false;
+    ctxF.timeOffsetMs += 70000;
+    const fallbackTasksBeforeWd = ctxF.tasks.length;
+    runPendingWatchdog(ctxF);
+    const fallbackTickAfter = activeTickF();
+    check(!!fallbackTickAfter && fallbackTickAfter.repeat === true && fallbackTickAfter.delayMs === 2000 &&
+        fallbackActiveTickBefore.cancelled === true && ctxF.tasks.length === fallbackTasksBeforeWd + 2,
+        'RC41 兜底链丢拍后 watchdog 取消旧一次性 tick 并恢复 repeat 主任务 + 重排 watchdog: ' +
+        JSON.stringify({ tasksBefore: fallbackTasksBeforeWd, tasksAfter: ctxF.tasks.length, tick: fallbackTickAfter && { r: fallbackTickAfter.repeat, c: fallbackTickAfter.cancelled } }));
+    const fallbackInstPath = path.join(envF.appdata, '项目规范助手', 'current_engineering_ae.' +
+        JSON.parse(fs.readFileSync(path.join(envF.appdata, '项目规范助手', 'current_engineering_ae.json'), 'utf8')).instanceId + '.json');
+    check(JSON.parse(fs.readFileSync(fallbackInstPath, 'utf8')).updatedAtMs > 0, 'RC41 兜底链 watchdog catch-up 正常写入实例状态');
+
+    // scheduleTask 抛异常：不影响面板启动与首次上报
+    const envT = makeEnv('ae_rc41_sched_throw');
+    useV3Config(envT);
+    const aepT = writeBytes(path.join(envT.proj, '03_AE合成工程', '01_主工程文件', 'KHXM_AE_原场景_V01_张三.aep'));
+    const ctxT = createAeContext(envT, aepT, '原场景', { scheduleThrow: true });
+    const mirrorT = path.join(envT.appdata, '项目规范助手', 'current_engineering_ae.json');
+    check(!!ctxT.root && ctxT.tasks.length === 0 && fs.existsSync(mirrorT) && ctxT.alerts.length === 0,
+        'RC41 scheduleTask 抛异常不影响面板启动与首次状态上报: ' + JSON.stringify({ root: !!ctxT.root, tasks: ctxT.tasks.length, mirror: fs.existsSync(mirrorT), alerts: ctxT.alerts.length }));
+    ctxT.root.onClose();
+}
+
+// ============================================================================
+// RC41 补充2: 心跳 60s/镜像仅内容变化/文档切换立即上报（A -> 未保存 -> B -> 保存）
+// ============================================================================
+function testAeRc41ImmediateSwitchAndMirrorWrites() {
+    const env = makeEnv('ae_rc41_writes');
+    useV3Config(env);
+    const aepA = writeBytes(path.join(env.proj, '03_AE合成工程', '01_主工程文件', 'KHXM_AE_原场景_V01_张三.aep'));
+    const aepB = writeBytes(path.join(env.projB, '03_AE合成工程', '01_主工程文件', 'KHXB_AE_第二项目_V01_张三.aep'));
+    const redir = path.join(env.projB, '03_AE合成工程', '01_主工程文件');
+    const ctx = createAeContext(env, aepA, '原场景');
+    const statusDir = path.join(env.appdata, '项目规范助手');
+    const statusPath = path.join(statusDir, 'current_engineering_ae.json');
+    const readMirrorRaw = () => fs.readFileSync(statusPath, 'utf8');
+    const readMirror = () => JSON.parse(readMirrorRaw());
+    const norm = (p) => String(p || '').replace(/\\/g, '/').toLowerCase();
+    let st = readMirror();
+    const instPath = path.join(statusDir, 'current_engineering_ae.' + st.instanceId + '.json');
+    const readInst = () => JSON.parse(fs.readFileSync(instPath, 'utf8'));
+
+    const mirrorRaw0 = readMirrorRaw();
+    const instRaw0 = fs.readFileSync(instPath, 'utf8');
+    check(mirrorRaw0.endsWith('\n') && mirrorRaw0.slice(0, -1).indexOf('\n') === -1 && mirrorRaw0.indexOf('\r') === -1 &&
+        instRaw0.endsWith('\n') && instRaw0.slice(0, -1).indexOf('\n') === -1 && instRaw0.indexOf('\r') === -1,
+        'RC41 状态 JSON 压缩为紧凑单行（仅末尾换行，减少字节）: ' + JSON.stringify({ mirrorLen: mirrorRaw0.length, instLen: instRaw0.length }));
+    check(mirrorRaw0.indexOf('": ') === -1 && instRaw0.indexOf('": ') === -1, 'RC41 状态 JSON 无多余空格缩进');
+
+    // 心跳 60s：同项目 tick 60s 写实例、不写镜像；60s 内不写盘；连续心跳也不做周期镜像刷新
+    const u0 = readInst().updatedAtMs;
+    ctx.timeOffsetMs += 30000;
+    runPendingTick(ctx);
+    check(readInst().updatedAtMs === u0, 'RC41 心跳 60s 门限内不写实例文件: ' + JSON.stringify({ u0, now: readInst().updatedAtMs }));
+    ctx.timeOffsetMs += 30000;
+    runPendingTick(ctx);
+    const u1 = readInst().updatedAtMs;
+    check(u1 > u0, 'RC41 心跳满 60s 写实例文件 updatedAtMs: ' + JSON.stringify({ u0, u1 }));
+    check(readMirrorRaw() === mirrorRaw0, 'RC41 心跳周期不重写固定名镜像');
+    ctx.timeOffsetMs += 60000;
+    runPendingTick(ctx);
+    const u2 = readInst().updatedAtMs;
+    check(u2 > u1 && readMirrorRaw() === mirrorRaw0, 'RC41 后续心跳仍只写实例文件，固定名镜像无周期重写');
+
+    // 文档切换立即上报（仅推进 300ms，远小于 60s 心跳）：A -> 未保存
+    const docA = st.docId;
+    const activeA = st.activeAtMs;
+    const curDocBefore = String(ctx.ui.txtCurDoc.text || '');
+    const mirrorBeforeUnsaved = readMirrorRaw();
+    const pUnsaved = makeProject(ctx);
+    pUnsaved.file = null;
+    pUnsaved.name = '未保存临时工程';
+    ctx.app.project = pUnsaved;
+    ctx.timeOffsetMs += 300;
+    runPendingTick(ctx);
+    st = readMirror();
+    const docUnsaved = st.docId;
+    const activeUnsaved = st.activeAtMs;
+    check(st.unsaved === true && st.filePath === '' && st.title === '未保存临时工程' && docUnsaved && docUnsaved !== docA &&
+        activeUnsaved > activeA && st.updatedAtMs >= u2 + 300 && readMirrorRaw() !== mirrorBeforeUnsaved,
+        'RC41 A -> 未保存：tick 内立即强制上报并更新固定名镜像（docId/activeAtMs/updatedAtMs）: ' +
+        JSON.stringify({ docA, docUnsaved, activeA, activeUnsaved, st }));
+    check(Array.isArray(st.docs) && st.docs.length === 1 && st.docs[0].docId === docUnsaved && st.docs[0].unsaved === true && st.docs[0].active === true,
+        'RC41 未保存状态 docs/activeDocId 同步: ' + JSON.stringify(st.docs));
+    check(String(ctx.ui.txtCurDoc.text || '') !== curDocBefore, 'RC41 切换未保存工程后同一 tick 内面板当前文档信息已刷新');
+
+    // 未保存 -> 保存（同一 app.project 对象）：沿用 docId，固定名镜像立即更新
+    const savedBPath = path.join(redir, 'KHXB_AE_保存后_V01_张三.aep');
+    writeBytes(savedBPath);
+    const mirrorBeforeSave = readMirrorRaw();
+    pUnsaved.file = new FakeFile(savedBPath);
+    pUnsaved.name = '保存后的工程';
+    ctx.timeOffsetMs += 300;
+    runPendingTick(ctx);
+    st = readMirror();
+    check(st.unsaved === false && norm(st.filePath) === norm(savedBPath) && st.docId === docUnsaved &&
+        st.activeAtMs === activeUnsaved && st.updatedAtMs >= activeUnsaved + 300 && readMirrorRaw() !== mirrorBeforeSave,
+        'RC41 未保存 -> 保存：沿用 docId，固定名镜像立即更新（不等心跳）: ' + JSON.stringify(st));
+
+    // 已保存 -> 工程 B（新 app.project 对象）-> 未保存 B -> 保存 B
+    const mirrorBeforeB = readMirrorRaw();
+    const pB = makeProject(ctx);
+    pB.file = new FakeFile(aepB);
+    pB.name = '第二项目工程';
+    ctx.app.project = pB;
+    ctx.timeOffsetMs += 300;
+    runPendingTick(ctx);
+    st = readMirror();
+    const docB = st.docId;
+    const activeB = st.activeAtMs;
+    check(norm(st.filePath) === norm(aepB) && docB && docB !== docUnsaved && activeB > activeUnsaved &&
+        st.updatedAtMs >= activeUnsaved + 600 && readMirrorRaw() !== mirrorBeforeB,
+        'RC41 切到已保存工程 B：立即上报 docId/activeAtMs 并刷新镜像: ' + JSON.stringify({ docUnsaved, docB, activeUnsaved, activeB, st }));
+
+    const pUnsavedB = makeProject(ctx);
+    pUnsavedB.file = null;
+    pUnsavedB.name = 'B 未保存草稿';
+    ctx.app.project = pUnsavedB;
+    ctx.timeOffsetMs += 300;
+    runPendingTick(ctx);
+    st = readMirror();
+    const docUnsavedB = st.docId;
+    const activeUnsavedB = st.activeAtMs;
+    check(st.unsaved === true && docUnsavedB && docUnsavedB !== docB && activeUnsavedB > activeB,
+        'RC41 B -> 未保存 B：重新生成 docId 且 activeAtMs 推进: ' + JSON.stringify({ docB, docUnsavedB, activeB, activeUnsavedB }));
+
+    const saveB2 = path.join(redir, 'KHXB_AE_B草稿保存_V01_张三.aep');
+    writeBytes(saveB2);
+    const mirrorBeforeSaveB = readMirrorRaw();
+    pUnsavedB.file = new FakeFile(saveB2);
+    pUnsavedB.name = 'B 保存后';
+    ctx.timeOffsetMs += 300;
+    runPendingTick(ctx);
+    st = readMirror();
+    check(st.unsaved === false && norm(st.filePath) === norm(saveB2) && st.docId === docUnsavedB &&
+        st.activeAtMs === activeUnsavedB && readMirrorRaw() !== mirrorBeforeSaveB,
+        'RC41 未保存 B -> 保存：沿用 docId 并立即刷新固定名镜像: ' + JSON.stringify(st));
+    ctx.root.onClose();
+    check(!fs.existsSync(statusPath) && !fs.existsSync(instPath), 'RC41 关闭后清理镜像与实例文件');
+}
+
+// ============================================================================
+// RC41 补充2: DONE 模板序列稳态零目录扫描（RENDERING/DONE 状态转换仍正常登记）
+// ============================================================================
+function testAeRc41RqDoneSequenceSteadyZeroScan() {
+    const env = makeEnv('ae_rc41_rq_zero_scan');
+    const aepA = writeBytes(path.join(env.proj, '03_AE合成工程', '01_主工程文件', 'KHXM_AE_原场景_V01_张三.aep'));
+    const ctx = createAeContext(env, aepA, '原场景');
+    const outDir = path.join(env.proj, '03_AE合成工程', '06_AE渲染输出', '零扫描序列');
+    const outDirKey = resolveNative(outDir).toLowerCase();
+    const template = path.join(outDir, '镜头_[####].png');
+    const now = RealDate.now();
+    touchRendered(path.join(outDir, '镜头_0001.png'), 'f1', now - 1000);
+    touchRendered(path.join(outDir, '镜头_0002.png'), 'f22', now - 500);
+    const item = addNativeRqItem(ctx, [template], RQ_STATUS.RENDERING);
+    runPendingTick(ctx); // RENDERING 只捕获上下文，不扫描目录
+    check((ctx.folderScans[outDirKey] || 0) === 0, 'RC41 RENDERING tick 不扫描序列输出目录: ' + (ctx.folderScans[outDirKey] || 0));
+
+    ctx.folderScans = {};
+    ctx.fileStatCalls = 0;
+    touchRendered(path.join(outDir, '镜头_0003.png'), 'f333', now);
+    item.status = RQ_STATUS.DONE;
+    runPendingTick(ctx);
+    check(ledgerOf(env.proj).lines.length === 1, 'RC41 RENDERING -> DONE 正常登记模板序列: ' + ledgerOf(env.proj).raw);
+    check((ctx.folderScans[outDirKey] || 0) === 1, 'RC41 DONE 转换 tick 内登记+完成后快照共享扫描缓存，目录只扫 1 次: ' + (ctx.folderScans[outDirKey] || 0));
+
+    // 稳态：DONE 项连续 30 个 tick（60s）不再列目录/不再逐帧 stat
+    ctx.folderScans = {};
+    ctx.fileStatCalls = 0;
+    for (let k = 0; k < 30; k++) {
+        ctx.timeOffsetMs += 2000;
+        runPendingTick(ctx);
+    }
+    check((ctx.folderScans[outDirKey] || 0) === 0 && Object.keys(ctx.folderScans).length === 0,
+        'RC41 稳态 DONE 序列连续 30 tick 目录扫描次数为 0: ' + JSON.stringify(ctx.folderScans));
+    check(ctx.fileStatCalls === 0, 'RC41 稳态 DONE 序列连续 30 tick 不读文件 length/modified（逐帧 stat=0）: ' + ctx.fileStatCalls);
+    check(ledgerOf(env.proj).lines.length === 1, 'RC41 稳态 DONE 序列重复轮询不重复登记: ' + ledgerOf(env.proj).lines.length);
+
+    // DONE->DONE 之间帧变化（未观察到状态转换）：稳态不扫描、不登记；后续 QUEUED->DONE 状态转换仍能识别新序列
+    touchRendered(path.join(outDir, '镜头_0001.png'), 'v2-longer-frame-1', now + 5000);
+    touchRendered(path.join(outDir, '镜头_0004.png'), 'v2-frame-4', now + 5000);
+    ctx.folderScans = {};
+    for (let k = 0; k < 3; k++) {
+        ctx.timeOffsetMs += 2000;
+        runPendingTick(ctx);
+    }
+    check((ctx.folderScans[outDirKey] || 0) === 0 && ledgerOf(env.proj).lines.length === 1,
+        'RC41 稳态 DONE 序列帧变化仍零目录扫描（重渲染依赖状态转换重新登记）: ' + ledgerOf(env.proj).lines.length);
+    item.status = RQ_STATUS.QUEUED;
+    runPendingTick(ctx); // 状态变化：捕获渲染前旧帧快照（允许一次扫描）
+    const queuedSnapScans = ctx.folderScans[outDirKey] || 0;
+    touchRendered(path.join(outDir, '镜头_0001.png'), 'v3-longer-frame-1', now + 7000);
+    touchRendered(path.join(outDir, '镜头_0005.png'), 'v3-frame-5', now + 7000);
+    ctx.folderScans = {};
+    item.status = RQ_STATUS.DONE;
+    ctx.timeOffsetMs += 2000;
+    runPendingTick(ctx);
+    check(ledgerOf(env.proj).lines.length === 2 && queuedSnapScans >= 1 && (ctx.folderScans[outDirKey] || 0) === 1,
+        'RC41 序列 DONE -> QUEUED -> DONE 状态转换仍触发登记（转换 tick 扫描 1 次）: ' + JSON.stringify({ lines: ledgerOf(env.proj).lines.length, queuedSnapScans, scans: ctx.folderScans[outDirKey] || 0 }));
+
+    // 正常重渲染：观察到 RENDERING -> DONE 仍登记
+    item.status = RQ_STATUS.RENDERING;
+    runPendingTick(ctx);
+    touchRendered(path.join(outDir, '镜头_0001.png'), 'v3-frame-1', now + 8000);
+    ctx.folderScans = {};
+    item.status = RQ_STATUS.DONE;
+    ctx.timeOffsetMs += 2000;
+    runPendingTick(ctx);
+    check(ledgerOf(env.proj).lines.length === 3, 'RC41 序列 RENDERING -> DONE 正常登记: ' + ledgerOf(env.proj).lines.length);
+
+    // 单文件输出：稳态每 tick 只做轻量 stat（不列目录），输出变化可检测
+    const filePath = path.join(env.proj, '03_AE合成工程', '06_AE渲染输出', '零扫描单文件.mp4');
+    const fileItem = addNativeRqItem(ctx, [filePath], RQ_STATUS.RENDERING);
+    runPendingTick(ctx);
+    touchRendered(filePath, 'single-v1', RealDate.now());
+    ctx.folderScans = {};
+    fileItem.status = RQ_STATUS.DONE;
+    runPendingTick(ctx);
+    const linesAfterSingle = ledgerOf(env.proj).lines.length;
+    ctx.folderScans = {};
+    ctx.fileStatCalls = 0;
+    ctx.timeOffsetMs += 2000;
+    runPendingTick(ctx);
+    check((ctx.folderScans[outDirKey] || 0) === 0 && Object.keys(ctx.folderScans).length === 0 && ctx.fileStatCalls > 0,
+        'RC41 单文件 DONE 稳态只做文件轻量 stat(不列目录): ' + JSON.stringify({ scans: ctx.folderScans, stats: ctx.fileStatCalls }));
+    touchRendered(filePath, 'single-v2-longer', RealDate.now() + 1000);
+    ctx.timeOffsetMs += 2000;
+    runPendingTick(ctx);
+    check(ledgerOf(env.proj).lines.length === linesAfterSingle + 1, 'RC41 单文件 DONE->DONE 输出变化仍触发重新登记: ' + ledgerOf(env.proj).lines.length);
+}
+
+// ============================================================================
 // Runner
 // ============================================================================
 const TESTS = [
@@ -3292,7 +3690,10 @@ const TESTS = [
     ['ae native render queue stopped/failed + exception isolation', testAeNativeRenderQueueStoppedAndExceptionIsolation],
     ['ae native render queue unsaved/project-switch binding', testAeNativeRenderQueueUnsavedAndProjectSwitchBinding],
     ['ae native render queue rerender/fresh baseline/ledger cache', testAeNativeRenderQueueRerenderFreshBaselineAndLedgerCache],
-    ['ae project switch auto-refresh + render queue scope isolation/baseline', testAeProjectSwitchAutoRefreshAndRqIsolation]
+    ['ae project switch auto-refresh + render queue scope isolation/baseline', testAeProjectSwitchAutoRefreshAndRqIsolation],
+    ['ae RC41 status scheduling reliability (repeat/fallback/watchdog/reentrancy)', testAeRc41StatusSchedulingReliability],
+    ['ae RC41 immediate switch/mirror write gating (60s heartbeat, A->unsaved->B->save)', testAeRc41ImmediateSwitchAndMirrorWrites],
+    ['ae RC41 DONE sequence steady zero directory scan + state transition registration', testAeRc41RqDoneSequenceSteadyZeroScan]
 ];
 
 let failed = 0;

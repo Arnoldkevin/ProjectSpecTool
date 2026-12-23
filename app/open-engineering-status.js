@@ -32,7 +32,12 @@ function createEngineeringStatusWatcher(opts) {
   var fsMod = o.fs || fs;
   var dir = o.dir ? path.resolve(String(o.dir)) : '';
   var env = o.env || process.env;
-  var ttlMs = o.ttlMs != null ? Number(o.ttlMs) : (envNumber(env, 'PST_QUICKNOTE_STATUS_TTL_MS') || core.STATUS_TTL_MS);
+  // RC41 补充2：TTL 按宿主区分（AE 180s / C4D、Blender 60s）；显式 opts.ttlMs 或环境变量 PST_QUICKNOTE_STATUS_TTL_MS 覆盖全部宿主（测试用）
+  var ttlOverride = o.ttlMs != null ? Number(o.ttlMs) : envNumber(env, 'PST_QUICKNOTE_STATUS_TTL_MS');
+  function ttlMsForHost(host) {
+    if (ttlOverride != null && isFinite(ttlOverride)) return ttlOverride;
+    return core.statusTtlMs(host, {});
+  }
   var pollMs = o.pollMs != null ? Number(o.pollMs) : (envNumber(env, 'PST_QUICKNOTE_STATUS_POLL_MS') || 1000);
   var watchDebounceMs = o.watchDebounceMs != null ? Number(o.watchDebounceMs) : 60;
   var now = typeof o.now === 'function' ? o.now : function () { return Date.now(); };
@@ -53,7 +58,20 @@ function createEngineeringStatusWatcher(opts) {
   var effectiveSig = '';
   var lastReadSig = '';
 
-  function readEntries() {
+  // RC41：只有 TTL 内未过期的实例文件才参与“同实例旧固定名镜像去重”；
+  // 过期实例文件即便尚未被 cleanup 删除，也绝不能让仍有效的新固定名镜像被跳过。
+  function isFreshForDedup(e, nowMs) {
+    if (!e) return false;
+    var ttlMs = ttlMsForHost(e.host);
+    if (!(ttlMs >= 0)) return true;
+    var ts = Number(e.updatedAtMs) || 0;
+    if (!(ts > 0)) return false;
+    if (nowMs - ts > ttlMs) return false;
+    if (ts - nowMs > 5 * 60 * 1000) return false;
+    return true;
+  }
+
+  function readEntries(nowMs) {
     var all = [];
     if (!dir) return all;
     var names = [];
@@ -75,11 +93,12 @@ function createEngineeringStatusWatcher(opts) {
       parsed._fileInstanceToken = instanceToken;
       all.push(parsed);
     }
-    // 新插件实例文件优先；旧固定名镜像若带 instanceId 且同实例文件已读到则跳过，避免同一状态重复入聚合
+    // 新插件实例文件优先；旧固定名镜像若带 instanceId 且同实例文件仍有效则跳过，避免同一状态重复入聚合
     var instanceKeys = {};
     for (var a = 0; a < all.length; a++) {
       var ea = all[a];
       if (!ea._instanceFile) continue;
+      if (!isFreshForDedup(ea, nowMs)) continue;
       var tok = String(ea.instanceId || ea._fileInstanceToken || '').trim();
       if (tok) instanceKeys[ea.host + '|' + tok] = true;
     }
@@ -96,10 +115,11 @@ function createEngineeringStatusWatcher(opts) {
   }
 
   function cleanupStaleInstanceFiles(list, nowMs) {
-    if (!(ttlMs >= 0)) return;
     for (var i = 0; i < (list || []).length; i++) {
       var e = list[i];
       if (!e || !e._instanceFile || !e.sourceFile) continue;
+      var ttlMs = ttlMsForHost(e.host);
+      if (!(ttlMs >= 0)) continue;
       var ts = Number(e.updatedAtMs) || 0;
       if (!(ts > 0) || nowMs - ts <= ttlMs) continue;
       try { fsMod.unlinkSync(e.sourceFile); } catch (err) {}
@@ -117,17 +137,19 @@ function createEngineeringStatusWatcher(opts) {
 
   function scan() {
     if (closed) return effective;
-    entries = readEntries();
     var nowMs = now();
+    entries = readEntries(nowMs);
+    // 仅清理过期实例文件；过期旧固定名状态文件保留在盘上（兼容旧插件/旧桌面端），
+    // 但被 pickEffectiveStatus/collectOpenDocs 的 TTL 校验完全忽略，不会让悬浮球显示过期工程。
     cleanupStaleInstanceFiles(entries, nowMs);
     var eff = core.pickEffectiveStatus(entries, {
       nowMs: nowMs,
-      ttlMs: ttlMs,
+      ttlForHost: ttlMsForHost,
       fileExists: fileExists
     });
     var docs = core.collectOpenDocs(entries, {
       nowMs: nowMs,
-      ttlMs: ttlMs,
+      ttlForHost: ttlMsForHost,
       fileExists: fileExists
     });
     effective = eff;
@@ -220,7 +242,8 @@ function createEngineeringStatusWatcher(opts) {
     refresh: scan,
     close: close,
     getDir: function () { return dir; },
-    getTtlMs: function () { return ttlMs; },
+    getTtlMs: function () { return ttlMsForHost('ae'); },
+    getTtlMsForHost: function (host) { return ttlMsForHost(host); },
     getEffective: function () { return effective; },
     getOpenDocs: function () { return openDocs.slice(); },
     getEntries: function () { return entries.slice(); },

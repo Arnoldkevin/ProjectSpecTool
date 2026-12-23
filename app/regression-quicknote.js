@@ -2405,6 +2405,85 @@ async function runRegression(ctx) {
         }
       }
 
+      // 7c) RC41 补充2：状态 TTL 按宿主区分（AE 180s / C4D/Blender 60s）；过期旧固定名文件忽略但保留；过期实例不遮蔽有效镜像
+      {
+        const ttlDir = path.join(dir, 'status-watcher-rc41-ttl');
+        fs.mkdirSync(ttlDir, { recursive: true });
+        let rNow = 1792000000000;
+        const ttlEvents = [];
+        const w = watcherMod.createEngineeringStatusWatcher({
+          dir: ttlDir, env: {}, now: () => rNow, pollMs: 100000, fileExists: () => true,
+          onChange: (eff) => { ttlEvents.push(eff ? eff.host : null); }
+        });
+        try {
+          check(unitCore.STATUS_TTL_MS === 180000 && unitCore.STATUS_TTL_BY_HOST.ae === 180000 &&
+            unitCore.STATUS_TTL_BY_HOST.c4d === 60000 && unitCore.STATUS_TTL_BY_HOST.blender === 60000 &&
+            w.getTtlMsForHost('ae') === 180000 && w.getTtlMsForHost('c4d') === 60000 && w.getTtlMsForHost('blender') === 60000,
+            'RC41 状态 TTL 按宿主区分：AE 180s / C4D、Blender 60s（约 3 次心跳）',
+            JSON.stringify({ core: unitCore.STATUS_TTL_BY_HOST, w: { ae: w.getTtlMsForHost('ae'), c4d: w.getTtlMsForHost('c4d'), bl: w.getTtlMsForHost('blender') } }));
+          const legacyAe = path.join(ttlDir, 'current_engineering_ae.json');
+          const writeTtlFile = (name, obj) => fs.writeFileSync(path.join(ttlDir, name), JSON.stringify(obj) + '\n', 'utf8');
+          // 过期旧固定名 AE 状态（>180s）：完全忽略，但文件保留在盘上
+          writeTtlFile('current_engineering_ae.json', { host: 'ae', filePath: 'C:\\p\\stale.aep', unsaved: false, updatedAtMs: rNow - 200000 });
+          w.scan();
+          check(w.getEffective() === null && w.getOpenDocs().length === 0 && fs.existsSync(legacyAe),
+            'RC41 过期旧固定名 AE 状态文件被 TTL 完全忽略且文件保留（不误删）',
+            JSON.stringify({ eff: w.getEffective(), docs: w.getOpenDocs().length, kept: fs.existsSync(legacyAe) }));
+          // AE TTL 180s 内（100s 前）仍有效
+          writeTtlFile('current_engineering_ae.json', { host: 'ae', filePath: 'C:\\p\\valid.aep', unsaved: false, updatedAtMs: rNow - 100000 });
+          w.scan();
+          check(!!w.getEffective() && w.getEffective().host === 'ae' && w.getEffective().filePath === 'C:\\p\\valid.aep',
+            'RC41 AE 旧固定名状态 100s（<180s TTL）仍有效', JSON.stringify(w.getEffective()));
+          // C4D TTL 60s：70s 前过期、30s 前有效
+          fs.unlinkSync(legacyAe);
+          writeTtlFile('current_engineering_c4d.json', { host: 'c4d', filePath: 'C:\\p\\stale.c4d', unsaved: false, updatedAtMs: rNow - 70000 });
+          w.scan();
+          check(w.getEffective() === null && w.getOpenDocs().length === 0,
+            'RC41 过期旧固定名 C4D 状态（70s > 60s TTL）被忽略', JSON.stringify({ eff: w.getEffective(), docs: w.getOpenDocs().length }));
+          writeTtlFile('current_engineering_c4d.json', { host: 'c4d', filePath: 'C:\\p\\fresh.c4d', unsaved: false, updatedAtMs: rNow - 30000 });
+          w.scan();
+          check(!!w.getEffective() && w.getEffective().host === 'c4d' && w.getEffective().filePath === 'C:\\p\\fresh.c4d',
+            'RC41 C4D 旧固定名状态 30s（<60s TTL）仍有效', JSON.stringify(w.getEffective()));
+          fs.unlinkSync(path.join(ttlDir, 'current_engineering_c4d.json'));
+
+          // 过期实例文件不能遮蔽仍有效的新固定名镜像（旧 dedup 会按 instanceId 跳过镜像）
+          const staleInst = path.join(ttlDir, 'current_engineering_ae.instOld.json');
+          writeTtlFile('current_engineering_ae.instOld.json', { host: 'ae', instanceId: 'instOld', filePath: 'C:\\p\\old-instance.aep', unsaved: false, updatedAtMs: rNow - 200000 });
+          writeTtlFile('current_engineering_ae.json', { host: 'ae', instanceId: 'instOld', filePath: 'C:\\p\\fresh-mirror.aep', unsaved: false, updatedAtMs: rNow });
+          w.scan();
+          check(!!w.getEffective() && w.getEffective().filePath === 'C:\\p\\fresh-mirror.aep' &&
+            w.getOpenDocs().length === 1 && w.getOpenDocs()[0].filePath === 'C:\\p\\fresh-mirror.aep' &&
+            !fs.existsSync(staleInst) && fs.existsSync(legacyAe),
+            'RC41 过期实例文件不遮蔽同 instanceId 的有效固定名镜像，且过期实例文件被清理',
+            JSON.stringify({ eff: w.getEffective() && w.getEffective().filePath, docs: w.getOpenDocs().map(d => d.filePath), instGone: !fs.existsSync(staleInst), mirrorKept: fs.existsSync(legacyAe) }));
+          fs.unlinkSync(legacyAe);
+
+          // 实例文件过期清理按宿主 TTL：C4D 70s 前清理；AE 70s 前仍有效保留
+          const c4dInst = path.join(ttlDir, 'current_engineering_c4d.instC.json');
+          const aeInst = path.join(ttlDir, 'current_engineering_ae.instAe.json');
+          writeTtlFile('current_engineering_c4d.instC.json', { host: 'c4d', instanceId: 'instC', filePath: 'C:\\p\\c4d-inst.c4d', unsaved: false, updatedAtMs: rNow - 70000 });
+          writeTtlFile('current_engineering_ae.instAe.json', { host: 'ae', instanceId: 'instAe', filePath: 'C:\\p\\ae-inst.aep', unsaved: false, updatedAtMs: rNow - 70000 });
+          w.scan();
+          const aeInstKeptDocs = w.getOpenDocs();
+          check(!fs.existsSync(c4dInst) && fs.existsSync(aeInst) && !!w.getEffective() && w.getEffective().host === 'ae' &&
+            aeInstKeptDocs.some(d => d.host === 'ae' && d.filePath === 'C:\\p\\ae-inst.aep') && w.getEffective().filePath === 'C:\\p\\ae-inst.aep',
+            'RC41 实例文件过期清理按宿主 TTL：C4D 70s 清理，AE 70s（<180s）仍保留有效',
+            JSON.stringify({ c4dGone: !fs.existsSync(c4dInst), aeKept: fs.existsSync(aeInst), eff: w.getEffective() && w.getEffective().filePath, docs: aeInstKeptDocs.map(d => d.filePath) }));
+          // 推进到 AE 也超过 180s：AE 实例文件清理
+          rNow += 110000 + 1000;
+          w.scan();
+          check(!fs.existsSync(aeInst) && w.getEffective() === null && w.getOpenDocs().length === 0,
+            'RC41 AE 实例文件超过 180s TTL 后清理且状态失效', JSON.stringify({ aeGone: !fs.existsSync(aeInst), eff: w.getEffective() }));
+        } finally {
+          try { w.close(); } catch (e) {}
+          try { fs.rmSync(ttlDir, { recursive: true, force: true }); } catch (e) {}
+        }
+        const overrideW = watcherMod.createEngineeringStatusWatcher({ dir: ttlDir, ttlMs: 8000, pollMs: 100000, fileExists: () => true });
+        check(overrideW.getTtlMsForHost('ae') === 8000 && overrideW.getTtlMsForHost('c4d') === 8000 && overrideW.getTtlMsForHost('blender') === 8000,
+          'RC41 显式 ttlMs 覆盖仍对全部宿主生效（测试/环境变量兼容）');
+        try { overrideW.close(); } catch (e) {}
+      }
+
       // 8) 未保存状态心跳停止超过 TTL 回退（不回退陈旧 unsaved；有其它有效宿主则回退该宿主）
       clearStatuses();
       await waitQState(s => s.currentOpen && s.currentOpen.status === 'none', '未保存 TTL 前清空状态', 5000);

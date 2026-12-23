@@ -228,6 +228,7 @@ function runAeVm(opts) {
   ].join('\n');
   const instrumented = src.replace(re, function () { return injection + '\n'; });
   const tasks = [];
+  const cancelledTasks = [];
   const alerts = [];
   const extGlobal = {};
   const v3cfg = JSON.parse(fs.readFileSync(V3_CFG, 'utf8'));
@@ -239,7 +240,14 @@ function runAeVm(opts) {
   const app = {
     project: projectState,
     open() {},
-    scheduleTask(code, delay, repeat) { tasks.push({ code: String(code), delay, repeat: !!repeat }); return true; },
+    scheduleTask(code, delay, repeat) { tasks.push({ code: String(code), delay, repeat: !!repeat, cancelled: false }); return true; },
+    cancelTask(code) {
+      cancelledTasks.push(String(code));
+      for (let i = 0; i < tasks.length; i++) {
+        if (!tasks[i].cancelled && tasks[i].code === String(code)) tasks[i].cancelled = true;
+      }
+      return true;
+    },
     version: '25.0'
   };
   const $ = {
@@ -263,7 +271,7 @@ function runAeVm(opts) {
   vm.createContext(sandbox);
   vm.runInContext(instrumented, sandbox, { filename: 'ae/项目规范助手.jsx' });
   return {
-    sandbox, tasks, alerts, extGlobal, app, projectState,
+    sandbox, tasks, cancelledTasks, alerts, extGlobal, app, projectState,
     win: sandbox.__pstTestWin || extGlobal.__pstTestWin,
     test: sandbox.__pstTest || extGlobal.__pstTest
   };
@@ -271,6 +279,31 @@ function runAeVm(opts) {
 
 function runTask(vmEnv, task) {
   vm.runInContext(task.code, vmEnv.sandbox);
+}
+
+function findPendingTask(vmEnv, marker) {
+  for (let i = vmEnv.tasks.length - 1; i >= 0; i--) {
+    const t = vmEnv.tasks[i];
+    if (t.cancelled || t.executed) continue;
+    if (t.code.indexOf(marker) !== -1) return t;
+  }
+  return null;
+}
+
+function runMainTick(vmEnv) {
+  const t = findPendingTask(vmEnv, '__pstQnStatusTick');
+  if (!t) throw new Error('no pending tick task');
+  if (!t.repeat) t.executed = true;
+  runTask(vmEnv, t);
+  return t;
+}
+
+function runWatchdog(vmEnv) {
+  const t = findPendingTask(vmEnv, '__pstQnStatusWatchdog');
+  if (!t) throw new Error('no pending watchdog task');
+  if (!t.repeat) t.executed = true;
+  runTask(vmEnv, t);
+  return t;
 }
 
 let exitCode = 1;
@@ -286,15 +319,21 @@ try {
   check(st.host === 'ae' && path.resolve(st.filePath) === path.resolve(AEP_A), 'AE 状态包含 host=ae 与当前工程绝对路径', st);
   check(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(st.updatedAt), 'AE updatedAt 为可解析本地时间字符串', st.updatedAt);
   check(typeof st.updatedAtMs === 'number' && Math.abs(st.updatedAtMs - Date.now()) < 5000, 'AE updatedAtMs 为当前毫秒时间', st.updatedAtMs);
-  check(vm1.tasks.length >= 1 && vm1.tasks[0].delay > 0 && vm1.tasks[0].repeat === false, 'AE 启动后安排一次性低频心跳任务', vm1.tasks);
-  check(typeof vm1.extGlobal.__pstQnStatusTick === 'function', 'AE 心跳回调挂到 $.global.__pstQnStatusTick');
+  const tickTask0 = findPendingTask(vm1, '__pstQnStatusTick');
+  const wdTask0 = findPendingTask(vm1, '__pstQnStatusWatchdog');
+  check(!!tickTask0 && tickTask0.delay > 0 && tickTask0.repeat === true,
+    'AE 启动后安排重复心跳任务(repeat=true, 2000ms)', vm1.tasks);
+  check(!!wdTask0 && wdTask0.delay > 0 && wdTask0.repeat === true && wdTask0.code !== tickTask0.code,
+    'AE 启动后安排独立 code 的重复 watchdog 任务(5000ms)', vm1.tasks);
+  check(typeof vm1.extGlobal.__pstQnStatusTick === 'function' && typeof vm1.extGlobal.__pstQnStatusWatchdog === 'function',
+    'AE 心跳/watchdog 回调挂到 $.global');
 
-  // heartbeat tick: reschedules and picks up project switch
+  // heartbeat tick: repeat task does not re-schedule one-shot and picks up project switch
   const beforeTasks = vm1.tasks.length;
-  runTask(vm1, vm1.tasks[vm1.tasks.length - 1]);
-  check(vm1.tasks.length === beforeTasks + 1, 'AE 心跳 tick 执行后继续安排下一次');
+  runMainTick(vm1);
+  check(vm1.tasks.length === beforeTasks, 'AE 重复心跳 tick 不再新增一次性任务', vm1.tasks);
   vm1.projectState.file = new FileStub(AEP_B);
-  runTask(vm1, vm1.tasks[vm1.tasks.length - 1]);
+  runMainTick(vm1);
   st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
   check(path.resolve(st.filePath) === path.resolve(AEP_B), 'AE 心跳轮询检测到工程切换并更新状态', st.filePath);
 
@@ -323,10 +362,13 @@ try {
     fs.existsSync(aeDocFile) && JSON.parse(fs.readFileSync(aeDocFile, 'utf8')).instanceId === st.instanceId,
     'P2-1 AE 写带实例标识的状态文件并保留旧固定名兼容镜像（镜像含 instanceId）', { instanceId: st.instanceId, files: aeInstFiles0 });
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 8);
+  const mirrorBeforeHeartbeat = fs.readFileSync(statusPath, 'utf8');
   vm1.test.reportCurrentEngineering(true);
-  st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+  st = JSON.parse(fs.readFileSync(aeDocFile, 'utf8'));
   check(st.activeAtMs === aeFirstActiveAt && st.docs[0].activeAtMs === aeFirstActiveAt && st.updatedAtMs > aeFirstUpdatedAt,
-    'P1-1 AE 同文档心跳/重复上报只刷新 updatedAtMs，activeAtMs 保持不变', { first: aeFirstActiveAt, now: st.activeAtMs, upd: st.updatedAtMs, oldUpd: aeFirstUpdatedAt });
+    'P1-1 AE 同文档心跳/重复上报只刷新实例文件 updatedAtMs，activeAtMs 保持不变', { first: aeFirstActiveAt, now: st.activeAtMs, upd: st.updatedAtMs, oldUpd: aeFirstUpdatedAt });
+  check(fs.readFileSync(statusPath, 'utf8') === mirrorBeforeHeartbeat,
+    'RC41 心跳周期不重写旧固定名镜像（仅实例文件刷新）');
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 8);
   vm1.projectState.file = new FileStub(AEP_B);
   vm1.test.reportCurrentEngineering(true);
@@ -358,7 +400,7 @@ try {
     && st.docs[0].active === true && st.docs[0].filePath === '' && st.activeDocId === unsavedDocId && typeof st.activeAtMs === 'number',
     'AE 未保存状态 docs 标记 unsaved/active 且与顶层一致', st.docs);
   vm1.projectState.name = '未命名测试工程';
-  runTask(vm1, vm1.tasks[vm1.tasks.length - 1]);
+  runMainTick(vm1);
   st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
   check(st.unsaved === true && st.title === '未命名测试工程' && st.docId === unsavedDocId, 'AE 心跳刷新未保存状态标题并保持 docId', st);
   vm1.projectState.file = new FileStub(AEP_A);
@@ -405,17 +447,30 @@ try {
   vm1.projectState.file = new FileStub(AEP_A);
   vm1.test.reportCurrentEngineering(true);
 
-  // close cleanup stops heartbeat and removes status (pending old task is ignored)
-  const pending = vm1.tasks[vm1.tasks.length - 1];
+  // close cleanup stops heartbeat and removes status (pending old task is ignored/self-cancelled)
+  const pendingTickTask = findPendingTask(vm1, '__pstQnStatusTick');
+  const pendingWdTask = findPendingTask(vm1, '__pstQnStatusWatchdog');
   const beforeCloseTasks = vm1.tasks.length;
+  const cancelledBeforeClose = vm1.cancelledTasks.length;
   vm1.win.onClose();
   check(!fs.existsSync(statusPath), 'AE 面板关闭清理状态文件');
   const aeInstAfterClose = fs.readdirSync(V3_DIR).filter(n => /^current_engineering_ae\.[A-Za-z0-9_-]+\.json$/.test(n));
   check(aeInstAfterClose.length === 0, 'AE 面板关闭清理自身实例状态文件', aeInstAfterClose);
-  check(!vm1.extGlobal.__pstQnStatusTick, 'AE 面板关闭删除心跳回调');
-  runTask(vm1, pending);
+  check(vm1.cancelledTasks.length === cancelledBeforeClose + 2 &&
+    vm1.cancelledTasks.indexOf(pendingTickTask.code) !== -1 && vm1.cancelledTasks.indexOf(pendingWdTask.code) !== -1,
+    'AE 面板关闭 cancelTask 取消重复心跳与 watchdog 任务', vm1.cancelledTasks.slice(cancelledBeforeClose));
+  runTask(vm1, pendingTickTask);
   check(vm1.tasks.length === beforeCloseTasks, 'AE 面板关闭后待执行旧 tick 不再安排新任务');
   check(!fs.existsSync(statusPath), 'AE 面板关闭后旧 tick 不会重建状态文件');
+  runTask(vm1, pendingWdTask);
+  check(vm1.tasks.length === beforeCloseTasks && !fs.existsSync(statusPath), 'AE 面板关闭后旧 watchdog 不重建状态/不调度');
+  // 关闭后 globals 保留用于旧回调自取消；旧 gen 回调进入后空转并取消自身旧 code
+  const cancelledBeforeOldTick = vm1.cancelledTasks.length;
+  runTask(vm1, pendingTickTask);
+  check(vm1.cancelledTasks.indexOf(pendingTickTask.code) !== -1 &&
+    vm1.cancelledTasks.length > cancelledBeforeOldTick && vm1.tasks.length === beforeCloseTasks,
+    'AE 面板关闭后旧 tick 回调自取消旧 code 且不产生新任务');
+  check(!fs.existsSync(statusPath), 'AE 面板关闭后旧 tick 自取消仍不重建状态文件');
 
   // fallback legacy tool root when v3 config absent
   disableV3();
@@ -470,6 +525,32 @@ try {
     const afterCloseB = fs.readdirSync(V3_DIR).filter(n => /^current_engineering_ae\.[A-Za-z0-9_-]+\.json$/.test(n));
     check(afterCloseB.length === 0 && !fs.existsSync(oldLegacyMirror),
       'P2-1 关闭 AE 实例 B（镜像所有者）后实例文件与旧镜像均清理', { afterCloseB, mirror: fs.existsSync(oldLegacyMirror) });
+  }
+
+  // RC41: 旧面板会话残留回调空转/自取消，不影响新会话；状态 JSON 紧凑单行
+  {
+    const mx = runAeVm({ aepPath: AEP_A });
+    const oldTick = findPendingTask(mx, '__pstQnStatusTick');
+    const oldWd = findPendingTask(mx, '__pstQnStatusWatchdog');
+    const statusRawX = fs.readFileSync(statusPath, 'utf8');
+    const instRawX = fs.readFileSync(path.join(V3_DIR, 'current_engineering_ae.' + JSON.parse(statusRawX).instanceId + '.json'), 'utf8');
+    check(statusRawX.endsWith('\n') && statusRawX.slice(0, -1).indexOf('\n') === -1 &&
+      instRawX.endsWith('\n') && instRawX.slice(0, -1).indexOf('\n') === -1,
+      'RC41 状态 JSON 紧凑单行（镜像与实例文件）');
+    mx.test.startEngineeringStatus(); // 模拟同会话重开/重新启动面板状态
+    const newTick = findPendingTask(mx, '__pstQnStatusTick');
+    const newWd = findPendingTask(mx, '__pstQnStatusWatchdog');
+    check(oldTick.cancelled === true && oldWd.cancelled === true && !!newTick && !!newWd &&
+      !newTick.cancelled && !newWd.cancelled && newTick.code !== oldTick.code,
+      'RC41 新会话启动取消旧会话任务并安装新 gen 重复任务');
+    const tasksBeforeOldCallback = mx.tasks.length;
+    runTask(mx, oldTick);
+    runTask(mx, oldWd);
+    check(!newTick.cancelled && !newWd.cancelled && mx.tasks.length === tasksBeforeOldCallback,
+      'RC41 旧会话残留 tick/watchdog 回调空转/自取消且不影响新会话任务');
+    runMainTick(mx);
+    check(fs.existsSync(statusPath), 'RC41 新会话 tick 正常上报状态（旧回调未破坏新会话）');
+    mx.win.onClose();
   }
 
   // noteUpdatedAt & memo

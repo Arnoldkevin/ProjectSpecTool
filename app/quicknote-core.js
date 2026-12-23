@@ -32,7 +32,28 @@ function simpleParseForQuicknote(stem) {
 
 var NOTE_LIMIT = 2000;
 var RECENT_LIMIT = 3;
-var STATUS_TTL_MS = 30000;
+// RC41 补充2：状态 TTL 按宿主区分——AE 心跳 60s，AE TTL 180s（约 3 次心跳）；C4D/Blender 心跳 8s，TTL 60s。
+// 过期状态（含旧固定名文件）一律忽略，避免悬浮球显示过期工程。
+var STATUS_TTL_MS = 180000;
+var STATUS_TTL_BY_HOST = { ae: 180000, c4d: 60000, blender: 60000 };
+
+/* 取某宿主的状态有效期（毫秒）；opts.ttlMs 显式标量优先（测试/环境变量覆盖全部宿主），其次 opts.ttlForHost(host)。 */
+function statusTtlMs(host, opts) {
+  var o = opts || {};
+  if (o.ttlMs != null && o.ttlMs !== '') {
+    var n = Number(o.ttlMs);
+    if (isFinite(n)) return n;
+  }
+  if (typeof o.ttlForHost === 'function') {
+    try {
+      var v = Number(o.ttlForHost(host));
+      if (isFinite(v)) return v;
+    } catch (err) {}
+  }
+  var h = normalizeHost(host) || String(host || '').trim().toLowerCase();
+  if (STATUS_TTL_BY_HOST[h] != null) return STATUS_TTL_BY_HOST[h];
+  return STATUS_TTL_MS;
+}
 var STATUS_HOSTS = ['ae', 'c4d', 'blender'];
 var HOST_LABELS = { ae: 'AE', c4d: 'C4D', blender: 'Blender' };
 var HOST_ORDER = { ae: 0, c4d: 1, blender: 2 };
@@ -307,7 +328,7 @@ function _entryActivationMs(e, updatedAtMs) {
 function pickEffectiveStatus(entries, opts) {
   var o = opts || {};
   var nowMs = o.nowMs == null ? Date.now() : Number(o.nowMs);
-  var ttlMs = o.ttlMs == null ? STATUS_TTL_MS : Number(o.ttlMs);
+  var ttlOpts = { ttlMs: o.ttlMs, ttlForHost: o.ttlForHost };
   var fileExists = typeof o.fileExists === 'function' ? o.fileExists : null;
   var valid = [];
   for (var i = 0; i < (entries || []).length; i++) {
@@ -317,6 +338,7 @@ function pickEffectiveStatus(entries, opts) {
     if (!isUnsaved && !e.filePath) continue;
     var ts = e.updatedAtMs != null ? Number(e.updatedAtMs) : parseTimestampMs(e.updatedAt);
     if (!isFinite(ts) || ts <= 0) continue;
+    var ttlMs = statusTtlMs(e.host, ttlOpts);
     if (ttlMs >= 0 && nowMs - ts > ttlMs) continue;
     // 允许少量时钟偏差；未来太远视为坏数据
     if (ts - nowMs > 5 * 60 * 1000) continue;
@@ -385,7 +407,7 @@ function openDocKey(doc) {
 function collectOpenDocs(entries, opts) {
   var o = opts || {};
   var nowMs = o.nowMs == null ? Date.now() : Number(o.nowMs);
-  var ttlMs = o.ttlMs == null ? STATUS_TTL_MS : Number(o.ttlMs);
+  var ttlOpts = { ttlMs: o.ttlMs, ttlForHost: o.ttlForHost };
   var fileExists = typeof o.fileExists === 'function' ? o.fileExists : null;
   var byKey = {};
   var list = (entries || []);
@@ -394,6 +416,7 @@ function collectOpenDocs(entries, opts) {
     if (!e || !e.host) continue;
     var entryTs = e.updatedAtMs != null ? Number(e.updatedAtMs) : parseTimestampMs(e.updatedAt);
     if (!isFinite(entryTs) || entryTs <= 0) continue;
+    var ttlMs = statusTtlMs(e.host, ttlOpts);
     if (ttlMs >= 0 && nowMs - entryTs > ttlMs) continue;
     if (entryTs - nowMs > 5 * 60 * 1000) continue;
     var rawDocs = (Array.isArray(e.docs) && e.docs.length) ? e.docs : [_baseOpenDocFromStatus(e)];
@@ -1080,6 +1103,8 @@ module.exports = {
   NOTE_LIMIT: NOTE_LIMIT,
   RECENT_LIMIT: RECENT_LIMIT,
   STATUS_TTL_MS: STATUS_TTL_MS,
+  STATUS_TTL_BY_HOST: STATUS_TTL_BY_HOST,
+  statusTtlMs: statusTtlMs,
   STATUS_HOSTS: STATUS_HOSTS,
   HOST_LABELS: HOST_LABELS,
   BALL_VISUAL_SIZE: BALL_VISUAL_SIZE,
