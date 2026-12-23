@@ -1,6 +1,6 @@
 ---
 name: ProjectSpec Workbench
-version: RC40
+version: RC41
 colors:
   background: '#F6F6F7'
   surface: '#FFFFFF'
@@ -405,3 +405,10 @@ Blender、Premiere Pro 的工程与产出整理。气质应当 **冷静、精确
 - **最近产出缩略图**：新增 `thumbnail-cache.js`，主进程经 `app:getOutputThumbnail` / `quicknote:getOutputThumbnail` 按需用 `nativeImage` 生成 240px JPEG80 缩略图并缓存到 `userData/thumbnails`（500 条 / 50MB LRU、并发 2、2s 超时、`.tmp` 原子写入、会话负缓存，复用产出白名单校验）；桌面最近产出列表 72×40 + 详情预览 160×90，悬浮球最近产出 44×26，IntersectionObserver 懒加载（并发 ≤3）+ 渲染层内容签名缓存，失败回退原彩色类型图标。
 - **坏缓存与解码失败回退（复核 P2）**：磁盘缓存读取改为完整 JPEG 结构解析 + `nativeImage` 解码校验，损坏缓存删除后重新生成或失败；渲染端缩略图 `img` 增加 `onerror`，隐藏破图、恢复原彩色类型图标并在会话内存缓存记失败，重绘不重复请求。
 - **序列首帧签名与内存上限（复核 P3）**：序列缩略图缓存键与渲染签名优先跟随首帧路径 / mtime / size（无首帧不发请求），并透传 `firstMtimeMs` / `firstSize`；渲染层内存缓存增加字符上限（桌面 2MB / 悬浮球 1MB）与 MRU 淘汰。
+
+## RC41 修复
+
+- **AE 面板心跳调度可靠化**：主调度改为 `app.scheduleTask(code, 2000, true)` 重复任务，失败退回一次性自预约链；独立看门狗约每 5 秒检查、超过 6.5 秒未 tick 则取消旧 code、恢复主重复任务并补跑；tick 重入保护与各段 try/catch 隔离；面板关闭同时绑定 `win.onClose` 与 `win.addEventListener("close")`，取消本会话 tick / watchdog 并清理状态文件。
+- **切换工程即时上报**：`_qnDocCheck` 检测到工程切换后先 `refreshState(true)` 再立即强制上报，不等心跳周期；同步面板文档键。
+- **心跳减量与按宿主 TTL**：状态 JSON 改紧凑单行（约 858 字节）；心跳周期 60 秒只写实例文件，固定名镜像仅在语义内容变化时写；桌面端状态有效时长按宿主区分（AE 180 秒、C4D / Blender 60 秒），过期旧固定名文件忽略但保留，过期实例文件不遮蔽新鲜镜像并按宿主 TTL 清理。
+- **DONE 输出轮询性能保护**：已处理 DONE 的模板序列输出稳态零磁盘访问（不列目录、不逐帧 stat），DONE 转换当次 tick 的登记与完成快照共享一次扫描；非模板单文件输出保留每 tick 轻量 `exists / length / modified` 探测兜底快速重渲染。
