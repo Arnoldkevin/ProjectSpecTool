@@ -2970,6 +2970,153 @@ function testAeNativeRenderQueueRerenderFreshBaselineAndLedgerCache() {
 }
 
 // ============================================================================
+// RC39 A: 面板不重开切换工程自动识别 + 渲染队列作用域隔离/切换后基线
+// ============================================================================
+function testAeProjectSwitchAutoRefreshAndRqIsolation() {
+    const env = makeEnv('ae_project_switch_rq');
+    useV3Config(env);
+    const srcA = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const srcB = path.join(env.projB, '03_AE合成工程', '01_主工程文件');
+    const aepA = writeBytes(path.join(srcA, 'KHXM_AE_原场景_V01_张三.aep'));
+    const aepB = writeBytes(path.join(srcB, 'KHXB_AE_第二项目_V01_张三.aep'));
+    const ctx = createAeContext(env, aepA, '原场景');
+    const statusPath = path.join(env.appdata, '项目规范助手', 'current_engineering_ae.json');
+    const readStatus = function () { return JSON.parse(fs.readFileSync(statusPath, 'utf8')); };
+    const norm = function (p) { return String(p || '').replace(/\\/g, '/').toLowerCase(); };
+    const queueA = ctx.renderQueue;
+    const queueB = [];
+    const pushItem = function (queue, modulePaths, status) {
+        const oms = (modulePaths || []).map(makeNativeOutputModule);
+        const item = {
+            id: ++ctx.rqItemSeq,
+            comp: new FakeCompItem('原生渲染', 1920, 1080),
+            status: status === undefined ? RQ_STATUS.QUEUED : status,
+            _oms: oms,
+            get numOutputModules() { return this._oms.length; },
+            outputModule: function (i) { return this._oms[i - 1] || null; }
+        };
+        queue.push(item);
+        return item;
+    };
+    const makeRqView = function (queue) {
+        return {
+            get numItems() { return queue.length; },
+            item: function (i) { return queue[i - 1] || null; }
+        };
+    };
+    // 真实 AE 里切换工程后 app.project 是另一个工程（队列 item id 各自从 1 开始编号）；用独立队列数组模拟
+    const makeSwitchedProject = function (filePath, queue, name) {
+        return {
+            file: filePath ? new FakeFile(filePath) : null,
+            activeItem: new FakeCompItem('原生渲染', 1920, 1080),
+            name: name || '',
+            renderQueue: makeRqView(queue),
+            save: function () {}
+        };
+    };
+    const outOldA = path.join(env.proj, '03_AE合成工程', '06_AE渲染输出', '旧工程A已完成.mp4');
+    const outNewA = path.join(env.proj, '03_AE合成工程', '06_AE渲染输出', 'A切回后新渲染.mp4');
+    const outOldB = path.join(env.projB, '03_AE合成工程', '06_AE渲染输出', '旧工程B已完成.mp4');
+    const outNewB = path.join(env.projB, '03_AE合成工程', '06_AE渲染输出', 'B切过来后新渲染.mp4');
+
+    // 工程 A（面板打开时的 app.project）：队列里一个正在渲染的项（id=1）
+    const itemRenderingA = pushItem(queueA, [outOldA], RQ_STATUS.RENDERING);
+    runPendingTick(ctx);
+    let st = readStatus();
+    const docA = st.docId;
+    check(st.unsaved === false && norm(st.filePath) === norm(aepA) && norm(st.projectPath) === norm(env.proj) && st.projectName === path.basename(env.proj),
+        'switchA+: 初始工程 A 状态正确: ' + JSON.stringify(st));
+
+    // 在 AE 中 File→Open 切到工程 B：新 app.project 对象；B 的队列已有一个旧的 DONE 项（id 恰好与 A 的项同为 1）
+    pushItem(queueB, [outOldB], RQ_STATUS.DONE);
+    touchRendered(outOldB, 'old-b-output', RealDate.now() - 3600 * 1000);
+    ctx.app.project = makeSwitchedProject(aepB, queueB, '第二项目');
+    // 不关闭/重开面板，只跑一次心跳 tick（约 2 秒内自动识别）
+    runPendingTick(ctx);
+    st = readStatus();
+    const docB = st.docId;
+    check(st.unsaved === false && norm(st.filePath) === norm(aepB) && !!docB && docB !== docA,
+        'switchA+: 面板不重开，切到工程 B 后心跳内状态文件更新为 B 且 docId 重新生成: ' + JSON.stringify({ docA: docA, docB: docB, st: st }));
+    check(norm(st.projectPath) === norm(env.projB) && st.projectName === path.basename(env.projB),
+        'switchA+: 切到工程 B 后面板自动重新识别项目并上报 B 的 projectPath/projectName: ' + JSON.stringify(st));
+    check(st.activeAtMs > 0 && Array.isArray(st.docs) && st.docs.length === 1 && norm(st.docs[0].filePath) === norm(aepB)
+        && st.docs[0].docId === docB && st.docs[0].active === true && st.activeDocId === docB,
+        'switchA+: 状态 docs/activeDocId 跟随切换为工程 B: ' + JSON.stringify(st.docs));
+    check(String(ctx.ui.txtCurDoc.text || '').indexOf(path.basename(env.projB)) !== -1 || String(ctx.ui.txtCurDoc.text || '').indexOf('KHXB') !== -1,
+        'switchA+: 面板当前打开工程信息自动刷新为工程 B: ' + ctx.ui.txtCurDoc.text);
+    check(!ledgerOf(env.proj).exists && !ledgerOf(env.projB).exists,
+        'switchA+: 切换后旧工程 A 的 RENDERING 记录不串到 B 同 id 项，B 旧 DONE 项仅作基线不登记: A=' + ledgerOf(env.proj).raw + ' B=' + ledgerOf(env.projB).raw);
+
+    // 工程 B 原生 Ctrl+M 渲染完成：登记到 B（source 为 B 的工程）
+    const itemRenderB = pushItem(queueB, [outNewB], RQ_STATUS.RENDERING);
+    runPendingTick(ctx);
+    touchRendered(outNewB, 'new-b-render-output', RealDate.now());
+    itemRenderB.status = RQ_STATUS.DONE;
+    runPendingTick(ctx);
+    let lgB = ledgerOf(env.projB);
+    let lgA = ledgerOf(env.proj);
+    check(lgB.lines.length === 1 && !lgA.exists,
+        'switchA+: 新工程 B 原生渲染 DONE 只登记到 B，不写旧工程 A: B=' + lgB.lines.length + ' A=' + lgA.raw);
+    const evB = lgB.events[0] || {};
+    check(evB.type === 'output' && evB.action === 'ae_render' && evB.produced
+        && evB.produced.relPath === '03_AE合成工程/06_AE渲染输出/B切过来后新渲染.mp4'
+        && evB.source && evB.source.relPath === '03_AE合成工程/01_主工程文件/KHXB_AE_第二项目_V01_张三.aep',
+        'switchA+: B 产出绑定 B 的工程 source/relPath: ' + JSON.stringify(evB));
+    check(!lgB.events.some(e => e && e.produced && String(e.produced.relPath || '').indexOf('旧工程B已完成') !== -1),
+        'switchA+: B 旧 DONE 项未被登记: ' + lgB.raw);
+    ctx.timeOffsetMs += 1000;
+    runPendingTick(ctx);
+    check(ledgerOf(env.projB).lines.length === 1, 'switchA+: B 重复轮询不重复登记: ' + ledgerOf(env.projB).lines.length);
+
+    // 切回工程 A（新的 app.project 对象；A 队列里原 RENDERING 项在切换前已变成旧 DONE）
+    touchRendered(outOldA, 'old-a-output', RealDate.now() - 3600 * 1000);
+    itemRenderingA.status = RQ_STATUS.DONE;
+    ctx.app.project = makeSwitchedProject(aepA, queueA, '原场景');
+    runPendingTick(ctx);
+    st = readStatus();
+    const docA2 = st.docId;
+    check(st.unsaved === false && norm(st.filePath) === norm(aepA) && norm(st.projectPath) === norm(env.proj)
+        && st.projectName === path.basename(env.proj) && !!docA2 && docA2 !== docB,
+        'switchA+: 切回工程 A 同样在一次心跳内自动识别并上报 A: ' + JSON.stringify({ docB: docB, docA2: docA2, st: st }));
+    check(!ledgerOf(env.proj).exists, 'switchA+: 切回 A 时 A 旧 DONE 项不登记: ' + ledgerOf(env.proj).raw);
+    const itemNewA = pushItem(queueA, [outNewA], RQ_STATUS.RENDERING);
+    runPendingTick(ctx);
+    touchRendered(outNewA, 'new-a-after-return', RealDate.now());
+    itemNewA.status = RQ_STATUS.DONE;
+    runPendingTick(ctx);
+    lgA = ledgerOf(env.proj);
+    check(lgA.lines.length === 1 && lgA.events[0] && lgA.events[0].produced
+        && lgA.events[0].produced.relPath === '03_AE合成工程/06_AE渲染输出/A切回后新渲染.mp4'
+        && lgA.events[0].source && lgA.events[0].source.relPath === '03_AE合成工程/01_主工程文件/KHXM_AE_原场景_V01_张三.aep',
+        'switchA+: 切回 A 后新渲染 DONE 正确登记到 A: ' + lgA.raw);
+    check(ledgerOf(env.projB).lines.length === 1, 'switchA+: 切回 A 后 B 台账不受影响: ' + ledgerOf(env.projB).lines.length);
+
+    // 宿主复用同一个 app.project 包装对象、仅 file 变化（已保存 A → 已保存 B）：同样触发作用域切换与基线，不串项目
+    const projAObj2 = ctx.app.project;
+    projAObj2.file = new FakeFile(aepB);
+    projAObj2.renderQueue = makeRqView(queueB);
+    runPendingTick(ctx);
+    st = readStatus();
+    check(norm(st.filePath) === norm(aepB) && norm(st.projectPath) === norm(env.projB) && st.docId && st.docId !== docA2,
+        'switchA+: 同一 app.project 对象切换文件路径也自动识别为工程 B: ' + JSON.stringify(st));
+    check(ledgerOf(env.proj).lines.length === 1 && ledgerOf(env.projB).lines.length === 1,
+        'switchA+: 同对象切到 B 后 B 队列现有 DONE 项仅作基线不重复/不串登记: A=' + ledgerOf(env.proj).lines.length + ' B=' + ledgerOf(env.projB).lines.length);
+
+    // 切到未保存新工程：不重开面板也自动识别为 unsaved:true + 新 docId，不沿用上一个工程 docId
+    const docBeforeUnsaved = st.docId;
+    ctx.app.project = makeSwitchedProject(null, [], '未保存新工程');
+    runPendingTick(ctx);
+    st = readStatus();
+    check(st.unsaved === true && st.filePath === '' && st.title === '未保存新工程' && !!st.docId && st.docId !== docBeforeUnsaved,
+        'switchA+: 切到未保存新工程无需重开面板即可识别上报: ' + JSON.stringify(st));
+    check(Array.isArray(st.docs) && st.docs.length === 1 && st.docs[0].unsaved === true && st.docs[0].docId === st.docId && st.docs[0].title === '未保存新工程',
+        'switchA+: 未保存新工程 docs 标记 unsaved/active 且与顶层一致: ' + JSON.stringify(st.docs));
+
+    ctx.root.onClose();
+    check(!fs.existsSync(statusPath), 'switchA+: 面板关闭清理状态文件');
+}
+
+// ============================================================================
 // Runner
 // ============================================================================
 const TESTS = [
@@ -3000,7 +3147,8 @@ const TESTS = [
     ['ae native render queue sequence template + missing + fresh old skip', testAeNativeRenderQueueSequenceTemplateAndMissing],
     ['ae native render queue stopped/failed + exception isolation', testAeNativeRenderQueueStoppedAndExceptionIsolation],
     ['ae native render queue unsaved/project-switch binding', testAeNativeRenderQueueUnsavedAndProjectSwitchBinding],
-    ['ae native render queue rerender/fresh baseline/ledger cache', testAeNativeRenderQueueRerenderFreshBaselineAndLedgerCache]
+    ['ae native render queue rerender/fresh baseline/ledger cache', testAeNativeRenderQueueRerenderFreshBaselineAndLedgerCache],
+    ['ae project switch auto-refresh + render queue scope isolation/baseline', testAeProjectSwitchAutoRefreshAndRqIsolation]
 ];
 
 let failed = 0;

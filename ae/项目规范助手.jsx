@@ -892,9 +892,16 @@
     var _qnStatusDocSeq = 0;
     var _qnStatusDocKey = null;
     var _qnStatusDocProject = null;
+    // RC39 修复：真实 AE 切换工程后旧 app.project 宿主引用可能失效，引用比较可能抛异常；
+    // 记录连续比较失败次数，避免引用比较不可用时每次心跳都重新生成 docId。
+    var _qnStatusRefNullStreak = 0;
     var _qnStatusProjectProvider = null;
+    var _qnDocCheck = null;
     // 原生渲染队列（Ctrl+M）自动关联：按 RQ item 记录观测到的状态/开始时间/渲染开始时绑定的工程上下文
     var _qnRqItems = {};
+    // 当前轮询所属文档作用域（docId）：app.project 切换后 docId 变化，据此清空旧队列记录并重建基线
+    var _qnRqScope = null;
+    var _qnRqNeedsBaseline = false;
     var _qnRqToleranceMs = 5000;
     var _qnRqRerenderFallbackMs = 30000;
     var _qnRqFreshUnseenWindowMs = 15000;
@@ -971,11 +978,23 @@
         try { return app.project || null; } catch (eGetProj) { return null; }
     }
 
-    // docId 规则（跟随 app.project 对象引用）：
+    // 安全比较 app.project 宿主对象引用：true/false 为确定结果；null 表示比较本身抛异常（旧宿主引用失效等）
+    function _qnSameProjectRef(a, b) {
+        try {
+            if (a === b) return true;
+            return false;
+        } catch (eCmp) {
+            return null;
+        }
+    }
+
+    // docId 规则（跟随 app.project 对象引用 + 文件路径/未保存键）：
     //  - 首次上报或 app.project 对象引用变化（同一面板会话内切到另一个未保存工程 / 已保存 -> 未保存 / 打开另一已保存工程）重新生成；
     //  - 同一工程引用下心跳、项目下拉切换、标题变化保持 docId；
     //  - 同一工程引用下未保存 -> 保存成功（filePath 空变非空）沿用同一 docId；
     //  - 同一工程引用下已保存 -> 未保存、已保存 -> 另一已保存文件重新生成。
+    // RC39 修复：每次调用都把缓存引用刷新为当前 app.project（旧引用失效后不再持续比较失败）；
+    // 引用比较抛异常时视为已切换工程生成新 docId，连续失败则退回只按路径/未保存键判断，绝不抛出中断状态上报。
     function getStatusDocId(filePath) {
         var curProj = _qnGetAppProject();
         var fpKey = filePath ? normalizePath(filePath).toLowerCase() : "";
@@ -984,13 +1003,26 @@
             _qnStatusDocId = _qnNewDocId();
             _qnStatusDocProject = curProj;
             _qnStatusDocKey = curKey;
+            _qnStatusRefNullStreak = 0;
             return _qnStatusDocId;
         }
-        if (curProj !== _qnStatusDocProject) {
-            _qnStatusDocId = _qnNewDocId();
-            _qnStatusDocProject = curProj;
-            _qnStatusDocKey = curKey;
-            return _qnStatusDocId;
+        var sameRef = _qnSameProjectRef(curProj, _qnStatusDocProject);
+        _qnStatusDocProject = curProj;
+        if (sameRef === null) {
+            _qnStatusRefNullStreak += 1;
+            if (_qnStatusRefNullStreak <= 1) {
+                _qnStatusDocId = _qnNewDocId();
+                _qnStatusDocKey = curKey;
+                return _qnStatusDocId;
+            }
+            // 连续两次比较失败：宿主引用比较不可用，下面按路径/未保存键判断
+        } else {
+            _qnStatusRefNullStreak = 0;
+            if (sameRef === false) {
+                _qnStatusDocId = _qnNewDocId();
+                _qnStatusDocKey = curKey;
+                return _qnStatusDocId;
+            }
         }
         if (_qnStatusDocKey === curKey) return _qnStatusDocId;
         if (_qnStatusDocKey === "unsaved" && curKey !== "unsaved") {
@@ -1006,6 +1038,7 @@
         _qnStatusDocId = "";
         _qnStatusDocKey = null;
         _qnStatusDocProject = null;
+        _qnStatusRefNullStreak = 0;
         _qnStatusActiveDocId = "";
         _qnStatusActiveAtMs = 0;
     }
@@ -1111,6 +1144,7 @@
             // 无打开的工程（未打开项目/已关闭文档）：沿用旧行为清除状态文件，并重置文档身份
             writeEngineeringStatus("");
             _qnResetStatusDocIdentity();
+            _qnRqReset();
             _qnStatusReported = true;
             _qnStatusLastPath = "";
             _qnStatusLastAt = now;
@@ -1228,6 +1262,21 @@
             }
         } catch (eCopy) {}
         return out;
+    }
+
+    // 清空原生渲染队列跟踪状态（工程关闭/面板关闭时调用）；_qnRqScopeKey 为当前工程文档作用域标识
+    function _qnRqReset() {
+        _qnRqItems = {};
+        _qnRqScope = null;
+        _qnRqNeedsBaseline = false;
+    }
+
+    function _qnRqCurrentScope() {
+        try {
+            return "doc:" + String(getStatusDocId(getActiveAepFsPath()) || "");
+        } catch (eRqScope) {
+            return "";
+        }
     }
 
     function _qnRqLedgerSeqKey(p) {
@@ -1800,11 +1849,26 @@
             var proj = null;
             try { proj = app.project; } catch (eNoProj) { return; }
             if (!proj) return;
+            // RC39 修复：跟踪当前工程文档作用域（docId 随 app.project 切换重新生成）。
+            // 切换工程后 app.project.renderQueue 已换成新工程的队列，item id 从 1 重新编号：
+            // 必须清空旧工程项记录（否则旧工程 RENDERING 记录会与新工程同 id 项串用、把新工程产出写进旧工程台账），
+            // 并把新工程队列当前已有项仅采样为基线（旧 DONE 项绝不登记为新渲染）。
+            var scope = _qnRqCurrentScope();
+            if (!scope) return;
+            if (_qnRqScope === null) {
+                _qnRqScope = scope;
+            } else if (scope !== _qnRqScope) {
+                _qnRqScope = scope;
+                _qnRqItems = {};
+                _qnRqNeedsBaseline = true;
+            }
             var rq = null;
             try { rq = proj.renderQueue; } catch (eNoRq) { return; }
             if (!rq) return;
             var n = 0;
-            try { n = Math.floor(Number(rq.numItems) || 0); } catch (eNum) { return; }
+            try { n = Math.floor(Number(rq.numItems) || 0); } catch (eNum) { _qnRqNeedsBaseline = false; return; }
+            var baselinePass = _qnRqNeedsBaseline;
+            _qnRqNeedsBaseline = false;
             if (!(n > 0)) return;
             var now = ledgerNowMs();
             var activeKeys = {};
@@ -1813,7 +1877,7 @@
                     var item = null;
                     try { item = rq.item(i); } catch (eItemGet) { item = null; }
                     if (!item) continue;
-                    var key = _qnRqItemKey(item, i);
+                    var key = scope + "||" + _qnRqItemKey(item, i);
                     activeKeys[key] = true;
                     var st = null;
                     try { st = item.status; } catch (eItemStatus) { st = null; }
@@ -1827,6 +1891,34 @@
                             preDoneSnapshot: null, baselineOutputs: null
                         };
                         _qnRqItems[key] = rec;
+                    }
+                    if (baselinePass) {
+                        // 切换工程后的首次轮询：只记录新工程队列当前状态作为基线，不登记任何已有产出
+                        rec.lastKind = kind;
+                        rec.startedAt = 0;
+                        rec.ctx = null;
+                        rec.failed = (kind === "STOPPED");
+                        rec.doneHandled = (kind === "DONE");
+                        rec.freshDone = false;
+                        rec.doneAt = 0;
+                        rec.doneFingerprint = "";
+                        rec.doneOutputs = null;
+                        rec.preDoneSnapshot = null;
+                        rec.baselineOutputs = null;
+                        if (kind === "DONE") {
+                            var baseSnap = _qnRqOutputSnapshot(item);
+                            rec.doneAt = now;
+                            rec.doneFingerprint = baseSnap.fp;
+                            rec.doneOutputs = baseSnap.outputs;
+                        } else if (kind === "QUEUED" || kind === "NEEDS_OUTPUT") {
+                            rec.preDoneSnapshot = _qnRqOutputSnapshot(item);
+                        } else if (kind === "RENDERING") {
+                            // 正在渲染的新工程队列项：绑定当前（新）工程上下文，DONE 时正常登记
+                            rec.startedAt = now;
+                            rec.ctx = _qnRqCaptureContext();
+                            rec.doneHandled = false;
+                        }
+                        continue;
                     }
                     if (kind === "RENDERING") {
                         if (rec.lastKind !== "RENDERING" || !rec.startedAt) {
@@ -1929,6 +2021,11 @@
             try { _qnConfigCheck(); } catch (eCfgTick) {}
         }
         if (!_qnStatusActive || gen !== _qnStatusGen) return;
+        // RC39：切换工程后不关闭面板也自动重新识别项目并刷新面板状态（放在上报之前，保证同一次 tick 用新项目上下文上报）
+        if (typeof _qnDocCheck === "function") {
+            try { _qnDocCheck(); } catch (eDocTick) {}
+        }
+        if (!_qnStatusActive || gen !== _qnStatusGen) return;
         try { reportCurrentEngineering(false); } catch (e) {}
         if (!_qnStatusActive || gen !== _qnStatusGen) return;
         try { _qnPollRenderQueue(); } catch (eRqPoll) {}
@@ -1952,6 +2049,7 @@
         _qnStatusLastPath = null;
         _qnStatusLastAt = 0;
         _qnResetStatusDocIdentity();
+        _qnRqReset();
         try { delete $.global.__pstQnStatusTick; } catch (e) {}
         if (clearFile) {
             try { writeEngineeringStatus(""); } catch (e) {}
@@ -3299,6 +3397,7 @@
             _appliedConfigSig = currentConfigSignature();
             refreshCurrentDocBadge();
             try { reportCurrentEngineering(true); } catch (eStatusRefresh) {}
+            try { _qnPanelDocKey = _qnCurrentDocSwitchKey(); } catch (eDocKeyRefresh) {}
         }
 
         // 动作前只读解析当前 AE 工程所属项目，不重建整个面板，避免点击保存/输出时界面被刷新打断。
@@ -4238,7 +4337,26 @@
             if (actionBusy) return;
             refreshIfConfigChanged();
         };
+        // RC39：心跳每 2 秒检查当前 AE 文档是否切换（File→Open/最近工程/新建未保存工程）：
+        // 切换后不关闭面板也自动按新工程重新识别项目、刷新下拉/列表/当前文档信息，并立即强制上报状态文件。
+        var _qnPanelDocKey = null;
+        function _qnCurrentDocSwitchKey() {
+            var fpKey = currentAepPathKey();
+            var docId = "";
+            try { docId = getStatusDocId(fpKey); } catch (eDocIdKey) { docId = ""; }
+            return (fpKey ? ("file:" + fpKey) : "unsaved") + "|" + docId;
+        }
+        _qnDocCheck = function () {
+            if (actionBusy) return;
+            var cur = "";
+            try { cur = _qnCurrentDocSwitchKey(); } catch (eDocKey) { return; }
+            if (_qnPanelDocKey === null) { _qnPanelDocKey = cur; return; }
+            if (cur === _qnPanelDocKey) return;
+            _qnPanelDocKey = cur;
+            refreshState(true);
+        };
         refreshState();
+        try { _qnPanelDocKey = _qnCurrentDocSwitchKey(); } catch (eInitDocKey) { _qnPanelDocKey = null; }
         win.layout.layout(true);
         win.onResizing = win.onResize = function () { this.layout.resize(); };
         if (win instanceof Window) {
@@ -4247,6 +4365,7 @@
         }
         var onPanelClose = function () {
             _qnConfigCheck = null;
+            _qnDocCheck = null;
             stopEngineeringStatus(true);
         };
         try {
