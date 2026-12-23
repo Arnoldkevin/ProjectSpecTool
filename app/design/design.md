@@ -1,6 +1,6 @@
 ---
 name: ProjectSpec Workbench
-version: RC39
+version: RC40
 colors:
   background: '#F6F6F7'
   surface: '#FFFFFF'
@@ -399,3 +399,9 @@ Blender、Premiere Pro 的工程与产出整理。气质应当 **冷静、精确
 - **悬浮球自动识别当前工程与多开聚焦**：插件状态追加 `docs` / `activeDocId` / `activeAtMs`（保留旧顶层字段；C4D 枚举同进程多开文档），各实例写 `current_engineering_<host>.<instanceId>.json` 并保留旧固定名镜像，监听端聚合多实例、去重镜像、TTL 清理失效实例文件；按真实 `activeAtMs` 排序与聚焦（心跳只更新 `updatedAtMs`），悬浮球聚合多宿主 / 多开工程列表，点击聚焦并跟随活动切换；新增最近产出页签与 `recent-outputs-core.js`（台账 + 扫描合并去重、缺失置灰、打开文件 / 所在文件夹、项目外标记与受控打开、台账监听即时刷新）。
 - **原生渲染输出自动关联当前工程**：AE 渲染队列轮询 `RENDERING → DONE` 绑定渲染时工程 / 未保存项目上下文（快速重渲染按输出签名识别、长序列按渲染前快照基线 / 台账序列基线识别、多输出模块与序列模板按实际帧合并、失败 / 停止不登记，台账增量尾部读取与去重）；Blender `render_complete` 同样自动关联去重，原生输出格式按 FFMPEG 映射且未知格式不默认 `.png`；C4D 完成回调不可靠暂不自动登记。
 - **插件部署免备份与启动自动同步**：部署改为同目录临时文件事务 + SHA-256 校验（成功后顺带清理本软件旧 `.bak-*` 与超过 10 分钟的崩溃遗留临时文件；主进程部署互斥；提权超时提示结果未知；`deploy-helper.ps1` 加 UTF-8 BOM 兼容 PowerShell 5.1 中文正则）；启动后异步自动同步已部署的旧版插件（测试 / 覆盖模式跳过；仅用户取消 UAC 记为拒绝，提权失败仅记次数允许重试，手动部署成功清除记录）。
+
+## RC40 修复
+
+- **最近产出缩略图**：新增 `thumbnail-cache.js`，主进程经 `app:getOutputThumbnail` / `quicknote:getOutputThumbnail` 按需用 `nativeImage` 生成 240px JPEG80 缩略图并缓存到 `userData/thumbnails`（500 条 / 50MB LRU、并发 2、2s 超时、`.tmp` 原子写入、会话负缓存，复用产出白名单校验）；桌面最近产出列表 72×40 + 详情预览 160×90，悬浮球最近产出 44×26，IntersectionObserver 懒加载（并发 ≤3）+ 渲染层内容签名缓存，失败回退原彩色类型图标。
+- **坏缓存与解码失败回退（复核 P2）**：磁盘缓存读取改为完整 JPEG 结构解析 + `nativeImage` 解码校验，损坏缓存删除后重新生成或失败；渲染端缩略图 `img` 增加 `onerror`，隐藏破图、恢复原彩色类型图标并在会话内存缓存记失败，重绘不重复请求。
+- **序列首帧签名与内存上限（复核 P3）**：序列缩略图缓存键与渲染签名优先跟随首帧路径 / mtime / size（无首帧不发请求），并透传 `firstMtimeMs` / `firstSize`；渲染层内存缓存增加字符上限（桌面 2MB / 悬浮球 1MB）与 MRU 淘汰。
