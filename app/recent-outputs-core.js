@@ -134,6 +134,8 @@ function _normalizeRow(row, nowMs) {
     first: String(row.first || ''),
     last: String(row.last || ''),
     prefix: String(row.prefix || ''),
+    firstMtimeMs: Number(row.firstMtimeMs) || Number(row.firstFrameMtimeMs) || 0,
+    firstSize: Number(row.firstSize) || Number(row.firstFrameSize) || 0,
     exists: row.exists === false ? false : true,
     missing: false,
     external: external,
@@ -182,6 +184,8 @@ function _mergeRows(a, b) {
   if (!merged.projPath && other.projPath) merged.projPath = other.projPath;
   if (!merged.outputKey && other.outputKey) merged.outputKey = other.outputKey;
   if (!merged.crossKey && other.crossKey) merged.crossKey = other.crossKey;
+  if (!merged.firstMtimeMs && other.firstMtimeMs) merged.firstMtimeMs = other.firstMtimeMs;
+  if (!merged.firstSize && other.firstSize) merged.firstSize = other.firstSize;
   merged.hasSource = !!merged.sourceLabel;
   return merged;
 }
@@ -248,6 +252,7 @@ function foldRecentMediaEntries(entries, opts) {
       if (g.frames[j].mtimeMs > maxMtime) maxMtime = g.frames[j].mtimeMs;
       names.push(g.frames[j].name);
     }
+    var firstFrame = g.frames[0];
     out.push({
       kind: 'sequence',
       prefix: g.prefix,
@@ -257,6 +262,8 @@ function foldRecentMediaEntries(entries, opts) {
       frameCount: names.length,
       size: size,
       mtimeMs: maxMtime,
+      firstMtimeMs: Number(firstFrame.mtimeMs) || 0,
+      firstSize: Number(firstFrame.size) || 0,
       frames: names
     });
   }

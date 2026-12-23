@@ -2656,7 +2656,9 @@ function scanLedgerSequenceOnDisk(projectPath, produced) {
     mtimeMs: maxMtime,
     ext,
     first: hits[0].name,
-    last: hits[hits.length - 1].name
+    last: hits[hits.length - 1].name,
+    firstMtimeMs: Number(hits[0].mtimeMs) || 0,
+    firstSize: Number(hits[0].size) || 0
   };
 }
 
@@ -2701,7 +2703,9 @@ function scanExternalSequenceOnDisk(absDirRaw, prefixRaw) {
     mtimeMs: maxMtime,
     ext,
     first: hits[0].name,
-    last: hits[hits.length - 1].name
+    last: hits[hits.length - 1].name,
+    firstMtimeMs: Number(hits[0].mtimeMs) || 0,
+    firstSize: Number(hits[0].size) || 0
   };
 }
 
@@ -2924,6 +2928,8 @@ function mergeLedgerIntoOutputs(projectPath, scanned, fold, rules, config, now, 
           first: seqFirst,
           last: seqLast,
           prefix: p.prefix,
+          firstMtimeMs: info ? (Number(info.firstMtimeMs) || 0) : 0,
+          firstSize: info ? (Number(info.firstSize) || 0) : 0,
           note: '',
           external,
           outsideProject: external ? outsideProjectOf(dirFull) : false
@@ -2947,6 +2953,8 @@ function mergeLedgerIntoOutputs(projectPath, scanned, fold, rules, config, now, 
           first: seqFirst,
           last: seqLast,
           prefix: p.prefix,
+          firstMtimeMs: 0,
+          firstSize: 0,
           note: '',
           external,
           outsideProject: external ? outsideProjectOf(dirFull) : false
@@ -3123,6 +3131,8 @@ async function walkRecentMediaAsync(dir, projectPath, rows) {
           first: item.first,
           last: item.last,
           prefix: item.prefix,
+          firstMtimeMs: Number(item.firstMtimeMs) || 0,
+          firstSize: Number(item.firstSize) || 0,
           exists: true
         });
       } else {

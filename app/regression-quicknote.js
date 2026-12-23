@@ -5221,6 +5221,33 @@ async function runRegression(ctx) {
                 !!gThumbInfo2 && gThumbInfo2.requests === gReqBefore && gThumbInfo2.memOk >= 2 && gThumbInfo2.memFail >= 1,
                 'G 悬浮球缩略图：切换页签重绘后从内存缓存直接恢复已加载/失败状态，不重复发 IPC 请求',
                 JSON.stringify({ before: gReqBefore, after: gThumbInfo2, img: gImg2 && { loaded: gImg2.thumbLoaded }, seq: gSeq2Row && { loaded: gSeq2Row.thumbLoaded }, bad: gBad2 && { failed: gBad2.thumbFailed } }));
+              const gErrBase = await qjs('window.__qn.outputThumbInfo()');
+              const gErrKey = (gImg2 && gImg2.key) || (gImgRow && gImgRow.key) || '';
+              const gErrRes = await qjs('(function(){var key=' + JSON.stringify(gErrKey) + ';var rows=document.querySelectorAll("#qn-output-list .qn-out-row");var row=null;for(var i=0;i<rows.length;i++){if(rows[i].dataset.outputKey===key){row=rows[i];break;}}if(!row)return {ok:false,step:"no-row"};var th=row.querySelector(".qn-out-thumb");if(!th)return {ok:false,step:"no-thumb"};var img=th.querySelector("img.qn-out-thumb-img");if(!img)return {ok:false,step:"no-img"};img.dispatchEvent(new Event("error"));return {ok:true,key:key,sig:th.dataset.thumbSig||"",cls:String(th.className||""),hasImgAfter:!!th.querySelector("img.qn-out-thumb-img")};})()');
+              await sleep(80);
+              const gErrDom = await grabDom();
+              const gErrRow = (gErrDom.outputRows || []).filter(r => r.fileName === 'RC40悬浮球_横图.png')[0] || null;
+              const gErrInfo = await qjs('window.__qn.outputThumbInfo()');
+              check(!!gErrRes && gErrRes.ok === true && gErrRes.hasImgAfter === false &&
+                !!gErrRow && gErrRow.thumbFailed === true && gErrRow.thumbLoaded === false && gErrRow.thumbHasImg === false &&
+                gErrRow.thumbW === 44 && gErrRow.thumbH === 26 && gErrRow.iconOpacity !== '0' && gErrRow.iconType === 'type-image' && gErrRow.hasSvg === true &&
+                !!gErrInfo && gErrInfo.requests === (gErrBase && gErrBase.requests) &&
+                gErrInfo.memFail >= ((gErrBase && gErrBase.memFail) || 0) + 1 &&
+                gErrInfo.memMaxChars === 1024 * 1024 && gErrInfo.memChars <= gErrInfo.memMaxChars,
+                'G 悬浮球缩略图 P2：渲染层 img 解码失败（error）时移除破图并回退原彩色类型图标，内存缓存标记失败且不重复请求，内存缓存有字符上限',
+                JSON.stringify({ res: gErrRes, row: gErrRow && { w: gErrRow.thumbW, h: gErrRow.thumbH, failed: gErrRow.thumbFailed, hasImg: gErrRow.thumbHasImg, iconOpacity: gErrRow.iconOpacity, iconType: gErrRow.iconType }, before: gErrBase, after: gErrInfo }));
+              const gErrReq = (gErrInfo && gErrInfo.requests) || 0;
+              await switchTabReal('note');
+              await sleep(120);
+              await switchTabReal('outputs');
+              await sleep(320);
+              const gErrDom2 = await grabDom();
+              const gErrRow2 = (gErrDom2.outputRows || []).filter(r => r.fileName === 'RC40悬浮球_横图.png')[0] || null;
+              const gErrInfo2 = await qjs('window.__qn.outputThumbInfo()');
+              check(!!gErrRow2 && gErrRow2.thumbFailed === true && gErrRow2.thumbHasImg === false && gErrRow2.iconOpacity !== '0' && gErrRow2.iconType === 'type-image' &&
+                !!gErrInfo2 && gErrInfo2.requests === gErrReq && gErrInfo2.memFail >= ((gErrBase && gErrBase.memFail) || 0) + 1,
+                'G 悬浮球缩略图 P2：切换页签重绘后失败回退状态保留且不重复发 IPC 请求',
+                JSON.stringify({ reqBefore: gErrReq, after: gErrInfo2, row: gErrRow2 && { failed: gErrRow2.thumbFailed, hasImg: gErrRow2.thumbHasImg, iconOpacity: gErrRow2.iconOpacity } }));
             } catch (e) {
               check(false, 'G 悬浮球缩略图测试执行异常', e && (e.stack || e.message || e));
             } finally {

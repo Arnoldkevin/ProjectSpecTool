@@ -49,6 +49,20 @@ test('fold：240 帧同目录同前缀 PNG 折为一条序列行', () => {
   check(s.frameCount === 240, 'frameCount=' + s.frameCount);
   check(s.size === frames.reduce((n, f) => n + f.size, 0), 'size sum');
   check(s.mtimeMs === 100240, 'max mtime=' + s.mtimeMs);
+  check(s.firstMtimeMs === 100001 && s.firstSize === 1001, 'first frame mtime/size=' + s.firstMtimeMs + '/' + s.firstSize);
+});
+
+test('buildRecentOutputs：序列首帧 mtime/size 归一化保留（供缩略图渲染签名使用）', () => {
+  const row = {
+    key: 'C:/tmp/proj/seq/shot_0001.png', name: 'shot_<帧号>', fullPath: 'C:/tmp/proj/seq',
+    relPath: 'seq/shot_<帧号>', ext: 'PNG', kind: 'sequence', frameCount: 2,
+    first: 'shot_0001.png', last: 'shot_0002.png', prefix: 'shot_',
+    size: 30, mtimeMs: 5000, firstMtimeMs: 1234, firstSize: 10, exists: true
+  };
+  const out = R.buildRecentOutputs([row], { limit: 10, nowMs: 6000, pathExists: () => true });
+  check(out.length === 1 && out[0].kind === 'sequence' && out[0].firstMtimeMs === 1234 && out[0].firstSize === 10 &&
+    out[0].mtimeMs === 5000 && out[0].size === 30,
+    'sequence first frame metadata=' + JSON.stringify(out[0] && { fm: out[0].firstMtimeMs, fs: out[0].firstSize, m: out[0].mtimeMs, s: out[0].size }));
 });
 
 test('fold：不同前缀 / 不同扩展名分别成组，单帧与音频保持普通文件', () => {

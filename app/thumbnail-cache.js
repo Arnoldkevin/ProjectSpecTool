@@ -30,6 +30,63 @@ function isJpegBuffer(buf) {
   return Buffer.isBuffer(buf) && buf.length >= 4 && buf[0] === 0xff && buf[1] === 0xd8 && buf[buf.length - 2] === 0xff && buf[buf.length - 1] === 0xd9;
 }
 
+/* 校验 JPEG 完整分段结构（SOI → 段 → SOF 尺寸 → SOS 扫描 → EOI），返回 { width, height }；
+ * 仅检查首尾 FFD8/FFD9 会被损坏字节骗过，这里配合 nativeImage.createFromBuffer 解码做可靠校验。 */
+function parseJpegDimensions(buf) {
+  if (!isJpegBuffer(buf)) return null;
+  const end = buf.length - 2;
+  let pos = 2;
+  let width = 0;
+  let height = 0;
+  let sawSof = false;
+  let sawSos = false;
+  while (pos < end) {
+    if (buf[pos] !== 0xff) return null;
+    while (pos < end && buf[pos] === 0xff) pos++;
+    if (pos >= end) return null;
+    const marker = buf[pos++];
+    if (marker === 0x00 || marker === 0xd8 || marker === 0xd9) return null;
+    if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) continue;
+    if (pos + 2 > end) return null;
+    const segLen = buf.readUInt16BE(pos);
+    if (segLen < 2) return null;
+    const segEnd = pos + segLen;
+    if (segEnd > end) return null;
+    const segStart = pos + 2;
+    if (marker === 0xda) {
+      if (!sawSof || segLen < 6) return null;
+      const ns = buf[segStart];
+      if (ns < 1 || ns > 4 || segEnd - segStart < 1 + ns * 2 + 3) return null;
+      sawSos = true;
+      let p = segEnd;
+      while (p < end) {
+        if (buf[p] !== 0xff) { p++; continue; }
+        if (p + 1 >= end) return null;
+        const code = buf[p + 1];
+        if (code === 0x00) { p += 2; continue; }
+        if (code >= 0xd0 && code <= 0xd7) { p += 2; continue; }
+        break;
+      }
+      if (p === end) return sawSof && sawSos ? { width, height } : null;
+      pos = p;
+      continue;
+    }
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      if (sawSof || segLen < 8) return null;
+      const precision = buf[segStart];
+      const h = buf.readUInt16BE(segStart + 1);
+      const w = buf.readUInt16BE(segStart + 3);
+      const comps = buf[segStart + 5];
+      if (precision < 8 || precision > 16 || !w || !h || comps < 1 || comps > 4 || segEnd - segStart < 6 + comps * 3) return null;
+      width = w;
+      height = h;
+      sawSof = true;
+    }
+    pos = segEnd;
+  }
+  return sawSof && sawSos ? { width, height } : null;
+}
+
 function dataUrlOf(buf) {
   return 'data:image/jpeg;base64,' + buf.toString('base64');
 }
@@ -245,24 +302,35 @@ function createThumbnailCache(options) {
     });
   }
 
+  function validateCachedJpeg(buf) {
+    let dims = null;
+    try { dims = parseJpegDimensions(buf); } catch (e) { dims = null; }
+    if (!dims || !(dims.width > 0) || !(dims.height > 0)) return null;
+    if (dims.width > maxWidth || dims.height > maxHeight) return null;
+    if (typeof nativeImage.createFromBuffer === 'function') {
+      let img = null;
+      try { img = nativeImage.createFromBuffer(buf); } catch (e) { return null; }
+      if (!img || (typeof img.isEmpty === 'function' && img.isEmpty())) return null;
+      const sz = typeof img.getSize === 'function' ? img.getSize() : null;
+      const w = sz ? Number(sz.width) || 0 : 0;
+      const h = sz ? Number(sz.height) || 0 : 0;
+      if (!w || !h || w !== dims.width || h !== dims.height) return null;
+      if (w > maxWidth || h > maxHeight) return null;
+      return { width: w, height: h };
+    }
+    return { width: dims.width, height: dims.height };
+  }
+
   async function readDisk(key) {
     const file = cacheFileOf(key);
     let buf = null;
     try { buf = await fs.promises.readFile(file); } catch (e) { return null; }
-    if (!isJpegBuffer(buf)) {
+    const dims = validateCachedJpeg(buf);
+    if (!dims) {
       try { await fs.promises.unlink(file); } catch (e) {}
       return null;
     }
-    let width = 0;
-    let height = 0;
-    try {
-      if (typeof nativeImage.createFromBuffer === 'function') {
-        const img = nativeImage.createFromBuffer(buf);
-        const sz = img && typeof img.getSize === 'function' ? img.getSize() : null;
-        if (sz) { width = Number(sz.width) || 0; height = Number(sz.height) || 0; }
-      }
-    } catch (e) {}
-    return { buffer: buf, width, height };
+    return { buffer: buf, width: dims.width, height: dims.height };
   }
 
   async function touchKey(key, memEntry, filePath) {

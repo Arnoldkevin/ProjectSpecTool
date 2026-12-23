@@ -4190,6 +4190,8 @@ async function runRegression(ctx) {
       const tSeqDir = path.join(tDir, 'RC40缩略图序列');
       const tDirNamedMp4 = path.join(tDir, 'RC40目录.mp4');
       const tOutsideFile = path.join(ledgerRoot, 'rc40_outside_not_ledger.png');
+      const tUserData = String(process.env.PST_USER_DATA || '');
+      const tCacheDir = tUserData ? path.join(tUserData, 'thumbnails') : '';
       const tState = { restored: false };
       try {
         fs.rmSync(tDir, { recursive: true, force: true });
@@ -4228,6 +4230,13 @@ async function runRegression(ctx) {
         const tRowSeq = tFindInfo(r => r.kind === 'sequence' && r.first === 'rc40seq_0001.png');
         const tRowMiss = tFindInfo(r => r.fileName === '缺失_RC39.mp4');
         const tRowKeysOk = !!(tRowImg && tRowPortrait && tRowBad && tRowAudio && tRowSeq);
+        check(!!tRowSeq && Math.abs(Number(tRowSeq.firstMtimeMs) - fs.statSync(tSeq1).mtimeMs) < 0.01 && Number(tRowSeq.firstSize) === fs.statSync(tSeq1).size,
+          'RC40 缩略图 P3：桌面最近产出序列行携带首帧 mtime/size（供渲染签名与缓存键跟随首帧）',
+          JSON.stringify({ firstMtimeMs: tRowSeq && tRowSeq.firstMtimeMs, statMtimeMs: fs.statSync(tSeq1).mtimeMs, firstSize: tRowSeq && tRowSeq.firstSize, statSize: fs.statSync(tSeq1).size }));
+        const tSeqProbe = await js('(function(){var base={projPath:' + JSON.stringify(p101) + ',fullPath:' + JSON.stringify(tSeqDir) + ',relPath:"",kind:"sequence",first:"rc40seq_0001.png",last:"rc40seq_0002.png",prefix:"rc40seq_",typeKey:"sequence",mtimeMs:111,size:222,firstMtimeMs:333,firstSize:444};var a=recentOutThumbInfo(base);var b=recentOutThumbInfo(Object.assign({},base,{mtimeMs:9999,size:8888}));var c=recentOutThumbInfo(Object.assign({},base,{firstMtimeMs:334}));var d=recentOutThumbInfo(Object.assign({},base,{firstSize:445}));var e=recentOutThumbInfo(Object.assign({},base,{firstMtimeMs:0,firstSize:0,mtimeMs:555,size:666}));var f=recentOutThumbInfo(Object.assign({},base,{firstMtimeMs:0,firstSize:0,mtimeMs:777,size:888}));var h=recentOutThumbInfo(Object.assign({},base,{firstMtimeMs:555,firstSize:666,mtimeMs:999,size:888}));var g=recentOutThumbInfo(Object.assign({},base,{first:""}));return {sig:a&&a.sig,sameAgg:!!(a&&b&&a.sig===b.sig),diffFirstM:!!(a&&c&&a.sig!==c.sig),diffFirstSize:!!(a&&d&&a.sig!==d.sig),fallback:!!(e&&f&&h&&e.sig!==f.sig&&e.sig===h.sig),noFirst:g===null,payload:a&&a.payload};})()');
+        check(!!tSeqProbe && !!tSeqProbe.sig && tSeqProbe.sameAgg === true && tSeqProbe.diffFirstM === true && tSeqProbe.diffFirstSize === true && tSeqProbe.fallback === true && tSeqProbe.noFirst === true && !!tSeqProbe.payload && tSeqProbe.payload.kind === 'sequence' && tSeqProbe.payload.first === 'rc40seq_0001.png',
+          'RC40 缩略图 P3：渲染层序列缩略图签名优先使用首帧路径/mtime/size（聚合 mtime/size 变化不换签名；首帧变化换签名；无首帧不发请求）',
+          JSON.stringify(tSeqProbe));
         const tDrain0 = await waitJs('(function(){var t=window.__pst.recentThumbsInfo();return !!(t&&t.active===0&&t.queue===0);})()', 4000).catch(() => false);
         await js('(function(){var sc=document.querySelector(".page[data-page=\\"recent\\"] .scroll");if(sc)sc.scrollTop=0;return true;})()');
         const tWaitPrefix = '(function(){var d=window.__pst.recentOutputsDom();if(!d)return false;var by={};d.rows.forEach(function(r){by[r.key]=r;});var a=by[' + JSON.stringify(tRowImg ? tRowImg.key : '') + '],p=by[' + JSON.stringify(tRowPortrait ? tRowPortrait.key : '') + '],s=by[' + JSON.stringify(tRowSeq ? tRowSeq.key : '') + '],b=by[' + JSON.stringify(tRowBad ? tRowBad.key : '') + '];return !!(a&&a.thumb&&a.thumb.loaded&&a.thumb.hasImg&&p&&p.thumb&&p.thumb.loaded&&p.thumb.hasImg&&s&&s.thumb&&s.thumb.loaded&&s.thumb.hasImg&&b&&b.thumb&&b.thumb.failed&&!b.thumb.hasImg);})()';
@@ -4386,9 +4395,86 @@ async function runRegression(ctx) {
           'RC40 缩略图：图片 mtime 变化后刷新最近产出，渲染层签名更新并重新请求/生成缩略图',
           JSON.stringify({ reloaded: tMtimeReloaded, before: tGenBeforeMtime, after: tGenAfterMtime, row: tMtimeRow && tMtimeRow.thumb }));
 
+        /* P2：坏缓存（仅首尾 JPEG 标记）不得当命中；主进程校验后删除并重新生成/失败 */
+        const tCrypto = require('crypto');
+        const tKeyOf = f => { const st = fs.statSync(f); return tCrypto.createHash('sha1').update(path.resolve(String(f)).toLowerCase() + '|' + st.size + '|' + st.mtimeMs).digest('hex'); };
+        const tWeakJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xd9]);
+        try { fs.mkdirSync(tCacheDir, { recursive: true }); } catch (e) {}
+        const tCacheRegen = path.join(tDir, 'RC40缩略图_坏缓存重生成.png');
+        const tCacheBadSrc = path.join(tDir, 'RC40缩略图_坏缓存坏源.png');
+        const tCacheDisk = path.join(tDir, 'RC40缩略图_磁盘命中.png');
+        tMakePng(tCacheRegen, 300, 200, [90, 170, 120]);
+        tMakePng(tCacheDisk, 320, 180, [160, 90, 170]);
+        fs.writeFileSync(tCacheBadSrc, Buffer.from('not a png for corrupt cache'));
+        const tKeyRegen = tKeyOf(tCacheRegen);
+        const tRegenCachePath = path.join(tCacheDir, tKeyRegen + '.jpg');
+        fs.writeFileSync(tRegenCachePath, tWeakJpeg);
+        const tStatsBeforeRegen = global.__pstThumbnailCache && global.__pstThumbnailCache.getStats ? global.__pstThumbnailCache.getStats() : null;
+        const tRegenPayload = { projectPath: p101, fullPath: tCacheRegen, relPath: '', kind: 'file', first: '', prefix: '' };
+        const tRegenR1 = await apiCall('window.api.getOutputThumbnail(' + JSON.stringify(tRegenPayload) + ')');
+        const tRegenBuf = fs.existsSync(tRegenCachePath) ? fs.readFileSync(tRegenCachePath) : null;
+        const tRegenR2 = await apiCall('window.api.getOutputThumbnail(' + JSON.stringify(tRegenPayload) + ')');
+        const tStatsAfterRegen = global.__pstThumbnailCache && global.__pstThumbnailCache.getStats ? global.__pstThumbnailCache.getStats() : null;
+        check(!!tRegenR1 && tRegenR1.ok === true && tRegenR1.cacheHit === false && /^data:image\/jpeg;base64,/.test(tRegenR1.dataUrl || '') &&
+          tRegenR1.width === 240 && tRegenR1.height === 160 &&
+          !!tRegenBuf && tRegenBuf.length > tWeakJpeg.length && tRegenBuf[0] === 0xff && tRegenBuf[1] === 0xd8 && tRegenBuf[tRegenBuf.length - 2] === 0xff && tRegenBuf[tRegenBuf.length - 1] === 0xd9 &&
+          !!tStatsBeforeRegen && !!tStatsAfterRegen && tStatsAfterRegen.generated === tStatsBeforeRegen.generated + 1 && tStatsAfterRegen.failures === tStatsBeforeRegen.failures &&
+          !!tRegenR2 && tRegenR2.ok === true && tRegenR2.cacheHit === true && tRegenR2.dataUrl === tRegenR1.dataUrl,
+          'RC40 缩略图 P2：磁盘缓存仅有 JPEG 首尾标记（结构/解码无效）时不被当作命中，主进程校验失败删除并重新生成有效 JPEG，随后命中内存缓存',
+          JSON.stringify({ r1: tRegenR1 && { ok: tRegenR1.ok, hit: tRegenR1.cacheHit, w: tRegenR1.width, h: tRegenR1.height, bytes: tRegenR1.bytes }, cacheBytes: tRegenBuf && tRegenBuf.length, weakBytes: tWeakJpeg.length, before: tStatsBeforeRegen && { gen: tStatsBeforeRegen.generated, fail: tStatsBeforeRegen.failures, diskHits: tStatsBeforeRegen.diskHits }, after: tStatsAfterRegen && { gen: tStatsAfterRegen.generated, fail: tStatsAfterRegen.failures, diskHits: tStatsAfterRegen.diskHits }, r2: tRegenR2 && { ok: tRegenR2.ok, hit: tRegenR2.cacheHit } }));
+        const tKeyBadSrc = tKeyOf(tCacheBadSrc);
+        const tBadSrcCachePath = path.join(tCacheDir, tKeyBadSrc + '.jpg');
+        fs.writeFileSync(tBadSrcCachePath, tWeakJpeg);
+        const tStatsBeforeBadSrc = global.__pstThumbnailCache && global.__pstThumbnailCache.getStats ? global.__pstThumbnailCache.getStats() : null;
+        const tBadSrcPayload = { projectPath: p101, fullPath: tCacheBadSrc, relPath: '', kind: 'file', first: '', prefix: '' };
+        const tBadSrcR1 = await apiCall('window.api.getOutputThumbnail(' + JSON.stringify(tBadSrcPayload) + ')');
+        const tBadSrcRemoved = !fs.existsSync(tBadSrcCachePath);
+        const tBadSrcR2 = await apiCall('window.api.getOutputThumbnail(' + JSON.stringify(tBadSrcPayload) + ')');
+        const tStatsAfterBadSrc = global.__pstThumbnailCache && global.__pstThumbnailCache.getStats ? global.__pstThumbnailCache.getStats() : null;
+        check(!!tBadSrcR1 && tBadSrcR1.ok === false && !tBadSrcR1.dataUrl && tBadSrcRemoved &&
+          !!tBadSrcR2 && tBadSrcR2.ok === false && !tBadSrcR2.dataUrl &&
+          !!tStatsBeforeBadSrc && !!tStatsAfterBadSrc && tStatsAfterBadSrc.failures === tStatsBeforeBadSrc.failures + 1 && tStatsAfterBadSrc.negativeHits === tStatsBeforeBadSrc.negativeHits + 1,
+          'RC40 缩略图 P2：损坏缓存 + 无法解码的源文件返回失败并删除坏缓存，不产生空白成功结果；第二次请求走失败负缓存不重复生成',
+          JSON.stringify({ r1: tBadSrcR1 && { ok: tBadSrcR1.ok, error: tBadSrcR1.error }, cacheRemoved: tBadSrcRemoved, r2: tBadSrcR2 && { ok: tBadSrcR2.ok, error: tBadSrcR2.error }, before: tStatsBeforeBadSrc, after: tStatsAfterBadSrc }));
+        const tKeyDisk = tKeyOf(tCacheDisk);
+        const tDiskCachePath = path.join(tCacheDir, tKeyDisk + '.jpg');
+        fs.copyFileSync(tRegenCachePath, tDiskCachePath);
+        const tStatsBeforeDisk = global.__pstThumbnailCache && global.__pstThumbnailCache.getStats ? global.__pstThumbnailCache.getStats() : null;
+        const tDiskPayload = { projectPath: p101, fullPath: tCacheDisk, relPath: '', kind: 'file', first: '', prefix: '' };
+        const tDiskR = await apiCall('window.api.getOutputThumbnail(' + JSON.stringify(tDiskPayload) + ')');
+        const tStatsAfterDisk = global.__pstThumbnailCache && global.__pstThumbnailCache.getStats ? global.__pstThumbnailCache.getStats() : null;
+        check(!!tDiskR && tDiskR.ok === true && tDiskR.cacheHit === true && /^data:image\/jpeg;base64,/.test(tDiskR.dataUrl || '') &&
+          tDiskR.width === tRegenR1.width && tDiskR.height === tRegenR1.height &&
+          !!tStatsBeforeDisk && !!tStatsAfterDisk && tStatsAfterDisk.diskHits === tStatsBeforeDisk.diskHits + 1 && tStatsAfterDisk.generated === tStatsBeforeDisk.generated,
+          'RC40 缩略图 P2：真实 Electron 生成的 JPEG 缓存再次从磁盘读取时结构解析与 nativeImage 解码一致，磁盘命中不重新生成',
+          JSON.stringify({ disk: tDiskR && { ok: tDiskR.ok, hit: tDiskR.cacheHit, w: tDiskR.width, h: tDiskR.height }, before: tStatsBeforeDisk && { diskHits: tStatsBeforeDisk.diskHits, gen: tStatsBeforeDisk.generated }, after: tStatsAfterDisk && { diskHits: tStatsAfterDisk.diskHits, gen: tStatsAfterDisk.generated } }));
+
+        /* P2：渲染端 img error → 隐藏破图、恢复原彩色类型图标、记录失败且重绘不重复请求 */
+        const tErrInfoBefore = await js('window.__pst.recentThumbsInfo()');
+        const tErrKey = (tMtimeRow && tMtimeRow.key) || (tRowImg && tRowImg.key) || '';
+        const tErrRes = await js('(function(){var key=' + JSON.stringify(tErrKey) + ';var page=document.querySelector(".page[data-page=\\"recent\\"]");if(!page)return {ok:false,step:"no-page"};var rows=page.querySelectorAll(".recent-out-row");var row=null;for(var i=0;i<rows.length;i++){if(rows[i].dataset.outKey===key){row=rows[i];break;}}if(!row)return {ok:false,step:"no-row"};var th=row.querySelector(".rout-thumb");if(!th)return {ok:false,step:"no-thumb"};var img=th.querySelector("img.rout-thumb-img");if(!img)return {ok:false,step:"no-img"};img.dispatchEvent(new Event("error"));return {ok:true,key:key,sig:th.dataset.thumbSig||"",cls:String(th.className||""),hasImgAfter:!!th.querySelector("img.rout-thumb-img")};})()');
+        await sleep(80);
+        const tErrDom = await js('window.__pst.recentOutputsDom()');
+        const tErrRow = (tErrDom.rows || []).filter(r => r.key === tErrKey)[0] || null;
+        const tErrInfo = await js('window.__pst.recentThumbsInfo()');
+        check(!!tErrRes && tErrRes.ok === true && tErrRes.hasImgAfter === false &&
+          !!tErrRow && !!tErrRow.thumb && tErrRow.thumb.failed === true && tErrRow.thumb.loaded === false && tErrRow.thumb.hasImg === false &&
+          tErrRow.thumb.w === 72 && tErrRow.thumb.h === 40 && !!tErrRow.ic && tErrRow.ic.opacity !== '0' && tErrRow.ic.pathCount > 0 &&
+          !!tErrInfo && tErrInfo.requests === (tErrInfoBefore && tErrInfoBefore.requests) &&
+          tErrInfo.memFail >= ((tErrInfoBefore && tErrInfoBefore.memFail) || 0) + 1 &&
+          tErrInfo.memMaxChars === 2 * 1024 * 1024 && tErrInfo.memChars <= tErrInfo.memMaxChars,
+          'RC40 缩略图 P2：渲染层 img 解码失败（error）时移除破图并回退原彩色类型图标，内存缓存标记失败且不重复请求，内存缓存有字符上限',
+          JSON.stringify({ res: tErrRes, row: tErrRow && { thumb: tErrRow.thumb, ic: tErrRow.ic && { opacity: tErrRow.ic.opacity, pathCount: tErrRow.ic.pathCount } }, before: tErrInfoBefore, after: tErrInfo }));
+        const tErrReqBeforeRender = (tErrInfo && tErrInfo.requests) || 0;
+        await js('(function(){render();return true;})()');
+        const tErrRenderOk = await waitJs('(function(){var i=window.__pst.recentOutputsInfo();var d=window.__pst.recentOutputsDom();if(!i||!d||!i.loaded)return false;var key=' + JSON.stringify(tErrKey) + ';var dr=d.rows.filter(function(r){return r.key===key;})[0];return !!(dr&&dr.thumb&&dr.thumb.failed&&!dr.thumb.hasImg&&dr.ic&&dr.ic.opacity!=="0");})()', 4000);
+        await sleep(120);
+        const tErrInfo2 = await js('window.__pst.recentThumbsInfo()');
+        check(tErrRenderOk && !!tErrInfo2 && tErrInfo2.requests === tErrReqBeforeRender && tErrInfo2.memFail >= ((tErrInfoBefore && tErrInfoBefore.memFail) || 0) + 1,
+          'RC40 缩略图 P2：重绘后失败缩略图仍回退原彩色类型图标且从内存失败缓存恢复，不重复发 IPC 请求',
+          JSON.stringify({ rendered: tErrRenderOk, reqBefore: tErrReqBeforeRender, after: tErrInfo2 }));
+
         /* 缓存只写 userData/thumbnails，且无残留 .tmp / 不写项目目录 */
-        const tUserData = String(process.env.PST_USER_DATA || '');
-        const tCacheDir = tUserData ? path.join(tUserData, 'thumbnails') : '';
         const tCacheNames = tCacheDir && fs.existsSync(tCacheDir) ? fs.readdirSync(tCacheDir) : [];
         const tJpgNames = tCacheNames.filter(n => /^[0-9a-f]{40}\.jpg$/.test(n));
         const tTmpNames = tCacheNames.filter(n => /\.tmp$/i.test(n));

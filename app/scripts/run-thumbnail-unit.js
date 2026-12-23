@@ -97,13 +97,26 @@ function makeResolver(project, externalSet) {
 }
 const RESOLVER = makeResolver(PROJECT, new Set());
 
+/* 生成 64 字节、结构完整的基线 JPEG（SOI + APP0 + SOF0 + SOS + 扫描数据 + EOI），
+ * 供损坏磁盘缓存 / 空白校验测试使用；旧版仅首尾 FFD8/FFD9 的 64B 样本已不足以覆盖可靠校验。 */
 function makeJpeg(w, h, seed) {
   const b = Buffer.alloc(64);
-  b[0] = 0xff; b[1] = 0xd8; b[2] = 0xff; b[3] = 0xe0;
-  b.writeUInt16LE(w & 0xffff, 4);
-  b.writeUInt16LE(h & 0xffff, 6);
-  b.writeUInt32LE((seed >>> 0), 8);
-  b[b.length - 2] = 0xff; b[b.length - 1] = 0xd9;
+  b[0] = 0xff; b[1] = 0xd8;
+  let o = 2;
+  b[o++] = 0xff; b[o++] = 0xe0;
+  b.writeUInt16BE(16, o); o += 2;
+  Buffer.from([0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00]).copy(b, o); o += 14;
+  b[o++] = 0xff; b[o++] = 0xc0;
+  b.writeUInt16BE(11, o); o += 2;
+  b[o++] = 8;
+  b.writeUInt16BE(h & 0xffff, o); o += 2;
+  b.writeUInt16BE(w & 0xffff, o); o += 2;
+  b[o++] = 1; b[o++] = 1; b[o++] = 0x11; b[o++] = 0;
+  b[o++] = 0xff; b[o++] = 0xda;
+  b.writeUInt16BE(8, o); o += 2;
+  b[o++] = 1; b[o++] = 1; b[o++] = 0; b[o++] = 0; b[o++] = 63; b[o++] = 0;
+  for (let i = 0; i < 19; i++) b[o++] = (seed * 31 + i * 7) & 0x7f;
+  b[62] = 0xff; b[63] = 0xd9;
   return b;
 }
 function createFakeNative(opts) {
@@ -149,9 +162,25 @@ function createFakeNative(opts) {
       }
     },
     createFromBuffer: (buf) => {
-      if (!Buffer.isBuffer(buf) || buf.length < 12 || buf[0] !== 0xff || buf[1] !== 0xd8) return makeImg(0, 0);
-      const w = buf.readUInt16LE(4), h = buf.readUInt16LE(6);
-      return makeImg(w, h);
+      if (o.decodeFail) return makeImg(0, 0);
+      if (!Buffer.isBuffer(buf) || buf.length < 14) return makeImg(0, 0);
+      let pos = 2;
+      const end = buf.length - 2;
+      while (pos + 4 <= end) {
+        if (buf[pos] !== 0xff) return makeImg(0, 0);
+        const marker = buf[pos + 1];
+        const segLen = buf.readUInt16BE(pos + 2);
+        if (segLen < 2 || pos + 2 + segLen > end) return makeImg(0, 0);
+        if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+          if (segLen < 11 || pos + 9 > end) return makeImg(0, 0);
+          const hh = buf.readUInt16BE(pos + 5);
+          const ww = buf.readUInt16BE(pos + 7);
+          return makeImg(ww, hh);
+        }
+        if (marker === 0xda) return makeImg(0, 0);
+        pos += 2 + segLen;
+      }
+      return makeImg(0, 0);
     }
   };
   return { nativeImage, state: st };
@@ -423,6 +452,14 @@ test('项目外路径仅放行 resolver 确认的外部台账产出，未登记�
   check(rSeqAllowed.ok === true, 'registered external sequence allowed: ' + JSON.stringify(rSeqAllowed));
   check(fake.state.calls.some(c => c.filePath === extFile), 'native ext file');
   check(fake.state.calls.some(c => c.filePath === extFirst), 'native ext first frame');
+  check(/^data:image\/jpeg;base64,/.test(rAllowed.dataUrl || '') && rAllowed.width === 240 && rAllowed.height === 135, 'external ledger file returns jpeg dataUrl/dims');
+  check(/^data:image\/jpeg;base64,/.test(rSeqAllowed.dataUrl || '') && rSeqAllowed.width === 240 && rSeqAllowed.height === 135, 'external ledger sequence returns jpeg dataUrl/dims');
+  const extUserDir = path.dirname(cache.cacheDir);
+  const c2 = TC.createThumbnailCache({ nativeImage: fake.nativeImage, userDataDir: extUserDir, resolveOutputTarget: resolver });
+  const callsBeforeDiskHit = fake.state.calls.length;
+  const rDiskHit = await c2.getForOutput(filePayload(extFile));
+  check(rDiskHit.ok === true && rDiskHit.cacheHit === true && /^data:image\/jpeg;base64,/.test(rDiskHit.dataUrl || '') && rDiskHit.width === 240 && rDiskHit.height === 135, 'external allowed disk cache hit: ' + JSON.stringify({ ok: rDiskHit.ok, hit: rDiskHit.cacheHit, w: rDiskHit.width, h: rDiskHit.height, err: rDiskHit.error }));
+  check(fake.state.calls.length === callsBeforeDiskHit && c2.getStats().diskHits === 1 && c2.getStats().generated === 0, 'external disk hit does not regenerate: ' + JSON.stringify(c2.getStats()));
 });
 
 test('resolver 抛错 / nativeImage 抛错 / 空图 / null 都返回 ok:false，绝不向外抛异常', async () => {
@@ -463,7 +500,7 @@ test('负缓存仅会话内存：同实例第二次失败不再调 nativeImage�
   check(fake2.state.calls.length === 1, 'new native called once');
 });
 
-test('损坏的磁盘缓存（非 JPEG 字节）被丢弃并重新生成有效 JPEG', async () => {
+test('损坏的磁盘缓存（带 JPEG 首尾但结构无效）被丢弃并重新生成有效 JPEG', async () => {
   const fake = createFakeNative({ seed: 9 });
   const { cache, cacheDir } = newCache('corrupt-disk', fake);
   const f = writeProjectFile('render/corrupt_target.png', uniqueContent(22));
@@ -471,12 +508,57 @@ test('损坏的磁盘缓存（非 JPEG 字节）被丢弃并重新生成有效 J
   const key = crypto.createHash('sha1').update(path.resolve(f).toLowerCase() + '|' + st0.size + '|' + st0.mtimeMs).digest('hex');
   fs.mkdirSync(cacheDir, { recursive: true });
   const bad = path.join(cacheDir, key + '.jpg');
-  fs.writeFileSync(bad, Buffer.from('NOT-A-JPEG-CONTENT'));
+  const weakJpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('broken-jpeg-body-not-decodable'), Buffer.from([0xff, 0xd9])]);
+  fs.writeFileSync(bad, weakJpeg);
   const r = await cache.getForOutput(filePayload(f));
   check(r.ok === true && r.cacheHit === false && r.key === key, 'regenerated: ' + JSON.stringify({ ok: r.ok, hit: r.cacheHit, err: r.error }));
   check(fake.state.calls.length === 1, 'native called once');
   const buf = fs.readFileSync(bad);
-  check(buf[0] === 0xff && buf[1] === 0xd8 && buf[buf.length - 2] === 0xff && buf[buf.length - 1] === 0xd9, 'cache replaced with valid jpeg');
+  check(buf.length === 64 && buf[0] === 0xff && buf[1] === 0xd8 && buf[buf.length - 2] === 0xff && buf[buf.length - 1] === 0xd9, 'cache replaced with structurally valid jpeg');
+  check(!buf.equals(weakJpeg), 'corrupt bytes not returned as cache hit');
+});
+
+test('结构合法但 createFromBuffer 解码失败的缓存被丢弃并重新生成（不当作成功命中）', async () => {
+  const goodFake = createFakeNative({ seed: 41 });
+  const { cache, cacheDir } = newCache('decode-fail-cache', goodFake, {});
+  const f = writeProjectFile('render/decode_fail_target.png', uniqueContent(23));
+  const st0 = fs.statSync(f);
+  const key = crypto.createHash('sha1').update(path.resolve(f).toLowerCase() + '|' + st0.size + '|' + st0.mtimeMs).digest('hex');
+  fs.mkdirSync(cacheDir, { recursive: true });
+  fs.writeFileSync(path.join(cacheDir, key + '.jpg'), makeJpeg(240, 135, 77));
+  // 重新用 decodeFail 的 nativeImage 创建同 userData 缓存实例：磁盘缓存结构合法但解码为空 → 必须删除并重生成
+  const userDir = path.dirname(cacheDir);
+  const decodeFailFake = createFakeNative({ decodeFail: true });
+  const c2 = TC.createThumbnailCache({
+    nativeImage: Object.assign({}, decodeFailFake.nativeImage, {
+      createFromBuffer: () => ({ isEmpty: () => true, getSize: () => ({ width: 0, height: 0 }) })
+    }),
+    userDataDir: userDir,
+    resolveOutputTarget: RESOLVER
+  });
+  const r = await c2.getForOutput(filePayload(f));
+  check(r.ok === true && r.cacheHit === false && r.key === key, 'regenerated after decode failure: ' + JSON.stringify({ ok: r.ok, hit: r.cacheHit, err: r.error }));
+  check(decodeFailFake.state.calls.length === 1, 'native regenerate called once');
+  check(c2.getStats().diskHits === 0 && c2.getStats().generated === 1, 'stats=' + JSON.stringify(c2.getStats()));
+  const buf = fs.readFileSync(path.join(cacheDir, key + '.jpg'));
+  check(buf.equals(makeJpeg(240, 135, 1)), 'corrupt decode cache replaced by regenerated bytes');
+});
+
+test('损坏缓存 + 坏源：返回失败并删除坏缓存，不把损坏数据当命中', async () => {
+  const fake = createFakeNative({ mode: 'throw', seed: 3 });
+  const { cache, cacheDir } = newCache('corrupt-bad-src', fake);
+  const f = writeProjectFile('render/corrupt_bad_source.png', uniqueContent(24));
+  const st0 = fs.statSync(f);
+  const key = crypto.createHash('sha1').update(path.resolve(f).toLowerCase() + '|' + st0.size + '|' + st0.mtimeMs).digest('hex');
+  fs.mkdirSync(cacheDir, { recursive: true });
+  const bad = path.join(cacheDir, key + '.jpg');
+  fs.writeFileSync(bad, Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('corrupt'), Buffer.from([0xff, 0xd9])]));
+  const r1 = await cache.getForOutput(filePayload(f));
+  check(r1.ok === false && !r1.dataUrl, 'bad cache + bad source must fail: ' + JSON.stringify(r1));
+  check(!fs.existsSync(bad), 'corrupt cache file removed');
+  check(fake.state.calls.length === 1, 'native attempted once');
+  const r2 = await cache.getForOutput(filePayload(f));
+  check(r2.ok === false && fake.state.calls.length === 1, 'negative cache prevents retry');
 });
 
 test('超时可注入：挂起的 native 到点失败（默认常量 2000ms），不阻塞队列后续任务', async () => {

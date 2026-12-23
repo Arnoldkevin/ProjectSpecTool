@@ -880,6 +880,8 @@ var outThumbActive = 0;
 var outThumbIO = null;
 var outThumbStats = { requests: 0, active: 0, maxActive: 0, queue: 0 };
 var OUT_THUMB_MEM_MAX = 400;
+var OUT_THUMB_MEM_MAX_CHARS = 2 * 1024 * 1024;
+var outThumbMemChars = 0;
 function thumbSigFor(parts){
   var s = parts.join('|');
   var h1 = 2166136261 >>> 0;
@@ -900,7 +902,14 @@ function recentOutThumbInfo(r, projectPath){
   if (kind === 'sequence' && !r.first) return null;
   var pp = String(projectPath || r.projPath || r.projectPath || '');
   if (!pp || !r.fullPath) return null;
-  var sig = thumbSigFor([pp.toLowerCase(), String(r.fullPath || '').toLowerCase(), kind, String(r.first || '').toLowerCase(), String(r.prefix || '').toLowerCase(), Number(r.mtimeMs) || 0, Number(r.size) || 0]);
+  var isSeq = kind === 'sequence';
+  var fullLower = String(r.fullPath || '').toLowerCase();
+  var firstPath = isSeq ? (fullLower.replace(/[\\/]+$/, '') + '/' + String(r.first || '').toLowerCase()) : '';
+  var firstMtime = isSeq ? (Number(r.firstMtimeMs) || Number(r.firstFrameMtimeMs) || 0) : 0;
+  var firstSize = isSeq ? (Number(r.firstSize) || Number(r.firstFrameSize) || 0) : 0;
+  var sigMtime = firstMtime > 0 ? firstMtime : (Number(r.mtimeMs) || 0);
+  var sigSize = firstSize > 0 ? firstSize : (Number(r.size) || 0);
+  var sig = thumbSigFor([pp.toLowerCase(), fullLower, kind, firstPath, String(r.first || '').toLowerCase(), String(r.prefix || '').toLowerCase(), sigMtime, sigSize]);
   return {
     sig: sig,
     payload: {
@@ -910,11 +919,22 @@ function recentOutThumbInfo(r, projectPath){
   };
 }
 function outThumbMemSet(sig, val){
-  if (!Object.prototype.hasOwnProperty.call(outThumbMem, sig)) outThumbMemKeys.push(sig);
+  var had = Object.prototype.hasOwnProperty.call(outThumbMem, sig);
+  var prev = outThumbMem[sig];
+  if (prev && prev.status === 'ok' && prev.dataUrl) outThumbMemChars -= prev.dataUrl.length;
+  if (had){
+    var idx = outThumbMemKeys.indexOf(sig);
+    if (idx >= 0) outThumbMemKeys.splice(idx, 1);
+  }
+  outThumbMemKeys.push(sig);
   outThumbMem[sig] = val;
-  while (outThumbMemKeys.length > OUT_THUMB_MEM_MAX){
+  if (val && val.status === 'ok' && val.dataUrl) outThumbMemChars += val.dataUrl.length;
+  if (outThumbMemChars < 0) outThumbMemChars = 0;
+  while ((outThumbMemKeys.length > OUT_THUMB_MEM_MAX || outThumbMemChars > OUT_THUMB_MEM_MAX_CHARS) && outThumbMemKeys.length > 1){
     var old = outThumbMemKeys.shift();
-    if (old === sig) continue;
+    if (old === sig) { outThumbMemKeys.push(old); break; }
+    var oldVal = outThumbMem[old];
+    if (oldVal && oldVal.status === 'ok' && oldVal.dataUrl) outThumbMemChars -= oldVal.dataUrl.length;
     delete outThumbMem[old];
   }
 }
@@ -929,6 +949,12 @@ function applyOutThumbToNode(el, st, sig){
       img.draggable = false;
       el.appendChild(img);
     }
+    img.onerror = function(){
+      if (!el.isConnected || el.dataset.thumbSig !== sig) return;
+      var cur = outThumbMem[sig];
+      if (cur && cur.status !== 'fail') outThumbMemSet(sig, { status:'fail' });
+      applyOutThumbResult(sig);
+    };
     if (img.getAttribute('src') !== st.dataUrl) img.src = st.dataUrl;
     el.classList.add('is-loaded');
     el.classList.remove('is-failed');
@@ -7746,6 +7772,7 @@ window.__pst = {
           external:!!r.external, outsideProject:!!r.outsideProject, status:r.status || '', statusLabel:outStatusBadgeLabel(r),
           sourceLabel:r.sourceLabel || '', hasSource:!!r.hasSource, actionLabel:r.actionLabel || '', linkedBy:r.linkedBy || '',
           host:r.host || '', first:r.first || '', last:r.last || '', prefix:r.prefix || '',
+          firstMtimeMs:Number(r.firstMtimeMs) || 0, firstSize:Number(r.firstSize) || 0,
           frameCount:Number(r.frameCount) || 0, sizeLabel:r.sizeLabel || '', note:r.note || '' };
       })
     };
@@ -7769,7 +7796,8 @@ window.__pst = {
     return {
       requests: outThumbStats.requests, active: outThumbActive, maxActive: outThumbStats.maxActive, queue: outThumbQueue.length,
       domNodes: nodes.length, domLoaded: domLoaded, domFailed: domFailed,
-      memTotal: keys.length, memOk: memOk, memFail: memFail, memLoading: memLoading
+      memTotal: keys.length, memOk: memOk, memFail: memFail, memLoading: memLoading,
+      memChars: outThumbMemChars, memMaxChars: OUT_THUMB_MEM_MAX_CHARS
     };
   },
   recentOutputsDom: function(){

@@ -617,6 +617,8 @@
   var qnThumbIO = null;
   var qnThumbStats = { requests: 0, active: 0, maxActive: 0, queue: 0 };
   var QN_THUMB_MEM_MAX = 200;
+  var QN_THUMB_MEM_MAX_CHARS = 1024 * 1024;
+  var qnThumbMemChars = 0;
   function qnThumbSigFor(parts) {
     var s = parts.join('|');
     var h1 = 2166136261 >>> 0;
@@ -637,7 +639,14 @@
     if (kind === 'sequence' && !r.first) return null;
     var pp = String(projectPath || r.projectPath || (contentProject() || {}).path || '');
     if (!pp || !r.fullPath) return null;
-    var sig = qnThumbSigFor([pp.toLowerCase(), String(r.fullPath || '').toLowerCase(), kind, String(r.first || '').toLowerCase(), String(r.prefix || '').toLowerCase(), Number(r.mtimeMs) || 0, Number(r.size) || 0]);
+    var isSeq = kind === 'sequence';
+    var fullLower = String(r.fullPath || '').toLowerCase();
+    var firstPath = isSeq ? (fullLower.replace(/[\\/]+$/, '') + '/' + String(r.first || '').toLowerCase()) : '';
+    var firstMtime = isSeq ? (Number(r.firstMtimeMs) || Number(r.firstFrameMtimeMs) || 0) : 0;
+    var firstSize = isSeq ? (Number(r.firstSize) || Number(r.firstFrameSize) || 0) : 0;
+    var sigMtime = firstMtime > 0 ? firstMtime : (Number(r.mtimeMs) || 0);
+    var sigSize = firstSize > 0 ? firstSize : (Number(r.size) || 0);
+    var sig = qnThumbSigFor([pp.toLowerCase(), fullLower, kind, firstPath, String(r.first || '').toLowerCase(), String(r.prefix || '').toLowerCase(), sigMtime, sigSize]);
     return {
       sig: sig,
       payload: {
@@ -647,11 +656,22 @@
     };
   }
   function qnThumbMemSet(sig, val) {
-    if (!Object.prototype.hasOwnProperty.call(qnThumbMem, sig)) qnThumbMemKeys.push(sig);
+    var had = Object.prototype.hasOwnProperty.call(qnThumbMem, sig);
+    var prev = qnThumbMem[sig];
+    if (prev && prev.status === 'ok' && prev.dataUrl) qnThumbMemChars -= prev.dataUrl.length;
+    if (had) {
+      var idx = qnThumbMemKeys.indexOf(sig);
+      if (idx >= 0) qnThumbMemKeys.splice(idx, 1);
+    }
+    qnThumbMemKeys.push(sig);
     qnThumbMem[sig] = val;
-    while (qnThumbMemKeys.length > QN_THUMB_MEM_MAX) {
+    if (val && val.status === 'ok' && val.dataUrl) qnThumbMemChars += val.dataUrl.length;
+    if (qnThumbMemChars < 0) qnThumbMemChars = 0;
+    while ((qnThumbMemKeys.length > QN_THUMB_MEM_MAX || qnThumbMemChars > QN_THUMB_MEM_MAX_CHARS) && qnThumbMemKeys.length > 1) {
       var old = qnThumbMemKeys.shift();
-      if (old === sig) continue;
+      if (old === sig) { qnThumbMemKeys.push(old); break; }
+      var oldVal = qnThumbMem[old];
+      if (oldVal && oldVal.status === 'ok' && oldVal.dataUrl) qnThumbMemChars -= oldVal.dataUrl.length;
       delete qnThumbMem[old];
     }
   }
@@ -666,6 +686,12 @@
         img.draggable = false;
         el.appendChild(img);
       }
+      img.onerror = function () {
+        if (!el.isConnected || el.dataset.thumbSig !== sig) return;
+        var cur = qnThumbMem[sig];
+        if (cur && cur.status !== 'fail') qnThumbMemSet(sig, { status: 'fail' });
+        applyQnThumbResult(sig);
+      };
       if (img.getAttribute('src') !== st.dataUrl) img.src = st.dataUrl;
       el.classList.add('is-loaded');
       el.classList.remove('is-failed');
@@ -2411,7 +2437,8 @@
       return {
         requests: qnThumbStats.requests, active: qnThumbActive, maxActive: qnThumbStats.maxActive, queue: qnThumbQueue.length,
         domNodes: nodes.length, domLoaded: domLoaded, domFailed: domFailed,
-        memTotal: keys.length, memOk: ok, memFail: fail, memLoading: loading
+        memTotal: keys.length, memOk: ok, memFail: fail, memLoading: loading,
+        memChars: qnThumbMemChars, memMaxChars: QN_THUMB_MEM_MAX_CHARS
       };
     },
     outputsEmpty: function () {
