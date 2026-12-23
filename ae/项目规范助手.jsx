@@ -934,7 +934,11 @@
     var _qnStatusDocId = "";
     var _qnStatusDocSeq = 0;
     var _qnStatusDocKey = null;
+    // RC43 修复：缓存的上一个 app.project 宿主引用仅用于 _qnSameProjectRef 比较；
+    // 是否已缓存改由独立布尔标志判断，禁止对宿主引用直接做 === null / == 等比较
+    // （真实 AE 切换工程后旧宿主引用失效，直接比较会抛"对象无效"且每轮在刷新缓存前中断）。
     var _qnStatusDocProject = null;
+    var _qnStatusHasDocProjectRef = false;
     // RC39 修复：真实 AE 切换工程后旧 app.project 宿主引用可能失效，引用比较可能抛异常；
     // 记录连续比较失败次数，避免引用比较不可用时每次心跳都重新生成 docId。
     var _qnStatusRefNullStreak = 0;
@@ -1045,6 +1049,25 @@
         }
     }
 
+    // RC43 修复：安全缓存当前 app.project 宿主引用；是否持有引用由布尔标志记录，
+    // 任何宿主引用访问/赋值异常都在此吞掉并降级为"未持有引用"，绝不向调用方抛出。
+    function _qnCacheStatusDocProjectRef(proj) {
+        try {
+            if (!proj) {
+                _qnStatusDocProject = null;
+                _qnStatusHasDocProjectRef = false;
+                return false;
+            }
+            _qnStatusDocProject = proj;
+            _qnStatusHasDocProjectRef = true;
+            return true;
+        } catch (eCacheProjRef) {
+            try { _qnStatusDocProject = null; } catch (eCacheProjRefNull) {}
+            _qnStatusHasDocProjectRef = false;
+            return false;
+        }
+    }
+
     // docId 规则（跟随 app.project 对象引用 + 文件路径/未保存键）：
     //  - 首次上报或 app.project 对象引用变化（同一面板会话内切到另一个未保存工程 / 已保存 -> 未保存 / 打开另一已保存工程）重新生成；
     //  - 同一工程引用下心跳、项目下拉切换、标题变化保持 docId；
@@ -1052,49 +1075,84 @@
     //  - 同一工程引用下已保存 -> 未保存、已保存 -> 另一已保存文件重新生成。
     // RC39 修复：每次调用都把缓存引用刷新为当前 app.project（旧引用失效后不再持续比较失败）；
     // 引用比较抛异常时视为已切换工程生成新 docId，连续失败则退回只按路径/未保存键判断，绝不抛出中断状态上报。
+    // RC43 修复：不再对缓存的 _qnStatusDocProject 做 === null 等直接比较（改查 _qnStatusHasDocProjectRef 标志），
+    // 旧引用只交给 _qnSameProjectRef 比较，且无论比较是否抛异常都在当轮刷新缓存引用；函数体整体兜底不向外抛异常。
     function getStatusDocId(filePath) {
-        var curProj = _qnGetAppProject();
-        var fpKey = filePath ? normalizePath(filePath).toLowerCase() : "";
-        var curKey = fpKey ? ("file:" + fpKey) : "unsaved";
-        if (!_qnStatusDocId || _qnStatusDocProject === null) {
+        var curKey = "unsaved";
+        var curProj = null;
+        try {
+            var fpKey = "";
+            try { fpKey = filePath ? normalizePath(filePath).toLowerCase() : ""; } catch (eFpKey) { fpKey = ""; }
+            curKey = fpKey ? ("file:" + fpKey) : "unsaved";
+            curProj = _qnGetAppProject();
+        } catch (eDocIdPre) {
+            curProj = null;
+        }
+        try {
+            if (!_qnStatusDocId) {
+                _qnStatusDocId = _qnNewDocId();
+                _qnStatusDocKey = curKey;
+                _qnCacheStatusDocProjectRef(curProj);
+                _qnStatusRefNullStreak = 0;
+                return _qnStatusDocId;
+            }
+            if (!_qnStatusHasDocProjectRef) {
+                // 尚未缓存有效工程引用（无工程恢复/缓存曾失效）：先刷新引用，再按路径/未保存键判断，避免每轮漂移 docId
+                _qnCacheStatusDocProjectRef(curProj);
+                if (_qnStatusDocKey === curKey) return _qnStatusDocId;
+                if (_qnStatusDocKey === "unsaved" && curKey !== "unsaved") {
+                    _qnStatusDocKey = curKey;
+                    return _qnStatusDocId;
+                }
+                _qnStatusDocId = _qnNewDocId();
+                _qnStatusDocKey = curKey;
+                return _qnStatusDocId;
+            }
+            var sameRef = _qnSameProjectRef(curProj, _qnStatusDocProject);
+            _qnCacheStatusDocProjectRef(curProj);
+            if (sameRef === null) {
+                _qnStatusRefNullStreak += 1;
+                if (_qnStatusRefNullStreak <= 1) {
+                    _qnStatusDocId = _qnNewDocId();
+                    _qnStatusDocKey = curKey;
+                    return _qnStatusDocId;
+                }
+                // 连续两次比较失败：宿主引用比较不可用，下面按路径/未保存键判断
+            } else {
+                _qnStatusRefNullStreak = 0;
+                if (sameRef === false) {
+                    _qnStatusDocId = _qnNewDocId();
+                    _qnStatusDocKey = curKey;
+                    return _qnStatusDocId;
+                }
+            }
+            if (_qnStatusDocKey === curKey) return _qnStatusDocId;
+            if (_qnStatusDocKey === "unsaved" && curKey !== "unsaved") {
+                _qnStatusDocKey = curKey;
+                return _qnStatusDocId;
+            }
             _qnStatusDocId = _qnNewDocId();
-            _qnStatusDocProject = curProj;
-            _qnStatusDocKey = curKey;
-            _qnStatusRefNullStreak = 0;
-            return _qnStatusDocId;
-        }
-        var sameRef = _qnSameProjectRef(curProj, _qnStatusDocProject);
-        _qnStatusDocProject = curProj;
-        if (sameRef === null) {
-            _qnStatusRefNullStreak += 1;
-            if (_qnStatusRefNullStreak <= 1) {
-                _qnStatusDocId = _qnNewDocId();
-                _qnStatusDocKey = curKey;
-                return _qnStatusDocId;
-            }
-            // 连续两次比较失败：宿主引用比较不可用，下面按路径/未保存键判断
-        } else {
-            _qnStatusRefNullStreak = 0;
-            if (sameRef === false) {
-                _qnStatusDocId = _qnNewDocId();
-                _qnStatusDocKey = curKey;
-                return _qnStatusDocId;
-            }
-        }
-        if (_qnStatusDocKey === curKey) return _qnStatusDocId;
-        if (_qnStatusDocKey === "unsaved" && curKey !== "unsaved") {
             _qnStatusDocKey = curKey;
             return _qnStatusDocId;
+        } catch (eDocIdAll) {
+            try {
+                _qnStatusRefNullStreak = 0;
+                _qnCacheStatusDocProjectRef(curProj);
+                if (!_qnStatusDocId) {
+                    _qnStatusDocId = _qnNewDocId();
+                    _qnStatusDocKey = curKey;
+                }
+                _qnStatusDebugLog("docId", "recover err=" + _qnStatusErrText(eDocIdAll));
+            } catch (eDocIdRecover) {}
+            return _qnStatusDocId || "";
         }
-        _qnStatusDocId = _qnNewDocId();
-        _qnStatusDocKey = curKey;
-        return _qnStatusDocId;
     }
 
     function _qnResetStatusDocIdentity() {
         _qnStatusDocId = "";
         _qnStatusDocKey = null;
         _qnStatusDocProject = null;
+        _qnStatusHasDocProjectRef = false;
         _qnStatusRefNullStreak = 0;
         _qnStatusActiveDocId = "";
         _qnStatusActiveAtMs = 0;
@@ -1198,90 +1256,109 @@
         }
     }
 
+    // RC43 修复：整体兜底并记录失败阶段；任何宿主/内部异常都只让本次上报返回 false 并写
+    // [report] err stage=<阶段> err=<错误>，不再把异常抛给心跳/切换检查导致状态永久卡死。
     function reportCurrentEngineering(force) {
-        var now = (new Date()).getTime();
-        if (!_qnHasOpenProject()) {
-            // 无打开的工程（未打开项目/已关闭文档）：沿用旧行为清除状态文件，并重置文档身份
-            // RC41：无工程稳态（已清理过且上次签名已为空）不再每 2s tick 重复检查/读取状态目录
-            var clearOk = true;
-            var didClear = false;
-            if (!force && _qnStatusReportFailed && (now - _qnStatusReportFailedAt) < _qnStatusReportFailBackoffMs) {
-                _qnStatusDebugLog("report", "result=skip-clear-backoff project=none");
-                _qnLastReportOk = true;
-                return true;
+        var stage = "init";
+        try {
+            var now = (new Date()).getTime();
+            stage = "has-project";
+            if (!_qnHasOpenProject()) {
+                // 无打开的工程（未打开项目/已关闭文档）：沿用旧行为清除状态文件，并重置文档身份
+                // RC41：无工程稳态（已清理过且上次签名已为空）不再每 2s tick 重复检查/读取状态目录
+                var clearOk = true;
+                var didClear = false;
+                if (!force && _qnStatusReportFailed && (now - _qnStatusReportFailedAt) < _qnStatusReportFailBackoffMs) {
+                    _qnStatusDebugLog("report", "result=skip-clear-backoff project=none");
+                    _qnLastReportOk = true;
+                    return true;
+                }
+                if (!_qnStatusReported || _qnStatusLastPath !== "" || _qnStatusReportFailed) {
+                    didClear = true;
+                    stage = "clear-write";
+                    try {
+                        if (writeEngineeringStatus("") === false) clearOk = false;
+                    } catch (eClearWrite) {
+                        clearOk = false;
+                        _qnStatusDebugLog("report", "clear-err=" + _qnStatusErrText(eClearWrite) + " project=none");
+                    }
+                }
+                stage = "clear-reset";
+                _qnResetStatusDocIdentity();
+                _qnPanelDocKey = "none";
+                _qnRqReset();
+                _qnStatusReported = true;
+                _qnStatusLastPath = "";
+                _qnStatusLastAt = now;
+                if (clearOk) {
+                    _qnStatusReportFailed = false;
+                    _qnStatusReportFailedAt = 0;
+                } else {
+                    _qnStatusReportFailed = true;
+                    _qnStatusReportFailedAt = now;
+                }
+                _qnLastReportOk = clearOk;
+                _qnStatusDebugLog("report", "result=" + (clearOk ? (didClear ? "clear" : "clear-skip") : "fail") + " project=none");
+                return clearOk;
             }
-            if (!_qnStatusReported || _qnStatusLastPath !== "" || _qnStatusReportFailed) {
-                didClear = true;
-                try {
-                    if (writeEngineeringStatus("") === false) clearOk = false;
-                } catch (eClearWrite) {
-                    clearOk = false;
-                    _qnStatusDebugLog("report", "clear-err=" + _qnStatusErrText(eClearWrite) + " project=none");
+            stage = "active-path";
+            var fp = getActiveAepFsPath();
+            stage = "project-info";
+            var pinfo = getStatusProjectInfo();
+            var projPath = pinfo.path || "";
+            var projName = pinfo.name || "";
+            stage = "docId";
+            var docId = getStatusDocId(fp);
+            stage = "title";
+            var title = fp ? "" : getUnsavedDocTitle();
+            stage = "sig";
+            var sig = fp
+                ? ("file|" + normalizePath(fp).toLowerCase() + "|" + docId + "|" + normalizePath(projPath).toLowerCase() + "|" + projName)
+                : ("unsaved|" + docId + "|" + title + "|" + normalizePath(projPath).toLowerCase() + "|" + projName);
+            stage = "gate";
+            if (!force) {
+                if (_qnStatusReportFailed) {
+                    if ((now - _qnStatusReportFailedAt) < _qnStatusReportFailBackoffMs) {
+                        _qnStatusDebugLog("report", "result=skip-fail-backoff docId=" + docId + " unsaved=" + (fp ? 0 : 1));
+                        _qnLastReportOk = true;
+                        return true;
+                    }
+                } else if (_qnStatusReported && sig === _qnStatusLastPath && (now - _qnStatusLastAt) < _qnStatusHeartbeatMs) {
+                    _qnStatusDebugLog("report", "result=skip-heartbeat docId=" + docId + " unsaved=" + (fp ? 0 : 1));
+                    _qnLastReportOk = true;
+                    return true;
                 }
             }
-            _qnResetStatusDocIdentity();
-            _qnPanelDocKey = "none";
-            _qnRqReset();
+            stage = "write";
+            var writeOk = true;
+            if (fp) {
+                if (writeEngineeringStatus(fp) === false) writeOk = false;
+            } else {
+                if (writeEngineeringStatus("", {
+                    title: title || "无标题项目",
+                    projectPath: projPath,
+                    projectName: projName,
+                    docId: docId
+                }) === false) writeOk = false;
+            }
             _qnStatusReported = true;
-            _qnStatusLastPath = "";
+            _qnStatusLastPath = sig;
             _qnStatusLastAt = now;
-            if (clearOk) {
+            if (writeOk) {
                 _qnStatusReportFailed = false;
                 _qnStatusReportFailedAt = 0;
             } else {
                 _qnStatusReportFailed = true;
                 _qnStatusReportFailedAt = now;
             }
-            _qnLastReportOk = clearOk;
-            _qnStatusDebugLog("report", "result=" + (clearOk ? (didClear ? "clear" : "clear-skip") : "fail") + " project=none");
-            return clearOk;
+            _qnLastReportOk = writeOk;
+            _qnStatusDebugLog("report", "result=" + (writeOk ? (fp ? "write-file" : "write-unsaved") : "fail") + " docId=" + docId + " unsaved=" + (fp ? 0 : 1));
+            return writeOk;
+        } catch (eReport) {
+            _qnLastReportOk = false;
+            _qnStatusDebugLog("report", "err stage=" + stage + " err=" + _qnStatusErrText(eReport));
+            return false;
         }
-        var fp = getActiveAepFsPath();
-        var pinfo = getStatusProjectInfo();
-        var projPath = pinfo.path || "";
-        var projName = pinfo.name || "";
-        var docId = getStatusDocId(fp);
-        var title = fp ? "" : getUnsavedDocTitle();
-        var sig = fp
-            ? ("file|" + normalizePath(fp).toLowerCase() + "|" + docId + "|" + normalizePath(projPath).toLowerCase() + "|" + projName)
-            : ("unsaved|" + docId + "|" + title + "|" + normalizePath(projPath).toLowerCase() + "|" + projName);
-        if (!force) {
-            if (_qnStatusReportFailed) {
-                if ((now - _qnStatusReportFailedAt) < _qnStatusReportFailBackoffMs) {
-                    _qnStatusDebugLog("report", "result=skip-fail-backoff docId=" + docId + " unsaved=" + (fp ? 0 : 1));
-                    _qnLastReportOk = true;
-                    return true;
-                }
-            } else if (_qnStatusReported && sig === _qnStatusLastPath && (now - _qnStatusLastAt) < _qnStatusHeartbeatMs) {
-                _qnStatusDebugLog("report", "result=skip-heartbeat docId=" + docId + " unsaved=" + (fp ? 0 : 1));
-                _qnLastReportOk = true;
-                return true;
-            }
-        }
-        var writeOk = true;
-        if (fp) {
-            if (writeEngineeringStatus(fp) === false) writeOk = false;
-        } else {
-            if (writeEngineeringStatus("", {
-                title: title || "无标题项目",
-                projectPath: projPath,
-                projectName: projName,
-                docId: docId
-            }) === false) writeOk = false;
-        }
-        _qnStatusReported = true;
-        _qnStatusLastPath = sig;
-        _qnStatusLastAt = now;
-        if (writeOk) {
-            _qnStatusReportFailed = false;
-            _qnStatusReportFailedAt = 0;
-        } else {
-            _qnStatusReportFailed = true;
-            _qnStatusReportFailedAt = now;
-        }
-        _qnLastReportOk = writeOk;
-        _qnStatusDebugLog("report", "result=" + (writeOk ? (fp ? "write-file" : "write-unsaved") : "fail") + " docId=" + docId + " unsaved=" + (fp ? 0 : 1));
-        return writeOk;
     }
 
     function _qnRqStatusKind(st) {
@@ -3803,8 +3880,13 @@
         var RECENT_SAVE_CONFIRM_MS = 60000;
 
         function currentAepPathKey() {
-            if (!app.project || !app.project.file) return "";
-            return normalizePath(app.project.file.fsName).toLowerCase();
+            // RC43：宿主工程切换/关闭瞬间访问 app.project/file 可能抛"对象无效"，此处吞掉按空路径处理
+            try {
+                if (!app.project || !app.project.file) return "";
+                return normalizePath(app.project.file.fsName).toLowerCase();
+            } catch (eCurPathKey) {
+                return "";
+            }
         }
 
         // 当前文档身份键：路径 + docId（未保存工程按 app.project 引用生成稳定 docId）。

@@ -605,7 +605,12 @@ function createAeContext(env, initialFile, compName, opts) {
         fileStatCalls: 0,
         scheduleRepeatFail: !!opts.scheduleRepeatFail,
         scheduleThrow: !!opts.scheduleThrow,
-        scheduleNoId: opts.scheduleNoId || false
+        scheduleNoId: opts.scheduleNoId || false,
+        staleHostRefs: opts.hostRefEmulation ? new Set() : null
+    };
+    ctx.invalidateHostRef = function (obj) {
+        if (!ctx.staleHostRefs) throw new Error('hostRefEmulation not enabled');
+        ctx.staleHostRefs.add(obj);
     };
     ACTIVE_CTX = ctx;
     const project = makeProject(ctx);
@@ -672,7 +677,15 @@ function createAeContext(env, initialFile, compName, opts) {
             return Boolean(ctx.confirmDefault);
         },
         prompt: function () { return ''; },
-        Date: makeFakeDate(ctx)
+        Date: makeFakeDate(ctx),
+        // RC43：模拟 ExtendScript 宿主引用比较（失效 app.project 引用参与 === 时抛"对象无效"）
+        __pstHostRefEq: function (a, b) {
+            if (opts.hostRefEmulation && ctx.staleHostRefs) {
+                if (a && ctx.staleHostRefs.has(a)) throw new Error('对象无效');
+                if (b && ctx.staleHostRefs.has(b)) throw new Error('对象无效');
+            }
+            return a === b;
+        }
     };
     ctx.sandbox = sandbox;
     vm.createContext(sandbox);
@@ -709,6 +722,17 @@ function createAeContext(env, initialFile, compName, opts) {
         ].join('\n'), sandbox);
     }
     let code = fs.readFileSync(AE_JSX, 'utf8');
+    if (opts.hostRefEmulation) {
+        // RC43 回归专用：Node 的 === 无法拦截宿主引用，这里只替换本回归涉及的比较点，
+        // 让失效 app.project 引用参与比较时真实走 ExtendScript 的"对象无效"异常路径：
+        //  - _qnSameProjectRef 的 a === b（修复前/后都有，try/catch 内抛错返回 null）
+        //  - 旧实现 getStatusDocId 开头的 _qnStatusDocProject === null（未加防护，直接抛错 → 复现旧 bug）
+        const beforeHostRefPatch = code;
+        code = code.replace('if (a === b) return true;', 'if (__pstHostRefEq(a, b)) return true;');
+        if (code === beforeHostRefPatch) throw new Error('RC43 hostRefEmulation: _qnSameProjectRef compare not found');
+        code = code.replace(/_qnStatusDocProject === null/g, '__pstHostRefEq(_qnStatusDocProject, null)');
+        code = code.replace(/_qnStatusDocProject !== null/g, '(!__pstHostRefEq(_qnStatusDocProject, null))');
+    }
     if (opts.instrument) {
         // Test-only instrumentation appended inside the plugin IIFE (same pattern as quicknote stub test).
         const reTail = /\n    buildUI\(thisObj\);\s*\n\}\)\(this\);\s*$/;
@@ -735,6 +759,23 @@ function createAeContext(env, initialFile, compName, opts) {
             '        getReportState: function () { return { failed: !!_qnStatusReportFailed, failedAt: _qnStatusReportFailedAt }; },',
             '        getPanelDocKey: function () { return _qnPanelDocKey; },',
             '        getDocId: function () { return _qnStatusDocId; },',
+            '        reportCurrentEngineering: reportCurrentEngineering,',
+            '        getStatusDocId: getStatusDocId,',
+            '        getDocIdState: function () {',
+            '            return {',
+            '                docId: _qnStatusDocId,',
+            '                docKey: _qnStatusDocKey,',
+            '                hasProjectRef: !!_qnStatusHasDocProjectRef,',
+            '                refNullStreak: _qnStatusRefNullStreak',
+            '            };',
+            '        },',
+            '        failNextStatusDocIdOnce: function (msg) {',
+            '            var orig = getStatusDocId;',
+            '            getStatusDocId = function (fp) {',
+            '                getStatusDocId = orig;',
+            '                throw new Error(String(msg || "对象无效"));',
+            '            };',
+            '        },',
             '        getRqScope: function () { return _qnRqScope; },',
             '        getRqItemCount: function () {',
             '            var n = 0;',
@@ -4523,6 +4564,153 @@ function testAeRc42Fix1DocReportFailureBackoffAndSwitch() {
 }
 
 // ============================================================================
+// RC43: 切换工程后旧 app.project 宿主引用失效（比较抛"对象无效"）不再卡死状态上报
+// ============================================================================
+function testAeRc43StaleProjectRefDocSwitchRecovery() {
+    const env = makeEnv('ae_rc43_stale_ref');
+    useV3Config(env);
+    const srcA = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const srcB = path.join(env.projB, '03_AE合成工程', '01_主工程文件');
+    const aepA = writeBytes(path.join(srcA, 'KHXM_AE_原场景_V01_张三.aep'));
+    const aepB = writeBytes(path.join(srcB, 'KHXB_AE_第二项目_V01_张三.aep'));
+    const tempDir = path.join(env.base, 'temp');
+    writeBytes(path.join(tempDir, 'pst-ae-status-debug.on'), '1');
+    const ctx = createAeContext(env, aepA, '原场景', { instrument: true, hostRefEmulation: true });
+    const api = ctx.api;
+    const statusPath = path.join(env.appdata, '项目规范助手', 'current_engineering_ae.json');
+    const logPath = path.join(tempDir, 'pst-ae-status-debug.log');
+    const readStatus = () => JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+    const readLog = () => fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8') : '';
+    const norm = (p) => String(p || '').replace(/\\/g, '/').toLowerCase();
+    let st = readStatus();
+    const docA = st.docId;
+    check(norm(st.filePath) === norm(aepA) && !!docA, 'RC43 初始已保存工程 A 状态正确: ' + JSON.stringify(st));
+
+    // ① 面板保持打开，AE 切到另一个已保存工程 B：旧 app.project 宿主引用失效，
+    //    旧实现 getStatusDocId 首行 _qnStatusDocProject === null 直接抛"对象无效"导致每轮卡死。
+    const projA = ctx.app.project;
+    const projB = makeProject(ctx);
+    projB.file = new FakeFile(aepB);
+    projB.name = '第二项目';
+    ctx.app.project = projB;
+    ctx.invalidateHostRef(projA);
+    const logBeforeSwitch = readLog().length;
+    ctx.timeOffsetMs += 300;
+    let tickErr = null;
+    try { runPendingTick(ctx); } catch (eTick) { tickErr = eTick; }
+    const switchLog = readLog().slice(logBeforeSwitch);
+    st = readStatus();
+    const docB = st.docId;
+    check(tickErr === null, 'RC43 旧引用失效切换工程 B 时心跳 tick 不抛出: ' + (tickErr && tickErr.message));
+    check(st.unsaved === false && norm(st.filePath) === norm(aepB) && !!docB && docB !== docA &&
+        norm(st.projectPath) === norm(env.projB) && st.projectName === path.basename(env.projB),
+        'RC43 旧引用失效后切到已保存工程 B：当轮 tick 写出新 filePath/docId: ' + JSON.stringify({ docA, docB, st, log: switchLog.split('\n').filter(function (l) { return /report|docCheck/.test(l); }) }));
+    check(switchLog.indexOf('report-err=对象无效') === -1 && switchLog.indexOf('err stage=') === -1 &&
+        /\[report\] result=write-file docId=/.test(switchLog),
+        'RC43 切换当轮正常写状态（无对象无效异常日志）: ' +
+        JSON.stringify(switchLog.split('\n').filter(function (l) { return /report|docCheck/.test(l); })));
+    check(api.getDocIdState().hasProjectRef === true && api.getDocIdState().refNullStreak === 0,
+        'RC43 切换后缓存宿主引用已刷新为工程 B: ' + JSON.stringify(api.getDocIdState()));
+
+    // 切换后直接调用 reportCurrentEngineering(false)：不抛异常、返回 true（命中 skip-heartbeat）
+    let directRet = null;
+    let directErr = null;
+    try { directRet = api.reportCurrentEngineering(false); } catch (eDirect) { directErr = eDirect; }
+    check(directErr === null && directRet === true,
+        'RC43 切换后 reportCurrentEngineering(false) 不抛异常且返回 true: ' +
+        JSON.stringify({ directRet, err: directErr && directErr.message }));
+
+    // 后续心跳稳定：同一 docId、不重复写状态文件、无异常
+    const instPath = path.join(env.appdata, '项目规范助手', 'current_engineering_ae.' + st.instanceId + '.json');
+    const mirrorRawAfterSwitch = fs.readFileSync(statusPath, 'utf8');
+    const instRawAfterSwitch = fs.readFileSync(instPath, 'utf8');
+    const logBeforeHb = readLog().length;
+    for (let i = 0; i < 3; i++) {
+        ctx.timeOffsetMs += 2000;
+        runPendingTick(ctx);
+    }
+    st = readStatus();
+    const hbLog = readLog().slice(logBeforeHb);
+    check(st.docId === docB && norm(st.filePath) === norm(aepB) &&
+        fs.readFileSync(statusPath, 'utf8') === mirrorRawAfterSwitch &&
+        fs.readFileSync(instPath, 'utf8') === instRawAfterSwitch &&
+        hbLog.indexOf('report-err=') === -1 && hbLog.indexOf('err stage=') === -1 &&
+        hbLog.indexOf('result=skip-heartbeat docId=' + docB) !== -1,
+        'RC43 切换后多次心跳保持同一 docId、不重写状态文件且无异常: ' +
+        JSON.stringify({ docB, now: st.docId, hb: hbLog.split('\n').filter(function (l) { return /report/.test(l); }) }));
+
+    // ② 旧引用再次失效切到未保存新工程 -> 新 docId/unsaved；心跳稳定；未保存 -> 保存沿用同一 docId
+    ctx.invalidateHostRef(projB);
+    const projUnsaved = makeProject(ctx);
+    projUnsaved.file = null;
+    projUnsaved.name = '未保存新工程';
+    ctx.app.project = projUnsaved;
+    ctx.timeOffsetMs += 300;
+    runPendingTick(ctx);
+    st = readStatus();
+    const docUnsaved = st.docId;
+    check(st.unsaved === true && st.filePath === '' && st.title === '未保存新工程' &&
+        !!docUnsaved && docUnsaved !== docB,
+        'RC43 旧引用失效后切到未保存新工程：生成新 docId 并上报 unsaved: ' + JSON.stringify({ docB, docUnsaved, st }));
+    const logBeforeUnsavedHb = readLog().length;
+    ctx.timeOffsetMs += 2000;
+    runPendingTick(ctx);
+    st = readStatus();
+    check(st.unsaved === true && st.docId === docUnsaved &&
+        readLog().slice(logBeforeUnsavedHb).indexOf('report-err=') === -1,
+        'RC43 未保存工程后续心跳保持同一 docId: ' + JSON.stringify({ docUnsaved, now: st.docId }));
+    const savePath = path.join(srcB, 'KHXB_AE_未保存保存后_V01_张三.aep');
+    writeBytes(savePath);
+    projUnsaved.file = new FakeFile(savePath);
+    projUnsaved.name = '保存后的工程';
+    ctx.timeOffsetMs += 300;
+    runPendingTick(ctx);
+    st = readStatus();
+    check(st.unsaved === false && norm(st.filePath) === norm(savePath) && st.docId === docUnsaved,
+        'RC43 未保存 -> 保存成功沿用同一 docId: ' + JSON.stringify({ docUnsaved, now: st.docId, st }));
+
+    // ③ reportCurrentEngineering 兜底：宿主异常（如"对象无效"）不抛出、返回 false、记录失败阶段并保持
+    //    _qnLastReportOk=false；异常消失后下一次上报立即恢复写盘（不永久卡死）
+    const readInst = () => JSON.parse(fs.readFileSync(instPath, 'utf8'));
+    const instBeforeFault = readInst().updatedAtMs;
+    const logBeforeFault = readLog().length;
+    api.failNextStatusDocIdOnce('对象无效');
+    ctx.timeOffsetMs += 61000; // 超过 60s 心跳门限，正常路径下一轮应写盘
+    let faultRet = null;
+    let faultErr = null;
+    try { faultRet = api.reportCurrentEngineering(false); } catch (eFault) { faultErr = eFault; }
+    const faultLog = readLog().slice(logBeforeFault);
+    check(faultErr === null && faultRet === false && api.getLastReportOk() === false &&
+        faultLog.indexOf('[report] err stage=docId err=对象无效') !== -1 &&
+        readInst().updatedAtMs === instBeforeFault,
+        'RC43 上报宿主异常被兜底：返回 false、记录 stage=docId 且不写状态文件: ' +
+        JSON.stringify({ faultRet, err: faultErr && faultErr.message, lastReportOk: api.getLastReportOk(), faultLog }));
+    const logBeforeRecover = readLog().length;
+    const recoverRet = api.reportCurrentEngineering(false);
+    const recoverLog = readLog().slice(logBeforeRecover);
+    const instAfterRecover = readInst().updatedAtMs;
+    st = readStatus();
+    check(recoverRet === true && api.getLastReportOk() === true && instAfterRecover > instBeforeFault &&
+        recoverLog.indexOf('[report] result=write-file docId=' + docUnsaved + ' ') !== -1 &&
+        st.docId === docUnsaved && norm(st.filePath) === norm(savePath),
+        'RC43 宿主异常消失后下一次上报立即恢复写盘: ' +
+        JSON.stringify({ recoverRet, lastReportOk: api.getLastReportOk(), before: instBeforeFault, after: instAfterRecover, recoverLog, st }));
+    // 恢复后正常 tick 继续稳定（无重复失败日志）
+    const logBeforeAfterFault = readLog().length;
+    ctx.timeOffsetMs += 2000;
+    runPendingTick(ctx);
+    const afterFaultLog = readLog().slice(logBeforeAfterFault);
+    st = readStatus();
+    check(st.docId === docUnsaved && norm(st.filePath) === norm(savePath) &&
+        afterFaultLog.indexOf('report-err=') === -1 && afterFaultLog.indexOf('err stage=') === -1 &&
+        afterFaultLog.indexOf('[tick] report ') !== -1 && afterFaultLog.indexOf('result=ok') !== -1,
+        'RC43 异常恢复后 tick 持续稳定且不重复失败: ' + JSON.stringify(afterFaultLog.split('\n').filter(function (l) { return /tick|report/.test(l); })));
+
+    ctx.root.onClose();
+    check(!fs.existsSync(statusPath), 'RC43 面板关闭清理状态文件');
+}
+
+// ============================================================================
 // Runner
 // ============================================================================
 const TESTS = [
@@ -4567,7 +4755,8 @@ const TESTS = [
     ['ae RC42 controlled debug log off by default + switchable', testAeRc42DebugLogOffByDefaultAndSwitchable],
     ['ae RC42 fix1 stale busy unblocks watchdog/ensure self-heal', testAeRc42Fix1StaleBusyUnblocksWatchdogAndEnsure],
     ['ae RC42 fix1 no-id host fallback pending recovery + fresh idempotence', testAeRc42Fix1NoIdHostFallbackPending],
-    ['ae RC42 fix1 doc report failure backoff/finite retry/switch', testAeRc42Fix1DocReportFailureBackoffAndSwitch]
+    ['ae RC42 fix1 doc report failure backoff/finite retry/switch', testAeRc42Fix1DocReportFailureBackoffAndSwitch],
+    ['ae RC43 stale app.project host ref after switch: no "对象无效" lockup + recovery', testAeRc43StaleProjectRefDocSwitchRecovery]
 ];
 
 let failed = 0;
