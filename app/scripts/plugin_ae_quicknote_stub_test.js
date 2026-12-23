@@ -101,6 +101,11 @@ class FileStub {
     }
     try {
       fs.mkdirSync(path.dirname(this._path), { recursive: true });
+      if (mode === 'a') {
+        if (fs.existsSync(this._path)) this._content = fs.readFileSync(this._path, 'utf8');
+        else { fs.writeFileSync(this._path, '', 'utf8'); this._content = ''; }
+        return true;
+      }
       fs.writeFileSync(this._path, '', 'utf8');
       this._content = '';
       return true;
@@ -116,6 +121,8 @@ class FileStub {
   execute() { return true; }
 }
 FolderStub.userData = new FolderStub(path.join(APPDATA, 'fake-adobe-userdata'));
+fs.mkdirSync(path.join(TMP, 'temp'), { recursive: true });
+FolderStub.temp = new FolderStub(path.join(TMP, 'temp'));
 
 // ---- ScriptUI stubs ----
 class UIElement {
@@ -229,22 +236,33 @@ function runAeVm(opts) {
   const instrumented = src.replace(re, function () { return injection + '\n'; });
   const tasks = [];
   const cancelledTasks = [];
+  const badCancelCalls = [];
   const alerts = [];
   const extGlobal = {};
+  let taskSeq = 0;
   const v3cfg = JSON.parse(fs.readFileSync(V3_CFG, 'utf8'));
   const projectState = {
     file: new FileStub(opts.aepPath),
     activeItem: null,
     save(f) { this.file = f; try { if (f && f.fsName) writeFile(f.fsName, 'saved aep'); } catch (e) {} }
   };
+  // 贴近真实 AE 2026：scheduleTask 返回递增数字 taskID；cancelTask 只接受数字 id，非数字记录并抛错
   const app = {
     project: projectState,
     open() {},
-    scheduleTask(code, delay, repeat) { tasks.push({ code: String(code), delay, repeat: !!repeat, cancelled: false }); return true; },
-    cancelTask(code) {
-      cancelledTasks.push(String(code));
+    scheduleTask(code, delay, repeat) {
+      const id = ++taskSeq;
+      tasks.push({ id, code: String(code), delay, delayMs: delay, repeat: !!repeat, cancelled: false });
+      return id;
+    },
+    cancelTask(id) {
+      if (typeof id !== 'number' || !isFinite(id)) {
+        badCancelCalls.push(id);
+        throw new TypeError('cancelTask expects numeric task id, got ' + typeof id + ': ' + String(id));
+      }
+      cancelledTasks.push(id);
       for (let i = 0; i < tasks.length; i++) {
-        if (!tasks[i].cancelled && tasks[i].code === String(code)) tasks[i].cancelled = true;
+        if (!tasks[i].cancelled && tasks[i].id === id) tasks[i].cancelled = true;
       }
       return true;
     },
@@ -271,7 +289,7 @@ function runAeVm(opts) {
   vm.createContext(sandbox);
   vm.runInContext(instrumented, sandbox, { filename: 'ae/项目规范助手.jsx' });
   return {
-    sandbox, tasks, cancelledTasks, alerts, extGlobal, app, projectState,
+    sandbox, tasks, cancelledTasks, badCancelCalls, alerts, extGlobal, app, projectState,
     win: sandbox.__pstTestWin || extGlobal.__pstTestWin,
     test: sandbox.__pstTest || extGlobal.__pstTest
   };
@@ -447,30 +465,35 @@ try {
   vm1.projectState.file = new FileStub(AEP_A);
   vm1.test.reportCurrentEngineering(true);
 
-  // close cleanup stops heartbeat and removes status (pending old task is ignored/self-cancelled)
+  // close cleanup stops heartbeat and removes status (old-gen callbacks return directly)
   const pendingTickTask = findPendingTask(vm1, '__pstQnStatusTick');
   const pendingWdTask = findPendingTask(vm1, '__pstQnStatusWatchdog');
   const beforeCloseTasks = vm1.tasks.length;
   const cancelledBeforeClose = vm1.cancelledTasks.length;
+  check(typeof pendingTickTask.id === 'number' && pendingTickTask.id > 0 &&
+    typeof pendingWdTask.id === 'number' && pendingWdTask.id > 0 && pendingTickTask.id !== pendingWdTask.id,
+    'RC42 心跳与 watchdog 任务持有数字 taskID', { tick: pendingTickTask.id, wd: pendingWdTask.id });
   vm1.win.onClose();
   check(!fs.existsSync(statusPath), 'AE 面板关闭清理状态文件');
   const aeInstAfterClose = fs.readdirSync(V3_DIR).filter(n => /^current_engineering_ae\.[A-Za-z0-9_-]+\.json$/.test(n));
   check(aeInstAfterClose.length === 0, 'AE 面板关闭清理自身实例状态文件', aeInstAfterClose);
   check(vm1.cancelledTasks.length === cancelledBeforeClose + 2 &&
-    vm1.cancelledTasks.indexOf(pendingTickTask.code) !== -1 && vm1.cancelledTasks.indexOf(pendingWdTask.code) !== -1,
-    'AE 面板关闭 cancelTask 取消重复心跳与 watchdog 任务', vm1.cancelledTasks.slice(cancelledBeforeClose));
+    vm1.cancelledTasks.indexOf(pendingTickTask.id) !== -1 && vm1.cancelledTasks.indexOf(pendingWdTask.id) !== -1 &&
+    vm1.badCancelCalls.length === 0,
+    'AE 面板关闭用数字 taskID cancelTask 取消重复心跳与 watchdog 任务（无字符串调用）', vm1.cancelledTasks.slice(cancelledBeforeClose));
+  check(vm1.extGlobal.__pstQnStatusTimerRegistry === null, 'RC42 面板关闭清理 $.global registry');
   runTask(vm1, pendingTickTask);
   check(vm1.tasks.length === beforeCloseTasks, 'AE 面板关闭后待执行旧 tick 不再安排新任务');
   check(!fs.existsSync(statusPath), 'AE 面板关闭后旧 tick 不会重建状态文件');
   runTask(vm1, pendingWdTask);
   check(vm1.tasks.length === beforeCloseTasks && !fs.existsSync(statusPath), 'AE 面板关闭后旧 watchdog 不重建状态/不调度');
-  // 关闭后 globals 保留用于旧回调自取消；旧 gen 回调进入后空转并取消自身旧 code
+  // 关闭后 globals 保留；旧 gen 回调进入后 gen 不匹配直接 return（不再触碰 cancelTask）
   const cancelledBeforeOldTick = vm1.cancelledTasks.length;
   runTask(vm1, pendingTickTask);
-  check(vm1.cancelledTasks.indexOf(pendingTickTask.code) !== -1 &&
-    vm1.cancelledTasks.length > cancelledBeforeOldTick && vm1.tasks.length === beforeCloseTasks,
-    'AE 面板关闭后旧 tick 回调自取消旧 code 且不产生新任务');
-  check(!fs.existsSync(statusPath), 'AE 面板关闭后旧 tick 自取消仍不重建状态文件');
+  check(vm1.cancelledTasks.length === cancelledBeforeOldTick &&
+    vm1.tasks.length === beforeCloseTasks && vm1.badCancelCalls.length === 0,
+    'AE 面板关闭后旧 tick 回调空转直接 return（不按字符串 cancelTask、不产生新任务）');
+  check(!fs.existsSync(statusPath), 'AE 面板关闭后旧 tick 空转仍不重建状态文件');
 
   // fallback legacy tool root when v3 config absent
   disableV3();
@@ -541,16 +564,24 @@ try {
     const newTick = findPendingTask(mx, '__pstQnStatusTick');
     const newWd = findPendingTask(mx, '__pstQnStatusWatchdog');
     check(oldTick.cancelled === true && oldWd.cancelled === true && !!newTick && !!newWd &&
-      !newTick.cancelled && !newWd.cancelled && newTick.code !== oldTick.code,
-      'RC41 新会话启动取消旧会话任务并安装新 gen 重复任务');
+      !newTick.cancelled && !newWd.cancelled && newTick.code !== oldTick.code &&
+      typeof oldTick.id === 'number' && typeof oldWd.id === 'number' &&
+      typeof newTick.id === 'number' && newTick.id > 0 && typeof newWd.id === 'number' && newWd.id > 0 &&
+      newTick.id !== oldTick.id && newWd.id !== oldWd.id && mx.badCancelCalls.length === 0,
+      'RC42 新会话启动按数字 id 取消旧会话任务并安装新 gen 重复任务', { old: [oldTick.id, oldWd.id], now: [newTick.id, newWd.id] });
+    const regX = mx.extGlobal.__pstQnStatusTimerRegistry;
+    check(!!regX && regX.tickId === newTick.id && regX.watchdogId === newWd.id, 'RC42 registry 同步新会话数字 id', regX);
     const tasksBeforeOldCallback = mx.tasks.length;
+    const cancelsBeforeOldCallback = mx.cancelledTasks.length;
     runTask(mx, oldTick);
     runTask(mx, oldWd);
-    check(!newTick.cancelled && !newWd.cancelled && mx.tasks.length === tasksBeforeOldCallback,
-      'RC41 旧会话残留 tick/watchdog 回调空转/自取消且不影响新会话任务');
+    check(!newTick.cancelled && !newWd.cancelled && mx.tasks.length === tasksBeforeOldCallback &&
+      mx.cancelledTasks.length === cancelsBeforeOldCallback && mx.badCancelCalls.length === 0,
+      'RC41 旧会话残留 tick/watchdog 回调空转且不影响新会话任务');
     runMainTick(mx);
     check(fs.existsSync(statusPath), 'RC41 新会话 tick 正常上报状态（旧回调未破坏新会话）');
     mx.win.onClose();
+    check(mx.badCancelCalls.length === 0, 'RC42 快速重开/关闭全程无字符串 cancelTask 调用');
   }
 
   // noteUpdatedAt & memo
