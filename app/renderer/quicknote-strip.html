@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light" data-accent="jade" data-motion="standard">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; font-src 'self';" />
+  <title>项目规范助手 · 新产出</title>
+  <link rel="stylesheet" href="fonts.css" />
+  <link rel="stylesheet" href="quicknote-strip.css" />
+</head>
+<body>
+<div class="qn-strip-root" id="qn-strip-root" hidden>
+  <div class="qn-strip-card" id="qn-strip-card" role="status" aria-live="polite">
+    <span class="qn-strip-thumb" id="qn-strip-thumb" aria-hidden="true"></span>
+    <div class="qn-strip-main">
+      <div class="qn-strip-name-row">
+        <span class="qn-strip-name" id="qn-strip-name"></span>
+        <span class="qn-strip-time" id="qn-strip-time"></span>
+      </div>
+      <div class="qn-strip-meta">
+        <span class="qn-strip-type" id="qn-strip-type"></span>
+        <span class="qn-strip-src" id="qn-strip-src"></span>
+      </div>
+    </div>
+    <div class="qn-strip-acts">
+      <button class="qn-strip-btn is-primary" id="qn-strip-open" type="button" data-strip-act="open">打开文件</button>
+      <button class="qn-strip-btn" id="qn-strip-folder" type="button" data-strip-act="folder">打开文件夹</button>
+      <button class="qn-strip-close" id="qn-strip-close" type="button" data-strip-act="close" aria-label="收起产出提醒" title="收起（未读保留）">×</button>
+    </div>
+  </div>
+</div>
+<script src="quicknote-strip.js"></script>
+</body>
+</html>

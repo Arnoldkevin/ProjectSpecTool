@@ -3,6 +3,7 @@
  * 最近产出缩略图缓存纯 Node 单元测试（app/thumbnail-cache.js）。
  * 不启动 Electron：用可控 fake nativeImage + 临时 userData / 临时项目文件覆盖：
  *  - 成功生成 data URL / 尺寸 / JPEG 质量 / 缩放；内存与磁盘缓存命中；mtime/size 变化失效重生成；
+ *  - RC44：480 上限 / 800 条 / 150MB / 磁盘键 v2-480 前缀（旧 240 缓存不命中且启动清理）；
  *  - 序列使用首帧（且只受首帧 mtime 影响）；缺失/目录/音频/文本/越界/非白名单（含外部台账白名单）拒绝；
  *  - LRU 500/50MB 默认常量 + 可注入条目/字节双上限清理、访问刷新、启动清理 stale .tmp 且不动外部文件；
  *  - 会话内负缓存不落盘；超时 2s 默认常量 + 注入超时；并发队列上限；任何失败/异常不抛出主流程。
@@ -124,7 +125,7 @@ function createFakeNative(opts) {
   const st = {
     calls: [], active: 0, maxActive: 0, toJpegArgs: [], resizeCalls: [],
     mode: o.mode || 'ok', delayMs: o.delayMs || 0, seed: o.seed || 0,
-    dims: o.dims || { width: 240, height: 135 }, failureMessage: o.failureMessage || 'fake native failure'
+    dims: o.dims || { width: 480, height: 270 }, failureMessage: o.failureMessage || 'fake native failure'
   };
   function makeImg(w, h) {
     return {
@@ -195,7 +196,7 @@ function newCache(name, fake, opts) {
   return { cache, userDir, cacheDir: cache.cacheDir };
 }
 function listOwnJpgs(dir) {
-  try { return fs.readdirSync(dir).filter(n => /^[0-9a-f]{40}\.jpg$/.test(n)).sort(); }
+  try { return fs.readdirSync(dir).filter(n => /^v2-480-[0-9a-f]{40}\.jpg$/.test(n)).sort(); }
   catch (e) { return []; }
 }
 function filePayload(full, extra) {
@@ -209,14 +210,15 @@ function decodeDataUrl(dataUrl) {
   return Buffer.from(dataUrl.slice('data:image/jpeg;base64,'.length), 'base64');
 }
 
-test('常量与默认配置：240 上限 / JPEG 80 / 500 条 / 50MB / 并发 2 / 超时 2s / thumbnails 目录', () => {
-  check(TC.THUMB_MAX_WIDTH === 240 && TC.THUMB_MAX_HEIGHT === 240, 'max dims');
+test('常量与默认配置：480 上限 / JPEG 80 / 800 条 / 150MB / 并发 2 / 超时 2s / thumbnails 目录 / v2-480 键版本', () => {
+  check(TC.THUMB_MAX_WIDTH === 480 && TC.THUMB_MAX_HEIGHT === 480, 'max dims');
   check(TC.THUMB_JPEG_QUALITY === 80, 'jpeg quality');
-  check(TC.THUMB_MAX_ENTRIES === 500, 'max entries');
-  check(TC.THUMB_MAX_BYTES === 50 * 1024 * 1024, 'max bytes');
+  check(TC.THUMB_MAX_ENTRIES === 800, 'max entries');
+  check(TC.THUMB_MAX_BYTES === 150 * 1024 * 1024, 'max bytes');
   check(TC.THUMB_CONCURRENCY === 2, 'concurrency');
   check(TC.THUMB_TIMEOUT_MS === 2000, 'timeout');
   check(TC.THUMB_CACHE_DIRNAME === 'thumbnails', 'dir name');
+  check(TC.THUMB_KEY_VERSION === 'v2-480', 'key version');
   const fake = createFakeNative();
   const c = TC.createThumbnailCache({ nativeImage: fake.nativeImage, userDataDir: path.join(RUN_TMP, 'user-defaults') });
   check(norm(c.cacheDir) === norm(path.join(RUN_TMP, 'user-defaults', 'thumbnails')), 'cacheDir=' + c.cacheDir);
@@ -224,19 +226,19 @@ test('常量与默认配置：240 上限 / JPEG 80 / 500 条 / 50MB / 并发 2 /
   check(s.requests === 0 && s.generated === 0 && s.failures === 0, 'initial stats');
 });
 
-test('图片生成成功：调用 createThumbnailFromPath(240,240) → toJPEG(80)，返回 dataUrl/尺寸/字节数并写缓存', async () => {
+test('图片生成成功：调用 createThumbnailFromPath(480,480) → toJPEG(80)，返回 dataUrl/尺寸/字节数并写缓存', async () => {
   const fake = createFakeNative({ seed: 10 });
   const { cache, cacheDir } = newCache('image-ok', fake);
   const f = writeProjectFile('render/hero.png', uniqueContent(40));
   const r = await cache.getForOutput(filePayload(f, { relPath: 'render/hero.png' }));
   check(r.ok === true, 'expected ok: ' + JSON.stringify(r));
   check(r.cacheHit === false, 'first hit should be miss');
-  check(r.width === 240 && r.height === 135, 'dims=' + r.width + 'x' + r.height);
+  check(r.width === 480 && r.height === 270, 'dims=' + r.width + 'x' + r.height);
   const buf = decodeDataUrl(r.dataUrl);
   check(buf.length === 64 && buf.length === r.bytes, 'bytes=' + r.bytes + '/' + buf.length);
   check(fake.state.calls.length === 1, 'native calls=' + fake.state.calls.length);
   check(fake.state.calls[0].filePath === f, 'native path');
-  check(fake.state.calls[0].size && fake.state.calls[0].size.width === 240 && fake.state.calls[0].size.height === 240, 'native requested 240x240');
+  check(fake.state.calls[0].size && fake.state.calls[0].size.width === 480 && fake.state.calls[0].size.height === 480, 'native requested 480x480');
   check(fake.state.toJpegArgs.length === 1 && fake.state.toJpegArgs[0] === 80, 'jpeg quality arg=' + fake.state.toJpegArgs[0]);
   const cacheFile = path.join(cacheDir, r.key + '.jpg');
   check(fs.existsSync(cacheFile), 'cache file exists');
@@ -246,29 +248,29 @@ test('图片生成成功：调用 createThumbnailFromPath(240,240) → toJPEG(80
   check(st.generated === 1 && st.failures === 0 && st.rejected === 0 && st.maxActive === 1, 'stats=' + JSON.stringify(st));
 });
 
-test('缓存键 = sha1(绝对路径小写|size|mtimeMs)，文件名 <40hex>.jpg', async () => {
+test('缓存键 = v2-480-<sha1(v2-480|绝对路径小写|size|mtimeMs)>，文件名 <key>.jpg', async () => {
   const fake = createFakeNative();
   const { cache } = newCache('key-shape', fake);
   const f = writeProjectFile('render/keyname.jpg', uniqueContent(33));
   const st0 = fs.statSync(f);
-  const expectKey = crypto.createHash('sha1').update(path.resolve(f).toLowerCase() + '|' + st0.size + '|' + st0.mtimeMs).digest('hex');
+  const expectKey = 'v2-480-' + crypto.createHash('sha1').update('v2-480|' + path.resolve(f).toLowerCase() + '|' + st0.size + '|' + st0.mtimeMs).digest('hex');
   const r = await cache.getForOutput(filePayload(f));
   check(r.ok === true, 'ok');
   check(r.key === expectKey, 'key mismatch ' + r.key + ' vs ' + expectKey);
-  check(/^[0-9a-f]{40}$/.test(r.key), 'key hex');
+  check(/^v2-480-[0-9a-f]{40}$/.test(r.key), 'key shape');
   check(fs.existsSync(path.join(cache.cacheDir, expectKey + '.jpg')), 'filename is key.jpg');
 });
 
-test('竖图与超尺寸图缩放：900×1200 → 180×240（保持比例，不再超 240 上限）', async () => {
+test('竖图与超尺寸图缩放：900×1200 → 360×480（保持比例，不再超 480 上限）', async () => {
   const fake = createFakeNative({ dims: { width: 900, height: 1200 } });
   const { cache } = newCache('resize', fake);
   const f = writeProjectFile('render/portrait.png', uniqueContent(24));
   const r = await cache.getForOutput(filePayload(f));
   check(r.ok === true, 'ok: ' + JSON.stringify(r));
-  check(r.width === 180 && r.height === 240, 'dims=' + r.width + 'x' + r.height);
+  check(r.width === 360 && r.height === 480, 'dims=' + r.width + 'x' + r.height);
   check(fake.state.resizeCalls.length === 1, 'resize calls=' + fake.state.resizeCalls.length);
   check(fake.state.resizeCalls[0].from[0] === 900 && fake.state.resizeCalls[0].from[1] === 1200, 'from');
-  check(fake.state.resizeCalls[0].to[0] === 180 && fake.state.resizeCalls[0].to[1] === 240, 'to');
+  check(fake.state.resizeCalls[0].to[0] === 360 && fake.state.resizeCalls[0].to[1] === 480, 'to');
   check(fake.state.toJpegArgs[0] === 80, 'quality');
 });
 
@@ -296,7 +298,7 @@ test('磁盘缓存命中：新实例同 userData 直接读缓存，不调用 nat
   const r2 = await c2.getForOutput(filePayload(f));
   check(r2.ok === true && r2.cacheHit === true, 'disk hit: ' + JSON.stringify({ ok: r2.ok, hit: r2.cacheHit, err: r2.error }));
   check(r2.dataUrl === r1.dataUrl, 'same dataUrl');
-  check(r2.width === 240 && r2.height === 135, 'dims from disk=' + r2.width + 'x' + r2.height);
+  check(r2.width === 480 && r2.height === 270, 'dims from disk=' + r2.width + 'x' + r2.height);
   check(fake2.state.calls.length === 0, 'native not called');
   const st2 = c2.getStats();
   check(st2.diskHits === 1 && st2.generated === 0 && st2.memoryHits === 0, 'stats2=' + JSON.stringify(st2));
@@ -346,7 +348,7 @@ test('序列使用首帧：nativeImage 只读 first 帧；改第二帧不失效�
   const r1 = await cache.getForOutput(seqPayload(dir, 'shot_0001.png'));
   check(r1.ok === true, 'seq ok: ' + JSON.stringify(r1));
   check(fake.state.calls.length === 1 && fake.state.calls[0].filePath === f1, 'native path should be first frame: ' + fake.state.calls[0].filePath);
-  check(r1.width === 240 && r1.height === 135, 'dims');
+  check(r1.width === 480 && r1.height === 270, 'dims');
   const t2 = new Date(Date.now() - 30000);
   fs.utimesSync(f2, t2, t2);
   const r2 = await cache.getForOutput(seqPayload(dir, 'shot_0001.png'));
@@ -452,13 +454,13 @@ test('项目外路径仅放行 resolver 确认的外部台账产出，未登记�
   check(rSeqAllowed.ok === true, 'registered external sequence allowed: ' + JSON.stringify(rSeqAllowed));
   check(fake.state.calls.some(c => c.filePath === extFile), 'native ext file');
   check(fake.state.calls.some(c => c.filePath === extFirst), 'native ext first frame');
-  check(/^data:image\/jpeg;base64,/.test(rAllowed.dataUrl || '') && rAllowed.width === 240 && rAllowed.height === 135, 'external ledger file returns jpeg dataUrl/dims');
-  check(/^data:image\/jpeg;base64,/.test(rSeqAllowed.dataUrl || '') && rSeqAllowed.width === 240 && rSeqAllowed.height === 135, 'external ledger sequence returns jpeg dataUrl/dims');
+  check(/^data:image\/jpeg;base64,/.test(rAllowed.dataUrl || '') && rAllowed.width === 480 && rAllowed.height === 270, 'external ledger file returns jpeg dataUrl/dims');
+  check(/^data:image\/jpeg;base64,/.test(rSeqAllowed.dataUrl || '') && rSeqAllowed.width === 480 && rSeqAllowed.height === 270, 'external ledger sequence returns jpeg dataUrl/dims');
   const extUserDir = path.dirname(cache.cacheDir);
   const c2 = TC.createThumbnailCache({ nativeImage: fake.nativeImage, userDataDir: extUserDir, resolveOutputTarget: resolver });
   const callsBeforeDiskHit = fake.state.calls.length;
   const rDiskHit = await c2.getForOutput(filePayload(extFile));
-  check(rDiskHit.ok === true && rDiskHit.cacheHit === true && /^data:image\/jpeg;base64,/.test(rDiskHit.dataUrl || '') && rDiskHit.width === 240 && rDiskHit.height === 135, 'external allowed disk cache hit: ' + JSON.stringify({ ok: rDiskHit.ok, hit: rDiskHit.cacheHit, w: rDiskHit.width, h: rDiskHit.height, err: rDiskHit.error }));
+  check(rDiskHit.ok === true && rDiskHit.cacheHit === true && /^data:image\/jpeg;base64,/.test(rDiskHit.dataUrl || '') && rDiskHit.width === 480 && rDiskHit.height === 270, 'external allowed disk cache hit: ' + JSON.stringify({ ok: rDiskHit.ok, hit: rDiskHit.cacheHit, w: rDiskHit.width, h: rDiskHit.height, err: rDiskHit.error }));
   check(fake.state.calls.length === callsBeforeDiskHit && c2.getStats().diskHits === 1 && c2.getStats().generated === 0, 'external disk hit does not regenerate: ' + JSON.stringify(c2.getStats()));
 });
 
@@ -505,7 +507,7 @@ test('损坏的磁盘缓存（带 JPEG 首尾但结构无效）被丢弃并重�
   const { cache, cacheDir } = newCache('corrupt-disk', fake);
   const f = writeProjectFile('render/corrupt_target.png', uniqueContent(22));
   const st0 = fs.statSync(f);
-  const key = crypto.createHash('sha1').update(path.resolve(f).toLowerCase() + '|' + st0.size + '|' + st0.mtimeMs).digest('hex');
+  const key = 'v2-480-' + crypto.createHash('sha1').update('v2-480|' + path.resolve(f).toLowerCase() + '|' + st0.size + '|' + st0.mtimeMs).digest('hex');
   fs.mkdirSync(cacheDir, { recursive: true });
   const bad = path.join(cacheDir, key + '.jpg');
   const weakJpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('broken-jpeg-body-not-decodable'), Buffer.from([0xff, 0xd9])]);
@@ -523,9 +525,9 @@ test('结构合法但 createFromBuffer 解码失败的缓存被丢弃并重新�
   const { cache, cacheDir } = newCache('decode-fail-cache', goodFake, {});
   const f = writeProjectFile('render/decode_fail_target.png', uniqueContent(23));
   const st0 = fs.statSync(f);
-  const key = crypto.createHash('sha1').update(path.resolve(f).toLowerCase() + '|' + st0.size + '|' + st0.mtimeMs).digest('hex');
+  const key = 'v2-480-' + crypto.createHash('sha1').update('v2-480|' + path.resolve(f).toLowerCase() + '|' + st0.size + '|' + st0.mtimeMs).digest('hex');
   fs.mkdirSync(cacheDir, { recursive: true });
-  fs.writeFileSync(path.join(cacheDir, key + '.jpg'), makeJpeg(240, 135, 77));
+  fs.writeFileSync(path.join(cacheDir, key + '.jpg'), makeJpeg(480, 270, 77));
   // 重新用 decodeFail 的 nativeImage 创建同 userData 缓存实例：磁盘缓存结构合法但解码为空 → 必须删除并重生成
   const userDir = path.dirname(cacheDir);
   const decodeFailFake = createFakeNative({ decodeFail: true });
@@ -541,7 +543,7 @@ test('结构合法但 createFromBuffer 解码失败的缓存被丢弃并重新�
   check(decodeFailFake.state.calls.length === 1, 'native regenerate called once');
   check(c2.getStats().diskHits === 0 && c2.getStats().generated === 1, 'stats=' + JSON.stringify(c2.getStats()));
   const buf = fs.readFileSync(path.join(cacheDir, key + '.jpg'));
-  check(buf.equals(makeJpeg(240, 135, 1)), 'corrupt decode cache replaced by regenerated bytes');
+  check(buf.equals(makeJpeg(480, 270, 1)), 'corrupt decode cache replaced by regenerated bytes');
 });
 
 test('损坏缓存 + 坏源：返回失败并删除坏缓存，不把损坏数据当命中', async () => {
@@ -549,7 +551,7 @@ test('损坏缓存 + 坏源：返回失败并删除坏缓存，不把损坏数�
   const { cache, cacheDir } = newCache('corrupt-bad-src', fake);
   const f = writeProjectFile('render/corrupt_bad_source.png', uniqueContent(24));
   const st0 = fs.statSync(f);
-  const key = crypto.createHash('sha1').update(path.resolve(f).toLowerCase() + '|' + st0.size + '|' + st0.mtimeMs).digest('hex');
+  const key = 'v2-480-' + crypto.createHash('sha1').update('v2-480|' + path.resolve(f).toLowerCase() + '|' + st0.size + '|' + st0.mtimeMs).digest('hex');
   fs.mkdirSync(cacheDir, { recursive: true });
   const bad = path.join(cacheDir, key + '.jpg');
   fs.writeFileSync(bad, Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('corrupt'), Buffer.from([0xff, 0xd9])]));
@@ -653,21 +655,25 @@ test('LRU 字节上限（可注入）：64B/张、上限 130B → 3 张后只保
   check(!fs.existsSync(path.join(cacheDir, results[0].key + '.jpg')), 'oldest evicted');
 });
 
-test('启动清理：按 mtime 清到上限、删除本目录 stale <40hex>.jpg.tmp；不碰非缓存文件', async () => {
+test('启动清理：按 mtime 清到上限、删除 stale v2 tmp 与旧版 240 缓存；不碰非缓存文件', async () => {
   const fake = createFakeNative();
   const userDir = path.join(RUN_TMP, 'user-startup-clean');
   const cacheDir = path.join(userDir, 'thumbnails');
   fs.mkdirSync(cacheDir, { recursive: true });
-  const names = ['a'.repeat(40), 'b'.repeat(40), 'c'.repeat(40), 'd'.repeat(40), 'e'.repeat(40)];
+  const names = ['a'.repeat(40), 'b'.repeat(40), 'c'.repeat(40), 'd'.repeat(40), 'e'.repeat(40)].map(h => 'v2-480-' + h);
   const base = Date.now() - 100000;
   names.forEach((n, i) => {
     const p = path.join(cacheDir, n + '.jpg');
-    fs.writeFileSync(p, makeJpeg(240, 135, i));
+    fs.writeFileSync(p, makeJpeg(480, 270, i));
     const d = new Date(base + i * 1000);
     fs.utimesSync(p, d, d);
   });
-  const staleTmp = path.join(cacheDir, 'f'.repeat(40) + '.jpg.tmp');
+  const staleTmp = path.join(cacheDir, 'v2-480-' + 'f'.repeat(40) + '.jpg.tmp');
   fs.writeFileSync(staleTmp, Buffer.from('stale-tmp'));
+  const legacyTmp = path.join(cacheDir, '9'.repeat(40) + '.jpg.tmp');
+  fs.writeFileSync(legacyTmp, Buffer.from('legacy-tmp'));
+  const legacyCache = path.join(cacheDir, '8'.repeat(40) + '.jpg');
+  fs.writeFileSync(legacyCache, makeJpeg(240, 135, 9));
   const foreignTxt = path.join(cacheDir, 'keep.txt');
   const foreignJpg = path.join(cacheDir, 'nothex.jpg');
   const foreignShortJpg = path.join(cacheDir, 'abc.jpg');
@@ -681,10 +687,31 @@ test('启动清理：按 mtime 清到上限、删除本目录 stale <40hex>.jpg.
   await cache.init();
   const left = listOwnJpgs(cacheDir);
   check(left.length === 2, 'left own=' + left.length + ': ' + left.join(','));
-  check(left.indexOf('d'.repeat(40) + '.jpg') >= 0 && left.indexOf('e'.repeat(40) + '.jpg') >= 0, 'newest mtime kept: ' + left.join(','));
-  check(!fs.existsSync(staleTmp), 'stale tmp removed');
+  check(left.indexOf('v2-480-' + 'd'.repeat(40) + '.jpg') >= 0 && left.indexOf('v2-480-' + 'e'.repeat(40) + '.jpg') >= 0, 'newest mtime kept: ' + left.join(','));
+  check(!fs.existsSync(staleTmp), 'stale v2 tmp removed');
+  check(!fs.existsSync(legacyTmp), 'legacy tmp removed');
+  check(!fs.existsSync(legacyCache), 'legacy 240 cache removed');
   check(fs.existsSync(foreignTxt) && fs.existsSync(foreignJpg) && fs.existsSync(foreignShortJpg), 'foreign files kept');
   check(cache.getStats().evictions === 3, 'evictions=' + cache.getStats().evictions);
+});
+
+test('旧版 240 缓存不会被命中：同名文件已有旧键 <40hex>.jpg 时仍重新生成并写入 v2-480 新键', async () => {
+  const fake = createFakeNative({ seed: 33 });
+  const { cache, cacheDir } = newCache('legacy-miss', fake);
+  const f = writeProjectFile('render/legacy.png', uniqueContent(21));
+  const st0 = fs.statSync(f);
+  const legacyKey = crypto.createHash('sha1').update(path.resolve(f).toLowerCase() + '|' + st0.size + '|' + st0.mtimeMs).digest('hex');
+  fs.mkdirSync(cacheDir, { recursive: true });
+  const legacyFile = path.join(cacheDir, legacyKey + '.jpg');
+  fs.writeFileSync(legacyFile, makeJpeg(240, 135, 55));
+  const r = await cache.getForOutput(filePayload(f));
+  check(r.ok === true && r.cacheHit === false, 'legacy cache must not hit: ' + JSON.stringify({ ok: r.ok, hit: r.cacheHit, key: r.key }));
+  check(r.key !== legacyKey && /^v2-480-[0-9a-f]{40}$/.test(r.key), 'new versioned key: ' + r.key);
+  check(r.width === 480 && r.height === 270, 'new dims: ' + r.width + 'x' + r.height);
+  check(fake.state.calls.length === 1 && fake.state.calls[0].size.width === 480, 'native called with 480');
+  check(fs.existsSync(path.join(cacheDir, r.key + '.jpg')), 'v2 cache written');
+  check(!fs.existsSync(legacyFile), 'legacy 240 cache cleaned on init (getForOutput runs init)');
+  check(fs.existsSync(path.join(cacheDir, r.key + '.jpg')), 'current v2 cache retained');
 });
 
 (async () => {

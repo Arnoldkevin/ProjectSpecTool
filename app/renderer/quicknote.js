@@ -12,6 +12,7 @@
   var PANEL = document.getElementById('qn-panel');
   var PROJ_NAME = document.getElementById('qn-proj-name');
   var PROJ_ID = document.getElementById('qn-proj-id');
+  var PROJ_STATE = document.getElementById('qn-proj-state');
   var SWITCH_BTN = document.getElementById('qn-switch-btn');
   var SWITCH_MENU = document.getElementById('qn-switch-menu');
   var CLOSE_BTN = document.getElementById('qn-close-btn');
@@ -27,10 +28,6 @@
   var DOCS = document.getElementById('qn-docs');
   var DOC_CHIPS = document.getElementById('qn-doc-chips');
   var FOLLOW_BTN = document.getElementById('qn-follow-btn');
-  var FOCUS_ACTS = document.getElementById('qn-focus-acts');
-  var ACT_FOCUS_FOLDER = document.getElementById('qn-act-focus-folder');
-  var ACT_PROJECT_FOLDER = document.getElementById('qn-act-project-folder');
-  var ACT_PROJECT_DETAIL = document.getElementById('qn-act-project-detail');
   var OUTSIDE_NOTICE = document.getElementById('qn-outside-notice');
   var OUTSIDE_TEXT = document.getElementById('qn-outside-text');
   var OUTSIDE_FOLDER = document.getElementById('qn-outside-folder');
@@ -59,6 +56,7 @@
   var OPEN_ALL = document.getElementById('qn-open-all');
   var TOAST = document.getElementById('qn-toast');
   var DETAIL_VIEW = document.getElementById('qn-detail-view');
+  var DETAIL_SCROLL = document.getElementById('qn-detail-scroll');
   var DETAIL_BACK_LABEL = document.getElementById('qn-detail-back-label');
   var DETAIL_ICO = document.getElementById('qn-detail-ico');
   var DETAIL_NAME = document.getElementById('qn-detail-name');
@@ -131,6 +129,7 @@
   var saving = false;
   var detailRel = '';
   var detailOrigin = 'open';
+  var detailPrevTab = 'note';
   var detailSaving = false;
   var detailComposing = false;
   var detailLastCompositionEndAt = 0;
@@ -139,6 +138,15 @@
   var lastFocusKey = '';
   var lastPanelOpen = false;
   var lastAppearance = null;
+  var lastStateJson = '';
+  var lastUnreadIdSet = {};
+  var unreadPulseTimer = null;
+  var outputsReadPendingSig = '';
+  var outputsReadDoneSig = '';
+  var applyCount = 0;
+  var skipSameRevCount = 0;
+  var syncApplyCount = 0;
+  var endTransitionCount = 0;
   var menuOpen = false;
   var toastTimer = null;
   var suppressClick = false;
@@ -305,35 +313,66 @@
     var s = document.documentElement.getAttribute('data-ball-style');
     return ['helper', 'nib', 'porcelain', 'mark', 'ring', 'note'].indexOf(s) >= 0 ? s : 'helper';
   }
+  function unreadOutputs() {
+    return (state && Array.isArray(state.unreadOutputs)) ? state.unreadOutputs : [];
+  }
+  function unreadCount() { return unreadOutputs().length; }
+  function unreadTitleSuffix() {
+    var n = unreadCount();
+    return n > 0 ? (' · ' + n + ' 条新产出未读') : '';
+  }
+  /* RC44：未读徽标取代常亮绿点 —— 平时隐藏，有新产出才显示数量（1..9 / 9+）；当前工程在线/聚焦状态由
+     面板工程栏（#qn-proj-state / .qn-cur-dot）与球 tooltip 承担。 */
+  function renderUnreadBadge() {
+    var n = unreadCount();
+    if (n <= 0) {
+      BALL_DOT.hidden = true;
+      BALL_DOT.textContent = '';
+      BALL_DOT.removeAttribute('data-count');
+      BALL_DOT.classList.remove('is-many');
+      return;
+    }
+    BALL_DOT.textContent = n > 9 ? '9+' : String(n);
+    BALL_DOT.setAttribute('data-count', String(n));
+    BALL_DOT.classList.toggle('is-many', n > 9);
+    BALL_DOT.hidden = false;
+  }
+  function pulseUnreadBadge() {
+    if (!BALL_DOT || BALL_DOT.hidden) return;
+    if (document.documentElement.getAttribute('data-motion') === 'reduced') return;
+    BALL_DOT.classList.remove('is-pulse');
+    void BALL_DOT.offsetWidth;
+    BALL_DOT.classList.add('is-pulse');
+    clearTimeout(unreadPulseTimer);
+    unreadPulseTimer = setTimeout(function () { BALL_DOT.classList.remove('is-pulse'); }, 1200);
+  }
   function renderBall() {
     var active = state && state.active;
     var cur = focusInfo();
+    var unreadSuffix = unreadTitleSuffix();
     if (cur && cur.status === 'unsaved') {
       // 未保存新工程优先作为当前聚焦工程展示（即使已有激活项目），保存后自动切回正常已保存状态
       BALL.classList.remove('is-inactive');
-      BALL_DOT.hidden = currentBallStyle() === 'ring';
       var ut = cur.title || '无标题项目';
       var up = cur.projectName ? '（' + cur.projectName + '）' : '';
-      BALL.title = '未保存新工程：' + ut + up + ' · 点击打开速记';
-      BALL.setAttribute('aria-label', '未保存新工程 ' + ut + up + '，打开速记面板');
+      BALL.title = '未保存新工程：' + ut + up + ' · 点击打开速记' + unreadSuffix;
+      BALL.setAttribute('aria-label', '未保存新工程 ' + ut + up + '，打开速记面板' + (unreadSuffix ? '（' + unreadCount() + ' 条新产出未读）' : ''));
     } else if (cur && (cur.status === 'open' || cur.status === 'outside' || cur.status === 'active' || cur.status === 'other')) {
       BALL.classList.remove('is-inactive');
-      BALL_DOT.hidden = currentBallStyle() === 'ring';
       var fl = cur.displayName || cur.fileName || cur.title || '';
       var fp = cur.projectName ? '（' + cur.projectName + '）' : (cur.status === 'outside' ? '（项目外）' : '');
-      BALL.title = '当前工程：' + fl + fp + ' · 点击打开速记';
-      BALL.setAttribute('aria-label', '当前工程 ' + fl + fp + '，打开速记面板');
+      BALL.title = '当前工程：' + fl + fp + ' · 点击打开速记' + unreadSuffix;
+      BALL.setAttribute('aria-label', '当前工程 ' + fl + fp + '，打开速记面板' + (unreadSuffix ? '（' + unreadCount() + ' 条新产出未读）' : ''));
     } else if (active) {
       BALL.classList.remove('is-inactive');
-      BALL_DOT.hidden = currentBallStyle() === 'ring';
-      BALL.title = '当前激活：' + (active.name || active.id || '') + ' · 点击打开速记';
-      BALL.setAttribute('aria-label', '当前激活项目 ' + (active.name || '') + '，打开速记面板');
+      BALL.title = '当前激活：' + (active.name || active.id || '') + ' · 点击打开速记' + unreadSuffix;
+      BALL.setAttribute('aria-label', '当前激活项目 ' + (active.name || '') + '，打开速记面板' + (unreadSuffix ? '（' + unreadCount() + ' 条新产出未读）' : ''));
     } else {
       BALL.classList.add('is-inactive');
-      BALL_DOT.hidden = true;
-      BALL.title = '未激活项目 · 点击打开速记';
-      BALL.setAttribute('aria-label', '未激活项目，打开速记面板');
+      BALL.title = '未激活项目 · 点击打开速记' + unreadSuffix;
+      BALL.setAttribute('aria-label', '未激活项目，打开速记面板' + (unreadSuffix ? '（' + unreadCount() + ' 条新产出未读）' : ''));
     }
+    renderUnreadBadge();
   }
 
   /* ---------------- 页签 ---------------- */
@@ -359,7 +398,6 @@
     var outCount = (state && state.recentOutputs) ? state.recentOutputs.length : 0;
     TAB_OUTPUTS_COUNT.textContent = String(outCount);
     if (DOCS) DOCS.hidden = inDetail || !shouldShowDocs();
-    if (FOCUS_ACTS) FOCUS_ACTS.hidden = inDetail || !shouldShowFocusActs();
     if (OUTSIDE_NOTICE) OUTSIDE_NOTICE.hidden = inDetail || !(state && state.outsideSave && state.outsideSave.filePath);
   }
   function setTab(next) {
@@ -402,17 +440,33 @@
     var cp = contentProject();
     var shown = fp || cp;
     if (EYEBROW) EYEBROW.textContent = fp ? '当前聚焦项目' : '当前激活项目';
+    var curState = focusInfo() || { status: 'none' };
     if (shown) {
       PROJ_NAME.textContent = shown.name || shown.id || '未命名项目';
       PROJ_NAME.classList.remove('is-inactive');
       PROJ_NAME.title = shown.path || shown.name || '';
       if (shown.id) { PROJ_ID.textContent = shown.id; PROJ_ID.hidden = false; }
       else { PROJ_ID.hidden = true; }
+      if (PROJ_STATE) {
+        var pcls = 'qn-proj-state';
+        var plabel = '';
+        if (curState.status === 'unsaved') { pcls += ' is-warn'; plabel = '未保存新工程'; }
+        else if (curState.status === 'outside') { pcls += ' is-warn'; plabel = '项目外'; }
+        else if (curState.status === 'other') { pcls += ' is-warn'; plabel = '其他项目'; }
+        else if (curState.status === 'open' || curState.status === 'active') {
+          pcls += ' is-ok';
+          plabel = (curState.hostLabel || '') + ' 当前打开';
+        } else { pcls += ' is-ok'; plabel = '当前激活'; }
+        PROJ_STATE.className = pcls;
+        PROJ_STATE.title = '当前工程状态：' + plabel;
+        PROJ_STATE.hidden = false;
+      }
     } else {
       PROJ_NAME.textContent = '未激活项目';
       PROJ_NAME.classList.add('is-inactive');
       PROJ_NAME.title = '请先选择激活项目';
       PROJ_ID.hidden = true;
+      if (PROJ_STATE) { PROJ_STATE.className = 'qn-proj-state is-off'; PROJ_STATE.title = '当前无激活/聚焦工程'; PROJ_STATE.hidden = false; }
     }
     SWITCH_BTN.setAttribute('aria-expanded', menuOpen ? 'true' : 'false');
     renderSwitchMenu();
@@ -535,17 +589,33 @@
       cls += ' is-none';
       html = '<span class="qn-cur-dot"></span><span class="qn-cur-main">未检测到当前打开的工程</span>';
     }
+    var folderInfo = focusFolderButtonInfo(cur);
+    html += '<button class="qn-cur-folder" id="qn-current-folder" type="button" data-qn-act="focus-folder" title="' + esc(folderInfo.title) + '" aria-label="' + esc(folderInfo.ariaLabel) + '"' + (folderInfo.disabled ? ' disabled' : '') + '>' +
+      '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.7 5.5A1.4 1.4 0 0 1 4.1 4.1h3.2l1.5 1.8h7.1a1.4 1.4 0 0 1 1.4 1.4v6.6a1.4 1.4 0 0 1-1.4 1.4H4.1a1.4 1.4 0 0 1-1.4-1.4z"/></svg>' +
+    '</button>';
     CURRENT.className = cls;
     CURRENT.innerHTML = html;
   }
 
+  function focusFolderButtonInfo(cur) {
+    var f = cur || focusInfo();
+    var cp = contentProject();
+    var hasEngFolder = !!(f && ((f.status === 'open' && f.owned && f.relPath && cp) || (f.status === 'outside' && f.filePath)));
+    var title = '';
+    if (hasEngFolder && f.status === 'open') title = '打开当前聚焦工程所在文件夹：' + (f.fileName || '');
+    else if (hasEngFolder) title = '打开已保存工程所在文件夹';
+    else if (f && f.status === 'unsaved') title = '未保存新工程尚未生成工程文件';
+    else title = '当前没有聚焦的已保存工程';
+    return {
+      disabled: !hasEngFolder,
+      hasEngFolder: hasEngFolder,
+      title: title,
+      ariaLabel: hasEngFolder ? '打开当前工程所在文件夹' : title
+    };
+  }
+
   function shouldShowDocs() {
     return !!(state && (state.openDocs || []).length > 1);
-  }
-  function shouldShowFocusActs() {
-    if (!state) return false;
-    var f = focusInfo();
-    return !!(contentProject() || (f && f.status && f.status !== 'none'));
   }
   function renderOpenDocs() {
     var docs = (state && state.openDocs) || [];
@@ -582,23 +652,6 @@
     FOLLOW_BTN.setAttribute('aria-pressed', follow ? 'true' : 'false');
     FOLLOW_BTN.title = follow ? '正在跟随宿主活动工程；点击工程可固定聚焦' : '已固定聚焦；点击恢复跟随宿主活动工程';
   }
-  function renderFocusActions() {
-    var show = shouldShowFocusActs() && !detailRel;
-    FOCUS_ACTS.hidden = !show;
-    if (!show) return;
-    var f = focusInfo();
-    var cp = contentProject();
-    var hasEngFolder = !!(f && ((f.status === 'open' && f.owned && f.relPath && cp) || (f.status === 'outside' && f.filePath)));
-    ACT_FOCUS_FOLDER.disabled = !hasEngFolder;
-    if (hasEngFolder && f.status === 'open') ACT_FOCUS_FOLDER.title = '打开当前聚焦工程所在文件夹：' + (f.fileName || '');
-    else if (hasEngFolder) ACT_FOCUS_FOLDER.title = '打开已保存工程所在文件夹';
-    else if (f && f.status === 'unsaved') ACT_FOCUS_FOLDER.title = '未保存新工程尚未生成工程文件';
-    else ACT_FOCUS_FOLDER.title = '当前没有聚焦的已保存工程';
-    ACT_PROJECT_FOLDER.disabled = !cp;
-    ACT_PROJECT_FOLDER.title = cp ? ('打开当前聚焦项目目录：' + (cp.name || '')) : '当前没有聚焦项目';
-    ACT_PROJECT_DETAIL.disabled = !cp;
-    ACT_PROJECT_DETAIL.title = cp ? ('在主窗口打开项目详情：' + (cp.name || '')) : '当前没有聚焦项目';
-  }
   function renderOutsideNotice() {
     var o = state && state.outsideSave;
     var show = !!(o && o.filePath && !detailRel);
@@ -616,8 +669,9 @@
   var qnThumbActive = 0;
   var qnThumbIO = null;
   var qnThumbStats = { requests: 0, active: 0, maxActive: 0, queue: 0 };
-  var QN_THUMB_MEM_MAX = 200;
-  var QN_THUMB_MEM_MAX_CHARS = 1024 * 1024;
+  /* RC44：缩略图升级为 480px（JPEG q80）后单图体积变大，内存缓存上限适度上调（400 条 / 4M 字符），LRU 淘汰。 */
+  var QN_THUMB_MEM_MAX = 400;
+  var QN_THUMB_MEM_MAX_CHARS = 4 * 1024 * 1024;
   var qnThumbMemChars = 0;
   function qnThumbSigFor(parts) {
     var s = parts.join('|');
@@ -801,6 +855,7 @@
       OUTPUTS_EMPTY.hidden = false;
       OUTPUTS_EMPTY.textContent = contentProject() ? '当前项目还没有产出文件' : '还没有扫描到项目';
       setupQnOutputThumbs();
+      syncOutputsRead();
       return;
     }
     OUTPUTS_EMPTY.hidden = true;
@@ -841,6 +896,57 @@
     }
     OUTPUT_LIST.innerHTML = html;
     setupQnOutputThumbs();
+    syncOutputsRead();
+  }
+
+  function syncOutputsRead() {
+    if (!qn || typeof qn.markOutputsRead !== 'function') return;
+    if (!state || !state.panelOpen || activeTab !== 'outputs' || detailRel) return;
+    var unread = unreadOutputs();
+    if (!unread.length) { outputsReadPendingSig = ''; outputsReadDoneSig = ''; return; }
+    var cp = contentProject();
+    var pp = cp ? (cp.path || '') : '';
+    var cpKey = pp ? normKey(pp) : '';
+    var unreadLocal = [];
+    for (var i = 0; i < unread.length; i++) {
+      var u = unread[i];
+      if (!u) continue;
+      var up = u.projectPath || u.projPath || '';
+      if (cpKey && up && normKey(up) !== cpKey) continue;
+      unreadLocal.push(u);
+    }
+    if (!unreadLocal.length) return;
+    var rows = state.recentOutputs || [];
+    var keys = {};
+    for (var j = 0; j < rows.length; j++) {
+      var r = rows[j];
+      if (!r) continue;
+      if (r.key) keys[r.key] = true;
+      if (r.identity) keys[r.identity] = true;
+      if (r.outputKey) keys[r.outputKey] = true;
+    }
+    var shownUnread = [];
+    for (var k = 0; k < unreadLocal.length; k++) {
+      var uu = unreadLocal[k];
+      var cands = [uu.key, uu.identity, uu.outputKey, uu.rowKey, uu.unreadId];
+      var hit = false;
+      for (var c = 0; c < cands.length; c++) if (cands[c] && keys[String(cands[c])]) { hit = true; break; }
+      if (hit) shownUnread.push(uu);
+    }
+    if (!shownUnread.length) return;
+    var reqKeys = Object.keys(keys);
+    if (!reqKeys.length) return;
+    var sig = pp + '|' + reqKeys.join(',') + '|' + shownUnread.map(function (x) { return String(x.unreadId || x.outputId || ''); }).join(',');
+    if (outputsReadPendingSig === sig) return;
+    outputsReadPendingSig = sig;
+    var finish = function (res) {
+      if (outputsReadPendingSig === sig) outputsReadPendingSig = '';
+      if (res && res.cleared > 0) outputsReadDoneSig = sig;
+    };
+    try {
+      var p = qn.markOutputsRead({ projectPath: pp, keys: reqKeys, reason: 'view-outputs' });
+      Promise.resolve(p).then(finish, finish);
+    } catch (e) { if (outputsReadPendingSig === sig) outputsReadPendingSig = ''; }
   }
 
   function renderTarget(resetTarget) {
@@ -1153,11 +1259,14 @@
     clearDetailError();
     updateDetailCount();
   }
-  function exitDetailState() {
+  function exitDetailState(restoreTab) {
     var had = !!detailRel;
     resetDetailComposer();
     detailRel = '';
     detailOrigin = 'open';
+    if (restoreTab) {
+      activeTab = (detailPrevTab === 'note' || detailPrevTab === 'open' || detailPrevTab === 'outputs') ? detailPrevTab : 'open';
+    }
     return had;
   }
   function blurActive() {
@@ -1201,6 +1310,7 @@
     if (!state || !contentProject()) { showToast('请先选择激活项目', true); return; }
     var eng = findEng(relPath);
     if (!eng) { showToast('工程文件不存在或未在当前项目中', true); return; }
+    if (!detailRel && (activeTab === 'note' || activeTab === 'open' || activeTab === 'outputs')) detailPrevTab = activeTab;
     detailOrigin = origin === 'note' ? 'note' : 'open';
     detailRel = eng.relPath || relPath;
     activeTab = detailOrigin === 'note' ? 'note' : 'open';
@@ -1212,28 +1322,30 @@
   }
   function backFromDetail() {
     if (!detailRel) return;
-    var origin = detailOrigin === 'note' ? 'note' : 'open';
-    exitDetailState();
-    activeTab = origin;
+    exitDetailState(true);
     renderTabs();
-    if (origin === 'note' && state && state.panelOpen) {
+    if (activeTab === 'note' && state && state.panelOpen) {
       updateNoteCount();
       autoGrowTextarea();
       focusTextareaSoon();
     } else {
       blurActive();
     }
+    if (activeTab === 'outputs') syncOutputsRead();
   }
 
   function renderPanel(resetTarget) {
     if (!state) return;
+    var keepScroll = !!(state.panelOpen);
+    var scrollOpen = keepScroll && OPEN_SCROLL ? OPEN_SCROLL.scrollTop : 0;
+    var scrollOutputs = keepScroll && OUTPUTS_SCROLL ? OUTPUTS_SCROLL.scrollTop : 0;
+    var scrollDetail = keepScroll && DETAIL_SCROLL ? DETAIL_SCROLL.scrollTop : 0;
     renderTabs();
     renderHeader();
     renderPath();
     renderInactiveHint();
     renderCurrent();
     renderOpenDocs();
-    renderFocusActions();
     renderOutsideNotice();
     renderTarget(!!resetTarget);
     renderRecent();
@@ -1242,13 +1354,17 @@
     renderFooter();
     if (detailRel) {
       if (!renderDetail()) {
-        exitDetailState();
+        exitDetailState(true);
         renderTabs();
         renderCurrent();
         renderOpenDocs();
-        renderFocusActions();
         renderOutsideNotice();
       }
+    }
+    if (keepScroll) {
+      if (OPEN_SCROLL) OPEN_SCROLL.scrollTop = scrollOpen;
+      if (OUTPUTS_SCROLL) OUTPUTS_SCROLL.scrollTop = scrollOutputs;
+      if (DETAIL_SCROLL && detailRel) DETAIL_SCROLL.scrollTop = scrollDetail;
     }
   }
 
@@ -1321,13 +1437,32 @@
   }
 
   /* ---------------- 状态应用 ---------------- */
-  function applyState(next) {
-    if (!next || typeof next !== 'object') return;
-    if (state && next.rev && state.rev && next.rev < state.rev) return;
+  function applyState(next, opts) {
+    if (!next || typeof next !== 'object') return false;
+    var json = '';
+    try { json = JSON.stringify(next); } catch (e) { json = ''; }
+    if (state && next.rev && state.rev && next.rev < state.rev) return false;
+    if (state && next.rev && state.rev && next.rev === state.rev && json && json === lastStateJson) {
+      skipSameRevCount += 1;
+      return false;
+    }
     var prev = state;
     var prevFont = prev && prev.appearance ? prev.appearance.fontSize : '';
     var nextFont = next.appearance ? next.appearance.fontSize : '';
+    var nextUnread = Array.isArray(next.unreadOutputs) ? next.unreadOutputs : [];
+    var nextUnreadSet = {};
+    var hasNewUnread = false;
+    for (var ui = 0; ui < nextUnread.length; ui++) {
+      var ur = nextUnread[ui] || {};
+      var uid = String(ur.unreadId || ur.outputId || ur.key || '');
+      if (!uid) continue;
+      nextUnreadSet[uid] = true;
+      if (!lastUnreadIdSet[uid]) hasNewUnread = true;
+    }
     state = next;
+    lastStateJson = json || lastStateJson;
+    applyCount += 1;
+    lastUnreadIdSet = nextUnreadSet;
     lastAppearance = null;
     applyAppearance(next.appearance);
     applyLayout(next.layout);
@@ -1347,6 +1482,7 @@
     PANEL.hidden = !next.panelOpen;
     BALL.setAttribute('aria-expanded', next.panelOpen ? 'true' : 'false');
     renderBall();
+    if (hasNewUnread && nextUnread.length) pulseUnreadBadge();
 
     if (((activeChanged && prev && lastActiveKey) || (contentChanged && prev && lastContentKey))) {
       // 仅当激活项目或聚焦内容项目真正变化时清空草稿；状态刷新 / 页签切换不影响未保存内容
@@ -1356,7 +1492,7 @@
     }
     if (focusChanged) targetTouched = false;
     if (contentChanged) {
-      if (detailRel) exitDetailState();
+      if (detailRel) exitDetailState(true);
       openFilter = 'all';
       openScopeAll = false;
     }
@@ -1367,11 +1503,11 @@
         clearNoteError();
         openFilter = 'all';
         openScopeAll = false;
-        if (detailRel) exitDetailState();
+        if (detailRel) exitDetailState(true);
       }
       var vanished = false;
       if (detailRel && !findEng(detailRel)) {
-        exitDetailState();
+        exitDetailState(true);
         vanished = true;
         if (activeTab !== 'note' && activeTab !== 'open' && activeTab !== 'outputs') activeTab = 'open';
       }
@@ -1388,7 +1524,7 @@
         if (detailRel) autoGrowDetail();
       }
     } else {
-      if (detailRel) exitDetailState();
+      if (detailRel) exitDetailState(true);
       openFilter = 'all';
       closeSwitchMenu();
       if (wasOpen) clearNoteError();
@@ -1399,6 +1535,7 @@
     lastContentKey = contentKey;
     lastFocusKey = focusKey;
     lastPanelOpen = !!next.panelOpen;
+    return true;
   }
 
   /* ---------------- 动作 ---------------- */
@@ -1567,7 +1704,7 @@
     if (!state || !contentProject() || !detailRel) return null;
     var eng = findEng(detailRel);
     if (!eng) {
-      exitDetailState();
+      exitDetailState(true);
       renderTabs();
       showToast('工程文件已不存在或已变更', true);
       return null;
@@ -1951,6 +2088,36 @@
   } catch (e) {}
   setTimeout(loadSoftwareIcons, 60);
 
+  /* RC44：窗口 bounds 切换的同步渲染入口（主进程在 setBounds 前调用；is-switching 期间隐藏内容/禁用过渡，结束后淡入） */
+  window.__qnSyncApply = function (client) {
+    if (!client || typeof client !== 'object') return false;
+    try {
+      syncApplyCount += 1;
+      ROOT.classList.add('is-switching');
+      applyState(client);
+      void ROOT.offsetWidth;
+      return true;
+    } catch (e) { return false; }
+  };
+  window.__qnEndTransition = function () {
+    try {
+      endTransitionCount += 1;
+      ROOT.classList.remove('is-switching');
+      var reduced = document.documentElement.getAttribute('data-motion') === 'reduced';
+      PANEL.classList.remove('is-enter');
+      BALL_WRAP.classList.remove('is-enter');
+      if (!reduced) {
+        if (state && state.panelOpen && !PANEL.hidden) {
+          void PANEL.offsetWidth;
+          PANEL.classList.add('is-enter');
+        }
+        void BALL_WRAP.offsetWidth;
+        BALL_WRAP.classList.add('is-enter');
+      }
+      return true;
+    } catch (e) { return false; }
+  };
+
   window.__qn = {
     getState: function () { return state; },
     panelOpen: function () { return !!(state && state.panelOpen); },
@@ -1967,6 +2134,7 @@
         detailOpen: !!detailRel,
         detailHidden: DETAIL_VIEW.hidden,
         detailOrigin: detailOrigin,
+        detailPrevTab: detailPrevTab,
         openCount: Number(TAB_OPEN_COUNT.textContent) || 0,
         outputsCount: Number(TAB_OUTPUTS_COUNT.textContent) || 0
       };
@@ -2094,7 +2262,70 @@
         dotBg: dotCs ? dotCs.backgroundColor : '',
         dotBorderColor: dotCs ? dotCs.borderTopColor : '',
         dotRect: dotRect ? { x: Math.round(dotRect.x), y: Math.round(dotRect.y), width: Math.round(dotRect.width), height: Math.round(dotRect.height) } : null,
+        dotText: dot ? dot.textContent : '',
+        dotCount: dot ? (Number(dot.getAttribute('data-count')) || 0) : 0,
+        dotPulse: !!(dot && dot.classList.contains('is-pulse')),
+        dotAnimation: dotCs ? dotCs.animationName : '',
         ballOpacity: cs.opacity
+      };
+    },
+    unread: function () {
+      var list = unreadOutputs();
+      var r = BALL_DOT ? BALL_DOT.getBoundingClientRect() : null;
+      var cs = BALL_DOT ? getComputedStyle(BALL_DOT) : null;
+      return {
+        count: list.length,
+        ids: list.map(function (r0) { return String(r0 && (r0.unreadId || r0.outputId || r0.key) || ''); }).filter(Boolean),
+        items: list.map(function (r0) {
+          return {
+            unreadId: String(r0 && (r0.unreadId || r0.outputId || '') || ''),
+            fileName: r0 ? (r0.fileName || r0.name || '') : '',
+            fullPath: r0 ? (r0.fullPath || '') : '',
+            kind: r0 ? (r0.kind || 'file') : 'file',
+            projectPath: r0 ? (r0.projectPath || '') : ''
+          };
+        }),
+        badgeHidden: BALL_DOT.hidden,
+        badgeText: BALL_DOT.textContent,
+        badgeCount: Number(BALL_DOT.getAttribute('data-count')) || 0,
+        badgePulse: BALL_DOT.classList.contains('is-pulse'),
+        badgeVisible: !BALL_DOT.hidden && !!r && r.width > 0 && r.height > 0 && !!cs && cs.display !== 'none' && cs.visibility !== 'hidden',
+        badgeRect: r ? { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) } : null,
+        badgeBg: cs ? cs.backgroundColor : '',
+        badgeColor: cs ? cs.color : '',
+        badgeRadius: cs ? cs.borderRadius : '',
+        badgeAnimation: cs ? cs.animationName : '',
+        title: BALL.title,
+        ariaLabel: BALL.getAttribute('aria-label') || ''
+      };
+    },
+    transition: function () {
+      var rootCs = getComputedStyle(ROOT);
+      var panelCs = PANEL ? getComputedStyle(PANEL) : null;
+      var ballCs = BALL ? getComputedStyle(BALL) : null;
+      var br = BALL ? BALL.getBoundingClientRect() : null;
+      return {
+        applyCount: applyCount,
+        skipSameRevCount: skipSameRevCount,
+        syncApplyCount: syncApplyCount,
+        endTransitionCount: endTransitionCount,
+        switching: ROOT.classList.contains('is-switching'),
+        rootClass: ROOT.className,
+        panelHidden: PANEL ? PANEL.hidden : true,
+        panelEnter: PANEL ? PANEL.classList.contains('is-enter') : false,
+        panelAnimation: panelCs ? panelCs.animationName : '',
+        panelVisibility: panelCs ? panelCs.visibility : '',
+        panelOpacity: panelCs ? panelCs.opacity : '',
+        ballVisibility: ballCs ? ballCs.visibility : '',
+        ballOpacity: ballCs ? ballCs.opacity : '',
+        rootVisibility: rootCs.visibility,
+        ballRect: br ? { x: Math.round(br.x), y: Math.round(br.y), width: Math.round(br.width), height: Math.round(br.height) } : null,
+        stateRev: state ? state.rev : 0,
+        detailPrevTab: detailPrevTab,
+        openScroll: OPEN_SCROLL ? OPEN_SCROLL.scrollTop : 0,
+        outputsScroll: OUTPUTS_SCROLL ? OUTPUTS_SCROLL.scrollTop : 0,
+        detailScroll: DETAIL_SCROLL ? DETAIL_SCROLL.scrollTop : 0,
+        reducedMotion: document.documentElement.getAttribute('data-motion') === 'reduced'
       };
     },
     ballRect: function () { var r = BALL.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; },
@@ -2221,6 +2452,7 @@
         open: !!detailRel,
         relPath: detailRel,
         origin: detailOrigin,
+        prevTab: detailPrevTab,
         backLabel: DETAIL_BACK_LABEL.textContent,
         crumb: (document.querySelector('.qn-detail-crumb') || {}).textContent || '',
         name: DETAIL_NAME.textContent,
@@ -2339,16 +2571,33 @@
       };
     },
     focusActs: function () {
-      var r = FOCUS_ACTS.getBoundingClientRect();
+      var btn = document.getElementById('qn-current-folder');
+      var r = btn ? btn.getBoundingClientRect() : null;
+      var top = document.getElementById('qn-focus-acts');
+      var dFolder = document.getElementById('qn-detail-project-folder');
+      var dMain = document.getElementById('qn-detail-main');
+      var dfR = dFolder ? dFolder.getBoundingClientRect() : null;
+      var dmR = dMain ? dMain.getBoundingClientRect() : null;
+      var cp = contentProject();
       return {
-        visible: !FOCUS_ACTS.hidden && r.width > 0 && r.height > 0,
-        focusFolderDisabled: !!ACT_FOCUS_FOLDER.disabled,
-        projectFolderDisabled: !!ACT_PROJECT_FOLDER.disabled,
-        projectDetailDisabled: !!ACT_PROJECT_DETAIL.disabled,
-        focusFolderTitle: ACT_FOCUS_FOLDER.getAttribute('title') || '',
-        projectFolderTitle: ACT_PROJECT_FOLDER.getAttribute('title') || '',
-        projectDetailTitle: ACT_PROJECT_DETAIL.getAttribute('title') || '',
-        labels: [ACT_FOCUS_FOLDER.textContent.trim(), ACT_PROJECT_FOLDER.textContent.trim(), ACT_PROJECT_DETAIL.textContent.trim()]
+        visible: !!(btn && r.width > 0 && r.height > 0),
+        topActsExists: !!top,
+        focusFolderDisabled: !!(btn && btn.disabled),
+        focusFolderTitle: btn ? (btn.getAttribute('title') || '') : '',
+        focusFolderAria: btn ? (btn.getAttribute('aria-label') || '') : '',
+        focusFolderHasSvg: !!(btn && btn.querySelector('svg')),
+        projectFolderExists: !!document.querySelector('[data-qn-act="project-folder"]'),
+        projectDetailExists: !!document.querySelector('#qn-detail-main'),
+        detailProjectFolderExists: !!dFolder,
+        detailProjectFolderVisible: !!(dFolder && dfR.width > 0 && dfR.height > 0),
+        detailProjectFolderTitle: dFolder ? (dFolder.getAttribute('title') || '') : '',
+        detailMainVisible: !!(dMain && dmR.width > 0 && dmR.height > 0),
+        detailMainText: dMain ? dMain.textContent.trim() : '',
+        projectFolderDisabled: !cp,
+        projectDetailDisabled: !cp,
+        projectFolderTitle: cp ? ('打开当前聚焦项目目录：' + (cp.name || '')) : '当前没有聚焦项目',
+        projectDetailTitle: cp ? ('在主窗口打开项目详情：' + (cp.name || '')) : '当前没有聚焦项目',
+        labels: [btn ? (btn.getAttribute('aria-label') || '工程目录') : '', dFolder ? dFolder.textContent.trim() : '', dMain ? dMain.textContent.trim() : '']
       };
     },
     outside: function () {
@@ -2438,7 +2687,7 @@
         requests: qnThumbStats.requests, active: qnThumbActive, maxActive: qnThumbStats.maxActive, queue: qnThumbQueue.length,
         domNodes: nodes.length, domLoaded: domLoaded, domFailed: domFailed,
         memTotal: keys.length, memOk: ok, memFail: fail, memLoading: loading,
-        memChars: qnThumbMemChars, memMaxChars: QN_THUMB_MEM_MAX_CHARS
+        memChars: qnThumbMemChars, memMax: QN_THUMB_MEM_MAX, memMaxChars: QN_THUMB_MEM_MAX_CHARS
       };
     },
     outputsEmpty: function () {

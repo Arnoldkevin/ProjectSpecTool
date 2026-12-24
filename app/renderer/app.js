@@ -763,7 +763,13 @@ var RECENT_OUT_TYPE_DEFS = [
 ];
 function recentOutTypeKey(r){
   var t = r && r.typeKey;
-  return (t === 'video' || t === 'image' || t === 'audio' || t === 'sequence') ? t : 'other';
+  if (t === 'video' || t === 'image' || t === 'audio' || t === 'sequence') return t;
+  if (r && r.kind === 'sequence') return 'sequence';
+  if (r){
+    var k = outTypeInfo(r).key;
+    if (k === 'video' || k === 'image' || k === 'audio' || k === 'sequence') return k;
+  }
+  return 'other';
 }
 function recentOutTypeDef(key){
   for (var i = 0; i < RECENT_OUT_TYPE_DEFS.length; i++) if (RECENT_OUT_TYPE_DEFS[i].key === key) return RECENT_OUT_TYPE_DEFS[i];
@@ -880,7 +886,7 @@ var outThumbActive = 0;
 var outThumbIO = null;
 var outThumbStats = { requests: 0, active: 0, maxActive: 0, queue: 0 };
 var OUT_THUMB_MEM_MAX = 400;
-var OUT_THUMB_MEM_MAX_CHARS = 2 * 1024 * 1024;
+var OUT_THUMB_MEM_MAX_CHARS = 4 * 1024 * 1024;
 var outThumbMemChars = 0;
 function thumbSigFor(parts){
   var s = parts.join('|');
@@ -1008,19 +1014,37 @@ function ensureOutThumbRequest(info){
   pumpOutThumbQueue();
   return outThumbMem[info.sig];
 }
+function outThumbTargetOfEl(el){
+  if (!el || !el.dataset) return null;
+  var scope = el.dataset.thumbScope || '';
+  var key = el.dataset.thumbKey || '';
+  if (scope === 'detail'){
+    if (S.page !== 'detail' || !S.detail) return null;
+    var outs = S.detail.outputs || [];
+    for (var i = 0; i < outs.length; i++) if (outs[i] && outs[i].key === key) return { row: outs[i], projectPath: S.detail.path || '' };
+    return null;
+  }
+  if (scope === 'recent' || !scope){
+    var r = recentOutputRowByKey(key);
+    if (!r) return null;
+    return { row: r, projectPath: r.projPath || '' };
+  }
+  return null;
+}
 function setupRecentOutputThumbs(){
   if (outThumbIO){ try { outThumbIO.disconnect(); } catch (e) {} outThumbIO = null; }
-  if (!S.state || S.page !== 'recent' || S.recentView !== 'outputs') return;
-  if (!main || !main.querySelector) return;
+  if (!S.state || !main || !main.querySelector) return;
+  var recentOn = S.page === 'recent' && S.recentView === 'outputs';
+  var detailOn = S.page === 'detail' && !!S.detail;
+  if (!recentOn && !detailOn) return;
   var nodes = Array.prototype.slice.call(main.querySelectorAll('[data-thumb-sig]'));
   if (!nodes.length) return;
   var nodeInfo = new Map();
   var toObserve = [];
   nodes.forEach(function(el){
-    var key = el.dataset.thumbKey || '';
-    var r = recentOutputRowByKey(key);
-    if (!r) return;
-    var info = recentOutThumbInfo(r);
+    var tgt = outThumbTargetOfEl(el);
+    if (!tgt) return;
+    var info = recentOutThumbInfo(tgt.row, tgt.projectPath);
     if (!info || info.sig !== el.dataset.thumbSig) return;
     var st = outThumbMem[info.sig];
     if (st && st.status === 'ok') { applyOutThumbToNode(el, st, info.sig); return; }
@@ -1034,7 +1058,7 @@ function setupRecentOutputThumbs(){
     toObserve.forEach(function(el){ ensureOutThumbRequest(nodeInfo.get(el)); });
     return;
   }
-  var sc = main.querySelector('.page[data-page="recent"] .scroll');
+  // 根用视口（null）：最近产出列表在 .scroll、项目详情列表/检查器分属 .pagebody 与同级 .insp，统一按视口+祖先裁剪懒加载
   outThumbIO = new IntersectionObserver(function(entries){
     entries.forEach(function(entry){
       if (!entry.isIntersecting) return;
@@ -1043,7 +1067,7 @@ function setupRecentOutputThumbs(){
       var info = nodeInfo.get(el);
       if (info && el.isConnected && el.dataset.thumbSig === info.sig) ensureOutThumbRequest(info);
     });
-  }, { root: sc || null, rootMargin: '160px 0px' });
+  }, { root: null, rootMargin: '160px 0px' });
   toObserve.forEach(function(el){ outThumbIO.observe(el); });
 }
 function recentOutputRowHtml(r){
@@ -1127,83 +1151,130 @@ function recentOutputsEmptyHtml(hasRows){
 /* RC39 反馈 E：最近产出右侧详情面板（单击行打开，不再跳到项目详情）。
    复用工程检查器的整高 .insp / .insp-head / .insp-body / .kv / .pathbox 结构与设计令牌；
    行数据已含项目、来源工程、台账状态、序列信息、备注等跨项目字段，无需额外请求。 */
-function recentOutputInspectorHtml(r){
-  var missing = !!r.missing || r.exists === false;
-  var outside = !!r.outsideProject;
-  var typeKey = recentOutTypeKey(r);
-  var typeLabel = recentOutTypeLabel(r);
-  var statusText = outStatusBadgeLabel(r);
-  var fullPath = String(r.fullPath || '');
-  var projId = String(r.projId || '');
-  var projName = String(r.projName || '');
-  var timeLabel = displayTime('', r.mtimeLabel || '', r.mtimeMs);
-  var src = r.hasSource ? String(r.sourceLabel || '') : '';
-  var linked = r.linkedBy === 'manual' ? '手动关联' : (r.linkedBy === 'auto' ? '自动关联' : (r.ledgerId ? '台账登记' : ''));
+function outputInspectorCommonHtml(o, ctx){
+  o = o || {};
+  ctx = ctx || {};
+  var isRecentCtx = ctx.kind === 'recent';
+  var proj = ctx.project || {};
+  var missing = !!o.missing || o.exists === false;
+  var outside = !!o.outsideProject;
+  var typeKey = recentOutTypeKey(o);
+  var typeLabel = recentOutTypeLabel(o);
+  var statusText = outStatusBadgeLabel(o);
+  var fullPath = String(o.fullPath || '');
+  var fileName = String(o.fileName || o.name || (fullPath ? fullPath.split(/[\\/]/).pop() : '') || '');
+  var titleName = String(o.name || o.fileName || '产出');
+  var projId = String(proj.id || '');
+  var projName = String(proj.name || '');
+  var mtimeMs = Number(o.mtimeMs != null ? o.mtimeMs : o.mtime);
+  if (!isFinite(mtimeMs)) mtimeMs = 0;
+  var timeTitle = titleTime(mtimeMs, o.date || o.mtimeLabel || '');
+  var timeLabel = displayTime('', o.mtimeLabel || o.date || '', mtimeMs);
+  var catLabel = o.category ? outCatLabel(o.category) : '';
+  var useTxt = outUseText(o);
+  var isSeq = o.kind === 'sequence';
+  var linked = o.linkedBy === 'manual' ? '手动关联' : (o.linkedBy === 'auto' ? '自动关联' : (o.ledgerId ? '台账登记' : ''));
   var dis = missing ? ' disabled' : '';
-  var keyEsc = esc(r.key);
-  var thumbInfo = recentOutThumbInfo(r);
+  var keyEsc = esc(o.key || '');
+  var fullPathEsc = esc(fullPath);
+  var thumbInfo = recentOutThumbInfo(o, (proj && proj.path) || o.projPath || '');
   var body = '';
-  if (thumbInfo){
-    body += '<div class="rout-preview" data-thumb-sig="' + esc(thumbInfo.sig) + '" data-thumb-key="' + keyEsc + '" aria-hidden="true">' +
-      '<span class="rout-ic rout-ic-' + esc(typeKey) + '">' + ic(recentOutTypeIcon(r), 16) + '</span></div>';
-  }
+  // 1) 240×135 预览：有缩略图走共用签名懒加载；无缩略图/失败保留彩色类型图标
+  body += '<div class="rout-preview' + (thumbInfo ? '' : ' is-static') + '"' +
+    (thumbInfo ? ' data-thumb-scope="' + (isRecentCtx ? 'recent' : 'detail') + '" data-thumb-sig="' + esc(thumbInfo.sig) + '" data-thumb-key="' + keyEsc + '"' : '') +
+    ' aria-hidden="true"><span class="rout-ic rout-ic-' + esc(typeKey) + '">' + ic(recentOutTypeIcon(o), 16) + '</span></div>';
+  // 2) 操作：打开产出 / 所在文件夹 / 在项目中查看（两处一致；IPC 各自沿用既有校验路径）
+  var openAct = isRecentCtx ? 'open-recent-output' : 'open-file-out';
+  var folderAct = isRecentCtx ? 'open-recent-output-folder' : 'show-in-folder';
+  var folderAttrs = isRecentCtx
+    ? ' data-out-key="' + keyEsc + '"'
+    : outputFolderAttrs(o, ctx.project || null);
   body += '<div class="acts">' +
-    '<button class="btn primary block" type="button" data-act="open-recent-output" data-out-key="' + keyEsc + '"' + dis + ' title="打开产出文件">' + ic('external', 15) + '打开产出</button>' +
-    '<button class="btn" type="button" data-act="open-recent-output-folder" data-out-key="' + keyEsc + '"' + dis + ' aria-label="在文件夹中显示" title="打开所在文件夹并选中该文件">' + ic('folderOpen', 16) + '</button>' +
+    '<button class="btn primary block" type="button" data-act="' + openAct + '" data-out-key="' + keyEsc + '" data-path="' + fullPathEsc + '"' + dis + ' title="打开产出文件">' + ic('external', 15) + '打开产出</button>' +
+    '<button class="btn" type="button" data-act="' + folderAct + '"' + folderAttrs + ' aria-label="在文件夹中显示" title="在文件夹中显示"' + dis + '>' + ic('folderOpen', 16) + '</button>' +
   '</div>';
   body += '<div class="acts">' +
-    '<button class="btn block" type="button" data-act="jump-recent-output" data-rproj="' + esc(projId) + '" data-out-key="' + esc(r.outputKey || '') + '" data-out-full="' + esc(fullPath) + '" data-focus-key="recent-out-jump-' + keyEsc + '" title="跳转到项目详情「产出」页签并选中该产出"' + (projId ? '' : ' disabled') + '>' + ic('arrowUpRight', 15) + '在项目中查看</button>' +
+    '<button class="btn block" type="button" data-act="jump-recent-output" data-rproj="' + esc(projId) + '" data-out-key="' + esc(isRecentCtx ? (o.outputKey || '') : (o.key || o.fullPath || '')) + '" data-out-full="' + fullPathEsc + '" data-focus-key="' + esc(isRecentCtx ? ('recent-out-jump-' + o.key) : ('output-out-jump-' + o.key)) + '" title="跳转到项目详情「产出」页签并选中该产出"' + (projId ? '' : ' disabled') + '>' + ic('arrowUpRight', 15) + '在项目中查看</button>' +
   '</div>';
-  body += '<section data-insp-sec="project"><div class="field-h">所属项目与工程</div>' +
-    (projId ? '<button class="insp-proj" type="button" data-proj="' + esc(projId) + '" title="进入项目详情：' + esc(projId + ' ' + projName) + '">' +
-      projectMarkHtml({ id: projId, name: projName, client: r.projClient }, 'insp-proj-mark') +
+  // 3) 所属项目
+  body += '<section data-insp-sec="project"><div class="field-h">所属项目</div>' +
+    (projId ? '<button class="insp-proj" type="button" data-proj="' + esc(projId) + '" data-insp-proj="1" title="进入项目详情：' + esc(projId + ' ' + projName) + '">' +
+      projectMarkHtml({ id: projId, name: projName, client: proj.client || '' }, 'insp-proj-mark') +
       '<span class="insp-proj-name">' + esc(projId + (projName ? ' ' + projName : '')) + '</span>' + ic('chevronRight', 12) + '</button>'
       : '<div class="ro-empty">未归属任何项目</div>') +
-    '<dl class="kv">' +
-      '<dt>来源工程</dt><dd class="rout-insp-src' + (src ? '' : ' is-off') + '">' + esc(src || '未关联来源工程') + '</dd>' +
+    ((linked || o.actionLabel || o.host) ? '<dl class="kv">' +
       (linked ? '<dt>关联方式</dt><dd>' + esc(linked) + '</dd>' : '') +
-      (r.actionLabel ? '<dt>产出动作</dt><dd>' + esc(r.actionLabel) + '</dd>' : '') +
-      (r.host ? '<dt>宿主</dt><dd>' + esc(r.host) + '</dd>' : '') +
-    '</dl></section>';
+      (o.actionLabel ? '<dt>产出动作</dt><dd>' + esc(o.actionLabel) + '</dd>' : '') +
+      (o.host ? '<dt>宿主</dt><dd>' + esc(o.host) + '</dd>' : '') +
+    '</dl>' : '') +
+  '</section>';
+  // 4) 来源工程（统一 .insp-outs/.ro-row 列表行）
+  body += outSourceSectionHtml(o);
+  // 5) 文件信息
+  var relDirTxt = o.relDir || (o.relPath ? String(o.relPath).replace(/[\\/][^\\/]*$/, '') : '');
   body += '<section data-insp-sec="file"><div class="field-h">文件信息</div><dl class="kv">' +
-    '<dt>文件名</dt><dd class="rout-insp-name" title="' + esc(r.fileName || '') + '">' + esc(r.fileName || '—') + '</dd>' +
-    '<dt>类型</dt><dd><span class="rout-insp-type"><span class="rout-ic rout-ic-' + esc(typeKey) + '" aria-hidden="true">' + ic(recentOutTypeIcon(r), 13) + '</span>' + esc(typeLabel) + '</span></dd>' +
+    '<dt>文件名</dt><dd class="rout-insp-name" title="' + esc(fileName) + '">' + esc(fileName || '—') + '</dd>' +
+    '<dt>类型</dt><dd><span class="rout-insp-type"><span class="rout-ic rout-ic-' + esc(typeKey) + '" aria-hidden="true">' + ic(recentOutTypeIcon(o), 13) + '</span>' + esc(typeLabel) + '</span></dd>' +
     '<dt>状态</dt><dd>' + (statusText ? esc(statusText) : '未标记') + '</dd>' +
     '<dt>存在性</dt><dd class="rout-insp-exist' + (missing ? ' is-missing' : '') + '">' + (missing ? '已不存在（缺失）' : '存在') + (outside ? ' · 项目外' : '') + '</dd>' +
-    (r.ext ? '<dt>格式</dt><dd>' + esc(String(r.ext).toUpperCase()) + '</dd>' : '') +
-    '<dt>大小</dt><dd>' + esc(r.sizeLabel || '—') + '</dd>' +
-    '<dt>修改时间</dt><dd title="' + esc(titleTime(r.mtimeMs, r.mtimeLabel)) + '">' + esc(timeLabel || '—') + '</dd>' +
-    (r.relDir ? '<dt>所在目录</dt><dd title="' + esc(r.relDir) + '">' + esc(r.relDir) + '</dd>' : '') +
-    (r.category ? '<dt>分类</dt><dd>' + esc(outCatLabel(r.category)) + '</dd>' : '') +
+    (catLabel ? '<dt>分类</dt><dd>' + esc(catLabel) + '</dd>' : '') +
+    '<dt>用途</dt><dd class="kv-use">' + esc(useTxt || '—') +
+      '<span class="kv-note">按所在目录与扩展名推断，不读取画面内容</span></dd>' +
+    (isSeq ? '<dt>帧数</dt><dd>' + esc(String(Number(o.frameCount) || 0) + ' 帧') + '</dd>' : '') +
+    (o.ext ? '<dt>格式</dt><dd>' + esc(String(o.ext).replace(/^\./, '').toUpperCase()) + '</dd>' : '') +
+    '<dt>大小</dt><dd>' + esc(o.sizeLabel || '—') + '</dd>' +
+    '<dt>修改时间</dt><dd title="' + esc(timeTitle) + '">' + esc(timeLabel || '—') + '</dd>' +
+    (relDirTxt ? '<dt>所在目录</dt><dd title="' + esc(relDirTxt) + '">' + esc(relDirTxt || '—') + '</dd>' : '') +
   '</dl></section>';
-  if (r.kind === 'sequence') {
+  if (isSeq) {
     body += '<section data-insp-sec="sequence"><div class="field-h">序列信息</div><dl class="kv">' +
-      '<dt>帧数</dt><dd>' + esc(String(Number(r.frameCount) || 0) + ' 帧') + '</dd>' +
-      '<dt>首帧</dt><dd class="rout-insp-mono">' + esc(r.first || '—') + '</dd>' +
-      '<dt>末帧</dt><dd class="rout-insp-mono">' + esc(r.last || '—') + '</dd>' +
-      (r.prefix ? '<dt>前缀</dt><dd class="rout-insp-mono">' + esc(r.prefix) + '</dd>' : '') +
+      '<dt>帧数</dt><dd>' + esc(String(Number(o.frameCount) || 0) + ' 帧') + '</dd>' +
+      '<dt>首帧</dt><dd class="rout-insp-mono">' + esc(o.first || '—') + '</dd>' +
+      '<dt>末帧</dt><dd class="rout-insp-mono">' + esc(o.last || '—') + '</dd>' +
+      (o.prefix ? '<dt>前缀</dt><dd class="rout-insp-mono">' + esc(o.prefix) + '</dd>' : '') +
     '</dl></section>';
   }
+  // 6) 完整路径
   body += '<section data-insp-sec="path"><div class="field-h">完整路径</div>' +
     '<div class="pathbox outpath">' + ic('file', 13) + '<span>' + esc(fullPath || '—') + '</span></div>' +
     '<div class="field-row"><span class="sp"></span>' +
-      '<button class="btn ghost sm" type="button" data-act="copy" data-path="' + esc(fullPath) + '"' + (fullPath ? '' : ' disabled') + '>' + ic('copy', 13) + '复制路径</button></div>' +
+      '<button class="btn ghost sm" type="button" data-act="copy" data-path="' + fullPathEsc + '"' + (fullPath ? '' : ' disabled') + '>' + ic('copy', 13) + '复制路径</button></div>' +
   '</section>';
-  body += '<section data-insp-sec="note"><div class="field-h">备注<span class="hint">台账备注</span></div>' +
-    (r.note ? '<div class="rout-insp-note">' + esc(r.note) + '</div>' : '<div class="ro-empty">暂无备注</div>') +
+  // 7) 可编辑交付状态
+  body += outputStatusSelectHtml(o);
+  // 8) 可编辑备注（保存按钮 / 保存反馈沿用工程详情写法）
+  var note = String(o.note || '');
+  body += '<section data-insp-sec="note"><div class="field-h">备注<span class="hint">最多 500 字，Ctrl+Enter 保存</span></div>' +
+    '<textarea class="notebox rout-insp-note" id="output-note-edit" data-path="' + fullPathEsc + '" data-out-key="' + keyEsc + '" data-ledger-id="' + esc(o.ledgerId || '') + '" data-saved="' + esc(note) + '" maxlength="500" spellcheck="false" placeholder="记录这条产出的版本、修改意见或交付说明…">' + esc(note) + '</textarea>' +
+    '<div class="note-foot"><span class="note-status" id="output-note-status"></span>' +
+      '<button class="btn primary sm note-save" type="button" id="output-note-save" data-act="save-output-note" disabled>保存</button></div>' +
   '</section>';
-  return '<aside class="insp" id="inspector" aria-label="产出详情" data-insp-kind="recent-output">' +
+  return '<aside class="insp out-insp" id="inspector" aria-label="产出检查器" data-insp-kind="' + esc(ctx.kind === 'recent' ? 'recent-output' : 'output') + '">' +
     '<div class="insp-head">' +
-      '<div class="insp-eyebrow"><span class="pill use">最近产出</span><span class="sp"></span>' +
-        '<button class="iconbtn" type="button" data-act="close-recent-out-insp" aria-label="收起详情" title="收起详情 (Esc)">' + ic('close', 14) + '</button></div>' +
-      '<div class="insp-title">' + esc(r.name || r.fileName || '产出') + '</div>' +
-      '<div class="insp-type"><span class="pill use">' + esc(typeLabel) + '</span>' +
+      '<div class="insp-eyebrow"><span class="pill use">' + esc(ctx.eyebrow || '产出') + '</span><span class="sp"></span>' +
+        '<button class="iconbtn" type="button" data-act="' + esc(ctx.closeAct) + '" aria-label="收起检查器" title="收起检查器">' + ic('close', 14) + '</button></div>' +
+      '<div class="insp-title">' + esc(titleName) + '</div>' +
+      '<div class="insp-type">' +
+        (o.category ? '<span class="pill use' + (o.category === 'FINAL' ? ' final' : '') + '">' + esc(o.category) + '</span>' : '<span class="pill use">' + esc(typeLabel) + '</span>') +
+        '<span class="insp-sub">' + esc(useTxt || typeLabel || '') + '</span>' +
         (statusText ? '<span class="insp-sub rout-insp-status">' + esc(statusText) + '</span>' : '') +
-        (r.kind === 'sequence' ? '<span class="insp-sub">序列</span>' : '') +
-        (missing ? '<span class="insp-sub rout-insp-miss">已不存在</span>' : '') + '</div>' +
+        (isSeq ? '<span class="insp-sub">序列 · ' + esc(String(Number(o.frameCount) || 0)) + ' 帧</span>' : '') +
+        (missing ? '<span class="insp-sub rout-insp-miss">已不存在</span>' : '') +
+      '</div>' +
+      (projId ? '<button class="insp-proj" type="button" data-proj="' + esc(projId) + '" data-insp-proj="1" title="进入项目详情">' +
+        projectMarkHtml({ id: projId, name: projName, client: proj.client || '' }, 'insp-proj-mark') +
+        '<span class="insp-proj-name">' + esc(projName || projId) + '</span>' + ic('chevronRight', 12) + '</button>' : '') +
     '</div>' +
     '<div class="insp-body">' + body + '</div>' +
   '</aside>';
+}
+function recentOutputInspectorHtml(r){
+  return outputInspectorCommonHtml(r, {
+    kind: 'recent',
+    eyebrow: '最近产出',
+    closeAct: 'close-recent-out-insp',
+    project: { id: r.projId || '', name: r.projName || '', client: r.projClient || '', path: r.projPath || '' }
+  });
 }
 function recentOutputsViewHtml(pagehead, viewSwitch){
   var o = S.recentOutputs || { rows: [], loading: false, loaded: false, partial: false, scanning: false };
@@ -1259,9 +1330,10 @@ function recentOutputsViewHtml(pagehead, viewSwitch){
     for (var si = 0; si < rows.length; si++) if (rows[si].key === S.recentOutSel) { selRow = rows[si]; break; }
     if (!selRow) S.recentOutSel = null;
   }
+  if (S.linkPicker && (S.linkPicker.kind !== 'recent' || !selRow || S.linkPicker.key !== selRow.key)) S.linkPicker = null;
   return '<div class="page" data-page="recent" style="--insp-w:' + S.inspW + 'px"><div class="content">' +
     pagehead + viewSwitch + toolbar + '<div class="scroll">' + body + '</div>' +
-  '</div>' + (selRow ? '<div class="insp-split" data-act="insp-drag" title="拖动调整检查器宽度，双击恢复默认"></div>' + recentOutputInspectorHtml(selRow) : '') + '</div>';
+  '</div>' + (selRow ? '<div class="insp-split" data-act="insp-drag" title="拖动调整检查器宽度，双击恢复默认"></div>' + recentOutputInspectorHtml(selRow) : '') + '</div>' + (S.linkPicker ? renderLinkPickerHtml() : '');
 }
 var recentOutsWatchSent = null;
 /* RC39 P2-2：最近产出视图激活/可见状态同步到主进程；仅激活时主进程才自动重扫并推送 */
@@ -1400,7 +1472,7 @@ function recentView(){
     : '<span class="ph-cur is-off">未激活项目</span>';
 
   var pagehead = '<div class="pagehead">' +
-    '<div class="ph-txt"><div class="ph-title-row"><h1 class="ph-title">最近改动</h1>' + curChip + '</div></div>' +
+    '<div class="ph-txt"><div class="ph-title-row"><h1 class="ph-title">最近动态</h1>' + curChip + '</div></div>' +
     '<div class="ph-acts"><button class="btn ghost sm" type="button" data-act="rescan">' + ic('refresh', 14) + '重新扫描</button>' +
       pageGroupControl() + '</div>' +
   '</div>';
@@ -1776,35 +1848,38 @@ function outSourceLineHtml(o){
   }
   return '<div class="osrc is-unlinked">未关联 · 选择来源工程</div>';
 }
-/* 产出检查器「来源工程」区块（2A）：已关联展示来源 + 打开工程；未关联说明并引导关联。 */
+/* 产出检查器「来源工程」区块（RC44：统一为工程页 .insp-outs/.ro-row 列表行设计；详情与最近产出一致）。 */
 function outSourceSectionHtml(o){
   var src = o && o.source;
+  var head = '<div class="field-h">来源工程<span class="hint">哪一版做的</span></div>';
   if (src) {
     var hostAct = [];
     if (src.hostLabel || src.host) hostAct.push(src.hostLabel || src.host);
     if (src.actionLabel || src.action) hostAct.push(src.actionLabel || src.action);
     var isManual = src.linkedBy === 'manual' || o.linkedBy === 'manual';
     var canOpen = !!(src.exists && src.fullPath);
-    return '<section class="osrc-sec"><div class="field-h">来源工程<span class="hint">哪一版做的</span></div>' +
-      '<div class="osrc-card">' +
-        '<div class="osrc-card-h">' +
-          '<div class="osrc-name" title="' + esc(src.relPath || '') + '">' + esc(src.displayName || '—') + '</div>' +
-          (src.version ? '<span class="osrc-ver">' + esc(src.version) + '</span>' : '') +
-        '</div>' +
-        '<div class="osrc-meta">' +
-          '<span class="pill use">' + esc(src.kindLabel || src.kind || '工程') + '</span>' +
-          '<span class="osrc-mode">' + esc(isManual ? '手动关联' : '自动关联') + '</span>' +
-          (hostAct.length ? '<span class="osrc-host">' + esc(hostAct.join(' · ')) + '</span>' : '') +
-        '</div>' +
-        '<div class="osrc-path" title="' + esc(src.relPath || '') + '">' + esc(src.relPath || '') + '</div>' +
-        '<div class="osrc-acts">' +
+    var sk = String(src.kind || '').toUpperCase();
+    var srcIcon = (sk === 'AE' || sk === 'C4D' || sk === 'BL' || sk === 'PR') ? kindIconHtml(sk, 14) : '';
+    if (!srcIcon) srcIcon = ic('file', 14);
+    return '<section class="insp-outs osrc-sec" data-insp-sec="source">' + head +
+      '<div class="ro-list"><div class="ro-row osrc-row' + (canOpen ? '' : ' is-missing') + '" title="' + esc(src.relPath || '') + '">' +
+        '<span class="ro-ic ro-src-ic" aria-hidden="true">' + srcIcon + '</span>' +
+        '<span class="ro-main">' +
+          '<span class="ro-name-line"><span class="ro-name osrc-name">' + esc(src.displayName || '—') + '</span>' +
+            (src.version ? '<span class="osrc-ver">' + esc(src.version) + '</span>' : '') +
+            '<span class="obadge osrc-mode' + (isManual ? ' manual' : '') + '">' + esc(isManual ? '手动关联' : '自动关联') + '</span></span>' +
+          '<span class="ro-sub osrc-host">' + esc(hostAct.length ? hostAct.join(' · ') : (src.kindLabel || src.kind || '')) + '</span>' +
+          '<span class="ro-sub osrc-path" title="' + esc(src.relPath || '') + '">' + esc(src.relPath || '') + '</span>' +
+        '</span>' +
+        '<span class="osrc-acts">' +
           '<button class="btn sm" type="button" data-act="open-source" data-path="' + esc(canOpen ? src.fullPath : '') + '"' + (canOpen ? '' : ' disabled') + '>' + ic('external', 13) + '打开工程</button>' +
           '<button class="btn ghost sm" type="button" data-act="link-open" data-focus-key="output-link-btn">更换来源…</button>' +
-        '</div>' +
-        (canOpen ? '' : '<div class="osrc-miss">来源工程文件已不在</div>') +
+        '</span>' +
+      '</div>' +
+      (canOpen ? '' : '<div class="osrc-miss">来源工程文件已不在</div>') +
       '</div></section>';
   }
-  return '<section class="osrc-sec"><div class="field-h">来源工程<span class="hint">哪一版做的</span></div>' +
+  return '<section class="insp-outs osrc-sec" data-insp-sec="source">' + head +
     '<div class="osrc-empty">' +
       '<div class="osrc-empty-txt">尚未关联来源工程，无法回答“哪一版做的”</div>' +
       '<button class="btn primary sm" type="button" data-act="link-open" data-focus-key="output-link-btn">关联到工程 / 版本…</button>' +
@@ -1812,7 +1887,7 @@ function outSourceSectionHtml(o){
 }
 function outputStatusSelectHtml(o){
   var cur = (o && o.status) || '';
-  return '<section><div class="field-h">交付状态<span class="hint">手动标记，与目录分类独立</span></div>' +
+  return '<section data-insp-sec="status"><div class="field-h">交付状态<span class="hint">手动标记，与目录分类独立</span></div>' +
     '<select class="input osrc-status" id="output-status-select" data-focus-key="output-status-select" aria-label="交付状态">' +
       OUT_STATUS_CHOICES.map(function(c){
         return '<option value="' + esc(c.key) + '"' + (cur === c.key ? ' selected' : '') + '>' + esc(c.label) + '</option>';
@@ -1827,48 +1902,13 @@ function outputFolderAttrs(o, p){
     ' data-prefix="' + esc((o && o.prefix) || '') + '"';
 }
 function outputInspectorHtml(o, p){
-  var catLabel = outCatLabel(o.category);
-  var note = String(o.note || '');
-  var useTxt = outUseText(o);
-  var isSeq = o.kind === 'sequence';
-  var body = '';
-  body += '<div class="acts">' +
-    '<button class="btn primary block" type="button" data-act="open-file-out" data-path="' + esc(o.fullPath) + '">' + ic('external', 15) + '打开产出</button>' +
-    '<button class="btn" type="button" data-act="show-in-folder"' + outputFolderAttrs(o, p) + ' aria-label="在文件夹中显示" title="在文件夹中显示">' + ic('folderOpen', 16) + '</button>' +
-  '</div>';
-  body += outSourceSectionHtml(o);
-  body += '<section><div class="field-h">文件信息</div><dl class="kv">' +
-    '<dt>类型</dt><dd>' + esc(catLabel) + '</dd>' +
-    '<dt>用途</dt><dd class="kv-use">' + esc(useTxt || '—') +
-      '<span class="kv-note">按所在目录与扩展名推断，不读取画面内容</span></dd>' +
-    (isSeq ? '<dt>帧数</dt><dd>' + esc(String(o.frameCount || 0) + ' 帧') + '</dd>' : '') +
-    '<dt>格式</dt><dd>' + esc(o.ext || '—') + '</dd>' +
-    '<dt>大小</dt><dd>' + esc(o.sizeLabel || '—') + '</dd>' +
-    '<dt>修改时间</dt><dd title="' + esc(titleTime(o.mtime, o.date)) + '">' + esc(displayTime('', o.date, o.mtime) || '—') + '</dd>' +
-    '<dt>所在目录</dt><dd title="' + esc(o.relDir || '') + '">' + esc(o.relDir || '—') + '</dd>' +
-  '</dl></section>';
-  body += '<section><div class="field-h">完整路径</div>' +
-    '<div class="pathbox outpath">' + ic('file', 13) + '<span>' + esc(o.fullPath) + '</span></div>' +
-    '<div class="field-row"><span class="sp"></span>' +
-      '<button class="btn ghost sm" type="button" data-act="copy" data-path="' + esc(o.fullPath) + '">' + ic('copy', 13) + '复制路径</button></div>' +
-  '</section>';
-  body += outputStatusSelectHtml(o);
-  body += '<section><div class="field-h">备注<span class="hint">最多 500 字，Ctrl+Enter 保存</span></div>' +
-    '<textarea class="notebox" id="output-note-edit" data-path="' + esc(o.fullPath) + '" data-out-key="' + esc(o.key) + '" data-ledger-id="' + esc(o.ledgerId || '') + '" data-saved="' + esc(note) + '" maxlength="500" spellcheck="false" placeholder="记录这条产出的版本、修改意见或交付说明…">' + esc(note) + '</textarea>' +
-    '<div class="note-foot"><span class="note-status" id="output-note-status"></span>' +
-      '<button class="btn primary sm note-save" type="button" id="output-note-save" data-act="save-output-note" disabled>保存</button></div>' +
-  '</section>';
-  return '<aside class="insp" id="inspector" aria-label="产出检查器">' +
-    '<div class="insp-head">' +
-      '<div class="insp-eyebrow"><span class="pill use">产出</span><span class="sp"></span>' +
-        '<button class="iconbtn" type="button" data-act="close-out-insp" aria-label="收起检查器" title="收起检查器">' + ic('close', 14) + '</button></div>' +
-      '<div class="insp-title">' + esc(o.name) + '</div>' +
-      '<div class="insp-type"><span class="pill use' + (o.category === 'FINAL' ? ' final' : '') + '">' + esc(o.category) + '</span><span class="insp-sub">' + esc(useTxt || '') + '</span></div>' +
-      '<button class="insp-proj" type="button" data-proj="' + esc(p.id) + '" data-insp-proj="1" title="进入项目详情">' +
-        projectMarkHtml({ id: p.id, name: p.name, client: p.client }, 'insp-proj-mark') + '<span class="insp-proj-name">' + esc(p.name) + '</span>' + ic('chevronRight', 12) + '</button>' +
-    '</div>' +
-    '<div class="insp-body">' + body + '</div>' +
-  '</aside>';
+  var proj = p || (S.detail ? { id:S.detail.id, name:S.detail.name, client:S.detail.client, path:S.detail.path } : {});
+  return outputInspectorCommonHtml(o, {
+    kind: 'detail',
+    eyebrow: '产出',
+    closeAct: 'close-out-insp',
+    project: { id: proj.id || '', name: proj.name || '', client: proj.client || '', path: proj.path || '' }
+  });
 }
 function updateOutputNoteSaveState(){
   var ta = document.getElementById('output-note-edit');
@@ -1892,22 +1932,134 @@ function flashOutputNoteStatus(){
     if (el && el.textContent === '已保存') { el.textContent = ''; el.classList.remove('is-ok'); }
   }, 2200);
 }
+function outSourceDisplayLabel(src){
+  if (!src) return '';
+  var name = String(src.displayName || src.name || src.fileName || '').trim();
+  var version = String(src.version || '').trim();
+  if (!name) return version || String(src.kindLabel || '').trim();
+  if (version && name.indexOf(version) < 0) return name + ' · ' + version;
+  return name;
+}
+/* RC44：产出编辑统一上下文（项目详情产出检查器 / 最近产出右侧检查器） */
+function outputEditCtx(){
+  if (S.page === 'recent' && S.recentView === 'outputs' && S.recentOutSel){
+    var row = recentOutputRowByKey(S.recentOutSel);
+    if (row){
+      return { kind: 'recent', row: row, output: row, projectPath: String(row.projPath || ''),
+        outputKey: String(row.outputKey || row.fullPath || row.key || ''), fullPath: String(row.fullPath || ''),
+        relPath: String(row.relPath || ''), ledgerId: String(row.ledgerId || ''), key: String(row.key || '') };
+    }
+  }
+  if (S.detail && S.outSel){
+    var o = outputByKey(S.outSel);
+    if (o){
+      return { kind: 'detail', row: o, output: o, projectPath: String(S.detail.path || ''),
+        outputKey: String(o.key || ''), fullPath: String(o.fullPath || ''),
+        relPath: String(o.relPath || ''), ledgerId: String(o.ledgerId || ''), key: String(o.key || '') };
+    }
+  }
+  return null;
+}
+function outputMatchesTarget(o, tgt){
+  if (!o || !tgt) return false;
+  if (tgt.ledgerId && o.ledgerId && String(o.ledgerId) === String(tgt.ledgerId)) return true;
+  var f1 = String(o.fullPath || '').toLowerCase();
+  var f2 = String(tgt.fullPath || '').toLowerCase();
+  if (f1 && f2 && f1 === f2) return true;
+  if (tgt.kind === 'recent' && tgt.key && o.key === tgt.key) return true;
+  if (o.key && (o.key === tgt.outputKey || o.key === tgt.key)) return true;
+  return false;
+}
+function updateOutputStateEverywhere(tgt, mutate){
+  if (!tgt) return 0;
+  var touched = 0;
+  var seen = [];
+  function applyList(list){
+    if (!Array.isArray(list)) return;
+    for (var i = 0; i < list.length; i++){
+      var o = list[i];
+      if (!o || seen.indexOf(o) >= 0) continue;
+      if (outputMatchesTarget(o, tgt)){ seen.push(o); mutate(o); touched++; }
+    }
+  }
+  applyList(S.recentOutputs && S.recentOutputs.rows);
+  var pkey = normPathKey(tgt.projectPath);
+  if (S.detail && normPathKey(S.detail.path) === pkey) applyList(S.detail.outputs);
+  if (pkey && S.projOutsCache){
+    Object.keys(S.projOutsCache).forEach(function(k){
+      if (k === pkey && S.projOutsCache[k]) applyList(S.projOutsCache[k].outputs);
+    });
+  }
+  return touched;
+}
+function applyFreshOutputToState(ctx, fresh, fallbackStatus){
+  if (!fresh || !ctx) return;
+  var tgt = { kind: ctx.kind, projectPath: ctx.projectPath, outputKey: ctx.outputKey, fullPath: ctx.fullPath || fresh.fullPath,
+    ledgerId: fresh.ledgerId || ctx.ledgerId, relPath: ctx.relPath, key: ctx.key };
+  var srcLabel = outSourceDisplayLabel(fresh.source);
+  updateOutputStateEverywhere(tgt, function(row){
+    if (fresh.status != null) row.status = fresh.status;
+    else if (fallbackStatus != null) row.status = fallbackStatus;
+    if (fresh.ledgerId) row.ledgerId = fresh.ledgerId;
+    if (fresh.ledgerState) row.ledgerState = fresh.ledgerState;
+    if (fresh.note != null) row.note = fresh.note;
+    if (fresh.linkedBy) row.linkedBy = fresh.linkedBy;
+    if (fresh.action) row.action = fresh.action;
+    if (fresh.actionLabel) row.actionLabel = fresh.actionLabel;
+    if (fresh.host) row.host = fresh.host;
+    if (fresh.source){
+      row.source = fresh.source;
+      row.sourceLabel = srcLabel;
+      row.hasSource = !!srcLabel;
+      row.sourceKindLabel = fresh.source.kindLabel || '';
+      row.sourceHostLabel = fresh.source.hostLabel || '';
+    }
+    if (ctx.kind === 'recent' && fresh.key && String(fresh.key).indexOf('ledger:') === 0) row.outputKey = fresh.key;
+    if (row === ctx.row || row.key === ctx.key) { /* same object */ }
+  });
+  if (ctx.kind === 'recent' && ctx.row){
+    // 保证选中行对象本身也被更新（recentOutputs.rows 与 ctx.row 通常同一引用；缓存副本同步）
+    if (fresh.status != null) ctx.row.status = fresh.status;
+    else if (fallbackStatus != null) ctx.row.status = fallbackStatus;
+    if (fresh.ledgerId) ctx.row.ledgerId = fresh.ledgerId;
+    if (fresh.note != null) ctx.row.note = fresh.note;
+    if (fresh.linkedBy) ctx.row.linkedBy = fresh.linkedBy;
+    if (fresh.source){
+      ctx.row.source = fresh.source;
+      ctx.row.sourceLabel = srcLabel;
+      ctx.row.hasSource = !!srcLabel;
+    }
+  }
+  if (S.detail && normPathKey(S.detail.path) === normPathKey(ctx.projectPath) && fresh.key){
+    var douts = S.detail.outputs || [];
+    for (var i = 0; i < douts.length; i++){
+      if (outputMatchesTarget(douts[i], tgt) || outputMatchesTarget(douts[i], { kind:'detail', fullPath: fresh.fullPath, ledgerId: fresh.ledgerId, outputKey: fresh.key })){
+        if (fresh.status != null) douts[i].status = fresh.status;
+        if (fresh.note != null) douts[i].note = fresh.note;
+        if (fresh.ledgerId) douts[i].ledgerId = fresh.ledgerId;
+        if (fresh.source){ douts[i].source = fresh.source; douts[i].sourceLabel = srcLabel; douts[i].hasSource = !!srcLabel; douts[i].linkedBy = fresh.linkedBy || douts[i].linkedBy || ''; }
+        break;
+      }
+    }
+  }
+}
 async function saveOutputNote(quiet){
   var ta = document.getElementById('output-note-edit');
-  if (!ta || !S.detail) return;
-  // 与工程备注相同：先锁定产出 key，避免保存完成时误更新另一条产出的按钮/状态。
+  var ctx = outputEditCtx();
+  if (!ta || !ctx) return;
+  // 与工程备注相同：先锁定产出路径，避免保存完成时误更新另一条产出的按钮/状态。
   var key = ta.dataset.path;
-  var outKey = ta.dataset.outKey || key;
   var value = ta.value;
   var saved = ta.dataset.saved != null ? ta.dataset.saved : '';
   if (value === saved) { updateOutputNoteSaveState(); return; }
   if (value.length > 500) { setOutputNoteStatus('最多 500 字', true); return; }
   setOutputNoteStatus('保存中…');
   try {
-    var o0 = outputByKey(outKey) || outputByKey(key);
-    var payload = { projectPath: S.detail.path, filePath: key, note: value };
-    if (o0 && o0.ledgerId) payload.ledgerId = o0.ledgerId;
-    if (o0 && o0.key && o0.key.indexOf('ledger:') === 0) payload.outputKey = o0.key;
+    var o0 = ctx.row || ctx.output || null;
+    var payload = { projectPath: ctx.projectPath, filePath: ctx.fullPath || key, note: value };
+    if (ctx.ledgerId || (o0 && o0.ledgerId)) payload.ledgerId = ctx.ledgerId || o0.ledgerId;
+    var okKeyFor = ctx.kind === 'recent' ? (ctx.outputKey || (o0 && o0.outputKey) || '') : (ctx.outputKey || (o0 && o0.key) || '');
+    if (okKeyFor && okKeyFor.indexOf('ledger:') === 0) payload.outputKey = okKeyFor;
     var r = await window.api.saveOutputNote(payload);
     if (!r || !r.ok) {
       var curErr = document.getElementById('output-note-edit');
@@ -1918,8 +2070,10 @@ async function saveOutputNote(quiet){
       toast('产出备注保存失败：' + ((r && r.error) || '未知错误'), true);
       return;
     }
-    var o = outputByKey(outKey) || outputByKey(key);
-    if (o) o.note = value;
+    var tgt = { kind: ctx.kind, projectPath: ctx.projectPath, outputKey: ctx.outputKey, ledgerId: ctx.ledgerId, fullPath: ctx.fullPath || key, relPath: ctx.relPath, key: ctx.key };
+    updateOutputStateEverywhere(tgt, function(o){ o.note = value; });
+    if (ctx.row) ctx.row.note = value;
+    if (S.detail && normPathKey(S.detail.path) === normPathKey(ctx.projectPath)) rememberProjectOutputs(S.detail.path, S.detail.outputs || []);
     var cur = document.getElementById('output-note-edit');
     var mounted = !!(cur && cur.dataset.path === key);
     if (mounted) {
@@ -1943,22 +2097,40 @@ async function saveOutputNote(quiet){
    产出关联来源工程（2A）：轻量选择卡片（搜索 / ↑↓ / Enter / Esc / 焦点还原）
    ===================================================================== */
 function linkPickAll(){
-  var engs = (S.detail && S.detail.eng) || [];
+  var lp = S.linkPicker;
+  var engs = (lp && Array.isArray(lp.engs)) ? lp.engs : ((S.detail && S.detail.eng) || []);
   var list = engs.slice();
   // 默认按最近修改倒序（主进程已排序，这里再保证一次）
   list.sort(function(a, b){ return (Number(b.mtime) || 0) - (Number(a.mtime) || 0); });
   return list;
 }
+function linkPickCtx(){
+  var lp = S.linkPicker;
+  if (!lp) return null;
+  if (lp.kind === 'recent'){
+    var r = recentOutputRowByKey(lp.key);
+    if (!r) return null;
+    return { output: r, projectPath: String(lp.projectPath || r.projPath || ''), ledgerId: String(r.ledgerId || ''),
+      outputKey: String(r.outputKey || r.fullPath || ''), outputRelPath: String(r.relPath || ''),
+      fullPath: String(r.fullPath || ''), name: String(r.name || r.fileName || '') };
+  }
+  var o = S.detail ? outputByKey(S.outSel) : null;
+  if (!o || !S.detail) return null;
+  return { output: o, projectPath: String(S.detail.path || ''), ledgerId: String(o.ledgerId || ''),
+    outputKey: String(o.key || ''), outputRelPath: String(o.relPath || ''),
+    fullPath: String(o.fullPath || ''), name: String(o.name || '') };
+}
 function linkPickCandidates(){
   var lp = S.linkPicker;
-  var o = outputByKey(lp && lp.key);
+  var ctx = linkPickCtx();
+  var o = ctx && ctx.output;
   var q = String((lp && lp.query) || '').trim().toLowerCase();
   var src = o && o.source;
   // 同名/同前缀提示仅用于排序与标签，绝不会自动选中或自动提交
   var hintName = '';
   if (src) hintName = String(src.contentName || src.displayName || '').trim().toLowerCase();
   if (!hintName) {
-    var outName = String((o && o.name) || '').replace(/\.[a-z0-9]+$/i, '');
+    var outName = String((o && (o.name || o.fileName)) || '').replace(/\.[a-z0-9]+$/i, '');
     var mm = outName.match(/^(.+?)(?:_V\d+|_VF|_\d{6,8})/i);
     hintName = String(mm ? mm[1] : outName).trim().toLowerCase();
   }
@@ -1994,8 +2166,9 @@ function linkPickInitialActive(){
 function renderLinkPickerHtml(){
   var lp = S.linkPicker;
   if (!lp) return '';
-  var o = outputByKey(lp.key);
-  if (!o) return '';
+  var ctx = linkPickCtx();
+  if (!ctx) return '';
+  var o = ctx.output;
   var list = linkPickCandidates();
   var active = Math.max(0, Math.min(list.length - 1, Number(lp.active) || 0));
   if (!list.length) active = 0;
@@ -2022,7 +2195,7 @@ function renderLinkPickerHtml(){
     '<div class="linkpick" id="linkpick" role="dialog" aria-modal="true" aria-label="关联来源工程">' +
       '<div class="linkpick-h">' +
         '<div class="linkpick-h-txt"><div class="linkpick-title">关联来源工程</div>' +
-          '<div class="linkpick-desc">选择产出对应的工程文件 / 版本（' + esc(o.name || '') + '）</div></div>' +
+          '<div class="linkpick-desc">选择产出对应的工程文件 / 版本（' + esc(o.name || o.fileName || '') + '）</div></div>' +
         '<button class="iconbtn" type="button" data-act="link-cancel" aria-label="关闭" title="关闭">' + ic('close', 14) + '</button>' +
       '</div>' +
       '<div class="linkpick-search-wrap">' +
@@ -2041,10 +2214,22 @@ function renderLinkPickerHtml(){
     '</div>' +
   '</div>';
 }
-function openLinkPicker(){
-  var o = outputByKey(S.outSel);
-  if (!o || !S.detail) return;
-  S.linkPicker = { key: S.outSel, query: '', active: 0, busy: false, error: '' };
+async function openLinkPicker(){
+  var ctx = outputEditCtx();
+  if (!ctx) return;
+  if (ctx.kind === 'recent'){
+    var engs = [];
+    if (S.detail && normPathKey(S.detail.path) === normPathKey(ctx.projectPath)) engs = S.detail.eng || [];
+    else {
+      try {
+        var dr = await window.api.getProjectDetail(ctx.projectPath);
+        if (dr && dr.ok && dr.detail && Array.isArray(dr.detail.eng)) engs = dr.detail.eng;
+      } catch (e) { engs = []; }
+    }
+    S.linkPicker = { key: ctx.key, kind: 'recent', projectPath: ctx.projectPath, engs: engs, query: '', active: 0, busy: false, error: '' };
+  } else {
+    S.linkPicker = { key: S.outSel, kind: 'detail', projectPath: S.detail.path, query: '', active: 0, busy: false, error: '' };
+  }
   S.linkPicker.active = linkPickInitialActive();
   S.focusKey = 'linkpick-search';
   render();
@@ -2088,17 +2273,18 @@ async function confirmLinkPick(indexOverride){
     render();
     return;
   }
-  var o = outputByKey(lp.key);
-  if (!o || !S.detail) return;
+  var ctx = linkPickCtx();
+  if (!ctx) return;
+  var o = ctx.output;
   lp.active = idx;
   lp.busy = true;
   lp.error = '';
   render();
   try {
-    var payload = { projectPath: S.detail.path, sourceRelPath: pick.eng.relPath };
-    if (o.ledgerId) payload.ledgerId = o.ledgerId;
-    if (o.key) payload.outputKey = o.key;
-    if (o.relPath) payload.outputRelPath = o.relPath;
+    var payload = { projectPath: ctx.projectPath, sourceRelPath: pick.eng.relPath };
+    if (ctx.ledgerId) payload.ledgerId = ctx.ledgerId;
+    if (ctx.outputKey) payload.outputKey = ctx.outputKey;
+    if (ctx.outputRelPath) payload.outputRelPath = ctx.outputRelPath;
     var r = await window.api.linkOutput(payload);
     if (!r || !r.ok) {
       if (S.linkPicker) { S.linkPicker.busy = false; S.linkPicker.error = (r && r.error) || '关联失败'; }
@@ -2106,15 +2292,29 @@ async function confirmLinkPick(indexOverride){
       toast('关联失败：' + ((r && r.error) || '未知错误'), true);
       return;
     }
+    var editCtx = (ctx.output && ctx.output.key)
+      ? { kind: lp.kind, projectPath: ctx.projectPath, outputKey: ctx.outputKey, fullPath: ctx.fullPath, ledgerId: ctx.ledgerId, relPath: ctx.outputRelPath, key: lp.key, row: ctx.output }
+      : { kind: lp.kind, projectPath: ctx.projectPath, outputKey: ctx.outputKey, fullPath: ctx.fullPath, ledgerId: ctx.ledgerId, relPath: ctx.outputRelPath, key: lp.key, row: ctx.output };
     S.linkPicker = null;
-    if (r.detail) S.detail = r.detail;
-    rememberProjectOutputs(S.detail.path, S.detail.outputs || []);
-    // 保持当前选中：key 稳定；若因补记台账事件导致 key 变化，按 ledgerId / 原 fullPath 找回
-    if (S.outSel && !outputByKey(S.outSel)) {
-      var loc = null;
-      if (r.ledgerId) loc = outputByKey('ledger:' + r.ledgerId);
-      if (!loc && o.fullPath) loc = outputByKey(o.fullPath);
-      if (loc) S.outSel = loc.key;
+    if (r.detail) {
+      var targetKey = normPathKey(ctx.projectPath);
+      if (S.detail && normPathKey(S.detail.path) === targetKey) S.detail = adoptProjectDetail(r.detail);
+      rememberProjectOutputs(r.detail.path || ctx.projectPath, r.detail.outputs || []);
+      var outs = r.detail.outputs || [];
+      var fresh = null;
+      for (var fi = 0; fi < outs.length; fi++) {
+        if (outputMatchesTarget(outs[fi], { kind: lp.kind, projectPath: ctx.projectPath, outputKey: ctx.outputKey, fullPath: ctx.fullPath, ledgerId: r.ledgerId || ctx.ledgerId, key: lp.key })) { fresh = outs[fi]; break; }
+      }
+      applyFreshOutputToState(editCtx, fresh, null);
+    }
+    if (lp.kind === 'detail'){
+      // 保持当前选中：key 稳定；若因补记台账事件导致 key 变化，按 ledgerId / 原 fullPath 找回
+      if (S.outSel && !outputByKey(S.outSel)) {
+        var loc = null;
+        if (r.ledgerId) loc = outputByKey('ledger:' + r.ledgerId);
+        if (!loc && o.fullPath) loc = outputByKey(o.fullPath);
+        if (loc) S.outSel = loc.key;
+      }
     }
     S.focusKey = 'output-link-btn';
     render();
@@ -2127,10 +2327,11 @@ async function confirmLinkPick(indexOverride){
     toast('关联失败：' + (err && err.message || err), true);
   }
 }
-/* 产出交付状态（手动标记，app:setOutputStatus 追加台账 update / 纯扫描补记） */
+/* 产出交付状态（手动标记，app:setOutputStatus 追加台账 update / 纯扫描补记；RC44 同时支持最近产出检查器） */
 async function setOutputStatusFromUi(status){
-  var o = outputByKey(S.outSel);
-  if (!o || !S.detail) return;
+  var ctx = outputEditCtx();
+  var o = ctx && (ctx.row || ctx.output);
+  if (!o || !ctx) return;
   var valid = false;
   for (var i = 0; i < OUT_STATUS_CHOICES.length; i++) if (OUT_STATUS_CHOICES[i].key === status) valid = true;
   if (!valid) return;
@@ -2138,20 +2339,34 @@ async function setOutputStatusFromUi(status){
   var sel = document.getElementById('output-status-select');
   if (sel) sel.disabled = true;
   try {
-    var payload = { projectPath: S.detail.path, status: status };
-    if (o.ledgerId) payload.ledgerId = o.ledgerId;
-    if (o.key) payload.outputKey = o.key;
-    if (o.relPath) payload.outputRelPath = o.relPath;
+    var payload = { projectPath: ctx.projectPath, status: status };
+    if (ctx.ledgerId || o.ledgerId) payload.ledgerId = ctx.ledgerId || o.ledgerId;
+    if (ctx.relPath || o.relPath) payload.outputRelPath = ctx.relPath || o.relPath;
+    var okKey = ctx.kind === 'recent' ? (o.outputKey || o.fullPath || '') : (o.key || '');
+    if (okKey) payload.outputKey = okKey;
     var r = await window.api.setOutputStatus(payload);
     if (!r || !r.ok) {
       if (sel) sel.disabled = false;
       toast('状态保存失败：' + ((r && r.error) || '未知错误'), true);
       return;
     }
-    if (r.detail) S.detail = r.detail;
-    var o2 = outputByKey(S.outSel);
-    if (o2) o2.status = status;
-    rememberProjectOutputs(S.detail.path, S.detail.outputs || []);
+    if (r.detail){
+      var sameDetail = S.detail && normPathKey(S.detail.path) === normPathKey(r.detail.path || ctx.projectPath);
+      if (sameDetail) S.detail = adoptProjectDetail(r.detail);
+      rememberProjectOutputs(r.detail.path || ctx.projectPath, r.detail.outputs || []);
+      var outs = r.detail.outputs || [];
+      var fresh = null;
+      var mt = { kind: ctx.kind, projectPath: ctx.projectPath, outputKey: ctx.outputKey, fullPath: ctx.fullPath || o.fullPath, ledgerId: r.ledgerId || ctx.ledgerId, relPath: ctx.relPath || o.relPath, key: ctx.key };
+      for (var fi = 0; fi < outs.length; fi++) if (outputMatchesTarget(outs[fi], mt)) { fresh = outs[fi]; break; }
+      applyFreshOutputToState(ctx, fresh, status);
+      if (fresh && sameDetail && ctx.kind === 'detail' && S.outSel && !outputByKey(S.outSel)){
+        var loc = fresh.key || '';
+        if (loc && outputByKey(loc)) S.outSel = loc;
+      }
+    } else {
+      updateOutputStateEverywhere({ kind: ctx.kind, projectPath: ctx.projectPath, outputKey: ctx.outputKey, fullPath: ctx.fullPath, ledgerId: ctx.ledgerId, relPath: ctx.relPath, key: ctx.key }, function(row){ row.status = status; });
+      if (ctx.row) ctx.row.status = status;
+    }
     S.focusKey = 'output-status-select';
     toast('产出状态已更新为「' + outStatusLabel(status) + '」');
     render();
@@ -2650,11 +2865,18 @@ function detailView(){
       '<div class="ogrp">' + outs.map(function(o){
         var cat = o.category;
         var useTxt = outUseText(o);
+        var dThumb = recentOutThumbInfo(o, p.path);
+        var dTypeKey = recentOutTypeKey(o);
+        var dLead = dThumb
+          ? '<span class="orow-thumb rout-thumb" data-thumb-scope="detail" data-thumb-sig="' + esc(dThumb.sig) + '" data-thumb-key="' + esc(o.key) + '" aria-hidden="true"><span class="rout-ic rout-ic-' + esc(dTypeKey) + '">' + ic(recentOutTypeIcon(o), 14) + '</span></span>'
+          : '';
         return '<div class="orow" data-cat="' + esc(cat) + '" data-key="' + esc(o.key) + '" data-out="1" data-ledger="' + (o.ledgerId ? '1' : '0') + '" aria-selected="' + (S.outSel === o.key) + '">' +
-          '<div class="orow-file">' +
-            '<div class="rname-line"><span class="rname" title="' + esc(o.relPath || '') + '">' + esc(o.name) + '</span>' +
-              (o.kind === 'sequence' && o.frameCount ? '<span class="oseq-meta">' + esc(String(o.frameCount) + ' 帧') + '</span>' : '') + '</div>' +
-            outSourceLineHtml(o) +
+          '<div class="orow-file">' + dLead +
+            '<div class="orow-ftext">' +
+              '<div class="rname-line"><span class="rname" title="' + esc(o.relPath || '') + '">' + esc(o.name) + '</span>' +
+                (o.kind === 'sequence' && o.frameCount ? '<span class="oseq-meta">' + esc(String(o.frameCount) + ' 帧') + '</span>' : '') + '</div>' +
+              outSourceLineHtml(o) +
+            '</div>' +
           '</div>' +
           '<div><span class="pill use' + (cat === 'FINAL' ? ' final' : '') + '" title="' + esc(outCatLabel(cat)) + '">' + esc(useTxt) + '</span></div>' +
           '<div class="mod" style="text-align:left" title="' + esc(titleTime(o.mtime, o.date)) + '">' + esc(displayTime('', o.date, o.mtime)) + '</div>' +
@@ -5912,7 +6134,7 @@ document.addEventListener('click', async function(e){
       return;
     }
     if (a === 'close-out-insp') { S.outSel = null; S.linkPicker = null; render(); return; }
-    if (a === 'close-recent-out-insp') { S.recentOutSel = null; render(); return; }
+    if (a === 'close-recent-out-insp') { S.recentOutSel = null; S.linkPicker = null; render(); return; }
     if (a === 'go-about') { openSettings('about'); return; }
     if (a === 'save-defaults') { await saveDefaultsFromUi(); return; }
     if (a === 'defaults-open') { openDefaultsModal(); return; }
@@ -6264,7 +6486,7 @@ document.addEventListener('keydown', function(e){
     if (S.page === 'settings') { settingsBack(); return; }
     if (S.page === 'detail') { S.detailSel = null; S.outSel = null; }
     else if (S.page === 'recent' && S.recentView === 'outputs') {
-      if (S.recentOutSel) S.recentOutSel = null; else return;
+      if (S.recentOutSel) { S.recentOutSel = null; S.linkPicker = null; } else return;
     }
     else if (S.page === 'recent') S.selected = null;
     else return;
@@ -7797,7 +8019,7 @@ window.__pst = {
       requests: outThumbStats.requests, active: outThumbActive, maxActive: outThumbStats.maxActive, queue: outThumbQueue.length,
       domNodes: nodes.length, domLoaded: domLoaded, domFailed: domFailed,
       memTotal: keys.length, memOk: memOk, memFail: memFail, memLoading: memLoading,
-      memChars: outThumbMemChars, memMaxChars: OUT_THUMB_MEM_MAX_CHARS
+      memChars: outThumbMemChars, memMaxChars: OUT_THUMB_MEM_MAX_CHARS, memMaxEntries: OUT_THUMB_MEM_MAX
     };
   },
   recentOutputsDom: function(){
