@@ -140,7 +140,7 @@
 
 *{box-sizing:border-box}
 [hidden]{display:none !important}
-html,body{ margin:0; height:100%; background:transparent; overflow:hidden; }
+html,body{ margin:0; height:100%; background:transparent; overflow:hidden; overflow:clip; }
 body{ font-family:var(--qn-sans); color:var(--qn-ink); -webkit-font-smoothing:antialiased; user-select:none; }
 button{ font:inherit; color:inherit; background:none; border:0; cursor:pointer; padding:0; }
 button:disabled{ cursor:default; }
@@ -149,7 +149,8 @@ textarea,select{ font:inherit; color:inherit; }
 ::-webkit-scrollbar{ width:8px; height:8px; }
 ::-webkit-scrollbar-thumb{ background:var(--qn-line-2); border-radius:8px; border:2px solid transparent; background-clip:content-box; }
 
-.qn-root{ position:relative; width:100%; height:100%; overflow:hidden; background:transparent; }
+/* RC45：overflow:clip 禁止聚焦/脚本滚动根容器（hidden 仍可被 textarea.focus() 滚动，会把球一起滚走） */
+.qn-root{ position:relative; width:100%; height:100%; overflow:hidden; overflow:clip; background:transparent; }
 
 /* ── 球（60px 可视 + 四边 24px 阴影留边 = 108px 外层；6 种样式共用同一按钮/拖拽区域）── */
 .qn-ball-wrap{ position:absolute; left:0; top:0; width:108px; height:108px; padding:24px; pointer-events:none; }
@@ -192,7 +193,6 @@ textarea,select{ font:inherit; color:inherit; }
   font-variant-numeric:tabular-nums; white-space:nowrap;
 }
 .qn-ball-dot.is-many{ padding:0 5px; }
-.qn-root.is-switching .qn-ball-dot{ visibility:hidden !important; }
 .qn-ball-dot.is-pulse{ animation:qn-unread-pulse .52s cubic-bezier(.2,.8,.2,1) 2; }
 @keyframes qn-unread-pulse{
   0%{ transform:scale(1); }
@@ -305,9 +305,10 @@ textarea,select{ font:inherit; color:inherit; }
   user-select:none;
   transform-origin:left center;
 }
-/* RC44：切换瞬间先同步应用状态并隐藏内容（.is-switching），窗口 bounds 到位后再淡入/缩放 */
+/* RC44：切换瞬间先同步应用状态并隐藏面板（.is-switching），窗口 bounds 到位后再淡入/缩放。
+ * RC45：切换期间不再隐藏悬浮球（.qn-ball-wrap）——只隐藏面板/提示；球保持可见、原地不动，
+ * 避免每次点球都「球消失一下再从 70% 淡入」被看成闪一下；未读徽标也不在切换时闪烁。 */
 .qn-root.is-switching{ pointer-events:none; }
-.qn-root.is-switching .qn-ball-wrap,
 .qn-root.is-switching .qn-panel,
 .qn-root.is-switching .qn-toast{
   /* 只用 opacity 隐藏，保持 panel/textarea 可聚焦（visibility:hidden 会让同步聚焦落到 body） */
@@ -315,8 +316,6 @@ textarea,select{ font:inherit; color:inherit; }
   animation:none !important; transition:none !important;
 }
 .qn-panel.is-enter{ animation:qn-panel-in .18s cubic-bezier(.2,.8,.2,1) both; }
-.qn-ball-wrap.is-enter{ animation:qn-ball-in .14s ease-out both; }
-@keyframes qn-ball-in{ from{ opacity:.7; } to{ opacity:1; } }
 .qn-panel[data-side="left"]{ transform-origin:right center; --qn-pop-x:7px; }
 .qn-panel[data-side="right"]{ --qn-pop-x:-7px; }
 @keyframes qn-panel-in{ from{ opacity:0; transform:translateX(var(--qn-pop-x, -7px)) scale(.965); } to{ opacity:1; transform:none; } }
