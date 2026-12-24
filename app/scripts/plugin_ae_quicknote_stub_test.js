@@ -247,7 +247,16 @@ function runAeVm(opts) {
     '    };',
     '})(this);'
   ].join('\n');
-  const instrumented = src.replace(re, function () { return injection + '\n'; });
+  const instrumentedBase = src.replace(re, function () { return injection + '\n'; });
+  // 测试插桩（仅内存副本）：暴露 openNotePopupDialog 与其创建的 dialog，供 dlg.onResize 行为测试（R2-P3-7）
+  const returnWinAnchor = '        return win;\r\n';
+  const dlgNewAnchor = '            var dlg = new Window("dialog", title, undefined, { resizeable: true });\r\n';
+  if (instrumentedBase.indexOf(returnWinAnchor) === -1 || instrumentedBase.indexOf(dlgNewAnchor) === -1) {
+    throw new Error('未能定位 buildUI return win / openNotePopupDialog dlg 插桩锚点');
+  }
+  let instrumented = instrumentedBase
+    .replace(returnWinAnchor, '        try { $.global.__pstTestOpenNotePopup = openNotePopupDialog; } catch (eCapPopup) {}\r\n' + returnWinAnchor)
+    .replace(dlgNewAnchor, dlgNewAnchor + '            try { $.global.__pstTestLastNoteDlg = dlg; } catch (eCapDlg) {}\r\n');
   const tasks = [];
   const cancelledTasks = [];
   const badCancelCalls = [];
@@ -825,11 +834,43 @@ try {
     ? vm3.extGlobal.__pstQnStatusExternalRevive('stub-stopped', true) : null;
   check(!!extStateStopped && extStateStopped.ok === true && extStateStopped.active === false &&
     revStopped === false, 'RC45 显式 stopEngineeringStatus 后 active=false 且 ExternalRevive 拒绝', { extStateStopped, revStopped });
-  // P3-4：其余 layout.resize()（对话框 onResize）也受保护
-  const jsxSrc45 = fs.readFileSync(AE_PATH, 'utf8');
-  check(/dlg\.onResizing = dlg\.onResize = function \(\) \{[\s\S]{0,400}dlg-resize-err/.test(jsxSrc45) &&
-    jsxSrc45.indexOf('_qnStatusPanelVisibleSignal') !== -1,
-    'RC45 对话框 dlg.onResize 的 layout.resize() 与 visible 信号实现存在且受保护');
+  // P3-4 / R2-P3-7：dlg.onResize 行为测试（让 this.layout.resize() 抛错，断言不向上抛且写 debug 日志）
+  {
+    const debugOn = path.join(TMP, 'temp', 'pst-ae-status-debug.on');
+    const debugLog = path.join(TMP, 'temp', 'pst-ae-status-debug.log');
+    try { fs.unlinkSync(debugLog); } catch (eDelLog0) {}
+    writeFile(debugOn, '1');
+    let popupErr = null;
+    let openOk = false;
+    let dlgObj = null;
+    try {
+      const openPopup = vm3.extGlobal.__pstTestOpenNotePopup || vm3.sandbox.__pstTestOpenNotePopup;
+      if (typeof openPopup === 'function') {
+        openPopup('测试备注弹窗', 'abc', function () {});
+        openOk = true;
+        dlgObj = vm3.extGlobal.__pstTestLastNoteDlg || vm3.sandbox.__pstTestLastNoteDlg || null;
+      }
+    } catch (ePopup) { popupErr = ePopup; }
+    let resizeThrew = null;
+    let resizeOnResizingThrew = null;
+    const origResize = dlgObj && dlgObj.layout ? dlgObj.layout.resize : null;
+    if (dlgObj && dlgObj.layout) dlgObj.layout.resize = function () { throw new Error('layout boom'); };
+    try { if (dlgObj && typeof dlgObj.onResize === 'function') dlgObj.onResize.call(dlgObj); } catch (eRz1) { resizeThrew = eRz1; }
+    try { if (dlgObj && typeof dlgObj.onResizing === 'function') dlgObj.onResizing.call(dlgObj); } catch (eRz2) { resizeOnResizingThrew = eRz2; }
+    if (dlgObj && dlgObj.layout && origResize) dlgObj.layout.resize = origResize;
+    let debugText = '';
+    try { debugText = fs.readFileSync(debugLog, 'utf8'); } catch (eReadLog) {}
+    try { fs.unlinkSync(debugOn); } catch (eDelOn) {}
+    try { fs.unlinkSync(debugLog); } catch (eDelLog) {}
+    check(openOk && !popupErr && !!dlgObj && typeof dlgObj.onResize === 'function' &&
+      dlgObj.onResizing === dlgObj.onResize &&
+      !resizeThrew && !resizeOnResizingThrew &&
+      /\[panel\] dlg-resize-err=layout boom/.test(debugText),
+      'R2-P3-7 dlg.onResize/onResizing 行为测试：layout.resize() 抛错被吞且写 [panel] dlg-resize-err 日志（不向上抛）',
+      { openOk, popupErr: popupErr && String(popupErr.message || popupErr), hasDlg: !!dlgObj, resizeThrew: resizeThrew && String(resizeThrew.message || resizeThrew), debugText: debugText.slice(-200) });
+  }
+  check(fs.readFileSync(AE_PATH, 'utf8').indexOf('_qnStatusPanelVisibleSignal') !== -1,
+    'RC45 visible 信号 _qnStatusPanelVisibleSignal 实现存在');
 
   const passed = results.filter(r => r.ok).length;
   console.log('RESULT ' + passed + '/' + results.length + ' PASS');

@@ -1,26 +1,37 @@
 'use strict';
 
-/* ae-revive.js — RC45（复核后修订）：AE 面板心跳失联的只读检测与受限外部唤醒。
+/* ae-revive.js — RC45（第 2 轮复核后修订）：AE 面板心跳失联的只读检测与受限外部唤醒。
  *
  * 真机事实（2026-12-24 复核）：
  *   - AE 停靠面板关闭不会触发 onClose/stopEngineeringStatus，_qnStatusActive 仍为 true；只能靠状态文件是否继续推进判断。
  *   - 状态文件 current_engineering_ae[.<instance>].json 每 60s 心跳才写一次 updatedAtMs（tick 2s 但多为 skip-heartbeat）。
+ *   - 桌面端 open-engineering-status.js 在 180s TTL 后删除 AE 实例状态文件，只留旧固定名镜像 current_engineering_ae.json；
+ *     episode 身份不得绑定状态文件字面值，镜像回落（同一工程）只切换文件引用，不重置 attempts/退避。
  *   - tasklist / PowerShell 重定向输出为 OEM 代码页（中文系统 GBK/CP936），必须按字节解码后再解析中文标题。
  *   - 磁盘上常态残留旧固定名镜像/旧实例文件；本进程是否“拥有”状态文件必须用 AE 进程 StartTime 做归属判断。
  *   - AE 26.0x67 在原生模态框后可能进入 modal-wait 状态：脚本被拒并弹一次错误框；之后第二次重开面板可恢复。
  *
  * 自动注入（AfterFX.exe -r）只允许一种强信号：
  *   状态文件属于当前 AE 进程（updatedAtMs >= StartTime - 余量）
- *   + 状态文件年龄 >= 135s（>= 2.25 个 60s 心跳周期）
+ *   + 状态文件年龄 >= 200s（从最后一次心跳起算；>= 3 个 60s 心跳周期 + 余量；最坏心跳相位 x=60s 时
+ *     首次 attempt 最早在 T_open + 200 + 4.5 - 60 = T_open + 144.5s，晚于实测 70–133s 的 4K 加载）
  *   + 窗口标题工程名与状态文件工程名不一致且标题在多次采样中稳定 >= 12s
- *   + 进程启动 >= 45s + 主窗 AE_CApplication_* 存在且可见、标题非空
- *   + Responding=true + 无 #32770（含隐藏）/主窗禁用模态态 + 单 AE 实例
- *   仅“心跳过期但标题一致”只记日志，绝不自动注入（覆盖主人在 AE 开着时关闭停靠面板的情况）。
+ *   + 主窗 AE_CApplication_* 存在且可见、标题非空 + Responding=true + 无 #32770（含隐藏）/主窗禁用模态态 + 单 AE 实例
+ *   （processMinUptimeMs=45s 启动保护保留为冗余防御：默认门槛下被“归属 + 200s 状态年龄”蕴含；
+ *     仅当外部覆盖注入阈值时才会实际生效。）
+ *   仅“心跳过期但标题一致”（或状态 unsaved:true）只记 [observe] title-match-log-only，绝不自动注入
+ *   （这是明确功能边界：同工程失联不会自动恢复，只有切到其他工程导致标题与状态文件不一致时才可能自愈）。
  *   残留旧状态文件（不属于当前进程）只记 [skip] stale-orphan，不注入。
+ *
+ * 运行模式：环境变量 AE_REVIVE_MODE=observe|active（非 PST_ 前缀，避免被测试模式判断误杀）。
+ *   默认 active；observe 时 watcher 只读探测并记 [observe] would-suspect / would-attempt，
+ *   不写 launcher、不 spawn（供真机观察用）。
  *
  * 恢复脚本已彻底去掉 $.evalFile/浮动面板兜底：无外部 API 只记 mode=no-external-api；不创建任何窗口。
  * 注入后通过 launcher 自己写的 %TEMP%\pst-ae-revive.log 中唯一 `[enter] tag=<tag>` 判断脚本是否真的进入 AE：
  *   - 25s 验证窗内没见到 enter 判 rejected，进入 60s 退避；每 episode 最多 2 次，避免弹窗风暴；
+ *   - 同一 PID 另有 10 分钟滚动预算最多 4 次 attempt（防止 title-changed 等重置绕过 episode 上限）；
+ *   - 日志 stat/写 launcher 失败（launcher-log-unavailable / write-failed）计数后退避，达上限 exhausted，不每 poll 重试；
  *   - 若观察到错误弹窗出现后又消失（主人点了确定），退避可缩短到弹窗消失后 12s 再试；
  *   - 状态文件推进 / 标题恢复一致并稳定 / PID 变化 / 标题工程名变化都会重置 episode，不会永久卡死。
  *
@@ -35,6 +46,7 @@ const { execFile, spawn } = require('child_process');
 const AE_IMAGE = 'afterfx.exe';
 const STATUS_RE = /^current_engineering_ae(?:\.[A-Za-z0-9_-]+)?\.json$/i;
 const LAUNCHER_LOG_NAME = 'pst-ae-revive.log';
+const REVIVE_MODE_ENV = 'AE_REVIVE_MODE';
 
 const DEFAULTS = {
   pollMs: 3500,
@@ -43,15 +55,19 @@ const DEFAULTS = {
   processCheckAfterMs: 75000,     // 状态文件超过该年龄才查询 AE 进程（健康 60s 心跳通常不达到）
   processPollMs: 20000,           // stale 评估期的进程/标题采样间隔
   observeProcessPollMs: 300000,   // 健康期仅用于 observe 日志的降频采样间隔（5 分钟）
-  injectMinStatusAgeMs: 135000,   // 动作门槛：>= 2.25 个 60s 心跳周期
+  injectMinStatusAgeMs: 200000,   // 动作门槛：从最后心跳起算，>= 3 个 60s 心跳周期 + 余量（最坏相位 x=60s：attempt 最早 T_open+144.5s）
   titleStableMs: 12000,           // 标题工程名需在多次 stale 采样中稳定 >= 12s
-  processMinUptimeMs: 45000,      // AE 启动保护：进程启动 >= 45s
+  processMinUptimeMs: 45000,      // AE 启动保护（默认 200s 门槛下被“归属+门槛”蕴含，属冗余防御）
   ownershipSkewMs: 3000,          // StartTime 与文件 updatedAtMs 的时钟余量
   verifyMs: 25000,                // 注入后等待 [enter] / 状态推进的验证窗
   rejectBackoffMs: 60000,         // 被拒（无 [enter]）后的长退避
   retryBackoffMs: 60000,          // 已进入但未恢复 / spawn 失败后的退避
   dialogDismissBackoffMs: 12000,  // 观察到错误弹窗出现又消失后，最短再试等待
-  maxAttemptsPerEpisode: 2,       // 每 episode 自动注入上限
+  maxAttemptsPerEpisode: 2,       // 每 episode 自动注入上限（另有同一 PID 滚动窗口预算）
+  maxAttemptsPerPidWindow: 4,     // 同一 PID 在滚动窗口内最多注入次数（防 title-changed 等重置绕过）
+  pidAttemptWindowMs: 600000,     // 同一 PID 滚动窗口：10 分钟
+  maxIoFailures: 2,               // launcher 日志 stat / 写 launcher 连续失败上限（达到后 exhausted，不每 poll 重试）
+  ioBackoffMs: 15000,             // 日志写失败后的首次退避（再失败即 exhausted）
   tasklistTimeoutMs: 4000,
   probeTimeoutMs: 12000,
   probeCacheMs: 5000,             // 探测结果缓存，避免每 3.5s 起 PowerShell
@@ -78,6 +94,23 @@ function shouldAutoStart(env) {
   const e = env || process.env;
   if (String(e.PST_AE_REVIVE_DISABLE || '').trim() === '1') return false;
   return !hasPstTestEnv(e);
+}
+
+/* 运行模式开关（非 PST_ 前缀，生产可用）：AE_REVIVE_MODE=observe|active；默认 active。 */
+function resolveReviveMode(env, override) {
+  let raw = override;
+  if (raw === undefined || raw === null || String(raw).trim() === '') {
+    const e = env || process.env;
+    raw = e ? e[REVIVE_MODE_ENV] : '';
+  }
+  return String(raw === undefined || raw === null ? '' : raw).trim().toLowerCase() === 'observe' ? 'observe' : 'active';
+}
+
+/* 进程列表返回值归一：兼容数组（测试注入）、{ok:true,procs}（默认实现）与失败对象/null。 */
+function normalizeProcListResult(raw) {
+  if (Array.isArray(raw)) return { ok: true, procs: raw };
+  if (raw && typeof raw === 'object' && raw.ok === true && Array.isArray(raw.procs)) return { ok: true, procs: raw.procs };
+  return { ok: false, error: String((raw && raw.error) || 'proc-list-not-ok') };
 }
 
 function parseCsvLine(line) {
@@ -115,7 +148,8 @@ function decodeOemBuffer(buffer, encoding) {
     if (buf[i] >= 0x80) { ascii = false; break; }
   }
   if (ascii) return buf.toString('ascii');
-  const enc = String(encoding || process.env.PST_AE_REVIVE_OEM_ENCODING || 'gbk').trim() || 'gbk';
+  // 生产编码覆写用非 PST_ 前缀（AE_REVIVE_OEM_ENCODING）；PST_ 旧名仅测试环境生效
+  const enc = String(encoding || process.env.AE_REVIVE_OEM_ENCODING || process.env.PST_AE_REVIVE_OEM_ENCODING || 'gbk').trim() || 'gbk';
   try {
     if (typeof TextDecoder === 'function') return new TextDecoder(enc).decode(buf);
   } catch (e) {}
@@ -470,24 +504,33 @@ const PROBE_PS = [
 /* 默认真实系统调用（测试会注入桩，不会走到这里）                       */
 /* ------------------------------------------------------------------ */
 
-function defaultListAeProcesses(timeoutMs) {
+/* 返回 {ok:true, procs:[...]}（确定无 AE 时 procs 为空数组）或 {ok:false, error}（tasklist 失败/超时）。
+ * 不再把失败吞成 []，避免 watcher 误判 no-ae 重置 episode / spawn 复查误报。 */
+function defaultListAeProcesses(timeoutMs, opts) {
+  const o = opts || {};
+  const execFileImpl = typeof o.execFileImpl === 'function' ? o.execFileImpl : execFile;
   return new Promise((resolve) => {
     try {
-      execFile('tasklist.exe', ['/V', '/FO', 'CSV', '/NH', '/FI', 'imagename eq AfterFX.exe'], {
+      execFileImpl('tasklist.exe', ['/V', '/FO', 'CSV', '/NH', '/FI', 'imagename eq AfterFX.exe'], {
         windowsHide: true,
         timeout: timeoutMs || DEFAULTS.tasklistTimeoutMs,
         maxBuffer: 1024 * 1024,
         encoding: 'buffer'
       }, (err, stdout) => {
         const buf = Buffer.isBuffer(stdout) ? stdout : (stdout ? Buffer.from(stdout) : Buffer.alloc(0));
-        if (err && !buf.length) { resolve([]); return; }
+        if (err) {
+          resolve({ ok: false, error: 'tasklist:' + String(err.code || err.signal || (err.killed ? 'killed' : '') || err.message || err) });
+          return;
+        }
         try {
           const text = decodeOemBuffer(buf);
-          resolve(parseTasklistV(text));
-        } catch (e) { resolve([]); }
+          resolve({ ok: true, procs: parseTasklistV(text) });
+        } catch (e) {
+          resolve({ ok: false, error: 'parse:' + String(e && e.message || e) });
+        }
       });
     } catch (e) {
-      resolve([]);
+      resolve({ ok: false, error: 'spawn:' + String(e && e.message || e) });
     }
   });
 }
@@ -526,9 +569,14 @@ function defaultSpawnAe(exePath, scriptPath, opts) {
     const finish = (r) => { if (done) return; done = true; resolve(r); };
     Promise.resolve()
       .then(() => listProcesses())
-      .catch(() => [])
-      .then((before) => {
-        const beforePids = new Set((Array.isArray(before) ? before : []).map(p => Number(p && p.pid)).filter(n => n > 0));
+      .catch((eBefore) => ({ ok: false, error: String(eBefore && eBefore.message || eBefore) }))
+      .then((beforeRaw) => {
+        const beforeRes = normalizeProcListResult(beforeRaw);
+        if (!beforeRes.ok) {
+          finish({ ok: false, error: 'list-failed', detail: beforeRes.error, phase: 'before-list' });
+          return;
+        }
+        const beforePids = new Set(beforeRes.procs.map(p => Number(p && p.pid)).filter(n => n > 0));
         let child;
         try {
           child = spawnImpl(exePath, ['-r', scriptPath], { windowsHide: true, stdio: 'ignore' });
@@ -541,8 +589,14 @@ function defaultSpawnAe(exePath, scriptPath, opts) {
           const postTimer = setTimeoutFn(() => {
             Promise.resolve()
               .then(() => listProcesses())
-              .then((after) => {
-                if (!Array.isArray(after)) { finish({ ok: false, error: 'postcheck-list-failed', phase: 'postcheck' }); return; }
+              .catch((eAfter) => ({ ok: false, error: String(eAfter && eAfter.message || eAfter) }))
+              .then((afterRaw) => {
+                const afterRes = normalizeProcListResult(afterRaw);
+                if (!afterRes.ok) {
+                  finish({ ok: false, error: 'postcheck-list-failed', detail: afterRes.error, phase: 'postcheck' });
+                  return;
+                }
+                const after = afterRes.procs;
                 const newPids = after.map(p => Number(p && p.pid)).filter(n => n > 0 && !beforePids.has(n));
                 if (newPids.length) { finish({ ok: false, error: 'new-ae-process', newPids, phase: 'postcheck' }); return; }
                 if (exited && exited.error) { finish({ ok: false, error: exited.error, phase: 'exit' }); return; }
@@ -611,11 +665,13 @@ function createAeReviveWatcher(opts) {
   const logPath = o.logPath !== undefined ? o.logPath : (userDataDir ? path.join(userDataDir, 'ae-revive.log') : '');
   const launcherPath = o.launcherPath || (userDataDir ? path.join(userDataDir, 'ae-revive-launch.jsx') : '');
   const launcherLogPath = o.launcherLogPath !== undefined ? o.launcherLogPath : path.join(os.tmpdir(), LAUNCHER_LOG_NAME);
+  const mode = resolveReviveMode(env, o.mode);   // 'active'（默认，真机自动恢复）| 'observe'（只记 would-*，不写 launcher/不 spawn）
   const logTail = [];
   const state = {
     timer: null,
     running: false,
     polling: false,
+    mode,
     episode: null,
     episodeSeq: 0,
     notedKeys: new Set(),
@@ -625,7 +681,8 @@ function createAeReviveWatcher(opts) {
     probeCache: null,       // { at, pid, result }
     procStart: null,        // { pid, startMs } 由 probe 学到的当前进程启动时间
     staleWatch: null,       // { pid, title, titleAep, since, lastSampleAt, samples }
-    dialogTrack: { pid: 0, key: '', seenAt: 0, dismissedAt: 0 }
+    dialogTrack: { pid: 0, key: '', seenAt: 0, dismissedAt: 0 },
+    pidAttempts: { pid: 0, times: [] }   // 同一 PID 滚动窗口内的实际注入时间（R2-P3-4 全局预算）
   };
 
   function appendLog(tag, text) {
@@ -813,18 +870,23 @@ function createAeReviveWatcher(opts) {
         }
       } else if (newestAge >= cfg.observeMs &&
         (!state.procCache || (nowMs - state.procCache.at) >= cfg.observeProcessPollMs)) {
-        let obsProcs = [];
-        try { obsProcs = await listProcsImpl(); } catch (eObs) { obsProcs = []; }
-        if (!Array.isArray(obsProcs)) obsProcs = [];
-        state.procCache = { at: nowMs, procs: obsProcs };
-        if (obsProcs.length === 1) {
-          const tAep = extractTitleAep(obsProcs[0].title);
-          const statusName = newest.unsaved ? '' : basenameWin(newest.docFilePath);
-          if (tAep && statusName && tAep.toLowerCase() !== statusName.toLowerCase()) {
-            noteOnce('observe:' + obsProcs[0].pid + ':' + newest.file + ':' + newest.effectiveAtMs + ':' + tAep,
-              'observe', 'pid=' + obsProcs[0].pid + ' titleMismatch=1 statusAgeMs=' + fmtAge(newestAge) +
-              ' statusFile=' + newest.file + ' titleAep=' + tAep + ' note=log-only-below-action-threshold');
+        let obsRaw = null;
+        try { obsRaw = await listProcsImpl(); } catch (eObs) { obsRaw = { ok: false, error: String(eObs && eObs.message || eObs) }; }
+        const obsRes = normalizeProcListResult(obsRaw);
+        if (obsRes.ok) {
+          const obsProcs = obsRes.procs;
+          state.procCache = { at: nowMs, procs: obsProcs };
+          if (obsProcs.length === 1) {
+            const tAep = extractTitleAep(obsProcs[0].title);
+            const statusName = newest.unsaved ? '' : basenameWin(newest.docFilePath);
+            if (tAep && statusName && tAep.toLowerCase() !== statusName.toLowerCase()) {
+              noteOnce('observe:' + obsProcs[0].pid + ':' + newest.file + ':' + newest.effectiveAtMs + ':' + tAep,
+                'observe', 'pid=' + obsProcs[0].pid + ' titleMismatch=1 statusAgeMs=' + fmtAge(newestAge) +
+                ' statusFile=' + newest.file + ' titleAep=' + tAep + ' note=log-only-below-action-threshold');
+            }
           }
+        } else {
+          noteOnce('observe-list-failed:' + newest.file, 'probe', 'proc-list-failed err=' + obsRes.error + ' note=observe-only-skip');
         }
       }
       return { action: 'healthy', statusAgeMs: fmtAge(newestAge), file: newest.file };
@@ -833,10 +895,16 @@ function createAeReviveWatcher(opts) {
     // ===== stale 评估区（状态文件年龄 >= 75s） =====
     let procs = [];
     if (!state.procCache || (nowMs - state.procCache.at) >= cfg.processPollMs) {
-      let fetched = [];
-      try { fetched = await listProcsImpl(); } catch (eProc) { fetched = []; }
-      if (!Array.isArray(fetched)) fetched = [];
-      procs = fetched;
+      let fetchedRaw = null;
+      try { fetchedRaw = await listProcsImpl(); } catch (eProc) { fetchedRaw = { ok: false, error: String(eProc && eProc.message || eProc) }; }
+      const fetchedRes = normalizeProcListResult(fetchedRaw);
+      if (!fetchedRes.ok) {
+        // R2-P3-2：取列表失败（超时/报错）≠ 确定无 AE；保持 episode/状态不重置、不当作 no-ae
+        noteOnce('proc-list-failed', 'probe', 'proc-list-failed err=' + fetchedRes.error + ' note=keep-state-no-reset');
+        state.lastResult = { action: 'list-failed', error: fetchedRes.error };
+        return state.lastResult;
+      }
+      procs = fetchedRes.procs;
       state.procCache = { at: nowMs, procs };
       updateStaleWatch(procs, nowMs, true);
     } else {
@@ -902,7 +970,12 @@ function createAeReviveWatcher(opts) {
         const curName = ownedNow.unsaved ? '' : basenameWin(ownedNow.docFilePath);
         const curMismatch = !!(procTitleAep && curName &&
           procTitleAep.toLowerCase() !== curName.toLowerCase());
-        if (procTitleAep !== ep.titleAep) {
+        if (ep.statusName && curName && ep.statusName.toLowerCase() !== curName.toLowerCase()) {
+          // 状态工程名（basename）变化：只有真正换工程才重置（实例文件→同工程镜像回落不在此列）
+          resetEpisode('status-project-changed old=' + ep.statusName + ' new=' + curName +
+            ' statusFile=' + ownedNow.file, nowMs);
+          ep = null;
+        } else if (procTitleAep !== ep.titleAep) {
           if (!curMismatch && procTitleAep) {
             // 标题切回状态文件工程：等采样稳定（>= titleStableMs 且多次采样）后判定恢复
             if (ep.titleMatchAep !== procTitleAep) {
@@ -936,6 +1009,10 @@ function createAeReviveWatcher(opts) {
 
     // gave-up 后不再反复拉起 PowerShell 探测；仅保留轻量的状态/标题/PID 重置检查
     if (ep && ep.phase === 'exhausted') {
+      if (ep.observeOnly || ep.giveUpReason === 'observe-only') {
+        state.lastResult = { action: 'would-attempt', reason: 'observe-only', episode: ep.id, observeOnly: true };
+        return state.lastResult;
+      }
       state.lastResult = { action: 'gave-up', reason: ep.giveUpReason || 'exhausted', attempts: ep.attempts };
       return state.lastResult;
     }
@@ -1105,11 +1182,34 @@ function createAeReviveWatcher(opts) {
       return state.lastResult;
     }
 
-    // ===== 创建 / 匹配 episode =====
-    if (ep && (ep.pid !== proc.pid || ep.titleAep !== titleAep || ep.statusFile !== ownedEntry.file ||
-      ep.statusName !== curStatusName || ep.startMs !== startMs)) {
-      resetEpisode('episode-key-changed', nowMs);
+    // ===== 创建 / 匹配 episode（身份 = pid/startMs/titleAep/状态工程名；不含 statusFile 字面值） =====
+    // R2-P2-1：桌面端 180s TTL 删除实例状态文件后落回同工程旧固定名镜像（effectiveAtMs <= baseline），
+    // 只切换状态文件引用与 name，不重置 attempts/退避/phase；只有状态真正推进（上方已 resolved）或工程/标题/PID 变化才重置。
+    if (ep && ep.startMs !== startMs) {
+      resetEpisode('start-ms-changed old=' + ep.startMs + ' new=' + startMs, nowMs);
       ep = null;
+    }
+    if (ep && ep.titleAep !== titleAep) {
+      resetEpisode('title-changed old=' + (ep.titleAep || '-') + ' new=' + (titleAep || '-'), nowMs);
+      ep = null;
+    }
+    if (ep && ep.statusName && curStatusName && ep.statusName.toLowerCase() !== curStatusName.toLowerCase()) {
+      resetEpisode('status-project-changed old=' + ep.statusName + ' new=' + curStatusName +
+        ' statusFile=' + ownedEntry.file, nowMs);
+      ep = null;
+    }
+    if (ep && ownedEntry.file !== ep.statusFile) {
+      const prevFile = ep.statusFile;
+      if (ownedEntry.effectiveAtMs > ep.baselineEffectiveAtMs) {
+        return resolveEpisode(ep, 'status-advanced', nowMs,
+          'statusAgeMs=' + fmtAge(ownedAge) + ' file=' + ownedEntry.file);
+      }
+      ep.statusFile = ownedEntry.file;
+      ep.statusName = curStatusName;
+      noteOnce('status-file-switched:' + ep.id + ':' + prevFile + '->' + ownedEntry.file, 'episode',
+        'status-file-switched episode=' + ep.id + ' from=' + prevFile + ' to=' + ownedEntry.file +
+        ' effectiveAtMs=' + ownedEntry.effectiveAtMs + ' baseline=' + ep.baselineEffectiveAtMs +
+        ' attempts=' + ep.attempts + ' phase=' + ep.phase + ' note=same-project-keep-episode');
     }
     if (!ep) {
       ep = {
@@ -1125,6 +1225,8 @@ function createAeReviveWatcher(opts) {
         suspectSince: nowMs,
         attempts: 0,
         lastAttemptAt: 0,
+        ioFailures: 0,
+        observeOnly: mode === 'observe',
         phase: 'confirm',
         retryAt: 0,
         attemptTag: '',
@@ -1138,6 +1240,14 @@ function createAeReviveWatcher(opts) {
         giveUpReason: ''
       };
       state.episode = ep;
+      if (mode === 'observe') {
+        appendLog('observe', 'would-suspect pid=' + proc.pid + ' episode=' + ep.id + ' titleMismatch=1 statusAgeMs=' + fmtAge(ownedAge) +
+          ' statusFile=' + ownedEntry.file + ' titleAep=' + titleAep + ' startAgeMs=' + fmtAge(nowMs - startMs) +
+          ' titleStableMs=' + fmtAge(nowMs - state.staleWatch.since) + ' samples=' + state.staleWatch.samples +
+          ' attempts=0 launcherWouldBe=' + launcherPath + ' note=observe-mode-no-injection');
+        state.lastResult = { action: 'would-suspect', episode: ep.id, observeOnly: true };
+        return state.lastResult;
+      }
       appendLog('suspect', 'pid=' + proc.pid + ' episode=' + ep.id + ' titleMismatch=1 statusAgeMs=' + fmtAge(ownedAge) +
         ' statusFile=' + ownedEntry.file + ' titleAep=' + titleAep + ' startAgeMs=' + fmtAge(nowMs - startMs) +
         ' titleStableMs=' + fmtAge(nowMs - state.staleWatch.since) + ' samples=' + state.staleWatch.samples +
@@ -1190,6 +1300,17 @@ function createAeReviveWatcher(opts) {
       }
       if (pInfo.responding !== true) {
         state.lastResult = { action: 'not-responding' };
+        return state.lastResult;
+      }
+      if (mode === 'observe' || ep.observeOnly) {
+        // R2-P2-3：observe 模式只记 would-attempt，不写 launcher、不 spawn
+        ep.observeOnly = true;
+        ep.phase = 'exhausted';
+        ep.giveUpReason = 'observe-only';
+        appendLog('observe', 'would-attempt no=1 pid=' + proc.pid + ' episode=' + ep.id +
+          ' titleMismatch=1 statusAgeMs=' + fmtAge(ownedAge) + ' statusFile=' + ownedEntry.file +
+          ' titleAep=' + titleAep + ' launcherWouldBe=' + launcherPath + ' note=observe-mode-no-launcher-no-spawn');
+        state.lastResult = { action: 'would-attempt', episode: ep.id, observeOnly: true };
         return state.lastResult;
       }
       return await performAttempt(ep, {
@@ -1262,6 +1383,36 @@ function createAeReviveWatcher(opts) {
     return { action: 'observe', reason: 'unknown-phase-' + String(ep.phase || '') };
   }
 
+  /* 同一 PID 滚动窗口预算（R2-P3-4）：返回窗口内仍在有效期的注入时间列表。 */
+  function prunePidAttemptTimes(pid, nowMs) {
+    if (!state.pidAttempts || state.pidAttempts.pid !== pid) state.pidAttempts = { pid, times: [] };
+    const cutoff = nowMs - cfg.pidAttemptWindowMs;
+    state.pidAttempts.times = state.pidAttempts.times.filter(t => t > cutoff);
+    return state.pidAttempts.times;
+  }
+
+  /* launcher 日志 stat / 写 launcher 失败（R2-P3-5）：计数 + 退避，达到 maxIoFailures 后 exhausted，不每 poll 重试。 */
+  function handleAttemptIoFailure(ep, nowMs, kind, detailText) {
+    ep.ioFailures = (Number(ep.ioFailures) || 0) + 1;
+    const maxIo = Math.max(1, Number(cfg.maxIoFailures) || 1);
+    const exhausted = ep.ioFailures >= maxIo;
+    const backoff = Math.max(1000, Number(cfg.ioBackoffMs) || 15000) * Math.pow(2, ep.ioFailures - 1);
+    appendLog('skip', String(detailText || kind) + ' ioFailures=' + ep.ioFailures +
+      (exhausted ? ' note=fail-closed; exhausted-after-max-io-failures' : ' backoffMs=' + backoff + ' note=fail-closed-backoff'));
+    if (exhausted) {
+      ep.phase = 'exhausted';
+      ep.giveUpReason = kind;
+      appendLog('gave-up', 'reason=' + kind + ' pid=' + ep.pid + ' attempts=' + ep.attempts +
+        ' ioFailures=' + ep.ioFailures + ' note=reached-max-io-failures; episode-resets-on-status-advance/title-restored/pid-or-project-change');
+      state.lastResult = { action: 'gave-up', reason: kind, attempts: ep.attempts };
+      return state.lastResult;
+    }
+    ep.phase = 'backoff';
+    ep.retryAt = nowMs + backoff;
+    state.lastResult = { action: kind, ioFailures: ep.ioFailures, backoffMs: backoff };
+    return state.lastResult;
+  }
+
   async function performAttempt(ep, ctx) {
     const nowMs = ctx.nowMs;
     const proc = ctx.proc;
@@ -1270,25 +1421,43 @@ function createAeReviveWatcher(opts) {
     const exePath = String(ctx.exePath || (pInfo && pInfo.path) || '');
     const attemptNo = ep.attempts + 1;
     const tag = 'p' + proc.pid + '-e' + ep.id + '-a' + attemptNo + '-' + nowMs.toString(36);
-    const ls = launcherLogSize();
-    if (!ls.ok) {
-      appendLog('skip', 'launcher-log-unavailable path=' + (launcherLogPath || '-') + ' err=' + ls.error + ' note=fail-closed');
-      state.lastResult = { action: 'log-unavailable' };
+    if (ep.observeOnly || mode === 'observe') {
+      ep.observeOnly = true;
+      ep.phase = 'exhausted';
+      ep.giveUpReason = 'observe-only';
+      appendLog('observe', 'would-attempt no=' + attemptNo + ' pid=' + proc.pid + ' episode=' + ep.id +
+        ' titleMismatch=1 statusAgeMs=' + fmtAge(ctx.ownedAge) + ' statusFile=' + ownedEntry.file +
+        ' launcherWouldBe=' + launcherPath + ' note=observe-mode-no-launcher-no-spawn');
+      state.lastResult = { action: 'would-attempt', episode: ep.id, observeOnly: true };
       return state.lastResult;
     }
-    if (!launcherPath) {
-      noteOnce('no-launcher-path', 'skip', 'launcherPath-empty');
-      state.lastResult = { action: 'no-launcher-path' };
+    const recentTimes = prunePidAttemptTimes(proc.pid, nowMs);
+    if (recentTimes.length >= cfg.maxAttemptsPerPidWindow) {
+      ep.phase = 'exhausted';
+      ep.giveUpReason = 'pid-attempt-budget';
+      appendLog('skip', 'pid-attempt-budget pid=' + proc.pid + ' recent=' + recentTimes.length +
+        ' windowMs=' + cfg.pidAttemptWindowMs + ' max=' + cfg.maxAttemptsPerPidWindow +
+        ' note=no-more-injections-in-window');
+      appendLog('gave-up', 'reason=pid-attempt-budget pid=' + proc.pid + ' attempts=' + ep.attempts +
+        ' recent=' + recentTimes.length + ' note=reached-pid-window-budget');
+      state.lastResult = { action: 'gave-up', reason: 'pid-attempt-budget', attempts: ep.attempts };
       return state.lastResult;
+    }
+    const ls = launcherLogSize();
+    if (!ls.ok) {
+      return handleAttemptIoFailure(ep, nowMs, 'log-unavailable',
+        'launcher-log-unavailable path=' + (launcherLogPath || '-') + ' err=' + ls.error);
+    }
+    if (!launcherPath) {
+      return handleAttemptIoFailure(ep, nowMs, 'no-launcher-path', 'launcherPath-empty');
     }
     const script = buildReviveScript({ tag });
     try {
       fsImpl.mkdirSync(path.dirname(launcherPath), { recursive: true });
       fsImpl.writeFileSync(launcherPath, '\ufeff' + script, 'utf8');
     } catch (eWrite) {
-      appendLog('err', 'write-launcher-err=' + String(eWrite && eWrite.message || eWrite));
-      state.lastResult = { action: 'write-failed' };
-      return state.lastResult;
+      return handleAttemptIoFailure(ep, nowMs, 'write-failed',
+        'write-launcher-err=' + String(eWrite && eWrite.message || eWrite));
     }
     ep.attempts = attemptNo;
     ep.lastAttemptAt = nowMs;
@@ -1299,11 +1468,13 @@ function createAeReviveWatcher(opts) {
     ep.spawnFailed = false;
     ep.dialogSeenAfterAttempt = false;
     ep.dialogDismissedAt = 0;
+    ep.ioFailures = 0;
     ep.phase = 'awaiting';
     ep.retryAt = 0;
     ep.baselineEffectiveAtMs = ownedEntry.effectiveAtMs;
     ep.baselineUpdatedAtMs = ownedEntry.updatedAtMs;
     ep.baselineMtimeMs = ownedEntry.mtimeMs;
+    state.pidAttempts.times.push(nowMs);
     clearNote();
     appendLog('probe', 'ok pid=' + proc.pid + ' responding=1 windows=' + (ctx.windowCount || 0) +
       ' dialogs=0 title="' + String(pInfo.title || '').slice(0, 80) + '"');
@@ -1335,12 +1506,13 @@ function createAeReviveWatcher(opts) {
     if (state.running) return;
     if (!statusDir) { appendLog('skip', 'statusDir-empty'); return; }
     state.running = true;
-    appendLog('start', 'statusDir=' + statusDir + ' pollMs=' + cfg.pollMs +
+    appendLog('start', 'statusDir=' + statusDir + ' mode=' + mode + ' pollMs=' + cfg.pollMs +
       ' observeMs=' + cfg.observeMs + ' processCheckAfterMs=' + cfg.processCheckAfterMs +
       ' processPollMs=' + cfg.processPollMs + ' injectMinStatusAgeMs=' + cfg.injectMinStatusAgeMs +
       ' titleStableMs=' + cfg.titleStableMs + ' processMinUptimeMs=' + cfg.processMinUptimeMs +
       ' verifyMs=' + cfg.verifyMs + ' rejectBackoffMs=' + cfg.rejectBackoffMs +
-      ' maxAttempts=' + cfg.maxAttemptsPerEpisode);
+      ' maxAttempts=' + cfg.maxAttemptsPerEpisode + ' maxAttemptsPerPidWindow=' + cfg.maxAttemptsPerPidWindow +
+      ' pidAttemptWindowMs=' + cfg.pidAttemptWindowMs + ' maxIoFailures=' + cfg.maxIoFailures + ' ioBackoffMs=' + cfg.ioBackoffMs);
     state.timer = setIntervalFn(() => {
       if (!state.running) return;
       pollOnce().catch(() => {});
@@ -1364,6 +1536,7 @@ function createAeReviveWatcher(opts) {
     pollOnce,
     getState: () => ({
       running: state.running,
+      mode,
       polls: state.polls,
       episode: state.episode ? Object.assign({}, state.episode) : null,
       lastResult: state.lastResult,
@@ -1373,7 +1546,8 @@ function createAeReviveWatcher(opts) {
       launcherPath,
       launcherLogPath,
       staleWatch: state.staleWatch ? Object.assign({}, state.staleWatch) : null,
-      procStart: state.procStart ? Object.assign({}, state.procStart) : null
+      procStart: state.procStart ? Object.assign({}, state.procStart) : null,
+      pidAttempts: state.pidAttempts ? { pid: state.pidAttempts.pid, times: (state.pidAttempts.times || []).slice() } : null
     }),
     getLogTail: () => logTail.slice(),
     _config: cfg
@@ -1383,8 +1557,11 @@ function createAeReviveWatcher(opts) {
 module.exports = {
   DEFAULTS,
   PROBE_PS,
+  REVIVE_MODE_ENV,
   shouldAutoStart,
   hasPstTestEnv,
+  resolveReviveMode,
+  normalizeProcListResult,
   parseCsvLine,
   decodeOemBuffer,
   parseTasklistV,

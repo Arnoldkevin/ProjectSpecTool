@@ -1,14 +1,18 @@
 #!/usr/bin/env node
 /*
- * RC45（复核后修订）unit/stub tests for app/ae-revive.js + generated AE revive launcher.
+ * RC45（第 2 轮复核后修订）unit/stub tests for app/ae-revive.js + generated AE revive launcher.
  *
  * - Pure Node: no Electron, no real AfterFX.exe launch, no real tasklist/powershell invocation,
  *   no real %APPDATA% / AE plugin dir / real project changes. All files live under a temp dir.
  * - Covers: GBK/OEM decoding with captured real tasklist bytes, extractTitleAep forms,
  *   probe normalize/fail-closed, main/dialog window criteria, status ownership (process StartTime),
- *   thresholds/loading window/title stability, residual status file, startup guards,
+ *   thresholds/loading timing (200s, worst heartbeat phase), title stability, residual status file,
+ *   startup guards, TTL cleanup/mirror fallback without episode reset (R2-P2-1),
  *   modal dialog block + dismissed early retry, rejected backoff/retry/max attempts/gave-up,
- *   late [enter], episode resets, multi-AE, launcher no-API/no-evalFile/visible/rotation,
+ *   late [enter], episode resets, same-PID rolling attempt budget (R2-P3-4), multi-AE,
+ *   AE_REVIVE_MODE=observe would-suspect/would-attempt (R2-P2-3), process-list failure vs no-ae
+ *   and defaultListAeProcesses/defaultSpawnAe list-failure handling (R2-P3-2), IO failure
+ *   backoff/exhaustion (R2-P3-5), launcher no-API/no-evalFile/visible/rotation,
  *   defaultSpawnAe wait-exit + post-check, launcher log failure fail-closed.
  *
  * Run: node app/scripts/run-ae-revive-unit.js
@@ -65,6 +69,23 @@ const CN_STATUS_DIR = 'D:\\Project\\2026\\玄策电力\\03_AE合成工程\\01_�
     gbkProcs[0].title.indexOf('玄策电力') !== -1 &&
     aeRevive.extractTitleAep(gbkProcs[0].title) === CN_TITLE_AEP,
     'parseTasklistV + extractTitleAep 从真实 GBK 标题取到正确中文工程名', gbkProcs);
+
+  // R2-P3-10 / 编码覆写：生产用非 PST_ 前缀 AE_REVIVE_OEM_ENCODING（PST_ 旧名在真实环境会被当测试模式禁用）
+  {
+    const oldEnc = process.env.AE_REVIVE_OEM_ENCODING;
+    let overrideWorked = false;
+    let restoredWorked = false;
+    try {
+      process.env.AE_REVIVE_OEM_ENCODING = 'utf-8';
+      const viaOverride = aeRevive.decodeOemBuffer(gbkBuf);
+      overrideWorked = viaOverride.indexOf('玄策电力') === -1 && viaOverride.indexOf('\uFFFD') !== -1;
+      delete process.env.AE_REVIVE_OEM_ENCODING;
+      restoredWorked = aeRevive.decodeOemBuffer(gbkBuf).indexOf('玄策电力') !== -1;
+    } finally {
+      if (oldEnc === undefined) delete process.env.AE_REVIVE_OEM_ENCODING; else process.env.AE_REVIVE_OEM_ENCODING = oldEnc;
+    }
+    check(overrideWorked && restoredWorked, 'AE_REVIVE_OEM_ENCODING（非 PST_）可覆盖 OEM 解码；默认仍按 GBK 解码');
+  }
 
   // P3-1：extractTitleAep 多形态
   const titleCases = [
@@ -146,10 +167,10 @@ const CN_STATUS_DIR = 'D:\\Project\\2026\\玄策电力\\03_AE合成工程\\01_�
     script.indexOf('new Window') === -1 && script.indexOf('panelPath') === -1,
     'buildReviveScript 生成纯 ASCII ES3 脚本，彻底无 evalFile/浮动面板/legacy-fresh-skip', syntaxOk);
 
-  // DEFAULTS 阈值契约（P2-2/P2-3/P3）
+  // DEFAULTS 阈值契约（第二轮复核：200s 门槛 / PID 滚动预算 / IO 失败上限）
   const D = aeRevive.DEFAULTS;
   check(D.detectMissMs === undefined &&
-    D.injectMinStatusAgeMs >= 130000 && D.injectMinStatusAgeMs <= 150000 &&
+    D.injectMinStatusAgeMs === 200000 &&
     D.processMinUptimeMs >= 30000 && D.processMinUptimeMs <= 60000 &&
     D.titleStableMs >= 10000 && D.titleStableMs <= 15000 &&
     D.verifyMs >= 20000 && D.verifyMs <= 30000 &&
@@ -157,20 +178,75 @@ const CN_STATUS_DIR = 'D:\\Project\\2026\\玄策电力\\03_AE合成工程\\01_�
     D.retryBackoffMs >= 45000 && D.retryBackoffMs <= 90000 &&
     D.dialogDismissBackoffMs >= 8000 && D.dialogDismissBackoffMs <= 20000 &&
     D.maxAttemptsPerEpisode >= 2 && D.maxAttemptsPerEpisode <= 3 &&
+    D.maxAttemptsPerPidWindow === 4 && D.pidAttemptWindowMs === 600000 &&
+    D.maxIoFailures === 2 && D.ioBackoffMs >= 5000 && D.ioBackoffMs <= 30000 &&
     D.observeMs === 15000 && D.processCheckAfterMs >= 60000 && D.processPollMs >= 20000 &&
     D.observeProcessPollMs >= 300000 && D.spawnExitTimeoutMs >= 4000 && D.spawnPostCheckMs >= 1000 &&
     D.logMaxBytes >= 1024,
-    'DEFAULTS 阈值契约：状态年龄135s/启动45s/标题稳定12s/验证25s/退避60s/弹窗消失12s/最多2次/降频采样', {
-      injectMinStatusAgeMs: D.injectMinStatusAgeMs, processMinUptimeMs: D.processMinUptimeMs, titleStableMs: D.titleStableMs,
+    'DEFAULTS 阈值契约：状态年龄200s/标题稳定12s/验证25s/退避60s/弹窗消失12s/每episode最多2次/PID预算4次10分钟/IO失败2次', {
+      injectMinStatusAgeMs: D.injectMinStatusAgeMs, titleStableMs: D.titleStableMs,
       verifyMs: D.verifyMs, rejectBackoffMs: D.rejectBackoffMs, maxAttemptsPerEpisode: D.maxAttemptsPerEpisode,
-      processCheckAfterMs: D.processCheckAfterMs, processPollMs: D.processPollMs, observeProcessPollMs: D.observeProcessPollMs
+      maxAttemptsPerPidWindow: D.maxAttemptsPerPidWindow, pidAttemptWindowMs: D.pidAttemptWindowMs,
+      maxIoFailures: D.maxIoFailures, ioBackoffMs: D.ioBackoffMs
     });
+
+  // 200s 门槛最坏心跳相位推导（R2-P2-2）：x = T_open - T0 ∈ [0, 60s]；加载 L=133s
+  // attempt 最早 = T0 + injectMin + confirmMs + poll 余量(≤0.5s) => T_open + (injectMin + confirmMs + 500) - 60000
+  const worstAttemptOffsetMs = D.injectMinStatusAgeMs + D.confirmMs + 500 - 60000;
+  check(worstAttemptOffsetMs === 144500 && worstAttemptOffsetMs > 133000 && worstAttemptOffsetMs > 140000,
+    '200s 门槛在最坏心跳相位 x=60s 下最早 attempt 偏移 T_open+144.5s > 133s(且 >140s) 加载期', { worstAttemptOffsetMs });
 
   // shouldAutoStart / hasPstTestEnv
   check(aeRevive.shouldAutoStart({ PATH: 'x' }) === true, 'shouldAutoStart 正常环境启用');
   check(aeRevive.shouldAutoStart({ PST_USER_DATA: 'C:\\tmp' }) === false, 'shouldAutoStart 任意 PST_* 环境变量禁用');
   check(aeRevive.shouldAutoStart({ PST_AE_REVIVE_DISABLE: '1' }) === false, 'shouldAutoStart 显式禁用');
   check(aeRevive.hasPstTestEnv({ PATH: 'x' }) === false && aeRevive.hasPstTestEnv({ PST_X: '' }) === true, 'hasPstTestEnv 仅检测 PST_* 变量');
+
+  // R2-P2-3 运行模式开关（非 PST_ 前缀；默认 active；observe 只记 would-*）
+  check(aeRevive.REVIVE_MODE_ENV === 'AE_REVIVE_MODE' &&
+    aeRevive.resolveReviveMode({ PATH: 'x' }) === 'active' &&
+    aeRevive.resolveReviveMode({ AE_REVIVE_MODE: 'observe' }) === 'observe' &&
+    aeRevive.resolveReviveMode({ AE_REVIVE_MODE: ' OBSERVE ' }) === 'observe' &&
+    aeRevive.resolveReviveMode({ AE_REVIVE_MODE: 'active' }) === 'active' &&
+    aeRevive.resolveReviveMode({ AE_REVIVE_MODE: 'bogus' }) === 'active' &&
+    aeRevive.resolveReviveMode({ AE_REVIVE_MODE: 'observe' }, 'active') === 'active' &&
+    aeRevive.shouldAutoStart({ AE_REVIVE_MODE: 'observe' }) === true,
+    'R2-P2-3 AE_REVIVE_MODE=observe|active 开关：默认 active、非 PST_ 前缀不被测试门控误杀');
+
+  // R2-P3-2 进程列表结果归一
+  check(aeRevive.normalizeProcListResult([{ pid: 1 }]).ok === true && aeRevive.normalizeProcListResult([{ pid: 1 }]).procs.length === 1 &&
+    aeRevive.normalizeProcListResult({ ok: true, procs: [] }).ok === true && aeRevive.normalizeProcListResult({ ok: true, procs: [] }).procs.length === 0 &&
+    aeRevive.normalizeProcListResult(null).ok === false && aeRevive.normalizeProcListResult(undefined).ok === false &&
+    aeRevive.normalizeProcListResult({ ok: false, error: 'tasklist:timeout' }).ok === false &&
+    aeRevive.normalizeProcListResult({ ok: false, error: 'tasklist:timeout' }).error === 'tasklist:timeout' &&
+    aeRevive.normalizeProcListResult({ foo: 1 }).ok === false,
+    'R2-P3-2 normalizeProcListResult 区分确定无进程({ok:true,procs:[]})与失败(null/ok:false)');
+}
+
+/* 2b) defaultListAeProcesses 失败/超时不再吞成 []（R2-P3-2；注入假 execFile，不调用真实 tasklist） */
+async function testDefaultListAeProcesses() {
+  const fakeRun = (behavior) => new Promise((resolve) => {
+    const execFileImpl = (file, args, opts2, cb) => { behavior(file, args, opts2, cb); };
+    aeRevive.defaultListAeProcesses(1234, { execFileImpl }).then(resolve);
+  });
+  const gbkBuf = Buffer.from(REAL_TASKLIST_GBK_B64, 'base64');
+  const rTimeout = await fakeRun((file, args, opts2, cb) => cb(Object.assign(new Error('timeout'), { killed: true, signal: 'SIGTERM' }), Buffer.alloc(0)));
+  const rErr = await fakeRun((file, args, opts2, cb) => cb(Object.assign(new Error('spawn failed'), { code: 'ENOENT' }), Buffer.alloc(0)));
+  const rEmpty = await fakeRun((file, args, opts2, cb) => cb(null, Buffer.from('信息: 没有运行的任务匹配指定标准。\r\n', 'utf8')));
+  let captured = null;
+  const rOk = await fakeRun((file, args, opts2, cb) => { captured = { file, args, opts2 }; cb(null, gbkBuf); });
+  const rThrow = await new Promise((resolve) => {
+    aeRevive.defaultListAeProcesses(1234, { execFileImpl: () => { throw new Error('sync boom'); } }).then(resolve);
+  });
+  check(rTimeout.ok === false && /^tasklist:/.test(rTimeout.error) && rErr.ok === false && /^tasklist:/.test(rErr.error) &&
+    rThrow.ok === false && /^spawn:/.test(rThrow.error) &&
+    rEmpty.ok === true && Array.isArray(rEmpty.procs) && rEmpty.procs.length === 0 &&
+    rOk.ok === true && rOk.procs.length === 1 && rOk.procs[0].pid === 3444 &&
+    captured.file === 'tasklist.exe' && captured.opts2.encoding === 'buffer' && captured.opts2.windowsHide === true &&
+    captured.opts2.timeout === 1234 && captured.args.indexOf('/V') !== -1 && captured.args.indexOf('CSV') !== -1,
+    'R2-P3-2 defaultListAeProcesses：超时/错误/同步抛错返回 ok:false，确定无进程返回 ok:true+procs=[]，GBK 原始字节正常解码', {
+      rTimeout, rErr, rThrow, rEmpty, rOkCount: rOk.ok ? rOk.procs.length : -1
+    });
 }
 
 /* ============================================================================
@@ -431,7 +507,13 @@ function runDefaultSpawnCase(cfg) {
   const clearTimeoutFn = (t) => { if (t) t.cleared = true; };
   let listCalls = 0;
   const calls = [];
-  const listProcesses = () => { listCalls++; return Promise.resolve(listCalls === 1 ? (cfg.before || []) : (cfg.after || [])); };
+  const listProcesses = () => {
+    listCalls++;
+    if (listCalls === 1 && cfg.beforeThrow) return Promise.reject(new Error(cfg.beforeThrow));
+    if (listCalls === 2 && cfg.afterThrow) return Promise.reject(new Error(cfg.afterThrow));
+    const val = listCalls === 1 ? (cfg.before === undefined ? [] : cfg.before) : (cfg.after === undefined ? [] : cfg.after);
+    return Promise.resolve(val);
+  };
   let child = null;
   const spawnImpl = cfg.spawnImpl || function (exe, args, options) {
     calls.push({ exe, args, options });
@@ -519,6 +601,45 @@ async function testDefaultSpawnAe() {
     c.runNextTimer(1500);
     const r = await c.p;
     check(r.ok === false && String(r.error || '').indexOf('ENOENT') !== -1, 'defaultSpawnAe 子进程 error 事件返回失败', r);
+  }
+  // R2-P3-2: before-list failure ({ok:false}) / reject -> fail closed, no spawn, not treated as empty list
+  {
+    const c = runDefaultSpawnCase({ before: { ok: false, error: 'tasklist:SIGTERM' }, after: [] });
+    await tick();
+    const r = await c.p;
+    check(r.ok === false && r.error === 'list-failed' && r.phase === 'before-list' &&
+      String(r.detail || '').indexOf('tasklist:SIGTERM') !== -1 && c.calls.length === 0 && c.listCalls() === 1,
+      'R2-P3-2 defaultSpawnAe before-list 返回 ok:false 时 fail-closed list-failed 且不 spawn', { r, calls: c.calls.length, listCalls: c.listCalls() });
+  }
+  {
+    const c = runDefaultSpawnCase({ beforeThrow: 'tasklist boom', after: [] });
+    await tick();
+    const r = await c.p;
+    check(r.ok === false && r.error === 'list-failed' && r.phase === 'before-list' &&
+      String(r.detail || '').indexOf('tasklist boom') !== -1 && c.calls.length === 0,
+      'R2-P3-2 defaultSpawnAe before-list reject 时 fail-closed list-failed 且不 spawn', r);
+  }
+  // R2-P3-2: after-list failure -> postcheck-list-failed (not new-ae-process)
+  {
+    const c = runDefaultSpawnCase({ before: { ok: true, procs: [{ pid: 100 }] }, after: { ok: false, error: 'tasklist:timeout' } });
+    await tick();
+    c.getChild().emit('exit', 0, null);
+    await tick();
+    c.runNextTimer(1500);
+    const r = await c.p;
+    check(r.ok === false && r.error === 'postcheck-list-failed' && r.phase === 'postcheck' &&
+      String(r.detail || '').indexOf('tasklist:timeout') !== -1,
+      'R2-P3-2 defaultSpawnAe 复查列表失败返回 postcheck-list-failed（不误报 new-ae-process）', r);
+  }
+  // object form {ok:true, procs} from defaultListAeProcesses works end-to-end
+  {
+    const c = runDefaultSpawnCase({ before: { ok: true, procs: [{ pid: 100 }] }, after: { ok: true, procs: [{ pid: 100 }] } });
+    await tick();
+    c.getChild().emit('exit', 0, null);
+    await tick();
+    c.runNextTimer(1500);
+    const r = await c.p;
+    check(r.ok === true && r.code === 0, 'defaultSpawnAe 兼容默认实现 {ok:true,procs} 对象返回（before/after 正常）', r);
   }
 }
 
@@ -624,14 +745,18 @@ function makeWatcherEnv(name, opts) {
   }
 
   let probeCalls = 0;
+  const listFnRef = { fn: null };
   const watcher = aeRevive.createAeReviveWatcher({
     statusDir,
     userDataDir,
     launcherLogPath,
+    env: o.env,
+    mode: o.mode,
     now: () => clock.t,
     fs: o.fs || fs,
     listAeProcesses: () => {
       procsRef.calls += 1;
+      if (listFnRef.fn) return Promise.resolve().then(() => listFnRef.fn());
       return Promise.resolve(procsRef.list.map(p => ({ pid: p.pid, title: p.title })));
     },
     probeAe: () => {
@@ -664,6 +789,15 @@ function makeWatcherEnv(name, opts) {
     spawnCalls, spawnRef, logs, launcherStats, aeState, watcher,
     titleA, titleB, titleC, pathA, pathB, pathC,
     writeStatus,
+    writeMirror(obj) {
+      const data = Object.assign({
+        host: 'ae', filePath: pathA, unsaved: false, instanceId: 'inst1', updatedAtMs: clock.t
+      }, obj || {});
+      writeFile(path.join(statusDir, 'current_engineering_ae.json'), JSON.stringify(data));
+    },
+    removeInstance() { try { fs.unlinkSync(statusFile); } catch (eRm) {} },
+    setListFn(fn) { listFnRef.fn = fn; },
+    clearListFn() { listFnRef.fn = null; },
     poll: () => watcher.pollOnce(),
     log: () => watcher.getLogTail().join('\n'),
     getProbeCalls: () => probeCalls,
@@ -678,7 +812,7 @@ function makeWatcherEnv(name, opts) {
 
 async function reachSuspect(e, opts) {
   const o = opts || {};
-  const age = o.statusAgeMs === undefined ? 150000 : o.statusAgeMs;
+  const age = o.statusAgeMs === undefined ? 210000 : o.statusAgeMs;
   e.writeStatus({ updatedAtMs: e.clock.t - age, filePath: o.statusPath || e.pathA });
   const r1 = await e.poll(); // first stale sample: title not stable yet
   e.clock.t += 20000;
@@ -688,6 +822,7 @@ async function reachSuspect(e, opts) {
 
 (async () => {
   try {
+    await testDefaultListAeProcesses();
     await testDefaultSpawnAe();
 
     // 5.1 healthy / Chinese title / threshold observation
@@ -727,20 +862,24 @@ async function reachSuspect(e, opts) {
         'watcher observe 后不立即升级/不注入', r);
     }
 
-    // 5.2b stale heartbeat but title matches status file -> log-only observe, never inject
+    // 5.2b R2-P3-0 功能边界：心跳过期（含 >=200s 门槛）但标题与状态文件一致 → 只记日志 observe，绝不自动注入
     {
       const e = makeWatcherEnv('stale-title-match');
       e.setTitlePath(e.pathA);
-      e.writeStatus({ updatedAtMs: e.clock.t - 160000, filePath: e.pathA });
+      e.writeStatus({ updatedAtMs: e.clock.t - 260000, filePath: e.pathA });
       let r = await e.poll();
       check(r.action === 'observe' && e.spawnCalls.length === 0 && e.getProbeCalls() === 0 &&
-        /\[observe\] pid=32164 titleMismatch=0 statusAgeMs=160000 statusFile=current_engineering_ae\.inst1\.json titleAep=.*V01_凯文\.aep note=stale-heartbeat-title-match-log-only/.test(e.log()),
-        'watcher 心跳过期但标题与状态文件一致只记日志 observe（绝不自动注入）', e.log().slice(-240));
+        /\[observe\] pid=32164 titleMismatch=0 statusAgeMs=260000 statusFile=current_engineering_ae\.inst1\.json titleAep=.*V01_凯文\.aep note=stale-heartbeat-title-match-log-only/.test(e.log()),
+        'watcher 心跳过期 260s（>200s 门槛）但标题与状态文件一致只记日志 observe（同工程失联不自动恢复）', e.log().slice(-240));
       e.clock.t += 3500;
       r = await e.poll();
       const matchLogs = (e.log().match(/stale-heartbeat-title-match-log-only/g) || []).length;
       check(r.action === 'observe' && e.spawnCalls.length === 0 && matchLogs === 1,
         'watcher stale+标题一致日志只记一次且持续不注入', { r, matchLogs });
+      // 持续 5 分钟（超过 200s 门槛）仍不注入
+      for (let i = 0; i < 85; i++) { e.clock.t += 3500; await e.poll(); }
+      check(e.spawnCalls.length === 0 && e.getProbeCalls() === 0 && e.watcher.getState().episode === null,
+        '标题一致失联面板 300s 内 0 次注入/0 次探测（明确功能边界 R2-P3-0）', { spawns: e.spawnCalls.length, probes: e.getProbeCalls() });
     }
 
     // 5.3 low-frequency process polling over 5 min of healthy 60s heartbeats
@@ -761,35 +900,43 @@ async function reachSuspect(e, opts) {
         'watcher 5 分钟健康心跳期最多低频 observe 采样（<=2 次 tasklist，0 次 probe）', { listCalls: e.procsRef.calls, probeCalls: e.getProbeCalls(), polls: e.watcher.getState().polls });
     }
 
-    // 5.4 loading window 70-133s: no inject even with mismatch + stable title
+    // 5.4 R2-P2-2 4K 加载时序（门槛 200s，从最后心跳起算）：最坏相位 x=60s、L=133s 下加载结束于 T0+193s，attempt 最早 T0+204s
     {
       const e = makeWatcherEnv('loading');
-      e.writeStatus({ updatedAtMs: e.clock.t - 70000, filePath: e.pathA }); // 70s
+      const T0 = e.clock.t - 70000;
+      e.writeStatus({ updatedAtMs: T0, filePath: e.pathA }); // age 70s
       let r = await e.poll();
-      check(r.action === 'healthy' && e.spawnCalls.length === 0, 'watcher 加载期 70s 不注入', r);
+      check(r.action === 'healthy' && e.spawnCalls.length === 0, '加载期 70s（<75s 健康区）不注入', r);
       e.clock.t += 10000; // age 80s
       r = await e.poll();
-      check(r.action === 'observe' && e.spawnCalls.length === 0 && e.watcher.getState().episode === null, 'watcher 加载期 80s 不注入', r);
+      check(r.action === 'observe' && e.spawnCalls.length === 0 && e.watcher.getState().episode === null, '加载期 80s 不注入', r);
       e.clock.t += 20000; // age 100s
       r = await e.poll();
-      check(r.action === 'observe' && e.spawnCalls.length === 0 && e.watcher.getState().episode === null, 'watcher 加载期 100s 不注入', r);
+      check(r.action === 'observe' && e.spawnCalls.length === 0 && e.watcher.getState().episode === null, '加载期 100s（标题已稳定）不注入', r);
       e.clock.t += 33000; // age 133s
       r = await e.poll();
-      check(r.action === 'observe' && e.spawnCalls.length === 0 && e.watcher.getState().episode === null, 'watcher 加载期 133s（<135s）即使标题不一致+稳定也不注入', { r, episode: e.watcher.getState().episode });
-      e.clock.t += 2000; // age 135s
+      check(r.action === 'observe' && e.spawnCalls.length === 0 && e.watcher.getState().episode === null, '加载期 133s（<200s）即使标题不一致+稳定也不注入', { r, episode: e.watcher.getState().episode });
+      e.clock.t += 62000; // age 195s（加载期结束后、门槛前）
+      r = await e.poll();
+      check(r.action === 'observe' && e.spawnCalls.length === 0 && e.watcher.getState().episode === null && e.getProbeCalls() === 0,
+        '加载期后 195s（135–195s 区间）仍不注入/不探测，保持 observe', { r, episode: e.watcher.getState().episode, probeCalls: e.getProbeCalls() });
+      check((e.clock.t - T0) === 195000, '加载时序时钟到 T0+195s');
+      e.clock.t += 5000; // age 200s
       r = await e.poll();
       check(r.action === 'suspect' && !!e.watcher.getState().episode && e.spawnCalls.length === 0,
-        'watcher 状态年龄到 135s（>=2 心跳周期）且标题稳定才进入 suspect', r);
-      e.clock.t += 4000;
+        '状态年龄到 200s（>=3 个 60s 心跳周期+余量）且标题稳定才进入 suspect', r);
+      e.clock.t += 4000; // age 204s
       r = await e.poll();
-      check(r.action === 'attempted' && r.attempt === 1 && e.spawnCalls.length === 1,
-        'watcher suspect 确认窗 4s 后第一次注入（launcher 真实执行写 [enter]）', r);
+      const attemptAgeMs = e.clock.t - T0;
+      check(r.action === 'attempted' && r.attempt === 1 && e.spawnCalls.length === 1 && attemptAgeMs === 204000 &&
+        attemptAgeMs > 193000 && (attemptAgeMs - 60000) === 144000,
+        'suspect 确认窗 4s 后第一次注入：T0+204s = T_open(60s)+144s > 加载结束 T_open+133s（T0+193s）', { r, attemptAgeMs });
     }
 
     // 5.5 title stability required / flapping titles never inject
     {
       const e = makeWatcherEnv('flap');
-      e.writeStatus({ updatedAtMs: e.clock.t - 140000, filePath: e.pathA });
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
       let r = await e.poll();
       check(r.action === 'observe' && r.reason === 'title-not-stable' && e.spawnCalls.length === 0,
         'watcher 状态过期但标题仅 1 次采样（未稳定）先观察', r);
@@ -810,13 +957,13 @@ async function reachSuspect(e, opts) {
     // 5.6 probe failure fail-closed
     {
       const e = makeWatcherEnv('probefail');
-      e.writeStatus({ updatedAtMs: e.clock.t - 150000, filePath: e.pathA });
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
       e.state.probeMode = 'null';
       let r = await e.poll();
       check(r.action === 'probe-failed' && e.spawnCalls.length === 0 && /\[probe\] failed pid=32164/.test(e.log()),
         'watcher 探测返回 null 时 probe-failed（fail-closed 不注入）', r);
       const e2 = makeWatcherEnv('probefail2');
-      e2.writeStatus({ updatedAtMs: e2.clock.t - 150000, filePath: e2.pathA });
+      e2.writeStatus({ updatedAtMs: e2.clock.t - 210000, filePath: e2.pathA });
       e2.state.probeMode = 'not-ok';
       r = await e2.poll();
       check(r.action === 'probe-failed' && e2.spawnCalls.length === 0, 'watcher 探测 ok=false 时 probe-failed（fail-closed）', r);
@@ -825,7 +972,7 @@ async function reachSuspect(e, opts) {
     // 5.7 stray residual status file (process started after file was written) -> stale-orphan only
     {
       const e = makeWatcherEnv('orphan', { procUptimeMs: 60000 }); // process started 60s ago
-      e.writeStatus({ updatedAtMs: e.clock.t - 200000, filePath: e.pathA }); // file from previous run, 200s old
+      e.writeStatus({ updatedAtMs: e.clock.t - 250000, filePath: e.pathA }); // file from previous run, 250s old
       let r = await e.poll();
       const log = e.log();
       check(r.action === 'stale-orphan' && e.spawnCalls.length === 0 &&
@@ -843,28 +990,28 @@ async function reachSuspect(e, opts) {
     // 5.8 startup guards / main window missing / not visible / no title / no startMs / bad exe / not responding
     {
       const e1 = makeWatcherEnv('guard-nomain');
-      e1.writeStatus({ updatedAtMs: e1.clock.t - 150000, filePath: e1.pathA });
+      e1.writeStatus({ updatedAtMs: e1.clock.t - 210000, filePath: e1.pathA });
       e1.state.mainPresent = false;
       let r = await e1.poll();
       check(r.action === 'no-main-window' && e1.spawnCalls.length === 0 && /\[skip\] no-main-window pid=32164/.test(e1.log()),
         'watcher AE 主窗类 AE_CApplication_* 未出现时只观察 no-main-window', r);
 
       const e2 = makeWatcherEnv('guard-novisible');
-      e2.writeStatus({ updatedAtMs: e2.clock.t - 150000, filePath: e2.pathA });
+      e2.writeStatus({ updatedAtMs: e2.clock.t - 210000, filePath: e2.pathA });
       e2.state.mainVisible = false;
       r = await e2.poll();
       check(r.action === 'main-not-visible' && e2.spawnCalls.length === 0 && /\[skip\] main-not-visible pid=32164/.test(e2.log()),
         'watcher AE 主窗不可见时 main-not-visible 不注入', r);
 
       const e3 = makeWatcherEnv('guard-notitle');
-      e3.writeStatus({ updatedAtMs: e3.clock.t - 150000, filePath: e3.pathA });
+      e3.writeStatus({ updatedAtMs: e3.clock.t - 210000, filePath: e3.pathA });
       e3.state.mainTitle = '';
       r = await e3.poll();
       check(r.action === 'no-title' && e3.spawnCalls.length === 0 && /\[skip\] no-title pid=32164/.test(e3.log()),
         'watcher AE 主窗标题为空时 no-title 只观察（不拿进程标题兜底）', r);
 
       const e4 = makeWatcherEnv('guard-nostart');
-      e4.writeStatus({ updatedAtMs: e4.clock.t - 150000, filePath: e4.pathA });
+      e4.writeStatus({ updatedAtMs: e4.clock.t - 210000, filePath: e4.pathA });
       e4.state.startMs = 0;
       r = await e4.poll();
       check(r.action === 'no-start-time' && e4.spawnCalls.length === 0 && /\[skip\] no-start-time pid=32164 note=fail-closed/.test(e4.log()),
@@ -879,14 +1026,14 @@ async function reachSuspect(e, opts) {
         'watcher 进程启动不足 processMinUptimeMs 时 startup-guard 只观察', r);
 
       const e6 = makeWatcherEnv('guard-badexe');
-      e6.writeStatus({ updatedAtMs: e6.clock.t - 150000, filePath: e6.pathA });
+      e6.writeStatus({ updatedAtMs: e6.clock.t - 210000, filePath: e6.pathA });
       e6.state.exePath = 'C:\\Other\\not-ae.exe';
       r = await e6.poll();
       check(r.action === 'bad-exe' && e6.spawnCalls.length === 0 && /\[skip\] bad-exe pid=32164 path=C:\\Other\\not-ae\.exe/.test(e6.log()),
         'watcher 探测到的可执行文件不是 AfterFX.exe 时 bad-exe 不注入', r);
 
       const e7 = makeWatcherEnv('guard-notresp');
-      e7.writeStatus({ updatedAtMs: e7.clock.t - 150000, filePath: e7.pathA });
+      e7.writeStatus({ updatedAtMs: e7.clock.t - 210000, filePath: e7.pathA });
       e7.state.responding = false;
       r = await e7.poll();
       check(r.action === 'not-responding' && e7.spawnCalls.length === 0 && /\[probe\] not-responding pid=32164 .*note=wait-do-not-inject/.test(e7.log()),
@@ -896,7 +1043,7 @@ async function reachSuspect(e, opts) {
     // 5.9 multi-AE logs explicit [skip] multi-ae
     {
       const e = makeWatcherEnv('multi');
-      e.writeStatus({ updatedAtMs: e.clock.t - 150000, filePath: e.pathA });
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
       e.procsRef.list = [
         { pid: 32164, title: 'Adobe After Effects 2026 - ' + e.pathB },
         { pid: 40000, title: 'Adobe After Effects 2025 - D:\\p\\C.aep' }
@@ -910,7 +1057,7 @@ async function reachSuspect(e, opts) {
     // 5.10 modal dialog block (visible + hidden #32770), dismiss + continue
     {
       const e = makeWatcherEnv('dialog-confirm');
-      e.writeStatus({ updatedAtMs: e.clock.t - 150000, filePath: e.pathA });
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
       let s = await reachSuspect(e);
       check(s.r2.action === 'suspect', 'watcher 模态对话框场景先 suspect', s.r2);
       e.state.windowsExtra = [{ hwnd: 200, cls: '#32770', title: 'After Effects 错误', owner: true, visible: true, enabled: true }];
@@ -934,7 +1081,7 @@ async function reachSuspect(e, opts) {
     // 5.11 main window disabled (AE_CApplication IsWindowEnabled=false) blocks
     {
       const e = makeWatcherEnv('dialog-maindisabled');
-      e.writeStatus({ updatedAtMs: e.clock.t - 150000, filePath: e.pathA });
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
       const s = await reachSuspect(e);
       check(s.r2.action === 'suspect', 'watcher 主窗禁用场景先 suspect', s.r2);
       e.state.mainEnabled = false;
@@ -947,7 +1094,7 @@ async function reachSuspect(e, opts) {
     // 5.12 owned floating tool panel window is NOT treated as dialog
     {
       const e = makeWatcherEnv('floating-owned');
-      e.writeStatus({ updatedAtMs: e.clock.t - 150000, filePath: e.pathA });
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
       e.state.windowsExtra = [{ hwnd: 300, cls: 'FloatingToolPanel', title: '我的浮动工具面板', owner: true, visible: true, enabled: true }];
       const s = await reachSuspect(e);
       check(s.r2.action === 'suspect', 'watcher 浮动面板不误判场景先 suspect', s.r2);
@@ -960,7 +1107,7 @@ async function reachSuspect(e, opts) {
     // 5.13 rejected -> long backoff -> unique tag attempt2 -> gave-up; reset on status-advanced
     {
       const e = makeWatcherEnv('rejected');
-      e.writeStatus({ updatedAtMs: e.clock.t - 150000, filePath: e.pathA });
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
       e.spawnRef.fn = () => ({ ok: true, pid: 8888 }); // 不执行 launcher：无 [enter]
       let s = await reachSuspect(e);
       check(s.r2.action === 'suspect', 'watcher rejected 场景先 suspect', s.r2);
@@ -1015,7 +1162,7 @@ async function reachSuspect(e, opts) {
     // 5.14 status advanced with title matching (same-title recovery branch)
     {
       const e = makeWatcherEnv('statusadv-sametitle');
-      e.writeStatus({ updatedAtMs: e.clock.t - 150000, filePath: e.pathA });
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
       const s = await reachSuspect(e);
       check(s.r2.action === 'suspect', 'watcher 同标题恢复场景先 suspect', s.r2);
       const epId = e.watcher.getState().episode.id;
@@ -1030,7 +1177,7 @@ async function reachSuspect(e, opts) {
     // 5.15 title restored to status file project -> stable -> resolved title-restored
     {
       const e = makeWatcherEnv('title-restored');
-      e.writeStatus({ updatedAtMs: e.clock.t - 150000, filePath: e.pathA });
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
       const s = await reachSuspect(e);
       check(s.r2.action === 'suspect', 'watcher 标题恢复场景先 suspect', s.r2);
       e.setTitleAep(e.titleA);
@@ -1047,7 +1194,7 @@ async function reachSuspect(e, opts) {
     // 5.16 title changed to another project resets episode; PID change resets episode
     {
       const e = makeWatcherEnv('reset-title');
-      e.writeStatus({ updatedAtMs: e.clock.t - 150000, filePath: e.pathA });
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
       const s = await reachSuspect(e);
       check(s.r2.action === 'suspect', 'watcher 标题变化重置场景先 suspect', s.r2);
       e.setTitleAep(e.titleC);
@@ -1058,7 +1205,7 @@ async function reachSuspect(e, opts) {
         'watcher 标题工程名变化重置 episode（reason=title-changed）', { r, log: e.log().slice(-200) });
 
       const e2 = makeWatcherEnv('reset-pid');
-      e2.writeStatus({ updatedAtMs: e2.clock.t - 150000, filePath: e2.pathA });
+      e2.writeStatus({ updatedAtMs: e2.clock.t - 210000, filePath: e2.pathA });
       const s2 = await reachSuspect(e2);
       check(s2.r2.action === 'suspect', 'watcher PID 变化重置场景先 suspect', s2.r2);
       e2.setPid(40000, e2.clock.t - 300000);
@@ -1072,7 +1219,7 @@ async function reachSuspect(e, opts) {
     // 5.17 late [enter] during backoff is recognized (entered-late)
     {
       const e = makeWatcherEnv('late-enter');
-      e.writeStatus({ updatedAtMs: e.clock.t - 150000, filePath: e.pathA });
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
       e.spawnRef.fn = () => ({ ok: true, pid: 8888 });
       const s = await reachSuspect(e);
       check(s.r2.action === 'suspect', 'watcher 迟到 enter 场景先 suspect', s.r2);
@@ -1100,7 +1247,7 @@ async function reachSuspect(e, opts) {
     // 5.18 [enter] after log truncation/rotation (file size < old offset) is still read from 0
     {
       const e = makeWatcherEnv('chunk-truncate');
-      e.writeStatus({ updatedAtMs: e.clock.t - 150000, filePath: e.pathA });
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
       writeFile(e.launcherLogPath, 'old-log-line-'.repeat(15)); // 195 chars > later enter line
       e.spawnRef.fn = (exe, launcher) => {
         const ltxt = fs.readFileSync(launcher, 'utf8');
@@ -1123,7 +1270,7 @@ async function reachSuspect(e, opts) {
     // 5.19 dialog seen after attempt and dismissed -> retry after ~12s instead of 60s
     {
       const e = makeWatcherEnv('dialog-dismissed-retry');
-      e.writeStatus({ updatedAtMs: e.clock.t - 150000, filePath: e.pathA });
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
       const s = await reachSuspect(e);
       check(s.r2.action === 'suspect', 'watcher 弹窗消失提前重试场景先 suspect', s.r2);
       e.clock.t += 4000;
@@ -1164,7 +1311,7 @@ async function reachSuspect(e, opts) {
     // 5.20 spawn failure -> ineffective-spawn backoff -> gave-up (not mislabeled rejected)
     {
       const e = makeWatcherEnv('spawnfail');
-      e.writeStatus({ updatedAtMs: e.clock.t - 150000, filePath: e.pathA });
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
       e.spawnRef.fn = () => ({ ok: false, error: 'spawn boom' });
       const s = await reachSuspect(e);
       check(s.r2.action === 'suspect', 'watcher spawn 失败场景先 suspect', s.r2);
@@ -1191,11 +1338,8 @@ async function reachSuspect(e, opts) {
         'watcher spawn 连续失败达上限 gave-up reason=spawn-failed', r);
     }
 
-    // 5.21 launcher log stat failure -> fail-closed no spawn
+    // 5.21 R2-P3-5 launcher log stat failure -> fail-closed, counted backoff (not every poll) -> exhausted
     {
-      const e = makeWatcherEnv('logstat-fail');
-      e.writeStatus({ updatedAtMs: e.clock.t - 150000, filePath: e.pathA });
-      // build a wrapper fs that fails statSync on the watcher launcher log with EACCES
       const baseFs = fs;
       let targetLog = '';
       const wrapperFs = Object.create(baseFs);
@@ -1207,16 +1351,79 @@ async function reachSuspect(e, opts) {
         }
         return baseFs.statSync(p, opts2);
       };
-      const e2 = makeWatcherEnv('logstat-fail2', { fs: wrapperFs });
+      const e2 = makeWatcherEnv('logstat-fail', { fs: wrapperFs });
       targetLog = e2.launcherLogPath;
-      e2.writeStatus({ updatedAtMs: e2.clock.t - 150000, filePath: e2.pathA });
+      e2.writeStatus({ updatedAtMs: e2.clock.t - 210000, filePath: e2.pathA });
       const s = await reachSuspect(e2);
       check(s.r2.action === 'suspect', 'watcher launcher 日志 stat 失败场景先 suspect', s.r2);
       e2.clock.t += 4000;
-      const r = await e2.poll();
-      check(r.action === 'log-unavailable' && e2.spawnCalls.length === 0 &&
-        /\[skip\] launcher-log-unavailable path=.* err=.*EACCES.* note=fail-closed/.test(e2.log()),
-        'watcher launcher 日志 stat 失败（非 ENOENT）fail-closed 不注入', { r, log: e2.log().slice(-240) });
+      let r = await e2.poll();
+      const epAfterIo1 = e2.watcher.getState().episode;
+      check(r.action === 'log-unavailable' && r.ioFailures === 1 && r.backoffMs === 15000 &&
+        e2.spawnCalls.length === 0 && epAfterIo1 && epAfterIo1.phase === 'backoff' && epAfterIo1.ioFailures === 1 &&
+        /\[skip\] launcher-log-unavailable path=.* err=.*EACCES.* ioFailures=1 backoffMs=15000 note=fail-closed-backoff/.test(e2.log()),
+        'R2-P3-5 launcher 日志 stat 失败（非 ENOENT）fail-closed 不注入，ioFailures=1 进入 15s 退避', { r, ep: epAfterIo1 && { phase: epAfterIo1.phase, ioFailures: epAfterIo1.ioFailures }, log: e2.log().slice(-260) });
+      e2.clock.t += 3500;
+      r = await e2.poll();
+      const ioLogs1 = (e2.log().match(/launcher-log-unavailable/g) || []).length;
+      check(r.action === 'backoff-wait' && ioLogs1 === 1 && e2.spawnCalls.length === 0,
+        'R2-P3-5 日志失败退避期间不再每 poll 重试/刷日志', { r, ioLogs1 });
+      e2.clock.t += 11500; // 距首次失败 15s
+      r = await e2.poll();
+      const epAfterIo2 = e2.watcher.getState().episode;
+      check(r.action === 'gave-up' && r.reason === 'log-unavailable' && e2.spawnCalls.length === 0 &&
+        epAfterIo2 && epAfterIo2.phase === 'exhausted' && epAfterIo2.giveUpReason === 'log-unavailable' && epAfterIo2.ioFailures === 2 &&
+        /ioFailures=2 note=fail-closed; exhausted-after-max-io-failures/.test(e2.log()) &&
+        /\[gave-up\] reason=log-unavailable pid=32164 attempts=0 ioFailures=2/.test(e2.log()),
+        'R2-P3-5 日志 stat 连续失败 2 次后 exhausted（不无限重试）', { r, ep: epAfterIo2 && { phase: epAfterIo2.phase, ioFailures: epAfterIo2.ioFailures } });
+      const ioLogs2 = (e2.log().match(/launcher-log-unavailable/g) || []).length;
+      const probesAtIoGiveUp = e2.getProbeCalls();
+      for (let i = 0; i < 10; i++) { e2.clock.t += 3500; await e2.poll(); }
+      const ioLogs3 = (e2.log().match(/launcher-log-unavailable/g) || []).length;
+      check(ioLogs3 === ioLogs2 && ioLogs2 === 2 && e2.spawnCalls.length === 0 && e2.getProbeCalls() === probesAtIoGiveUp,
+        'R2-P3-5 exhausted 后不再重试日志失败/不反复拉起探测', { ioLogs2, ioLogs3, spawns: e2.spawnCalls.length });
+    }
+
+    // 5.21b R2-P3-5 写 launcher 失败 -> 计数退避 -> exhausted
+    {
+      const baseFs = fs;
+      let targetLauncher = '';
+      const wrapperFs = Object.create(baseFs);
+      wrapperFs.writeFileSync = function (p, data, enc) {
+        if (targetLauncher && path.resolve(String(p || '')).toLowerCase() === path.resolve(targetLauncher).toLowerCase()) {
+          const err = new Error('EACCES: permission denied, write launcher');
+          err.code = 'EACCES';
+          throw err;
+        }
+        return baseFs.writeFileSync(p, data, enc);
+      };
+      const e = makeWatcherEnv('write-fail', { fs: wrapperFs });
+      targetLauncher = path.join(e.userDataDir, 'ae-revive-launch.jsx');
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
+      const s = await reachSuspect(e);
+      check(s.r2.action === 'suspect', 'watcher 写 launcher 失败场景先 suspect', s.r2);
+      e.clock.t += 4000;
+      let r = await e.poll();
+      const wf1 = e.watcher.getState().episode;
+      check(r.action === 'write-failed' && r.ioFailures === 1 && r.backoffMs === 15000 &&
+        e.spawnCalls.length === 0 && wf1 && wf1.phase === 'backoff' && wf1.ioFailures === 1 &&
+        /\[skip\] write-launcher-err=.*EACCES.* ioFailures=1 backoffMs=15000 note=fail-closed-backoff/.test(e.log()) &&
+        !fs.existsSync(targetLauncher),
+        'R2-P3-5 写 launcher 失败（EACCES）计数退避、不 spawn、不每 poll 重试', { r, ep: wf1 && { phase: wf1.phase, ioFailures: wf1.ioFailures }, log: e.log().slice(-260) });
+      e.clock.t += 3500;
+      r = await e.poll();
+      const wfLogs1 = (e.log().match(/write-launcher-err/g) || []).length;
+      check(r.action === 'backoff-wait' && wfLogs1 === 1 && e.spawnCalls.length === 0,
+        'R2-P3-5 写失败退避期间不重复写/不刷日志', { r, wfLogs1 });
+      e.clock.t += 11500;
+      r = await e.poll();
+      check(r.action === 'gave-up' && r.reason === 'write-failed' && e.spawnCalls.length === 0 &&
+        /\[gave-up\] reason=write-failed pid=32164 attempts=0 ioFailures=2/.test(e.log()),
+        'R2-P3-5 写 launcher 连续失败 2 次后 exhausted', { r, log: e.log().slice(-240) });
+      e.clock.t += 60000;
+      r = await e.poll();
+      check(r.action === 'gave-up' && (e.log().match(/write-launcher-err/g) || []).length === 2 && e.spawnCalls.length === 0,
+        'R2-P3-5 写失败 exhausted 后不再重试', { r, spawns: e.spawnCalls.length });
     }
 
     // 5.22 no status / no AE / start-stop timer wiring / getState
@@ -1226,11 +1433,215 @@ async function reachSuspect(e, opts) {
       e.clock.t += 100000;
       let r = await e.poll();
       check(r.action === 'no-status' && e.spawnCalls.length === 0, 'watcher 无状态文件时 no-status', r);
-      e.writeStatus({ updatedAtMs: e.clock.t - 150000, filePath: e.pathA });
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
       e.procsRef.list = [];
       r = await e.poll();
       check(r.action === 'no-ae' && e.spawnCalls.length === 0, 'watcher AE 未运行时不注入', r);
     }
+    // 5.23 R2-P2-1 桌面端 180s TTL 删除实例状态文件后落回同工程镜像：不重置 episode、总 attempt<=2、第二次 >= lastAttemptAt+60s
+    {
+      const e = makeWatcherEnv('ttl-mirror');
+      e.spawnRef.fn = () => ({ ok: true, pid: 8888 }); // 不执行 launcher：无 [enter]
+      const T0 = e.clock.t;
+      e.writeStatus({ updatedAtMs: T0, filePath: e.pathA });        // 实例文件（最后心跳 T0）
+      e.writeMirror({ updatedAtMs: T0 - 1000, filePath: e.pathA }); // 旧固定名镜像（同工程，早 1s，确定性选中实例文件）
+      e.clock.t = T0 + 190000; // age 190s < 200s
+      let r = await e.poll();
+      check(r.action === 'observe' && e.watcher.getState().episode === null && e.spawnCalls.length === 0,
+        'TTL 场景：状态年龄 190s（<200s 门槛）先 observe 不注入', r);
+      e.clock.t = T0 + 212000; // age 212s，第二次 stale 进程采样（>=20s）标题稳定 >=12s
+      r = await e.poll();
+      const epCreated = e.watcher.getState().episode;
+      check(r.action === 'suspect' && epCreated && epCreated.id === 1 && epCreated.statusFile === 'current_engineering_ae.inst1.json' &&
+        epCreated.attempts === 0 && e.spawnCalls.length === 0,
+        'TTL 场景：200s 后创建 episode#1（引用实例状态文件）', { r, ep: epCreated && { id: epCreated.id, statusFile: epCreated.statusFile } });
+      e.clock.t += 4000; // age 216s
+      r = await e.poll();
+      const lastAttempt1 = e.clock.t;
+      check(r.action === 'attempted' && r.attempt === 1 && e.spawnCalls.length === 1 && e.watcher.getState().episode.id === 1,
+        'TTL 场景：attempt1 使用实例状态文件', r);
+      // 模拟桌面端 open-engineering-status.js TTL(180s) 清理：删除实例文件，仅保留同工程镜像（effectiveAtMs T0-1000 <= baseline T0）
+      e.removeInstance();
+      e.clock.t += 3500;
+      r = await e.poll();
+      const epAfterMirror = e.watcher.getState().episode;
+      check(epAfterMirror && epAfterMirror.id === 1 && epAfterMirror.statusFile === 'current_engineering_ae.json' &&
+        epAfterMirror.attempts === 1 && epAfterMirror.phase === 'awaiting' &&
+        /\[episode\] status-file-switched episode=1 from=current_engineering_ae\.inst1\.json to=current_engineering_ae\.json .*note=same-project-keep-episode/.test(e.log()) &&
+        !/\[episode\] reset/.test(e.log()) && !/episode-key-changed/.test(e.log()),
+        'R2-P2-1 TTL 清理/镜像回落：仅切换状态文件引用，不重置 episode（无 reset/episode-key-changed）', {
+          r, ep: epAfterMirror && { id: epAfterMirror.id, statusFile: epAfterMirror.statusFile, attempts: epAfterMirror.attempts, phase: epAfterMirror.phase },
+          log: e.log().slice(-320)
+        });
+      // 验证窗 25s 到期 → rejected → 60s 退避（此时仍只有 1 次注入）
+      e.clock.t = lastAttempt1 + 25000;
+      r = await e.poll();
+      check(r.action === 'rejected' && r.attempt === 1 && e.spawnCalls.length === 1 && e.watcher.getState().episode.id === 1,
+        'TTL 场景：attempt1 25s 无 [enter] rejected（同一 episode）', r);
+      e.clock.t = lastAttempt1 + 60000; // 距 attempt1 60s：rejected(+25s) 后 60s 退避未到（需 +85s）
+      r = await e.poll();
+      check(r.action === 'backoff-wait' && e.spawnCalls.length === 1,
+        'TTL 场景：rejected 后 60s 退避未到（attempt1+60s 时仍不重试；旧 bug 会在 +45.5s 附近重置重试）', r);
+      e.clock.t = lastAttempt1 + 85000;
+      r = await e.poll();
+      const lastAttempt2 = e.clock.t;
+      const epAt2 = e.watcher.getState().episode;
+      check(r.action === 'attempted' && r.attempt === 2 && e.spawnCalls.length === 2 && epAt2 && epAt2.id === 1 &&
+        (lastAttempt2 - lastAttempt1) === 85000 && (lastAttempt2 - lastAttempt1) >= 60000,
+        'TTL 场景：attempt2 仍在 episode#1 且距 attempt1 85s（>=60s 退避；总计 <=2 次）', { r, gapMs: lastAttempt2 - lastAttempt1, id: epAt2 && epAt2.id });
+      e.clock.t = lastAttempt2 + 25000;
+      r = await e.poll();
+      check(r.action === 'gave-up' && r.reason === 'rejected' && r.attempts === 2 && e.spawnCalls.length === 2,
+        'TTL 场景：同 episode 达 maxAttempts=2 后 gave-up，总计仅 2 次注入', { r, spawns: e.spawnCalls.length });
+      for (let i = 0; i < 80; i++) { e.clock.t += 3500; await e.poll(); }
+      check(e.spawnCalls.length === 2 && e.watcher.getState().episode && e.watcher.getState().episode.phase === 'exhausted',
+        'TTL 场景：gave-up 后 5 分钟无第 3 次注入（镜像仍在盘上）', { spawns: e.spawnCalls.length });
+    }
+
+    // 5.24 R2-P2-3 AE_REVIVE_MODE=observe：只记 would-suspect/would-attempt，不写 launcher、不 spawn
+    {
+      const e = makeWatcherEnv('observe-mode', { env: { AE_REVIVE_MODE: 'observe' } });
+      check(e.watcher.getState().mode === 'observe', 'observe 模式 getState().mode=observe');
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
+      let r = await e.poll(); // sample1
+      check(r.action === 'observe' && r.reason === 'title-not-stable', 'observe 模式先等标题稳定', r);
+      e.clock.t += 20000;
+      r = await e.poll(); // stable -> would-suspect
+      const epOb = e.watcher.getState().episode;
+      check(r.action === 'would-suspect' && r.observeOnly === true && epOb && epOb.observeOnly === true &&
+        e.spawnCalls.length === 0 && !fs.existsSync(path.join(e.userDataDir, 'ae-revive-launch.jsx')) &&
+        /\[observe\] would-suspect pid=32164 episode=1 .*launcherWouldBe=.*note=observe-mode-no-injection/.test(e.log()) &&
+        !/\[suspect\]/.test(e.log()),
+        'observe 模式强信号只记 would-suspect（不写 launcher、不 spawn）', { r, log: e.log().slice(-280) });
+      e.clock.t += 4000;
+      r = await e.poll(); // confirm -> would-attempt
+      check(r.action === 'would-attempt' && r.observeOnly === true && r.episode === 1 &&
+        e.spawnCalls.length === 0 && !fs.existsSync(path.join(e.userDataDir, 'ae-revive-launch.jsx')) &&
+        /\[observe\] would-attempt no=1 pid=32164 episode=1 .*launcherWouldBe=.*note=observe-mode-no-launcher-no-spawn/.test(e.log()) &&
+        e.watcher.getState().episode && e.watcher.getState().episode.phase === 'exhausted' &&
+        e.watcher.getState().episode.giveUpReason === 'observe-only',
+        'observe 模式确认窗后只记 would-attempt，不写 launcher、不 spawn', { r, log: e.log().slice(-320), spawns: e.spawnCalls.length });
+      e.clock.t += 60000;
+      r = await e.poll();
+      check(r.action === 'would-attempt' && e.spawnCalls.length === 0 && !fs.existsSync(path.join(e.userDataDir, 'ae-revive-launch.jsx')),
+        'observe 模式持续只记 would-attempt 不升级为注入', r);
+      const wouldCount = (e.log().match(/would-attempt no=/g) || []).length;
+      check(wouldCount === 1, 'observe 模式 would-attempt 日志只记一次', { wouldCount });
+    }
+
+    // 5.25 R2-P3-2 进程列表失败（ok:false/reject）≠ no-ae：保持 episode 不重置；确定空列表才 no-ae
+    {
+      const e = makeWatcherEnv('listfail');
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
+      const s = await reachSuspect(e);
+      check(s.r2.action === 'suspect' && e.watcher.getState().episode && e.watcher.getState().episode.id === 1, 'list-failed 场景先 suspect', s.r2);
+      const epId = e.watcher.getState().episode.id;
+      e.setListFn(() => ({ ok: false, error: 'tasklist:SIGTERM' }));
+      e.clock.t += 20000; // 强制刷新进程列表
+      let r = await e.poll();
+      check(r.action === 'list-failed' && r.error === 'tasklist:SIGTERM' &&
+        e.watcher.getState().episode && e.watcher.getState().episode.id === epId && e.watcher.getState().episode.phase === 'confirm' &&
+        !/\[episode\] reset/.test(e.log()) &&
+        /\[probe\] proc-list-failed err=tasklist:SIGTERM note=keep-state-no-reset/.test(e.log()) &&
+        e.spawnCalls.length === 0,
+        'R2-P3-2 tasklist 取列表失败（ok:false）保持 episode 不重置、不当作 no-ae', { r, ep: e.watcher.getState().episode && e.watcher.getState().episode.id, log: e.log().slice(-240) });
+      e.clock.t += 3500;
+      r = await e.poll();
+      const listFailLogs = (e.log().match(/proc-list-failed/g) || []).length;
+      check(r.action === 'list-failed' && listFailLogs === 1 && e.watcher.getState().episode && e.watcher.getState().episode.id === epId,
+        'R2-P3-2 列表失败重复轮询只记一次日志且保持状态', { r, listFailLogs });
+      // 列表 reject 也按失败处理
+      e.setListFn(() => { throw new Error('list boom'); });
+      e.clock.t += 3500;
+      r = await e.poll();
+      check(r.action === 'list-failed' && String(r.error || '').indexOf('list boom') !== -1 && e.watcher.getState().episode && e.watcher.getState().episode.id === epId,
+        'R2-P3-2 列表 reject 也保持状态不重置', r);
+      // 列表恢复后继续原 episode（不重新 suspect/不丢 attempts）
+      e.clearListFn();
+      e.clock.t += 3500;
+      r = await e.poll();
+      check(r.action === 'attempted' && r.attempt === 1 && e.spawnCalls.length === 1 && e.watcher.getState().episode && e.watcher.getState().episode.id === epId,
+        'R2-P3-2 列表恢复后继续原 episode#1 直接进入首次尝试（未重置）', { r, epId });
+
+      const e2 = makeWatcherEnv('listempty');
+      e2.writeStatus({ updatedAtMs: e2.clock.t - 210000, filePath: e2.pathA });
+      const s2 = await reachSuspect(e2);
+      check(s2.r2.action === 'suspect', 'no-ae(空列表)场景先 suspect', s2.r2);
+      e2.setListFn(() => ({ ok: true, procs: [] }));
+      e2.clock.t += 20000;
+      r = await e2.poll();
+      check(r.action === 'no-ae' && e2.watcher.getState().episode === null &&
+        /\[episode\] reset reason=ae-not-running/.test(e2.log()),
+        'R2-P3-2 确定无进程（ok:true+procs=[]）才判 no-ae 并重置 episode', r);
+    }
+
+    // 5.27 R2-P3-4 同一 PID 滚动预算：title-changed 重置不能绕过上限（10 分钟最多 4 次 attempt），窗口滑过后恢复
+    {
+      const e = makeWatcherEnv('pid-budget');
+      e.spawnRef.fn = () => ({ ok: true, pid: 8888 }); // 不执行 launcher：无 [enter] → rejected
+      const pollUntil = async (pred, label, maxSteps) => {
+        let r = null;
+        for (let i = 0; i < (maxSteps || 60); i++) {
+          e.clock.t += 3500;
+          r = await e.poll();
+          if (pred(r)) return r;
+        }
+        throw new Error('pollUntil timeout: ' + label + ' last=' + JSON.stringify(r));
+      };
+      await pollUntil(x => x.action === 'suspect', 'ep1 suspect', 80);
+      const ep1 = e.watcher.getState().episode.id;
+      e.clock.t += 4000;
+      let r = await e.poll();
+      check(r.action === 'attempted' && r.attempt === 1 && e.watcher.getState().episode.id === ep1,
+        'PID 预算场景：episode1 attempt1', r);
+      await pollUntil(x => x.action === 'rejected', 'ep1 rejected1', 15);
+      r = await pollUntil(x => x.action === 'attempted', 'ep1 attempt2', 30);
+      check(r.attempt === 2 && e.spawnCalls.length === 2, 'PID 预算场景：episode1 attempt2', { r, spawns: e.spawnCalls.length });
+      r = await pollUntil(x => x.action === 'gave-up', 'ep1 gave-up', 15);
+      check(r.reason === 'rejected' && r.attempts === 2 && e.watcher.getState().episode.id === ep1,
+        'PID 预算场景：episode1 gave-up（2 次）', r);
+      // 切到另一个工程标题（C）→ title-changed 重置 → 新 episode 再获得最多 2 次（把窗口内预算消耗到 4）
+      e.setTitleAep(e.titleC);
+      r = await pollUntil(x => x.action === 'suspect' || x.action === 'attempted', 'ep2 suspect', 40);
+      const ep2 = e.watcher.getState().episode && e.watcher.getState().episode.id;
+      check(ep2 && ep2 !== ep1 && /\[episode\] reset reason=title-changed/.test(e.log()),
+        'PID 预算场景：title-changed 重置后新 episode2', { ep2, ep1, r });
+      if (r.action === 'suspect') { e.clock.t += 4000; r = await e.poll(); }
+      check(r.action === 'attempted' && r.attempt === 1 && e.spawnCalls.length === 3,
+        'PID 预算场景：episode2 attempt1（窗口内第 3 次 attempt）', { r, spawns: e.spawnCalls.length });
+      await pollUntil(x => x.action === 'rejected', 'ep2 rejected1', 15);
+      r = await pollUntil(x => x.action === 'attempted', 'ep2 attempt2', 30);
+      check(r.attempt === 2 && e.spawnCalls.length === 4,
+        'PID 预算场景：episode2 attempt2（窗口内第 4 次 attempt）', { r, spawns: e.spawnCalls.length });
+      r = await pollUntil(x => x.action === 'gave-up', 'ep2 gave-up', 15);
+      check(r.reason === 'rejected' && r.attempts === 2, 'PID 预算场景：episode2 gave-up', r);
+      // 第三次切标题（B）→ 新 episode3 → 第 5 次 attempt 被同一 PID 预算拦截
+      e.setTitleAep(e.titleB);
+      r = await pollUntil(x => x.action === 'suspect', 'ep3 suspect', 40);
+      const ep3 = e.watcher.getState().episode && e.watcher.getState().episode.id;
+      check(ep3 && ep3 !== ep2, 'PID 预算场景：title-changed 再次重置新 episode3', { ep3 });
+      e.clock.t += 4000;
+      r = await e.poll();
+      check(r.action === 'gave-up' && r.reason === 'pid-attempt-budget' && e.spawnCalls.length === 4 &&
+        e.watcher.getState().episode && e.watcher.getState().episode.phase === 'exhausted' &&
+        /\[skip\] pid-attempt-budget pid=32164 recent=4 windowMs=600000 max=4 note=no-more-injections-in-window/.test(e.log()) &&
+        /\[gave-up\] reason=pid-attempt-budget pid=32164 attempts=0 recent=4/.test(e.log()),
+        'R2-P3-4 同一 PID 10 分钟窗口内第 5 次 attempt 被预算拦截（记日志不注入）', { r, spawns: e.spawnCalls.length, log: e.log().slice(-320) });
+      r = await pollUntil(x => x.action === 'gave-up', 'ep3 still gave-up', 20);
+      check(r.action === 'gave-up' && r.reason === 'pid-attempt-budget' && e.spawnCalls.length === 4,
+        'PID 预算拦截后保持 gave-up 不注入', r);
+      // 滚动窗口滑过（4 次 attempt 全部早于 now-600000）后，切标题重置可再次注入
+      const times = e.watcher.getState().pidAttempts.times.slice();
+      const lastAttemptAt = Math.max.apply(null, times);
+      e.clock.t = Math.max(e.clock.t, lastAttemptAt + 600000 + 5000);
+      e.setTitleAep(e.titleC);
+      r = await pollUntil(x => x.action === 'suspect' || x.action === 'attempted', 'ep4 suspect', 40);
+      const ep4 = e.watcher.getState().episode && e.watcher.getState().episode.id;
+      if (r.action === 'suspect') { e.clock.t += 4000; r = await e.poll(); }
+      check(ep4 && ep4 !== ep3 && r.action === 'attempted' && r.attempt === 1 && e.spawnCalls.length === 5,
+        'R2-P3-4 滚动窗口滑过后（>10 分钟）预算恢复，可再次注入', { ep4, r, spawns: e.spawnCalls.length });
+    }
+
     {
       const intervals = [];
       const cleared = [];
@@ -1253,9 +1664,10 @@ async function reachSuspect(e, opts) {
       w.stop();
       w.stop();
       check(intervals.length === 1 && intervals[0].ms === aeRevive.DEFAULTS.pollMs && cleared.length === 1 &&
-        logs.some(l => /\[start\].*injectMinStatusAgeMs=135000.*titleStableMs=12000.*processMinUptimeMs=45000.*verifyMs=25000.*rejectBackoffMs=60000.*maxAttempts=2/.test(l)) &&
+        w.getState().mode === 'active' &&
+        logs.some(l => /\[start\].*mode=active.*injectMinStatusAgeMs=200000.*titleStableMs=12000.*processMinUptimeMs=45000.*verifyMs=25000.*rejectBackoffMs=60000.*maxAttempts=2.*maxAttemptsPerPidWindow=4.*pidAttemptWindowMs=600000.*maxIoFailures=2.*ioBackoffMs=15000/.test(l)) &&
         logs.some(l => /\[stop\]/.test(l)),
-        'watcher start/stop 幂等、注册/清理轮询定时器并记录新阈值配置', { intervals: intervals.length, cleared: cleared.length, start: logs.find(l => /\[start\]/.test(l)) });
+        'watcher start/stop 幂等、注册/清理轮询定时器并记录 mode 与 200s/PID 预算/IO 退避配置', { intervals: intervals.length, cleared: cleared.length, start: logs.find(l => /\[start\]/.test(l)) });
     }
   } catch (e) {
     console.error(e && e.stack || e);
