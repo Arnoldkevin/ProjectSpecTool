@@ -18,6 +18,8 @@
  *   2) persist  复用 main userData 重启：验证悬浮球位置从 config.quicknoteBallPos 还原
  *   3) dpi125   高 DPI 125% 真实启动：布局/溢出审计 + 截图（quicknote-reg-dpi125.json）
  *   4) dpi150   高 DPI 150% 真实启动：布局/溢出审计 + 截图（quicknote-reg-dpi150.json）
+ *   5) dpi175   高 DPI 175% 真实启动（RC45 复核修复）：取整失配下 hold 释放 / 球落位（quicknote-reg-dpi175.json）
+ *               dpi125/dpi150 分支内还包含「工作区高度夹取为非对齐值（582 / 583 DIP）」的临时 screen 覆盖用例
  *
  * 报告与截图输出到 screenshots/quicknote-regression/（可用 PST_QUICKNOTE_OUT 覆盖）。
  */
@@ -55,7 +57,8 @@ const paths = {
   userDataMain: path.join(base, 'userdata-main'),
   userDataDpi: path.join(base, 'userdata-dpi'),
   statusMain: path.join(base, 'status-main'),
-  statusDpi: path.join(base, 'status-dpi')
+  statusDpi: path.join(base, 'status-dpi'),
+  statusDpi175: path.join(base, 'status-dpi175')
 };
 for (const k of Object.keys(paths)) mkdirp(paths[k]);
 
@@ -310,6 +313,8 @@ if (results.main.ok && results.main.report && results.main.report.pass === true)
 /* 高 DPI 125% / 150% 真实启动（分别输出 quicknote-reg-dpi125.json / quicknote-reg-dpi150.json） */
 results.dpi125 = runApp('高 DPI 125%：布局不溢出审计 + 截图', 'dpi125', paths.userDataDpi, paths.statusDpi, ['--force-device-scale-factor=1.25']);
 results.dpi150 = runApp('高 DPI 150%：布局不溢出审计 + 截图', 'dpi150', paths.userDataDpi, paths.statusDpi, ['--force-device-scale-factor=1.5']);
+/* RC45 复核修复：175% 取整失配（108×108→109×109、500×696→501×697）下 hold 释放与球落位回归（单独分支，不放宽 125%/150% 既有断言） */
+results.dpi175 = runApp('高 DPI 175%：取整失配下 hold 释放/球落位（quicknote-reg-dpi175.json）', 'dpi175', paths.userDataDpi, paths.statusDpi175, ['--force-device-scale-factor=1.75']);
 
 /* ---------------- 退出后文件层校验 ---------------- */
 const afterRealCfg = fileSignature(realCfgPath);
@@ -342,9 +347,10 @@ function auditTempStatusDir(dir, mode) {
 }
 const tempStatusMain = auditTempStatusDir(paths.statusMain, 'main');
 const tempStatusDpi = auditTempStatusDir(paths.statusDpi, 'dpi125');
-const tempStatusUsed = tempStatusMain.insideBase && tempStatusDpi.insideBase &&
-  tempStatusMain.usedTempDir && tempStatusDpi.usedTempDir &&
-  tempStatusMain.filesLeft === 0 && tempStatusDpi.filesLeft === 0;
+const tempStatusDpi175 = auditTempStatusDir(paths.statusDpi175, 'dpi175');
+const tempStatusUsed = tempStatusMain.insideBase && tempStatusDpi.insideBase && tempStatusDpi175.insideBase &&
+  tempStatusMain.usedTempDir && tempStatusDpi.usedTempDir && tempStatusDpi175.usedTempDir &&
+  tempStatusMain.filesLeft === 0 && tempStatusDpi.filesLeft === 0 && tempStatusDpi175.filesLeft === 0;
 const cfgMain = (() => { try { return JSON.parse(fs.readFileSync(path.join(paths.userDataMain, 'config.json'), 'utf8')); } catch (e) { return null; } })();
 
 function readNotesFile(projPath) {
@@ -370,7 +376,7 @@ function extra(pass, name, detail) {
 extra(realConfigUnchanged, '真实 %APPDATA%\\项目规范助手\\config.json 未被测试改动（只读校验，不比较真实 AE 状态文件）',
   JSON.stringify({ config: beforeRealCfg, after: afterRealCfg }));
 extra(tempStatusUsed, '测试子进程状态上报仅写入临时状态目录（不读写真实状态文件）',
-  JSON.stringify({ main: tempStatusMain, dpi: tempStatusDpi, tempProjectsRoot: paths.root }));
+  JSON.stringify({ main: tempStatusMain, dpi: tempStatusDpi, dpi175: tempStatusDpi175, tempProjectsRoot: paths.root }));
 extra(!!savedPos && Number.isFinite(savedPos.x) && Number.isFinite(savedPos.y), 'config.quicknoteBallPos 已持久化悬浮球位置', JSON.stringify(savedPos));
 extra(finalNotesA && finalNotesA.bom === true, 'A 项目 .project_notes.json 写回后保留 BOM（格式校验通过）');
 extra(!!mainEng && mainEng.star === 'main' && typeof mainEng.note === 'string' && mainEng.note.indexOf(A_MAIN_NOTE) === 0 &&

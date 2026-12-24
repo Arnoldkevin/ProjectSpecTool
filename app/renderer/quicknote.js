@@ -150,6 +150,11 @@
   /* RC45：窗口 bounds 切换期间（syncApply → 新尺寸到位）先把球保持在旧窗口内的原位置，
    * 等新窗口尺寸在渲染层生效（resize / endTransition 时尺寸已匹配）再落到新布局，避免球被旧窗口裁掉或提前跳位。 */
   var holdBallDuringSwitch = false;
+  /* RC45 复核修复：高 DPI 取整 / 工作区夹取时 inner 与 layout.window 可差 1–2 DIP（175% 全部 +1；125%/150% 非对齐 +1），
+   * 释放条件用容差而不是精确相等；另有 holdFallbackTimer 在 endTransition/resize 后强制兜底，任何取整/DPI 突变都不会永久 hold。 */
+  var HOLD_TOLERANCE = 2;
+  var HOLD_FALLBACK_MS = 220;
+  var holdFallbackTimer = null;
   var menuOpen = false;
   var toastTimer = null;
   var suppressClick = false;
@@ -306,14 +311,28 @@
       if (se) { se.scrollLeft = 0; se.scrollTop = 0; }
     } catch (e) {}
   }
+  function cancelHoldFallback() {
+    if (holdFallbackTimer) { clearTimeout(holdFallbackTimer); holdFallbackTimer = null; }
+  }
   function releaseHeldBall(force) {
     if (!holdBallDuringSwitch) return false;
     var lay = state && state.layout;
-    if (!lay || !lay.ball) { holdBallDuringSwitch = false; return false; }
-    if (!force && lay.window && (window.innerWidth !== lay.window.width || window.innerHeight !== lay.window.height)) return false;
+    if (!lay || !lay.ball) { holdBallDuringSwitch = false; cancelHoldFallback(); return false; }
+    /* RC45 复核修复：容差 ≤2 DIP 即视为新窗口尺寸已到位（高 DPI 取整 / 工作区夹取高度不对齐时 inner 可比 layout.window 大 1–2） */
+    if (!force && lay.window && (Math.abs(window.innerWidth - lay.window.width) > HOLD_TOLERANCE || Math.abs(window.innerHeight - lay.window.height) > HOLD_TOLERANCE)) return false;
     holdBallDuringSwitch = false;
+    cancelHoldFallback();
     applyBallLocal(lay.ball);
     return true;
+  }
+  /* RC45 复核修复：切换结束 / resize 后若仍 hold（异常取整、尺寸突变、主进程未回调 endTransition 等），短定时器强制落位兜底 */
+  function scheduleHoldFallback() {
+    if (!holdBallDuringSwitch) return;
+    cancelHoldFallback();
+    holdFallbackTimer = setTimeout(function () {
+      holdFallbackTimer = null;
+      if (holdBallDuringSwitch) releaseHeldBall(true);
+    }, HOLD_FALLBACK_MS);
   }
   function applyLayout(layout) {
     if (!layout) return;
@@ -2097,19 +2116,21 @@
     if (!client || typeof client !== 'object') return false;
     try {
       syncApplyCount += 1;
+      cancelHoldFallback();
       holdBallDuringSwitch = true;
       ROOT.classList.add('is-switching');
       applyState(client);
       resetRootScroll();
       void ROOT.offsetWidth;
       return true;
-    } catch (e) { holdBallDuringSwitch = false; return false; }
+    } catch (e) { holdBallDuringSwitch = false; cancelHoldFallback(); return false; }
   };
   window.__qnEndTransition = function () {
     try {
       endTransitionCount += 1;
       ROOT.classList.remove('is-switching');
       releaseHeldBall(false);
+      scheduleHoldFallback();
       resetRootScroll();
       var reduced = document.documentElement.getAttribute('data-motion') === 'reduced';
       PANEL.classList.remove('is-enter');
@@ -2123,8 +2144,11 @@
       return true;
     } catch (e) { return false; }
   };
-  /* 新窗口尺寸在渲染层生效后，把切换期间暂存的球落位到新布局（此时屏幕坐标与切换前一致） */
-  window.addEventListener('resize', function () { releaseHeldBall(false); });
+  /* 新窗口尺寸在渲染层生效后，把切换期间暂存的球落位到新布局（此时屏幕坐标与切换前一致）；
+   * 若尺寸仍不匹配（取整/突变/无 endTransition），由短定时器兜底强制落位。 */
+  window.addEventListener('resize', function () {
+    if (!releaseHeldBall(false)) scheduleHoldFallback();
+  });
 
   window.__qn = {
     getState: function () { return state; },
@@ -2331,6 +2355,8 @@
         ballWrapEnter: BALL_WRAP ? BALL_WRAP.classList.contains('is-enter') : false,
         ballWrapRect: BALL_WRAP ? (function () { var wr = BALL_WRAP.getBoundingClientRect(); return { x: Math.round(wr.x), y: Math.round(wr.y), left: BALL_WRAP.offsetLeft, top: BALL_WRAP.offsetTop, width: Math.round(wr.width), height: Math.round(wr.height) }; })() : null,
         holdBall: holdBallDuringSwitch,
+        holdFallbackPending: !!holdFallbackTimer,
+        holdTolerance: HOLD_TOLERANCE,
         rootScrollLeft: ROOT ? ROOT.scrollLeft : 0,
         rootScrollTop: ROOT ? ROOT.scrollTop : 0,
         rootVisibility: rootCs.visibility,
