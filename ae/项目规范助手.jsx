@@ -876,7 +876,12 @@
     }
 
     // === 当前打开工程状态上报（桌面端悬浮球速记面板读取 current_engineering_ae[.<instance>].json） ===
+    // RC45：_qnStatusActive 只表示「本脚本会话曾启动且未调用 stopEngineeringStatus」。
+    // 真机事实（2026-12-24 复核）：停靠面板关闭不触发 onClose/stop，_qnStatusActive 仍保持 true（旧会话任务停、闭包在但不再跑），
+    // 因此它不能代表面板可见/定时器仍在工作；关闭面板后的恢复判定只能靠状态文件是否推进 + 桌面端强信号。
     var _qnStatusActive = false;
+    // RC45：面板窗口引用（用于 best-effort 可见性信号；真机未验证前 unknown/false 一律不自动恢复）
+    var _qnStatusWin = null;
     // RC41：面板会话标识（含实例唯一随机段，跨面板重开/脚本重载也不复用）；旧会话残留回调 gen 不匹配即空转/自取消
     var _qnStatusGen = "";
     var _qnStatusGenSeq = 0;
@@ -3176,14 +3181,45 @@
     }
 
     // RC45：桌面端外部恢复入口（AfterFX.exe -r 把脚本送进正在运行的 AE，共享 ExtendScript 全局环境）。
-    // - __pstQnStatusExternalState：只读快照（基础类型字段），供外部脚本判断本面板会话是否存活/心跳是否新鲜；
-    //   面板关闭后 _qnStatusActive=false，仍可据此区分「面板已关」与「面板开着但定时器失联」。
+    // 真实语义（2026-12-24 复核更正）：
+    //   - 停靠面板关闭不会调用 stopEngineeringStatus，_qnStatusActive 仍为 true，不能据此判断面板开着/定时器健康；
+    //     心跳是否存活看 __pstQnStatusExternalState().tickAgeMs（状态文件每 60s 心跳写一次，健康年龄通常 0–61s）。
+    //   - visible：best-effort 面板可见性（true/false/unknown）。真机未验证前不得把它当作可靠的放行依据；
+    //     外部恢复只在 visible === true 时软重挂，false/unknown 一律跳过（宁可不救，避免关闭面板后被自动复活）。
+    // - __pstQnStatusExternalState：只读快照（基础类型字段），供外部脚本判断本面板会话心跳是否新鲜。
     // - __pstQnStatusExternalRevive：外部触发的整轮重挂（轮换 gen/取消旧数字任务/重挂主循环+watchdog+pulse+probe 链）
-    //   并立即补跑一轮 tick 刷新状态文件；不重建 UI、不 eval 整脚本。quiet 时跳过，异常一律吞掉返回 false。
+    //   并立即 force 上报一轮刷新状态文件；不重建 UI、不 eval 整脚本。busy/不新鲜/不可见时跳过，异常一律吞掉返回 false。
+    function _qnStatusPanelVisibleSignal() {
+        try {
+            var w = _qnStatusWin;
+            if (!w) return "unknown";
+            try {
+                var v = w.visible;
+                if (v === true) {
+                    try {
+                        if (w.shown === false) return "false";
+                    } catch (eVisShown) {}
+                    return "true";
+                }
+                if (v === false) return "false";
+                try {
+                    if (w.shown === true) return "true";
+                    if (w.shown === false) return "false";
+                } catch (eVisShown2) {}
+            } catch (eVisRead) {
+                return "unknown";
+            }
+            return "unknown";
+        } catch (eVis) {
+            return "unknown";
+        }
+    }
+
     function _qnStatusExternalState() {
         var out = {
             ok: true,
             active: false,
+            visible: "unknown",
             gen: "",
             instanceId: "",
             lastTickAt: 0,
@@ -3198,6 +3234,7 @@
             var nowMs = _qnStatusNowMs();
             var lastTickAt = Number(_qnStatusLastTickAt) || 0;
             out.active = !!_qnStatusActive;
+            out.visible = _qnStatusPanelVisibleSignal();
             out.gen = String(_qnStatusGen || "");
             out.instanceId = String(getStatusInstanceId() || "");
             out.lastTickAt = lastTickAt;
@@ -3221,10 +3258,16 @@
             var nowMs = _qnStatusNowMs();
             var tickAt = Number(_qnStatusLastTickAt) || 0;
             var tickAge = tickAt > 0 ? (nowMs - tickAt) : -1;
+            var vis = _qnStatusPanelVisibleSignal();
             _qnStatusDebugLog("external", "revive-request reason=" + tag + " active=" + (_qnStatusActive ? 1 : 0) +
-                " gen=" + _qnStatusSafeGenToken(_qnStatusGen) + " tickAgeMs=" + tickAge + " force=" + (force ? 1 : 0));
+                " visible=" + vis + " gen=" + _qnStatusSafeGenToken(_qnStatusGen) + " tickAgeMs=" + tickAge + " force=" + (force ? 1 : 0));
             if (!_qnStatusActive) {
                 _qnStatusDebugLog("external", "revive-skip reason=" + tag + " why=inactive");
+                return false;
+            }
+            if (vis !== "true") {
+                // 面板不可见或无法确认（关闭停靠面板/_qnStatusActive 仍为 true）：绝不自动恢复
+                _qnStatusDebugLog("external", "revive-skip reason=" + tag + " why=visible-" + vis);
                 return false;
             }
             _qnStatusClearStaleBusy(nowMs, "external", "reason=" + tag);
@@ -3244,7 +3287,7 @@
                 }
             }
             _qnStatusDebugLog("external", "revive-result reason=" + tag + " ok=" + (ok ? 1 : 0) +
-                " gen=" + _qnStatusSafeGenToken(_qnStatusGen) +
+                " visible=" + vis + " gen=" + _qnStatusSafeGenToken(_qnStatusGen) +
                 " lastTickAt=" + (Number(_qnStatusLastTickAt) || 0));
             return !!ok;
         } catch (eExtRevive) {
@@ -4492,7 +4535,8 @@
         try { $.global.__pstQnStatusRemount = _qnStatusDeferredRemount; } catch (eInstallRemount) {}
         try { $.global.__pstQnStatusRecheck = _qnStatusPanelRecheck; } catch (eInstallRecheck) {}
         try { $.global.__pstQnStatusRevive = _qnStatusTaskRevive; } catch (eInstallRevive) {}
-        // RC45：外部（桌面端 AfterFX.exe -r）恢复入口；面板关闭后仍保留，state 返回 active=false 供外部区分
+        // RC45：外部（桌面端 AfterFX.exe -r）恢复入口。真机停靠面板关闭不触发 onClose/stop，_qnStatusActive 仍为 true，
+        // 不能代表面板可见/定时器健康；ExternalState.visible 为 best-effort（unknown/false 一律不自动恢复）。
         try { $.global.__pstQnStatusExternalState = _qnStatusExternalState; } catch (eInstallExtState) {}
         try { $.global.__pstQnStatusExternalRevive = _qnStatusExternalRevive; } catch (eInstallExtRevive) {}
         _qnStatusDebugLog("start", "instanceId=" + getStatusInstanceId() + " gen=" + _qnStatusGen +
@@ -5030,6 +5074,8 @@
         var win = (thisObj instanceof Panel)
             ? thisObj
             : new Window("palette", "项目规范助手", undefined, { resizeable: true });
+        // RC45：记录面板窗口供可见性信号读取（失败不影响 UI 构建）
+        try { _qnStatusWin = win; } catch (eBindStatusWin) {}
 
         win.orientation = "column";
         win.alignChildren = ["fill", "top"];
@@ -5211,7 +5257,12 @@
                 dlg.close(1);
             };
             btnCancel.onClick = function () { dlg.close(0); };
-            dlg.onResizing = dlg.onResize = function () { this.layout.resize(); };
+            // RC45（复核 P3-4）：layout.resize 加保护，避免宿主边距/缩放异常向上冒泡中断脚本
+            dlg.onResizing = dlg.onResize = function () {
+                try { this.layout.resize(); } catch (eDlgResize) {
+                    try { _qnStatusDebugLog("panel", "dlg-resize-err=" + _qnStatusErrText(eDlgResize)); } catch (eDlgResizeLog) {}
+                }
+            };
             dlg.layout.layout(true);
             dlg.center();
             dlg.show();
@@ -7192,7 +7243,8 @@
                 _qnStatusDebugLog("panelClose", "stop-err=" + _qnStatusErrText(ePanelCloseStatus));
             }
         };
-        // RC41：先绑定关闭处理（onClose + close 事件），再启动状态心跳；两处均触发时 stop 幂等，清理自有状态文件并取消定时任务
+        // RC41：绑定的 onClose/close 事件仅在宿主真正销毁面板/脚本结束时触发；真机停靠面板关闭不触发（RC45 复核：active 仍 true、定时器停跑），
+        // 因此这里只做显式 stop 时的清理，不能依赖它在关闭面板时被调用。
         try {
             win.onClose = onPanelClose;
             if (win.addEventListener) {

@@ -7244,10 +7244,7 @@ if (hasSingleInstanceLock) {
     // RC45：AE 面板心跳失联时由桌面端经 AfterFX.exe -r 外部唤醒；测试模式/任意 PST_* 环境变量一律不启动
     if (!isTestMode() && aeRevive.shouldAutoStart(process.env)) {
       try {
-        aeReviveWatcher = aeRevive.createAeReviveWatcher({
-          app,
-          getPluginState: () => pluginDeploy.getPluginState()
-        });
+        aeReviveWatcher = aeRevive.createAeReviveWatcher({ app });
         aeReviveWatcher.start();
       } catch (e) {
         console.error('[ae-revive] 初始化失败：', e);

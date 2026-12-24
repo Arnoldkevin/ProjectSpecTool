@@ -201,13 +201,20 @@ class UIElement {
   }
 }
 class WindowStub extends UIElement {
-  constructor(kind, title) { super(kind || 'window', title || ''); this.onClose = null; }
+  constructor(kind, title) {
+    super(kind || 'window', title || '');
+    this.onClose = null;
+    // RC45：贴近已显示窗口；测试可改 visible/shown 模拟关闭面板（关闭后 _qnStatusActive 仍为 true）
+    this.visible = true;
+    this.shown = true;
+  }
   center() {}
-  show() {}
-  close() {}
+  show() { this.visible = true; this.shown = true; }
+  hide() { this.visible = false; this.shown = false; }
+  close() { this._closed = true; }
 }
 class PanelStub extends UIElement {
-  constructor() { super('panel', ''); }
+  constructor() { super('panel', ''); this.visible = true; this.shown = true; }
 }
 function CompItem() {}
 
@@ -229,7 +236,14 @@ function runAeVm(opts) {
     '        getStatusDir: getStatusDir,',
     '        getStatusFilePath: getStatusFilePath,',
     '        writeEngineeringStatus: writeEngineeringStatus,',
-    '        getDateTimeSecStr: getDateTimeSecStr',
+    '        getDateTimeSecStr: getDateTimeSecStr,',
+    '        setBusyForTest: function () { _qnStatusTickBusy = true; _qnStatusTickBusyAt = _qnStatusNowMs(); },',
+    '        clearBusyForTest: function () { _qnStatusTickBusy = false; _qnStatusTickBusyAt = 0; },',
+    '        getStatusInternalForTest: function () {',
+    '            return { active: !!_qnStatusActive, tickBusy: !!_qnStatusTickBusy, tickBusyAt: Number(_qnStatusTickBusyAt) || 0,',
+    '                tickTaskId: _qnStatusTickTaskId, watchdogTaskId: _qnStatusWatchdogTaskId,',
+    '                probePulseTaskId: _qnStatusProbePulseTaskId, lastTickAt: Number(_qnStatusLastTickAt) || 0 };',
+    '        }',
     '    };',
     '})(this);'
   ].join('\n');
@@ -465,7 +479,7 @@ try {
   vm1.projectState.file = new FileStub(AEP_A);
   vm1.test.reportCurrentEngineering(true);
 
-  // close cleanup stops heartbeat and removes status (old-gen callbacks return directly)
+  // 显式 onClose/stop 清理路径（RC45 复核：真机停靠面板关闭不触发 onClose、active 仍 true；这里只验证显式回调/卸载时的清理行为）
   const pendingTickTask = findPendingTask(vm1, '__pstQnStatusTick');
   const pendingWdTask = findPendingTask(vm1, '__pstQnStatusWatchdog');
   // RC44 review fix：周期 probe pulse 也是本会话 repeat 数字任务；待触发链首 probe 为一次性数字任务，关闭时一并取消
@@ -484,29 +498,29 @@ try {
     'RC42/RC44 心跳、watchdog、pulse 与链首 boot/doc probe 任务持有数字 taskID',
     { tick: pendingTickTask.id, wd: pendingWdTask.id, pulse: pendingPulseTask && pendingPulseTask.id, probes: pendingProbeTasks.map(t => t.id) });
   vm1.win.onClose();
-  check(!fs.existsSync(statusPath), 'AE 面板关闭清理状态文件');
+  check(!fs.existsSync(statusPath), 'AE 显式 onClose 清理状态文件');
   const aeInstAfterClose = fs.readdirSync(V3_DIR).filter(n => /^current_engineering_ae\.[A-Za-z0-9_-]+\.json$/.test(n));
-  check(aeInstAfterClose.length === 0, 'AE 面板关闭清理自身实例状态文件', aeInstAfterClose);
+  check(aeInstAfterClose.length === 0, 'AE 显式 onClose 清理自身实例状态文件', aeInstAfterClose);
   check(vm1.cancelledTasks.length === cancelledBeforeClose + 3 + pendingProbeTasks.length &&
     vm1.cancelledTasks.indexOf(pendingTickTask.id) !== -1 && vm1.cancelledTasks.indexOf(pendingWdTask.id) !== -1 &&
     vm1.cancelledTasks.indexOf(pendingPulseTask.id) !== -1 &&
     pendingProbeTasks.every(t => vm1.cancelledTasks.indexOf(t.id) !== -1) &&
     vm1.badCancelCalls.length === 0,
-    'AE 面板关闭用数字 taskID cancelTask 取消重复心跳、watchdog、pulse 与待触发 probe 任务（无字符串调用）',
+    'AE 显式 onClose 用数字 taskID cancelTask 取消重复心跳、watchdog、pulse 与待触发 probe 任务（无字符串调用）',
     vm1.cancelledTasks.slice(cancelledBeforeClose));
-  check(vm1.extGlobal.__pstQnStatusTimerRegistry === null, 'RC42 面板关闭清理 $.global registry');
+  check(vm1.extGlobal.__pstQnStatusTimerRegistry === null, 'RC42 显式 onClose 清理 $.global registry');
   runTask(vm1, pendingTickTask);
-  check(vm1.tasks.length === beforeCloseTasks, 'AE 面板关闭后待执行旧 tick 不再安排新任务');
-  check(!fs.existsSync(statusPath), 'AE 面板关闭后旧 tick 不会重建状态文件');
+  check(vm1.tasks.length === beforeCloseTasks, 'AE 显式 onClose 后待执行旧 tick 不再安排新任务');
+  check(!fs.existsSync(statusPath), 'AE 显式 onClose 后旧 tick 不会重建状态文件');
   runTask(vm1, pendingWdTask);
-  check(vm1.tasks.length === beforeCloseTasks && !fs.existsSync(statusPath), 'AE 面板关闭后旧 watchdog 不重建状态/不调度');
-  // 关闭后 globals 保留；旧 gen 回调进入后 gen 不匹配直接 return（不再触碰 cancelTask）
+  check(vm1.tasks.length === beforeCloseTasks && !fs.existsSync(statusPath), 'AE 显式 onClose 后旧 watchdog 不重建状态/不调度');
+  // 显式 stop 后 globals 保留；旧 gen 回调进入后 gen 不匹配直接 return（不再触碰 cancelTask）
   const cancelledBeforeOldTick = vm1.cancelledTasks.length;
   runTask(vm1, pendingTickTask);
   check(vm1.cancelledTasks.length === cancelledBeforeOldTick &&
     vm1.tasks.length === beforeCloseTasks && vm1.badCancelCalls.length === 0,
-    'AE 面板关闭后旧 tick 回调空转直接 return（不按字符串 cancelTask、不产生新任务）');
-  check(!fs.existsSync(statusPath), 'AE 面板关闭后旧 tick 空转仍不重建状态文件');
+    'AE 显式 onClose 后旧 tick 回调空转直接 return（不按字符串 cancelTask、不产生新任务）');
+  check(!fs.existsSync(statusPath), 'AE 显式 onClose 后旧 tick 空转仍不重建状态文件');
 
   // fallback legacy tool root when v3 config absent
   disableV3();
@@ -682,7 +696,7 @@ try {
       'AE 点击「存备忘」触发 upsert 并刷新 noteUpdatedAt', saved);
   }
 
-  // ===== RC45：外部恢复入口 / 面板事件加固 / scheduled code 单行语法校验 =====
+  // ===== RC45（复核修订）：外部恢复入口 / 真实关闭面板语义 / visible 信号 / 面板事件加固 / scheduled code 单行语法校验 =====
   const vm3 = runAeVm({ aepPath: AEP_A });
   check(typeof vm3.extGlobal.__pstQnStatusExternalState === 'function' &&
     typeof vm3.extGlobal.__pstQnStatusExternalRevive === 'function',
@@ -690,16 +704,30 @@ try {
   const extState0 = typeof vm3.extGlobal.__pstQnStatusExternalState === 'function'
     ? vm3.extGlobal.__pstQnStatusExternalState() : null;
   check(!!extState0 && extState0.ok === true && extState0.active === true &&
+    extState0.visible === 'true' &&
     typeof extState0.gen === 'string' && extState0.gen.length > 0 &&
     typeof extState0.tickAgeMs === 'number' && extState0.tickAgeMs >= 0 && extState0.tickAgeMs < 5000 &&
     typeof extState0.statusPath === 'string' && extState0.statusPath.length > 0,
-    'RC45 ExternalState 返回会话存活/心跳年龄/状态文件路径', extState0);
+    'RC45 ExternalState 返回会话存活/visible/心跳年龄/状态文件路径', extState0);
   const tickBeforeFresh = findPendingTask(vm3, '__pstQnStatusTick');
   const revHealthy = typeof vm3.extGlobal.__pstQnStatusExternalRevive === 'function'
     ? vm3.extGlobal.__pstQnStatusExternalRevive('stub-healthy') : null;
   const tickAfterFresh = findPendingTask(vm3, '__pstQnStatusTick');
   check(revHealthy === false && !!tickBeforeFresh && !!tickAfterFresh && tickAfterFresh.id === tickBeforeFresh.id,
     'RC45 ExternalRevive 心跳新鲜时跳过不打扰现有任务', { revHealthy, before: tickBeforeFresh && tickBeforeFresh.id, after: tickAfterFresh && tickAfterFresh.id });
+  // busy 分支（复核漏测 J4）：即使 force=true，已有新鲜 tick 在执行中也不打断
+  const tickBeforeBusy = findPendingTask(vm3, '__pstQnStatusTick');
+  const wdBeforeBusy = findPendingTask(vm3, '__pstQnStatusWatchdog');
+  vm3.test.setBusyForTest();
+  const extStateBusy = vm3.extGlobal.__pstQnStatusExternalState();
+  const revBusy = vm3.extGlobal.__pstQnStatusExternalRevive('stub-busy', true);
+  const tickAfterBusy = findPendingTask(vm3, '__pstQnStatusTick');
+  const wdAfterBusy = findPendingTask(vm3, '__pstQnStatusWatchdog');
+  check(!!extStateBusy && extStateBusy.busy === true && revBusy === false &&
+    !!tickBeforeBusy && !!tickAfterBusy && tickAfterBusy.id === tickBeforeBusy.id && !tickAfterBusy.cancelled &&
+    !!wdBeforeBusy && !!wdAfterBusy && wdAfterBusy.id === wdBeforeBusy.id && !wdAfterBusy.cancelled,
+    'RC45 ExternalRevive busy-fresh 时跳过（force 也不打断当前 tick）', { revBusy, tickBeforeBusy: tickBeforeBusy && tickBeforeBusy.id, tickAfterBusy: tickAfterBusy && tickAfterBusy.id });
+  vm3.test.clearBusyForTest();
   const oldTick3 = findPendingTask(vm3, '__pstQnStatusTick');
   const oldWd3 = findPendingTask(vm3, '__pstQnStatusWatchdog');
   const genBefore3 = extState0 ? extState0.gen : '';
@@ -717,6 +745,27 @@ try {
   check(!!newTick3 && newTick3.repeat === true && !!oldTick3 && newTick3.id !== oldTick3.id &&
     !!newWd3 && newWd3.repeat === true && newWd3.code !== newTick3.code,
     'RC45 ExternalRevive 后重新挂上 repeat tick/watchdog 数字任务', { newTick: newTick3 && newTick3.id, newWd: newWd3 && newWd3.id });
+  // reportCurrentEngineering(true) 真正落盘（复核漏测 J8）：删除状态文件后强制重挂应重新写出
+  const statusPath3 = extState0 ? extState0.statusPath : '';
+  let statusExistedBefore3 = false;
+  try {
+    statusExistedBefore3 = !!statusPath3 && fs.existsSync(statusPath3);
+    if (statusExistedBefore3) fs.unlinkSync(statusPath3);
+  } catch (eDel3) {}
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 6);
+  const revPersist3 = typeof vm3.extGlobal.__pstQnStatusExternalRevive === 'function'
+    ? vm3.extGlobal.__pstQnStatusExternalRevive('stub-persist', true) : null;
+  let persistedObj3 = null;
+  try {
+    if (statusPath3 && fs.existsSync(statusPath3)) {
+      const rawP3 = fs.readFileSync(statusPath3, 'utf8').replace(/^\uFEFF/, '');
+      persistedObj3 = JSON.parse(rawP3);
+    }
+  } catch (eReadP3) {}
+  check(statusExistedBefore3 && revPersist3 === true && !!persistedObj3 && persistedObj3.host === 'ae' &&
+    String(persistedObj3.filePath || '').toLowerCase().indexOf('test_ae_') !== -1 &&
+    typeof persistedObj3.updatedAtMs === 'number' && Math.abs(persistedObj3.updatedAtMs - Date.now()) < 15000,
+    'RC45 ExternalRevive 内 reportCurrentEngineering(true) 删除后重新落盘状态文件', { revPersist3, statusPath3, persistedObj3 });
   let badSchedCode3 = null;
   for (let ti = 0; ti < vm3.tasks.length; ti++) {
     const code3 = String(vm3.tasks[ti].code || '');
@@ -740,13 +789,47 @@ try {
   }
   vm3.win.layout = layoutOrig3;
   check(!resizeThrew3, 'RC45 win.onResize 中 layout.resize 抛异常被吞掉不冒泡');
-  vm3.test.stopEngineeringStatus(true);
-  const extStateClosed = typeof vm3.extGlobal.__pstQnStatusExternalState === 'function'
+  // 真实语义（复核 P1-2）：停靠面板关闭不触发 onClose/stop，_qnStatusActive 仍为 true；靠 visible 信号保守拒绝外部恢复
+  const tickBeforeHidden3 = findPendingTask(vm3, '__pstQnStatusTick');
+  vm3.win.visible = false;
+  vm3.win.shown = false;
+  const extStateHidden3 = typeof vm3.extGlobal.__pstQnStatusExternalState === 'function'
     ? vm3.extGlobal.__pstQnStatusExternalState() : null;
-  const revClosed = typeof vm3.extGlobal.__pstQnStatusExternalRevive === 'function'
-    ? vm3.extGlobal.__pstQnStatusExternalRevive('stub-closed', true) : null;
-  check(!!extStateClosed && extStateClosed.ok === true && extStateClosed.active === false &&
-    revClosed === false, 'RC45 面板关闭后 ExternalState.active=false 且 ExternalRevive 拒绝', { extStateClosed, revClosed });
+  const revHidden3 = typeof vm3.extGlobal.__pstQnStatusExternalRevive === 'function'
+    ? vm3.extGlobal.__pstQnStatusExternalRevive('stub-panel-hidden', true) : null;
+  const tickAfterHidden3 = findPendingTask(vm3, '__pstQnStatusTick');
+  check(!!extStateHidden3 && extStateHidden3.ok === true && extStateHidden3.active === true &&
+    extStateHidden3.visible === 'false' && revHidden3 === false &&
+    !!tickBeforeHidden3 && !!tickAfterHidden3 && tickAfterHidden3.id === tickBeforeHidden3.id && !tickAfterHidden3.cancelled,
+    'RC45 关闭面板语义：active 仍 true、visible=false 时 ExternalRevive 拒绝且不重挂', { extStateHidden3, revHidden3 });
+  // visible 未知（宿主未暴露 visible/shown）也不得自动恢复
+  let visibleReadThrew3 = false;
+  try {
+    delete vm3.win.visible;
+    delete vm3.win.shown;
+  } catch (eDelVis3) { visibleReadThrew3 = true; }
+  const extStateUnknown3 = typeof vm3.extGlobal.__pstQnStatusExternalState === 'function'
+    ? vm3.extGlobal.__pstQnStatusExternalState() : null;
+  const revUnknown3 = typeof vm3.extGlobal.__pstQnStatusExternalRevive === 'function'
+    ? vm3.extGlobal.__pstQnStatusExternalRevive('stub-visible-unknown', true) : null;
+  const tickAfterUnknown3 = findPendingTask(vm3, '__pstQnStatusTick');
+  check(!visibleReadThrew3 && !!extStateUnknown3 && extStateUnknown3.ok === true && extStateUnknown3.active === true &&
+    extStateUnknown3.visible === 'unknown' && revUnknown3 === false &&
+    !!tickAfterUnknown3 && tickAfterUnknown3.id === tickBeforeHidden3.id && !tickAfterUnknown3.cancelled,
+    'RC45 visible=unknown 时 ExternalState 容错且 ExternalRevive 拒绝', { extStateUnknown3, revUnknown3 });
+  // 显式 stopEngineeringStatus（脚本卸载/真正销毁）后才 active=false 且拒绝
+  vm3.test.stopEngineeringStatus(true);
+  const extStateStopped = typeof vm3.extGlobal.__pstQnStatusExternalState === 'function'
+    ? vm3.extGlobal.__pstQnStatusExternalState() : null;
+  const revStopped = typeof vm3.extGlobal.__pstQnStatusExternalRevive === 'function'
+    ? vm3.extGlobal.__pstQnStatusExternalRevive('stub-stopped', true) : null;
+  check(!!extStateStopped && extStateStopped.ok === true && extStateStopped.active === false &&
+    revStopped === false, 'RC45 显式 stopEngineeringStatus 后 active=false 且 ExternalRevive 拒绝', { extStateStopped, revStopped });
+  // P3-4：其余 layout.resize()（对话框 onResize）也受保护
+  const jsxSrc45 = fs.readFileSync(AE_PATH, 'utf8');
+  check(/dlg\.onResizing = dlg\.onResize = function \(\) \{[\s\S]{0,400}dlg-resize-err/.test(jsxSrc45) &&
+    jsxSrc45.indexOf('_qnStatusPanelVisibleSignal') !== -1,
+    'RC45 对话框 dlg.onResize 的 layout.resize() 与 visible 信号实现存在且受保护');
 
   const passed = results.filter(r => r.ok).length;
   console.log('RESULT ' + passed + '/' + results.length + ' PASS');
