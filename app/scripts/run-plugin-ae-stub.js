@@ -844,14 +844,21 @@ function createAeContext(env, initialFile, compName, opts) {
             '                probeMaintAt: (typeof _qnStatusProbeMaintAt !== "undefined") ? _qnStatusProbeMaintAt : 0,',
             '                firstOpenRemountDone: (typeof _qnStatusFirstOpenRemountDone !== "undefined") ? !!_qnStatusFirstOpenRemountDone : false,',
             '                firstOpenRemountAt: (typeof _qnStatusFirstOpenRemountAt !== "undefined") ? _qnStatusFirstOpenRemountAt : 0,',
-            '                firstOpenRemountPending: (typeof _qnStatusFirstOpenRemountPending !== "undefined") ? !!_qnStatusFirstOpenRemountPending : false,',
             '                firstOpenRemountCount: (typeof _qnStatusFirstOpenRemountCount !== "undefined") ? _qnStatusFirstOpenRemountCount : 0,',
+            '                bootProbeDone: (typeof _qnStatusBootProbeDone !== "undefined") ? !!_qnStatusBootProbeDone : false,',
             '                startedAt: (typeof _qnStatusStartedAt !== "undefined") ? _qnStatusStartedAt : 0,',
             '                lastFullRemountAt: (typeof _qnStatusLastFullRemountAt !== "undefined") ? _qnStatusLastFullRemountAt : 0,',
+            '                recheckId: (typeof _qnStatusRecheckId !== "undefined") ? _qnStatusRecheckId : 0,',
+            '                recheckPending: (typeof _qnStatusRecheckPending !== "undefined") ? !!_qnStatusRecheckPending : false,',
+            '                recheckAt: (typeof _qnStatusRecheckAt !== "undefined") ? _qnStatusRecheckAt : 0,',
+            '                recheckToken: (typeof _qnStatusRecheckToken !== "undefined") ? _qnStatusRecheckToken : "",',
+            '                recheckDeferred: (typeof _qnStatusRecheckDeferred !== "undefined") ? !!_qnStatusRecheckDeferred : false,',
+            '                recheckChecks: (typeof _qnStatusRecheckChecks !== "undefined") ? _qnStatusRecheckChecks : 0,',
             '                deferredRemountId: (typeof _qnStatusDeferredRemountId !== "undefined") ? _qnStatusDeferredRemountId : 0,',
             '                deferredRemountPending: (typeof _qnStatusDeferredRemountPending !== "undefined") ? !!_qnStatusDeferredRemountPending : false,',
             '                deferredRemountAt: (typeof _qnStatusDeferredRemountAt !== "undefined") ? _qnStatusDeferredRemountAt : 0,',
             '                prunedProbeIds: (typeof _qnStatusPrunedProbeIds !== "undefined" && _qnStatusPrunedProbeIds) ? _qnStatusPrunedProbeIds.slice() : [],',
+            '                prunedProbeTags: (typeof _qnStatusPrunedProbeTags !== "undefined" && _qnStatusPrunedProbeTags) ? _qnStatusPrunedProbeTags.slice() : [],',
             '                probePulseLastFailAt: (typeof _qnStatusProbePulseLastFailAt !== "undefined") ? _qnStatusProbePulseLastFailAt : 0,',
             '                probePulseRetryAt: (typeof _qnStatusProbePulseRetryAt !== "undefined") ? _qnStatusProbePulseRetryAt : 0,',
             '                probePulseFailCount: (typeof _qnStatusProbePulseFailCount !== "undefined") ? _qnStatusProbePulseFailCount : 0,',
@@ -1030,6 +1037,36 @@ function runProbeTask(ctx, task) {
 
 function runPendingProbe(ctx, tagOrIndex) {
     return runProbeTask(ctx, findPendingProbe(ctx, tagOrIndex));
+}
+
+function runScheduledTask(ctx, task) {
+    if (!task) throw new Error('no scheduled task provided');
+    if (!task.repeat) task.executed = true;
+    vm.runInContext(task.code, ctx.sandbox);
+    return task;
+}
+
+// RC44 review4 测试辅助：按模拟时间推进 tick/watchdog/pulse/boot probe（健康会话）
+function runHealthyTo(ctx, targetMs) {
+    let tickAt = 2000;
+    let wdAt = 5000;
+    let pulseAt = 15000;
+    const bootTimes = [3000, 8000, 15000, 30000, 60000];
+    let bi = 0;
+    while (true) {
+        let next = Infinity;
+        if (tickAt <= targetMs) next = Math.min(next, tickAt);
+        if (wdAt <= targetMs) next = Math.min(next, wdAt);
+        if (pulseAt <= targetMs) next = Math.min(next, pulseAt);
+        if (bi < bootTimes.length && bootTimes[bi] <= targetMs) next = Math.min(next, bootTimes[bi]);
+        if (!isFinite(next)) break;
+        ctx.timeOffsetMs = next;
+        if (tickAt === next) { runPendingTick(ctx); tickAt += 2000; }
+        if (wdAt === next) { runPendingWatchdog(ctx); wdAt += 5000; }
+        if (pulseAt === next) { runPendingPulse(ctx); pulseAt += 15000; }
+        if (bi < bootTimes.length && bootTimes[bi] === next) { runPendingProbe(ctx, 'boot-'); bi += 1; }
+    }
+    ctx.timeOffsetMs = targetMs;
 }
 
 // 模拟宿主静默丢弃任务（不再回调、也不经过 cancelTask）：与真机启动/加载工程丢任务一致
@@ -6206,7 +6243,7 @@ function testAeRc44Review2AllTasksClearedRecoveryAndFirstOpenRemount() {
             gen: regB.gen, tickId: newTickB.id, tickIsRepeat: true, tickOneShotId: 0,
             watchdogId: newWdB.id, watchdogIsRepeat: true, watchdogOneShotId: 0,
             probePulseId: newPulseB.id, probePulseIsRepeat: true,
-            probeIds: [newProbeB.id, newDocB.id], remountId: 0, prunedProbeIds: []
+            probeIds: [newProbeB.id, newDocB.id], remountId: 0, recheckId: 0, prunedProbeIds: []
         }),
         'RC44 R2 首开全量重挂日志记录来源/结果/新旧 id，并同步 registry 新 tick/watchdog/pulse/boot+doc probeIds: ' +
         JSON.stringify({ reg: regB, log: openLogB.split('\n').filter(l => /first-open-remount|remount\] full|docSwitch/.test(l)) }));
@@ -6273,7 +6310,7 @@ function testAeRc44Review2AllTasksClearedRecoveryAndFirstOpenRemount() {
         oldTickAfterTickC && oldTickAfterTickC.id === oldTickC.id && !oldTickAfterTickC.cancelled &&
         tickRunningC && tickRunningC.id === oldWdC.id && !tickRunningC.cancelled &&
         ctxC.cancelledTasks.length === 0 &&
-        apiC.getTimers().firstOpenRemountDone === false && apiC.getTimers().firstOpenRemountPending === true &&
+        apiC.getTimers().firstOpenRemountDone === false && apiC.getTimers().deferredRemountPending === true &&
         apiC.getTimers().deferredRemountPending === true && apiC.getTimers().deferredRemountId === deferredC.id &&
         !!regMidC && regMidC.remountId === deferredC.id && regMidC.tickId === oldTickC.id &&
         tickLogC.indexOf('[remount] first-open-deferred source=docCheck scheduled=1 ') !== -1 &&
@@ -6295,7 +6332,7 @@ function testAeRc44Review2AllTasksClearedRecoveryAndFirstOpenRemount() {
     const docC = probesC.filter(p => p.source === 'doc')[0];
     const regC = ctxC.sandbox.$.global.__pstQnStatusTimerRegistry;
     check(apiC.getTimers().firstOpenRemountDone === true && apiC.getTimers().firstOpenRemountAt > 0 &&
-        apiC.getTimers().firstOpenRemountPending === false && apiC.getTimers().deferredRemountPending === false &&
+        apiC.getTimers().deferredRemountPending === false &&
         apiC.getTimers().deferredRemountId === 0 &&
         !!newTickC && newTickC.repeat === true && newTickC.id > oldTickC.id && !newTickC.cancelled &&
         !!newWdC && newWdC.repeat === true && newWdC.id > oldWdC.id && !newWdC.cancelled &&
@@ -6918,7 +6955,7 @@ function testAeRc44Review3P2FirstOpenRearmAfterClear() {
     const doc1A = probes1A.filter(p => p.source === 'doc')[0];
     const timers1A = apiA.getTimers();
     const reg1A = ctxA.sandbox.$.global.__pstQnStatusTimerRegistry;
-    check(timers1A.firstOpenRemountDone === true && timers1A.firstOpenRemountPending === false &&
+    check(timers1A.firstOpenRemountDone === true &&
         timers1A.firstOpenRemountCount === 1 && timers1A.firstOpenRemountAt > 0 &&
         timers1A.lastFullRemountAt > 0 && timers1A.startedAt > 0 &&
         !!tick1A && tick1A.repeat === true && tick1A.id > tick0A.id && !tick1A.cancelled &&
@@ -6980,7 +7017,7 @@ function testAeRc44Review3P2FirstOpenRearmAfterClear() {
         probes2A.length === 2 && !!boot2A && boot2A.source === 'boot' && boot2A.step === 1 && boot2A.delayMs === 5000 &&
         boot2A.id > boot1A.id && !!doc2A && doc2A.source === 'doc' && doc2A.step === 1 && doc2A.delayMs === 1800 &&
         doc2A.id > doc1A.id &&
-        timers2A.firstOpenRemountDone === true && timers2A.firstOpenRemountPending === false &&
+        timers2A.firstOpenRemountDone === true &&
         timers2A.firstOpenRemountCount === 2 && timers2A.firstOpenRemountAt > timers1A.firstOpenRemountAt &&
         timers2A.lastFullRemountAt > timers1A.lastFullRemountAt && timers2A.gen !== timers1A.gen &&
         !!reg2A && reg2A.tickId === tick2A.id && reg2A.watchdogId === wd2A.id && reg2A.probePulseId === pulse2A.id &&
@@ -7113,7 +7150,7 @@ function testAeRc44Review3P2FirstOpenRearmAfterClear() {
     const timersMidC = apiC.getTimers();
     check(!!deferredC && deferredC.repeat === false && !deferredC.cancelled &&
         timersMidC.deferredRemountPending === true && timersMidC.deferredRemountId === deferredC.id &&
-        timersMidC.firstOpenRemountPending === true && timersMidC.firstOpenRemountDone === false &&
+        timersMidC.deferredRemountPending === true && timersMidC.firstOpenRemountDone === false &&
         timersMidC.tickId === tick0C.id && apiC.getBusy() === false &&
         ctxC.cancelledTasks.length === 0,
         'RC44 R3 P2-C t=10s tick docCheck 首开不取消自身，调度独立延迟 remount 任务并正常结束: ' +
@@ -7144,7 +7181,7 @@ function testAeRc44Review3P2FirstOpenRearmAfterClear() {
         countActiveMarker(ctxC, '__pstQnStatusPulse') === 1 &&
         probesC.length === 2 && !!bootC && bootC.source === 'boot' && bootC.step === 0 && bootC.delayMs === 3000 &&
         !!docC && docC.source === 'doc' && docC.step === 0 && docC.delayMs === 1200 &&
-        timersAfterC.firstOpenRemountDone === true && timersAfterC.firstOpenRemountPending === false &&
+        timersAfterC.firstOpenRemountDone === true &&
         timersAfterC.firstOpenRemountCount === 1 && timersAfterC.deferredRemountPending === false &&
         timersAfterC.deferredRemountId === 0 && timersAfterC.gen !== timersMidC.gen &&
         !!regC && regC.tickId === newTickC.id && regC.watchdogId === newWdC.id && regC.probePulseId === newPulseC.id &&
@@ -7306,7 +7343,7 @@ function testAeRc44Review3P3RefreshStateFirstOpenDocSwitch() {
     const doc = probes.filter(p => p.source === 'doc')[0];
     const timers = api.getTimers();
     const reg = ctx.sandbox.$.global.__pstQnStatusTimerRegistry;
-    check(timers.firstOpenRemountDone === true && timers.firstOpenRemountPending === false &&
+    check(timers.firstOpenRemountDone === true &&
         timers.firstOpenRemountCount === 1 && timers.firstOpenRemountAt > 0 &&
         !!newTick && newTick.repeat === true && newTick.id > oldTick.id && !newTick.cancelled &&
         !!newWd && newWd.repeat === true && newWd.id > oldWd.id && !newWd.cancelled &&
@@ -7441,6 +7478,538 @@ function testAeRc44Review3P3FirstOpenClearsPulseBackoff() {
 // ============================================================================
 // Runner
 // ============================================================================
+// ============================================================================
+// RC44 review4 P2: tick 抖动不误整轮重挂 + 早到事件短延迟复核 + deferred 早到复核
+// ============================================================================
+function testAeRc44Review4P2TickJitterAndRecheck() {
+    // A) P2-1：健康会话到 70s（boot 完成、tail 在途、3 repeat 存活），tick 延迟 1/2/3/3.5/4s 面板事件不整轮重挂/不取消存活任务
+    const envA = makeEnv('ae_rc44_r4_tick_jitter');
+    useV3Config(envA);
+    const srcDirA = path.join(envA.proj, '03_AE合成工程', '01_主工程文件');
+    const aepA = writeBytes(path.join(srcDirA, 'KHXM_AE_原场景_V01_张三.aep'));
+    const tempA = path.join(envA.base, 'temp');
+    writeBytes(path.join(tempA, 'pst-ae-status-debug.on'), '1');
+    const ctxA = createAeContext(envA, aepA, '原场景', { instrument: true });
+    const apiA = ctxA.api;
+    const logPathA = path.join(tempA, 'pst-ae-status-debug.log');
+    const readLogA = () => fs.existsSync(logPathA) ? fs.readFileSync(logPathA, 'utf8') : '';
+    const tick0A = findPendingTask(ctxA, '__pstQnStatusTick');
+    const wd0A = findPendingTask(ctxA, '__pstQnStatusWatchdog');
+    const pulse0A = findPendingPulse(ctxA);
+    runHealthyTo(ctxA, 70000);
+    const tailA = findPendingProbe(ctxA, 'tail-');
+    const genA0 = apiA.getTimers().gen;
+    check(!!tick0A && !!wd0A && !!pulse0A && !!tailA &&
+        apiA.getTimers().bootProbeDone === true && apiA.getTimers().chainBootNextIdx === -1 &&
+        apiA.getTimers().probeCount === 1 && !tick0A.cancelled && !wd0A.cancelled && !pulse0A.cancelled &&
+        ctxA.cancelledTasks.length === 0 && apiA.getTimers().firstOpenRemountCount === 0,
+        'RC44 R4 P2-1 健康会话到 70s：boot 阶梯完成、tail 在途、tick/watchdog/pulse 三路存活且无重挂/取消: ' +
+        JSON.stringify({ timers: apiA.getTimers(), tail: tailA && { id: tailA.id, delayMs: tailA.delayMs } }));
+
+    ctxA.timeOffsetMs = 71000;
+    ctxA.root.onMove(); // tickAge=1s
+    const rcA1 = findPendingTask(ctxA, '__pstQnStatusRecheck');
+    const tm71 = apiA.getTimers();
+    const reg71 = ctxA.sandbox.$.global.__pstQnStatusTimerRegistry;
+    check(!!rcA1 && rcA1.repeat === false && rcA1.delayMs >= 300 && rcA1.delayMs <= 1300 &&
+        tm71.recheckPending === true && tm71.recheckId === rcA1.id && tm71.recheckDeferred === false &&
+        !!reg71 && reg71.recheckId === rcA1.id && tm71.gen === genA0 &&
+        ctxA.cancelledTasks.length === 0 && apiA.getTimers().lastFullRemountAt === apiA.getTimers().startedAt &&
+        countActiveMarker(ctxA, '__pstQnStatusTick') === 1 &&
+        countActiveMarker(ctxA, '__pstQnStatusWatchdog') === 1 &&
+        countActiveMarker(ctxA, '__pstQnStatusPulse') === 1 &&
+        readLogA().indexOf('[remount] full ') === -1 && readLogA().indexOf('[cancel]') === -1,
+        'RC44 R4 P2-1 健康 tick 延迟 1s 单面板事件只安排短延迟复核（带 gen/令牌/registry），不整轮重挂/不取消存活任务: ' +
+        JSON.stringify({ recheck: rcA1 && { id: rcA1.id, delayMs: rcA1.delayMs }, timers: tm71, cancels: ctxA.cancelledTasks }));
+
+    ctxA.timeOffsetMs = 72000;
+    ctxA.root.onMove(); // tickAge=2s
+    ctxA.timeOffsetMs = 73000;
+    ctxA.root.onMove(); // tickAge=3s
+    const rcStillA = findPendingTask(ctxA, '__pstQnStatusRecheck');
+    check(!!rcStillA && rcStillA.id === rcA1.id && apiA.getTimers().gen === genA0 &&
+        ctxA.cancelledTasks.length === 0 &&
+        countActiveMarker(ctxA, '__pstQnStatusTick') === 1 &&
+        countActiveMarker(ctxA, '__pstQnStatusWatchdog') === 1 &&
+        countActiveMarker(ctxA, '__pstQnStatusPulse') === 1 &&
+        readLogA().indexOf('[remount] full ') === -1,
+        'RC44 R4 P2-1 健康 tick 延迟 1~3s 面板事件均不误重挂、不复用重复复核任务、不取消存活任务: ' +
+        JSON.stringify({ recheck: rcStillA && rcStillA.id, first: rcA1.id, cancels: ctxA.cancelledTasks }));
+
+    ctxA.timeOffsetMs = 73500;
+    ctxA.root.onMove(); // tickAge=3.5s（AE 忙/渲染/拖动面板致定时器饥饿）
+    check(apiA.getTimers().gen === genA0 && ctxA.cancelledTasks.length === 0 &&
+        tick0A.cancelled === false && wd0A.cancelled === false && pulse0A.cancelled === false &&
+        ctxA.tasks.filter(t => t.code.indexOf('__pstQnStatusTick') !== -1 && !t.cancelled && t.repeat === true).length === 1 &&
+        readLogA().indexOf('action=full-remount') === -1 && readLogA().indexOf('[remount] full ') === -1,
+        'RC44 R4 P2-1 健康 tick 延迟 3.5s 单 onMove 不触发整轮重挂/不取消存活 tick/watchdog/pulse: ' +
+        JSON.stringify({ gen: apiA.getTimers().gen, cancels: ctxA.cancelledTasks, log: readLogA().split('\n').filter(l => /full-remount|remount\] full|cancel/.test(l)).slice(-5) }));
+
+    // 延迟 tick 恢复运行后复核发现 tick 已推进 → 健康结束，不重挂
+    runPendingTick(ctxA); // 延迟的 tick 在 t=73.5s 命中，lastTickAt 推进
+    const rcA1Run = rcStillA || rcA1;
+    ctxA.timeOffsetMs = 73500 + rcA1Run.delayMs;
+    runScheduledTask(ctxA, rcA1Run);
+    check(apiA.getTimers().gen === genA0 && ctxA.cancelledTasks.length === 0 &&
+        apiA.getTimers().recheckPending === false &&
+        readLogA().indexOf('tick-advanced') !== -1 && readLogA().indexOf('[remount] full ') === -1,
+        'RC44 R4 P2-1 延迟 tick 恢复后短复核确认 tick 已推进：健康结束不误重挂: ' +
+        JSON.stringify({ log: readLogA().split('\n').filter(l => /recheck|remount\] full/.test(l)).slice(-5) }));
+
+    // 再模拟 tick 延迟 4s（期间 watchdog 正常触发，tickAge=4s）→ 仍不整轮重挂
+    ctxA.timeOffsetMs = 75000;
+    runPendingWatchdog(ctxA);
+    ctxA.timeOffsetMs = 77500;
+    ctxA.root.onMove(); // 距上次 tick 4s；watchdog 健康新鲜
+    const rcA2 = findPendingTask(ctxA, '__pstQnStatusRecheck');
+    check(!!rcA2 && apiA.getTimers().gen === genA0 && ctxA.cancelledTasks.length === 0 &&
+        tick0A.cancelled === false && wd0A.cancelled === false && pulse0A.cancelled === false &&
+        countActiveMarker(ctxA, '__pstQnStatusTick') === 1 &&
+        readLogA().indexOf('[remount] full ') === -1,
+        'RC44 R4 P2-1 健康 tick 延迟 4s 且 watchdog 正常：单 onMove 仍不整轮重挂/不取消存活任务: ' +
+        JSON.stringify({ recheck: rcA2 && rcA2.id, cancels: ctxA.cancelledTasks }));
+    runPendingTick(ctxA); // 延迟的 tick 命中
+    ctxA.timeOffsetMs = 77500 + rcA2.delayMs;
+    runScheduledTask(ctxA, rcA2);
+    check(apiA.getTimers().gen === genA0 && ctxA.cancelledTasks.length === 0 &&
+        apiA.getTimers().recheckPending === false &&
+        readLogA().indexOf('[remount] full ') === -1,
+        'RC44 R4 P2-1 tick 延迟 4s 恢复后复核不误重挂且不取消存活任务: ' +
+        JSON.stringify({ cancels: ctxA.cancelledTasks }));
+    ctxA.root.onClose();
+    check(ctxA.sandbox.$.global.__pstQnStatusTimerRegistry === null && ctxA.badCancelCalls.length === 0,
+        'RC44 R4 P2-1 关闭清理 registry 正常');
+
+    // B) P2-2：健康到 30s，宿主清空全部 4 个任务；t=31s（tickAge=1s）单 onMove 安排短复核，
+    //    后续复核链在 tick 确实未恢复且 watchdog 也过期时确认整轮失联并恢复全部任务
+    const envB = makeEnv('ae_rc44_r4_early_clear_recheck');
+    useV3Config(envB);
+    const srcDirB = path.join(envB.proj, '03_AE合成工程', '01_主工程文件');
+    const aepB = writeBytes(path.join(srcDirB, 'KHXM_AE_原场景_V01_张三.aep'));
+    const tempB = path.join(envB.base, 'temp');
+    writeBytes(path.join(tempB, 'pst-ae-status-debug.on'), '1');
+    const ctxB = createAeContext(envB, aepB, '原场景', { instrument: true });
+    const apiB = ctxB.api;
+    const statusPathB = path.join(envB.appdata, '项目规范助手', 'current_engineering_ae.json');
+    const logPathB = path.join(tempB, 'pst-ae-status-debug.log');
+    const readLogB = () => fs.existsSync(logPathB) ? fs.readFileSync(logPathB, 'utf8') : '';
+    const tick0B = findPendingTask(ctxB, '__pstQnStatusTick');
+    const wd0B = findPendingTask(ctxB, '__pstQnStatusWatchdog');
+    const pulse0B = findPendingPulse(ctxB);
+    runHealthyTo(ctxB, 30000);
+    const genB0 = apiB.getTimers().gen;
+    const bootPendingB = findPendingProbe(ctxB, 'boot-');
+    const clearedB = clearAllHostTasks(ctxB);
+    check(clearedB === 4 && ctxB.cancelledTasks.length === 0 &&
+        countActiveMarker(ctxB, '__pstQnStatusTick') === 0 &&
+        countActiveMarker(ctxB, '__pstQnStatusWatchdog') === 0 &&
+        countActiveMarker(ctxB, '__pstQnStatusPulse') === 0 &&
+        !!tick0B && !!wd0B && !!pulse0B && !!bootPendingB,
+        'RC44 R4 P2-2 健康到 30s 后宿主静默清空全部 4 个任务（tick/watchdog/pulse/boot pending，不经 cancel）: ' +
+        JSON.stringify({ cleared: clearedB, boot: bootPendingB && bootPendingB.id }));
+    ctxB.timeOffsetMs = 31000;
+    const logEventStartB = readLogB().length;
+    ctxB.root.onMove();
+    const eventLogB = readLogB().slice(logEventStartB);
+    const rcB1 = findPendingTask(ctxB, '__pstQnStatusRecheck');
+    const tmB1 = apiB.getTimers();
+    const regB1 = ctxB.sandbox.$.global.__pstQnStatusTimerRegistry;
+    check(!!rcB1 && rcB1.repeat === false && rcB1.delayMs >= 300 && rcB1.delayMs <= 1300 &&
+        tmB1.recheckPending === true && tmB1.recheckId === rcB1.id && tmB1.gen === genB0 &&
+        !!regB1 && regB1.recheckId === rcB1.id && ctxB.cancelledTasks.length === 0 &&
+        countActiveMarker(ctxB, '__pstQnStatusTick') === 0 &&
+        countActiveMarker(ctxB, '__pstQnStatusWatchdog') === 0 &&
+        countActiveMarker(ctxB, '__pstQnStatusPulse') === 0 &&
+        eventLogB.indexOf('[ensure] reason=move action=none') !== -1 &&
+        eventLogB.indexOf('[recheck] scheduled ') !== -1 &&
+        eventLogB.indexOf('[remount] full ') === -1,
+        'RC44 R4 P2-2 清空后 tickAge=1s 单 onMove 不再空转：安排短延迟独立复核（短延迟 0.3~1.3s，带 gen/令牌/registry），不立即误整轮重挂: ' +
+        JSON.stringify({ recheck: rcB1 && { id: rcB1.id, delayMs: rcB1.delayMs }, timers: tmB1, log: eventLogB.split('\n').filter(l => /ensure|recheck/.test(l)).slice(0, 5) }));
+    // 跑完整短复核链（每次按复核任务自身短延迟推进）；最后 watchdog 旁证过期 → 确认失联整轮恢复全部
+    const logChainStartB = readLogB().length;
+    let checksB = 0;
+    let firstCheckDelay = rcB1.delayMs;
+    let sumDelayB = 0;
+    while (checksB < 30) {
+        const rt = findPendingTask(ctxB, '__pstQnStatusRecheck');
+        if (!rt) break;
+        ctxB.timeOffsetMs += rt.delayMs;
+        sumDelayB += rt.delayMs;
+        runScheduledTask(ctxB, rt);
+        checksB += 1;
+        if (apiB.getTimers().gen !== genB0) break;
+    }
+    const chainLogB = readLogB().slice(logChainStartB);
+    const newTickB = findPendingTask(ctxB, '__pstQnStatusTick');
+    const newWdB = findPendingTask(ctxB, '__pstQnStatusWatchdog');
+    const newPulseB = findPendingPulse(ctxB);
+    const probesB = apiB.getProbes();
+    const tmBAfter = apiB.getTimers();
+    const regBAfter = ctxB.sandbox.$.global.__pstQnStatusTimerRegistry;
+    check(checksB >= 2 && checksB < 30 && firstCheckDelay >= 300 && firstCheckDelay <= 1300 &&
+        tmBAfter.gen !== genB0 && tmBAfter.firstOpenRemountCount === 0 &&
+        tmBAfter.recheckPending === false && tmBAfter.recheckId === 0 &&
+        !!newTickB && newTickB.repeat === true && !newTickB.cancelled && newTickB.id > tick0B.id &&
+        !!newWdB && newWdB.repeat === true && !newWdB.cancelled && newWdB.id > wd0B.id &&
+        !!newPulseB && newPulseB.repeat === true && !newPulseB.cancelled && newPulseB.id > pulse0B.id &&
+        countActiveMarker(ctxB, '__pstQnStatusTick') === 1 &&
+        countActiveMarker(ctxB, '__pstQnStatusWatchdog') === 1 &&
+        countActiveMarker(ctxB, '__pstQnStatusPulse') === 1 &&
+        probesB.length === 1 && probesB[0].id > 0 &&
+        ctxB.cancelledTasks.indexOf(tick0B.id) !== -1 &&
+        ctxB.cancelledTasks.indexOf(wd0B.id) !== -1 &&
+        ctxB.cancelledTasks.indexOf(pulse0B.id) !== -1 &&
+        ctxB.cancelledTasks.indexOf(bootPendingB.id) !== -1 &&
+        ctxB.badCancelCalls.length === 0 &&
+        !!regBAfter && regBAfter.gen === tmBAfter.gen && regBAfter.recheckId === 0 &&
+        regBAfter.tickId === newTickB.id && regBAfter.watchdogId === newWdB.id &&
+        regBAfter.probePulseId === newPulseB.id && regBAfter.probeIds.length === 1 &&
+        fs.existsSync(statusPathB) &&
+        chainLogB.indexOf('[recheck] confirmed ') !== -1 &&
+        chainLogB.indexOf('corr=watchdog-stale') !== -1 &&
+        chainLogB.indexOf('[remount] full source=panel-recheck-panel-move reason=tick-lost ') !== -1 &&
+        chainLogB.indexOf(' result=ok ') !== -1,
+        'RC44 R4 P2-2 清空后 tickAge=1s 单事件 + 短延迟复核链确认 watchdog 旁证过期后恢复全部任务（tick/watchdog/pulse/probe 新 id，旧 id 全取消，无重复叠加）: ' +
+        JSON.stringify({ checks: checksB, sumDelayMs: sumDelayB, old: [tick0B.id, wd0B.id, pulse0B.id, bootPendingB.id], now: [newTickB && newTickB.id, newWdB && newWdB.id, newPulseB && newPulseB.id, probesB[0] && probesB[0].id], timers: tmBAfter, log: chainLogB.split('\n').filter(l => /recheck|full-remount|remount\] full/.test(l)).slice(-8) }));
+    ctxB.root.onClose();
+    check(ctxB.sandbox.$.global.__pstQnStatusTimerRegistry === null &&
+        ctxB.cancelledTasks.indexOf(newTickB.id) !== -1 && ctxB.cancelledTasks.indexOf(newWdB.id) !== -1 &&
+        ctxB.cancelledTasks.indexOf(newPulseB.id) !== -1 && ctxB.cancelledTasks.indexOf(probesB[0].id) !== -1 &&
+        ctxB.badCancelCalls.length === 0,
+        'RC44 R4 P2-2 复核恢复后的新任务关闭清理正常无残留');
+
+    // C) P2-2：t=2s 首开在 tick 内触发 deferred（800ms）；t=2.2s 宿主清空；t=3s（deferred age=1s<2s）单事件不空转，
+    //    短复核在 deferred 应触发窗口后确认被清掉并完成首开整轮恢复
+    const envC = makeEnv('ae_rc44_r4_deferred_early');
+    useV3Config(envC);
+    const srcDirC = path.join(envC.proj, '03_AE合成工程', '01_主工程文件');
+    const aepC = writeBytes(path.join(srcDirC, 'KHXM_AE_原场景_V01_张三.aep'));
+    const tempC = path.join(envC.base, 'temp');
+    writeBytes(path.join(tempC, 'pst-ae-status-debug.on'), '1');
+    const ctxC = createAeContext(envC, null, '未保存合成', { instrument: true });
+    const apiC = ctxC.api;
+    const statusPathC = path.join(envC.appdata, '项目规范助手', 'current_engineering_ae.json');
+    const logPathC = path.join(tempC, 'pst-ae-status-debug.log');
+    const readLogC = () => fs.existsSync(logPathC) ? fs.readFileSync(logPathC, 'utf8') : '';
+    const tick0C = findPendingTask(ctxC, '__pstQnStatusTick');
+    const wd0C = findPendingTask(ctxC, '__pstQnStatusWatchdog');
+    const pulse0C = findPendingPulse(ctxC);
+    const boot0C = apiC.getProbes()[0];
+    ctxC.timeOffsetMs = 1900;
+    openDoc(ctxC, aepC, '原场景');
+    ctxC.timeOffsetMs = 2000;
+    runPendingTick(ctxC);
+    const deferredC = findPendingTask(ctxC, '__pstQnStatusRemount');
+    const tmMidC = apiC.getTimers();
+    check(!!deferredC && deferredC.repeat === false && !deferredC.cancelled &&
+        tmMidC.deferredRemountPending === true && tmMidC.deferredRemountId === deferredC.id &&
+        tmMidC.firstOpenRemountDone === false && tmMidC.tickId === tick0C.id &&
+        apiC.getBusy() === false && ctxC.cancelledTasks.length === 0,
+        'RC44 R4 P2-2 t=2s tick 首开不取消自身，调度独立延迟 remount 任务（800ms）: ' +
+        JSON.stringify({ deferred: deferredC && deferredC.id, timers: tmMidC }));
+    const clearedC = clearAllHostTasks(ctxC);
+    check(clearedC >= 4 && deferredC.cancelled === true && ctxC.cancelledTasks.length === 0,
+        'RC44 R4 P2-2 t=2.2s 宿主静默清空（deferred 被清掉但 JS pending 仍 true）: ' +
+        JSON.stringify({ cleared: clearedC, deferredCancelled: deferredC.cancelled }));
+    ctxC.timeOffsetMs = 3000;
+    const logBeforeC = readLogC().length;
+    ctxC.root.onMove(); // deferred age=1s<2s 旧逻辑空转
+    const eventLogC = readLogC().slice(logBeforeC);
+    const rcC1 = findPendingTask(ctxC, '__pstQnStatusRecheck');
+    const tmAfterEventC = apiC.getTimers();
+    const regC1 = ctxC.sandbox.$.global.__pstQnStatusTimerRegistry;
+    check(!!rcC1 && rcC1.repeat === false && rcC1.delayMs >= 300 && rcC1.delayMs <= 1300 &&
+        tmAfterEventC.recheckPending === true && tmAfterEventC.recheckId === rcC1.id &&
+        tmAfterEventC.recheckDeferred === true && tmAfterEventC.deferredRemountPending === true &&
+        tmAfterEventC.firstOpenRemountDone === false &&
+        !!regC1 && regC1.recheckId === rcC1.id &&
+        countActiveMarker(ctxC, '__pstQnStatusTick') === 0 &&
+        eventLogC.indexOf('[recheck] scheduled ') !== -1 &&
+        eventLogC.indexOf('[remount] full ') === -1,
+        'RC44 R4 P2-2 deferred age=1s 的早到单事件不再空转：安排短延迟复核验证 deferred 是否真被清掉，不立即误重挂: ' +
+        JSON.stringify({ recheck: rcC1 && { id: rcC1.id, delayMs: rcC1.delayMs }, timers: tmAfterEventC, log: eventLogC.split('\n').filter(l => /recheck|ensure/.test(l)).slice(0, 6) }));
+    const logAtRecheckC = readLogC().length;
+    ctxC.timeOffsetMs = 3000 + rcC1.delayMs;
+    runScheduledTask(ctxC, rcC1);
+    const recheckLogC = readLogC().slice(logAtRecheckC);
+    const newTickC = findPendingTask(ctxC, '__pstQnStatusTick');
+    const newWdC = findPendingTask(ctxC, '__pstQnStatusWatchdog');
+    const newPulseC = findPendingPulse(ctxC);
+    const probesC = apiC.getProbes();
+    const bootC = probesC.filter(p => p.source === 'boot')[0];
+    const docC = probesC.filter(p => p.source === 'doc')[0];
+    const tmAfterC = apiC.getTimers();
+    const regCAfter = ctxC.sandbox.$.global.__pstQnStatusTimerRegistry;
+    check(!!newTickC && newTickC.repeat === true && !newTickC.cancelled && newTickC.id > tick0C.id &&
+        !!newWdC && newWdC.repeat === true && !newWdC.cancelled && newWdC.id > wd0C.id &&
+        !!newPulseC && newPulseC.repeat === true && !newPulseC.cancelled && newPulseC.id > pulse0C.id &&
+        countActiveMarker(ctxC, '__pstQnStatusTick') === 1 &&
+        countActiveMarker(ctxC, '__pstQnStatusWatchdog') === 1 &&
+        countActiveMarker(ctxC, '__pstQnStatusPulse') === 1 &&
+        probesC.length === 2 && !!bootC && bootC.source === 'boot' && bootC.step === 0 && bootC.delayMs === 3000 &&
+        !!docC && docC.source === 'doc' && docC.step === 0 && docC.delayMs === 1200 &&
+        tmAfterC.firstOpenRemountDone === true && tmAfterC.firstOpenRemountCount === 1 &&
+        tmAfterC.deferredRemountPending === false && tmAfterC.deferredRemountId === 0 &&
+        tmAfterC.recheckPending === false && tmAfterC.recheckId === 0 &&
+        tmAfterC.gen !== tmMidC.gen &&
+        ctxC.cancelledTasks.indexOf(tick0C.id) !== -1 &&
+        ctxC.cancelledTasks.indexOf(wd0C.id) !== -1 &&
+        ctxC.cancelledTasks.indexOf(pulse0C.id) !== -1 &&
+        ctxC.cancelledTasks.indexOf(deferredC.id) !== -1 &&
+        ctxC.cancelledTasks.indexOf(boot0C.id) !== -1 &&
+        ctxC.badCancelCalls.length === 0 &&
+        !!regCAfter && regCAfter.gen === tmAfterC.gen && regCAfter.recheckId === 0 &&
+        regCAfter.remountId === 0 && regCAfter.tickId === newTickC.id &&
+        regCAfter.probeIds.length === 2 &&
+        fs.existsSync(statusPathC) &&
+        recheckLogC.indexOf('[recheck] deferred-confirmed ') !== -1 &&
+        /\[remount\] full source=panel-recheck-\S+ reason=first-open firstOpen=1 /.test(recheckLogC) &&
+        recheckLogC.indexOf(' result=ok ') !== -1,
+        'RC44 R4 P2-2 deferred age=1s 单事件 + 短复核确认 deferred 被宿主播清后首开整轮恢复全部（tick/watchdog/pulse/boot+doc，旧 id 全取消）: ' +
+        JSON.stringify({ old: [tick0C.id, wd0C.id, pulse0C.id, deferredC.id, boot0C.id], now: [newTickC && newTickC.id, newWdC && newWdC.id, newPulseC && newPulseC.id, bootC && bootC.id, docC && docC.id], timers: tmAfterC, log: recheckLogC.split('\n').filter(l => /recheck|remount\] full/.test(l)).slice(-6) }));
+    ctxC.root.onClose();
+    check(ctxC.sandbox.$.global.__pstQnStatusTimerRegistry === null && !fs.existsSync(statusPathC) &&
+        ctxC.badCancelCalls.length === 0,
+        'RC44 R4 P2-2 deferred 复核恢复后的会话关闭清理正常');
+}
+
+// ============================================================================
+// RC44 review4 P3-3: t=10.2s 首开 + 面板事件重叠只执行一次整轮重挂（不再首开后再触发 startup-clear-window）
+// ============================================================================
+function testAeRc44Review4P3OverlapSingleRemount() {
+    const env = makeEnv('ae_rc44_r4_p3_overlap');
+    useV3Config(env);
+    const srcDir = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const aep = writeBytes(path.join(srcDir, 'KHXM_AE_原场景_V01_张三.aep'));
+    const tempDir = path.join(env.base, 'temp');
+    writeBytes(path.join(tempDir, 'pst-ae-status-debug.on'), '1');
+    const ctx = createAeContext(env, null, '未保存合成', { instrument: true });
+    const api = ctx.api;
+    const logPath = path.join(tempDir, 'pst-ae-status-debug.log');
+    const readLog = () => fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8') : '';
+    const genBefore = api.getTimers().gen;
+    const oldTick = findPendingTask(ctx, '__pstQnStatusTick');
+    const oldWd = findPendingTask(ctx, '__pstQnStatusWatchdog');
+    const oldPulse = findPendingPulse(ctx);
+    const oldBoot = findPendingProbe(ctx, 'boot-');
+    ctx.timeOffsetMs = 10200;
+    openDoc(ctx, aep, '原场景');
+    const logStart = readLog().length;
+    ctx.root.onMove(); // 启动清理窗口 [10,15)s 内首次打开 + onMove 重叠（旧逻辑连续两次整轮重挂）
+    const logSlice = readLog().slice(logStart);
+    const fullLines = logSlice.split('\n').filter(l => l.indexOf('[remount] full ') !== -1);
+    const timers = api.getTimers();
+    const newTick = findPendingTask(ctx, '__pstQnStatusTick');
+    const newWd = findPendingTask(ctx, '__pstQnStatusWatchdog');
+    const newPulse = findPendingPulse(ctx);
+    const probes = api.getProbes();
+    const boot = probes.filter(p => p.source === 'boot')[0];
+    const doc = probes.filter(p => p.source === 'doc')[0];
+    check(timers.firstOpenRemountDone === true && timers.firstOpenRemountCount === 1 &&
+        timers.gen !== genBefore && fullLines.length === 1 &&
+        fullLines[0].indexOf('source=panel-move reason=first-open firstOpen=1 ') !== -1 &&
+        logSlice.indexOf('trigger=startup-clear-window') === -1 &&
+        logSlice.indexOf('reason=startup-clear-window') === -1 &&
+        !!newTick && newTick.repeat === true && !newTick.cancelled && newTick.id > oldTick.id &&
+        !!newWd && newWd.repeat === true && !newWd.cancelled && newWd.id > oldWd.id &&
+        !!newPulse && newPulse.repeat === true && !newPulse.cancelled && newPulse.id > oldPulse.id &&
+        countActiveMarker(ctx, '__pstQnStatusTick') === 1 &&
+        countActiveMarker(ctx, '__pstQnStatusWatchdog') === 1 &&
+        countActiveMarker(ctx, '__pstQnStatusPulse') === 1 &&
+        probes.length === 2 && !!boot && boot.source === 'boot' && boot.step === 0 && boot.delayMs === 3000 &&
+        !!doc && doc.source === 'doc' && doc.step === 0 && doc.delayMs === 1200 &&
+        ctx.cancelledTasks.indexOf(oldTick.id) !== -1 && ctx.cancelledTasks.indexOf(oldWd.id) !== -1 &&
+        ctx.cancelledTasks.indexOf(oldPulse.id) !== -1 && ctx.cancelledTasks.indexOf(oldBoot.id) !== -1 &&
+        ctx.badCancelCalls.length === 0,
+        'RC44 R4 P3-3 t=10.2s 首开与启动清理窗重叠：单面板事件只做一次整轮重挂（gen 只轮换一次，不触发第二次 startup-clear-window，旧任务全取消、新任务/链正常）: ' +
+        JSON.stringify({ gen: [genBefore, timers.gen], full: fullLines, timers, probes }));
+    // 1.2s 后再次 onMove 不重复整轮重挂（cut=started+10000 且最小重挂间隔/最近重挂 2s 内不安排新复核）
+    const tasksAfter = ctx.tasks.length;
+    const cancelsAfter = ctx.cancelledTasks.length;
+    ctx.timeOffsetMs = 11400;
+    ctx.root.onMove();
+    check(ctx.tasks.length === tasksAfter && ctx.cancelledTasks.length === cancelsAfter &&
+        api.getTimers().firstOpenRemountCount === 1 && api.getTimers().gen === timers.gen,
+        'RC44 R4 P3-3 首开重挂后 1.2s 再触面板事件不二次整轮重挂/不新增任务: ' +
+        JSON.stringify({ tasks: [tasksAfter, ctx.tasks.length], cancels: ctx.cancelledTasks.slice(cancelsAfter) }));
+    ctx.root.onClose();
+    check(ctx.sandbox.$.global.__pstQnStatusTimerRegistry === null && ctx.badCancelCalls.length === 0,
+        'RC44 R4 P3-3 关闭清理正常');
+}
+
+// ============================================================================
+// RC44 review4 P3-4: 非首开恢复且 boot 阶梯已完成时不再从 step0 重开 boot 阶梯，改用 tail probe
+// ============================================================================
+function testAeRc44Review4P3BootDoneNoRestart() {
+    const env = makeEnv('ae_rc44_r4_p3_bootdone');
+    useV3Config(env);
+    const srcDir = path.join(env.proj, '03_AE合成工程', '01_主工程文件');
+    const aep = writeBytes(path.join(srcDir, 'KHXM_AE_原场景_V01_张三.aep'));
+    const tempDir = path.join(env.base, 'temp');
+    writeBytes(path.join(tempDir, 'pst-ae-status-debug.on'), '1');
+    const ctx = createAeContext(env, aep, '原场景', { instrument: true });
+    const api = ctx.api;
+    const logPath = path.join(tempDir, 'pst-ae-status-debug.log');
+    const readLog = () => fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8') : '';
+    const tick0 = findPendingTask(ctx, '__pstQnStatusTick');
+    const wd0 = findPendingTask(ctx, '__pstQnStatusWatchdog');
+    const pulse0 = findPendingPulse(ctx);
+    runHealthyTo(ctx, 70000);
+    const tail0 = findPendingProbe(ctx, 'tail-');
+    const tm70 = api.getTimers();
+    check(tm70.bootProbeDone === true && tm70.chainBootNextIdx === -1 &&
+        !!tail0 && tail0.id > 0 && tm70.probeCount === 1 &&
+        !tick0.cancelled && !wd0.cancelled && !pulse0.cancelled &&
+        ctx.cancelledTasks.length === 0,
+        'RC44 R4 P3-4 健康到 70s：boot 阶梯已完成（bootProbeDone=true）、tail 30s 在途、repeat 三路原任务存活: ' +
+        JSON.stringify({ timers: tm70, tail: tail0 && { id: tail0.id, delayMs: tail0.delayMs } }));
+    ctx.timeOffsetMs = 70000;
+    const cleared = clearAllHostTasks(ctx);
+    check(cleared === 4 && ctx.cancelledTasks.length === 0 &&
+        countActiveMarker(ctx, '__pstQnStatusTick') === 0 &&
+        countActiveMarker(ctx, '__pstQnStatusWatchdog') === 0 &&
+        countActiveMarker(ctx, '__pstQnStatusPulse') === 0 &&
+        pendingProbeTasks(ctx).length === 0,
+        'RC44 R4 P3-4 t=70s 宿主静默清空全部 4 个任务（tick/watchdog/pulse/tail）: ' +
+        JSON.stringify({ cleared: cleared }));
+    ctx.timeOffsetMs = 78000; // tickAge=8s、wdAge=8s 双旁证 → 非首开 tick-lost 整轮重挂
+    const logStart = readLog().length;
+    ctx.root.onMove();
+    const logSlice = readLog().slice(logStart);
+    const newTick = findPendingTask(ctx, '__pstQnStatusTick');
+    const newWd = findPendingTask(ctx, '__pstQnStatusWatchdog');
+    const newPulse = findPendingPulse(ctx);
+    const probes = api.getProbes();
+    const tmAfter = api.getTimers();
+    const reg = ctx.sandbox.$.global.__pstQnStatusTimerRegistry;
+    check(!!newTick && newTick.repeat === true && !newTick.cancelled && newTick.id > tick0.id &&
+        !!newWd && newWd.repeat === true && !newWd.cancelled && newWd.id > wd0.id &&
+        !!newPulse && newPulse.repeat === true && !newPulse.cancelled && newPulse.id > pulse0.id &&
+        countActiveMarker(ctx, '__pstQnStatusTick') === 1 &&
+        countActiveMarker(ctx, '__pstQnStatusWatchdog') === 1 &&
+        countActiveMarker(ctx, '__pstQnStatusPulse') === 1 &&
+        tmAfter.bootProbeDone === true && tmAfter.chainBootNextIdx === -1 &&
+        probes.length === 1 && probes[0].source === 'tail' && probes[0].step === -1 &&
+        probes[0].delayMs === 30000 && probes[0].id > 0 && probes[0].id !== tail0.id &&
+        !!reg && reg.probeIds.length === 1 && reg.probeIds[0] === probes[0].id &&
+        ctx.cancelledTasks.indexOf(tick0.id) !== -1 &&
+        ctx.cancelledTasks.indexOf(wd0.id) !== -1 &&
+        ctx.cancelledTasks.indexOf(pulse0.id) !== -1 &&
+        ctx.cancelledTasks.indexOf(tail0.id) !== -1 &&
+        ctx.badCancelCalls.length === 0 &&
+        logSlice.indexOf('[ensure] reason=move action=full-remount trigger=tick-lost') !== -1 &&
+        logSlice.indexOf('[remount] full source=panel-move reason=tick-lost ') !== -1 &&
+        logSlice.indexOf('bootDone=1 tailProbes=1') !== -1 &&
+        logSlice.indexOf('[bootstrap] boot-done-tail ') !== -1 &&
+        logSlice.indexOf('probe-chain-armed source=boot') === -1 &&
+        logSlice.indexOf('probe-chain-advance source=boot') === -1 &&
+        logSlice.indexOf('probe-chain-done source=boot') === -1,
+        'RC44 R4 P3-4 非首开 tick-lost 整轮重挂：boot 阶梯已完成不再从 step0 重开（无 boot 链/推进日志），改用 tail 30s probe 持尾并恢复 tick/watchdog/pulse: ' +
+        JSON.stringify({ old: [tick0.id, wd0.id, pulse0.id, tail0.id], now: [newTick && newTick.id, newWd && newWd.id, newPulse && newPulse.id, probes[0] && probes[0].id], timers: tmAfter, log: logSlice.split('\n').filter(l => /full-remount|remount\] full|boot-done|probe-chain|probe-scheduled/.test(l)).slice(-8) }));
+    ctx.root.onClose();
+    check(ctx.sandbox.$.global.__pstQnStatusTimerRegistry === null &&
+        ctx.cancelledTasks.indexOf(newTick.id) !== -1 && ctx.cancelledTasks.indexOf(newWd.id) !== -1 &&
+        ctx.badCancelCalls.length === 0,
+        'RC44 R4 P3-4 恢复后的会话关闭清理正常');
+}
+
+// ============================================================================
+// RC44 review4 P3-2: pruned probe orphan 延迟触发按 tag 移除已触发 id + 待取消列表上限
+// ============================================================================
+function testAeRc44Review4P3PrunedProbeOrphanAndCap() {
+    // A) orphan 延迟触发：boot 旧 probe 被 prune 后延迟回调（无 record，仅 orphan tag）→ 从 prunedProbeIds 移除，之后关闭不误取消
+    const envA = makeEnv('ae_rc44_r4_p3_pruned_orphan');
+    useV3Config(envA);
+    const srcDirA = path.join(envA.proj, '03_AE合成工程', '01_主工程文件');
+    const aepA = writeBytes(path.join(srcDirA, 'KHXM_AE_原场景_V01_张三.aep'));
+    const tempA = path.join(envA.base, 'temp');
+    writeBytes(path.join(tempA, 'pst-ae-status-debug.on'), '1');
+    const ctxA = createAeContext(envA, aepA, '原场景', { instrument: true });
+    const apiA = ctxA.api;
+    const logPathA = path.join(tempA, 'pst-ae-status-debug.log');
+    const readLogA = () => fs.existsSync(logPathA) ? fs.readFileSync(logPathA, 'utf8') : '';
+    const boot0A = findPendingProbe(ctxA, 'boot-');
+    const rec0A = apiA.getProbes()[0];
+    const tag0A = probeTagOf(boot0A);
+    ctxA.timeOffsetMs = 10000;
+    runPendingTick(ctxA); // tick 巡检 prune 过期 boot 记录，链推进新 boot 记录
+    const rec1A = apiA.getProbes()[0];
+    const tm0A = apiA.getTimers();
+    check(!!boot0A && !!rec0A && rec0A.id === boot0A.id && !!rec1A && rec1A.id !== rec0A.id &&
+        tm0A.prunedProbeIds.length === 1 && tm0A.prunedProbeIds[0] === boot0A.id &&
+        tm0A.prunedProbeTags.length === 1 && tm0A.prunedProbeTags[0] === tag0A &&
+        apiA.getProbes().length === 1 && rec1A.id === tm0A.probeIds[0] &&
+        ctxA.cancelledTasks.indexOf(boot0A.id) === -1,
+        'RC44 R4 P3-2A 旧 boot probe 过期 prune：id/tag 成对记入待取消列表，链推进新 boot probe，prune 当下不 cancel: ' +
+        JSON.stringify({ oldId: boot0A && boot0A.id, tag: tag0A, newId: rec1A && rec1A.id, timers: tm0A }));
+    ctxA.timeOffsetMs = 10500;
+    const logStartA = readLogA().length;
+    runScheduledTask(ctxA, boot0A); // 模拟旧 probe 只是延迟回调：记录已 prune，走 orphan
+    const orphanLogA = readLogA().slice(logStartA);
+    const tmAfterA = apiA.getTimers();
+    const regA = ctxA.sandbox.$.global.__pstQnStatusTimerRegistry;
+    check(orphanLogA.indexOf('[probe] fire tag=' + tag0A + ' id=orphan source=unknown untrackedPruned=1') !== -1 &&
+        tmAfterA.prunedProbeIds.length === 0 && tmAfterA.prunedProbeTags.length === 0 &&
+        Array.isArray(regA.prunedProbeIds) && regA.prunedProbeIds.length === 0 &&
+        apiA.getProbes().length === 1 && apiA.getProbes()[0].id === rec1A.id &&
+        pendingProbeTasks(ctxA).length === 1 && pendingProbeTasks(ctxA)[0].id === rec1A.id,
+        'RC44 R4 P3-2A prune 旧 probe 延迟 orphan 触发：按 tag 从待取消列表移除已触发 id，registry 同步，新链不受影响: ' +
+        JSON.stringify({ log: orphanLogA.split('\n').filter(l => /probe/.test(l)).slice(0, 4), timers: tmAfterA }));
+    ctxA.root.onClose();
+    check(ctxA.cancelledTasks.indexOf(boot0A.id) === -1 &&
+        ctxA.cancelledTasks.indexOf(rec1A.id) !== -1 &&
+        ctxA.badCancelCalls.length === 0 &&
+        ctxA.sandbox.$.global.__pstQnStatusTimerRegistry === null,
+        'RC44 R4 P3-2A 已延迟触发的旧 prune id 不再在关闭时被误 cancel，新 probe id 正常取消: ' +
+        JSON.stringify({ cancels: ctxA.cancelledTasks, oldId: boot0A.id, newId: rec1A.id }));
+
+    // B) 上限：连续 prune 40 个 tail probe，待取消列表最多保留最新 32 个（id/tag 对齐，旧 id 淘汰）
+    const envB = makeEnv('ae_rc44_r4_p3_pruned_cap');
+    useV3Config(envB);
+    const srcDirB = path.join(envB.proj, '03_AE合成工程', '01_主工程文件');
+    const aepB = writeBytes(path.join(srcDirB, 'KHXM_AE_原场景_V01_张三.aep'));
+    const ctxB = createAeContext(envB, aepB, '原场景', { instrument: true });
+    const apiB = ctxB.api;
+    runHealthyTo(ctxB, 60000); // boot 完成 → tail 30s 在途
+    const tailInitRecB = apiB.getProbes()[0];
+    check(apiB.getTimers().bootProbeDone === true && !!tailInitRecB && tailInitRecB.source === 'tail' &&
+        apiB.getTimers().probeCount === 1 && apiB.getTimers().probeIds[0] === tailInitRecB.id,
+        'RC44 R4 P3-2B 健康到 60s：boot 完成、tail 在途，准备连续 prune 超上限: ' +
+        JSON.stringify({ probe: tailInitRecB && { id: tailInitRecB.id, delayMs: tailInitRecB.delayMs } }));
+    const allPrunedIds = [];
+    const allPrunedTags = [];
+    for (let i = 0; i < 40; i++) {
+        const recs = apiB.getProbes();
+        if (recs.length !== 1 || recs[0].source !== 'tail') throw new Error('expected one pending tail probe record at iteration ' + i);
+        allPrunedIds.push(recs[0].id);
+        allPrunedTags.push(recs[0].tag);
+        ctxB.timeOffsetMs += 40000; // 超过 tail 30s 到期 + 5s overdue grace
+        runPendingTick(ctxB); // tick ProbeMaintain prune 过期 tail 并补挂新 tail
+    }
+    const tmCapB = apiB.getTimers();
+    const expectedIds = allPrunedIds.slice(-32);
+    const droppedIds = allPrunedIds.slice(0, 8);
+    const lastTailB = apiB.getProbes()[0];
+    check(tmCapB.prunedProbeIds.length === 32 && tmCapB.prunedProbeTags.length === 32 &&
+        JSON.stringify(tmCapB.prunedProbeIds) === JSON.stringify(expectedIds) &&
+        JSON.stringify(tmCapB.prunedProbeTags) === JSON.stringify(allPrunedTags.slice(-32)) &&
+        !!lastTailB && lastTailB.source === 'tail' && lastTailB.id > expectedIds[31] &&
+        tmCapB.probeIds.length === 1 && tmCapB.probeIds[0] === lastTailB.id &&
+        droppedIds.every(id => tmCapB.prunedProbeIds.indexOf(id) === -1),
+        'RC44 R4 P3-2B 连续 prune 40 个 probe：待取消列表上限 32，只保留最新 32 个 id/tag（对齐、旧 id 淘汰），当前 tail 记录不受影响: ' +
+        JSON.stringify({ len: tmCapB.prunedProbeIds.length, lastKept: tmCapB.prunedProbeIds.slice(-3), dropped: droppedIds.slice(0, 3), tail: lastTailB && lastTailB.id }));
+    const cancelsBeforeCloseB = ctxB.cancelledTasks.length;
+    ctxB.root.onClose();
+    const closeCancelsB = ctxB.cancelledTasks.slice(cancelsBeforeCloseB);
+    check(expectedIds.every(id => closeCancelsB.indexOf(id) !== -1) &&
+        droppedIds.every(id => closeCancelsB.indexOf(id) === -1) &&
+        closeCancelsB.indexOf(lastTailB.id) !== -1 &&
+        apiB.getTimers().prunedProbeIds.length === 0 && apiB.getTimers().prunedProbeTags.length === 0 &&
+        ctxB.sandbox.$.global.__pstQnStatusTimerRegistry === null && ctxB.badCancelCalls.length === 0,
+        'RC44 R4 P3-2B 关闭只取消上限内保留的 32 个已 prune id 与当前 tail，被淘汰旧 id 不再回 cancel，列表清空: ' +
+        JSON.stringify({ keptCanceled: expectedIds.filter(id => closeCancelsB.indexOf(id) !== -1).length, droppedCanceled: droppedIds.filter(id => closeCancelsB.indexOf(id) !== -1).length, tailCanceled: closeCancelsB.indexOf(lastTailB.id) !== -1 }));
+}
+
 const TESTS = [
     ['ae manual names refresh/dialog/render/switch/feedback', testAeManualNamesRefreshAndDialog],
     ['ae recent-save confirm + double-click', testAeRecentSaveConfirmAndDoubleClick],
@@ -7500,7 +8069,11 @@ const TESTS = [
     ['ae RC44 R3 P2 first-open remount rearm after t=10s clear (t=11s window / t=17s tick-lost)', testAeRc44Review3P2FirstOpenRearmAfterClear],
     ['ae RC44 R3 P3-1 pruned probe numeric ids tracked and cancelled on stop/restart', testAeRc44Review3P3PrunedProbeCancelOnStopAndRestart],
     ['ae RC44 R3 P3-2 refreshState first-open remount aligns doc short probe chain', testAeRc44Review3P3RefreshStateFirstOpenDocSwitch],
-    ['ae RC44 R3 P3-3 first-open pulse repeat success clears prior retry backoff for quick re-remount', testAeRc44Review3P3FirstOpenClearsPulseBackoff]
+    ['ae RC44 R3 P3-3 first-open pulse repeat success clears prior retry backoff for quick re-remount', testAeRc44Review3P3FirstOpenClearsPulseBackoff],
+    ['ae RC44 R4 P2 tick jitter no remount + early event short recheck + deferred recheck', testAeRc44Review4P2TickJitterAndRecheck],
+    ['ae RC44 R4 P3-3 first-open + startup clear window overlap single remount', testAeRc44Review4P3OverlapSingleRemount],
+    ['ae RC44 R4 P3-4 boot done non-first remount uses tail not boot step0', testAeRc44Review4P3BootDoneNoRestart],
+    ['ae RC44 R4 P3-2 pruned probe orphan untrack + list cap 32', testAeRc44Review4P3PrunedProbeOrphanAndCap]
 ];
 
 let failed = 0;
