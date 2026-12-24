@@ -5615,23 +5615,32 @@ async function runRegression(ctx) {
             JSON.stringify({ p1: lPanel.placement, card1: lPanel.card, ovB1: lPanel.overlapBall, p2: lPanelCov.placement, card2: lPanelCov.card, ovB2: lPanelCov.overlapBall }));
           const cssProbe = await qjs('(function(){ var out={rules:[],keyframes:[],media:[]}; var walk=function(rules){ for(var i=0;i<rules.length;i++){ var r=rules[i]; if(r.selectorText){ out.rules.push({sel:String(r.selectorText), text:String(r.cssText||"")}); } if(r.type===7 && r.name){ out.keyframes.push(String(r.name)); } if(r.cssRules && r.cssRules.length && r.type!==1){ if(r.media && r.media.mediaText) out.media.push(String(r.media.mediaText)); walk(r.cssRules); } } }; for(var s=0;s<document.styleSheets.length;s++){ try{ walk(document.styleSheets[s].cssRules); }catch(e){} } return out; })()');
           const rSwPanel = cssProbe.rules.find(r => r.sel.indexOf('.qn-root.is-switching') >= 0 && r.sel.indexOf('.qn-panel') >= 0);
-          const rSwDot = cssProbe.rules.find(r => r.sel.indexOf('.qn-root.is-switching') >= 0 && r.sel.indexOf('.qn-ball-dot') >= 0);
+          /* RC45：切换期间不再隐藏悬浮球 / 未读徽标，也不再给球加淡入动画（球始终可见、原地不动） */
+          const rSwBall = cssProbe.rules.find(r => r.sel.indexOf('.is-switching') >= 0 && r.sel.indexOf('qn-ball-wrap') >= 0);
+          const rSwDot = cssProbe.rules.find(r => r.sel.indexOf('.is-switching') >= 0 && r.sel.indexOf('.qn-ball-dot') >= 0);
           const rEntP = cssProbe.rules.find(r => r.sel.indexOf('.qn-panel.is-enter') >= 0);
           const rEntB = cssProbe.rules.find(r => r.sel.indexOf('.qn-ball-wrap.is-enter') >= 0);
+          const rBallWrap = cssProbe.rules.find(r => r.sel === '.qn-ball-wrap');
           const rRed = cssProbe.rules.find(r => r.sel.indexOf('data-motion="reduced"') >= 0);
+          const rRoot = cssProbe.rules.find(r => r.sel === '.qn-root');
+          const rHtmlBody = cssProbe.rules.find(r => /(^|,)\s*html\b/.test(r.sel) && /\bbody\b/.test(r.sel));
           const swHasNoAnim = /animation\s*:[^;]*(none|0s)/.test(rSwPanel ? rSwPanel.text : '') && /transition\s*:[^;]*(none|0s)/.test(rSwPanel ? rSwPanel.text : '');
           check(!!rSwPanel && /opacity\s*:\s*0/.test(rSwPanel.text) && !/visibility\s*:\s*hidden/.test(rSwPanel.text) && !/display\s*:\s*none/.test(rSwPanel.text) && swHasNoAnim &&
-            !!rSwDot && /visibility\s*:\s*hidden/.test(rSwDot.text) &&
-            !!rEntP && /animation\s*:[^;]*qn-panel-in/.test(rEntP.text) && !!rEntB && /animation\s*:[^;]*qn-ball-in/.test(rEntB.text) &&
-            cssProbe.keyframes.indexOf('qn-panel-in') >= 0 && cssProbe.keyframes.indexOf('qn-ball-in') >= 0 && cssProbe.keyframes.indexOf('qn-unread-pulse') >= 0 &&
-            cssProbe.media.some(m => /prefers-reduced-motion/.test(m)) && !!rRed && /animation\s*:[^;]*(none|0s)/.test(rRed.text) && /transition\s*:[^;]*(none|0s)/.test(rRed.text),
-            'A4 CSS：切换瞬间 .is-switching 只用 opacity:0 隐藏（保留 panel/textarea 可聚焦），带淡入/缩放关键帧；data-motion=reduced 与 prefers-reduced-motion 禁用过渡/动画',
-            JSON.stringify({ sw: !!rSwPanel && rSwPanel.text.slice(0, 180), dot: !!rSwDot && rSwDot.text.slice(0, 100), kf: cssProbe.keyframes, media: cssProbe.media, red: !!rRed && rRed.text.slice(0, 140) }));
+            !rSwBall && !rSwDot && !rEntB &&
+            !!rEntP && /animation\s*:[^;]*qn-panel-in/.test(rEntP.text) &&
+            cssProbe.keyframes.indexOf('qn-panel-in') >= 0 && cssProbe.keyframes.indexOf('qn-ball-in') < 0 && cssProbe.keyframes.indexOf('qn-unread-pulse') >= 0 &&
+            !!rBallWrap && !/animation\s*:/.test(rBallWrap.text) && !/transition\s*:/.test(rBallWrap.text) &&
+            cssProbe.media.some(m => /prefers-reduced-motion/.test(m)) && !!rRed && /animation\s*:[^;]*(none|0s)/.test(rRed.text) && /transition\s*:[^;]*(none|0s)/.test(rRed.text) &&
+            !!rRoot && /overflow\s*:\s*clip/.test(rRoot.text) && !!rHtmlBody && /overflow\s*:\s*clip/.test(rHtmlBody.text),
+            'RC45 A4 CSS：切换瞬间 .is-switching 只隐藏面板/提示（opacity:0，保留 panel/textarea 可聚焦），不再隐藏悬浮球/未读徽标（无 .is-switching .qn-ball-wrap / .qn-ball-dot 规则），无 qn-ball-in 球淡入动画；面板保留 qn-panel-in；根容器 overflow:clip 防聚焦滚动；reduced-motion 禁用过渡/动画',
+            JSON.stringify({ sw: !!rSwPanel && rSwPanel.text.slice(0, 180), ballRule: !!rSwBall, dotRule: !!rSwDot, entB: !!rEntB, ballWrap: !!rBallWrap && rBallWrap.text.slice(0, 140), root: !!rRoot && rRoot.text.slice(0, 140), htmlBody: !!rHtmlBody && rHtmlBody.text.slice(0, 110), kf: cssProbe.keyframes, media: cssProbe.media, red: !!rRed && rRed.text.slice(0, 140) }));
           await ensurePanelClosed();
           await waitTransition('RC44 初始关闭面板');
-          const swComputed = await qjs('(function(){ var root=document.getElementById("qn-root"); var wrap=document.querySelector(".qn-ball-wrap"); root.classList.add("is-switching"); var cs=getComputedStyle(wrap); var out={ opacity:cs.opacity, visibility:cs.visibility, display:cs.display, animation:cs.animationName, transition:cs.transitionDuration }; root.classList.remove("is-switching"); return out; })()');
-          check(swComputed.opacity === '0' && swComputed.visibility === 'visible' && swComputed.display !== 'none' && swComputed.animation === 'none' && /^0s/.test(String(swComputed.transition || '')),
-            'A4 切换样式实测：.is-switching 时球画布元素 opacity=0、仍可交互（非 visibility:hidden/display:none）、无动画过渡',
+          const swComputed = await qjs('(function(){ var root=document.getElementById("qn-root"); var wrap=document.querySelector(".qn-ball-wrap"); var dot=document.getElementById("qn-ball-dot"); var panel=document.getElementById("qn-panel"); root.classList.add("is-switching"); var cs=getComputedStyle(wrap); var ds=getComputedStyle(dot); var ps=getComputedStyle(panel); var rs=getComputedStyle(root); var out={ opacity:cs.opacity, visibility:cs.visibility, display:cs.display, animation:cs.animationName, transition:cs.transitionDuration, dotDisplay:ds.display, dotVisibility:ds.visibility, panelOpacity:ps.opacity, panelVisibility:ps.visibility, panelAnimation:ps.animationName, rootOverflowX:rs.overflowX, rootOverflowY:rs.overflowY, rootPointerEvents:rs.pointerEvents }; root.classList.remove("is-switching"); return out; })()');
+          check(swComputed.opacity === '1' && swComputed.visibility === 'visible' && swComputed.display !== 'none' && swComputed.animation === 'none' && /^0s/.test(String(swComputed.transition || '')) &&
+            swComputed.panelOpacity === '0' && swComputed.panelVisibility !== 'hidden' && swComputed.panelAnimation === 'none' && swComputed.dotVisibility === 'visible' &&
+            swComputed.rootOverflowX === 'clip' && swComputed.rootOverflowY === 'clip' && swComputed.rootPointerEvents === 'none',
+            'RC45 A4 切换样式实测：.is-switching 时悬浮球仍 opacity=1、visible、display 正常、无动画（不消失/不淡入），未读徽标 visibility 不被隐藏，仅面板 opacity=0（保留可聚焦）；根容器 overflow:clip 且切换期间禁用指针',
             JSON.stringify(swComputed));
 
           /* ---- 2) 初始无未读/无产出条（取代常亮绿点） ---- */
@@ -6451,6 +6460,141 @@ async function runRegression(ctx) {
             JSON.stringify({ active: p3BackP201.active && p3BackP201.active.id, unread: p3BackUnread.count, badgeHidden: p3BackUnread.badgeHidden, badgeText: p3BackUnread.badgeText, stripVisible: p3BackStrip.visible, stripQ: p3BackStrip.queueCount }));
           await switchTabReal('note');
           await sleep(120);
+
+          /* ---- RC45：点击悬浮球切换面板（打开 / 详情打开后收起 / 左侧球向右展开与收起）全程球不隐藏、不淡入、不随聚焦滚动；窗口切换期间球先留在旧局部位置，新尺寸到位后再落位 ---- */
+          {
+            const rc45StartPos = Object.assign({}, qn.getDebugState().ballPos);
+            let rc45Installed = false;
+            const rc45Install = await qjs('(function(){ if (window.__rc45 && window.__rc45.uninstall) { try { window.__rc45.uninstall(); } catch (e) {} } var T = { active:false, samples:[] }; function holdFlag(){ try { return window.__qn.transition().holdBall; } catch (e) { return null; } } function snap(tag){ var wrap=document.querySelector(".qn-ball-wrap"); var root=document.getElementById("qn-root"); var panel=document.getElementById("qn-panel"); var st=window.__qn.getState(); var lay=(st&&st.layout)||{}; var cs=wrap?getComputedStyle(wrap):null; var pcs=panel?getComputedStyle(panel):null; var wr=wrap?wrap.getBoundingClientRect():null; var se=document.scrollingElement||document.documentElement; var det=null; try { det=window.__qn.detail(); } catch (e) {} var s={ tag:tag, t:Math.round(performance.now()*10)/10, opacity:cs?cs.opacity:"", animation:cs?cs.animationName:"", visibility:cs?cs.visibility:"", display:cs?cs.display:"", switching:!!(root&&root.classList.contains("is-switching")), rootScrollLeft:root?root.scrollLeft:-1, rootScrollTop:root?root.scrollTop:-1, docScrollLeft:se?se.scrollLeft:-1, docScrollTop:se?se.scrollTop:-1, holdBall:tag==="raf"?null:holdFlag(), wrapLeft:wrap?wrap.offsetLeft:-1, wrapTop:wrap?wrap.offsetTop:-1, wrapX:wr?Math.round(wr.x*10)/10:NaN, wrapY:wr?Math.round(wr.y*10)/10:NaN, innerW:window.innerWidth, innerH:window.innerHeight, panelOpen:!!(st&&st.panelOpen), panelHidden:panel?panel.hidden:null, panelOpacity:pcs?pcs.opacity:"", panelEnter:!!(panel&&panel.classList.contains("is-enter")), layoutBallLeft:lay.ball?lay.ball.left:null, layoutBallTop:lay.ball?lay.ball.top:null, layoutWinW:lay.window?lay.window.width:null, layoutWinH:lay.window?lay.window.height:null, layoutSide:lay.side||"", detailOpen:!!(det&&det.open===true), activeEl:document.activeElement?(document.activeElement.id||document.activeElement.tagName):"", stateRev:st?st.rev:0 }; if(T.active) T.samples.push(s); return s; } var origSync=window.__qnSyncApply; var origEnd=window.__qnEndTransition; window.__qnSyncApply=function(c){ snap("before-sync"); var r; try { r=origSync(c); } finally { snap("after-sync"); } return r; }; window.__qnEndTransition=function(){ snap("before-end"); var r; try { r=origEnd(); } finally { snap("after-end"); } return r; }; var onResize=function(){ snap("resize"); }; window.addEventListener("resize", onResize); var rafId=0; T.start=function(){ T.samples=[]; T.active=true; snap("start"); var tick=function(){ if(!T.active) return; snap("raf"); rafId=requestAnimationFrame(tick); }; rafId=requestAnimationFrame(tick); return true; }; T.stop=function(){ snap("stop"); T.active=false; if(rafId){ cancelAnimationFrame(rafId); rafId=0; } return T.samples.slice(); }; T.uninstall=function(){ window.__qnSyncApply=origSync; window.__qnEndTransition=origEnd; window.removeEventListener("resize", onResize); if(rafId){ cancelAnimationFrame(rafId); rafId=0; } T.active=false; return true; }; window.__rc45=T; return { ok:true, sync:typeof origSync, end:typeof origEnd }; })()');
+            rc45Installed = !!(rc45Install && rc45Install.ok);
+            async function rc45Trace(triggerFn, label) {
+              await qjs('window.__rc45.start()');
+              await sleep(30);
+              await triggerFn();
+              await waitTransition(label);
+              await sleep(60);
+              return await qjs('window.__rc45.stop()');
+            }
+            function rc45Audit(samples, opt) {
+              const o = opt || {};
+              const offBall = samples.filter(s => s.opacity !== '1' || s.animation !== 'none' || s.visibility !== 'visible' || s.display === 'none');
+              const scrolled = samples.filter(s => s.rootScrollLeft !== 0 || s.rootScrollTop !== 0 || s.docScrollLeft !== 0 || s.docScrollTop !== 0);
+              const syncIdx = samples.findIndex(s => s.tag === 'after-sync');
+              const beforeSync = syncIdx > 0 ? samples[syncIdx - 1] : null;
+              const afterSync = syncIdx >= 0 ? samples[syncIdx] : null;
+              const afterEndIdx = syncIdx >= 0 ? samples.findIndex((s, i) => i > syncIdx && s.tag === 'after-end') : -1;
+              const afterEnd = afterEndIdx >= 0 ? samples[afterEndIdx] : null;
+              const release = syncIdx >= 0 ? samples.slice(syncIdx + 1).find(s => s.tag !== 'raf' && s.holdBall === false) : null;
+              const end = samples[samples.length - 1] || null;
+              const rafCount = samples.filter(s => s.tag === 'raf').length;
+              const resizeCount = samples.filter(s => s.tag === 'resize').length;
+              const heldOk = !!(beforeSync && afterSync && beforeSync.holdBall === false && afterSync.holdBall === true && afterSync.switching === true &&
+                afterSync.wrapLeft === beforeSync.wrapLeft && afterSync.wrapTop === beforeSync.wrapTop &&
+                afterSync.innerW !== afterSync.layoutWinW && afterSync.stateRev > beforeSync.stateRev);
+              const movedLocal = !!(beforeSync && afterSync && (afterSync.layoutBallLeft !== beforeSync.wrapLeft || afterSync.layoutBallTop !== beforeSync.wrapTop));
+              const afterEndOk = !!(afterEnd && afterEnd.switching === false && afterEnd.animation === 'none' && afterEnd.opacity === '1' &&
+                (o.open ? (afterEnd.panelEnter === true && afterEnd.panelOpen === true && afterEnd.panelHidden === false) : (afterEnd.panelEnter === false && afterEnd.panelOpen === false)) &&
+                (afterEnd.holdBall === false ? (afterEnd.innerW === afterEnd.layoutWinW && afterEnd.innerH === afterEnd.layoutWinH && afterEnd.wrapLeft === afterEnd.layoutBallLeft && afterEnd.wrapTop === afterEnd.layoutBallTop) : (afterEnd.innerW !== afterEnd.layoutWinW || afterEnd.innerH !== afterEnd.layoutWinH)));
+              const releaseOk = !!(release && release.holdBall === false && release.innerW === release.layoutWinW && release.innerH === release.layoutWinH &&
+                release.wrapLeft === release.layoutBallLeft && release.wrapTop === release.layoutBallTop);
+              const endOk = !!(end && end.tag === 'stop' && end.holdBall === false && end.opacity === '1' && end.animation === 'none' &&
+                end.innerW === end.layoutWinW && end.innerH === end.layoutWinH && end.wrapLeft === end.layoutBallLeft && end.wrapTop === end.layoutBallTop &&
+                end.panelHidden === !o.open && end.switching === false && (!o.open || end.panelOpacity === '1'));
+              const focusOk = o.open ? !!(afterSync && afterSync.activeEl === 'qn-note-input') : true;
+              const detailOk = o.detail ? !!(samples[0] && samples[0].detailOpen === true && end && end.detailOpen === false) : true;
+              const sideOk = !o.side || !!(afterSync && afterSync.layoutSide === o.side);
+              const ok = samples.length >= 6 && rafCount >= 1 && offBall.length === 0 && scrolled.length === 0 && heldOk && afterEndOk && releaseOk && endOk && focusOk && detailOk && sideOk;
+              return {
+                ok, total: samples.length, rafCount, resizeCount, movedLocal,
+                offBall: offBall.slice(0, 4).map(s => ({ tag: s.tag, op: s.opacity, anim: s.animation, vis: s.visibility, disp: s.display })),
+                scrolled: scrolled.slice(0, 4).map(s => ({ tag: s.tag, rl: s.rootScrollLeft, rt: s.rootScrollTop, dl: s.docScrollLeft, dt: s.docScrollTop })),
+                heldOk, afterEndOk, releaseOk, endOk, focusOk, detailOk, sideOk,
+                before: beforeSync && { tag: beforeSync.tag, hold: beforeSync.holdBall, wrap: [beforeSync.wrapLeft, beforeSync.wrapTop], inner: [beforeSync.innerW, beforeSync.innerH], rev: beforeSync.stateRev, detail: beforeSync.detailOpen },
+                afterSync: afterSync && { hold: afterSync.holdBall, sw: afterSync.switching, wrap: [afterSync.wrapLeft, afterSync.wrapTop], layBall: [afterSync.layoutBallLeft, afterSync.layoutBallTop], layWin: [afterSync.layoutWinW, afterSync.layoutWinH], inner: [afterSync.innerW, afterSync.innerH], side: afterSync.layoutSide, active: afterSync.activeEl, rev: afterSync.stateRev },
+                afterEnd: afterEnd && { hold: afterEnd.holdBall, sw: afterEnd.switching, anim: afterEnd.animation, op: afterEnd.opacity, pEnter: afterEnd.panelEnter, pOpen: afterEnd.panelOpen, pHidden: afterEnd.panelHidden, wrap: [afterEnd.wrapLeft, afterEnd.wrapTop], layBall: [afterEnd.layoutBallLeft, afterEnd.layoutBallTop], layWin: [afterEnd.layoutWinW, afterEnd.layoutWinH], inner: [afterEnd.innerW, afterEnd.innerH] },
+                release: release && { tag: release.tag, hold: release.holdBall, wrap: [release.wrapLeft, release.wrapTop], layBall: [release.layoutBallLeft, release.layoutBallTop], layWin: [release.layoutWinW, release.layoutWinH], inner: [release.innerW, release.innerH] },
+                end: end && { tag: end.tag, hold: end.holdBall, op: end.opacity, anim: end.animation, pOpen: end.panelOpen, pHidden: end.panelHidden, pOp: end.panelOpacity, detail: end.detailOpen, wrap: [end.wrapLeft, end.wrapTop], layBall: [end.layoutBallLeft, end.layoutBallTop], layWin: [end.layoutWinW, end.layoutWinH], inner: [end.innerW, end.innerH] }
+              };
+            }
+            try {
+              await switchTabReal('note');
+              await ensurePanelClosed();
+              const tr45Init = await waitTransition('RC45 初始关闭面板');
+              const st45Init = await qstate();
+              check(rc45Installed === true && rc45Install.sync === 'function' && rc45Install.end === 'function' &&
+                tr45Init.holdBall === false && tr45Init.ballWrapOpacity === '1' && tr45Init.ballWrapAnimation === 'none' && tr45Init.ballWrapEnter === false &&
+                tr45Init.rootScrollLeft === 0 && tr45Init.rootScrollTop === 0 && tr45Init.ballWrapRect &&
+                tr45Init.ballWrapRect.left === st45Init.layout.ball.left && tr45Init.ballWrapRect.top === st45Init.layout.ball.top &&
+                tr45Init.ballWrapRect.width === st45Init.layout.ball.width && tr45Init.ballWrapRect.height === st45Init.layout.ball.height,
+                'RC45 关闭态基准：切换结束球外层无 is-enter 淡入类、opacity=1 无动画、根容器无滚动偏移，球局部位置=layout.ball',
+                JSON.stringify({ install: rc45Install, hold: tr45Init.holdBall, op: tr45Init.ballWrapOpacity, anim: tr45Init.ballWrapAnimation, enter: tr45Init.ballWrapEnter, scroll: [tr45Init.rootScrollLeft, tr45Init.rootScrollTop], wrap: tr45Init.ballWrapRect, layBall: st45Init.layout.ball }));
+
+              /* 1) 当前位置打开 → 打开详情后点击球收起（位置可能是左/右任意一侧） */
+              const samplesOpen1 = await rc45Trace(ensurePanelOpen, 'RC45 当前位置打开面板');
+              const auditOpen1 = rc45Audit(samplesOpen1, { open: true });
+              check(auditOpen1.ok === true,
+                'RC45 点击打开面板（1/3，当前位置）：syncApply→setBounds→end 全程悬浮球 opacity=1/无动画/visible 不隐藏不淡入；面板仍以 qn-panel-in 淡入；切换期间球留在旧局部位置（hold），新尺寸到位后一次性落位到 layout.ball；聚焦 textarea 不再滚动根容器',
+                JSON.stringify(auditOpen1));
+              await qjs('window.__qn.openDetail(' + JSON.stringify(winRel(A_MAIN_REL)) + ', "note"); true');
+              await waitFor(async () => { const d = await qjs('window.__qn.detail()'); return !!(d && d.open === true); }, 'RC45 打开详情', 3000);
+              await sleep(200);
+              const samplesCloseDetail = await rc45Trace(ensurePanelClosed, 'RC45 详情打开后点击球收起');
+              const auditCloseDetail = rc45Audit(samplesCloseDetail, { open: false, detail: true });
+              check(auditCloseDetail.ok === true,
+                'RC45 从详情页点击悬浮球收起面板：球全程 opacity=1/无动画不隐藏不淡入，收起后详情退出无残留、球落位=layout.ball、根容器无滚动',
+                JSON.stringify(auditCloseDetail));
+
+              /* 2) 球移到左侧 → 面板向右展开/收起（窗口原地改尺寸，不平移） */
+              const wa45 = (qn.getDebugState().layout && qn.getDebugState().layout.workArea) || { x: 0, y: 0, width: 1920, height: 1040 };
+              const cur45 = qn.getDebugState().ballPos;
+              const tx45 = wa45.x + 130;
+              const ty45 = Math.min(Math.max(cur45.y, wa45.y + 16), wa45.y + Math.max(16, wa45.height - 108 - 16));
+              if (cur45.x !== tx45 || Math.abs(cur45.y - ty45) > 20) await syntheticDrag(tx45 - cur45.x, ty45 - cur45.y);
+              await waitFor(() => { const p = qn.getDebugState().ballPos; return p && p.x === tx45 && p.y === ty45; }, 'RC45 移动球到左侧位置', 4000).catch(() => {});
+              await waitTransition('RC45 左侧基准关闭');
+              const samplesOpen2 = await rc45Trace(ensurePanelOpen, 'RC45 左侧打开面板（向右展开）');
+              const auditOpen2 = rc45Audit(samplesOpen2, { open: true, side: 'right' });
+              check(auditOpen2.ok === true,
+                'RC45 点击打开面板（2/3，球在左侧→面板向右）：窗口原地改尺寸，球全程 opacity=1/无动画不隐藏不淡入；面板淡入、球在 resize 到位后落位且局部位置不变、聚焦 textarea 根容器无滚动',
+                JSON.stringify(auditOpen2));
+              const samplesClose2 = await rc45Trace(ensurePanelClosed, 'RC45 左侧收起面板');
+              const auditClose2 = rc45Audit(samplesClose2, { open: false });
+              check(auditClose2.ok === true,
+                'RC45 再次点击球收起面板（2/3，球在左侧）：球全程 opacity=1/无动画不隐藏不淡入、无 is-enter，收起后球落位=layout.ball、根容器无滚动',
+                JSON.stringify(auditClose2));
+
+              /* 3) 球移到右侧 → 面板向左展开/收起（窗口平移+放大/缩小，球旧局部位置≠新布局，最易闪跳的路径） */
+              const cur45R = qn.getDebugState().ballPos;
+              const tx45R = wa45.x + wa45.width - 108 - 130;
+              const ty45R = Math.min(Math.max(cur45R.y, wa45.y + 120), wa45.y + wa45.height - 108 - 120);
+              await syntheticDrag(tx45R - cur45R.x, ty45R - cur45R.y);
+              await waitFor(() => { const p = qn.getDebugState().ballPos; return p && p.x === tx45R && p.y === ty45R; }, 'RC45 移动球到右侧位置', 4000).catch(() => {});
+              await waitTransition('RC45 右侧基准关闭');
+              const samplesOpen3 = await rc45Trace(ensurePanelOpen, 'RC45 右侧打开面板（向左展开）');
+              const auditOpen3 = rc45Audit(samplesOpen3, { open: true, side: 'left' });
+              check(auditOpen3.ok === true && auditOpen3.movedLocal === true,
+                'RC45 点击打开面板（3/3，球在右侧→面板向左，窗口平移展开）：切换期间球留在旧局部位置（hold，不提前跳到新局部位置），全程 opacity=1/无动画不隐藏不淡入；新尺寸到位后（resize/end）一次性落位到 layout.ball；面板淡入、聚焦 textarea 根容器无滚动',
+                JSON.stringify(auditOpen3));
+              const samplesClose3 = await rc45Trace(ensurePanelClosed, 'RC45 右侧收起面板（向左缩回）');
+              const auditClose3 = rc45Audit(samplesClose3, { open: false });
+              check(auditClose3.ok === true && auditClose3.movedLocal === true,
+                'RC45 再次点击球收起面板（3/3，球在右侧，窗口平移缩回）：切换期间球留在旧局部位置（hold），全程 opacity=1/无动画不隐藏不淡入、无 is-enter，缩回后球落位=layout.ball（0,0）、根容器无滚动',
+                JSON.stringify(auditClose3));
+            } catch (e45) {
+              check(false, 'RC45 点击悬浮球防闪烁测试执行异常', e45 && (e45.stack || e45.message || e45));
+            } finally {
+              try { if (rc45Installed) await qjs('window.__rc45 && window.__rc45.uninstall ? window.__rc45.uninstall() : false'); } catch (e) {}
+              try { await ensurePanelClosed(); } catch (e) {}
+              try {
+                const cur45End = qn.getDebugState().ballPos;
+                if (cur45End && (cur45End.x !== rc45StartPos.x || cur45End.y !== rc45StartPos.y)) {
+                  await syntheticDrag(rc45StartPos.x - cur45End.x, rc45StartPos.y - cur45End.y);
+                  await waitFor(() => { const p = qn.getDebugState().ballPos; return p && p.x === rc45StartPos.x && p.y === rc45StartPos.y; }, 'RC45 恢复球初始位置', 4000).catch(() => {});
+                }
+              } catch (e) {}
+              await sleep(120);
+            }
+          }
         } catch (e) {
           check(false, 'RC44 悬浮球监控器 / 产出条 / 去重防闪跳测试执行异常', e && (e.stack || e.message || e));
         } finally {

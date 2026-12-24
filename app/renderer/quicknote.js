@@ -147,6 +147,9 @@
   var skipSameRevCount = 0;
   var syncApplyCount = 0;
   var endTransitionCount = 0;
+  /* RC45：窗口 bounds 切换期间（syncApply → 新尺寸到位）先把球保持在旧窗口内的原位置，
+   * 等新窗口尺寸在渲染层生效（resize / endTransition 时尺寸已匹配）再落到新布局，避免球被旧窗口裁掉或提前跳位。 */
+  var holdBallDuringSwitch = false;
   var menuOpen = false;
   var toastTimer = null;
   var suppressClick = false;
@@ -289,16 +292,34 @@
   }
 
   /* ---------------- 布局 ---------------- */
+  function applyBallLocal(ball) {
+    if (!ball) return;
+    BALL_WRAP.style.left = ball.left + 'px';
+    BALL_WRAP.style.top = ball.top + 'px';
+    BALL_WRAP.style.width = ball.width + 'px';
+    BALL_WRAP.style.height = ball.height + 'px';
+  }
+  function resetRootScroll() {
+    try { ROOT.scrollLeft = 0; ROOT.scrollTop = 0; } catch (e) {}
+    try {
+      var se = document.scrollingElement || document.documentElement;
+      if (se) { se.scrollLeft = 0; se.scrollTop = 0; }
+    } catch (e) {}
+  }
+  function releaseHeldBall(force) {
+    if (!holdBallDuringSwitch) return false;
+    var lay = state && state.layout;
+    if (!lay || !lay.ball) { holdBallDuringSwitch = false; return false; }
+    if (!force && lay.window && (window.innerWidth !== lay.window.width || window.innerHeight !== lay.window.height)) return false;
+    holdBallDuringSwitch = false;
+    applyBallLocal(lay.ball);
+    return true;
+  }
   function applyLayout(layout) {
     if (!layout) return;
     ROOT.setAttribute('data-side', layout.side || 'right');
     PANEL.setAttribute('data-side', layout.side || 'right');
-    if (layout.ball) {
-      BALL_WRAP.style.left = layout.ball.left + 'px';
-      BALL_WRAP.style.top = layout.ball.top + 'px';
-      BALL_WRAP.style.width = layout.ball.width + 'px';
-      BALL_WRAP.style.height = layout.ball.height + 'px';
-    }
+    if (layout.ball && !holdBallDuringSwitch) applyBallLocal(layout.ball);
     if (layout.panel) {
       PANEL.style.left = layout.panel.left + 'px';
       PANEL.style.top = layout.panel.top + 'px';
@@ -1411,7 +1432,7 @@
   }
   function focusTextareaNow() {
     if (!state || !state.panelOpen || activeTab !== 'note' || detailRel) return;
-    try { TEXTAREA.focus(); } catch (e) {}
+    try { TEXTAREA.focus({ preventScroll: true }); } catch (e) {}
   }
   function focusTextareaSoon() {
     focusTextareaNow();
@@ -2070,21 +2091,26 @@
   } catch (e) {}
   setTimeout(loadSoftwareIcons, 60);
 
-  /* RC44：窗口 bounds 切换的同步渲染入口（主进程在 setBounds 前调用；is-switching 期间隐藏内容/禁用过渡，结束后淡入） */
+  /* RC44：窗口 bounds 切换的同步渲染入口（主进程在 setBounds 前调用；is-switching 期间隐藏面板/禁用过渡，结束后淡入）
+   * RC45：切换期间不再隐藏悬浮球；球先保持在旧窗口内的位置（holdBallDuringSwitch），窗口新尺寸到位后（resize / endTransition）再落位。 */
   window.__qnSyncApply = function (client) {
     if (!client || typeof client !== 'object') return false;
     try {
       syncApplyCount += 1;
+      holdBallDuringSwitch = true;
       ROOT.classList.add('is-switching');
       applyState(client);
+      resetRootScroll();
       void ROOT.offsetWidth;
       return true;
-    } catch (e) { return false; }
+    } catch (e) { holdBallDuringSwitch = false; return false; }
   };
   window.__qnEndTransition = function () {
     try {
       endTransitionCount += 1;
       ROOT.classList.remove('is-switching');
+      releaseHeldBall(false);
+      resetRootScroll();
       var reduced = document.documentElement.getAttribute('data-motion') === 'reduced';
       PANEL.classList.remove('is-enter');
       BALL_WRAP.classList.remove('is-enter');
@@ -2093,12 +2119,12 @@
           void PANEL.offsetWidth;
           PANEL.classList.add('is-enter');
         }
-        void BALL_WRAP.offsetWidth;
-        BALL_WRAP.classList.add('is-enter');
       }
       return true;
     } catch (e) { return false; }
   };
+  /* 新窗口尺寸在渲染层生效后，把切换期间暂存的球落位到新布局（此时屏幕坐标与切换前一致） */
+  window.addEventListener('resize', function () { releaseHeldBall(false); });
 
   window.__qn = {
     getState: function () { return state; },
@@ -2300,6 +2326,13 @@
         panelOpacity: panelCs ? panelCs.opacity : '',
         ballVisibility: ballCs ? ballCs.visibility : '',
         ballOpacity: ballCs ? ballCs.opacity : '',
+        ballWrapOpacity: BALL_WRAP ? getComputedStyle(BALL_WRAP).opacity : '',
+        ballWrapAnimation: BALL_WRAP ? getComputedStyle(BALL_WRAP).animationName : '',
+        ballWrapEnter: BALL_WRAP ? BALL_WRAP.classList.contains('is-enter') : false,
+        ballWrapRect: BALL_WRAP ? (function () { var wr = BALL_WRAP.getBoundingClientRect(); return { x: Math.round(wr.x), y: Math.round(wr.y), left: BALL_WRAP.offsetLeft, top: BALL_WRAP.offsetTop, width: Math.round(wr.width), height: Math.round(wr.height) }; })() : null,
+        holdBall: holdBallDuringSwitch,
+        rootScrollLeft: ROOT ? ROOT.scrollLeft : 0,
+        rootScrollTop: ROOT ? ROOT.scrollTop : 0,
         rootVisibility: rootCs.visibility,
         ballRect: br ? { x: Math.round(br.x), y: Math.round(br.y), width: Math.round(br.width), height: Math.round(br.height) } : null,
         stateRev: state ? state.rev : 0,
