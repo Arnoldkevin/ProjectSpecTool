@@ -468,19 +468,24 @@ try {
   // close cleanup stops heartbeat and removes status (old-gen callbacks return directly)
   const pendingTickTask = findPendingTask(vm1, '__pstQnStatusTick');
   const pendingWdTask = findPendingTask(vm1, '__pstQnStatusWatchdog');
+  // RC44：待触发 bootstrap/doc probe 也是本会话数字任务，关闭时一并取消
+  const pendingProbeTasks = vm1.tasks.filter(t => !t.cancelled && !t.executed && t.code.indexOf('__pstQnStatusProbe') !== -1);
   const beforeCloseTasks = vm1.tasks.length;
   const cancelledBeforeClose = vm1.cancelledTasks.length;
   check(typeof pendingTickTask.id === 'number' && pendingTickTask.id > 0 &&
-    typeof pendingWdTask.id === 'number' && pendingWdTask.id > 0 && pendingTickTask.id !== pendingWdTask.id,
-    'RC42 心跳与 watchdog 任务持有数字 taskID', { tick: pendingTickTask.id, wd: pendingWdTask.id });
+    typeof pendingWdTask.id === 'number' && pendingWdTask.id > 0 && pendingTickTask.id !== pendingWdTask.id &&
+    pendingProbeTasks.length > 0 && pendingProbeTasks.every(t => typeof t.id === 'number' && t.id > 0),
+    'RC42 心跳与 watchdog 任务持有数字 taskID', { tick: pendingTickTask.id, wd: pendingWdTask.id, probes: pendingProbeTasks.map(t => t.id) });
   vm1.win.onClose();
   check(!fs.existsSync(statusPath), 'AE 面板关闭清理状态文件');
   const aeInstAfterClose = fs.readdirSync(V3_DIR).filter(n => /^current_engineering_ae\.[A-Za-z0-9_-]+\.json$/.test(n));
   check(aeInstAfterClose.length === 0, 'AE 面板关闭清理自身实例状态文件', aeInstAfterClose);
-  check(vm1.cancelledTasks.length === cancelledBeforeClose + 2 &&
+  check(vm1.cancelledTasks.length === cancelledBeforeClose + 2 + pendingProbeTasks.length &&
     vm1.cancelledTasks.indexOf(pendingTickTask.id) !== -1 && vm1.cancelledTasks.indexOf(pendingWdTask.id) !== -1 &&
+    pendingProbeTasks.every(t => vm1.cancelledTasks.indexOf(t.id) !== -1) &&
     vm1.badCancelCalls.length === 0,
-    'AE 面板关闭用数字 taskID cancelTask 取消重复心跳与 watchdog 任务（无字符串调用）', vm1.cancelledTasks.slice(cancelledBeforeClose));
+    'AE 面板关闭用数字 taskID cancelTask 取消重复心跳、watchdog 与待触发 probe 任务（无字符串调用）',
+    vm1.cancelledTasks.slice(cancelledBeforeClose));
   check(vm1.extGlobal.__pstQnStatusTimerRegistry === null, 'RC42 面板关闭清理 $.global registry');
   runTask(vm1, pendingTickTask);
   check(vm1.tasks.length === beforeCloseTasks, 'AE 面板关闭后待执行旧 tick 不再安排新任务');

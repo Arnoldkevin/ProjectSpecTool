@@ -919,6 +919,25 @@
     var _qnStatusTickBusyStaleMs = 30000;
     var _qnStatusLastWatchdogAt = 0;
     var _qnStatusEnsureLastAt = 0;
+    // RC44：启动自动恢复会话自愈——bootstrap/probe 一次性自检任务（数字 id、registry 同步、stop 取消）
+    //  - 启动后按阶梯延迟挂独立一次性 probe；每次触发只写 [probe] 日志并在 tick/watchdog 失联时恢复任务；
+    //  - 文档切换时安排短延迟 doc probe 梯并强制健康校验（工程加载期间任务被宿主丢弃后可自动重挂）；
+    //  - probe 全部触发/失效后保留一条 tail probe 链，长期兜底并留诊断记录；全部任务同样参与 stop 取消。
+    var _qnStatusBootstrapProbeDelaysMs = [3000, 8000, 15000, 30000, 60000];
+    var _qnStatusDocProbeDelaysMs = [1200, 3000, 6000, 12000, 24000];
+    var _qnStatusProbeTailMs = 30000;
+    var _qnStatusProbeOverdueGraceMs = 3000;
+    var _qnStatusProbeSeq = 0;
+    var _qnStatusProbeTasks = [];
+    var _qnStatusProbeLastAt = 0;
+    var _qnStatusProbeLastTag = "";
+    var _qnStatusProbeFireCount = 0;
+    var _qnStatusLastDocSwitchAt = 0;
+    // RC44：挂载令牌——同 gen 旧任务若被宿主复活，因令牌过期直接忽略，保证只有最新一轮 tick/watchdog 在跑
+    var _qnStatusTickToken = "";
+    var _qnStatusTickTokenSeq = 0;
+    var _qnStatusWatchdogToken = "";
+    var _qnStatusWatchdogTokenSeq = 0;
     // RC42 fix1：上报连续失败退避（正常 tick force=false 至少间隔 5s 再试，避免每 tick 写盘；成功即恢复）
     var _qnStatusReportFailed = false;
     var _qnStatusReportFailedAt = 0;
@@ -2391,14 +2410,21 @@
         } catch (eTok) { return "g"; }
     }
 
-    function _qnStatusTickCode(gen) {
+    function _qnStatusTickCode(gen, token) {
+        // 参数位：gen, fromWatchdog=false, token；内部调用 _qnStatusTick(gen, true) 不带 token（不受令牌限制）
         return "try{$.global.__pstQnStatusTick&&$.global.__pstQnStatusTick(\"" +
-            _qnStatusSafeGenToken(gen) + "\")}catch(e){}";
+            _qnStatusSafeGenToken(gen) + "\",false,\"" + _qnStatusSafeGenToken(token || "") + "\")}catch(e){}";
     }
 
-    function _qnStatusWatchdogCode(gen) {
+    function _qnStatusWatchdogCode(gen, token) {
         return "try{$.global.__pstQnStatusWatchdog&&$.global.__pstQnStatusWatchdog(\"" +
-            _qnStatusSafeGenToken(gen) + "\")}catch(e){}";
+            _qnStatusSafeGenToken(gen) + "\",\"" + _qnStatusSafeGenToken(token || "") + "\")}catch(e){}";
+    }
+
+    // RC44：一次性自检 probe 回调（独立 code；gen 校验 + tag 用于日志/待触发记录匹配）
+    function _qnStatusProbeCode(gen, tag) {
+        return "try{$.global.__pstQnStatusProbe&&$.global.__pstQnStatusProbe(\"" +
+            _qnStatusSafeGenToken(gen) + "\",\"" + _qnStatusSafeGenToken(tag || "p") + "\")}catch(e){}";
     }
 
     // 只有数字 taskID 才调用 app.cancelTask；字符串/对象/0 一律跳过（AE 收到非数字会静默中止调用函数）
@@ -2420,6 +2446,18 @@
         }
     }
 
+    // RC44：当前待触发的 bootstrap/doc/tail probe 数字 id 列表（无数字 id 宿主 id=0 不列入）
+    function _qnStatusPendingProbeIds() {
+        var out = [];
+        try {
+            for (var i = 0; i < _qnStatusProbeTasks.length; i++) {
+                var rec = _qnStatusProbeTasks[i];
+                if (rec && typeof rec.id === "number" && isFinite(rec.id) && rec.id > 0) out.push(rec.id);
+            }
+        } catch (eProbeIds) {}
+        return out;
+    }
+
     // 当前会话已挂任务数字 id 同步到 $.global（脚本重新求值/新面板会话可据此清理旧会话残留数字任务）
     function _qnStatusSyncTimerRegistry(gen) {
         try {
@@ -2432,7 +2470,8 @@
                 tickOneShotId: _qnStatusTickOneShotId,
                 watchdogId: _qnStatusWatchdogTaskId,
                 watchdogIsRepeat: !!_qnStatusWatchdogTaskIsRepeat,
-                watchdogOneShotId: _qnStatusWatchdogOneShotId
+                watchdogOneShotId: _qnStatusWatchdogOneShotId,
+                probeIds: _qnStatusPendingProbeIds()
             };
         } catch (eSyncReg) {}
     }
@@ -2452,6 +2491,14 @@
         _qnStatusCancelTaskId(reg.tickOneShotId, "old-registry-tick-oneshot");
         _qnStatusCancelTaskId(reg.watchdogId, "old-registry-watchdog");
         _qnStatusCancelTaskId(reg.watchdogOneShotId, "old-registry-watchdog-oneshot");
+        // RC44：旧 registry 可能来自 RC43 及更早（无 probeIds 字段），必须判空/判长度安全读取
+        try {
+            if (reg.probeIds && typeof reg.probeIds.length === "number") {
+                for (var pi = 0; pi < reg.probeIds.length; pi++) {
+                    _qnStatusCancelTaskId(reg.probeIds[pi], "old-registry-probe");
+                }
+            }
+        } catch (eRegProbes) {}
     }
 
     // 返回 { ok: true/false, id: 数字 taskID 或 0 }
@@ -2492,7 +2539,18 @@
     function _qnStatusMountTask(slot, gen, delayMs, repeat, why) {
         var isTick = (slot === "tick" || slot === "tickOneShot");
         var ms = Math.max(50, Math.floor(Number(delayMs) || (isTick ? _qnStatusTickIntervalMs : _qnStatusWatchdogIntervalMs)));
-        var code = isTick ? _qnStatusTickCode(gen) : _qnStatusWatchdogCode(gen);
+        // RC44：每次挂载生成新令牌写入 code；同 gen 旧任务若被宿主复活，令牌不匹配直接忽略，避免重复 tick 循环
+        var token = "";
+        if (isTick) {
+            _qnStatusTickTokenSeq += 1;
+            token = "k" + _qnStatusTickTokenSeq;
+            _qnStatusTickToken = token;
+        } else {
+            _qnStatusWatchdogTokenSeq += 1;
+            token = "w" + _qnStatusWatchdogTokenSeq;
+            _qnStatusWatchdogToken = token;
+        }
+        var code = isTick ? _qnStatusTickCode(gen, token) : _qnStatusWatchdogCode(gen, token);
         var kind = slot + (repeat ? "-repeat" : "-oneshot") + (why ? (":" + why) : "");
         var info = _qnStatusScheduleRaw(kind, code, ms, !!repeat);
         if (slot === "tick") {
@@ -2510,6 +2568,215 @@
         }
         _qnStatusSyncTimerRegistry(gen);
         return info;
+    }
+
+    // === RC44：bootstrap / probe 启动自愈 ===
+    // 删除指定 tag 的待触发 probe 记录，返回被移除记录（未找到返回 null）
+    function _qnStatusRemoveProbeRecord(tag) {
+        var keep = [];
+        var found = null;
+        var t = String(tag === undefined || tag === null ? "" : tag);
+        try {
+            for (var i = 0; i < _qnStatusProbeTasks.length; i++) {
+                var rec = _qnStatusProbeTasks[i];
+                if (rec && String(rec.tag) === t) {
+                    if (!found) found = rec;
+                    continue;
+                }
+                if (rec) keep.push(rec);
+            }
+            _qnStatusProbeTasks = keep;
+        } catch (eRmProbe) {}
+        return found;
+    }
+
+    // 清理已过触发时间仍未回调的 probe 记录（宿主丢弃/取消未生效）：仅移除记录并写诊断日志，不调用 cancelTask
+    function _qnStatusPruneOverdueProbes(nowMs) {
+        var keep = [];
+        var pruned = 0;
+        try {
+            var now = Number(nowMs) || _qnStatusNowMs();
+            for (var i = 0; i < _qnStatusProbeTasks.length; i++) {
+                var rec = _qnStatusProbeTasks[i];
+                if (!rec) continue;
+                var due = Number(rec.dueAtMs) || 0;
+                if (due > 0 && (now - due) > _qnStatusProbeOverdueGraceMs) {
+                    pruned += 1;
+                    _qnStatusDebugLog("probe", "missed tag=" + rec.tag + " id=" + rec.id + " source=" + rec.source +
+                        " overdueMs=" + (now - due));
+                } else {
+                    keep.push(rec);
+                }
+            }
+            _qnStatusProbeTasks = keep;
+            if (pruned > 0) _qnStatusSyncTimerRegistry(_qnStatusGen);
+        } catch (ePruneProbe) {}
+        return pruned;
+    }
+
+    // 取消指定来源的待触发 probe（如文档再次切换时替换旧 doc 梯），返回成功取消数字 id 数
+    function _qnStatusCancelProbesBySource(source, why) {
+        var keep = [];
+        var cancelled = 0;
+        try {
+            var src = String(source === undefined || source === null ? "" : source);
+            for (var i = 0; i < _qnStatusProbeTasks.length; i++) {
+                var rec = _qnStatusProbeTasks[i];
+                if (!rec) continue;
+                if (String(rec.source) === src) {
+                    if (_qnStatusCancelTaskId(rec.id, why)) cancelled += 1;
+                } else {
+                    keep.push(rec);
+                }
+            }
+            _qnStatusProbeTasks = keep;
+            _qnStatusSyncTimerRegistry(_qnStatusGen);
+        } catch (eCancelSrcProbe) {}
+        return cancelled;
+    }
+
+    // 取消全部待触发 probe（start 重启 / stop 关闭），返回成功取消数字 id 数
+    function _qnStatusCancelAllProbes(why) {
+        var list = _qnStatusProbeTasks;
+        _qnStatusProbeTasks = [];
+        var cancelled = 0;
+        try {
+            for (var i = 0; i < list.length; i++) {
+                if (!list[i]) continue;
+                if (_qnStatusCancelTaskId(list[i].id, why)) cancelled += 1;
+            }
+        } catch (eCancelAllProbe) {}
+        return cancelled;
+    }
+
+    // 挂一个一次性 probe（scheduleTask(code, delay, false)）；数字 id 记入 _qnStatusProbeTasks 并同步 registry
+    function _qnStatusScheduleProbe(delayMs, source, gen) {
+        try {
+            if (!_qnStatusActive) return false;
+            var g = gen || _qnStatusGen;
+            if (!g || g !== _qnStatusGen) return false;
+            var ms = Math.max(50, Math.floor(Number(delayMs) || 3000));
+            var src = String(source || "probe");
+            _qnStatusProbeSeq += 1;
+            var tag = src + "-" + _qnStatusProbeSeq;
+            var code = _qnStatusProbeCode(g, tag);
+            var info = _qnStatusScheduleRaw("probe:" + tag, code, ms, false);
+            if (!info.ok) {
+                _qnStatusDebugLog("bootstrap", "probe-schedule-failed source=" + src + " tag=" + tag +
+                    " delayMs=" + ms + " gen=" + _qnStatusSafeGenToken(g));
+                return false;
+            }
+            var nowMs = _qnStatusNowMs();
+            _qnStatusProbeTasks.push({
+                tag: tag,
+                id: info.id,
+                source: src,
+                delayMs: ms,
+                schedAtMs: nowMs,
+                dueAtMs: nowMs + ms
+            });
+            _qnStatusSyncTimerRegistry(g);
+            _qnStatusDebugLog("bootstrap", "probe-scheduled source=" + src + " tag=" + tag + " id=" + info.id +
+                " delayMs=" + ms + " dueInMs=" + ms + " gen=" + _qnStatusSafeGenToken(g) +
+                " pendingProbes=" + _qnStatusProbeTasks.length);
+            return true;
+        } catch (eSchedProbe) {
+            _qnStatusDebugLog("bootstrap", "probe-schedule-err=" + _qnStatusErrText(eSchedProbe));
+            return false;
+        }
+    }
+
+    function _qnStatusScheduleProbeLadder(delays, source, gen) {
+        var n = 0;
+        try {
+            if (!delays || typeof delays.length !== "number") return 0;
+            for (var i = 0; i < delays.length; i++) {
+                if (_qnStatusScheduleProbe(delays[i], source, gen)) n += 1;
+            }
+        } catch (eLadder) {
+            _qnStatusDebugLog("bootstrap", "probe-ladder-err=" + _qnStatusErrText(eLadder));
+        }
+        return n;
+    }
+
+    // 文档切换时：替换/安排短延迟 doc probe 梯 + 不节流健康校验（fromTick=true 表示就在本轮 tick 内调用，跳过 busy 自阻塞）
+    function _qnStatusHandleDocSwitch(gen) {
+        try {
+            if (!_qnStatusActive || gen !== _qnStatusGen) return false;
+            var g = gen || _qnStatusGen;
+            var gTok = _qnStatusSafeGenToken(g);
+            _qnStatusLastDocSwitchAt = _qnStatusNowMs();
+            var replaced = _qnStatusCancelProbesBySource("doc", "doc-switch-replace");
+            var scheduled = _qnStatusScheduleProbeLadder(_qnStatusDocProbeDelaysMs, "doc", g);
+            var ensured = false;
+            try { ensured = _qnEnsureStatusTimers("docSwitch", true); } catch (eDocSwitchEnsure) {
+                _qnStatusDebugLog("bootstrap", "docSwitch-ensure-err=" + _qnStatusErrText(eDocSwitchEnsure));
+            }
+            _qnStatusDebugLog("bootstrap", "docSwitch gen=" + gTok + " replacedProbes=" + replaced +
+                " scheduledProbes=" + scheduled + " ensure=" + (ensured ? 1 : 0) +
+                " lastTickAt=" + _qnStatusLastTickAt);
+            return ensured;
+        } catch (eDocSwitch) {
+            _qnStatusDebugLog("bootstrap", "docSwitch-err=" + _qnStatusErrText(eDocSwitch));
+            return false;
+        }
+    }
+
+    // probe 回调：只在诊断日志写 [probe]，失联时走 ensure 恢复（数字 id 取消旧任务 + 重挂 + 补跑 tick）；
+    // 释放后若已无待触发 probe，则补挂一条 tail probe 形成长期低开销兜底。
+    function _qnStatusProbe(gen, tag) {
+        var genTok = _qnStatusSafeGenToken(gen);
+        var tagStr = String(tag === undefined || tag === null ? "" : tag);
+        var nowMs = _qnStatusNowMs();
+        try {
+            _qnStatusDebugLog("probe", "enter tag=" + tagStr + " gen=" + genTok + " match=" +
+                ((_qnStatusActive && gen === _qnStatusGen) ? 1 : 0));
+            if (!_qnStatusActive || gen !== _qnStatusGen) {
+                _qnStatusDebugLog("probe", "ignore-stale tag=" + tagStr + " gen=" + genTok);
+                return;
+            }
+            var rec = _qnStatusRemoveProbeRecord(tagStr);
+            if (rec) {
+                _qnStatusDebugLog("probe", "fire tag=" + tagStr + " id=" + rec.id + " source=" + rec.source +
+                    " sinceSchedMs=" + (nowMs - (Number(rec.schedAtMs) || nowMs)) +
+                    " lateMs=" + (nowMs - (Number(rec.dueAtMs) || nowMs)));
+            } else {
+                _qnStatusDebugLog("probe", "fire tag=" + tagStr + " id=orphan source=unknown");
+            }
+            _qnStatusProbeFireCount += 1;
+            _qnStatusProbeLastAt = nowMs;
+            _qnStatusProbeLastTag = tagStr;
+            var pruned = _qnStatusPruneOverdueProbes(nowMs);
+            var tickAt = Number(_qnStatusLastTickAt) || 0;
+            var wdAt = Number(_qnStatusLastWatchdogAt) || 0;
+            var tickAge = tickAt > 0 ? (nowMs - tickAt) : -1;
+            var wdAge = wdAt > 0 ? (nowMs - wdAt) : -1;
+            var busyFresh = _qnStatusBusyFresh(nowMs);
+            _qnStatusDebugLog("probe", "health tag=" + tagStr + " tickAgeMs=" + tickAge + " wdAgeMs=" + wdAge +
+                " tickRepeatOk=" + (_qnStatusRepeatOk ? 1 : 0) + " wdRepeatOk=" + (_qnStatusWatchdogRepeatOk ? 1 : 0) +
+                " busy=" + (busyFresh ? 1 : 0) + " tickId=" + _qnStatusTickTaskId + " wdId=" + _qnStatusWatchdogTaskId +
+                " pendingProbes=" + _qnStatusProbeTasks.length + " pruned=" + pruned);
+            var did = false;
+            if (busyFresh) {
+                _qnStatusDebugLog("probe", "result tag=" + tagStr + " action=busy-skip");
+            } else {
+                did = _qnEnsureStatusTimers("probe-" + (rec ? rec.source : "orphan"));
+                var afterTickAt = Number(_qnStatusLastTickAt) || 0;
+                _qnStatusDebugLog("probe", "result tag=" + tagStr + " action=" + (did ? "recover" : "healthy") +
+                    " tickId=" + _qnStatusTickTaskId + " wdId=" + _qnStatusWatchdogTaskId +
+                    " tickAgeAfterMs=" + (afterTickAt > 0 ? (_qnStatusNowMs() - afterTickAt) : -1));
+            }
+            var pending = _qnStatusProbeTasks.length;
+            if (pending === 0) {
+                var tailOk = _qnStatusScheduleProbe(_qnStatusProbeTailMs, "tail", gen);
+                _qnStatusDebugLog("probe", "rearm tag=" + tagStr + " action=tail ok=" + (tailOk ? 1 : 0) +
+                    " delayMs=" + _qnStatusProbeTailMs);
+            } else {
+                _qnStatusDebugLog("probe", "rearm tag=" + tagStr + " action=skip pending=" + pending);
+            }
+        } catch (eProbe) {
+            _qnStatusDebugLog("probe", "err tag=" + tagStr + " err=" + _qnStatusErrText(eProbe));
+        }
     }
 
     // 兜底一次性自预约链：同一时刻最多 1 个待触发 tick，防止叠加/雪崩
@@ -2563,6 +2830,8 @@
         // 避免调度全部失败时 lastTickAt 被反复刷新导致永远不 stale
         if (_qnStatusRepeatOk) _qnStatusLastTickAt = _qnStatusNowMs();
         _qnStatusDebugLog("restore", "kind=tick repeatOk=" + (_qnStatusRepeatOk ? 1 : 0) + " id=" + info.id + " gen=" + _qnStatusSafeGenToken(gen));
+        _qnStatusDebugLog("remount", "target=tick oldId=" + oldTickId + " oldOneShotId=" + oldOneShotId +
+            " newId=" + info.id + " ok=" + (_qnStatusRepeatOk ? 1 : 0) + " gen=" + _qnStatusSafeGenToken(gen));
         return _qnStatusRepeatOk;
     }
 
@@ -2581,16 +2850,25 @@
         _qnStatusWatchdogRepeatOk = info.ok;
         if (_qnStatusWatchdogRepeatOk) _qnStatusLastWatchdogAt = _qnStatusNowMs();
         _qnStatusDebugLog("restore", "kind=watchdog repeatOk=" + (_qnStatusWatchdogRepeatOk ? 1 : 0) + " id=" + info.id + " gen=" + _qnStatusSafeGenToken(gen));
+        _qnStatusDebugLog("remount", "target=watchdog oldId=" + oldWdId + " oldOneShotId=" + oldOneShotId +
+            " newId=" + info.id + " ok=" + (_qnStatusWatchdogRepeatOk ? 1 : 0) + " gen=" + _qnStatusSafeGenToken(gen));
         return _qnStatusWatchdogRepeatOk;
     }
 
-    function _qnStatusTick(gen, fromWatchdog) {
+    function _qnStatusTick(gen, fromWatchdog, token) {
         var genTok = _qnStatusSafeGenToken(gen);
         _qnStatusDebugLog("tick", "enter gen=" + genTok + " match=" + ((_qnStatusActive && gen === _qnStatusGen) ? 1 : 0) +
-            " fromWd=" + (fromWatchdog ? 1 : 0) + " busy=" + (_qnStatusTickBusy ? 1 : 0));
+            " fromWd=" + (fromWatchdog ? 1 : 0) + " busy=" + (_qnStatusTickBusy ? 1 : 0) +
+            " token=" + (token ? _qnStatusSafeGenToken(token) : "-"));
         if (!_qnStatusActive || gen !== _qnStatusGen) {
             // 旧面板会话残留回调：gen 不匹配直接 return（不再触碰宿主 cancelTask）
             _qnStatusDebugLog("tick", "ignore-stale gen=" + genTok + " active=" + (_qnStatusActive ? 1 : 0));
+            return;
+        }
+        // RC44：同 gen 旧任务（已重挂/被宿主复活）令牌过期直接忽略，确保只有一个活跃 tick 循环
+        if (token !== undefined && token !== null && token !== "" && token !== _qnStatusTickToken) {
+            _qnStatusDebugLog("tick", "ignore-stale-token gen=" + genTok + " token=" + _qnStatusSafeGenToken(token) +
+                " current=" + _qnStatusSafeGenToken(_qnStatusTickToken));
             return;
         }
         if (!fromWatchdog) {
@@ -2669,11 +2947,18 @@
     }
 
     // 轻量 watchdog：每 5s 检查主 tick 时间；主循环被 AE 丢弃/重复任务未生效时恢复主重复任务并立即补跑一轮
-    function _qnStatusWatchdog(gen) {
+    function _qnStatusWatchdog(gen, token) {
         var genTok = _qnStatusSafeGenToken(gen);
-        _qnStatusDebugLog("watchdog", "enter gen=" + genTok + " match=" + ((_qnStatusActive && gen === _qnStatusGen) ? 1 : 0));
+        _qnStatusDebugLog("watchdog", "enter gen=" + genTok + " match=" + ((_qnStatusActive && gen === _qnStatusGen) ? 1 : 0) +
+            " token=" + (token ? _qnStatusSafeGenToken(token) : "-"));
         if (!_qnStatusActive || gen !== _qnStatusGen) {
             _qnStatusDebugLog("watchdog", "ignore-stale gen=" + genTok);
+            return;
+        }
+        // RC44：同 gen 旧 watchdog（已重挂/被宿主复活）令牌过期直接忽略，确保只有一个活跃 watchdog 循环
+        if (token !== undefined && token !== null && token !== "" && token !== _qnStatusWatchdogToken) {
+            _qnStatusDebugLog("watchdog", "ignore-stale-token gen=" + genTok + " token=" + _qnStatusSafeGenToken(token) +
+                " current=" + _qnStatusSafeGenToken(_qnStatusWatchdogToken));
             return;
         }
         _qnStatusWatchdogPending = false;
@@ -2707,19 +2992,25 @@
     }
 
     // RC42：幂等自愈入口——仅补挂失效/丢失的调度任务；健康时不取消、不新建任务
-    function _qnEnsureStatusTimers(reason) {
+    // RC44：fromTick=true 表示调用方就在当前 tick 体内（如 docSwitch 强制健康校验）：
+    //       跳过 busy 自阻塞、不清自己的 busy，恢复成功后也不再嵌套补跑 tick（当前 tick 正在执行）。
+    function _qnEnsureStatusTimers(reason, fromTick) {
         if (!_qnStatusActive) return false;
         var did = false;
+        var insideTick = !!fromTick;
         try {
             var gen = _qnStatusGen;
             var genTok = _qnStatusSafeGenToken(gen);
             var nowMs = _qnStatusNowMs();
             // RC42 fix1：新鲜 busy 才视为 tick 运行中；stale busy 先清零并走恢复+补跑
             if (_qnStatusBusyFresh(nowMs)) {
-                _qnStatusDebugLog("ensure", "reason=" + reason + " action=busy-skip gen=" + genTok);
-                return false;
+                if (!insideTick) {
+                    _qnStatusDebugLog("ensure", "reason=" + reason + " action=busy-skip gen=" + genTok);
+                    return false;
+                }
+                _qnStatusDebugLog("ensure", "reason=" + reason + " busy=from-tick gen=" + genTok);
             }
-            var busyStaleCleared = _qnStatusClearStaleBusy(nowMs, "ensure", "reason=" + reason + " gen=" + genTok);
+            var busyStaleCleared = insideTick ? false : _qnStatusClearStaleBusy(nowMs, "ensure", "reason=" + reason + " gen=" + genTok);
             var lastTickAt = Number(_qnStatusLastTickAt) || 0;
             var tickAge = lastTickAt > 0 ? (nowMs - lastTickAt) : -1;
             var tickPending = !_qnStatusRepeatOk && _qnStatusOneShotPending;
@@ -2740,8 +3031,10 @@
                 if (tickRecovered) {
                     did = true;
                     // 恢复成功后立即补跑一轮 tick（避免等下一轮/下一周期）；fromWatchdog=true 不破坏兜底 pending
-                    _qnStatusTick(gen, true);
-                    nowMs = _qnStatusNowMs();
+                    if (!insideTick) {
+                        _qnStatusTick(gen, true);
+                        nowMs = _qnStatusNowMs();
+                    }
                 } else {
                     _qnStatusDebugLog("ensure", "reason=" + reason + " tick-recover-failed gen=" + genTok);
                 }
@@ -2800,6 +3093,8 @@
             _qnStatusCancelTaskId(_qnStatusTickOneShotId, "restart-tick-oneshot");
             _qnStatusCancelTaskId(_qnStatusWatchdogTaskId, "restart-watchdog");
             _qnStatusCancelTaskId(_qnStatusWatchdogOneShotId, "restart-watchdog-oneshot");
+            // RC44：旧会话残留的 bootstrap/doc/tail probe 也按数字 id 一并取消
+            _qnStatusCancelAllProbes("restart-probe");
         }
         _qnStatusGenSeq += 1;
         var newGen = "g" + _qnStatusSafeGenToken(getStatusInstanceId()) + "-" + String(_qnStatusGenSeq);
@@ -2831,10 +3126,18 @@
         _qnLastReportOk = true;
         _qnDocResetPendingState();
         _qnStatusEnsureLastAt = 0;
+        _qnStatusProbeTasks = [];
+        _qnStatusProbeLastAt = 0;
+        _qnStatusProbeLastTag = "";
+        _qnStatusProbeFireCount = 0;
+        _qnStatusLastDocSwitchAt = 0;
+        _qnStatusTickToken = "";
+        _qnStatusWatchdogToken = "";
         _qnStatusLastTickAt = _qnStatusNowMs();
         _qnStatusLastWatchdogAt = _qnStatusLastTickAt;
         try { $.global.__pstQnStatusTick = _qnStatusTick; } catch (eInstallTick) {}
         try { $.global.__pstQnStatusWatchdog = _qnStatusWatchdog; } catch (eInstallWd) {}
+        try { $.global.__pstQnStatusProbe = _qnStatusProbe; } catch (eInstallProbe) {}
         _qnStatusDebugLog("start", "instanceId=" + getStatusInstanceId() + " gen=" + _qnStatusGen +
             " appVersion=" + _qnStatusAppVersion() + " projectPath=" + _qnStatusFlatVal(getActiveAepFsPath()) +
             " scheduleTask=" + (_qnStatusHasScheduleFn() ? 1 : 0));
@@ -2851,6 +3154,12 @@
         _qnStatusLastWatchdogAt = _qnStatusNowMs();
         if (!_qnStatusWatchdogRepeatOk) _qnScheduleStatusWatchdog(_qnStatusWatchdogIntervalMs);
         _qnEnsureStatusTimers("start");
+        // RC44：启动自愈引导——阶梯式一次性 probe（独立 code，数字 id 入 registry；AE 启动收尾/首次加载工程
+        // 期间若把 repeat tick/watchdog 丢弃，任一存活 probe 触发即可发现失联并重挂，不依赖用户关闭重开面板）
+        var bootProbes = _qnStatusScheduleProbeLadder(_qnStatusBootstrapProbeDelaysMs, "boot", _qnStatusGen);
+        _qnStatusDebugLog("bootstrap", "start gen=" + _qnStatusSafeGenToken(_qnStatusGen) + " bootProbes=" + bootProbes +
+            " delaysMs=" + _qnStatusBootstrapProbeDelaysMs.join(",") + " tickId=" + _qnStatusTickTaskId +
+            " wdId=" + _qnStatusWatchdogTaskId);
     }
 
     function stopEngineeringStatus(clearFile) {
@@ -2876,6 +3185,14 @@
         _qnLastReportOk = true;
         _qnDocResetPendingState();
         _qnStatusEnsureLastAt = 0;
+        _qnStatusProbeLastAt = 0;
+        _qnStatusProbeLastTag = "";
+        _qnStatusProbeFireCount = 0;
+        _qnStatusLastDocSwitchAt = 0;
+        _qnStatusTickToken = "";
+        _qnStatusWatchdogToken = "";
+        var probeList = _qnStatusProbeTasks;
+        _qnStatusProbeTasks = [];
         var tickId = _qnStatusTickTaskId;
         var tickOneId = _qnStatusTickOneShotId;
         var wdId = _qnStatusWatchdogTaskId;
@@ -2892,6 +3209,10 @@
             _qnStatusCancelTaskId(tickOneId, "stop-tick-oneshot");
             _qnStatusCancelTaskId(wdId, "stop-watchdog");
             _qnStatusCancelTaskId(wdOneId, "stop-watchdog-oneshot");
+            // RC44：待触发的 bootstrap/doc/tail probe 同样按数字 id 取消（id=0 的无 id 宿主跳过）
+            for (var pi = 0; pi < probeList.length; pi++) {
+                if (probeList[pi]) _qnStatusCancelTaskId(probeList[pi].id, "stop-probe");
+            }
             _qnStatusClearTimerRegistry(gen);
         }
         _qnResetStatusDocIdentity();
@@ -5252,6 +5573,10 @@
                 _qnDocReportRetryAt = 0;
                 _qnDocReportAttempts = 0;
                 _qnDocSwitchPending = true;
+                // RC44：切换工程时强制健康校验 + 安排短延迟 doc probe（工程加载期间任务被宿主丢弃后自动重挂）
+                try { _qnStatusHandleDocSwitch(_qnStatusGen); } catch (eDocBootSched) {
+                    _qnStatusDebugLog("bootstrap", "docSwitch-call-err=" + _qnStatusErrText(eDocBootSched));
+                }
             } else if (!_qnDocSwitchPending && !_qnDocRefreshPending && !_qnDocReportPending) {
                 return;
             }
@@ -5341,6 +5666,10 @@
                     _qnDocReportAttempts = 0;
                     _qnDocSwitchPending = true;
                     _qnStatusDebugLog("docCheck", "switch-during old=" + cur + " new=" + cur2);
+                    // RC44：刷新/上报期间再次切换同样补挂 doc probe 与健康校验
+                    try { _qnStatusHandleDocSwitch(_qnStatusGen); } catch (eDocBootDuring) {
+                        _qnStatusDebugLog("bootstrap", "docSwitch-during-err=" + _qnStatusErrText(eDocBootDuring));
+                    }
                 } else {
                     _qnPanelDocKey = cur;
                     _qnDocSwitchPending = (_qnDocRefreshPending || _qnDocReportPending);
@@ -5360,12 +5689,28 @@
             // RC42：面板缩放等时机幂等自愈（节流 1s；健康时不打扰现有任务）
             try { _qnStatusEnsureThrottled("resize"); } catch (eResizeEnsure) {}
         };
-        // RC42：show 事件自愈（ScriptUI 支持则挂，不支持静默跳过）
+        // RC44：面板被拖动/激活/隐藏等非缩放交互也触发幂等自愈（ScriptUI 支持则生效，不支持静默跳过）
+        try {
+            win.onMove = function () {
+                try { _qnStatusEnsureThrottled("move"); } catch (eMoveEnsure) {}
+            };
+        } catch (eOnMoveBind) {}
+        try {
+            win.onActivate = function () {
+                try { _qnStatusEnsureThrottled("activate"); } catch (eActivateEnsure) {}
+            };
+        } catch (eOnActivateBind) {}
+        // RC42：show/hide 事件自愈（ScriptUI 支持则挂，不支持静默跳过）
         try {
             if (typeof win.addEventListener === "function") {
                 win.addEventListener("show", function () {
                     try { _qnStatusEnsureThrottled("show"); } catch (eShowEnsure) {}
                 });
+                try {
+                    win.addEventListener("hide", function () {
+                        try { _qnStatusEnsureThrottled("hide"); } catch (eHideEnsure) {}
+                    });
+                } catch (eHideBind) {}
             }
         } catch (eShowBind) {}
         try {
