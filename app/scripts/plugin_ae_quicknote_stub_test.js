@@ -682,6 +682,72 @@ try {
       'AE 点击「存备忘」触发 upsert 并刷新 noteUpdatedAt', saved);
   }
 
+  // ===== RC45：外部恢复入口 / 面板事件加固 / scheduled code 单行语法校验 =====
+  const vm3 = runAeVm({ aepPath: AEP_A });
+  check(typeof vm3.extGlobal.__pstQnStatusExternalState === 'function' &&
+    typeof vm3.extGlobal.__pstQnStatusExternalRevive === 'function',
+    'RC45 插件启动后在 $.global 暴露 ExternalState / ExternalRevive');
+  const extState0 = typeof vm3.extGlobal.__pstQnStatusExternalState === 'function'
+    ? vm3.extGlobal.__pstQnStatusExternalState() : null;
+  check(!!extState0 && extState0.ok === true && extState0.active === true &&
+    typeof extState0.gen === 'string' && extState0.gen.length > 0 &&
+    typeof extState0.tickAgeMs === 'number' && extState0.tickAgeMs >= 0 && extState0.tickAgeMs < 5000 &&
+    typeof extState0.statusPath === 'string' && extState0.statusPath.length > 0,
+    'RC45 ExternalState 返回会话存活/心跳年龄/状态文件路径', extState0);
+  const tickBeforeFresh = findPendingTask(vm3, '__pstQnStatusTick');
+  const revHealthy = typeof vm3.extGlobal.__pstQnStatusExternalRevive === 'function'
+    ? vm3.extGlobal.__pstQnStatusExternalRevive('stub-healthy') : null;
+  const tickAfterFresh = findPendingTask(vm3, '__pstQnStatusTick');
+  check(revHealthy === false && !!tickBeforeFresh && !!tickAfterFresh && tickAfterFresh.id === tickBeforeFresh.id,
+    'RC45 ExternalRevive 心跳新鲜时跳过不打扰现有任务', { revHealthy, before: tickBeforeFresh && tickBeforeFresh.id, after: tickAfterFresh && tickAfterFresh.id });
+  const oldTick3 = findPendingTask(vm3, '__pstQnStatusTick');
+  const oldWd3 = findPendingTask(vm3, '__pstQnStatusWatchdog');
+  const genBefore3 = extState0 ? extState0.gen : '';
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 8);
+  const revForced = typeof vm3.extGlobal.__pstQnStatusExternalRevive === 'function'
+    ? vm3.extGlobal.__pstQnStatusExternalRevive('stub-forced', true) : null;
+  const extState1 = typeof vm3.extGlobal.__pstQnStatusExternalState === 'function'
+    ? vm3.extGlobal.__pstQnStatusExternalState() : null;
+  check(revForced === true && !!extState1 && extState1.active === true && extState1.gen !== genBefore3 &&
+    typeof extState1.tickAgeMs === 'number' && extState1.tickAgeMs >= 0 && extState1.tickAgeMs < 3000 &&
+    !!oldTick3 && oldTick3.cancelled === true && !!oldWd3 && oldWd3.cancelled === true && vm3.badCancelCalls.length === 0,
+    'RC45 ExternalRevive 强制重挂：轮换 gen/取消旧数字任务/立即补 tick', { revForced, genBefore3, extState1, bad: vm3.badCancelCalls });
+  const newTick3 = findPendingTask(vm3, '__pstQnStatusTick');
+  const newWd3 = findPendingTask(vm3, '__pstQnStatusWatchdog');
+  check(!!newTick3 && newTick3.repeat === true && !!oldTick3 && newTick3.id !== oldTick3.id &&
+    !!newWd3 && newWd3.repeat === true && newWd3.code !== newTick3.code,
+    'RC45 ExternalRevive 后重新挂上 repeat tick/watchdog 数字任务', { newTick: newTick3 && newTick3.id, newWd: newWd3 && newWd3.id });
+  let badSchedCode3 = null;
+  for (let ti = 0; ti < vm3.tasks.length; ti++) {
+    const code3 = String(vm3.tasks[ti].code || '');
+    if (code3.indexOf('\n') !== -1 || code3.indexOf('\r') !== -1 || /[^\x00-\x7f]/.test(code3)) {
+      badSchedCode3 = { id: vm3.tasks[ti].id, part: 'chars', head: code3.slice(0, 120) };
+      break;
+    }
+    try { new vm.Script(code3, { filename: 'sched-' + vm3.tasks[ti].id + '.js' }); } catch (eSyn3) {
+      badSchedCode3 = { id: vm3.tasks[ti].id, part: 'syntax', err: eSyn3.message };
+      break;
+    }
+  }
+  check(!badSchedCode3, 'RC45 scheduleTask 代码全部单行纯 ASCII 且语法合法（非「行 29 应为：)」来源）', badSchedCode3);
+  let resizeThrew3 = false;
+  const layoutOrig3 = vm3.win.layout;
+  try {
+    vm3.win.layout = { layout() {}, resize() { throw new Error('layout boom'); } };
+    vm3.win.onResize.call(vm3.win);
+  } catch (eResize3) {
+    resizeThrew3 = true;
+  }
+  vm3.win.layout = layoutOrig3;
+  check(!resizeThrew3, 'RC45 win.onResize 中 layout.resize 抛异常被吞掉不冒泡');
+  vm3.test.stopEngineeringStatus(true);
+  const extStateClosed = typeof vm3.extGlobal.__pstQnStatusExternalState === 'function'
+    ? vm3.extGlobal.__pstQnStatusExternalState() : null;
+  const revClosed = typeof vm3.extGlobal.__pstQnStatusExternalRevive === 'function'
+    ? vm3.extGlobal.__pstQnStatusExternalRevive('stub-closed', true) : null;
+  check(!!extStateClosed && extStateClosed.ok === true && extStateClosed.active === false &&
+    revClosed === false, 'RC45 面板关闭后 ExternalState.active=false 且 ExternalRevive 拒绝', { extStateClosed, revClosed });
+
   const passed = results.filter(r => r.ok).length;
   console.log('RESULT ' + passed + '/' + results.length + ' PASS');
   exitCode = passed === results.length ? 0 : 1;
