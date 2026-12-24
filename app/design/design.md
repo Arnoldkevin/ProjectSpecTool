@@ -1,6 +1,6 @@
 ---
 name: ProjectSpec Workbench
-version: RC44
+version: RC45
 colors:
   background: '#F6F6F7'
   surface: '#FFFFFF'
@@ -447,3 +447,4 @@ Blender、Premiere Pro 的工程与产出整理。气质应当 **冷静、精确
 - **复核修复（P1-1 高 DPI / 工作区夹取永不释放）**：释放条件由精确相等改为容差 `HOLD_TOLERANCE = 2` DIP（175% 全部 +1、125%/150% 非对齐 +1、工作区高度夹取到 582 / 583 DIP 时 inner 比 `layout.window` 大 1–2），并增加 `HOLD_FALLBACK_MS = 220` 兜底定时器：`__qnEndTransition` 后若 hold 仍未释放（或 resize 后仍超出容差）由短定时器强制 `releaseHeldBall(true)`；`__qnSyncApply` 与成功释放时取消旧定时器，避免误释放后续新切换；`__qn.transition()` 调试对象新增 `holdFallbackPending` / `holdTolerance`。旧实现在 175% 与 125%/150% 夹取场景下 `holdBall` 恒为 true、球停在旧局部 (0,0) 被面板遮住；修复后正常释放并落位。
 - **聚焦与滚动**：打开面板聚焦 `#qn-note-input` 改用 `focus({preventScroll:true})`，`__qnSyncApply` / `__qnEndTransition` 调用 `resetRootScroll()`；`html, body` 与 `#qn-root` 增加 `overflow:hidden; overflow:clip`，避免聚焦 / 内容引发根容器滚动（scrollLeft / scrollTop 恒 0）。
 - **回归覆盖**：`regression-quicknote.js` main 模式 RC45 段在 1× 下追踪 打开 / 详情打开后收起 / 左侧球向右 / 右侧球向左 往返路径以及 reduced-motion（`data-motion=reduced`）下的打开与收起：全程球外层与内层 `.qn-ball` 均 `opacity:1`、无动画、无 `is-enter`、可见，hold → 释放 → 落位 `layout.ball`，根容器无滚动；并直接驱动渲染层钩子验证兜底定时器（尺寸差 12 DIP 超出容差时 `holdFallbackPending=true` 并在约 220ms 内强制释放落位）。dpi125 / dpi150 分支新增打开后 `holdBall=false`、`.qn-ball-wrap` rect 与 `layout.ball` 一致（≤1px）断言，以及临时覆盖 `screen` 工作区高度为 582 / 583 DIP（非对齐夹取）的关闭 / 打开 / 收起用例（不改系统设置，结束后恢复真实工作区）；新增 dpi175 模式（`--force-device-scale-factor=1.75`，单独分支、不放宽 125%/150% 既有断言）验证 175% 取整失配下关闭 / 打开 / 收起 hold 释放与落位；`run-quicknote-regression.js` 输出 `quicknote-reg-dpi175.json`。
+- **AE 面板失联外部唤醒与恢复**：AE 插件侧在 `$.global` 暴露 `__pstQnStatusExternalState` / `__pstQnStatusExternalRevive`（只读查询会话存活 / visible / 心跳年龄 / 状态文件路径，以及受限的外部强制重挂）；桌面端 `ae-revive.js` watcher（仅正常启动启用，任意 `PST_*` 测试环境变量不启动）在 AE 处于 modal-wait / 面板定时器失联时，用 `AfterFX.exe -r` 启动器在宿主外重新调度面板（去掉 `$.evalFile` 与浮动面板兜底，不创建窗口）。仅在状态文件属于当前 AE 进程（AE 进程 StartTime 归属判断）、状态文件年龄 ≥ 200s（按 AE 进程身份 (pid, startMs) 维护「年龄锚点」：桌面端 180s TTL 清理实例文件后回落旧固定名镜像按 max(镜像, 锚点) 计龄，首次仅见旧镜像时从首次观察起等满 200s，防止 TTL 回落绕过门槛；健康心跳 / 语义写持续推进锚点）、切到另一工程导致 AE 窗口标题工程名与状态文件工程名不一致且标题稳定 ≥ 12s（另有 Responding / 无模态弹窗 / 单实例等强信号）时才自动注入；同工程失联或标题一致只记日志不自动恢复，残留旧状态文件只记录不注入。注入后 25s 验证窗内按 launcher 写入 `%TEMP%\pst-ae-revive.log` 的 `[enter]` 判断是否真正进入，未进入则 60s 退避；每 episode 最多 2 次，同一 PID 另有 10 分钟滚动预算最多 4 次，状态 / 标题恢复或 PID 变化会重置 episode。`AE_REVIVE_MODE=observe` 可切为只观察（只读探测并记录 would-suspect / would-attempt，不写 launcher、不 spawn），默认 active；桌面端日志在 userData 的 `ae-revive.log`（即 `%APPDATA%\项目规范助手\ae-revive.log`），launcher 日志在 `%TEMP%\pst-ae-revive.log`。回归覆盖 `run-ae-revive-unit.js` 与 `plugin_ae_quicknote_stub_test.js` 的 RC45 段。
