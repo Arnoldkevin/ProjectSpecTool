@@ -147,6 +147,14 @@
   var skipSameRevCount = 0;
   var syncApplyCount = 0;
   var endTransitionCount = 0;
+  /* RC45：窗口 bounds 切换期间（syncApply → 新尺寸到位）先把球保持在旧窗口内的原位置，
+   * 等新窗口尺寸在渲染层生效（resize / endTransition 时尺寸已匹配）再落到新布局，避免球被旧窗口裁掉或提前跳位。 */
+  var holdBallDuringSwitch = false;
+  /* RC45 复核修复：高 DPI 取整 / 工作区夹取时 inner 与 layout.window 可差 1–2 DIP（175% 全部 +1；125%/150% 非对齐 +1），
+   * 释放条件用容差而不是精确相等；另有 holdFallbackTimer 在 endTransition/resize 后强制兜底，任何取整/DPI 突变都不会永久 hold。 */
+  var HOLD_TOLERANCE = 2;
+  var HOLD_FALLBACK_MS = 220;
+  var holdFallbackTimer = null;
   var menuOpen = false;
   var toastTimer = null;
   var suppressClick = false;
@@ -289,16 +297,48 @@
   }
 
   /* ---------------- 布局 ---------------- */
+  function applyBallLocal(ball) {
+    if (!ball) return;
+    BALL_WRAP.style.left = ball.left + 'px';
+    BALL_WRAP.style.top = ball.top + 'px';
+    BALL_WRAP.style.width = ball.width + 'px';
+    BALL_WRAP.style.height = ball.height + 'px';
+  }
+  function resetRootScroll() {
+    try { ROOT.scrollLeft = 0; ROOT.scrollTop = 0; } catch (e) {}
+    try {
+      var se = document.scrollingElement || document.documentElement;
+      if (se) { se.scrollLeft = 0; se.scrollTop = 0; }
+    } catch (e) {}
+  }
+  function cancelHoldFallback() {
+    if (holdFallbackTimer) { clearTimeout(holdFallbackTimer); holdFallbackTimer = null; }
+  }
+  function releaseHeldBall(force) {
+    if (!holdBallDuringSwitch) return false;
+    var lay = state && state.layout;
+    if (!lay || !lay.ball) { holdBallDuringSwitch = false; cancelHoldFallback(); return false; }
+    /* RC45 复核修复：容差 ≤2 DIP 即视为新窗口尺寸已到位（高 DPI 取整 / 工作区夹取高度不对齐时 inner 可比 layout.window 大 1–2） */
+    if (!force && lay.window && (Math.abs(window.innerWidth - lay.window.width) > HOLD_TOLERANCE || Math.abs(window.innerHeight - lay.window.height) > HOLD_TOLERANCE)) return false;
+    holdBallDuringSwitch = false;
+    cancelHoldFallback();
+    applyBallLocal(lay.ball);
+    return true;
+  }
+  /* RC45 复核修复：切换结束 / resize 后若仍 hold（异常取整、尺寸突变、主进程未回调 endTransition 等），短定时器强制落位兜底 */
+  function scheduleHoldFallback() {
+    if (!holdBallDuringSwitch) return;
+    cancelHoldFallback();
+    holdFallbackTimer = setTimeout(function () {
+      holdFallbackTimer = null;
+      if (holdBallDuringSwitch) releaseHeldBall(true);
+    }, HOLD_FALLBACK_MS);
+  }
   function applyLayout(layout) {
     if (!layout) return;
     ROOT.setAttribute('data-side', layout.side || 'right');
     PANEL.setAttribute('data-side', layout.side || 'right');
-    if (layout.ball) {
-      BALL_WRAP.style.left = layout.ball.left + 'px';
-      BALL_WRAP.style.top = layout.ball.top + 'px';
-      BALL_WRAP.style.width = layout.ball.width + 'px';
-      BALL_WRAP.style.height = layout.ball.height + 'px';
-    }
+    if (layout.ball && !holdBallDuringSwitch) applyBallLocal(layout.ball);
     if (layout.panel) {
       PANEL.style.left = layout.panel.left + 'px';
       PANEL.style.top = layout.panel.top + 'px';
@@ -1411,7 +1451,7 @@
   }
   function focusTextareaNow() {
     if (!state || !state.panelOpen || activeTab !== 'note' || detailRel) return;
-    try { TEXTAREA.focus(); } catch (e) {}
+    try { TEXTAREA.focus({ preventScroll: true }); } catch (e) {}
   }
   function focusTextareaSoon() {
     focusTextareaNow();
@@ -2070,21 +2110,28 @@
   } catch (e) {}
   setTimeout(loadSoftwareIcons, 60);
 
-  /* RC44：窗口 bounds 切换的同步渲染入口（主进程在 setBounds 前调用；is-switching 期间隐藏内容/禁用过渡，结束后淡入） */
+  /* RC44：窗口 bounds 切换的同步渲染入口（主进程在 setBounds 前调用；is-switching 期间隐藏面板/禁用过渡，结束后淡入）
+   * RC45：切换期间不再隐藏悬浮球；球先保持在旧窗口内的位置（holdBallDuringSwitch），窗口新尺寸到位后（resize / endTransition）再落位。 */
   window.__qnSyncApply = function (client) {
     if (!client || typeof client !== 'object') return false;
     try {
       syncApplyCount += 1;
+      cancelHoldFallback();
+      holdBallDuringSwitch = true;
       ROOT.classList.add('is-switching');
       applyState(client);
+      resetRootScroll();
       void ROOT.offsetWidth;
       return true;
-    } catch (e) { return false; }
+    } catch (e) { holdBallDuringSwitch = false; cancelHoldFallback(); return false; }
   };
   window.__qnEndTransition = function () {
     try {
       endTransitionCount += 1;
       ROOT.classList.remove('is-switching');
+      releaseHeldBall(false);
+      scheduleHoldFallback();
+      resetRootScroll();
       var reduced = document.documentElement.getAttribute('data-motion') === 'reduced';
       PANEL.classList.remove('is-enter');
       BALL_WRAP.classList.remove('is-enter');
@@ -2093,12 +2140,15 @@
           void PANEL.offsetWidth;
           PANEL.classList.add('is-enter');
         }
-        void BALL_WRAP.offsetWidth;
-        BALL_WRAP.classList.add('is-enter');
       }
       return true;
     } catch (e) { return false; }
   };
+  /* 新窗口尺寸在渲染层生效后，把切换期间暂存的球落位到新布局（此时屏幕坐标与切换前一致）；
+   * 若尺寸仍不匹配（取整/突变/无 endTransition），由短定时器兜底强制落位。 */
+  window.addEventListener('resize', function () {
+    if (!releaseHeldBall(false)) scheduleHoldFallback();
+  });
 
   window.__qn = {
     getState: function () { return state; },
@@ -2300,6 +2350,15 @@
         panelOpacity: panelCs ? panelCs.opacity : '',
         ballVisibility: ballCs ? ballCs.visibility : '',
         ballOpacity: ballCs ? ballCs.opacity : '',
+        ballWrapOpacity: BALL_WRAP ? getComputedStyle(BALL_WRAP).opacity : '',
+        ballWrapAnimation: BALL_WRAP ? getComputedStyle(BALL_WRAP).animationName : '',
+        ballWrapEnter: BALL_WRAP ? BALL_WRAP.classList.contains('is-enter') : false,
+        ballWrapRect: BALL_WRAP ? (function () { var wr = BALL_WRAP.getBoundingClientRect(); return { x: Math.round(wr.x), y: Math.round(wr.y), left: BALL_WRAP.offsetLeft, top: BALL_WRAP.offsetTop, width: Math.round(wr.width), height: Math.round(wr.height) }; })() : null,
+        holdBall: holdBallDuringSwitch,
+        holdFallbackPending: !!holdFallbackTimer,
+        holdTolerance: HOLD_TOLERANCE,
+        rootScrollLeft: ROOT ? ROOT.scrollLeft : 0,
+        rootScrollTop: ROOT ? ROOT.scrollTop : 0,
         rootVisibility: rootCs.visibility,
         ballRect: br ? { x: Math.round(br.x), y: Math.round(br.y), width: Math.round(br.width), height: Math.round(br.height) } : null,
         stateRev: state ? state.rev : 0,
