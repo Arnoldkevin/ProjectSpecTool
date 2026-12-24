@@ -4636,6 +4636,14 @@ async function runRegression(ctx) {
           'RC44 B6/B7：项目详情产出列表小缩略图 64×36 加载成功；失败行回退彩色类型图标且行高一致',
           JSON.stringify({ img: r44DetImgThumb, bad: r44DetBadThumb, rowH: { img: r44DetImgRowH && r44DetImgRowH.h, bad: r44DetBadRowH && r44DetBadRowH.h } }));
         await shot('rc44-desktop-detail-inspector.png');
+        const r44RecSig4 = (r44RecImgInsp && r44RecImgInsp.preview && r44RecImgInsp.preview.sig) || '';
+        const r44DetSig4 = (r44DetImgInsp && r44DetImgInsp.preview && r44DetImgInsp.preview.sig) || '';
+        const r44RecRowSig4 = (r44RecImgRowDom && r44RecImgRowDom.thumb && r44RecImgRowDom.thumb.sig) || '';
+        const r44DetRowSig4 = (r44DetImgThumb && r44DetImgThumb.sig) || '';
+        check(!!r44RecSig4 && r44RecSig4 === r44DetSig4 && r44RecRowSig4 === r44RecSig4 && r44DetRowSig4 === r44DetSig4 &&
+          r44RecImgInsp.preview.loaded === true && r44DetImgInsp.preview.loaded === true && r44DetImgThumb.loaded === true,
+          'RC44 P3 修复：同一文件产出在最近产出（列表 96×54/预览 240×135）与项目详情（列表 64×36/预览 240×135）的缩略图签名一致（详情缺 mtimeMs 时回退 mtime）',
+          JSON.stringify({ recRow: r44RecRowSig4, recPreview: r44RecSig4, detRow: r44DetRowSig4, detPreview: r44DetSig4 }));
 
         /* 5) 来源工程统一 .insp-outs/.ro-row 设计：最近产出与项目详情同源同展示；打开/更换入口 + 卡片结构 */
         await apply({ page: 'recent', recentView: 'outputs', recentOutQuery: '' });
@@ -4835,6 +4843,52 @@ async function runRegression(ctx) {
             'RC44 B7：旧版 240 缓存键（无 v2-480 前缀）不被命中，新键 v2-480-<sha1> 重新生成 480×360 并落盘，其后命中 v2 缓存',
             JSON.stringify({ seed: r44LegacySeedOk, legacyKey: r44LegacyKey, v2Key: r44V2Key, r1: r44V2Res && { ok: r44V2Res.ok, hit: r44V2Res.cacheHit, key: r44V2Res.key, w: r44V2Res.width, h: r44V2Res.height }, stored: r44V2Stored, legacyStill: fs.existsSync(r44LegacyPath), r2: r44V2Res2 && { ok: r44V2Res2.ok, hit: r44V2Res2.cacheHit, key: r44V2Res2.key } }));
         }
+        /* 9) P3 修复：同大小覆盖（仅 mtime 变化）后两视图缩略图签名同步变化并保持一致 */
+        const r44OvOldRecSig = (r44RecImgInsp && r44RecImgInsp.preview && r44RecImgInsp.preview.sig) || '';
+        const r44OvOldRecRowSig = (r44RecImgRowDom && r44RecImgRowDom.thumb && r44RecImgRowDom.thumb.sig) || '';
+        const r44OvOldDetSig = (r44DetImgInsp && r44DetImgInsp.preview && r44DetImgInsp.preview.sig) || '';
+        const r44OvOldDetRowSig = (r44DetImgThumb && r44DetImgThumb.sig) || '';
+        const r44OvStat0 = fs.statSync(r44Png);
+        const r44OvSize0 = r44OvStat0.size;
+        const r44OvMtime0 = Math.round(r44OvStat0.mtimeMs);
+        const r44OvBuf = fs.readFileSync(r44Png);
+        fs.writeFileSync(r44Png, r44OvBuf);
+        const r44OvMtime1 = r44OvMtime0 + 5000;
+        fs.utimesSync(r44Png, new Date(r44OvMtime1), new Date(r44OvMtime1));
+        const r44OvSize1 = fs.statSync(r44Png).size;
+        await apply({ page: 'recent', recentView: 'outputs', recentOutQuery: '' });
+        await js('window.__pst.loadRecentOutputs(true)');
+        const r44OvRecRowUpdated = await waitJs('(function(){var info=window.__pst.recentOutputsInfo();if(!info||info.loading||info.scanning||info.partial)return false;var row=(info.rows||[]).filter(function(r){return r.key===' + JSON.stringify(r44ImgRow.key) + ';})[0];return !!(row&&row.mtimeMs===' + JSON.stringify(r44OvMtime1) + ');})()', 25000);
+        const r44OvRecSel = await r44SelectKey(r44ImgRow.key);
+        const r44OvRecReady = await waitJs('(function(){var info=window.__pst.recentOutputsInfo();var dom=window.__pst.recentOutputsDom();var insp=document.querySelector(".page[data-page=\\"recent\\"] #inspector[data-insp-kind=\\"recent-output\\"]");if(!info||info.loading||info.scanning||!dom||!dom.rows||!insp)return false;var r=dom.rows.filter(function(x){return x.key===' + JSON.stringify(r44ImgRow.key) + ';})[0];var pv=insp.querySelector(".rout-preview");return !!(r&&r.thumb&&r.thumb.loaded&&r.thumb.sig&&r.thumb.sig!==' + JSON.stringify(r44OvOldRecSig) + '&&pv&&pv.classList.contains("is-loaded")&&pv.dataset.thumbSig&&pv.dataset.thumbSig!==' + JSON.stringify(r44OvOldRecSig) + ');})()', 20000);
+        await sleep(200);
+        const r44OvRecDom = await js('window.__pst.recentOutputsDom()');
+        const r44OvRecRow = ((r44OvRecDom && r44OvRecDom.rows) || []).filter(r => r.key === r44ImgRow.key)[0] || null;
+        const r44OvRecInsp = await r44InspProbe(await r44InspSel('recent'));
+        const r44OvJump = await js('(function(){var b=document.querySelector(".page[data-page=\\"recent\\"] #inspector[data-insp-kind=\\"recent-output\\"] [data-act=\\"jump-recent-output\\"]");if(!b||b.disabled)return false;b.click();return true;})()');
+        const r44OvDetReady = await waitJs('(function(){return window.__pst.pageName()==="detail"&&window.__pst.detailPathValue()===' + JSON.stringify(p101) + '&&!!document.querySelector(".page-detail #inspector[data-insp-kind=\\"output\\"]")&&window.__pst.outputInspectorInfo()&&window.__pst.outputInspectorInfo().title==="RC44桌面_检查器图.png";})()', 15000);
+        const r44OvDetPreviewUpdated = await waitJs('(function(){var pv=document.querySelector(".page-detail #inspector[data-insp-kind=\\"output\\"] .rout-preview");return !!(pv&&pv.classList.contains("is-loaded")&&pv.dataset.thumbSig&&pv.dataset.thumbSig!==' + JSON.stringify(r44OvOldDetSig) + ');})()', 20000);
+        const r44OvDetRowUpdated = await waitJs('(function(){var rows=document.querySelectorAll(".page-detail .orow");for(var i=0;i<rows.length;i++){if(rows[i].dataset.key===' + JSON.stringify(r44DetImgKey) + '){var th=rows[i].querySelector(".orow-thumb.rout-thumb");return !!(th&&th.classList.contains("is-loaded")&&th.dataset.thumbSig&&th.dataset.thumbSig!==' + JSON.stringify(r44OvOldDetSig) + ');}}return false;})()', 20000);
+        await sleep(200);
+        const r44OvDetInsp = await r44InspProbe(await r44InspSel('detail'));
+        const r44OvDetThumb = await r44DetailThumb(r44DetImgKey, '');
+        const r44OvRecNewRowSig = (r44OvRecRow && r44OvRecRow.thumb && r44OvRecRow.thumb.sig) || '';
+        const r44OvRecNewPvSig = (r44OvRecInsp && r44OvRecInsp.preview && r44OvRecInsp.preview.sig) || '';
+        const r44OvDetNewPvSig = (r44OvDetInsp && r44OvDetInsp.preview && r44OvDetInsp.preview.sig) || '';
+        const r44OvDetNewRowSig = (r44OvDetThumb && r44OvDetThumb.sig) || '';
+        check(r44OvRecRowUpdated && r44OvRecSel && r44OvRecReady && !!r44OvRecRow && !!r44OvRecRow.thumb && r44OvRecRow.thumb.loaded === true &&
+          r44OvJump && r44OvDetReady && r44OvDetPreviewUpdated && r44OvDetRowUpdated &&
+          !!r44OvRecInsp && !!r44OvRecInsp.preview && r44OvRecInsp.preview.loaded === true &&
+          !!r44OvDetInsp && !!r44OvDetInsp.preview && r44OvDetInsp.preview.loaded === true &&
+          !!r44OvDetThumb && r44OvDetThumb.loaded === true &&
+          r44OvSize0 === r44OvSize1 && r44OvSize0 === r44OvBuf.length &&
+          !!r44OvRecNewRowSig && r44OvRecNewRowSig !== r44OvOldRecSig && r44OvRecNewRowSig !== r44OvOldRecRowSig &&
+          !!r44OvRecNewPvSig && r44OvRecNewPvSig !== r44OvOldRecSig &&
+          !!r44OvDetNewPvSig && r44OvDetNewPvSig !== r44OvOldDetSig && r44OvDetNewPvSig !== r44OvOldDetRowSig &&
+          !!r44OvDetNewRowSig && r44OvDetNewRowSig !== r44OvOldDetRowSig &&
+          r44OvRecNewRowSig === r44OvRecNewPvSig && r44OvRecNewPvSig === r44OvDetNewPvSig && r44OvDetNewPvSig === r44OvDetNewRowSig,
+          'RC44 P3 修复：同大小覆盖（仅 mtime 变化）后最近产出与项目详情两视图缩略图签名同步变化且完全一致，旧签名缓存不再命中',
+          JSON.stringify({ size: [r44OvSize0, r44OvSize1], mtime: [r44OvMtime0, r44OvMtime1], old: { recRow: r44OvOldRecRowSig, recPv: r44OvOldRecSig, detRow: r44OvOldDetRowSig, detPv: r44OvOldDetSig }, next: { recRow: r44OvRecNewRowSig, recPv: r44OvRecNewPvSig, detRow: r44OvDetNewRowSig, detPv: r44OvDetNewPvSig }, flags: { recRowUpdated: r44OvRecRowUpdated, recSel: r44OvRecSel, recReady: r44OvRecReady, jump: r44OvJump, detReady: r44OvDetReady, detPvUpdated: r44OvDetPreviewUpdated, detRowUpdated: r44OvDetRowUpdated } }));
       } catch (e) {
         check(false, 'RC44 桌面端回归执行异常', e && (e.stack || e.message || e));
       } finally {

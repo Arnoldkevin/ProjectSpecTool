@@ -367,8 +367,9 @@ function createQuickNoteController(opts) {
     if (destroyed) return state.clientState;
     var base = safeBuildBase();
     state.base = base;
-    adoptNewOutputs(base);
     if (drag) {
+      /* RC44：拖拽中刷新仍立即消费新产出（只入队一次并从 base 剥离），松手 commit 不再重放 */
+      adoptNewOutputs(base);
       state.baseDirty = true;
       return state.clientState;
     }
@@ -803,9 +804,13 @@ function createQuickNoteController(opts) {
     }
     return added;
   }
+  /* RC44：newOutputs 是一次性增量——消费时立即从 base 剥离（client 快照仍保留本次观测的 newOutputs），
+   * 这样 closePanel / handleDragEnd 用 state.base 重建客户端提交时不会再次弹出已收起/已关闭的产出条。 */
   function adoptNewOutputs(base) {
-    if (!base || !Array.isArray(base.newOutputs) || !base.newOutputs.length) return;
-    enqueueNewOutputs(base.newOutputs);
+    if (!base || !Array.isArray(base.newOutputs) || !base.newOutputs.length) return 0;
+    var rows = base.newOutputs;
+    base.newOutputs = [];
+    return enqueueNewOutputs(rows);
   }
   function pruneStripByIds(ids) {
     var idSet = {};

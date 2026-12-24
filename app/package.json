@@ -47,6 +47,7 @@
       "open-engineering-status.js",
       "quicknote-ball.js",
       "quicknote-preload.js",
+      "quicknote-strip-preload.js",
       "update-e2e.js",
       "update-source-e2e.js",
       "update-states-capture.js",

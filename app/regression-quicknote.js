@@ -5461,6 +5461,102 @@ async function runRegression(ctx) {
         }
         const boundsEq = (a, b) => !!(a && b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
         const panelLocalEq = (a, b) => !!(a && b && a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height);
+        function auditPackagedRuntimeCoverage() {
+          const appRoot = path.resolve(__dirname);
+          let pkg = null;
+          try { pkg = JSON.parse(fs.readFileSync(path.join(appRoot, 'package.json'), 'utf8')); } catch (e) { pkg = null; }
+          const patterns = (pkg && pkg.build && Array.isArray(pkg.build.files)) ? pkg.build.files : [];
+          const posix = v => String(v || '').replace(/\\/g, '/').replace(/^\.\//, '');
+          const isCovered = rel => {
+            const norm = posix(rel);
+            return patterns.some(raw => {
+              const pat = posix(raw);
+              if (!pat) return false;
+              if (pat === norm) return true;
+              if (pat.endsWith('/**/*')) {
+                const base = pat.slice(0, -5);
+                return norm === base || norm.startsWith(base + '/');
+              }
+              return false;
+            });
+          };
+          const devOnly = rel => /^(regression-|shot-capture|update-e2e|update-source-e2e|update-states-capture|plugin-e2e|plugin-autosync-test)/.test(path.basename(rel));
+          const seen = [];
+          const missing = [];
+          const explicitRefs = [];
+          if (pkg) {
+            const queue = [posix(pkg.main || 'main.js')];
+            const seenSet = new Set();
+            while (queue.length) {
+              const rel = queue.shift();
+              if (!rel || seenSet.has(rel)) continue;
+              seenSet.add(rel);
+              if (devOnly(rel)) continue;
+              seen.push(rel);
+              if (!isCovered(rel)) missing.push(rel);
+              const abs = path.join(appRoot, rel);
+              let src = '';
+              try { src = fs.readFileSync(abs, 'utf8'); } catch (e) { continue; }
+              if (/\.(js|html)$/i.test(rel)) {
+                const reqRe = /require\(\s*['"'](\.\.?\/[^'"']+)['"']\s*\)/g;
+                let m;
+                while ((m = reqRe.exec(src))) {
+                  let target = m[1];
+                  if (!/\.(js|json)$/.test(target)) target += '.js';
+                  const resolved = posix(path.relative(appRoot, path.resolve(path.dirname(abs), target)));
+                  if (!resolved.startsWith('..') && !devOnly(resolved)) queue.push(resolved);
+                }
+                if (/\.js$/i.test(rel)) {
+                  const joinRe = /path\.join\(\s*__dirname\s*,\s*([^)]*)\)/g;
+                  while ((m = joinRe.exec(src))) {
+                    const args = m[1].trim();
+                    if (!args) continue;
+                    if (/[^,\s'"]/.test(args.replace(/['"][^'"]+['"]/g, ''))) continue;
+                    const parts = [];
+                    const litRe = /['"]([^'"]+)['"]/g;
+                    let lm;
+                    while ((lm = litRe.exec(args))) parts.push(lm[1]);
+                    if (!parts.length) continue;
+                    const full = path.resolve(appRoot, path.join.apply(path, parts));
+                    let st = null;
+                    try { st = fs.statSync(full); } catch (e) { st = null; }
+                    if (st && st.isFile()) {
+                      const rr = posix(path.relative(appRoot, full));
+                      explicitRefs.push(rr);
+                      seen.push(rr);
+                      if (!isCovered(rr)) missing.push(rr);
+                    }
+                  }
+                }
+              }
+            }
+          }
+          const walk = d => {
+            let ents = [];
+            try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { return; }
+            for (const ent of ents) {
+              const full = path.join(d, ent.name);
+              if (ent.isDirectory()) walk(full);
+              else {
+                const rr = posix(path.relative(appRoot, full));
+                seen.push(rr);
+                if (!isCovered(rr)) missing.push(rr);
+              }
+            }
+          };
+          walk(path.join(appRoot, 'renderer'));
+          const required = ['quicknote-strip-preload.js', 'quicknote-preload.js', 'quicknote-ball.js', 'renderer/quicknote-strip.html', 'renderer/quicknote-strip.js', 'renderer/quicknote-strip.css', 'renderer/quicknote.html', 'renderer/quicknote.js', 'renderer/index.html'];
+          const missingRequired = required.filter(r => !isCovered(r));
+          const uniqMissing = Array.from(new Set(missing)).sort();
+          return {
+            ok: !!pkg && patterns.length > 0 && uniqMissing.length === 0 && missingRequired.length === 0,
+            packagesFiles: patterns.length,
+            checked: Array.from(new Set(seen)).sort(),
+            missing: uniqMissing,
+            missingRequired: missingRequired,
+            explicitRefs: Array.from(new Set(explicitRefs)).sort()
+          };
+        }
         function restoreRc44Ledger() {
           try {
             if (rc44LedgerBefore == null) { if (fs.existsSync(rc44LedgerPath)) fs.unlinkSync(rc44LedgerPath); }
@@ -5468,6 +5564,13 @@ async function runRegression(ctx) {
           } catch (e) {}
         }
         try {
+          const p1BuildAudit = auditPackagedRuntimeCoverage();
+          check(p1BuildAudit.ok && p1BuildAudit.missing.length === 0 && p1BuildAudit.missingRequired.length === 0 &&
+            p1BuildAudit.checked.indexOf('quicknote-strip-preload.js') >= 0 && p1BuildAudit.checked.indexOf('quicknote-preload.js') >= 0 &&
+            p1BuildAudit.checked.indexOf('renderer/quicknote-strip.html') >= 0 && p1BuildAudit.checked.indexOf('renderer/quicknote-strip.js') >= 0 &&
+            p1BuildAudit.checked.indexOf('renderer/quicknote-strip.css') >= 0,
+            'P1 打包白名单：app/package.json build.files 覆盖运行期依赖与 renderer 资源（含 quicknote-strip-preload.js / quicknote-preload.js / renderer/quicknote-strip.*）',
+            JSON.stringify(p1BuildAudit));
           /* ---- 1) 核心常量 / 产出条布局纯函数 / 切换防闪 CSS ---- */
           check(core.STRIP_AUTO_HIDE_MS === 8000 && core.STRIP_VISUAL_W === 432 && core.STRIP_VISUAL_H === 64 &&
             core.STRIP_SHADOW_PAD === 12 && core.STRIP_WINDOW_W === 456 && core.STRIP_WINDOW_H === 88 &&
@@ -6139,6 +6242,215 @@ async function runRegression(ctx) {
             JSON.stringify({ active: stBaseB && stBaseB.active && stBaseB.active.id, recent: stBaseB && stBaseB.recentOutputs && stBaseB.recentOutputs.map(r => r.fileName), newOut: stBaseB && stBaseB.newOutputs.length, unread: unreadBaseB.count, unread2: unreadBaseB2.count, strip: stripBaseB.visible, strip2: stripBaseB2.visible }));
           await chooseActive(projA);
           await waitQState(s => s.active && s.active.id === 'P201' && s.contentProject && path.resolve(String(s.contentProject.path)) === path.resolve(projA) && s.unreadOutputs && s.unreadOutputs.length === 0, 'A1 基线测试切回 P201', 7000);
+
+          /* ---- 9) P2 复核回归：newOutputs 一次性消费，× 收起 / 8 秒自动收起后拖动松手与关闭面板不重弹 ---- */
+          await switchTabReal('note');
+          await sleep(120);
+          const p2T = Date.now() + 4000;
+          function p2WriteOutput(fileName, mtimeMs, eventId) {
+            const f = path.join(rc44Dir, fileName);
+            writeTestPng(f, 160, 90, [60, 130, 190]);
+            setM(f, mtimeMs);
+            ledgerWrite([{ v: 1, id: eventId, at: mtimeMs, type: 'output', host: 'desktop', action: 'manual', state: 'confirmed', namingMode: 'standard', source: null,
+              produced: { kind: 'file', relPath: rc44OutRel + '/' + fileName, ext: 'png', size: fs.statSync(f).size, mtimeMs: mtimeMs }, status: '', note: '', linkedBy: 'manual' }], 'append');
+            return f;
+          }
+          const p2DragEndCycle = async () => {
+            await qjs('(function(){ window.qnApi.dragStart({ screenX: 120, screenY: 120 }); return true; })()');
+            await sleep(80);
+            await qjs('window.qnApi.dragEnd({ screenX: 120, screenY: 120 })');
+            await waitFor(() => { const d = qn.getDebugState(); return !d.switching && !d.pendingBounds; }, 'P2 拖动松手提交完成', 5000).catch(() => {});
+            await sleep(280);
+          };
+
+          /* 9A：× 收起后拖动松手不重弹 */
+          const p2aName = 'RC44_p2_dismiss.png';
+          p2WriteOutput(p2aName, p2T + 1000, 'rc44-p2-dismiss');
+          qn.refresh(true);
+          await waitQState(s => s.unreadOutputs && s.unreadOutputs.length === 1 && s.newOutputs && s.newOutputs.length === 1 && s.newOutputs[0].fileName === p2aName,
+            'P2 新产出进入队列 A', 6000);
+          const p2StripA = await waitStripMain(d => d.visible && d.loaded && d.item && d.item.fileName === p2aName, 'P2 产出条显示 A', 8000);
+          const p2ShownA = p2StripA.shownCount;
+          const p2CloseA0 = p2StripA.closeCount;
+          await sjs('document.getElementById("qn-strip-close").click(); true');
+          const p2AfterCloseA = await waitStripMain(d => d.closeCount === p2CloseA0 + 1 && d.visible === false && d.item === null && d.queueCount === 0,
+            'P2 × 收起当前产出条 A', 5000);
+          await p2DragEndCycle();
+          const p2AfterDragA = qn.getStripDebug();
+          const p2UnreadA = await qjs('window.__qn.unread()');
+          const p2DbgA = qn.getDebugState();
+          check(p2AfterCloseA.lastDismissReason === 'close' && p2AfterDragA.visible === false && p2AfterDragA.windowVisible === false &&
+            p2AfterDragA.item === null && p2AfterDragA.queueCount === 0 && p2AfterDragA.shownCount === p2ShownA &&
+            p2UnreadA.count === 1 && p2UnreadA.badgeText === '1' && p2UnreadA.badgeVisible === true && p2DbgA.unread.count === 1,
+            'P2 修复：× 收起当前产出条后拖动松手（dragEnd 用 base 重建提交）不再重复弹出，shownCount 不增，未读/徽标保留',
+            JSON.stringify({ reason: p2AfterCloseA.lastDismissReason, shown: [p2ShownA, p2AfterDragA.shownCount], visible: p2AfterDragA.visible, windowVisible: p2AfterDragA.windowVisible, item: p2AfterDragA.item && p2AfterDragA.item.fileName, q: p2AfterDragA.queueCount, unread: { count: p2UnreadA.count, badge: p2UnreadA.badgeText } }));
+
+          /* 9B：8 秒自动收起后关闭面板不重弹 */
+          const p2bName = 'RC44_p2_autohide.png';
+          p2WriteOutput(p2bName, p2T + 2000, 'rc44-p2-autohide');
+          const p2AutoBase = qn.getStripDebug().autoHideCount;
+          const p2ShownB = qn.getStripDebug().shownCount;
+          const p2BAt = Date.now();
+          qn.refresh(true);
+          await waitQState(s => s.unreadOutputs && s.unreadOutputs.length === 2 && s.newOutputs && s.newOutputs.length === 1 && s.newOutputs[0].fileName === p2bName,
+            'P2 新产出进入队列 B', 6000);
+          await waitStripMain(d => d.visible && d.loaded && d.item && d.item.fileName === p2bName, 'P2 产出条显示 B', 8000);
+          let p2AutoHideB = null;
+          try {
+            p2AutoHideB = await waitStripMain(d => d.autoHideCount >= p2AutoBase + 1 && d.visible === false && d.item === null && d.queueCount === 0,
+              'P2 产出条 8 秒自动收起 B', 12000);
+          } catch (e) { p2AutoHideB = null; }
+          const p2AutoElapsed = Date.now() - p2BAt;
+          const p2ShownBAfterAuto = qn.getStripDebug().shownCount;
+          const p2UnreadB = await qjs('window.__qn.unread()');
+          let p2ClosedB = true;
+          try {
+            await qn.closePanel();
+            await waitFor(() => { const d = qn.getDebugState(); return !d.panelOpen && !d.switching && !d.pendingBounds; }, 'P2 closePanel 完成 B', 5000);
+          } catch (e) { p2ClosedB = false; }
+          await sleep(280);
+          const p2AfterCloseB = qn.getStripDebug();
+          const p2UnreadB2 = await qjs('window.__qn.unread()');
+          check(!!p2AutoHideB && p2AutoHideB.lastDismissReason === 'auto' && p2AutoElapsed >= 6500 && p2AutoElapsed <= 11500 &&
+            p2ShownBAfterAuto === p2ShownB + 1 && p2ClosedB &&
+            p2AfterCloseB.visible === false && p2AfterCloseB.windowVisible === false && p2AfterCloseB.item === null && p2AfterCloseB.queueCount === 0 &&
+            p2AfterCloseB.shownCount === p2ShownBAfterAuto &&
+            p2UnreadB.count === 2 && p2UnreadB.badgeText === '2' && p2UnreadB.badgeVisible === true &&
+            p2UnreadB2.count === 2 && p2UnreadB2.badgeText === '2' && p2UnreadB2.badgeVisible === true,
+            'P2 修复：新产出 8 秒自动收起后关闭面板（closePanel 用 base 重建提交）不重弹产出条，shownCount 不增，未读保留 2',
+            JSON.stringify({ auto: !!p2AutoHideB, reason: p2AutoHideB && p2AutoHideB.lastDismissReason, elapsed: p2AutoElapsed, shown: [p2ShownB, p2ShownBAfterAuto, p2AfterCloseB.shownCount], closed: p2ClosedB, visible: p2AfterCloseB.visible, item: p2AfterCloseB.item && p2AfterCloseB.item.fileName, q: p2AfterCloseB.queueCount, unread: [p2UnreadB.count, p2UnreadB2.count], badge: p2UnreadB2.badgeText }));
+
+          /* 9C：多条产出排队时 × / 拖动松手 / 关闭面板不重复排队、不跳项 */
+          await ensurePanelOpen();
+          await waitTransition('P2 C 打开面板');
+          await switchTabReal('note');
+          const p2cOldName = 'RC44_p2_q_old.png';
+          const p2cNewName = 'RC44_p2_q_new.png';
+          p2WriteOutput(p2cOldName, p2T + 3000, 'rc44-p2-q-old');
+          p2WriteOutput(p2cNewName, p2T + 4000, 'rc44-p2-q-new');
+          qn.refresh(true);
+          await waitQState(s => s.unreadOutputs && s.unreadOutputs.length === 4 && s.newOutputs && s.newOutputs.length === 2 &&
+            s.newOutputs[0].fileName === p2cNewName && s.newOutputs[1].fileName === p2cOldName, 'P2 两条新产出按时间倒序入队 C', 6000);
+          const p2StripC = await waitStripMain(d => d.visible && d.loaded && d.item && d.item.fileName === p2cNewName && d.queueCount === 1 && d.queue.length === 1 && d.queue[0].fileName === p2cOldName,
+            'P2 产出条队列 C 首项新、次项旧', 8000);
+          const p2CloseC0 = p2StripC.closeCount;
+          await sjs('document.getElementById("qn-strip-close").click(); true');
+          const p2AfterX = await waitStripMain(d => d.closeCount === p2CloseC0 + 1 && d.visible && d.item && d.item.fileName === p2cOldName && d.queueCount === 0,
+            'P2 × 收起新项后显示旧项', 5000);
+          const p2ShownAfterX = p2AfterX.shownCount;
+          await p2DragEndCycle();
+          const p2AfterDragC = qn.getStripDebug();
+          check(p2AfterX.lastDismissReason === 'close' && p2AfterDragC.visible === true && p2AfterDragC.item && p2AfterDragC.item.fileName === p2cOldName &&
+            p2AfterDragC.queueCount === 0 && p2AfterDragC.shownCount === p2ShownAfterX,
+            'P2 修复：两条产出排队时 × 收起当前项后拖动松手不重复排队/不跳回已收起项，当前旧项保持且 shownCount 不增',
+            JSON.stringify({ reason: p2AfterX.lastDismissReason, shown: [p2ShownAfterX, p2AfterDragC.shownCount], item: p2AfterDragC.item && p2AfterDragC.item.fileName, q: p2AfterDragC.queueCount, qNames: p2AfterDragC.queue.map(q => q.fileName) }));
+          const p2ShownBeforeCloseC = p2AfterDragC.shownCount;
+          let p2ClosedC = true;
+          try {
+            await qn.closePanel();
+            await waitFor(() => { const d = qn.getDebugState(); return !d.panelOpen && !d.switching && !d.pendingBounds; }, 'P2 C closePanel 完成', 5000);
+          } catch (e) { p2ClosedC = false; }
+          await sleep(280);
+          const p2AfterCloseC = qn.getStripDebug();
+          const p2UnreadC = await qjs('window.__qn.unread()');
+          check(p2ClosedC && p2AfterCloseC.visible === true && p2AfterCloseC.windowVisible === true && p2AfterCloseC.item && p2AfterCloseC.item.fileName === p2cOldName &&
+            p2AfterCloseC.queueCount === 0 && p2AfterCloseC.shownCount === p2ShownBeforeCloseC &&
+            p2UnreadC.count === 4 && p2UnreadC.badgeText === '4' && p2UnreadC.badgeVisible === true,
+            'P2 修复：队列多条时关闭面板（closePanel）不重复入队/不跳项，当前旧项仍显示且 shownCount 不增，未读保留 4',
+            JSON.stringify({ closed: p2ClosedC, shown: [p2ShownBeforeCloseC, p2AfterCloseC.shownCount], visible: p2AfterCloseC.visible, item: p2AfterCloseC.item && p2AfterCloseC.item.fileName, q: p2AfterCloseC.queueCount, unread: { count: p2UnreadC.count, badge: p2UnreadC.badgeText } }));
+          await sjs('document.getElementById("qn-strip-close").click(); true');
+          await waitStripMain(d => d.visible === false && d.item === null && d.queueCount === 0, 'P2 收起旧项清理产出条', 5000);
+          await ensurePanelOpen();
+          await waitTransition('P2 C 查看产出前打开面板');
+          await switchTabReal('outputs');
+          await waitQState(s => s.active && s.active.id === 'P201' && s.contentProject && path.resolve(String(s.contentProject.path)) === path.resolve(projA) && s.unreadOutputs && s.unreadOutputs.length === 0,
+            'P2 C 查看最近产出清未读', 6000);
+          await sleep(200);
+          const p2UnreadCleared = await qjs('window.__qn.unread()');
+          check(p2UnreadCleared.count === 0 && p2UnreadCleared.badgeHidden === true,
+            'P2 C 清理：查看最近产出后 4 条未读清除、徽标隐藏',
+            JSON.stringify({ count: p2UnreadCleared.count, badgeHidden: p2UnreadCleared.badgeHidden }));
+          await switchTabReal('note');
+          await sleep(120);
+
+          /* ---- 10) P3 边界回归：新增超过 20 条时查看「最近产出」清除当前项目全部未读（含窗口外） ---- */
+          const p3Base = Date.now() + 30000;
+          function p3WriteBatch(tag, count, firstMtime, idPrefix) {
+            const names = [];
+            for (let i = 0; i < count; i++) {
+              const nm = 'RC44_p3_' + tag + '_' + (i < 10 ? '0' + i : String(i)) + '.png';
+              p2WriteOutput(nm, firstMtime + i * 1000, idPrefix + '-' + i);
+              names.push(nm);
+            }
+            return names;
+          }
+          p3WriteBatch('a', 12, p3Base, 'rc44-p3-a');
+          qn.refresh(true);
+          await waitQState(s => s.unreadOutputs && s.unreadOutputs.length === 12 && s.newOutputs && s.newOutputs.length === 12,
+            'P3 第一批 12 条新产出入库', 6000);
+          p3WriteBatch('b', 12, p3Base + 30000, 'rc44-p3-b');
+          qn.refresh(true);
+          const p3St = await waitQState(s => s.unreadOutputs && s.unreadOutputs.length === 24 && s.newOutputs && s.newOutputs.length === 12 &&
+            s.recentOutputs && s.recentOutputs.length === 20, 'P3 第二批 12 条新产出（累计未读 24，最近列表 20）', 6000);
+          const p3RecentFull = new Set((p3St.recentOutputs || []).map(r => path.resolve(String(r.fullPath || ''))));
+          const p3UnreadOut = (p3St.unreadOutputs || []).filter(u => !p3RecentFull.has(path.resolve(String(u.fullPath || ''))));
+          await ensurePanelOpen();
+          await waitTransition('P3 打开面板查看最近产出');
+          await switchTabReal('outputs');
+          const p3StAfter = await waitQState(s => s.active && s.active.id === 'P201' && s.contentProject && path.resolve(String(s.contentProject.path)) === path.resolve(projA) && s.unreadOutputs && s.unreadOutputs.length === 0,
+            'P3 查看最近产出清除 24 条未读（含窗口外）', 6000);
+          await sleep(260);
+          const p3UnreadAfter = await qjs('window.__qn.unread()');
+          const p3StripAfter = qn.getStripDebug();
+          check(p3St.unreadOutputs.length === 24 && p3St.newOutputs.length === 12 && p3St.recentOutputs.length === 20 &&
+            p3UnreadOut.length >= 4 && p3UnreadOut.every(u => path.resolve(String(u.projectPath || '')) === path.resolve(projA)) &&
+            p3StAfter.unreadOutputs.length === 0 && p3StAfter.recentOutputs.length === 20 &&
+            p3UnreadAfter.count === 0 && p3UnreadAfter.badgeHidden === true && p3UnreadAfter.badgeText === '' && p3UnreadAfter.badgeVisible === false &&
+            p3StripAfter.visible === false && p3StripAfter.item === null && p3StripAfter.queueCount === 0,
+            'P3 边界修复：单次新增超 20 条（累计未读 24，其中窗口外 ≥4 条）时，查看「最近产出」页签清除当前内容项目全部未读（含被 20 条最近窗口挤出的），徽标隐藏、产出条队列清空，最近列表仍 20 条',
+            JSON.stringify({ before: { unread: p3St.unreadOutputs.length, newOut: p3St.newOutputs.length, recent: p3St.recentOutputs.length, outOfWindow: p3UnreadOut.length }, after: { unread: p3StAfter.unreadOutputs.length, recent: p3StAfter.recentOutputs.length, badgeHidden: p3UnreadAfter.badgeHidden, badgeText: p3UnreadAfter.badgeText, stripVisible: p3StripAfter.visible, stripQ: p3StripAfter.queueCount } }));
+
+          /* ---- 11) P3 跨项目未读边界：切到其他项目查看最近产出不清原项目未读，切回原项目查看时才清 ---- */
+          await switchTabReal('note');
+          await sleep(120);
+          const p3CrossName = 'RC44_p3_cross.png';
+          p2WriteOutput(p3CrossName, p3Base + 80000, 'rc44-p3-cross');
+          qn.refresh(true);
+          await waitQState(s => s.unreadOutputs && s.unreadOutputs.length === 1 && s.newOutputs && s.newOutputs.length === 1 && s.newOutputs[0].fileName === p3CrossName,
+            'P3 当前项目新产出入库（跨项目未读）', 6000);
+          const p3CrossUnread = await qjs('window.__qn.unread()');
+          await chooseActive(rc44BaseProj);
+          await waitQState(s => s.active && s.active.id === 'P205' && s.contentProject && path.resolve(String(s.contentProject.path)) === path.resolve(rc44BaseProj),
+            'P3 切到 P205 项目', 7000);
+          await sleep(220);
+          const p3AtP205 = await qjs('window.__qn.unread()');
+          const p3AtP205State = await qstate();
+          await switchTabReal('outputs');
+          await sleep(420);
+          const p3AtP205Out = await qjs('window.__qn.unread()');
+          const p3AtP205OutState = await qstate();
+          check(p3CrossUnread.count === 1 && p3CrossUnread.badgeText === '1' && p3CrossUnread.badgeVisible === true &&
+            p3AtP205.count === 1 && p3AtP205.badgeText === '1' && p3AtP205.badgeVisible === true &&
+            p3AtP205State.active && p3AtP205State.active.id === 'P205' &&
+            p3AtP205State.unreadOutputs && p3AtP205State.unreadOutputs.length === 1 &&
+            path.resolve(String(p3AtP205State.unreadOutputs[0].projectPath || '')) === path.resolve(projA) &&
+            p3AtP205Out.count === 1 && p3AtP205Out.badgeText === '1' && p3AtP205Out.badgeVisible === true &&
+            p3AtP205OutState.unreadOutputs && p3AtP205OutState.unreadOutputs.length === 1,
+            'P3 跨项目边界：切到 P205 并查看其「最近产出」不清除原项目 P201 未读，徽标/提示仍显示全局未读 1 且归属 P201',
+            JSON.stringify({ atP205: { active: p3AtP205State.active && p3AtP205State.active.id, unread: p3AtP205.count, badge: p3AtP205.badgeText, outTabUnread: p3AtP205Out.count, outTabBadge: p3AtP205Out.badgeText, owner: p3AtP205State.unreadOutputs && p3AtP205State.unreadOutputs[0] && p3AtP205State.unreadOutputs[0].projectPath } }));
+          await chooseActive(projA);
+          const p3BackP201 = await waitQState(s => s.active && s.active.id === 'P201' && s.contentProject && path.resolve(String(s.contentProject.path)) === path.resolve(projA) && s.unreadOutputs && s.unreadOutputs.length === 0,
+            'P3 切回 P201 查看最近产出清跨项目未读', 7000);
+          await sleep(260);
+          const p3BackUnread = await qjs('window.__qn.unread()');
+          const p3BackStrip = qn.getStripDebug();
+          check(p3BackP201.active && p3BackP201.active.id === 'P201' && p3BackP201.unreadOutputs.length === 0 &&
+            p3BackUnread.count === 0 && p3BackUnread.badgeHidden === true && p3BackUnread.badgeText === '' && p3BackUnread.badgeVisible === false &&
+            p3BackStrip.visible === false && p3BackStrip.item === null && p3BackStrip.queueCount === 0,
+            'P3 跨项目边界：切回原项目 P201 并查看「最近产出」后未读清除、徽标隐藏、产出条不残留',
+            JSON.stringify({ active: p3BackP201.active && p3BackP201.active.id, unread: p3BackUnread.count, badgeHidden: p3BackUnread.badgeHidden, badgeText: p3BackUnread.badgeText, stripVisible: p3BackStrip.visible, stripQ: p3BackStrip.queueCount }));
+          await switchTabReal('note');
+          await sleep(120);
         } catch (e) {
           check(false, 'RC44 悬浮球监控器 / 产出条 / 去重防闪跳测试执行异常', e && (e.stack || e.message || e));
         } finally {

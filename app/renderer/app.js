@@ -913,7 +913,7 @@ function recentOutThumbInfo(r, projectPath){
   var firstPath = isSeq ? (fullLower.replace(/[\\/]+$/, '') + '/' + String(r.first || '').toLowerCase()) : '';
   var firstMtime = isSeq ? (Number(r.firstMtimeMs) || Number(r.firstFrameMtimeMs) || 0) : 0;
   var firstSize = isSeq ? (Number(r.firstSize) || Number(r.firstFrameSize) || 0) : 0;
-  var sigMtime = firstMtime > 0 ? firstMtime : (Number(r.mtimeMs) || 0);
+  var sigMtime = firstMtime > 0 ? firstMtime : (Number(r.mtimeMs != null ? r.mtimeMs : r.mtime) || 0);
   var sigSize = firstSize > 0 ? firstSize : (Number(r.size) || 0);
   var sig = thumbSigFor([pp.toLowerCase(), fullLower, kind, firstPath, String(r.first || '').toLowerCase(), String(r.prefix || '').toLowerCase(), sigMtime, sigSize]);
   return {

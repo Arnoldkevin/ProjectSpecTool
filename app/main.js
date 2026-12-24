@@ -3799,6 +3799,7 @@ function markQuicknoteUnreadRead(payload) {
     const e = quicknoteOutputTracker.unread[i];
     let hit = false;
     if (p.all === true) hit = true;
+    else if (p.allForProject === true && projectFilter && e.pkey === projectFilter) hit = true;
     else if (ids.size && ids.has(e.id)) hit = true;
     else if (keys.size && (keys.has(e.id) || keys.has(e.rowKey) || keys.has(String(e.row.key || '')) || keys.has(String(e.row.identity || '')))) {
       if (!projectFilter || e.pkey === projectFilter) hit = true;

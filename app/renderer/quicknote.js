@@ -906,37 +906,20 @@
     if (!unread.length) { outputsReadPendingSig = ''; outputsReadDoneSig = ''; return; }
     var cp = contentProject();
     var pp = cp ? (cp.path || '') : '';
-    var cpKey = pp ? normKey(pp) : '';
+    if (!pp) return;
+    var cpKey = normKey(pp);
     var unreadLocal = [];
     for (var i = 0; i < unread.length; i++) {
       var u = unread[i];
       if (!u) continue;
       var up = u.projectPath || u.projPath || '';
-      if (cpKey && up && normKey(up) !== cpKey) continue;
+      if (up && normKey(up) !== cpKey) continue;
       unreadLocal.push(u);
     }
-    if (!unreadLocal.length) return;
-    var rows = state.recentOutputs || [];
-    var keys = {};
-    for (var j = 0; j < rows.length; j++) {
-      var r = rows[j];
-      if (!r) continue;
-      if (r.key) keys[r.key] = true;
-      if (r.identity) keys[r.identity] = true;
-      if (r.outputKey) keys[r.outputKey] = true;
-    }
-    var shownUnread = [];
-    for (var k = 0; k < unreadLocal.length; k++) {
-      var uu = unreadLocal[k];
-      var cands = [uu.key, uu.identity, uu.outputKey, uu.rowKey, uu.unreadId];
-      var hit = false;
-      for (var c = 0; c < cands.length; c++) if (cands[c] && keys[String(cands[c])]) { hit = true; break; }
-      if (hit) shownUnread.push(uu);
-    }
-    if (!shownUnread.length) return;
-    var reqKeys = Object.keys(keys);
-    if (!reqKeys.length) return;
-    var sig = pp + '|' + reqKeys.join(',') + '|' + shownUnread.map(function (x) { return String(x.unreadId || x.outputId || ''); }).join(',');
+    if (!unreadLocal.length) { outputsReadPendingSig = ''; return; }
+    /* RC44：查看「最近产出」页签清除当前内容项目的全部未读（含被 20 条最近列表窗口挤出的未读），
+     * 不只清当前展示行；其他项目的未读保留到切回该项目并查看时再清，徽标/tooltip 显示全局未读总数。 */
+    var sig = pp + '|all|' + unreadLocal.map(function (x) { return String(x.unreadId || x.outputId || x.key || ''); }).join(',');
     if (outputsReadPendingSig === sig) return;
     outputsReadPendingSig = sig;
     var finish = function (res) {
@@ -944,11 +927,10 @@
       if (res && res.cleared > 0) outputsReadDoneSig = sig;
     };
     try {
-      var p = qn.markOutputsRead({ projectPath: pp, keys: reqKeys, reason: 'view-outputs' });
+      var p = qn.markOutputsRead({ projectPath: pp, allForProject: true, reason: 'view-outputs' });
       Promise.resolve(p).then(finish, finish);
     } catch (e) { if (outputsReadPendingSig === sig) outputsReadPendingSig = ''; }
   }
-
   function renderTarget(resetTarget) {
     var curVal = TARGET.value;
     var active = contentProject();
