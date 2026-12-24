@@ -2,9 +2,10 @@
 
 /* 最近产出缩略图缓存（主进程，无第三方依赖）：
  *  - 输入：经主进程产出校验（resolveOutputTarget）通过的 { projectPath, fullPath, relPath, kind, first, prefix }
- *  - 生成：nativeImage.createThumbnailFromPath(filePath, { width: 240, height: 240 }) → toJPEG(80)
- *  - 缓存：<userData>/thumbnails/<sha1(绝对路径小写|size|mtimeMs)>.jpg，写入先 .tmp 再 rename
- *  - 容量：500 条 / 50MB 双上限 LRU（按最后访问 / mtime 清理，只清本目录自己的 <40hex>.jpg）
+ *  - 生成：nativeImage.createThumbnailFromPath(filePath, { width: 480, height: 480 }) → toJPEG(80)
+ *  - 缓存：<userData>/thumbnails/v2-<sha1(版本|绝对路径小写|size|mtimeMs)>.jpg，写入先 .tmp 再 rename
+ *  - 版本：RC44 键带 v2-480 前缀（生成上限 480）；旧 240 缓存 (<40hex>.jpg) 不再命中，init 时清理
+ *  - 容量：800 条 / 150MB 双上限 LRU（按最后访问 / mtime 清理，只清本目录自己的 v2-<40hex>.jpg）
  *  - 失败：只做会话内内存负缓存（不持久化）；并发 2、单文件超时 2 秒；失败/超时绝不抛到主流程
  */
 
@@ -14,16 +15,19 @@ const crypto = require('crypto');
 const recentOutputsCore = require('./recent-outputs-core');
 const ledgerCore = require('./ledger-core');
 
-const THUMB_MAX_WIDTH = 240;
-const THUMB_MAX_HEIGHT = 240;
+const THUMB_MAX_WIDTH = 480;
+const THUMB_MAX_HEIGHT = 480;
 const THUMB_JPEG_QUALITY = 80;
-const THUMB_MAX_ENTRIES = 500;
-const THUMB_MAX_BYTES = 50 * 1024 * 1024;
+const THUMB_MAX_ENTRIES = 800;
+const THUMB_MAX_BYTES = 150 * 1024 * 1024;
 const THUMB_CONCURRENCY = 2;
 const THUMB_TIMEOUT_MS = 2000;
 const THUMB_CACHE_DIRNAME = 'thumbnails';
-const CACHE_FILE_RE = /^[0-9a-f]{40}\.jpg$/;
-const CACHE_TMP_RE = /^[0-9a-f]{40}\.jpg\.tmp$/;
+const THUMB_KEY_VERSION = 'v2-480';
+const CACHE_FILE_RE = /^v2-480-[0-9a-f]{40}\.jpg$/;
+const CACHE_TMP_RE = /^v2-480-[0-9a-f]{40}\.jpg\.tmp$/;
+const LEGACY_CACHE_FILE_RE = /^[0-9a-f]{40}\.jpg$/;
+const LEGACY_CACHE_TMP_RE = /^[0-9a-f]{40}\.jpg\.tmp$/;
 const MAX_NEGATIVE = 1000;
 
 function isJpegBuffer(buf) {
@@ -231,7 +235,7 @@ function createThumbnailCache(options) {
         let st = null;
         try { st = await fs.promises.stat(file); } catch (e) { continue; }
         if (!st || !st.isFile()) continue;
-        entries.push({ file, key: name.slice(0, 40), size: st.size, mtimeMs: st.mtimeMs });
+        entries.push({ file, key: name.slice(0, -4), size: st.size, mtimeMs: st.mtimeMs });
       }
       entries.sort((a, b) => (a.mtimeMs - b.mtimeMs) || (a.key < b.key ? -1 : (a.key > b.key ? 1 : 0)));
       let totalBytes = entries.reduce((s, e) => s + e.size, 0);
@@ -265,8 +269,10 @@ function createThumbnailCache(options) {
       let names = [];
       try { names = await fs.promises.readdir(cacheDir); } catch (e) { names = []; }
       for (const name of names) {
-        if (!CACHE_TMP_RE.test(name)) continue;
-        try { await fs.promises.unlink(path.join(cacheDir, name)); } catch (e) {}
+        // 清理：旧版 240 缓存（<40hex>.jpg）不再命中，按需移除；当前/旧版遗留 .tmp 一并清掉
+        if (LEGACY_CACHE_FILE_RE.test(name) || LEGACY_CACHE_TMP_RE.test(name) || CACHE_TMP_RE.test(name)) {
+          try { await fs.promises.unlink(path.join(cacheDir, name)); } catch (e) {}
+        }
       }
       await enforceLimits();
     })().catch(() => {});
@@ -359,7 +365,8 @@ function createThumbnailCache(options) {
 
   function thumbKeyFor(filePath, st) {
     const abs = path.resolve(String(filePath)).toLowerCase();
-    return crypto.createHash('sha1').update(abs + '|' + st.size + '|' + st.mtimeMs).digest('hex');
+    const hash = crypto.createHash('sha1').update(THUMB_KEY_VERSION + '|' + abs + '|' + st.size + '|' + st.mtimeMs).digest('hex');
+    return THUMB_KEY_VERSION + '-' + hash;
   }
 
   async function generateAndStore(targetPath, key) {
@@ -546,5 +553,6 @@ module.exports = {
   THUMB_CONCURRENCY,
   THUMB_TIMEOUT_MS,
   THUMB_CACHE_DIRNAME,
+  THUMB_KEY_VERSION,
   createThumbnailCache
 };

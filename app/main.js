@@ -3612,6 +3612,9 @@ function buildProjectDetail(projectPath) {
 
 let mainWindow = null;
 let quicknoteBall = null;
+/* RC44：产出条复用悬浮球同一套产出打开 IPC 实现（不重复校验/记录逻辑） */
+let quicknoteOpenOutputImpl = null;
+let quicknoteOpenOutputFolderImpl = null;
 
 /* RC39：启动后异步自动同步已部署的旧版插件（测试/覆盖模式一律跳过）。
  * 窗口就绪后延迟触发，不阻塞启动；结果经 plugin:autosync 推送并可由 IPC 拉取。 */
@@ -3731,6 +3734,86 @@ function _qnTruthy(v) {
 
 function _qnSamePath(a, b) {
   return !!a && !!b && quicknoteCore.normPathKey(a) === quicknoteCore.normPathKey(b);
+}
+
+/* RC44：本次运行期间的「新产出 / 未读」追踪（仅内存，应用重启重置）。
+ * 首次观察某项目时把当前已有产出作为基线（不提醒、不亮未读）；之后内容项目扫描到新的稳定身份
+ * （path/prefix，mtime 变化/重复快照不重复提醒）且非缺失时才记为新产出并累计未读，直到用户打开对应产出
+ * 或打开面板「最近产出」页签查看后清除。 */
+const quicknoteOutputTracker = {
+  seen: new Set(),
+  baselined: new Set(),
+  unread: []
+};
+function _qnTrackerPkey(projectPath) {
+  return quicknoteCore.normPathKey(path.resolve(String(projectPath || '')));
+}
+function _qnTrackerRowId(projectPath, row) {
+  const pkey = _qnTrackerPkey(projectPath);
+  const identity = String((row && (row.identity || row.key || row.outputKey)) || '');
+  const fallback = String((row && (row.fullPath || row.relPath || row.fileName || row.name)) || '');
+  return pkey + '|' + (identity || fallback);
+}
+function detectQuicknoteNewOutputs(contentProject, rows) {
+  const out = [];
+  if (!contentProject || !contentProject.path) return out;
+  const pp = path.resolve(String(contentProject.path));
+  const pkey = _qnTrackerPkey(pp);
+  const list = Array.isArray(rows) ? rows : [];
+  const firstTime = !quicknoteOutputTracker.baselined.has(pkey);
+  if (firstTime) quicknoteOutputTracker.baselined.add(pkey);
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i];
+    if (!row || row.missing || row.exists === false) continue;
+    const id = _qnTrackerRowId(pp, row);
+    if (!id || quicknoteOutputTracker.seen.has(id)) continue;
+    quicknoteOutputTracker.seen.add(id);
+    if (firstTime) continue;
+    const entry = {
+      id: id,
+      pkey: pkey,
+      projectPath: pp,
+      projectName: contentProject.name || '',
+      row: row,
+      rowKey: String(row.identity || row.key || row.outputKey || '')
+    };
+    quicknoteOutputTracker.unread.push(entry);
+    out.push(entry);
+  }
+  return out;
+}
+function quicknoteUnreadOutputRows() {
+  return quicknoteOutputTracker.unread.map(e => Object.assign({}, e.row, {
+    unreadId: e.id,
+    outputId: e.id,
+    projectPath: e.projectPath
+  }));
+}
+function markQuicknoteUnreadRead(payload) {
+  const p = payload && typeof payload === 'object' ? payload : {};
+  const ids = new Set((Array.isArray(p.ids) ? p.ids : []).map(String));
+  const keys = new Set((Array.isArray(p.keys) ? p.keys : []).map(String));
+  const projectFilter = p.projectPath ? _qnTrackerPkey(p.projectPath) : '';
+  const removed = [];
+  for (let i = quicknoteOutputTracker.unread.length - 1; i >= 0; i--) {
+    const e = quicknoteOutputTracker.unread[i];
+    let hit = false;
+    if (p.all === true) hit = true;
+    else if (p.allForProject === true && projectFilter && e.pkey === projectFilter) hit = true;
+    else if (ids.size && ids.has(e.id)) hit = true;
+    else if (keys.size && (keys.has(e.id) || keys.has(e.rowKey) || keys.has(String(e.row.key || '')) || keys.has(String(e.row.identity || '')))) {
+      if (!projectFilter || e.pkey === projectFilter) hit = true;
+    }
+    if (hit) {
+      quicknoteOutputTracker.unread.splice(i, 1);
+      removed.unshift(e);
+    }
+  }
+  return removed.map(e => ({
+    id: e.id,
+    projectPath: e.projectPath,
+    row: Object.assign({}, e.row, { unreadId: e.id, outputId: e.id })
+  }));
 }
 
 function buildQuickNoteSnapshot(effectiveStatus, opts) {
@@ -4100,6 +4183,20 @@ function buildQuickNoteSnapshot(effectiveStatus, opts) {
         .map(r => Object.assign({}, r, { projectPath: contentProject ? contentProject.path : '' }));
     } catch (e) { recentOutputs = []; }
   }
+  /* RC44：识别本次快照相对基线的新增产出（仅首次观察到的新产出出现在 newOutputs，用于产出条排队；unreadOutputs 为本次运行累计未读） */
+  let newOutputs = [];
+  let unreadOutputs = [];
+  if (contentProject) {
+    try {
+      const newEntries = detectQuicknoteNewOutputs(contentProject, recentOutputs);
+      newOutputs = newEntries.map(e => Object.assign({}, e.row, {
+        unreadId: e.id,
+        outputId: e.id,
+        projectPath: e.projectPath
+      }));
+    } catch (e) { newOutputs = []; }
+  }
+  try { unreadOutputs = quicknoteUnreadOutputRows(); } catch (e) { unreadOutputs = []; }
 
   /* ---------- 5) 已保存到已登记项目之外的非阻塞提示 ---------- */
   let outsideDoc = focusedDoc && focusedDoc.outside ? focusedDoc : null;
@@ -4139,6 +4236,9 @@ function buildQuickNoteSnapshot(effectiveStatus, opts) {
     quickOpen,
     recentNotes,
     recentOutputs,
+    newOutputs,
+    unreadOutputs,
+    unreadCount: unreadOutputs.length,
     currentOpen: resolved,
     defaultTargetRelPath,
     appearance: quicknoteAppearance(),
@@ -4407,7 +4507,7 @@ function registerQuicknoteIpc() {
     return { ok: true, project: chk.project, full, openPath, kind, relPath: String(p.relPath || ''), external: false };
   };
 
-  ipcMain.handle('quicknote:openOutput', async (_e, payload) => {
+  const openQuicknoteOutput = async (payload) => {
     try {
       const t = resolveOutputOpenTarget(payload);
       if (!t.ok) return { ok: false, error: t.error };
@@ -4431,7 +4531,9 @@ function registerQuicknoteIpc() {
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }
-  });
+  };
+  quicknoteOpenOutputImpl = openQuicknoteOutput;
+  ipcMain.handle('quicknote:openOutput', (_e, payload) => openQuicknoteOutput(payload));
 
   /* RC39 反馈 D：针对具体产出文件的「打开文件夹」统一走 shell.showItemInFolder(文件路径)，
    * 由资源管理器打开父目录并自动选中该文件；序列使用首帧代表文件（并在序列目录中选中首帧）。
@@ -4471,7 +4573,7 @@ function registerQuicknoteIpc() {
     return await shell.openPath(t.dir);
   };
 
-  ipcMain.handle('quicknote:openOutputFolder', async (_e, payload) => {
+  const openQuicknoteOutputFolder = async (payload) => {
     try {
       const t = resolveOutputFolderTarget(payload);
       if (!t.ok) return { ok: false, error: t.error };
@@ -4488,7 +4590,9 @@ function registerQuicknoteIpc() {
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }
-  });
+  };
+  quicknoteOpenOutputFolderImpl = openQuicknoteOutputFolder;
+  ipcMain.handle('quicknote:openOutputFolder', (_e, payload) => openQuicknoteOutputFolder(payload));
 
   /* RC39 Step 4：最近改动页「最近产出」的打开 / 打开文件夹。校验与悬浮球共用：
    * 只允许项目目录内产出，或该项目台账已确认登记的外部路径（不信渲染层任意绝对路径）。 */
@@ -4681,12 +4785,12 @@ function registerQuicknoteIpc() {
     }
   });
 
-  ipcMain.handle('quicknote:openRecent', (_e, payload) => {
+  ipcMain.handle('quicknote:openRecent', async (_e, payload) => {
     try {
       const { projectPath, relPath } = payload || {};
       const chk = assertProjectPath(projectPath);
       if (!chk.ok) return { ok: false, error: chk.error };
-      const nextState = quicknoteBall ? quicknoteBall.closePanel() : null;
+      const nextState = quicknoteBall ? await quicknoteBall.closePanel() : null;
       sendMainNavigate({ view: 'project', projectPath: chk.project, relPath: String(relPath || '') });
       return { ok: true, state: nextState };
     } catch (e) {
@@ -4694,9 +4798,9 @@ function registerQuicknoteIpc() {
     }
   });
 
-  ipcMain.handle('quicknote:openHome', () => {
+  ipcMain.handle('quicknote:openHome', async () => {
     try {
-      const nextState = quicknoteBall ? quicknoteBall.closePanel() : null;
+      const nextState = quicknoteBall ? await quicknoteBall.closePanel() : null;
       sendMainNavigate({ view: 'home' });
       return { ok: true, state: nextState };
     } catch (e) {
@@ -4704,9 +4808,9 @@ function registerQuicknoteIpc() {
     }
   });
 
-  ipcMain.handle('quicknote:openAll', () => {
+  ipcMain.handle('quicknote:openAll', async () => {
     try {
-      const nextState = quicknoteBall ? quicknoteBall.closePanel() : null;
+      const nextState = quicknoteBall ? await quicknoteBall.closePanel() : null;
       sendMainNavigate({ view: 'all' });
       return { ok: true, state: nextState };
     } catch (e) {
@@ -4723,6 +4827,12 @@ quicknoteBall = quicknoteBallModule.createQuickNoteController({
   readBallPos: readQuicknoteBallPos,
   saveBallPos: saveQuicknoteBallPos,
   buildSnapshot: buildQuickNoteSnapshot,
+  markOutputsRead: markQuicknoteUnreadRead,
+  openOutput: (payload) => (quicknoteOpenOutputImpl ? quicknoteOpenOutputImpl(payload) : Promise.resolve({ ok: false, error: '打开产出暂不可用' })),
+  openOutputFolder: (payload) => (quicknoteOpenOutputFolderImpl ? quicknoteOpenOutputFolderImpl(payload) : Promise.resolve({ ok: false, error: '打开产出文件夹暂不可用' })),
+  stripHtmlPath: path.join(__dirname, 'renderer', 'quicknote-strip.html'),
+  stripPreloadPath: path.join(__dirname, 'quicknote-strip-preload.js'),
+  stripDurationMs: process.env.PST_QUICKNOTE_STRIP_MS ? Number(process.env.PST_QUICKNOTE_STRIP_MS) : undefined,
   logger: console
 });
 
@@ -5433,7 +5543,7 @@ async function runOnboardingScenarios(win, dir, mode) {
       const navItems = await js('window.__pst.navItems()');
       const navKeys = (navItems || []).map(s => s.split(':')[0]);
       check(navKeys.length === 3 && ['recent', 'all', 'detail'].every(k => navKeys.indexOf(k) >= 0),
-        '主导航为 3 项（最近改动 / 全部项目 / 项目详情）', (navItems || []).join(' | '));
+        '主导航为 3 项（最近动态 / 全部项目 / 项目详情）', (navItems || []).join(' | '));
       let navAllOk = true;
       const navTargets = [
         ['recent', '.page-recent'],
@@ -6624,6 +6734,7 @@ function registerIpc() {
           try { ledgerCore.appendEvents(project, [upd]); }
           catch (e2) { return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
           noteLocalWrite(project); invalidateLedgerCache(project);
+          scheduleRecentOutputsInvalidate();
           return { ok: true, note: note, key: 'ledger:' + ledgerItem.id, ledgerUpdated: true };
         }
       }
@@ -6670,6 +6781,7 @@ function registerIpc() {
       if (note) map[relKey] = note; else delete map[relKey];
       cfg.outputNotes = map;
       saveConfigObject(cfg);
+      scheduleRecentOutputsInvalidate();
       return { ok: true, note: note, key: relKey, ledgerUpdated: ledgerUpdated };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
@@ -6705,6 +6817,7 @@ function registerIpc() {
         try { ledgerCore.appendEvents(project, [upd]); }
         catch (e2) { return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
         noteLocalWrite(project); invalidateLedgerCache(project);
+        scheduleRecentOutputsInvalidate();
         return { ok: true, ledgerId: item.id, ledgerUpdated: true, detail: buildProjectDetail(project) };
       }
 
@@ -6723,6 +6836,7 @@ function registerIpc() {
       try { ledgerCore.appendEvents(project, [ev]); }
       catch (e2) { return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
       noteLocalWrite(project); invalidateLedgerCache(project);
+      scheduleRecentOutputsInvalidate();
       return { ok: true, ledgerId: ev.id, ledgerUpdated: true, detail: buildProjectDetail(project) };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
@@ -6756,6 +6870,7 @@ function registerIpc() {
         try { ledgerCore.appendEvents(project, [upd]); }
         catch (e2) { return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
         noteLocalWrite(project); invalidateLedgerCache(project);
+        scheduleRecentOutputsInvalidate();
         return { ok: true, ledgerId: item.id, ledgerUpdated: true, detail: buildProjectDetail(project) };
       }
 
@@ -6774,6 +6889,7 @@ function registerIpc() {
       try { ledgerCore.appendEvents(project, [ev]); }
       catch (e2) { return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
       noteLocalWrite(project); invalidateLedgerCache(project);
+      scheduleRecentOutputsInvalidate();
       return { ok: true, ledgerId: ev.id, ledgerUpdated: true, detail: buildProjectDetail(project) };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };

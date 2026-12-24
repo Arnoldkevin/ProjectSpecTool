@@ -74,6 +74,16 @@ var PANEL_GAP = 18;
 var PANEL_SHADOW_PAD_X = 38;
 var PANEL_SHADOW_PAD_TOP = 24;
 var PANEL_SHADOW_PAD_BOTTOM = 52;
+/* RC44 产出条：悬浮球正上方/下方的紧凑新产出提醒（独立透明无框窗口，不抢焦点）。
+ * 可视卡片 432×64、四边 12px 阴影留边 → 窗口 456×88；圆角 12px 与面板阴影 token 一致。 */
+var STRIP_VISUAL_W = 432;
+var STRIP_VISUAL_H = 64;
+var STRIP_SHADOW_PAD = 12;
+var STRIP_WINDOW_W = STRIP_VISUAL_W + STRIP_SHADOW_PAD * 2;
+var STRIP_WINDOW_H = STRIP_VISUAL_H + STRIP_SHADOW_PAD * 2;
+var STRIP_GAP = 8;
+var STRIP_EDGE_MARGIN = 8;
+var STRIP_AUTO_HIDE_MS = 8000;
 
 function pad2(n) { return String(n).padStart(2, '0'); }
 function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
@@ -1088,6 +1098,88 @@ function computeLayout(opts) {
   };
 }
 
+/* 产出条布局：以球可视矩形为基准，默认水平居中于球、放在球正上方；
+ * 上方放不下（贴屏幕顶）自动落到球下方；始终限制在球所在显示器的工作区内（多屏/DPI 用 DIP 坐标）；
+ * 面板打开时若卡片与面板可视区重叠，依次尝试另一侧、面板左/右、面板上/下，尽量不遮挡面板。 */
+function computeStripLayout(opts) {
+  var o = opts || {};
+  var areas = normalizeAreas(o.workAreas);
+  var primary = o.primaryWorkArea || null;
+  var rawPos = o.ballPos && isFinite(Number(o.ballPos.x)) && isFinite(Number(o.ballPos.y))
+    ? o.ballPos : defaultBallPos(areas, primary);
+  var ballPos = clampBallPos(rawPos, areas, primary);
+  var wa = pickWorkAreaForBall(ballPos, areas, primary) || { x: 0, y: 0, width: 1920, height: 1040 };
+  var margin = STRIP_EDGE_MARGIN;
+  var ballVisual = { x: ballPos.x + BALL_PAD, y: ballPos.y + BALL_PAD, w: BALL_VISUAL_SIZE, h: BALL_VISUAL_SIZE };
+  var cardW = Math.min(STRIP_VISUAL_W, Math.max(160, wa.width - margin * 2));
+  var cardH = Math.min(STRIP_VISUAL_H, Math.max(48, wa.height - margin * 2));
+  var minX = wa.x + margin;
+  var maxX = Math.max(minX, wa.x + wa.width - cardW - margin);
+  var minY = wa.y + margin;
+  var maxY = Math.max(minY, wa.y + wa.height - cardH - margin);
+  var clampX = function (x) { return clamp(Math.round(x), minX, maxX); };
+  var clampY = function (y) { return clamp(Math.round(y), minY, maxY); };
+  var centerX = clampX(ballVisual.x + (ballVisual.w - cardW) / 2);
+  var aboveY = ballVisual.y - STRIP_GAP - cardH;
+  var belowY = ballVisual.y + ballVisual.h + STRIP_GAP;
+  var fitsAbove = aboveY >= minY && aboveY <= maxY;
+  var fitsBelow = belowY >= minY && belowY <= maxY;
+  var pr = null;
+  if (o.panelOpen && o.panelRect && typeof o.panelRect === 'object') {
+    var px = Number(o.panelRect.x), py = Number(o.panelRect.y);
+    var pw = Number(o.panelRect.w != null ? o.panelRect.w : o.panelRect.width);
+    var ph = Number(o.panelRect.h != null ? o.panelRect.h : o.panelRect.height);
+    if (isFinite(px) && isFinite(py) && isFinite(pw) && isFinite(ph) && pw > 0 && ph > 0) {
+      pr = { x: px, y: py, w: pw, h: ph };
+    }
+  }
+  /* 默认在球上方居中；球贴近屏幕顶部放不下时改到球下方（不再把上方候选项强制夹回顶部压住球） */
+  var candidates = [];
+  if (fitsAbove) candidates.push({ x: centerX, y: clampY(aboveY), placement: 'above' });
+  if (fitsBelow) candidates.push({ x: centerX, y: clampY(belowY), placement: 'below' });
+  if (!candidates.length) {
+    candidates.push({ x: centerX, y: clampY(aboveY), placement: 'above' });
+    candidates.push({ x: centerX, y: clampY(belowY), placement: 'below' });
+  }
+  if (pr) {
+    var alignY = clampY(ballVisual.y + (ballVisual.h - cardH) / 2);
+    candidates.push({ x: clampX(pr.x - STRIP_GAP - cardW), y: alignY, placement: 'left-of-panel' });
+    candidates.push({ x: clampX(pr.x + pr.w + STRIP_GAP), y: alignY, placement: 'right-of-panel' });
+    candidates.push({ x: centerX, y: clampY(pr.y - STRIP_GAP - cardH), placement: 'above-panel' });
+    candidates.push({ x: centerX, y: clampY(pr.y + pr.h + STRIP_GAP), placement: 'below-panel' });
+  }
+  var ballCx = ballVisual.x + ballVisual.w / 2;
+  var ballCy = ballVisual.y + ballVisual.h / 2;
+  var ballRect = { x: ballVisual.x, y: ballVisual.y, w: ballVisual.w, h: ballVisual.h };
+  var best = null;
+  for (var i = 0; i < candidates.length; i++) {
+    var c = candidates[i];
+    var rect = { x: c.x, y: c.y, w: cardW, h: cardH };
+    var overlap = pr ? rectOverlapArea(rect, pr) : 0;
+    var overlapBall = rectOverlapArea(rect, ballRect);
+    var dx = (rect.x + cardW / 2) - ballCx;
+    var dy = (rect.y + cardH / 2) - ballCy;
+    var dist = dx * dx + dy * dy;
+    /* 避让面板优先，其次不遮挡悬浮球，再取离球最近且默认上方优先 */
+    var score = overlap * 1e6 + overlapBall * 1e4 + dist + i * 0.01;
+    if (!best || score < best.score) best = { x: c.x, y: c.y, placement: c.placement, overlap: overlap, overlapBall: overlapBall, score: score };
+  }
+  var card = { x: best.x, y: best.y, w: cardW, h: cardH };
+  var win = { x: card.x - STRIP_SHADOW_PAD, y: card.y - STRIP_SHADOW_PAD, w: cardW + STRIP_SHADOW_PAD * 2, h: cardH + STRIP_SHADOW_PAD * 2 };
+  return {
+    mode: 'strip',
+    placement: best.placement,
+    ballPos: { x: ballPos.x, y: ballPos.y },
+    workArea: { x: wa.x, y: wa.y, width: wa.width, height: wa.height },
+    panelRect: pr,
+    card: card,
+    overlapPanel: best.overlap > 0,
+    overlapBall: best.overlapBall > 0,
+    window: { x: Math.round(win.x), y: Math.round(win.y), width: Math.round(win.w), height: Math.round(win.h) },
+    local: { left: STRIP_SHADOW_PAD, top: STRIP_SHADOW_PAD, width: Math.round(cardW), height: Math.round(cardH) }
+  };
+}
+
 function isBallPosVisible(pos, workAreas) {
   var areas = normalizeAreas(workAreas);
   if (!areas.length) return true;
@@ -1117,6 +1209,14 @@ module.exports = {
   PANEL_SHADOW_PAD_X: PANEL_SHADOW_PAD_X,
   PANEL_SHADOW_PAD_TOP: PANEL_SHADOW_PAD_TOP,
   PANEL_SHADOW_PAD_BOTTOM: PANEL_SHADOW_PAD_BOTTOM,
+  STRIP_VISUAL_W: STRIP_VISUAL_W,
+  STRIP_VISUAL_H: STRIP_VISUAL_H,
+  STRIP_SHADOW_PAD: STRIP_SHADOW_PAD,
+  STRIP_WINDOW_W: STRIP_WINDOW_W,
+  STRIP_WINDOW_H: STRIP_WINDOW_H,
+  STRIP_GAP: STRIP_GAP,
+  STRIP_EDGE_MARGIN: STRIP_EDGE_MARGIN,
+  STRIP_AUTO_HIDE_MS: STRIP_AUTO_HIDE_MS,
   normalizeHost: normalizeHost,
   hostLabel: hostLabel,
   parseTimestampMs: parseTimestampMs,
@@ -1149,5 +1249,6 @@ module.exports = {
   defaultBallPos: defaultBallPos,
   clampBallPos: clampBallPos,
   computeLayout: computeLayout,
+  computeStripLayout: computeStripLayout,
   isBallPosVisible: isBallPosVisible
 };

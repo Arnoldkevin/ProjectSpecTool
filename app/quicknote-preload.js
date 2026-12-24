@@ -33,5 +33,6 @@ contextBridge.exposeInMainWorld('qnApi', {
   openOutsideFolder: (payload) => ipcRenderer.invoke('quicknote:openOutsideFolder', payload || {}),
   openRecent: (payload) => ipcRenderer.invoke('quicknote:openRecent', payload || {}),
   openHome: () => ipcRenderer.invoke('quicknote:openHome'),
-  openAll: () => ipcRenderer.invoke('quicknote:openAll')
+  openAll: () => ipcRenderer.invoke('quicknote:openAll'),
+  markOutputsRead: (payload) => ipcRenderer.invoke('quicknote:markOutputsRead', payload || {})
 });
