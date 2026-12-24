@@ -49,9 +49,48 @@ function createQuickNoteController(opts) {
     // RC36：可观测计数（探针 / 回归断言用）
     skipTaskbarApplied: 0,
     closePrevented: 0,
-    lastSkipTaskbarAt: 0
+    lastSkipTaskbarAt: 0,
+    // RC44：窗口切换同步渲染计数 / 进行中的 bounds 过渡
+    pendingBounds: null,
+    switching: false,
+    syncRev: 0,
+    boundsSyncCount: 0,
+    syncFallbackCount: 0,
+    transitionCount: 0
   };
   var drag = null;
+  /* RC44 产出条状态（独立 focusable:false 透明窗口；队列/计时/悬停/位置由主进程维护） */
+  var stripDurationMs = (o.stripDurationMs != null && isFinite(Number(o.stripDurationMs)) && Number(o.stripDurationMs) > 0)
+    ? Number(o.stripDurationMs) : core.STRIP_AUTO_HIDE_MS;
+  var stripWindow = null;
+  var stripLoaded = false;
+  var stripReady = false;
+  var strip = {
+    current: null,
+    queue: [],
+    visible: false,
+    hoverPaused: false,
+    timer: null,
+    timerDueAt: 0,
+    remainingMs: stripDurationMs,
+    presented: false,
+    presentedId: '',
+    placement: '',
+    layout: null,
+    lastLayoutSig: '',
+    focusableOption: false,
+    shownCount: 0,
+    autoHideCount: 0,
+    closeCount: 0,
+    openCount: 0,
+    openFolderCount: 0,
+    hoverPauseCount: 0,
+    lastAction: '',
+    lastActionAt: 0,
+    lastDismissReason: '',
+    lastOpenResult: null,
+    stateRev: 0
+  };
   /* 真正退出（app.quit() / 托盘退出 / 更新重启）时放行 close；Alt+F4 / 任务栏关闭只收起面板保留悬浮球。 */
   var quitting = false;
   if (app && typeof app.on === 'function') {
@@ -219,15 +258,109 @@ function createQuickNoteController(opts) {
     built.client.rev = state.rev;
     return built;
   }
+  function sameBounds(a, b) {
+    return !!(a && b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
+  }
+  function syncApplyClient(client) {
+    if (!ballWindow || ballWindow.isDestroyed() || !ballLoaded) return Promise.resolve(false);
+    try {
+      var code = 'window.__qnSyncApply ? window.__qnSyncApply(' + JSON.stringify(client) + ') : false;';
+      return Promise.resolve(ballWindow.webContents.executeJavaScript(code, true))
+        .then(function (v) { return !!v; })
+        .catch(function () { return false; });
+    } catch (e) { return Promise.resolve(false); }
+  }
+  function endBallTransition() {
+    if (!ballWindow || ballWindow.isDestroyed() || !ballLoaded) return Promise.resolve(false);
+    try {
+      return Promise.resolve(ballWindow.webContents.executeJavaScript('window.__qnEndTransition ? window.__qnEndTransition() : true;', true))
+        .then(function () { return true; })
+        .catch(function () { return false; });
+    } catch (e) { return Promise.resolve(false); }
+  }
+  function flushPendingBounds() {
+    if (!state.pendingBounds) return Promise.resolve(state.clientState);
+    return state.pendingBounds.then(function () {
+      return state.pendingBounds ? flushPendingBounds() : state.clientState;
+    }, function () {
+      return state.pendingBounds ? flushPendingBounds() : state.clientState;
+    });
+  }
+  /* RC44 防闪跳：改 bounds 前先在渲染层同步应用新状态（is-switching 隐藏内容并禁用过渡），
+   * 待原生窗口尺寸/位置到位后再结束切换、淡入新界面；关闭时不会先缩回小窗而残留旧面板内容。
+   * 多个提交按队列串行；被更新提交取代的旧过渡跳过 bounds 修改。 */
+  function performBoundsTransition(client, rect, rev, shouldSend, sig) {
+    return new Promise(function (resolve) {
+      if (destroyed || !ballWindow || ballWindow.isDestroyed() || !ballLoaded) {
+        if (state.clientState === client && rect && ballWindow && !ballWindow.isDestroyed()) applyWindowBounds(rect);
+        if (shouldSend || sig !== state.sentSig) { state.sentSig = sig; sendState(client); }
+        syncWindowVisibility();
+        positionStripWindow(true);
+        resolve(false);
+        return;
+      }
+      if (state.clientState !== client) { resolve(false); return; }
+      state.switching = true;
+      state.syncRev = rev;
+      state.boundsSyncCount += 1;
+      syncApplyClient(client).then(function (ok) {
+        if (destroyed || !ballWindow || ballWindow.isDestroyed()) { state.switching = false; resolve(false); return; }
+        if (state.clientState !== client) { resolve(false); return; }
+        if (!ok) {
+          state.syncFallbackCount += 1;
+          sendState(client);
+        } else {
+          /* 通知 onState 监听者（渲染层内部 applyState 按同 rev+JSON 去重不重复应用/重绘） */
+          sendState(client);
+        }
+        state.sentSig = sig;
+        if (rect) applyWindowBounds(rect);
+        syncWindowVisibility();
+        endBallTransition().then(function () {
+          state.switching = false;
+          positionStripWindow(true);
+          resolve(true);
+        }, function () {
+          state.switching = false;
+          positionStripWindow(true);
+          resolve(true);
+        });
+      });
+    });
+  }
   function commit(built, force, applyBounds) {
     stampRev(built);
     state.clientState = built.client;
-    if (applyBounds !== false) applyWindowBounds(built.layout.window);
-    if (force || built.sig !== state.sentSig) {
+    adoptNewOutputs(built.base);
+    var needSend = !!(force || built.sig !== state.sentSig);
+    var wantBounds = applyBounds !== false;
+    var targetRect = built.layout.window;
+    var current = null;
+    try { current = ballWindow && !ballWindow.isDestroyed() ? ballWindow.getBounds() : null; } catch (e) { current = null; }
+    var boundsDiffer = !!(wantBounds && current && !sameBounds(current, targetRect));
+    var useTransition = !!(wantBounds && ballLoaded && !destroyed && ballWindow && !ballWindow.isDestroyed() && (boundsDiffer || state.switching || state.pendingBounds));
+    if (useTransition) {
+      state.transitionCount += 1;
+      var client = built.client, rev = client.rev, sig = built.sig;
+      var run = function () { return performBoundsTransition(client, targetRect, rev, needSend, sig); };
+      var prev = state.pendingBounds || Promise.resolve();
+      var p = prev.then(run, run);
+      state.pendingBounds = p;
+      p.then(function () {
+        if (state.pendingBounds === p) state.pendingBounds = null;
+        if (!destroyed) positionStripWindow(true);
+      }, function () {
+        if (state.pendingBounds === p) state.pendingBounds = null;
+      });
+      return client;
+    }
+    if (wantBounds) applyWindowBounds(targetRect);
+    if (needSend) {
       state.sentSig = built.sig;
       sendState(built.client);
     }
     syncWindowVisibility();
+    positionStripWindow(true);
     return built.client;
   }
   function refresh(force) {
@@ -235,6 +368,8 @@ function createQuickNoteController(opts) {
     var base = safeBuildBase();
     state.base = base;
     if (drag) {
+      /* RC44：拖拽中刷新仍立即消费新产出（只入队一次并从 base 剥离），松手 commit 不再重放 */
+      adoptNewOutputs(base);
       state.baseDirty = true;
       return state.clientState;
     }
@@ -242,32 +377,47 @@ function createQuickNoteController(opts) {
     return commit(built, !!force, true);
   }
   function openPanel() {
-    if (destroyed || !ballWindow || ballWindow.isDestroyed()) return state.clientState;
+    if (destroyed || !ballWindow || ballWindow.isDestroyed()) return Promise.resolve(state.clientState);
     if (state.panelOpen) {
       try { ballWindow.show(); ballWindow.focus(); } catch (e) {}
       applySkipTaskbar(ballWindow);
-      return state.clientState || refresh(true);
+      refresh(true);
+      return flushPendingBounds().then(function () { return state.clientState; });
     }
     state.panelOpen = true;
+    try {
+      /* 同步 apply 阶段就会聚焦 textarea；先确保窗口可聚焦（隐藏窗口透明无内容，不会闪出旧面板） */
+      if (!ballWindow.isVisible()) ballWindow.show();
+      ballWindow.focus();
+    } catch (e) {}
     var base = safeBuildBase();
     state.base = base;
     var built = makeClient(base);
-    applyWindowBounds(built.layout.window);
-    try { ballWindow.show(); ballWindow.focus(); } catch (e) {}
-    applySkipTaskbar(ballWindow);
-    return commit(built, true, false);
+    commit(built, true, true);
+    return flushPendingBounds().then(function () {
+      if (destroyed || !ballWindow || ballWindow.isDestroyed()) return state.clientState;
+      if (state.panelOpen) {
+        try { ballWindow.show(); ballWindow.focus(); } catch (e) {}
+        applySkipTaskbar(ballWindow);
+      }
+      return state.clientState;
+    });
   }
   function closePanel() {
-    if (destroyed) return state.clientState;
-    if (!state.panelOpen) return state.clientState || refresh(false);
+    if (destroyed) return Promise.resolve(state.clientState);
+    if (!state.panelOpen) {
+      refresh(false);
+      return flushPendingBounds().then(function () { return state.clientState; });
+    }
     state.panelOpen = false;
     var base = state.base || safeBuildBase();
     state.base = base;
     var built = makeClient(base);
-    return commit(built, true, true);
+    commit(built, true, true);
+    return flushPendingBounds().then(function () { return state.clientState; });
   }
   function togglePanel() {
-    if (destroyed) return state.clientState;
+    if (destroyed) return Promise.resolve(state.clientState);
     if (state.panelOpen) return closePanel();
     return openPanel();
   }
@@ -304,6 +454,7 @@ function createQuickNoteController(opts) {
     drag.lastDx = dx;
     drag.lastDy = dy;
     try { ballWindow.setPosition(Math.round(drag.win.x + dx), Math.round(drag.win.y + dy), false); } catch (e) {}
+    if (stripWindow && !stripWindow.isDestroyed() && strip.current && strip.visible) positionStripWindow(false);
   }
   function handleDragEnd(event, payload) {
     if (event && event.sender && ballWindow && !ballWindow.isDestroyed() && event.sender !== ballWindow.webContents) return state.clientState;
@@ -327,7 +478,545 @@ function createQuickNoteController(opts) {
     state.base = base;
     var built = makeClient(base);
     state.baseDirty = false;
-    return commit(built, true, true);
+    commit(built, true, true);
+    return flushPendingBounds().then(function () { return state.clientState; });
+  }
+
+  /* ---------------- RC44 产出条（独立窗口 + 队列 + 悬停计时） ---------------- */
+  function unreadOutputsFromState() {
+    var cs = state.clientState;
+    if (cs && Array.isArray(cs.unreadOutputs)) return cs.unreadOutputs;
+    var b = state.base;
+    if (b && Array.isArray(b.unreadOutputs)) return b.unreadOutputs;
+    return [];
+  }
+  function unreadCountFromState() {
+    return unreadOutputsFromState().length;
+  }
+  function stripItemId(row) {
+    if (!row) return '';
+    if (row.unreadId) return String(row.unreadId);
+    if (row.outputId) return String(row.outputId);
+    var proj = row.projectPath || row.projPath || '';
+    var pkey = proj ? core.normPathKey(proj) : '';
+    var ident = row.identity || row.key || row.outputKey || row.fullPath || row.relPath || row.fileName || '';
+    return (pkey ? pkey + '|' : '') + String(ident || '');
+  }
+  function normalizeStripItem(row) {
+    if (!row || typeof row !== 'object') return null;
+    var id = stripItemId(row);
+    if (!id) return null;
+    var copy = Object.assign({}, row);
+    copy.stripId = id;
+    copy.unreadId = String(row.unreadId || id);
+    copy.projectPath = row.projectPath || row.projPath || '';
+    copy.missing = !!(row.missing || row.exists === false);
+    return copy;
+  }
+  function currentBallPosForStrip() {
+    if (drag) {
+      return { x: Math.round(drag.ballPos.x + drag.lastDx), y: Math.round(drag.ballPos.y + drag.lastDy) };
+    }
+    if (state.ballPos) return { x: state.ballPos.x, y: state.ballPos.y };
+    if (state.clientState && state.clientState.layout) return state.clientState.layout.ballPos;
+    return undefined;
+  }
+  function currentPanelRectForStrip() {
+    if (!state.panelOpen || !state.clientState || !state.clientState.layout) return null;
+    var lay = state.clientState.layout;
+    if (!lay.panel || !lay.window) return null;
+    return {
+      x: lay.window.x + lay.panel.left,
+      y: lay.window.y + lay.panel.top,
+      w: lay.panel.width,
+      h: lay.panel.height
+    };
+  }
+  function computeStripGeometry() {
+    var layout = core.computeStripLayout({
+      ballPos: currentBallPosForStrip(),
+      workAreas: getWorkAreas(),
+      primaryWorkArea: getPrimaryWorkArea(),
+      panelOpen: !!state.panelOpen,
+      panelRect: currentPanelRectForStrip()
+    });
+    strip.layout = layout;
+    strip.placement = layout.placement;
+    return layout;
+  }
+  function applyStripLayout(layout) {
+    if (!stripWindow || stripWindow.isDestroyed() || !layout) return false;
+    var rect = layout.window;
+    try {
+      var cur = stripWindow.getBounds();
+      if (cur.x !== rect.x || cur.y !== rect.y || cur.width !== rect.width || cur.height !== rect.height) {
+        stripWindow.setBounds({ x: rect.x, y: rect.y, width: rect.width, height: rect.height }, false);
+        applySkipTaskbar(stripWindow);
+      }
+    } catch (e) {}
+    return true;
+  }
+  function stripAppearance() {
+    if (state.clientState && state.clientState.appearance) return state.clientState.appearance;
+    if (state.base && state.base.appearance) return state.base.appearance;
+    return null;
+  }
+  function buildStripStatePayload() {
+    var cur = strip.current;
+    var layout = strip.layout;
+    return {
+      visible: !!(strip.visible && cur),
+      item: cur ? Object.assign({}, cur) : null,
+      queueCount: strip.queue.length,
+      unreadCount: unreadCountFromState(),
+      paused: !!strip.hoverPaused,
+      durationMs: stripDurationMs,
+      remainingMs: (strip.visible && cur) ? stripRemainingMs() : 0,
+      placement: layout ? layout.placement : '',
+      local: layout ? layout.local : null,
+      appearance: stripAppearance(),
+      rev: strip.stateRev
+    };
+  }
+  function sendStripState() {
+    if (!stripWindow || stripWindow.isDestroyed() || !stripLoaded) return;
+    strip.stateRev += 1;
+    var payload = buildStripStatePayload();
+    try { stripWindow.webContents.send('quicknote:stripState', payload); } catch (e) {}
+  }
+  function clearStripTimer() {
+    if (strip.timer) { try { clearTimeout(strip.timer); } catch (e) {} strip.timer = null; }
+  }
+  function stripRemainingMs() {
+    if (!strip.current || !strip.visible) return 0;
+    if (strip.hoverPaused) return Math.max(0, Math.round(strip.remainingMs));
+    if (strip.timer) return Math.max(0, Math.round(strip.timerDueAt - Date.now()));
+    return Math.max(0, Math.round(strip.remainingMs));
+  }
+  function scheduleStripTimer(ms) {
+    clearStripTimer();
+    if (!strip.current || !strip.visible || strip.hoverPaused || destroyed) return;
+    var wait = Math.max(0, Math.round(Number(ms) || 0));
+    strip.remainingMs = wait;
+    strip.timerDueAt = Date.now() + wait;
+    strip.timer = setTimeout(function () {
+      strip.timer = null;
+      if (destroyed || !strip.current || !strip.visible || strip.hoverPaused) return;
+      strip.autoHideCount += 1;
+      strip.lastAction = 'auto-hide';
+      strip.lastActionAt = Date.now();
+      dismissStripCurrent('auto');
+    }, wait);
+  }
+  function layoutSigOf(layout) {
+    if (!layout) return '';
+    return layout.placement + '|' + layout.window.x + ',' + layout.window.y + ',' + layout.window.width + ',' + layout.window.height + '|' + layout.card.w + ',' + layout.card.h;
+  }
+  function positionStripWindow(forceSend) {
+    if (!stripWindow || stripWindow.isDestroyed()) return null;
+    var layout = computeStripGeometry();
+    applyStripLayout(layout);
+    if (strip.current && strip.visible) {
+      var sig = layoutSigOf(layout);
+      if (forceSend || sig !== strip.lastLayoutSig) {
+        strip.lastLayoutSig = sig;
+        sendStripState();
+      }
+    }
+    return layout;
+  }
+  function createStripWindow() {
+    if (stripWindow && !stripWindow.isDestroyed()) return stripWindow;
+    if (destroyed || !BrowserWindow) return null;
+    var htmlPath = o.stripHtmlPath || path.join(__dirname, 'renderer', 'quicknote-strip.html');
+    var preloadPath = o.stripPreloadPath || path.join(__dirname, 'quicknote-strip-preload.js');
+    var geom = computeStripGeometry();
+    var win = new BrowserWindow({
+      x: geom.window.x,
+      y: geom.window.y,
+      width: geom.window.width,
+      height: geom.window.height,
+      type: process.platform === 'darwin' ? undefined : 'toolbar',
+      frame: false,
+      thickFrame: false,
+      transparent: true,
+      backgroundColor: '#00000000',
+      show: false,
+      resizable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      hasShadow: false,
+      focusable: false,
+      acceptFirstMouse: true,
+      title: '项目规范助手 · 新产出',
+      webPreferences: {
+        preload: preloadPath,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false,
+        backgroundThrottling: false,
+        spellcheck: false
+      }
+    });
+    stripWindow = win;
+    stripLoaded = false;
+    stripReady = false;
+    strip.focusableOption = false;
+    try { win.setAlwaysOnTop(true, 'floating'); } catch (e) {}
+    try { if (typeof win.setFocusable === 'function') win.setFocusable(false); } catch (e) {}
+    applySkipTaskbar(win);
+    try { if (typeof win.setMenu === 'function') win.setMenu(null); } catch (e) {}
+    try { if (typeof win.setVisibleOnAllWorkspaces === 'function') win.setVisibleOnAllWorkspaces(false); } catch (e) {}
+    win.webContents.on('console-message', function (_e, level, message, line, sourceId) {
+      if (process.env.PST_CAPTURE_DIR) console.log('[quicknote-strip:' + level + '] ' + message + ' (' + sourceId + ':' + line + ')');
+    });
+    win.webContents.on('did-finish-load', function () {
+      if (win.isDestroyed() || destroyed) return;
+      stripLoaded = true;
+      stripReady = true;
+      if (strip.current && strip.visible) presentStripCurrent();
+      else sendStripState();
+    });
+    win.once('ready-to-show', function () {
+      if (win.isDestroyed() || destroyed) return;
+      stripReady = true;
+      if (strip.current && strip.visible && stripLoaded) presentStripCurrent();
+    });
+    win.on('show', function () { applySkipTaskbar(win); });
+    win.on('close', function (e) {
+      if (destroyed || quitting) return;
+      e.preventDefault();
+      if (strip.current) {
+        strip.closeCount += 1;
+        strip.lastAction = 'window-close';
+        strip.lastActionAt = Date.now();
+        dismissStripCurrent('window-close');
+      }
+    });
+    win.on('closed', function () {
+      if (stripWindow === win) {
+        stripWindow = null;
+        stripLoaded = false;
+        stripReady = false;
+        clearStripTimer();
+        strip.current = null;
+        strip.queue = [];
+        strip.visible = false;
+        strip.presented = false;
+        strip.presentedId = '';
+      }
+    });
+    try { win.loadFile(htmlPath); } catch (e) {}
+    return win;
+  }
+  function presentStripCurrent() {
+    if (destroyed || !stripWindow || stripWindow.isDestroyed() || !stripLoaded || !strip.current || !strip.visible) return;
+    if (strip.presented && strip.presentedId === strip.current.stripId) return;
+    strip.presented = true;
+    strip.presentedId = strip.current.stripId;
+    var layout = computeStripGeometry();
+    applyStripLayout(layout);
+    try { if (!stripWindow.isVisible()) stripWindow.showInactive(); } catch (e) {}
+    applySkipTaskbar(stripWindow);
+    strip.shownCount += 1;
+    strip.hoverPaused = false;
+    strip.remainingMs = stripDurationMs;
+    strip.lastLayoutSig = layoutSigOf(layout);
+    sendStripState();
+    scheduleStripTimer(stripDurationMs);
+  }
+  function activateStripItem(item, source) {
+    strip.current = item;
+    strip.visible = true;
+    strip.hoverPaused = false;
+    strip.presented = false;
+    strip.presentedId = '';
+    strip.remainingMs = stripDurationMs;
+    strip.lastAction = source || 'show';
+    strip.lastActionAt = Date.now();
+    var win = createStripWindow();
+    if (!win) {
+      strip.current = null;
+      strip.visible = false;
+      return;
+    }
+    var layout = computeStripGeometry();
+    applyStripLayout(layout);
+    if (stripLoaded) presentStripCurrent();
+    else clearStripTimer();
+  }
+  function hideStripWindow(keepQueue) {
+    clearStripTimer();
+    strip.current = null;
+    strip.visible = false;
+    strip.hoverPaused = false;
+    strip.remainingMs = stripDurationMs;
+    strip.presented = false;
+    strip.presentedId = '';
+    strip.lastLayoutSig = '';
+    if (!keepQueue) strip.queue = [];
+    if (stripWindow && !stripWindow.isDestroyed() && stripWindow.isVisible()) {
+      try { stripWindow.hide(); } catch (e) {}
+    }
+    sendStripState();
+  }
+  function dismissStripCurrent(reason) {
+    if (!strip.current) {
+      if (strip.visible) hideStripWindow(false);
+      return;
+    }
+    clearStripTimer();
+    strip.lastDismissReason = String(reason || '');
+    strip.current = null;
+    strip.visible = false;
+    strip.hoverPaused = false;
+    strip.presented = false;
+    strip.presentedId = '';
+    strip.lastLayoutSig = '';
+    if (strip.queue.length) {
+      var next = strip.queue.shift();
+      activateStripItem(next, 'show-next');
+      return;
+    }
+    hideStripWindow(true);
+  }
+  function enqueueNewOutputs(rows) {
+    if (!Array.isArray(rows) || !rows.length || destroyed) return 0;
+    var added = 0;
+    for (var i = 0; i < rows.length; i++) {
+      var item = normalizeStripItem(rows[i]);
+      if (!item) continue;
+      if (strip.current && strip.current.stripId === item.stripId) continue;
+      var dup = false;
+      for (var j = 0; j < strip.queue.length; j++) {
+        if (strip.queue[j].stripId === item.stripId) { dup = true; break; }
+      }
+      if (dup) continue;
+      if (strip.current && strip.visible) {
+        strip.queue.push(item);
+      } else {
+        activateStripItem(item, 'show');
+      }
+      added += 1;
+    }
+    return added;
+  }
+  /* RC44：newOutputs 是一次性增量——消费时立即从 base 剥离（client 快照仍保留本次观测的 newOutputs），
+   * 这样 closePanel / handleDragEnd 用 state.base 重建客户端提交时不会再次弹出已收起/已关闭的产出条。 */
+  function adoptNewOutputs(base) {
+    if (!base || !Array.isArray(base.newOutputs) || !base.newOutputs.length) return 0;
+    var rows = base.newOutputs;
+    base.newOutputs = [];
+    return enqueueNewOutputs(rows);
+  }
+  function pruneStripByIds(ids) {
+    var idSet = {};
+    for (var i = 0; i < (ids || []).length; i++) if (ids[i]) idSet[String(ids[i])] = true;
+    if (!Object.keys(idSet).length) return false;
+    var removedCurrent = !!(strip.current && (idSet[strip.current.unreadId] || idSet[strip.current.stripId]));
+    strip.queue = strip.queue.filter(function (q) { return !(idSet[q.unreadId] || idSet[q.stripId]); });
+    if (removedCurrent) {
+      clearStripTimer();
+      strip.current = null;
+      strip.visible = false;
+      strip.hoverPaused = false;
+      strip.presented = false;
+      strip.presentedId = '';
+      strip.lastLayoutSig = '';
+      if (strip.queue.length) {
+        var next = strip.queue.shift();
+        activateStripItem(next, 'show-next');
+      } else {
+        hideStripWindow(true);
+      }
+      return true;
+    }
+    if (strip.visible) sendStripState();
+    return false;
+  }
+  function markOutputsReadFromUi(payload) {
+    if (destroyed) return { ok: false, error: '控制器已销毁' };
+    var removed = [];
+    try {
+      if (typeof o.markOutputsRead === 'function') removed = o.markOutputsRead(payload || {}) || [];
+    } catch (e) { removed = []; }
+    var ids = [];
+    for (var i = 0; i < removed.length; i++) {
+      var r = removed[i];
+      ids.push(String((r && (r.id || r.unreadId || (r.row && r.row.unreadId))) || ''));
+    }
+    if (ids.length) {
+      pruneStripByIds(ids);
+      refresh(true);
+    }
+    return {
+      ok: true,
+      cleared: removed.length,
+      clearedIds: ids,
+      unreadCount: unreadCountFromState(),
+      state: state.clientState
+    };
+  }
+  function handleStripHover(payload) {
+    var h = payload === true || !!(payload && payload.hovering === true);
+    if (!strip.current || !strip.visible) {
+      strip.hoverPaused = false;
+      return { ok: true, paused: false, remainingMs: 0 };
+    }
+    if (h === strip.hoverPaused) return { ok: true, paused: strip.hoverPaused, remainingMs: stripRemainingMs() };
+    if (h) {
+      strip.remainingMs = stripRemainingMs();
+      clearStripTimer();
+      strip.hoverPaused = true;
+      strip.hoverPauseCount += 1;
+      strip.lastAction = 'hover-pause';
+      strip.lastActionAt = Date.now();
+    } else {
+      strip.hoverPaused = false;
+      strip.lastAction = 'hover-resume';
+      strip.lastActionAt = Date.now();
+      scheduleStripTimer(strip.remainingMs);
+    }
+    sendStripState();
+    return { ok: true, paused: strip.hoverPaused, remainingMs: stripRemainingMs() };
+  }
+  function handleStripDismiss() {
+    if (!strip.current) {
+      hideStripWindow(true);
+      return { ok: true, dismissed: false, state: state.clientState };
+    }
+    strip.closeCount += 1;
+    strip.lastAction = 'dismiss';
+    strip.lastActionAt = Date.now();
+    dismissStripCurrent('close');
+    return { ok: true, dismissed: true, state: state.clientState };
+  }
+  function stripOpenCurrent(action) {
+    var act = action === 'folder' ? 'folder' : 'file';
+    var item = strip.current;
+    if (!item) return Promise.resolve({ ok: false, error: '没有待打开的产出' });
+    if (item.missing) return Promise.resolve({ ok: false, error: '产出文件不存在' });
+    var payload = {
+      projectPath: item.projectPath || item.projPath || '',
+      fullPath: item.fullPath || '',
+      relPath: item.relPath || '',
+      kind: item.kind || (item.typeKey === 'sequence' ? 'sequence' : 'file'),
+      first: item.first || '',
+      prefix: item.prefix || ''
+    };
+    var fn = act === 'folder' ? o.openOutputFolder : o.openOutput;
+    var p;
+    if (typeof fn !== 'function') p = Promise.resolve({ ok: false, error: '打开功能不可用' });
+    else {
+      try { p = Promise.resolve(fn(payload)); }
+      catch (e) { p = Promise.resolve({ ok: false, error: String(e && e.message || e) }); }
+    }
+    return p.then(function (res) {
+      var ok = !!(res && res.ok !== false && !res.error);
+      strip.lastOpenResult = { ok: ok, action: act, error: (res && res.error) || '', at: Date.now(), fullPath: payload.fullPath || '' };
+      if (!ok) {
+        strip.lastAction = 'open-failed';
+        strip.lastActionAt = Date.now();
+        sendStripState();
+        return { ok: false, error: (res && res.error) || '打开产出失败', state: state.clientState };
+      }
+      strip.openCount += 1;
+      if (act === 'folder') strip.openFolderCount += 1;
+      strip.lastAction = act === 'folder' ? 'open-folder' : 'open-file';
+      strip.lastActionAt = Date.now();
+      var id = item.unreadId || item.stripId;
+      var removed = [];
+      try {
+        if (typeof o.markOutputsRead === 'function') removed = o.markOutputsRead({ ids: [id], reason: 'open-' + act }) || [];
+      } catch (e) { removed = []; }
+      if (removed && removed.length) {
+        pruneStripByIds([id]);
+        refresh(true);
+      } else if (strip.current === item) {
+        dismissStripCurrent('open');
+      }
+      return { ok: true, action: act, state: state.clientState };
+    });
+  }
+  function destroyStripWindow() {
+    clearStripTimer();
+    if (stripWindow && !stripWindow.isDestroyed()) { try { stripWindow.destroy(); } catch (e) {} }
+    stripWindow = null;
+    stripLoaded = false;
+    stripReady = false;
+    strip.current = null;
+    strip.queue = [];
+    strip.visible = false;
+    strip.hoverPaused = false;
+    strip.layout = null;
+  }
+  function getStripDebug() {
+    var wb = null, vis = null, foc = null, focusable = null;
+    if (stripWindow && !stripWindow.isDestroyed()) {
+      try { wb = stripWindow.getBounds(); } catch (e) {}
+      try { vis = stripWindow.isVisible(); } catch (e) {}
+      try { foc = stripWindow.isFocused(); } catch (e) {}
+      try { focusable = typeof stripWindow.isFocusable === 'function' ? stripWindow.isFocusable() : false; } catch (e) { focusable = false; }
+    }
+    var layout = strip.layout;
+    return {
+      exists: !!(stripWindow && !stripWindow.isDestroyed()),
+      loaded: stripLoaded,
+      ready: stripReady,
+      focusable: focusable,
+      visible: !!(strip.visible && strip.current),
+      windowVisible: vis === true,
+      windowFocused: foc === true,
+      windowBounds: wb,
+      item: strip.current ? {
+        stripId: strip.current.stripId,
+        unreadId: strip.current.unreadId,
+        fileName: strip.current.fileName || strip.current.name || '',
+        fullPath: strip.current.fullPath || '',
+        kind: strip.current.kind || 'file',
+        typeKey: strip.current.typeKey || '',
+        missing: !!strip.current.missing
+      } : null,
+      queue: strip.queue.map(function (q) { return { stripId: q.stripId, unreadId: q.unreadId, fileName: q.fileName || q.name || '' }; }),
+      queueCount: strip.queue.length,
+      hoverPaused: !!strip.hoverPaused,
+      timerActive: !!strip.timer,
+      timerDueAt: strip.timerDueAt,
+      remainingMs: stripRemainingMs(),
+      durationMs: stripDurationMs,
+      placement: layout ? layout.placement : '',
+      layout: layout,
+      shownCount: strip.shownCount,
+      autoHideCount: strip.autoHideCount,
+      closeCount: strip.closeCount,
+      openCount: strip.openCount,
+      openFolderCount: strip.openFolderCount,
+      hoverPauseCount: strip.hoverPauseCount,
+      lastAction: strip.lastAction,
+      lastActionAt: strip.lastActionAt,
+      lastDismissReason: strip.lastDismissReason,
+      lastOpenResult: strip.lastOpenResult,
+      stateRev: strip.stateRev
+    };
+  }
+  function getUnreadDebug() {
+    var list = unreadOutputsFromState();
+    return {
+      count: list.length,
+      ids: list.map(function (r) { return String(r.unreadId || r.outputId || ''); }).filter(Boolean),
+      items: list.map(function (r) {
+        return {
+          unreadId: String(r.unreadId || r.outputId || ''),
+          fileName: r.fileName || r.name || '',
+          fullPath: r.fullPath || '',
+          kind: r.kind || 'file',
+          projectPath: r.projectPath || ''
+        };
+      })
+    };
   }
 
   /* ---------------- 插件上报状态监听 ---------------- */
@@ -393,6 +1082,30 @@ function createQuickNoteController(opts) {
       } catch (e) {
         return { ok: false, error: String(e && e.message || e) };
       }
+    });
+    /* RC44：未读清除（打开产出 / 查看最近产出页签 / 测试）与产出条窗口 IPC */
+    ipcMain.handle('quicknote:markOutputsRead', function (_e, payload) {
+      try { return markOutputsReadFromUi(payload || {}); }
+      catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+    });
+    ipcMain.handle('quicknote:stripGetState', function () {
+      return buildStripStatePayload();
+    });
+    ipcMain.handle('quicknote:stripOpen', function (_e, payload) {
+      try {
+        var action = typeof payload === 'string' ? payload : (payload && payload.action);
+        return stripOpenCurrent(action || 'file');
+      } catch (e) {
+        return Promise.resolve({ ok: false, error: String(e && e.message || e) });
+      }
+    });
+    ipcMain.handle('quicknote:stripDismiss', function () {
+      try { return handleStripDismiss(); }
+      catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+    });
+    ipcMain.handle('quicknote:stripHover', function (_e, payload) {
+      try { return handleStripHover(payload); }
+      catch (e) { return { ok: false, error: String(e && e.message || e) }; }
     });
   }
 
@@ -527,6 +1240,7 @@ function createQuickNoteController(opts) {
     destroyed = true;
     try { if (statusWatcher) statusWatcher.close(); } catch (e) {}
     statusWatcher = null;
+    try { destroyStripWindow(); } catch (e) {}
     try { if (ballWindow && !ballWindow.isDestroyed()) ballWindow.destroy(); } catch (e) {}
     ballWindow = null;
     ballLoaded = false;
@@ -577,7 +1291,15 @@ function createQuickNoteController(opts) {
       windowReady: ballReady,
       skipTaskbarApplied: state.skipTaskbarApplied,
       lastSkipTaskbarAt: state.lastSkipTaskbarAt,
-      closePrevented: state.closePrevented
+      closePrevented: state.closePrevented,
+      // RC44：未读 / 产出条 / 切换同步观测
+      unread: getUnreadDebug(),
+      strip: getStripDebug(),
+      boundsSyncCount: state.boundsSyncCount,
+      syncFallbackCount: state.syncFallbackCount,
+      transitionCount: state.transitionCount,
+      pendingBounds: !!state.pendingBounds,
+      switching: !!state.switching
     };
   }
 
@@ -594,7 +1316,12 @@ function createQuickNoteController(opts) {
     openPanel: openPanel,
     closePanel: closePanel,
     togglePanel: togglePanel,
-    openEngineeringStatus: statusDir
+    openEngineeringStatus: statusDir,
+    flushPendingBounds: flushPendingBounds,
+    markOutputsRead: markOutputsReadFromUi,
+    getStripDebug: getStripDebug,
+    getStripWindow: function () { return stripWindow && !stripWindow.isDestroyed() ? stripWindow : null; },
+    getUnreadOutputs: function () { return unreadOutputsFromState(); }
   };
 }
 

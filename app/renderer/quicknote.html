@@ -45,6 +45,7 @@
       <div class="qn-head-main">
         <div class="qn-eyebrow" id="qn-eyebrow">当前激活项目</div>
         <div class="qn-title-row">
+          <span class="qn-proj-state" id="qn-proj-state" hidden aria-hidden="true"></span>
           <span class="qn-proj-name" id="qn-proj-name">未激活项目</span>
           <span class="qn-proj-id" id="qn-proj-id" hidden></span>
         </div>
@@ -83,11 +84,6 @@
     <div class="qn-docs" id="qn-docs" hidden>
       <div class="qn-doc-chips" id="qn-doc-chips"></div>
       <button class="qn-follow-btn is-on" id="qn-follow-btn" type="button" data-qn-act="follow-focus" aria-pressed="true" title="跟随宿主活动/最近心跳工程">跟随活动</button>
-    </div>
-    <div class="qn-focus-acts" id="qn-focus-acts" hidden>
-      <button class="qn-btn qn-xs" id="qn-act-focus-folder" type="button" data-qn-act="focus-folder" title="打开当前聚焦工程所在文件夹">工程目录</button>
-      <button class="qn-btn qn-xs" id="qn-act-project-folder" type="button" data-qn-act="project-folder" title="打开当前聚焦项目目录">项目目录</button>
-      <button class="qn-btn qn-xs" id="qn-act-project-detail" type="button" data-qn-act="project-detail" title="在主窗口打开当前聚焦项目详情">项目详情</button>
     </div>
     <div class="qn-outside-notice" id="qn-outside-notice" role="status" hidden>
       <span class="qn-outside-text" id="qn-outside-text"></span>
@@ -202,6 +198,7 @@
         </div>
         <div class="qn-act-row">
           <button class="qn-btn" id="qn-detail-copy" type="button" data-qn-act="detail-copy">复制路径</button>
+          <button class="qn-btn" id="qn-detail-project-folder" type="button" data-qn-act="project-folder" title="打开当前聚焦项目目录">项目目录</button>
           <button class="qn-btn" id="qn-detail-main" type="button" data-qn-act="detail-main">在主窗口查看 →</button>
         </div>
       </div>

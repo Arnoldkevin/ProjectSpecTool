@@ -67,6 +67,40 @@ function sameRel(a, b) {
 function relToFull(projPath, rel) { return path.join(projPath, ...String(rel || '').split('/')); }
 function relToFullWin(rel) { return relToFull('', rel); }
 
+/* RC44：生成最小有效 PNG（真实像素），供缩略图 / 产出条 / 基线测试复用。 */
+function writeTestPng(file, w, h, rgb) {
+  const zlib = require('zlib');
+  const table = (() => {
+    const t = new Int32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c; }
+    return t;
+  })();
+  const crc32 = buf => { let c = 0xffffffff; for (let i = 0; i < buf.length; i++) c = table[(c ^ buf[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length, 0);
+    const td = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td), 0);
+    return Buffer.concat([len, td, crc]);
+  };
+  const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+  const stride = w * 3;
+  const raw = Buffer.alloc((stride + 1) * h);
+  for (let y = 0; y < h; y++) {
+    const off = y * (stride + 1);
+    raw[off] = 0;
+    for (let x = 0; x < w; x++) {
+      const p = off + 1 + x * 3;
+      const band = Math.floor((x * 6) / w);
+      raw[p] = (rgb[0] + band * 10) & 255;
+      raw[p + 1] = (rgb[1] + Math.floor((y * 16) / h)) & 255;
+      raw[p + 2] = (rgb[2] + band * 7) & 255;
+    }
+  }
+  fs.writeFileSync(file, Buffer.concat([sig, chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]));
+}
+
 /* RC36：读取原生窗口扩展样式（Win32 GetWindowLongPtr(GWL_EXSTYLE)）。WS_EX_TOOLWINDOW(0x80) 由
  * BrowserWindow type:'toolbar' 提供，从窗口样式层面保证悬浮球窗口不进入任务栏 / Alt+Tab / 窗口预览。 */
 let qnExTypeSeq = 0;
@@ -184,6 +218,9 @@ async function runRegression(ctx) {
       var ball = document.getElementById('qn-ball');
       var dot = document.getElementById('qn-ball-dot');
       var menu = document.getElementById('qn-switch-menu');
+      var projState = document.getElementById('qn-proj-state');
+      var projStateCs = projState ? getComputedStyle(projState) : null;
+      var projStateRect = projState ? projState.getBoundingClientRect() : null;
       return {
         panelHidden: panel.hidden,
         tabs: window.__qn.tabs(),
@@ -256,6 +293,16 @@ async function runRegression(ctx) {
         docChips: window.__qn.docChips(),
         follow: window.__qn.follow(),
         focusActs: window.__qn.focusActs(),
+        projState: projState ? {
+          exists: true,
+          hidden: projState.hidden,
+          className: projState.className,
+          title: projState.title || '',
+          bg: projStateCs ? projStateCs.backgroundColor : '',
+          visible: !projState.hidden && !!projStateCs && projStateCs.display !== 'none' && projStateCs.visibility !== 'hidden' && !!projStateRect && projStateRect.width > 0 && projStateRect.height > 0
+        } : { exists: false, visible: false },
+        unread: window.__qn.unread(),
+        transition: window.__qn.transition(),
         outside: window.__qn.outside(),
         outputRows: window.__qn.outputRows(),
         outputsEmpty: window.__qn.outputsEmpty(),
@@ -1162,6 +1209,18 @@ async function runRegression(ctx) {
       const domRestart = await grabDom();
       check(domRestart.panelHidden === true && domRestart.peekCount === 0 && domRestart.legacyChipCount === 0 && domRestart.legacyTagCount === 0 && domRestart.tabs.active === 'note' && domRestart.tabs.openCount === 9 && domRestart.openFilter === 'all',
         '重启后无 peek / 旧 chips / 旧胶囊标签，默认页签为速记，快捷打开角标 9 且筛选默认全部', JSON.stringify({ panelHidden: domRestart.panelHidden, peek: domRestart.peekCount, taps: domRestart.tabs, filter: domRestart.openFilter }));
+      /* RC44：重启后已有产出不当作新产出，无未读徽标、不创建产出条窗口 */
+      const unreadRestart = await qjs('window.__qn.unread()');
+      const ballRestart = await qjs('window.__qn.ball()');
+      check(st && Array.isArray(st.unreadOutputs) && st.unreadOutputs.length === 0 && Array.isArray(st.newOutputs) && st.newOutputs.length === 0 &&
+        dbg.strip && dbg.strip.exists === false && dbg.strip.visible === false && dbg.strip.item === null && dbg.strip.queueCount === 0 &&
+        dbg.unread && dbg.unread.count === 0 && dbg.windowCount === 2,
+        'RC44 重启后：已有产出作为基线不记未读、不创建/显示产出条窗口（仅主窗口 + 悬浮球 2 个窗口）',
+        JSON.stringify({ unreadOutputs: st && st.unreadOutputs && st.unreadOutputs.length, newOutputs: st && st.newOutputs && st.newOutputs.length, strip: dbg.strip && { exists: dbg.strip.exists, visible: dbg.strip.visible, q: dbg.strip.queueCount }, windowCount: dbg.windowCount }));
+      check(unreadRestart.count === 0 && unreadRestart.badgeHidden === true && unreadRestart.badgeText === '' && unreadRestart.badgeVisible === false &&
+        ballRestart.dotHidden === true && ballRestart.dotVisible === false && ballRestart.dotText === '' && ballRestart.title.indexOf('新产出未读') < 0,
+        'RC44 重启后渲染层：未读徽标/绿点均隐藏，无未读 tooltip',
+        JSON.stringify({ unread: unreadRestart, ball: { dotHidden: ballRestart.dotHidden, title: ballRestart.title } }));
       return finish();
     }
 
@@ -1289,10 +1348,12 @@ async function runRegression(ctx) {
     check(initDom.ballStyle === 'helper' && initDom.ball.style === 'helper' && initDom.ball.inactive === false &&
       initDom.ball.faceVisible === true && initDom.ball.eyeCount === 2 && initDom.ball.eyeVisible === true &&
       initDom.ball.nibVisible === false && initDom.ball.markVisible === false && initDom.ball.noteVisible === false &&
-      initDom.ball.dotHidden === false && initDom.ball.dotVisible === true && initDom.ball.charCount === 0 &&
+      initDom.ball.dotHidden === true && initDom.ball.dotVisible === false && initDom.ball.dotText === '' && initDom.ball.charCount === 0 &&
+      initDom.unread.count === 0 && initDom.unread.badgeHidden === true && initDom.unread.badgeText === '' &&
+      initDom.projState.exists === true && initDom.projState.hidden === false && initDom.projState.className.indexOf('is-ok') >= 0 && initDom.projState.title.indexOf('当前激活') >= 0 &&
       initDom.ball.title === '当前激活：星河汽车TVC · 点击打开速记' &&
       initDom.ball.ariaLabel === '当前激活项目 星河汽车TVC，打开速记面板',
-      '默认悬浮球样式 helper：圆角方 + 两只眼睛 + 状态点（无旧首字），title/aria-label 口径正确', JSON.stringify(initDom.ball));
+      '默认悬浮球样式 helper：圆角方 + 两只眼睛（无旧首字）、无未读徽标默认隐藏，当前工程状态移到面板工程栏，title/aria-label 口径正确', JSON.stringify({ ball: initDom.ball, unread: initDom.unread, projState: initDom.projState }));
     const ballRect0 = await qjs('window.__qn.ballRect()');
     check(Math.round(ballRect0.width) === 60 && Math.round(ballRect0.height) === 60, '球视觉尺寸 60px', JSON.stringify(ballRect0));
     check(initDom.currentClass.indexOf('is-none') >= 0 && initDom.currentText === '未检测到当前打开的工程', '未上报时显示「未检测到当前打开的工程」', initDom.currentText);
@@ -1822,9 +1883,10 @@ async function runRegression(ctx) {
       check(dom.pathText === '未选择项目' && dom.pathEmpty === true && dom.openFolderDisabled === true && dom.copyPathDisabled === true, '未激活时路径行禁用打开目录/复制路径');
       check(dom.ballInactive === true && dom.ball.style === 'helper' && dom.ball.faceVisible === true &&
         dom.ball.faceOpacity === '0.34' && dom.ball.eyeVisible === true &&
-        dom.ball.dotHidden === true && dom.ball.dotVisible === false && dom.ball.charCount === 0 &&
+        dom.ball.dotHidden === true && dom.ball.dotVisible === false && dom.ball.dotText === '' && dom.ball.charCount === 0 &&
+        dom.projState.exists === true && dom.projState.visible === true && dom.projState.className.indexOf('is-off') >= 0 && dom.projState.title.indexOf('无激活') >= 0 &&
         dom.ball.title === '未激活项目 · 点击打开速记' && dom.ball.ariaLabel === '未激活项目，打开速记面板',
-        '未激活时默认 helper 眼睛淡出（.34）且无状态点，无旧「?」首字', JSON.stringify(dom.ball));
+        '未激活时默认 helper 眼睛淡出（.34）、无未读徽标、面板工程栏状态点为 off，无旧「?」首字', JSON.stringify({ ball: dom.ball, projState: dom.projState }));
       check(dom.targetDisabled === true && dom.targetValue === '' && dom.placeholder === '先选择要写备注的工程…' && dom.homeDisabled === true, '未激活时目标下拉禁用、placeholder 提示、主页按钮禁用', JSON.stringify({ targetDisabled: dom.targetDisabled, ph: dom.placeholder }));
       const rawBefore = readNotesFile(projA).raw;
       await setTextarea('未激活不应保存');
@@ -1845,8 +1907,9 @@ async function runRegression(ctx) {
       check(path.resolve(cfgNow.lastProjectPath) === path.resolve(projA) && cfgNow.noActiveProject !== true, '切换激活项目写入 config.lastProjectPath 语义', cfgNow.lastProjectPath);
       const domAfter = await grabDom();
       check(domAfter.projName === '星河汽车TVC' && domAfter.ballInactive === false && domAfter.ball.faceVisible === true &&
-        domAfter.ball.faceOpacity === '1' && domAfter.ball.dotHidden === false && domAfter.ball.dotVisible === true,
-        '切回后头部/球面恢复激活项目显示（helper 眼睛恢复 + 状态点显示）', JSON.stringify(domAfter.ball));
+        domAfter.ball.faceOpacity === '1' && domAfter.ball.dotHidden === true && domAfter.ball.dotVisible === false &&
+        domAfter.projState.visible === true && domAfter.projState.className.indexOf('is-ok') >= 0,
+        '切回后头部/球面恢复激活项目显示（helper 眼睛恢复、未读徽标保持隐藏、面板工程栏状态点 is-ok）', JSON.stringify({ ball: domAfter.ball, projState: domAfter.projState }));
     }
     {
       // 项目里没有扫描到工程；切换激活项目（activeKey 变化）应清空未保存草稿并重置默认目标
@@ -1912,8 +1975,9 @@ async function runRegression(ctx) {
       check(dom.placeholder === '给「主合成 · V05」写备注…', '默认目标对应 placeholder 显示简化工程名', dom.placeholder);
       check(dom.targetOptions.some(o => o.value === winRel(A_MAIN_REL) && o.text === '主合成 · V05（主工程） · 当前打开'), '目标下拉命中项 = 简化显示名 +（主工程）+ · 当前打开', JSON.stringify(dom.targetOptions));
       check(dom.quickRows.some(q => q.relPath === winRel(A_MAIN_REL) && q.current === true && q.now === '打开中' && q.displayName === '主合成 · V05' && q.title === '星河汽车_AE_主合成_V05_凯文.aep · 当前打开') && dom.quickRows.filter(q => q.current).length === 1, '快捷打开页当前打开工程高亮「打开中」，title 带完整文件名 + 当前打开', JSON.stringify(dom.quickRows.filter(q => q.current)));
-      check(dom.ball.style === 'helper' && dom.ball.faceVisible === true && dom.ball.dotHidden === false && dom.ball.dotVisible === true,
-        '有激活项目时球面保持 helper 眼睛 + 状态点（上报后保持）', JSON.stringify(dom.ball));
+      check(dom.ball.style === 'helper' && dom.ball.faceVisible === true && dom.ball.dotHidden === true && dom.ball.dotVisible === false &&
+        dom.projState.visible === true && dom.projState.className.indexOf('is-ok') >= 0 && dom.projState.title.indexOf('AE') >= 0 && dom.projState.title.indexOf('当前打开') >= 0,
+        '有激活项目时球面保持 helper 眼睛（无未读徽标），面板工程栏状态点反映 AE 当前打开（上报后保持）', JSON.stringify({ ball: dom.ball, projState: dom.projState }));
       await hideToastForShot();
       await sleep(60);
       const activeShot = await captureBallPng('quicknote-state-active.png');
@@ -2131,8 +2195,10 @@ async function runRegression(ctx) {
         '未保存新工程：resolveCurrentOpen 返回 unsaved 身份并按 projectPath 归属当前激活项目', JSON.stringify(stU1.currentOpen));
       check(domU1.currentClass.indexOf('is-unsaved') >= 0 && domU1.currentMainText === '未保存新工程 · 未保存测试合成（星河汽车TVC）' && domU1.currentPillText === 'AE 未保存' && domU1.currentText.indexOf('AE 未保存') >= 0,
         '面板当前工程条显示未保存新工程标题/项目名/宿主（中文，无英文 unsaved）', JSON.stringify({ cls: domU1.currentClass, main: domU1.currentMainText, pill: domU1.currentPillText, text: domU1.currentText }));
-      check(domU1.ballInactive === false && domU1.ball.dotHidden === false && domU1.ball.dotVisible === true && domU1.ballTitle === '未保存新工程：未保存测试合成（星河汽车TVC） · 点击打开速记' && domU1.ballAriaLabel === '未保存新工程 未保存测试合成（星河汽车TVC），打开速记面板',
-        '悬浮球把未保存新工程作为当前项目显示（标题 + 项目名 + 状态点）', JSON.stringify({ title: domU1.ballTitle, aria: domU1.ballAriaLabel, ball: domU1.ball }));
+      check(domU1.ballInactive === false && domU1.ball.dotHidden === true && domU1.ball.dotVisible === false && domU1.ball.dotText === '' &&
+        domU1.projState.visible === true && domU1.projState.className.indexOf('is-warn') >= 0 && domU1.projState.title.indexOf('未保存新工程') >= 0 &&
+        domU1.ballTitle === '未保存新工程：未保存测试合成（星河汽车TVC） · 点击打开速记' && domU1.ballAriaLabel === '未保存新工程 未保存测试合成（星河汽车TVC），打开速记面板',
+        '悬浮球把未保存新工程作为当前项目显示（标题 + 项目名；无未读徽标，面板工程栏状态点 warn）', JSON.stringify({ title: domU1.ballTitle, aria: domU1.ballAriaLabel, ball: domU1.ball, projState: domU1.projState }));
       check(domU1.targetDisabled === true && domU1.targetOptions.length === 1 && domU1.targetOptions[0].text === '未保存新工程（保存后自动迁移到工程备注）' && domU1.placeholder === '给「未保存测试合成」写备注（保存工程后自动迁移）…' && domU1.inactiveHidden === true,
         '未保存新工程允许速记：目标下拉提示保存后自动迁移，placeholder 对应未保存标题', JSON.stringify({ targetDisabled: domU1.targetDisabled, opts: domU1.targetOptions, ph: domU1.placeholder }));
       const unsavedVisibleText = [domU1.currentText, domU1.currentMainText, domU1.currentPillText, domU1.placeholder, domU1.ballTitle, domU1.ballAriaLabel].join(' ');
@@ -3878,12 +3944,12 @@ async function runRegression(ctx) {
               ap.ballStyle === st.key && switchMs < 1500;
             check(commonOk, '悬浮球样式 ' + st.key + '（' + st.label + '）' + (theme === 'light' ? '浅色' : '深色') + '：即时生效、60px、无旧首字、a11y 文案正确',
               JSON.stringify({ switchMs, style: b && b.style, theme: b && b.theme, rect: b && b.ballRect, title: b && b.title, aria: b && b.ariaLabel, app: ap }));
+            /* RC44：常亮绿点已改为未读徽标 —— 无未读新产出时所有球样式都不显示徽标（仍保留旧「状态环」无点的既有视觉） */
             const visibilityOk = b.faceVisible === st.face && b.nibVisible === st.nib && b.markVisible === st.mark && b.noteVisible === st.note &&
               b.eyeCount === 2 && b.noteLineCount === 2 &&
-              (st.dot ? (b.dotHidden === false && b.dotVisible === true && b.dotBg === expectDotBg && b.dotBorderColor === DOT_BORDER[st.key][theme])
-                      : (b.dotHidden === true && b.dotVisible === false));
-            check(visibilityOk, '悬浮球样式 ' + st.key + '（' + st.label + '）' + (theme === 'light' ? '浅色' : '深色') + '：可见标记与状态点/环规则正确',
-              JSON.stringify({ face: b.faceVisible, nib: b.nibVisible, mark: b.markVisible, note: b.noteVisible, dotHidden: b.dotHidden, dotVisible: b.dotVisible, dotBg: b.dotBg, dotBorder: b.dotBorderColor }));
+              b.dotHidden === true && b.dotVisible === false && b.dotText === '';
+            check(visibilityOk, '悬浮球样式 ' + st.key + '（' + st.label + '）' + (theme === 'light' ? '浅色' : '深色') + '：可见标记正确、无未读时未读徽标隐藏',
+              JSON.stringify({ face: b.faceVisible, nib: b.nibVisible, mark: b.markVisible, note: b.noteVisible, dotHidden: b.dotHidden, dotVisible: b.dotVisible, dotText: b.dotText }));
             if (st.key === 'helper') {
               check(b.ballBg === (theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(22, 23, 26)') &&
                 b.ballRadius === '30%' &&
@@ -4030,8 +4096,8 @@ async function runRegression(ctx) {
         await mjs('window.api.setUiSettings({theme:"light",accent:"jade",fontSize:"standard",density:"standard",motion:"standard",ballStyle:"helper"})');
         await sleep(220);
         const restored = await qjs('window.__qn.ball()');
-        check(restored.style === 'helper' && restored.theme === 'light' && restored.inactive === false && restored.dotVisible === true && restored.faceVisible === true,
-          '球样式矩阵结束恢复默认 helper / 浅色 / 激活项目 P201', JSON.stringify({ style: restored.style, theme: restored.theme, inactive: restored.inactive, dot: restored.dotVisible }));
+        check(restored.style === 'helper' && restored.theme === 'light' && restored.inactive === false && restored.dotHidden === true && restored.dotVisible === false && restored.faceVisible === true,
+          '球样式矩阵结束恢复默认 helper / 浅色 / 激活项目 P201（未读徽标保持隐藏）', JSON.stringify({ style: restored.style, theme: restored.theme, inactive: restored.inactive, dotHidden: restored.dotHidden, faceVisible: restored.faceVisible }));
       }
 
       /* ================= RC36：任务栏隐藏 / 关闭兜底 / 显示悬浮球开关 / header「打开主页面」 ================= */
@@ -4335,8 +4401,8 @@ async function runRegression(ctx) {
             domNoHost.docChips.length === 0 && domNoHost.follow.visible === false && domNoHost.outside.visible === false &&
             domNoHost.recentRows.length === 3 && domNoHost.quickRows.length === 9 && domNoHost.targetValue === '',
             '无宿主工程回退：头部/内容为激活项目 A（最近备注 3、快捷打开 9），多开条/跟随/提示隐藏，当前未检测到', JSON.stringify({ proj: domNoHost.projName, cur: domNoHost.currentText, chips: domNoHost.docChips.length, follow: domNoHost.follow.visible }));
-          check(domNoHost.focusActs.visible === true && domNoHost.focusActs.focusFolderDisabled === true && domNoHost.focusActs.projectFolderDisabled === false && domNoHost.focusActs.projectDetailDisabled === false && domNoHost.focusActs.focusFolderTitle.indexOf('没有聚焦') >= 0,
-            '无宿主工程：聚焦快捷操作保留项目目录/项目详情可用，工程目录禁用并说明', JSON.stringify(domNoHost.focusActs));
+          check(domNoHost.focusActs.visible === true && domNoHost.focusActs.topActsExists === false && domNoHost.focusActs.focusFolderDisabled === true && domNoHost.focusActs.projectFolderExists === true && domNoHost.focusActs.projectDetailExists === true && domNoHost.focusActs.projectFolderDisabled === false && domNoHost.focusActs.projectDetailDisabled === false && domNoHost.focusActs.focusFolderTitle.indexOf('没有聚焦') >= 0,
+            '无宿主工程：顶部无旧聚焦操作条，当前工程栏仅工程目录按钮禁用并说明；项目目录/项目详情入口在详情子页可达', JSON.stringify(domNoHost.focusActs));
           const recentA = await qstate();
           check(Array.isArray(recentA.recentOutputs) && recentA.recentOutputs.length === 0 && recentA.outsideSave === null, '无最近产出项目：recentOutputs 空数组、无项目外提示', JSON.stringify({ len: recentA.recentOutputs && recentA.recentOutputs.length, outside: recentA.outsideSave }));
         }
@@ -4425,32 +4491,39 @@ async function runRegression(ctx) {
           await sleep(240);
           const domFocusA = await grabDom();
           check(stFocusA.focusedOpen.displayName === '产品镜头 · V03' && domFocusA.projName === '星河汽车TVC' && domFocusA.recentRows.length === 3 && domFocusA.quickRows.length === 9 && domFocusA.targetValue === winRel(A_C4D_REL) &&
-            domFocusA.focusActs.visible === true && domFocusA.focusActs.focusFolderDisabled === false && domFocusA.focusActs.projectFolderDisabled === false && domFocusA.focusActs.projectDetailDisabled === false,
-            '点击 A 工程胶囊切回：最近备注 3 / 快捷打开 9 / 默认目标 A 产品镜头，聚焦快捷操作全部可用', JSON.stringify({ recent: domFocusA.recentRows.length, quick: domFocusA.quickRows.length, acts: domFocusA.focusActs }));
+            domFocusA.focusActs.visible === true && domFocusA.focusActs.topActsExists === false && domFocusA.focusActs.focusFolderDisabled === false && domFocusA.focusActs.projectFolderExists === true && domFocusA.focusActs.projectDetailExists === true && domFocusA.focusActs.projectFolderDisabled === false && domFocusA.focusActs.projectDetailDisabled === false,
+            '点击 A 工程胶囊切回：最近备注 3 / 快捷打开 9 / 默认目标 A 产品镜头，工程栏目录按钮可用；旧顶部操作条已移除（项目目录/详情在详情子页）', JSON.stringify({ recent: domFocusA.recentRows.length, quick: domFocusA.quickRows.length, acts: domFocusA.focusActs }));
           global.__pstQuicknoteLastOpened = null;
-          await qjs('document.getElementById("qn-act-focus-folder").click(); true');
-          await waitFor(() => global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'engineeringFolder', '聚焦操作：工程目录', 3000).catch(() => {});
+          await qjs('document.getElementById("qn-current-folder").click(); true');
+          await waitFor(() => global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'engineeringFolder', '工程栏目录按钮：工程目录', 3000).catch(() => {});
           check(global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'engineeringFolder' && path.resolve(global.__pstQuicknoteLastOpened.path) === path.resolve(path.dirname(relToFull(projA, A_C4D_REL))),
-            '聚焦快捷操作「工程目录」调用 openEngineeringFolder 打开聚焦工程所在目录', JSON.stringify(global.__pstQuicknoteLastOpened));
+            '当前工程栏目录图标按钮「工程目录」调用 openEngineeringFolder 打开聚焦工程所在目录', JSON.stringify(global.__pstQuicknoteLastOpened));
           global.__pstQuicknoteLastOpened = null;
-          await qjs('document.getElementById("qn-act-project-folder").click(); true');
-          await waitFor(() => global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'folder', '聚焦操作：项目目录', 3000).catch(() => {});
-          const pfHook = global.__pstQuicknoteLastOpened;
-          if (!pfHook || pfHook.type !== 'folder') {
-            const dbgPF = await qjs('(function(){ var b=document.getElementById("qn-act-project-folder"); var t=document.getElementById("qn-toast"); return { hasApi: typeof window.qnApi.openProjectFolder, disabled: b && b.disabled, act: b && b.dataset.qnAct, toast: t ? t.textContent : "", toastHidden: t ? t.hidden : null }; })()');
-            check(false, '聚焦快捷操作「项目目录」调用 openProjectFolder 打开聚焦项目目录', JSON.stringify({ hook: pfHook, dbgPF }));
-          } else {
-            check(!!pfHook && pfHook.type === 'folder' && path.resolve(pfHook.path) === path.resolve(projA),
-              '聚焦快捷操作「项目目录」调用 openProjectFolder 打开聚焦项目目录', JSON.stringify(pfHook));
-          }
           await qjs('document.getElementById("qn-follow-btn").click(); true');
           await waitQState(s => s.focusMode === 'follow', '聚焦操作后恢复跟随', 3000);
           await sleep(180);
-          // 项目详情快捷操作：主窗口先停全部项目页，再点击聚焦项目详情
+          /* 项目目录 / 项目详情收进详情子页：先通过最近备注进入工程详情，再点底部动作区 */
+          await qjs('(function(){ var r=document.querySelector(".qn-recent-row"); if(!r) return false; r.click(); return true; })()');
+          await sleep(220);
+          const domDetailActs = await grabDom();
+          check(domDetailActs.detail.open === true && domDetailActs.focusActs.detailProjectFolderExists === true && domDetailActs.focusActs.detailProjectFolderVisible === true && domDetailActs.focusActs.detailProjectFolderTitle.indexOf('项目目录') >= 0 && domDetailActs.focusActs.detailMainVisible === true && domDetailActs.focusActs.detailMainText === '在主窗口查看 →' && domDetailActs.focusActs.labels.indexOf('项目目录') >= 0,
+            '详情子页底部动作区提供「项目目录」与「在主窗口查看 →」（项目详情入口），不重复造顶部按钮', JSON.stringify({ detail: domDetailActs.detail.open, acts: domDetailActs.focusActs }));
+          global.__pstQuicknoteLastOpened = null;
+          await qjs('document.getElementById("qn-detail-project-folder").click(); true');
+          await waitFor(() => global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'folder', '详情子页：项目目录', 3000).catch(() => {});
+          const pfHook = global.__pstQuicknoteLastOpened;
+          if (!pfHook || pfHook.type !== 'folder') {
+            const dbgPF = await qjs('(function(){ var b=document.getElementById("qn-detail-project-folder"); var t=document.getElementById("qn-toast"); return { hasApi: typeof window.qnApi.openProjectFolder, disabled: b && b.disabled, hidden: b && b.hidden, toast: t ? t.textContent : "", toastHidden: t ? t.hidden : null }; })()');
+            check(false, '详情子页「项目目录」调用 openProjectFolder 打开聚焦项目目录', JSON.stringify({ hook: pfHook, dbgPF }));
+          } else {
+            check(!!pfHook && pfHook.type === 'folder' && path.resolve(pfHook.path) === path.resolve(projA),
+              '详情子页「项目目录」调用 openProjectFolder 打开聚焦项目目录', JSON.stringify(pfHook));
+          }
+          // 项目详情快捷操作：主窗口先停全部项目页，再点详情子页「在主窗口查看 →」进入项目详情
           await mjs('(function(){ var n=document.querySelector(\'.navi[data-page="all"]\'); if(n) n.click(); return true; })()');
           await sleep(420);
           const beforeNavPage = await mjs('window.__pst.pageName()');
-          await qjs('document.getElementById("qn-act-project-detail").click(); true');
+          await qjs('document.getElementById("qn-detail-main").click(); true');
           let projectNavOk = false;
           try {
             await waitFor(async () => {
@@ -4458,12 +4531,12 @@ async function runRegression(ctx) {
               const dp = await mjs('window.__pst.detailPathValue()');
               projectNavOk = p === 'detail' && path.resolve(String(dp || '')) === path.resolve(projA);
               return projectNavOk;
-            }, '聚焦快捷操作项目详情导航', 6000);
+            }, '详情子页项目详情导航', 6000);
           } catch (e) {}
           await sleep(260);
           const stAfterNav = await qstate();
           check(projectNavOk && beforeNavPage === 'all' && stAfterNav.panelOpen === false && win.isVisible() === true,
-            '聚焦快捷操作「项目详情」复用 openRecent 导航主窗口到聚焦项目详情并收起面板', JSON.stringify({ beforeNavPage, projectNavOk, panelOpen: stAfterNav.panelOpen }));
+            '详情子页「在主窗口查看 →」复用 openRecent 导航主窗口到聚焦项目详情并收起面板', JSON.stringify({ beforeNavPage, projectNavOk, panelOpen: stAfterNav.panelOpen }));
           await ensurePanelOpen();
           await sleep(200);
         }
@@ -5258,17 +5331,17 @@ async function runRegression(ctx) {
                 JSON.stringify({ inState: gInState, first: gFirstLoaded, seq: gSeqLoaded, rows: gRows.map(r => ({ n: r.fileName, k: r.kind, th: r.hasThumb, ok: r.thumbLoaded, bad: r.thumbFailed })), stats: gThumbInfo1 }));
               check(!!gImgRow && gImgRow.hasThumb === true && gImgRow.thumbLoaded === true && gImgRow.thumbHasImg === true &&
                 /^data:image\/jpeg;base64,/.test(gImgRow.thumbImgSrc || '') && gImgRow.thumbImgLen > 100 &&
-                gImgRow.thumbW === 44 && gImgRow.thumbH === 26 && parseFloat(gImgRow.thumbRadius) >= 4 &&
+                gImgRow.thumbW === 56 && gImgRow.thumbH === 32 && parseFloat(gImgRow.thumbRadius) >= 4 &&
                 gImgRow.iconOpacity === '0' && gImgRow.iconType === 'type-image' && gImgRow.hasSvg === true,
-                'G 悬浮球缩略图：图片行显示 44×26 小缩略图（data:image/jpeg），底下彩色类型图标保留 DOM 但透明隐藏',
+                'G 悬浮球缩略图：图片行显示 56×32 小缩略图（data:image/jpeg），底下彩色类型图标保留 DOM 但透明隐藏',
                 JSON.stringify({ row: { w: gImgRow && gImgRow.thumbW, h: gImgRow && gImgRow.thumbH, radius: gImgRow && gImgRow.thumbRadius, loaded: gImgRow && gImgRow.thumbLoaded, imgLen: gImgRow && gImgRow.thumbImgLen, iconOpacity: gImgRow && gImgRow.iconOpacity, iconType: gImgRow && gImgRow.iconType } }));
               check(!!gSeqRow && gSeqRow.hasThumb === true && gSeqRow.thumbLoaded === true && gSeqRow.thumbHasImg === true &&
-                gSeqRow.thumbW === 44 && gSeqRow.thumbH === 26 && gSeqRow.iconOpacity === '0' && gSeqRow.iconType === 'type-sequence',
-                'G 悬浮球缩略图：序列行显示 44×26 小缩略图（首帧生成）',
+                gSeqRow.thumbW === 56 && gSeqRow.thumbH === 32 && gSeqRow.iconOpacity === '0' && gSeqRow.iconType === 'type-sequence',
+                'G 悬浮球缩略图：序列行显示 56×32 小缩略图（首帧生成）',
                 JSON.stringify({ seq: gSeqRow && { w: gSeqRow.thumbW, h: gSeqRow.thumbH, loaded: gSeqRow.thumbLoaded, openFirst: gSeqRow.openFirst, iconOpacity: gSeqRow.iconOpacity } }));
               check(!!gBadRow && gBadRow.hasThumb === true && gBadRow.thumbFailed === true && gBadRow.thumbHasImg === false && gBadRow.thumbLoaded === false &&
                 gBadRow.iconOpacity !== '0' && gBadRow.iconType === 'type-image' && gBadRow.hasSvg === true &&
-                gBadRow.thumbW === 44 && gBadRow.thumbH === 26,
+                gBadRow.thumbW === 56 && gBadRow.thumbH === 32,
                 'G 悬浮球缩略图：坏图失败时回退原彩色类型图标，无破图 img、无占位跳动',
                 JSON.stringify({ bad: gBadRow && { loaded: gBadRow.thumbLoaded, failed: gBadRow.thumbFailed, hasImg: gBadRow.thumbHasImg, w: gBadRow.thumbW, h: gBadRow.thumbH, iconOpacity: gBadRow.iconOpacity, iconType: gBadRow.iconType } }));
               const gDeltaReq = gThumbInfo1.requests - (gThumbBase && gThumbBase.requests || 0);
@@ -5280,8 +5353,8 @@ async function runRegression(ctx) {
                 JSON.stringify({ base: gThumbBase, now: gThumbInfo1, deltaReq: gDeltaReq, deltaOk: gDeltaOk, deltaFail: gDeltaFail }));
               const gApiPayload = { projectPath: projA, fullPath: gImg, relPath: '', kind: 'file', first: '', prefix: '' };
               const gApiRes = await qjs('window.qnApi.getOutputThumbnail(' + JSON.stringify(gApiPayload) + ')');
-              check(!!gApiRes && gApiRes.ok === true && gApiRes.cacheHit === true && gApiRes.width > 0 && gApiRes.height > 0 && gApiRes.width <= 240 && gApiRes.height <= 240,
-                'G 悬浮球缩略图 IPC：quicknote-preload 暴露 getOutputThumbnail，已加载图片命中缓存',
+              check(!!gApiRes && gApiRes.ok === true && gApiRes.cacheHit === true && gApiRes.width === 480 && gApiRes.height === 270,
+                'G 悬浮球缩略图 IPC：quicknote-preload 暴露 getOutputThumbnail，已加载图片命中缓存（长边 480 JPEG）',
                 JSON.stringify({ ok: gApiRes && gApiRes.ok, hit: gApiRes && gApiRes.cacheHit, w: gApiRes && gApiRes.width, h: gApiRes && gApiRes.height }));
               const gReqBefore = gThumbInfo1 ? gThumbInfo1.requests : 0;
               await switchTabReal('note');
@@ -5309,11 +5382,11 @@ async function runRegression(ctx) {
               const gErrInfo = await qjs('window.__qn.outputThumbInfo()');
               check(!!gErrRes && gErrRes.ok === true && gErrRes.hasImgAfter === false &&
                 !!gErrRow && gErrRow.thumbFailed === true && gErrRow.thumbLoaded === false && gErrRow.thumbHasImg === false &&
-                gErrRow.thumbW === 44 && gErrRow.thumbH === 26 && gErrRow.iconOpacity !== '0' && gErrRow.iconType === 'type-image' && gErrRow.hasSvg === true &&
+                gErrRow.thumbW === 56 && gErrRow.thumbH === 32 && gErrRow.iconOpacity !== '0' && gErrRow.iconType === 'type-image' && gErrRow.hasSvg === true &&
                 !!gErrInfo && gErrInfo.requests === (gErrBase && gErrBase.requests) &&
                 gErrInfo.memFail >= ((gErrBase && gErrBase.memFail) || 0) + 1 &&
-                gErrInfo.memMaxChars === 1024 * 1024 && gErrInfo.memChars <= gErrInfo.memMaxChars,
-                'G 悬浮球缩略图 P2：渲染层 img 解码失败（error）时移除破图并回退原彩色类型图标，内存缓存标记失败且不重复请求，内存缓存有字符上限',
+                gErrInfo.memMax === 400 && gErrInfo.memMaxChars === 4 * 1024 * 1024 && gErrInfo.memChars <= gErrInfo.memMaxChars,
+                'G 悬浮球缩略图 P2：渲染层 img 解码失败（error）时移除破图并回退原彩色类型图标，内存缓存标记失败且不重复请求，内存缓存上限 400 条/4MB',
                 JSON.stringify({ res: gErrRes, row: gErrRow && { w: gErrRow.thumbW, h: gErrRow.thumbH, failed: gErrRow.thumbFailed, hasImg: gErrRow.thumbHasImg, iconOpacity: gErrRow.iconOpacity, iconType: gErrRow.iconType }, before: gErrBase, after: gErrInfo }));
               const gErrReq = (gErrInfo && gErrInfo.requests) || 0;
               await switchTabReal('note');
@@ -5338,6 +5411,1070 @@ async function runRegression(ctx) {
             }
           }
         }
+
+      /* ================= RC44：悬浮球监控器化（未读徽标 / 产出条 / 精简 / 防闪跳）+ 缩略图规格 ================= */
+      {
+        const rc44OutRel = '06_EXPORT输出成片/03_FINAL最终交付/RC44动态';
+        const rc44Dir = path.join(projA, '06_EXPORT输出成片', '03_FINAL最终交付', 'RC44动态');
+        const rc44BaseProj = path.join(root, 'P205_20261224_RC44基线_基线项目');
+        const rc44LedgerPath = path.join(projA, '.project_ledger.ndjson');
+        const rc44LedgerBefore = fs.existsSync(rc44LedgerPath) ? fs.readFileSync(rc44LedgerPath, 'utf8') : null;
+        const swin = () => (typeof qn.getStripWindow === 'function' ? qn.getStripWindow() : null);
+        async function sjs(code) {
+          const sw = swin();
+          if (!sw || sw.isDestroyed()) throw new Error('产出条窗口不存在');
+          return await sw.webContents.executeJavaScript(code, true);
+        }
+        async function stripDom() {
+          return await sjs('(window.__qnStrip && typeof window.__qnStrip.dom === "function") ? window.__qnStrip.dom() : null');
+        }
+        async function waitStripDom(pred, label, timeout) {
+          let d = null;
+          await waitFor(async () => { d = await stripDom().catch(() => null); return !!(d && pred(d)); }, label, timeout || 7000);
+          // 等卡片进入动画（.16s 缩放淡入）结束再取最终几何，避免读到动画中间尺寸
+          await sleep(220);
+          return await stripDom();
+        }
+        async function waitStripMain(pred, label, timeout) {
+          let d = null;
+          await waitFor(() => { d = qn.getStripDebug(); return !!(d && pred(d)); }, label, timeout || 7000);
+          return d;
+        }
+        async function waitTransition(label) {
+          await waitFor(() => { const d = qn.getDebugState(); return !d.switching && !d.pendingBounds; }, label || '等待窗口切换完成', 5000);
+          await waitFor(async () => { const tr = await qjs('window.__qn.transition()'); return !!tr && tr.switching === false; }, (label || '切换') + '：渲染层结束切换', 4000);
+          await sleep(180);
+          return await qjs('window.__qn.transition()');
+        }
+        async function originInfo() {
+          const dbg = qn.getDebugState();
+          const wrap = await qjs('(function(){ var w=document.getElementById("qn-ball-wrap"); return w ? { left:w.offsetLeft, top:w.offsetTop, width:w.offsetWidth, height:w.offsetHeight } : null; })()');
+          const b = dbg.windowBounds;
+          const lp = dbg.layout || {};
+          return {
+            dbg, wrap, bounds: b, layout: lp,
+            screenX: b && wrap ? b.x + wrap.left : NaN,
+            screenY: b && wrap ? b.y + wrap.top : NaN,
+            anchorX: lp.ballPos ? lp.ballPos.x : NaN,
+            anchorY: lp.ballPos ? lp.ballPos.y : NaN
+          };
+        }
+        const boundsEq = (a, b) => !!(a && b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
+        const panelLocalEq = (a, b) => !!(a && b && a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height);
+        function auditPackagedRuntimeCoverage() {
+          const appRoot = path.resolve(__dirname);
+          let pkg = null;
+          try { pkg = JSON.parse(fs.readFileSync(path.join(appRoot, 'package.json'), 'utf8')); } catch (e) { pkg = null; }
+          const patterns = (pkg && pkg.build && Array.isArray(pkg.build.files)) ? pkg.build.files : [];
+          const posix = v => String(v || '').replace(/\\/g, '/').replace(/^\.\//, '');
+          const isCovered = rel => {
+            const norm = posix(rel);
+            return patterns.some(raw => {
+              const pat = posix(raw);
+              if (!pat) return false;
+              if (pat === norm) return true;
+              if (pat.endsWith('/**/*')) {
+                const base = pat.slice(0, -5);
+                return norm === base || norm.startsWith(base + '/');
+              }
+              return false;
+            });
+          };
+          const devOnly = rel => /^(regression-|shot-capture|update-e2e|update-source-e2e|update-states-capture|plugin-e2e|plugin-autosync-test)/.test(path.basename(rel));
+          const seen = [];
+          const missing = [];
+          const explicitRefs = [];
+          if (pkg) {
+            const queue = [posix(pkg.main || 'main.js')];
+            const seenSet = new Set();
+            while (queue.length) {
+              const rel = queue.shift();
+              if (!rel || seenSet.has(rel)) continue;
+              seenSet.add(rel);
+              if (devOnly(rel)) continue;
+              seen.push(rel);
+              if (!isCovered(rel)) missing.push(rel);
+              const abs = path.join(appRoot, rel);
+              let src = '';
+              try { src = fs.readFileSync(abs, 'utf8'); } catch (e) { continue; }
+              if (/\.(js|html)$/i.test(rel)) {
+                const reqRe = /require\(\s*['"'](\.\.?\/[^'"']+)['"']\s*\)/g;
+                let m;
+                while ((m = reqRe.exec(src))) {
+                  let target = m[1];
+                  if (!/\.(js|json)$/.test(target)) target += '.js';
+                  const resolved = posix(path.relative(appRoot, path.resolve(path.dirname(abs), target)));
+                  if (!resolved.startsWith('..') && !devOnly(resolved)) queue.push(resolved);
+                }
+                if (/\.js$/i.test(rel)) {
+                  const joinRe = /path\.join\(\s*__dirname\s*,\s*([^)]*)\)/g;
+                  while ((m = joinRe.exec(src))) {
+                    const args = m[1].trim();
+                    if (!args) continue;
+                    if (/[^,\s'"]/.test(args.replace(/['"][^'"]+['"]/g, ''))) continue;
+                    const parts = [];
+                    const litRe = /['"]([^'"]+)['"]/g;
+                    let lm;
+                    while ((lm = litRe.exec(args))) parts.push(lm[1]);
+                    if (!parts.length) continue;
+                    const full = path.resolve(appRoot, path.join.apply(path, parts));
+                    let st = null;
+                    try { st = fs.statSync(full); } catch (e) { st = null; }
+                    if (st && st.isFile()) {
+                      const rr = posix(path.relative(appRoot, full));
+                      explicitRefs.push(rr);
+                      seen.push(rr);
+                      if (!isCovered(rr)) missing.push(rr);
+                    }
+                  }
+                }
+              }
+            }
+          }
+          const walk = d => {
+            let ents = [];
+            try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { return; }
+            for (const ent of ents) {
+              const full = path.join(d, ent.name);
+              if (ent.isDirectory()) walk(full);
+              else {
+                const rr = posix(path.relative(appRoot, full));
+                seen.push(rr);
+                if (!isCovered(rr)) missing.push(rr);
+              }
+            }
+          };
+          walk(path.join(appRoot, 'renderer'));
+          const required = ['quicknote-strip-preload.js', 'quicknote-preload.js', 'quicknote-ball.js', 'renderer/quicknote-strip.html', 'renderer/quicknote-strip.js', 'renderer/quicknote-strip.css', 'renderer/quicknote.html', 'renderer/quicknote.js', 'renderer/index.html'];
+          const missingRequired = required.filter(r => !isCovered(r));
+          const uniqMissing = Array.from(new Set(missing)).sort();
+          return {
+            ok: !!pkg && patterns.length > 0 && uniqMissing.length === 0 && missingRequired.length === 0,
+            packagesFiles: patterns.length,
+            checked: Array.from(new Set(seen)).sort(),
+            missing: uniqMissing,
+            missingRequired: missingRequired,
+            explicitRefs: Array.from(new Set(explicitRefs)).sort()
+          };
+        }
+        function restoreRc44Ledger() {
+          try {
+            if (rc44LedgerBefore == null) { if (fs.existsSync(rc44LedgerPath)) fs.unlinkSync(rc44LedgerPath); }
+            else fs.writeFileSync(rc44LedgerPath, rc44LedgerBefore, 'utf8');
+          } catch (e) {}
+        }
+        try {
+          const p1BuildAudit = auditPackagedRuntimeCoverage();
+          check(p1BuildAudit.ok && p1BuildAudit.missing.length === 0 && p1BuildAudit.missingRequired.length === 0 &&
+            p1BuildAudit.checked.indexOf('quicknote-strip-preload.js') >= 0 && p1BuildAudit.checked.indexOf('quicknote-preload.js') >= 0 &&
+            p1BuildAudit.checked.indexOf('renderer/quicknote-strip.html') >= 0 && p1BuildAudit.checked.indexOf('renderer/quicknote-strip.js') >= 0 &&
+            p1BuildAudit.checked.indexOf('renderer/quicknote-strip.css') >= 0,
+            'P1 打包白名单：app/package.json build.files 覆盖运行期依赖与 renderer 资源（含 quicknote-strip-preload.js / quicknote-preload.js / renderer/quicknote-strip.*）',
+            JSON.stringify(p1BuildAudit));
+          /* ---- 1) 核心常量 / 产出条布局纯函数 / 切换防闪 CSS ---- */
+          check(core.STRIP_AUTO_HIDE_MS === 8000 && core.STRIP_VISUAL_W === 432 && core.STRIP_VISUAL_H === 64 &&
+            core.STRIP_SHADOW_PAD === 12 && core.STRIP_WINDOW_W === 456 && core.STRIP_WINDOW_H === 88 &&
+            core.STRIP_GAP === 8 && core.STRIP_EDGE_MARGIN === 8,
+            'RC44 核心常量：产出条可视 432×64 + 四边 12px 阴影留边 = 窗口 456×88，自动收起 8000ms',
+            JSON.stringify({ dur: core.STRIP_AUTO_HIDE_MS, vw: core.STRIP_VISUAL_W, vh: core.STRIP_VISUAL_H, pad: core.STRIP_SHADOW_PAD, ww: core.STRIP_WINDOW_W, wh: core.STRIP_WINDOW_H }));
+          const waMain = { x: 0, y: 0, width: 1920, height: 1040 };
+          const lAbove = core.computeStripLayout({ ballPos: { x: 800, y: 400 }, workAreas: [waMain], primaryWorkArea: waMain });
+          check(lAbove && lAbove.mode === 'strip' && lAbove.placement === 'above' && lAbove.overlapPanel === false &&
+            lAbove.card.w === 432 && lAbove.card.h === 64 && lAbove.card.x === 638 && lAbove.card.y === 352 &&
+            lAbove.window.x === 626 && lAbove.window.y === 340 && lAbove.window.width === 456 && lAbove.window.height === 88 &&
+            lAbove.local.left === 12 && lAbove.local.top === 12 && lAbove.local.width === 432 && lAbove.local.height === 64,
+            'A2 computeStripLayout：球上方居中放置（432×64，留边 12 → 窗口 456×88）', JSON.stringify(lAbove));
+          const lTop = core.computeStripLayout({ ballPos: { x: 800, y: 8 }, workAreas: [waMain], primaryWorkArea: waMain });
+          check(lTop && lTop.placement === 'below' && lTop.card.y === 100 && lTop.card.x === 638 && lTop.window.y === 88,
+            'A2 computeStripLayout：球贴近屏幕顶部上方放不下时自动显示在球下方', JSON.stringify({ placement: lTop && lTop.placement, card: lTop && lTop.card }));
+          const lLeft = core.computeStripLayout({ ballPos: { x: 0, y: 400 }, workAreas: [waMain], primaryWorkArea: waMain });
+          const lRight = core.computeStripLayout({ ballPos: { x: 1812, y: 400 }, workAreas: [waMain], primaryWorkArea: waMain });
+          check(lLeft.card.x === 8 && lLeft.card.y === 352 && lRight.card.x === 1480 && lRight.card.y === 352 &&
+            lLeft.card.x + lLeft.card.w <= waMain.width - 8 && lRight.card.x >= 8,
+            'A2 computeStripLayout：贴屏幕左/右边缘时水平居中仍夹在工作区内（不飞出屏幕）', JSON.stringify({ left: lLeft.card, right: lRight.card }));
+          const waNeg = { x: -1920, y: 0, width: 1920, height: 1040 };
+          const lMulti = core.computeStripLayout({ ballPos: { x: -1820, y: 500 }, workAreas: [waNeg, waMain], primaryWorkArea: waMain });
+          const waSmall = { x: 0, y: 0, width: 400, height: 300 };
+          const lSmall = core.computeStripLayout({ ballPos: { x: 100, y: 150 }, workAreas: [waSmall], primaryWorkArea: waSmall });
+          check(lMulti.workArea.x === -1920 && lMulti.card.x === -1912 && -1912 >= -1920 + 8 && -1912 + lMulti.card.w <= -1920 + 1920 - 8 && lMulti.placement === 'above' &&
+            lSmall.card.w === 384 && lSmall.card.h === 64 && lSmall.card.x === 8 && lSmall.card.y === 102 && lSmall.card.x + lSmall.card.w === 392 && lSmall.window.width === 408,
+            'A2 computeStripLayout：多显示器（副屏负坐标）/ 小工作区按所在屏幕夹取并自适应卡片宽度，不跨屏越界',
+            JSON.stringify({ multi: lMulti.card, multiWa: lMulti.workArea, small: lSmall.card, smallWin: lSmall.window }));
+          const prOverlap = { x: 900, y: 300, w: 360, h: 620 };
+          const lPanel = core.computeStripLayout({ ballPos: { x: 800, y: 400 }, workAreas: [waMain], primaryWorkArea: waMain, panelOpen: true, panelRect: prOverlap });
+          const lPanelCov = core.computeStripLayout({ ballPos: { x: 800, y: 400 }, workAreas: [waMain], primaryWorkArea: waMain, panelOpen: true, panelRect: { x: 700, y: 200, w: 600, h: 500 } });
+          const panelPlaceOk = (l, pr) => {
+            if (!l || !pr || l.overlapPanel !== false || l.overlapBall !== false) return false;
+            const noP = l.card.x + l.card.w <= pr.x || l.card.x >= pr.x + pr.w || l.card.y + l.card.h <= pr.y || l.card.y >= pr.y + pr.h;
+            const inside = l.card.x >= waMain.x + 8 && l.card.x + l.card.w <= waMain.x + waMain.width - 8 && l.card.y >= waMain.y + 8 && l.card.y + l.card.h <= waMain.y + waMain.height - 8;
+            return noP && inside && ['above', 'below', 'left-of-panel', 'right-of-panel', 'above-panel', 'below-panel'].indexOf(l.placement) >= 0;
+          };
+          check(lPanel.panelRect && lPanelCov.panelRect && panelPlaceOk(lPanel, prOverlap) && panelPlaceOk(lPanelCov, { x: 700, y: 200, w: 600, h: 500 }) &&
+            lPanel.placement !== 'above' && lPanel.placement !== 'below' && lPanelCov.placement !== 'above' && lPanelCov.placement !== 'below',
+            'A2 computeStripLayout：面板展开时若默认位置与面板重叠则自动换到不遮挡面板的位置（上/下方或左/右侧），同时不压住球且夹在工作区内',
+            JSON.stringify({ p1: lPanel.placement, card1: lPanel.card, ovB1: lPanel.overlapBall, p2: lPanelCov.placement, card2: lPanelCov.card, ovB2: lPanelCov.overlapBall }));
+          const cssProbe = await qjs('(function(){ var out={rules:[],keyframes:[],media:[]}; var walk=function(rules){ for(var i=0;i<rules.length;i++){ var r=rules[i]; if(r.selectorText){ out.rules.push({sel:String(r.selectorText), text:String(r.cssText||"")}); } if(r.type===7 && r.name){ out.keyframes.push(String(r.name)); } if(r.cssRules && r.cssRules.length && r.type!==1){ if(r.media && r.media.mediaText) out.media.push(String(r.media.mediaText)); walk(r.cssRules); } } }; for(var s=0;s<document.styleSheets.length;s++){ try{ walk(document.styleSheets[s].cssRules); }catch(e){} } return out; })()');
+          const rSwPanel = cssProbe.rules.find(r => r.sel.indexOf('.qn-root.is-switching') >= 0 && r.sel.indexOf('.qn-panel') >= 0);
+          const rSwDot = cssProbe.rules.find(r => r.sel.indexOf('.qn-root.is-switching') >= 0 && r.sel.indexOf('.qn-ball-dot') >= 0);
+          const rEntP = cssProbe.rules.find(r => r.sel.indexOf('.qn-panel.is-enter') >= 0);
+          const rEntB = cssProbe.rules.find(r => r.sel.indexOf('.qn-ball-wrap.is-enter') >= 0);
+          const rRed = cssProbe.rules.find(r => r.sel.indexOf('data-motion="reduced"') >= 0);
+          const swHasNoAnim = /animation\s*:[^;]*(none|0s)/.test(rSwPanel ? rSwPanel.text : '') && /transition\s*:[^;]*(none|0s)/.test(rSwPanel ? rSwPanel.text : '');
+          check(!!rSwPanel && /opacity\s*:\s*0/.test(rSwPanel.text) && !/visibility\s*:\s*hidden/.test(rSwPanel.text) && !/display\s*:\s*none/.test(rSwPanel.text) && swHasNoAnim &&
+            !!rSwDot && /visibility\s*:\s*hidden/.test(rSwDot.text) &&
+            !!rEntP && /animation\s*:[^;]*qn-panel-in/.test(rEntP.text) && !!rEntB && /animation\s*:[^;]*qn-ball-in/.test(rEntB.text) &&
+            cssProbe.keyframes.indexOf('qn-panel-in') >= 0 && cssProbe.keyframes.indexOf('qn-ball-in') >= 0 && cssProbe.keyframes.indexOf('qn-unread-pulse') >= 0 &&
+            cssProbe.media.some(m => /prefers-reduced-motion/.test(m)) && !!rRed && /animation\s*:[^;]*(none|0s)/.test(rRed.text) && /transition\s*:[^;]*(none|0s)/.test(rRed.text),
+            'A4 CSS：切换瞬间 .is-switching 只用 opacity:0 隐藏（保留 panel/textarea 可聚焦），带淡入/缩放关键帧；data-motion=reduced 与 prefers-reduced-motion 禁用过渡/动画',
+            JSON.stringify({ sw: !!rSwPanel && rSwPanel.text.slice(0, 180), dot: !!rSwDot && rSwDot.text.slice(0, 100), kf: cssProbe.keyframes, media: cssProbe.media, red: !!rRed && rRed.text.slice(0, 140) }));
+          await ensurePanelClosed();
+          await waitTransition('RC44 初始关闭面板');
+          const swComputed = await qjs('(function(){ var root=document.getElementById("qn-root"); var wrap=document.querySelector(".qn-ball-wrap"); root.classList.add("is-switching"); var cs=getComputedStyle(wrap); var out={ opacity:cs.opacity, visibility:cs.visibility, display:cs.display, animation:cs.animationName, transition:cs.transitionDuration }; root.classList.remove("is-switching"); return out; })()');
+          check(swComputed.opacity === '0' && swComputed.visibility === 'visible' && swComputed.display !== 'none' && swComputed.animation === 'none' && /^0s/.test(String(swComputed.transition || '')),
+            'A4 切换样式实测：.is-switching 时球画布元素 opacity=0、仍可交互（非 visibility:hidden/display:none）、无动画过渡',
+            JSON.stringify(swComputed));
+
+          /* ---- 2) 初始无未读/无产出条（取代常亮绿点） ---- */
+          const stInit44 = await qstate();
+          const unreadInit44 = await qjs('window.__qn.unread()');
+          const ballInit44 = await qjs('window.__qn.ball()');
+          const stripInit44 = qn.getStripDebug();
+          check(stInit44.recentOutputs && stInit44.recentOutputs.length === 0 && stInit44.unreadOutputs && stInit44.unreadOutputs.length === 0 &&
+            unreadInit44.count === 0 && unreadInit44.badgeHidden === true && unreadInit44.badgeText === '' && unreadInit44.badgeVisible === false &&
+            ballInit44.dotHidden === true && ballInit44.dotVisible === false && ballInit44.dotText === '' && ballInit44.title.indexOf('新产出未读') < 0 &&
+            stripInit44.visible === false && stripInit44.windowVisible === false && stripInit44.windowFocused === false && stripInit44.item === null && stripInit44.queueCount === 0 && (stripInit44.exists !== true || stripInit44.focusable === false),
+            'RC44 初始无新产出：无未读徽标（不再常亮绿点）、无残留未读、无显示的产出条（窗口若已预建也不可见/不可聚焦）',
+            JSON.stringify({ recent: stInit44.recentOutputs && stInit44.recentOutputs.length, unread: unreadInit44.count, strip: { visible: stripInit44.visible, exists: stripInit44.exists, winVisible: stripInit44.windowVisible, focusable: stripInit44.focusable, q: stripInit44.queueCount } }));
+
+          /* ---- 3) A4 开关面板 / 左右两侧：球屏幕原点稳定、bounds 与布局一致、rev 去重 ---- */
+          const waDisp = (qn.getDebugState().layout && qn.getDebugState().layout.workArea) || { x: 0, y: 0, width: 1920, height: 1040 };
+          const startPos = Object.assign({}, qn.getDebugState().ballPos);
+          const txLeft = Math.max(waDisp.x + 16, waDisp.x + 130);
+          const tyMid = Math.min(Math.max(startPos.y, waDisp.y + 16), waDisp.y + Math.max(16, waDisp.height - 108 - 16));
+          if (startPos.x !== txLeft || Math.abs(startPos.y - tyMid) > 20) await syntheticDrag(txLeft - startPos.x, tyMid - startPos.y);
+          await waitFor(() => { const p = qn.getDebugState().ballPos; return p && p.x === txLeft && p.y === tyMid; }, 'A4 移动球到左侧位置', 4000).catch(() => {});
+          const closedLeft = await originInfo();
+          const trClosedBefore = await qjs('window.__qn.transition()');
+          check(closedLeft.bounds && closedLeft.bounds.width === 108 && closedLeft.bounds.height === 108 &&
+            closedLeft.screenX === closedLeft.anchorX && closedLeft.screenY === closedLeft.anchorY && closedLeft.bounds.x === closedLeft.anchorX && closedLeft.bounds.y === closedLeft.anchorY &&
+            closedLeft.layout.mode === 'closed' && closedLeft.layout.ball.left === 0 && closedLeft.layout.ball.top === 0,
+            'A4 关闭态基准：108×108 球窗口，球画布原点 = layout.ballPos，球局部留边 24px', JSON.stringify({ b: closedLeft.bounds, wrap: closedLeft.wrap, anchor: [closedLeft.anchorX, closedLeft.anchorY] }));
+          await ensurePanelOpen();
+          const trLeftOpen = await waitTransition('A4 左侧打开面板');
+          const openLeft = await originInfo();
+          check(openLeft.dbg.panelOpen === true && openLeft.layout.mode === 'open' && openLeft.layout.side === 'right' &&
+            openLeft.screenX === openLeft.anchorX && openLeft.screenY === openLeft.anchorY &&
+            openLeft.screenX === closedLeft.screenX && openLeft.screenY === closedLeft.screenY &&
+            boundsEq(openLeft.bounds, openLeft.layout.window) && openLeft.bounds.width !== 108 &&
+            openLeft.dbg.switching === false && openLeft.dbg.pendingBounds === false && openLeft.dbg.syncFallbackCount === 0 &&
+            trLeftOpen.switching === false && trLeftOpen.panelHidden === false && trLeftOpen.panelOpacity === '1' && trLeftOpen.panelEnter === true &&
+            trLeftOpen.applyCount > trClosedBefore.applyCount && trLeftOpen.syncApplyCount > trClosedBefore.syncApplyCount &&
+            trLeftOpen.endTransitionCount > trClosedBefore.endTransitionCount && trLeftOpen.skipSameRevCount > trClosedBefore.skipSameRevCount &&
+            trLeftOpen.stateRev > trClosedBefore.stateRev,
+            'A4 打开面板（球在左侧→面板向右）：窗口先同步应用状态再改 bounds，球屏幕原点不变、bounds=layout.window，应用/结束切换/同 rev 去重计数递增且无回退',
+            JSON.stringify({ closed: { b: closedLeft.bounds, origin: [closedLeft.screenX, closedLeft.screenY] }, open: { win: openLeft.bounds, layoutWin: openLeft.layout.window, origin: [openLeft.screenX, openLeft.screenY], side: openLeft.layout.side }, tr: { apply: trLeftOpen.applyCount, sync: trLeftOpen.syncApplyCount, end: trLeftOpen.endTransitionCount, skip: trLeftOpen.skipSameRevCount, rev: trLeftOpen.stateRev } }));
+          const dedupeRes = await qjs('(function(){ var before=window.__qn.transition(); var st=window.__qn.getState(); var ok=window.__qnSyncApply(JSON.parse(JSON.stringify(st))); var mid=window.__qn.transition(); window.__qnEndTransition(); var after=window.__qn.transition(); return { ok:ok, before:before, mid:mid, after:after }; })()');
+          check(dedupeRes.ok === true && dedupeRes.mid.applyCount === dedupeRes.before.applyCount && dedupeRes.mid.skipSameRevCount === dedupeRes.before.skipSameRevCount + 1 &&
+            dedupeRes.mid.switching === true && dedupeRes.after.switching === false && dedupeRes.after.applyCount === dedupeRes.before.applyCount,
+            'A4 applyState 去重：同 rev + 同内容重复应用只 skipSameRevCount+1，不重复 apply/重绘；结束切换后 is-switching 清除',
+            JSON.stringify({ before: { apply: dedupeRes.before.applyCount, skip: dedupeRes.before.skipSameRevCount }, mid: { apply: dedupeRes.mid.applyCount, skip: dedupeRes.mid.skipSameRevCount, switching: dedupeRes.mid.switching }, after: { apply: dedupeRes.after.applyCount, switching: dedupeRes.after.switching } }));
+          await ensurePanelClosed();
+          const trLeftClosed = await waitTransition('A4 左侧关闭面板');
+          const closedLeft2 = await originInfo();
+          check(closedLeft2.dbg.panelOpen === false && boundsEq(closedLeft2.bounds, { x: tyMid >= 0 ? closedLeft2.anchorX : closedLeft2.bounds.x, y: closedLeft2.anchorY, width: 108, height: 108 }) &&
+            closedLeft2.bounds.width === 108 && closedLeft2.bounds.height === 108 && closedLeft2.bounds.x === closedLeft2.anchorX && closedLeft2.bounds.y === closedLeft2.anchorY &&
+            closedLeft2.screenX === closedLeft.screenX && closedLeft2.screenY === closedLeft.screenY &&
+            trLeftClosed.switching === false && trLeftClosed.panelHidden === true && trLeftClosed.stateRev > trLeftOpen.stateRev && trLeftClosed.endTransitionCount > trLeftOpen.endTransitionCount,
+            'A4 关闭面板：窗口缩回 108×108 且位置=球原点不变，无闪回残留状态（panelHidden/is-switching=false），rev 递增',
+            JSON.stringify({ b: closedLeft2.bounds, anchor: [closedLeft2.anchorX, closedLeft2.anchorY], origin: [closedLeft2.screenX, closedLeft2.screenY], tr: { hidden: trLeftClosed.panelHidden, switching: trLeftClosed.switching, rev: trLeftClosed.stateRev } }));
+          const curAfterLeft = qn.getDebugState().ballPos;
+          const txRight = waDisp.x + waDisp.width - 108 - 130;
+          const tyRight = Math.min(Math.max(curAfterLeft.y, waDisp.y + 120), waDisp.y + waDisp.height - 108 - 120);
+          await syntheticDrag(txRight - curAfterLeft.x, tyRight - curAfterLeft.y);
+          await waitFor(() => { const p = qn.getDebugState().ballPos; return p && p.x === txRight && p.y === tyRight; }, 'A4 移动球到右侧位置', 4000).catch(() => {});
+          const closedRight = await originInfo();
+          await ensurePanelOpen();
+          await waitTransition('A4 右侧打开面板');
+          const openRight = await originInfo();
+          const trRightOpen = await qjs('window.__qn.transition()');
+          check(openRight.dbg.panelOpen === true && openRight.layout.side === 'left' &&
+            openRight.screenX === openRight.anchorX && openRight.screenY === openRight.anchorY &&
+            openRight.screenX === closedRight.screenX && openRight.screenY === closedRight.screenY &&
+            boundsEq(openRight.bounds, openRight.layout.window) && openRight.dbg.syncFallbackCount === 0 && trRightOpen.switching === false &&
+            trRightOpen.skipSameRevCount > trLeftClosed.skipSameRevCount,
+            'A4 球在右侧→面板向左：打开/展开后球屏幕原点仍不变，窗口并集 bounds 与布局一致，无同步回退',
+            JSON.stringify({ side: openRight.layout.side, origin: [openRight.screenX, openRight.screenY], anchor: [openRight.anchorX, openRight.anchorY], closedOrigin: [closedRight.screenX, closedRight.screenY], win: openRight.bounds, layoutWin: openRight.layout.window, fallback: openRight.dbg.syncFallbackCount, tr: { switching: trRightOpen.switching, skip: trRightOpen.skipSameRevCount, prevSkip: trLeftClosed.skipSameRevCount } }));
+          await ensurePanelClosed();
+          await waitTransition('A4 右侧关闭面板');
+          const closedRight2 = await originInfo();
+          check(closedRight2.bounds.width === 108 && closedRight2.bounds.height === 108 && closedRight2.bounds.x === closedRight.anchorX && closedRight2.bounds.y === closedRight.anchorY &&
+            closedRight2.screenX === closedRight.screenX && closedRight2.screenY === closedRight.screenY && closedRight2.dbg.panelOpen === false,
+            'A4 右侧关闭面板：窗口位置/球屏幕原点保持不变（无 392px 级跳动）',
+            JSON.stringify({ b: closedRight2.bounds, origin: [closedRight2.screenX, closedRight2.screenY] }));
+          const curR = qn.getDebugState().ballPos;
+          if (curR.x !== startPos.x || curR.y !== startPos.y) {
+            await syntheticDrag(startPos.x - curR.x, startPos.y - curR.y);
+            await waitFor(() => { const p = qn.getDebugState().ballPos; return p && p.x === startPos.x && p.y === startPos.y; }, 'A4 恢复球初始位置', 4000).catch(() => {});
+          }
+
+          /* ---- 4) A1/A2 真实 watcher 批量新产出：未读徽标 9+ / 脉冲 / 产出条队列 / 悬停暂停 8s / 打开清除 ---- */
+          const extras = [];
+          for (let ei = 4; ei <= 9; ei++) extras.push(path.join(rc44Dir, 'RC44_batch_0' + ei + '_extra.png'));
+          const extrasNames = extras.map(p => path.basename(p));
+          const img0 = path.join(rc44Dir, 'RC44_batch_00_img.png');
+          const audio0 = path.join(rc44Dir, 'RC44_batch_01_audio.wav');
+          const bad0 = path.join(rc44Dir, 'RC44_batch_02_bad.png');
+          const seqDir = path.join(rc44Dir, 'RC44seq');
+          const seqFirst = path.join(seqDir, 'RC44seq_0001.png');
+          const seqSecond = path.join(seqDir, 'RC44seq_0002.png');
+          const expectedNames = ['RC44_batch_00_img.png', 'RC44_batch_01_audio.wav', 'RC44_batch_02_bad.png', 'RC44seq_<帧号>'].concat(extrasNames);
+          const rc44Base = Math.floor(Date.now() / 1000) * 1000 - 60000;
+          fs.rmSync(rc44Dir, { recursive: true, force: true });
+          fs.mkdirSync(seqDir, { recursive: true });
+          writeTestPng(img0, 480, 270, [210, 70, 60]);
+          fs.writeFileSync(audio0, Buffer.alloc(4096, 7));
+          fs.writeFileSync(bad0, Buffer.from('not a png for rc44 strip'));
+          writeTestPng(seqFirst, 320, 180, [50, 170, 90]);
+          writeTestPng(seqSecond, 320, 180, [170, 140, 50]);
+          writeTestPng(extras[0], 200, 120, [80, 150, 220]);
+          for (let xi = 1; xi < extras.length; xi++) writeTestPng(extras[xi], 200, 120, [90 + xi * 10, 140, 200 - xi * 8]);
+          const setM = (f, ms) => { const d = new Date(ms); fs.utimesSync(f, d, d); };
+          setM(img0, rc44Base);
+          setM(audio0, rc44Base - 1000);
+          setM(bad0, rc44Base - 2000);
+          setM(seqFirst, rc44Base - 3000);
+          setM(seqSecond, rc44Base - 3000);
+          for (let ei = 0; ei < extras.length; ei++) setM(extras[ei], rc44Base - (4 + ei) * 1000);
+          const srcAe = { kind: 'AE', relPath: A_MAIN_REL, contentName: '主合成', version: 'V05' };
+          const srcC4d = { kind: 'C4D', relPath: A_C4D_REL, contentName: '产品镜头', version: 'V03' };
+          const rc44Events = [
+            { v: 1, id: 'rc44-batch-img00', at: rc44Base, type: 'output', host: 'desktop', action: 'manual', state: 'confirmed', namingMode: 'standard', source: srcAe,
+              produced: { kind: 'file', relPath: rc44OutRel + '/RC44_batch_00_img.png', ext: 'png', size: fs.statSync(img0).size, mtimeMs: rc44Base }, status: '', note: '', linkedBy: 'manual' },
+            { v: 1, id: 'rc44-batch-audio01', at: rc44Base - 1000, type: 'output', host: 'desktop', action: 'manual', state: 'confirmed', namingMode: 'standard', source: null,
+              produced: { kind: 'file', relPath: rc44OutRel + '/RC44_batch_01_audio.wav', ext: 'wav', size: 4096, mtimeMs: rc44Base - 1000 }, status: '', note: '', linkedBy: 'manual' },
+            { v: 1, id: 'rc44-batch-seq03', at: rc44Base - 3000, type: 'output', host: 'ae', action: 'ae_render', state: 'confirmed', namingMode: 'standard', source: srcAe,
+              produced: { kind: 'sequence', dir: rc44OutRel + '/RC44seq', prefix: 'RC44seq_', frameCount: 2, first: 'RC44seq_0001.png', last: 'RC44seq_0002.png', ext: 'png', size: fs.statSync(seqFirst).size + fs.statSync(seqSecond).size, mtimeMs: rc44Base - 3000 }, status: '', note: '', linkedBy: 'manual' }
+          ];
+          const ledgerWrite = (evs, mode) => {
+            if (mode === 'append') fs.appendFileSync(rc44LedgerPath, evs.map(e => JSON.stringify(e)).join('\n') + '\n', 'utf8');
+            else fs.writeFileSync(rc44LedgerPath, (rc44LedgerBefore || '') + evs.map(e => JSON.stringify(e)).join('\n') + '\n', 'utf8');
+          };
+          ledgerWrite(rc44Events, 'write');
+          const batchPred = s => !!(s && s.unreadOutputs && s.unreadOutputs.length === 10 && s.newOutputs && s.newOutputs.length === 10 &&
+            s.recentOutputs && s.recentOutputs.length === 10);
+          let rc44WatcherOk = false;
+          try {
+            await waitFor(async () => batchPred(await qstate()), 'RC44 watcher 自动刷新批量新产出', 3500);
+            rc44WatcherOk = true;
+          } catch (e) { rc44WatcherOk = false; }
+          const pulseAt = Date.now();
+          if (!rc44WatcherOk) qn.refresh(true);
+          const stBatch = await waitQState(batchPred, 'RC44 批量新产出入库', 6000);
+          const unreadImmediate = await qjs('window.__qn.unread()');
+          const ballImmediate = await qjs('window.__qn.ball()');
+          const projStateNow = await qjs('(function(){ var el=document.getElementById("qn-proj-state"); return el ? { exists:true, cls:String(el.className||""), title:el.getAttribute("title")||"" } : { exists:false }; })()');
+          const batchOrder = JSON.stringify(expectedNames);
+          check(rc44WatcherOk === true, 'A1/A2 主进程 watcher：写入 .project_ledger.ndjson 后自动 refresh 识别新产出并推送（无需手动刷新）', JSON.stringify({ watcherOk: rc44WatcherOk }));
+          check(JSON.stringify((stBatch.newOutputs || []).map(r => r.fileName)) === batchOrder && JSON.stringify((stBatch.recentOutputs || []).map(r => r.fileName)) === batchOrder &&
+            stBatch.newOutputs[1].typeKey === 'audio' && stBatch.newOutputs[3].kind === 'sequence' && stBatch.newOutputs[3].first === 'RC44seq_0001.png' &&
+            String(stBatch.newOutputs[0].sourceLabel || '').indexOf('主合成') >= 0,
+            'A1/A2 批量 10 条新产出（图片/音频/坏图/序列/6 张图片）按时间倒序进入 newOutputs 队列与最近产出列表；序列带首帧、图片带关联来源',
+            JSON.stringify({ newNames: (stBatch.newOutputs || []).map(r => r.fileName), recent: (stBatch.recentOutputs || []).map(r => r.fileName), src0: stBatch.newOutputs && stBatch.newOutputs[0] && stBatch.newOutputs[0].sourceLabel, seq: stBatch.newOutputs[3] && { kind: stBatch.newOutputs[3].kind, first: stBatch.newOutputs[3].first } }));
+          check(unreadImmediate.count === 10 && unreadImmediate.badgeVisible === true &&
+            unreadImmediate.badgeText === '9+' && unreadImmediate.badgeCount === 10 && unreadImmediate.badgePulse === true && unreadImmediate.badgeAnimation === 'qn-unread-pulse' &&
+            ballImmediate.dotHidden === false && ballImmediate.dotCount === 10 && ballImmediate.dotText === '9+' && ballImmediate.dotPulse === true && ballImmediate.dotAnimation === 'qn-unread-pulse' &&
+            unreadImmediate.title.indexOf('10 条新产出未读') >= 0 && unreadImmediate.ariaLabel.indexOf('10 条新产出未读') >= 0 &&
+            projStateNow.exists === true && projStateNow.cls.indexOf('is-ok') >= 0 && projStateNow.title.indexOf('当前激活') >= 0,
+            'A1 多条新产出聚合未读：徽标显示 9+（data-count 10）并轻脉冲，球 tooltip/aria 带「10 条新产出未读」；在线/聚焦状态仍在面板工程栏 #qn-proj-state',
+            JSON.stringify({ unread: { count: unreadImmediate.count, text: unreadImmediate.badgeText, countAttr: unreadImmediate.badgeCount, pulse: unreadImmediate.badgePulse, anim: unreadImmediate.badgeAnimation }, ball: { text: ballImmediate.dotText, pulse: ballImmediate.dotPulse }, proj: projStateNow }));
+          const stripMain0 = await waitStripMain(d => d.visible && d.loaded && d.ready && d.windowVisible && d.item && d.item.fileName === expectedNames[0], 'A2 产出条窗口显示首项', 8000);
+          const dom0 = await waitStripDom(d => d.visible && !d.rootHidden && d.item && d.item.fileName === expectedNames[0] && d.thumbLoaded && d.hasThumbImg && d.thumbImgSrcLen > 100, 'A2 产出条首项缩略图加载', 10000);
+          const elapsedPulse = Date.now() - pulseAt;
+          if (elapsedPulse < 1450) await sleep(1450 - elapsedPulse);
+          const unreadAfterPulse = await qjs('window.__qn.unread()');
+          check(unreadAfterPulse.badgePulse === false && unreadAfterPulse.badgeAnimation === 'none' && unreadAfterPulse.badgeVisible === true && unreadAfterPulse.badgeText === '9+' && unreadAfterPulse.count === 10,
+            'A1 未读徽标轻脉冲 1–2 次后自动结束（is-pulse 移除、保留 9+ 徽标）',
+            JSON.stringify({ pulse: unreadAfterPulse.badgePulse, anim: unreadAfterPulse.badgeAnimation, text: unreadAfterPulse.badgeText }));
+          const l0 = stripMain0.layout;
+          const b0 = stripMain0.windowBounds;
+          const waS = l0 && l0.workArea;
+          const bp0 = l0 && l0.ballPos;
+          let geoOk = false;
+          if (l0 && waS && bp0 && l0.card && b0) {
+            const expX = Math.min(Math.max(Math.round(bp0.x + 24 + 30 - 216), waS.x + 8), Math.max(waS.x + 8, waS.x + waS.width - 432 - 8));
+            const aboveY = bp0.y + 24 - 8 - 64;
+            const expPlace = aboveY >= waS.y + 8 ? 'above' : 'below';
+            const rawY = expPlace === 'above' ? aboveY : (bp0.y + 24 + 60 + 8);
+            const expY = Math.min(Math.max(rawY, waS.y + 8), Math.max(waS.y + 8, waS.y + waS.height - 64 - 8));
+            geoOk = l0.card.w === 432 && l0.card.h === 64 && l0.card.x === expX && l0.card.y === expY && l0.placement === expPlace &&
+              l0.card.x >= waS.x + 8 && l0.card.x + l0.card.w <= waS.x + waS.width - 8 &&
+              l0.card.y >= waS.y + 8 && l0.card.y + l0.card.h <= waS.y + waS.height - 8 &&
+              l0.window.x === l0.card.x - 12 && l0.window.y === l0.card.y - 12 && l0.window.width === 456 && l0.window.height === 88 &&
+              b0.x === l0.window.x && b0.y === l0.window.y && b0.width === 456 && b0.height === 88;
+          }
+          check(geoOk && stripMain0.placement === l0.placement && stripMain0.durationMs === 8000 && stripMain0.timerActive === true &&
+            stripMain0.queueCount === 9 && stripMain0.queue.length === 9 && stripMain0.queue[0].fileName === expectedNames[1] &&
+            stripMain0.item.fileName === expectedNames[0],
+            'A2 产出条布局/计时：球正上方（贴顶自动落下）水平居中、夹在工作区，432×64 卡片 + 12px 留边 → 窗口 456×88 与 bounds 一致；8s 自动收起计时启动，队列 9 条',
+            JSON.stringify({ card: l0 && l0.card, win: l0 && l0.window, bounds: b0, place: stripMain0.placement, timer: stripMain0.timerActive, dur: stripMain0.durationMs, q: stripMain0.queueCount }));
+          const swWin = swin();
+          check(!!swWin && !swWin.isDestroyed() && swWin.isVisible() === true && swWin.isFocusable() === false && swWin.isAlwaysOnTop() === true && swWin.isResizable() === false &&
+            stripMain0.focusable === false && stripMain0.windowFocused === false && stripMain0.visible === true && stripMain0.windowVisible === true && stripMain0.loaded === true && stripMain0.ready === true,
+            'A2 产出条独立窗口：focusable:false / showInactive 不抢焦点、始终置顶、不可缩放，当前可见',
+            JSON.stringify({ visible: swWin && swWin.isVisible(), focusable: swWin && swWin.isFocusable && swWin.isFocusable(), onTop: swWin && swWin.isAlwaysOnTop && swWin.isAlwaysOnTop(), resizable: swWin && swWin.isResizable && swWin.isResizable(), dbgFocusable: stripMain0.focusable, winFocused: stripMain0.windowFocused }));
+          const srcLabel0 = String(stBatch.newOutputs[0].sourceLabel || '');
+          check(dom0.visible === true && dom0.rootHidden === false && dom0.item && dom0.item.fileName === expectedNames[0] && dom0.name === expectedNames[0] && dom0.type === '图片' &&
+            dom0.actions.join('|') === '打开文件|打开文件夹|×' && dom0.hasViewProject === false &&
+            dom0.openText === '打开文件' && dom0.folderText === '打开文件夹' && dom0.closeText === '×' &&
+            dom0.closeAria.indexOf('收起') >= 0 && dom0.closeTitle.indexOf('未读') >= 0 &&
+            dom0.cardRect.width === 432 && dom0.cardRect.height === 64 && dom0.thumbRect.width === 64 && dom0.thumbRect.height === 36 &&
+            dom0.thumbLoaded === true && dom0.hasThumbImg === true && dom0.thumbImgSrcLen > 100 && /is-loaded/.test(dom0.thumbTypeClass) && /type-image/.test(dom0.thumbTypeClass) &&
+            dom0.source.length > 0 && (srcLabel0 ? dom0.source.indexOf(srcLabel0) >= 0 : true) &&
+            dom0.viewport.width === 456 && dom0.viewport.height === 88,
+            'A2 产出条内容：64×36 缩略图（复用缩略图 IPC/缓存）+ 文件名 + 来源 + 打开文件 / 打开文件夹 / ×（aria 提示未读保留），无「查看工程」，视口 456×88',
+            JSON.stringify({ name: dom0.name, type: dom0.type, actions: dom0.actions, thumb: dom0.thumbRect, card: dom0.cardRect, rootHidden: dom0.rootHidden, loaded: dom0.thumbLoaded, cls: dom0.thumbTypeClass, src: dom0.source, srcLabel0, viewport: dom0.viewport, openText: dom0.openText, folderText: dom0.folderText, closeText: dom0.closeText, closeAria: dom0.closeAria, closeTitle: dom0.closeTitle, hasViewProject: dom0.hasViewProject, item: dom0.item }));
+          const shownBefore = stripMain0.shownCount;
+          const unreadBeforeRefresh = unreadAfterPulse.count ? unreadAfterPulse : unreadImmediate;
+          const touchD = new Date();
+          fs.utimesSync(img0, touchD, touchD);
+          qn.refresh(true);
+          await waitQState(s => s.recentOutputs && s.recentOutputs.some(r => r.fileName === expectedNames[0] && r.mtimeMs > rc44Base), 'A1 重复快照 mtime 更新', 5000);
+          await sleep(140);
+          const stRep = await qstate();
+          const stripRep = qn.getStripDebug();
+          const unreadRep = await qjs('window.__qn.unread()');
+          check(stRep.unreadOutputs.length === 10 && stRep.newOutputs.length === 0 && stRep.recentOutputs.length === 10 &&
+            stripRep.visible === true && stripRep.item && stripRep.item.fileName === expectedNames[0] && stripRep.queueCount === 9 && stripRep.shownCount === shownBefore &&
+            unreadRep.count === 10 && unreadRep.badgeText === '9+' && unreadRep.badgePulse === false && unreadRep.badgeAnimation === 'none' &&
+            unreadRep.ids.join('|') === unreadBeforeRefresh.ids.join('|'),
+            'A1/A2 重复快照（同一产出 mtime 变化 / refresh）：不重复记为新增、不重复弹产出条、不重新脉冲未读，未读 ID 集合顺序稳定',
+            JSON.stringify({ unread: stRep.unreadOutputs.length, newOut: stRep.newOutputs.length, item: stripRep.item && stripRep.item.fileName, q: stripRep.queueCount, shown: [shownBefore, stripRep.shownCount], pulse: unreadRep.badgePulse }));
+          qn.refresh(true);
+          await sleep(140);
+          const stripRep2 = qn.getStripDebug();
+          const unreadRep2 = await qjs('window.__qn.unread()');
+          check(stripRep2.shownCount === shownBefore && stripRep2.queueCount === 9 && stripRep2.item && stripRep2.item.fileName === expectedNames[0] &&
+            unreadRep2.count === 10 && unreadRep2.badgePulse === false,
+            'A1/A2 无变化重复刷新：同一产出只提醒一次（不重复入队、不重复脉冲）',
+            JSON.stringify({ shown: stripRep2.shownCount, q: stripRep2.queueCount, count: unreadRep2.count }));
+
+          /* × 收起：只隐藏当前项、不清未读、队列顺序前进 */
+          await sjs('document.getElementById("qn-strip-close").click(); true');
+          const stripAudio = await waitStripMain(d => d.visible && d.closeCount >= stripMain0.closeCount + 1 && d.item && d.item.fileName === expectedNames[1], 'A2 × 收起首项切到音频项', 5000);
+          const domAudio = await waitStripDom(d => d.visible && d.item && d.item.fileName === expectedNames[1] && d.type === '音频', 'A2 音频项渲染', 5000);
+          await sleep(100);
+          const unreadAudio = await qjs('window.__qn.unread()');
+          const lastOpenedAudio = global.__pstQuicknoteLastOpened;
+          check(stripAudio.queueCount === 8 && stripAudio.lastDismissReason === 'close' && stripAudio.visible === true && stripAudio.windowVisible === true &&
+            unreadAudio.count === 10 && unreadAudio.badgeText === '9+' && unreadAudio.badgeVisible === true && lastOpenedAudio == null,
+            'A2 × 只收起当前项/顺序切下一条，不打开文件、不清未读（仍 10 条 / 9+）',
+            JSON.stringify({ q: stripAudio.queueCount, reason: stripAudio.lastDismissReason, unread: unreadAudio.count, opened: lastOpenedAudio }));
+          check(domAudio.thumbRequested === false && domAudio.hasThumbImg === false && domAudio.thumbLoaded === false && domAudio.thumbFailed === false &&
+            domAudio.hasIcon === true && domAudio.iconVisible === true && /type-audio/.test(domAudio.thumbTypeClass) && !/is-loaded/.test(domAudio.thumbTypeClass) &&
+            domAudio.actions.join('|') === '打开文件|打开文件夹|×' && domAudio.hasViewProject === false && domAudio.thumbRect.width === 64 && domAudio.thumbRect.height === 36,
+            'A2 音频产出不请求缩略图：回退彩色音频类型图标（64×36 盒子），无破图、无「查看工程」',
+            JSON.stringify({ req: domAudio.thumbRequested, icon: domAudio.hasIcon, visible: domAudio.iconVisible, cls: domAudio.thumbTypeClass, thumb: domAudio.thumbRect }));
+          /* × 坏图 → 失败回退类型图标 */
+          await sjs('document.getElementById("qn-strip-close").click(); true');
+          const stripBad = await waitStripMain(d => d.visible && d.item && d.item.fileName === expectedNames[2] && d.closeCount >= stripMain0.closeCount + 2, 'A2 × 收起音频切到坏图项', 5000);
+          const domBad = await waitStripDom(d => d.item && d.item.fileName === expectedNames[2] && d.thumbFailed === true && d.thumbLoaded === false && d.hasThumbImg === false, 'A2 坏图缩略图失败回退', 9000);
+          const unreadBad = await qjs('window.__qn.unread()');
+          check(stripBad.queueCount === 7 && domBad.thumbRequested === true && domBad.thumbFailed === true && domBad.hasThumbImg === false && domBad.thumbLoaded === false &&
+            domBad.hasIcon === true && domBad.iconVisible === true && /is-failed/.test(domBad.thumbTypeClass) && /type-image/.test(domBad.thumbTypeClass) &&
+            domBad.thumbRect.width === 64 && domBad.thumbRect.height === 36 && unreadBad.count === 10 && unreadBad.badgeText === '9+',
+            'A2 坏图产出：缩略图失败时移除破图并回退彩色图片类型图标，× 收起不改变未读（仍 10 / 9+）',
+            JSON.stringify({ q: stripBad.queueCount, req: domBad.thumbRequested, failed: domBad.thumbFailed, hasImg: domBad.hasThumbImg, icon: domBad.iconVisible, cls: domBad.thumbTypeClass, unread: unreadBad.badgeText }));
+          /* × 坏图 → 序列项（首帧缩略图） */
+          await sjs('document.getElementById("qn-strip-close").click(); true');
+          const stripSeq = await waitStripMain(d => d.visible && d.item && d.item.fileName === expectedNames[3] && d.closeCount >= stripMain0.closeCount + 3, 'A2 × 收起坏图切到序列项', 5000);
+          const domSeq = await waitStripDom(d => d.item && d.item.fileName === expectedNames[3] && d.thumbLoaded === true && d.hasThumbImg === true && d.thumbImgSrcLen > 100, 'A2 序列首帧缩略图加载', 10000);
+          const stripSeqState = await sjs('(function(){ var st=window.__qnStrip.getState(); return st && st.item ? { kind: st.item.kind, first: st.item.first, prefix: st.item.prefix, typeKey: st.item.typeKey } : null; })()');
+          check(stripSeq.queueCount === 6 && stripSeq.item.kind === 'sequence' && !!stripSeqState && stripSeqState.kind === 'sequence' && stripSeqState.first === 'RC44seq_0001.png' && stripSeqState.prefix === 'RC44seq_' &&
+            domSeq.type === '序列' && domSeq.thumbLoaded === true && domSeq.hasThumbImg === true && /is-loaded/.test(domSeq.thumbTypeClass) && /type-sequence/.test(domSeq.thumbTypeClass) &&
+            domSeq.name === expectedNames[3],
+            'A2 序列产出：类型「序列」，缩略图复用缩略图 IPC/缓存按首帧 RC44seq_0001.png 生成并加载',
+            JSON.stringify({ q: stripSeq.queueCount, state: stripSeqState, type: domSeq.type, name: domSeq.name, cls: domSeq.thumbTypeClass }));
+          /* 序列打开文件：保持首帧行为，清该条未读 */
+          global.__pstQuicknoteLastOpened = null;
+          await sjs('document.getElementById("qn-strip-open").click(); true');
+          let openedSeq = null;
+          try { openedSeq = await waitFor(() => { const v = global.__pstQuicknoteLastOpened; return v && v.type === 'output' ? v : null; }, 'A2 产出条打开序列文件', 4000); } catch (e) { openedSeq = null; }
+          const stripAfterSeq = await waitStripMain(d => d.visible && d.item && d.item.fileName === expectedNames[4] && d.queueCount === 5, 'A2 序列打开后清除并切到下一条', 6000);
+          const domExtra4 = await waitStripDom(d => d.item && d.item.fileName === expectedNames[4] && d.thumbLoaded === true, 'A2 extra04 缩略图加载', 9000);
+          const unreadAfterSeq = await qjs('window.__qn.unread()');
+          check(!!openedSeq && path.resolve(openedSeq.path) === path.resolve(seqFirst) && path.resolve(openedSeq.fullPath) === path.resolve(seqDir) && openedSeq.kind === 'sequence' && path.resolve(openedSeq.projectPath) === path.resolve(projA) &&
+            stripAfterSeq.openCount === stripMain0.openCount + 1 && stripAfterSeq.openFolderCount === stripMain0.openFolderCount && stripAfterSeq.lastOpenResult && stripAfterSeq.lastOpenResult.ok === true && stripAfterSeq.lastOpenResult.action === 'file' &&
+            unreadAfterSeq.count === 9 && unreadAfterSeq.badgeText === '9' && unreadAfterSeq.badgeCount === 9 && unreadAfterSeq.badgeVisible === true && unreadAfterSeq.badgePulse === false &&
+            domExtra4.type === '图片' && domExtra4.thumbLoaded === true,
+            'A2 产出条「打开文件」：序列保持现有行为打开首帧，成功后只清该条未读（10→9，徽标 9），队列前进到下一条',
+            JSON.stringify({ opened: openedSeq && { path: openedSeq.path, full: openedSeq.fullPath, kind: openedSeq.kind }, q: stripAfterSeq.queueCount, open: stripAfterSeq.openCount, unread: { count: unreadAfterSeq.count, text: unreadAfterSeq.badgeText } }));
+          /* 图片打开文件 */
+          global.__pstQuicknoteLastOpened = null;
+          await sjs('document.getElementById("qn-strip-open").click(); true');
+          let opened4 = null;
+          try { opened4 = await waitFor(() => { const v = global.__pstQuicknoteLastOpened; return v && v.type === 'output' ? v : null; }, 'A2 extra04 打开文件', 4000); } catch (e) { opened4 = null; }
+          const stripAfter4 = await waitStripMain(d => d.visible && d.item && d.item.fileName === expectedNames[5] && d.queueCount === 4, 'A2 extra04 打开后清未读前进', 6000);
+          const unreadAfter4 = await qjs('window.__qn.unread()');
+          check(!!opened4 && path.resolve(opened4.path) === path.resolve(extras[0]) && stripAfter4.openCount === stripMain0.openCount + 2 &&
+            unreadAfter4.count === 8 && unreadAfter4.badgeText === '8' && unreadAfter4.badgeCount === 8,
+            'A2 产出条「打开文件」：图片产出打开原文件并只清该条未读（9→8，徽标 8），剩余 4 条排队',
+            JSON.stringify({ opened: opened4 && opened4.path, open: stripAfter4.openCount, unread: unreadAfter4.badgeText, q: stripAfter4.queueCount }));
+          /* 图片打开文件夹 */
+          const domExtra5 = await waitStripDom(d => d.item && d.item.fileName === expectedNames[5] && d.thumbLoaded === true, 'A2 extra05 缩略图加载', 9000);
+          global.__pstQuicknoteLastOpened = null;
+          await sjs('document.getElementById("qn-strip-folder").click(); true');
+          let openedFolder5 = null;
+          try { openedFolder5 = await waitFor(() => { const v = global.__pstQuicknoteLastOpened; return v && v.type === 'outputFolder' ? v : null; }, 'A2 extra05 打开文件夹', 4000); } catch (e) { openedFolder5 = null; }
+          const stripAfter5 = await waitStripMain(d => d.visible && d.item && d.item.fileName === expectedNames[6] && d.queueCount === 3, 'A2 extra05 打开文件夹后清未读前进', 6000);
+          const unreadAfter5 = await qjs('window.__qn.unread()');
+          check(!!openedFolder5 && path.resolve(openedFolder5.path) === path.resolve(rc44Dir) && path.resolve(openedFolder5.fullPath) === path.resolve(extras[1]) && path.resolve(openedFolder5.selectedPath) === path.resolve(extras[1]) &&
+            openedFolder5.via === 'showItemInFolder' && path.resolve(openedFolder5.projectPath) === path.resolve(projA) &&
+            stripAfter5.openFolderCount === stripMain0.openFolderCount + 1 && stripAfter5.openCount === stripMain0.openCount + 3 &&
+            unreadAfter5.count === 7 && unreadAfter5.badgeText === '7' && unreadAfter5.badgeCount === 7 && domExtra5.type === '图片',
+            'A2 产出条「打开文件夹」：showItemInFolder 定位并选中产出文件，只清该条未读（8→7，徽标 7），剩余 3 条排队',
+            JSON.stringify({ opened: openedFolder5 && { path: openedFolder5.path, full: openedFolder5.fullPath, selected: openedFolder5.selectedPath, via: openedFolder5.via, projectPath: openedFolder5.projectPath }, counts: { open: stripAfter5.openCount, folder: stripAfter5.openFolderCount, baseOpen: stripMain0.openCount, baseFolder: stripMain0.openFolderCount }, unread: unreadAfter5.badgeText, badgeCount: unreadAfter5.badgeCount, dom: domExtra5 && { name: domExtra5.name, type: domExtra5.type, loaded: domExtra5.thumbLoaded } }));
+
+          /* 悬停暂停 / 拖动跟随 / 移出恢复 / 到期自动收起 */
+          await waitStripDom(d => d.item && d.item.fileName === expectedNames[6] && d.thumbLoaded === true, 'A2 extra06 缩略图加载', 9000);
+          const autoHideBefore = qn.getStripDebug().autoHideCount;
+          const hoverPauseBefore = qn.getStripDebug().hoverPauseCount;
+          await sleep(1100);
+          const d6a = qn.getStripDebug();
+          check(d6a.visible === true && d6a.timerActive === true && d6a.durationMs === 8000 && d6a.remainingMs > 0 && d6a.remainingMs < 7800 && d6a.item && d6a.item.fileName === expectedNames[6],
+            'A2 产出条 8s 自动收起计时进行中（约 1s 后剩余时间递减）', JSON.stringify({ rem: d6a.remainingMs, timer: d6a.timerActive, dur: d6a.durationMs }));
+          await sjs('document.getElementById("qn-strip-card").dispatchEvent(new MouseEvent("mouseenter", { bubbles: false })); true');
+          const hovered = await waitStripMain(d => d.hoverPaused === true && d.timerActive === false && d.hoverPauseCount === hoverPauseBefore + 1, 'A2 产出条悬停暂停计时', 3000);
+          const domHover = await waitStripDom(d => d.paused === true && d.localHover === true, 'A2 产出条悬停渲染状态', 3000);
+          const pausedRemaining = hovered.remainingMs;
+          const unreadDuringHover = await qjs('window.__qn.unread()');
+          check(hovered.visible === true && hovered.windowVisible === true && pausedRemaining > 1000 && pausedRemaining < 8000 && domHover.paused === true &&
+            unreadDuringHover.count === 7 && unreadDuringHover.badgeText === '7',
+            'A2 鼠标悬停产出条：暂停自动收起并保存剩余时间，当前项与未读不变',
+            JSON.stringify({ pausedRemaining, hover: { paused: hovered.hoverPaused, timer: hovered.timerActive, localHover: domHover.localHover } }));
+          const pBeforeDrag = qn.getDebugState().ballPos;
+          const waDrag = hovered.layout.workArea;
+          const txDrag = Math.min(Math.max(pBeforeDrag.x - 90, waDrag.x + 16), waDrag.x + waDrag.width - 108 - 16);
+          const tyDrag = Math.min(Math.max(pBeforeDrag.y + 40, waDrag.y + 16), waDrag.y + waDrag.height - 108 - 16);
+          if (txDrag !== pBeforeDrag.x || tyDrag !== pBeforeDrag.y) await syntheticDrag(txDrag - pBeforeDrag.x, tyDrag - pBeforeDrag.y);
+          let afterDrag = null;
+          try {
+            afterDrag = await waitFor(() => {
+              const d = qn.getDebugState();
+              const sd = qn.getStripDebug();
+              return d.ballPos && d.ballPos.x === txDrag && d.ballPos.y === tyDrag && sd.layout && sd.layout.ballPos && sd.layout.ballPos.x === txDrag && sd.layout.ballPos.y === tyDrag && sd.windowBounds && sd.windowBounds.x === sd.layout.window.x && sd.windowBounds.y === sd.layout.window.y ? sd : false;
+            }, 'A2 拖动悬浮球时产出条跟随重定位', 4000);
+          } catch (e) { afterDrag = null; }
+          const domAfterDrag = await stripDom().catch(() => null);
+          check(!!afterDrag && afterDrag.visible === true && afterDrag.item && afterDrag.item.fileName === expectedNames[6] && afterDrag.hoverPaused === true && afterDrag.timerActive === false &&
+            afterDrag.windowBounds.x === afterDrag.layout.window.x && afterDrag.windowBounds.y === afterDrag.layout.window.y &&
+            afterDrag.layout.card.x >= afterDrag.layout.workArea.x + 8 && afterDrag.layout.card.x + afterDrag.layout.card.w <= afterDrag.layout.workArea.x + afterDrag.layout.workArea.width - 8 &&
+            afterDrag.layout.card.y >= afterDrag.layout.workArea.y + 8 && afterDrag.layout.card.y + afterDrag.layout.card.h <= afterDrag.layout.workArea.y + afterDrag.layout.workArea.height - 8 &&
+            !!domAfterDrag && domAfterDrag.visible === true && domAfterDrag.item && domAfterDrag.item.fileName === expectedNames[6] && domAfterDrag.paused === true,
+            'A2 拖动悬浮球时产出条随球重定位并保持在工作区内，当前项与悬停暂停状态保持',
+            JSON.stringify({ before: pBeforeDrag, after: txDrag + ',' + tyDrag, drag: afterDrag && { card: afterDrag.layout.card, win: afterDrag.windowBounds, paused: afterDrag.hoverPaused, item: afterDrag.item && afterDrag.item.fileName } }));
+          await sleep(Math.max(1000, pausedRemaining + 900));
+          const dHeld = qn.getStripDebug();
+          const domHeld = await stripDom().catch(() => null);
+          const unreadHeld = await qjs('window.__qn.unread()');
+          check(dHeld.visible === true && dHeld.windowVisible === true && dHeld.hoverPaused === true && dHeld.timerActive === false && dHeld.autoHideCount === autoHideBefore &&
+            dHeld.item && dHeld.item.fileName === expectedNames[6] && Math.abs(dHeld.remainingMs - pausedRemaining) <= 2 &&
+            !!domHeld && domHeld.visible === true && domHeld.paused === true && unreadHeld.count === 7 && unreadHeld.badgeText === '7',
+            'A2 悬停期间超过原 8s 截止仍不自动收起：剩余时间保持不变，当前项与未读保留',
+            JSON.stringify({ held: dHeld.remainingMs, pausedRemaining, autoHide: dHeld.autoHideCount, beforeAuto: autoHideBefore, visible: dHeld.visible, paused: dHeld.hoverPaused }));
+          await sjs('document.getElementById("qn-strip-card").dispatchEvent(new MouseEvent("mouseleave", { bubbles: false })); true');
+          const resumed = await waitStripMain(d => d.hoverPaused === false && d.timerActive === true, 'A2 移出产出条恢复计时', 3000);
+          const domResumed = await waitStripDom(d => d.paused === false && d.localHover === false, 'A2 移出产出条渲染状态', 3000);
+          check(resumed.remainingMs > 0 && resumed.remainingMs <= pausedRemaining + 30 && resumed.remainingMs < 7800 &&
+            resumed.visible === true && resumed.item && resumed.item.fileName === expectedNames[6] && domResumed.paused === false,
+            'A2 移出产出条：按暂停前剩余时间继续计时（不重置为完整 8s）',
+            JSON.stringify({ pausedRemaining, resumedRemaining: resumed.remainingMs, paused: domResumed.paused }));
+          const resumeAt = Date.now();
+          let nextAfterAuto = null;
+          try {
+            nextAfterAuto = await waitStripMain(d => d.autoHideCount === autoHideBefore + 1 && d.item && d.item.fileName === expectedNames[7] && d.visible === true, 'A2 恢复计时到期自动收起并顺序显示下一条', pausedRemaining + 5000);
+          } catch (e) { nextAfterAuto = null; }
+          const autoElapsed = Date.now() - resumeAt;
+          const domNextAuto = nextAfterAuto ? await waitStripDom(d => d.visible === true && d.item && d.item.fileName === expectedNames[7], 'A2 自动收起后下一条渲染', 4000).catch(() => null) : null;
+          const unreadAfterAuto = await qjs('window.__qn.unread()');
+          check(!!nextAfterAuto && nextAfterAuto.lastDismissReason === 'auto' && nextAfterAuto.queueCount === 2 && nextAfterAuto.windowVisible === true &&
+            nextAfterAuto.layout.placement && nextAfterAuto.windowBounds.x === nextAfterAuto.layout.window.x && nextAfterAuto.windowBounds.y === nextAfterAuto.layout.window.y &&
+            autoElapsed >= Math.max(0, pausedRemaining - 450) && autoElapsed <= pausedRemaining + 1300 &&
+            !!domNextAuto && domNextAuto.visible === true && domNextAuto.item && domNextAuto.item.fileName === expectedNames[7] &&
+            unreadAfterAuto.count === 7 && unreadAfterAuto.badgeText === '7' && unreadAfterAuto.badgeVisible === true,
+            'A2 恢复计时到期自动收起当前项（lastDismissReason=auto）并按队列顺序显示下一条；自动收起不清未读（仍 7 条 / 7）',
+            JSON.stringify({ item: nextAfterAuto && nextAfterAuto.item && nextAfterAuto.item.fileName, q: nextAfterAuto && nextAfterAuto.queueCount, reason: nextAfterAuto && nextAfterAuto.lastDismissReason, elapsed: autoElapsed, pausedRemaining, unread: unreadAfterAuto.badgeText }));
+          /* 打开面板「最近产出」页签：查看后清除未读并收起产出条（之前 × / 自动收起未清的未读在这里清掉） */
+          await ensurePanelOpen();
+          await waitTransition('A2 查看最近产出前打开面板');
+          await switchTabReal('outputs');
+          await waitQState(s => s.unreadOutputs && s.unreadOutputs.length === 0, 'A2 查看最近产出页签清未读', 6000);
+          await waitFor(() => { const d = qn.getDebugState(); return d.unread.count === 0 && d.strip.visible === false && d.strip.windowVisible === false && d.strip.item === null && d.strip.queueCount === 0; }, 'A2 清未读后产出条收起清空', 4000).catch(() => {});
+          await sleep(180);
+          const dbgCleared = qn.getDebugState();
+          const unreadCleared = await qjs('window.__qn.unread()');
+          const ballCleared = await qjs('window.__qn.ball()');
+          const domStripCleared = await waitStripDom(d => d.visible === false && d.rootHidden === true, 'A2 清未读后产出条渲染隐藏', 4000).catch(() => null);
+          const rowsCleared = await qjs('window.__qn.outputRows()');
+          const rowKeysCleared = (await qstate()).recentOutputs.map(r => r.fileName);
+          check(dbgCleared.unread.count === 0 && dbgCleared.strip.visible === false && dbgCleared.strip.windowVisible === false && dbgCleared.strip.item === null && dbgCleared.strip.queueCount === 0 &&
+            unreadCleared.count === 0 && unreadCleared.badgeHidden === true && unreadCleared.badgeText === '' && unreadCleared.badgeVisible === false && unreadCleared.badgePulse === false &&
+            ballCleared.dotHidden === true && ballCleared.dotVisible === false && ballCleared.dotText === '' && ballCleared.title.indexOf('新产出未读') < 0 &&
+            !!domStripCleared && domStripCleared.visible === false && domStripCleared.rootHidden === true &&
+            rowsCleared.length === 10 && rowKeysCleared.length === 10 && JSON.stringify(rowKeysCleared) === batchOrder,
+            'A1/A2 打开面板并查看「最近产出」页签：10 条未读全部清除（含此前 × / 自动收起保留的），徽标隐藏、tooltip 去掉未读、当前/排队产出条全部收起',
+            JSON.stringify({ dbg: { unread: dbgCleared.unread.count, strip: dbgCleared.strip.visible, win: dbgCleared.strip.windowVisible, q: dbgCleared.strip.queueCount }, badge: { hidden: unreadCleared.badgeHidden, text: unreadCleared.badgeText, visible: unreadCleared.badgeVisible }, rows: rowsCleared.length, names: rowKeysCleared }));
+
+          /* ---- 5) A4 最近产出滚动保留 / 详情页签返回 / 刷新不跳页 ---- */
+          const outScrollInfo = await qjs('(function(){ var s=document.getElementById("qn-outputs-scroll"); if(!s) return {ok:false}; var max=Math.max(0,s.scrollHeight-s.clientHeight); var set=Math.min(120, max); s.scrollTop=set; return {ok:true, max:max, set:s.scrollTop}; })()');
+          await qn.refresh(true);
+          await sleep(180);
+          const trOutScroll = await qjs('window.__qn.transition()');
+          check(outScrollInfo.ok === true && outScrollInfo.max > 0 && outScrollInfo.set > 0 && trOutScroll.outputsScroll === outScrollInfo.set,
+            'A4 最近产出列表滚动位置在状态刷新重绘后保留（不丢滚动/不跳回顶部）',
+            JSON.stringify({ info: outScrollInfo, after: trOutScroll.outputsScroll }));
+          await qjs('window.__qn.openDetail(' + JSON.stringify(winRel(A_MAIN_REL)) + ', "open"); true');
+          await sleep(100);
+          const detOut = await qjs('(function(){ return { tabs: window.__qn.tabs(), detail: window.__qn.detail(), tr: window.__qn.transition() }; })()');
+          await qn.refresh(true);
+          await sleep(180);
+          const detOutAfter = await qjs('(function(){ return { tabs: window.__qn.tabs(), detail: window.__qn.detail(), tr: window.__qn.transition() }; })()');
+          check(detOut.detail.open === true && detOut.detail.prevTab === 'outputs' && detOut.tabs.detailPrevTab === 'outputs' && detOut.tabs.active === 'open' &&
+            detOutAfter.detail.open === true && detOutAfter.detail.relPath === detOut.detail.relPath && detOutAfter.detail.prevTab === 'outputs' && detOutAfter.tabs.active === 'open',
+            'A4 从「最近产出」页签进入工程详情：记录 detailPrevTab=outputs，详情内状态刷新不退出/不跳页、列表滚动保留',
+            JSON.stringify({ before: { detail: detOut.detail.open, rel: detOut.detail.relPath, prev: detOut.detail.prevTab, active: detOut.tabs.active }, after: { detail: detOutAfter.detail.open, rel: detOutAfter.detail.relPath, prev: detOutAfter.detail.prevTab, active: detOutAfter.tabs.active, scroll: detOutAfter.tr.outputsScroll }, set: outScrollInfo.set }));
+          await qjs('document.getElementById("qn-detail-back").click(); true');
+          await sleep(160);
+          const backOut = await qjs('(function(){ return { tabs: window.__qn.tabs(), detail: window.__qn.detail(), tr: window.__qn.transition() }; })()');
+          check(backOut.detail.open === false && backOut.tabs.active === 'outputs' && backOut.tabs.detailPrevTab === 'outputs' && backOut.tr.outputsScroll === outScrollInfo.set,
+            'A4 关闭详情回到进入前的「最近产出」页签（不固定跳回速记/快捷打开），滚动位置保留',
+            JSON.stringify({ detailOpen: backOut.detail.open, active: backOut.tabs.active, prev: backOut.tabs.detailPrevTab, scroll: backOut.tr.outputsScroll }));
+          await switchTabReal('open');
+          await sleep(120);
+          const openScrollInfo = await qjs('(function(){ var s=document.getElementById("qn-open-scroll"); if(!s) return {ok:false}; var max=Math.max(0,s.scrollHeight-s.clientHeight); var set=Math.min(90, max); s.scrollTop=set; return {ok:true, max:max, set:s.scrollTop}; })()');
+          await qjs('window.__qn.openDetail(' + JSON.stringify(winRel(A_ALT_REL)) + ', "open"); true');
+          await sleep(100);
+          const detOpen = await qjs('(function(){ return { tabs: window.__qn.tabs(), detail: window.__qn.detail() }; })()');
+          await qn.refresh(true);
+          await sleep(180);
+          const detOpenAfter = await qjs('window.__qn.detail()');
+          await qjs('document.getElementById("qn-detail-back").click(); true');
+          await sleep(160);
+          const backOpen = await qjs('(function(){ return { tabs: window.__qn.tabs(), detail: window.__qn.detail(), tr: window.__qn.transition() }; })()');
+          check(openScrollInfo.ok === true && openScrollInfo.max > 0 && openScrollInfo.set > 0 &&
+            detOpen.detail.open === true && detOpen.detail.prevTab === 'open' && detOpen.tabs.detailPrevTab === 'open' &&
+            detOpenAfter.open === true && detOpenAfter.relPath === detOpen.detail.relPath &&
+            backOpen.detail.open === false && backOpen.tabs.active === 'open' && backOpen.tr.openScroll === openScrollInfo.set,
+            'A4 从「快捷打开」进入详情/刷新/返回：回到快捷打开页签并保留列表滚动位置（detailPrevTab 生效，不再固定跳页）',
+            JSON.stringify({ scroll: openScrollInfo, prev: detOpen.detail.prevTab, activeBack: backOpen.tabs.active, restored: backOpen.tr.openScroll }));
+          await switchTabReal('note');
+          await sleep(120);
+          await qjs('window.__qn.openDetail(' + JSON.stringify(winRel(A_C4D_REL)) + ', "note"); true');
+          await sleep(100);
+          const detNote = await qjs('(function(){ return { tabs: window.__qn.tabs(), detail: window.__qn.detail() }; })()');
+          await qjs('document.getElementById("qn-detail-back").click(); true');
+          await sleep(160);
+          const backNote = await qjs('(function(){ return { tabs: window.__qn.tabs(), detail: window.__qn.detail(), noteHidden: document.getElementById("qn-tab-panel-note").hidden, panelHidden: document.getElementById("qn-panel").hidden }; })()');
+          check(detNote.detail.open === true && detNote.detail.prevTab === 'note' && detNote.tabs.active === 'note' &&
+            backNote.detail.open === false && backNote.tabs.active === 'note' && backNote.noteHidden === false && backNote.panelHidden === false,
+            'A4 从「速记」页进入详情再返回：回到速记页签且面板保持展开（不固定跳回快捷打开）',
+            JSON.stringify({ prev: detNote.detail.prevTab, active: backNote.tabs.active, noteHidden: backNote.noteHidden }));
+
+          /* ---- 6) A2 面板已展开时新产出：产出条避开面板、不抢焦点、打开清未读 ---- */
+          await switchTabReal('note');
+          await sleep(120);
+          const focusBefore = await qjs('(function(){ var t=document.getElementById("qn-note-input"); t.focus(); var a=document.activeElement; return { activeId: a ? a.id : "", exists: !!t }; })()');
+          const ballFocusedBefore = ballWindow().isFocused();
+          const dbgPanelBefore = qn.getDebugState();
+          const trPanelBefore = await qjs('window.__qn.transition()');
+          const shownBeforePanel = qn.getStripDebug().shownCount;
+          const panelNew = path.join(rc44Dir, 'RC44_panel_new.png');
+          writeTestPng(panelNew, 320, 180, [70, 100, 200]);
+          const pNewDate = new Date();
+          fs.utimesSync(panelNew, pNewDate, pNewDate);
+          ledgerWrite([{ v: 1, id: 'rc44-panel-new', at: pNewDate.getTime(), type: 'output', host: 'c4d', action: 'manual', state: 'confirmed', namingMode: 'standard', source: srcC4d,
+            produced: { kind: 'file', relPath: rc44OutRel + '/RC44_panel_new.png', ext: 'png', size: fs.statSync(panelNew).size, mtimeMs: pNewDate.getTime() }, status: '', note: '', linkedBy: 'manual' }], 'append');
+          await waitQState(s => s.panelOpen === true && s.unreadOutputs && s.unreadOutputs.length === 1 && s.newOutputs && s.newOutputs.length === 1 && s.newOutputs[0].fileName === 'RC44_panel_new.png', 'A2 面板展开时新产出入库', 6000);
+          const stripPanel = await waitStripMain(d => d.visible && d.loaded && d.item && d.item.fileName === 'RC44_panel_new.png', 'A2 面板展开时产出条出现', 7000);
+          const domPanel = await waitStripDom(d => d.visible === true && d.item && d.item.fileName === 'RC44_panel_new.png' && d.thumbLoaded === true, 'A2 面板展开时产出条渲染与缩略图', 9000);
+          const focusAfter = await qjs('(function(){ var a=document.activeElement; return { activeId: a ? a.id : "", panelHidden: document.getElementById("qn-panel").hidden }; })()');
+          const ballFocusedAfter = ballWindow().isFocused();
+          const dbgPanelAfter = qn.getDebugState();
+          const trPanelAfter = await qjs('window.__qn.transition()');
+          const lpP = stripPanel.layout;
+          const prP = lpP && lpP.panelRect;
+          let cardPanelOverlap = -1;
+          if (lpP && lpP.card && prP) {
+            const ox = Math.max(0, Math.min(lpP.card.x + lpP.card.w, prP.x + prP.w) - Math.max(lpP.card.x, prP.x));
+            const oy = Math.max(0, Math.min(lpP.card.y + lpP.card.h, prP.y + prP.h) - Math.max(lpP.card.y, prP.y));
+            cardPanelOverlap = ox * oy;
+          }
+          const placedOk = lpP && prP && lpP.overlapPanel === false && cardPanelOverlap === 0 &&
+            ['left-of-panel', 'right-of-panel', 'above-panel', 'below-panel', 'above', 'below'].indexOf(lpP.placement) >= 0 &&
+            lpP.card.x >= lpP.workArea.x + 8 && lpP.card.x + lpP.card.w <= lpP.workArea.x + lpP.workArea.width - 8 &&
+            lpP.card.y >= lpP.workArea.y + 8 && lpP.card.y + lpP.card.h <= lpP.workArea.y + lpP.workArea.height - 8 &&
+            stripPanel.windowBounds.x === lpP.window.x && stripPanel.windowBounds.y === lpP.window.y && stripPanel.windowBounds.width === 456 && stripPanel.windowBounds.height === 88;
+          check(stripPanel.visible === true && stripPanel.windowVisible === true && stripPanel.windowFocused === false && stripPanel.focusable === false &&
+            focusBefore.exists === true && focusBefore.activeId === 'qn-note-input' && focusAfter.activeId === 'qn-note-input' && focusAfter.panelHidden === false &&
+            ballFocusedAfter === ballFocusedBefore &&
+            stripPanel.queueCount === 0 && stripPanel.shownCount >= shownBeforePanel + 1 && placedOk &&
+            boundsEq(dbgPanelAfter.windowBounds, dbgPanelBefore.windowBounds) && panelLocalEq(dbgPanelAfter.layout && dbgPanelAfter.layout.panel, dbgPanelBefore.layout && dbgPanelBefore.layout.panel) &&
+            trPanelAfter.switching === false && trPanelBefore.ballRect && trPanelAfter.ballRect && trPanelAfter.ballRect.x === trPanelBefore.ballRect.x && trPanelAfter.ballRect.y === trPanelBefore.ballRect.y &&
+            dbgPanelAfter.panelOpen === true,
+            'A2 面板已展开时新产出：产出条以非聚焦窗口出现且避开面板可见区不重叠，面板保持展开、文本框焦点与球窗 bounds/球矩形不变',
+            JSON.stringify({ focus: { before: focusBefore.activeId, after: focusAfter.activeId }, ballFocused: [ballFocusedBefore, ballFocusedAfter], panelHidden: focusAfter.panelHidden, place: lpP && lpP.placement, overlap: lpP && lpP.overlapPanel, cardOverlap: cardPanelOverlap, card: lpP && lpP.card, panelRect: prP, winBounds: stripPanel.windowBounds, beforeBounds: dbgPanelBefore.windowBounds, afterBounds: dbgPanelAfter.windowBounds }));
+          global.__pstQuicknoteLastOpened = null;
+          await sjs('document.getElementById("qn-strip-open").click(); true');
+          let openedPanelNew = null;
+          try { openedPanelNew = await waitFor(() => { const v = global.__pstQuicknoteLastOpened; return v && v.type === 'output' ? v : null; }, 'A2 面板展开时产出条打开文件', 4000); } catch (e) { openedPanelNew = null; }
+          await waitQState(s => s.unreadOutputs && s.unreadOutputs.length === 0, 'A2 面板展开时打开产出清未读', 5000);
+          await waitFor(() => { const d = qn.getDebugState(); return d.strip.visible === false && d.strip.windowVisible === false && d.unread.count === 0; }, 'A2 面板展开时打开产出后产出条收起', 4000).catch(() => {});
+          await sleep(140);
+          const unreadPanelCleared = await qjs('window.__qn.unread()');
+          const focusAfterOpen = await qjs('(function(){ var a=document.activeElement; return { activeId: a ? a.id : "", panelHidden: document.getElementById("qn-panel").hidden }; })()');
+          const ballFocusedAfterOpen = ballWindow().isFocused();
+          const dbgPanelAfterOpen = qn.getDebugState();
+          const domPanelFinal = await waitStripDom(d => d.visible === false && d.rootHidden === true, 'A2 面板展开时产出条打开后隐藏', 4000).catch(() => null);
+          check(!!openedPanelNew && path.resolve(openedPanelNew.path) === path.resolve(panelNew) &&
+            unreadPanelCleared.count === 0 && unreadPanelCleared.badgeHidden === true && unreadPanelCleared.badgeText === '' && unreadPanelCleared.badgeVisible === false &&
+            focusAfterOpen.activeId === 'qn-note-input' && focusAfterOpen.panelHidden === false && ballFocusedAfterOpen === ballFocusedBefore &&
+            dbgPanelAfterOpen.panelOpen === true && boundsEq(dbgPanelAfterOpen.windowBounds, dbgPanelBefore.windowBounds) &&
+            !!domPanelFinal && domPanelFinal.visible === false && domPanelFinal.rootHidden === true &&
+            domPanel.source.indexOf('产品镜头') >= 0 && domPanel.actions.join('|') === '打开文件|打开文件夹|×' && domPanel.hasViewProject === false,
+            'A2 面板展开时点产出条「打开文件」：清未读、隐藏徽标与产出条，面板仍展开、焦点/球窗 bounds 不变；来源显示关联工程',
+            JSON.stringify({ opened: openedPanelNew && openedPanelNew.path, unread: unreadPanelCleared.count, focus: focusAfterOpen.activeId, panelHidden: focusAfterOpen.panelHidden, bounds: [dbgPanelBefore.windowBounds, dbgPanelAfterOpen.windowBounds], source: domPanel.source }));
+
+          /* ---- 7) A4/A1/A2 减少动效：面板切换无淡入动画、徽标不脉冲、产出条无进入动画 ---- */
+          await ensurePanelClosed();
+          await waitTransition('A4 进入减少动效测试前关闭面板');
+          await mjs('window.api.setUiSettings({motion:"reduced"})');
+          await sleep(220);
+          try { await waitQState(s => s.appearance && s.appearance.motion === 'reduced', 'A4 减少动效状态同步', 2500); }
+          catch (e) { qn.refresh(true); await waitQState(s => s.appearance && s.appearance.motion === 'reduced', 'A4 减少动效状态同步（refresh）', 2500); }
+          const closedRed = await originInfo();
+          await ensurePanelOpen();
+          await waitTransition('A4 减少动效打开面板');
+          const openRed = await originInfo();
+          const trRedOpen = await qjs('window.__qn.transition()');
+          check(openRed.dbg.panelOpen === true && openRed.layout.mode === 'open' && openRed.screenX === openRed.anchorX && openRed.screenY === openRed.anchorY &&
+            openRed.screenX === closedRed.screenX && openRed.screenY === closedRed.screenY && boundsEq(openRed.bounds, openRed.layout.window) &&
+            trRedOpen.reducedMotion === true && trRedOpen.switching === false && trRedOpen.panelHidden === false && trRedOpen.panelEnter === false && trRedOpen.panelAnimation === 'none',
+            'A4 减少动效：打开面板不加淡入/缩放动画（panelEnter=false / animation none），球屏幕原点不变、窗口 bounds=布局',
+            JSON.stringify({ origin: [openRed.screenX, openRed.screenY], closed: [closedRed.screenX, closedRed.screenY], reduced: trRedOpen.reducedMotion, enter: trRedOpen.panelEnter, anim: trRedOpen.panelAnimation, win: openRed.bounds }));
+          await ensurePanelClosed();
+          await waitTransition('A4 减少动效关闭面板');
+          const closedRed2 = await originInfo();
+          const trRedClose = await qjs('window.__qn.transition()');
+          check(closedRed2.dbg.panelOpen === false && closedRed2.bounds.width === 108 && closedRed2.bounds.height === 108 && closedRed2.bounds.x === closedRed2.anchorX && closedRed2.bounds.y === closedRed2.anchorY &&
+            closedRed2.screenX === closedRed.screenX && closedRed2.screenY === closedRed.screenY && trRedClose.reducedMotion === true && trRedClose.switching === false && trRedClose.panelHidden === true,
+            'A4 减少动效：关闭面板回到原 108×108 球窗口，球屏幕原点不变、无切换残影',
+            JSON.stringify({ b: closedRed2.bounds, origin: [closedRed2.screenX, closedRed2.screenY], reduced: trRedClose.reducedMotion }));
+          const reducedFile = path.join(rc44Dir, 'RC44_reduced.png');
+          writeTestPng(reducedFile, 280, 140, [200, 90, 120]);
+          const rDate = new Date();
+          fs.utimesSync(reducedFile, rDate, rDate);
+          ledgerWrite([{ v: 1, id: 'rc44-reduced-file', at: rDate.getTime(), type: 'output', host: 'desktop', action: 'manual', state: 'confirmed', namingMode: 'standard', source: null,
+            produced: { kind: 'file', relPath: rc44OutRel + '/RC44_reduced.png', ext: 'png', size: fs.statSync(reducedFile).size, mtimeMs: rDate.getTime() }, status: '', note: '', linkedBy: 'manual' }], 'append');
+          await waitQState(s => s.unreadOutputs && s.unreadOutputs.length === 1 && s.newOutputs && s.newOutputs.length === 1 && s.newOutputs[0].fileName === 'RC44_reduced.png', 'A1/A2 减少动效新产出入库', 6000);
+          const unreadRed = await qjs('window.__qn.unread()');
+          const motionRootRed = await qjs('document.documentElement.getAttribute("data-motion")');
+          const stripRed = await waitStripMain(d => d.visible && d.loaded && d.item && d.item.fileName === 'RC44_reduced.png', 'A2 减少动效产出条显示', 7000);
+          const domRed = await waitStripDom(d => d.visible === true && d.item && d.item.fileName === 'RC44_reduced.png', 'A2 减少动效产出条渲染', 5000);
+          check(unreadRed.count === 1 && unreadRed.badgeVisible === true && unreadRed.badgeText === '1' && unreadRed.badgeCount === 1 &&
+            unreadRed.badgePulse === false && unreadRed.badgeAnimation === 'none' && motionRootRed === 'reduced' &&
+            unreadRed.title.indexOf('1 条新产出未读') >= 0 && unreadRed.ariaLabel.indexOf('1 条新产出未读') >= 0,
+            'A1 减少动效：新产出未读徽标显示 1 但不脉冲（无 is-pulse / animation none），tooltip/aria 仍带未读数',
+            JSON.stringify({ count: unreadRed.count, text: unreadRed.badgeText, pulse: unreadRed.badgePulse, anim: unreadRed.badgeAnimation, motion: motionRootRed }));
+          check(stripRed.visible === true && stripRed.windowVisible === true && stripRed.windowFocused === false &&
+            domRed.motion === 'reduced' && domRed.cardAnimation === 'none' &&
+            domRed.type === '图片' && domRed.actions.join('|') === '打开文件|打开文件夹|×' && /type-image/.test(domRed.thumbTypeClass) && domRed.thumbRect.width === 64 && domRed.thumbRect.height === 36,
+            'A2 减少动效：产出条卡片不播放进入动画（animation none），内容/操作完整',
+            JSON.stringify({ motion: domRed.motion, anim: domRed.cardAnimation, type: domRed.type, thumb: domRed.thumbRect, cls: domRed.thumbTypeClass }));
+          global.__pstQuicknoteLastOpened = null;
+          await sjs('document.getElementById("qn-strip-open").click(); true');
+          let openedRed = null;
+          try { openedRed = await waitFor(() => { const v = global.__pstQuicknoteLastOpened; return v && v.type === 'output' ? v : null; }, 'A2 减少动效产出条打开文件', 4000); } catch (e) { openedRed = null; }
+          await waitQState(s => s.unreadOutputs && s.unreadOutputs.length === 0, 'A2 减少动效打开后清未读', 5000);
+          await waitFor(() => { const d = qn.getDebugState(); return d.strip.visible === false && d.unread.count === 0; }, 'A2 减少动效打开后产出条收起', 4000).catch(() => {});
+          await sleep(120);
+          const unreadRedCleared = await qjs('window.__qn.unread()');
+          const domRedAfter = await stripDom().catch(() => null);
+          check(!!openedRed && path.resolve(openedRed.path) === path.resolve(reducedFile) &&
+            unreadRedCleared.count === 0 && unreadRedCleared.badgeHidden === true && unreadRedCleared.badgeText === '' && unreadRedCleared.badgeVisible === false &&
+            !!domRedAfter && domRedAfter.visible === false && domRedAfter.rootHidden === true,
+            'A2 减少动效：打开新产出后清未读、徽标隐藏、产出条收起',
+            JSON.stringify({ opened: openedRed && openedRed.path, unread: unreadRedCleared.count, strip: domRedAfter && { visible: domRedAfter.visible, hidden: domRedAfter.rootHidden } }));
+          await mjs('window.api.setUiSettings({motion:"standard"})');
+          await sleep(220);
+          try { await waitQState(s => s.appearance && s.appearance.motion === 'standard', 'A4 恢复标准动效同步', 2500); }
+          catch (e) { qn.refresh(true); await waitQState(s => s.appearance && s.appearance.motion === 'standard', 'A4 恢复标准动效同步（refresh）', 2500); }
+
+          /* ---- 8) A1 首次观察项目已有产出作为基线（新项目 P205，此前未被观察）：不亮未读、不弹产出条 ---- */
+          const rc44BaseOutDir = path.join(rc44BaseProj, '06_EXPORT输出成片', '03_FINAL最终交付');
+          fs.rmSync(rc44BaseProj, { recursive: true, force: true });
+          fs.mkdirSync(rc44BaseOutDir, { recursive: true });
+          writeTestPng(path.join(rc44BaseOutDir, 'RC44_baseline.png'), 200, 100, [90, 160, 200]);
+          qn.refresh(true);
+          await waitQState(s => s.projects && s.projects.some(p => p.id === 'P205'), 'A1 基线新项目 P205 进入项目列表', 6000);
+          await sleep(160);
+          await ensurePanelOpen();
+          await waitTransition('A1 基线测试打开面板');
+          await switchTabReal('note');
+          await chooseActive(rc44BaseProj);
+          const stBaseB = await waitQState(s => s.active && s.active.id === 'P205' && s.contentProject && path.resolve(String(s.contentProject.path)) === path.resolve(rc44BaseProj) &&
+            s.recentOutputs && s.recentOutputs.some(r => r.fileName === 'RC44_baseline.png'), 'A1 首次观察 P205 已有产出作为基线', 7000);
+          await sleep(220);
+          const unreadBaseB = await qjs('window.__qn.unread()');
+          const ballBaseB = await qjs('window.__qn.ball()');
+          const stripBaseB = qn.getStripDebug();
+          const dbgBaseB = qn.getDebugState();
+          await qn.refresh(true);
+          await sleep(160);
+          const stBaseB2 = await qstate();
+          const unreadBaseB2 = await qjs('window.__qn.unread()');
+          const stripBaseB2 = qn.getStripDebug();
+          check(stBaseB && stBaseB.recentOutputs && stBaseB.recentOutputs.some(r => r.fileName === 'RC44_baseline.png') &&
+            stBaseB.newOutputs && stBaseB.newOutputs.length === 0 && stBaseB.unreadOutputs && stBaseB.unreadOutputs.length === 0 &&
+            stBaseB2.newOutputs.length === 0 && stBaseB2.unreadOutputs.length === 0 &&
+            unreadBaseB.count === 0 && unreadBaseB.badgeHidden === true && unreadBaseB.badgeText === '' && unreadBaseB.badgeVisible === false &&
+            ballBaseB.dotHidden === true && ballBaseB.dotVisible === false && ballBaseB.dotText === '' && ballBaseB.title.indexOf('新产出未读') < 0 &&
+            unreadBaseB2.count === 0 && stripBaseB.visible === false && stripBaseB.item === null && stripBaseB2.visible === false && dbgBaseB.unread.count === 0,
+            'A1 首次观察项目已有产出作为基线：仅进入最近产出列表，不亮未读徽标、不弹产出条；重复刷新仍不提醒',
+            JSON.stringify({ active: stBaseB && stBaseB.active && stBaseB.active.id, recent: stBaseB && stBaseB.recentOutputs && stBaseB.recentOutputs.map(r => r.fileName), newOut: stBaseB && stBaseB.newOutputs.length, unread: unreadBaseB.count, unread2: unreadBaseB2.count, strip: stripBaseB.visible, strip2: stripBaseB2.visible }));
+          await chooseActive(projA);
+          await waitQState(s => s.active && s.active.id === 'P201' && s.contentProject && path.resolve(String(s.contentProject.path)) === path.resolve(projA) && s.unreadOutputs && s.unreadOutputs.length === 0, 'A1 基线测试切回 P201', 7000);
+
+          /* ---- 9) P2 复核回归：newOutputs 一次性消费，× 收起 / 8 秒自动收起后拖动松手与关闭面板不重弹 ---- */
+          await switchTabReal('note');
+          await sleep(120);
+          const p2T = Date.now() + 4000;
+          function p2WriteOutput(fileName, mtimeMs, eventId) {
+            const f = path.join(rc44Dir, fileName);
+            writeTestPng(f, 160, 90, [60, 130, 190]);
+            setM(f, mtimeMs);
+            ledgerWrite([{ v: 1, id: eventId, at: mtimeMs, type: 'output', host: 'desktop', action: 'manual', state: 'confirmed', namingMode: 'standard', source: null,
+              produced: { kind: 'file', relPath: rc44OutRel + '/' + fileName, ext: 'png', size: fs.statSync(f).size, mtimeMs: mtimeMs }, status: '', note: '', linkedBy: 'manual' }], 'append');
+            return f;
+          }
+          const p2DragEndCycle = async () => {
+            await qjs('(function(){ window.qnApi.dragStart({ screenX: 120, screenY: 120 }); return true; })()');
+            await sleep(80);
+            await qjs('window.qnApi.dragEnd({ screenX: 120, screenY: 120 })');
+            await waitFor(() => { const d = qn.getDebugState(); return !d.switching && !d.pendingBounds; }, 'P2 拖动松手提交完成', 5000).catch(() => {});
+            await sleep(280);
+          };
+
+          /* 9A：× 收起后拖动松手不重弹 */
+          const p2aName = 'RC44_p2_dismiss.png';
+          p2WriteOutput(p2aName, p2T + 1000, 'rc44-p2-dismiss');
+          qn.refresh(true);
+          await waitQState(s => s.unreadOutputs && s.unreadOutputs.length === 1 && s.newOutputs && s.newOutputs.length === 1 && s.newOutputs[0].fileName === p2aName,
+            'P2 新产出进入队列 A', 6000);
+          const p2StripA = await waitStripMain(d => d.visible && d.loaded && d.item && d.item.fileName === p2aName, 'P2 产出条显示 A', 8000);
+          const p2ShownA = p2StripA.shownCount;
+          const p2CloseA0 = p2StripA.closeCount;
+          await sjs('document.getElementById("qn-strip-close").click(); true');
+          const p2AfterCloseA = await waitStripMain(d => d.closeCount === p2CloseA0 + 1 && d.visible === false && d.item === null && d.queueCount === 0,
+            'P2 × 收起当前产出条 A', 5000);
+          await p2DragEndCycle();
+          const p2AfterDragA = qn.getStripDebug();
+          const p2UnreadA = await qjs('window.__qn.unread()');
+          const p2DbgA = qn.getDebugState();
+          check(p2AfterCloseA.lastDismissReason === 'close' && p2AfterDragA.visible === false && p2AfterDragA.windowVisible === false &&
+            p2AfterDragA.item === null && p2AfterDragA.queueCount === 0 && p2AfterDragA.shownCount === p2ShownA &&
+            p2UnreadA.count === 1 && p2UnreadA.badgeText === '1' && p2UnreadA.badgeVisible === true && p2DbgA.unread.count === 1,
+            'P2 修复：× 收起当前产出条后拖动松手（dragEnd 用 base 重建提交）不再重复弹出，shownCount 不增，未读/徽标保留',
+            JSON.stringify({ reason: p2AfterCloseA.lastDismissReason, shown: [p2ShownA, p2AfterDragA.shownCount], visible: p2AfterDragA.visible, windowVisible: p2AfterDragA.windowVisible, item: p2AfterDragA.item && p2AfterDragA.item.fileName, q: p2AfterDragA.queueCount, unread: { count: p2UnreadA.count, badge: p2UnreadA.badgeText } }));
+
+          /* 9B：8 秒自动收起后关闭面板不重弹 */
+          const p2bName = 'RC44_p2_autohide.png';
+          p2WriteOutput(p2bName, p2T + 2000, 'rc44-p2-autohide');
+          const p2AutoBase = qn.getStripDebug().autoHideCount;
+          const p2ShownB = qn.getStripDebug().shownCount;
+          const p2BAt = Date.now();
+          qn.refresh(true);
+          await waitQState(s => s.unreadOutputs && s.unreadOutputs.length === 2 && s.newOutputs && s.newOutputs.length === 1 && s.newOutputs[0].fileName === p2bName,
+            'P2 新产出进入队列 B', 6000);
+          await waitStripMain(d => d.visible && d.loaded && d.item && d.item.fileName === p2bName, 'P2 产出条显示 B', 8000);
+          let p2AutoHideB = null;
+          try {
+            p2AutoHideB = await waitStripMain(d => d.autoHideCount >= p2AutoBase + 1 && d.visible === false && d.item === null && d.queueCount === 0,
+              'P2 产出条 8 秒自动收起 B', 12000);
+          } catch (e) { p2AutoHideB = null; }
+          const p2AutoElapsed = Date.now() - p2BAt;
+          const p2ShownBAfterAuto = qn.getStripDebug().shownCount;
+          const p2UnreadB = await qjs('window.__qn.unread()');
+          let p2ClosedB = true;
+          try {
+            await qn.closePanel();
+            await waitFor(() => { const d = qn.getDebugState(); return !d.panelOpen && !d.switching && !d.pendingBounds; }, 'P2 closePanel 完成 B', 5000);
+          } catch (e) { p2ClosedB = false; }
+          await sleep(280);
+          const p2AfterCloseB = qn.getStripDebug();
+          const p2UnreadB2 = await qjs('window.__qn.unread()');
+          check(!!p2AutoHideB && p2AutoHideB.lastDismissReason === 'auto' && p2AutoElapsed >= 6500 && p2AutoElapsed <= 11500 &&
+            p2ShownBAfterAuto === p2ShownB + 1 && p2ClosedB &&
+            p2AfterCloseB.visible === false && p2AfterCloseB.windowVisible === false && p2AfterCloseB.item === null && p2AfterCloseB.queueCount === 0 &&
+            p2AfterCloseB.shownCount === p2ShownBAfterAuto &&
+            p2UnreadB.count === 2 && p2UnreadB.badgeText === '2' && p2UnreadB.badgeVisible === true &&
+            p2UnreadB2.count === 2 && p2UnreadB2.badgeText === '2' && p2UnreadB2.badgeVisible === true,
+            'P2 修复：新产出 8 秒自动收起后关闭面板（closePanel 用 base 重建提交）不重弹产出条，shownCount 不增，未读保留 2',
+            JSON.stringify({ auto: !!p2AutoHideB, reason: p2AutoHideB && p2AutoHideB.lastDismissReason, elapsed: p2AutoElapsed, shown: [p2ShownB, p2ShownBAfterAuto, p2AfterCloseB.shownCount], closed: p2ClosedB, visible: p2AfterCloseB.visible, item: p2AfterCloseB.item && p2AfterCloseB.item.fileName, q: p2AfterCloseB.queueCount, unread: [p2UnreadB.count, p2UnreadB2.count], badge: p2UnreadB2.badgeText }));
+
+          /* 9C：多条产出排队时 × / 拖动松手 / 关闭面板不重复排队、不跳项 */
+          await ensurePanelOpen();
+          await waitTransition('P2 C 打开面板');
+          await switchTabReal('note');
+          const p2cOldName = 'RC44_p2_q_old.png';
+          const p2cNewName = 'RC44_p2_q_new.png';
+          p2WriteOutput(p2cOldName, p2T + 3000, 'rc44-p2-q-old');
+          p2WriteOutput(p2cNewName, p2T + 4000, 'rc44-p2-q-new');
+          qn.refresh(true);
+          await waitQState(s => s.unreadOutputs && s.unreadOutputs.length === 4 && s.newOutputs && s.newOutputs.length === 2 &&
+            s.newOutputs[0].fileName === p2cNewName && s.newOutputs[1].fileName === p2cOldName, 'P2 两条新产出按时间倒序入队 C', 6000);
+          const p2StripC = await waitStripMain(d => d.visible && d.loaded && d.item && d.item.fileName === p2cNewName && d.queueCount === 1 && d.queue.length === 1 && d.queue[0].fileName === p2cOldName,
+            'P2 产出条队列 C 首项新、次项旧', 8000);
+          const p2CloseC0 = p2StripC.closeCount;
+          await sjs('document.getElementById("qn-strip-close").click(); true');
+          const p2AfterX = await waitStripMain(d => d.closeCount === p2CloseC0 + 1 && d.visible && d.item && d.item.fileName === p2cOldName && d.queueCount === 0,
+            'P2 × 收起新项后显示旧项', 5000);
+          const p2ShownAfterX = p2AfterX.shownCount;
+          await p2DragEndCycle();
+          const p2AfterDragC = qn.getStripDebug();
+          check(p2AfterX.lastDismissReason === 'close' && p2AfterDragC.visible === true && p2AfterDragC.item && p2AfterDragC.item.fileName === p2cOldName &&
+            p2AfterDragC.queueCount === 0 && p2AfterDragC.shownCount === p2ShownAfterX,
+            'P2 修复：两条产出排队时 × 收起当前项后拖动松手不重复排队/不跳回已收起项，当前旧项保持且 shownCount 不增',
+            JSON.stringify({ reason: p2AfterX.lastDismissReason, shown: [p2ShownAfterX, p2AfterDragC.shownCount], item: p2AfterDragC.item && p2AfterDragC.item.fileName, q: p2AfterDragC.queueCount, qNames: p2AfterDragC.queue.map(q => q.fileName) }));
+          const p2ShownBeforeCloseC = p2AfterDragC.shownCount;
+          let p2ClosedC = true;
+          try {
+            await qn.closePanel();
+            await waitFor(() => { const d = qn.getDebugState(); return !d.panelOpen && !d.switching && !d.pendingBounds; }, 'P2 C closePanel 完成', 5000);
+          } catch (e) { p2ClosedC = false; }
+          await sleep(280);
+          const p2AfterCloseC = qn.getStripDebug();
+          const p2UnreadC = await qjs('window.__qn.unread()');
+          check(p2ClosedC && p2AfterCloseC.visible === true && p2AfterCloseC.windowVisible === true && p2AfterCloseC.item && p2AfterCloseC.item.fileName === p2cOldName &&
+            p2AfterCloseC.queueCount === 0 && p2AfterCloseC.shownCount === p2ShownBeforeCloseC &&
+            p2UnreadC.count === 4 && p2UnreadC.badgeText === '4' && p2UnreadC.badgeVisible === true,
+            'P2 修复：队列多条时关闭面板（closePanel）不重复入队/不跳项，当前旧项仍显示且 shownCount 不增，未读保留 4',
+            JSON.stringify({ closed: p2ClosedC, shown: [p2ShownBeforeCloseC, p2AfterCloseC.shownCount], visible: p2AfterCloseC.visible, item: p2AfterCloseC.item && p2AfterCloseC.item.fileName, q: p2AfterCloseC.queueCount, unread: { count: p2UnreadC.count, badge: p2UnreadC.badgeText } }));
+          await sjs('document.getElementById("qn-strip-close").click(); true');
+          await waitStripMain(d => d.visible === false && d.item === null && d.queueCount === 0, 'P2 收起旧项清理产出条', 5000);
+          await ensurePanelOpen();
+          await waitTransition('P2 C 查看产出前打开面板');
+          await switchTabReal('outputs');
+          await waitQState(s => s.active && s.active.id === 'P201' && s.contentProject && path.resolve(String(s.contentProject.path)) === path.resolve(projA) && s.unreadOutputs && s.unreadOutputs.length === 0,
+            'P2 C 查看最近产出清未读', 6000);
+          await sleep(200);
+          const p2UnreadCleared = await qjs('window.__qn.unread()');
+          check(p2UnreadCleared.count === 0 && p2UnreadCleared.badgeHidden === true,
+            'P2 C 清理：查看最近产出后 4 条未读清除、徽标隐藏',
+            JSON.stringify({ count: p2UnreadCleared.count, badgeHidden: p2UnreadCleared.badgeHidden }));
+          await switchTabReal('note');
+          await sleep(120);
+
+          /* ---- 10) P3 边界回归：新增超过 20 条时查看「最近产出」清除当前项目全部未读（含窗口外） ---- */
+          const p3Base = Date.now() + 30000;
+          function p3WriteBatch(tag, count, firstMtime, idPrefix) {
+            const names = [];
+            for (let i = 0; i < count; i++) {
+              const nm = 'RC44_p3_' + tag + '_' + (i < 10 ? '0' + i : String(i)) + '.png';
+              p2WriteOutput(nm, firstMtime + i * 1000, idPrefix + '-' + i);
+              names.push(nm);
+            }
+            return names;
+          }
+          p3WriteBatch('a', 12, p3Base, 'rc44-p3-a');
+          qn.refresh(true);
+          await waitQState(s => s.unreadOutputs && s.unreadOutputs.length === 12 && s.newOutputs && s.newOutputs.length === 12,
+            'P3 第一批 12 条新产出入库', 6000);
+          p3WriteBatch('b', 12, p3Base + 30000, 'rc44-p3-b');
+          qn.refresh(true);
+          const p3St = await waitQState(s => s.unreadOutputs && s.unreadOutputs.length === 24 && s.newOutputs && s.newOutputs.length === 12 &&
+            s.recentOutputs && s.recentOutputs.length === 20, 'P3 第二批 12 条新产出（累计未读 24，最近列表 20）', 6000);
+          const p3RecentFull = new Set((p3St.recentOutputs || []).map(r => path.resolve(String(r.fullPath || ''))));
+          const p3UnreadOut = (p3St.unreadOutputs || []).filter(u => !p3RecentFull.has(path.resolve(String(u.fullPath || ''))));
+          await ensurePanelOpen();
+          await waitTransition('P3 打开面板查看最近产出');
+          await switchTabReal('outputs');
+          const p3StAfter = await waitQState(s => s.active && s.active.id === 'P201' && s.contentProject && path.resolve(String(s.contentProject.path)) === path.resolve(projA) && s.unreadOutputs && s.unreadOutputs.length === 0,
+            'P3 查看最近产出清除 24 条未读（含窗口外）', 6000);
+          await sleep(260);
+          const p3UnreadAfter = await qjs('window.__qn.unread()');
+          const p3StripAfter = qn.getStripDebug();
+          check(p3St.unreadOutputs.length === 24 && p3St.newOutputs.length === 12 && p3St.recentOutputs.length === 20 &&
+            p3UnreadOut.length >= 4 && p3UnreadOut.every(u => path.resolve(String(u.projectPath || '')) === path.resolve(projA)) &&
+            p3StAfter.unreadOutputs.length === 0 && p3StAfter.recentOutputs.length === 20 &&
+            p3UnreadAfter.count === 0 && p3UnreadAfter.badgeHidden === true && p3UnreadAfter.badgeText === '' && p3UnreadAfter.badgeVisible === false &&
+            p3StripAfter.visible === false && p3StripAfter.item === null && p3StripAfter.queueCount === 0,
+            'P3 边界修复：单次新增超 20 条（累计未读 24，其中窗口外 ≥4 条）时，查看「最近产出」页签清除当前内容项目全部未读（含被 20 条最近窗口挤出的），徽标隐藏、产出条队列清空，最近列表仍 20 条',
+            JSON.stringify({ before: { unread: p3St.unreadOutputs.length, newOut: p3St.newOutputs.length, recent: p3St.recentOutputs.length, outOfWindow: p3UnreadOut.length }, after: { unread: p3StAfter.unreadOutputs.length, recent: p3StAfter.recentOutputs.length, badgeHidden: p3UnreadAfter.badgeHidden, badgeText: p3UnreadAfter.badgeText, stripVisible: p3StripAfter.visible, stripQ: p3StripAfter.queueCount } }));
+
+          /* ---- 11) P3 跨项目未读边界：切到其他项目查看最近产出不清原项目未读，切回原项目查看时才清 ---- */
+          await switchTabReal('note');
+          await sleep(120);
+          const p3CrossName = 'RC44_p3_cross.png';
+          p2WriteOutput(p3CrossName, p3Base + 80000, 'rc44-p3-cross');
+          qn.refresh(true);
+          await waitQState(s => s.unreadOutputs && s.unreadOutputs.length === 1 && s.newOutputs && s.newOutputs.length === 1 && s.newOutputs[0].fileName === p3CrossName,
+            'P3 当前项目新产出入库（跨项目未读）', 6000);
+          const p3CrossUnread = await qjs('window.__qn.unread()');
+          await chooseActive(rc44BaseProj);
+          await waitQState(s => s.active && s.active.id === 'P205' && s.contentProject && path.resolve(String(s.contentProject.path)) === path.resolve(rc44BaseProj),
+            'P3 切到 P205 项目', 7000);
+          await sleep(220);
+          const p3AtP205 = await qjs('window.__qn.unread()');
+          const p3AtP205State = await qstate();
+          await switchTabReal('outputs');
+          await sleep(420);
+          const p3AtP205Out = await qjs('window.__qn.unread()');
+          const p3AtP205OutState = await qstate();
+          check(p3CrossUnread.count === 1 && p3CrossUnread.badgeText === '1' && p3CrossUnread.badgeVisible === true &&
+            p3AtP205.count === 1 && p3AtP205.badgeText === '1' && p3AtP205.badgeVisible === true &&
+            p3AtP205State.active && p3AtP205State.active.id === 'P205' &&
+            p3AtP205State.unreadOutputs && p3AtP205State.unreadOutputs.length === 1 &&
+            path.resolve(String(p3AtP205State.unreadOutputs[0].projectPath || '')) === path.resolve(projA) &&
+            p3AtP205Out.count === 1 && p3AtP205Out.badgeText === '1' && p3AtP205Out.badgeVisible === true &&
+            p3AtP205OutState.unreadOutputs && p3AtP205OutState.unreadOutputs.length === 1,
+            'P3 跨项目边界：切到 P205 并查看其「最近产出」不清除原项目 P201 未读，徽标/提示仍显示全局未读 1 且归属 P201',
+            JSON.stringify({ atP205: { active: p3AtP205State.active && p3AtP205State.active.id, unread: p3AtP205.count, badge: p3AtP205.badgeText, outTabUnread: p3AtP205Out.count, outTabBadge: p3AtP205Out.badgeText, owner: p3AtP205State.unreadOutputs && p3AtP205State.unreadOutputs[0] && p3AtP205State.unreadOutputs[0].projectPath } }));
+          await chooseActive(projA);
+          const p3BackP201 = await waitQState(s => s.active && s.active.id === 'P201' && s.contentProject && path.resolve(String(s.contentProject.path)) === path.resolve(projA) && s.unreadOutputs && s.unreadOutputs.length === 0,
+            'P3 切回 P201 查看最近产出清跨项目未读', 7000);
+          await sleep(260);
+          const p3BackUnread = await qjs('window.__qn.unread()');
+          const p3BackStrip = qn.getStripDebug();
+          check(p3BackP201.active && p3BackP201.active.id === 'P201' && p3BackP201.unreadOutputs.length === 0 &&
+            p3BackUnread.count === 0 && p3BackUnread.badgeHidden === true && p3BackUnread.badgeText === '' && p3BackUnread.badgeVisible === false &&
+            p3BackStrip.visible === false && p3BackStrip.item === null && p3BackStrip.queueCount === 0,
+            'P3 跨项目边界：切回原项目 P201 并查看「最近产出」后未读清除、徽标隐藏、产出条不残留',
+            JSON.stringify({ active: p3BackP201.active && p3BackP201.active.id, unread: p3BackUnread.count, badgeHidden: p3BackUnread.badgeHidden, badgeText: p3BackUnread.badgeText, stripVisible: p3BackStrip.visible, stripQ: p3BackStrip.queueCount }));
+          await switchTabReal('note');
+          await sleep(120);
+        } catch (e) {
+          check(false, 'RC44 悬浮球监控器 / 产出条 / 去重防闪跳测试执行异常', e && (e.stack || e.message || e));
+        } finally {
+          try { fs.rmSync(rc44Dir, { recursive: true, force: true }); } catch (e) {}
+          try { fs.rmSync(rc44BaseProj, { recursive: true, force: true }); } catch (e) {}
+          restoreRc44Ledger();
+          try {
+            let stNow = await qstate().catch(() => null);
+            if (!stNow || !stNow.active || stNow.active.id !== 'P201') {
+              try { if (!stNow || !stNow.panelOpen) await ensurePanelOpen(); } catch (e) {}
+              try { await chooseActive(projA); } catch (e) {}
+              await waitQState(s => s.active && s.active.id === 'P201', 'RC44 清理恢复激活项目 P201', 4000).catch(() => {});
+            }
+          } catch (e) {}
+          try { await mjs('window.api.setUiSettings({motion:"standard"})'); } catch (e) {}
+          await sleep(140);
+          try { await qjs('window.qnApi && window.qnApi.markOutputsRead ? window.qnApi.markOutputsRead({ all: true, reason: "rc44-cleanup" }) : null'); } catch (e) {}
+          try { qn.refresh(true); } catch (e) {}
+          await waitQState(s => s.recentOutputs && s.recentOutputs.length === 0 && s.unreadOutputs && s.unreadOutputs.length === 0 && s.newOutputs && s.newOutputs.length === 0 && s.focusedOpen && s.focusedOpen.status === 'none', 'RC44 清理后状态恢复', 6000).catch(() => {});
+          await waitFor(() => { const d = qn.getDebugState(); return d.unread.count === 0 && d.strip.visible === false && d.strip.queueCount === 0; }, 'RC44 清理后产出条/未读清空', 4000).catch(() => {});
+          try { await switchTabReal('note'); } catch (e) {}
+          try { await ensurePanelClosed(); } catch (e) {}
+        }
+      }
 
       // 恢复浅色默认（persist 模式验证重启后激活项目与球位置恢复）
       await mjs('window.api.setUiSettings({theme:"light",accent:"jade",fontSize:"standard",density:"standard"})');

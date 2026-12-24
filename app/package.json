@@ -1,8 +1,8 @@
 {
   "name": "project-spec-tool",
   "productName": "项目规范助手",
-  "version": "3.0.0-rc.43",
-  "description": "项目规范助手 v3.0 RC43 桌面版",
+  "version": "3.0.0-rc.44",
+  "description": "项目规范助手 v3.0 RC44 桌面版",
   "main": "main.js",
   "author": "ProjectSpecTool",
   "license": "MIT",
@@ -47,6 +47,7 @@
       "open-engineering-status.js",
       "quicknote-ball.js",
       "quicknote-preload.js",
+      "quicknote-strip-preload.js",
       "update-e2e.js",
       "update-source-e2e.js",
       "update-states-capture.js",
@@ -145,7 +146,7 @@
       "createDesktopShortcut": true,
       "deleteAppDataOnUninstall": false
     },
-    "artifactName": "ProjectSpecTool_v3.0_RC43_Setup.${ext}"
+    "artifactName": "ProjectSpecTool_v3.0_RC44_Setup.${ext}"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"

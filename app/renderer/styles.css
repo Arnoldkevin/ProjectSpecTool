@@ -433,13 +433,15 @@ body.is-settings #nav-toggle{display:none}
 .rout-ic-audio{background:var(--type-audio-bg);border-color:var(--type-audio-line);color:var(--type-audio-fg)}
 .rout-ic-sequence{background:var(--type-seq-bg);border-color:var(--type-seq-line);color:var(--type-seq-fg)}
 .rout-ic-other{background:var(--sunken);border-color:var(--line);color:var(--steel)}
-/* RC40：最近产出缩略图盒子（72×40，圆角 6；加载成功后隐藏底下的彩色类型图标但保留 DOM/几何，失败/缺失回退原图标） */
-.recent-out-row.has-thumb{grid-template-columns:72px minmax(0,1fr) auto auto}
-.rout-thumb{position:relative;width:72px;height:40px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;background:var(--sunken);border:1px solid var(--line);overflow:hidden;flex:0 0 auto}
-.rout-thumb .rout-ic,.rout-preview .rout-ic{grid-area:auto;align-self:center}
-.rout-thumb.is-loaded > .rout-ic,.rout-preview.is-loaded > .rout-ic{opacity:0}
-.rout-thumb > .rout-thumb-img,.rout-preview > .rout-thumb-img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;background:var(--sunken)}
-.rout-preview{position:relative;width:160px;max-width:100%;height:90px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:var(--sunken);border:1px solid var(--line);overflow:hidden;flex:0 0 auto}
+/* RC44：最近产出缩略图盒子（96×54，圆角 6；加载成功后隐藏底下的彩色类型图标但保留 DOM/几何，失败/缺失回退原图标） */
+.recent-out-row.has-thumb{grid-template-columns:96px minmax(0,1fr) auto auto}
+.rout-thumb{position:relative;width:96px;height:54px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;background:var(--sunken);border:1px solid var(--line);overflow:hidden;flex:0 0 auto}
+.rout-thumb .rout-ic,.rout-preview .rout-ic,.orow-thumb .rout-ic{grid-area:auto;align-self:center}
+.rout-preview > .rout-ic{width:48px;height:48px;border-radius:14px}
+.rout-preview > .rout-ic .ic{width:22px;height:22px}
+.rout-thumb.is-loaded > .rout-ic,.rout-preview.is-loaded > .rout-ic,.orow-thumb.is-loaded > .rout-ic{opacity:0}
+.rout-thumb > .rout-thumb-img,.rout-preview > .rout-thumb-img,.orow-thumb > .rout-thumb-img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;background:var(--sunken)}
+.rout-preview{position:relative;width:240px;max-width:100%;height:135px;border-radius:8px;margin:0 auto;display:flex;align-items:center;justify-content:center;background:var(--sunken);border:1px solid var(--line);overflow:hidden;flex:0 0 auto}
 /* 缺失行图标统一回到中性灰，不与类型色混淆 */
 .recent-out-row.is-missing .rout-ic{background:var(--sunken);border-color:var(--line);color:var(--muted)}
 .rout-main{min-width:0;display:flex;flex-direction:column;gap:3px}
@@ -1087,9 +1089,26 @@ select.input{padding-right:6px}
 .outpath{max-height:84px;overflow:auto}
 
 /* ── 产出关联 / 台账 2A：来源行 / 检查器来源区块 / 关联选择卡片 ── */
-.orow-file{min-width:0;display:flex;flex-direction:column;justify-content:center;gap:1px;overflow:hidden}
+.orow-file{min-width:0;display:flex;flex-direction:row;align-items:center;gap:8px;overflow:hidden}
+.orow-ftext{min-width:0;flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;gap:1px;overflow:hidden}
 .orow-file .rname-line{gap:6px;overflow:hidden}
 .orow-file .rname{font-size:var(--fs-body);font-weight:500;line-height:1.25}
+/* RC44：项目详情产出列表小缩略图（64×36，失败回退彩色类型图标，不撑高行） */
+.orow-thumb{position:relative;width:64px;height:36px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;background:var(--sunken);border:1px solid var(--line);overflow:hidden;flex:0 0 auto}
+.orow-thumb > .rout-ic{width:26px;height:26px;border-radius:6px;background:transparent;border:0}
+.orow-thumb > .rout-ic .ic{width:15px;height:15px}
+/* RC44：来源工程统一为 .ro-row 列表行（详情 / 最近产出检查器共用） */
+.ro-row.osrc-row{cursor:default;align-items:flex-start;padding:8px 10px}
+.ro-row.osrc-row:hover{background:var(--surface);border-color:var(--line)}
+.ro-row.osrc-row.is-missing{background:var(--sunken)}
+.ro-row.osrc-row.is-missing .osrc-name{text-decoration:line-through;color:var(--steel)}
+.ro-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ro-name-line{display:flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap}
+.ro-name-line .ro-name{flex:0 1 auto;min-width:0;font-weight:600;color:var(--ink)}
+.ro-sub{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:var(--fs-3xs);line-height:1.35}
+.osrc-acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:0 0 auto}
+.osrc-sec .osrc-miss{margin-top:2px}
+.osrc-sec .osrc-empty-txt{color:var(--steel)}
 .oseq-meta{font-family:var(--mono);font-size:var(--fs-3xs);color:var(--muted);white-space:nowrap;flex:0 0 auto}
 .osrc{display:flex;align-items:center;gap:5px;min-width:0;font-size:var(--fs-3xs);line-height:1.3;color:var(--muted);white-space:nowrap;overflow:hidden}
 .osrc .osrc-txt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1711,7 +1730,7 @@ select.input{padding-right:6px}
 /* RC39 Step 4：最近产出响应式（窄窗操作按钮换行，不横向溢出） */
 @media (max-width:1360px){
   .recent-out-row{grid-template-columns:34px minmax(0,1fr) auto;grid-template-areas:"ic main side" "ic acts acts";row-gap:6px}
-  .recent-out-row.has-thumb{grid-template-columns:72px minmax(0,1fr) auto;grid-template-areas:"ic main side" "ic acts acts"}
+  .recent-out-row.has-thumb{grid-template-columns:96px minmax(0,1fr) auto;grid-template-areas:"ic main side" "ic acts acts"}
   .rout-ic{grid-area:ic;align-self:start}
   .rout-thumb{grid-area:ic;align-self:start}
   .rout-main{grid-area:main}
@@ -1721,7 +1740,7 @@ select.input{padding-right:6px}
 @media (max-width:760px){
   .viewswitch-row{padding-left:16px;padding-right:16px}
   .recent-out-row{grid-template-columns:30px minmax(0,1fr);grid-template-areas:"ic main" "acts acts" "side side";padding:10px 12px;gap:8px}
-  .recent-out-row.has-thumb{grid-template-columns:72px minmax(0,1fr);grid-template-areas:"ic main" "acts acts" "side side"}
+  .recent-out-row.has-thumb{grid-template-columns:96px minmax(0,1fr);grid-template-areas:"ic main" "acts acts" "side side"}
   .rout-side{flex-direction:row;align-items:center;max-width:none;gap:8px;flex-wrap:wrap;text-align:left}
   .rout-sub{max-width:100%}
   .rout-acts{flex-wrap:wrap}

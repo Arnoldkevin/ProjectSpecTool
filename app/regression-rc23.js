@@ -140,7 +140,7 @@ async function runRegression(ctx) {
     const loaded = await waitJs('!!window.__pst && window.__pst.hasState()', 20000);
     check(loaded, '应用启动并加载界面状态');
     const version = await js('window.__pst.stateVersion()');
-    check(version === '3.0.0-rc.43', '运行版本 3.0.0-rc.43', version);
+    check(version === '3.0.0-rc.44', '运行版本 3.0.0-rc.44', version);
 
     /* RC23 全局静态审计：顶栏胶囊 / 去阴影 / 对比度 / 无暖纸色 */
     // 顶栏胶囊只在 top 布局可见；重启保留侧栏的用例先临时切回 top 测量，测完恢复。
@@ -1439,7 +1439,7 @@ async function runRegression(ctx) {
       await apply({ page: 'recent', query: '' });
       const rvDefault = await js('window.__pst.recentViewMode()');
       const rvDom0 = await js('window.__pst.recentOutputsDom()');
-      check(rvDefault === 'changes' && !!rvDom0 && rvDom0.title === '最近改动' && rvDom0.viewSwitch.length === 2 &&
+      check(rvDefault === 'changes' && !!rvDom0 && rvDom0.title === '最近动态' && rvDom0.viewSwitch.length === 2 &&
         rvDom0.viewSwitch[0].val === 'changes' && rvDom0.viewSwitch[0].pressed === true &&
         rvDom0.viewSwitch[0].text === '最近改动' && rvDom0.viewSwitch[1].val === 'outputs' &&
         rvDom0.viewSwitch[1].pressed === false && rvDom0.viewSwitch[1].text === '最近产出' &&
@@ -1460,7 +1460,7 @@ async function runRegression(ctx) {
       check(rvClickOut && rvOutReady && rvCfgOut && (await js('window.__pst.recentViewMode()')) === 'outputs',
         '点击「最近产出」立即切换并写入 config.recentView=outputs', JSON.stringify({ hit: rvClickOut, cfg: cfg4().recentView, ready: rvOutReady }));
       check(!!rvDom1 && rvDom1.viewSwitch[1].pressed === true && rvDom1.viewSwitch[0].pressed === false &&
-        rvDom1.title === '最近改动' && rvDom1.viewSwitchCentered === true &&
+        rvDom1.title === '最近动态' && rvDom1.viewSwitchCentered === true &&
         (await js('!!document.querySelector(".page[data-page=\\"recent\\"] .recent-outputs-toolbar") && !document.querySelector(".page[data-page=\\"recent\\"] .recent-toolbar")')) === true &&
         rvDom1.groupControlCount === 1 && rvDom1.typeBtns.length === 6,
         '最近产出视图：胶囊选中态切换、类型筛选 + 搜索、页头分组控件仍只有 1 个、无原最近改动工具栏',
@@ -1734,7 +1734,7 @@ async function runRegression(ctx) {
       check(await click('#nav-toggle'), '引导完成后可切换左侧栏导航');
       check(await waitJs('window.__pst.appliedNavLayout()==="side"', 4000), '切换后侧栏导航生效');
       const navLabels = await js('window.__pst.sidebarNavLabels()');
-      check(navLabels.length === 3 && navLabels.join('/') === '最近改动/全部项目/项目详情', '侧栏三个主导航项', navLabels.join(' | '));
+      check(navLabels.length === 3 && navLabels.join('/') === '最近动态/全部项目/项目详情', '侧栏三个主导航项', navLabels.join(' | '));
       check(await js('window.__pst.titlebarHasSearch()') === false, '标题栏没有假搜索框');
       check(await js('window.__pst.sideSettingsExists()') === true, '设置入口在侧栏底部');
       const obRail = await js('window.__pst.railInfo()');
@@ -3254,7 +3254,7 @@ async function runRegression(ctx) {
 
       const s4Dom1 = await js('window.__pst.recentOutputsDom()');
       const s4Info1 = await js('window.__pst.recentOutputsInfo()');
-      check(!!s4Dom1 && s4Dom1.title === '最近改动' && s4Dom1.viewSwitch[1].pressed === true && s4Dom1.viewSwitch[0].pressed === false &&
+      check(!!s4Dom1 && s4Dom1.title === '最近动态' && s4Dom1.viewSwitch[1].pressed === true && s4Dom1.viewSwitch[0].pressed === false &&
         s4Dom1.viewSwitchCentered === true && s4Dom1.groupControlCount === 1 && s4Dom1.typeBtns.length === 6 &&
         s4Dom1.toolbarOverflow === false &&
         (await js('!!document.querySelector(".page[data-page=\\"recent\\"] .recent-outputs-toolbar") && !document.querySelector(".page[data-page=\\"recent\\"] .recent-toolbar") && !document.querySelector(".page[data-page=\\"recent\\"] #inspector")')) === true,
@@ -4150,7 +4150,7 @@ async function runRegression(ctx) {
         JSON.stringify({ back: { click: p22BackClick, cfg: cfgS4().recentView, pushes: p22BackPushes.length, push: p22BackPush, peek1: { active: p22Peek1 && p22Peek1.active, scanCount: p22Peek1 && p22Peek1.scanCount, pushCount: p22Peek1 && p22Peek1.pushCount, dirty: p22Peek1 && p22Peek1.dirty }, info: { count: p22BackInfo.count, gen: p22BackInfo.generatedAt, rendered: p22BackInfo.renderedCount, scanning: p22BackInfo.scanning, partial: p22BackInfo.partial }, domRows: p22BackDom.rowCount, idleGen: p22InactiveSetup.gen, peek0: { active: p22Peek0.active, scanCount: p22Peek0.scanCount, pushCount: p22Peek0.pushCount } } }));
 
       /* ================================================================
-         RC40 缩略图（桌面端最近产出列表 72×40 + 右侧详情预览 + 懒加载/缓存/安全）
+         RC44 缩略图（桌面端最近产出列表 96×54 + 右侧详情预览 240×135 + 懒加载/缓存/安全）
          全部使用临时根内的真实 PNG 文件（zlib 生成）；不写真实项目/配置/插件。
          ================================================================ */
       const tzlib = require('zlib');
@@ -4258,18 +4258,18 @@ async function runRegression(ctx) {
           JSON.stringify({ scan: tScanOk, loaded: tLoadedOk, keys: tRowKeysOk, rows: { img: tRowImg && tRowImg.key, portrait: tRowPortrait && tRowPortrait.key, seq: tRowSeq && tRowSeq.key, bad: tRowBad && tRowBad.key, audio: tRowAudio && tRowAudio.key }, dom: { img: dImg && dImg.thumb, portrait: dPortrait && dPortrait.thumb, seq: dSeq && dSeq.thumb, bad: dBad && dBad.thumb, audioThumb: dAudio && dAudio.thumb }, stats: tThumbs1, main: tMainStats1 }));
         check(!!dImg && !!dImg.thumb && dImg.thumb.loaded && dImg.thumb.hasImg &&
           /^data:image\/jpeg;base64,/.test(dImg.thumb.imgSrc || '') && dImg.thumb.imgLen > 100 &&
-          dImg.thumb.w === 72 && dImg.thumb.h === 40 && parseFloat(dImg.thumb.radius) >= 5 &&
-          dImg.thumb.imgW > 50 && dImg.thumb.imgH > 25 && dImg.thumb.imgW <= 72 && dImg.thumb.imgH <= 40 &&
+          dImg.thumb.w === 96 && dImg.thumb.h === 54 && parseFloat(dImg.thumb.radius) >= 5 &&
+          dImg.thumb.imgW > 50 && dImg.thumb.imgH > 25 && dImg.thumb.imgW <= 96 && dImg.thumb.imgH <= 54 &&
           !!dImg.ic && dImg.ic.opacity === '0' && dImg.ic.pathCount > 0,
-          'RC40 缩略图：桌面最近产出横图行盒子 72×40、圆角、data:image/jpeg 生效，底下的彩色类型图标保留 DOM 但透明隐藏',
+          'RC44 缩略图：桌面最近产出横图行盒子 96×54、圆角、data:image/jpeg 生效，底下的彩色类型图标保留 DOM 但透明隐藏',
           JSON.stringify({ thumb: dImg && dImg.thumb, ic: dImg && dImg.ic && { opacity: dImg.ic.opacity, pathCount: dImg.ic.pathCount } }));
-        check(!!dPortrait && !!dPortrait.thumb && dPortrait.thumb.loaded && dPortrait.thumb.w === 72 && dPortrait.thumb.h === 40 &&
-          !!dSeq && !!dSeq.thumb && dSeq.thumb.loaded && dSeq.thumb.w === 72 && dSeq.thumb.h === 40 &&
+        check(!!dPortrait && !!dPortrait.thumb && dPortrait.thumb.loaded && dPortrait.thumb.w === 96 && dPortrait.thumb.h === 54 &&
+          !!dSeq && !!dSeq.thumb && dSeq.thumb.loaded && dSeq.thumb.w === 96 && dSeq.thumb.h === 54 &&
           !!dSeq.ic && dSeq.ic.opacity === '0',
-          'RC40 缩略图：竖图与序列行同样使用 72×40 缩略图（序列取首帧生成）',
+          'RC44 缩略图：竖图与序列行同样使用 96×54 缩略图（序列取首帧生成）',
           JSON.stringify({ portrait: dPortrait && dPortrait.thumb, seq: dSeq && dSeq.thumb }));
         check(!!dBad && !!dBad.thumb && dBad.thumb.failed === true && dBad.thumb.hasImg === false && dBad.thumb.loaded === false &&
-          !!dBad.ic && dBad.ic.opacity !== '0' && dBad.ic.pathCount > 0 && dBad.thumb.w === 72 && dBad.thumb.h === 40,
+          !!dBad.ic && dBad.ic.opacity !== '0' && dBad.ic.pathCount > 0 && dBad.thumb.w === 96 && dBad.thumb.h === 54,
           'RC40 缩略图：坏图生成失败时回退原彩色类型图标（无破图 img、图标可见、盒子不抖动）',
           JSON.stringify({ bad: dBad && dBad.thumb, ic: dBad && dBad.ic && { opacity: dBad.ic.opacity, cls: dBad.ic.cls } }));
         check(!!dAudio && dAudio.thumb === null && !!dAudio.ic && dAudio.ic.cls.indexOf('rout-ic-audio') >= 0 && dAudio.ic.opacity !== '0',
@@ -4279,7 +4279,7 @@ async function runRegression(ctx) {
           'RC40 缩略图：缺失产出行不请求缩略图（缺失行保留原置灰图标）',
           JSON.stringify({ hasRow: !!dMiss, missing: tRowMiss && tRowMiss.missing, thumb: dMiss && dMiss.thumb }));
         check(!!dImg && !!dAudio && Math.abs((dImg.h || 0) - (dAudio.h || 0)) <= 1 && (dImg.h || 0) >= 40 && (dAudio.h || 0) >= 40,
-          'RC40 缩略图：带缩略图行高与普通行一致，不撑高列表行（72×40 盒子适配既有行密度）',
+          'RC44 缩略图：带缩略图行高与普通行一致，不撑高列表行（96×54 盒子适配既有行密度）',
           JSON.stringify({ imgRowH: dImg && dImg.h, audioRowH: dAudio && dAudio.h }));
         check(!!tThumbs1 && tThumbs1.maxActive <= 3 && tThumbs1.requests > 0 && tThumbs1.requests < 60 && tThumbs1.domNodes > 0 &&
           tThumbs1.memOk >= 3 && tThumbs1.memFail >= 1,
@@ -4290,7 +4290,7 @@ async function runRegression(ctx) {
           'RC40 缩略图：主进程按需生成并缓存（横图/竖图/序列首帧各 1 次，渲染层缓存避免重复请求），并发队列默认 ≤2',
           JSON.stringify({ main: tMainStats1, renderer: tThumbs1 && { requests: tThumbs1.requests } }));
 
-        /* 右侧详情预览：与行缩略图同源、同尺寸盒 160×90；重绘不重复生成 */
+        /* 右侧详情预览：与行缩略图同源、同尺寸盒 240×135；重绘不重复生成 */
         const tGenBeforeInsp = tMainStats1 ? tMainStats1.generated : 0;
         const tClickImg = await js('(function(){var rows=document.querySelectorAll(".page[data-page=\\"recent\\"] .recent-out-row");for(var i=0;i<rows.length;i++){if(rows[i].dataset.outKey===' + JSON.stringify(tRowImg ? tRowImg.key : '') + '){rows[i].click();return true;}}return false;})()');
         const tInspLoaded = await waitJs('(function(){var d=window.__pst.recentOutputsDom();return !!(d&&d.inspectorVisible&&d.inspector&&d.inspector.preview&&d.inspector.preview.loaded&&d.inspector.preview.hasImg);})()', 8000);
@@ -4300,9 +4300,9 @@ async function runRegression(ctx) {
         const tInspPrev = tDom2 && tDom2.inspector && tDom2.inspector.preview;
         check(tClickImg === true && tInspLoaded && !!tInspPrev && tInspPrev.loaded && tInspPrev.hasImg &&
           /^data:image\/jpeg;base64,/.test(tInspPrev.imgSrc || '') && tInspPrev.imgLen > 100 &&
-          tInspPrev.w === 160 && tInspPrev.h === 90 &&
+          tInspPrev.w === 240 && tInspPrev.h === 135 &&
           !!tMainStats2 && tMainStats2.generated === tGenBeforeInsp,
-          'RC40 缩略图：点击行打开右侧详情，顶部 160×90 预览使用同一份缓存 data URL；重绘不重复生成',
+          'RC44 缩略图：点击行打开右侧详情，顶部 240×135 预览使用同一份缓存 data URL；重绘不重复生成',
           JSON.stringify({ click: tClickImg, preview: tInspPrev, before: tGenBeforeInsp, after: tMainStats2 && tMainStats2.generated, stats: tMainStats2 }));
 
         /* 直接 IPC：缓存命中、尺寸比例、连续两次不重复生成 */
@@ -4315,18 +4315,19 @@ async function runRegression(ctx) {
         const tSeqR1 = await apiCall('window.api.getOutputThumbnail(' + JSON.stringify(tSeqPayload) + ')');
         const tMainStats3 = global.__pstThumbnailCache && global.__pstThumbnailCache.getStats ? global.__pstThumbnailCache.getStats() : null;
         check(!!tImgR1 && tImgR1.ok === true && tImgR1.cacheHit === true && !!tImgR2 && tImgR2.ok === true && tImgR2.cacheHit === true &&
-          tImgR1.dataUrl === tImgR2.dataUrl && tImgR1.width <= 240 && tImgR1.height <= 240 && tImgR1.width > 0 && tImgR1.height > 0 &&
+          tImgR1.dataUrl === tImgR2.dataUrl && tImgR1.width <= 480 && tImgR1.height <= 480 && tImgR1.width > 0 && tImgR1.height > 0 &&
+          tImgR1.width === 480 && tImgR1.height === 270 && /^v2-480-[0-9a-f]{40}$/.test(String(tImgR1.key || '')) &&
           Math.abs(tImgR1.width / tImgR1.height - 16 / 9) <= 0.08 &&
           (!tMainStats3 || tMainStats3.generated === tGenBeforeInsp),
-          'RC40 缩略图 IPC：已加载图片再次请求直接命中缓存（cacheHit=true、不增加生成次数），横图保持 16:9 且最长边 ≤240',
+          'RC44 缩略图 IPC：已加载图片再次请求直接命中缓存（cacheHit=true、不增加生成次数），横图保持 16:9 且最长边 480（键 v2-480-<sha1>）',
           JSON.stringify({ r1: { ok: tImgR1 && tImgR1.ok, hit: tImgR1 && tImgR1.cacheHit, w: tImgR1 && tImgR1.width, h: tImgR1 && tImgR1.height, bytes: tImgR1 && tImgR1.bytes, key: tImgR1 && tImgR1.key }, r2: { hit: tImgR2 && tImgR2.cacheHit }, portrait: { ok: tPortraitR && tPortraitR.ok, w: tPortraitR && tPortraitR.width, h: tPortraitR && tPortraitR.height }, seq: { ok: tSeqR1 && tSeqR1.ok, hit: tSeqR1 && tSeqR1.cacheHit, w: tSeqR1 && tSeqR1.width, h: tSeqR1 && tSeqR1.height }, main: tMainStats3 }));
         check(!!tPortraitR && tPortraitR.ok === true && tPortraitR.width > 0 && tPortraitR.height > 0 &&
-          tPortraitR.width <= 240 && tPortraitR.height <= 240 &&
+          tPortraitR.width <= 480 && tPortraitR.height <= 480 && tPortraitR.width === 240 && tPortraitR.height === 480 &&
           Math.abs(tPortraitR.width / tPortraitR.height - 0.5) <= 0.08,
-          'RC40 缩略图 IPC：竖图缩略图保持竖图比例（最长边 ≤240，不拉伸变形）',
+          'RC44 缩略图 IPC：竖图缩略图保持竖图比例（最长边 480，不拉伸变形）',
           JSON.stringify({ portrait: tPortraitR && { ok: tPortraitR.ok, w: tPortraitR.width, h: tPortraitR.height, bytes: tPortraitR.bytes } }));
         check(!!tSeqR1 && tSeqR1.ok === true && tSeqR1.cacheHit === true && tSeqR1.width > 0 && tSeqR1.height > 0 &&
-          tSeqR1.width <= 240 && tSeqR1.height <= 240,
+          tSeqR1.width === 480 && tSeqR1.height === 270 && /^v2-480-[0-9a-f]{40}$/.test(String(tSeqR1.key || '')),
           'RC40 缩略图 IPC：序列行（首帧）命中缓存并返回有效缩略图',
           JSON.stringify({ seq: tSeqR1 && { ok: tSeqR1.ok, hit: tSeqR1.cacheHit, w: tSeqR1.width, h: tSeqR1.height, key: tSeqR1.key } }));
 
@@ -4368,12 +4369,12 @@ async function runRegression(ctx) {
         const tThemeBefore = await js('document.documentElement.getAttribute("data-theme")');
         await apply({ theme: 'dark' });
         await waitJs('(function(){return document.documentElement.getAttribute("data-theme")==="dark";})()', 4000);
-        const tDarkOk = await waitJs('(function(){var d=window.__pst.recentOutputsDom();if(!d)return false;var row=d.rows.filter(function(r){return r.name==="RC40缩略图_横图.png";})[0];return !!(row&&row.thumb&&row.thumb.loaded&&row.thumb.w===72&&row.thumb.h===40);})()', 6000);
+        const tDarkOk = await waitJs('(function(){var d=window.__pst.recentOutputsDom();if(!d)return false;var row=d.rows.filter(function(r){return r.name==="RC40缩略图_横图.png";})[0];return !!(row&&row.thumb&&row.thumb.loaded&&row.thumb.w===96&&row.thumb.h===54);})()', 6000);
         const tDarkDom = await js('window.__pst.recentOutputsDom()');
         const tDarkRow = (tDarkDom.rows || []).filter(r => r.name === 'RC40缩略图_横图.png')[0] || null;
         const tOverflow = await js('(function(){var sc=document.querySelector(".page[data-page=\\"recent\\"] .scroll");return sc?{sw:sc.scrollWidth,cw:sc.clientWidth}:null;})()');
-        check(tThemeBefore !== 'dark' ? (tDarkOk && !!tDarkRow && tDarkRow.thumb.loaded && tDarkRow.thumb.w === 72 && tDarkRow.thumb.h === 40 && !!tDarkRow.thumb.bg && tDarkRow.thumb.bg !== 'rgba(0, 0, 0, 0)') : (!!tDarkRow && tDarkRow.thumb.loaded),
-          'RC40 缩略图：暗色主题下列表行缩略图保持 72×40 与有效底色，不破坏行布局',
+        check(tThemeBefore !== 'dark' ? (tDarkOk && !!tDarkRow && tDarkRow.thumb.loaded && tDarkRow.thumb.w === 96 && tDarkRow.thumb.h === 54 && !!tDarkRow.thumb.bg && tDarkRow.thumb.bg !== 'rgba(0, 0, 0, 0)') : (!!tDarkRow && tDarkRow.thumb.loaded),
+          'RC44 缩略图：暗色主题下列表行缩略图保持 96×54 与有效底色，不破坏行布局',
           JSON.stringify({ themeBefore: tThemeBefore, row: tDarkRow && { thumb: tDarkRow.thumb, ic: tDarkRow.ic && { opacity: tDarkRow.ic.opacity } } }));
         check(!!tOverflow && tOverflow.sw <= tOverflow.cw + 2,
           'RC40 缩略图：默认 1280 窗口（命中 ≤1360 响应式）列表无横向溢出',
@@ -4397,7 +4398,7 @@ async function runRegression(ctx) {
 
         /* P2：坏缓存（仅首尾 JPEG 标记）不得当命中；主进程校验后删除并重新生成/失败 */
         const tCrypto = require('crypto');
-        const tKeyOf = f => { const st = fs.statSync(f); return tCrypto.createHash('sha1').update(path.resolve(String(f)).toLowerCase() + '|' + st.size + '|' + st.mtimeMs).digest('hex'); };
+        const tKeyOf = f => { const st = fs.statSync(f); return 'v2-480-' + tCrypto.createHash('sha1').update('v2-480|' + path.resolve(String(f)).toLowerCase() + '|' + st.size + '|' + st.mtimeMs).digest('hex'); };
         const tWeakJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xd9]);
         try { fs.mkdirSync(tCacheDir, { recursive: true }); } catch (e) {}
         const tCacheRegen = path.join(tDir, 'RC40缩略图_坏缓存重生成.png');
@@ -4416,7 +4417,7 @@ async function runRegression(ctx) {
         const tRegenR2 = await apiCall('window.api.getOutputThumbnail(' + JSON.stringify(tRegenPayload) + ')');
         const tStatsAfterRegen = global.__pstThumbnailCache && global.__pstThumbnailCache.getStats ? global.__pstThumbnailCache.getStats() : null;
         check(!!tRegenR1 && tRegenR1.ok === true && tRegenR1.cacheHit === false && /^data:image\/jpeg;base64,/.test(tRegenR1.dataUrl || '') &&
-          tRegenR1.width === 240 && tRegenR1.height === 160 &&
+          tRegenR1.width === 480 && tRegenR1.height === 320 &&
           !!tRegenBuf && tRegenBuf.length > tWeakJpeg.length && tRegenBuf[0] === 0xff && tRegenBuf[1] === 0xd8 && tRegenBuf[tRegenBuf.length - 2] === 0xff && tRegenBuf[tRegenBuf.length - 1] === 0xd9 &&
           !!tStatsBeforeRegen && !!tStatsAfterRegen && tStatsAfterRegen.generated === tStatsBeforeRegen.generated + 1 && tStatsAfterRegen.failures === tStatsBeforeRegen.failures &&
           !!tRegenR2 && tRegenR2.ok === true && tRegenR2.cacheHit === true && tRegenR2.dataUrl === tRegenR1.dataUrl,
@@ -4459,10 +4460,10 @@ async function runRegression(ctx) {
         const tErrInfo = await js('window.__pst.recentThumbsInfo()');
         check(!!tErrRes && tErrRes.ok === true && tErrRes.hasImgAfter === false &&
           !!tErrRow && !!tErrRow.thumb && tErrRow.thumb.failed === true && tErrRow.thumb.loaded === false && tErrRow.thumb.hasImg === false &&
-          tErrRow.thumb.w === 72 && tErrRow.thumb.h === 40 && !!tErrRow.ic && tErrRow.ic.opacity !== '0' && tErrRow.ic.pathCount > 0 &&
+          tErrRow.thumb.w === 96 && tErrRow.thumb.h === 54 && !!tErrRow.ic && tErrRow.ic.opacity !== '0' && tErrRow.ic.pathCount > 0 &&
           !!tErrInfo && tErrInfo.requests === (tErrInfoBefore && tErrInfoBefore.requests) &&
           tErrInfo.memFail >= ((tErrInfoBefore && tErrInfoBefore.memFail) || 0) + 1 &&
-          tErrInfo.memMaxChars === 2 * 1024 * 1024 && tErrInfo.memChars <= tErrInfo.memMaxChars,
+          tErrInfo.memMaxChars === 4 * 1024 * 1024 && tErrInfo.memMaxEntries === 400 && tErrInfo.memChars <= tErrInfo.memMaxChars,
           'RC40 缩略图 P2：渲染层 img 解码失败（error）时移除破图并回退原彩色类型图标，内存缓存标记失败且不重复请求，内存缓存有字符上限',
           JSON.stringify({ res: tErrRes, row: tErrRow && { thumb: tErrRow.thumb, ic: tErrRow.ic && { opacity: tErrRow.ic.opacity, pathCount: tErrRow.ic.pathCount } }, before: tErrInfoBefore, after: tErrInfo }));
         const tErrReqBeforeRender = (tErrInfo && tErrInfo.requests) || 0;
@@ -4476,7 +4477,7 @@ async function runRegression(ctx) {
 
         /* 缓存只写 userData/thumbnails，且无残留 .tmp / 不写项目目录 */
         const tCacheNames = tCacheDir && fs.existsSync(tCacheDir) ? fs.readdirSync(tCacheDir) : [];
-        const tJpgNames = tCacheNames.filter(n => /^[0-9a-f]{40}\.jpg$/.test(n));
+        const tJpgNames = tCacheNames.filter(n => /^v2-480-[0-9a-f]{40}\.jpg$/.test(n));
         const tTmpNames = tCacheNames.filter(n => /\.tmp$/i.test(n));
         const tJpegMagicOk = tJpgNames.length > 0 && tJpgNames.every(n => {
           try { const b = fs.readFileSync(path.join(tCacheDir, n)); return b.length > 4 && b[0] === 0xff && b[1] === 0xd8 && b[b.length - 2] === 0xff && b[b.length - 1] === 0xd9; } catch (e) { return false; }
@@ -4484,7 +4485,7 @@ async function runRegression(ctx) {
         const tDirNames = fs.readdirSync(tDir);
         check(!!tCacheDir && fs.existsSync(tCacheDir) && tJpgNames.length >= 3 && tTmpNames.length === 0 && tJpegMagicOk &&
           !tDirNames.some(n => /\.jpg$/i.test(n)) && !tDirNames.includes('thumbnails'),
-          'RC40 缩略图缓存只落在临时 userData/thumbnails（<40hex>.jpg 合法 JPEG、无残留 .tmp），项目目录不写缓存文件',
+          'RC44 缩略图缓存只落在临时 userData/thumbnails（v2-480-<40hex>.jpg 合法 JPEG、无残留 .tmp），项目目录不写缓存文件',
           JSON.stringify({ cacheDir: tCacheDir, jpgs: tJpgNames.length, tmps: tTmpNames, magic: tJpegMagicOk, projectEntries: tDirNames }));
       } catch (e) {
         check(false, 'RC40 缩略图（桌面端）执行异常', e && (e.stack || e.message || e));
@@ -4493,6 +4494,407 @@ async function runRegression(ctx) {
           try { fs.rmSync(tDir, { recursive: true, force: true }); } catch (e) {}
           try { fs.rmSync(tOutsideFile, { force: true }); } catch (e) {}
         }
+      }
+
+      /* ================================================================
+         RC44 桌面端：最近动态命名 / 产出检查器统一 + 240×135 预览 / 来源工程 .ro-row 统一 /
+         列表缩略图（最近产出 96×54、项目详情 64×36、失败回退）/ 编辑状态与备注跨视图一致 /
+         空态·缺失来源态 / 缩略图 v2-480 键与旧缓存不再命中
+         ================================================================ */
+      const r44Crypto = require('crypto');
+      const r44Dir = path.join(p101, '06_EXPORT输出成片', '09_RC44桌面检查');
+      const r44Png = path.join(r44Dir, 'RC44桌面_检查器图.png');
+      const r44Bad = path.join(r44Dir, 'RC44桌面_坏图.png');
+      let r44RestoreSrc = null;
+      let r44LegacyCleanup = '';
+      try {
+        fs.mkdirSync(r44Dir, { recursive: true });
+        tMakePng(r44Png, 480, 270, [70, 140, 200]);
+        fs.writeFileSync(r44Bad, Buffer.from('not a png image'));
+        const r44Base = Date.now() + 400;
+        fs.utimesSync(r44Png, new Date(r44Base), new Date(r44Base));
+        fs.utimesSync(r44Bad, new Date(r44Base - 1200), new Date(r44Base - 1200));
+        /* 全量回归中 fixture 生成与台账模式启动可能相隔数分钟：抬高终稿文件 mtime，避免被后续大目录测试的新文件挤出最近产出上限。 */
+        try { const r44FinT = new Date(r44Base + 600); fs.utimesSync(fullIn(p101, rels.finalRel), r44FinT, r44FinT); } catch (e) {}
+
+        await js('(function(){window.__rc44Push=[];if(!window.__rc44PushHook){window.__rc44PushHook=true;window.api.onRecentOutputsUpdated(function(p){try{window.__rc44Push.push({active:!!(p&&p.active),pushCount:Number(p&&p.pushCount)||0,scanCount:Number(p&&p.scanCount)||0,rows:(p&&p.rows||[]).map(function(r){return {key:r.key||"",outputKey:r.outputKey||"",projId:r.projId||"",fileName:r.fileName||"",status:r.status||"",note:r.note||"",sourceLabel:r.sourceLabel||"",hasSource:!!r.hasSource};})});}catch(e){}});}return true;})()');
+
+        /* 1) 最近动态命名：页头 / 侧栏导航改名，子页签保持「最近改动 | 最近产出」 */
+        await apply({ page: 'recent', recentView: 'changes', query: '' });
+        const r44Head = await js('(function(){var page=document.querySelector(".page[data-page=\\"recent\\"]");var sw=page?Array.prototype.map.call(page.querySelectorAll(".viewswitch [data-seg=\\"recentView\\"]"),function(b){return b.textContent.replace(/\\s+/g," ").trim();}):[];var grp=page?page.querySelector(".viewswitch"):null;var h=page?page.querySelector(".ph-title"):null;return {title:h?h.textContent.trim():"",tag:h?h.tagName:"",nav:window.__pst.sidebarNavLabels(),navItems:window.__pst.navItems(),sw:sw,swAria:grp?grp.getAttribute("aria-label"):""};})()');
+        check(!!r44Head && r44Head.title === '最近动态' && r44Head.tag === 'H1' &&
+          r44Head.nav.join('/') === '最近动态/全部项目/项目详情' &&
+          r44Head.navItems.indexOf('recent:最近动态') >= 0 &&
+          r44Head.sw.join('/') === '最近改动/最近产出' && r44Head.swAria === '最近改动与最近产出',
+          'RC44 B5：页头 H1 与主导航改名「最近动态」，子页签保持「最近改动 | 最近产出」',
+          JSON.stringify(r44Head));
+
+        /* 2) 准备：刷新最近产出（关闭聚焦过滤），找到 P101 新图与台账终稿行 */
+        await apply({ page: 'recent', recentView: 'outputs', recentOutQuery: '' });
+        const r44Focus0 = await js('window.__pst.recentOutputsInfo()');
+        if (r44Focus0 && r44Focus0.focusActive) {
+          await click('.recent-outputs-toolbar [data-act="recent-out-focus-current"]');
+          await sleep(220);
+        }
+        await js('window.__pst.loadRecentOutputs(true)');
+        const r44Loaded = await waitJs('(function(){var i=window.__pst.recentOutputsInfo();return !!(i&&i.loaded&&!i.loading&&!i.scanning&&!i.partial&&i.rows.some(function(r){return r.fileName==="RC44桌面_检查器图.png"&&r.projId==="P101";})&&i.rows.some(function(r){return r.fileName==="星河汽车_VF_1080p.mp4"&&r.projId==="P101";}));})()', 30000);
+        const r44Info0 = await js('window.__pst.recentOutputsInfo()');
+        const r44ImgRow = (r44Info0.rows || []).filter(r => r.projId === 'P101' && r.fileName === 'RC44桌面_检查器图.png')[0] || null;
+        const r44BadRow = (r44Info0.rows || []).filter(r => r.projId === 'P101' && r.fileName === 'RC44桌面_坏图.png')[0] || null;
+        const r44FinalRow = (r44Info0.rows || []).filter(r => r.projId === 'P101' && r.fileName === '星河汽车_VF_1080p.mp4')[0] || null;
+        check(r44Loaded && !!r44ImgRow && !!r44BadRow && !!r44FinalRow && r44ImgRow.projPath === p101 &&
+          r44ImgRow.typeKey === 'image' && r44BadRow.typeKey === 'image' &&
+          !!r44FinalRow.fullPath && r44FinalRow.fullPath === fullIn(p101, rels.finalRel) && r44FinalRow.hasSource === true,
+          'RC44 桌面端准备：临时 P101 新图/坏图/台账终稿行进入最近产出',
+          JSON.stringify({ loaded: r44Loaded, img: r44ImgRow && { k: r44ImgRow.key, t: r44ImgRow.typeKey }, bad: r44BadRow && { k: r44BadRow.key, t: r44BadRow.typeKey }, fin: r44FinalRow && { k: r44FinalRow.key, ok: r44FinalRow.outputKey, src: r44FinalRow.sourceLabel } }));
+
+        const r44SelectKey = key => js('(function(){var rows=document.querySelectorAll(".page[data-page=\\"recent\\"] .recent-out-row");for(var i=0;i<rows.length;i++){if(rows[i].dataset.outKey===' + JSON.stringify(key) + '){var n=rows[i].querySelector(".rout-name");if(n){n.click();return true;}rows[i].click();return true;}}return false;})()');
+        const r44InspSel = async kind => (kind === 'recent'
+          ? '.page[data-page="recent"] #inspector[data-insp-kind="recent-output"]'
+          : '.page-detail #inspector[data-insp-kind="output"]');
+        const r44ProbeJs = sel => '(function(){var insp=document.querySelector(' + JSON.stringify(sel) + ');if(!insp)return null;var pv=insp.querySelector(".rout-preview");var im=pv?pv.querySelector("img.rout-thumb-img"):null;var pr=pv?pv.getBoundingClientRect():null;var srcRow=insp.querySelector("[data-insp-sec=\\"source\\"] .ro-row.osrc-row");var acts=Array.prototype.map.call(insp.querySelectorAll(".acts button[data-act]"),function(b){return {act:b.dataset.act||"",text:b.textContent.replace(/\\s+/g," ").trim(),disabled:!!b.disabled,aria:b.getAttribute("aria-label")||""};});var kv={};Array.prototype.forEach.call(insp.querySelectorAll("dl.kv"),function(dl){var kids=dl.children;for(var ki=0;ki+1<kids.length;ki+=2){if(kids[ki].tagName==="DT"&&kids[ki+1].tagName==="DD")kv[kids[ki].textContent.trim()]=kids[ki+1].textContent.replace(/\\s+/g," ").trim();}});var selEl=insp.querySelector("#output-status-select");var ta=insp.querySelector("#output-note-edit");return {kind:insp.dataset.inspKind||"",title:(insp.querySelector(".insp-title")||{}).textContent||"",sections:Array.prototype.map.call(insp.querySelectorAll("[data-insp-sec]"),function(s){return s.dataset.inspSec||"";}),preview:pv?{scope:pv.dataset.thumbScope||"",sig:pv.dataset.thumbSig||"",loaded:pv.classList.contains("is-loaded"),failed:pv.classList.contains("is-failed"),hasImg:!!im,imgSrc:im?String(im.getAttribute("src")||"").slice(0,32):"",imgLen:im?String(im.getAttribute("src")||"").length:0,w:Math.round(pr.width),h:Math.round(pr.height)}:null,acts:acts,statusOptions:selEl?Array.prototype.map.call(selEl.options,function(o){return o.value+":"+o.textContent;}):[],statusValue:selEl?selEl.value:null,hasNote:!!ta,noteVal:ta?ta.value:"",hasSave:!!insp.querySelector("#output-note-save"),kv:kv,source:srcRow?{rowCls:String(srcRow.className||""),name:(insp.querySelector(".osrc-name")||{}).textContent||"",ver:(insp.querySelector(".osrc-ver")||{}).textContent||"",mode:(insp.querySelector(".osrc-mode")||{}).textContent||"",host:(insp.querySelector(".osrc-host")||{}).textContent||"",path:(insp.querySelector(".osrc-path")||{}).textContent||"",pathTitle:(insp.querySelector(".osrc-path")||{}).title||"",iconCount:insp.querySelectorAll("[data-insp-sec=\\"source\\"] .ro-ic").length,openDisabled:!!(insp.querySelector("[data-act=\\"open-source\\"]")&&insp.querySelector("[data-act=\\"open-source\\"]").disabled),linkText:(insp.querySelector("[data-act=\\"link-open\\"]")||{}).textContent||"",miss:(insp.querySelector(".osrc-miss")||{}).textContent||""}:null,emptyTxt:(insp.querySelector(".osrc-empty-txt")||{}).textContent||"",hasOldCard:!!insp.querySelector(".osrc-card")};})()';
+        const r44InspProbe = sel => js(r44ProbeJs(sel));
+        const r44DetailThumbJs = (key, name) => '(function(){var rows=document.querySelectorAll(".page-detail .orow");for(var i=0;i<rows.length;i++){var hit=' + JSON.stringify(key) + '?rows[i].dataset.key===' + JSON.stringify(key) + ':(rows[i].querySelector(".rname")||{}).textContent===' + JSON.stringify(name) + ';if(hit){var th=rows[i].querySelector(".orow-thumb.rout-thumb");if(!th)return {row:true,thumb:false};var r=th.getBoundingClientRect();var im=th.querySelector("img.rout-thumb-img");var ic=th.querySelector(".rout-ic");return {row:true,thumb:true,cls:String(th.className||""),scope:th.dataset.thumbScope||"",sig:th.dataset.thumbSig||"",loaded:th.classList.contains("is-loaded"),failed:th.classList.contains("is-failed"),hasImg:!!im,imgSrc:im?String(im.getAttribute("src")||"").slice(0,32):"",imgLen:im?String(im.getAttribute("src")||"").length:0,w:Math.round(r.width),h:Math.round(r.height),icOpacity:ic?getComputedStyle(ic).opacity:"",icCount:ic?ic.querySelectorAll("path,circle,rect").length:0};}}return {row:false};})()';
+        const r44DetailThumb = (key, name) => js(r44DetailThumbJs(key, name));
+        const r44DetailScrollTo = (key, name) => js('(function(){var rows=document.querySelectorAll(".page-detail .orow");for(var i=0;i<rows.length;i++){var hit=' + JSON.stringify(key) + '?rows[i].dataset.key===' + JSON.stringify(key) + ':(rows[i].querySelector(".rname")||{}).textContent===' + JSON.stringify(name) + ';if(hit){try{rows[i].scrollIntoView({block:"center"});}catch(e){}return true;}}return false;})()');
+
+        /* 3) 最近产出检查器：240×135 预览、列表 96×54 缩略图（坏图回退图标）、未关联来源空态 */
+        const r44ClickImg = await r44SelectKey(r44ImgRow.key);
+        const r44RecImgReady = await waitJs('(function(){var d=window.__pst.recentOutputsDom();if(!d||!d.inspector)return false;var by={};d.rows.forEach(function(x){by[x.key]=x;});var r=by[' + JSON.stringify(r44ImgRow.key) + '],b=by[' + JSON.stringify(r44BadRow.key) + '];return !!(d.inspectorVisible&&d.inspector.title==="RC44桌面_检查器图.png"&&d.inspector.preview&&d.inspector.preview.loaded&&r&&r.thumb&&r.thumb.loaded&&r.thumb.w===96&&r.thumb.h===54&&b&&b.thumb&&b.thumb.failed&&b.thumb.w===96&&b.thumb.h===54);})()', 20000);
+        await sleep(200);
+        const r44RecDom1 = await js('window.__pst.recentOutputsDom()');
+        const r44RecImgRowDom = ((r44RecDom1 && r44RecDom1.rows) || []).filter(r => r.key === r44ImgRow.key)[0] || null;
+        const r44RecBadRowDom = ((r44RecDom1 && r44RecDom1.rows) || []).filter(r => r.key === r44BadRow.key)[0] || null;
+        const r44RecImgInsp = await r44InspProbe(await r44InspSel('recent'));
+        const r44RecImgInfo = await js('window.__pst.outputInspectorInfo()');
+        check(r44ClickImg && r44RecImgReady && !!r44RecImgRowDom && !!r44RecImgRowDom.thumb && r44RecImgRowDom.thumb.loaded &&
+          r44RecImgRowDom.thumb.w === 96 && r44RecImgRowDom.thumb.h === 54 && r44RecImgRowDom.thumb.hasImg &&
+          /^data:image\/jpeg;base64,/.test(r44RecImgRowDom.thumb.imgSrc || '') && r44RecImgRowDom.thumb.imgLen > 100 &&
+          !!r44RecBadRowDom && !!r44RecBadRowDom.thumb && r44RecBadRowDom.thumb.failed === true && r44RecBadRowDom.thumb.hasImg === false &&
+          r44RecBadRowDom.thumb.w === 96 && r44RecBadRowDom.thumb.h === 54 && !!r44RecBadRowDom.ic && r44RecBadRowDom.ic.opacity !== '0' && r44RecBadRowDom.ic.pathCount > 0,
+          'RC44 B7：最近产出列表缩略图 96×54 加载成功；坏图行失败回退彩色类型图标（同 96×54 不塌陷）',
+          JSON.stringify({ ready: r44RecImgReady, img: r44RecImgRowDom && { thumb: r44RecImgRowDom.thumb, ic: r44RecImgRowDom.ic && { op: r44RecImgRowDom.ic.opacity, pc: r44RecImgRowDom.ic.pathCount } }, bad: r44RecBadRowDom && { thumb: r44RecBadRowDom.thumb, ic: r44RecBadRowDom.ic && { op: r44RecBadRowDom.ic.opacity, pc: r44RecBadRowDom.ic.pathCount } } }));
+        check(!!r44RecImgInsp && r44RecImgInsp.kind === 'recent-output' &&
+          r44RecImgInsp.sections.join('/') === 'project/source/file/path/status/note' &&
+          !!r44RecImgInsp.preview && r44RecImgInsp.preview.loaded && r44RecImgInsp.preview.hasImg &&
+          r44RecImgInsp.preview.scope === 'recent' && r44RecImgInsp.preview.w === 240 && r44RecImgInsp.preview.h === 135 &&
+          /^data:image\/jpeg;base64,/.test(r44RecImgInsp.preview.imgSrc || '') && r44RecImgInsp.preview.imgLen > 100 &&
+          /按所在目录与扩展名推断/.test(r44RecImgInsp.kv['用途'] || '') &&
+          r44RecImgInsp.acts.length === 3 &&
+          r44RecImgInsp.acts.some(a => a.act === 'open-recent-output' && a.text === '打开产出' && a.disabled === false) &&
+          r44RecImgInsp.acts.some(a => a.act === 'open-recent-output-folder' && a.disabled === false && /在文件夹中显示/.test(a.aria)) &&
+          r44RecImgInsp.acts.some(a => a.act === 'jump-recent-output' && a.text === '在项目中查看' && a.disabled === false) &&
+          r44RecImgInsp.statusOptions.join('|') === ':未标记|in_progress:进行中|final:定稿|delivered:已交付' &&
+          r44RecImgInsp.hasNote === true && r44RecImgInsp.hasSave === true &&
+          r44RecImgInsp.source === null && /尚未关联来源工程/.test(r44RecImgInsp.emptyTxt) && r44RecImgInsp.hasOldCard === false &&
+          !!r44RecImgInfo && r44RecImgInfo.hasSourceSection === true && r44RecImgInfo.hasOpenSource === false &&
+          /尚未关联来源工程/.test(r44RecImgInfo.unlinkedText || '') && r44RecImgInfo.linkBtnText === '关联到工程 / 版本…',
+          'RC44 B6：最近产出检查器统一模板（240×135 预览 / 三操作 / 所属项目 / 文件信息 / 完整路径 / 状态 / 备注；未关联来源空态 + 入口）',
+          JSON.stringify({ insp: r44RecImgInsp && { kind: r44RecImgInsp.kind, sec: r44RecImgInsp.sections, pv: r44RecImgInsp.preview, acts: r44RecImgInsp.acts, empty: r44RecImgInsp.emptyTxt, statusOpts: r44RecImgInsp.statusOptions }, info: r44RecImgInfo }));
+        await shot('rc44-desktop-recent-inspector.png');
+
+        /* 4) 最近产出检查器「在项目中查看」→ 项目详情「产出」页签：统一检查器 + 240×135 预览 + 列表 64×36 缩略图与坏图回退 */
+        const r44JumpImg = await js('(function(){var b=document.querySelector(".page[data-page=\\"recent\\"] #inspector[data-insp-kind=\\"recent-output\\"] [data-act=\\"jump-recent-output\\"]");if(!b||b.disabled)return false;b.click();return true;})()');
+        const r44DetailImgOk = await waitJs('(function(){return window.__pst.pageName()==="detail"&&window.__pst.detailPathValue()===' + JSON.stringify(p101) + '&&window.__pst.outputSelectedKey()===' + JSON.stringify(r44ImgRow.outputKey || r44ImgRow.fullPath) + '&&!!window.__pst.outputInspectorInfo()&&window.__pst.outputInspectorInfo().title==="RC44桌面_检查器图.png";})()', 15000);
+        const r44DetImgKey = (await js('window.__pst.outputSelectedKey()')) || r44ImgRow.key;
+        await r44DetailScrollTo(r44DetImgKey, '');
+        await r44DetailScrollTo('', 'RC44桌面_坏图.png');
+        const r44DetImgReady = await waitJs('(function(){var insp=document.querySelector(".page-detail #inspector[data-insp-kind=\\"output\\"]");var pv=insp?insp.querySelector(".rout-preview"):null;if(!pv||!pv.classList.contains("is-loaded"))return false;var rows=document.querySelectorAll(".page-detail .orow");for(var i=0;i<rows.length;i++){if(rows[i].dataset.key===' + JSON.stringify(r44DetImgKey) + '){var th=rows[i].querySelector(".orow-thumb.rout-thumb");return !!(th&&th.classList.contains("is-loaded"));}}return false;})()', 20000);
+        const r44DetBadReady = await waitJs('(function(){var rows=document.querySelectorAll(".page-detail .orow");for(var i=0;i<rows.length;i++){if((rows[i].querySelector(".rname")||{}).textContent==="RC44桌面_坏图.png"){var th=rows[i].querySelector(".orow-thumb.rout-thumb");return !!(th&&th.classList.contains("is-failed"));}}return false;})()', 15000);
+        await sleep(200);
+        const r44DetImgInsp = await r44InspProbe(await r44InspSel('detail'));
+        const r44DetImgInfo = await js('window.__pst.outputInspectorInfo()');
+        const r44DetImgThumb = await r44DetailThumb(r44DetImgKey, '');
+        const r44DetBadThumb = await r44DetailThumb('', 'RC44桌面_坏图.png');
+        const r44DetRowsH = await js('(function(){var rows=document.querySelectorAll(".page-detail .orow");var out=[];for(var i=0;i<rows.length;i++){out.push({key:rows[i].dataset.key,h:Math.round(rows[i].getBoundingClientRect().height),name:(rows[i].querySelector(".rname")||{}).textContent||""});}return out;})()');
+        const r44DetImgRowH = (r44DetRowsH || []).filter(r => r.key === r44DetImgKey)[0] || null;
+        const r44DetBadRowH = (r44DetRowsH || []).filter(r => r.name === 'RC44桌面_坏图.png')[0] || null;
+        check(r44JumpImg && r44DetailImgOk && r44DetImgReady && r44DetBadReady &&
+          !!r44DetImgInsp && r44DetImgInsp.kind === 'output' &&
+          r44DetImgInsp.sections.join('/') === r44RecImgInsp.sections.join('/') &&
+          !!r44DetImgInsp.preview && r44DetImgInsp.preview.loaded && r44DetImgInsp.preview.hasImg &&
+          r44DetImgInsp.preview.scope === 'detail' && r44DetImgInsp.preview.w === 240 && r44DetImgInsp.preview.h === 135 &&
+          /^data:image\/jpeg;base64,/.test(r44DetImgInsp.preview.imgSrc || '') && r44DetImgInsp.preview.imgLen > 100 &&
+          r44DetImgInsp.acts.length === 3 &&
+          r44DetImgInsp.acts.some(a => a.act === 'open-file-out' && a.text === '打开产出' && a.disabled === false) &&
+          r44DetImgInsp.acts.some(a => a.act === 'show-in-folder' && a.disabled === false && /在文件夹中显示/.test(a.aria)) &&
+          r44DetImgInsp.acts.some(a => a.act === 'jump-recent-output' && a.text === '在项目中查看' && a.disabled === false) &&
+          r44DetImgInsp.statusOptions.join('|') === r44RecImgInsp.statusOptions.join('|') &&
+          r44DetImgInsp.hasNote && r44DetImgInsp.hasSave &&
+          /按所在目录与扩展名推断/.test(r44DetImgInsp.kv['用途'] || '') &&
+          !!r44DetImgInfo && r44DetImgInfo.hasSourceSection === true && r44DetImgInfo.hasOpenSource === false &&
+          r44DetImgInsp.source === null && /尚未关联来源工程/.test(r44DetImgInsp.emptyTxt) && r44DetImgInsp.hasOldCard === false,
+          'RC44 B6：项目详情产出检查器与最近产出检查器同模板同结构（240×135 同源预览 / 三操作 / 状态 / 备注 / 来源空态一致）',
+          JSON.stringify({ jump: r44JumpImg, ok: r44DetailImgOk, ready: r44DetImgReady, badReady: r44DetBadReady, insp: r44DetImgInsp && { kind: r44DetImgInsp.kind, sec: r44DetImgInsp.sections, pv: r44DetImgInsp.preview, acts: r44DetImgInsp.acts, src: r44DetImgInsp.source, empty: r44DetImgInsp.emptyTxt }, info: r44DetImgInfo }));
+        check(!!r44DetImgThumb && r44DetImgThumb.row && r44DetImgThumb.thumb === true && r44DetImgThumb.scope === 'detail' &&
+          r44DetImgThumb.loaded && r44DetImgThumb.hasImg && r44DetImgThumb.w === 64 && r44DetImgThumb.h === 36 && r44DetImgThumb.sig === r44DetImgInsp.preview.sig &&
+          /^data:image\/jpeg;base64,/.test(r44DetImgThumb.imgSrc || '') && r44DetImgThumb.imgLen > 100 &&
+          !!r44DetBadThumb && r44DetBadThumb.row && r44DetBadThumb.thumb === true && r44DetBadThumb.failed === true &&
+          r44DetBadThumb.hasImg === false && r44DetBadThumb.w === 64 && r44DetBadThumb.h === 36 &&
+          r44DetBadThumb.icOpacity !== '0' && r44DetBadThumb.icCount > 0 &&
+          !!r44DetImgRowH && !!r44DetBadRowH && Math.abs(r44DetImgRowH.h - r44DetBadRowH.h) <= 1,
+          'RC44 B6/B7：项目详情产出列表小缩略图 64×36 加载成功；失败行回退彩色类型图标且行高一致',
+          JSON.stringify({ img: r44DetImgThumb, bad: r44DetBadThumb, rowH: { img: r44DetImgRowH && r44DetImgRowH.h, bad: r44DetBadRowH && r44DetBadRowH.h } }));
+        await shot('rc44-desktop-detail-inspector.png');
+        const r44RecSig4 = (r44RecImgInsp && r44RecImgInsp.preview && r44RecImgInsp.preview.sig) || '';
+        const r44DetSig4 = (r44DetImgInsp && r44DetImgInsp.preview && r44DetImgInsp.preview.sig) || '';
+        const r44RecRowSig4 = (r44RecImgRowDom && r44RecImgRowDom.thumb && r44RecImgRowDom.thumb.sig) || '';
+        const r44DetRowSig4 = (r44DetImgThumb && r44DetImgThumb.sig) || '';
+        check(!!r44RecSig4 && r44RecSig4 === r44DetSig4 && r44RecRowSig4 === r44RecSig4 && r44DetRowSig4 === r44DetSig4 &&
+          r44RecImgInsp.preview.loaded === true && r44DetImgInsp.preview.loaded === true && r44DetImgThumb.loaded === true,
+          'RC44 P3 修复：同一文件产出在最近产出（列表 96×54/预览 240×135）与项目详情（列表 64×36/预览 240×135）的缩略图签名一致（详情缺 mtimeMs 时回退 mtime）',
+          JSON.stringify({ recRow: r44RecRowSig4, recPreview: r44RecSig4, detRow: r44DetRowSig4, detPreview: r44DetSig4 }));
+
+        /* 5) 来源工程统一 .insp-outs/.ro-row 设计：最近产出与项目详情同源同展示；打开/更换入口 + 卡片结构 */
+        await apply({ page: 'recent', recentView: 'outputs', recentOutQuery: '' });
+        const r44ClickFin = await r44SelectKey(r44FinalRow.key);
+        const r44FinReady = await waitJs('(function(){var d=window.__pst.recentOutputsDom();return !!(d&&d.inspectorVisible&&d.inspector&&d.inspector.title==="星河汽车_VF_1080p.mp4");})()', 8000);
+        const r44RecFinInsp = await r44InspProbe(await r44InspSel('recent'));
+        const r44RecFinInfo = await js('window.__pst.outputInspectorInfo()');
+        check(r44ClickFin && r44FinReady && !!r44RecFinInsp &&
+          r44RecFinInsp.sections.join('/') === r44RecImgInsp.sections.join('/') &&
+          !!r44RecFinInsp.source && r44RecFinInsp.source.rowCls.indexOf('ro-row') >= 0 && r44RecFinInsp.source.rowCls.indexOf('osrc-row') >= 0 &&
+          r44RecFinInsp.source.rowCls.indexOf('is-missing') < 0 &&
+          r44RecFinInsp.source.name === '品牌TVC' && r44RecFinInsp.source.ver === 'V04' &&
+          r44RecFinInsp.source.mode === '自动关联' && /After Effects/.test(r44RecFinInsp.source.host || '') && /成片终稿/.test(r44RecFinInsp.source.host || '') &&
+          r44RecFinInsp.source.path.length > 0 && r44RecFinInsp.source.pathTitle === r44RecFinInsp.source.path &&
+          r44RecFinInsp.source.iconCount === 1 && r44RecFinInsp.source.openDisabled === false &&
+          /更换来源/.test(r44RecFinInsp.source.linkText) && r44RecFinInsp.hasOldCard === false &&
+          !!r44RecFinInfo && r44RecFinInfo.hasSourceSection === true &&
+          r44RecFinInfo.sourceName === '品牌TVC' && r44RecFinInfo.sourceMode === '自动关联' &&
+          r44RecFinInfo.hasOpenSource === true && r44RecFinInfo.openSourceDisabled === false &&
+          r44RecFinInfo.openSourcePath.length > 0 && /\.aep$/i.test(r44RecFinInfo.openSourcePath),
+          'RC44 B6：来源工程统一为 .insp-outs/.ro-row 行（图标 + 名称/版本 + 自动关联徽标 + 宿主·动作 + 路径 + 打开工程/更换来源），非旧卡片',
+          JSON.stringify({ click: r44ClickFin, ready: r44FinReady, src: r44RecFinInsp && r44RecFinInsp.source, info: r44RecFinInfo && { n: r44RecFinInfo.sourceName, m: r44RecFinInfo.sourceMode, h: r44RecFinInfo.sourceHost, d: r44RecFinInfo.openSourceDisabled, op: r44RecFinInfo.openSourcePath } }));
+        const r44RecFinPreview = r44RecFinInsp && r44RecFinInsp.preview;
+        check(!!r44RecFinPreview && r44RecFinPreview.w === 240 && r44RecFinPreview.h === 135,
+          'RC44 B7：最近产出检查器预览盒 240×135（台账终稿行同样）',
+          JSON.stringify(r44RecFinPreview));
+
+        /* 6) 跨视图编辑：详情改状态 → 最近产出索引重新扫描并一致；最近检查器改备注 → 详情与主进程一致 */
+        const r44JumpFin = await js('(function(){var b=document.querySelector(".page[data-page=\\"recent\\"] #inspector[data-insp-kind=\\"recent-output\\"] [data-act=\\"jump-recent-output\\"]");if(!b||b.disabled)return false;b.click();return true;})()');
+        const r44DetFinOk = await waitJs('(function(){return window.__pst.pageName()==="detail"&&window.__pst.detailPathValue()===' + JSON.stringify(p101) + '&&!!document.querySelector(".page-detail #inspector[data-insp-kind=\\"output\\"]")&&window.__pst.outputInspectorInfo()&&window.__pst.outputInspectorInfo().title==="星河汽车_VF_1080p.mp4";})()', 15000);
+        const r44DetFinInsp0 = await r44InspProbe(await r44InspSel('detail'));
+        const r44DetFinInfo0 = await js('window.__pst.outputInspectorInfo()');
+        check(r44JumpFin && r44DetFinOk && !!r44DetFinInsp0 && !!r44DetFinInsp0.source &&
+          r44DetFinInsp0.source.rowCls.indexOf('osrc-row') >= 0 && r44DetFinInsp0.source.name === '品牌TVC' &&
+          r44DetFinInsp0.source.ver === r44RecFinInsp.source.ver && r44DetFinInsp0.source.mode === r44RecFinInsp.source.mode &&
+          r44DetFinInsp0.source.host === r44RecFinInsp.source.host && r44DetFinInsp0.source.path === r44RecFinInsp.source.path &&
+          r44DetFinInsp0.source.openDisabled === r44RecFinInsp.source.openDisabled &&
+          r44DetFinInsp0.sections.join('/') === r44RecFinInsp.sections.join('/') &&
+          r44DetFinInsp0.statusOptions.join('|') === r44RecFinInsp.statusOptions.join('|') &&
+          r44DetFinInsp0.preview.w === 240 && r44DetFinInsp0.preview.h === 135 &&
+          !!r44DetFinInfo0 && r44DetFinInfo0.sourceName === r44RecFinInfo.sourceName &&
+          r44DetFinInfo0.sourceMode === r44RecFinInfo.sourceMode && r44DetFinInfo0.sourceHost === r44RecFinInfo.sourceHost &&
+          r44DetFinInfo0.openSourcePath === r44RecFinInfo.openSourcePath,
+          'RC44 B6：同一台账产出在最近产出检查器与项目详情检查器显示完全一致的来源工程行与模板区块',
+          JSON.stringify({ recent: r44RecFinInsp && { src: r44RecFinInsp.source, sec: r44RecFinInsp.sections }, detail: r44DetFinInsp0 && { src: r44DetFinInsp0.source, sec: r44DetFinInsp0.sections }, ri: r44RecFinInfo && { n: r44RecFinInfo.sourceName, h: r44RecFinInfo.sourceHost, p: r44RecFinInfo.openSourcePath }, di: r44DetFinInfo0 && { n: r44DetFinInfo0.sourceName, h: r44DetFinInfo0.sourceHost, p: r44DetFinInfo0.openSourcePath } }));
+
+        const r44OrigStatus = r44DetFinInsp0 ? r44DetFinInsp0.statusValue : '';
+        const r44NewStatus = r44OrigStatus === 'in_progress' ? 'final' : 'in_progress';
+        const r44StatusSet = await js('(function(){var s=document.getElementById("output-status-select");if(!s||s.disabled)return false;s.value=' + JSON.stringify(r44NewStatus) + ';s.dispatchEvent(new Event("change",{bubbles:true}));return true;})()');
+        const r44StatusUiOk = await waitJs('(function(){var i=window.__pst.outputInspectorInfo();return !!(i&&i.statusValue===' + JSON.stringify(r44NewStatus) + ');})()', 12000);
+        const r44DetAfterStatus = await detailOf(p101);
+        const r44MainFinalStatus = byKey(r44DetAfterStatus && r44DetAfterStatus.outputs, fullIn(p101, rels.finalRel));
+        const r44LocalAfterStatus = await js('window.__pst.recentOutputsInfo()');
+        const r44LocalFinal1 = ((r44LocalAfterStatus && r44LocalAfterStatus.rows) || []).filter(r => r.key === r44FinalRow.key)[0] || null;
+        check(r44StatusSet && r44StatusUiOk && !!r44MainFinalStatus && r44MainFinalStatus.status === r44NewStatus && r44MainFinalStatus.ledgerId === ids.oFinalId &&
+          !!r44LocalFinal1 && r44LocalFinal1.status === r44NewStatus,
+          'RC44 B6：详情检查器修改交付状态写回台账并即时同步最近产出行本地状态',
+          JSON.stringify({ orig: r44OrigStatus, next: r44NewStatus, ui: r44StatusUiOk, main: r44MainFinalStatus && { st: r44MainFinalStatus.status, lid: r44MainFinalStatus.ledgerId }, local: r44LocalFinal1 && { st: r44LocalFinal1.status, key: r44LocalFinal1.key } }));
+
+        const r44PushesBeforeA = await js('window.__rc44Push.length');
+        await apply({ page: 'recent', recentView: 'outputs', recentOutQuery: '' });
+        const r44BackFinClick = await r44SelectKey(r44FinalRow.key);
+        const r44BackFinInsp = await waitJs('(function(){var d=window.__pst.recentOutputsDom();var i=window.__pst.outputInspectorInfo();return !!(d&&d.inspectorVisible&&d.inspector&&d.inspector.title==="星河汽车_VF_1080p.mp4"&&i&&i.statusValue===' + JSON.stringify(r44NewStatus) + ');})()', 10000);
+        await js('window.__pst.loadRecentOutputs(true)');
+        const r44PushStatusOk = await waitJs('(function(){var list=window.__rc44Push.slice(' + r44PushesBeforeA + ');return list.some(function(p){return p.active&&p.rows.some(function(r){return r.projId==="P101"&&r.fileName==="星河汽车_VF_1080p.mp4"&&r.status===' + JSON.stringify(r44NewStatus) + ';});});})()', 25000);
+        await sleep(260);
+        const r44RecentAfterStatus = await js('window.__pst.recentOutputsInfo()');
+        const r44RecentFinal2 = ((r44RecentAfterStatus && r44RecentAfterStatus.rows) || []).filter(r => r.key === r44FinalRow.key)[0] || null;
+        const r44BackDomAfterStatus = await js('window.__pst.recentOutputsDom()');
+        const r44BackDomRow2 = ((r44BackDomAfterStatus && r44BackDomAfterStatus.rows) || []).filter(r => r.key === r44FinalRow.key)[0] || null;
+        check(r44BackFinClick && r44BackFinInsp && r44PushStatusOk && !!r44RecentFinal2 && r44RecentFinal2.status === r44NewStatus &&
+          !!r44BackDomRow2 && r44BackDomRow2.tags.some(t => t.text === (r44NewStatus === 'in_progress' ? '进行中' : (r44NewStatus === 'final' ? '定稿' : '已交付'))),
+          'RC44 B6：返回最近产出后检查器与行标签保持新状态；主进程重新扫描索引并推送包含新状态的行',
+          JSON.stringify({ back: r44BackFinClick, insp: r44BackFinInsp, push: r44PushStatusOk, local: r44RecentFinal2 && r44RecentFinal2.status, tags: r44BackDomRow2 && r44BackDomRow2.tags }));
+
+        const r44NoteReady = await waitJs('(function(){var e=window.__pst.outputNoteEditor();var i=window.__pst.outputInspectorInfo();return !!(e&&i&&i.statusValue===' + JSON.stringify(r44NewStatus) + ');})()', 8000);
+        const r44Note = 'RC44 最近检查器备注 ' + r44Base;
+        const r44PushesBeforeB = await js('window.__rc44Push.length');
+        await outNoteSet(r44Note);
+        let r44NoteSeen = null;
+        for (let ni = 0; ni < 50; ni++) {
+          r44NoteSeen = await js('(function(){var e=window.__pst.outputNoteEditor();var st=document.getElementById("output-note-status");return {saved:e?e.saved:"",status:st?st.textContent:"",ok:st?st.classList.contains("is-ok"):false};})()');
+          if (r44NoteSeen && r44NoteSeen.saved === r44Note && (r44NoteSeen.status === '已保存' || r44NoteSeen.ok)) break;
+          await sleep(60);
+        }
+        const r44NoteUiOk = !!r44NoteSeen && r44NoteSeen.saved === r44Note && r44NoteSeen.status === '已保存' && r44NoteSeen.ok === true;
+        const r44PushNoteOk = await waitJs('(function(){var list=window.__rc44Push.slice(' + r44PushesBeforeB + ');return list.some(function(p){return p.active&&p.rows.some(function(r){return r.projId==="P101"&&r.fileName==="星河汽车_VF_1080p.mp4"&&r.note===' + JSON.stringify(r44Note) + ';});});})()', 25000);
+        await sleep(260);
+        const r44RecentAfterNote = await js('window.__pst.recentOutputsInfo()');
+        const r44RecentFinal3 = ((r44RecentAfterNote && r44RecentAfterNote.rows) || []).filter(r => r.key === r44FinalRow.key)[0] || null;
+        const r44RecNoteInspProbe = await r44InspProbe(await r44InspSel('recent'));
+        check(r44NoteReady && r44NoteUiOk && r44PushNoteOk && !!r44RecentFinal3 && r44RecentFinal3.note === r44Note && r44RecentFinal3.status === r44NewStatus &&
+          !!r44RecNoteInspProbe && r44RecNoteInspProbe.noteVal === r44Note && r44RecNoteInspProbe.statusValue === r44NewStatus,
+          'RC44 B6：最近产出检查器编辑备注保存（台账+配置）并刷新索引，保存反馈/行数据/检查器/状态保持一致',
+          JSON.stringify({ ready: r44NoteReady, seen: r44NoteSeen, ui: r44NoteUiOk, push: r44PushNoteOk, row: r44RecentFinal3 && { n: r44RecentFinal3.note, st: r44RecentFinal3.status }, insp: r44RecNoteInspProbe && { n: r44RecNoteInspProbe.noteVal, st: r44RecNoteInspProbe.statusValue } }));
+
+        const r44JumpFin2 = await js('(function(){var b=document.querySelector(".page[data-page=\\"recent\\"] #inspector[data-insp-kind=\\"recent-output\\"] [data-act=\\"jump-recent-output\\"]");if(!b||b.disabled)return false;b.click();return true;})()');
+        const r44DetFin2Ok = await waitJs('(function(){return window.__pst.pageName()==="detail"&&window.__pst.detailPathValue()===' + JSON.stringify(p101) + '&&!!document.querySelector(".page-detail #inspector[data-insp-kind=\\"output\\"]")&&window.__pst.outputInspectorInfo()&&window.__pst.outputInspectorInfo().title==="星河汽车_VF_1080p.mp4";})()', 15000);
+        const r44DetFinInsp2 = await r44InspProbe(await r44InspSel('detail'));
+        const r44DetAfterNote = await detailOf(p101);
+        const r44MainFinalNote = byKey(r44DetAfterNote && r44DetAfterNote.outputs, fullIn(p101, rels.finalRel));
+        check(r44JumpFin2 && r44DetFin2Ok && !!r44DetFinInsp2 && r44DetFinInsp2.noteVal === r44Note && r44DetFinInsp2.statusValue === r44NewStatus &&
+          !!r44MainFinalNote && r44MainFinalNote.note === r44Note && r44MainFinalNote.status === r44NewStatus &&
+          r44DetFinInsp2.source.name === r44RecFinInsp.source.name && r44DetFinInsp2.source.mode === r44RecFinInsp.source.mode,
+          'RC44 B6：最近产出编辑后跳到项目详情，检查器与主进程详情读出同一状态/备注（最近产出编辑写回工程产出与台账）',
+          JSON.stringify({ ok: r44DetFin2Ok, insp: r44DetFinInsp2 && { n: r44DetFinInsp2.noteVal, st: r44DetFinInsp2.statusValue, src: r44DetFinInsp2.source && r44DetFinInsp2.source.name }, main: r44MainFinalNote && { n: r44MainFinalNote.note, st: r44MainFinalNote.status } }));
+
+        /* 7) 来源工程缺失态：临时移走来源文件 → 两处检查器均显示缺失（行删除态 + 打开工程禁用 + 更换来源可用）→ 还原 */
+        const r44SrcDetail0 = await detailOf(p101);
+        const r44SrcRow0 = byKey(r44SrcDetail0 && r44SrcDetail0.outputs, fullIn(p101, rels.finalRel));
+        const r44SrcFull = String(r44SrcRow0 && r44SrcRow0.source && r44SrcRow0.source.fullPath || '');
+        const r44SrcBak = r44SrcFull ? (r44SrcFull + '.rc44bak') : '';
+        const r44SrcExisted = !!r44SrcFull && fs.existsSync(r44SrcFull);
+        check(r44SrcExisted && !!r44SrcRow0 && r44SrcRow0.source && r44SrcRow0.source.exists === true &&
+          fs.existsSync(r44SrcBak) === false,
+          'RC44 B6：终稿来源工程文件存在于临时根内（可验证缺失态）',
+          JSON.stringify({ rel: r44SrcRow0 && r44SrcRow0.source && r44SrcRow0.source.relPath, full: r44SrcFull }));
+        if (r44SrcExisted) {
+          fs.renameSync(r44SrcFull, r44SrcBak);
+          r44RestoreSrc = () => { try { if (fs.existsSync(r44SrcBak) && !fs.existsSync(r44SrcFull)) fs.renameSync(r44SrcBak, r44SrcFull); } catch (e) {} };
+          const r44MissGen0 = (await js('window.__pst.recentOutputsInfo()')).generatedAt;
+          await apply({ page: 'recent', recentView: 'outputs', recentOutQuery: '' });
+          await r44SelectKey(r44FinalRow.key);
+          await js('window.__pst.loadRecentOutputs(true)');
+          const r44MissInspOk = await waitJs('(function(){var insp=document.querySelector(".page[data-page=\\"recent\\"] #inspector[data-insp-kind=\\"recent-output\\"]");var i=window.__pst.recentOutputsInfo();return !!(insp&&i&&i.generatedAt>' + r44MissGen0 + '&&!i.scanning&&insp.querySelector("[data-insp-sec=\\"source\\"] .ro-row.osrc-row.is-missing")&&insp.querySelector(".osrc-miss"));})()', 30000);
+          const r44MissRecInsp = await r44InspProbe(await r44InspSel('recent'));
+          const r44MissRecInfo = await js('window.__pst.outputInspectorInfo()');
+          check(r44MissInspOk && !!r44MissRecInsp && !!r44MissRecInsp.source &&
+            r44MissRecInsp.source.rowCls.indexOf('osrc-row') >= 0 && r44MissRecInsp.source.rowCls.indexOf('is-missing') >= 0 &&
+            r44MissRecInsp.source.name === '品牌TVC' && r44MissRecInsp.source.openDisabled === true &&
+            /更换来源/.test(r44MissRecInsp.source.linkText) && /来源工程文件已不在/.test(r44MissRecInsp.source.miss || '') &&
+            !!r44MissRecInfo && r44MissRecInfo.hasOpenSource === true && r44MissRecInfo.openSourceDisabled === true &&
+            /来源工程文件已不在/.test(r44MissRecInfo.missingHint || ''),
+            'RC44 B6：来源工程缺失时最近产出检查器显示缺失态（.osrc-row.is-missing、提示「来源工程文件已不在」、打开工程禁用、更换来源可用）',
+            JSON.stringify({ ready: r44MissInspOk, src: r44MissRecInsp && r44MissRecInsp.source, info: r44MissRecInfo && { d: r44MissRecInfo.openSourceDisabled, h: r44MissRecInfo.missingHint } }));
+          await shot('rc44-desktop-source-missing.png');
+          const r44MissJump = await js('(function(){var b=document.querySelector(".page[data-page=\\"recent\\"] #inspector[data-insp-kind=\\"recent-output\\"] [data-act=\\"jump-recent-output\\"]");if(!b||b.disabled)return false;b.click();return true;})()');
+          const r44MissDetOk = await waitJs('(function(){var insp=document.querySelector(".page-detail #inspector[data-insp-kind=\\"output\\"]");return !!(window.__pst.pageName()==="detail"&&insp&&insp.querySelector("[data-insp-sec=\\"source\\"] .ro-row.osrc-row.is-missing")&&insp.querySelector(".osrc-miss"));})()', 15000);
+          const r44MissDetInsp = await r44InspProbe(await r44InspSel('detail'));
+          const r44MissDetInfo = await js('window.__pst.outputInspectorInfo()');
+          check(r44MissJump && r44MissDetOk && !!r44MissDetInsp && !!r44MissDetInsp.source &&
+            r44MissDetInsp.source.rowCls.indexOf('is-missing') >= 0 && r44MissDetInsp.source.openDisabled === true &&
+            /来源工程文件已不在/.test(r44MissDetInsp.source.miss || '') &&
+            r44MissDetInsp.source.name === r44MissRecInsp.source.name && r44MissDetInsp.source.mode === r44MissRecInsp.source.mode &&
+            !!r44MissDetInfo && r44MissDetInfo.openSourceDisabled === true && /来源工程文件已不在/.test(r44MissDetInfo.missingHint || ''),
+            'RC44 B6：项目详情检查器同样显示来源缺失态（与最近产出检查器一致）',
+            JSON.stringify({ ok: r44MissDetOk, src: r44MissDetInsp && r44MissDetInsp.source, info: r44MissDetInfo && { d: r44MissDetInfo.openSourceDisabled, h: r44MissDetInfo.missingHint } }));
+          r44RestoreSrc();
+          r44RestoreSrc = null;
+          const r44RestoreGen0 = (await js('window.__pst.recentOutputsInfo()')).generatedAt;
+          await apply({ page: 'recent', recentView: 'outputs', recentOutQuery: '' });
+          await r44SelectKey(r44FinalRow.key);
+          await js('window.__pst.loadRecentOutputs(true)');
+          const r44RestoreInspOk = await waitJs('(function(){var insp=document.querySelector(".page[data-page=\\"recent\\"] #inspector[data-insp-kind=\\"recent-output\\"]");var i=window.__pst.recentOutputsInfo();var info=window.__pst.outputInspectorInfo();return !!(insp&&i&&i.generatedAt>' + r44RestoreGen0 + '&&!i.scanning&&insp.querySelector("[data-insp-sec=\\"source\\"] .ro-row.osrc-row:not(.is-missing)")&&!insp.querySelector(".osrc-miss")&&info&&info.openSourceDisabled===false);})()', 30000);
+          const r44RestoreSrcInfo = await js('window.__pst.outputInspectorInfo()');
+          check(r44RestoreInspOk && fs.existsSync(r44SrcFull) && !!r44RestoreSrcInfo &&
+            r44RestoreSrcInfo.openSourceDisabled === false && r44RestoreSrcInfo.sourceName === '品牌TVC' && r44RestoreSrcInfo.missingHint === '',
+            'RC44 B6：还原来源文件并刷新后，来源行恢复正常（非缺失、打开工程可用）',
+            JSON.stringify({ ok: r44RestoreInspOk, exists: fs.existsSync(r44SrcFull), info: r44RestoreSrcInfo && { d: r44RestoreSrcInfo.openSourceDisabled, n: r44RestoreSrcInfo.sourceName, h: r44RestoreSrcInfo.missingHint } }));
+        }
+
+        /* 8) 缩略图 v2-480 缓存键：旧版 240 缓存(<40hex>.jpg / 旧 sha1 不匹配)不再命中，新键 v2-480-<sha1> 生成并落盘 */
+        if (tCacheDir) {
+          const r44KeyOf = (f, legacy) => {
+            const st = fs.statSync(f);
+            const abs = path.resolve(String(f)).toLowerCase();
+            const h = legacy
+              ? r44Crypto.createHash('sha1').update(abs + '|' + st.size + '|' + st.mtimeMs).digest('hex')
+              : 'v2-480-' + r44Crypto.createHash('sha1').update('v2-480|' + abs + '|' + st.size + '|' + st.mtimeMs).digest('hex');
+            return h;
+          };
+          const r44ThumbFile = path.join(r44Dir, 'RC44桌面_缓存旧版不命中.png');
+          tMakePng(r44ThumbFile, 640, 480, [150, 90, 190]);
+          const r44LegacyKey = r44KeyOf(r44ThumbFile, true);
+          const r44V2Key = r44KeyOf(r44ThumbFile, false);
+          const r44LegacyPath = path.join(tCacheDir, r44LegacyKey + '.jpg');
+          r44LegacyCleanup = r44LegacyPath;
+          let r44SeedJpg = null;
+          try {
+            const names = fs.readdirSync(tCacheDir);
+            for (const n of names) { if (/^v2-480-[0-9a-f]{40}\.jpg$/.test(n)) { r44SeedJpg = path.join(tCacheDir, n); break; } }
+          } catch (e) {}
+          let r44LegacySeedOk = false;
+          if (r44SeedJpg) {
+            try { fs.copyFileSync(r44SeedJpg, r44LegacyPath); r44LegacySeedOk = true; } catch (e) {}
+          }
+          const r44ThumbPayload = { projectPath: p101, fullPath: r44ThumbFile, relPath: '', kind: 'file', first: '', prefix: '' };
+          const r44V2Res = await apiCall('window.api.getOutputThumbnail(' + JSON.stringify(r44ThumbPayload) + ')');
+          const r44V2Path = path.join(tCacheDir, r44V2Key + '.jpg');
+          const r44V2Stored = fs.existsSync(r44V2Path);
+          const r44V2Res2 = await apiCall('window.api.getOutputThumbnail(' + JSON.stringify(r44ThumbPayload) + ')');
+          check(r44LegacySeedOk && !!r44V2Res && r44V2Res.ok === true && r44V2Res.cacheHit === false &&
+            r44V2Res.key === r44V2Key && /^v2-480-[0-9a-f]{40}$/.test(String(r44V2Res.key || '')) &&
+            r44V2Res.width === 480 && r44V2Res.height === 360 &&
+            r44V2Stored && fs.existsSync(r44LegacyPath) &&
+            !!r44V2Res2 && r44V2Res2.ok === true && r44V2Res2.cacheHit === true && r44V2Res2.key === r44V2Key && r44V2Res2.dataUrl === r44V2Res.dataUrl,
+            'RC44 B7：旧版 240 缓存键（无 v2-480 前缀）不被命中，新键 v2-480-<sha1> 重新生成 480×360 并落盘，其后命中 v2 缓存',
+            JSON.stringify({ seed: r44LegacySeedOk, legacyKey: r44LegacyKey, v2Key: r44V2Key, r1: r44V2Res && { ok: r44V2Res.ok, hit: r44V2Res.cacheHit, key: r44V2Res.key, w: r44V2Res.width, h: r44V2Res.height }, stored: r44V2Stored, legacyStill: fs.existsSync(r44LegacyPath), r2: r44V2Res2 && { ok: r44V2Res2.ok, hit: r44V2Res2.cacheHit, key: r44V2Res2.key } }));
+        }
+        /* 9) P3 修复：同大小覆盖（仅 mtime 变化）后两视图缩略图签名同步变化并保持一致 */
+        const r44OvOldRecSig = (r44RecImgInsp && r44RecImgInsp.preview && r44RecImgInsp.preview.sig) || '';
+        const r44OvOldRecRowSig = (r44RecImgRowDom && r44RecImgRowDom.thumb && r44RecImgRowDom.thumb.sig) || '';
+        const r44OvOldDetSig = (r44DetImgInsp && r44DetImgInsp.preview && r44DetImgInsp.preview.sig) || '';
+        const r44OvOldDetRowSig = (r44DetImgThumb && r44DetImgThumb.sig) || '';
+        const r44OvStat0 = fs.statSync(r44Png);
+        const r44OvSize0 = r44OvStat0.size;
+        const r44OvMtime0 = Math.round(r44OvStat0.mtimeMs);
+        const r44OvBuf = fs.readFileSync(r44Png);
+        fs.writeFileSync(r44Png, r44OvBuf);
+        const r44OvMtime1 = r44OvMtime0 + 5000;
+        fs.utimesSync(r44Png, new Date(r44OvMtime1), new Date(r44OvMtime1));
+        const r44OvSize1 = fs.statSync(r44Png).size;
+        await apply({ page: 'recent', recentView: 'outputs', recentOutQuery: '' });
+        await js('window.__pst.loadRecentOutputs(true)');
+        const r44OvRecRowUpdated = await waitJs('(function(){var info=window.__pst.recentOutputsInfo();if(!info||info.loading||info.scanning||info.partial)return false;var row=(info.rows||[]).filter(function(r){return r.key===' + JSON.stringify(r44ImgRow.key) + ';})[0];return !!(row&&row.mtimeMs===' + JSON.stringify(r44OvMtime1) + ');})()', 25000);
+        const r44OvRecSel = await r44SelectKey(r44ImgRow.key);
+        const r44OvRecReady = await waitJs('(function(){var info=window.__pst.recentOutputsInfo();var dom=window.__pst.recentOutputsDom();var insp=document.querySelector(".page[data-page=\\"recent\\"] #inspector[data-insp-kind=\\"recent-output\\"]");if(!info||info.loading||info.scanning||!dom||!dom.rows||!insp)return false;var r=dom.rows.filter(function(x){return x.key===' + JSON.stringify(r44ImgRow.key) + ';})[0];var pv=insp.querySelector(".rout-preview");return !!(r&&r.thumb&&r.thumb.loaded&&r.thumb.sig&&r.thumb.sig!==' + JSON.stringify(r44OvOldRecSig) + '&&pv&&pv.classList.contains("is-loaded")&&pv.dataset.thumbSig&&pv.dataset.thumbSig!==' + JSON.stringify(r44OvOldRecSig) + ');})()', 20000);
+        await sleep(200);
+        const r44OvRecDom = await js('window.__pst.recentOutputsDom()');
+        const r44OvRecRow = ((r44OvRecDom && r44OvRecDom.rows) || []).filter(r => r.key === r44ImgRow.key)[0] || null;
+        const r44OvRecInsp = await r44InspProbe(await r44InspSel('recent'));
+        const r44OvJump = await js('(function(){var b=document.querySelector(".page[data-page=\\"recent\\"] #inspector[data-insp-kind=\\"recent-output\\"] [data-act=\\"jump-recent-output\\"]");if(!b||b.disabled)return false;b.click();return true;})()');
+        const r44OvDetReady = await waitJs('(function(){return window.__pst.pageName()==="detail"&&window.__pst.detailPathValue()===' + JSON.stringify(p101) + '&&!!document.querySelector(".page-detail #inspector[data-insp-kind=\\"output\\"]")&&window.__pst.outputInspectorInfo()&&window.__pst.outputInspectorInfo().title==="RC44桌面_检查器图.png";})()', 15000);
+        const r44OvDetPreviewUpdated = await waitJs('(function(){var pv=document.querySelector(".page-detail #inspector[data-insp-kind=\\"output\\"] .rout-preview");return !!(pv&&pv.classList.contains("is-loaded")&&pv.dataset.thumbSig&&pv.dataset.thumbSig!==' + JSON.stringify(r44OvOldDetSig) + ');})()', 20000);
+        const r44OvDetRowUpdated = await waitJs('(function(){var rows=document.querySelectorAll(".page-detail .orow");for(var i=0;i<rows.length;i++){if(rows[i].dataset.key===' + JSON.stringify(r44DetImgKey) + '){var th=rows[i].querySelector(".orow-thumb.rout-thumb");return !!(th&&th.classList.contains("is-loaded")&&th.dataset.thumbSig&&th.dataset.thumbSig!==' + JSON.stringify(r44OvOldDetSig) + ');}}return false;})()', 20000);
+        await sleep(200);
+        const r44OvDetInsp = await r44InspProbe(await r44InspSel('detail'));
+        const r44OvDetThumb = await r44DetailThumb(r44DetImgKey, '');
+        const r44OvRecNewRowSig = (r44OvRecRow && r44OvRecRow.thumb && r44OvRecRow.thumb.sig) || '';
+        const r44OvRecNewPvSig = (r44OvRecInsp && r44OvRecInsp.preview && r44OvRecInsp.preview.sig) || '';
+        const r44OvDetNewPvSig = (r44OvDetInsp && r44OvDetInsp.preview && r44OvDetInsp.preview.sig) || '';
+        const r44OvDetNewRowSig = (r44OvDetThumb && r44OvDetThumb.sig) || '';
+        check(r44OvRecRowUpdated && r44OvRecSel && r44OvRecReady && !!r44OvRecRow && !!r44OvRecRow.thumb && r44OvRecRow.thumb.loaded === true &&
+          r44OvJump && r44OvDetReady && r44OvDetPreviewUpdated && r44OvDetRowUpdated &&
+          !!r44OvRecInsp && !!r44OvRecInsp.preview && r44OvRecInsp.preview.loaded === true &&
+          !!r44OvDetInsp && !!r44OvDetInsp.preview && r44OvDetInsp.preview.loaded === true &&
+          !!r44OvDetThumb && r44OvDetThumb.loaded === true &&
+          r44OvSize0 === r44OvSize1 && r44OvSize0 === r44OvBuf.length &&
+          !!r44OvRecNewRowSig && r44OvRecNewRowSig !== r44OvOldRecSig && r44OvRecNewRowSig !== r44OvOldRecRowSig &&
+          !!r44OvRecNewPvSig && r44OvRecNewPvSig !== r44OvOldRecSig &&
+          !!r44OvDetNewPvSig && r44OvDetNewPvSig !== r44OvOldDetSig && r44OvDetNewPvSig !== r44OvOldDetRowSig &&
+          !!r44OvDetNewRowSig && r44OvDetNewRowSig !== r44OvOldDetRowSig &&
+          r44OvRecNewRowSig === r44OvRecNewPvSig && r44OvRecNewPvSig === r44OvDetNewPvSig && r44OvDetNewPvSig === r44OvDetNewRowSig,
+          'RC44 P3 修复：同大小覆盖（仅 mtime 变化）后最近产出与项目详情两视图缩略图签名同步变化且完全一致，旧签名缓存不再命中',
+          JSON.stringify({ size: [r44OvSize0, r44OvSize1], mtime: [r44OvMtime0, r44OvMtime1], old: { recRow: r44OvOldRecRowSig, recPv: r44OvOldRecSig, detRow: r44OvOldDetRowSig, detPv: r44OvOldDetSig }, next: { recRow: r44OvRecNewRowSig, recPv: r44OvRecNewPvSig, detRow: r44OvDetNewRowSig, detPv: r44OvDetNewPvSig }, flags: { recRowUpdated: r44OvRecRowUpdated, recSel: r44OvRecSel, recReady: r44OvRecReady, jump: r44OvJump, detReady: r44OvDetReady, detPvUpdated: r44OvDetPreviewUpdated, detRowUpdated: r44OvDetRowUpdated } }));
+      } catch (e) {
+        check(false, 'RC44 桌面端回归执行异常', e && (e.stack || e.message || e));
+      } finally {
+        if (r44RestoreSrc) { try { r44RestoreSrc(); } catch (e) {} }
+        if (r44LegacyCleanup) { try { if (fs.existsSync(r44LegacyCleanup)) fs.unlinkSync(r44LegacyCleanup); } catch (e) {} }
+        try { fs.rmSync(r44Dir, { recursive: true, force: true }); } catch (e) {}
       }
 
     }
