@@ -1,12 +1,15 @@
 'use strict';
 
-/* ae-revive.js — RC45（第 2 轮复核后修订）：AE 面板心跳失联的只读检测与受限外部唤醒。
+/* ae-revive.js — RC45（第 3 轮复核后修订）：AE 面板心跳失联的只读检测与受限外部唤醒。
  *
  * 真机事实（2026-12-24 复核）：
  *   - AE 停靠面板关闭不会触发 onClose/stopEngineeringStatus，_qnStatusActive 仍为 true；只能靠状态文件是否继续推进判断。
  *   - 状态文件 current_engineering_ae[.<instance>].json 每 60s 心跳才写一次 updatedAtMs（tick 2s 但多为 skip-heartbeat）。
  *   - 桌面端 open-engineering-status.js 在 180s TTL 后删除 AE 实例状态文件，只留旧固定名镜像 current_engineering_ae.json；
  *     episode 身份不得绑定状态文件字面值，镜像回落（同一工程）只切换文件引用，不重置 attempts/退避。
+ *   - 镜像是旧语义写时间戳（T_sw ≤ T0，T0=最后心跳），TTL 删除实例文件后直接按镜像计时会让有效门槛塌缩到 180s；
+ *     watcher 因此按 AE 进程身份 (pid,startMs) 维护「年龄锚点」：见过实例文件时锚点=实例 updatedAtMs T0（或更新的状态写），
+ *     镜像回落时用 max(镜像年龄, 锚点) 计龄；首次只有镜像、从未见过实例锚点则锚点=首次观察时刻（等满 200s，安全优先）。
  *   - tasklist / PowerShell 重定向输出为 OEM 代码页（中文系统 GBK/CP936），必须按字节解码后再解析中文标题。
  *   - 磁盘上常态残留旧固定名镜像/旧实例文件；本进程是否“拥有”状态文件必须用 AE 进程 StartTime 做归属判断。
  *   - AE 26.0x67 在原生模态框后可能进入 modal-wait 状态：脚本被拒并弹一次错误框；之后第二次重开面板可恢复。
@@ -294,6 +297,7 @@ function readAeStatusEntries(statusDir, fsImpl) {
       const effectiveAtMs = updatedAtMs > 0 ? updatedAtMs : mtimeMs;
       out.push({
         file: name,
+        isMirror: name.toLowerCase() === 'current_engineering_ae.json',
         fullPath: full,
         updatedAtMs,
         mtimeMs,
@@ -519,7 +523,9 @@ function defaultListAeProcesses(timeoutMs, opts) {
       }, (err, stdout) => {
         const buf = Buffer.isBuffer(stdout) ? stdout : (stdout ? Buffer.from(stdout) : Buffer.alloc(0));
         if (err) {
-          resolve({ ok: false, error: 'tasklist:' + String(err.code || err.signal || (err.killed ? 'killed' : '') || err.message || err) });
+          let detail = '';
+          try { detail = buf.length ? decodeOemBuffer(buf).slice(0, 60).trim() : ''; } catch (eDetail) { detail = ''; }
+          resolve({ ok: false, error: 'tasklist:' + String(err.code || err.signal || (err.killed ? 'killed' : '') || err.message || err), detail });
           return;
         }
         try {
@@ -665,7 +671,10 @@ function createAeReviveWatcher(opts) {
   const logPath = o.logPath !== undefined ? o.logPath : (userDataDir ? path.join(userDataDir, 'ae-revive.log') : '');
   const launcherPath = o.launcherPath || (userDataDir ? path.join(userDataDir, 'ae-revive-launch.jsx') : '');
   const launcherLogPath = o.launcherLogPath !== undefined ? o.launcherLogPath : path.join(os.tmpdir(), LAUNCHER_LOG_NAME);
+  const rawMode = (o.mode !== undefined && o.mode !== null && String(o.mode).trim() !== '') ? o.mode : (env ? env[REVIVE_MODE_ENV] : '');
+  const rawModeStr = String(rawMode === undefined || rawMode === null ? '' : rawMode).trim();
   const mode = resolveReviveMode(env, o.mode);   // 'active'（默认，真机自动恢复）| 'observe'（只记 would-*，不写 launcher/不 spawn）
+  const modeUnknown = rawModeStr !== '' && rawModeStr.toLowerCase() !== 'observe' && rawModeStr.toLowerCase() !== 'active';
   const logTail = [];
   const state = {
     timer: null,
@@ -682,7 +691,8 @@ function createAeReviveWatcher(opts) {
     procStart: null,        // { pid, startMs } 由 probe 学到的当前进程启动时间
     staleWatch: null,       // { pid, title, titleAep, since, lastSampleAt, samples }
     dialogTrack: { pid: 0, key: '', seenAt: 0, dismissedAt: 0 },
-    pidAttempts: { pid: 0, times: [] }   // 同一 PID 滚动窗口内的实际注入时间（R2-P3-4 全局预算）
+    pidAttempts: { pid: 0, times: [] },   // 同一 PID 滚动窗口内的实际注入时间（R2-P3-4 全局预算）
+    ageAnchor: null         // R3-P2-1 年龄锚点 { pid, startMs, anchorAtMs, lastInstanceUpdatedAtMs, sawInstance, mirrorOnly, initializedAt }
   };
 
   function appendLog(tag, text) {
@@ -712,6 +722,84 @@ function createAeReviveWatcher(opts) {
 
   function clearNote() { state.notedKeys.clear(); }
 
+  if (modeUnknown) appendLog('warn', 'unknown AE_REVIVE_MODE=' + rawModeStr + ' treat=' + mode);
+
+  /* R3-P2-1 年龄锚点：桌面端 180s TTL 删除实例文件后落回旧固定名镜像（updatedAtMs = 最后一次语义写 T_sw ≤ T0），
+   * 若直接用镜像自身更新时间，镜像年龄瞬间 = 180s + (T0−T_sw)，Δ 大时刚过 TTL 就 ≥200s，绕过 200s 门槛。
+   * 锚点按 AE 进程身份（pid + startMs）记录：
+   *   - 见到属于该进程的实例文件（非镜像）→ lastInstanceUpdatedAtMs/anchorAtMs 取 max(updatedAtMs)；
+   *   - 见到属于该进程的任意状态文件（含镜像）updatedAtMs 比锚点更新（新语义写）→ 推进锚点；
+   *   - 镜像回落 → 年龄与 effectiveAtMs 基线用 max(file.updatedAtMs, 锚点)；
+   *   - 首次只有镜像、从未见过实例文件 → 锚点初始化为首次观察时刻 now（等满 200s 再 suspect，安全优先），记一条
+   *     [observe] mirror-only-no-anchor … note=wait-full-threshold。
+   * 锚点随进程身份（pid/startMs 变化）重建，并在 episode 清理/无 AE/多开时一并清理。 */
+  function anchorMatches(pid, startMs) {
+    const a = state.ageAnchor;
+    return !!(a && a.pid === pid && a.startMs === startMs);
+  }
+
+  function effectiveAtFor(entry, pid, startMs) {
+    if (!entry) return 0;
+    const a = state.ageAnchor;
+    if (a && a.anchorAtMs > 0 && anchorMatches(pid, startMs)) return Math.max(entry.effectiveAtMs, a.anchorAtMs);
+    return entry.effectiveAtMs;
+  }
+
+  function syncAgeAnchor(proc, startMs, entries, nowMs) {
+    if (!(startMs > 0)) return null;
+    let a = state.ageAnchor;
+    if (!a || a.pid !== proc.pid || a.startMs !== startMs) {
+      a = {
+        pid: proc.pid, startMs, anchorAtMs: 0, lastInstanceUpdatedAtMs: 0,
+        sawInstance: false, mirrorOnly: false, initializedAt: nowMs
+      };
+      state.ageAnchor = a;
+    }
+    const minT = startMs - cfg.ownershipSkewMs;
+    const maxT = nowMs + 60000;
+    const owned = (entries || []).filter(e => e && e.effectiveAtMs >= minT && e.effectiveAtMs <= maxT);
+    const tsOf = (e) => (e.updatedAtMs > 0 ? e.updatedAtMs : e.effectiveAtMs);
+    let instMax = 0;
+    let anyMax = 0;
+    let hasInst = false;
+    let firstFile = '';
+    let firstTs = 0;
+    for (const e of owned) {
+      const ts = tsOf(e);
+      if (ts > anyMax) anyMax = ts;
+      if (!firstFile) { firstFile = e.file || ''; firstTs = ts; }
+      if (!e.isMirror) {
+        hasInst = true;
+        if (ts > instMax) instMax = ts;
+      }
+    }
+    if (!a.sawInstance && !a.mirrorOnly) {
+      if (hasInst) {
+        a.sawInstance = true;
+        a.mirrorOnly = false;
+        a.lastInstanceUpdatedAtMs = instMax;
+        a.anchorAtMs = Math.max(anyMax, instMax);
+      } else if (owned.length) {
+        // 首次只有镜像、从未见过实例文件：不信任旧镜像时间戳，锚点 = 首次观察时刻 now
+        a.mirrorOnly = true;
+        a.anchorAtMs = nowMs;
+        a.lastInstanceUpdatedAtMs = 0;
+        noteOnce('mirror-only-no-anchor:' + proc.pid + ':' + startMs, 'observe',
+          'mirror-only-no-anchor pid=' + proc.pid + ' startMs=' + startMs +
+          ' statusFile=' + firstFile + ' mirrorUpdatedAtMs=' + firstTs +
+          ' anchorAtMs=' + nowMs + ' note=wait-full-threshold');
+      }
+      return a;
+    }
+    if (hasInst) {
+      a.sawInstance = true;
+      a.mirrorOnly = false;
+      if (instMax > a.lastInstanceUpdatedAtMs) a.lastInstanceUpdatedAtMs = instMax;
+    }
+    if (anyMax > a.anchorAtMs) a.anchorAtMs = anyMax;
+    return a;
+  }
+
   function ageOf(entry, nowMs) {
     if (!entry || !(entry.effectiveAtMs > 0)) return Infinity;
     return Math.max(0, nowMs - entry.effectiveAtMs);
@@ -727,6 +815,7 @@ function createAeReviveWatcher(opts) {
     appendLog('episode', 'reset reason=' + why + ' pid=' + ep.pid + ' attempts=' + ep.attempts +
       ' ageMs=' + (nowMs !== undefined ? Math.round(nowMs - ep.suspectSince) : -1));
     state.episode = null;
+    state.ageAnchor = null;   // R3-P2-1：episode 清理时一并清理年龄锚点
     clearNote();
   }
 
@@ -734,6 +823,7 @@ function createAeReviveWatcher(opts) {
     appendLog('resolved', 'reason=' + reason + ' pid=' + ep.pid + ' attempts=' + ep.attempts +
       ' suspectAgeMs=' + Math.max(0, Math.round(nowMs - ep.suspectSince)) + (extra ? ' ' + extra : ''));
     state.episode = null;
+    state.ageAnchor = null;   // R3-P2-1：episode 清理时一并清理年龄锚点
     clearNote();
     state.lastResult = { action: 'resolved', reason };
     return state.lastResult;
@@ -850,19 +940,26 @@ function createAeReviveWatcher(opts) {
     const newest = pickEffectiveStatus(entries);
     if (!newest) {
       if (state.episode) resetEpisode('no-status', nowMs);
+      state.ageAnchor = null;
       state.staleWatch = null;
       return { action: 'no-status' };
     }
-    const newestAge = ageOf(newest, nowMs);
+    let newestAge = ageOf(newest, nowMs);
 
     // 健康区间（状态文件年龄 < 75s）：不做动作；仅低频 observe 采样（默认 5 分钟一次）
     if (newestAge < cfg.processCheckAfterMs) {
+      // R3-P2-1：健康心跳/语义写也要推进已有锚点（每观察到属于该进程的状态文件 updatedAtMs 都取 max），
+      // 避免长时间健康后再失联 + TTL 删除时锚点停留在更早的心跳。
+      if (state.ageAnchor && state.ageAnchor.anchorAtMs > 0) {
+        const aH = state.ageAnchor;
+        syncAgeAnchor({ pid: aH.pid }, aH.startMs, entries, nowMs);
+      }
       if (state.episode) {
         const ep0 = state.episode;
         const owned0 = pickOwnedStatus(entries, ep0.startMs, cfg.ownershipSkewMs, nowMs);
-        if (owned0 && owned0.effectiveAtMs > ep0.baselineEffectiveAtMs) {
+        if (owned0 && effectiveAtFor(owned0, ep0.pid, ep0.startMs) > ep0.baselineEffectiveAtMs) {
           return resolveEpisode(ep0, 'status-advanced', nowMs,
-            'statusAgeMs=' + fmtAge(ageOf(owned0, nowMs)) + ' file=' + owned0.file);
+            'statusAgeMs=' + fmtAge(Math.max(0, nowMs - effectiveAtFor(owned0, ep0.pid, ep0.startMs))) + ' file=' + owned0.file);
         }
         if (!owned0) {
           resetEpisode('status-lost', nowMs);
@@ -913,6 +1010,7 @@ function createAeReviveWatcher(opts) {
 
     if (!procs.length) {
       if (state.episode) resetEpisode('ae-not-running', nowMs);
+      state.ageAnchor = null;
       state.staleWatch = null;
       return { action: 'no-ae' };
     }
@@ -921,6 +1019,7 @@ function createAeReviveWatcher(opts) {
         'multi-ae count=' + procs.length + ' pids=' + procs.map(p => p.pid).join(',') +
         ' note=auto-revive-disabled-when-multiple-ae');
       if (state.episode) resetEpisode('multi-ae', nowMs);
+      state.ageAnchor = null;
       state.staleWatch = null;
       return { action: 'multi-ae', count: procs.length };
     }
@@ -928,6 +1027,9 @@ function createAeReviveWatcher(opts) {
     const proc = procs[0];
     if (state.procStart && state.procStart.pid !== proc.pid) state.procStart = null;
     if (state.probeCache && state.probeCache.pid !== proc.pid) state.probeCache = null;
+    if (state.ageAnchor && state.ageAnchor.pid !== proc.pid) state.ageAnchor = null;
+    if (state.ageAnchor && state.procStart && state.procStart.pid === state.ageAnchor.pid &&
+      state.procStart.startMs !== state.ageAnchor.startMs) state.ageAnchor = null;
     if (state.dialogTrack && state.dialogTrack.pid && state.dialogTrack.pid !== proc.pid) {
       state.dialogTrack = { pid: 0, key: '', seenAt: 0, dismissedAt: 0 };
     }
@@ -938,6 +1040,30 @@ function createAeReviveWatcher(opts) {
     const newestStatusName = newest.unsaved ? '' : basenameWin(newest.docFilePath);
     const newestMismatch = !!(procTitleAep && newestStatusName &&
       procTitleAep.toLowerCase() !== newestStatusName.toLowerCase());
+
+    // R3-P2-1 锚点预探测：stale 区若最新状态是「本进程实例文件」且标题不一致，先在 TTL(180s) 删除实例文件之前
+    // 用一次只读 probe 学到 startMs 并锚定实例文件 updatedAtMs（只读、不注入）；锚点已覆盖该实例心跳时不重复探测。
+    if (!newest.isMirror && newestMismatch) {
+      const instTs = newest.updatedAtMs > 0 ? newest.updatedAtMs : newest.effectiveAtMs;
+      const anchorForProc = state.ageAnchor && state.ageAnchor.pid === proc.pid ? state.ageAnchor : null;
+      if (!anchorForProc || anchorForProc.lastInstanceUpdatedAtMs < instTs) {
+        let preProbe = null;
+        try { preProbe = await getProbe(nowMs, proc.pid, false); } catch (ePre) { preProbe = null; }
+        const preInfo = preProbe && preProbe.ok === true
+          ? (preProbe.procs || []).find(p => p && p.id === proc.pid) : null;
+        const preStart = preInfo ? (Number(preInfo.startMs) || 0) : 0;
+        if (preStart > 0) {
+          state.procStart = { pid: proc.pid, startMs: preStart };
+          syncAgeAnchor(proc, preStart, entries, nowMs);
+        }
+      }
+    }
+    // 锚点已知时：属于该锚点进程的状态文件（尤其镜像回落）年龄按 max(file.effectiveAtMs, 锚点) 计算
+    if (state.ageAnchor && state.ageAnchor.pid === proc.pid && state.ageAnchor.anchorAtMs > 0) {
+      const a = state.ageAnchor;
+      const newestOwned = newest.effectiveAtMs >= (a.startMs - cfg.ownershipSkewMs) && newest.effectiveAtMs <= (nowMs + 60000);
+      if (newestOwned) newestAge = Math.max(0, nowMs - Math.max(newest.effectiveAtMs, a.anchorAtMs));
+    }
 
     // observe 日志（仅日志，不作动作依据）
     if (newestAge >= cfg.observeMs && newestMismatch) {
@@ -963,9 +1089,9 @@ function createAeReviveWatcher(opts) {
       if (!ownedNow) {
         resetEpisode('status-lost', nowMs);
         ep = null;
-      } else if (ownedNow.effectiveAtMs > ep.baselineEffectiveAtMs) {
+      } else if (effectiveAtFor(ownedNow, ep.pid, ep.startMs) > ep.baselineEffectiveAtMs) {
         return resolveEpisode(ep, 'status-advanced', nowMs,
-          'statusAgeMs=' + fmtAge(ageOf(ownedNow, nowMs)) + ' file=' + ownedNow.file);
+          'statusAgeMs=' + fmtAge(Math.max(0, nowMs - effectiveAtFor(ownedNow, ep.pid, ep.startMs))) + ' file=' + ownedNow.file);
       } else {
         const curName = ownedNow.unsaved ? '' : basenameWin(ownedNow.docFilePath);
         const curMismatch = !!(procTitleAep && curName &&
@@ -1077,7 +1203,9 @@ function createAeReviveWatcher(opts) {
       state.lastResult = { action: 'stale-orphan', statusFile: newest.file };
       return state.lastResult;
     }
-    const ownedAge = ageOf(ownedEntry, nowMs);
+    const anchorNow = syncAgeAnchor(proc, startMs, entries, nowMs);
+    const ownedEffectiveAtMs = Math.max(ownedEntry.effectiveAtMs, anchorNow && anchorNow.anchorAtMs > 0 ? anchorNow.anchorAtMs : 0);
+    const ownedAge = Math.max(0, nowMs - ownedEffectiveAtMs);
     const ownedStatusName = ownedEntry.unsaved ? '' : basenameWin(ownedEntry.docFilePath);
     const ownedMismatch = !!(procTitleAep && ownedStatusName &&
       procTitleAep.toLowerCase() !== ownedStatusName.toLowerCase());
@@ -1198,17 +1326,16 @@ function createAeReviveWatcher(opts) {
         ' statusFile=' + ownedEntry.file, nowMs);
       ep = null;
     }
+    // R3-P3-1：状态真正推进已在 reset 检查（effectiveAtFor(ownedNow) > baseline → status-advanced）先行处理，
+    // 这里不再重复判断 status-advanced（原分支不可达，已删除）；同一工程的状态文件引用切换（实例文件 → 镜像回落）
+    // 只更新 ep.statusFile/statusName，保留 episode（attempts/retryAt/phase 不变）。
     if (ep && ownedEntry.file !== ep.statusFile) {
       const prevFile = ep.statusFile;
-      if (ownedEntry.effectiveAtMs > ep.baselineEffectiveAtMs) {
-        return resolveEpisode(ep, 'status-advanced', nowMs,
-          'statusAgeMs=' + fmtAge(ownedAge) + ' file=' + ownedEntry.file);
-      }
       ep.statusFile = ownedEntry.file;
       ep.statusName = curStatusName;
       noteOnce('status-file-switched:' + ep.id + ':' + prevFile + '->' + ownedEntry.file, 'episode',
         'status-file-switched episode=' + ep.id + ' from=' + prevFile + ' to=' + ownedEntry.file +
-        ' effectiveAtMs=' + ownedEntry.effectiveAtMs + ' baseline=' + ep.baselineEffectiveAtMs +
+        ' effectiveAtMs=' + ownedEffectiveAtMs + ' baseline=' + ep.baselineEffectiveAtMs +
         ' attempts=' + ep.attempts + ' phase=' + ep.phase + ' note=same-project-keep-episode');
     }
     if (!ep) {
@@ -1219,8 +1346,8 @@ function createAeReviveWatcher(opts) {
         titleAep,
         statusFile: ownedEntry.file,
         statusName: curStatusName,
-        baselineEffectiveAtMs: ownedEntry.effectiveAtMs,
-        baselineUpdatedAtMs: ownedEntry.updatedAtMs,
+        baselineEffectiveAtMs: ownedEffectiveAtMs,
+        baselineUpdatedAtMs: ownedEffectiveAtMs,
         baselineMtimeMs: ownedEntry.mtimeMs,
         suspectSince: nowMs,
         attempts: 0,
@@ -1314,7 +1441,7 @@ function createAeReviveWatcher(opts) {
         return state.lastResult;
       }
       return await performAttempt(ep, {
-        nowMs, proc, pInfo, ownedEntry, ownedAge: ageOf(ownedEntry, nowMs), exePath: String(pInfo.path || ''),
+        nowMs, proc, pInfo, ownedEntry, ownedAge, exePath: String(pInfo.path || ''),
         windowCount: (freshProbe.windows || []).length
       });
     }
@@ -1471,8 +1598,8 @@ function createAeReviveWatcher(opts) {
     ep.ioFailures = 0;
     ep.phase = 'awaiting';
     ep.retryAt = 0;
-    ep.baselineEffectiveAtMs = ownedEntry.effectiveAtMs;
-    ep.baselineUpdatedAtMs = ownedEntry.updatedAtMs;
+    ep.baselineEffectiveAtMs = effectiveAtFor(ownedEntry, ep.pid, ep.startMs);
+    ep.baselineUpdatedAtMs = ep.baselineEffectiveAtMs;
     ep.baselineMtimeMs = ownedEntry.mtimeMs;
     state.pidAttempts.times.push(nowMs);
     clearNote();
@@ -1490,6 +1617,7 @@ function createAeReviveWatcher(opts) {
     if (!sp || !sp.ok) {
       ep.spawnFailed = true;
       appendLog('attempt', 'no=' + attemptNo + ' spawn-failed err=' + String(sp && sp.error || 'unknown') +
+        (sp && sp.detail ? ' detail=' + String(sp.detail) : '') +
         (sp && sp.phase ? ' phase=' + sp.phase : '') +
         (sp && sp.code !== undefined ? ' code=' + sp.code : ''));
       state.lastResult = { action: 'spawn-failed', attempt: attemptNo, error: String(sp && sp.error || 'unknown') };
@@ -1547,7 +1675,8 @@ function createAeReviveWatcher(opts) {
       launcherLogPath,
       staleWatch: state.staleWatch ? Object.assign({}, state.staleWatch) : null,
       procStart: state.procStart ? Object.assign({}, state.procStart) : null,
-      pidAttempts: state.pidAttempts ? { pid: state.pidAttempts.pid, times: (state.pidAttempts.times || []).slice() } : null
+      pidAttempts: state.pidAttempts ? { pid: state.pidAttempts.pid, times: (state.pidAttempts.times || []).slice() } : null,
+      ageAnchor: state.ageAnchor ? Object.assign({}, state.ageAnchor) : null
     }),
     getLogTail: () => logTail.slice(),
     _config: cfg
