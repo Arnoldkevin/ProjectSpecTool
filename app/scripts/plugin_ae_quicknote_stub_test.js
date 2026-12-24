@@ -468,23 +468,31 @@ try {
   // close cleanup stops heartbeat and removes status (old-gen callbacks return directly)
   const pendingTickTask = findPendingTask(vm1, '__pstQnStatusTick');
   const pendingWdTask = findPendingTask(vm1, '__pstQnStatusWatchdog');
-  // RC44：待触发 bootstrap/doc probe 也是本会话数字任务，关闭时一并取消
+  // RC44 review fix：周期 probe pulse 也是本会话 repeat 数字任务；待触发链首 probe 为一次性数字任务，关闭时一并取消
+  const pendingPulseTask = findPendingTask(vm1, '__pstQnStatusPulse');
   const pendingProbeTasks = vm1.tasks.filter(t => !t.cancelled && !t.executed && t.code.indexOf('__pstQnStatusProbe') !== -1);
   const beforeCloseTasks = vm1.tasks.length;
   const cancelledBeforeClose = vm1.cancelledTasks.length;
   check(typeof pendingTickTask.id === 'number' && pendingTickTask.id > 0 &&
     typeof pendingWdTask.id === 'number' && pendingWdTask.id > 0 && pendingTickTask.id !== pendingWdTask.id &&
-    pendingProbeTasks.length > 0 && pendingProbeTasks.every(t => typeof t.id === 'number' && t.id > 0),
-    'RC42 心跳与 watchdog 任务持有数字 taskID', { tick: pendingTickTask.id, wd: pendingWdTask.id, probes: pendingProbeTasks.map(t => t.id) });
+    !!pendingPulseTask && typeof pendingPulseTask.id === 'number' && pendingPulseTask.id > 0 &&
+    pendingPulseTask.repeat === true && pendingPulseTask.delayMs === 15000 &&
+    pendingProbeTasks.length === 2 &&
+    pendingProbeTasks.some(t => t.code.indexOf('"boot-') !== -1) &&
+    pendingProbeTasks.some(t => t.code.indexOf('"doc-') !== -1) &&
+    pendingProbeTasks.every(t => typeof t.id === 'number' && t.id > 0),
+    'RC42/RC44 心跳、watchdog、pulse 与链首 boot/doc probe 任务持有数字 taskID',
+    { tick: pendingTickTask.id, wd: pendingWdTask.id, pulse: pendingPulseTask && pendingPulseTask.id, probes: pendingProbeTasks.map(t => t.id) });
   vm1.win.onClose();
   check(!fs.existsSync(statusPath), 'AE 面板关闭清理状态文件');
   const aeInstAfterClose = fs.readdirSync(V3_DIR).filter(n => /^current_engineering_ae\.[A-Za-z0-9_-]+\.json$/.test(n));
   check(aeInstAfterClose.length === 0, 'AE 面板关闭清理自身实例状态文件', aeInstAfterClose);
-  check(vm1.cancelledTasks.length === cancelledBeforeClose + 2 + pendingProbeTasks.length &&
+  check(vm1.cancelledTasks.length === cancelledBeforeClose + 3 + pendingProbeTasks.length &&
     vm1.cancelledTasks.indexOf(pendingTickTask.id) !== -1 && vm1.cancelledTasks.indexOf(pendingWdTask.id) !== -1 &&
+    vm1.cancelledTasks.indexOf(pendingPulseTask.id) !== -1 &&
     pendingProbeTasks.every(t => vm1.cancelledTasks.indexOf(t.id) !== -1) &&
     vm1.badCancelCalls.length === 0,
-    'AE 面板关闭用数字 taskID cancelTask 取消重复心跳、watchdog 与待触发 probe 任务（无字符串调用）',
+    'AE 面板关闭用数字 taskID cancelTask 取消重复心跳、watchdog、pulse 与待触发 probe 任务（无字符串调用）',
     vm1.cancelledTasks.slice(cancelledBeforeClose));
   check(vm1.extGlobal.__pstQnStatusTimerRegistry === null, 'RC42 面板关闭清理 $.global registry');
   runTask(vm1, pendingTickTask);
