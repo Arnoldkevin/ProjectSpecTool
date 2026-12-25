@@ -29,6 +29,19 @@ async function runRegression(ctx) {
   const readConfig = ctx.readConfig;
   const mode = String(process.env.PST_TRAY_REG || 'smoke');
   const qnDebug = () => { try { return quicknote && typeof quicknote.getDebugState === 'function' ? quicknote.getDebugState() : null; } catch (e) { return null; } };
+  /* RC46 两窗口：速记相关窗口按标题统计（球窗口「项目规范助手 · 速记球」1 个 + 面板窗口「项目规范助手 · 速记面板」1 个；
+   * 主窗口隐藏但仍在窗口列表 → 共 3 个窗口），产出条窗口（「项目规范助手 · 新产出」）出现时才计 1。 */
+  const qnWinTitles = (dbg) => {
+    const ws = (dbg && Array.isArray(dbg.windows)) ? dbg.windows : [];
+    const cnt = (re) => ws.filter(w => re.test(String((w && w.title) || ''))).length;
+    return { ball: cnt(/速记球$/), panel: cnt(/速记面板$/), strip: cnt(/新产出$/), total: ws.length };
+  };
+  const qnQuicknoteWindowsOk = (dbg, win) => {
+    const wc = qnWinTitles(dbg);
+    const stripWanted = dbg && dbg.strip && dbg.strip.exists ? 1 : 0;
+    return !!(dbg && dbg.panelOpen === true && dbg.panelWindowVisible === true && dbg.windowCount === 3 && dbg.windowVisible === true &&
+      win.isVisible() === false && wc.ball === 1 && wc.panel === 1 && wc.strip === stripWanted && wc.total === 3);
+  };
   const waitQnPanel = async (open, timeout) => {
     let last = null;
     await (async () => {
@@ -542,9 +555,9 @@ async function runRegression(ctx) {
       const conflictPanelOpen = await waitQnPanel(true, 5000);
       const dbgConflictPanel = qnDebug();
       check(conflictTriggered === true && conflictPanelOpen && win.isVisible() === false &&
-        dbgConflictPanel && dbgConflictPanel.panelOpen === true && dbgConflictPanel.windowCount === 2 && dbgConflictPanel.windowVisible === true,
-        '冲突后旧快捷键仍能触发速记面板（不切换主窗口，仅一个面板窗口）',
-        JSON.stringify({ triggered: conflictTriggered, panelOpen: dbgConflictPanel && dbgConflictPanel.panelOpen, mode: dbgConflictPanel && dbgConflictPanel.mode, winVisible: win.isVisible(), windows: dbgConflictPanel && dbgConflictPanel.windowCount }));
+        qnQuicknoteWindowsOk(dbgConflictPanel, win),
+        '冲突后旧快捷键仍能触发速记面板（不切换主窗口：主窗口隐藏 + 悬浮球窗口 + 面板窗口共 3 个，球/面板窗口各 1 个）',
+        JSON.stringify({ triggered: conflictTriggered, panelOpen: dbgConflictPanel && dbgConflictPanel.panelOpen, mode: dbgConflictPanel && dbgConflictPanel.mode, winVisible: win.isVisible(), windows: dbgConflictPanel && dbgConflictPanel.windowCount, winTitles: qnWinTitles(dbgConflictPanel), panelVisible: dbgConflictPanel && dbgConflictPanel.panelWindowVisible }));
       tray.triggerActiveShortcut();
       const conflictPanelClosed = await waitQnPanel(false, 5000);
       check(conflictPanelClosed && win.isVisible() === false, '冲突后旧快捷键再次触发收起速记面板（主窗口保持隐藏）',
@@ -580,9 +593,9 @@ async function runRegression(ctx) {
       const customPanelOpen = await waitQnPanel(true, 5000);
       const dbgCustomPanel = qnDebug();
       check(customTriggered === true && customPanelOpen && win.isVisible() === false &&
-        dbgCustomPanel && dbgCustomPanel.panelOpen === true && dbgCustomPanel.windowCount === 2 && dbgCustomPanel.windowVisible === true,
-        '新自定义快捷键触发速记面板（点击同一面板 toggle，不显示主窗口）',
-        JSON.stringify({ triggered: customTriggered, panelOpen: dbgCustomPanel && dbgCustomPanel.panelOpen, mode: dbgCustomPanel && dbgCustomPanel.mode, winVisible: win.isVisible(), windows: dbgCustomPanel && dbgCustomPanel.windowCount }));
+        qnQuicknoteWindowsOk(dbgCustomPanel, win),
+        '新自定义快捷键触发速记面板（点击同一面板 toggle，不显示主窗口：主窗口隐藏 + 悬浮球窗口 + 面板窗口共 3 个，球/面板窗口各 1 个）',
+        JSON.stringify({ triggered: customTriggered, panelOpen: dbgCustomPanel && dbgCustomPanel.panelOpen, mode: dbgCustomPanel && dbgCustomPanel.mode, winVisible: win.isVisible(), windows: dbgCustomPanel && dbgCustomPanel.windowCount, winTitles: qnWinTitles(dbgCustomPanel), panelVisible: dbgCustomPanel && dbgCustomPanel.panelWindowVisible }));
       tray.triggerActiveShortcut();
       const customPanelClosed = await waitQnPanel(false, 5000);
       check(customPanelClosed && win.isVisible() === false, '新自定义快捷键再次触发收起速记面板',
@@ -713,9 +726,9 @@ async function runRegression(ctx) {
       const restartPanelOpen = await waitQnPanel(true, 5000);
       const dbgRestartPanel = qnDebug();
       check(restartTriggered === true && restartPanelOpen && win.isVisible() === false &&
-        dbgRestartPanel && dbgRestartPanel.panelOpen === true && dbgRestartPanel.windowCount === 2,
-        '重启后自定义快捷键仍能触发速记面板（不切换主窗口）',
-        JSON.stringify({ triggered: restartTriggered, panelOpen: dbgRestartPanel && dbgRestartPanel.panelOpen, winVisible: win.isVisible(), windows: dbgRestartPanel && dbgRestartPanel.windowCount }));
+        qnQuicknoteWindowsOk(dbgRestartPanel, win),
+        '重启后自定义快捷键仍能触发速记面板（不切换主窗口：主窗口隐藏 + 悬浮球窗口 + 面板窗口共 3 个）',
+        JSON.stringify({ triggered: restartTriggered, panelOpen: dbgRestartPanel && dbgRestartPanel.panelOpen, winVisible: win.isVisible(), windows: dbgRestartPanel && dbgRestartPanel.windowCount, winTitles: qnWinTitles(dbgRestartPanel), panelVisible: dbgRestartPanel && dbgRestartPanel.panelWindowVisible }));
       tray.triggerActiveShortcut();
       const restartPanelClosed = await waitQnPanel(false, 5000);
       check(restartPanelClosed && win.isVisible() === false, '重启后自定义快捷键再次触发收起速记面板',

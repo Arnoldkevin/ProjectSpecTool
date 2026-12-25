@@ -1,6 +1,21 @@
 'use strict';
 
-/* ae-revive.js — RC45（第 3 轮复核后修订）：AE 面板心跳失联的只读检测与受限外部唤醒。
+/* ae-revive.js — RC46（真机反馈：加载/切工程期间 -r 撞 modal-wait 弹脚本错误框 + 约 5 分钟未识别）：
+ *   - 注入/重试前强制 fresh probe（不得用 probeCacheMs 缓存做最终门控；同 poll 内主动拉取的探测才视为 fresh）；
+ *   - 模态/加载门控 fail-closed（evaluateModalGate）：AE pid 的任意顶层 #32770（含隐藏/第三方插件报错框）、
+ *     主窗 enabled=false / visible=false、GetLastActivePopup≠主窗、前景窗属于该 AE 非主窗、
+ *     主窗 IsHungAppWindow / responding=false → 不 spawn、不消耗 attempt 预算，记 [skip] modal-gate reason=…，
+ *     门控等待期把 probe 缓存压到 gateProbeCacheMs（2s），每个 poll（3.5s）fresh probe 轮询直到干净；
+ *     弹窗存在期间绝不自动点击/关闭，只等待用户处理；-r 被拒后检测到新脚本错误框则等弹窗消失 + fresh 干净 + 标题稳定再重试；
+ *   - 加载/切换后恢复：probe 主窗标题也用于刷新标题稳定观测（标题变化重置 titleStableSince）；
+ *     门控一清除且标题稳定 ≥ titleStableMs 即进入确认/注入（确认窗 4s 保留），不再等 60s 长退避；
+ *   - 诊断增强：[observe]/[suspect]/[confirm]/[probe]/[attempt]/[verify]/[rejected]/[gave-up]/[skip]/[blocked]/[gate]/[launcher]
+ *     记录完整 AE 标题与长度、状态文件工程名（basename）/unsaved/instanceId/updatedAtMs/锚点、
+ *     probeFresh/probeAgeMs、responding、主窗 hwnd/visible/enabled/hung、GetLastActivePopup、
+ *     前景窗（title/class/pid）、顶层窗摘要、进程 CPU/工作集；launcher [enter]/[state]/[result] 带
+ *     lastTick/lastWatchdog/gen/taskState。单行 k=v，敏感路径只写 basename。
+ *
+ * ae-revive.js — RC45（第 3 轮复核后修订）：AE 面板心跳失联的只读检测与受限外部唤醒。
  *
  * 真机事实（2026-12-24 复核）：
  *   - AE 停靠面板关闭不会触发 onClose/stopEngineeringStatus，_qnStatusActive 仍为 true；只能靠状态文件是否继续推进判断。
@@ -74,6 +89,9 @@ const DEFAULTS = {
   tasklistTimeoutMs: 4000,
   probeTimeoutMs: 12000,
   probeCacheMs: 5000,             // 探测结果缓存，避免每 3.5s 起 PowerShell
+  gateProbeCacheMs: 2000,         // 模态/加载门控等待期把 probe 缓存压到该值：每个 poll（3.5s）都 fresh probe，门控一清除即可注入
+  precheckProbeMinMs: 7000,       // R2-1：强信号（状态年龄>=200s）同工程 stale 预检只读 probe 节流（每 20s tasklist 刷新窗口最多 2 次；切工程检测延迟 <=7s）
+  precheckNoAepProbeMinMs: 20000, // R2-7：tasklist 标题长期不含 .aep 时的兜底 probe 节流（约每 tasklist 刷新周期 1 次，不再每 5–7s 一次）
   spawnExitTimeoutMs: 8000,
   spawnPostCheckMs: 1500,         // 子进程退出后复查 AE 进程数未增加
   logMaxBytes: 512 * 1024
@@ -109,11 +127,15 @@ function resolveReviveMode(env, override) {
   return String(raw === undefined || raw === null ? '' : raw).trim().toLowerCase() === 'observe' ? 'observe' : 'active';
 }
 
-/* 进程列表返回值归一：兼容数组（测试注入）、{ok:true,procs}（默认实现）与失败对象/null。 */
+/* 进程列表返回值归一：兼容数组（测试注入）、{ok:true,procs}（默认实现）与失败对象/null。
+ * RC46：保留失败 detail（RC45 复核 P3：tasklist 错误详情被丢弃）。 */
 function normalizeProcListResult(raw) {
   if (Array.isArray(raw)) return { ok: true, procs: raw };
   if (raw && typeof raw === 'object' && raw.ok === true && Array.isArray(raw.procs)) return { ok: true, procs: raw.procs };
-  return { ok: false, error: String((raw && raw.error) || 'proc-list-not-ok') };
+  if (raw && typeof raw === 'object' && raw.ok === false) {
+    return { ok: false, error: String(raw.error || 'proc-list-not-ok'), detail: String(raw.detail || '') };
+  }
+  return { ok: false, error: String((raw && raw.error) || 'proc-list-not-ok'), detail: '' };
 }
 
 function parseCsvLine(line) {
@@ -218,10 +240,24 @@ function normalizeProbeResult(raw) {
   if (obj.ok !== true) {
     return { ok: false, error: String(obj.error || 'probe-not-ok'), procs: [], windows: [] };
   }
+  // P3-5：schema>=2（当前 PROBE_PS 输出 schema=2）严格区分「字段缺失/取不到（未知）」与「明确干净」；
+  // 无 schema 的旧桩保持兼容（缺省仍按 false/0 处理）。
+  const schema = Number(obj.schema) || 0;
+  const strict = schema >= 2;
   const arr = (v) => {
     if (Array.isArray(v)) return v;
     if (v === null || v === undefined) return [];
     return [v];
+  };
+  const parseHung = (o) => {
+    if (o && o.hung !== undefined && o.hung !== null) return o.hung === true;
+    if (o && o.Hung !== undefined && o.Hung !== null) return o.Hung === true;
+    return strict ? null : false;
+  };
+  const parseLap = (w) => {
+    if (w && w.lastActivePopup !== undefined && w.lastActivePopup !== null) return Number(w.lastActivePopup) || 0;
+    if (w && w.LastActivePopup !== undefined && w.LastActivePopup !== null) return Number(w.LastActivePopup) || 0;
+    return strict ? null : 0;
   };
   const procs = arr(obj.procs).map(p => ({
     id: Number(p && (p.id !== undefined ? p.id : p.Id)) || 0,
@@ -229,7 +265,10 @@ function normalizeProbeResult(raw) {
     title: String((p && (p.title !== undefined ? p.title : p.MainWindowTitle)) || ''),
     path: String((p && (p.path !== undefined ? p.path : p.Path)) || ''),
     startMs: Number(p && (p.startMs !== undefined ? p.startMs : p.StartMs)) || 0,
-    mainHwnd: Number(p && (p.mainHwnd !== undefined ? p.mainHwnd : p.MainWindowHandle)) || 0
+    mainHwnd: Number(p && (p.mainHwnd !== undefined ? p.mainHwnd : p.MainWindowHandle)) || 0,
+    hung: parseHung(p),
+    cpuSec: Number(p && (p.cpuSec !== undefined ? p.cpuSec : p.CPU)) || 0,
+    workingSetBytes: Number(p && (p.workingSetBytes !== undefined ? p.workingSetBytes : p.WorkingSet64)) || 0
   })).filter(p => p.id > 0);
   const windows = arr(obj.windows).map(w => ({
     hwnd: w && w.hwnd !== undefined ? Number(w.hwnd) || 0 : 0,
@@ -238,17 +277,43 @@ function normalizeProbeResult(raw) {
     title: String((w && w.title) || ''),
     owner: !!(w && w.owner),
     visible: !!(w && w.visible === true),
-    enabled: !!(w && w.enabled === true)
+    enabled: !!(w && w.enabled === true),
+    hung: parseHung(w),
+    lastActivePopup: parseLap(w)
   }));
-  return { ok: true, procs, windows };
+  let fg = null;
+  const rawFg = obj.fg !== undefined ? obj.fg : obj.foreground;
+  if (rawFg && typeof rawFg === 'object' && !Array.isArray(rawFg)) {
+    fg = {
+      hwnd: Number(rawFg.hwnd) || 0,
+      pid: Number(rawFg.pid) || 0,
+      cls: String(rawFg.cls || ''),
+      title: String(rawFg.title || '')
+    };
+  }
+  return {
+    ok: true, schema, procs, windows, fg,
+    fgErr: obj.fgErr === true,
+    hungErr: obj.hungErr === true
+  };
 }
 
-/* 主窗口：类名 AE_CApplication_*。 */
-function findMainWindow(windows, pid) {
-  let best = null;
+/* 主窗口：类名 AE_CApplication_*。P3-6：优先按进程 mainHwnd 精确匹配（存在多个 AE_CApplication* 窗时），
+ * 旧桩缺 mainHwnd/hwnd 时回退到原有「有标题/可见优先」逻辑。 */
+function findMainWindow(windows, pid, preferredHwnd) {
+  const cands = [];
   for (const w of windows || []) {
     if (!w || (pid && w.pid !== pid)) continue;
     if (!/^AE_CApplication/i.test(String(w.cls || ''))) continue;
+    cands.push(w);
+  }
+  if (!cands.length) return null;
+  const ph = Number(preferredHwnd) || 0;
+  if (ph > 0) {
+    for (const w of cands) if (Number(w.hwnd) === ph) return w;
+  }
+  let best = null;
+  for (const w of cands) {
     if (!best) best = w;
     else if (!best.title && w.title) best = w;
     else if (best.visible !== true && w.visible === true) best = w;
@@ -275,6 +340,282 @@ function findDialogWindows(windows, pid) {
     }
   }
   return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* RC46 日志诊断/门控纯函数                                            */
+/* ------------------------------------------------------------------ */
+
+/* 日志字段清洗：单行、去换行/制表符/双引号；不截断（AE 完整标题用于排障）。 */
+function cleanLogStr(v) {
+  return String(v === undefined || v === null ? '' : v).replace(/[\r\n\t]+/g, ' ').replace(/"/g, "'").trim();
+}
+
+/* P3-3：日志脱敏——把盘符路径与 UNC（\\server\share\...）折叠为 basename，保留标题其余文字/标记；
+ * 用于标题/窗口摘要/前景窗标题，避免把真实目录/用户名写入日志。 */
+function redactLogPaths(v) {
+  let s = cleanLogStr(v);
+  return s.replace(/(?:[A-Za-z]:[\\/]|\\\\[^\\\s]+\\[^\s]+|\/\/[^\/\s]+\/[^\s]+)[^\r\n]*/g, (m) => {
+    const b = basenameWin(m.trim());
+    return b || '<path>';
+  });
+}
+
+/* P3-6：单窗摘要（class/title 脱敏 + visible/enabled/owner/hung/pid/hwnd），用于 last-active-popup/foreground-non-main 诊断。 */
+function summarizeOneWindow(w) {
+  if (!w) return 'none';
+  const cls = cleanLogStr(w.cls || '?').slice(0, 60) || '?';
+  const title = redactLogPaths(w.title || '').slice(0, 80) || '-';
+  return cls + ':' + title + '(v=' + (w.visible === true ? 1 : 0) + ',e=' + (w.enabled === true ? 1 : 0) +
+    ',own=' + (w.owner === true ? 1 : 0) + ',h=' + (w.hung === true ? 1 : (w.hung === null || w.hung === undefined ? -1 : 0)) +
+    ',pid=' + (Number(w.pid) || 0) + ',hwnd=' + (Number(w.hwnd) || 0) + ')';
+}
+
+function sortTopWindows(windows) {
+  const score = (w) => {
+    if (!w) return 0;
+    const cls = String(w.cls || '');
+    let s = 0;
+    if (/^AE_CApplication/i.test(cls)) s += 100;
+    if (cls === '#32770') s += 90;
+    if (w.visible === true) s += 10;
+    if (w.hung === true) s += 20;
+    if (w.owner === true) s += 2;
+    return s;
+  };
+  return (windows || []).map((w, i) => ({ w, i }))
+    .sort((a, b) => (score(b.w) - score(a.w)) || (a.i - b.i))
+    .map(x => x.w);
+}
+
+/* 顶层窗口摘要（总数 + 每窗 class/title/visible/enabled/owner/hung/pid/hwnd；主窗/对话框优先，最多 6 个 + 余数）。 */
+function summarizeTopWindows(windows, max) {
+  const all = windows || [];
+  const list = sortTopWindows(all);
+  const lim = max || 6;
+  const parts = [];
+  for (let i = 0; i < list.length && i < lim; i++) {
+    const w = list[i] || {};
+    const cls = cleanLogStr(w.cls || '?').slice(0, 60) || '?';
+    const title = redactLogPaths(w.title || '').slice(0, 60) || '-';
+    parts.push(cls + ':' + title +
+      '(v=' + (w.visible === true ? 1 : 0) + ',e=' + (w.enabled === true ? 1 : 0) +
+      ',o=' + (w.owner ? 1 : 0) + ',h=' + (w.hung === true ? 1 : 0) +
+      ',pid=' + (Number(w.pid) || 0) + ',hwnd=' + (Number(w.hwnd) || 0) + ')');
+  }
+  if (all.length > lim) parts.push('+' + (all.length - lim));
+  return parts.join(' ; ');
+}
+
+function sortDialogs(dialogs) {
+  const score = (d) => {
+    if (!d) return 0;
+    if (d.synthetic) return 1;
+    return 2 + (d.visible === true ? 2 : 0) + (d.owner === true ? 1 : 0);
+  };
+  return (dialogs || []).map((d, i) => ({ d, i }))
+    .sort((a, b) => (score(b.d) - score(a.d)) || (a.i - b.i))
+    .map(x => x.d);
+}
+
+/* 对话框摘要（含 visible/enabled/owner/pid/hwnd；可见/非合成优先，最多 6 个 + 余数）。 */
+function summarizeDialogsDetailed(dialogs, max) {
+  const all = dialogs || [];
+  const list = sortDialogs(all);
+  const lim = max || 6;
+  const parts = list.slice(0, lim).map(d => {
+    const cls = d.synthetic ? 'main-disabled' : (cleanLogStr(d.cls || '?').slice(0, 60) || '?');
+    const title = redactLogPaths(d.title || '').slice(0, 80) || '-';
+    return cls + ':' + title + '(v=' + (d.visible === true ? 1 : 0) + ',e=' + (d.enabled === true ? 1 : 0) +
+      ',own=' + (d.owner ? 1 : 0) + ',pid=' + (Number(d.pid) || 0) + ',hwnd=' + (Number(d.hwnd) || 0) + ')';
+  });
+  if (all.length > lim) parts.push('+' + (all.length - lim) + ' more');
+  return parts.join(' ; ');
+}
+
+/* RC46 模态/加载门控（fail-closed）：只有「主窗可见可用 + 无任意 #32770（含隐藏）+ GetLastActivePopup=主窗
+ * + 前景窗不是该 AE 的非主窗 + 主窗未 hung + responding=true」才允许 spawn -r。
+ * P3-5：schema>=2 的新 probe 缺 fg/hung/lastActivePopup 或携带 fgErr/hungErr → 未知一律 deny（probe-field-error /
+ * fg-unknown / hung-unknown / last-active-popup-unknown）；无 schema 的旧 probe 桩保持兼容（缺字段不拦截）。 */
+function evaluateModalGate(probe, pid) {
+  const out = {
+    allow: false, reason: 'unknown', dialogs: [], mainWin: null, fg: null, pInfo: null,
+    lastActivePopup: 0, lastActivePopupIsMain: null, lastActivePopupWin: null, foregroundWin: null
+  };
+  if (!probe || probe.ok !== true) { out.reason = 'probe-failed'; return out; }
+  const schema = Number(probe.schema) || 0;
+  const strict = schema >= 2;
+  const pInfo = (probe.procs || []).find(p => p && p.id === pid) || null;
+  out.pInfo = pInfo;
+  if (!pInfo) { out.reason = 'pid-missing'; return out; }
+  if (probe.fgErr === true || probe.hungErr === true) { out.reason = 'probe-field-error'; return out; }
+  const windows = probe.windows || [];
+  const dialogs = findDialogWindows(windows, pid);
+  out.dialogs = dialogs;
+  if (dialogs.length) {
+    out.mainWin = findMainWindow(windows, pid, pInfo.mainHwnd);
+    out.reason = dialogs.some(d => !d.synthetic) ? 'dialog-32770' : 'main-disabled';
+    return out;
+  }
+  const mainWin = findMainWindow(windows, pid, pInfo.mainHwnd);
+  out.mainWin = mainWin;
+  if (!mainWin) { out.reason = 'no-main-window'; return out; }
+  if (mainWin.visible !== true) { out.reason = 'main-hidden'; return out; }
+  const hasLap = mainWin.lastActivePopup !== undefined && mainWin.lastActivePopup !== null;
+  if (strict && !hasLap) { out.reason = 'last-active-popup-unknown'; return out; }
+  const lap = hasLap ? (Number(mainWin.lastActivePopup) || 0) : 0;
+  out.lastActivePopup = lap;
+  if (lap > 0 && Number(mainWin.hwnd) > 0) {
+    out.lastActivePopupIsMain = (lap === Number(mainWin.hwnd));
+    if (!out.lastActivePopupIsMain) {
+      out.lastActivePopupWin = windows.find(w => w && Number(w.hwnd) === lap) || null;
+      out.reason = 'last-active-popup'; return out;
+    }
+  }
+  const fg = probe.fg || null;
+  out.fg = fg;
+  if (strict && !fg) { out.reason = 'fg-unknown'; return out; }
+  if (fg && Number(fg.pid) > 0 && Number(fg.pid) === Number(pid) && Number(fg.hwnd) !== Number(mainWin.hwnd)) {
+    out.foregroundWin = windows.find(w => w && Number(w.hwnd) === Number(fg.hwnd)) || {
+      hwnd: Number(fg.hwnd) || 0, pid: Number(fg.pid) || 0, cls: String(fg.cls || ''),
+      title: String(fg.title || ''), visible: null, enabled: null, hung: null, owner: null
+    };
+    out.reason = 'foreground-non-main'; return out;
+  }
+  if (strict) {
+    if (mainWin.hung === null || mainWin.hung === undefined || pInfo.hung === null || pInfo.hung === undefined) {
+      out.reason = 'hung-unknown'; return out;
+    }
+  }
+  if (mainWin.hung === true || pInfo.hung === true) { out.reason = 'hung'; return out; }
+  if (pInfo.responding !== true) { out.reason = 'not-responding'; return out; }
+  out.allow = true;
+  out.reason = 'ok';
+  return out;
+}
+
+function formatAnchorDiag(a) {
+  if (!a) return 'anchorAtMs=0 anchorInstMs=0 anchorSource=none';
+  return 'anchorAtMs=' + (Number(a.anchorAtMs) || 0) +
+    ' anchorInstMs=' + (Number(a.lastInstanceUpdatedAtMs) || 0) +
+    ' anchorSource=' + (a.sawInstance ? 'instance' : (a.mirrorOnly ? 'mirror' : 'none'));
+}
+
+/* 完整状态诊断（用于新日志行）：工程名只写 basename，不写真实完整路径。 */
+function formatStatusDiag(entry, opts) {
+  const o = opts || {};
+  if (!entry) return 'statusFile=- statusProject=- unsaved=0 instanceId=- updatedAtMs=0 statusAgeMs=-1';
+  const proj = entry.unsaved ? '-' : (basenameWin(entry.docFilePath) || '-');
+  const age = (o.ageMs === undefined || o.ageMs === null || !isFinite(Number(o.ageMs))) ? -1 : Math.round(Number(o.ageMs));
+  return 'statusFile=' + cleanLogStr(entry.file || '-') +
+    ' statusProject=' + cleanLogStr(proj) +
+    ' unsaved=' + (entry.unsaved ? 1 : 0) +
+    ' instanceId=' + cleanLogStr(entry.instanceId || '-') +
+    ' updatedAtMs=' + (Number(entry.updatedAtMs) || 0) +
+    ' statusAgeMs=' + age;
+}
+
+/* 附加状态诊断（用于已有 statusFile=/statusAgeMs= 的行，避免重复 key）。 */
+function formatStatusExtra(entry, opts) {
+  const o = opts || {};
+  const e = entry || {};
+  const proj = e.unsaved ? '-' : (basenameWin(e.docFilePath) || '-');
+  return 'statusProject=' + cleanLogStr(proj) +
+    ' unsaved=' + (e.unsaved ? 1 : 0) +
+    ' instanceId=' + cleanLogStr(e.instanceId || '-') +
+    ' updatedAtMs=' + (Number(e.updatedAtMs) || 0) +
+    ' ' + formatAnchorDiag(o.anchor || null);
+}
+
+/* 探测诊断字段串（probeFresh/probeAgeMs/responding/主窗/LastActivePopup/前景窗/顶层窗摘要/CPU/工作集）。 */
+function formatProbeDiag(probe, pid, meta) {
+  const o = meta || {};
+  const okProbe = !!(probe && probe.ok === true);
+  const pInfo = okProbe ? ((probe.procs || []).find(p => p && p.id === pid) || null) : null;
+  const windows = okProbe ? (probe.windows || []) : [];
+  const mainWin = okProbe ? findMainWindow(windows, pid, pInfo && pInfo.mainHwnd) : null;
+  const dialogs = okProbe ? findDialogWindows(windows, pid) : [];
+  const fg = okProbe && probe.fg ? probe.fg : null;
+  const parts = [];
+  parts.push('probeFresh=' + (o.fresh === true ? 1 : 0));
+  parts.push('probeAgeMs=' + (isFinite(Number(o.ageMs)) ? Math.round(Number(o.ageMs)) : -1));
+  parts.push('responding=' + (pInfo && pInfo.responding === true ? 1 : 0));
+  parts.push('mainHwnd=' + (mainWin ? (Number(mainWin.hwnd) || 0) : 0));
+  parts.push('mainCls=' + (mainWin ? cleanLogStr(mainWin.cls || '-') : '-'));
+  parts.push('mainVisible=' + (mainWin ? (mainWin.visible === true ? 1 : 0) : -1));
+  parts.push('mainEnabled=' + (mainWin ? (mainWin.enabled === true ? 1 : 0) : -1));
+  parts.push('mainHung=' + (mainWin ? (mainWin.hung === true ? 1 : (mainWin.hung === false ? 0 : -1)) : -1));
+  parts.push('procHung=' + (pInfo ? (pInfo.hung === true ? 1 : (pInfo.hung === false ? 0 : -1)) : -1));
+  const lap = mainWin && mainWin.lastActivePopup !== undefined ? (Number(mainWin.lastActivePopup) || 0) : 0;
+  parts.push('lastActivePopup=' + lap);
+  parts.push('lastActivePopupIsMain=' + (mainWin && lap > 0 ? (Number(mainWin.hwnd) === lap ? 1 : 0) : -1));
+  const fgPid = fg ? (Number(fg.pid) || 0) : 0;
+  const fgIsAe = !!(fg && fgPid > 0 && fgPid === Number(pid));
+  const fgIsMain = !!(fg && mainWin && Number(fg.hwnd) > 0 && Number(fg.hwnd) === Number(mainWin.hwnd));
+  parts.push('fgPid=' + fgPid);
+  parts.push('fgCls=' + (fg ? (cleanLogStr(fg.cls || '') || '-') : '-'));
+  parts.push('fgIsAe=' + (fgIsAe ? 1 : 0));
+  parts.push('fgIsMain=' + (fgIsMain ? 1 : 0));
+  parts.push('fgHwnd=' + (fg ? Number(fg.hwnd) || 0 : 0));
+  parts.push('fgTitle="' + (fg ? redactLogPaths(fg.title || '') : '') + '"');
+  parts.push('winCount=' + windows.length);
+  parts.push('dialogs=' + dialogs.length);
+  parts.push('winSummary="' + summarizeTopWindows(windows, 6) + '"');
+  if (pInfo) {
+    const cpu = Number(pInfo.cpuSec);
+    const ws = Number(pInfo.workingSetBytes);
+    parts.push('procCpuSec=' + (isFinite(cpu) && cpu >= 0 ? cpu.toFixed(1) : '-'));
+    parts.push('procWsMb=' + (isFinite(ws) && ws > 0 ? Math.round(ws / 1048576) : '-'));
+    parts.push('procTitleLen=' + String(pInfo.title || '').length);
+  }
+  parts.push('schema=' + (okProbe ? (Number(probe.schema) || 0) : 0));
+  if (okProbe && probe.fgErr === true) parts.push('fgErr=1');
+  if (okProbe && probe.hungErr === true) parts.push('hungErr=1');
+  return parts.join(' ');
+}
+
+/* 从 launcher 日志片段里挑出关键行（[enter]/[state]/[soft]/[result]/[skip]/[err]）作摘要（P3-3 脱敏；
+ * R2-3：默认上限 1600——真实 4 行形态（[enter]~315 + [state]~207 + [soft]~326 + [result]~290，含 " | " 分隔）实测约 1147 字符，
+ * 原上限 1200 仅余 53 字符，多 1 行 [skip]/[err] 即会尾截断丢掉 [result]）。 */
+function extractLauncherSummary(chunk, tag, maxLen) {
+  const lim = maxLen || 1600;
+  const picked = [];
+  for (const raw of String(chunk || '').split(/\r?\n/)) {
+    const line = cleanLogStr(raw);
+    if (!line) continue;
+    if (/\[(enter|state|soft|result|skip|err)\]/.test(line)) picked.push(redactLogPaths(line.replace(/^\d+\s+/, '')));
+    if (picked.length >= 6) break;
+  }
+  let out = picked.join(' | ');
+  if (out.length > lim) out = out.slice(0, lim) + '…';
+  return out.replace(/"/g, "'");
+}
+
+/* 从 launcher 日志片段里挑出匹配 needle 的整行（从 [ 开始，最多 640 字符：真实字段下 [enter] 约 330-400 字符，
+ * 需保证末尾 tasks= 不被截断）。 */
+function extractLauncherLine(chunk, needle) {
+  for (const raw of String(chunk || '').split(/\r?\n/)) {
+    const line = cleanLogStr(raw);
+    if (!line || line.indexOf(needle) === -1) continue;
+    const idx = line.indexOf('[');
+    return (idx >= 0 ? line.slice(idx) : line).slice(0, 640);
+  }
+  return '';
+}
+
+/* P3-3：标题日志脱敏（盘符/UNC 路径折叠为 basename，保留标题其余信息）；titleLen 保留原始完整长度用于排障。 */
+function formatTitleFields(title) {
+  const t = String(title === undefined || title === null ? '' : title);
+  return 'title="' + redactLogPaths(t) + '" titleLen=' + t.length;
+}
+
+/* P3-1：performAttempt 最终 fail-closed 校验（纯函数，可单测）：仅接受「本 poll 主动拉取的 fresh probe
+ * + 模态门控 allow + lastProbeMeta 与 ctx.probe 同一对象且 at===nowMs/pid 匹配」。 */
+function isAttemptProbeFresh(ctx, metaNow, nowMs, pid) {
+  return !!(ctx && ctx.probeFresh === true && ctx.gate && ctx.gate.allow === true &&
+    metaNow && metaNow.fresh === true && Number(metaNow.pid) === Number(pid) &&
+    Number(metaNow.at) === Number(nowMs) &&
+    ctx.probe && ctx.probe.ok === true && metaNow.result === ctx.probe);
 }
 
 function readAeStatusEntries(statusDir, fsImpl) {
@@ -409,39 +750,67 @@ function buildReviveScript(opts) {
     '        } catch (e) {}',
     '        return null;',
     '    }',
+    '    function _num(v, d) {',
+    '        try { var n = Number(v); return isFinite(n) ? n : d; } catch (e) { return d; }',
+    '    }',
+    '    function _stSum(st) {',
+    '        try {',
+    '            if (!st) return "state=none";',
+    '            var nowMs = _num(st.nowMs, 0);',
+    '            var lw = _num(st.lastWatchdogAt, 0);',
+    '            var wdAge = (lw > 0 && nowMs > 0) ? (nowMs - lw) : -1;',
+    '            return "gen=" + String(st.gen === undefined || st.gen === null ? "" : st.gen) +',
+    '                " instanceId=" + String(st.instanceId === undefined || st.instanceId === null ? "" : st.instanceId) +',
+    '                " lastTickAt=" + _num(st.lastTickAt, 0) +',
+    '                " lastWatchdogAt=" + lw +',
+    '                " watchdogAgeMs=" + wdAge +',
+    '                " startedAt=" + _num(st.startedAt, 0) +',
+    '                " tickAgeMs=" + _num(st.tickAgeMs, -1) +',
+    '                " busy=" + (st.busy ? 1 : 0) +',
+    '                " tickRepeatOk=" + (st.tickRepeatOk === undefined ? "unknown" : (st.tickRepeatOk ? 1 : 0)) +',
+    '                " wdRepeatOk=" + (st.watchdogRepeatOk === undefined ? "unknown" : (st.watchdogRepeatOk ? 1 : 0)) +',
+    '                " tasks=" + String(st.taskState === undefined || st.taskState === null ? "unknown" : st.taskState);',
+    '        } catch (eS) { return "state=err"; }',
+    '    }',
     '    try {',
     '        var appVer = "";',
     '        try { if (typeof app !== "undefined" && app && app.version) appVer = String(app.version); } catch (eVer) {}',
     '        var hasStateFn = typeof $.global.__pstQnStatusExternalState === "function";',
     '        var hasReviveFn = typeof $.global.__pstQnStatusExternalRevive === "function";',
-    '        _rl("enter", "tag=" + TAG + " appVersion=" + appVer + " stateFn=" + (hasStateFn ? 1 : 0) + " reviveFn=" + (hasReviveFn ? 1 : 0));',
+    '        var stEnter = null;',
+    '        try { if (hasStateFn) stEnter = _state(); } catch (eEnter) { stEnter = null; }',
+    '        _rl("enter", "tag=" + TAG + " appVersion=" + appVer + " stateFn=" + (hasStateFn ? 1 : 0) + " reviveFn=" + (hasReviveFn ? 1 : 0) + " " + _stSum(stEnter));',
     '        if (!hasStateFn) {',
     '            _rl("skip", "no-external-api stateFn=0 reviveFn=" + (hasReviveFn ? 1 : 0));',
-    '            _rl("result", "mode=no-external-api");',
+    '            _rl("result", "mode=no-external-api state=none");',
     '            return;',
     '        }',
     '        var st = _state();',
     '        if (!st || !st.ok) {',
     '            _rl("state", "err=" + (st ? _err(st.err) : "state-null"));',
-    '            _rl("result", "mode=state-failed");',
+    '            _rl("result", "mode=state-failed state=none");',
     '            return;',
     '        }',
     '        _rl("state", "active=" + (st.active ? 1 : 0) + " visible=" + _vis(st) + " tickAgeMs=" + st.tickAgeMs +',
-    '            " gen=" + st.gen + " busy=" + (st.busy ? 1 : 0));',
+    '            " gen=" + st.gen + " busy=" + (st.busy ? 1 : 0) +',
+    '            " lastTickAt=" + _num(st.lastTickAt, 0) + " lastWatchdogAt=" + _num(st.lastWatchdogAt, 0) +',
+    '            " watchdogAgeMs=" + ((_num(st.lastWatchdogAt, 0) > 0 && _num(st.nowMs, 0) > 0) ? (_num(st.nowMs, 0) - _num(st.lastWatchdogAt, 0)) : -1) +',
+    '            " tasks=" + String(st.taskState === undefined || st.taskState === null ? "unknown" : st.taskState) +',
+    '            " tickRepeatOk=" + (st.tickRepeatOk === undefined ? "unknown" : (st.tickRepeatOk ? 1 : 0)));',
     '        if (!st.active) {',
-    '            _rl("result", "mode=inactive-skip");',
+    '            _rl("result", "mode=inactive-skip " + _stSum(st));',
     '            return;',
     '        }',
     '        if (_vis(st) !== "true") {',
-    '            _rl("result", "mode=visible-skip visible=" + _vis(st));',
+    '            _rl("result", "mode=visible-skip visible=" + _vis(st) + " " + _stSum(st));',
     '            return;',
     '        }',
     '        if (_fresh(st, 5000)) {',
-    '            _rl("result", "mode=healthy-skip tickAgeMs=" + st.tickAgeMs);',
+    '            _rl("result", "mode=healthy-skip tickAgeMs=" + st.tickAgeMs + " " + _stSum(st));',
     '            return;',
     '        }',
     '        if (st.busy) {',
-    '            _rl("result", "mode=busy-skip");',
+    '            _rl("result", "mode=busy-skip " + _stSum(st));',
     '            return;',
     '        }',
     '        var revOk = false;',
@@ -456,16 +825,16 @@ function buildReviveScript(opts) {
     '        }',
     '        var st2 = _state();',
     '        _rl("soft", "revOk=" + (revOk ? 1 : 0) + " tickAgeMsAfter=" + (st2 ? st2.tickAgeMs : "none") +',
-    '            " activeAfter=" + (st2 && st2.active ? 1 : 0) + " visibleAfter=" + _vis(st2) + " genAfter=" + (st2 ? st2.gen : ""));',
+    '            " activeAfter=" + (st2 && st2.active ? 1 : 0) + " visibleAfter=" + _vis(st2) + " genAfter=" + (st2 ? st2.gen : "") + " " + _stSum(st2));',
     '        if (_fresh(st2, 4000)) {',
-    '            _rl("result", "mode=soft-revive ok=1 tickAgeMs=" + st2.tickAgeMs);',
+    '            _rl("result", "mode=soft-revive ok=1 tickAgeMs=" + st2.tickAgeMs + " " + _stSum(st2));',
     '            return;',
     '        }',
     '        if (st2 && st2.busy) {',
-    '            _rl("result", "mode=soft-busy-skip");',
+    '            _rl("result", "mode=soft-busy-skip " + _stSum(st2));',
     '            return;',
     '        }',
-    '        _rl("result", "mode=soft-failed tickAgeMsAfter=" + (st2 ? st2.tickAgeMs : "none"));',
+    '        _rl("result", "mode=soft-failed tickAgeMsAfter=" + (st2 ? st2.tickAgeMs : "none") + " " + _stSum(st2));',
     '    } catch (eMain) {',
     '        _rl("err", _err(eMain));',
     '    }',
@@ -474,8 +843,9 @@ function buildReviveScript(opts) {
   ].join('\n');
 }
 
-/* 只读探测脚本：PowerShell 统一 UTF-8 输出（无乱码），返回 AfterFX 进程（含 StartTime/Responding/Title/Path）
- * 与全部 AE 进程顶层窗口（含隐藏，含 visible/enabled），失败时 ok=false（fail-closed）。 */
+/* 只读探测脚本：PowerShell 统一 UTF-8 输出（无乱码），返回 AfterFX 进程（含 StartTime/Responding/Title/Path/CPU/工作集）
+ * 与全部 AE 进程顶层窗口（含隐藏，含 visible/enabled/hung/lastActivePopup）、前景窗口 fg（GetForegroundWindow），
+ * 失败时 ok=false（fail-closed）。 */
 const PROBE_PS = [
   "$ErrorActionPreference='Stop'",
   'try {',
@@ -487,20 +857,27 @@ const PROBE_PS = [
   '    $startMs = [int64]0; try { $startMs = [int64]([DateTimeOffset]$p.StartTime.ToUniversalTime()).ToUnixTimeMilliseconds() } catch {}',
   '    $resp = $false; try { $resp = [bool]$p.Responding } catch {}',
   '    $hwnd = [int64]0; try { $hwnd = [int64]$p.MainWindowHandle } catch {}',
-  '    $procs += [pscustomobject]@{ id=[int]$p.Id; responding=$resp; title=$title; path=$path; startMs=$startMs; mainHwnd=$hwnd }',
+  '    $cpu = [double]-1; try { $cpu = [double]$p.CPU } catch {}',
+  '    $ws = [int64]0; try { $ws = [int64]$p.WorkingSet64 } catch {}',
+  '    $procs += [pscustomobject]@{ id=[int]$p.Id; responding=$resp; title=$title; path=$path; startMs=$startMs; mainHwnd=$hwnd; hung=$null; cpuSec=$cpu; workingSetBytes=$ws }',
   '  }',
   '  $wins = @()',
+  '  $fg = $null',
+  '  $fgErr = $false',
+  '  $hungErr = $false',
   '  if ($procs.Count -gt 0) {',
-  "Add-Type -TypeDefinition @'\nusing System;\nusing System.Text;\nusing System.Collections.Generic;\nusing System.Runtime.InteropServices;\npublic static class PstWin {\n  public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);\n  [DllImport(\"user32.dll\")] public static extern bool EnumWindows(EnumProc cb, IntPtr lParam);\n  [DllImport(\"user32.dll\")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);\n  [DllImport(\"user32.dll\")] public static extern bool IsWindowVisible(IntPtr hWnd);\n  [DllImport(\"user32.dll\")] public static extern bool IsWindowEnabled(IntPtr hWnd);\n  [DllImport(\"user32.dll\", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, StringBuilder sb, int max);\n  [DllImport(\"user32.dll\", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder sb, int max);\n  [DllImport(\"user32.dll\")] public static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);\n  public static List<string[]> List(string pidCsv) {\n    var set = new HashSet<uint>();\n    foreach (var s in pidCsv.Split(new char[]{','}, StringSplitOptions.RemoveEmptyEntries)) { uint p; if (uint.TryParse(s, out p)) set.Add(p); }\n    var list = new List<string[]>();\n    EnumWindows(delegate(IntPtr h, IntPtr l) {\n      uint pid; GetWindowThreadProcessId(h, out pid);\n      if (!set.Contains(pid)) return true;\n      var cls = new StringBuilder(256); GetClassName(h, cls, 256);\n      var txt = new StringBuilder(512); GetWindowText(h, txt, 512);\n      bool owner = GetWindow(h, 4) != IntPtr.Zero;\n      bool vis = IsWindowVisible(h);\n      bool en = IsWindowEnabled(h);\n      list.Add(new string[]{ h.ToInt64().ToString(), pid.ToString(), cls.ToString(), txt.ToString(), owner ? \"1\" : \"0\", vis ? \"1\" : \"0\", en ? \"1\" : \"0\" });\n      return true;\n    }, IntPtr.Zero);\n    return list;\n  }\n}\n'@",
+  "Add-Type -TypeDefinition @'\nusing System;\nusing System.Text;\nusing System.Collections.Generic;\nusing System.Runtime.InteropServices;\npublic static class PstWin {\n  public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);\n  [DllImport(\"user32.dll\")] public static extern bool EnumWindows(EnumProc cb, IntPtr lParam);\n  [DllImport(\"user32.dll\")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);\n  [DllImport(\"user32.dll\")] public static extern bool IsWindowVisible(IntPtr hWnd);\n  [DllImport(\"user32.dll\")] public static extern bool IsWindowEnabled(IntPtr hWnd);\n  [DllImport(\"user32.dll\")] public static extern bool IsHungAppWindow(IntPtr hWnd);\n  [DllImport(\"user32.dll\")] public static extern IntPtr GetForegroundWindow();\n  [DllImport(\"user32.dll\")] public static extern IntPtr GetLastActivePopup(IntPtr hWnd);\n  [DllImport(\"user32.dll\", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, StringBuilder sb, int max);\n  [DllImport(\"user32.dll\", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder sb, int max);\n  [DllImport(\"user32.dll\")] public static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);\n  public static string[] Info(IntPtr h) {\n    uint pid; GetWindowThreadProcessId(h, out pid);\n    var cls = new StringBuilder(256); GetClassName(h, cls, 256);\n    var txt = new StringBuilder(512); GetWindowText(h, txt, 512);\n    return new string[]{ h.ToInt64().ToString(), pid.ToString(), cls.ToString(), txt.ToString() };\n  }\n  public static string[] Foreground() { return Info(GetForegroundWindow()); }\n  public static long LastActivePopup(long hwnd) { return GetLastActivePopup(new IntPtr(hwnd)).ToInt64(); }\n  public static bool Hung(long hwnd) { return IsHungAppWindow(new IntPtr(hwnd)); }\n  public static List<string[]> List(string pidCsv) {\n    var set = new HashSet<uint>();\n    foreach (var s in pidCsv.Split(new char[]{','}, StringSplitOptions.RemoveEmptyEntries)) { uint p; if (uint.TryParse(s, out p)) set.Add(p); }\n    var list = new List<string[]>();\n    EnumWindows(delegate(IntPtr h, IntPtr l) {\n      uint pid; GetWindowThreadProcessId(h, out pid);\n      if (!set.Contains(pid)) return true;\n      var cls = new StringBuilder(256); GetClassName(h, cls, 256);\n      var txt = new StringBuilder(512); GetWindowText(h, txt, 512);\n      bool owner = GetWindow(h, 4) != IntPtr.Zero;\n      bool vis = IsWindowVisible(h);\n      bool en = IsWindowEnabled(h);\n      string hungFlag = \"0\";\n      try { hungFlag = IsHungAppWindow(h) ? \"1\" : \"0\"; } catch { hungFlag = \"-1\"; }\n      long lap = GetLastActivePopup(h).ToInt64();\n      list.Add(new string[]{ h.ToInt64().ToString(), pid.ToString(), cls.ToString(), txt.ToString(), owner ? \"1\" : \"0\", vis ? \"1\" : \"0\", en ? \"1\" : \"0\", hungFlag, lap.ToString() });\n      return true;\n    }, IntPtr.Zero);\n    return list;\n  }\n}\n'@",
   "    $pidCsv = (($procs | ForEach-Object { [string]$_.id }) -join ',')",
   '    foreach ($w in [PstWin]::List($pidCsv)) {',
-  '      $wins += [pscustomobject]@{ hwnd=[int64]$w[0]; pid=[int]$w[1]; cls=[string]$w[2]; title=[string]$w[3]; owner=($w[4] -eq \'1\'); visible=($w[5] -eq \'1\'); enabled=($w[6] -eq \'1\') }',
+  '      $wHung = ($w[7] -eq \'1\'); if ($w[7] -eq \'-1\') { $hungErr = $true }; $wins += [pscustomobject]@{ hwnd=[int64]$w[0]; pid=[int]$w[1]; cls=[string]$w[2]; title=[string]$w[3]; owner=($w[4] -eq \'1\'); visible=($w[5] -eq \'1\'); enabled=($w[6] -eq \'1\'); hung=$wHung; lastActivePopup=[int64]$w[8] }',
   '    }',
+  '    foreach ($pr in $procs) { try { if ($pr.mainHwnd -ne 0) { $pr.hung = [bool][PstWin]::Hung([int64]$pr.mainHwnd) } else { $hungErr = $true } } catch { $hungErr = $true } }',
+  '    try { $fr = [PstWin]::Foreground(); $fg = [pscustomobject]@{ hwnd=[int64]$fr[0]; pid=[int]$fr[1]; cls=[string]$fr[2]; title=[string]$fr[3] } } catch { $fg = $null; $fgErr = $true }',
   '  }',
-  '  [pscustomobject]@{ ok=$true; procs=$procs; windows=$wins } | ConvertTo-Json -Depth 5 -Compress',
+  '  [pscustomobject]@{ ok=$true; schema=2; fgErr=$fgErr; hungErr=$hungErr; procs=$procs; windows=$wins; fg=$fg } | ConvertTo-Json -Depth 5 -Compress',
   '} catch {',
   "  $msg = ''; try { $msg = [string]$_.Exception.Message } catch {}",
-  '  [pscustomobject]@{ ok=$false; error=$msg; procs=@(); windows=@() } | ConvertTo-Json -Depth 5 -Compress',
+  '  [pscustomobject]@{ ok=$false; schema=2; error=$msg; procs=@(); windows=@(); fg=$null } | ConvertTo-Json -Depth 5 -Compress',
   '}'
 ].join('\n');
 
@@ -675,6 +1052,7 @@ function createAeReviveWatcher(opts) {
   const rawModeStr = String(rawMode === undefined || rawMode === null ? '' : rawMode).trim();
   const mode = resolveReviveMode(env, o.mode);   // 'active'（默认，真机自动恢复）| 'observe'（只记 would-*，不写 launcher/不 spawn）
   const modeUnknown = rawModeStr !== '' && rawModeStr.toLowerCase() !== 'observe' && rawModeStr.toLowerCase() !== 'active';
+  const testHooks = (o.testHooks && typeof o.testHooks === 'object') ? o.testHooks : null; // 仅测试注入（P3-1 final 校验覆盖）
   const logTail = [];
   const state = {
     timer: null,
@@ -688,6 +1066,9 @@ function createAeReviveWatcher(opts) {
     lastResult: null,
     procCache: null,        // { at, procs }
     probeCache: null,       // { at, pid, result }
+    lastProbeMeta: null,    // RC46：{ fresh, ageMs, at, pid, result } 最近一次 getProbe 是否主动拉取（fresh）及年龄
+    lastProbeTitleAep: '',  // P3-2：最近一次 probe 主窗标题解析出的工程名（判断缓存 tasklist 标题是否滞后）
+    gateWait: null,         // RC46：{ pid, reason, since } 模态/加载门控等待态（缩短 probe 缓存，每个 poll fresh probe）
     procStart: null,        // { pid, startMs } 由 probe 学到的当前进程启动时间
     staleWatch: null,       // { pid, title, titleAep, since, lastSampleAt, samples }
     dialogTrack: { pid: 0, key: '', seenAt: 0, dismissedAt: 0 },
@@ -812,18 +1193,24 @@ function createAeReviveWatcher(opts) {
   function resetEpisode(why, nowMs) {
     const ep = state.episode;
     if (!ep) return;
+    // R2-6：episode 重置时若仍在门控等待态，统一走 clearGateWait（每条阻塞周期仍只 1 条 [gate] cleared，并清 gate: 去重 key）
+    if (state.gateWait || ep.gateBlocked) clearGateWait(nowMs, 'episode-reset', ep);
     appendLog('episode', 'reset reason=' + why + ' pid=' + ep.pid + ' attempts=' + ep.attempts +
       ' ageMs=' + (nowMs !== undefined ? Math.round(nowMs - ep.suspectSince) : -1));
     state.episode = null;
     state.ageAnchor = null;   // R3-P2-1：episode 清理时一并清理年龄锚点
+    state.gateWait = null;
     clearNote();
   }
 
   function resolveEpisode(ep, reason, nowMs, extra) {
+    // R2-6：episode 结束时若仍在门控等待态，统一走 clearGateWait（why=episode-resolved）
+    if (state.gateWait || ep.gateBlocked) clearGateWait(nowMs, 'episode-resolved', ep);
     appendLog('resolved', 'reason=' + reason + ' pid=' + ep.pid + ' attempts=' + ep.attempts +
       ' suspectAgeMs=' + Math.max(0, Math.round(nowMs - ep.suspectSince)) + (extra ? ' ' + extra : ''));
     state.episode = null;
     state.ageAnchor = null;   // R3-P2-1：episode 清理时一并清理年龄锚点
+    state.gateWait = null;
     clearNote();
     state.lastResult = { action: 'resolved', reason };
     return state.lastResult;
@@ -860,8 +1247,20 @@ function createAeReviveWatcher(opts) {
   }
 
   async function getProbe(nowMs, pid, force) {
+    // RC46：门控等待期把缓存压到 gateProbeCacheMs（2s），使 3.5s poll 每次都重新探测；
+    // 同一 poll 时间戳（nowMs）内首次拉取的结果 ageMs=0 视为 fresh（同一 poll 内后续命中缓存仍 fresh）。
+    const cacheMs = state.gateWait ? Math.min(Number(cfg.probeCacheMs) || 0, Number(cfg.gateProbeCacheMs) || 0) : cfg.probeCacheMs;
+    const cacheAge = state.probeCache ? (nowMs - state.probeCache.at) : -1;
+    // P3-10：时钟回拨（cacheAge < 0）视为过期强制重新探测，绝不把旧缓存当 age=0/fresh。
     if (!force && state.probeCache && state.probeCache.pid === pid &&
-      (nowMs - state.probeCache.at) < cfg.probeCacheMs) {
+      cacheAge >= 0 && cacheAge < cacheMs) {
+      state.lastProbeMeta = {
+        fresh: cacheAge === 0,
+        ageMs: cacheAge,
+        at: state.probeCache.at,
+        pid,
+        result: state.probeCache.result
+      };
       return state.probeCache.result;
     }
     let raw = null;
@@ -870,11 +1269,18 @@ function createAeReviveWatcher(opts) {
     if (raw && raw.ok !== undefined) result = raw.ok === true ? raw : { ok: false, error: raw.error || 'probe-not-ok', procs: [], windows: [] };
     else if (raw) result = normalizeProbeResult(raw);
     state.probeCache = { at: nowMs, pid, result };
+    state.lastProbeMeta = { fresh: true, ageMs: 0, at: nowMs, pid, result };
     return result;
   }
 
+  /* RC46：该 poll 内是否已拿到一次主动拉取（非旧缓存）的 probe 结果；注入/重试门控只接受它。 */
+  function samePollFreshProbe(nowMs, pid, probe) {
+    const m = state.lastProbeMeta;
+    return !!(m && m.fresh === true && m.pid === pid && m.at === nowMs && m.result === probe && probe && probe.ok === true);
+  }
+
   /* 每次 stale 阶段刷新进程列表后更新标题稳定观测。 */
-  function updateStaleWatch(procs, nowMs, staleMode) {
+  function updateStaleWatch(procs, nowMs, staleMode, statusName) {
     if (!staleMode) return;
     if (!Array.isArray(procs) || procs.length !== 1) {
       state.staleWatch = null;
@@ -883,7 +1289,18 @@ function createAeReviveWatcher(opts) {
     const p = procs[0];
     const t = String(p && p.title || '');
     const ta = extractTitleAep(t);
-    const sw = state.staleWatch;
+    let sw = state.staleWatch;
+    // P3-2：probe 主窗标题为权威。已由 probe 观测到的稳定起点不因 tasklist 滞后（旧标题/缺 .aep）被重置；
+    // 仅当 tasklist 标题与 probe 观测的工程名一致（继续采样）或明确回到当前状态工程名（恢复证据）时才更新/重置。
+    if (sw && sw.pid === p.pid && sw.fromProbe) {
+      if (ta && sw.titleAep === ta) {
+        if (!sw.lastSampleAt || (nowMs - sw.lastSampleAt) >= 1000) { sw.lastSampleAt = nowMs; sw.samples = (Number(sw.samples) || 0) + 1; }
+        return;
+      }
+      const st = String(statusName || '');
+      if (!(ta && st && ta.toLowerCase() === st.toLowerCase())) return;
+      sw = null;
+    }
     if (sw && sw.pid === p.pid && sw.title === t && sw.titleAep === ta &&
       sw.lastSampleAt && (nowMs - sw.lastSampleAt) <= cfg.processPollMs * 4) {
       sw.lastSampleAt = nowMs;
@@ -902,7 +1319,166 @@ function createAeReviveWatcher(opts) {
   }
 
   function summarizeDialogs(dialogs) {
-    return dialogs.slice(0, 4).map(d => (d.synthetic ? 'main-disabled' : (d.cls || '?')) + ':' + ((d.title || '').slice(0, 60) || '-')).join(' ; ');
+    return dialogs.slice(0, 4).map(d => (d.synthetic ? 'main-disabled' : (cleanLogStr(d.cls || '?').slice(0, 60) || '?')) + ':' + (redactLogPaths(d.title || '').slice(0, 60) || '-')).join(' ; ');
+  }
+
+  /* RC46：probe 主窗标题也用于刷新标题稳定观测；加载/切换中标题变化会重置 titleStableSince（稳定起点）。 */
+  function updateStaleWatchFromProbe(proc, mainTitle, nowMs) {
+    if (!proc || !proc.pid) return;
+    const t = String(mainTitle || '').trim();
+    if (!t) return;
+    const ta = extractTitleAep(t);
+    const sw = state.staleWatch;
+    if (!sw || sw.pid !== proc.pid) return;
+    if (sw.titleAep === ta) {
+      if (ta) sw.fromProbe = true;
+      if (!sw.lastSampleAt || (nowMs - sw.lastSampleAt) >= 1000) {
+        sw.lastSampleAt = nowMs;
+        sw.samples = (Number(sw.samples) || 0) + 1;
+      }
+      if (ta && sw.title !== t) sw.title = t;
+      return;
+    }
+    // 标题工程名变化（加载中占位/切到新工程）：重置稳定时钟，加载完成后需重新稳定 >= titleStableMs
+    state.staleWatch = { pid: proc.pid, title: t, titleAep: ta, since: nowMs, lastSampleAt: nowMs, samples: 1, fromProbe: !!ta };
+  }
+
+  function probeMetaNow(nowMs, pid) {
+    const m = state.lastProbeMeta;
+    if (m && m.pid === pid) {
+      const at = Number(m.at) || 0;
+      return { fresh: m.fresh === true && at === nowMs, ageMs: Math.max(0, nowMs - at) };
+    }
+    return { fresh: false, ageMs: -1 };
+  }
+
+  function statusExtraFor(entry) {
+    return formatStatusExtra(entry, { anchor: state.ageAnchor });
+  }
+
+  function gateDialogKey(dialogs) {
+    return (dialogs || []).map(d => (d.synthetic ? 'main-disabled' : (d.cls || '?')) + '|' + (d.title || '')).join('||');
+  }
+
+  function setGateWait(pid, reason, nowMs) {
+    const prev = state.gateWait;
+    if (prev && prev.pid === pid && prev.reason === reason) return;
+    state.gateWait = { pid, reason, since: nowMs };
+  }
+
+  /* P3-7：统一清除 gateWait（含 episode gate 字段）并只写一条 [gate] cleared；同时清掉 gate: 日志去重 key，
+   * 使 cleared 后再次出现同一 pre-suspect reason 仍会重新记录 [skip] modal-gate。 */
+  function clearGateWait(nowMs, why, ep) {
+    const prev = state.gateWait;
+    const epPrev = (ep && ep.gateBlocked) ? ep : null;
+    if (!prev && !epPrev) return;
+    const reason = (epPrev && epPrev.gateReason) || (prev && prev.reason) || '-';
+    const pid = (epPrev && epPrev.pid) || (prev && prev.pid) || 0;
+    let waited = prev ? Math.max(0, Math.round(nowMs - prev.since)) : 0;
+    if (epPrev) waited = Math.max(0, Math.round(nowMs - (epPrev.gateSince || nowMs)));
+    const skipCount = epPrev ? (Number(epPrev.gateSkipCount) || 0) : 0;
+    if (epPrev) {
+      epPrev.gateBlocked = false;
+      epPrev.gateClearedAt = nowMs;
+      epPrev.gateWaitedMs = waited;
+    }
+    state.gateWait = null;
+    for (const k of Array.from(state.notedKeys)) {
+      if (String(k).indexOf('gate:') === 0) state.notedKeys.delete(k);
+    }
+    appendLog('gate', 'cleared pid=' + pid +
+      (epPrev ? ' episode=' + epPrev.id : '') +
+      ' reason=' + reason +
+      ' waitedMs=' + waited +
+      ' skipCount=' + skipCount +
+      (epPrev ? ' phase=' + epPrev.phase : '') +
+      ' why=' + (why || 'allow') +
+      ' note=probe-cache-restored');
+  }
+
+  /* RC46 门控跳过：不 spawn、不消耗 attempt 预算；同一 (episode, reason, dialogKey) 只记一条日志（不刷屏）。 */
+  function noteGateSkip(ep, gate, nowMs, ctx) {
+    const c = ctx || {};
+    const reason = (gate && gate.reason) || 'unknown';
+    const pid = Number(c.pid) || (ep ? ep.pid : 0);
+    const dialogs = (gate && gate.dialogs) || [];
+    const dkey = dialogs.length ? gateDialogKey(dialogs) : '';
+    if (pid) setGateWait(pid, reason, nowMs);
+    if (ep) {
+      if (!ep.gateBlocked) { ep.gateBlocked = true; ep.gateSince = nowMs; ep.gateSkipCount = 0; }
+      ep.gateReason = reason;
+      ep.gateSkipCount = (Number(ep.gateSkipCount) || 0) + 1;
+      ep.lastGateAt = nowMs;
+      if (c.phase) ep.lastGatePhase = c.phase;
+    }
+    const key = 'gate:' + (ep ? ep.id : 0) + ':' + reason + ':' + dkey;
+    const meta = probeMetaNow(nowMs, pid);
+    noteOnce(key, 'skip', 'modal-gate reason=' + reason +
+      ' pid=' + pid +
+      ' episode=' + (ep ? ep.id : 0) +
+      ' phase=' + (c.phase || (ep ? String(ep.phase || '') : 'pre-suspect')) +
+      ' attempts=' + (ep ? ep.attempts : 0) +
+      ' gateSkipCount=' + (ep ? ep.gateSkipCount : 1) +
+      ' probeSource=' + (c.probeSource || (meta.fresh ? 'fresh' : 'cached')) +
+      (c.title !== undefined ? ' ' + formatTitleFields(c.title) : '') +
+      (c.statusText ? ' ' + c.statusText : '') +
+      (dialogs.length ? ' dialogWins="' + summarizeDialogsDetailed(dialogs) + '"' : '') +
+      (gate && gate.reason === 'last-active-popup'
+        ? ' lastActivePopupHwnd=' + (Number(gate.lastActivePopup) || 0) +
+          ' lastActivePopupWin="' + summarizeOneWindow(gate.lastActivePopupWin) + '"'
+        : '') +
+      (gate && gate.reason === 'foreground-non-main'
+        ? ' fgWinInfo="' + summarizeOneWindow(gate.foregroundWin || gate.fg) + '"'
+        : '') +
+      (c.extraFields ? ' ' + c.extraFields : '') +
+      ' ' + formatProbeDiag(c.probe || null, pid, meta) +
+      ' note=wait-for-modal-or-load-clear-no-attempt-consumed');
+  }
+
+  function noteGateAllowed(ep, nowMs, why) {
+    clearGateWait(nowMs, why || 'allow', ep);
+  }
+
+  /* RC46 确认窗诊断：每 episode 每种决策最多一条（不刷屏），记录 fresh probe/gate 结论。 */
+  function noteConfirmOnce(ep, nowMs, decision, gateReason, ctx, probe, meta, titleText) {
+    const c = ctx || {};
+    const pid = Number(c.pid) || (ep ? ep.pid : 0);
+    const key = 'confirm:' + (ep ? ep.id : 0) + ':' + decision + ':' + gateReason;
+    const m = meta || probeMetaNow(nowMs, pid);
+    noteOnce(key, 'confirm', 'episode=' + (ep ? ep.id : 0) + ' pid=' + pid + ' decision=' + decision +
+      ' gate=' + (decision === 'allow' ? 'allow' : 'deny') + ' gateReason=' + gateReason +
+      ' suspectAgeMs=' + (ep ? fmtAge(nowMs - ep.suspectSince) : -1) +
+      ' attempts=' + (ep ? ep.attempts : 0) +
+      ' probeFresh=' + (m.fresh === true ? 1 : 0) + ' probeAgeMs=' + m.ageMs +
+      ' ' + formatTitleFields(titleText !== undefined ? titleText : (c.title || '')) +
+      (c.statusText ? ' ' + c.statusText : '') +
+      ' ' + formatProbeDiag(probe || null, pid, m));
+  }
+
+  function trackDialogsSeen(ep, pid, dialogs, nowMs, ctx) {
+    const dkey = gateDialogKey(dialogs);
+    const c = ctx || {};
+    const meta = probeMetaNow(nowMs, pid);
+    if (state.dialogTrack.pid !== pid || state.dialogTrack.key !== dkey) {
+      state.dialogTrack = { pid, key: dkey, seenAt: nowMs, dismissedAt: 0 };
+      appendLog('blocked', 'dialog pid=' + pid + ' count=' + dialogs.length + ' windows=' + summarizeDialogs(dialogs) +
+        ' note=skip-inject-to-avoid-modal-alert' +
+        ' dialogDetail="' + summarizeDialogsDetailed(dialogs) + '"' +
+        (c.title !== undefined ? ' ' + formatTitleFields(c.title) : '') +
+        (c.statusText ? ' ' + c.statusText : '') +
+        ' ' + formatProbeDiag(c.probe || null, pid, meta));
+    }
+    if (ep && ep.attempts > 0) {
+      ep.dialogSeenAfterAttempt = true;
+      ep.dialogDismissedAt = 0;
+    }
+  }
+
+  function trackDialogsDismissed(ep, pid, nowMs) {
+    const prev = state.dialogTrack;
+    state.dialogTrack = { pid, key: '', seenAt: 0, dismissedAt: nowMs };
+    appendLog('dialog', 'dismissed pid=' + pid + ' seenAgoMs=' + Math.max(0, Math.round(nowMs - prev.seenAt)) + ' prev=' + cleanLogStr(redactLogPaths(prev.key)));
+    if (ep && ep.attempts > 0) ep.dialogDismissedAt = nowMs;
   }
 
   function checkAttemptEntered(ep, nowMs) {
@@ -914,9 +1490,21 @@ function createAeReviveWatcher(opts) {
     ep.attemptEnteredAt = nowMs;
     const since = ep.lastAttemptAt > 0 ? (nowMs - ep.lastAttemptAt) : 0;
     const late = since > cfg.verifyMs;
+    const enterLine = extractLauncherLine(chunk, '[enter] tag=' + ep.attemptTag + ' ');
     appendLog('launcher', 'attempt=' + ep.attempts + ' entered' + (late ? '-late' : '') +
-      ' tag=' + ep.attemptTag + (late ? ' afterMs=' + Math.round(since) : ''));
+      ' tag=' + ep.attemptTag + (late ? ' afterMs=' + Math.round(since) : '') +
+      (enterLine ? ' launcherEnter="' + enterLine + '"' : ''));
     return true;
+  }
+
+  /* P3-4：读取本 attempt 区间 launcher 日志关键行摘要（[enter]/[state]/[soft]/[result]/[skip]/[err]，脱敏+限长）。 */
+  function launcherSummaryForAttempt(ep) {
+    try {
+      if (!ep || ep.attemptLogOffset === undefined || ep.attemptLogOffset === null || ep.attemptLogOffset < 0) return '';
+      const chunk = readLauncherLogChunk(ep.attemptLogOffset);
+      if (!chunk) return '';
+      return extractLauncherSummary(chunk, ep.attemptTag, 1600);
+    } catch (e) { return ''; }
   }
 
   async function pollOnce() {
@@ -942,12 +1530,16 @@ function createAeReviveWatcher(opts) {
       if (state.episode) resetEpisode('no-status', nowMs);
       state.ageAnchor = null;
       state.staleWatch = null;
+      if (state.gateWait) clearGateWait(nowMs, 'no-status', null);
+      state.lastProbeTitleAep = '';
       return { action: 'no-status' };
     }
     let newestAge = ageOf(newest, nowMs);
 
     // 健康区间（状态文件年龄 < 75s）：不做动作；仅低频 observe 采样（默认 5 分钟一次）
     if (newestAge < cfg.processCheckAfterMs) {
+      // P3-7：健康区间解除门控等待态（只打一条 [gate] cleared；已清则 no-op）
+      if (state.gateWait || (state.episode && state.episode.gateBlocked)) clearGateWait(nowMs, 'healthy', state.episode);
       // R3-P2-1：健康心跳/语义写也要推进已有锚点（每观察到属于该进程的状态文件 updatedAtMs 都取 max），
       // 避免长时间健康后再失联 + TTL 删除时锚点停留在更早的心跳。
       if (state.ageAnchor && state.ageAnchor.anchorAtMs > 0) {
@@ -979,11 +1571,15 @@ function createAeReviveWatcher(opts) {
             if (tAep && statusName && tAep.toLowerCase() !== statusName.toLowerCase()) {
               noteOnce('observe:' + obsProcs[0].pid + ':' + newest.file + ':' + newest.effectiveAtMs + ':' + tAep,
                 'observe', 'pid=' + obsProcs[0].pid + ' titleMismatch=1 statusAgeMs=' + fmtAge(newestAge) +
-                ' statusFile=' + newest.file + ' titleAep=' + tAep + ' note=log-only-below-action-threshold');
+                ' statusFile=' + newest.file + ' titleAep=' + tAep + ' note=log-only-below-action-threshold' +
+                ' ' + formatTitleFields(obsProcs[0].title) +
+                ' ' + statusExtraFor(newest) +
+                ' probeFresh=0 probeAgeMs=-1');
             }
           }
         } else {
-          noteOnce('observe-list-failed:' + newest.file, 'probe', 'proc-list-failed err=' + obsRes.error + ' note=observe-only-skip');
+          noteOnce('observe-list-failed:' + newest.file, 'probe', 'proc-list-failed err=' + obsRes.error + ' note=observe-only-skip' +
+            (obsRes.detail ? ' detail=' + cleanLogStr(obsRes.detail).slice(0, 120) : ''));
         }
       }
       return { action: 'healthy', statusAgeMs: fmtAge(newestAge), file: newest.file };
@@ -991,19 +1587,22 @@ function createAeReviveWatcher(opts) {
 
     // ===== stale 评估区（状态文件年龄 >= 75s） =====
     let procs = [];
+    let procsJustRefreshed = false;
     if (!state.procCache || (nowMs - state.procCache.at) >= cfg.processPollMs) {
       let fetchedRaw = null;
       try { fetchedRaw = await listProcsImpl(); } catch (eProc) { fetchedRaw = { ok: false, error: String(eProc && eProc.message || eProc) }; }
       const fetchedRes = normalizeProcListResult(fetchedRaw);
       if (!fetchedRes.ok) {
         // R2-P3-2：取列表失败（超时/报错）≠ 确定无 AE；保持 episode/状态不重置、不当作 no-ae
-        noteOnce('proc-list-failed', 'probe', 'proc-list-failed err=' + fetchedRes.error + ' note=keep-state-no-reset');
-        state.lastResult = { action: 'list-failed', error: fetchedRes.error };
+        noteOnce('proc-list-failed', 'probe', 'proc-list-failed err=' + fetchedRes.error + ' note=keep-state-no-reset' +
+          (fetchedRes.detail ? ' detail=' + cleanLogStr(fetchedRes.detail).slice(0, 120) : ''));
+        state.lastResult = { action: 'list-failed', error: fetchedRes.error, detail: fetchedRes.detail || '' };
         return state.lastResult;
       }
       procs = fetchedRes.procs;
       state.procCache = { at: nowMs, procs };
-      updateStaleWatch(procs, nowMs, true);
+      procsJustRefreshed = true;
+      updateStaleWatch(procs, nowMs, true, newest.unsaved ? '' : basenameWin(newest.docFilePath));
     } else {
       procs = state.procCache.procs || [];
     }
@@ -1012,6 +1611,8 @@ function createAeReviveWatcher(opts) {
       if (state.episode) resetEpisode('ae-not-running', nowMs);
       state.ageAnchor = null;
       state.staleWatch = null;
+      if (state.gateWait) clearGateWait(nowMs, 'no-ae', null);
+      state.lastProbeTitleAep = '';
       return { action: 'no-ae' };
     }
     if (procs.length > 1) {
@@ -1021,12 +1622,19 @@ function createAeReviveWatcher(opts) {
       if (state.episode) resetEpisode('multi-ae', nowMs);
       state.ageAnchor = null;
       state.staleWatch = null;
+      if (state.gateWait) clearGateWait(nowMs, 'multi-ae', null);
+      state.lastProbeTitleAep = '';
       return { action: 'multi-ae', count: procs.length };
     }
 
     const proc = procs[0];
+    const pidChanged = !!((state.procStart && state.procStart.pid !== proc.pid) ||
+      (state.probeCache && state.probeCache.pid !== proc.pid));
     if (state.procStart && state.procStart.pid !== proc.pid) state.procStart = null;
     if (state.probeCache && state.probeCache.pid !== proc.pid) state.probeCache = null;
+    if (state.lastProbeMeta && state.lastProbeMeta.pid !== proc.pid) state.lastProbeMeta = null;
+    if (pidChanged) state.lastProbeTitleAep = '';
+    if (state.gateWait && state.gateWait.pid !== proc.pid) clearGateWait(nowMs, 'pid-changed', null);
     if (state.ageAnchor && state.ageAnchor.pid !== proc.pid) state.ageAnchor = null;
     if (state.ageAnchor && state.procStart && state.procStart.pid === state.ageAnchor.pid &&
       state.procStart.startMs !== state.ageAnchor.startMs) state.ageAnchor = null;
@@ -1069,13 +1677,19 @@ function createAeReviveWatcher(opts) {
     if (newestAge >= cfg.observeMs && newestMismatch) {
       noteOnce('observe:' + proc.pid + ':' + newest.file + ':' + newest.effectiveAtMs + ':' + procTitleAep,
         'observe', 'pid=' + proc.pid + ' titleMismatch=1 statusAgeMs=' + fmtAge(newestAge) +
-        ' statusFile=' + newest.file + ' titleAep=' + procTitleAep + ' note=log-only-below-action-threshold');
+        ' statusFile=' + newest.file + ' titleAep=' + procTitleAep + ' note=log-only-below-action-threshold' +
+        ' ' + formatTitleFields(procTitle) +
+        ' ' + statusExtraFor(newest) +
+        ' probeFresh=0 probeAgeMs=-1');
     } else if (newestAge >= cfg.processCheckAfterMs && !newestMismatch) {
       // 心跳过期但标题与状态文件一致（无切工程证据）：只记日志，绝不自动注入
       noteOnce('observe-match:' + proc.pid + ':' + newest.file + ':' + newest.effectiveAtMs + ':' + procTitleAep,
         'observe', 'pid=' + proc.pid + ' titleMismatch=0 statusAgeMs=' + fmtAge(newestAge) +
         ' statusFile=' + newest.file + ' titleAep=' + (procTitleAep || '-') +
-        ' note=stale-heartbeat-title-match-log-only');
+        ' note=stale-heartbeat-title-match-log-only' +
+        ' ' + formatTitleFields(procTitle) +
+        ' ' + statusExtraFor(newest) +
+        ' probeFresh=0 probeAgeMs=-1');
     }
 
     // ===== episode 重置检查（状态推进 / PID 变化 / 工程名变化 / 标题恢复稳定） =====
@@ -1102,6 +1716,13 @@ function createAeReviveWatcher(opts) {
             ' statusFile=' + ownedNow.file, nowMs);
           ep = null;
         } else if (procTitleAep !== ep.titleAep) {
+          // P3-2：tasklist 来自缓存且其标题不是最近一次 probe 主窗标题时，可能滞后于 probe；
+          // 标题恢复/切换延后到 probe 后按 probe 权威标题判定，避免每个 poll 重置 episode/staleWatch。
+          const lastProbeAep = state.lastProbeTitleAep || '';
+          const tasklistTitleMayLagProbe = (!procsJustRefreshed && !!lastProbeAep &&
+            ep.titleAep === lastProbeAep && procTitleAep !== lastProbeAep) ||
+            (!procTitleAep && !!lastProbeAep && ep.titleAep === lastProbeAep);
+          if (!tasklistTitleMayLagProbe) {
           if (!curMismatch && procTitleAep) {
             // 标题切回状态文件工程：等采样稳定（>= titleStableMs 且多次采样）后判定恢复
             if (ep.titleMatchAep !== procTitleAep) {
@@ -1116,6 +1737,7 @@ function createAeReviveWatcher(opts) {
           }
           resetEpisode('title-changed old=' + (ep.titleAep || '-') + ' new=' + (procTitleAep || '-'), nowMs);
           ep = null;
+          }
         } else if (!curMismatch) {
           if (!ep.titleMatchSince) ep.titleMatchSince = nowMs;
           if (nowMs - ep.titleMatchSince >= cfg.confirmMs) {
@@ -1145,7 +1767,67 @@ function createAeReviveWatcher(opts) {
 
     // ===== 强信号预检 =====
     const strongAge = newestAge >= cfg.injectMinStatusAgeMs;
-    if (!strongAge || !newestMismatch) {
+    // R2-1/R2-7：强信号（状态年龄 >= 200s）但 tasklist 看似同工程（标题==状态工程）或标题不含 .aep（tasklist 20s 缓存滞后 /
+    // 标题长期无 .aep / 用户刚切到新工程）时，允许按节流做只读 probe 去发现 probe 主窗的新工程标题：
+    //   - tasklist 标题可解析 .aep（同工程）：节流 precheckProbeMinMs=7000（每 tasklist 刷新窗口最多 2 次；切工程检测延迟 <=7s）；
+    //   - tasklist 标题无 .aep：节流 precheckNoAepProbeMinMs=20000（约每 tasklist 刷新周期 1 次；R2-7 不再每 5–7s 探测）；
+    //   - 未到节流间隔时复用最近一次 probe 结果（state.probeCache）继续累积标题稳定样本，不调用 getProbe（不额外拉起 PowerShell）；
+    //   - 只读、不注入：probe 标题 != 状态工程且标题稳定 >= titleStableMs 后才落入正常 strong-signal 流程
+    //     （fresh probe 门控 + 确认窗 4s + 仍核对标题/门控）；同工程 / unsaved / 标题未稳定一律不建 episode、不注入。
+    let precheckMismatch = false;
+    let precheckTitleAep = '';
+    let precheckReady = false;
+    if (strongAge && newestStatusName && !newestMismatch) {
+      const pcCache = (state.probeCache && state.probeCache.pid === proc.pid) ? state.probeCache : null;
+      const pcLastAt = pcCache ? (Number(pcCache.at) || 0) : 0;
+      const pcSinceLast = pcLastAt ? (nowMs - pcLastAt) : Infinity;
+      const pcMinMs = procTitleAep ? cfg.precheckProbeMinMs : cfg.precheckNoAepProbeMinMs;
+      const pcDue = !pcLastAt || pcSinceLast >= pcMinMs || pcSinceLast < 0;  // 无缓存 / 到节流间隔 / 时钟回拨才重新探测
+      let pcRes = null;
+      if (pcDue) {
+        try { pcRes = await getProbe(nowMs, proc.pid, true); } catch (ePc) { pcRes = null; }
+      } else if (pcCache) {
+        pcRes = pcCache.result;
+      }
+      if (pcRes && pcRes.ok === true) {
+        const pcInfo = (pcRes.procs || []).find(p => p && p.id === proc.pid) || null;
+        const pcWin = findMainWindow(pcRes.windows, proc.pid, pcInfo && pcInfo.mainHwnd);
+        const pcTitle = pcWin ? String(pcWin.title || '').trim() : '';
+        const pcAep = extractTitleAep(pcTitle);
+        if (pcWin && pcAep) {
+          state.lastProbeTitleAep = pcAep;
+          if (pcAep.toLowerCase() !== newestStatusName.toLowerCase()) {
+            precheckMismatch = true;
+            precheckTitleAep = pcAep;
+            if (!state.staleWatch || state.staleWatch.pid !== proc.pid) {
+              state.staleWatch = { pid: proc.pid, title: pcTitle, titleAep: pcAep, since: nowMs, lastSampleAt: nowMs, samples: 1, fromProbe: true };
+            } else {
+              updateStaleWatchFromProbe(proc, pcTitle, nowMs);
+            }
+            if (pcDue) {
+              const pcMeta = probeMetaNow(nowMs, proc.pid);
+              noteOnce('precheck-mismatch:' + proc.pid + ':' + newest.file + ':' + newest.effectiveAtMs + ':' + pcAep, 'observe',
+                'pid=' + proc.pid + ' titleMismatch=1 statusAgeMs=' + fmtAge(newestAge) +
+                ' statusFile=' + newest.file + ' titleAep=' + pcAep + ' titleSource=probe-main' +
+                ' note=precheck-probe-found-new-title' +
+                ' ' + formatTitleFields(pcTitle) + ' ' + statusExtraFor(newest) +
+                ' ' + formatProbeDiag(pcRes, proc.pid, pcMeta));
+            }
+          } else if (pcDue && !procTitleAep) {
+            // tasklist 标题长期无 .aep 且 probe 主窗标题 == 状态工程：只记一条观察（同工程失联不自动恢复）
+            const pcMeta2 = probeMetaNow(nowMs, proc.pid);
+            noteOnce('probe-title-match:' + proc.pid + ':' + newest.file + ':' + pcAep, 'observe',
+              'pid=' + proc.pid + ' titleMismatch=0 statusAgeMs=' + fmtAge(newestAge) +
+              ' statusFile=' + newest.file + ' titleAep=' + pcAep +
+              ' note=tasklist-title-missing-probe-fallback' +
+              ' ' + formatTitleFields(pcTitle) + ' ' + statusExtraFor(newest) +
+              ' ' + formatProbeDiag(pcRes, proc.pid, pcMeta2));
+          }
+        }
+      }
+      if (precheckMismatch) precheckReady = titleStableNow(proc, precheckTitleAep, nowMs);
+    }
+    if (!strongAge || (!newestMismatch && !precheckReady)) {
       if (ep && !newestMismatch && procTitleAep && ep.titleAep === procTitleAep) {
         if (!ep.titleMatchSince) ep.titleMatchSince = nowMs;
         if (nowMs - ep.titleMatchSince >= cfg.confirmMs) {
@@ -1171,16 +1853,21 @@ function createAeReviveWatcher(opts) {
       }
     }
 
-    // ===== 只读探测（PowerShell；按 probeCacheMs 缓存） =====
+    // ===== 只读探测（PowerShell；按 probeCacheMs 缓存；门控等待期 gateProbeCacheMs=2s） =====
     let probe = await getProbe(nowMs, proc.pid, false);
+    const probeMeta = probeMetaNow(nowMs, proc.pid);
     if (!probe || probe.ok !== true) {
-      noteOnce('probe-failed:' + proc.pid, 'probe', 'failed pid=' + proc.pid);
+      noteOnce('probe-failed:' + proc.pid, 'probe', 'failed pid=' + proc.pid +
+        ' probeFresh=' + (probeMeta.fresh ? 1 : 0) + ' probeAgeMs=' + probeMeta.ageMs +
+        ' ' + formatStatusDiag(newest, { ageMs: newestAge }));
       state.lastResult = { action: 'probe-failed' };
       return state.lastResult;
     }
     let pInfo = (probe.procs || []).find(p => p && p.id === proc.pid) || null;
     if (!pInfo) {
-      noteOnce('probe-pid-missing:' + proc.pid, 'probe', 'pid-missing pid=' + proc.pid);
+      noteOnce('probe-pid-missing:' + proc.pid, 'probe', 'pid-missing pid=' + proc.pid +
+        ' probeFresh=' + (probeMeta.fresh ? 1 : 0) + ' probeAgeMs=' + probeMeta.ageMs +
+        ' ' + formatProbeDiag(probe, proc.pid, probeMeta));
       if (ep) resetEpisode('probe-pid-missing', nowMs);
       state.lastResult = { action: 'probe-pid-missing' };
       return state.lastResult;
@@ -1207,9 +1894,23 @@ function createAeReviveWatcher(opts) {
     const ownedEffectiveAtMs = Math.max(ownedEntry.effectiveAtMs, anchorNow && anchorNow.anchorAtMs > 0 ? anchorNow.anchorAtMs : 0);
     const ownedAge = Math.max(0, nowMs - ownedEffectiveAtMs);
     const ownedStatusName = ownedEntry.unsaved ? '' : basenameWin(ownedEntry.docFilePath);
-    const ownedMismatch = !!(procTitleAep && ownedStatusName &&
-      procTitleAep.toLowerCase() !== ownedStatusName.toLowerCase());
+    // P3-2：probe 主窗标题作为权威（tasklist 缓存可能滞后 20s 或长期不含 .aep）；mainWin 缺失时回退 tasklist 标题
+    const mainWin = findMainWindow(probe.windows, proc.pid, pInfo.mainHwnd);
+    const mainTitleText = mainWin ? String(mainWin.title || '').trim() : '';
+    const mainTitleAep = extractTitleAep(mainTitleText);
+    if (mainWin) state.lastProbeTitleAep = mainTitleAep;
+    const effTitleAepPre = mainTitleAep || procTitleAep;
+    const ownedMismatch = !!(effTitleAepPre && ownedStatusName &&
+      effTitleAepPre.toLowerCase() !== ownedStatusName.toLowerCase());
     if (ownedAge < cfg.injectMinStatusAgeMs || !ownedMismatch) {
+      if (strongAge && !procTitleAep && mainWin && mainTitleAep) {
+        noteOnce('probe-title-match:' + proc.pid + ':' + ownedEntry.file + ':' + mainTitleAep, 'observe',
+          'pid=' + proc.pid + ' titleMismatch=0 statusAgeMs=' + fmtAge(ownedAge) +
+          ' statusFile=' + ownedEntry.file + ' titleAep=' + mainTitleAep +
+          ' note=tasklist-title-missing-probe-fallback' +
+          ' ' + formatTitleFields(mainTitleText) + ' ' + statusExtraFor(ownedEntry) +
+          ' ' + formatProbeDiag(probe, proc.pid, probeMeta));
+      }
       state.lastResult = { action: ownedMismatch ? 'observe' : 'healthy', reason: 'owned-status-below-threshold', statusAgeMs: fmtAge(ownedAge) };
       return state.lastResult;
     }
@@ -1221,14 +1922,18 @@ function createAeReviveWatcher(opts) {
       state.lastResult = { action: 'startup-guard', reason: 'uptime' };
       return state.lastResult;
     }
-    const mainWin = findMainWindow(probe.windows, proc.pid);
     if (!mainWin) {
       noteOnce('no-main-window:' + proc.pid + ':' + startMs, 'skip', 'no-main-window pid=' + proc.pid + ' note=startup-or-not-ready');
       state.lastResult = { action: 'no-main-window' };
       return state.lastResult;
     }
+    // RC46：probe 主窗标题参与标题稳定观测（加载/切换中标题变化重置 titleStableSince）
+    updateStaleWatchFromProbe(proc, mainWin.title, nowMs);
     if (mainWin.visible !== true) {
       noteOnce('main-not-visible:' + proc.pid + ':' + mainWin.hwnd, 'skip', 'main-not-visible pid=' + proc.pid + ' hwnd=' + (mainWin.hwnd || 0));
+      noteGateSkip(ep, { reason: 'main-hidden', dialogs: [], mainWin, allow: false }, nowMs, {
+        pid: proc.pid, probe, title: procTitle, statusText: statusExtraFor(ownedEntry), probeSource: probeMeta.fresh ? 'fresh' : 'cached'
+      });
       state.lastResult = { action: 'main-not-visible' };
       return state.lastResult;
     }
@@ -1236,79 +1941,108 @@ function createAeReviveWatcher(opts) {
     const titleAep = extractTitleAep(titleText);
     if (!titleAep) {
       noteOnce('no-title:' + proc.pid + ':' + startMs + ':' + titleText, 'skip',
-        'no-title pid=' + proc.pid + ' title="' + titleText.slice(0, 120) + '"');
+        'no-title pid=' + proc.pid + ' ' + formatTitleFields(titleText) +
+        ' ' + formatProbeDiag(probe, proc.pid, probeMeta));
       state.lastResult = { action: 'no-title' };
-      return state.lastResult;
-    }
-    // 标题在探测时变化：重置稳定观测与 episode，重新计时
-    if (titleAep !== procTitleAep) {
-      state.staleWatch = { pid: proc.pid, title: titleText, titleAep, since: nowMs, lastSampleAt: nowMs, samples: 1 };
-      if (ep && ep.titleAep !== titleAep) {
-        resetEpisode('title-changed old=' + (ep.titleAep || '-') + ' new=' + titleAep, nowMs);
-        ep = null;
-      }
-      state.lastResult = { action: 'observe', reason: 'title-changed-during-probe' };
       return state.lastResult;
     }
     const curStatusName = ownedEntry.unsaved ? '' : basenameWin(ownedEntry.docFilePath);
     const curMismatch = !!(titleAep && curStatusName && titleAep.toLowerCase() !== curStatusName.toLowerCase());
+    // P3-2：若提前检查因 tasklist 缓存滞后而延后到这里，按 probe 权威标题处理 episode 恢复/切换
+    if (ep && ep.titleAep !== titleAep) {
+      if (!curMismatch) {
+        if (ep.titleMatchAep !== titleAep) { ep.titleMatchAep = titleAep; ep.titleMatchSince = nowMs; }
+        if (titleStableNow(proc, titleAep, nowMs)) {
+          return resolveEpisode(ep, 'title-restored', nowMs,
+            'titleAep=' + titleAep + ' statusFile=' + ownedEntry.file + ' ' + formatTitleFields(mainTitleText) + ' ' + statusExtraFor(ownedEntry));
+        }
+        return { action: 'title-restore-wait', titleAep };
+      }
+      resetEpisode('title-changed old=' + (ep.titleAep || '-') + ' new=' + titleAep, nowMs);
+      ep = null;
+      if (titleAep !== procTitleAep) {
+        state.lastResult = { action: 'observe', reason: 'title-changed-during-probe' };
+        return state.lastResult;
+      }
+    }
+    // P3-2：probe 标题与 tasklist 不一致（tasklist 滞后/长期不含 .aep）时，不每 poll 重置稳定观测；
+    // 标题未稳定前保持 fail-closed（返回 title-changed-during-probe），稳定 ≥ titleStableMs 后以 probe 标题继续。
+    if (!titleStableNow(proc, titleAep, nowMs) && titleAep !== procTitleAep) {
+      state.lastResult = { action: 'observe', reason: 'title-changed-during-probe' };
+      return state.lastResult;
+    }
     if (!curMismatch) {
       if (ep) {
         if (!ep.titleMatchSince) ep.titleMatchSince = nowMs;
         if (nowMs - ep.titleMatchSince >= cfg.confirmMs) {
-          return resolveEpisode(ep, 'title-restored', nowMs, 'titleAep=' + titleAep + ' statusFile=' + ownedEntry.file);
+          return resolveEpisode(ep, 'title-restored', nowMs, 'titleAep=' + titleAep + ' statusFile=' + ownedEntry.file +
+            ' ' + formatTitleFields(mainTitleText) + ' ' + statusExtraFor(ownedEntry));
         }
         return { action: 'title-restore-wait' };
       }
+      if (state.gateWait || (state.episode && state.episode.gateBlocked)) clearGateWait(nowMs, 'title-matches-status', state.episode);
       state.lastResult = { action: 'healthy', reason: 'title-matches-status', statusAgeMs: fmtAge(ownedAge) };
       return state.lastResult;
     }
 
-    // 模态框检测（含隐藏 #32770 / 主窗禁用）
+    // 模态框检测（含隐藏 #32770 / 主窗禁用）——门控 fail-closed，记 [blocked] 与 [skip] modal-gate
     const dialogs = findDialogWindows(probe.windows, proc.pid);
     if (dialogs.length) {
-      const dkey = dialogs.map(d => (d.synthetic ? 'main-disabled' : (d.cls || '?')) + '|' + (d.title || '')).join('||');
-      if (state.dialogTrack.pid !== proc.pid || state.dialogTrack.key !== dkey) {
-        state.dialogTrack = { pid: proc.pid, key: dkey, seenAt: nowMs, dismissedAt: 0 };
-        appendLog('blocked', 'dialog pid=' + proc.pid + ' count=' + dialogs.length + ' windows=' + summarizeDialogs(dialogs) +
-          ' note=skip-inject-to-avoid-modal-alert');
-      }
-      if (ep && ep.attempts > 0) {
-        ep.dialogSeenAfterAttempt = true;
-        ep.dialogDismissedAt = 0;
-      }
+      trackDialogsSeen(ep, proc.pid, dialogs, nowMs, {
+        probe, title: procTitle, statusText: statusExtraFor(ownedEntry)
+      });
+      noteGateSkip(ep, {
+        reason: dialogs.some(d => !d.synthetic) ? 'dialog-32770' : 'main-disabled',
+        dialogs, mainWin, allow: false
+      }, nowMs, {
+        pid: proc.pid, probe, title: procTitle, statusText: statusExtraFor(ownedEntry), probeSource: probeMeta.fresh ? 'fresh' : 'cached'
+      });
       state.lastResult = { action: 'blocked-by-dialog', count: dialogs.length };
       return state.lastResult;
     } else if (state.dialogTrack.pid === proc.pid && state.dialogTrack.key) {
-      const prev = state.dialogTrack;
-      state.dialogTrack = { pid: proc.pid, key: '', seenAt: 0, dismissedAt: nowMs };
-      appendLog('dialog', 'dismissed pid=' + proc.pid + ' seenAgoMs=' + Math.max(0, Math.round(nowMs - prev.seenAt)) + ' prev=' + prev.key);
-      if (ep && ep.attempts > 0) ep.dialogDismissedAt = nowMs;
+      trackDialogsDismissed(ep, proc.pid, nowMs);
     }
 
     if (pInfo.responding !== true) {
       noteOnce('not-responding:' + proc.pid + ':' + (pInfo.title || ''), 'probe',
-        'not-responding pid=' + proc.pid + ' title="' + String(pInfo.title || '').slice(0, 80) + '" note=wait-do-not-inject');
+        'not-responding pid=' + proc.pid + ' ' + formatTitleFields(pInfo.title || '') + ' note=wait-do-not-inject' +
+        ' ' + formatProbeDiag(probe, proc.pid, probeMeta));
+      noteGateSkip(ep, { reason: 'not-responding', dialogs: [], mainWin, allow: false }, nowMs, {
+        pid: proc.pid, probe, title: procTitle, statusText: statusExtraFor(ownedEntry), probeSource: probeMeta.fresh ? 'fresh' : 'cached'
+      });
       state.lastResult = { action: 'not-responding' };
       return state.lastResult;
     }
     const exePath = String(pInfo.path || '');
     if (!exePath || basenameWin(exePath).toLowerCase() !== AE_IMAGE) {
-      noteOnce('bad-exe:' + proc.pid + ':' + exePath, 'skip', 'bad-exe pid=' + proc.pid + ' path=' + (exePath || '-'));
+      noteOnce('bad-exe:' + proc.pid + ':' + exePath, 'skip', 'bad-exe pid=' + proc.pid + ' path=' + redactLogPaths(exePath || '-'));
       state.lastResult = { action: 'bad-exe' };
       return state.lastResult;
     }
 
-    // 标题稳定性（多次 stale 采样，>= titleStableMs）
+    // 标题稳定性（多次 stale 采样，>= titleStableMs；probe 标题变化会重置 titleStableSince）
     if (!titleStableNow(proc, titleAep, nowMs)) {
       const sw = state.staleWatch;
       noteOnce('title-not-stable:' + proc.pid + ':' + titleAep + ':' + (sw ? sw.samples : 0),
         'observe', 'pid=' + proc.pid + ' titleAep=' + titleAep +
         ' stableMs=' + (sw && sw.since ? fmtAge(nowMs - sw.since) : 0) +
-        ' samples=' + (sw ? sw.samples : 0) + ' requiredMs=' + cfg.titleStableMs + ' note=wait-title-stable');
+        ' samples=' + (sw ? sw.samples : 0) + ' requiredMs=' + cfg.titleStableMs + ' note=wait-title-stable' +
+        ' ' + formatTitleFields(titleText));
       state.lastResult = { action: 'observe', reason: 'title-not-stable' };
       return state.lastResult;
     }
+
+    // RC46 模态/加载门控（GetLastActivePopup / 前景窗 / IsHungAppWindow 等）：fail-closed，不 spawn、不消耗预算
+    const preGate = evaluateModalGate(probe, proc.pid);
+    if (!preGate.allow) {
+      noteGateSkip(ep, preGate, nowMs, {
+        pid: proc.pid, probe, title: procTitle, statusText: statusExtraFor(ownedEntry), probeSource: probeMeta.fresh ? 'fresh' : 'cached'
+      });
+      state.lastResult = { action: 'modal-gate', reason: preGate.reason, phase: ep ? ep.phase : 'pre-suspect' };
+      return state.lastResult;
+    }
+    // 预检门控全部干净：解除门控等待态（恢复常规 probe 缓存；进入 confirm/backoff 时仍会强制 fresh probe）
+    noteGateAllowed(ep, nowMs, 'pre-suspect-clean');
 
     // ===== 创建 / 匹配 episode（身份 = pid/startMs/titleAep/状态工程名；不含 statusFile 字面值） =====
     // R2-P2-1：桌面端 180s TTL 删除实例状态文件后落回同工程旧固定名镜像（effectiveAtMs <= baseline），
@@ -1364,21 +2098,31 @@ function createAeReviveWatcher(opts) {
         dialogSeenAfterAttempt: false,
         dialogDismissedAt: 0,
         titleMatchSince: 0,
-        giveUpReason: ''
+        giveUpReason: '',
+        // RC46 门控统计（gate skip 不消耗 attempts/pidAttempts）
+        gateBlocked: false,
+        gateReason: '',
+        gateSince: 0,
+        gateSkipCount: 0,
+        gateClearedAt: 0,
+        lastGateAt: 0,
+        lastGatePhase: ''
       };
       state.episode = ep;
+      const susDiag = ' ' + formatTitleFields(mainTitleText) + ' ' + statusExtraFor(ownedEntry) +
+        ' ' + formatProbeDiag(probe, proc.pid, probeMeta) + ' gate=allow probeFresh=' + (probeMeta.fresh ? 1 : 0);
       if (mode === 'observe') {
         appendLog('observe', 'would-suspect pid=' + proc.pid + ' episode=' + ep.id + ' titleMismatch=1 statusAgeMs=' + fmtAge(ownedAge) +
           ' statusFile=' + ownedEntry.file + ' titleAep=' + titleAep + ' startAgeMs=' + fmtAge(nowMs - startMs) +
           ' titleStableMs=' + fmtAge(nowMs - state.staleWatch.since) + ' samples=' + state.staleWatch.samples +
-          ' attempts=0 launcherWouldBe=' + launcherPath + ' note=observe-mode-no-injection');
+          ' attempts=0 launcherWouldBe=' + redactLogPaths(launcherPath) + ' note=observe-mode-no-injection' + susDiag);
         state.lastResult = { action: 'would-suspect', episode: ep.id, observeOnly: true };
         return state.lastResult;
       }
       appendLog('suspect', 'pid=' + proc.pid + ' episode=' + ep.id + ' titleMismatch=1 statusAgeMs=' + fmtAge(ownedAge) +
         ' statusFile=' + ownedEntry.file + ' titleAep=' + titleAep + ' startAgeMs=' + fmtAge(nowMs - startMs) +
         ' titleStableMs=' + fmtAge(nowMs - state.staleWatch.since) + ' samples=' + state.staleWatch.samples +
-        ' attempts=0');
+        ' attempts=0' + susDiag);
       state.lastResult = { action: 'suspect', episode: ep.id };
       return state.lastResult;
     }
@@ -1386,17 +2130,18 @@ function createAeReviveWatcher(opts) {
     // 已进入但状态仍未推进时，先检查 launcher 是否写入了 [enter]（含迟到 enter）
     if (ep.attempts > 0) checkAttemptEntered(ep, nowMs);
 
-    if (ep.phase === 'exhausted') {
-      return { action: 'gave-up', reason: ep.giveUpReason || 'exhausted', attempts: ep.attempts };
-    }
-
     if (ep.phase === 'confirm') {
       if ((nowMs - ep.suspectSince) < cfg.confirmMs) {
         return { action: 'confirm-wait', sinceMs: fmtAge(nowMs - ep.suspectSince) };
       }
-      // 确认后强制刷新一次探测（避免用确认前的缓存值去注入）
-      const freshProbe = await getProbe(nowMs, proc.pid, true);
+      // RC46：确认/注入前必须是 fresh probe：本 poll 已主动拉取（非旧缓存）则沿用，否则强制刷新
+      let freshProbe;
+      if (samePollFreshProbe(nowMs, proc.pid, probe)) freshProbe = probe;
+      else freshProbe = await getProbe(nowMs, proc.pid, true);
+      const freshMeta = probeMetaNow(nowMs, proc.pid);
       if (!freshProbe || freshProbe.ok !== true) {
+        noteOnce('probe-failed:' + proc.pid, 'probe', 'failed pid=' + proc.pid +
+          ' probeFresh=' + (freshMeta.fresh ? 1 : 0) + ' probeAgeMs=' + freshMeta.ageMs);
         state.lastResult = { action: 'probe-failed' };
         return state.lastResult;
       }
@@ -1409,26 +2154,77 @@ function createAeReviveWatcher(opts) {
         return state.lastResult;
       }
       const freshDialogs = findDialogWindows(freshProbe.windows, proc.pid);
+      const freshMain = findMainWindow(freshProbe.windows, proc.pid, pInfo.mainHwnd);
+      const freshTitle = freshMain ? String(freshMain.title || '') : '';
+      const freshCtx = {
+        pid: proc.pid, probe: freshProbe, title: freshTitle || procTitle,
+        statusText: statusExtraFor(ownedEntry), probeSource: 'fresh', phase: 'confirm'
+      };
       if (freshDialogs.length) {
-        const dkey = freshDialogs.map(d => (d.synthetic ? 'main-disabled' : (d.cls || '?')) + '|' + (d.title || '')).join('||');
-        if (state.dialogTrack.pid !== proc.pid || state.dialogTrack.key !== dkey) {
-          state.dialogTrack = { pid: proc.pid, key: dkey, seenAt: nowMs, dismissedAt: 0 };
-          appendLog('blocked', 'dialog pid=' + proc.pid + ' count=' + freshDialogs.length + ' windows=' + summarizeDialogs(freshDialogs) +
-            ' note=skip-inject-to-avoid-modal-alert');
-        }
-        if (ep.attempts > 0) { ep.dialogSeenAfterAttempt = true; ep.dialogDismissedAt = 0; }
+        const cfDialogReason = freshDialogs.some(d => !d.synthetic) ? 'dialog-32770' : 'main-disabled';
+        noteConfirmOnce(ep, nowMs, 'blocked', cfDialogReason, freshCtx, freshProbe, freshMeta, freshTitle || procTitle);
+        trackDialogsSeen(ep, proc.pid, freshDialogs, nowMs, freshCtx);
+        noteGateSkip(ep, {
+          reason: cfDialogReason,
+          dialogs: freshDialogs, mainWin: freshMain, allow: false
+        }, nowMs, freshCtx);
         state.lastResult = { action: 'blocked-by-dialog', count: freshDialogs.length };
         return state.lastResult;
+      } else if (state.dialogTrack.pid === proc.pid && state.dialogTrack.key) {
+        trackDialogsDismissed(ep, proc.pid, nowMs);
       }
-      const freshMain = findMainWindow(freshProbe.windows, proc.pid);
       if (!freshMain || freshMain.visible !== true) {
+        const cfMainReason = freshMain ? 'main-hidden' : 'no-main-window';
+        noteConfirmOnce(ep, nowMs, 'blocked', cfMainReason, freshCtx, freshProbe, freshMeta, freshTitle || procTitle);
+        noteOnce('main-gate:' + proc.pid + ':' + (freshMain ? 'hidden' : 'missing'),
+          'skip', (freshMain ? 'main-not-visible pid=' : 'no-main-window pid=') + proc.pid + ' note=fail-closed-confirm');
+        noteGateSkip(ep, { reason: cfMainReason, dialogs: [], mainWin: freshMain, allow: false }, nowMs, freshCtx);
         state.lastResult = { action: 'no-main-window' };
         return state.lastResult;
       }
       if (pInfo.responding !== true) {
+        noteConfirmOnce(ep, nowMs, 'blocked', 'not-responding', freshCtx, freshProbe, freshMeta, freshTitle || procTitle);
+        noteOnce('not-responding:' + proc.pid + ':' + (pInfo.title || ''), 'probe',
+          'not-responding pid=' + proc.pid + ' ' + formatTitleFields(pInfo.title || '') + ' note=wait-do-not-inject' +
+          ' ' + formatProbeDiag(freshProbe, proc.pid, freshMeta));
+        noteGateSkip(ep, { reason: 'not-responding', dialogs: [], mainWin: freshMain, allow: false }, nowMs, freshCtx);
         state.lastResult = { action: 'not-responding' };
         return state.lastResult;
       }
+      const freshGate = evaluateModalGate(freshProbe, proc.pid);
+      if (!freshGate.allow) {
+        noteConfirmOnce(ep, nowMs, 'blocked', freshGate.reason, freshCtx, freshProbe, freshMeta, freshTitle || procTitle);
+        noteGateSkip(ep, freshGate, nowMs, freshCtx);
+        state.lastResult = { action: 'modal-gate', reason: freshGate.reason, phase: 'confirm' };
+        return state.lastResult;
+      }
+      // RC46：fresh probe 的标题再核对（确认窗内加载/切工程 → fail-closed，不拿旧稳定观测注入）
+      const freshTitleAep = extractTitleAep(freshTitle.trim());
+      if (!freshTitleAep) {
+        noteConfirmOnce(ep, nowMs, 'blocked', 'no-title', freshCtx, freshProbe, freshMeta, freshTitle);
+        noteOnce('no-title:' + proc.pid + ':' + ep.startMs + ':' + freshTitle, 'skip',
+          'no-title pid=' + proc.pid + ' ' + formatTitleFields(freshTitle) + ' note=fail-closed-confirm' +
+          ' ' + formatProbeDiag(freshProbe, proc.pid, freshMeta));
+        state.lastResult = { action: 'no-title' };
+        return state.lastResult;
+      }
+      if (freshTitleAep !== ep.titleAep) {
+        noteConfirmOnce(ep, nowMs, 'blocked', 'title-changed', freshCtx, freshProbe, freshMeta, freshTitle);
+        resetEpisode('title-changed old=' + (ep.titleAep || '-') + ' new=' + freshTitleAep, nowMs);
+        state.lastResult = { action: 'observe', reason: 'title-changed-during-confirm' };
+        return state.lastResult;
+      }
+      updateStaleWatchFromProbe(proc, freshTitle, nowMs);
+      if (!titleStableNow(proc, ep.titleAep, nowMs)) {
+        noteConfirmOnce(ep, nowMs, 'blocked', 'title-not-stable', freshCtx, freshProbe, freshMeta, freshTitle);
+        noteOnce('title-not-stable-confirm:' + proc.pid + ':' + ep.titleAep, 'observe',
+          'pid=' + proc.pid + ' titleAep=' + ep.titleAep + ' note=wait-title-stable-confirm' +
+          ' ' + formatTitleFields(freshTitle) + ' ' + formatProbeDiag(freshProbe, proc.pid, freshMeta));
+        state.lastResult = { action: 'observe', reason: 'title-not-stable' };
+        return state.lastResult;
+      }
+      noteConfirmOnce(ep, nowMs, 'allow', 'ok', freshCtx, freshProbe, freshMeta, freshTitle);
+      noteGateAllowed(ep, nowMs, 'confirm-fresh-probe');
       if (mode === 'observe' || ep.observeOnly) {
         // R2-P2-3：observe 模式只记 would-attempt，不写 launcher、不 spawn
         ep.observeOnly = true;
@@ -1436,13 +2232,16 @@ function createAeReviveWatcher(opts) {
         ep.giveUpReason = 'observe-only';
         appendLog('observe', 'would-attempt no=1 pid=' + proc.pid + ' episode=' + ep.id +
           ' titleMismatch=1 statusAgeMs=' + fmtAge(ownedAge) + ' statusFile=' + ownedEntry.file +
-          ' titleAep=' + titleAep + ' launcherWouldBe=' + launcherPath + ' note=observe-mode-no-launcher-no-spawn');
+          ' titleAep=' + titleAep + ' launcherWouldBe=' + redactLogPaths(launcherPath) + ' note=observe-mode-no-launcher-no-spawn' +
+          ' ' + formatTitleFields(freshTitle) + ' ' + statusExtraFor(ownedEntry) +
+          ' ' + formatProbeDiag(freshProbe, proc.pid, freshMeta));
         state.lastResult = { action: 'would-attempt', episode: ep.id, observeOnly: true };
         return state.lastResult;
       }
       return await performAttempt(ep, {
         nowMs, proc, pInfo, ownedEntry, ownedAge, exePath: String(pInfo.path || ''),
-        windowCount: (freshProbe.windows || []).length
+        windowCount: (freshProbe.windows || []).length,
+        probe: freshProbe, gate: freshGate, probeFresh: true, title: freshTitle
       });
     }
 
@@ -1451,40 +2250,85 @@ function createAeReviveWatcher(opts) {
       if (sinceAttempt < cfg.verifyMs) {
         return { action: 'verify-wait', entered: ep.attemptEntered, sinceAttempt: fmtAge(sinceAttempt) };
       }
+      // RC46：验证窗到期时强制 fresh probe 复核（识别 rejected 之后新弹出的脚本错误框）
+      let verProbe = probe;
+      if (!samePollFreshProbe(nowMs, proc.pid, verProbe)) verProbe = await getProbe(nowMs, proc.pid, true);
+      const verMeta = probeMetaNow(nowMs, proc.pid);
+      const verPInfo = (verProbe && verProbe.ok === true) ? ((verProbe.procs || []).find(p => p && p.id === proc.pid) || null) : null;
+      const verMain = (verProbe && verProbe.ok === true) ? findMainWindow(verProbe.windows, proc.pid, verPInfo && verPInfo.mainHwnd) : null;
+      const verTitle = verMain ? String(verMain.title || '') : '';
+      const verDialogs = (verProbe && verProbe.ok === true) ? findDialogWindows(verProbe.windows, proc.pid) : [];
+      if (verDialogs.length) {
+        trackDialogsSeen(ep, proc.pid, verDialogs, nowMs, {
+          probe: verProbe, title: verTitle || procTitle, statusText: statusExtraFor(ownedEntry)
+        });
+      } else if (state.dialogTrack.pid === proc.pid && state.dialogTrack.key) {
+        trackDialogsDismissed(ep, proc.pid, nowMs);
+      }
+      const verGate = (verProbe && verProbe.ok === true) ? evaluateModalGate(verProbe, proc.pid) : { allow: false, reason: 'probe-failed', dialogs: [], mainWin: verMain };
+      // P3-4：把本 attempt 区间 launcher 的 [enter]/[state]/[soft]/[result] 摘要写进 [verify]/[rejected]/[ineffective]
+      const verLaunchSum = launcherSummaryForAttempt(ep);
+      const verLaunchExtra = verLaunchSum ? ' launcherSum="' + verLaunchSum + '"' : '';
+      noteOnce('verify:' + ep.id + ':' + ep.attempts + ':' + ep.lastAttemptAt, 'verify',
+        'attempt=' + ep.attempts + ' pid=' + proc.pid +
+        ' entered=' + (ep.attemptEntered ? 1 : 0) + ' spawnFailed=' + (ep.spawnFailed ? 1 : 0) +
+        ' waitedMs=' + fmtAge(sinceAttempt) + ' statusAgeMs=' + fmtAge(ownedAge) +
+        ' newDialog=' + (verDialogs.length ? 1 : 0) +
+        ' gate=' + (verGate.allow ? 'allow' : 'deny') + ' gateReason=' + (verGate.reason || '-') +
+        ' probeFresh=' + (verMeta.fresh === true ? 1 : 0) + ' probeAgeMs=' + verMeta.ageMs +
+        ' ' + formatTitleFields(verTitle || procTitle) + ' ' + statusExtraFor(ownedEntry) +
+        ' ' + formatProbeDiag(verProbe, proc.pid, verMeta) + verLaunchExtra);
       if (!ep.attemptEntered && !ep.spawnFailed) {
         appendLog('rejected', 'attempt=' + ep.attempts + ' pid=' + proc.pid + ' waitedMs=' + fmtAge(sinceAttempt) +
           ' reason=launcher-not-entered tag=' + ep.attemptTag + ' note=AE-likely-modal-wait-or-script-rejected' +
-          ' statusAgeMs=' + fmtAge(ownedAge));
+          ' statusAgeMs=' + fmtAge(ownedAge) +
+          ' newDialog=' + (verDialogs.length ? 1 : 0) +
+          ' dialogWins="' + summarizeDialogsDetailed(verDialogs) + '"' +
+          ' gateReason=' + (verGate.reason || '-') +
+          ' dialogSeenAfterAttempt=' + (ep.dialogSeenAfterAttempt ? 1 : 0) +
+          ' probeFresh=' + (verMeta.fresh ? 1 : 0) + ' probeAgeMs=' + verMeta.ageMs +
+          ' ' + formatTitleFields(verTitle || procTitle) + ' ' + statusExtraFor(ownedEntry) +
+          ' ' + formatProbeDiag(verProbe, proc.pid, verMeta) + verLaunchExtra);
         if (ep.attempts >= cfg.maxAttemptsPerEpisode) {
           ep.phase = 'exhausted';
           ep.giveUpReason = 'rejected';
           appendLog('gave-up', 'reason=rejected pid=' + proc.pid + ' attempts=' + ep.attempts +
-            ' note=reached-max-attempts; episode-resets-on-status-advance/title-restored/pid-or-project-change');
+            ' newDialog=' + (verDialogs.length ? 1 : 0) + ' gateReason=' + (verGate.reason || '-') +
+            ' probeFresh=' + (verMeta.fresh ? 1 : 0) +
+            ' note=reached-max-attempts; episode-resets-on-status-advance/title-restored/pid-or-project-change' +
+            ' ' + formatTitleFields(verTitle || procTitle) + ' ' + statusExtraFor(ownedEntry) +
+            ' ' + formatProbeDiag(verProbe, proc.pid, verMeta));
           state.lastResult = { action: 'gave-up', reason: 'rejected', attempts: ep.attempts };
           return state.lastResult;
         }
         ep.phase = 'backoff';
         ep.retryAt = nowMs + cfg.rejectBackoffMs;
-        // 保留 dialogSeenAfterAttempt/dialogDismissedAt：主人点掉错误框后可提前重试
-        state.lastResult = { action: 'rejected', attempt: ep.attempts, backoffMs: cfg.rejectBackoffMs };
+        // 保留 dialogSeenAfterAttempt/dialogDismissedAt：主人点掉错误框后可提前重试（需 fresh probe 门控通过）
+        state.lastResult = { action: 'rejected', attempt: ep.attempts, backoffMs: cfg.rejectBackoffMs, newDialog: verDialogs.length ? 1 : 0 };
         return state.lastResult;
       }
       // 已进入 AE 或 spawn 失败：记录无效，进入退避/耗尽
       noteOnce('ineffective:' + ep.attempts + ':' + ep.lastAttemptAt, 'ineffective',
         'attempt=' + ep.attempts + ' pid=' + proc.pid +
         ' entered=' + (ep.attemptEntered ? 1 : 0) + (ep.spawnFailed ? ' spawnFailed=1' : '') +
-        ' waitedMs=' + fmtAge(sinceAttempt) + ' statusAgeMs=' + fmtAge(ownedAge));
+        ' waitedMs=' + fmtAge(sinceAttempt) + ' statusAgeMs=' + fmtAge(ownedAge) +
+        ' gateReason=' + (verGate.reason || '-') + ' probeFresh=' + (verMeta.fresh ? 1 : 0) +
+        ' ' + formatTitleFields(verTitle || procTitle) + ' ' + statusExtraFor(ownedEntry) +
+        ' ' + formatProbeDiag(verProbe, proc.pid, verMeta) + verLaunchExtra);
       if (ep.attempts >= cfg.maxAttemptsPerEpisode) {
         ep.phase = 'exhausted';
         ep.giveUpReason = ep.spawnFailed ? 'spawn-failed' : 'ineffective';
         appendLog('gave-up', 'reason=' + ep.giveUpReason + ' pid=' + proc.pid + ' attempts=' + ep.attempts +
-          ' note=reached-max-attempts; episode-resets-on-status-advance/title-restored/pid-or-project-change');
+          ' gateReason=' + (verGate.reason || '-') + ' probeFresh=' + (verMeta.fresh ? 1 : 0) +
+          ' note=reached-max-attempts; episode-resets-on-status-advance/title-restored/pid-or-project-change' +
+          ' ' + formatTitleFields(verTitle || procTitle) + ' ' + statusExtraFor(ownedEntry) +
+          ' ' + formatProbeDiag(verProbe, proc.pid, verMeta));
         state.lastResult = { action: 'gave-up', reason: ep.giveUpReason, attempts: ep.attempts };
         return state.lastResult;
       }
       ep.phase = 'backoff';
       ep.retryAt = nowMs + cfg.retryBackoffMs;
-      // 保留 dialogSeenAfterAttempt/dialogDismissedAt：错误弹窗出现后又被点掉可提前重试
+      // 保留 dialogSeenAfterAttempt/dialogDismissedAt：错误弹窗出现后又被点掉可提前重试（需 fresh probe 门控通过）
       state.lastResult = { action: ep.spawnFailed ? 'spawn-failed-backoff' : 'ineffective', attempt: ep.attempts, backoffMs: cfg.retryBackoffMs };
       return state.lastResult;
     }
@@ -1498,12 +2342,100 @@ function createAeReviveWatcher(opts) {
       if (nowMs < retryAt) {
         return { action: 'backoff-wait', waitMs: Math.max(0, Math.round(retryAt - nowMs)), attempts: ep.attempts };
       }
+      // RC46：重试前强制 fresh probe + 模态门控 fail-closed；被阻塞时保持 backoff（不消耗 attempt/不写 launcher/不记 [retry]）
+      let retryProbe = probe;
+      if (!samePollFreshProbe(nowMs, proc.pid, retryProbe)) retryProbe = await getProbe(nowMs, proc.pid, true);
+      const retryMeta = probeMetaNow(nowMs, proc.pid);
+      if (!retryProbe || retryProbe.ok !== true) {
+        noteOnce('probe-failed:' + proc.pid, 'probe', 'failed pid=' + proc.pid +
+          ' probeFresh=' + (retryMeta.fresh ? 1 : 0) + ' probeAgeMs=' + retryMeta.ageMs);
+        state.lastResult = { action: 'probe-failed' };
+        return state.lastResult;
+      }
+      const retryPInfo = (retryProbe.procs || []).find(p => p && p.id === proc.pid) || null;
+      if (!retryPInfo) { state.lastResult = { action: 'probe-pid-missing' }; return state.lastResult; }
+      const retryStartMs = Number(retryPInfo.startMs) || 0;
+      if (!(retryStartMs > 0) || retryStartMs !== ep.startMs) {
+        resetEpisode('start-ms-changed', nowMs);
+        state.lastResult = { action: 'probe-changed', reason: 'start-ms' };
+        return state.lastResult;
+      }
+      const retryMain = findMainWindow(retryProbe.windows, proc.pid, retryPInfo.mainHwnd);
+      const retryTitle = retryMain ? String(retryMain.title || '') : '';
+      const retryCtx = {
+        pid: proc.pid, probe: retryProbe, title: retryTitle || procTitle,
+        statusText: statusExtraFor(ownedEntry), probeSource: 'fresh', phase: 'backoff'
+      };
+      const retryDialogs = findDialogWindows(retryProbe.windows, proc.pid);
+      if (retryDialogs.length) {
+        trackDialogsSeen(ep, proc.pid, retryDialogs, nowMs, retryCtx);
+        const dReason = retryDialogs.some(d => !d.synthetic) ? 'dialog-32770' : 'main-disabled';
+        noteGateSkip(ep, { reason: dReason, dialogs: retryDialogs, mainWin: retryMain, allow: false }, nowMs, retryCtx);
+        state.lastResult = { action: 'modal-gate', reason: dReason, phase: 'backoff' };
+        return state.lastResult;
+      } else if (state.dialogTrack.pid === proc.pid && state.dialogTrack.key) {
+        trackDialogsDismissed(ep, proc.pid, nowMs);
+      }
+      if (retryPInfo.responding !== true) {
+        noteOnce('not-responding:' + proc.pid + ':' + (retryPInfo.title || ''), 'probe',
+          'not-responding pid=' + proc.pid + ' ' + formatTitleFields(retryPInfo.title || '') + ' note=wait-do-not-inject' +
+          ' ' + formatProbeDiag(retryProbe, proc.pid, retryMeta));
+        noteGateSkip(ep, { reason: 'not-responding', dialogs: [], mainWin: retryMain, allow: false }, nowMs, retryCtx);
+        state.lastResult = { action: 'modal-gate', reason: 'not-responding', phase: 'backoff' };
+        return state.lastResult;
+      }
+      if (!retryMain || retryMain.visible !== true) {
+        noteGateSkip(ep, { reason: retryMain ? 'main-hidden' : 'no-main-window', dialogs: [], mainWin: retryMain, allow: false }, nowMs, retryCtx);
+        state.lastResult = { action: 'modal-gate', reason: retryMain ? 'main-hidden' : 'no-main-window', phase: 'backoff' };
+        return state.lastResult;
+      }
+      const retryGate = evaluateModalGate(retryProbe, proc.pid);
+      if (!retryGate.allow) {
+        noteGateSkip(ep, retryGate, nowMs, retryCtx);
+        state.lastResult = { action: 'modal-gate', reason: retryGate.reason, phase: 'backoff' };
+        return state.lastResult;
+      }
+      const retryTitleAep = extractTitleAep(retryTitle.trim());
+      if (!retryTitleAep || retryTitleAep !== ep.titleAep) {
+        if (!retryTitleAep) {
+          noteOnce('no-title:' + proc.pid + ':' + ep.startMs + ':' + retryTitle, 'skip',
+            'no-title pid=' + proc.pid + ' ' + formatTitleFields(retryTitle) + ' note=fail-closed-retry' +
+            ' ' + formatProbeDiag(retryProbe, proc.pid, retryMeta));
+          state.lastResult = { action: 'no-title' };
+          return state.lastResult;
+        }
+        resetEpisode('title-changed old=' + (ep.titleAep || '-') + ' new=' + retryTitleAep, nowMs);
+        state.lastResult = { action: 'observe', reason: 'title-changed-during-retry' };
+        return state.lastResult;
+      }
+      updateStaleWatchFromProbe(proc, retryTitle, nowMs);
+      if (!titleStableNow(proc, ep.titleAep, nowMs)) {
+        noteOnce('title-not-stable-retry:' + proc.pid + ':' + ep.titleAep, 'observe',
+          'pid=' + proc.pid + ' titleAep=' + ep.titleAep + ' note=wait-title-stable-retry' +
+          ' ' + formatTitleFields(retryTitle) + ' ' + formatProbeDiag(retryProbe, proc.pid, retryMeta));
+        state.lastResult = { action: 'observe', reason: 'title-not-stable' };
+        return state.lastResult;
+      }
+      // P3-9：gate 等待统计取「本 poll 刚清除的等待时长」(pre-suspect-clean 已清 gateBlocked 并记 gateWaitedMs)，
+      // 仍处于阻塞态则取 now-gateSince；避免在 noteGateAllowed 之后读取导致恒为 0。
+      const gateClearedThisPoll = ep.gateClearedAt === nowMs;
+      const gateWaitMs = gateClearedThisPoll ? (Number(ep.gateWaitedMs) || 0)
+        : ((ep.gateBlocked && ep.gateSince) ? Math.max(0, Math.round(nowMs - ep.gateSince)) : 0);
+      noteGateAllowed(ep, nowMs, 'retry-fresh-probe');
       appendLog('retry', 'attempt-next=' + (ep.attempts + 1) + ' pid=' + proc.pid +
         ' afterLastMs=' + fmtAge(nowMs - ep.lastAttemptAt) +
         ' dialogDismissed=' + (ep.dialogDismissedAt > 0 ? 1 : 0) +
-        ' tagPrev=' + ep.attemptTag);
+        ' tagPrev=' + ep.attemptTag +
+        ' gate=allow probeFresh=1 probeAgeMs=' + retryMeta.ageMs +
+        ' gateWaitMs=' + gateWaitMs +
+        ' gateSkipCount=' + (Number(ep.gateSkipCount) || 0) +
+        ' ' + formatTitleFields(retryTitle) + ' ' + statusExtraFor(ownedEntry) +
+        ' ' + formatProbeDiag(retryProbe, proc.pid, retryMeta));
       return await performAttempt(ep, {
-        nowMs, proc, pInfo, ownedEntry, ownedAge, exePath, windowCount: (probe.windows || []).length
+        nowMs, proc, pInfo: retryPInfo, ownedEntry, ownedAge,
+        exePath: String(retryPInfo.path || exePath),
+        windowCount: (retryProbe.windows || []).length,
+        probe: retryProbe, gate: retryGate, probeFresh: true, title: retryTitle
       });
     }
 
@@ -1554,8 +2486,30 @@ function createAeReviveWatcher(opts) {
       ep.giveUpReason = 'observe-only';
       appendLog('observe', 'would-attempt no=' + attemptNo + ' pid=' + proc.pid + ' episode=' + ep.id +
         ' titleMismatch=1 statusAgeMs=' + fmtAge(ctx.ownedAge) + ' statusFile=' + ownedEntry.file +
-        ' launcherWouldBe=' + launcherPath + ' note=observe-mode-no-launcher-no-spawn');
+        ' titleAep=' + (ep.titleAep || '-') + ' launcherWouldBe=' + redactLogPaths(launcherPath) + ' note=observe-mode-no-launcher-no-spawn' +
+        (ctx.title !== undefined ? ' ' + formatTitleFields(ctx.title) : ''));
       state.lastResult = { action: 'would-attempt', episode: ep.id, observeOnly: true };
+      return state.lastResult;
+    }
+    // RC46 fail-closed：注入前必须同时满足「本 poll fresh probe（非缓存）+ 模态门控 allow」
+    // P3-1：最终校验抽成纯函数 isAttemptProbeFresh（可单测）；testHooks.beforeAttemptCheck 仅测试注入，
+    // 用于模拟「最终校验前 probe 变旧 / gate 变 deny」并证明此处仍 fail-closed（不写 launcher/不 spawn/不耗预算）。
+    if (testHooks && typeof testHooks.beforeAttemptCheck === 'function') {
+      try { testHooks.beforeAttemptCheck({ state, ep, ctx, nowMs, proc }); } catch (eHook) {}
+    }
+    const metaNow = state.lastProbeMeta;
+    const freshOk = isAttemptProbeFresh(ctx, metaNow, nowMs, proc.pid);
+    if (!freshOk) {
+      const gateAllow = !!(ctx.gate && ctx.gate.allow === true);
+      const rawGateReason = gateAllow ? 'ok' : ((ctx.gate && ctx.gate.reason) || 'gate-blocked');
+      noteGateSkip(ep, { reason: 'stale-probe', dialogs: (ctx.gate && ctx.gate.dialogs) || [], mainWin: (ctx.gate && ctx.gate.mainWin) || null, allow: false }, nowMs, {
+        pid: proc.pid, probe: ctx.probe || null, title: ctx.title || (pInfo && pInfo.title) || '',
+        statusText: statusExtraFor(ownedEntry), probeSource: 'stale', phase: ep.phase,
+        extraFields: 'attemptGateAllow=' + (gateAllow ? 1 : 0) + ' attemptGateReason=' + rawGateReason +
+          ' attemptMetaFresh=' + (metaNow && metaNow.fresh === true ? 1 : 0) +
+          ' attemptMetaAt=' + (metaNow && metaNow.at ? metaNow.at : 0) + ' attemptNowMs=' + nowMs
+      });
+      state.lastResult = { action: 'modal-gate', reason: 'stale-probe', phase: ep.phase, attemptGateReason: rawGateReason };
       return state.lastResult;
     }
     const recentTimes = prunePidAttemptTimes(proc.pid, nowMs);
@@ -1573,7 +2527,7 @@ function createAeReviveWatcher(opts) {
     const ls = launcherLogSize();
     if (!ls.ok) {
       return handleAttemptIoFailure(ep, nowMs, 'log-unavailable',
-        'launcher-log-unavailable path=' + (launcherLogPath || '-') + ' err=' + ls.error);
+        'launcher-log-unavailable path=' + redactLogPaths(launcherLogPath || '-') + ' err=' + redactLogPaths(ls.error));
     }
     if (!launcherPath) {
       return handleAttemptIoFailure(ep, nowMs, 'no-launcher-path', 'launcherPath-empty');
@@ -1584,7 +2538,7 @@ function createAeReviveWatcher(opts) {
       fsImpl.writeFileSync(launcherPath, '\ufeff' + script, 'utf8');
     } catch (eWrite) {
       return handleAttemptIoFailure(ep, nowMs, 'write-failed',
-        'write-launcher-err=' + String(eWrite && eWrite.message || eWrite));
+        'write-launcher-err=' + redactLogPaths(String(eWrite && eWrite.message || eWrite)));
     }
     ep.attempts = attemptNo;
     ep.lastAttemptAt = nowMs;
@@ -1604,10 +2558,23 @@ function createAeReviveWatcher(opts) {
     state.pidAttempts.times.push(nowMs);
     clearNote();
     appendLog('probe', 'ok pid=' + proc.pid + ' responding=1 windows=' + (ctx.windowCount || 0) +
-      ' dialogs=0 title="' + String(pInfo.title || '').slice(0, 80) + '"');
+      ' dialogs=0 ' + formatTitleFields(pInfo.title || '') +
+      ' gate=allow gateReason=ok probeFresh=1 probeAgeMs=0' +
+      ' ' + statusExtraFor(ownedEntry) + ' ' + formatProbeDiag(ctx.probe || null, proc.pid, { fresh: true, ageMs: 0 }));
     appendLog('attempt', 'no=' + attemptNo + ' episode=' + ep.id + ' pid=' + proc.pid + ' tag=' + tag +
-      ' exe=' + exePath + ' statusAgeMs=' + fmtAge(ctx.ownedAge) + ' titleMismatch=1 statusFile=' + ownedEntry.file +
-      ' launcher=' + launcherPath + ' launcherLog=' + launcherLogPath + ' logOffset=' + ls.size);
+      ' exe=' + redactLogPaths(exePath) + ' statusAgeMs=' + fmtAge(ctx.ownedAge) + ' titleMismatch=1 statusFile=' + ownedEntry.file +
+      ' launcher=' + redactLogPaths(launcherPath) + ' launcherLog=' + redactLogPaths(launcherLogPath) + ' logOffset=' + ls.size +
+      ' gate=allow probeFresh=1 probeAgeMs=0 attempts=' + attemptNo +
+      ' gateSkipCount=' + (Number(ep.gateSkipCount) || 0) +
+      ' ' + formatTitleFields(ctx.title !== undefined ? ctx.title : (pInfo.title || '')) +
+      ' ' + statusExtraFor(ownedEntry) + ' ' + formatProbeDiag(ctx.probe || null, proc.pid, { fresh: true, ageMs: 0 }));
+    ep.gateBlocked = false;
+    ep.gateReason = '';
+    ep.gateSince = 0;
+    ep.gateClearedAt = 0;
+    ep.gateWaitedMs = 0;
+    ep.lastGateAt = 0;
+    ep.lastGatePhase = '';
     let sp = null;
     try {
       sp = await spawnImpl(exePath, launcherPath);
@@ -1616,8 +2583,8 @@ function createAeReviveWatcher(opts) {
     }
     if (!sp || !sp.ok) {
       ep.spawnFailed = true;
-      appendLog('attempt', 'no=' + attemptNo + ' spawn-failed err=' + String(sp && sp.error || 'unknown') +
-        (sp && sp.detail ? ' detail=' + String(sp.detail) : '') +
+      appendLog('attempt', 'no=' + attemptNo + ' spawn-failed err=' + redactLogPaths(String(sp && sp.error || 'unknown')) +
+        (sp && sp.detail ? ' detail=' + redactLogPaths(String(sp.detail)) : '') +
         (sp && sp.phase ? ' phase=' + sp.phase : '') +
         (sp && sp.code !== undefined ? ' code=' + sp.code : ''));
       state.lastResult = { action: 'spawn-failed', attempt: attemptNo, error: String(sp && sp.error || 'unknown') };
@@ -1634,13 +2601,17 @@ function createAeReviveWatcher(opts) {
     if (state.running) return;
     if (!statusDir) { appendLog('skip', 'statusDir-empty'); return; }
     state.running = true;
-    appendLog('start', 'statusDir=' + statusDir + ' mode=' + mode + ' pollMs=' + cfg.pollMs +
+    appendLog('start', 'statusDir=' + redactLogPaths(statusDir) + ' mode=' + mode + ' pollMs=' + cfg.pollMs +
       ' observeMs=' + cfg.observeMs + ' processCheckAfterMs=' + cfg.processCheckAfterMs +
       ' processPollMs=' + cfg.processPollMs + ' injectMinStatusAgeMs=' + cfg.injectMinStatusAgeMs +
       ' titleStableMs=' + cfg.titleStableMs + ' processMinUptimeMs=' + cfg.processMinUptimeMs +
       ' verifyMs=' + cfg.verifyMs + ' rejectBackoffMs=' + cfg.rejectBackoffMs +
       ' maxAttempts=' + cfg.maxAttemptsPerEpisode + ' maxAttemptsPerPidWindow=' + cfg.maxAttemptsPerPidWindow +
-      ' pidAttemptWindowMs=' + cfg.pidAttemptWindowMs + ' maxIoFailures=' + cfg.maxIoFailures + ' ioBackoffMs=' + cfg.ioBackoffMs);
+      ' pidAttemptWindowMs=' + cfg.pidAttemptWindowMs + ' maxIoFailures=' + cfg.maxIoFailures + ' ioBackoffMs=' + cfg.ioBackoffMs +
+      ' confirmMs=' + cfg.confirmMs + ' probeCacheMs=' + cfg.probeCacheMs + ' gateProbeCacheMs=' + cfg.gateProbeCacheMs +
+      ' dialogDismissBackoffMs=' + cfg.dialogDismissBackoffMs +
+      ' precheckProbeMinMs=' + cfg.precheckProbeMinMs + ' precheckNoAepProbeMinMs=' + cfg.precheckNoAepProbeMinMs +
+      ' rc46=modal-gate+fresh-probe+diag');
     state.timer = setIntervalFn(() => {
       if (!state.running) return;
       pollOnce().catch(() => {});
@@ -1676,7 +2647,15 @@ function createAeReviveWatcher(opts) {
       staleWatch: state.staleWatch ? Object.assign({}, state.staleWatch) : null,
       procStart: state.procStart ? Object.assign({}, state.procStart) : null,
       pidAttempts: state.pidAttempts ? { pid: state.pidAttempts.pid, times: (state.pidAttempts.times || []).slice() } : null,
-      ageAnchor: state.ageAnchor ? Object.assign({}, state.ageAnchor) : null
+      ageAnchor: state.ageAnchor ? Object.assign({}, state.ageAnchor) : null,
+      gateWait: state.gateWait ? Object.assign({}, state.gateWait) : null,
+      lastProbeMeta: state.lastProbeMeta ? {
+        fresh: state.lastProbeMeta.fresh === true,
+        ageMs: state.lastProbeMeta.ageMs,
+        at: state.lastProbeMeta.at,
+        pid: state.lastProbeMeta.pid
+      } : null,
+      dialogTrack: state.dialogTrack ? Object.assign({}, state.dialogTrack) : null
     }),
     getLogTail: () => logTail.slice(),
     _config: cfg
@@ -1699,6 +2678,20 @@ module.exports = {
   normalizeProbeResult,
   findMainWindow,
   findDialogWindows,
+  cleanLogStr,
+  redactLogPaths,
+  summarizeTopWindows,
+  summarizeOneWindow,
+  summarizeDialogsDetailed,
+  evaluateModalGate,
+  formatAnchorDiag,
+  formatStatusDiag,
+  formatStatusExtra,
+  formatProbeDiag,
+  formatTitleFields,
+  isAttemptProbeFresh,
+  extractLauncherSummary,
+  extractLauncherLine,
   readAeStatusEntries,
   pickEffectiveStatus,
   pickOwnedStatus,

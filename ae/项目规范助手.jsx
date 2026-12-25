@@ -3228,22 +3228,57 @@
             nowMs: 0,
             tickAgeMs: -1,
             busy: false,
-            statusPath: ""
+            statusPath: "",
+            // RC46：watchdog/调度任务状态诊断（只读快照，供桌面日志 [enter]/[state]/[result] 摘要）
+            watchdogAgeMs: -1,
+            tickRepeatOk: false,
+            watchdogRepeatOk: false,
+            oneShotPending: false,
+            watchdogPending: false,
+            tickBusy: false,
+            probeCount: 0,
+            lastProbeAt: 0,
+            lastProbeTag: "",
+            pendingProbes: 0,
+            lastDocSwitchAt: 0,
+            bootProbeDone: false,
+            probePulseFireCount: 0,
+            taskState: ""
         };
         try {
             var nowMs = _qnStatusNowMs();
             var lastTickAt = Number(_qnStatusLastTickAt) || 0;
+            var lastWatchdogAt = Number(_qnStatusLastWatchdogAt) || 0;
+            var pendingProbes = _qnStatusProbeTasks ? _qnStatusProbeTasks.length : 0;
             out.active = !!_qnStatusActive;
             out.visible = _qnStatusPanelVisibleSignal();
             out.gen = String(_qnStatusGen || "");
             out.instanceId = String(getStatusInstanceId() || "");
             out.lastTickAt = lastTickAt;
-            out.lastWatchdogAt = Number(_qnStatusLastWatchdogAt) || 0;
+            out.lastWatchdogAt = lastWatchdogAt;
             out.startedAt = Number(_qnStatusStartedAt) || 0;
             out.nowMs = nowMs;
             out.tickAgeMs = lastTickAt > 0 ? (nowMs - lastTickAt) : -1;
+            out.watchdogAgeMs = lastWatchdogAt > 0 ? (nowMs - lastWatchdogAt) : -1;
             out.busy = _qnStatusBusyFresh(nowMs);
             out.statusPath = String(getStatusInstanceFilePath() || "");
+            out.tickRepeatOk = !!_qnStatusRepeatOk;
+            out.watchdogRepeatOk = !!_qnStatusWatchdogRepeatOk;
+            out.oneShotPending = !!_qnStatusOneShotPending;
+            out.watchdogPending = !!_qnStatusWatchdogPending;
+            out.tickBusy = !!_qnStatusTickBusy;
+            out.probeCount = Number(_qnStatusProbeFireCount) || 0;
+            out.lastProbeAt = Number(_qnStatusProbeLastAt) || 0;
+            out.lastProbeTag = String(_qnStatusProbeLastTag || "");
+            out.pendingProbes = pendingProbes;
+            out.lastDocSwitchAt = Number(_qnStatusLastDocSwitchAt) || 0;
+            out.bootProbeDone = !!_qnStatusBootProbeDone;
+            out.probePulseFireCount = Number(_qnStatusProbePulseFireCount) || 0;
+            out.taskState = "tick=" + (_qnStatusRepeatOk ? "repeat" : "off") +
+                ",wd=" + (_qnStatusWatchdogRepeatOk ? "repeat" : "off") +
+                ",oneShot=" + (_qnStatusOneShotPending ? 1 : 0) +
+                ",wdPending=" + (_qnStatusWatchdogPending ? 1 : 0) +
+                ",probes=" + pendingProbes;
         } catch (eExtState) {
             out.ok = false;
             out.err = _qnStatusErrText(eExtState);

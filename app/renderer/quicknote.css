@@ -283,14 +283,9 @@ textarea,select{ font:inherit; color:inherit; }
 :root[data-ball-style="note"] .qn-ball.is-inactive .qn-ball-note-line{ opacity:.34; }
 :root[data-ball-style="note"] .qn-ball-dot{ background:#1E9E63; border-color:var(--qn-note-bg); box-shadow:0 1px 3px rgba(120,86,20,.26); }
 
-/* 打开面板时的球缩放/透明度保持原有逻辑；ring/note 的可视面在内核上，避免给透明按钮加投影 */
-.qn-root.is-open .qn-ball{ transform:scale(.84); opacity:.84; box-shadow:0 2px 8px rgba(0,0,0,.16); }
-.qn-root.is-open .qn-ball:hover{ transform:scale(.9); opacity:.96; }
-:root[data-ball-style="ring"] .qn-root.is-open .qn-ball{ box-shadow:inset 0 0 0 2.5px var(--qn-ball-ring); }
-:root[data-ball-style="ring"] .qn-root.is-open .qn-ball.is-inactive{ box-shadow:inset 0 0 0 2.5px var(--qn-ball-ring-off); }
-:root[data-ball-style="note"] .qn-root.is-open .qn-ball{ box-shadow:none; }
-:root[data-ball-style="ring"] .qn-root.is-open .qn-ball:hover .qn-ball-core,
-:root[data-ball-style="note"] .qn-root.is-open .qn-ball:hover .qn-ball-core{ transform:none; }
+/* RC46：悬浮球已拆到独立球窗口（球窗口 #qn-root 不加 is-open），原「打开面板时球变暗/缩放」规则
+ * （.qn-root.is-open .qn-ball 系列）已移除；面板打开时球保持原样（opacity:1、不缩放、不改阴影），
+ * 球窗口由主进程 moveTop 保持在面板窗口之上。 */
 
 /* ── 面板 ───────────────────────────────────────────────── */
 .qn-panel{
@@ -477,6 +472,15 @@ textarea,select{ font:inherit; color:inherit; }
   flex:1 1 auto; min-height:0; min-width:0;
   display:flex; flex-direction:column; gap:8px; overflow:hidden;
 }
+/* RC46 复核 N-1：短高度面板（水平回退 356–404 / 垂直收缩 340–372）内容自适应。
+ * 速记页整体纵向滚动（textarea 由渲染层按可用高度动态收缩，下限 56 / 常规 112；保存行始终留在面板内），
+ * 最近备注保留最小可滚动高度（96px）不再被压成 0；正常 620 高度时无溢出、不出现滚动条，布局不变。 */
+#qn-tab-panel-note{ overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; }
+/* 紧凑层（面板高度 < 400，渲染层按 layout.panel.height 切 data-qn-h="compact"）：压缩面板 chrome 与 note-box 内边距，
+ * 为输入框多留约 20px（实测 chrome 高：标准 216 → 紧凑 196；含提示条时同样减 20）。 */
+.qn-panel[data-qn-h="compact"]{ padding:8px; gap:4px; }
+.qn-panel[data-qn-h="compact"] .qn-tab-body{ gap:6px; }
+.qn-panel[data-qn-h="compact"] .qn-note-box{ padding:5px; gap:4px; }
 .qn-scroll{
   flex:1 1 auto; min-height:0; min-width:0;
   display:flex; flex-direction:column; gap:10px;
@@ -557,7 +561,7 @@ textarea,select{ font:inherit; color:inherit; }
 }
 
 .qn-sec{ flex:0 0 auto; display:flex; flex-direction:column; gap:4px; min-width:0; min-height:0; }
-.qn-recent-sec{ flex:1 1 0; }
+.qn-recent-sec{ flex:1 1 0; min-height:96px; }
 .qn-sec-h{
   flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:6px;
   font-size:var(--qn-fs-xs); font-weight:600; color:var(--qn-muted); letter-spacing:.02em;
