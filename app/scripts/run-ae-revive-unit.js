@@ -916,9 +916,9 @@ async function reachSuspect(e, opts) {
       e.setTitlePath(e.pathA);
       e.writeStatus({ updatedAtMs: e.clock.t - 260000, filePath: e.pathA });
       let r = await e.poll();
-      check(r.action === 'observe' && e.spawnCalls.length === 0 && e.getProbeCalls() === 0 &&
+      check(r.action === 'observe' && e.spawnCalls.length === 0 && e.getProbeCalls() === 1 &&
         /\[observe\] pid=32164 titleMismatch=0 statusAgeMs=260000 statusFile=current_engineering_ae\.inst1\.json titleAep=.*V01_凯文\.aep note=stale-heartbeat-title-match-log-only/.test(e.log()),
-        'watcher 心跳过期 260s（>200s 门槛）但标题与状态文件一致只记日志 observe（同工程失联不自动恢复）', e.log().slice(-240));
+        'watcher 心跳过期 260s（>200s 门槛）但标题与状态文件一致只记日志 observe（同工程失联不自动恢复；R2-1 起首轮仅 1 次节流只读预检探测）', { r, probes: e.getProbeCalls(), log: e.log().slice(-240) });
       e.clock.t += 3500;
       r = await e.poll();
       const matchLogs = (e.log().match(/stale-heartbeat-title-match-log-only/g) || []).length;
@@ -926,8 +926,9 @@ async function reachSuspect(e, opts) {
         'watcher stale+标题一致日志只记一次且持续不注入', { r, matchLogs });
       // 持续 5 分钟（超过 200s 门槛）仍不注入
       for (let i = 0; i < 85; i++) { e.clock.t += 3500; await e.poll(); }
-      check(e.spawnCalls.length === 0 && e.getProbeCalls() === 0 && e.watcher.getState().episode === null,
-        '标题一致失联面板 300s 内 0 次注入/0 次探测（明确功能边界 R2-P3-0）', { spawns: e.spawnCalls.length, probes: e.getProbeCalls() });
+      const probes300 = e.getProbeCalls();
+      check(e.spawnCalls.length === 0 && probes300 >= 30 && probes300 <= 50 && e.watcher.getState().episode === null,
+        '标题一致失联面板 300s 内 0 次注入/0 episode；只读预检探测受节流约束（约每 7s 一次，实测 ' + probes300 + ' 次 <=50，R2-1/R2-7）', { spawns: e.spawnCalls.length, probes: probes300 });
     }
 
     // 5.3 low-frequency process polling over 5 min of healthy 60s heartbeats
@@ -1079,8 +1080,9 @@ async function reachSuspect(e, opts) {
       e6.writeStatus({ updatedAtMs: e6.clock.t - 210000, filePath: e6.pathA });
       e6.state.exePath = 'C:\\Other\\not-ae.exe';
       r = await e6.poll();
-      check(r.action === 'bad-exe' && e6.spawnCalls.length === 0 && /\[skip\] bad-exe pid=32164 path=C:\\Other\\not-ae\.exe/.test(e6.log()),
-        'watcher 探测到的可执行文件不是 AfterFX.exe 时 bad-exe 不注入', r);
+      check(r.action === 'bad-exe' && e6.spawnCalls.length === 0 && /\[skip\] bad-exe pid=32164 path=not-ae\.exe/.test(e6.log()) &&
+        e6.log().indexOf('Other') === -1 && e6.log().indexOf('C:\\') === -1,
+        'watcher 探测到的可执行文件不是 AfterFX.exe 时 bad-exe 不注入（R2-2：日志 path 只写 basename）', { r, log: e6.log().slice(-200) });
 
       const e7 = makeWatcherEnv('guard-notresp');
       e7.writeStatus({ updatedAtMs: e7.clock.t - 210000, filePath: e7.pathA });
@@ -2683,6 +2685,301 @@ async function reachSuspect(e, opts) {
         'P3-10 summarizeTopWindows 主窗/#32770 优先（不被 10 个普通窗挤出，+6 余数）；dialogs 可见优先（+3 more）；标题脱敏', { top, dsum });
     }
 
+    // ===== 5.44 RC46 R2-1/R2-7/R2-8 强信号同工程 stale 节流只读预检（S1 / S4 / S3） =====
+    {
+      // S1（R2-1）：状态工程 A 过期 210s；进程/tasklist 标题 A（同工程，看似 healthy）；用户切到 C；tasklist 缓存 20s 内仍返回 A。
+      // 期望：节流只读预检 probe 在切换后 <=7s 发现 probe 主窗标题 C；按 probe 权威标题重新稳定 12s + 确认窗 4s → attempt <=30s；
+      //       切后至 attempt 的 probe 次数 <=5（约每 7s 一次）；tasklist 刷新前不建 episode、不注入。
+      const e = makeWatcherEnv('rc46-r2-s1-precheck');
+      e.setTitlePath(e.pathA);
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
+      const r0 = await e.poll(); // t0：同工程 stale 首轮：刷新 tasklist 缓存（20s 后刷新）+ 首轮节流只读预检 probe（标题 A == 状态 A）
+      check(r0.action === 'observe' && e.spawnCalls.length === 0 && e.watcher.getState().episode === null &&
+        e.getProbeCalls() === 1 && e.procsRef.calls === 1,
+        'R2-1 S1 初始：同工程 stale（标题 A == 状态 A）只记 observe，0 episode/0 spawn，仅 1 次节流只读预检探测', { r0, probes: e.getProbeCalls() });
+      const tChange = e.clock.t;
+      e.setListFn(() => [{
+        pid: e.state.pid,
+        title: 'Adobe After Effects 2026 - ' + CN_STATUS_DIR + '\\' + ((e.clock.t - tChange >= 20000) ? e.titleC : e.titleA)
+      }]);
+      e.state.titlePath = CN_STATUS_DIR + '\\' + e.titleC;
+      e.state.title = 'Adobe After Effects 2026 - ' + e.pathC; // probe 主窗/进程标题立即变 C；tasklist 仍滞后（20s 缓存）
+      const pAtChange = e.getProbeCalls();
+      let attemptedAt1 = 0;
+      let r1 = null;
+      let suspectBeforeRefresh = false;
+      for (let i = 0; i < 20; i++) {
+        e.clock.t += 3500;
+        r1 = await e.poll();
+        if (e.clock.t - tChange < 20000 && (r1.action === 'suspect' || r1.action === 'attempted' || r1.action === 'confirm-wait')) suspectBeforeRefresh = true;
+        if (r1.action === 'attempted') { attemptedAt1 = e.clock.t; break; }
+      }
+      const s1Lag = attemptedAt1 - tChange;
+      const s1ProbesAfter = e.getProbeCalls() - pAtChange;
+      const ep1 = e.watcher.getState().episode;
+      const log1 = e.log();
+      const precheckLogs = (log1.match(/note=precheck-probe-found-new-title/g) || []).length;
+      check(attemptedAt1 > 0 && e.spawnCalls.length === 1 && e.spawnCalls[0].at === attemptedAt1 &&
+        ep1 && ep1.id === 1 && ep1.titleAep === e.titleC && ep1.attempts === 1 &&
+        s1Lag >= 20000 && s1Lag <= 30000 && s1ProbesAfter >= 3 && s1ProbesAfter <= 5 &&
+        suspectBeforeRefresh === false && precheckLogs === 1 &&
+        /\[observe\] pid=32164 titleMismatch=1 statusAgeMs=\d+ statusFile=current_engineering_ae\.inst1\.json titleAep=.*V03_凯文\.aep titleSource=probe-main note=precheck-probe-found-new-title/.test(log1) &&
+        /\[suspect\] pid=32164 episode=1 .*titleAep=.*V03_凯文\.aep/.test(log1) &&
+        /\[attempt\] no=1 episode=1 .*title="Adobe After Effects 2026 - .*V03_凯文\.aep"/.test(log1),
+        'R2-1 S1（标题 A→C、tasklist 滞后 20s）：节流只读预检 probe 发现新标题，按 probe 权威完成 12s 稳定 + 4s 确认窗，' + s1Lag + 'ms 内注入（<=30000ms；修复前 42000ms），切后 probe ' + s1ProbesAfter + ' 次（<=5），tasklist 刷新前不注入', { s1Lag, s1ProbesAfter, precheckLogs, suspectBeforeRefresh, ep: ep1 && { id: ep1.id, titleAep: ep1.titleAep, attempts: ep1.attempts }, log: log1.slice(-340) });
+
+      // S4（R2-7）：tasklist 标题长期无 .aep（Adobe After Effects 2026）、状态过期 >=200s、probe 主窗标题 == 状态工程 A。
+      // 期望：兜底 probe 受 precheckNoAepProbeMinMs=20000 节流（30 poll / 105s 内 <=8 次，旧实现每 5–7s 一次 ~15 次）；不注入、不建 episode。
+      const e2 = makeWatcherEnv('rc46-r2-s4-noaep');
+      e2.writeStatus({ updatedAtMs: e2.clock.t - 210000, filePath: e2.pathA });
+      e2.procsRef.list = [{ pid: e2.state.pid, title: 'Adobe After Effects 2026' }];
+      e2.state.title = 'Adobe After Effects 2026';                   // 进程/tasklist 标题长期无 .aep
+      e2.state.mainTitle = 'Adobe After Effects 2026 - ' + e2.pathA; // probe 主窗标题 == 状态工程 A（同工程）
+      let s4AllObserve = true;
+      let s4R = null;
+      for (let i = 0; i < 30; i++) {
+        e2.clock.t += 3500;
+        s4R = await e2.poll();
+        if (!(s4R.action === 'observe' || s4R.action === 'healthy')) s4AllObserve = false;
+      }
+      const s4Probes = e2.getProbeCalls();
+      const log2 = e2.log();
+      check(s4AllObserve && e2.spawnCalls.length === 0 && e2.watcher.getState().episode === null &&
+        s4Probes >= 3 && s4Probes <= 8 &&
+        (log2.match(/note=tasklist-title-missing-probe-fallback/g) || []).length === 1 &&
+        !/\[suspect\]/.test(log2) && !/\[attempt\]/.test(log2),
+        'R2-7 S4（tasklist 标题长期无 .aep、状态过期、probe 主窗标题 == 状态工程 A）：兜底 probe 受 20s 节流（30 poll 内 ' + s4Probes + ' 次 <=8，旧实现 ~15 次），0 注入/0 episode，同工程只记 1 条 observe', { s4Probes, allObserve: s4AllObserve, last: s4R, log: log2.slice(-260) });
+
+      // S3（R2-8）：tasklist 标题过期不一致（B != 状态 A）但 probe 主窗标题 == 状态工程 A（同工程）→ ownedMismatch=false → healthy，0 注入。
+      // 变异 ownedMismatch=true（或 curMismatch=true）时本用例必须 FAIL（旧 m5 漏网项）。
+      const e3 = makeWatcherEnv('rc46-r2-s3-sameproj');
+      e3.writeStatus({ updatedAtMs: e3.clock.t - 210000, filePath: e3.pathA });
+      e3.setTitlePath(e3.pathB); // tasklist/进程标题 B（!= 状态工程 A）
+      e3.state.mainTitle = 'Adobe After Effects 2026 - ' + e3.pathA; // probe 主窗标题 == 状态工程 A
+      let s3AllHealthy = true;
+      let s3Last = null;
+      for (let i = 0; i < 12; i++) {
+        e3.clock.t += 3500;
+        s3Last = await e3.poll();
+        if (!(s3Last.action === 'healthy' && s3Last.reason === 'owned-status-below-threshold')) s3AllHealthy = false;
+      }
+      check(e3.spawnCalls.length === 0 && e3.watcher.getState().episode === null && s3AllHealthy,
+        'R2-8 S3（tasklist 过期不一致 B、probe 主窗标题 == 状态工程 A）：同工程守卫 ownedMismatch=false → 每轮 healthy owned-status-below-threshold，0 spawn/0 episode', { spawns: e3.spawnCalls.length, allHealthy: s3AllHealthy, last: s3Last, probes: e3.getProbeCalls() });
+    }
+
+    // ===== 5.45 RC46 R2-2 watcher 自身路径字段脱敏（statusDir/launcher/launcherLog/exe/launcherWouldBe/path=/launcher-log-unavailable/write-launcher-err） =====
+    {
+      const leaks = ['Alice', 'Users', 'AppData', 'Temp', 'Administrator', 'watch-rc46-ownpaths', 'fileserver', 'share', 'dept', 'Bob', 'C:\\', 'D:\\'];
+      const noLeak = (line) => leaks.every(w => line.indexOf(w) === -1);
+      check(aeRevive.redactLogPaths('C:\\Users\\Alice\\AppData\\Roaming\\x\\ae-revive-launch.jsx') === 'ae-revive-launch.jsx' &&
+        aeRevive.redactLogPaths('\\\\fileserver\\share\\dept\\Bob\\AfterFX.exe') === 'AfterFX.exe',
+        'R2-2 redactLogPaths：watcher 自身路径字段折叠为 basename（盘符/UNC）', null);
+
+      // (a) [start] statusDir=basename；[attempt] exe/launcher/launcherLog=basename
+      const e = makeWatcherEnv('rc46-ownpaths-attempt');
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
+      e.watcher.start();
+      e.watcher.stop();
+      const startLine = e.log().split('\n').filter(l => /\[start\] /.test(l)).pop() || '';
+      await reachSuspect(e);
+      e.clock.t += 6000;
+      const rA = await e.poll();
+      const attemptLine = e.log().split('\n').filter(l => /\[attempt\] no=1 episode=1 pid=32164 tag=/.test(l)).pop() || '';
+      check(rA.action === 'attempted' && startLine.indexOf('statusDir=status ') !== -1 &&
+        attemptLine.indexOf(' exe=AfterFX.exe ') !== -1 && attemptLine.indexOf(' launcher=ae-revive-launch.jsx ') !== -1 &&
+        attemptLine.indexOf(' launcherLog=pst-ae-revive.log ') !== -1 &&
+        noLeak(startLine) && noLeak(attemptLine),
+        'R2-2 [start] statusDir 与 [attempt] exe/launcher/launcherLog 只写 basename，日志无盘符目录/用户名', { startLine: startLine.slice(0, 170), attemptLine: attemptLine.slice(0, 300) });
+
+      // (b) observe 模式 would-suspect / would-attempt 的 launcherWouldBe
+      const eO = makeWatcherEnv('rc46-ownpaths-observe', { env: { AE_REVIVE_MODE: 'observe' } });
+      eO.writeStatus({ updatedAtMs: eO.clock.t - 210000, filePath: eO.pathA });
+      await eO.poll();
+      eO.clock.t += 20000;
+      const rO1 = await eO.poll();
+      eO.clock.t += 4000;
+      const rO2 = await eO.poll();
+      const wouldSuspect = eO.log().split('\n').filter(l => /\[observe\] would-suspect /.test(l)).pop() || '';
+      const wouldAttempt = eO.log().split('\n').filter(l => /\[observe\] would-attempt /.test(l)).pop() || '';
+      check(rO1.action === 'would-suspect' && rO2.action === 'would-attempt' &&
+        wouldSuspect.indexOf('launcherWouldBe=ae-revive-launch.jsx ') !== -1 &&
+        wouldAttempt.indexOf('launcherWouldBe=ae-revive-launch.jsx ') !== -1 &&
+        noLeak(wouldSuspect) && noLeak(wouldAttempt),
+        'R2-2 [observe] would-suspect/would-attempt 的 launcherWouldBe 只写 basename', { rO1, rO2, wouldSuspect: wouldSuspect.slice(0, 220), wouldAttempt: wouldAttempt.slice(0, 260) });
+
+      // (c) bad-exe path=：盘符与 UNC 均只写 basename
+      const eB = makeWatcherEnv('rc46-ownpaths-badexe');
+      eB.writeStatus({ updatedAtMs: eB.clock.t - 210000, filePath: eB.pathA });
+      eB.state.exePath = 'C:\\Users\\Alice\\Tools\\not-ae.exe';
+      const rB1 = await eB.poll();
+      eB.state.exePath = '\\\\fileserver\\share\\dept\\Bob\\bad.exe';
+      eB.clock.t += 5000;
+      const rB2 = await eB.poll();
+      const beLog = eB.log().split('\n').filter(l => /\[skip\] bad-exe /.test(l));
+      check(rB1.action === 'bad-exe' && rB2.action === 'bad-exe' && beLog.length === 2 &&
+        beLog[0].indexOf('path=not-ae.exe') !== -1 && beLog[1].indexOf('path=bad.exe') !== -1 &&
+        noLeak(beLog[0]) && noLeak(beLog[1]),
+        'R2-2 bad-exe path= 只写 basename（盘符与 UNC 均脱敏）', { beLog: beLog.map(l => l.slice(0, 140)) });
+
+      // (d) launcher-log-unavailable path= 与 err= 中的盘符路径
+      const baseFs = fs;
+      const targetLog = { p: '' };
+      const wrapFs1 = Object.create(baseFs);
+      wrapFs1.statSync = function (p, o2) {
+        if (targetLog.p && path.resolve(String(p || '')).toLowerCase() === path.resolve(targetLog.p).toLowerCase()) {
+          const err = new Error("EACCES: permission denied, stat 'C:\\Users\\Alice\\AppData\\Local\\Temp\\pst-ae-revive.log'");
+          err.code = 'EACCES';
+          throw err;
+        }
+        return baseFs.statSync(p, o2);
+      };
+      const eL = makeWatcherEnv('rc46-ownpaths-logstat', { fs: wrapFs1 });
+      targetLog.p = eL.launcherLogPath;
+      eL.writeStatus({ updatedAtMs: eL.clock.t - 210000, filePath: eL.pathA });
+      await reachSuspect(eL);
+      eL.clock.t += 4000;
+      const rL = await eL.poll();
+      const lul = eL.log().split('\n').filter(l => /\[skip\] launcher-log-unavailable /.test(l)).pop() || '';
+      check(rL.action === 'log-unavailable' && lul.indexOf('launcher-log-unavailable path=pst-ae-revive.log ') !== -1 &&
+        /err=EACCES: permission denied, stat 'pst-ae-revive\.log' ioFailures=1/.test(lul) && noLeak(lul),
+        'R2-2 launcher-log-unavailable path=/err= 中的盘符路径脱敏为 basename', { lul: lul.slice(0, 260) });
+
+      // (e) write-launcher-err 错误消息中的盘符路径
+      const targetLauncher = { p: '' };
+      const wrapFs2 = Object.create(baseFs);
+      wrapFs2.writeFileSync = function (p, data, enc) {
+        if (targetLauncher.p && path.resolve(String(p || '')).toLowerCase() === path.resolve(targetLauncher.p).toLowerCase()) {
+          const err = new Error("EACCES: permission denied, open 'C:\\Users\\Alice\\AppData\\Roaming\\x\\ae-revive-launch.jsx'");
+          err.code = 'EACCES';
+          throw err;
+        }
+        return baseFs.writeFileSync(p, data, enc);
+      };
+      const eW = makeWatcherEnv('rc46-ownpaths-writefail', { fs: wrapFs2 });
+      targetLauncher.p = path.join(eW.userDataDir, 'ae-revive-launch.jsx');
+      eW.writeStatus({ updatedAtMs: eW.clock.t - 210000, filePath: eW.pathA });
+      await reachSuspect(eW);
+      eW.clock.t += 4000;
+      const rW = await eW.poll();
+      const wl = eW.log().split('\n').filter(l => /\[skip\] write-launcher-err=/.test(l)).pop() || '';
+      check(rW.action === 'write-failed' && /\[skip\] write-launcher-err=EACCES: permission denied, open 'ae-revive-launch\.jsx' ioFailures=1/.test(wl) && noLeak(wl),
+        'R2-2 write-launcher-err 错误消息中的盘符路径脱敏为 basename', { wl: wl.slice(0, 260) });
+    }
+
+    // ===== 5.46 RC46 R2-3 launcher 摘要默认上限 1600：4 行真实形状（含 [soft]）总长 1147 不截断 =====
+    {
+      const mkLine = (len, head, tail) => { const pad = len - head.length - tail.length; return head + 'x'.repeat(pad) + tail; };
+      const l1 = mkLine(315, '[enter] tag=p32164-e1-a1-abc ', ' tasks=tick=repeat,wd=off,oneShot=0,wdPending=0,probes=2');
+      const l2 = mkLine(207, '[state] active=1 visible=true tickAgeMs=120000 gen=g7 busy=0 ', ' tickRepeatOk=1');
+      const l3 = mkLine(326, '[soft] revOk=0 tickAgeMsAfter=120000 activeAfter=1 visibleAfter=true genAfter=g7 ', ' tasks=tick=repeat,wd=off,oneShot=0,wdPending=0,probes=2');
+      const l4 = mkLine(290, '[result] mode=soft-failed tickAgeMsAfter=120000 ', ' tasks=tick=repeat,wd=off,oneShot=0,wdPending=0,probes=2');
+      const expect4 = [l1, l2, l3, l4].join(' | ');
+      const sum4 = aeRevive.extractLauncherSummary('1 ' + l1 + '\n2 ' + l2 + '\n3 ' + l3 + '\n4 ' + l4 + '\n', 'p32164-e1-a1-abc', 0);
+      check(expect4.length === 1147 && sum4 === expect4.replace(/"/g, "'") && sum4.length === 1147 && sum4.indexOf('…') === -1 &&
+        sum4.indexOf('[soft] revOk=0') !== -1 && sum4.indexOf('[result] mode=soft-failed') !== -1 && /probes=2$/.test(sum4),
+        'R2-3 extractLauncherSummary 默认上限 1600：4 行真实形状（[enter]315/[state]207/[soft]326/[result]290，总长 1147）完整保留、[result] 不截断', { len: expect4.length, sumLen: sum4.length });
+
+      const l5 = mkLine(188, '[skip] busy-skip ', ' tasks=tick=repeat,wd=off,oneShot=0,wdPending=0,probes=2');
+      const five = '1 ' + l1 + '\n2 ' + l2 + '\n3 ' + l3 + '\n4 ' + l4 + '\n5 ' + l5 + '\n';
+      const sum5 = aeRevive.extractLauncherSummary(five, 'p32164-e1-a1-abc', 0);
+      const m1200 = aeRevive.extractLauncherSummary(five, 'p32164-e1-a1-abc', 1200);
+      check(sum5.indexOf('…') === -1 && sum5.indexOf('[result] mode=soft-failed') !== -1 && sum5.indexOf('[skip] busy-skip') !== -1 &&
+        sum5.length > 1200 && sum5.length <= 1600 && m1200.indexOf('…') !== -1,
+        'R2-3 默认上限 1600：4 行 + 1 条 [skip] 行（总长 ' + sum5.length + '）仍完整保留 [result]（旧上限 1200 会尾截断）', { len5: sum5.length, len1200: m1200.length });
+
+      const eR = makeWatcherEnv('rc46-r2-launcher-4line');
+      eR.writeStatus({ updatedAtMs: eR.clock.t - 210000, filePath: eR.pathA });
+      Object.assign(eR.aeState, {
+        tickAgeMs: 8000, gen: 'g7', instanceId: 'inst-0123456789abcdef-ghijkl',
+        lastTickAt: 1798090000123, lastWatchdogAt: 1798089999000, nowMs: 1798090003123,
+        startedAt: 1798080000000, tickRepeatOk: true, watchdogRepeatOk: false,
+        taskState: 'tick=repeat,wd=off,oneShot=0,wdPending=0,probes=2'
+      });
+      eR.setReviveBehavior(() => false); // soft revive 失败不抛异常：launcher 写 [soft] revOk=0 + [result] mode=soft-failed
+      await reachSuspect(eR);
+      eR.clock.t += 6000;
+      let rR = await eR.poll();
+      const tR = eR.clock.t;
+      check(rR.action === 'attempted' && rR.attempt === 1 && eR.spawnCalls.length === 1, 'R2-3 集成：attempt1（真实 launcher 4 行 soft-failed 形态）', rR);
+      eR.clock.t = tR + 25000;
+      rR = await eR.poll();
+      const ineffR = eR.log().split('\n').filter(l => /\[ineffective\] /.test(l)).pop() || '';
+      const mSum = /launcherSum="([^"]*)"/.exec(ineffR);
+      const sumStr = mSum ? mSum[1] : '';
+      const rawChunk = fs.readFileSync(eR.launcherLogPath, 'utf8');
+      const picked = rawChunk.split(/\r?\n/).map(l => l.replace(/^\d+\s+/, '')).filter(l => /\[(enter|state|soft|result)\]/.test(l));
+      const pickedLens = picked.map(l => l.length);
+      check(rR.action === 'ineffective' && picked.length === 4 && pickedLens[0] >= 300 && pickedLens[3] >= 260 &&
+        picked.every(l => sumStr.indexOf(l.replace(/"/g, "'")) !== -1) &&
+        sumStr.indexOf('[soft] revOk=0') !== -1 && sumStr.indexOf('[result] mode=soft-failed') !== -1 &&
+        sumStr.indexOf('tasks=tick=repeat,wd=off,oneShot=0,wdPending=0,probes=2') !== -1 &&
+        sumStr.indexOf('…') === -1 && sumStr.length > 1000 && sumStr.length <= 1600,
+        'R2-3 集成：[ineffective] launcherSum 完整容纳真实 4 行（[enter]/[state]/[soft]/[result]，总长 ' + sumStr.length + '）不截断（默认上限 1600）', { len: sumStr.length, pickedLens, sum: sumStr.slice(0, 160) });
+    }
+
+    // ===== 5.47 RC46 R2-4/R2-6 findMainWindow preferredHwnd 判别用例 + episode 重置/结束走 clearGateWait =====
+    {
+      const winsPref = [
+        { hwnd: 105, pid: 7, cls: 'AE_CApplication_26.0', title: 'T.aep', visible: true, enabled: true },
+        { hwnd: 100, pid: 7, cls: 'AE_CApplication_26.0', title: '', visible: false, enabled: true }
+      ];
+      const withPref = aeRevive.findMainWindow(winsPref, 7, 100);
+      const noPref = aeRevive.findMainWindow(winsPref, 7, 0);
+      check(withPref && withPref.hwnd === 100 && noPref && noPref.hwnd === 105,
+        'R2-4 findMainWindow preferredHwnd 判别：preferred=100 返回 100（无 preferred 分支时回退逻辑返回 105）；无 preferred 回退旧逻辑返回 105', { withPref: withPref && withPref.hwnd, noPref: noPref && noPref.hwnd });
+
+      // (a) resetEpisode 路径：episode gateBlocked 后标题切到 C → reset 走 clearGateWait(why=episode-reset)，仅 1 条 cleared，gate: key 清除
+      const e = makeWatcherEnv('rc46-r2-ep-reset-gate');
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
+      const s = await reachSuspect(e);
+      check(s.r2.action === 'suspect' && e.watcher.getState().episode && e.watcher.getState().episode.gateBlocked !== true, 'R2-6 重置场景先 suspect', s.r2);
+      e.state.windowsExtra = [{ hwnd: 200, cls: '#32770', title: 'After Effects 错误', owner: true, visible: true, enabled: true }];
+      e.clock.t += 6000;
+      let r = await e.poll();
+      const epBlocked = e.watcher.getState().episode;
+      check(r.action === 'blocked-by-dialog' && epBlocked && epBlocked.gateBlocked === true && !!e.watcher.getState().gateWait, 'R2-6 重置场景：对话框阻塞使 episode gateBlocked/gateWait 置位', r);
+      e.state.windowsExtra = [];
+      e.setTitlePath(e.titleC);
+      e.clock.t += 21000; // tasklist 刷新（20s）后标题 C 生效；probe 缓存过期
+      r = await e.poll();
+      const lgA = e.log();
+      const clearedA = (lgA.match(/\[gate\] cleared /g) || []).length;
+      check(r.action === 'observe' && e.watcher.getState().episode === null &&
+        /\[gate\] cleared pid=32164 episode=1 reason=dialog-32770 waitedMs=21000 skipCount=1 phase=confirm why=episode-reset note=probe-cache-restored/.test(lgA) &&
+        /\[episode\] reset reason=title-changed old=.*V02_凯文\.aep new=.*V03_凯文\.aep/.test(lgA) && clearedA === 1,
+        'R2-6 resetEpisode 路径（标题切 C）：走 clearGateWait(why=episode-reset) 输出 1 条 [gate] cleared 并清 gate: key', { r, clearedA, log: lgA.slice(-320) });
+      e.clock.t += 3500;
+      r = await e.poll();
+      check((e.log().match(/\[gate\] cleared /g) || []).length === 1,
+        'R2-6 resetEpisode 后不再重复输出 [gate] cleared', { cleared: (e.log().match(/\[gate\] cleared /g) || []).length });
+
+      // (b) resolveEpisode 路径：episode gateBlocked 后标题恢复为状态工程 A 并稳定 → resolve 走 clearGateWait(why=episode-resolved)
+      const e2 = makeWatcherEnv('rc46-r2-ep-resolve-gate');
+      e2.writeStatus({ updatedAtMs: e2.clock.t - 210000, filePath: e2.pathA });
+      const s2 = await reachSuspect(e2);
+      check(s2.r2.action === 'suspect' && e2.watcher.getState().episode && e2.watcher.getState().episode.titleAep === e2.titleB, 'R2-6 结束场景先 suspect（标题 B）', s2.r2);
+      e2.state.windowsExtra = [{ hwnd: 200, cls: '#32770', title: 'After Effects 错误', owner: true, visible: true, enabled: true }];
+      e2.clock.t += 6000;
+      let r2 = await e2.poll();
+      const epB2 = e2.watcher.getState().episode;
+      check(r2.action === 'blocked-by-dialog' && epB2 && epB2.gateBlocked === true && !!e2.watcher.getState().gateWait, 'R2-6 结束场景：对话框阻塞使 episode gateBlocked/gateWait 置位', r2);
+      e2.state.windowsExtra = [];
+      e2.setTitlePath(e2.pathA); // 标题恢复为状态工程 A（同工程）
+      e2.clock.t += 21000;
+      r2 = await e2.poll();
+      check(r2.action === 'title-restore-wait' && !!e2.watcher.getState().episode && e2.watcher.getState().episode.gateBlocked === true &&
+        (e2.log().match(/\[gate\] cleared /g) || []).length === 0,
+        'R2-6 结束场景：标题恢复 A 第 1 次采样（未稳定）暂不 resolve、不提前清 gate', { r2, log: e2.log().slice(-200) });
+      e2.clock.t += 21000;
+      r2 = await e2.poll();
+      const lgB = e2.log();
+      const clearedB = (lgB.match(/\[gate\] cleared /g) || []).length;
+      check(r2.action === 'resolved' && r2.reason === 'title-restored' && e2.watcher.getState().episode === null &&
+        e2.watcher.getState().gateWait === null && clearedB === 1 &&
+        /\[gate\] cleared pid=32164 episode=1 reason=dialog-32770 waitedMs=42000 skipCount=1 phase=confirm why=episode-resolved note=probe-cache-restored/.test(lgB) &&
+        /\[resolved\] reason=title-restored pid=32164 attempts=0/.test(lgB),
+        'R2-6 resolveEpisode 路径（标题恢复 A 稳定）：走 clearGateWait(why=episode-resolved) 输出 1 条 [gate] cleared（waitedMs=42000 skipCount=1）', { r2, clearedB, log: lgB.slice(-340) });
+    }
     {
       const intervals = [];
       const cleared = [];
