@@ -1443,6 +1443,599 @@ async function runRegression(ctx) {
     await sleep(320);
   }
 
+  /* ================= RC46 复核补充（P1-1 / P2-1 / P2-2 / P3-1）：main 与高 DPI 分支共用的观测与断言工具 ================= */
+  /* 真实 OS 鼠标点击（PowerShell SetCursorPos + mouse_event），用于窄工作区下点击面板页签左端的真实命中测试。 */
+  function osClickAt(x, y) {
+    try {
+      const ix = Math.round(x), iy = Math.round(y);
+      const ps = '$sig = \'[DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y); [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, UIntPtr dwExtraInfo);\'; ' +
+        'Add-Type -MemberDefinition $sig -Name PstQnMouse -Namespace PstQn | Out-Null; ' +
+        '[PstQn.PstQnMouse]::SetCursorPos(' + ix + ',' + iy + ') | Out-Null; Start-Sleep -Milliseconds 80; ' +
+        '[PstQn.PstQnMouse]::mouse_event(2,0,0,0,[UIntPtr]::Zero); Start-Sleep -Milliseconds 60; ' +
+        '[PstQn.PstQnMouse]::mouse_event(4,0,0,0,[UIntPtr]::Zero); Write-Output "CLICKED"';
+      const out = execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], { encoding: 'utf8', timeout: 20000 }).trim();
+      return { ok: /CLICKED/.test(out), x: ix, y: iy, out: out.slice(0, 120) };
+    } catch (e) { return { ok: false, x, y, error: String(e && e.message || e).slice(0, 200) }; }
+  }
+  /* 球窗口渲染层 rAF 采样（与 main RC46 块内探针同一份代码；dpi 分支复用）。 */
+  function rc46BallProbeCode() {
+    return '(' + (function () {
+      if (window.__rc46ball && window.__rc46ball.uninstall) { try { window.__rc46ball.uninstall(); } catch (e) {} }
+      var T = { active: false, samples: [] };
+      function snap(tag) {
+        var root = document.getElementById('qn-root');
+        var wrap = document.getElementById('qn-ball-wrap');
+        var ball = document.getElementById('qn-ball');
+        var wcs = wrap ? getComputedStyle(wrap) : null;
+        var bcs = ball ? getComputedStyle(ball) : null;
+        var wr = wrap ? wrap.getBoundingClientRect() : null;
+        var br = ball ? ball.getBoundingClientRect() : null;
+        var st = window.__qn.getState();
+        var lay = (st && st.layout) || {};
+        var se = document.scrollingElement || document.documentElement;
+        var s = {
+          tag: tag, t: Math.round(performance.now() * 10) / 10,
+          wrapOpacity: wcs ? wcs.opacity : '', wrapVisibility: wcs ? wcs.visibility : '', wrapDisplay: wcs ? wcs.display : '', wrapAnimation: wcs ? wcs.animationName : '',
+          ballOpacity: bcs ? bcs.opacity : '', ballVisibility: bcs ? bcs.visibility : '', ballAnimation: bcs ? bcs.animationName : '', ballTransform: bcs ? bcs.transform : '',
+          wrapEnter: !!(wrap && wrap.classList.contains('is-enter')),
+          rootClass: root ? String(root.className) : '',
+          rootScrollLeft: root ? root.scrollLeft : -1, rootScrollTop: root ? root.scrollTop : -1,
+          docScrollLeft: se ? se.scrollLeft : -1, docScrollTop: se ? se.scrollTop : -1,
+          wrapLeft: wrap ? wrap.offsetLeft : -1, wrapTop: wrap ? wrap.offsetTop : -1,
+          wrapX: wr ? Math.round(wr.x * 10) / 10 : NaN, wrapY: wr ? Math.round(wr.y * 10) / 10 : NaN,
+          wrapW: wr ? Math.round(wr.width) : NaN, wrapH: wr ? Math.round(wr.height) : NaN,
+          ballX: br ? Math.round(br.x * 10) / 10 : NaN, ballY: br ? Math.round(br.y * 10) / 10 : NaN,
+          ballW: br ? Math.round(br.width) : NaN, ballH: br ? Math.round(br.height) : NaN,
+          innerW: window.innerWidth, innerH: window.innerHeight,
+          panelOpen: !!(st && st.panelOpen), side: lay.side || '', mode: lay.mode || '',
+          layoutBallWindow: lay.ballWindow ? { x: lay.ballWindow.x, y: lay.ballWindow.y, width: lay.ballWindow.width, height: lay.ballWindow.height } : null,
+          layoutBall: lay.ball ? { left: lay.ball.left, top: lay.ball.top, width: lay.ball.width, height: lay.ball.height } : null,
+          stateRev: st && st.rev != null ? st.rev : 0,
+          motion: document.documentElement.getAttribute('data-motion') || '',
+          panelEls: document.querySelectorAll('#qn-panel, .qn-panel, #qn-toast, #qn-note-input, #qn-tab-note').length
+        };
+        if (T.active) T.samples.push(s);
+        return s;
+      }
+      var rafId = 0;
+      T.start = function () {
+        T.samples = []; T.active = true; snap('start');
+        var tick = function () { if (!T.active) return; snap('raf'); rafId = requestAnimationFrame(tick); };
+        rafId = requestAnimationFrame(tick);
+        return true;
+      };
+      T.stop = function () { snap('stop'); T.active = false; if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } return T.samples.slice(); };
+      T.uninstall = function () { if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } T.active = false; return true; };
+      window.__rc46ball = T;
+      return { ok: true, qn: !!(window.__qn && window.__qn.transition) };
+    }).toString() + ')()';
+  }
+  /* 面板窗口渲染层 rAF + __qnSyncApply / __qnEndTransition 钩子采样（dpi 分支复用）。 */
+  function rc46PanelProbeCode() {
+    return '(' + (function () {
+      if (window.__rc46panel && window.__rc46panel.uninstall) { try { window.__rc46panel.uninstall(); } catch (e) {} }
+      var T = { active: false, samples: [] };
+      function snap(tag) {
+        var root = document.getElementById('qn-root');
+        var panel = document.getElementById('qn-panel');
+        var pcs = panel ? getComputedStyle(panel) : null;
+        var pr = panel ? panel.getBoundingClientRect() : null;
+        var st = window.__qn.getState();
+        var lay = (st && st.layout) || {};
+        var se = document.scrollingElement || document.documentElement;
+        var det = null; try { det = window.__qn.detail(); } catch (e) {}
+        var s = {
+          tag: tag, t: Math.round(performance.now() * 10) / 10,
+          switching: !!(root && root.classList.contains('is-switching')),
+          rootClass: root ? String(root.className) : '',
+          panelHidden: panel ? panel.hidden : null,
+          panelEnter: !!(panel && panel.classList.contains('is-enter')),
+          panelOpacity: pcs ? pcs.opacity : '', panelVisibility: pcs ? pcs.visibility : '', panelDisplay: pcs ? pcs.display : '', panelAnimation: pcs ? pcs.animationName : '',
+          panelRect: pr ? { x: Math.round(pr.left), y: Math.round(pr.top), left: Math.round(pr.left), top: Math.round(pr.top), width: Math.round(pr.width), height: Math.round(pr.height) } : null,
+          panelStyle: panel ? { left: panel.style.left, top: panel.style.top, width: panel.style.width, height: panel.style.height } : null,
+          rootScrollLeft: root ? root.scrollLeft : -1, rootScrollTop: root ? root.scrollTop : -1,
+          docScrollLeft: se ? se.scrollLeft : -1, docScrollTop: se ? se.scrollTop : -1,
+          innerW: window.innerWidth, innerH: window.innerHeight,
+          panelOpen: !!(st && st.panelOpen), tab: window.__qn.tab(),
+          detailOpen: !!(det && det.open === true),
+          activeEl: document.activeElement ? (document.activeElement.id || document.activeElement.tagName) : '',
+          motion: document.documentElement.getAttribute('data-motion') || '',
+          stateRev: st && st.rev != null ? st.rev : 0,
+          layoutMode: lay.mode || '', layoutSide: lay.side || '',
+          layoutBallWindow: lay.ballWindow ? { x: lay.ballWindow.x, y: lay.ballWindow.y, width: lay.ballWindow.width, height: lay.ballWindow.height } : null,
+          layoutPanelWindow: lay.panelWindow ? { x: lay.panelWindow.x, y: lay.panelWindow.y, width: lay.panelWindow.width, height: lay.panelWindow.height } : null,
+          layoutPanelVisual: lay.panelVisual ? { x: lay.panelVisual.x, y: lay.panelVisual.y, w: lay.panelVisual.w, h: lay.panelVisual.h } : null,
+          layoutPanel: lay.panel ? { left: lay.panel.left, top: lay.panel.top, width: lay.panel.width, height: lay.panel.height } : null,
+          ballEls: document.querySelectorAll('.qn-ball, .qn-ball-wrap, #qn-ball, #qn-ball-wrap, #qn-ball-dot').length,
+          ballWrap: !!document.getElementById('qn-ball-wrap') || !!document.getElementById('qn-ball')
+        };
+        if (T.active) T.samples.push(s);
+        return s;
+      }
+      var origSync = window.__qnSyncApply, origEnd = window.__qnEndTransition;
+      window.__qnSyncApply = function (c) { snap('before-sync'); var r; try { r = origSync(c); } finally { snap('after-sync'); } return r; };
+      window.__qnEndTransition = function () { snap('before-end'); var r; try { r = origEnd(); } finally { snap('after-end'); } return r; };
+      var onResize = function () { snap('resize'); };
+      window.addEventListener('resize', onResize);
+      var rafId = 0;
+      T.start = function () {
+        T.samples = []; T.active = true; snap('start');
+        var tick = function () { if (!T.active) return; snap('raf'); rafId = requestAnimationFrame(tick); };
+        rafId = requestAnimationFrame(tick);
+        return true;
+      };
+      T.stop = function () { snap('stop'); T.active = false; if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } return T.samples.slice(); };
+      T.uninstall = function () { window.__qnSyncApply = origSync; window.__qnEndTransition = origEnd; window.removeEventListener('resize', onResize); if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } T.active = false; return true; };
+      window.__rc46panel = T;
+      return { ok: true, sync: typeof origSync, end: typeof origEnd };
+    }).toString() + ')()';
+  }
+  function rc46WinAreas() {
+    return screen.getAllDisplays().map(d => { const wa = d.workArea || d.bounds || {}; return { x: wa.x, y: wa.y, width: wa.width, height: wa.height }; });
+  }
+  function rc46PrimaryWorkArea() {
+    const d = screen.getPrimaryDisplay();
+    const wa = d && (d.workArea || d.bounds);
+    return wa ? { x: wa.x, y: wa.y, width: wa.width, height: wa.height } : null;
+  }
+  function rc46LayoutFor(ballPos, open) {
+    return core.computeLayout({ ballPos: ballPos ? { x: ballPos.x, y: ballPos.y } : undefined, mode: open ? 'open' : 'closed', workAreas: rc46WinAreas(), primaryWorkArea: rc46PrimaryWorkArea() });
+  }
+  function rc46RectsIntersect(a, b) {
+    if (!a || !b) return false;
+    const ax = a.x, ay = a.y, aw = a.w != null ? a.w : a.width, ah = a.h != null ? a.h : a.height;
+    const bx = b.x, by = b.y, bw = b.w != null ? b.w : b.width, bh = b.h != null ? b.h : b.height;
+    if (!(aw > 0 && ah > 0 && bw > 0 && bh > 0)) return false;
+    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+  }
+  function rc46UniqArr(arr) {
+    const out = [];
+    for (const v of arr) { const k = JSON.stringify(v); if (out.indexOf(k) < 0) out.push(k); }
+    return out.map(k => JSON.parse(k));
+  }
+  /* 主进程插桩：球窗口与面板窗口的 setBounds/setPosition/setSize 调用 + 球窗口 move 事件（高 DPI / refresh 不变量断言用）。 */
+  function rc46InstallMoveProbe() {
+    const bw = ballWindow();
+    const pw = panelWindow();
+    const probe = { moves: [], moveEvents: [], panelMoves: [], installed: false, orig: {}, porig: {}, onMove: null, bw, pw };
+    try {
+      if (bw && !bw.isDestroyed()) {
+        probe.orig.setBounds = bw.setBounds;
+        probe.orig.setPosition = bw.setPosition;
+        probe.orig.setSize = bw.setSize;
+        bw.setBounds = function (b, a) { probe.moves.push({ fn: 'setBounds', x: b && b.x, y: b && b.y, w: b && b.width, h: b && b.height }); return probe.orig.setBounds.call(bw, b, a); };
+        bw.setPosition = function (x, y, a) { probe.moves.push({ fn: 'setPosition', x: x, y: y }); return probe.orig.setPosition.call(bw, x, y, a); };
+        bw.setSize = function (w, h, a) { probe.moves.push({ fn: 'setSize', w: w, h: h }); return probe.orig.setSize.call(bw, w, h, a); };
+        probe.onMove = function () { try { const b = bw.getBounds(); probe.moveEvents.push({ x: b.x, y: b.y, w: b.width, h: b.height }); } catch (e) {} };
+        bw.on('move', probe.onMove);
+        probe.installed = bw.setBounds !== probe.orig.setBounds && bw.setPosition !== probe.orig.setPosition && bw.setSize !== probe.orig.setSize;
+      }
+    } catch (e) { probe.installed = false; }
+    try {
+      if (pw && !pw.isDestroyed()) {
+        probe.porig.setBounds = pw.setBounds;
+        probe.porig.setPosition = pw.setPosition;
+        probe.porig.setSize = pw.setSize;
+        pw.setBounds = function (b, a) { probe.panelMoves.push({ fn: 'setBounds', x: b && b.x, y: b && b.y, w: b && b.width, h: b && b.height }); return probe.porig.setBounds.call(pw, b, a); };
+        pw.setPosition = function (x, y, a) { probe.panelMoves.push({ fn: 'setPosition', x: x, y: y }); return probe.porig.setPosition.call(pw, x, y, a); };
+        pw.setSize = function (w, h, a) { probe.panelMoves.push({ fn: 'setSize', w: w, h: h }); return probe.porig.setSize.call(pw, w, h, a); };
+      }
+    } catch (e) {}
+    probe.reset = function () { probe.moves.length = 0; probe.moveEvents.length = 0; probe.panelMoves.length = 0; };
+    probe.uninstall = function () {
+      try {
+        if (bw && !bw.isDestroyed() && probe.orig.setBounds) { bw.setBounds = probe.orig.setBounds; bw.setPosition = probe.orig.setPosition; bw.setSize = probe.orig.setSize; }
+        if (bw && probe.onMove) { try { bw.removeListener('move', probe.onMove); } catch (e) {} }
+        if (pw && !pw.isDestroyed() && probe.porig.setBounds) { pw.setBounds = probe.porig.setBounds; pw.setPosition = probe.porig.setPosition; pw.setSize = probe.porig.setSize; }
+      } catch (e) {}
+    };
+    return probe;
+  }
+  async function rc46WaitSettledQuick(label) {
+    await sleep(20);
+    await waitFor(() => { const d = qn.getDebugState(); return !d.switching && !d.pendingBounds; }, (label || '') + '：主进程切换结束', 6000);
+    await waitFor(async () => { const tr = await pjs('window.__qn.transition()'); return !!tr && tr.switching === false; }, (label || '') + '：渲染层切换结束', 4000);
+    await sleep(90);
+  }
+  /* 观测一次操作：主进程 10ms 采样球/面板窗口 bounds + 两窗口 rAF/切换钩子采样 + 球/面板窗口 setBounds/move 插桩。 */
+  async function rc46TraceProbe(probe, triggerFn, label) {
+    const bw = ballWindow(), pw = panelWindow();
+    const pre = { ball: bw.getBounds(), panel: pw.getBounds(), visible: bw.isVisible(), panelVisible: pw.isVisible(), transitionCount: qn.getDebugState().transitionCount };
+    probe.reset();
+    const trPre = await pjs('window.__qn.transition()');
+    const btPre = await bjs('window.__qn.transition()');
+    await bjs('window.__rc46ball.start()');
+    await pjs('window.__rc46panel.start()');
+    const mainSamples = [];
+    const pushSample = () => {
+      try {
+        const bb = bw.getBounds();
+        const pb = pw.getBounds();
+        mainSamples.push({ t: Date.now(), ball: { x: bb.x, y: bb.y, w: bb.width, h: bb.height, visible: bw.isVisible() }, panel: { x: pb.x, y: pb.y, w: pb.width, h: pb.height, visible: pw.isVisible() } });
+      } catch (e) {}
+    };
+    pushSample();
+    const timer = setInterval(pushSample, 10);
+    await sleep(40);
+    pushSample();
+    await triggerFn();
+    await rc46WaitSettledQuick(label);
+    await sleep(70);
+    pushSample();
+    clearInterval(timer);
+    const ballSamples = await bjs('window.__rc46ball.stop()');
+    const panelSamples = await pjs('window.__rc46panel.stop()');
+    const after = { ball: bw.getBounds(), panel: pw.getBounds(), visible: bw.isVisible(), panelVisible: pw.isVisible(), transitionCount: qn.getDebugState().transitionCount };
+    const trPost = await pjs('window.__qn.transition()');
+    const btPost = await bjs('window.__qn.transition()');
+    return { pre, after, ballSamples, panelSamples, mainSamples, moves: probe.moves.slice(), moveEvents: probe.moveEvents.slice(), panelMoves: probe.panelMoves.slice(), dbgAfter: qn.getDebugState(), trPre, trPost, btPre, btPost };
+  }
+  /* 高 DPI / refresh 不变量审计（与 main RC46 rc46Audit 同口径，高 DPI 取整允许 ±tol DIP；不要求球窗口 bounds 与目标严格相等，而要求整段 trace 内球窗口 bounds 不变且 setBounds/move 为 0）。 */
+  function rc46AuditTrace(trace, opt) {
+    const o = opt || {};
+    const tol = o.tol == null ? 2 : o.tol;
+    const bs = trace.ballSamples || [];
+    const ps = trace.panelSamples || [];
+    const ms = trace.mainSamples || [];
+    const dbg = trace.dbgAfter || {};
+    const inOpen = !!o.open;
+    const want = o.want || rc46LayoutFor(dbg.ballPos || trace.pre.ball, inOpen);
+    const anchorX = want.ballWindow.x, anchorY = want.ballWindow.y;
+    const preBall = trace.pre.ball, prePanel = trace.pre.panel;
+    const afterBall = trace.after.ball, afterPanel = trace.after.panel;
+    const expectedTransition = o.expectTransition === true;
+    const ballChanged = ms.filter(s => s.ball.x !== preBall.x || s.ball.y !== preBall.y || s.ball.w !== preBall.width || s.ball.h !== preBall.height || s.ball.visible !== true);
+    const panelChanged = ms.filter(s => s.panel.x !== prePanel.x || s.panel.y !== prePanel.y || s.panel.w !== prePanel.width || s.panel.h !== prePanel.height);
+    const boundsStable = afterBall.x === preBall.x && afterBall.y === preBall.y && afterBall.width === preBall.width && afterBall.height === preBall.height && trace.after.visible === true;
+    const movesOk = trace.moves.length === 0;
+    const moveEventsBad = (trace.moveEvents || []).filter(m => m.x !== preBall.x || m.y !== preBall.y || m.w !== preBall.width || m.h !== preBall.height);
+    const ballBad = bs.filter(s => {
+      const cls = ' ' + s.rootClass + ' ';
+      if (cls.indexOf(' is-open ') >= 0 || cls.indexOf(' is-enter ') >= 0) return true;
+      if (s.wrapEnter !== false) return true;
+      if (s.wrapOpacity !== '1' || s.ballOpacity !== '1') return true;
+      if (s.wrapVisibility !== 'visible' || s.ballVisibility !== 'visible') return true;
+      if (!s.wrapDisplay || s.wrapDisplay === 'none') return true;
+      if (s.wrapAnimation !== 'none' || s.ballAnimation !== 'none') return true;
+      if (s.rootScrollLeft !== 0 || s.rootScrollTop !== 0 || s.docScrollLeft !== 0 || s.docScrollTop !== 0) return true;
+      if (s.wrapLeft !== 0 || s.wrapTop !== 0 || Math.abs(s.wrapX) > 1 || Math.abs(s.wrapY) > 1) return true;
+      if (s.wrapW !== 108 || s.wrapH !== 108 || Math.abs(s.innerW - 108) > tol || Math.abs(s.innerH - 108) > tol) return true;
+      if (Math.abs(s.ballX - 24) > 1 || Math.abs(s.ballY - 24) > 1 || Math.abs(s.ballW - 60) > 1 || Math.abs(s.ballH - 60) > 1) return true;
+      if (s.panelEls !== 0) return true;
+      if (!s.layoutBallWindow || Math.abs(s.layoutBallWindow.x - anchorX) > 1 || Math.abs(s.layoutBallWindow.y - anchorY) > 1 || s.layoutBallWindow.width !== 108 || s.layoutBallWindow.height !== 108) return true;
+      if (!s.layoutBall || s.layoutBall.left !== 0 || s.layoutBall.top !== 0) return true;
+      if (o.reduced && s.motion !== 'reduced') return true;
+      return false;
+    });
+    const panelBallEls = ps.filter(s => s.ballEls !== 0 || s.ballWrap === true);
+    const panelScrolled = ps.filter(s => s.rootScrollLeft !== 0 || s.rootScrollTop !== 0 || s.docScrollLeft !== 0 || s.docScrollTop !== 0);
+    const swSamples = ps.filter(s => s.switching === true);
+    const swPanelBad = swSamples.filter(s => s.panelOpacity !== '0' || s.panelAnimation !== 'none' || (inOpen && s.panelVisibility === 'hidden'));
+    const hookSamples = ps.filter(s => s.tag === 'before-sync' || s.tag === 'after-sync' || s.tag === 'before-end' || s.tag === 'after-end');
+    const pStart = ps[0] || null;
+    const pStop = ps[ps.length - 1] || null;
+    const pAfterEnd = ps.find(s => s.tag === 'after-end') || null;
+    const switchingSeen = swSamples.length > 0;
+    const tcDelta = trace.after.transitionCount - trace.pre.transitionCount;
+    const syncDelta = (trace.trPost.syncApplyCount || 0) - (trace.trPre.syncApplyCount || 0);
+    const endDelta = (trace.trPost.endTransitionCount || 0) - (trace.trPre.endTransitionCount || 0);
+    const transitionOk = expectedTransition
+      ? !!(switchingSeen && tcDelta === 1 && syncDelta === 1 && endDelta === 1 && swPanelBad.length === 0 && hookSamples.length >= 2 &&
+          pAfterEnd && pAfterEnd.switching === false && pAfterEnd.panelHidden === !inOpen && pAfterEnd.panelEnter === (inOpen && !o.reduced))
+      : !!(tcDelta === 0 && syncDelta === 0 && endDelta === 0 && !switchingSeen && hookSamples.length === 0);
+    const panelMovesOk = expectedTransition ? true : trace.panelMoves.length === 0;
+    const panelStable = expectedTransition ? true : panelChanged.length === 0 && afterPanel.x === prePanel.x && afterPanel.y === prePanel.y && afterPanel.width === prePanel.width && afterPanel.height === prePanel.height && afterPanel.visible === prePanel.visible;
+    const endPanelOk = inOpen
+      ? !!(pStop && pStop.panelHidden === false && pStop.panelOpacity === '1' && pStop.panelVisibility !== 'hidden' && pStop.panelDisplay !== 'none' &&
+          pStop.panelRect && pStop.panelRect.left === 38 && pStop.panelRect.top === 24 && pStop.panelRect.width === 360 && pStop.panelRect.height === want.panel.height &&
+          pStop.panelStyle && pStop.panelStyle.left === '38px' && pStop.panelStyle.top === '24px' &&
+          Math.abs(pStop.innerW - want.panelWindow.width) <= tol && Math.abs(pStop.innerH - want.panelWindow.height) <= tol &&
+          pStop.layoutMode === 'open' && pStop.layoutSide === want.side &&
+          pStop.layoutPanelWindow && rectNear(pStop.layoutPanelWindow, want.panelWindow, 1) &&
+          pStop.layoutPanel && pStop.layoutPanel.left === 38 && pStop.layoutPanel.top === 24 && pStop.layoutPanel.width === 360 && pStop.layoutPanel.height === want.panel.height &&
+          pStop.layoutPanelVisual && pStop.layoutPanelVisual.x === want.panelVisual.x && pStop.layoutPanelVisual.y === want.panelVisual.y && pStop.layoutPanelVisual.w === want.panelVisual.w && pStop.layoutPanelVisual.h === want.panelVisual.h &&
+          pStop.layoutBallWindow && rectNear(pStop.layoutBallWindow, want.ballWindow, 1))
+      : !!(pStop && pStop.panelHidden === true && pStop.layoutMode === 'closed' && pStop.layoutPanelWindow === null && pStop.layoutPanelVisual === null &&
+          pStop.layoutBallWindow && rectNear(pStop.layoutBallWindow, want.ballWindow, 1));
+    const wcEnd = winTitleCounts(dbg);
+    const winCountOk = wcEnd.ball === 1 && wcEnd.panel === 1 && wcEnd.strip === (dbg.strip && dbg.strip.exists ? 1 : 0);
+    const pWinEndOk = inOpen
+      ? !!(dbg.panelWindowVisible === true && dbg.panelShownOpen === true && dbg.panelWindowBounds && rectNear(dbg.panelWindowBounds, want.panelWindow, tol) && dbg.mode === 'open' && dbg.panelOpen === true && winCountOk)
+      : !!(dbg.panelWindowVisible === false && dbg.panelShownOpen === false && dbg.mode === 'closed' && dbg.panelOpen === false && winCountOk);
+    const ballNear = Math.abs(preBall.x - anchorX) <= tol && Math.abs(preBall.y - anchorY) <= tol && Math.abs(preBall.width - 108) <= tol && Math.abs(preBall.height - 108) <= tol;
+    const panelNear = inOpen ? !!(dbg.panelWindowBounds && rectNear(dbg.panelWindowBounds, want.panelWindow, tol)) : true;
+    const panelEnterOk = inOpen ? !!(pStop && pStop.panelEnter === true && !o.reduced) : !!(pStop && pStop.panelEnter === false);
+    const refreshOk = expectedTransition ? true : (inOpen ? ps.every(s => s.panelOpacity === '1' && s.panelHidden === false) : true);
+    const tabOk = o.tab === undefined || !!(pStop && pStop.tab === o.tab);
+    const detailOk = (o.detailStart === undefined || !!(pStart && pStart.detailOpen === o.detailStart)) &&
+      (o.detailEnd === undefined || !!(pStop && pStop.detailOpen === o.detailEnd));
+    const ok = bs.length >= 5 && ps.length >= 3 && ballBad.length === 0 && ballChanged.length === 0 && boundsStable && movesOk && moveEventsBad.length === 0 &&
+      panelBallEls.length === 0 && panelScrolled.length === 0 && transitionOk && panelMovesOk && panelStable && endPanelOk && pWinEndOk &&
+      ballNear && panelNear && panelEnterOk && refreshOk && tabOk && detailOk;
+    return {
+      ok,
+      samples: { ball: bs.length, panel: ps.length, main: ms.length },
+      preBall: [preBall.x, preBall.y, preBall.width, preBall.height],
+      afterBall: [afterBall.x, afterBall.y, afterBall.width, afterBall.height],
+      ballSeen: rc46UniqArr(ms.map(s => [s.ball.x, s.ball.y, s.ball.w, s.ball.h])),
+      panelSeen: rc46UniqArr(ms.map(s => [s.panel.x, s.panel.y, s.panel.w, s.panel.h])),
+      ballRect: rc46UniqArr(bs.map(s => [s.ballX, s.ballY, s.ballW, s.ballH])),
+      ballOpacity: rc46UniqArr(bs.map(s => s.ballOpacity + '/' + s.wrapOpacity)),
+      ballVis: rc46UniqArr(bs.map(s => s.ballVisibility + '/' + s.wrapVisibility)),
+      ballAnim: rc46UniqArr(bs.map(s => s.ballAnimation + '/' + s.wrapAnimation)),
+      panelEnter: pStop ? pStop.panelEnter : null,
+      panelHidden: pStop ? pStop.panelHidden : null,
+      panelLocal: pStop && pStop.panelRect ? [pStop.panelRect.left, pStop.panelRect.top, pStop.panelRect.width, pStop.panelRect.height] : null,
+      side: want.side,
+      tcDelta, syncDelta, endDelta, switchingSeen, hookSamples: hookSamples.length,
+      moves: trace.moves.length, moveEvents: trace.moveEvents.length, moveEventsBad: moveEventsBad.length, panelMoves: trace.panelMoves.length,
+      flags: { ballBad: ballBad.length === 0, ballChanged: ballChanged.length === 0, boundsStable, movesOk, moveEventsBad: moveEventsBad.length === 0, panelBallEls: panelBallEls.length === 0, panelScrolled: panelScrolled.length === 0, transitionOk, panelMovesOk, panelStable, endPanelOk, pWinEndOk, ballNear, panelNear, panelEnterOk, refreshOk, tabOk, detailOk, winCountOk },
+      bad: { ball: ballBad.slice(0, 2), ballChanged: ballChanged.slice(0, 2), moves: trace.moves.slice(0, 3), moveEventsBad: moveEventsBad.slice(0, 2), panelMoves: trace.panelMoves.slice(0, 3), swPanel: swPanelBad.slice(0, 2), panelScrolled: panelScrolled.slice(0, 2), panelBallEls: panelBallEls.slice(0, 2), hookSamples: hookSamples.slice(0, 4).map(s => s.tag) },
+      winCount: wcEnd
+    };
+  }
+  /* RC46 复核 P1-1：高 DPI（125%/150%/175%）两窗口不变量套件。
+   * 两个位置组：1) 当前（默认夹取后的非对齐）位置；2) 坐标对齐位置（layout 球/面板窗口坐标换算物理像素均为整数，排除 OS 取整干扰）。
+   * 每组依次：打开面板（过渡）→ 切页签 → 进详情 → 退详情 → 打开态 refresh(true)×4 → 收起面板（过渡）→ 关闭态 refresh(true)×2。
+   * 断言：全程球窗口 setBounds/setPosition/setSize 0 次、无 move 事件、球窗口 bounds 不变、球渲染层 opacity=1/visible/无动画/无 is-open/is-enter/无滚动；
+   * 非过渡阶段 transitionCount 不变、__qnSyncApply/__qnEndTransition 计数不变、无 is-switching、面板 opacity 恒 1（不重放淡入）、面板窗口无 setBounds；面板/球 DOM 隔离；布局与窗口落位（±2 DIP 取整）。 */
+  async function rc46DpiInvariantSuite(tag, scale) {
+    const suite = { tag, scale, groups: [] };
+    details['rc46Dpi_' + tag] = suite;
+    /* 共用 userDataDpi 时（dpi125 → dpi150 → dpi175），套件里「拖到对齐位置再拖回」会持久化 config.quicknoteBallPos：
+     * 125% 下的合法位置（如 1916,474）在 150% / 175% 下会落到副屏（工作区 1706/1462 起），使后续分支的既有断言
+     * （默认主屏左上/left）与落位假设失效。套件开始前记下 config.quicknoteBallPos 原值（或不存在），结束时原样还原。 */
+    const suiteCfgPath = path.join(electron.app.getPath('userData'), 'config.json');
+    let suiteCfgPrev = null;
+    try {
+      const prevCfg = JSON.parse(fs.readFileSync(suiteCfgPath, 'utf8'));
+      suiteCfgPrev = { has: Object.prototype.hasOwnProperty.call(prevCfg, 'quicknoteBallPos'), val: prevCfg.quicknoteBallPos };
+    } catch (e) { suiteCfgPrev = null; }
+    await ensurePanelClosed();
+    await rc46WaitSettledQuick(tag + ' 套件起始');
+    if ((await qjs('window.__qn.tab()')) !== 'note') await switchTabReal('note');
+    /* 高 DPI 分支前面的用例会把激活项目切到超长名称项目 P204；本套件详情用例用 A_MAIN_REL（属项目 P201），
+     * openDetail 只在当前内容项目的工程列表里查找，因此套件开始前切回 P201（结束后恢复原激活项目）。 */
+    const suiteProjList = (await qjs('window.__qn.getState().projects.map(function(p){return {id:p.id,path:p.path};})')) || [];
+    const stBeforeSuite = await qstate();
+    const prevActiveId = stBeforeSuite && stBeforeSuite.active ? stBeforeSuite.active.id : null;
+    const prevActiveProj = suiteProjList.filter(p => p.id === prevActiveId)[0] || null;
+    const projA = suiteProjList.filter(p => p.id === 'P201')[0] || null;
+    if (projA && prevActiveId !== 'P201') {
+      await chooseActive(projA.path);
+      await waitQState(s => s.active && s.active.id === 'P201' && (!s.contentProject || s.contentProject.id === 'P201'), tag + ' 套件：切回激活项目 P201（详情用例依赖当前项目工程列表）', 5000);
+    }
+    const probe = rc46InstallMoveProbe();
+    const ballInst = await bjs(rc46BallProbeCode());
+    const panelInst = await pjs(rc46PanelProbeCode());
+    check(probe.installed === true && ballInst && ballInst.ok === true && panelInst && panelInst.ok === true,
+      tag + ' RC46 复核 P1-1：观测插桩安装（球/面板窗口 setBounds/setPosition/setSize + 球窗口 move 事件；球/面板渲染层 rAF 与 __qnSyncApply/__qnEndTransition 钩子）',
+      JSON.stringify({ installed: probe.installed, ball: ballInst, panel: panelInst }));
+    const dbgStart = qn.getDebugState();
+    const startPos = { x: dbgStart.ballPos.x, y: dbgStart.ballPos.y };
+    function boundsEq(a, b) { return !!(a && b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height); }
+    function layoutAllInt(lay) {
+      if (!lay || !lay.panelWindow) return false;
+      const vals = [lay.ballWindow.x, lay.ballWindow.y, lay.ballWindow.width, lay.ballWindow.height, lay.panelWindow.x, lay.panelWindow.y, lay.panelWindow.width, lay.panelWindow.height];
+      return vals.every(v => Math.abs(v * scale - Math.round(v * scale)) < 1e-6);
+    }
+    function findAlignedPos() {
+      const wa = rc46PrimaryWorkArea();
+      if (!wa) return null;
+      const cx = wa.x + Math.floor((wa.width - 108) / 2);
+      const cy = wa.y + Math.floor((wa.height - 108) / 2);
+      const xs = [], ys = [];
+      for (let x = Math.floor(cx / 4) * 4; x >= wa.x; x -= 4) xs.push(x);
+      for (let x = Math.ceil(cx / 4) * 4; x <= wa.x + wa.width - 108; x += 4) xs.push(x);
+      for (let y = Math.floor(cy / 4) * 4; y >= wa.y; y -= 4) ys.push(y);
+      for (let y = Math.ceil(cy / 4) * 4; y <= wa.y + wa.height - 108; y += 4) ys.push(y);
+      for (const y of ys) {
+        for (const x of xs) {
+          if (x < wa.x || y < wa.y) continue;
+          const lay = rc46LayoutFor({ x, y }, true);
+          if (!lay || !lay.panelWindow) continue;
+          if (lay.side !== 'right' && lay.side !== 'left') continue;
+          if (lay.ballWindow.x !== x || lay.ballWindow.y !== y) continue;
+          if (!layoutAllInt(lay)) continue;
+          const w = lay.workArea, pw = lay.panelWindow;
+          if (pw.x < w.x || pw.y < w.y || pw.x + pw.width > w.x + w.width || pw.y + pw.height > w.y + w.height) continue;
+          return { x, y, layout: lay };
+        }
+      }
+      return null;
+    }
+    async function toggle(open) {
+      const st = await qstate();
+      if (!!(st && st.panelOpen) === !!open) return st;
+      tray.triggerActiveShortcut();
+      return await waitQState(s => !!s.panelOpen === !!open, tag + (open ? ' 快捷打开速记面板' : ' 快捷收起速记面板'), 5000);
+    }
+    async function runGroup(groupName, pos, alignedInfo) {
+      const g = { name: groupName, pos: { x: pos.x, y: pos.y }, alignedInfo: alignedInfo || null, phases: {} };
+      const layOpen = rc46LayoutFor(pos, true);
+      const layClosed = rc46LayoutFor(pos, false);
+      await ensurePanelClosed();
+      await rc46WaitSettledQuick(tag + ' ' + groupName + ' 基准关闭');
+      if ((await qjs('window.__qn.tab()')) !== 'note') await switchTabReal('note');
+      const preBall = ballWindow().getBounds();
+      const prePanel = panelWindow().getBounds();
+      const tcBase = qn.getDebugState().transitionCount;
+      const phase = async (key, title, triggerFn, auditOpt) => {
+        const tr = await rc46TraceProbe(probe, triggerFn, tag + ' ' + groupName + ' ' + title);
+        const a = rc46AuditTrace(tr, auditOpt);
+        g.phases[key] = { ok: a.ok, tcDelta: a.tcDelta, syncDelta: a.syncDelta, endDelta: a.endDelta, switchingSeen: a.switchingSeen, hookSamples: a.hookSamples, moves: a.moves, moveEvents: a.moveEvents, moveEventsBad: a.moveEventsBad, panelMoves: a.panelMoves, flags: a.flags, bad: a.bad, side: a.side, preBall: a.preBall, afterBall: a.afterBall, ballSeen: a.ballSeen, panelSeen: a.panelSeen, ballRect: a.ballRect, ballOpacity: a.ballOpacity, ballVis: a.ballVis, ballAnim: a.ballAnim, panelLocal: a.panelLocal, panelEnter: a.panelEnter, panelHidden: a.panelHidden, samples: a.samples };
+        return { tr, a };
+      };
+      const rOpen = await phase('open', '打开面板', async () => { await toggle(true); }, { open: true, want: layOpen, expectTransition: true });
+      check(rOpen.a.ok === true, tag + ' ' + groupName + '（球窗 ' + pos.x + ',' + pos.y + '，面板 ' + layOpen.side + '）：打开面板过渡正常（transitionCount+1、__qnSyncApply/__qnEndTransition 各 +1、is-switching 期间面板隐藏），球窗口 setBounds/setPosition/setSize 0 次、无 move 事件、bounds 全程不变、球渲染层 opacity=1/visible/无动画/无 is-open/is-enter/无滚动；面板窗口=layout.panelWindow（±2 DIP）、面板局部 (38,24,360,' + layOpen.panel.height + ')、无悬浮球元素',
+        JSON.stringify({ ok: rOpen.a.ok, flags: rOpen.a.flags, bad: rOpen.a.bad, samples: rOpen.a.samples, tcDelta: rOpen.a.tcDelta, syncDelta: rOpen.a.syncDelta, endDelta: rOpen.a.endDelta, preBall: rOpen.a.preBall, afterBall: rOpen.a.afterBall, ballSeen: rOpen.a.ballSeen, panelSeen: rOpen.a.panelSeen, panelMoves: rOpen.a.panelMoves, side: rOpen.a.side }));
+      const rTab = await phase('tab', '切页签', async () => { await switchTabReal('open'); }, { open: true, want: layOpen, expectTransition: false, tab: 'open' });
+      check(rTab.a.ok === true, tag + ' ' + groupName + '：切页签（速记→快捷打开）不触发面板切换过渡（transitionCount/__qnSyncApply/__qnEndTransition 不变、无 is-switching、面板 opacity 恒 1）、球窗口 setBounds/move 0 次且 bounds 不变、面板窗口无 setBounds 且 bounds 不变、面板内无悬浮球元素',
+        JSON.stringify({ ok: rTab.a.ok, flags: rTab.a.flags, bad: rTab.a.bad, tcDelta: rTab.a.tcDelta, syncDelta: rTab.a.syncDelta, endDelta: rTab.a.endDelta, switchingSeen: rTab.a.switchingSeen, moves: rTab.a.moves, panelMoves: rTab.a.panelMoves }));
+      const rDetIn = await phase('detailIn', '进入详情', async () => { await qjs('window.__qn.openDetail(' + JSON.stringify(winRel(A_MAIN_REL)) + ', "note"); true'); await sleep(160); }, { open: true, want: layOpen, expectTransition: false, detailStart: false, detailEnd: true });
+      check(rDetIn.a.ok === true, tag + ' ' + groupName + '：进入详情不触发面板切换过渡、球窗口 setBounds/move 0 次且 bounds 不变、面板窗口无 setBounds 且 bounds 不变、面板内无悬浮球元素',
+        JSON.stringify({ ok: rDetIn.a.ok, flags: rDetIn.a.flags, bad: rDetIn.a.bad, tcDelta: rDetIn.a.tcDelta, syncDelta: rDetIn.a.syncDelta, endDelta: rDetIn.a.endDelta, switchingSeen: rDetIn.a.switchingSeen, moves: rDetIn.a.moves, panelMoves: rDetIn.a.panelMoves }));
+      const rDetOut = await phase('detailOut', '退出详情', async () => { await qjs('document.getElementById("qn-detail-back").click(); true'); await sleep(160); }, { open: true, want: layOpen, expectTransition: false, detailStart: true, detailEnd: false });
+      check(rDetOut.a.ok === true, tag + ' ' + groupName + '：退出详情不触发面板切换过渡、球窗口 setBounds/move 0 次且 bounds 不变、面板窗口无 setBounds 且 bounds 不变、面板内无悬浮球元素',
+        JSON.stringify({ ok: rDetOut.a.ok, flags: rDetOut.a.flags, bad: rDetOut.a.bad, tcDelta: rDetOut.a.tcDelta, syncDelta: rDetOut.a.syncDelta, endDelta: rDetOut.a.endDelta, switchingSeen: rDetOut.a.switchingSeen, moves: rDetOut.a.moves, panelMoves: rDetOut.a.panelMoves }));
+      await switchTabReal('note');
+      const rRefOpen = await phase('refreshOpen', '打开态 refresh(true) x4', async () => { for (let i = 0; i < 4; i++) { qn.refresh(true); await sleep(90); } }, { open: true, want: layOpen, expectTransition: false });
+      check(rRefOpen.a.ok === true, tag + ' ' + groupName + '：面板打开态连续 refresh(true)×4 不触发切换（transitionCount/__qnSyncApply/__qnEndTransition 不变、无 is-switching、不重放 is-enter 淡入、面板 opacity 恒 1）、球窗口 setBounds/setPosition/setSize 0 次且无 move 事件/bounds 不变、面板窗口无 setBounds 且 bounds 不变',
+        JSON.stringify({ ok: rRefOpen.a.ok, flags: rRefOpen.a.flags, bad: rRefOpen.a.bad, tcDelta: rRefOpen.a.tcDelta, syncDelta: rRefOpen.a.syncDelta, endDelta: rRefOpen.a.endDelta, switchingSeen: rRefOpen.a.switchingSeen, hookSamples: rRefOpen.a.hookSamples, moves: rRefOpen.a.moves, panelMoves: rRefOpen.a.panelMoves, ballSeen: rRefOpen.a.ballSeen, panelSeen: rRefOpen.a.panelSeen }));
+      const rClose = await phase('close', '收起面板', async () => { await toggle(false); }, { open: false, want: layClosed, expectTransition: true });
+      check(rClose.a.ok === true, tag + ' ' + groupName + '：收起面板过渡正常（transitionCount+1、__qnSyncApply/__qnEndTransition 各 +1），球窗口 setBounds/setPosition/setSize 0 次、无 move 事件、bounds 全程不变、球渲染层 opacity=1/visible/无动画/无滚动；面板窗口隐藏、DOM 隐藏',
+        JSON.stringify({ ok: rClose.a.ok, flags: rClose.a.flags, bad: rClose.a.bad, samples: rClose.a.samples, tcDelta: rClose.a.tcDelta, syncDelta: rClose.a.syncDelta, endDelta: rClose.a.endDelta, preBall: rClose.a.preBall, afterBall: rClose.a.afterBall, panelMoves: rClose.a.panelMoves }));
+      const rRefClosed = await phase('refreshClosed', '关闭态 refresh(true) x2', async () => { for (let i = 0; i < 2; i++) { qn.refresh(true); await sleep(90); } }, { open: false, want: layClosed, expectTransition: false });
+      check(rRefClosed.a.ok === true, tag + ' ' + groupName + '：面板关闭态连续 refresh(true)×2 不触发切换、球窗口 setBounds/move 0 次且 bounds 不变、面板窗口无 setBounds 且保持隐藏',
+        JSON.stringify({ ok: rRefClosed.a.ok, flags: rRefClosed.a.flags, bad: rRefClosed.a.bad, tcDelta: rRefClosed.a.tcDelta, syncDelta: rRefClosed.a.syncDelta, endDelta: rRefClosed.a.endDelta, switchingSeen: rRefClosed.a.switchingSeen, moves: rRefClosed.a.moves, panelMoves: rRefClosed.a.panelMoves }));
+      const phaseList = Object.keys(g.phases).map(k => g.phases[k]);
+      const gMoves = phaseList.reduce((s, p) => s + p.moves, 0);
+      const gPanelMoves = phaseList.reduce((s, p) => s + p.panelMoves, 0);
+      const gMoveEv = phaseList.reduce((s, p) => s + p.moveEvents, 0);
+      const postBall = ballWindow().getBounds();
+      const postPanel = panelWindow().getBounds();
+      const ballSame = boundsEq(preBall, postBall);
+      const tcEnd = qn.getDebugState().transitionCount;
+      const tabEnd = await qjs('window.__qn.tab()');
+      g.summary = { moves: gMoves, panelMoves: gPanelMoves, moveEvents: gMoveEv, ballSame, preBall: [preBall.x, preBall.y, preBall.width, preBall.height], postBall: [postBall.x, postBall.y, postBall.width, postBall.height], tcBase, tcEnd, panelEnd: postPanel, wantPanel: layOpen.panelWindow, tabEnd };
+      check(gMoves === 0 && gMoveEv === 0 && ballSame && tcEnd === tcBase + 2 && rectNear(postPanel, layOpen.panelWindow, 2) && tabEnd === 'note',
+        tag + ' ' + groupName + ' 整组汇总：7 个阶段共 0 次球窗口 setBounds/setPosition/setSize、0 次 move 事件、球窗口 bounds 全程不变（' + preBall.x + ',' + preBall.y + ' ' + preBall.width + '×' + preBall.height + '）；仅打开/收起两次真实切换（transitionCount ' + tcBase + '→' + tcEnd + '）；面板窗口最终位于 layout.panelWindow（±2 DIP）',
+        JSON.stringify(g.summary));
+      suite.groups.push(g);
+    }
+    try {
+      /* 组 1：当前（默认/夹取后）非对齐位置 */
+      const curDbg = qn.getDebugState();
+      const curPos = { x: curDbg.ballPos.x, y: curDbg.ballPos.y };
+      const curLay = rc46LayoutFor(curPos, true);
+      const curActual = ballWindow().getBounds();
+      const curPanelActual = panelWindow().getBounds();
+      const curAligned = layoutAllInt(curLay) && !!curLay.panelWindow && curLay.ballWindow.x === curActual.x && curLay.ballWindow.y === curActual.y && curLay.panelWindow.x === curPanelActual.x && curLay.panelWindow.y === curPanelActual.y;
+      await runGroup('当前位置', curPos, { aligned: curAligned, actualBall: [curActual.x, curActual.y, curActual.width, curActual.height], layoutBall: curLay.ballWindow, layoutPanelWindow: curLay.panelWindow, side: curLay.side });
+      /* 组 2：坐标对齐位置（layout 坐标 × scale 均为整数） */
+      const aligned = findAlignedPos();
+      check(!!aligned, tag + ' RC46 复核 P1-1：找到坐标对齐位置（layout 球/面板窗口坐标换算物理像素均为整数，' + Math.round(scale * 100) + '%）', JSON.stringify({ aligned: aligned ? { x: aligned.x, y: aligned.y, side: aligned.layout.side, panelWindow: aligned.layout.panelWindow } : null }));
+      if (aligned) {
+        await ensurePanelClosed();
+        await rc46WaitSettledQuick(tag + ' 对齐位置拖动前');
+        const cur2 = qn.getDebugState().ballPos;
+        if (cur2.x !== aligned.x || cur2.y !== aligned.y) await syntheticDrag(aligned.x - cur2.x, aligned.y - cur2.y);
+        await waitFor(() => { const d = qn.getDebugState(); return d.ballPos && d.ballPos.x === aligned.x && d.ballPos.y === aligned.y && d.windowBounds && Math.abs(d.windowBounds.x - aligned.x) <= 2 && Math.abs(d.windowBounds.y - aligned.y) <= 2 && !d.switching && !d.pendingBounds; }, tag + ' 拖到对齐位置 (' + aligned.x + ',' + aligned.y + ')', 5000);
+        await rc46WaitSettledQuick(tag + ' 对齐位置拖动后');
+        probe.reset();
+        const alignedActual = ballWindow().getBounds();
+        await runGroup('对齐位置', { x: aligned.x, y: aligned.y }, { aligned: true, actualBall: [alignedActual.x, alignedActual.y, alignedActual.width, alignedActual.height], layoutBall: aligned.layout.ballWindow, layoutPanelWindow: aligned.layout.panelWindow, side: aligned.layout.side });
+      }
+    } finally {
+      try { probe.uninstall(); } catch (e) {}
+      try { await bjs('window.__rc46ball && window.__rc46ball.uninstall ? window.__rc46ball.uninstall() : false'); } catch (e) {}
+      try { await pjs('window.__rc46panel && window.__rc46panel.uninstall ? window.__rc46panel.uninstall() : false'); } catch (e) {}
+      try { await ensurePanelClosed(); } catch (e) {}
+      try {
+        const curEnd = qn.getDebugState().ballPos;
+        if (curEnd && (curEnd.x !== startPos.x || curEnd.y !== startPos.y)) {
+          await syntheticDrag(startPos.x - curEnd.x, startPos.y - curEnd.y);
+          await waitFor(() => { const d = qn.getDebugState(); return d.ballPos && d.ballPos.x === startPos.x && d.ballPos.y === startPos.y && !d.switching && !d.pendingBounds; }, tag + ' 恢复球起始位置', 5000).catch(() => {});
+          await rc46WaitSettledQuick(tag + ' 恢复位置后');
+        }
+      } catch (e) {}
+      try { if ((await qjs('window.__qn.tab()')) !== 'note') await switchTabReal('note'); } catch (e) {}
+      try {
+        const stEndSuite = await qstate();
+        const endActiveId = stEndSuite && stEndSuite.active ? stEndSuite.active.id : null;
+        if (prevActiveProj && prevActiveProj.path && endActiveId !== prevActiveId) {
+          await chooseActive(prevActiveProj.path);
+          await waitQState(s => s.active && s.active.id === prevActiveId, tag + ' 恢复激活项目 ' + prevActiveId, 5000);
+        }
+      } catch (e) {}
+      try {
+        if (suiteCfgPrev) {
+          const cfgNow = JSON.parse(fs.readFileSync(suiteCfgPath, 'utf8'));
+          let cfgChanged = false;
+          if (suiteCfgPrev.has) {
+            if (JSON.stringify(cfgNow.quicknoteBallPos) !== JSON.stringify(suiteCfgPrev.val)) { cfgNow.quicknoteBallPos = suiteCfgPrev.val; cfgChanged = true; }
+          } else if (Object.prototype.hasOwnProperty.call(cfgNow, 'quicknoteBallPos')) {
+            delete cfgNow.quicknoteBallPos; cfgChanged = true;
+          }
+          if (cfgChanged) fs.writeFileSync(suiteCfgPath, JSON.stringify(cfgNow, null, 2) + '\n', 'utf8');
+          suite.configRestored = { prevHas: suiteCfgPrev.has, changed: cfgChanged };
+        }
+      } catch (e) { suite.configRestoreError = String(e && e.message || e); }
+    }
+  }
+  /* RC46 复核 P2-1：computeLayout 全工作区 × 球位置网格自检（纯布局，无 Electron 窗口）。
+   * 断言：球窗口在所在工作区内；panelWindow/panelVisual 完整位于工作区；panel 局部 (38,24,360,panelH)；panelWindow = panelVisual 外扩阴影留边；
+   * 垂直摆放（窄工作区两侧都放不下）panelVisual 与球窗口严格不相交且在球正上方/正下方；
+   * 水平摆放保持 18px 可视间距，panelVisual 与球窗口仅允许球窗口 24px 透明留边上的 6px 面板内边距重叠（控件区 12px 内边距不与球窗口相交）。 */
+  function rc46LayoutGridAudit() {
+    const areas = [
+      { name: '2560x1400@100', wa: { x: 0, y: 0, width: 2560, height: 1400 } },
+      { name: '2048x1120@125', wa: { x: 0, y: 0, width: 2048, height: 1120 } },
+      { name: '1707x933@150', wa: { x: 0, y: 0, width: 1707, height: 933 } },
+      { name: '1462x800@175', wa: { x: 0, y: 0, width: 1462, height: 800 } },
+      { name: '819x614@125', wa: { x: 0, y: 0, width: 819, height: 614 } },
+      { name: '853x480@150', wa: { x: 0, y: 0, width: 853, height: 480 } },
+      { name: '768x432', wa: { x: 0, y: 0, width: 768, height: 432 } },
+      { name: '800x1280窄竖屏', wa: { x: 0, y: 0, width: 800, height: 1280 } },
+      { name: '600x900', wa: { x: 0, y: 0, width: 600, height: 900 } },
+      { name: '500x700', wa: { x: 0, y: 0, width: 500, height: 700 } },
+      { name: '1024x768', wa: { x: 0, y: 0, width: 1024, height: 768 } },
+      { name: '880x620', wa: { x: 0, y: 0, width: 880, height: 620 } },
+      { name: '879x620', wa: { x: 0, y: 0, width: 879, height: 620 } },
+      { name: '700x500', wa: { x: 0, y: 0, width: 700, height: 500 } },
+      { name: '1920x1040负坐标', wa: { x: -1920, y: -200, width: 1920, height: 1040 } }
+    ];
+    const bad = [];
+    let cases = 0, horizontal = 0, vertical = 0, strictNoOverlap = 0, sliver6 = 0;
+    for (const a of areas) {
+      const wa = a.wa;
+      const maxX = wa.x + wa.width - 108, maxY = wa.y + wa.height - 108;
+      const xsList = [], ysList = [];
+      for (let x = wa.x; x <= maxX; x += 37) xsList.push(x);
+      if (xsList[xsList.length - 1] !== maxX) xsList.push(maxX);
+      for (let y = wa.y; y <= maxY; y += 41) ysList.push(y);
+      if (ysList[ysList.length - 1] !== maxY) ysList.push(maxY);
+      for (const x of xsList) for (const y of ysList) {
+        cases++;
+        const lay = core.computeLayout({ ballPos: { x, y }, mode: 'open', workAreas: [wa], primaryWorkArea: wa });
+        const bw = lay.ballWindow, pv = lay.panelVisual, pw = lay.panelWindow, p = lay.panel, pwa = lay.workArea;
+        const why = [];
+        if (!pv || !pw || !p) { bad.push({ area: a.name, x, y, why: ['missing-panel'] }); continue; }
+        if (bw.x !== lay.ballPos.x || bw.y !== lay.ballPos.y || bw.width !== 108 || bw.height !== 108) why.push('ballWindow-mismatch');
+        if (p.left !== 38 || p.top !== 24 || p.width !== 360 || p.height !== pv.h) why.push('panel-local');
+        if (pw.x !== pv.x - 38 || pw.y !== pv.y - 24 || pw.width !== 436 || pw.height !== pv.h + 76) why.push('panel-window');
+        if (pv.x < pwa.x || pv.y < pwa.y || pv.x + pv.w > pwa.x + pwa.width || pv.y + pv.h > pwa.y + pwa.height) why.push('panelVisual-outside-wa');
+        if (pw.x < pwa.x || pw.y < pwa.y || pw.x + pw.width > pwa.x + pwa.width || pw.y + pw.height > pwa.y + pwa.height) why.push('panelWindow-outside-wa');
+        if (bw.x < pwa.x || bw.y < pwa.y || bw.x + bw.width > pwa.x + pwa.width || bw.y + bw.height > pwa.y + pwa.height) why.push('ballWindow-outside-wa');
+        const ballRect = { x: bw.x, y: bw.y, w: 108, h: 108 };
+        const ballVisual = { x: bw.x + 24, y: bw.y + 24, w: 60, h: 60 };
+        const pvRect = { x: pv.x, y: pv.y, w: pv.w, h: pv.h };
+        const contentRect = { x: pv.x + 12, y: pv.y + 12, w: pv.w - 24, h: pv.h - 24 };
+        if (lay.side === 'top' || lay.side === 'bottom') {
+          vertical++;
+          if (rc46RectsIntersect(pvRect, ballRect)) why.push('vertical-panelVisual-intersects-ballWindow');
+          if (rc46RectsIntersect(contentRect, ballRect)) why.push('vertical-content-intersects-ball');
+          if (rc46RectsIntersect(pvRect, ballVisual)) why.push('vertical-panelVisual-intersects-ballVisual');
+          if (lay.side === 'top' && !(pv.y + pv.h <= bw.y)) why.push('top-not-above');
+          if (lay.side === 'bottom' && !(pv.y >= bw.y + bw.height)) why.push('bottom-not-below');
+        } else if (lay.side === 'right' || lay.side === 'left') {
+          horizontal++;
+          if (rc46RectsIntersect(contentRect, ballRect)) why.push('horizontal-content-intersects-ball');
+          if (rc46RectsIntersect(pvRect, ballRect)) {
+            const ox = Math.min(pv.x + pv.w, bw.x + bw.width) - Math.max(pv.x, bw.x);
+            const oy = Math.min(pv.y + pv.h, bw.y + bw.height) - Math.max(pv.y, bw.y);
+            if (!(ox > 0 && ox <= 6 && oy > 0)) why.push('horizontal-overlap-beyond-6px:' + ox + 'x' + oy);
+            else sliver6++;
+          } else strictNoOverlap++;
+          const gap = lay.side === 'right' ? pv.x - (ballVisual.x + ballVisual.w) : ballVisual.x - (pv.x + pv.w);
+          if (gap !== 18) why.push('gap:' + gap);
+        } else why.push('bad-side:' + lay.side);
+        if (why.length) bad.push({ area: a.name, x, y, side: lay.side, pv, pw, bw, why: why.slice(0, 4) });
+      }
+    }
+    return { cases, horizontal, vertical, strictNoOverlap, sliver6, bad: bad.slice(0, 12), badCount: bad.length };
+  }
+
   try {
     /* ================= 高 DPI 175%（RC45 复核修复） =================
      * 175% 下系统取整使 108×108→109×109、500×696→501×697，innerWidth/innerHeight 与 layout.window 恒不相等；
@@ -1494,6 +2087,11 @@ async function runRegression(ctx) {
         rectNear(closed175b.ballWindowBounds, open175.ballWindowBounds, 1),
         '高 DPI 175% 收起面板：面板窗口隐藏，球窗口保持原位不动（与打开前 bounds 差 ≤1 DIP）、球外层 (0,0) opacity=1 无动画',
         JSON.stringify({ settled: closed175bSettled, win: closed175bWin, info: closed175b }));
+      try {
+        await rc46DpiInvariantSuite('dpi175', expectedScale);
+      } catch (eDpiSuite) {
+        check(false, '高 DPI 175%：RC46 复核不变量套件（打开/切页签/详情/打开态与关闭态 refresh/收起，球窗口零 setBounds、非过渡阶段不重放切换）执行异常', eDpiSuite && (eDpiSuite.stack || eDpiSuite.message || eDpiSuite));
+      }
       return finish();
     }
 
@@ -1715,6 +2313,11 @@ async function runRegression(ctx) {
         const inWa = (r) => !!r && wa.x <= r.x && wa.y <= r.y && r.x + r.width <= wa.x + wa.width && r.y + r.height <= wa.y + wa.height;
         const displayInBounds = inWa(b) && (dbgEndDpi.panelWindowVisible === true ? inWa(pbNow) : true);
         check(displayInBounds, '高 DPI ' + Math.round(expectedScale * 100) + '%：球窗口与面板窗口（显示时）均夹在显示器可见工作区', JSON.stringify({ bounds: b, panelBounds: pbNow, panelVisible: dbgEndDpi.panelWindowVisible, workArea: wa }));
+      }
+      try {
+        await rc46DpiInvariantSuite('dpi' + Math.round(expectedScale * 100), expectedScale);
+      } catch (eDpiSuite) {
+        check(false, '高 DPI ' + Math.round(expectedScale * 100) + '%：RC46 复核不变量套件（打开/切页签/详情/打开态与关闭态 refresh/收起，球窗口零 setBounds、非过渡阶段不重放切换）执行异常', eDpiSuite && (eDpiSuite.stack || eDpiSuite.message || eDpiSuite));
       }
       return finish();
     }
@@ -6999,6 +7602,10 @@ async function runRegression(ctx) {
             let rc46Installed = false;
             let rc46OnMove = null;
             const rc46Orig = {};
+            const rc46Pw = panelWindow();
+            const rc46PanelMoves = [];
+            const rc46Porig = {};
+            let rc46PanelInstalled = false;
             try {
               rc46Orig.setBounds = rc46Bw.setBounds;
               rc46Orig.setPosition = rc46Bw.setPosition;
@@ -7012,115 +7619,21 @@ async function runRegression(ctx) {
               rc46Bw.on('move', rc46OnMove);
               rc46Installed = rc46Bw.setBounds !== rc46Orig.setBounds && rc46Bw.setPosition !== rc46Orig.setPosition && rc46Bw.setSize !== rc46Orig.setSize;
             } catch (e) { rc46Installed = false; }
-
-            const rc46BallInstallCode = '(' + (function () {
-              if (window.__rc46ball && window.__rc46ball.uninstall) { try { window.__rc46ball.uninstall(); } catch (e) {} }
-              var T = { active: false, samples: [] };
-              function snap(tag) {
-                var root = document.getElementById('qn-root');
-                var wrap = document.getElementById('qn-ball-wrap');
-                var ball = document.getElementById('qn-ball');
-                var wcs = wrap ? getComputedStyle(wrap) : null;
-                var bcs = ball ? getComputedStyle(ball) : null;
-                var wr = wrap ? wrap.getBoundingClientRect() : null;
-                var br = ball ? ball.getBoundingClientRect() : null;
-                var st = window.__qn.getState();
-                var lay = (st && st.layout) || {};
-                var se = document.scrollingElement || document.documentElement;
-                var s = {
-                  tag: tag, t: Math.round(performance.now() * 10) / 10,
-                  wrapOpacity: wcs ? wcs.opacity : '', wrapVisibility: wcs ? wcs.visibility : '', wrapDisplay: wcs ? wcs.display : '', wrapAnimation: wcs ? wcs.animationName : '',
-                  ballOpacity: bcs ? bcs.opacity : '', ballVisibility: bcs ? bcs.visibility : '', ballAnimation: bcs ? bcs.animationName : '', ballTransform: bcs ? bcs.transform : '',
-                  wrapEnter: !!(wrap && wrap.classList.contains('is-enter')),
-                  rootClass: root ? String(root.className) : '',
-                  rootScrollLeft: root ? root.scrollLeft : -1, rootScrollTop: root ? root.scrollTop : -1,
-                  docScrollLeft: se ? se.scrollLeft : -1, docScrollTop: se ? se.scrollTop : -1,
-                  wrapLeft: wrap ? wrap.offsetLeft : -1, wrapTop: wrap ? wrap.offsetTop : -1,
-                  wrapX: wr ? Math.round(wr.x * 10) / 10 : NaN, wrapY: wr ? Math.round(wr.y * 10) / 10 : NaN,
-                  wrapW: wr ? Math.round(wr.width) : NaN, wrapH: wr ? Math.round(wr.height) : NaN,
-                  ballX: br ? Math.round(br.x * 10) / 10 : NaN, ballY: br ? Math.round(br.y * 10) / 10 : NaN,
-                  ballW: br ? Math.round(br.width) : NaN, ballH: br ? Math.round(br.height) : NaN,
-                  innerW: window.innerWidth, innerH: window.innerHeight,
-                  panelOpen: !!(st && st.panelOpen), side: lay.side || '', mode: lay.mode || '',
-                  layoutBallWindow: lay.ballWindow ? { x: lay.ballWindow.x, y: lay.ballWindow.y, width: lay.ballWindow.width, height: lay.ballWindow.height } : null,
-                  layoutBall: lay.ball ? { left: lay.ball.left, top: lay.ball.top, width: lay.ball.width, height: lay.ball.height } : null,
-                  stateRev: st && st.rev != null ? st.rev : 0,
-                  motion: document.documentElement.getAttribute('data-motion') || '',
-                  panelEls: document.querySelectorAll('#qn-panel, .qn-panel, #qn-toast, #qn-note-input, #qn-tab-note').length
-                };
-                if (T.active) T.samples.push(s);
-                return s;
+            /* RC46 复核 P1-1：面板窗口 setBounds/setPosition/setSize 也插桩（非过渡阶段不得重设面板窗口 bounds）。 */
+            try {
+              if (rc46Pw && !rc46Pw.isDestroyed()) {
+                rc46Porig.setBounds = rc46Pw.setBounds;
+                rc46Porig.setPosition = rc46Pw.setPosition;
+                rc46Porig.setSize = rc46Pw.setSize;
+                rc46Pw.setBounds = function (b, a) { rc46PanelMoves.push({ fn: 'setBounds', x: b && b.x, y: b && b.y, w: b && b.width, h: b && b.height, t: Date.now() }); return rc46Porig.setBounds.call(rc46Pw, b, a); };
+                rc46Pw.setPosition = function (x, y, a) { rc46PanelMoves.push({ fn: 'setPosition', x: x, y: y, t: Date.now() }); return rc46Porig.setPosition.call(rc46Pw, x, y, a); };
+                rc46Pw.setSize = function (w, h, a) { rc46PanelMoves.push({ fn: 'setSize', w: w, h: h, t: Date.now() }); return rc46Porig.setSize.call(rc46Pw, w, h, a); };
+                rc46PanelInstalled = rc46Pw.setBounds !== rc46Porig.setBounds && rc46Pw.setPosition !== rc46Porig.setPosition && rc46Pw.setSize !== rc46Porig.setSize;
               }
-              var rafId = 0;
-              T.start = function () {
-                T.samples = []; T.active = true; snap('start');
-                var tick = function () { if (!T.active) return; snap('raf'); rafId = requestAnimationFrame(tick); };
-                rafId = requestAnimationFrame(tick);
-                return true;
-              };
-              T.stop = function () { snap('stop'); T.active = false; if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } return T.samples.slice(); };
-              T.uninstall = function () { if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } T.active = false; return true; };
-              window.__rc46ball = T;
-              return { ok: true, qn: !!(window.__qn && window.__qn.transition) };
-            }).toString() + ')()';
+            } catch (e) { rc46PanelInstalled = false; }
 
-            const rc46PanelInstallCode = '(' + (function () {
-              if (window.__rc46panel && window.__rc46panel.uninstall) { try { window.__rc46panel.uninstall(); } catch (e) {} }
-              var T = { active: false, samples: [] };
-              function snap(tag) {
-                var root = document.getElementById('qn-root');
-                var panel = document.getElementById('qn-panel');
-                var pcs = panel ? getComputedStyle(panel) : null;
-                var pr = panel ? panel.getBoundingClientRect() : null;
-                var st = window.__qn.getState();
-                var lay = (st && st.layout) || {};
-                var se = document.scrollingElement || document.documentElement;
-                var det = null; try { det = window.__qn.detail(); } catch (e) {}
-                var s = {
-                  tag: tag, t: Math.round(performance.now() * 10) / 10,
-                  switching: !!(root && root.classList.contains('is-switching')),
-                  rootClass: root ? String(root.className) : '',
-                  panelHidden: panel ? panel.hidden : null,
-                  panelEnter: !!(panel && panel.classList.contains('is-enter')),
-                  panelOpacity: pcs ? pcs.opacity : '', panelVisibility: pcs ? pcs.visibility : '', panelDisplay: pcs ? pcs.display : '', panelAnimation: pcs ? pcs.animationName : '',
-                  panelRect: pr ? { x: Math.round(pr.left), y: Math.round(pr.top), left: Math.round(pr.left), top: Math.round(pr.top), width: Math.round(pr.width), height: Math.round(pr.height) } : null,
-                  panelStyle: panel ? { left: panel.style.left, top: panel.style.top, width: panel.style.width, height: panel.style.height } : null,
-                  rootScrollLeft: root ? root.scrollLeft : -1, rootScrollTop: root ? root.scrollTop : -1,
-                  docScrollLeft: se ? se.scrollLeft : -1, docScrollTop: se ? se.scrollTop : -1,
-                  innerW: window.innerWidth, innerH: window.innerHeight,
-                  panelOpen: !!(st && st.panelOpen), tab: window.__qn.tab(),
-                  detailOpen: !!(det && det.open === true),
-                  activeEl: document.activeElement ? (document.activeElement.id || document.activeElement.tagName) : '',
-                  motion: document.documentElement.getAttribute('data-motion') || '',
-                  stateRev: st && st.rev != null ? st.rev : 0,
-                  layoutMode: lay.mode || '', layoutSide: lay.side || '',
-                  layoutBallWindow: lay.ballWindow ? { x: lay.ballWindow.x, y: lay.ballWindow.y, width: lay.ballWindow.width, height: lay.ballWindow.height } : null,
-                  layoutPanelWindow: lay.panelWindow ? { x: lay.panelWindow.x, y: lay.panelWindow.y, width: lay.panelWindow.width, height: lay.panelWindow.height } : null,
-                  layoutPanelVisual: lay.panelVisual ? { x: lay.panelVisual.x, y: lay.panelVisual.y, w: lay.panelVisual.w, h: lay.panelVisual.h } : null,
-                  layoutPanel: lay.panel ? { left: lay.panel.left, top: lay.panel.top, width: lay.panel.width, height: lay.panel.height } : null,
-                  ballEls: document.querySelectorAll('.qn-ball, .qn-ball-wrap, #qn-ball, #qn-ball-wrap, #qn-ball-dot').length,
-                  ballWrap: !!document.getElementById('qn-ball-wrap') || !!document.getElementById('qn-ball')
-                };
-                if (T.active) T.samples.push(s);
-                return s;
-              }
-              var origSync = window.__qnSyncApply, origEnd = window.__qnEndTransition;
-              window.__qnSyncApply = function (c) { snap('before-sync'); var r; try { r = origSync(c); } finally { snap('after-sync'); } return r; };
-              window.__qnEndTransition = function () { snap('before-end'); var r; try { r = origEnd(); } finally { snap('after-end'); } return r; };
-              var onResize = function () { snap('resize'); };
-              window.addEventListener('resize', onResize);
-              var rafId = 0;
-              T.start = function () {
-                T.samples = []; T.active = true; snap('start');
-                var tick = function () { if (!T.active) return; snap('raf'); rafId = requestAnimationFrame(tick); };
-                rafId = requestAnimationFrame(tick);
-                return true;
-              };
-              T.stop = function () { snap('stop'); T.active = false; if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } return T.samples.slice(); };
-              T.uninstall = function () { window.__qnSyncApply = origSync; window.__qnEndTransition = origEnd; window.removeEventListener('resize', onResize); if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } T.active = false; return true; };
-              window.__rc46panel = T;
-              return { ok: true, sync: typeof origSync, end: typeof origEnd };
-            }).toString() + ')()';
+            const rc46BallInstallCode = rc46BallProbeCode();
+            const rc46PanelInstallCode = rc46PanelProbeCode();
 
             function rc46WorkAreas() {
               return screen.getAllDisplays().map(d => { const wa = d.workArea || d.bounds || {}; return { x: wa.x, y: wa.y, width: wa.width, height: wa.height }; });
@@ -7147,9 +7660,10 @@ async function runRegression(ctx) {
             }
             async function rc46Trace(triggerFn, label) {
               const bw = ballWindow(), pw = panelWindow();
-              const pre = { ball: bw.getBounds(), visible: bw.isVisible() };
+              const pre = { ball: bw.getBounds(), visible: bw.isVisible(), panel: pw.getBounds(), panelVisible: pw.isVisible() };
               rc46Moves.length = 0;
               rc46MoveEvents = [];
+              rc46PanelMoves.length = 0;
               await bjs('window.__rc46ball.start()');
               await pjs('window.__rc46panel.start()');
               const mainSamples = [];
@@ -7171,8 +7685,8 @@ async function runRegression(ctx) {
               clearInterval(timer);
               const ballSamples = await bjs('window.__rc46ball.stop()');
               const panelSamples = await pjs('window.__rc46panel.stop()');
-              const after = { ball: bw.getBounds(), visible: bw.isVisible() };
-              return { pre, after, ballSamples, panelSamples, mainSamples, moves: rc46Moves.slice(), moveEvents: rc46MoveEvents.slice(), dbgAfter: qn.getDebugState() };
+              const after = { ball: bw.getBounds(), visible: bw.isVisible(), panel: pw.getBounds(), panelVisible: pw.isVisible() };
+              return { pre, after, ballSamples, panelSamples, mainSamples, moves: rc46Moves.slice(), moveEvents: rc46MoveEvents.slice(), panelMoves: rc46PanelMoves.slice(), dbgAfter: qn.getDebugState() };
             }
             function rc46Audit(trace, opt) {
               const o = opt || {};
@@ -7254,9 +7768,12 @@ async function runRegression(ctx) {
               const tabOk = o.tab === undefined || !!(pStop && pStop.tab === o.tab);
               const movesOk = trace.moves.length === 0;
               const moveEventsBad = (trace.moveEvents || []).filter(m => Math.abs(m.x - anchorX) > 1 || Math.abs(m.y - anchorY) > 1 || Math.abs(m.w - 108) > 1 || Math.abs(m.h - 108) > 1);
+              /* RC46 复核 P1-1：非过渡阶段面板窗口也不得 setBounds，且 bounds 全程不变（过渡阶段允许 setBounds 把面板窗口落到 layout.panelWindow） */
+              const panelMovesOk = o.noTransition ? (trace.panelMoves || []).length === 0 : true;
+              const panelStableOk = o.noTransition ? !!(trace.pre.panel && trace.after.panel && ms.every(s => s.panel.x === trace.pre.panel.x && s.panel.y === trace.pre.panel.y && s.panel.w === trace.pre.panel.width && s.panel.h === trace.pre.panel.height) && trace.after.panel.x === trace.pre.panel.x && trace.after.panel.y === trace.pre.panel.y && trace.after.panel.width === trace.pre.panel.width && trace.after.panel.height === trace.pre.panel.height) : true;
               const ok = bs.length >= 6 && ps.length >= 4 && rafB >= 1 && ballBad.length === 0 && ballWinBad.length === 0 && boundsOk && ballPosOk &&
                 movesOk && moveEventsBad.length === 0 && panelBallEls.length === 0 && panelScrolled.length === 0 && panelMotionBad.length === 0 &&
-                switchingOk && afterEndOk && endOk && endPanelOk && pWinEndOk && gapOk && panelInWa && sideOk && focusOk && detailOk && tabOk;
+                switchingOk && afterEndOk && endOk && endPanelOk && pWinEndOk && gapOk && panelInWa && sideOk && focusOk && detailOk && tabOk && panelMovesOk && panelStableOk;
               return {
                 ok,
                 samples: { ball: bs.length, panel: ps.length, main: ms.length, rafBall: rafB, rafPanel: rafP },
@@ -7280,8 +7797,9 @@ async function runRegression(ctx) {
                 side: want.side,
                 switchingSeen,
                 moves: trace.moves.length,
+                panelMoves: (trace.panelMoves || []).length,
                 moveEventsBad: moveEventsBad.length,
-                flags: { boundsOk, ballPosOk, movesOk, afterEndOk, switchingOk, endOk, endPanelOk, pWinEndOk, gapOk, panelInWa, sideOk, focusOk, detailOk, tabOk, panelMotionOk: panelMotionBad.length === 0 },
+                flags: { boundsOk, ballPosOk, movesOk, afterEndOk, switchingOk, endOk, endPanelOk, pWinEndOk, gapOk, panelInWa, sideOk, focusOk, detailOk, tabOk, panelMovesOk, panelStableOk, panelMotionOk: panelMotionBad.length === 0 },
                 bad: {
                   ball: ballBad.slice(0, 3).map(s => ({ tag: s.tag, wrapOp: s.wrapOpacity, ballOp: s.ballOpacity, wrapVis: s.wrapVisibility, ballVis: s.ballVisibility, disp: s.wrapDisplay, anim: s.wrapAnimation, ballAnim: s.ballAnimation, wrapEnter: s.wrapEnter, rootClass: s.rootClass, scroll: [s.rootScrollLeft, s.rootScrollTop], wrap: [s.wrapLeft, s.wrapTop, s.wrapW, s.wrapH], ball: [s.ballX, s.ballY, s.ballW, s.ballH], inner: [s.innerW, s.innerH], panelEls: s.panelEls, layBallWin: s.layoutBallWindow })),
                   ballWin: ballWinBad.slice(0, 3),
@@ -7293,6 +7811,17 @@ async function runRegression(ctx) {
                   moveEventsBad: moveEventsBad.slice(0, 2)
                 }
               };
+            }
+            /* RC46 复核 P2-2 / P3-2：在球窗口渲染层派发合成 PointerEvent（走真实 pointerdown/move/up/cancel 监听：4px 阈值、pointer capture、suppressClick、坐标校验）。
+             * opts.noCoords=true 时不带 screenX/screenY（默认 0，模拟 Chromium 触摸取消 / 合成取消事件的占位坐标）。 */
+            async function rc46Pointer(type, sx, sy, opts) {
+              const o = opts || {};
+              const rect = await qjs('window.__qn.ballRect()');
+              const cx = rect.x + rect.width / 2, cy = rect.y + rect.height / 2;
+              const buttons = (type === 'pointerup' || type === 'pointercancel') ? 0 : 1;
+              const ev = { bubbles: true, cancelable: true, pointerId: 77, pointerType: 'mouse', isPrimary: true, button: 0, buttons: buttons, clientX: cx, clientY: cy };
+              if (!o.noCoords) { ev.screenX = sx; ev.screenY = sy; }
+              return await qjs('(function(){ var b=document.getElementById("qn-ball"); b.dispatchEvent(new PointerEvent(' + JSON.stringify(type) + ',' + JSON.stringify(ev) + ')); return true; })()');
             }
 
             try {
@@ -7361,6 +7890,40 @@ async function runRegression(ctx) {
               }
               details.rc46Matrix = rc46MatrixEvidence;
 
+              /* ---- RC46 复核 P1-1（main 100% 分支）：面板打开态 / 关闭态 refresh(true) 连续多次不触发切换动画、不移动球窗口 ----
+               * 旧实现每次 commit 都 setBounds 球窗口；面板打开时 refresh(true) 以 getBounds() 严格相等判 panelDiffer，恒判 true →
+               * 重放 is-switching（opacity 0）+ is-enter 0.18s 淡入（保存等触发 refresh 时整面板闪一下）。 */
+              {
+                await ensurePanelOpen();
+                await waitTransition('RC46 refresh 用例前打开面板');
+                if ((await qjs('window.__qn.tab()')) !== 'note') await switchTabReal('note');
+                const refPos = Object.assign({}, qn.getDebugState().ballPos);
+                const refWantOpen = rc46WantLayout(refPos, true);
+                const refWantClosed = rc46WantLayout(refPos, false);
+                const refPre = qn.getDebugState();
+                const refOpenPreTr = await pjs('window.__qn.transition()');
+                const tRefOpen = await rc46Trace(async () => { for (let i = 0; i < 4; i++) { qn.refresh(true); await sleep(90); } }, 'RC46 打开态 refresh(true) x4');
+                const aRefOpen = rc46Audit(tRefOpen, { open: true, want: refWantOpen, side: refWantOpen.side, noTransition: true, phase: 'refresh-open' });
+                const refOpenPanelTr = await pjs('window.__qn.transition()');
+                const refOpenBallTr = await bjs('window.__qn.transition()');
+                check(aRefOpen.ok && tRefOpen.dbgAfter.transitionCount === refPre.transitionCount && tRefOpen.moves.length === 0 && tRefOpen.panelMoves.length === 0 &&
+                  refOpenPanelTr.switching === false && refOpenPanelTr.syncApplyCount === refOpenPreTr.syncApplyCount && refOpenPanelTr.endTransitionCount === refOpenPreTr.endTransitionCount &&
+                  refOpenPanelTr.panelHidden === false && refOpenPanelTr.panelOpacity === '1' && refOpenPanelTr.panelEnter === true && refOpenPanelTr.rootClass.indexOf('is-switching') < 0 &&
+                  refOpenBallTr.ballOpacity === '1' && refOpenBallTr.ballVisibility === 'visible' && refOpenBallTr.ballAnimation === 'none' &&
+                  boundsEq(tRefOpen.after.ball, refPre.windowBounds) && rectNear(tRefOpen.dbgAfter.panelWindowBounds, refWantOpen.panelWindow, 2),
+                  'RC46 复核 P1-1（100%）：面板打开态连续 refresh(true)×4 不触发面板切换（transitionCount 不变、__qnSyncApply/__qnEndTransition 计数不变、无 is-switching、不重放 is-enter 淡入、面板 opacity 恒 1），球窗口 setBounds/setPosition/setSize 0 次且无 move 事件、bounds 不变，面板窗口无 setBounds 且 bounds 不变',
+                  JSON.stringify({ ok: aRefOpen.ok, flags: aRefOpen.flags, bad: aRefOpen.bad, tc: [refPre.transitionCount, tRefOpen.dbgAfter.transitionCount], sync: [refOpenPreTr.syncApplyCount, refOpenPanelTr.syncApplyCount], end: [refOpenPreTr.endTransitionCount, refOpenPanelTr.endTransitionCount], moves: tRefOpen.moves.length, panelMoves: tRefOpen.panelMoves.length, ball: [refPre.windowBounds, tRefOpen.after.ball], panelTr: { switching: refOpenPanelTr.switching, hidden: refOpenPanelTr.panelHidden, op: refOpenPanelTr.panelOpacity, enter: refOpenPanelTr.panelEnter, rootClass: refOpenPanelTr.rootClass } }));
+                await rc46TogglePanel(false);
+                await waitTransition('RC46 refresh 用例后收起面板');
+                const refPreClosed = qn.getDebugState();
+                const tRefClosed = await rc46Trace(async () => { for (let i = 0; i < 3; i++) { qn.refresh(true); await sleep(90); } }, 'RC46 关闭态 refresh(true) x3');
+                const aRefClosed = rc46Audit(tRefClosed, { open: false, want: refWantClosed, side: refWantClosed.side, noTransition: true, phase: 'refresh-closed' });
+                check(aRefClosed.ok && tRefClosed.dbgAfter.transitionCount === refPreClosed.transitionCount && tRefClosed.moves.length === 0 && tRefClosed.panelMoves.length === 0 &&
+                  tRefClosed.dbgAfter.panelWindowVisible === false && tRefClosed.dbgAfter.mode === 'closed' && boundsEq(tRefClosed.after.ball, refPreClosed.windowBounds),
+                  'RC46 复核 P1-1（100%）：面板关闭态连续 refresh(true)×3 不触发切换（transitionCount 不变），球窗口 setBounds/setPosition/setSize 0 次且无 move 事件、bounds 不变，面板窗口保持隐藏且无 setBounds',
+                  JSON.stringify({ ok: aRefClosed.ok, flags: aRefClosed.flags, bad: aRefClosed.bad, tc: [refPreClosed.transitionCount, tRefClosed.dbgAfter.transitionCount], moves: tRefClosed.moves.length, panelMoves: tRefClosed.panelMoves.length, ball: [refPreClosed.windowBounds, tRefClosed.after.ball], panelVisible: tRefClosed.dbgAfter.panelWindowVisible }));
+              }
+
               /* ---- RC46 面板打开时拖动：球窗口=拖动目标，面板窗口/面板可视区实时跟随，状态保留；收起后拖动持久化 + 工作区夹取 ---- */
               await ensurePanelOpen();
               await waitTransition('RC46 拖拽前打开面板');
@@ -7378,9 +7941,9 @@ async function runRegression(ctx) {
                 wantMidDrag.panelWindow.x === wantMidDrag.ballWindow.x + 64 && wantEndDrag.panelWindow.x === wantEndDrag.ballWindow.x + 64,
                 'RC46 拖拽用例前置：目标位置在工作区内且面板保持右侧展开（不触发夹取/换边，面板窗口相对球窗口恒为 +64px）',
                 JSON.stringify({ start: dragStartPos, mid: { ball: wantMidDrag.ballWindow, panel: wantMidDrag.panelWindow, side: wantMidDrag.side }, end: { ball: wantEndDrag.ballWindow, panel: wantEndDrag.panelWindow, side: wantEndDrag.side } }));
-              await bjs('window.qnApi.dragStart({ screenX: ' + sxD + ', screenY: ' + syD + ' }); true');
+              await rc46Pointer('pointerdown', sxD, syD);
               await sleep(100);
-              await bjs('window.qnApi.dragMove({ screenX: ' + (sxD + halfDx) + ', screenY: ' + (syD + halfDy) + ' }); true');
+              await rc46Pointer('pointermove', sxD + halfDx, syD + halfDy);
               await sleep(160);
               const midDragDbg = qn.getDebugState();
               const midDragPanel = await pjs('(function(){ var p=document.getElementById("qn-panel"); var r=p.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height), tab: window.__qn.tab(), value: document.getElementById("qn-note-input").value, panelHidden: p.hidden }; })()');
@@ -7393,14 +7956,14 @@ async function runRegression(ctx) {
                 midDragDbg.transitionCount === dragStartDbg.transitionCount,
                 'RC46 面板打开时拖动（进行中）：球窗口实时跟随指针到 (' + wantMidDrag.ballWindow.x + ',' + wantMidDrag.ballWindow.y + ')，面板窗口同步跟随到对应 layout.panelWindow（与球窗口相对位移恒 +64px、面板局部仍 38,24,360，面板不隐藏、草稿/页签状态保留），不触发面板切换过渡（transitionCount 不变）',
                 JSON.stringify({ mid: { ballWin: midDragDbg.windowBounds, panelWin: midDragDbg.panelWindowBounds, wantBallWin: wantMidDrag.ballWindow, wantPanelWin: wantMidDrag.panelWindow, ballPos: midDragDbg.ballPos }, dom: midDragPanel, trans: [dragStartDbg.transitionCount, midDragDbg.transitionCount] }));
-              await bjs('window.qnApi.dragMove({ screenX: ' + (sxD + fullDx) + ', screenY: ' + (syD + fullDy) + ' }); true');
+              await rc46Pointer('pointermove', sxD + fullDx, syD + fullDy);
               await sleep(160);
               const midDrag2 = qn.getDebugState();
               check(midDrag2.windowBounds.x === wantEndDrag.ballWindow.x && midDrag2.windowBounds.y === wantEndDrag.ballWindow.y &&
                 midDrag2.panelWindowVisible === true && rectNear(midDrag2.panelWindowBounds, wantEndDrag.panelWindow, 1) && midDrag2.ballPos.x === dragStartPos.x && midDrag2.ballPos.y === dragStartPos.y,
                 'RC46 面板打开时拖动（继续到终点）：球窗口到 (' + wantEndDrag.ballWindow.x + ',' + wantEndDrag.ballWindow.y + ')，面板窗口跟随到 layout.panelWindow (' + wantEndDrag.panelWindow.x + ',' + wantEndDrag.panelWindow.y + ')，ballPos 尚未落盘',
                 JSON.stringify({ ballWin: midDrag2.windowBounds, panelWin: midDrag2.panelWindowBounds, want: wantEndDrag.panelWindow }));
-              await bjs('window.qnApi.dragEnd({ screenX: ' + (sxD + fullDx) + ', screenY: ' + (syD + fullDy) + ' }); true');
+              await rc46Pointer('pointerup', sxD + fullDx, syD + fullDy);
               await waitTransition('RC46 面板打开时拖动结束');
               await sleep(160);
               const dragEndDbg = qn.getDebugState();
@@ -7415,6 +7978,45 @@ async function runRegression(ctx) {
                 dragEndDbg.transitionCount === dragStartDbg.transitionCount,
                 'RC46 面板打开时拖动结束：球窗口位置=拖动目标 (' + wantEndDrag.ballWindow.x + ',' + wantEndDrag.ballWindow.y + ')、ballPos 与 config.quicknoteBallPos 持久化为 (' + wantEndDrag.ballPos.x + ',' + wantEndDrag.ballPos.y + ')、面板窗口跟随到 layout.panelWindow、面板保持展开且草稿/页签状态保留、未触发面板切换过渡（不闪一下）',
                 JSON.stringify({ ballPos: dragEndDbg.ballPos, ballWin: dragEndDbg.windowBounds, panelWin: dragEndDbg.panelWindowBounds, want: { ballWin: wantEndDrag.ballWindow, panelWin: wantEndDrag.panelWindow, ballPos: wantEndDrag.ballPos }, saved: cfgDragOpen.quicknoteBallPos, dom: dragEndDom, trans: [dragStartDbg.transitionCount, dragEndDbg.transitionCount] }));
+              /* ---- RC46 复核 P1-1：面板打开时 1 DIP 级小步拖动（+20→+21 DIP）不被吞：球窗口与面板窗口都跟随 +1 DIP、松手持久化、不触发切换过渡 ---- */
+              {
+                const dipStartDbg = qn.getDebugState();
+                const dipSx = dipStartDbg.windowBounds.x + 54, dipSy = dipStartDbg.windowBounds.y + 54;
+                const dipWant1 = rc46WantLayout({ x: dipStartDbg.ballPos.x + 20, y: dipStartDbg.ballPos.y }, true);
+                const dipWant2 = rc46WantLayout({ x: dipStartDbg.ballPos.x + 21, y: dipStartDbg.ballPos.y }, true);
+                await rc46Pointer('pointerdown', dipSx, dipSy);
+                await sleep(70);
+                await rc46Pointer('pointermove', dipSx + 20, dipSy);
+                await sleep(150);
+                const dipMid1 = qn.getDebugState();
+                await rc46Pointer('pointermove', dipSx + 21, dipSy);
+                await sleep(150);
+                const dipMid2 = qn.getDebugState();
+                check(dipStartDbg.panelOpen === true && dipStartDbg.windowBounds.x === dipWant1.ballWindow.x - 20 && dipStartDbg.windowBounds.y === dipWant1.ballWindow.y &&
+                  dipWant2.ballWindow.x === dipWant1.ballWindow.x + 1 && dipWant2.panelWindow.x === dipWant1.panelWindow.x + 1 &&
+                  dipMid1.windowBounds.x === dipWant1.ballWindow.x && dipMid1.panelWindowBounds && rectNear(dipMid1.panelWindowBounds, dipWant1.panelWindow, 1) &&
+                  dipMid2.windowBounds.x === dipWant2.ballWindow.x && dipMid2.windowBounds.y === dipWant2.ballWindow.y && dipMid2.windowBounds.width === 108 && dipMid2.windowBounds.height === 108 &&
+                  dipMid2.panelWindowBounds && rectNear(dipMid2.panelWindowBounds, dipWant2.panelWindow, 1) &&
+                  dipMid1.ballPos.x === dipStartDbg.ballPos.x && dipMid2.ballPos.x === dipStartDbg.ballPos.x &&
+                  dipMid1.transitionCount === dipStartDbg.transitionCount && dipMid2.transitionCount === dipStartDbg.transitionCount,
+                  'RC46 复核 P1-1：面板打开时 1 DIP 级小步拖动（+20 → +21 DIP）不被吞：球窗口先到 +20 再到 +21（108×108），面板窗口同步跟随到对应 layout.panelWindow（相对位移恒 +64px），ballPos 尚未落盘、不触发切换过渡',
+                  JSON.stringify({ start: { ballPos: dipStartDbg.ballPos, ballWin: dipStartDbg.windowBounds, panelWin: dipStartDbg.panelWindowBounds }, want1: { ball: dipWant1.ballWindow, panel: dipWant1.panelWindow }, want2: { ball: dipWant2.ballWindow, panel: dipWant2.panelWindow }, mid1: { ballWin: dipMid1.windowBounds, panelWin: dipMid1.panelWindowBounds }, mid2: { ballWin: dipMid2.windowBounds, panelWin: dipMid2.panelWindowBounds } }));
+                await rc46Pointer('pointerup', dipSx + 21, dipSy);
+                await waitTransition('RC46 面板打开时 1 DIP 拖动结束');
+                await sleep(160);
+                const dipEndDbg = qn.getDebugState();
+                const dipEndCfg = ctx.readConfig();
+                const dipEndPanel = await pjs('(function(){ var p=document.getElementById("qn-panel"); return { panelHidden: p.hidden, tab: window.__qn.tab(), value: document.getElementById("qn-note-input").value }; })()');
+                check(dipEndDbg.panelOpen === true && dipEndDbg.mode === 'open' && dipEndDbg.panelWindowVisible === true &&
+                  dipEndDbg.ballPos.x === dipWant2.ballPos.x && dipEndDbg.ballPos.y === dipWant2.ballPos.y &&
+                  dipEndDbg.windowBounds.x === dipWant2.ballWindow.x && dipEndDbg.windowBounds.y === dipWant2.ballWindow.y && dipEndDbg.windowBounds.width === 108 && dipEndDbg.windowBounds.height === 108 &&
+                  dipEndDbg.panelWindowBounds && rectNear(dipEndDbg.panelWindowBounds, dipWant2.panelWindow, 1) &&
+                  dipEndCfg.quicknoteBallPos && dipEndCfg.quicknoteBallPos.x === dipWant2.ballPos.x && dipEndCfg.quicknoteBallPos.y === dipWant2.ballPos.y &&
+                  dipEndPanel.panelHidden === false && dipEndPanel.tab === 'note' && dipEndPanel.value === 'RC46 拖拽状态保留文本' &&
+                  dipEndDbg.transitionCount === dipStartDbg.transitionCount,
+                  'RC46 复核 P1-1：面板打开时 1 DIP 小步拖动结束（+21 DIP）：球窗口/ballPos/config.quicknoteBallPos 精确到 (' + dipWant2.ballPos.x + ',' + dipWant2.ballPos.y + ')（1 DIP 变化不被吞），面板窗口跟随到 layout.panelWindow、面板保持展开且草稿/页签保留、未触发切换过渡',
+                  JSON.stringify({ ballPos: dipEndDbg.ballPos, ballWin: dipEndDbg.windowBounds, panelWin: dipEndDbg.panelWindowBounds, want: { ballPos: dipWant2.ballPos, ballWin: dipWant2.ballWindow, panelWin: dipWant2.panelWindow }, saved: dipEndCfg.quicknoteBallPos, dom: dipEndPanel, trans: [dipStartDbg.transitionCount, dipEndDbg.transitionCount] }));
+              }
               await setTextarea('');
               await ensurePanelClosed();
               await waitTransition('RC46 收起后拖拽前');
@@ -7457,6 +8059,66 @@ async function runRegression(ctx) {
                 JSON.stringify({ ballWin: clampOpenDbg.windowBounds, panelWin: clampOpenDbg.panelWindowBounds, want: wantClampOpen.panelWindow, wa: waClampOpen }));
               await ensurePanelClosed();
               await waitTransition('RC46 夹取验证后收起');
+
+              /* ---- RC46 复核 P2-2：pointercancel / 带 (0,0) 占位坐标的 pointerup / 主进程 dragEnd({0,0}) 不把球甩到工作区原点 (0,0) ----
+               * 球先移到 (1200,600)，渲染层派发 pointerdown → move(+30,+15) → move(+60,+30)（球窗口在 (1260,630)），
+               * 随后 pointercancel 不带 screenX/screenY（默认 0，模拟 Chromium 触摸取消 / 合成取消事件）→ 球必须停在最后拖动位置 (1260,630)
+               * （ballPos/窗口/config 均不是 (0,0)），且取消后 100ms 内的 click 被抑制、不 toggle 面板；
+               * 再测 pointerup 带 (0,0) 占位坐标 → 回退最后已知坐标停在 (1290,645)；最后测主进程 handleDragEnd 收到 {screenX:0,screenY:0} 的防御分支 → 停在最后 move 位置 (1310,655)。 */
+              {
+                await ensurePanelClosed();
+                await waitTransition('RC46 pointercancel 用例前收起');
+                const pcSeed = qn.getDebugState();
+                await syntheticDrag(1200 - pcSeed.ballPos.x, 600 - pcSeed.ballPos.y);
+                await waitFor(() => { const d = qn.getDebugState(); return d.ballPos && d.ballPos.x === 1200 && d.ballPos.y === 600 && d.windowBounds && d.windowBounds.x === 1200 && d.windowBounds.y === 600 && d.windowBounds.width === 108 && d.windowBounds.height === 108 && !d.switching && !d.pendingBounds; }, 'RC46 pointercancel 用例：球移到 (1200,600)', 5000);
+                const pcPre = qn.getDebugState();
+                await rc46Pointer('pointerdown', 1254, 654);
+                await sleep(70);
+                await rc46Pointer('pointermove', 1284, 669);
+                await sleep(90);
+                await rc46Pointer('pointermove', 1314, 684);
+                await sleep(140);
+                const pcMid = qn.getDebugState();
+                await bjs('(function(){ var b=document.getElementById("qn-ball"); b.dispatchEvent(new PointerEvent("pointercancel",{bubbles:true,cancelable:true,pointerId:77,pointerType:"mouse",isPrimary:true,button:0,buttons:0,clientX:54,clientY:54})); b.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true})); return true; })()');
+                await sleep(320);
+                const pcAfter = qn.getDebugState();
+                const pcCfg = ctx.readConfig();
+                check(pcMid.windowBounds.x === 1260 && pcMid.windowBounds.y === 630 && pcMid.ballPos.x === 1200 && pcMid.ballPos.y === 600 &&
+                  pcAfter.panelOpen === false && pcAfter.mode === 'closed' && pcAfter.panelWindowVisible === false &&
+                  pcAfter.ballPos.x === 1260 && pcAfter.ballPos.y === 630 && !(pcAfter.ballPos.x === 0 && pcAfter.ballPos.y === 0) &&
+                  pcAfter.windowBounds.x === 1260 && pcAfter.windowBounds.y === 630 && pcAfter.windowBounds.width === 108 && pcAfter.windowBounds.height === 108 &&
+                  pcCfg.quicknoteBallPos && pcCfg.quicknoteBallPos.x === 1260 && pcCfg.quicknoteBallPos.y === 630 && !(pcCfg.quicknoteBallPos.x === 0 && pcCfg.quicknoteBallPos.y === 0) &&
+                  pcAfter.transitionCount === pcPre.transitionCount && !pcAfter.switching && !pcAfter.pendingBounds,
+                  'RC46 复核 P2-2：拖动中 pointercancel（默认 screenX/screenY=0，不带动坐标）→ 球停在最后拖动位置 (1260,630)（ballPos/窗口/config.quicknoteBallPos 均为 1260,630，不是 (0,0)），pointercancel 后 100ms 内的 click 被抑制不 toggle 面板（transitionCount 不变、面板保持关闭）',
+                  JSON.stringify({ pre: { ballPos: pcPre.ballPos, bounds: pcPre.windowBounds }, mid: { ballPos: pcMid.ballPos, bounds: pcMid.windowBounds }, after: { ballPos: pcAfter.ballPos, bounds: pcAfter.windowBounds, panelOpen: pcAfter.panelOpen, tc: pcAfter.transitionCount, preTc: pcPre.transitionCount }, saved: pcCfg.quicknoteBallPos }));
+                const puPre = qn.getDebugState();
+                await rc46Pointer('pointerdown', 1314, 684);
+                await sleep(60);
+                await rc46Pointer('pointermove', 1344, 699);
+                await sleep(120);
+                await rc46Pointer('pointerup', 0, 0, { noCoords: true });
+                await sleep(300);
+                const puAfter = qn.getDebugState();
+                const puCfg = ctx.readConfig();
+                check(puPre.ballPos.x === 1260 && puPre.ballPos.y === 630 &&
+                  puAfter.ballPos.x === 1290 && puAfter.ballPos.y === 645 && !(puAfter.ballPos.x === 0 && puAfter.ballPos.y === 0) &&
+                  puAfter.windowBounds.x === 1290 && puAfter.windowBounds.y === 645 && puAfter.windowBounds.width === 108 && puAfter.windowBounds.height === 108 &&
+                  puCfg.quicknoteBallPos && puCfg.quicknoteBallPos.x === 1290 && puCfg.quicknoteBallPos.y === 645 &&
+                  puAfter.panelOpen === false && !puAfter.switching && !puAfter.pendingBounds,
+                  'RC46 复核 P2-2：pointerup 带 (0,0) 占位坐标（不带 screenX/screenY）→ 渲染层回退最后已知 move 坐标，球停在 (1290,645)（ballPos/窗口/config 均为 1290,645，不是 (0,0)），面板保持关闭',
+                  JSON.stringify({ pre: { ballPos: puPre.ballPos, bounds: puPre.windowBounds }, after: { ballPos: puAfter.ballPos, bounds: puAfter.windowBounds }, saved: puCfg.quicknoteBallPos }));
+                /* 主进程 handleDragEnd 防御：收到 {screenX:0,screenY:0} 且起始点非 (0,0) → 回退 lastDx/lastDy */
+                await bjs('(function(){ window.qnApi.dragStart({ screenX: 1344, screenY: 699 }); window.qnApi.dragMove({ screenX: 1364, screenY: 709 }); window.qnApi.dragEnd({ screenX: 0, screenY: 0 }); return true; })()');
+                await sleep(340);
+                const ctlAfter = qn.getDebugState();
+                const ctlCfg = ctx.readConfig();
+                check(ctlAfter.ballPos.x === 1310 && ctlAfter.ballPos.y === 655 && !(ctlAfter.ballPos.x === 0 && ctlAfter.ballPos.y === 0) &&
+                  ctlAfter.windowBounds.x === 1310 && ctlAfter.windowBounds.y === 655 && ctlAfter.windowBounds.width === 108 && ctlAfter.windowBounds.height === 108 &&
+                  ctlCfg.quicknoteBallPos && ctlCfg.quicknoteBallPos.x === 1310 && ctlCfg.quicknoteBallPos.y === 655 &&
+                  ctlAfter.panelOpen === false && !ctlAfter.switching && !ctlAfter.pendingBounds,
+                  'RC46 复核 P2-2：主进程 handleDragEnd 防御：直接收到 dragEnd({screenX:0,screenY:0}) 且起始点非 (0,0) → 视为无效占位坐标，回退最后一次 move 位移（+20,+10），球停在 (1310,655) 而不是被夹到 (0,0)，持久化 config.quicknoteBallPos=(1310,655)',
+                  JSON.stringify({ after: { ballPos: ctlAfter.ballPos, bounds: ctlAfter.windowBounds }, saved: ctlCfg.quicknoteBallPos }));
+              }
 
               /* ---- RC46 快速连续开关（12ms 间隔 7 次 toggle，不等待中间切换）：无状态串扰、球窗口不被移动、最终状态一致 ---- */
               const rapidPreDbg = qn.getDebugState();
@@ -7527,6 +8189,184 @@ async function runRegression(ctx) {
               check(aRedClose.ok === true, 'RC46 reduced-motion 收起面板：球窗口原位不动、球 opacity=1 无动画，面板窗口隐藏', JSON.stringify({ ok: aRedClose.ok, evidence: aRedClose }));
               await mjs('window.api.setUiSettings({motion:"standard"})');
               await waitFor(async () => (await pjs('document.documentElement.getAttribute("data-motion")')) === 'standard' && (await bjs('document.documentElement.getAttribute("data-motion")')) === 'standard', 'RC46 恢复 standard 动效（两窗口同步）', 3000);
+
+              /* ---- RC46 复核 P2-1（纯布局网格自检）：computeLayout 任意工作区 × 球位置下 panelVisual 不与 ballWindow 相交、面板窗口/可视区夹在工作区内 ---- */
+              const gridAudit = rc46LayoutGridAudit();
+              details.rc46LayoutGrid = gridAudit;
+              check(gridAudit.badCount === 0 && gridAudit.cases > 1000 && gridAudit.horizontal > 0 && gridAudit.vertical > 0,
+                'RC46 复核 P2-1：computeLayout 全工作区网格自检（' + gridAudit.cases + ' 组 工作区×球位置：含 100% 2560×1400 / 125% 2048×1120 / 150% 1707×933 / 175% 1462×800 / 窄竖屏 800×1280 / 600×900 / 500×700 / 1024×768 / 880×620 / 879×620 / 768×432 / 负坐标副屏）：水平 ' + gridAudit.horizontal + ' 组（18px 可视间距、面板 12px 内边距控件区不与球窗口相交、与球窗口仅允许 6px 面板内边距重叠）、垂直 ' + gridAudit.vertical + ' 组（panelVisual 与球窗口严格不相交且位于球窗口正上方/正下方）；panelWindow/panelVisual 均完整位于工作区，违约 ' + gridAudit.badCount + ' 组',
+                JSON.stringify({ cases: gridAudit.cases, horizontal: gridAudit.horizontal, vertical: gridAudit.vertical, strictNoOverlap: gridAudit.strictNoOverlap, sliver6: gridAudit.sliver6, badCount: gridAudit.badCount, bad: gridAudit.bad }));
+
+              /* ---- RC46 复核 P2-1（集成）：窄工作区 800×1280 + 球在 (346,500) → 垂直摆放（面板在球下方），panelVisual 与球窗口不相交；
+               * 旧水平夹取方案 panelVisual=(402,524,360,620) 与球窗口 (346,500,108,108) 重叠 52×84 盖住 #qn-tab-note 左端、真实 OS 点击被球窗口吞掉。
+               * 这里临时覆盖 screen 工作区（不改系统设置，结束后恢复），真实打开面板、切到快捷打开页，用真实 OS 鼠标点击 #qn-tab-note 左端（旧方案被盖住的坐标）验证切回速记页；
+               * 若真实鼠标点击未命中（共享桌面不稳定）则降级 Electron sendInputEvent 并在结果中如实记录 realOk/fallbackOk。 ---- */
+              {
+                const origAllDisplaysN = screen.getAllDisplays;
+                const origPrimaryDisplayN = screen.getPrimaryDisplay;
+                const narrowWa = { x: 0, y: 0, width: 800, height: 1280 };
+                try {
+                  screen.getAllDisplays = function () {
+                    return origAllDisplaysN.call(screen).map((d, i) => i === 0 ? Object.assign({}, d, { workArea: narrowWa }) : d);
+                  };
+                  screen.getPrimaryDisplay = function () {
+                    return Object.assign({}, origPrimaryDisplayN.call(screen), { workArea: narrowWa });
+                  };
+                  await ensurePanelClosed();
+                  await waitTransition('RC46 窄工作区前收起面板');
+                  if ((await qjs('window.__qn.tab()')) !== 'note') await switchTabReal('note');
+                  qn.refresh(true);
+                  await waitFor(() => { const d = qn.getDebugState(); return !d.switching && !d.pendingBounds && d.layout && d.layout.workArea && d.layout.workArea.width === 800 && d.layout.workArea.height === 1280; }, 'RC46 窄工作区 800×1280 生效', 5000);
+                  const narrowCur = qn.getDebugState().ballPos;
+                  if (narrowCur.x !== 346 || narrowCur.y !== 500) await syntheticDrag(346 - narrowCur.x, 500 - narrowCur.y);
+                  await waitFor(() => { const d = qn.getDebugState(); return d.ballPos && d.ballPos.x === 346 && d.ballPos.y === 500 && d.windowBounds && d.windowBounds.x === 346 && d.windowBounds.y === 500 && d.windowBounds.width === 108 && d.windowBounds.height === 108 && !d.switching && !d.pendingBounds; }, 'RC46 窄工作区球移到 (346,500)', 5000);
+                  const narrowWant = rc46WantLayout({ x: 346, y: 500 }, true);
+                  const narrowBallRect = { x: 346, y: 500, w: 108, h: 108 };
+                  const narrowPv = narrowWant.panelVisual, narrowPw = narrowWant.panelWindow;
+                  const oldPv = { x: 402, y: 524, w: 360, h: 620 };
+                  const oldOvlX = Math.min(oldPv.x + oldPv.w, 346 + 108) - Math.max(oldPv.x, 346);
+                  const oldOvlY = Math.min(oldPv.y + oldPv.h, 500 + 108) - Math.max(oldPv.y, 500);
+                  const narrowPvRect = { x: narrowPv.x, y: narrowPv.y, w: narrowPv.w, h: narrowPv.h };
+                  check(narrowWant.side === 'bottom' && !rc46RectsIntersect(narrowPvRect, narrowBallRect) &&
+                    narrowPv.y >= 500 + 108 && narrowPw.x >= 0 && narrowPw.y >= 0 && narrowPw.x + narrowPw.width <= 800 && narrowPw.y + narrowPw.height <= 1280 &&
+                    oldOvlX === 52 && oldOvlY === 84,
+                    'RC46 复核 P2-1：窄工作区 800×1280 + 球在 (346,500) → computeLayout 改为垂直摆放（side=bottom，面板在球窗口正下方），panelVisual ' + JSON.stringify(narrowPv) + ' 与球窗口 (346,500,108,108) 不相交，面板窗口 ' + JSON.stringify(narrowPw) + ' 完整位于工作区内；对照：旧水平夹取方案 panelVisual (402,524,360,620) 与球窗口重叠 52×84 盖住页签左端',
+                    JSON.stringify({ side: narrowWant.side, pv: narrowPv, pw: narrowPw, ball: narrowBallRect, oldPv, oldOvlX, oldOvlY }));
+                  await rc46TogglePanel(true);
+                  await waitTransition('RC46 窄工作区打开面板');
+                  if ((await qjs('window.__qn.tab()')) !== 'note') await switchTabReal('note');
+                  await switchTabReal('open');
+                  await sleep(120);
+                  const narrowDbg = qn.getDebugState();
+                  const narrowDom = await pjs('(function(){ var p=document.getElementById("qn-panel"); var pr=p.getBoundingClientRect(); var tn=document.getElementById("qn-tab-note"); var nr=tn?tn.getBoundingClientRect():null; var np=document.getElementById("qn-tab-panel-note"); var op=document.getElementById("qn-tab-panel-open"); return { panelHidden: p.hidden, tab: window.__qn.tab(), tabNote: nr?{left:Math.round(nr.left),top:Math.round(nr.top),width:Math.round(nr.width),height:Math.round(nr.height)}:null, tabOpenRect: (function(){ var e=document.getElementById("qn-tab-open"); var r=e?e.getBoundingClientRect():null; return r?{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height)}:null; })(), notePanelHidden: np.hidden, openPanelHidden: op.hidden, innerW: window.innerWidth, innerH: window.innerHeight, tabText: tn?tn.textContent.trim():"" }; })()');
+                  const narrowTr = await pjs('window.__qn.transition()');
+                  const tabRect = narrowDom.tabNote || { left: 50, top: 36, width: 80, height: 28 };
+                  const winLocalClick = { x: tabRect.left + 8, y: tabRect.top + Math.round(tabRect.height / 2) };
+                  const clickScreen = { x: narrowDbg.panelWindowBounds.x + winLocalClick.x, y: narrowDbg.panelWindowBounds.y + winLocalClick.y };
+                  const clickInBallWin = clickScreen.x >= narrowDbg.windowBounds.x && clickScreen.x < narrowDbg.windowBounds.x + 108 && clickScreen.y >= narrowDbg.windowBounds.y && clickScreen.y < narrowDbg.windowBounds.y + 108;
+                  const oldClickScreen = { x: oldPv.x + (tabRect.left - 38) + 8, y: oldPv.y + (tabRect.top - 24) + Math.round(tabRect.height / 2) };
+                  const oldClickInBallWin = oldClickScreen.x >= 346 && oldClickScreen.x < 454 && oldClickScreen.y >= 500 && oldClickScreen.y < 608;
+                  const narrowPwDbg = narrowDbg.panelWindowBounds;
+                  const geoOk = narrowDbg.panelOpen === true && narrowDbg.panelWindowVisible === true && narrowDbg.mode === 'open' &&
+                    narrowDbg.layout && narrowDbg.layout.side === 'bottom' &&
+                    narrowDbg.windowBounds.x === 346 && narrowDbg.windowBounds.y === 500 &&
+                    rectNear(narrowPwDbg, narrowPw, 2) && narrowPwDbg.x >= 0 && narrowPwDbg.y >= 0 && narrowPwDbg.x + narrowPwDbg.width <= 800 && narrowPwDbg.y + narrowPwDbg.height <= 1280 &&
+                    !rc46RectsIntersect(narrowPvRect, narrowBallRect) && !clickInBallWin && oldClickInBallWin &&
+                    narrowDom.panelHidden === false && narrowDom.tab === 'open' &&
+                    narrowDom.tabNote && narrowDom.tabNote.width > 30 && narrowDom.tabNote.height > 12 && narrowDom.tabText.indexOf('速记') >= 0 &&
+                    narrowDom.notePanelHidden === true && narrowDom.openPanelHidden === false &&
+                    narrowDom.innerW === 436 && narrowDom.innerH === narrowPw.height &&
+                    narrowTr.panelHidden === false && narrowTr.switching === false && narrowTr.rootClass.indexOf('is-switching') < 0 &&
+                    narrowDom.tabNote.left + narrowDom.tabNote.width <= narrowDom.innerW && narrowDom.tabNote.top + narrowDom.tabNote.height <= narrowDom.innerH;
+                  await hideToastForShot();
+                  const realClickRes = osClickAt(clickScreen.x, clickScreen.y);
+                  let realOk = false;
+                  try {
+                    await waitFor(async () => (await pjs('window.__qn.tab()')) === 'note', 'RC46 窄工作区真实 OS 点击页签左端切回速记', 1600, 80);
+                    realOk = true;
+                  } catch (eReal) { realOk = false; }
+                  let fallbackOk = false;
+                  if (!realOk) {
+                    try {
+                      const pwN = panelWindow();
+                      pwN.webContents.sendInputEvent({ type: 'mouseDown', x: winLocalClick.x, y: winLocalClick.y, button: 'left', clickCount: 1 });
+                      await sleep(70);
+                      pwN.webContents.sendInputEvent({ type: 'mouseUp', x: winLocalClick.x, y: winLocalClick.y, button: 'left', clickCount: 1 });
+                      await waitFor(async () => (await pjs('window.__qn.tab()')) === 'note', 'RC46 窄工作区 sendInputEvent 点击页签左端切回速记', 1500, 80);
+                      fallbackOk = true;
+                    } catch (eFb) { fallbackOk = false; }
+                  }
+                  await sleep(160);
+                  const narrowAfterDom = await grabDom();
+                  const auditNarrow = await auditLayout('rc46-narrow');
+                  const narrowAfterDbg = qn.getDebugState();
+                  check(geoOk && (realOk || fallbackOk) && narrowAfterDom.activeTab === 'note' && narrowAfterDom.notePanelHidden === false && narrowAfterDom.openPanelHidden === true && narrowAfterDom.panelHidden === false &&
+                    narrowAfterDbg.panelOpen === true && narrowAfterDbg.panelWindowVisible === true &&
+                    auditNarrow.ok === true && auditNarrow.activeTab === 'note' && auditNarrow.panelNoVerticalOverflow === true && auditNarrow.panelNoHorizontalOverflow === true &&
+                    auditNarrow.noteBoxWithinPanel === true && auditNarrow.textarea && auditNarrow.textarea.withinPanel === true &&
+                    auditNarrow.panelRect.left === 38 && auditNarrow.panelRect.top === 24 && auditNarrow.panelRect.width === 360 && auditNarrow.panelRect.height === narrowPv.h,
+                    'RC46 复核 P2-1：窄工作区 800×1280 打开面板：面板窗口=' + JSON.stringify(narrowPwDbg) + '（=layout.panelWindow ±2、完整夹在 800×1280 工作区内），面板局部 (38,24,360,' + narrowPv.h + ')、panelVisual ∩ 球窗口 = ∅、页签与速记内容完整可见；' +
+                    (realOk ? '真实 OS 鼠标点击 #qn-tab-note 左端（屏幕 ' + clickScreen.x + ',' + clickScreen.y + '，旧方案此点被球窗口覆盖）成功切回速记页' : ('真实 OS 鼠标点击未命中（' + JSON.stringify(realClickRes) + '），降级 Electron sendInputEvent 点击窗口局部 ' + winLocalClick.x + ',' + winLocalClick.y + ' 成功切回速记页')) +
+                    '，activeTab=note、速记页无溢出、textarea 完整在面板内',
+                    JSON.stringify({ geoOk, realOk, fallbackOk, realClickRes, clickScreen, oldClickScreen, oldClickInBallWin, clickInBallWin, winLocalClick, ballWin: narrowDbg.windowBounds, panelWin: narrowPwDbg, want: { side: narrowWant.side, pv: narrowPv, pw: narrowPw }, domBefore: narrowDom, domAfter: { activeTab: narrowAfterDom.activeTab, panelHidden: narrowAfterDom.panelHidden, notePanelHidden: narrowAfterDom.notePanelHidden, openPanelHidden: narrowAfterDom.openPanelHidden }, audit: { ok: auditNarrow.ok, over: auditNarrow.over, panelRect: auditNarrow.panelRect, textarea: auditNarrow.textarea } }));
+                } finally {
+                  screen.getAllDisplays = origAllDisplaysN;
+                  screen.getPrimaryDisplay = origPrimaryDisplayN;
+                  try { await ensurePanelClosed(); } catch (e) {}
+                  try { qn.refresh(true); } catch (e) {}
+                  await waitFor(() => { const d = qn.getDebugState(); return !d.switching && !d.pendingBounds && d.layout && d.layout.workArea && d.layout.workArea.width === 2560; }, 'RC46 窄工作区恢复真实工作区', 5000).catch(() => {});
+                  await sleep(160);
+                }
+              }
+
+              /* ---- RC46 复核 P3-1：真实失焦自动收起（临时去掉 PST_QUICKNOTE_KEEP_PANEL_ON_BLUR）+ 重开保留草稿/页签；KEEP=1 时抢焦点不收起 ----
+               * 回归运行器默认设 KEEP_PANEL_ON_BLUR=1（共享桌面防干扰），这里临时删除该变量并用新建的可聚焦窗口抢焦点触发面板真实 blur：
+               * 断言 panelOpen=false、面板窗口隐藏、transitionCount+1、球窗口不动；重开后页签仍为速记且草稿保留；恢复 KEEP=1 后再抢焦点面板保持打开。 */
+              {
+                let helperWin = null;
+                const keepSaved = process.env.PST_QUICKNOTE_KEEP_PANEL_ON_BLUR;
+                try {
+                  await ensurePanelOpen();
+                  await waitTransition('RC46 失焦用例前打开面板');
+                  if ((await qjs('window.__qn.tab()')) !== 'note') await switchTabReal('note');
+                  await setTextarea('RC46 失焦收起草稿保留');
+                  await sleep(140);
+                  const blurOpenDbg = qn.getDebugState();
+                  delete process.env.PST_QUICKNOTE_KEEP_PANEL_ON_BLUR;
+                  helperWin = new electron.BrowserWindow({
+                    width: 240, height: 140, x: 40, y: 40, frame: false, show: false, focusable: true, skipTaskbar: true, title: 'RC46 blur helper',
+                    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
+                  });
+                  await helperWin.loadURL('about:blank');
+                  await sleep(60);
+                  helperWin.show();
+                  helperWin.focus();
+                  let blurReal = false;
+                  try {
+                    await waitFor(() => { const d = qn.getDebugState(); return d.panelOpen === false && d.panelWindowVisible === false && d.panelShownOpen === false; }, 'RC46 失焦自动收起面板', 2200, 80);
+                    blurReal = true;
+                  } catch (eBlur) { blurReal = false; }
+                  let blurFallback = false;
+                  if (!blurReal) {
+                    try {
+                      const pwF = panelWindow();
+                      if (pwF && !pwF.isDestroyed()) pwF.emit('blur');
+                      await waitFor(() => { const d = qn.getDebugState(); return d.panelOpen === false && d.panelWindowVisible === false && d.panelShownOpen === false; }, 'RC46 blur 事件自动收起面板', 1800, 80);
+                      blurFallback = true;
+                    } catch (eBlur2) { blurFallback = false; }
+                  }
+                  await waitTransition('RC46 失焦收起后');
+                  await sleep(120);
+                  const blurClosedDbg = qn.getDebugState();
+                  const blurClosedDom = await pjs('(function(){ var p=document.getElementById("qn-panel"); return { panelHidden: p.hidden, tab: window.__qn.tab(), noteValue: document.getElementById("qn-note-input").value }; })()');
+                  check((blurReal || blurFallback) && blurClosedDbg.panelOpen === false && blurClosedDbg.panelWindowVisible === false && blurClosedDbg.panelShownOpen === false && blurClosedDbg.mode === 'closed' &&
+                    blurClosedDbg.windowBounds.x === blurOpenDbg.windowBounds.x && blurClosedDbg.windowBounds.y === blurOpenDbg.windowBounds.y && blurClosedDbg.windowBounds.width === 108 && blurClosedDbg.windowBounds.height === 108 &&
+                    blurClosedDbg.transitionCount === blurOpenDbg.transitionCount + 1 && blurClosedDom.panelHidden === true && blurClosedDom.noteValue === 'RC46 失焦收起草稿保留',
+                    'RC46 复核 P3-1：临时去掉 PST_QUICKNOTE_KEEP_PANEL_ON_BLUR 后面板窗口真实失焦（' + (blurReal ? '新建可聚焦窗口抢焦点' : 'panelWindow.emit("blur") 降级') + '）→ 自动收起：panelOpen=false、面板窗口隐藏、transitionCount+1、球窗口不动（108×108 原位），收起后渲染层草稿仍保留',
+                    JSON.stringify({ blurReal, blurFallback, open: { tc: blurOpenDbg.transitionCount, bounds: blurOpenDbg.windowBounds, panelWin: blurOpenDbg.panelWindowBounds }, closed: { panelOpen: blurClosedDbg.panelOpen, visible: blurClosedDbg.panelWindowVisible, shownOpen: blurClosedDbg.panelShownOpen, tc: blurClosedDbg.transitionCount, bounds: blurClosedDbg.windowBounds }, dom: blurClosedDom }));
+                  await openPanelViaShortcut();
+                  await waitTransition('RC46 失焦收起后重开面板');
+                  await sleep(180);
+                  const blurReDom = await grabDom();
+                  check(blurReDom.panelHidden === false && blurReDom.activeTab === 'note' && blurReDom.textareaValue === 'RC46 失焦收起草稿保留',
+                    'RC46 复核 P3-1：失焦自动收起后重新打开面板，页签保持速记、草稿「RC46 失焦收起草稿保留」保留',
+                    JSON.stringify({ panelHidden: blurReDom.panelHidden, activeTab: blurReDom.activeTab, value: blurReDom.textareaValue }));
+                  process.env.PST_QUICKNOTE_KEEP_PANEL_ON_BLUR = '1';
+                  try { helperWin.focus(); } catch (e) {}
+                  await sleep(460);
+                  const keepDbg = qn.getDebugState();
+                  check(keepDbg.panelOpen === true && keepDbg.panelWindowVisible === true && keepDbg.mode === 'open',
+                    'RC46 复核 P3-1：设置 PST_QUICKNOTE_KEEP_PANEL_ON_BLUR=1（自动化模式）后再次被其他窗口抢焦点，面板保持打开不自动收起',
+                    JSON.stringify({ panelOpen: keepDbg.panelOpen, visible: keepDbg.panelWindowVisible, focused: keepDbg.panelWindowFocused, mode: keepDbg.mode }));
+                  await setTextarea('');
+                } finally {
+                  try { if (keepSaved === undefined) delete process.env.PST_QUICKNOTE_KEEP_PANEL_ON_BLUR; else process.env.PST_QUICKNOTE_KEEP_PANEL_ON_BLUR = keepSaved; } catch (e) {}
+                  try { if (helperWin && !helperWin.isDestroyed()) helperWin.destroy(); } catch (e) {}
+                  try { await ensurePanelClosed(); } catch (e) {}
+                  try { await waitTransition('RC46 失焦用例清理'); } catch (e) {}
+                  try { const pwR = panelWindow(); if (pwR && !pwR.isDestroyed()) pwR.focus(); } catch (e) {}
+                }
+              }
             } catch (e46) {
               check(false, 'RC46 两窗口拆分（角落坐标稳定 / 面板内无球 / 拖动跟随）测试执行异常', e46 && (e46.stack || e46.message || e46));
             } finally {
@@ -7539,6 +8379,11 @@ async function runRegression(ctx) {
                   rc46Bw.setSize = rc46Orig.setSize;
                 }
                 if (rc46OnMove) rc46Bw.removeListener('move', rc46OnMove);
+                if (rc46PanelInstalled && rc46Pw && !rc46Pw.isDestroyed()) {
+                  rc46Pw.setBounds = rc46Porig.setBounds;
+                  rc46Pw.setPosition = rc46Porig.setPosition;
+                  rc46Pw.setSize = rc46Porig.setSize;
+                }
               } catch (e) {}
               try { await mjs('window.api.setUiSettings({motion:"standard"})'); } catch (e) {}
               try { await ensurePanelClosed(); } catch (e) {}

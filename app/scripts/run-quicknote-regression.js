@@ -10,6 +10,8 @@
  * 真实用户目录只读校验仅比对真实 config.json（不读取/哈希真实 current_engineering_*.json，
  * 避免运行中的真实 AE 心跳导致误报）：
  *   1) main     完整功能：RC46 悬浮球独立窗口 + 独立面板窗口（9 位置坐标稳定 / DOM 隔离 / 拖动联动与持久化 / 快速切换），
+ *               复核补充：打开态与关闭态 refresh(true) 不触发切换 / 不移动球窗口、打开态渲染层 PointerEvent 拖动（含 1 DIP 小步）、
+ *               pointercancel 与 (0,0) 占位坐标防御、窄工作区 800×1280 垂直摆放 + 真实 OS 点击页签左端、失焦自动收起（不设 KEEP）与重开保留草稿、
  *               球/双页签（速记 / 快捷打开）共用同一面板、无悬停卡、快捷键 toggle、
  *                Esc/点外/拖动与位置夹取、真实键盘（0–30ms Space、Enter/Shift+Enter 换行、Ctrl+Enter 保存、IME 守卫）、
  *                未选工程 / 无工程拒绝保存、命中当前工程默认选中、三端状态上报与回退/TTL、
@@ -17,9 +19,9 @@
  *                跨项目上报点击才切换、快捷打开分组/类型说明/打开工程/项目目录/固定底栏、
  *                页签草稿保留/activeKey 清草稿、最近备注/底栏导航到主窗口、主题/强调色截图与两页溢出审计
  *   2) persist  复用 main userData 重启：验证悬浮球位置从 config.quicknoteBallPos 还原
- *   3) dpi125   高 DPI 125% 真实启动：布局/溢出审计 + 截图（quicknote-reg-dpi125.json）
- *   4) dpi150   高 DPI 150% 真实启动：布局/溢出审计 + 截图（quicknote-reg-dpi150.json）
- *   5) dpi175   高 DPI 175% 真实启动（RC46 两窗口）：取整失配下球窗口 108×108 / 面板窗口 = layout.panelWindow ±2 DIP 落位（quicknote-reg-dpi175.json）
+ *   3) dpi125   高 DPI 125% 真实启动：布局/溢出审计 + 截图（quicknote-reg-dpi125.json）+ RC46 高 DPI 两窗口不变量套件（非对齐当前位置 + 坐标对齐位置：打开/切页签/详情/打开态与关闭态 refresh/收起，球窗口零 setBounds、非过渡阶段不重放切换）
+ *   4) dpi150   高 DPI 150% 真实启动：布局/溢出审计 + 截图（quicknote-reg-dpi150.json）+ RC46 高 DPI 两窗口不变量套件
+ *   5) dpi175   高 DPI 175% 真实启动（RC46 两窗口）：取整失配下球窗口 108×108 / 面板窗口 = layout.panelWindow ±2 DIP 落位 + RC46 高 DPI 两窗口不变量套件（quicknote-reg-dpi175.json）
  *               dpi125/dpi150 分支内还包含「工作区高度夹取为非对齐值（582 / 583 DIP）」的临时 screen 覆盖用例
  *
  * 报告与截图输出到 screenshots/quicknote-regression/（可用 PST_QUICKNOTE_OUT 覆盖）。
