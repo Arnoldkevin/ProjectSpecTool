@@ -7488,6 +7488,31 @@ async function runRegression(ctx) {
                 'RC46 快速连续 7 次开关（12ms 间隔，不等待中间切换）：最终收敛在打开态（奇数），球窗口始终原位 108×108 不被 setBounds/setPosition 移动，面板窗口=layout.panelWindow，面板无 is-switching 残留且正常淡入、无悬浮球元素，球 opacity=1 无动画无滚动，球/面板窗口各 1 个',
                 JSON.stringify({ panelOpen: rapidDbg.panelOpen, ballWin: rapidDbg.windowBounds, panelWin: rapidDbg.panelWindowBounds, wantPanelWin: rapidWant.panelWindow, panelTr: { switching: rapidPanelTr.switching, hidden: rapidPanelTr.panelHidden, op: rapidPanelTr.panelOpacity, enter: rapidPanelTr.panelEnter, rootClass: rapidPanelTr.rootClass }, ballTr: { op: rapidBallTr.ballOpacity, vis: rapidBallTr.ballVisibility, anim: rapidBallTr.ballAnimation, wrapOp: rapidBallTr.ballWrapOpacity, wrapAnim: rapidBallTr.ballWrapAnimation, rootClass: rapidBallTr.rootClass }, moves: rapidMovesBad, moveEvBad: rapidMoveEvBad, winTitles: rapidWc }));
 
+              /* ---- RC46 休眠恢复 / 解锁（powerMonitor resume / unlock-screen）：重新夹取并按布局同步两窗口、重新置顶；球窗口不动 ---- */
+              const prPreDbg = qn.getDebugState();
+              rc46Moves.length = 0;
+              rc46MoveEvents = [];
+              try { electron.powerMonitor.emit('resume'); } catch (e) {}
+              try { electron.powerMonitor.emit('unlock-screen'); } catch (e) {}
+              await sleep(200);
+              await waitTransition('RC46 休眠恢复/解锁后');
+              const prDbg = qn.getDebugState();
+              const prTr = await qjs('window.__qn.transition()');
+              const prWant = rc46WantLayout(prPreDbg.ballPos, true);
+              const prMovesBad = rc46Moves.slice();
+              const prMoveEvBad = rc46MoveEvents.filter(m => Math.abs(m.x - prWant.ballWindow.x) > 1 || Math.abs(m.y - prWant.ballWindow.y) > 1 || Math.abs(m.w - 108) > 1 || Math.abs(m.h - 108) > 1);
+              const prWc = winTitleCounts(prDbg);
+              check(prPreDbg.panelOpen === true && prDbg.panelOpen === true && prDbg.mode === 'open' && prDbg.panelWindowVisible === true && prDbg.panelShownOpen === true &&
+                prDbg.powerResumeCount === (prPreDbg.powerResumeCount || 0) + 2 &&
+                prDbg.ballPos.x === prPreDbg.ballPos.x && prDbg.ballPos.y === prPreDbg.ballPos.y &&
+                boundsEq(prDbg.windowBounds, prPreDbg.windowBounds) && prDbg.windowBounds.width === 108 && prDbg.windowBounds.height === 108 &&
+                rectNear(prDbg.panelWindowBounds, prWant.panelWindow, 2) &&
+                prWc.ball === 1 && prWc.panel === 1 && prWc.strip === (prDbg.strip && prDbg.strip.exists ? 1 : 0) &&
+                prTr.switching === false && prTr.ballOpacity === '1' && prTr.ballVisibility === 'visible' && prTr.ballAnimation === 'none' && prTr.ballWrapEnter === false &&
+                prTr.rootScrollLeft === 0 && prTr.rootScrollTop === 0 && prMovesBad.length === 0 && prMoveEvBad.length === 0,
+                'RC46 休眠恢复 / 解锁（powerMonitor resume / unlock-screen）：重新按工作区夹取并按 layout.panelWindow 同步面板窗口、球窗口保持原位 108×108 不被 setBounds/setPosition/move，球 opacity=1 可见无动画、无滚动残留，球/面板窗口各 1 个',
+                JSON.stringify({ pre: { ballPos: prPreDbg.ballPos, bounds: prPreDbg.windowBounds, powerResumeCount: prPreDbg.powerResumeCount, panelWin: prPreDbg.panelWindowBounds }, after: { ballPos: prDbg.ballPos, bounds: prDbg.windowBounds, powerResumeCount: prDbg.powerResumeCount, panelWin: prDbg.panelWindowBounds, panelVisible: prDbg.panelWindowVisible }, want: prWant.panelWindow, moves: prMovesBad, moveEvBad: prMoveEvBad, ballTr: { op: prTr.ballOpacity, vis: prTr.ballVisibility, anim: prTr.ballAnimation, rootClass: prTr.rootClass }, winTitles: prWc }));
+
               /* ---- RC46 减少动效：打开/收起无面板淡入、球窗口不移动不变暗 ---- */
               await mjs('window.api.setUiSettings({motion:"reduced"})');
               await waitFor(async () => (await pjs('document.documentElement.getAttribute("data-motion")')) === 'reduced' && (await bjs('document.documentElement.getAttribute("data-motion")')) === 'reduced', 'RC46 切换到 reduced-motion（两窗口同步）', 3000);
