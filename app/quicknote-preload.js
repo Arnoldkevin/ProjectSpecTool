@@ -8,6 +8,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('qnApi', {
   getState: () => ipcRenderer.invoke('quicknote:getState'),
   onState: (cb) => { ipcRenderer.on('quicknote:state', (_e, val) => { if (typeof cb === 'function') cb(val); }); },
+  onPanelDraftLayout: (cb) => { ipcRenderer.on('quicknote:panelDraftLayout', (_e, val) => { if (typeof cb === 'function') cb(val); }); },
   onAllEngineeringUpdated: (cb) => { ipcRenderer.on('quicknote:allEngineeringUpdated', (_e, val) => { if (typeof cb === 'function') cb(val); }); },
   togglePanel: () => ipcRenderer.invoke('quicknote:togglePanel'),
   openPanel: () => ipcRenderer.invoke('quicknote:openPanel'),
@@ -36,3 +37,12 @@ contextBridge.exposeInMainWorld('qnApi', {
   openAll: () => ipcRenderer.invoke('quicknote:openAll'),
   markOutputsRead: (payload) => ipcRenderer.invoke('quicknote:markOutputsRead', payload || {})
 });
+
+/* RC46 复核 N-2：面板窗口任意 mousedown 通知主进程把球窗口抬回最上层（主进程按 sender === 面板 webContents 过滤，球窗口的 mousedown 被忽略）。 */
+try {
+  if (typeof document !== 'undefined' && document && typeof document.addEventListener === 'function') {
+    document.addEventListener('mousedown', function () {
+      try { ipcRenderer.send('quicknote:panelPointerDown'); } catch (e) {}
+    }, true);
+  }
+} catch (e) {}

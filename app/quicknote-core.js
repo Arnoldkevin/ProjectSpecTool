@@ -69,6 +69,10 @@ var BALL_PAD = BALL_SHADOW_PAD;
 var BALL_WINDOW_SIZE = BALL_VISUAL_SIZE + BALL_PAD * 2;
 var PANEL_W = 360;
 var PANEL_H = 620;
+/* RC46 复核 N-1：面板内容可用下限。垂直摆放只在单侧剩余高度 ≥ 该值时采用（紧凑层下 chrome 196 + noteBox 最小 63+81=144 →
+ * textarea 可用 ≥ ~80px、保存行可见）；两侧都不足（如 819×574 / 853×480 / 768×432）则回退水平摆放，面板高度取
+ * min(PANEL_H, wa.height - padTop - padBottom)（≥ 340 只要 wa.height ≥ 416），短高度内容由渲染层紧凑层 + 速记页纵向滚动自适应。 */
+var PANEL_MIN_H = 340;
 /* 面板可视边与球可视边间距：沿用旧版可视间距 18px（旧 8px 球留边 + 10px 间隙）。 */
 var PANEL_GAP = 18;
 var PANEL_SHADOW_PAD_X = 38;
@@ -1052,10 +1056,16 @@ function localRect(rect, win) {
  *         面板可视区顶对齐球可视顶、与球可视边相距 PANEL_GAP（18px）、按工作区夹取并左右换边。
  *         此布局下 panelVisual 与球窗口 24px 阴影留边有 6px 重叠（40 => 102..108），属面板 12px 内边距、无控件；
  *         球窗口（moveTop）在面板窗口之上，透明区不可点（见 design.md RC46 说明）。
- *      2) 垂直摆放（side 'top' | 'bottom'，RC46 复核 P2-1 窄工作区）：两侧空间都不足时改为面板放在球窗口正上方或正下方
+ *      2) 垂直摆放（side 'top' | 'bottom'，RC46 复核 P2-1/P2-3 窄工作区）：两侧空间都不足时改为面板放在球窗口正上方或正下方
  *         （按工作区剩余高度选较大侧），水平居中于球可视区并夹在工作区内；高度 panelH 按该侧剩余高度收缩（≤ PANEL_H），
- *         保证 panelVisual 与 ballWindow 完全不相交（球窗口透明区不会盖住面板内容/吞掉真实点击），面板窗口仍完整位于工作区内；
- *         极矮工作区取最大可行空间（panelH 可为 0），不相交优先。
+ *         保证 panelVisual 与 ballWindow 完全不相交（球窗口透明区不会盖住面板内容/吞掉真实点击），面板窗口仍完整位于工作区内。
+ *         RC46 复核 N-1：垂直摆放要求该侧剩余高度 ≥ PANEL_MIN_H（340，面板内容可用下限）；不足时不采用垂直（否则 tab-body /
+ *         输入框 / 保存行坍缩为 0）。
+ *      3) 水平回退（branch 'fallback'，RC46 复核 N-1）：两侧剩余高度都 < PANEL_MIN_H 时回到水平摆放，panelH =
+ *         min(PANEL_H, wa.height - padTop - padBottom)（≥ 340 需 wa.height ≥ 416），左右都试选与球窗口重叠面积更小的一侧。
+ *         回退摆放下 panelVisual/panelWindow 与球窗口矩形仍可能重叠（窄工作区无法在 360 宽面板两侧都容下球窗口），
+ *         由主进程球窗口动态点击穿透（仅球可视 60×60 接收鼠标，透明留边不吞点击；见 quicknote-ball.js）保证面板控件真实可点。
+ *  - branch: 'horizontal'（标准水平）| 'vertical'（垂直）| 'fallback'（水平回退）| 'closed'（收起态），供回归网格自检区分。
  *  - window 保留为两窗口并集（仅兼容旧断言/调试，不再作为任何真实窗口的 bounds）。 */
 function computeLayout(opts) {
   var o = opts || {};
@@ -1071,6 +1081,7 @@ function computeLayout(opts) {
   var ballWindow = { x: ballPos.x, y: ballPos.y, width: BALL_WINDOW_SIZE, height: BALL_WINDOW_SIZE };
   var win = { x: ballPos.x, y: ballPos.y, w: BALL_WINDOW_SIZE, h: BALL_WINDOW_SIZE };
   var side = 'right';
+  var branch = mode === 'open' ? 'horizontal' : 'closed';
   var panelWindow = null;
   var panelLocal = null;
   var panelVisualOut = null;
@@ -1085,37 +1096,61 @@ function computeLayout(opts) {
     var spaceLeft = ballOuter.x - wa.x;
     var minX = wa.x + padX;
     var maxX = wa.x + wa.width - PANEL_W - padX;
+    var minY = wa.y + padTop;
+    var maxY = wa.y + wa.height - panelH - padBottom;
     var panelX, panelY;
     if (spaceRight >= need || spaceLeft >= need) {
       /* 标准水平展开（side right/left）：保持不变（18px 可视间距；与球窗口 24px 阴影留边重叠 6px 属面板内边距）。 */
       side = spaceRight >= need ? 'right' : 'left';
       panelX = side === 'right' ? ballVisual.x + ballVisual.w + PANEL_GAP : ballVisual.x - PANEL_GAP - PANEL_W;
       panelX = maxX >= minX ? clamp(panelX, minX, maxX) : wa.x;
-      var minY = wa.y + padTop;
-      var maxY = wa.y + wa.height - panelH - padBottom;
       panelY = maxY >= minY ? clamp(ballVisual.y, minY, maxY) : wa.y;
       panelX = Math.round(panelX);
       panelY = Math.round(panelY);
     } else {
       /* RC46 复核 P2-1：窄工作区（两侧空间都 < need）→ 垂直摆放，面板放在球窗口正上方或正下方（按剩余高度选较大侧），
        * 高度按剩余空间收缩，保证 panelVisual 与 ballWindow 不相交（面板可视区不得被球窗口透明区盖住/吞点击），
-       * 面板窗口（可视区 + 阴影留边）仍完整位于工作区内；极矮工作区取最大可行高度（不相交优先）。 */
+       * 面板窗口（可视区 + 阴影留边）仍完整位于工作区内。 */
       var vertTop = wa.y + padTop;                       /* 面板窗口顶 = 可视顶 - padTop ≥ wa.y */
       var vertBottom = wa.y + wa.height - padBottom;     /* 面板窗口底 = 可视底 + padBottom ≤ wa.y + wa.height */
       var availAbove = ballOuter.y - vertTop;            /* 球窗口上方可用高度（面板可视区 + padBottom 以上可占） */
       var availBelow = vertBottom - (ballOuter.y + ballOuter.h);
-      var useAbove = availAbove >= availBelow;
-      var avail = Math.max(0, useAbove ? availAbove : availBelow);
-      panelH = Math.min(PANEL_H, avail);
-      side = useAbove ? 'top' : 'bottom';
-      panelY = useAbove ? (ballOuter.y - panelH) : (ballOuter.y + ballOuter.h);
-      panelX = Math.round(ballVisual.x + (ballVisual.w - PANEL_W) / 2);
-      panelX = maxX >= minX ? clamp(panelX, minX, maxX) : Math.round(wa.x);
-      panelY = Math.round(panelY);
-      /* 兜底：四舍五入后若仍与球窗口相交（正常不会发生），推到球窗口外侧，保证不相交优先 */
-      var pvBottom = panelY + panelH, pvRight = panelX + PANEL_W;
-      if (panelX < ballOuter.x + ballOuter.w && pvRight > ballOuter.x && panelY < ballOuter.y + ballOuter.h && pvBottom > ballOuter.y) {
-        if (useAbove) panelY = ballOuter.y - panelH; else panelY = ballOuter.y + ballOuter.h;
+      var maxAvail = Math.max(availAbove, availBelow);
+      if (maxAvail >= PANEL_MIN_H) {
+        /* RC46 复核 N-1：仅当单侧剩余高度 ≥ PANEL_MIN_H（340，面板内容可用下限）才用垂直摆放；
+         * 否则 tab-body / 输入框 / 保存行会坍缩（旧实现 819×574 → panelH 209 → tab-body 0）。 */
+        branch = 'vertical';
+        var useAbove = availAbove >= availBelow;
+        panelH = Math.min(PANEL_H, maxAvail);
+        side = useAbove ? 'top' : 'bottom';
+        panelY = useAbove ? (ballOuter.y - panelH) : (ballOuter.y + ballOuter.h);
+        panelX = Math.round(ballVisual.x + (ballVisual.w - PANEL_W) / 2);
+        panelX = maxX >= minX ? clamp(panelX, minX, maxX) : Math.round(wa.x);
+        panelY = Math.round(panelY);
+        /* 兜底：四舍五入后若仍与球窗口相交（正常不会发生），推到球窗口外侧，保证不相交优先 */
+        var pvBottom = panelY + panelH, pvRight = panelX + PANEL_W;
+        if (panelX < ballOuter.x + ballOuter.w && pvRight > ballOuter.x && panelY < ballOuter.y + ballOuter.h && pvBottom > ballOuter.y) {
+          if (useAbove) panelY = ballOuter.y - panelH; else panelY = ballOuter.y + ballOuter.h;
+        }
+      } else {
+        /* RC46 复核 N-1：两侧剩余高度都 < PANEL_MIN_H → 水平回退摆放（标准水平夹取公式，panelH 取工作区可用最大高度）。
+         * 左右都试选，取与球窗口（108×108 含留边）重叠面积更小的一侧（并列取空间较大侧）；与球窗口的重叠由主进程
+         * 球窗口动态点击穿透兜底（球窗口仅 60×60 球可视区命中，透明留边不吞点击；见 quicknote-ball.js）。 */
+        branch = 'fallback';
+        var horizTry = function (sd) {
+          var hx = sd === 'right' ? ballVisual.x + ballVisual.w + PANEL_GAP : ballVisual.x - PANEL_GAP - PANEL_W;
+          hx = maxX >= minX ? clamp(hx, minX, maxX) : wa.x;
+          var hy = maxY >= minY ? clamp(ballVisual.y, minY, maxY) : wa.y;
+          hx = Math.round(hx); hy = Math.round(hy);
+          var ox = Math.min(hx + PANEL_W, ballOuter.x + ballOuter.w) - Math.max(hx, ballOuter.x);
+          var oy = Math.min(hy + panelH, ballOuter.y + ballOuter.h) - Math.max(hy, ballOuter.y);
+          return { side: sd, x: hx, y: hy, ov: (ox > 0 && oy > 0) ? ox * oy : 0 };
+        };
+        var tryR = horizTry('right'), tryL = horizTry('left');
+        var pick = tryL.ov < tryR.ov ? tryL : (tryR.ov < tryL.ov ? tryR : (spaceRight >= spaceLeft ? tryR : tryL));
+        side = pick.side;
+        panelX = pick.x;
+        panelY = pick.y;
       }
     }
     panelX = Math.round(panelX);
@@ -1135,6 +1170,7 @@ function computeLayout(opts) {
   return {
     mode: mode,
     side: side,
+    branch: branch,
     ballPos: { x: ballPos.x, y: ballPos.y },
     workArea: { x: wa.x, y: wa.y, width: wa.width, height: wa.height },
     ballWindow: ballWindow,
@@ -1253,6 +1289,7 @@ module.exports = {
   BALL_SHADOW_PAD: BALL_SHADOW_PAD,
   PANEL_W: PANEL_W,
   PANEL_H: PANEL_H,
+  PANEL_MIN_H: PANEL_MIN_H,
   PANEL_GAP: PANEL_GAP,
   PANEL_SHADOW_PAD_X: PANEL_SHADOW_PAD_X,
   PANEL_SHADOW_PAD_TOP: PANEL_SHADOW_PAD_TOP,

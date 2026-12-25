@@ -74,6 +74,9 @@
 
   var TEXTAREA_MIN_H = 112;
   var TEXTAREA_MAX_H = 200;
+  /* RC46 复核 N-1：短高度面板内容自适应（水平回退 / 垂直收缩到 340–404px 时输入框与保存行不得坍缩） */
+  var NOTE_TEXTAREA_FLOOR_H = 56;
+  var NOTE_COMPACT_PANEL_H = 400;
   var DETAIL_MIN_H = 58;
   var DETAIL_MAX_H = 120;
   var COMPOSITION_END_GUARD_MS = 150;
@@ -301,8 +304,49 @@
       PANEL.style.top = layout.panel.top + 'px';
       PANEL.style.width = layout.panel.width + 'px';
       PANEL.style.height = layout.panel.height + 'px';
+      syncShortTier(layout.panel.height);
     }
     positionToast();
+    if (state && state.panelOpen) fitShortPanel();
+  }
+
+  /* RC46 复核 N-1：短高度面板（水平回退 / 垂直收缩）内容自适应。
+   *  - 面板高度 < 400 切紧凑层（data-qn-h="compact"：减小面板 padding / gap、note-box 内边距 → 速记页多出约 20px）；
+   *  - autoGrowTextarea 按「速记页 clientHeight − note-box 固定开销（边框/内边距/计数行/工程+保存行）」动态收缩输入框
+   *    （下限 NOTE_TEXTAREA_FLOOR_H=56，常规上限 200），保证保存行始终留在面板内；
+   *  - 速记页 #qn-tab-panel-note 纵向可滚动（最近备注 min-height 96，不再被压成 0，正常高度下列表仍铺满）。 */
+  function syncShortTier(panelH) {
+    var h = Number(panelH);
+    if (!isFinite(h) || h <= 0) return;
+    var tier = h < NOTE_COMPACT_PANEL_H ? 'compact' : '';
+    if (PANEL.getAttribute('data-qn-h') !== tier) PANEL.setAttribute('data-qn-h', tier);
+  }
+  function noteBoxOverhead() {
+    var box = document.getElementById('qn-note-box');
+    if (!box || !TEXTAREA) return 0;
+    return Math.max(0, box.offsetHeight - TEXTAREA.offsetHeight);
+  }
+  function noteTextareaMaxH() {
+    if (!TAB_NOTE_PANEL || TAB_NOTE_PANEL.hidden || !TAB_NOTE_PANEL.clientHeight) return TEXTAREA_MAX_H;
+    var avail = TAB_NOTE_PANEL.clientHeight - noteBoxOverhead();
+    return Math.max(NOTE_TEXTAREA_FLOOR_H, Math.min(TEXTAREA_MAX_H, Math.floor(avail)));
+  }
+  function autoGrowTextarea() {
+    if (!TEXTAREA) return;
+    var maxH = noteTextareaMaxH();
+    var minH = Math.min(TEXTAREA_MIN_H, maxH);
+    TEXTAREA.style.maxHeight = maxH + 'px';
+    TEXTAREA.style.minHeight = minH + 'px';
+    TEXTAREA.style.height = 'auto';
+    var h = Math.max(minH, Math.min(maxH, TEXTAREA.scrollHeight));
+    TEXTAREA.style.height = h + 'px';
+  }
+  function fitShortPanel() {
+    if (!PANEL) return;
+    var h = (state && state.layout && state.layout.panel) ? Number(state.layout.panel.height) : 0;
+    if (!h) h = PANEL.offsetHeight || 0;
+    syncShortTier(h);
+    if (state && state.panelOpen) autoGrowTextarea();
   }
 
   /* ---------------- 未读（面板页签/最近产出共用） ---------------- */
@@ -344,6 +388,7 @@
       activeTab = t;
       renderTabs();
       if (t === 'note' && state && state.panelOpen) {
+        fitShortPanel();
         updateNoteCount();
         autoGrowTextarea();
         focusTextareaSoon();
@@ -354,6 +399,7 @@
     }
     if (activeTab === t) {
       renderTabs();
+      if (t === 'note' && state && state.panelOpen) fitShortPanel();
       if (t === 'outputs') renderOutputs();
       else if (t === 'open') renderQuickOpen();
       if (t === 'note' && state && state.panelOpen) focusTextareaNow();
@@ -364,6 +410,7 @@
     if (t === 'outputs') renderOutputs();
     else if (t === 'open') renderQuickOpen();
     if (t === 'note' && state && state.panelOpen) {
+      fitShortPanel();
       updateNoteCount();
       autoGrowTextarea();
       focusTextareaSoon();
@@ -1293,14 +1340,19 @@
   }
   function autoGrowTextarea() {
     if (!TEXTAREA) return;
+    var maxH = noteTextareaMaxH();
+    var minH = Math.min(TEXTAREA_MIN_H, maxH);
+    TEXTAREA.style.maxHeight = maxH + 'px';
+    TEXTAREA.style.minHeight = minH + 'px';
     TEXTAREA.style.height = 'auto';
-    var h = Math.max(TEXTAREA_MIN_H, Math.min(TEXTAREA_MAX_H, TEXTAREA.scrollHeight));
+    var h = Math.max(minH, Math.min(maxH, TEXTAREA.scrollHeight));
     TEXTAREA.style.height = h + 'px';
   }
   function resetTextarea() {
     TEXTAREA.value = '';
     TEXTAREA.style.height = '';
     updateNoteCount();
+    autoGrowTextarea();
   }
 
   /* ---------------- 提示 / toast ---------------- */
@@ -1416,6 +1468,8 @@
         if (activeTab !== 'note' && activeTab !== 'open' && activeTab !== 'outputs') activeTab = 'open';
       }
       renderPanel(contentChanged || opening);
+      /* RC46 复核 N-1：renderPanel 可能改变 chrome 高度（提示条 / 多开胶囊 / 项目外提示 / 页签），重算短高度适配 */
+      fitShortPanel();
       if (vanished) showToast('工程文件已不存在或已变更', true);
       if (opening) {
         updateNoteCount();
@@ -1910,6 +1964,23 @@
 
   /* 启动 */
   try { qn.onState(function (s) { applyState(s); }); } catch (e) {}
+  /* RC46 复核 N-4：拖拽中垂直布局 panelH / side 变化时主进程推送的轻量草稿布局（只更新面板几何 + 短高度适配，不重放整包状态） */
+  try {
+    if (qn && typeof qn.onPanelDraftLayout === 'function') {
+      qn.onPanelDraftLayout(function (draft) {
+        if (!state || !state.panelOpen || !draft || !draft.layout) return;
+        var cur = state.layout || {};
+        state.layout = Object.assign({}, cur, {
+          side: draft.layout.side,
+          panel: draft.layout.panel,
+          panelVisual: draft.layout.panelVisual,
+          panelWindow: draft.layout.panelWindow
+        });
+        applyLayout(state.layout);
+        fitShortPanel();
+      });
+    }
+  } catch (e) {}
   try {
     if (qn && typeof qn.onAllEngineeringUpdated === 'function') {
       qn.onAllEngineeringUpdated(function () { handleAllEngineeringUpdated(); });
@@ -1978,6 +2049,61 @@
     error: function () { return ERROR.hidden ? '' : ERROR.textContent; },
     toast: function () { return TOAST.hidden ? '' : TOAST.textContent; },
     layout: function () { return state && state.layout; },
+    /* RC46 复核 N-1：短高度 / 窄工作区面板内容 DOM 实测（回归与独立探针共用） */
+    shortLayout: function () {
+      function rectOf(el) {
+        if (!el) return null;
+        var r = el.getBoundingClientRect();
+        return { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom), width: Math.round(r.width), height: Math.round(r.height) };
+      }
+      function m(el) {
+        if (!el) return null;
+        var r = rectOf(el);
+        var cs = getComputedStyle(el);
+        return {
+          rect: r,
+          visible: !!(r && r.width > 0 && r.height > 0 && !el.hidden && cs.display !== 'none' && cs.visibility !== 'hidden'),
+          clientHeight: el.clientHeight, scrollHeight: el.scrollHeight, scrollTop: el.scrollTop,
+          scrollable: el.scrollHeight > el.clientHeight + 1
+        };
+      }
+      var noteBox = document.getElementById('qn-note-box');
+      var saveBtn = document.getElementById('qn-save-btn');
+      var noteSec = document.getElementById('qn-recent-sec');
+      var openTab = document.getElementById('qn-tab-panel-open');
+      var outTab = document.getElementById('qn-tab-panel-outputs');
+      var pr = rectOf(PANEL);
+      var innerH = window.innerHeight, innerW = window.innerWidth;
+      function withinInner(r) { return !!(r && r.left >= -0.5 && r.top >= -0.5 && r.right <= innerW + 0.5 && r.bottom <= innerH + 0.5); }
+      function withinPanel(r) { return !!(r && pr && r.left >= pr.left - 0.5 && r.right <= pr.right + 0.5 && r.top >= pr.top - 0.5 && r.bottom <= pr.bottom + 0.5); }
+      var saveR = rectOf(saveBtn), taR = rectOf(TEXTAREA);
+      return {
+        panelH: pr ? pr.height : 0,
+        panelRect: pr,
+        tier: PANEL.getAttribute('data-qn-h') || '',
+        innerW: innerW, innerH: innerH,
+        activeTab: activeTab,
+        tabBody: m(TAB_NOTE_PANEL),
+        openTabBody: m(openTab),
+        outputsTabBody: m(outTab),
+        noteBox: m(noteBox),
+        textarea: Object.assign(m(TEXTAREA), {
+          styleHeight: TEXTAREA.style.height, styleMinHeight: TEXTAREA.style.minHeight, styleMaxHeight: TEXTAREA.style.maxHeight,
+          withinInner: withinInner(taR), withinPanel: withinPanel(taR)
+        }),
+        saveBtn: Object.assign(m(saveBtn), {
+          text: saveBtn ? saveBtn.textContent.trim() : '', disabled: !!(saveBtn && saveBtn.disabled),
+          withinInner: withinInner(saveR), withinPanel: withinPanel(saveR)
+        }),
+        recentSec: m(noteSec),
+        recent: m(RECENT),
+        openScroll: m(OPEN_SCROLL),
+        openFilters: m(OPEN_FILTERS),
+        openFoot: m(document.getElementById('qn-foot')),
+        outputsScroll: m(OUTPUTS_SCROLL),
+        noteTabOverflow: !!(TAB_NOTE_PANEL && TAB_NOTE_PANEL.scrollHeight > TAB_NOTE_PANEL.clientHeight + 1)
+      };
+    },
     appearance: function () {
       var root = document.documentElement;
       return {

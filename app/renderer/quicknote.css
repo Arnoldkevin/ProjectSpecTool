@@ -472,6 +472,15 @@ textarea,select{ font:inherit; color:inherit; }
   flex:1 1 auto; min-height:0; min-width:0;
   display:flex; flex-direction:column; gap:8px; overflow:hidden;
 }
+/* RC46 复核 N-1：短高度面板（水平回退 356–404 / 垂直收缩 340–372）内容自适应。
+ * 速记页整体纵向滚动（textarea 由渲染层按可用高度动态收缩，下限 56 / 常规 112；保存行始终留在面板内），
+ * 最近备注保留最小可滚动高度（96px）不再被压成 0；正常 620 高度时无溢出、不出现滚动条，布局不变。 */
+#qn-tab-panel-note{ overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; }
+/* 紧凑层（面板高度 < 400，渲染层按 layout.panel.height 切 data-qn-h="compact"）：压缩面板 chrome 与 note-box 内边距，
+ * 为输入框多留约 20px（实测 chrome 高：标准 216 → 紧凑 196；含提示条时同样减 20）。 */
+.qn-panel[data-qn-h="compact"]{ padding:8px; gap:4px; }
+.qn-panel[data-qn-h="compact"] .qn-tab-body{ gap:6px; }
+.qn-panel[data-qn-h="compact"] .qn-note-box{ padding:5px; gap:4px; }
 .qn-scroll{
   flex:1 1 auto; min-height:0; min-width:0;
   display:flex; flex-direction:column; gap:10px;
@@ -552,7 +561,7 @@ textarea,select{ font:inherit; color:inherit; }
 }
 
 .qn-sec{ flex:0 0 auto; display:flex; flex-direction:column; gap:4px; min-width:0; min-height:0; }
-.qn-recent-sec{ flex:1 1 0; }
+.qn-recent-sec{ flex:1 1 0; min-height:96px; }
 .qn-sec-h{
   flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:6px;
   font-size:var(--qn-fs-xs); font-weight:600; color:var(--qn-muted); letter-spacing:.02em;

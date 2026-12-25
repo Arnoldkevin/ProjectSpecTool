@@ -66,11 +66,32 @@ function createQuickNoteController(opts) {
     syncFallbackCount: 0,
     transitionCount: 0,
     powerResumeCount: 0,
+    screenChangeCount: 0,
     /* RC46 复核 P1-1：最近一次「请求应用」的目标矩形（不读 getBounds 与目标严格比较，避免高 DPI 取整失配导致每次 commit 重设 bounds/重放切换） */
     appliedBallRect: null,
     appliedPanelRect: null
   };
   var drag = null;
+  /* RC46 复核 N-1 / N-2：球窗口动态点击穿透 + 置顶守卫（面板打开且与球窗口矩形重叠时生效）。
+   * 本机 Electron 31 实测 setIgnoreMouseEvents(true,{forward:true}) 不向渲染层转发 mousemove，故改为主进程轮询光标：
+   * 仅当光标位于球可视 60×60 内时关闭 ignore（球可点/可拖/悬停），在透明留边内时 ignore=true 让点击穿透到面板窗口/桌面。 */
+  var ballGuard = {
+    timer: null,
+    active: false,
+    overlap: false,
+    applied: false,
+    ignoring: false,
+    inside: null,
+    ticks: 0,
+    toggles: 0,
+    lastReason: '',
+    lastToggleAt: 0,
+    lastCursor: null,
+    topCalls: 0,
+    lastTopReason: '',
+    lastTopAt: 0
+  };
+  var BALL_IGNORE_POLL_MS = 16;
   /* RC44 产出条状态（独立 focusable:false 透明窗口；队列/计时/悬停/位置由主进程维护） */
   var stripDurationMs = (o.stripDurationMs != null && isFinite(Number(o.stripDurationMs)) && Number(o.stripDurationMs) > 0)
     ? Number(o.stripDurationMs) : core.STRIP_AUTO_HIDE_MS;
@@ -237,6 +258,102 @@ function createQuickNoteController(opts) {
   function copyRect(r) {
     return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
   }
+  function rectsIntersect(a, b) {
+    return !!(a && b && a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y);
+  }
+  function pointInRect(pt, r) {
+    return !!(pt && r && pt.x >= r.x && pt.x < r.x + r.width && pt.y >= r.y && pt.y < r.y + r.height);
+  }
+  /* RC46 复核 N-1 / N-2：球窗口点击穿透与 z-order 守卫。
+   *  - 仅当面板窗口已显示（panelOpen + panelShownOpen + visible）且与球窗口矩形相交时启用；否则球窗口保持正常交互（ignore=false）。
+   *  - 启用期间主进程按 BALL_IGNORE_POLL_MS 轮询 screen.getCursorScreenPoint()：光标在球可视 60×60 内 → ignore=false（球可点 / 可拖 / 悬停），
+   *    在透明留边内 → ignore=true（透明区不吞点击，点击穿透到面板窗口或桌面）；拖拽中恒 ignore=false。
+   *  - 每次切换 ignore 后向球窗口发一次 mouseLeave，清掉可能残留的 :hover 视觉。 */
+  function setBallIgnoreMouse(next, reason) {
+    if (!ballWindow || ballWindow.isDestroyed()) return false;
+    next = !!next;
+    if (ballGuard.applied && ballGuard.ignoring === next) return false;
+    try { ballWindow.setIgnoreMouseEvents(next); } catch (e) { return false; }
+    ballGuard.applied = true;
+    ballGuard.ignoring = next;
+    ballGuard.toggles += 1;
+    ballGuard.lastToggleAt = Date.now();
+    ballGuard.lastReason = reason || '';
+    if (next) {
+      try { if (typeof ballWindow.webContents.sendInputEvent === 'function') ballWindow.webContents.sendInputEvent({ type: 'mouseLeave', x: -1, y: -1 }); } catch (e) {}
+    }
+    return true;
+  }
+  function ballVisualScreenRect() {
+    if (!ballWindow || ballWindow.isDestroyed()) return null;
+    var b = ballWindow.getBounds();
+    return { x: b.x + core.BALL_PAD, y: b.y + core.BALL_PAD, width: core.BALL_VISUAL_SIZE, height: core.BALL_VISUAL_SIZE };
+  }
+  function updateBallClickThrough(reason) {
+    if (destroyed || !ballWindow || ballWindow.isDestroyed()) return;
+    var active = false, overlap = false;
+    if (panelWindow && !panelWindow.isDestroyed() && state.panelOpen && state.panelShownOpen) {
+      try { active = panelWindow.isVisible(); } catch (e) { active = false; }
+    }
+    if (active) {
+      try { overlap = rectsIntersect(ballWindow.getBounds(), panelWindow.getBounds()); } catch (e) { overlap = false; }
+    }
+    ballGuard.active = active;
+    ballGuard.overlap = overlap;
+    if (!active || !overlap || drag) {
+      ballGuard.inside = null;
+      setBallIgnoreMouse(false, reason || 'inactive');
+      return;
+    }
+    var pt = null;
+    try { pt = screen && typeof screen.getCursorScreenPoint === 'function' ? screen.getCursorScreenPoint() : null; } catch (e) { pt = null; }
+    if (!pt || !isFinite(Number(pt.x)) || !isFinite(Number(pt.y))) { setBallIgnoreMouse(false, 'no-cursor'); return; }
+    var inside = pointInRect(pt, ballVisualScreenRect());
+    ballGuard.ticks += 1;
+    ballGuard.inside = inside;
+    ballGuard.lastCursor = { x: Math.round(pt.x), y: Math.round(pt.y) };
+    setBallIgnoreMouse(!inside, inside ? 'ball-visual' : 'transparent-margin');
+  }
+  function startBallClickThrough() {
+    if (ballGuard.timer) return;
+    ballGuard.timer = setInterval(function () {
+      try {
+        ballGuard.pollCount = (ballGuard.pollCount || 0) + 1;
+        updateBallClickThrough('poll');
+        /* RC46 复核 N-2：无法拦截的 z-order 反转（panelWindow.focus()/show()/系统激活对已聚焦面板的重排）由低频看守兜底：
+         * 面板显示期间每 4 次轮询（约 64ms）把球窗口重新 moveTop；面板收起 / 球不可见时为 no-op。 */
+        if ((ballGuard.pollCount % 4) === 0) raiseBallAbovePanel('poll');
+      } catch (e) {}
+    }, BALL_IGNORE_POLL_MS);
+  }
+  function stopBallClickThrough() {
+    if (ballGuard.timer) { try { clearInterval(ballGuard.timer); } catch (e) {} ballGuard.timer = null; }
+  }
+  /* RC46 复核 N-2：面板窗口获得焦点 / 显示 / 改 bounds 后 Windows 会把面板窗口抬到球窗口之上；
+   * 面板窗口整块矩形（含透明阴影留边）会拦截落在球可视区上的点击（拖球变成点面板空白 → 收起面板）。
+   * 在这些时机重新 ballWindow.moveTop()（不抢焦点、不激活），保证球窗口恒在面板窗口之上。 */
+  function raiseBallAbovePanel(reason) {
+    if (destroyed || !ballWindow || ballWindow.isDestroyed() || !ballWindow.isVisible()) return false;
+    if (!panelWindow || panelWindow.isDestroyed() || !state.panelOpen || !panelWindow.isVisible()) return false;
+    try {
+      ballWindow.moveTop();
+      ballGuard.topCalls += 1;
+      ballGuard.lastTopReason = reason || '';
+      ballGuard.lastTopAt = Date.now();
+      return true;
+    } catch (e) { return false; }
+  }
+  /* RC46 复核 N-2：Electron/Windows 的 panelWindow.focus() 会把面板窗口提到球窗口之上（即使面板已聚焦、不触发 focus 事件，
+   * 实测 panelWin.focus() 后 z-order 变为 panel-above-ball）；统一经此封装：focus 后立即把球窗口抬回。 */
+  function focusPanelWindow(reason) {
+    if (!panelWindow || panelWindow.isDestroyed()) return false;
+    try {
+      panelWindow.focus();
+      if (state.panelOpen && !drag) raiseBallAbovePanel(reason || 'panel-focus-call');
+      updateBallClickThrough(reason || 'panel-focus-call');
+      return true;
+    } catch (e) { return false; }
+  }
   /* 球窗口 bounds 只在 ballPos 真正变化时（越界夹取 / 显示器·DPI·工作区变化 / 拖拽结束 / 初始化）才同步；
    * 面板打开 / 收起 / 切页签 / 进详情 / 改面板尺寸都不会调用 setBounds/setPosition 移动球窗口。
    * RC46 复核 P1-1：高 DPI（125%/150%/175%）下 Windows/Electron 把 getBounds() 取整成与目标差 ±1 DIP
@@ -253,6 +370,7 @@ function createQuickNoteController(opts) {
       ballWindow.setBounds({ x: rect.x, y: rect.y, width: rect.width, height: rect.height }, false);
       state.appliedBallRect = copyRect(rect);
       applySkipTaskbar(ballWindow);
+      updateBallClickThrough('ball-bounds');
       return true;
     } catch (e) { logWarn('[quicknote] 设置球窗口位置失败：' + (e && e.message || e)); return false; }
   }
@@ -263,6 +381,10 @@ function createQuickNoteController(opts) {
       panelWindow.setBounds({ x: rect.x, y: rect.y, width: rect.width, height: rect.height }, false);
       state.appliedPanelRect = copyRect(rect);
       applySkipTaskbar(panelWindow);
+      /* RC46 复核 N-2：面板窗口改 bounds 后重新把球窗口压回其上方（拖拽中除外，拖拽移动球窗口本身不会改变相对 z-order；
+       * 拖拽结束 commit / syncWindowVisibility 会再抬一次）。N-1：重叠判定随面板窗口 bounds 变化刷新。 */
+      if (!drag && state.panelOpen && panelWindow.isVisible()) raiseBallAbovePanel('panel-bounds');
+      updateBallClickThrough('panel-bounds');
       return true;
     } catch (e) { logWarn('[quicknote] 设置面板窗口位置失败：' + (e && e.message || e)); return false; }
   }
@@ -286,10 +408,12 @@ function createQuickNoteController(opts) {
     if (panelWindow && !panelWindow.isDestroyed() && panelReady) {
       if (state.panelOpen) {
         if (!panelWindow.isVisible()) {
-          try { panelWindow.show(); panelWindow.focus(); } catch (e) {}
+          try { panelWindow.show(); } catch (e) {}
           applySkipTaskbar(panelWindow);
+          focusPanelWindow('visibility');
         }
-        try { if (ballWindow && !ballWindow.isDestroyed() && ballWindow.isVisible()) ballWindow.moveTop(); } catch (e) {}
+        /* RC46 复核 N-2：面板显示 / 聚焦后再把球窗口抬到面板窗口之上（focus 事件里另有兜底 raise；此处同步执行避免窗口切换瞬间顺序反转）。 */
+        try { if (ballWindow && !ballWindow.isDestroyed() && ballWindow.isVisible()) { ballWindow.moveTop(); ballGuard.topCalls += 1; ballGuard.lastTopReason = 'visibility'; ballGuard.lastTopAt = Date.now(); } } catch (e) {}
         state.panelShownOpen = true;
       } else {
         if (panelWindow.isVisible()) {
@@ -298,6 +422,7 @@ function createQuickNoteController(opts) {
         state.panelShownOpen = false;
       }
     }
+    updateBallClickThrough('visibility');
   }
   function sendState(client) {
     if (ballWindow && !ballWindow.isDestroyed() && ballLoaded) {
@@ -440,7 +565,7 @@ function createQuickNoteController(opts) {
       try {
         if (panelWindow && !panelWindow.isDestroyed() && panelReady) {
           if (!panelWindow.isVisible()) panelWindow.show();
-          panelWindow.focus();
+          focusPanelWindow('open-existing');
           applySkipTaskbar(panelWindow);
         }
       } catch (e) {}
@@ -457,7 +582,7 @@ function createQuickNoteController(opts) {
        * 球窗口不显示/聚焦（focusable:false），不会被这里抢焦点。 */
       if (panelWindow && !panelWindow.isDestroyed() && panelReady) {
         if (!panelWindow.isVisible()) panelWindow.show();
-        panelWindow.focus();
+        focusPanelWindow('open');
         applySkipTaskbar(panelWindow);
       }
     } catch (e) {}
@@ -471,7 +596,7 @@ function createQuickNoteController(opts) {
         try {
           if (panelWindow && !panelWindow.isDestroyed() && panelReady) {
             if (!panelWindow.isVisible()) panelWindow.show();
-            panelWindow.focus();
+            focusPanelWindow('open-flush');
             applySkipTaskbar(panelWindow);
           }
         } catch (e) {}
@@ -518,8 +643,11 @@ function createQuickNoteController(opts) {
       screenX: pt.screenX,
       screenY: pt.screenY,
       lastDx: 0,
-      lastDy: 0
+      lastDy: 0,
+      lastPanelSig: ''
     };
+    /* RC46 复核 N-1：拖拽期间球窗口必须保持可接收指针事件（不能处于点击穿透态）。 */
+    setBallIgnoreMouse(false, 'drag-start');
   }
   function handleDragMove(event, payload) {
     if (!drag || destroyed || !ballWindow || ballWindow.isDestroyed()) return;
@@ -543,10 +671,22 @@ function createQuickNoteController(opts) {
     /* RC46 复核补充：拖拽中改用带显式 108×108 尺寸的 setBounds（而不是只给坐标的 setPosition）。
      * 高 DPI（实测 175%）下 Electron/Windows 的 setPosition 会按当前 getBounds() 做 DIP↔物理像素往返取整，
      * 每次调用窗口尺寸 +1~2 DIP 漂移（109→111→113…，拖动越久球越大）；setBounds 显式指定 108×108 则稳定在 109（+1 取整）。 */
-    try { ballWindow.setBounds({ x: layout.ballWindow.x, y: layout.ballWindow.y, width: layout.ballWindow.width, height: layout.ballWindow.height }, false); } catch (e) {}
-    /* 同步「已应用目标」记录：拖动中直接 setBounds，不经过 syncBallWindowBounds；松手 commit 时目标未再变化则不再 setBounds/不误判过渡 */
-    state.appliedBallRect = copyRect(layout.ballWindow);
+    try {
+      ballWindow.setBounds({ x: layout.ballWindow.x, y: layout.ballWindow.y, width: layout.ballWindow.width, height: layout.ballWindow.height }, false);
+      /* RC46 复核 N-4：仅在 setBounds 成功后同步「已应用目标」记录（失败时保持旧记录，松手 commit 会重新落位）。 */
+      state.appliedBallRect = copyRect(layout.ballWindow);
+    } catch (e) {}
     if (state.panelOpen && layout.panelWindow) applyPanelWindowBounds(layout.panelWindow);
+    /* RC46 复核 N-4：垂直布局拖拽中 panelH / side 变化时，面板窗口已实时改 bounds，但面板渲染层 DOM 仍停在旧 layout → 内容按旧高度裁切。
+     * 这里用轻量 IPC（quicknote:panelDraftLayout）把新 layout.panel / side 推给面板渲染层（只 applyLayout + 重算短高度适配，不重放整包状态 / 不触发切换）。 */
+    if (state.panelOpen && layout.panel && panelWindow && !panelWindow.isDestroyed() && panelLoaded) {
+      var draftSig = (layout.side || '') + '|' + layout.panel.left + ',' + layout.panel.top + ',' + layout.panel.width + ',' + layout.panel.height;
+      if (draftSig !== drag.lastPanelSig) {
+        drag.lastPanelSig = draftSig;
+        try { panelWindow.webContents.send('quicknote:panelDraftLayout', { layout: { side: layout.side, panel: layout.panel, panelVisual: layout.panelVisual, panelWindow: layout.panelWindow } }); } catch (e) {}
+      }
+    }
+    updateBallClickThrough('drag-move');
     if (stripWindow && !stripWindow.isDestroyed() && strip.current && strip.visible) positionStripWindow(false);
   }
   function handleDragEnd(event, payload) {
@@ -581,7 +721,11 @@ function createQuickNoteController(opts) {
     var built = makeClient(base);
     state.baseDirty = false;
     commit(built, true, true);
-    return flushPendingBounds().then(function () { return state.clientState; });
+    updateBallClickThrough('drag-end');
+    return flushPendingBounds().then(function () {
+      if (!destroyed) { updateBallClickThrough('drag-end'); if (state.panelOpen) raiseBallAbovePanel('drag-end'); }
+      return state.clientState;
+    });
   }
 
   /* ---------------- RC44 产出条（独立窗口 + 队列 + 悬停计时） ---------------- */
@@ -1170,6 +1314,14 @@ function createQuickNoteController(opts) {
     ipcMain.handle('quicknote:dragEnd', function (e, payload) { return handleDragEnd(e, payload); });
     ipcMain.on('quicknote:dragStart', function (e, payload) { handleDragStart(e, payload); });
     ipcMain.on('quicknote:dragMove', function (e, payload) { handleDragMove(e, payload); });
+    /* RC46 复核 N-2：面板内任意指针按下（点输入框/切页签/点保存等，包括落在球窗口透明重叠区的点击穿透到面板的点击）
+     * 立即把球窗口抬到面板窗口之上，弥补 panelWindow.focus() 不触发 focus 事件时 z-order 反转（面板盖住球）造成的点击/拖动被面板吞掉。 */
+    ipcMain.on('quicknote:panelPointerDown', function (e) {
+      try {
+        if (!panelWindow || panelWindow.isDestroyed() || e.sender !== panelWindow.webContents) return;
+        if (state.panelOpen && !drag) raiseBallAbovePanel('panel-pointerdown');
+      } catch (err) {}
+    });
     ipcMain.handle('quicknote:focusDoc', function (_e, payload) {
       try {
         var key = typeof payload === 'string' ? payload : (payload && payload.docKey ? String(payload.docKey) : '');
@@ -1232,10 +1384,12 @@ function createQuickNoteController(opts) {
       if (destroyed || !initialized) return;
       /* 显示器 / DPI / 工作区变化：按新工作区夹取球位置并同步两窗口 bounds（球窗口此时允许移动），面板若打开则跟随新布局。
        * 清空「已应用目标」记录，强制按新布局重新落位（DPI 变化后旧记录已不可信）。 */
+      state.screenChangeCount += 1;
       state.appliedBallRect = null;
       state.appliedPanelRect = null;
       try { refresh(true); } catch (e) {}
       try { syncWindowVisibility(); } catch (e) {}
+      try { updateBallClickThrough('screen-change'); } catch (e) {}
     };
     var events = ['display-metrics-changed', 'display-added', 'display-removed', 'display-changed'];
     for (var i = 0; i < events.length; i++) {
@@ -1263,9 +1417,10 @@ function createQuickNoteController(opts) {
     try {
       if (ballWindow && !ballWindow.isDestroyed()) {
         ballWindow.setAlwaysOnTop(true, 'floating');
-        if (ballWindow.isVisible()) ballWindow.moveTop();
+        if (ballWindow.isVisible()) { ballWindow.moveTop(); ballGuard.topCalls += 1; ballGuard.lastTopReason = 'power-resume'; ballGuard.lastTopAt = Date.now(); }
       }
     } catch (e) {}
+    try { updateBallClickThrough('power-resume'); } catch (e) {}
   }
   function registerPowerListeners() {
     if (!powerMonitor || typeof powerMonitor.on !== 'function' || powerListeners.length) return;
@@ -1356,12 +1511,15 @@ function createQuickNoteController(opts) {
         // 「显示悬浮球」关闭：启动时不显示球窗口（快捷键唤起面板时再显示）
         try { win.hide(); } catch (e) {}
       }
+      try { updateBallClickThrough('ball-ready'); } catch (e) {}
     });
     /* show 事件里再应用一次 setSkipTaskbar(true)（同步 + 下一轮事件循环），防止任务栏按钮被重新加回。 */
     win.on('show', function () {
       applySkipTaskbar(win);
       setTimeout(function () { if (!destroyed && !win.isDestroyed()) applySkipTaskbar(win); }, 0);
+      try { updateBallClickThrough('ball-show'); } catch (e) {}
     });
+    win.on('hide', function () { try { setBallIgnoreMouse(false, 'ball-hide'); } catch (e) {} });
     win.on('focus', function () { applySkipTaskbar(win); });
     /* Alt+F4 / 关闭兜底：不销毁球窗口（避免 ballWindow 永久为 null 导致悬浮球消失），只收起面板并保留悬浮球；
      * 真正退出（before-quit / destroy / 系统注销）才放行。 */
@@ -1382,6 +1540,11 @@ function createQuickNoteController(opts) {
       ballLoaded = false;
       ballReady = false;
       state.appliedBallRect = null;
+      ballGuard.active = false;
+      ballGuard.overlap = false;
+      ballGuard.applied = false;
+      ballGuard.ignoring = false;
+      ballGuard.inside = null;
     });
     win.loadFile(htmlPath);
     return win;
@@ -1460,8 +1623,16 @@ function createQuickNoteController(opts) {
     win.on('show', function () {
       applySkipTaskbar(win);
       setTimeout(function () { if (!destroyed && !win.isDestroyed()) applySkipTaskbar(win); }, 0);
+      /* RC46 复核 N-2：面板窗口显示 / 聚焦会触发 Windows 重排 z-order（面板盖到球窗口之上），立即把球窗口抬回。 */
+      if (state.panelOpen && !drag) raiseBallAbovePanel('panel-show');
+      updateBallClickThrough('panel-show');
     });
-    win.on('focus', function () { applySkipTaskbar(win); });
+    win.on('focus', function () {
+      applySkipTaskbar(win);
+      if (state.panelOpen && !drag) raiseBallAbovePanel('panel-focus');
+      updateBallClickThrough('panel-focus');
+    });
+    win.on('hide', function () { updateBallClickThrough('panel-hide'); });
     /* Alt+F4 / 关闭兜底：只收起面板、隐藏面板窗口（窗口对象保留，下次打开复用），真正退出才销毁。 */
     win.on('close', function (e) {
       if (destroyed || quitting) return;
@@ -1492,6 +1663,10 @@ function createQuickNoteController(opts) {
         panelReady = false;
         state.panelShownOpen = false;
         state.appliedPanelRect = null;
+        ballGuard.active = false;
+        ballGuard.overlap = false;
+        ballGuard.inside = null;
+        setBallIgnoreMouse(false, 'panel-closed');
       }
     });
     win.loadFile(htmlPath);
@@ -1514,12 +1689,16 @@ function createQuickNoteController(opts) {
     registerPowerListeners();
     createWatcher();
     refresh(true);
+    startBallClickThrough();
+    try { updateBallClickThrough('init'); } catch (e) {}
     return getDebugState();
   }
 
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    try { stopBallClickThrough(); } catch (e) {}
+    try { setBallIgnoreMouse(false, 'destroy'); } catch (e) {}
     try { unregisterScreenListeners(); } catch (e) {}
     try { unregisterPowerListeners(); } catch (e) {}
     try { if (statusWatcher) statusWatcher.close(); } catch (e) {}
@@ -1609,10 +1788,26 @@ function createQuickNoteController(opts) {
       syncFallbackCount: state.syncFallbackCount,
       transitionCount: state.transitionCount,
       powerResumeCount: state.powerResumeCount,
+      screenChangeCount: state.screenChangeCount,
       appliedBallRect: copyRect(state.appliedBallRect),
       appliedPanelRect: copyRect(state.appliedPanelRect),
       pendingBounds: !!state.pendingBounds,
-      switching: !!state.switching
+      switching: !!state.switching,
+      /* RC46 复核 N-1 / N-2：球窗口动态点击穿透 + 置顶守卫观测 */
+      ballClickThrough: {
+        active: !!ballGuard.active,
+        overlap: !!ballGuard.overlap,
+        ignoring: !!ballGuard.ignoring,
+        inside: ballGuard.inside,
+        ticks: ballGuard.ticks,
+        toggles: ballGuard.toggles,
+        lastReason: ballGuard.lastReason || '',
+        lastToggleAt: ballGuard.lastToggleAt || 0,
+        lastCursor: ballGuard.lastCursor ? { x: ballGuard.lastCursor.x, y: ballGuard.lastCursor.y } : null,
+        topCalls: ballGuard.topCalls || 0,
+        lastTopReason: ballGuard.lastTopReason || '',
+        lastTopAt: ballGuard.lastTopAt || 0
+      }
     };
   }
 
