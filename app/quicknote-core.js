@@ -1042,10 +1042,13 @@ function localRect(rect, win) {
   return { left: Math.round(rect.x - win.x), top: Math.round(rect.y - win.y), width: Math.round(rect.w), height: Math.round(rect.h) };
 }
 
-/* mode: 'closed' | 'open'。返回窗口屏幕坐标 + 内部元素相对窗口的坐标。
- * 球窗口（BALL_WINDOW_SIZE×BALL_WINDOW_SIZE，含 60px 球与四边 BALL_PAD 阴影留边）在关闭态屏幕位置不变；
- * 展开时面板可视边以球可视边为基准定位（顶对齐球可视顶、侧边留 PANEL_GAP 可视间距），
- * 窗口取「球窗口 ∪ 面板可视矩形 + 不对称阴影留边」的并集，保证球与面板阴影都不触及透明窗口边界。 */
+/* mode: 'closed' | 'open'。RC46 两窗口布局：球窗口与面板窗口完全独立，各自只承载自己的视觉。
+ *  - 球窗口：固定 BALL_WINDOW_SIZE×BALL_WINDOW_SIZE（60px 球 + 四边 BALL_PAD 阴影留边），关闭/展开都位于 ballPos，
+ *    不随面板开合移动（打开/关闭/切页签/进详情/改面板尺寸都不改球窗口 bounds）；
+ *  - 面板窗口（仅 open）：面板可视矩形以球可视边为基准定位（顶对齐球可视顶、侧边留 PANEL_GAP 可视间距），
+ *    加不对称阴影留边（左右 PANEL_SHADOW_PAD_X / 顶 PANEL_SHADOW_PAD_TOP / 底 PANEL_SHADOW_PAD_BOTTOM）作为窗口尺寸；
+ *    panel 为面板可视矩形在面板窗口内的局部矩形，panelVisual 为面板可视矩形屏幕坐标；
+ *  - window 保留为两窗口并集（仅兼容旧断言/调试，不再作为任何真实窗口的 bounds）。 */
 function computeLayout(opts) {
   var o = opts || {};
   var areas = normalizeAreas(o.workAreas);
@@ -1057,15 +1060,18 @@ function computeLayout(opts) {
   var ballOuter = { x: ballPos.x, y: ballPos.y, w: BALL_WINDOW_SIZE, h: BALL_WINDOW_SIZE };
   var ballVisual = { x: ballPos.x + BALL_PAD, y: ballPos.y + BALL_PAD, w: BALL_VISUAL_SIZE, h: BALL_VISUAL_SIZE };
   var mode = o.mode === 'open' ? 'open' : 'closed';
+  var ballWindow = { x: ballPos.x, y: ballPos.y, width: BALL_WINDOW_SIZE, height: BALL_WINDOW_SIZE };
   var win = { x: ballPos.x, y: ballPos.y, w: BALL_WINDOW_SIZE, h: BALL_WINDOW_SIZE };
   var side = 'right';
-  var panel = null;
+  var panelWindow = null;
+  var panelLocal = null;
+  var panelVisualOut = null;
 
   if (mode === 'open') {
     var padX = PANEL_SHADOW_PAD_X, padTop = PANEL_SHADOW_PAD_TOP, padBottom = PANEL_SHADOW_PAD_BOTTOM;
     var maxPanelH = Math.max(180, wa.height - padTop - padBottom);
     var panelH = Math.min(PANEL_H, maxPanelH);
-    /* 从球窗口右/左边缘算起，容纳面板可视宽 + 可视间距 + 面板阴影留边（扣掉球窗口自带的 BALL_PAD）。 */
+    /* 从球可视区右/左边缘算起，容纳面板可视宽 + 可视间距 + 面板阴影留边（面板窗口与球窗口重叠部分由两层各自透明留边承载）。 */
     var need = PANEL_W + PANEL_GAP + padX - BALL_PAD;
     var spaceRight = (wa.x + wa.width) - (ballOuter.x + ballOuter.w);
     var spaceLeft = ballOuter.x - wa.x;
@@ -1079,12 +1085,16 @@ function computeLayout(opts) {
     var minY = wa.y + padTop;
     var maxY = wa.y + wa.height - panelH - padBottom;
     var panelY = maxY >= minY ? clamp(ballVisual.y, minY, maxY) : wa.y;
-    var panelVisual = { x: panelX, y: panelY, w: PANEL_W, h: panelH };
+    panelVisualOut = { x: Math.round(panelX), y: Math.round(panelY), w: PANEL_W, h: panelH };
     var panelExpanded = { x: panelX - padX, y: panelY - padTop, w: PANEL_W + padX * 2, h: panelH + padTop + padBottom };
+    panelWindow = {
+      x: Math.round(panelExpanded.x),
+      y: Math.round(panelExpanded.y),
+      width: Math.round(panelExpanded.w),
+      height: Math.round(panelExpanded.h)
+    };
+    panelLocal = localRect(panelVisualOut, panelExpanded);
     win = unionRects([ballOuter, panelExpanded]);
-    panel = localRect(panelVisual, win);
-  } else {
-    win = { x: ballPos.x, y: ballPos.y, w: BALL_WINDOW_SIZE, h: BALL_WINDOW_SIZE };
   }
 
   return {
@@ -1092,9 +1102,12 @@ function computeLayout(opts) {
     side: side,
     ballPos: { x: ballPos.x, y: ballPos.y },
     workArea: { x: wa.x, y: wa.y, width: wa.width, height: wa.height },
-    window: { x: Math.round(win.x), y: Math.round(win.y), width: Math.round(win.w), height: Math.round(win.h) },
-    ball: localRect(ballOuter, win),
-    panel: panel
+    ballWindow: ballWindow,
+    ball: localRect(ballOuter, ballOuter),
+    panelWindow: panelWindow,
+    panel: panelLocal,
+    panelVisual: panelVisualOut,
+    window: { x: Math.round(win.x), y: Math.round(win.y), width: Math.round(win.w), height: Math.round(win.h) }
   };
 }
 

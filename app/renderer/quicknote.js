@@ -1,14 +1,11 @@
 'use strict';
 
-/* 悬浮速记球 + 面板渲染层（面板 v3）。
- * 球点击与全局快捷键共用主进程同一个面板实例；数据来自主进程 quicknote:state 推送。
- * 面板包含「速记 / 快捷打开」两个页签 + 面板内工程详情子页；无悬停卡片。 */
+/* 速记面板渲染层（面板 v4，RC46 两窗口拆分）。
+ * 只承载面板窗口内容（速记 / 快捷打开 / 最近产出页签 + 面板内工程详情子页）；悬浮球在独立窗口（quicknote-ball.js）。
+ * 数据来自主进程 quicknote:state 推送，切换入口 __qnSyncApply / __qnEndTransition 只作用于面板窗口自身。 */
 (function () {
   var qn = window.qnApi;
   var ROOT = document.getElementById('qn-root');
-  var BALL_WRAP = document.getElementById('qn-ball-wrap');
-  var BALL = document.getElementById('qn-ball');
-  var BALL_DOT = document.getElementById('qn-ball-dot');
   var PANEL = document.getElementById('qn-panel');
   var PROJ_NAME = document.getElementById('qn-proj-name');
   var PROJ_ID = document.getElementById('qn-proj-id');
@@ -139,27 +136,16 @@
   var lastPanelOpen = false;
   var lastAppearance = null;
   var lastStateJson = '';
-  var lastUnreadIdSet = {};
-  var unreadPulseTimer = null;
   var outputsReadPendingSig = '';
   var outputsReadDoneSig = '';
   var applyCount = 0;
   var skipSameRevCount = 0;
   var syncApplyCount = 0;
   var endTransitionCount = 0;
-  /* RC45：窗口 bounds 切换期间（syncApply → 新尺寸到位）先把球保持在旧窗口内的原位置，
-   * 等新窗口尺寸在渲染层生效（resize / endTransition 时尺寸已匹配）再落到新布局，避免球被旧窗口裁掉或提前跳位。 */
-  var holdBallDuringSwitch = false;
-  /* RC45 复核修复：高 DPI 取整 / 工作区夹取时 inner 与 layout.window 可差 1–2 DIP（175% 全部 +1；125%/150% 非对齐 +1），
-   * 释放条件用容差而不是精确相等；另有 holdFallbackTimer 在 endTransition/resize 后强制兜底，任何取整/DPI 突变都不会永久 hold。 */
-  var HOLD_TOLERANCE = 2;
-  var HOLD_FALLBACK_MS = 220;
-  var holdFallbackTimer = null;
+  /* RC46：面板窗口独立承载面板视觉，切换（打开/关闭/改位置）只作用于本窗口；不再有跨窗口的球 hold 逻辑
+   * （球在独立球窗口，主进程切换面板时不会动球窗口 bounds）。 */
   var menuOpen = false;
   var toastTimer = null;
-  var suppressClick = false;
-  var drag = null;
-  var ballKeyBlocked = false;
   var softwareIcons = {};
   var softwareIconsLoading = false;
   var systemThemeMq = null;
@@ -297,13 +283,6 @@
   }
 
   /* ---------------- 布局 ---------------- */
-  function applyBallLocal(ball) {
-    if (!ball) return;
-    BALL_WRAP.style.left = ball.left + 'px';
-    BALL_WRAP.style.top = ball.top + 'px';
-    BALL_WRAP.style.width = ball.width + 'px';
-    BALL_WRAP.style.height = ball.height + 'px';
-  }
   function resetRootScroll() {
     try { ROOT.scrollLeft = 0; ROOT.scrollTop = 0; } catch (e) {}
     try {
@@ -311,34 +290,12 @@
       if (se) { se.scrollLeft = 0; se.scrollTop = 0; }
     } catch (e) {}
   }
-  function cancelHoldFallback() {
-    if (holdFallbackTimer) { clearTimeout(holdFallbackTimer); holdFallbackTimer = null; }
-  }
-  function releaseHeldBall(force) {
-    if (!holdBallDuringSwitch) return false;
-    var lay = state && state.layout;
-    if (!lay || !lay.ball) { holdBallDuringSwitch = false; cancelHoldFallback(); return false; }
-    /* RC45 复核修复：容差 ≤2 DIP 即视为新窗口尺寸已到位（高 DPI 取整 / 工作区夹取高度不对齐时 inner 可比 layout.window 大 1–2） */
-    if (!force && lay.window && (Math.abs(window.innerWidth - lay.window.width) > HOLD_TOLERANCE || Math.abs(window.innerHeight - lay.window.height) > HOLD_TOLERANCE)) return false;
-    holdBallDuringSwitch = false;
-    cancelHoldFallback();
-    applyBallLocal(lay.ball);
-    return true;
-  }
-  /* RC45 复核修复：切换结束 / resize 后若仍 hold（异常取整、尺寸突变、主进程未回调 endTransition 等），短定时器强制落位兜底 */
-  function scheduleHoldFallback() {
-    if (!holdBallDuringSwitch) return;
-    cancelHoldFallback();
-    holdFallbackTimer = setTimeout(function () {
-      holdFallbackTimer = null;
-      if (holdBallDuringSwitch) releaseHeldBall(true);
-    }, HOLD_FALLBACK_MS);
-  }
+  /* RC46：面板窗口只按 layout.panel（面板可视矩形在面板窗口内的局部坐标）定位面板；
+   * 球在独立球窗口内由 quicknote-ball.js 负责，不再读写任何球节点/局部坐标。 */
   function applyLayout(layout) {
     if (!layout) return;
     ROOT.setAttribute('data-side', layout.side || 'right');
     PANEL.setAttribute('data-side', layout.side || 'right');
-    if (layout.ball && !holdBallDuringSwitch) applyBallLocal(layout.ball);
     if (layout.panel) {
       PANEL.style.left = layout.panel.left + 'px';
       PANEL.style.top = layout.panel.top + 'px';
@@ -348,72 +305,11 @@
     positionToast();
   }
 
-  /* ---------------- 球 ---------------- */
-  function currentBallStyle() {
-    var s = document.documentElement.getAttribute('data-ball-style');
-    return ['helper', 'nib', 'porcelain', 'mark', 'ring', 'note'].indexOf(s) >= 0 ? s : 'helper';
-  }
+  /* ---------------- 未读（面板页签/最近产出共用） ---------------- */
   function unreadOutputs() {
     return (state && Array.isArray(state.unreadOutputs)) ? state.unreadOutputs : [];
   }
   function unreadCount() { return unreadOutputs().length; }
-  function unreadTitleSuffix() {
-    var n = unreadCount();
-    return n > 0 ? (' · ' + n + ' 条新产出未读') : '';
-  }
-  /* RC44：未读徽标取代常亮绿点 —— 平时隐藏，有新产出才显示数量（1..9 / 9+）；当前工程在线/聚焦状态由
-     面板工程栏（#qn-proj-state / .qn-cur-dot）与球 tooltip 承担。 */
-  function renderUnreadBadge() {
-    var n = unreadCount();
-    if (n <= 0) {
-      BALL_DOT.hidden = true;
-      BALL_DOT.textContent = '';
-      BALL_DOT.removeAttribute('data-count');
-      BALL_DOT.classList.remove('is-many');
-      return;
-    }
-    BALL_DOT.textContent = n > 9 ? '9+' : String(n);
-    BALL_DOT.setAttribute('data-count', String(n));
-    BALL_DOT.classList.toggle('is-many', n > 9);
-    BALL_DOT.hidden = false;
-  }
-  function pulseUnreadBadge() {
-    if (!BALL_DOT || BALL_DOT.hidden) return;
-    if (document.documentElement.getAttribute('data-motion') === 'reduced') return;
-    BALL_DOT.classList.remove('is-pulse');
-    void BALL_DOT.offsetWidth;
-    BALL_DOT.classList.add('is-pulse');
-    clearTimeout(unreadPulseTimer);
-    unreadPulseTimer = setTimeout(function () { BALL_DOT.classList.remove('is-pulse'); }, 1200);
-  }
-  function renderBall() {
-    var active = state && state.active;
-    var cur = focusInfo();
-    var unreadSuffix = unreadTitleSuffix();
-    if (cur && cur.status === 'unsaved') {
-      // 未保存新工程优先作为当前聚焦工程展示（即使已有激活项目），保存后自动切回正常已保存状态
-      BALL.classList.remove('is-inactive');
-      var ut = cur.title || '无标题项目';
-      var up = cur.projectName ? '（' + cur.projectName + '）' : '';
-      BALL.title = '未保存新工程：' + ut + up + ' · 点击打开速记' + unreadSuffix;
-      BALL.setAttribute('aria-label', '未保存新工程 ' + ut + up + '，打开速记面板' + (unreadSuffix ? '（' + unreadCount() + ' 条新产出未读）' : ''));
-    } else if (cur && (cur.status === 'open' || cur.status === 'outside' || cur.status === 'active' || cur.status === 'other')) {
-      BALL.classList.remove('is-inactive');
-      var fl = cur.displayName || cur.fileName || cur.title || '';
-      var fp = cur.projectName ? '（' + cur.projectName + '）' : (cur.status === 'outside' ? '（项目外）' : '');
-      BALL.title = '当前工程：' + fl + fp + ' · 点击打开速记' + unreadSuffix;
-      BALL.setAttribute('aria-label', '当前工程 ' + fl + fp + '，打开速记面板' + (unreadSuffix ? '（' + unreadCount() + ' 条新产出未读）' : ''));
-    } else if (active) {
-      BALL.classList.remove('is-inactive');
-      BALL.title = '当前激活：' + (active.name || active.id || '') + ' · 点击打开速记' + unreadSuffix;
-      BALL.setAttribute('aria-label', '当前激活项目 ' + (active.name || '') + '，打开速记面板' + (unreadSuffix ? '（' + unreadCount() + ' 条新产出未读）' : ''));
-    } else {
-      BALL.classList.add('is-inactive');
-      BALL.title = '未激活项目 · 点击打开速记' + unreadSuffix;
-      BALL.setAttribute('aria-label', '未激活项目，打开速记面板' + (unreadSuffix ? '（' + unreadCount() + ' 条新产出未读）' : ''));
-    }
-    renderUnreadBadge();
-  }
 
   /* ---------------- 页签 ---------------- */
   function renderTabs() {
@@ -1471,20 +1367,9 @@
     var prev = state;
     var prevFont = prev && prev.appearance ? prev.appearance.fontSize : '';
     var nextFont = next.appearance ? next.appearance.fontSize : '';
-    var nextUnread = Array.isArray(next.unreadOutputs) ? next.unreadOutputs : [];
-    var nextUnreadSet = {};
-    var hasNewUnread = false;
-    for (var ui = 0; ui < nextUnread.length; ui++) {
-      var ur = nextUnread[ui] || {};
-      var uid = String(ur.unreadId || ur.outputId || ur.key || '');
-      if (!uid) continue;
-      nextUnreadSet[uid] = true;
-      if (!lastUnreadIdSet[uid]) hasNewUnread = true;
-    }
     state = next;
     lastStateJson = json || lastStateJson;
     applyCount += 1;
-    lastUnreadIdSet = nextUnreadSet;
     lastAppearance = null;
     applyAppearance(next.appearance);
     applyLayout(next.layout);
@@ -1502,9 +1387,6 @@
 
     ROOT.classList.toggle('is-open', !!next.panelOpen);
     PANEL.hidden = !next.panelOpen;
-    BALL.setAttribute('aria-expanded', next.panelOpen ? 'true' : 'false');
-    renderBall();
-    if (hasNewUnread && nextUnread.length) pulseUnreadBadge();
 
     if (((activeChanged && prev && lastActiveKey) || (contentChanged && prev && lastContentKey))) {
       // 仅当激活项目或聚焦内容项目真正变化时清空草稿；状态刷新 / 页签切换不影响未保存内容
@@ -2006,7 +1888,7 @@
   document.addEventListener('mousedown', function (e) {
     if (!state || !state.panelOpen) return;
     var t = e.target;
-    if (t && t.closest && (t.closest('#qn-panel') || t.closest('#qn-ball-wrap'))) return;
+    if (t && t.closest && t.closest('#qn-panel')) return;
     closePanelFromUi();
   });
   document.addEventListener('keydown', function (e) {
@@ -2026,78 +1908,6 @@
     }
   }, true);
 
-  /* 球点击（真实拖动由 4px 阈值区分，拖动松手不触发 toggle） */
-  BALL.addEventListener('click', function (e) {
-    if (suppressClick) { suppressClick = false; e.preventDefault(); return; }
-    if (ballKeyBlocked) {
-      e.preventDefault();
-      ballKeyBlocked = false;
-      return;
-    }
-    e.preventDefault();
-    try {
-      var p = qn.togglePanel();
-      if (p && typeof p.then === 'function') p.then(function (st) { if (st) applyState(st); }).catch(function () {});
-    } catch (err) {}
-  });
-  BALL.addEventListener('keydown', function (e) {
-    var isActivate = e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar' || e.code === 'Space' || e.code === 'Enter';
-    if (!isActivate) return;
-    if (state && state.panelOpen) {
-      e.preventDefault();
-      e.stopPropagation();
-      ballKeyBlocked = true;
-    }
-  });
-  BALL.addEventListener('keyup', function (e) {
-    if (!ballKeyBlocked) return;
-    var isActivate = e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar' || e.code === 'Space' || e.code === 'Enter';
-    if (!isActivate) return;
-    e.preventDefault();
-    e.stopPropagation();
-    setTimeout(function () { ballKeyBlocked = false; }, 120);
-  });
-  BALL.addEventListener('pointerdown', function (e) {
-    if (e.button != null && e.button !== 0) return;
-    suppressClick = false;
-    drag = {
-      pointerId: e.pointerId,
-      startX: e.screenX,
-      startY: e.screenY,
-      dragging: false
-    };
-    try { BALL.setPointerCapture(e.pointerId); } catch (err) {}
-  });
-  BALL.addEventListener('pointermove', function (e) {
-    if (!drag) return;
-    if (drag.pointerId != null && e.pointerId != null && e.pointerId !== drag.pointerId) return;
-    var dx = e.screenX - drag.startX;
-    var dy = e.screenY - drag.startY;
-    if (!drag.dragging) {
-      if (Math.sqrt(dx * dx + dy * dy) < 4) return;
-      drag.dragging = true;
-      suppressClick = true;
-      try { qn.dragStart({ screenX: drag.startX, screenY: drag.startY }); } catch (err) {}
-    }
-    try { qn.dragMove({ screenX: e.screenX, screenY: e.screenY }); } catch (err) {}
-    if (e.cancelable) e.preventDefault();
-  });
-  function endBallPointer(e) {
-    if (!drag) return;
-    var d = drag;
-    drag = null;
-    try { BALL.releasePointerCapture(d.pointerId); } catch (err) {}
-    if (!d.dragging) return;
-    suppressClick = true;
-    try {
-      var p = qn.dragEnd({ screenX: e.screenX, screenY: e.screenY });
-      if (p && typeof p.then === 'function') p.then(function (st) { if (st) applyState(st); }).catch(function () {});
-    } catch (err) {}
-    setTimeout(function () { suppressClick = false; }, 100);
-  }
-  BALL.addEventListener('pointerup', endBallPointer);
-  BALL.addEventListener('pointercancel', endBallPointer);
-
   /* 启动 */
   try { qn.onState(function (s) { applyState(s); }); } catch (e) {}
   try {
@@ -2110,31 +1920,26 @@
   } catch (e) {}
   setTimeout(loadSoftwareIcons, 60);
 
-  /* RC44：窗口 bounds 切换的同步渲染入口（主进程在 setBounds 前调用；is-switching 期间隐藏面板/禁用过渡，结束后淡入）
-   * RC45：切换期间不再隐藏悬浮球；球先保持在旧窗口内的位置（holdBallDuringSwitch），窗口新尺寸到位后（resize / endTransition）再落位。 */
+  /* RC44：面板窗口切换的同步渲染入口（主进程在改面板窗口 bounds / 显隐前调用；is-switching 期间隐藏面板/禁用过渡，结束后淡入）
+   * RC46：球在独立球窗口，本窗口只隐藏自己的面板（.qn-panel/.qn-toast），球窗口不受影响、也不由本窗口控制。 */
   window.__qnSyncApply = function (client) {
     if (!client || typeof client !== 'object') return false;
     try {
       syncApplyCount += 1;
-      cancelHoldFallback();
-      holdBallDuringSwitch = true;
       ROOT.classList.add('is-switching');
       applyState(client);
       resetRootScroll();
       void ROOT.offsetWidth;
       return true;
-    } catch (e) { holdBallDuringSwitch = false; cancelHoldFallback(); return false; }
+    } catch (e) { return false; }
   };
   window.__qnEndTransition = function () {
     try {
       endTransitionCount += 1;
       ROOT.classList.remove('is-switching');
-      releaseHeldBall(false);
-      scheduleHoldFallback();
       resetRootScroll();
       var reduced = document.documentElement.getAttribute('data-motion') === 'reduced';
       PANEL.classList.remove('is-enter');
-      BALL_WRAP.classList.remove('is-enter');
       if (!reduced) {
         if (state && state.panelOpen && !PANEL.hidden) {
           void PANEL.offsetWidth;
@@ -2144,11 +1949,6 @@
       return true;
     } catch (e) { return false; }
   };
-  /* 新窗口尺寸在渲染层生效后，把切换期间暂存的球落位到新布局（此时屏幕坐标与切换前一致）；
-   * 若尺寸仍不匹配（取整/突变/无 endTransition），由短定时器兜底强制落位。 */
-  window.addEventListener('resize', function () {
-    if (!releaseHeldBall(false)) scheduleHoldFallback();
-  });
 
   window.__qn = {
     getState: function () { return state; },
@@ -2190,13 +1990,6 @@
         showBall: root.getAttribute('data-ball-visible') !== 'false'
       };
     },
-    ballVisible: function () {
-      var wrap = BALL_WRAP;
-      var cs = getComputedStyle(wrap);
-      var r = wrap.getBoundingClientRect();
-      return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0;
-    },
-    ballWrapDisplay: function () { return getComputedStyle(BALL_WRAP).display; },
     headerHomeBtn: function () {
       var el = document.getElementById('qn-home-btn');
       if (!el) return null;
@@ -2214,129 +2007,12 @@
         detailOpen: !!detailRel
       };
     },
-    ball: function () {
-      var root = document.documentElement;
-      var style = root.getAttribute('data-ball-style') || 'helper';
-      var cs = getComputedStyle(BALL);
-      var core = document.querySelector('.qn-ball-core');
-      var coreCs = core ? getComputedStyle(core) : null;
-      var face = document.querySelector('.qn-ball-face');
-      var faceCs = face ? getComputedStyle(face) : null;
-      var eyes = document.querySelectorAll('.qn-ball-eye');
-      var eye0 = eyes[0] || null;
-      var nib = document.querySelector('.qn-ball-nib');
-      var nibCs = nib ? getComputedStyle(nib) : null;
-      var nibShape = document.querySelector('.qn-ball-nib-shape');
-      var nibShapeCs = nibShape ? getComputedStyle(nibShape) : null;
-      var mark = document.querySelector('.qn-ball-mark');
-      var markFront = document.querySelector('.qn-ball-mark-front');
-      var markBack = document.querySelector('.qn-ball-mark-back');
-      var markBackCs = markBack ? getComputedStyle(markBack) : null;
-      var markFrontCs = markFront ? getComputedStyle(markFront) : null;
-      var note = document.querySelector('.qn-ball-note');
-      var lines = document.querySelectorAll('.qn-ball-note-line');
-      var line0 = lines[0] || null;
-      var line0Cs = line0 ? getComputedStyle(line0) : null;
-      var fold = document.querySelector('.qn-ball-note-fold');
-      var dot = BALL_DOT;
-      var dotCs = dot ? getComputedStyle(dot) : null;
-      function vis(el) {
-        if (!el) return false;
-        var s = getComputedStyle(el);
-        var r = el.getBoundingClientRect();
-        return s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0 && r.width > 0 && r.height > 0;
-      }
-      var br = BALL.getBoundingClientRect();
-      var coreRect = core ? core.getBoundingClientRect() : null;
-      var dotRect = dot ? dot.getBoundingClientRect() : null;
-      return {
-        style: style,
-        theme: root.getAttribute('data-theme'),
-        inactive: BALL.classList.contains('is-inactive'),
-        title: BALL.title,
-        ariaLabel: BALL.getAttribute('aria-label'),
-        charCount: document.querySelectorAll('.qn-ball-char, #qn-ball-char').length,
-        ballRect: { width: Math.round(br.width), height: Math.round(br.height) },
-        coreRect: coreRect ? { width: Math.round(coreRect.width * 10) / 10, height: Math.round(coreRect.height * 10) / 10 } : null,
-        ballBg: cs.backgroundColor,
-        ballBorderColor: cs.borderTopColor,
-        ballBorderWidth: cs.borderTopWidth,
-        ballRadius: cs.borderTopLeftRadius,
-        ballBoxShadow: cs.boxShadow,
-        ballTransform: cs.transform,
-        coreBg: coreCs ? coreCs.backgroundColor : '',
-        coreTransform: coreCs ? coreCs.transform : '',
-        coreBoxShadow: coreCs ? coreCs.boxShadow : '',
-        faceVisible: vis(face),
-        faceOpacity: faceCs ? faceCs.opacity : '',
-        faceAnimation: faceCs ? faceCs.animationName : '',
-        eyeCount: eyes.length,
-        eyeVisible: eyes.length > 0 && vis(eyes[0]),
-        eyeBg: eye0 ? getComputedStyle(eye0).backgroundColor : '',
-        nibVisible: vis(nib),
-        nibFill: nibShapeCs ? nibShapeCs.fill : '',
-        nibOpacity: nibCs ? nibCs.opacity : '',
-        markVisible: vis(mark),
-        markFrontBg: markFrontCs ? markFrontCs.backgroundColor : '',
-        markBackBorderColor: markBackCs ? markBackCs.borderTopColor : '',
-        markBackBorderWidth: markBackCs ? markBackCs.borderTopWidth : '',
-        markBackShadow: markBackCs ? markBackCs.boxShadow : '',
-        noteVisible: vis(note),
-        noteBg: coreCs ? coreCs.backgroundColor : '',
-        noteRadius: coreCs ? (coreCs.borderTopLeftRadius + ' ' + coreCs.borderTopRightRadius + ' ' + coreCs.borderBottomRightRadius + ' ' + coreCs.borderBottomLeftRadius) : '',
-        noteLineCount: lines.length,
-        noteLineOpacity: line0Cs ? line0Cs.opacity : '',
-        noteLineBg: line0Cs ? line0Cs.backgroundColor : '',
-        noteFoldVisible: vis(fold),
-        noteFoldBg: fold ? getComputedStyle(fold).backgroundImage : '',
-        dotHidden: dot.hidden,
-        dotVisible: !dot.hidden && vis(dot),
-        dotBg: dotCs ? dotCs.backgroundColor : '',
-        dotBorderColor: dotCs ? dotCs.borderTopColor : '',
-        dotRect: dotRect ? { x: Math.round(dotRect.x), y: Math.round(dotRect.y), width: Math.round(dotRect.width), height: Math.round(dotRect.height) } : null,
-        dotText: dot ? dot.textContent : '',
-        dotCount: dot ? (Number(dot.getAttribute('data-count')) || 0) : 0,
-        dotPulse: !!(dot && dot.classList.contains('is-pulse')),
-        dotAnimation: dotCs ? dotCs.animationName : '',
-        ballOpacity: cs.opacity
-      };
-    },
-    unread: function () {
-      var list = unreadOutputs();
-      var r = BALL_DOT ? BALL_DOT.getBoundingClientRect() : null;
-      var cs = BALL_DOT ? getComputedStyle(BALL_DOT) : null;
-      return {
-        count: list.length,
-        ids: list.map(function (r0) { return String(r0 && (r0.unreadId || r0.outputId || r0.key) || ''); }).filter(Boolean),
-        items: list.map(function (r0) {
-          return {
-            unreadId: String(r0 && (r0.unreadId || r0.outputId || '') || ''),
-            fileName: r0 ? (r0.fileName || r0.name || '') : '',
-            fullPath: r0 ? (r0.fullPath || '') : '',
-            kind: r0 ? (r0.kind || 'file') : 'file',
-            projectPath: r0 ? (r0.projectPath || '') : ''
-          };
-        }),
-        badgeHidden: BALL_DOT.hidden,
-        badgeText: BALL_DOT.textContent,
-        badgeCount: Number(BALL_DOT.getAttribute('data-count')) || 0,
-        badgePulse: BALL_DOT.classList.contains('is-pulse'),
-        badgeVisible: !BALL_DOT.hidden && !!r && r.width > 0 && r.height > 0 && !!cs && cs.display !== 'none' && cs.visibility !== 'hidden',
-        badgeRect: r ? { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) } : null,
-        badgeBg: cs ? cs.backgroundColor : '',
-        badgeColor: cs ? cs.color : '',
-        badgeRadius: cs ? cs.borderRadius : '',
-        badgeAnimation: cs ? cs.animationName : '',
-        title: BALL.title,
-        ariaLabel: BALL.getAttribute('aria-label') || ''
-      };
-    },
     transition: function () {
       var rootCs = getComputedStyle(ROOT);
       var panelCs = PANEL ? getComputedStyle(PANEL) : null;
-      var ballCs = BALL ? getComputedStyle(BALL) : null;
-      var br = BALL ? BALL.getBoundingClientRect() : null;
       return {
+        __qnTransition: true,
+        scope: 'panel',
         applyCount: applyCount,
         skipSameRevCount: skipSameRevCount,
         syncApplyCount: syncApplyCount,
@@ -2348,19 +2024,13 @@
         panelAnimation: panelCs ? panelCs.animationName : '',
         panelVisibility: panelCs ? panelCs.visibility : '',
         panelOpacity: panelCs ? panelCs.opacity : '',
-        ballVisibility: ballCs ? ballCs.visibility : '',
-        ballOpacity: ballCs ? ballCs.opacity : '',
-        ballWrapOpacity: BALL_WRAP ? getComputedStyle(BALL_WRAP).opacity : '',
-        ballWrapAnimation: BALL_WRAP ? getComputedStyle(BALL_WRAP).animationName : '',
-        ballWrapEnter: BALL_WRAP ? BALL_WRAP.classList.contains('is-enter') : false,
-        ballWrapRect: BALL_WRAP ? (function () { var wr = BALL_WRAP.getBoundingClientRect(); return { x: Math.round(wr.x), y: Math.round(wr.y), left: BALL_WRAP.offsetLeft, top: BALL_WRAP.offsetTop, width: Math.round(wr.width), height: Math.round(wr.height) }; })() : null,
-        holdBall: holdBallDuringSwitch,
-        holdFallbackPending: !!holdFallbackTimer,
-        holdTolerance: HOLD_TOLERANCE,
+        panelRect: PANEL ? (function () { var pr = PANEL.getBoundingClientRect(); return { x: Math.round(pr.x), y: Math.round(pr.y), left: PANEL.offsetLeft, top: PANEL.offsetTop, width: Math.round(pr.width), height: Math.round(pr.height) }; })() : null,
+        panelStyle: PANEL ? { left: PANEL.style.left, top: PANEL.style.top, width: PANEL.style.width, height: PANEL.style.height } : null,
+        panelWindowSize: { width: window.innerWidth, height: window.innerHeight },
+        ballElementCount: document.querySelectorAll('.qn-ball, .qn-ball-wrap, #qn-ball, #qn-ball-wrap, #qn-ball-dot').length,
         rootScrollLeft: ROOT ? ROOT.scrollLeft : 0,
         rootScrollTop: ROOT ? ROOT.scrollTop : 0,
         rootVisibility: rootCs.visibility,
-        ballRect: br ? { x: Math.round(br.x), y: Math.round(br.y), width: Math.round(br.width), height: Math.round(br.height) } : null,
         stateRev: state ? state.rev : 0,
         detailPrevTab: detailPrevTab,
         openScroll: OPEN_SCROLL ? OPEN_SCROLL.scrollTop : 0,
@@ -2369,7 +2039,6 @@
         reducedMotion: document.documentElement.getAttribute('data-motion') === 'reduced'
       };
     },
-    ballRect: function () { var r = BALL.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; },
     recentRows: function () {
       return Array.prototype.map.call(document.querySelectorAll('.qn-recent-row'), function (n) {
         var t = n.querySelector('.qn-recent-time');

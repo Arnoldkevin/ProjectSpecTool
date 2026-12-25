@@ -1,14 +1,16 @@
 'use strict';
 
-/* 悬浮速记球 + 面板窗口控制器：
- *  - 独立透明置顶无边框小球窗口（60px 球 + 四边 24px 阴影留边 = 108×108，关闭态），不占任务栏、
- *    不出现在 Alt+Tab / 任务栏窗口预览（type:'toolbar' → WS_EX_TOOLWINDOW，并在每次 show/focus/改 bounds 后
- *    重新应用 setSkipTaskbar(true) 兜底）；
- *  - 点击 / 全局快捷键 toggle 同一面板实例；Esc / 点面板外 / 失焦收起；Alt+F4 / 关闭只收起面板并保留球窗口（可真正退出）；
- *  - 悬停仅球自身轻微视觉反馈（无悬停卡片、不扩展窗口、不改状态）；
- *  - 拖拽与点击区分（由渲染层指针阈值判定后通知主进程移动窗口），松手夹进多显示器可见区并记住位置；
- *  - 「显示悬浮球」开关（config.ui.showBall，默认开）：关闭时面板收起态隐藏整个球窗口，快捷键仍可唤起面板，重新开启恢复原位置；
- *  - 三端插件上报状态由 open-engineering-status 监听，变化后重建快照推给球渲染层。
+/* 悬浮速记球 + 面板 两窗口控制器（RC46）：
+ *  - 球窗口：独立透明置顶无边框 108×108（60px 球 + 四边 24px 阴影留边），只承载悬浮球（focusable:false 不抢焦点，
+ *    不占任务栏、不进 Alt+Tab / 窗口预览：type:'toolbar' → WS_EX_TOOLWINDOW，并在 show / 改 bounds 后重新 setSkipTaskbar 兜底）；
+ *    关闭 / 展开 / 切页签 / 进详情 / 改面板尺寸都不移动球窗口（只有用户拖拽、显示器/DPI/工作区变化、越界夹取才改球窗口位置）；
+ *  - 面板窗口：独立透明置顶无边框窗口（focusable:true），承载面板可视区 + 阴影留边；相对球可视边定位（左/右展开、空间不足自动换边、
+ *    工作区夹取），打开时获得键盘焦点，失焦 / Esc / 点面板外 / 点球收起；面板窗口在打开时显示并置于球窗口之下（球始终在面板之上）；
+ *  - 点击 / 全局快捷键 toggle 同一面板实例；Alt+F4 / 窗口关闭只收起面板（不销毁窗口，可真正退出）；
+ *  - 拖拽与点击区分（由球渲染层指针阈值判定后通知主进程移动球窗口），打开面板时拖动球：球跟手、面板窗口实时跟随（拖拽中直接按
+ *    夹取后的布局移动面板窗口，不改球窗口大小/不触发切换隐藏），松手落位并记住位置（config.quicknoteBallPos）；
+ *  - 「显示悬浮球」开关（config.ui.showBall，默认开）：关闭时收起态隐藏球窗口，快捷键仍可唤起面板窗口，重新开启恢复原位置；
+ *  - 三端插件上报状态由 open-engineering-status 监听，变化后重建快照推给球/面板两个渲染层。
  *
  * 纯 Electron 封装；领域读写（备注/激活项目/导航主窗口）由 main.js 通过 IPC 回调处理。
  */
@@ -30,6 +32,10 @@ function createQuickNoteController(opts) {
   var ballWindow = null;
   var ballLoaded = false;
   var ballReady = false;
+  /* RC46：独立面板窗口（预创建、默认隐藏；渲染层常驻，状态与球同步） */
+  var panelWindow = null;
+  var panelLoaded = false;
+  var panelReady = false;
   var initialized = false;
   var destroyed = false;
   var ipcRegistered = false;
@@ -40,6 +46,7 @@ function createQuickNoteController(opts) {
     clientState: null,
     sentSig: '',
     panelOpen: false,
+    panelShownOpen: false,
     ballPos: null,
     hadStoredPos: false,
     rev: 0,
@@ -195,7 +202,7 @@ function createQuickNoteController(opts) {
     });
     return { base: base, layout: layout, client: client, sig: JSON.stringify([base, state.panelOpen, layout]) };
   }
-  /* ---------------- 任务栏隐藏 / 「显示悬浮球」 ---------------- */
+  /* ---------------- 任务栏隐藏 / 「显示悬浮球」 / 窗口显隐与定位 ---------------- */
   /* 兜底：Windows 上 Explorer 可能在窗口 show / focus / 改 bounds 后把任务栏按钮加回来
    * （skipTaskbar 走 ITaskbarList::DeleteTab，且受系统版本影响）。窗口用 type:'toolbar' 获得 WS_EX_TOOLWINDOW
    * 本身就不会进任务栏 / Alt+Tab / 窗口预览；这里在每个显示/激活/改尺寸节点再调用一次 setSkipTaskbar(true)。 */
@@ -216,31 +223,17 @@ function createQuickNoteController(opts) {
     var a = base && base.appearance;
     return !(a && a.showBall === false);
   }
-  /* 「显示悬浮球」开关（config.ui.showBall）：
-   *  - 关闭：面板收起态隐藏整个球窗口（不显示球、不响应点击）；面板展开态窗口保持显示（快捷键仍可唤起 / 收起面板），
-   *    渲染层按 appearance.showBall=false 用 CSS 隐藏球本身，面板收起后窗口隐藏、不显示球；
-   *  - 开启：恢复显示球窗口，位置沿用记忆位置（state.ballPos 不重置）。 */
-  function syncWindowVisibility() {
-    if (!ballWindow || ballWindow.isDestroyed() || !ballReady || destroyed) return;
-    var win = ballWindow;
-    if (state.panelOpen) {
-      if (!win.isVisible()) {
-        try { win.show(); win.focus(); } catch (e) {}
-        applySkipTaskbar(win);
-      }
-      return;
-    }
-    if (isBallVisibleWanted()) {
-      if (!win.isVisible()) {
-        try { win.showInactive(); } catch (e) {}
-        applySkipTaskbar(win);
-      }
-    } else if (win.isVisible()) {
-      try { win.hide(); } catch (e) {}
-    }
+  function panelWindowTarget(layout) {
+    return (layout && layout.mode === 'open' && layout.panelWindow) ? layout.panelWindow : null;
   }
-  function applyWindowBounds(rect) {
-    if (!ballWindow || ballWindow.isDestroyed()) return false;
+  function sameBounds(a, b) {
+    return !!(a && b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
+  }
+  /* 球窗口 bounds 只在 ballPos 真正变化时（越界夹取 / 显示器·DPI·工作区变化 / 拖拽结束 / 初始化）才同步；
+   * 面板打开 / 收起 / 切页签 / 进详情 / 改面板尺寸都不会调用 setBounds/setPosition 移动球窗口。 */
+  function syncBallWindowBounds(layout) {
+    if (!ballWindow || ballWindow.isDestroyed() || !layout || !layout.ballWindow) return false;
+    var rect = layout.ballWindow;
     try {
       var cur = ballWindow.getBounds();
       if (cur.x === rect.x && cur.y === rect.y && cur.width === rect.width && cur.height === rect.height) return false;
@@ -249,31 +242,75 @@ function createQuickNoteController(opts) {
       return true;
     } catch (e) { logWarn('[quicknote] 设置球窗口位置失败：' + (e && e.message || e)); return false; }
   }
+  function applyPanelWindowBounds(rect) {
+    if (!panelWindow || panelWindow.isDestroyed() || !rect) return false;
+    try {
+      var cur = panelWindow.getBounds();
+      if (cur.x === rect.x && cur.y === rect.y && cur.width === rect.width && cur.height === rect.height) return false;
+      panelWindow.setBounds({ x: rect.x, y: rect.y, width: rect.width, height: rect.height }, false);
+      applySkipTaskbar(panelWindow);
+      return true;
+    } catch (e) { logWarn('[quicknote] 设置面板窗口位置失败：' + (e && e.message || e)); return false; }
+  }
+  /* 窗口显隐 / 焦点 / z-order 策略（RC46）：
+   *  - 球窗口：始终 showInactive（focusable:false + 非激活显示，永不抢焦点）；面板打开时保持可见（由球渲染层按 showBall 隐藏球本身）；
+   *    showBall=false 且面板收起时隐藏球窗口；
+   *  - 面板窗口：panelOpen 时显示并聚焦（键盘焦点在面板窗口 → 输入框 / Esc / IME），收起时隐藏；
+   *  - 面板打开期间球窗口 moveTop 保持在面板窗口之上（两层窗口的阴影留边有重叠，球在上避免面板阴影拦截球边缘点击/盖住球）。 */
+  function syncWindowVisibility() {
+    if (destroyed) return;
+    if (ballWindow && !ballWindow.isDestroyed() && ballReady) {
+      if (state.panelOpen || isBallVisibleWanted()) {
+        if (!ballWindow.isVisible()) {
+          try { ballWindow.showInactive(); } catch (e) {}
+          applySkipTaskbar(ballWindow);
+        }
+      } else if (ballWindow.isVisible()) {
+        try { ballWindow.hide(); } catch (e) {}
+      }
+    }
+    if (panelWindow && !panelWindow.isDestroyed() && panelReady) {
+      if (state.panelOpen) {
+        if (!panelWindow.isVisible()) {
+          try { panelWindow.show(); panelWindow.focus(); } catch (e) {}
+          applySkipTaskbar(panelWindow);
+        }
+        try { if (ballWindow && !ballWindow.isDestroyed() && ballWindow.isVisible()) ballWindow.moveTop(); } catch (e) {}
+        state.panelShownOpen = true;
+      } else {
+        if (panelWindow.isVisible()) {
+          try { panelWindow.hide(); } catch (e) {}
+        }
+        state.panelShownOpen = false;
+      }
+    }
+  }
   function sendState(client) {
-    if (!ballWindow || ballWindow.isDestroyed() || !ballLoaded) return;
-    try { ballWindow.webContents.send('quicknote:state', client); } catch (e) {}
+    if (ballWindow && !ballWindow.isDestroyed() && ballLoaded) {
+      try { ballWindow.webContents.send('quicknote:state', client); } catch (e) {}
+    }
+    if (panelWindow && !panelWindow.isDestroyed() && panelLoaded) {
+      try { panelWindow.webContents.send('quicknote:state', client); } catch (e) {}
+    }
   }
   function stampRev(built) {
     state.rev += 1;
     built.client.rev = state.rev;
     return built;
   }
-  function sameBounds(a, b) {
-    return !!(a && b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
-  }
   function syncApplyClient(client) {
-    if (!ballWindow || ballWindow.isDestroyed() || !ballLoaded) return Promise.resolve(false);
+    if (!panelWindow || panelWindow.isDestroyed() || !panelLoaded) return Promise.resolve(false);
     try {
       var code = 'window.__qnSyncApply ? window.__qnSyncApply(' + JSON.stringify(client) + ') : false;';
-      return Promise.resolve(ballWindow.webContents.executeJavaScript(code, true))
+      return Promise.resolve(panelWindow.webContents.executeJavaScript(code, true))
         .then(function (v) { return !!v; })
         .catch(function () { return false; });
     } catch (e) { return Promise.resolve(false); }
   }
-  function endBallTransition() {
-    if (!ballWindow || ballWindow.isDestroyed() || !ballLoaded) return Promise.resolve(false);
+  function endPanelTransition() {
+    if (!panelWindow || panelWindow.isDestroyed() || !panelLoaded) return Promise.resolve(false);
     try {
-      return Promise.resolve(ballWindow.webContents.executeJavaScript('window.__qnEndTransition ? window.__qnEndTransition() : true;', true))
+      return Promise.resolve(panelWindow.webContents.executeJavaScript('window.__qnEndTransition ? window.__qnEndTransition() : true;', true))
         .then(function () { return true; })
         .catch(function () { return false; });
     } catch (e) { return Promise.resolve(false); }
@@ -286,13 +323,14 @@ function createQuickNoteController(opts) {
       return state.pendingBounds ? flushPendingBounds() : state.clientState;
     });
   }
-  /* RC44 防闪跳：改 bounds 前先在渲染层同步应用新状态（is-switching 隐藏内容并禁用过渡），
-   * 待原生窗口尺寸/位置到位后再结束切换、淡入新界面；关闭时不会先缩回小窗而残留旧面板内容。
-   * 多个提交按队列串行；被更新提交取代的旧过渡跳过 bounds 修改。 */
-  function performBoundsTransition(client, rect, rev, shouldSend, sig) {
+  /* RC46 面板窗口切换：改面板窗口 bounds / 显隐前先在面板渲染层同步应用新状态（.is-switching 隐藏面板内容并禁用过渡），
+   * 待面板窗口位置/尺寸到位后再结束切换、淡入新面板；关闭时不会残留旧面板内容。球窗口不参与、不移动。
+   * 多个提交按队列串行；被更新提交取代的旧过渡跳过修改。 */
+  function performPanelTransition(client, panelRect, rev, shouldSend, sig) {
     return new Promise(function (resolve) {
-      if (destroyed || !ballWindow || ballWindow.isDestroyed() || !ballLoaded) {
-        if (state.clientState === client && rect && ballWindow && !ballWindow.isDestroyed()) applyWindowBounds(rect);
+      var pw = panelWindow;
+      if (destroyed || !pw || pw.isDestroyed() || !panelLoaded) {
+        if (state.clientState === client && panelRect) applyPanelWindowBounds(panelRect);
         if (shouldSend || sig !== state.sentSig) { state.sentSig = sig; sendState(client); }
         syncWindowVisibility();
         positionStripWindow(true);
@@ -304,19 +342,19 @@ function createQuickNoteController(opts) {
       state.syncRev = rev;
       state.boundsSyncCount += 1;
       syncApplyClient(client).then(function (ok) {
-        if (destroyed || !ballWindow || ballWindow.isDestroyed()) { state.switching = false; resolve(false); return; }
+        if (destroyed || !panelWindow || panelWindow.isDestroyed()) { state.switching = false; resolve(false); return; }
         if (state.clientState !== client) { resolve(false); return; }
         if (!ok) {
           state.syncFallbackCount += 1;
           sendState(client);
         } else {
-          /* 通知 onState 监听者（渲染层内部 applyState 按同 rev+JSON 去重不重复应用/重绘） */
+          /* 通知两窗口 onState 监听者（面板渲染层内部 applyState 按同 rev+JSON 去重不重复应用/重绘） */
           sendState(client);
         }
         state.sentSig = sig;
-        if (rect) applyWindowBounds(rect);
+        if (panelRect) applyPanelWindowBounds(panelRect);
         syncWindowVisibility();
-        endBallTransition().then(function () {
+        endPanelTransition().then(function () {
           state.switching = false;
           positionStripWindow(true);
           resolve(true);
@@ -334,15 +372,22 @@ function createQuickNoteController(opts) {
     adoptNewOutputs(built.base);
     var needSend = !!(force || built.sig !== state.sentSig);
     var wantBounds = applyBounds !== false;
-    var targetRect = built.layout.window;
-    var current = null;
-    try { current = ballWindow && !ballWindow.isDestroyed() ? ballWindow.getBounds() : null; } catch (e) { current = null; }
-    var boundsDiffer = !!(wantBounds && current && !sameBounds(current, targetRect));
-    var useTransition = !!(wantBounds && ballLoaded && !destroyed && ballWindow && !ballWindow.isDestroyed() && (boundsDiffer || state.switching || state.pendingBounds));
+    var targetPanel = panelWindowTarget(built.layout);
+    var canTransition = !!(panelWindow && !panelWindow.isDestroyed() && panelLoaded);
+    var panelToggle = !!(canTransition && (!!built.client.panelOpen !== !!state.panelShownOpen));
+    var panelDiffer = false;
+    if (wantBounds && canTransition && targetPanel) {
+      try {
+        var pcur = panelWindow.getBounds();
+        panelDiffer = !(pcur.x === targetPanel.x && pcur.y === targetPanel.y && pcur.width === targetPanel.width && pcur.height === targetPanel.height);
+      } catch (e) { panelDiffer = false; }
+    }
+    if (wantBounds) syncBallWindowBounds(built.layout);
+    var useTransition = !!(wantBounds && canTransition && !destroyed && (panelToggle || panelDiffer || state.switching || state.pendingBounds));
     if (useTransition) {
       state.transitionCount += 1;
-      var client = built.client, rev = client.rev, sig = built.sig;
-      var run = function () { return performBoundsTransition(client, targetRect, rev, needSend, sig); };
+      var client = built.client, rev = client.rev, sig = built.sig, rect = targetPanel;
+      var run = function () { return performPanelTransition(client, rect, rev, needSend, sig); };
       var prev = state.pendingBounds || Promise.resolve();
       var p = prev.then(run, run);
       state.pendingBounds = p;
@@ -354,7 +399,7 @@ function createQuickNoteController(opts) {
       });
       return client;
     }
-    if (wantBounds) applyWindowBounds(targetRect);
+    if (wantBounds && canTransition && targetPanel) applyPanelWindowBounds(targetPanel);
     if (needSend) {
       state.sentSig = built.sig;
       sendState(built.client);
@@ -377,28 +422,48 @@ function createQuickNoteController(opts) {
     return commit(built, !!force, true);
   }
   function openPanel() {
-    if (destroyed || !ballWindow || ballWindow.isDestroyed()) return Promise.resolve(state.clientState);
+    if (destroyed) return Promise.resolve(state.clientState);
+    ensurePanelWindow();
     if (state.panelOpen) {
-      try { ballWindow.show(); ballWindow.focus(); } catch (e) {}
-      applySkipTaskbar(ballWindow);
+      try {
+        if (panelWindow && !panelWindow.isDestroyed() && panelReady) {
+          if (!panelWindow.isVisible()) panelWindow.show();
+          panelWindow.focus();
+          applySkipTaskbar(panelWindow);
+        }
+      } catch (e) {}
       refresh(true);
-      return flushPendingBounds().then(function () { return state.clientState; });
+      return flushPendingBounds().then(function () {
+        if (!destroyed) syncWindowVisibility();
+        return state.clientState;
+      });
     }
     state.panelOpen = true;
     try {
-      /* 同步 apply 阶段就会聚焦 textarea；先确保窗口可聚焦（隐藏窗口透明无内容，不会闪出旧面板） */
-      if (!ballWindow.isVisible()) ballWindow.show();
-      ballWindow.focus();
+      /* 面板窗口在关闭态内容全隐藏（透明）：先显示并聚焦，保证 syncApply 阶段聚焦 textarea 生效；
+       * 随后切换流程先隐藏面板内容（.is-switching）再改 bounds，最后淡入，不会闪出旧内容。
+       * 球窗口不显示/聚焦（focusable:false），不会被这里抢焦点。 */
+      if (panelWindow && !panelWindow.isDestroyed() && panelReady) {
+        if (!panelWindow.isVisible()) panelWindow.show();
+        panelWindow.focus();
+        applySkipTaskbar(panelWindow);
+      }
     } catch (e) {}
     var base = safeBuildBase();
     state.base = base;
     var built = makeClient(base);
     commit(built, true, true);
     return flushPendingBounds().then(function () {
-      if (destroyed || !ballWindow || ballWindow.isDestroyed()) return state.clientState;
+      if (destroyed) return state.clientState;
       if (state.panelOpen) {
-        try { ballWindow.show(); ballWindow.focus(); } catch (e) {}
-        applySkipTaskbar(ballWindow);
+        try {
+          if (panelWindow && !panelWindow.isDestroyed() && panelReady) {
+            if (!panelWindow.isVisible()) panelWindow.show();
+            panelWindow.focus();
+            applySkipTaskbar(panelWindow);
+          }
+        } catch (e) {}
+        syncWindowVisibility();
       }
       return state.clientState;
     });
@@ -453,7 +518,18 @@ function createQuickNoteController(opts) {
     var dy = pt.screenY - drag.screenY;
     drag.lastDx = dx;
     drag.lastDy = dy;
-    try { ballWindow.setPosition(Math.round(drag.win.x + dx), Math.round(drag.win.y + dy), false); } catch (e) {}
+    /* RC46：拖拽中按「夹取后的球位置」布局实时移动球窗口；面板打开时面板窗口同步跟随（直接 setBounds，无切换隐藏，
+     * 不改变球窗口尺寸/可见性）。松手后再按最终位置落位并持久化。 */
+    var candidate = { x: drag.ballPos.x + dx, y: drag.ballPos.y + dy };
+    var layout = core.computeLayout({
+      ballPos: candidate,
+      mode: currentMode(),
+      workAreas: getWorkAreas(),
+      primaryWorkArea: getPrimaryWorkArea()
+    });
+    drag.liveBallPos = layout.ballPos;
+    try { ballWindow.setPosition(layout.ballWindow.x, layout.ballWindow.y, false); } catch (e) {}
+    if (state.panelOpen && layout.panelWindow) applyPanelWindowBounds(layout.panelWindow);
     if (stripWindow && !stripWindow.isDestroyed() && strip.current && strip.visible) positionStripWindow(false);
   }
   function handleDragEnd(event, payload) {
@@ -474,6 +550,10 @@ function createQuickNoteController(opts) {
     state.ballPos = layout.ballPos;
     state.hadStoredPos = true;
     persistBallPos(layout.ballPos);
+    /* 松手先把球窗口与面板窗口（打开时）按夹取后的最终布局直接落位（拖拽中已实时跟随，这里兜底收尾 + 越界夹取回弹），
+     * 随后 commit 见 bounds 已一致，只同步状态，不再走面板切换隐藏，避免拖拽松手闪一下。 */
+    syncBallWindowBounds(layout);
+    if (state.panelOpen && layout.panelWindow) applyPanelWindowBounds(layout.panelWindow);
     var base = state.base || safeBuildBase();
     state.base = base;
     var built = makeClient(base);
@@ -515,6 +595,7 @@ function createQuickNoteController(opts) {
   }
   function currentBallPosForStrip() {
     if (drag) {
+      if (drag.liveBallPos) return { x: drag.liveBallPos.x, y: drag.liveBallPos.y };
       return { x: Math.round(drag.ballPos.x + drag.lastDx), y: Math.round(drag.ballPos.y + drag.lastDy) };
     }
     if (state.ballPos) return { x: state.ballPos.x, y: state.ballPos.y };
@@ -522,8 +603,19 @@ function createQuickNoteController(opts) {
     return undefined;
   }
   function currentPanelRectForStrip() {
-    if (!state.panelOpen || !state.clientState || !state.clientState.layout) return null;
+    if (!state.panelOpen) return null;
+    if (drag && drag.liveBallPos) {
+      var live = core.computeLayout({
+        ballPos: drag.liveBallPos,
+        mode: 'open',
+        workAreas: getWorkAreas(),
+        primaryWorkArea: getPrimaryWorkArea()
+      });
+      return live.panelVisual || null;
+    }
+    if (!state.clientState || !state.clientState.layout) return null;
     var lay = state.clientState.layout;
+    if (lay.panelVisual) return { x: lay.panelVisual.x, y: lay.panelVisual.y, w: lay.panelVisual.w, h: lay.panelVisual.h };
     if (!lay.panel || !lay.window) return null;
     return {
       x: lay.window.x + lay.panel.left,
@@ -1110,6 +1202,29 @@ function createQuickNoteController(opts) {
   }
 
   /* ---------------- 窗口 ---------------- */
+  var screenChangeHandler = null;
+  var screenListeners = [];
+  function registerScreenListeners() {
+    if (!screen || typeof screen.on !== 'function' || screenListeners.length) return;
+    screenChangeHandler = function () {
+      if (destroyed || !initialized) return;
+      /* 显示器 / DPI / 工作区变化：按新工作区夹取球位置并同步两窗口 bounds（球窗口此时允许移动），面板若打开则跟随新布局。 */
+      try { refresh(true); } catch (e) {}
+      try { syncWindowVisibility(); } catch (e) {}
+    };
+    var events = ['display-metrics-changed', 'display-added', 'display-removed', 'display-changed'];
+    for (var i = 0; i < events.length; i++) {
+      try { screen.on(events[i], screenChangeHandler); screenListeners.push(events[i]); } catch (e) {}
+    }
+  }
+  function unregisterScreenListeners() {
+    if (!screen || typeof screen.removeListener !== 'function' || !screenChangeHandler) { screenListeners = []; return; }
+    for (var i = 0; i < screenListeners.length; i++) {
+      try { screen.removeListener(screenListeners[i], screenChangeHandler); } catch (e) {}
+    }
+    screenListeners = [];
+    screenChangeHandler = null;
+  }
   function createBallWindow() {
     var saved = readBallPos();
     state.hadStoredPos = !!saved;
@@ -1121,16 +1236,16 @@ function createQuickNoteController(opts) {
     });
     state.ballPos = initLayout.ballPos;
     if (saved && (saved.x !== initLayout.ballPos.x || saved.y !== initLayout.ballPos.y)) persistBallPos(initLayout.ballPos);
-    var htmlPath = o.htmlPath || path.join(__dirname, 'renderer', 'quicknote.html');
+    var htmlPath = o.ballHtmlPath || path.join(__dirname, 'renderer', 'quicknote-ball.html');
     var preloadPath = o.preloadPath || path.join(__dirname, 'quicknote-preload.js');
     var win = new BrowserWindow({
-      x: initLayout.window.x,
-      y: initLayout.window.y,
-      width: initLayout.window.width,
-      height: initLayout.window.height,
+      x: initLayout.ballWindow.x,
+      y: initLayout.ballWindow.y,
+      width: initLayout.ballWindow.width,
+      height: initLayout.ballWindow.height,
       // RC36：任务栏 / Alt+Tab 根因修复 —— Windows 用 WS_EX_TOOLWINDOW（tool window）从窗口样式层面保证
       // 永不进入任务栏与窗口预览；Electron 的 skipTaskbar 仅靠 ITaskbarList::DeleteTab，在 show/focus 后
-      // 可能被 Explorer 重新加回（尤其 Win11）。下方 show/focus/bounds 后仍会重新 setSkipTaskbar(true) 兜底。
+      // 可能被 Explorer 重新加回（尤其 Win11）。下方 show/bounds 后仍会重新 setSkipTaskbar(true) 兜底。
       type: process.platform === 'darwin' ? undefined : 'toolbar',
       frame: false,
       thickFrame: false,
@@ -1144,9 +1259,10 @@ function createQuickNoteController(opts) {
       skipTaskbar: true,
       alwaysOnTop: true,
       hasShadow: false,
-      focusable: true,
+      // RC46：球窗口不可聚焦（WS_EX_NOACTIVATE），点击/拖动球永不抢焦点、不会让打开中的面板失焦收起
+      focusable: false,
       acceptFirstMouse: true,
-      title: '项目规范助手 · 速记',
+      title: '项目规范助手 · 速记球',
       webPreferences: {
         preload: preloadPath,
         contextIsolation: true,
@@ -1160,21 +1276,23 @@ function createQuickNoteController(opts) {
     ballLoaded = false;
     ballReady = false;
     try { win.setAlwaysOnTop(true, 'floating'); } catch (e) {}
+    try { if (typeof win.setFocusable === 'function') win.setFocusable(false); } catch (e) {}
     applySkipTaskbar(win);
     try { if (typeof win.setMenu === 'function') win.setMenu(null); } catch (e) {}
     try { if (typeof win.setVisibleOnAllWorkspaces === 'function') win.setVisibleOnAllWorkspaces(false); } catch (e) {}
-    try { win.setBounds(initLayout.window, false); } catch (e) {}
+    try { win.setBounds(initLayout.ballWindow, false); } catch (e) {}
     win.webContents.on('console-message', function (_e, level, message, line, sourceId) {
-      if (process.env.PST_CAPTURE_DIR) console.log('[quicknote-renderer:' + level + '] ' + message + ' (' + sourceId + ':' + line + ')');
+      if (process.env.PST_CAPTURE_DIR) console.log('[quicknote-ball:' + level + '] ' + message + ' (' + sourceId + ':' + line + ')');
     });
     win.webContents.on('did-finish-load', function () {
+      if (win.isDestroyed() || destroyed) return;
       ballLoaded = true;
       if (state.clientState) sendState(state.clientState);
     });
     win.once('ready-to-show', function () {
       if (win.isDestroyed() || destroyed) return;
       ballReady = true;
-      if (isBallVisibleWanted()) {
+      if (state.panelOpen || isBallVisibleWanted()) {
         try { win.showInactive(); } catch (e) {}
         applySkipTaskbar(win);
       } else {
@@ -1182,16 +1300,14 @@ function createQuickNoteController(opts) {
         try { win.hide(); } catch (e) {}
       }
     });
-    /* show / focus 事件里再应用一次 setSkipTaskbar(true)（同步 + 下一轮事件循环），防止任务栏按钮被重新加回。 */
+    /* show 事件里再应用一次 setSkipTaskbar(true)（同步 + 下一轮事件循环），防止任务栏按钮被重新加回。 */
     win.on('show', function () {
       applySkipTaskbar(win);
       setTimeout(function () { if (!destroyed && !win.isDestroyed()) applySkipTaskbar(win); }, 0);
     });
-    win.on('focus', function () {
-      applySkipTaskbar(win);
-    });
-    /* Alt+F4 / 任务栏关闭兜底：不销毁球窗口（避免 ballWindow 永久为 null 导致悬浮球消失），
-     * 只收起面板并保留悬浮球；真正退出（before-quit / destroy / 系统注销）才放行。 */
+    win.on('focus', function () { applySkipTaskbar(win); });
+    /* Alt+F4 / 关闭兜底：不销毁球窗口（避免 ballWindow 永久为 null 导致悬浮球消失），只收起面板并保留悬浮球；
+     * 真正退出（before-quit / destroy / 系统注销）才放行。 */
     win.on('close', function (e) {
       if (destroyed || quitting) return;
       e.preventDefault();
@@ -1202,18 +1318,7 @@ function createQuickNoteController(opts) {
     });
     win.on('session-end', function () {
       quitting = true;
-      if (ballWindow && !ballWindow.isDestroyed()) {
-        try { ballWindow.destroy(); } catch (e) {}
-      }
-    });
-    win.on('blur', function () {
-      if (drag) return;
-      if (state.panelOpen) {
-        // 自动化回归在共享桌面上运行，其他窗口/测试进程抢焦点不应打断面板交互断言；
-        // 仅当回归运行器显式设置该环境变量时跳过 blur 自动收起，正常运行逻辑不变。
-        if (process.env.PST_QUICKNOTE_REG && process.env.PST_QUICKNOTE_KEEP_PANEL_ON_BLUR === '1') return;
-        closePanel();
-      }
+      destroy();
     });
     win.on('closed', function () {
       if (ballWindow === win) ballWindow = null;
@@ -1223,6 +1328,117 @@ function createQuickNoteController(opts) {
     win.loadFile(htmlPath);
     return win;
   }
+  function createPanelWindow() {
+    if (panelWindow && !panelWindow.isDestroyed()) return panelWindow;
+    if (destroyed || !BrowserWindow) return null;
+    var lay = core.computeLayout({
+      ballPos: state.ballPos || undefined,
+      mode: 'open',
+      workAreas: getWorkAreas(),
+      primaryWorkArea: getPrimaryWorkArea()
+    });
+    var rect = lay.panelWindow;
+    var htmlPath = o.panelHtmlPath || o.htmlPath || path.join(__dirname, 'renderer', 'quicknote-panel.html');
+    var preloadPath = o.preloadPath || path.join(__dirname, 'quicknote-preload.js');
+    var win = new BrowserWindow({
+      x: rect.x,
+      y: rect.y,
+      width: rect.width,
+      height: rect.height,
+      type: process.platform === 'darwin' ? undefined : 'toolbar',
+      frame: false,
+      thickFrame: false,
+      transparent: true,
+      backgroundColor: '#00000000',
+      show: false,
+      resizable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      hasShadow: false,
+      // RC46：面板窗口可聚焦（打开时接收键盘焦点 / 输入法 / Esc），始终置顶无边框，不占任务栏不进 Alt+Tab
+      focusable: true,
+      acceptFirstMouse: true,
+      title: '项目规范助手 · 速记面板',
+      webPreferences: {
+        preload: preloadPath,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false,
+        backgroundThrottling: false,
+        spellcheck: false
+      }
+    });
+    panelWindow = win;
+    panelLoaded = false;
+    panelReady = false;
+    try { win.setAlwaysOnTop(true, 'floating'); } catch (e) {}
+    applySkipTaskbar(win);
+    try { if (typeof win.setMenu === 'function') win.setMenu(null); } catch (e) {}
+    try { if (typeof win.setVisibleOnAllWorkspaces === 'function') win.setVisibleOnAllWorkspaces(false); } catch (e) {}
+    win.webContents.on('console-message', function (_e, level, message, line, sourceId) {
+      if (process.env.PST_CAPTURE_DIR) console.log('[quicknote-panel:' + level + '] ' + message + ' (' + sourceId + ':' + line + ')');
+    });
+    win.webContents.on('did-finish-load', function () {
+      if (win.isDestroyed() || destroyed) return;
+      panelLoaded = true;
+      if (state.clientState) sendState(state.clientState);
+      if (state.panelOpen) {
+        try { refresh(true); } catch (e) {}
+        syncWindowVisibility();
+      }
+    });
+    win.once('ready-to-show', function () {
+      if (win.isDestroyed() || destroyed) return;
+      panelReady = true;
+      if (state.panelOpen) syncWindowVisibility();
+    });
+    win.on('show', function () {
+      applySkipTaskbar(win);
+      setTimeout(function () { if (!destroyed && !win.isDestroyed()) applySkipTaskbar(win); }, 0);
+    });
+    win.on('focus', function () { applySkipTaskbar(win); });
+    /* Alt+F4 / 关闭兜底：只收起面板、隐藏面板窗口（窗口对象保留，下次打开复用），真正退出才销毁。 */
+    win.on('close', function (e) {
+      if (destroyed || quitting) return;
+      e.preventDefault();
+      state.closePrevented += 1;
+      if (state.panelOpen) {
+        try { closePanel(); } catch (err) {}
+      }
+    });
+    win.on('session-end', function () {
+      quitting = true;
+      destroy();
+    });
+    /* 失焦收起：焦点在面板窗口时点击桌面上其他应用 / 主窗口 → 收起面板（球窗口不可聚焦，点球不会让面板失焦）。 */
+    win.on('blur', function () {
+      if (destroyed || drag) return;
+      if (state.panelOpen) {
+        // 自动化回归在共享桌面上运行，其他窗口/测试进程抢焦点不应打断面板交互断言；
+        // 仅当回归运行器显式设置该环境变量时跳过 blur 自动收起，正常运行逻辑不变。
+        if (process.env.PST_QUICKNOTE_REG && process.env.PST_QUICKNOTE_KEEP_PANEL_ON_BLUR === '1') return;
+        closePanel();
+      }
+    });
+    win.on('closed', function () {
+      if (panelWindow === win) {
+        panelWindow = null;
+        panelLoaded = false;
+        panelReady = false;
+        state.panelShownOpen = false;
+      }
+    });
+    win.loadFile(htmlPath);
+    return win;
+  }
+  function ensurePanelWindow() {
+    if (destroyed || !BrowserWindow) return null;
+    if (panelWindow && !panelWindow.isDestroyed()) return panelWindow;
+    return createPanelWindow();
+  }
 
   function init() {
     if (initialized || destroyed) return getDebugState();
@@ -1230,6 +1446,8 @@ function createQuickNoteController(opts) {
     registerIpc();
     initialized = true;
     createBallWindow();
+    createPanelWindow();
+    registerScreenListeners();
     createWatcher();
     refresh(true);
     return getDebugState();
@@ -1238,9 +1456,15 @@ function createQuickNoteController(opts) {
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    try { unregisterScreenListeners(); } catch (e) {}
     try { if (statusWatcher) statusWatcher.close(); } catch (e) {}
     statusWatcher = null;
     try { destroyStripWindow(); } catch (e) {}
+    try { if (panelWindow && !panelWindow.isDestroyed()) panelWindow.destroy(); } catch (e) {}
+    panelWindow = null;
+    panelLoaded = false;
+    panelReady = false;
+    state.panelShownOpen = false;
     try { if (ballWindow && !ballWindow.isDestroyed()) ballWindow.destroy(); } catch (e) {}
     ballWindow = null;
     ballLoaded = false;
@@ -1256,10 +1480,22 @@ function createQuickNoteController(opts) {
     var bounds = null;
     var visible = null;
     var focused = null;
+    var focusable = null;
     if (ballWindow && !ballWindow.isDestroyed()) {
       try { bounds = ballWindow.getBounds(); } catch (e) {}
       try { visible = ballWindow.isVisible(); } catch (e) {}
       try { focused = ballWindow.isFocused(); } catch (e) {}
+      try { focusable = typeof ballWindow.isFocusable === 'function' ? ballWindow.isFocusable() : false; } catch (e) { focusable = null; }
+    }
+    var pBounds = null;
+    var pVisible = null;
+    var pFocused = null;
+    var pFocusable = null;
+    if (panelWindow && !panelWindow.isDestroyed()) {
+      try { pBounds = panelWindow.getBounds(); } catch (e) {}
+      try { pVisible = panelWindow.isVisible(); } catch (e) {}
+      try { pFocused = panelWindow.isFocused(); } catch (e) {}
+      try { pFocusable = typeof panelWindow.isFocusable === 'function' ? panelWindow.isFocusable() : null; } catch (e) { pFocusable = null; }
     }
     var all = [];
     try { all = BrowserWindow.getAllWindows().map(function (w) { return w && !w.isDestroyed() ? { id: w.id, title: w.getTitle(), bounds: w.getBounds() } : null; }).filter(Boolean); } catch (e) {}
@@ -1271,9 +1507,18 @@ function createQuickNoteController(opts) {
       mode: currentMode(),
       ballPos: state.ballPos ? { x: state.ballPos.x, y: state.ballPos.y } : null,
       layout: state.clientState ? state.clientState.layout : null,
+      // windowBounds / windowVisible / windowFocused 保持指向球窗口（兼容既有回归断言）；面板窗口字段单独给出
       windowBounds: bounds,
       windowVisible: visible,
       windowFocused: focused,
+      windowFocusable: focusable,
+      panelWindowBounds: pBounds,
+      panelWindowVisible: pVisible,
+      panelWindowFocused: pFocused,
+      panelWindowFocusable: pFocusable,
+      panelWindowReady: panelReady,
+      panelWindowLoaded: panelLoaded,
+      panelShownOpen: !!state.panelShownOpen,
       windowCount: all.length,
       windows: all,
       statusDir: statusWatcher ? statusWatcher.getDir() : '',
@@ -1312,6 +1557,7 @@ function createQuickNoteController(opts) {
     getBaseSnapshot: function () { return state.base || null; },
     getDebugState: getDebugState,
     getBallWindow: function () { return ballWindow && !ballWindow.isDestroyed() ? ballWindow : null; },
+    getPanelWindow: function () { return panelWindow && !panelWindow.isDestroyed() ? panelWindow : null; },
     getStatusWatcher: function () { return statusWatcher; },
     openPanel: openPanel,
     closePanel: closePanel,

@@ -1799,9 +1799,14 @@ async function runAllEngineeringScan(root, rules) {
   allEngineeringStats.lastRows = rows.length;
   refreshAllEngineeringStatsView();
   try {
-    const bw = quicknoteBall && typeof quicknoteBall.getBallWindow === 'function' ? quicknoteBall.getBallWindow() : null;
-    if (bw && !bw.isDestroyed()) {
-      bw.webContents.send('quicknote:allEngineeringUpdated', { at: at, scanId: scanId, rowsCount: rows.length });
+    /* RC46：球 / 面板拆成两个窗口后，两窗口各自的渲染层都要收到全部工程扫描更新（面板「全部项目」列表重载）。 */
+    const qwinList = [];
+    if (quicknoteBall && typeof quicknoteBall.getBallWindow === 'function') qwinList.push(quicknoteBall.getBallWindow());
+    if (quicknoteBall && typeof quicknoteBall.getPanelWindow === 'function') qwinList.push(quicknoteBall.getPanelWindow());
+    for (const qw of qwinList) {
+      if (qw && !qw.isDestroyed()) {
+        qw.webContents.send('quicknote:allEngineeringUpdated', { at: at, scanId: scanId, rowsCount: rows.length });
+      }
     }
   } catch (e) {}
   return { rows: rows, at: at, scanId: scanId, ms: at - t0 };
