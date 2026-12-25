@@ -26,6 +26,7 @@ function createQuickNoteController(opts) {
   var BrowserWindow = o.BrowserWindow;
   var ipcMain = o.ipcMain;
   var screen = o.screen;
+  var powerMonitor = o.powerMonitor || null;
   var logger = o.logger || console;
   var logWarn = function (msg) { try { if (logger && typeof logger.warn === 'function') logger.warn(msg); } catch (e) {} };
 
@@ -63,7 +64,8 @@ function createQuickNoteController(opts) {
     syncRev: 0,
     boundsSyncCount: 0,
     syncFallbackCount: 0,
-    transitionCount: 0
+    transitionCount: 0,
+    powerResumeCount: 0
   };
   var drag = null;
   /* RC44 产出条状态（独立 focusable:false 透明窗口；队列/计时/悬停/位置由主进程维护） */
@@ -1225,6 +1227,35 @@ function createQuickNoteController(opts) {
     screenListeners = [];
     screenChangeHandler = null;
   }
+  /* RC46：休眠恢复 / 解锁后系统可能丢失置顶或工作区已变化：重新夹取并按布局同步两窗口 bounds / 显隐，再重新置顶（球窗口仅在布局位置变化时才移动）。 */
+  var powerListeners = [];
+  function powerResumeHandler() {
+    if (destroyed || !initialized) return;
+    state.powerResumeCount += 1;
+    try { refresh(true); } catch (e) {}
+    try { syncWindowVisibility(); } catch (e) {}
+    try { if (panelWindow && !panelWindow.isDestroyed()) panelWindow.setAlwaysOnTop(true, 'floating'); } catch (e) {}
+    try {
+      if (ballWindow && !ballWindow.isDestroyed()) {
+        ballWindow.setAlwaysOnTop(true, 'floating');
+        if (ballWindow.isVisible()) ballWindow.moveTop();
+      }
+    } catch (e) {}
+  }
+  function registerPowerListeners() {
+    if (!powerMonitor || typeof powerMonitor.on !== 'function' || powerListeners.length) return;
+    var events = ['resume', 'unlock-screen'];
+    for (var i = 0; i < events.length; i++) {
+      try { powerMonitor.on(events[i], powerResumeHandler); powerListeners.push(events[i]); } catch (e) {}
+    }
+  }
+  function unregisterPowerListeners() {
+    if (!powerMonitor || typeof powerMonitor.removeListener !== 'function' || powerListeners.length === 0) { powerListeners = []; return; }
+    for (var j = 0; j < powerListeners.length; j++) {
+      try { powerMonitor.removeListener(powerListeners[j], powerResumeHandler); } catch (e) {}
+    }
+    powerListeners = [];
+  }
   function createBallWindow() {
     var saved = readBallPos();
     state.hadStoredPos = !!saved;
@@ -1448,6 +1479,7 @@ function createQuickNoteController(opts) {
     createBallWindow();
     createPanelWindow();
     registerScreenListeners();
+    registerPowerListeners();
     createWatcher();
     refresh(true);
     return getDebugState();
@@ -1457,6 +1489,7 @@ function createQuickNoteController(opts) {
     if (destroyed) return;
     destroyed = true;
     try { unregisterScreenListeners(); } catch (e) {}
+    try { unregisterPowerListeners(); } catch (e) {}
     try { if (statusWatcher) statusWatcher.close(); } catch (e) {}
     statusWatcher = null;
     try { destroyStripWindow(); } catch (e) {}
@@ -1543,6 +1576,7 @@ function createQuickNoteController(opts) {
       boundsSyncCount: state.boundsSyncCount,
       syncFallbackCount: state.syncFallbackCount,
       transitionCount: state.transitionCount,
+      powerResumeCount: state.powerResumeCount,
       pendingBounds: !!state.pendingBounds,
       switching: !!state.switching
     };

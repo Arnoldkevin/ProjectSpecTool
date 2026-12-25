@@ -4,7 +4,7 @@
  * 主进程：文件系统扫描 + 打开文件/文件夹 + 备注/标记写入 + 工程改名 + 窗口控制。
  * 所有写操作都限制在 config.projectsRoot 内，并采用原子写入。 */
 
-const { app, BrowserWindow, ipcMain, shell, dialog, Tray, Menu, globalShortcut, nativeImage, Notification, screen, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, Tray, Menu, globalShortcut, nativeImage, Notification, screen, clipboard, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const pluginDeploy = require('./plugin-deploy');
@@ -4832,6 +4832,7 @@ quicknoteBall = quicknoteBallModule.createQuickNoteController({
   BrowserWindow,
   ipcMain,
   screen,
+  powerMonitor,
   readBallPos: readQuicknoteBallPos,
   saveBallPos: saveQuicknoteBallPos,
   buildSnapshot: buildQuickNoteSnapshot,
