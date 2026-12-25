@@ -718,6 +718,18 @@ try {
     typeof extState0.tickAgeMs === 'number' && extState0.tickAgeMs >= 0 && extState0.tickAgeMs < 5000 &&
     typeof extState0.statusPath === 'string' && extState0.statusPath.length > 0,
     'RC45 ExternalState 返回会话存活/visible/心跳年龄/状态文件路径', extState0);
+  check(!!extState0 &&
+    typeof extState0.watchdogAgeMs === 'number' &&
+    typeof extState0.tickRepeatOk === 'boolean' && typeof extState0.watchdogRepeatOk === 'boolean' &&
+    typeof extState0.oneShotPending === 'boolean' && typeof extState0.watchdogPending === 'boolean' &&
+    typeof extState0.tickBusy === 'boolean' &&
+    typeof extState0.probeCount === 'number' && typeof extState0.lastProbeAt === 'number' &&
+    typeof extState0.lastProbeTag === 'string' && typeof extState0.pendingProbes === 'number' &&
+    typeof extState0.lastDocSwitchAt === 'number' && typeof extState0.bootProbeDone === 'boolean' &&
+    typeof extState0.probePulseFireCount === 'number' &&
+    typeof extState0.taskState === 'string' && extState0.taskState.indexOf('tick=') === 0 &&
+    extState0.taskState.indexOf(',wd=') !== -1 && extState0.taskState.indexOf(',probes=') !== -1,
+    'RC46 ExternalState 附加 watchdog/调度任务诊断字段（watchdogAgeMs/taskState/probes 等）', extState0);
   const tickBeforeFresh = findPendingTask(vm3, '__pstQnStatusTick');
   const revHealthy = typeof vm3.extGlobal.__pstQnStatusExternalRevive === 'function'
     ? vm3.extGlobal.__pstQnStatusExternalRevive('stub-healthy') : null;
@@ -749,6 +761,14 @@ try {
     typeof extState1.tickAgeMs === 'number' && extState1.tickAgeMs >= 0 && extState1.tickAgeMs < 3000 &&
     !!oldTick3 && oldTick3.cancelled === true && !!oldWd3 && oldWd3.cancelled === true && vm3.badCancelCalls.length === 0,
     'RC45 ExternalRevive 强制重挂：轮换 gen/取消旧数字任务/立即补 tick', { revForced, genBefore3, extState1, bad: vm3.badCancelCalls });
+  check(!!extState1 &&
+    typeof extState1.taskState === 'string' && extState1.taskState.indexOf('tick=') === 0 &&
+    typeof extState1.watchdogAgeMs === 'number' && extState1.watchdogAgeMs >= -1 &&
+    typeof extState1.probeCount === 'number' && extState1.probeCount >= 0 &&
+    typeof extState1.lastProbeAt === 'number' && extState1.lastProbeAt >= 0 &&
+    typeof extState1.pendingProbes === 'number' && extState1.pendingProbes >= 0 &&
+    typeof extState1.tickRepeatOk === 'boolean' && typeof extState1.bootProbeDone === 'boolean',
+    'RC46 ExternalRevive 后 ExternalState 附加诊断字段随新会话刷新', { taskState: extState1 && extState1.taskState, wdAge: extState1 && extState1.watchdogAgeMs, probes: extState1 && extState1.probeCount });
   const newTick3 = findPendingTask(vm3, '__pstQnStatusTick');
   const newWd3 = findPendingTask(vm3, '__pstQnStatusWatchdog');
   check(!!newTick3 && newTick3.repeat === true && !!oldTick3 && newTick3.id !== oldTick3.id &&

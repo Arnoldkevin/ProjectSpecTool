@@ -501,6 +501,37 @@ function makeLauncherEnv(name, opts) {
       log.indexOf('[result] mode=healthy-skip') !== -1 && log.indexOf('xxxxxxxxxxxx') === -1,
       'launcher 日志 >1MB 时轮转/截断并继续写入（不是停写）', { len: log.length, head: log.slice(0, 80) });
   }
+
+  // 3.10 RC46 launcher 诊断：[enter]/[state]/[result] 摘要含 lastTick/lastWatchdog/watchdogAgeMs/gen/任务状态
+  {
+    const st = launcherState({
+      tickAgeMs: 3000, gen: 'g7', instanceId: 'inst9', lastTickAt: 19000, lastWatchdogAt: 4500,
+      nowMs: 22000, startedAt: 1000,
+      tickRepeatOk: true, watchdogRepeatOk: false, taskState: 'tick=repeat,wd=off,oneShot=0,wdPending=0,probes=2'
+    });
+    const env = makeLauncherEnv('rc46diag', { stateFn: () => Object.assign({}, st) });
+    env.run(script);
+    const log = env.logText();
+    const lines = log.split(/\r?\n/);
+    const enterLine = lines.find(l => /\[enter\]/.test(l)) || '';
+    const stateLine = lines.find(l => /\[state\]/.test(l)) || '';
+    const resultLine = lines.find(l => /\[result\]/.test(l)) || '';
+    check(/gen=g7 instanceId=inst9 lastTickAt=19000 lastWatchdogAt=4500 watchdogAgeMs=17500 startedAt=1000 tickAgeMs=3000 busy=0 tickRepeatOk=1 wdRepeatOk=0 tasks=tick=repeat,wd=off,oneShot=0,wdPending=0,probes=2/.test(enterLine) &&
+      /lastTickAt=19000 lastWatchdogAt=4500 watchdogAgeMs=17500 tasks=tick=repeat,wd=off,oneShot=0,wdPending=0,probes=2 tickRepeatOk=1/.test(stateLine) &&
+      /mode=healthy-skip tickAgeMs=3000 gen=g7 instanceId=inst9 lastTickAt=19000 lastWatchdogAt=4500 watchdogAgeMs=17500 startedAt=1000 tickAgeMs=3000 busy=0 tickRepeatOk=1 wdRepeatOk=0 tasks=tick=repeat,wd=off,oneShot=0,wdPending=0,probes=2/.test(resultLine),
+      'RC46 launcher [enter]/[state]/[result] 摘要包含 lastTick/watchdog/gen/tickRepeatOk/wdRepeatOk/tasks 任务状态', { enterLine, stateLine, resultLine });
+    check(!/\b(let|const)\s+[A-Za-z_$]/.test(script) && script.indexOf('=>') === -1,
+      'RC46 launcher 脚本保持 ES3（无 let/const/箭头函数）');
+    const envNoApi = makeLauncherEnv('rc46diag-noapi', { installStateFn: false, installReviveFn: false });
+    envNoApi.run(script);
+    check(/\[enter\].*stateFn=0 reviveFn=0 state=none/.test(envNoApi.logText()) &&
+      /\[result\] mode=no-external-api state=none/.test(envNoApi.logText()),
+      'RC46 launcher 旧 JSX 无 External API 时 [enter]/[result] 记 state=none', envNoApi.logText());
+    const envFail = makeLauncherEnv('rc46diag-fail', { stateFn: () => null });
+    envFail.run(script);
+    check(/\[result\] mode=state-failed state=none/.test(envFail.logText()),
+      'RC46 launcher state 失败时 [result] 记 state=none', envFail.logText());
+  }
 }
 
 /* ============================================================================
@@ -681,6 +712,10 @@ function makeWatcherEnv(name, opts) {
     mainPresent: true,
     mainVisible: true,
     mainEnabled: true,
+    mainHung: false,
+    mainLastActivePopup: 0,
+    procHung: false,
+    fg: null,
     responding: true,
     exePath,
     windowsExtra: [],
@@ -698,17 +733,23 @@ function makeWatcherEnv(name, opts) {
     const mainTitle = state.mainTitle !== undefined ? state.mainTitle : state.title;
     const procs = [{
       id: state.pid, responding: state.responding, title: state.title, path: state.exePath,
-      startMs: state.startMs, mainHwnd: 100
+      startMs: state.startMs, mainHwnd: 100,
+      hung: !!state.procHung,
+      cpuSec: state.cpuSec === undefined ? 1.5 : state.cpuSec,
+      workingSetBytes: state.workingSetBytes === undefined ? 256 * 1048576 : state.workingSetBytes
     }];
     const windows = [];
     if (state.mainPresent) {
       windows.push({
         hwnd: 100, pid: state.pid, cls: 'AE_CApplication_26.0', title: mainTitle,
-        owner: false, visible: state.mainVisible, enabled: state.mainEnabled
+        owner: false, visible: state.mainVisible, enabled: state.mainEnabled,
+        hung: !!state.mainHung, lastActivePopup: Number(state.mainLastActivePopup) || 0
       });
     }
     for (const w of state.windowsExtra) windows.push(Object.assign({}, w, { pid: w.pid === undefined ? state.pid : w.pid }));
-    return { ok: true, procs, windows };
+    const out = { ok: true, procs, windows };
+    if (state.fg) out.fg = Object.assign({}, state.fg);
+    return out;
   }
 
   const spawnCalls = [];
@@ -1767,6 +1808,461 @@ async function reachSuspect(e, opts) {
       if (r.action === 'suspect') { e.clock.t += 4000; r = await e.poll(); }
       check(ep4 && ep4 !== ep3 && r.action === 'attempted' && r.attempt === 1 && e.spawnCalls.length === 5,
         'R2-P3-4 滚动窗口滑过后（>10 分钟）预算恢复，可再次注入', { ep4, r, spawns: e.spawnCalls.length });
+    }
+
+    // ===== 5.30 RC46 纯函数：模态/加载门控决策表 & 诊断字段 =====
+    {
+      const main = { hwnd: 100, pid: 7, cls: 'AE_CApplication_26.0', title: 'Adobe After Effects 2026 - B.aep', owner: false, visible: true, enabled: true, hung: false, lastActivePopup: 100 };
+      const baseProbe = (over) => {
+        const p = {
+          ok: true,
+          procs: [{ id: 7, responding: true, title: 'Adobe After Effects 2026 - B.aep', path: 'C:\\AE\\AfterFX.exe', startMs: 1000, mainHwnd: 100, hung: false, cpuSec: 12.5, workingSetBytes: 256 * 1048576 }],
+          windows: [Object.assign({}, main)],
+          fg: { hwnd: 100, pid: 7, cls: 'AE_CApplication_26.0', title: 'Adobe After Effects 2026 - B.aep' }
+        };
+        return Object.assign(p, over || {});
+      };
+      const g0 = aeRevive.evaluateModalGate(baseProbe(), 7);
+      check(g0.allow === true && g0.reason === 'ok' && g0.lastActivePopupIsMain === true,
+        'RC46 门控：主窗可见可用+无对话框+LastActivePopup=主窗+前景=主窗+responding/hung 正常 → allow', g0);
+      const gLegacy = aeRevive.evaluateModalGate({ ok: true, procs: [{ id: 7, responding: true, startMs: 1000 }], windows: [{ hwnd: 100, pid: 7, cls: 'AE_CApplication_26.0', title: 'x - B.aep', visible: true, enabled: true }] }, 7);
+      check(gLegacy.allow === true && gLegacy.reason === 'ok',
+        'RC46 门控：旧 probe 桩缺 fg/hung/lastActivePopup 视为未知不误拦截（兼容）', gLegacy);
+      const cases = [
+        ['visible #32770', baseProbe({ windows: [main, { hwnd: 200, pid: 7, cls: '#32770', title: 'After Effects 错误', visible: true, enabled: true }] }), 7, 'dialog-32770'],
+        ['hidden #32770', baseProbe({ windows: [main, { hwnd: 201, pid: 7, cls: '#32770', title: 'Plugin Error', visible: false, enabled: false }] }), 7, 'dialog-32770'],
+        ['main enabled=false (无 #32770)', baseProbe({ windows: [Object.assign({}, main, { enabled: false })] }), 7, 'main-disabled'],
+        ['main visible=false', baseProbe({ windows: [Object.assign({}, main, { visible: false })] }), 7, 'main-hidden'],
+        ['LastActivePopup=其他窗口', baseProbe({ windows: [Object.assign({}, main, { lastActivePopup: 200 })] }), 7, 'last-active-popup'],
+        ['前景窗=同 PID 非主窗', baseProbe({ fg: { hwnd: 300, pid: 7, cls: '#32770', title: 'AE 脚本错误' } }), 7, 'foreground-non-main'],
+        ['主窗 hung', baseProbe({ windows: [Object.assign({}, main, { hung: true })] }), 7, 'hung'],
+        ['进程 hung', baseProbe({ procs: [{ id: 7, responding: true, startMs: 1000, mainHwnd: 100, hung: true }] }), 7, 'hung'],
+        ['responding=false', baseProbe({ procs: [{ id: 7, responding: false, startMs: 1000, mainHwnd: 100, hung: false }] }), 7, 'not-responding'],
+        ['probe 失败', { ok: false, error: 'x' }, 7, 'probe-failed'],
+        ['pid 缺失', baseProbe({ procs: [] }), 7, 'pid-missing']
+      ];
+      const bad = [];
+      for (const c of cases) {
+        const g = aeRevive.evaluateModalGate(c[1], c[2]);
+        if (!(g.allow === false && g.reason === c[3])) bad.push(c[0] + '=>' + g.reason);
+      }
+      check(bad.length === 0, 'RC46 门控决策表：任一 #32770(显/隐)/主窗 disabled/hidden/LastActivePopup/前景非主窗/hung/responding=false 均 fail-closed', bad);
+      const gOtherFg = aeRevive.evaluateModalGate(baseProbe({ fg: { hwnd: 999, pid: 4242, cls: 'Notepad', title: 'C:\\Users\\me\\note.txt - 记事本' } }), 7);
+      check(gOtherFg.allow === true && gOtherFg.reason === 'ok',
+        'RC46 门控：前景窗属于其他进程（非该 AE）不阻塞', gOtherFg);
+
+      const fullTitle = 'Adobe After Effects 2026 - 超长工程标题_' + '长'.repeat(150) + '_V02_凯文.aep';
+      const tFields = aeRevive.formatTitleFields(fullTitle);
+      const diag = aeRevive.formatProbeDiag(baseProbe({ fg: { hwnd: 999, pid: 4242, cls: 'Notepad', title: 'C:\\Users\\me\\secret\\note.txt - 记事本' } }), 7, { fresh: true, ageMs: 0 });
+      const statusDiag = aeRevive.formatStatusDiag({ file: 'current_engineering_ae.inst1.json', docFilePath: 'C:\\Users\\me\\proj\\V02_凯文.aep', unsaved: false, instanceId: 'inst1', updatedAtMs: 12345 }, { ageMs: 210000 });
+      check(tFields.indexOf(fullTitle) !== -1 && tFields.indexOf('titleLen=' + fullTitle.length) !== -1 &&
+        aeRevive.cleanLogStr('a\nb\t"c"') === "a b 'c'" &&
+        diag.indexOf('probeFresh=1') !== -1 && diag.indexOf('probeAgeMs=0') !== -1 &&
+        diag.indexOf('responding=1') !== -1 && diag.indexOf('mainHwnd=100') !== -1 &&
+        diag.indexOf('mainVisible=1') !== -1 && diag.indexOf('mainEnabled=1') !== -1 &&
+        diag.indexOf('lastActivePopup=100') !== -1 && diag.indexOf('lastActivePopupIsMain=1') !== -1 &&
+        diag.indexOf('fgIsAe=0') !== -1 && diag.indexOf('fgTitle="note.txt - 记事本"') !== -1 &&
+        diag.indexOf('Users') === -1 && diag.indexOf('winCount=1') !== -1 && diag.indexOf('winSummary="AE_CApplication_26.0:') !== -1 &&
+        diag.indexOf('dialogs=0') !== -1 && diag.indexOf('procCpuSec=12.5') !== -1 && diag.indexOf('procWsMb=256') !== -1 &&
+        statusDiag.indexOf('statusProject=V02_凯文.aep') !== -1 && statusDiag.indexOf('unsaved=0') !== -1 &&
+        statusDiag.indexOf('instanceId=inst1') !== -1 && statusDiag.indexOf('updatedAtMs=12345') !== -1 &&
+        statusDiag.indexOf('statusAgeMs=210000') !== -1 && statusDiag.indexOf('Users') === -1,
+        'RC46 诊断字段：完整标题+titleLen/单行清洗/probeDiag/状态 basename 脱敏', { tFields: tFields.slice(0, 80), diag, statusDiag });
+    }
+
+    // ===== 5.31 RC46 #32770（可见/隐藏）→ 不 spawn + modal-gate；持续多轮不消耗预算/不刷日志；消失当 poll 注入 =====
+    {
+      const e = makeWatcherEnv('rc46-dialog-persist');
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
+      const s = await reachSuspect(e);
+      check(s.r2.action === 'suspect' && e.spawnCalls.length === 0, 'RC46 对话框场景先 suspect', s.r2);
+      const epId = e.watcher.getState().episode.id;
+      e.state.windowsExtra = [{ hwnd: 200, cls: '#32770', title: 'After Effects 错误: 无法执行脚本', owner: true, visible: true, enabled: true }];
+      e.clock.t += 4000;
+      let r = await e.poll();
+      const ep1 = e.watcher.getState().episode;
+      const logD1 = e.log();
+      check(r.action === 'blocked-by-dialog' && e.spawnCalls.length === 0 && ep1 && ep1.attempts === 0 &&
+        e.watcher.getState().pidAttempts.times.length === 0 &&
+        /\[skip\] modal-gate reason=dialog-32770 pid=32164 episode=1 phase=confirm attempts=0 gateSkipCount=1 probeSource=fresh/.test(logD1) &&
+        /modal-gate reason=dialog-32770 .*dialogWins="#32770:After Effects 错误: 无法执行脚本\(v=1,e=1,own=1,pid=32164,hwnd=200\)"/.test(logD1) &&
+        /modal-gate reason=dialog-32770 .*title="Adobe After Effects 2026 - .*V02_凯文\.aep" titleLen=\d+/.test(logD1) &&
+        /modal-gate reason=dialog-32770 .*statusProject=.*V01_凯文\.aep unsaved=0 instanceId=inst1/.test(logD1) &&
+        /modal-gate reason=dialog-32770 .*probeFresh=1 probeAgeMs=0 responding=1/.test(logD1) &&
+        /\[confirm\] episode=1 pid=32164 decision=blocked gate=deny gateReason=dialog-32770 .*probeFresh=1/.test(logD1) &&
+        /note=wait-for-modal-or-load-clear-no-attempt-consumed/.test(logD1) &&
+        e.watcher.getState().gateWait && e.watcher.getState().gateWait.reason === 'dialog-32770',
+        'RC46 可见 #32770 阻断：不 spawn、不消耗 attempts/pid 预算，记 [skip] modal-gate（含 dialogWins/标题/状态/probeDiag）', { r, ep: ep1 && { attempts: ep1.attempts }, gate: logD1.split('\n').filter(l => /modal-gate/.test(l)).join(' | ') });
+
+      e.state.windowsExtra[0].visible = false;
+      e.clock.t += 3500;
+      r = await e.poll();
+      check(r.action === 'blocked-by-dialog' && e.spawnCalls.length === 0 && e.watcher.getState().episode.attempts === 0 &&
+        /\[blocked\] dialog pid=32164 .*dialogDetail="#32770:After Effects 错误: 无法执行脚本/.test(e.log()) &&
+        (e.log().match(/\[skip\] modal-gate reason=dialog-32770/g) || []).length === 1,
+        'RC46 隐藏 #32770 同样阻断（枚举全部顶层窗）且同对话框不重复刷 [skip] modal-gate', r);
+
+      const probesBefore = e.getProbeCalls();
+      for (let i = 0; i < 5; i++) { e.clock.t += 3500; r = await e.poll(); }
+      const ep2 = e.watcher.getState().episode;
+      check(r.action === 'blocked-by-dialog' && e.spawnCalls.length === 0 && ep2.id === epId && ep2.attempts === 0 &&
+        e.watcher.getState().pidAttempts.times.length === 0 &&
+        e.getProbeCalls() - probesBefore === 5 &&
+        (e.log().match(/\[skip\] modal-gate reason=dialog-32770/g) || []).length === 1,
+        'RC46 对话框持续多轮：每轮 fresh probe（gateWait 2s 缓存），不消耗 attempts/PID 预算、不刷屏', { spawns: e.spawnCalls.length, attempts: ep2.attempts, probeDelta: e.getProbeCalls() - probesBefore });
+
+      e.clock.t += 60000;
+      r = await e.poll();
+      check(r.action === 'blocked-by-dialog' && e.spawnCalls.length === 0 && e.watcher.getState().episode.attempts === 0,
+        'RC46 对话框长时间存在（>60s）仍不注入/不消耗预算', r);
+
+      e.state.windowsExtra = [];
+      const tClear = e.clock.t + 3500;
+      e.clock.t = tClear;
+      r = await e.poll();
+      const attemptLine = e.log().split('\n').find(l => /\[attempt\] no=1 episode=1/.test(l)) || '';
+      check(r.action === 'attempted' && r.attempt === 1 && e.spawnCalls.length === 1 &&
+        /\[dialog\] dismissed pid=32164/.test(e.log()) &&
+        /\[gate\] cleared pid=32164 episode=1 reason=dialog-32770 waitedMs=\d+ skipCount=8 phase=confirm why=pre-suspect-clean/.test(e.log()) &&
+        /probeFresh=1/.test(attemptLine) && /gate=allow/.test(attemptLine) &&
+        /title="Adobe After Effects 2026 - .*V02_凯文\.aep" titleLen=\d+/.test(attemptLine) &&
+        e.watcher.getState().gateWait === null &&
+        e.spawnCalls[0].at === tClear,
+        'RC46 对话框消失后同一 poll 内 fresh probe 门控通过 → 立即注入（恢复延迟 ~1 poll），[attempt] 记 probeFresh/gate/完整标题', { r, spawns: e.spawnCalls.length, attemptLine: attemptLine.slice(0, 260) });
+    }
+
+    // ===== 5.32 RC46 主窗 disabled/hidden / LastActivePopup / 前景非主窗 / hung / responding=false 逐项 fail-closed =====
+    {
+      const e = makeWatcherEnv('rc46-gate-variants');
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
+      const s = await reachSuspect(e);
+      check(s.r2.action === 'suspect', 'RC46 门控变体场景先 suspect', s.r2);
+      const noAttempts = () => { const st = e.watcher.getState(); return st.episode && st.episode.attempts === 0 && e.spawnCalls.length === 0 && st.pidAttempts.times.length === 0; };
+
+      e.state.mainEnabled = false;
+      e.clock.t += 6000;
+      let r = await e.poll();
+      check(r.action === 'blocked-by-dialog' && noAttempts() &&
+        /\[blocked\] dialog pid=32164 .*windows=main-disabled:/.test(e.log()) &&
+        /\[skip\] modal-gate reason=main-disabled pid=32164 episode=1 phase=confirm attempts=0/.test(e.log()),
+        'RC46 主窗 enabled=false（无 #32770）：blocked-by-dialog + modal-gate reason=main-disabled，不 spawn/不消耗预算', r);
+
+      e.state.mainEnabled = true;
+      e.state.mainVisible = false;
+      e.clock.t += 6000;
+      r = await e.poll();
+      check(r.action === 'main-not-visible' && noAttempts() &&
+        /\[skip\] main-not-visible pid=32164 hwnd=100/.test(e.log()) &&
+        /\[skip\] modal-gate reason=main-hidden pid=32164 episode=1 .*probeFresh=1/.test(e.log()),
+        'RC46 主窗 visible=false：main-not-visible + modal-gate reason=main-hidden，不 spawn', r);
+
+      e.state.mainVisible = true;
+      e.state.mainLastActivePopup = 200;
+      e.clock.t += 6000;
+      r = await e.poll();
+      check(r.action === 'modal-gate' && r.reason === 'last-active-popup' && r.phase === 'confirm' && noAttempts() &&
+        /\[skip\] modal-gate reason=last-active-popup pid=32164 episode=1 .*lastActivePopup=200 lastActivePopupIsMain=0/.test(e.log()),
+        'RC46 GetLastActivePopup≠主窗：modal-gate reason=last-active-popup，不 spawn', { r, log: e.log().slice(-320) });
+
+      e.state.mainLastActivePopup = 100;
+      e.state.fg = { hwnd: 300, pid: e.state.pid, cls: '#32770', title: 'After Effects 错误: 脚本' };
+      e.clock.t += 6000;
+      r = await e.poll();
+      check(r.action === 'modal-gate' && r.reason === 'foreground-non-main' && noAttempts() &&
+        /\[skip\] modal-gate reason=foreground-non-main pid=32164 episode=1 .*fgPid=32164 .*fgIsAe=1 fgIsMain=0 fgHwnd=300 fgTitle="After Effects 错误: 脚本"/.test(e.log()),
+        'RC46 前景窗属于该 AE 的非主窗：modal-gate reason=foreground-non-main，不 spawn', { r, log: e.log().slice(-360) });
+
+      e.state.fg = { hwnd: 999, pid: 4242, cls: 'Notepad', title: 'C:\\Users\\me\\secret\\note.txt - 记事本' };
+      e.state.mainHung = true;
+      e.clock.t += 6000;
+      r = await e.poll();
+      check(r.action === 'modal-gate' && r.reason === 'hung' && noAttempts() &&
+        /\[skip\] modal-gate reason=hung pid=32164 episode=1 .*mainHung=1 .*fgIsAe=0 .*fgTitle="note.txt - 记事本"/.test(e.log()) &&
+        !/Users\\me/.test(e.log()),
+        'RC46 主窗 IsHungAppWindow=true：modal-gate reason=hung，不 spawn；非 AE 前景窗不阻塞且路径脱敏为 basename', { r, log: e.log().slice(-360) });
+
+      e.state.mainHung = false;
+      e.state.fg = null;
+      e.state.responding = false;
+      e.clock.t += 6000;
+      r = await e.poll();
+      check(r.action === 'not-responding' && noAttempts() &&
+        /\[probe\] not-responding pid=32164 title="Adobe After Effects 2026 - .*V02_凯文\.aep" titleLen=\d+ note=wait-do-not-inject probeFresh=1/.test(e.log()) &&
+        /\[skip\] modal-gate reason=not-responding pid=32164 episode=1 .*responding=0/.test(e.log()),
+        'RC46 responding=false：not-responding + modal-gate reason=not-responding，不 spawn', { r, log: e.log().slice(-380) });
+
+      e.state.responding = true;
+      e.clock.t += 6000;
+      r = await e.poll();
+      const attemptLine = e.log().split('\n').find(l => /\[attempt\] no=1 episode=1/.test(l)) || '';
+      const epCleared = /\[gate\] cleared pid=32164 episode=1 reason=not-responding waitedMs=\d+ skipCount=6 phase=confirm why=pre-suspect-clean/.test(e.log());
+      check(r.action === 'attempted' && r.attempt === 1 && e.spawnCalls.length === 1 &&
+        noAttempts() === false && epCleared &&
+        /\[gate\] cleared pid=32164 episode=1 reason=not-responding/.test(e.log()) &&
+        /probeFresh=1/.test(attemptLine) && /gate=allow/.test(attemptLine),
+        'RC46 各项门控轮换共 6 次 skip 均未消耗 attempts；全部清除后 fresh probe 门控通过 → attempt1', { r, epCleared, attempts: e.watcher.getState().episode.attempts, attemptLine: attemptLine.slice(0, 200) });
+    }
+
+    // ===== 5.33 RC46 fresh probe：缓存干净但 fresh 发现对话框 → 不 spawn；成功 spawn 前必有 fresh probe =====
+    {
+      const e = makeWatcherEnv('rc46-fresh-vs-cache');
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
+      const s = await reachSuspect(e);
+      check(s.r2.action === 'suspect', 'RC46 fresh probe 场景先 suspect', s.r2);
+      const probesBefore = e.getProbeCalls();
+      e.state.windowsExtra = [{ hwnd: 200, cls: '#32770', title: 'After Effects 错误', owner: true, visible: true, enabled: true }];
+      e.clock.t += 4000; // < probeCacheMs(5000)：pre-suspect 命中干净缓存，但 confirm 注入前必须 fresh probe
+      const r = await e.poll();
+      const st = e.watcher.getState();
+      check(r.action === 'blocked-by-dialog' && e.spawnCalls.length === 0 &&
+        e.getProbeCalls() === probesBefore + 1 &&
+        st.episode && st.episode.attempts === 0 &&
+        st.lastProbeMeta && st.lastProbeMeta.fresh === true && st.lastProbeMeta.at === e.clock.t &&
+        /\[skip\] modal-gate reason=dialog-32770 pid=32164 episode=1 phase=confirm attempts=0 gateSkipCount=1 probeSource=fresh/.test(e.log()),
+        'RC46 缓存干净但 fresh probe 发现 #32770：确认前强制重新探测，不使用 probeCacheMs 缓存放行', { r, probeCalls: e.getProbeCalls(), lastProbeMeta: st.lastProbeMeta, log: e.log().slice(-260) });
+
+      const e2 = makeWatcherEnv('rc46-fresh-clean');
+      e2.writeStatus({ updatedAtMs: e2.clock.t - 210000, filePath: e2.pathA });
+      const s2 = await reachSuspect(e2);
+      check(s2.r2.action === 'suspect', 'RC46 fresh probe 干净场景先 suspect', s2.r2);
+      const p2 = e2.getProbeCalls();
+      e2.clock.t += 6000;
+      const r2 = await e2.poll();
+      const st2 = e2.watcher.getState();
+      const attemptLine2 = e2.log().split('\n').find(l => /\[attempt\] no=1 episode=1/.test(l)) || '';
+      const probeOkLine = e2.log().split('\n').find(l => /\[probe\] ok pid=32164/.test(l)) || '';
+      check(r2.action === 'attempted' && r2.attempt === 1 && e2.spawnCalls.length === 1 &&
+        e2.getProbeCalls() === p2 + 1 &&
+        st2.lastProbeMeta && st2.lastProbeMeta.fresh === true && st2.lastProbeMeta.at === e2.clock.t &&
+        /probeFresh=1 probeAgeMs=0/.test(probeOkLine) && /gate=allow gateReason=ok probeFresh=1/.test(probeOkLine) &&
+        /\[confirm\] episode=1 pid=32164 decision=allow gate=allow gateReason=ok .*probeFresh=1/.test(e2.log()) &&
+        /probeFresh=1/.test(attemptLine2) && /gate=allow/.test(attemptLine2),
+        'RC46 正常注入前必做 fresh probe（probe 调用 +1、lastProbeMeta.fresh/at 同步），[probe] ok/[attempt] 记 probeFresh/gate', { r: r2, probeCalls: e2.getProbeCalls(), attemptLine: attemptLine2.slice(0, 200) });
+    }
+
+    // ===== 5.34 RC46 rejected 后新脚本错误框：newDialog 记录；持续存在不重试/不消耗预算；消失后 fresh clean 再 retry =====
+    {
+      const e = makeWatcherEnv('rc46-rejected-dialog-persist');
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
+      e.spawnRef.fn = () => ({ ok: true, pid: 8888 });
+      const s = await reachSuspect(e);
+      e.clock.t += 6000;
+      let r = await e.poll();
+      const tag1 = r.tag || '';
+      check(r.action === 'attempted' && r.attempt === 1 && e.spawnCalls.length === 1 && /^p32164-e1-a1-/.test(tag1),
+        'RC46 rejected+dialog 场景第 1 次尝试', r);
+      const t1 = e.clock.t;
+      // 先到 t1+24500 正常轮询（fresh 干净 probe 缓存），再在 25s 验证窗到期 poll 前弹出新错误框：
+      // pre-suspect 复用 3.5s 前的干净缓存 → awaiting 强制 fresh probe 发现新对话框 → rejected newDialog=1
+      e.clock.t = t1 + 24500;
+      r = await e.poll();
+      check(r.action === 'verify-wait' && e.spawnCalls.length === 1, 'RC46 rejected 场景验证窗内 verify-wait', r);
+      e.state.windowsExtra = [{ hwnd: 200, cls: '#32770', title: 'After Effects 错误: 无法执行脚本', owner: true, visible: true, enabled: true }];
+      e.clock.t = t1 + 28000;
+      r = await e.poll();
+      const epR = e.watcher.getState().episode;
+      const rejLine = e.log().split('\n').filter(l => /\[rejected\] /.test(l)).pop() || '';
+      check(r.action === 'rejected' && r.attempt === 1 && r.newDialog === 1 && epR.phase === 'backoff' && epR.attempts === 1 &&
+        epR.dialogSeenAfterAttempt === true && epR.dialogDismissedAt === 0 &&
+        e.spawnCalls.length === 1 &&
+        /newDialog=1/.test(rejLine) && /dialogWins="#32770:After Effects 错误: 无法执行脚本/.test(rejLine) &&
+        /gateReason=dialog-32770/.test(rejLine) && /probeFresh=1/.test(rejLine) &&
+        /\[verify\] attempt=1 pid=32164 entered=0 spawnFailed=0 waitedMs=28000 .*newDialog=1 gate=deny gateReason=dialog-32770 probeFresh=1/.test(e.log()) &&
+        /\[blocked\] dialog pid=32164 .*dialogDetail="#32770:After Effects 错误: 无法执行脚本/.test(e.log()),
+        'RC46 rejected 时检测到新脚本错误框：记 newDialog=1/dialogWins/gateReason 并进入退避（不按 12s 提前重试）', { r, rejLine: rejLine.slice(0, 320) });
+
+      const probesBefore = e.getProbeCalls();
+      const gateBefore = (e.log().match(/\[skip\] modal-gate reason=dialog-32770/g) || []).length;
+      for (let i = 0; i < 4; i++) { e.clock.t += 3500; r = await e.poll(); }
+      const gateMid = (e.log().match(/\[skip\] modal-gate reason=dialog-32770/g) || []).length;
+      e.clock.t = t1 + 100000; // 超过 rejectBackoffMs(60s) 的 retryAt
+      for (let i = 0; i < 3; i++) { e.clock.t += 3500; r = await e.poll(); }
+      const gateAfter = (e.log().match(/\[skip\] modal-gate reason=dialog-32770/g) || []).length;
+      const epStill = e.watcher.getState().episode;
+      check(r.action === 'blocked-by-dialog' && e.spawnCalls.length === 1 && epStill.attempts === 1 && epStill.phase === 'backoff' &&
+        !/\[retry\] attempt-next=2/.test(e.log()) &&
+        gateAfter === gateMid && gateMid === gateBefore + 1 &&
+        e.getProbeCalls() > probesBefore,
+        'RC46 新错误框持续存在：即使超过 rejectBackoffMs 也不重试/不弹新框、不消耗 attempt、modal-gate 不刷屏（每 poll fresh probe）', { spawns: e.spawnCalls.length, attempts: epStill.attempts, phase: epStill.phase, gateBefore, gateMid, gateAfter, probeBefore: probesBefore, probeAfter: e.getProbeCalls() });
+
+      e.state.windowsExtra = [];
+      const tGone = e.clock.t + 3500;
+      e.clock.t = tGone;
+      r = await e.poll();
+      const retryLine = e.log().split('\n').filter(l => /\[retry\] /.test(l)).pop() || '';
+      const epEnd = e.watcher.getState().episode;
+      check(r.action === 'attempted' && r.attempt === 2 && r.tag && r.tag !== tag1 && e.spawnCalls.length === 2 && e.spawnCalls[1].at === tGone &&
+        epEnd.attempts === 2 && epEnd.phase === 'awaiting' &&
+        /\[dialog\] dismissed pid=32164/.test(e.log()) &&
+        /\[gate\] cleared pid=32164 episode=1 reason=dialog-32770 .*why=pre-suspect-clean/.test(e.log()) &&
+        /\[retry\] attempt-next=2 pid=32164 .*dialogDismissed=1 .*gate=allow probeFresh=1/.test(retryLine),
+        'RC46 错误框消失后同一 poll 复核 fresh probe+标题稳定 → retry attempt2 成功（总 spawn=2，无额外弹框）', { r, retryLine: retryLine.slice(0, 300) });
+
+      // 另一路径：弹窗在退避 60s 内提前消失 → 仍需等 dialogDismissBackoffMs(12s) 且 fresh probe 通过才 retry
+      const e2 = makeWatcherEnv('rc46-rejected-dialog-early');
+      e2.writeStatus({ updatedAtMs: e2.clock.t - 210000, filePath: e2.pathA });
+      e2.spawnRef.fn = () => ({ ok: true, pid: 8888 });
+      await reachSuspect(e2);
+      e2.clock.t += 6000;
+      r = await e2.poll();
+      const t2 = e2.clock.t;
+      check(r.action === 'attempted' && r.attempt === 1, 'RC46 提前重试场景 attempt1', r);
+      e2.clock.t = t2 + 24500; r = await e2.poll();
+      e2.state.windowsExtra = [{ hwnd: 200, cls: '#32770', title: 'After Effects 错误', owner: true, visible: true, enabled: true }];
+      e2.clock.t = t2 + 28000; r = await e2.poll();
+      const tRej = e2.clock.t;
+      check(r.action === 'rejected' && r.newDialog === 1 && e2.watcher.getState().episode.phase === 'backoff', 'RC46 提前重试场景 rejected + newDialog', r);
+      e2.state.windowsExtra = [];
+      e2.clock.t = tRej + 3500; r = await e2.poll();
+      check(r.action === 'blocked-by-dialog' && e2.spawnCalls.length === 1, 'RC46 对话框消失前缓存内仍阻断（不误放行）', r);
+      e2.clock.t = tRej + 7000; r = await e2.poll();
+      const epD = e2.watcher.getState().episode;
+      check(r.action === 'backoff-wait' && /\[dialog\] dismissed pid=32164/.test(e2.log()) && epD &&
+        epD.dialogDismissedAt === e2.clock.t && epD.dialogSeenAfterAttempt === true,
+        'RC46 新错误框消失记录 dialogDismissedAt 并保留 dialogSeenAfterAttempt', { r, dismissedAt: epD && epD.dialogDismissedAt, now: e2.clock.t });
+      e2.clock.t = tRej + 15500; r = await e2.poll();
+      check(r.action === 'backoff-wait' && e2.spawnCalls.length === 1 && r.waitMs === 3500,
+        'RC46 错误框消失后仍需等 dialogDismissBackoffMs(12s)：dismissed+8.5s 不提前重试', r);
+      const pBeforeRetry = e2.getProbeCalls();
+      e2.clock.t = tRej + 19000; r = await e2.poll();
+      const retryLine2 = e2.log().split('\n').filter(l => /\[retry\] /.test(l)).pop() || '';
+      check(r.action === 'attempted' && r.attempt === 2 && e2.spawnCalls.length === 2 && e2.spawnCalls[1].at === tRej + 19000 &&
+        e2.getProbeCalls() === pBeforeRetry + 1 &&
+        /dialogDismissed=1/.test(retryLine2) && /gate=allow probeFresh=1/.test(retryLine2),
+        'RC46 rejected 弹窗消失后 12s（非 60s）且 fresh probe 门控通过才重试 attempt2', { r, retryLine: retryLine2.slice(0, 280) });
+    }
+
+    // ===== 5.35 RC46 退避重试前 fresh probe 门控：缓存干净但 fresh 发现新 #32770 → 不 spawn/不消耗 attempt/不记 [retry] =====
+    {
+      const e = makeWatcherEnv('rc46-backoff-gate');
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
+      e.spawnRef.fn = () => ({ ok: true, pid: 8888 });
+      await reachSuspect(e);
+      e.clock.t += 6000;
+      let r = await e.poll();
+      const tag1 = r.tag || '';
+      check(r.action === 'attempted' && r.attempt === 1, 'RC46 backoff 门控场景 attempt1', r);
+      const t1 = e.clock.t;
+      e.clock.t = t1 + 24500; r = await e.poll();
+      e.clock.t = t1 + 28000; r = await e.poll();
+      check(r.action === 'rejected' && e.watcher.getState().episode.phase === 'backoff' &&
+        e.watcher.getState().episode.retryAt === t1 + 28000 + 60000,
+        'RC46 backoff 门控场景 rejected 进入 60s 退避', r);
+      e.clock.t = t1 + 88000 - 3500;
+      r = await e.poll();
+      check(r.action === 'backoff-wait' && r.waitMs === 3500 && e.spawnCalls.length === 1,
+        'RC46 退避未到期前 backoff-wait（不重试）', r);
+      e.state.windowsExtra = [{ hwnd: 200, cls: '#32770', title: 'After Effects 错误: 脚本错误', owner: true, visible: true, enabled: true }];
+      const pBefore = e.getProbeCalls();
+      e.clock.t = t1 + 88000;
+      r = await e.poll();
+      const epB = e.watcher.getState().episode;
+      const gateLine = e.log().split('\n').filter(l => /\[skip\] modal-gate reason=dialog-32770/.test(l)).pop() || '';
+      check(r.action === 'modal-gate' && r.reason === 'dialog-32770' && r.phase === 'backoff' &&
+        e.spawnCalls.length === 1 && epB.attempts === 1 && epB.phase === 'backoff' &&
+        !/\[retry\] attempt-next=2/.test(e.log()) &&
+        e.getProbeCalls() === pBefore + 1 &&
+        e.watcher.getState().lastProbeMeta && e.watcher.getState().lastProbeMeta.fresh === true &&
+        /\[skip\] modal-gate reason=dialog-32770 pid=32164 episode=1 phase=backoff attempts=1 gateSkipCount=1 probeSource=fresh/.test(gateLine) &&
+        /dialogWins="#32770:After Effects 错误: 脚本错误/.test(gateLine),
+        'RC46 退避重试前必须 fresh probe：缓存干净但 fresh 发现 #32770 → modal-gate(backoff)，不 spawn/不消耗 attempt/不记 [retry]', { r, gateLine: gateLine.slice(0, 300), spawns: e.spawnCalls.length });
+
+      e.clock.t += 3500;
+      r = await e.poll();
+      check(r.action === 'blocked-by-dialog' && e.spawnCalls.length === 1 && e.watcher.getState().episode.attempts === 1 &&
+        (e.log().match(/\[skip\] modal-gate reason=dialog-32770/g) || []).length === 1,
+        'RC46 退避门控对话框持续存在：保持 blocked，不重复 modal-gate 日志', r);
+
+      e.state.windowsExtra = [];
+      const tClear = e.clock.t + 3500;
+      e.clock.t = tClear;
+      r = await e.poll();
+      const retryLine = e.log().split('\n').filter(l => /\[retry\] /.test(l)).pop() || '';
+      check(r.action === 'attempted' && r.attempt === 2 && r.tag !== tag1 && e.spawnCalls.length === 2 && e.spawnCalls[1].at === tClear &&
+        /\[gate\] cleared pid=32164 episode=1 reason=dialog-32770 .*why=pre-suspect-clean/.test(e.log()) &&
+        /\[retry\] attempt-next=2 pid=32164 .*dialogDismissed=1 .*gate=allow probeFresh=1/.test(retryLine),
+        'RC46 退避门控清除后同一 poll 内 fresh probe 通过 → retry attempt2（不额外消耗预算）', { r, retryLine: retryLine.slice(0, 280) });
+    }
+
+    // ===== 5.36 RC46 加载/切工程期标题变化：重置 titleStableSince 与 episode，重新稳定 ≥12s 后才 suspect/注入 =====
+    {
+      const e = makeWatcherEnv('rc46-title-reload');
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
+      const s = await reachSuspect(e);
+      check(s.r2.action === 'suspect' && e.watcher.getState().episode.id === 1, 'RC46 标题稳定场景先 suspect ep1', s.r2);
+      e.setTitleAep(e.titleC);
+      e.clock.t += 6000;
+      let r = await e.poll();
+      check(r.action === 'observe' && r.reason === 'title-changed-during-probe' && e.spawnCalls.length === 0 &&
+        e.watcher.getState().episode === null &&
+        /\[episode\] reset reason=title-changed old=.*V02_凯文\.aep new=.*V03_凯文\.aep/.test(e.log()),
+        'RC46 probe 标题与进程标题不一致（加载/切换中）：重置 episode 与稳定起点，不注入', { r, log: e.log().slice(-200) });
+      e.clock.t += 3500;
+      r = await e.poll();
+      check(r.action === 'observe' && r.reason === 'title-changed-during-probe' && e.spawnCalls.length === 0 && e.watcher.getState().episode === null,
+        'RC46 标题不一致期间持续 fail-closed（不注入）', r);
+      e.clock.t += 20000;
+      r = await e.poll();
+      const ep2 = e.watcher.getState().episode;
+      check(r.action === 'suspect' && ep2 && ep2.id === 2 && ep2.attempts === 0 && e.spawnCalls.length === 0 &&
+        /\[suspect\] pid=32164 episode=2 .*titleStableMs=\d+/.test(e.log()),
+        'RC46 标题 C 追上并稳定 ≥titleStableMs 后新建 episode2 suspect', { r, ep2: ep2 && { id: ep2.id, attempts: ep2.attempts } });
+      e.clock.t += 4000;
+      r = await e.poll();
+      check(r.action === 'attempted' && r.attempt === 1 && e.spawnCalls.length === 1,
+        'RC46 新稳定标题确认窗后 fresh probe 注入', r);
+
+      const e2 = makeWatcherEnv('rc46-title-probe-wait');
+      e2.writeStatus({ updatedAtMs: e2.clock.t - 210000, filePath: e2.pathA });
+      const s2 = await reachSuspect(e2);
+      check(s2.r2.action === 'suspect' && e2.watcher.getState().episode.id === 1, 'RC46 probe 标题抖动场景先 suspect', s2.r2);
+      e2.state.mainTitle = 'Adobe After Effects 2026 - ' + e2.pathC;
+      e2.clock.t += 6000;
+      r = await e2.poll();
+      check(r.action === 'observe' && r.reason === 'title-changed-during-probe' && e2.spawnCalls.length === 0 &&
+        e2.watcher.getState().episode === null,
+        'RC46 probe 主窗标题变为 C（tasklist 仍 B）：重置 episode/staleWatch，不注入', r);
+      e2.state.mainTitle = undefined;
+      e2.clock.t += 6000; // > probeCacheMs 强制 fresh probe 回 B
+      r = await e2.poll();
+      check(r.action === 'observe' && r.reason === 'title-not-stable' && e2.spawnCalls.length === 0 && e2.watcher.getState().episode === null,
+        'RC46 标题恢复后重置 titleStableSince：首次采样 samples=1 仍 title-not-stable', r);
+      const tBack = e2.clock.t;
+      for (let i = 0; i < 4; i++) { e2.clock.t += 3500; r = await e2.poll(); }
+      const epW = e2.watcher.getState().episode;
+      check(r.action === 'suspect' && epW && epW.id === 2 && e2.spawnCalls.length === 0 &&
+        (e2.clock.t - tBack) >= 12000 && /titleStableMs=(1[2-9]\d{3}|[2-9]\d{4})/.test(e2.log()),
+        'RC46 标题恢复后需重新稳定 ≥titleStableMs(12s) 才重新 suspect（不在加载中误注入）', { r, ep: epW && { id: epW.id }, waitedMs: e2.clock.t - tBack, log: e2.log().slice(-220) });
+      e2.clock.t += 4000;
+      r = await e2.poll();
+      check(r.action === 'attempted' && r.attempt === 1 && e2.spawnCalls.length === 1,
+        'RC46 重新稳定后注入 attempt1', r);
+    }
+
+    // ===== 5.37 RC46 observe 模式：门控一致但只记日志，绝不写 launcher/不 spawn =====
+    {
+      const e = makeWatcherEnv('rc46-observe-gate', { env: { AE_REVIVE_MODE: 'observe' } });
+      e.writeStatus({ updatedAtMs: e.clock.t - 210000, filePath: e.pathA });
+      let r = await e.poll();
+      e.clock.t += 20000;
+      r = await e.poll();
+      check(r.action === 'would-suspect' && e.spawnCalls.length === 0 && /\[observe\] would-suspect .*titleLen=\d+.*probeFresh=1/.test(e.log()),
+        'RC46 observe 模式 would-suspect 日志含完整标题/probeFresh 诊断（不 spawn）', r);
+      e.state.windowsExtra = [{ hwnd: 200, cls: '#32770', title: 'After Effects 错误', owner: true, visible: true, enabled: true }];
+      e.clock.t += 4000;
+      r = await e.poll();
+      check(r.action === 'blocked-by-dialog' && e.spawnCalls.length === 0 && !fs.existsSync(path.join(e.userDataDir, 'ae-revive-launch.jsx')) &&
+        /\[skip\] modal-gate reason=dialog-32770 pid=32164 episode=1 phase=confirm/.test(e.log()),
+        'RC46 observe 模式遇到 #32770 同样 blocked-by-dialog + modal-gate（不写 launcher/不 spawn）', r);
+      e.state.windowsExtra = [];
+      e.clock.t += 4000;
+      r = await e.poll();
+      check(r.action === 'would-attempt' && r.observeOnly === true && e.spawnCalls.length === 0 &&
+        !fs.existsSync(path.join(e.userDataDir, 'ae-revive-launch.jsx')) &&
+        /\[observe\] would-attempt no=1 pid=32164 episode=1 .*titleAep=.*launcherWouldBe=.*note=observe-mode-no-launcher-no-spawn title="Adobe After Effects 2026 - .*titleLen=\d+/.test(e.log()) &&
+        /\[gate\] cleared pid=32164 episode=1 reason=dialog-32770 .*why=pre-suspect-clean/.test(e.log()) &&
+        e.launcherStats.reviveCalls === 0 && e.launcherStats.evalCalls === 0,
+        'RC46 observe 模式对话框消失后只记 would-attempt（含 title/probeDiag），不写 launcher/不 spawn', { r, log: e.log().slice(-360) });
     }
 
     {
