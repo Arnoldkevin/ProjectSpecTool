@@ -191,6 +191,15 @@
     e.stopPropagation();
     setTimeout(function () { ballKeyBlocked = false; }, 120);
   });
+  /* RC46 复核 P2-2：指针坐标校验。pointercancel / 捕获丢失事件不携带可信坐标（Chromium 触摸取消报 screenX=0/screenY=0；
+   * 合成取消事件默认 (0,0)）；起始点非 (0,0) 时把 (0,0) 视为占位坐标（不更新最后已知坐标、不参与拖动），
+   * 取消时 qn.dragEnd({}) 让主进程回退到最后一次 move 的位移（lastDx/lastDy），球停在最后拖动位置而不是跳到工作区原点并持久化。 */
+  function pointerCoordsValid(x, y) {
+    return typeof x === 'number' && typeof y === 'number' && isFinite(x) && isFinite(y);
+  }
+  function isPlaceholderZero(x, y, d) {
+    return x === 0 && y === 0 && (!d || d.startX !== 0 || d.startY !== 0);
+  }
   BALL.addEventListener('pointerdown', function (e) {
     if (e.button != null && e.button !== 0) return;
     suppressClick = false;
@@ -198,6 +207,8 @@
       pointerId: e.pointerId,
       startX: e.screenX,
       startY: e.screenY,
+      lastX: e.screenX,
+      lastY: e.screenY,
       dragging: false
     };
     try { BALL.setPointerCapture(e.pointerId); } catch (err) {}
@@ -205,32 +216,45 @@
   BALL.addEventListener('pointermove', function (e) {
     if (!drag) return;
     if (drag.pointerId != null && e.pointerId != null && e.pointerId !== drag.pointerId) return;
-    var dx = e.screenX - drag.startX;
-    var dy = e.screenY - drag.startY;
+    var px = e.screenX, py = e.screenY;
+    if (!pointerCoordsValid(px, py) || isPlaceholderZero(px, py, drag)) return;
+    drag.lastX = px;
+    drag.lastY = py;
+    var dx = px - drag.startX;
+    var dy = py - drag.startY;
     if (!drag.dragging) {
       if (Math.sqrt(dx * dx + dy * dy) < 4) return;
       drag.dragging = true;
       suppressClick = true;
       try { qn.dragStart({ screenX: drag.startX, screenY: drag.startY }); } catch (err) {}
     }
-    try { qn.dragMove({ screenX: e.screenX, screenY: e.screenY }); } catch (err) {}
+    try { qn.dragMove({ screenX: px, screenY: py }); } catch (err) {}
     if (e.cancelable) e.preventDefault();
   });
-  function endBallPointer(e) {
+  function endBallPointer(e, cancelled) {
     if (!drag) return;
     var d = drag;
     drag = null;
     try { BALL.releasePointerCapture(d.pointerId); } catch (err) {}
     if (!d.dragging) return;
     suppressClick = true;
+    /* 仅 pointerup 且坐标可信（有限数、非占位 (0,0)）时使用事件坐标；pointercancel / lostpointercapture 一律传空对象，
+     * 由主进程用最后一次 move 的位移落位（不产生额外位移，球停在最后拖动位置）。 */
+    var payload = {};
+    if (!cancelled && e && pointerCoordsValid(e.screenX, e.screenY)) {
+      var ux = e.screenX, uy = e.screenY;
+      if (!isPlaceholderZero(ux, uy, d)) payload = { screenX: ux, screenY: uy };
+      else if (pointerCoordsValid(d.lastX, d.lastY) && !isPlaceholderZero(d.lastX, d.lastY, d)) payload = { screenX: d.lastX, screenY: d.lastY };
+    }
     try {
-      var p = qn.dragEnd({ screenX: e.screenX, screenY: e.screenY });
+      var p = qn.dragEnd(payload);
       if (p && typeof p.then === 'function') p.then(function (st) { if (st) applyState(st); }).catch(function () {});
     } catch (err) {}
     setTimeout(function () { suppressClick = false; }, 100);
   }
-  BALL.addEventListener('pointerup', endBallPointer);
-  BALL.addEventListener('pointercancel', endBallPointer);
+  BALL.addEventListener('pointerup', function (e) { endBallPointer(e, false); });
+  BALL.addEventListener('pointercancel', function (e) { endBallPointer(e, true); });
+  BALL.addEventListener('lostpointercapture', function (e) { if (drag) endBallPointer(e, true); });
 
   /* ---------------- 启动 ---------------- */
   try { qn.onState(function (s) { applyState(s); }); } catch (e) {}

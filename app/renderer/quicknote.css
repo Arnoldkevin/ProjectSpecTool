@@ -283,14 +283,9 @@ textarea,select{ font:inherit; color:inherit; }
 :root[data-ball-style="note"] .qn-ball.is-inactive .qn-ball-note-line{ opacity:.34; }
 :root[data-ball-style="note"] .qn-ball-dot{ background:#1E9E63; border-color:var(--qn-note-bg); box-shadow:0 1px 3px rgba(120,86,20,.26); }
 
-/* 打开面板时的球缩放/透明度保持原有逻辑；ring/note 的可视面在内核上，避免给透明按钮加投影 */
-.qn-root.is-open .qn-ball{ transform:scale(.84); opacity:.84; box-shadow:0 2px 8px rgba(0,0,0,.16); }
-.qn-root.is-open .qn-ball:hover{ transform:scale(.9); opacity:.96; }
-:root[data-ball-style="ring"] .qn-root.is-open .qn-ball{ box-shadow:inset 0 0 0 2.5px var(--qn-ball-ring); }
-:root[data-ball-style="ring"] .qn-root.is-open .qn-ball.is-inactive{ box-shadow:inset 0 0 0 2.5px var(--qn-ball-ring-off); }
-:root[data-ball-style="note"] .qn-root.is-open .qn-ball{ box-shadow:none; }
-:root[data-ball-style="ring"] .qn-root.is-open .qn-ball:hover .qn-ball-core,
-:root[data-ball-style="note"] .qn-root.is-open .qn-ball:hover .qn-ball-core{ transform:none; }
+/* RC46：悬浮球已拆到独立球窗口（球窗口 #qn-root 不加 is-open），原「打开面板时球变暗/缩放」规则
+ * （.qn-root.is-open .qn-ball 系列）已移除；面板打开时球保持原样（opacity:1、不缩放、不改阴影），
+ * 球窗口由主进程 moveTop 保持在面板窗口之上。 */
 
 /* ── 面板 ───────────────────────────────────────────────── */
 .qn-panel{

@@ -65,7 +65,10 @@ function createQuickNoteController(opts) {
     boundsSyncCount: 0,
     syncFallbackCount: 0,
     transitionCount: 0,
-    powerResumeCount: 0
+    powerResumeCount: 0,
+    /* RC46 复核 P1-1：最近一次「请求应用」的目标矩形（不读 getBounds 与目标严格比较，避免高 DPI 取整失配导致每次 commit 重设 bounds/重放切换） */
+    appliedBallRect: null,
+    appliedPanelRect: null
   };
   var drag = null;
   /* RC44 产出条状态（独立 focusable:false 透明窗口；队列/计时/悬停/位置由主进程维护） */
@@ -231,25 +234,34 @@ function createQuickNoteController(opts) {
   function sameBounds(a, b) {
     return !!(a && b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
   }
+  function copyRect(r) {
+    return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
+  }
   /* 球窗口 bounds 只在 ballPos 真正变化时（越界夹取 / 显示器·DPI·工作区变化 / 拖拽结束 / 初始化）才同步；
-   * 面板打开 / 收起 / 切页签 / 进详情 / 改面板尺寸都不会调用 setBounds/setPosition 移动球窗口。 */
-  function syncBallWindowBounds(layout) {
+   * 面板打开 / 收起 / 切页签 / 进详情 / 改面板尺寸都不会调用 setBounds/setPosition 移动球窗口。
+   * RC46 复核 P1-1：高 DPI（125%/150%/175%）下 Windows/Electron 把 getBounds() 取整成与目标差 ±1 DIP
+   * （目标 108 → 实测 109、目标 436 → 实测 437），用 getBounds() 与目标严格相等判断「是否已应用」永不收敛：
+   * 每次 commit 都会 setBounds 球窗口，面板打开时每次 refresh 都判 panelDiffer → 重放 .is-switching 隐藏 + .is-enter 淡入。
+   * 改为记录最近一次请求应用的目标矩形（appliedBallRect / appliedPanelRect）：目标矩形与记录一致 → 视为已应用
+   * （接受 OS 取整）；目标矩形变化（真实拖动 1 DIP 也会变 / 夹取 / 换边 / DPI 变化 / 显示器变化）→ 重新 setBounds 并更新记录。
+   * 显示器/DPI 变化事件（screenChangeHandler）清空记录以强制重新落位；拖动中 handleDragMove 直接 setPosition 球窗口时同步记录。 */
+  function syncBallWindowBounds(layout, force) {
     if (!ballWindow || ballWindow.isDestroyed() || !layout || !layout.ballWindow) return false;
     var rect = layout.ballWindow;
+    if (!force && sameBounds(state.appliedBallRect, rect)) return false;
     try {
-      var cur = ballWindow.getBounds();
-      if (cur.x === rect.x && cur.y === rect.y && cur.width === rect.width && cur.height === rect.height) return false;
       ballWindow.setBounds({ x: rect.x, y: rect.y, width: rect.width, height: rect.height }, false);
+      state.appliedBallRect = copyRect(rect);
       applySkipTaskbar(ballWindow);
       return true;
     } catch (e) { logWarn('[quicknote] 设置球窗口位置失败：' + (e && e.message || e)); return false; }
   }
-  function applyPanelWindowBounds(rect) {
+  function applyPanelWindowBounds(rect, force) {
     if (!panelWindow || panelWindow.isDestroyed() || !rect) return false;
+    if (!force && sameBounds(state.appliedPanelRect, rect)) return false;
     try {
-      var cur = panelWindow.getBounds();
-      if (cur.x === rect.x && cur.y === rect.y && cur.width === rect.width && cur.height === rect.height) return false;
       panelWindow.setBounds({ x: rect.x, y: rect.y, width: rect.width, height: rect.height }, false);
+      state.appliedPanelRect = copyRect(rect);
       applySkipTaskbar(panelWindow);
       return true;
     } catch (e) { logWarn('[quicknote] 设置面板窗口位置失败：' + (e && e.message || e)); return false; }
@@ -379,10 +391,8 @@ function createQuickNoteController(opts) {
     var panelToggle = !!(canTransition && (!!built.client.panelOpen !== !!state.panelShownOpen));
     var panelDiffer = false;
     if (wantBounds && canTransition && targetPanel) {
-      try {
-        var pcur = panelWindow.getBounds();
-        panelDiffer = !(pcur.x === targetPanel.x && pcur.y === targetPanel.y && pcur.width === targetPanel.width && pcur.height === targetPanel.height);
-      } catch (e) { panelDiffer = false; }
+      /* RC46 复核 P1-1：与最近一次请求应用的目标矩形比较（不读 getBounds 严格相等）；目标未变 → 不重设面板窗口 bounds、不重放切换淡入 */
+      panelDiffer = !sameBounds(state.appliedPanelRect, targetPanel);
     }
     if (wantBounds) syncBallWindowBounds(built.layout);
     var useTransition = !!(wantBounds && canTransition && !destroyed && (panelToggle || panelDiffer || state.switching || state.pendingBounds));
@@ -530,7 +540,12 @@ function createQuickNoteController(opts) {
       primaryWorkArea: getPrimaryWorkArea()
     });
     drag.liveBallPos = layout.ballPos;
-    try { ballWindow.setPosition(layout.ballWindow.x, layout.ballWindow.y, false); } catch (e) {}
+    /* RC46 复核补充：拖拽中改用带显式 108×108 尺寸的 setBounds（而不是只给坐标的 setPosition）。
+     * 高 DPI（实测 175%）下 Electron/Windows 的 setPosition 会按当前 getBounds() 做 DIP↔物理像素往返取整，
+     * 每次调用窗口尺寸 +1~2 DIP 漂移（109→111→113…，拖动越久球越大）；setBounds 显式指定 108×108 则稳定在 109（+1 取整）。 */
+    try { ballWindow.setBounds({ x: layout.ballWindow.x, y: layout.ballWindow.y, width: layout.ballWindow.width, height: layout.ballWindow.height }, false); } catch (e) {}
+    /* 同步「已应用目标」记录：拖动中直接 setBounds，不经过 syncBallWindowBounds；松手 commit 时目标未再变化则不再 setBounds/不误判过渡 */
+    state.appliedBallRect = copyRect(layout.ballWindow);
     if (state.panelOpen && layout.panelWindow) applyPanelWindowBounds(layout.panelWindow);
     if (stripWindow && !stripWindow.isDestroyed() && strip.current && strip.visible) positionStripWindow(false);
   }
@@ -540,6 +555,10 @@ function createQuickNoteController(opts) {
     drag = null;
     if (!d || destroyed || !ballWindow || ballWindow.isDestroyed()) return state.clientState;
     var pt = clampScreenPoint(payload);
+    /* RC46 复核 P2-2：pointercancel / 捕获丢失等取消事件可能带 (0,0) 占位坐标；起始点非 (0,0) 时视为无效，
+     * 回退到最后一次 move 的位移（lastDx/lastDy），球停在最后拖动位置而不是跳到工作区原点并持久化。
+     * 真实用户把球拖到 (0,0) 时最后一次 pointermove 已记录 dx/dy，回退结果仍是 (0,0)。 */
+    if (pt && pt.screenX === 0 && pt.screenY === 0 && (d.screenX !== 0 || d.screenY !== 0)) pt = null;
     var dx = pt ? pt.screenX - d.screenX : d.lastDx;
     var dy = pt ? pt.screenY - d.screenY : d.lastDy;
     var candidate = { x: d.ballPos.x + dx, y: d.ballPos.y + dy };
@@ -552,9 +571,10 @@ function createQuickNoteController(opts) {
     state.ballPos = layout.ballPos;
     state.hadStoredPos = true;
     persistBallPos(layout.ballPos);
-    /* 松手先把球窗口与面板窗口（打开时）按夹取后的最终布局直接落位（拖拽中已实时跟随，这里兜底收尾 + 越界夹取回弹），
+    /* 松手先把球窗口与面板窗口（打开时）按夹取后的最终布局直接落位（拖拽中已实时跟随，这里兜底收尾 + 越界夹取回弹）；
+     * 球窗口强制 setBounds 一次以消除高 DPI 拖拽过程中的取整漂移（把尺寸归一化回 108 对应的系统取整值）。
      * 随后 commit 见 bounds 已一致，只同步状态，不再走面板切换隐藏，避免拖拽松手闪一下。 */
-    syncBallWindowBounds(layout);
+    syncBallWindowBounds(layout, true);
     if (state.panelOpen && layout.panelWindow) applyPanelWindowBounds(layout.panelWindow);
     var base = state.base || safeBuildBase();
     state.base = base;
@@ -1210,7 +1230,10 @@ function createQuickNoteController(opts) {
     if (!screen || typeof screen.on !== 'function' || screenListeners.length) return;
     screenChangeHandler = function () {
       if (destroyed || !initialized) return;
-      /* 显示器 / DPI / 工作区变化：按新工作区夹取球位置并同步两窗口 bounds（球窗口此时允许移动），面板若打开则跟随新布局。 */
+      /* 显示器 / DPI / 工作区变化：按新工作区夹取球位置并同步两窗口 bounds（球窗口此时允许移动），面板若打开则跟随新布局。
+       * 清空「已应用目标」记录，强制按新布局重新落位（DPI 变化后旧记录已不可信）。 */
+      state.appliedBallRect = null;
+      state.appliedPanelRect = null;
       try { refresh(true); } catch (e) {}
       try { syncWindowVisibility(); } catch (e) {}
     };
@@ -1232,6 +1255,8 @@ function createQuickNoteController(opts) {
   function powerResumeHandler() {
     if (destroyed || !initialized) return;
     state.powerResumeCount += 1;
+    /* 休眠恢复 / 解锁：不清空「已应用目标」记录——布局未变（目标矩形与记录一致）时 refresh 不会重设球/面板窗口 bounds；
+     * 若休眠期间工作区变化（computeLayout 夹取结果变化），目标矩形与记录不同，仍会重新落位。 */
     try { refresh(true); } catch (e) {}
     try { syncWindowVisibility(); } catch (e) {}
     try { if (panelWindow && !panelWindow.isDestroyed()) panelWindow.setAlwaysOnTop(true, 'floating'); } catch (e) {}
@@ -1312,6 +1337,7 @@ function createQuickNoteController(opts) {
     try { if (typeof win.setMenu === 'function') win.setMenu(null); } catch (e) {}
     try { if (typeof win.setVisibleOnAllWorkspaces === 'function') win.setVisibleOnAllWorkspaces(false); } catch (e) {}
     try { win.setBounds(initLayout.ballWindow, false); } catch (e) {}
+    state.appliedBallRect = copyRect(initLayout.ballWindow);
     win.webContents.on('console-message', function (_e, level, message, line, sourceId) {
       if (process.env.PST_CAPTURE_DIR) console.log('[quicknote-ball:' + level + '] ' + message + ' (' + sourceId + ':' + line + ')');
     });
@@ -1355,6 +1381,7 @@ function createQuickNoteController(opts) {
       if (ballWindow === win) ballWindow = null;
       ballLoaded = false;
       ballReady = false;
+      state.appliedBallRect = null;
     });
     win.loadFile(htmlPath);
     return win;
@@ -1405,6 +1432,10 @@ function createQuickNoteController(opts) {
     panelWindow = win;
     panelLoaded = false;
     panelReady = false;
+    /* RC46 复核 P1-1：与球窗口（createBallWindow 里显式 setBounds）一致，构造后强制 setBounds 一次归一化并记录 appliedPanelRect。
+     * 高 DPI（175%）下 BrowserWindow 构造参数 436×696 经系统取整后 getBounds() 可能变成 440×699（偏差 >2 DIP），
+     * 若只记录「构造目标」就认为已应用，之后打开面板时目标相同会跳过 setBounds，窗口永远停在取整偏差较大的构造尺寸。 */
+    applyPanelWindowBounds(rect, true);
     try { win.setAlwaysOnTop(true, 'floating'); } catch (e) {}
     applySkipTaskbar(win);
     try { if (typeof win.setMenu === 'function') win.setMenu(null); } catch (e) {}
@@ -1460,6 +1491,7 @@ function createQuickNoteController(opts) {
         panelLoaded = false;
         panelReady = false;
         state.panelShownOpen = false;
+        state.appliedPanelRect = null;
       }
     });
     win.loadFile(htmlPath);
@@ -1577,6 +1609,8 @@ function createQuickNoteController(opts) {
       syncFallbackCount: state.syncFallbackCount,
       transitionCount: state.transitionCount,
       powerResumeCount: state.powerResumeCount,
+      appliedBallRect: copyRect(state.appliedBallRect),
+      appliedPanelRect: copyRect(state.appliedPanelRect),
       pendingBounds: !!state.pendingBounds,
       switching: !!state.switching
     };

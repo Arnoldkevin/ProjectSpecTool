@@ -1045,9 +1045,17 @@ function localRect(rect, win) {
 /* mode: 'closed' | 'open'。RC46 两窗口布局：球窗口与面板窗口完全独立，各自只承载自己的视觉。
  *  - 球窗口：固定 BALL_WINDOW_SIZE×BALL_WINDOW_SIZE（60px 球 + 四边 BALL_PAD 阴影留边），关闭/展开都位于 ballPos，
  *    不随面板开合移动（打开/关闭/切页签/进详情/改面板尺寸都不改球窗口 bounds）；
- *  - 面板窗口（仅 open）：面板可视矩形以球可视边为基准定位（顶对齐球可视顶、侧边留 PANEL_GAP 可视间距），
- *    加不对称阴影留边（左右 PANEL_SHADOW_PAD_X / 顶 PANEL_SHADOW_PAD_TOP / 底 PANEL_SHADOW_PAD_BOTTOM）作为窗口尺寸；
- *    panel 为面板可视矩形在面板窗口内的局部矩形，panelVisual 为面板可视矩形屏幕坐标；
+ *  - 面板窗口（仅 open）：加不对称阴影留边（左右 PANEL_SHADOW_PAD_X / 顶 PANEL_SHADOW_PAD_TOP / 底 PANEL_SHADOW_PAD_BOTTOM）
+ *    作为窗口尺寸；panel 为面板可视矩形在面板窗口内的局部矩形，panelVisual 为面板可视矩形屏幕坐标。
+ *    摆放规则：
+ *      1) 水平展开（side 'right' | 'left'）：球可视区左/右空间足够（need = PANEL_W + PANEL_GAP + padX - BALL_PAD）时，
+ *         面板可视区顶对齐球可视顶、与球可视边相距 PANEL_GAP（18px）、按工作区夹取并左右换边。
+ *         此布局下 panelVisual 与球窗口 24px 阴影留边有 6px 重叠（40 => 102..108），属面板 12px 内边距、无控件；
+ *         球窗口（moveTop）在面板窗口之上，透明区不可点（见 design.md RC46 说明）。
+ *      2) 垂直摆放（side 'top' | 'bottom'，RC46 复核 P2-1 窄工作区）：两侧空间都不足时改为面板放在球窗口正上方或正下方
+ *         （按工作区剩余高度选较大侧），水平居中于球可视区并夹在工作区内；高度 panelH 按该侧剩余高度收缩（≤ PANEL_H），
+ *         保证 panelVisual 与 ballWindow 完全不相交（球窗口透明区不会盖住面板内容/吞掉真实点击），面板窗口仍完整位于工作区内；
+ *         极矮工作区取最大可行空间（panelH 可为 0），不相交优先。
  *  - window 保留为两窗口并集（仅兼容旧断言/调试，不再作为任何真实窗口的 bounds）。 */
 function computeLayout(opts) {
   var o = opts || {};
@@ -1075,17 +1083,44 @@ function computeLayout(opts) {
     var need = PANEL_W + PANEL_GAP + padX - BALL_PAD;
     var spaceRight = (wa.x + wa.width) - (ballOuter.x + ballOuter.w);
     var spaceLeft = ballOuter.x - wa.x;
-    if (spaceRight >= need) side = 'right';
-    else if (spaceLeft >= need) side = 'left';
-    else side = spaceRight >= spaceLeft ? 'right' : 'left';
-    var panelX = side === 'right' ? ballVisual.x + ballVisual.w + PANEL_GAP : ballVisual.x - PANEL_GAP - PANEL_W;
     var minX = wa.x + padX;
     var maxX = wa.x + wa.width - PANEL_W - padX;
-    panelX = maxX >= minX ? clamp(panelX, minX, maxX) : wa.x;
-    var minY = wa.y + padTop;
-    var maxY = wa.y + wa.height - panelH - padBottom;
-    var panelY = maxY >= minY ? clamp(ballVisual.y, minY, maxY) : wa.y;
-    panelVisualOut = { x: Math.round(panelX), y: Math.round(panelY), w: PANEL_W, h: panelH };
+    var panelX, panelY;
+    if (spaceRight >= need || spaceLeft >= need) {
+      /* 标准水平展开（side right/left）：保持不变（18px 可视间距；与球窗口 24px 阴影留边重叠 6px 属面板内边距）。 */
+      side = spaceRight >= need ? 'right' : 'left';
+      panelX = side === 'right' ? ballVisual.x + ballVisual.w + PANEL_GAP : ballVisual.x - PANEL_GAP - PANEL_W;
+      panelX = maxX >= minX ? clamp(panelX, minX, maxX) : wa.x;
+      var minY = wa.y + padTop;
+      var maxY = wa.y + wa.height - panelH - padBottom;
+      panelY = maxY >= minY ? clamp(ballVisual.y, minY, maxY) : wa.y;
+      panelX = Math.round(panelX);
+      panelY = Math.round(panelY);
+    } else {
+      /* RC46 复核 P2-1：窄工作区（两侧空间都 < need）→ 垂直摆放，面板放在球窗口正上方或正下方（按剩余高度选较大侧），
+       * 高度按剩余空间收缩，保证 panelVisual 与 ballWindow 不相交（面板可视区不得被球窗口透明区盖住/吞点击），
+       * 面板窗口（可视区 + 阴影留边）仍完整位于工作区内；极矮工作区取最大可行高度（不相交优先）。 */
+      var vertTop = wa.y + padTop;                       /* 面板窗口顶 = 可视顶 - padTop ≥ wa.y */
+      var vertBottom = wa.y + wa.height - padBottom;     /* 面板窗口底 = 可视底 + padBottom ≤ wa.y + wa.height */
+      var availAbove = ballOuter.y - vertTop;            /* 球窗口上方可用高度（面板可视区 + padBottom 以上可占） */
+      var availBelow = vertBottom - (ballOuter.y + ballOuter.h);
+      var useAbove = availAbove >= availBelow;
+      var avail = Math.max(0, useAbove ? availAbove : availBelow);
+      panelH = Math.min(PANEL_H, avail);
+      side = useAbove ? 'top' : 'bottom';
+      panelY = useAbove ? (ballOuter.y - panelH) : (ballOuter.y + ballOuter.h);
+      panelX = Math.round(ballVisual.x + (ballVisual.w - PANEL_W) / 2);
+      panelX = maxX >= minX ? clamp(panelX, minX, maxX) : Math.round(wa.x);
+      panelY = Math.round(panelY);
+      /* 兜底：四舍五入后若仍与球窗口相交（正常不会发生），推到球窗口外侧，保证不相交优先 */
+      var pvBottom = panelY + panelH, pvRight = panelX + PANEL_W;
+      if (panelX < ballOuter.x + ballOuter.w && pvRight > ballOuter.x && panelY < ballOuter.y + ballOuter.h && pvBottom > ballOuter.y) {
+        if (useAbove) panelY = ballOuter.y - panelH; else panelY = ballOuter.y + ballOuter.h;
+      }
+    }
+    panelX = Math.round(panelX);
+    panelY = Math.round(panelY);
+    panelVisualOut = { x: panelX, y: panelY, w: PANEL_W, h: panelH };
     var panelExpanded = { x: panelX - padX, y: panelY - padTop, w: PANEL_W + padX * 2, h: panelH + padTop + padBottom };
     panelWindow = {
       x: Math.round(panelExpanded.x),
