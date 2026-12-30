@@ -68,6 +68,8 @@ FunctionEnd
 !endif
 
 !macro customCheckAppRunning
+  ; electron-builder 26 的 _CHECK_APP_RUNNING 依赖这一步，自定义宏里需要自己调用
+  !insertmacro IS_POWERSHELL_AVAILABLE
   !insertmacro _CHECK_APP_RUNNING
   !ifndef BUILD_UNINSTALLER
     ReadRegStr $R5 HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation

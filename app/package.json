@@ -25,8 +25,8 @@
     "e2e:thumbnails-unit": "node scripts/run-thumbnail-unit.js"
   },
   "devDependencies": {
-    "electron": "^31.0.0",
-    "electron-builder": "^24.13.3"
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
   },
   "build": {
     "appId": "com.projectspec.tool",
@@ -152,6 +152,6 @@
     "artifactName": "ProjectSpecTool_v3.0_RC47_Setup.${ext}"
   },
   "dependencies": {
-    "electron-updater": "^6.8.11"
+    "electron-updater": "6.8.11"
   }
 }

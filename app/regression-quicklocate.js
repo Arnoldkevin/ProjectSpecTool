@@ -42,11 +42,11 @@ async function runRegression(ctx) {
   };
 
   const js = code => win.webContents.executeJavaScript(code);
-  /* 页面 JS 错误捕获：渲染进程 console.error（Electron 31 console-message level>=3）+ window error / unhandledrejection。 */
+  /* 页面 JS 错误捕获：渲染进程 console.error（console-message level=error）+ window error / unhandledrejection。 */
   const consoleErrors = [];
   try {
-    win.webContents.on('console-message', (_e, level, message, line, sourceId) => {
-      if (level >= 3) consoleErrors.push({ type: 'console', msg: String(message || '').slice(0, 400), source: String(sourceId || '') + ':' + line });
+    win.webContents.on('console-message', ({ level, message, lineNumber: line, sourceId }) => {
+      if (level === 'error') consoleErrors.push({ type: 'console', msg: String(message || '').slice(0, 400), source: String(sourceId || '') + ':' + line });
     });
   } catch (e) {}
   const waitFor = async (fn, timeout, interval) => {

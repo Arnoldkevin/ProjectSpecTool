@@ -873,9 +873,9 @@ node scripts/run-naming-unit.js
 
 ### 11.1 当前指针
 
-- 当前阶段：第二阶段（已完成，主人已确认结论）
-- 当前分支：`refactor/p2-poc`（从 `refactor/p1-data-safety` 拉出）
-- 下一步：等主人确认是否开始第三阶段（T3.1）
+- 当前阶段：第三阶段（整理桌面端核心）
+- 当前分支：`refactor/p3-core`（从 `refactor/p2-poc` 拉出，主人已同意本阶段在本地按任务提交）
+- 下一步：完成 T3.2
 - 阻塞：无
 
 ### 11.2 任务状态
@@ -899,7 +899,7 @@ node scripts/run-naming-unit.js
 | T2.3 后台启动验证 | 完成 | 2026-12-30 | `refactor/p2-poc` | explorer.exe 打开快捷方式；完整主进程 1.8–1.9 秒可用，AE 退出后存活 |
 | T2.4 性能基线 | 完成 | 2026-12-30 | `refactor/p2-poc` | buildState 中位数：50×200 为 1.2 秒，200×200 为 5.5 秒 |
 | T2.5 结论 | 完成 | 2026-12-30 | `refactor/p2-poc` | docs/refactor/P2_REPORT.md |
-| T3.1 升级 Electron | 未开始 | | | |
+| T3.1 升级 Electron | 瀹屾垚 | 2026-12-30 | `refactor/p3-core` | Electron 45.8.3、electron-builder 26.18.0、electron-updater 6.8.11；单测 702/702，data-safety-e2e 通过，rc23 967、quicknote 852、tray 230、plugin 65、quicklocate 230、cards 138、update 58、update-source 338 全部通过；NSIS 安装包构建成功；旧版覆盖升级未验证 |
 | T3.2 拆分 main.js | 未开始 | | | |
 | T3.3 统一状态与事件 | 未开始 | | | |
 | T3.4 统一项目识别 | 未开始 | | | |
@@ -939,6 +939,10 @@ node scripts/run-naming-unit.js
 | 2026-12-30 | T2.2 | 选 A。连接失效端口固定阻塞约 2 秒，T4.1 用心跳时间避开 | 读取超时可控在 1 秒；失效端口只在异常退出后出现 | 是 |
 | 2026-12-30 | T2.3 | T4.2 额外生成带 `--background` 的快捷方式，由 explorer.exe 打开 | 无弹窗且不继承 AE 环境 | 是 |
 | 2026-12-30 | 第 3.1 节 | 第二阶段结束只跑单元测试 | 本阶段未改产品代码和现有测试 | 否 |
+| 2026-12-30 | 第三阶段 | 开工，允许在本地开发分支按任务提交 | 主人选择 | 是 |
+| 2026-12-30 | T3.1 | 测试钩子在 outlineStyle 为 none 时把 outlineWidth 归一为 0px，quicklocate 断言保持原样 | 新版 Chromium 对无描边元素返回计算宽度 3px，实际仍无描边 | 否（实现细节） |
+| 2026-12-30 | T3.1 | installer.nsh 在复用 _CHECK_APP_RUNNING 前补调 IS_POWERSHELL_AVAILABLE | electron-builder 26 的模板要求自定义宏自行调用 | 否（实现细节） |
+| 2026-12-30 | T3.1 | npm ci 后 Electron 二进制在首次运行时下载，也可手动执行 npx install-electron；需要 Node 22.12 以上 | 新版 Electron 取消了 postinstall 下载 | 否（实现细节） |
 
 ### 11.4 交接日志模板
 

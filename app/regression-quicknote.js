@@ -2681,7 +2681,7 @@ async function runRegression(ctx) {
     }
 
     /* ================= main 模式 ================= */
-    const prevClipboard = (() => { try { return clipboard.readText(); } catch (e) { return ''; } })();
+    const prevClipboard = await (async () => { try { return await clipboard.readText(); } catch (e) { return ''; } })();
     try {
 
     await waitFor(() => qn && qn.getDebugState().initialized, 'quicknote 控制器初始化', 9000);
@@ -4221,9 +4221,9 @@ async function runRegression(ctx) {
       check(global.__pstQuicknoteLastOpened && global.__pstQuicknoteLastOpened.type === 'folder' && path.resolve(global.__pstQuicknoteLastOpened.path) === path.resolve(projA),
         '快捷打开页「项目目录 · 打开目录」打开当前激活项目目录', JSON.stringify(global.__pstQuicknoteLastOpened));
       await qjs('document.getElementById("qn-copy-path").click()');
-      await waitFor(async () => { try { return clipboard.readText() === path.resolve(projA); } catch (e) { return false; } }, '复制项目路径到剪贴板', 2500).catch(() => {});
+      await waitFor(async () => { try { return (await clipboard.readText()) === path.resolve(projA); } catch (e) { return false; } }, '复制项目路径到剪贴板', 2500).catch(() => {});
       let clipNow = '';
-      try { clipNow = clipboard.readText(); } catch (e) {}
+      try { clipNow = await clipboard.readText(); } catch (e) {}
       const domCopy = await grabDom();
       check(path.resolve(clipNow) === path.resolve(projA) && domCopy.toast.indexOf('已复制项目路径') >= 0, '快捷打开页项目目录「复制路径」写入剪贴板并提示（未破坏原语义）', JSON.stringify({ clip: clipNow, toast: domCopy.toast }));
 
@@ -4280,9 +4280,9 @@ async function runRegression(ctx) {
         path.resolve(openedFolder.fullPath) === path.resolve(c4dFull) && path.resolve(openedFolder.projectPath) === path.resolve(projA) && sameRel(openedFolder.relPath, A_C4D_REL),
         '详情「打开所在目录」调用新增 openEngineeringFolder，打开工程所在目录（主进程校验路径在项目内）', JSON.stringify(openedFolder));
       await qjs('document.getElementById("qn-detail-copy").click(); true');
-      await waitFor(async () => { try { return path.resolve(clipboard.readText()) === path.resolve(c4dFull); } catch (e) { return false; } }, '详情「复制路径」写入工程完整路径到剪贴板', 2500).catch(() => {});
+      await waitFor(async () => { try { return path.resolve(await clipboard.readText()) === path.resolve(c4dFull); } catch (e) { return false; } }, '详情「复制路径」写入工程完整路径到剪贴板', 2500).catch(() => {});
       let clipEng = '';
-      try { clipEng = clipboard.readText(); } catch (e) {}
+      try { clipEng = await clipboard.readText(); } catch (e) {}
       const domAfterCopy = await grabDom();
       check(path.resolve(clipEng) === path.resolve(c4dFull) && domAfterCopy.toast.indexOf('已复制工程路径') >= 0 && domAfterCopy.detail.open === true,
         '详情「复制路径」复制工程完整 fullPath 到剪贴板并提示，不破坏项目路径复制', JSON.stringify({ clip: clipEng, toast: domAfterCopy.toast }));
@@ -9429,7 +9429,7 @@ async function runRegression(ctx) {
     }
 
     } finally {
-      try { clipboard.writeText(prevClipboard); } catch (e) {}
+      try { await clipboard.writeText(prevClipboard); } catch (e) {}
     }
 
     return finish();

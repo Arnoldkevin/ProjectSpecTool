@@ -3,10 +3,10 @@
 /* preload.js — 通过 contextBridge 暴露有限 API 给渲染进程。
    读操作 + 备注/标记写入 + 工程改名；写路径由主进程再次校验。 */
 
-const { contextBridge, ipcRenderer, clipboard } = require('electron');
+const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
-  writeClipboard: (text) => clipboard.writeText(text),
+  writeClipboard: (text) => ipcRenderer.invoke('app:writeClipboard', String(text == null ? '' : text)),
   getState: () => ipcRenderer.invoke('app:getState'),
   getRecentOutputs: (opts) => ipcRenderer.invoke('app:getRecentOutputs', opts || {}),
   setRecentOutputsActive: (active) => ipcRenderer.send('recentOutputs:setActive', !!active),

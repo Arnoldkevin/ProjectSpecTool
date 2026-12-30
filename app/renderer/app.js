@@ -8301,7 +8301,7 @@ window.__pst = {
       if (!el) return null;
       var cs = getComputedStyle(el); var r = el.getBoundingClientRect();
       return { bg: cs.backgroundColor, borderColor: cs.borderTopColor, borderWidth: cs.borderTopWidth,
-        outlineColor: cs.outlineColor, outlineWidth: cs.outlineWidth, outlineStyle: cs.outlineStyle,
+        outlineColor: cs.outlineColor, outlineWidth: cs.outlineStyle === 'none' ? '0px' : cs.outlineWidth, /* 新版 Chromium 在无描边时返回 3px */ outlineStyle: cs.outlineStyle,
         shadow: cs.boxShadow, leftBorderWidth: cs.borderLeftWidth,
         w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top), left: Math.round(r.left) };
     };
@@ -8370,7 +8370,7 @@ window.__pst = {
         bg: cs.backgroundColor, color: cs.color, borderColor: cs.borderTopColor,
         borderBottomColor: cs.borderBottomColor, borderWidth: cs.borderTopWidth,
         borderStyle: cs.borderTopStyle, borderLeftWidth: cs.borderLeftWidth,
-        outlineWidth: cs.outlineWidth, outlineStyle: cs.outlineStyle, outlineColor: cs.outlineColor,
+        outlineWidth: cs.outlineStyle === 'none' ? '0px' : cs.outlineWidth, /* 新版 Chromium 在无描边时返回 3px */ outlineStyle: cs.outlineStyle, outlineColor: cs.outlineColor,
         shadow: cs.boxShadow, display: cs.display, opacity: cs.opacity,
         weight: cs.fontWeight, size: cs.fontSize, radius: cs.borderTopLeftRadius,
         w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top), left: Math.round(r.left),

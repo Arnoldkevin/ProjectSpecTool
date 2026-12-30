@@ -4462,11 +4462,11 @@ function registerQuicknoteIpc() {
     }
   });
 
-  ipcMain.handle('quicknote:copyProjectPath', (_e, projectPath) => {
+  ipcMain.handle('quicknote:copyProjectPath', async (_e, projectPath) => {
     try {
       const chk = assertProjectPath(projectPath);
       if (!chk.ok) return { ok: false, error: chk.error };
-      clipboard.writeText(path.resolve(chk.project));
+      await clipboard.writeText(path.resolve(chk.project));
       return { ok: true };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
@@ -4518,7 +4518,7 @@ function registerQuicknoteIpc() {
     }
   });
 
-  ipcMain.handle('quicknote:copyEngineeringPath', (_e, payload) => {
+  ipcMain.handle('quicknote:copyEngineeringPath', async (_e, payload) => {
     try {
       const { projectPath, relPath } = payload || {};
       const chk = assertProjectPath(projectPath);
@@ -4526,7 +4526,7 @@ function registerQuicknoteIpc() {
       const full = resolveFileInProject(chk.project, relPath);
       if (!full) return { ok: false, error: '拒绝越界操作：文件不在项目目录内' };
       const resolvedFull = path.resolve(full);
-      clipboard.writeText(resolvedFull);
+      await clipboard.writeText(resolvedFull);
       return { ok: true, path: resolvedFull };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
@@ -4964,7 +4964,7 @@ function createWindow() {
     }
   });
 
-  mainWindow.webContents.on('console-message', (_e, level, message, line, sourceId) => {
+  mainWindow.webContents.on('console-message', ({ level, message, lineNumber: line, sourceId }) => {
     if (process.env.PST_CAPTURE_DIR) console.log('[renderer:' + level + '] ' + message + ' (' + sourceId + ':' + line + ')');
   });
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
@@ -6432,6 +6432,17 @@ async function runWriteScenarios(win, dir) {
 
 function registerIpc() {
   registerQuicknoteIpc();
+  // Electron 44 起渲染进程不能直接访问 clipboard
+  ipcMain.handle('app:writeClipboard', async (_e, text) => {
+    try {
+      await clipboard.writeText(String(text == null ? '' : text));
+      return { ok: true };
+    } catch (e) {
+      logger.error('clipboard', '写入剪贴板失败', e);
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
   ipcMain.handle('app:getState', () => {
     try { return { ok: true, state: buildState() }; }
     catch (e) { return { ok: false, error: String(e && e.message || e) }; }

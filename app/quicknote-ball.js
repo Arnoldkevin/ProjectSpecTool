@@ -928,7 +928,7 @@ function createQuickNoteController(opts) {
     applySkipTaskbar(win);
     try { if (typeof win.setMenu === 'function') win.setMenu(null); } catch (e) {}
     try { if (typeof win.setVisibleOnAllWorkspaces === 'function') win.setVisibleOnAllWorkspaces(false); } catch (e) {}
-    win.webContents.on('console-message', function (_e, level, message, line, sourceId) {
+    win.webContents.on('console-message', function ({ level, message, lineNumber: line, sourceId }) {
       if (process.env.PST_CAPTURE_DIR) console.log('[quicknote-strip:' + level + '] ' + message + ' (' + sourceId + ':' + line + ')');
     });
     win.webContents.on('did-finish-load', function () {
@@ -1493,7 +1493,7 @@ function createQuickNoteController(opts) {
     try { if (typeof win.setVisibleOnAllWorkspaces === 'function') win.setVisibleOnAllWorkspaces(false); } catch (e) {}
     try { win.setBounds(initLayout.ballWindow, false); } catch (e) {}
     state.appliedBallRect = copyRect(initLayout.ballWindow);
-    win.webContents.on('console-message', function (_e, level, message, line, sourceId) {
+    win.webContents.on('console-message', function ({ level, message, lineNumber: line, sourceId }) {
       if (process.env.PST_CAPTURE_DIR) console.log('[quicknote-ball:' + level + '] ' + message + ' (' + sourceId + ':' + line + ')');
     });
     win.webContents.on('did-finish-load', function () {
@@ -1603,7 +1603,7 @@ function createQuickNoteController(opts) {
     applySkipTaskbar(win);
     try { if (typeof win.setMenu === 'function') win.setMenu(null); } catch (e) {}
     try { if (typeof win.setVisibleOnAllWorkspaces === 'function') win.setVisibleOnAllWorkspaces(false); } catch (e) {}
-    win.webContents.on('console-message', function (_e, level, message, line, sourceId) {
+    win.webContents.on('console-message', function ({ level, message, lineNumber: line, sourceId }) {
       if (process.env.PST_CAPTURE_DIR) console.log('[quicknote-panel:' + level + '] ' + message + ' (' + sourceId + ':' + line + ')');
     });
     win.webContents.on('did-finish-load', function () {
