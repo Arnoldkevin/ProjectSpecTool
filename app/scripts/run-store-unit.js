@@ -126,6 +126,23 @@ test('项目目录移走再移回后监听恢复', async (b) => {
   assert.ok(await until(() => seen.includes('notes')));
 });
 
+test('根目录失效再恢复后监听自动挂回', async (b) => {
+  const p = b.project(P1, [F]);
+  const c = b.core({ watch: { pollMs: 60000 } });
+  await c.start();
+  assert.strictEqual(c.watchProjects([p]).length, 1);
+  c.updateConfig((cfg) => { cfg.projectsRoot = ''; });
+  await c.store.queryState();
+  assert.strictEqual(c.watcher.active().length, 0);
+  c.updateConfig((cfg) => { cfg.projectsRoot = b.root; });
+  await c.store.queryState();
+  assert.strictEqual(c.watcher.active().length, 1);
+  const seen = [];
+  c.events.subscribe((e) => seen.push(e.type));
+  notes(p, 'again');
+  assert.ok(await until(() => seen.includes('notes')));
+});
+
 test('后台检查发现文件和项目变化', async (b) => {
   const p = b.project(P1, [F]);
   const c = b.core();

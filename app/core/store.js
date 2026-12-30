@@ -57,6 +57,7 @@ function createStore(ctx) {
       const had = !!mem.rootKey;
       resetMem(root);
       if (had && ctx.onRootChanged) ctx.onRootChanged(mem.root);
+      else if (mem.rootKey && ctx.onRootSet) ctx.onRootSet(mem.root);
     }
     mem.root = root || '';
   }
@@ -178,6 +179,7 @@ function createStore(ctx) {
       await Promise.all([lane(), lane()]);
       if (gen !== mem.gen) return false;
       mem.ready = true;
+      if (!wasReady && mem.live && ctx.watcher) ctx.watcher.prime(list.map((p) => p.path));
       mem.lastFullMs = Date.now() - t0;
       mem.fullAt = Date.now();
       mem.scans++;
@@ -1022,6 +1024,7 @@ function createStore(ctx) {
     store: {
       start() { mem.live = true; return ensureReady(); },
       ready: () => mem.ready,
+      syncRoot: () => syncRoot(loadConfig().projectsRoot || ''),
       ensureReady, scanAll, backgroundScan, queryState, queryDetail, refreshProject, projectData,
       onLocalWrite, onLocalFilesChange, onExternalChange, queryAllEngineering, invalidateAllEngineering,
       projects: storedProjects,

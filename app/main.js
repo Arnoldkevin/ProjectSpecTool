@@ -152,19 +152,9 @@ core.events.subscribeBatch((batch) => {
 let rendererWatchedNoteProjects = [];
 let quicknoteWatchedProject = '';
 function applyWatchedNoteProjects() {
-  const want = new Map();
   const list = rendererWatchedNoteProjects.slice(0, 6);
   if (quicknoteWatchedProject) list.push(quicknoteWatchedProject);
-  for (const p of list.slice(0, 8)) {
-    const chk = assertProjectPath(p);
-    if (!chk.ok) continue;
-    const key = path.resolve(chk.project).toLowerCase();
-    if (!want.has(key)) want.set(key, chk.project);
-  }
-  const before = new Set(core.watcher.active());
-  const now = core.watcher.setWatched(Array.from(want.values()));
-  for (const p of now) if (!before.has(p)) notesGuard.observe(p);
-  return now;
+  return core.watchProjects(list.slice(0, 8));
 }
 
 function setWatchedNoteProjects(paths) {
@@ -184,7 +174,7 @@ function ensureQuicknoteWatchProject(projectPath) {
 function closeAllNotesWatchers() {
   quicknoteWatchedProject = '';
   rendererWatchedNoteProjects = [];
-  core.watcher.setWatched([]);
+  core.watchProjects([]);
 }
 
 /* ------------------------------------------------------------------ */

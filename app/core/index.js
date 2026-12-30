@@ -98,7 +98,32 @@ function createCore(options) {
       events.emit(type, p, 'external');
     }
   }, o.watch || {}));
-  ctx.onRootChanged = () => { ctx.watcher.reset(); ctx.store.invalidateAllEngineering(); };
+  /* 记住调用方要求监听的项目。根目录暂时失效（如配置损坏）再恢复时，调用方不会重复登记，由这里重新挂上。 */
+  let wantedWatches = [];
+  function applyWatches() {
+    const want = new Map();
+    for (const p of wantedWatches) {
+      const chk = ctx.assertProjectPath(p);
+      if (chk.ok) want.set(chk.project.toLowerCase(), chk.project);
+    }
+    const before = new Set(ctx.watcher.active());
+    const now = ctx.watcher.setWatched(Array.from(want.values()));
+    for (const p of now) if (!before.has(p)) notesGuard.observe(p);
+    return now;
+  }
+  ctx.watchProjects = (paths) => {
+    ctx.store.syncRoot();
+    wantedWatches = paths.slice();
+    return applyWatches();
+  };
+  ctx.onRootSet = () => {
+    try { if (wantedWatches.length) applyWatches(); } catch (e) { logger.warn('watch', '恢复监听列表失败', e); }
+  };
+  ctx.onRootChanged = () => {
+    ctx.watcher.reset();
+    ctx.store.invalidateAllEngineering();
+    ctx.onRootSet();
+  };
   events.subscribe((ev) => {
     if (ev.type === 'notes') ctx.store.invalidateAllEngineering();
     if ((ev.type === 'notes' || ev.type === 'ledger' || ev.type === 'files') && ev.origin !== 'desktop') ctx.scheduleRecentOutputsInvalidate();
