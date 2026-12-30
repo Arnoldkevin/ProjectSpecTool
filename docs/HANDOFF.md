@@ -8,10 +8,10 @@
 
 ## 最后更新
 
-- 日期：2026-12-30（北京时间）
+- 日期：2026-12-31（北京时间）
 - 更新位置：家里电脑
 - 更新角色：本地 AI 助手（开发）
-- 本次记录：改造第一阶段（保护数据）已发布 `v3.0.0-rc.47`（`refactor/p1-data-safety`，tag → `c66415a`）。国内静态源已同步，**未合并 `main`**。第二阶段（真机验证）已完成并经主人确认，分支 `refactor/p2-poc` @ `d719d04`。最新进度以该分支上的 `docs/REFACTOR_PLAN.md` 第 11 章为准。详见下方「家里电脑新增进度（2026-12-30 晚…）」。
+- 本次记录：改造第一阶段（保护数据）已发布 `v3.0.0-rc.47`（`refactor/p1-data-safety`，tag → `c66415a`）。国内静态源已同步，**未合并 `main`**。第二阶段（真机验证）已完成并经主人确认。第三阶段（整理桌面端核心）开发完成，分支 `refactor/p3-core` @ `b992d55`，未合并、未发版。最新进度以该分支上的 `docs/REFACTOR_PLAN.md` 第 11 章为准。详见下方「家里电脑新增进度（2026-12-31…）」。
 - 上一条记录（2026-12-25，公司电脑，ProjectSpecTool负责人）：RC46 已发布 `v3.0.0-rc.46` 测试版并合并 `main`（版本号提交 `e146070c47d567f89a09287abe4b3d3dcc465e3b`，分支 `Arnoldkevin/rc46-release`，tag `v3.0.0-rc.46` → `e146070`，GitHub Release Latest 非 draft / 非 prerelease，三资产一致；合并提交 `590d29cba1c4fa9e53e4007a356da16f8034768d`）；内容：① 悬浮球拆分为「可拖动球窗口 + 独立面板窗口」（修复点击角落闪 / 左上残影；打开 / 关闭 / 切页签不再移动球；高 DPI 不重复落位；窄屏垂直 / 回退布局与短高度紧凑显示；球窗口透明留边动态点击穿透；拖动 / 触摸取消防御 / 休眠解锁 / 多屏夹取；托盘回归适配）② AE 看门狗模态 / 加载门控 + 诊断（加载 / 切换不再 `-r` 撞 modal-wait 弹脚本错误框；任意 `#32770` 含隐藏 / 主窗 hidden / disabled / `GetLastActivePopup` / 前景非主窗 / hung / responding=false / schema2 未知字段 → `[skip] modal-gate` 不 spawn 不耗预算；弹窗存在不重试不点；消失后 fresh + 标题稳定 ≥12s 恢复（约 28s 内）；诊断日志增强（脱敏）与 launcher 摘要上限 1600；TTL 180s 跨模块方案暂缓、CEP 宿主定时器对 ScriptUI 面板不适用）；国内静态源 latest.yml 已为 `3.0.0-rc.46`，公网校验一致；回归 AE 自愈单测 305/305、AE quicknote stub 84/84、AE stub 63/63、thumbnail 25/25、recent-outputs 7/7、tray 131/131、naming 12/12、ledger 20/20、plugin-e2e 65/65、quicknote 852/852、tray 回归 230/230、rc23 967/967、`node --check` 与 JSX ES3 扫描通过（本机无 Python，Python 测试未跑）；公司电脑当前 RC45 待装 RC46、家里电脑已装 RC45 待升 RC46；RC46 是否定为正式版待主人真机验收后决定；HANDOFF 已同步 GitHub
 - 晚补充（2026-12-24 家里电脑，只读调查，未改代码）：主人安装 RC45 后反馈三项真机问题，已只读查清并记录于下方「家里电脑新增进度（2026-12-24 晚…）」小节：① 悬浮球点击角落闪 / 左上角残影（单窗口 hold 旧局部坐标；修复方向：可拖动球窗口 + 独立面板窗口）；② 项目详情产出/工程范围（本机代码与数据未复现跨项目，待公司电脑截图核对）；③ AE 打开/切换工程约 5 分钟未识别 + 模态脚本报错（AE 加载/切换时面板 ExtendScript 定时任务停摆，180s TTL 过期；看门狗 `-r` 撞上 modal-wait 弹错框，用户点掉后第 2 次尝试恢复；修复方向：门控/fresh probe/诊断 + 评估 CEP 主机定时器）。主人选择 C：今晚先不动，明天再修
 
@@ -87,6 +87,15 @@
 - 更新源（2026-12-21，主人选 C：国内静态源做日常更新 + GitHub Release 保留备份 / 公开下载）：**国内静态源已上线** `https://www.notionreminder.fun/projectspectool-updates/`（阿里云 ECS，Ubuntu 22.04；更新文件目录 `/var/www/projectspectool-updates/`，在现有站点 443 server 块加 `location ^~ /projectspectool-updates/`，复用现有 Let's Encrypt 证书，有效期至 2027-03-05）。**RC43 已上传三件套**（`latest.yml` 为 `3.0.0-rc.43` / `ProjectSpecTool_v3.0_RC43_Setup.exe` / 同名 `.blockmap`；RC42 / RC41 / RC40 / RC39 / RC38 / RC37 / RC36 三件套保留在目录中）。2026-12-23 家里 Mac 经既有阿里云 SSH/SCP 配置上传并核验（未改 nginx / 证书 / 其它目录）：服务器端三文件 sha256 / 大小 / 权限 644 与本地一致；公网 `latest.yml` 字段一致（version `3.0.0-rc.43`、size 84,789,442、sha512 与本地一致）；exe HEAD 200 84,789,442 + `Accept-Ranges: bytes` + Range 0-99 返回 206；blockmap HEAD 200 89,068；exe 整包公网下载（约 208 秒）sha256 与本地一致 `8c82fb14ff4b5159cf6c2b13defda18e59329423a01aade8d424f33fdaba9094`。2026-12-24 公司电脑已上传 RC44 三件套并公网校验一致（`latest.yml` 已为 `3.0.0-rc.44`；服务器端三文件 sha256 / 大小 / 权限 644 与本地一致；exe HEAD 200 84,847,009 + `Accept-Ranges: bytes` + Range 0-99 206、blockmap HEAD 200 89,099、整包公网下载 SHA256 一致；RC43 / RC42 / RC41 / RC40 / RC39 / RC38 / RC37 / RC36 文件保留；根分区 84%、剩 6.0G）。2026-12-24 公司电脑已上传 RC45 三件套并公网校验一致（`latest.yml` 已为 `3.0.0-rc.45`；服务器端三文件 sha256 / 大小 / 权限 644 与本地一致；exe HEAD 200 84,874,348 + `Accept-Ranges: bytes` + Range 首 / 尾 1KB 一致、blockmap HEAD 200 89,004、整包公网下载约 205 秒 SHA256 与 SHA512 一致；RC44 / RC43 / RC42 / RC41 / RC40 / RC39 / RC38 / RC37 / RC36 文件保留；根分区 85%、剩 5.9G）。2026-12-25 公司电脑已上传 RC46 三件套并公网校验一致（`latest.yml` 已为 `3.0.0-rc.46`；服务器端三文件 sha256 / 大小与本地一致；exe HEAD 200 84,945,522 + `Accept-Ranges: bytes` + Range 首 / 尾 1KB 一致、blockmap HEAD 200 89,033、整包公网下载约 205 秒 SHA256 与 SHA512 一致；RC45 / RC44 / RC43 / RC42 / RC41 / RC40 / RC39 / RC38 / RC37 / RC36 文件保留；根分区 85%、剩 5.7G）。**公司电脑公钥已加入服务器 root 的 `authorized_keys`**，公司电脑可直接 `ssh`/`scp` 上传到 `/var/www/projectspectool-updates/`（不需要经过家里；2026-12-30 经主人同意，家里 Windows 电脑也配置了专用密钥，可直接上传；服务器未装 Tailscale，暂不需要）。**桌面端自 RC37 起 `app/updater.js` 默认走国内源**（`updateSource: domestic`，设置 → 关于可切 GitHub / 自定义地址），发版流程已加「上传三件套到国内静态源」一步（先传 exe + blockmap，再传 latest.yml 覆盖）。服务器登录方式只记在负责人本机记忆 / 家里 Mac `~/.ssh/config`（公开仓库不写 IP、密钥路径）。注意：服务器根分区已用 83%（剩 6.4G；2026-12-23 核实）；`certbot renew --dry-run` 因等 Let's Encrypt 接口超时被中止（证书有效至 2027-03-05，webroot 续期配置未动）；`auto-a1-2c12g`（Tailscale 节点）实为 Oracle Cloud、另有公网地址的 443 返回 github.com 证书（像代理），均不是阿里云服务器。
 - 仓库策略：旧 v2.1 遗留文件（`ProjectSpecTool.ps1`、`core/`、旧 bat/exe、`build/` 等）按主人决定原样保留，不要顺手删除。
 - 已发布测试版（2026-12-23 起全部已合并 `main`）：RC46 在分支 `Arnoldkevin/rc46-release`（基于 `main` `0198c61`，tip `e146070c47d567f89a09287abe4b3d3dcc465e3b`，已推送并发布 `v3.0.0-rc.46`），**已合并 `main`**（合并提交 `590d29cba1c4fa9e53e4007a356da16f8034768d`），`main` 代码为 `3.0.0-rc.46`；RC45 在分支 `Arnoldkevin/rc45-release`（基于 `main` `555a098`，tip `f5e1624cfbf78e41267415c05ef316251d3c5850`，已推送并发布 `v3.0.0-rc.45`），**已合并 `main`**（合并提交 `33c350b304463043a93548c439e30180cf630951`），`main` 代码为 `3.0.0-rc.45`；RC44 在分支 `Arnoldkevin/rc44-release`（基于 `main` `f88a151`，tip `ccbacc0ade96e1d5fca340754231e542a7343acb`，已推送并发布 `v3.0.0-rc.44`），**已合并 `main`**（合并提交 `29910d8fba9c5eaaa4de34385a992b644aedde18`），`main` 代码为 `3.0.0-rc.44`；RC43 在分支 `Arnoldkevin/rc43-ae-switch`（基于 `fix/rc43-ae-docswitch` `e41b946`，tip `333b6ed`，已推送并发布 `v3.0.0-rc.43`），**已合并 `main`**（合并提交 `baef6dac6975ad95d23da9dd4d511bb7351a4a9b`），`main` 代码为 `3.0.0-rc.43`；详见上方「家里电脑新增进度（2026-12-23，RC43…」。此前测试版 RC42（`Arnoldkevin/rc42-ae-switch`，`838f1d8`）、RC41（`Arnoldkevin/rc41-ae-switch`，`b36aa8d`）、RC40（`Arnoldkevin/rc39-feedback`，`7f205b0`）、RC39（`Arnoldkevin/rc39-investigate`，`ce2425e`）均已于 2026-12-23 随 RC43 一起合并 `main`；下方各公司电脑历史小节保留原记录，标题已补合并说明。
+
+## 家里电脑新增进度（2026-12-31，改造第三阶段：整理桌面端核心；开发完成，未合并 `main`）
+
+- 分支 / 提交：`refactor/p3-core` @ `b992d55`，从 `refactor/p2-poc` 拉出，未合并 `main`、未发版，版本号仍为 `3.0.0-rc.47`。
+- 做了什么：升级到 Electron 45.8.3；业务逻辑拆到 `app/core/`；统一内存状态、后台扫描和变更事件；统一项目识别并处理重复编号；提高台账读取上限；改名时同步备注和台账关联；修复界面数据过期并持久化草稿；把 AE 命名逻辑移植为核心服务；新增 `npm run test:unit`，经主人同意删除 22 个失效的旧测试脚本。插件代码未改。
+- 接手注意：在 `app/` 重新执行 `npm ci`（需要 Node 22.12 以上）。新版 Electron 的二进制在首次运行时下载，也可执行 `npx install-electron`。
+- 验证：17 组单元测试 764/764；core-e2e 60/60、data-safety-e2e 23/23、rc23 967/967、quicknote 853/853、tray 230/230、quicklocate 230/230、plugin-e2e 65/65、cards-group 138/138、update-e2e 58/58、update-source-e2e 338/338。200 项目模拟库后台扫描期间主进程延迟 P95 17ms。NSIS 安装包构建成功，打包后的程序可在隔离目录启动。清理旧脚本后复跑单测、rc23、update-e2e 通过。
+- 未验证 / 未完成：NSIS 真实覆盖安装；真实 AE 环境下的联动；4 万工程时界面读取完整状态约 3.5 秒，尚未优化。
+- 下一步：等主人确认第三阶段结果，以及是否开始第四阶段（AE 插件接入核心）。
 
 ## 家里电脑新增进度（2026-12-30 晚，改造第二阶段：真机验证；已完成）
 
@@ -542,6 +551,7 @@
 
 | 日期 | 电脑 | 版本/提交 | 摘要 | 验证 |
 | --- | --- | --- | --- | --- |
+| 2026-12-31 | 家里电脑 | `refactor/p3-core` @ `b992d55` | 完成改造第三阶段（整理桌面端核心），未合并、未发版 | 单测 764/764；10 组 Electron 回归全部通过 |
 | 2026-12-30 | 家里电脑 | `refactor/p2-poc` @ `d719d04` | 完成改造第二阶段真机验证，确定识别、通信和后台启动方案 | AE 2025 真机实验；单元测试 702/702 |
 | 2026-12-30 | 家里电脑 | `refactor/p1-data-safety` @ `43335e3` | 修正 quicknote 环境性误报；第二阶段获准开工 | quicknote 852/852 |
 | 2026-12-30 | 家里电脑 | `v3.0.0-rc.47`（`c66415a`） | RC47 已上传国内静态源；家里 Windows 电脑配置专用上传密钥 | 服务器端三文件 SHA256 一致，公网抽查通过 |
