@@ -965,4 +965,4 @@ node scripts/run-naming-unit.js
 - 改动文件：`app/package.json`、`app/package-lock.json`、`app/design/design.md`、`app/regression-rc23.js`。
 - 验证（命令 + 通过数）：升级版本号后 rc23 967/967、update-e2e 58/58、data-safety-e2e 24/24。安装包内 169 个程序文件和 7 个插件相关文件与源码一致。发版前重跑完整 quicknote 仍为 830/842，失败项与基线复现的 11 项相同。
 - 未验证：同上一节。
-- 停在哪里 / 下一步：国内静态源尚未上传 RC47，需由公司电脑或家里 Mac 上传；分支未合并 `main`。等主人确认是否开始第二阶段。
+- 停在哪里 / 下一步：RC47 已上传国内静态源；分支未合并 `main`。等主人确认是否开始第二阶段。
