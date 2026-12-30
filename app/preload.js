@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('api', {
   getFocusProject: () => ipcRenderer.invoke('app:getFocusProject'),
   showInFolder: (filePath) => ipcRenderer.invoke('app:showInFolder', filePath),
   revealConfig: () => ipcRenderer.invoke('app:revealConfig'),
+  restoreConfigBackup: (backupId) => ipcRenderer.invoke('app:restoreConfigBackup', backupId),
   chooseProjectsRoot: () => ipcRenderer.invoke('app:chooseProjectsRoot'),
   completeOnboarding: (payload) => ipcRenderer.invoke('app:completeOnboarding', payload),
   getDemoInfo: () => ipcRenderer.invoke('app:getDemoInfo'),

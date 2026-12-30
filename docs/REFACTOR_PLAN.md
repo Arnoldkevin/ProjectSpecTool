@@ -871,7 +871,7 @@ node scripts/run-naming-unit.js
 
 - 当前阶段：第一阶段
 - 当前分支：`refactor/p1-data-safety`（主人已同意本阶段在本地按任务提交）
-- 下一步：T1.3
+- 下一步：T1.4
 - 阻塞：无
 
 ### 11.2 任务状态
@@ -883,7 +883,7 @@ node scripts/run-naming-unit.js
 | T1.0 准备与基线 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | 8 组单测全部通过：naming 12、ledger 20、recent 7、tray 131、thumb 25、revive 305、ae-stub 63、ae-quicknote 84 |
 | T1.1 统一日志 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | app/core/logger.js；run-json-store-unit 5/5 |
 | T1.2 AE 安全 JSON 解析 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | run-ae-safety-unit 6/6；两套 AE 模拟测试通过 |
-| T1.3 桌面端安全存储 | 未开始 | | | |
+| T1.3 桌面端安全存储 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | app/core/json-store.js、main.js、preload.js、renderer；run-json-store-unit 15/15，run-data-safety-e2e 15/15，rc23 967/967 |
 | T1.4 AE 端安全读写 | 未开始 | | | |
 | T1.5 外部异常修改保护 | 未开始 | | | |
 | T1.6 示例目录迁移 | 未开始 | | | |
@@ -925,6 +925,7 @@ node scripts/run-naming-unit.js
 | 2026-12-30 | D1、D3、D10、D11 | 见第 1.2 节 | 整体方案的技术路线，讨论中主人未提出异议 | 随开工确认 |
 | 2026-12-30 | 第一阶段 | 开工，允许在本地开发分支按任务提交 | 主人选择 | 是 |
 | 2026-12-30 | Q1 | 工程文件覆盖前二次确认并自动备份；渲染输出覆盖前二次确认 | 主人选择 | 是 |
+| 2026-12-30 | T1.3 | `saveConfigObject` 记录读取时的快照，保存时在锁内只合并改动过的键，以此替代逐个改写调用点 | 效果等同 `updateConfig`，改动面更小 | 否（实现细节） |
 
 ### 11.4 交接日志模板
 

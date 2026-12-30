@@ -4368,7 +4368,54 @@ function render(){
   renderClockMs = Date.now();
   try { renderInner(); } finally { renderClockMs = 0; }
   syncRecentOutputsWatch();
+  renderDataAlerts();
 }
+
+/* 数据安全提示条：配置损坏等。独立于页面重绘，设置页也可见。 */
+var dataAlertsSig = '';
+function dataAlertRow(kind, text, actions){
+  return '<div class="data-alert" data-alert="' + kind + '"><span class="data-alert-text">' + esc(text) + '</span>' +
+    '<span class="data-alert-actions">' + actions.map(function(a){
+      return '<button class="btn sm' + (a.primary ? ' primary' : '') + '" type="button" data-alert-act="' + a.act + '" data-alert-id="' + esc(a.id || '') + '">' + esc(a.label) + '</button>';
+    }).join('') + '</span></div>';
+}
+function renderDataAlerts(){
+  var box = document.getElementById('data-alerts');
+  if (!box || !S.state) return;
+  var ce = S.state.configError || null;
+  var sig = JSON.stringify([ce]);
+  if (sig === dataAlertsSig) return;
+  dataAlertsSig = sig;
+  var html = '';
+  if (ce) {
+    var acts = [];
+    if (ce.backupId) acts.push({ act: 'restore-config', id: ce.backupId, label: '从最近备份恢复', primary: true });
+    acts.push({ act: 'reveal-config', label: '打开所在文件夹' });
+    html += dataAlertRow('config', ce.message + (ce.backupId ? '（最近备份：' + new Date(ce.backupAt).toLocaleString('zh-CN', { hour12: false }) + '）' : '（没有可用备份）'), acts);
+  }
+  box.innerHTML = html;
+  box.hidden = !html;
+}
+document.getElementById('data-alerts').addEventListener('click', async function(e){
+  var btn = e.target.closest('[data-alert-act]');
+  if (!btn || btn.disabled) return;
+  var act = btn.dataset.alertAct;
+  var id = btn.dataset.alertId;
+  if (act === 'reveal-config') { await window.api.revealConfig(); return; }
+  btn.disabled = true;
+  try {
+    if (act === 'restore-config') {
+      var r = await window.api.restoreConfigBackup(id);
+      if (r && r.ok) { toast('已从备份恢复配置'); await loadState(); }
+      else { toast((r && r.error) || '恢复失败', true); await refreshStateSilent(); }
+    }
+  } catch (err) {
+    toast(String(err && err.message || err), true);
+  } finally {
+    btn.disabled = false;
+    renderDataAlerts();
+  }
+});
 function renderInner(){
   var appEl = document.getElementById('app');
   if (appEl) appEl.classList.toggle('is-onboarding', !!S.obOpen);
@@ -4706,6 +4753,7 @@ function onDetailStructureUpdate(payload){
 function notesSignatureFrom(state, detail){
   if (!state) return '';
   var parts = [];
+  if (state.configError) parts.push('cfgerr:' + state.configError.status);
   (state.projects || []).forEach(function(p){
     parts.push([p.id, p.count || 0, p.mainCount || 0, p.keyCount || 0].join(':'));
   });

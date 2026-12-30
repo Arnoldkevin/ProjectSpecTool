@@ -113,23 +113,35 @@ function userConfigPath() {
   return path.join(app.getPath('userData'), 'config.json');
 }
 
+const jsonStoreModule = require('./core/json-store');
+const jsonStore = jsonStoreModule.createJsonStore({
+  backupRoot: path.join(app.getPath('userData'), 'backups'),
+  logger
+});
+const CONFIG_STORE_OPTS = {
+  category: 'config',
+  label: 'config.json',
+  validate: jsonStoreModule.isPlainObject,
+  minBackupIntervalMs: 10 * 60 * 1000,
+  forceBackupIf: (a, b) => String(a.projectsRoot || '') !== String(b.projectsRoot || '')
+};
+const NOTES_STORE_OPTS = {
+  category: 'notes',
+  label: '.project_notes.json',
+  validate: jsonStoreModule.hasItemsArray,
+  preserveBom: true,
+  defaults: () => ({ version: 1, items: [] })
+};
+const PENDING_STORE_OPTS = {
+  category: 'pending',
+  label: 'pending_unsaved_notes.json',
+  validate: jsonStoreModule.hasItemsArray,
+  defaults: () => ({ version: 1, items: [] })
+};
+
 // 原子写入：同目录临时文件 + rename，避免写一半损坏原文件。
 function writeFileAtomic(filePath, data) {
-  const dir = path.dirname(filePath);
-  const tmp = path.join(dir, '.' + path.basename(filePath) + '.tmp-' + process.pid + '-' + Date.now());
-  let fd = null;
-  try {
-    fd = fs.openSync(tmp, 'w');
-    fs.writeFileSync(fd, data);
-    fs.fsyncSync(fd);
-    fs.closeSync(fd);
-    fd = null;
-    fs.renameSync(tmp, filePath);
-  } catch (e) {
-    if (fd != null) { try { fs.closeSync(fd); } catch (_) {} }
-    try { fs.unlinkSync(tmp); } catch (_) {}
-    throw e;
-  }
+  jsonStore.writeFileAtomic(filePath, data);
 }
 
 function writeJsonAtomic(filePath, obj) {
@@ -172,6 +184,7 @@ function ensureConfigSeeded() {
     fs.mkdirSync(path.dirname(cfgPath), { recursive: true });
   } catch (e) {}
 
+  if (!fs.existsSync(cfgPath) && fs.existsSync(cfgPath + '.bak-swap')) jsonStore.readJson(cfgPath);
   if (fs.existsSync(cfgPath)) return { seeded: false, from: 'userData' };
 
   // 旧位置迁移（开发目录里通常有 config.json）
@@ -204,20 +217,64 @@ function ensureConfigSeeded() {
   return { seeded: true, from: forcedRoot ? 'test-root' : 'example' };
 }
 
+// 记录每个读出的配置对象的原始快照，保存时只把改动过的键合并回磁盘上的最新配置。
+const configSnapshots = new WeakMap();
+let configProblem = null;
+
 function readConfigObject() {
   ensureConfigSeeded();
-  const cfg = readJsonSafe(userConfigPath());
-  return (cfg && typeof cfg === 'object' && !Array.isArray(cfg)) ? cfg : {};
+  const r = jsonStore.readJson(userConfigPath(), CONFIG_STORE_OPTS);
+  if (r.status === 'corrupt' || r.status === 'unreadable') {
+    if (!configProblem || configProblem.hash !== r.hash || configProblem.status !== r.status) {
+      jsonStore.refusal(userConfigPath(), r, CONFIG_STORE_OPTS);
+    }
+    configProblem = { status: r.status, hash: r.hash };
+    const empty = {};
+    configSnapshots.set(empty, null);
+    return empty;
+  }
+  configProblem = null;
+  const cfg = r.status === 'ok' ? r.data : {};
+  configSnapshots.set(cfg, JSON.stringify(cfg));
+  return cfg;
+}
+
+function configError(res) {
+  const msg = res.code === 'DATA_CORRUPT' ? '配置文件已损坏，已暂停保存设置' : (res.error || '保存配置失败');
+  return Object.assign(new Error(msg), { code: res.code });
+}
+
+/* 在锁内重读并修改配置；失败抛出带 code 的错误。 */
+function updateConfig(mutator) {
+  ensureConfigSeeded();
+  const res = jsonStore.updateJson(userConfigPath(), (cfg) => { mutator(cfg); }, CONFIG_STORE_OPTS);
+  if (!res.ok) throw configError(res);
+  configSnapshots.set(res.data, JSON.stringify(res.data));
+  return res.data;
 }
 
 function saveConfigObject(cfg) {
-  ensureConfigSeeded();
-  try {
-    writeJsonAtomic(userConfigPath(), cfg);
-  } catch (e) {
-    logger.error('config', '写入配置失败', e);
-    throw e;
-  }
+  const snap = configSnapshots.get(cfg);
+  if (snap === null) throw configError({ code: 'DATA_CORRUPT' });
+  const base = snap ? JSON.parse(snap) : null;
+  updateConfig((disk) => {
+    for (const k of Object.keys(cfg)) {
+      if (!base || JSON.stringify(base[k]) !== JSON.stringify(cfg[k])) disk[k] = cfg[k];
+    }
+    if (base) for (const k of Object.keys(base)) if (!(k in cfg)) delete disk[k];
+  });
+  configSnapshots.set(cfg, JSON.stringify(cfg));
+}
+
+function configErrorInfo() {
+  if (!configProblem) return null;
+  const latest = jsonStore.listBackups(userConfigPath(), 'config')[0] || null;
+  return {
+    status: configProblem.status,
+    message: configProblem.status === 'corrupt' ? '配置文件已损坏，已暂停保存设置' : '暂时无法读取配置文件，已暂停保存设置',
+    backupId: latest ? latest.id : '',
+    backupAt: latest ? latest.at : 0
+  };
 }
 
 function loadConfig() {
@@ -230,7 +287,8 @@ function loadConfig() {
   // 新手引导只看 onboardingCompleted 标记：
   // 已有 projectsRoot 的老用户（RC1–RC4 升级上来）第一次也应看到引导，
   // 根目录预填当前值，确认/更换/加载示例均可，不覆盖原设置。
-  const onboardingCompleted = cfg.onboardingCompleted === true;
+  // 配置损坏时不进入新手引导，避免引导流程尝试覆盖配置。
+  const onboardingCompleted = cfg.onboardingCompleted === true || !!configProblem;
   // RC37 更新源：默认国内静态源；旧配置无字段或非法值回落 domestic，不自动回退 GitHub。
   const updateSettings = updater.normalizeUpdateSettings({ source: cfg.updateSource, customUrl: cfg.updateCustomUrl });
 
@@ -940,35 +998,24 @@ function closeAllNotesWatchers() {
 
 function readNotesForWrite(projectPath) {
   const p = notesFilePath(projectPath);
-  if (!fs.existsSync(p)) {
-    return { ok: true, obj: { version: 1, items: [] }, exists: false, hadBom: false };
-  }
-  let raw;
-  try {
-    raw = fs.readFileSync(p, 'utf8');
-  } catch (e) {
-    logger.error('notes', '读取备注文件失败', e);
-    return { ok: false, error: '无法读取 .project_notes.json：' + (e && e.message || e) };
-  }
-  const hadBom = raw.charCodeAt(0) === 0xfeff;
-  const text = hadBom ? raw.slice(1) : raw;
-  let obj;
-  try {
-    obj = JSON.parse(text);
-  } catch (e) {
-    try {
-      obj = JSON.parse(text.replace(/\\([^"\\/bfnrtu])/g, '\\\\$1'));
-    } catch (e2) {
-      logger.error('notes', '备注文件不是合法 JSON', { detail: p });
-      return { ok: false, error: '.project_notes.json 不是合法 JSON，为避免丢数据已停止写入' };
-    }
-  }
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
-    logger.error('notes', '备注文件格式异常', { detail: p });
-    return { ok: false, error: '.project_notes.json 内容格式异常，已停止写入' };
-  }
-  if (!Array.isArray(obj.items)) obj.items = [];
-  return { ok: true, obj, exists: true, hadBom };
+  const r = jsonStore.readJson(p, NOTES_STORE_OPTS);
+  if (r.status === 'missing') return { ok: true, obj: { version: 1, items: [] }, exists: false, hadBom: false };
+  if (r.status !== 'ok') return jsonStore.refusal(p, r, NOTES_STORE_OPTS);
+  if (!Array.isArray(r.data.items)) r.data.items = [];
+  return { ok: true, obj: r.data, exists: true, hadBom: r.hadBom };
+}
+
+/* 在锁内重读备注并修改。fn(obj, exists) 返回 {ok:false,...} 时放弃写入；返回 {skip:true} 时不写盘。 */
+function updateNotes(projectPath, fn) {
+  const res = jsonStore.updateJson(notesFilePath(projectPath), (obj, info) => {
+    if (!Array.isArray(obj.items)) obj.items = [];
+    const out = fn(obj, info.exists) || { ok: true };
+    if (!out.ok || out.skip) return { abort: out };
+    return { result: out };
+  }, NOTES_STORE_OPTS);
+  if (!res.result) return res;
+  noteLocalWrite(projectPath);
+  return res.result;
 }
 
 function sameRelPath(a, b) {
@@ -1008,9 +1055,10 @@ function queueNotesWrite(fn) {
  * 可选 baseNote / baseStar（桌面端保存时带上打开编辑器时看到的内容）：
  * 若磁盘上该字段已被插件/其他软件改过，则拒绝覆盖并返回 conflict + 最新内容。 */
 function mutateNotes(projectPath, relPath, kindHint, patch) {
-  const loaded = readNotesForWrite(projectPath);
-  if (!loaded.ok) return loaded;
-  const obj = loaded.obj;
+  return updateNotes(projectPath, (obj, exists) => mutateNotesIn(obj, exists, relPath, kindHint, patch));
+}
+
+function mutateNotesIn(obj, exists, relPath, kindHint, patch) {
   let item = null;
   for (const it of obj.items) {
     if (it && sameRelPath(it.relPath, relPath)) { item = it; break; }
@@ -1071,14 +1119,7 @@ function mutateNotes(projectPath, relPath, kindHint, patch) {
   if (patch.kind != null) item.kind = String(patch.kind);
   backfillNoteUpdatedAt(item);
   item.updatedAt = formatNow();
-  try {
-    writeJsonAtomicPreserveBom(notesFilePath(projectPath), obj, loaded.hadBom);
-    noteLocalWrite(projectPath);
-  } catch (e) {
-    logger.error('notes', '写入备注文件失败', e);
-    return { ok: false, error: '写入 .project_notes.json 失败：' + (e && e.message || e) };
-  }
-  return { ok: true, item, created: !loaded.exists };
+  return { ok: true, item, created: !exists };
 }
 
 // 工程备忘.txt 写入失败的简述（面板 toast 用），完整错误由调用方记录日志。
@@ -1128,22 +1169,26 @@ function pendingNoteStoreKey(host, docId, projectPath, title) {
 function readPendingUnsavedStore() {
   const p = pendingUnsavedNotesPath();
   if (!p) return { version: 1, items: [] };
-  const obj = readJsonSafe(p);
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { version: 1, items: [] };
-  if (!Array.isArray(obj.items)) obj.items = [];
-  return obj;
+  const r = jsonStore.readJson(p, PENDING_STORE_OPTS);
+  if (r.status !== 'ok') {
+    if (r.status === 'corrupt') jsonStore.keepCorrupt(p, 'pending');
+    return { version: 1, items: [] };
+  }
+  if (!Array.isArray(r.data.items)) r.data.items = [];
+  return r.data;
 }
 
-function writePendingUnsavedStore(store) {
+/* 在锁内重读暂存备注并修改；fn 返回 {ok:false} 时放弃写入。 */
+function updatePendingUnsavedStore(fn) {
   const p = pendingUnsavedNotesPath();
   if (!p) return { ok: false, error: '无法定位用户数据目录' };
-  try {
-    writeJsonAtomic(p, { version: 1, items: (store && Array.isArray(store.items)) ? store.items : [] });
-    return { ok: true };
-  } catch (e) {
-    logger.error('pending', '写入暂存备注失败', e);
-    return { ok: false, error: String((e && e.message) || e || '未知错误') };
-  }
+  const res = jsonStore.updateJson(p, (store) => {
+    store.version = 1;
+    if (!Array.isArray(store.items)) store.items = [];
+    const out = fn(store) || { ok: true };
+    return out.ok ? { result: out } : { abort: out };
+  }, PENDING_STORE_OPTS);
+  return res.result || res;
 }
 
 function findPendingNoteItem(store, host, docId, projectPath, title) {
@@ -1172,7 +1217,10 @@ function appendPendingUnsavedNote(payload) {
   const title = String(p.title || '').trim() || '无标题项目';
   const projectPath = String(p.projectPath || '').trim();
   const projectName = String(p.projectName || '').trim();
-  const store = readPendingUnsavedStore();
+  return updatePendingUnsavedStore((store) => appendPendingIn(store, p, host, docId, title, projectPath, projectName));
+}
+
+function appendPendingIn(store, p, host, docId, title, projectPath, projectName) {
   const key = pendingNoteStoreKey(host, docId, projectPath, title);
   let item = null;
   for (const it of store.items) {
@@ -1196,8 +1244,6 @@ function appendPendingUnsavedNote(payload) {
     item.noteUpdatedAt = now;
   }
   item.updatedAt = formatNow();
-  const w = writePendingUnsavedStore(store);
-  if (!w.ok) return w;
   return { ok: true, item: item };
 }
 
@@ -1254,8 +1300,9 @@ function migratePendingNotesForSavedStatus(effectiveStatus) {
       }
       anyNote = true;
     }
-    store.items = store.items.filter(it => !(it && quicknoteCore.normalizeHost(it.host) === host && String(it.docId || '').trim() === docId));
-    const w = writePendingUnsavedStore(store);
+    const w = updatePendingUnsavedStore((cur) => {
+      cur.items = cur.items.filter(it => !(it && quicknoteCore.normalizeHost(it.host) === host && String(it.docId || '').trim() === docId));
+    });
     if (!w.ok) {
       logger.error('pending', '清除待迁移备注记录失败', String(w.error || ''));
     }
@@ -1268,12 +1315,6 @@ function migratePendingNotesForSavedStatus(effectiveStatus) {
   } finally {
     pendingMigrationInProgress = false;
   }
-}
-
-// 保留原文件是否带 BOM
-function writeJsonAtomicPreserveBom(filePath, obj, hadBom) {
-  const text = JSON.stringify(obj, null, 2) + '\n';
-  writeFileAtomic(filePath, hadBom ? '\uFEFF' + text : text);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2372,6 +2413,7 @@ function buildState() {
     root: config.projectsRoot,
     configSource: config.source,
     configSeededFrom: config.seededFrom || '',
+    configError: configErrorInfo(),
     configPath: config.configPath,
     onboardingCompleted: !!config.onboardingCompleted,
     firstRunCompleted: !!config.onboardingCompleted,
@@ -3710,7 +3752,7 @@ const trayController = trayQuickOpen.createTrayController({
       const cfg = readConfigObject();
       cfg.trayHintShown = true;
       saveConfigObject(cfg);
-    } catch (e) {}
+    } catch (e) { logger.warn('config', '保存托盘提示状态失败', e); }
   },
   getWindow: () => mainWindow,
   createWindow: () => createWindow(),
@@ -3753,7 +3795,7 @@ function saveQuicknoteBallPos(pos) {
     const cfg = readConfigObject();
     cfg.quicknoteBallPos = { x: Math.round(Number(pos.x)), y: Math.round(Number(pos.y)) };
     saveConfigObject(cfg);
-  } catch (e) {}
+  } catch (e) { logger.warn('config', '保存悬浮球位置失败', e); }
 }
 
 function _qnFirstChar(name) {
@@ -6437,6 +6479,21 @@ function registerIpc() {
     return { ok: true, error: '' };
   });
 
+  ipcMain.handle('app:restoreConfigBackup', (_e, backupId) => {
+    try {
+      const info = (readConfigObject(), configErrorInfo());
+      if (!info) return { ok: false, error: '配置文件已恢复正常，无需从备份恢复' };
+      const res = jsonStore.restoreBackup(userConfigPath(), backupId || info.backupId, CONFIG_STORE_OPTS);
+      if (!res.ok) return res;
+      readConfigObject();
+      try { trayController.applySettings(); } catch (e) { logger.warn('config', '恢复后应用托盘设置失败', e); }
+      notifyQuicknoteRefresh(true);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
   ipcMain.handle('app:revealConfig', () => {
     try {
       ensureConfigSeeded();
@@ -6508,6 +6565,8 @@ function registerIpc() {
   // 一键加载示例项目：复制到 userData/demo-projects 并切换根目录
   ipcMain.handle('app:loadSampleProjects', (_e, payload) => {
     try {
+      readConfigObject();
+      if (configProblem) return { ok: false, error: configErrorInfo().message };
       const res = sampleProjects.loadSampleProjects({ overwrite: !!(payload && payload.overwrite) });
       if (!res.ok) return res;
       const cfg = readConfigObject();
@@ -7004,20 +7063,16 @@ function registerIpc() {
         const newRel = path.relative(project, newPath);
         let warn = '';
         try {
-          const loaded = readNotesForWrite(project);
-          if (loaded.ok) {
-            const item = loaded.obj.items.find(it => it && sameRelPath(it.relPath, relPath));
-            if (item) {
-              item.relPath = newRel.replace(/\//g, '\\');
-              item.kind = item.kind || kindForRelPath(newRel);
-              backfillNoteUpdatedAt(item);
-              item.updatedAt = formatNow();
-              writeJsonAtomicPreserveBom(notesFilePath(project), loaded.obj, loaded.hadBom);
-              noteLocalWrite(project);
-            }
-          } else {
-            warn = loaded.error;
-          }
+          const upd = updateNotes(project, (obj) => {
+            const item = obj.items.find(it => it && sameRelPath(it.relPath, relPath));
+            if (!item) return { ok: true, skip: true };
+            item.relPath = newRel.replace(/\//g, '\\');
+            item.kind = item.kind || kindForRelPath(newRel);
+            backfillNoteUpdatedAt(item);
+            item.updatedAt = formatNow();
+            return { ok: true };
+          });
+          if (!upd.ok) warn = upd.writeFailed ? '文件已改名，但同步备注路径失败：' + upd.error : upd.error;
         } catch (e) {
           logger.error('notes', '改名后同步备注路径失败', e);
           warn = '文件已改名，但同步备注路径失败：' + (e && e.message || e);

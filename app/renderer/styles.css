@@ -1746,3 +1746,11 @@ select.input{padding-right:6px}
   .rout-acts{flex-wrap:wrap}
   .recent-outputs-toolbar .search{flex:1 1 100%}
 }
+
+/* 数据安全提示条 */
+.data-alerts{flex:0 0 auto;display:flex;flex-direction:column}
+.data-alerts[hidden]{display:none}
+.data-alert{display:flex;align-items:center;gap:12px;padding:8px 20px;background:var(--mark-main-bg);color:var(--ink);border-bottom:1px solid var(--mark-main-line);font-size:13px}
+.data-alert[data-alert="config"]{background:var(--red-bg);border-bottom-color:var(--line-2)}
+.data-alert-text{flex:1;min-width:0}
+.data-alert-actions{display:flex;gap:8px;flex:0 0 auto}

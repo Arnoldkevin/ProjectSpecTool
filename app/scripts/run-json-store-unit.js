@@ -72,6 +72,128 @@ test('logger: 目录不可写时不抛错', () => {
   createLogger({}).error('s', 'm');
 });
 
+/* ---------------- json-store ---------------- */
+const { createJsonStore, hasItemsArray } = require('../core/json-store');
+function mkStore(extra) {
+  const d = freshDir();
+  const s = createJsonStore(Object.assign({ backupRoot: path.join(d, 'backups'), sleep: () => {} }, extra));
+  return { d, s, f: path.join(d, 'data.json') };
+}
+const errWith = (code) => Object.assign(new Error(code), { code });
+const OPT = { category: 'notes', validate: hasItemsArray, defaults: () => ({ version: 1, items: [] }) };
+
+test('store: 读取状态', () => {
+  const { s, f } = mkStore();
+  assert.strictEqual(s.readJson(f).status, 'missing');
+  fs.writeFileSync(f, '\uFEFF{"a":1}');
+  const r = s.readJson(f);
+  assert.deepStrictEqual([r.status, r.hadBom, r.data.a], ['ok', true, 1]);
+  fs.writeFileSync(f, '{"p":"D:\\Project"}');
+  assert.strictEqual(s.readJson(f).data.p, 'D:\\Project');
+  fs.writeFileSync(f, '');
+  assert.strictEqual(s.readJson(f).status, 'corrupt');
+});
+
+test('store: 拒绝覆盖损坏文件', () => {
+  const { s, f } = mkStore();
+  for (const bad of ['{"items":[{"a":', '', '[]', '{"items":{}}']) {
+    fs.writeFileSync(f, bad);
+    const r = s.updateJson(f, (o) => { o.items = []; }, OPT);
+    assert.strictEqual(r.code, 'DATA_CORRUPT');
+    assert.strictEqual(fs.readFileSync(f, 'utf8'), bad);
+  }
+  assert.strictEqual(fs.readdirSync(s.backupDir(f, 'notes')).filter((n) => n.endsWith('.corrupt')).length, 4);
+});
+
+test('store: 被占用的文件重试后拒绝写入', () => {
+  let calls = 0;
+  const { s, f } = mkStore({ readFile: () => { calls++; throw errWith('EBUSY'); } });
+  fs.writeFileSync(f, '{"items":[]}');
+  assert.strictEqual(s.updateJson(f, () => {}, OPT).code, 'UNREADABLE');
+  assert.strictEqual(calls, 4);
+  assert.strictEqual(fs.readFileSync(f, 'utf8'), '{"items":[]}');
+});
+
+test('store: 替换失败时原文件完好且无残留', () => {
+  let calls = 0;
+  const { d, s, f } = mkStore({ rename: (a, b) => { if (b.endsWith('data.json')) { calls++; throw errWith('EPERM'); } fs.renameSync(a, b); } });
+  fs.writeFileSync(f, '{"items":[1]}');
+  const r = s.updateJson(f, (o) => { o.items.push(2); }, OPT);
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(calls, 6);
+  assert.strictEqual(fs.readFileSync(f, 'utf8'), '{"items":[1]}');
+  assert.deepStrictEqual(fs.readdirSync(d).sort(), ['backups', 'data.json']);
+});
+
+test('store: 写入前被外部修改则重试合并', () => {
+  const { s, f } = mkStore({ beforeCommit: (file, i) => { if (i === 0) fs.writeFileSync(file, '{"items":["ext"]}'); } });
+  fs.writeFileSync(f, '{"items":[]}');
+  assert.ok(s.updateJson(f, (o) => { o.items.push('mine'); }, OPT).ok);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(f, 'utf8')).items, ['ext', 'mine']);
+  let n = 0;
+  const busy = mkStore({ beforeCommit: (file) => fs.writeFileSync(file, JSON.stringify({ items: [++n] })) });
+  assert.strictEqual(busy.s.updateJson(busy.f, () => {}, OPT).code, 'CONFLICT_BUSY');
+});
+
+test('store: 锁占用与残留锁', () => {
+  const { s, f } = mkStore({ lockWaitMs: 100 });
+  fs.mkdirSync(f + '.lock');
+  assert.strictEqual(s.updateJson(f, () => {}, OPT).code, 'LOCKED');
+  const old = new Date(Date.now() - 60000);
+  fs.utimesSync(f + '.lock', old, old);
+  assert.ok(s.updateJson(f, () => {}, OPT).ok);
+  assert.ok(!fs.existsSync(f + '.lock'));
+});
+
+test('store: 恢复 AE 中断的替换', () => {
+  const { s, f } = mkStore();
+  fs.writeFileSync(f + '.bak-swap', '{"items":[1]}');
+  assert.deepStrictEqual(s.readJson(f).data.items, [1]);
+});
+
+test('store: 两个进程并发追加不丢数据', () => {
+  const { d, f } = mkStore();
+  const worker = path.join(d, 'w.js');
+  fs.writeFileSync(worker, `const {createJsonStore}=require(${JSON.stringify(require.resolve('../core/json-store'))});
+const s=createJsonStore({lockWaitMs:20000});
+for(let i=0;i<100;i++){const r=s.updateJson(${JSON.stringify(f)},o=>{o.items.push(i)},{defaults:()=>({items:[]})});if(!r.ok)process.exit(2);}`);
+  const runner = `const cp=require('child_process');for(let i=0;i<2;i++)cp.spawn(process.execPath,[${JSON.stringify(worker)}],{stdio:'inherit'}).on('exit',c=>{if(c)process.exit(c);});`;
+  require('child_process').execFileSync(process.execPath, ['-e', runner]);
+  assert.strictEqual(JSON.parse(fs.readFileSync(f, 'utf8')).items.length, 200);
+});
+
+test('store: 备份去重、限频、轮转', () => {
+  let t = new Date(2026, 10, 1, 12).getTime();
+  const { s, f } = mkStore({ now: () => t });
+  s.backup(f, '{"a":1}', 'config');
+  s.backup(f, '{"a":1}', 'config');
+  assert.strictEqual(s.listBackups(f, 'config').length, 1);
+  t += 1000;
+  assert.strictEqual(s.backup(f, '{"a":2}', 'config', { minIntervalMs: 600000 }), null);
+  assert.ok(s.backup(f, '{"a":2}', 'config', { minIntervalMs: 600000, force: true }));
+  s.backup(f, '{"g":1}', 'config', { guarded: true });
+  t += 40 * 86400000;
+  for (let day = 0; day < 3; day++) { t += 86400000; s.backup(f, `{"d":${day}}`, 'config'); t += 10; s.backup(f, `{"e":${day}}`, 'config'); }
+  t += 86400000;
+  for (let i = 0; i < 25; i++) { t += 10; s.backup(f, `{"i":${i}}`, 'config'); }
+  const list = s.listBackups(f, 'config');
+  assert.strictEqual(list.filter((b) => !b.guarded).length, 23);
+  assert.strictEqual(list.filter((b) => b.guarded).length, 1);
+});
+
+test('store: 从备份恢复', () => {
+  const { s, f } = mkStore();
+  fs.writeFileSync(f, '{"items":[1]}');
+  s.updateJson(f, (o) => { o.items.push(2); }, OPT);
+  const id = s.listBackups(f, 'notes')[0].id;
+  assert.ok(s.restoreBackup(f, id, OPT).ok);
+  assert.strictEqual(fs.readFileSync(f, 'utf8'), '{"items":[1]}');
+  assert.strictEqual(s.listBackups(f, 'notes').length, 2);
+  fs.writeFileSync(f, 'broken');
+  assert.ok(s.restoreBackup(f, id, OPT).ok);
+  assert.strictEqual(s.restoreBackup(f, '../x.json', OPT).ok, false);
+});
+
 /* @@MORE@@ */
 
 fs.rmSync(TMP, { recursive: true, force: true });
