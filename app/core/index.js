@@ -10,6 +10,7 @@ const { createPaths } = require('./paths');
 const { createConfigStore } = require('./config-store');
 const { createRules } = require('./rules');
 const { createNaming } = require('./naming');
+const { createNotes } = require('./notes');
 
 const NOTES_STORE_OPTS = {
   category: 'notes',
@@ -62,6 +63,7 @@ function createCore(options) {
   Object.assign(ctx, createConfigStore(ctx));
   Object.assign(ctx, createRules(ctx));
   Object.assign(ctx, createNaming(ctx));
+  Object.assign(ctx, createNotes(ctx));
   return ctx;
 }
 
