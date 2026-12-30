@@ -32,7 +32,8 @@ function test(name, fn) {
 
 const EXPOSE = ['parseJsonSafe', 'parseJsonStrict', 'serializeJson', 'serializeCompactJson',
   'loadProjectNotes', 'upsertProjectNote', 'clearStarForRel', 'clearMainExcept', 'loadGlobalConfig',
-  'readJsonFileChecked', 'writeTextFileAtomic', 'patchGlobalConfig', 'listManagedProjects', 'storeShortKey'];
+  'readJsonFileChecked', 'writeTextFileAtomic', 'patchGlobalConfig', 'listManagedProjects', 'storeShortKey',
+  'collectQueuedOutputs', 'getNextSimpleSeqInDir', 'getNextDateSeqInDir', 'resolveSimpleTargetInDir'];
 
 function boot(opts) {
   opts = opts || {};
@@ -227,6 +228,86 @@ test('store: 保存工程后备注写入失败会提示并保留输入', () => {
   assert.strictEqual(c.saveCalls.length, 1);
   assert.ok(c.ui.txtStatus.text.includes('工程已保存，但备注未写入'), c.ui.txtStatus.text);
   assert.strictEqual(c.ui.etCurNote.text, '我的输入');
+});
+
+/* ---------------- T1.7 渲染队列防撞名 ---------------- */
+const MMDD = H.TODAY.slice(4);
+const bootSimple = () => boot({ setup: (env) => H.updateConfig(env, { namingModeOutput: 'simple' }) });
+const outName = (c, i) => path.basename(c.renderQueue[i].om.file.fsName);
+const draftDir = (c) => path.join(c.env.proj, '03_AE合成工程', '06_AE渲染输出', '01_测试小样');
+const reviewDir = (c) => path.join(c.env.proj, '06_EXPORT输出成片', '02_REVIEW审片版');
+function queueItem(c, file, status) {
+  const it = H.makeRenderQueueItem(c, c.app.project.activeItem);
+  it.om._file = new H.FakeFile(file);
+  if (status) it.status = status;
+  c.renderQueue.push(it);
+  return it;
+}
+
+test('queue: 连续入队两次不撞名', () => {
+  const c = bootSimple();
+  c.ui.btnRenDraft.onClick();
+  c.ui.btnRenDraft.onClick();
+  assert.strictEqual(outName(c, 0), '片头_' + MMDD + '.mp4');
+  assert.strictEqual(outName(c, 1), '片头_' + MMDD + '_2.mp4');
+});
+
+test('queue: 按真实扩展名重新计算', () => {
+  const c = boot();
+  c.defaultOmFile = path.join(c.env.base, 'x.mov');
+  c.ui.btnRenReview.onClick();
+  const first = c.renderQueue[0].om.file.fsName;
+  assert.ok(first.endsWith('.mov'));
+  c.renderQueue.length = 0;
+  H.writeBytes(first);
+  c.ui.btnRenReview.onClick();
+  const second = c.renderQueue[0].om.file.fsName;
+  assert.notStrictEqual(second, first);
+  assert.ok(second.includes(H.TODAY + '_01') && second.endsWith('.mov'), second);
+});
+
+test('queue: 排除刚添加的项', () => {
+  const c = boot();
+  c.ui.btnRenReview.onClick();
+  const first = c.renderQueue[0].om.file.fsName;
+  c.renderQueue.length = 0;
+  c.defaultOmFile = first;
+  c.ui.btnRenReview.onClick();
+  assert.strictEqual(c.renderQueue[0].om.file.fsName, first);
+});
+
+test('queue: 标准模式序号避让', () => {
+  const c = boot();
+  c.ui.btnRenDraft.onClick();
+  c.ui.btnRenDraft.onClick();
+  assert.ok(outName(c, 0).includes(H.TODAY + '_01'));
+  assert.ok(outName(c, 1).includes(H.TODAY + '_02'));
+  c.ui.btnRenReview.onClick();
+  c.ui.btnRenReview.onClick();
+  assert.ok(outName(c, 3).includes(H.TODAY + '_01'));
+});
+
+test('queue: 状态过滤、大小写与序列帧', () => {
+  const c = boot();
+  const d = draftDir(c);
+  queueItem(c, path.join(d, 'LOGO_' + MMDD + '_[####].png'), H.RQ_STATUS.WILL_CONTINUE);
+  queueItem(c, path.join(d, 'logo_' + MMDD + '_5.mov'), H.RQ_STATUS.DONE);
+  const bad = queueItem(c, path.join(d, 'z.mov'));
+  bad.outputModule = () => { throw new Error('bad'); };
+  const res = c.fn.collectQueuedOutputs(null);
+  assert.strictEqual(res.length, 1);
+  assert.strictEqual(c.fn.getNextSimpleSeqInDir(d, 'logo', MMDD, res), 2);
+  assert.strictEqual(c.fn.getNextDateSeqInDir(d, H.TODAY, [path.join(d, 'a_' + H.TODAY + '_07[###].exr')]), '08');
+  H.writeBytes(path.join(d, 'Shot_' + MMDD + '_3.mov'));
+  assert.strictEqual(c.fn.getNextSimpleSeqInDir(d, 'shot', MMDD), 4);
+});
+
+test('queue: 剪贴板兜底路径在会话内占名', () => {
+  const c = bootSimple();
+  c.renderSetSettingsFail = true; c.renderFileAssignFail = true;
+  c.ui.btnRenDraft.onClick();
+  c.ui.btnRenDraft.onClick();
+  assert.ok(c.alerts[1].includes('_' + MMDD + '_2.mp4'), c.alerts[1]);
 });
 
 /* @@MORE@@ */

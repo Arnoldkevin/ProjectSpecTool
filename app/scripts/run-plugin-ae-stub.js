@@ -469,11 +469,11 @@ function todayMmddOf(d) {
 // ============================================================================
 // Fake app / project / render queue
 // ============================================================================
-const RQ_STATUS = { QUEUED: 1, RENDERING: 2, DONE: 3, USER_STOPPED: 4, ERR_STOPPED: 5, NEEDS_OUTPUT: 6 };
+const RQ_STATUS = { QUEUED: 1, RENDERING: 2, DONE: 3, USER_STOPPED: 4, ERR_STOPPED: 5, NEEDS_OUTPUT: 6, WILL_CONTINUE: 7 };
 
 function makeRenderQueueItem(ctx, comp) {
     const om = {
-        _file: null,
+        _file: ctx.defaultOmFile ? new FakeFile(ctx.defaultOmFile) : null,
         get file() { return this._file; },
         set file(f) {
             if (ctx.renderFileAssignFail) throw new Error('assign output file failed');
@@ -503,7 +503,8 @@ function makeRenderQueueItem(ctx, comp) {
         status: RQ_STATUS.QUEUED,
         _oms: [om],
         get numOutputModules() { return this._oms.length; },
-        outputModule: function (i) { return this._oms[i - 1] || null; }
+        outputModule: function (i) { return this._oms[i - 1] || null; },
+        remove: function () { ctx.renderQueue.splice(ctx.renderQueue.indexOf(this), 1); }
     };
     return item;
 }

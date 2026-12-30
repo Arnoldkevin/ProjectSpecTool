@@ -155,13 +155,14 @@ function nameToStem(name) {
 function nextSimpleSeqFromNames(names, content, mmdd) {
   let max = 0;
   const list = Array.isArray(names) ? names : [];
+  const want = String(content == null ? '' : content).toLowerCase();
   for (let i = 0; i < list.length; i++) {
     const entry = list[i];
     const nm = entry && typeof entry === 'object' ? entry.name : entry;
     const stem = nameToStem(nm);
     const p = parseSimpleName(stem);
     if (!p) continue;
-    if (p.content === content && p.mmdd === mmdd && p.seq > max) max = p.seq;
+    if (p.content.toLowerCase() === want && p.mmdd === mmdd && p.seq > max) max = p.seq;
   }
   return max + 1;
 }

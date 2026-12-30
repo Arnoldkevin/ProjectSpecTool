@@ -189,6 +189,7 @@ test('nextSimpleSeqFromNames 同日取最大序号+1，跨天/跨内容/跨目�
   check(naming.nextSimpleSeqFromNames(names, '其他内容', '1201') === 8, '不同内容独立');
   check(naming.nextSimpleSeqFromNames(names, '动画', '0105') === 3, '不同内容日期组合');
   check(naming.nextSimpleSeqFromNames([], '全新内容', '1201') === 1, '空目录裸序号 1');
+  check(naming.nextSimpleSeqFromNames(['Logo_1201_3.mov'], 'logo', '1201') === 4, '内容名不区分大小写');
 });
 
 test('resolveSimpleTargetInDir 绝不覆盖已有文件，跨天重置，跨目录独立', () => {

@@ -1177,33 +1177,122 @@
         return arr;
     }
 
-    function getNextSimpleSeqInDir(dirPath, content, mmdd) {
+    /* ---------- 渲染队列占名 ---------- */
+    function outputPathKey(p) {
+        return normalizePath(p).replace(/\/+/g, "/").replace(/\/+$/, "").toLowerCase();
+    }
+
+    // 序列帧名 name_[####] 只取前面的部分
+    function stripFramePattern(stem) {
+        var s = String(stem || "");
+        var idx = s.search(/\[#+\]/);
+        return idx > 0 ? s.substring(0, idx).replace(/[_.\- ]+$/, "") : s;
+    }
+
+    function outputStemKey(p) {
+        var k = outputPathKey(p);
+        var dot = k.lastIndexOf(".");
+        if (dot > k.lastIndexOf("/") + 1) k = k.substring(0, dot);
+        return stripFramePattern(k);
+    }
+
+    // 剪贴板兜底给出的路径，整个 AE 会话内有效
+    function sessionReservedOutputs() {
+        try {
+            if (!($.global.__pstReservedOutputs instanceof Array)) $.global.__pstReservedOutputs = [];
+            return $.global.__pstReservedOutputs;
+        } catch (eRes) { return []; }
+    }
+
+    function isPendingRqStatus(st) {
+        if (typeof RQItemStatus === "undefined" || !RQItemStatus) return false;
+        return st === RQItemStatus.QUEUED || st === RQItemStatus.RENDERING ||
+            st === RQItemStatus.NEEDS_OUTPUT || st === RQItemStatus.WILL_CONTINUE;
+    }
+
+    /* 收集渲染队列中尚未完成的输出路径。excludeItem 为刚添加的项。 */
+    function collectQueuedOutputs(excludeItem) {
+        var out = [];
+        try {
+            var rq = app.project.renderQueue;
+            var total = rq.numItems;
+            for (var i = 1; i <= total; i++) {
+                try {
+                    // 新添加的项总在队列末尾，按序号排除，避免比较宿主对象引用
+                    if (excludeItem && i === total) continue;
+                    var item = rq.item(i);
+                    if (!item) continue;
+                    if (!isPendingRqStatus(item.status)) continue;
+                    var mods = item.numOutputModules;
+                    for (var j = 1; j <= mods; j++) {
+                        try {
+                            var f = item.outputModule(j).file;
+                            if (f && f.fsName) out.push(normalizePath(f.fsName));
+                        } catch (eMod) {}
+                    }
+                } catch (eItem) {}
+            }
+        } catch (eRq) {}
+        var extra = sessionReservedOutputs();
+        for (var x = 0; x < extra.length; x++) out.push(extra[x]);
+        return out;
+    }
+
+    function reservedNamesInDir(dirPath, reserved) {
+        var names = [];
+        if (!reserved || !reserved.length) return names;
+        var dirKey = outputPathKey(dirPath);
+        for (var i = 0; i < reserved.length; i++) {
+            var full = normalizePath(reserved[i]);
+            var cut = full.lastIndexOf("/");
+            if (cut > 0 && outputPathKey(full.substring(0, cut)) === dirKey) names.push(full.substring(cut + 1));
+        }
+        return names;
+    }
+
+    function isOutputReserved(fullPath, reserved) {
+        if (!reserved) return false;
+        var key = outputPathKey(fullPath);
+        for (var i = 0; i < reserved.length; i++) {
+            var r = outputPathKey(reserved[i]);
+            if (r === key) return true;
+            if (/\[#+\]/.test(r) && outputStemKey(r) === outputStemKey(key)) return true;
+        }
+        return false;
+    }
+
+    function getNextSimpleSeqInDir(dirPath, content, mmdd, reserved) {
         var folder = new Folder(normalizePath(dirPath));
         var maxSeq = 0;
+        var want = String(content || "").toLowerCase();
+        function consider(stem) {
+            var sp = parseSimpleName(stem);
+            if (sp && sp.content.toLowerCase() === want && sp.mmdd === mmdd && sp.seq > maxSeq) maxSeq = sp.seq;
+        }
+        function stemOf(nm) {
+            var dot = nm.lastIndexOf(".");
+            return dot > 0 ? nm.substring(0, dot) : nm;
+        }
         if (folder.exists) {
             var files = folder.getFiles();
             for (var i = 0; i < files.length; i++) {
                 var nm = safeDecodeUri(files[i].name);
-                var stem = nm;
-                if (files[i] instanceof File) {
-                    var dot = stem.lastIndexOf(".");
-                    if (dot > 0) stem = stem.substring(0, dot);
-                }
-                var sp = parseSimpleName(stem);
-                if (sp && sp.content === content && sp.mmdd === mmdd && sp.seq > maxSeq) maxSeq = sp.seq;
+                consider((files[i] instanceof File) ? stemOf(nm) : nm);
             }
         }
+        var taken = reservedNamesInDir(dirPath, reserved);
+        for (var t = 0; t < taken.length; t++) consider(stripFramePattern(stemOf(taken[t])));
         return maxSeq + 1;
     }
 
-    function resolveSimpleTargetInDir(dirPath, content, mmdd, ext) {
-        var seq = getNextSimpleSeqInDir(dirPath, content, mmdd);
+    function resolveSimpleTargetInDir(dirPath, content, mmdd, ext, reserved) {
+        var seq = getNextSimpleSeqInDir(dirPath, content, mmdd, reserved);
         var baseDir = normalizePath(dirPath).replace(/\/+$/, "");
         for (var guard = 0; guard < 10000; guard++) {
             var stem = formatSimpleStem(content, mmdd, seq);
             var fileName = stem + (ext || "");
             var fullPath = baseDir + "/" + fileName;
-            if (!(new File(fullPath)).exists && !(new Folder(fullPath)).exists) {
+            if (!(new File(fullPath)).exists && !(new Folder(fullPath)).exists && !isOutputReserved(fullPath, reserved)) {
                 return { seq: seq, stem: stem, fileName: fileName, fullPath: fullPath };
             }
             seq++;
@@ -5546,19 +5635,22 @@
         return "V" + pad2(maxMaj + 1);
     }
 
-    function getNextDateSeqInDir(dirPath, dateStr) {
+    function getNextDateSeqInDir(dirPath, dateStr, reserved) {
         var folder = new Folder(normalizePath(dirPath));
         var maxSeq = 0;
+        var names = [];
         if (folder.exists) {
             var files = folder.getFiles();
-            var re = new RegExp(dateStr + "_(\\d{2,3})(?:_|$|\\.)");
-            for (var i = 0; i < files.length; i++) {
-                var nm = safeDecodeUri(files[i].name);
-                var m = nm.match(re);
-                if (m) {
-                    var n = parseInt(m[1], 10);
-                    if (n > maxSeq) maxSeq = n;
-                }
+            for (var f = 0; f < files.length; f++) names.push(safeDecodeUri(files[f].name));
+        }
+        var taken = reservedNamesInDir(dirPath, reserved);
+        for (var t = 0; t < taken.length; t++) names.push(stripFramePattern(taken[t]));
+        var re = new RegExp(dateStr + "_(\\d{2,3})(?:_|$|\\.)");
+        for (var i = 0; i < names.length; i++) {
+            var m = names[i].match(re);
+            if (m) {
+                var n = parseInt(m[1], 10);
+                if (n > maxSeq) maxSeq = n;
             }
         }
         return pad2(maxSeq + 1);
@@ -7344,6 +7436,11 @@
                 var outExt = (rule && rule.defaultExt) ? rule.defaultExt : ".mp4";
                 var relDir = (rule && rule.dir) ? normalizePath(rule.dir).replace(/^\/+/, "") : "";
 
+                var reservedOutputs = collectQueuedOutputs(null);
+                function outputTaken(fullPath) {
+                    return (new File(fullPath)).exists || isOutputReserved(fullPath, reservedOutputs);
+                }
+
                 function computeRenderInfo(nm) {
                     var rName2 = sanitizeName(nm) || sanitizeName(comp.name);
                     var vars = { P: prefix, O: rName2, V: verForRule, D: today, A: author, R: resTag, SEQ: "01" };
@@ -7351,7 +7448,7 @@
                         var simpleRenderContent = simpleContentName(rName2, simplePrefixesForProject(p.path, prefix), sanitizeName(comp.name) || "合成");
                         vars.O = simpleRenderContent;
                         var simpleTargetDir = root + "/" + expandSpecTemplate(relDir, vars);
-                        var simpleTarget = resolveSimpleTargetInDir(simpleTargetDir, simpleRenderContent, getTodayMmdd(), outExt);
+                        var simpleTarget = resolveSimpleTargetInDir(simpleTargetDir, simpleRenderContent, getTodayMmdd(), outExt, reservedOutputs);
                         return {
                             name: simpleRenderContent,
                             targetPath: simpleTarget.fullPath,
@@ -7363,13 +7460,12 @@
                     }
                     var targetDir2 = root + "/" + expandSpecTemplate(relDir, vars);
                     if (rule && rule.template && rule.template.indexOf("{SEQ}") !== -1) {
-                        vars.SEQ = getNextDateSeqInDir(targetDir2, today);
+                        vars.SEQ = getNextDateSeqInDir(targetDir2, today, reservedOutputs);
                     }
                     var fileName2 = expandSpecTemplate(rule.template, vars) + outExt;
                     if (mode === "film_review" && rule && rule.conflictTemplate) {
-                        var testF2 = new File(targetDir2 + "/" + fileName2);
-                        if (testF2.exists) {
-                            vars.SEQ = getNextDateSeqInDir(targetDir2, today);
+                        if (outputTaken(targetDir2 + "/" + fileName2)) {
+                            vars.SEQ = getNextDateSeqInDir(targetDir2, today, reservedOutputs);
                             fileName2 = expandSpecTemplate(rule.conflictTemplate, vars) + outExt;
                         }
                     }
@@ -7379,7 +7475,7 @@
                         rawDir: targetDir2,
                         fileName: fileName2,
                         dir: toWinSlash(targetDir2),
-                        exists: new File(targetDir2 + "/" + fileName2).exists
+                        exists: outputTaken(targetDir2 + "/" + fileName2)
                     };
                 }
 
@@ -7437,6 +7533,10 @@
                     var em = curNameDec.match(/(\.[^.]+)$/);
                     if (em) defaultExt = em[1];
                 }
+                // 用输出模块的真实扩展名重新计算，并排除刚添加的这一项
+                outExt = defaultExt;
+                reservedOutputs = collectQueuedOutputs(rqItem);
+                baseNoExt = computeRenderInfo(rInfo.name).fileName.replace(/\.[^.]+$/, "");
                 var finalFileName = baseNoExt + defaultExt;
                 var sep = ($.os.indexOf("Windows") !== -1) ? "\\" : "/";
                 var nativeFsPath = folderObj.fsName + sep + finalFileName;
@@ -7494,6 +7594,7 @@
                     } catch (eLedgerOut) {}
                     setFeedback("success", "【已加入渲染队列】" + finalFileName + "\n目录：" + (renderDirLabel || "（未知目录）") + " · " + getDateTimeSecStr() + "（请核对格式后点渲染）");
                 } else {
+                    sessionReservedOutputs().push(normalizePath(nativeFsPath));
                     // Avoid AE showing 'directory no longer exists' alert for mangled underscore path
                     try {
                         om.file = new File(Folder.temp.fsName + sep + "paste_ctrl_v" + defaultExt);
