@@ -255,7 +255,228 @@ function createNaming(ctx) {
     return 'C4D';
   }
 
+
+  /* ------------------------------------------------------------------ */
+  /* 命名服务：与 AE 插件的命名逻辑逐条对齐（只计算，不创建目录）            */
+  /* ------------------------------------------------------------------ */
+
+  const slash = (p) => String(p || '').replace(/\\/g, '/');
+  const trimStr = (s) => String(s || '').replace(/^\s+|\s+$/g, '');
+  const sanitizeName = (s) => trimStr(s).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_');
+  const nowDate = () => (ctx.namingNow ? new Date(ctx.namingNow) : new Date());
+  const todayOf = (d) => '' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate());
+  const SPEC_KEYS = ['P', 'O', 'V', 'D', 'A', 'R', 'SEQ'];
+  const OUTPUT_RULE_KEYS = { ae_draft: 'AE_DRAFT', ae_handoff: 'AE_HANDOFF', film_draft: 'EXPORT_DRAFT', film_review: 'EXPORT_REVIEW', film_final: 'EXPORT_FINAL' };
+  const DEFAULT_SPEC_RULES = [
+    { key: 'AE_PROJ', dir: '03_AE合成工程\\01_主工程文件', template: '{P}_AE_{O}_{V}_{A}', draftDir: '03_AE合成工程\\01_主工程文件\\00_测试草稿', draftTemplate: '{O}_{D}_{SEQ}', defaultContent: '主合成', defaultExt: '.aep' },
+    { key: 'AE_DRAFT', dir: '03_AE合成工程\\06_AE渲染输出\\01_测试小样', template: '{P}_{O}_{D}_{SEQ}_{R}', defaultContent: '小样', defaultExt: '.mp4' },
+    { key: 'AE_HANDOFF', dir: '03_AE合成工程\\06_AE渲染输出\\02_交付合成与剪辑', template: '{P}_{O}_{D}_{SEQ}_{A}', defaultContent: '合成片段', defaultExt: '.mov' },
+    { key: 'EXPORT_DRAFT', dir: '06_EXPORT输出成片\\01_DRAFT草稿版', template: '{P}{_O}_{D}_{SEQ}_{R}', defaultContent: '', defaultExt: '.mp4' },
+    { key: 'EXPORT_REVIEW', dir: '06_EXPORT输出成片\\02_REVIEW审片版', template: '{P}_{V}_{R}', conflictTemplate: '{P}_{V}_{D}_{SEQ}_{R}', defaultContent: '', defaultExt: '.mp4' },
+    { key: 'EXPORT_FINAL', dir: '06_EXPORT输出成片\\03_FINAL最终交付版', template: '{P}_VF_{R}', defaultContent: '', defaultExt: '.mp4' }
+  ];
+  const specRule = (rules, key) => namingRuleFor(rules, key) || DEFAULT_SPEC_RULES.find((r) => r.key === key) || null;
+
+  function expandSpecTemplate(tpl, vars) {
+    const v = vars || {};
+    let out = String(tpl || '').split('{_O}').join(v.O ? '_' + v.O : '');
+    for (const k of SPEC_KEYS) out = out.split('{' + k + '}').join(v[k] == null ? '' : String(v[k]));
+    return out;
+  }
+  function getVersionPrefixFromTemplate(tpl, vars) {
+    const s = String(tpl || '');
+    const i = s.indexOf('{V}');
+    return i <= 0 ? '' : expandSpecTemplate(s.slice(0, i), vars);
+  }
+  function specMeta(projPath) {
+    const meta = readJsonSafe(path.join(projPath, '.project_spec.json'));
+    if (meta) return meta;
+    const name = path.basename(projPath);
+    let prefix = name;
+    const m = name.match(/^P\d+_\d+_([^_]+)_(.+)$/);
+    if (m) prefix = (m[1].length >= 4 ? m[1].slice(0, 2) : m[1]) + (m[2].startsWith('企业') && m[2].length > 2 ? m[2].slice(2) : m[2]);
+    return { projectId: '', clientName: '', projectName: name, filePrefix: prefix, defaultAuthor: '' };
+  }
+  function simplePrefixesForProject(projPath, prefix) {
+    const meta = specMeta(projPath);
+    return [prefix, meta.filePrefix, meta.clientName, meta.projectName].filter(Boolean);
+  }
+
+  const listDir = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return []; } };
+  const isFile = (f) => { try { return fs.statSync(f).isFile(); } catch (e) { return false; } };
+  const stemOf = (nm) => { const i = nm.lastIndexOf('.'); return i > 0 ? nm.slice(0, i) : nm; };
+  const outKey = (p) => slash(p).replace(/\/+/g, '/').replace(/\/+$/, '').toLowerCase();
+  const stripFrames = (stem) => { const s = String(stem || ''); const i = s.search(/\[#+\]/); return i > 0 ? s.slice(0, i).replace(/[_.\- ]+$/, '') : s; };
+  const outStemKey = (p) => { const k = outKey(p); const i = k.lastIndexOf('.'); return stripFrames(i > k.lastIndexOf('/') + 1 ? k.slice(0, i) : k); };
+  function reservedIn(dir, reserved) {
+    const dk = outKey(dir), out = [];
+    for (const r of reserved || []) {
+      const f = slash(r), i = f.lastIndexOf('/');
+      if (i > 0 && outKey(f.slice(0, i)) === dk) out.push(f.slice(i + 1));
+    }
+    return out;
+  }
+  function isReserved(full, reserved) {
+    const k = outKey(full);
+    return (reserved || []).some((r) => { const x = outKey(r); return x === k || (/\[#+\]/.test(x) && outStemKey(x) === outStemKey(k)); });
+  }
+
+  function getNextVersionInDir(dir, prefixFilter, mode, reserved) {
+    let maj = 0, min = 0;
+    const names = listDir(dir).filter((e) => !e.isDirectory()).map((e) => e.name).concat(reservedIn(dir, reserved));
+    for (const nm of names) {
+      if (!/\.aep$/i.test(nm) || (prefixFilter && !nm.startsWith(prefixFilter))) continue;
+      const m = nm.match(/_V(\d{2})(?:_(\d{2}))?(?:_|\.)/i);
+      if (!m) continue;
+      const a = parseInt(m[1], 10), b = m[2] ? parseInt(m[2], 10) : 0;
+      if (a > maj) { maj = a; min = b; } else if (a === maj && b > min) min = b;
+    }
+    if (maj === 0) return mode === 'minor' ? 'V01_01' : 'V01';
+    return mode === 'minor' ? 'V' + pad2(maj) + '_' + pad2(min + 1) : 'V' + pad2(maj + 1);
+  }
+  function getNextDateSeqInDir(dir, dateStr, reserved) {
+    const re = new RegExp(dateStr + '_(\\d{2,3})(?:_|$|\\.)');
+    let max = 0;
+    for (const nm of listDir(dir).map((e) => e.name).concat(reservedIn(dir, reserved).map(stripFrames))) {
+      const m = nm.match(re);
+      if (m) max = Math.max(max, parseInt(m[1], 10));
+    }
+    return pad2(max + 1);
+  }
+  function simpleTarget(dir, content, mmdd, ext, reserved) {
+    const want = String(content || '').toLowerCase();
+    let seq = 0;
+    const stems = listDir(dir).map((e) => (e.isDirectory() ? e.name : stemOf(e.name))).concat(reservedIn(dir, reserved).map((n) => stripFrames(stemOf(n))));
+    for (const s of stems) {
+      const sp = namingCore.parseSimpleName(s);
+      if (sp && sp.content.toLowerCase() === want && sp.mmdd === mmdd && sp.seq > seq) seq = sp.seq;
+    }
+    const base = slash(dir).replace(/\/+$/, '');
+    for (let g = 0, n = seq + 1; g < 10000; g++, n++) {
+      const fileName = namingCore.formatSimpleStem(content, mmdd, n) + (ext || '');
+      const full = base + '/' + fileName;
+      if (!fs.existsSync(full) && !isReserved(full, reserved)) return { fileName, full };
+    }
+    throw new Error('无法生成不重复的文件名');
+  }
+
+  function buildAepTarget(projPath, mode, prefix, mod, author, env) {
+    const rule = specRule(env.rules, 'AE_PROJ');
+    const ext = rule.defaultExt || '.aep';
+    if (!trimStr(mod) && rule.defaultContent) mod = sanitizeName(rule.defaultContent);
+    const today = todayOf(env.now);
+    const baseRel = rule.dir ? slash(rule.dir).replace(/^\/+/, '') : '03_AE合成工程/01_主工程文件';
+    const draftRel = rule.draftDir ? slash(rule.draftDir).replace(/^\/+/, '') : baseRel + '/00_测试草稿';
+    const rel = mode === 'draft' ? draftRel : baseRel;
+    const vars = { P: prefix, O: mod, V: 'V01', D: today, A: author, R: '1080p', SEQ: '01' };
+    if (env.namingMode === 'simple') {
+      vars.O = namingCore.simpleContentName(mod, simplePrefixesForProject(projPath, prefix), rule.defaultContent || '主合成');
+      const dir = slash(projPath) + '/' + expandSpecTemplate(rel, vars);
+      return Object.assign({ dir, content: vars.O }, simpleTarget(dir, vars.O, today.slice(4), ext, env.reserved));
+    }
+    const dir = slash(projPath) + '/' + expandSpecTemplate(rel, vars);
+    let tpl;
+    if (mode === 'draft') {
+      tpl = rule.draftTemplate || '{O}_{D}_{SEQ}';
+      vars.SEQ = getNextDateSeqInDir(dir, today, env.reserved);
+    } else {
+      tpl = rule.template || '{P}_AE_{O}_{V}_{A}';
+      vars.V = 'VF';
+      if (mode === 'minor' || mode === 'major') {
+        vars.V = getNextVersionInDir(dir, getVersionPrefixFromTemplate(tpl, vars) || (prefix + '_AE_' + mod + '_'), mode, env.reserved);
+      }
+    }
+    const fileName = expandSpecTemplate(tpl, vars) + ext;
+    return { dir, fileName, full: dir + '/' + fileName, content: mod };
+  }
+
+  function computeRenderInfo(projPath, nm, o, env) {
+    const rule = specRule(env.rules, OUTPUT_RULE_KEYS[o.action]);
+    const today = todayOf(env.now);
+    const ext = o.ext || rule.defaultExt || '.mp4';
+    const rel = rule.dir ? slash(rule.dir).replace(/^\/+/, '') : '';
+    const vars = { P: o.prefix, O: nm, V: o.action === 'film_final' ? 'VF' : o.reviewVersion, D: today, A: o.author, R: o.resTag, SEQ: '01' };
+    if (env.namingMode === 'simple') {
+      vars.O = namingCore.simpleContentName(nm, simplePrefixesForProject(projPath, o.prefix), o.fallback || '合成');
+      const dir = slash(projPath) + '/' + expandSpecTemplate(rel, vars);
+      return Object.assign({ dir, content: vars.O, exists: false }, simpleTarget(dir, vars.O, today.slice(4), ext, env.reserved));
+    }
+    if (!rule.template) throw new Error('命名规则缺少模板：' + OUTPUT_RULE_KEYS[o.action]);
+    const dir = slash(projPath) + '/' + expandSpecTemplate(rel, vars);
+    const taken = (f) => isFile(f) || isReserved(f, env.reserved);
+    if (rule.template.indexOf('{SEQ}') !== -1) vars.SEQ = getNextDateSeqInDir(dir, today, env.reserved);
+    let fileName = expandSpecTemplate(rule.template, vars) + ext;
+    if (o.action === 'film_review' && rule.conflictTemplate && taken(dir + '/' + fileName)) {
+      vars.SEQ = getNextDateSeqInDir(dir, today, env.reserved);
+      fileName = expandSpecTemplate(rule.conflictTemplate, vars) + ext;
+    }
+    const full = dir + '/' + fileName;
+    return { dir, fileName, full, content: nm, exists: taken(full) };
+  }
+
+  /* 目标必须在项目内；已存在的上级目录也不能经链接逃出项目。 */
+  function safeInside(project, full) {
+    const root = path.resolve(project);
+    if (!isInsideOrEqual(root, full) || full.toLowerCase() === root.toLowerCase()) return false;
+    let cur = full;
+    while (!fs.existsSync(cur)) { const up = path.dirname(cur); if (up === cur) return false; cur = up; }
+    try { return isInsideOrEqual(fs.realpathSync(root), fs.realpathSync(cur)); } catch (e) { return false; }
+  }
+  function planWith(input, modeKey, fn) {
+    const a = input || {};
+    try {
+      if (String(a.host || 'ae').toLowerCase() !== 'ae') return { ok: false, error: '暂不支持该宿主的命名：' + a.host };
+      const chk = assertProjectPath(a.projectPath);
+      if (!chk.ok) return chk;
+      const project = chk.project;
+      const cfg = loadConfig();
+      const meta = specMeta(project);
+      const prefix = sanitizeName(a.prefix != null ? a.prefix : meta.filePrefix) || '项目';
+      const author = sanitizeName(a.author != null ? a.author : cfg.defaultAuthor) || '未署名';
+      const reserved = (Array.isArray(a.reserved) ? a.reserved : []).filter((r) => typeof r === 'string' && r)
+        .map((r) => slash(path.isAbsolute(r) ? r : path.join(project, r)));
+      const env = { rules: loadRules(), now: nowDate(), namingMode: namingCore.normalizeNamingMode(cfg[modeKey]), reserved };
+      const t = fn(project, prefix, author, env);
+      if (t.error) return { ok: false, error: t.error };
+      if (ILLEGAL_NAME_RE.test(t.fileName) || stemOf(t.fileName) === '' || RESERVED_NAME_RE.test(t.fileName)) return { ok: false, error: '生成的文件名无效：' + t.fileName };
+      const fullPath = path.resolve(t.full);
+      if (!safeInside(project, fullPath)) return { ok: false, error: '拒绝越界操作：目标路径不在项目目录内' };
+      const exists = t.exists != null ? t.exists : (isFile(fullPath) || isReserved(fullPath, reserved));
+      return {
+        ok: true, fileName: t.fileName, dir: path.dirname(fullPath), fullPath, relPath: path.relative(project, fullPath),
+        exists, content: t.content, warnings: exists ? ['目标文件已存在，继续会覆盖原文件'] : []
+      };
+    } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+  }
+  function planSave(input) {
+    const a = input || {};
+    return planWith(a, 'namingModeEngineering', (project, prefix, author, env) => {
+      if (['minor', 'major', 'vf', 'draft'].indexOf(a.mode) < 0) return { error: '未知的保存方式：' + a.mode };
+      let stored = sanitizeName(a.content) || '主合成';
+      if (env.namingMode === 'simple') stored = namingCore.simpleContentName(stored, simplePrefixesForProject(project, prefix), '主合成');
+      return Object.assign(buildAepTarget(project, a.mode, prefix, stored, author, env), { content: stored });
+    });
+  }
+  function planOutput(input) {
+    const a = input || {};
+    return planWith(a, 'namingModeOutput', (project, prefix, author, env) => {
+      if (!Object.prototype.hasOwnProperty.call(OUTPUT_RULE_KEYS, a.action)) return { error: '未知的输出类型：' + a.action };
+      let ext = '';
+      if (a.ext) {
+        ext = '.' + String(a.ext).replace(/^\./, '');
+        if (!/^\.[A-Za-z0-9]{1,10}$/.test(ext)) return { error: '扩展名无效：' + a.ext };
+      }
+      const fallback = sanitizeName(a.fallback);
+      return computeRenderInfo(project, sanitizeName(a.content) || fallback, {
+        action: a.action, prefix, author, ext, fallback,
+        reviewVersion: sanitizeName(a.reviewVersion) || 'V02', resTag: sanitizeName(a.resTag) || '1080p'
+      }, env);
+    });
+  }
+
   return {
+    planSave, planOutput, buildAepTarget, computeRenderInfo, getNextVersionInDir, getNextDateSeqInDir,
+    expandSpecTemplate, getVersionPrefixFromTemplate, simplePrefixesForProject,
     ILLEGAL_NAME_RE, RESERVED_NAME_RE, expandTemplate, defaultFilePrefix, namingRuleFor,
     renameRuleForFile, parseEngineeringName, quicknoteKindForFileName, prefixForProject,
     projectPrefixCandidates, todayStr, computeRenamePlan, probeWriteLock, kindForRelPath,

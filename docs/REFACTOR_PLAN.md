@@ -875,7 +875,7 @@ node scripts/run-naming-unit.js
 
 - 当前阶段：第三阶段（整理桌面端核心）
 - 当前分支：`refactor/p3-core`（从 `refactor/p2-poc` 拉出，主人已同意本阶段在本地按任务提交）
-- 下一步：完成 T3.8
+- 下一步：完成 T3.9
 - 阻塞：无
 
 ### 11.2 任务状态
@@ -906,7 +906,7 @@ node scripts/run-naming-unit.js
 | T3.5 台账上限 | 完成 | 2026-12-30 | `refactor/p3-core` | run-ledger-unit 21/21 |
 | T3.6 改名保持关联 | 完成 | 2026-12-30 | `refactor/p3-core` | run-rename-unit 10/10 |
 | T3.7 新鲜度与草稿 | 完成 | 2026-12-30 | `refactor/p3-core` | run-drafts-unit 3/3，run-core-e2e drafts 通过 |
-| T3.8 核心命名服务 | 未开始 | | | |
+| T3.8 核心命名服务 | 完成 | 2026-12-30 | `refactor/p3-core` | run-naming-service-unit 13/13，与旧 JSX 生成的 465 条样例一致 |
 | T3.9 清理 | 未开始 | | | |
 | T4.1 本机接口 | 未开始 | | | |
 | T4.2 后台启动 | 未开始 | | | |
