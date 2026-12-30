@@ -5,6 +5,7 @@
  * 数据来自主进程 quicknote:state 推送，切换入口 __qnSyncApply / __qnEndTransition 只作用于面板窗口自身。 */
 (function () {
   var qn = window.qnApi;
+  function qnCode(p){ return !p ? '' : (typeof p.code === 'string' ? p.code : (p.id || '')); }
   var ROOT = document.getElementById('qn-root');
   var PANEL = document.getElementById('qn-panel');
   var PROJ_NAME = document.getElementById('qn-proj-name');
@@ -428,7 +429,7 @@
       PROJ_NAME.textContent = shown.name || shown.id || '未命名项目';
       PROJ_NAME.classList.remove('is-inactive');
       PROJ_NAME.title = shown.path || shown.name || '';
-      if (shown.id) { PROJ_ID.textContent = shown.id; PROJ_ID.hidden = false; }
+      if (qnCode(shown)) { PROJ_ID.textContent = qnCode(shown); PROJ_ID.hidden = false; }
       else { PROJ_ID.hidden = true; }
       if (PROJ_STATE) {
         var pcls = 'qn-proj-state';
@@ -470,7 +471,7 @@
       var cur = activeKey && normKey(p.path) === activeKey;
       html += '<button class="qn-menu-item' + (cur ? ' is-current' : '') + '" type="button" role="menuitemradio" aria-checked="' + (cur ? 'true' : 'false') + '" data-qn-act="switch-project" data-project-path="' + esc(p.path) + '" title="' + esc(p.path) + '">' +
         (cur ? '<span class="qn-menu-check">✓</span>' : '<span class="qn-menu-check"></span>') +
-        '<span class="qn-menu-id">' + esc(p.id || '') + '</span>' +
+        '<span class="qn-menu-id">' + esc(qnCode(p)) + '</span>' +
         '<span class="qn-menu-name">' + esc(p.name || '') + '</span>' +
       '</button>';
     }
@@ -1057,7 +1058,7 @@
       focusBtn.setAttribute('aria-pressed', onFocus ? 'true' : 'false');
       focusBtn.disabled = !canFocus;
       focusBtn.title = canFocus
-        ? ('只显示当前项目「' + ((active.id ? active.id + ' ' : '') + (active.name || '')) + '」的工程；再点切到全部项目')
+        ? ('只显示当前项目「' + ((qnCode(active) ? qnCode(active) + ' ' : '') + (active.name || '')) + '」的工程；再点切到全部项目')
         : '当前没有聚焦项目，无法聚焦';
     }
     if (allBtn) {
@@ -1072,7 +1073,7 @@
         if (!allQuickLoading && (allQuickMeta.stale || allQuickMeta.scanning)) scopeTxt += ' · 后台刷新中…';
         scopeProj.textContent = scopeTxt;
       } else {
-        scopeProj.textContent = canFocus ? ((active.id ? active.id + ' · ' : '') + (active.name || '')) : '未聚焦项目';
+        scopeProj.textContent = canFocus ? ((qnCode(active) ? qnCode(active) + ' · ' : '') + (active.name || '')) : '未聚焦项目';
       }
       scopeProj.title = scopeProj.textContent;
     }
@@ -1098,7 +1099,7 @@
       var fileName = row.fileName || (eng && eng.fileName) || '';
       var displayName = row.displayName || (eng && eng.displayName) || fileName;
       var kind = openScopeAll ? resolveKind(row.kind, fileName) : (engKind(eng) || resolveKind(row.kind, fileName));
-      var projLabel = openScopeAll ? [row.projectId, row.projectName].filter(Boolean).join(' ') : '';
+      var projLabel = openScopeAll ? [typeof row.projectCode === 'string' ? row.projectCode : row.projectId, row.projectName].filter(Boolean).join(' ') : '';
       var subText = '修改于 ' + (row.mtimeLabel || '—');
       if (openScopeAll && projLabel) subText = projLabel + ' · ' + subText;
       var title = fileName + (openScopeAll && projLabel ? ' · ' + projLabel : '') + (isCur ? ' · 当前打开' : '');

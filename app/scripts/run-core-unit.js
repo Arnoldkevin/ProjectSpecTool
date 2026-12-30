@@ -68,7 +68,16 @@ function norm(v) {
     if (Array.isArray(x)) return x.map((e) => walk(e));
     if (x && typeof x === 'object') {
       const o = {};
-      for (const key of Object.keys(x)) if (x[key] !== undefined) o[esc(key)] = walk(x[key], key);
+      // T3.4 新增的身份字段：无重复时 code 必须等于 id，比对基线时略去
+      const ident = typeof x.code === 'string' && typeof x.key === 'string' && 'date' in x && 'client' in x;
+      if (ident && x.code !== x.id) throw new Error('无重复时 id 应等于 code：' + x.id);
+      for (const key of Object.keys(x)) {
+        if (x[key] === undefined) continue;
+        if (ident && (key === 'key' || key === 'code')) continue;
+        if (key === 'hiddenCopies' && Array.isArray(x.projects)) continue;
+        if (key === 'projectCode' && 'projectId' in x) continue;
+        o[esc(key)] = walk(x[key], key);
+      }
       return o;
     }
     return x === undefined ? null : x;
@@ -266,7 +275,7 @@ add('state', () => {
   const s = C.buildState();
   const out = pick(s, ['version', 'rootExists', 'root', 'configSource', 'configError', 'notesGuard', 'onboardingCompleted', 'config', 'ui', 'rulesSchemeName', 'activeId', 'activeProject', 'focusProject', 'projects', 'recent', 'stats']);
   out.rules = pick(s.rules, ['sourceLabel', 'folderTemplate', 'idPrefix', 'idDigits']);
-  out.keys = Object.keys(s);
+  out.keys = Object.keys(s).filter((k) => k !== 'hiddenCopies');
   return out;
 });
 add('detail', async () => {

@@ -13,7 +13,29 @@ function createProjects(ctx) {
     expandTemplate, defaultFilePrefix, topLevelDirs,
   } = ctx.lazy;
 
-  const { PROJ_RE, parseProjectFolder, PROJECT_SCAN_MAX_DEPTH, PROJECT_SCAN_SKIP_RE, scanProjects } = scanCore;
+  const { PROJ_RE, parseProjectFolder, PROJECT_SCAN_MAX_DEPTH, PROJECT_SCAN_SKIP_RE, identifyProject, projectKey } = scanCore;
+  const codeOf = (p) => String((p && (p.code !== undefined ? p.code : p.id)) || '');
+  function projectDiscoveryOptions() {
+    const cfg = readConfigObject();
+    const primary = cfg.projectPrimary && typeof cfg.projectPrimary === 'object' && !Array.isArray(cfg.projectPrimary) ? cfg.projectPrimary : {};
+    return { primary, rules: loadRules() };
+  }
+  function discoverProjects(root, opts) { return scanCore.discoverProjects(root, opts || projectDiscoveryOptions()); }
+  function scanProjects(root, opts) { return discoverProjects(root, opts).projects; }
+  /* 含隐藏副本，供编号查重使用 */
+  function allProjectsForCreate(root) { const d = discoverProjects(root); return d.projects.concat(d.hidden); }
+  function setProjectPrimary(projectPath) {
+    const chk = ctx.assertProjectPath(projectPath);
+    if (!chk.ok) return chk;
+    const hit = discoverProjects(loadConfig().projectsRoot).hidden.find((h) => h.key === projectKey(chk.project));
+    if (!hit) return { ok: false, error: '该副本已不存在或内容已变化，请重新扫描' };
+    ctx.updateConfig((cfg) => {
+      const cur = cfg.projectPrimary && typeof cfg.projectPrimary === 'object' && !Array.isArray(cfg.projectPrimary) ? cfg.projectPrimary : {};
+      cfg.projectPrimary = Object.assign({}, cur, { [hit.code]: hit.path });
+      if (cfg.lastProjectPath && projectKey(cfg.lastProjectPath) === projectKey(hit.primaryPath)) cfg.lastProjectPath = hit.path;
+    });
+    return { ok: true, path: hit.path };
+  }
 
   /* ------------------------------------------------------------------ */
   /* 按模板新建项目（RC23）                                              */
@@ -47,7 +69,7 @@ function createProjects(ctx) {
     const r = projectCreateRules(rules);
     let max = 0;
     for (const p of existing || []) {
-      const m = String(p.id || '').match(/^[A-Za-z]+(\d+)$/);
+      const m = codeOf(p).match(/^[A-Za-z]+(\d+)$/);
       if (m) max = Math.max(max, parseInt(m[1], 10));
     }
     return r.prefix + String(max + 1).padStart(r.digits, '0');
@@ -73,7 +95,7 @@ function createProjects(ctx) {
     const root = String(config.projectsRoot || '');
     let rootExists = false;
     try { rootExists = !!root && fs.statSync(root).isDirectory(); } catch (e) { rootExists = false; }
-    const existing = rootExists ? scanProjects(root) : [];
+    const existing = rootExists ? allProjectsForCreate(root) : [];
     const suggestedId = nextProjectId(rules, existing);
 
     const rawId = String(payload.id == null ? '' : payload.id).trim();
@@ -89,7 +111,7 @@ function createProjects(ctx) {
     const errors = { id: '', name: '', client: '', path: '' };
     if (!rawId) errors.id = '请输入项目编号';
     else if (!idMatch) errors.id = '编号格式：' + rc.prefix + ' + ' + rc.digits + ' 位数字（例如 ' + suggestedId + '）';
-    else if (existing.some(p => String(p.id).toUpperCase() === id.toUpperCase())) errors.id = '项目编号 ' + id + ' 已存在';
+    else if (existing.some(p => codeOf(p).toUpperCase() === id.toUpperCase())) errors.id = '项目编号 ' + id + ' 已存在';
     if (!rawName) errors.name = '请输入项目名称';
     else if (PROJECT_PART_ILLEGAL_RE.test(rawName)) errors.name = '项目名称包含非法字符（\\ / : * ? " < > | 或控制字符），请修改';
     else if (!name) errors.name = '项目名称清理后为空，请修改';
@@ -219,7 +241,7 @@ function createProjects(ctx) {
   }
 
   return {
-    PROJ_RE, parseProjectFolder, PROJECT_SCAN_MAX_DEPTH, PROJECT_SCAN_SKIP_RE, scanProjects,
+    PROJ_RE, parseProjectFolder, PROJECT_SCAN_MAX_DEPTH, PROJECT_SCAN_SKIP_RE, scanProjects, discoverProjects, projectDiscoveryOptions, allProjectsForCreate, setProjectPrimary, identifyProject,
     PROJECT_PART_ILLEGAL_RE, sanitizeProjectPart, projectCreateRules, nextProjectId, friendlyFsError,
     planProjectCreate, createProjectFromTemplate,
   };

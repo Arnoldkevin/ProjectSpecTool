@@ -1,6 +1,7 @@
 'use strict';
 /* 唯一的一套只读扫描实现。工作线程和主进程回退路径共用，这里不做任何写入。 */
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 const recentOutputsCore = require('../recent-outputs-core');
 const ledgerCore = require('../ledger-core');
@@ -55,53 +56,123 @@ function parseProjectFolder(name) {
 const PROJECT_SCAN_MAX_DEPTH = 2;
 const PROJECT_SCAN_SKIP_RE = /^(\.|~|__)|^(node_modules|\$RECYCLE\.BIN|System Volume Information)$|(备份|缓存|Backup|Cache)$/i;
 
-function scanProjects(root) {
-  const out = [];
-  if (!root || !fs.existsSync(root)) return out;
-  /* 同编号只保留一个（RC24）：分类穿透后根目录 / 分类目录 / 副本目录
-     可能出现重复编号，而界面与“当前激活”都按编号索引；浅层优先，
-     即根目录的项目胜过分类目录里的同名编号。 */
-  const seenIds = new Set();
-  const walk = (dir, depth) => {
+const projectKey = (p) => path.resolve(String(p)).toLowerCase();
+const pathHash = (p) => crypto.createHash('sha1').update(projectKey(p)).digest('hex').slice(0, 6);
+const specPath = (p) => path.join(p, '.project_spec.json');
+
+/* 老项目：文件夹名不符合标准，但含 .project_spec.json。 */
+function legacyIdentity(name, meta) {
+  const m = meta && typeof meta === 'object' ? meta : {};
+  const str = (v) => (typeof v === 'string' || typeof v === 'number') ? String(v).trim() : '';
+  const date = str(m.startDate);
+  return { code: str(m.projectId), date: /^\d{8}$/.test(date) ? date : '', client: str(m.clientName), name: str(m.projectName) || name, fullName: name, legacy: true };
+}
+function identifyProject(p, meta) {
+  const name = path.basename(p);
+  const parsed = parseProjectFolder(name);
+  if (parsed) return Object.assign({}, parsed, { code: parsed.id, key: projectKey(p) });
+  if (!fs.existsSync(specPath(p))) return null;
+  const l = legacyIdentity(name, meta === undefined ? readJsonSafe(specPath(p)) : meta);
+  return Object.assign(l, { id: l.code || 'L~' + pathHash(p), key: projectKey(p) });
+}
+
+function specContent(p) {
+  try { return fs.readFileSync(specPath(p), 'utf8').replace(/^\uFEFF/, ''); } catch (e) { return null; }
+}
+function engineeringInventory(p, rules) {
+  const r = rules || defaultRules();
+  return scanEngineering(p, r, new Map()).map((e) => e.relPath.toLowerCase() + ':' + e.size).sort().join('\n');
+}
+let _defaultRules = null;
+function defaultRules() {
+  if (!_defaultRules) _defaultRules = createRules({ APP_DIR: path.dirname(__dirname) }).loadRules();
+  return _defaultRules;
+}
+
+/* 发现项目。返回 {projects, hidden}；hidden 为完全相同的备份副本。 */
+function discoverProjects(root, opts) {
+  const o = opts || {};
+  const found = [];
+  if (!root || !fs.existsSync(root)) return { projects: [], hidden: [] };
+  const walkDirs = (dir, depth) => {
     let entries = [];
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
     const subDirs = [];
     for (const ent of entries) {
       if (!ent.isDirectory()) continue;
       const full = path.join(dir, ent.name);
+      let ident = null, meta = null;
       const parsed = parseProjectFolder(ent.name);
-      if (!parsed) {
-        if (depth < PROJECT_SCAN_MAX_DEPTH && !PROJECT_SCAN_SKIP_RE.test(ent.name)) subDirs.push(full);
-        continue;
+      if (parsed) {
+        meta = readJsonSafe(specPath(full));
+        ident = { code: parsed.id, date: parsed.date, client: parsed.client, name: parsed.name, fullName: parsed.fullName };
+      } else {
+        if (PROJECT_SCAN_SKIP_RE.test(ent.name)) continue;
+        if (fs.existsSync(specPath(full))) {
+          meta = readJsonSafe(specPath(full));
+          ident = legacyIdentity(ent.name, meta);
+        } else {
+          if (depth < PROJECT_SCAN_MAX_DEPTH) subDirs.push(full);
+          continue;
+        }
       }
-      if (seenIds.has(parsed.id)) continue;
-      seenIds.add(parsed.id);
-      let meta = readJsonSafe(path.join(full, '.project_spec.json'));
       const notes = readNotes(full);
       // 空项目没有工程文件，列表时间回退到项目文件夹自身的修改时间（而不是 0）。
       let dirMtimeMs = 0;
       try { dirMtimeMs = fs.statSync(full).mtimeMs; } catch (e) {}
-      out.push({
-        id: parsed.id,
-        date: parsed.date,
-        client: parsed.client,
-        name: parsed.name,
-        fullName: parsed.fullName,
-        path: full,
-        meta,
-        dirMtimeMs,
-        notesCount: notes.items.length,
-        hasNotes: fs.existsSync(path.join(full, '.project_notes.json'))
-      });
+      const rec = {
+        id: ident.code, date: ident.date, client: ident.client, name: ident.name, fullName: ident.fullName,
+        path: full, meta, dirMtimeMs, notesCount: notes.items.length,
+        hasNotes: fs.existsSync(path.join(full, '.project_notes.json')),
+        key: projectKey(full), code: ident.code
+      };
+      if (ident.legacy) rec.legacy = true;
+      found.push({ rec, depth });
     }
-    // 先收当前层的项目，再进入分类子目录，保证浅层编号优先。
-    for (const sub of subDirs) walk(sub, depth + 1);
+    for (const sub of subDirs) walkDirs(sub, depth + 1);
   };
-  walk(root, 0);
+  walkDirs(root, 0);
+
+  const groups = new Map();
+  const out = [], hidden = [];
+  for (const f of found) {
+    if (!f.rec.code) { f.rec.id = 'L~' + pathHash(f.rec.path); out.push(f.rec); continue; }
+    if (!groups.has(f.rec.code)) groups.set(f.rec.code, []);
+    groups.get(f.rec.code).push(f);
+  }
+  const primaryMap = o.primary && typeof o.primary === 'object' ? o.primary : {};
+  for (const [code, g] of groups) {
+    if (g.length === 1) { out.push(g[0].rec); continue; }
+    const chosen = typeof primaryMap[code] === 'string' && primaryMap[code] ? projectKey(primaryMap[code]) : '';
+    g.sort((a, b) => ((b.rec.key === chosen) - (a.rec.key === chosen)) || (a.depth - b.depth) || (a.rec.key < b.rec.key ? -1 : a.rec.key > b.rec.key ? 1 : 0));
+    const main = g[0].rec;
+    const mainSpec = specContent(main.path);
+    let mainInv = null;
+    const shown = [main];
+    for (const { rec } of g.slice(1)) {
+      let same = rec.fullName.toLowerCase() === main.fullName.toLowerCase() && specContent(rec.path) === mainSpec;
+      if (same) {
+        if (mainInv === null) mainInv = engineeringInventory(main.path, o.rules);
+        same = engineeringInventory(rec.path, o.rules) === mainInv;
+      }
+      if (same) hidden.push({ code, path: rec.path, key: rec.key, fullName: rec.fullName, primaryPath: main.path });
+      else shown.push(rec);
+    }
+    if (shown.length > 1) {
+      for (const rec of shown) {
+        rec.id = code + '~' + pathHash(rec.path);
+        rec.duplicateCode = true;
+        rec.duplicatePaths = shown.filter((x) => x !== rec).map((x) => x.path);
+      }
+    }
+    out.push(...shown);
+  }
   // 按编号倒序
   out.sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
-  return out;
+  return { projects: out, hidden };
 }
+
+function scanProjects(root, opts) { return discoverProjects(root, opts).projects; }
 
 // 排除自动保存与备份目录
 const EXCLUDE_RE = /(Adobe Premiere Pro Auto-Save|Adobe Premiere Pro Audio Previews|Adobe After Effects 自动保存|Adobe After Effects Auto-Save|02_工程缓存|03_工程备份|04_工程缓存|05_工程备份|备份)([\\/]|$)/i;
@@ -119,6 +190,13 @@ function scanEngineering(projectPath, rules, notesMap) {
     { group: 'AE', dir: rules.scanRoots.AE.dir, exts: rules.scanRoots.AE.exts },
     { group: 'CG', dir: rules.scanRoots.CG.dir, exts: rules.scanRoots.CG.exts }
   ];
+  if (!PROJ_RE.test(path.basename(projectPath)) && !groups.some((g) => fs.existsSync(path.join(projectPath, g.dir))) && fs.existsSync(specPath(projectPath))) {
+    // 老项目没有标准目录：在项目内递归查找
+    const byExt = {};
+    for (const g of groups) for (const x of g.exts) byExt[x] = g.group;
+    walk(projectPath, { group: '', dir: '', exts: Object.keys(byExt), byExt, maxDepth: 4 }, projectPath, rules, notesMap, rows, 0);
+    return rows;
+  }
   for (const g of groups) {
     const scanDir = path.join(projectPath, g.dir);
     if (!fs.existsSync(scanDir)) continue;
@@ -127,7 +205,7 @@ function scanEngineering(projectPath, rules, notesMap) {
   return rows;
 }
 
-function walk(dir, g, projectPath, rules, notesMap, rows) {
+function walk(dir, g, projectPath, rules, notesMap, rows, depth) {
   let entries;
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
   for (const ent of entries) {
@@ -135,7 +213,8 @@ function walk(dir, g, projectPath, rules, notesMap, rows) {
     if (ent.isDirectory()) {
       const rel = relPath(projectPath, full);
       if (EXCLUDE_RE.test(rel + path.sep)) continue;
-      walk(full, g, projectPath, rules, notesMap, rows);
+      if (g.maxDepth && depth >= g.maxDepth) continue;
+      walk(full, g, projectPath, rules, notesMap, rows, (depth || 0) + 1);
       continue;
     }
     if (!ent.isFile()) continue;
@@ -155,7 +234,7 @@ function walk(dir, g, projectPath, rules, notesMap, rows) {
       fullPath: full,
       relPath: rel,
       dir: g.dir,
-      kind: kindForExt(ext, g.group),
+      kind: kindForExt(ext, g.byExt ? g.byExt[ext] : g.group),
       mark: mark,
       note: noteMeta ? noteMeta.note : '',
       size: stat.size,
@@ -402,14 +481,14 @@ function scanProjectFiles(projectPath, rules, what) {
 }
 
 const TASKS = {
-  projects: (a) => scanProjects(a.root, a.opts),
+  projects: (a) => discoverProjects(a.root, a.opts),
   project: (a) => scanProjectFiles(a.path, a.rules, a.what),
   count: (a) => countFiles(a.dir)
 };
 
 module.exports = {
   TASKS, fileFingerprint, parseNotesData, readNotes, scanProjectFiles, applyNotesToEngineering,
-  PROJ_RE, parseProjectFolder, PROJECT_SCAN_MAX_DEPTH, PROJECT_SCAN_SKIP_RE, scanProjects,
+  PROJ_RE, parseProjectFolder, PROJECT_SCAN_MAX_DEPTH, PROJECT_SCAN_SKIP_RE, scanProjects, discoverProjects, identifyProject, projectKey,
   EXCLUDE_RE, kindForExt, scanEngineering, walk, MEDIA_EXTS, IMAGE_EXTS, OUTPUT_EXTS,
   RECENT_OUTPUT_AUDIO_EXTS, RECENT_OUTPUT_EXTS, useForOutput, categoryForOutput, scanOutputs, walkMedia,
   countFiles, scanStructure, scanStructureStatus, scanRecentOutputs

@@ -8,6 +8,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('api', {
   writeClipboard: (text) => ipcRenderer.invoke('app:writeClipboard', String(text == null ? '' : text)),
   getState: (opts) => ipcRenderer.invoke('app:getState', opts || {}),
+  setProjectPrimary: (p) => ipcRenderer.invoke('app:setProjectPrimary', p),
   onCoreChanged: (cb) => { ipcRenderer.on('core:changed', (_e, val) => cb(val)); },
   getRecentOutputs: (opts) => ipcRenderer.invoke('app:getRecentOutputs', opts || {}),
   setRecentOutputsActive: (active) => ipcRenderer.send('recentOutputs:setActive', !!active),

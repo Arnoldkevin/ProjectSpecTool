@@ -328,6 +328,22 @@ function projectByPath(p){
   for (var i = 0; i < list.length; i++) if (String(list[i].path).toLowerCase() === key) return list[i];
   return null;
 }
+/* id 用于索引；界面上显示的编号取 code。 */
+function codeOf(x){
+  if (!x) return '';
+  if (typeof x === 'object') {
+    if (typeof x.code === 'string') return x.code;
+    x = x.id || '';
+  }
+  var id = String(x);
+  var i = id.indexOf('~');
+  if (i < 0) return id;
+  var p = projectById(id);
+  if (p && typeof p.code === 'string') return p.code;
+  return id.slice(0, i) === 'L' ? '' : id.slice(0, i);
+}
+function codeJoin(x, name, sep){ return [codeOf(x), name || ''].filter(Boolean).join(sep); }
+function dupTitle(p){ return '另一个使用编号 ' + codeOf(p) + ' 的项目：\n' + (p.duplicatePaths || []).join('\n'); }
 function activeId(){ return st().activeId || ''; }
 function activeProject(){ return st().activeProject || null; }
 
@@ -795,6 +811,8 @@ function currentFocusProject(){
   var fp = s.focusProject;
   if (fp && fp.id) {
     var list = s.projects || [];
+    var byPath = fp.path ? projectByPath(fp.path) : null;
+    if (byPath) return byPath;
     for (var i = 0; i < list.length; i++) if (list[i].id === fp.id) return list[i];
     return { id: fp.id, name: fp.name || '', path: fp.path || '' };
   }
@@ -1083,11 +1101,11 @@ function recentOutputRowHtml(r){
   if (statusText) tags += '<span class="rout-tag rout-tag-status">' + esc(statusText) + '</span>';
   if (outside) tags += '<span class="rout-tag rout-tag-ext" title="台账已确认登记的项目外产出">项目外</span>';
   if (missing) tags += '<span class="rout-tag rout-tag-miss">' + ic('alert', 11) + '已不存在</span>';
-  var projTxt = [r.projId, r.projName].filter(Boolean).join(' ');
+  var projTxt = [codeOf(r.projId), r.projName].filter(Boolean).join(' ');
   var meta = '<div class="rout-meta">' +
     (r.projId ? '<button class="rout-proj" type="button" data-proj="' + esc(r.projId) + '" title="进入项目详情：' + esc(projTxt) + '">' +
       projectMarkHtml({ id: r.projId, name: r.projName, client: r.projClient }, 'rout-proj-mark') +
-      '<span class="rout-proj-txt"><b>' + esc(r.projId) + '</b>' + (r.projName ? '<span>' + esc(r.projName) + '</span>' : '') + '</span>' + ic('chevronRight', 11) + '</button>' : '') +
+      '<span class="rout-proj-txt"><b>' + esc(codeOf(r.projId)) + '</b>' + (r.projName ? '<span>' + esc(r.projName) + '</span>' : '') + '</span>' + ic('chevronRight', 11) + '</button>' : '') +
     (r.sourceLabel ? '<span class="rout-src" title="来源：' + esc(r.sourceLabel) + '">' + ic('file', 11) + '<span>' + esc(r.sourceLabel) + '</span></span>' : '') +
     (r.actionLabel ? '<span class="rout-src" title="' + esc(r.actionLabel) + '">' + esc(r.actionLabel) + '</span>' : '') +
     (r.note ? '<span class="rout-note" title="' + esc(noteTitle(r.note)) + '">' + esc(notePreview(r.note).split('\n')[0]) + '</span>' : '') +
@@ -1137,7 +1155,7 @@ function recentOutputsEmptyHtml(hasRows){
   }
   var hasFilter = typeOn || !!q;
   if (focusOn && !hasFilter) {
-    var fpTxt = focusProj ? (focusProj.id + (focusProj.name ? ' ' + focusProj.name : '')) : '当前项目';
+    var fpTxt = focusProj ? codeJoin(focusProj, focusProj.name, ' ') : '当前项目';
     return emptyState('当前项目暂无产出',
       '当前项目「' + fpTxt + '」下还没有扫描到视频、图片、音频等产出文件。切回全部项目查看其他项目。',
       'film',
@@ -1198,9 +1216,9 @@ function outputInspectorCommonHtml(o, ctx){
   '</div>';
   // 3) 所属项目
   body += '<section data-insp-sec="project"><div class="field-h">所属项目</div>' +
-    (projId ? '<button class="insp-proj" type="button" data-proj="' + esc(projId) + '" data-insp-proj="1" title="进入项目详情：' + esc(projId + ' ' + projName) + '">' +
+    (projId ? '<button class="insp-proj" type="button" data-proj="' + esc(projId) + '" data-insp-proj="1" title="进入项目详情：' + esc(codeJoin(projId, projName, ' ')) + '">' +
       projectMarkHtml({ id: projId, name: projName, client: proj.client || '' }, 'insp-proj-mark') +
-      '<span class="insp-proj-name">' + esc(projId + (projName ? ' ' + projName : '')) + '</span>' + ic('chevronRight', 12) + '</button>'
+      '<span class="insp-proj-name">' + esc(codeJoin(projId, projName, ' ')) + '</span>' + ic('chevronRight', 12) + '</button>'
       : '<div class="ro-empty">未归属任何项目</div>') +
     ((linked || o.actionLabel || o.host) ? '<dl class="kv">' +
       (linked ? '<dt>关联方式</dt><dd>' + esc(linked) + '</dd>' : '') +
@@ -1263,7 +1281,7 @@ function outputInspectorCommonHtml(o, ctx){
       '</div>' +
       (projId ? '<button class="insp-proj" type="button" data-proj="' + esc(projId) + '" data-insp-proj="1" title="进入项目详情">' +
         projectMarkHtml({ id: projId, name: projName, client: proj.client || '' }, 'insp-proj-mark') +
-        '<span class="insp-proj-name">' + esc(projName || projId) + '</span>' + ic('chevronRight', 12) + '</button>' : '') +
+        '<span class="insp-proj-name">' + esc(projName || codeOf(projId)) + '</span>' + ic('chevronRight', 12) + '</button>' : '') +
     '</div>' +
     '<div class="insp-body">' + body + '</div>' +
   '</aside>';
@@ -1468,7 +1486,7 @@ function recentView(){
 
   var curProj = activeProject();
   var curChip = curProj
-    ? '<button class="ph-cur" type="button" data-proj="' + esc(curProj.id) + '" title="进入当前项目详情">当前项目 <b>' + esc(curProj.id) + '</b><span>' + esc(curProj.name) + '</span>' + ic('chevronRight', 12) + '</button>'
+    ? '<button class="ph-cur" type="button" data-proj="' + esc(curProj.id) + '" title="进入当前项目详情">当前项目 <b>' + esc(codeOf(curProj)) + '</b><span>' + esc(curProj.name) + '</span>' + ic('chevronRight', 12) + '</button>'
     : '<span class="ph-cur is-off">未激活项目</span>';
 
   var pagehead = '<div class="pagehead">' +
@@ -2404,7 +2422,7 @@ function visibleProjects(){
   var list = projects().slice();
   if (q) {
     list = list.filter(function(p){
-      return (p.id + ' ' + p.name + ' ' + p.client + ' ' + p.fullName + ' ' + p.path).toLowerCase().indexOf(q) >= 0;
+      return (codeOf(p) + ' ' + p.name + ' ' + p.client + ' ' + p.fullName + ' ' + p.path).toLowerCase().indexOf(q) >= 0;
     });
   }
   return list;
@@ -2413,7 +2431,7 @@ function wallRowHtml(p){
   var isActive = activeId() && p.id === activeId();
   var empty = (p.count || 0) === 0;
   return '<div class="wrow' + (isActive ? ' is-active' : '') + '" data-proj="' + esc(p.id) + '">' +
-    '<div class="w-id">' + projectMarkHtml(p, 'w-mark') + '<span>' + esc(p.id) + '</span></div>' +
+    '<div class="w-id">' + projectMarkHtml(p, 'w-mark') + '<span>' + esc(codeOf(p) || '—') + '</span></div>' +
     '<div class="w-name">' + esc(p.name) + '</div>' +
     '<div class="w-client">' + esc(p.client || '—') + '</div>' +
     '<div class="r num">' + p.count + '</div>' +
@@ -2422,6 +2440,7 @@ function wallRowHtml(p){
       (isActive
         ? '<span class="pill active">' + ic('check', 10) + '当前激活</span>'
         : '<button class="w-set" type="button" data-act="set-active" data-id="' + esc(p.id) + '" title="把「' + esc(p.name) + '」设为当前项目" aria-label="把「' + esc(p.name) + '」设为当前项目">设为当前项目</button>') +
+      (p.duplicateCode ? '<span class="pill miss dup-code" title="' + esc(dupTitle(p)) + '">编号重复</span>' : '') +
       (empty ? '<span class="pill blank" title="尚未放入工程文件">空项目</span>' : '') + '</div>' +
     '<div class="w-op">' + ic('chevronRight', 14) + '</div>' +
   '</div>';
@@ -2485,12 +2504,12 @@ function wallCardHtml(p){
   var missing = p.dirsMissing || 0;
   /* RC24：封面大字可选编号 / 项目名（设置 → 外观 → 卡片封面）。
      卡身标题行显示另一项，避免同一信息上下重复。 */
-  var coverMode = uiVal('cardCover') === 'name' ? 'name' : 'number';
+  var coverMode = (uiVal('cardCover') === 'name' || !codeOf(p)) ? 'name' : 'number';
   var coverBig = coverMode === 'name'
     ? '<span class="wcard-cover-name" title="' + esc(p.name) + '">' + esc(p.name) + '</span>'
-    : '<span class="wcard-num">' + esc(p.id) + '</span>';
+    : '<span class="wcard-num">' + esc(codeOf(p)) + '</span>';
   var titleItem = coverMode === 'name'
-    ? '<span class="wcard-no mono">' + esc(p.id) + '</span>'
+    ? '<span class="wcard-no mono">' + esc(codeOf(p) || '无编号') + '</span>'
     : '<span class="wcard-name" title="' + esc(p.name) + '">' + esc(p.name) + '</span>';
   var structure = '<span class="' + (missing ? 'st-miss' : 'st-ok') + '">' + ic(missing ? 'alert' : 'check', 11) +
     '结构 ' + dirsPresent + '/' + dirsTotal + '</span>';
@@ -2502,6 +2521,7 @@ function wallCardHtml(p){
         '<span class="wcard-time">' + esc(wallCardGroupLabel(p)) + '</span>' +
       '</div>' +
       coverBig +
+      (p.duplicateCode ? '<span class="wcard-badge miss dup-code" title="' + esc(dupTitle(p)) + '">编号重复</span>' : '') +
     '</div>' +
     '<div class="wcard-body">' +
       '<div class="wcard-titlerow">' + titleItem +
@@ -2576,7 +2596,7 @@ function wallView(){
 
   var active = activeProject();
   var status = '<div class="statusbar"><span>共 ' + projects().length + ' 个项目 · ' + totalEng + ' 个工程</span><span class="sp"></span>' +
-    (active ? '<span>当前激活 <b class="mono">' + esc(active.id) + '</b> ' + esc(active.name) + '</span><span>·</span>' : '<span>未激活项目</span><span>·</span>') +
+    (active ? '<span>当前激活 <b class="mono">' + esc(codeOf(active)) + '</b> ' + esc(active.name) + '</span><span>·</span>' : '<span>未激活项目</span><span>·</span>') +
     '<span>双击打开项目目录</span></div>';
 
   return '<div class="page" data-page="all"><div class="content">' + pagehead + toolbar + body + status + '</div></div>';
@@ -2685,7 +2705,7 @@ function detailLoadingView(){
   var proj = null;
   try { proj = projectByPath(S.detailPath); } catch (e) {}
   var title = proj ? proj.name : '项目详情';
-  var sub = proj ? (proj.id + (proj.client ? ' · ' + proj.client : '')) : '正在读取工程';
+  var sub = proj ? codeJoin(proj, proj.client, ' · ') : '正在读取工程';
   return '<div class="page page-detail" data-page="detail"><div class="content">' +
     '<div class="pagehead"><div class="ph-txt"><h1 class="ph-title">项目详情</h1></div></div>' +
     '<div class="detail-empty detail-loading">' +
@@ -2768,7 +2788,7 @@ function detailView(){
   var kinds = detailKindCounts(p);
 
   var options = projects().map(function(x){
-    return '<option value="' + esc(x.id) + '"' + (x.id === p.id ? ' selected' : '') + '>' + esc(x.id + ' · ' + x.name) + '</option>';
+    return '<option value="' + esc(x.id) + '"' + (x.id === p.id ? ' selected' : '') + '>' + esc(codeJoin(x, x.name, ' · ')) + '</option>';
   }).join('');
 
   var projEntry = projectByPath(p.path);
@@ -2791,7 +2811,8 @@ function detailView(){
     '<div class="phead-txt">' +
       '<div class="phead-name" title="' + esc(p.name) + '">' + esc(p.name) + '</div>' +
       '<div class="phead-id">' +
-        '<span class="phead-num mono">' + esc(p.id) + '</span>' +
+        '<span class="phead-num mono">' + esc(codeOf(p) || '无编号') + '</span>' +
+        (p.duplicateCode ? '<span class="pill miss dup-code" title="' + esc(dupTitle(p)) + '">编号重复</span>' : '') +
         '<span class="phead-client"><span class="phead-client-k">客户</span><span class="phead-client-v" title="' + esc(p.client || '—') + '">' + esc(p.client || '—') + '</span></span>' +
       '</div>' +
     '</div>' +
@@ -3309,12 +3330,42 @@ function settingsRootHtml(){
       '<button class="btn ghost sm" type="button" data-act="reveal-config">在文件夹中显示</button>' +
     '</div></div>' +
     confirm +
+    hiddenCopiesHtml() +
     '<div class="setrules">' +
       '<div class="sr"><span class="k">命名规则</span><span class="v mono">P001_20261201_客户_项目名</span></div>' +
       '<div class="sr"><span class="k">文件夹格式</span><span class="v mono">' + esc((st().rules && st().rules.folderTemplate) || '{ID}_{DATE}_{CLIENT}_{PROJECT}') + '</span></div>' +
       '<div class="sr" data-demo-loc><span class="k">示例项目</span><span class="v">' + demoDesc + '</span></div>' +
     '</div>' +
   '</section>';
+}
+function copyLabel(p){
+  var root = normPathKey(st().root || '');
+  return root && normPathKey(p).indexOf(root + String.fromCharCode(92)) === 0 ? String(p).slice(root.length + 1) : String(p);
+}
+function hiddenCopiesHtml(){
+  var list = st().hiddenCopies || [];
+  if (!list.length) return '';
+  return '<div class="formrow hidden-copies"><div class="k">已隐藏的副本</div><div class="formctl hidden-copies-list">' +
+    list.map(function(h){
+      return '<div class="hidden-copy" data-copy="' + esc(h.path) + '">' +
+        '<div class="hidden-copy-txt"><span class="mono" title="' + esc(h.path) + '">' + esc(copyLabel(h.path)) + '</span>' +
+        '<span class="hidden-copy-sub" title="' + esc(h.primaryPath) + '">与当前显示的 ' + esc(copyLabel(h.primaryPath)) + ' 内容相同</span></div>' +
+        '<button class="btn ghost sm" type="button" data-act="open-folder" data-path="' + esc(h.path) + '">打开文件夹</button>' +
+        '<button class="btn sm" type="button" data-act="show-copy" data-path="' + esc(h.path) + '">改为显示这一份</button></div>';
+    }).join('') + '</div></div>';
+}
+async function showHiddenCopy(p){
+  var r = await window.api.setProjectPrimary(p);
+  if (!r || !r.ok) { toast((r && r.error) || '切换失败', true); return; }
+  S.state = r.state;
+  if (S.detailPath && !projectByPath(S.detailPath)) {
+    var np = projectByPath(p);
+    S.detail = null;
+    S.detailId = np ? np.id : null;
+    S.detailPath = np ? np.path : null;
+  }
+  render();
+  toast('已切换显示的副本');
 }
 /* RC18：「默认值」从设置移到主界面「全部项目」页头，弹窗编辑。 */
 function defaultsModalHtml(){
@@ -5168,7 +5219,7 @@ async function setActiveFromUi(pid){
   }
   if (r && r.ok === false) { toast('设为当前失败：' + (r.error || '未知错误'), true); return; }
   if (S.state) { S.state.activeId = p.id; S.state.activeProject = p; }
-  toast('已设为当前项目：' + p.id + ' ' + p.name);
+  toast('已设为当前项目：' + codeJoin(p, p.name, ' '));
   render();
 }
 
@@ -6064,6 +6115,7 @@ document.addEventListener('click', async function(e){
       return;
     }
     if (a === 'choose-root') { await chooseProjectsRoot(); return; }
+    if (a === 'show-copy') { await showHiddenCopy(act.dataset.path); return; }
     if (a === 'reveal-config') { await window.api.revealConfig(); return; }
     if (a === 'load-demo') { await settingsLoadDemo(false); return; }
     if (a === 'rescan-plugins') { await refreshPluginStatus(true); await loadSoftwareIcons(true); toast('已重新检测插件状态'); return; }

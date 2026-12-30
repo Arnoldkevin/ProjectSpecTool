@@ -31,13 +31,13 @@ function createStore(ctx) {
   const clone = (rows) => rows.map((r) => Object.assign({}, r));
   const mem = {
     live: false, root: '', rootKey: '', gen: 0, ready: false, rules: null,
-    list: [], entries: new Map(), full: null, fullNext: null, lastFullMs: 0, fullAt: 0, scans: 0
+    list: [], hidden: [], entries: new Map(), full: null, fullNext: null, lastFullMs: 0, fullAt: 0, scans: 0
   };
 
   const emit = (type, p, origin) => { if (ctx.events) ctx.events.emit(type, p, origin); };
   const canObserve = (p) => !isTestMode() || (testWriteRoot() && isInsideOrEqual(testWriteRoot(), p));
   const sigOf = (rows) => (rows || []).map((r) => r.key + '\u0001' + r.mtime + '\u0001' + r.size).join('\u0002');
-  const listSig = (list) => list.map((p) => [p.path, p.id, p.name, p.client, p.date, p.duplicateCode ? 1 : 0].join('\u0001')).join('\u0002');
+  const listSig = (list) => list.map((p) => [p.path, p.id, p.name, p.client, p.date, (p.duplicatePaths || []).join(',')].join('\u0001')).join('\u0002');
 
   function resetMem(root) {
     mem.gen++;
@@ -45,6 +45,7 @@ function createStore(ctx) {
     mem.rootKey = keyOf(root);
     mem.ready = false;
     mem.list = [];
+    mem.hidden = [];
     mem.entries = new Map();
     mem.full = null;
     mem.fullNext = null;
@@ -105,9 +106,11 @@ function createStore(ctx) {
     }
     return changed;
   }
-  function setList(list) {
-    const changed = mem.ready && listSig(list) !== listSig(mem.list);
+  function setList(d) {
+    const list = d.projects;
+    const changed = mem.ready && (listSig(list) !== listSig(mem.list) || JSON.stringify(d.hidden) !== JSON.stringify(mem.hidden));
     mem.list = list;
+    mem.hidden = d.hidden;
     const keep = new Set(list.map((p) => keyOf(p.path)));
     for (const [k, e] of mem.entries) if (!keep.has(k) && !e.job) mem.entries.delete(k);
     return changed;
@@ -160,10 +163,11 @@ function createStore(ctx) {
     const t0 = Date.now();
     const job = (async () => {
       mem.rules = loadRules();
-      const list = await ctx.scanClient.run('projects', { root: mem.root, opts: discoverOpts() });
+      const found = await ctx.scanClient.run('projects', { root: mem.root, opts: discoverOpts() });
       if (gen !== mem.gen) return false;
+      const list = found.projects;
       const wasReady = mem.ready;
-      const listChanged = setList(list);
+      const listChanged = setList(found);
       let i = 0;
       const lane = async () => {
         while (i < list.length && gen === mem.gen) {
@@ -199,9 +203,10 @@ function createStore(ctx) {
     syncRoot(root);
     const t0 = Date.now();
     mem.rules = loadRules();
-    const list = scanProjects(mem.root, discoverOpts());
+    const found = ctx.discoverProjects(mem.root, discoverOpts());
+    const list = found.projects;
     const wasReady = mem.ready;
-    const listChanged = setList(list);
+    const listChanged = setList(found);
     for (const p of list) {
       const e = entryFor(p.path);
       if (applyScan(e, scanCore.scanProjectFiles(p.path, mem.rules, { eng: true })) && notify && wasReady) emit('files', e.path, 'external');
@@ -321,7 +326,7 @@ function createStore(ctx) {
       for (const r of (e && e.eng) || []) {
         const mtimeMs = Number(r.mtime) > 0 ? Number(r.mtime) : 0;
         rows.push({
-          projectId: p.id, projectName: p.name, projectFullName: p.fullName || '', projectPath: p.path,
+          projectId: p.id, projectCode: p.code, projectName: p.name, projectFullName: p.fullName || '', projectPath: p.path,
           relPath: r.relPath, fileName: r.name, fullPath: r.fullPath, kind: r.kind, mark: r.mark || '',
           displayName: quicknoteCore.engineeringDisplayName(r.name, r.kind),
           mtimeMs, mtimeLabel: mtimeMs > 0 ? quicknoteCore.formatTimeLabel(mtimeMs, nowMs) : ''
@@ -377,6 +382,12 @@ function createStore(ctx) {
     { key: 'week', title: '本周' },
     { key: 'older', title: '更早' }
   ];
+
+  function withIdentityFlags(row, p) {
+    if (p.legacy) row.legacy = true;
+    if (p.duplicateCode) { row.duplicateCode = true; row.duplicatePaths = p.duplicatePaths.slice(); }
+    return row;
+  }
 
   function buildState(opts) {
     const config = loadConfig();
@@ -451,8 +462,10 @@ function createStore(ctx) {
       const keyCount = eng.filter(e => e.mark === 'key').length;
       // 卡片需要结构三态与占用；三态用浅层扫描，工程占用直接复用已扫描的 eng。
       const structure = info ? info.entry.structure : [];
-      return {
+      const row = {
         id: p.id,
+        key: p.key,
+        code: p.code,
         date: p.date,
         client: p.client,
         name: p.name,
@@ -474,6 +487,7 @@ function createStore(ctx) {
         hasNotes: p.hasNotes,
         notesCount: p.notesCount
       };
+      return withIdentityFlags(row, p);
     });
     projectList.sort((a, b) => b.modified - a.modified);
 
@@ -494,7 +508,7 @@ function createStore(ctx) {
       const qbBase = ctx.host.quicknoteSnapshot();
       if (qbBase && qbBase.focusProject && qbBase.focusProject.id) {
         const fp = qbBase.focusProject;
-        const owner = projectList.find(pr => pr.id === fp.id) || null;
+        const owner = (fp.path && projectList.find(pr => keyOf(pr.path) === keyOf(fp.path))) || projectList.find(pr => pr.id === fp.id) || null;
         focusProject = owner
           ? { id: owner.id, name: owner.name, path: owner.path }
           : { id: fp.id, name: fp.name || '', path: fp.path || '' };
@@ -581,6 +595,7 @@ function createStore(ctx) {
       activeProject,
       focusProject,
       projects: projectList,
+      hiddenCopies: mem.hidden.slice(),
       recent,
       stats,
       plugins: ctx.host.pluginState(),
@@ -691,7 +706,7 @@ function createStore(ctx) {
     const gen = mem.gen;
     try {
       if (mem.ready && mem.lastFullMs > FRESH_BUDGET_MS) projects = storedProjects();
-      else projects = (await ctx.scanClient.run('projects', { root, opts: discoverOpts() })).map(p => ({ id: p.id, date: p.date, client: p.client, name: p.name, fullName: p.fullName, path: p.path }));
+      else projects = (await ctx.scanClient.run('projects', { root, opts: discoverOpts() })).projects.map(p => ({ id: p.id, date: p.date, client: p.client, name: p.name, fullName: p.fullName, path: p.path }));
     } catch (e) { projects = []; }
     const nowMs = Date.now();
     const allRows = [];
@@ -908,8 +923,9 @@ function createStore(ctx) {
     if (!(opts && opts.cached && entry.eng && entry.outputs)) scanEntrySync(entry, { eng: true, outputs: true });
 
     const dirName = path.basename(projectPath);
-    const parsed = parseProjectFolder(dirName) || { id: '', date: '', client: '', name: dirName };
     const meta = readJsonSafe(path.join(projectPath, '.project_spec.json'));
+    // 身份以项目列表为准，保证重复编号时与列表的 id 一致
+    const parsed = mem.list.find((p) => p.key === keyOf(projectPath)) || ctx.identifyProject(projectPath, meta) || { id: '', code: '', key: keyOf(projectPath), date: '', client: '', name: dirName };
     const eng = clone(entry.eng);
     eng.sort((a, b) => b.mtime - a.mtime);
     for (const e of eng) {
@@ -977,8 +993,10 @@ function createStore(ctx) {
       try { ensureStructureRefresh(projectPath, rules, structureSnap.tasks); } catch (e) {}
     }
 
-    return {
+    return withIdentityFlags({
       id: parsed.id,
+      key: parsed.key,
+      code: parsed.code,
       date: parsed.date,
       client: parsed.client,
       name: parsed.name,
@@ -993,7 +1011,7 @@ function createStore(ctx) {
       structurePending,
       structureSeq: ctx.getStructureUpdateSeq(),
       ledger: ledgerInfo
-    };
+    }, parsed);
   }
 
   return {

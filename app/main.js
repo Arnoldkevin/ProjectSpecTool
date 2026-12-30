@@ -409,7 +409,7 @@ function buildQuickNoteSnapshot(effectiveStatus, opts) {
   const active = st.activeProject || null;
   const nowMs = Date.now();
   const projectsFull = st.projects || [];
-  const projects = projectsFull.map(p => ({ id: p.id, name: p.name, path: p.path }));
+  const projects = projectsFull.map(p => ({ id: p.id, code: p.code, name: p.name, path: p.path }));
   const fileExists = (p) => {
     try { return fs.statSync(p).isFile(); } catch (e) { return false; }
   };
@@ -541,6 +541,7 @@ function buildQuickNoteSnapshot(effectiveStatus, opts) {
     : null;
   const focusProject = focusProjectOwner ? {
     id: focusProjectOwner.id,
+    code: focusProjectOwner.code,
     name: focusProjectOwner.name,
     path: focusProjectOwner.path,
     firstChar: _qnFirstChar(focusProjectOwner.name)
@@ -548,6 +549,7 @@ function buildQuickNoteSnapshot(effectiveStatus, opts) {
   const contentOwner = focusProjectOwner || active;
   const contentProject = contentOwner ? {
     id: contentOwner.id,
+    code: contentOwner.code,
     name: contentOwner.name,
     path: contentOwner.path,
     firstChar: _qnFirstChar(contentOwner.name)
@@ -799,6 +801,7 @@ function buildQuickNoteSnapshot(effectiveStatus, opts) {
   const defaultTargetRelPath = (focusedHit && !(focusedDoc && focusedDoc.unsaved)) ? focusedHit.relPath : '';
   const activeOut = active ? {
     id: active.id,
+    code: active.code,
     name: active.name,
     path: active.path,
     firstChar: _qnFirstChar(active.name || active.id)
@@ -3128,7 +3131,7 @@ function registerIpc() {
       const root = String(config.projectsRoot || '');
       let rootExists = false;
       try { rootExists = !!root && fs.statSync(root).isDirectory(); } catch (e) {}
-      const existing = rootExists ? scanProjects(root) : [];
+      const existing = rootExists ? core.allProjectsForCreate(root) : [];
       return {
         ok: true,
         root,
@@ -3144,6 +3147,17 @@ function registerIpc() {
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }
+  });
+
+  ipcMain.handle('app:setProjectPrimary', async (_e, projectPath) => {
+    try {
+      const r = core.setProjectPrimary(projectPath);
+      if (!r.ok) return r;
+      const state = await store.queryState({ force: true });
+      core.events.emit('projects', r.path, 'desktop');
+      notifyQuicknoteRefresh(true);
+      return { ok: true, state };
+    } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
   });
 
   ipcMain.handle('app:previewProjectCreate', (_e, payload) => {

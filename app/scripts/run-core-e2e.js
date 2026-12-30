@@ -16,7 +16,16 @@ const A = 'P001_20261201_客户甲_项目一', B = 'P002_20261202_客户乙_项�
 const put = (f, body) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, body == null ? 'x' : (typeof body === 'string' ? body : JSON.stringify(body))); return f; };
 const notesBody = (note, rel) => ({ version: 1, items: [{ relPath: rel || REL, kind: 'AE', star: '', note, updatedAt: '2026-12-01 10:00' }] });
 
+const C = 'P001_20261203_客户丙_项目三';
 const SETUP = {
+  dup(root) {
+    put(path.join(root, A, REL));
+    put(path.join(root, C, REL));
+    put(path.join(root, '归档', A, REL));
+    put(path.join(root, '老片子', '.project_spec.json'), { projectName: '老片子' });
+    put(path.join(root, '老片子', '素材', '旧工程.aep'));
+    return path.join(root, A);
+  },
   sync(root) { put(path.join(root, A, REL)); put(path.join(root, B, REL)); return path.join(root, A); }
 };
 
@@ -78,6 +87,49 @@ async function needQn() {
 const qnNote = () => qjs('(window.__last && window.__last.engineering[0] || {}).note');
 
 const phases = {
+  async dup() {
+    const pc = path.join(root, C), copy = path.join(root, '归档', A);
+    win.show(); win.focus();
+    const list = await js('window.__pst.projectList()');
+    const ida = list.find((p) => p.path === pa).id, idc = list.find((p) => p.path === pc).id;
+    check(list.length === 3 && ida !== idc, '两个同编号项目和老项目都显示', list);
+    const sel = (attr, id) => '[' + attr + '=' + J(id) + ']';
+    await js("window.__pst.apply({page:'all', wallMode:'cards'})");
+    const marks = await js("Array.from(document.querySelectorAll('.wcard .dup-code')).map(e=>e.title)");
+    check(marks.length === 2 && marks.some((t) => t.includes(pa)) && marks.some((t) => t.includes(pc)), '卡片显示编号重复标记并提示另一路径', marks);
+    check(!(await js("document.body.innerText.includes('P001~') || document.body.innerText.includes('L~')")), '卡片只显示编号');
+    await shot('dup-cards');
+    await js("window.__pst.apply({page:'all', wallMode:'list', wallGroup:'month'})");
+    check(await js("document.querySelectorAll('.wrow').length===3 && document.querySelectorAll('.wrow .dup-code').length===2"), '列表按月分组可处理空日期');
+    await shot('dup-list');
+
+    const noteOf = (p) => { try { return JSON.parse(fs.readFileSync(path.join(p, '.project_notes.json'), 'utf8')).items[0].note; } catch (e) { return ''; } };
+    for (const [id, p, text] of [[idc, pc, '丙的备注'], [ida, pa, '甲的备注']]) {
+      await js("window.__pst.apply({page:'all', wallMode:'cards'})");
+      await click('.wcard-go' + sel('data-proj', id));
+      check(await waitFor(() => js(`S.page==='detail' && S.detail && S.detail.path===${J(p)}`)), '分别打开详情：' + path.basename(p));
+      check(await js("document.querySelector('.phead-num').textContent==='P001' && !!document.querySelector('.dup-code')"), '详情页显示编号和重复标记');
+      if (p === pc) {
+        await click('.btn' + sel('data-act', 'set-active') + sel('data-id', id));
+        check(await waitFor(() => JSON.parse(fs.readFileSync(path.join(ud, 'config.json'), 'utf8')).lastProjectPath === pc), '可把第二个同编号项目设为当前');
+      }
+      await js(`window.__pst.apply({detailSelected:${J(path.join(p, REL))}})`);
+      check(await waitFor(() => has('#note-edit')), '详情页可编辑备注');
+      await js(`(function(){var t=document.getElementById('note-edit');t.value=${J(text)};t.dispatchEvent(new Event('input',{bubbles:true}));return saveNote(false).then(()=>true);})()`);
+      check(noteOf(p) === text, '备注写入对应项目');
+      if (p === pc) { check(noteOf(pa) === '', '另一个同编号项目不受影响'); await shot('dup-detail'); }
+    }
+    check(noteOf(pc) === '丙的备注', '两个项目的备注互不影响');
+    await js("window.__pst.apply({page:'recent'})");
+    check(!(await js("document.body.innerText.includes('P001~') || document.body.innerText.includes('L~')")), '最近改动只显示编号');
+
+    await js("window.__pst.apply({page:'settings', settingsSection:'root'})");
+    check(await has('.hidden-copy [data-act="open-folder"]'), '设置页列出已隐藏的副本');
+    await shot('dup-settings');
+    await click('[data-act="show-copy"]');
+    check(await waitFor(() => js(`window.__pst.projectList().some(p=>p.path===${J(copy)}) && !window.__pst.projectList().some(p=>p.path===${J(pa)})`)), '可改为显示另一份副本');
+    check(noteOf(pa) === '甲的备注', '切换副本不改动项目文件');
+  },
   async sync() {
     const core = global.__pstCore;
     check(core.scanClient.status().mode === 'worker' && core.scanClient.status().running, '扫描在工作线程中运行', core.scanClient.status());
