@@ -1481,6 +1481,7 @@ async function runRegression(ctx) {
       return { ok: !!(hm && zm), hit: hm ? Number(hm[1]) : null, ballAbovePanel: zm ? zm[1] === 'True' : null, raw: out.slice(0, 160) };
     } catch (e) { return { ok: false, error: String(e && e.message || e).slice(0, 200) }; }
   }
+  const rc46RealWa = (() => { try { return Object.assign({}, screen.getPrimaryDisplay().workArea); } catch (e) { return null; } })();
   function rc46OsMove(x, y) {
     try {
       const ps = '$sig = \'[DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);\'; ' +
@@ -1582,7 +1583,86 @@ async function runRegression(ctx) {
   /* 真实 OS 点击 + 状态校验 + 干扰重试。返回 { ok, via:'os'|'none', attempts, displaced, stableClicks, undelivered, interference, realFailure, verify, clickThrough }。
    * opts.evCheck（可选）：点击后稳定校验失败时调用，返回 { delivered:boolean, ev }；delivered===false 表示 OS 按下/点击事件没有送达目标渲染层
    * （共享桌面上外部窗口鼠标捕获等干扰），计为干扰并重试；delivered===true 但状态未变化 → 真实失败（不回退、不掩盖缺陷）。 */
+  /* 把光标移出球窗口，避免悬停上浮样式干扰位置断言。 */
+  async function rc46ParkCursorAway(rect) {
+    if (process.platform !== 'win32' || !rect) return;
+    const p = screen.getCursorScreenPoint();
+    const m = 16;
+    if (p.x < rect.x - m || p.y < rect.y - m || p.x > rect.x + rect.width + m || p.y > rect.y + rect.height + m) return;
+    const wa = rc46RealWa || { x: 0, y: 0, width: 1280, height: 720 };
+    const tx = rect.x + rect.width / 2 < wa.x + wa.width / 2 ? wa.x + Math.round(wa.width * 0.75) : wa.x + Math.round(wa.width * 0.25);
+    const ty = rect.y + rect.height / 2 < wa.y + wa.height / 2 ? wa.y + Math.round(wa.height * 0.75) : wa.y + Math.round(wa.height * 0.25);
+    rc46OsMove(tx, ty);
+    await sleep(350);
+  }
+  /* 采样期间若光标又移回球上，临时让球不接收指针，避免悬停样式干扰。这些用例都由程序触发，不依赖球上的指针。 */
+  async function rc46ShieldBallHover(rect, on) {
+    if (on) await rc46ParkCursorAway(rect);
+    const hovered = await bjs('(function(on){ var h=!!document.querySelector("#qn-ball-wrap :hover"); var s=document.getElementById("__rc46Shield"); if(on&&!s){ s=document.createElement("style"); s.id="__rc46Shield"; s.textContent="html,body,body *{pointer-events:none !important}"; document.head.appendChild(s); } if(!on&&s) s.remove(); return h; })(' + (on ? 'true' : 'false') + ')');
+    if (on && hovered) {
+      try { ballWindow().webContents.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 }); ballWindow().webContents.sendInputEvent({ type: 'mouseMove', x: 1, y: 1 }); } catch (e) {}
+      await sleep(300);
+    }
+  }
+  /* 用一个与产品无关的普通窗口探测系统注入的点击能否送达。
+   * 返回 'blocked'（独立窗口也收不到）、'ok'（能收到）或 'unknown'（无法判断，按真实失败处理）。 */
+  async function rc46ProbeOsInput() {
+    let probe = null;
+    const pw = panelWindow();
+    const hadFocus = !!(pw && !pw.isDestroyed() && pw.isFocused());
+    try {
+      const wa = rc46RealWa;
+      if (!wa) return 'unknown';
+      const spots = [[0.8, 0.6], [0.6, 0.3], [0.7, 0.85], [0.5, 0.5]].map(s => ({ x: wa.x + Math.round(wa.width * s[0]), y: wa.y + Math.round(wa.height * s[1]) }));
+      let { x, y } = spots[0];
+      probe = new electron.BrowserWindow({
+        x: x - 80, y: y - 60, width: 160, height: 120, frame: false, show: false, resizable: false,
+        skipTaskbar: true, focusable: false, alwaysOnTop: true, backgroundColor: '#808080',
+        webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
+      });
+      await probe.loadURL('data:text/html,<body style="margin:0;height:100vh"><script>window.n=0;addEventListener("pointerdown",function(){window.n++},true)</script></body>');
+      probe.setAlwaysOnTop(true, 'screen-saver');
+      probe.showInactive();
+      probe.moveTop();
+      await sleep(300);
+      const hwnd = rc46HwndNum(probe);
+      let placed = false;
+      for (const s of spots) {
+        x = s.x; y = s.y;
+        probe.setBounds({ x: x - 80, y: y - 60, width: 160, height: 120 });
+        probe.moveTop();
+        await sleep(120);
+        const hit = rc46Win32State(hwnd, hwnd, x, y);
+        if (hit.ok && hit.hit === hwnd) { placed = true; break; }
+      }
+      if (!placed) return 'unknown';
+      let missed = 0;
+      for (let i = 0; i < 5 && missed < 2; i++) {
+        const v = rc46OsClickVerdict(x, y, 60, 60);
+        if (!v.clicked) { if (v.displaced) { await sleep(300); continue; } return 'unknown'; }
+        await sleep(300);
+        if ((await probe.webContents.executeJavaScript('window.n')) > 0) return 'ok';
+        missed += 1;
+      }
+      return missed === 2 ? 'blocked' : 'unknown';
+    } catch (e) {
+      return 'unknown';
+    } finally {
+      try { if (probe && !probe.isDestroyed()) probe.destroy(); } catch (e) {}
+      try { if (hadFocus && pw && !pw.isDestroyed()) { pw.focus(); await sleep(120); } } catch (e) {}
+    }
+  }
+  const rc46PanelEvReset = '(function(){ if(window.__r3PanelEv===undefined){ ["pointerdown","mousedown"].forEach(function(t){ window.addEventListener(t,function(){ window.__r3PanelEv++; },true); }); } window.__r3PanelEv=0; return true; })()';
+  /* opts.panelClick：面板上的点击。面板没收到按下、且独立探测窗口同样收不到时，判为环境拦截并允许回退。 */
   async function rc46OsClickRobust(x, y, verify, opts) {
+    const res = await rc46OsClickRobustInner(x, y, verify, opts);
+    if (opts && opts.panelClick) {
+      if (!Array.isArray(details.rc46PanelClicks)) details.rc46PanelClicks = [];
+      details.rc46PanelClicks.push({ name: opts.panelClick, via: res.ok ? 'os' : (res.interference ? 'fallback' : 'none'), osInputBlocked: !!res.osInputBlocked, probe: res.osProbe || null });
+    }
+    return res;
+  }
+  async function rc46OsClickRobustInner(x, y, verify, opts) {
     const max = (opts && opts.max) || 12;
     const settleMs = (opts && opts.settleMs) || 170;
     const cond = opts && opts.cond;
@@ -1590,6 +1670,8 @@ async function runRegression(ctx) {
     for (let i = 0; i < max; i++) {
       attempts += 1;
       if (opts && opts.beforeAttempt) { try { await opts.beforeAttempt(attempts); } catch (eBefore) {} }
+      let panelEvArmed = false;
+      if (opts && opts.panelClick) { try { panelEvArmed = (await pjs(rc46PanelEvReset)) === true; } catch (eArm) {} }
       const st = await rc46OsWaitStableAt(x, y, cond, { tries: 2 });
       if (!st.ok) {
         if (st.why === 'condition') {
@@ -1628,8 +1710,23 @@ async function runRegression(ctx) {
           continue;
         }
       }
+      let osProbe = null;
+      if (panelEvArmed) {
+        let got = -1;
+        try { got = await pjs('window.__r3PanelEv'); } catch (eRead) {}
+        if (got === 0) {
+          osProbe = await rc46ProbeOsInput();
+          if (osProbe === 'ok' && attempts < 3 && i < max - 1) {
+            /* 点击失败时环境可能正被拦截、探测时已恢复：重试，连续失败才算真实失败。 */
+            continue;
+          }
+          if (osProbe === 'blocked') {
+            return { ok: false, via: 'none', attempts, displaced: displacedCount, stableClicks, undelivered: undelivered + 1, lastEv, verify: lastVerify, verdict: v, clickThrough: lastCt, realFailure: false, interference: true, osInputBlocked: true, osProbe };
+          }
+        }
+      }
       /* 光标稳定、真实点击已执行且事件已送达但目标状态未变化 → 真实失败（不回退） */
-      return { ok: false, via: 'none', attempts, displaced: displacedCount, stableClicks, undelivered, lastEv, verify: lastVerify, verdict: v, clickThrough: lastCt, realFailure: true, interference: false };
+      return { ok: false, via: 'none', osProbe, attempts, displaced: displacedCount, stableClicks, undelivered, lastEv, verify: lastVerify, verdict: v, clickThrough: lastCt, realFailure: true, interference: false };
     }
     const interference = !condFail && (displacedCount > 0 || undelivered > 0) && stableClicks === undelivered;
     return { ok: false, via: 'none', attempts, displaced: displacedCount, stableClicks, undelivered, lastEv, verify: lastVerify, verdict: lastVerdict, clickThrough: lastCt, interference, realFailure: !!condFail || !interference, condFail };
@@ -7921,6 +8018,11 @@ async function runRegression(ctx) {
               return await waitQState(s => !!s.panelOpen === !!open, open ? 'RC46 快捷打开速记面板' : 'RC46 快捷收起速记面板', 5000);
             }
             async function rc46Trace(triggerFn, label) {
+              await rc46ShieldBallHover(ballWindow().getBounds(), true);
+              try { return await rc46TraceInner(triggerFn, label); }
+              finally { await rc46ShieldBallHover(null, false); }
+            }
+            async function rc46TraceInner(triggerFn, label) {
               const bw = ballWindow(), pw = panelWindow();
               const pre = { ball: bw.getBounds(), visible: bw.isVisible(), panel: pw.getBounds(), panelVisible: pw.isVisible() };
               rc46Moves.length = 0;
@@ -8117,6 +8219,7 @@ async function runRegression(ctx) {
               const rc46MatrixEvidence = [];
               for (let pi = 0; pi < rc46Positions.length; pi++) {
                 const pos = rc46Positions[pi];
+                await rc46ParkCursorAway({ x: pos.x, y: pos.y, width: W46, height: W46 });
                 const curP = qn.getDebugState().ballPos;
                 if (curP.x !== pos.x || curP.y !== pos.y) await syntheticDrag(pos.x - curP.x, pos.y - curP.y);
                 await waitFor(() => { const d = qn.getDebugState(); return d.ballPos && d.ballPos.x === pos.x && d.ballPos.y === pos.y && d.windowBounds && d.windowBounds.x === pos.x && d.windowBounds.y === pos.y && d.windowBounds.width === 108 && d.windowBounds.height === 108 && !d.switching && !d.pendingBounds; }, 'RC46 移动球到 ' + pos.name, 5000);
@@ -8156,6 +8259,7 @@ async function runRegression(ctx) {
                * 旧实现每次 commit 都 setBounds 球窗口；面板打开时 refresh(true) 以 getBounds() 严格相等判 panelDiffer，恒判 true →
                * 重放 is-switching（opacity 0）+ is-enter 0.18s 淡入（保存等触发 refresh 时整面板闪一下）。 */
               {
+                await rc46ParkCursorAway(ballWindow().getBounds());
                 await ensurePanelOpen();
                 await waitTransition('RC46 refresh 用例前打开面板');
                 if ((await qjs('window.__qn.tab()')) !== 'note') await switchTabReal('note');
@@ -8524,7 +8628,7 @@ async function runRegression(ctx) {
                   await hideToastForShot();
                   /* 真实 OS 点击优先 + 光标稳定校验 + 外部干扰重试；仅当重试耗尽且每次都是被外部移走（interference=true）才回退 sendInputEvent 断言功能 */
                   const narrowVerifyNote = async () => { const t = await pjs('window.__qn.tab()'); return { ok: t === 'note', tab: t }; };
-                  const realReq = await rc46OsClickRobust(clickScreen.x, clickScreen.y, narrowVerifyNote, { max: 10, settleMs: 300 });
+                  const realReq = await rc46OsClickRobust(clickScreen.x, clickScreen.y, narrowVerifyNote, { max: 10, settleMs: 300, panelClick: '窄工作区页签' });
                   let realOk = realReq.ok;
                   let narrowInterference = false, fallbackOk = false, fallbackInfo = null;
                   if (!realOk && realReq.interference) {
@@ -8548,7 +8652,7 @@ async function runRegression(ctx) {
                     auditNarrow.noteBoxWithinPanel === true && auditNarrow.textarea && auditNarrow.textarea.withinPanel === true &&
                     auditNarrow.panelRect.left === 38 && auditNarrow.panelRect.top === 24 && auditNarrow.panelRect.width === 360 && auditNarrow.panelRect.height === narrowPv.h,
                     'RC46 复核 P2-1：窄工作区 800×1280 打开面板：面板窗口=' + JSON.stringify(narrowPwDbg) + '（=layout.panelWindow ±2、完整夹在 800×1280 工作区内），面板局部 (38,24,360,' + narrowPv.h + ')、panelVisual ∩ 球窗口 = ∅、页签与速记内容完整可见；' +
-                    (realOk ? '真实 OS 鼠标点击 #qn-tab-note 左端（屏幕 ' + clickScreen.x + ',' + clickScreen.y + '，旧方案此点被球窗口覆盖）成功切回速记页（真实路径，interference=false）' : (fallbackOk ? '真实 OS 鼠标点击 #qn-tab-note 左端（屏幕 ' + clickScreen.x + ',' + clickScreen.y + '）被外部光标干扰（interference=true，尝试 ' + realReq.attempts + ' 次、displaced=' + realReq.displaced + '），回退 Electron sendInputEvent 点击窗口局部 ' + winLocalClick.x + ',' + winLocalClick.y + ' 成功切回速记页' : '真实 OS 点击与 sendInputEvent 回退均未命中（真实失败：' + JSON.stringify(realReq.verdict || realReq.verify || realReq) + '）')) +
+                    (realOk ? '真实 OS 鼠标点击 #qn-tab-note 左端（屏幕 ' + clickScreen.x + ',' + clickScreen.y + '，旧方案此点被球窗口覆盖）成功切回速记页（真实路径，interference=false）' : (fallbackOk ? '真实 OS 鼠标点击 #qn-tab-note 左端（屏幕 ' + clickScreen.x + ',' + clickScreen.y + '）被外部光标干扰（interference=true，尝试 ' + realReq.attempts + ' 次、displaced=' + realReq.displaced + (realReq.osInputBlocked ? '、系统注入的点击被环境拦截' : '') + '），回退 Electron sendInputEvent 点击窗口局部 ' + winLocalClick.x + ',' + winLocalClick.y + ' 成功切回速记页' : '真实 OS 点击与 sendInputEvent 回退均未命中（真实失败：' + JSON.stringify(realReq.verdict || realReq.verify || realReq) + '）')) +
                     '，activeTab=note、速记页无溢出、textarea 完整在面板内',
                     JSON.stringify({ geoOk, realOk, fallbackOk, narrowInterference, realClickRes: realReq.verdict, realReq: { ok: realReq.ok, attempts: realReq.attempts, displaced: realReq.displaced, stableClicks: realReq.stableClicks, interference: realReq.interference, realFailure: realReq.realFailure, verify: realReq.verify }, fallbackInfo, clickScreen, oldClickScreen, oldClickInBallWin, clickInBallWin, winLocalClick, ballWin: narrowDbg.windowBounds, panelWin: narrowPwDbg, want: { side: narrowWant.side, pv: narrowPv, pw: narrowPw }, domBefore: narrowDom, domAfter: { activeTab: narrowAfterDom.activeTab, panelHidden: narrowAfterDom.panelHidden, notePanelHidden: narrowAfterDom.notePanelHidden, openPanelHidden: narrowAfterDom.openPanelHidden }, audit: { ok: auditNarrow.ok, over: auditNarrow.over, panelRect: auditNarrow.panelRect, textarea: auditNarrow.textarea } }));
                 } finally {
@@ -8761,7 +8865,7 @@ async function runRegression(ctx) {
                         await sleep(50);
                         let mVia = 'none', mInterference = false, mReq = null, mFb = null, mActive = '';
                         if (marginHover.ok) {
-                          mReq = await rc46OsClickRobust(cand.x, cand.y, verifyFocus, { max: 10, settleMs: 180, cond: (ct) => ct.ignoring === true && ct.inside === false, beforeAttempt: async () => { await blurTa(); await sleep(40); } });
+                          mReq = await rc46OsClickRobust(cand.x, cand.y, verifyFocus, { max: 10, settleMs: 180, panelClick: c.name + ' 输入框', cond: (ct) => ct.ignoring === true && ct.inside === false, beforeAttempt: async () => { await blurTa(); await sleep(40); } });
                           mActive = mReq.verify ? (mReq.verify.id || '') : '';
                           if (mReq.ok) mVia = 'os';
                           else if (mReq.interference) {
@@ -8811,11 +8915,11 @@ async function runRegression(ctx) {
                       let saveHover = null, saveReq = null, saveFb = null, saveVia = 'none', saveInterference = false;
                       if (savePt.inBallWindowTransparent) {
                         saveHover = await osHover(savePt.x, savePt.y, (ct) => ct.ignoring === true && ct.inside === false, panelHwnd, 10);
-                        if (saveHover.ok) saveReq = await rc46OsClickRobust(savePt.x, savePt.y, verifySaveErr, { max: 10, settleMs: 220, cond: (ct) => ct.ignoring === true && ct.inside === false, beforeAttempt: savePre });
+                        if (saveHover.ok) saveReq = await rc46OsClickRobust(savePt.x, savePt.y, verifySaveErr, { max: 10, settleMs: 220, panelClick: c.name + ' 保存按钮', cond: (ct) => ct.ignoring === true && ct.inside === false, beforeAttempt: savePre });
                         else if (saveHover.interference) { saveInterference = true; saveReq = { ok: false, via: 'none', interference: true, hoverInterference: true, attempts: 0, displaced: 0, stableClicks: 0, realFailure: false, verify: null }; }
                         else saveReq = { ok: false, via: 'none', realFailure: true, hoverRealFailure: true, hover: saveHover, attempts: 0, displaced: 0, stableClicks: 0, interference: false, verify: null };
                       } else {
-                        saveReq = await rc46OsClickRobust(savePt.x, savePt.y, verifySaveErr, { max: 10, settleMs: 220, beforeAttempt: savePre });
+                        saveReq = await rc46OsClickRobust(savePt.x, savePt.y, verifySaveErr, { max: 10, settleMs: 220, panelClick: c.name + ' 保存按钮', beforeAttempt: savePre });
                       }
                       if (saveReq.ok) saveVia = 'os';
                       else if (saveReq.interference) {
@@ -8989,7 +9093,7 @@ async function runRegression(ctx) {
                         }
                       };
                       await ensurePanelOpenTab();
-                      let tabReq = await rc46OsClickRobust(tabPt.x, tabPt.y, verifyTabOpen, { max: 12, settleMs: 220, beforeAttempt: ensurePanelOpenTab });
+                      let tabReq = await rc46OsClickRobust(tabPt.x, tabPt.y, verifyTabOpen, { max: 12, settleMs: 220, panelClick: c.name + ' 页签', beforeAttempt: ensurePanelOpenTab });
                       let tabVia = 'none', tabInterference = false, tabFallback = null;
                       if (tabReq.ok) tabVia = 'os';
                       else if (tabReq.interference) {

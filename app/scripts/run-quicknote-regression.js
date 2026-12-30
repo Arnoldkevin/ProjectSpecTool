@@ -486,6 +486,12 @@ for (const [k, v] of Object.entries(suites)) {
 }
 for (const c of extraChecks) console.log((c.pass ? 'PASS  ' : 'FAIL  ') + c.name + (c.pass ? '' : ' :: ' + c.detail));
 console.log('总计：' + checksPassed + '/' + checksTotal);
+const panelClicks = (results.main.report && results.main.report.details && results.main.report.details.rc46PanelClicks) || [];
+const fbClicks = panelClicks.filter(c => c.via === 'fallback');
+if (fbClicks.length) {
+  console.log('注意：' + fbClicks.length + '/' + panelClicks.length + ' 处面板点击因环境干扰改用回退点击，未覆盖系统输入到窗口这一段：' +
+    fbClicks.map(c => c.name + (c.osInputBlocked ? '（系统注入点击被拦截）' : '（光标被移动）')).join('、'));
+}
 console.log('真实用户配置未变化：' + (realConfigUnchanged ? '是' : '否') + ' · 临时状态目录已隔离：' + (tempStatusUsed ? '是' : '否'));
 console.log('报告与截图目录：' + outDir);
 console.log('===============================================================');
