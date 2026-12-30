@@ -310,6 +310,82 @@ test('queue: 剪贴板兜底路径在会话内占名', () => {
   assert.ok(c.alerts[1].includes('_' + MMDD + '_2.mp4'), c.alerts[1]);
 });
 
+/* ---------------- T1.8 覆盖处理 ---------------- */
+const dlgText = (d) => H.allControls(d).map((c) => String(c.text || '')).join('\n');
+function overwriteHandler(c, answer, hook) {
+  c.asked = [];
+  c.onDialog = H.saveDialogHandler({ fallback: (d) => {
+    c.asked.push(d);
+    if (hook) hook(d);
+    if (answer) H.clickDialogButton(d, '覆盖'); else H.defaultDialogAction(d);
+  } });
+}
+function vfSetup() {
+  const c = boot();
+  c.ui.btnSaveVF.onClick();
+  c.vf = c.saveCalls[0].fsName;
+  fs.writeFileSync(c.vf, 'original');
+  c.saveCalls.length = 0;
+  c.bakDir = path.join(c.env.proj, '03_AE合成工程', '05_工程备份');
+  return c;
+}
+
+test('overwrite: 工程默认不覆盖', () => {
+  const c = vfSetup();
+  overwriteHandler(c, false);
+  c.ui.btnSaveVF.onClick();
+  assert.strictEqual(c.asked.length, 1);
+  const d = c.asked[0];
+  assert.ok(dlgText(d).includes(c.vf) && dlgText(d).includes('修改时间'));
+  assert.strictEqual(d.defaultElement.text, '取消');
+  assert.strictEqual(c.saveCalls.length, 0);
+  assert.strictEqual(rd(c.vf), 'original');
+});
+
+test('overwrite: 确认后先备份工程再保存', () => {
+  const c = vfSetup();
+  overwriteHandler(c, true);
+  c.ui.btnSaveVF.onClick();
+  assert.strictEqual(rd(c.vf), 'fake-aep');
+  const baks = fs.readdirSync(c.bakDir);
+  assert.strictEqual(baks.length, 1);
+  assert.ok(baks[0].startsWith(path.basename(c.vf, '.aep') + '_') && /_\d{8}-\d{6}\.aep$/.test(baks[0]), baks[0]);
+  assert.strictEqual(rd(path.join(c.bakDir, baks[0])), 'original');
+});
+
+test('overwrite: 备份失败则中止保存', () => {
+  const c = vfSetup();
+  overwriteHandler(c, true);
+  c.copyFail = true;
+  c.ui.btnSaveVF.onClick();
+  assert.strictEqual(c.saveCalls.length, 0);
+  assert.strictEqual(rd(c.vf), 'original');
+});
+
+test('overwrite: 确认期间目标变化要重新判断', () => {
+  const c = vfSetup();
+  overwriteHandler(c, true, () => { if (c.asked.length === 1) fs.writeFileSync(c.vf, 'changed meanwhile'); });
+  c.ui.btnSaveVF.onClick();
+  assert.strictEqual(c.asked.length, 2);
+  assert.strictEqual(rd(path.join(c.bakDir, fs.readdirSync(c.bakDir)[0])), 'changed meanwhile');
+});
+
+test('overwrite: 输出覆盖需确认', () => {
+  const c = boot();
+  c.ui.btnRenFinal.onClick();
+  const target = c.renderQueue[0].om.file.fsName;
+  overwriteHandler(c, false);
+  c.ui.btnRenFinal.onClick();
+  assert.strictEqual(c.asked.length, 1);
+  assert.strictEqual(c.renderQueue.length, 1);
+  c.renderQueue.length = 0;
+  H.writeBytes(target);
+  overwriteHandler(c, true);
+  c.ui.btnRenFinal.onClick();
+  assert.strictEqual(c.asked.length, 1);
+  assert.strictEqual(c.renderQueue[0].om.file.fsName, target);
+});
+
 /* @@MORE@@ */
 
 H.rmrf(H.RUN_TMP);

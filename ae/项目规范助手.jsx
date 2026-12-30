@@ -7171,6 +7171,80 @@
             return out.ok ? out : null;
         }
 
+        function targetSignature(fullPath) {
+            var f = new File(fullPath);
+            if (!f.exists) return "";
+            var t = f.modified ? f.modified.getTime() : 0;
+            return t + ":" + f.length;
+        }
+
+        // 覆盖前的二次确认，默认不覆盖
+        function confirmOverwrite(fullPath, extraLine) {
+            var f = new File(fullPath);
+            var when = (f.exists && f.modified) ? getDateTimeSecStr(f.modified) : "（尚未生成，已被渲染队列占用）";
+            var accepted = false;
+            var dlg = new Window("dialog", "确认覆盖");
+            dlg.orientation = "column";
+            dlg.alignChildren = ["fill", "top"];
+            dlg.margins = 14;
+            dlg.spacing = 8;
+            var body = dlg.add("statictext", undefined,
+                "目标文件已存在，继续会覆盖它：\n" + toWinSlash(f.fsName) + "\n修改时间：" + when + (extraLine ? ("\n\n" + extraLine) : ""),
+                { multiline: true });
+            body.preferredSize.width = 480;
+            body.preferredSize.height = 130;
+            var row = dlg.add("group");
+            row.alignment = ["right", "center"];
+            var btnNo = row.add("button", undefined, "取消", { name: "cancel" });
+            var btnYes = row.add("button", undefined, "覆盖");
+            btnNo.onClick = function () { dlg.close(2); };
+            btnYes.onClick = function () { accepted = true; dlg.close(1); };
+            try { dlg.defaultElement = btnNo; dlg.cancelElement = btnNo; btnNo.active = true; } catch (eDef) {}
+            try { dlg.center(); } catch (eC) {}
+            dlg.show();
+            return accepted;
+        }
+
+        /* 反复计算目标并在需要覆盖时确认。compute() 返回 {path, taken}。取消返回 null。 */
+        function resolveOverwrite(compute, extraLine) {
+            for (var i = 0; i < 5; i++) {
+                var t = compute();
+                if (!t.taken) return t;
+                var sig = targetSignature(t.path);
+                if (!confirmOverwrite(t.path, extraLine)) return null;
+                var again = compute();
+                if (outputPathKey(again.path) === outputPathKey(t.path) && targetSignature(again.path) === sig) return again;
+            }
+            throw new Error("目标文件一直在变化，请稍后重试");
+        }
+
+        function aepBackupDir(projPath) {
+            var rules = loadSpecRules();
+            var aeRelDir = (rules.scanRoots && rules.scanRoots.AE && rules.scanRoots.AE.dir) ? normalizePath(rules.scanRoots.AE.dir) : "03_AE合成工程";
+            return normalizePath(projPath).replace(/\/+$/, "") + "/" + aeRelDir.replace(/^\/+|\/+$/g, "") + "/05_工程备份";
+        }
+
+        function backupAepBeforeOverwrite(projPath, fullPath) {
+            var src = new File(fullPath);
+            var dir = aepBackupDir(projPath);
+            var folder = new Folder(dir);
+            if (!folder.exists && !folder.create()) throw new Error("无法创建备份目录 " + toWinSlash(dir));
+            var name = storeBaseName(src.fsName);
+            var dot = name.lastIndexOf(".");
+            var stem = dot > 0 ? name.substring(0, dot) : name;
+            var ext = dot > 0 ? name.substring(dot) : "";
+            var base = dir + "/" + stem + "_" + storeStamp((new Date()).getTime()).substring(0, 15);
+            var dst = base + ext;
+            for (var n = 2; (new File(dst)).exists; n++) dst = base + "_" + n + ext;
+            var ok = false;
+            try { ok = src.copy(dst) && (new File(dst)).length === src.length; } catch (eCopy) { ok = false; }
+            if (!ok) {
+                storeRemoveFile(dst);
+                throw new Error("无法备份原工程到 " + toWinSlash(dst));
+            }
+            return dst;
+        }
+
         function saveAep(mode) {
             if (actionBusy) {
                 setFeedback("info", "【保存工程】正在处理上一次操作，请稍候再试；若长时间无响应请重开面板");
@@ -7260,7 +7334,24 @@
                 setFieldModuleNoEvent(chosen.name);
                 moduleDirty = true;
                 autoModuleText = etModule.text;
-                var targetPath = buildAepTarget(p.path, mode, prefix, chosen.name, author, true);
+                var decided = resolveOverwrite(function () {
+                    var tp = buildAepTarget(p.path, mode, prefix, chosen.name, author, true);
+                    return { path: tp, taken: (new File(tp)).exists };
+                }, "覆盖前会把原工程备份到：\n" + toWinSlash(aepBackupDir(p.path)));
+                if (!decided) {
+                    setFeedback("info", "【已取消】未覆盖已有工程");
+                    return;
+                }
+                var targetPath = decided.path;
+                if (decided.taken) {
+                    try {
+                        backupAepBeforeOverwrite(p.path, targetPath);
+                    } catch (eBackup) {
+                        setFeedback("error", "【保存失败】备份失败，未覆盖原工程\n" + storeErrText(eBackup));
+                        alert("备份失败，已取消保存：\n" + storeErrText(eBackup));
+                        return;
+                    }
+                }
                 var outFile = new File(targetPath);
                 var chosenFileName = safeDecodeUri(outFile.name);
                 var dirLabel = formatDirLabelForProject(p.path, outFile.fsName, false);
@@ -7535,8 +7626,23 @@
                 }
                 // 用输出模块的真实扩展名重新计算，并排除刚添加的这一项
                 outExt = defaultExt;
-                reservedOutputs = collectQueuedOutputs(rqItem);
-                baseNoExt = computeRenderInfo(rInfo.name).fileName.replace(/\.[^.]+$/, "");
+                var decidedOut = null;
+                try {
+                    decidedOut = resolveOverwrite(function () {
+                        reservedOutputs = collectQueuedOutputs(rqItem);
+                        var info = computeRenderInfo(rInfo.name);
+                        return { path: info.targetPath, taken: info.exists, fileName: info.fileName };
+                    }, "渲染时会覆盖这个输出文件。");
+                } catch (eDecide) {
+                    try { rqItem.remove(); } catch (eRm0) {}
+                    throw eDecide;
+                }
+                if (!decidedOut) {
+                    try { rqItem.remove(); } catch (eRm1) { _qnStatusDebugLog("render", "remove-item-failed"); }
+                    setFeedback("info", "【已取消】未覆盖已有输出，未加入渲染队列");
+                    return;
+                }
+                baseNoExt = decidedOut.fileName.replace(/\.[^.]+$/, "");
                 var finalFileName = baseNoExt + defaultExt;
                 var sep = ($.os.indexOf("Windows") !== -1) ? "\\" : "/";
                 var nativeFsPath = folderObj.fsName + sep + finalFileName;
