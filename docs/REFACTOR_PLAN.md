@@ -871,7 +871,7 @@ node scripts/run-naming-unit.js
 
 - 当前阶段：第一阶段
 - 当前分支：`refactor/p1-data-safety`（主人已同意本阶段在本地按任务提交）
-- 下一步：T1.5
+- 下一步：T1.6
 - 阻塞：无
 
 ### 11.2 任务状态
@@ -885,7 +885,7 @@ node scripts/run-naming-unit.js
 | T1.2 AE 安全 JSON 解析 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | run-ae-safety-unit 6/6；两套 AE 模拟测试通过 |
 | T1.3 桌面端安全存储 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | app/core/json-store.js、main.js、preload.js、renderer；run-json-store-unit 15/15，run-data-safety-e2e 15/15，rc23 967/967 |
 | T1.4 AE 端安全读写 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | ae/项目规范助手.jsx 与两套模拟宿主；run-ae-safety-unit 14/14，ae-stub 63/63，ae-quicknote 84/84；AE 2025 真机验证中文路径保存备注、原子替换、锁和恢复 |
-| T1.5 外部异常修改保护 | 未开始 | | | |
+| T1.5 外部异常修改保护 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | app/core/notes-guard.js、main.js、preload.js、app.js；run-json-store-unit 19/19，run-data-safety-e2e 23/23 |
 | T1.6 示例目录迁移 | 未开始 | | | |
 | T1.7 渲染队列防撞名 | 未开始 | | | |
 | T1.8 覆盖处理 | 未开始 | | | 等待 Q1 |

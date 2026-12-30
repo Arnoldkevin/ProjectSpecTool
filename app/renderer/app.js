@@ -4383,7 +4383,8 @@ function renderDataAlerts(){
   var box = document.getElementById('data-alerts');
   if (!box || !S.state) return;
   var ce = S.state.configError || null;
-  var sig = JSON.stringify([ce]);
+  var guards = S.state.notesGuard || [];
+  var sig = JSON.stringify([ce, guards]);
   if (sig === dataAlertsSig) return;
   dataAlertsSig = sig;
   var html = '';
@@ -4393,6 +4394,12 @@ function renderDataAlerts(){
     acts.push({ act: 'reveal-config', label: '打开所在文件夹' });
     html += dataAlertRow('config', ce.message + (ce.backupId ? '（最近备份：' + new Date(ce.backupAt).toLocaleString('zh-CN', { hour12: false }) + '）' : '（没有可用备份）'), acts);
   }
+  guards.forEach(function(g){
+    html += dataAlertRow('guard', '「' + g.name + '」的备注在其他程序里从 ' + g.before + ' 条减少到 ' + g.after + ' 条，已保留减少前的内容', [
+      { act: 'restore-notes', id: g.projectPath, label: '恢复', primary: true },
+      { act: 'dismiss-notes', id: g.projectPath, label: '忽略' }
+    ]);
+  });
   box.innerHTML = html;
   box.hidden = !html;
 }
@@ -4408,6 +4415,13 @@ document.getElementById('data-alerts').addEventListener('click', async function(
       var r = await window.api.restoreConfigBackup(id);
       if (r && r.ok) { toast('已从备份恢复配置'); await loadState(); }
       else { toast((r && r.error) || '恢复失败', true); await refreshStateSilent(); }
+    } else if (act === 'restore-notes' || act === 'dismiss-notes') {
+      var restoring = act === 'restore-notes';
+      var g = await window.api.resolveNotesGuard(id, restoring ? 'restore' : 'dismiss');
+      if (!g || !g.ok) toast((g && g.error) || '操作失败', true);
+      else if (restoring) toast('已恢复备注');
+      if (restoring && g && g.ok) await applyExternalNotesRefresh(true, id);
+      await refreshStateSilent();
     }
   } catch (err) {
     toast(String(err && err.message || err), true);
@@ -4754,6 +4768,7 @@ function notesSignatureFrom(state, detail){
   if (!state) return '';
   var parts = [];
   if (state.configError) parts.push('cfgerr:' + state.configError.status);
+  (state.notesGuard || []).forEach(function(g){ parts.push('guard:' + g.backupId); });
   (state.projects || []).forEach(function(p){
     parts.push([p.id, p.count || 0, p.mainCount || 0, p.keyCount || 0].join(':'));
   });
@@ -4987,6 +5002,7 @@ async function applyExternalNotesRefresh(quiet, changedProjectPaths){
     // 外部刷新后按最新状态重试 / 更新备注监听（设置页 / 引导 / 改名输入中不会走 render）
     syncNotesWatchers();
     // 设置页 / 引导 / 改名输入中不重绘当前内容；S 已更新（缓存已失效，返回或下次 render 即生效并自动重读）。
+    renderDataAlerts();
     if (S.page === 'settings' || S.obOpen || S.renaming) return;
     var draftNote = captureDraftEditor('note-edit');
     var draftOut = captureDraftEditor('output-note-edit');

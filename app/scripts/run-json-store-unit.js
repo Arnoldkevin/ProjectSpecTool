@@ -194,6 +194,59 @@ test('store: 从备份恢复', () => {
   assert.strictEqual(s.restoreBackup(f, '../x.json', OPT).ok, false);
 });
 
+/* ---------------- notes-guard ---------------- */
+function guardEnv() {
+  const d = freshDir();
+  const store = require('../core/json-store').createJsonStore({ backupRoot: path.join(d, 'b') });
+  const proj = path.join(d, 'P001_x'); fs.mkdirSync(proj);
+  const f = path.join(proj, '.project_notes.json');
+  const make = () => require('../core/notes-guard').createNotesGuard({ store });
+  const put = (n) => fs.writeFileSync(f, JSON.stringify({ version: 1, items: Array.from({ length: n }, (_, i) => ({ relPath: 'a' + i + '.aep', note: 'n' })) }));
+  return { store, proj, f, make, put, g: make() };
+}
+
+test('guard: 触发条件', () => {
+  const { isSuspiciousDrop: s } = require('../core/notes-guard');
+  assert.ok(s(3, 0)); assert.ok(s(5, 2)); assert.ok(s(10, 4));
+  assert.ok(!s(2, 0)); assert.ok(!s(3, 2)); assert.ok(!s(4, 1 + 1)); assert.ok(!s(10, 5)); assert.ok(!s(5, 3));
+});
+
+test('guard: 外部清空后保留受保护备份并可恢复', () => {
+  const e = guardEnv();
+  e.put(4); e.g.observe(e.proj);
+  const before = fs.readFileSync(e.f, 'utf8');
+  e.put(0); e.g.observe(e.proj);
+  assert.strictEqual(e.g.list().length, 1);
+  assert.ok(e.store.listBackups(e.f, 'notes')[0].guarded);
+  assert.strictEqual(JSON.parse(fs.readFileSync(e.f, 'utf8')).items.length, 0);
+  const g2 = e.make(); g2.observe(e.proj);
+  assert.strictEqual(g2.list().length, 1);
+  assert.ok(g2.restore(e.proj).ok);
+  assert.strictEqual(fs.readFileSync(e.f, 'utf8'), before);
+  assert.strictEqual(g2.list().length, 0);
+});
+
+test('guard: 重启后发现变化，忽略后不再提示', () => {
+  const e = guardEnv();
+  e.put(6); e.g.observe(e.proj);
+  e.put(1);
+  const g2 = e.make(); g2.observe(e.proj);
+  assert.strictEqual(g2.list().length, 1);
+  assert.ok(g2.dismiss(e.proj).ok);
+  const g3 = e.make(); g3.observe(e.proj);
+  assert.strictEqual(g3.list().length, 0);
+});
+
+test('guard: 单条删除、本地写入、损坏内容不触发', () => {
+  const e = guardEnv();
+  e.put(5); e.g.observe(e.proj);
+  e.put(4); e.g.observe(e.proj);
+  fs.writeFileSync(e.f, ''); e.g.observe(e.proj);
+  e.put(4); e.g.observe(e.proj);
+  e.put(0); e.g.accept(e.proj); e.g.observe(e.proj);
+  assert.strictEqual(e.g.list().length, 0);
+});
+
 /* @@MORE@@ */
 
 fs.rmSync(TMP, { recursive: true, force: true });

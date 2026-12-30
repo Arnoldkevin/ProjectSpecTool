@@ -30,7 +30,7 @@ if (!process.versions.electron) {
   console.log('RESULT ' + (code ? 'FAIL' : 'PASS'));
   process.exit(code);
 }
-function PHASES() { return ['main']; }
+function PHASES() { return ['main', 'restart']; }
 
 /* ---------------- Electron 侧 ---------------- */
 const { app, BrowserWindow, shell } = require('electron');
@@ -93,7 +93,28 @@ async function phaseMain() {
   check((await js('window.api.getState()')).state.projects.length === 1, '项目列表恢复');
 }
 
-const phases = { main: phaseMain };
+const manyNotes = (n) => JSON.stringify({ version: 1, items: Array.from({ length: n }, (_, i) => ({ relPath: i ? 'x' + i + '.aep' : REL, kind: 'AE', star: '', note: 'n' + i })) });
+async function phaseGuard() {
+  await js('window.__pst.reloadState()');
+  fs.writeFileSync(notesFile, manyNotes(5));
+  await js('window.api.getState()');
+  fs.writeFileSync(notesFile, manyNotes(4));
+  check(((await js('window.api.getState()')).state.notesGuard || [1]).length === 0, '删除单条不触发保护');
+  fs.writeFileSync(notesFile, manyNotes(0));
+  check(await waitFor(() => has('[data-alert="guard"]')), '外部清空后出现提示');
+  await shot('guard');
+  await click('[data-alert-act="restore-notes"]');
+  check(await waitFor(async () => !(await has('[data-alert="guard"]'))), '恢复后提示消失');
+  check(fs.readFileSync(notesFile, 'utf8') === manyNotes(4), '恢复后内容一致');
+}
+async function phaseRestart() {
+  check(await waitFor(() => has('[data-alert="guard"]')), '启动时发现外部清空');
+  await click('[data-alert-act="dismiss-notes"]');
+  check(await waitFor(async () => !(await has('[data-alert="guard"]'))), '忽略后提示消失');
+  check(readJ(notesFile).items.length === 0, '忽略不改动文件');
+}
+
+const phases = { main: async () => { await phaseMain(); await phaseGuard(); fs.writeFileSync(notesFile, manyNotes(0)); }, restart: phaseRestart };
 require(path.join(appDir, 'main.js'));
 app.whenReady().then(async () => {
   try {

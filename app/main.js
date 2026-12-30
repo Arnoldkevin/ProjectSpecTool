@@ -139,6 +139,8 @@ const PENDING_STORE_OPTS = {
   defaults: () => ({ version: 1, items: [] })
 };
 
+const notesGuard = require('./core/notes-guard').createNotesGuard({ store: jsonStore, logger });
+
 // 原子写入：同目录临时文件 + rename，避免写一半损坏原文件。
 function writeFileAtomic(filePath, data) {
   jsonStore.writeFileAtomic(filePath, data);
@@ -910,6 +912,7 @@ function sendNotesChanged(projectPath) {
 }
 
 function noteLocalWrite(projectPath) {
+  notesGuard.accept(projectPath);
   try {
     const key = path.resolve(projectPath).toLowerCase();
     const w = notesWatchers.get(key);
@@ -943,6 +946,7 @@ function applyWatchedNoteProjects() {
     if (existing && existing.watcher) continue;
     if (existing) notesWatchers.delete(key);
     const w = { projectPath: project, watcher: null, timer: null, lastFp: notesFingerprint(project) };
+    notesGuard.observe(project);
     try {
       w.watcher = fs.watch(project, { persistent: false }, (_event, filename) => {
         const nm = filename ? path.basename(String(filename)).toLowerCase() : '';
@@ -953,6 +957,7 @@ function applyWatchedNoteProjects() {
           const fp = notesFingerprint(project);
           if (fp === w.lastFp) return;
           w.lastFp = fp;
+          notesGuard.observe(project);
           sendNotesChanged(project);
         }, 120);
       });
@@ -1007,6 +1012,8 @@ function readNotesForWrite(projectPath) {
 
 /* 在锁内重读备注并修改。fn(obj, exists) 返回 {ok:false,...} 时放弃写入；返回 {skip:true} 时不写盘。 */
 function updateNotes(projectPath, fn) {
+  // 先检查尚未处理的外部变化，避免本地写入把它盖过去
+  notesGuard.observe(projectPath);
   const res = jsonStore.updateJson(notesFilePath(projectPath), (obj, info) => {
     if (!Array.isArray(obj.items)) obj.items = [];
     const out = fn(obj, info.exists) || { ok: true };
@@ -2285,6 +2292,7 @@ function buildState() {
   const projectIdToInfo = new Map();
   const recentItems = [];
   for (const p of projects) {
+    if (!isTestMode() || (testWriteRoot() && isInsideOrEqual(testWriteRoot(), p.path))) notesGuard.observe(p.path);
     const notes = readNotes(p.path);
     const eng = scanEngineering(p.path, rules, notes.map);
     // 记录产出与结构统计
@@ -2414,6 +2422,7 @@ function buildState() {
     configSource: config.source,
     configSeededFrom: config.seededFrom || '',
     configError: configErrorInfo(),
+    notesGuard: config.projectsRoot ? notesGuard.list().filter(a => isInsideOrEqual(config.projectsRoot, a.projectPath)) : [],
     configPath: config.configPath,
     onboardingCompleted: !!config.onboardingCompleted,
     firstRunCompleted: !!config.onboardingCompleted,
@@ -6490,6 +6499,21 @@ function registerIpc() {
       notifyQuicknoteRefresh(true);
       return { ok: true };
     } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  ipcMain.handle('app:resolveNotesGuard', (_e, projectPath, action) => {
+    try {
+      const chk = assertProjectPath(projectPath);
+      if (!chk.ok) return chk;
+      if (action === 'dismiss') return notesGuard.dismiss(chk.project);
+      if (action !== 'restore') return { ok: false, error: '未知操作' };
+      const res = notesGuard.restore(chk.project);
+      if (res.ok) { noteLocalWrite(chk.project); sendNotesChanged(chk.project); }
+      return res;
+    } catch (e) {
+      logger.error('guard', '处理备注保护提示失败', e);
       return { ok: false, error: String(e && e.message || e) };
     }
   });
