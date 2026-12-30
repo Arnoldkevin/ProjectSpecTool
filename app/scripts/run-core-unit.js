@@ -32,28 +32,15 @@ const sent = [];
 
 /* ---------- 被测对象 ---------- */
 function loadSubject() {
-  const file = path.join(APP, 'main.js');
   const realLoad = Module._load;
-  const stubs = {
-    electron: { app: { getPath: () => UD, setPath() {}, getVersion: () => '0.0.0', requestSingleInstanceLock: () => false, quit() {}, isPackaged: false } },
-    './updater': { normalizeUpdateSettings: (r) => ({ source: r.source === 'github' ? 'github' : 'domestic', customUrl: '' }), getState: () => ({}) },
-    './sample-projects': { getDemoInfo: () => ({}) },
-    './plugin-deploy': { getPluginState: () => ({}) },
-    './plugin-autosync': {}, './software-icons': {}, './ae-revive': {},
-    './quicknote-ball': { createQuickNoteController: () => ({ refresh() {}, getBaseSnapshot: () => null }) }
+  Module._load = function (req, ...rest) {
+    if (req === 'electron') throw new Error('核心模块不得依赖 electron');
+    return realLoad.call(this, req, ...rest);
   };
-  Module._load = function (req, parent, ...rest) {
-    if (parent && parent.filename === file && stubs[req]) return stubs[req];
-    return realLoad.call(this, req, parent, ...rest);
-  };
-  const m = new Module(file, module);
-  m.filename = file;
-  m.paths = Module._nodeModulePaths(APP);
-  const hook = '\n;mainWindow={isDestroyed:()=>false,webContents:{isDestroyed:()=>false,send:(c,p)=>module.__sent.push([c,p])}};' +
-    'module.exports=new Proxy({}, {get:(_,k)=>{try{return eval(k)}catch(e){return core[k]}}});';
-  m.__sent = sent;
-  m._compile(fs.readFileSync(file, 'utf8') + hook, file);
-  return m.exports;
+  return require(path.join(APP, 'core')).createCore({
+    userDataDir: UD, appDir: APP, appVersion: '0.0.0',
+    host: { canPush: () => true, push: (c, p) => sent.push([c, p]) }
+  });
 }
 const C = loadSubject();
 
@@ -295,6 +282,17 @@ add('recent', async () => {
   return { first: pick(first, ['partial', 'scanning', 'total']), rows: r.rows, total: r.total };
 });
 
+const extra = [];
+extra.push(['核心实例可独立查询和写入', () => {
+  const seen = [];
+  C.events.subscribe((e) => seen.push(e));
+  assert.ok(C.getState().projects.length === 3);
+  assert.ok(C.updateNotes(Cc, (o) => { o.items.push({ relPath: 'a.aep', note: 'n' }); }).ok);
+  assert.strictEqual(C.getProjectDetail(Cc).hasNotes, true);
+  assert.strictEqual(seen[0].type, 'notes');
+  assert.strictEqual(seen[0].projectPath, Cc);
+}]);
+
 (async () => {
   const record = process.argv.includes('--record');
   const want = record ? {} : readJ(FIXTURE);
@@ -306,6 +304,11 @@ add('recent', async () => {
       passed++; console.log('PASS ' + name);
     } catch (e) { failed++; console.log('FAIL ' + name + '\n  ' + String(e && e.stack || e).slice(0, 3000)); }
   }
+  for (const [name, fn] of extra) {
+    try { await fn(); passed++; console.log('PASS ' + name); }
+    catch (e) { failed++; console.log('FAIL ' + name + '\n  ' + String(e && e.stack || e).slice(0, 3000)); }
+  }
+  C.dispose();
   if (record && !failed) { fs.mkdirSync(path.dirname(FIXTURE), { recursive: true }); fs.writeFileSync(FIXTURE, JSON.stringify(want, null, 1) + '\n'); }
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) {}
   console.log(`SUMMARY: passed=${passed} failed=${failed} total=${passed + failed}`);

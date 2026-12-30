@@ -46,8 +46,6 @@ if (!hasSingleInstanceLock) {
 const updater = require('./updater');
 
 const APP_DIR = __dirname;
-const CONFIG_EXAMPLE_PATH = path.join(APP_DIR, 'config.example.json');
-const LEGACY_CONFIG_PATH = path.join(APP_DIR, 'config.json');
 const APP_VERSION = app.getVersion();
 
 const logger = require('./core/logger').createLogger({
@@ -63,43 +61,15 @@ process.on('warning', (w) => {
 });
 
 /* ------------------------------------------------------------------ */
-/* 通用工具                                                            */
+/* 核心：配置、扫描、备注、台账等业务逻辑在 core/ 中                     */
 /* ------------------------------------------------------------------ */
 
-/* ------------------------------------------------------------------ */
-/* 配置与规则                                                          */
-/* ------------------------------------------------------------------ */
-
-const jsonStoreModule = require('./core/json-store');
-const jsonStore = jsonStoreModule.createJsonStore({
-  backupRoot: path.join(app.getPath('userData'), 'backups'),
-  logger
-});
-const NOTES_STORE_OPTS = {
-  category: 'notes',
-  label: '.project_notes.json',
-  validate: jsonStoreModule.hasItemsArray,
-  preserveBom: true,
-  defaults: () => ({ version: 1, items: [] })
-};
-const PENDING_STORE_OPTS = {
-  category: 'pending',
-  label: 'pending_unsaved_notes.json',
-  validate: jsonStoreModule.hasItemsArray,
-  defaults: () => ({ version: 1, items: [] })
-};
-
-const notesGuard = require('./core/notes-guard').createNotesGuard({ store: jsonStore, logger });
-
-/*__CORE_BEGIN__*/
 const core = require('./core/index').createCore({
   userDataDir: app.getPath('userData'),
   appDir: APP_DIR,
   appVersion: APP_VERSION,
   isPackaged: app.isPackaged,
   logger,
-  jsonStore,
-  notesGuard,
   normalizeUpdateSettings: (r) => updater.normalizeUpdateSettings(r),
   host: {
     noteLocalWrite: (p) => noteLocalWrite(p),
@@ -123,6 +93,7 @@ const core = require('./core/index').createCore({
 });
 // 同名绑定：IPC 与回归入口继续按原函数名调用核心
 const {
+  jsonStore, notesGuard, writeFileAtomic, writeJsonAtomic, LEGACY_CONFIG_PATH,
   readJsonSafe, todayStamp, formatNow, relPath, outputNoteKeyNorm, outputNoteRelKey, isInsideOrEqual,
   assertProjectPath, resolveFileInProject, notesFilePath, ledgerFilePath, sameRelPath, userConfigPath,
   CONFIG_STORE_OPTS, isTestMode, ensureConfigSeeded, readConfigObject, updateConfig, saveConfigObject,
@@ -133,7 +104,7 @@ const {
   backfillNoteUpdatedAt, queueNotesWrite, mutateNotes, syncProjectMemo, readPendingUnsavedStore,
   findPendingNoteItem, appendPendingUnsavedNote, migratePendingNotesForSavedStatus, scanProjects,
   projectCreateRules, nextProjectId, planProjectCreate, createProjectFromTemplate, scanEngineering,
-  walk, ALL_ENG_CACHE_TTL_MS, allEngineeringStats, refreshAllEngineeringStatsView,
+  ALL_ENG_CACHE_TTL_MS, allEngineeringStats, refreshAllEngineeringStatsView,
   invalidateAllEngineeringCache, startAllEngineeringScan, OUTPUT_EXTS, scanOutputs,
   invalidateStructureCounts, isStandardProjectDir, invalidateLedgerCache, readLedgerFoldCached,
   loadProjectLedgerForDetail, inferSequenceFirstFrame, mergeLedgerIntoOutputs, ledgerOutputItemById,
@@ -141,15 +112,6 @@ const {
   recentOutputsIndex, scheduleRecentOutputsInvalidate, getRecentOutputsPayload, buildProjectDetail,
   getConfigProblem, getAllEngineeringCache, getAllEngineeringScan,
 } = core;
-/*__CORE_END__*/
-// 原子写入：同目录临时文件 + rename，避免写一半损坏原文件。
-function writeFileAtomic(filePath, data) {
-  jsonStore.writeFileAtomic(filePath, data);
-}
-
-function writeJsonAtomic(filePath, obj) {
-  writeFileAtomic(filePath, JSON.stringify(obj, null, 2) + '\n');
-}
 
 let demoMigrationError = '';
 function runDemoMigration() {
@@ -165,14 +127,6 @@ function runDemoMigration() {
   else if (res.migrated) logger.info('demo', '已迁移旧示例目录', { detail: res.target });
   return res;
 }
-
-/* ------------------------------------------------------------------ */
-/* 项目扫描                                                            */
-/* ------------------------------------------------------------------ */
-
-/* ------------------------------------------------------------------ */
-/* 标记与备注                                                          */
-/* ------------------------------------------------------------------ */
 
 /* ------------------------------------------------------------------ */
 /* 写路径安全与备注写入                                                */
@@ -296,14 +250,6 @@ function closeAllNotesWatchers() {
   }
   notesWatchers.clear();
 }
-
-/* ------------------------------------------------------------------ */
-/* 工程改名（沿用 v2.2 命名规则）                                       */
-/* ------------------------------------------------------------------ */
-
-/* ------------------------------------------------------------------ */
-/* 工程扫描                                                            */
-/* ------------------------------------------------------------------ */
 
 /* ------------------------------------------------------------------ */
 /* 窗口与 IPC                                                          */

@@ -6,6 +6,7 @@ const jsonStoreModule = require('./json-store');
 const { createLogger } = require('./logger');
 const { createNotesGuard } = require('./notes-guard');
 const util = require('./util');
+const { createEventBus } = require('./events');
 const { createPaths } = require('./paths');
 const { createConfigStore } = require('./config-store');
 const { createRules } = require('./rules');
@@ -35,8 +36,8 @@ function createCore(options) {
   if (!o.userDataDir) throw new Error('createCore 需要 userDataDir');
   const appDir = o.appDir || path.dirname(__dirname);
   const logger = o.logger || createLogger({ dir: path.join(o.userDataDir, 'logs') });
-  const jsonStore = o.jsonStore || jsonStoreModule.createJsonStore({ backupRoot: path.join(o.userDataDir, 'backups'), logger });
-  const notesGuard = o.notesGuard || createNotesGuard({ store: jsonStore, logger });
+  const jsonStore = jsonStoreModule.createJsonStore({ backupRoot: path.join(o.userDataDir, 'backups'), logger });
+  const notesGuard = createNotesGuard({ store: jsonStore, logger });
   const h = o.host || {};
   const noop = () => {};
   const ctx = {
@@ -72,6 +73,21 @@ function createCore(options) {
   Object.assign(ctx, createScanner(ctx));
   Object.assign(ctx, createLedger(ctx));
   Object.assign(ctx, createStore(ctx));
+  const events = createEventBus({ logger });
+  ctx.events = events;
+  const writeNotes = ctx.updateNotes;
+  ctx.updateNotes = (projectPath, fn, origin) => {
+    const r = writeNotes(projectPath, fn);
+    if (r && r.ok && !r.skip) events.emit('notes', projectPath, origin);
+    return r;
+  };
+  const writeConfig = ctx.updateConfig;
+  ctx.updateConfig = (mutator) => { const r = writeConfig(mutator); events.emit('config'); return r; };
+  const writeConfigObj = ctx.saveConfigObject;
+  ctx.saveConfigObject = (cfg) => { writeConfigObj(cfg); events.emit('config'); };
+  ctx.getState = () => ctx.buildState();
+  ctx.getProjectDetail = (projectPath) => ctx.buildProjectDetail(projectPath);
+  ctx.dispose = () => events.close();
   return ctx;
 }
 
