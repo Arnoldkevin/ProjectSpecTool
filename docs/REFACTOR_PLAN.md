@@ -832,6 +832,8 @@ node scripts/run-naming-unit.js
 
 **单元测试（纯 Node）**
 
+`npm run test:unit` 一次跑完全部单元测试，自动准备临时目录。
+
 | 脚本 | 环境变量 | RC46 参考 |
 | --- | --- | --- |
 | `scripts/run-naming-unit.js` | `PST_NAMING_TEST_TMP` | 12 |
@@ -845,14 +847,21 @@ node scripts/run-naming-unit.js
 | `scripts/run-json-store-unit.js` | `PST_STORE_TEST_TMP`（可选） | 第一阶段新增，19 |
 | `scripts/run-ae-safety-unit.js` | 使用系统临时目录 | 第一阶段新增，28 |
 | `scripts/run-demo-unit.js` | 使用系统临时目录 | 第一阶段新增，8 |
+| `scripts/run-core-unit.js` | 使用系统临时目录 | 第三阶段新增，15 |
+| `scripts/run-store-unit.js` | 使用系统临时目录 | 第三阶段新增，14 |
+| `scripts/run-projects-unit.js` | 使用系统临时目录 | 第三阶段新增，6 |
+| `scripts/run-rename-unit.js` | 使用系统临时目录 | 第三阶段新增，10 |
+| `scripts/run-drafts-unit.js` | 使用系统临时目录 | 第三阶段新增，3 |
+| `scripts/run-naming-service-unit.js` | 使用系统临时目录 | 第三阶段新增，13 |
 
 **Electron 回归**（逐个运行，不要并行；运行时会占用窗口和焦点）
 
 | 脚本 | 环境变量 | 何时必跑 |
 | --- | --- | --- |
 | `scripts/run-data-safety-e2e.js` | 使用系统临时目录 | 改存储、备份、异常保护或示例迁移（第一阶段新增） |
+| `scripts/run-core-e2e.js` | 使用系统临时目录 | 改核心状态、事件、项目识别或草稿（第三阶段新增） |
 | `scripts/run-rc23-regression.js` | `PST_RC23_REG_TEMP`、`PST_RC23_REG_OUT` | 改主进程或主界面 |
-| `scripts/run-quicknote-regression.js` | `PST_QUICKNOTE_TEMP`、`PST_QUICKNOTE_OUT`、`PST_QUICKNOTE_REG_TIMEOUT=600000` | 改悬浮球、备注、状态 |
+| `scripts/run-quicknote-regression.js` | `PST_QUICKNOTE_TEMP`、`PST_QUICKNOTE_OUT` | 改悬浮球、备注、状态 |
 | `scripts/run-tray-regression.js` | `PST_TRAY_REG_TEMP`、`PST_TRAY_OUT` | 改托盘、启动、窗口 |
 | `scripts/run-quicklocate-regression.js` | `PST_QUICKLOCATE_TEMP`、`PST_QUICKLOCATE_OUT` | 阶段结束 |
 | `scripts/run-cards-group-regression.js` | `PST_CARDS_GROUP_TEMP`、`PST_CARDS_GROUP_OUT` | 改项目列表 |
@@ -861,7 +870,7 @@ node scripts/run-naming-unit.js
 | `scripts/run-update-source-e2e.js` | `PST_UPDATE_SOURCE_E2E_TEMP`、`PST_UPDATE_SOURCE_E2E_OUT` | 改更新 |
 
 - 首次运行某个回归前，先读脚本开头，确认它使用隔离数据。
-- “完整回归”= 全部单元测试 + data-safety-e2e + rc23、quicknote、tray、plugin-e2e + 上表中其他与本阶段相关的回归。
+- “完整回归”= 全部单元测试 + data-safety-e2e + core-e2e + rc23、quicknote、tray、plugin-e2e + 上表中其他与本阶段相关的回归。
 - 语法检查：改过的 JS 跑 `node --check`；JSX 复制为 `.js` 后检查，并搜索 ES3 禁用语法。
 - 回归偶发失败时，在未改动的基线上用同样条件复跑对照，再下结论。
 
@@ -875,7 +884,7 @@ node scripts/run-naming-unit.js
 
 - 当前阶段：第三阶段（整理桌面端核心）
 - 当前分支：`refactor/p3-core`（从 `refactor/p2-poc` 拉出，主人已同意本阶段在本地按任务提交）
-- 下一步：完成 T3.9
+- 下一步：等主人确认 T3.9 清理清单和第三阶段结果
 - 阻塞：无
 
 ### 11.2 任务状态
@@ -901,13 +910,13 @@ node scripts/run-naming-unit.js
 | T2.5 结论 | 完成 | 2026-12-30 | `refactor/p2-poc` | docs/refactor/P2_REPORT.md |
 | T3.1 升级 Electron | 完成 | 2026-12-30 | `refactor/p3-core` | Electron 45.8.3、electron-builder 26.18.0、electron-updater 6.8.11；单测 702/702，data-safety-e2e 通过，rc23 967、quicknote 852、tray 230、plugin 65、quicklocate 230、cards 138、update 58、update-source 338 全部通过；NSIS 安装包构建成功；旧版覆盖升级未验证 |
 | T3.2 拆分 main.js | 完成 | 2026-12-30 | `refactor/p3-core` | 拆出 app/core/ 下 10 个模块和 createCore 入口；特征测试 run-core-unit 15/15，data-safety-e2e 通过，rc23 967、quicknote 852、tray 230 全部通过 |
-| T3.3 统一状态与事件 | 完成 | 2026-12-30 | `refactor/p3-core` | run-store-unit 13/13，run-core-e2e 同步检查通过；200 项目库后台扫描 1.7 秒，事件循环延迟 P95 16ms；data-safety-e2e、tray 230 通过；rc23 首轮 3 项、quicknote 首轮 1 项失败已修复，修复后与 T3.4–T3.8 合并复跑，结果见 11.4 |
+| T3.3 统一状态与事件 | 完成 | 2026-12-30 | `refactor/p3-core` | run-store-unit 14/14，run-core-e2e 同步检查通过；200 项目库后台扫描 1.7 秒，事件循环延迟 P95 16ms；data-safety-e2e、tray 230 通过；rc23 首轮 3 项、quicknote 首轮 1 项失败已修复，修复后与 T3.4–T3.8 合并复跑，结果见 11.4 |
 | T3.4 统一项目识别 | 完成 | 2026-12-30 | `refactor/p3-core` | run-projects-unit 6/6，run-core-unit 15/15，run-core-e2e dup 通过 |
 | T3.5 台账上限 | 完成 | 2026-12-30 | `refactor/p3-core` | run-ledger-unit 21/21 |
 | T3.6 改名保持关联 | 完成 | 2026-12-30 | `refactor/p3-core` | run-rename-unit 10/10 |
 | T3.7 新鲜度与草稿 | 完成 | 2026-12-30 | `refactor/p3-core` | run-drafts-unit 3/3，run-core-e2e drafts 通过 |
 | T3.8 核心命名服务 | 完成 | 2026-12-30 | `refactor/p3-core` | run-naming-service-unit 13/13，与旧 JSX 生成的 465 条样例一致 |
-| T3.9 清理 | 未开始 | | | |
+| T3.9 清理 | 待确认 | 2026-12-31 | `refactor/p3-core` | 新增 npm run test:unit（17 组 764 项通过）；quicknote 默认超时由 360 秒调到 900 秒（实测约 430 秒）；旧脚本清理清单见 11.4，等主人确认后删除 |
 | T4.1 本机接口 | 未开始 | | | |
 | T4.2 后台启动 | 未开始 | | | |
 | T4.3 改造 AE 插件 | 未开始 | | | |
@@ -956,6 +965,8 @@ node scripts/run-naming-unit.js
 | 2026-12-30 | T3.7 | 悬浮球详情子页主动返回或切页签视为放弃草稿；收起面板或项目切换时保留 | 沿用原有的主动离开即放弃 | 否（实现细节） |
 | 2026-12-30 | T3.7 | 产出备注保存增加可选的 baseNote 冲突检测 | 让恢复的产出备注草稿也能沿用原基线 | 否（实现细节） |
 | 2026-12-30 | T3.7 | regression-quicknote 中“状态刷新保留草稿”一组：先验证手选工程的草稿留在原工程并可返回，再在默认工程上执行原有断言；另有 3 处断言只改描述，把“清空/丢弃草稿”改为“输入框为空” | 计划要求草稿按工程分别保留，原用例期望手选工程的内容跟着出现在另一个工程上 | 否（实现细节） |
+| 2026-12-31 | T3.3 | 根目录失效再恢复（如配置损坏后从备份恢复）时，由核心重新挂上原先登记的项目监听 | 完整回归发现此时监听丢失，外部修改要等 15 秒轮询才被发现 | 否（实现细节） |
+| 2026-12-31 | T3.9 | 在 package.json 同时增加 e2e:core，用于运行本阶段新增的核心端到端测试 | 方便复跑 | 否（实现细节） |
 
 ### 11.4 交接日志模板
 
@@ -1003,3 +1014,20 @@ node scripts/run-naming-unit.js
 - 验证（命令 + 通过数）：`experiments/p2/` 下各脚本实际运行，数字见报告；11 组单元测试 702/702。
 - 未验证：见报告“未覆盖”一节；本阶段未重跑 Electron 回归。
 - 停在哪里 / 下一步：主人已确认结论，等确认是否开始第三阶段。T4.1、T4.2、T4.6 开工前先读报告中的补充要求。
+
+### 2026-12-31 第三阶段（T3.1–T3.9）
+- 做了什么：升级 Electron；把业务逻辑拆到 `app/core/`；统一内存状态、后台扫描和变更事件；统一项目识别；提高台账上限；改名时同步关联；修复界面数据过期并持久化草稿；移植核心命名服务；增加 `test:unit`。
+- 改动文件：`app/core/`、`app/main.js`、`app/preload.js`、`app/quicknote-*.js`、`app/ledger-core.js`、`app/renderer/`、`app/installer/installer.nsh`、`app/package.json`、`app/package-lock.json`、`app/regression-quicknote.js`、`app/scripts/` 下的测试。代码提交 `a84269d`–`60e7477`。AE、C4D、Blender 插件未改。
+- 验证（命令 + 通过数）：
+  - `node --check` 38/38；`npm run test:unit` 17 组 764/764。
+  - core-e2e 60/60；200 项目、4 万工程的模拟库后台全量扫描 1.8 秒，事件循环延迟 P95 17ms。
+  - data-safety-e2e 23/23（修复监听问题后连续 3 次）、rc23 967/967、quicknote 853/853、tray 230/230、quicklocate 230/230。
+  - plugin-e2e 65/65、cards-group 138/138、update-e2e 58/58、update-source-e2e 338/338（在最后一处监听修复之前运行）。
+  - NSIS 安装包构建成功，包内 187 个程序文件和 7 个插件文件与源码一致；打包后的程序在隔离目录启动，主窗口、悬浮球和扫描工作线程正常。
+- 未验证：NSIS 真实覆盖安装；真实 AE 环境下的桌面端联动；4 万工程时通过 IPC 读取完整状态约 3.5 秒（核心内组装约 80ms），本阶段未优化。
+- 待确认的清理清单（均在 `main.js` 有入口，但已无法通过）：
+  - 调用了已删除的界面测试接口：`regression-rc21.js`、`shot-capture-rc8.js`、`shot-capture-rc9.js`、`shot-capture-rc10.js`、`shot-capture-rc14.js`、`shot-capture-rc21.js`。
+  - 隔离试跑失败：`regression-rc15/16/17/18/22.js`；`shot-capture.js`、`shot-capture-rc6/7/11/12/13/15/16/17/22.js`。
+  - 未试跑：`shot-capture-rc18.js`（会真实拖动鼠标）。
+  - 保留 `regression-rc23.js`、`shot-capture-rc23.js`。删除时一并清理 `main.js` 入口、`package.json` 条目和 `scripts/run-rc*` 对应启动脚本。
+- 停在哪里 / 下一步：`refactor/p3-core` 仅在本地提交，未推送、未合并 `main`。等主人确认清理清单和第三阶段结果。

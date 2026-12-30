@@ -9,6 +9,8 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder",
+    "test:unit": "node scripts/run-all-unit.js",
+    "e2e:core": "node scripts/run-core-e2e.js",
     "e2e:plugins": "node scripts/run-plugin-e2e.js",
     "e2e:plugins-autosync": "node plugin-autosync-test.js",
     "e2e:rc2": "node scripts/run-rc2-e2e.js",

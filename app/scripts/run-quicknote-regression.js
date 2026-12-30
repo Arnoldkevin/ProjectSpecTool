@@ -25,7 +25,7 @@
  *               dpi125/dpi150 分支内还包含「工作区高度夹取为非对齐值（582 / 583 DIP）」的临时 screen 覆盖用例
  *
  * 报告与截图输出到 screenshots/quicknote-regression/（可用 PST_QUICKNOTE_OUT 覆盖）。
- * 临时目录可用 PST_QUICKNOTE_TEMP 覆盖；单个 Electron 子进程超时默认 360000ms（main 全量 + RC46 两窗口矩阵约 4 分钟），可用 PST_QUICKNOTE_REG_TIMEOUT 覆盖。
+ * 临时目录可用 PST_QUICKNOTE_TEMP 覆盖；单个 Electron 子进程超时默认 900000ms（main 全量 + RC46 两窗口矩阵实测约 7–8 分钟），可用 PST_QUICKNOTE_REG_TIMEOUT 覆盖。
  */
 
 const fs = require('fs');
@@ -269,7 +269,7 @@ function runApp(label, mode, userDataDir, statusDir, extraArgs) {
     }),
     stdio: 'inherit',
     windowsHide: false,
-    timeout: Number(process.env.PST_QUICKNOTE_REG_TIMEOUT) || 360000
+    timeout: Number(process.env.PST_QUICKNOTE_REG_TIMEOUT) || 900000
   });
   const durationMs = Date.now() - startedAt;
   log('exit=' + res.status + ' signal=' + (res.signal || '') + ' (' + durationMs + 'ms)');
