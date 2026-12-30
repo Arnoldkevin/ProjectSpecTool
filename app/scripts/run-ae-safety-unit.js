@@ -386,6 +386,39 @@ test('overwrite: 输出覆盖需确认', () => {
   assert.strictEqual(c.renderQueue[0].om.file.fsName, target);
 });
 
+/* ---------------- T1.9 保留冲突基线 ---------------- */
+function baselineCase(edit, btn) {
+  const c = boot();
+  writeNotes(c, [{ relPath: c.rel, kind: 'AE', star: '', note: 'base' }]);
+  c.ui.btnRefresh.onClick();
+  c.ui[edit].text = 'mine';
+  writeNotes(c, [{ relPath: c.rel, kind: 'AE', star: 'key', note: 'theirs' }]);
+  // 连续两次保留编辑的刷新
+  H.updateConfig(c.env, { touch: 1 });
+  H.runPendingTick(c);
+  H.updateConfig(c.env, { touch: 2 });
+  c.confirmDefault = false;
+  c.ui[btn].onClick();
+  assert.strictEqual(c.confirms.length, 1, '应出现冲突确认');
+  assert.ok(c.confirms[0].includes('theirs') && !c.confirms[0].includes('标记：'));
+  assert.strictEqual(JSON.parse(rd(c.notesPath)).items[0].note, 'theirs');
+  assert.strictEqual(c.ui[edit].text, 'theirs');
+}
+test('baseline: 当前工程备注刷新后仍能发现冲突', () => baselineCase('etCurNote', 'btnSaveCurNote'));
+test('baseline: 列表备注刷新后仍能发现冲突', () => baselineCase('etListNote', 'btnSaveListNote'));
+
+test('baseline: 未修改的字段采用新值', () => {
+  const c = boot();
+  writeNotes(c, [{ relPath: c.rel, kind: 'AE', star: '', note: 'base' }]);
+  c.ui.btnRefresh.onClick();
+  c.ui.etCurNote.text = 'mine';
+  writeNotes(c, [{ relPath: c.rel, kind: 'AE', star: 'key', note: 'base' }]);
+  H.updateConfig(c.env, { touch: 1 });
+  c.ui.btnSaveCurNote.onClick();
+  const it = JSON.parse(rd(c.notesPath)).items[0];
+  assert.deepStrictEqual([c.confirms.length, it.note, it.star], [0, 'mine', 'key']);
+});
+
 /* @@MORE@@ */
 
 H.rmrf(H.RUN_TMP);

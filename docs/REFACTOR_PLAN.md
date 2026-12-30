@@ -871,7 +871,7 @@ node scripts/run-naming-unit.js
 
 - 当前阶段：第一阶段
 - 当前分支：`refactor/p1-data-safety`（主人已同意本阶段在本地按任务提交）
-- 下一步：T1.9
+- 下一步：第一阶段完整回归与验收
 - 阻塞：无
 
 ### 11.2 任务状态
@@ -889,7 +889,7 @@ node scripts/run-naming-unit.js
 | T1.6 示例目录迁移 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | app/core/demo-storage.js、sample-projects.js、updater.js、main.js、installer/installer.nsh；run-demo-unit 8/8，run-data-safety-e2e 24/24；NSIS 迁移逻辑在隔离脚本中验证了同盘和跨盘，并确认可随 electron-builder 编译；未做真实覆盖安装验证，发版前请先手动备份 |
 | T1.7 渲染队列防撞名 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | ae/项目规范助手.jsx、app/naming-core.js；run-ae-safety-unit 20/20，naming 12/12，ae-stub 63/63；真机验证见阶段末 |
 | T1.8 覆盖处理 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | ae/项目规范助手.jsx；工程覆盖前确认并备份，输出覆盖前确认；run-ae-safety-unit 25/25，ae-stub 63/63 |
-| T1.9 保留冲突基线 | 未开始 | | | |
+| T1.9 保留冲突基线 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | ae/项目规范助手.jsx；run-ae-safety-unit 28/28，ae-stub 63/63 |
 | T2.1 标题识别验证 | 未开始 | | | |
 | T2.2 通信验证 | 未开始 | | | |
 | T2.3 后台启动验证 | 未开始 | | | |

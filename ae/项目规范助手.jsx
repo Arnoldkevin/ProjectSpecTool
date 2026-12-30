@@ -6026,7 +6026,18 @@
             return getRelPathInProject(curProj, app.project.file.fsName);
         }
 
+        // 列表编辑区正在编辑那一行的基线，与列表显示的数据分开保存
+        var listBase = null;
+        function setListBaseline(item, star, note) {
+            listBase = item ? { rel: String(item.relPath || "").toLowerCase(), star: star || "", note: note || "" } : null;
+        }
+        function getListBaseline(item) {
+            if (listBase && listBase.rel === String(item.relPath || "").toLowerCase()) return listBase;
+            return { star: item.star || "", note: item.note || "" };
+        }
+
         function refreshListUI(keepRel) {
+            listBase = null;
             lstFiles.removeAll();
             aeListRows = [];
             var p = getSelectedProject();
@@ -6068,6 +6079,7 @@
                 txtListSelInfo.text = "已选：" + activeItem.fileName + (activeItem.mtimeFull ? ("  (" + activeItem.mtimeFull + ")") : "");
                 ddListStar.selection = starToIdx(activeItem.star);
                 etListNote.text = activeItem.note || "";
+                setListBaseline(activeItem, activeItem.star, activeItem.note);
             } else {
                 txtListSelInfo.text = "未选中工程";
                 ddListStar.selection = 0;
@@ -6189,8 +6201,9 @@
         // 列表页保存标记/备注前的轻量重读与防覆盖（与当前工程逻辑一致）
         function syncListNoteBeforeSave(p, item, uiStar, uiNote) {
             var disk = readDiskNoteForRel(p.path, item.relPath);
-            var baseStar = normalizeStar(item.star || "");
-            var baseNote = trimStr(item.note || "");
+            var lb = getListBaseline(item);
+            var baseStar = normalizeStar(lb.star || "");
+            var baseNote = trimStr(lb.note || "");
             var starDirty = (uiStar !== baseStar);
             var noteDirty = (uiNote !== baseNote);
             var starConflict = starDirty && (disk.star !== baseStar);
@@ -6206,6 +6219,7 @@
                 if (!ow) {
                     ddListStar.selection = starToIdx(disk.star);
                     etListNote.text = disk.note;
+                    setListBaseline(item, disk.star, disk.note);
                     return { proceed: false, star: disk.star, note: disk.note };
                 }
             }
@@ -6213,6 +6227,7 @@
             var nextNote = noteDirty ? uiNote : disk.note;
             if (!starDirty) ddListStar.selection = starToIdx(disk.star);
             if (!noteDirty) etListNote.text = disk.note;
+            setListBaseline(item, starDirty ? baseStar : disk.star, noteDirty ? baseNote : disk.note);
             return { proceed: true, star: nextStar, note: nextNote };
         }
 
@@ -6607,15 +6622,21 @@
                     var uiListStarSel = ddListStar.selection ? ddListStar.selection.index : 0;
                     var uiListStar = normalizeStar(idxToStar(uiListStarSel));
                     var uiListNoteRaw = etListNote.text || "";
+                    var rowBase = getListBaseline(rowSnap);
                     listSnap = {
                         relPath: rowSnap.relPath || "",
+                        baseStar: rowBase.star,
+                        baseNote: rowBase.note,
                         starSel: uiListStarSel,
-                        starDirty: (uiListStar !== normalizeStar(rowSnap.star)),
+                        starDirty: (uiListStar !== normalizeStar(rowBase.star)),
                         noteRaw: uiListNoteRaw,
-                        noteDirty: (trimStr(uiListNoteRaw) !== trimStr(rowSnap.note))
+                        noteDirty: (trimStr(uiListNoteRaw) !== trimStr(rowBase.note))
                     };
                 }
                 keepNoteUi = {
+                    baseKey: currentLoadedKey,
+                    baseStar: currentLoadedStar,
+                    baseNote: currentLoadedNote,
                     curStarSel: uiCurStarSel,
                     curStarDirty: curStarDirty,
                     curNoteRaw: uiCurNoteRaw,
@@ -6628,8 +6649,16 @@
             var notesProblem = notesProblemText(newSelPath);
             if (notesProblem) setBaseStatus(notesProblem);
             if (preserveEditor === true && keepNoteUi && !contextChanged) {
-                if (keepNoteUi.curStarDirty) ddCurStar.selection = keepNoteUi.curStarSel;
-                if (keepNoteUi.curNoteDirty) etCurNote.text = keepNoteUi.curNoteRaw;
+                // 保留用户输入的字段同时保留刷新前的基线，保存时才能发现冲突
+                var sameBase = (keepNoteUi.baseKey === currentLoadedKey);
+                if (keepNoteUi.curStarDirty) {
+                    ddCurStar.selection = keepNoteUi.curStarSel;
+                    if (sameBase) currentLoadedStar = keepNoteUi.baseStar;
+                }
+                if (keepNoteUi.curNoteDirty) {
+                    etCurNote.text = keepNoteUi.curNoteRaw;
+                    if (sameBase) currentLoadedNote = keepNoteUi.baseNote;
+                }
                 if (keepNoteUi.list && aeListRows.length > 0) {
                     var snapList = keepNoteUi.list;
                     var snapRelLower = String(snapList.relPath || "").toLowerCase();
@@ -6642,6 +6671,7 @@
                         var snapRow = aeListRows[snapIdx];
                         ddListStar.selection = snapList.starDirty ? snapList.starSel : starToIdx(normalizeStar(snapRow.star));
                         etListNote.text = snapList.noteDirty ? snapList.noteRaw : (snapRow.note || "");
+                        setListBaseline(snapRow, snapList.starDirty ? snapList.baseStar : snapRow.star, snapList.noteDirty ? snapList.baseNote : snapRow.note);
                         txtListSelInfo.text = "已选：" + snapRow.fileName + (snapRow.mtimeFull ? ("  (" + snapRow.mtimeFull + ")") : "");
                     }
                 }
@@ -6782,6 +6812,7 @@
             txtListSelInfo.text = "已选：" + item.fileName + (item.mtimeFull ? ("  (" + item.mtimeFull + ")") : "");
             ddListStar.selection = starToIdx(item.star);
             etListNote.text = item.note || "";
+            setListBaseline(item, item.star, item.note);
         };
 
         etSearch.onChanging = function () { refreshListUI(""); };
