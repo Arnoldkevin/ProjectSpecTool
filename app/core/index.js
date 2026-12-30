@@ -12,6 +12,7 @@ const { createRules } = require('./rules');
 const { createNaming } = require('./naming');
 const { createNotes } = require('./notes');
 const { createProjects } = require('./projects');
+const { createScanner } = require('./scanner');
 
 const NOTES_STORE_OPTS = {
   category: 'notes',
@@ -66,6 +67,7 @@ function createCore(options) {
   Object.assign(ctx, createNaming(ctx));
   Object.assign(ctx, createNotes(ctx));
   Object.assign(ctx, createProjects(ctx));
+  Object.assign(ctx, createScanner(ctx));
   return ctx;
 }
 
