@@ -2,7 +2,7 @@
 
 - 制定日期：2026-12-30
 - 代码基线：`main` @ `77bf8b5`，版本 `3.0.0-rc.46`
-- 当前状态：**第一阶段已于 2026-12-30 获准开工。** 进度见第 11 章。后续阶段开工前仍需主人确认。
+- 当前状态：**第一阶段已于 2026-12-30 完成开发，等待主人决定是否同步和发布 RC。** 进度见第 11 章。后续阶段开工前仍需主人确认。
 - 读者：接手本项目的任何 AI 或开发者。本文档自成一体，不依赖此前的聊天记录。
 
 ---
@@ -842,11 +842,15 @@ node scripts/run-naming-unit.js
 | `scripts/run-ae-revive-unit.js` | 无 | 305 |
 | `scripts/run-plugin-ae-stub.js` | `PST_PLUGIN_TEST_TMP` | 63 |
 | `scripts/plugin_ae_quicknote_stub_test.js` | 使用系统临时目录 | 84 |
+| `scripts/run-json-store-unit.js` | `PST_STORE_TEST_TMP`（可选） | 第一阶段新增，19 |
+| `scripts/run-ae-safety-unit.js` | 使用系统临时目录 | 第一阶段新增，28 |
+| `scripts/run-demo-unit.js` | 使用系统临时目录 | 第一阶段新增，8 |
 
 **Electron 回归**（逐个运行，不要并行；运行时会占用窗口和焦点）
 
 | 脚本 | 环境变量 | 何时必跑 |
 | --- | --- | --- |
+| `scripts/run-data-safety-e2e.js` | 使用系统临时目录 | 改存储、备份、异常保护或示例迁移（第一阶段新增） |
 | `scripts/run-rc23-regression.js` | `PST_RC23_REG_TEMP`、`PST_RC23_REG_OUT` | 改主进程或主界面 |
 | `scripts/run-quicknote-regression.js` | `PST_QUICKNOTE_TEMP`、`PST_QUICKNOTE_OUT`、`PST_QUICKNOTE_REG_TIMEOUT=600000` | 改悬浮球、备注、状态 |
 | `scripts/run-tray-regression.js` | `PST_TRAY_REG_TEMP`、`PST_TRAY_OUT` | 改托盘、启动、窗口 |
@@ -857,7 +861,7 @@ node scripts/run-naming-unit.js
 | `scripts/run-update-source-e2e.js` | `PST_UPDATE_SOURCE_E2E_TEMP`、`PST_UPDATE_SOURCE_E2E_OUT` | 改更新 |
 
 - 首次运行某个回归前，先读脚本开头，确认它使用隔离数据。
-- “完整回归”= 全部单元测试 + rc23、quicknote、tray、plugin-e2e + 上表中其他与本阶段相关的回归。
+- “完整回归”= 全部单元测试 + data-safety-e2e + rc23、quicknote、tray、plugin-e2e + 上表中其他与本阶段相关的回归。
 - 语法检查：改过的 JS 跑 `node --check`；JSX 复制为 `.js` 后检查，并搜索 ES3 禁用语法。
 - 回归偶发失败时，在未改动的基线上用同样条件复跑对照，再下结论。
 
@@ -869,9 +873,9 @@ node scripts/run-naming-unit.js
 
 ### 11.1 当前指针
 
-- 当前阶段：第一阶段
+- 当前阶段：第一阶段（开发完成，待主人确认）
 - 当前分支：`refactor/p1-data-safety`（主人已同意本阶段在本地按任务提交）
-- 下一步：第一阶段完整回归与验收
+- 下一步：等主人决定是否同步、是否发布 RC、是否开始第二阶段（T2.1）
 - 阻塞：无
 
 ### 11.2 任务状态
@@ -887,8 +891,8 @@ node scripts/run-naming-unit.js
 | T1.4 AE 端安全读写 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | ae/项目规范助手.jsx 与两套模拟宿主；run-ae-safety-unit 14/14，ae-stub 63/63，ae-quicknote 84/84；AE 2025 真机验证中文路径保存备注、原子替换、锁和恢复 |
 | T1.5 外部异常修改保护 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | app/core/notes-guard.js、main.js、preload.js、app.js；run-json-store-unit 19/19，run-data-safety-e2e 23/23 |
 | T1.6 示例目录迁移 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | app/core/demo-storage.js、sample-projects.js、updater.js、main.js、installer/installer.nsh；run-demo-unit 8/8，run-data-safety-e2e 24/24；NSIS 迁移逻辑在隔离脚本中验证了同盘和跨盘，并确认可随 electron-builder 编译；未做真实覆盖安装验证，发版前请先手动备份 |
-| T1.7 渲染队列防撞名 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | ae/项目规范助手.jsx、app/naming-core.js；run-ae-safety-unit 20/20，naming 12/12，ae-stub 63/63；真机验证见阶段末 |
-| T1.8 覆盖处理 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | ae/项目规范助手.jsx；工程覆盖前确认并备份，输出覆盖前确认；run-ae-safety-unit 25/25，ae-stub 63/63 |
+| T1.7 渲染队列防撞名 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | ae/项目规范助手.jsx、app/naming-core.js；run-ae-safety-unit 20/20，naming 12/12，ae-stub 63/63；AE 2025 真机连续入队两次得到 `_1230` 和 `_1230_2` |
+| T1.8 覆盖处理 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | ae/项目规范助手.jsx；工程覆盖前确认并备份，输出覆盖前确认；run-ae-safety-unit 25/25，ae-stub 63/63；AE 2025 真机验证取消输出覆盖和工程覆盖前备份（确认框在测试副本中自动应答） |
 | T1.9 保留冲突基线 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | ae/项目规范助手.jsx；run-ae-safety-unit 28/28，ae-stub 63/63 |
 | T2.1 标题识别验证 | 未开始 | | | |
 | T2.2 通信验证 | 未开始 | | | |
@@ -928,6 +932,7 @@ node scripts/run-naming-unit.js
 | 2026-12-30 | T1.3 | `saveConfigObject` 记录读取时的快照，保存时在锁内只合并改动过的键，以此替代逐个改写调用点 | 效果等同 `updateConfig`，改动面更小 | 否（实现细节） |
 | 2026-12-30 | T1.5 | 除已监听项目外，每次 `buildState` 都按文件指纹检查全部项目；恢复时保留骤减后新增的条目 | 覆盖更全，避免恢复时丢掉新备注 | 否（实现细节） |
 | 2026-12-30 | T1.6 | 下一次发布说明必须写明：“升级前请手动备份安装目录下的 DemoProjects” | 从 RC46 及更早版本升级的保护 | 待发版时执行 |
+| 2026-12-30 | 第一阶段完成标准 | quicknote 回归 11 项失败按环境问题处理，未修改测试断言 | 未改动的基线在同样条件下复现相同的 11 项；本阶段未改悬浮球窗口与交互代码 | 待确认 |
 
 ### 11.4 交接日志模板
 
@@ -942,3 +947,15 @@ node scripts/run-naming-unit.js
 - 停在哪里 / 下一步：
 ```
 
+### 2026-12-30 第一阶段（T1.0–T1.9）
+- 做了什么：完成第一阶段全部任务。统一日志、AE 安全 JSON 解析、桌面端与 AE 端安全读写和备份、备注被外部骤减时的保护、示例目录移出安装目录、渲染队列防撞名、覆盖前确认（工程文件另做备份）、刷新时保留冲突基线。
+- 改动文件：`app/core/`、`app/installer/installer.nsh`、`app/main.js`、`app/preload.js`、`app/sample-projects.js`、`app/updater.js`、`app/naming-core.js`、`app/package.json`、`app/renderer/`、`ae/项目规范助手.jsx`、`app/scripts/` 下的测试。代码提交 `ae994dc`–`a445dc0`。
+- 验证（命令 + 通过数）：
+  - `node --check` 17/17；JSX 语法检查和新增代码 ES3 禁用语法扫描通过。
+  - 11 组单元测试 702/702：原有 8 组与基线一致，json-store 19、ae-safety 28、demo 8。
+  - Electron 回归：data-safety-e2e 24/24、rc23 967/967、tray 230/230、plugin-e2e 65/65、quicklocate 230/230、cards-group 138/138、update-e2e 58/58、update-source-e2e 338/338。
+  - quicknote 830/842。主流程 732/743，DPI 三档 89/89，备注与配置相关检查全部通过。失败的 11 项都是 RC46 悬浮球用例：7 项因光标停在屏幕中心触发悬停上移 1.5px，4 项因系统注入的鼠标点击没有送达任何窗口（独立的测试窗口同样收不到）。另一项“临时状态目录”是主流程失败的连带结果，隔离检查本身通过。
+  - quicknote 补充验证：被跳过的 persist 单独补跑 10/10。在仓库外的副本中只跑 RC46 段：基线 `479317c` 复现相同 11 项失败；当前代码把光标移开并改用测试自带的回退点击后 42/42。
+  - AE 2025 真机：中文路径下的 JSON 解析、原子替换、锁与恢复、保存工程、保存备注、连续入队两次、取消输出覆盖、工程覆盖前备份。
+- 未验证：NSIS 真实覆盖安装；quicknote 中 4 项真实系统鼠标点击；AE 中人工点击确认框；AE 2025 以外的版本。
+- 停在哪里 / 下一步：改动只在本地 `refactor/p1-data-safety`，尚未推送。等主人决定同步、发布 RC 和开始第二阶段。发版前在鼠标输入正常的环境重跑完整 quicknote，并在发布说明中提醒备份 `DemoProjects`。
