@@ -13,6 +13,7 @@ const { createNaming } = require('./naming');
 const { createNotes } = require('./notes');
 const { createProjects } = require('./projects');
 const { createScanner } = require('./scanner');
+const { createLedger } = require('./ledger');
 
 const NOTES_STORE_OPTS = {
   category: 'notes',
@@ -60,7 +61,7 @@ function createCore(options) {
     }, h)
   };
   ctx.lazy = new Proxy({}, { get: (_, k) => (...args) => ctx[k](...args) });
-  Object.assign(ctx, util);
+  Object.assign(ctx, util, o.legacyDeps);
   Object.assign(ctx, createPaths(ctx));
   Object.assign(ctx, createConfigStore(ctx));
   Object.assign(ctx, createRules(ctx));
@@ -68,6 +69,7 @@ function createCore(options) {
   Object.assign(ctx, createNotes(ctx));
   Object.assign(ctx, createProjects(ctx));
   Object.assign(ctx, createScanner(ctx));
+  Object.assign(ctx, createLedger(ctx));
   return ctx;
 }
 
