@@ -1,0 +1,3018 @@
+{
+ "paths": {
+  "rel": [
+   "",
+   "a\\b",
+   "D:\\other"
+  ],
+  "inside": [
+   true,
+   true,
+   false,
+   true
+  ],
+  "resolve": [
+   "D:\\root\\a\\b.aep",
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  "same": [
+   true,
+   false
+  ],
+  "key": [
+   "a\\b",
+   "p\\o.mp4",
+   "",
+   ""
+  ],
+  "assert": [
+   {
+    "ok": true,
+    "project": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片"
+   },
+   {
+    "ok": false,
+    "error": "拒绝越界操作：项目不在当前项目根目录内"
+   },
+   {
+    "ok": false,
+    "error": "缺少项目路径"
+   },
+   {
+    "ok": false,
+    "error": "项目文件夹不存在"
+   },
+   {
+    "ok": false,
+    "error": "项目路径不是文件夹"
+   },
+   {
+    "ok": false,
+    "error": "拒绝越界操作：项目不在当前项目根目录内"
+   }
+  ]
+ },
+ "format": {
+  "size": [
+   "—",
+   "0 B",
+   "1023 B",
+   "1.00 KB",
+   "15.0 KB",
+   "300 KB",
+   "4.66 GB"
+  ],
+  "rel": [
+   "—",
+   "今天 10:00",
+   "昨天 10:00",
+   "06-01 10:00",
+   "2025-02-03"
+  ],
+  "group": [
+   "today",
+   "yesterday",
+   "week",
+   "older"
+  ],
+  "full": "2026-06-03 10:00",
+  "now": [
+   "2026-06-17 15:04",
+   "2026-06-17 15:04:05",
+   "20260617",
+   "20260617"
+  ]
+ },
+ "config": {
+  "base": {
+   "source": "userData",
+   "seededFrom": "userData",
+   "projectsRoot": "<TMP>\\root",
+   "defaultAuthor": "作者",
+   "lastProjectPath": "<TMP>\\root\\分类\\P020_20260501_客户乙_短片",
+   "noActiveProject": false,
+   "defaultResolution": "1080p",
+   "onboardingCompleted": true,
+   "firstRunCompleted": true,
+   "inspectorWidth": 380,
+   "wallGroupMode": "time",
+   "wallCollapsedMonths": [],
+   "settingsSection": "root",
+   "wallMode": "cards",
+   "recentView": "changes",
+   "ui": {
+    "theme": "light",
+    "zoomScale": 100,
+    "fontFamily": "default",
+    "fontSize": "standard",
+    "density": "standard",
+    "accent": "jade",
+    "motion": "standard",
+    "sidebarWidth": 240,
+    "timeFormat": "relative",
+    "timeGroup": "day",
+    "navLayout": "top",
+    "cardCover": "number",
+    "ballStyle": "helper",
+    "showBall": true,
+    "timeGroupExplicit": false
+   },
+   "fontScale": "standard",
+   "density": "standard",
+   "outputNotes": {
+    "P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\02_REVIEW审片版\\审片.mov": "配置备注"
+   },
+   "closeToTray": true,
+   "globalShortcut": true,
+   "trayHintShown": false,
+   "quickOpenShortcut": "CommandOrControl+Alt+P",
+   "namingModeEngineering": "simple",
+   "namingModeOutput": "simple",
+   "updateSource": "domestic",
+   "updateCustomUrl": "",
+   "configPath": "<TMP>\\ud\\config.json"
+  },
+  "ui": [
+   {
+    "theme": "light",
+    "zoomScale": 100,
+    "fontFamily": "default",
+    "fontSize": "standard",
+    "density": "standard",
+    "accent": "jade",
+    "motion": "standard",
+    "sidebarWidth": 240,
+    "timeFormat": "relative",
+    "timeGroup": "day",
+    "navLayout": "top",
+    "cardCover": "number",
+    "ballStyle": "helper",
+    "showBall": true,
+    "timeGroupExplicit": false
+   },
+   {
+    "theme": "light",
+    "zoomScale": 100,
+    "fontFamily": "default",
+    "fontSize": "large",
+    "density": "compact",
+    "accent": "jade",
+    "motion": "standard",
+    "sidebarWidth": 240,
+    "timeFormat": "relative",
+    "timeGroup": "day",
+    "navLayout": "top",
+    "cardCover": "number",
+    "ballStyle": "helper",
+    "showBall": true,
+    "timeGroupExplicit": false
+   },
+   {
+    "theme": "light",
+    "zoomScale": 125,
+    "fontFamily": "default",
+    "fontSize": "standard",
+    "density": "standard",
+    "accent": "jade",
+    "motion": "standard",
+    "sidebarWidth": 240,
+    "timeFormat": "relative",
+    "timeGroup": "week",
+    "navLayout": "top",
+    "cardCover": "number",
+    "ballStyle": "helper",
+    "showBall": false,
+    "timeGroupExplicit": true
+   },
+   {
+    "theme": "light",
+    "zoomScale": 100,
+    "fontFamily": "default",
+    "fontSize": "standard",
+    "density": "standard",
+    "accent": "jade",
+    "motion": "standard",
+    "sidebarWidth": 240,
+    "timeFormat": "relative",
+    "timeGroup": "day",
+    "navLayout": "top",
+    "cardCover": "number",
+    "ballStyle": "helper",
+    "showBall": true,
+    "timeGroupExplicit": true
+   },
+   {
+    "theme": "light",
+    "zoomScale": 100,
+    "fontFamily": "default",
+    "fontSize": "standard",
+    "density": "standard",
+    "accent": "jade",
+    "motion": "standard",
+    "sidebarWidth": 240,
+    "timeFormat": "relative",
+    "timeGroup": "month",
+    "navLayout": "top",
+    "cardCover": "number",
+    "ballStyle": "nib",
+    "showBall": true,
+    "timeGroupExplicit": true
+   }
+  ],
+  "n": [
+   "month",
+   "list",
+   "outputs",
+   "standard",
+   "appearance",
+   "root",
+   "rules",
+   320,
+   380,
+   560,
+   [
+    "today",
+    "2026-01",
+    "w2026-01-05"
+   ],
+   {
+    "a": "x"
+   }
+  ],
+  "merged": {
+   "other": 1,
+   "mine": 2
+  },
+  "broken": true,
+  "err": {
+   "status": "corrupt",
+   "message": "配置文件已损坏，已暂停保存设置"
+  },
+  "thrown": "DATA_CORRUPT",
+  "after": null
+ },
+ "rules": {
+  "r": {
+   "schemeName": "标准后期项目规范（默认）",
+   "version": 1,
+   "scanRoots": {
+    "PR": {
+     "dir": "02_PRO剪辑工程",
+     "exts": [
+      ".prproj"
+     ]
+    },
+    "AE": {
+     "dir": "03_AE合成工程",
+     "exts": [
+      ".aep"
+     ]
+    },
+    "CG": {
+     "dir": "04_CG三维工程",
+     "exts": [
+      ".c4d",
+      ".blend"
+     ]
+    }
+   },
+   "draftFolderName": "00_测试草稿"
+  },
+  "n": 36,
+  "top": [
+   "01_RAW原始素材",
+   "02_PRO剪辑工程",
+   "03_AE合成工程",
+   "04_CG三维工程",
+   "05_AI生成内容",
+   "06_EXPORT输出成片",
+   "07_ASSET包装资产",
+   "08_DOC资料文档"
+  ],
+  "ext": [
+   [
+    ".a"
+   ],
+   [
+    ".b"
+   ],
+   [
+    ".c"
+   ]
+  ]
+ },
+ "projects": {
+  "parse": [
+   {
+    "id": "P043",
+    "date": "20261105",
+    "client": "甲",
+    "name": "乙_丙",
+    "fullName": "P043_20261105_甲_乙_丙"
+   },
+   {
+    "id": "P1",
+    "date": "20261105",
+    "client": "甲",
+    "name": "",
+    "fullName": "P1_20261105_甲"
+   },
+   null
+  ],
+  "list": [
+   {
+    "id": "P020",
+    "date": "20260501",
+    "client": "客户乙",
+    "name": "短片",
+    "fullName": "P020_20260501_客户乙_短片",
+    "path": "<TMP>\\root\\分类\\P020_20260501_客户乙_短片",
+    "meta": null,
+    "notesCount": 0,
+    "hasNotes": false
+   },
+   {
+    "id": "P010",
+    "date": "20260601",
+    "client": "星河科技",
+    "name": "企业宣传片",
+    "fullName": "P010_20260601_星河科技_企业宣传片",
+    "path": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+    "meta": {
+     "projectId": "P010",
+     "filePrefix": "星河宣传",
+     "clientName": "星河科技",
+     "projectName": "企业宣传片",
+     "defaultAuthor": "甲"
+    },
+    "notesCount": 2,
+    "hasNotes": true
+   },
+   {
+    "id": "P005",
+    "date": "20260101",
+    "client": "只有客户",
+    "name": "",
+    "fullName": "P005_20260101_只有客户",
+    "path": "<TMP>\\root\\P005_20260101_只有客户",
+    "meta": null,
+    "notesCount": 0,
+    "hasNotes": false
+   }
+  ],
+  "empty": [],
+  "next": "P021",
+  "plan": [
+   {
+    "ok": true,
+    "root": "<TMP>\\root",
+    "rootExists": true,
+    "suggestedId": "P021",
+    "date": "20260617",
+    "template": "{ID}_{DATE}_{CLIENT}_{PROJECT}",
+    "idPrefix": "P",
+    "idDigits": 3,
+    "id": "P021",
+    "name": "项目",
+    "client": "客 户",
+    "filePrefix": "客户项目",
+    "folderName": "P021_20260617_客 户_项目",
+    "path": "<TMP>\\root\\P021_20260617_客 户_项目",
+    "topDirs": [
+     "01_RAW原始素材",
+     "02_PRO剪辑工程",
+     "03_AE合成工程",
+     "04_CG三维工程",
+     "05_AI生成内容",
+     "06_EXPORT输出成片",
+     "07_ASSET包装资产",
+     "08_DOC资料文档"
+    ],
+    "leafCount": 36,
+    "errors": {
+     "id": "",
+     "name": "",
+     "client": "",
+     "path": ""
+    },
+    "field": "",
+    "error": "",
+    "canCreate": true
+   },
+   {
+    "ok": true,
+    "root": "<TMP>\\root",
+    "rootExists": true,
+    "suggestedId": "P021",
+    "date": "20260617",
+    "template": "{ID}_{DATE}_{CLIENT}_{PROJECT}",
+    "idPrefix": "P",
+    "idDigits": 3,
+    "id": "P010",
+    "name": "x?",
+    "client": "a_b",
+    "filePrefix": "a_bx?",
+    "folderName": "",
+    "path": "",
+    "topDirs": [
+     "01_RAW原始素材",
+     "02_PRO剪辑工程",
+     "03_AE合成工程",
+     "04_CG三维工程",
+     "05_AI生成内容",
+     "06_EXPORT输出成片",
+     "07_ASSET包装资产",
+     "08_DOC资料文档"
+    ],
+    "leafCount": 36,
+    "errors": {
+     "id": "项目编号 P010 已存在",
+     "name": "项目名称包含非法字符（\\ / : * ? \" < > | 或控制字符），请修改",
+     "client": "客户名称不能包含下划线 _（会与「编号_日期_客户_项目名」文件夹格式冲突），请修改",
+     "path": ""
+    },
+    "field": "id",
+    "error": "项目编号 P010 已存在",
+    "canCreate": false
+   },
+   {
+    "ok": true,
+    "root": "<TMP>\\root",
+    "rootExists": true,
+    "suggestedId": "P021",
+    "date": "20260617",
+    "template": "{ID}_{DATE}_{CLIENT}_{PROJECT}",
+    "idPrefix": "P",
+    "idDigits": 3,
+    "id": "",
+    "name": "",
+    "client": "",
+    "filePrefix": "",
+    "folderName": "",
+    "path": "",
+    "topDirs": [
+     "01_RAW原始素材",
+     "02_PRO剪辑工程",
+     "03_AE合成工程",
+     "04_CG三维工程",
+     "05_AI生成内容",
+     "06_EXPORT输出成片",
+     "07_ASSET包装资产",
+     "08_DOC资料文档"
+    ],
+    "leafCount": 36,
+    "errors": {
+     "id": "请输入项目编号",
+     "name": "请输入项目名称",
+     "client": "请输入客户",
+     "path": ""
+    },
+    "field": "id",
+    "error": "请输入项目编号",
+    "canCreate": false
+   },
+   {
+    "ok": true,
+    "root": "<TMP>\\root",
+    "rootExists": true,
+    "suggestedId": "P021",
+    "date": "20260617",
+    "template": "{ID}_{DATE}_{CLIENT}_{PROJECT}",
+    "idPrefix": "P",
+    "idDigits": 3,
+    "id": "1",
+    "name": "n",
+    "client": "c",
+    "filePrefix": "cn",
+    "folderName": "",
+    "path": "",
+    "topDirs": [
+     "01_RAW原始素材",
+     "02_PRO剪辑工程",
+     "03_AE合成工程",
+     "04_CG三维工程",
+     "05_AI生成内容",
+     "06_EXPORT输出成片",
+     "07_ASSET包装资产",
+     "08_DOC资料文档"
+    ],
+    "leafCount": 36,
+    "errors": {
+     "id": "编号格式：P + 3 位数字（例如 P021）",
+     "name": "",
+     "client": "",
+     "path": ""
+    },
+    "field": "id",
+    "error": "编号格式：P + 3 位数字（例如 P021）",
+    "canCreate": false
+   }
+  ],
+  "err": [
+   "创建失败：没有写入权限，请检查项目根目录权限或换一个目录",
+   "创建失败：磁盘空间不足",
+   "创建失败：m"
+  ]
+ },
+ "create": {
+  "r": {
+   "ok": true,
+   "id": "P030",
+   "folderName": "P030_20260617_新客户名_企业片头",
+   "path": "<TMP>\\root\\P030_20260617_新客户名_企业片头",
+   "topDirs": [
+    "01_RAW原始素材",
+    "02_PRO剪辑工程",
+    "03_AE合成工程",
+    "04_CG三维工程",
+    "05_AI生成内容",
+    "06_EXPORT输出成片",
+    "07_ASSET包装资产",
+    "08_DOC资料文档"
+   ],
+   "subdirCount": 36
+  },
+  "meta": {
+   "projectId": "P030",
+   "startDate": "20260617",
+   "clientName": "新客户名",
+   "projectName": "企业片头",
+   "filePrefix": "新客片头",
+   "defaultAuthor": "作者"
+  },
+  "bad": {
+   "ok": false,
+   "error": "项目编号 P030 已存在",
+   "field": "id"
+  }
+ },
+ "scanner": {
+  "eng": [
+   {
+    "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\02_PRO剪辑工程\\01_主工程文件\\剪辑.prproj",
+    "name": "剪辑.prproj",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\02_PRO剪辑工程\\01_主工程文件\\剪辑.prproj",
+    "relPath": "02_PRO剪辑工程\\01_主工程文件\\剪辑.prproj",
+    "dir": "02_PRO剪辑工程",
+    "kind": "PR",
+    "mark": "",
+    "note": "",
+    "size": 1,
+    "sizeLabel": "1 B",
+    "mtime": -1314245000
+   },
+   {
+    "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\00_测试草稿\\草稿_20260601_01.aep",
+    "name": "草稿_20260601_01.aep",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\00_测试草稿\\草稿_20260601_01.aep",
+    "relPath": "03_AE合成工程\\01_主工程文件\\00_测试草稿\\草稿_20260601_01.aep",
+    "dir": "03_AE合成工程",
+    "kind": "AE",
+    "mark": "test",
+    "note": "",
+    "size": 1,
+    "sizeLabel": "1 B",
+    "mtime": -194645000
+   },
+   {
+    "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\星河宣传_AE_主体_V02_乙.aep",
+    "name": "星河宣传_AE_主体_V02_乙.aep",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\星河宣传_AE_主体_V02_乙.aep",
+    "relPath": "03_AE合成工程\\01_主工程文件\\星河宣传_AE_主体_V02_乙.aep",
+    "dir": "03_AE合成工程",
+    "kind": "AE",
+    "mark": "",
+    "note": "",
+    "size": 6,
+    "sizeLabel": "6 B",
+    "mtime": -108245000
+   },
+   {
+    "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+    "name": "片头_0610.aep",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+    "relPath": "03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+    "dir": "03_AE合成工程",
+    "kind": "AE",
+    "mark": "main",
+    "note": "备注一",
+    "size": 4,
+    "sizeLabel": "4 B",
+    "mtime": -21845000
+   },
+   {
+    "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\04_CG三维工程\\01_三维源工程\\场景.blend",
+    "name": "场景.blend",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\04_CG三维工程\\01_三维源工程\\场景.blend",
+    "relPath": "04_CG三维工程\\01_三维源工程\\场景.blend",
+    "dir": "04_CG三维工程",
+    "kind": "BL",
+    "mark": "",
+    "note": "",
+    "size": 1,
+    "sizeLabel": "1 B",
+    "mtime": -1227845000
+   },
+   {
+    "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\04_CG三维工程\\01_三维源工程\\模型.c4d",
+    "name": "模型.c4d",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\04_CG三维工程\\01_三维源工程\\模型.c4d",
+    "relPath": "04_CG三维工程\\01_三维源工程\\模型.c4d",
+    "dir": "04_CG三维工程",
+    "kind": "C4D",
+    "mark": "",
+    "note": "",
+    "size": 1,
+    "sizeLabel": "1 B",
+    "mtime": -1141445000
+   }
+  ],
+  "out": [
+   {
+    "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\02_REVIEW审片版\\审片.mov",
+    "name": "审片.mov",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\02_REVIEW审片版\\审片.mov",
+    "relPath": "06_EXPORT输出成片\\02_REVIEW审片版\\审片.mov",
+    "relDir": "06_EXPORT输出成片\\02_REVIEW审片版",
+    "ext": "MOV",
+    "category": "REVIEW",
+    "use": "审片",
+    "size": 2,
+    "sizeLabel": "2 B",
+    "mtime": -101045000
+   },
+   {
+    "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\03_FINAL最终交付版\\终稿.mp4",
+    "name": "终稿.mp4",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\03_FINAL最终交付版\\终稿.mp4",
+    "relPath": "06_EXPORT输出成片\\03_FINAL最终交付版\\终稿.mp4",
+    "relDir": "06_EXPORT输出成片\\03_FINAL最终交付版",
+    "ext": "MP4",
+    "category": "FINAL",
+    "use": "最终交付",
+    "size": 2,
+    "sizeLabel": "2 B",
+    "mtime": -14645000
+   },
+   {
+    "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\04_POSTER封面截图\\封面.png",
+    "name": "封面.png",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\04_POSTER封面截图\\封面.png",
+    "relPath": "06_EXPORT输出成片\\04_POSTER封面截图\\封面.png",
+    "relDir": "06_EXPORT输出成片\\04_POSTER封面截图",
+    "ext": "PNG",
+    "category": "POSTER",
+    "use": "封面截图",
+    "size": 2,
+    "sizeLabel": "2 B",
+    "mtime": -273845000
+   },
+   {
+    "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\06_AE渲染输出\\01_测试小样\\小样.mp4",
+    "name": "小样.mp4",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\06_AE渲染输出\\01_测试小样\\小样.mp4",
+    "relPath": "03_AE合成工程\\06_AE渲染输出\\01_测试小样\\小样.mp4",
+    "relDir": "03_AE合成工程\\06_AE渲染输出\\01_测试小样",
+    "ext": "MP4",
+    "category": "DRAFT",
+    "use": "AE 小样",
+    "size": 2,
+    "sizeLabel": "2 B",
+    "mtime": -187445000
+   }
+  ],
+  "cls": [
+   [
+    "草稿",
+    "DRAFT"
+   ],
+   [
+    "交付同事",
+    "FINAL"
+   ],
+   [
+    "成片",
+    "DRAFT"
+   ],
+   [
+    "封面截图",
+    "POSTER"
+   ]
+  ],
+  "st": [
+   {
+    "name": "01_RAW原始素材",
+    "path": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\01_RAW原始素材",
+    "exists": false,
+    "count": 0,
+    "size": 0,
+    "sizeLabel": "0 B",
+    "status": "missing"
+   },
+   {
+    "name": "02_PRO剪辑工程",
+    "path": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\02_PRO剪辑工程",
+    "exists": true,
+    "count": 1,
+    "size": 1,
+    "sizeLabel": "1 B",
+    "status": "ok"
+   },
+   {
+    "name": "03_AE合成工程",
+    "path": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程",
+    "exists": true,
+    "count": 5,
+    "size": 14,
+    "sizeLabel": "14 B",
+    "status": "ok"
+   },
+   {
+    "name": "04_CG三维工程",
+    "path": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\04_CG三维工程",
+    "exists": true,
+    "count": 5,
+    "size": 8,
+    "sizeLabel": "8 B",
+    "status": "ok"
+   },
+   {
+    "name": "05_AI生成内容",
+    "path": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\05_AI生成内容",
+    "exists": true,
+    "count": 1,
+    "size": 2,
+    "sizeLabel": "2 B",
+    "status": "ok"
+   },
+   {
+    "name": "06_EXPORT输出成片",
+    "path": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片",
+    "exists": true,
+    "count": 4,
+    "size": 8,
+    "sizeLabel": "8 B",
+    "status": "ok"
+   },
+   {
+    "name": "07_ASSET包装资产",
+    "path": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\07_ASSET包装资产",
+    "exists": false,
+    "count": 0,
+    "size": 0,
+    "sizeLabel": "0 B",
+    "status": "missing"
+   },
+   {
+    "name": "08_DOC资料文档",
+    "path": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\08_DOC资料文档",
+    "exists": false,
+    "count": 0,
+    "size": 0,
+    "sizeLabel": "0 B",
+    "status": "missing"
+   }
+  ],
+  "ss": [
+   "missing",
+   "ok",
+   "ok",
+   "ok",
+   "ok",
+   "ok",
+   "missing",
+   "missing"
+  ],
+  "snap": [
+   [
+    "01_RAW原始素材",
+    "missing",
+    0
+   ],
+   [
+    "02_PRO剪辑工程",
+    "pending",
+    null
+   ],
+   [
+    "03_AE合成工程",
+    "pending",
+    null
+   ],
+   [
+    "04_CG三维工程",
+    "pending",
+    null
+   ],
+   [
+    "05_AI生成内容",
+    "pending",
+    null
+   ],
+   [
+    "06_EXPORT输出成片",
+    "pending",
+    null
+   ],
+   [
+    "07_ASSET包装资产",
+    "missing",
+    0
+   ],
+   [
+    "08_DOC资料文档",
+    "missing",
+    0
+   ]
+  ]
+ },
+ "notes": [
+  {
+   "items": [
+    {
+     "relPath": "03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+     "kind": "AE",
+     "star": "main",
+     "note": "备注一",
+     "updatedAt": "2026-06-10 10:00"
+    },
+    {
+     "relPath": "03_AE合成工程/01_主工程文件/星河宣传_AE_主体_V02_乙.aep",
+     "kind": "AE",
+     "star": "bogus",
+     "note": "",
+     "updatedAt": "2026-06-10 10:00",
+     "extra": 1
+    }
+   ],
+   "map": [
+    [
+     "03_ae合成工程\\01_主工程文件\\片头_0610.aep",
+     {
+      "star": "main",
+      "note": "备注一",
+      "kind": "AE"
+     }
+    ],
+    [
+     "03_ae合成工程\\01_主工程文件\\星河宣传_ae_主体_v02_乙.aep",
+     {
+      "star": "",
+      "note": "",
+      "kind": "AE"
+     }
+    ]
+   ]
+  },
+  {
+   "ok": true,
+   "item": {
+    "relPath": "03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+    "kind": "AE",
+    "star": "",
+    "note": "一",
+    "updatedAt": "2026-06-17 15:04",
+    "noteUpdatedAt": "2026-06-17 15:04:05"
+   },
+   "created": true
+  },
+  {
+   "ok": false,
+   "conflict": true,
+   "field": "note",
+   "error": "这条备注刚在别处被修改过",
+   "currentNote": "一",
+   "currentUpdatedAt": "2026-06-17 15:04"
+  },
+  {
+   "ok": false,
+   "conflict": true,
+   "field": "star",
+   "error": "这个工程的标记刚在别处被修改过",
+   "currentStar": "",
+   "currentUpdatedAt": "2026-06-17 15:04"
+  },
+  {
+   "ok": true,
+   "item": {
+    "relPath": "03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+    "kind": "AE",
+    "star": "",
+    "note": "一\n追加",
+    "updatedAt": "2026-06-17 15:04",
+    "noteUpdatedAt": "2026-06-17 15:04:05"
+   },
+   "created": false
+  },
+  {
+   "ok": true,
+   "item": {
+    "relPath": "03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+    "kind": "AE",
+    "star": "",
+    "note": "强制",
+    "updatedAt": "2026-06-17 15:04",
+    "noteUpdatedAt": "2026-06-17 15:04:05"
+   },
+   "created": false
+  },
+  {
+   "ok": true,
+   "item": {
+    "relPath": "03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+    "kind": "AE",
+    "star": "",
+    "note": "",
+    "updatedAt": "2026-06-17 15:04"
+   },
+   "created": false
+  },
+  {
+   "ok": true,
+   "item": {
+    "relPath": "03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+    "kind": "AE",
+    "star": "key",
+    "note": "最终",
+    "updatedAt": "2026-06-17 15:04",
+    "noteUpdatedAt": "2026-06-17 15:04:05"
+   },
+   "created": false
+  },
+  {
+   "ok": true
+  },
+  "项目重点工程与版本备忘（由《项目规范助手》自动同步）\n================================================\n[☆重点] [AE] 片头_0610.aep —— 最终\n   路径: 03_AE合成工程\\01_主工程文件\\片头_0610.aep  (更新: 2026-06-17 15:04)\n",
+  {
+   "version": 1,
+   "items": [
+    {
+     "relPath": "03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+     "kind": "AE",
+     "star": "key",
+     "note": "最终",
+     "updatedAt": "2026-06-17 15:04",
+     "noteUpdatedAt": "2026-06-17 15:04:05"
+    }
+   ]
+  },
+  {
+   "ok": true,
+   "skip": true
+  },
+  "文件正被其他程序占用（EBUSY）"
+ ],
+ "pending": [
+  {
+   "ok": true,
+   "item": {
+    "host": "ae",
+    "docId": "d1",
+    "title": "无标题项目",
+    "projectPath": "<TMP>\\root\\分类\\P020_20260501_客户乙_短片",
+    "projectName": "",
+    "note": "暂存",
+    "updatedAt": "2026-06-17 15:04",
+    "noteUpdatedAt": "2026-06-17 15:04:05"
+   }
+  },
+  {
+   "ok": true,
+   "item": {
+    "host": "ae",
+    "docId": "",
+    "title": "t",
+    "projectPath": "<TMP>\\root\\分类\\P020_20260501_客户乙_短片",
+    "projectName": "",
+    "note": "无id",
+    "updatedAt": "2026-06-17 15:04",
+    "noteUpdatedAt": "2026-06-17 15:04:05"
+   }
+  },
+  {
+   "ok": false,
+   "error": "宿主信息无效"
+  },
+  {
+   "host": "ae",
+   "docId": "",
+   "title": "t",
+   "projectPath": "<TMP>\\root\\分类\\P020_20260501_客户乙_短片",
+   "projectName": "",
+   "note": "无id",
+   "updatedAt": "2026-06-17 15:04",
+   "noteUpdatedAt": "2026-06-17 15:04:05"
+  },
+  {
+   "migrated": true,
+   "projectPath": "<TMP>\\root\\分类\\P020_20260501_客户乙_短片",
+   "relPath": "03_AE合成工程\\01_主工程文件\\片头_0610.aep"
+  },
+  {
+   "version": 1,
+   "items": [
+    {
+     "host": "ae",
+     "docId": "",
+     "title": "t",
+     "projectPath": "<TMP>\\root\\分类\\P020_20260501_客户乙_短片",
+     "projectName": "",
+     "note": "无id",
+     "updatedAt": "2026-06-17 15:04",
+     "noteUpdatedAt": "2026-06-17 15:04:05"
+    }
+   ]
+  },
+  [
+   {
+    "relPath": "03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+    "kind": "AE",
+    "star": "key",
+    "note": "最终\n暂存",
+    "updatedAt": "2026-06-17 15:04",
+    "noteUpdatedAt": "2026-06-17 15:04:05"
+   }
+  ]
+ ],
+ "naming": [
+  "p_V01",
+  "星河宣传片",
+  "星河宣传",
+  "客户乙短片",
+  [
+   "星河宣传",
+   "星河科技",
+   "企业宣传片"
+  ],
+  [
+   [
+    "AE",
+    "AE"
+   ],
+   [
+    "AE",
+    ""
+   ],
+   [
+    "BL",
+    "BL"
+   ],
+   [
+    "PR",
+    "PR"
+   ],
+   [
+    "C4D",
+    ""
+   ]
+  ],
+  [
+   {
+    "ok": true,
+    "init": true,
+    "content": "片头",
+    "fileName": "片头_0610.aep",
+    "previewName": "片头_0610.aep",
+    "previewPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+    "ruleKey": "AE_PROJ",
+    "ruleLabel": "AE 合成工程",
+    "draft": false,
+    "warnings": []
+   },
+   {
+    "ok": true,
+    "content": "片尾",
+    "fileName": "片头_0610.aep",
+    "previewName": "片尾_0610.aep",
+    "previewPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\片尾_0610.aep",
+    "ruleKey": "AE_PROJ",
+    "ruleLabel": "AE 合成工程",
+    "draft": false,
+    "namingMode": "simple",
+    "warnings": []
+   },
+   {
+    "ok": false,
+    "error": "新文件名与当前文件名一致",
+    "unchanged": true,
+    "previewName": "片头_0610.aep",
+    "content": "片头"
+   },
+   {
+    "ok": false,
+    "error": "工程名包含非法字符：/"
+   },
+   {
+    "ok": false,
+    "error": "工程名不能为空"
+   },
+   {
+    "ok": true,
+    "content": "新主体",
+    "fileName": "星河宣传_AE_主体_V02_乙.aep",
+    "previewName": "新主体_0617.aep",
+    "previewPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\新主体_0617.aep",
+    "ruleKey": "AE_PROJ",
+    "ruleLabel": "AE 合成工程",
+    "draft": false,
+    "namingMode": "simple",
+    "warnings": []
+   },
+   {
+    "ok": true,
+    "content": "新草稿",
+    "fileName": "草稿_20260601_01.aep",
+    "previewName": "新草稿_0617.aep",
+    "previewPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\00_测试草稿\\新草稿_0617.aep",
+    "ruleKey": "AE_PROJ",
+    "ruleLabel": "AE 合成工程",
+    "draft": true,
+    "namingMode": "simple",
+    "warnings": []
+   },
+   {
+    "ok": true,
+    "content": "新模型",
+    "fileName": "模型.c4d",
+    "previewName": "新模型_0617.c4d",
+    "previewPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\04_CG三维工程\\01_三维源工程\\新模型_0617.c4d",
+    "ruleKey": "CG_PROJ",
+    "ruleLabel": "C4D 三维工程",
+    "draft": false,
+    "namingMode": "simple",
+    "warnings": []
+   },
+   {
+    "ok": false,
+    "error": "工程文件不存在，可能已被移动或删除"
+   }
+  ],
+  [
+   {
+    "ok": true,
+    "init": true,
+    "content": "片头",
+    "fileName": "片头_0610.aep",
+    "previewName": "片头_0610.aep",
+    "previewPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+    "ruleKey": "AE_PROJ",
+    "ruleLabel": "AE 合成工程",
+    "draft": false,
+    "warnings": []
+   },
+   {
+    "ok": true,
+    "content": "片尾",
+    "fileName": "片头_0610.aep",
+    "previewName": "星河宣传_AE_片尾_V01_甲.aep",
+    "previewPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\星河宣传_AE_片尾_V01_甲.aep",
+    "ruleKey": "AE_PROJ",
+    "ruleLabel": "AE 合成工程",
+    "draft": false,
+    "namingMode": "standard",
+    "warnings": [
+     "当前文件名不符合 v2.2 命名模板，将按规则重建"
+    ]
+   },
+   {
+    "ok": true,
+    "content": "片头",
+    "fileName": "片头_0610.aep",
+    "previewName": "星河宣传_AE_片头_V01_甲.aep",
+    "previewPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\星河宣传_AE_片头_V01_甲.aep",
+    "ruleKey": "AE_PROJ",
+    "ruleLabel": "AE 合成工程",
+    "draft": false,
+    "namingMode": "standard",
+    "warnings": [
+     "当前文件名不符合 v2.2 命名模板，将按规则重建"
+    ]
+   },
+   {
+    "ok": false,
+    "error": "工程名包含非法字符：/"
+   },
+   {
+    "ok": false,
+    "error": "工程名不能为空"
+   },
+   {
+    "ok": true,
+    "content": "新主体",
+    "fileName": "星河宣传_AE_主体_V02_乙.aep",
+    "previewName": "星河宣传_AE_新主体_V02_乙.aep",
+    "previewPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\星河宣传_AE_新主体_V02_乙.aep",
+    "ruleKey": "AE_PROJ",
+    "ruleLabel": "AE 合成工程",
+    "draft": false,
+    "namingMode": "standard",
+    "warnings": []
+   },
+   {
+    "ok": true,
+    "content": "新草稿",
+    "fileName": "草稿_20260601_01.aep",
+    "previewName": "新草稿_20260601_01.aep",
+    "previewPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\00_测试草稿\\新草稿_20260601_01.aep",
+    "ruleKey": "AE_PROJ",
+    "ruleLabel": "AE 合成工程",
+    "draft": true,
+    "namingMode": "standard",
+    "warnings": []
+   },
+   {
+    "ok": true,
+    "content": "新模型",
+    "fileName": "模型.c4d",
+    "previewName": "星河宣传_CG_新模型_V01_甲.c4d",
+    "previewPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\04_CG三维工程\\01_三维源工程\\星河宣传_CG_新模型_V01_甲.c4d",
+    "ruleKey": "CG_PROJ",
+    "ruleLabel": "C4D 三维工程",
+    "draft": false,
+    "namingMode": "standard",
+    "warnings": [
+     "当前文件名不符合 v2.2 命名模板，将按规则重建"
+    ]
+   },
+   {
+    "ok": false,
+    "error": "工程文件不存在，可能已被移动或删除"
+   }
+  ]
+ ],
+ "ledger": {
+  "std": [
+   true,
+   false
+  ],
+  "before": [
+   "s1:undefined",
+   "s2:undefined",
+   "o1:confirmed",
+   "o3:pending",
+   "o6:confirmed",
+   "o7:confirmed",
+   "q1:confirmed",
+   "e1:confirmed"
+  ],
+  "after": [
+   "s1:undefined",
+   "s2:undefined",
+   "o1:confirmed",
+   "o3:confirmed",
+   "o6:confirmed",
+   "o7:confirmed",
+   "q1:confirmed",
+   "e1:confirmed"
+  ],
+  "merged": [
+   {
+    "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\02_REVIEW审片版\\审片.mov",
+    "name": "审片.mov",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\02_REVIEW审片版\\审片.mov",
+    "relPath": "06_EXPORT输出成片\\02_REVIEW审片版\\审片.mov",
+    "relDir": "06_EXPORT输出成片\\02_REVIEW审片版",
+    "ext": "MOV",
+    "category": "REVIEW",
+    "use": "审片",
+    "size": 2,
+    "sizeLabel": "2 B",
+    "mtime": -101045000,
+    "date": "2026-06-16 11:00",
+    "note": "配置备注",
+    "kind": "file",
+    "source": null,
+    "status": "",
+    "ledgerId": "",
+    "ledgerState": "",
+    "ledgerKind": "file",
+    "linkedBy": "",
+    "host": "",
+    "action": "",
+    "actionLabel": "",
+    "external": false,
+    "outsideProject": false
+   },
+   {
+    "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\03_FINAL最终交付版\\终稿.mp4",
+    "name": "终稿.mp4",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\03_FINAL最终交付版\\终稿.mp4",
+    "relPath": "06_EXPORT输出成片\\03_FINAL最终交付版\\终稿.mp4",
+    "relDir": "06_EXPORT输出成片\\03_FINAL最终交付版",
+    "ext": "MP4",
+    "category": "FINAL",
+    "use": "最终交付",
+    "size": 2,
+    "sizeLabel": "2 B",
+    "mtime": -14645000,
+    "date": "2026-06-17 11:00",
+    "note": "",
+    "kind": "file",
+    "source": {
+     "displayName": "片头",
+     "version": "简洁",
+     "kind": "AE",
+     "kindLabel": "After Effects",
+     "host": "ae",
+     "hostLabel": "After Effects",
+     "action": "film_final",
+     "actionLabel": "成片终稿",
+     "relPath": "03_AE合成工程/01_主工程文件/片头_0610.aep",
+     "exists": true,
+     "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+     "linkedBy": "auto"
+    },
+    "status": "final",
+    "ledgerId": "o1",
+    "ledgerState": "confirmed",
+    "ledgerKind": "file",
+    "linkedBy": "auto",
+    "host": "ae",
+    "action": "film_final",
+    "actionLabel": "成片终稿",
+    "external": false,
+    "outsideProject": false
+   },
+   {
+    "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\04_POSTER封面截图\\封面.png",
+    "name": "封面.png",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\04_POSTER封面截图\\封面.png",
+    "relPath": "06_EXPORT输出成片\\04_POSTER封面截图\\封面.png",
+    "relDir": "06_EXPORT输出成片\\04_POSTER封面截图",
+    "ext": "PNG",
+    "category": "POSTER",
+    "use": "封面截图",
+    "size": 2,
+    "sizeLabel": "2 B",
+    "mtime": -273845000,
+    "date": "2026-06-14 11:00",
+    "note": "",
+    "kind": "file",
+    "source": null,
+    "status": "",
+    "ledgerId": "",
+    "ledgerState": "",
+    "ledgerKind": "file",
+    "linkedBy": "",
+    "host": "",
+    "action": "",
+    "actionLabel": "",
+    "external": false,
+    "outsideProject": false
+   },
+   {
+    "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\06_AE渲染输出\\01_测试小样\\小样.mp4",
+    "name": "小样.mp4",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\06_AE渲染输出\\01_测试小样\\小样.mp4",
+    "relPath": "03_AE合成工程\\06_AE渲染输出\\01_测试小样\\小样.mp4",
+    "relDir": "03_AE合成工程\\06_AE渲染输出\\01_测试小样",
+    "ext": "MP4",
+    "category": "DRAFT",
+    "use": "AE 小样",
+    "size": 2,
+    "sizeLabel": "2 B",
+    "mtime": -187445000,
+    "date": "2026-06-15 11:00",
+    "note": "",
+    "kind": "file",
+    "source": {
+     "displayName": "片头",
+     "version": "简洁",
+     "kind": "AE",
+     "kindLabel": "After Effects",
+     "host": "ae",
+     "hostLabel": "After Effects",
+     "action": "ae_draft",
+     "actionLabel": "AE 小样",
+     "relPath": "03_AE合成工程/01_主工程文件/片头_0610.aep",
+     "exists": true,
+     "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+     "linkedBy": ""
+    },
+    "status": "",
+    "ledgerId": "o3",
+    "ledgerState": "confirmed",
+    "ledgerKind": "file",
+    "linkedBy": "",
+    "host": "ae",
+    "action": "ae_draft",
+    "actionLabel": "AE 小样",
+    "external": false,
+    "outsideProject": false
+   },
+   {
+    "key": "ledger:o6",
+    "name": "x.mp4",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\05_AI生成内容\\x.mp4",
+    "relPath": "05_AI生成内容\\x.mp4",
+    "relDir": "05_AI生成内容",
+    "ext": "MP4",
+    "category": "DRAFT",
+    "use": "成片",
+    "size": 2,
+    "sizeLabel": "2 B",
+    "mtime": -446645000,
+    "date": "2026-06-12 11:00",
+    "kind": "file",
+    "note": "台账备注",
+    "external": false,
+    "outsideProject": false,
+    "ledgerId": "o6",
+    "ledgerState": "confirmed",
+    "ledgerKind": "file",
+    "host": "ae",
+    "action": "ae_render",
+    "actionLabel": "AE 原生渲染",
+    "status": "",
+    "linkedBy": "",
+    "source": null
+   },
+   {
+    "key": "ledger:q1",
+    "name": "f_<帧号>",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\04_CG三维工程\\04_渲染序列_RENDER\\s",
+    "relPath": "04_CG三维工程\\04_渲染序列_RENDER\\s\\f_<帧号>",
+    "relDir": "04_CG三维工程\\04_渲染序列_RENDER\\s",
+    "ext": "PNG",
+    "category": "CG",
+    "use": "成片",
+    "size": 6,
+    "sizeLabel": "6 B",
+    "mtime": -533045000,
+    "date": "2026-06-11 11:00",
+    "kind": "sequence",
+    "frameCount": 3,
+    "first": "f_001.png",
+    "last": "f_003.png",
+    "prefix": "f_",
+    "firstMtimeMs": -533045000,
+    "firstSize": 2,
+    "note": "",
+    "external": false,
+    "outsideProject": false,
+    "ledgerId": "q1",
+    "ledgerState": "confirmed",
+    "ledgerKind": "sequence",
+    "host": "c4d",
+    "action": "cg_render",
+    "actionLabel": "CG 渲染",
+    "status": "",
+    "linkedBy": "",
+    "source": null
+   },
+   {
+    "key": "ledger:e1",
+    "name": "e.mp4",
+    "fullPath": "<TMP>\\ext\\e.mp4",
+    "relPath": "<TMP>\\ext\\e.mp4",
+    "relDir": "<TMP>\\ext",
+    "ext": "MP4",
+    "category": "DRAFT",
+    "use": "成片",
+    "size": 3,
+    "sizeLabel": "3 B",
+    "mtime": -619445000,
+    "date": "2026-06-10 11:00",
+    "kind": "file",
+    "note": "",
+    "external": true,
+    "outsideProject": true,
+    "ledgerId": "e1",
+    "ledgerState": "confirmed",
+    "ledgerKind": "file",
+    "host": "ae",
+    "action": "ae_render",
+    "actionLabel": "AE 原生渲染",
+    "status": "",
+    "linkedBy": "",
+    "source": null
+   }
+  ],
+  "missing": [
+   "ledger:o1",
+   "ledger:o3",
+   "ledger:o6",
+   "ledger:o7",
+   "ledger:q1",
+   "ledger:e1"
+  ],
+  "meta": [
+   {
+    "fileName": "片头_0610.aep",
+    "contentName": "片头",
+    "version": "简洁",
+    "kind": "AE"
+   },
+   {
+    "fileName": "星河宣传_AE_主体_V02_乙.aep",
+    "contentName": "主体",
+    "version": "V02",
+    "kind": "AE"
+   },
+   {
+    "fileName": "草稿_20260601_01.aep",
+    "contentName": "草稿_20260601_01",
+    "version": "测试草稿",
+    "kind": "AE"
+   },
+   {
+    "fileName": "x_VF_1.prproj",
+    "contentName": "x_VF_1",
+    "version": "VF",
+    "kind": "PR"
+   },
+   {
+    "fileName": "a_CG_b_V01_02_c.c4d",
+    "contentName": "b",
+    "version": "V01_02",
+    "kind": "C4D"
+   }
+  ],
+  "target": [
+   {
+    "ok": true,
+    "kind": "ledger",
+    "item": {
+     "v": 1,
+     "id": "o1",
+     "at": -450245000,
+     "type": "output",
+     "host": "ae",
+     "action": "film_final",
+     "state": "confirmed",
+     "source": {
+      "relPath": "03_AE合成工程/01_主工程文件/片头_0610.aep",
+      "kind": "AE",
+      "contentName": "片头",
+      "version": "简洁"
+     },
+     "produced": {
+      "kind": "file",
+      "relPath": "06_EXPORT输出成片/03_FINAL最终交付版/终稿.mp4",
+      "ext": "mp4"
+     },
+     "status": "final",
+     "note": "",
+     "linkedBy": "auto"
+    }
+   },
+   {
+    "ok": false,
+    "error": "台账中找不到该产出记录"
+   },
+   {
+    "ok": true,
+    "kind": "scan",
+    "rel": "06_EXPORT输出成片/02_REVIEW审片版/审片.mov",
+    "produced": {
+     "kind": "file",
+     "relPath": "06_EXPORT输出成片/02_REVIEW审片版/审片.mov",
+     "ext": "mov",
+     "size": 2,
+     "mtimeMs": -101045000,
+     "fp": {
+      "size": 2,
+      "mtimeMs": -101045000
+     }
+    }
+   },
+   {
+    "ok": true,
+    "kind": "ledger",
+    "item": {
+     "v": 1,
+     "id": "o1",
+     "at": -450245000,
+     "type": "output",
+     "host": "ae",
+     "action": "film_final",
+     "state": "confirmed",
+     "source": {
+      "relPath": "03_AE合成工程/01_主工程文件/片头_0610.aep",
+      "kind": "AE",
+      "contentName": "片头",
+      "version": "简洁"
+     },
+     "produced": {
+      "kind": "file",
+      "relPath": "06_EXPORT输出成片/03_FINAL最终交付版/终稿.mp4",
+      "ext": "mp4"
+     },
+     "status": "final",
+     "note": "",
+     "linkedBy": "auto"
+    }
+   },
+   {
+    "ok": true,
+    "kind": "ledger",
+    "item": {
+     "v": 1,
+     "id": "q1",
+     "at": -450245000,
+     "type": "output",
+     "host": "c4d",
+     "action": "cg_render",
+     "state": "confirmed",
+     "source": null,
+     "produced": {
+      "kind": "sequence",
+      "dir": "04_CG三维工程/04_渲染序列_RENDER/s",
+      "prefix": "f_"
+     },
+     "status": "",
+     "note": "",
+     "linkedBy": ""
+    }
+   },
+   {
+    "ok": false,
+    "error": "不是可识别的产出文件"
+   },
+   {
+    "ok": false,
+    "error": "缺少产出标识"
+   }
+  ],
+  "link": [
+   {
+    "ok": true,
+    "source": {
+     "relPath": "03_AE合成工程/01_主工程文件/星河宣传_AE_主体_V02_乙.aep",
+     "kind": "AE",
+     "contentName": "主体",
+     "version": "V02"
+    }
+   },
+   {
+    "ok": false,
+    "error": "来源工程不是可识别的工程文件（支持 .aep / .prproj / .c4d / .blend）"
+   },
+   {
+    "ok": false,
+    "error": "来源工程文件不存在"
+   },
+   {
+    "ok": false,
+    "error": "来源工程路径无效"
+   }
+  ],
+  "first": "f_001.png",
+  "mode": "standard"
+ },
+ "state": {
+  "version": "0.0.0",
+  "rootExists": true,
+  "root": "<TMP>\\root",
+  "configSource": "userData",
+  "configError": null,
+  "notesGuard": [],
+  "onboardingCompleted": true,
+  "config": {
+   "projectsRoot": "<TMP>\\root",
+   "defaultAuthor": "作者",
+   "lastProjectPath": "<TMP>\\root\\分类\\P020_20260501_客户乙_短片",
+   "noActiveProject": false,
+   "defaultResolution": "1080p",
+   "onboardingCompleted": true,
+   "firstRunCompleted": true,
+   "inspectorWidth": 380,
+   "wallGroupMode": "time",
+   "wallCollapsedMonths": [],
+   "settingsSection": "root",
+   "wallMode": "cards",
+   "recentView": "changes",
+   "fontScale": "standard",
+   "density": "standard",
+   "closeToTray": true,
+   "globalShortcut": true,
+   "trayHintShown": false,
+   "quickOpenShortcut": "CommandOrControl+Alt+P",
+   "namingModeEngineering": "simple",
+   "namingModeOutput": "simple",
+   "updateSource": "domestic",
+   "updateCustomUrl": "",
+   "ui": {
+    "theme": "light",
+    "zoomScale": 100,
+    "fontFamily": "default",
+    "fontSize": "standard",
+    "density": "standard",
+    "accent": "jade",
+    "motion": "standard",
+    "sidebarWidth": 240,
+    "timeFormat": "relative",
+    "timeGroup": "day",
+    "navLayout": "top",
+    "cardCover": "number",
+    "ballStyle": "helper",
+    "showBall": true,
+    "timeGroupExplicit": false
+   }
+  },
+  "ui": {
+   "theme": "light",
+   "zoomScale": 100,
+   "fontFamily": "default",
+   "fontSize": "standard",
+   "density": "standard",
+   "accent": "jade",
+   "motion": "standard",
+   "sidebarWidth": 240,
+   "timeFormat": "relative",
+   "timeGroup": "day",
+   "navLayout": "top",
+   "cardCover": "number",
+   "ballStyle": "helper",
+   "showBall": true,
+   "timeGroupExplicit": false,
+   "inspectorWidth": 380,
+   "wallGroupMode": "time",
+   "wallCollapsedMonths": [],
+   "settingsSection": "root",
+   "wallMode": "cards",
+   "recentView": "changes",
+   "fontScale": "standard"
+  },
+  "rulesSchemeName": "标准后期项目规范（默认）",
+  "activeId": "P020",
+  "activeProject": {
+   "id": "P020",
+   "date": "20260501",
+   "client": "客户乙",
+   "name": "短片",
+   "fullName": "P020_20260501_客户乙_短片",
+   "path": "<TMP>\\root\\分类\\P020_20260501_客户乙_短片",
+   "count": 1,
+   "mainCount": 0,
+   "keyCount": 1,
+   "outputs": 0,
+   "dirs": 8,
+   "dirsTotal": 8,
+   "dirsPresent": 1,
+   "dirsMissing": 7,
+   "engSize": "1 B",
+   "modified": -111845000,
+   "mtimeLabel": "2026-06-16 08:00",
+   "mtimeRel": "昨天 08:00",
+   "hasNotes": true,
+   "notesCount": 1
+  },
+  "focusProject": null,
+  "projects": [
+   {
+    "id": "P010",
+    "date": "20260601",
+    "client": "星河科技",
+    "name": "企业宣传片",
+    "fullName": "P010_20260601_星河科技_企业宣传片",
+    "path": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+    "count": 6,
+    "mainCount": 1,
+    "keyCount": 0,
+    "outputs": 0,
+    "dirs": 8,
+    "dirsTotal": 8,
+    "dirsPresent": 5,
+    "dirsMissing": 3,
+    "engSize": "14 B",
+    "modified": -21845000,
+    "mtimeLabel": "2026-06-17 09:00",
+    "mtimeRel": "今天 09:00",
+    "hasNotes": true,
+    "notesCount": 2
+   },
+   {
+    "id": "P020",
+    "date": "20260501",
+    "client": "客户乙",
+    "name": "短片",
+    "fullName": "P020_20260501_客户乙_短片",
+    "path": "<TMP>\\root\\分类\\P020_20260501_客户乙_短片",
+    "count": 1,
+    "mainCount": 0,
+    "keyCount": 1,
+    "outputs": 0,
+    "dirs": 8,
+    "dirsTotal": 8,
+    "dirsPresent": 1,
+    "dirsMissing": 7,
+    "engSize": "1 B",
+    "modified": -111845000,
+    "mtimeLabel": "2026-06-16 08:00",
+    "mtimeRel": "昨天 08:00",
+    "hasNotes": true,
+    "notesCount": 1
+   },
+   {
+    "id": "P005",
+    "date": "20260101",
+    "client": "只有客户",
+    "name": "",
+    "fullName": "P005_20260101_只有客户",
+    "path": "<TMP>\\root\\P005_20260101_只有客户",
+    "count": 0,
+    "mainCount": 0,
+    "keyCount": 0,
+    "outputs": 0,
+    "dirs": 8,
+    "dirsTotal": 8,
+    "dirsPresent": 0,
+    "dirsMissing": 8,
+    "engSize": "0 B",
+    "modified": -1055045000,
+    "mtimeLabel": "2026-06-05 10:00",
+    "mtimeRel": "06-05 10:00",
+    "hasNotes": false,
+    "notesCount": 0
+   }
+  ],
+  "recent": [
+   {
+    "key": "today",
+    "title": "今天",
+    "count": 1,
+    "items": [
+     {
+      "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+      "name": "片头_0610.aep",
+      "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+      "relPath": "03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+      "dir": "03_AE合成工程",
+      "kind": "AE",
+      "mark": "main",
+      "note": "备注一",
+      "size": 4,
+      "sizeLabel": "4 B",
+      "mtime": -21845000,
+      "projId": "P010",
+      "projName": "企业宣传片",
+      "projClient": "星河科技",
+      "projFullName": "P010_20260601_星河科技_企业宣传片",
+      "projPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+      "time": "今天 09:00",
+      "modified": "2026-06-17 09:00"
+     }
+    ]
+   },
+   {
+    "key": "yesterday",
+    "title": "昨天",
+    "count": 2,
+    "items": [
+     {
+      "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\星河宣传_AE_主体_V02_乙.aep",
+      "name": "星河宣传_AE_主体_V02_乙.aep",
+      "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\星河宣传_AE_主体_V02_乙.aep",
+      "relPath": "03_AE合成工程\\01_主工程文件\\星河宣传_AE_主体_V02_乙.aep",
+      "dir": "03_AE合成工程",
+      "kind": "AE",
+      "mark": "",
+      "note": "",
+      "size": 6,
+      "sizeLabel": "6 B",
+      "mtime": -108245000,
+      "projId": "P010",
+      "projName": "企业宣传片",
+      "projClient": "星河科技",
+      "projFullName": "P010_20260601_星河科技_企业宣传片",
+      "projPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+      "time": "昨天 09:00",
+      "modified": "2026-06-16 09:00"
+     },
+     {
+      "key": "<TMP>\\root\\分类\\P020_20260501_客户乙_短片\\03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+      "name": "片头_0610.aep",
+      "fullPath": "<TMP>\\root\\分类\\P020_20260501_客户乙_短片\\03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+      "relPath": "03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+      "dir": "03_AE合成工程",
+      "kind": "AE",
+      "mark": "key",
+      "note": "最终\n暂存",
+      "size": 1,
+      "sizeLabel": "1 B",
+      "mtime": -111845000,
+      "projId": "P020",
+      "projName": "短片",
+      "projClient": "客户乙",
+      "projFullName": "P020_20260501_客户乙_短片",
+      "projPath": "<TMP>\\root\\分类\\P020_20260501_客户乙_短片",
+      "time": "昨天 08:00",
+      "modified": "2026-06-16 08:00"
+     }
+    ]
+   },
+   {
+    "key": "week",
+    "title": "本周",
+    "count": 1,
+    "items": [
+     {
+      "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\00_测试草稿\\草稿_20260601_01.aep",
+      "name": "草稿_20260601_01.aep",
+      "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\00_测试草稿\\草稿_20260601_01.aep",
+      "relPath": "03_AE合成工程\\01_主工程文件\\00_测试草稿\\草稿_20260601_01.aep",
+      "dir": "03_AE合成工程",
+      "kind": "AE",
+      "mark": "test",
+      "note": "",
+      "size": 1,
+      "sizeLabel": "1 B",
+      "mtime": -194645000,
+      "projId": "P010",
+      "projName": "企业宣传片",
+      "projClient": "星河科技",
+      "projFullName": "P010_20260601_星河科技_企业宣传片",
+      "projPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+      "time": "06-15 09:00",
+      "modified": "2026-06-15 09:00"
+     }
+    ]
+   },
+   {
+    "key": "older",
+    "title": "更早",
+    "count": 3,
+    "items": [
+     {
+      "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\04_CG三维工程\\01_三维源工程\\模型.c4d",
+      "name": "模型.c4d",
+      "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\04_CG三维工程\\01_三维源工程\\模型.c4d",
+      "relPath": "04_CG三维工程\\01_三维源工程\\模型.c4d",
+      "dir": "04_CG三维工程",
+      "kind": "C4D",
+      "mark": "",
+      "note": "",
+      "size": 1,
+      "sizeLabel": "1 B",
+      "mtime": -1141445000,
+      "projId": "P010",
+      "projName": "企业宣传片",
+      "projClient": "星河科技",
+      "projFullName": "P010_20260601_星河科技_企业宣传片",
+      "projPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+      "time": "06-04 10:00",
+      "modified": "2026-06-04 10:00"
+     },
+     {
+      "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\04_CG三维工程\\01_三维源工程\\场景.blend",
+      "name": "场景.blend",
+      "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\04_CG三维工程\\01_三维源工程\\场景.blend",
+      "relPath": "04_CG三维工程\\01_三维源工程\\场景.blend",
+      "dir": "04_CG三维工程",
+      "kind": "BL",
+      "mark": "",
+      "note": "",
+      "size": 1,
+      "sizeLabel": "1 B",
+      "mtime": -1227845000,
+      "projId": "P010",
+      "projName": "企业宣传片",
+      "projClient": "星河科技",
+      "projFullName": "P010_20260601_星河科技_企业宣传片",
+      "projPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+      "time": "06-03 10:00",
+      "modified": "2026-06-03 10:00"
+     },
+     {
+      "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\02_PRO剪辑工程\\01_主工程文件\\剪辑.prproj",
+      "name": "剪辑.prproj",
+      "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\02_PRO剪辑工程\\01_主工程文件\\剪辑.prproj",
+      "relPath": "02_PRO剪辑工程\\01_主工程文件\\剪辑.prproj",
+      "dir": "02_PRO剪辑工程",
+      "kind": "PR",
+      "mark": "",
+      "note": "",
+      "size": 1,
+      "sizeLabel": "1 B",
+      "mtime": -1314245000,
+      "projId": "P010",
+      "projName": "企业宣传片",
+      "projClient": "星河科技",
+      "projFullName": "P010_20260601_星河科技_企业宣传片",
+      "projPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+      "time": "06-02 10:00",
+      "modified": "2026-06-02 10:00"
+     }
+    ]
+   }
+  ],
+  "stats": {
+   "totalProjects": 3,
+   "totalEng": 7,
+   "totalMain": 1,
+   "totalKey": 1,
+   "totalTest": 1,
+   "totalSize": "15 B"
+  },
+  "rules": {
+   "sourceLabel": "仓库 app/rules.json（开发模式）",
+   "folderTemplate": "{ID}_{DATE}_{CLIENT}_{PROJECT}",
+   "idPrefix": "P",
+   "idDigits": 3
+  },
+  "keys": [
+   "version",
+   "rootExists",
+   "root",
+   "configSource",
+   "configSeededFrom",
+   "configError",
+   "demoMigrationError",
+   "notesGuard",
+   "configPath",
+   "onboardingCompleted",
+   "firstRunCompleted",
+   "config",
+   "desktop",
+   "ui",
+   "rulesSchemeName",
+   "rules",
+   "demo",
+   "activeId",
+   "activeProject",
+   "focusProject",
+   "projects",
+   "recent",
+   "stats",
+   "plugins",
+   "update"
+  ]
+ },
+ "detail": {
+  "pending": true,
+  "dirsOk": null,
+  "d2": {
+   "id": "P010",
+   "date": "20260601",
+   "client": "星河科技",
+   "name": "企业宣传片",
+   "fullName": "P010_20260601_星河科技_企业宣传片",
+   "path": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+   "meta": {
+    "projectId": "P010",
+    "filePrefix": "星河宣传",
+    "clientName": "星河科技",
+    "projectName": "企业宣传片",
+    "defaultAuthor": "甲"
+   },
+   "hasNotes": true,
+   "stats": {
+    "eng": 6,
+    "outputs": 7,
+    "main": 1,
+    "key": 0,
+    "test": 1,
+    "dirsOk": 5,
+    "dirsPresent": 5,
+    "dirsTotal": 8,
+    "dirsMissing": 3,
+    "engSize": "14 B",
+    "outCats": {
+     "DRAFT": 3,
+     "REVIEW": 1,
+     "FINAL": 1,
+     "POSTER": 1,
+     "CG": 1
+    }
+   },
+   "eng": [
+    {
+     "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+     "name": "片头_0610.aep",
+     "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+     "relPath": "03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+     "dir": "03_AE合成工程",
+     "kind": "AE",
+     "mark": "main",
+     "note": "备注一",
+     "size": 4,
+     "sizeLabel": "4 B",
+     "mtime": -21845000,
+     "time": "今天 09:00",
+     "modified": "2026-06-17 09:00",
+     "projId": "P010",
+     "projName": "企业宣传片",
+     "projPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+     "displayName": "片头",
+     "contentName": "片头",
+     "version": "简洁"
+    },
+    {
+     "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\星河宣传_AE_主体_V02_乙.aep",
+     "name": "星河宣传_AE_主体_V02_乙.aep",
+     "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\星河宣传_AE_主体_V02_乙.aep",
+     "relPath": "03_AE合成工程\\01_主工程文件\\星河宣传_AE_主体_V02_乙.aep",
+     "dir": "03_AE合成工程",
+     "kind": "AE",
+     "mark": "",
+     "note": "",
+     "size": 6,
+     "sizeLabel": "6 B",
+     "mtime": -108245000,
+     "time": "昨天 09:00",
+     "modified": "2026-06-16 09:00",
+     "projId": "P010",
+     "projName": "企业宣传片",
+     "projPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+     "displayName": "主体",
+     "contentName": "主体",
+     "version": "V02"
+    },
+    {
+     "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\00_测试草稿\\草稿_20260601_01.aep",
+     "name": "草稿_20260601_01.aep",
+     "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\00_测试草稿\\草稿_20260601_01.aep",
+     "relPath": "03_AE合成工程\\01_主工程文件\\00_测试草稿\\草稿_20260601_01.aep",
+     "dir": "03_AE合成工程",
+     "kind": "AE",
+     "mark": "test",
+     "note": "",
+     "size": 1,
+     "sizeLabel": "1 B",
+     "mtime": -194645000,
+     "time": "06-15 09:00",
+     "modified": "2026-06-15 09:00",
+     "projId": "P010",
+     "projName": "企业宣传片",
+     "projPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+     "displayName": "草稿_20260601_01",
+     "contentName": "草稿_20260601_01",
+     "version": "测试草稿"
+    },
+    {
+     "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\04_CG三维工程\\01_三维源工程\\模型.c4d",
+     "name": "模型.c4d",
+     "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\04_CG三维工程\\01_三维源工程\\模型.c4d",
+     "relPath": "04_CG三维工程\\01_三维源工程\\模型.c4d",
+     "dir": "04_CG三维工程",
+     "kind": "C4D",
+     "mark": "",
+     "note": "",
+     "size": 1,
+     "sizeLabel": "1 B",
+     "mtime": -1141445000,
+     "time": "06-04 10:00",
+     "modified": "2026-06-04 10:00",
+     "projId": "P010",
+     "projName": "企业宣传片",
+     "projPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+     "displayName": "模型",
+     "contentName": "模型",
+     "version": "已保存"
+    },
+    {
+     "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\04_CG三维工程\\01_三维源工程\\场景.blend",
+     "name": "场景.blend",
+     "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\04_CG三维工程\\01_三维源工程\\场景.blend",
+     "relPath": "04_CG三维工程\\01_三维源工程\\场景.blend",
+     "dir": "04_CG三维工程",
+     "kind": "BL",
+     "mark": "",
+     "note": "",
+     "size": 1,
+     "sizeLabel": "1 B",
+     "mtime": -1227845000,
+     "time": "06-03 10:00",
+     "modified": "2026-06-03 10:00",
+     "projId": "P010",
+     "projName": "企业宣传片",
+     "projPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+     "displayName": "场景",
+     "contentName": "场景",
+     "version": "已保存"
+    },
+    {
+     "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\02_PRO剪辑工程\\01_主工程文件\\剪辑.prproj",
+     "name": "剪辑.prproj",
+     "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\02_PRO剪辑工程\\01_主工程文件\\剪辑.prproj",
+     "relPath": "02_PRO剪辑工程\\01_主工程文件\\剪辑.prproj",
+     "dir": "02_PRO剪辑工程",
+     "kind": "PR",
+     "mark": "",
+     "note": "",
+     "size": 1,
+     "sizeLabel": "1 B",
+     "mtime": -1314245000,
+     "time": "06-02 10:00",
+     "modified": "2026-06-02 10:00",
+     "projId": "P010",
+     "projName": "企业宣传片",
+     "projPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+     "displayName": "剪辑",
+     "contentName": "剪辑",
+     "version": "已保存"
+    }
+   ],
+   "outputs": [
+    {
+     "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\03_FINAL最终交付版\\终稿.mp4",
+     "name": "终稿.mp4",
+     "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\03_FINAL最终交付版\\终稿.mp4",
+     "relPath": "06_EXPORT输出成片\\03_FINAL最终交付版\\终稿.mp4",
+     "relDir": "06_EXPORT输出成片\\03_FINAL最终交付版",
+     "ext": "MP4",
+     "category": "FINAL",
+     "use": "最终交付",
+     "size": 2,
+     "sizeLabel": "2 B",
+     "mtime": -14645000,
+     "date": "2026-06-17 11:00",
+     "note": "",
+     "kind": "file",
+     "source": {
+      "displayName": "片头",
+      "version": "简洁",
+      "kind": "AE",
+      "kindLabel": "After Effects",
+      "host": "ae",
+      "hostLabel": "After Effects",
+      "action": "film_final",
+      "actionLabel": "成片终稿",
+      "relPath": "03_AE合成工程/01_主工程文件/片头_0610.aep",
+      "exists": true,
+      "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+      "linkedBy": "auto"
+     },
+     "status": "final",
+     "ledgerId": "o1",
+     "ledgerState": "confirmed",
+     "ledgerKind": "file",
+     "linkedBy": "auto",
+     "host": "ae",
+     "action": "film_final",
+     "actionLabel": "成片终稿",
+     "external": false,
+     "outsideProject": false
+    },
+    {
+     "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\02_REVIEW审片版\\审片.mov",
+     "name": "审片.mov",
+     "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\02_REVIEW审片版\\审片.mov",
+     "relPath": "06_EXPORT输出成片\\02_REVIEW审片版\\审片.mov",
+     "relDir": "06_EXPORT输出成片\\02_REVIEW审片版",
+     "ext": "MOV",
+     "category": "REVIEW",
+     "use": "审片",
+     "size": 2,
+     "sizeLabel": "2 B",
+     "mtime": -101045000,
+     "date": "2026-06-16 11:00",
+     "note": "配置备注",
+     "kind": "file",
+     "source": null,
+     "status": "",
+     "ledgerId": "",
+     "ledgerState": "",
+     "ledgerKind": "file",
+     "linkedBy": "",
+     "host": "",
+     "action": "",
+     "actionLabel": "",
+     "external": false,
+     "outsideProject": false
+    },
+    {
+     "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\06_AE渲染输出\\01_测试小样\\小样.mp4",
+     "name": "小样.mp4",
+     "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\06_AE渲染输出\\01_测试小样\\小样.mp4",
+     "relPath": "03_AE合成工程\\06_AE渲染输出\\01_测试小样\\小样.mp4",
+     "relDir": "03_AE合成工程\\06_AE渲染输出\\01_测试小样",
+     "ext": "MP4",
+     "category": "DRAFT",
+     "use": "AE 小样",
+     "size": 2,
+     "sizeLabel": "2 B",
+     "mtime": -187445000,
+     "date": "2026-06-15 11:00",
+     "note": "",
+     "kind": "file",
+     "source": {
+      "displayName": "片头",
+      "version": "简洁",
+      "kind": "AE",
+      "kindLabel": "After Effects",
+      "host": "ae",
+      "hostLabel": "After Effects",
+      "action": "ae_draft",
+      "actionLabel": "AE 小样",
+      "relPath": "03_AE合成工程/01_主工程文件/片头_0610.aep",
+      "exists": true,
+      "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+      "linkedBy": ""
+     },
+     "status": "",
+     "ledgerId": "o3",
+     "ledgerState": "confirmed",
+     "ledgerKind": "file",
+     "linkedBy": "",
+     "host": "ae",
+     "action": "ae_draft",
+     "actionLabel": "AE 小样",
+     "external": false,
+     "outsideProject": false
+    },
+    {
+     "key": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\04_POSTER封面截图\\封面.png",
+     "name": "封面.png",
+     "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\04_POSTER封面截图\\封面.png",
+     "relPath": "06_EXPORT输出成片\\04_POSTER封面截图\\封面.png",
+     "relDir": "06_EXPORT输出成片\\04_POSTER封面截图",
+     "ext": "PNG",
+     "category": "POSTER",
+     "use": "封面截图",
+     "size": 2,
+     "sizeLabel": "2 B",
+     "mtime": -273845000,
+     "date": "2026-06-14 11:00",
+     "note": "",
+     "kind": "file",
+     "source": null,
+     "status": "",
+     "ledgerId": "",
+     "ledgerState": "",
+     "ledgerKind": "file",
+     "linkedBy": "",
+     "host": "",
+     "action": "",
+     "actionLabel": "",
+     "external": false,
+     "outsideProject": false
+    },
+    {
+     "key": "ledger:o6",
+     "name": "x.mp4",
+     "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\05_AI生成内容\\x.mp4",
+     "relPath": "05_AI生成内容\\x.mp4",
+     "relDir": "05_AI生成内容",
+     "ext": "MP4",
+     "category": "DRAFT",
+     "use": "成片",
+     "size": 2,
+     "sizeLabel": "2 B",
+     "mtime": -446645000,
+     "date": "2026-06-12 11:00",
+     "kind": "file",
+     "note": "台账备注",
+     "external": false,
+     "outsideProject": false,
+     "ledgerId": "o6",
+     "ledgerState": "confirmed",
+     "ledgerKind": "file",
+     "host": "ae",
+     "action": "ae_render",
+     "actionLabel": "AE 原生渲染",
+     "status": "",
+     "linkedBy": "",
+     "source": null
+    },
+    {
+     "key": "ledger:q1",
+     "name": "f_<帧号>",
+     "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\04_CG三维工程\\04_渲染序列_RENDER\\s",
+     "relPath": "04_CG三维工程\\04_渲染序列_RENDER\\s\\f_<帧号>",
+     "relDir": "04_CG三维工程\\04_渲染序列_RENDER\\s",
+     "ext": "PNG",
+     "category": "CG",
+     "use": "成片",
+     "size": 6,
+     "sizeLabel": "6 B",
+     "mtime": -533045000,
+     "date": "2026-06-11 11:00",
+     "kind": "sequence",
+     "frameCount": 3,
+     "first": "f_001.png",
+     "last": "f_003.png",
+     "prefix": "f_",
+     "firstMtimeMs": -533045000,
+     "firstSize": 2,
+     "note": "",
+     "external": false,
+     "outsideProject": false,
+     "ledgerId": "q1",
+     "ledgerState": "confirmed",
+     "ledgerKind": "sequence",
+     "host": "c4d",
+     "action": "cg_render",
+     "actionLabel": "CG 渲染",
+     "status": "",
+     "linkedBy": "",
+     "source": null
+    },
+    {
+     "key": "ledger:e1",
+     "name": "e.mp4",
+     "fullPath": "<TMP>\\ext\\e.mp4",
+     "relPath": "<TMP>\\ext\\e.mp4",
+     "relDir": "<TMP>\\ext",
+     "ext": "MP4",
+     "category": "DRAFT",
+     "use": "成片",
+     "size": 3,
+     "sizeLabel": "3 B",
+     "mtime": -619445000,
+     "date": "2026-06-10 11:00",
+     "kind": "file",
+     "note": "",
+     "external": true,
+     "outsideProject": true,
+     "ledgerId": "e1",
+     "ledgerState": "confirmed",
+     "ledgerKind": "file",
+     "host": "ae",
+     "action": "ae_render",
+     "actionLabel": "AE 原生渲染",
+     "status": "",
+     "linkedBy": "",
+     "source": null
+    }
+   ],
+   "structure": [
+    {
+     "name": "01_RAW原始素材",
+     "path": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\01_RAW原始素材",
+     "exists": false,
+     "count": 0,
+     "size": 0,
+     "sizeLabel": "0 B",
+     "status": "missing"
+    },
+    {
+     "name": "02_PRO剪辑工程",
+     "path": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\02_PRO剪辑工程",
+     "exists": true,
+     "count": 1,
+     "size": 1,
+     "sizeLabel": "1 B",
+     "status": "ok"
+    },
+    {
+     "name": "03_AE合成工程",
+     "path": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程",
+     "exists": true,
+     "count": 5,
+     "size": 14,
+     "sizeLabel": "14 B",
+     "status": "ok"
+    },
+    {
+     "name": "04_CG三维工程",
+     "path": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\04_CG三维工程",
+     "exists": true,
+     "count": 5,
+     "size": 8,
+     "sizeLabel": "8 B",
+     "status": "ok"
+    },
+    {
+     "name": "05_AI生成内容",
+     "path": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\05_AI生成内容",
+     "exists": true,
+     "count": 1,
+     "size": 2,
+     "sizeLabel": "2 B",
+     "status": "ok"
+    },
+    {
+     "name": "06_EXPORT输出成片",
+     "path": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片",
+     "exists": true,
+     "count": 4,
+     "size": 8,
+     "sizeLabel": "8 B",
+     "status": "ok"
+    },
+    {
+     "name": "07_ASSET包装资产",
+     "path": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\07_ASSET包装资产",
+     "exists": false,
+     "count": 0,
+     "size": 0,
+     "sizeLabel": "0 B",
+     "status": "missing"
+    },
+    {
+     "name": "08_DOC资料文档",
+     "path": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\08_DOC资料文档",
+     "exists": false,
+     "count": 0,
+     "size": 0,
+     "sizeLabel": "0 B",
+     "status": "missing"
+    }
+   ],
+   "structurePending": false,
+   "structureSeq": 1,
+   "ledger": {
+    "standard": true,
+    "exists": true,
+    "file": ".project_ledger.ndjson",
+    "truncated": false,
+    "warning": "",
+    "issues": {
+     "emptyLines": 0,
+     "skipped": 0,
+     "badJson": 0,
+     "invalid": 0,
+     "tooLong": 0,
+     "duplicates": 0,
+     "semanticDuplicates": 0,
+     "orphanUpdates": 0
+    },
+    "events": 10,
+    "items": 8
+   }
+  },
+  "none": null
+ },
+ "recent": {
+  "first": {
+   "partial": true,
+   "scanning": true,
+   "total": 6
+  },
+  "rows": [
+   {
+    "key": "proj:p010|file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\06_export输出成片\\03_final最终交付版\\终稿.mp4",
+    "identity": "file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\06_export输出成片\\03_final最终交付版\\终稿.mp4",
+    "outputKey": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\03_FINAL最终交付版\\终稿.mp4",
+    "crossKey": "proj:p010|file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\06_export输出成片\\03_final最终交付版\\终稿.mp4",
+    "projId": "P010",
+    "projName": "企业宣传片",
+    "projClient": "星河科技",
+    "projFullName": "P010_20260601_星河科技_企业宣传片",
+    "projPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+    "id": "o1",
+    "ledgerId": "o1",
+    "kind": "file",
+    "typeKey": "video",
+    "typeLabel": "视频",
+    "fileName": "终稿.mp4",
+    "name": "终稿.mp4",
+    "displayName": "终稿.mp4",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\03_FINAL最终交付版\\终稿.mp4",
+    "relPath": "06_EXPORT输出成片\\03_FINAL最终交付版\\终稿.mp4",
+    "relDir": "06_EXPORT输出成片\\03_FINAL最终交付版",
+    "ext": "mp4",
+    "category": "FINAL",
+    "use": "最终交付",
+    "mtimeMs": -14645000,
+    "mtimeLabel": "06-17 11:00",
+    "size": 2,
+    "sizeLabel": "2 B",
+    "source": {
+     "displayName": "片头",
+     "version": "简洁",
+     "kind": "AE",
+     "kindLabel": "After Effects",
+     "host": "ae",
+     "hostLabel": "After Effects",
+     "action": "film_final",
+     "actionLabel": "成片终稿",
+     "relPath": "03_AE合成工程/01_主工程文件/片头_0610.aep",
+     "exists": true,
+     "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+     "linkedBy": "auto"
+    },
+    "sourceLabel": "片头 · 简洁",
+    "sourceKindLabel": "After Effects",
+    "sourceHostLabel": "After Effects",
+    "hasSource": true,
+    "note": "",
+    "frameCount": 0,
+    "first": "",
+    "last": "",
+    "prefix": "",
+    "firstMtimeMs": 0,
+    "firstSize": 0,
+    "exists": true,
+    "missing": false,
+    "external": false,
+    "outsideProject": false,
+    "host": "ae",
+    "action": "film_final",
+    "actionLabel": "成片终稿",
+    "status": "final",
+    "linkedBy": "auto"
+   },
+   {
+    "key": "proj:p010|file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\06_export输出成片\\02_review审片版\\审片.mov",
+    "identity": "file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\06_export输出成片\\02_review审片版\\审片.mov",
+    "outputKey": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\02_REVIEW审片版\\审片.mov",
+    "crossKey": "proj:p010|file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\06_export输出成片\\02_review审片版\\审片.mov",
+    "projId": "P010",
+    "projName": "企业宣传片",
+    "projClient": "星河科技",
+    "projFullName": "P010_20260601_星河科技_企业宣传片",
+    "projPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+    "id": "proj:p010|file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\06_export输出成片\\02_review审片版\\审片.mov",
+    "ledgerId": "",
+    "kind": "file",
+    "typeKey": "video",
+    "typeLabel": "视频",
+    "fileName": "审片.mov",
+    "name": "审片.mov",
+    "displayName": "审片.mov",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\02_REVIEW审片版\\审片.mov",
+    "relPath": "06_EXPORT输出成片\\02_REVIEW审片版\\审片.mov",
+    "relDir": "06_EXPORT输出成片\\02_REVIEW审片版",
+    "ext": "mov",
+    "category": "REVIEW",
+    "use": "审片",
+    "mtimeMs": -101045000,
+    "mtimeLabel": "06-16 11:00",
+    "size": 2,
+    "sizeLabel": "2 B",
+    "source": null,
+    "sourceLabel": "",
+    "sourceKindLabel": "",
+    "sourceHostLabel": "",
+    "hasSource": false,
+    "note": "配置备注",
+    "frameCount": 0,
+    "first": "",
+    "last": "",
+    "prefix": "",
+    "firstMtimeMs": 0,
+    "firstSize": 0,
+    "exists": true,
+    "missing": false,
+    "external": false,
+    "outsideProject": false,
+    "host": "",
+    "action": "",
+    "actionLabel": "",
+    "status": "",
+    "linkedBy": ""
+   },
+   {
+    "key": "proj:p010|file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\03_ae合成工程\\06_ae渲染输出\\01_测试小样\\小样.mp4",
+    "identity": "file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\03_ae合成工程\\06_ae渲染输出\\01_测试小样\\小样.mp4",
+    "outputKey": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\06_AE渲染输出\\01_测试小样\\小样.mp4",
+    "crossKey": "proj:p010|file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\03_ae合成工程\\06_ae渲染输出\\01_测试小样\\小样.mp4",
+    "projId": "P010",
+    "projName": "企业宣传片",
+    "projClient": "星河科技",
+    "projFullName": "P010_20260601_星河科技_企业宣传片",
+    "projPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+    "id": "o3",
+    "ledgerId": "o3",
+    "kind": "file",
+    "typeKey": "video",
+    "typeLabel": "视频",
+    "fileName": "小样.mp4",
+    "name": "小样.mp4",
+    "displayName": "小样.mp4",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\06_AE渲染输出\\01_测试小样\\小样.mp4",
+    "relPath": "03_AE合成工程\\06_AE渲染输出\\01_测试小样\\小样.mp4",
+    "relDir": "03_AE合成工程\\06_AE渲染输出\\01_测试小样",
+    "ext": "mp4",
+    "category": "DRAFT",
+    "use": "AE 小样",
+    "mtimeMs": -187445000,
+    "mtimeLabel": "06-15 11:00",
+    "size": 2,
+    "sizeLabel": "2 B",
+    "source": {
+     "displayName": "片头",
+     "version": "简洁",
+     "kind": "AE",
+     "kindLabel": "After Effects",
+     "host": "ae",
+     "hostLabel": "After Effects",
+     "action": "ae_draft",
+     "actionLabel": "AE 小样",
+     "relPath": "03_AE合成工程/01_主工程文件/片头_0610.aep",
+     "exists": true,
+     "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\03_AE合成工程\\01_主工程文件\\片头_0610.aep",
+     "linkedBy": ""
+    },
+    "sourceLabel": "片头 · 简洁",
+    "sourceKindLabel": "After Effects",
+    "sourceHostLabel": "After Effects",
+    "hasSource": true,
+    "note": "",
+    "frameCount": 0,
+    "first": "",
+    "last": "",
+    "prefix": "",
+    "firstMtimeMs": 0,
+    "firstSize": 0,
+    "exists": true,
+    "missing": false,
+    "external": false,
+    "outsideProject": false,
+    "host": "ae",
+    "action": "ae_draft",
+    "actionLabel": "AE 小样",
+    "status": "",
+    "linkedBy": ""
+   },
+   {
+    "key": "proj:p010|file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\06_export输出成片\\04_poster封面截图\\封面.png",
+    "identity": "file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\06_export输出成片\\04_poster封面截图\\封面.png",
+    "outputKey": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\04_POSTER封面截图\\封面.png",
+    "crossKey": "proj:p010|file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\06_export输出成片\\04_poster封面截图\\封面.png",
+    "projId": "P010",
+    "projName": "企业宣传片",
+    "projClient": "星河科技",
+    "projFullName": "P010_20260601_星河科技_企业宣传片",
+    "projPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+    "id": "proj:p010|file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\06_export输出成片\\04_poster封面截图\\封面.png",
+    "ledgerId": "",
+    "kind": "file",
+    "typeKey": "image",
+    "typeLabel": "图片",
+    "fileName": "封面.png",
+    "name": "封面.png",
+    "displayName": "封面.png",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\04_POSTER封面截图\\封面.png",
+    "relPath": "06_EXPORT输出成片\\04_POSTER封面截图\\封面.png",
+    "relDir": "06_EXPORT输出成片\\04_POSTER封面截图",
+    "ext": "png",
+    "category": "POSTER",
+    "use": "封面截图",
+    "mtimeMs": -273845000,
+    "mtimeLabel": "06-14 11:00",
+    "size": 2,
+    "sizeLabel": "2 B",
+    "source": null,
+    "sourceLabel": "",
+    "sourceKindLabel": "",
+    "sourceHostLabel": "",
+    "hasSource": false,
+    "note": "",
+    "frameCount": 0,
+    "first": "",
+    "last": "",
+    "prefix": "",
+    "firstMtimeMs": 0,
+    "firstSize": 0,
+    "exists": true,
+    "missing": false,
+    "external": false,
+    "outsideProject": false,
+    "host": "",
+    "action": "",
+    "actionLabel": "",
+    "status": "",
+    "linkedBy": ""
+   },
+   {
+    "key": "proj:p010|file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\06_export输出成片\\音.wav",
+    "identity": "file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\06_export输出成片\\音.wav",
+    "outputKey": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\音.wav",
+    "crossKey": "proj:p010|file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\06_export输出成片\\音.wav",
+    "projId": "P010",
+    "projName": "企业宣传片",
+    "projClient": "星河科技",
+    "projFullName": "P010_20260601_星河科技_企业宣传片",
+    "projPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+    "id": "proj:p010|file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\06_export输出成片\\音.wav",
+    "ledgerId": "",
+    "kind": "file",
+    "typeKey": "audio",
+    "typeLabel": "音频",
+    "fileName": "音.wav",
+    "name": "音.wav",
+    "displayName": "音.wav",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\06_EXPORT输出成片\\音.wav",
+    "relPath": "06_EXPORT输出成片\\音.wav",
+    "relDir": "06_EXPORT输出成片",
+    "ext": "wav",
+    "category": "DRAFT",
+    "use": "成片",
+    "mtimeMs": -360245000,
+    "mtimeLabel": "06-13 11:00",
+    "size": 2,
+    "sizeLabel": "2 B",
+    "source": null,
+    "sourceLabel": "",
+    "sourceKindLabel": "",
+    "sourceHostLabel": "",
+    "hasSource": false,
+    "note": "",
+    "frameCount": 0,
+    "first": "",
+    "last": "",
+    "prefix": "",
+    "firstMtimeMs": 0,
+    "firstSize": 0,
+    "exists": true,
+    "missing": false,
+    "external": false,
+    "outsideProject": false,
+    "host": "",
+    "action": "",
+    "actionLabel": "",
+    "status": "",
+    "linkedBy": ""
+   },
+   {
+    "key": "proj:p010|file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\05_ai生成内容\\x.mp4",
+    "identity": "file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\05_ai生成内容\\x.mp4",
+    "outputKey": "ledger:o6",
+    "crossKey": "proj:p010|file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\05_ai生成内容\\x.mp4",
+    "projId": "P010",
+    "projName": "企业宣传片",
+    "projClient": "星河科技",
+    "projFullName": "P010_20260601_星河科技_企业宣传片",
+    "projPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+    "id": "o6",
+    "ledgerId": "o6",
+    "kind": "file",
+    "typeKey": "video",
+    "typeLabel": "视频",
+    "fileName": "x.mp4",
+    "name": "x.mp4",
+    "displayName": "x.mp4",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\05_AI生成内容\\x.mp4",
+    "relPath": "05_AI生成内容\\x.mp4",
+    "relDir": "05_AI生成内容",
+    "ext": "mp4",
+    "category": "DRAFT",
+    "use": "成片",
+    "mtimeMs": -446645000,
+    "mtimeLabel": "06-12 11:00",
+    "size": 2,
+    "sizeLabel": "2 B",
+    "source": null,
+    "sourceLabel": "",
+    "sourceKindLabel": "",
+    "sourceHostLabel": "",
+    "hasSource": false,
+    "note": "台账备注",
+    "frameCount": 0,
+    "first": "",
+    "last": "",
+    "prefix": "",
+    "firstMtimeMs": 0,
+    "firstSize": 0,
+    "exists": true,
+    "missing": false,
+    "external": false,
+    "outsideProject": false,
+    "host": "ae",
+    "action": "ae_render",
+    "actionLabel": "AE 原生渲染",
+    "status": "",
+    "linkedBy": ""
+   },
+   {
+    "key": "proj:p010|seq|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\04_cg三维工程\\04_渲染序列_render\\s|f_",
+    "identity": "seq|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\04_cg三维工程\\04_渲染序列_render\\s|f_",
+    "outputKey": "ledger:q1",
+    "crossKey": "proj:p010|seq|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\04_cg三维工程\\04_渲染序列_render\\s|f_",
+    "projId": "P010",
+    "projName": "企业宣传片",
+    "projClient": "星河科技",
+    "projFullName": "P010_20260601_星河科技_企业宣传片",
+    "projPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+    "id": "q1",
+    "ledgerId": "q1",
+    "kind": "sequence",
+    "typeKey": "sequence",
+    "typeLabel": "序列",
+    "fileName": "f_<帧号>",
+    "name": "f_<帧号>",
+    "displayName": "f_<帧号>",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\04_CG三维工程\\04_渲染序列_RENDER\\s",
+    "relPath": "04_CG三维工程\\04_渲染序列_RENDER\\s\\f_<帧号>",
+    "relDir": "04_CG三维工程\\04_渲染序列_RENDER\\s",
+    "ext": "png",
+    "category": "CG",
+    "use": "成片",
+    "mtimeMs": -533045000,
+    "mtimeLabel": "06-11 11:00",
+    "size": 6,
+    "sizeLabel": "6 B",
+    "source": null,
+    "sourceLabel": "",
+    "sourceKindLabel": "",
+    "sourceHostLabel": "",
+    "hasSource": false,
+    "note": "",
+    "frameCount": 3,
+    "first": "f_001.png",
+    "last": "f_003.png",
+    "prefix": "f_",
+    "firstMtimeMs": -533045000,
+    "firstSize": 2,
+    "exists": true,
+    "missing": false,
+    "external": false,
+    "outsideProject": false,
+    "host": "c4d",
+    "action": "cg_render",
+    "actionLabel": "CG 渲染",
+    "status": "",
+    "linkedBy": ""
+   },
+   {
+    "key": "proj:p010|file|<TMP>\\ext\\e.mp4",
+    "identity": "file|<TMP>\\ext\\e.mp4",
+    "outputKey": "ledger:e1",
+    "crossKey": "proj:p010|file|<TMP>\\ext\\e.mp4",
+    "projId": "P010",
+    "projName": "企业宣传片",
+    "projClient": "星河科技",
+    "projFullName": "P010_20260601_星河科技_企业宣传片",
+    "projPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+    "id": "e1",
+    "ledgerId": "e1",
+    "kind": "file",
+    "typeKey": "video",
+    "typeLabel": "视频",
+    "fileName": "e.mp4",
+    "name": "e.mp4",
+    "displayName": "e.mp4",
+    "fullPath": "<TMP>\\ext\\e.mp4",
+    "relPath": "<TMP>\\ext\\e.mp4",
+    "relDir": "<TMP>\\ext",
+    "ext": "mp4",
+    "category": "DRAFT",
+    "use": "成片",
+    "mtimeMs": -619445000,
+    "mtimeLabel": "06-10 11:00",
+    "size": 3,
+    "sizeLabel": "3 B",
+    "source": null,
+    "sourceLabel": "",
+    "sourceKindLabel": "",
+    "sourceHostLabel": "",
+    "hasSource": false,
+    "note": "",
+    "frameCount": 0,
+    "first": "",
+    "last": "",
+    "prefix": "",
+    "firstMtimeMs": 0,
+    "firstSize": 0,
+    "exists": true,
+    "missing": false,
+    "external": true,
+    "outsideProject": true,
+    "host": "ae",
+    "action": "ae_render",
+    "actionLabel": "AE 原生渲染",
+    "status": "",
+    "linkedBy": ""
+   },
+   {
+    "key": "proj:p010|file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\gone\\y.mp4",
+    "identity": "file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\gone\\y.mp4",
+    "outputKey": "ledger:o7",
+    "crossKey": "proj:p010|file|<TMP>\\root\\p010_20260601_星河科技_企业宣传片\\gone\\y.mp4",
+    "projId": "P010",
+    "projName": "企业宣传片",
+    "projClient": "星河科技",
+    "projFullName": "P010_20260601_星河科技_企业宣传片",
+    "projPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片",
+    "id": "o7",
+    "ledgerId": "o7",
+    "kind": "file",
+    "typeKey": "video",
+    "typeLabel": "视频",
+    "fileName": "y.mp4",
+    "name": "y.mp4",
+    "displayName": "y.mp4",
+    "fullPath": "<TMP>\\root\\P010_20260601_星河科技_企业宣传片\\gone\\y.mp4",
+    "relPath": "gone\\y.mp4",
+    "relDir": "gone",
+    "ext": "mp4",
+    "category": "DRAFT",
+    "use": "成片",
+    "mtimeMs": -709445000,
+    "mtimeLabel": "06-09 10:00",
+    "size": 0,
+    "sizeLabel": "0 B",
+    "source": null,
+    "sourceLabel": "",
+    "sourceKindLabel": "",
+    "sourceHostLabel": "",
+    "hasSource": false,
+    "note": "",
+    "frameCount": 0,
+    "first": "",
+    "last": "",
+    "prefix": "",
+    "firstMtimeMs": 0,
+    "firstSize": 0,
+    "exists": false,
+    "missing": true,
+    "external": false,
+    "outsideProject": false,
+    "host": "ae",
+    "action": "ae_render",
+    "actionLabel": "AE 原生渲染",
+    "status": "",
+    "linkedBy": ""
+   }
+  ],
+  "total": 9
+ }
+}
