@@ -52,6 +52,18 @@ const CONFIG_EXAMPLE_PATH = path.join(APP_DIR, 'config.example.json');
 const LEGACY_CONFIG_PATH = path.join(APP_DIR, 'config.json');
 const APP_VERSION = app.getVersion();
 
+const logger = require('./core/logger').createLogger({
+  dir: (() => { try { return path.join(app.getPath('userData'), 'logs'); } catch (e) { return ''; } })()
+});
+// uncaughtExceptionMonitor 只旁观，不改变原有的异常处理与退出行为。
+process.on('uncaughtExceptionMonitor', (err, origin) => {
+  logger.error('process', '未捕获异常', { code: (err && err.code) || origin, detail: String((err && err.stack) || err) });
+});
+// Electron 主进程默认把未处理的 Promise 拒绝转成 warning；监听 warning 不改变该行为。
+process.on('warning', (w) => {
+  if (w && /UnhandledPromiseRejection/.test(String(w.name)) && !/^Unhandled promise rejection/.test(String(w.message))) logger.error('process', '未处理的 Promise 拒绝', w);
+});
+
 /* ------------------------------------------------------------------ */
 /* 通用工具                                                            */
 /* ------------------------------------------------------------------ */
@@ -173,6 +185,7 @@ function ensureConfigSeeded() {
       return { seeded: true, from: 'legacy' };
     }
   } catch (e) {
+    logger.warn('config', '迁移旧配置失败', e);
     // 迁移失败则继续用示例配置兜底
   }
 
@@ -199,7 +212,12 @@ function readConfigObject() {
 
 function saveConfigObject(cfg) {
   ensureConfigSeeded();
-  writeJsonAtomic(userConfigPath(), cfg);
+  try {
+    writeJsonAtomic(userConfigPath(), cfg);
+  } catch (e) {
+    logger.error('config', '写入配置失败', e);
+    throw e;
+  }
 }
 
 function loadConfig() {
@@ -827,7 +845,7 @@ function sendNotesChanged(projectPath) {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('notes:changed', { projectPath });
     }
-  } catch (e) {}
+  } catch (e) { logger.warn('watch', '发送备注变更通知失败', e); }
   scheduleRecentOutputsInvalidate();
   try { invalidateAllEngineeringCache(); } catch (e) {}
   notifyQuicknoteRefresh(false);
@@ -841,7 +859,7 @@ function noteLocalWrite(projectPath) {
       clearTimeout(w.timer);
       w.lastFp = notesFingerprint(w.projectPath);
     }
-  } catch (e) {}
+  } catch (e) { logger.warn('watch', '记录本地写入指纹失败', e); }
 }
 
 let rendererWatchedNoteProjects = [];
@@ -881,13 +899,15 @@ function applyWatchedNoteProjects() {
         }, 120);
       });
       // RC36 P3④：watcher 失效（如目录被临时移走 / 重建）时从表中移除，下次登记会重新创建
-      w.watcher.on('error', () => {
+      w.watcher.on('error', (err) => {
+        logger.warn('watch', '项目监听中断', err);
         try { if (w.watcher) w.watcher.close(); } catch (e) {}
         w.watcher = null;
         clearTimeout(w.timer);
         if (notesWatchers.get(key) === w) notesWatchers.delete(key);
       });
     } catch (e) {
+      logger.warn('watch', '创建项目监听失败', e);
       w.watcher = null;
     }
     if (w.watcher) notesWatchers.set(key, w);
@@ -906,7 +926,7 @@ function ensureQuicknoteWatchProject(projectPath) {
   const p = projectPath ? path.resolve(String(projectPath)) : '';
   if (p === quicknoteWatchedProject) return;
   quicknoteWatchedProject = p;
-  try { applyWatchedNoteProjects(); } catch (e) {}
+  try { applyWatchedNoteProjects(); } catch (e) { logger.warn('watch', '更新监听列表失败', e); }
 }
 
 function closeAllNotesWatchers() {
@@ -927,6 +947,7 @@ function readNotesForWrite(projectPath) {
   try {
     raw = fs.readFileSync(p, 'utf8');
   } catch (e) {
+    logger.error('notes', '读取备注文件失败', e);
     return { ok: false, error: '无法读取 .project_notes.json：' + (e && e.message || e) };
   }
   const hadBom = raw.charCodeAt(0) === 0xfeff;
@@ -938,10 +959,12 @@ function readNotesForWrite(projectPath) {
     try {
       obj = JSON.parse(text.replace(/\\([^"\\/bfnrtu])/g, '\\\\$1'));
     } catch (e2) {
+      logger.error('notes', '备注文件不是合法 JSON', { detail: p });
       return { ok: false, error: '.project_notes.json 不是合法 JSON，为避免丢数据已停止写入' };
     }
   }
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+    logger.error('notes', '备注文件格式异常', { detail: p });
     return { ok: false, error: '.project_notes.json 内容格式异常，已停止写入' };
   }
   if (!Array.isArray(obj.items)) obj.items = [];
@@ -977,7 +1000,7 @@ function backfillNoteUpdatedAt(item) {
 let notesWriteChain = Promise.resolve();
 function queueNotesWrite(fn) {
   const run = notesWriteChain.then(fn, fn);
-  notesWriteChain = run.catch(() => {});
+  notesWriteChain = run.catch((e) => { logger.error('notes', '备注写入任务异常', e); });
   return run;
 }
 
@@ -1052,6 +1075,7 @@ function mutateNotes(projectPath, relPath, kindHint, patch) {
     writeJsonAtomicPreserveBom(notesFilePath(projectPath), obj, loaded.hadBom);
     noteLocalWrite(projectPath);
   } catch (e) {
+    logger.error('notes', '写入备注文件失败', e);
     return { ok: false, error: '写入 .project_notes.json 失败：' + (e && e.message || e) };
   }
   return { ok: true, item, created: !loaded.exists };
@@ -1078,6 +1102,7 @@ function syncProjectMemo(projectPath) {
     writeFileAtomic(path.join(projectPath, '工程备忘.txt'), quicknoteCore.buildMemoText(loaded.obj.items));
     return { ok: true };
   } catch (e) {
+    logger.warn('notes', '写入工程备忘失败', e);
     const brief = memoWriteErrorBrief(e);
     return { ok: false, code: e && e.code ? String(e.code) : '', error: brief, rawError: String((e && e.message) || e || brief) };
   }
@@ -1116,6 +1141,7 @@ function writePendingUnsavedStore(store) {
     writeJsonAtomic(p, { version: 1, items: (store && Array.isArray(store.items)) ? store.items : [] });
     return { ok: true };
   } catch (e) {
+    logger.error('pending', '写入暂存备注失败', e);
     return { ok: false, error: String((e && e.message) || e || '未知错误') };
   }
 }
@@ -1200,7 +1226,7 @@ function migratePendingNotesForSavedStatus(effectiveStatus) {
   const host = quicknoteCore.normalizeHost(effectiveStatus.host);
   if (!host) return null;
   let store;
-  try { store = readPendingUnsavedStore(); } catch (e) { return null; }
+  try { store = readPendingUnsavedStore(); } catch (e) { logger.error('pending', '读取暂存备注失败', e); return null; }
   const matches = (store.items || []).filter(it => it && quicknoteCore.normalizeHost(it.host) === host && String(it.docId || '').trim() === docId);
   if (!matches.length) return null;
   pendingMigrationInProgress = true;
@@ -1223,7 +1249,7 @@ function migratePendingNotesForSavedStatus(effectiveStatus) {
       if (projectNoteAlreadyContains(owner.path, rel, text)) { anyNote = true; continue; }
       const r = mutateNotes(owner.path, rel, kind, { appendNote: text });
       if (!r.ok) {
-        try { console.error('[quicknote] 未保存新工程备注迁移失败：' + String(r.error || '未知错误')); } catch (e) {}
+        logger.error('pending', '未保存新工程备注迁移失败', String(r.error || '未知错误'));
         return { migrated: false, error: String(r.error || '迁移失败'), projectPath: owner.path, relPath: rel };
       }
       anyNote = true;
@@ -1231,11 +1257,11 @@ function migratePendingNotesForSavedStatus(effectiveStatus) {
     store.items = store.items.filter(it => !(it && quicknoteCore.normalizeHost(it.host) === host && String(it.docId || '').trim() === docId));
     const w = writePendingUnsavedStore(store);
     if (!w.ok) {
-      try { console.error('[quicknote] 清除待迁移备注记录失败：' + String(w.error || '')); } catch (e) {}
+      logger.error('pending', '清除待迁移备注记录失败', String(w.error || ''));
     }
     if (anyNote) {
-      try { syncProjectMemo(owner.path); } catch (e) {}
-      try { sendNotesChanged(owner.path); } catch (e) {}
+      try { syncProjectMemo(owner.path); } catch (e) { logger.warn('notes', '同步工程备忘失败', e); }
+      try { sendNotesChanged(owner.path); } catch (e) { logger.warn('watch', '通知备注变更失败', e); }
       return { migrated: true, projectPath: owner.path, relPath: rel };
     }
     return { migrated: true, clearedOnly: true };
@@ -2494,6 +2520,7 @@ function loadProjectLedgerForDetail(projectPath) {
     fold = readLedgerFoldCached(projectPath);
   } catch (e) {
     // 只读 / 不可写：保持 pending
+    logger.warn('ledger', '确认待渲染产出失败', e);
   }
   return fold;
 }
@@ -4314,7 +4341,7 @@ function registerQuicknoteIpc() {
         const memoSyncError = memoSyncOk ? '' : ('工程备忘.txt 同步失败：' + String((memo && memo.error) || '未知错误'));
         if (!memoSyncOk) {
           // .project_notes.json 已成功落盘；仅记录备忘录同步失败，不能把备注保存误报为失败
-          try { console.error('[quicknote] 备注已保存，但 ' + memoSyncError + (memo && memo.rawError ? '（' + memo.rawError + '）' : '')); } catch (e) {}
+          logger.warn('notes', '备注已保存，但工程备忘同步失败', memoSyncError + (memo && memo.rawError ? '（' + memo.rawError + '）' : ''));
         }
         try { sendNotesChanged(chk.project); } catch (e) {}
         return withFreshState({ item: r.item, memoSyncOk: memoSyncOk, memoSyncError: memoSyncError });
@@ -6741,7 +6768,7 @@ function registerIpc() {
           const upd = ledgerCore.buildUpdateEvent({ host: 'desktop', targetId: ledgerItem.id, patch: { note: note } });
           if (!upd) return { ok: false, error: '台账事件构造失败' };
           try { ledgerCore.appendEvents(project, [upd]); }
-          catch (e2) { return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
+          catch (e2) { logger.error('ledger', '写入项目台账失败', e2); return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
           noteLocalWrite(project); invalidateLedgerCache(project);
           scheduleRecentOutputsInvalidate();
           return { ok: true, note: note, key: 'ledger:' + ledgerItem.id, ledgerUpdated: true };
@@ -6775,7 +6802,7 @@ function registerIpc() {
           const upd = ledgerCore.buildUpdateEvent({ host: 'desktop', targetId: ledgerItem.id, patch: { note: note } });
           if (!upd) return { ok: false, error: '台账事件构造失败' };
           try { ledgerCore.appendEvents(project, [upd]); }
-          catch (e2) { return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
+          catch (e2) { logger.error('ledger', '写入项目台账失败', e2); return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
           noteLocalWrite(project); invalidateLedgerCache(project);
           ledgerUpdated = true;
         }
@@ -6824,7 +6851,7 @@ function registerIpc() {
         const upd = ledgerCore.buildUpdateEvent({ host: 'desktop', targetId: item.id, patch: { source: source, linkedBy: 'manual' } });
         if (!upd) return { ok: false, error: '台账事件构造失败' };
         try { ledgerCore.appendEvents(project, [upd]); }
-        catch (e2) { return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
+        catch (e2) { logger.error('ledger', '写入项目台账失败', e2); return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
         noteLocalWrite(project); invalidateLedgerCache(project);
         scheduleRecentOutputsInvalidate();
         return { ok: true, ledgerId: item.id, ledgerUpdated: true, detail: buildProjectDetail(project) };
@@ -6843,7 +6870,7 @@ function registerIpc() {
       });
       if (!ev) return { ok: false, error: '台账事件构造失败' };
       try { ledgerCore.appendEvents(project, [ev]); }
-      catch (e2) { return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
+      catch (e2) { logger.error('ledger', '写入项目台账失败', e2); return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
       noteLocalWrite(project); invalidateLedgerCache(project);
       scheduleRecentOutputsInvalidate();
       return { ok: true, ledgerId: ev.id, ledgerUpdated: true, detail: buildProjectDetail(project) };
@@ -6877,7 +6904,7 @@ function registerIpc() {
         const upd = ledgerCore.buildUpdateEvent({ host: 'desktop', targetId: item.id, patch: { status: p.status } });
         if (!upd) return { ok: false, error: '台账事件构造失败' };
         try { ledgerCore.appendEvents(project, [upd]); }
-        catch (e2) { return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
+        catch (e2) { logger.error('ledger', '写入项目台账失败', e2); return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
         noteLocalWrite(project); invalidateLedgerCache(project);
         scheduleRecentOutputsInvalidate();
         return { ok: true, ledgerId: item.id, ledgerUpdated: true, detail: buildProjectDetail(project) };
@@ -6896,7 +6923,7 @@ function registerIpc() {
       });
       if (!ev) return { ok: false, error: '台账事件构造失败' };
       try { ledgerCore.appendEvents(project, [ev]); }
-      catch (e2) { return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
+      catch (e2) { logger.error('ledger', '写入项目台账失败', e2); return { ok: false, error: '写入项目台账失败：' + String(e2 && e2.message || e2) }; }
       noteLocalWrite(project); invalidateLedgerCache(project);
       scheduleRecentOutputsInvalidate();
       return { ok: true, ledgerId: ev.id, ledgerUpdated: true, detail: buildProjectDetail(project) };
@@ -6992,6 +7019,7 @@ function registerIpc() {
             warn = loaded.error;
           }
         } catch (e) {
+          logger.error('notes', '改名后同步备注路径失败', e);
           warn = '文件已改名，但同步备注路径失败：' + (e && e.message || e);
         }
         return {
@@ -7219,6 +7247,7 @@ if (hasSingleInstanceLock) {
     trayController.handleWillQuit();
     try { if (quicknoteBall) quicknoteBall.destroy(); } catch (e) {}
     try { if (aeReviveWatcher) aeReviveWatcher.stop(); } catch (e) {}
+    logger.flush();
   });
 
   app.whenReady().then(() => {
@@ -7243,16 +7272,18 @@ if (hasSingleInstanceLock) {
         console.error('[plugin-e2e] prepareFixture failed:', e);
       }
     }
+    logger.info('app', '启动', { detail: APP_VERSION });
     registerIpc();
     createWindow();
     trayController.init();
-    try { quicknoteBall.init(); } catch (e) { console.error('[quicknote] 初始化失败：', e); }
+    try { quicknoteBall.init(); } catch (e) { logger.error('quicknote', '初始化失败', e); console.error('[quicknote] 初始化失败：', e); }
     // RC45：AE 面板心跳失联时由桌面端经 AfterFX.exe -r 外部唤醒；测试模式/任意 PST_* 环境变量一律不启动
     if (!isTestMode() && aeRevive.shouldAutoStart(process.env)) {
       try {
         aeReviveWatcher = aeRevive.createAeReviveWatcher({ app });
         aeReviveWatcher.start();
       } catch (e) {
+        logger.error('ae-revive', '初始化失败', e);
         console.error('[ae-revive] 初始化失败：', e);
       }
     }

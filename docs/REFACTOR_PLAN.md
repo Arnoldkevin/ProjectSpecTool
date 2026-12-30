@@ -871,7 +871,7 @@ node scripts/run-naming-unit.js
 
 - 当前阶段：第一阶段
 - 当前分支：`refactor/p1-data-safety`（主人已同意本阶段在本地按任务提交）
-- 下一步：T1.1
+- 下一步：T1.2
 - 阻塞：无
 
 ### 11.2 任务状态
@@ -881,7 +881,7 @@ node scripts/run-naming-unit.js
 | 任务 | 状态 | 日期 | 分支/提交 | 验证结果与备注 |
 | --- | --- | --- | --- | --- |
 | T1.0 准备与基线 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | 8 组单测全部通过：naming 12、ledger 20、recent 7、tray 131、thumb 25、revive 305、ae-stub 63、ae-quicknote 84 |
-| T1.1 统一日志 | 未开始 | | | |
+| T1.1 统一日志 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | app/core/logger.js；run-json-store-unit 5/5 |
 | T1.2 AE 安全 JSON 解析 | 未开始 | | | |
 | T1.3 桌面端安全存储 | 未开始 | | | |
 | T1.4 AE 端安全读写 | 未开始 | | | |
