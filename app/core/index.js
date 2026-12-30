@@ -18,6 +18,7 @@ const { createProjects } = require('./projects');
 const { createScanner } = require('./scanner');
 const { createLedger } = require('./ledger');
 const { createStore } = require('./store');
+const { createRename } = require('./rename');
 
 const NOTES_STORE_OPTS = {
   category: 'notes',
@@ -83,6 +84,7 @@ function createCore(options) {
   Object.assign(ctx, createScanner(ctx));
   Object.assign(ctx, createLedger(ctx));
   Object.assign(ctx, createStore(ctx));
+  Object.assign(ctx, createRename(ctx));
   const events = createEventBus({ logger });
   ctx.events = events;
   ctx.watcher = createWatcher(Object.assign({
@@ -114,6 +116,7 @@ function createCore(options) {
   let filesTimer = null;
   /* 进入后台模式：扫描在工作线程进行，并开始检测外部修改。 */
   ctx.start = () => {
+    try { ctx.recoverRenames(); } catch (e) { logger.error('rename', '恢复未完成的改名失败', e); }
     const first = ctx.store.start().then(() => ctx.watcher.prime(ctx.store.projects().map((p) => p.path)));
     ctx.watcher.start();
     if (!filesTimer) {

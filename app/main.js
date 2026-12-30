@@ -3544,67 +3544,9 @@ function registerIpc() {
 
   // 执行改名
   ipcMain.handle('app:renameProjectFile', async (_e, payload) => {
-    const { projectPath, relPath, newContent } = payload || {};
-    return queueNotesWrite(() => {
-      try {
-        const plan = computeRenamePlan(projectPath, relPath, newContent);
-        if (!plan.ok) return plan;
-        const chk = assertProjectPath(projectPath);
-        if (!chk.ok) return chk;
-        const project = chk.project;
-        const oldPath = resolveFileInProject(project, relPath);
-        const newPath = plan.previewPath;
-        if (!oldPath || !newPath) return { ok: false, error: '路径校验失败' };
-
-        try {
-          fs.renameSync(oldPath, newPath);
-        } catch (e) {
-          const code = e && e.code;
-          let msg = '重命名失败：' + (e && e.message || e);
-          if (code === 'EBUSY' || code === 'EPERM' || code === 'EACCES') msg = '重命名失败：工程文件可能正被其他程序占用（' + code + '），请关闭软件后重试';
-          else if (code === 'EEXIST' || code === 'ENOTEMPTY') msg = '重命名失败：目标文件已存在';
-          return { ok: false, error: msg };
-        }
-
-        // 同步备注里的相对路径，保持标记与备注跟随文件
-        const newRel = path.relative(project, newPath);
-        let warn = '';
-        try {
-          const upd = updateNotes(project, (obj) => {
-            const item = obj.items.find(it => it && sameRelPath(it.relPath, relPath));
-            if (!item) return { ok: true, skip: true };
-            item.relPath = newRel.replace(/\//g, '\\');
-            item.kind = item.kind || kindForRelPath(newRel);
-            backfillNoteUpdatedAt(item);
-            item.updatedAt = formatNow();
-            return { ok: true };
-          });
-          if (!upd.ok) warn = upd.writeFailed ? '文件已改名，但同步备注路径失败：' + upd.error : upd.error;
-        } catch (e) {
-          logger.error('notes', '改名后同步备注路径失败', e);
-          warn = '文件已改名，但同步备注路径失败：' + (e && e.message || e);
-        }
-        return {
-          ok: true,
-          oldPath,
-          newPath,
-          newRelPath: newRel,
-          fileName: path.basename(newPath),
-          warnings: plan.warnings || [],
-          warning: warn
-        };
-      } catch (e) {
-        return { ok: false, error: String(e && e.message || e) };
-      }
-    }).then((r) => {
-      if (r && r.ok) {
-        try { invalidateStructureCounts(projectPath); } catch (e) {}
-        try { store.onLocalFilesChange(projectPath); } catch (e) { logger.warn('scan', '改名后刷新失败', e); }
-        core.events.emit('files', projectPath, 'desktop');
-        notifyQuicknoteRefresh(true);
-      }
-      return r;
-    });
+    const r = await core.renameProjectFile(payload);
+    if (r && r.ok) notifyQuicknoteRefresh(true);
+    return r;
   });
 
   // 插件状态（只读检测；force=true 跳过缓存）
