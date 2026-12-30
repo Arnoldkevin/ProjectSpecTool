@@ -291,13 +291,124 @@
         }
     }
 
+    /* 纯 ES3 递归下降 JSON 解析器：只接受标准 JSON，绝不执行文本。 */
+    var JSON_MAX_DEPTH = 64;
+    var JSON_ESCAPES = { '"': '"', "\\": "\\", "/": "/", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t" };
+
+    function parseJsonDocument(text) {
+        var pos = 0;
+        var len = text.length;
+        var wsRe = /[ \t\n\r]*/g;
+        var strRe = /[^"\\\x00-\x1f]*/g;
+        var numRe = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/g;
+
+        function fail(msg) { throw new Error("JSON " + msg + " @" + pos); }
+        function scan(re) {
+            re.lastIndex = pos;
+            var m = re.exec(text);
+            if (!m || m.index !== pos) return null;
+            pos += m[0].length;
+            return m[0];
+        }
+        function skipWs() { if (pos < len) scan(wsRe); }
+        function parseString() {
+            if (text.charAt(pos) !== '"') fail("缺少字符串");
+            pos++;
+            var out = [];
+            while (true) {
+                if (pos >= len) fail("字符串未结束");
+                out.push(scan(strRe));
+                var ch = text.charAt(pos);
+                if (ch === '"') { pos++; return out.join(""); }
+                if (ch !== "\\") fail("字符串含非法字符或未结束");
+                var esc = text.charAt(pos + 1);
+                pos += 2;
+                if (esc === "u") {
+                    var hex = text.substr(pos, 4);
+                    if (!/^[0-9a-fA-F]{4}$/.test(hex)) fail("非法转义");
+                    out.push(String.fromCharCode(parseInt(hex, 16)));
+                    pos += 4;
+                } else if (esc !== "" && Object.prototype.hasOwnProperty.call(JSON_ESCAPES, esc)) {
+                    out.push(JSON_ESCAPES[esc]);
+                } else {
+                    fail("非法转义");
+                }
+            }
+        }
+        function parseValue(depth) {
+            skipWs();
+            var ch = text.charAt(pos);
+            if (ch === '"') return parseString();
+            if (ch === "{") {
+                if (depth >= JSON_MAX_DEPTH) fail("嵌套过深");
+                pos++;
+                var obj = {};
+                skipWs();
+                if (text.charAt(pos) === "}") { pos++; return obj; }
+                while (true) {
+                    skipWs();
+                    var key = parseString();
+                    skipWs();
+                    if (text.charAt(pos) !== ":") fail("缺少冒号");
+                    pos++;
+                    var val = parseValue(depth + 1);
+                    if (key !== "__proto__" && key !== "constructor" && key !== "prototype") obj[key] = val;
+                    skipWs();
+                    ch = text.charAt(pos);
+                    pos++;
+                    if (ch === "}") return obj;
+                    if (ch !== ",") fail("对象格式错误");
+                }
+            }
+            if (ch === "[") {
+                if (depth >= JSON_MAX_DEPTH) fail("嵌套过深");
+                pos++;
+                var arr = [];
+                skipWs();
+                if (text.charAt(pos) === "]") { pos++; return arr; }
+                while (true) {
+                    arr.push(parseValue(depth + 1));
+                    skipWs();
+                    ch = text.charAt(pos);
+                    pos++;
+                    if (ch === "]") return arr;
+                    if (ch !== ",") fail("数组格式错误");
+                }
+            }
+            if (text.substr(pos, 4) === "true") { pos += 4; return true; }
+            if (text.substr(pos, 5) === "false") { pos += 5; return false; }
+            if (text.substr(pos, 4) === "null") { pos += 4; return null; }
+            if (ch === "-" || (ch >= "0" && ch <= "9")) {
+                var num = scan(numRe);
+                if (num) return Number(num);
+            }
+            fail("无法识别的值");
+        }
+        var result = parseValue(0);
+        skipWs();
+        if (pos < len) fail("存在多余内容");
+        return result;
+    }
+
+    function parseJsonStrict(raw) {
+        if (raw === null || raw === undefined || raw === "") return { ok: false, value: null, error: "内容为空" };
+        var text = stripBom(String(raw));
+        try {
+            return { ok: true, value: parseJsonDocument(text), error: "" };
+        } catch (e) {
+            try {
+                // 与桌面端一致的容错：把 Windows 路径里未转义的单反斜杠补成双反斜杠再试一次
+                var repaired = text.replace(/\\([^"\\\/bfnrtu])/g, "\\\\$1");
+                if (repaired !== text) return { ok: true, value: parseJsonDocument(repaired), error: "" };
+            } catch (e2) {}
+            return { ok: false, value: null, error: String(e && e.message ? e.message : e) };
+        }
+    }
+
     function parseJsonSafe(raw) {
         if (!raw) return null;
-        try {
-            return eval("(" + stripBom(raw) + ")");
-        } catch (e) {
-            return null;
-        }
+        var r = parseJsonStrict(raw);
+        return r.ok ? r.value : null;
     }
 
     function jsonEscape(str) {
@@ -322,7 +433,8 @@
 
         if (val === null || val === undefined) return "null";
         var t = typeof val;
-        if (t === "boolean" || t === "number") return String(val);
+        if (t === "boolean") return String(val);
+        if (t === "number") return isFinite(val) ? String(val) : "null";
         if (t === "string") return '"' + jsonEscape(val) + '"';
         if (val instanceof Array) {
             if (val.length === 0) return "[]";
@@ -334,7 +446,7 @@
         }
         var objParts = [];
         for (var k in val) {
-            if (val.hasOwnProperty(k)) {
+            if (Object.prototype.hasOwnProperty.call(val, k) && val[k] !== undefined) {
                 objParts.push(nextPad + '"' + jsonEscape(k) + '": ' + serializeJson(val[k], lvl + 1));
             }
         }
