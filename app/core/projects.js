@@ -2,84 +2,18 @@
 /* 项目发现与新建（由 main.js 拆出，不依赖 Electron）。 */
 const fs = require('fs');
 const path = require('path');
-const { readJsonSafe, escapeRegExp, todayStamp } = require('./util');
+const scanCore = require('./scan-core');
+const { escapeRegExp, todayStamp } = require('./util');
 
 function createProjects(ctx) {
   const { writeJsonAtomic } = ctx;
   // 其他模块提供的函数，调用时再解析，允许模块间互相依赖
   const {
-    isTestMode, testWriteRoot, readConfigObject, loadConfig, loadRules, readNotes, isInsideOrEqual,
+    isTestMode, testWriteRoot, readConfigObject, loadConfig, loadRules, isInsideOrEqual,
     expandTemplate, defaultFilePrefix, topLevelDirs,
   } = ctx.lazy;
 
-  // 项目文件夹：Pxxx_YYYYMMDD_客户_项目名
-  const PROJ_RE = /^P(\d+)_(\d{8})_(.+)$/;
-
-  function parseProjectFolder(name) {
-    const m = name.match(PROJ_RE);
-    if (!m) return null;
-    const id = 'P' + m[1];
-    const date = m[2];
-    const rest = m[3];
-    const idx = rest.indexOf('_');
-    const client = idx >= 0 ? rest.slice(0, idx) : rest;
-    const pname = idx >= 0 ? rest.slice(idx + 1) : '';
-    return { id, date, client, name: pname, fullName: name };
-  }
-
-  /* 分类文件夹穿透（RC24）：项目文件夹允许放在根目录下的分类子文件夹里，
-     如 玄策电力/P043_20261105_玄策电力_企业宣传片。最多向下 2 层；
-     一旦命中项目文件夹就不再深入，避免把项目内的备份 / 拷贝目录当成新项目。 */
-  const PROJECT_SCAN_MAX_DEPTH = 2;
-  const PROJECT_SCAN_SKIP_RE = /^(\.|~|__)|^(node_modules|\$RECYCLE\.BIN|System Volume Information)$|(备份|缓存|Backup|Cache)$/i;
-
-  function scanProjects(root) {
-    const out = [];
-    if (!root || !fs.existsSync(root)) return out;
-    /* 同编号只保留一个（RC24）：分类穿透后根目录 / 分类目录 / 副本目录
-       可能出现重复编号，而界面与“当前激活”都按编号索引；浅层优先，
-       即根目录的项目胜过分类目录里的同名编号。 */
-    const seenIds = new Set();
-    const walk = (dir, depth) => {
-      let entries = [];
-      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
-      const subDirs = [];
-      for (const ent of entries) {
-        if (!ent.isDirectory()) continue;
-        const full = path.join(dir, ent.name);
-        const parsed = parseProjectFolder(ent.name);
-        if (!parsed) {
-          if (depth < PROJECT_SCAN_MAX_DEPTH && !PROJECT_SCAN_SKIP_RE.test(ent.name)) subDirs.push(full);
-          continue;
-        }
-        if (seenIds.has(parsed.id)) continue;
-        seenIds.add(parsed.id);
-        let meta = readJsonSafe(path.join(full, '.project_spec.json'));
-        const notes = readNotes(full);
-        // 空项目没有工程文件，列表时间回退到项目文件夹自身的修改时间（而不是 0）。
-        let dirMtimeMs = 0;
-        try { dirMtimeMs = fs.statSync(full).mtimeMs; } catch (e) {}
-        out.push({
-          id: parsed.id,
-          date: parsed.date,
-          client: parsed.client,
-          name: parsed.name,
-          fullName: parsed.fullName,
-          path: full,
-          meta,
-          dirMtimeMs,
-          notesCount: notes.items.length,
-          hasNotes: fs.existsSync(path.join(full, '.project_notes.json'))
-        });
-      }
-      // 先收当前层的项目，再进入分类子目录，保证浅层编号优先。
-      for (const sub of subDirs) walk(sub, depth + 1);
-    };
-    walk(root, 0);
-    // 按编号倒序
-    out.sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
-    return out;
-  }
+  const { PROJ_RE, parseProjectFolder, PROJECT_SCAN_MAX_DEPTH, PROJECT_SCAN_SKIP_RE, scanProjects } = scanCore;
 
   /* ------------------------------------------------------------------ */
   /* 按模板新建项目（RC23）                                              */

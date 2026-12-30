@@ -7,7 +7,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
   writeClipboard: (text) => ipcRenderer.invoke('app:writeClipboard', String(text == null ? '' : text)),
-  getState: () => ipcRenderer.invoke('app:getState'),
+  getState: (opts) => ipcRenderer.invoke('app:getState', opts || {}),
+  onCoreChanged: (cb) => { ipcRenderer.on('core:changed', (_e, val) => cb(val)); },
   getRecentOutputs: (opts) => ipcRenderer.invoke('app:getRecentOutputs', opts || {}),
   setRecentOutputsActive: (active) => ipcRenderer.send('recentOutputs:setActive', !!active),
   onRecentOutputsUpdated: (cb) => {
@@ -20,7 +21,7 @@ contextBridge.exposeInMainWorld('api', {
   onDetailStructure: (cb) => {
     ipcRenderer.on('detail:structure', (_e, val) => cb(val));
   },
-  getProjectDetail: (projectPath) => ipcRenderer.invoke('app:getProjectDetail', projectPath),
+  getProjectDetail: (projectPath, opts) => ipcRenderer.invoke('app:getProjectDetail', projectPath, opts || {}),
   openFile: (filePath) => ipcRenderer.invoke('app:openFile', filePath),
   openFolder: (folderPath) => ipcRenderer.invoke('app:openFolder', folderPath),
   openRecentOutput: (payload) => ipcRenderer.invoke('app:openRecentOutput', payload || {}),

@@ -7,6 +7,8 @@ const { createLogger } = require('./logger');
 const { createNotesGuard } = require('./notes-guard');
 const util = require('./util');
 const { createEventBus } = require('./events');
+const { createScanClient } = require('./scan-client');
+const { createWatcher } = require('./watcher');
 const { createPaths } = require('./paths');
 const { createConfigStore } = require('./config-store');
 const { createRules } = require('./rules');
@@ -52,8 +54,16 @@ function createCore(options) {
     writeFileAtomic: (filePath, data) => { jsonStore.writeFileAtomic(filePath, data); },
     writeJsonAtomic: (filePath, obj) => { jsonStore.writeFileAtomic(filePath, JSON.stringify(obj, null, 2) + '\n'); },
     normalizeUpdateSettings: o.normalizeUpdateSettings || ((r) => ({ source: r && r.source === 'github' ? 'github' : 'domestic', customUrl: '' })),
-    noteLocalWrite: (p) => (h.noteLocalWrite ? h.noteLocalWrite(p) : notesGuard.accept(p)),
-    sendNotesChanged: (p) => (h.sendNotesChanged ? h.sendNotesChanged(p) : noop()),
+    storeOptions: o.store || {},
+    scanClient: createScanClient({ logger, worker: o.worker, workerFile: o.workerFile }),
+    noteLocalWrite: (p) => {
+      notesGuard.accept(p);
+      ctx.watcher.acknowledge(p);
+      const kind = ctx.store.onLocalWrite(p);
+      ctx.events.emit(kind, p, ctx.writeOrigin || 'desktop');
+    },
+    // 迁移暂存备注：通知界面的方式与外部变更相同
+    sendNotesChanged: (p) => ctx.events.emit('notes', p, 'external'),
     canPush: () => (h.canPush ? h.canPush() : false),
     push: (channel, payload) => (h.push ? h.push(channel, payload) : noop()),
     pushQuicknote: (channel, payload) => (h.pushQuicknote ? h.pushQuicknote(channel, payload) : noop()),
@@ -75,19 +85,50 @@ function createCore(options) {
   Object.assign(ctx, createStore(ctx));
   const events = createEventBus({ logger });
   ctx.events = events;
-  const writeNotes = ctx.updateNotes;
-  ctx.updateNotes = (projectPath, fn, origin) => {
-    const r = writeNotes(projectPath, fn);
-    if (r && r.ok && !r.skip) events.emit('notes', projectPath, origin);
-    return r;
-  };
+  ctx.watcher = createWatcher(Object.assign({
+    logger,
+    projects: () => ctx.store.projects().map((p) => p.path),
+    onChange: (type, p) => {
+      if (type === 'notes') notesGuard.observe(p);
+      ctx.store.onExternalChange(p);
+      events.emit(type, p, 'external');
+    }
+  }, o.watch || {}));
+  ctx.onRootChanged = () => { ctx.watcher.reset(); ctx.store.invalidateAllEngineering(); };
+  events.subscribe((ev) => {
+    if (ev.type === 'notes') ctx.store.invalidateAllEngineering();
+    if ((ev.type === 'notes' || ev.type === 'ledger' || ev.type === 'files') && ev.origin !== 'desktop') ctx.scheduleRecentOutputsInvalidate();
+  });
   const writeConfig = ctx.updateConfig;
   ctx.updateConfig = (mutator) => { const r = writeConfig(mutator); events.emit('config'); return r; };
   const writeConfigObj = ctx.saveConfigObject;
   ctx.saveConfigObject = (cfg) => { writeConfigObj(cfg); events.emit('config'); };
+  ctx.withOrigin = (origin, fn) => {
+    const prev = ctx.writeOrigin;
+    ctx.writeOrigin = origin;
+    try { return fn(); } finally { ctx.writeOrigin = prev; }
+  };
   ctx.getState = () => ctx.buildState();
   ctx.getProjectDetail = (projectPath) => ctx.buildProjectDetail(projectPath);
-  ctx.dispose = () => events.close();
+
+  let filesTimer = null;
+  /* 进入后台模式：扫描在工作线程进行，并开始检测外部修改。 */
+  ctx.start = () => {
+    const first = ctx.store.start().then(() => ctx.watcher.prime(ctx.store.projects().map((p) => p.path)));
+    ctx.watcher.start();
+    if (!filesTimer) {
+      filesTimer = setInterval(() => ctx.store.backgroundScan(), (o.store && o.store.filesIntervalMs) || 60000);
+      filesTimer.unref();
+    }
+    return first;
+  };
+  ctx.dispose = () => {
+    clearInterval(filesTimer);
+    filesTimer = null;
+    ctx.watcher.close();
+    events.close();
+    return ctx.scanClient.close();
+  };
   return ctx;
 }
 

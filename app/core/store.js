@@ -4,20 +4,368 @@ const fs = require('fs');
 const path = require('path');
 const ledgerCore = require('../ledger-core');
 const recentOutputsCore = require('../recent-outputs-core');
+const quicknoteCore = require('../quicknote-core');
+const scanCore = require('./scan-core');
 const { readJsonSafe, formatSize, groupKey, fmtRelative, fmtFull } = require('./util');
 
 function createStore(ctx) {
-  const { notesGuard, APP_VERSION, RECENT_OUTPUT_EXTS } = ctx;
+  const { notesGuard, APP_VERSION } = ctx;
   // 其他模块提供的函数，调用时再解析，允许模块间互相依赖
   const {
-    relPath, isTestMode, testWriteRoot, configErrorInfo, loadConfig, loadRules, parseProjectFolder,
-    scanProjects, readNotes, isInsideOrEqual, scanEngineering, useForOutput, categoryForOutput,
-    scanOutputs, topLevelDirs, scanStructureStatus, buildStructureSnapshot, ensureStructureRefresh,
+    isTestMode, testWriteRoot, configErrorInfo, loadConfig, loadRules, parseProjectFolder,
+    scanProjects, readNotes, isInsideOrEqual,
+    topLevelDirs, buildStructureSnapshot, ensureStructureRefresh,
     isStandardProjectDir, readLedgerFoldCached, loadProjectLedgerForDetail, ledgerNamingMeta,
     mergeLedgerIntoOutputs,
   } = ctx.lazy;
 
-  let latestProjectsSnapshot = null;
+  /* ------------------------------------------------------------------ */
+  /* 内存状态：项目列表 + 每个项目的工程、产出、备注、台账                  */
+  /* ------------------------------------------------------------------ */
+
+  const so = ctx.storeOptions || {};
+  const FRESH_BUDGET_MS = so.freshBudgetMs != null ? so.freshBudgetMs : 600;   // 全量扫描不超过此时长时，getState 等待最新结果
+  const SYNC_BUDGET_MS = so.syncBudgetMs != null ? so.syncBudgetMs : 150;      // 同步调用方（悬浮球）可就地复核的时长上限
+  const ONE_BUDGET_MS = so.oneBudgetMs != null ? so.oneBudgetMs : 100;
+  const keyOf = (p) => (p ? path.resolve(String(p)).toLowerCase() : '');
+  const clone = (rows) => rows.map((r) => Object.assign({}, r));
+  const mem = {
+    live: false, root: '', rootKey: '', gen: 0, ready: false, rules: null,
+    list: [], entries: new Map(), full: null, fullNext: null, lastFullMs: 0, fullAt: 0, scans: 0
+  };
+
+  const emit = (type, p, origin) => { if (ctx.events) ctx.events.emit(type, p, origin); };
+  const canObserve = (p) => !isTestMode() || (testWriteRoot() && isInsideOrEqual(testWriteRoot(), p));
+  const sigOf = (rows) => (rows || []).map((r) => r.key + '\u0001' + r.mtime + '\u0001' + r.size).join('\u0002');
+  const listSig = (list) => list.map((p) => [p.path, p.id, p.name, p.client, p.date, p.duplicateCode ? 1 : 0].join('\u0001')).join('\u0002');
+
+  function resetMem(root) {
+    mem.gen++;
+    mem.root = root || '';
+    mem.rootKey = keyOf(root);
+    mem.ready = false;
+    mem.list = [];
+    mem.entries = new Map();
+    mem.full = null;
+    mem.fullNext = null;
+    mem.lastFullMs = 0;
+    mem.fullAt = 0;
+  }
+  function syncRoot(root) {
+    if (keyOf(root) !== mem.rootKey) {
+      const had = !!mem.rootKey;
+      resetMem(root);
+      if (had && ctx.onRootChanged) ctx.onRootChanged(mem.root);
+    }
+    mem.root = root || '';
+  }
+  function entryFor(p) {
+    const k = keyOf(p);
+    let e = mem.entries.get(k);
+    if (!e) {
+      e = { key: k, path: p, eng: null, outputs: null, recent: null, structure: [], notes: { items: [], map: new Map() },
+        hasNotes: false, notesFp: '', ledgerFp: '', ledger: null, ms: 0, writes: 0, job: null, next: null, engSig: '', outSig: '' };
+      mem.entries.set(k, e);
+    }
+    return e;
+  }
+  function setNotes(e, notes, fp) {
+    e.notes = notes;
+    e.notesFp = fp;
+    e.hasNotes = fp !== 'none';
+    if (e.eng) e.eng = scanCore.applyNotesToEngineering(e.eng, mem.rules || loadRules(), notes.map);
+  }
+  /* 写入一次扫描结果。返回文件是否有变化。 */
+  function applyScan(e, r, writesAtStart) {
+    let changed = false;
+    if (r.eng) {
+      const sig = sigOf(r.eng) + '|' + r.structure.join(',');
+      if (e.eng && sig !== e.engSig) changed = true;
+      e.eng = r.eng; e.structure = r.structure; e.engSig = sig;
+    }
+    if (r.outputs) {
+      const sig = sigOf(r.outputs);
+      if (e.outputs && sig !== e.outSig) changed = true;
+      e.outputs = r.outputs; e.outSig = sig;
+    }
+    if (r.recent) e.recent = r.recent;
+    if (r.eng && r.outputs) e.ms = r.ms;
+    if (writesAtStart != null && writesAtStart !== e.writes) {
+      // 扫描期间核心写过该项目：备注以磁盘为准
+      const fp = scanCore.fileFingerprint(path.join(e.path, '.project_notes.json'));
+      setNotes(e, readNotes(e.path), fp);
+      e.ledgerFp = scanCore.fileFingerprint(path.join(e.path, ledgerCore.LEDGER_FILE));
+    } else {
+      setNotes(e, r.notes, r.notesFp);
+      e.ledgerFp = r.ledgerFp;
+    }
+    if (e.guardFp !== e.notesFp) {
+      e.guardFp = e.notesFp;
+      if (canObserve(e.path)) notesGuard.observe(e.path);
+    }
+    return changed;
+  }
+  function setList(list) {
+    const changed = mem.ready && listSig(list) !== listSig(mem.list);
+    mem.list = list;
+    const keep = new Set(list.map((p) => keyOf(p.path)));
+    for (const [k, e] of mem.entries) if (!keep.has(k) && !e.job) mem.entries.delete(k);
+    return changed;
+  }
+  const discoverOpts = () => (ctx.projectDiscoveryOptions ? ctx.projectDiscoveryOptions() : undefined);
+
+  /* 同一项目同时只有一次扫描；期间到来的“要最新”请求合并为结束后的一次补扫。 */
+  function scanEntry(e, opts) {
+    const o = opts || {};
+    if (e.job) {
+      if (!o.fresh) return e.job;
+      if (!e.next) {
+        const gen = mem.gen;
+        e.next = e.job.catch(() => {}).then(() => {
+          e.next = null;
+          if (gen !== mem.gen) return e;
+          return scanEntry(e, { notify: o.notify });
+        });
+      }
+      return e.next;
+    }
+    const gen = mem.gen, w = e.writes, fw = e.fileWrites;
+    const rules = mem.rules || (mem.rules = loadRules());
+    e.job = ctx.scanClient.run('project', { path: e.path, rules }).then((r) => {
+      if (gen !== mem.gen || fw !== e.fileWrites) return e;
+      const changed = applyScan(e, r, w);
+      if (changed && o.notify) emit('files', e.path, 'external');
+      return e;
+    }).finally(() => { e.job = null; });
+    return e.job;
+  }
+
+  function scanAll(opts) {
+    const o = opts || {};
+    const root = loadConfig().projectsRoot || '';
+    syncRoot(root);
+    if (mem.full) {
+      if (!o.fresh) return mem.full;
+      if (!mem.fullNext) {
+        const gen = mem.gen;
+        mem.fullNext = mem.full.catch(() => {}).then(() => {
+          if (gen !== mem.gen) return scanAll(o);
+          mem.fullNext = null;
+          return scanAll({ notify: o.notify });
+        });
+      }
+      return mem.fullNext;
+    }
+    const gen = mem.gen;
+    const t0 = Date.now();
+    const job = (async () => {
+      mem.rules = loadRules();
+      const list = await ctx.scanClient.run('projects', { root: mem.root, opts: discoverOpts() });
+      if (gen !== mem.gen) return false;
+      const wasReady = mem.ready;
+      const listChanged = setList(list);
+      let i = 0;
+      const lane = async () => {
+        while (i < list.length && gen === mem.gen) {
+          const p = list[i++];
+          await scanEntry(entryFor(p.path), { fresh: true, notify: o.notify && wasReady });
+        }
+      };
+      await Promise.all([lane(), lane()]);
+      if (gen !== mem.gen) return false;
+      mem.ready = true;
+      mem.lastFullMs = Date.now() - t0;
+      mem.fullAt = Date.now();
+      mem.scans++;
+      if (listChanged && o.notify) emit('projects', '', 'external');
+      return true;
+    })().finally(() => { if (mem.full === job) mem.full = null; });
+    mem.full = job;
+    return job;
+  }
+  async function ensureReady(opts) {
+    for (let n = 0; n < 5; n++) {
+      syncRoot(loadConfig().projectsRoot || '');
+      if (mem.ready && !(opts && n === 0)) return;
+      await scanAll(opts);
+      if (mem.ready && keyOf(loadConfig().projectsRoot) === mem.rootKey) return;
+    }
+  }
+  function backgroundScan() {
+    return scanAll({ notify: true }).catch((err) => { ctx.logger.warn('scan', '后台扫描失败', err); });
+  }
+
+  function scanAllSync(root, notify) {
+    syncRoot(root);
+    const t0 = Date.now();
+    mem.rules = loadRules();
+    const list = scanProjects(mem.root, discoverOpts());
+    const wasReady = mem.ready;
+    const listChanged = setList(list);
+    for (const p of list) {
+      const e = entryFor(p.path);
+      if (applyScan(e, scanCore.scanProjectFiles(p.path, mem.rules, { eng: true })) && notify && wasReady) emit('files', e.path, 'external');
+    }
+    mem.ready = true;
+    mem.fullAt = Date.now();
+    if (!mem.live || !mem.lastFullMs) mem.lastFullMs = Date.now() - t0;
+    if (listChanged && notify) emit('projects', '', 'external');
+  }
+  function scanEntrySync(e, what, notify) {
+    const rules = mem.rules || (mem.rules = loadRules());
+    if (applyScan(e, scanCore.scanProjectFiles(e.path, rules, what)) && notify) emit('files', e.path, 'external');
+    return e;
+  }
+
+  /* 核心自己的写入：立即更新该项目。 */
+  function onLocalWrite(p) {
+    const e = mem.entries.get(keyOf(p));
+    const ledgerFp = scanCore.fileFingerprint(path.join(p, ledgerCore.LEDGER_FILE));
+    const notesFp = scanCore.fileFingerprint(path.join(p, '.project_notes.json'));
+    let kind = 'notes';
+    if (e) {
+      e.writes++;
+      if (e.ledgerFp && e.ledgerFp !== ledgerFp && e.notesFp === notesFp) kind = 'ledger';
+      setNotes(e, readNotes(p), notesFp);
+      e.guardFp = notesFp;
+      e.ledgerFp = ledgerFp;
+    }
+    return kind;
+  }
+  function onExternalChange(p) {
+    const e = mem.entries.get(keyOf(p));
+    if (!e) return;
+    e.writes++;
+    const fp = scanCore.fileFingerprint(path.join(e.path, '.project_notes.json'));
+    setNotes(e, readNotes(e.path), fp);
+    e.guardFp = fp;
+    e.ledgerFp = scanCore.fileFingerprint(path.join(e.path, ledgerCore.LEDGER_FILE));
+  }
+
+  /* 对外异步查询 */
+  async function queryState(opts) {
+    const o = opts || {};
+    syncRoot(loadConfig().projectsRoot || '');
+    if (!mem.ready) await ensureReady();
+    else if (o.force) await ensureReady({ fresh: true });
+    else if (!o.cached) {
+      if (mem.lastFullMs <= FRESH_BUDGET_MS) await ensureReady({ fresh: true });
+      else if (Date.now() - mem.fullAt > 5000) backgroundScan();
+    }
+    return buildState({ cached: true });
+  }
+  async function queryDetail(p, opts) {
+    if (!p || !fs.existsSync(p)) return null;
+    syncRoot(loadConfig().projectsRoot || '');
+    const e = entryFor(p);
+    if (!(opts && opts.cached && e.eng && e.outputs)) await scanEntry(e, { fresh: true });
+    return buildProjectDetail(p, { cached: true });
+  }
+  /* 核心自己改动工程文件后立即更新该项目，进行中的旧扫描结果作废。 */
+  function onLocalFilesChange(p) {
+    syncRoot(loadConfig().projectsRoot || '');
+    const e = entryFor(p);
+    e.fileWrites = (e.fileWrites || 0) + 1;
+    e.writes++;
+    return scanEntrySync(e, { eng: true }, false);
+  }
+  async function refreshProject(p) {
+    syncRoot(loadConfig().projectsRoot || '');
+    if (!mem.ready) return ensureReady();
+    return scanEntry(entryFor(p), { fresh: true });
+  }
+
+  /* 同步调用方取项目数据：代价低时就地复核，否则读内存并安排后台复核。 */
+  function prepareSyncState(root) {
+    syncRoot(root);
+    if (!mem.live) { scanAllSync(root, false); return; }
+    if (!mem.ready) { ensureReady().catch((err) => ctx.logger.warn('scan', '扫描失败', err)); return; }
+    if (mem.lastFullMs <= SYNC_BUDGET_MS) scanAllSync(root, true);
+    else if (Date.now() - mem.fullAt > 5000) backgroundScan();
+  }
+  function projectData(p) {
+    syncRoot(loadConfig().projectsRoot || '');
+    const e = entryFor(p);
+    if (!mem.live || !e.eng || !e.outputs || e.ms <= ONE_BUDGET_MS) scanEntrySync(e, { eng: true, outputs: true }, mem.live);
+    else scanEntry(e, { notify: true }).catch((err) => ctx.logger.warn('scan', '后台扫描失败', err));
+    return {
+      notes: e.notes,
+      eng: clone(e.eng),
+      outputs: clone(e.outputs),
+      ledger: () => (e.ledger = isStandardProjectDir(p) ? loadProjectLedgerForDetail(p) : null)
+    };
+  }
+  function storedProjects() {
+    return mem.list.map((p) => ({ id: p.id, date: p.date, client: p.client, name: p.name, fullName: p.fullName, path: p.path }));
+  }
+
+  /* 悬浮球「全部项目」：行由内存状态生成，这里只记录上次复核时间。 */
+  const ALL_ENG_TTL_MS = 5000;
+  const allEng = { at: 0, gen: -1, scanId: 0, seq: 0, job: null };
+  const allEngineeringStats = {
+    scans: 0, cacheHits: 0, staleHits: 0, bgRefreshes: 0, invalidations: 0,
+    yields: 0, lastScanMs: 0, lastRows: 0, cacheRows: 0, cacheAt: 0, scanId: 0, scanning: false
+  };
+  global.__pstAllEngStats = allEngineeringStats;
+  function invalidateAllEngineering() {
+    allEng.at = 0;
+    allEngineeringStats.invalidations++;
+    allEngineeringStats.cacheAt = 0;
+    allEngineeringStats.cacheRows = 0;
+  }
+  function allEngineeringRows() {
+    const nowMs = allEng.at || Date.now();
+    const rows = [];
+    for (const p of mem.list) {
+      const e = mem.entries.get(keyOf(p.path));
+      for (const r of (e && e.eng) || []) {
+        const mtimeMs = Number(r.mtime) > 0 ? Number(r.mtime) : 0;
+        rows.push({
+          projectId: p.id, projectName: p.name, projectFullName: p.fullName || '', projectPath: p.path,
+          relPath: r.relPath, fileName: r.name, fullPath: r.fullPath, kind: r.kind, mark: r.mark || '',
+          displayName: quicknoteCore.engineeringDisplayName(r.name, r.kind),
+          mtimeMs, mtimeLabel: mtimeMs > 0 ? quicknoteCore.formatTimeLabel(mtimeMs, nowMs) : ''
+        });
+      }
+    }
+    rows.sort((a, b) => (b.mtimeMs - a.mtimeMs) || String(a.fileName || '').localeCompare(String(b.fileName || ''), 'zh-CN'));
+    return rows;
+  }
+  function refreshAllEngineering() {
+    if (allEng.job) return allEng.job;
+    const scanId = ++allEng.seq, t0 = Date.now();
+    allEngineeringStats.scanning = true;
+    allEng.job = (async () => {
+      await ensureReady({ fresh: true, notify: true });
+      allEngineeringStats.yields += mem.list.length + 1;
+      Object.assign(allEng, { at: Date.now(), gen: mem.gen, scanId });
+      const rows = allEngineeringRows();
+      const ms = Math.max(1, allEng.at - t0);
+      Object.assign(allEngineeringStats, { scans: allEngineeringStats.scans + 1, lastScanMs: ms, lastRows: rows.length, cacheRows: rows.length, cacheAt: allEng.at, scanId });
+      try { ctx.pushQuicknote('quicknote:allEngineeringUpdated', { at: allEng.at, scanId, rowsCount: rows.length }); }
+      catch (err) { ctx.logger.warn('scan', '推送全部工程更新失败', err); }
+      return { rows, at: allEng.at, scanId, ms };
+    })().finally(() => { allEng.job = null; allEngineeringStats.scanning = false; });
+    return allEng.job;
+  }
+  async function queryAllEngineering(force) {
+    syncRoot(loadConfig().projectsRoot || '');
+    const valid = () => allEng.at && allEng.gen === mem.gen;
+    const view = (cached, stale) => ({ ok: true, rows: allEngineeringRows(), cached, stale, scanning: stale || !!allEng.job, scannedAt: allEng.at, scanId: allEng.scanId, ageMs: Date.now() - allEng.at });
+    if (!force && valid()) {
+      if (Date.now() - allEng.at < ALL_ENG_TTL_MS) { allEngineeringStats.cacheHits++; return view(true, false); }
+      allEngineeringStats.staleHits++;
+      if (!allEng.job) { allEngineeringStats.bgRefreshes++; refreshAllEngineering().catch((err) => ctx.logger.warn('scan', '后台扫描失败', err)); }
+      return view(true, true);
+    }
+    if (allEng.job) {
+      await allEng.job.catch(() => {});
+      if (!force && valid()) { allEngineeringStats.cacheHits++; return view(false, false); }
+    }
+    const r = await refreshAllEngineering();
+    return { ok: true, rows: r.rows, cached: false, stale: false, scanning: !!allEng.job, scannedAt: r.at, scanId: r.scanId, scanMs: r.ms, ageMs: Date.now() - r.at };
+  }
+
 
   /* ------------------------------------------------------------------ */
   /* 组装完整状态                                                        */
@@ -30,20 +378,25 @@ function createStore(ctx) {
     { key: 'older', title: '更早' }
   ];
 
-  function buildState() {
+  function buildState(opts) {
     const config = loadConfig();
     const rules = loadRules();
     const now = Date.now();
 
-    const projects = scanProjects(config.projectsRoot);
+    if (opts && opts.cached) syncRoot(config.projectsRoot);
+    else prepareSyncState(config.projectsRoot);
+    // 只组装已经扫描完成的项目
+    const projects = mem.list.filter((p) => { const e = mem.entries.get(keyOf(p.path)); return e && e.eng; }).map((p) => Object.assign({}, p));
 
     // 每个项目扫描工程文件
     const projectIdToInfo = new Map();
     const recentItems = [];
     for (const p of projects) {
-      if (!isTestMode() || (testWriteRoot() && isInsideOrEqual(testWriteRoot(), p.path))) notesGuard.observe(p.path);
-      const notes = readNotes(p.path);
-      const eng = scanEngineering(p.path, rules, notes.map);
+      const entry = mem.entries.get(keyOf(p.path));
+      const notes = entry.notes;
+      const eng = entry.eng;
+      p.hasNotes = entry.hasNotes;
+      p.notesCount = notes.items.length;
       // 记录产出与结构统计
       p.count = eng.length;
       // 空项目没有工程文件时，用项目文件夹自身的 mtime 参与分组与显示，
@@ -51,7 +404,7 @@ function createStore(ctx) {
       p.modified = eng.length ? Math.max(...eng.map(e => e.mtime)) : (p.dirMtimeMs || 0);
       p.mtimeLabel = p.modified ? fmtFull(p.modified) : '';
       p.mtimeRel = p.modified ? fmtRelative(p.modified, now) : '';
-      projectIdToInfo.set(p.id, { project: p, notes, eng });
+      projectIdToInfo.set(p.id, { project: p, notes, eng, entry });
       for (const e of eng) {
         recentItems.push({
           key: e.key,
@@ -97,7 +450,7 @@ function createStore(ctx) {
       const mainCount = eng.filter(e => e.mark === 'main').length;
       const keyCount = eng.filter(e => e.mark === 'key').length;
       // 卡片需要结构三态与占用；三态用浅层扫描，工程占用直接复用已扫描的 eng。
-      const structure = scanStructureStatus(p.path, rules);
+      const structure = info ? info.entry.structure : [];
       return {
         id: p.id,
         date: p.date,
@@ -123,13 +476,6 @@ function createStore(ctx) {
       };
     });
     projectList.sort((a, b) => b.modified - a.modified);
-
-    // RC39 Step 4：最近产出首屏快路径复用本次扫描的项目清单（10 秒内有效），避免切换视图时再次同步扫根目录。
-    latestProjectsSnapshot = {
-      root: config.projectsRoot || '',
-      at: Date.now(),
-      projects: projectList.map(p => ({ id: p.id, date: p.date, client: p.client, name: p.name, fullName: p.fullName, path: p.path }))
-    };
 
     // 当前激活项目：优先 config.lastProjectPath，否则最近改动
     let activeId = '';
@@ -278,12 +624,9 @@ function createStore(ctx) {
   }
 
   function recentOutputsSnapshotProjects(root) {
-    const snap = latestProjectsSnapshot;
-    if (snap && recentOutputsRootKey(snap.root) === recentOutputsRootKey(root) && Date.now() - snap.at < 10000) {
-      return snap.projects.slice();
-    }
+    if (mem.ready && keyOf(root) === mem.rootKey && (mem.live || Date.now() - mem.fullAt < 10000)) return storedProjects();
     try {
-      return scanProjects(root).map(p => ({ id: p.id, date: p.date, client: p.client, name: p.name, fullName: p.fullName, path: p.path }));
+      return scanProjects(root, discoverOpts()).map(p => ({ id: p.id, date: p.date, client: p.client, name: p.name, fullName: p.fullName, path: p.path }));
     } catch (e) {
       return [];
     }
@@ -297,21 +640,6 @@ function createStore(ctx) {
         if (!st.isDirectory()) return false;
         if (row.first) {
           try { return fs.statSync(path.join(fullPath, String(row.first))).isFile(); } catch (e) { return false; }
-        }
-        return true;
-      }
-      return st.isFile();
-    } catch (e) { return false; }
-  }
-
-  async function recentOutputPathExistsAsync(row) {
-    if (!row || !row.fullPath) return false;
-    try {
-      const st = await fs.promises.stat(row.fullPath);
-      if (row.kind === 'sequence') {
-        if (!st.isDirectory()) return false;
-        if (row.first) {
-          try { return (await fs.promises.stat(path.join(row.fullPath, String(row.first)))).isFile(); } catch (e) { return false; }
         }
         return true;
       }
@@ -357,107 +685,30 @@ function createStore(ctx) {
     });
   }
 
-  async function walkRecentMediaAsync(dir, projectPath, rows) {
-    let entries;
-    try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch (e) { return; }
-    const subdirs = [];
-    const media = [];
-    for (const ent of entries) {
-      const full = path.join(dir, ent.name);
-      if (ent.isDirectory()) { subdirs.push(full); continue; }
-      const ext = path.extname(ent.name).toLowerCase();
-      if (RECENT_OUTPUT_EXTS.indexOf(ext) < 0) continue;
-      media.push(full);
-    }
-    if (media.length) {
-      const stats = await Promise.all(media.map(async full => {
-        try {
-          const st = await fs.promises.stat(full);
-          if (!st || !st.isFile()) return null;
-          return { full, name: path.basename(full), size: st.size, mtimeMs: st.mtimeMs };
-        } catch (e) { return null; }
-      }));
-      const files = stats.filter(Boolean);
-      // RC39 P2-2：同目录同前缀连续帧折叠为一条序列行（240 帧 PNG 不再各占一行）
-      const folded = recentOutputsCore.foldRecentMediaEntries(files, { extList: RECENT_OUTPUT_EXTS });
-      const dirRel = relPath(projectPath, dir);
-      const dirRelWin = dirRel.replace(/\//g, '\\');
-      const dirRelSlash = dirRel.replace(/\\/g, '/');
-      for (const item of folded) {
-        if (item.kind === 'sequence') {
-          const seqName = item.prefix + '<帧号>';
-          rows.push({
-            key: path.join(dir, item.first || ''),
-            name: seqName,
-            fullPath: dir,
-            relPath: dirRelWin ? (dirRelWin + '\\' + seqName) : seqName,
-            relDir: dirRelWin,
-            ext: String(item.ext || '').toUpperCase(),
-            category: categoryForOutput(dirRelSlash ? (dirRelSlash + '/') : ''),
-            use: useForOutput(dirRelSlash ? (dirRelSlash + '/') : ''),
-            size: item.size,
-            sizeLabel: formatSize(item.size),
-            mtime: item.mtimeMs,
-            kind: 'sequence',
-            frameCount: item.frameCount,
-            first: item.first,
-            last: item.last,
-            prefix: item.prefix,
-            firstMtimeMs: Number(item.firstMtimeMs) || 0,
-            firstSize: Number(item.firstSize) || 0,
-            exists: true
-          });
-        } else {
-          const full = path.join(dir, item.name);
-          const rel = relPath(projectPath, full);
-          rows.push({
-            key: full,
-            name: item.name,
-            fullPath: full,
-            relPath: rel,
-            relDir: path.dirname(rel),
-            ext: String(item.ext || '').toUpperCase(),
-            category: categoryForOutput(rel),
-            use: useForOutput(rel),
-            size: item.size,
-            sizeLabel: formatSize(item.size),
-            mtime: item.mtimeMs,
-            kind: 'file',
-            exists: true
-          });
-        }
-      }
-    }
-    for (const sub of subdirs) await walkRecentMediaAsync(sub, projectPath, rows);
-  }
-
-  async function scanRecentOutputsAsync(projectPath) {
-    const roots = [
-      path.join(projectPath, '06_EXPORT输出成片'),
-      path.join(projectPath, '03_AE合成工程', '06_AE渲染输出')
-    ];
-    const rows = [];
-    for (const r of roots) {
-      let st = null;
-      try { st = await fs.promises.stat(r); } catch (e) { st = null; }
-      if (!st || !st.isDirectory()) continue;
-      await walkRecentMediaAsync(r, projectPath, rows);
-    }
-    return rows;
-  }
-
   async function scanAllRecentOutputs(root, config, rules) {
     let projects = [];
+    syncRoot(root);
+    const gen = mem.gen;
     try {
-      projects = scanProjects(root).map(p => ({ id: p.id, date: p.date, client: p.client, name: p.name, fullName: p.fullName, path: p.path }));
+      if (mem.ready && mem.lastFullMs > FRESH_BUDGET_MS) projects = storedProjects();
+      else projects = (await ctx.scanClient.run('projects', { root, opts: discoverOpts() })).map(p => ({ id: p.id, date: p.date, client: p.client, name: p.name, fullName: p.fullName, path: p.path }));
     } catch (e) { projects = []; }
     const nowMs = Date.now();
     const allRows = [];
     for (const p of projects) {
+      if (gen !== mem.gen) break;
+      const entry = entryFor(p.path);
       let scanned = [];
-      try { scanned = await scanRecentOutputsAsync(p.path); } catch (e) { scanned = []; }
+      try {
+        if (!(entry.recent && mem.lastFullMs > FRESH_BUDGET_MS)) {
+          const r = await ctx.scanClient.run('project', { path: p.path, rules, what: { recent: true } });
+          if (gen !== mem.gen) break;
+          entry.recent = r.recent;
+        }
+        scanned = clone(entry.recent);
+      } catch (e) { scanned = []; }
       let fold = null;
-      try { if (isStandardProjectDir(p.path)) fold = readLedgerFoldCached(p.path); } catch (e) { fold = null; }
+      try { if (isStandardProjectDir(p.path)) fold = entry.ledger = readLedgerFoldCached(p.path); } catch (e) { fold = null; }
       let merged = [];
       try { merged = mergeLedgerIntoOutputs(p.path, scanned, fold, rules, config, nowMs, { includeMissing: true }); }
       catch (e) { merged = scanned; }
@@ -647,17 +898,19 @@ function createStore(ctx) {
   /* 项目详情                                                            */
   /* ------------------------------------------------------------------ */
 
-  function buildProjectDetail(projectPath) {
+  function buildProjectDetail(projectPath, opts) {
     const config = loadConfig();
     const rules = loadRules();
     const now = Date.now();
     if (!projectPath || !fs.existsSync(projectPath)) return null;
+    syncRoot(config.projectsRoot);
+    const entry = entryFor(projectPath);
+    if (!(opts && opts.cached && entry.eng && entry.outputs)) scanEntrySync(entry, { eng: true, outputs: true });
 
     const dirName = path.basename(projectPath);
     const parsed = parseProjectFolder(dirName) || { id: '', date: '', client: '', name: dirName };
     const meta = readJsonSafe(path.join(projectPath, '.project_spec.json'));
-    const notes = readNotes(projectPath);
-    const eng = scanEngineering(projectPath, rules, notes.map);
+    const eng = clone(entry.eng);
     eng.sort((a, b) => b.mtime - a.mtime);
     for (const e of eng) {
       e.time = fmtRelative(e.mtime, now);
@@ -677,8 +930,8 @@ function createStore(ctx) {
       }
     }
     const standard = isStandardProjectDir(projectPath);
-    const fold = standard ? loadProjectLedgerForDetail(projectPath) : null;
-    const outputs = mergeLedgerIntoOutputs(projectPath, scanOutputs(projectPath, rules), fold, rules, config, now);
+    const fold = entry.ledger = standard ? loadProjectLedgerForDetail(projectPath) : null;
+    const outputs = mergeLedgerIntoOutputs(projectPath, clone(entry.outputs), fold, rules, config, now);
     outputs.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
     // RC39 P0：结构统计改为轻量快照（只 stat 标准目录），递归计数异步补算后经 IPC 推送
     const structureSnap = buildStructureSnapshot(projectPath, rules);
@@ -732,7 +985,7 @@ function createStore(ctx) {
       fullName: dirName,
       path: projectPath,
       meta,
-      hasNotes: fs.existsSync(path.join(projectPath, '.project_notes.json')),
+      hasNotes: entry.hasNotes,
       stats,
       eng,
       outputs,
@@ -746,8 +999,17 @@ function createStore(ctx) {
   return {
     GROUP_META, buildState, RECENT_OUTPUTS_TTL_MS, RECENT_OUTPUTS_PROJECT_LIMIT,
     RECENT_OUTPUTS_GLOBAL_LIMIT, recentOutputsIndex, recentOutputsRootKey, recentOutputsSnapshotProjects,
-    recentOutputPathExistsSync, recentOutputPathExistsAsync, decorateRecentOutputRow,
-    buildRecentOutputsFastRows, walkRecentMediaAsync, scanRecentOutputsAsync, scanAllRecentOutputs,
+    recentOutputPathExistsSync, decorateRecentOutputRow,
+    buildRecentOutputsFastRows, scanAllRecentOutputs,
+    store: {
+      start() { mem.live = true; return ensureReady(); },
+      ready: () => mem.ready,
+      ensureReady, scanAll, backgroundScan, queryState, queryDetail, refreshProject, projectData,
+      onLocalWrite, onLocalFilesChange, onExternalChange, queryAllEngineering, invalidateAllEngineering,
+      projects: storedProjects,
+      entry: (p) => mem.entries.get(keyOf(p)) || null,
+      info: () => ({ root: mem.root, ready: mem.ready, gen: mem.gen, scans: mem.scans, lastFullMs: mem.lastFullMs, scanning: !!mem.full, size: mem.entries.size })
+    },
     recentOutputsPayload, emitRecentOutputsUpdated, kickRecentOutputsRefresh, resetRecentOutputsIndex,
     scheduleRecentOutputsInvalidate, getRecentOutputsPayload, buildProjectDetail,
   };

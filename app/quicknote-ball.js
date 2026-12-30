@@ -1291,6 +1291,7 @@ function createQuickNoteController(opts) {
       logger: function (msg) { logWarn(msg); },
       onChange: function () {
         if (destroyed || !initialized) return;
+        if (typeof o.onStatusChange === 'function') { try { o.onStatusChange(); } catch (e) {} }
         refresh(true);
       }
     });

@@ -72,8 +72,6 @@ const core = require('./core/index').createCore({
   logger,
   normalizeUpdateSettings: (r) => updater.normalizeUpdateSettings(r),
   host: {
-    noteLocalWrite: (p) => noteLocalWrite(p),
-    sendNotesChanged: (p) => sendNotesChanged(p),
     canPush: () => !!(mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents && !mainWindow.webContents.isDestroyed()),
     push: (channel, payload) => mainWindow.webContents.send(channel, payload),
     /* RC46：球 / 面板拆成两个窗口后，两窗口各自的渲染层都要收到通知。 */
@@ -93,6 +91,7 @@ const core = require('./core/index').createCore({
 });
 // 同名绑定：IPC 与回归入口继续按原函数名调用核心
 const {
+  store, noteLocalWrite,
   jsonStore, notesGuard, writeFileAtomic, writeJsonAtomic, LEGACY_CONFIG_PATH,
   readJsonSafe, todayStamp, formatNow, relPath, outputNoteKeyNorm, outputNoteRelKey, isInsideOrEqual,
   assertProjectPath, resolveFileInProject, notesFilePath, ledgerFilePath, sameRelPath, userConfigPath,
@@ -103,14 +102,13 @@ const {
   quicknoteKindForFileName, computeRenamePlan, kindForRelPath, readNotes, updateNotes,
   backfillNoteUpdatedAt, queueNotesWrite, mutateNotes, syncProjectMemo, readPendingUnsavedStore,
   findPendingNoteItem, appendPendingUnsavedNote, migratePendingNotesForSavedStatus, scanProjects,
-  projectCreateRules, nextProjectId, planProjectCreate, createProjectFromTemplate, scanEngineering,
-  ALL_ENG_CACHE_TTL_MS, allEngineeringStats, refreshAllEngineeringStatsView,
-  invalidateAllEngineeringCache, startAllEngineeringScan, OUTPUT_EXTS, scanOutputs,
+  projectCreateRules, nextProjectId, planProjectCreate, createProjectFromTemplate,
+  OUTPUT_EXTS,
   invalidateStructureCounts, isStandardProjectDir, invalidateLedgerCache, readLedgerFoldCached,
   loadProjectLedgerForDetail, inferSequenceFirstFrame, mergeLedgerIntoOutputs, ledgerOutputItemById,
   matchLedgerOutputByRel, resolveOutputTarget, resolveLinkSource, ledgerNamingModeForConfig, buildState,
   recentOutputsIndex, scheduleRecentOutputsInvalidate, getRecentOutputsPayload, buildProjectDetail,
-  getConfigProblem, getAllEngineeringCache, getAllEngineeringScan,
+  getConfigProblem,
 } = core;
 
 let demoMigrationError = '';
@@ -132,46 +130,24 @@ function runDemoMigration() {
 /* 写路径安全与备注写入                                                */
 /* ------------------------------------------------------------------ */
 
-/* 外部备注同步：监听当前查看/激活项目的 .project_notes.json 与 .project_ledger.ndjson
- * （项目目录监听可兼容原子替换），变化后通知渲染层轻量重读；桌面端自己写盘时记录指纹，
- * 避免自己触发一次多余刷新。 */
-const notesWatchers = new Map();
-
-function fileStatFingerprint(p) {
-  try {
-    const st = fs.statSync(p);
-    return st.mtimeMs + ':' + st.size;
-  } catch (e) {
-    return 'none';
+/* 变更事件转发：原有 notes:changed、app:activeChanged 通道由事件总线驱动。 */
+core.events.subscribe((ev) => {
+  const send = (ch, payload) => {
+    try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(ch, payload); }
+    catch (e) { logger.warn('watch', '发送变更通知失败', e); }
+  };
+  if ((ev.type === 'notes' || ev.type === 'ledger') && ev.origin !== 'desktop') {
+    send('notes:changed', { projectPath: ev.projectPath });
+    notifyQuicknoteRefresh(false);
+  } else if (ev.type === 'active' && ev.origin === 'quicknote') {
+    send('app:activeChanged', { projectPath: String(ev.projectPath || '') });
   }
-}
-
-function notesFingerprint(projectPath) {
-  return fileStatFingerprint(notesFilePath(projectPath)) + '|' + fileStatFingerprint(ledgerFilePath(projectPath));
-}
-
-function sendNotesChanged(projectPath) {
-  try {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('notes:changed', { projectPath });
-    }
-  } catch (e) { logger.warn('watch', '发送备注变更通知失败', e); }
-  scheduleRecentOutputsInvalidate();
-  try { invalidateAllEngineeringCache(); } catch (e) {}
-  notifyQuicknoteRefresh(false);
-}
-
-function noteLocalWrite(projectPath) {
-  notesGuard.accept(projectPath);
-  try {
-    const key = path.resolve(projectPath).toLowerCase();
-    const w = notesWatchers.get(key);
-    if (w) {
-      clearTimeout(w.timer);
-      w.lastFp = notesFingerprint(w.projectPath);
-    }
-  } catch (e) { logger.warn('watch', '记录本地写入指纹失败', e); }
-}
+});
+core.events.subscribeBatch((batch) => {
+  try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('core:changed', batch); }
+  catch (e) { logger.warn('watch', '发送变更通知失败', e); }
+  if (batch.some((ev) => (ev.type === 'files' || ev.type === 'projects') && ev.origin === 'external')) notifyQuicknoteRefresh(false);
+});
 
 let rendererWatchedNoteProjects = [];
 let quicknoteWatchedProject = '';
@@ -185,47 +161,10 @@ function applyWatchedNoteProjects() {
     const key = path.resolve(chk.project).toLowerCase();
     if (!want.has(key)) want.set(key, chk.project);
   }
-  for (const [key, w] of Array.from(notesWatchers.entries())) {
-    if (want.has(key)) continue;
-    try { if (w.watcher) w.watcher.close(); } catch (e) {}
-    clearTimeout(w.timer);
-    notesWatchers.delete(key);
-  }
-  for (const [key, project] of want.entries()) {
-    const existing = notesWatchers.get(key);
-    if (existing && existing.watcher) continue;
-    if (existing) notesWatchers.delete(key);
-    const w = { projectPath: project, watcher: null, timer: null, lastFp: notesFingerprint(project) };
-    notesGuard.observe(project);
-    try {
-      w.watcher = fs.watch(project, { persistent: false }, (_event, filename) => {
-        const nm = filename ? path.basename(String(filename)).toLowerCase() : '';
-        if (nm && nm !== '.project_notes.json' && nm !== ledgerCore.LEDGER_FILE) return;
-        clearTimeout(w.timer);
-        w.timer = setTimeout(() => {
-          if (notesWatchers.get(key) !== w) return;
-          const fp = notesFingerprint(project);
-          if (fp === w.lastFp) return;
-          w.lastFp = fp;
-          notesGuard.observe(project);
-          sendNotesChanged(project);
-        }, 120);
-      });
-      // RC36 P3④：watcher 失效（如目录被临时移走 / 重建）时从表中移除，下次登记会重新创建
-      w.watcher.on('error', (err) => {
-        logger.warn('watch', '项目监听中断', err);
-        try { if (w.watcher) w.watcher.close(); } catch (e) {}
-        w.watcher = null;
-        clearTimeout(w.timer);
-        if (notesWatchers.get(key) === w) notesWatchers.delete(key);
-      });
-    } catch (e) {
-      logger.warn('watch', '创建项目监听失败', e);
-      w.watcher = null;
-    }
-    if (w.watcher) notesWatchers.set(key, w);
-  }
-  return Array.from(notesWatchers.values()).filter(w => w && w.watcher).map(w => w.projectPath);
+  const before = new Set(core.watcher.active());
+  const now = core.watcher.setWatched(Array.from(want.values()));
+  for (const p of now) if (!before.has(p)) notesGuard.observe(p);
+  return now;
 }
 
 function setWatchedNoteProjects(paths) {
@@ -244,11 +183,8 @@ function ensureQuicknoteWatchProject(projectPath) {
 
 function closeAllNotesWatchers() {
   quicknoteWatchedProject = '';
-  for (const w of notesWatchers.values()) {
-    try { if (w.watcher) w.watcher.close(); } catch (e) {}
-    clearTimeout(w.timer);
-  }
-  notesWatchers.clear();
+  rendererWatchedNoteProjects = [];
+  core.watcher.setWatched([]);
 }
 
 /* ------------------------------------------------------------------ */
@@ -621,8 +557,9 @@ function buildQuickNoteSnapshot(effectiveStatus, opts) {
   /* ---------- 2) 内容项目（聚焦工程所属项目，无宿主工程回退激活项目）的数据 ---------- */
   let noteItems = [];
   let engRows = [];
+  const contentData = contentProject ? store.projectData(contentProject.path) : null;
   if (contentProject) {
-    const notes = readNotes(contentProject.path);
+    const notes = contentData.notes;
     noteItems = notes.items;
     const noteTimeByRel = new Map();
     for (const it of noteItems) {
@@ -634,7 +571,7 @@ function buildQuickNoteSnapshot(effectiveStatus, opts) {
       const label = ms > 0 ? quicknoteCore.formatTimeLabel(ms, nowMs) : raw;
       if (label) noteTimeByRel.set(clean.toLowerCase(), label);
     }
-    engRows = scanEngineering(contentProject.path, rules, notes.map).map(e => {
+    engRows = contentData.eng.map(e => {
       const fileName = e.name;
       const kind = e.kind;
       const mtimeRaw = Number(e.mtime);
@@ -823,8 +760,8 @@ function buildQuickNoteSnapshot(effectiveStatus, opts) {
   let recentOutputs = [];
   if (contentProject) {
     try {
-      const fold = isStandardProjectDir(contentProject.path) ? loadProjectLedgerForDetail(contentProject.path) : null;
-      const scanned = scanOutputs(contentProject.path, rules);
+      const fold = contentData.ledger();
+      const scanned = contentData.outputs;
       const merged = mergeLedgerIntoOutputs(contentProject.path, scanned, fold, rules, config, nowMs, { includeMissing: true });
       recentOutputs = recentOutputsCore.buildRecentOutputs(merged, { nowMs, pathExists })
         .map(r => Object.assign({}, r, { projectPath: contentProject ? contentProject.path : '' }));
@@ -901,11 +838,7 @@ function notifyQuicknoteRefresh(force) {
 }
 
 function notifyMainActiveChanged(projectPath) {
-  try {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('app:activeChanged', { projectPath: String(projectPath || '') });
-    }
-  } catch (e) {}
+  core.events.emit('active', String(projectPath || ''), 'quicknote');
 }
 
 function sendMainNavigate(payload) {
@@ -944,7 +877,7 @@ function registerQuicknoteIpc() {
       if (!full) return { ok: false, error: '拒绝越界操作：文件不在项目目录内' };
       if (!fs.existsSync(full)) return { ok: false, error: '工程文件不存在' };
       return queueNotesWrite(() => {
-        const r = mutateNotes(chk.project, relPath, kind, { appendNote: note });
+        const r = core.withOrigin('quicknote', () => mutateNotes(chk.project, relPath, kind, { appendNote: note }));
         if (!r.ok) return r;
         let memo = null;
         try { memo = syncProjectMemo(chk.project); }
@@ -955,7 +888,6 @@ function registerQuicknoteIpc() {
           // .project_notes.json 已成功落盘；仅记录备忘录同步失败，不能把备注保存误报为失败
           logger.warn('notes', '备注已保存，但工程备忘同步失败', memoSyncError + (memo && memo.rawError ? '（' + memo.rawError + '）' : ''));
         }
-        try { sendNotesChanged(chk.project); } catch (e) {}
         return withFreshState({ item: r.item, memoSyncOk: memoSyncOk, memoSyncError: memoSyncError });
       });
     } catch (e) {
@@ -1359,58 +1291,10 @@ function registerQuicknoteIpc() {
   ipcMain.handle('app:getOutputThumbnail', handleOutputThumbnail);
   ipcMain.handle('quicknote:getOutputThumbnail', handleOutputThumbnail);
 
-  /* RC39 反馈 C：快捷打开「全部项目」按需扫描所有项目的工程（不改动既有当前项目快捷打开列表）。
-   * 复核 P2-4：异步分片扫描 + 5s 缓存 + 过期先返回旧缓存并后台刷新；备注变化使缓存失效。 */
+  /* 快捷打开「全部项目」：从内存状态生成，过期时在后台复核。 */
   ipcMain.handle('quicknote:getAllEngineering', async (_e, payload) => {
     try {
-      const force = !!(payload && payload.force);
-      const config = loadConfig();
-      const root = config.projectsRoot || '';
-      const nowMs = Date.now();
-      const age = nowMs - getAllEngineeringCache().at;
-      if (!force && getAllEngineeringCache().rows && getAllEngineeringCache().root === root) {
-        if (age < ALL_ENG_CACHE_TTL_MS) {
-          allEngineeringStats.cacheHits += 1;
-          refreshAllEngineeringStatsView();
-          return {
-            ok: true, rows: getAllEngineeringCache().rows, cached: true, stale: false,
-            scanning: !!getAllEngineeringScan(), scannedAt: getAllEngineeringCache().at,
-            scanId: getAllEngineeringCache().scanId || 0, ageMs: age
-          };
-        }
-        // 过期：立即返回旧缓存保证界面不等待，同时后台重扫并在完成后推送刷新事件。
-        allEngineeringStats.staleHits += 1;
-        if (!getAllEngineeringScan()) {
-          allEngineeringStats.bgRefreshes += 1;
-          try { startAllEngineeringScan(root, loadRules()); } catch (e) {}
-        }
-        refreshAllEngineeringStatsView();
-        return {
-          ok: true, rows: getAllEngineeringCache().rows, cached: true, stale: true,
-          scanning: true, scannedAt: getAllEngineeringCache().at,
-          scanId: getAllEngineeringCache().scanId || 0, ageMs: age
-        };
-      }
-      // 首次加载 / 强制刷新：若有在途扫描先等它结束；force 需要保证拿到发起请求后的最新结果，再扫一次。
-      if (getAllEngineeringScan()) {
-        try { await getAllEngineeringScan(); } catch (e) {}
-        if (!force && getAllEngineeringCache().rows && getAllEngineeringCache().root === root) {
-          allEngineeringStats.cacheHits += 1;
-          refreshAllEngineeringStatsView();
-          return {
-            ok: true, rows: getAllEngineeringCache().rows, cached: false, stale: false,
-            scanning: !!getAllEngineeringScan(), scannedAt: getAllEngineeringCache().at,
-            scanId: getAllEngineeringCache().scanId || 0, ageMs: Date.now() - getAllEngineeringCache().at
-          };
-        }
-      }
-      const res = await startAllEngineeringScan(root, loadRules());
-      if (res && res.error) return { ok: false, rows: [], error: res.error };
-      return {
-        ok: true, rows: res.rows, cached: false, stale: false,
-        scanning: !!getAllEngineeringScan(), scannedAt: res.at,
-        scanId: res.scanId, scanMs: res.ms, ageMs: Date.now() - res.at
-      };
+      return await store.queryAllEngineering(!!(payload && payload.force));
     } catch (e) {
       return { ok: false, rows: [], error: String((e && e.message) || e) };
     }
@@ -1475,6 +1359,7 @@ quicknoteBall = quicknoteBallModule.createQuickNoteController({
   readBallPos: readQuicknoteBallPos,
   saveBallPos: saveQuicknoteBallPos,
   buildSnapshot: buildQuickNoteSnapshot,
+  onStatusChange: () => core.events.emit('status', '', 'external'),
   markOutputsRead: markQuicknoteUnreadRead,
   openOutput: (payload) => (quicknoteOpenOutputImpl ? quicknoteOpenOutputImpl(payload) : Promise.resolve({ ok: false, error: '打开产出暂不可用' })),
   openOutputFolder: (payload) => (quicknoteOpenOutputFolderImpl ? quicknoteOpenOutputFolderImpl(payload) : Promise.resolve({ ok: false, error: '打开产出文件夹暂不可用' })),
@@ -1528,6 +1413,7 @@ function createWindow() {
     }
   });
 
+  mainWindow.on('focus', () => { if (store.ready()) store.backgroundScan(); });
   mainWindow.on('maximize', () => mainWindow.webContents.send('win:maximized', true));
   mainWindow.on('unmaximize', () => mainWindow.webContents.send('win:maximized', false));
 
@@ -1587,7 +1473,7 @@ async function exitRegression(code) {
 async function runCapture(win, dir) {
   try {
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    const st = buildState();
+    const st = await store.queryState();
     const firstProj = st.projects[0];
     const firstRecent = st.recent.length && st.recent[0].items.length ? st.recent[0].items[0] : null;
 
@@ -2988,8 +2874,8 @@ function registerIpc() {
     }
   });
 
-  ipcMain.handle('app:getState', () => {
-    try { return { ok: true, state: buildState() }; }
+  ipcMain.handle('app:getState', async (_e, opts) => {
+    try { return { ok: true, state: await store.queryState(opts || {}) }; }
     catch (e) { return { ok: false, error: String(e && e.message || e) }; }
   });
 
@@ -3030,14 +2916,14 @@ function registerIpc() {
     catch (e) { return { ok: false, error: String(e && e.message || e) }; }
   });
 
-  ipcMain.handle('app:getProjectDetail', (_e, projectPath) => {
+  ipcMain.handle('app:getProjectDetail', async (_e, projectPath, opts) => {
     try {
       const chk = assertProjectPath(projectPath);
       if (!chk.ok) {
         if (!loadConfig().projectsRoot) return { ok: true, detail: null };
         return { ok: false, error: chk.error };
       }
-      return { ok: true, detail: buildProjectDetail(chk.project) };
+      return { ok: true, detail: await store.queryDetail(chk.project, opts || {}) };
     }
     catch (e) { return { ok: false, error: String(e && e.message || e) }; }
   });
@@ -3060,7 +2946,7 @@ function registerIpc() {
     return { ok: true, error: '' };
   });
 
-  ipcMain.handle('app:restoreConfigBackup', (_e, backupId) => {
+  ipcMain.handle('app:restoreConfigBackup', async (_e, backupId) => {
     try {
       const info = (readConfigObject(), configErrorInfo());
       if (!info) return { ok: false, error: '配置文件已恢复正常，无需从备份恢复' };
@@ -3068,6 +2954,7 @@ function registerIpc() {
       if (!res.ok) return res;
       readConfigObject();
       try { trayController.applySettings(); } catch (e) { logger.warn('config', '恢复后应用托盘设置失败', e); }
+      await store.ensureReady();
       notifyQuicknoteRefresh(true);
       return { ok: true };
     } catch (e) {
@@ -3082,7 +2969,7 @@ function registerIpc() {
       if (action === 'dismiss') return notesGuard.dismiss(chk.project);
       if (action !== 'restore') return { ok: false, error: '未知操作' };
       const res = notesGuard.restore(chk.project);
-      if (res.ok) { noteLocalWrite(chk.project); sendNotesChanged(chk.project); }
+      if (res.ok) core.withOrigin('external', () => noteLocalWrite(chk.project));
       return res;
     } catch (e) {
       logger.error('guard', '处理备注保护提示失败', e);
@@ -3122,15 +3009,16 @@ function registerIpc() {
       if (cfg.lastProjectPath && !isInsideOrEqual(picked, cfg.lastProjectPath)) cfg.lastProjectPath = '';
       cfg.noActiveProject = false;
       saveConfigObject(cfg);
+      const state = await store.queryState({ force: true });
       notifyQuicknoteRefresh(true);
-      return { ok: true, state: buildState() };
+      return { ok: true, state };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }
   });
 
   // 完成 / 跳过首次引导：记 onboardingCompleted；可选同时保存项目根目录
-  ipcMain.handle('app:completeOnboarding', (_e, payload) => {
+  ipcMain.handle('app:completeOnboarding', async (_e, payload) => {
     try {
       const cfg = readConfigObject();
       const root = payload && typeof payload.projectsRoot === 'string' ? payload.projectsRoot.trim() : '';
@@ -3145,8 +3033,9 @@ function registerIpc() {
       cfg.onboardingCompleted = true;
       cfg.firstRunCompleted = true;
       saveConfigObject(cfg);
+      const state = await store.queryState({ force: true });
       notifyQuicknoteRefresh(true);
-      return { ok: true, state: buildState() };
+      return { ok: true, state };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }
@@ -3159,7 +3048,7 @@ function registerIpc() {
   });
 
   // 一键加载示例项目：复制到 userData/demo-projects 并切换根目录
-  ipcMain.handle('app:loadSampleProjects', (_e, payload) => {
+  ipcMain.handle('app:loadSampleProjects', async (_e, payload) => {
     try {
       readConfigObject();
       if (getConfigProblem()) return { ok: false, error: configErrorInfo().message };
@@ -3171,15 +3060,16 @@ function registerIpc() {
       cfg.noActiveProject = false;
       if (cfg.lastProjectPath && !isInsideOrEqual(res.targetDir, cfg.lastProjectPath)) cfg.lastProjectPath = '';
       saveConfigObject(cfg);
+      const state = await store.queryState({ force: true });
       notifyQuicknoteRefresh(true);
-      return { ok: true, info: res, state: buildState() };
+      return { ok: true, info: res, state };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }
   });
 
   // 保存默认值（默认制作人 / 默认分辨率）
-  ipcMain.handle('app:saveDefaults', (_e, payload) => {
+  ipcMain.handle('app:saveDefaults', async (_e, payload) => {
     try {
       const author = payload && typeof payload.defaultAuthor === 'string' ? payload.defaultAuthor.trim() : null;
       const resolution = payload && typeof payload.defaultResolution === 'string' ? payload.defaultResolution.trim() : null;
@@ -3191,21 +3081,22 @@ function registerIpc() {
       if (author != null) cfg.defaultAuthor = author;
       if (resolution != null) cfg.defaultResolution = resolution;
       saveConfigObject(cfg);
-      return { ok: true, state: buildState() };
+      return { ok: true, state: await store.queryState() };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }
   });
 
   // 清除当前激活项目（保留根目录与其它设置）
-  ipcMain.handle('app:clearActiveProject', () => {
+  ipcMain.handle('app:clearActiveProject', async () => {
     try {
       const cfg = readConfigObject();
       cfg.lastProjectPath = '';
       cfg.noActiveProject = true;
       saveConfigObject(cfg);
+      core.events.emit('active', '', 'desktop');
       notifyQuicknoteRefresh(true);
-      return { ok: true, state: buildState() };
+      return { ok: true, state: await store.queryState() };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }
@@ -3220,6 +3111,7 @@ function registerIpc() {
       cfg.lastProjectPath = chk.project;
       cfg.noActiveProject = false;
       saveConfigObject(cfg);
+      core.events.emit('active', chk.project, 'desktop');
       notifyQuicknoteRefresh(true);
       return { ok: true };
     } catch (e) {
@@ -3259,10 +3151,14 @@ function registerIpc() {
     catch (e) { return { ok: false, error: String(e && e.message || e) }; }
   });
 
-  ipcMain.handle('app:createProject', (_e, payload) => {
+  ipcMain.handle('app:createProject', async (_e, payload) => {
     try {
       const r = createProjectFromTemplate(payload);
-      if (r && r.ok) notifyQuicknoteRefresh(true);
+      if (r && r.ok) {
+        await store.ensureReady({ fresh: true });
+        core.events.emit('projects', r.path, 'desktop');
+        notifyQuicknoteRefresh(true);
+      }
       return r;
     }
     catch (e) { return { ok: false, error: String(e && e.message || e) }; }
@@ -3689,6 +3585,8 @@ function registerIpc() {
     }).then((r) => {
       if (r && r.ok) {
         try { invalidateStructureCounts(projectPath); } catch (e) {}
+        try { store.onLocalFilesChange(projectPath); } catch (e) { logger.warn('scan', '改名后刷新失败', e); }
+        core.events.emit('files', projectPath, 'desktop');
         notifyQuicknoteRefresh(true);
       }
       return r;
@@ -3899,6 +3797,7 @@ if (hasSingleInstanceLock) {
     trayController.handleWillQuit();
     try { if (quicknoteBall) quicknoteBall.destroy(); } catch (e) {}
     try { if (aeReviveWatcher) aeReviveWatcher.stop(); } catch (e) {}
+    core.dispose();
     logger.flush();
   });
 
@@ -3936,9 +3835,15 @@ if (hasSingleInstanceLock) {
     }
     logger.info('app', '启动', { detail: APP_VERSION });
     registerIpc();
+    if (process.env.PST_CORE_E2E) global.__pstCore = core;
+    const firstScan = core.start().catch((e) => logger.error('scan', '首次扫描失败', e));
     createWindow();
     trayController.init();
-    try { quicknoteBall.init(); } catch (e) { logger.error('quicknote', '初始化失败', e); console.error('[quicknote] 初始化失败：', e); }
+    // 悬浮球在首次扫描完成后启动，避免先显示空状态
+    firstScan.then(() => {
+      if (trayController.isQuitting()) return;
+      try { quicknoteBall.init(); } catch (e) { logger.error('quicknote', '初始化失败', e); console.error('[quicknote] 初始化失败：', e); }
+    });
     // RC45：AE 面板心跳失联时由桌面端经 AfterFX.exe -r 外部唤醒；测试模式/任意 PST_* 环境变量一律不启动
     if (!isTestMode() && aeRevive.shouldAutoStart(process.env)) {
       try {

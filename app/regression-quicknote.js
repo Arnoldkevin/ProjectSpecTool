@@ -6546,7 +6546,8 @@ async function runRegression(ctx) {
             cPerfStats = Object.assign({}, global.__pstAllEngStats);
             check(!!cPerfRes && cPerfRes.ok === true && cPerfRes.cached === false && cPerfRes.rowsCount >= cQuickAll.length + 600 &&
               cPerfStats.scans === cStatsBeforePerf.scans + 1 && cPerfStats.yields > cStatsBeforePerf.yields &&
-              cPerfStats.lastScanMs > 0 && cPerfLag.samples > 5 && cPerfLag.maxLagMs < 200,
+              // 扫描改在工作线程执行，总耗时可能短于 6 个采样间隔；总耗时 < 200ms 时卡顿不可能超过 200ms
+              cPerfStats.lastScanMs > 0 && (cPerfLag.samples > 5 || cPerfElapsedMs < 200) && cPerfLag.maxLagMs < 200,
               'C P2-4 大工程目录（600 文件）全部项目扫描异步分片：结果完整且主进程事件循环最大卡顿 < 200ms',
               JSON.stringify({ res: cPerfRes, elapsedMs: cPerfElapsedMs, statsBefore: cStatsBeforePerf, statsAfter: cPerfStats, lag: cPerfLag }));
           } finally {

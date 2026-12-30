@@ -875,7 +875,7 @@ node scripts/run-naming-unit.js
 
 - 当前阶段：第三阶段（整理桌面端核心）
 - 当前分支：`refactor/p3-core`（从 `refactor/p2-poc` 拉出，主人已同意本阶段在本地按任务提交）
-- 下一步：完成 T3.3
+- 下一步：完成 T3.4
 - 阻塞：无
 
 ### 11.2 任务状态
@@ -901,7 +901,7 @@ node scripts/run-naming-unit.js
 | T2.5 结论 | 完成 | 2026-12-30 | `refactor/p2-poc` | docs/refactor/P2_REPORT.md |
 | T3.1 升级 Electron | 完成 | 2026-12-30 | `refactor/p3-core` | Electron 45.8.3、electron-builder 26.18.0、electron-updater 6.8.11；单测 702/702，data-safety-e2e 通过，rc23 967、quicknote 852、tray 230、plugin 65、quicklocate 230、cards 138、update 58、update-source 338 全部通过；NSIS 安装包构建成功；旧版覆盖升级未验证 |
 | T3.2 拆分 main.js | 完成 | 2026-12-30 | `refactor/p3-core` | 拆出 app/core/ 下 10 个模块和 createCore 入口；特征测试 run-core-unit 15/15，data-safety-e2e 通过，rc23 967、quicknote 852、tray 230 全部通过 |
-| T3.3 统一状态与事件 | 未开始 | | | |
+| T3.3 统一状态与事件 | 完成 | 2026-12-30 | `refactor/p3-core` | run-store-unit 13/13，run-core-e2e 同步检查通过；200 项目库后台扫描 1.7 秒，事件循环延迟 P95 16ms；data-safety-e2e、tray 230 通过；rc23 首轮 3 项、quicknote 首轮 1 项失败已修复，修复后与 T3.4–T3.8 合并复跑，结果见 11.4 |
 | T3.4 统一项目识别 | 未开始 | | | |
 | T3.5 台账上限 | 未开始 | | | |
 | T3.6 改名保持关联 | 未开始 | | | |
@@ -945,6 +945,9 @@ node scripts/run-naming-unit.js
 | 2026-12-30 | T3.1 | npm ci 后 Electron 二进制在首次运行时下载，也可手动执行 npx install-electron；需要 Node 22.12 以上 | 新版 Electron 取消了 postinstall 下载 | 否（实现细节） |
 | 2026-12-30 | T3.2 | 每个模块搬完后跑特征测试和 data-safety-e2e，全部搬完后再跑 rc23、quicknote、tray | 逐模块跑完整回归耗时过长；特征测试固定了被搬函数的输入输出 | 否（实现细节） |
 | 2026-12-30 | T3.2 | runCapture 及其内嵌场景仍留在 main.js | 计划中为可选项，保留可减少对回归入口的改动 | 否（实现细节） |
+| 2026-12-30 | T3.3 | 小规模项目库在 getState 时等待最新扫描（全量 ≤600ms），悬浮球同步读取在 ≤150ms 内就地复核；更大规模直接读内存并后台复核。本机写入后直接读内存 | 保持小库下与原先一致的即时性，大库不阻塞 | 否（实现细节） |
+| 2026-12-30 | T3.3 | T3.3–T3.8 各自跑对应单测和专项回归，rc23、quicknote 等长回归在合并后的代码上统一跑 | 逐任务跑长回归耗时过长 | 否（实现细节） |
+| 2026-12-30 | T3.3 | regression-quicknote 中“全部项目扫描”一项：总耗时 <200ms 时不再要求采样次数 >5 | 扫描移入工作线程后约 34ms 完成，凑不够采样；卡顿上限不变 | 否（实现细节） |
 
 ### 11.4 交接日志模板
 

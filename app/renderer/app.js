@@ -4619,7 +4619,8 @@ function renderUpdateBadge(){
    ===================================================================== */
 async function loadState(opts){
   opts = opts || {};
-  var res = await window.api.getState();
+  if (!S.state) main.innerHTML = '<div class="empty-state" id="boot-loading" role="status" aria-live="polite"><div class="empty-title">正在加载项目…</div><div class="empty-desc">正在扫描项目根目录，项目较多时需要几秒钟。</div></div>';
+  var res = await window.api.getState(opts.force ? { force: true } : {});
   if (!res || !res.ok) {
     main.innerHTML = emptyState('加载失败', (res && res.error) || '未知错误', 'alert');
     return;
@@ -4688,17 +4689,18 @@ async function loadState(opts){
   // 本机软件图标异步读取；只影响设置 → 软件与插件页，不阻塞主界面。
   loadSoftwareIcons(false);
 }
-async function refreshStateSilent(){
-  var res = await window.api.getState();
+// cached：本机刚写入，核心已更新内存状态，直接读取。
+async function refreshStateSilent(cached){
+  var res = await window.api.getState(cached ? { cached: true } : {});
   if (res && res.ok) {
     S.state = res.state;
     S.update = S.state.update || S.update;
   }
 }
-async function refreshDetailSilent(){
+async function refreshDetailSilent(cached){
   var path0 = S.detailPath;
   if (!path0) return;
-  var res = await window.api.getProjectDetail(path0);
+  var res = await window.api.getProjectDetail(path0, cached ? { cached: true } : {});
   // 结果属于已经离开的项目：丢弃，避免覆盖当前详情。
   if (S.detailPath !== path0) return;
   if (res && res.ok && res.detail) {
@@ -5410,8 +5412,8 @@ async function toggleMark(it, mark){
     toast('标记保存失败：' + ((r && r.error) || '未知错误'), true);
     return;
   }
-  await refreshStateSilent();
-  if (S.page === 'detail') await refreshDetailSilent();
+  await refreshStateSilent(true);
+  if (S.page === 'detail') await refreshDetailSilent(true);
   reconcileRecentSel();
   reconcileDetailSel();
   render();
@@ -5468,9 +5470,9 @@ async function confirmRename(it){
   S.renaming = null;
   S.renamePreview = null;
   S.renameDraft = '';
-  await refreshStateSilent();
+  await refreshStateSilent(true);
   if (S.page === 'detail') {
-    await refreshDetailSilent();
+    await refreshDetailSilent(true);
   }
   if (S.selected === oldKey) S.selected = r.newPath;
   if (S.detailSel === oldKey) S.detailSel = r.newPath;
@@ -6056,7 +6058,7 @@ document.addEventListener('click', async function(e){
     if (a === 'insp-drag') { return; }
     if (a === 'goto-all') { S.page = 'all'; S.detail = null; render(); return; }
     if (a === 'rescan') {
-      await loadState({ keepOnboarding:true });
+      await loadState({ keepOnboarding:true, force:true });
       if (S.page === 'recent' && S.recentView === 'outputs') await loadRecentOutputs(true);
       toast('已重新扫描');
       return;
@@ -8670,7 +8672,7 @@ window.__pst = {
   async setUpdateSource(payload){ var r = await window.api.setUpdateSource(payload || {}); if (r && r.state) applyUpdateState(r.state); return r; },
   updateSourceConfigured: function(){ return updateSourceConfigured(); },
   updateSourceUi: function(){ return updateSourceUiState(); },
-  async reloadState(){ await loadState({ keepOnboarding:true }); return true; },
+  async reloadState(){ await loadState({ keepOnboarding:true, force:true }); return true; },
   notesSignature: function(){ return currentNotesSignature(); },
   watchedNotes: function(){ return S._notesWatchKey || ''; },
   notesWatchInfo: function(){ return { key: S._notesWatchKey || '', actual: (S._notesWatchActual || []).slice(), synced: !!S._notesWatchSynced }; },
@@ -8865,6 +8867,24 @@ if (window.api && typeof window.api.onNotesChanged === 'function') {
       scheduleExternalNotesRefresh(payload && payload.projectPath ? String(payload.projectPath) : '');
     });
   } catch (e) {}
+}
+var coreRefreshTimer = null;
+if (window.api && typeof window.api.onCoreChanged === 'function') {
+  window.api.onCoreChanged(function(batch){
+    if (!S.state || !Array.isArray(batch)) return;
+    var hit = false;
+    batch.forEach(function(ev){
+      if (ev.origin !== 'external' || (ev.type !== 'files' && ev.type !== 'projects')) return;
+      hit = true;
+      addExternalRefreshPath(ev.projectPath);
+    });
+    if (!hit || coreRefreshTimer) return;
+    coreRefreshTimer = setTimeout(function(){
+      coreRefreshTimer = null;
+      if (externalRefreshTimer) return; // 已有备注刷新在排队，会一并处理
+      applyExternalNotesRefresh(true, takeExternalRefreshPaths());
+    }, 150);
+  });
 }
 if (window.api && typeof window.api.onDetailStructure === 'function') {
   try {

@@ -3,7 +3,8 @@
 const fs = require('fs');
 const path = require('path');
 const quicknoteCore = require('../quicknote-core');
-const { readJsonSafe, formatNow, formatNowSec } = require('./util');
+const scanCore = require('./scan-core');
+const { formatNow, formatNowSec } = require('./util');
 
 function createNotes(ctx) {
   const { jsonStore, logger, notesGuard, NOTES_STORE_OPTS, PENDING_STORE_OPTS, writeFileAtomic } = ctx;
@@ -13,21 +14,7 @@ function createNotes(ctx) {
     quicknoteKindForFileName, kindForRelPath,
   } = ctx.lazy;
 
-  function readNotes(projectPath) {
-    const data = readJsonSafe(path.join(projectPath, '.project_notes.json'));
-    const items = (data && Array.isArray(data.items)) ? data.items : [];
-    const map = new Map();
-    for (const it of items) {
-      if (!it || !it.relPath) continue;
-      const key = it.relPath.replace(/\//g, path.sep).replace(/^[\\/]+/, '').toLowerCase();
-      map.set(key, {
-        star: it.star === 'main' || it.star === 'key' || it.star === 'test' ? it.star : '',
-        note: String(it.note || ''),
-        kind: it.kind || ''
-      });
-    }
-    return { items, map };
-  }
+  const { readNotes } = scanCore;
 
   function readNotesForWrite(projectPath) {
     const p = notesFilePath(projectPath);
