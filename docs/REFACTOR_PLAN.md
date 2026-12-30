@@ -884,7 +884,7 @@ node scripts/run-naming-unit.js
 
 - 当前阶段：第三阶段（整理桌面端核心）
 - 当前分支：`refactor/p3-core`（从 `refactor/p2-poc` 拉出，主人已同意本阶段在本地按任务提交）
-- 下一步：等主人确认 T3.9 清理清单和第三阶段结果
+- 下一步：等主人确认第三阶段结果，以及是否开始第四阶段
 - 阻塞：无
 
 ### 11.2 任务状态
@@ -916,7 +916,7 @@ node scripts/run-naming-unit.js
 | T3.6 改名保持关联 | 完成 | 2026-12-30 | `refactor/p3-core` | run-rename-unit 10/10 |
 | T3.7 新鲜度与草稿 | 完成 | 2026-12-30 | `refactor/p3-core` | run-drafts-unit 3/3，run-core-e2e drafts 通过 |
 | T3.8 核心命名服务 | 完成 | 2026-12-30 | `refactor/p3-core` | run-naming-service-unit 13/13，与旧 JSX 生成的 465 条样例一致 |
-| T3.9 清理 | 待确认 | 2026-12-31 | `refactor/p3-core` | 新增 npm run test:unit（17 组 764 项通过）；quicknote 默认超时由 360 秒调到 900 秒（实测约 430 秒）；旧脚本清理清单见 11.4，等主人确认后删除 |
+| T3.9 清理 | 完成 | 2026-12-31 | `refactor/p3-core` | 新增 npm run test:unit；quicknote 默认超时由 360 秒调到 900 秒（实测约 430 秒）；删除 22 个失效的旧回归和截图脚本及其入口；清理后单测 764/764、rc23 967/967、update-e2e 58/58 |
 | T4.1 本机接口 | 未开始 | | | |
 | T4.2 后台启动 | 未开始 | | | |
 | T4.3 改造 AE 插件 | 未开始 | | | |
@@ -967,6 +967,7 @@ node scripts/run-naming-unit.js
 | 2026-12-30 | T3.7 | regression-quicknote 中“状态刷新保留草稿”一组：先验证手选工程的草稿留在原工程并可返回，再在默认工程上执行原有断言；另有 3 处断言只改描述，把“清空/丢弃草稿”改为“输入框为空” | 计划要求草稿按工程分别保留，原用例期望手选工程的内容跟着出现在另一个工程上 | 否（实现细节） |
 | 2026-12-31 | T3.3 | 根目录失效再恢复（如配置损坏后从备份恢复）时，由核心重新挂上原先登记的项目监听 | 完整回归发现此时监听丢失，外部修改要等 15 秒轮询才被发现 | 否（实现细节） |
 | 2026-12-31 | T3.9 | 在 package.json 同时增加 e2e:core，用于运行本阶段新增的核心端到端测试 | 方便复跑 | 否（实现细节） |
+| 2026-12-31 | T3.9 | 删除 22 个已失效的旧回归和截图脚本（清单见 11.4），连同 main.js 入口、package.json 条目和对应启动脚本 | 这些脚本已无法通过，现由 rc23 等回归覆盖 | 是 |
 
 ### 11.4 交接日志模板
 
@@ -1025,9 +1026,9 @@ node scripts/run-naming-unit.js
   - plugin-e2e 65/65、cards-group 138/138、update-e2e 58/58、update-source-e2e 338/338（在最后一处监听修复之前运行）。
   - NSIS 安装包构建成功，包内 187 个程序文件和 7 个插件文件与源码一致；打包后的程序在隔离目录启动，主窗口、悬浮球和扫描工作线程正常。
 - 未验证：NSIS 真实覆盖安装；真实 AE 环境下的桌面端联动；4 万工程时通过 IPC 读取完整状态约 3.5 秒（核心内组装约 80ms），本阶段未优化。
-- 待确认的清理清单（均在 `main.js` 有入口，但已无法通过）：
+- 已删除的旧脚本（均在 `main.js` 有入口，但已无法通过）：
   - 调用了已删除的界面测试接口：`regression-rc21.js`、`shot-capture-rc8.js`、`shot-capture-rc9.js`、`shot-capture-rc10.js`、`shot-capture-rc14.js`、`shot-capture-rc21.js`。
   - 隔离试跑失败：`regression-rc15/16/17/18/22.js`；`shot-capture.js`、`shot-capture-rc6/7/11/12/13/15/16/17/22.js`。
   - 未试跑：`shot-capture-rc18.js`（会真实拖动鼠标）。
-  - 保留 `regression-rc23.js`、`shot-capture-rc23.js`。删除时一并清理 `main.js` 入口、`package.json` 条目和 `scripts/run-rc*` 对应启动脚本。
-- 停在哪里 / 下一步：`refactor/p3-core` 仅在本地提交，未推送、未合并 `main`。等主人确认清理清单和第三阶段结果。
+  - 保留 `regression-rc23.js`、`shot-capture-rc23.js`。已一并清理 `main.js` 入口、`package.json` 条目和 `scripts/run-rc*` 对应启动脚本。清理后复跑单测、rc23、update-e2e 全部通过。
+- 停在哪里 / 下一步：`refactor/p3-core` 已推送到 GitHub，未合并 `main`、未发版。等主人确认第三阶段结果，以及是否开始第四阶段。
