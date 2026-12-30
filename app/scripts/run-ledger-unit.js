@@ -84,7 +84,7 @@ test('常量：台账文件名 / 状态 / 动作 / 字段白名单', () => {
   eq(L.UPDATE_PATCH_FIELDS, ['note', 'status', 'source', 'linkedBy', 'state', 'produced'], 'patch whitelist');
   eq(L.HOSTS, ['ae', 'c4d', 'blender', 'desktop'], 'hosts');
   eq(L.SAVE_MODES, ['major', 'minor', 'vf', 'draft'], 'save modes');
-  check(L.MAX_LINE_BYTES === 16 * 1024 && L.MAX_READ_BYTES === 5 * 1024 * 1024 && L.MAX_LINES === 5000, 'limit constants');
+  check(L.MAX_LINE_BYTES === 16 * 1024 && L.MAX_READ_BYTES === 50 * 1024 * 1024 && L.MAX_LINES === 200000, 'limit constants');
   check(L.DEDUP_WINDOW_MS === 60000 && L.PENDING_SLACK_MS === 5000, 'window constants');
 });
 
@@ -351,7 +351,7 @@ test('update 折叠：非法 update 行被跳过，不影响其他事件；孤�
   check(r.issues.orphanUpdates === 1, 'orphan counted');
 });
 
-test('readLedger 上限：超过 maxBytes 截断并丢半行；超过 maxLines 只读前 N 行；均标记 truncated', () => {
+test('readLedger 上限：超过 maxBytes 截断并丢半行；超过 maxLines 只读最后 N 行；均标记 truncated', () => {
   // 字节截断：构造两条长事件，maxBytes 正好落在第二条中间
   const p = freshProject('truncbytes');
   const e1 = L.buildSaveEvent({ at: AT, host: 'ae', saveMode: 'minor', namingMode: 'simple', source: null, produced: fileProd({ relPath: 'out/第一条_带中文.mp4' }), id: 'e1' });
@@ -360,7 +360,7 @@ test('readLedger 上限：超过 maxBytes 截断并丢半行；超过 maxLines �
   const fullSize = fs.statSync(path.join(p, L.LEDGER_FILE)).size;
   const r1 = L.readLedger(p, { maxBytes: fullSize - 5 });
   check(r1.truncated === true, 'truncated flag');
-  check(r1.items.length === 1 && r1.items[0].id === 'e1', '半行被丢弃');
+  check(r1.items.length === 1 && r1.items[0].id === 'e2', '半行被丢弃');
   check(r1.issues.badJson === 0, '半行不算坏 JSON（直接丢弃）');
 
   // 行数截断
@@ -372,8 +372,42 @@ test('readLedger 上限：超过 maxBytes 截断并丢半行；超过 maxLines �
   writeLedger(p2, bulk);
   const r2 = L.readLedger(p2, { maxLines: 3 });
   check(r2.truncated === true && r2.lineCount === 3 && r2.items.length === 3, 'maxLines honored');
-  check(r2.items.map((x) => x.id).join(',') === 'l0,l1,l2', 'first N lines only');
-  check(L.MAX_READ_BYTES === 5 * 1024 * 1024 && L.MAX_LINES === 5000, 'default caps');
+  check(r2.items.map((x) => x.id).join(',') === 'l5,l6,l7', 'last N lines only');
+  check(L.MAX_READ_BYTES === 50 * 1024 * 1024 && L.MAX_LINES === 200000, 'default caps');
+});
+
+test('6000 行台账完整读取；截断后孤立 update 计数；增量读取与全量一致', () => {
+  const mk = (i) => L.buildOutputEvent(outFields({ id: 'b' + i, at: AT + i * 100000, produced: fileProd({ relPath: 'out/b' + i + '.mp4' }) }));
+  const up = (id, t, note) => L.buildUpdateEvent({ id, at: AT, host: 'desktop', targetId: t, patch: { note } });
+  const p = freshProject('big');
+  let bulk = '';
+  for (let i = 0; i < 5999; i++) bulk += L.serializeEvent(mk(i));
+  writeLedger(p, bulk + L.serializeEvent(up('last', 'b0', '最后一条')));
+  const r = L.readLedger(p);
+  check(!r.truncated && r.lineCount === 6000 && r.items[0].note === '最后一条', '6000 行完整读取');
+  const t = L.readLedger(p, { maxLines: 10 });
+  check(t.truncated && t.issues.orphanUpdates === 1 && t.items[t.items.length - 1].id === 'b5998', '孤立 update 计数');
+  const size = fs.statSync(path.join(p, L.LEDGER_FILE)).size;
+  const firstLen = Buffer.byteLength(L.serializeEvent(mk(0)));
+  check(L.readLedger(p, { maxBytes: size - firstLen }).lineCount === 5999, '起点在行首时保留整行');
+
+  const q = freshProject('inc');
+  const f = path.join(q, L.LEDGER_FILE);
+  writeLedger(q, L.serializeEvent(mk(1)));
+  let cur = L.readLedger(q);
+  const steps = [L.serializeEvent(mk(2)), L.serializeEvent(up('u1', 'b1', '中文')), 'bad\n\n', L.serializeEvent(mk(2)),
+    L.serializeEvent(Object.assign({}, mk(2), { id: 'dup' })), L.serializeEvent(up('u2', 'none', 'x'))];
+  for (const s of steps) {
+    const before = JSON.stringify(cur);
+    fs.appendFileSync(f, s);
+    const next = L.readLedger(q, { previous: cur });
+    check(JSON.stringify(cur) === before, '旧结果不被修改');
+    eq(next, L.readLedger(q), '增量与全量一致');
+    if (cur.events.length) check(next.events[0] === cur.events[0], '确实走了增量路径');
+    cur = next;
+  }
+  writeLedger(q, L.serializeEvent(mk(7)) + L.serializeEvent(mk(8)) + L.serializeEvent(mk(9)) + L.serializeEvent(mk(10)) + L.serializeEvent(mk(11)));
+  eq(L.readLedger(q, { previous: cur }), L.readLedger(q), '内容被替换时全量重读');
 });
 
 test('缓存键包含台账路径 / mtimeMs / size', () => {

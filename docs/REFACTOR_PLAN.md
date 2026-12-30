@@ -875,7 +875,7 @@ node scripts/run-naming-unit.js
 
 - 当前阶段：第三阶段（整理桌面端核心）
 - 当前分支：`refactor/p3-core`（从 `refactor/p2-poc` 拉出，主人已同意本阶段在本地按任务提交）
-- 下一步：完成 T3.5
+- 下一步：完成 T3.6
 - 阻塞：无
 
 ### 11.2 任务状态
@@ -903,7 +903,7 @@ node scripts/run-naming-unit.js
 | T3.2 拆分 main.js | 完成 | 2026-12-30 | `refactor/p3-core` | 拆出 app/core/ 下 10 个模块和 createCore 入口；特征测试 run-core-unit 15/15，data-safety-e2e 通过，rc23 967、quicknote 852、tray 230 全部通过 |
 | T3.3 统一状态与事件 | 完成 | 2026-12-30 | `refactor/p3-core` | run-store-unit 13/13，run-core-e2e 同步检查通过；200 项目库后台扫描 1.7 秒，事件循环延迟 P95 16ms；data-safety-e2e、tray 230 通过；rc23 首轮 3 项、quicknote 首轮 1 项失败已修复，修复后与 T3.4–T3.8 合并复跑，结果见 11.4 |
 | T3.4 统一项目识别 | 完成 | 2026-12-30 | `refactor/p3-core` | run-projects-unit 6/6，run-core-unit 15/15，run-core-e2e dup 通过 |
-| T3.5 台账上限 | 未开始 | | | |
+| T3.5 台账上限 | 完成 | 2026-12-30 | `refactor/p3-core` | run-ledger-unit 21/21 |
 | T3.6 改名保持关联 | 未开始 | | | |
 | T3.7 新鲜度与草稿 | 未开始 | | | |
 | T3.8 核心命名服务 | 未开始 | | | |
@@ -950,6 +950,7 @@ node scripts/run-naming-unit.js
 | 2026-12-30 | T3.3 | regression-quicknote 中“全部项目扫描”一项：总耗时 <200ms 时不再要求采样次数 >5 | 扫描移入工作线程后约 34ms 完成，凑不够采样；卡顿上限不变 | 否（实现细节） |
 | 2026-12-30 | T3.4 | run-core-unit 比对基线时略去新增的 key、code、projectCode、hiddenCopies，并断言无重复时 id 等于 code | 基线录制于新增字段之前 | 否（实现细节） |
 | 2026-12-30 | T3.4 | 切换显示的副本时，若原副本是当前项目，则当前项目随之切到新显示的一份 | 避免当前项目指向被隐藏的目录 | 否（实现细节） |
+| 2026-12-30 | T3.5 | run-ledger-unit 中锁定旧上限和“只读前 N 行”的断言改为新上限和“只读最后 N 行” | 计划要求 | 否（实现细节） |
 
 ### 11.4 交接日志模板
 

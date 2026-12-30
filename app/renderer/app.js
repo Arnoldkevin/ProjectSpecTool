@@ -2832,7 +2832,9 @@ function detailView(){
     '<button role="tab" data-dv="eng" data-focus-key="detail-view-eng" aria-selected="' + (S.detailView === 'eng') + '">工程 <span class="n">' + (stats.eng || 0) + '</span></button>' +
     '<button role="tab" data-dv="out" data-focus-key="detail-view-out" aria-selected="' + (S.detailView === 'out') + '">产出 <span class="n">' + (stats.outputs || 0) + '</span></button>' +
     '<button role="tab" data-dv="struct" data-focus-key="detail-view-struct" aria-selected="' + (S.detailView === 'struct') + '">结构 <span class="n">' + dirsPresent + '/' + dirsTotal + '</span></button>' +
-  '</div></div>';
+  '</div>' +
+    (p.ledger && p.ledger.truncated ? '<span class="ledger-warn" role="status">' + ic('alert', 13) + esc(p.ledger.warning || '台账文件过大，只显示最近的记录') + '</span>' : '') +
+  '</div>';
 
   reconcileDetailSel();
   var body = '';

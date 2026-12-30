@@ -34,8 +34,8 @@ const SOURCE_KINDS = ['AE', 'C4D', 'BL', 'PR'];
 const SOURCE_KIND_ALIASES = { BLENDER: 'BL' };
 
 const MAX_LINE_BYTES = 16 * 1024;
-const MAX_READ_BYTES = 5 * 1024 * 1024;
-const MAX_LINES = 5000;
+const MAX_READ_BYTES = 50 * 1024 * 1024;
+const MAX_LINES = 200000;
 const DEDUP_WINDOW_MS = 60 * 1000;
 const PENDING_SLACK_MS = 5000;
 const NOTE_MAX = 500;
@@ -662,10 +662,54 @@ function parseLedgerLine(line) {
   return { ok: true, event: ev };
 }
 
-/* 读取项目台账：最多前 5MB / 前 5000 行；单行 >16KB 忽略；
- * 跳过空行 / 非法 JSON / 缺字段 / 未知版本并计数；按 id 去重；
+/* 读取项目台账：默认完整读取，安全上限 50MB / 200000 行，超出时保留最新部分；
+ * 单行 >16KB 忽略；跳过空行 / 非法 JSON / 缺字段 / 未知版本并计数；按 id 去重；
  * save/output 同 type+host+produced 且 at 相差 ≤60s 只保留最早一条；
  * 最后按文件顺序折叠 update（最后写入者胜）。 */
+const ledgerCursors = new WeakMap(); // 结果 -> 增量读取所需的中间状态
+const CURSOR_TAIL = 256;
+
+function readRange(fd, start, len) {
+  const buf = Buffer.allocUnsafe(len);
+  let off = 0;
+  while (off < len) {
+    const n = fs.readSync(fd, buf, off, len - off, start + off);
+    if (!n) break;
+    off += n;
+  }
+  return off < len ? buf.subarray(0, off) : buf;
+}
+function splitLines(text) {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  // 文件正常的结尾换行不算空行
+  if (lines.length && lines[lines.length - 1] === '') lines.pop();
+  return lines;
+}
+function consumeLines(c, lines, dedupWindow) {
+  const is = c.issues;
+  c.lineCount += lines.length;
+  for (const rawLine of lines) {
+    let line = rawLine;
+    if (line.endsWith('\r')) line = line.slice(0, -1);
+    if (!line.trim()) { is.emptyLines++; continue; }
+    if (Buffer.byteLength(line, 'utf8') > MAX_LINE_BYTES) { is.tooLong++; is.skipped++; continue; }
+    let obj;
+    try { obj = JSON.parse(line); }
+    catch (e) { is.badJson++; is.skipped++; continue; }
+    const ev = normalizeEvent(obj);
+    if (!ev) { is.invalid++; is.skipped++; continue; }
+    if (c.seen.has(ev.id)) { is.duplicates++; is.skipped++; continue; }
+    c.seen.add(ev.id);
+    const key = semanticKeyFor(ev);
+    if (key) {
+      const g = c.sem.get(key);
+      if (g && Math.abs(ev.at - g.at) <= dedupWindow) { is.semanticDuplicates++; is.skipped++; continue; }
+      c.sem.set(key, { at: ev.at });
+    }
+    c.kept.push(ev);
+  }
+}
+
 function readLedger(projectRoot, opts) {
   const o = opts || {};
   const maxBytes = o.maxBytes != null ? Math.max(0, Number(o.maxBytes) || 0) : MAX_READ_BYTES;
@@ -702,75 +746,60 @@ function readLedger(projectRoot, opts) {
   res.fileSize = st.size;
   if (st.size <= 0 || maxBytes <= 0) return res;
   const toRead = Math.min(st.size, maxBytes);
-  let buf = Buffer.allocUnsafe(toRead);
-  let off = 0;
+  const limits = maxBytes + ':' + maxLines + ':' + dedupWindow;
+  let c = null;
+  let buf = null;
   let fd = null;
   try {
     fd = fs.openSync(p, 'r');
-    while (off < toRead) {
-      const n = fs.readSync(fd, buf, off, toRead - off, off);
-      if (!n) break;
-      off += n;
+    const prev = o.previous && ledgerCursors.get(o.previous);
+    if (prev && prev.path === p && prev.limits === limits && st.size > prev.size && st.size <= maxBytes &&
+        readRange(fd, prev.size - prev.tail.length, prev.tail.length).equals(prev.tail)) {
+      const add = readRange(fd, prev.size, st.size - prev.size);
+      const lines = splitLines(add.toString('utf8'));
+      if (add.length === st.size - prev.size && prev.lineCount + lines.length <= maxLines) {
+        ledgerCursors.delete(o.previous); // 中间状态只能续用一次
+        c = prev;
+        consumeLines(c, lines, dedupWindow);
+        buf = add;
+      }
+    }
+    if (!c) {
+      const start = st.size - toRead;
+      // 多读前一个字节，判断起点是否恰好在行首
+      buf = readRange(fd, start > 0 ? start - 1 : 0, start > 0 ? toRead + 1 : toRead);
+      if (start > 0) {
+        res.truncated = true;
+        const nl = buf.indexOf(0x0a);
+        buf = nl < 0 ? buf.subarray(buf.length) : buf.subarray(nl + 1); // 丢弃第一段残行
+      }
+      let text = buf.toString('utf8');
+      if (start === 0 && text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+      let lines = splitLines(text);
+      if (lines.length > maxLines) {
+        lines = lines.slice(lines.length - maxLines);
+        res.truncated = true;
+      }
+      c = { path: p, limits, seen: new Set(), sem: new Map(), kept: [], lineCount: 0, issues: Object.assign({}, res.issues) };
+      consumeLines(c, lines, dedupWindow);
+    }
+    if (!res.truncated && buf.length && buf[buf.length - 1] === 0x0a) {
+      const n = Math.min(CURSOR_TAIL, st.size);
+      c.size = st.size;
+      c.tail = Buffer.from(buf.length >= n ? buf.subarray(buf.length - n) : readRange(fd, st.size - n, n));
+      ledgerCursors.set(res, c);
     }
   } catch (e) {
+    res.truncated = false;
     return res;
   } finally {
     try { if (fd != null) fs.closeSync(fd); } catch (e2) {}
   }
-  if (off < buf.length) buf = buf.slice(0, off);
-  res.bytesRead = buf.length;
-  if (st.size > toRead) res.truncated = true;
-  let text = buf.toString('utf8');
-  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
-  text = text.replace(/\r\n/g, '\n');
-  let lines = text.split('\n');
-  if (res.truncated && text.length && text.charAt(text.length - 1) !== '\n') {
-    // 截断读取的末尾可能是半行：丢弃最后一段
-    lines.pop();
-  }
-  // 文件正常的结尾换行不算空行
-  if (lines.length && lines[lines.length - 1] === '') lines.pop();
-  if (maxLines >= 0 && lines.length > maxLines) {
-    lines = lines.slice(0, maxLines);
-    res.truncated = true;
-  }
-  res.lineCount = lines.length;
-
-  const seen = new Set();
-  const valid = [];
-  for (const rawLine of lines) {
-    let line = rawLine;
-    if (line.endsWith('\r')) line = line.slice(0, -1);
-    if (!line.trim()) { res.issues.emptyLines++; continue; }
-    if (Buffer.byteLength(line, 'utf8') > MAX_LINE_BYTES) {
-      res.issues.tooLong++; res.issues.skipped++; continue;
-    }
-    let obj;
-    try { obj = JSON.parse(line); }
-    catch (e) { res.issues.badJson++; res.issues.skipped++; continue; }
-    const ev = normalizeEvent(obj);
-    if (!ev) { res.issues.invalid++; res.issues.skipped++; continue; }
-    if (seen.has(ev.id)) { res.issues.duplicates++; res.issues.skipped++; continue; }
-    seen.add(ev.id);
-    valid.push(ev);
-  }
-
-  const kept = [];
-  const sem = new Map();
-  for (const ev of valid) {
-    const key = semanticKeyFor(ev);
-    if (!key) { kept.push(ev); continue; }
-    const g = sem.get(key);
-    if (g && Math.abs(ev.at - g.at) <= dedupWindow) {
-      res.issues.semanticDuplicates++;
-      res.issues.skipped++;
-      continue;
-    }
-    sem.set(key, { at: ev.at });
-    kept.push(ev);
-  }
-  res.events = kept;
-  const folded = foldEvents(kept);
+  res.bytesRead = toRead;
+  res.lineCount = c.lineCount;
+  res.issues = Object.assign({}, c.issues);
+  res.events = c.kept.slice();
+  const folded = foldEvents(res.events);
   res.items = folded.items;
   res.issues.orphanUpdates = folded.orphanUpdates;
   return res;

@@ -30,17 +30,18 @@ function createLedger(ctx) {
     } catch (e) { return false; }
   }
 
+  const ledgerKey = (projectPath) => path.resolve(ledgerFilePath(projectPath)).toLowerCase();
+
+  /* 失效后保留上一次结果作为增量读取的起点。 */
   function invalidateLedgerCache(projectPath) {
     try {
-      const prefix = path.resolve(ledgerFilePath(projectPath)).toLowerCase() + '|';
-      for (const k of Array.from(ledgerFoldCache.keys())) {
-        if (k.indexOf(prefix) === 0) ledgerFoldCache.delete(k);
-      }
+      const hit = ledgerFoldCache.get(ledgerKey(projectPath));
+      if (hit) hit.sig = '';
     } catch (e) {}
     scheduleRecentOutputsInvalidate();
   }
 
-  /* 主进程缓存：按 (台账路径, mtimeMs, size) 缓存折叠结果。 */
+  /* 主进程缓存：按 (台账路径, mtimeMs, size) 缓存折叠结果；文件只追加时增量读取。 */
   function readLedgerFoldCached(projectPath) {
     let p = '';
     let st = null;
@@ -49,19 +50,14 @@ function createLedger(ctx) {
       st = fs.statSync(p);
     } catch (e) { st = null; }
     if (!st || !st.isFile()) return ledgerCore.readLedger(projectPath);
-    const key = ledgerCore.ledgerCacheKey(p, { mtimeMs: st.mtimeMs, size: st.size });
+    const key = path.resolve(p).toLowerCase();
+    const sig = ledgerCore.ledgerCacheKey(p, { mtimeMs: st.mtimeMs, size: st.size });
     const hit = ledgerFoldCache.get(key);
-    if (hit) return hit;
-    const res = ledgerCore.readLedger(projectPath);
-    const prefix = path.resolve(p).toLowerCase() + '|';
-    for (const k of Array.from(ledgerFoldCache.keys())) {
-      if (k.indexOf(prefix) === 0) ledgerFoldCache.delete(k);
-    }
-    ledgerFoldCache.set(key, res);
-    if (ledgerFoldCache.size > 64) {
-      const oldest = ledgerFoldCache.keys().next().value;
-      if (oldest !== undefined) ledgerFoldCache.delete(oldest);
-    }
+    if (hit && hit.sig === sig) return hit.res;
+    const res = ledgerCore.readLedger(projectPath, hit ? { previous: hit.res } : undefined);
+    ledgerFoldCache.delete(key);
+    ledgerFoldCache.set(key, { sig, res });
+    if (ledgerFoldCache.size > 64) ledgerFoldCache.delete(ledgerFoldCache.keys().next().value);
     return res;
   }
 

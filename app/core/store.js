@@ -966,7 +966,7 @@ function createStore(ctx) {
       exists: !!fold.exists,
       file: ledgerCore.LEDGER_FILE,
       truncated: !!fold.truncated,
-      warning: fold.truncated ? '台账文件过大，仅读取前 5MB / 前 5000 行' : '',
+      warning: fold.truncated ? '台账文件过大，只显示最近的记录（上限 50MB / 20 万行），更早的来源和状态可能缺失' : '',
       issues: fold.issues || null,
       events: (fold.events || []).length,
       items: (fold.items || []).length
