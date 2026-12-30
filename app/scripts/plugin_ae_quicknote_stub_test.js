@@ -85,7 +85,13 @@ class FolderStub {
     }
     return out;
   }
+  rename(newName) {
+    const dst = path.join(path.dirname(this._path), String(newName));
+    if (!this.exists || fs.existsSync(dst)) return false;
+    try { fs.renameSync(this._path, dst); this._path = dst; return true; } catch (e) { return false; }
+  }
   remove() { try { fs.rmdirSync(this._path); return true; } catch (e) { return false; } }
+  get modified() { try { return new Date(fs.statSync(this._path).mtimeMs); } catch (e) { return null; } }
 }
 
 class FileStub {
@@ -118,6 +124,12 @@ class FileStub {
   }
   close() { return true; }
   remove() { try { fs.unlinkSync(this._path); return true; } catch (e) { return false; } }
+  rename(newName) {
+    const dst = path.join(path.dirname(this._path), String(newName));
+    if (!this.exists || fs.existsSync(dst)) return false;
+    try { fs.renameSync(this._path, dst); this._path = dst; return true; } catch (e) { return false; }
+  }
+  copy(target) { try { fs.copyFileSync(this._path, path.resolve(String(target))); return true; } catch (e) { return false; } }
   execute() { return true; }
 }
 FolderStub.userData = new FolderStub(path.join(APPDATA, 'fake-adobe-userdata'));
@@ -293,6 +305,7 @@ function runAeVm(opts) {
   };
   const $ = {
     getenv(name) { return env[name] || ''; },
+    sleep() {},
     fileName: path.join(TMP, 'ae-stub', '项目规范助手.jsx'),
     global: extGlobal
   };

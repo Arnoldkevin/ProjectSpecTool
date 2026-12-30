@@ -30,7 +30,9 @@ function test(name, fn) {
   catch (e) { failed++; console.log('FAIL ' + name + '\n  ' + (e && e.stack || e)); }
 }
 
-const EXPOSE = ['parseJsonSafe', 'parseJsonStrict', 'serializeJson', 'serializeCompactJson'];
+const EXPOSE = ['parseJsonSafe', 'parseJsonStrict', 'serializeJson', 'serializeCompactJson',
+  'loadProjectNotes', 'upsertProjectNote', 'clearStarForRel', 'clearMainExcept', 'loadGlobalConfig',
+  'readJsonFileChecked', 'writeTextFileAtomic', 'patchGlobalConfig', 'listManagedProjects', 'storeShortKey'];
 
 function boot(opts) {
   opts = opts || {};
@@ -112,6 +114,119 @@ test('json: 序列化往返无损', () => {
   const inner = J.fn.parseJsonSafe(JSON.stringify(v));
   assert.deepStrictEqual(JSON.parse(J.fn.serializeJson(inner, 0)), v);
   assert.deepStrictEqual(JSON.parse(J.fn.serializeCompactJson(inner)), v);
+});
+
+/* ---------------- T1.4 安全读写 ---------------- */
+const rd = (f) => fs.readFileSync(f, 'utf8');
+const writeNotes = (c, items) => fs.writeFileSync(c.notesPath, JSON.stringify({ version: 1, items }, null, 2));
+const leftovers = (dir) => fs.readdirSync(dir).filter((n) => /\.lock$|\.bak-swap$|\.tmp-/.test(n));
+
+test('store: 读取状态划分', () => {
+  const c = boot();
+  assert.strictEqual(c.fn.readJsonFileChecked(c.notesPath).status, 'missing');
+  fs.writeFileSync(c.notesPath, '');
+  assert.strictEqual(c.fn.readJsonFileChecked(c.notesPath).status, 'corrupt');
+  fs.writeFileSync(c.notesPath, '{"a"');
+  assert.strictEqual(c.fn.readJsonFileChecked(c.notesPath).status, 'corrupt');
+  writeNotes(c, []);
+  assert.strictEqual(c.fn.readJsonFileChecked(c.notesPath).status, 'ok');
+});
+
+test('store: 坏备注文件拒绝写入并提示', () => {
+  for (const bad of ['{"items":[', '', '{"items":{}}', '[]']) {
+    const c = boot({ setup: (env) => fs.writeFileSync(path.join(env.proj, '.project_notes.json'), bad) });
+    assert.ok(c.ui.txtStatus.text.includes('备注文件损坏，已停止写入'), c.ui.txtStatus.text);
+    assert.strictEqual(c.fn.loadProjectNotes(c.env.proj).items.length, 0);
+    assert.throws(() => c.fn.upsertProjectNote(c.env.proj, c.rel, 'AE', 'key', 'x'), /备注文件/);
+    assert.throws(() => c.fn.clearStarForRel(c.env.proj, c.rel), /备注文件/);
+    assert.throws(() => c.fn.clearMainExcept(c.env.proj, c.rel), /备注文件/);
+    assert.strictEqual(rd(c.notesPath), bad);
+    assert.ok(!fs.existsSync(path.join(c.env.proj, '工程备忘.txt')));
+    assert.deepStrictEqual(leftovers(c.env.proj), []);
+  }
+});
+
+test('store: 保留未知字段并备份', () => {
+  const c = boot();
+  writeNotes(c, [{ relPath: c.rel, kind: 'AE', star: '', note: 'a', noteUpdatedAt: 'x', custom: 7 }]);
+  c.fn.upsertProjectNote(c.env.proj, c.rel, 'AE', 'key', '');
+  const it = JSON.parse(rd(c.notesPath)).items[0];
+  assert.strictEqual(it.custom, 7);
+  assert.strictEqual(it.noteUpdatedAt, undefined);
+  const root = path.join(path.dirname(c.cfgPath), 'backups', 'notes');
+  const dirs = fs.readdirSync(root);
+  assert.deepStrictEqual(dirs, [path.basename(c.env.proj) + '-' + require('../core/json-store').shortKey(c.env.proj)]);
+  for (let i = 0; i < 12; i++) c.fn.upsertProjectNote(c.env.proj, c.rel, 'AE', 'key', 'n' + i);
+  const names = fs.readdirSync(path.join(root, dirs[0])).filter((n) => n !== 'origin.json');
+  assert.strictEqual(names.length, 10);
+  assert.deepStrictEqual(leftovers(c.env.proj), []);
+});
+
+test('store: 写入中途失败保留原文件，中断后可恢复', () => {
+  const c = boot();
+  writeNotes(c, [{ relPath: c.rel, note: 'old' }]);
+  const before = rd(c.notesPath);
+  c.renameHook = (src) => !/\.tmp-/.test(src);
+  assert.throws(() => c.fn.upsertProjectNote(c.env.proj, c.rel, 'AE', '', 'new'), /写入/);
+  c.renameHook = null;
+  assert.strictEqual(rd(c.notesPath), before);
+  assert.deepStrictEqual(leftovers(c.env.proj), []);
+  fs.renameSync(c.notesPath, c.notesPath + '.bak-swap');
+  assert.strictEqual(c.fn.loadProjectNotes(c.env.proj).items[0].note, 'old');
+  assert.strictEqual(rd(c.notesPath), before);
+});
+
+test('store: 锁被占用时拒绝，残留锁可清除', () => {
+  const c = boot();
+  writeNotes(c, []);
+  const lock = c.notesPath + '.lock';
+  fs.mkdirSync(lock);
+  fs.writeFileSync(path.join(lock, 'owner.json'), '{"owner":"desktop","pid":1,"at":1}');
+  assert.throws(() => c.fn.upsertProjectNote(c.env.proj, c.rel, 'AE', '', 'x'), /其他程序写入/);
+  assert.ok(fs.existsSync(lock));
+  const old = new Date(Date.now() - 60000);
+  fs.utimesSync(lock, old, old);
+  let seen = null;
+  c.renameHook = () => { seen = JSON.parse(rd(path.join(lock, 'owner.json'))); };
+  c.fn.upsertProjectNote(c.env.proj, c.rel, 'AE', '', 'x');
+  assert.strictEqual(seen.owner, 'ae');
+  assert.ok(!fs.existsSync(lock));
+});
+
+test('store: 配置只改指定键，坏配置拒绝写入', () => {
+  const c = boot();
+  H.updateConfig(c.env, { fromDesktop: 1, namingModeOutput: undefined });
+  c.ui.btnSetGlobal.onClick();
+  const cfg = H.readConfig(c.env);
+  assert.strictEqual(cfg.fromDesktop, 1);
+  assert.ok(!('namingModeOutput' in cfg));
+  c.ui.etAuthor.text = '李四';
+  H.findButton(c.ui.etAuthor.parent, '保存').onClick();
+  assert.strictEqual(H.readConfig(c.env).defaultAuthor, '李四');
+  fs.writeFileSync(c.cfgPath, '{broken');
+  assert.strictEqual(c.fn.loadGlobalConfig().projectsRoot, c.env.projectsRoot);
+  c.ui.btnSetGlobal.onClick();
+  assert.strictEqual(rd(c.cfgPath), '{broken');
+  assert.ok(c.alerts.some((a) => a.includes('配置文件')), c.alerts.join('|'));
+});
+
+test('store: 没有根目录时列表为空并提示', () => {
+  const c = boot({ setup: (env) => H.updateConfig(env, { projectsRoot: '' }) });
+  assert.strictEqual(c.fn.loadGlobalConfig().projectsRoot, '');
+  assert.strictEqual(c.fn.listManagedProjects(c.fn.loadGlobalConfig()).length, 0);
+  c.app.project.file = null;
+  c.ui.btnRefresh.onClick();
+  assert.ok(c.ui.txtStatus.text.includes('请先在桌面端设置项目根目录'), c.ui.txtStatus.text);
+});
+
+test('store: 保存工程后备注写入失败会提示并保留输入', () => {
+  const c = boot();
+  c.ui.etCurNote.text = '我的输入';
+  fs.writeFileSync(c.notesPath, '{bad');
+  c.ui.btnSaveMajor.onClick();
+  assert.strictEqual(c.saveCalls.length, 1);
+  assert.ok(c.ui.txtStatus.text.includes('工程已保存，但备注未写入'), c.ui.txtStatus.text);
+  assert.strictEqual(c.ui.etCurNote.text, '我的输入');
 });
 
 /* @@MORE@@ */

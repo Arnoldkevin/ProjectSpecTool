@@ -133,6 +133,19 @@ class FakeFile {
     }
     close() { this._open = false; this._buf = null; this._pos = 0; return true; }
     remove() { try { fs.unlinkSync(this._p); return true; } catch (e) { return false; } }
+    // 贴近 ExtendScript：rename 只接受新文件名，目标已存在时失败
+    rename(newName) {
+        const ctx = getCtx();
+        if (ctx && ctx.renameHook && ctx.renameHook(this._p, String(newName)) === false) return false;
+        const dst = path.join(path.dirname(this._p), String(newName));
+        if (!this.exists || fs.existsSync(dst)) return false;
+        try { fs.renameSync(this._p, dst); this._p = dst; return true; } catch (e) { return false; }
+    }
+    copy(target) {
+        const ctx = getCtx();
+        if (ctx && ctx.copyFail) return false;
+        try { fs.copyFileSync(this._p, resolveNative(target)); return true; } catch (e) { return false; }
+    }
     execute() {
         const ctx = getCtx();
         if (ctx) ctx.executed.push(this.fsName);
@@ -158,6 +171,13 @@ class FakeFolder {
         if (ctx && ctx.folderCreateFail && String(this.fsName).indexOf(ctx.folderCreateFail) !== -1) return false;
         try { fs.mkdirSync(this._p, { recursive: true }); return true; } catch (e) { return false; }
     }
+    get modified() { try { return new RealDate(fs.statSync(this._p).mtimeMs); } catch (e) { return null; } }
+    rename(newName) {
+    const dst = path.join(path.dirname(this._p), String(newName));
+    if (!this.exists || fs.existsSync(dst)) return false;
+    try { fs.renameSync(this._p, dst); this._p = dst; return true; } catch (e) { return false; }
+  }
+  remove() { try { fs.rmdirSync(this._p); return true; } catch (e) { return false; } }
     getFiles(pattern) {
         const ctx = getCtx();
         if (ctx) {
@@ -687,6 +707,7 @@ function createAeContext(env, initialFile, compName, opts) {
         system: { callSystem: function (cmd) { ctx.systemCalls.push(String(cmd)); return ''; } },
         $: {
             getenv: function (name) { return env.envVars[name] || ''; },
+            sleep: function (ms) { if (ctx.onSleep) ctx.onSleep(ms); },
             fileName: AE_JSX,
             os: 'Windows 10',
             version: '25.0',
