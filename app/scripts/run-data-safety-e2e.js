@@ -23,14 +23,21 @@ if (!process.versions.electron) {
   Object.assign(env, { PST_USER_DATA: ud, PST_TEST_ROOT: root, PST_DEMO_DEST: path.join(base, 'demo'), PST_PLUGIN_TARGET_OVERRIDE: path.join(base, 'plugins') });
   let code = 0;
   for (const phase of PHASES()) {
-    const r = spawnSync(require('electron'), [__filename], { cwd: appDir, env: Object.assign({}, env, { PST_SAFETY_PHASE: phase }), stdio: 'inherit', timeout: 90000 });
-    if (r.status !== 0) { code = 1; console.log('phase failed: ' + phase); break; }
+    const extra = {};
+    if (phase === 'migrate') {
+      const inst = path.join(base, 'inst');
+      fs.mkdirSync(path.join(inst, 'DemoProjects', 'P002_20261201_a_b'), { recursive: true });
+      fs.writeFileSync(path.join(ud, 'config.json'), JSON.stringify({ projectsRoot: path.join(inst, 'DemoProjects'), onboardingCompleted: true, ui: { showBall: false }, globalShortcut: false }));
+      Object.assign(extra, { PST_INSTALL_DIR_OVERRIDE: inst, PST_DEMO_MIGRATE_TEST: '1', PST_TEST_ROOT: ud });
+    }
+    const r = spawnSync(require('electron'), [__filename], { cwd: appDir, env: Object.assign({}, env, extra, { PST_SAFETY_PHASE: phase }), stdio: 'inherit', timeout: 90000 });
+    if (r.status !== 0) { code = 1; console.log('phase failed: ' + phase + ' exit=' + r.status); break; }
   }
   fs.rmSync(base, { recursive: true, force: true, maxRetries: 5 });
   console.log('RESULT ' + (code ? 'FAIL' : 'PASS'));
   process.exit(code);
 }
-function PHASES() { return ['main', 'restart']; }
+function PHASES() { return ['main', 'restart', 'migrate']; }
 
 /* ---------------- Electron 侧 ---------------- */
 const { app, BrowserWindow, shell } = require('electron');
@@ -114,7 +121,10 @@ async function phaseRestart() {
   check(readJ(notesFile).items.length === 0, '忽略不改动文件');
 }
 
-const phases = { main: async () => { await phaseMain(); await phaseGuard(); fs.writeFileSync(notesFile, manyNotes(0)); }, restart: phaseRestart };
+const phases = { main: async () => { await phaseMain(); await phaseGuard(); fs.writeFileSync(notesFile, manyNotes(0)); }, restart: phaseRestart, migrate: async () => {
+  const st = (await js('window.api.getState()')).state;
+  check(readJ(cfgFile).projectsRoot === path.join(ud, 'demo-projects') && st.projects.length === 1, '启动时迁移旧示例目录', st.root);
+} };
 require(path.join(appDir, 'main.js'));
 app.whenReady().then(async () => {
   try {
@@ -122,5 +132,7 @@ app.whenReady().then(async () => {
     await waitFor(() => js('!!(window.__pst && window.__pst.hasState())'), 15000);
     await phases[process.env.PST_SAFETY_PHASE]();
   } catch (e) { check(false, '异常 ' + (e && e.stack || e)); }
+  // 窗口刚创建就强制退出可能触发 Electron 崩溃
+  await sleep(1500);
   app.exit(failed ? 1 : 0);
 });

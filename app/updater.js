@@ -396,7 +396,12 @@ function configure() {
     installTimer = setTimeout(() => {
       installTimer = null;
       // 先标记真正退出，再静默安装并自动重启；NSIS 更新模式只替换程序文件。
-      try { if (beforeInstallHook) beforeInstallHook(); } catch (e) {}
+      let gate = null;
+      try { if (beforeInstallHook) gate = beforeInstallHook(); } catch (e) {}
+      if (gate && gate.ok === false) {
+        setStatus('error', { error: gate.error || '已取消安装更新' });
+        return;
+      }
       try { autoUpdater.quitAndInstall(true, true); } catch (e) { console.error('[update] 安装失败：', e); }
     }, 1500);
   });

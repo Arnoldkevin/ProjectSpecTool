@@ -871,7 +871,7 @@ node scripts/run-naming-unit.js
 
 - 当前阶段：第一阶段
 - 当前分支：`refactor/p1-data-safety`（主人已同意本阶段在本地按任务提交）
-- 下一步：T1.6
+- 下一步：T1.7
 - 阻塞：无
 
 ### 11.2 任务状态
@@ -886,7 +886,7 @@ node scripts/run-naming-unit.js
 | T1.3 桌面端安全存储 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | app/core/json-store.js、main.js、preload.js、renderer；run-json-store-unit 15/15，run-data-safety-e2e 15/15，rc23 967/967 |
 | T1.4 AE 端安全读写 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | ae/项目规范助手.jsx 与两套模拟宿主；run-ae-safety-unit 14/14，ae-stub 63/63，ae-quicknote 84/84；AE 2025 真机验证中文路径保存备注、原子替换、锁和恢复 |
 | T1.5 外部异常修改保护 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | app/core/notes-guard.js、main.js、preload.js、app.js；run-json-store-unit 19/19，run-data-safety-e2e 23/23 |
-| T1.6 示例目录迁移 | 未开始 | | | |
+| T1.6 示例目录迁移 | 完成 | 2026-12-30 | `refactor/p1-data-safety` | app/core/demo-storage.js、sample-projects.js、updater.js、main.js、installer/installer.nsh；run-demo-unit 8/8，run-data-safety-e2e 24/24；NSIS 迁移逻辑在隔离脚本中验证了同盘和跨盘，并确认可随 electron-builder 编译；未做真实覆盖安装验证，发版前请先手动备份 |
 | T1.7 渲染队列防撞名 | 未开始 | | | |
 | T1.8 覆盖处理 | 未开始 | | | 等待 Q1 |
 | T1.9 保留冲突基线 | 未开始 | | | |
@@ -926,6 +926,8 @@ node scripts/run-naming-unit.js
 | 2026-12-30 | 第一阶段 | 开工，允许在本地开发分支按任务提交 | 主人选择 | 是 |
 | 2026-12-30 | Q1 | 工程文件覆盖前二次确认并自动备份；渲染输出覆盖前二次确认 | 主人选择 | 是 |
 | 2026-12-30 | T1.3 | `saveConfigObject` 记录读取时的快照，保存时在锁内只合并改动过的键，以此替代逐个改写调用点 | 效果等同 `updateConfig`，改动面更小 | 否（实现细节） |
+| 2026-12-30 | T1.5 | 除已监听项目外，每次 `buildState` 都按文件指纹检查全部项目；恢复时保留骤减后新增的条目 | 覆盖更全，避免恢复时丢掉新备注 | 否（实现细节） |
+| 2026-12-30 | T1.6 | 下一次发布说明必须写明：“升级前请手动备份安装目录下的 DemoProjects” | 从 RC46 及更早版本升级的保护 | 待发版时执行 |
 
 ### 11.4 交接日志模板
 

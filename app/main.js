@@ -268,6 +268,21 @@ function saveConfigObject(cfg) {
   configSnapshots.set(cfg, JSON.stringify(cfg));
 }
 
+let demoMigrationError = '';
+function runDemoMigration() {
+  // 开发期和测试不碰真实安装目录
+  if (isTestMode() ? !process.env.PST_DEMO_MIGRATE_TEST : !app.isPackaged) return { ok: true };
+  const res = sampleProjects.migrateLegacyDemo(() => {
+    const cfg = readConfigObject();
+    if (configProblem) throw new Error('配置文件无法读取');
+    return cfg;
+  }, updateConfig);
+  demoMigrationError = res.ok ? '' : res.error;
+  if (!res.ok) logger.error('demo', '迁移旧示例目录失败', { detail: res.error });
+  else if (res.migrated) logger.info('demo', '已迁移旧示例目录', { detail: res.target });
+  return res;
+}
+
 function configErrorInfo() {
   if (!configProblem) return null;
   const latest = jsonStore.listBackups(userConfigPath(), 'config')[0] || null;
@@ -2422,6 +2437,7 @@ function buildState() {
     configSource: config.source,
     configSeededFrom: config.seededFrom || '',
     configError: configErrorInfo(),
+    demoMigrationError,
     notesGuard: config.projectsRoot ? notesGuard.list().filter(a => isInsideOrEqual(config.projectsRoot, a.projectPath)) : [],
     configPath: config.configPath,
     onboardingCompleted: !!config.onboardingCompleted,
@@ -6593,6 +6609,7 @@ function registerIpc() {
       if (configProblem) return { ok: false, error: configErrorInfo().message };
       const res = sampleProjects.loadSampleProjects({ overwrite: !!(payload && payload.overwrite) });
       if (!res.ok) return res;
+      try { notesGuard.forgetUnder(res.targetDir); } catch (e) { logger.warn('guard', '清理示例快照失败', e); }
       const cfg = readConfigObject();
       cfg.projectsRoot = res.targetDir;
       cfg.noActiveProject = false;
@@ -7339,9 +7356,19 @@ if (hasSingleInstanceLock) {
         return {};
       }
     });
+    runDemoMigration();
     updater.init();
     if (typeof updater.setBeforeInstall === 'function') {
-      updater.setBeforeInstall(() => { trayController.handleBeforeQuit(); });
+      updater.setBeforeInstall(() => {
+        const mig = runDemoMigration();
+        if (!mig.ok) {
+          const error = mig.error + '。为保护数据已取消安装更新，请手动备份安装目录下的 DemoProjects 后重试。';
+          try { dialog.showErrorBox('已取消安装更新', error); } catch (e) { logger.warn('update', '显示提示失败', e); }
+          return { ok: false, error };
+        }
+        trayController.handleBeforeQuit();
+        return { ok: true };
+      });
     }
     if (process.env.PST_PLUGIN_E2E === '1') {
       try {

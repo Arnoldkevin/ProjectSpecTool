@@ -134,7 +134,19 @@ function createNotesGuard(options) {
     return { ok: true };
   }
 
-  return { observe, accept, list, restore, dismiss };
+  /* 示例目录被整体替换后丢弃其中项目的快照。 */
+  function forgetUnder(root) {
+    const prefix = path.resolve(root).toLowerCase() + path.sep;
+    for (const key of Array.from(seen.keys())) {
+      if (!key.startsWith(prefix)) continue;
+      const c = ctx(key);
+      clear(c);
+      fs.rmSync(c.snap, { force: true });
+      seen.delete(key);
+    }
+  }
+
+  return { observe, accept, list, restore, dismiss, forgetUnder };
 }
 
 module.exports = { createNotesGuard, isSuspiciousDrop };

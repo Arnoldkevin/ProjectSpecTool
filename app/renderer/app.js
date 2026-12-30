@@ -3285,7 +3285,7 @@ function settingsRootHtml(){
   var demo = st().demo || {};
   var confirm = S.demoConfirm
     ? '<div style="padding:12px 14px 0"><div class="ob-confirm">' + ic('alert', 14) +
-        '<div><b>示例项目已存在</b><span>位置：<span class="mono">' + esc(demo.targetDir || '') + '</span>。覆盖会替换该目录下的示例内容。</span></div>' +
+        '<div><b>示例项目已存在</b><span>位置：<span class="mono">' + esc(demo.targetDir || '') + '</span>。覆盖会替换该目录下的示例内容，原内容会备份到同级目录。</span></div>' +
         '<span class="sp"></span>' +
         '<button class="btn sm" type="button" data-act="demo-overwrite">覆盖</button>' +
         '<button class="btn ghost sm" type="button" data-act="demo-cancel">取消</button></div></div>'
@@ -4270,7 +4270,7 @@ function obBody(){
       (S.obBusy ? '<div class="ob-ok">' + ic('refresh', 14) + '<span>正在复制示例项目…</span></div>' : '') +
       (S.obLoaded ? '<div class="ob-ok">' + ic('check', 14) + '<span>示例项目已加载，共扫描到 ' + ((st().stats || {}).totalProjects || 0) + ' 个项目。</span></div>' : '') +
       (S.obConfirm ? '<div class="ob-confirm">' + ic('alert', 15) +
-        '<div><b>示例项目已存在</b><span>位置：<span class="mono">' + esc(demo.targetDir || '') + '</span>。覆盖会替换该目录下的示例内容。</span></div>' +
+        '<div><b>示例项目已存在</b><span>位置：<span class="mono">' + esc(demo.targetDir || '') + '</span>。覆盖会替换该目录下的示例内容，原内容会备份到同级目录。</span></div>' +
         '<span class="sp"></span>' +
         '<button class="btn sm" type="button" data-act="ob-demo-overwrite">覆盖</button>' +
         '<button class="btn ghost sm" type="button" data-act="ob-demo-cancel">取消</button></div>' : '') +
@@ -4384,7 +4384,8 @@ function renderDataAlerts(){
   if (!box || !S.state) return;
   var ce = S.state.configError || null;
   var guards = S.state.notesGuard || [];
-  var sig = JSON.stringify([ce, guards]);
+  var demoErr = S.state.demoMigrationError || '';
+  var sig = JSON.stringify([ce, guards, demoErr]);
   if (sig === dataAlertsSig) return;
   dataAlertsSig = sig;
   var html = '';
@@ -4400,6 +4401,7 @@ function renderDataAlerts(){
       { act: 'dismiss-notes', id: g.projectPath, label: '忽略' }
     ]);
   });
+  if (demoErr) html += dataAlertRow('demo', demoErr + '。原文件仍在原处，请手动备份安装目录下的 DemoProjects。', []);
   box.innerHTML = html;
   box.hidden = !html;
 }

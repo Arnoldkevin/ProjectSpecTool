@@ -7,11 +7,8 @@
  *   - 开发期：仓库根目录 demo-projects/
  *   - 测试可用 PST_DEMO_SRC 覆盖
  *
- * 复制目标（按顺序回退，规则见 v3.0 RC4）：
- *   1) PST_DEMO_DEST（仅自动化测试使用，避免写入真实目录）
- *   2) 安装目录\DemoProjects（安装目录可写时）
- *   3) D:\ProjectSpecTool\DemoProjects（安装目录不可写、D 盘存在时）
- *   4) userData\demo-projects（最后兜底，用户目录始终可写）
+ * 复制目标：userData\demo-projects（安装和升级都不会删除这里）。
+ * PST_DEMO_DEST 仅供自动化测试覆盖。目标不得位于安装目录内。
  * 绝不写入 Program Files / Windows 等受保护目录。
  * 目标已存在时默认不覆盖，由界面询问后再以 overwrite:true 调用。
  */
@@ -19,6 +16,7 @@
 const fs = require('fs');
 const path = require('path');
 const { app } = require('electron');
+const demoStorage = require('./core/demo-storage');
 
 const PROJECT_RE = /^P(\d+)_(\d{8})_(.+)$/;
 
@@ -57,22 +55,6 @@ function installDir() {
   const override = String(process.env.PST_INSTALL_DIR_OVERRIDE || '').trim();
   if (override) return path.resolve(override);
   try { return path.dirname(app.getPath('exe')); } catch (e) { return ''; }
-}
-
-// 真实写入探测：Windows 上 access(W_OK) 对 Program Files 不一定可靠。
-function canWriteDir(dir) {
-  if (!dir) return false;
-  let probe = '';
-  try {
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    probe = path.join(dir, '.pst-write-probe-' + process.pid + '-' + Date.now());
-    fs.writeFileSync(probe, 'pst');
-    fs.unlinkSync(probe);
-    return true;
-  } catch (e) {
-    try { if (probe) fs.unlinkSync(probe); } catch (_) {}
-    return false;
-  }
 }
 
 /* 加载示例后按「今天 / 昨天 / 本周 / 更早」重新计算 mtime，
@@ -157,22 +139,12 @@ function freshenDemoTimes(targetDir) {
 }
 
 function demoDestInfo() {
+  const inst = installDir();
   const explicit = String(process.env.PST_DEMO_DEST || '').trim();
   if (explicit) {
-    const dir = path.resolve(explicit);
-    return { dir, source: 'override', sourceLabel: '测试重定向目录（PST_DEMO_DEST）', installDir: installDir() };
+    return { dir: path.resolve(explicit), source: 'override', sourceLabel: '测试重定向目录（PST_DEMO_DEST）', installDir: inst };
   }
-  const inst = installDir();
-  const installTarget = inst ? path.join(inst, 'DemoProjects') : '';
-  if (installTarget && canWriteDir(inst)) {
-    return { dir: installTarget, source: 'install', sourceLabel: '安装目录可写', installDir: inst };
-  }
-  let dDrive = false;
-  try { dDrive = fs.existsSync('D:\\'); } catch (e) { dDrive = false; }
-  if (dDrive) {
-    return { dir: 'D:\\ProjectSpecTool\\DemoProjects', source: 'd-drive', sourceLabel: '安装目录不可写，回退 D 盘', installDir: inst };
-  }
-  return { dir: path.join(app.getPath('userData'), 'demo-projects'), source: 'userdata', sourceLabel: '安装目录与 D 盘均不可用，回退用户目录', installDir: inst };
+  return { dir: path.join(app.getPath('userData'), 'demo-projects'), source: 'userdata', sourceLabel: '用户数据目录', installDir: inst };
 }
 
 function demoDestDir() {
@@ -181,17 +153,16 @@ function demoDestDir() {
 
 function allowedDemoDest(dir) {
   const target = path.resolve(dir);
-  const allowed = [];
-  const explicit = String(process.env.PST_DEMO_DEST || '').trim();
-  if (explicit) allowed.push(path.resolve(explicit));
+  if (target.toLowerCase() !== path.resolve(demoDestDir()).toLowerCase()) return false;
   const inst = installDir();
-  if (inst) allowed.push(path.join(inst, 'DemoProjects'));
-  allowed.push('D:\\ProjectSpecTool\\DemoProjects');
-  try { allowed.push(path.join(app.getPath('userData'), 'demo-projects')); } catch (e) {}
-  try { allowed.push(path.join(app.getPath('documents'), 'demo-projects')); } catch (e) {}
-  return allowed.some(a => isInsideOrEqual(a, target)) && !isForbiddenDir(target);
+  if (inst && (isInsideOrEqual(inst, target) || isInsideOrEqual(target, inst))) return false;
+  return !isForbiddenDir(target);
 }
 
+/* 把旧版留在安装目录里的示例迁到 userData，并改写配置中的路径。 */
+function migrateLegacyDemo(readConfig, updateConfig) {
+  return demoStorage.migrateLegacyDemo({ installDir: installDir(), userData: app.getPath('userData'), readConfig, updateConfig });
+}
 
 function listProjectDirs(dir) {
   if (!dir) return [];
@@ -252,8 +223,6 @@ function loadSampleProjects(opts) {
     return { ok: false, error: '未找到内置示例项目，安装包可能不完整' };
   }
 
-  // 写路径白名单：安装目录\DemoProjects / D:\ProjectSpecTool\DemoProjects /
-  // userData\demo-projects / PST_DEMO_DEST 测试目录。
   if (!allowedDemoDest(targetDir)) {
     return { ok: false, error: '拒绝写入非示例目录：' + targetDir };
   }
@@ -277,32 +246,27 @@ function loadSampleProjects(opts) {
     };
   }
 
+  let backupDir = '';
   try {
-    if (existing.length > 0) fs.rmSync(targetDir, { recursive: true, force: true });
-    fs.mkdirSync(path.dirname(targetDir), { recursive: true });
-    fs.cpSync(sourceDir, targetDir, { recursive: true, force: true });
-    freshenDemoTimes(targetDir);
+    backupDir = demoStorage.replaceDir(targetDir, () => {
+      fs.cpSync(sourceDir, targetDir, { recursive: true, force: true });
+      freshenDemoTimes(targetDir);
+      const n = listProjectDirs(targetDir).length;
+      if (n !== sourceProjects.length) throw new Error('示例项目复制不完整：期望 ' + sourceProjects.length + ' 个，实际 ' + n + ' 个');
+    });
   } catch (e) {
     return { ok: false, error: '复制示例项目失败：' + (e && e.message || e) };
   }
 
   const projects = listProjectDirs(targetDir);
-  if (projects.length !== sourceProjects.length) {
-    return {
-      ok: false,
-      error: '示例项目复制不完整：期望 ' + sourceProjects.length + ' 个，实际 ' + projects.length + ' 个',
-      targetDir,
-      projects
-    };
-  }
-
   return {
     ok: true,
     targetDir,
+    backupDir,
     projects,
     count: projects.length,
     size: dirSize(targetDir)
   };
 }
 
-module.exports = { demoSourceDir, demoDestDir, demoDestInfo, getDemoInfo, loadSampleProjects, listProjectDirs, freshenDemoTimes };
+module.exports = { allowedDemoDest, migrateLegacyDemo, demoSourceDir, demoDestDir, demoDestInfo, getDemoInfo, loadSampleProjects, listProjectDirs, freshenDemoTimes };

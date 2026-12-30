@@ -142,6 +142,7 @@
       "icon": "app.ico"
     },
     "nsis": {
+      "include": "installer/installer.nsh",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
