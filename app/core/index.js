@@ -8,6 +8,7 @@ const { createNotesGuard } = require('./notes-guard');
 const util = require('./util');
 const { createPaths } = require('./paths');
 const { createConfigStore } = require('./config-store');
+const { createRules } = require('./rules');
 
 const NOTES_STORE_OPTS = {
   category: 'notes',
@@ -58,6 +59,7 @@ function createCore(options) {
   Object.assign(ctx, util);
   Object.assign(ctx, createPaths(ctx));
   Object.assign(ctx, createConfigStore(ctx));
+  Object.assign(ctx, createRules(ctx));
   return ctx;
 }
 

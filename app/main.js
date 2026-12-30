@@ -131,8 +131,8 @@ const {
   CONFIG_STORE_OPTS, isTestMode, testWriteRoot, ensureConfigSeeded, readConfigObject, configError,
   updateConfig, saveConfigObject, configErrorInfo, loadConfig, normalWallGroupMode, normalWallMode,
   normalRecentView, normalZoomScale, normalFontSize, normalDensity, UI_NORMALIZERS, normalUiConfig,
-  normalOutputNotes, normalWallCollapsedMonths, normalSettingsSection, normalInspectorWidth,
-  getConfigProblem,
+  normalOutputNotes, normalWallCollapsedMonths, normalSettingsSection, normalInspectorWidth, loadRules,
+  topLevelDirs, getConfigProblem,
 } = core;
 /*__CORE_END__*/
 // 原子写入：同目录临时文件 + rename，避免写一半损坏原文件。
@@ -157,41 +157,6 @@ function runDemoMigration() {
   if (!res.ok) logger.error('demo', '迁移旧示例目录失败', { detail: res.error });
   else if (res.migrated) logger.info('demo', '已迁移旧示例目录', { detail: res.target });
   return res;
-}
-
-function loadRulesPath() {
-  return path.join(APP_DIR, 'rules.json');
-}
-
-function loadRules() {
-  const rulesPath = loadRulesPath();
-  const rules = readJsonSafe(rulesPath) || {};
-  const sr = rules.scanRoots || {};
-  return {
-    sourcePath: rulesPath,
-    schemeName: rules.schemeName || '',
-    version: rules.version || 1,
-    project: rules.project || {},
-    scanRoots: {
-      PR: { dir: (sr.PR && sr.PR.dir) || '02_PRO剪辑工程', exts: [(sr.PR && sr.PR.ext) || '.prproj'] },
-      AE: { dir: (sr.AE && sr.AE.dir) || '03_AE合成工程', exts: [(sr.AE && sr.AE.ext) || '.aep'] },
-      CG: {
-        dir: (sr.CG && sr.CG.dir) || '04_CG三维工程',
-        exts: normalizeExts(sr.CG && sr.CG.exts, (sr.CG && sr.CG.ext) || '.c4d', ['.c4d', '.blend'])
-      }
-    },
-    draftFolderName: sr.draftFolderName || '00_测试草稿',
-    folders: (rules.folders || []).map(s => String(s).trim()).filter(Boolean),
-    namingRules: Array.isArray(rules.namingRules) ? rules.namingRules : []
-  };
-}
-
-function normalizeExts(exts, single, fallback) {
-  let list = [];
-  if (Array.isArray(exts)) list = exts.map(s => String(s).trim().toLowerCase()).filter(Boolean);
-  if (list.length === 0 && single) list.push(String(single).trim().toLowerCase());
-  if (list.length === 0) list = fallback.slice();
-  return list;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1572,18 +1537,6 @@ function walkMedia(dir, projectPath, rows) {
 /* ------------------------------------------------------------------ */
 /* 结构（标准目录）扫描                                                */
 /* ------------------------------------------------------------------ */
-
-function topLevelDirs(rules) {
-  const seen = new Set();
-  const out = [];
-  for (const f of rules.folders) {
-    const top = f.split(/[\\/]/)[0];
-    if (!top || seen.has(top)) continue;
-    seen.add(top);
-    out.push(top);
-  }
-  return out;
-}
 
 function countFiles(dir) {
   let count = 0, size = 0;
