@@ -7,6 +7,7 @@ const { createLogger } = require('./logger');
 const { createNotesGuard } = require('./notes-guard');
 const util = require('./util');
 const { createPaths } = require('./paths');
+const { createConfigStore } = require('./config-store');
 
 const NOTES_STORE_OPTS = {
   category: 'notes',
@@ -54,8 +55,9 @@ function createCore(options) {
     }, h)
   };
   ctx.lazy = new Proxy({}, { get: (_, k) => (...args) => ctx[k](...args) });
-  Object.assign(ctx, util, o.legacyDeps);
+  Object.assign(ctx, util);
   Object.assign(ctx, createPaths(ctx));
+  Object.assign(ctx, createConfigStore(ctx));
   return ctx;
 }
 
