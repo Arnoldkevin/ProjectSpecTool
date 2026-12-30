@@ -17,7 +17,21 @@ const put = (f, body) => { fs.mkdirSync(path.dirname(f), { recursive: true }); f
 const notesBody = (note, rel) => ({ version: 1, items: [{ relPath: rel || REL, kind: 'AE', star: '', note, updatedAt: '2026-12-01 10:00' }] });
 
 const C = 'P001_20261203_客户丙_项目三';
+const RESTART = { drafts: 'draftsAgain' };
+const MOV1 = OUT + '\\成片一.mp4', MOV2 = OUT + '\\成片二.mp4';
+function linkOutput(p, id, rel) {
+  const L = require(path.join(appDir, 'ledger-core'));
+  L.appendEvents(p, [L.buildOutputEvent({ id, at: Date.now(), host: 'ae', action: 'film_final', state: 'confirmed', linkedBy: 'auto',
+    source: { relPath: REL, kind: 'AE', contentName: '片头', version: '简洁' }, produced: { kind: 'file', relPath: rel, size: 1, mtimeMs: Date.now() } })]);
+}
 const SETUP = {
+  drafts(root) {
+    const p = path.join(root, A);
+    for (const r of [REL, REL2, MOV1, MOV2]) put(path.join(p, r));
+    put(path.join(root, B, REL));
+    linkOutput(p, 'o1', MOV1);
+    return p;
+  },
   dup(root) {
     put(path.join(root, A, REL));
     put(path.join(root, C, REL));
@@ -45,8 +59,11 @@ if (!process.versions.electron) {
     Object.assign(env, { PST_USER_DATA: ud, PST_TEST_ROOT: root, PST_DEMO_DEST: path.join(base, 'demo'), PST_PLUGIN_TARGET_OVERRIDE: path.join(base, 'plugins'),
       PST_QUICKNOTE_STATUS_DIR: path.join(base, 'status'), PST_CORE_E2E: phase });
     console.log('--- ' + phase);
-    const r = spawnSync(require('electron'), [__filename], { cwd: appDir, env, stdio: 'inherit', timeout: 240000 });
-    if (r.status !== 0) { code = 1; console.log('phase failed: ' + phase + ' exit=' + r.status); }
+    for (const run of RESTART[phase] ? [phase, RESTART[phase]] : [phase]) {
+      env.PST_CORE_E2E = run;
+      const r = spawnSync(require('electron'), [__filename], { cwd: appDir, env, stdio: 'inherit', timeout: 240000 });
+      if (r.status !== 0) { code = 1; console.log('phase failed: ' + run + ' exit=' + r.status); break; }
+    }
     fs.rmSync(base, { recursive: true, force: true, maxRetries: 5 });
   }
   console.log('RESULT ' + (code ? 'FAIL' : 'PASS'));
@@ -87,6 +104,102 @@ async function needQn() {
 const qnNote = () => qjs('(window.__last && window.__last.engineering[0] || {}).note');
 
 const phases = {
+  async drafts() {
+    win.show(); win.focus();
+    const key = path.join(pa, REL);
+    const relRows = () => js("document.querySelectorAll('[data-act=\"open-related-out\"]').length");
+    const type = (id, text) => js(`(function(){var t=document.getElementById(${J(id)});t.focus();t.value=${J(text)};t.dispatchEvent(new Event('input',{bubbles:true}));t.setSelectionRange(2,4);window.__old=t;return true;})()`);
+    const editor = (id) => js(`(function(){var t=document.getElementById(${J(id)});return t&&{v:t.value,focus:document.activeElement===t,s:t.selectionStart,e:t.selectionEnd,redrawn:t!==window.__old};})()`);
+    const stored = () => Object.values(global.__pstCore.listDrafts()).map((d) => d.text);
+
+    await js(`openProject('P001')`);
+    await click('.navi[data-page="recent"]');
+    await js(`window.__pst.apply({page:'recent', select:${J(key)}})`);
+    check(await waitFor(async () => (await relRows()) === 1), '离开详情后相关产出仍显示');
+    linkOutput(pa, 'o2', MOV2);
+    check(await waitFor(async () => (await relRows()) === 2), '离开详情后外部追加台账，相关产出更新');
+
+    // 输入法组字期间推迟重绘
+    await type('note-edit', '组字中的内容');
+    await js("window.__old.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}))");
+    put(path.join(pa, '.project_notes.json'), notesBody('外部备注', REL2));
+    await sleep(1200);
+    check(!(await editor('note-edit')).redrawn, '组字期间不重绘');
+    await js("window.__old.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}))");
+    check(await waitFor(async () => (await editor('note-edit')).redrawn), '组字结束后补做重绘');
+    let ed = await editor('note-edit');
+    check(ed.v === '组字中的内容' && ed.focus && ed.s === 2 && ed.e === 4, '重绘后工程备注的文字、焦点、光标保留', ed);
+
+    // 模拟未触发失焦保存就离开编辑框
+    await js('suppressNoteFocusSave=true');
+    await js("window.__pst.apply({page:'recent', recentView:'outputs'}); loadRecentOutputs(true).then(()=>true)");
+    await js('suppressNoteFocusSave=false');
+    check(await waitFor(() => has('.recent-out-row[data-out-key]')), '最近产出已加载');
+    await click('.recent-out-row[data-out-key]');
+    check(await waitFor(() => has('#output-note-edit')), '可编辑产出备注');
+    await type('output-note-edit', '产出备注草稿');
+    const payload = await js('window.api.getRecentOutputs({force:true})');
+    payload.seq = (payload.seq || 0) + 1000; payload.generatedAt = Date.now() + 1000;
+    win.webContents.send('recentOutputs:updated', payload);
+    check(await waitFor(async () => (await editor('output-note-edit')).redrawn), '推送触发重绘');
+    ed = await editor('output-note-edit');
+    check(ed.v === '产出备注草稿' && ed.focus && ed.s === 2 && ed.e === 4, '推送后产出备注的文字、焦点、光标保留', ed);
+    check(await waitFor(() => stored().includes('产出备注草稿') && stored().includes('组字中的内容')), '主窗口草稿已写入草稿库', stored());
+
+    await js("suppressNoteFocusSave=true; window.__pst.apply({page:'all'}).then(()=>{suppressNoteFocusSave=false;})");
+    await needQn();
+    const focusOn = async (rel) => {
+      const t = Date.now();
+      put(path.join(process.env.PST_QUICKNOTE_STATUS_DIR, 'current_engineering_ae.json'), { host: 'ae', filePath: path.join(pa, rel), updatedAt: new Date(t).toISOString(), updatedAtMs: t });
+      return waitFor(() => qjs(`document.getElementById('qn-target').value===${J(rel)}`), 10000);
+    };
+    const qv = () => qjs("document.getElementById('qn-note-input').value");
+    const qtype = (text) => qjs(`(function(){var t=document.getElementById('qn-note-input');t.value=${J(text)};t.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    check(await focusOn(REL), '悬浮球跟随第一个工程');
+    await qtype('悬浮球草稿');
+    check(await focusOn(REL2), '悬浮球跟随第二个工程');
+    check((await qv()) === '', '切换后输入框不带入上一个工程的内容');
+    check(await qjs("!document.getElementById('qn-draft-bar').hidden && document.getElementById('qn-draft-bar').textContent.includes('上一个工程的草稿已保留')"), '提示草稿已保留');
+    if (process.env.PST_CORE_SHOTS) { await qjs('window.qnApi.openPanel().then(()=>true)'); await shot('qn-draft-bar', qn); }
+    check(await focusOn(REL), '切回第一个工程');
+    check((await qv()) === '悬浮球草稿', '切回后草稿还在');
+    await focusOn(REL2);
+    await qjs("document.getElementById('qn-draft-back').click()");
+    check(await waitFor(async () => (await qv()) === '悬浮球草稿'), '可通过入口返回草稿');
+    await qtype('临时内容');
+    await qjs('window.__qn.submit().then(()=>true)');
+    check(await waitFor(() => fs.readFileSync(path.join(pa, '.project_notes.json'), 'utf8').includes('临时内容')), '提交写入绑定的工程');
+    const items = JSON.parse(fs.readFileSync(path.join(pa, '.project_notes.json'), 'utf8')).items;
+    check(items.find((i) => i.relPath === REL).note === '临时内容' && items.find((i) => i.relPath === REL2).note === '外部备注', '没有写到切换后的工程', items);
+    check(await waitFor(() => !stored().includes('临时内容') && !stored().includes('悬浮球草稿')), '保存成功后删除草稿', stored());
+    await qtype('重启后的悬浮球草稿');
+    check(await waitFor(() => stored().includes('重启后的悬浮球草稿')), '悬浮球草稿已写入草稿库');
+  },
+  async draftsAgain() {
+    win.show(); win.focus();
+    await js(`window.__pst.apply({page:'recent', select:${J(path.join(pa, REL))}})`);
+    check((await js("document.getElementById('note-edit').value")) === '组字中的内容', '重启后工程备注草稿还在');
+    // 草稿基线为空，磁盘上已有内容：应走冲突确认
+    await js("window.__asked=0; window.confirm=function(){window.__asked++;return false;}; saveNote(false).then(()=>true)");
+    check((await js('window.__asked')) === 1 && (await js("document.getElementById('note-edit').value")) === '临时内容', '恢复的草稿沿用原基线做冲突检测');
+    check(!Object.values(global.__pstCore.listDrafts()).some((d) => d.text === '组字中的内容'), '放弃后删除草稿');
+
+    await js("window.__pst.apply({page:'recent', recentView:'outputs'}); loadRecentOutputs(true).then(()=>true)");
+    await waitFor(() => has('.recent-out-row[data-out-key]'));
+    const full = await js('S.recentOutputs.rows[0].fullPath');
+    await js(`window.api.saveOutputNote(${J({ projectPath: pa, filePath: full, note: '别处写的' })})`);
+    await js('loadRecentOutputs(true).then(()=>true)');
+    await click('.recent-out-row[data-out-key]');
+    check(await waitFor(() => js("(document.getElementById('output-note-edit')||{}).value==='产出备注草稿'")), '重启后产出备注草稿还在');
+    await js('window.__asked=0; saveOutputNote(false).then(()=>true)');
+    check((await js('window.__asked')) === 1 && (await js("document.getElementById('output-note-edit').value")) === '别处写的', '产出备注草稿同样做冲突检测');
+
+    await needQn();
+    const back = () => qjs("document.getElementById('qn-note-input').value==='重启后的悬浮球草稿'");
+    check(await waitFor(async () => (await back()) || qjs("!document.getElementById('qn-draft-bar').hidden"), 10000), '重启后能找到悬浮球草稿');
+    if (!(await back())) await qjs("document.getElementById('qn-draft-back').click()");
+    check(await waitFor(back), '重启后悬浮球草稿还在');
+  },
   async dup() {
     const pc = path.join(root, C), copy = path.join(root, '归档', A);
     win.show(); win.focus();

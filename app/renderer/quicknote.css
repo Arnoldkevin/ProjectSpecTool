@@ -891,3 +891,8 @@ textarea,select{ font:inherit; color:inherit; }
   pointer-events:none;
 }
 .qn-toast.is-err{ background:var(--qn-red); color:var(--qn-toast-fg); }
+
+.qn-draft-bar{ display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:var(--qn-fs-xs); line-height:1.45; color:var(--qn-accent-text); background:var(--qn-accent-soft); border-radius:7px; padding:4px 6px 4px 8px; }
+.qn-draft-bar>span{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.qn-draft-bar>.qn-btn{ flex:none; }
+.qn-draft-bar[hidden]{ display:none; }

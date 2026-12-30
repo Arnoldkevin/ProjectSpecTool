@@ -194,6 +194,7 @@ function createRename(ctx) {
           return { ok: false, error: msg };
         }
         op.steps.rename = 'done';
+        ctx.moveDrafts(project, op.oldRel, op.newRel);
         hook('after-rename', op);
         const errors = finish(op);
         hook('after-clear', op);

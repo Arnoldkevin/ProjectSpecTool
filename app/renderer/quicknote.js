@@ -1193,6 +1193,216 @@
     OPEN_ALL.innerHTML = '全部项目 · <span id="qn-all-count">' + esc(String(total)) + '</span>';
   }
 
+  /* ---------------- 草稿：按工程分别保留 ---------------- */
+  var qnDrafts = {};
+  var qnDraftTimers = {};
+  var qnBound = null;        // 当前输入框绑定的目标
+  var qnDetailBound = null;
+  var qnPrevDraft = null;    // 切走前留下草稿的目标
+  var qnReturnTo = null;
+  var qnSavingKey = '';
+  var qnDetailSavingKey = '';
+  var qnRestored = [];       // 上次运行留下的草稿，启动后给出返回入口
+  var qnLooseCtx = '';       // 尚未绑定目标的输入所在的项目
+  var DRAFT_BAR = document.getElementById('qn-draft-bar');
+
+  function qnDraftKey(p, rel, field) { return normKey(p) + '|' + String(rel || '').replace(/\//g, '\\').replace(/^\\+/, '').toLowerCase() + '|' + field; }
+  function qnDraftCall(fn, arg) {
+    if (!qn || typeof qn[fn] !== 'function') return;
+    try { Promise.resolve(qn[fn](arg)).catch(function () {}); } catch (e) {}
+  }
+  function qnFlush(k) {
+    if (!qnDraftTimers[k]) return;
+    clearTimeout(qnDraftTimers[k]);
+    delete qnDraftTimers[k];
+    var d = qnDrafts[k];
+    if (d) qnDraftCall('setDraft', { key: k, text: d.text, base: d.base });
+  }
+  function qnFlushAll() { Object.keys(qnDraftTimers).forEach(qnFlush); }
+  function qnDrop(k) {
+    clearTimeout(qnDraftTimers[k]);
+    delete qnDraftTimers[k];
+    if (!qnDrafts[k]) return;
+    delete qnDrafts[k];
+    qnDraftCall('deleteDraft', k);
+  }
+  function qnRecord(t, text) {
+    if (!t) return;
+    if (!text.trim()) { qnDrop(t.key); return; }
+    qnDrafts[t.key] = { text: text, base: t.base, at: Date.now() };
+    clearTimeout(qnDraftTimers[t.key]);
+    qnDraftTimers[t.key] = setTimeout(function () { qnFlush(t.key); }, 500);
+  }
+  function qnKeep(t, text) {
+    if (!t || qnSavingKey === t.key || qnDetailSavingKey === t.key) return false;
+    if (!text.trim()) { qnDrop(t.key); return false; }
+    var d = qnDrafts[t.key];
+    if (!d || d.text !== text) qnRecord(t, text);
+    qnFlush(t.key);
+    return true;
+  }
+  function qnEngTarget(projectPath, eng, field) {
+    return { key: qnDraftKey(projectPath, eng.relPath, field || 'quick'), projectPath: projectPath, relPath: eng.relPath,
+      kind: eng.kind || '', name: eng.displayName || eng.fileName || '', base: String(eng.note || '') };
+  }
+  function qnCurrentTarget() {
+    if (!state) return null;
+    var cur = focusInfo();
+    if (cur.status === 'unsaved') {
+      return { key: qnDraftKey(cur.projectPath || '', (cur.host || '') + ':' + (cur.docId || cur.title || ''), 'quick-unsaved'),
+        unsaved: true, cur: cur, name: cur.title || '无标题项目', projectPath: cur.projectPath || '',
+        docKey: cur.docKey || (state.focusedDoc && state.focusedDoc.docKey) || '', base: '' };
+    }
+    var cp = contentProject();
+    var eng = cp && TARGET.value ? findEng(TARGET.value) : null;
+    return eng ? qnEngTarget(cp.path, eng) : null;
+  }
+  function qnCtx() { var cp = contentProject(); return cp ? normKey(cp.path) : ''; }
+  function qnShowText(text) {
+    if (TEXTAREA.value === text) return;
+    if (!text) { resetTextarea(); return; }
+    TEXTAREA.value = text;
+    updateNoteCount();
+    autoGrowTextarea();
+  }
+  function qnLoad(t) {
+    qnBound = t;
+    var d = t && qnDrafts[t.key];
+    if (d) t.base = d.base;
+    qnShowText(d && qnSavingKey !== t.key ? d.text : '');
+  }
+  function qnFindRestored() {
+    var cp = contentProject();
+    if (!cp || !qnRestored.length) return;
+    var best = null;
+    (state.engineering || []).forEach(function (eng) {
+      var t = qnEngTarget(cp.path, eng);
+      if (qnRestored.indexOf(t.key) < 0 || !qnDrafts[t.key]) return;
+      qnRestored = qnRestored.filter(function (k) { return k !== t.key; });
+      if (qnBound && qnBound.key === t.key) return;
+      if (!best || qnDrafts[t.key].at > qnDrafts[best.key].at) best = t;
+    });
+    if (best && !qnPrevDraft) { best.restored = true; qnPrevDraft = best; }
+  }
+  function qnRenderBar() {
+    if (!DRAFT_BAR) return;
+    qnFindRestored();
+    var show = !!(qnPrevDraft && qnDrafts[qnPrevDraft.key] && (!qnBound || qnBound.key !== qnPrevDraft.key));
+    if (!show) qnPrevDraft = null;
+    DRAFT_BAR.hidden = !show;
+    if (show) {
+      DRAFT_BAR.title = qnPrevDraft.name || '';
+      DRAFT_BAR.firstChild.textContent = qnPrevDraft.restored ? '「' + qnPrevDraft.name + '」有未保存的草稿' : '上一个工程的草稿已保留';
+    }
+  }
+  function qnSelectTarget(rel) {
+    var eng = findEng(rel);
+    if (!eng || TARGET.disabled) return false;
+    TARGET.value = eng.relPath;
+    targetTouched = true;
+    updatePlaceholder();
+    return true;
+  }
+  function qnOnInput() {
+    if (!qnBound) qnBound = qnCurrentTarget();
+    qnLooseCtx = qnCtx();
+    qnRecord(qnBound, TEXTAREA.value);
+  }
+  /* 手动改选工程：正在写的内容跟着走；新工程自己有草稿时才各存各的。 */
+  function qnOnManualTarget() {
+    var next = qnCurrentTarget();
+    var text = TEXTAREA.value;
+    if (text.trim() && (!next || !qnDrafts[next.key])) {
+      if (qnBound) qnDrop(qnBound.key);
+      qnBound = next;
+      qnLooseCtx = qnCtx();
+      qnRecord(next, text);
+      qnRenderBar();
+      return;
+    }
+    qnSyncTarget();
+  }
+  /* 状态更新后让输入框跟随目标。 */
+  function qnSyncTarget() {
+    if (qnReturnTo && qnCtx() === normKey(qnReturnTo.projectPath)) {
+      qnSelectTarget(qnReturnTo.relPath);
+      qnReturnTo = null;
+    }
+    var next = qnCurrentTarget();
+    var prev = qnBound;
+    var text = TEXTAREA.value;
+    if ((prev ? prev.key : '') === (next ? next.key : '')) {
+      if (next) { if (text.trim()) next.base = prev.base; qnBound = next; }
+      else if (text && qnLooseCtx !== qnCtx()) { qnShowText(''); clearNoteError(); }
+      qnLooseCtx = qnCtx();
+      qnRenderBar();
+      return;
+    }
+    if (!prev) {
+      // 同一项目里先输入后有了目标：内容归到新目标
+      if (text.trim() && qnLooseCtx === qnCtx() && !qnDrafts[next.key]) { qnBound = next; qnRecord(next, text); }
+      else qnLoad(next);
+    } else {
+      if (qnKeep(prev, text)) qnPrevDraft = prev;
+      qnLoad(next);
+      if (text) clearNoteError();
+    }
+    qnLooseCtx = qnCtx();
+    qnRenderBar();
+  }
+  function qnBeginSave(text) {
+    if (!qnBound || !text.trim()) qnBound = qnCurrentTarget();
+    if (qnBound) { qnKeep(qnBound, text); qnSavingKey = qnBound.key; }
+    return qnBound;
+  }
+  function qnSaveFailed(t) {
+    qnSavingKey = '';
+    if (t && (!qnBound || qnBound.key !== t.key)) { qnPrevDraft = t; qnRenderBar(); return false; }
+    return true;
+  }
+  function qnSettle(t) {
+    qnSavingKey = '';
+    if (t) qnDrop(t.key);
+    if (!t || !qnBound || qnBound.key === t.key) { resetTextarea(); clearNoteError(); }
+  }
+  async function qnBackToDraft() {
+    var t = qnPrevDraft;
+    if (!t) return;
+    if (t.unsaved) { if (t.docKey) await focusDocByKey(t.docKey); return; }
+    if (qnCtx() === normKey(t.projectPath) && qnSelectTarget(t.relPath)) {
+      qnSyncTarget();
+      focusTextareaSoon();
+      return;
+    }
+    qnReturnTo = t;
+    var doc = ((state && state.openDocs) || []).filter(function (d) { return d && d.docKey && d.projectPath && !d.unsaved && normKey(d.projectPath) === normKey(t.projectPath); })[0];
+    if (doc) await focusDocByKey(doc.docKey);
+    else await switchProject(t.projectPath);
+    if (qnReturnTo && qnCtx() === normKey(t.projectPath)) qnSyncTarget();
+    if (qnReturnTo) { qnReturnTo = null; showToast('请先切回「' + t.name + '」所在的项目', true); }
+    else focusTextareaSoon();
+  }
+  function qnLeaveDetail(keep) {
+    if (!qnDetailBound) return;
+    if (keep) qnKeep(qnDetailBound, DETAIL_INPUT.value); else qnDrop(qnDetailBound.key);
+    qnDetailBound = null;
+  }
+  function qnEnterDetail(eng) {
+    qnDetailBound = qnEngTarget(contentProject().path, eng, 'quick-detail');
+    var d = qnDrafts[qnDetailBound.key];
+    if (d) { DETAIL_INPUT.value = d.text; updateDetailCount(); }
+  }
+  function qnLoadDrafts() {
+    if (!qn || typeof qn.listDrafts !== 'function') return Promise.resolve();
+    return Promise.resolve(qn.listDrafts()).then(function (r) {
+      var all = (r && r.drafts) || {};
+      Object.keys(all).forEach(function (k) { if (!qnDrafts[k]) { qnDrafts[k] = all[k]; qnRestored.push(k); } });
+      if (qnBound && qnDrafts[qnBound.key] && !TEXTAREA.value) qnLoad(qnBound);
+      if (state) qnRenderBar();
+    }).catch(function () {});
+  }
+  window.addEventListener('beforeunload', qnFlushAll);
+
   /* ---------------- 工程详情子页 ---------------- */
   function updateDetailCount() {
     if (!DETAIL_COUNT) return;
@@ -1225,8 +1435,9 @@
     clearDetailError();
     updateDetailCount();
   }
-  function exitDetailState(restoreTab) {
+  function exitDetailState(restoreTab, keepDraft) {
     var had = !!detailRel;
+    qnLeaveDetail(!!keepDraft);
     resetDetailComposer();
     detailRel = '';
     detailOrigin = 'open';
@@ -1281,10 +1492,13 @@
     detailRel = eng.relPath || relPath;
     activeTab = detailOrigin === 'note' ? 'note' : 'open';
     closeSwitchMenu();
+    qnLeaveDetail(true);
     resetDetailComposer();
+    qnEnterDetail(eng);
     blurActive();
     renderTabs();
     renderDetail();
+    if (DETAIL_INPUT.value) autoGrowDetail();
   }
   function backFromDetail() {
     if (!detailRel) return;
@@ -1314,13 +1528,14 @@
     renderOpenDocs();
     renderOutsideNotice();
     renderTarget(!!resetTarget);
+    qnSyncTarget();
     renderRecent();
     renderQuickOpen();
     renderOutputs();
     renderFooter();
     if (detailRel) {
       if (!renderDetail()) {
-        exitDetailState(true);
+        exitDetailState(true, true);
         renderTabs();
         renderCurrent();
         renderOpenDocs();
@@ -1442,33 +1657,34 @@
     PANEL.hidden = !next.panelOpen;
 
     if (((activeChanged && prev && lastActiveKey) || (contentChanged && prev && lastContentKey))) {
-      // 仅当激活项目或聚焦内容项目真正变化时清空草稿；状态刷新 / 页签切换不影响未保存内容
-      resetTextarea();
+      // 草稿由 qnSyncTarget 按目标分别保留
       clearNoteError();
       targetTouched = false;
     }
     if (focusChanged) targetTouched = false;
     if (contentChanged) {
-      if (detailRel) exitDetailState(true);
+      if (detailRel) exitDetailState(true, true);
       openFilter = 'all';
       openScopeAll = false;
     }
 
+    // 重开面板时，手选工程上还有未保存内容就继续停在该工程
+    var holdTarget = opening && !contentChanged && !focusChanged && targetTouched && !!qnBound && !!TEXTAREA.value.trim();
     if (next.panelOpen) {
       if (opening) {
-        targetTouched = false;
+        if (!holdTarget) targetTouched = false;
         clearNoteError();
         openFilter = 'all';
         openScopeAll = false;
-        if (detailRel) exitDetailState(true);
+        if (detailRel) exitDetailState(true, true);
       }
       var vanished = false;
       if (detailRel && !findEng(detailRel)) {
-        exitDetailState(true);
+        exitDetailState(true, true);
         vanished = true;
         if (activeTab !== 'note' && activeTab !== 'open' && activeTab !== 'outputs') activeTab = 'open';
       }
-      renderPanel(contentChanged || opening);
+      renderPanel(contentChanged || (opening && !holdTarget));
       /* RC46 复核 N-1：renderPanel 可能改变 chrome 高度（提示条 / 多开胶囊 / 项目外提示 / 页签），重算短高度适配 */
       fitShortPanel();
       if (vanished) showToast('工程文件已不存在或已变更', true);
@@ -1483,7 +1699,8 @@
         if (detailRel) autoGrowDetail();
       }
     } else {
-      if (detailRel) exitDetailState(true);
+      if (detailRel) exitDetailState(true, true);
+      qnFlushAll();
       openFilter = 'all';
       closeSwitchMenu();
       if (wasOpen) clearNoteError();
@@ -1519,17 +1736,20 @@
   }
   async function submitNote() {
     if (saving || !state) return;
-    var active = contentProject();
-    var engs = state.engineering || [];
-    var cur = focusInfo();
-    var unsavedOpen = cur.status === 'unsaved';
     var text = TEXTAREA.value;
+    // 以开始输入时绑定的目标为准
+    var bound = (qnBound && text.trim()) ? qnBound : qnCurrentTarget();
+    var active = bound && !bound.unsaved ? { path: bound.projectPath } : contentProject();
+    var engs = state.engineering || [];
+    var cur = bound ? (bound.unsaved ? bound.cur : {}) : focusInfo();
+    var unsavedOpen = cur.status === 'unsaved';
     if (unsavedOpen) {
       if (!text || !text.trim()) {
         showNoteError('请输入备注内容', { focus: 'input', target: false, toast: true });
         return;
       }
       saving = true;
+      qnBeginSave(text);
       SAVE_BTN.disabled = true;
       clearNoteError();
       var pr = null;
@@ -1550,11 +1770,10 @@
       if (!pr || !pr.ok) {
         var pmsg = (pr && pr.error) || '保存失败';
         if (pmsg.indexOf('字上限') >= 0) pmsg = '该工程备注超过 2000 字上限，请到主窗口整理后再添加';
-        showNoteError(pmsg, { target: true, toast: true });
+        if (qnSaveFailed(bound)) showNoteError(pmsg, { target: true, toast: true }); else showToast(pmsg, true);
         return;
       }
-      resetTextarea();
-      clearNoteError();
+      qnSettle(bound);
       if (pr.state) applyState(pr.state);
       showToast('已保存到「未保存新工程 · ' + (cur.title || '无标题项目') + '」');
       focusTextareaSoon();
@@ -1564,11 +1783,11 @@
       showNoteError('请先选择要写备注的工程', { focus: 'switch', toast: true });
       return;
     }
-    if (!engs.length) {
+    if (!bound && !engs.length) {
       showNoteError('当前项目还没有扫描到工程', { focus: 'input', target: false, toast: true });
       return;
     }
-    var target = findEng(TARGET.value);
+    var target = bound ? { relPath: bound.relPath, kind: bound.kind, displayName: bound.name } : null;
     if (!target) {
       showNoteError('请先选择要写备注的工程', { focus: 'select', toast: true });
       return;
@@ -1578,6 +1797,7 @@
       return;
     }
     saving = true;
+    qnBeginSave(text);
     SAVE_BTN.disabled = true;
     clearNoteError();
     var r = null;
@@ -1591,11 +1811,10 @@
     if (!r || !r.ok) {
       var msg = (r && r.error) || '保存失败';
       if (msg.indexOf('字上限') >= 0) msg = '该工程备注超过 2000 字上限，请到主窗口整理后再添加';
-      showNoteError(msg, { target: true, toast: true });
+      if (qnSaveFailed(bound)) showNoteError(msg, { target: true, toast: true }); else showToast(msg, true);
       return;
     }
-    resetTextarea();
-    clearNoteError();
+    qnSettle(bound);
     if (r.state) applyState(r.state);
     var dname = target.displayName || target.fileName || '';
     if (r.memoSyncOk === false || r.memoSyncError) {
@@ -1629,8 +1848,11 @@
     detailSaving = true;
     DETAIL_SAVE.disabled = true;
     clearDetailError();
-    var activePath = contentProject().path;
-    var rel = eng.relPath;
+    var dBound = qnDetailBound || qnEngTarget(contentProject().path, eng, 'quick-detail');
+    qnKeep(dBound, raw);
+    qnDetailSavingKey = dBound.key;
+    var activePath = dBound.projectPath;
+    var rel = dBound.relPath;
     var dname = eng.displayName || eng.fileName || '';
     var kind = engKind(eng) || eng.kind || '';
     var r = null;
@@ -1640,6 +1862,7 @@
       r = { ok: false, error: String(e && e.message || e) };
     }
     detailSaving = false;
+    qnDetailSavingKey = '';
     DETAIL_SAVE.disabled = false;
     if (!r || !r.ok) {
       var emsg = (r && r.error) || '保存失败';
@@ -1648,6 +1871,7 @@
       else showToast(emsg, true);
       return;
     }
+    qnDrop(dBound.key);
     if (r.state) applyState(r.state);
     if (detailRel && sameRel(detailRel, rel)) {
       resetDetailComposer();
@@ -1900,8 +2124,12 @@
     targetTouched = true;
     clearNoteError();
     updatePlaceholder();
+    qnOnManualTarget();
   });
+  var draftBack = document.getElementById('qn-draft-back');
+  if (draftBack) draftBack.addEventListener('click', function () { qnBackToDraft(); });
   TEXTAREA.addEventListener('input', function () {
+    qnOnInput();
     if (!ERROR.hidden) clearNoteError();
     updateNoteCount();
     autoGrowTextarea();
@@ -1921,6 +2149,7 @@
   });
 
   DETAIL_INPUT.addEventListener('input', function () {
+    qnRecord(qnDetailBound, DETAIL_INPUT.value);
     if (!DETAIL_ERROR.hidden) clearDetailError();
     updateDetailCount();
     autoGrowDetail();
@@ -1988,6 +2217,7 @@
     }
   } catch (e) {}
   try {
+    qnLoadDrafts();
     qn.getState().then(function (s) { applyState(s); }).catch(function () {});
   } catch (e) {}
   setTimeout(loadSoftwareIcons, 60);

@@ -870,6 +870,12 @@ function registerQuicknoteIpc() {
     return Object.assign({ ok: true }, extra || {}, { state: st });
   };
 
+  for (const ns of ['app', 'quicknote']) {
+    ipcMain.handle(ns + ':listDrafts', () => ({ ok: true, drafts: core.listDrafts() }));
+    ipcMain.handle(ns + ':setDraft', (_e, d) => core.setDraft(d));
+    ipcMain.handle(ns + ':deleteDraft', (_e, k) => core.deleteDraft(k));
+  }
+
   ipcMain.handle('quicknote:saveNote', (_e, payload) => {
     try {
       const { projectPath, relPath, note, kind } = payload || {};
@@ -3321,6 +3327,12 @@ function registerIpc() {
         ledgerId = filePath.slice('ledger:'.length);
       }
       const fold = isStandardProjectDir(project) ? loadProjectLedgerForDetail(project) : null;
+      const noteConflict = (current) => {
+        if (typeof p.baseNote !== 'string' || p.force === true) return null;
+        const n = (s) => String(s || '').replace(/\r\n?/g, '\n');
+        if (n(current) === n(p.baseNote) || n(current) === n(note)) return null;
+        return { ok: false, conflict: true, error: '这条产出备注刚在别处被修改过', currentNote: String(current || '') };
+      };
 
       // 1) 显式台账记录（含序列目录 / 台账独有文件）
       let ledgerItem = null;
@@ -3330,6 +3342,8 @@ function registerIpc() {
         if (ledgerItem.state !== 'confirmed') return { ok: false, error: '该产出尚未确认落盘，暂不能保存备注' };
         if (ledgerItem.produced && ledgerItem.produced.kind === 'sequence') {
           const curNote = String(ledgerItem.note || '');
+          const seqConflict = noteConflict(curNote);
+          if (seqConflict) return seqConflict;
           if (curNote === note) return { ok: true, note: note, key: 'ledger:' + ledgerItem.id, ledgerUpdated: false };
           const upd = ledgerCore.buildUpdateEvent({ host: 'desktop', targetId: ledgerItem.id, patch: { note: note } });
           if (!upd) return { ok: false, error: '台账事件构造失败' };
@@ -3358,6 +3372,16 @@ function registerIpc() {
           const cand = matchLedgerOutputByRel(fold, rel.toLowerCase());
           if (cand && cand.state === 'confirmed' && cand.produced && cand.produced.kind === 'file') ledgerItem = cand;
         }
+      }
+
+      if (typeof p.baseNote === 'string') {
+        let shownNote = ledgerItem ? String(ledgerItem.note || '') : '';
+        if (!shownNote) {
+          const stored = loadConfig().outputNotes || {};
+          for (const k of Object.keys(stored)) if (outputNoteKeyNorm(k) === outputNoteKeyNorm(relKey)) shownNote = String(stored[k] || '').slice(0, 500);
+        }
+        const conflict = noteConflict(shownNote);
+        if (conflict) return conflict;
       }
 
       // 有台账事件：先追加 update {note}（失败显式报错，不写 config 以免半写）

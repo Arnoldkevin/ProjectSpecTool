@@ -19,6 +19,7 @@ const { createScanner } = require('./scanner');
 const { createLedger } = require('./ledger');
 const { createStore } = require('./store');
 const { createRename } = require('./rename');
+const { createDrafts } = require('./drafts');
 
 const NOTES_STORE_OPTS = {
   category: 'notes',
@@ -84,6 +85,7 @@ function createCore(options) {
   Object.assign(ctx, createScanner(ctx));
   Object.assign(ctx, createLedger(ctx));
   Object.assign(ctx, createStore(ctx));
+  Object.assign(ctx, createDrafts(ctx));
   Object.assign(ctx, createRename(ctx));
   const events = createEventBus({ logger });
   ctx.events = events;

@@ -3332,14 +3332,14 @@ async function runRegression(ctx) {
         '切回后头部/球面恢复激活项目显示（helper 眼睛恢复、未读徽标保持隐藏、面板工程栏状态点 is-ok）', JSON.stringify({ ball: domAfter.ball, projState: domAfter.projState }));
     }
     {
-      // 项目里没有扫描到工程；切换激活项目（activeKey 变化）应清空未保存草稿并重置默认目标
+      // 项目里没有扫描到工程；切换激活项目（activeKey 变化）应把草稿留在原工程、清空输入框并重置默认目标
       await qjs('document.getElementById("qn-note-input") && (function(){ var t=document.getElementById("qn-note-input"); t.focus(); t.value="切项目应清空草稿"; t.dispatchEvent(new Event("input",{bubbles:true})); return true; })()');
       check((await getTextareaValue()) === '切项目应清空草稿', '切项目前已存在未保存草稿');
       await chooseActive(projC);
       await waitQState(s => s.active && s.active.id === 'P203', '切换到无工程项目 P203');
       await sleep(200);
       const dom = await grabDom();
-      check(dom.textareaValue === '' && dom.countText === '0 / 2000', '切换激活项目（activeKey 变化）清空未保存草稿并重置计数', JSON.stringify({ value: dom.textareaValue, count: dom.countText }));
+      check(dom.textareaValue === '' && dom.countText === '0 / 2000', '切换激活项目（activeKey 变化）后输入框不带入原工程草稿并重置计数', JSON.stringify({ value: dom.textareaValue, count: dom.countText }));
       check(dom.targetDisabled === true && dom.targetOptions.length === 1 && dom.targetOptions[0].text === '当前项目还没有扫描到工程' && dom.placeholder === '当前项目还没有扫描到工程',
         '项目无工程：下拉禁用并提示当前项目还没有扫描到工程', JSON.stringify({ opts: dom.targetOptions, ph: dom.placeholder }));
       check(dom.recentRows.length === 0 && dom.quickRows.length === 0 && dom.recentEmptyText === '还没有工程备注，写一条吧' && dom.filters.map(f => f.count).join(',') === '0,0,0,0,0' && dom.tabs.openCount === 0,
@@ -3532,7 +3532,7 @@ async function runRegression(ctx) {
       check(path.resolve(cfgAfter.lastProjectPath) === path.resolve(projB) && cfgAfter.noActiveProject !== true, '点击「切换激活项目 →」写入 config.lastProjectPath=B', cfgAfter.lastProjectPath);
       check(dom2.projName === '新岚科技产品片' && dom2.projId === 'P202' && dom2.currentClass.indexOf('is-active') >= 0 && dom2.currentMainText === '当前工程：主合成 · V03' && dom2.currentPillText === 'C4D 当前打开' && dom2.eyebrowText.indexOf('当前聚焦项目') >= 0,
         '切换配置激活后：当前工程条变为绿色「当前工程：主合成 · V03」（C4D 当前打开）', JSON.stringify({ name: dom2.projName, cur: dom2.currentText, eyebrow: dom2.eyebrowText }));
-      check(dom2.targetValue === winRel(B_MAIN_REL) && dom2.placeholder === '给「主合成 · V03」写备注…' && dom2.textareaValue === '', '切换配置激活项目后草稿清空，默认目标仍 B 主工程', JSON.stringify({ target: dom2.targetValue, draft: dom2.textareaValue }));
+      check(dom2.targetValue === winRel(B_MAIN_REL) && dom2.placeholder === '给「主合成 · V03」写备注…' && dom2.textareaValue === '', '切换配置激活项目后输入框为空，默认目标仍 B 主工程', JSON.stringify({ target: dom2.targetValue, draft: dom2.textareaValue }));
       check(dom2.recentRows.length === 2 && dom2.quickRows.length === 2 && dom2.tabs.openCount === 2 && dom2.filters.map(f => f.count).join(',') === '2,1,1,0,0',
         '切换配置激活项目后最近备注/快捷打开/筛选仍来自 B 项目', JSON.stringify({ recent: dom2.recentRows.map(r => r.displayName), quick: dom2.quickRows.length, counts: dom2.filters.map(f => f.count) }));
       let mainActiveSynced = false;
@@ -3563,7 +3563,7 @@ async function runRegression(ctx) {
         '配置激活项目切回 A：legacy currentOpen 回到 other，但 follow 仍聚焦最近打开 B，内容项目不跳', JSON.stringify({ active: stBack.active && stBack.active.id, cur: stBack.currentOpen, fp: stBack.focusProject && stBack.focusProject.id, cp: stBack.contentProject && stBack.contentProject.id }));
       check(domBack.projName === '新岚科技产品片' && domBack.projId === 'P202' && domBack.currentClass.indexOf('is-other') >= 0 && domBack.currentMainText === '当前工程：主合成 · V03（新岚科技产品片）' && domBack.detail.open === true && domBack.tabs.detailOpen === true && domBack.openFilter === 'key' && domBack.detail.inputValue === '跨项目详情草稿' && domBack.quickRows.length === 1,
         '聚焦 B 与配置 active 分离：切 active 回 A 不改变内容上下文，详情/草稿/筛选保留', JSON.stringify({ proj: domBack.projName, cls: domBack.currentClass, detail: domBack.detail.open, filter: domBack.openFilter, rows: domBack.quickRows.length }));
-      // 写入更新的 AE A 主工程状态 -> follow 聚焦切换到 A：内容切回 A，退出详情并清空草稿/筛选
+      // 写入更新的 AE A 主工程状态 -> follow 聚焦切换到 A：内容切回 A，退出详情、清空详情输入框并重置筛选
       writeStatus('ae', relToFull(projA, A_MAIN_REL), Date.now());
       const stFocusA = await waitQState(s => s.focusedOpen && s.focusedOpen.status === 'open' && s.focusedOpen.host === 'ae' && s.focusProject && s.focusProject.id === 'P201' && s.contentProject && s.contentProject.id === 'P201' && s.currentOpen && s.currentOpen.status === 'active',
         '更新 AE A 状态 -> follow 聚焦/内容切回 A', 6000);
@@ -3572,7 +3572,7 @@ async function runRegression(ctx) {
       check(stFocusA.focusMode === 'follow' && stFocusA.active && stFocusA.active.id === 'P201' && domA.projName === '星河汽车TVC' && domA.projId === 'P201' && domA.currentClass.indexOf('is-active') >= 0 && domA.currentMainText === '当前工程：主合成 · V05' && domA.currentPillText === 'AE 当前打开' && domA.targetValue === winRel(A_MAIN_REL) && domA.placeholder === '给「主合成 · V05」写备注…' && domA.quickRows.length === 9 && domA.recentRows.length === 3,
         'follow 聚焦从 B 切回 A：头部/备注/快捷打开/目标立即切换，顶部 C4D B 提示消失', JSON.stringify({ proj: domA.projName, main: domA.currentMainText, target: domA.targetValue, quick: domA.quickRows.length, recent: domA.recentRows.length }));
       check(domA.detail.open === false && domA.tabs.detailOpen === false && domA.detailViewVisible === false && domA.openFilter === 'all' && domA.detail.inputValue === '' && domA.detail.count === '0 / 2000' && domA.openEmptyHidden === true,
-        '聚焦内容项目变化：退出已打开详情、丢弃未保存详情草稿并重置筛选为「全部」', JSON.stringify({ detail: domA.detail, filter: domA.openFilter, rows: domA.quickRows.length }));
+        '聚焦内容项目变化：退出已打开详情、清空详情输入框并重置筛选为「全部」', JSON.stringify({ detail: domA.detail, filter: domA.openFilter, rows: domA.quickRows.length }));
       removeStatus('c4d');
       await sleep(180);
       await switchTabReal('note');
@@ -4540,6 +4540,27 @@ async function runRegression(ctx) {
       const prAfter = findNoteItem(projA, A_PR_REL).item;
       check(prAfter && prAfter.note === prBefore.note + '\n' + prNote && domBtnOk.targetValue === winRel(A_PR_REL) && domBtnOk.toast.indexOf('已保存到「预告版 · V02」') === 0 && domBtnOk.error === '',
         '点击「保存」选中目标后保存成功（toast 用简化显示名），且保存后保留手选目标不跳回默认', JSON.stringify({ target: domBtnOk.targetValue, toast: domBtnOk.toast, note: prAfter && prAfter.note }));
+
+      // 手选工程上的草稿：聚焦对象变化后留在原工程，可从提示条返回
+      await clearTextarea();
+      await setTextarea('手选工程的草稿');
+      writeStatus('c4d', relToFull(projA, A_C4D_REL), Date.now());
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.host === 'c4d', '手选草稿测试：切到 C4D 当前打开', 5000);
+      await sleep(160);
+      writeStatus('ae', relToFull(projA, A_MAIN_REL), Date.now());
+      await waitQState(s => s.currentOpen && s.currentOpen.status === 'active' && s.currentOpen.host === 'ae', '手选草稿测试：切回 AE 当前打开', 5000);
+      await sleep(160);
+      const draftMoved = await grabDom();
+      const draftBarShown = await qjs('!document.getElementById("qn-draft-bar").hidden');
+      await qjs('document.getElementById("qn-draft-back").click(); true');
+      await sleep(120);
+      const draftBack = await grabDom();
+      check(draftMoved.targetValue === winRel(A_MAIN_REL) && draftMoved.textareaValue === '' && draftBarShown &&
+        draftBack.targetValue === winRel(A_PR_REL) && draftBack.textareaValue === '手选工程的草稿',
+        '聚焦对象变化后手选工程的草稿留在原工程，可通过提示条返回', JSON.stringify({ moved: [draftMoved.targetValue, draftMoved.textareaValue], bar: draftBarShown, back: [draftBack.targetValue, draftBack.textareaValue] }));
+      await clearTextarea();
+      await selectTarget(A_MAIN_REL);
+      await sleep(120);
 
       // 页签切换 + 状态刷新保留草稿；悬停/关闭重开也保留
       await clearTextarea();

@@ -1424,7 +1424,7 @@ function refreshRecentOutputsView(){
     if (ae.dataset.q === 'out') S.focusQ = 'out';
     else if (ae.dataset.focusKey) S.focusKey = ae.dataset.focusKey;
   }
-  render();
+  renderPreservingDrafts();
 }
 async function openRecentOutputAction(actEl, isFolder){
   var rowEl = actEl && actEl.closest ? actEl.closest('.recent-out-row') : null;
@@ -1619,10 +1619,155 @@ function fetchProjectDetailForOuts(projPath){
   }
   return window.api.getProjectDetail(projPath);
 }
+/* 输入法组字期间推迟后台重绘。 */
+var imeComposingEl = null;
+var imeDeferred = {};
+function deferWhileComposing(name, fn){
+  if (!imeComposingEl) return false;
+  if (!imeComposingEl.isConnected) { imeComposingEl = null; return false; }
+  imeDeferred[name] = fn;
+  return true;
+}
+function flushImeDeferred(){
+  imeComposingEl = null;
+  var list = Object.keys(imeDeferred).map(function(k){ return imeDeferred[k]; });
+  imeDeferred = {};
+  if (!list.length) return;
+  setTimeout(function(){ list.forEach(function(fn){ fn(); }); }, 30);
+}
+document.addEventListener('compositionstart', function(e){ imeComposingEl = e.target; }, true);
+document.addEventListener('compositionend', function(){ flushImeDeferred(); }, true);
+document.addEventListener('focusout', function(e){ if (imeComposingEl && e.target === imeComposingEl) flushImeDeferred(); }, true);
+
+/* 离开详情页时把产出留作缓存。 */
+var shownDetail = null;
+var shownDetailStale = false;
+function liveDetailFor(key){
+  return (S.page === 'detail' && S.detail && normPathKey(S.detail.path) === key) ? S.detail : null;
+}
+function trackDetailLeave(){
+  var now = (S.page === 'detail' && S.detail) ? S.detail : null;
+  if (shownDetail && (!now || normPathKey(now.path) !== normPathKey(shownDetail.path))) {
+    if (Array.isArray(shownDetail.outputs)) {
+      rememberProjectOutputs(shownDetail.path, shownDetail.outputs);
+      if (shownDetailStale) invalidateProjOutsCache(shownDetail.path);
+    }
+    shownDetailStale = false;
+  }
+  shownDetail = now;
+}
+
+/* 持久草稿：输入停止 500ms 后写入。 */
+var draftStore = {};
+var draftPending = {};
+var draftTimer = null;
+var draftInflight = {};
+function draftKey(projPath, rel, field){ return normPathKey(projPath) + '|' + normRelKey(rel) + '|' + field; }
+function editorDraftKey(el){
+  if (!el) return '';
+  if (el.dataset.draftKey) return el.dataset.draftKey;
+  var k = '';
+  if (el.id === 'note-edit') {
+    var it = itemOf(el.dataset.key);
+    if (it && it.projPath) k = draftKey(it.projPath, it.relPath, 'note');
+  } else if (el.id === 'output-note-edit') {
+    var c = outputEditCtx();
+    if (c && c.projectPath) {
+      var pk = normPathKey(c.projectPath), fk = normPathKey(c.fullPath);
+      var rel = fk.indexOf(pk + '\\') === 0 ? fk.slice(pk.length + 1) : (c.relPath || c.ledgerId || c.fullPath || c.key);
+      k = draftKey(c.projectPath, rel, 'output');
+    }
+  }
+  if (k) el.dataset.draftKey = k;
+  return k;
+}
+function draftCall(fn, arg){
+  if (!window.api || typeof window.api[fn] !== 'function') return;
+  try { Promise.resolve(window.api[fn](arg)).catch(function(){}); } catch (e) {}
+}
+function flushDrafts(){
+  clearTimeout(draftTimer);
+  draftTimer = null;
+  var keys = Object.keys(draftPending);
+  draftPending = {};
+  keys.forEach(function(k){
+    var d = draftStore[k];
+    if (d) draftCall('setDraft', { key: k, text: d.text, base: d.base });
+  });
+}
+function dropDraft(k){
+  if (!k || !draftStore[k]) return;
+  delete draftStore[k];
+  delete draftPending[k];
+  draftCall('deleteDraft', k);
+}
+function recordDraft(el){
+  var k = editorDraftKey(el);
+  if (!k) return;
+  var base = el.dataset.saved != null ? el.dataset.saved : '';
+  if (el.value === base) { dropDraft(k); return; }
+  draftStore[k] = { text: el.value, base: base, at: Date.now() };
+  draftPending[k] = true;
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(flushDrafts, 500);
+}
+function beginDraftSave(el, value){
+  var k = editorDraftKey(el);
+  if (!k) return k;
+  var d = draftStore[k];
+  if (!d || d.text !== value) recordDraft(el);
+  flushDrafts();
+  draftInflight[k] = value;
+  return k;
+}
+/* 保存结束：成功则删除；保存期间又输入的内容继续保留，基线改为刚保存的值。 */
+function settleDraft(k, value, ok){
+  if (!k) return;
+  if (draftInflight[k] === value) delete draftInflight[k];
+  var d = draftStore[k];
+  if (!ok || !d) return;
+  if (d.text === value) { dropDraft(k); return; }
+  d.base = value;
+  draftPending[k] = true;
+  flushDrafts();
+}
+function restoreStoredDrafts(){
+  ['note-edit', 'output-note-edit'].forEach(function(id){
+    var el = document.getElementById(id);
+    if (!el) return;
+    var k = editorDraftKey(el);
+    var d = k && draftStore[k];
+    if (!d || draftInflight[k] === d.text) return;
+    var saved = el.dataset.saved != null ? el.dataset.saved : '';
+    if (el.value !== saved) return;
+    if (d.text === saved) { dropDraft(k); return; }
+    el.value = d.text;
+    el.dataset.saved = d.base;
+    var msg = d.base !== saved ? '别处已更新，保存时会确认' : '已恢复未保存的草稿';
+    if (id === 'note-edit') { updateNoteSaveState(); setNoteStatus(msg); }
+    else { updateOutputNoteSaveState(); setOutputNoteStatus(msg); }
+  });
+}
+async function loadStoredDrafts(){
+  if (!window.api || typeof window.api.listDrafts !== 'function') return;
+  try {
+    var r = await window.api.listDrafts();
+    var all = (r && r.drafts) || {};
+    Object.keys(all).forEach(function(k){ if (!draftStore[k]) draftStore[k] = all[k]; });
+  } catch (e) {}
+}
+function moveStoredDrafts(projPath, oldRel, newRel){
+  var from = draftKey(projPath, oldRel, 'note'), to = draftKey(projPath, newRel, 'note');
+  if (!draftStore[from]) return;
+  draftStore[to] = draftStore[from];
+  delete draftStore[from];
+  delete draftPending[from];
+}
+window.addEventListener('beforeunload', flushDrafts);
 function ensureProjectOutputs(projPath, opts){
   var key = normPathKey(projPath);
   if (!key || !projPath) return;
-  if (S.detail && normPathKey(S.detail.path) === key && Array.isArray(S.detail.outputs)) {
+  if (liveDetailFor(key) && Array.isArray(S.detail.outputs)) {
     rememberProjectOutputs(projPath, S.detail.outputs);
     return;
   }
@@ -1680,6 +1825,7 @@ function finishProjectOutputsLoad(key, projPath, reqVer, ok, errText, outputs){
 }
 /* 只重绘并恢复备注草稿（用于相关产出后台读取完成）；期间旧输入框的 focusout 不算用户失焦。 */
 function renderPreservingDrafts(){
+  if (deferWhileComposing('render', renderPreservingDrafts)) return;
   var draftNote = captureDraftEditor('note-edit');
   var draftOut = captureDraftEditor('output-note-edit');
   suppressNoteFocusSave = true;
@@ -1722,7 +1868,7 @@ function relatedOutputsFor(it, cacheOverride){
   var outputs = null;
   var staleError = '';
   if (!key) return { state: 'ready', rows: [], staleError: '' };
-  if (S.detail && normPathKey(S.detail.path) === key && Array.isArray(S.detail.outputs)) {
+  if (liveDetailFor(key) && Array.isArray(S.detail.outputs)) {
     outputs = S.detail.outputs;
   } else {
     var c = cacheOverride || S.projOutsCache[key];
@@ -1968,7 +2114,7 @@ function outputEditCtx(){
         relPath: String(row.relPath || ''), ledgerId: String(row.ledgerId || ''), key: String(row.key || '') };
     }
   }
-  if (S.detail && S.outSel){
+  if (S.page === 'detail' && S.detail && S.outSel){
     var o = outputByKey(S.outSel);
     if (o){
       return { kind: 'detail', row: o, output: o, projectPath: String(S.detail.path || ''),
@@ -2072,13 +2218,41 @@ async function saveOutputNote(quiet){
   if (value === saved) { updateOutputNoteSaveState(); return; }
   if (value.length > 500) { setOutputNoteStatus('最多 500 字', true); return; }
   setOutputNoteStatus('保存中…');
+  var dk = beginDraftSave(ta, value);
   try {
     var o0 = ctx.row || ctx.output || null;
-    var payload = { projectPath: ctx.projectPath, filePath: ctx.fullPath || key, note: value };
+    var payload = { projectPath: ctx.projectPath, filePath: ctx.fullPath || key, note: value, baseNote: saved };
     if (ctx.ledgerId || (o0 && o0.ledgerId)) payload.ledgerId = ctx.ledgerId || o0.ledgerId;
     var okKeyFor = ctx.kind === 'recent' ? (ctx.outputKey || (o0 && o0.outputKey) || '') : (ctx.outputKey || (o0 && o0.key) || '');
     if (okKeyFor && okKeyFor.indexOf('ledger:') === 0) payload.outputKey = okKeyFor;
     var r = await window.api.saveOutputNote(payload);
+    if (r && r.conflict) {
+      var latest = String(r.currentNote || '');
+      var overwrite = false;
+      try {
+        overwrite = window.confirm('这条产出备注刚在别处更新过。\n\n最新内容：\n' + (latest || '（空）') +
+          '\n\n点“确定”：用你当前输入的内容覆盖它。\n点“取消”：放弃你这次的输入，载入最新内容。');
+      } catch (e) { overwrite = false; }
+      if (overwrite) {
+        payload.force = true;
+        r = await window.api.saveOutputNote(payload);
+      } else {
+        settleDraft(dk, value, false);
+        dropDraft(dk);
+        updateOutputStateEverywhere({ kind: ctx.kind, projectPath: ctx.projectPath, outputKey: ctx.outputKey, ledgerId: ctx.ledgerId, fullPath: ctx.fullPath || key, relPath: ctx.relPath, key: ctx.key }, function(o){ o.note = latest; });
+        if (ctx.row) ctx.row.note = latest;
+        var curC = document.getElementById('output-note-edit');
+        if (curC && curC.dataset.path === key) {
+          curC.value = latest;
+          curC.dataset.saved = latest;
+          updateOutputNoteSaveState();
+          setOutputNoteStatus('已载入最新内容');
+        }
+        toast('已载入别处的最新备注，未覆盖对方修改');
+        return;
+      }
+    }
+    settleDraft(dk, value, !!(r && r.ok));
     if (!r || !r.ok) {
       var curErr = document.getElementById('output-note-edit');
       if (curErr && curErr.dataset.path === key) {
@@ -2091,7 +2265,7 @@ async function saveOutputNote(quiet){
     var tgt = { kind: ctx.kind, projectPath: ctx.projectPath, outputKey: ctx.outputKey, ledgerId: ctx.ledgerId, fullPath: ctx.fullPath || key, relPath: ctx.relPath, key: ctx.key };
     updateOutputStateEverywhere(tgt, function(o){ o.note = value; });
     if (ctx.row) ctx.row.note = value;
-    if (S.detail && normPathKey(S.detail.path) === normPathKey(ctx.projectPath)) rememberProjectOutputs(S.detail.path, S.detail.outputs || []);
+    if (liveDetailFor(normPathKey(ctx.projectPath))) rememberProjectOutputs(S.detail.path, S.detail.outputs || []);
     var cur = document.getElementById('output-note-edit');
     var mounted = !!(cur && cur.dataset.path === key);
     if (mounted) {
@@ -2102,6 +2276,7 @@ async function saveOutputNote(quiet){
     }
     if (!quiet && mounted) toast('产出备注已保存');
   } catch (e) {
+    settleDraft(dk, value, false);
     var curErr2 = document.getElementById('output-note-edit');
     if (curErr2 && curErr2.dataset.path === key) {
       setOutputNoteStatus('保存失败', true);
@@ -2237,13 +2412,10 @@ async function openLinkPicker(){
   if (!ctx) return;
   if (ctx.kind === 'recent'){
     var engs = [];
-    if (S.detail && normPathKey(S.detail.path) === normPathKey(ctx.projectPath)) engs = S.detail.eng || [];
-    else {
-      try {
-        var dr = await window.api.getProjectDetail(ctx.projectPath);
-        if (dr && dr.ok && dr.detail && Array.isArray(dr.detail.eng)) engs = dr.detail.eng;
-      } catch (e) { engs = []; }
-    }
+    try {
+      var dr = await window.api.getProjectDetail(ctx.projectPath);
+      if (dr && dr.ok && dr.detail && Array.isArray(dr.detail.eng)) engs = dr.detail.eng;
+    } catch (e) { engs = []; }
     S.linkPicker = { key: ctx.key, kind: 'recent', projectPath: ctx.projectPath, engs: engs, query: '', active: 0, busy: false, error: '' };
   } else {
     S.linkPicker = { key: S.outSel, kind: 'detail', projectPath: S.detail.path, query: '', active: 0, busy: false, error: '' };
@@ -3635,7 +3807,7 @@ async function loadSoftwareIcons(force){
   if (S.page === 'settings') {
     if (S.setting === 'plugins') render();
   } else if (!S.obOpen && S.state) {
-    render();
+    renderPreservingDrafts();
   }
   return S.softwareIcons;
 }
@@ -4419,7 +4591,9 @@ function applyAppearance(){ applyUi(); }
 function render(){
   /* 一次渲染共用同一个「现在」：时间分组、相对时间文案、绝对模式同一时钟基准。 */
   renderClockMs = Date.now();
+  trackDetailLeave();
   try { renderInner(); } finally { renderClockMs = 0; }
+  restoreStoredDrafts();
   syncRecentOutputsWatch();
   renderDataAlerts();
 }
@@ -4808,7 +4982,7 @@ function onDetailStructureUpdate(payload){
     var activeFocusKey = '';
     var ae = document.activeElement;
     if (ae && main.contains(ae) && ae.dataset && ae.dataset.focusKey) activeFocusKey = ae.dataset.focusKey;
-    render();
+    renderPreservingDrafts();
     var pb2 = main.querySelector('.pagebody');
     if (pb2) pb2.scrollTop = top;
     if (activeFocusKey) {
@@ -4992,6 +5166,10 @@ function normalizeExternalRefreshPaths(arg){
 }
 async function applyExternalNotesRefresh(quiet, changedProjectPaths){
   var changedMap = normalizeExternalRefreshPaths(changedProjectPaths);
+  if (deferWhileComposing('external', function(){ applyExternalNotesRefresh(quiet, takeExternalRefreshPaths()); })) {
+    mergeExternalRefreshPaths(changedMap);
+    return;
+  }
   if (externalRefreshBusy) {
     mergeExternalRefreshPaths(changedMap);
     externalRefreshPending = true;
@@ -5028,6 +5206,10 @@ async function applyExternalNotesRefresh(quiet, changedProjectPaths){
       }
       if (dr && dr.ok && dr.detail) newDetail = dr.detail;
     }
+    if (deferWhileComposing('external', function(){ applyExternalNotesRefresh(quiet, takeExternalRefreshPaths()); })) {
+      mergeExternalRefreshPaths(changedMap);
+      return;
+    }
     /* 未重读详情（或读取失败）时，newSig 必须与 oldSig 用同一份 oldDetail 基线：
        否则等待 getState 期间 S.detail 从 null → 对象（详情刚加载完）会被误判为签名变化，
        触发多余重绘 / 误提示「已自动同步最新备注」。 */
@@ -5043,9 +5225,11 @@ async function applyExternalNotesRefresh(quiet, changedProjectPaths){
     var changedKeys = Object.keys(changedMap);
     var needRender = !!sigChanged;
     if (sigChanged) invalidateProjOutsCache();
+    if (onLoadedDetail && !newDetail && (sigChanged || changedMap[detailKey0])) shownDetailStale = true;
+    else if (newDetail) shownDetailStale = false;
     for (var ci = 0; ci < changedKeys.length; ci++) {
       var ck = changedKeys[ci];
-      if (ck !== detailKey0) invalidateProjOutsCache(changedMap[ck]);
+      if (ck !== detailKey0 || !newDetail) invalidateProjOutsCache(changedMap[ck]);
       if (inspKey && inspKey === ck) needRender = true;
     }
     if (!sigChanged && !needRender) {
@@ -5162,14 +5346,14 @@ async function openProject(pid, opts){
   if (!res || !res.ok) {
     // 复用已读详情时保留旧数据，只提示失败；新项目仍显示空态。
     if (!samePath) S.detail = null;
-    if (onThisDetail) render();
+    if (onThisDetail) renderPreservingDrafts();
     toast('读取项目详情失败：' + ((res && res.error) || '未知错误'), true);
     return;
   }
   S.detail = res.detail ? adoptProjectDetail(res.detail) : null;
   // RC36：刷新「相关产出」跨项目缓存，保证回到最近改动时与详情页口径一致
   if (S.detail) rememberProjectOutputs(S.detail.path, S.detail.outputs || []);
-  if (onThisDetail) render();
+  if (onThisDetail) renderPreservingDrafts();
 }
 /* RC36：工程检查器「相关产出」点击 —— 切到所属项目详情「产出」页签并选中该产出（复用现有选中 / 产出检查器） */
 async function openRelatedOutput(projId, outKey, outFull){
@@ -5253,6 +5437,8 @@ function settingsBack(){
   S.resetConfirm = false;
   resetUpdateSourceTransient();
   render();
+  // 停留在设置页期间详情可能已过期
+  if (back === 'detail' && S.detailPath && S.detail) scheduleExternalNotesRefresh(S.detailPath);
 }
 function focusSettingsSearch(){
   var el = document.getElementById('set-search');
@@ -5314,7 +5500,7 @@ function saveNote(quiet){
     return noteSaveChain;
   }
   setNoteStatus('保存中…');
-  var snapshot = { key: key, projPath: it.projPath, relPath: it.relPath, kind: it.kind };
+  var snapshot = { key: key, projPath: it.projPath, relPath: it.relPath, kind: it.kind, draft: beginDraftSave(ta, value) };
   noteSaveChain = noteSaveChain.then(function(){
     // 前一次排队保存可能刚刚写成并更新了 data-saved：在真正执行时再取最新基线，
     // 否则连续两次保存（如失焦后立刻 Ctrl+Enter）会拿旧基线误报冲突。
@@ -5328,6 +5514,7 @@ function saveNote(quiet){
 }
 function finishNoteSave(r, snapshot, value, quiet){
   var key = snapshot.key;
+  settleDraft(snapshot.draft, value, !!(r && r.ok));
   if (!r || !r.ok) {
     var curErr = document.getElementById('note-edit');
     if (curErr && curErr.dataset.key === key) {
@@ -5373,6 +5560,8 @@ function runNoteSave(snapshot, value, baseNote, quiet, force){
         }).then(function(r2){ finishNoteSave(r2, snapshot, value, quiet); })
           .catch(function(e){ finishNoteSave({ ok:false, error:(e && e.message) || e }, snapshot, value, quiet); });
       }
+      settleDraft(snapshot.draft, value, false);
+      dropDraft(snapshot.draft);
       syncLocalNote(key, latest);
       var curC = document.getElementById('note-edit');
       if (curC && curC.dataset.key === key) {
@@ -5469,7 +5658,7 @@ async function toggleMark(it, mark){
   if (S.page === 'detail') await refreshDetailSilent(true);
   reconcileRecentSel();
   reconcileDetailSel();
-  render();
+  renderPreservingDrafts();
   toast(next ? '已标记为「' + MARK_LABEL[next] + '」' : '已取消标记');
 }
 async function openRename(it){
@@ -5513,6 +5702,7 @@ function updateRenamePanelDom(r){
 async function confirmRename(it){
   if (!it) return;
   var oldKey = it.key;
+  flushDrafts();
   var r = await window.api.renameProjectFile({ projectPath: it.projPath, relPath: it.relPath, newContent: S.renameDraft });
   if (!r || !r.ok) {
     S.renamePreview = r || {};
@@ -5523,6 +5713,7 @@ async function confirmRename(it){
   S.renaming = null;
   S.renamePreview = null;
   S.renameDraft = '';
+  moveStoredDrafts(it.projPath, it.relPath, r.newRelPath);
   await refreshStateSilent(true);
   if (S.page === 'detail') {
     await refreshDetailSilent(true);
@@ -6394,9 +6585,9 @@ document.addEventListener('input', function(e){
     render();
     return;
   }
-  if (e.target && e.target.id === 'note-edit') { updateNoteSaveState(); return; }
+  if (e.target && e.target.id === 'note-edit') { updateNoteSaveState(); recordDraft(e.target); return; }
   if (e.target && e.target.id === 'update-custom-url') { S.updateCustomDraft = e.target.value; return; }
-  if (e.target && e.target.id === 'output-note-edit') { updateOutputNoteSaveState(); return; }
+  if (e.target && e.target.id === 'output-note-edit') { updateOutputNoteSaveState(); recordDraft(e.target); return; }
   if (e.target && e.target.id === 'linkpick-search') {
     if (!S.linkPicker) return;
     if (e.isComposing || S.linkPickComposing) return;
@@ -8819,7 +9010,7 @@ window.__pst = {
 
 /* 跟随系统主题：系统切换时立即重绘 */
 if (systemThemeMq) {
-  var onSystemTheme = function(){ if (S.ui && S.ui.theme === 'system') render(); };
+  var onSystemTheme = function(){ if (S.ui && S.ui.theme === 'system') renderPreservingDrafts(); };
   if (typeof systemThemeMq.addEventListener === 'function') systemThemeMq.addEventListener('change', onSystemTheme);
   else if (typeof systemThemeMq.addListener === 'function') systemThemeMq.addListener(onSystemTheme);
 }
@@ -8908,7 +9099,7 @@ function applyActiveChangedFromQuicknote(payload){
     lastProjectPath: p.path,
     noActiveProject: false
   });
-  if (!S.obOpen && S.page !== 'settings') render();
+  if (!S.obOpen && S.page !== 'settings') renderPreservingDrafts();
 }
 
 /* =====================================================================
@@ -8988,5 +9179,5 @@ document.addEventListener('visibilitychange', function(){
 /* =====================================================================
    启动
    ===================================================================== */
-loadState();
+loadStoredDrafts().then(function(){ return loadState(); });
 pullPluginAutoSyncResult();
