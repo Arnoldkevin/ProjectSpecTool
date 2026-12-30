@@ -36,6 +36,7 @@
     },
     "files": [
       "main.js",
+      "core/**/*",
       "preload.js",
       "updater.js",
       "tray-quickopen.js",
