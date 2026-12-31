@@ -855,6 +855,8 @@ node scripts/run-naming-unit.js
 | `scripts/run-naming-service-unit.js` | 使用系统临时目录 | 第三阶段新增，13 |
 | `scripts/run-bridge-unit.js` | 使用系统临时目录 | 第四阶段新增，21 |
 | `scripts/run-compat-unit.js` | 使用系统临时目录 | 第四阶段新增，4 |
+| `scripts/run-ae-bridge-unit.js` | 使用系统临时目录 | 第四阶段新增，21 |
+| `scripts/run-ae-integration.js` | 使用系统临时目录 | 第四阶段新增，6 |
 
 **Electron 回归**（逐个运行，不要并行；运行时会占用窗口和焦点）
 
@@ -887,7 +889,7 @@ node scripts/run-naming-unit.js
 
 - 当前阶段：第四阶段（AE 插件接入核心）
 - 当前分支：`refactor/p4-ae`（从 `refactor/p3-core` 拉出，主人已同意本阶段在本地按任务提交）
-- 下一步：T4.5
+- 下一步：T4.6
 - 阻塞：无
 
 ### 11.2 任务状态
@@ -924,7 +926,7 @@ node scripts/run-naming-unit.js
 | T4.2 后台启动 | 完成 | 2026-12-31 | `refactor/p4-ae` | --background、launcher.json、launch.lnk；run-bridge-unit 21/21，run-bridge-e2e 26/26；插件侧随 T4.3 |
 | T4.3 改造 AE 插件 | 完成 | 2026-12-31 | `refactor/p4-ae` | 插件改为经接口读写，删除内置命名、扫描和存储；run-plugin-ae-stub 63/63，run-ae-safety-unit 29/29，quicknote 84/84 |
 | T4.4 兼容与部署 | 完成 | 2026-12-31 | `refactor/p4-ae` | 协议兼容列表、占用时提示重启 AE；run-compat-unit 4/4，plugin-autosync 80/80，plugin-e2e 66/66 |
-| T4.5 更新 AE 测试 | 未开始 | | | |
+| T4.5 更新 AE 测试 | 完成 | 2026-12-31 | `refactor/p4-ae` | 假服务与契约测试、真实 HTTP 集成测试；run-ae-bridge-unit 21/21，run-ae-integration 6/6；对照见 11.5 |
 | T4.6 替换工程识别 | 未开始 | | | |
 | T4.7 真机验收 | 未开始 | | | |
 | T5.1 恢复界面与诊断 | 未开始 | | | |
@@ -984,6 +986,7 @@ node scripts/run-naming-unit.js
 | 2026-12-31 | T4.3 | 原生渲染事件也进入 outbox；无法再提交的记录改名 .failed 保留；超过 1000 帧改用紧凑格式 framePack 并分批发送 | 不丢记录，也不让单条坏记录或超大请求阻塞后续补发 | 否（实现细节） |
 | 2026-12-31 | T4.3 | 配置损坏期间面板沿用上一次正常的配置，不再回退旧工具目录配置 | 新插件只依赖桌面端 | 否（实现细节） |
 | 2026-12-31 | T4.4 | AE 运行中仍按原决定跳过自动同步，只在提示中补充重启 AE；文件被占用时给出单独提示 | 不改变 RC39 已确认的自动同步策略 | 否（实现细节） |
+| 2026-12-31 | T4.5 | 旧模拟用例保留在原文件，改为驱动真实核心；请求断言集中在 run-ae-bridge-unit | 逐条改写 63 组旧用例收益小，保留原断言更能保证覆盖面不减少 | 否（实现细节） |
 
 ### 11.4 交接日志模板
 
@@ -1055,3 +1058,24 @@ node scripts/run-naming-unit.js
 - 验证（命令 + 通过数）：发版前在隔离环境模拟界面操作 46/46，AE 2025 真机联动 25/25（保存、备注同步、切换工程与项目、草稿保留、真实渲染后的产出关联、改名后关联保持）。升级版本号后 `npm run test:unit` 17/17 组、core-e2e 60/60、data-safety-e2e 23/23、rc23 967/967、update-e2e 58/58、plugin-e2e 65/65、cards-group 138/138。安装包内 185 个程序文件和 7 个插件相关文件与源码一致，打包后的程序可在隔离目录启动。
 - 未验证：NSIS 真实覆盖安装；AE 中人工点击面板；AE 2025 以外的版本。
 - 停在哪里 / 下一步：分支未合并 `main`。主人已同意开始第四阶段。
+
+### 11.5 AE 测试迁移对照（T4.5）
+
+原有用例全部保留。`run-plugin-ae-stub.js` 接到同进程的真实核心，继续按最终结果断言；新增的 `run-ae-bridge-unit.js` 断言插件发出的请求，其中契约和界面用例在假服务与真实核心上各跑一遍。
+
+| 原覆盖内容 | 原位置 | 现在的位置 |
+| --- | --- | --- |
+| 命名规则、序号递增、跨天、两种模式 | run-plugin-ae-stub | 原用例保留；另有 run-naming-service-unit、run-naming-unit |
+| 保存与输出台账、非标准项目不写 | run-plugin-ae-stub | 原用例保留；run-bridge-unit 的 save.commit、output.commit |
+| 原生渲染去重、序列帧基线 | run-plugin-ae-stub | 原用例保留；run-bridge-unit 的 ledger.append；run-ae-bridge-unit 的大批量帧 |
+| 切根重映射、根外项目 | run-plugin-ae-stub | 原用例保留；run-bridge-unit 的重映射与根外放行 |
+| 工程列表范围与排序 | run-plugin-ae-stub | 原用例保留；run-bridge-unit 的 files.list |
+| JSON 解析 | run-ae-safety-unit | 原位保留，序列化改测紧凑格式 |
+| 损坏文件、未知字段、备份、中断恢复、锁 | run-ae-safety-unit | 原位改为经接口调用；底层细节在 run-json-store-unit。备份保留数按核心的 20 份；写入中途失败在接口层模拟 |
+| 队列避让序号 | run-ae-safety-unit | 原位改为经 output.plan 断言 |
+| 备注冲突基线 | run-ae-safety-unit | 原位保留；run-bridge-unit 的 notes.set |
+| 状态文件、多实例、镜像 | plugin_ae_quicknote_stub_test | 原位保留；run-bridge-unit 的 status.report |
+| 回退旧工具目录写状态 | plugin_ae_quicknote_stub_test | 行为已取消，改为断言离线不写文件、恢复后重新上报 |
+| noteUpdatedAt、摘标记、主工程唯一 | plugin_ae_quicknote_stub_test | 原位改调核心；run-bridge-unit 的 save.commit |
+| 对话框计算失败、状态写入失败 | run-plugin-ae-stub | 原位改为由接口注入失败 |
+| 连接、拉起、轮询退避、预览防抖、outbox | 无 | run-ae-bridge-unit、run-ae-integration |
