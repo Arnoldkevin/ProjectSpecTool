@@ -310,6 +310,8 @@ var obLayer = document.getElementById('ob-layer');
 var toastTimer = null;
 var renameTimer = null;
 var noteSaveChain = Promise.resolve();
+var noteSaveSeq = 0;
+var noteSaveDone = {}; // key → 本窗口最近一次保存的结果 {seq, value, dropped}
 var systemThemeMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
 /* =====================================================================
@@ -5501,12 +5503,14 @@ function saveNote(quiet){
   }
   setNoteStatus('保存中…');
   var snapshot = { key: key, projPath: it.projPath, relPath: it.relPath, kind: it.kind, draft: beginDraftSave(ta, value) };
+  var queuedAt = noteSaveSeq;
   noteSaveChain = noteSaveChain.then(function(){
-    // 前一次排队保存可能刚刚写成并更新了 data-saved：在真正执行时再取最新基线，
-    // 否则连续两次保存（如失焦后立刻 Ctrl+Enter）会拿旧基线误报冲突。
-    var liveTa = document.getElementById('note-edit');
-    if (liveTa && liveTa.dataset.key === key && liveTa.dataset.saved != null) {
-      baseNote = liveTa.dataset.saved;
+    // 排队期间前一次保存已有结果：写成了就沿用它的值作基线，避免连续保存误报冲突；
+    // 用户在冲突确认里放弃了，这次排队的保存一并放弃。不能改读编辑框的基线，那里可能已是别处的内容。
+    var done = noteSaveDone[key];
+    if (done && done.seq > queuedAt) {
+      if (done.dropped) { settleDraft(snapshot.draft, value, false); return; }
+      baseNote = done.value;
     }
     return runNoteSave(snapshot, value, baseNote, quiet, false);
   });
@@ -5524,6 +5528,7 @@ function finishNoteSave(r, snapshot, value, quiet){
     toast('备注保存失败：' + ((r && r.error) || '未知错误'), true);
     return;
   }
+  noteSaveDone[key] = { seq: ++noteSaveSeq, value: value, dropped: false };
   syncLocalNote(key, value);
   var cur = document.getElementById('note-edit');
   var mounted = !!(cur && cur.dataset.key === key);
@@ -5560,6 +5565,7 @@ function runNoteSave(snapshot, value, baseNote, quiet, force){
         }).then(function(r2){ finishNoteSave(r2, snapshot, value, quiet); })
           .catch(function(e){ finishNoteSave({ ok:false, error:(e && e.message) || e }, snapshot, value, quiet); });
       }
+      noteSaveDone[key] = { seq: ++noteSaveSeq, value: latest, dropped: true };
       settleDraft(snapshot.draft, value, false);
       dropDraft(snapshot.draft);
       syncLocalNote(key, latest);

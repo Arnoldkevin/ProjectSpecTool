@@ -40,6 +40,7 @@ const SETUP = {
     put(path.join(root, '老片子', '素材', '旧工程.aep'));
     return path.join(root, A);
   },
+  conflict(root) { put(path.join(root, A, REL)); put(path.join(root, A, '.project_notes.json'), notesBody('初始')); return path.join(root, A); },
   sync(root) { put(path.join(root, A, REL)); put(path.join(root, B, REL)); return path.join(root, A); }
 };
 
@@ -199,6 +200,29 @@ const phases = {
     check(await waitFor(async () => (await back()) || qjs("!document.getElementById('qn-draft-bar').hidden"), 10000), '重启后能找到悬浮球草稿');
     if (!(await back())) await qjs("document.getElementById('qn-draft-back').click()");
     check(await waitFor(back), '重启后悬浮球草稿还在');
+  },
+  async conflict() {
+    win.show(); win.focus();
+    const file = path.join(pa, '.project_notes.json');
+    const disk = () => JSON.parse(fs.readFileSync(file, 'utf8')).items[0].note;
+    const external = (note) => js(`window.api.saveNote(${J({ projectPath: pa, relPath: REL, kind: 'AE', note, force: true })})`);
+    const shown = () => js("document.getElementById('note-edit').value");
+    const type = (t) => js(`(function(){var e=document.getElementById('note-edit');e.value=${J(t)};e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    // 点保存按钮时，失焦和点击会先后排入两次保存
+    const twice = (answer) => js(`window.__asked=0; window.confirm=function(){window.__asked++;return ${answer};}; saveNote(true); saveNote(false).then(()=>window.__asked)`);
+    await js(`window.__pst.apply({page:'recent', select:${J(path.join(pa, REL))}})`);
+    check(await waitFor(async () => (await shown()) === '初始'), '打开备注');
+    await type('我的输入');
+    await external('别处一');
+    let asked = await twice(false);
+    check(asked === 1 && disk() === '别处一' && (await shown()) === '别处一', '排队的重复保存不会绕过已取消的冲突', { asked, disk: disk() });
+    await type('我的输入二');
+    await external('别处二');
+    asked = await twice(true);
+    check(asked === 1 && disk() === '我的输入二', '确认覆盖后排队保存不重复询问', { asked, disk: disk() });
+    await type('连续一');
+    asked = await js(`window.__asked=0; saveNote(true); document.getElementById('note-edit').value='连续二'; saveNote(false).then(()=>window.__asked)`);
+    check(asked === 0 && disk() === '连续二', '连续保存沿用刚写入的基线', { asked, disk: disk() });
   },
   async dup() {
     const pc = path.join(root, C), copy = path.join(root, '归档', A);
