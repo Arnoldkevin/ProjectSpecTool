@@ -55,7 +55,6 @@
       "update-states-capture.js",
       "plugin-deploy.js",
       "plugin-autosync.js",
-      "ae-revive.js",
       "plugin-e2e.js",
       "software-icons.js",
       "deploy-helper.ps1",

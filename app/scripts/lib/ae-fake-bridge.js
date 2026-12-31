@@ -63,7 +63,7 @@ function createFakeBridge(o) {
   host.all = {};
   const take = (kind, id, full) => { const x = host.all[id]; if (!x || x.kind !== kind || key(x.full) !== key(full)) fail('BAD_REQUEST', '命名计划无效'); plans.delete(id); return x; };
   const M = {
-    'hello': () => ({ protocol: 1, appVersion: 'fake', methods: Object.keys(M) }),
+    'hello': () => ({ protocol: 1, protocols: [1], appVersion: 'fake', methods: Object.keys(M) }),
     'state.get': (a) => ({ config: Object.assign({}, cfg), projects: Object.keys(o.projects).map(info), current: resolve(a.filePath), mappedLastProject: '', carriedProject: '', rev }),
     'changes.since': (a) => (a.rev < floor || a.rev > rev ? { reset: true, changes: [], rev } : { reset: false, changes: changes.filter((c) => c.rev > a.rev), rev }),
     'project.resolve': (a) => resolve(a.filePath),

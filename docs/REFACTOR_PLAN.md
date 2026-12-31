@@ -841,9 +841,8 @@ node scripts/run-naming-unit.js
 | `scripts/run-recent-outputs-unit.js` | `PST_RECENT_OUTS_TMP` | 7 |
 | `scripts/run-tray-unit.js` | `PST_TRAY_OUT`（不设会写进仓库的 `screenshots/`） | 131 |
 | `scripts/run-thumbnail-unit.js` | `PST_THUMB_TMP` | 25 |
-| `scripts/run-ae-revive-unit.js` | 无 | 305 |
-| `scripts/run-plugin-ae-stub.js` | `PST_PLUGIN_TEST_TMP` | 63 |
-| `scripts/plugin_ae_quicknote_stub_test.js` | 使用系统临时目录 | 84 |
+| `scripts/run-plugin-ae-stub.js` | `PST_PLUGIN_TEST_TMP` | 63（T4.6 后 38） |
+| `scripts/plugin_ae_quicknote_stub_test.js` | 使用系统临时目录 | 84（T4.6 后 72） |
 | `scripts/run-json-store-unit.js` | `PST_STORE_TEST_TMP`（可选） | 第一阶段新增，19 |
 | `scripts/run-ae-safety-unit.js` | 使用系统临时目录 | 第一阶段新增，29 |
 | `scripts/run-demo-unit.js` | 使用系统临时目录 | 第一阶段新增，8 |
@@ -855,8 +854,9 @@ node scripts/run-naming-unit.js
 | `scripts/run-naming-service-unit.js` | 使用系统临时目录 | 第三阶段新增，13 |
 | `scripts/run-bridge-unit.js` | 使用系统临时目录 | 第四阶段新增，21 |
 | `scripts/run-compat-unit.js` | 使用系统临时目录 | 第四阶段新增，4 |
-| `scripts/run-ae-bridge-unit.js` | 使用系统临时目录 | 第四阶段新增，21 |
+| `scripts/run-ae-bridge-unit.js` | 使用系统临时目录 | 第四阶段新增，26 |
 | `scripts/run-ae-integration.js` | 使用系统临时目录 | 第四阶段新增，6 |
+| `scripts/run-host-watch-unit.js` | 使用系统临时目录 | 第四阶段新增，21 |
 
 **Electron 回归**（逐个运行，不要并行；运行时会占用窗口和焦点）
 
@@ -889,7 +889,7 @@ node scripts/run-naming-unit.js
 
 - 当前阶段：第四阶段（AE 插件接入核心）
 - 当前分支：`refactor/p4-ae`（从 `refactor/p3-core` 拉出，主人已同意本阶段在本地按任务提交）
-- 下一步：T4.6
+- 下一步：T4.7
 - 阻塞：无
 
 ### 11.2 任务状态
@@ -927,7 +927,7 @@ node scripts/run-naming-unit.js
 | T4.3 改造 AE 插件 | 完成 | 2026-12-31 | `refactor/p4-ae` | 插件改为经接口读写，删除内置命名、扫描和存储；run-plugin-ae-stub 63/63，run-ae-safety-unit 29/29，quicknote 84/84 |
 | T4.4 兼容与部署 | 完成 | 2026-12-31 | `refactor/p4-ae` | 协议兼容列表、占用时提示重启 AE；run-compat-unit 4/4，plugin-autosync 80/80，plugin-e2e 66/66 |
 | T4.5 更新 AE 测试 | 完成 | 2026-12-31 | `refactor/p4-ae` | 假服务与契约测试、真实 HTTP 集成测试；run-ae-bridge-unit 21/21，run-ae-integration 6/6；对照见 11.5 |
-| T4.6 替换工程识别 | 进行中 | 2026-12-31 | `refactor/p4-ae` | 新识别已接入并通过真机初验，待移除旧机制 |
+| T4.6 替换工程识别 | 完成 | 2026-12-31 | `refactor/p4-ae` | app/core/host-watch/；移除定时器自愈和 ae-revive；run-host-watch-unit 21/21，run-ae-bridge-unit 26/26，run-plugin-ae-stub 38/38，quicknote 72/72；AE 2025 不加载插件初验 13/13，跟随 1.4–1.8 秒 |
 | T4.7 真机验收 | 未开始 | | | |
 | T5.1 恢复界面与诊断 | 未开始 | | | |
 | T5.2 可选改进 | 未开始 | | | 等待 Q3 |
@@ -987,6 +987,14 @@ node scripts/run-naming-unit.js
 | 2026-12-31 | T4.3 | 配置损坏期间面板沿用上一次正常的配置，不再回退旧工具目录配置 | 新插件只依赖桌面端 | 否（实现细节） |
 | 2026-12-31 | T4.4 | AE 运行中仍按原决定跳过自动同步，只在提示中补充重启 AE；文件被占用时给出单独提示 | 不改变 RC39 已确认的自动同步策略 | 否（实现细节） |
 | 2026-12-31 | T4.5 | 旧模拟用例保留在原文件，改为驱动真实核心；请求断言集中在 run-ae-bridge-unit | 逐条改写 63 组旧用例收益小，保留原断言更能保证覆盖面不减少 | 否（实现细节） |
+| 2026-12-31 | T4.6 | 常见语言的“无标题项目”标题直接判为未保存；其他不带路径的文件名先按名称匹配，匹配不到视为未保存 | 兼容其他语言界面的 AE | 否（实现细节） |
+| 2026-12-31 | T4.6 | 只有无响应、出现“打开项目”进度框，或主窗口被禁用且标题为空时才保持上一个结果；标题持续为空 5 秒后清除 | 真机上缺失效果提示框出现时标题已是新工程，普通弹窗不应阻止跟随 | 否（实现细节） |
+| 2026-12-31 | T4.6 | 各 AE 进程的 docId 存入 userData/host-watch.json，桌面端重启后同一进程、同一工程沿用 | 重启后暂存备注仍能自动迁移 | 否（实现细节） |
+| 2026-12-31 | T4.6 | 插件确认保存前后是同一 docId 时也沿用跟踪中的 docId | 覆盖已有文件等创建时间不满足条件的保存仍能迁移 | 否（实现细节） |
+| 2026-12-31 | T4.6 | 无法确定且没有任何匹配时，列出当前项目最近修改的 6 个工程供手动选择 | 否则用户无从选择 | 否（实现细节） |
+| 2026-12-31 | T4.6 | 探测中断超过 20 秒时回退到插件上报；测试模式下仅在 PST_HOST_WATCH=1 时启用 | 探测失效时保留旧能力，并避免回归测试读到本机 AE | 否（实现细节） |
+| 2026-12-31 | T4.6 | 周期任务超过 10 秒未运行时，由面板事件或用户操作重新挂上；两次检查间隔超过 10 秒时，渲染补查范围放宽到上一次检查 | 让停摆期间完成的渲染能在补查时登记 | 否（实现细节） |
+| 2026-12-31 | T4.6 | 删除针对定时器自愈和外部唤醒的旧用例（run-plugin-ae-stub 25 组、quicknote 相关断言、run-ae-revive-unit）；保留的标题解析用例迁入 run-host-watch-unit；RC43 一处断言改为检查新的日志格式 | 被测机制已按计划移除 | 否（实现细节） |
 
 ### 11.4 交接日志模板
 
@@ -1061,7 +1069,7 @@ node scripts/run-naming-unit.js
 
 ### 11.5 AE 测试迁移对照（T4.5）
 
-原有用例全部保留。`run-plugin-ae-stub.js` 接到同进程的真实核心，继续按最终结果断言；新增的 `run-ae-bridge-unit.js` 断言插件发出的请求，其中契约和界面用例在假服务与真实核心上各跑一遍。
+T4.5 时原有用例全部保留（T4.6 的删减见表末）。`run-plugin-ae-stub.js` 接到同进程的真实核心，继续按最终结果断言；新增的 `run-ae-bridge-unit.js` 断言插件发出的请求，其中契约和界面用例在假服务与真实核心上各跑一遍。
 
 | 原覆盖内容 | 原位置 | 现在的位置 |
 | --- | --- | --- |
@@ -1079,3 +1087,4 @@ node scripts/run-naming-unit.js
 | noteUpdatedAt、摘标记、主工程唯一 | plugin_ae_quicknote_stub_test | 原位改调核心；run-bridge-unit 的 save.commit |
 | 对话框计算失败、状态写入失败 | run-plugin-ae-stub | 原位改为由接口注入失败 |
 | 连接、拉起、轮询退避、预览防抖、outbox | 无 | run-ae-bridge-unit、run-ae-integration |
+| 定时器自愈、看门狗、外部唤醒（T4.6） | run-plugin-ae-stub、plugin_ae_quicknote_stub_test、run-ae-revive-unit | 机制已移除；周期任务与补查在 run-ae-bridge-unit，工程识别和标题解析在 run-host-watch-unit |

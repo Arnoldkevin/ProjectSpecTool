@@ -14,7 +14,6 @@ const sampleProjects = require('./sample-projects');
 const trayQuickOpen = require('./tray-quickopen');
 const quicknoteCore = require('./quicknote-core');
 const quicknoteBallModule = require('./quicknote-ball');
-const aeRevive = require('./ae-revive');
 const namingCore = require('./naming-core');
 const ledgerCore = require('./ledger-core');
 const recentOutputsCore = require('./recent-outputs-core');
@@ -192,8 +191,6 @@ function closeAllNotesWatchers() {
 
 let mainWindow = null;
 let quicknoteBall = null;
-/* RC45：AE 面板心跳失联看门狗（仅正常启动启用；测试模式/任意 PST_* 环境变量不启动） */
-let aeReviveWatcher = null;
 const hostWatchModule = require('./core/host-watch');
 const hostWatch = hasSingleInstanceLock && hostWatchModule.shouldStart(process.env) ? hostWatchModule.createHostWatch(core) : null;
 /* RC44：产出条复用悬浮球同一套产出打开 IPC 实现（不重复校验/记录逻辑） */
@@ -3616,7 +3613,6 @@ if (hasSingleInstanceLock) {
   app.on('will-quit', () => {
     trayController.handleWillQuit();
     try { if (quicknoteBall) quicknoteBall.destroy(); } catch (e) {}
-    try { if (aeReviveWatcher) aeReviveWatcher.stop(); } catch (e) {}
     try { if (hostWatch) hostWatch.stop(); } catch (e) {}
     try { if (bridgeServer) bridgeServer.stop(); } catch (e) { logger.warn('bridge', '停止接口服务失败', e); }
     core.dispose();
@@ -3668,16 +3664,6 @@ if (hasSingleInstanceLock) {
       if (hostWatch) hostWatch.start();
       try { quicknoteBall.init(); } catch (e) { logger.error('quicknote', '初始化失败', e); console.error('[quicknote] 初始化失败：', e); }
     });
-    // RC45：AE 面板心跳失联时由桌面端经 AfterFX.exe -r 外部唤醒；测试模式/任意 PST_* 环境变量一律不启动
-    if (!isTestMode() && aeRevive.shouldAutoStart(process.env)) {
-      try {
-        aeReviveWatcher = aeRevive.createAeReviveWatcher({ app });
-        aeReviveWatcher.start();
-      } catch (e) {
-        logger.error('ae-revive', '初始化失败', e);
-        console.error('[ae-revive] 初始化失败：', e);
-      }
-    }
     app.on('activate', () => {
       if (!mainWindow || mainWindow.isDestroyed()) createWindow();
       else trayController.showWindow();

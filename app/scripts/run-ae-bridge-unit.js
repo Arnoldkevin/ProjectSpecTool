@@ -350,6 +350,94 @@ test('台账：大量帧用紧凑格式，多事件分批', () => {
   assert.deepStrictEqual([got[0].produced.frameCount, got[0].produced.first, got[0].produced.last], [1200, 's_0000.png', 's_1199.png']);
 });
 
+/* ---------- 简化后的周期任务 ---------- */
+const live = (c) => c.tasks.filter((t) => !t.cancelled && !t.executed && t.code.includes('__pstQnStatus'));
+function nativeItem(w, c, name, st) {
+  const out = path.join(w.env.proj, '03_AE合成工程', '06_AE渲染输出', name);
+  const it = H.makeRenderQueueItem(c, new H.FakeCompItem('原生', 1920, 1080));
+  it.om.file = new H.FakeFile(out);
+  it.status = st || H.RQ_STATUS.QUEUED;
+  c.renderQueue.push(it);
+  it.finish = () => { H.writeBytes(out); it.status = H.RQ_STATUS.DONE; };
+  return it;
+}
+const confirmed = (w) => w.events().filter((x) => x.state === 'confirmed').length;
+
+test('周期任务：只有一个，关闭时按数字 id 取消，旧回调空转', () => {
+  const w = world('real'), c = w.boot();
+  assert.strictEqual(live(c).length, 1);
+  const old = live(c)[0];
+  assert.ok(old.repeat);
+  assert.deepStrictEqual(Object.keys(c.sandbox.$.global).filter((k) => /Watchdog|Probe|Pulse|Remount|Recheck|Revive|External/.test(k)), []);
+  c.root.onClose();
+  assert.deepStrictEqual(c.cancelledTasks, [old.id]);
+  const n = w.count('status.report');
+  H.runScheduledTask(c, old);
+  assert.strictEqual(w.count('status.report'), n);
+  assert.strictEqual(live(c).length, 0);
+  for (const o of [{ scheduleThrow: true }, { scheduleRepeatFail: true }, { scheduleNoId: true }]) {
+    const d = w.boot(o);
+    d.root.onClose();
+    assert.deepStrictEqual(d.badCancelCalls, []);
+  }
+});
+
+test('周期任务：停摆后面板事件补跑并重新挂上', () => {
+  const w = world('real'), c = w.boot();
+  const old = live(c)[0];
+  c.root.onActivate();
+  assert.strictEqual(live(c)[0], old, '正常运行时不重挂');
+  old.cancelled = true;
+  H.openDoc(c, w.aep2, '片尾');
+  c.timeOffsetMs += 60000;
+  c.root.onActivate();
+  assert.strictEqual(path.resolve(w.last('status.report').params.filePath), path.resolve(w.aep2));
+  assert.strictEqual(live(c).length, 1);
+  const n = w.count('status.report');
+  H.openDoc(c, w.aep, '片头');
+  H.runScheduledTask(c, old);
+  assert.strictEqual(w.count('status.report'), n, '被替换的旧任务不再生效');
+});
+
+test('渲染补查：停摆期间完成的渲染在操作面板时登记', () => {
+  const w = world('real'), c = w.boot();
+  const a = nativeItem(w, c, 'a.mp4');
+  H.runPendingTick(c);
+  live(c)[0].cancelled = true;
+  a.finish();
+  nativeItem(w, c, 'b.mp4').finish(); // 停摆期间新加入并完成
+  c.timeOffsetMs += 10 * 60000;
+  c.ui.etCurNote.text = '备注';
+  c.ui.btnSaveCurNote.onClick();
+  assert.strictEqual(confirmed(w), 2);
+  assert.strictEqual(live(c).length, 1);
+  c.ui.btnRefresh.onClick();
+  assert.strictEqual(confirmed(w), 2, '不重复登记');
+});
+
+test('渲染补查：周期任务从未运行时，其余按钮也能补查', () => {
+  const w = world('real'), c = w.boot();
+  live(c)[0].cancelled = true;
+  nativeItem(w, c, 'c.mp4').finish();
+  c.timeOffsetMs += 10 * 60000;
+  c.ui.btnGrabComp.onClick();
+  assert.strictEqual(confirmed(w), 1);
+  assert.strictEqual(live(c).length, 1);
+});
+
+test('渲染补查：commit 后记录新入队项', () => {
+  const w = world('real'), c = w.boot();
+  H.runPendingTick(c);
+  c.ui.btnRenDraft.onClick();
+  const it = c.renderQueue[0];
+  assert.ok(it, status(c));
+  H.writeBytes(it.om.file.fsName);
+  it.status = H.RQ_STATUS.DONE;
+  c.timeOffsetMs += 10 * 60000;
+  c.ui.btnRefresh.onClick();
+  assert.strictEqual(confirmed(w), 1);
+});
+
 test('源码：版本常量与 ES3 语法', () => {
   const src = fs.readFileSync(H.AE_JSX, 'utf8');
   assert.ok(/var PLUGIN_VERSION = "\d+\.\d+\.\d+";/.test(src) && /var BRIDGE_PROTOCOL = 1;/.test(src));

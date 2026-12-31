@@ -14,7 +14,6 @@ const SUITES = [
   ['run-recent-outputs-unit.js', 'PST_RECENT_OUTS_TMP'],
   ['run-tray-unit.js', 'PST_TRAY_OUT'],
   ['run-thumbnail-unit.js', 'PST_THUMB_TMP'],
-  ['run-ae-revive-unit.js'],
   ['run-plugin-ae-stub.js', 'PST_PLUGIN_TEST_TMP'],
   ['plugin_ae_quicknote_stub_test.js'],
   ['run-json-store-unit.js', 'PST_STORE_TEST_TMP'],

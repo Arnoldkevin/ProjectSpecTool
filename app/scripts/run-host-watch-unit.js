@@ -50,7 +50,22 @@ test('标题解析：完整路径、修改标记、UNC、未保存、空标题',
   assert.strictEqual(p(T('')).kind, 'none');
   assert.strictEqual(p('').kind, 'none');
   assert.strictEqual(p('记事本').kind, 'invalid');
-  assert.strictEqual(hw().extractTitleAep(T('D:\\x\\a.aep *')), 'a.aep');
+  const titleCases = [
+    ['Adobe After Effects 2026 - D:\\p\\A.aep', 'A.aep'],
+    ['Adobe After Effects 2026 - D:\\P ... 105\\玄策宣传片_英文版_V01_凯文.aep', '玄策宣传片_英文版_V01_凯文.aep'],
+    ['Adobe After Effects 2026 - D:\\p\\A.aep *', 'A.aep'],
+    ['Adobe After Effects 2026 - D:\\p\\A.aep (Modified)', 'A.aep'],
+    ['Adobe After Effects 2026 - D:\\p\\A.aep (已修改)', 'A.aep'],
+    ['Adobe After Effects 2026 - D:\\p\\A.aep [兼容性]', 'A.aep'],
+    ['Adobe After Effects 2026 - [兼容性] D:\\p\\A.aep * (Modified)', 'A.aep'],
+    ['Adobe After Effects 2026 - 玄策电力宣传片_V01_凯文.aep', '玄策电力宣传片_V01_凯文.aep'],
+    ['A.aep', 'A.aep'],
+    ['Adobe After Effects 2026 - D:\\p\\A.aepx*', 'A.aepx'],
+    ['Adobe After Effects 2026 - 无标题项目.aep', '无标题项目.aep'],
+    ['Adobe After Effects 2026 - 未命名项目', ''],
+    ['', '']
+  ];
+  for (const [input, want] of titleCases) assert.strictEqual(hw().extractTitleAep(input), want, input);
 });
 
 test('完整路径且存在即确定；字面省略号优先按完整路径', () => {
