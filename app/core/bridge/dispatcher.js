@@ -145,9 +145,13 @@ function createDispatcher(core, opts) {
     if (v !== undefined && !STARS.includes(v)) fail('BAD_REQUEST', '未知的标记：' + v);
     return v;
   }
+  function notesFailed(r) {
+    if (r.code === 'DATA_CORRUPT') fail('DATA_CORRUPT', '备注文件已损坏，为避免丢数据已停止写入');
+    fromStore(r);
+  }
   function readNotes(proj) {
     const r = core.readNotesForWrite(proj);
-    if (!r.ok) fromStore(r);
+    if (!r.ok) notesFailed(r);
     return r.obj.items;
   }
   function noteOf(proj, rel) {
@@ -193,7 +197,7 @@ function createDispatcher(core, opts) {
     let chk = core.assertProjectPath(plan.p);
     if (!chk.ok && scanCore.identifyProject(plan.p)) chk = core.withGrantedProject(plan.p, () => core.assertProjectPath(plan.p));
     if (!chk.ok) fail(/项目文件夹不存在/.test(chk.error) ? 'NOT_FOUND' : 'FORBIDDEN_PATH', zh(chk.error, '项目路径无效'));
-    return { plan, proj: chk.project, target, id: plan.t + '-' + s.host + '-' + plan.n };
+    return { plan, proj: chk.project, target, id: plan.t + '-' + s.host + '-' + plan.n.slice(0, 8) };
   }
   function recordLedger(proj, id, build, out) {
     out.recorded = false;
@@ -308,6 +312,8 @@ function createDispatcher(core, opts) {
     },
 
     'project.activate': (s, p) => {
+      core.loadConfig();
+      if (core.getConfigProblem()) writeConfig(() => {});
       const proj = project(s, p, 'projectPath', true);
       writeConfig((c) => { c.lastProjectPath = proj; c.noActiveProject = false; });
       core.events.emit('active', proj, s.origin);
@@ -348,7 +354,7 @@ function createDispatcher(core, opts) {
       };
       const r = core.mutateNotesEx(proj, rel, 'AE', patch, { dropEmpty: true, conflictCheck: true });
       if (r.conflict) fail('CONFLICT', r.error, r.data);
-      if (!r.ok) fromStore(r);
+      if (!r.ok) notesFailed(r);
       core.syncProjectMemo(proj);
       return r.value;
     },
@@ -386,7 +392,7 @@ function createDispatcher(core, opts) {
         if (!oldRel && source && inPrevRoot(s, source)) { const owner = ae.findOwner(source); if (owner) oldRel = relOf(owner, source); }
         const r = core.mutateNotesEx(proj, plan.r, 'AE', { star, note }, { dropEmpty: true, clearStarOf: star ? oldRel : '', uniqueMain: true });
         if (r.ok) core.syncProjectMemo(proj);
-        else out.noteError = zh(r.error, '备注写入失败');
+        else out.noteError = r.code === 'DATA_CORRUPT' ? '备注文件已损坏，为避免丢数据已停止写入' : zh(r.error, '备注写入失败');
       }
       if (docId) {
         const m = core.migratePendingNotesForSavedStatus({ host: s.host, docId, filePath: target, unsaved: false });

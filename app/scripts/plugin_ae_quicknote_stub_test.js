@@ -2,7 +2,7 @@
 
 /* Node VM fake-host tests for ae/项目规范助手.jsx:
  *  - status file write/clear/heartbeat/fallback with stub ScriptUI + File/Folder + app.scheduleTask
- *  - noteUpdatedAt semantics in upsertProjectNote / clearStarForRel / clearMainExcept + memo sync
+ *  - noteUpdatedAt semantics of the core notes operations used by the plugin + memo sync
  * The actual .jsx source is loaded verbatim with test-only instrumentation appended before the
  * trailing buildUI(thisObj); call (no production test hooks are added to the plugin).
  * No real AE host / real %APPDATA% / real project dirs are touched.
@@ -12,6 +12,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const vm = require('vm');
+const { createHost } = require('./lib/ae-bridge-host');
 
 const REPO = path.resolve(__dirname, '..', '..');
 const AE_PATH = path.join(REPO, 'ae', '项目规范助手.jsx');
@@ -59,9 +60,7 @@ function enableV3() {
     projectsRoot: PROJECTS_ROOT, defaultAuthor: '测试', lastProjectPath: '', defaultResolution: '1080p'
   }));
 }
-function disableV3() {
-  try { fs.unlinkSync(V3_CFG); } catch (e) {}
-}
+let host = null;
 
 // ---- ExtendScript File/Folder stubs ----
 class FolderStub {
@@ -237,11 +236,7 @@ function runAeVm(opts) {
   const injection = [
     '    $.global.__pstTestWin = buildUI(thisObj);',
     '    $.global.__pstTest = {',
-    '        upsertProjectNote: upsertProjectNote,',
-    '        clearStarForRel: clearStarForRel,',
-    '        clearMainExcept: clearMainExcept,',
-    '        loadProjectNotes: loadProjectNotes,',
-    '        saveProjectNotes: saveProjectNotes,',
+    '        bridgeMust: bridgeMust,',
     '        reportCurrentEngineering: reportCurrentEngineering,',
     '        startEngineeringStatus: startEngineeringStatus,',
     '        stopEngineeringStatus: stopEngineeringStatus,',
@@ -311,6 +306,7 @@ function runAeVm(opts) {
   };
   const sandbox = {
     console,
+    Socket: host.Socket,
     File: FileStub,
     Folder: FolderStub,
     Window: WindowStub,
@@ -363,10 +359,11 @@ function runWatchdog(vmEnv) {
 let exitCode = 1;
 try {
   enableV3();
+  host = createHost({ userDataDir: V3_DIR, testRoot: TMP });
   const vm1 = runAeVm({ aepPath: AEP_A });
   const statusPath = path.join(V3_DIR, 'current_engineering_ae.json');
   check(!!vm1.win && vm1.win instanceof WindowStub, 'AE buildUI 在 stub 环境启动成功');
-  check(!!vm1.test && typeof vm1.test.upsertProjectNote === 'function', 'AE 测试注入可访问内部函数');
+  check(!!vm1.test && typeof vm1.test.bridgeMust === 'function', 'AE 测试注入可访问内部函数');
   check(vm1.test.getStatusDir().replace(/\\/g, '/') === V3_DIR.replace(/\\/g, '/'), 'AE 状态目录优先 v3 配置目录', vm1.test.getStatusDir());
   check(fs.existsSync(statusPath), 'AE 打开面板即上报 current_engineering_ae.json');
   let st = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
@@ -544,18 +541,20 @@ try {
     'AE 显式 onClose 后旧 tick 回调空转直接 return（不按字符串 cancelTask、不产生新任务）');
   check(!fs.existsSync(statusPath), 'AE 显式 onClose 后旧 tick 空转仍不重建状态文件');
 
-  // fallback legacy tool root when v3 config absent
-  disableV3();
+  // 桌面端不在时不回退到直接写文件
+  host.stop();
   const legacyStatus = path.join(LEGACY_ROOT, 'current_engineering_ae.json');
   vm1.app.project = vm1.projectState;
   vm1.projectState.file = new FileStub(AEP_A);
   vm1.test.reportCurrentEngineering(true);
-  check(fs.existsSync(legacyStatus), 'AE v3 未装时回退旧工具目录写状态', legacyStatus);
-  check(!fs.existsSync(statusPath), 'AE 回退时不在 v3 目录写状态');
+  check(!fs.existsSync(legacyStatus), 'AE 桌面端离线时不向旧工具目录写状态', legacyStatus);
+  check(!fs.existsSync(statusPath), 'AE 桌面端离线时不直接写 v3 状态');
+  host.start();
+  vm1.win.findButton('刷新').onClick();
+  vm1.test.reportCurrentEngineering(true);
+  check(fs.existsSync(statusPath), 'AE 桌面端恢复后重新上报状态');
   vm1.app.project = null;
   vm1.test.reportCurrentEngineering(true);
-  check(!fs.existsSync(legacyStatus), 'AE 回退目录无工程时也清理状态文件');
-  enableV3();
 
   // P2-1 multi-instance: two AE processes write independent instance files; stop removes only own file;
   // legacy fixed mirror is deleted only when its instanceId belongs to the stopping instance.
@@ -644,7 +643,12 @@ try {
       { relPath: '03_AE合成工程\\02_工程素材\\Other_V01.aep', kind: 'AE', star: '', note: '别条', updatedAt: '2026-12-16 09:00', noteUpdatedAt: '2026-12-16 09:00:05' }
     ]
   }, null, 2));
-  const T = vm1.test;
+  const core = host.core;
+  const T = {
+    upsertProjectNote: (p, rel, kind, star, note) => vm1.test.bridgeMust('notes.set', { projectPath: p, relPath: rel, star, note, force: true }),
+    clearStarForRel: (p, rel) => core.mutateNotesEx(p, relNew, 'AE', { star: 'main', note: '' }, { dropEmpty: true, clearStarOf: rel }),
+    clearMainExcept: (p, rel) => { core.mutateNotesEx(p, rel, 'AE', { star: 'main', note: '' }, { dropEmpty: true, uniqueMain: true }); core.syncProjectMemo(p); }
+  };
   T.upsertProjectNote(PROJECT, relOld, 'AE', 'main', '旧多行\n第二行');
   let notes = JSON.parse(fs.readFileSync(notesPath, 'utf8'));
   let it = notes.items.find(x => x.relPath === relOld);
@@ -914,6 +918,7 @@ try {
   console.log('RESULT ' + results.filter(r => r.ok).length + '/' + results.length + ' PASS');
   exitCode = 1;
 } finally {
+  if (host) host.stop();
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) {}
 }
 process.exit(exitCode);

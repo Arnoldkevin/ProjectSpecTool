@@ -30,10 +30,8 @@ function test(name, fn) {
   catch (e) { failed++; console.log('FAIL ' + name + '\n  ' + (e && e.stack || e)); }
 }
 
-const EXPOSE = ['parseJsonSafe', 'parseJsonStrict', 'serializeJson', 'serializeCompactJson',
-  'loadProjectNotes', 'upsertProjectNote', 'clearStarForRel', 'clearMainExcept', 'loadGlobalConfig',
-  'readJsonFileChecked', 'writeTextFileAtomic', 'patchGlobalConfig', 'listManagedProjects', 'storeShortKey',
-  'collectQueuedOutputs', 'getNextSimpleSeqInDir', 'getNextDateSeqInDir', 'resolveSimpleTargetInDir'];
+const EXPOSE = ['parseJsonSafe', 'parseJsonStrict', 'serializeCompactJson', 'bridgeCall', 'bridgeMust', 'fetchState',
+  'loadGlobalConfig', 'patchGlobalConfig', 'listManagedProjects', 'collectQueuedOutputs', 'scanAeFiles'];
 
 function boot(opts) {
   opts = opts || {};
@@ -101,7 +99,7 @@ test('json: 深度限制与危险键', () => {
   const o = J.fn.parseJsonSafe('{"__proto__":{"x":1},"constructor":1,"prototype":2,"hasOwnProperty":3}');
   assert.strictEqual(o.x, undefined);
   assert.deepStrictEqual(Object.keys(o), ['hasOwnProperty']);
-  assert.deepStrictEqual(JSON.parse(J.fn.serializeJson(o, 0)), { hasOwnProperty: 3 });
+  assert.deepStrictEqual(JSON.parse(J.fn.serializeCompactJson(o)), { hasOwnProperty: 3 });
 });
 
 test('json: 单反斜杠路径容错', () => {
@@ -113,7 +111,6 @@ test('json: 序列化往返无损', () => {
   for (let i = 0; i < 40; i++) all += String.fromCharCode(i);
   const v = { s: all + '"\\中文\u2028', n: [0, -1.25, 1767000000000], e: {}, a: [], z: null, b: false };
   const inner = J.fn.parseJsonSafe(JSON.stringify(v));
-  assert.deepStrictEqual(JSON.parse(J.fn.serializeJson(inner, 0)), v);
   assert.deepStrictEqual(JSON.parse(J.fn.serializeCompactJson(inner)), v);
 });
 
@@ -122,25 +119,35 @@ const rd = (f) => fs.readFileSync(f, 'utf8');
 const writeNotes = (c, items) => fs.writeFileSync(c.notesPath, JSON.stringify({ version: 1, items }, null, 2));
 const leftovers = (dir) => fs.readdirSync(dir).filter((n) => /\.lock$|\.bak-swap$|\.tmp-/.test(n));
 
+/* 读写已交给桌面端核心；这里经插件的通信客户端验证同样的安全性质。 */
+const getNote = (c) => c.fn.bridgeCall('notes.get', { projectPath: c.env.proj, relPath: c.rel });
+const setNote = (c, star, note) => c.fn.bridgeMust('notes.set', { projectPath: c.env.proj, relPath: c.rel, star, note, force: true });
+
+test('store: 插件不再直接读写项目数据', () => {
+  const src = fs.readFileSync(H.AE_JSX, 'utf8');
+  for (const n of ['.project_notes.json', '.project_ledger.ndjson', 'config.json', 'rules.json']) assert.ok(!src.includes(n), n);
+});
+
 test('store: 读取状态划分', () => {
   const c = boot();
-  assert.strictEqual(c.fn.readJsonFileChecked(c.notesPath).status, 'missing');
+  assert.strictEqual(getNote(c).ok, true);
   fs.writeFileSync(c.notesPath, '');
-  assert.strictEqual(c.fn.readJsonFileChecked(c.notesPath).status, 'corrupt');
+  assert.strictEqual(getNote(c).code, 'DATA_CORRUPT');
   fs.writeFileSync(c.notesPath, '{"a"');
-  assert.strictEqual(c.fn.readJsonFileChecked(c.notesPath).status, 'corrupt');
+  assert.strictEqual(getNote(c).code, 'DATA_CORRUPT');
   writeNotes(c, []);
-  assert.strictEqual(c.fn.readJsonFileChecked(c.notesPath).status, 'ok');
+  assert.strictEqual(getNote(c).ok, true);
 });
 
 test('store: 坏备注文件拒绝写入并提示', () => {
   for (const bad of ['{"items":[', '', '{"items":{}}', '[]']) {
     const c = boot({ setup: (env) => fs.writeFileSync(path.join(env.proj, '.project_notes.json'), bad) });
     assert.ok(c.ui.txtStatus.text.includes('备注文件损坏，已停止写入'), c.ui.txtStatus.text);
-    assert.strictEqual(c.fn.loadProjectNotes(c.env.proj).items.length, 0);
-    assert.throws(() => c.fn.upsertProjectNote(c.env.proj, c.rel, 'AE', 'key', 'x'), /备注文件/);
-    assert.throws(() => c.fn.clearStarForRel(c.env.proj, c.rel), /备注文件/);
-    assert.throws(() => c.fn.clearMainExcept(c.env.proj, c.rel), /备注文件/);
+    assert.strictEqual(c.fn.scanAeFiles(c.env.proj)[0].note, '');
+    assert.throws(() => setNote(c, 'key', 'x'), /备注文件/);
+    assert.throws(() => setNote(c, '', ''), /备注文件/);
+    const r = c.bridge.core.mutateNotesEx(c.env.proj, c.rel, 'AE', { star: 'main', note: '' }, { dropEmpty: true, clearStarOf: 'a.aep', uniqueMain: true });
+    assert.strictEqual(r.ok, false);
     assert.strictEqual(rd(c.notesPath), bad);
     assert.ok(!fs.existsSync(path.join(c.env.proj, '工程备忘.txt')));
     assert.deepStrictEqual(leftovers(c.env.proj), []);
@@ -150,16 +157,16 @@ test('store: 坏备注文件拒绝写入并提示', () => {
 test('store: 保留未知字段并备份', () => {
   const c = boot();
   writeNotes(c, [{ relPath: c.rel, kind: 'AE', star: '', note: 'a', noteUpdatedAt: 'x', custom: 7 }]);
-  c.fn.upsertProjectNote(c.env.proj, c.rel, 'AE', 'key', '');
+  setNote(c, 'key', '');
   const it = JSON.parse(rd(c.notesPath)).items[0];
   assert.strictEqual(it.custom, 7);
   assert.strictEqual(it.noteUpdatedAt, undefined);
   const root = path.join(path.dirname(c.cfgPath), 'backups', 'notes');
   const dirs = fs.readdirSync(root);
   assert.deepStrictEqual(dirs, [path.basename(c.env.proj) + '-' + require('../core/json-store').shortKey(c.env.proj)]);
-  for (let i = 0; i < 12; i++) c.fn.upsertProjectNote(c.env.proj, c.rel, 'AE', 'key', 'n' + i);
+  for (let i = 0; i < 12; i++) setNote(c, 'key', 'n' + i);
   const names = fs.readdirSync(path.join(root, dirs[0])).filter((n) => n !== 'origin.json');
-  assert.strictEqual(names.length, 10);
+  assert.strictEqual(names.length, 14); // 核心保留最近 20 份
   assert.deepStrictEqual(leftovers(c.env.proj), []);
 });
 
@@ -167,13 +174,15 @@ test('store: 写入中途失败保留原文件，中断后可恢复', () => {
   const c = boot();
   writeNotes(c, [{ relPath: c.rel, note: 'old' }]);
   const before = rd(c.notesPath);
-  c.renameHook = (src) => !/\.tmp-/.test(src);
-  assert.throws(() => c.fn.upsertProjectNote(c.env.proj, c.rel, 'AE', '', 'new'), /写入/);
-  c.renameHook = null;
+  const orig = c.bridge.core.mutateNotesEx;
+  c.bridge.core.mutateNotesEx = () => { throw Object.assign(new Error('EIO: boom'), { code: 'EIO' }); };
+  let r;
+  try { r = c.fn.bridgeCall('notes.set', { projectPath: c.env.proj, relPath: c.rel, note: 'new', force: true }); } finally { c.bridge.core.mutateNotesEx = orig; }
+  assert.strictEqual(r.code, 'IO_ERROR');
   assert.strictEqual(rd(c.notesPath), before);
   assert.deepStrictEqual(leftovers(c.env.proj), []);
   fs.renameSync(c.notesPath, c.notesPath + '.bak-swap');
-  assert.strictEqual(c.fn.loadProjectNotes(c.env.proj).items[0].note, 'old');
+  assert.strictEqual(getNote(c).result.note, 'old');
   assert.strictEqual(rd(c.notesPath), before);
 });
 
@@ -183,14 +192,12 @@ test('store: 锁被占用时拒绝，残留锁可清除', () => {
   const lock = c.notesPath + '.lock';
   fs.mkdirSync(lock);
   fs.writeFileSync(path.join(lock, 'owner.json'), '{"owner":"desktop","pid":1,"at":1}');
-  assert.throws(() => c.fn.upsertProjectNote(c.env.proj, c.rel, 'AE', '', 'x'), /其他程序写入/);
+  assert.throws(() => setNote(c, '', 'x'), /其他程序写入/);
   assert.ok(fs.existsSync(lock));
   const old = new Date(Date.now() - 60000);
   fs.utimesSync(lock, old, old);
-  let seen = null;
-  c.renameHook = () => { seen = JSON.parse(rd(path.join(lock, 'owner.json'))); };
-  c.fn.upsertProjectNote(c.env.proj, c.rel, 'AE', '', 'x');
-  assert.strictEqual(seen.owner, 'ae');
+  setNote(c, '', 'x');
+  assert.strictEqual(getNote(c).result.note, 'x');
   assert.ok(!fs.existsSync(lock));
 });
 
@@ -205,6 +212,7 @@ test('store: 配置只改指定键，坏配置拒绝写入', () => {
   H.findButton(c.ui.etAuthor.parent, '保存').onClick();
   assert.strictEqual(H.readConfig(c.env).defaultAuthor, '李四');
   fs.writeFileSync(c.cfgPath, '{broken');
+  c.fn.fetchState();
   assert.strictEqual(c.fn.loadGlobalConfig().projectsRoot, c.env.projectsRoot);
   c.ui.btnSetGlobal.onClick();
   assert.strictEqual(rd(c.cfgPath), '{broken');
@@ -296,10 +304,12 @@ test('queue: 状态过滤、大小写与序列帧', () => {
   bad.outputModule = () => { throw new Error('bad'); };
   const res = c.fn.collectQueuedOutputs(null);
   assert.strictEqual(res.length, 1);
-  assert.strictEqual(c.fn.getNextSimpleSeqInDir(d, 'logo', MMDD, res), 2);
-  assert.strictEqual(c.fn.getNextDateSeqInDir(d, H.TODAY, [path.join(d, 'a_' + H.TODAY + '_07[###].exr')]), '08');
+  const plan = (content, reserved) => c.fn.bridgeMust('output.plan', { projectPath: c.env.proj, action: 'ae_draft', content, reserved: c.fn.parseJsonSafe(JSON.stringify(Array.from(reserved || []))), preview: true }).fileName;
+  assert.ok(plan('logo', [path.join(d, 'a_' + H.TODAY + '_07[###].exr')]).includes(H.TODAY + '_08'));
+  H.updateConfig(c.env, { namingModeOutput: 'simple' });
+  assert.strictEqual(plan('logo', res), 'logo_' + MMDD + '_2.mp4');
   H.writeBytes(path.join(d, 'Shot_' + MMDD + '_3.mov'));
-  assert.strictEqual(c.fn.getNextSimpleSeqInDir(d, 'shot', MMDD), 4);
+  assert.strictEqual(plan('shot'), 'shot_' + MMDD + '_4.mp4');
 });
 
 test('queue: 剪贴板兜底路径在会话内占名', () => {
@@ -394,9 +404,11 @@ function baselineCase(edit, btn) {
   c.ui[edit].text = 'mine';
   writeNotes(c, [{ relPath: c.rel, kind: 'AE', star: 'key', note: 'theirs' }]);
   // 连续两次保留编辑的刷新
-  H.updateConfig(c.env, { touch: 1 });
+  H.updateConfig(c.env, { defaultResolution: '2k' });
+  const before = c.bridge.callsOf('files.list').length;
   H.runPendingTick(c);
-  H.updateConfig(c.env, { touch: 2 });
+  assert.ok(c.bridge.callsOf('files.list').length > before, '配置变化应触发刷新');
+  H.updateConfig(c.env, { defaultResolution: '4k' });
   c.confirmDefault = false;
   c.ui[btn].onClick();
   assert.strictEqual(c.confirms.length, 1, '应出现冲突确认');
@@ -413,7 +425,7 @@ test('baseline: 未修改的字段采用新值', () => {
   c.ui.btnRefresh.onClick();
   c.ui.etCurNote.text = 'mine';
   writeNotes(c, [{ relPath: c.rel, kind: 'AE', star: 'key', note: 'base' }]);
-  H.updateConfig(c.env, { touch: 1 });
+  H.updateConfig(c.env, { defaultResolution: '2k' });
   c.ui.btnSaveCurNote.onClick();
   const it = JSON.parse(rd(c.notesPath)).items[0];
   assert.deepStrictEqual([c.confirms.length, it.note, it.star], [0, 'mine', 'key']);

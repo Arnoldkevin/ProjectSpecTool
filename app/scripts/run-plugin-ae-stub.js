@@ -14,6 +14,8 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { createHost } = require('./lib/ae-bridge-host');
+const HOSTS = [];
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const RULES_SRC = path.join(REPO_ROOT, 'rules.json');
@@ -416,7 +418,7 @@ function clickDialogButton(dlg, text) {
 
 
 function setNamingConfig(env, eng, out) {
-    const cfgPath = path.join(env.toolroot, 'config.json');
+    const cfgPath = path.join(env.appdata, '项目规范助手', 'config.json');
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
     if (eng === undefined) delete cfg.namingModeEngineering; else cfg.namingModeEngineering = eng;
     if (out === undefined) delete cfg.namingModeOutput; else cfg.namingModeOutput = out;
@@ -426,14 +428,13 @@ function setNamingConfig(env, eng, out) {
 
 function activeConfigPath(env) {
     const v3 = path.join(env.appdata, '项目规范助手', 'config.json');
-    return fs.existsSync(v3) ? v3 : path.join(env.toolroot, 'config.json');
+    return fs.existsSync(v3) ? v3 : path.join(env.appdata, '项目规范助手', 'config.json');
 }
 
 function useV3Config(env) {
     const v3Dir = path.join(env.appdata, '项目规范助手');
     fs.mkdirSync(v3Dir, { recursive: true });
     const v3 = path.join(v3Dir, 'config.json');
-    fs.copyFileSync(path.join(env.toolroot, 'config.json'), v3);
     return v3;
 }
 
@@ -571,7 +572,8 @@ function makeEnv(prefix) {
     const projA = makeProjectDir(projectsRoot, 'P001_20261219_客户A_项目', 'KHXM');
     const projB = makeProjectDir(projectsRoot, 'P002_20261219_客户B_项目', 'KHXB');
     fs.writeFileSync(path.join(toolroot, 'ProjectSpecTool.ps1'), '# marker\n', 'utf8');
-    fs.writeFileSync(path.join(toolroot, 'config.json'), JSON.stringify({
+    fs.mkdirSync(path.join(appdata, '项目规范助手'), { recursive: true });
+    fs.writeFileSync(path.join(appdata, '项目规范助手', 'config.json'), JSON.stringify({
         projectsRoot: projectsRoot,
         lastProjectPath: projA,
         defaultAuthor: '张三',
@@ -696,7 +698,25 @@ function createAeContext(env, initialFile, compName, opts) {
     fs.mkdirSync(tempDir, { recursive: true });
     FakeFolder.temp = new FakeFolder(tempDir);
     FakeFolder.userData = new FakeFolder(path.join(env.base, 'userdata'));
+    // 同一环境共用一个桌面端核心；opts.bridge 可传入自定义的服务
+    if (!env.bridge) {
+        env.bridge = opts.bridge || createHost({
+            userDataDir: path.join(env.appdata, '项目规范助手'), appDir: env.toolroot, testRoot: RUN_TMP,
+            now: () => RealDate.now() + ((ACTIVE_CTX && ACTIVE_CTX.timeOffsetMs) || 0), autostart: opts.bridgeDown !== true
+        });
+        HOSTS.push(env.bridge);
+        if (!opts.bridge) env.bridge.intercept = (req) => {
+            const c = ACTIVE_CTX;
+            if (c && c.failStatusWrites && req.method === 'status.report' && !req.params.clear) {
+                c.failedStatusWrites = (c.failedStatusWrites || 0) + 1;
+                return { v: 1, id: req.id, ok: false, code: 'IO_ERROR', message: '写入失败' };
+            }
+            return null;
+        };
+    }
+    ctx.bridge = env.bridge;
     const sandbox = {
+        Socket: env.bridge.Socket,
         File: FakeFile,
         Folder: FakeFolder,
         Panel: FakePanel,
@@ -705,7 +725,7 @@ function createAeContext(env, initialFile, compName, opts) {
         app: ctx.app,
         RQItemStatus: RQ_STATUS,
         GetSettingsFormat: { STRING_SETTABLE: 1 },
-        system: { callSystem: function (cmd) { ctx.systemCalls.push(String(cmd)); return ''; } },
+        system: { callSystem: function (cmd) { ctx.systemCalls.push(String(cmd)); if (ctx.onSystem) ctx.onSystem(String(cmd)); return ''; } },
         $: {
             getenv: function (name) { return env.envVars[name] || ''; },
             sleep: function (ms) { if (ctx.onSleep) ctx.onSleep(ms); },
@@ -732,6 +752,7 @@ function createAeContext(env, initialFile, compName, opts) {
             return a === b;
         }
     };
+    if (opts.onSystem) ctx.onSystem = opts.onSystem;
     ctx.sandbox = sandbox;
     vm.createContext(sandbox);
     if (opts.es3Strict) {
@@ -911,6 +932,8 @@ function createAeContext(env, initialFile, compName, opts) {
         ].join('\n');
         code = code.replace(reTail, function () { return injection; });
     }
+    // 旧用例在修改配置后立即触发 tick；轮询间隔由 run-ae-bridge-unit.js 单独验证
+    if (!opts.realPollInterval) code = code.replace('var BRIDGE_POLL_MS = 3000;', 'var BRIDGE_POLL_MS = 0;').replace('pollGap: BRIDGE_POLL_MS', 'pollGap: 0');
     new vm.Script(code, { filename: AE_JSX }).runInContext(sandbox);
     ctx.api = sandbox.$.global.__pstStatusTest || null;
 
@@ -920,7 +943,7 @@ function createAeContext(env, initialFile, compName, opts) {
     ctx.ui = {
         root: ctx.root,
         rowTop: rowTop,
-        btnRefresh: findButton(ctx.root, '刷新'),
+        btnRefresh: findButton(ctx.root, '刷新') || findButton(ctx.root, '重试'),
         btnSetGlobal: findButton(ctx.root, '设为全局'),
         btnTopNewProj: findButton(ctx.root, '新建'),
         ddProj: rowTop ? rowTop.children.find(function (c) { return c.type === 'dropdownlist'; }) : null,
@@ -2213,7 +2236,7 @@ function testAeLedgerNonStandardProject() {
     const env = makeEnv('ae_ledger_nonstd');
     const nonDir = path.join(env.projectsRoot, '杂项项目_非标准');
     fs.mkdirSync(nonDir, { recursive: true });
-    const cfgPath = path.join(env.toolroot, 'config.json');
+    const cfgPath = path.join(env.appdata, '项目规范助手', 'config.json');
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
     cfg.lastProjectPath = nonDir;
     fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2), 'utf8');
@@ -2705,7 +2728,6 @@ function testAeSaveDialogHardeningAndBusyFeedback() {
     const ctx = createAeContext(env, initialAep, '原场景');
     const ui = ctx.ui;
     const OrigWindow = ctx.sandbox.Window;
-    const OrigFile = ctx.sandbox.File;
     const buttonsEnabled = function () {
         return ui.btnSaveMajor.enabled === true && ui.btnSaveMinor.enabled === true &&
             ui.btnRenDraft.enabled === true && ui.btnRenFinal.enabled === true;
@@ -2757,9 +2779,10 @@ function testAeSaveDialogHardeningAndBusyFeedback() {
     ctx.onDialog = function (dlg) {
         computeDlg = dlg;
         const et = dialogNameInput(dlg);
-        ctx.sandbox.File = function () { throw new Error('file boom'); };
+        const prevIntercept = ctx.bridge.intercept;
+        ctx.bridge.intercept = (req) => (req.method === 'save.plan' ? { v: 1, id: req.id, ok: false, code: 'INTERNAL', message: 'file boom' } : null);
         try {
-            if (typeof et.onChanging === 'function') et.onChanging();
+            et.onChange();
             previewErrText = dialogTextContent(dlg);
             clickDialogButton(dlg, '保存');
             check(dlg.closed !== true, 'harden: computeInfo 抛错时对话框保持打开');
@@ -2767,7 +2790,7 @@ function testAeSaveDialogHardeningAndBusyFeedback() {
             check(okBtn && okBtn.enabled === true, 'harden: computeInfo 抛错后确定按钮恢复可用');
             okErrText = dialogTextContent(dlg);
         } finally {
-            ctx.sandbox.File = OrigFile;
+            ctx.bridge.intercept = prevIntercept;
         }
         clickDialogButton(dlg, '保存');
     };
@@ -8106,6 +8129,7 @@ for (const [name, fn] of TESTS) {
         fn();
         const ms = RealDate.now() - t0;
         RESULTS.push({ name, ok: true, ms });
+        while (HOSTS.length) HOSTS.pop().stop();
         console.log('PASS  ' + name + ' (' + (ms / 1000).toFixed(3) + 's)');
     } catch (e) {
         failed++;

@@ -63,12 +63,25 @@ function createLedgerOps(core) {
     return r;
   }
 
+  /* 帧数很多时插件用紧凑格式：rows 为 "序号,大小,相对 t0 的毫秒;..." */
+  function framesOf(raw) {
+    if (raw.framePack === undefined) return raw.frames;
+    const k = raw.framePack;
+    if (!isObj(k) || typeof k.pre !== 'string' || typeof k.suf !== 'string' || !Number.isFinite(k.t0) || typeof k.rows !== 'string') fail('BAD_REQUEST', '序列帧数据无效');
+    return k.rows.split(';').map((row) => {
+      const m = /^(\d+),(\d+),(-?\d+)$/.exec(row);
+      if (!m) fail('BAD_REQUEST', '序列帧数据无效');
+      return [k.pre + m[1] + k.suf, Number(m[2]), k.t0 + Number(m[3])];
+    });
+  }
+
   function freshSequence(raw, produced, ix) {
-    if (produced.kind !== 'sequence' || !Array.isArray(raw.frames)) fail('BAD_REQUEST', '序列帧数据无效');
+    const frames = framesOf(raw);
+    if (produced.kind !== 'sequence' || !Array.isArray(frames)) fail('BAD_REQUEST', '序列帧数据无效');
     const base = ix.base.get(producedKey(produced)) || 0;
     const min = Number(raw.fallbackMinMtime) || 0;
     const picked = [];
-    for (const f of raw.frames) {
+    for (const f of frames) {
       if (!Array.isArray(f) || typeof f[0] !== 'string' || !Number.isFinite(f[1]) || !Number.isFinite(f[2])) fail('BAD_REQUEST', '序列帧数据无效');
       const mt = Math.round(f[2]);
       if (base > 0 ? mt > base : mt >= min) picked.push({ name: f[0], size: Math.max(0, Math.floor(f[1])), mt });
@@ -76,7 +89,7 @@ function createLedgerOps(core) {
     if (!picked.length) return null;
     const exts = new Set(picked.map((f) => ledgerCore.extFromPath(f.name)).filter(Boolean));
     const size = picked.reduce((s, f) => s + f.size, 0);
-    const mtimeMs = Math.max(...picked.map((f) => f.mt)) || Math.round(Number(raw.at)) || Date.now();
+    const mtimeMs = picked.reduce((m, f) => Math.max(m, f.mt), 0) || Math.round(Number(raw.at)) || Date.now();
     const out = Object.assign({}, produced, { frameCount: picked.length, size, first: picked[0].name, last: picked[picked.length - 1].name, mtimeMs, fp: { size, mtimeMs } });
     if (exts.size === 1) out.ext = Array.from(exts)[0]; else delete out.ext;
     return out;
@@ -106,7 +119,7 @@ function createLedgerOps(core) {
     for (const { raw, ev } of prepared) {
       if (ix.ids.has(ev.id) || seen.has('id:' + ev.id)) continue;
       let e = ev;
-      if (raw.frames !== undefined) {
+      if (raw.frames !== undefined || raw.framePack !== undefined) {
         const produced = freshSequence(raw, ev.produced, ix);
         if (!produced) continue;
         e = ledgerCore.normalizeEvent(Object.assign({}, ev, { produced }));

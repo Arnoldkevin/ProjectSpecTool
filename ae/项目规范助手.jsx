@@ -5,8 +5,12 @@
  * 2. 锁定 AE 工程名（切合成不会乱改工程名），一键存小版本 / 正式版 / VF / 测试草稿
  * 3. 一键按用途匹配输出目录（AE过程小样 / 交付同事剪辑 / 整片草稿 / 审片 / 最终交付），
  *    自动防重名递增序号并跳转到渲染队列页面等待用户核对后手动渲染
+ * 4. 项目、备注、台账和命名都通过本机接口交给桌面端处理，插件不直接写这些数据
  */
 (function (thisObj) {
+
+    var PLUGIN_VERSION = "4.0.0";
+    var BRIDGE_PROTOCOL = 1;
 
     // --- Minimal ES3 JSON utilities ---
     function trimStr(s) {
@@ -52,10 +56,6 @@
         f.close();
     }
 
-    /* ---------- 产出关联 / 台账 2A：<项目根>/.project_ledger.ndjson ----------
-     * 只追加事件（UTF-8 无 BOM、LF、紧凑 JSON 一行一条）；任何失败都吞掉，
-     * 绝不阻断保存 / 入队 / 反馈；原生 Ctrl+S 不经过这里，不记录。 */
-    var LEDGER_FILE_NAME = ".project_ledger.ndjson";
 
     function serializeCompactJson(val) {
         if (val === null || val === undefined) return "null";
@@ -134,161 +134,6 @@
             }
         } catch (e2) {}
         return { size: size, mtimeMs: mtimeMs };
-    }
-
-    function parseAeContentFromFileName(fileName) {
-        var nm = safeDecodeUri(String(fileName || "")).replace(/\.aep$/i, "");
-        var m = nm.match(/^.+?_AE_(.+?)_(?:VF|V\d{2}(?:_\d{2})?)(?:_.*)?$/i);
-        if (m && trimStr(m[1])) return m[1];
-        var sp = parseSimpleName(nm);
-        if (sp) return sp.content;
-        return nm.replace(/_V\d+(_\d+)?.*$/i, "");
-    }
-
-    function ledgerBuildSource(projPath, aepFile) {
-        try {
-            if (!aepFile) return null;
-            var full = "";
-            try { full = aepFile.fsName || ""; } catch (e0) { full = ""; }
-            if (!full) return null;
-            var rel = ledgerRelPath(projPath, full);
-            if (!rel) return null;
-            var fileName = ledgerDecodeName(aepFile);
-            var contentName = parseAeContentFromFileName(fileName);
-            var version = "已保存";
-            try { version = parseAeVersionLabel(fileName, rel); } catch (eV) { version = "已保存"; }
-            return {
-                relPath: rel,
-                kind: "AE",
-                contentName: contentName || "",
-                version: version || ""
-            };
-        } catch (eSrc) {
-            return null;
-        }
-    }
-
-    function ledgerProducedFile(projPath, fileObj) {
-        try {
-            if (!fileObj) return null;
-            var full = fileObj.fsName || "";
-            var rel = ledgerRelPath(projPath, full);
-            if (!rel) return null;
-            var stat = ledgerStatFile(fileObj);
-            var out = { kind: "file", relPath: rel };
-            var ext = ledgerExtOf(rel);
-            if (ext) out.ext = ext;
-            var size = Math.floor(Number(stat.size) || 0);
-            var mt = Math.round(Number(stat.mtimeMs) || 0);
-            out.size = size;
-            out.mtimeMs = mt;
-            out.fp = { size: size, mtimeMs: mt };
-            return out;
-        } catch (eProd) {
-            return null;
-        }
-    }
-
-    function ledgerIsStandardRoot(root) {
-        try {
-            if (!root) return false;
-            if ((new File(root + "/.project_spec.json")).exists) return true;
-            var nm = root.substring(root.lastIndexOf("/") + 1);
-            return /^P\d+_\d{8}_/.test(nm);
-        } catch (eStd) {
-            return false;
-        }
-    }
-
-    function appendLedgerEvents(projPath, events) {
-        if (!projPath || !events || !events.length) return false;
-        try {
-            var root = normalizePath(projPath).replace(/\/+$/, "");
-            if (!root) return false;
-            if (!ledgerIsStandardRoot(root)) return false;
-            var ledgerPath = root + "/" + LEDGER_FILE_NAME;
-            var prefix = "";
-            try {
-                var oldFile = new File(ledgerPath);
-                if (oldFile.exists) {
-                    oldFile.encoding = "UTF-8";
-                    if (oldFile.open("r")) {
-                        var oldText = oldFile.read();
-                        oldFile.close();
-                        if (oldText && oldText.length && oldText.charAt(oldText.length - 1) !== "\n") prefix = "\n";
-                    } else {
-                        try { oldFile.close(); } catch (eClose) {}
-                    }
-                }
-            } catch (eReadOld) {
-                prefix = "";
-            }
-            var payload = prefix;
-            for (var i = 0; i < events.length; i++) {
-                if (!events[i]) continue;
-                payload += serializeCompactJson(events[i]) + "\n";
-            }
-            if (payload === prefix) return false;
-            var f = new File(ledgerPath);
-            f.encoding = "UTF-8";
-            if (!f.open("a")) return false;
-            f.write(payload);
-            f.close();
-            return true;
-        } catch (eLedger) {
-            return false;
-        }
-    }
-
-    function ledgerBuildSaveEvent(projPath, mode, source, targetFile) {
-        try {
-            var produced = ledgerProducedFile(projPath, targetFile);
-            if (!produced) return null;
-            var at = ledgerNowMs();
-            return {
-                v: 1,
-                id: ledgerNewId(at, "ae"),
-                at: at,
-                type: "save",
-                host: "ae",
-                saveMode: mode,
-                namingMode: getEngineeringNamingMode(),
-                source: source || null,
-                produced: produced,
-                note: ""
-            };
-        } catch (eB) {
-            return null;
-        }
-    }
-
-    function ledgerBuildOutputEvent(projPath, action, source, fullOutputPath) {
-        try {
-            if (!source) return null;
-            var rel = ledgerRelPath(projPath, fullOutputPath);
-            if (!rel) return null;
-            var produced = { kind: "file", relPath: rel };
-            var ext = ledgerExtOf(rel);
-            if (ext) produced.ext = ext;
-            var at = ledgerNowMs();
-            return {
-                v: 1,
-                id: ledgerNewId(at, "ae"),
-                at: at,
-                type: "output",
-                host: "ae",
-                action: action,
-                state: "pending",
-                namingMode: getOutputNamingMode(),
-                source: source,
-                produced: produced,
-                status: "",
-                note: "",
-                linkedBy: "auto"
-            };
-        } catch (eB2) {
-            return null;
-        }
     }
 
     /* 纯 ES3 递归下降 JSON 解析器：只接受标准 JSON，绝不执行文本。 */
@@ -425,39 +270,6 @@
             });
     }
 
-    function serializeJson(val, indentLevel) {
-        var lvl = indentLevel || 0;
-        var pad = "";
-        for (var p = 0; p < lvl; p++) pad += "  ";
-        var nextPad = pad + "  ";
-
-        if (val === null || val === undefined) return "null";
-        var t = typeof val;
-        if (t === "boolean") return String(val);
-        if (t === "number") return isFinite(val) ? String(val) : "null";
-        if (t === "string") return '"' + jsonEscape(val) + '"';
-        if (val instanceof Array) {
-            if (val.length === 0) return "[]";
-            var arrParts = [];
-            for (var i = 0; i < val.length; i++) {
-                arrParts.push(nextPad + serializeJson(val[i], lvl + 1));
-            }
-            return "[\n" + arrParts.join(",\n") + "\n" + pad + "]";
-        }
-        var objParts = [];
-        for (var k in val) {
-            if (Object.prototype.hasOwnProperty.call(val, k) && val[k] !== undefined) {
-                objParts.push(nextPad + '"' + jsonEscape(k) + '": ' + serializeJson(val[k], lvl + 1));
-            }
-        }
-        if (objParts.length === 0) return "{}";
-        return "{\n" + objParts.join(",\n") + "\n" + pad + "}";
-    }
-
-    function serializeFlatJson(obj) {
-        return serializeJson(obj, 0) + "\n";
-    }
-
     function getDateTimeStr() {
         var d = new Date();
         return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
@@ -481,13 +293,6 @@
         return toWinSlash(fileFsPath);
     }
 
-    /* ---------- 安全存储：锁协议与备份目录命名和 app/core/json-store.js 一致 ---------- */
-    var STORE_LOCK_WAIT_MS = 1500;
-    var STORE_LOCK_STALE_MS = 15000;
-    var STORE_SWAP_SUFFIX = ".bak-swap";
-    var STORE_BACKUP_KEEP = 10;
-    var _storeHeldLocks = {};
-
     function storeErrText(e) {
         return String(e && e.message ? e.message : e);
     }
@@ -501,21 +306,8 @@
         return s.substring(s.lastIndexOf("/") + 1);
     }
 
-    function storeDirName(p) {
-        var s = normalizePath(p).replace(/\/+$/, "");
-        return s.substring(0, s.lastIndexOf("/"));
-    }
-
-    function storeRand() {
-        return (new Date()).getTime().toString(36) + Math.floor(Math.random() * 0x7fffffff).toString(36);
-    }
-
     function isPlainObject(v) {
         return !!v && typeof v === "object" && !(v instanceof Array);
-    }
-
-    function hasItemsArray(v) {
-        return isPlainObject(v) && (v.items === undefined || (v.items instanceof Array));
     }
 
     function storeRemoveFile(p) {
@@ -525,528 +317,474 @@
         } catch (eRm) { return false; }
     }
 
-    function storeRename(p, newName, retries) {
-        var tries = retries || 0;
-        for (var i = 0; i <= tries; i++) {
-            try {
-                if ((new File(p)).rename(newName)) return true;
-            } catch (eRen) {}
-            if (i < tries) storeSleep(50 * (i + 1));
-        }
-        return false;
-    }
-
-    function storeRecoverSwap(p) {
-        var swap = p + STORE_SWAP_SUFFIX;
-        if ((new File(p)).exists || !(new File(swap)).exists) return;
-        if (!storeRename(swap, storeBaseName(p), 2)) _qnStatusDebugLog("store", "recover-swap-failed " + p);
-    }
-
-    function storeReadResult(status, data, raw, error) {
-        return { status: status, data: data, raw: raw, error: error || "" };
-    }
-
-    /* 返回 {status: missing|ok|corrupt|unreadable, data, raw, error} */
-    function readJsonFileChecked(path, validate) {
-        var p = normalizePath(path);
-        var f = new File(p);
-        if (!f.exists && (new File(p + STORE_SWAP_SUFFIX)).exists) {
-            try {
-                withStoreLock(p, function () { storeRecoverSwap(p); });
-            } catch (eRec) {
-                return storeReadResult("unreadable", null, "", "文件正在被替换");
-            }
-            f = new File(p);
-            if (!f.exists && (new File(p + STORE_SWAP_SUFFIX)).exists) {
-                return storeReadResult("unreadable", null, "", "无法恢复中断的写入");
-            }
-        }
-        if (!f.exists) return storeReadResult("missing", null, "");
-        var raw = null;
-        for (var i = 0; i < 4; i++) {
-            try {
-                f = new File(p);
-                f.encoding = "UTF-8";
-                if (f.open("r")) {
-                    raw = stripBom(f.read());
-                    f.close();
-                    break;
-                }
-            } catch (eRead) {
-                try { f.close(); } catch (eClose) {}
-            }
-            if (i < 3) storeSleep(50);
-        }
-        if (raw === null) return storeReadResult("unreadable", null, "", "文件被占用或没有权限");
-        if (!trimStr(raw)) return storeReadResult("corrupt", null, raw, "文件为空");
-        var parsed = parseJsonStrict(raw);
-        if (!parsed.ok) return storeReadResult("corrupt", null, raw, "不是合法 JSON");
-        if (validate && !validate(parsed.value)) return storeReadResult("corrupt", null, raw, "内容格式异常");
-        return storeReadResult("ok", parsed.value, raw);
-    }
-
-    function storeSameText(a, b) {
-        if (a === null || b === null) return false;
-        return a.replace(/\r\n/g, "\n") === b.replace(/\r\n/g, "\n");
-    }
-
-    /* 先写临时文件并读回校验，再分两步替换；失败时恢复原文件并抛错。 */
-    function writeTextFileAtomic(path, text) {
-        var p = normalizePath(path);
-        var name = storeBaseName(p);
-        var tmp = p + ".tmp-" + storeRand();
-        var swap = p + STORE_SWAP_SUFFIX;
-        try {
-            writeTextFile(tmp, text);
-        } catch (eTmp) {
-            storeRemoveFile(tmp);
-            throw new Error("无法写入文件 " + name + "：" + storeErrText(eTmp));
-        }
-        if (!storeSameText(readTextFile(tmp), text)) {
-            storeRemoveFile(tmp);
-            throw new Error("写入 " + name + " 失败：临时文件校验不通过");
-        }
-        var swapped = false;
-        if ((new File(p)).exists) {
-            if ((new File(swap)).exists) storeRemoveFile(swap);
-            if (!storeRename(p, name + STORE_SWAP_SUFFIX, 4)) {
-                storeRemoveFile(tmp);
-                throw new Error("写入 " + name + " 失败：文件被占用或为只读");
-            }
-            swapped = true;
-        }
-        if (!storeRename(tmp, name, 4)) {
-            storeRemoveFile(tmp);
-            if (swapped && !storeRename(swap, name, 4)) {
-                throw new Error("写入 " + name + " 失败，原内容保留在 " + toWinSlash(swap));
-            }
-            throw new Error("写入 " + name + " 失败：无法替换原文件");
-        }
-        if (swapped) storeRemoveFile(swap);
-    }
-
-    function storeDropLockDir(dir) {
-        try {
-            var folder = new Folder(dir);
-            if (!folder.exists) return;
-            var kids = folder.getFiles() || [];
-            for (var i = 0; i < kids.length; i++) {
-                try { kids[i].remove(); } catch (eKid) {}
-            }
-            folder.remove();
-        } catch (eDrop) {
-            _qnStatusDebugLog("store", "drop-lock-failed " + dir);
-        }
-    }
-
-    function storeLockIsStale(dir) {
-        try {
-            var md = (new Folder(dir)).modified;
-            if (!md) return false;
-            return (new Date()).getTime() - md.getTime() > STORE_LOCK_STALE_MS;
-        } catch (eStale) { return false; }
-    }
-
-    /* ExtendScript 的 Folder.create 不独占，所以先建私有目录，再改名为锁目录（目标已存在时改名失败）。 */
-    function withStoreLock(path, fn) {
-        var p = normalizePath(path);
-        var key = p.toLowerCase();
-        if (_storeHeldLocks[key] === true) return fn();
-        var lockName = storeBaseName(p) + ".lock";
-        var lock = p + ".lock";
-        var stage = lock + "-" + storeRand();
-        var ownerText = serializeCompactJson({ owner: "ae", pid: 0, at: (new Date()).getTime(), id: storeRand() });
-        var staged = false;
-        try {
-            staged = (new Folder(stage)).create();
-            if (staged) writeTextFile(stage + "/owner.json", ownerText);
-        } catch (eStage) { staged = false; }
-        if (!staged) {
-            storeDropLockDir(stage);
-            throw new Error("无法写入 " + toWinSlash(storeDirName(p)) + "。\n请确认目录可写，且 AE【编辑 -> 首选项 -> 脚本和表达式 -> 允许脚本写入文件和访问网络】已勾选。");
-        }
-        var waited = 0;
-        while (true) {
-            var got = false;
-            if (!(new Folder(lock)).exists) {
-                try { got = (new Folder(stage)).rename(lockName); } catch (eLock) { got = false; }
-            }
-            if (got) break;
-            if (storeLockIsStale(lock)) {
-                storeDropLockDir(lock);
-                if (!(new Folder(lock)).exists) continue;
-            }
-            if (waited >= STORE_LOCK_WAIT_MS) {
-                storeDropLockDir(stage);
-                throw new Error("文件正被其他程序写入，请稍后重试");
-            }
-            storeSleep(25);
-            waited += 25;
-        }
-        _storeHeldLocks[key] = true;
-        try {
-            return fn();
-        } finally {
-            delete _storeHeldLocks[key];
-            if (readTextFile(lock + "/owner.json") === ownerText) storeDropLockDir(lock);
-        }
-    }
-
-    /* FNV-1a 32 位，与 json-store.js 的 shortKey 相同。 */
-    function storeShortKey(p) {
-        var s = toWinSlash(p).replace(/\\+$/, "").toLowerCase();
-        var h = 0x811c9dc5;
-        for (var i = 0; i < s.length; i++) {
-            h = (h ^ s.charCodeAt(i)) >>> 0;
-            h = (h * 0x193 + (h % 256) * 16777216) % 4294967296;
-        }
-        return ("00000000" + h.toString(16)).slice(-8);
-    }
-
     function storeStamp(ms) {
         var d = new Date(ms);
         return d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + "-" +
             pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds()) + "-" + ("00" + d.getMilliseconds()).slice(-3);
     }
 
-    function storeStampMs(name) {
-        var m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-(\d{3})/.exec(name);
-        if (!m) return 0;
-        var n = [];
-        for (var i = 1; i < 8; i++) n.push(parseInt(m[i], 10));
-        return (new Date(n[0], n[1] - 1, n[2], n[3], n[4], n[5], n[6])).getTime();
+    /* ---------- 与桌面端通信：数据读写、扫描和命名全部由桌面端完成 ---------- */
+    var BRIDGE_TIMEOUT_MS = 2000;
+    var BRIDGE_LAUNCH_WAIT_MS = 15000;
+    var BRIDGE_LAUNCH_GAP_MS = 60000;
+    var BRIDGE_STALE_MS = 30000;
+    var BRIDGE_POLL_MS = 3000;
+    var BRIDGE_POLL_MAX_MS = 30000;
+    var BRIDGE_OFFLINE_TEXT = "无法连接项目规范助手";
+    var BRIDGE_UPGRADE_TEXT = "桌面端版本过旧，请升级项目规范助手";
+
+    var _bridge = {
+        ep: null, seq: 0, launchedAt: 0, offline: false, problem: "", 
+        pollAt: 0, pollGap: BRIDGE_POLL_MS, rev: null, outbox: false, lastFile: "", deadToken: ""
+    };
+
+    function bridgeNow() { return (new Date()).getTime(); }
+
+    function getUserDataDir() {
+        var appData = "";
+        try { appData = $.getenv("APPDATA"); } catch (e0) { appData = ""; }
+        if (!appData) {
+            try { if (Folder.userData) appData = Folder.userData.fsName; } catch (e1) {}
+        }
+        if (!appData) return "";
+        return normalizePath(trimStr(appData)).replace(/\/+$/, "") + "/项目规范助手";
     }
 
-    /* 备份失败不影响写入。与桌面端共用目录，轮转时不动 .guard.json。 */
-    function storeBackup(p, raw, category, minIntervalMs) {
+    function getBridgeDir() {
+        var d = getUserDataDir();
+        return d ? (d + "/bridge") : "";
+    }
+
+    function bridgeFail(code, message) {
+        return { ok: false, code: code, message: message };
+    }
+
+    function bridgeIsDown(r) {
+        return !!r && !r.ok && (r.code === "OFFLINE" || r.code === "TIMEOUT" || r.code === "UNSUPPORTED_VERSION");
+    }
+
+    /* 读取发现文件。异常退出留下的文件心跳会过期，这时不去连接。 */
+    function bridgeReadEndpoint() {
+        var dir = getBridgeDir();
+        if (!dir) return null;
+        var ep = null;
+        try { ep = parseJsonSafe(readTextFile(dir + "/endpoint.json")); } catch (eEp) { ep = null; }
+        if (!isPlainObject(ep)) return null;
+        if (typeof ep.protocol === "number" && ep.protocol < BRIDGE_PROTOCOL) {
+            _bridge.problem = BRIDGE_UPGRADE_TEXT;
+            return null;
+        }
+        var port = Number(ep.port);
+        if (!(port > 0 && port < 65536) || typeof ep.token !== "string" || !ep.token) return null;
+        if (ep.token === _bridge.deadToken) return null;
+        var beat = Number(ep.heartbeatAt) || 0;
+        var limit = Math.max(BRIDGE_STALE_MS, (Number(ep.heartbeatMs) || 0) * 6);
+        if (beat && bridgeNow() - beat > limit) return null;
+        return { port: Math.floor(port), token: ep.token };
+    }
+
+    function bridgeToBytes(s) {
+        try { return unescape(encodeURIComponent(s)); }
+        catch (eEnc) { return unescape(encodeURIComponent(String(s).replace(/[\uD800-\uDFFF]/g, "\uFFFD"))); }
+    }
+
+    /* 返回 {body} 或 {err}。阻塞读取的超时按整秒触发，所以发送后改为非阻塞轮询；此模式下不读 eof。 */
+    function bridgeHttp(port, text, timeoutMs) {
+        var s = null, t0 = bridgeNow();
         try {
-            var base = getStatusDir();
-            if (!base) return;
-            var abs = normalizePath((new File(p)).fsName);
-            var dir = storeDirName(abs);
-            var key = category === "notes" ? (storeBaseName(dir) + "-" + storeShortKey(dir)) : storeBaseName(abs).replace(/\.json$/i, "");
-            var bdir = base + "/backups/" + category + "/" + key;
-            var folder = new Folder(bdir);
-            if (!folder.exists && !folder.create()) throw new Error("mkdir");
-            if (!(new File(bdir + "/origin.json")).exists) writeTextFile(bdir + "/origin.json", serializeJson({ path: toWinSlash(abs) }, 0));
-            var names = [];
-            var files = folder.getFiles() || [];
-            for (var i = 0; i < files.length; i++) {
-                var nm = String(files[i].name);
-                if (/^\d{8}-\d{6}-\d{3}\.json$/.test(nm)) names.push(nm);
+            var body = bridgeToBytes(text);
+            s = new Socket();
+            s.timeout = 2;
+            if (!s.open("127.0.0.1:" + port, "BINARY")) return { err: "connect" };
+            s.write("POST /rpc HTTP/1.0\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: " +
+                body.length + "\r\nConnection: close\r\n\r\n" + body);
+            s.timeout = 0;
+            var parts = [], total = 0, headText = "", head = -1, want = -1, idle = 0;
+            while (true) {
+                var chunk = s.read(65536);
+                if (chunk) {
+                    parts.push(chunk);
+                    total += chunk.length;
+                    idle = 0;
+                    if (head < 0) {
+                        headText += chunk;
+                        var i = headText.indexOf("\r\n\r\n");
+                        if (i >= 0) {
+                            head = i + 4;
+                            var m = /content-length:\s*(\d+)/i.exec(headText.substr(0, i));
+                            if (!m) return { err: "protocol" };
+                            want = parseInt(m[1], 10);
+                        }
+                    }
+                    if (head >= 0 && total - head >= want) break;
+                } else {
+                    idle++;
+                }
+                if (bridgeNow() - t0 >= timeoutMs) return { err: "timeout" };
+                if (idle > 3) storeSleep(1);
             }
-            names.sort();
-            names.reverse();
-            var t = (new Date()).getTime();
-            if (names.length) {
-                var last = storeStampMs(names[0]);
-                if (minIntervalMs && t - last < minIntervalMs) return;
-                if (storeSameText(readTextFile(bdir + "/" + names[0]), raw)) return;
-                if (last >= t) t = last + 1;
-            }
-            if (!(new File(abs)).copy(bdir + "/" + storeStamp(t) + ".json")) throw new Error("copy");
-            for (var j = STORE_BACKUP_KEEP - 1; j < names.length; j++) storeRemoveFile(bdir + "/" + names[j]);
-        } catch (eBak) {
-            _qnStatusDebugLog("store", "backup-failed " + p + " " + storeErrText(eBak));
+            return { body: decodeURIComponent(escape(parts.join("").substr(head, want))) };
+        } catch (eHttp) {
+            return { err: "io" };
+        } finally {
+            try { if (s) s.close(); } catch (eClose) {}
         }
     }
 
-    function storeRefuse(r, label) {
-        if (r.status === "corrupt") throw new Error(label + "已损坏（" + r.error + "），为避免丢数据已停止写入");
-        if (r.status === "unreadable") throw new Error("无法读取" + label + "：" + r.error);
+    function bridgeNewId() {
+        _bridge.seq++;
+        return getStatusInstanceId() + "-" + bridgeNow().toString(36) + "-" + _bridge.seq + "-" + Math.floor(Math.random() * 0xffffff).toString(36);
     }
 
-    /* 在锁内重读并修改。mutator(data) 返回 false 表示无需写入。 */
-    function updateJsonFile(path, opts, mutator) {
-        var p = normalizePath(path);
-        return withStoreLock(p, function () {
-            storeRecoverSwap(p);
-            for (var attempt = 0; attempt <= 3; attempt++) {
-                var r = readJsonFileChecked(p, opts.validate);
-                storeRefuse(r, opts.label);
-                var data = r.status === "ok" ? r.data : opts.defaults();
-                if (mutator(data) === false) return null;
-                var text = serializeJson(data, 0) + "\n";
-                if (r.status === "ok") storeBackup(p, r.raw, opts.category, opts.minIntervalMs);
-                var again = readTextFile(p);
-                if (r.status === "ok" ? again !== r.raw : again !== null) continue;
-                writeTextFileAtomic(p, text);
-                return data;
+    function bridgeSend(ep, method, params, timeoutMs, id) {
+        var req = {
+            v: BRIDGE_PROTOCOL, id: id, token: ep.token,
+            client: { host: "ae", instanceId: getStatusInstanceId(), pluginVersion: PLUGIN_VERSION },
+            method: method, params: params || {}
+        };
+        var r = bridgeHttp(ep.port, serializeCompactJson(req), timeoutMs || BRIDGE_TIMEOUT_MS);
+        if (r.err === "connect") _bridge.deadToken = ep.token; // 每次启动令牌都不同，拒绝连接的端口不再重试
+        if (r.err === "timeout") return bridgeFail("TIMEOUT", "项目规范助手响应超时，请稍后重试");
+        if (r.err) return bridgeFail("OFFLINE", BRIDGE_OFFLINE_TEXT);
+        var res = parseJsonSafe(r.body);
+        if (!isPlainObject(res) || typeof res.ok !== "boolean") return bridgeFail("OFFLINE", BRIDGE_OFFLINE_TEXT);
+        if (!res.ok && res.code === "UNSUPPORTED_VERSION") res.message = BRIDGE_UPGRADE_TEXT;
+        return res;
+    }
+
+    function bridgeDrop(r) {
+        _bridge.ep = null;
+        _bridge.offline = true;
+        _bridge.problem = (r && r.code === "UNSUPPORTED_VERSION") ? BRIDGE_UPGRADE_TEXT : (_bridge.problem || BRIDGE_OFFLINE_TEXT);
+    }
+
+    /* 连接已在运行的桌面端。 */
+    function bridgeAttach() {
+        _bridge.problem = "";
+        var ep = bridgeReadEndpoint();
+        if (!ep) {
+            bridgeDrop(null);
+            return bridgeFail(_bridge.problem === BRIDGE_UPGRADE_TEXT ? "UNSUPPORTED_VERSION" : "OFFLINE", _bridge.problem);
+        }
+        var r = bridgeSend(ep, "hello", {}, BRIDGE_TIMEOUT_MS, bridgeNewId());
+        if (r.ok && Number(r.result.protocol) < BRIDGE_PROTOCOL) r = bridgeFail("UNSUPPORTED_VERSION", BRIDGE_UPGRADE_TEXT);
+        if (!r.ok) {
+            bridgeDrop(r);
+            return bridgeIsDown(r) ? r : bridgeFail("OFFLINE", BRIDGE_OFFLINE_TEXT);
+        }
+        _bridge.ep = ep;
+        _bridge.offline = false;
+        _bridge.problem = "";
+        _bridge.outbox = true;
+        _qnStatusReported = false; // 桌面端可能刚重启，重新上报当前工程
+        // 桌面端重启后，根目录之外的项目需要重新识别才会放行
+        if (_bridge.lastFile) bridgeSend(ep, "project.resolve", { filePath: _bridge.lastFile }, BRIDGE_TIMEOUT_MS, bridgeNewId());
+        return r;
+    }
+
+    /* 经资源管理器打开桌面端生成的快捷方式，在后台启动。 */
+    function bridgeLaunch(manual) {
+        var now = bridgeNow();
+        if (!manual && _bridge.launchedAt && now - _bridge.launchedAt < BRIDGE_LAUNCH_GAP_MS && now >= _bridge.launchedAt) return false;
+        var dir = getBridgeDir();
+        if (!dir) return false;
+        var lnk = new File(dir + "/launch.lnk");
+        if (!lnk.exists) return false;
+        var lnkPath = toWinSlash(lnk.fsName);
+        if (/["%\r\n]/.test(lnkPath)) return false;
+        _bridge.launchedAt = now;
+        try { system.callSystem('cmd.exe /c explorer.exe "' + lnkPath + '"'); } catch (eLaunch) { return false; }
+        var end = bridgeNow() + BRIDGE_LAUNCH_WAIT_MS;
+        var tries = Math.ceil(BRIDGE_LAUNCH_WAIT_MS / 200);
+        for (var i = 0; i < tries && bridgeNow() < end; i++) {
+            if (bridgeReadEndpoint() && bridgeAttach().ok) return true;
+            storeSleep(200);
+        }
+        return false;
+    }
+
+    /* 确保已连接。launch 为真时允许后台启动桌面端。 */
+    function bridgeConnect(launch, manual) {
+        if (_bridge.ep) return true;
+        var r = bridgeAttach();
+        if (r.ok) return true;
+        if (!launch || r.code !== "OFFLINE") return false;
+        return bridgeLaunch(manual);
+    }
+
+    /* 调用桌面端接口，总是返回 {ok, result} 或 {ok:false, code, message}。 */
+    function bridgeCall(method, params, timeoutMs, id) {
+        var reqId = id || bridgeNewId();
+        var r;
+        try {
+            if (!_bridge.ep) {
+                r = bridgeAttach();
+                if (!r.ok) { r.id = reqId; return r; }
             }
-            throw new Error("文件正被其他程序频繁修改，请稍后重试");
-        });
+            var used = _bridge.ep.token;
+            r = bridgeSend(_bridge.ep, method, params, timeoutMs, reqId);
+            if (!r.ok && (r.code === "OFFLINE" || r.code === "UNAUTHORIZED")) {
+                // 桌面端可能已重启：换用新的端口和令牌，以同一编号重发一次
+                bridgeDrop(null);
+                var again = bridgeReadEndpoint();
+                if (again && again.token !== used && bridgeAttach().ok) r = bridgeSend(_bridge.ep, method, params, timeoutMs, reqId);
+                else r = bridgeFail("OFFLINE", _bridge.problem || BRIDGE_OFFLINE_TEXT);
+            }
+            if (bridgeIsDown(r)) bridgeDrop(r);
+        } catch (eCall) {
+            r = bridgeFail("OFFLINE", BRIDGE_OFFLINE_TEXT);
+            bridgeDrop(r);
+        }
+        r.id = reqId;
+        return r;
     }
 
-    function projectNotesPath(projPath) {
-        return normalizePath(projPath).replace(/\/+$/, "") + "/.project_notes.json";
+    function bridgeMust(method, params, timeoutMs) {
+        var r = bridgeCall(method, params, timeoutMs);
+        if (r.ok) return r.result;
+        throw new Error(r.message || BRIDGE_OFFLINE_TEXT);
     }
 
-    function updateProjectNotes(projPath, mutator) {
-        var saved = updateJsonFile(projectNotesPath(projPath), {
-            label: "备注文件",
-            category: "notes",
-            validate: hasItemsArray,
-            defaults: function () { return { version: 1, items: [] }; }
-        }, function (data) {
-            if (!(data.items instanceof Array)) data.items = [];
-            return mutator(data);
-        });
-        if (saved) writeNotesMemo(projPath, saved);
+    /* ---------- 待补发的提交 ---------- */
+    function outboxDir() { return getBridgeDir() + "/outbox"; }
+
+    function outboxSave(method, params, id) {
+        try {
+            var dir = new Folder(outboxDir());
+            if (!dir.exists && !dir.create()) return false;
+            var name = bridgeNow() + "-" + String(id).replace(/[^A-Za-z0-9_-]/g, "");
+            var tmp = new File(outboxDir() + "/" + name + ".tmp");
+            tmp.encoding = "UTF-8";
+            if (!tmp.open("w")) return false;
+            var ok = tmp.write(serializeCompactJson({ v: BRIDGE_PROTOCOL, id: id, method: method, params: params }));
+            tmp.close();
+            if (ok === false || !tmp.rename(name + ".json")) { storeRemoveFile(tmp.fsName); return false; }
+            _bridge.outbox = true;
+            return true;
+        } catch (eBox) { return false; }
     }
 
-    function assertNotesWritable(projPath) {
-        storeRefuse(readJsonFileChecked(projectNotesPath(projPath), hasItemsArray), "备注文件");
+    function outboxRetryable(r) {
+        return bridgeIsDown(r) || r.code === "LOCKED" || r.code === "IO_ERROR" || r.code === "INTERNAL" || r.code === "UNAUTHORIZED";
+    }
+
+    /* 提交已在宿主内完成的操作。暂时失败时存入 outbox，返回值带 queued。 */
+    function bridgeCommit(method, params) {
+        var r = bridgeCall(method, params);
+        if (!r.ok && outboxRetryable(r)) r.queued = outboxSave(method, params, r.id);
+        return r;
+    }
+
+    function outboxFlush() {
+        if (!_bridge.outbox || !_bridge.ep) return 0;
+        var sent = 0;
+        _bridge.outbox = false;
+        try {
+            var dir = new Folder(outboxDir());
+            if (!dir.exists) return 0;
+            var files = dir.getFiles("*.json") || [];
+            files.sort(function (a, b) { return a.fsName < b.fsName ? -1 : (a.fsName > b.fsName ? 1 : 0); });
+            for (var i = 0; i < files.length; i++) {
+                var f = files[i];
+                var item = parseJsonSafe(readTextFile(f.fsName));
+                var valid = isPlainObject(item) && typeof item.id === "string" && isPlainObject(item.params) &&
+                    (item.method === "save.commit" || item.method === "output.commit" || item.method === "ledger.append");
+                var r = valid ? bridgeCall(item.method, item.params, BRIDGE_TIMEOUT_MS, item.id) : bridgeFail("BAD_REQUEST", "");
+                if (r.ok) { storeRemoveFile(f.fsName); sent++; continue; }
+                if (outboxRetryable(r)) { _bridge.outbox = true; break; }
+                // 无法再提交的记录留作排查，不再重试
+                try { f.rename(safeDecodeUri(f.name) + ".failed"); } catch (eRen) {}
+            }
+        } catch (eFlush) { _bridge.outbox = true; }
+        return sent;
+    }
+
+    /* ---------- 状态缓存 ---------- */
+    var _state = null;          // 最近一次 state.get 的结果
+    var _stateFile = "";        // 该结果对应的工程路径
+    var _appliedConfigSig = null;
+    var _appliedProjectsRoot = null;
+    var _filesCache = { key: "", files: [], problem: "" };
+
+    function normalizePath(p) {
+        return String(p || "").replace(/\\/g, "/");
+    }
+
+    function normalizeRootKey(rootPath) {
+        return normalizePath(rootPath || "").replace(/\/+$/, "").toLowerCase();
+    }
+
+    function emptyConfig() {
+        return { projectsRoot: "", defaultAuthor: "", lastProjectPath: "", defaultResolution: "1080p", namingModeEngineering: "simple", namingModeOutput: "simple" };
+    }
+
+    /* 向桌面端取最新状态。失败时保留上一次结果并返回 false。 */
+    function fetchState(previousProject) {
+        var fp = getActiveAepFsPath();
+        var params = {};
+        if (fp) params.filePath = fp;
+        if (_qnStatusDocId) params.docId = _qnStatusDocId;
+        if (previousProject) params.previousProject = previousProject;
+        _bridge.lastFile = fp;
+        var r = bridgeCall("state.get", params);
+        if (!r.ok) {
+            if (!bridgeIsDown(r)) { bridgeDrop(null); _bridge.problem = r.message; }
+            return false;
+        }
+        if (_state && r.result.config && r.result.config.problem) {
+            // 配置损坏期间沿用上一次正常的配置和列表，写入由桌面端拒绝
+            var problem = r.result.config.problem;
+            r.result.config = _state.config;
+            r.result.config.problem = problem;
+            r.result.projects = _state.projects;
+        }
+        _state = r.result;
+        _stateFile = normalizeRootKey(fp);
+        _bridge.rev = r.result.rev;
+        return true;
+    }
+
+    function loadGlobalConfig() {
+        var src = _state && _state.config ? _state.config : {};
+        var cfg = emptyConfig();
+        for (var k in cfg) {
+            if (Object.prototype.hasOwnProperty.call(cfg, k) && typeof src[k] === "string" && src[k]) cfg[k] = src[k];
+        }
+        cfg.namingModeEngineering = normalizeNamingMode(cfg.namingModeEngineering);
+        cfg.namingModeOutput = normalizeNamingMode(cfg.namingModeOutput);
+        if (src.problem) cfg.problem = String(src.problem);
+        return cfg;
+    }
+
+    function currentConfigSignature() {
+        return serializeCompactJson(loadGlobalConfig());
+    }
+
+    function applyWrittenConfig(cfg, wasFresh) {
+        if (_state && cfg) _state.config = cfg;
+        // 写入前已有外部改动时保留旧签名，让面板随后刷新
+        if (wasFresh) _appliedConfigSig = currentConfigSignature();
+        return loadGlobalConfig();
+    }
+
+    function configWasFresh() {
+        if (_appliedConfigSig === null) return true;
+        return fetchState() && _appliedConfigSig === currentConfigSignature();
+    }
+
+    function patchGlobalConfig(patch) {
+        var wasFresh = configWasFresh();
+        return applyWrittenConfig(bridgeMust("config.patch", { defaultAuthor: String(patch.defaultAuthor || "") }).config, wasFresh);
+    }
+
+    function activateProject(projPath) {
+        var wasFresh = configWasFresh();
+        return applyWrittenConfig(bridgeMust("project.activate", { projectPath: projPath }).config, wasFresh);
+    }
+
+    function listManagedProjects() {
+        var out = [];
+        var list = _state && _state.projects ? _state.projects : [];
+        for (var i = 0; i < list.length; i++) out.push({ name: list[i].name, path: list[i].path, prefix: list[i].prefix });
+        return out;
+    }
+
+    /* 当前工程的识别结果；缓存对应别的文件时重新识别。 */
+    function currentDetection() {
+        var fp = getActiveAepFsPath();
+        if (!fp || !_state) return null;
+        var key = normalizeRootKey(fp);
+        if (key !== _stateFile) {
+            _bridge.lastFile = fp;
+            var r = bridgeCall("project.resolve", { filePath: fp });
+            if (!r.ok) return null;
+            _state.current = r.result;
+            _stateFile = key;
+        }
+        return _state.current || null;
+    }
+
+    function resolveCurrentProjectDetection() {
+        var c = currentDetection();
+        if (!c || !c.projectPath) return null;
+        return { path: c.projectPath, physicalPath: c.physicalPath || c.projectPath, remapped: !!c.remapped, project: c.project };
+    }
+
+    function detectedProjectInfo(det) {
+        var p = det.project || {};
+        var name = p.name || storeBaseName(det.path);
+        return { name: name, path: det.path, prefix: p.prefix || name };
+    }
+
+    function parseModuleFromCurrentAep() {
+        var c = currentDetection();
+        return c ? String(c.module || "") : "";
+    }
+
+    function parseAeVersionLabel() {
+        var c = currentDetection();
+        return c ? String(c.versionLabel || "已保存") : "已保存";
+    }
+
+    /* ---------- 工程列表与备注 ---------- */
+    function scanAeFiles(projPath, cached) {
+        var key = normalizeRootKey(projPath);
+        if (cached && _filesCache.key === key) return _filesCache.files;
+        var r = bridgeCall("files.list", { projectPath: projPath, kind: "AE" });
+        if (r.ok) _filesCache = { key: key, files: r.result.files || [], problem: r.result.notesProblem || "" };
+        else if (_filesCache.key !== key) _filesCache = { key: "", files: [], problem: "" };
+        return _filesCache.files;
     }
 
     function notesProblemText(projPath) {
-        if (!projPath) return "";
-        try {
-            var r = readJsonFileChecked(projectNotesPath(projPath), hasItemsArray);
-            if (r.status === "corrupt") return "【警告】备注文件损坏，已停止写入";
-            if (r.status === "unreadable") return "【警告】无法读取备注文件，已停止写入";
-        } catch (eProb) {}
+        if (!projPath || _filesCache.key !== normalizeRootKey(projPath)) return "";
+        if (_filesCache.problem === "corrupt") return "【警告】备注文件损坏，已停止写入";
+        if (_filesCache.problem) return "【警告】无法读取备注文件，已停止写入";
         return "";
     }
 
-    // 仅供只读展示；写入一律走 updateProjectNotes
-    function loadProjectNotes(projPath) {
-        if (!projPath) return { version: 1, items: [] };
-        var r = readJsonFileChecked(projectNotesPath(projPath), hasItemsArray);
-        if (r.status !== "ok" || !(r.data.items instanceof Array)) {
-            return { version: 1, items: [] };
+    function isRelInside(relPath) {
+        var r = String(relPath || "");
+        return !!r && !/^([A-Za-z]:|[\\\/])/.test(r);
+    }
+
+    /* 读取一条备注。strict 为真时读取失败抛错，否则按空处理。 */
+    function fetchNote(projPath, relPath, strict) {
+        if (!isRelInside(relPath)) return { star: "", note: "", updatedAt: "" };
+        var r = bridgeCall("notes.get", { projectPath: projPath, relPath: relPath });
+        if (r.ok) return r.result;
+        if (strict) throw new Error(r.message);
+        return { star: "", note: "", updatedAt: "" };
+    }
+
+    function appendLedgerEvents(projPath, events) {
+        if (!projPath || !events || !events.length) return false;
+        // 分批发送，单次请求不超过接口上限
+        var ok = true, batch = [], weight = 0;
+        for (var i = 0; i <= events.length; i++) {
+            var ev = i < events.length ? events[i] : null;
+            var w = ev ? (ev.framePack ? ev.framePack.rows.length : (ev.frames ? ev.frames.length * 300 : 0)) + 2000 : 0;
+            if (batch.length && (!ev || batch.length >= 100 || weight + w > 800000)) {
+                var r = bridgeCommit("ledger.append", { projectPath: projPath, events: batch });
+                if (!(r.ok || r.queued)) ok = false;
+                batch = []; weight = 0;
+            }
+            if (ev) { batch.push(ev); weight += w; }
         }
-        return r.data;
-    }
-
-    function saveProjectNotes(projPath, notesObj) {
-        updateProjectNotes(projPath, function (data) {
-                var k;
-                for (k in data) if (Object.prototype.hasOwnProperty.call(data, k)) delete data[k];
-                for (k in notesObj) if (Object.prototype.hasOwnProperty.call(notesObj, k)) data[k] = notesObj[k];
-        });
-    }
-
-    // 工程备忘.txt 可随时重新生成，写入失败不打断操作
-    function writeNotesMemo(projPath, notesObj) {
-        var p = normalizePath(projPath).replace(/\/+$/, "");
-        try {
-        // Sync     human-readable memo file
-            var items = (notesObj && notesObj.items) ? notesObj.items.slice(0) : [];
-            items.sort(function (a, b) {
-                var ra = a.star === "main" ? 0 : (a.star === "key" ? 1 : (a.star === "test" ? 3 : 2));
-                var rb = b.star === "main" ? 0 : (b.star === "key" ? 1 : (b.star === "test" ? 3 : 2));
-                if (ra !== rb) return ra - rb;
-                return String(b.updatedAt || "") > String(a.updatedAt || "") ? 1 : -1;
-        });
-        var lines = [
-            "项目重点工程与版本备忘（由《项目规范助手》自动同步）",
-            "================================================"
-        ];
-        for (var i = 0; i < items.length; i++) {
-            var it = items[i];
-            var tag = it.star === "main" ? "[★主工程]" : (it.star === "key" ? "[☆重点]" : (it.star === "test" ? "[测试]" : "[备注]"));
-            var parts = toWinSlash(it.relPath).split("\\");
-            var fn = parts[parts.length - 1];
-            var rawNote = String(it.note || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-            var noteLines = [];
-            if (rawNote) {
-                var splitLines = rawNote.split("\n");
-                for (var j = 0; j < splitLines.length; j++) {
-                    if (trimStr(splitLines[j])) noteLines.push(splitLines[j].replace(/\s+$/, ""));
-                }
-            }
-            if (noteLines.length <= 1) {
-                var oneNote = noteLines.length === 1 ? (" —— " + noteLines[0]) : "";
-                lines.push(tag + " [" + (it.kind || "") + "] " + fn + oneNote);
-            } else {
-                lines.push(tag + " [" + (it.kind || "") + "] " + fn);
-                for (var k = 0; k < noteLines.length; k++) {
-                    lines.push("   " + noteLines[k]);
-                }
-            }
-            lines.push("   路径: " + toWinSlash(it.relPath) + "  (更新: " + (it.updatedAt || "") + ")");
-        }
-        if (items.length === 0) lines.push("（暂无重点工程标注或备注）");
-        writeTextFile(p + "/工程备忘.txt", lines.join("\n") + "\n");
-        } catch (eMemo) {
-            _qnStatusDebugLog("store", "memo-failed " + storeErrText(eMemo));
-        }
-    }
-
-    function upsertProjectNote(projPath, relPath, kind, star, note) {
-        var normRel = toWinSlash(relPath).replace(/^\\+/, "");
-        updateProjectNotes(projPath, function (data) {
-            var nextItems = [];
-            var prev = null;
-            for (var i = 0; i < data.items.length; i++) {
-                var it = data.items[i];
-                if (toWinSlash(it.relPath).replace(/^\\+/, "").toLowerCase() !== normRel.toLowerCase()) {
-                    nextItems.push(it);
-                } else {
-                    prev = it;
-                }
-            }
-            var cleanStar = (star === "main" || star === "key" || star === "test") ? star : "";
-            var cleanNote = trimStr(note);
-            if (cleanStar || cleanNote) {
-                // 在原条目上修改，保留其他软件写入的未知字段
-                var newItem = prev || {};
-                var prevUpdatedAt = prev ? prev.updatedAt : "";
-                var prevNote = prev ? trimStr(prev.note || "") : null;
-                newItem.relPath = normRel;
-                newItem.kind = kind;
-                newItem.star = cleanStar;
-                newItem.note = cleanNote;
-                newItem.updatedAt = getDateTimeStr();
-                if (!cleanNote) delete newItem.noteUpdatedAt;
-                if (cleanNote) {
-                    if (prev && prevNote === cleanNote) {
-                        // 备注文本未变：保留既有备注时间；旧数据缺 noteUpdatedAt 时用旧 updatedAt 回填
-                        var keptNua = prev.noteUpdatedAt || prevUpdatedAt;
-                        if (keptNua) newItem.noteUpdatedAt = String(keptNua);
-                    } else {
-                        newItem.noteUpdatedAt = getDateTimeSecStr();
-                    }
-                }
-                nextItems.push(newItem);
-            }
-            data.items = nextItems;
-        });
-    }
-
-    // 保存新版本时，把标记从旧文件迁移到新文件：旧文件只摘星，备注保留（不改 noteUpdatedAt）
-    function clearStarForRel(projPath, relPath) {
-        var normRel = toWinSlash(relPath).replace(/^\\+/, "").toLowerCase();
-        var changed = false;
-        updateProjectNotes(projPath, function (data) {
-            var nextItems = [];
-            changed = false;
-            for (var i = 0; i < data.items.length; i++) {
-                var it = data.items[i];
-                if (toWinSlash(it.relPath).replace(/^\\+/, "").toLowerCase() === normRel) {
-                    if (it.star) {
-                        if (trimStr(it.note) && !it.noteUpdatedAt && it.updatedAt) it.noteUpdatedAt = String(it.updatedAt);
-                        it.star = "";
-                        it.updatedAt = getDateTimeStr();
-                        changed = true;
-                    }
-                    if (!it.star && !trimStr(it.note)) { changed = true; continue; }
-                }
-                nextItems.push(it);
-            }
-            if (!changed) return false;
-            data.items = nextItems;
-        });
-        return changed;
-    }
-
-    // 主工程全项目唯一：设新主工程时，自动把其它 main 降为普通（不改 noteUpdatedAt）
-    function clearMainExcept(projPath, keepRelPath) {
-        var keep = toWinSlash(keepRelPath).replace(/^\\+/, "").toLowerCase();
-        var changed = false;
-        updateProjectNotes(projPath, function (data) {
-            var nextItems = [];
-            changed = false;
-            for (var i = 0; i < data.items.length; i++) {
-                var it = data.items[i];
-                var k = toWinSlash(it.relPath).replace(/^\\+/, "").toLowerCase();
-                if (it.star === "main" && k !== keep) {
-                    if (trimStr(it.note) && !it.noteUpdatedAt && it.updatedAt) it.noteUpdatedAt = String(it.updatedAt);
-                    it.star = "";
-                    it.updatedAt = getDateTimeStr();
-                    changed = true;
-                    if (!it.star && !trimStr(it.note)) { continue; }
-                }
-                nextItems.push(it);
-            }
-            if (!changed) return false;
-            data.items = nextItems;
-        });
-        return changed;
-    }
-
-    function scanAeFiles(projPath) {
-        var rules = loadSpecRules();
-        var aeRelDir = (rules.scanRoots && rules.scanRoots.AE && rules.scanRoots.AE.dir) ? normalizePath(rules.scanRoots.AE.dir) : "03_AE合成工程";
-        var draftName = (rules.scanRoots && rules.scanRoots.draftFolderName) ? String(rules.scanRoots.draftFolderName) : "00_测试草稿";
-        var aeRoot = new Folder(normalizePath(projPath) + "/" + aeRelDir.replace(/^\/+/, ""));
-        if (!aeRoot.exists) return [];
-        var notes = loadProjectNotes(projPath);
-        var noteMap = {};
-        for (var i = 0; i < notes.items.length; i++) {
-            var it = notes.items[i];
-            var k = toWinSlash(it.relPath).replace(/^\\+/, "").toLowerCase();
-            noteMap[k] = it;
-        }
-        var results = [];
-        var skipRe = /(Adobe After Effects 自动保存|Adobe After Effects Auto-Save|02_工程素材|03_AE模版|04_工程缓存|05_工程备份|06_AE渲染输出)/i;
-
-        function walk(folder) {
-            var children = folder.getFiles();
-            for (var c = 0; c < children.length; c++) {
-                var item = children[c];
-                if (item instanceof Folder) {
-                    var dn = safeDecodeUri(item.name);
-                    if (!skipRe.test(dn)) {
-                        walk(item);
-                    }
-                } else if (item instanceof File) {
-                    var fn = safeDecodeUri(item.name);
-                    if (/\.aep$/i.test(fn)) {
-                        var rel = getRelPathInProject(projPath, item.fsName);
-                        var meta = noteMap[rel.toLowerCase()];
-                        var star = meta ? (meta.star || "") : "";
-                        var note = meta ? (meta.note || "") : "";
-                        var isDraft = (draftName !== "" && rel.indexOf(draftName) !== -1);
-                        var rank = star === "main" ? 0 : (star === "key" ? 1 : ((star === "test" || isDraft) ? 3 : 2));
-                        var modTime = item.modified ? item.modified.getTime() : 0;
-                        var mtimeShort = modTime ? (pad2(item.modified.getMonth() + 1) + "-" + pad2(item.modified.getDate()) + " " + pad2(item.modified.getHours()) + ":" + pad2(item.modified.getMinutes())) : "";
-                        var mtimeFull = modTime ? (item.modified.getFullYear() + "-" + mtimeShort) : "";
-                        results.push({
-                            relPath: rel,
-                            fsName: item.fsName,
-                            fileName: fn,
-                            star: star,
-                            note: note,
-                            isDraft: isDraft,
-                            rank: rank,
-                            mtime: modTime,
-                            mtimeShort: mtimeShort,
-                            mtimeFull: mtimeFull
-                        });
-                    }
-                }
-            }
-        }
-        walk(aeRoot);
-        results.sort(function (a, b) {
-            if (a.rank !== b.rank) return a.rank - b.rank;
-            return b.mtime - a.mtime;
-        });
-        return results;
+        return ok;
     }
 
     function pad2(n) {
         return (n < 10 ? "0" : "") + n;
     }
 
-    function getTodayStr() {
-        var d = new Date();
-        return "" + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate());
-    }
-
     function sanitizeName(s) {
         return trimStr(s).replace(/[\\\/:*?"<>|]/g, "_");
     }
 
-    /* ---------- 命名双模式：简洁（默认）/ 标准（沿用 rules.json 模板） ---------- */
+    /* ---------- 命名双模式：简洁（默认）/ 标准（沿用规则模板） ---------- */
     function normalizeNamingMode(v) {
         return v === "standard" ? "standard" : "simple";
-    }
-
-    function getTodayMmdd() {
-        var d = new Date();
-        return pad2(d.getMonth() + 1) + pad2(d.getDate());
     }
 
     function getEngineeringNamingMode() {
@@ -1065,137 +803,11 @@
         }
     }
 
-    function simpleSanitizeContent(raw) {
-        var s = trimStr(raw == null ? "" : String(raw));
-        s = s.replace(/[\\\/:*?"<>|\x00-\x1f]/g, "_");
-        s = s.replace(/^[\s.]+|[\s.]+$/g, "");
-        return s;
-    }
-
-    function isValidSimpleMmdd(mmdd) {
-        var s = String(mmdd || "");
-        if (!/^(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$/.test(s)) return false;
-        var month = parseInt(s.substring(0, 2), 10);
-        var day = parseInt(s.substring(2, 4), 10);
-        var days = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-        return day >= 1 && day <= days[month - 1];
-    }
-
-    function parseSimpleName(stem) {
-        var m = String(stem == null ? "" : stem).match(/^(.*)_((?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))(?:_([1-9]\d*))?$/);
-        if (!m) return null;
-        if (!isValidSimpleMmdd(m[2])) return null;
-        if (!m[1] || !trimStr(m[1])) return null;
-        return { content: m[1], mmdd: m[2], seq: m[3] ? parseInt(m[3], 10) : 1 };
-    }
-
-    function formatSimpleStem(content, mmdd, seq) {
-        var n = parseInt(seq, 10) || 1;
-        return n <= 1 ? (content + "_" + mmdd) : (content + "_" + mmdd + "_" + n);
-    }
-
-    function simplePrefixList(prefixes) {
-        var list = [];
-        var seen = {};
-        function addOne(v) {
-            var s = simpleSanitizeContent(v);
-            if (!s) return;
-            var key = s.toLowerCase();
-            if (seen[key]) return;
-            seen[key] = true;
-            list.push(s);
-        }
-        if (prefixes instanceof Array) {
-            for (var i = 0; i < prefixes.length; i++) addOne(prefixes[i]);
-        } else {
-            addOne(prefixes);
-        }
-        for (var a = 0; a < list.length; a++) {
-            for (var b = a + 1; b < list.length; b++) {
-                if (list[b].length > list[a].length) {
-                    var tmp = list[a]; list[a] = list[b]; list[b] = tmp;
-                }
-            }
-        }
-        return list;
-    }
-
-    function simpleStripTrailingStandard(sIn) {
-        var s = String(sIn || "");
-        for (var i = 0; i < 4; i++) {
-            var before = s;
-            s = s.replace(/_(?:VF|V\d{2}(?:_\d{2})?)(?:_.*)?$/i, "");
-            s = s.replace(/_\d{8}_\d{2,3}(?:_.*)?$/, "");
-            s = s.replace(/[. ]+$/, "");
-            if (s === before) break;
-        }
-        return s;
-    }
-
-    function simpleContentName(raw, prefixes, fallback) {
-        var s = simpleSanitizeContent(raw);
-        var original = s;
-        if (!s) return simpleSanitizeContent(fallback);
-        var full = s.match(/^.+?_(?:AE|CG|BL)_(.+)_(?:VF|V\d{2}(?:_\d{2})?)(?:_.*)?$/i);
-        if (full && simpleSanitizeContent(full[1])) s = simpleSanitizeContent(full[1]);
-        var draft = s.match(/^(.+)_\d{8}_\d{2,3}$/);
-        if (draft && simpleSanitizeContent(draft[1])) s = simpleSanitizeContent(draft[1]);
-        s = simpleStripTrailingStandard(s);
-        var marked = s.match(/^.+?_(?:AE|CG|BL)_(.+)$/i);
-        if (marked && simpleSanitizeContent(marked[1])) s = simpleSanitizeContent(marked[1]);
-        var list = simplePrefixList(prefixes);
-        for (var i = 0; i < list.length; i++) {
-            var p = list[i];
-            var guard = 0;
-            while (guard++ < 3) {
-                if (s.length > p.length && s.substring(0, p.length).toLowerCase() === p.toLowerCase() && s.charAt(p.length) === "_") {
-                    s = simpleSanitizeContent(s.substring(p.length + 1));
-                } else {
-                    break;
-                }
-            }
-        }
-        s = simpleStripTrailingStandard(s);
-        s = simpleSanitizeContent(s);
-        if (s) return s;
-        var fb = simpleSanitizeContent(fallback);
-        if (fb) return fb;
-        return original;
-    }
-
-    function simplePrefixesForProject(projPath, prefix) {
-        var arr = [];
-        if (prefix) arr.push(prefix);
-        try {
-            var meta = readProjectMeta(projPath);
-            if (meta) {
-                if (meta.filePrefix) arr.push(meta.filePrefix);
-                if (meta.clientName) arr.push(meta.clientName);
-                if (meta.projectName) arr.push(meta.projectName);
-            }
-        } catch (eMeta) {}
-        return arr;
-    }
-
-    /* ---------- 渲染队列占名 ---------- */
     function outputPathKey(p) {
         return normalizePath(p).replace(/\/+/g, "/").replace(/\/+$/, "").toLowerCase();
     }
 
     // 序列帧名 name_[####] 只取前面的部分
-    function stripFramePattern(stem) {
-        var s = String(stem || "");
-        var idx = s.search(/\[#+\]/);
-        return idx > 0 ? s.substring(0, idx).replace(/[_.\- ]+$/, "") : s;
-    }
-
-    function outputStemKey(p) {
-        var k = outputPathKey(p);
-        var dot = k.lastIndexOf(".");
-        if (dot > k.lastIndexOf("/") + 1) k = k.substring(0, dot);
-        return stripFramePattern(k);
-    }
-
     // 剪贴板兜底给出的路径，整个 AE 会话内有效
     function sessionReservedOutputs() {
         try {
@@ -1238,197 +850,6 @@
         return out;
     }
 
-    function reservedNamesInDir(dirPath, reserved) {
-        var names = [];
-        if (!reserved || !reserved.length) return names;
-        var dirKey = outputPathKey(dirPath);
-        for (var i = 0; i < reserved.length; i++) {
-            var full = normalizePath(reserved[i]);
-            var cut = full.lastIndexOf("/");
-            if (cut > 0 && outputPathKey(full.substring(0, cut)) === dirKey) names.push(full.substring(cut + 1));
-        }
-        return names;
-    }
-
-    function isOutputReserved(fullPath, reserved) {
-        if (!reserved) return false;
-        var key = outputPathKey(fullPath);
-        for (var i = 0; i < reserved.length; i++) {
-            var r = outputPathKey(reserved[i]);
-            if (r === key) return true;
-            if (/\[#+\]/.test(r) && outputStemKey(r) === outputStemKey(key)) return true;
-        }
-        return false;
-    }
-
-    function getNextSimpleSeqInDir(dirPath, content, mmdd, reserved) {
-        var folder = new Folder(normalizePath(dirPath));
-        var maxSeq = 0;
-        var want = String(content || "").toLowerCase();
-        function consider(stem) {
-            var sp = parseSimpleName(stem);
-            if (sp && sp.content.toLowerCase() === want && sp.mmdd === mmdd && sp.seq > maxSeq) maxSeq = sp.seq;
-        }
-        function stemOf(nm) {
-            var dot = nm.lastIndexOf(".");
-            return dot > 0 ? nm.substring(0, dot) : nm;
-        }
-        if (folder.exists) {
-            var files = folder.getFiles();
-            for (var i = 0; i < files.length; i++) {
-                var nm = safeDecodeUri(files[i].name);
-                consider((files[i] instanceof File) ? stemOf(nm) : nm);
-            }
-        }
-        var taken = reservedNamesInDir(dirPath, reserved);
-        for (var t = 0; t < taken.length; t++) consider(stripFramePattern(stemOf(taken[t])));
-        return maxSeq + 1;
-    }
-
-    function resolveSimpleTargetInDir(dirPath, content, mmdd, ext, reserved) {
-        var seq = getNextSimpleSeqInDir(dirPath, content, mmdd, reserved);
-        var baseDir = normalizePath(dirPath).replace(/\/+$/, "");
-        for (var guard = 0; guard < 10000; guard++) {
-            var stem = formatSimpleStem(content, mmdd, seq);
-            var fileName = stem + (ext || "");
-            var fullPath = baseDir + "/" + fileName;
-            if (!(new File(fullPath)).exists && !(new Folder(fullPath)).exists && !isOutputReserved(fullPath, reserved)) {
-                return { seq: seq, stem: stem, fileName: fileName, fullPath: fullPath };
-            }
-            seq++;
-        }
-        var stemFallback = formatSimpleStem(content, mmdd, seq);
-        var nameFallback = stemFallback + (ext || "");
-        return { seq: seq, stem: stemFallback, fileName: nameFallback, fullPath: baseDir + "/" + nameFallback };
-    }
-
-    function normalizePath(p) {
-        return String(p || "").replace(/\\/g, "/");
-    }
-
-    function isValidToolRootDir(dirPath) {
-        if (!dirPath) return false;
-        var norm = normalizePath(trimStr(dirPath)).replace(/\/+$/, "");
-        if (!norm) return false;
-        var f = new Folder(norm);
-        if (!f.exists) return false;
-        return (new File(norm + "/ProjectSpecTool.ps1")).exists ||
-               (new File(norm + "/config.json")).exists ||
-               (new File(norm + "/config.example.json")).exists;
-    }
-
-    function resolveToolRoot() {
-        var envRoot = "";
-        try { envRoot = $.getenv("PROJECT_SPEC_TOOL_ROOT"); } catch (e0) { envRoot = ""; }
-        if (isValidToolRootDir(envRoot)) {
-            return normalizePath(trimStr(envRoot)).replace(/\/+$/, "");
-        }
-        try {
-            var selfFile = new File($.fileName);
-            var selfDir = selfFile.parent;
-            if (selfDir) {
-                var sidecar = readTextFile(selfDir.fsName + "/ProjectSpecTool_root.txt");
-                if (sidecar && isValidToolRootDir(sidecar)) {
-                    return normalizePath(trimStr(sidecar)).replace(/\/+$/, "");
-                }
-                if (selfDir.parent && isValidToolRootDir(selfDir.parent.fsName)) {
-                    return normalizePath(selfDir.parent.fsName).replace(/\/+$/, "");
-                }
-            }
-        } catch (e1) {}
-        var localApp = "";
-        try { localApp = $.getenv("LOCALAPPDATA"); } catch (e2) { localApp = ""; }
-        if (!localApp && Folder.userData && Folder.userData.parent) {
-            localApp = Folder.userData.parent.fsName + "/Local";
-        }
-        if (localApp) {
-            var markerPath = normalizePath(localApp).replace(/\/+$/, "") + "/ProjectSpecTool/tool_root.txt";
-            var markerRoot = readTextFile(markerPath);
-            if (markerRoot && isValidToolRootDir(markerRoot)) {
-                return normalizePath(trimStr(markerRoot)).replace(/\/+$/, "");
-            }
-        }
-        return "";
-    }
-
-    function getV3ConfigPath() {
-        var appData = "";
-        try { appData = $.getenv("APPDATA"); } catch (e0) { appData = ""; }
-        if (!appData) {
-            try { if (Folder.userData) appData = Folder.userData.fsName; } catch (e1) {}
-        }
-        if (!appData) return "";
-        return normalizePath(trimStr(appData)).replace(/\/+$/, "") + "/项目规范助手/config.json";
-    }
-
-    function getGlobalConfigPath() {
-        // RC26：优先读写 v3 桌面端配置（%APPDATA%\项目规范助手\config.json），
-        // 与桌面端切换当前项目共用同一份配置；未装/未运行过 v3 时回退旧版工具目录 config.json。
-        var v3Path = getV3ConfigPath();
-        if (v3Path && ((new File(v3Path)).exists || (new File(v3Path + STORE_SWAP_SUFFIX)).exists)) return v3Path;
-        var root = resolveToolRoot();
-        return root ? (root + "/config.json") : "";
-    }
-
-    function loadGlobalConfig() {
-        var cfgPath = getGlobalConfigPath();
-        var cfg = cfgPath ? readJsonFileChecked(cfgPath, isPlainObject).data : null;
-        if (!cfg || typeof cfg !== "object" || (cfg instanceof Array)) {
-            // RC26：v3 配置损坏/为空时回退旧版工具目录配置，不直接丢成默认值
-            var v3Path = getV3ConfigPath();
-            var root = resolveToolRoot();
-            var legacyPath = root ? (root + "/config.json") : "";
-            if (v3Path && cfgPath === v3Path && legacyPath) {
-                var legacyCfg = parseJsonSafe(readTextFile(legacyPath));
-                if (legacyCfg && typeof legacyCfg === "object" && !(legacyCfg instanceof Array)) cfg = legacyCfg;
-            }
-        }
-        if (!cfg || typeof cfg !== "object" || (cfg instanceof Array)) cfg = {};
-        if (!cfg.projectsRoot) cfg.projectsRoot = "";
-        if (typeof cfg.defaultAuthor !== "string") cfg.defaultAuthor = "";
-        if (typeof cfg.lastProjectPath !== "string") cfg.lastProjectPath = "";
-        if (typeof cfg.defaultResolution !== "string" || !cfg.defaultResolution) cfg.defaultResolution = "1080p";
-        cfg.namingModeEngineering = normalizeNamingMode(cfg.namingModeEngineering);
-        cfg.namingModeOutput = normalizeNamingMode(cfg.namingModeOutput);
-        return cfg;
-    }
-
-    // 在锁内重读磁盘配置，只修改 patch 里的键
-    function patchGlobalConfig(patch) {
-        var cfgPath = getGlobalConfigPath();
-        if (!cfgPath) {
-            throw new Error("未定位到 ProjectSpecTool 工具目录。\n请先运行一次《项目规范助手.exe》或执行一键安装脚本。");
-        }
-        var wasFresh = false;
-        try { wasFresh = (_appliedConfigSig === null || _appliedConfigSig === currentConfigSignature()); } catch (eSig0) {}
-        var saved = updateJsonFile(cfgPath, {
-            label: "配置文件",
-            category: "config",
-            validate: isPlainObject,
-            minIntervalMs: 10 * 60 * 1000,
-            defaults: function () { return {}; }
-        }, function (cfg) {
-            for (var k in patch) if (Object.prototype.hasOwnProperty.call(patch, k)) cfg[k] = patch[k];
-        });
-        // 写入前已有外部改动时保留旧签名，让面板随后刷新
-        if (wasFresh) { try { _appliedConfigSig = currentConfigSignature(); } catch (eSigWrite) {} }
-        return saved;
-    }
-
-    // 配置签名：轻量心跳/动作前比对 config.json 路径与内容，桌面端切换项目根目录后无需重启面板
-    var _appliedConfigSig = null;
-    var _appliedProjectsRoot = null;
-    var _rootRemapActive = false;
-    function normalizeRootKey(rootPath) {
-        return normalizePath(rootPath || "").replace(/\/+$/, "").toLowerCase();
-    }
-    function currentConfigSignature() {
-        var cfgPath = getGlobalConfigPath();
-        if (!cfgPath) return "";
-        var raw = readTextFile(cfgPath);
-        return cfgPath + "\n" + (raw === null ? "" : raw);
-    }
-
     // === 当前打开工程状态上报（桌面端悬浮球速记面板读取 current_engineering_ae[.<instance>].json） ===
     // RC45：_qnStatusActive 只表示「本脚本会话曾启动且未调用 stopEngineeringStatus」。
     // 真机事实（2026-12-24 复核）：停靠面板关闭不触发 onClose/stop，_qnStatusActive 仍保持 true（旧会话任务停、闭包在但不再跑），
@@ -1445,10 +866,6 @@
     // RC41 补充2：心跳 8s→60s（桌面端 TTL 按宿主区分：AE 180s ≈ 3 次心跳，C4D/Blender 60s）；
     // 切换工程/保存/标题变化仍立即写状态文件，不等心跳
     var _qnStatusHeartbeatMs = 60000;
-    // 固定名兼容镜像只在内容变化（切换/保存/标题/项目变化）时写；心跳周期只写实例文件
-    var _qnStatusMirrorWritten = false;
-    var _qnStatusMirrorPath = "";
-    var _qnStatusMirrorKey = "";
     // RC41：心跳调度可靠化（重复任务优先 + 一次性自预约兜底链 + 独立 watchdog + 重入保护）
     var _qnStatusTickIntervalMs = 2000;
     var _qnStatusExternalFreshMs = 6000; // RC45：外部 revive 判定「心跳仍新鲜」阈值（跳过无谓重挂）
@@ -1619,14 +1036,9 @@
     var _qnRqToleranceMs = 5000;
     var _qnRqRerenderFallbackMs = 30000;
     var _qnRqFreshUnseenWindowMs = 15000;
-    // 台账签名缓存：按项目根缓存 { key: mtime:size, readBytes, sigs, seqBaselines }，同批 DONE 项共享，变化时优先读取尾部增量
-    var _qnRqLedgerCache = {};
 
     function getStatusDir() {
-        var cfgPath = getGlobalConfigPath();
-        if (!cfgPath) return "";
-        var idx = cfgPath.lastIndexOf("/");
-        return idx > 0 ? cfgPath.substring(0, idx) : "";
+        return getUserDataDir();
     }
 
     // 旧固定名保留为兼容镜像（旧桌面端读取）；新桌面端优先读带实例标识的实例文件，避免同宿主多实例互相覆盖
@@ -1646,34 +1058,6 @@
     function getStatusInstanceFilePath() {
         var d = getStatusDir();
         return d ? (d + "/current_engineering_ae." + getStatusInstanceId() + ".json") : "";
-    }
-
-    function _qnRemoveStatusFile(path) {
-        if (!path) return;
-        try {
-            var f = new File(path);
-            if (f.exists) f.remove();
-        } catch (eRemoveStatus) {}
-    }
-
-    // 只清理本实例状态文件；旧固定名镜像仅当其中 instanceId 属于本实例时才删除
-    function _qnClearOwnStatusFiles() {
-        _qnRemoveStatusFile(getStatusInstanceFilePath());
-        var legacyPath = getStatusFilePath();
-        if (legacyPath) {
-            var owner = "";
-            try {
-                var obj = parseJsonSafe(readTextFile(legacyPath));
-                if (obj && typeof obj.instanceId === "string") owner = obj.instanceId;
-            } catch (eOwner) {}
-            if (owner && owner === getStatusInstanceId()) _qnRemoveStatusFile(legacyPath);
-        }
-        _qnStatusActiveDocId = "";
-        _qnStatusActiveAtMs = 0;
-        // 清理后重置镜像缓存，下次上报无条件重建旧固定名镜像
-        _qnStatusMirrorWritten = false;
-        _qnStatusMirrorPath = "";
-        _qnStatusMirrorKey = "";
     }
 
     function getActiveAepFsPath() {
@@ -1834,20 +1218,16 @@
         return { path: "", name: "" };
     }
 
-    // targetPath 非空写正常已保存状态；unsavedInfo 存在写未保存新工程状态（filePath 为空、unsaved:true）；
-    // 两者都没有则删除状态文件（无工程/面板关闭）。
-    // RC41：心跳周期只写实例文件（紧凑单行 JSON）；旧固定名兼容镜像只在语义内容变化
-    // （切换工程/未保存状态/保存/标题或项目变化）时写，心跳不重写。
+    // targetPath 非空上报已保存状态；unsavedInfo 存在上报未保存状态；两者都没有则清除。
     function writeEngineeringStatus(targetPath, unsavedInfo) {
-        var statusPath = getStatusFilePath();
-        if (!statusPath) return false;
         try {
             if (!targetPath && !unsavedInfo) {
-                _qnClearOwnStatusFiles();
-                return true;
+                _qnStatusActiveDocId = "";
+                _qnStatusActiveAtMs = 0;
+                if (!_bridge.ep) return false;
+                return !!bridgeCall("status.report", { clear: true }).ok;
             }
-            var now = new Date();
-            var nowMs = now.getTime();
+            var nowMs = (new Date()).getTime();
             var docId = unsavedInfo ? String(unsavedInfo.docId || "") : getStatusDocId(targetPath);
             // activeAtMs 只在活动文档真正切换（docId 变化）或首次激活时更新；心跳只刷新 updatedAtMs
             var statusDocKey = docId || ("path:" + normalizePath(unsavedInfo ? "" : targetPath).toLowerCase());
@@ -1855,59 +1235,19 @@
                 _qnStatusActiveDocId = statusDocKey;
                 _qnStatusActiveAtMs = nowMs;
             }
-            var activeAtMs = _qnStatusActiveAtMs;
-            var instanceId = getStatusInstanceId();
-            var instancePath = getStatusInstanceFilePath();
-            var docTitle = unsavedInfo
-                ? String(unsavedInfo.title || "无标题项目")
-                : (function (p) {
-                    var s = String(p || "");
-                    return s.substring(Math.max(s.lastIndexOf("/"), s.lastIndexOf("\\")) + 1) || s;
-                })(targetPath);
-            var docProjectPath = unsavedInfo ? String(unsavedInfo.projectPath || "") : "";
-            var docProjectName = unsavedInfo ? String(unsavedInfo.projectName || "") : "";
-            var pinfoSaved = unsavedInfo ? null : getStatusProjectInfo();
-            var topProjectPath = unsavedInfo ? docProjectPath : String(pinfoSaved.path || "");
-            var topProjectName = unsavedInfo ? docProjectName : String(pinfoSaved.name || "");
-            // 多开识别：AE 每实例仅一个打开工程；保留旧顶层字段，追加 activeDocId/activeAtMs/docs 供桌面端聚合
-            var docsJson = "[{\"docId\":\"" + jsonEscape(docId) +
-                "\",\"filePath\":\"" + jsonEscape(unsavedInfo ? "" : targetPath) +
-                "\",\"unsaved\":" + (unsavedInfo ? "true" : "false") +
-                ",\"title\":\"" + jsonEscape(docTitle) +
-                "\",\"projectPath\":\"" + jsonEscape(topProjectPath) +
-                "\",\"projectName\":\"" + jsonEscape(topProjectName) +
-                "\",\"active\":true,\"updatedAtMs\":" + nowMs +
-                ",\"activeAtMs\":" + activeAtMs + "}]";
-            var payloadHead = unsavedInfo
-                ? ("{\"host\":\"ae\",\"filePath\":\"\",\"unsaved\":true,\"title\":\"" + jsonEscape(docTitle) +
-                    "\",\"projectPath\":\"" + jsonEscape(topProjectPath) +
-                    "\",\"projectName\":\"" + jsonEscape(topProjectName) +
-                    "\",\"docId\":\"" + jsonEscape(docId) + "\",")
-                : ("{\"host\":\"ae\",\"filePath\":\"" + jsonEscape(targetPath) +
-                    "\",\"unsaved\":false,\"projectPath\":\"" + jsonEscape(topProjectPath) +
-                    "\",\"projectName\":\"" + jsonEscape(topProjectName) +
-                    "\",\"docId\":\"" + jsonEscape(docId) + "\",");
-            var payload = payloadHead +
-                "\"instanceId\":\"" + jsonEscape(instanceId) + "\"," +
-                "\"activeDocId\":\"" + jsonEscape(docId) + "\"," +
-                "\"activeAtMs\":" + activeAtMs + "," +
-                "\"docs\":" + docsJson + "," +
-                "\"updatedAt\":\"" + getDateTimeSecStr(now) + "\"," +
-                "\"updatedAtMs\":" + nowMs + "}\n";
-            // 心跳周期只写实例文件
-            if (instancePath) writeTextFile(instancePath, payload);
-            // 旧固定名兼容镜像：仅在语义内容（不含 updatedAt/updatedAtMs 时间戳）变化时写
-            var mirrorKey = statusPath + "|" + instanceId + "|" + (unsavedInfo ? "u" : "f") + "|" +
-                normalizePath(targetPath || "").toLowerCase() + "|" + docId + "|" +
-                (unsavedInfo ? docTitle : "") + "|" + normalizePath(topProjectPath || "").toLowerCase() + "|" +
-                topProjectName + "|" + activeAtMs;
-            if (!_qnStatusMirrorWritten || _qnStatusMirrorPath !== statusPath || _qnStatusMirrorKey !== mirrorKey) {
-                writeTextFile(statusPath, payload);
-                _qnStatusMirrorWritten = true;
-                _qnStatusMirrorPath = statusPath;
-                _qnStatusMirrorKey = mirrorKey;
-            }
-            return true;
+            if (!_bridge.ep) return false;
+            var info = unsavedInfo ? { path: unsavedInfo.projectPath, name: unsavedInfo.projectName } : getStatusProjectInfo();
+            var params = {
+                filePath: unsavedInfo ? "" : String(targetPath),
+                unsaved: !!unsavedInfo,
+                projectPath: String(info.path || ""),
+                projectName: String(info.name || ""),
+                docId: docId,
+                activeAtMs: _qnStatusActiveAtMs,
+                updatedAtMs: nowMs
+            };
+            if (unsavedInfo) params.title = String(unsavedInfo.title || "无标题项目");
+            return !!bridgeCall("status.report", params).ok;
         } catch (e) {
             return false;
         }
@@ -2097,16 +1437,6 @@
         }
     }
 
-    function _qnRqCopyMap(src) {
-        var out = {};
-        try {
-            for (var k in src) {
-                if (Object.prototype.hasOwnProperty.call(src, k)) out[k] = src[k];
-            }
-        } catch (eCopy) {}
-        return out;
-    }
-
     // 清空原生渲染队列跟踪状态（工程关闭/面板关闭时调用）；_qnRqScopeKey 为当前工程文档作用域标识
     function _qnRqReset() {
         _qnRqItems = {};
@@ -2119,117 +1449,6 @@
             return "doc:" + String(getStatusDocId(getActiveAepFsPath()) || "");
         } catch (eRqScope) {
             return "";
-        }
-    }
-
-    function _qnRqLedgerSeqKey(p) {
-        try {
-            if (!p || p.kind !== "sequence") return "";
-            var pre = String(p.prefix || "").toLowerCase();
-            if (p.external) {
-                var ad = _qnRqAbsPath(p.absDir || "").toLowerCase();
-                return ad ? ("extseq|" + ad + "|" + pre) : "";
-            }
-            var dd = normalizePath(p.dir || "").replace(/^\/+|\/+$/g, "").toLowerCase();
-            return dd ? ("seq|" + dd + "|" + pre) : "";
-        } catch (eKey) { return ""; }
-    }
-
-    function _qnRqCurrentSeqKey(projPath, dirFull, prefix) {
-        try {
-            var pre = String(prefix || "").toLowerCase();
-            var rel = ledgerRelPath(projPath, dirFull);
-            if (rel) {
-                var rr = normalizePath(rel).replace(/^\/+|\/+$/g, "").toLowerCase();
-                if (rr) return "seq|" + rr + "|" + pre;
-            }
-            var ad = _qnRqAbsPath(dirFull).toLowerCase();
-            return ad ? ("extseq|" + ad + "|" + pre) : "";
-        } catch (eCur) { return ""; }
-    }
-
-    function _qnRqParseLedgerText(text, sigs, seqBaselines) {
-        try {
-            var raw = stripBom(String(text || ""));
-            var lines = raw.split("\n");
-            for (var i = 0; i < lines.length; i++) {
-                var line = String(lines[i] || "").replace(/\r$/, "");
-                if (!trimStr(line)) continue;
-                var ev = parseJsonSafe(line);
-                if (!ev || ev.type !== "output" || !ev.produced) continue;
-                var sig = _qnRqProducedSig(ev.produced);
-                if (sig) sigs[sig] = true;
-                var bk = _qnRqLedgerSeqKey(ev.produced);
-                if (bk) {
-                    var mt = Math.round(Number(ev.produced.mtimeMs) || 0);
-                    if (!(seqBaselines[bk] >= mt)) seqBaselines[bk] = mt;
-                }
-            }
-        } catch (eParse) {}
-    }
-
-    // 读取台账签名 + 已有序列基线（同 dir/prefix 历史产出的最大 mtimeMs），缓存命中不重读；变化时尝试 seek 只读追加尾部
-    function _qnRqReadLedgerInfo(projPath) {
-        var empty = { sigs: {}, seqBaselines: {} };
-        try {
-            if (!projPath) return empty;
-            var root = normalizePath(projPath).replace(/\/+$/, "");
-            if (!root) return empty;
-            var lp = root + "/" + LEDGER_FILE_NAME;
-            var f = new File(lp);
-            if (!f.exists) {
-                _qnRqLedgerCache[root] = null;
-                return empty;
-            }
-            var st = ledgerStatFile(f, 0);
-            var key = String(Math.round(Number(st.mtimeMs) || 0)) + ":" + String(Math.floor(Number(st.size) || 0));
-            var prev = _qnRqLedgerCache[root];
-            if (prev && prev.key === key) {
-                return { sigs: _qnRqCopyMap(prev.sigs), seqBaselines: _qnRqCopyMap(prev.seqBaselines) };
-            }
-            var sigs = {};
-            var seqBaselines = {};
-            var usedIncremental = false;
-            if (prev && prev.readBytes > 0 && st.size > prev.readBytes) {
-                try {
-                    var tf = new File(lp);
-                    tf.encoding = "UTF-8";
-                    if (tf.open("r")) {
-                        var canSeek = false;
-                        try { canSeek = (typeof tf.seek === "function"); } catch (eSeekType) { canSeek = false; }
-                        if (canSeek) {
-                            try {
-                                tf.seek(prev.readBytes, 0);
-                                var tail = tf.read();
-                                tf.close();
-                                if (tail !== null && tail !== undefined && String(tail).length > 0) {
-                                    sigs = _qnRqCopyMap(prev.sigs);
-                                    seqBaselines = _qnRqCopyMap(prev.seqBaselines);
-                                    _qnRqParseLedgerText(tail, sigs, seqBaselines);
-                                    usedIncremental = true;
-                                }
-                            } catch (eSeekRun) { try { tf.close(); } catch (eClose1) {} }
-                        } else {
-                            try { tf.close(); } catch (eClose2) {}
-                        }
-                    }
-                } catch (eInc) { usedIncremental = false; }
-            }
-            if (!usedIncremental) {
-                sigs = {};
-                seqBaselines = {};
-                var allText = readTextFile(lp);
-                if (allText) _qnRqParseLedgerText(allText, sigs, seqBaselines);
-            }
-            _qnRqLedgerCache[root] = {
-                key: key,
-                readBytes: Math.floor(Number(st.size) || 0),
-                sigs: sigs,
-                seqBaselines: seqBaselines
-            };
-            return { sigs: _qnRqCopyMap(sigs), seqBaselines: _qnRqCopyMap(seqBaselines) };
-        } catch (eRead) {
-            return empty;
         }
     }
 
@@ -2326,31 +1545,41 @@
         } catch (eInfo) { return null; }
     }
 
-    // freshDone 序列识别：优先按渲染前/上次完成文件快照差异（新增或 mtime/size 变化），其次台账同序列历史 mtime 基线；
-    // 仅当完全没有基线（首次渲染且渲染期间未轮询到、也无历史台账）时才退回短时间窗口；该不可验证场景见交接真机验收。
-    function _qnRqMatchSequenceFresh(dirFull, baseName, baselineFiles, ledgerBaseMtime, fallbackMinMtime, scanCache) {
+    // freshDone 序列识别：有渲染前快照时按差异挑选；没有快照时把全部帧交给桌面端，按台账历史基线挑选。
+    function _qnRqMatchSequenceFresh(dirFull, baseName, baselineFiles, fallbackMinMtime, scanCache) {
         try {
             var scan = _qnRqScanTemplateHits(dirFull, baseName, scanCache);
             if (!scan || !scan.hits || !scan.hits.length) return null;
-            var hasBaseline = !!baselineFiles;
             var picked = [];
             for (var i = 0; i < scan.hits.length; i++) {
                 var h = scan.hits[i];
-                if (hasBaseline) {
+                if (baselineFiles) {
                     var old = null;
                     if (Object.prototype.hasOwnProperty.call(baselineFiles, h.name)) old = baselineFiles[h.name];
                     if (old &&
                         Math.round(Number(old.mtimeMs) || 0) === h.mtimeMs &&
                         Math.floor(Number(old.size) || 0) === h.size) continue;
-                    picked.push(h);
-                } else if (ledgerBaseMtime > 0) {
-                    if (h.mtimeMs > ledgerBaseMtime) picked.push(h);
-                } else if (h.mtimeMs >= fallbackMinMtime) {
-                    picked.push(h);
                 }
+                picked.push(h);
             }
             if (!picked.length) return null;
-            return _qnRqSequenceInfoFromHits(scan, picked, dirFull);
+            var info = _qnRqSequenceInfoFromHits(scan, picked, dirFull);
+            if (info && !baselineFiles) {
+                var k;
+                if (picked.length <= 1000) {
+                    info.frames = [];
+                    for (k = 0; k < picked.length; k++) info.frames.push([picked[k].name, picked[k].size, picked[k].mtimeMs]);
+                } else {
+                    var rows = [], t0 = picked[0].mtimeMs, preLen = info.prefix.length, cutEnd = info.suffix.length;
+                    for (k = 0; k < picked.length; k++) {
+                        var fn = picked[k].name;
+                        rows.push(fn.substring(preLen, fn.length - cutEnd) + "," + picked[k].size + "," + (picked[k].mtimeMs - t0));
+                    }
+                    info.framePack = { pre: info.prefix, suf: info.suffix, t0: t0, rows: rows.join(";") };
+                }
+                info.fallbackMinMtime = fallbackMinMtime;
+            }
+            return info;
         } catch (eFresh) { return null; }
     }
 
@@ -2430,20 +1659,13 @@
             var fp = getActiveAepFsPath();
             var pinfo = getStatusProjectInfo();
             var docId = getStatusDocId(fp);
-            var src = null;
-            try {
-                if (app.project && app.project.file && pinfo.path) {
-                    src = ledgerBuildSource(pinfo.path, app.project.file);
-                }
-            } catch (eSrc) { src = null; }
             return {
                 at: ledgerNowMs(),
                 projectPath: pinfo.path || "",
                 projectName: pinfo.name || "",
                 docId: docId || "",
                 unsaved: !fp,
-                filePath: fp || "",
-                source: src
+                filePath: fp || ""
             };
         } catch (eCtx) {
             return null;
@@ -2547,9 +1769,7 @@
             var freshDone = !!rec.freshDone;
             var doneAt = Number(rec.doneAt) || ledgerNowMs();
             var minMtime = startedAt - _qnRqToleranceMs;
-            var ledgerInfo = _qnRqReadLedgerInfo(projPath);
-            var sigSet = ledgerInfo.sigs;
-            var seqBaselines = ledgerInfo.seqBaselines || {};
+            var sigSet = {};
             var baselineOutputs = rec.baselineOutputs || null;
             var events = [];
             var modCount = 1;
@@ -2580,17 +1800,15 @@
                         baselineEntry = baselineOutputs[modKey];
                     }
                     var produced = null;
+                    var info = null;
                     if (tpl) {
                         if (tpl.prefix) {
                             var dirFull = _qnRqDirName(fullPath);
-                            var info = null;
                             if (!freshDone) {
                                 info = _qnRqMatchSequence(dirFull, baseName, startedAt, _qnRqToleranceMs, scanCache);
                             } else {
                                 var baseFiles = (baselineEntry && baselineEntry.kind === "template") ? baselineEntry.files : null;
-                                var seqKey = _qnRqCurrentSeqKey(projPath, dirFull, tpl.prefix);
-                                var ledgerBaseMtime = (seqKey && seqBaselines[seqKey]) ? (Number(seqBaselines[seqKey]) || 0) : 0;
-                                info = _qnRqMatchSequenceFresh(dirFull, baseName, baseFiles, ledgerBaseMtime, doneAt - _qnRqFreshUnseenWindowMs, scanCache);
+                                info = _qnRqMatchSequenceFresh(dirFull, baseName, baseFiles, doneAt - _qnRqFreshUnseenWindowMs, scanCache);
                             }
                             if (info) {
                                 produced = _qnRqBuildSequenceProduced(projPath, dirFull, info.prefix, info);
@@ -2639,13 +1857,13 @@
                         host: "ae",
                         action: "ae_render",
                         state: "confirmed",
-                        namingMode: getOutputNamingMode(),
-                        source: ctx.source || null,
-                        produced: produced,
-                        status: "",
-                        note: "",
-                        linkedBy: "auto"
+                        produced: produced
                     };
+                    if (ctx.filePath) ev.sourcePath = ctx.filePath;
+                    if (info && (info.frames || info.framePack)) {
+                        if (info.frames) ev.frames = info.frames; else ev.framePack = info.framePack;
+                        ev.fallbackMinMtime = info.fallbackMinMtime;
+                    }
                     events.push(ev);
                 } catch (eMod) {}
             }
@@ -5276,313 +4494,11 @@
         _qnStatusDebugLog("stop", "done gen=" + gen + " clearFile=" + (clearFile ? 1 : 0));
     }
 
-    function getDefaultSpecRules() {
-        return {
-            scanRoots: {
-                AE: { dir: "03_AE合成工程", ext: ".aep" },
-                draftFolderName: "00_测试草稿"
-            },
-            namingRules: [
-                { key: "AE_PROJ", dir: "03_AE合成工程\\01_主工程文件", template: "{P}_AE_{O}_{V}_{A}", draftDir: "03_AE合成工程\\01_主工程文件\\00_测试草稿", draftTemplate: "{O}_{D}_{SEQ}", defaultContent: "主合成", defaultExt: ".aep" },
-                { key: "AE_DRAFT", dir: "03_AE合成工程\\06_AE渲染输出\\01_测试小样", template: "{P}_{O}_{D}_{SEQ}_{R}", defaultContent: "小样", defaultExt: ".mp4" },
-                { key: "AE_HANDOFF", dir: "03_AE合成工程\\06_AE渲染输出\\02_交付合成与剪辑", template: "{P}_{O}_{D}_{SEQ}_{A}", defaultContent: "合成片段", defaultExt: ".mov" },
-                { key: "EXPORT_DRAFT", dir: "06_EXPORT输出成片\\01_DRAFT草稿版", template: "{P}{_O}_{D}_{SEQ}_{R}", defaultContent: "", defaultExt: ".mp4" },
-                { key: "EXPORT_REVIEW", dir: "06_EXPORT输出成片\\02_REVIEW审片版", template: "{P}_{V}_{R}", conflictTemplate: "{P}_{V}_{D}_{SEQ}_{R}", defaultContent: "", defaultExt: ".mp4" },
-                { key: "EXPORT_FINAL", dir: "06_EXPORT输出成片\\03_FINAL最终交付版", template: "{P}_VF_{R}", defaultContent: "", defaultExt: ".mp4" }
-            ]
-        };
-    }
-
-    function loadSpecRules() {
-        var def = getDefaultSpecRules();
-        var root = resolveToolRoot();
-        var loaded = null;
-        if (root) {
-            loaded = parseJsonSafe(readTextFile(root + "/rules.json"));
-            if (!loaded) loaded = parseJsonSafe(readTextFile(root + "/rules.default.json"));
-        }
-        if (!loaded) return def;
-        if (!loaded.scanRoots) loaded.scanRoots = def.scanRoots;
-        if (!loaded.scanRoots.AE) loaded.scanRoots.AE = def.scanRoots.AE;
-        if (!loaded.scanRoots.draftFolderName) loaded.scanRoots.draftFolderName = def.scanRoots.draftFolderName;
-        if (!(loaded.namingRules instanceof Array)) loaded.namingRules = def.namingRules;
-        return loaded;
-    }
-
-    function getNamingRule(rules, key) {
-        var i;
-        if (rules && (rules.namingRules instanceof Array)) {
-            for (i = 0; i < rules.namingRules.length; i++) {
-                if (rules.namingRules[i] && rules.namingRules[i].key === key) {
-                    return rules.namingRules[i];
-                }
-            }
-        }
-        var def = getDefaultSpecRules();
-        for (i = 0; i < def.namingRules.length; i++) {
-            if (def.namingRules[i].key === key) return def.namingRules[i];
-        }
-        return null;
-    }
-
-    function expandSpecTemplate(tpl, vars) {
-        var out = String(tpl || "");
-        var oVal = (vars && vars.O) ? String(vars.O) : "";
-        var optO = oVal ? ("_" + oVal) : "";
-        out = out.split("{_O}").join(optO);
-        var keys = ["P", "O", "V", "D", "A", "R", "SEQ"];
-        for (var i = 0; i < keys.length; i++) {
-            var k = keys[i];
-            var v = (vars && vars[k] !== undefined && vars[k] !== null) ? String(vars[k]) : "";
-            out = out.split("{" + k + "}").join(v);
-        }
-        return out;
-    }
-
-    function getVersionPrefixFromTemplate(tpl, vars) {
-        var s = String(tpl || "");
-        var idx = s.indexOf("{V}");
-        if (idx <= 0) return "";
-        return expandSpecTemplate(s.substring(0, idx), vars);
-    }
-
-    function isProjectRootFolder(folderObj) {
-        if (!folderObj) return false;
-        if ((new File(folderObj.fsName + "/.project_spec.json")).exists) return true;
-        var nm = safeDecodeUri(folderObj.name);
-        // RC26：兼容 v3 新建但缺标识文件的项目目录（P044_20261214_客户_项目）
-        return /^P\d+_\d{8}_/.test(nm);
-    }
-
-    function findProjectFromCurrentAep() {
-        if (!app.project || !app.project.file) return null;
-        var cur = app.project.file.parent;
-        for (var i = 0; i < 8 && cur; i++) {
-            if (isProjectRootFolder(cur)) {
-                return cur.fsName;
-            }
-            var parent = cur.parent;
-            if (!parent || parent.fsName === cur.fsName) break;
-            cur = parent;
-        }
-        return null;
-    }
-
     function isPathInsideDir(childPath, parentDir) {
         var c = normalizePath(childPath || "").replace(/\/+$/, "").toLowerCase();
         var p = normalizePath(parentDir || "").replace(/\/+$/, "").toLowerCase();
         if (!c || !p) return false;
         return c === p || c.indexOf(p + "/") === 0;
-    }
-
-    function extractProjectNumberKey(name) {
-        var m = safeDecodeUri(String(name || "")).match(/^(P\d+)(?:_|$)/i);
-        return m ? m[1].toUpperCase() : "";
-    }
-
-    function readProjectMeta(projPath) {
-        if (!projPath) return null;
-        var p = normalizePath(projPath);
-        var meta = parseJsonSafe(readTextFile(p + "/.project_spec.json"));
-        if (meta) return meta;
-        var folder = new Folder(p);
-        var name = safeDecodeUri(folder.name);
-        var prefix = name;
-        var m = name.match(/^P\d+_\d+_([^_]+)_(.+)$/);
-        if (m) {
-            var c = m[1].length >= 4 ? m[1].substring(0, 2) : m[1];
-            var pn = m[2].indexOf("企业") === 0 && m[2].length > 2 ? m[2].substring(2) : m[2];
-            prefix = c + pn;
-        }
-        return {
-            projectId: "",
-            clientName: "",
-            projectName: name,
-            filePrefix: prefix,
-            defaultAuthor: ""
-        };
-    }
-
-    function scanProjectsUnderRoot(rootPath) {
-        var list = [];
-        var seen = {};
-        function addProj(fsPath) {
-            var norm = normalizePath(fsPath);
-            var key = norm.toLowerCase();
-            if (seen[key]) return;
-            var f = new Folder(norm);
-            if (!f.exists) return;
-            seen[key] = true;
-            var meta = readProjectMeta(f.fsName);
-            list.push({
-                name: safeDecodeUri(f.name),
-                path: f.fsName,
-                prefix: meta && meta.filePrefix ? meta.filePrefix : safeDecodeUri(f.name),
-                projectId: meta && meta.projectId ? String(meta.projectId) : ""
-            });
-        }
-
-        if (!trimStr(rootPath)) return list;
-        var rootFolder = new Folder(normalizePath(rootPath));
-        if (rootFolder.exists) {
-            var items = rootFolder.getFiles();
-            items.sort(function (a, b) { return a.name < b.name ? 1 : -1; });
-            for (var i = 0; i < items.length; i++) {
-                if (items[i] instanceof Folder) {
-                    var nm = safeDecodeUri(items[i].name);
-                    var hasMeta = (new File(items[i].fsName + "/.project_spec.json")).exists;
-                    if (hasMeta || /^P\d+_/.test(nm)) {
-                        addProj(items[i].fsName);
-                    } else {
-                        var subItems = items[i].getFiles();
-                        for (var j = 0; j < subItems.length; j++) {
-                            if (subItems[j] instanceof Folder) {
-                                var snm = safeDecodeUri(subItems[j].name);
-                                var sMeta = (new File(subItems[j].fsName + "/.project_spec.json")).exists;
-                                if (sMeta || /^P\d+_/.test(snm)) {
-                                    addProj(subItems[j].fsName);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        return list;
-    }
-
-    // 根目录切换后：当前 AEP 还在旧根时，在配置根目录下找同名/同编号项目作为保存与输出目标；
-    // 新根下找不到对应项目则返回空，保持 RC26「当前工程所属项目为准，不丢项目」。
-    function findProjectInRootMatching(rootPath, srcProjPath) {
-        try {
-            if (!rootPath || !srcProjPath) return "";
-            var srcFolder = new Folder(normalizePath(srcProjPath));
-            var srcName = safeDecodeUri(srcFolder.name).toLowerCase();
-            if (!srcName) return "";
-            var srcMeta = readProjectMeta(normalizePath(srcProjPath));
-            // 仅用 ES3 的 trimStr（ExtendScript 没有 String.prototype.trim）
-            var srcId = (srcMeta && srcMeta.projectId) ? trimStr(String(srcMeta.projectId)).toUpperCase() : "";
-            var srcNum = extractProjectNumberKey(srcName);
-            var candidates = scanProjectsUnderRoot(rootPath);
-            var i, c;
-            for (i = 0; i < candidates.length; i++) {
-                c = candidates[i];
-                if (safeDecodeUri(c.name).toLowerCase() === srcName) return c.path;
-            }
-            if (srcId) {
-                for (i = 0; i < candidates.length; i++) {
-                    c = candidates[i];
-                    if (c.projectId && trimStr(String(c.projectId)).toUpperCase() === srcId) return c.path;
-                }
-            }
-            if (srcNum) {
-                for (i = 0; i < candidates.length; i++) {
-                    c = candidates[i];
-                    if (extractProjectNumberKey(c.name) === srcNum) return c.path;
-                }
-            }
-        } catch (eMatch) {}
-        return "";
-    }
-
-    function resolveCurrentProjectDetection(cfg) {
-        var physical = findProjectFromCurrentAep();
-        if (!physical) return null;
-        var root = (cfg && cfg.projectsRoot) ? normalizePath(cfg.projectsRoot).replace(/\/+$/, "") : "";
-        if (!root || isPathInsideDir(physical, root)) {
-            return { path: physical, physicalPath: physical, remapped: false };
-        }
-        // 仅当项目根目录确实发生变化（或面板首次按当前配置启动）时才重映射旧根工程；
-        // 根本未切换时保持 RC26：物理文档所属项目为准，不按根目录同名项目替换。
-        var curRootKey = normalizeRootKey(root);
-        var prevRoot = _appliedProjectsRoot;
-        var rootChanged = (prevRoot !== null && prevRoot !== curRootKey);
-        if (rootChanged) _rootRemapActive = true;
-        var allowRemap = (prevRoot === null) || rootChanged || _rootRemapActive;
-        if (!allowRemap) {
-            return { path: physical, physicalPath: physical, remapped: false };
-        }
-        var mapped = findProjectInRootMatching(root, physical);
-        if (mapped && normalizePath(mapped).toLowerCase() !== normalizePath(physical).toLowerCase()) {
-            _rootRemapActive = true;
-            return { path: mapped, physicalPath: physical, remapped: true };
-        }
-        return { path: physical, physicalPath: physical, remapped: false };
-    }
-
-    function listManagedProjects(cfg) {
-        var list = [];
-        var seen = {};
-        function addItem(it) {
-            if (!it || !it.path) return;
-            var key = normalizePath(it.path).toLowerCase();
-            if (seen[key]) return;
-            seen[key] = true;
-            list.push({
-                name: it.name,
-                path: it.path,
-                prefix: it.prefix
-            });
-        }
-
-        var root = normalizePath(cfg.projectsRoot || "");
-        if (!trimStr(root)) return list;
-        // 只纳入当前配置根目录内的 lastProjectPath；根目录切换后的旧根残留不再进入列表
-        if (cfg.lastProjectPath && isPathInsideDir(cfg.lastProjectPath, root)) {
-            var lastFolder = new Folder(normalizePath(cfg.lastProjectPath));
-            if (lastFolder.exists) {
-                var lastMeta = readProjectMeta(lastFolder.fsName);
-                addItem({
-                    name: safeDecodeUri(lastFolder.name),
-                    path: lastFolder.fsName,
-                    prefix: lastMeta && lastMeta.filePrefix ? lastMeta.filePrefix : safeDecodeUri(lastFolder.name)
-                });
-            }
-        }
-        var under = scanProjectsUnderRoot(root);
-        for (var i = 0; i < under.length; i++) addItem(under[i]);
-        return list;
-    }
-
-    function parseModuleFromCurrentAep() {
-        if (!app.project || !app.project.file) return "";
-        var nm = safeDecodeUri(app.project.file.name).replace(/\.aep$/i, "");
-        // Match <prefix>_AE_<module>_V...
-        var m = nm.match(/^.+?_AE_(.+?)_V\d+/i);
-        if (m) return m[1];
-        var m2 = nm.match(/^.+?_AE_(.+?)_VF/i);
-        if (m2) return m2[1];
-        // 简洁命名：内容名_MMDD[_序号]
-        var sp = parseSimpleName(nm);
-        if (sp) return sp.content;
-        // Strip trailing _V01 etc.
-        nm = nm.replace(/_V\d+(_\d+)?.*$/i, "");
-        return nm;
-    }
-
-    // 当前工程版本/类型标签：V01_03 / V01 / VF / 测试草稿 / 已保存
-    function parseAeVersionLabel(fileName, relPath) {
-        var nm = safeDecodeUri(String(fileName || ""));
-        if (!nm) return "未保存";
-        var draftName = "";
-        try {
-            var rules = loadSpecRules();
-            if (rules && rules.scanRoots && rules.scanRoots.draftFolderName) {
-                draftName = String(rules.scanRoots.draftFolderName);
-            }
-        } catch (eDraft) {
-            draftName = "";
-        }
-        if (!draftName) draftName = "00_测试草稿";
-        var relWin = toWinSlash(relPath || "");
-        if (relWin && relWin.indexOf(draftName) !== -1) return "测试草稿";
-        var m = nm.match(/_V(\d{2})(?:_(\d{2}))?(?=[_.])/i);
-        if (m) return "V" + m[1] + (m[2] ? ("_" + m[2]) : "");
-        if (/[_\-]VF(?=[_.])/i.test(nm)) return "VF";
-        var dot = nm.lastIndexOf(".");
-        var stem = dot > 0 ? nm.substring(0, dot) : nm;
-        if (parseSimpleName(stem)) return "简洁";
-        return "已保存";
     }
 
     // 相对项目根目录的文件夹名（绝对路径不在项目内时只显示最后一级目录）
@@ -5601,59 +4517,6 @@
             if (f.parent && f.parent.name) return safeDecodeUri(f.parent.name);
         } catch (eDir) {}
         return "";
-    }
-
-    function getNextVersionInDir(dirPath, prefixFilter, mode) {
-        var folder = new Folder(normalizePath(dirPath));
-        var maxMaj = 0;
-        var maxMin = 0;
-        if (folder.exists) {
-            var files = folder.getFiles("*.aep");
-            for (var i = 0; i < files.length; i++) {
-                if (!(files[i] instanceof File)) continue;
-                var nm = safeDecodeUri(files[i].name);
-                if (prefixFilter && nm.indexOf(prefixFilter) !== 0) continue;
-                var m = nm.match(/_V(\d{2})(?:_(\d{2}))?(?:_|\.)/i);
-                if (m) {
-                    var maj = parseInt(m[1], 10);
-                    var min = m[2] ? parseInt(m[2], 10) : 0;
-                    if (maj > maxMaj) {
-                        maxMaj = maj;
-                        maxMin = min;
-                    } else if (maj === maxMaj && min > maxMin) {
-                        maxMin = min;
-                    }
-                }
-            }
-        }
-        if (maxMaj === 0) {
-            return mode === "minor" ? "V01_01" : "V01";
-        }
-        if (mode === "minor") {
-            return "V" + pad2(maxMaj) + "_" + pad2(maxMin + 1);
-        }
-        return "V" + pad2(maxMaj + 1);
-    }
-
-    function getNextDateSeqInDir(dirPath, dateStr, reserved) {
-        var folder = new Folder(normalizePath(dirPath));
-        var maxSeq = 0;
-        var names = [];
-        if (folder.exists) {
-            var files = folder.getFiles();
-            for (var f = 0; f < files.length; f++) names.push(safeDecodeUri(files[f].name));
-        }
-        var taken = reservedNamesInDir(dirPath, reserved);
-        for (var t = 0; t < taken.length; t++) names.push(stripFramePattern(taken[t]));
-        var re = new RegExp(dateStr + "_(\\d{2,3})(?:_|$|\\.)");
-        for (var i = 0; i < names.length; i++) {
-            var m = names[i].match(re);
-            if (m) {
-                var n = parseInt(m[1], 10);
-                if (n > maxSeq) maxSeq = n;
-            }
-        }
-        return pad2(maxSeq + 1);
     }
 
     function getCompResTag(comp, fallback) {
@@ -6012,7 +4875,7 @@
 
         // 当前打开文档在指定项目下的备注相对路径。
         // 根目录切换重映射时，物理文档仍在旧根项目里：按物理文档所属项目根计算相对路径，
-        // 这样写入新根项目 .project_notes.json 的 key 与新根目录结构一致，不会写成旧根绝对路径的孤立条目。
+        // 这样写入新根项目的备注 key 与新根目录结构一致，不会写成旧根绝对路径的孤立条目。
         function getCurrentAepRelInProject(projPath) {
             if (!app.project || !app.project.file) return "";
             var curProj = projPath || "";
@@ -6036,7 +4899,7 @@
             return { star: item.star || "", note: item.note || "" };
         }
 
-        function refreshListUI(keepRel) {
+        function refreshListUI(keepRel, useCache) {
             listBase = null;
             lstFiles.removeAll();
             aeListRows = [];
@@ -6048,7 +4911,7 @@
             }
             var kw = trimStr(etSearch.text).toLowerCase();
             var fIdx = ddFilter.selection ? ddFilter.selection.index : 0;
-            var allRows = scanAeFiles(p.path);
+            var allRows = scanAeFiles(p.path, useCache === true);
             var curRel = (app.project && app.project.file) ? getCurrentAepRelInProject(p.path) : "";
             var targetRel = (keepRel || curRel).toLowerCase();
             var selIdx = -1;
@@ -6110,19 +4973,40 @@
             currentLoadedNote = trimStr(note || "");
         }
 
-        // 读取某工程在磁盘 .project_notes.json 里的最新标记与备注
-        function readDiskNoteForRel(projPath, relPath) {
-            var data = loadProjectNotes(projPath);
-            var normRel = toWinSlash(relPath || "").replace(/^\\+/, "").toLowerCase();
-            var items = (data && data.items instanceof Array) ? data.items : [];
-            for (var i = 0; i < items.length; i++) {
-                var it = items[i];
-                if (!it) continue;
-                if (toWinSlash(it.relPath || "").replace(/^\\+/, "").toLowerCase() === normRel) {
-                    return { star: normalizeStar(it.star), note: trimStr(it.note || "") };
-                }
+        // 向桌面端读取某工程最新的标记与备注
+        function readDiskNoteForRel(projPath, relPath, strict) {
+            var n = fetchNote(projPath, relPath, strict);
+            return { star: normalizeStar(n.star), note: trimStr(n.note || "") };
+        }
+
+        function noteConflictText(subject, fields, disk) {
+            var starC = false, noteC = false;
+            for (var i = 0; i < fields.length; i++) {
+                if (fields[i] === "star") starC = true;
+                if (fields[i] === "note") noteC = true;
             }
-            return { star: "", note: "" };
+            var lines = [];
+            if (starC) lines.push("标记：" + starDisplayLabel(disk.star));
+            if (noteC) lines.push("备注：" + (disk.note || "（空）"));
+            return subject + "的" + ((starC && noteC) ? "标记和备注" : (starC ? "标记" : "备注")) + "刚在其他软件里更新过。\n\n磁盘上的最新内容：\n" + lines.join("\n") +
+                "\n\n点“确定”：用面板里的内容覆盖最新内容。\n点“取消”：放弃面板里的改动，载入最新内容。";
+        }
+
+        // 只提交用户改过的字段；冲突时确认后强制覆盖。返回 false 表示用户放弃。
+        function writeNoteChecked(projPath, relPath, subject, baseStar, baseNote, uiStar, uiNote) {
+            var params = { projectPath: projPath, relPath: relPath };
+            if (uiStar !== baseStar) { params.star = uiStar; params.baseStar = baseStar; }
+            if (uiNote !== baseNote) { params.note = uiNote; params.baseNote = baseNote; }
+            var r = bridgeCall("notes.set", params);
+            if (r.ok) return true;
+            if (r.code !== "CONFLICT" || !r.data) throw new Error(r.message);
+            var disk = { star: normalizeStar(r.data.star), note: trimStr(r.data.note || "") };
+            var ow = false;
+            try { ow = confirm(noteConflictText(subject, r.data.fields || [], disk)); } catch (eOw) { ow = false; }
+            if (!ow) return false;
+            params.force = true;
+            bridgeMust("notes.set", params);
+            return true;
         }
 
         function setCurNoteFields(starVal, noteVal) {
@@ -6130,62 +5014,23 @@
             etCurNote.text = noteVal || "";
         }
 
-        // 动作前轻量重读当前工程备注：
-        // interactive=true（存备忘）：干净字段采用磁盘最新；用户改过的字段若磁盘也变了，确认后才覆盖，取消则载入最新。
-        // interactive=false（存工程/输出）：只把干净字段更新为磁盘最新，用户输入保留不打断动作。
-        function syncCurrentNoteBeforeAction(p, relPath, interactive) {
+        // 存工程/输出前重读当前工程备注：干净字段更新为最新内容，用户输入保留不打断动作。
+        function syncCurrentNoteBeforeAction(p, relPath) {
             var targetKey = noteActionKey(p.path, relPath);
-            var disk = readDiskNoteForRel(p.path, relPath);
+            var disk = readDiskNoteForRel(p.path, relPath, true);
             var uiStar = normalizeStar(idxToStar(ddCurStar.selection ? ddCurStar.selection.index : 0));
             var uiNote = trimStr(etCurNote.text);
-            var sameTarget = (currentLoadedKey === targetKey);
-            var uiNoteChanged = (uiNote !== trimStr(currentLoadedNote));
-            var uiStarChanged = (uiStar !== normalizeStar(currentLoadedStar));
-            if (!sameTarget) {
-                if (!uiNoteChanged && !uiStarChanged) {
-                    setCurNoteFields(disk.star, disk.note);
-                    noteBaseline(targetKey, disk.star, disk.note);
-                    return { proceed: true, star: disk.star, note: disk.note, changed: true };
-                }
-                if (interactive) {
-                    var switchMsg = "当前 AE 工程或所属项目已经切换，面板里的备注/标记还没有保存。\n\n磁盘上当前工程的最新内容：\n标记：" + starDisplayLabel(disk.star) + "\n备注：" + (disk.note || "（空）") +
-                        "\n\n点“确定”：把面板里的内容保存到当前工程（覆盖最新内容）。\n点“取消”：放弃面板里的改动，改为载入最新内容。";
-                    var switchOw = false;
-                    try { switchOw = confirm(switchMsg); } catch (eSwitch) { switchOw = false; }
-                    if (switchOw) {
-                        noteBaseline(targetKey, disk.star, disk.note);
-                        return { proceed: true, star: uiStar, note: uiNote, changed: true };
-                    }
-                    setCurNoteFields(disk.star, disk.note);
-                    noteBaseline(targetKey, disk.star, disk.note);
-                    return { proceed: false, star: disk.star, note: disk.note, changed: true };
-                }
-                // 存工程/输出时若已手工改过字段，保留输入不打断
-                return { proceed: true, star: uiStar, note: uiNote, changed: false };
-            }
             var baseStar = normalizeStar(currentLoadedStar);
             var baseNote = trimStr(currentLoadedNote);
             var noteDirty = (uiNote !== baseNote);
             var starDirty = (uiStar !== baseStar);
-            var noteConflict = noteDirty && (disk.note !== baseNote);
-            var starConflict = starDirty && (disk.star !== baseStar);
-            if (interactive && (noteConflict || starConflict)) {
-                var lines = [];
-                if (starConflict) lines.push("标记：" + starDisplayLabel(disk.star));
-                if (noteConflict) lines.push("备注：" + (disk.note || "（空）"));
-                var msg = "当前工程的" + ((starConflict && noteConflict) ? "标记和备注" : (starConflict ? "标记" : "备注")) + "刚在其他软件里更新过。\n\n磁盘上的最新内容：\n" + lines.join("\n") +
-                    "\n\n点“确定”：用面板里的内容覆盖最新内容。\n点“取消”：放弃面板里的改动，载入最新内容。";
-                var ow = false;
-                try { ow = confirm(msg); } catch (eOw) { ow = false; }
-                if (!ow) {
+            if (currentLoadedKey !== targetKey) {
+                if (!noteDirty && !starDirty) {
                     setCurNoteFields(disk.star, disk.note);
                     noteBaseline(targetKey, disk.star, disk.note);
-                    return { proceed: false, star: disk.star, note: disk.note, changed: true };
                 }
+                return;
             }
-            var nextStar = starDirty ? uiStar : disk.star;
-            var nextNote = noteDirty ? uiNote : disk.note;
-            // 用户没改过的字段自动采用磁盘最新内容，并更新界面
             if (!starDirty) {
                 if (disk.star !== uiStar) ddCurStar.selection = starToIdx(disk.star);
                 currentLoadedStar = disk.star;
@@ -6194,41 +5039,32 @@
                 if (disk.note !== uiNote) etCurNote.text = disk.note;
                 currentLoadedNote = disk.note;
             }
-            currentLoadedKey = targetKey;
-            return { proceed: true, star: nextStar, note: nextNote, changed: (disk.star !== baseStar || disk.note !== baseNote) };
         }
 
-        // 列表页保存标记/备注前的轻量重读与防覆盖（与当前工程逻辑一致）
-        function syncListNoteBeforeSave(p, item, uiStar, uiNote) {
-            var disk = readDiskNoteForRel(p.path, item.relPath);
-            var lb = getListBaseline(item);
-            var baseStar = normalizeStar(lb.star || "");
-            var baseNote = trimStr(lb.note || "");
-            var starDirty = (uiStar !== baseStar);
-            var noteDirty = (uiNote !== baseNote);
-            var starConflict = starDirty && (disk.star !== baseStar);
-            var noteConflict = noteDirty && (disk.note !== baseNote);
-            if (starConflict || noteConflict) {
-                var lines = [];
-                if (starConflict) lines.push("标记：" + starDisplayLabel(disk.star));
-                if (noteConflict) lines.push("备注：" + (disk.note || "（空）"));
-                var msg = "这个工程的" + ((starConflict && noteConflict) ? "标记和备注" : (starConflict ? "标记" : "备注")) + "刚在其他软件里更新过。\n\n磁盘上的最新内容：\n" + lines.join("\n") +
-                    "\n\n点“确定”：用面板里的内容覆盖最新内容。\n点“取消”：放弃面板里的改动，载入最新内容。";
-                var ow = false;
-                try { ow = confirm(msg); } catch (eOw) { ow = false; }
-                if (!ow) {
-                    ddListStar.selection = starToIdx(disk.star);
-                    etListNote.text = disk.note;
-                    setListBaseline(item, disk.star, disk.note);
-                    return { proceed: false, star: disk.star, note: disk.note };
-                }
+        function saveCurrentNote(p, relPath) {
+            var targetKey = noteActionKey(p.path, relPath);
+            var uiStar = normalizeStar(idxToStar(ddCurStar.selection ? ddCurStar.selection.index : 0));
+            var uiNote = trimStr(etCurNote.text);
+            var baseStar = normalizeStar(currentLoadedStar);
+            var baseNote = trimStr(currentLoadedNote);
+            if (currentLoadedKey === targetKey) return writeNoteChecked(p.path, relPath, "当前工程", baseStar, baseNote, uiStar, uiNote);
+            var disk = readDiskNoteForRel(p.path, relPath, true);
+            if (uiNote === baseNote && uiStar === baseStar) {
+                bridgeMust("notes.set", { projectPath: p.path, relPath: relPath });
+                return true;
             }
-            var nextStar = starDirty ? uiStar : disk.star;
-            var nextNote = noteDirty ? uiNote : disk.note;
-            if (!starDirty) ddListStar.selection = starToIdx(disk.star);
-            if (!noteDirty) etListNote.text = disk.note;
-            setListBaseline(item, starDirty ? baseStar : disk.star, noteDirty ? baseNote : disk.note);
-            return { proceed: true, star: nextStar, note: nextNote };
+            var switchMsg = "当前 AE 工程或所属项目已经切换，面板里的备注/标记还没有保存。\n\n磁盘上当前工程的最新内容：\n标记：" + starDisplayLabel(disk.star) + "\n备注：" + (disk.note || "（空）") +
+                "\n\n点“确定”：把面板里的内容保存到当前工程（覆盖最新内容）。\n点“取消”：放弃面板里的改动，改为载入最新内容。";
+            var switchOw = false;
+            try { switchOw = confirm(switchMsg); } catch (eSwitch) { switchOw = false; }
+            if (!switchOw) return false;
+            bridgeMust("notes.set", { projectPath: p.path, relPath: relPath, star: uiStar, note: uiNote, force: true });
+            return true;
+        }
+
+        function saveListNote(p, item, uiStar, uiNote) {
+            var lb = getListBaseline(item);
+            return writeNoteChecked(p.path, item.relPath, "这个工程", normalizeStar(lb.star || ""), trimStr(lb.note || ""), uiStar, uiNote);
         }
 
         function refreshBookmarksUI() {
@@ -6239,16 +5075,10 @@
                 noteBaseline("", "", "");
                 return;
             }
-            var notes = loadProjectNotes(p.path);
-            var curRel = getCurrentAepRelInProject(p.path).toLowerCase();
-            var curMatch = null;
-            for (var i = 0; i < notes.items.length; i++) {
-                var it = notes.items[i];
-                if (toWinSlash(it.relPath).replace(/^\\+/, "").toLowerCase() === curRel) {
-                    curMatch = it;
-                    break;
-                }
-            }
+            var curRelRaw = getCurrentAepRelInProject(p.path);
+            var curRel = curRelRaw.toLowerCase();
+            var curMatch = fetchNote(p.path, curRelRaw, false);
+            if (!curMatch.star && !curMatch.note) curMatch = null;
             if (curMatch) {
                 var matchStar = normalizeStar(curMatch.star);
                 ddCurStar.selection = starToIdx(matchStar);
@@ -6351,20 +5181,93 @@
             paintStatusLine();
         }
 
-        function refreshIfConfigChanged() {
-            var sig = currentConfigSignature();
-            if (_appliedConfigSig === null) {
-                _appliedConfigSig = sig;
-                return false;
-            }
-            if (sig === _appliedConfigSig) return false;
-            // preserveEditor=true：仅配置变化触发的刷新保留未保存的备注/星标编辑（真正切文档/项目仍重置）
-            refreshState(true);
+        var offlineShown = false;
+
+        function showOffline() {
+            offlineShown = true;
+            var msg = _bridge.problem || BRIDGE_OFFLINE_TEXT;
+            btnRefresh.text = "重试";
+            txtProjBadge.text = msg;
+            setFeedback("error", "【连接失败】" + msg + "\n请确认桌面端可以正常打开，然后点右上角「重试」。", null);
+        }
+
+        function showOnline() {
+            if (!offlineShown) return;
+            offlineShown = false;
+            btnRefresh.text = "刷新";
+            setFeedback("", "");
+        }
+
+        // 取最新状态；连不上时按需在后台启动桌面端
+        function syncState(launch, manual) {
+            var prevSel = getSelectedProject();
+            var prevPath = (prevSel && prevSel.path) ? prevSel.path : "";
+            var ok = bridgeConnect(false) && fetchState(prevPath);
+            if (!ok && launch && _bridge.problem !== BRIDGE_UPGRADE_TEXT) ok = bridgeConnect(true, manual) && fetchState(prevPath);
+            if (!ok) { showOffline(); return false; }
+            showOnline();
+            outboxFlush();
             return true;
         }
 
+        // 用户操作前确保连接可用
+        function requireBridge() {
+            if (_bridge.ep && !offlineShown) return true;
+            if (!syncState(true)) { alert(_bridge.problem || BRIDGE_OFFLINE_TEXT); return false; }
+            refreshState(true, true);
+            return true;
+        }
+
+        function refreshIfConfigChanged() {
+            if (_appliedConfigSig === null || currentConfigSignature() !== _appliedConfigSig) {
+                // preserveEditor=true：仅配置变化触发的刷新保留未保存的备注/星标编辑（真正切文档/项目仍重置）
+                refreshState(true, true);
+                return true;
+            }
+            return false;
+        }
+
+        // 任何操作前都重新取一次最新状态
         function ensureConfigFresh() {
-            try { return refreshIfConfigChanged(); } catch (eFreshCfg) { return false; }
+            try {
+                if (!requireBridge()) return false;
+                if (!syncState(true)) return false;
+                return refreshIfConfigChanged();
+            } catch (eFreshCfg) { return false; }
+        }
+
+        function pollChanges() {
+            var now = bridgeNow();
+            if (_bridge.pollAt && now >= _bridge.pollAt && now - _bridge.pollAt < _bridge.pollGap) return;
+            _bridge.pollAt = now;
+            var ok = false;
+            if (!_bridge.ep || offlineShown || _bridge.rev === null) {
+                ok = bridgeConnect(false) && fetchState();
+                if (ok) { showOnline(); outboxFlush(); refreshState(true, true); }
+            } else {
+                var r = bridgeCall("changes.since", { rev: _bridge.rev });
+                ok = r.ok;
+                if (ok) {
+                    var need = !!r.result.reset;
+                    var list = r.result.changes || [];
+                    for (var i = 0; i < list.length && !need; i++) {
+                        var ty = list[i].type;
+                        if (ty === "config" || ty === "active") need = true;
+                    }
+                    _bridge.rev = r.result.rev;
+                    outboxFlush();
+                    if (need) {
+                        var sel = getSelectedProject();
+                        ok = fetchState(sel ? sel.path : "");
+                        if (ok) refreshIfConfigChanged();
+                    }
+                }
+            }
+            if (ok) _bridge.pollGap = BRIDGE_POLL_MS;
+            else {
+                _bridge.pollGap = Math.min(BRIDGE_POLL_MAX_MS, Math.max(BRIDGE_POLL_MS, _bridge.pollGap) * 2);
+                if (_bridge.offline && !offlineShown) showOffline();
+            }
         }
 
         function setActionBusy(b) {
@@ -6482,7 +5385,12 @@
             }
         }
 
-        function refreshState(preserveEditor) {
+        function refreshState(preserveEditor, fetched) {
+            var wasOffline = offlineShown;
+            // 离线期间切换工程：连接恢复后由 pollChanges 统一刷新，这里不绕过退避
+            if (fetched !== true && preserveEditor === true && wasOffline) return;
+            if (fetched !== true && !syncState(preserveEditor !== true)) return;
+            if (wasOffline && _appliedConfigSig !== null) preserveEditor = true;
             var prevKey = lastSyncedAepPath;
             var curKey = currentAepPathKey();
             var prevDocKey = lastSyncedDocKey;
@@ -6502,7 +5410,6 @@
             var prevRootKey = _appliedProjectsRoot;
             var curRootKey = normalizeRootKey(cfg.projectsRoot);
             var rootChanged = (prevRootKey !== null && prevRootKey !== curRootKey);
-            if (rootChanged) _rootRemapActive = true;
             var detObj = resolveCurrentProjectDetection(cfg);
             var detectedPath = detObj ? detObj.path : "";
             var detectedRemapped = Boolean(detObj && detObj.remapped);
@@ -6519,13 +5426,7 @@
                     }
                 }
                 if (!detFound) {
-                    var detFolder = new Folder(detectedPath);
-                    var detMeta = readProjectMeta(detectedPath);
-                    projects.push({
-                        name: safeDecodeUri(detFolder.name),
-                        path: detFolder.fsName,
-                        prefix: (detMeta && detMeta.filePrefix) ? detMeta.filePrefix : safeDecodeUri(detFolder.name)
-                    });
+                    projects.push(detectedProjectInfo(detObj));
                 }
             }
             ddProj.removeAll();
@@ -6533,14 +5434,14 @@
 
             var lastPath = cfg.lastProjectPath || "";
             if (lastPath && !isPathInsideDir(lastPath, cfg.projectsRoot)) {
-                // 仅根目录确实切换过时才把根外旧 lastProjectPath 按新根匹配；否则视为无效旧值
-                lastPath = (rootChanged || _rootRemapActive) ? (findProjectInRootMatching(cfg.projectsRoot, lastPath) || "") : "";
+                // 仅本次会话内根目录切换过时，桌面端才给出新根下的对应项目
+                lastPath = _state.mappedLastProject || "";
             }
             var targetPath = detectedPath || lastPath || "";
             var carriedOver = false;
             if (rootChanged && !detectedPath && !targetPath && prevSelPath) {
                 // 根目录切换且桌面端清空了 lastProjectPath：沿用切换前选中项目在新根下的同名/同编号对应项目
-                var remappedSel = findProjectInRootMatching(cfg.projectsRoot, prevSelPath);
+                var remappedSel = _state.carriedProject || "";
                 if (remappedSel) {
                     targetPath = remappedSel;
                     carriedOver = true;
@@ -6648,6 +5549,7 @@
             refreshListUI("");
             var notesProblem = notesProblemText(newSelPath);
             if (notesProblem) setBaseStatus(notesProblem);
+            else if (cfg.problem) setBaseStatus("【警告】" + cfg.problem);
             if (preserveEditor === true && keepNoteUi && !contextChanged) {
                 // 保留用户输入的字段同时保留刷新前的基线，保存时才能发现冲突
                 var sameBase = (keepNoteUi.baseKey === currentLoadedKey);
@@ -6704,8 +5606,9 @@
         // 当前工程已归属某项目时以它为准并同步顶部下拉；未保存或不属于任何项目时沿用下拉里选的项目。
         // preserveNoteEdit：存备忘时保留用户刚输入的备注/标记；保存工程与输出时切项目后重新载入新项目备注，避免串项目。
         function resolveProjectForAction(preserveNoteEdit) {
-            // 动作前先轻量检查配置签名：桌面端刚切换项目根目录时立即按新配置重建列表/识别项目
+            // 动作前先取最新状态：桌面端刚切换项目根目录时立即按新配置重建列表/识别项目
             ensureConfigFresh();
+            if (offlineShown) return null;
             var cfg = loadGlobalConfig();
             var detObj = resolveCurrentProjectDetection(cfg);
             var detectedPath = detObj ? detObj.path : "";
@@ -6719,14 +5622,7 @@
                     }
                 }
                 if (idx < 0) {
-                    var detFolder = new Folder(detectedPath);
-                    var detMeta = readProjectMeta(detectedPath);
-                    var detName = safeDecodeUri(detFolder.name);
-                    projects.push({
-                        name: detName,
-                        path: detFolder.fsName,
-                        prefix: (detMeta && detMeta.filePrefix) ? detMeta.filePrefix : detName
-                    });
+                    projects.push(detectedProjectInfo(detObj));
                     idx = projects.length - 1;
                     ddProj.add("item", projects[idx].name);
                 }
@@ -6815,12 +5711,14 @@
             setListBaseline(item, item.star, item.note);
         };
 
-        etSearch.onChanging = function () { refreshListUI(""); };
-        ddFilter.onChange = function () { refreshListUI(""); };
-        chkFullName.onClick = function () { refreshListUI(""); };
+        etSearch.onChanging = function () { refreshListUI("", true); };
+        ddFilter.onChange = function () { refreshListUI("", true); };
+        chkFullName.onClick = function () { refreshListUI("", true); };
 
         btnSaveListNote.onClick = function () {
+            if (!requireBridge()) return;
             ensureConfigFresh();
+            if (offlineShown) return;
             var p = getSelectedProject();
             if (!p || !lstFiles.selection || aeListRows.length === 0) {
                 alert("请先在列表里选中一个 AE 工程。");
@@ -6831,15 +5729,12 @@
             var sVal = idxToStar(sIdx);
             var nVal = trimStr(etListNote.text);
             try {
-                assertNotesWritable(p.path);
-                var syncedList = syncListNoteBeforeSave(p, item, sVal, nVal);
-                if (!syncedList.proceed) {
+                if (!saveListNote(p, item, sVal, nVal)) {
                     refreshBookmarksUI();
                     refreshListUI(item.relPath);
                     setStatus("已载入别处的最新标记与备注，未覆盖");
                     return;
                 }
-                upsertProjectNote(p.path, item.relPath, "AE", syncedList.star, syncedList.note);
                 refreshBookmarksUI();
                 refreshListUI(item.relPath);
                 setStatus("已存备忘：" + item.fileName);
@@ -6851,6 +5746,9 @@
 
         function confirmAndOpenListItem(item) {
             if (!item) return;
+            if (!requireBridge()) return;
+            ensureConfigFresh();
+            if (offlineShown) return;
             var targetFile = new File(item.fsName);
             if (!targetFile.exists) {
                 alert("找不到文件：\n" + targetFile.fsName);
@@ -6903,22 +5801,21 @@
         };
 
         btnSaveCurNote.onClick = function () {
+            if (!requireBridge()) return;
             var p = resolveProjectForAction(true);
+            if (offlineShown) return;
             if (!p || !app.project || !app.project.file) {
                 alert("请先保存当前 AE 工程，再保存备忘。");
                 return;
             }
             var rel = getCurrentAepRelInProject(p.path);
             try {
-                assertNotesWritable(p.path);
-                var syncedCur = syncCurrentNoteBeforeAction(p, rel, true);
-                if (!syncedCur.proceed) {
+                if (!saveCurrentNote(p, rel)) {
                     refreshBookmarksUI();
                     refreshListUI(rel);
                     setStatus("已载入别处的最新内容，未覆盖");
                     return;
                 }
-                upsertProjectNote(p.path, rel, "AE", syncedCur.star, syncedCur.note);
                 refreshBookmarksUI();
                 refreshListUI(rel);
                 setStatus("已存备忘：" + safeDecodeUri(app.project.file.name));
@@ -6929,39 +5826,25 @@
         };
 
         function openDesktopTool() {
-            var root = resolveToolRoot();
-            if (!root) {
-                alert("未定位到 ProjectSpecTool 工具目录。\n请先手动运行一次《项目规范助手.exe》或执行一键安装脚本以登记目录位置。");
-                return;
-            }
-            var exeCandidates = [
-                root + "/项目规范助手.exe",
-                normalizePath(root).replace(/\/+$/, "") + "/../../项目规范助手.exe"
-            ];
-            for (var ei = 0; ei < exeCandidates.length; ei++) {
-                var exeFile = new File(exeCandidates[ei]);
-                if (exeFile.exists) {
-                    exeFile.execute();
-                    return;
-                }
-            }
-            var batFile = new File(root + "/启动项目规范助手.bat");
-            if (batFile.exists) {
-                batFile.execute();
-            } else {
-                alert("找不到桌面助手启动文件：" + toWinSlash(root + "/项目规范助手.exe"));
+            if (!requireBridge()) return;
+            var r = bridgeCall("app.open", {});
+            if (!r.ok) {
+                if (bridgeIsDown(r)) showOffline();
+                alert(r.message);
             }
         }
 
         btnSetGlobal.onClick = function () {
+            if (!requireBridge()) return;
             ensureConfigFresh();
+            if (offlineShown) return;
             var p = getSelectedProject();
             if (!p) {
                 alert("请先在顶部下拉框选择一个项目。");
                 return;
             }
             try {
-                patchGlobalConfig({ lastProjectPath: p.path });
+                activateProject(p.path);
                 txtProjBadge.text = "来源：已设为全局激活项目";
                 setStatus("已将【" + p.name + "】设为全局激活项目");
             } catch (e) {
@@ -7004,9 +5887,16 @@
             try { reportCurrentEngineering(true); } catch (eStatusDd) {}
         };
 
-        btnRefresh.onClick = refreshState;
+        btnRefresh.onClick = function () {
+            if (offlineShown) {
+                if (syncState(true, true)) refreshState(true, true);
+                return;
+            }
+            refreshState();
+        };
 
         btnSaveAuthor.onClick = function () {
+            if (!requireBridge()) return;
             try {
                 var cfg = patchGlobalConfig({ defaultAuthor: trimStr(etAuthor.text) });
                 setStatus("已保存默认署名：" + cfg.defaultAuthor);
@@ -7016,6 +5906,7 @@
         };
 
         btnDetectMod.onClick = function () {
+            if (!requireBridge()) return;
             var parsed = parseModuleFromCurrentAep();
             if (parsed) {
                 setFieldModuleNoEvent(parsed);
@@ -7040,49 +5931,34 @@
             }
         };
 
-        function buildAepTarget(projPath, mode, prefix, mod, author, createDirs) {
-            var rules = loadSpecRules();
-            var aeRule = getNamingRule(rules, "AE_PROJ");
-            var ext = (aeRule && aeRule.defaultExt) ? aeRule.defaultExt : ".aep";
-            if (!trimStr(mod) && aeRule && aeRule.defaultContent) mod = sanitizeName(aeRule.defaultContent);
-            var today = getTodayStr();
-            var namingMode = getEngineeringNamingMode();
-            var baseRelDir = (aeRule && aeRule.dir) ? normalizePath(aeRule.dir).replace(/^\/+/, "") : "03_AE合成工程/01_主工程文件";
-            var isDraft = (mode === "draft");
-            var draftRel = (aeRule && aeRule.draftDir) ? normalizePath(aeRule.draftDir).replace(/^\/+/, "") : (baseRelDir + "/00_测试草稿");
+        var heldPlan = null; // 本次操作占用的命名计划
 
-            if (namingMode === "simple") {
-                var defaultContent = (aeRule && aeRule.defaultContent) ? aeRule.defaultContent : "主合成";
-                var simpleContent = simpleContentName(mod, simplePrefixesForProject(projPath, prefix), defaultContent);
-                var simpleVars = { P: prefix, O: simpleContent, V: "V01", D: today, A: author, R: "1080p", SEQ: "01" };
-                var simpleRelDir = isDraft ? draftRel : baseRelDir;
-                var simpleDir = normalizePath(projPath) + "/" + expandSpecTemplate(simpleRelDir, simpleVars);
-                var sf = new Folder(simpleDir);
-                if (createDirs && !sf.exists) sf.create();
-                var simpleTarget = resolveSimpleTargetInDir(simpleDir, simpleContent, getTodayMmdd(), ext);
-                return simpleTarget.fullPath;
-            }
+        function releasePlan() {
+            var held = heldPlan;
+            heldPlan = null;
+            if (held && held.planId && _bridge.ep) bridgeCall("plan.cancel", { planId: held.planId });
+        }
 
-            var baseDir = normalizePath(projPath) + "/" + expandSpecTemplate(baseRelDir, { P: prefix, O: mod, V: "V01", D: today, A: author, R: "1080p", SEQ: "01" });
+        function requestPlan(method, params, hold) {
+            if (hold) { if (heldPlan) params.replacePlanId = heldPlan.planId; }
+            else params.preview = true;
+            var plan = bridgeMust(method, params);
+            if (hold) heldPlan = plan;
+            return plan;
+        }
 
-            if (isDraft) {
-                var draftDir = normalizePath(projPath) + "/" + expandSpecTemplate(draftRel, { P: prefix, O: mod, V: "V01", D: today, A: author, R: "1080p", SEQ: "01" });
-                var df = new Folder(draftDir);
-                if (createDirs && !df.exists) df.create();
-                var seq = getNextDateSeqInDir(draftDir, today);
-                var draftTpl = (aeRule && aeRule.draftTemplate) ? aeRule.draftTemplate : "{O}_{D}_{SEQ}";
-                return draftDir + "/" + expandSpecTemplate(draftTpl, { P: prefix, O: mod, V: "V01", D: today, A: author, R: "1080p", SEQ: seq }) + ext;
-            }
+        function planAep(projPath, mode, prefix, mod, author, hold) {
+            return requestPlan("save.plan", { projectPath: projPath, mode: mode, prefix: prefix, content: mod, author: author }, hold);
+        }
 
-            var mf = new Folder(baseDir);
-            if (createDirs && !mf.exists) mf.create();
-            var fileTpl = (aeRule && aeRule.template) ? aeRule.template : "{P}_AE_{O}_{V}_{A}";
-            var ver = "VF";
-            if (mode === "minor" || mode === "major") {
-                var verPrefix = getVersionPrefixFromTemplate(fileTpl, { P: prefix, O: mod, D: today, A: author, R: "1080p", SEQ: "01" });
-                ver = getNextVersionInDir(baseDir, verPrefix || (prefix + "_AE_" + mod + "_"), mode);
-            }
-            return baseDir + "/" + expandSpecTemplate(fileTpl, { P: prefix, O: mod, V: ver, D: today, A: author, R: "1080p", SEQ: "01" }) + ext;
+        function commitPlan(method, params) {
+            params.planId = heldPlan.planId;
+            heldPlan = null;
+            return bridgeCommit(method, params);
+        }
+
+        function commitFailText(r) {
+            return r.queued ? "记录暂未同步到项目规范助手，连接恢复后会自动补发" : ("记录未能同步到项目规范助手：" + r.message);
         }
 
         function updateNamePreview() {
@@ -7091,15 +5967,50 @@
             var prefix = sanitizeName(etPrefix.text) || "项目";
             var mod = sanitizeName(etModule.text) || "主合成";
             var author = sanitizeName(etAuthor.text) || "未署名";
-            if (getEngineeringNamingMode() === "simple") {
-                var simpleMajorName = safeDecodeUri(new File(buildAepTarget(p.path, "major", prefix, mod, author, false)).name);
-                var simpleDraftName = safeDecodeUri(new File(buildAepTarget(p.path, "draft", prefix, mod, author, false)).name);
-                txtNamePreview.text = "下次保存（简洁命名）：" + simpleMajorName + "\n测试草稿：" + simpleDraftName;
-                return;
+            try {
+                var major = planAep(p.path, "major", prefix, mod, author, false);
+                if (major.namingMode === "simple") {
+                    txtNamePreview.text = "下次保存（简洁命名）：" + major.fileName + "\n测试草稿：" + planAep(p.path, "draft", prefix, mod, author, false).fileName;
+                } else {
+                    txtNamePreview.text = "下次正式版：" + major.fileName + "\n下次小版：" + planAep(p.path, "minor", prefix, mod, author, false).fileName;
+                }
+            } catch (ePrev) {
+                txtNamePreview.text = _bridge.offline ? "" : ("预览生成失败：" + storeErrText(ePrev));
             }
-            var majorName = safeDecodeUri(new File(buildAepTarget(p.path, "major", prefix, mod, author, false)).name);
-            var minorName = safeDecodeUri(new File(buildAepTarget(p.path, "minor", prefix, mod, author, false)).name);
-            txtNamePreview.text = "下次正式版：" + majorName + "\n下次小版：" + minorName;
+        }
+
+        // 输入停止 300ms 后才向桌面端请求预览
+        var PREVIEW_DELAY_MS = 300;
+        var previewJob = null, previewJobAt = 0, previewArmedAt = 0;
+        var previewKey = "__pstPreview" + getStatusInstanceId().replace(/[^A-Za-z0-9]/g, "");
+
+        function runPreviewJob() {
+            var job = previewJob;
+            previewJob = null;
+            if (job) { try { job(); } catch (eJob) {} }
+        }
+
+        function armPreview(ms) {
+            try {
+                $.global[previewKey] = function () {
+                    previewArmedAt = 0;
+                    if (!previewJob) return;
+                    var left = PREVIEW_DELAY_MS - (bridgeNow() - previewJobAt);
+                    if (left > 20 && left <= PREVIEW_DELAY_MS && armPreview(left)) return;
+                    runPreviewJob();
+                };
+                var id = app.scheduleTask('try{if($.global["' + previewKey + '"])$.global["' + previewKey + '"]();}catch(e){}', ms, false);
+                if (id === false || id === null) return false;
+                previewArmedAt = bridgeNow();
+                return true;
+            } catch (eArm) { return false; }
+        }
+
+        function deferPreview(job) {
+            previewJob = job;
+            previewJobAt = bridgeNow();
+            // 无法延时就等失去焦点或确认时再计算
+            if (!previewArmedAt || previewJobAt - previewArmedAt > 2000) armPreview(PREVIEW_DELAY_MS);
         }
 
         function promptNameDialog(titleText, labelText, initialName, hintText, computeInfo, okText) {
@@ -7165,14 +6076,22 @@
             }
 
             var dialogClosed = false;
-            etName.onChanging = refresh;
+            etName.onChanging = function () {
+                if (!dialogClosed) deferPreview(function () { if (!dialogClosed) refresh(); });
+            };
+            etName.onChange = function () {
+                if (dialogClosed) return;
+                previewJob = null;
+                refresh();
+            };
             btnOk.onClick = function () {
                 // 防双击：第一次点击后立即锁住，避免重复计算/重复触发
                 if (dialogClosed) return;
                 dialogClosed = true;
                 try { btnOk.enabled = false; } catch (eBtnOk) {}
                 try {
-                    var info = computeInfo(etName.text);
+                    previewJob = null;
+                    var info = computeInfo(etName.text, true);
                     out.ok = true;
                     out.name = info.name;
                     out.targetPath = info.targetPath;
@@ -7181,6 +6100,7 @@
                     out.fileName = info.fileName;
                     out.dir = info.dir;
                     out.exists = info.exists;
+                    out.plan = info.plan;
                     dlg.close(1);
                 } catch (eOk) {
                     dialogClosed = false;
@@ -7198,7 +6118,7 @@
             try { dlg.center(); } catch (eCenter) {}
             try { if (typeof dlg.front === "function") dlg.front(); } catch (eFront) {}
             // show() 抛错交由 saveAep / queueRender 的统一 catch 处理
-            dlg.show();
+            try { dlg.show(); } finally { dialogClosed = true; previewJob = null; }
             return out.ok ? out : null;
         }
 
@@ -7242,22 +6162,16 @@
                 var t = compute();
                 if (!t.taken) return t;
                 var sig = targetSignature(t.path);
-                if (!confirmOverwrite(t.path, extraLine)) return null;
+                if (!confirmOverwrite(t.path, typeof extraLine === "function" ? extraLine(t) : extraLine)) return null;
                 var again = compute();
                 if (outputPathKey(again.path) === outputPathKey(t.path) && targetSignature(again.path) === sig) return again;
             }
             throw new Error("目标文件一直在变化，请稍后重试");
         }
 
-        function aepBackupDir(projPath) {
-            var rules = loadSpecRules();
-            var aeRelDir = (rules.scanRoots && rules.scanRoots.AE && rules.scanRoots.AE.dir) ? normalizePath(rules.scanRoots.AE.dir) : "03_AE合成工程";
-            return normalizePath(projPath).replace(/\/+$/, "") + "/" + aeRelDir.replace(/^\/+|\/+$/g, "") + "/05_工程备份";
-        }
-
-        function backupAepBeforeOverwrite(projPath, fullPath) {
+        function backupAepBeforeOverwrite(backupDir, fullPath) {
             var src = new File(fullPath);
-            var dir = aepBackupDir(projPath);
+            var dir = normalizePath(backupDir);
             var folder = new Folder(dir);
             if (!folder.exists && !folder.create()) throw new Error("无法创建备份目录 " + toWinSlash(dir));
             var name = storeBaseName(src.fsName);
@@ -7277,6 +6191,7 @@
         }
 
         function saveAep(mode) {
+            if (!actionBusy && !requireBridge()) return;
             if (actionBusy) {
                 setFeedback("info", "【保存工程】正在处理上一次操作，请稍候再试；若长时间无响应请重开面板");
                 return;
@@ -7284,6 +6199,7 @@
             setActionBusy(true);
             try {
                 var p = resolveProjectForAction();
+                if (offlineShown) return;
                 if (!p) {
                     setFeedback("error", "【保存失败】请先在上方选择一个项目");
                     alert("请先在上方选择一个项目！");
@@ -7311,14 +6227,10 @@
                 var nowMs = new Date().getTime();
                 if (lastSaveInfo && lastSaveInfo.docKey === saveDocKey &&
                         (nowMs - lastSaveInfo.time) <= RECENT_SAVE_CONFIRM_MS && nowMs >= lastSaveInfo.time) {
-                    var predictedTarget = "";
+                    var predictedName = "（按当前命名规则生成的新版本）";
                     try {
-                        var predMod = sanitizeName(trimStr(etModule.text)) || "主合成";
-                        predictedTarget = buildAepTarget(p.path, mode, prefix, predMod, author, false);
-                    } catch (ePred) {
-                        predictedTarget = "";
-                    }
-                    var predictedName = predictedTarget ? safeDecodeUri(new File(predictedTarget).name) : "（按当前命名规则生成的新版本）";
+                        predictedName = planAep(p.path, mode, prefix, sanitizeName(trimStr(etModule.text)) || "主合成", author, false).fileName;
+                    } catch (ePred) {}
                     var recentMsg = "刚才已保存为：\n" + lastSaveInfo.fileName +
                         "\n\n再次保存会生成：\n" + predictedName +
                         "\n\n确定继续保存吗？\n如果刚才已经保存成功，请点“取消”以免生成多余版本。";
@@ -7342,20 +6254,9 @@
                 }
 
                 setFeedback("info", "【保存工程】请在弹出的命名窗口确认文件名与目录（确认后才会写入磁盘）");
-                var chosen = promptNameDialog("保存工程 · " + modeLbl, "工程名：", trimStr(etModule.text) || "主合成", hint, function (nm) {
-                    var clean = sanitizeName(nm) || "主合成";
-                    var stored = getEngineeringNamingMode() === "simple"
-                        ? simpleContentName(clean, simplePrefixesForProject(p.path, prefix), "主合成")
-                        : clean;
-                    var tp = buildAepTarget(p.path, mode, prefix, stored, author, false);
-                    var f = new File(tp);
-                    return {
-                        name: stored,
-                        targetPath: tp,
-                        fileName: safeDecodeUri(f.name),
-                        dir: toWinSlash(f.parent ? f.parent.fsName : ""),
-                        exists: f.exists
-                    };
+                var chosen = promptNameDialog("保存工程 · " + modeLbl, "工程名：", trimStr(etModule.text) || "主合成", hint, function (nm, hold) {
+                    var plan = planAep(p.path, mode, prefix, sanitizeName(nm) || "主合成", author, hold === true);
+                    return { name: plan.content, targetPath: plan.fullPath, fileName: plan.fileName, dir: toWinSlash(plan.dir), exists: !!plan.exists, plan: plan };
                 }, "保存");
                 if (!chosen) {
                     setFeedback("info", "【已取消】未保存工程");
@@ -7365,18 +6266,22 @@
                 setFieldModuleNoEvent(chosen.name);
                 moduleDirty = true;
                 autoModuleText = etModule.text;
+                var firstPlan = chosen.plan;
                 var decided = resolveOverwrite(function () {
-                    var tp = buildAepTarget(p.path, mode, prefix, chosen.name, author, true);
-                    return { path: tp, taken: (new File(tp)).exists };
-                }, "覆盖前会把原工程备份到：\n" + toWinSlash(aepBackupDir(p.path)));
+                    var plan = firstPlan || planAep(p.path, mode, prefix, chosen.name, author, true);
+                    firstPlan = null;
+                    return { path: plan.fullPath, taken: !!plan.exists || (new File(plan.fullPath)).exists, plan: plan };
+                }, function (tg) { return "覆盖前会把原工程备份到：\n" + toWinSlash(tg.plan.backupDir); });
                 if (!decided) {
                     setFeedback("info", "【已取消】未覆盖已有工程");
                     return;
                 }
                 var targetPath = decided.path;
+                var saveDir = new Folder(decided.plan.dir);
+                if (!saveDir.exists) saveDir.create();
                 if (decided.taken) {
                     try {
-                        backupAepBeforeOverwrite(p.path, targetPath);
+                        backupAepBeforeOverwrite(decided.plan.backupDir, targetPath);
                     } catch (eBackup) {
                         setFeedback("error", "【保存失败】备份失败，未覆盖原工程\n" + storeErrText(eBackup));
                         alert("备份失败，已取消保存：\n" + storeErrText(eBackup));
@@ -7387,17 +6292,13 @@
                 var chosenFileName = safeDecodeUri(outFile.name);
                 var dirLabel = formatDirLabelForProject(p.path, outFile.fsName, false);
 
-                var oldRel = "";
-                if (app.project && app.project.file) {
-                    oldRel = getCurrentAepRelInProject(p.path);
-                    try { assertNotesWritable(p.path); syncCurrentNoteBeforeAction(p, oldRel, false); } catch (eSyncAep) {}
+                var sourcePath = getActiveAepFsPath();
+                if (sourcePath) {
+                    try { syncCurrentNoteBeforeAction(p, getCurrentAepRelInProject(p.path)); } catch (eSyncAep) {}
                 }
-
-                // 台账：保存前工程作为 source（保存后 app.project.file 已指向新文件）
-                var ledgerSourceBefore = null;
-                try {
-                    if (app.project && app.project.file) ledgerSourceBefore = ledgerBuildSource(p.path, app.project.file);
-                } catch (eLedgerSrc) { ledgerSourceBefore = null; }
+                var starToSet = idxToStar(ddCurStar.selection ? ddCurStar.selection.index : 0);
+                var noteStr = trimStr(etCurNote.text);
+                if (noteStr === trimStr(currentLoadedNote)) noteStr = "";
 
                 try {
                     app.project.save(outFile);
@@ -7411,45 +6312,32 @@
                     alert("保存失败：保存后未找到目标文件，请检查磁盘空间或写入权限。\n" + toWinSlash(outFile.fsName));
                     return;
                 }
-                try {
-                    var ledgerSaveEvt = ledgerBuildSaveEvent(p.path, mode, ledgerSourceBefore, outFile);
-                    if (ledgerSaveEvt) appendLedgerEvents(p.path, [ledgerSaveEvt]);
-                } catch (eLedgerSave) {}
-
                 lastSyncedAepPath = normalizePath(outFile.fsName).toLowerCase();
                 try { lastSyncedDocKey = currentDocIdentityKey(); } catch (eSavedDocKey) {}
                 var savedDocKey = lastSyncedAepPath;
+                var commitArgs = { savedPath: outFile.fsName, docId: getStatusDocId(getActiveAepFsPath() || outFile.fsName), star: starToSet, note: noteStr };
+                if (sourcePath) commitArgs.sourcePath = sourcePath;
+                var committed = commitPlan("save.commit", commitArgs);
+                if (committed.ok && committed.result.current && _state) {
+                    _state.current = committed.result.current;
+                    _stateFile = normalizeRootKey(outFile.fsName);
+                    _bridge.lastFile = outFile.fsName;
+                }
                 try { reportCurrentEngineering(true); } catch (eStatusSaveAep2) {}
                 try { _qnPanelDocKey = _qnCurrentDocSwitchKey(); } catch (eDocKeySave) {}
                 txtProjBadge.text = "来源：本工程所属项目（已识别）";
 
                 var newRel = getRelPathInProject(p.path, outFile.fsName);
-                var starToSet = idxToStar(ddCurStar.selection ? ddCurStar.selection.index : 0);
-                var noteStr = trimStr(etCurNote.text);
-                if (noteStr === trimStr(currentLoadedNote)) noteStr = "";
-                var noteSaveError = "";
-
-                try {
-                    if (starToSet && oldRel && oldRel.toLowerCase() !== newRel.toLowerCase()) {
-                        clearStarForRel(p.path, oldRel);
-                    }
-                    if (starToSet === "main") {
-                        clearMainExcept(p.path, newRel);
-                    }
-                    if (starToSet || noteStr) {
-                        upsertProjectNote(p.path, newRel, "AE", starToSet, noteStr);
-                    }
-                } catch (eNote) {
-                    noteSaveError = storeErrText(eNote);
-                }
+                var noteSaveError = committed.ok ? String(committed.result.noteError || "") : "";
 
                 refreshBookmarksUI();
-                if (noteSaveError) setCurNoteFields(starToSet, noteStr);
+                if (noteSaveError || !committed.ok) setCurNoteFields(starToSet, noteStr);
                 refreshListUI(newRel);
                 updateNamePreview();
                 refreshCurrentDocBadge();
                 var savedAt = new Date().getTime();
                 setFeedback("success", "【已保存工程 · " + modeLbl + "】" + chosenFileName + "\n目录：" + (dirLabel || "（未知目录）") + " · " + getDateTimeSecStr(), savedDocKey);
+                if (!committed.ok) setFeedback("warn", "【警告】工程已保存，" + commitFailText(committed) + "\n" + chosenFileName, savedDocKey);
                 if (noteSaveError) {
                     setFeedback("warn", "【警告】工程已保存，但备注未写入：" + noteSaveError + "\n" + chosenFileName, savedDocKey);
                     alert("工程已保存，但备注未写入：" + noteSaveError);
@@ -7465,6 +6353,7 @@
                 setFeedback("error", "【保存失败】\n" + (eOuter && eOuter.message ? eOuter.message : eOuter));
                 alert("保存失败：\n" + (eOuter && eOuter.message ? eOuter.message : String(eOuter)));
             } finally {
+                releasePlan();
                 setActionBusy(false);
             }
         }
@@ -7477,6 +6366,11 @@
         function markModuleEdited() {
             if (suppressFieldEvents) return;
             moduleDirty = true;
+            deferPreview(updateNamePreview);
+        }
+
+        function flushPreview() {
+            previewJob = null;
             updateNamePreview();
         }
 
@@ -7487,7 +6381,11 @@
         }
 
         etModule.onChanging = markModuleEdited;
-        etModule.onChange = markModuleEdited;
+        etModule.onChange = function () {
+            if (suppressFieldEvents) return;
+            moduleDirty = true;
+            flushPreview();
+        };
         etRenderName.onChanging = markRenderEditedFromUser;
         etRenderName.onChange = markRenderEditedFromUser;
         chkAutoGrab.onClick = function () {
@@ -7500,10 +6398,11 @@
                 }
             }
         };
-        etPrefix.onChanging = function () { updateNamePreview(); };
-        etAuthor.onChanging = function () { updateNamePreview(); };
+        etPrefix.onChanging = etAuthor.onChanging = function () { deferPreview(updateNamePreview); };
+        etPrefix.onChange = etAuthor.onChange = flushPreview;
 
         function queueRender(mode) {
+            if (!actionBusy && !requireBridge()) return;
             if (actionBusy) {
                 setFeedback("info", "【输出】正在处理上一次操作，请稍候再试；若长时间无响应请重开面板");
                 return;
@@ -7511,6 +6410,7 @@
             setActionBusy(true);
             try {
                 var p = resolveProjectForAction();
+                if (offlineShown) return;
                 if (!p) {
                     setFeedback("error", "【输出失败】请先在上方选择一个项目");
                     alert("请先在上方选择一个项目！");
@@ -7524,7 +6424,7 @@
                 }
                 detectManualFieldEdits();
                 if (app.project && app.project.file) {
-                    try { syncCurrentNoteBeforeAction(p, getCurrentAepRelInProject(p.path), false); } catch (eSyncRen) {}
+                    try { syncCurrentNoteBeforeAction(p, getCurrentAepRelInProject(p.path)); } catch (eSyncRen) {}
                 }
 
                 // 只有未手改过渲染名（或字段为空）时才自动带入当前合成名；用户手填/已确认过的渲染名必须保留
@@ -7540,64 +6440,20 @@
                 var prefix = sanitizeName(etPrefix.text) || "项目";
                 var author = sanitizeName(etAuthor.text) || "未署名";
                 var resTag = getCompResTag(comp, "1080p");
-                var today = getTodayStr();
-                var root = normalizePath(p.path);
-
-                var rules = loadSpecRules();
-                var ruleKeyMap = {
-                    ae_draft: "AE_DRAFT",
-                    ae_handoff: "AE_HANDOFF",
-                    film_draft: "EXPORT_DRAFT",
-                    film_review: "EXPORT_REVIEW",
-                    film_final: "EXPORT_FINAL"
-                };
-                var rk = ruleKeyMap[mode];
-                var rule = getNamingRule(rules, rk);
                 var rv = sanitizeName(etReviewVer.text) || "V02";
-                var verForRule = (mode === "film_final") ? "VF" : rv;
-                var outExt = (rule && rule.defaultExt) ? rule.defaultExt : ".mp4";
-                var relDir = (rule && rule.dir) ? normalizePath(rule.dir).replace(/^\/+/, "") : "";
-
+                var outExt = "";
                 var reservedOutputs = collectQueuedOutputs(null);
-                function outputTaken(fullPath) {
-                    return (new File(fullPath)).exists || isOutputReserved(fullPath, reservedOutputs);
-                }
 
-                function computeRenderInfo(nm) {
-                    var rName2 = sanitizeName(nm) || sanitizeName(comp.name);
-                    var vars = { P: prefix, O: rName2, V: verForRule, D: today, A: author, R: resTag, SEQ: "01" };
-                    if (getOutputNamingMode() === "simple") {
-                        var simpleRenderContent = simpleContentName(rName2, simplePrefixesForProject(p.path, prefix), sanitizeName(comp.name) || "合成");
-                        vars.O = simpleRenderContent;
-                        var simpleTargetDir = root + "/" + expandSpecTemplate(relDir, vars);
-                        var simpleTarget = resolveSimpleTargetInDir(simpleTargetDir, simpleRenderContent, getTodayMmdd(), outExt, reservedOutputs);
-                        return {
-                            name: simpleRenderContent,
-                            targetPath: simpleTarget.fullPath,
-                            rawDir: simpleTargetDir,
-                            fileName: simpleTarget.fileName,
-                            dir: toWinSlash(simpleTargetDir),
-                            exists: false
-                        };
-                    }
-                    var targetDir2 = root + "/" + expandSpecTemplate(relDir, vars);
-                    if (rule && rule.template && rule.template.indexOf("{SEQ}") !== -1) {
-                        vars.SEQ = getNextDateSeqInDir(targetDir2, today, reservedOutputs);
-                    }
-                    var fileName2 = expandSpecTemplate(rule.template, vars) + outExt;
-                    if (mode === "film_review" && rule && rule.conflictTemplate) {
-                        if (outputTaken(targetDir2 + "/" + fileName2)) {
-                            vars.SEQ = getNextDateSeqInDir(targetDir2, today, reservedOutputs);
-                            fileName2 = expandSpecTemplate(rule.conflictTemplate, vars) + outExt;
-                        }
-                    }
+                function computeRenderInfo(nm, hold) {
+                    var args = {
+                        projectPath: p.path, action: mode, content: sanitizeName(nm), fallback: sanitizeName(comp.name),
+                        prefix: prefix, author: author, reviewVersion: rv, resTag: resTag, reserved: reservedOutputs
+                    };
+                    if (outExt) args.ext = outExt;
+                    var plan = requestPlan("output.plan", args, hold === true);
                     return {
-                        name: rName2,
-                        targetPath: targetDir2 + "/" + fileName2,
-                        rawDir: targetDir2,
-                        fileName: fileName2,
-                        dir: toWinSlash(targetDir2),
-                        exists: outputTaken(targetDir2 + "/" + fileName2)
+                        name: plan.content, targetPath: plan.fullPath, rawDir: plan.dir, fileName: plan.fileName,
+                        dir: toWinSlash(plan.dir), exists: !!plan.exists, plan: plan
                     };
                 }
 
@@ -7656,12 +6512,15 @@
                     if (em) defaultExt = em[1];
                 }
                 // 用输出模块的真实扩展名重新计算，并排除刚添加的这一项
+                var plannedExt = fileName.match(/\.[^.]+$/) ? fileName.match(/\.[^.]+$/)[0] : ".mp4";
                 outExt = defaultExt;
+                var firstOut = (defaultExt === plannedExt) ? rInfo : null;
                 var decidedOut = null;
                 try {
                     decidedOut = resolveOverwrite(function () {
                         reservedOutputs = collectQueuedOutputs(rqItem);
-                        var info = computeRenderInfo(rInfo.name);
+                        var info = firstOut || computeRenderInfo(rInfo.name, true);
+                        firstOut = null;
                         return { path: info.targetPath, taken: info.exists, fileName: info.fileName };
                     }, "渲染时会覆盖这个输出文件。");
                 } catch (eDecide) {
@@ -7674,6 +6533,10 @@
                     return;
                 }
                 baseNoExt = decidedOut.fileName.replace(/\.[^.]+$/, "");
+                if (heldPlan && outputPathKey(heldPlan.dir) !== outputPathKey(targetDir)) {
+                    folderObj = new Folder(heldPlan.dir);
+                    if (!folderObj.exists) folderObj.create();
+                }
                 var finalFileName = baseNoExt + defaultExt;
                 var sep = ($.os.indexOf("Windows") !== -1) ? "\\" : "/";
                 var nativeFsPath = folderObj.fsName + sep + finalFileName;
@@ -7723,13 +6586,12 @@
                 app.project.renderQueue.showWindow(true);
                 var renderDirLabel = formatDirLabelForProject(p.path, folderObj.fsName, true);
                 if (setSuccess) {
-                    try {
-                        var ledgerSrcRen = null;
-                        if (app.project && app.project.file) ledgerSrcRen = ledgerBuildSource(p.path, app.project.file);
-                        var ledgerOutEvt = ledgerBuildOutputEvent(p.path, mode, ledgerSrcRen, folderObj.fsName + sep + finalFileName);
-                        if (ledgerOutEvt) appendLedgerEvents(p.path, [ledgerOutEvt]);
-                    } catch (eLedgerOut) {}
+                    var outArgs = { finalPath: decidedOut.path };
+                    var outSource = getActiveAepFsPath();
+                    if (outSource) outArgs.sourcePath = outSource;
+                    var outCommitted = commitPlan("output.commit", outArgs);
                     setFeedback("success", "【已加入渲染队列】" + finalFileName + "\n目录：" + (renderDirLabel || "（未知目录）") + " · " + getDateTimeSecStr() + "（请核对格式后点渲染）");
+                    if (!outCommitted.ok) setFeedback("warn", "【警告】已加入渲染队列，" + commitFailText(outCommitted) + "\n" + finalFileName);
                 } else {
                     sessionReservedOutputs().push(normalizePath(nativeFsPath));
                     // Avoid AE showing 'directory no longer exists' alert for mangled underscore path
@@ -7753,6 +6615,7 @@
                 setFeedback("error", "【输出失败】\n" + (eOuterRen && eOuterRen.message ? eOuterRen.message : eOuterRen));
                 alert("输出失败：\n" + (eOuterRen && eOuterRen.message ? eOuterRen.message : String(eOuterRen)));
             } finally {
+                releasePlan();
                 setActionBusy(false);
             }
         }
@@ -7763,10 +6626,10 @@
         btnRenReview.onClick = function () { queueRender("film_review"); };
         btnRenFinal.onClick = function () { queueRender("film_final"); };
 
-        // 心跳每 2 秒顺带检查配置签名：桌面端切换项目根目录后自动重建列表/识别新根项目
+        // 定时向桌面端查询变更：桌面端切换项目根目录后自动重建列表/识别新根项目
         _qnConfigCheck = function () {
             if (actionBusy) return;
-            refreshIfConfigChanged();
+            pollChanges();
         };
         // RC39：心跳每 2 秒检查当前 AE 文档是否切换（File→Open/最近工程/新建未保存工程）：
         // 切换后不关闭面板也自动按新工程重新识别项目、刷新下拉/列表/当前文档信息，并立即强制上报状态文件。
@@ -7981,6 +6844,8 @@
             win.show();
         }
         var onPanelClose = function () {
+            previewJob = null;
+            try { $.global[previewKey] = null; } catch (ePrevOff) {}
             _qnStatusDebugLog("panelClose", "gen=" + _qnStatusGen + " active=" + (_qnStatusActive ? 1 : 0));
             _qnConfigCheck = null;
             _qnDocCheck = null;
@@ -8006,3 +6871,4 @@
 
     buildUI(thisObj);
 })(this);
+
