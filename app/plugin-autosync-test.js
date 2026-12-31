@@ -313,7 +313,7 @@ const run = (opts) => autosync.runStartupAutoSync(Object.assign({ force: true, i
       check(calls === 0, 'AE 运行中不触发提权部署');
       check(sha256File(ae26.target) === oldHash, 'AE 运行中目标文件保持旧版');
       const texts1 = noticeTexts(res1);
-      check(texts1.length === 1 && texts1[0] === '检测到 After Effects 正在运行，关闭后重新打开本软件可自动更新插件',
+      check(texts1.length === 1 && texts1[0] === '检测到 After Effects 正在运行，请先关闭 AE 并在 设置 → 软件与插件 更新插件，完成后重启 AE',
         'AE 运行中提示关闭后重试', JSON.stringify(texts1));
       let st = autosync.readAutoSyncState(autosync.autoSyncStatePath());
       check(!st.aeRejectedSourceHash, 'AE 运行中跳过不记为拒绝');

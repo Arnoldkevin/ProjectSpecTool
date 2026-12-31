@@ -12,6 +12,8 @@ const { createPlans } = require('./plans');
 const { createLedgerOps } = require('./ledger-ops');
 
 const PROTOCOL = 1;
+// 提升协议版本时保留旧版本，已部署的插件继续可用
+const SUPPORTED_PROTOCOLS = [1];
 const IDEMPOTENT_MS = 10 * 60 * 1000;
 const MAX_SESSIONS = 64;
 const NOTE_MAX = 20000;
@@ -264,7 +266,7 @@ function createDispatcher(core, opts) {
 
   /* ---------- 方法表 ---------- */
   const methods = {
-    'hello': () => ({ protocol: PROTOCOL, appVersion: core.APP_VERSION, methods: Object.keys(methods) }),
+    'hello': () => ({ protocol: PROTOCOL, protocols: SUPPORTED_PROTOCOLS, appVersion: core.APP_VERSION, methods: Object.keys(methods) }),
 
     'state.get': (s, p) => {
       const file = absPath(p, 'filePath');
@@ -453,7 +455,7 @@ function createDispatcher(core, opts) {
     try {
       if (!isObj(req)) fail('BAD_REQUEST', '请求格式无效');
       if (typeof req.token !== 'string' || !crypto.timingSafeEqual(digest(req.token), tokenHash)) fail('UNAUTHORIZED', '接口令牌无效，请重新连接');
-      if (req.v !== PROTOCOL) fail('UNSUPPORTED_VERSION', '插件与桌面端版本不兼容，请升级项目规范助手', { protocol: PROTOCOL });
+      if (!SUPPORTED_PROTOCOLS.includes(req.v)) fail('UNSUPPORTED_VERSION', '插件与桌面端版本不兼容，请升级项目规范助手', { protocol: PROTOCOL });
       if (!id || req.id.length > 200) fail('BAD_REQUEST', '请求编号无效');
       const c = req.client;
       if (!isObj(c) || c.host !== 'ae' || typeof c.instanceId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(c.instanceId)) fail('BAD_REQUEST', '客户端信息无效');
@@ -472,7 +474,7 @@ function createDispatcher(core, opts) {
         }
       }
       const result = core.withOrigin(s.origin, () => methods[req.method](s, params));
-      const res = { v: PROTOCOL, id, ok: true, rev: rev(), result };
+      const res = { v: req.v, id, ok: true, rev: rev(), result };
       if (write) replies.set(id, { at: now(), method: req.method, res });
       return res;
     } catch (e) {
@@ -489,4 +491,4 @@ function createDispatcher(core, opts) {
   return { handle, error, close: unsubscribe };
 }
 
-module.exports = { createDispatcher, PROTOCOL };
+module.exports = { createDispatcher, PROTOCOL, SUPPORTED_PROTOCOLS };

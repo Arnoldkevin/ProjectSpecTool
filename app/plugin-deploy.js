@@ -50,7 +50,7 @@ const DEFS = {
     versionRange: '2025 – 2026',
     sourceRel: ['ae', '项目规范助手.jsx'],
     targetName: '项目规范助手.jsx',
-    closeHint: '请先关闭 After Effects 后重试',
+    closeHint: '请先关闭 After Effects 后重试，更新完成后重启 AE',
     targetPattern: /[\\/]Support Files[\\/]Scripts[\\/]ScriptUI Panels[\\/]项目规范助手\.jsx$/i
   },
   C4D: {

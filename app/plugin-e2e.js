@@ -333,6 +333,7 @@ async function runPluginScenarios({ win, dir, pluginDeploy }) {
     check(lockItem && lockItem.status === 'error', '占用目标部署失败', lockItem && lockItem.status);
     check(lockItem && /请先关闭 After Effects/.test(lockItem.message || ''), '占用错误提示「请先关闭 After Effects」', lockItem && lockItem.message);
     await scrollTo('[data-plugin-results]');
+    check(await js("(document.querySelector('[data-plugin-results]')||{}).textContent.indexOf('重启 AE')>=0"), '设置页提示重启 AE');
     await shot('15-plugin-locked.png');
     if (locker) { try { locker.kill(); } catch (e) {} locker = null; }
     await sleep(700);

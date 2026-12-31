@@ -4,7 +4,7 @@ const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const crypto = require('crypto');
-const { createDispatcher, PROTOCOL } = require('./dispatcher');
+const { createDispatcher, PROTOCOL, SUPPORTED_PROTOCOLS } = require('./dispatcher');
 
 const MAX_BODY = 1024 * 1024;
 const HOST_RE = /^(127\.0\.0\.1|localhost)(:\d{1,5})?$/i;
@@ -106,4 +106,4 @@ function createBridgeServer(core, opts) {
   return { start, stop, address: () => (server ? server.address() : null) };
 }
 
-module.exports = { launcher: require('./launcher'), createBridgeServer, createDispatcher, shouldStart, PROTOCOL, MAX_BODY };
+module.exports = { launcher: require('./launcher'), createBridgeServer, createDispatcher, shouldStart, PROTOCOL, SUPPORTED_PROTOCOLS, MAX_BODY };

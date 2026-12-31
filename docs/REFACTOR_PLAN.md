@@ -845,7 +845,7 @@ node scripts/run-naming-unit.js
 | `scripts/run-plugin-ae-stub.js` | `PST_PLUGIN_TEST_TMP` | 63 |
 | `scripts/plugin_ae_quicknote_stub_test.js` | 使用系统临时目录 | 84 |
 | `scripts/run-json-store-unit.js` | `PST_STORE_TEST_TMP`（可选） | 第一阶段新增，19 |
-| `scripts/run-ae-safety-unit.js` | 使用系统临时目录 | 第一阶段新增，28 |
+| `scripts/run-ae-safety-unit.js` | 使用系统临时目录 | 第一阶段新增，29 |
 | `scripts/run-demo-unit.js` | 使用系统临时目录 | 第一阶段新增，8 |
 | `scripts/run-core-unit.js` | 使用系统临时目录 | 第三阶段新增，15 |
 | `scripts/run-store-unit.js` | 使用系统临时目录 | 第三阶段新增，14 |
@@ -854,6 +854,7 @@ node scripts/run-naming-unit.js
 | `scripts/run-drafts-unit.js` | 使用系统临时目录 | 第三阶段新增，3 |
 | `scripts/run-naming-service-unit.js` | 使用系统临时目录 | 第三阶段新增，13 |
 | `scripts/run-bridge-unit.js` | 使用系统临时目录 | 第四阶段新增，21 |
+| `scripts/run-compat-unit.js` | 使用系统临时目录 | 第四阶段新增，4 |
 
 **Electron 回归**（逐个运行，不要并行；运行时会占用窗口和焦点）
 
@@ -886,7 +887,7 @@ node scripts/run-naming-unit.js
 
 - 当前阶段：第四阶段（AE 插件接入核心）
 - 当前分支：`refactor/p4-ae`（从 `refactor/p3-core` 拉出，主人已同意本阶段在本地按任务提交）
-- 下一步：T4.4
+- 下一步：T4.5
 - 阻塞：无
 
 ### 11.2 任务状态
@@ -922,7 +923,7 @@ node scripts/run-naming-unit.js
 | T4.1 本机接口 | 完成 | 2026-12-31 | `refactor/p4-ae` | app/core/bridge/；run-bridge-unit 20/20，run-bridge-e2e 13/13 |
 | T4.2 后台启动 | 完成 | 2026-12-31 | `refactor/p4-ae` | --background、launcher.json、launch.lnk；run-bridge-unit 21/21，run-bridge-e2e 26/26；插件侧随 T4.3 |
 | T4.3 改造 AE 插件 | 完成 | 2026-12-31 | `refactor/p4-ae` | 插件改为经接口读写，删除内置命名、扫描和存储；run-plugin-ae-stub 63/63，run-ae-safety-unit 29/29，quicknote 84/84 |
-| T4.4 兼容与部署 | 未开始 | | | |
+| T4.4 兼容与部署 | 完成 | 2026-12-31 | `refactor/p4-ae` | 协议兼容列表、占用时提示重启 AE；run-compat-unit 4/4，plugin-autosync 80/80，plugin-e2e 66/66 |
 | T4.5 更新 AE 测试 | 未开始 | | | |
 | T4.6 替换工程识别 | 未开始 | | | |
 | T4.7 真机验收 | 未开始 | | | |
@@ -982,6 +983,7 @@ node scripts/run-naming-unit.js
 | 2026-12-31 | T4.3 | 轮询只对配置和当前项目变化刷新面板 | 沿用旧面板的刷新范围，避免打断编辑；备注在操作前重读 | 否（实现细节） |
 | 2026-12-31 | T4.3 | 原生渲染事件也进入 outbox；无法再提交的记录改名 .failed 保留；超过 1000 帧改用紧凑格式 framePack 并分批发送 | 不丢记录，也不让单条坏记录或超大请求阻塞后续补发 | 否（实现细节） |
 | 2026-12-31 | T4.3 | 配置损坏期间面板沿用上一次正常的配置，不再回退旧工具目录配置 | 新插件只依赖桌面端 | 否（实现细节） |
+| 2026-12-31 | T4.4 | AE 运行中仍按原决定跳过自动同步，只在提示中补充重启 AE；文件被占用时给出单独提示 | 不改变 RC39 已确认的自动同步策略 | 否（实现细节） |
 
 ### 11.4 交接日志模板
 

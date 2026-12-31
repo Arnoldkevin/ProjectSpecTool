@@ -134,9 +134,12 @@ function noticeTextFor(code, app) {
   const info = HOST_INFO[app] || { label: app, short: app };
   switch (code) {
     case 'host-running':
+      if (app === 'AE') return '检测到 After Effects 正在运行，请先关闭 AE 并在 设置 → 软件与插件 更新插件，完成后重启 AE';
       return '检测到 ' + info.label + ' 正在运行，关闭后重新打开本软件可自动更新插件';
     case 'ae-declined':
       return 'AE 插件仍为旧版，可在 设置 → 软件与插件 更新';
+    case 'ae-busy':
+      return 'AE 插件文件被占用，请关闭 AE 后在 设置 → 软件与插件 更新，完成后重启 AE';
     case 'ae-updated':
       return 'AE 插件已更新，重启 AE 生效';
     case 'needs-manual':
@@ -363,7 +366,8 @@ async function runStartupAutoSync(options) {
             delete stateObj.aeRejectedAt;
           }
           writeAutoSyncState(statePath, stateObj);
-          pushNotice({ code: 'ae-declined', app: 'AE', text: noticeTextFor('ae-declined', 'AE') });
+          const code = !cancelled && aeResults.some(r => /文件被占用|创建回滚副本失败/.test(r.message || '')) ? 'ae-busy' : 'ae-declined';
+          pushNotice({ code, app: 'AE', text: noticeTextFor(code, 'AE') });
         }
       }
     }
