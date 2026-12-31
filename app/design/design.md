@@ -1,6 +1,6 @@
 ---
 name: ProjectSpec Workbench
-version: RC47
+version: RC48
 colors:
   background: '#F6F6F7'
   surface: '#FFFFFF'
@@ -493,3 +493,10 @@ Blender、Premiere Pro 的工程与产出整理。气质应当 **冷静、精确
 - **备注骤减保护**：`core/notes-guard.js` 发现备注被外部大量删除时保留受保护快照，由用户选择恢复或忽略。
 - **示例目录**：改存用户数据目录 `demo-projects`；`installer/installer.nsh` 在卸载旧版前移出安装目录里的 `DemoProjects`。
 - **AE 插件**：安全 JSON 解析与安全读写；输出命名避开渲染队列；覆盖前确认，覆盖工程前备份到 `05_工程备份`；刷新时保留冲突基线。
+
+## RC48 更新
+
+- **核心整理**：Electron 升到 45.8.3。业务逻辑集中到 `core/`，由 `createCore` 组装。扫描在工作线程进行，主窗口和悬浮球共用 `core/store.js` 的状态，变更经 `core/events.js` 推送。
+- **项目识别**：带 `.project_spec.json` 的老项目也会显示。编号相同的不同项目都显示并标记“编号重复”；完全相同的副本默认隐藏，可在设置「项目根目录」中切换显示。
+- **台账与改名**：台账读取上限提高到 50MB / 200000 行，超出时保留最新记录并提示。`core/rename.js` 在工程改名时同步备注和台账关联，中断后下次启动补做。
+- **草稿保护**：未保存的输入存入用户数据目录 `drafts.json`，保留 30 天。后台刷新保留文字、焦点和光标。悬浮球按工程分别保留草稿，切换后可返回上一个草稿。
