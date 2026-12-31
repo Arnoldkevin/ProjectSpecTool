@@ -853,6 +853,7 @@ node scripts/run-naming-unit.js
 | `scripts/run-rename-unit.js` | 使用系统临时目录 | 第三阶段新增，10 |
 | `scripts/run-drafts-unit.js` | 使用系统临时目录 | 第三阶段新增，3 |
 | `scripts/run-naming-service-unit.js` | 使用系统临时目录 | 第三阶段新增，13 |
+| `scripts/run-bridge-unit.js` | 使用系统临时目录 | 第四阶段新增，20 |
 
 **Electron 回归**（逐个运行，不要并行；运行时会占用窗口和焦点）
 
@@ -860,6 +861,7 @@ node scripts/run-naming-unit.js
 | --- | --- | --- |
 | `scripts/run-data-safety-e2e.js` | 使用系统临时目录 | 改存储、备份、异常保护或示例迁移（第一阶段新增） |
 | `scripts/run-core-e2e.js` | 使用系统临时目录 | 改核心状态、事件、项目识别或草稿（第三阶段新增） |
+| `scripts/run-bridge-e2e.js` | 使用系统临时目录 | 改接口服务或后台启动（第四阶段新增） |
 | `scripts/run-rc23-regression.js` | `PST_RC23_REG_TEMP`、`PST_RC23_REG_OUT` | 改主进程或主界面 |
 | `scripts/run-quicknote-regression.js` | `PST_QUICKNOTE_TEMP`、`PST_QUICKNOTE_OUT` | 改悬浮球、备注、状态 |
 | `scripts/run-tray-regression.js` | `PST_TRAY_REG_TEMP`、`PST_TRAY_OUT` | 改托盘、启动、窗口 |
@@ -882,9 +884,9 @@ node scripts/run-naming-unit.js
 
 ### 11.1 当前指针
 
-- 当前阶段：第三阶段（整理桌面端核心）
-- 当前分支：`refactor/p3-core`（从 `refactor/p2-poc` 拉出，主人已同意本阶段在本地按任务提交）
-- 下一步：开始第四阶段（T4.1，分支 `refactor/p4-ae`），主人已同意
+- 当前阶段：第四阶段（AE 插件接入核心）
+- 当前分支：`refactor/p4-ae`（从 `refactor/p3-core` 拉出，主人已同意本阶段在本地按任务提交）
+- 下一步：T4.2
 - 阻塞：无
 
 ### 11.2 任务状态
@@ -917,7 +919,7 @@ node scripts/run-naming-unit.js
 | T3.7 新鲜度与草稿 | 完成 | 2026-12-30 | `refactor/p3-core` | run-drafts-unit 3/3，run-core-e2e drafts 通过 |
 | T3.8 核心命名服务 | 完成 | 2026-12-30 | `refactor/p3-core` | run-naming-service-unit 13/13，与旧 JSX 生成的 465 条样例一致 |
 | T3.9 清理 | 完成 | 2026-12-31 | `refactor/p3-core` | 新增 npm run test:unit；quicknote 默认超时由 360 秒调到 900 秒（实测约 430 秒）；删除 22 个失效的旧回归和截图脚本及其入口；清理后单测 764/764、rc23 967/967、update-e2e 58/58 |
-| T4.1 本机接口 | 未开始 | | | |
+| T4.1 本机接口 | 完成 | 2026-12-31 | `refactor/p4-ae` | app/core/bridge/；run-bridge-unit 20/20，run-bridge-e2e 13/13 |
 | T4.2 后台启动 | 未开始 | | | |
 | T4.3 改造 AE 插件 | 未开始 | | | |
 | T4.4 兼容与部署 | 未开始 | | | |
@@ -968,6 +970,12 @@ node scripts/run-naming-unit.js
 | 2026-12-31 | T3.3 | 根目录失效再恢复（如配置损坏后从备份恢复）时，由核心重新挂上原先登记的项目监听 | 完整回归发现此时监听丢失，外部修改要等 15 秒轮询才被发现 | 否（实现细节） |
 | 2026-12-31 | T3.9 | 在 package.json 同时增加 e2e:core，用于运行本阶段新增的核心端到端测试 | 方便复跑 | 否（实现细节） |
 | 2026-12-31 | T3.9 | 删除 22 个已失效的旧回归和截图脚本（清单见 11.4），连同 main.js 入口、package.json 条目和对应启动脚本 | 这些脚本已无法通过，现由 rc23 等回归覆盖 | 是 |
+| 2026-12-31 | 第四阶段 | 开工，允许在本地开发分支按任务提交 | 主人选择 | 是 |
+| 2026-12-31 | T4.1 | “设 main 时清除其他 main”只在 save.commit 生效，notes.set 不清除 | 旧插件只在另存时这样做，按 1.4 节保持原样 | 否（实现细节） |
+| 2026-12-31 | T4.1 | planId 自带计划内容并签名，已提交记录存于 bridge/commits.json；补发的提交在重启或切根后仍落到原项目 | 保证 outbox 中的提交跨重启可重发且不重复 | 否（实现细节） |
+| 2026-12-31 | T4.1 | 增加可选参数：plan 的 preview（不占名）和 replacePlanId；state.get 的 previousProject；ledger.append 的 sourcePath、frames、fallbackMinMtime | 预览不占用名字；保留切根后沿用原项目和原生渲染去重的旧行为 | 否（实现细节） |
+| 2026-12-31 | T4.1 | status.report 的路径只校验格式；ledger.append 继续接受项目外产出路径；commit 内台账或备注写入失败以 ledgerError、noteError 返回 | 沿用旧插件行为；这些路径只作记录，工程已落盘后不把整次提交判为失败 | 否（实现细节） |
+| 2026-12-31 | T4.1 | 重映射按同名、同编号字段、同编号前缀逐级匹配，某一级有多个候选即视为歧义并保留原项目；project.activate 只接受根内项目 | 保留旧的匹配优先级；桌面端无法把根外项目设为当前项目 | 否（实现细节） |
 
 ### 11.4 交接日志模板
 

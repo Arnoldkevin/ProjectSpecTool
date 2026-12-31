@@ -38,7 +38,22 @@ function createPaths(ctx) {
     return cl === pl || cl.startsWith(pl.endsWith(path.sep) ? pl : pl + path.sep);
   }
 
+  /* 仅供接口服务在一次同步调用内放行已核验的根外项目。 */
+  let grantedProject = '';
+  function withGrantedProject(project, fn) {
+    const prev = grantedProject;
+    grantedProject = project ? path.resolve(project).toLowerCase() : '';
+    try { return fn(); } finally { grantedProject = prev; }
+  }
+
   function assertProjectPath(projectPath) {
+    if (grantedProject && projectPath && path.resolve(projectPath).toLowerCase() === grantedProject) {
+      const project = path.resolve(projectPath);
+      if (isTestMode() && !(testWriteRoot() && isInsideOrEqual(testWriteRoot(), project))) return { ok: false, error: '测试模式：拒绝写入测试根目录之外' };
+      let st = null;
+      try { st = fs.statSync(project); } catch (e) { return { ok: false, error: '项目文件夹不存在' }; }
+      return st.isDirectory() ? { ok: true, project } : { ok: false, error: '项目路径不是文件夹' };
+    }
     const cfg = loadConfig();
     const root = cfg.projectsRoot;
     if (!root || !fs.existsSync(root)) return { ok: false, error: '项目根目录不存在，请先在设置里选择项目根目录' };
@@ -84,7 +99,7 @@ function createPaths(ctx) {
   }
 
   return {
-    relPath, outputNoteKeyNorm, outputNoteRelKey, isInsideOrEqual, assertProjectPath,
+    relPath, outputNoteKeyNorm, outputNoteRelKey, isInsideOrEqual, assertProjectPath, withGrantedProject,
     resolveFileInProject, notesFilePath, ledgerFilePath, sameRelPath,
   };
 }

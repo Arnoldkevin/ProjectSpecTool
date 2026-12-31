@@ -129,7 +129,7 @@ function createCore(options) {
     if ((ev.type === 'notes' || ev.type === 'ledger' || ev.type === 'files') && ev.origin !== 'desktop') ctx.scheduleRecentOutputsInvalidate();
   });
   const writeConfig = ctx.updateConfig;
-  ctx.updateConfig = (mutator) => { const r = writeConfig(mutator); events.emit('config'); return r; };
+  ctx.updateConfig = (mutator) => { const r = writeConfig(mutator); events.emit('config', '', ctx.writeOrigin || 'desktop'); return r; };
   const writeConfigObj = ctx.saveConfigObject;
   ctx.saveConfigObject = (cfg) => { writeConfigObj(cfg); events.emit('config'); };
   ctx.withOrigin = (origin, fn) => {

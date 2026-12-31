@@ -128,6 +128,64 @@ function createNotes(ctx) {
     return { ok: true, item, created: !exists };
   }
 
+  /* 带显式选项的备注写入，供插件沿用原有语义；桌面端自身仍走 mutateNotes。
+   * opts: {dropEmpty, clearStarOf, uniqueMain, conflictCheck} */
+  function mutateNotesEx(projectPath, relPath, kind, patch, opts) {
+    const o = opts || {};
+    const norm = String(relPath).replace(/\//g, '\\').replace(/^\\+/, '');
+    const cleanStar = (s) => (s === 'main' || s === 'key' || s === 'test' ? s : '');
+    const cleanNote = (s) => String(s || '').trim();
+    const view = (it) => ({ star: it ? cleanStar(it.star) : '', note: it ? cleanNote(it.note) : '', updatedAt: it ? String(it.updatedAt || '') : '' });
+    const unstar = (it) => { backfillNoteUpdatedAt(it); it.star = ''; it.updatedAt = formatNow(); };
+    return updateNotes(projectPath, (obj) => {
+      const items = obj.items;
+      let prev = null, first = null;
+      for (const it of items) if (it && sameRelPath(it.relPath, norm)) { prev = it; if (!first) first = it; }
+      const cur = view(first);
+      if (o.conflictCheck && patch.force !== true) {
+        const fields = [];
+        if (patch.star != null && typeof patch.baseStar === 'string' && cur.star !== cleanStar(patch.baseStar)) fields.push('star');
+        if (patch.note != null && typeof patch.baseNote === 'string' && cur.note !== cleanNote(patch.baseNote)) fields.push('note');
+        if (fields.length) {
+          return { ok: false, conflict: true, error: '这个工程的' + (fields.length > 1 ? '标记和备注' : fields[0] === 'star' ? '标记' : '备注') + '刚在别处被修改过', data: Object.assign({ fields }, cur) };
+        }
+      }
+      const star = patch.star != null ? cleanStar(patch.star) : cur.star;
+      const note = patch.note != null ? cleanNote(patch.note) : cur.note;
+      let next = items;
+      if (o.clearStarOf && !sameRelPath(o.clearStarOf, norm)) {
+        next = next.filter((it) => {
+          if (!it || !sameRelPath(it.relPath, o.clearStarOf)) return true;
+          if (it.star) unstar(it);
+          return !!(it.star || cleanNote(it.note));
+        });
+      }
+      if (o.uniqueMain && star === 'main') {
+        next = next.filter((it) => {
+          if (!it || it.star !== 'main' || sameRelPath(it.relPath, norm)) return true;
+          unstar(it);
+          return !!cleanNote(it.note);
+        });
+      }
+      next = next.filter((it) => !(it && sameRelPath(it.relPath, norm)));
+      let item = null;
+      if (star || note || !o.dropEmpty) {
+        item = prev || {};
+        const prevUpdatedAt = prev ? prev.updatedAt : '';
+        const prevNote = prev ? cleanNote(prev.note) : null;
+        Object.assign(item, { relPath: norm, kind, star, note, updatedAt: formatNow() });
+        if (!note) delete item.noteUpdatedAt;
+        else if (prev && prevNote === note) {
+          const kept = prev.noteUpdatedAt || prevUpdatedAt;
+          if (kept) item.noteUpdatedAt = String(kept);
+        } else item.noteUpdatedAt = formatNowSec();
+        next.push(item);
+      }
+      obj.items = next;
+      return { ok: true, value: view(item) };
+    });
+  }
+
   // 工程备忘.txt 写入失败的简述（面板 toast 用），完整错误由调用方记录日志。
   function memoWriteErrorBrief(e) {
     const code = e && e.code ? String(e.code) : '';
@@ -325,7 +383,7 @@ function createNotes(ctx) {
 
   return {
     readNotes, readNotesForWrite, updateNotes, backfillNoteUpdatedAt, queueNotesWrite, mutateNotes,
-    mutateNotesIn, memoWriteErrorBrief, syncProjectMemo, pendingUnsavedNotesPath, pendingNoteStoreKey,
+    mutateNotesIn, mutateNotesEx, memoWriteErrorBrief, syncProjectMemo, pendingUnsavedNotesPath, pendingNoteStoreKey,
     readPendingUnsavedStore, updatePendingUnsavedStore, findPendingNoteItem, appendPendingUnsavedNote,
     appendPendingIn, projectNoteAlreadyContains, migratePendingNotesForSavedStatus,
   };

@@ -112,6 +112,7 @@ function createWatcher(opts) {
     active: () => Array.from(watched.values()).filter((w) => w.watcher).map((w) => w.path),
     prime(paths) { for (const p of paths) track(p); },
     acknowledge, poll, health,
+    checkNow(p) { check(track(p)); },
     start() { if (!pollTimer) pollTimer = every(poll, pollMs); },
     reset() { for (const w of watched.values()) closeOne(w); watched.clear(); known.clear(); },
     close() {

@@ -141,12 +141,18 @@ core.events.subscribe((ev) => {
     notifyQuicknoteRefresh(false);
   } else if (ev.type === 'active' && ev.origin === 'quicknote') {
     send('app:activeChanged', { projectPath: String(ev.projectPath || '') });
+  } else if (ev.type === 'active' && String(ev.origin).startsWith('plugin:')) {
+    send('app:activeChanged', { projectPath: String(ev.projectPath || '') });
+    notifyQuicknoteRefresh(true);
   }
 });
 core.events.subscribeBatch((batch) => {
-  try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('core:changed', batch); }
+  // 插件经接口服务写入的文件和配置，对界面而言与外部修改相同
+  const view = batch.map((ev) => (String(ev.origin).startsWith('plugin:') && (ev.type === 'files' || ev.type === 'config')
+    ? Object.assign({}, ev, { type: ev.type === 'config' ? 'projects' : ev.type, origin: 'external' }) : ev));
+  try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('core:changed', view); }
   catch (e) { logger.warn('watch', '发送变更通知失败', e); }
-  if (batch.some((ev) => (ev.type === 'files' || ev.type === 'projects') && ev.origin === 'external')) notifyQuicknoteRefresh(false);
+  if (view.some((ev) => (ev.type === 'files' || ev.type === 'projects') && ev.origin === 'external')) notifyQuicknoteRefresh(false);
 });
 
 let rendererWatchedNoteProjects = [];
@@ -3516,6 +3522,21 @@ function registerIpc() {
   });
 }
 
+/* 供 AE 插件调用的本机接口服务 */
+let bridgeServer = null;
+function startBridge() {
+  const bridge = require('./core/bridge');
+  if (!bridge.shouldStart(process.env)) return;
+  bridgeServer = bridge.createBridgeServer(core, {
+    openApp: ({ page, projectPath }) => {
+      if (page) return sendMainNavigate(page === 'project' ? { view: 'project', projectPath, relPath: '' } : { view: page });
+      trayController.showWindow();
+      return !!(mainWindow && !mainWindow.isDestroyed());
+    }
+  });
+  bridgeServer.start().catch((e) => logger.error('bridge', '启动接口服务失败', e));
+}
+
 if (hasSingleInstanceLock) {
   // 再次启动（桌面 / 开始菜单快捷方式 / 直接运行 exe）：不创建第二份，只把已有窗口显示并聚焦。
   app.on('second-instance', () => {
@@ -3527,6 +3548,7 @@ if (hasSingleInstanceLock) {
     trayController.handleWillQuit();
     try { if (quicknoteBall) quicknoteBall.destroy(); } catch (e) {}
     try { if (aeReviveWatcher) aeReviveWatcher.stop(); } catch (e) {}
+    try { if (bridgeServer) bridgeServer.stop(); } catch (e) { logger.warn('bridge', '停止接口服务失败', e); }
     core.dispose();
     logger.flush();
   });
@@ -3567,6 +3589,7 @@ if (hasSingleInstanceLock) {
     registerIpc();
     if (process.env.PST_CORE_E2E) global.__pstCore = core;
     const firstScan = core.start().catch((e) => logger.error('scan', '首次扫描失败', e));
+    startBridge();
     createWindow();
     trayController.init();
     // 悬浮球在首次扫描完成后启动，避免先显示空状态

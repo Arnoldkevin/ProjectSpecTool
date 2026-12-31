@@ -302,6 +302,24 @@ function createStore(ctx) {
       ledger: () => (e.ledger = isStandardProjectDir(p) ? loadProjectLedgerForDetail(p) : null)
     };
   }
+  /* 只取项目列表，不扫描工程文件。代价低时就地复核，否则读内存并后台复核。 */
+  let listCache = { key: '', list: [], at: 0, ms: 0 };
+  function projectList() {
+    const root = loadConfig().projectsRoot || '';
+    syncRoot(root);
+    const k = keyOf(root);
+    if (!k) return [];
+    const cached = mem.ready ? mem.list : (listCache.key === k ? listCache.list : null);
+    if (mem.live && cached && listCache.key === k && (listCache.ms > SYNC_BUDGET_MS || Date.now() - listCache.at < 1000)) {
+      if (listCache.ms > SYNC_BUDGET_MS && Date.now() - listCache.at > 5000) { listCache.at = Date.now(); backgroundScan(); }
+      return cached.slice();
+    }
+    const t0 = Date.now();
+    const found = ctx.discoverProjects(root, discoverOpts());
+    listCache = { key: k, list: found.projects, at: Date.now(), ms: Date.now() - t0 };
+    if (mem.live && mem.ready && listSig(found.projects) !== listSig(mem.list)) backgroundScan();
+    return found.projects.slice();
+  }
   function storedProjects() {
     return mem.list.map((p) => ({ id: p.id, date: p.date, client: p.client, name: p.name, fullName: p.fullName, path: p.path }));
   }
@@ -1027,7 +1045,7 @@ function createStore(ctx) {
       syncRoot: () => syncRoot(loadConfig().projectsRoot || ''),
       ensureReady, scanAll, backgroundScan, queryState, queryDetail, refreshProject, projectData,
       onLocalWrite, onLocalFilesChange, onExternalChange, queryAllEngineering, invalidateAllEngineering,
-      projects: storedProjects,
+      projects: storedProjects, projectList,
       entry: (p) => mem.entries.get(keyOf(p)) || null,
       info: () => ({ root: mem.root, ready: mem.ready, gen: mem.gen, scans: mem.scans, lastFullMs: mem.lastFullMs, scanning: !!mem.full, size: mem.entries.size })
     },

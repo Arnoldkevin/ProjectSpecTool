@@ -25,7 +25,8 @@ const SUITES = [
   ['run-projects-unit.js'],
   ['run-rename-unit.js'],
   ['run-drafts-unit.js'],
-  ['run-naming-service-unit.js']
+  ['run-naming-service-unit.js'],
+  ['run-bridge-unit.js']
 ];
 
 const only = process.argv.slice(2);
