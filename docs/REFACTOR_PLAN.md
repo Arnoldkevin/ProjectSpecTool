@@ -2,7 +2,7 @@
 
 - 制定日期：2026-12-30
 - 代码基线：`main` @ `77bf8b5`，版本 `3.0.0-rc.46`
-- 当前状态：**第一至三阶段已完成，已发布 `v3.0.0-rc.48`。** 进度见第 11 章。后续阶段开工前仍需主人确认。
+- 当前状态：**第一至四阶段已完成。** 第三阶段已发布 `v3.0.0-rc.48`。进度见第 11 章。后续阶段开工前仍需主人确认。
 - 读者：接手本项目的任何 AI 或开发者。本文档自成一体，不依赖此前的聊天记录。
 
 ---
@@ -887,9 +887,9 @@ node scripts/run-naming-unit.js
 
 ### 11.1 当前指针
 
-- 当前阶段：第四阶段（AE 插件接入核心）
+- 当前阶段：第四阶段（AE 插件接入核心）已完成，待主人确认是否开始第五阶段
 - 当前分支：`refactor/p4-ae`（从 `refactor/p3-core` 拉出，主人已同意本阶段在本地按任务提交）
-- 下一步：等主人确认第四阶段结果
+- 下一步：等主人确认是否开始第五阶段
 - 阻塞：无
 
 ### 11.2 任务状态
@@ -928,7 +928,7 @@ node scripts/run-naming-unit.js
 | T4.4 兼容与部署 | 完成 | 2026-12-31 | `refactor/p4-ae` | 协议兼容列表、占用时提示重启 AE；run-compat-unit 4/4，plugin-autosync 80/80，plugin-e2e 66/66 |
 | T4.5 更新 AE 测试 | 完成 | 2026-12-31 | `refactor/p4-ae` | 假服务与契约测试、真实 HTTP 集成测试；run-ae-bridge-unit 21/21，run-ae-integration 6/6；对照见 11.5 |
 | T4.6 替换工程识别 | 完成 | 2026-12-31 | `refactor/p4-ae` | app/core/host-watch/；移除定时器自愈和 ae-revive；run-host-watch-unit 21/21，run-ae-bridge-unit 26/26，run-plugin-ae-stub 38/38，quicknote 72/72；AE 2025 不加载插件初验 13/13，跟随 1.4–1.8 秒 |
-| T4.7 真机验收 | 待验收 | 2026-12-31 | `refactor/p4-ae` | AE 2025 真机 12/13 通过，第 2 项（停靠重启）未验证；完整回归通过。见 docs/refactor/P4_ACCEPTANCE.md |
+| T4.7 真机验收 | 完成 | 2026-12-31 | `refactor/p4-ae` | AE 2025 真机 13/13 通过，含停靠面板重启；完整回归通过。见 docs/refactor/P4_ACCEPTANCE.md |
 | T5.1 恢复界面与诊断 | 未开始 | | | |
 | T5.2 可选改进 | 未开始 | | | 等待 Q3 |
 | T5.3 更新包校验 | 未开始 | | | 等待 Q2 |
@@ -998,6 +998,7 @@ node scripts/run-naming-unit.js
 | 2026-12-31 | T4.7 | 修复桌面端备注冲突选择“取消”后，排队中的重复保存仍覆盖别处内容的问题 | 验收第 9 项发现的既有缺陷，修复后行为与确认框的说明一致 | 否（修复缺陷） |
 | 2026-12-31 | T4.7 | 第 2 项暂未验证，只用浮动副本做了重启检查 | 停靠测试需要替换已部署插件，等待主人同意 | 否 |
 | 2026-12-31 | T4.7 | rc23 的 ledger 段和 quicknote 的 DPI 段只单独复跑失败段 | 前者因测试窗口失焦弹出原生冲突框而阻塞 26 分钟，连带使依赖时间的断言失败；后者因光标停在屏幕中心触发悬停。复跑均通过 | 否 |
+| 2026-12-31 | T4.7 | 主人同意后临时替换已部署插件，补测停靠面板重启并通过；测完恢复原插件并核对哈希 | 停靠测试需要 AE 从 ScriptUI Panels 加载插件；测试副本只改数据目录到隔离位置 | 否 |
 
 ### 11.4 交接日志模板
 
@@ -1077,10 +1078,10 @@ node scripts/run-naming-unit.js
   - `node --check` 43/43；`npm run test:unit` 21 组 501/501；plugin-autosync 80/80。
   - core-e2e 65/65、bridge-e2e 26/26、data-safety-e2e 23/23、tray 230/230、quicklocate 230/230、plugin-e2e 66/66。
   - rc23 首轮 966/967，ledger 段单独复跑 291/291；quicknote 主流程 744/744、persist 10/10，DPI 三档首轮受光标悬停干扰，移开光标后复跑 89/89。
-  - AE 2025 真机验收 12 项通过，明细见 `docs/refactor/P4_ACCEPTANCE.md`。
+  - AE 2025 真机验收 13 项通过，明细见 `docs/refactor/P4_ACCEPTANCE.md`。第 2 项在临时替换已部署插件后补测：停靠面板随 AE 重启自动加载并连接，切换工程 1.3 秒跟随；测完恢复原插件，哈希与替换前一致。
   - 插件源码中已无 `config.json`、`.project_notes.json`、`.project_ledger.ndjson` 字样，写文件只剩 outbox、诊断日志和剪贴板临时文件。
-- 未验证：停靠状态下重启 AE；AE 2025 以外的版本；人工点击 AE 面板；安装包构建与安装版后台启动；cards-group、update、update-source 回归（本阶段未改相关功能）。
-- 停在哪里 / 下一步：改动在本地 `refactor/p4-ae`，等主人确认是否补测停靠重启、是否同步。
+- 未验证：AE 2025 以外的版本；人工点击 AE 面板；安装包构建与安装版后台启动；cards-group、update、update-source 回归（本阶段未改相关功能）。
+- 停在哪里 / 下一步：第四阶段完成。改动在 `refactor/p4-ae`，未合并 `main`、未发版。等主人确认是否开始第五阶段。
 
 ### 11.5 AE 测试迁移对照（T4.5）
 
