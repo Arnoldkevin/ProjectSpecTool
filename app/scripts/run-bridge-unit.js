@@ -80,6 +80,28 @@ test('测试模式默认不启动', () => {
   assert.strictEqual(bridge().shouldStart({ PST_USER_DATA: 'x', PST_BRIDGE: '1' }), true);
 });
 
+test('后台启动：launcher.json 与快捷方式', (b) => {
+  const core = b.core();
+  const L = bridge().launcher;
+  assert.ok(L.isBackground(['a.exe', '--background']));
+  assert.ok(!L.isBackground(['a.exe', '--backgroundx']) && !L.isBackground(undefined));
+  const links = [];
+  const w = (f, o) => { links.push(o); fs.writeFileSync(f, 'lnk'); return true; };
+  const dir = path.join(b.ud, 'bridge');
+  L.writeLauncher(core, { exePath: 'C:\\App Dir\\pst.exe', packaged: true, appDir: 'x', env: {}, writeShortcut: w });
+  assert.deepStrictEqual(readJ(path.join(dir, 'launcher.json')), { exePath: 'C:\\App Dir\\pst.exe', args: ['--background'], appVersion: core.APP_VERSION });
+  assert.strictEqual(links[0].target, 'C:\\App Dir\\pst.exe'); assert.strictEqual(links[0].args, '--background'); assert.strictEqual(links[0].cwd, 'C:\\App Dir');
+  L.writeLauncher(core, { exePath: 'C:\\e.exe', packaged: false, appDir: 'D:\\my app', env: {}, writeShortcut: w });
+  assert.strictEqual(links[1].args, '"D:\\my app" --background');
+  // 经资源管理器启动不继承 PST_* 环境，测试模式下不留下会打开真实数据的快捷方式
+  L.writeLauncher(core, { exePath: 'C:\\e.exe', packaged: false, appDir: 'D:\\a', env: { PST_USER_DATA: b.ud }, writeShortcut: w });
+  assert.strictEqual(links.length, 2); assert.ok(!fs.existsSync(path.join(dir, 'launch.lnk')));
+  L.writeLauncher(core, { exePath: 'C:\\e.exe', packaged: false, appDir: 'D:\\a', env: { PST_USER_DATA: b.ud, PST_BRIDGE_LAUNCH_SCRIPT: 'D:\\t.js' }, writeShortcut: w });
+  assert.strictEqual(links[2].args, 'D:\\t.js --background');
+  L.writeLauncher(core, { exePath: 'C:\\e.exe', packaged: true, env: {}, writeShortcut: () => false });
+  assert.ok(!fs.existsSync(path.join(dir, 'launch.lnk')), '写入失败时不保留旧快捷方式');
+});
+
 test('协议：鉴权、版本、未知方法、hello', (b) => {
   const t = setup(b);
   const h = t.call('hello');

@@ -32,9 +32,12 @@ if (process.env.PST_USER_DATA) {
 /* 单实例锁：必须在 app ready 之前、userData 重定向之后申请。
  * 再次启动时第二个实例立刻退出，由第一个实例的 second-instance 事件把窗口显示并聚焦。
  * 单实例锁按 userData 区分，自动化测试各自使用临时 userData，互不影响。 */
+const bridgeLauncher = require('./core/bridge/launcher');
+const startInBackground = bridgeLauncher.isBackground(process.argv);
+let hideFirstWindow = startInBackground;
 let hasSingleInstanceLock = true;
 try {
-  if (typeof app.requestSingleInstanceLock === 'function') hasSingleInstanceLock = app.requestSingleInstanceLock();
+  if (typeof app.requestSingleInstanceLock === 'function') hasSingleInstanceLock = app.requestSingleInstanceLock({ background: startInBackground });
 } catch (e) {
   hasSingleInstanceLock = true;
 }
@@ -1406,8 +1409,13 @@ function createWindow() {
   mainWindow.webContents.on('did-finish-load', () => {
     try { applyUiZoom(loadConfig().ui.zoomScale); } catch (e) {}
   });
-  mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
+  const hidden = hideFirstWindow;
+  hideFirstWindow = false;
+  let started = false;
+  const onReady = () => {
+    if (started || !mainWindow || mainWindow.isDestroyed()) return;
+    started = true;
+    if (!hidden) mainWindow.show();
     try { applyUiZoom(loadConfig().ui.zoomScale); } catch (e) {}
     // 启动后静默检查一次更新：失败不弹窗，不打断当前工作。
     if (!process.env.PST_RC23_CAPTURE) updater.scheduleStartupCheck();
@@ -1416,7 +1424,10 @@ function createWindow() {
     if (process.env.PST_CAPTURE_DIR) {
       setTimeout(() => runCapture(mainWindow, process.env.PST_CAPTURE_DIR), 400);
     }
-  });
+  };
+  mainWindow.once('ready-to-show', onReady);
+  // 隐藏窗口不一定触发 ready-to-show，后台启动时以加载完成兜底。
+  if (hidden) mainWindow.webContents.once('did-finish-load', () => setTimeout(onReady, 1000));
 
   mainWindow.on('focus', () => { if (store.ready()) store.backgroundScan(); });
   mainWindow.on('maximize', () => mainWindow.webContents.send('win:maximized', true));
@@ -3527,6 +3538,12 @@ let bridgeServer = null;
 function startBridge() {
   const bridge = require('./core/bridge');
   if (!bridge.shouldStart(process.env)) return;
+  try {
+    bridge.launcher.writeLauncher(core, {
+      exePath: process.execPath, packaged: app.isPackaged, appDir: APP_DIR, env: process.env,
+      writeShortcut: process.platform === 'win32' ? (f, o) => require('electron').shell.writeShortcutLink(f, 'create', o) : null
+    });
+  } catch (e) { logger.warn('bridge', '写入后台启动信息失败', e); }
   bridgeServer = bridge.createBridgeServer(core, {
     openApp: ({ page, projectPath }) => {
       if (page) return sendMainNavigate(page === 'project' ? { view: 'project', projectPath, relPath: '' } : { view: page });
@@ -3539,7 +3556,8 @@ function startBridge() {
 
 if (hasSingleInstanceLock) {
   // 再次启动（桌面 / 开始菜单快捷方式 / 直接运行 exe）：不创建第二份，只把已有窗口显示并聚焦。
-  app.on('second-instance', () => {
+  app.on('second-instance', (_e, argv, _cwd, data) => {
+    if (bridgeLauncher.isBackground(argv) || (data && data.background)) return;
     trayController.handleSecondInstance();
   });
   // 任何真正的退出（更新重启 / app.quit 等）都先放行关闭，避免被托盘隐藏逻辑拦截卡死。

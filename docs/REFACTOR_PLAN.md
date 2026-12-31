@@ -853,7 +853,7 @@ node scripts/run-naming-unit.js
 | `scripts/run-rename-unit.js` | 使用系统临时目录 | 第三阶段新增，10 |
 | `scripts/run-drafts-unit.js` | 使用系统临时目录 | 第三阶段新增，3 |
 | `scripts/run-naming-service-unit.js` | 使用系统临时目录 | 第三阶段新增，13 |
-| `scripts/run-bridge-unit.js` | 使用系统临时目录 | 第四阶段新增，20 |
+| `scripts/run-bridge-unit.js` | 使用系统临时目录 | 第四阶段新增，21 |
 
 **Electron 回归**（逐个运行，不要并行；运行时会占用窗口和焦点）
 
@@ -886,7 +886,7 @@ node scripts/run-naming-unit.js
 
 - 当前阶段：第四阶段（AE 插件接入核心）
 - 当前分支：`refactor/p4-ae`（从 `refactor/p3-core` 拉出，主人已同意本阶段在本地按任务提交）
-- 下一步：T4.2
+- 下一步：T4.3
 - 阻塞：无
 
 ### 11.2 任务状态
@@ -920,7 +920,7 @@ node scripts/run-naming-unit.js
 | T3.8 核心命名服务 | 完成 | 2026-12-30 | `refactor/p3-core` | run-naming-service-unit 13/13，与旧 JSX 生成的 465 条样例一致 |
 | T3.9 清理 | 完成 | 2026-12-31 | `refactor/p3-core` | 新增 npm run test:unit；quicknote 默认超时由 360 秒调到 900 秒（实测约 430 秒）；删除 22 个失效的旧回归和截图脚本及其入口；清理后单测 764/764、rc23 967/967、update-e2e 58/58 |
 | T4.1 本机接口 | 完成 | 2026-12-31 | `refactor/p4-ae` | app/core/bridge/；run-bridge-unit 20/20，run-bridge-e2e 13/13 |
-| T4.2 后台启动 | 未开始 | | | |
+| T4.2 后台启动 | 完成 | 2026-12-31 | `refactor/p4-ae` | --background、launcher.json、launch.lnk；run-bridge-unit 21/21，run-bridge-e2e 26/26；插件侧随 T4.3 |
 | T4.3 改造 AE 插件 | 未开始 | | | |
 | T4.4 兼容与部署 | 未开始 | | | |
 | T4.5 更新 AE 测试 | 未开始 | | | |
@@ -976,6 +976,7 @@ node scripts/run-naming-unit.js
 | 2026-12-31 | T4.1 | 增加可选参数：plan 的 preview（不占名）和 replacePlanId；state.get 的 previousProject；ledger.append 的 sourcePath、frames、fallbackMinMtime | 预览不占用名字；保留切根后沿用原项目和原生渲染去重的旧行为 | 否（实现细节） |
 | 2026-12-31 | T4.1 | status.report 的路径只校验格式；ledger.append 继续接受项目外产出路径；commit 内台账或备注写入失败以 ledgerError、noteError 返回 | 沿用旧插件行为；这些路径只作记录，工程已落盘后不把整次提交判为失败 | 否（实现细节） |
 | 2026-12-31 | T4.1 | 重映射按同名、同编号字段、同编号前缀逐级匹配，某一级有多个候选即视为歧义并保留原项目；project.activate 只接受根内项目 | 保留旧的匹配优先级；桌面端无法把根外项目设为当前项目 | 否（实现细节） |
+| 2026-12-31 | T4.2 | 测试模式下只在指定 PST_BRIDGE_LAUNCH_SCRIPT 时生成快捷方式；插件侧的拉起、等待和重试随 T4.3 实现 | 资源管理器启动不继承隔离环境，避免误开真实数据 | 否（实现细节） |
 
 ### 11.4 交接日志模板
 

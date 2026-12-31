@@ -106,4 +106,4 @@ function createBridgeServer(core, opts) {
   return { start, stop, address: () => (server ? server.address() : null) };
 }
 
-module.exports = { createBridgeServer, createDispatcher, shouldStart, PROTOCOL, MAX_BODY };
+module.exports = { launcher: require('./launcher'), createBridgeServer, createDispatcher, shouldStart, PROTOCOL, MAX_BODY };
