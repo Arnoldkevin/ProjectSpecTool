@@ -889,7 +889,7 @@ node scripts/run-naming-unit.js
 
 - 当前阶段：第四阶段（AE 插件接入核心）
 - 当前分支：`refactor/p4-ae`（从 `refactor/p3-core` 拉出，主人已同意本阶段在本地按任务提交）
-- 下一步：T4.7
+- 下一步：等主人确认第四阶段结果
 - 阻塞：无
 
 ### 11.2 任务状态
@@ -928,7 +928,7 @@ node scripts/run-naming-unit.js
 | T4.4 兼容与部署 | 完成 | 2026-12-31 | `refactor/p4-ae` | 协议兼容列表、占用时提示重启 AE；run-compat-unit 4/4，plugin-autosync 80/80，plugin-e2e 66/66 |
 | T4.5 更新 AE 测试 | 完成 | 2026-12-31 | `refactor/p4-ae` | 假服务与契约测试、真实 HTTP 集成测试；run-ae-bridge-unit 21/21，run-ae-integration 6/6；对照见 11.5 |
 | T4.6 替换工程识别 | 完成 | 2026-12-31 | `refactor/p4-ae` | app/core/host-watch/；移除定时器自愈和 ae-revive；run-host-watch-unit 21/21，run-ae-bridge-unit 26/26，run-plugin-ae-stub 38/38，quicknote 72/72；AE 2025 不加载插件初验 13/13，跟随 1.4–1.8 秒 |
-| T4.7 真机验收 | 未开始 | | | |
+| T4.7 真机验收 | 待验收 | 2026-12-31 | `refactor/p4-ae` | AE 2025 真机 12/13 通过，第 2 项（停靠重启）未验证；完整回归通过。见 docs/refactor/P4_ACCEPTANCE.md |
 | T5.1 恢复界面与诊断 | 未开始 | | | |
 | T5.2 可选改进 | 未开始 | | | 等待 Q3 |
 | T5.3 更新包校验 | 未开始 | | | 等待 Q2 |
@@ -995,6 +995,9 @@ node scripts/run-naming-unit.js
 | 2026-12-31 | T4.6 | 探测中断超过 20 秒时回退到插件上报；测试模式下仅在 PST_HOST_WATCH=1 时启用 | 探测失效时保留旧能力，并避免回归测试读到本机 AE | 否（实现细节） |
 | 2026-12-31 | T4.6 | 周期任务超过 10 秒未运行时，由面板事件或用户操作重新挂上；两次检查间隔超过 10 秒时，渲染补查范围放宽到上一次检查 | 让停摆期间完成的渲染能在补查时登记 | 否（实现细节） |
 | 2026-12-31 | T4.6 | 删除针对定时器自愈和外部唤醒的旧用例（run-plugin-ae-stub 25 组、quicknote 相关断言、run-ae-revive-unit）；保留的标题解析用例迁入 run-host-watch-unit；RC43 一处断言改为检查新的日志格式 | 被测机制已按计划移除 | 否（实现细节） |
+| 2026-12-31 | T4.7 | 修复桌面端备注冲突选择“取消”后，排队中的重复保存仍覆盖别处内容的问题 | 验收第 9 项发现的既有缺陷，修复后行为与确认框的说明一致 | 否（修复缺陷） |
+| 2026-12-31 | T4.7 | 第 2 项暂未验证，只用浮动副本做了重启检查 | 停靠测试需要替换已部署插件，等待主人同意 | 否 |
+| 2026-12-31 | T4.7 | rc23 的 ledger 段和 quicknote 的 DPI 段只单独复跑失败段 | 前者因测试窗口失焦弹出原生冲突框而阻塞 26 分钟，连带使依赖时间的断言失败；后者因光标停在屏幕中心触发悬停。复跑均通过 | 否 |
 
 ### 11.4 交接日志模板
 
@@ -1066,6 +1069,18 @@ node scripts/run-naming-unit.js
 - 验证（命令 + 通过数）：发版前在隔离环境模拟界面操作 46/46，AE 2025 真机联动 25/25（保存、备注同步、切换工程与项目、草稿保留、真实渲染后的产出关联、改名后关联保持）。升级版本号后 `npm run test:unit` 17/17 组、core-e2e 60/60、data-safety-e2e 23/23、rc23 967/967、update-e2e 58/58、plugin-e2e 65/65、cards-group 138/138。安装包内 185 个程序文件和 7 个插件相关文件与源码一致，打包后的程序可在隔离目录启动。
 - 未验证：NSIS 真实覆盖安装；AE 中人工点击面板；AE 2025 以外的版本。
 - 停在哪里 / 下一步：分支未合并 `main`。主人已同意开始第四阶段。
+
+### 2026-12-31 第四阶段（T4.1–T4.7）
+- 做了什么：新增本机接口服务和后台启动；AE 插件改为经接口访问核心；明确协议兼容范围；更新 AE 测试；改为以窗口标题识别 AE 工程，移除定时器自愈和外部唤醒；修复桌面端取消备注冲突后仍覆盖的问题。
+- 改动文件：`ae/项目规范助手.jsx`、`app/core/`、`app/main.js`、`app/quicknote-*.js`、`app/open-engineering-status.js`、`app/plugin-*.js`、`app/renderer/`、`app/package.json`、`app/scripts/`、`docs/refactor/P4_ACCEPTANCE.md`；删除 `app/ae-revive.js`。代码提交 `fa80e7a` 起。`c4d/`、`blender/` 无改动。
+- 验证（命令 + 通过数）：
+  - `node --check` 43/43；`npm run test:unit` 21 组 501/501；plugin-autosync 80/80。
+  - core-e2e 65/65、bridge-e2e 26/26、data-safety-e2e 23/23、tray 230/230、quicklocate 230/230、plugin-e2e 66/66。
+  - rc23 首轮 966/967，ledger 段单独复跑 291/291；quicknote 主流程 744/744、persist 10/10，DPI 三档首轮受光标悬停干扰，移开光标后复跑 89/89。
+  - AE 2025 真机验收 12 项通过，明细见 `docs/refactor/P4_ACCEPTANCE.md`。
+  - 插件源码中已无 `config.json`、`.project_notes.json`、`.project_ledger.ndjson` 字样，写文件只剩 outbox、诊断日志和剪贴板临时文件。
+- 未验证：停靠状态下重启 AE；AE 2025 以外的版本；人工点击 AE 面板；安装包构建与安装版后台启动；cards-group、update、update-source 回归（本阶段未改相关功能）。
+- 停在哪里 / 下一步：改动在本地 `refactor/p4-ae`，等主人确认是否补测停靠重启、是否同步。
 
 ### 11.5 AE 测试迁移对照（T4.5）
 
