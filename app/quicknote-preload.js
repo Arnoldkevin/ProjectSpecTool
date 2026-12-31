@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('qnApi', {
   deleteDraft: (k) => ipcRenderer.invoke('quicknote:deleteDraft', k),
   saveNote: (payload) => ipcRenderer.invoke('quicknote:saveNote', payload || {}),
   savePendingNote: (payload) => ipcRenderer.invoke('quicknote:savePendingNote', payload || {}),
+  chooseAeDoc: (payload) => ipcRenderer.invoke('quicknote:chooseAeDoc', payload || {}),
+  movePendingNote: (payload) => ipcRenderer.invoke('quicknote:movePendingNote', payload || {}),
   setActiveProject: (projectPath) => ipcRenderer.invoke('quicknote:setActiveProject', projectPath),
   openProjectFolder: (projectPath) => ipcRenderer.invoke('quicknote:openProjectFolder', projectPath),
   copyProjectPath: (projectPath) => ipcRenderer.invoke('quicknote:copyProjectPath', projectPath),

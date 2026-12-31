@@ -338,6 +338,15 @@ function createStore(ctx) {
     allEngineeringStats.cacheAt = 0;
     allEngineeringStats.cacheRows = 0;
   }
+  /* 已扫描的工程文件路径，只读内存。 */
+  function engineeringPaths() {
+    const out = [];
+    for (const p of mem.list) {
+      const e = mem.entries.get(keyOf(p.path));
+      for (const r of (e && e.eng) || []) if (r.fullPath) out.push(r.fullPath);
+    }
+    return out;
+  }
   function allEngineeringRows() {
     const nowMs = allEng.at || Date.now();
     const rows = [];
@@ -1045,7 +1054,7 @@ function createStore(ctx) {
       syncRoot: () => syncRoot(loadConfig().projectsRoot || ''),
       ensureReady, scanAll, backgroundScan, queryState, queryDetail, refreshProject, projectData,
       onLocalWrite, onLocalFilesChange, onExternalChange, queryAllEngineering, invalidateAllEngineering,
-      projects: storedProjects, projectList,
+      projects: storedProjects, projectList, engineeringPaths,
       entry: (p) => mem.entries.get(keyOf(p)) || null,
       info: () => ({ root: mem.root, ready: mem.ready, gen: mem.gen, scans: mem.scans, lastFullMs: mem.lastFullMs, scanning: !!mem.full, size: mem.entries.size })
     },

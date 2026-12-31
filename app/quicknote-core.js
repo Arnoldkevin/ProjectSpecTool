@@ -349,14 +349,15 @@ function pickEffectiveStatus(entries, opts) {
     var e = entries[i];
     if (!e || !e.host) continue;
     var isUnsaved = _isTruthyFlag(e.unsaved);
-    if (!isUnsaved && !e.filePath) continue;
+    var unresolved = e.unresolved === true; // 窗口标题无法确定的 AE 工程，仍参与焦点排序
+    if (!isUnsaved && !e.filePath && !unresolved) continue;
     var ts = e.updatedAtMs != null ? Number(e.updatedAtMs) : parseTimestampMs(e.updatedAt);
     if (!isFinite(ts) || ts <= 0) continue;
     var ttlMs = statusTtlMs(e.host, ttlOpts);
     if (ttlMs >= 0 && nowMs - ts > ttlMs) continue;
     // 允许少量时钟偏差；未来太远视为坏数据
     if (ts - nowMs > 5 * 60 * 1000) continue;
-    if (fileExists && !isUnsaved) {
+    if (fileExists && !isUnsaved && !unresolved) {
       var exists = false;
       try { exists = !!fileExists(e.filePath); } catch (err) { exists = false; }
       if (!exists) continue;
@@ -390,6 +391,7 @@ function pickEffectiveStatus(entries, opts) {
         updatedAtMs: ts,
         activeAtMs: activeAtMs
       });
+      if (unresolved) valid[valid.length - 1].unresolved = true;
     }
   }
   valid.sort(function (a, b) {
@@ -440,9 +442,10 @@ function collectOpenDocs(entries, opts) {
       var host = normalizeHost(d.host || e.host);
       if (!host) continue;
       var filePath = typeof d.filePath === 'string' ? d.filePath.trim() : '';
-      var unsaved = _isTruthyFlag(d.unsaved) || (!filePath && !!d.title);
-      if (!unsaved && !filePath) continue;
-      if (!unsaved && fileExists) {
+      var unresolved = d.unresolved === true;
+      var unsaved = !unresolved && (_isTruthyFlag(d.unsaved) || (!filePath && !!d.title));
+      if (!unsaved && !filePath && !unresolved) continue;
+      if (!unsaved && fileExists && !unresolved) {
         var exists = false;
         try { exists = !!fileExists(filePath); } catch (err) { exists = false; }
         if (!exists) continue;
@@ -471,6 +474,7 @@ function collectOpenDocs(entries, opts) {
         activeAtMs: activeAtMs || 0,
         _legacyActiveAt: legacyActive
       };
+      if (unresolved) doc.unresolved = true;
       doc.docKey = openDocKey(doc);
       var prev = byKey[doc.docKey];
       if (!prev) {

@@ -29,7 +29,8 @@ const SUITES = [
   ['run-bridge-unit.js'],
   ['run-compat-unit.js'],
   ['run-ae-bridge-unit.js'],
-  ['run-ae-integration.js']
+  ['run-ae-integration.js'],
+  ['run-host-watch-unit.js']
 ];
 
 const only = process.argv.slice(2);

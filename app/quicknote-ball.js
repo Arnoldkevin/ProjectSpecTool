@@ -1285,6 +1285,7 @@ function createQuickNoteController(opts) {
   function createWatcher() {
     statusWatcher = openEng.createEngineeringStatusWatcher({
       dir: statusDir(),
+      hostWatch: o.hostWatch || null,
       now: o.now,
       ttlMs: o.statusTtlMs,
       pollMs: o.statusPollMs,

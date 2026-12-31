@@ -194,6 +194,8 @@ let mainWindow = null;
 let quicknoteBall = null;
 /* RC45：AE 面板心跳失联看门狗（仅正常启动启用；测试模式/任意 PST_* 环境变量不启动） */
 let aeReviveWatcher = null;
+const hostWatchModule = require('./core/host-watch');
+const hostWatch = hasSingleInstanceLock && hostWatchModule.shouldStart(process.env) ? hostWatchModule.createHostWatch(core) : null;
 /* RC44：产出条复用悬浮球同一套产出打开 IPC 实现（不重复校验/记录逻辑） */
 let quicknoteOpenOutputImpl = null;
 let quicknoteOpenOutputFolderImpl = null;
@@ -523,7 +525,10 @@ function buildQuickNoteSnapshot(effectiveStatus, opts) {
     focusMode = 'follow';
     pinnedDocKey = '';
   }
-  const focusedDoc = quicknoteCore.pickFocusedDoc(openDocs, { pinnedDocKey: pinnedDocKey }) || null;
+  const unresolvedDocs = rawDocs.filter(d => d && d.unresolved === true);
+  let focusedDoc = quicknoteCore.pickFocusedDoc(unresolvedDocs.length ? openDocs.concat(unresolvedDocs) : openDocs, { pinnedDocKey: pinnedDocKey }) || null;
+  const aeUnresolved = !!(focusedDoc && focusedDoc.unresolved);
+  if (aeUnresolved) focusedDoc = null;
   // 所有打开文档都可以携带同 docId 的保存迁移：聚焦/固定文档优先，其余打开文档也先完成迁移
   for (const doc of openDocs) {
     if (doc.unsaved || !doc.owned) continue;
@@ -806,7 +811,8 @@ function buildQuickNoteSnapshot(effectiveStatus, opts) {
     firstChar: _qnFirstChar(active.name || active.id)
   } : null;
   const projectsRoot = config.projectsRoot || '';
-  return {
+  const extra = hostWatch ? { aeWatch: buildAeWatchView(focusedDoc, openDocs, projects, aeUnresolved) } : {};
+  return Object.assign({
     active: activeOut,
     focusProject,
     contentProject,
@@ -830,7 +836,28 @@ function buildQuickNoteSnapshot(effectiveStatus, opts) {
     appearance: quicknoteAppearance(),
     path: projectsRoot,
     root: projectsRoot
-  };
+  }, extra);
+}
+
+/* 悬浮球里的 AE 识别提示：正忙、无法识别、遗留的暂存备注。 */
+function buildAeWatchView(focusedDoc, openDocs, projects, unresolved) {
+  const info = hostWatch.info();
+  const view = { busy: false, unknown: null, orphans: [], target: '' };
+  if (info.busy && (!focusedDoc || focusedDoc.docId === info.docId)) view.busy = true;
+  if (unresolved && info.unknown) {
+    view.unknown = {
+      key: info.unknown.key, title: info.unknown.title,
+      candidates: info.unknown.candidates.slice(0, 20).map(f => {
+        const owner = quicknoteCore.findProjectForPath(projects, f);
+        return { filePath: f, fileName: quicknoteCore.baseName(f), projectName: owner ? owner.name : path.dirname(f) };
+      })
+    };
+  }
+  if (focusedDoc && focusedDoc.host === 'ae' && focusedDoc.owned && !focusedDoc.unsaved) {
+    try { view.orphans = hostWatchModule.orphanNotes(core, openDocs).slice(-5).reverse(); } catch (e) { logger.warn('pending', '读取暂存备注失败', e); }
+    if (view.orphans.length) view.target = focusedDoc.filePath;
+  }
+  return view;
 }
 
 function notifyQuicknoteRefresh(force) {
@@ -915,6 +942,28 @@ function registerQuicknoteIpc() {
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }
+  });
+
+  ipcMain.handle('quicknote:chooseAeDoc', (_e, payload) => {
+    try {
+      const p = payload || {};
+      if (!hostWatch) return { ok: false, error: 'AE 工程识别未启用' };
+      const r = hostWatch.choose(String(p.key || ''), String(p.filePath || ''));
+      return r.ok ? withFreshState() : r;
+    } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+  });
+
+  ipcMain.handle('quicknote:movePendingNote', (_e, payload) => {
+    const p = payload || {};
+    return queueNotesWrite(() => {
+      try {
+        const base = quicknoteBall ? quicknoteBall.getBaseSnapshot() : null;
+        const target = base && base.aeWatch && base.aeWatch.target;
+        if (!target || !_qnSamePath(target, String(p.filePath || ''))) return { ok: false, error: '当前工程已变化，请重试' };
+        const r = core.withOrigin('quicknote', () => hostWatchModule.moveOrphanNote(core, String(p.key || ''), target));
+        return r.ok ? withFreshState() : r;
+      } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+    });
   });
 
   ipcMain.handle('quicknote:setActiveProject', (_e, projectPath) => {
@@ -1367,6 +1416,7 @@ quicknoteBall = quicknoteBallModule.createQuickNoteController({
   readBallPos: readQuicknoteBallPos,
   saveBallPos: saveQuicknoteBallPos,
   buildSnapshot: buildQuickNoteSnapshot,
+  hostWatch,
   onStatusChange: () => core.events.emit('status', '', 'external'),
   markOutputsRead: markQuicknoteUnreadRead,
   openOutput: (payload) => (quicknoteOpenOutputImpl ? quicknoteOpenOutputImpl(payload) : Promise.resolve({ ok: false, error: '打开产出暂不可用' })),
@@ -3545,6 +3595,7 @@ function startBridge() {
     });
   } catch (e) { logger.warn('bridge', '写入后台启动信息失败', e); }
   bridgeServer = bridge.createBridgeServer(core, {
+    onSaved: hostWatch ? (x) => hostWatch.resolveSave(x) : null,
     openApp: ({ page, projectPath }) => {
       if (page) return sendMainNavigate(page === 'project' ? { view: 'project', projectPath, relPath: '' } : { view: page });
       trayController.showWindow();
@@ -3566,6 +3617,7 @@ if (hasSingleInstanceLock) {
     trayController.handleWillQuit();
     try { if (quicknoteBall) quicknoteBall.destroy(); } catch (e) {}
     try { if (aeReviveWatcher) aeReviveWatcher.stop(); } catch (e) {}
+    try { if (hostWatch) hostWatch.stop(); } catch (e) {}
     try { if (bridgeServer) bridgeServer.stop(); } catch (e) { logger.warn('bridge', '停止接口服务失败', e); }
     core.dispose();
     logger.flush();
@@ -3613,6 +3665,7 @@ if (hasSingleInstanceLock) {
     // 悬浮球在首次扫描完成后启动，避免先显示空状态
     firstScan.then(() => {
       if (trayController.isQuitting()) return;
+      if (hostWatch) hostWatch.start();
       try { quicknoteBall.init(); } catch (e) { logger.error('quicknote', '初始化失败', e); console.error('[quicknote] 初始化失败：', e); }
     });
     // RC45：AE 面板心跳失联时由桌面端经 AfterFX.exe -r 外部唤醒；测试模式/任意 PST_* 环境变量一律不启动

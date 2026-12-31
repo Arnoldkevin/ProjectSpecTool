@@ -26,6 +26,8 @@
   var DOCS = document.getElementById('qn-docs');
   var DOC_CHIPS = document.getElementById('qn-doc-chips');
   var FOLLOW_BTN = document.getElementById('qn-follow-btn');
+  var AEWATCH = document.getElementById('qn-aewatch');
+  var aeWatchHtml = '';
   var OUTSIDE_NOTICE = document.getElementById('qn-outside-notice');
   var OUTSIDE_TEXT = document.getElementById('qn-outside-text');
   var OUTSIDE_FOLDER = document.getElementById('qn-outside-folder');
@@ -379,6 +381,7 @@
     var outCount = (state && state.recentOutputs) ? state.recentOutputs.length : 0;
     TAB_OUTPUTS_COUNT.textContent = String(outCount);
     if (DOCS) DOCS.hidden = inDetail || !shouldShowDocs();
+    if (AEWATCH) AEWATCH.hidden = inDetail || !aeWatchHtml;
     if (OUTSIDE_NOTICE) OUTSIDE_NOTICE.hidden = inDetail || !(state && state.outsideSave && state.outsideSave.filePath);
   }
   function setTab(next) {
@@ -571,7 +574,9 @@
         '<button class="qn-cur-switch" type="button" data-qn-act="switch-open-project" data-project-path="' + esc(cur.projectPath || '') + '">切换激活项目 →</button>';
     } else {
       cls += ' is-none';
-      html = '<span class="qn-cur-dot"></span><span class="qn-cur-main">未检测到当前打开的工程</span>';
+      var awu = state && state.aeWatch && state.aeWatch.unknown;
+      html = awu ? '<span class="qn-cur-dot is-warn"></span><span class="qn-cur-main" title="' + esc(awu.title) + '">未能识别当前 AE 工程</span>'
+        : '<span class="qn-cur-dot"></span><span class="qn-cur-main">未检测到当前打开的工程</span>';
     }
     var folderInfo = focusFolderButtonInfo(cur);
     html += '<button class="qn-cur-folder" id="qn-current-folder" type="button" data-qn-act="focus-folder" title="' + esc(folderInfo.title) + '" aria-label="' + esc(folderInfo.ariaLabel) + '"' + (folderInfo.disabled ? ' disabled' : '') + '>' +
@@ -636,7 +641,38 @@
     FOLLOW_BTN.setAttribute('aria-pressed', follow ? 'true' : 'false');
     FOLLOW_BTN.title = follow ? '正在跟随宿主活动工程；点击工程可固定聚焦' : '已固定聚焦；点击恢复跟随宿主活动工程';
   }
+  function renderAeWatch() {
+    if (!AEWATCH) return;
+    var w = (state && state.aeWatch) || {};
+    var h = '';
+    if (w.busy) h += '<div>AE 正忙</div>';
+    if (w.unknown) {
+      var cs = w.unknown.candidates || [];
+      h += '<div>' + (cs.length ? '请选择当前打开的工程：' : '没有找到匹配的工程，可在 AE 中打开「项目规范助手」面板后重试') + '</div>';
+      cs.forEach(function (c) {
+        h += '<button class="qn-btn qn-xs qn-aewatch-pick" type="button" data-qn-act="ae-choose" data-key="' + esc(w.unknown.key) + '" data-path="' + esc(c.filePath) + '" title="' + esc(c.filePath) + '">' + esc(c.projectName + ' · ' + c.fileName) + '</button>';
+      });
+    }
+    (w.orphans || []).forEach(function (n) {
+      h += '<div class="qn-aewatch-row"><span class="qn-aewatch-text" title="' + esc(n.note + '\n' + [n.projectName, n.updatedAt].filter(Boolean).join(' · ')) + '">未关联的速记：' + esc(n.note) + '</span>' +
+        '<button class="qn-btn qn-xs" type="button" data-qn-act="ae-move-note" data-key="' + esc(n.key) + '" data-path="' + esc(w.target) + '">移到当前工程</button></div>';
+    });
+    if (h !== aeWatchHtml) { aeWatchHtml = h; AEWATCH.innerHTML = h; }
+    AEWATCH.hidden = !!detailRel || !h;
+  }
+  async function aeWatchAct(btn, move) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    var r = null;
+    try { r = await (move ? qn.movePendingNote : qn.chooseAeDoc)({ key: btn.dataset.key, filePath: btn.dataset.path }); }
+    catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+    btn.disabled = false;
+    if (!r || !r.ok) { showToast((r && r.error) || '操作失败', true); return; }
+    if (r.state) applyState(r.state);
+    if (move) showToast('已移到当前工程');
+  }
   function renderOutsideNotice() {
+    renderAeWatch();
     var o = state && state.outsideSave;
     var show = !!(o && o.filePath && !detailRel);
     OUTSIDE_NOTICE.hidden = !show;
@@ -2074,6 +2110,8 @@
     if (act === 'focus-folder') { openFocusFolder(); return; }
     if (act === 'project-folder') { openFocusProjectFolder(); return; }
     if (act === 'project-detail') { openFocusProjectDetail(); return; }
+    if (act === 'ae-choose') { aeWatchAct(t, false); return; }
+    if (act === 'ae-move-note') { aeWatchAct(t, true); return; }
     if (act === 'outside-folder') { openOutsideFolder(); return; }
     if (act === 'outside-register') { outsideRegisterNotice(); return; }
     if (act === 'output-open') { openOutputFile(t); return; }

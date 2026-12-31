@@ -371,7 +371,7 @@ function createDispatcher(core, opts) {
     'save.commit': (s, p) => {
       const { plan, proj, target, id } = takePlan(s, p, 'save', 'savedPath');
       const source = absPath(p, 'sourcePath');
-      const docId = str(p, 'docId', { max: 200 }) || '';
+      let docId = str(p, 'docId', { max: 200 }) || '';
       const star = starParam(p, 'star') || '';
       const note = (str(p, 'note', { max: NOTE_MAX }) || '').trim();
       const cfg = core.loadConfig();
@@ -395,6 +395,10 @@ function createDispatcher(core, opts) {
         const r = core.mutateNotesEx(proj, plan.r, 'AE', { star, note }, { dropEmpty: true, clearStarOf: star ? oldRel : '', uniqueMain: true });
         if (r.ok) core.syncProjectMemo(proj);
         else out.noteError = r.code === 'DATA_CORRUPT' ? '备注文件已损坏，为避免丢数据已停止写入' : zh(r.error, '备注写入失败');
+      }
+      if (o.onSaved) {
+        try { docId = o.onSaved({ instanceId: s.instanceId, docId, filePath: target, sourcePath: source || '', plannedAt: plan.t }) || docId; }
+        catch (e) { core.logger.warn('bridge', '关联暂存备注失败', e); }
       }
       if (docId) {
         const m = core.migratePendingNotesForSavedStatus({ host: s.host, docId, filePath: target, unsaved: false });

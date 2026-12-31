@@ -927,7 +927,7 @@ node scripts/run-naming-unit.js
 | T4.3 改造 AE 插件 | 完成 | 2026-12-31 | `refactor/p4-ae` | 插件改为经接口读写，删除内置命名、扫描和存储；run-plugin-ae-stub 63/63，run-ae-safety-unit 29/29，quicknote 84/84 |
 | T4.4 兼容与部署 | 完成 | 2026-12-31 | `refactor/p4-ae` | 协议兼容列表、占用时提示重启 AE；run-compat-unit 4/4，plugin-autosync 80/80，plugin-e2e 66/66 |
 | T4.5 更新 AE 测试 | 完成 | 2026-12-31 | `refactor/p4-ae` | 假服务与契约测试、真实 HTTP 集成测试；run-ae-bridge-unit 21/21，run-ae-integration 6/6；对照见 11.5 |
-| T4.6 替换工程识别 | 未开始 | | | |
+| T4.6 替换工程识别 | 进行中 | 2026-12-31 | `refactor/p4-ae` | 新识别已接入并通过真机初验，待移除旧机制 |
 | T4.7 真机验收 | 未开始 | | | |
 | T5.1 恢复界面与诊断 | 未开始 | | | |
 | T5.2 可选改进 | 未开始 | | | 等待 Q3 |

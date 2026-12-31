@@ -122,6 +122,12 @@
       BALL.title = '未激活项目 · 点击打开速记' + unreadSuffix;
       BALL.setAttribute('aria-label', '未激活项目，打开速记面板' + (unreadSuffix ? ('（' + unreadCount() + ' 条新产出未读）') : ''));
     }
+    var aw = state && state.aeWatch;
+    var awText = aw && (aw.unknown ? '未能识别当前 AE 工程' : (aw.busy ? 'AE 正忙' : ''));
+    if (awText) {
+      BALL.title = awText + ' · ' + BALL.title;
+      BALL.setAttribute('aria-label', awText + '，' + BALL.getAttribute('aria-label'));
+    }
     renderUnreadBadge();
   }
 

@@ -142,12 +142,18 @@ function createEngineeringStatusWatcher(opts) {
     // 仅清理过期实例文件；过期旧固定名状态文件保留在盘上（兼容旧插件/旧桌面端），
     // 但被 pickEffectiveStatus/collectOpenDocs 的 TTL 校验完全忽略，不会让悬浮球显示过期工程。
     cleanupStaleInstanceFiles(entries, nowMs);
-    var eff = core.pickEffectiveStatus(entries, {
+    var merged = entries;
+    var watchSig = '';
+    if (o.hostWatch) {
+      try { merged = o.hostWatch.merge(entries, nowMs); watchSig = JSON.stringify(o.hostWatch.info()); }
+      catch (err) { merged = entries; if (log) log('[quicknote-status] 合并 AE 识别结果失败：' + (err && err.message || err)); }
+    }
+    var eff = core.pickEffectiveStatus(merged, {
       nowMs: nowMs,
       ttlForHost: ttlMsForHost,
       fileExists: fileExists
     });
-    var docs = core.collectOpenDocs(entries, {
+    var docs = core.collectOpenDocs(merged, {
       nowMs: nowMs,
       ttlForHost: ttlMsForHost,
       fileExists: fileExists
@@ -162,7 +168,7 @@ function createEngineeringStatusWatcher(opts) {
     }
     var baseSig = (docs.length && !hasLegacyDoc) ? '' : effectiveSignature(eff);
     var docsSig = core.openDocsSignature(docs);
-    var sig = baseSig + (docsSig ? ('||docs||' + docsSig) : '');
+    var sig = baseSig + (docsSig ? ('||docs||' + docsSig) : '') + (watchSig ? ('||ae||' + watchSig) : '');
     // 记录原始有效集签名，便于测试/调试观察心跳变化（未保存工程含 docId/title/projectPath 身份）
     var readSig = entries.map(function (e) {
       if (e.unsaved) {
@@ -215,6 +221,7 @@ function createEngineeringStatusWatcher(opts) {
   function start() {
     if (started) return effective;
     started = true;
+    if (o.hostWatch) o.hostWatch.onChange(scan);
     ensureDirWatch();
     scan();
     pollTimer = setInterval(function () {
@@ -229,6 +236,7 @@ function createEngineeringStatusWatcher(opts) {
 
   function close() {
     closed = true;
+    if (o.hostWatch) o.hostWatch.onChange(null);
     clearInterval(pollTimer);
     pollTimer = null;
     clearTimeout(debounceTimer);
